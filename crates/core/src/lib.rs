@@ -139,12 +139,14 @@ mod escape;
 mod fx_hash;
 mod json_ld;
 pub mod keyed;
+mod seo;
 mod tags;
 mod url;
 
 pub use bind::*;
 pub use escape::{escape_html, escape_html_into};
 pub use json_ld::json_ld;
+pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
 
