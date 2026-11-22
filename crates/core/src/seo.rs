@@ -19,23 +19,10 @@
 //!   URL は **構築時に** 検査し、通らなければ [`SeoError`] を返す（fail-closed）。
 //! - `og:url` は canonical と常に同じ値（同じ `String`）から作る。
 //!
-//! # URL 検査の仕様（外部依存なしの自前実装）
+//! # URL 検査の仕様
 //!
-//! 受理するのは次をすべて満たす文字列のみ。
-//!
-//! - スキームは `http` / `https`（大文字小文字不問）で、直後に `//` が続く絶対 URL。
-//! - ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` を含まない）。国際化ドメインは
-//!   punycode（`xn--`）形式で渡す。
-//! - authority に userinfo（`@`）を含まない。
-//! - ホストは次のいずれか。空・先頭末尾の `.`・空ラベルは不可。
-//!   - 登録名: 英数字と `-` からなるラベルを `.` で連結したもの（ラベル 63 文字以内・
-//!     先頭末尾が `-` でない・全体 253 文字以内）。
-//!   - IPv4 リテラル: 最後のラベルが数字のみの場合は 4 つの 0〜255 の 10 進オクテット
-//!     でなければ不正（`1.2.3` や `256.1.1.1` は不正）。
-//!   - **IPv6 リテラル（`[...]`）は受理しない**。SEO 用の公開 URL で用いる場面がなく、
-//!     検査実装の複雑さと攻撃面を増やすだけのため意図的に非対応とする。
-//! - ポートは省略可。指定する場合は `:` の後に 1 文字以上の 10 進数字のみで、値は
-//!   0〜65535（空ポート `host:` は不正）。
+//! 受理条件（スキーム・ホスト・IPv4・ポート・パス類・非対応事項）の正は公開 API の
+//! [`SeoHead`] の rustdoc「URL の検証条件」とする（二重管理を避けるためここへは書かない）。
 
 use crate::{el, Node};
 use std::fmt;
@@ -85,6 +72,30 @@ pub enum TwitterCard {
 
 /// `<head>` 内の SEO 用ノード列を組み立てるビルダー。
 ///
+/// # URL の検証条件
+///
+/// canonical（[`SeoHead::new`]）と画像（[`SeoHead::image`]）の URL は構築時に次を
+/// すべて満たす必要があり、満たさなければ [`SeoError::InvalidUrl`] を返す
+/// （外部依存なしの自前検査）。
+///
+/// - スキームは `http` / `https`（大文字小文字不問）で、直後に `//` が続く絶対 URL。
+///   相対 URL・scheme 相対 `//host`・`javascript:` 等は不可。
+/// - 全体が ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` は不可）。国際化
+///   ドメインは punycode（`xn--`）で渡す。
+/// - authority に userinfo（`@`）を含めない。
+/// - ホストは登録名（英数字と `-` のラベルを `.` で連結。ラベル 63 文字以内・先頭末尾が
+///   `-` でない・全体 253 文字以内・空ラベルと末尾 `.` は不可）か IPv4 リテラル。
+///   最後のラベルが数字のみなら IPv4 とみなし、`0` 単体を除き先頭ゼロのない 0〜255 の
+///   10 進オクテット 4 つでなければ不可（`1.2.3`・`256.1.1.1`・`192.168.0.099` は不可）。
+///   **IPv6 リテラル（`[...]`）は受理しない**。
+/// - ポートは省略可。指定する場合は `:` の後が `0` 単体を除き先頭ゼロのない 10 進数字で、
+///   値は 0〜65535（`host:`・`:000443`・`:99999` は不可）。
+/// - パス・クエリ・フラグメント（最初の `#` 以降）は RFC 3986 の unreserved・
+///   sub-delims・`:` `@` `/` `?` と、正しい `%XX`（16 進 2 桁）のみ許可する。不正な `%`、
+///   `<>"{}|^`` ` ``・`[` `]`、フラグメント内の 2 個目の `#` は不可。
+///
+/// 値の検査は構文のみで、到達性や実在は確認しない。
+///
 /// # Examples
 ///
 /// ```
@@ -111,8 +122,8 @@ pub struct SeoHead {
 impl SeoHead {
     /// title・description・canonical から組み立てる。
     ///
-    /// canonical は絶対 http/https URL でなければならない（検査仕様はモジュール
-    /// rustdoc）。title は `og:title` / `twitter:title` にのみ使い、`<title>` は出さない。
+    /// canonical は絶対 http/https URL でなければならない（条件は [`SeoHead`] の
+    /// 「URL の検証条件」を参照）。title は `og:title` / `twitter:title` にのみ使い、`<title>` は出さない。
     ///
     /// # Errors
     ///
@@ -159,7 +170,8 @@ impl SeoHead {
     ///
     /// # Errors
     ///
-    /// 画像 URL が絶対 http/https URL として不正な場合 [`SeoError::InvalidUrl`]。
+    /// 画像 URL が絶対 http/https URL として不正な場合 [`SeoError::InvalidUrl`]
+    /// （`field` は `"image"`）。検証条件は [`SeoHead`] の「URL の検証条件」と同一。
     pub fn image(mut self, image: impl Into<String>) -> Result<Self, SeoError> {
         let image = image.into();
         validate_absolute_url("image", &image)?;
@@ -255,10 +267,7 @@ fn validate_absolute_url(field: &'static str, url: &str) -> Result<(), SeoError>
         None => (authority, None),
     };
     if let Some(p) = port {
-        let ok = !p.is_empty()
-            && p.len() <= 5
-            && p.bytes().all(|b| b.is_ascii_digit())
-            && p.parse::<u32>().is_ok_and(|n| n <= 65535);
+        let ok = p.len() <= 5 && is_plain_decimal(p) && p.parse::<u32>().is_ok_and(|n| n <= 65535);
         if !ok {
             return Err(err("invalid port"));
         }
@@ -266,7 +275,67 @@ fn validate_absolute_url(field: &'static str, url: &str) -> Result<(), SeoError>
     if !is_valid_host(host) {
         return Err(err("invalid host"));
     }
+    // authority 以降（パス・クエリ・フラグメント）。フラグメントは最初の `#` 以降。
+    let tail = rest.get(end..).unwrap_or("");
+    let (before_fragment, fragment) = match tail.split_once('#') {
+        Some((a, f)) => (a, Some(f)),
+        None => (tail, None),
+    };
+    if !is_valid_url_tail(before_fragment) || fragment.is_some_and(|f| !is_valid_url_tail(f)) {
+        return Err(err("invalid path, query or fragment"));
+    }
     Ok(())
+}
+
+/// 10 進数字のみで構成され、`0` 単体を除き先頭が `0` でない（空は不可）。
+fn is_plain_decimal(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+}
+
+/// パス・クエリ・フラグメントの許容文字検査（RFC 3986）。
+///
+/// unreserved・sub-delims・`:` `@` `/` `?` と正しい `%XX`（16 進 2 桁）のみ許可し、
+/// それ以外（不正な `%`・`#`・`[` `]`・`<>"{}|\^`` ` ``・空白・非 ASCII）は拒否する。
+fn is_valid_url_tail(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while let Some(&c) = b.get(i) {
+        if c == b'%' {
+            let hex = |o: usize| b.get(i + o).is_some_and(|h| h.is_ascii_hexdigit());
+            if !(hex(1) && hex(2)) {
+                return false;
+            }
+            i += 3;
+            continue;
+        }
+        let ok = c.is_ascii_alphanumeric()
+            || matches!(
+                c,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'!'
+                    | b'$'
+                    | b'&'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b'+'
+                    | b','
+                    | b';'
+                    | b'='
+                    | b':'
+                    | b'@'
+                    | b'/'
+                    | b'?'
+            );
+        if !ok {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// 先頭が `prefix`（ASCII 大文字小文字不問）なら残りを返す。
@@ -303,7 +372,7 @@ fn is_valid_host(host: &str) -> bool {
         return labels.len() == 4
             && labels
                 .iter()
-                .all(|l| l.bytes().all(|c| c.is_ascii_digit()) && l.parse::<u8>().is_ok());
+                .all(|l| is_plain_decimal(l) && l.parse::<u8>().is_ok());
     }
     true
 }
@@ -354,6 +423,27 @@ mod tests {
             "https://1.2.3/",
             "https://例え.jp/",
             "https:\\\\example.com",
+            "https://192.168.0.099/",
+            "https://01.2.3.4/",
+            "https://example.com:000443/",
+            "https://example.com:00/",
+            "https://example.com/image%ZZ.png",
+            "https://example.com/a%2",
+            "https://example.com/a%",
+            "https://example.com/a b",
+            "https://example.com/a\"b",
+            "https://example.com/a<b>",
+            "https://example.com/a{b}",
+            "https://example.com/a|b",
+            "https://example.com/a^b",
+            "https://example.com/a`b",
+            "https://example.com/[x]",
+            "https://example.com/é",
+            "https://example.com/?q=%GG",
+            "https://example.com/#frag%zz",
+            "https://example.com/#a#b",
+            "https://example.com/#a<b",
+            "https://example.com/a\u{7f}",
         ] {
             assert!(SeoHead::new("t", "d", u).is_err(), "{u}");
             assert!(base().image(u).is_err(), "{u}");
@@ -369,6 +459,13 @@ mod tests {
             "https://127.0.0.1:65535/x",
             "https://xn--r8jz45g.jp/",
             "https://a-b.example.co.jp/p%20q",
+            "https://0.0.0.0/",
+            "https://10.0.0.1:0/",
+            "https://example.com:443/",
+            "https://example.com/a:b@c/d;e=f,g+h!i$j&k'l(m)n*o~p_q.r-s",
+            "https://example.com/a%2Fb%2f?x=1&y=%E3%81%82#sec/1?x:@",
+            "https://example.com?q=1",
+            "https://example.com#top",
         ] {
             assert!(SeoHead::new("t", "d", u).is_ok(), "{u}");
         }
