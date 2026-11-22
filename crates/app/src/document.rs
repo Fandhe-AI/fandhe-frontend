@@ -187,11 +187,13 @@ impl Document {
         self
     }
 
-    /// DOCTYPE 付きの完全な HTML 文字列を返す。同一入力に対し常に同一出力。
+    /// DOCTYPE を含まない `html` 要素のノード木を返す。同一入力に対し常に同一の木。
     ///
-    /// 前置する `<!DOCTYPE html>\n` は利用者入力を含まない固定リテラルで、
-    /// 新たなエスケープ迂回経路ではない。
-    pub fn render(&self) -> String {
+    /// `fandhe-frontend-server` の `generate_pages` は DOCTYPE を自分で前置するため、
+    /// `(path, doc.to_node())` を渡せば SSG でも [`Document::render`] と同じ head 構成
+    /// （CSP meta・View Transitions・`head_node`）を使える。[`Document::render`] も本メソッドへ
+    /// 委ねるため、出力経路は常に core の既定エスケープを経由する。
+    pub fn to_node(&self) -> Node {
         let mut head = vec![
             el("meta", vec![("charset", "utf-8")], vec![]),
             el(
@@ -248,11 +250,19 @@ impl Document {
             body_children.push(el("script", attrs, vec![]));
         }
 
-        let html = el(
+        el(
             "html",
             vec![("lang", self.lang.as_str())],
             vec![el("head", vec![], head), el("body", vec![], body_children)],
-        );
+        )
+    }
+
+    /// DOCTYPE 付きの完全な HTML 文字列を返す。同一入力に対し常に同一出力。
+    ///
+    /// 本体は [`Document::to_node`] の `render`。前置する `<!DOCTYPE html>\n` は利用者入力を
+    /// 含まない固定リテラルで、新たなエスケープ迂回経路ではない。
+    pub fn render(&self) -> String {
+        let html = self.to_node();
         let mut out = String::from("<!DOCTYPE html>\n");
         out.push_str(&render(&html));
         out
@@ -265,6 +275,18 @@ mod tests {
 
     fn body() -> Node {
         el("p", vec![], vec![text("hi")])
+    }
+
+    #[test]
+    fn to_node_has_no_doctype_and_render_prefixes_it() {
+        let d = Document::new("T<", body())
+            .content_security_policy("default-src 'self'")
+            .stylesheet("/a.css");
+        let node_html = render(&d.to_node());
+        assert!(node_html.starts_with("<html"));
+        assert!(!node_html.contains("<!DOCTYPE"));
+        assert!(node_html.contains("T&lt;"));
+        assert_eq!(d.render(), format!("<!DOCTYPE html>\n{node_html}"));
     }
 
     #[test]
