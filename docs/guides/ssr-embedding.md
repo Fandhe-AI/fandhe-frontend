@@ -1,6 +1,6 @@
 # SSR 組み込みガイド
 
-既存のサーバー（fandhe-backend など、`fandhe-frontend-server` を使わないもの）のリクエストハンドラから、fandhe-frontend の描画で HTML を生成して返す方法を説明します。対象は `fandhe-frontend-app` 0.2.8 以降です（`Document` は 0.2.7、CSP と `ViewTransitions` は 0.2.8、`Document::to_node` は 0.3.0 で追加）。
+既存のサーバー（fandhe-backend など、`fandhe-frontend-server` を使わないもの）のリクエストハンドラから、fandhe-frontend の描画で HTML を生成して返す方法を説明します。対象は `fandhe-frontend-app` 0.2.8 以降です（`Document` は 0.2.7、CSP と `ViewTransitions` は 0.2.8、`Document::to_node` は 0.2.9 で追加）。
 
 `page_shell` はこの用途の入口ではありません。`/static/hydrate.js` とインラインの `<style>` が固定されているためで、代わりに `Document` を使います。
 

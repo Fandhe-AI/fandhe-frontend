@@ -88,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-app"
-version = "0.3.0"
+version = "0.2.9"
 dependencies = [
  "fandhe-frontend-core",
 ]
@@ -103,7 +103,7 @@ version = "0.4.3"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
-version = "0.3.7"
+version = "0.3.8"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-server"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-client"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-full"
-version = "0.48.1"
+version = "0.48.2"
 dependencies = [
  "fandhe-frontend-animation",
  "fandhe-frontend-app",
