@@ -32,6 +32,7 @@ use std::fmt;
 /// [`SeoHead::image`] が返す。メッセージは英語固定文言で、入力値そのものは
 /// 含めない（ログ経由の情報漏えい・注入の防止）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SeoError {
     /// URL が不正。`field` はどの引数か（`"canonical"` / `"image"`）、
     /// `reason` は不正の理由。
@@ -57,6 +58,7 @@ impl std::error::Error for SeoError {}
 
 /// Twitter カード（`twitter:*` メタ）の出力方針。既定は [`TwitterCard::Auto`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TwitterCard {
     /// 画像があれば `summary_large_image`、なければ `summary` を出す。
     #[default]
