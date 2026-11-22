@@ -192,7 +192,13 @@ impl Document {
     /// `fandhe-frontend-server` の `generate_pages` は DOCTYPE を自分で前置するため、
     /// `(path, doc.to_node())` を渡せば SSG でも [`Document::render`] と同じ head 構成
     /// （CSP meta・View Transitions・`head_node`）を使える。[`Document::render`] も本メソッドへ
-    /// 委ねるため、出力経路は常に core の既定エスケープを経由する。
+    /// 委ねる。
+    ///
+    /// # エスケープの範囲
+    ///
+    /// 既定エスケープが適用されるのは title・属性値などのテキストと属性値である。body と
+    /// [`Document::head_node`] に渡された `Node::RawHtml`（`raw_html()`）はエスケープされず、
+    /// そのまま出力される。信頼できない入力を body・head のどちらでも `raw_html` に渡してはならない。
     pub fn to_node(&self) -> Node {
         let mut head = vec![
             el("meta", vec![("charset", "utf-8")], vec![]),
@@ -259,7 +265,8 @@ impl Document {
 
     /// DOCTYPE 付きの完全な HTML 文字列を返す。同一入力に対し常に同一出力。
     ///
-    /// 本体は [`Document::to_node`] の `render`。前置する `<!DOCTYPE html>\n` は利用者入力を
+    /// 本体は [`Document::to_node`] の `render` で、エスケープの範囲も同メソッドの説明に従う
+    /// （`raw_html` はエスケープされない）。前置する `<!DOCTYPE html>\n` は利用者入力を
     /// 含まない固定リテラルで、新たなエスケープ迂回経路ではない。
     pub fn render(&self) -> String {
         let html = self.to_node();
