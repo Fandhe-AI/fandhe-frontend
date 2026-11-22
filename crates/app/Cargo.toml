@@ -1,8 +1,9 @@
 [package]
 name = "fandhe-frontend-app"
-# イシュー #3819: Document へ CSP meta・ViewTransitions を追加し page_shell を委譲化したことに伴う patch バンプ。
+# イシュー #3901: Document::to_node（DOCTYPE なしの html 要素を返す追加 API）を追加したことに伴う patch バンプ（0.2.8 から 0.2.9）。
 # イシュー #3902: fandhe-frontend-core 0.4.4（SeoHead 追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ。
-version = "0.2.9"
+# 上記 2 件を同一 PR 系統で取り込んだため main の 0.2.9 からさらに patch +1 して 0.2.10 とする。
+version = "0.2.10"
 edition = "2021"
 description = "fandhe-frontend-app: SSR/SSG/CSR 三モード共通のモード非依存コンポーネントライブラリ（fandhe-frontend-core のみに依存）。"
 license = "MIT OR Apache-2.0"

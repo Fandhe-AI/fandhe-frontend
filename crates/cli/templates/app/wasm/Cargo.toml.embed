@@ -55,7 +55,8 @@ members = ["."]
 # 側も 0.6.0 へ追随する。イシュー #1388（panic 整形機構の縮減、内部実装
 # のみ・公開 API 不変）で wasm-client 0.6.0 → 0.6.1 へパッチバンプされた
 # ため、本テンプレート側も追随する。
-fandhe-frontend-wasm-client = "0.6.3"
+# イシュー #3902: wasm-client 0.6.5 へバージョン指定を追随する（#3901 の 0.6.4 に続く）。
+fandhe-frontend-wasm-client = "0.6.5"
 
 [lib]
 crate-type = ["cdylib"]
