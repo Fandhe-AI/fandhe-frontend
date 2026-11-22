@@ -39,6 +39,7 @@ name = "fandhe-frontend-dist-server"
 # を追加した（gzip +2,757 B の実測で警告しきい値内）。配布 WASM の機能が増える
 # 純追加で公開 API は無変更のため patch バンプとし、0.3.4 から 0.3.5 とする
 # （`.claude/rules/coding-rust.md` #638 条項）。
+# イシュー #3902: fandhe-frontend-core 0.4.4（SeoHead 追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ。
 version = "0.3.8"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
@@ -82,7 +83,7 @@ categories = ["web-programming"]
 # 実測（2026-09-28、cargo metadata 経由、xtask check-deps と同じ定義）:
 #   packages: 23（上限 60）/ max depth: 6（上限 6）→ result: PASS
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.0" }
+fandhe-frontend-core = { path = "../core", version = "0.4.4" }
 fandhe-frontend-app = { path = "../app", version = "0.2.9" }
 fandhe-frontend-server = { path = "../server", version = "0.2.9" }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }

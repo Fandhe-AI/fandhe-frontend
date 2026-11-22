@@ -1,9 +1,9 @@
 [package]
 name = "fandhe-frontend-core"
-# イシュー #1388: keyed diff（keyed.rs）の添字アクセスを get/イテレータへ
-# 置換し panic 整形機構（panic_bounds_check 等）を wasm payload から
-# 縮減した（内部実装のみ、公開 API 不変、patch バンプ）。
-version = "0.5.0"
+# イシュー #3902: SEO 用 head ノード部品 SeoHead（seo.rs）を追加した。
+# 既存 API は不変で追加のみのため 0.x の patch 位置（0.4.4）で互換とし、
+# 依存元の core 要求も ^0.4.4 へ追随させる。
+version = "0.4.4"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
