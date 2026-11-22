@@ -3,31 +3,10 @@
 //!
 //! # 役割と呼び出し文脈
 //!
-//! [`SeoHead::nodes`] はページの `<head>` の子ノード列を返す。単独のページ（`Node`）
-//! ではないため、そのまま `generate_pages`（`fandhe-frontend-server`）へ渡すことは
-//! できない。SSG では `<head>` の子に差し込んで完成した `html` ノードを組み、パスと
-//! 組（`(String, Node)`）にして `generate_pages` へ渡す。`fandhe-frontend-app` の
-//! `Document::head_node` / `Document::to_node` を使う方法もある（core は app に依存
-//! しないため、ここの例は core の `el` だけで組む）。`<title>` は本部品が出さないので
-//! 呼び出し側（`Document` 等）で別に置く。title は `og:title` / `twitter:title` にだけ使う。
-//!
-//! # Examples
-//!
-//! ```
-//! use fandhe_frontend_core::{el, render, text, SeoHead};
-//!
-//! let seo = SeoHead::new("About", "About us", "https://example.com/about").unwrap();
-//! let mut head = vec![el("title", vec![], vec![text("About")])];
-//! head.extend(seo.nodes());
-//! let page = el(
-//!     "html",
-//!     vec![("lang", "en")],
-//!     vec![el("head", vec![], head), el("body", vec![], vec![])],
-//! );
-//! // generate_pages へは `&[(String, Node)]` として渡す。
-//! let pages = vec![("/about".to_string(), page)];
-//! assert!(render(&pages[0].1).contains(r#"<link rel="canonical""#));
-//! ```
+//! [`SeoHead::nodes`] はページの `<head>` の子ノード列を返す。`<head>` への組み込みと
+//! SSG（`generate_pages`）へ渡すページの組み立て例は [`SeoHead`] の rustdoc を参照。
+//! `<title>` は本部品が出さないので呼び出し側（`Document` 等）で別に置く。title は
+//! `og:title` / `twitter:title` にだけ使う。
 //!
 //! # 安全性の不変条件
 //!
@@ -84,7 +63,7 @@ pub enum TwitterCard {
     Auto,
     /// 常に `summary` を出す。
     Summary,
-    /// 常に `summary_large_image` を出す。
+    /// `summary_large_image` を出す。画像が未設定の場合は `summary` へフォールバックする。
     SummaryLargeImage,
     /// `twitter:*` タグを一切出さない（Open Graph のみ）。
     Off,
@@ -100,8 +79,7 @@ pub enum TwitterCard {
 ///
 /// - スキームは `http` / `https`（大文字小文字不問）で、直後に `//` が続く絶対 URL。
 ///   相対 URL・scheme 相対 `//host`・`javascript:` 等は不可。
-/// - 全体が ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` は不可）。国際化
-///   ドメインは punycode（`xn--`）で渡す。
+/// - 全体が ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` は不可）。
 /// - authority に userinfo（`@`）を含めない。
 /// - ホストは登録名（英数字と `-` のラベルを `.` で連結。ラベル 63 文字以内・先頭末尾が
 ///   `-` でない・全体 253 文字以内・空ラベルと末尾 `.` は不可）か IPv4 リテラル。
@@ -110,10 +88,9 @@ pub enum TwitterCard {
 ///   ゼロのない 0〜255 の 10 進オクテット 4 つでなければ不可（`1.2.3`・`256.1.1.1`・
 ///   `192.168.0.099`・`example.123`・`example.0x10`・`0x7f.0.0.1` は不可）。
 ///   **IPv6 リテラル（`[...]`）は受理しない**。
-/// - `xn--` で始まるラベルは Punycode（RFC 3492）として復号して検査し、復号に失敗するもの、
-///   復号結果が ASCII のみのもの、制御文字（U+0000〜U+001F・U+007F〜U+009F）・サロゲートを含むものは不可
-///   （`xn--a.example` は不可、`xn--wgv71a.jp` は可）。UTS #46 の完全な IDNA 妥当性
-///   （禁止文字・双方向規則・正規化等）は検査しない。
+/// - 国際化ドメイン（`xn--` を含むラベル。大文字小文字不問）は現版では受け付けない。
+///   外部依存なしでは UTS #46 / IDNA の完全な検証ができず、ブラウザーが解析できる URL
+///   だけを受理する契約を守れないため fail-closed とする（`xn--wgv71a.jp` も不可）。
 /// - ポートは省略可。指定する場合は `:` の後が `0` 単体を除き先頭ゼロのない 10 進数字で、
 ///   値は 0〜65535（`host:`・`:000443`・`:99999` は不可）。先頭ゼロ付きポートは
 ///   canonical を正規形に限る方針で意図的に拒否する。
@@ -122,6 +99,16 @@ pub enum TwitterCard {
 ///   `<>"{}|^`` ` ``・`[` `]`、フラグメント内の 2 個目の `#` は不可。
 ///
 /// 値の検査は構文のみで、到達性や実在は確認しない。
+///
+/// # Open Graph 画像の推奨
+///
+/// 画像なしでも `og:title` / `og:type` / `og:url` などは出力するが、`og:image` は Open Graph の
+/// 必須項目でありプレビュー表示に必要なため、[`SeoHead::image`] での設定を強く推奨する。
+///
+/// # Twitter カード
+///
+/// [`TwitterCard::SummaryLargeImage`] は画像が必要なため、画像未設定のときは `summary` を出す
+/// （フォールバック）。
 ///
 /// # Examples
 ///
@@ -132,6 +119,29 @@ pub enum TwitterCard {
 /// let html: String = seo.nodes().iter().map(render).collect();
 /// assert!(html.contains(r#"<link rel="canonical" href="https://example.com/a">"#));
 /// assert!(html.contains(r#"<meta property="og:url" content="https://example.com/a">"#));
+/// ```
+///
+/// ## `<head>` への組み込みと SSG
+///
+/// `nodes()` は `<head>` の子ノード列で単独のページではない。`<head>` の子に差し込んで完成した
+/// `html` ノードを組み、パスと組（`(String, Node)`）にして `generate_pages`
+/// （`fandhe-frontend-server`）へ渡す。`fandhe-frontend-app` の `Document::head_node` /
+/// `Document::to_node` を使う方法もある（core は app に依存しないため、例は `el` だけで組む）。
+///
+/// ```
+/// use fandhe_frontend_core::{el, render, text, SeoHead};
+///
+/// let seo = SeoHead::new("About", "About us", "https://example.com/about").unwrap();
+/// let mut head = vec![el("title", vec![], vec![text("About")])];
+/// head.extend(seo.nodes());
+/// let page = el(
+///     "html",
+///     vec![("lang", "en")],
+///     vec![el("head", vec![], head), el("body", vec![], vec![])],
+/// );
+/// // generate_pages へは `&[(String, Node)]` として渡す。
+/// let pages = vec![("/about".to_string(), page)];
+/// assert!(render(&pages[0].1).contains(r#"<link rel="canonical""#));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeoHead {
@@ -195,6 +205,9 @@ impl SeoHead {
 
     /// `og:image`（と Twitter 有効時の `twitter:image`）を設定する。
     ///
+    /// `og:image` は Open Graph の必須項目でプレビュー表示に必要なため、設定を強く推奨する
+    /// （未設定でも `og:title` / `og:type` / `og:url` は出力する）。
+    ///
     /// # Errors
     ///
     /// 画像 URL が絶対 http/https URL として不正な場合 [`SeoError::InvalidUrl`]
@@ -247,7 +260,8 @@ impl SeoHead {
         let card = match self.twitter_card {
             TwitterCard::Off => None,
             TwitterCard::Summary => Some("summary"),
-            TwitterCard::SummaryLargeImage => Some("summary_large_image"),
+            TwitterCard::SummaryLargeImage if self.image.is_some() => Some("summary_large_image"),
+            TwitterCard::SummaryLargeImage => Some("summary"),
             TwitterCard::Auto if self.image.is_some() => Some("summary_large_image"),
             TwitterCard::Auto => Some("summary"),
         };
@@ -406,91 +420,15 @@ fn is_valid_host(host: &str) -> bool {
                 .iter()
                 .all(|l| is_plain_decimal(l) && l.parse::<u8>().is_ok());
     }
-    labels.iter().all(|l| is_valid_xn_label(l))
+    // 国際化ドメイン（xn-- ラベル）は完全な IDNA 検証ができないため一律拒否（fail-closed）。
+    !labels.iter().any(|l| is_xn_label(l))
 }
 
-/// `xn--` ラベルを Punycode（RFC 3492）で復号して検査する。`xn--` で始まらない
-/// ラベルは常に妥当。復号失敗・復号結果が ASCII のみ・制御文字（U+0000〜U+001F・U+007F〜U+009F）や
-/// サロゲートを含む場合は不正。UTS #46 の完全な IDNA 妥当性は検査しない。
-fn is_valid_xn_label(label: &str) -> bool {
-    let Some(rest) = label
+/// `xn--` で始まる（大文字小文字不問）ラベルか。
+fn is_xn_label(label: &str) -> bool {
+    label
         .get(..4)
-        .filter(|p| p.eq_ignore_ascii_case("xn--"))
-        .and(label.get(4..))
-    else {
-        return true;
-    };
-    match punycode_decode(rest) {
-        Some(cps) => {
-            cps.iter().any(|&c| c >= 0x80)
-                && cps.iter().all(|&c| !matches!(c, 0..=0x1F | 0x7F..=0x9F))
-        }
-        None => false,
-    }
-}
-
-/// RFC 3492 の Punycode 復号（`xn--` 除去後の ASCII 文字列）。サロゲート・Unicode
-/// 範囲外・桁あふれ・不正な桁文字は `None`。
-fn punycode_decode(input: &str) -> Option<Vec<u32>> {
-    const BASE: u32 = 36;
-    let (basic, rest) = match input.rfind('-') {
-        Some(p) => (input.get(..p)?, input.get(p + 1..)?),
-        None => ("", input),
-    };
-    if !basic.is_ascii() {
-        return None;
-    }
-    let mut out: Vec<u32> = basic.bytes().map(u32::from).collect();
-    let (mut n, mut i, mut bias) = (128u32, 0u32, 72u32);
-    let mut digits = rest.bytes().peekable();
-    while digits.peek().is_some() {
-        let old_i = i;
-        let mut w = 1u32;
-        let mut k = BASE;
-        loop {
-            let d = match digits.next()? {
-                c @ b'a'..=b'z' => u32::from(c - b'a'),
-                c @ b'A'..=b'Z' => u32::from(c - b'A'),
-                c @ b'0'..=b'9' => u32::from(c - b'0') + 26,
-                _ => return None,
-            };
-            i = i.checked_add(d.checked_mul(w)?)?;
-            let t = if k <= bias {
-                1
-            } else if k >= bias + 26 {
-                26
-            } else {
-                k - bias
-            };
-            if d < t {
-                break;
-            }
-            w = w.checked_mul(BASE - t)?;
-            k += BASE;
-        }
-        let len = u32::try_from(out.len()).ok()?.checked_add(1)?;
-        bias = punycode_adapt(i - old_i, len, old_i == 0);
-        n = n.checked_add(i / len)?;
-        i %= len;
-        if n > 0x10FFFF || (0xD800..=0xDFFF).contains(&n) {
-            return None;
-        }
-        out.insert(usize::try_from(i).ok()?, n);
-        i += 1;
-    }
-    Some(out)
-}
-
-/// RFC 3492 §6.1 のバイアス適応関数。
-fn punycode_adapt(delta: u32, num_points: u32, first: bool) -> u32 {
-    let mut delta = if first { delta / 700 } else { delta / 2 };
-    delta += delta / num_points;
-    let mut k = 0;
-    while delta > 455 {
-        delta /= 35;
-        k += 36;
-    }
-    k + 36 * delta / (delta + 38)
+        .is_some_and(|p| p.eq_ignore_ascii_case("xn--"))
 }
 
 #[cfg(test)]
@@ -579,22 +517,32 @@ mod tests {
     }
 
     #[test]
-    fn punycode_decoding_and_label_checks() {
-        assert_eq!(
-            punycode_decode("mnchen-3ya"),
-            Some(vec![109, 252, 110, 99, 104, 101, 110])
+    fn idn_labels_are_rejected() {
+        for u in [
+            "https://xn--wgv71a.jp/",
+            "https://XN--WGV71A.jp/",
+            "https://Xn--mnchen-3ya.de/",
+            "https://sub.xn--wgv71a.jp/",
+            "https://xn--a.example/",
+        ] {
+            assert!(SeoHead::new("t", "d", u).is_err(), "{u}");
+            assert!(base().image(u).is_err(), "{u}");
+        }
+        assert!(SeoHead::new("t", "d", "https://axn--b.example/").is_ok());
+    }
+
+    #[test]
+    fn summary_large_image_falls_back_without_image() {
+        let h = html(&base().twitter_card(TwitterCard::SummaryLargeImage));
+        assert!(h.contains(r#"name="twitter:card" content="summary""#));
+        assert!(!h.contains("summary_large_image"));
+        let h = html(
+            &base()
+                .image("https://e.com/i.png")
+                .unwrap()
+                .twitter_card(TwitterCard::SummaryLargeImage),
         );
-        assert_eq!(punycode_decode("wgv71a"), Some(vec![0x65E5, 0x672C]));
-        // U+0080（C1 制御文字）へ復号されるラベルは不可
-        assert_eq!(punycode_decode("a"), Some(vec![0x80]));
-        assert!(!is_valid_xn_label("xn--a"));
-        assert!(!is_valid_xn_label("xn--"));
-        assert!(!is_valid_xn_label("xn--abc-"));
-        assert!(is_valid_xn_label("xn--mnchen-3ya"));
-        assert!(is_valid_xn_label("plain"));
-        // 桁あふれ・不正文字は復号失敗
-        assert_eq!(punycode_decode("zzzzzzzzzzzzzzzzzzzz"), None);
-        assert_eq!(punycode_decode("a_b"), None);
+        assert!(h.contains(r#"content="summary_large_image""#));
     }
 
     #[test]
@@ -604,7 +552,6 @@ mod tests {
             "HTTPS://Example.COM/a?b=c#d",
             "https://localhost:8080/",
             "https://127.0.0.1:65535/x",
-            "https://xn--r8jz45g.jp/",
             "https://a-b.example.co.jp/p%20q",
             "https://0.0.0.0/",
             "https://10.0.0.1:0/",
@@ -615,9 +562,6 @@ mod tests {
             "https://example.com#top",
             "https://a1.example/",
             "https://example.0xg/",
-            "https://xn--wgv71a.jp/",
-            "https://XN--WGV71A.jp/",
-            "https://xn--mnchen-3ya.de/",
         ] {
             assert!(SeoHead::new("t", "d", u).is_ok(), "{u}");
         }
@@ -656,8 +600,6 @@ mod tests {
         let h = html(&base().image("https://e.com/i.png").unwrap());
         assert!(h.contains(r#"content="summary_large_image""#));
         assert!(h.contains(r#"name="twitter:image" content="https://e.com/i.png""#));
-        let h = html(&base().twitter_card(TwitterCard::SummaryLargeImage));
-        assert!(h.contains(r#"content="summary_large_image""#));
     }
 
     #[test]
