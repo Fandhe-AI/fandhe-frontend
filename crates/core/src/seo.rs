@@ -3,11 +3,31 @@
 //!
 //! # 役割と呼び出し文脈
 //!
-//! 利用者は `Document`（`fandhe-frontend-app`）の head 追加ノード、または
-//! `generate_pages`（`fandhe-frontend-server`）へ渡す `Node` 列として
-//! [`SeoHead::nodes`] の結果を差し込む。`core` に置くのは `Document` を使わない
-//! SSG 利用者にも届けるため。`<title>` は `Document` 側が出すため本部品は出さず、
-//! title は `og:title` / `twitter:title` にだけ使う。
+//! [`SeoHead::nodes`] はページの `<head>` の子ノード列を返す。単独のページ（`Node`）
+//! ではないため、そのまま `generate_pages`（`fandhe-frontend-server`）へ渡すことは
+//! できない。SSG では `<head>` の子に差し込んで完成した `html` ノードを組み、パスと
+//! 組（`(String, Node)`）にして `generate_pages` へ渡す。`fandhe-frontend-app` の
+//! `Document::head_node` / `Document::to_node` を使う方法もある（core は app に依存
+//! しないため、ここの例は core の `el` だけで組む）。`<title>` は本部品が出さないので
+//! 呼び出し側（`Document` 等）で別に置く。title は `og:title` / `twitter:title` にだけ使う。
+//!
+//! # Examples
+//!
+//! ```
+//! use fandhe_frontend_core::{el, render, text, SeoHead};
+//!
+//! let seo = SeoHead::new("About", "About us", "https://example.com/about").unwrap();
+//! let mut head = vec![el("title", vec![], vec![text("About")])];
+//! head.extend(seo.nodes());
+//! let page = el(
+//!     "html",
+//!     vec![("lang", "en")],
+//!     vec![el("head", vec![], head), el("body", vec![], vec![])],
+//! );
+//! // generate_pages へは `&[(String, Node)]` として渡す。
+//! let pages = vec![("/about".to_string(), page)];
+//! assert!(render(&pages[0].1).contains(r#"<link rel="canonical""#));
+//! ```
 //!
 //! # 安全性の不変条件
 //!
@@ -85,11 +105,18 @@ pub enum TwitterCard {
 /// - authority に userinfo（`@`）を含めない。
 /// - ホストは登録名（英数字と `-` のラベルを `.` で連結。ラベル 63 文字以内・先頭末尾が
 ///   `-` でない・全体 253 文字以内・空ラベルと末尾 `.` は不可）か IPv4 リテラル。
-///   最後のラベルが数字のみなら IPv4 とみなし、`0` 単体を除き先頭ゼロのない 0〜255 の
-///   10 進オクテット 4 つでなければ不可（`1.2.3`・`256.1.1.1`・`192.168.0.099` は不可）。
+///   WHATWG の「ends in a number」に合わせ、最後のラベルが 10 進数字のみ、または
+///   `0x` / `0X` + 16 進数字（`0x` 単独を含む）なら IPv4 候補とし、`0` 単体を除き先頭
+///   ゼロのない 0〜255 の 10 進オクテット 4 つでなければ不可（`1.2.3`・`256.1.1.1`・
+///   `192.168.0.099`・`example.123`・`example.0x10`・`0x7f.0.0.1` は不可）。
 ///   **IPv6 リテラル（`[...]`）は受理しない**。
+/// - `xn--` で始まるラベルは Punycode（RFC 3492）として復号して検査し、復号に失敗するもの、
+///   復号結果が ASCII のみのもの、制御文字（U+0000〜U+001F・U+007F〜U+009F）・サロゲートを含むものは不可
+///   （`xn--a.example` は不可、`xn--wgv71a.jp` は可）。UTS #46 の完全な IDNA 妥当性
+///   （禁止文字・双方向規則・正規化等）は検査しない。
 /// - ポートは省略可。指定する場合は `:` の後が `0` 単体を除き先頭ゼロのない 10 進数字で、
-///   値は 0〜65535（`host:`・`:000443`・`:99999` は不可）。
+///   値は 0〜65535（`host:`・`:000443`・`:99999` は不可）。先頭ゼロ付きポートは
+///   canonical を正規形に限る方針で意図的に拒否する。
 /// - パス・クエリ・フラグメント（最初の `#` 以降）は RFC 3986 の unreserved・
 ///   sub-delims・`:` `@` `/` `?` と、正しい `%XX`（16 進 2 桁）のみ許可する。不正な `%`、
 ///   `<>"{}|^`` ` ``・`[` `]`、フラグメント内の 2 個目の `#` は不可。
@@ -365,16 +392,105 @@ fn is_valid_host(host: &str) -> bool {
             return false;
         }
     }
-    let last_numeric = labels
-        .last()
-        .is_some_and(|l| l.bytes().all(|c| c.is_ascii_digit()));
-    if last_numeric {
+    // WHATWG の「ends in a number」: 末尾ラベルが 10 進数字のみ、または 0x/0X + 16 進数字
+    // （`0x` 単独を含む）なら IPv4 候補。候補は正規 10 進 4 オクテットのみ許可する。
+    let ends_in_number = labels.last().is_some_and(|l| {
+        l.bytes().all(|c| c.is_ascii_digit())
+            || l.strip_prefix("0x")
+                .or_else(|| l.strip_prefix("0X"))
+                .is_some_and(|h| h.bytes().all(|c| c.is_ascii_hexdigit()))
+    });
+    if ends_in_number {
         return labels.len() == 4
             && labels
                 .iter()
                 .all(|l| is_plain_decimal(l) && l.parse::<u8>().is_ok());
     }
-    true
+    labels.iter().all(|l| is_valid_xn_label(l))
+}
+
+/// `xn--` ラベルを Punycode（RFC 3492）で復号して検査する。`xn--` で始まらない
+/// ラベルは常に妥当。復号失敗・復号結果が ASCII のみ・制御文字（U+0000〜U+001F・U+007F〜U+009F）や
+/// サロゲートを含む場合は不正。UTS #46 の完全な IDNA 妥当性は検査しない。
+fn is_valid_xn_label(label: &str) -> bool {
+    let Some(rest) = label
+        .get(..4)
+        .filter(|p| p.eq_ignore_ascii_case("xn--"))
+        .and(label.get(4..))
+    else {
+        return true;
+    };
+    match punycode_decode(rest) {
+        Some(cps) => {
+            cps.iter().any(|&c| c >= 0x80)
+                && cps.iter().all(|&c| !matches!(c, 0..=0x1F | 0x7F..=0x9F))
+        }
+        None => false,
+    }
+}
+
+/// RFC 3492 の Punycode 復号（`xn--` 除去後の ASCII 文字列）。サロゲート・Unicode
+/// 範囲外・桁あふれ・不正な桁文字は `None`。
+fn punycode_decode(input: &str) -> Option<Vec<u32>> {
+    const BASE: u32 = 36;
+    let (basic, rest) = match input.rfind('-') {
+        Some(p) => (input.get(..p)?, input.get(p + 1..)?),
+        None => ("", input),
+    };
+    if !basic.is_ascii() {
+        return None;
+    }
+    let mut out: Vec<u32> = basic.bytes().map(u32::from).collect();
+    let (mut n, mut i, mut bias) = (128u32, 0u32, 72u32);
+    let mut digits = rest.bytes().peekable();
+    while digits.peek().is_some() {
+        let old_i = i;
+        let mut w = 1u32;
+        let mut k = BASE;
+        loop {
+            let d = match digits.next()? {
+                c @ b'a'..=b'z' => u32::from(c - b'a'),
+                c @ b'A'..=b'Z' => u32::from(c - b'A'),
+                c @ b'0'..=b'9' => u32::from(c - b'0') + 26,
+                _ => return None,
+            };
+            i = i.checked_add(d.checked_mul(w)?)?;
+            let t = if k <= bias {
+                1
+            } else if k >= bias + 26 {
+                26
+            } else {
+                k - bias
+            };
+            if d < t {
+                break;
+            }
+            w = w.checked_mul(BASE - t)?;
+            k += BASE;
+        }
+        let len = u32::try_from(out.len()).ok()?.checked_add(1)?;
+        bias = punycode_adapt(i - old_i, len, old_i == 0);
+        n = n.checked_add(i / len)?;
+        i %= len;
+        if n > 0x10FFFF || (0xD800..=0xDFFF).contains(&n) {
+            return None;
+        }
+        out.insert(usize::try_from(i).ok()?, n);
+        i += 1;
+    }
+    Some(out)
+}
+
+/// RFC 3492 §6.1 のバイアス適応関数。
+fn punycode_adapt(delta: u32, num_points: u32, first: bool) -> u32 {
+    let mut delta = if first { delta / 700 } else { delta / 2 };
+    delta += delta / num_points;
+    let mut k = 0;
+    while delta > 455 {
+        delta /= 35;
+        k += 36;
+    }
+    k + 36 * delta / (delta + 38)
 }
 
 #[cfg(test)]
@@ -444,10 +560,41 @@ mod tests {
             "https://example.com/#a#b",
             "https://example.com/#a<b",
             "https://example.com/a\u{7f}",
+            "https://example.0x10/",
+            "https://example.0x20/",
+            "https://example.0X1F/",
+            "https://example.0x/",
+            "https://1.2.3.0x4/",
+            "https://example.123/",
+            "https://0x7f.0.0.1/",
+            "https://xn--a.example/",
+            "https://xn--/",
+            "https://xn--a-/",
+            "https://xn--!!/",
+            "https://example.xn--a/",
         ] {
             assert!(SeoHead::new("t", "d", u).is_err(), "{u}");
             assert!(base().image(u).is_err(), "{u}");
         }
+    }
+
+    #[test]
+    fn punycode_decoding_and_label_checks() {
+        assert_eq!(
+            punycode_decode("mnchen-3ya"),
+            Some(vec![109, 252, 110, 99, 104, 101, 110])
+        );
+        assert_eq!(punycode_decode("wgv71a"), Some(vec![0x65E5, 0x672C]));
+        // U+0080（C1 制御文字）へ復号されるラベルは不可
+        assert_eq!(punycode_decode("a"), Some(vec![0x80]));
+        assert!(!is_valid_xn_label("xn--a"));
+        assert!(!is_valid_xn_label("xn--"));
+        assert!(!is_valid_xn_label("xn--abc-"));
+        assert!(is_valid_xn_label("xn--mnchen-3ya"));
+        assert!(is_valid_xn_label("plain"));
+        // 桁あふれ・不正文字は復号失敗
+        assert_eq!(punycode_decode("zzzzzzzzzzzzzzzzzzzz"), None);
+        assert_eq!(punycode_decode("a_b"), None);
     }
 
     #[test]
@@ -466,6 +613,11 @@ mod tests {
             "https://example.com/a%2Fb%2f?x=1&y=%E3%81%82#sec/1?x:@",
             "https://example.com?q=1",
             "https://example.com#top",
+            "https://a1.example/",
+            "https://example.0xg/",
+            "https://xn--wgv71a.jp/",
+            "https://XN--WGV71A.jp/",
+            "https://xn--mnchen-3ya.de/",
         ] {
             assert!(SeoHead::new("t", "d", u).is_ok(), "{u}");
         }
