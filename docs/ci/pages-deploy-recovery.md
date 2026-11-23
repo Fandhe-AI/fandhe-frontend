@@ -1,0 +1,127 @@
+# Pages デプロイ失敗時の確認と復旧手順（イシュー #3914）
+
+## 1. 対象と前提
+
+- 対象: `.github/workflows/docs-site.yml`。`build` ジョブで docs サイトを生成して `pages-dist` を artifact として上げ、`deploy` ジョブが Fandhe-AI/actions の `pages-deploy.yml`（reusable workflow）を呼び出して GitHub Pages へ配信します。
+- Pages の Source は `GitHub Actions`（`build_type: workflow`）であることが前提です。この設定がない場合、`build` は成功し `deploy` のみが失敗します（経緯は `docs-site.yml` 冒頭コメントを参照）。
+- 起動契機は 2 つです。
+  - `main` への push のうち、`docs-site.yml` の `paths` フィルタに一致する変更。フィルタに一致しない push では起動しません。
+  - `workflow_dispatch`（手動起動）。
+- 同時実行は `concurrency.group: docs-site-pages`、`cancel-in-progress: false` です。実行中のデプロイは中断されず、後続の run は待機します。待機できるのは最新の 1 件だけで、それより古い待機中の run はキャンセルされます。
+
+## 2. 背景: Pages 成果物名の変更
+
+`Fandhe-AI/actions` の #226（マージコミット `4105e5073`、2026-11-23）で、Pages 成果物名が `<artifact-name>-pages-<run_id>-<run_attempt>` へ変わりました。
+
+- 以前は成果物名が固定の `github-pages` でした。前回の実行で Pages 成果物のアップロードまで成功していると、再実行時に同名の成果物が重複して失敗していました。
+- 現在は run ごと・attempt ごとに名前が一意になるため、再実行しても重複では失敗しません。
+- 確認状況: run 45155465098 の attempt 2 で確認しました。ただし、この確認は成功した run の `Deploy` ジョブを再実行して行ったものです。実際に失敗した run を再実行して確かめた結果ではありません。
+
+## 3. 復旧手段の選び方
+
+以降のコマンドは同じシェルで実行します。`RUN_ID` の値は失敗した run の ID に置き換えます。
+
+```bash
+R=Fandhe-AI/fandhe-frontend
+RUN_ID=123456789
+
+# main の先端コミットと、失敗した run のコミット
+gh api "repos/$R/git/ref/heads/main" --jq .object.sha
+RUN_SHA=$(gh run view "$RUN_ID" -R "$R" --json headSha -q .headSha)
+echo "$RUN_SHA"
+
+# 待機中・実行中の docs-site の run（何も表示されないことを確認する）
+gh run list -R "$R" --workflow docs-site.yml --limit 20 --json databaseId,status,headSha \
+  --jq '.[] | select(.status != "completed")'
+```
+
+待機中・実行中の run がある場合は、完了を待ってから比較し直します。古い run を再実行すると、新しい run を待機枠から押し出し、古いコミットが最後に配信されることがあります。
+
+### 3.1 SHA が一致する場合: 失敗したジョブだけ再実行する
+
+§3.3 で `pages-dist` が残っていることを確認してから実行します。次のコマンドは、直前にもう一度 `main` の先端と実行中の run を確認し、条件を満たすときだけ再実行します。
+
+```bash
+HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
+  && test "$HEAD_NOW" = "$RUN_SHA" \
+  && ACTIVE=$(gh run list -R "$R" --workflow docs-site.yml --limit 20 --json status \
+    --jq '.[] | select(.status != "completed") | .status') \
+  && test -z "$ACTIVE" \
+  && gh run rerun "$RUN_ID" --failed -R "$R"
+```
+
+何も実行されずに終わった場合は、§3 の確認からやり直します。
+
+### 3.2 SHA が一致しない場合: 再実行しない
+
+`main` が失敗した run の後に進んでいる場合は、`gh run rerun` を使いません。再実行は失敗した run の古いコミットを配信するため、新しい内容で公開されていたサイトが古い内容へ戻ります（巻き戻り）。`main` の現在の先端から新しい run を起こします。`--ref main` 以外では起動しません。
+
+```bash
+gh workflow run docs-site.yml -R "$R" --ref main
+
+# 数秒待ってから新しい run を確認し、createdAt が起動した時刻より後の ID を RUN_ID に入れる
+gh run list -R "$R" --workflow docs-site.yml --event workflow_dispatch --branch main --limit 1 \
+  --json databaseId,createdAt,headSha
+```
+
+### 3.3 入力成果物 `pages-dist` が期限切れの場合
+
+`deploy` の再実行には `build` で上げた `pages-dist` が必要です。再実行の前に、成果物が残っていることを確認します。
+
+```bash
+gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
+  --jq '.artifacts[] | select(.name == "pages-dist") | "\(.name) expired=\(.expired)"'
+```
+
+`expired=true` と表示された場合、または何も表示されない場合は再実行できません。SHA の一致にかかわらず、§3.2 のとおり新しい run を起こします。
+
+## 4. 配信の確認
+
+再実行または新しい run の完了後に、次の 4 点をすべて確認します。
+
+1. run の結論とジョブの状態
+
+   ```bash
+   gh run view "$RUN_ID" -R "$R" --json conclusion,headSha,jobs
+   ```
+
+   `conclusion` が `success` で、`build` と `deploy` のジョブがいずれも成功していることを確認します。
+
+2. 最新のデプロイのコミット
+
+   ```bash
+   # 確認時点の main の先端
+   gh api "repos/$R/git/ref/heads/main" --jq .object.sha
+
+   # 最新のデプロイ
+   DEPLOYMENT_ID=$(gh api "repos/$R/deployments?environment=github-pages&per_page=1" --jq '.[0].id')
+   gh api "repos/$R/deployments/$DEPLOYMENT_ID" --jq .sha
+   ```
+
+   デプロイの `sha` が、手順 1 の `headSha` と**確認時点の `main` の先端**の両方に一致することを確認します。失敗した run の SHA との一致だけでは、巻き戻りを見逃します。`main` の先端と異なる場合は、先端の run が待機中・実行中でないかを確認し、なければ §3.2 で新しい run を起こします。
+
+3. デプロイの状態
+
+   ```bash
+   gh api "repos/$R/deployments/$DEPLOYMENT_ID/statuses?per_page=1" --jq '.[0].state'
+   ```
+
+   `success` を返すことを確認します。
+
+4. 公開 URL の応答
+
+   ```bash
+   PAGES_URL=$(gh api "repos/$R/pages" --jq .html_url)
+   curl -sS -o /dev/null -w '%{http_code}\n' "$PAGES_URL"
+   ```
+
+   `200` を返すことを確認します。
+
+`pages/builds/latest` は `build_type: workflow` の場合に使えないため、配信の確認には使いません。
+
+## 5. 限界と未確認事項
+
+- 初回に成果物が見つからない一時的な失敗（`actions/deploy-pages#451`）は、本文書の対応（成果物名の一意化）では防げません。この失敗が起きた場合は、§3 の手順で再実行または新しい run の起動を検討します。
+- 実際に失敗した run を `gh run rerun --failed` で再実行して成功することは、本文書作成時点では確認していません（§2 の確認範囲を参照）。
+- §3.1 の確認から再実行までのわずかな間に `main` が進むと、古いコミットが配信されることがあります。この場合は §4 の手順 2 で検知し、§3.2 で新しい run を起こします。
+- 成果物の保持期間の値は本文書に記載していません。期限切れは §3.3 の `expired` で判定します。
