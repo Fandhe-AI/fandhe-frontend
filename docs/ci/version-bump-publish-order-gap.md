@@ -500,7 +500,7 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
 
-PR のコミットからの公開には環境 `crates-io-release` の一時許可が必要。手順は本節の「公開経路: 承認 SHA に固定した一時ブランチの一時許可」に従う（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従う。 cli の dry-run も、lock 再生成後の `main` で独立して実行してから公開する。
+PR のコミットからの公開には環境 `crates-io-release` の一時許可が必要。手順は本節の「公開経路: 承認 SHA に固定した一時ブランチの一時許可」に従う（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従う。 cli も同じ一時ブランチ経路で、lock 再生成後にマージした `main` の SHA に固定して公開する。
 
 1. **verify（dry-run）を先行実行して green を確認してから `mode: publish` を
    実行する**: release.yml の `mode: dry-run-only`（既定・安全側、§2）で
@@ -592,13 +592,15 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 #### 公開経路: 承認 SHA に固定した一時ブランチの一時許可（イシュー #3907、決定 #3916、2026-11-23）
 
-環境 `crates-io-release` の許可は通常 `main` ブランチのみ。`v*` タグの許可は 2026-11-23 に削除した。環境の保護ルールは branch policy のみで、required reviewers はない。PR ブランチから公開するには一時許可を追加し、次の 5 つのガードを守る。
+環境 `crates-io-release` の許可は通常 `main` ブランチのみ。`v*` タグの許可は 2026-11-23 に削除した。環境の保護ルールは branch policy のみで、required reviewers はない。PR ブランチから公開するには一時許可を追加し、次の前提と 5 つのガードを守る。
+
+前提（P0 対策）: 環境の branch policy はブランチ名しか許可せず SHA を固定しない。このため、許可を追加する前に、一時ブランチ `release-pin/**` の更新・強制 push・削除をサーバー側で禁じる必要がある。リポジトリ ruleset `release-pin-protect`（対象 `refs/heads/release-pin/**`、enforcement `active`、ルール `update`・`non_fast_forward`・`deletion`、`creation` は禁じない、bypass はリポジトリ管理者のみ）を、ユーザーの承認を得て管理者が一度だけ作成する。bypass は作成者がスクリプトの cleanup で一時ブランチを削除するためだけに使う。ruleset の作成・変更はエージェントが行わず、スクリプトは作成しない。スクリプトは一時ブランチを作った直後に `rules/branches/<branch>` でこの 3 ルールが当該ブランチに適用されていることを確認し、満たさなければ許可を追加せずに失敗する。ruleset が無い間は PR ブランチからの公開経路を使わない。
 
 1. 公開対象は更新可能な PR ブランチではなく、承認 SHA に固定した一時ブランチ（`release-pin/pr<番号>-<SHA 12 桁>-<時刻>-<乱数>`）とする。スクリプトが承認 SHA を指す一時ブランチを作り、その名前を完全一致で 1 件だけ許可に追加して policy id を控える。PR ブランチが公開中に進んでも、公開される ref は動かない。名前は一意なので、削除は自分が作った id・ブランチだけに限る。glob 文字を含む名前は使わない（`name` は `File.fnmatch` のパターンとして解釈される）。`type=branch` を明示する。
-2. 公開前に、PR の head SHA が承認 SHA と一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch の直前に一時ブランチが承認 SHA のままであることを再確認し、dispatch 後は各 run の `headSha` も照合する。照合後のキャンセルには頼らない。
-3. cli 以外を依存順に公開する。クレート名・版は、許可の追加前にすべてのレベルを解析し、承認コミット上の公開対象クレートと版に一致することを検証する。
-4. 成否にかかわらず、dispatch した run がすべて終了してから policy id で許可を削除し、一覧が `main` のみに戻ったことを確認する。許可の削除は開始済みの publish ジョブを止めない。ただしスクリプトの早期失敗（run の検出失敗・未承認コミット検知）では run の終了を待たず削除するため、例外として下記「途中で失敗・中断したときの再開」の手順 2 で補う。
-5. cli は本節「cli の公開順序」に従って公開する。
+2. 公開前に、PR の head SHA が承認 SHA と一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch の直前に一時ブランチが承認 SHA のままであることを再確認し、dispatch 後は各 run の `headSha` も照合する。ref は上記 ruleset で更新できず、dispatch が解決する SHA は承認 SHA に固定される。`headSha` の照合は追加の検知で、照合後のキャンセルには頼らない。
+3. 依存順に公開する。クレート名・版は、許可の追加前にすべてのレベルを解析し、承認コミット上の公開対象クレートと版に一致することを検証する。各レベルは、前のレベルの公開と sparse index への反映を確認した後に、そのレベルの全クレートを承認 SHA 上で `mode: dry-run-only` で dispatch し、全 run の成功を確認してから `mode: publish` を dispatch する。先行 dry-run が成功していないクレートは公開しない。
+4. 成否にかかわらず、dispatch を試みた後の cleanup は、run ID を取得できていなくても一時ブランチ名で run を検索し、すべて終了したことを確認する（API エラーは未確認として扱う）。確認できたときだけ一時ブランチとロックを削除する。確認できないときは、許可だけを削除し（開始済みの publish ジョブは止まらない）、ロックと一時ブランチを残して run ID・ブランチ名を表示し、失敗終了する。許可一覧が `main` のみに戻ったことも確認する。一時ブランチ・ロック・許可は、作成の成功を確認したものだけを自動削除する。ブランチ作成の応答を確認できなかったときは削除せずに識別情報を表示し、下記「途中で失敗・中断したときの再開」に引き継ぐ。
+5. cli は本節「cli の公開順序」に従い、マージ後の `main` の先端 SHA に対して同じスクリプトを `MODE=main` で実行して公開する。`--ref main` での dispatch は、dispatch 時点の先端を解決し dry-run 済みの SHA と別のコミットを公開し得るため使わない。
 
 環境の変更は `refs/release-lock/crates-io-release` の作成で直列化する。作成に成功した操作だけがロックを持ち、他の操作は失敗して何も変更しない。run は一時ブランチ上の run だけが自分のものなので、dispatch ごとに run ID を記録し、その ID で照合・監視する。監視は `gh run view` で状態を取得し、run の失敗と API エラーを区別する。状態を確認できないときは対象 run ID を表示して停止する。
 
@@ -606,24 +608,38 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 ```bash
 #!/usr/bin/env bash
-# 使い方: PR=<番号> APPROVED_SHA=<40 桁> bash guard.sh "crate:ver crate:ver" "crate:ver" ...
-# 引数 1 つが依存レベル 1 つ。cli は渡さない。人が承認のうえ手元で実行する
+# 使い方（cli 以外）: PR=<番号> APPROVED_SHA=<40 桁> bash guard.sh "crate:ver crate:ver" "crate:ver" ...
+# 使い方（cli）: MODE=main APPROVED_SHA=<マージ後の origin/main の 40 桁> bash guard.sh "fandhe-frontend-cli:ver"
+# 引数 1 つが依存レベル 1 つ。人が承認のうえ手元で実行する
 set -euo pipefail
-: "${PR:?}" "${APPROVED_SHA:?}"
+MODE=${MODE:-pr}
+: "${APPROVED_SHA:?}"
 REPO=Fandhe-AI/fandhe-frontend
 API="repos/$REPO/environments/crates-io-release/deployment-branch-policies"
 LOCK_REF=refs/release-lock/crates-io-release
 fail() { echo "error: $*" >&2; exit 1; }
 
 # --- 公開前の検証（環境・ブランチ・dispatch には一切触れない） ---
-[[ $PR =~ ^[0-9]+$ && $APPROVED_SHA =~ ^[0-9a-f]{40}$ ]] || fail "PR or APPROVED_SHA is malformed"
+[[ $MODE == pr || $MODE == main ]] || fail "MODE must be pr or main"
+[[ $APPROVED_SHA =~ ^[0-9a-f]{40}$ ]] || fail "APPROVED_SHA is malformed"
 [[ $# -gt 0 ]] || fail "pass at least one level"
-pr_info=$(gh pr view "$PR" -R "$REPO" --json headRefName,headRefOid,isCrossRepository,state --jq '[.headRefName,.headRefOid,.isCrossRepository,.state] | @tsv')
-IFS=$'\t' read -r BRANCH HEAD CROSS STATE <<<"$pr_info"
-[[ $STATE == OPEN && $CROSS == false && $HEAD == "$APPROVED_SHA" ]] || fail "PR head is not the approved commit"
-git fetch -q origin main "$BRANCH"
-git cat-file -e "$APPROVED_SHA^{commit}" || fail "approved commit is not available locally"
-git diff --quiet origin/main "$APPROVED_SHA" -- .github/workflows/release.yml || fail "release.yml differs from main"
+git fetch -q origin main
+if [[ $MODE == pr ]]; then
+  : "${PR:?}"
+  [[ $PR =~ ^[0-9]+$ ]] || fail "PR is malformed"
+  pr_info=$(gh pr view "$PR" -R "$REPO" --json headRefName,headRefOid,isCrossRepository,state --jq '[.headRefName,.headRefOid,.isCrossRepository,.state] | @tsv')
+  IFS=$'\t' read -r BRANCH HEAD CROSS STATE <<<"$pr_info"
+  [[ $STATE == OPEN && $CROSS == false && $HEAD == "$APPROVED_SHA" ]] || fail "PR head is not the approved commit"
+  git fetch -q origin "$BRANCH"
+  git cat-file -e "$APPROVED_SHA^{commit}" || fail "approved commit is not available locally"
+  git diff --quiet origin/main "$APPROVED_SHA" -- .github/workflows/release.yml || fail "release.yml differs from main"
+  TAG="pr${PR}"
+else
+  # cli: マージ後の main の先端そのものだけを公開対象にする（PR 経路と同じ一時ブランチで固定する）
+  [[ $(git rev-parse origin/main) == "$APPROVED_SHA" ]] || fail "origin/main is not the approved commit"
+  [[ $# -eq 1 && $1 =~ ^fandhe-frontend-cli:[0-9.]+$ ]] || fail "MODE=main takes exactly one level with the cli entry only"
+  TAG="main"
+fi
 # 承認コミット上の公開対象クレートと版（publish = false を除く）
 manifest_versions() {
   local f
@@ -638,38 +654,58 @@ for level in "$@"; do
   for e in $level; do
     [[ $e =~ ^(fandhe-[a-z0-9-]+):([0-9]+\.[0-9]+\.[0-9]+)$ ]] || fail "malformed entry: $e"
     c=${BASH_REMATCH[1]} v=${BASH_REMATCH[2]}
-    [[ $c != fandhe-frontend-cli ]] || fail "cli must not be passed"
+    if [[ $MODE == pr ]]; then [[ $c != fandhe-frontend-cli ]] || fail "cli needs MODE=main"; else [[ $c == fandhe-frontend-cli ]] || fail "MODE=main is for cli only"; fi
     printf '%s\n' "$KNOWN" | grep -qxF "$c $v" || fail "$c $v does not match a publishable crate at the approved commit"
     [[ " $SEEN " != *" $c "* ]] || fail "duplicate crate: $c"
     SEEN="$SEEN $c"
   done
 done
 
-# --- 状態（cleanup が参照する。自分が作ったものだけを削除する） ---
-REL_BRANCH="release-pin/pr${PR}-${APPROVED_SHA:0:12}-$(date +%s)-$RANDOM"
-LOCK_HELD=0 REL_CREATED=0 POLICY_ID="" RUN_IDS="" UNCONFIRMED=0
+# --- 状態（cleanup が参照する。作成成功を確認したものだけを削除する） ---
+REL_BRANCH="release-pin/${TAG}-${APPROVED_SHA:0:12}-$(date +%s)-$RANDOM"
+LOCK_HELD=0 REL_CREATED=0 REL_AMBIGUOUS=0 POLICY_TRIED=0 POLICY_ID="" DISPATCHED=0 RUN_IDS="" UNCONFIRMED=0
 policies() { gh api "$API" --paginate --jq '.branch_policies[] | "\(.type):\(.name)"' | sort | paste -sd, -; }
 own_policy_id() { gh api "$API" --paginate --jq ".branch_policies[] | select(.type == \"branch\" and .name == \"$REL_BRANCH\") | .id"; }
 runs() { gh run list -R "$REPO" -w release.yml -b "$REL_BRANCH" -e workflow_dispatch -L 100 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"'; }
+active_runs() { gh run list -R "$REPO" -w release.yml -b "$REL_BRANCH" -L 100 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'; }
 pin_ok() { [[ $(gh api "repos/$REPO/git/ref/heads/$REL_BRANCH" --jq .object.sha) == "$APPROVED_SHA" ]]; }
+# 一時ブランチの更新・強制 push・削除をサーバー側で禁じる ruleset が効いていること
+rules_ok() {
+  local t
+  t=$(gh api "repos/$REPO/rules/branches/${REL_BRANCH//\//%2F}" --jq '[.[].type] | join(",")') || return 1
+  [[ ",$t," == *,update,* && ",$t," == *,non_fast_forward,* && ",$t," == *,deletion,* ]]
+}
 
 cleanup() {
-  local rc=$? id now
+  local rc=$? id now act drained=1
   trap - EXIT INT TERM HUP
-  if [[ $UNCONFIRMED -eq 1 || -n $RUN_IDS ]]; then
-    echo "note: dispatched runs:$RUN_IDS . Confirm each has finished (see recovery steps)" >&2
+  # dispatch を試みたなら、run ID を取得できていなくても一時ブランチ名で全 run の終了を確認する
+  if [[ $DISPATCHED -eq 1 ]]; then
+    drained=0
+    sleep 10
+    for _ in {1..240}; do   # 最大約 1 時間
+      if act=$(active_runs 2>/dev/null) && [[ -z $act ]]; then drained=1; break; fi
+      sleep 15
+    done
+    if [[ $drained -ne 1 ]]; then
+      UNCONFIRMED=1; rc=1
+      echo "error: could not confirm that every run on $REL_BRANCH has finished (known run IDs:$RUN_IDS). Keeping the lock and the branch" >&2
+    fi
   fi
+  [[ $REL_AMBIGUOUS -eq 0 ]] || { echo "error: could not confirm the creation of branch $REL_BRANCH (not deleted). Check it and the lock in the recovery steps" >&2; rc=1; }
   id=$POLICY_ID
-  # POST の結果が不明でも、一意名で自分の許可だけを探す
-  [[ -n $id ]] || id=$(own_policy_id 2>/dev/null) || id=""
+  # POST の結果が不明でも、試みた場合に限り一意名で自分の許可だけを探す
+  if [[ -z $id && $POLICY_TRIED -eq 1 ]]; then id=$(own_policy_id 2>/dev/null) || id=""; fi
   if [[ -n $id ]]; then
     gh api --method DELETE "$API/$id" >/dev/null || { echo "error: failed to delete policy $id" >&2; rc=1; }
   fi
-  if [[ $REL_CREATED -eq 1 ]]; then
-    gh api --method DELETE "repos/$REPO/git/refs/heads/$REL_BRANCH" >/dev/null 2>&1 || echo "warn: could not delete branch $REL_BRANCH" >&2
-  fi
-  if [[ $LOCK_HELD -eq 1 ]]; then
-    gh api --method DELETE "repos/$REPO/git/refs/${LOCK_REF#refs/}" >/dev/null || { echo "error: failed to delete lock $LOCK_REF" >&2; rc=1; }
+  if [[ $UNCONFIRMED -eq 0 ]]; then
+    if [[ $REL_CREATED -eq 1 ]]; then
+      gh api --method DELETE "repos/$REPO/git/refs/heads/$REL_BRANCH" >/dev/null 2>&1 || echo "warn: could not delete branch $REL_BRANCH" >&2
+    fi
+    if [[ $LOCK_HELD -eq 1 ]]; then
+      gh api --method DELETE "repos/$REPO/git/refs/${LOCK_REF#refs/}" >/dev/null || { echo "error: failed to delete lock $LOCK_REF" >&2; rc=1; }
+    fi
   fi
   now=$(policies) || now=unknown
   [[ $now == "branch:main" ]] || { echo "error: allow list is '$now', expected main only" >&2; rc=1; }
@@ -680,21 +716,29 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# 環境の変更を直列化する（既存の ref の作成は失敗する。成功した側だけが削除権を持つ）
-gh api --method POST "repos/$REPO/git/refs" -f ref="$LOCK_REF" -f sha="$APPROVED_SHA" >/dev/null || fail "another publish holds $LOCK_REF"
+# 環境の変更を直列化する（既存の ref の作成は失敗する。成功を確認した側だけが削除権を持つ）
+gh api --method POST "repos/$REPO/git/refs" -f ref="$LOCK_REF" -f sha="$APPROVED_SHA" >/dev/null || fail "could not create $LOCK_REF (held by another publish, or the response was lost: check it)"
 LOCK_HELD=1
 [[ $(policies) == "branch:main" ]] || fail "allow list is not main only"
 # 公開対象は更新可能な PR ブランチではなく、承認 SHA に固定した一時ブランチ
-REL_CREATED=1
-gh api --method POST "repos/$REPO/git/refs" -f ref="refs/heads/$REL_BRANCH" -f sha="$APPROVED_SHA" >/dev/null
+if gh api --method POST "repos/$REPO/git/refs" -f ref="refs/heads/$REL_BRANCH" -f sha="$APPROVED_SHA" >/dev/null; then
+  REL_CREATED=1
+else
+  REL_AMBIGUOUS=1
+  fail "branch creation was not confirmed: $REL_BRANCH"
+fi
 pin_ok || fail "pinned branch is not at the approved commit"
+rules_ok || fail "the release-pin ruleset (update, non_fast_forward, deletion) does not apply to $REL_BRANCH"
+[[ -z $(own_policy_id) ]] || fail "a policy named $REL_BRANCH already exists"
+POLICY_TRIED=1
 POLICY_ID=$(gh api --method POST "$API" -f name="$REL_BRANCH" -f type=branch --jq .id)
 
-dispatch_one() { # $1=crate $2=version。run ID を RUN_ID に入れる
+dispatch_one() { # $1=crate $2=version $3=mode。run ID を RUN_ID に入れる
   local before cur new n
   pin_ok || fail "pinned branch moved"
   before=$(runs)
-  gh workflow run release.yml -R "$REPO" --ref "$REL_BRANCH" -f crate="$1" -f version="$2" -f mode=publish
+  DISPATCHED=1
+  gh workflow run release.yml -R "$REPO" --ref "$REL_BRANCH" -f crate="$1" -f version="$2" -f mode="$3"
   for _ in {1..24}; do
     sleep 5
     cur=$(runs)
@@ -708,7 +752,7 @@ dispatch_one() { # $1=crate $2=version。run ID を RUN_ID に入れる
       return 0
     fi
   done
-  fail "no run appeared for $1 (check the Actions tab before retrying)"
+  fail "no run was detected for $1 (cleanup tracks runs by branch name; check the Actions tab before retrying)"
 }
 wait_run() { # $1=run ID。0 成功 / 1 run が失敗 / 2 状態を確認できない
   local out errs=0
@@ -726,21 +770,26 @@ wait_run() { # $1=run ID。0 成功 / 1 run が失敗 / 2 状態を確認でき�
     sleep 15
   done
 }
+wait_all() { # $1=run ID の一覧。失敗があっても同じ組の run が終わるまで待つ
+  local id rc worst=0
+  for id in $1; do rc=0; wait_run "$id" || rc=$?; [[ $rc -le $worst ]] || worst=$rc; done
+  [[ $worst -eq 0 ]] || fail "release runs were not confirmed successful (state $worst):$1"
+}
 
 for level in "$@"; do
-  level_ids=""
+  # 前のレベルの公開と index 反映を確認した後に、このレベルを承認 SHA 上で dry-run する
+  ids=""
   for e in $level; do
-    dispatch_one "${e%%:*}" "${e##*:}"
-    level_ids="$level_ids $RUN_ID"
+    dispatch_one "${e%%:*}" "${e##*:}" dry-run-only
+    ids="$ids $RUN_ID"
   done
-  worst=0
-  for id in $level_ids; do   # 失敗があっても同じレベルの run が終わるまで待つ
-    rc=0; wait_run "$id" || rc=$?
-    [[ $rc -le $worst ]] || worst=$rc
+  wait_all "$ids"
+  ids=""
+  for e in $level; do
+    dispatch_one "${e%%:*}" "${e##*:}" publish
+    ids="$ids $RUN_ID"
   done
-  [[ $worst -ne 2 ]] || { UNCONFIRMED=1; fail "could not confirm runs:$level_ids"; }
-  [[ $worst -eq 0 ]] || fail "a release run failed:$level_ids"
-  RUN_IDS=""
+  wait_all "$ids"
   for e in $level; do
     c=${e%%:*} v=${e##*:} ok=0
     for _ in {1..60}; do
@@ -766,22 +815,21 @@ gh api repos/Fandhe-AI/fandhe-frontend/git/matching-refs/release-lock/ --jq '.[]
 途中で失敗・中断したときの再開:
 
 1. 上の確認で許可・一時ブランチ・ロックが残っていないことを確かめる。
-2. 先に dispatch した run がすべて終了したことを確認する。許可を削除しても、すでに開始した publish ジョブは止まらない。スクリプトが表示した run ID を `gh run view <id>` で確認し、状態を取得できなかった run は終了が確認できるまで再実行しない。
+2. 先に dispatch した run がすべて終了したことを確認する。許可を削除しても、すでに開始した publish ジョブは止まらない。スクリプトが表示した run ID を `gh run view <id>` で確認する。run ID が表示されていない場合は `gh run list -w release.yml -b <一時ブランチ名>` で確認する。状態を取得できなかった run は終了が確認できるまで再実行しない。run の終了未確認でスクリプトがロックと一時ブランチを残した場合は、終了を確認してから手動で削除する（ブランチ作成の応答を確認できなかった場合も、ブランチの指す SHA と作成時刻を確認し、自分の作成物と分かるときだけ削除する）。
 3. sparse index で公開済みのクレートを確認する。公開済みの版を再度渡すと verify が失敗するため、再開時は未公開のクレートだけを渡す。
 4. 同じ `APPROVED_SHA` で再実行する。lock 再生成のコミットは、cli 以外の公開がすべて終わるまで push しない。
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
-`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。cli は PR ブランチではなくマージ後の `main` から公開するため、一時許可は使わない。公開ワークフロー内の verify は `mode: publish` の dispatch 後に走り、公開前の確認（項目 1）を満たさないため、cli も独立した dry-run を先行させる。順序は次のとおり。
+`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。cli は PR ブランチではなくマージ後の `main` の先端から公開する。ただし `--ref main` で dispatch すると、dispatch 時点の先端を解決するため、dry-run 済みの SHA と別のコミットを公開し得る。そこで cli も、マージ後の `main` の SHA に固定した一時ブランチへ公開経路を移し、同じ前提（ruleset）とガードを使う。順序は次のとおり。
 
 1. cli 以外を一時ブランチから依存順に公開し、許可を削除する
 2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
 3. 項目 4 の 4 ファイルを再生成し、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
-5. `git fetch origin main` のうえ `origin/main` の SHA を控え、その `crates/cli/Cargo.toml` の版を確認する
-6. `release.yml` を `--ref main`・`crate=fandhe-frontend-cli`・`mode=dry-run-only` で実行し、run の `headSha` が手順 5 の SHA と一致し成功することを確認する
-7. `origin/main` が手順 5 の SHA のままであることを再確認し、同じ SHA に対して `--ref main`・`mode=publish` で実行する。`main` が進んでいたら手順 5 からやり直す
-8. sparse index で cli の版を確認する
+5. `git fetch origin main` のうえ `origin/main` の SHA を `APPROVED_SHA` として控え、その `crates/cli/Cargo.toml` の版を確認する
+6. ユーザーの承認後、`MODE=main APPROVED_SHA=<SHA> bash guard.sh "fandhe-frontend-cli:<版>"` を実行する。スクリプトは `origin/main` が `APPROVED_SHA` のままであることを確認し、その SHA に固定した一時ブランチ上で `mode=dry-run-only` を成功させてから同じ SHA で `mode=publish` を実行する。`main` が進んでいた場合は失敗するので、手順 5 からやり直す
+7. sparse index で cli の版を確認する
 
 実例は #3904。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開した（run 45099268483）。
 
