@@ -166,7 +166,8 @@ impl SeoHead {
     ///
     /// # Errors
     ///
-    /// canonical が不正な URL の場合 [`SeoError::InvalidUrl`]。
+    /// canonical が不正な URL の場合、またはフラグメント（`#` 以降。空の `#` を含む）を
+    /// 含む場合 [`SeoError::InvalidUrl`]。画像 URL はフラグメントを受理する。
     pub fn new(
         title: impl Into<String>,
         description: impl Into<String>,
@@ -174,6 +175,13 @@ impl SeoHead {
     ) -> Result<Self, SeoError> {
         let canonical = canonical.into();
         validate_absolute_url("canonical", &canonical)?;
+        // canonical はフラグメント不可（空の `#` も不可）。黙って除去せず拒否する。
+        if canonical.contains('#') {
+            return Err(SeoError::InvalidUrl {
+                field: "canonical",
+                reason: "fragment is not allowed in canonical",
+            });
+        }
         Ok(Self {
             title: title.into(),
             description: description.into(),
@@ -519,6 +527,22 @@ mod tests {
     }
 
     #[test]
+    fn canonical_rejects_fragment_but_image_accepts() {
+        for u in ["https://example.com/#team", "https://example.com/#"] {
+            let e = SeoHead::new("t", "d", u).unwrap_err();
+            assert!(matches!(
+                e,
+                SeoError::InvalidUrl {
+                    field: "canonical",
+                    ..
+                }
+            ));
+        }
+        assert!(SeoHead::new("t", "d", "https://example.com/p?q=1").is_ok());
+        assert!(base().image("https://e.com/i.png#frag").is_ok());
+    }
+
+    #[test]
     fn idn_labels_are_rejected() {
         for u in [
             "https://xn--wgv71a.jp/",
@@ -565,7 +589,9 @@ mod tests {
             "https://a1.example/",
             "https://example.0xg/",
         ] {
-            assert!(SeoHead::new("t", "d", u).is_ok(), "{u}");
+            // canonical はフラグメント不可、image は可。
+            assert_eq!(SeoHead::new("t", "d", u).is_ok(), !u.contains('#'), "{u}");
+            assert!(base().image(u).is_ok(), "{u}");
         }
     }
 
