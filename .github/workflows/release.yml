@@ -109,6 +109,11 @@ on:
         options:
           - dry-run-only
           - publish
+      expected_sha:
+        description: "承認済みコミットの完全 SHA（40 桁の小文字 16 進数）。mode: publish では必須。dry-run-only でも指定すれば github.sha との一致を検証する（dry-run と公開を同一 SHA に結び付ける）"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -167,6 +172,34 @@ jobs:
       # 隔離することで汚染源を断つ（ジョブ終了時に runner が自動清掃するため
       # 残置しない）。
     steps:
+      - name: "guard: 承認 SHA（expected_sha）の検証"
+        # dispatch はブランチ先端を解決するため、承認後にブランチが進むと未承認コミットが
+        # 公開され得る（公開は取り消せない）。トークンや checkout より前、最初に検証する。
+        # イシュー #3922 作業 4。
+        # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
+        # （入力値を ::error:: 行へ展開しない）。
+        shell: bash
+        env:
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${RELEASE_MODE}" = "publish" ] && [ -z "${RELEASE_EXPECTED_SHA}" ]; then
+            echo "::error::expected_sha is required when mode is publish."
+            exit 1
+          fi
+          if [ -n "${RELEASE_EXPECTED_SHA}" ]; then
+            if [[ ! "${RELEASE_EXPECTED_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::expected_sha must be a 40-character lowercase hexadecimal commit SHA."
+              exit 1
+            fi
+            if [ "${RELEASE_EXPECTED_SHA}" != "${RELEASE_RUN_SHA}" ]; then
+              echo "::error::expected_sha does not match the commit this workflow run resolved (github.sha). The branch may have advanced after the SHA was approved."
+              exit 1
+            fi
+          fi
+
       - name: Checkout
         # actions/checkout（deps-check.yml / update-external.yml と同一コミットに固定）。
         # docs/spec submodule は公開処理に不要なため取得しない。
@@ -327,6 +360,33 @@ jobs:
       # 「publish: cargo publish」ステップ側の env（ステップレベル）で
       # 個別指定する。
     steps:
+      - name: "guard: 承認 SHA（expected_sha）の検証"
+        # verify ジョブと同じ検証を publish ジョブでも再実行する（多層防御）。
+        # CARGO_REGISTRY_TOKEN を参照するどのステップよりも前、先頭に置く。
+        # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
+        # （入力値を ::error:: 行へ展開しない）。
+        shell: bash
+        env:
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${RELEASE_MODE}" = "publish" ] && [ -z "${RELEASE_EXPECTED_SHA}" ]; then
+            echo "::error::expected_sha is required when mode is publish."
+            exit 1
+          fi
+          if [ -n "${RELEASE_EXPECTED_SHA}" ]; then
+            if [[ ! "${RELEASE_EXPECTED_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::expected_sha must be a 40-character lowercase hexadecimal commit SHA."
+              exit 1
+            fi
+            if [ "${RELEASE_EXPECTED_SHA}" != "${RELEASE_RUN_SHA}" ]; then
+              echo "::error::expected_sha does not match the commit this workflow run resolved (github.sha). The branch may have advanced after the SHA was approved."
+              exit 1
+            fi
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
