@@ -651,7 +651,8 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 - 2026-11-23 時点で、環境 `crates-io-release` に required reviewers はなく、`can_admins_bypass` は `true`（環境の保護ルールを admin が迂回できる設定）、書き込み権限を持つ 6 人は全員 admin です。
 - `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
 - そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
-- `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。公開後の `headSha` 照合は検知であり、公開を取り消せません。
+- `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
+- dispatch の応答を失った場合、一覧だけでは対象の run を特定できないことがあります。その場合は担当者が判断します。先に許可を削除しても、公開ジョブは環境の許可で止まります。
 - 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化、実行する定義の固定）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
 
 #### cli の公開順序（#3904 のレビュー指摘）
