@@ -34,7 +34,7 @@ pre-styled UI コンポーネント層）の公開 API 表面をまとめる。
 
 本ドキュメントは **repo main（開発中の最新コード）を対象**として記述して
 います。crates.io への公開はリリース運用（`.github/workflows/release.yml`
-の `workflow_dispatch` による手動実行、`mode: publish` の明示選択）を
+の `workflow_dispatch` による手動実行、`mode: publish` の明示選択と `expected_sha` の指定）を
 経るため、repo main の到達点から遅延することがあります。利用者が
 `Cargo.toml` に指定した実際のバージョンに何のモジュールが含まれるかは、
 本ドキュメントではなく `https://docs.rs/fandhe-frontend-pre-styled-ui/<version>`

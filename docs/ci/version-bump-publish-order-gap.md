@@ -53,7 +53,7 @@ crates.io へ複数回公開される事態を招く。
   vendor 同梱を持たないため、バンプ先バージョンが未公開の間は必ず失敗する。
 - **release.yml**（`workflow_dispatch` 起点）: `crate`（choice 型、11 クレート
   固定選択肢）・`version`（文字列、Cargo.toml の version と完全一致必須）・
-  `mode`（`dry-run-only`（既定・安全側）/ `publish`）の 3 入力を取る。
+  `mode`（`dry-run-only`（既定・安全側）/ `publish`）・`expected_sha`（承認コミットの完全 SHA。`mode: publish` では必須、`dry-run-only` では任意。dispatch が解決した `github.sha` と一致しなければトークン使用前に失敗する）の 4 入力を取る。
   既定値が `dry-run-only` である設計意図は「実公開は明示的な人間判断を必須
   とする」ことであり、これが不可逆操作（crates.io 公開、yank のみ可能）の
   唯一の承認境界になっている。
@@ -282,7 +282,8 @@ templates/app が依存する crates.io バージョン依存クレートのバ�
 force-push を禁止する」条件付き許容へ読み替える。**
 
 1. PR を最終形まで完成させ、レビュー完了後に release.yml を PR ブランチ ref
-   から `mode: publish` で実行する。
+   から `mode: publish` で実行する。`expected_sha` にはレビュー・dry-run で
+   確認したコミットの完全 SHA を指定する（手順は §C 参照）。
 2. **公開後は当該 PR へ一切 push しない**（再バンプループ防止。PR #872 の
    実例が示すとおり、公開後の追加 push は version-bump-guard の再検知 →
    再バンプ → 再公開を招く）。
@@ -495,12 +496,17 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 ### 10.2 許容するフロー
 
 上記デッドロックの解消として、ユーザーは「バンプ PR が open のまま、当該 PR
-ブランチについて、下記の一時許可を使って release.yml（`mode: publish`）で先行公開し、同一 PR 内で
+ブランチについて、下記の一時許可を使って release.yml（`mode: publish`、`expected_sha` は dry-run で確認したコミットの SHA）で先行公開し、同一 PR 内で
 `templates/app/wasm/Cargo.lock`（および `crates/cli/templates/` の同梱コピー）
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
 
 PR のコミットからの公開には環境 `crates-io-release` の一時許可が必要。手順は本節の「公開経路: PR ブランチの一時許可」に従う（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従う。cli は lock 再生成後にマージした `main` から公開する。`main` は環境で常時許可されているため、一時許可は使わない。
+
+`workflow_dispatch` は指定した ref の `release.yml` を実行する。対象の PR
+ブランチに `expected_sha` の入力と検証（イシュー #3922）が含まれていない場合は、
+先に `main` を取り込み、取り込み後のコミットで以下の dry-run と CI・ai-review の
+確認を行う。
 
 1. **verify（dry-run）を先行実行して green を確認してから `mode: publish` を
    実行する**: release.yml の `mode: dry-run-only`（既定・安全側、§2）で
@@ -509,7 +515,26 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    単独では十分条件にならない（次項参照）。
 2. **`mode: publish` 実行前に、PR の CI・ai-review の状態を確認する**:
    公開は不可逆操作（yank のみ可能、取消不能）であるため、dry-run 成功のみを
-   根拠に実行しない。実行前に次の両方を満たすことを確認する。
+   根拠に実行しない。項目 1 の dry-run の run ID を `DRY_RUN_ID`、バンプ PR の
+   番号を `PR` として、次の 2 つの出力が一致することを確認する。
+
+   ```bash
+   REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
+   echo "$REVIEWED_SHA"
+   gh pr view "$PR" -R Fandhe-AI/fandhe-frontend --json headRefOid --jq .headRefOid
+   ```
+
+   この `REVIEWED_SHA` を `expected_sha` に指定する。次の CI・ai-review は、
+   当該 PR に紐づき、`headSha` が `REVIEWED_SHA` である run だけを根拠にする。
+
+   ```bash
+   gh api "repos/Fandhe-AI/fandhe-frontend/actions/runs?head_sha=$REVIEWED_SHA&event=pull_request&per_page=100" \
+     --jq ".workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | \"\(.name) \(.conclusion) \(.id)\""
+   ```
+
+   `pull_request` の run の `github.sha` は GitHub が生成するマージコミットで
+   PR head と一致しないため、照合には run の `headSha` を使う。古い head の
+   結果は根拠にしない。そのうえで、実行前に次の両方を満たすことを確認する。
    - **CI**: 当該 PR の CI チェックのうち、「未公開バージョン起因で構造的に
      fail するもの」（`template_vendor_drift`・`template-app-wasm-smoke`・
      ai-review の stale lock 指摘。項目 4 で個別に扱う）を除く全チェックが
@@ -553,7 +578,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    これにより `template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
 5. **`version-bump-guard` は、実際の公開完了を確認した後にのみ
    `version-bump-exempt` 宣言で免除する**:
-   項目 1〜2 の確認を経て `mode: publish` を実行し、sparse index への反映
+   項目 1〜2 の確認を経て `mode: publish` を実行し（`expected_sha` は項目 1 の dry-run で確認したコミットの SHA）、sparse index への反映
    （`check_version_bump::query_index` 相当の照会）で公開完了を確認した
    **後**に限り、本項目の免除を適用する。公開完了により `version-bump-guard`
    （`.github/workflows/ci.yml`・`crates/xtask/src/check_version_bump.rs`）
@@ -705,9 +730,18 @@ stale lock を P1 として検知するようになったため、**同時公開
 
 1. 組み込み PR（A の変更）を main へマージする。
 2. `release.yml` を `crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
-   で実行し green を確認する。
+   で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run と後続の公開を同一 SHA に結び付けられる）。
 3. 依存順（`<crate>` の依存先がすべて sparse index に反映済みであること）を確認する。
-4. `mode=publish` を明示選択して実行する（承認境界不変・自動化しない）。
+4. `mode=publish` を明示選択し、`expected_sha` に手順 2 の dry-run で確認したコミットの完全 SHA を指定して実行する（承認境界不変・自動化しない）。公開の直前に `main` の先端を取り直して指定してはならない。先端が進んでいた場合に未確認のコミットを承認することになるためである。先端が進んでいれば workflow の guard が失敗するので、dry-run からやり直す。
+
+```bash
+# 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
+REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
+gh workflow run release.yml -R Fandhe-AI/fandhe-frontend --ref main \
+  -f crate="$CRATE" -f version="$VERSION" -f mode=publish -f expected_sha="$REVIEWED_SHA"
+```
+
+`--ref` には SHA を指定できない（ブランチまたはタグ名）。そのため `expected_sha` は、ブランチ先端が確認したコミットと一致している場合にのみ通る。`expected_sha` は実行者本人の改ざんを防ぐ境界ではなく、確認から公開までの間にブランチが進んだ誤操作を防ぐ検証である。
 5. `https://index.crates.io/<index-path>` で反映を確認する。
 6. 以後 `version-bump-guard` が実効化するため、次回以降の実体変更 PR は
    `.claude/rules/coding-rust.md` の通常運用（+1 バンプ、必要なら

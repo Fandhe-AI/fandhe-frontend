@@ -1,0 +1,1091 @@
+//! イシュー #3922 作業 4「承認 SHA の固定」（`release.yml` の `expected_sha` 入力）の
+//! 配線を fail-closed に固定する契約テスト。
+//!
+//! `workflow_dispatch` はブランチ先端を解決するため、人が SHA を確認した後に
+//! ブランチが進むと未承認コミットが公開され得る。これを防ぐ検証ステップが
+//! (1) 入力として宣言され、(2) verify / publish の両ジョブの先頭にあり、
+//! (3) `CARGO_REGISTRY_TOKEN` を参照するどのステップよりも前に置かれ、
+//! (4) 空値・不一致の検査と失敗経路（`exit 1` 3 個以上）を持ち、
+//! (5) `if:` / `continue-on-error` で無効化できず、
+//! (6) 入力値を `run:` へ直接展開せず `env:` 経由で受け取ることを確認する。
+//! 加えて publish ジョブの `needs: verify` 維持・`continue-on-error` 不在・
+//! Checkout ステップ内の `ref: ${{ github.sha }}` を固定する。
+//!
+//! 「ガードの中身を消しても通る」形骸化を防ぐため、実ファイルへ変異を加えた文字列を
+//! 同じ検査関数へ渡し、FAIL することを `mutation_*` テストで確認する。
+//!
+//! 外部 YAML パーサは使わない（REQ-3・xtask 外部依存ゼロ方針）ため、
+//! `workflow_shared_target_contract.rs` と同じく行ベースの文字列一致に留める。
+
+use std::path::PathBuf;
+
+const GUARD_STEP_NAME: &str = "guard: 承認 SHA（expected_sha）の検証";
+
+fn read_release_workflow() -> String {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("crates/xtask/ から 2 段上でワークスペースルートに到達する")
+        .to_path_buf();
+    std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect(".github/workflows/release.yml の読み込みに失敗した")
+}
+
+/// コメント行を除去した本文を返す。
+fn strip_comments(s: &str) -> String {
+    s.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `jobs:` 直下の `verify` / `publish` ジョブ本文をコメント除去後に返す。
+fn jobs(contents: &str) -> Result<(String, String), String> {
+    let body = strip_comments(contents);
+    let verify_at = body.find("\n  verify:").ok_or("verify ジョブが無い")?;
+    let publish_at = body.find("\n  publish:").ok_or("publish ジョブが無い")?;
+    if verify_at >= publish_at {
+        return Err("verify は publish より前にある必要がある".into());
+    }
+    Ok((
+        body[verify_at..publish_at].to_string(),
+        body[publish_at..].to_string(),
+    ))
+}
+
+/// `key: value` 形式の行を `(key, value)` に分解する（キーは英数字・`_`・`-` のみ）。
+fn split_kv(s: &str) -> Option<(String, String)> {
+    let (raw, v) = s.split_once(':')?;
+    let raw = raw.trim();
+    // 引用符付きキー（`"if":` / `'continue-on-error':`）は引用符を外して正規化する。
+    let k = ["\"", "'"]
+        .iter()
+        .find_map(|q| raw.strip_prefix(q).and_then(|r| r.strip_suffix(q)))
+        .unwrap_or(raw);
+    if k.is_empty() {
+        return None;
+    }
+    if !k
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        // 解釈できないキー表記は握りつぶさず、呼び出し側が拒否できる印を返す。
+        return Some((UNPARSABLE_KEY.to_string(), v.trim().to_string()));
+    }
+    Some((k.to_string(), v.trim().to_string()))
+}
+
+/// `split_kv` が解釈できなかったキー表記の印（検査側で拒否する）。
+const UNPARSABLE_KEY: &str = "<unparsable>";
+
+/// ステップ直下のキーだけを順序に依存せず列挙する。先頭行（`      - key:`）と
+/// インデント 8 の行が対象で、`run: |` のブロック本文や `env:` / `with:` の入れ子
+/// （インデント 10 以上）は含めない。
+fn step_keys(step: &str) -> Vec<(String, String)> {
+    step.lines()
+        .filter_map(|l| {
+            if let Some(r) = l.strip_prefix("      - ") {
+                key_line(r)
+            } else if l.starts_with("        ") && !l.starts_with("         ") {
+                key_line(l.trim_start())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// ジョブ直下（インデント 4）のキーを列挙する。`steps:` 以降は呼び出し側が除外する。
+fn job_keys(header: &str) -> Vec<(String, String)> {
+    header
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+        .filter_map(|l| key_line(l.trim_start()))
+        .collect()
+}
+
+/// キー位置の行を分解する。`key: value` でなければ（`? key` 等の複合キー表記）
+/// 握りつぶさず解釈不能として返し、検査側で拒否させる。
+fn key_line(s: &str) -> Option<(String, String)> {
+    split_kv(s).or_else(|| Some((UNPARSABLE_KEY.to_string(), s.to_string())))
+}
+
+/// ステップ直下のキー `parent:` の入れ子（インデント 10）にある `child` の値を返す。
+fn nested_value(step: &str, parent: &str, child: &str) -> Option<String> {
+    let mut inside = false;
+    for l in step.lines() {
+        if l.starts_with("        ") && !l.starts_with("         ") {
+            inside = split_kv(l.trim_start()).is_some_and(|(k, _)| k == parent);
+        } else if inside && l.starts_with("          ") && !l.starts_with("           ") {
+            if let Some((k, v)) = split_kv(l.trim_start()) {
+                if k == child {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// guard の `run:` 本文（ブロックスカラーのインデント 10 を除去）を取り出す。
+fn guard_script(step: &str) -> Result<String, String> {
+    let mut lines = step.lines();
+    // ステップ直下（インデント 8 ちょうど）の `run: |` 行だけを起点にする。
+    lines
+        .by_ref()
+        .find(|l| *l == "        run: |")
+        .ok_or("guard に `run: |` が無い")?;
+    Ok(lines
+        .take_while(|l| l.is_empty() || l.starts_with("          "))
+        .map(|l| l.strip_prefix("          ").unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// guard の `run:` 本文を実際に bash で実行し、終了コードを返す。
+/// 環境は `PATH` と guard が読む 3 変数のみ（`env_clear()`）。bash を起動できなければ失敗。
+fn run_guard(script: &str, mode: &str, expected: &str, run_sha: &str) -> Result<i32, String> {
+    let status = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("RELEASE_MODE", mode)
+        .env("RELEASE_EXPECTED_SHA", expected)
+        .env("RELEASE_RUN_SHA", run_sha)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
+    status
+        .code()
+        .ok_or_else(|| "bash がシグナルで終了した".to_string())
+}
+
+/// guard の挙動を 8 ケースで検証する（成功 = 0、失敗 = 非 0）。
+fn check_guard_behavior(name: &str, script: &str) -> Result<(), String> {
+    let run_sha = "a".repeat(40);
+    let other = "b".repeat(40);
+    let upper = run_sha.to_uppercase();
+    let cases: [(&str, &str, &str, bool, &str); 9] = [
+        ("publish", "", &run_sha, false, "publish + 空欄"),
+        ("publish", "xyz", &run_sha, false, "publish + 形式不正"),
+        ("publish", &upper, &run_sha, false, "publish + 大文字"),
+        ("publish", &other, &run_sha, false, "publish + 不一致"),
+        ("publish", &run_sha, &run_sha, true, "publish + 一致"),
+        ("dry-run-only", "", &run_sha, true, "dry-run + 空欄"),
+        ("dry-run-only", &run_sha, &run_sha, true, "dry-run + 一致"),
+        ("dry-run-only", &other, &run_sha, false, "dry-run + 不一致"),
+        ("dry-run-only", "xyz", &run_sha, false, "dry-run + 形式不正"),
+    ];
+    for (mode, expected, sha, ok, label) in cases {
+        let code = run_guard(script, mode, expected, sha)?;
+        if (code == 0) != ok {
+            return Err(format!(
+                "`{name}` の guard 実行結果が想定と異なる: {label}（exit={code}、期待は{}）",
+                if ok { "成功" } else { "失敗" }
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_input(contents: &str) -> Result<(), String> {
+    let body = strip_comments(contents);
+    // 入力の見出し行は行全体の完全一致で探す（部分一致で別の位置を拾わない）。
+    let at = body
+        .lines()
+        .scan(0usize, |off, l| {
+            let here = *off;
+            *off += l.len() + 1;
+            Some((here, l))
+        })
+        .find(|(_, l)| *l == "      expected_sha:")
+        .map(|(o, _)| o)
+        .ok_or("workflow_dispatch に expected_sha 入力が無い")?;
+    // `expected_sha:` 直下（インデント 8）のキーだけを取り出す（description 内の文字列では通さない）。
+    let keys: Vec<(String, String)> = body[at..]
+        .lines()
+        .skip(1)
+        .take_while(|l| l.starts_with("        ") || l.trim().is_empty())
+        .filter(|l| l.starts_with("        ") && !l.starts_with("         "))
+        .filter_map(|l| key_line(l.trim_start()))
+        .collect();
+    if keys.iter().any(|(k, _)| k == UNPARSABLE_KEY) {
+        return Err("expected_sha 入力に解釈できないキー表記がある".into());
+    }
+    for (key, want) in [
+        ("type", "string"),
+        ("required", "false"),
+        ("default", "\"\""),
+    ] {
+        let got = keys.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+        if got != Some(want) {
+            return Err(format!(
+                "expected_sha 入力の `{key}` が `{want}` でない（実際: {got:?}）"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// ジョブ本文の `steps:` 以降をステップ単位（`      - ` 始まり）に分割する。
+fn split_steps(job: &str) -> Result<Vec<String>, String> {
+    let at = job.find("\n    steps:\n").ok_or("steps が無い")? + "\n    steps:\n".len();
+    let mut steps: Vec<String> = Vec::new();
+    for l in job[at..].lines() {
+        if l.trim().is_empty() {
+            continue;
+        }
+        // インデント 6 未満の行で `steps:` は終わる（ジョブ直下のキー等）。
+        if !l.starts_with("      ") {
+            break;
+        }
+        // `- key: v` に加え、`-` だけの行（続く行にキーを書く形式）もステップ境界とする。
+        if l.starts_with("      - ") || l.trim_end() == "      -" {
+            steps.push(String::new());
+        } else if steps.is_empty() {
+            // 最初のステップより前に項目外の行があれば捨てずに拒否する。
+            return Err(format!(
+                "`steps:` 直下の最初のステップより前に解釈できない行がある: {l}"
+            ));
+        }
+        if let Some(cur) = steps.last_mut() {
+            cur.push_str(l);
+            cur.push('\n');
+        }
+    }
+    Ok(steps)
+}
+
+/// ステップ本文（`steps:` 配下）を取り除いた、ワークフロー直下・ジョブ直下の行だけを返す。
+fn outside_steps(body: &str) -> String {
+    let mut out = Vec::new();
+    let mut in_steps = false;
+    for l in body.lines() {
+        if in_steps {
+            if l.trim().is_empty() || l.starts_with("      ") {
+                continue;
+            }
+            in_steps = false;
+        }
+        if l == "    steps:" {
+            in_steps = true;
+            continue;
+        }
+        out.push(l);
+    }
+    out.join("\n")
+}
+
+/// トークンはステップ内（`env`）にだけ置く。ワークフロー直下・ジョブ直下（`steps:` の前後）
+/// の `env` 等に `CARGO_REGISTRY_TOKEN` があると、guard 失敗後も全ステップへ供給され得る。
+fn check_token_only_in_steps(contents: &str) -> Result<(), String> {
+    let outside = outside_steps(&strip_comments(contents));
+    if outside.contains("CARGO_REGISTRY_TOKEN") {
+        return Err("`CARGO_REGISTRY_TOKEN` がワークフロー直下またはジョブ直下にある".into());
+    }
+    Ok(())
+}
+
+/// ジョブ直下（インデント 4、`steps:` の前後とも）のキーに `continue-on-error` や
+/// 解釈できない表記が無いこと。
+fn check_job_level_keys(name: &str, job: &str) -> Result<(), String> {
+    for l in outside_steps(job).lines() {
+        if l.starts_with("    ") && !l.starts_with("     ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                if k == "continue-on-error" || k == UNPARSABLE_KEY {
+                    return Err(format!("`{name}` のジョブ直下に `{k}` がある: {l}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ジョブの Checkout ステップ（直下 `uses` が `actions/checkout@` 始まり）を返す。
+fn find_checkout(job: &str) -> Result<String, String> {
+    let mut found: Vec<String> = split_steps(job)?
+        .into_iter()
+        .filter(|st| {
+            step_keys(st)
+                .iter()
+                .any(|(k, v)| k == "uses" && v.starts_with("actions/checkout@"))
+        })
+        .collect();
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        n => Err(format!("Checkout ステップがちょうど 1 件でない（{n} 件）")),
+    }
+}
+
+/// Checkout の `with` 直下のキー名を列挙する（引用符は正規化、解釈不能は印付き）。
+fn with_keys(step: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut keys = Vec::new();
+    for l in step.lines() {
+        if l.starts_with("        ") && !l.starts_with("         ") {
+            inside = key_line(l.trim_start()).is_some_and(|(k, _)| k == "with");
+        } else if inside && l.starts_with("          ") && !l.starts_with("           ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                keys.push(k);
+            }
+        }
+    }
+    keys
+}
+
+/// Checkout の取得元・ref を差し替えられないこと。`ref` は `ref_allowed` の場合のみ許容
+/// （publish の `ref` は `github.sha` との完全一致を別途検証する）。`repository` は常に不可。
+fn check_checkout_with(name: &str, job: &str, ref_allowed: bool) -> Result<(), String> {
+    let checkout = find_checkout(job).map_err(|e| format!("`{name}`: {e}"))?;
+    for k in with_keys(&checkout) {
+        if k == "repository" || k == UNPARSABLE_KEY || (k == "ref" && !ref_allowed) {
+            return Err(format!("`{name}` の Checkout の `with` が `{k}` を持つ"));
+        }
+    }
+    Ok(())
+}
+
+/// トークン参照ステップ以前のステップ直下に許容する `if` の値（反転判定の許可リスト）。
+/// 現行 `release.yml` には該当ステップに `if` が無いため空。`if` を足す場合はここへ
+/// 完全一致の値を追加し、guard 失敗後にトークン注入ステップが起動しないことを再確認する。
+const ALLOWED_STEP_IF_UP_TO_TOKEN: &[&str] = &[];
+
+/// 各ジョブの先頭ステップ（guard）から `CARGO_REGISTRY_TOKEN` 参照ステップまでの全ステップは、
+/// ステップ直下の `if` が「無い」か「許可リストと完全一致」で、`continue-on-error` を持たない
+/// こと（拒否リストではなく反転判定。`!success()` 等の未知の表記は自動的に拒否される）。
+fn check_steps_up_to_token(name: &str, job: &str) -> Result<(), String> {
+    let steps = split_steps(job)?;
+    let Some(last) = steps
+        .iter()
+        .rposition(|s| s.contains("CARGO_REGISTRY_TOKEN"))
+    else {
+        return Ok(());
+    };
+    for (i, step) in steps[..=last].iter().enumerate() {
+        for (key, value) in step_keys(step) {
+            let ok = match key.as_str() {
+                "if" => ALLOWED_STEP_IF_UP_TO_TOKEN.contains(&value.as_str()),
+                "continue-on-error" => false,
+                k => k != UNPARSABLE_KEY,
+            };
+            if !ok {
+                return Err(format!(
+                    "`{name}` の {} 番目のステップ（トークン参照ステップ以前）が `{key}: {value}` を持つ",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_job(name: &str, job: &str) -> Result<(), String> {
+    // guard は `steps:` 直下の最初のリスト項目であること（無名の `- run:` / `- uses:` 先行も拒否）。
+    // 先頭ステップなので、トークン注入や checkout より前に実行される。
+    let steps = split_steps(job).map_err(|e| format!("`{name}`: {e}"))?;
+    let step = steps
+        .first()
+        .ok_or(format!("`{name}` ジョブにステップが無い"))?;
+    // guard ステップ全体（env・run を含む）にトークン参照が無いこと。
+    if step.contains("CARGO_REGISTRY_TOKEN") {
+        return Err(format!(
+            "`{name}` の検証ステップが `CARGO_REGISTRY_TOKEN` を参照している"
+        ));
+    }
+    let name_value = step_keys(step)
+        .into_iter()
+        .find(|(k, _)| k == "name")
+        .map(|(_, v)| v);
+    if name_value.as_deref() != Some(&format!("\"{GUARD_STEP_NAME}\"")) {
+        return Err(format!(
+            "`{name}` の `steps:` 直下の最初の項目は SHA 検証でなければならない"
+        ));
+    }
+    // run 本文（スクリプト内容）に限った断片照合。YAML の構造判定ではなく、
+    // 実行結果は下の `check_guard_behavior` が別途確認する。
+    let script = guard_script(step)?;
+    for required in [
+        "set -euo pipefail",
+        "[0-9a-f]{40}",
+        "-z \"${RELEASE_EXPECTED_SHA}\"",
+        "!= \"${RELEASE_RUN_SHA}\"",
+    ] {
+        if !script.contains(required) {
+            return Err(format!("`{name}` の検証ステップに `{required}` が無い"));
+        }
+    }
+    let run_value = step_keys(step)
+        .into_iter()
+        .find(|(k, _)| k == "run")
+        .map(|(_, v)| v);
+    if run_value.as_deref() != Some("|") {
+        return Err(format!("`{name}` の検証ステップの `run` がブロックでない"));
+    }
+    let run_body = script.as_str();
+    // 失敗経路が 3 つ（publish で空・形式不正・不一致）残っていること。
+    let exits = run_body.matches("exit 1").count();
+    if exits < 3 {
+        return Err(format!(
+            "`{name}` の検証ステップの `exit 1` が {exits} 個（3 個以上必要）"
+        ));
+    }
+    // ステップ直下に `if` / `continue-on-error` を持たない（`run:` の前後どちらでも検出）。
+    for (key, _) in step_keys(step) {
+        if key == "if" || key == "continue-on-error" || key == UNPARSABLE_KEY {
+            return Err(format!("`{name}` の検証ステップが `{key}:` を持つ"));
+        }
+    }
+    // `shell` はステップ直下で `bash` と完全一致（`bash -n {0}` 等は拒否）。
+    let shell = step_keys(step)
+        .into_iter()
+        .find(|(k, _)| k == "shell")
+        .map(|(_, v)| v);
+    if shell.as_deref() != Some("bash") {
+        return Err(format!(
+            "`{name}` の検証ステップの `shell` が `bash` でない（実際: {shell:?}）"
+        ));
+    }
+    // guard が読む 3 変数は、ステップ直下の `env:` の直下にあり式が完全一致すること
+    // （`with:` など別キーのブロックへ移した場合は拒否する）。
+    for (var, expr) in [
+        ("RELEASE_MODE", "${{ inputs.mode }}"),
+        ("RELEASE_EXPECTED_SHA", "${{ inputs.expected_sha }}"),
+        ("RELEASE_RUN_SHA", "${{ github.sha }}"),
+    ] {
+        if nested_value(step, "env", var).as_deref() != Some(expr) {
+            return Err(format!(
+                "`{name}` の検証ステップの `env.{var}` が `{expr}` でない"
+            ));
+        }
+    }
+    // run 本文へ式を直接展開しない。
+    if run_body.contains("${{") {
+        return Err(format!("`{name}` の検証ステップの run 本文に式展開がある"));
+    }
+    // エラーメッセージへ入力値を展開しない。
+    for line in run_body.lines().filter(|l| l.contains("::error::")) {
+        if line.contains("${") {
+            return Err(format!("`{name}` の ::error:: 行に変数展開がある"));
+        }
+    }
+    // 文字列断片だけでなく実際に bash で実行して終了コードを確認する。
+    check_guard_behavior(name, &script)
+}
+
+/// publish ジョブ固有の不変条件（verify 依存・continue-on-error 不在・Checkout の SHA 固定）。
+fn check_publish_extras(publish: &str) -> Result<(), String> {
+    let steps_at = publish
+        .find("\n    steps:")
+        .ok_or("publish に steps が無い")?;
+    let header = &publish[..steps_at];
+    let keys = job_keys(header);
+    if keys.iter().any(|(k, _)| k == UNPARSABLE_KEY) {
+        return Err("publish ジョブ直下に解釈できないキー表記がある".into());
+    }
+    if !keys.iter().any(|(k, v)| k == "needs" && v == "verify") {
+        return Err("publish は `needs: verify` を維持する必要がある".into());
+    }
+    if keys.iter().any(|(k, _)| k == "continue-on-error") {
+        return Err("publish ジョブが continue-on-error を持つ".into());
+    }
+    // 実行条件: publish モードのみ。状態関数で verify 失敗後も走る形にしない。
+    let cond = keys
+        .iter()
+        .find(|(k, _)| k == "if")
+        .map(|(_, v)| v.as_str())
+        .ok_or("publish ジョブに `if:` が無い")?;
+    if cond != "${{ inputs.mode == 'publish' }}" {
+        return Err(format!("publish ジョブの `if:` が想定と異なる: {cond}"));
+    }
+    for banned in ["always()", "failure()", "cancelled()", "success()"] {
+        if cond.contains(banned) {
+            return Err(format!("publish ジョブの `if:` に `{banned}` がある"));
+        }
+    }
+    let checkout = find_checkout(publish)?;
+    if nested_value(&checkout, "with", "ref").as_deref() != Some("${{ github.sha }}") {
+        return Err("publish の Checkout の `with.ref` が `${{ github.sha }}` でない".into());
+    }
+    Ok(())
+}
+
+fn check_all(contents: &str) -> Result<(), String> {
+    check_input(contents)?;
+    check_token_only_in_steps(contents)?;
+    let (verify, publish) = jobs(contents)?;
+    check_job("verify", &verify)?;
+    check_job("publish", &publish)?;
+    check_steps_up_to_token("verify", &verify)?;
+    check_steps_up_to_token("publish", &publish)?;
+    check_job_level_keys("verify", &verify)?;
+    check_job_level_keys("publish", &publish)?;
+    check_checkout_with("verify", &verify, false)?;
+    check_checkout_with("publish", &publish, true)?;
+    check_publish_extras(&publish)
+}
+
+#[test]
+fn release_workflow_satisfies_expected_sha_contract() {
+    if let Err(msg) = check_all(&read_release_workflow()) {
+        panic!("{msg}");
+    }
+}
+
+/// 実ファイルへ変異を加えたとき契約が FAIL すること（ガードの形骸化検知）。
+/// `all = false` は最初の 1 箇所のみ（verify 側）、`true` は全箇所を置換する。
+fn assert_mutation_rejected(from: &str, to: &str, all: bool) {
+    let src = read_release_workflow();
+    assert!(
+        src.contains(from),
+        "変異元の文字列が実ファイルに無い: {from}"
+    );
+    let mutated = if all {
+        src.replace(from, to)
+    } else {
+        src.replacen(from, to, 1)
+    };
+    assert_ne!(src, mutated);
+    assert!(
+        check_all(&mutated).is_err(),
+        "変異 `{from}` -> `{to}` が検知されなかった"
+    );
+}
+
+#[test]
+fn mutation_removing_empty_check_is_rejected() {
+    let from = "-z \"${RELEASE_EXPECTED_SHA}\"";
+    assert_mutation_rejected(from, "-n \"x\"", false);
+    // verify だけ残して publish 側を壊す（逆順の 1 箇所）も検知する。
+    let src = read_release_workflow();
+    let last = src.rfind(from).expect("空値チェックが無い");
+    let mutated = format!("{}-n \"x\"{}", &src[..last], &src[last + from.len()..]);
+    assert!(check_all(&mutated).is_err(), "publish 側の欠落を見逃した");
+}
+
+#[test]
+fn mutation_removing_mismatch_check_is_rejected() {
+    let from = "!= \"${RELEASE_RUN_SHA}\"";
+    assert_mutation_rejected(from, "== \"x\"", false);
+    let src = read_release_workflow();
+    let last = src.rfind(from).expect("不一致チェックが無い");
+    let mutated = format!("{}== \"x\"{}", &src[..last], &src[last + from.len()..]);
+    assert!(check_all(&mutated).is_err(), "publish 側の欠落を見逃した");
+}
+
+#[test]
+fn mutation_removing_exit_is_rejected() {
+    // guard ステップ内の `exit 1` を 1 つ潰して 2 個にする（verify 側）。
+    let src = read_release_workflow();
+    let at = src.find(GUARD_STEP_NAME).expect("guard が無い");
+    let exit_at = at + src[at..].find("exit 1").expect("exit が無い");
+    let mutated = format!(
+        "{}true{}",
+        &src[..exit_at],
+        &src[exit_at + "exit 1".len()..]
+    );
+    assert!(
+        check_all(&mutated).is_err(),
+        "exit 1 の欠落が検知されなかった"
+    );
+}
+
+#[test]
+fn mutation_adding_if_or_continue_on_error_to_guard_is_rejected() {
+    let name_line = format!("- name: \"{GUARD_STEP_NAME}\"");
+    for line in ["if: false", "continue-on-error: true"] {
+        let to = format!("{name_line}\n        {line}");
+        assert_mutation_rejected(&name_line, &to, false);
+        // publish 側のみ（最後の 1 箇所）への付与も検知する。
+        let src = read_release_workflow();
+        let last = src.rfind(&name_line).expect("guard が無い");
+        let mutated = format!("{}{to}{}", &src[..last], &src[last + name_line.len()..]);
+        assert!(
+            check_all(&mutated).is_err(),
+            "publish 側の `{line}` を見逃した"
+        );
+    }
+}
+
+#[test]
+fn mutation_publish_needs_and_continue_on_error_are_rejected() {
+    assert_mutation_rejected("needs: verify", "needs: []", false);
+    assert_mutation_rejected(
+        "\n    environment: crates-io-release\n",
+        "\n    environment: crates-io-release\n    continue-on-error: true\n",
+        false,
+    );
+}
+
+#[test]
+fn mutation_checkout_ref_outside_checkout_step_is_rejected() {
+    // 他ステップに `ref: ${{ github.sha }}` があっても、Checkout 内に無ければ FAIL する。
+    let src = read_release_workflow();
+    let removed = src.replacen("          ref: ${{ github.sha }}\n", "", 1);
+    assert_ne!(src, removed, "変異元の `ref:` 行が無い");
+    let moved = removed.replacen(
+        "- name: \"publish: cargo publish\"",
+        "- name: \"publish: cargo publish\"\n        with:\n          ref: ${{ github.sha }}",
+        1,
+    );
+    assert_ne!(removed, moved);
+    assert!(check_all(&moved).is_err(), "Checkout 外の ref が受理された");
+}
+
+#[test]
+fn mutation_renaming_guard_step_is_rejected() {
+    assert_mutation_rejected(
+        &format!("- name: \"{GUARD_STEP_NAME}\""),
+        "- name: \"renamed\"",
+        true,
+    );
+}
+
+#[test]
+fn mutation_removing_input_default_is_rejected() {
+    assert_mutation_rejected(
+        "required: false\n        default: \"\"",
+        "required: true",
+        false,
+    );
+}
+
+/// `from` の最後の出現を `to` へ置換した文字列（publish 側のみへの変異用）。
+fn replace_last(src: &str, from: &str, to: &str) -> String {
+    let at = src.rfind(from).expect("変異元の文字列が実ファイルに無い");
+    format!("{}{to}{}", &src[..at], &src[at + from.len()..])
+}
+
+#[test]
+fn mutation_if_or_continue_on_error_after_run_is_rejected() {
+    // `run:` ブロックの後ろ（次ステップの直前）へ置いても検出する。
+    let next = "      - name: Checkout\n";
+    for line in ["if: false", "continue-on-error: true"] {
+        let src = read_release_workflow();
+        let at = src.find(next).expect("verify の Checkout が無い");
+        let mutated = format!("{}        {line}\n{}", &src[..at], &src[at..]);
+        assert!(check_all(&mutated).is_err(), "verify の run 後 `{line}`");
+        let mutated = replace_last(&src, next, &format!("        {line}\n{next}"));
+        assert!(check_all(&mutated).is_err(), "publish の run 後 `{line}`");
+    }
+}
+
+#[test]
+fn guard_script_body_mentioning_keys_is_not_a_false_positive() {
+    // run 本文（ブロックスカラー）中の `if:` / `continue-on-error:` はステップ直下のキーではない。
+    let anchor = "          set -euo pipefail\n          if [ \"${RELEASE_MODE}\" = \"publish\" ]";
+    let src = read_release_workflow();
+    assert!(src.contains(anchor), "変異元が無い");
+    let to = anchor.replacen(
+        "set -euo pipefail\n",
+        "set -euo pipefail\n          : \"if: x continue-on-error: y\"\n",
+        1,
+    );
+    let mutated = src.replace(anchor, &to);
+    assert_ne!(src, mutated);
+    if let Err(msg) = check_all(&mutated) {
+        panic!("run 本文中のキー文字列を誤検出した: {msg}");
+    }
+}
+
+#[test]
+fn mutation_inverted_reject_branch_is_rejected_by_execution() {
+    // 形式検査の極性を反転しても、断片の照合ではなく実行結果で拒否される。
+    let from = "[[ ! \"${RELEASE_EXPECTED_SHA}\" =~";
+    assert_mutation_rejected(from, "[[ \"${RELEASE_EXPECTED_SHA}\" =~", false);
+    let src = read_release_workflow();
+    let mutated = replace_last(&src, from, "[[ \"${RELEASE_EXPECTED_SHA}\" =~");
+    assert!(
+        check_all(&mutated).is_err(),
+        "publish 側の極性反転を見逃した"
+    );
+}
+
+#[test]
+fn mutation_exit_zero_in_reject_branch_is_rejected_by_execution() {
+    let src = read_release_workflow();
+    let at = src.find(GUARD_STEP_NAME).expect("guard が無い");
+    let exit_at = at + src[at..].find("exit 1").expect("exit が無い");
+    let mutated = format!("{}exit 0{}", &src[..exit_at], &src[exit_at + 6..]);
+    assert!(check_all(&mutated).is_err());
+}
+
+#[test]
+fn mutation_unnamed_step_before_guard_is_rejected() {
+    for step in [
+        "      - run: echo hi\n",
+        "      - uses: actions/checkout@v0\n",
+    ] {
+        let anchor = format!("    steps:\n      - name: \"{GUARD_STEP_NAME}\"");
+        let to = format!("    steps:\n{step}      - name: \"{GUARD_STEP_NAME}\"");
+        assert_mutation_rejected(&anchor, &to, false);
+        let src = read_release_workflow();
+        let mutated = replace_last(&src, &anchor, &to);
+        assert!(check_all(&mutated).is_err(), "publish 先頭への `{step}`");
+    }
+}
+
+#[test]
+fn mutation_checkout_ref_moved_to_env_is_rejected() {
+    let src = read_release_workflow();
+    let ref_line = "          ref: ${{ github.sha }}\n";
+    assert!(src.contains(ref_line));
+    let removed = src.replacen(ref_line, "", 1);
+    let mutated = replace_last(
+        &removed,
+        "        with:\n",
+        &format!("        env:\n{ref_line}        with:\n"),
+    );
+    assert_ne!(removed, mutated);
+    assert!(check_all(&mutated).is_err(), "env.ref が受理された");
+}
+
+#[test]
+fn mutation_publish_if_with_status_functions_is_rejected() {
+    let cond = "    if: ${{ inputs.mode == 'publish' }}";
+    for to in [
+        "    if: ${{ always() && inputs.mode == 'publish' }}",
+        "    if: ${{ failure() || inputs.mode == 'publish' }}",
+        "    if: ${{ cancelled() || inputs.mode == 'publish' }}",
+        "    if: ${{ inputs.mode == 'dry-run-only' }}",
+        "    if: ${{ true }}",
+    ] {
+        assert_mutation_rejected(cond, to, false);
+    }
+    // `if:` 自体の削除も拒否する。
+    assert_mutation_rejected(&format!("{cond}\n"), "", false);
+}
+
+#[test]
+fn mutation_env_vars_moved_to_with_or_changed_are_rejected() {
+    let src = read_release_workflow();
+    // env: ブロックを with: へ置き換える（guard の `env:` + RELEASE_MODE 行が起点）。
+    let from = "        env:\n          RELEASE_MODE: ${{ inputs.mode }}";
+    let to = "        with:\n          RELEASE_MODE: ${{ inputs.mode }}";
+    assert!(src.contains(from));
+    assert!(
+        check_all(&src.replacen(from, to, 1)).is_err(),
+        "verify の with 移動"
+    );
+    assert!(
+        check_all(&replace_last(&src, from, to)).is_err(),
+        "publish の with 移動"
+    );
+    // 式の変更（3 変数それぞれ、verify / publish 双方）。
+    for (var, expr, bad) in [
+        ("RELEASE_MODE", "${{ inputs.mode }}", "${{ inputs.crate }}"),
+        (
+            "RELEASE_EXPECTED_SHA",
+            "${{ inputs.expected_sha }}",
+            "${{ inputs.version }}",
+        ),
+        ("RELEASE_RUN_SHA", "${{ github.sha }}", "${{ github.ref }}"),
+    ] {
+        let from = format!("          {var}: {expr}\n");
+        let to = format!("          {var}: {bad}\n");
+        assert!(
+            check_all(&src.replacen(&from, &to, 1)).is_err(),
+            "{var} verify"
+        );
+        assert!(
+            check_all(&replace_last(&src, &from, &to)).is_err(),
+            "{var} publish"
+        );
+    }
+}
+
+#[test]
+fn mutation_quoted_if_and_continue_on_error_are_rejected() {
+    let src = read_release_workflow();
+    let next = "      - name: Checkout\n";
+    let name_line = format!("      - name: \"{GUARD_STEP_NAME}\"\n");
+    for key in [
+        "\"if\": false",
+        "'if': false",
+        "\"continue-on-error\": true",
+        "'continue-on-error': true",
+        "\"if\" : false",
+        "? if",
+    ] {
+        // run: の前（guard の name 直後）
+        let before = src.replacen(&name_line, &format!("{name_line}        {key}\n"), 1);
+        assert!(check_all(&before).is_err(), "run 前 `{key}`（verify）");
+        let before = replace_last(&src, &name_line, &format!("{name_line}        {key}\n"));
+        assert!(check_all(&before).is_err(), "run 前 `{key}`（publish）");
+        // run: の後（次ステップの直前）
+        let at = src.find(next).expect("verify の Checkout が無い");
+        let after = format!("{}        {key}\n{}", &src[..at], &src[at..]);
+        assert!(check_all(&after).is_err(), "run 後 `{key}`（verify）");
+        let after = replace_last(&src, next, &format!("        {key}\n{next}"));
+        assert!(check_all(&after).is_err(), "run 後 `{key}`（publish）");
+    }
+}
+
+#[test]
+fn mutation_quoted_job_level_keys_are_rejected() {
+    for line in [
+        "    \"continue-on-error\": true\n",
+        "    'continue-on-error': true\n",
+    ] {
+        assert_mutation_rejected(
+            "\n    environment: crates-io-release\n",
+            &format!("\n    environment: crates-io-release\n{line}"),
+            false,
+        );
+    }
+    // 引用符付きの `if` へ書き換えても、値が想定と異なれば拒否される（正規化されて検査に通る）。
+    assert_mutation_rejected(
+        "    if: ${{ inputs.mode == 'publish' }}",
+        "    \"if\": ${{ always() }}",
+        false,
+    );
+}
+
+#[test]
+fn guard_script_body_with_quoted_keys_is_not_a_false_positive() {
+    let anchor = "          set -euo pipefail\n          if [ \"${RELEASE_MODE}\" = \"publish\" ]";
+    let src = read_release_workflow();
+    assert!(src.contains(anchor));
+    let to = anchor.replacen(
+        "set -euo pipefail\n",
+        "set -euo pipefail\n          : '\"if\": 1 '\"'\"'continue-on-error'\"'\"': 2'\n",
+        1,
+    );
+    let mutated = src.replace(anchor, &to);
+    if let Err(msg) = check_all(&mutated) {
+        panic!("run 本文中の引用符付きキー文字列を誤検出した: {msg}");
+    }
+}
+
+#[test]
+fn mutation_guard_shell_other_than_bash_is_rejected() {
+    let src = read_release_workflow();
+    let from = "        shell: bash\n";
+    assert!(src.contains(from));
+    let to = "        shell: bash -n {0}\n";
+    assert!(check_all(&src.replacen(from, to, 1)).is_err(), "verify");
+    assert!(check_all(&replace_last(&src, from, to)).is_err(), "publish");
+}
+
+#[test]
+fn mutation_status_function_if_on_token_steps_is_rejected() {
+    let src = read_release_workflow();
+    // トークン確認ステップ・公開ステップ・その前のステップ（Setup / Checkout）へ付与する。
+    for name_line in [
+        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+        "      - name: \"publish: cargo publish\"\n",
+        "      - name: Setup Rust toolchain\n",
+        "      - name: Checkout\n",
+    ] {
+        assert!(src.contains(name_line), "{name_line}");
+        for line in [
+            "if: ${{ always() }}",
+            "if: failure()",
+            "if: cancelled()",
+            "if: ${{ always() && inputs.mode == 'publish' }}",
+            "continue-on-error: true",
+            "\"if\": ${{ failure() }}",
+        ] {
+            let mutated = replace_last(&src, name_line, &format!("{name_line}        {line}\n"));
+            assert!(
+                check_all(&mutated).is_err(),
+                "`{line}` を {name_line} へ付与したものが受理された"
+            );
+        }
+    }
+}
+
+#[test]
+fn mutation_expected_sha_input_keys_are_rejected() {
+    let src = read_release_workflow();
+    let tail = "        type: string\n        required: false\n        default: \"\"\n";
+    assert!(src.contains(tail));
+    for to in [
+        "        type: string\n        required: true\n        default: \"\"\n",
+        "        type: boolean\n        required: false\n        default: \"\"\n",
+        "        type: string\n        required: false\n        default: abc\n",
+        "        type: string\n        default: \"\"\n",
+    ] {
+        assert!(check_all(&src.replacen(tail, to, 1)).is_err(), "{to}");
+    }
+    // required を削除し、description 内に同じ文字列を書いても通らない。
+    let desc = "        description: \"承認済みコミットの完全 SHA";
+    let mutated = src
+        .replacen(tail, "        type: string\n        default: \"\"\n", 1)
+        .replacen(
+            desc,
+            "        description: \"required: false 承認済みコミットの完全 SHA",
+            1,
+        );
+    assert_ne!(mutated, src);
+    assert!(
+        check_all(&mutated).is_err(),
+        "description 内の required: false で受理された"
+    );
+}
+
+#[test]
+fn mutation_unknown_if_forms_on_token_steps_are_rejected_by_inversion() {
+    // 拒否リストでは通ってしまう表記も、許可リスト（現行は `if` 無し）との完全一致で拒否される。
+    let src = read_release_workflow();
+    for name_line in [
+        "      - name: \"publish: cargo publish\"\n",
+        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+        "      - name: Checkout\n",
+    ] {
+        for line in [
+            "if: ${{ !success() }}",
+            "if: success() || failure()",
+            "if: ${{ success() }}",
+            "if: true",
+            "if: ${{ inputs.mode == 'publish' }}",
+        ] {
+            let mutated = replace_last(&src, name_line, &format!("{name_line}        {line}\n"));
+            assert!(
+                check_all(&mutated).is_err(),
+                "`{line}` を {name_line} へ付与したものが受理された"
+            );
+        }
+    }
+}
+
+#[test]
+fn mutation_bare_dash_step_before_guard_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = format!("    steps:\n      - name: \"{GUARD_STEP_NAME}\"");
+    let to =
+        format!("    steps:\n      -\n        run: echo hi\n      - name: \"{GUARD_STEP_NAME}\"");
+    assert!(check_all(&src.replacen(&anchor, &to, 1)).is_err(), "verify");
+    assert!(
+        check_all(&replace_last(&src, &anchor, &to)).is_err(),
+        "publish"
+    );
+    // 最初のステップより前に項目外の行があっても捨てずに拒否する。
+    let junk = format!("    steps:\n      junk: x\n      - name: \"{GUARD_STEP_NAME}\"");
+    assert!(check_all(&src.replacen(&anchor, &junk, 1)).is_err(), "junk");
+}
+
+#[test]
+fn bare_dash_step_with_following_keys_is_split_as_a_step() {
+    // `-` だけの行に続けてキーを書くステップも 1 件として認識される（取りこぼさない）。
+    let job = "\n    steps:\n      -\n        name: a\n        if: false\n      - name: b\n";
+    let steps = split_steps(job).expect("分割できる");
+    assert_eq!(steps.len(), 2);
+    assert!(step_keys(&steps[0]).iter().any(|(k, _)| k == "if"));
+}
+
+#[test]
+fn mutation_token_outside_steps_is_rejected() {
+    let src = read_release_workflow();
+    let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
+    // ワークフロー直下の env。
+    let top = src.replacen(
+        "permissions:\n  contents: read\n",
+        &format!("permissions:\n  contents: read\n\nenv:\n  {token}\n"),
+        1,
+    );
+    assert!(check_all(&top).is_err(), "workflow env");
+    // ジョブ直下の env（steps より前、verify / publish）。
+    let env_head = "\n    env:\n";
+    let job_before = src.replacen(env_head, &format!("{env_head}      {token}\n"), 1);
+    assert!(check_all(&job_before).is_err(), "verify job env");
+    let job_before = replace_last(&src, env_head, &format!("{env_head}      {token}\n"));
+    assert!(check_all(&job_before).is_err(), "publish job env");
+    // ジョブ直下の env（steps より後ろ）。
+    let after = format!("{src}    env:\n      {token}\n");
+    assert!(check_all(&after).is_err(), "job env after steps");
+}
+
+#[test]
+fn mutation_checkout_with_ref_and_repository_are_rejected() {
+    let src = read_release_workflow();
+    let with_head = "        with:\n          submodules: false\n";
+    assert!(src.contains(with_head));
+    // verify の ref / repository。
+    for line in ["ref: main", "repository: other/repo", "\"ref\": main"] {
+        let m = src.replacen(with_head, &format!("{with_head}          {line}\n"), 1);
+        assert!(check_all(&m).is_err(), "verify `{line}`");
+    }
+    // publish の repository（ref は github.sha 完全一致の既存検証のまま）。
+    let m = replace_last(
+        &src,
+        "          ref: ${{ github.sha }}\n",
+        "          ref: ${{ github.sha }}\n          repository: other/repo\n",
+    );
+    assert!(check_all(&m).is_err(), "publish repository");
+    // 両ジョブへ同時に repository を追加。
+    let both = replace_last(
+        &src.replacen(
+            with_head,
+            &format!("{with_head}          repository: other/repo\n"),
+            1,
+        ),
+        "          ref: ${{ github.sha }}\n",
+        "          ref: ${{ github.sha }}\n          repository: other/repo\n",
+    );
+    assert!(check_all(&both).is_err(), "both repository");
+}
+
+#[test]
+fn mutation_token_in_guard_step_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = "        env:\n          RELEASE_MODE: ${{ inputs.mode }}\n";
+    let to = format!(
+        "{anchor}          CARGO_REGISTRY_TOKEN: ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n"
+    );
+    assert!(src.contains(anchor));
+    assert!(
+        check_all(&src.replacen(anchor, &to, 1)).is_err(),
+        "verify guard"
+    );
+    assert!(
+        check_all(&replace_last(&src, anchor, &to)).is_err(),
+        "publish guard"
+    );
+}
+
+#[test]
+fn mutation_job_level_continue_on_error_is_rejected() {
+    let src = read_release_workflow();
+    // steps: の後ろ（verify は publish ジョブ見出しの直前、publish は末尾）。
+    let verify_after = src.replacen(
+        "\n  publish:\n",
+        "    continue-on-error: true\n\n  publish:\n",
+        1,
+    );
+    assert_ne!(src, verify_after);
+    assert!(check_all(&verify_after).is_err(), "verify 後ろ");
+    let publish_after = format!("{src}    continue-on-error: true\n");
+    assert!(check_all(&publish_after).is_err(), "publish 後ろ");
+    // 引用符付き・解釈不能な表記、steps: の前も拒否する。
+    for line in ["\"continue-on-error\": true", "? x"] {
+        let m = format!("{src}    {line}\n");
+        assert!(check_all(&m).is_err(), "publish 後ろ `{line}`");
+    }
+    let before = replace_last(
+        &src,
+        "\n    environment: crates-io-release\n",
+        "\n    environment: crates-io-release\n    'continue-on-error': true\n",
+    );
+    assert!(check_all(&before).is_err(), "publish 前（引用符付き）");
+    let before = src.replacen(
+        "\n    timeout-minutes: 30\n",
+        "\n    timeout-minutes: 30\n    continue-on-error: true\n",
+        1,
+    );
+    assert!(check_all(&before).is_err(), "verify 前");
+}
+
+#[test]
+fn mutation_second_checkout_step_is_rejected() {
+    let src = read_release_workflow();
+    let extra = "      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          ref: main\n";
+    // verify: 固定済み checkout の直後（Setup Rust toolchain の前）に追加。
+    let anchor = "      - name: Setup Rust toolchain\n";
+    assert!(src.contains(anchor));
+    let m = src.replacen(anchor, &format!("{extra}{anchor}"), 1);
+    assert!(check_all(&m).is_err(), "verify 2 件目");
+    let m = replace_last(&src, anchor, &format!("{extra}{anchor}"));
+    assert!(check_all(&m).is_err(), "publish 2 件目");
+}
