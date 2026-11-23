@@ -64,16 +64,28 @@ fn step_of<'a>(job: &'a str, name_fragment: &str) -> Option<&'a str> {
 
 /// `key: value` 形式の行を `(key, value)` に分解する（キーは英数字・`_`・`-` のみ）。
 fn split_kv(s: &str) -> Option<(String, String)> {
-    let (k, v) = s.split_once(':')?;
-    if k.is_empty()
-        || !k
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
+    let (raw, v) = s.split_once(':')?;
+    let raw = raw.trim();
+    // 引用符付きキー（`"if":` / `'continue-on-error':`）は引用符を外して正規化する。
+    let k = ["\"", "'"]
+        .iter()
+        .find_map(|q| raw.strip_prefix(q).and_then(|r| r.strip_suffix(q)))
+        .unwrap_or(raw);
+    if k.is_empty() {
         return None;
+    }
+    if !k
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        // 解釈できないキー表記は握りつぶさず、呼び出し側が拒否できる印を返す。
+        return Some((UNPARSABLE_KEY.to_string(), v.trim().to_string()));
     }
     Some((k.to_string(), v.trim().to_string()))
 }
+
+/// `split_kv` が解釈できなかったキー表記の印（検査側で拒否する）。
+const UNPARSABLE_KEY: &str = "<unparsable>";
 
 /// ステップ直下のキーだけを順序に依存せず列挙する。先頭行（`      - key:`）と
 /// インデント 8 の行が対象で、`run: |` のブロック本文や `env:` / `with:` の入れ子
@@ -82,9 +94,9 @@ fn step_keys(step: &str) -> Vec<(String, String)> {
     step.lines()
         .filter_map(|l| {
             if let Some(r) = l.strip_prefix("      - ") {
-                split_kv(r)
+                key_line(r)
             } else if l.starts_with("        ") && !l.starts_with("         ") {
-                split_kv(l.trim_start())
+                key_line(l.trim_start())
             } else {
                 None
             }
@@ -97,8 +109,14 @@ fn job_keys(header: &str) -> Vec<(String, String)> {
     header
         .lines()
         .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
-        .filter_map(|l| split_kv(l.trim_start()))
+        .filter_map(|l| key_line(l.trim_start()))
         .collect()
+}
+
+/// キー位置の行を分解する。`key: value` でなければ（`? key` 等の複合キー表記）
+/// 握りつぶさず解釈不能として返し、検査側で拒否させる。
+fn key_line(s: &str) -> Option<(String, String)> {
+    split_kv(s).or_else(|| Some((UNPARSABLE_KEY.to_string(), s.to_string())))
 }
 
 /// ステップ直下のキー `parent:` の入れ子（インデント 10）にある `child` の値を返す。
@@ -247,8 +265,21 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
     }
     // ステップ直下に `if` / `continue-on-error` を持たない（`run:` の前後どちらでも検出）。
     for (key, _) in step_keys(step) {
-        if key == "if" || key == "continue-on-error" {
+        if key == "if" || key == "continue-on-error" || key == UNPARSABLE_KEY {
             return Err(format!("`{name}` の検証ステップが `{key}:` を持つ"));
+        }
+    }
+    // guard が読む 3 変数は、ステップ直下の `env:` の直下にあり式が完全一致すること
+    // （`with:` など別キーのブロックへ移した場合は拒否する）。
+    for (var, expr) in [
+        ("RELEASE_MODE", "${{ inputs.mode }}"),
+        ("RELEASE_EXPECTED_SHA", "${{ inputs.expected_sha }}"),
+        ("RELEASE_RUN_SHA", "${{ github.sha }}"),
+    ] {
+        if nested_value(step, "env", var).as_deref() != Some(expr) {
+            return Err(format!(
+                "`{name}` の検証ステップの `env.{var}` が `{expr}` でない"
+            ));
         }
     }
     // run 本文へ式を直接展開しない。
@@ -272,6 +303,9 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
         .ok_or("publish に steps が無い")?;
     let header = &publish[..steps_at];
     let keys = job_keys(header);
+    if keys.iter().any(|(k, _)| k == UNPARSABLE_KEY) {
+        return Err("publish ジョブ直下に解釈できないキー表記がある".into());
+    }
     if !keys.iter().any(|(k, v)| k == "needs" && v == "verify") {
         return Err("publish は `needs: verify` を維持する必要がある".into());
     }
@@ -536,4 +570,105 @@ fn mutation_publish_if_with_status_functions_is_rejected() {
     }
     // `if:` 自体の削除も拒否する。
     assert_mutation_rejected(&format!("{cond}\n"), "", false);
+}
+
+#[test]
+fn mutation_env_vars_moved_to_with_or_changed_are_rejected() {
+    let src = read_release_workflow();
+    // env: ブロックを with: へ置き換える（guard の `env:` + RELEASE_MODE 行が起点）。
+    let from = "        env:\n          RELEASE_MODE: ${{ inputs.mode }}";
+    let to = "        with:\n          RELEASE_MODE: ${{ inputs.mode }}";
+    assert!(src.contains(from));
+    assert!(
+        check_all(&src.replacen(from, to, 1)).is_err(),
+        "verify の with 移動"
+    );
+    assert!(
+        check_all(&replace_last(&src, from, to)).is_err(),
+        "publish の with 移動"
+    );
+    // 式の変更（3 変数それぞれ、verify / publish 双方）。
+    for (var, expr, bad) in [
+        ("RELEASE_MODE", "${{ inputs.mode }}", "${{ inputs.crate }}"),
+        (
+            "RELEASE_EXPECTED_SHA",
+            "${{ inputs.expected_sha }}",
+            "${{ inputs.version }}",
+        ),
+        ("RELEASE_RUN_SHA", "${{ github.sha }}", "${{ github.ref }}"),
+    ] {
+        let from = format!("          {var}: {expr}\n");
+        let to = format!("          {var}: {bad}\n");
+        assert!(
+            check_all(&src.replacen(&from, &to, 1)).is_err(),
+            "{var} verify"
+        );
+        assert!(
+            check_all(&replace_last(&src, &from, &to)).is_err(),
+            "{var} publish"
+        );
+    }
+}
+
+#[test]
+fn mutation_quoted_if_and_continue_on_error_are_rejected() {
+    let src = read_release_workflow();
+    let next = "      - name: Checkout\n";
+    let name_line = format!("      - name: \"{GUARD_STEP_NAME}\"\n");
+    for key in [
+        "\"if\": false",
+        "'if': false",
+        "\"continue-on-error\": true",
+        "'continue-on-error': true",
+        "\"if\" : false",
+        "? if",
+    ] {
+        // run: の前（guard の name 直後）
+        let before = src.replacen(&name_line, &format!("{name_line}        {key}\n"), 1);
+        assert!(check_all(&before).is_err(), "run 前 `{key}`（verify）");
+        let before = replace_last(&src, &name_line, &format!("{name_line}        {key}\n"));
+        assert!(check_all(&before).is_err(), "run 前 `{key}`（publish）");
+        // run: の後（次ステップの直前）
+        let at = src.find(next).expect("verify の Checkout が無い");
+        let after = format!("{}        {key}\n{}", &src[..at], &src[at..]);
+        assert!(check_all(&after).is_err(), "run 後 `{key}`（verify）");
+        let after = replace_last(&src, next, &format!("        {key}\n{next}"));
+        assert!(check_all(&after).is_err(), "run 後 `{key}`（publish）");
+    }
+}
+
+#[test]
+fn mutation_quoted_job_level_keys_are_rejected() {
+    for line in [
+        "    \"continue-on-error\": true\n",
+        "    'continue-on-error': true\n",
+    ] {
+        assert_mutation_rejected(
+            "\n    environment: crates-io-release\n",
+            &format!("\n    environment: crates-io-release\n{line}"),
+            false,
+        );
+    }
+    // 引用符付きの `if` へ書き換えても、値が想定と異なれば拒否される（正規化されて検査に通る）。
+    assert_mutation_rejected(
+        "    if: ${{ inputs.mode == 'publish' }}",
+        "    \"if\": ${{ always() }}",
+        false,
+    );
+}
+
+#[test]
+fn guard_script_body_with_quoted_keys_is_not_a_false_positive() {
+    let anchor = "          set -euo pipefail\n          if [ \"${RELEASE_MODE}\" = \"publish\" ]";
+    let src = read_release_workflow();
+    assert!(src.contains(anchor));
+    let to = anchor.replacen(
+        "set -euo pipefail\n",
+        "set -euo pipefail\n          : '\"if\": 1 '\"'\"'continue-on-error'\"'\"': 2'\n",
+        1,
+    );
+    let mutated = src.replace(anchor, &to);
+    if let Err(msg) = check_all(&mutated) {
+        panic!("run 本文中の引用符付きキー文字列を誤検出した: {msg}");
+    }
 }
