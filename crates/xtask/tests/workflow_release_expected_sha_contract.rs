@@ -288,16 +288,35 @@ fn check_token_only_in_steps(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// ジョブ直下（インデント 4、`steps:` の前後とも）のキーに `continue-on-error` や
+/// 解釈できない表記が無いこと。
+fn check_job_level_keys(name: &str, job: &str) -> Result<(), String> {
+    for l in outside_steps(job).lines() {
+        if l.starts_with("    ") && !l.starts_with("     ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                if k == "continue-on-error" || k == UNPARSABLE_KEY {
+                    return Err(format!("`{name}` のジョブ直下に `{k}` がある: {l}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// ジョブの Checkout ステップ（直下 `uses` が `actions/checkout@` 始まり）を返す。
 fn find_checkout(job: &str) -> Result<String, String> {
-    split_steps(job)?
+    let mut found: Vec<String> = split_steps(job)?
         .into_iter()
-        .find(|st| {
+        .filter(|st| {
             step_keys(st)
                 .iter()
                 .any(|(k, v)| k == "uses" && v.starts_with("actions/checkout@"))
         })
-        .ok_or_else(|| "Checkout ステップが無い".to_string())
+        .collect();
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        n => Err(format!("Checkout ステップがちょうど 1 件でない（{n} 件）")),
+    }
 }
 
 /// Checkout の `with` 直下のキー名を列挙する（引用符は正規化、解釈不能は印付き）。
@@ -369,6 +388,12 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
     let step = steps
         .first()
         .ok_or(format!("`{name}` ジョブにステップが無い"))?;
+    // guard ステップ全体（env・run を含む）にトークン参照が無いこと。
+    if step.contains("CARGO_REGISTRY_TOKEN") {
+        return Err(format!(
+            "`{name}` の検証ステップが `CARGO_REGISTRY_TOKEN` を参照している"
+        ));
+    }
     let name_value = step_keys(step)
         .into_iter()
         .find(|(k, _)| k == "name")
@@ -494,6 +519,8 @@ fn check_all(contents: &str) -> Result<(), String> {
     check_job("publish", &publish)?;
     check_steps_up_to_token("verify", &verify)?;
     check_steps_up_to_token("publish", &publish)?;
+    check_job_level_keys("verify", &verify)?;
+    check_job_level_keys("publish", &publish)?;
     check_checkout_with("verify", &verify, false)?;
     check_checkout_with("publish", &publish, true)?;
     check_publish_extras(&publish)
@@ -998,4 +1025,67 @@ fn mutation_checkout_with_ref_and_repository_are_rejected() {
         "          ref: ${{ github.sha }}\n          repository: other/repo\n",
     );
     assert!(check_all(&both).is_err(), "both repository");
+}
+
+#[test]
+fn mutation_token_in_guard_step_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = "        env:\n          RELEASE_MODE: ${{ inputs.mode }}\n";
+    let to = format!(
+        "{anchor}          CARGO_REGISTRY_TOKEN: ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n"
+    );
+    assert!(src.contains(anchor));
+    assert!(
+        check_all(&src.replacen(anchor, &to, 1)).is_err(),
+        "verify guard"
+    );
+    assert!(
+        check_all(&replace_last(&src, anchor, &to)).is_err(),
+        "publish guard"
+    );
+}
+
+#[test]
+fn mutation_job_level_continue_on_error_is_rejected() {
+    let src = read_release_workflow();
+    // steps: の後ろ（verify は publish ジョブ見出しの直前、publish は末尾）。
+    let verify_after = src.replacen(
+        "\n  publish:\n",
+        "    continue-on-error: true\n\n  publish:\n",
+        1,
+    );
+    assert_ne!(src, verify_after);
+    assert!(check_all(&verify_after).is_err(), "verify 後ろ");
+    let publish_after = format!("{src}    continue-on-error: true\n");
+    assert!(check_all(&publish_after).is_err(), "publish 後ろ");
+    // 引用符付き・解釈不能な表記、steps: の前も拒否する。
+    for line in ["\"continue-on-error\": true", "? x"] {
+        let m = format!("{src}    {line}\n");
+        assert!(check_all(&m).is_err(), "publish 後ろ `{line}`");
+    }
+    let before = replace_last(
+        &src,
+        "\n    environment: crates-io-release\n",
+        "\n    environment: crates-io-release\n    'continue-on-error': true\n",
+    );
+    assert!(check_all(&before).is_err(), "publish 前（引用符付き）");
+    let before = src.replacen(
+        "\n    timeout-minutes: 30\n",
+        "\n    timeout-minutes: 30\n    continue-on-error: true\n",
+        1,
+    );
+    assert!(check_all(&before).is_err(), "verify 前");
+}
+
+#[test]
+fn mutation_second_checkout_step_is_rejected() {
+    let src = read_release_workflow();
+    let extra = "      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          ref: main\n";
+    // verify: 固定済み checkout の直後（Setup Rust toolchain の前）に追加。
+    let anchor = "      - name: Setup Rust toolchain\n";
+    assert!(src.contains(anchor));
+    let m = src.replacen(anchor, &format!("{extra}{anchor}"), 1);
+    assert!(check_all(&m).is_err(), "verify 2 件目");
+    let m = replace_last(&src, anchor, &format!("{extra}{anchor}"));
+    assert!(check_all(&m).is_err(), "publish 2 件目");
 }
