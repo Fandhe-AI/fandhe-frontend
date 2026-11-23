@@ -508,11 +508,22 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
    単独では十分条件にならない（次項参照）。
 2. **`mode: publish` 実行前に、PR の CI・ai-review の状態を確認する**:
    公開は不可逆操作（yank のみ可能、取消不能）であるため、dry-run 成功のみを
-   根拠に実行しない。`expected_sha` に指定する SHA が、dry-run の対象、
-   PR の現在の head（`gh pr view "$PR" --json headRefOid --jq .headRefOid`）、
-   次の CI・ai-review の結果の対象コミットのすべてと一致することを確認する。
-   古い head の結果は根拠にしない。そのうえで、実行前に次の両方を満たすことを
-   確認する。
+   根拠に実行しない。項目 1 の dry-run の run ID を `DRY_RUN_ID`、バンプ PR の
+   番号を `PR` として、次の 2 つの出力が一致することを確認する。
+
+   ```bash
+   REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
+   echo "$REVIEWED_SHA"
+   gh pr view "$PR" -R Fandhe-AI/fandhe-frontend --json headRefOid --jq .headRefOid
+   ```
+
+   この `REVIEWED_SHA` を `expected_sha` に指定する。次の CI・ai-review は、
+   `pull_request` の run の `headSha` が `REVIEWED_SHA` であるものだけを根拠に
+   する（`gh run list -R Fandhe-AI/fandhe-frontend --commit "$REVIEWED_SHA"
+   --event pull_request`）。これらの run が実際に検証するのは GitHub が生成する
+   マージコミットで、`github.sha` は PR head と一致しないため、`github.sha`
+   とは照合しない。古い head の結果は根拠にしない。そのうえで、実行前に次の
+   両方を満たすことを確認する。
    - **CI**: 当該 PR の CI チェックのうち、「未公開バージョン起因で構造的に
      fail するもの」（`template_vendor_drift`・`template-app-wasm-smoke`・
      ai-review の stale lock 指摘。項目 4 で個別に扱う）を除く全チェックが
