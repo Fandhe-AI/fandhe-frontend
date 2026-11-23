@@ -134,7 +134,10 @@ pub enum TwitterCard {
 /// use fandhe_frontend_core::{el, render, text, SeoHead};
 ///
 /// let seo = SeoHead::new("About", "About us", "https://example.com/about").unwrap();
-/// let mut head = vec![el("title", vec![], vec![text("About")])];
+/// let mut head = vec![
+///     el("meta", vec![("charset", "utf-8")], vec![]),
+///     el("title", vec![], vec![text("About")]),
+/// ];
 /// head.extend(seo.nodes());
 /// let page = el(
 ///     "html",
