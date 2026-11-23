@@ -211,11 +211,12 @@ jobs:
       - name: Setup Rust toolchain
         # ubuntu-latest はジョブごとに初期化される使い捨て VM のため cargo の
         # 毎ジョブ導入が主経路になる（イシュー #1233、deps-check.yml と同様の
-        # 読み替え）。Fandhe-AI/actions/rust-toolchain-setup（同一フルコミット
-        # SHA 固定。イシュー #1273 で dtolnay/rust-toolchain から置換）で
-        # バージョン決定性とサプライチェーンリスク抑制を維持する。ツール
-        # チェーンはリポジトリ直下の rust-toolchain.toml（channel = "stable"）
-        # を単一真実源として rustup show で同期する。
+        # 読み替え）。Fandhe-AI/actions/rust-toolchain-setup は `@latest`
+        # （可変タグ。方針は #1360 と AGENTS.md「Fandhe-AI/actions の参照方式」。
+        # イシュー #1273 で dtolnay/rust-toolchain から置換）で参照する。
+        # verify ジョブは CARGO_REGISTRY_TOKEN を受け取らないため許容する。
+        # ツールチェーンはリポジトリ直下の rust-toolchain.toml
+        # （channel = "stable"）を単一真実源として rustup show で同期する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: "guard: 入力バージョン形式の検証"
@@ -398,10 +399,20 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # verify ジョブと同じ理由（イシュー #1233、使い捨て VM での毎ジョブ
-        # 導入）で Fandhe-AI/actions/rust-toolchain-setup（同一フルコミット
-        # SHA 固定。イシュー #1273 で dtolnay/rust-toolchain から置換）を使う。
-        uses: Fandhe-AI/actions/rust-toolchain-setup@latest
+        # CARGO_REGISTRY_TOKEN を受け取る publish ジョブでは、可変参照
+        # （`@latest`）のコードを同一ジョブで実行しない。そのような action は
+        # GITHUB_PATH / GITHUB_ENV 経由で後続の cargo を差し替えられるため、
+        # 共通 action を使わず runner 標準の rustup を直接呼ぶ（イシュー #3925。
+        # 契約テストは workflow_release_expected_sha_contract.rs）。
+        # rust-toolchain.toml を単一真実源として rustup show で同期する。
+        # rustup が無い runner はネットワーク導入せず fail-closed で止める。
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the publish job."
+            exit 1
+          fi
+          rustup show
 
       - name: "guard: CARGO_REGISTRY_TOKEN の存在確認"
         # トークン値は一切出力しない（存在有無のみ判定）。
