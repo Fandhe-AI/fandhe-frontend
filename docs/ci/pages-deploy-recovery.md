@@ -22,7 +22,7 @@ gh run view "$RUN_ID" -R "$R" --log-failed
 ```
 
 - `build_type` が `workflow` でない場合は、Settings → Pages で Source を `GitHub Actions` に設定します。
-- `build` が失敗している場合は、ログで原因を確認します。コードや設定が原因なら、修正を `main` へ入れます。
+- `build` が失敗している場合は、ログで原因を確認します。コードや設定が原因なら、修正を `main` へ入れます。修正のコミットで `docs-site` の run が起動しない場合（`paths` フィルタの対象外）は、§3 の手順で新しい run を起こします。
 - `deploy` だけが失敗している場合は、§3 へ進みます。
 
 ## 3. 復旧
@@ -45,20 +45,16 @@ gh run rerun "$RUN_ID" --failed -R "$R"
 
 ## 4. 配信の確認
 
-Pages は `build_type: workflow` のため、`pages/builds/latest` は使えません。run とデプロイの記録、公開 URL で確認します。新しい run を起こした場合は、`RUN_ID` をその run の ID に置き換えます。
+Pages は `build_type: workflow` のため、`pages/builds/latest` は使えません。対象 run のジョブの結果と公開 URL で確認します。新しい run を起こした場合は、`RUN_ID` をその run の ID に置き換えます。
 
 ```bash
-gh run view "$RUN_ID" -R "$R" --json conclusion,headSha
-
-DEPLOYMENT_ID=$(gh api "repos/$R/deployments?environment=github-pages&per_page=1" --jq '.[0].id')
-gh api "repos/$R/deployments/$DEPLOYMENT_ID" --jq .sha
-gh api "repos/$R/deployments/$DEPLOYMENT_ID/statuses?per_page=1" --jq '.[0].state'
+gh run view "$RUN_ID" -R "$R" --json conclusion,headSha,jobs \
+  --jq '.conclusion, .headSha, (.jobs[] | "\(.name): \(.conclusion)")'
 
 curl -sS -o /dev/null -w '%{http_code}\n' "$(gh api "repos/$R/pages" --jq .html_url)"
 ```
 
-- run の `conclusion` が `success` であること。
-- デプロイの SHA が run の `headSha` と一致し、状態が `success` であること。別の run が後から配信している場合は一致しないので、Actions の画面でその run を確認します。
+- run の `conclusion` と `Deploy to GitHub Pages` ジョブが `success` で、`headSha` が復旧対象のコミットであること。
 - 公開 URL が `200` を返すこと。CDN のキャッシュで旧版が返ることがあるので、復旧対象の変更を含むページがある場合は本文も確認します。
 
 ## 5. 限界
