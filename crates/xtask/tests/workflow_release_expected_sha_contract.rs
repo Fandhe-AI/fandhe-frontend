@@ -234,8 +234,21 @@ fn split_steps(job: &str) -> Result<Vec<String>, String> {
     let at = job.find("\n    steps:\n").ok_or("steps が無い")? + "\n    steps:\n".len();
     let mut steps: Vec<String> = Vec::new();
     for l in job[at..].lines() {
-        if l.starts_with("      - ") {
+        if l.trim().is_empty() {
+            continue;
+        }
+        // インデント 6 未満の行で `steps:` は終わる（ジョブ直下のキー等）。
+        if !l.starts_with("      ") {
+            break;
+        }
+        // `- key: v` に加え、`-` だけの行（続く行にキーを書く形式）もステップ境界とする。
+        if l.starts_with("      - ") || l.trim_end() == "      -" {
             steps.push(String::new());
+        } else if steps.is_empty() {
+            // 最初のステップより前に項目外の行があれば捨てずに拒否する。
+            return Err(format!(
+                "`steps:` 直下の最初のステップより前に解釈できない行がある: {l}"
+            ));
         }
         if let Some(cur) = steps.last_mut() {
             cur.push_str(l);
@@ -243,6 +256,76 @@ fn split_steps(job: &str) -> Result<Vec<String>, String> {
         }
     }
     Ok(steps)
+}
+
+/// ステップ本文（`steps:` 配下）を取り除いた、ワークフロー直下・ジョブ直下の行だけを返す。
+fn outside_steps(body: &str) -> String {
+    let mut out = Vec::new();
+    let mut in_steps = false;
+    for l in body.lines() {
+        if in_steps {
+            if l.trim().is_empty() || l.starts_with("      ") {
+                continue;
+            }
+            in_steps = false;
+        }
+        if l == "    steps:" {
+            in_steps = true;
+            continue;
+        }
+        out.push(l);
+    }
+    out.join("\n")
+}
+
+/// トークンはステップ内（`env`）にだけ置く。ワークフロー直下・ジョブ直下（`steps:` の前後）
+/// の `env` 等に `CARGO_REGISTRY_TOKEN` があると、guard 失敗後も全ステップへ供給され得る。
+fn check_token_only_in_steps(contents: &str) -> Result<(), String> {
+    let outside = outside_steps(&strip_comments(contents));
+    if outside.contains("CARGO_REGISTRY_TOKEN") {
+        return Err("`CARGO_REGISTRY_TOKEN` がワークフロー直下またはジョブ直下にある".into());
+    }
+    Ok(())
+}
+
+/// ジョブの Checkout ステップ（直下 `uses` が `actions/checkout@` 始まり）を返す。
+fn find_checkout(job: &str) -> Result<String, String> {
+    split_steps(job)?
+        .into_iter()
+        .find(|st| {
+            step_keys(st)
+                .iter()
+                .any(|(k, v)| k == "uses" && v.starts_with("actions/checkout@"))
+        })
+        .ok_or_else(|| "Checkout ステップが無い".to_string())
+}
+
+/// Checkout の `with` 直下のキー名を列挙する（引用符は正規化、解釈不能は印付き）。
+fn with_keys(step: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut keys = Vec::new();
+    for l in step.lines() {
+        if l.starts_with("        ") && !l.starts_with("         ") {
+            inside = key_line(l.trim_start()).is_some_and(|(k, _)| k == "with");
+        } else if inside && l.starts_with("          ") && !l.starts_with("           ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                keys.push(k);
+            }
+        }
+    }
+    keys
+}
+
+/// Checkout の取得元・ref を差し替えられないこと。`ref` は `ref_allowed` の場合のみ許容
+/// （publish の `ref` は `github.sha` との完全一致を別途検証する）。`repository` は常に不可。
+fn check_checkout_with(name: &str, job: &str, ref_allowed: bool) -> Result<(), String> {
+    let checkout = find_checkout(job).map_err(|e| format!("`{name}`: {e}"))?;
+    for k in with_keys(&checkout) {
+        if k == "repository" || k == UNPARSABLE_KEY || (k == "ref" && !ref_allowed) {
+            return Err(format!("`{name}` の Checkout の `with` が `{k}` を持つ"));
+        }
+    }
+    Ok(())
 }
 
 /// トークン参照ステップ以前のステップ直下に許容する `if` の値（反転判定の許可リスト）。
@@ -396,16 +479,8 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
             return Err(format!("publish ジョブの `if:` に `{banned}` がある"));
         }
     }
-    let steps = split_steps(publish)?;
-    let checkout = steps
-        .iter()
-        .find(|st| {
-            step_keys(st)
-                .iter()
-                .any(|(k, v)| k == "uses" && v.starts_with("actions/checkout@"))
-        })
-        .ok_or("publish に Checkout が無い")?;
-    if nested_value(checkout.as_str(), "with", "ref").as_deref() != Some("${{ github.sha }}") {
+    let checkout = find_checkout(publish)?;
+    if nested_value(&checkout, "with", "ref").as_deref() != Some("${{ github.sha }}") {
         return Err("publish の Checkout の `with.ref` が `${{ github.sha }}` でない".into());
     }
     Ok(())
@@ -413,11 +488,14 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
 
 fn check_all(contents: &str) -> Result<(), String> {
     check_input(contents)?;
+    check_token_only_in_steps(contents)?;
     let (verify, publish) = jobs(contents)?;
     check_job("verify", &verify)?;
     check_job("publish", &publish)?;
     check_steps_up_to_token("verify", &verify)?;
     check_steps_up_to_token("publish", &publish)?;
+    check_checkout_with("verify", &verify, false)?;
+    check_checkout_with("publish", &publish, true)?;
     check_publish_extras(&publish)
 }
 
@@ -843,4 +921,81 @@ fn mutation_unknown_if_forms_on_token_steps_are_rejected_by_inversion() {
             );
         }
     }
+}
+
+#[test]
+fn mutation_bare_dash_step_before_guard_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = format!("    steps:\n      - name: \"{GUARD_STEP_NAME}\"");
+    let to =
+        format!("    steps:\n      -\n        run: echo hi\n      - name: \"{GUARD_STEP_NAME}\"");
+    assert!(check_all(&src.replacen(&anchor, &to, 1)).is_err(), "verify");
+    assert!(
+        check_all(&replace_last(&src, &anchor, &to)).is_err(),
+        "publish"
+    );
+    // 最初のステップより前に項目外の行があっても捨てずに拒否する。
+    let junk = format!("    steps:\n      junk: x\n      - name: \"{GUARD_STEP_NAME}\"");
+    assert!(check_all(&src.replacen(&anchor, &junk, 1)).is_err(), "junk");
+}
+
+#[test]
+fn bare_dash_step_with_following_keys_is_split_as_a_step() {
+    // `-` だけの行に続けてキーを書くステップも 1 件として認識される（取りこぼさない）。
+    let job = "\n    steps:\n      -\n        name: a\n        if: false\n      - name: b\n";
+    let steps = split_steps(job).expect("分割できる");
+    assert_eq!(steps.len(), 2);
+    assert!(step_keys(&steps[0]).iter().any(|(k, _)| k == "if"));
+}
+
+#[test]
+fn mutation_token_outside_steps_is_rejected() {
+    let src = read_release_workflow();
+    let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
+    // ワークフロー直下の env。
+    let top = src.replacen(
+        "permissions:\n  contents: read\n",
+        &format!("permissions:\n  contents: read\n\nenv:\n  {token}\n"),
+        1,
+    );
+    assert!(check_all(&top).is_err(), "workflow env");
+    // ジョブ直下の env（steps より前、verify / publish）。
+    let env_head = "\n    env:\n";
+    let job_before = src.replacen(env_head, &format!("{env_head}      {token}\n"), 1);
+    assert!(check_all(&job_before).is_err(), "verify job env");
+    let job_before = replace_last(&src, env_head, &format!("{env_head}      {token}\n"));
+    assert!(check_all(&job_before).is_err(), "publish job env");
+    // ジョブ直下の env（steps より後ろ）。
+    let after = format!("{src}    env:\n      {token}\n");
+    assert!(check_all(&after).is_err(), "job env after steps");
+}
+
+#[test]
+fn mutation_checkout_with_ref_and_repository_are_rejected() {
+    let src = read_release_workflow();
+    let with_head = "        with:\n          submodules: false\n";
+    assert!(src.contains(with_head));
+    // verify の ref / repository。
+    for line in ["ref: main", "repository: other/repo", "\"ref\": main"] {
+        let m = src.replacen(with_head, &format!("{with_head}          {line}\n"), 1);
+        assert!(check_all(&m).is_err(), "verify `{line}`");
+    }
+    // publish の repository（ref は github.sha 完全一致の既存検証のまま）。
+    let m = replace_last(
+        &src,
+        "          ref: ${{ github.sha }}\n",
+        "          ref: ${{ github.sha }}\n          repository: other/repo\n",
+    );
+    assert!(check_all(&m).is_err(), "publish repository");
+    // 両ジョブへ同時に repository を追加。
+    let both = replace_last(
+        &src.replacen(
+            with_head,
+            &format!("{with_head}          repository: other/repo\n"),
+            1,
+        ),
+        "          ref: ${{ github.sha }}\n",
+        "          ref: ${{ github.sha }}\n          repository: other/repo\n",
+    );
+    assert!(check_all(&both).is_err(), "both repository");
 }
