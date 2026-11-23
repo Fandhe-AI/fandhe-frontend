@@ -112,6 +112,24 @@ pub enum TwitterCard {
 /// [`TwitterCard::SummaryLargeImage`] は画像が必要なため、画像未設定のときは `summary` を出す
 /// （フォールバック）。
 ///
+/// `SeoHead` は `twitter:site` / `twitter:site:id` を出さない。[`SeoHead::site_name`] の
+/// `og:site_name` は表示名であり、アカウント識別子の代わりにはならない。サイトのアカウントを
+/// 示す場合は、呼び出し側が [`SeoHead::nodes`] の結果へ `meta` を追加する。
+///
+/// ```
+/// use fandhe_frontend_core::{el, render, SeoHead};
+///
+/// let seo = SeoHead::new("Title", "Desc", "https://example.com/a").unwrap();
+/// let mut head = seo.nodes();
+/// head.push(el(
+///     "meta",
+///     vec![("name", "twitter:site"), ("content", "@example")],
+///     vec![],
+/// ));
+/// let html: String = head.iter().map(render).collect();
+/// assert!(html.contains(r#"<meta name="twitter:site" content="@example">"#));
+/// ```
+///
 /// # Examples
 ///
 /// ```
