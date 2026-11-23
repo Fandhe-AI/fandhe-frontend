@@ -54,7 +54,7 @@ gh run view "$RUN_ID" -R "$R" --json conclusion,headSha,jobs \
 curl -sS -o /dev/null -w '%{http_code}\n' "$(gh api "repos/$R/pages" --jq .html_url)"
 ```
 
-- run の `conclusion` と `Deploy to GitHub Pages` ジョブが `success` で、`headSha` が復旧対象のコミットであること。
+- run の `conclusion` と、`Deploy to GitHub Pages / Deploy to GitHub Pages` ジョブの結果が `success` で、`headSha` が復旧対象のコミットであること。
 - 公開 URL が `200` を返すこと。CDN のキャッシュで旧版が返ることがあるので、復旧対象の変更を含むページがある場合は本文も確認します。
 
 ## 5. 限界
