@@ -501,6 +501,11 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
 
+`workflow_dispatch` は指定した ref の `release.yml` を実行する。対象の PR
+ブランチに `expected_sha` の入力と検証（イシュー #3922）が含まれていない場合は、
+先に `main` を取り込み、取り込み後のコミットで以下の dry-run と CI・ai-review の
+確認を行う。
+
 1. **verify（dry-run）を先行実行して green を確認してから `mode: publish` を
    実行する**: release.yml の `mode: dry-run-only`（既定・安全側、§2）で
    `cargo package`/`cargo publish --dry-run` が通ることを確認する。ただし
