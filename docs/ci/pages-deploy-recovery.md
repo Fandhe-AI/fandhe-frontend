@@ -35,13 +35,19 @@ RUN_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq .head_sha)
 # main の先端コミット
 gh api "repos/$R/git/ref/heads/main" --jq .object.sha
 
-# 未完了の docs-site の run を 1 回の照会で取得する（取得に失敗すると非 0 で終わる）
+# 失敗したジョブ
+gh run view "$RUN_ID" -R "$R" --json jobs --jq '.jobs[] | select(.conclusion == "failure") | .name'
+
+# 復旧前の配信（§4 で後退の確認に使う）
+DEPLOYED_BEFORE=$(gh api "repos/$R/deployments?environment=github-pages&per_page=1" --jq '.[0].sha')
+
+# 未完了の docs-site の run を全ページから取得する（`<id> <status> <head_sha>`。取得に失敗すると非 0 で終わる）
 active_runs() {
-  gh run list -R "$R" --workflow docs-site.yml --limit 100 --json databaseId,status,headSha \
-    --jq '.[] | select(.status != "completed")'
+  gh api --paginate "repos/$R/actions/workflows/docs-site.yml/runs?per_page=100" \
+    --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.status) \(.head_sha)"'
 }
 
-# エラーが出ず、何も表示されないことを確認する
+# エラーが出ないことと、未完了の run の有無を確認する
 active_runs
 
 # run が使った pages-deploy.yml の版（成果物名の一意化を含むか）
@@ -54,7 +60,8 @@ gh api "repos/Fandhe-AI/actions/compare/4105e5073177a78bdfeee49480fd4ac870d65ba3
 
 - **Pages の Source:** `build_type` が `workflow` でない場合や Pages が未設定の場合は、再実行でも新しい run でも同じ失敗になります。先に Settings → Pages で Source を `GitHub Actions` に設定します。
 - **対象の run:** `path` が `.github/workflows/docs-site.yml`、`head_branch` が `main`、`status` が `completed`、`conclusion` が `failure` であることを確認します。違う場合は再実行しません。
-- **待機中・実行中の run:** ある場合は、完了を待ってから比較し直します。古い run を再実行すると、新しい run を待機枠から押し出し、古いコミットが最後に配信されることがあります。
+- **失敗したジョブ:** `build: docs site (SSG + linkcheck)` が失敗している場合、`pages-dist` は作られていません。`gh run view "$RUN_ID" -R "$R" --log-failed` で原因を確認します。コードや設定が原因なら、修正を `main` へ入れます。一時的な失敗と判断できる場合だけ §3.2 で新しい run を起こします。`Deploy to GitHub Pages` だけが失敗している場合は、次の項目へ進みます。
+- **待機中・実行中の run:** §3.1 の再実行は、未完了の run がある間は行いません。古い run を再実行すると、新しい run を待機枠から押し出し、古いコミットが最後に配信されることがあります。§3.2 の扱いは同節に記載します。
 - **`pages-deploy.yml` の版:** 比較結果が `identical` または `ahead` なら一意化を含みます。失敗ジョブだけの再実行は、reusable workflow を初回と同じコミットで使います。`behind` や `diverged` の場合、または版を確認できない場合は、再実行しても同じ衝突で失敗し得るので §3.2 へ進みます。
 
 ### 3.1 すべての条件を満たし、SHA が一致する場合: 失敗したジョブだけ再実行する
@@ -77,8 +84,11 @@ HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
 
 ```bash
 RUN_ID=
-if ! ACTIVE=$(active_runs) || [ -n "$ACTIVE" ]; then
-  echo 'active runs exist or the check failed' >&2
+if ! MAIN_SHA=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) || [ -z "$MAIN_SHA" ] \
+  || ! ACTIVE=$(active_runs); then
+  echo 'could not check main or active runs' >&2
+elif printf '%s\n' "$ACTIVE" | grep -q " $MAIN_SHA\$"; then
+  echo 'a run for the current main is already active' >&2
 elif OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); then
   printf '%s\n' "$OUT"
   RUN_ID=$(printf '%s\n' "$OUT" | grep -oE 'actions/runs/[0-9]+' | tail -1 | cut -d/ -f3)
@@ -89,7 +99,11 @@ else
 fi
 ```
 
-`active runs exist or the check failed` と表示された場合は起動していません。稼働中の run の完了を待ち、その結果で復旧の要否を判断します。
+`could not check main or active runs` と表示された場合は起動していません。照会できるようになってからやり直します。
+
+`a run for the current main is already active` と表示された場合も起動していません。`main` の先端の run が未完了なので、その完了を待ち、結果で復旧の要否を判断します。
+
+未完了の run が古いコミットのものだけの場合は起動します。新しい run が待機枠に入るので、古い待機中の run は置き換えられます。実行中の古い run は完了まで動きますが、その後に新しい run が `main` の先端を配信します。
 
 起動に失敗した場合、権限不足などの明確な拒否なら、原因を解消してから起動し直します。接続エラーなど応答を確認できなかった場合は、run が作られていることがあります。`gh run list -R "$R" --workflow docs-site.yml --event workflow_dispatch --limit 5` で確認してから起動し直します。
 
@@ -121,15 +135,22 @@ gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
 2. 最新のデプロイのコミット
 
    ```bash
-   # 確認時点の main の先端
-   gh api "repos/$R/git/ref/heads/main" --jq .object.sha
-
    # 最新のデプロイ
    DEPLOYMENT_ID=$(gh api "repos/$R/deployments?environment=github-pages&per_page=1" --jq '.[0].id')
-   gh api "repos/$R/deployments/$DEPLOYMENT_ID" --jq .sha
+   DEPLOYED_SHA=$(gh api "repos/$R/deployments/$DEPLOYMENT_ID" --jq .sha)
+   echo "$DEPLOYED_SHA"
+
+   # 復旧前の配信からの変化
+   gh api "repos/$R/compare/$DEPLOYED_BEFORE...$DEPLOYED_SHA" --jq .status
+
+   # 配信後に main へ入った変更
+   MAIN_SHA=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)
+   gh api "repos/$R/compare/$DEPLOYED_SHA...$MAIN_SHA" --jq '.files[].filename'
    ```
 
-   デプロイの `sha` が、手順 1 の `headSha` と**確認時点の `main` の先端**の両方に一致することを確認します。失敗した run の SHA との一致だけでは、巻き戻りを見逃します。`main` の先端と異なる場合は、先端の run が待機中・実行中でないかを確認し、なければ §3.2 で新しい run を起こします。
+   `DEPLOYED_SHA` が手順 1 の `headSha` と一致し、復旧前の配信からの変化が `identical` または `ahead` であることを確認します。そうでない場合は、別の run が配信したか、配信が巻き戻っています。未完了の run を確認し、なければ §3.2 で新しい run を起こします。
+
+   追加の配信が必要かは、最後のコマンドの結果で判断します。何も表示されなければ不要です。ファイルが表示され、`docs-site.yml` の `paths` に一致するものがある場合は、先端の run が未完了でないことを確認して §3.2 で新しい run を起こします。一致するものがなければ不要です。一覧は 300 件までなので、300 件表示された場合は一致するものがあるとみなします。
 
 3. デプロイの状態
 
@@ -155,5 +176,4 @@ gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
 - 初回に成果物が見つからない一時的な失敗（`actions/deploy-pages#451`）は、本文書の対応（成果物名の一意化）では防げません。この失敗が起きた場合は、§3 の手順で再実行または新しい run の起動を検討します。
 - 実際に失敗した run を `gh run rerun --failed` で再実行して成功することは、本文書作成時点では確認していません（§2 の確認範囲を参照）。
 - §3.1 の確認から再実行までのわずかな間に `main` が進むと、古いコミットが配信されることがあります。この場合は §4 の手順 2 で検知し、§3.2 で新しい run を起こします。
-- `active_runs` が確認するのは直近 100 件の run です。それより古い run が再実行中の場合は検知できません。古いコミットが配信された場合は §4 の手順 2 で検知し、§3.2 で新しい run を起こします。
 - 成果物の保持期間の値は本文書に記載していません。期限切れは §3.3 の `expired` で判定します。
