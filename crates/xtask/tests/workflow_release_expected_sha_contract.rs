@@ -613,14 +613,25 @@ fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// コメント除去後の本文における publish ジョブの範囲（`[start, end)`）。`end` は次のジョブ
-/// （インデント 2 以下の次の非空行）か本文末。`jobs()` と異なり後続ジョブを含めない。
-fn publish_job_range(body: &str) -> Result<(usize, usize), String> {
+/// 生の本文（コメント・ブロックスカラーを含む）における publish ジョブの範囲（`[start, end)`）。
+/// `end` は次のジョブ等（インデント 2 以下の次の非空行。コメント行やカラム 0 の行を含む）か
+/// 本文末。`jobs()` と異なり後続ジョブを含めない。範囲が早く終わると残りは「外側」として検査
+/// されるため、判定を誤っても fail-closed（違反側）にしか倒れない。ヘッダー `\n  publish:` が
+/// 1 回でない場合（無い・複数）は、範囲が曖昧になり fail-open し得るため拒否する。
+fn publish_job_range(raw: &str) -> Result<(usize, usize), String> {
     let header = "\n  publish:";
-    let start = body.find(header).ok_or("publish ジョブが無い")? + 1;
-    let mut end = body.len();
+    match raw.matches(header).count() {
+        1 => {}
+        n => {
+            return Err(format!(
+                "`  publish:` ジョブ見出しがちょうど 1 件でない（{n} 件）"
+            ))
+        }
+    }
+    let start = raw.find(header).ok_or("publish ジョブが無い")? + 1;
+    let mut end = raw.len();
     let mut off = start;
-    for (n, l) in body[start..].split_inclusive('\n').enumerate() {
+    for (n, l) in raw[start..].split_inclusive('\n').enumerate() {
         if n > 0 && !l.trim().is_empty() && !l.starts_with("   ") {
             end = off;
             break;
@@ -630,30 +641,36 @@ fn publish_job_range(body: &str) -> Result<(usize, usize), String> {
     Ok((start, end))
 }
 
-/// `CARGO_REGISTRY_TOKEN` を取り得る `secrets` 参照（名前の直接指定・インデックス記法・
-/// `toJSON(secrets)`・`secrets: inherit`）は publish ジョブの中だけに限る（イシュー #3925）。
-/// 別ジョブへ置くと、可変参照のコードと同じジョブでトークンを使えてしまう。大文字小文字と
-/// 空白は正規化して判定する。コメント行は対象外。`check_token_only_in_steps`（ジョブ直下の
-/// `env` 等）とは独立に、verify を含む publish 以外の全範囲を見る。
+/// publish ジョブの外側では `secrets` という語も `CARGO_REGISTRY_TOKEN` も一切使わない
+/// （イシュー #3925）。別ジョブへ置くと、可変参照のコードと同じジョブでトークンを使えて
+/// しまう。表記を列挙せず全面拒否の反転判定にする: 生の本文（コメント・`run: |` の本文を
+/// 含む。Actions は式をシェル実行前に評価するためコメント内の `${{ secrets.X }}` も有効）の
+/// publish 以外の範囲を、空白・引用符（`'` `"`）を除き小文字化して `secrets` /
+/// `cargo_registry_token` を探す（`secrets: 'inherit'`・`"secrets": inherit`・
+/// `${{ secrets . X }}`・別名のシークレットも拒否）。綴りを迂回できる YAML のエスケープ
+/// （`\x` `\u` `\U`）と行末 `\` の継続も、外側にあれば拒否する。
+/// `check_token_only_in_steps`（ジョブ直下の `env` 等）とは独立の検査。
 fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
-    let body = strip_comments(contents);
-    let (start, end) = publish_job_range(&body)?;
-    let outside = format!("{}{}", &body[..start], &body[end..]);
+    let (start, end) = publish_job_range(contents)?;
+    let outside = format!("{}{}", &contents[..start], &contents[end..]);
+    for esc in ["\\x", "\\u", "\\U"] {
+        if outside.contains(esc) {
+            return Err(format!(
+                "publish ジョブ以外に YAML エスケープ `{esc}` がある"
+            ));
+        }
+    }
+    if outside.lines().any(|l| l.trim_end().ends_with('\\')) {
+        return Err("publish ジョブ以外に行末 `\\`（行継続）がある".into());
+    }
     let norm: String = outside
         .chars()
-        .filter(|c| !c.is_whitespace())
+        .filter(|c| !c.is_whitespace() && *c != '\'' && *c != '"')
         .flat_map(char::to_lowercase)
         .collect();
-    for needle in [
-        "cargo_registry_token",
-        "secrets[",
-        "tojson(secrets)",
-        "secrets:inherit",
-    ] {
+    for needle in ["secrets", "cargo_registry_token"] {
         if norm.contains(needle) {
-            return Err(format!(
-                "publish ジョブ以外に `{needle}` 相当の secrets 参照がある"
-            ));
+            return Err(format!("publish ジョブ以外に `{needle}` がある"));
         }
     }
     Ok(())
@@ -1441,11 +1458,122 @@ fn mutation_token_secret_forms_outside_publish_are_rejected() {
     let job = "  extra:\n    uses: o/r/.github/workflows/x.yml@v1\n    secrets: inherit\n\n";
     let m = src.replacen("  publish:\n", &format!("{job}  publish:\n"), 1);
     assert!(check_token_secret_only_in_publish(&m).is_err());
-    // コメント行の言及は対象外。publish 内の参照（現行）は許容される。
+    // publish 外のコメント行の言及も拒否する（全面拒否。コメントを検査から除外しない）。
     let m = src.replacen(
         anchor,
         &format!("      # CARGO_REGISTRY_TOKEN / secrets[x] の説明\n{anchor}"),
         1,
     );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    // publish 本体内のコメントは誤検知しない。
+    let m = replace_last(
+        &src,
+        "      - name: \"publish: cargo publish\"\n",
+        "      # secrets.CARGO_REGISTRY_TOKEN の説明コメント\n      - name: \"publish: cargo publish\"\n",
+    );
     assert!(check_token_secret_only_in_publish(&m).is_ok());
+}
+
+#[test]
+fn mutation_token_secret_obfuscations_outside_publish_are_rejected() {
+    let src = read_release_workflow();
+    assert!(check_all(&src).is_ok());
+    // verify の Checkout の直前へ差し込む断片（いずれも publish の外側）。
+    let anchor = "      - name: Checkout\n";
+    let run = |body: &str| format!("      - name: x\n        run: |\n{body}");
+    for (label, frag) in [
+        (
+            "run 本文のシェルコメント内の式",
+            run("          # ${{ secrets.CARGO_REGISTRY_TOKEN }}\n"),
+        ),
+        (
+            "YAML コメント内の式",
+            "      # ${{ secrets.CARGO_REGISTRY_TOKEN }}\n".to_string(),
+        ),
+        (
+            "secrets: 'inherit'",
+            "      - name: x\n        secrets: 'inherit'\n".to_string(),
+        ),
+        (
+            "secrets: \"inherit\"",
+            "      - name: x\n        secrets: \"inherit\"\n".to_string(),
+        ),
+        (
+            "\"secrets\": inherit",
+            "      - name: x\n        \"secrets\": inherit\n".to_string(),
+        ),
+        (
+            "secrets を空白で分けた式",
+            "      - name: x\n        run: echo ${{ secrets . X }}\n".to_string(),
+        ),
+        (
+            "別名のシークレット",
+            "      - name: x\n        run: echo ${{ secrets.OTHER }}\n".to_string(),
+        ),
+        (
+            "\\x エスケープ",
+            "      - name: x\n        run: \"${{ \\x73ecrets.X }}\"\n".to_string(),
+        ),
+        (
+            "\\u エスケープ",
+            "      - name: x\n        run: \"\\u0073ecrets\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続",
+            "      - name: x\n        run: \"sec\\\n          rets\"\n".to_string(),
+        ),
+    ] {
+        let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
+        assert_ne!(m, src, "{label}");
+        assert!(
+            check_token_secret_only_in_publish(&m).is_err(),
+            "範囲検査が通過した: {label}"
+        );
+        assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
+    }
+    // workflow レベルの env。
+    let m = src.replacen(
+        "\njobs:\n",
+        "\nenv:\n  X: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n\njobs:\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert!(check_all(&m).is_err(), "workflow レベル env");
+}
+
+#[test]
+fn mutation_publish_range_ambiguity_fails_closed() {
+    let src = read_release_workflow();
+    // `  publish:` が 2 回現れたら範囲が曖昧になるため拒否する。
+    let dup = format!("{src}\n  publish:\n    runs-on: ubuntu-latest\n");
+    assert!(check_token_secret_only_in_publish(&dup).is_err());
+    // publish の途中にカラム 0 / インデント 2 のコメントがあると範囲が早く終わり、
+    // 残り（トークン参照を含む）が外側扱いになって違反へ倒れる（fail-open にならない）。
+    for line in ["# early end\n", "  # early end\n"] {
+        let m = replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            &format!("{line}      - name: \"publish: cargo publish\"\n"),
+        );
+        assert!(check_token_secret_only_in_publish(&m).is_err(), "{line:?}");
+    }
+    // publish に似た行（コメント・block scalar 内）は見出しとして数えない。
+    let m = src.replacen(
+        "      - name: Checkout\n",
+        "      # \n  publish:\n      - name: Checkout\n",
+        1,
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    let m = src.replacen(
+        "      - name: Checkout\n",
+        "      - name: x\n        run: |\n          \n  publish: fake\n      - name: Checkout\n",
+        1,
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    // publish の後ろのジョブ。
+    let after = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n",
+        src.trim_end()
+    );
+    assert!(check_all(&after).is_err());
 }

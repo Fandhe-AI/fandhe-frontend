@@ -214,7 +214,7 @@ jobs:
         # 読み替え）。Fandhe-AI/actions/rust-toolchain-setup は `@latest`
         # （可変タグ。方針は #1360 と AGENTS.md「Fandhe-AI/actions の参照方式」。
         # イシュー #1273 で dtolnay/rust-toolchain から置換）で参照する。
-        # verify ジョブは CARGO_REGISTRY_TOKEN を受け取らないため許容する。
+        # verify ジョブは crates.io の公開トークンを受け取らないため許容する。
         # ツールチェーンはリポジトリ直下の rust-toolchain.toml
         # （channel = "stable"）を単一真実源として rustup show で同期する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
