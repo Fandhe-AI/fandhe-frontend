@@ -687,38 +687,63 @@ fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `&`（アンカー）/ `*`（エイリアス）が YAML 記法として現れうる位置か（行頭、または空白・
-/// `[` `{` `,` `:` `-` `?` の直後）。`&&`・`2>&1`・`${X##*#}` のようなシェルは該当しない。
-fn is_alias_context(prev: Option<char>) -> bool {
+/// `&` が YAML のノード位置（アンカー記法になり得る位置）か。行頭、または空白・
+/// `[` `{` `,` `:` `-` `?` の直後。`2>&1`・`>&2` は直前が `>` なので該当しない。
+fn is_anchor_context(prev: Option<char>) -> bool {
     prev.is_none_or(|c| c.is_whitespace() || matches!(c, '[' | '{' | ',' | ':' | '-' | '?'))
 }
 
-/// ファイル全体で YAML のアンカー（`&name`）・エイリアス（`*name`）・merge key（`<<:`）を
-/// 使わない（イシュー #3925）。`publish` 内でアンカーを付けたシークレット式を、後続ジョブが
-/// エイリアスで参照すると `publish` の外にはエイリアス名しか残らず、`secrets` の外側検査を
-/// すり抜ける。エイリアスは解決せず、表記ごと fail-closed で拒否する。生の本文の各行
-/// （コメント・ブロックスカラーを含む）を見る。直後が空白または `&` の `&` / `*` は対象外
-/// （`&&` や `* ` のシェル・コメント記号）。YAML タグ `!` は対象外。
-fn check_no_yaml_alias_or_merge(contents: &str) -> Result<(), String> {
+/// `chars[i..i + 2]` が `&&` で、シェルや式の論理積として読める位置か。次の全てを満たす場合のみ
+/// true: `&&` の直後が空白か行末、同じ行の手前に空白以外の文字があり、その最後の非空白文字が
+/// `:` `-` `?` `[` `{` `,` のいずれでもなく、直前のトークン（空白区切り）が `!`（YAML タグ）で
+/// 始まらない。`KEY: && v`・`- && v`・`!!str && v`・行頭の `&& v` は名前が `&` のアンカー
+/// （YAML として有効）になり得るので false。
+fn is_logical_and(chars: &[char], i: usize) -> bool {
+    if chars.get(i + 2).is_some_and(|c| !c.is_whitespace()) {
+        return false;
+    }
+    let before: String = chars[..i].iter().collect();
+    let before = before.trim_end();
+    let Some(last) = before.chars().last() else {
+        return false;
+    };
+    if matches!(last, ':' | '-' | '?' | '[' | '{' | ',') {
+        return false;
+    }
+    !before
+        .rsplit(char::is_whitespace)
+        .next()
+        .is_some_and(|tok| tok.starts_with('!'))
+}
+
+/// ファイル全体で YAML のアンカー（`&name`）を使わない（イシュー #3925）。`publish` 内で
+/// アンカーを付けたシークレット式を後続ジョブがエイリアスで参照すると、`publish` の外には
+/// エイリアス名しか残らず `secrets` の外側検査をすり抜ける。表記ごと fail-closed で拒否する。
+///
+/// エイリアス `*name` と merge key `<<: *x` は検査しない。アンカー（`&name`）が無ければ YAML
+/// エラーで成立せず、アンカーはこの検査で拒否されるため。`*` を見ると `ls *.crate` のような
+/// シェルのグロブを誤拒否する。生の本文の各行（コメント・ブロックスカラーを含む）を見る。
+/// `&` がノード位置（`is_anchor_context`）にあり、直後が非空白ならアンカーとして拒否する。
+/// 例外は `is_logical_and` を満たす `&&`（`[ a ] && [ b ]` 等）のみ。`cmd &`・`x & y` は
+/// 直後が空白で対象外、2 文字目の `&` は 1 文字目の判定で扱い二重に判定しない。
+/// 安全側の拒否: `&>file`・`&&cmd`（空白なし）・行頭の `&&`。YAML タグ `!` は対象外。
+fn check_no_yaml_anchor(contents: &str) -> Result<(), String> {
     for l in contents.lines() {
         let chars: Vec<char> = l.chars().collect();
         for (i, &c) in chars.iter().enumerate() {
-            if !matches!(c, '&' | '*') {
+            if c != '&' || !is_anchor_context(i.checked_sub(1).map(|j| chars[j])) {
                 continue;
             }
-            let prev = i.checked_sub(1).map(|j| chars[j]);
-            let next = chars.get(i + 1).copied();
-            let triggers = next.is_some_and(|n| !n.is_whitespace() && n != '&');
-            if is_alias_context(prev) && triggers {
-                return Err(format!("YAML のアンカー/エイリアスがある: {l}"));
+            let Some(&next) = chars.get(i + 1) else {
+                continue;
+            };
+            if next.is_whitespace() {
+                continue;
             }
-        }
-        // merge key `<<:`（引用符付き `"<<":` を含む）。ヒアドキュメント `<<EOF` は `:` が続かない。
-        let unquoted: String = l.chars().filter(|c| !matches!(c, '\'' | '"')).collect();
-        if let Some(at) = unquoted.find("<<") {
-            if unquoted[at + 2..].trim_start().starts_with(':') {
-                return Err(format!("YAML の merge key がある: {l}"));
+            if next == '&' && is_logical_and(&chars, i) {
+                continue;
             }
+            return Err(format!("YAML のアンカー（`&name`）がある: {l}"));
         }
     }
     Ok(())
@@ -739,7 +764,7 @@ fn check_all(contents: &str) -> Result<(), String> {
     check_publish_extras(&publish)?;
     check_publish_pinned_uses(contents)?;
     check_token_secret_only_in_publish(contents)?;
-    check_no_yaml_alias_or_merge(contents)
+    check_no_yaml_anchor(contents)
 }
 
 #[test]
@@ -1628,48 +1653,93 @@ fn mutation_publish_range_ambiguity_fails_closed() {
 }
 
 #[test]
-fn yaml_alias_check_does_not_flag_shell_operators() {
+fn yaml_anchor_check_does_not_flag_shell_and_expression_syntax() {
     assert!(check_all(&read_release_workflow()).is_ok());
     for ok in [
-        "        run: a && b",
-        "        run: cmd 2>&1 | tee x",
-        "        run: echo \"${PKGID##*#}\"",
-        "        run: cat <<EOF",
-        "        run: cat <<-'EOF'",
-        "        run: x & y",
-        "          && z",
+        "          ls *.crate",
+        "          case x in *.crate) ;;",
+        "          * 箇条書き風",
         "        # * 箇条書き風のコメント",
+        "          [ \"$a\" = x ] && [ -z \"$b\" ]",
+        "          cmd 2>&1 | tee x",
+        "          cmd >&2",
+        "          echo \"${X##*#}\"",
+        "          cmd &",
+        "          x & y",
+        "          cmd1 &&",
+        "        if: ${{ a == 'x' && b }}",
+        "          cat <<'EOF'",
+        "          cat <<EOF",
+        "          a ] && b",
     ] {
-        assert!(check_no_yaml_alias_or_merge(ok).is_ok(), "{ok}");
+        assert!(check_no_yaml_anchor(ok).is_ok(), "{ok}");
     }
 }
 
 #[test]
-fn mutation_yaml_alias_anchor_and_merge_key_are_rejected() {
+fn yaml_anchor_check_rejects_anchor_notations() {
+    for bad in [
+        "        env: &tok",
+        "        T: &tok v",
+        "        T: &&tok v",
+        "        KEY: && ${{ x }}",
+        "      - && x",
+        "        !!str && x",
+        "&& x",
+        "        with: [&a x]",
+        "        with: {&a x",
+        "        with: a,&a",
+        "        \"k\":&a x",
+        "        env: &名前",
+        "        cmd &&cmd",
+        "        T: &&&tok",
+        "        x: ? && v",
+        "        x: [ && v",
+    ] {
+        assert!(check_no_yaml_anchor(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn run_block_glob_does_not_trip_check_all() {
     let src = read_release_workflow();
     let anchor = "      - name: Checkout\n";
-    // 単独の断片（verify の Checkout の直前へ差し込む）。
+    let m = src.replacen(
+        anchor,
+        &format!("      - name: x\n        run: |\n          ls *.crate\n{anchor}"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert!(check_all(&m).is_ok());
+}
+
+#[test]
+fn mutation_yaml_anchor_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    // 単独の断片（verify の Checkout の直前へ差し込む）。エイリアスだけの断片は YAML として
+    // 無効なので含めず、アンカーと組にする。
     for (label, frag) in [
         (
             "env: &t",
             "      - name: x\n        env: &t\n          A: b\n",
         ),
-        ("env: *t", "      - name: x\n        env: *t\n"),
+        (
+            "env: &t + *t",
+            "      - name: x\n        env: &t\n          A: b\n      - name: y\n        env: *t\n",
+        ),
         (
             "<<: *e",
-            "      - name: x\n        env:\n          <<: *e\n",
+            "      - name: x\n        env: &e\n          A: b\n      - name: y\n        env:\n          <<: *e\n",
         ),
         (
-            "\"<<\": e",
-            "      - name: x\n        env:\n          \"<<\": e\n",
+            "flow mapping",
+            "      - name: x\n        env: {T: &tok v, U: *tok}\n",
         ),
-        ("flow mapping", "      - name: x\n        env: {T: *tok}\n"),
-        ("flow sequence", "      - name: x\n        with: [*a]\n"),
         (
-            "flow sequence 2 番目",
-            "      - name: x\n        with: [a, *a]\n",
+            "flow sequence",
+            "      - name: x\n        with: [&a v, *a]\n",
         ),
-        ("ステップ単位", "      - *step\n"),
         (
             "非 ASCII アンカー名",
             "      - name: x\n        env: &名前\n          A: b\n",
@@ -1678,43 +1748,48 @@ fn mutation_yaml_alias_anchor_and_merge_key_are_rejected() {
             "値へのアンカー",
             "      - name: x\n        env:\n          T: &tok v\n",
         ),
+        (
+            "名前が & のアンカー",
+            "      - name: x\n        env:\n          T: &&tok v\n",
+        ),
+        (
+            "KEY: && v",
+            "      - name: x\n        env:\n          T: && v\n",
+        ),
     ] {
         let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
         assert_ne!(m, src, "{label}");
         assert!(
-            check_no_yaml_alias_or_merge(&m).is_err(),
-            "範囲検査が通過した: {label}"
+            check_no_yaml_anchor(&m).is_err(),
+            "アンカー検査が通過した: {label}"
         );
         assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
     }
     // publish 内のシークレット式にアンカーを付け、後続ジョブがエイリアスで参照する。
     let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
     assert!(src.contains(token));
-    let anchored = src.replacen(
-        token,
-        "CARGO_REGISTRY_TOKEN: &tok ${{ secrets.CARGO_REGISTRY_TOKEN }}",
-        1,
-    );
-    let later = |body: &str| {
-        format!(
-            "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}",
-            anchored.trim_end()
-        )
-    };
-    for (label, body) in [
-        ("後続ジョブの値エイリアス", "          T: *tok\n"),
-        ("後続ジョブの merge", "          <<: *tok\n"),
-    ] {
-        let m = later(body);
-        assert!(check_all(&m).is_err(), "{label}");
-        // `secrets` の外側検査だけでは通過する（エイリアス名しか外側に残らない）。
-        assert!(
-            check_token_secret_only_in_publish(&m).is_ok(),
-            "{label}: 外側検査は通過するはず"
+    for (anchor_text, alias) in [("&tok ", "*tok"), ("&&tok ", "*&tok"), ("&& ", "*&")] {
+        let anchored = src.replacen(
+            token,
+            &format!("CARGO_REGISTRY_TOKEN: {anchor_text}${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}"),
+            1,
         );
-        assert!(check_no_yaml_alias_or_merge(&m).is_err(), "{label}");
+        for body in [
+            format!("          T: {alias}\n"),
+            format!("          <<: {alias}\n"),
+        ] {
+            let m = format!(
+                "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}",
+                anchored.trim_end()
+            );
+            let label = format!("{anchor_text:?} / {body:?}");
+            assert!(check_all(&m).is_err(), "{label}");
+            assert!(check_no_yaml_anchor(&m).is_err(), "{label}");
+            // `secrets` の外側検査だけでは通過する（エイリアス名しか外側に残らない）。
+            assert!(check_token_secret_only_in_publish(&m).is_ok(), "{label}");
+        }
     }
-    // ジョブ単位のエイリアス。
+    // ジョブ単位のアンカーとエイリアス。
     let m = format!(
         "{}\n\n  extra: *job\n",
         src.replacen("  publish:\n", "  publish: &job\n", 1)
