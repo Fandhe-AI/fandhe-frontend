@@ -1,7 +1,9 @@
 [package]
 name = "fandhe-frontend-server"
 # イシュー #3901: 依存先 fandhe-frontend-app の version 要求を 0.2.9 へ追随（実装変更なし、patch バンプ 0.2.8 から 0.2.9）。
-version = "0.2.9"
+# イシュー #3902: fandhe-frontend-core 0.4.4（SeoHead 追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ。
+# 上記 2 件を同一 PR 系統で取り込んだため main の 0.2.9 からさらに patch +1 して 0.2.10 とする。
+version = "0.2.10"
 edition = "2021"
 description = "fandhe-frontend-server: パスマッチングルーティング（router.rs）+ SSR/SSG エントリ（ssr.rs/ssg.rs）。外部依存ゼロ。HTTP 配信は fandhe-frontend-dist-server へ委譲する。"
 license = "MIT OR Apache-2.0"
@@ -18,7 +20,7 @@ default-run = "fandhe-frontend-server"
 # 通常の path 依存へ昇格した（外部クレートの追加は行っていない）。本クレートは
 # 引き続き外部クレートを一切追加しない自前実装のみで構成する。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.4.3" }
-fandhe-frontend-app = { path = "../app", version = "0.2.9" }
+fandhe-frontend-core = { path = "../core", version = "0.4.4" }
+fandhe-frontend-app = { path = "../app", version = "0.2.10" }
 
 [dev-dependencies]

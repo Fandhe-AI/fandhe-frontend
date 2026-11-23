@@ -40,6 +40,9 @@ fandhe-frontend-spec リポジトリで行う）。
 | `render` | `fn render(node: &Node) -> String` | ノード木を HTML 文字列へレンダリングする（SSR/SSG/CSR 共通） |
 | `escape_html` / `escape_html_into` | `escape` モジュール re-export | HTML エンティティエスケープの実装 |
 | `json_ld` | `fn json_ld(json: impl Into<String>) -> Node`（イシュー #1117 で追加） | JSON-LD（構造化データ）を安全に `<script type="application/ld+json">` として埋め込む正規 API。既存シグネチャは変更せず追加のみ（`bind`/`keyed` 系と同型の凍結表拡張、#164/#342/#344 の先例） |
+| `SeoHead` | `struct SeoHead`。`SeoHead::new(title, description, canonical) -> Result<SeoHead, SeoError>` + ビルダー（`site_name` / `locale` / `og_type` / `image` → `Result` / `twitter_card` / `noindex`）と `nodes() -> Vec<Node>`（イシュー #3902 で追加） | description・canonical・Open Graph・Twitter カードの `<head>` 内ノード列を 1 回で組む部品。`<title>` は出さず、出力は `el` のみ（`raw_html` 不使用）。`og:url` は canonical と同値固定。canonical・画像 URL は構築時に http/https 絶対 URL として検査する（canonical はフラグメント不可、画像は可。受理条件は `SeoHead` の rustdoc を参照）。`twitter:site` / `twitter:site:id` は出力しないため、サイトのアカウントを示す場合は呼び出し側が `nodes()` の結果へ `meta` を追加する。既存シグネチャは変更せず追加のみ |
+| `SeoError` | `enum SeoError`（`#[non_exhaustive]`、`InvalidUrl { field, reason }`）（イシュー #3902 で追加） | `SeoHead::new` / `SeoHead::image` の URL 検証エラー。入力値は含めない固定文言 |
+| `TwitterCard` | `enum TwitterCard`（`#[non_exhaustive]`、`Auto`（既定）/ `Summary` / `SummaryLargeImage` / `Off`）（イシュー #3902 で追加） | `twitter:*` メタの出力方針。`Off` で出力しない。`SummaryLargeImage` は画像未設定時に `summary` へフォールバックする |
 | `el_owned` | `fn el_owned(tag: &'static str, attrs: Vec<(String, String)>, children: Vec<Node>) -> Node`（イシュー #1121 で追加） | `el` の所有属性値版。動的な属性値・`attr_if`/`attr_if_value` との合成に向く。エスケープ・属性名ホワイトリスト・タグ名固定は `el` と完全に共有し、既存シグネチャは変更しない（追加のみ） |
 | `attr_if` / `attr_if_value` | `fn attr_if(cond: bool, name: &str) -> Option<(String, String)>` / `fn attr_if_value(cond: bool, name: &str, value: impl Into<String>) -> Option<(String, String)>`（イシュー #1121 で追加） | 条件付き属性を組み立てる。`cond` が `false` のとき `None` を返し、`el_owned` の `attrs` へ `flatten()` で合成すると当該属性が出力から欠落する |
 
