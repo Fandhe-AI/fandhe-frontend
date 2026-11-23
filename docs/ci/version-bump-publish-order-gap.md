@@ -500,6 +500,8 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
 
+PR ブランチからの公開には環境 `crates-io-release` の一時許可が必要です。手順は本節の「公開経路: PR ブランチの一時許可」に従います（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従います。
+
 1. **verify（dry-run）を先行実行して green を確認してから `mode: publish` を
    実行する**: release.yml の `mode: dry-run-only`（既定・安全側、§2）で
    `cargo package`/`cargo publish --dry-run` が通ることを確認する。ただし
@@ -537,13 +539,18 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
    トポロジカル順で公開する（例: `fandhe-frontend-wasm-client` を公開してから
    これに依存する `fandhe-frontend-wasm-full` を公開する）。依存先が sparse
    index へ反映される前に依存元を公開すると `cargo publish` 自体が失敗する
-   ため、この順序は正しさの前提でもある。
+   ため、この順序は正しさの前提でもある。**`fandhe-frontend-cli` はこの順序の対象外とする。** cli は workspace 内依存を持たないためトポロジカル順では先頭になりますが、同梱テンプレートが他クレートの公開版に依存するため、最後に公開します（本節「cli の公開順序」）。
 4. **公開後は同一 PR 内で template lock を速やかに再生成する**:
    公開完了（sparse index への反映確認、`check_version_bump::query_index` 相当の
-   照会で確認できる）後、`templates/app/wasm/Cargo.lock` と
-   `crates/cli/templates/`（`fw new --template app` 埋め込み用の同梱コピー、
-   `template_publish_copy_drift.rs` がバイト一致を検証）を公開済みバージョンで
-   再生成し、`template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
+   照会で確認できる）後、次の 4 ファイルを公開済みバージョンで再生成する
+   （`crates/cli/templates/` は `fw new --template app` 埋め込み用の同梱コピーで、
+   `template_publish_copy_drift.rs` がバイト一致を検証する）。
+   - `templates/app/Cargo.lock`
+   - `templates/app/wasm/Cargo.lock`
+   - `crates/cli/templates/app/Cargo.lock`
+   - `crates/cli/templates/app/wasm/Cargo.lock`
+
+   これにより`template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
 5. **`version-bump-guard` は、実際の公開完了を確認した後にのみ
    `version-bump-exempt` 宣言で免除する**:
    項目 1〜2 の確認を経て `mode: publish` を実行し、sparse index への反映
@@ -562,7 +569,7 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
    する。包括免除（クレート名を伴わないマーカーのみ）は認めない
    （security.md A05）。公開完了前（項目 1〜2 の段階）はこの免除を適用せず、
    `version-bump-guard` の red はコード起因の問題として解消する（項目 2 の
-   除外対象に含めない方針と整合させる）。
+   除外対象に含めない方針と整合させる）。免除の対象は PR ブランチから公開したクレートだけです。マージ後に `main` から公開する cli には宣言しません。
 6. **merge 前に green 化を確認する**: `template_vendor_drift`・
    `template-app-wasm-smoke`・`version-bump-guard`（免除適用込み）・
    ai-review のいずれも green であることを確認してから merge する
@@ -581,6 +588,123 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 8. **`mode: publish` の明示選択という承認境界は不変とする**: 自動化しない。
    トークン供給経路（`CARGO_REGISTRY_TOKEN` の `mode: publish` ステップ限定
    注入、§2・`.claude/rules/ci.md`）もそのまま維持する。
+   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行います。CI・hooks からは実行せず、エージェントが独断で実行してはいけません。`CARGO_REGISTRY_TOKEN` は現在 Organization シークレットで、環境シークレットへの移行は方針決定のみで未完了です（#3907）。このため環境の許可は誤操作を防ぐ境界であり、トークンの利用そのものを制限する境界ではありません。
+
+#### 公開経路: PR ブランチの一時許可（イシュー #3907、決定 #3916、2026-11-23）
+
+環境 `crates-io-release` の許可は通常 `main` ブランチのみです。`v*` タグの許可は 2026-11-23 に削除しました。環境の保護ルールは branch policy のみで、required reviewers はありません。PR ブランチから公開するには一時許可を追加し、次の 5 つのガードを守ります。
+
+1. 対象ブランチ名を完全一致で 1 件だけ追加し、返却された policy id を控える。glob 文字を含むブランチ名は使わない（`name` は `File.fnmatch` のパターンとして解釈される）。`type=branch` を明示する。
+2. 公開前に、PR の head SHA が確認済みのコミットと一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch 後にも各 run の `headSha` を照合する。
+3. cli 以外を依存順に公開する。
+4. 成否にかかわらず、dispatch した run がすべて終了してから policy id で許可を削除し、一覧が `main` のみに戻ったことを確認する。
+5. cli は本節「cli の公開順序」に従って公開する。
+
+手順: 次のスクリプトを、ユーザーの承認後にリポジトリの clone で実行します。引数 1 つが依存レベル 1 つです。
+
+```bash
+#!/usr/bin/env bash
+# 使い方: PR=<番号> APPROVED_SHA=<40 桁> bash guard.sh "crate:ver crate:ver" "crate:ver" ...
+# 引数 1 つが依存レベル 1 つ。cli は渡さない。人が承認のうえ手元で実行する
+set -euo pipefail
+: "${PR:?}" "${APPROVED_SHA:?}"
+REPO=Fandhe-AI/fandhe-frontend
+API="repos/$REPO/environments/crates-io-release/deployment-branch-policies"
+policies() { gh api "$API" --paginate --jq '.branch_policies[] | "\(.type):\(.name)"' | sort | paste -sd, -; }
+policy_id() { gh api "$API" --paginate --jq ".branch_policies[] | select(.type == \"branch\" and .name == \"$BRANCH\") | .id"; }
+runs() { gh run list -R "$REPO" -w release.yml -b "$BRANCH" -e workflow_dispatch -L 100 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"'; }
+
+[[ $# -gt 0 && " $* " != *fandhe-frontend-cli:* ]] || { echo "error: pass levels without cli" >&2; exit 1; }
+pr_info=$(gh pr view "$PR" -R "$REPO" --json headRefName,headRefOid,isCrossRepository,state --jq '[.headRefName,.headRefOid,.isCrossRepository,.state] | @tsv')
+IFS=$'\t' read -r BRANCH HEAD CROSS STATE <<<"$pr_info"
+[[ $STATE == OPEN && $CROSS == false && $HEAD == "$APPROVED_SHA" ]] || { echo "error: PR head is not the approved commit" >&2; exit 1; }
+[[ $BRANCH =~ ^[A-Za-z0-9._/-]+$ && $BRANCH != main ]] || { echo "error: branch name is not an exact-match literal" >&2; exit 1; }
+[[ $(policies) == "branch:main" ]] || { echo "error: allow list is not main only" >&2; exit 1; }
+git fetch -q origin main "$BRANCH"
+git diff --quiet origin/main "$APPROVED_SHA" -- .github/workflows/release.yml || { echo "error: release.yml differs from main" >&2; exit 1; }
+
+POLICY_ID=""
+cleanup() {
+  local rc=$? now id
+  trap - EXIT INT TERM HUP
+  id=$POLICY_ID
+  [[ -n $id ]] || id=$(policy_id) || id=""
+  if [[ -n $id ]]; then
+    gh api --method DELETE "$API/$id" >/dev/null || { echo "error: failed to delete policy $id" >&2; rc=1; }
+  fi
+  now=$(policies) || now=unknown
+  [[ $now == "branch:main" ]] || { echo "error: allow list is '$now', expected main only" >&2; rc=1; }
+  exit "$rc"
+}
+# POST の途中で失敗しても消せるよう、許可を追加する前に trap を張る
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+POLICY_ID=$(gh api --method POST "$API" -f name="$BRANCH" -f type=branch --jq .id)
+
+for level in "$@"; do
+  before=$(runs)
+  n=0
+  for e in $level; do
+    gh workflow run release.yml -R "$REPO" --ref "$BRANCH" -f crate="${e%%:*}" -f version="${e##*:}" -f mode=publish
+    n=$((n+1))
+  done
+  new=""
+  for _ in {1..24}; do
+    new=$(awk 'NR==FNR{s[$1]; next} !($1 in s)' <(printf '%s\n' "$before") <(runs))
+    [[ $(printf '%s' "$new" | grep -c .) -ge $n ]] && break
+    sleep 5
+  done
+  [[ $(printf '%s\n' "$new" | grep -c .) -eq $n ]] || { echo "error: expected $n new runs" >&2; exit 1; }
+  if printf '%s\n' "$new" | awk -v s="$APPROVED_SHA" '$2!=s{f=1} END{exit !f}'; then
+    printf '%s\n' "$new" | while read -r id _; do gh run cancel "$id" -R "$REPO" || true; done
+    echo "error: a run started from an unapproved commit" >&2; exit 1
+  fi
+  failed=0
+  while read -r id _; do
+    gh run watch "$id" -R "$REPO" --exit-status >/dev/null </dev/null || failed=1
+  done <<<"$new"
+  [[ $failed -eq 0 ]] || { echo "error: a release run failed" >&2; exit 1; }
+  for e in $level; do
+    c=${e%%:*} v=${e##*:} ok=0
+    for _ in {1..60}; do
+      if curl -fsS "https://index.crates.io/${c:0:2}/${c:2:2}/$c" | grep -F "\"vers\":\"$v\"" >/dev/null; then ok=1; break; fi
+      sleep 10
+    done
+    [[ $ok -eq 1 ]] || { echo "error: $c $v not in sparse index" >&2; exit 1; }
+  done
+done
+```
+
+実行後に必ず行う確認（成否・中断の有無にかかわらず）: trap は SIGKILL、端末の強制終了、マシン停止、ツールのタイムアウトでは動きません。実行後は毎回、次のコマンドの出力が `branch:main` だけであることを確認します。
+
+```bash
+gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies \
+  --paginate --jq '.branch_policies[] | "\(.id) \(.type):\(.name)"'
+```
+
+`main` 以外が残っていたら、対象ブランチの項目であることを確かめて、その id を `gh api --method DELETE .../deployment-branch-policies/<id>` で削除し、もう一度一覧を確認します。
+
+途中で失敗・中断したときの再開:
+
+1. 上の確認で許可が残っていないことを確かめる。
+2. 先に dispatch した run がすべて終了したことを確認する。許可を削除しても、すでに開始した publish ジョブは止まらない。
+3. sparse index で公開済みのクレートを確認する。公開済みの版を再度渡すと verify が失敗するため、再開時は未公開のクレートだけを渡す。
+4. 同じ `APPROVED_SHA` で再実行する。lock 再生成のコミットは、cli 以外の公開がすべて終わるまで push しない。
+
+#### cli の公開順序（#3904 のレビュー指摘）
+
+`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開します。先に公開すると、生成したアプリが依存を解決できない期間が生じます。順序は次のとおりです。
+
+1. cli 以外を PR ブランチから依存順に公開し、許可を削除する
+2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
+3. 項目 4 の 4 ファイルを再生成し、同じ PR へ push する
+4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
+5. `main` の `crates/cli/Cargo.toml` の版を確認し、`release.yml` を `--ref main`・`crate=fandhe-frontend-cli`・`mode=publish` で実行する
+6. sparse index で cli の版を確認する
+
+実例として #3904 を挙げます。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開しました（run 45099268483）。
 
 ### 10.3 残存リスク
 
