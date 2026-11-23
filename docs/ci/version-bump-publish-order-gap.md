@@ -628,8 +628,8 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    test "$BRANCH" != main && POLICY_ID=$(gh api -X POST "$E" -f name="$BRANCH" -f type=branch --jq .id) && test -n "$POLICY_ID" && echo "$POLICY_ID"
    ```
 3. **公開直前の確認:** 公開先リポジトリの API で確認します（手元の `origin` には依存しません）。`release.yml` の一致は補助確認で、対象コードの安全性は手順 1 のレビューで担保します。
-   - head SHA が承認したコミットと一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
-   - `release.yml` が `main` と同一であること: `gh api "repos/$R/contents/.github/workflows/release.yml?ref=refs/heads/main" --jq .sha` と `?ref=refs/heads/$BRANCH` の blob SHA を比較します。
+   - head SHA が承認したコミット（`APPROVED_SHA`）と一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
+   - 承認したコミットの `release.yml` が `main` と同一であること: `MAIN_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` のコミットを固定し、`gh api "repos/$R/contents/.github/workflows/release.yml?ref=$MAIN_SHA" --jq .sha` と `?ref=$APPROVED_SHA` の blob SHA を比較します。取得に失敗した場合は中止します。
    - 一致しなければ公開せず、手順 5 へ進みます。
 4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
 
@@ -652,7 +652,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 - `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
 - そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
 - `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。公開後の `headSha` 照合は検知であり、公開を取り消せません。
-- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化、実行する定義の固定）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
@@ -662,8 +662,9 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
 3. 項目 4 のとおり 2 つの lock を再生成して同梱先へコピーし、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
-5. 公開する cli の版を `VERSION`、手順 4 のマージコミットを `MERGE_SHA` として控える。`APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、次の両方を確認する。満たさない場合は公開しない
-   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq '.status, (.files[]?.filename)'` の状態が `identical` であること。`ahead` の場合は、対象 PR のマージ後に入った変更全体をレビューして承認を得てから進む（`release.yml` や `README.md` のように `crates/cli/` の外でも、公開の処理や内容に影響するファイルがある）。それ以外の状態では公開しない。一覧は最大 300 件なので、300 件に達した場合は公開せず個別に確認する
+5. 公開する cli の版を `VERSION`、手順 4 でマージした PR のレビュー済み最終 head を `REVIEWED_HEAD`、マージコミットを `MERGE_SHA` として控える。`APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、次をすべて確認する。満たさない場合は公開しない
+   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq .status` が `identical` または `ahead` であること（`main` が対象 PR のマージを含む）
+   - `git fetch "https://github.com/$R.git" "$REVIEWED_HEAD" "$APPROVED_SHA" && git diff --name-status "$REVIEWED_HEAD" "$APPROVED_SHA"` で、レビュー済みの head と公開するツリーを比較すること。差分があれば、マージ時に取り込まれた変更も含めて全体をレビューし、承認を得てから進む（`release.yml` や `README.md` のように `crates/cli/` の外でも、公開の処理や内容に影響するファイルがある）
    - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` が `VERSION` と一致すること
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
 7. ユーザーの承認後、dispatch の直前に `gh api "repos/$R/commits/main" --jq .sha` が `APPROVED_SHA` と一致することを確認する。取得に失敗した場合や一致しない場合は公開せず、手順 5 からやり直す。一致したら `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。この確認の後に `main` が進んだ場合は、進んだ先の `release.yml` が検証を保っていればこの run が失敗するので、手順 5 からやり直す
