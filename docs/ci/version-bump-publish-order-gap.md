@@ -631,10 +631,11 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    - head SHA が承認したコミットと一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
    - `release.yml` が `main` と同一であること: `gh api "repos/$R/contents/.github/workflows/release.yml?ref=refs/heads/main" --jq .sha` と `?ref=refs/heads/$BRANCH` の blob SHA を比較します。
    - 一致しなければ公開せず、手順 5 へ進みます。
-4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
+4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいれば、`release.yml` がトークンの使用前に失敗します。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
 
    ```bash
-   gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" -f mode=publish
+   gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" \
+     -f mode=publish -f expected_sha="$APPROVED_SHA"
    ```
 5. **許可の削除（成否にかかわらず必ず行う）:** 途中で失敗・中断しても、控えた policy id で削除し、その id が一覧から消えたことを確認します。id を失った場合は、追加前の一覧にない対象ブランチの許可が自分の追加したものだと確認できてから削除します。確認できない許可や他の担当者が追加した許可は削除せず、担当者に確認します。他に公開作業がなければ、一覧は `main` の 1 行だけになります。実行中の run が残っている場合は、完了またはキャンセルを確認してから削除します。
 
@@ -649,20 +650,20 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 - この手順は運用上のガードであり、アクセス境界ではありません。
 - 2026-11-23 時点で、環境 `crates-io-release` に required reviewers はなく、`can_admins_bypass` は `true`（環境の保護ルールを admin が迂回できる設定）、書き込み権限を持つ 6 人は全員 admin です。
 - `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
-- そのため、許可中は dispatch できる人が対象ブランチから公開でき、手順 3 の確認後にブランチが更新されることも防げません。`release.yml` は dispatch 時の先端を公開するので、その場合は未承認のコミットが公開され得ます。公開後の `headSha` 照合は検知であり、公開を取り消せません。
-- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、承認 SHA の固定、required reviewers、自己承認の禁止、admin バイパスの無効化）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+- そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。公開後の `headSha` 照合は検知であり、公開を取り消せません。
+- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
-`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。cli は PR ブランチではなくマージ後の `main` の先端から公開する。ただし `--ref main` で dispatch すると、dispatch 時点の先端を解決するため、dry-run 済みの SHA と別のコミットを公開し得る。そこで公開直前に `main` の SHA を API で確認し、公開後に run の `headSha` と照合する。確認後に `main` が進むこと自体は防げない（§10.2「この手順の限界」）。`main` は環境で常時許可されているため、cli の公開では一時許可の追加と削除を行わない。**`main` を対象に「公開経路」の手順 2・5 を実行しない。** `main` の許可を削除するおそれがある。順序は次のとおり。
+`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。cli は PR ブランチではなくマージ後の `main` の先端から公開する。ただし `--ref main` で dispatch すると、dispatch 時点の先端を解決するため、dry-run 済みの SHA と別のコミットを公開し得る。そこで控えた SHA を `expected_sha` に指定する。`main` が進んでいれば、`release.yml` がトークンの使用前に失敗する。公開後に run の `headSha` とも照合する。`main` は環境で常時許可されているため、cli の公開では一時許可の追加と削除を行わない。**`main` を対象に「公開経路」の手順 2・5 を実行しない。** `main` の許可を削除するおそれがある。順序は次のとおり。
 
 1. cli 以外を PR ブランチから依存順に公開し、一時許可を削除する
 2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
 3. 項目 4 のとおり 2 つの lock を再生成して同梱先へコピーし、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
-5. `gh api "repos/$R/commits/main" --jq .sha` で `main` の SHA を承認対象として控え、その SHA の `crates/cli/Cargo.toml` の版を確認して `VERSION` に設定する
-6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
-7. ユーザーの承認後、`main` の SHA が控えた値のままであることを同じ API で確認し、`gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish` で公開する。`main` が進んでいた場合は公開せず、手順 5 からやり直す
+5. `APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、その SHA の `crates/cli/Cargo.toml` の版を確認して `VERSION` に設定する
+6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
+7. ユーザーの承認後、`gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。`main` が進んでいた場合はこの run が失敗するので、手順 5 からやり直す
 8. run の `headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する
 
 実例は #3904。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開した（run 45099268483）。
