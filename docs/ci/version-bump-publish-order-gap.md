@@ -632,7 +632,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    - head SHA が承認したコミット（`APPROVED_SHA`）と一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
    - 承認したコミットの `release.yml` が `main` と同一であること: `MAIN_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` のコミットを固定し、`gh api "repos/$R/contents/.github/workflows/release.yml?ref=$MAIN_SHA" --jq .sha` と `?ref=$APPROVED_SHA` の blob SHA を比較します。取得に失敗した場合は中止します。
    - 一致しなければ公開せず、手順 5 へ進みます。
-4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。dispatch の前に、手順 5 の `gh run list` で既存の run ID を控えます。一時許可中は、既存の `release.yml` の run を再実行しません（再実行は元の SHA と `expected_sha` を使うため、今回承認していないコミットを公開し得ます）。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
+4. **公開:** cli 以外を依存順に公開します。1 回の一時許可で公開できるのは、手順 1 で承認し、dry-run が済んだクレートと版の組だけです。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。dispatch の前に、手順 5 の `gh run list` で既存の run ID を控えます。一時許可中は、既存の `release.yml` の run を再実行しません（再実行は元の SHA と `expected_sha` を使うため、今回承認していないコミットを公開し得ます）。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
 
    ```bash
    gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" \
