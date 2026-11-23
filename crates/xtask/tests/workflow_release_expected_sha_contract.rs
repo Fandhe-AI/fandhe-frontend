@@ -583,8 +583,15 @@ fn is_sha_pinned_uses(value: &str) -> bool {
 /// 解釈できないキー表記も違反に倒す。publish ジョブが見つからない場合も fail-closed。
 /// 対象は直接の `uses:` のみで、`run:` のコード・`container` / `services`・SHA 固定 action の
 /// 内部で取得される可変参照は検査しない。
+///
+/// 範囲は `publish_job_range` を**コメント除去後の本文**へ適用して決める。コメント行が無いため
+/// コメントでは範囲が終わらず、`publish` の一部が検査から漏れる fail-open を避けつつ、
+/// 後続ジョブ（`jobs()` はファイル末尾まで返す）の `uses:` は含めない。
 fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
-    let (_, publish) = jobs(contents)?;
+    let body = strip_comments(contents);
+    let (start, end) = publish_job_range(&body)?;
+    // 先頭の `\n` を含めて `split_steps` の `\n    steps:` 検索と整合させる。
+    let publish = body[start - 1..end].to_string();
     for l in outside_steps(&publish).lines() {
         if l.starts_with("    ") && !l.starts_with("     ") {
             if let Some((k, _)) = key_line(l.trim_start()) {
@@ -613,11 +620,15 @@ fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 生の本文（コメント・ブロックスカラーを含む）における publish ジョブの範囲（`[start, end)`）。
-/// `end` は次のジョブ等（インデント 2 以下の次の非空行。コメント行やカラム 0 の行を含む）か
-/// 本文末。`jobs()` と異なり後続ジョブを含めない。範囲が早く終わると残りは「外側」として検査
-/// されるため、判定を誤っても fail-closed（違反側）にしか倒れない。ヘッダー `\n  publish:` が
-/// 1 回でない場合（無い・複数）は、範囲が曖昧になり fail-open し得るため拒否する。
+/// publish ジョブの範囲（`[start, end)`、`start` は見出し行の先頭）。`end` は次のジョブ等
+/// （インデント 2 以下の次の非空行）か本文末で、`jobs()` と異なり後続ジョブを含めない。
+/// ヘッダー `\n  publish:` が 1 回でない場合（無い・複数）は、範囲が曖昧になり fail-open し得る
+/// ため拒否する。
+///
+/// 適用先で方向が逆になる点に注意する。生の本文（コメント・ブロックスカラーを含む）へ適用する
+/// `check_token_secret_only_in_publish` では、コメント行やカラム 0 の行で範囲が早く終わり、
+/// 残りが「外側」として検査されて違反側（fail-closed）に倒れる。コメント除去後の本文へ適用する
+/// `check_publish_pinned_uses` では、コメントで範囲が終わらないため `publish` が検査から漏れない。
 fn publish_job_range(raw: &str) -> Result<(usize, usize), String> {
     let header = "\n  publish:";
     match raw.matches(header).count() {
@@ -676,6 +687,43 @@ fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `&`（アンカー）/ `*`（エイリアス）が YAML 記法として現れうる位置か（行頭、または空白・
+/// `[` `{` `,` `:` `-` `?` の直後）。`&&`・`2>&1`・`${X##*#}` のようなシェルは該当しない。
+fn is_alias_context(prev: Option<char>) -> bool {
+    prev.is_none_or(|c| c.is_whitespace() || matches!(c, '[' | '{' | ',' | ':' | '-' | '?'))
+}
+
+/// ファイル全体で YAML のアンカー（`&name`）・エイリアス（`*name`）・merge key（`<<:`）を
+/// 使わない（イシュー #3925）。`publish` 内でアンカーを付けたシークレット式を、後続ジョブが
+/// エイリアスで参照すると `publish` の外にはエイリアス名しか残らず、`secrets` の外側検査を
+/// すり抜ける。エイリアスは解決せず、表記ごと fail-closed で拒否する。生の本文の各行
+/// （コメント・ブロックスカラーを含む）を見る。直後が空白または `&` の `&` / `*` は対象外
+/// （`&&` や `* ` のシェル・コメント記号）。YAML タグ `!` は対象外。
+fn check_no_yaml_alias_or_merge(contents: &str) -> Result<(), String> {
+    for l in contents.lines() {
+        let chars: Vec<char> = l.chars().collect();
+        for (i, &c) in chars.iter().enumerate() {
+            if !matches!(c, '&' | '*') {
+                continue;
+            }
+            let prev = i.checked_sub(1).map(|j| chars[j]);
+            let next = chars.get(i + 1).copied();
+            let triggers = next.is_some_and(|n| !n.is_whitespace() && n != '&');
+            if is_alias_context(prev) && triggers {
+                return Err(format!("YAML のアンカー/エイリアスがある: {l}"));
+            }
+        }
+        // merge key `<<:`（引用符付き `"<<":` を含む）。ヒアドキュメント `<<EOF` は `:` が続かない。
+        let unquoted: String = l.chars().filter(|c| !matches!(c, '\'' | '"')).collect();
+        if let Some(at) = unquoted.find("<<") {
+            if unquoted[at + 2..].trim_start().starts_with(':') {
+                return Err(format!("YAML の merge key がある: {l}"));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn check_all(contents: &str) -> Result<(), String> {
     check_input(contents)?;
     check_token_only_in_steps(contents)?;
@@ -690,7 +738,8 @@ fn check_all(contents: &str) -> Result<(), String> {
     check_checkout_with("publish", &publish, true)?;
     check_publish_extras(&publish)?;
     check_publish_pinned_uses(contents)?;
-    check_token_secret_only_in_publish(contents)
+    check_token_secret_only_in_publish(contents)?;
+    check_no_yaml_alias_or_merge(contents)
 }
 
 #[test]
@@ -1576,4 +1625,142 @@ fn mutation_publish_range_ambiguity_fails_closed() {
         src.trim_end()
     );
     assert!(check_all(&after).is_err());
+}
+
+#[test]
+fn yaml_alias_check_does_not_flag_shell_operators() {
+    assert!(check_all(&read_release_workflow()).is_ok());
+    for ok in [
+        "        run: a && b",
+        "        run: cmd 2>&1 | tee x",
+        "        run: echo \"${PKGID##*#}\"",
+        "        run: cat <<EOF",
+        "        run: cat <<-'EOF'",
+        "        run: x & y",
+        "          && z",
+        "        # * 箇条書き風のコメント",
+    ] {
+        assert!(check_no_yaml_alias_or_merge(ok).is_ok(), "{ok}");
+    }
+}
+
+#[test]
+fn mutation_yaml_alias_anchor_and_merge_key_are_rejected() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    // 単独の断片（verify の Checkout の直前へ差し込む）。
+    for (label, frag) in [
+        (
+            "env: &t",
+            "      - name: x\n        env: &t\n          A: b\n",
+        ),
+        ("env: *t", "      - name: x\n        env: *t\n"),
+        (
+            "<<: *e",
+            "      - name: x\n        env:\n          <<: *e\n",
+        ),
+        (
+            "\"<<\": e",
+            "      - name: x\n        env:\n          \"<<\": e\n",
+        ),
+        ("flow mapping", "      - name: x\n        env: {T: *tok}\n"),
+        ("flow sequence", "      - name: x\n        with: [*a]\n"),
+        (
+            "flow sequence 2 番目",
+            "      - name: x\n        with: [a, *a]\n",
+        ),
+        ("ステップ単位", "      - *step\n"),
+        (
+            "非 ASCII アンカー名",
+            "      - name: x\n        env: &名前\n          A: b\n",
+        ),
+        (
+            "値へのアンカー",
+            "      - name: x\n        env:\n          T: &tok v\n",
+        ),
+    ] {
+        let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
+        assert_ne!(m, src, "{label}");
+        assert!(
+            check_no_yaml_alias_or_merge(&m).is_err(),
+            "範囲検査が通過した: {label}"
+        );
+        assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
+    }
+    // publish 内のシークレット式にアンカーを付け、後続ジョブがエイリアスで参照する。
+    let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
+    assert!(src.contains(token));
+    let anchored = src.replacen(
+        token,
+        "CARGO_REGISTRY_TOKEN: &tok ${{ secrets.CARGO_REGISTRY_TOKEN }}",
+        1,
+    );
+    let later = |body: &str| {
+        format!(
+            "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}",
+            anchored.trim_end()
+        )
+    };
+    for (label, body) in [
+        ("後続ジョブの値エイリアス", "          T: *tok\n"),
+        ("後続ジョブの merge", "          <<: *tok\n"),
+    ] {
+        let m = later(body);
+        assert!(check_all(&m).is_err(), "{label}");
+        // `secrets` の外側検査だけでは通過する（エイリアス名しか外側に残らない）。
+        assert!(
+            check_token_secret_only_in_publish(&m).is_ok(),
+            "{label}: 外側検査は通過するはず"
+        );
+        assert!(check_no_yaml_alias_or_merge(&m).is_err(), "{label}");
+    }
+    // ジョブ単位のエイリアス。
+    let m = format!(
+        "{}\n\n  extra: *job\n",
+        src.replacen("  publish:\n", "  publish: &job\n", 1)
+            .trim_end()
+    );
+    assert!(check_all(&m).is_err(), "ジョブ単位");
+}
+
+#[test]
+fn later_job_uses_is_not_attributed_to_publish() {
+    let src = read_release_workflow();
+    let later = "\n\n  later:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
+    let m = format!("{}{later}", src.trim_end());
+    // publish の範囲だけを見るため、後続ジョブの `uses` では違反にならない。
+    assert!(check_publish_pinned_uses(&m).is_ok());
+    // 後続ジョブのステップ `uses` も同様。
+    let m = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v4\n",
+        src.trim_end()
+    );
+    assert!(check_publish_pinned_uses(&m).is_ok());
+}
+
+#[test]
+fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
+    let src = read_release_workflow();
+    // コメント行（カラム 0 / インデント 2）の後に可変参照のステップが続いても、
+    // publish の範囲がコメントで終わらず `uses` が検査される（fail-open にならない）。
+    for comment in ["# c\n", "  # c\n", "    # c\n"] {
+        let m = replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            &format!("{comment}      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n      - name: \"publish: cargo publish\"\n"),
+        );
+        assert!(check_publish_pinned_uses(&m).is_err(), "{comment:?}");
+        assert!(check_all(&m).is_err(), "{comment:?}");
+    }
+    // 後続ジョブがあっても、publish 内の可変参照は拒否される。
+    let m = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish\"\n"
+        )
+        .trim_end()
+    );
+    assert!(check_publish_pinned_uses(&m).is_err());
 }
