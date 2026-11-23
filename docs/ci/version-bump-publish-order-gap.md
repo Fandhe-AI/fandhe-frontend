@@ -56,7 +56,8 @@ crates.io へ複数回公開される事態を招く。
   `mode`（`dry-run-only`（既定・安全側）/ `publish`）・`expected_sha`（承認コミットの完全 SHA。`mode: publish` では必須、`dry-run-only` では任意。dispatch が解決した `github.sha` と一致しなければトークン使用前に失敗する）の 4 入力を取る。
   既定値が `dry-run-only` である設計意図は「実公開は明示的な人間判断を必須
   とする」ことであり、これが不可逆操作（crates.io 公開、yank のみ可能）の
-  唯一の承認境界になっている。
+  承認境界になっている。PR ブランチから公開する場合は、`mode: publish` の
+  明示選択に加えて、公開ごとの一時許可の承認が必要である（§10.2）。
 
 ## 3. 3 案の比較
 
@@ -382,7 +383,7 @@ gh run view <run-id> --json jobs \
 §3 の案 3 評価時点から状況が変化したかを 3 論点で確認する。
 
 1. **不可逆操作の承認境界**: release.yml は現在も `workflow_dispatch` +
-   `mode: publish` の明示選択のみを公開の承認境界としている（§2）。
+   `mode: publish` の明示選択を公開の承認境界としている（§2。PR ブランチからの公開は §10.2 の一時許可の承認も要する）。
    main push トリガーへ置き換える場合、fail-closed に定義するために
    最低限次の要素が必要になる: (a) バンプ検知の決定的判定
    （`check_version_bump` が既に持つロジックを流用可能）、(b) 対象クレート
@@ -631,13 +632,13 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    - head SHA が承認したコミット（`APPROVED_SHA`）と一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
    - 承認したコミットの `release.yml` が `main` と同一であること: `MAIN_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` のコミットを固定し、`gh api "repos/$R/contents/.github/workflows/release.yml?ref=$MAIN_SHA" --jq .sha` と `?ref=$APPROVED_SHA` の blob SHA を比較します。取得に失敗した場合は中止します。
    - 一致しなければ公開せず、手順 5 へ進みます。
-4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
+4. **公開:** cli 以外を依存順に公開します。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。dispatch の前に、手順 5 の `gh run list` で既存の run ID を控えます。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
 
    ```bash
    gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" \
      -f mode=publish -f expected_sha="$APPROVED_SHA"
    ```
-5. **許可の削除（成否にかかわらず必ず行う）:** 途中で失敗・中断しても、控えた policy id で削除し、その id が一覧から消えたことを確認します。id を失った場合は、追加前の一覧にない対象ブランチの許可が自分の追加したものだと確認できてから削除します。確認できない許可や他の担当者が追加した許可は削除せず、担当者に確認します。他に公開作業がなければ、一覧は `main` の 1 行だけになります。削除の前に、dispatch した `release.yml` の run がキュー待ちも含めて完了またはキャンセルされたことを確認します。dispatch の応答を失った場合も、`gh run list -R "$R" --workflow release.yml --branch "$BRANCH" --event workflow_dispatch --json databaseId,status,conclusion,headSha` で受付状況を照合します。
+5. **許可の削除（成否にかかわらず必ず行う）:** 途中で失敗・中断しても、控えた policy id で削除し、その id が一覧から消えたことを確認します。id を失った場合は、追加前の一覧にない対象ブランチの許可が自分の追加したものだと確認できてから削除します。確認できない許可や他の担当者が追加した許可は削除せず、担当者に確認します。他に公開作業がなければ、一覧は `main` の 1 行だけになります。削除の前に、今回 dispatch した `release.yml` の run を dispatch 前の一覧にない run ID で特定し、キュー待ちも含めて完了またはキャンセルされたことを確認します。dispatch の応答を失った場合も、`gh run list -R "$R" --workflow release.yml --branch "$BRANCH" --event workflow_dispatch --limit 100 --json databaseId,status,conclusion,headSha,createdAt` の差分で照合します。run を特定できない場合や作業を中断する場合は、待たずに自分の許可を先に削除して消失を確認し、そのあとで開始済みの可能性がある run と crates.io の公開結果を照合します。
 
    ```bash
    gh api -X DELETE "$E/$POLICY_ID"
@@ -652,7 +653,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 - `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
 - そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
 - `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
-- dispatch の応答を失った場合、一覧だけでは対象の run を特定できないことがあります。その場合は担当者が判断します。先に許可を削除しても、公開ジョブは環境の許可で止まります。
+- 手順 5 で run を特定できないまま許可を削除すると、環境に到達していない公開ジョブは失敗し、すでに開始したジョブは止まりません。どちらになったかは run と crates.io で照合します。
 - 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化、実行する定義の固定）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
 
 #### cli の公開順序（#3904 のレビュー指摘）
