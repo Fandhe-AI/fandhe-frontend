@@ -495,7 +495,7 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 ### 10.2 許容するフロー
 
 上記デッドロックの解消として、ユーザーは「バンプ PR が open のまま、当該 PR
-ブランチを ref として release.yml（`mode: publish`）で先行公開し、同一 PR 内で
+ブランチの承認 SHA に固定した一時ブランチ（`release-pin/...`）を dispatch の ref として release.yml（`mode: publish`）で先行公開し、同一 PR 内で
 `templates/app/wasm/Cargo.lock`（および `crates/cli/templates/` の同梱コピー）
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
@@ -599,8 +599,9 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 1. 公開対象は更新可能な PR ブランチではなく、承認 SHA に固定した一時ブランチ（`release-pin/pr<番号>-<SHA 12 桁>-<時刻>-<乱数>`）とする。スクリプトが承認 SHA を指す一時ブランチを作り、その名前を完全一致で 1 件だけ許可に追加して policy id を控える。PR ブランチが公開中に進んでも、公開される ref は動かない。名前は一意なので、削除は自分が作った id・ブランチだけに限る。glob 文字を含む名前は使わない（`name` は `File.fnmatch` のパターンとして解釈される）。`type=branch` を明示する。
 2. 公開前に、PR の head SHA が承認 SHA と一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch の直前に一時ブランチが承認 SHA のままであることを再確認し、dispatch 後は各 run の `headSha` も照合する。ref は上記 ruleset で更新できず、dispatch が解決する SHA は承認 SHA に固定される。`headSha` の照合は追加の検知で、照合後のキャンセルには頼らない。
 3. 依存順に公開する。クレート名・版は、許可の追加前にすべてのレベルを解析し、承認コミット上の公開対象クレートと版に一致することを検証する。各レベルは、前のレベルの公開と sparse index への反映を確認した後に、そのレベルの全クレートを承認 SHA 上で `mode: dry-run-only` で dispatch し、全 run の成功を確認してから `mode: publish` を dispatch する。先行 dry-run が成功していないクレートは公開しない。
-4. 成否にかかわらず、dispatch を試みた後の cleanup は、run ID を取得できていなくても一時ブランチ名で run を検索し、すべて終了したことを確認する（API エラーは未確認として扱う）。確認できたときだけ一時ブランチとロックを削除する。確認できないときは、許可だけを削除し（開始済みの publish ジョブは止まらない）、ロックと一時ブランチを残して run ID・ブランチ名を表示し、失敗終了する。許可一覧が `main` のみに戻ったことも確認する。一時ブランチ・ロック・許可は、作成の成功を確認したものだけを自動削除する。ブランチ作成の応答を確認できなかったときは削除せずに識別情報を表示し、下記「途中で失敗・中断したときの再開」に引き継ぐ。
-5. cli は本節「cli の公開順序」に従い、マージ後の `main` の先端 SHA に対して同じスクリプトを `MODE=main` で実行して公開する。`--ref main` での dispatch は、dispatch 時点の先端を解決し dry-run 済みの SHA と別のコミットを公開し得るため使わない。
+4. dispatch の成否は、dispatch 応答の run ID（`return_run_details`）で確認する。ブランチ上の run 一覧に新規 run が 1 件現れたことは今回の run の根拠にしない（別操作者の run を取り違えるため）。その run ID の `headSha`・ブランチ・event を承認 SHA の一時ブランチと照合し、dry-run の成否もその run ID の結論で判定する。応答が不明（run ID を取得できない）な dispatch があれば、実公開へ進まない。
+5. 成否にかかわらず、cleanup は次の順で行う。(1) 許可を解除する。(2) ロックを保持したまま、許可一覧が `main` のみに戻ったことを確認する。許可の検索・削除に失敗した場合や一覧を確認できない場合は、ブランチとロックを保持する。(3) 今回の全 run の終了を、取得済み run ID の個別照合で確認する（ブランチ名で検索した一覧が空でも終了済みとは扱わない）。受理の有無や run ID を確認できない dispatch があれば、許可の解除を試みたうえで、ブランチとロックを保持して run ID・ブランチ名を表示し、失敗終了する。(4) (1)〜(3) がすべて確認できたときだけ、自分が作った一時ブランチを削除し、最後にロックを解放する。一時ブランチ・ロック・許可は、作成の成功を確認したものだけを自動削除する。ブランチ作成の応答を確認できなかったときは削除せずに識別情報を表示し、下記「途中で失敗・中断したときの再開」に引き継ぐ。
+6. cli は本節「cli の公開順序」に従い、マージ後の `main` の先端 SHA に対して同じスクリプトを `MODE=main` で実行して公開する。`--ref main` での dispatch は、dispatch 時点の先端を解決し dry-run 済みの SHA と別のコミットを公開し得るため使わない。
 
 環境の変更は `refs/release-lock/crates-io-release` の作成で直列化する。作成に成功した操作だけがロックを持ち、他の操作は失敗して何も変更しない。run は一時ブランチ上の run だけが自分のものなので、dispatch ごとに run ID を記録し、その ID で照合・監視する。監視は `gh run view` で状態を取得し、run の失敗と API エラーを区別する。状態を確認できないときは対象 run ID を表示して停止する。
 
@@ -663,10 +664,12 @@ done
 
 # --- 状態（cleanup が参照する。作成成功を確認したものだけを削除する） ---
 REL_BRANCH="release-pin/${TAG}-${APPROVED_SHA:0:12}-$(date +%s)-$RANDOM"
-LOCK_HELD=0 REL_CREATED=0 REL_AMBIGUOUS=0 POLICY_TRIED=0 POLICY_ID="" DISPATCHED=0 RUN_IDS="" UNCONFIRMED=0
+LOCK_HELD=0 REL_CREATED=0 REL_AMBIGUOUS=0 POLICY_TRIED=0 POLICY_ID="" DISPATCHED=0 RUN_IDS="" UNCONFIRMED=0 DISPATCH_UNKNOWN=0
 policies() { gh api "$API" --paginate --jq '.branch_policies[] | "\(.type):\(.name)"' | sort | paste -sd, -; }
 own_policy_id() { gh api "$API" --paginate --jq ".branch_policies[] | select(.type == \"branch\" and .name == \"$REL_BRANCH\") | .id"; }
-runs() { gh run list -R "$REPO" -w release.yml -b "$REL_BRANCH" -e workflow_dispatch -L 100 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"'; }
+# 取得済みの run ID を 1 件ずつ終端状態（completed）と照合する。一覧が空でも終了済みとは見なさない
+all_ids_done() { local id; for id in $RUN_IDS; do [[ $(gh run view "$id" -R "$REPO" --json status --jq .status 2>/dev/null) == completed ]] || return 1; done; }
+# ブランチ名で検索した未完了 run（取得済み ID 以外の run を検知する追加確認。空でも十分条件にはしない）
 active_runs() { gh run list -R "$REPO" -w release.yml -b "$REL_BRANCH" -L 100 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId'; }
 pin_ok() { [[ $(gh api "repos/$REPO/git/ref/heads/$REL_BRANCH" --jq .object.sha) == "$APPROVED_SHA" ]]; }
 # 一時ブランチの更新・強制 push・削除をサーバー側で禁じる ruleset が効いていること
@@ -679,12 +682,24 @@ rules_ok() {
 cleanup() {
   local rc=$? id now act drained=1
   trap - EXIT INT TERM HUP
-  # dispatch を試みたなら、run ID を取得できていなくても一時ブランチ名で全 run の終了を確認する
-  if [[ $DISPATCHED -eq 1 ]]; then
+  # 1) 許可を先に解除する（開始済みの publish ジョブは止まらないが、新たな ref の公開経路を閉じる）。
+  #    POST の結果が不明でも、試みた場合に限り一意名で自分の許可だけを探す
+  id=$POLICY_ID
+  if [[ -z $id && $POLICY_TRIED -eq 1 ]]; then id=$(own_policy_id 2>/dev/null) || { UNCONFIRMED=1; id=""; echo "error: could not search for our policy" >&2; }; fi
+  if [[ -n $id ]]; then
+    gh api --method DELETE "$API/$id" >/dev/null || { UNCONFIRMED=1; rc=1; echo "error: failed to delete policy $id" >&2; }
+  fi
+  # 2) ロックを保持したまま、許可一覧が main のみに戻ったことを確認する（確認できなければブランチとロックを保持する）
+  now=$(policies 2>/dev/null) || now=unknown
+  if [[ $now != "branch:main" ]]; then UNCONFIRMED=1; rc=1; echo "error: allow list is '$now', expected main only. Keeping the lock and the branch" >&2; fi
+  # 3) 今回の全 run の終了を、取得済み run ID の個別照合で確認する。受理・run ID が不明な dispatch があれば確認不能として扱う
+  if [[ $DISPATCH_UNKNOWN -eq 1 ]]; then
+    UNCONFIRMED=1; rc=1
+    echo "error: a dispatch was not confirmed to have a run ID. Keeping the lock and the branch (check the Actions tab for runs on $REL_BRANCH)" >&2
+  elif [[ $DISPATCHED -eq 1 ]]; then
     drained=0
-    sleep 10
     for _ in {1..240}; do   # 最大約 1 時間
-      if act=$(active_runs 2>/dev/null) && [[ -z $act ]]; then drained=1; break; fi
+      if all_ids_done && act=$(active_runs 2>/dev/null) && [[ -z $act ]]; then drained=1; break; fi
       sleep 15
     done
     if [[ $drained -ne 1 ]]; then
@@ -693,12 +708,7 @@ cleanup() {
     fi
   fi
   [[ $REL_AMBIGUOUS -eq 0 ]] || { echo "error: could not confirm the creation of branch $REL_BRANCH (not deleted). Check it and the lock in the recovery steps" >&2; rc=1; }
-  id=$POLICY_ID
-  # POST の結果が不明でも、試みた場合に限り一意名で自分の許可だけを探す
-  if [[ -z $id && $POLICY_TRIED -eq 1 ]]; then id=$(own_policy_id 2>/dev/null) || id=""; fi
-  if [[ -n $id ]]; then
-    gh api --method DELETE "$API/$id" >/dev/null || { echo "error: failed to delete policy $id" >&2; rc=1; }
-  fi
+  # 4) 上の確認がすべて通ったときだけ、自分が作ったブランチ、続いてロックを削除する（ロック解放は最後）
   if [[ $UNCONFIRMED -eq 0 ]]; then
     if [[ $REL_CREATED -eq 1 ]]; then
       gh api --method DELETE "repos/$REPO/git/refs/heads/$REL_BRANCH" >/dev/null 2>&1 || echo "warn: could not delete branch $REL_BRANCH" >&2
@@ -707,8 +717,6 @@ cleanup() {
       gh api --method DELETE "repos/$REPO/git/refs/${LOCK_REF#refs/}" >/dev/null || { echo "error: failed to delete lock $LOCK_REF" >&2; rc=1; }
     fi
   fi
-  now=$(policies) || now=unknown
-  [[ $now == "branch:main" ]] || { echo "error: allow list is '$now', expected main only" >&2; rc=1; }
   exit "$rc"
 }
 trap cleanup EXIT
@@ -733,26 +741,22 @@ rules_ok || fail "the release-pin ruleset (update, non_fast_forward, deletion) d
 POLICY_TRIED=1
 POLICY_ID=$(gh api --method POST "$API" -f name="$REL_BRANCH" -f type=branch --jq .id)
 
-dispatch_one() { # $1=crate $2=version $3=mode。run ID を RUN_ID に入れる
-  local before cur new n
+dispatch_one() { # $1=crate $2=version $3=mode。dispatch 応答の run ID を RUN_ID に入れる
+  local resp sha
   pin_ok || fail "pinned branch moved"
-  before=$(runs)
   DISPATCHED=1
-  gh workflow run release.yml -R "$REPO" --ref "$REL_BRANCH" -f crate="$1" -f version="$2" -f mode="$3"
-  for _ in {1..24}; do
-    sleep 5
-    cur=$(runs)
-    new=$(printf '%s\n' "$cur" | grep -vxFf <(printf '%s\n' "$before") || true)
-    n=$(printf '%s\n' "$new" | grep -c . || true)
-    [[ $n -le 1 ]] || fail "unexpected runs on the pinned branch: $new"
-    if [[ $n -eq 1 ]]; then
-      RUN_ID=${new%% *}
-      RUN_IDS="$RUN_IDS $RUN_ID"
-      [[ ${new##* } == "$APPROVED_SHA" ]] || { gh run cancel "$RUN_ID" -R "$REPO" || true; fail "run $RUN_ID started from an unapproved commit"; }
-      return 0
-    fi
-  done
-  fail "no run was detected for $1 (cleanup tracks runs by branch name; check the Actions tab before retrying)"
+  # 応答から run ID を取得できない dispatch は、別操作者の run と区別できないため実公開へ進めない
+  DISPATCH_UNKNOWN=1
+  resp=$(gh api --method POST "repos/$REPO/actions/workflows/release.yml/dispatches" \
+    -f ref="$REL_BRANCH" -f "inputs[crate]=$1" -f "inputs[version]=$2" -f "inputs[mode]=$3" -F return_run_details=true --jq .workflow_run_id) \
+    || fail "dispatch for $1 was not confirmed (cleanup keeps the lock and the branch; check the Actions tab before retrying)"
+  [[ $resp =~ ^[0-9]+$ ]] || fail "dispatch for $1 returned no run ID (cleanup keeps the lock and the branch; check the Actions tab before retrying)"
+  RUN_ID=$resp
+  RUN_IDS="$RUN_IDS $RUN_ID"
+  DISPATCH_UNKNOWN=0
+  # その run ID の headSha・ブランチ・event を照合する（一覧に 1 件現れたことは根拠にしない）
+  sha=$(gh run view "$RUN_ID" -R "$REPO" --json headSha,headBranch,event --jq 'select(.headBranch == "'"$REL_BRANCH"'" and .event == "workflow_dispatch") | .headSha') || sha=""
+  [[ $sha == "$APPROVED_SHA" ]] || { gh run cancel "$RUN_ID" -R "$REPO" || true; fail "run $RUN_ID is not on the pinned branch at the approved commit"; }
 }
 wait_run() { # $1=run ID。0 成功 / 1 run が失敗 / 2 状態を確認できない
   local out errs=0
@@ -810,12 +814,13 @@ gh api repos/Fandhe-AI/fandhe-frontend/git/matching-refs/heads/release-pin/ --jq
 gh api repos/Fandhe-AI/fandhe-frontend/git/matching-refs/release-lock/ --jq '.[].ref'
 ```
 
-`main` 以外の許可が残っていたら、そのスクリプト実行で作った `release-pin/` の項目であることを確かめて、その id を `gh api --method DELETE .../deployment-branch-policies/<id>` で削除し、もう一度一覧を確認する。残った一時ブランチ・ロックも、他の公開操作が実行中でないことを確かめてから `gh api --method DELETE repos/Fandhe-AI/fandhe-frontend/git/refs/<heads/release-pin/...|release-lock/...>` で削除する。
+手動復旧は次の順で行う。(1) `main` 以外の許可が残っていたら、そのスクリプト実行で作った `release-pin/` の項目であることを確かめて、その id を `gh api --method DELETE .../deployment-branch-policies/<id>` で削除し、もう一度一覧を確認する（ロックは保持したまま）。(2) 今回の全 run の終了を run ID ごとに確認する（下記「再開」の項目 2）。(3) 終了を確認できたときだけ、自分が作った一時ブランチを削除し、最後にロックを削除する（`gh api --method DELETE repos/Fandhe-AI/fandhe-frontend/git/refs/<heads/release-pin/...|release-lock/...>`）。他の公開操作が実行中でないことも確かめる。run の終了を確認できないうちは、ブランチとロックを削除しない。
 
 途中で失敗・中断したときの再開:
 
-1. 上の確認で許可・一時ブランチ・ロックが残っていないことを確かめる。
-2. 先に dispatch した run がすべて終了したことを確認する。許可を削除しても、すでに開始した publish ジョブは止まらない。スクリプトが表示した run ID を `gh run view <id>` で確認する。run ID が表示されていない場合は `gh run list -w release.yml -b <一時ブランチ名>` で確認する。状態を取得できなかった run は終了が確認できるまで再実行しない。run の終了未確認でスクリプトがロックと一時ブランチを残した場合は、終了を確認してから手動で削除する（ブランチ作成の応答を確認できなかった場合も、ブランチの指す SHA と作成時刻を確認し、自分の作成物と分かるときだけ削除する）。
+1. 許可を解除し、一覧が `main` のみに戻ったことを確認する（ロックは保持したまま）。ブランチとロックは、ここではまだ削除しない。
+2. 今回の dispatch した run がすべて終了したことを確認する。許可を削除しても、すでに開始した publish ジョブは止まらない。スクリプトが表示した run ID を `gh run view <id>` で 1 件ずつ確認する。run ID が表示されていない dispatch（応答不明）があるときは、`gh run list -w release.yml -b <一時ブランチ名>` で確認し、受理の有無を確認できない間は再実行しない。状態を取得できなかった run は終了が確認できるまで再実行しない。
+   終了を確認できたら、自分が作った一時ブランチを削除し、最後にロックを削除する（ブランチ作成の応答を確認できなかった場合も、ブランチの指す SHA と作成時刻を確認し、自分の作成物と分かるときだけ削除する）。確認できないときは、ブランチとロックを保持する。
 3. sparse index で公開済みのクレートを確認する。公開済みの版を再度渡すと verify が失敗するため、再開時は未公開のクレートだけを渡す。
 4. 同じ `APPROVED_SHA` で再実行する。lock 再生成のコミットは、cli 以外の公開がすべて終わるまで push しない。
 
