@@ -624,7 +624,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 2. **許可の追加:** 追加の直前に、手順 3 と同じ 2 点（head SHA が承認したコミットと一致すること、`release.yml` が `main` と同一であること）を公開先リポジトリの API で確認します。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
 
    ```bash
-   gh api "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
+   gh api --paginate "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
    test "$BRANCH" != main && POLICY_ID=$(gh api -X POST "$E" -f name="$BRANCH" -f type=branch --jq .id) && test -n "$POLICY_ID" && echo "$POLICY_ID"
    ```
 3. **公開直前の確認:** 公開先リポジトリの API で確認します（手元の `origin` には依存しません）。`release.yml` の一致は補助確認で、対象コードの安全性は手順 1 のレビューで担保します。
@@ -641,7 +641,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
    ```bash
    gh api -X DELETE "$E/$POLICY_ID"
-   gh api "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
+   gh api --paginate "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
    ```
 6. **cli:** 下の「cli の公開順序」に従い、最後に公開します。
 
@@ -663,10 +663,10 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 3. 項目 4 のとおり 2 つの lock を再生成して同梱先へコピーし、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
 5. 公開する cli の版を `VERSION`、手順 4 のマージコミットを `MERGE_SHA` として控える。`APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、次の両方を確認する。満たさない場合は公開しない
-   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq '.status, (.files[]?.filename)'` の状態が `identical` または `ahead` であること。一覧に `crates/cli/`、`templates/`、ルートの `Cargo.toml`・`Cargo.lock` の変更がある場合は、公開内容が対象 PR から変わっているので、その差分をレビューして承認を得てから進む。一覧は最大 300 件なので、300 件に達した場合は公開せず個別に確認する
+   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq '.status, (.files[]?.filename)'` の状態が `identical` であること。`ahead` の場合は、対象 PR のマージ後に入った変更全体をレビューして承認を得てから進む（`release.yml` や `README.md` のように `crates/cli/` の外でも、公開の処理や内容に影響するファイルがある）。それ以外の状態では公開しない。一覧は最大 300 件なので、300 件に達した場合は公開せず個別に確認する
    - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` が `VERSION` と一致すること
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
-7. ユーザーの承認後、`gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。`main` が進んでいた場合はこの run が失敗するので、手順 5 からやり直す
+7. ユーザーの承認後、dispatch の直前に `gh api "repos/$R/commits/main" --jq .sha` が `APPROVED_SHA` と一致することを確認する。取得に失敗した場合や一致しない場合は公開せず、手順 5 からやり直す。一致したら `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。この確認の後に `main` が進んだ場合は、進んだ先の `release.yml` が検証を保っていればこの run が失敗するので、手順 5 からやり直す
 8. run の `headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する
 
 実例は #3904。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開した（run 45099268483）。
