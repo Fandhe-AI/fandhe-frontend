@@ -35,12 +35,10 @@ RUN_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq .head_sha)
 # main の先端コミット
 gh api "repos/$R/git/ref/heads/main" --jq .object.sha
 
-# 待機中・実行中の docs-site の run を状態ごとに取得する（取得に失敗すると非 0 で終わる）
+# 未完了の docs-site の run を 1 回の照会で取得する（取得に失敗すると非 0 で終わる）
 active_runs() {
-  for s in queued in_progress waiting pending requested; do
-    gh run list -R "$R" --workflow docs-site.yml --status "$s" --limit 100 \
-      --json databaseId,status,headSha --jq '.[]' || return 1
-  done
+  gh run list -R "$R" --workflow docs-site.yml --limit 100 --json databaseId,status,headSha \
+    --jq '.[] | select(.status != "completed")'
 }
 
 # エラーが出ず、何も表示されないことを確認する
@@ -79,7 +77,9 @@ HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
 
 ```bash
 RUN_ID=
-if OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); then
+if ! ACTIVE=$(active_runs) || [ -n "$ACTIVE" ]; then
+  echo 'active runs exist or the check failed' >&2
+elif OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); then
   printf '%s\n' "$OUT"
   RUN_ID=$(printf '%s\n' "$OUT" | grep -oE 'actions/runs/[0-9]+' | tail -1 | cut -d/ -f3)
   echo "RUN_ID=$RUN_ID"
@@ -89,7 +89,9 @@ else
 fi
 ```
 
-起動に失敗した場合、run は作られていません。表示されたエラーの原因を解消してから起動し直します。
+`active runs exist or the check failed` と表示された場合は起動していません。稼働中の run の完了を待ち、その結果で復旧の要否を判断します。
+
+起動に失敗した場合、権限不足などの明確な拒否なら、原因を解消してから起動し直します。接続エラーなど応答を確認できなかった場合は、run が作られていることがあります。`gh run list -R "$R" --workflow docs-site.yml --event workflow_dispatch --limit 5` で確認してから起動し直します。
 
 起動に成功した場合、`RUN_ID` は `gh workflow run` が返す run の URL から取得します。空の場合は、一覧の最新の run を推測で採用しません。同じ `main` に別の担当者の起動があると取り違えるためです。Actions の画面で自分の起動した run を特定できるまで、§4 の確認を保留します。
 
@@ -144,7 +146,7 @@ gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
    curl -sS -o /dev/null -w '%{http_code}\n' "$PAGES_URL"
    ```
 
-   `200` を返すことを確認します。
+   `200` を返すことを確認します。CDN のキャッシュで旧版が返ることがあるので、復旧対象の変更を含むページがある場合は、その本文が更新されていることも確認します。
 
 `pages/builds/latest` は `build_type: workflow` の場合に使えないため、配信の確認には使いません。
 
@@ -153,4 +155,5 @@ gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
 - 初回に成果物が見つからない一時的な失敗（`actions/deploy-pages#451`）は、本文書の対応（成果物名の一意化）では防げません。この失敗が起きた場合は、§3 の手順で再実行または新しい run の起動を検討します。
 - 実際に失敗した run を `gh run rerun --failed` で再実行して成功することは、本文書作成時点では確認していません（§2 の確認範囲を参照）。
 - §3.1 の確認から再実行までのわずかな間に `main` が進むと、古いコミットが配信されることがあります。この場合は §4 の手順 2 で検知し、§3.2 で新しい run を起こします。
+- `active_runs` が確認するのは直近 100 件の run です。それより古い run が再実行中の場合は検知できません。古いコミットが配信された場合は §4 の手順 2 で検知し、§3.2 で新しい run を起こします。
 - 成果物の保持期間の値は本文書に記載していません。期限切れは §3.3 の `expired` で判定します。
