@@ -35,9 +35,16 @@ RUN_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq .head_sha)
 # main の先端コミット
 gh api "repos/$R/git/ref/heads/main" --jq .object.sha
 
-# 待機中・実行中の docs-site の run（何も表示されないことを確認する）
-gh run list -R "$R" --workflow docs-site.yml --limit 20 --json databaseId,status,headSha \
-  --jq '.[] | select(.status != "completed")'
+# 待機中・実行中の docs-site の run を状態ごとに取得する（取得に失敗すると非 0 で終わる）
+active_runs() {
+  for s in queued in_progress waiting pending requested; do
+    gh run list -R "$R" --workflow docs-site.yml --status "$s" --limit 100 \
+      --json databaseId,status,headSha --jq '.[]' || return 1
+  done
+}
+
+# エラーが出ず、何も表示されないことを確認する
+active_runs
 
 # run が使った pages-deploy.yml の版（成果物名の一意化を含むか）
 PAGES_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq '.referenced_workflows[]
@@ -59,8 +66,7 @@ gh api "repos/Fandhe-AI/actions/compare/4105e5073177a78bdfeee49480fd4ac870d65ba3
 ```bash
 HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
   && test "$HEAD_NOW" = "$RUN_SHA" \
-  && ACTIVE=$(gh run list -R "$R" --workflow docs-site.yml --limit 20 --json status \
-    --jq '.[] | select(.status != "completed") | .status') \
+  && ACTIVE=$(active_runs) \
   && test -z "$ACTIVE" \
   && gh run rerun "$RUN_ID" --failed -R "$R"
 ```
@@ -72,12 +78,20 @@ HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
 `main` が失敗した run の後に進んでいる場合は、`gh run rerun` を使いません。再実行は失敗した run の古いコミットを配信するため、新しい内容で公開されていたサイトが古い内容へ戻ります（巻き戻り）。`main` の現在の先端から新しい run を起こします。`--ref main` 以外では起動しません。
 
 ```bash
-OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); printf '%s\n' "$OUT"
-RUN_ID=$(printf '%s\n' "$OUT" | grep -oE 'actions/runs/[0-9]+' | tail -1 | cut -d/ -f3)
-echo "$RUN_ID"
+RUN_ID=
+if OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); then
+  printf '%s\n' "$OUT"
+  RUN_ID=$(printf '%s\n' "$OUT" | grep -oE 'actions/runs/[0-9]+' | tail -1 | cut -d/ -f3)
+  echo "RUN_ID=$RUN_ID"
+else
+  printf '%s\n' "$OUT" >&2
+  echo 'workflow dispatch failed' >&2
+fi
 ```
 
-`RUN_ID` は `gh workflow run` が返す run の URL から取得します。空の場合は、一覧の最新の run を推測で採用しません。同じ `main` に別の担当者の起動があると取り違えるためです。Actions の画面で自分の起動した run を特定できるまで、§4 の確認を保留します。
+起動に失敗した場合、run は作られていません。表示されたエラーの原因を解消してから起動し直します。
+
+起動に成功した場合、`RUN_ID` は `gh workflow run` が返す run の URL から取得します。空の場合は、一覧の最新の run を推測で採用しません。同じ `main` に別の担当者の起動があると取り違えるためです。Actions の画面で自分の起動した run を特定できるまで、§4 の確認を保留します。
 
 ### 3.3 入力成果物 `pages-dist` が期限切れの場合
 
@@ -100,7 +114,7 @@ gh api "repos/$R/actions/runs/$RUN_ID/artifacts" \
    gh run view "$RUN_ID" -R "$R" --json conclusion,headSha,jobs
    ```
 
-   `conclusion` が `success` で、`build` と `deploy` のジョブがいずれも成功していることを確認します。
+   `conclusion` が `success` で、`build` と `deploy` のジョブがいずれも成功していることを確認します。`deploy` だけを再実行した場合も、再実行しなかった `build` は前の attempt の結果のまま一覧に含まれます（run 45155465098 の attempt 2 で確認）。
 
 2. 最新のデプロイのコミット
 
