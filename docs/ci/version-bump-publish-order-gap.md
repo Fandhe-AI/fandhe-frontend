@@ -500,7 +500,7 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
 を公開済みバージョンで再生成してから merge する」フロー（**同時公開フロー**）
 を許容する 2026-08-10 に決定した。適用条件は以下のすべてを満たすこととする。
 
-PR ブランチからの公開には環境 `crates-io-release` の一時許可が必要です。手順は本節の「公開経路: PR ブランチの一時許可」に従います（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従います。
+PR ブランチからの公開には環境 `crates-io-release` の一時許可が必要。手順は本節の「公開経路: PR ブランチの一時許可」に従う（イシュー #3907、決定は #3916）。`fandhe-frontend-cli` はこのフローで先行公開せず、本節の「cli の公開順序」に従う。
 
 1. **verify（dry-run）を先行実行して green を確認してから `mode: publish` を
    実行する**: release.yml の `mode: dry-run-only`（既定・安全側、§2）で
@@ -539,7 +539,7 @@ PR ブランチからの公開には環境 `crates-io-release` の一時許可�
    トポロジカル順で公開する（例: `fandhe-frontend-wasm-client` を公開してから
    これに依存する `fandhe-frontend-wasm-full` を公開する）。依存先が sparse
    index へ反映される前に依存元を公開すると `cargo publish` 自体が失敗する
-   ため、この順序は正しさの前提でもある。**`fandhe-frontend-cli` はこの順序の対象外とする。** cli は workspace 内依存を持たないためトポロジカル順では先頭になりますが、同梱テンプレートが他クレートの公開版に依存するため、最後に公開します（本節「cli の公開順序」）。
+   ため、この順序は正しさの前提でもある。**`fandhe-frontend-cli` はこの順序の対象外とする。** cli は workspace 内依存を持たないためトポロジカル順では先頭になるが、同梱テンプレートが他クレートの公開版に依存するため、最後に公開する（本節「cli の公開順序」）。
 4. **公開後は同一 PR 内で template lock を速やかに再生成する**:
    公開完了（sparse index への反映確認、`check_version_bump::query_index` 相当の
    照会で確認できる）後、次の 4 ファイルを公開済みバージョンで再生成する
@@ -550,7 +550,7 @@ PR ブランチからの公開には環境 `crates-io-release` の一時許可�
    - `crates/cli/templates/app/Cargo.lock`
    - `crates/cli/templates/app/wasm/Cargo.lock`
 
-   これにより`template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
+   これにより `template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
 5. **`version-bump-guard` は、実際の公開完了を確認した後にのみ
    `version-bump-exempt` 宣言で免除する**:
    項目 1〜2 の確認を経て `mode: publish` を実行し、sparse index への反映
@@ -569,7 +569,7 @@ PR ブランチからの公開には環境 `crates-io-release` の一時許可�
    する。包括免除（クレート名を伴わないマーカーのみ）は認めない
    （security.md A05）。公開完了前（項目 1〜2 の段階）はこの免除を適用せず、
    `version-bump-guard` の red はコード起因の問題として解消する（項目 2 の
-   除外対象に含めない方針と整合させる）。免除の対象は PR ブランチから公開したクレートだけです。マージ後に `main` から公開する cli には宣言しません。
+   除外対象に含めない方針と整合させる）。免除の対象は PR ブランチから公開したクレートだけとし、マージ後に `main` から公開する cli には宣言しない。
 6. **merge 前に green 化を確認する**: `template_vendor_drift`・
    `template-app-wasm-smoke`・`version-bump-guard`（免除適用込み）・
    ai-review のいずれも green であることを確認してから merge する
@@ -588,19 +588,19 @@ PR ブランチからの公開には環境 `crates-io-release` の一時許可�
 8. **`mode: publish` の明示選択という承認境界は不変とする**: 自動化しない。
    トークン供給経路（`CARGO_REGISTRY_TOKEN` の `mode: publish` ステップ限定
    注入、§2・`.claude/rules/ci.md`）もそのまま維持する。
-   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行います。CI・hooks からは実行せず、エージェントが独断で実行してはいけません。`CARGO_REGISTRY_TOKEN` は現在 Organization シークレットで、環境シークレットへの移行は方針決定のみで未完了です（#3907）。このため環境の許可は誤操作を防ぐ境界であり、トークンの利用そのものを制限する境界ではありません。
+   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行う。CI・hooks からは実行せず、エージェントが独断で実行しない。`CARGO_REGISTRY_TOKEN` は現在 Organization シークレットで、環境シークレットへの移行は方針決定のみで未完了（#3907）。このため環境の許可は誤操作を防ぐ境界であり、トークンの利用そのものを制限する境界ではない。
 
 #### 公開経路: PR ブランチの一時許可（イシュー #3907、決定 #3916、2026-11-23）
 
-環境 `crates-io-release` の許可は通常 `main` ブランチのみです。`v*` タグの許可は 2026-11-23 に削除しました。環境の保護ルールは branch policy のみで、required reviewers はありません。PR ブランチから公開するには一時許可を追加し、次の 5 つのガードを守ります。
+環境 `crates-io-release` の許可は通常 `main` ブランチのみ。`v*` タグの許可は 2026-11-23 に削除した。環境の保護ルールは branch policy のみで、required reviewers はない。PR ブランチから公開するには一時許可を追加し、次の 5 つのガードを守る。
 
 1. 対象ブランチ名を完全一致で 1 件だけ追加し、返却された policy id を控える。glob 文字を含むブランチ名は使わない（`name` は `File.fnmatch` のパターンとして解釈される）。`type=branch` を明示する。
 2. 公開前に、PR の head SHA が確認済みのコミットと一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch 後にも各 run の `headSha` を照合する。
 3. cli 以外を依存順に公開する。
-4. 成否にかかわらず、dispatch した run がすべて終了してから policy id で許可を削除し、一覧が `main` のみに戻ったことを確認する。
+4. 成否にかかわらず、dispatch した run がすべて終了してから policy id で許可を削除し、一覧が `main` のみに戻ったことを確認する。ただしスクリプトの早期失敗（新規 run 数の不一致・未承認コミット検知）では run の終了を待たず削除するため、例外として下記「途中で失敗・中断したときの再開」の手順 2 で補う。
 5. cli は本節「cli の公開順序」に従って公開する。
 
-手順: 次のスクリプトを、ユーザーの承認後にリポジトリの clone で実行します。引数 1 つが依存レベル 1 つです。
+手順: 次のスクリプトを、ユーザーの承認後にリポジトリの clone で実行する。引数 1 つが依存レベル 1 つ。
 
 ```bash
 #!/usr/bin/env bash
@@ -677,14 +677,14 @@ for level in "$@"; do
 done
 ```
 
-実行後に必ず行う確認（成否・中断の有無にかかわらず）: trap は SIGKILL、端末の強制終了、マシン停止、ツールのタイムアウトでは動きません。実行後は毎回、次のコマンドの出力が `branch:main` だけであることを確認します。
+実行後に必ず行う確認（成否・中断の有無にかかわらず）: trap は SIGKILL、端末の強制終了、マシン停止、ツールのタイムアウトでは動かない。実行後は毎回、次のコマンドの出力が `branch:main` だけであることを確認する。
 
 ```bash
 gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies \
   --paginate --jq '.branch_policies[] | "\(.id) \(.type):\(.name)"'
 ```
 
-`main` 以外が残っていたら、対象ブランチの項目であることを確かめて、その id を `gh api --method DELETE .../deployment-branch-policies/<id>` で削除し、もう一度一覧を確認します。
+`main` 以外が残っていたら、対象ブランチの項目であることを確かめて、その id を `gh api --method DELETE .../deployment-branch-policies/<id>` で削除し、もう一度一覧を確認する。
 
 途中で失敗・中断したときの再開:
 
@@ -695,7 +695,7 @@ gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
-`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開します。先に公開すると、生成したアプリが依存を解決できない期間が生じます。順序は次のとおりです。
+`fandhe-frontend-cli` は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。順序は次のとおり。
 
 1. cli 以外を PR ブランチから依存順に公開し、許可を削除する
 2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
@@ -704,7 +704,7 @@ gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment
 5. `main` の `crates/cli/Cargo.toml` の版を確認し、`release.yml` を `--ref main`・`crate=fandhe-frontend-cli`・`mode=publish` で実行する
 6. sparse index で cli の版を確認する
 
-実例として #3904 を挙げます。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開しました（run 45099268483）。
+実例は #3904。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開した（run 45099268483）。
 
 ### 10.3 残存リスク
 
