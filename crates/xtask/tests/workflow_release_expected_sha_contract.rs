@@ -203,10 +203,70 @@ fn check_input(contents: &str) -> Result<(), String> {
     let at = body
         .find("      expected_sha:")
         .ok_or("workflow_dispatch に expected_sha 入力が無い")?;
-    let block: String = body[at..].lines().take(5).collect::<Vec<_>>().join("\n");
-    for required in ["type: string", "required: false", "default: \"\""] {
-        if !block.contains(required) {
-            return Err(format!("expected_sha 入力に `{required}` が無い"));
+    // `expected_sha:` 直下（インデント 8）のキーだけを取り出す（description 内の文字列では通さない）。
+    let keys: Vec<(String, String)> = body[at..]
+        .lines()
+        .skip(1)
+        .take_while(|l| l.starts_with("        ") || l.trim().is_empty())
+        .filter(|l| l.starts_with("        ") && !l.starts_with("         "))
+        .filter_map(|l| key_line(l.trim_start()))
+        .collect();
+    if keys.iter().any(|(k, _)| k == UNPARSABLE_KEY) {
+        return Err("expected_sha 入力に解釈できないキー表記がある".into());
+    }
+    for (key, want) in [
+        ("type", "string"),
+        ("required", "false"),
+        ("default", "\"\""),
+    ] {
+        let got = keys.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+        if got != Some(want) {
+            return Err(format!(
+                "expected_sha 入力の `{key}` が `{want}` でない（実際: {got:?}）"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// ジョブ本文の `steps:` 以降をステップ単位（`      - ` 始まり）に分割する。
+fn split_steps(job: &str) -> Result<Vec<String>, String> {
+    let at = job.find("\n    steps:\n").ok_or("steps が無い")? + "\n    steps:\n".len();
+    let mut steps: Vec<String> = Vec::new();
+    for l in job[at..].lines() {
+        if l.starts_with("      - ") {
+            steps.push(String::new());
+        }
+        if let Some(cur) = steps.last_mut() {
+            cur.push_str(l);
+            cur.push('\n');
+        }
+    }
+    Ok(steps)
+}
+
+/// `CARGO_REGISTRY_TOKEN` を参照するステップと、それより前の全ステップが、
+/// guard 失敗後も起動できる形（状態関数付き `if` / `continue-on-error`）になっていないこと。
+fn check_steps_up_to_token(name: &str, job: &str) -> Result<(), String> {
+    let steps = split_steps(job)?;
+    let Some(last) = steps
+        .iter()
+        .rposition(|s| s.contains("CARGO_REGISTRY_TOKEN"))
+    else {
+        return Ok(());
+    };
+    for (i, step) in steps[..=last].iter().enumerate() {
+        for (key, value) in step_keys(step) {
+            let bad_if = key == "if"
+                && ["always()", "failure()", "cancelled()"]
+                    .iter()
+                    .any(|f| value.contains(f));
+            if bad_if || key == "continue-on-error" || key == UNPARSABLE_KEY {
+                return Err(format!(
+                    "`{name}` の {} 番目のステップ（トークン参照ステップ以前）が `{key}: {value}` を持つ",
+                    i + 1
+                ));
+            }
         }
     }
     Ok(())
@@ -268,6 +328,16 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
         if key == "if" || key == "continue-on-error" || key == UNPARSABLE_KEY {
             return Err(format!("`{name}` の検証ステップが `{key}:` を持つ"));
         }
+    }
+    // `shell` はステップ直下で `bash` と完全一致（`bash -n {0}` 等は拒否）。
+    let shell = step_keys(step)
+        .into_iter()
+        .find(|(k, _)| k == "shell")
+        .map(|(_, v)| v);
+    if shell.as_deref() != Some("bash") {
+        return Err(format!(
+            "`{name}` の検証ステップの `shell` が `bash` でない（実際: {shell:?}）"
+        ));
     }
     // guard が読む 3 変数は、ステップ直下の `env:` の直下にあり式が完全一致すること
     // （`with:` など別キーのブロックへ移した場合は拒否する）。
@@ -338,6 +408,8 @@ fn check_all(contents: &str) -> Result<(), String> {
     let (verify, publish) = jobs(contents)?;
     check_job("verify", &verify)?;
     check_job("publish", &publish)?;
+    check_steps_up_to_token("verify", &verify)?;
+    check_steps_up_to_token("publish", &publish)?;
     check_publish_extras(&publish)
 }
 
@@ -671,4 +743,71 @@ fn guard_script_body_with_quoted_keys_is_not_a_false_positive() {
     if let Err(msg) = check_all(&mutated) {
         panic!("run 本文中の引用符付きキー文字列を誤検出した: {msg}");
     }
+}
+
+#[test]
+fn mutation_guard_shell_other_than_bash_is_rejected() {
+    let src = read_release_workflow();
+    let from = "        shell: bash\n";
+    assert!(src.contains(from));
+    let to = "        shell: bash -n {0}\n";
+    assert!(check_all(&src.replacen(from, to, 1)).is_err(), "verify");
+    assert!(check_all(&replace_last(&src, from, to)).is_err(), "publish");
+}
+
+#[test]
+fn mutation_status_function_if_on_token_steps_is_rejected() {
+    let src = read_release_workflow();
+    // トークン確認ステップ・公開ステップ・その前のステップ（Setup / Checkout）へ付与する。
+    for name_line in [
+        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+        "      - name: \"publish: cargo publish\"\n",
+        "      - name: Setup Rust toolchain\n",
+        "      - name: Checkout\n",
+    ] {
+        assert!(src.contains(name_line), "{name_line}");
+        for line in [
+            "if: ${{ always() }}",
+            "if: failure()",
+            "if: cancelled()",
+            "if: ${{ always() && inputs.mode == 'publish' }}",
+            "continue-on-error: true",
+            "\"if\": ${{ failure() }}",
+        ] {
+            let mutated = replace_last(&src, name_line, &format!("{name_line}        {line}\n"));
+            assert!(
+                check_all(&mutated).is_err(),
+                "`{line}` を {name_line} へ付与したものが受理された"
+            );
+        }
+    }
+}
+
+#[test]
+fn mutation_expected_sha_input_keys_are_rejected() {
+    let src = read_release_workflow();
+    let tail = "        type: string\n        required: false\n        default: \"\"\n";
+    assert!(src.contains(tail));
+    for to in [
+        "        type: string\n        required: true\n        default: \"\"\n",
+        "        type: boolean\n        required: false\n        default: \"\"\n",
+        "        type: string\n        required: false\n        default: abc\n",
+        "        type: string\n        default: \"\"\n",
+    ] {
+        assert!(check_all(&src.replacen(tail, to, 1)).is_err(), "{to}");
+    }
+    // required を削除し、description 内に同じ文字列を書いても通らない。
+    let desc = "        description: \"承認済みコミットの完全 SHA";
+    let mutated = src
+        .replacen(tail, "        type: string\n        default: \"\"\n", 1)
+        .replacen(
+            desc,
+            "        description: \"required: false 承認済みコミットの完全 SHA",
+            1,
+        );
+    assert_ne!(mutated, src);
+    assert!(
+        check_all(&mutated).is_err(),
+        "description 内の required: false で受理された"
+    );
 }
