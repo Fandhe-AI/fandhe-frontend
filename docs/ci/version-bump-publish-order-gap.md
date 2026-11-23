@@ -621,7 +621,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 環境 `crates-io-release` の許可は通常 `main` ブランチのみです。PR ブランチから公開するときは、次の手順で一時的に許可を追加し、公開後に削除します。以下では `R=Fandhe-AI/fandhe-frontend`、`E=repos/$R/environments/crates-io-release/deployment-branch-policies` を使います。
 
 1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、依存の追加を含む）をレビュー対象にします。`cargo publish` の検証ビルドは、トークンのあるステップで対象ツリーのコードを実行するためです。
-2. **許可の追加:** 追加前の一覧を控えてから、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
+2. **許可の追加:** 追加の直前に、手順 3 と同じ 2 点（head SHA が承認したコミットと一致すること、`release.yml` が `main` と同一であること）を公開先リポジトリの API で確認します。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
 
    ```bash
    gh api "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
@@ -663,7 +663,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 3. 項目 4 のとおり 2 つの lock を再生成して同梱先へコピーし、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
 5. 公開する cli の版を `VERSION`、手順 4 のマージコミットを `MERGE_SHA` として控える。`APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、次の両方を確認する。満たさない場合は公開しない
-   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq '.status, (.files[]?.filename)'` の状態が `identical` または `ahead` で、一覧に `crates/cli/Cargo.toml` と 4 つの lock（`templates/app/Cargo.lock`、`templates/app/wasm/Cargo.lock`、`crates/cli/templates/` の対応先）がないこと。一覧は最大 300 件なので、300 件に達した場合は公開せず個別に確認する
+   - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq '.status, (.files[]?.filename)'` の状態が `identical` または `ahead` であること。一覧に `crates/cli/`、`templates/`、ルートの `Cargo.toml`・`Cargo.lock` の変更がある場合は、公開内容が対象 PR から変わっているので、その差分をレビューして承認を得てから進む。一覧は最大 300 件なので、300 件に達した場合は公開せず個別に確認する
    - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` が `VERSION` と一致すること
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
 7. ユーザーの承認後、`gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。`main` が進んでいた場合はこの run が失敗するので、手順 5 からやり直す
