@@ -25,19 +25,34 @@
 R=Fandhe-AI/fandhe-frontend
 RUN_ID=123456789
 
-# main の先端コミットと、失敗した run のコミット
+# Pages の Source
+gh api "repos/$R/pages" --jq .build_type
+
+# 対象の run
+gh api "repos/$R/actions/runs/$RUN_ID" --jq '{path, head_branch, status, conclusion, head_sha}'
+RUN_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq .head_sha)
+
+# main の先端コミット
 gh api "repos/$R/git/ref/heads/main" --jq .object.sha
-RUN_SHA=$(gh run view "$RUN_ID" -R "$R" --json headSha -q .headSha)
-echo "$RUN_SHA"
 
 # 待機中・実行中の docs-site の run（何も表示されないことを確認する）
 gh run list -R "$R" --workflow docs-site.yml --limit 20 --json databaseId,status,headSha \
   --jq '.[] | select(.status != "completed")'
+
+# run が使った pages-deploy.yml の版（成果物名の一意化を含むか）
+PAGES_SHA=$(gh api "repos/$R/actions/runs/$RUN_ID" --jq '.referenced_workflows[]
+  | select(.path | startswith("Fandhe-AI/actions/.github/workflows/pages-deploy.yml")) | .sha')
+gh api "repos/Fandhe-AI/actions/compare/4105e5073177a78bdfeee49480fd4ac870d65ba3...$PAGES_SHA" --jq .status
 ```
 
-待機中・実行中の run がある場合は、完了を待ってから比較し直します。古い run を再実行すると、新しい run を待機枠から押し出し、古いコミットが最後に配信されることがあります。
+結果を次のとおり判断します。
 
-### 3.1 SHA が一致する場合: 失敗したジョブだけ再実行する
+- **Pages の Source:** `build_type` が `workflow` でない場合や Pages が未設定の場合は、再実行でも新しい run でも同じ失敗になります。先に Settings → Pages で Source を `GitHub Actions` に設定します。
+- **対象の run:** `path` が `.github/workflows/docs-site.yml`、`head_branch` が `main`、`status` が `completed`、`conclusion` が `failure` であることを確認します。違う場合は再実行しません。
+- **待機中・実行中の run:** ある場合は、完了を待ってから比較し直します。古い run を再実行すると、新しい run を待機枠から押し出し、古いコミットが最後に配信されることがあります。
+- **`pages-deploy.yml` の版:** 比較結果が `identical` または `ahead` なら一意化を含みます。失敗ジョブだけの再実行は、reusable workflow を初回と同じコミットで使います。`behind` や `diverged` の場合、または版を確認できない場合は、再実行しても同じ衝突で失敗し得るので §3.2 へ進みます。
+
+### 3.1 すべての条件を満たし、SHA が一致する場合: 失敗したジョブだけ再実行する
 
 §3.3 で `pages-dist` が残っていることを確認してから実行します。次のコマンドは、直前にもう一度 `main` の先端と実行中の run を確認し、条件を満たすときだけ再実行します。
 
@@ -52,17 +67,17 @@ HEAD_NOW=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha) \
 
 何も実行されずに終わった場合は、§3 の確認からやり直します。
 
-### 3.2 SHA が一致しない場合: 再実行しない
+### 3.2 SHA が一致しない場合や §3.1 の条件を満たさない場合: 新しい run を起こす
 
 `main` が失敗した run の後に進んでいる場合は、`gh run rerun` を使いません。再実行は失敗した run の古いコミットを配信するため、新しい内容で公開されていたサイトが古い内容へ戻ります（巻き戻り）。`main` の現在の先端から新しい run を起こします。`--ref main` 以外では起動しません。
 
 ```bash
-gh workflow run docs-site.yml -R "$R" --ref main
-
-# 数秒待ってから新しい run を確認し、createdAt が起動した時刻より後の ID を RUN_ID に入れる
-gh run list -R "$R" --workflow docs-site.yml --event workflow_dispatch --branch main --limit 1 \
-  --json databaseId,createdAt,headSha
+OUT=$(gh workflow run docs-site.yml -R "$R" --ref main 2>&1); printf '%s\n' "$OUT"
+RUN_ID=$(printf '%s\n' "$OUT" | grep -oE 'actions/runs/[0-9]+' | tail -1 | cut -d/ -f3)
+echo "$RUN_ID"
 ```
+
+`RUN_ID` は `gh workflow run` が返す run の URL から取得します。空の場合は、一覧の最新の run を推測で採用しません。同じ `main` に別の担当者の起動があると取り違えるためです。Actions の画面で自分の起動した run を特定できるまで、§4 の確認を保留します。
 
 ### 3.3 入力成果物 `pages-dist` が期限切れの場合
 
