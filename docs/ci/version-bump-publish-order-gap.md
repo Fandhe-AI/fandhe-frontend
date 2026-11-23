@@ -594,7 +594,9 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 環境 `crates-io-release` の許可は通常 `main` ブランチのみ。`v*` タグの許可は 2026-11-23 に削除した。環境の保護ルールは branch policy のみで、required reviewers はない。PR ブランチから公開するには一時許可を追加し、次の前提と 5 つのガードを守る。
 
-前提（P0 対策）: 環境の branch policy はブランチ名しか許可せず SHA を固定しない。このため、許可を追加する前に、一時ブランチ `release-pin/**` の更新・強制 push・削除をサーバー側で禁じる必要がある。リポジトリ ruleset `release-pin-protect`（対象 `refs/heads/release-pin/**`、enforcement `active`、ルール `update`・`non_fast_forward`・`deletion`、`creation` は禁じない、bypass はリポジトリ管理者のみ）を、ユーザーの承認を得て管理者が一度だけ作成する。bypass は作成者がスクリプトの cleanup で一時ブランチを削除するためだけに使う。ruleset の作成・変更はエージェントが行わず、スクリプトは作成しない。スクリプトは一時ブランチを作った直後に `rules/branches/<branch>` でこの 3 ルールが当該ブランチに適用されていることを確認し、さらに適用元 ruleset が名前 `release-pin-protect`・enforcement `active`・対象 `refs/heads/release-pin/**` のみ・bypass がリポジトリ管理者（RepositoryRole、actor_id 5）のみであることを取得して確認する。満たさなければ、または確認できなければ許可を追加せずに失敗する。ruleset が無い間は PR ブランチからの公開経路を使わない。
+前提（承認ゲート、P0 対策）: 環境の許可はブランチ名に対して付与され、dispatch の実行者・承認済みクレート・版を検証しない。このため、一時許可の間に dispatch 権限を持つ別の操作者が個別承認のない公開を起こし得る。PR 経路は、環境 `crates-io-release` に required reviewers（公開承認者）が設定されている場合だけ使う。承認者は各 publish ジョブの承認時に、実行者・対象 SHA（一時ブランチ名の SHA 12 桁）・クレート・版を、ユーザーが承認した公開内容と照合してから承認する。設定は管理者がユーザーの承認を得て行い、エージェントは変更しない。未設定の間は PR 経路を使わず、スクリプトも失敗する（cli の `MODE=main` は対象外）。cli の PR 経路での除外は、スクリプトのほか、この承認者の照合でも確認する。
+
+前提（P0 対策）: 環境の branch policy はブランチ名しか許可せず SHA を固定しない。このため、許可を追加する前に、一時ブランチ `release-pin/**` の更新・強制 push・削除をサーバー側で禁じる必要がある。リポジトリ ruleset `release-pin-protect`（対象 `refs/heads/release-pin/**`、enforcement `active`、ルール `update`・`non_fast_forward`・`deletion`、`creation` は禁じない、bypass はリポジトリ管理者のみ）を、ユーザーの承認を得て管理者が一度だけ作成する。bypass は作成者がスクリプトの cleanup で一時ブランチを削除するためだけに使う。ruleset の作成・変更はエージェントが行わず、スクリプトは作成しない。スクリプトは一時ブランチを作った直後に `rules/branches/<branch>` でこの 3 ルールが当該ブランチに適用されていることを確認し、さらに適用元 ruleset が名前 `release-pin-protect`・enforcement `active`・対象 `refs/heads/release-pin/**` のみ・bypass が空でなく、すべてリポジトリ管理者（RepositoryRole、actor_id 5）かつ `bypass_mode` が `always`（cleanup の直接削除に適用される。`pull_request` は不可）であることを取得して確認する。取得は `gh api --jq` で行い、スタンドアロンの `jq` には依存しない。満たさなければ、または確認できなければ許可を追加せずに失敗する。ruleset が無い間は PR ブランチからの公開経路を使わない。
 
 1. 公開対象は更新可能な PR ブランチではなく、承認 SHA に固定した一時ブランチ（`release-pin/pr<番号>-<SHA 12 桁>-<時刻>-<乱数>`）とする。スクリプトが承認 SHA を指す一時ブランチを作り、その名前を完全一致で 1 件だけ許可に追加して policy id を控える。PR ブランチが公開中に進んでも、公開される ref は動かない。名前は一意なので、削除は自分が作った id・ブランチだけに限る。glob 文字を含む名前は使わない（`name` は `File.fnmatch` のパターンとして解釈される）。`type=branch` を明示する。
 2. 公開前に、PR の head SHA が承認 SHA と一致し、`release.yml` が `main` と同一であることを確認する。実行されるワークフローは対象 ref の版で、`cargo publish` の検証ビルドはトークンがある環境で対象コミットのコードを実行するため、どちらも公開前の確認対象とする。dispatch の直前に一時ブランチが承認 SHA のままであることを再確認し、dispatch 後は各 run の `headSha` も照合する。ref は上記 ruleset で更新できず、dispatch が解決する SHA は承認 SHA に固定される。`headSha` の照合は追加の検知で、照合後のキャンセルには頼らない。
@@ -603,7 +605,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 5. 成否にかかわらず、cleanup は次の順で行う。(1) 許可を解除する。(2) ロックを保持したまま、許可一覧が `main` のみに戻ったことを確認する。許可の検索・削除に失敗した場合や一覧を確認できない場合は、ブランチとロックを保持する（許可の存在確認で API エラーを空一覧として扱わない。名前は一意で、許可を追加する前に不存在を確認できたものだけを自分の許可として削除する）。許可を先に解除するため、公開中に中断すると verify 後の publish ジョブが環境の許可なしで失敗し得る。その場合は下記「再開」の項目 3 のとおり未公開のクレートだけを再実行する。(3) 今回の全 run の終了を、取得済み run ID の個別照合で確認する（ブランチ名で検索した一覧が空でも終了済みとは扱わない）。受理の有無や run ID を確認できない dispatch があれば、許可の解除を試みたうえで、ブランチとロックを保持して run ID・ブランチ名を表示し、失敗終了する。(4) (1)〜(3) がすべて確認できたときだけ、自分が作った一時ブランチを削除し、最後にロックを解放する。ブランチの削除に失敗し、ref の不存在（404）も確認できないときは、ロックを保持して非ゼロで終了する。一時ブランチ・ロック・許可は、作成の成功を確認したものだけを自動削除する。ブランチ作成の応答を確認できなかったときは削除せずに識別情報を表示し、下記「途中で失敗・中断したときの再開」に引き継ぐ。
 6. cli は本節「cli の公開順序」に従い、マージ後の `main` の先端 SHA に対して同じスクリプトを `MODE=main` で実行して公開する。`--ref main` での dispatch は、dispatch 時点の先端を解決し dry-run 済みの SHA と別のコミットを公開し得るため使わない。
 
-スクリプトは起動直後に復旧用ログ（`mktemp` が返す `crates-publish-recovery.*`）を作り、一時ブランチ名・ロック・policy id と、dispatch ごとの crate・版・mode・run ID を取得した時点で追記する。trap が動かない強制終了の後も、このログと「再開」の項目 2 で今回の run を特定する。待機には上限を設け、run の待機は 1 run あたり 1 時間、sparse index の取得は接続 10 秒・全体 30 秒で打ち切る。dispatch 後の run 照合で取得に失敗しても、数回リトライし、取得できないままなら不一致とは扱わず（cancel せず）停止する。
+スクリプトは起動直後に復旧用ログ（`mktemp` が返す `crates-publish-recovery.*`）を作り、一時ブランチ名・ロック・policy id と、dispatch ごとの試行記録（crate・版・mode、API 呼び出しの前に追記）と、取得した run ID を追記する。run ID のない `attempt` 行は、受理の有無が未照合の試行として復旧時に確認する。trap が動かない強制終了の後も、このログと「再開」の項目 2 で今回の run を特定する。待機には上限を設け、run の待機は 1 run あたり 1 時間、sparse index の取得は接続 10 秒・全体 30 秒で打ち切る。dispatch 後の run 照合で取得に失敗しても、数回リトライし、取得できないままなら不一致とは扱わず（cancel せず）停止する。
 
 環境の変更は `refs/release-lock/crates-io-release` の作成で直列化する。作成に成功した操作だけがロックを持ち、他の操作は失敗して何も変更しない。run は一時ブランチ上の run だけが自分のものなので、dispatch ごとに run ID を記録し、その ID で照合・監視する。監視は `gh run view` で状態を取得し、run の失敗と API エラーを区別する。状態を確認できないときは対象 run ID を表示して停止する。
 
@@ -681,19 +683,18 @@ pin_ok() { [[ $(gh api "repos/$REPO/git/ref/heads/$REL_BRANCH" --jq .object.sha)
 # 一時ブランチの更新・強制 push・削除をサーバー側で禁じる ruleset が効いていること。
 # 返却ルールの種別だけでなく、名前付き ruleset の有効状態・対象・バイパス主体（リポジトリ管理者のみ）まで確認する
 rules_ok() {
-  local applied ids id rs
-  applied=$(gh api "repos/$REPO/rules/branches/${REL_BRANCH//\//%2F}") || return 1
-  ids=$(jq -r '[.[] | select(.type == "update" or .type == "non_fast_forward" or .type == "deletion") | .ruleset_id] | unique | .[]' <<<"$applied") || return 1
+  local ids id
+  ids=$(gh api "repos/$REPO/rules/branches/${REL_BRANCH//\//%2F}" \
+    --jq '[.[] | select(.type == "update" or .type == "non_fast_forward" or .type == "deletion") | .ruleset_id] | unique | .[]') || return 1
   [[ -n $ids ]] || return 1
   for id in $ids; do
-    rs=$(gh api "repos/$REPO/rulesets/$id") || continue
-    if jq -e '.name == "release-pin-protect" and .enforcement == "active"
-        and ((.conditions.ref_name.include // []) == ["refs/heads/release-pin/**"])
-        and ((.conditions.ref_name.exclude // []) == [])
-        and ([.rules[].type] | (index("update") != null and index("non_fast_forward") != null and index("deletion") != null))
-        and ((.bypass_actors // []) | all(.actor_type == "RepositoryRole" and .actor_id == 5))' >/dev/null <<<"$rs"; then
-      return 0
-    fi
+    # bypass_actors は空・欠落を不可とし（all は空配列で真になるため length > 0 を併記）、cleanup の直接削除に効く bypass_mode "always" だけを許す
+    [[ $(gh api "repos/$REPO/rulesets/$id" --jq '
+      .name == "release-pin-protect" and .enforcement == "active"
+      and ((.conditions.ref_name.include // []) == ["refs/heads/release-pin/**"])
+      and ((.conditions.ref_name.exclude // []) == [])
+      and ([.rules[].type] | (index("update") != null and index("non_fast_forward") != null and index("deletion") != null))
+      and ((.bypass_actors // []) | (length > 0 and all(.actor_type == "RepositoryRole" and .actor_id == 5 and .bypass_mode == "always")))' 2>/dev/null) == true ]] && return 0
   done
   return 1
 }
@@ -726,7 +727,7 @@ cleanup() {
       echo "error: could not confirm that every run on $REL_BRANCH has finished (known run IDs:$RUN_IDS). Keeping the lock and the branch" >&2
     fi
   fi
-  [[ $REL_AMBIGUOUS -eq 0 ]] || { echo "error: could not confirm the creation of branch $REL_BRANCH (not deleted). Check it and the lock in the recovery steps" >&2; rc=1; }
+  [[ $REL_AMBIGUOUS -eq 0 ]] || { UNCONFIRMED=1; echo "error: could not confirm the creation of branch $REL_BRANCH (not deleted; keeping the lock). Check it and the lock in the recovery steps" >&2; rc=1; }
   # 4) 上の確認がすべて通ったときだけ、自分が作ったブランチ、続いてロックを削除する（ロック解放は最後）
   if [[ $UNCONFIRMED -eq 0 ]]; then
     if [[ $REL_CREATED -eq 1 ]]; then
@@ -747,6 +748,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# P0 対策のサーバー側ゲート: 環境に required reviewers が無い間は PR 経路を使わない（承認者が実行者・SHA・クレート・版を run 画面で公開承認と照合する）
+[[ $MODE == main ]] || [[ $(gh api "repos/$REPO/environments/crates-io-release" --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length') -ge 1 ]] \
+  || fail "environment crates-io-release has no required reviewers: the PR path is not available"
 # 環境の変更を直列化する（既存の ref の作成は失敗する。成功を確認した側だけが削除権を持つ）
 gh api --method POST "repos/$REPO/git/refs" -f ref="$LOCK_REF" -f sha="$APPROVED_SHA" >/dev/null || fail "could not create $LOCK_REF (held by another publish, or the response was lost: check it)"
 LOCK_HELD=1
@@ -770,6 +774,8 @@ dispatch_one() { # $1=crate $2=version $3=mode。dispatch 応答の run ID を R
   local resp info sha br ev i
   pin_ok || fail "pinned branch moved"
   DISPATCHED=1
+  # 試行記録は API 呼び出しの前に残す（受理後〜run ID 追記前の強制終了でも、未照合の試行を復旧時に判定できる）
+  note "attempt crate=$1 version=$2 mode=$3 branch=$REL_BRANCH (run ID pending)"
   # 応答から run ID を取得できない dispatch は、別操作者の run と区別できないため実公開へ進めない
   DISPATCH_UNKNOWN=1
   resp=$(gh api --method POST "repos/$REPO/actions/workflows/release.yml/dispatches" \
