@@ -672,7 +672,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    - `gh run list -R "$R" --workflow ci.yml --commit "$APPROVED_SHA" --event push --json status,conclusion` で、`APPROVED_SHA` の `main` の CI が完了して成功していること（`cargo publish --dry-run` では、同梱テンプレートを使う `fw new` の検証などは実行されない）
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
 7. ユーザーの承認後、dispatch の直前に `gh api "repos/$R/commits/main" --jq .sha` が `APPROVED_SHA` と一致することを確認する。取得に失敗した場合や一致しない場合は公開せず、手順 5 からやり直す。一致したら `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。この確認の後に `main` が進んだ場合は、進んだ先の `release.yml` が検証を保っていればこの run が失敗するので、手順 5 からやり直す
-8. run の `headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する
+8. run が `conclusion: success` で完了し、`headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する。run が失敗したのに版が存在する場合は、どの run が公開したかを照合する
 
 実例は #3904。PR ブランチ `3eb9473` から cli 以外の 12 クレートを公開し、`404aa85` で lock を再生成してマージしたあと、`main` から cli を公開した（run 45099268483）。
 
