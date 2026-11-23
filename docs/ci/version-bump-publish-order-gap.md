@@ -665,7 +665,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 5. 公開する cli の版を `VERSION`、手順 4 でマージした PR のレビュー済み最終 head を `REVIEWED_HEAD`、マージコミットを `MERGE_SHA` として控える。`APPROVED_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` の SHA を承認対象として控え、次をすべて確認する。満たさない場合は公開しない
    - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq .status` が `identical` または `ahead` であること（`main` が対象 PR のマージを含む）
    - `git fetch "https://github.com/$R.git" "$REVIEWED_HEAD" "$APPROVED_SHA" && git diff --name-status "$REVIEWED_HEAD" "$APPROVED_SHA"` で、レビュー済みの head と公開するツリーを比較すること。差分があれば、マージ時に取り込まれた変更も含めて全体をレビューし、承認を得てから進む（`release.yml` や `README.md` のように `crates/cli/` の外でも、公開の処理や内容に影響するファイルがある）
-   - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` が `VERSION` と一致すること
+   - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` の出力（`version = "0.5.4"` の形式）の右辺の値が `VERSION` と一致すること
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
 7. ユーザーの承認後、dispatch の直前に `gh api "repos/$R/commits/main" --jq .sha` が `APPROVED_SHA` と一致することを確認する。取得に失敗した場合や一致しない場合は公開せず、手順 5 からやり直す。一致したら `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。この確認の後に `main` が進んだ場合は、進んだ先の `release.yml` が検証を保っていればこの run が失敗するので、手順 5 からやり直す
 8. run の `headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する
