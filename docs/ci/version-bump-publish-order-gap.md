@@ -518,12 +518,16 @@ PR #1304 で顕在化した。後続 PR への先送りは ai-review 導入前�
    ```
 
    この `REVIEWED_SHA` を `expected_sha` に指定する。次の CI・ai-review は、
-   `pull_request` の run の `headSha` が `REVIEWED_SHA` であるものだけを根拠に
-   する（`gh run list -R Fandhe-AI/fandhe-frontend --commit "$REVIEWED_SHA"
-   --event pull_request`）。これらの run が実際に検証するのは GitHub が生成する
-   マージコミットで、`github.sha` は PR head と一致しないため、`github.sha`
-   とは照合しない。古い head の結果は根拠にしない。そのうえで、実行前に次の
-   両方を満たすことを確認する。
+   当該 PR に紐づき、`headSha` が `REVIEWED_SHA` である run だけを根拠にする。
+
+   ```bash
+   gh api "repos/Fandhe-AI/fandhe-frontend/actions/runs?head_sha=$REVIEWED_SHA&event=pull_request&per_page=100" \
+     --jq ".workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | \"\(.name) \(.conclusion) \(.id)\""
+   ```
+
+   `pull_request` の run の `github.sha` は GitHub が生成するマージコミットで
+   PR head と一致しないため、照合には run の `headSha` を使う。古い head の
+   結果は根拠にしない。そのうえで、実行前に次の両方を満たすことを確認する。
    - **CI**: 当該 PR の CI チェックのうち、「未公開バージョン起因で構造的に
      fail するもの」（`template_vendor_drift`・`template-app-wasm-smoke`・
      ai-review の stale lock 指摘。項目 4 で個別に扱う）を除く全チェックが
