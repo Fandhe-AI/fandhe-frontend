@@ -62,13 +62,122 @@ fn step_of<'a>(job: &'a str, name_fragment: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
-/// 行頭（インデント・リスト記号を除く）が `key:` で始まる行があるか。
-fn has_key(block: &str, key: &str) -> bool {
-    block.lines().any(|l| {
-        l.trim_start()
-            .trim_start_matches("- ")
-            .starts_with(&format!("{key}:"))
-    })
+/// `key: value` 形式の行を `(key, value)` に分解する（キーは英数字・`_`・`-` のみ）。
+fn split_kv(s: &str) -> Option<(String, String)> {
+    let (k, v) = s.split_once(':')?;
+    if k.is_empty()
+        || !k
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    Some((k.to_string(), v.trim().to_string()))
+}
+
+/// ステップ直下のキーだけを順序に依存せず列挙する。先頭行（`      - key:`）と
+/// インデント 8 の行が対象で、`run: |` のブロック本文や `env:` / `with:` の入れ子
+/// （インデント 10 以上）は含めない。
+fn step_keys(step: &str) -> Vec<(String, String)> {
+    step.lines()
+        .filter_map(|l| {
+            if let Some(r) = l.strip_prefix("      - ") {
+                split_kv(r)
+            } else if l.starts_with("        ") && !l.starts_with("         ") {
+                split_kv(l.trim_start())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// ジョブ直下（インデント 4）のキーを列挙する。`steps:` 以降は呼び出し側が除外する。
+fn job_keys(header: &str) -> Vec<(String, String)> {
+    header
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+        .filter_map(|l| split_kv(l.trim_start()))
+        .collect()
+}
+
+/// ステップ直下のキー `parent:` の入れ子（インデント 10）にある `child` の値を返す。
+fn nested_value(step: &str, parent: &str, child: &str) -> Option<String> {
+    let mut inside = false;
+    for l in step.lines() {
+        if l.starts_with("        ") && !l.starts_with("         ") {
+            inside = split_kv(l.trim_start()).is_some_and(|(k, _)| k == parent);
+        } else if inside && l.starts_with("          ") && !l.starts_with("           ") {
+            if let Some((k, v)) = split_kv(l.trim_start()) {
+                if k == child {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// guard の `run:` 本文（ブロックスカラーのインデント 10 を除去）を取り出す。
+fn guard_script(step: &str) -> Result<String, String> {
+    let at = step
+        .find("        run: |\n")
+        .ok_or("guard に `run: |` が無い")?;
+    let body = &step[at + "        run: |\n".len()..];
+    Ok(body
+        .lines()
+        .take_while(|l| l.is_empty() || l.starts_with("          "))
+        .map(|l| l.strip_prefix("          ").unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// guard の `run:` 本文を実際に bash で実行し、終了コードを返す。
+/// 環境は `PATH` と guard が読む 3 変数のみ（`env_clear()`）。bash を起動できなければ失敗。
+fn run_guard(script: &str, mode: &str, expected: &str, run_sha: &str) -> Result<i32, String> {
+    let status = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(script)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("RELEASE_MODE", mode)
+        .env("RELEASE_EXPECTED_SHA", expected)
+        .env("RELEASE_RUN_SHA", run_sha)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
+    status
+        .code()
+        .ok_or_else(|| "bash がシグナルで終了した".to_string())
+}
+
+/// guard の挙動を 8 ケースで検証する（成功 = 0、失敗 = 非 0）。
+fn check_guard_behavior(name: &str, script: &str) -> Result<(), String> {
+    let run_sha = "a".repeat(40);
+    let other = "b".repeat(40);
+    let upper = run_sha.to_uppercase();
+    let cases: [(&str, &str, &str, bool, &str); 9] = [
+        ("publish", "", &run_sha, false, "publish + 空欄"),
+        ("publish", "xyz", &run_sha, false, "publish + 形式不正"),
+        ("publish", &upper, &run_sha, false, "publish + 大文字"),
+        ("publish", &other, &run_sha, false, "publish + 不一致"),
+        ("publish", &run_sha, &run_sha, true, "publish + 一致"),
+        ("dry-run-only", "", &run_sha, true, "dry-run + 空欄"),
+        ("dry-run-only", &run_sha, &run_sha, true, "dry-run + 一致"),
+        ("dry-run-only", &other, &run_sha, false, "dry-run + 不一致"),
+        ("dry-run-only", "xyz", &run_sha, false, "dry-run + 形式不正"),
+    ];
+    for (mode, expected, sha, ok, label) in cases {
+        let code = run_guard(script, mode, expected, sha)?;
+        if (code == 0) != ok {
+            return Err(format!(
+                "`{name}` の guard 実行結果が想定と異なる: {label}（exit={code}、期待は{}）",
+                if ok { "成功" } else { "失敗" }
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_input(contents: &str) -> Result<(), String> {
@@ -99,11 +208,17 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
             }
         }
     }
-    // 先頭ステップであること。
-    let first_step = job.find("\n      - name:").ok_or("steps が無い")?;
-    if !job[first_step..].starts_with(&format!("\n      - name: \"{GUARD_STEP_NAME}\"")) {
+    // `steps:` 直下の最初のリスト項目であること（無名の `- run:` / `- uses:` 先行も拒否）。
+    let steps_at = job
+        .find("\n    steps:\n")
+        .ok_or(format!("`{name}` に steps が無い"))?;
+    let first_item = job[steps_at + "\n    steps:\n".len()..]
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
+    if first_item != format!("      - name: \"{GUARD_STEP_NAME}\"") {
         return Err(format!(
-            "`{name}` の先頭ステップは SHA 検証でなければならない"
+            "`{name}` の `steps:` 直下の最初の項目は SHA 検証でなければならない"
         ));
     }
     let step = step_of(job, GUARD_STEP_NAME).ok_or("guard ステップを切り出せない")?;
@@ -130,9 +245,9 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
             "`{name}` の検証ステップの `exit 1` が {exits} 個（3 個以上必要）"
         ));
     }
-    // ステップを無効化・無視できる修飾子を持たない。
-    for key in ["if", "continue-on-error"] {
-        if has_key(&step[..run_at], key) {
+    // ステップ直下に `if` / `continue-on-error` を持たない（`run:` の前後どちらでも検出）。
+    for (key, _) in step_keys(step) {
+        if key == "if" || key == "continue-on-error" {
             return Err(format!("`{name}` の検証ステップが `{key}:` を持つ"));
         }
     }
@@ -146,7 +261,8 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
             return Err(format!("`{name}` の ::error:: 行に変数展開がある"));
         }
     }
-    Ok(())
+    // 文字列断片だけでなく実際に bash で実行して終了コードを確認する。
+    check_guard_behavior(name, &guard_script(step)?)
 }
 
 /// publish ジョブ固有の不変条件（verify 依存・continue-on-error 不在・Checkout の SHA 固定）。
@@ -155,15 +271,30 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
         .find("\n    steps:")
         .ok_or("publish に steps が無い")?;
     let header = &publish[..steps_at];
-    if !header.lines().any(|l| l.trim() == "needs: verify") {
+    let keys = job_keys(header);
+    if !keys.iter().any(|(k, v)| k == "needs" && v == "verify") {
         return Err("publish は `needs: verify` を維持する必要がある".into());
     }
-    if has_key(header, "continue-on-error") {
+    if keys.iter().any(|(k, _)| k == "continue-on-error") {
         return Err("publish ジョブが continue-on-error を持つ".into());
     }
+    // 実行条件: publish モードのみ。状態関数で verify 失敗後も走る形にしない。
+    let cond = keys
+        .iter()
+        .find(|(k, _)| k == "if")
+        .map(|(_, v)| v.as_str())
+        .ok_or("publish ジョブに `if:` が無い")?;
+    if cond != "${{ inputs.mode == 'publish' }}" {
+        return Err(format!("publish ジョブの `if:` が想定と異なる: {cond}"));
+    }
+    for banned in ["always()", "failure()", "cancelled()", "success()"] {
+        if cond.contains(banned) {
+            return Err(format!("publish ジョブの `if:` に `{banned}` がある"));
+        }
+    }
     let checkout = step_of(publish, "actions/checkout@").ok_or("publish に Checkout が無い")?;
-    if !checkout.contains("ref: ${{ github.sha }}") {
-        return Err("publish の Checkout ステップ内に `ref: ${{ github.sha }}` が無い".into());
+    if nested_value(checkout, "with", "ref").as_deref() != Some("${{ github.sha }}") {
+        return Err("publish の Checkout の `with.ref` が `${{ github.sha }}` でない".into());
     }
     Ok(())
 }
@@ -299,4 +430,110 @@ fn mutation_removing_input_default_is_rejected() {
         "required: true",
         false,
     );
+}
+
+/// `from` の最後の出現を `to` へ置換した文字列（publish 側のみへの変異用）。
+fn replace_last(src: &str, from: &str, to: &str) -> String {
+    let at = src.rfind(from).expect("変異元の文字列が実ファイルに無い");
+    format!("{}{to}{}", &src[..at], &src[at + from.len()..])
+}
+
+#[test]
+fn mutation_if_or_continue_on_error_after_run_is_rejected() {
+    // `run:` ブロックの後ろ（次ステップの直前）へ置いても検出する。
+    let next = "      - name: Checkout\n";
+    for line in ["if: false", "continue-on-error: true"] {
+        let src = read_release_workflow();
+        let at = src.find(next).expect("verify の Checkout が無い");
+        let mutated = format!("{}        {line}\n{}", &src[..at], &src[at..]);
+        assert!(check_all(&mutated).is_err(), "verify の run 後 `{line}`");
+        let mutated = replace_last(&src, next, &format!("        {line}\n{next}"));
+        assert!(check_all(&mutated).is_err(), "publish の run 後 `{line}`");
+    }
+}
+
+#[test]
+fn guard_script_body_mentioning_keys_is_not_a_false_positive() {
+    // run 本文（ブロックスカラー）中の `if:` / `continue-on-error:` はステップ直下のキーではない。
+    let anchor = "          set -euo pipefail\n          if [ \"${RELEASE_MODE}\" = \"publish\" ]";
+    let src = read_release_workflow();
+    assert!(src.contains(anchor), "変異元が無い");
+    let to = anchor.replacen(
+        "set -euo pipefail\n",
+        "set -euo pipefail\n          : \"if: x continue-on-error: y\"\n",
+        1,
+    );
+    let mutated = src.replace(anchor, &to);
+    assert_ne!(src, mutated);
+    if let Err(msg) = check_all(&mutated) {
+        panic!("run 本文中のキー文字列を誤検出した: {msg}");
+    }
+}
+
+#[test]
+fn mutation_inverted_reject_branch_is_rejected_by_execution() {
+    // 形式検査の極性を反転しても、断片の照合ではなく実行結果で拒否される。
+    let from = "[[ ! \"${RELEASE_EXPECTED_SHA}\" =~";
+    assert_mutation_rejected(from, "[[ \"${RELEASE_EXPECTED_SHA}\" =~", false);
+    let src = read_release_workflow();
+    let mutated = replace_last(&src, from, "[[ \"${RELEASE_EXPECTED_SHA}\" =~");
+    assert!(
+        check_all(&mutated).is_err(),
+        "publish 側の極性反転を見逃した"
+    );
+}
+
+#[test]
+fn mutation_exit_zero_in_reject_branch_is_rejected_by_execution() {
+    let src = read_release_workflow();
+    let at = src.find(GUARD_STEP_NAME).expect("guard が無い");
+    let exit_at = at + src[at..].find("exit 1").expect("exit が無い");
+    let mutated = format!("{}exit 0{}", &src[..exit_at], &src[exit_at + 6..]);
+    assert!(check_all(&mutated).is_err());
+}
+
+#[test]
+fn mutation_unnamed_step_before_guard_is_rejected() {
+    for step in [
+        "      - run: echo hi\n",
+        "      - uses: actions/checkout@v0\n",
+    ] {
+        let anchor = format!("    steps:\n      - name: \"{GUARD_STEP_NAME}\"");
+        let to = format!("    steps:\n{step}      - name: \"{GUARD_STEP_NAME}\"");
+        assert_mutation_rejected(&anchor, &to, false);
+        let src = read_release_workflow();
+        let mutated = replace_last(&src, &anchor, &to);
+        assert!(check_all(&mutated).is_err(), "publish 先頭への `{step}`");
+    }
+}
+
+#[test]
+fn mutation_checkout_ref_moved_to_env_is_rejected() {
+    let src = read_release_workflow();
+    let ref_line = "          ref: ${{ github.sha }}\n";
+    assert!(src.contains(ref_line));
+    let removed = src.replacen(ref_line, "", 1);
+    let mutated = replace_last(
+        &removed,
+        "        with:\n",
+        &format!("        env:\n{ref_line}        with:\n"),
+    );
+    assert_ne!(removed, mutated);
+    assert!(check_all(&mutated).is_err(), "env.ref が受理された");
+}
+
+#[test]
+fn mutation_publish_if_with_status_functions_is_rejected() {
+    let cond = "    if: ${{ inputs.mode == 'publish' }}";
+    for to in [
+        "    if: ${{ always() && inputs.mode == 'publish' }}",
+        "    if: ${{ failure() || inputs.mode == 'publish' }}",
+        "    if: ${{ cancelled() || inputs.mode == 'publish' }}",
+        "    if: ${{ inputs.mode == 'dry-run-only' }}",
+        "    if: ${{ true }}",
+    ] {
+        assert_mutation_rejected(cond, to, false);
+    }
+    // `if:` 自体の削除も拒否する。
+    assert_mutation_rejected(&format!("{cond}\n"), "", false);
 }
