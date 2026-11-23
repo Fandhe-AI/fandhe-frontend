@@ -638,7 +638,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" \
      -f mode=publish -f expected_sha="$APPROVED_SHA"
    ```
-5. **許可の削除（成否にかかわらず必ず行う）:** 途中で失敗・中断しても、控えた policy id で削除し、その id が一覧から消えたことを確認します。id を失った場合は、追加前の一覧にない対象ブランチの許可が自分の追加したものだと確認できてから削除します。確認できない許可や他の担当者が追加した許可は削除せず、担当者に確認します。他に公開作業がなければ、一覧は `main` の 1 行だけになります。削除の前に、今回 dispatch した `release.yml` の run を dispatch 前の一覧にない run ID で特定し、キュー待ちも含めて完了またはキャンセルされたことを確認します。dispatch の応答を失った場合も、`gh run list -R "$R" --workflow release.yml --branch "$BRANCH" --event workflow_dispatch --limit 100 --json databaseId,status,conclusion,headSha,createdAt` の差分で照合します。run を特定できない場合や作業を中断する場合は、待たずに自分の許可を先に削除して消失を確認し、そのあとで開始済みの可能性がある run と crates.io の公開結果を照合します。
+5. **許可の削除（成否にかかわらず必ず行う）:** 途中で失敗・中断しても、控えた policy id で削除し、その id が一覧から消えたことを確認します。id を失った場合は、追加前の一覧にない対象ブランチの許可が自分の追加したものだと確認できてから削除します。確認できない許可や他の担当者が追加した許可は削除せず、担当者に確認します。他に公開作業がなければ、一覧は `main` の 1 行だけになります。削除の前に、今回 dispatch した `release.yml` の run を dispatch 前の一覧にない run ID で特定し、キュー待ちも含めて完了またはキャンセルされたことを確認します。dispatch の応答を失った場合も、`gh run list -R "$R" --workflow release.yml --branch "$BRANCH" --event workflow_dispatch --limit 100 --json databaseId,status,conclusion,headSha,createdAt` の差分で照合します。run を特定できない場合や作業を中断する場合は、待たずに自分の許可を先に削除して消失を確認し、そのあとで開始済みの可能性がある run と crates.io の公開結果を照合します。公開を取りやめる場合は、dispatch の出力に run ID があればそれを優先して対象を特定し、未完了の run を `gh run cancel "$RUN_ID" -R "$R"` でキャンセルして、run の終状態と sparse index を確認します。応答を失って候補が複数ある場合、一覧の差分だけでは対象を一意に特定できないので、担当者間で dispatch を確認します。
 
    ```bash
    gh api -X DELETE "$E/$POLICY_ID"
@@ -668,6 +668,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq .status` が `identical` または `ahead` であること（`main` が対象 PR のマージを含む）
    - `git fetch "https://github.com/$R.git" "$REVIEWED_HEAD" "$APPROVED_SHA" && git diff --name-status "$REVIEWED_HEAD" "$APPROVED_SHA"` で、レビュー済みの head と公開するツリーを比較すること。差分があれば、マージ時に取り込まれた変更も含めて全体をレビューし、承認を得てから進む（`release.yml` や `README.md` のように `crates/cli/` の外でも、公開の処理や内容に影響するファイルがある）
    - `gh api -H 'Accept: application/vnd.github.raw+json' "repos/$R/contents/crates/cli/Cargo.toml?ref=$APPROVED_SHA" | grep -m1 '^version'` の出力（`version = "0.5.4"` の形式）の右辺の値が `VERSION` と一致すること
+   - `gh run list -R "$R" --workflow ci.yml --commit "$APPROVED_SHA" --event push --json status,conclusion` で、`APPROVED_SHA` の `main` の CI が完了して成功していること（`cargo publish --dry-run` では、同梱テンプレートを使う `fw new` の検証などは実行されない）
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only -f expected_sha="$APPROVED_SHA"` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
 7. ユーザーの承認後、dispatch の直前に `gh api "repos/$R/commits/main" --jq .sha` が `APPROVED_SHA` と一致することを確認する。取得に失敗した場合や一致しない場合は公開せず、手順 5 からやり直す。一致したら `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=publish -f expected_sha="$APPROVED_SHA"` で公開する。この確認の後に `main` が進んだ場合は、進んだ先の `release.yml` が検証を保っていればこの run が失敗するので、手順 5 からやり直す
 8. run の `headSha` が控えた SHA と一致することと、sparse index で cli の版を確認する
