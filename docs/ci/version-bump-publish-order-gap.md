@@ -542,13 +542,13 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    ため、この順序は正しさの前提でもある。**`fandhe-frontend-cli` はこの順序の対象外とする。** cli は workspace 内依存を持たないためトポロジカル順では先頭になるが、同梱テンプレートが他クレートの公開版に依存するため、最後に公開する（本節「cli の公開順序」）。
 4. **公開後は同一 PR 内で template lock を速やかに再生成する**:
    公開完了（sparse index への反映確認、`check_version_bump::query_index` 相当の
-   照会で確認できる）後、次の 4 ファイルを公開済みバージョンで再生成する
-   （`crates/cli/templates/` は `fw new --template app` 埋め込み用の同梱コピーで、
-   `template_publish_copy_drift.rs` がバイト一致を検証する）。
-   - `templates/app/Cargo.lock`
-   - `templates/app/wasm/Cargo.lock`
-   - `crates/cli/templates/app/Cargo.lock`
-   - `crates/cli/templates/app/wasm/Cargo.lock`
+   照会で確認できる）後、次の 2 ファイルを公開済みバージョンで再生成し、
+   `crates/cli/templates/` の対応先へコピーする（`crates/cli/templates/` は
+   `fw new --template app` 埋め込み用の同梱コピーで、マニフェストが
+   `Cargo.toml.embed` のため直接再生成しない。`template_publish_copy_drift.rs`
+   がバイト一致を検証する）。
+   - `templates/app/Cargo.lock` → `crates/cli/templates/app/Cargo.lock`
+   - `templates/app/wasm/Cargo.lock` → `crates/cli/templates/app/wasm/Cargo.lock`
 
    これにより `template_vendor_drift`・`template-app-wasm-smoke` を green 化する。
 5. **`version-bump-guard` は、実際の公開完了を確認した後にのみ
@@ -633,7 +633,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 1. cli 以外を PR ブランチから依存順に公開し、一時許可を削除する
 2. 同梱テンプレートの依存がすべて sparse index に反映されたことを確認する
-3. 項目 4 の 4 ファイルを再生成し、同じ PR へ push する
+3. 項目 4 のとおり 2 つの lock を再生成して同梱先へコピーし、同じ PR へ push する
 4. 項目 5 の免除を PR 本文へ宣言し、項目 6 の確認を経てマージする
 5. `gh api "repos/$R/commits/main" --jq .sha` で `main` の SHA を承認対象として控え、その SHA の `crates/cli/Cargo.toml` の版を確認して `VERSION` に設定する
 6. `gh workflow run release.yml -R "$R" --ref main -f crate=fandhe-frontend-cli -f version="$VERSION" -f mode=dry-run-only` を実行し、run が green で `headSha` が控えた SHA と一致することを確認する
