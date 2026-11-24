@@ -24,8 +24,12 @@
 //! `check_publish_pinned_uses`、`check_token_secret_only_in_publish`）。範囲は見出しから次の
 //! ジョブ見出しの直前までで、verify と publish の間や publish の後ろのジョブの
 //! `continue-on-error` や `uses:` はどちらの違反にもならない。一方、それらのジョブの
-//! `secrets` / `CARGO_REGISTRY_TOKEN` の参照は publish 以外として拒否する。見出しの欠落・重複や
-//! 正規でない終端の行は範囲が曖昧になるため Err にする。
+//! `secrets` / `CARGO_REGISTRY_TOKEN` の参照は publish 以外として拒否する。見出しの欠落・重複、
+//! 見出し行が `  <name>:` ちょうどでないこと、終端の行（インデント 2 以下の次の実行行）が
+//! 正規の見出しでないこと、ジョブ途中のインデント 2 以下のコメントは範囲が曖昧になるため
+//! Err にする。ジョブ間・本文末尾のコメントは範囲の外側として許す。限界: 判定は行ベースで、
+//! YAML 仕様に反する字下げの複数行引用符スカラー等の内部に見出し行そのもの（`  later:`）を
+//! 偽装する書き方は検知の対象外（詳細は `job_range`）。
 //!
 //! 「ガードの中身を消しても通る」形骸化を防ぐため、実ファイルへ変異を加えた文字列を
 //! 同じ検査関数へ渡し、FAIL することを `mutation_*` テストで確認する。
@@ -58,14 +62,16 @@ fn strip_comments(s: &str) -> String {
 /// `jobs:` 直下の `verify` / `publish` ジョブ本文をコメント除去後に返す。
 ///
 /// どちらも `job_range` が決める範囲（自身の見出しから次のジョブ見出しの直前まで）で、
-/// verify と publish の間・publish の後ろのジョブを含めない。verify は publish より前にあり、
-/// 範囲が重ならないことも確認する。本文は先頭に `\n` を含み、`\n    steps:` の検索と整合する。
+/// verify と publish の間・publish の後ろのジョブを含めない。verify が publish より前に
+/// あることは明示的に確認する。範囲が重ならないことは、`job_range` が次の見出しで終わる
+/// ことから従う（順序が正しければ verify の終端は publish の見出し以前）。
+/// 本文は先頭に `\n` を含み、`\n    steps:` の検索と整合する。
 fn jobs(contents: &str) -> Result<(String, String), String> {
     let body = strip_comments(contents);
     let (verify_start, verify_end) = job_range(&body, "verify")?;
     let (publish_start, publish_end) = job_range(&body, "publish")?;
-    if verify_start >= publish_start || verify_end > publish_start {
-        return Err("verify は publish より前にあり、範囲が重ならない必要がある".into());
+    if verify_start >= publish_start {
+        return Err("verify は publish より前にある必要がある".into());
     }
     Ok((
         body[verify_start - 1..verify_end].to_string(),
@@ -631,13 +637,15 @@ fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `  <name>:` 形式（インデント 2 ちょうど・キーは英数字・`_`・`-`）のジョブ見出し行か。
+/// ジョブ見出し行か。`  <name>:` ちょうど（インデント 2・キーは英数字・`_`・`-`・
+/// コロンの後ろは行末の空白のみ）。値・コメントの付く行（`  b: *x`・`  b: {}`・`  b: y"`）、
 /// 引用符付きキー・`? key`・キー前後の空白・インデント 2 以外は全て false（許可リスト）。
 fn is_job_heading(line: &str) -> bool {
-    let Some(rest) = line.strip_prefix("  ") else {
-        return false;
-    };
-    let Some((key, _)) = rest.split_once(':') else {
+    let Some(key) = line
+        .trim_end()
+        .strip_prefix("  ")
+        .and_then(|r| r.strip_suffix(':'))
+    else {
         return false;
     };
     !key.is_empty()
@@ -646,18 +654,35 @@ fn is_job_heading(line: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// `job_range` の Err 文言（テストが理由まで照合する）。
+const ERR_HEADING_LINE: &str = "見出し行が";
+const ERR_NOT_JOB_HEADING: &str = "正規のジョブ見出し";
+const ERR_COMMENT_IN_JOB: &str = "途中にインデント 2 以下のコメント行";
+
 /// ジョブ `name` の範囲（`[start, end)`、`start` は見出し行の先頭）。`jobs()` の verify / publish
 /// と `check_publish_pinned_uses`・`check_token_secret_only_in_publish` が共有する唯一の範囲の
-/// 決め方。`end` は「インデント 2 以下の次の非空行」の先頭か本文末（EOF は正常な終端）。
-/// 次のいずれかは範囲が曖昧になり fail-open し得るため Err にする（fail-closed）:
-/// 見出し `\n  <name>:` が 1 回でない（無い・複数）、終端の行が正規のジョブ見出し
-/// （`is_job_heading`）でない（カラム 0・インデント 1 の行、引用符付きキー、`? key`、コメント等）。
+/// 決め方。`end` は次のジョブ見出し（`is_job_heading`）の行頭か本文末で、次の見出しで終わる
+/// ため、別々のジョブの範囲は重ならない。
+///
+/// 終端は「インデント 2 以下の次の実行行（空行・コメント行を除く）」で決める。インデント 2 以下の
+/// コメント行（`  # cleanup job`・`# end of file`）に当たったら、空行・コメント行を読み飛ばして
+/// 最初の実行行を見る。それが正規の見出しか本文末なら、最初のコメント行の先頭を終端にする
+/// （コメントは外側。`check_token_secret_only_in_publish` では従来どおり secrets 検査の対象）。
+/// インデント 3 以上の行や正規でない行が続くなら、ジョブの途中のコメントで範囲が縮むため Err。
+///
+/// 次はいずれも範囲が曖昧になり fail-open し得るため Err にする（fail-closed）: 見出しが
+/// `\n  <name>:` で 1 回でない（無い・複数）、見出し行が `  <name>:` ちょうどでない、
+/// 終端の行がインデント 2 以下で正規の見出しでない（カラム 0・インデント 1 の行、引用符付き
+/// キー、`? key`、値の付く行など）。
 ///
 /// 適用先は呼び出し側が選ぶ。コメント除去後の本文（`jobs()`・`check_publish_pinned_uses`）では
-/// コメントが終端にならないため範囲が欠けない。生の本文（コメント・ブロックスカラーを含む）へ
-/// 適用する `check_token_secret_only_in_publish` では、インデント 2 以下のコメント行は
-/// 正規見出しでない終端として Err になる。範囲を黙って縮めて残りを「外側」扱いにはしない。
-/// このため後続ジョブの直前にインデント 2 以下のコメントを置くと本契約は Err になる。
+/// コメントが無く範囲が欠けない。生の本文（コメント・ブロックスカラーを含む）へ適用する
+/// `check_token_secret_only_in_publish` では上記のコメントの規則が働く。
+///
+/// 限界: 判定は行ベースで、YAML 仕様に反する字下げの複数行引用符スカラー等の内部に、見出し行
+/// そのもの（`  later:`）を偽装した書き方は検知の対象外。値や引用符が続く偽装
+/// （`  later: y"`）は見出しにならないため Err になる。YAML パーサを持たない契約テストの
+/// 範囲を超える。
 fn job_range(raw: &str, name: &str) -> Result<(usize, usize), String> {
     let header = format!("\n  {name}:");
     match raw.matches(&header).count() {
@@ -670,18 +695,46 @@ fn job_range(raw: &str, name: &str) -> Result<(usize, usize), String> {
     }
     let start = raw.find(&header).ok_or(format!("{name} ジョブが無い"))? + 1;
     let mut off = start;
+    // 終端候補のインデント 2 以下のコメント行（連なりの先頭）の行頭。
+    let mut comment_at: Option<usize> = None;
     for (n, l) in raw[start..].split_inclusive('\n').enumerate() {
-        if n > 0 && !l.trim().is_empty() && !l.starts_with("   ") {
-            if !is_job_heading(l.trim_end_matches(['\r', '\n'])) {
+        let line_off = off;
+        off += l.len();
+        if n == 0 {
+            if !is_job_heading(l) {
                 return Err(format!(
-                    "`{name}` ジョブの終端の行が正規のジョブ見出し（`  <name>:`）でない: {l:?}"
+                    "`{name}` ジョブの{ERR_HEADING_LINE} `  {name}:` ちょうどでない: {l:?}"
                 ));
             }
-            return Ok((start, off));
+            continue;
         }
-        off += l.len();
+        if l.trim().is_empty() {
+            continue;
+        }
+        let low_indent = !l.starts_with("   ");
+        if l.trim_start().starts_with('#') {
+            if low_indent && comment_at.is_none() {
+                comment_at = Some(line_off);
+            }
+            continue;
+        }
+        match (comment_at, low_indent) {
+            (Some(c), true) if is_job_heading(l) => return Ok((start, c)),
+            (Some(_), _) => {
+                return Err(format!(
+                    "`{name}` ジョブの{ERR_COMMENT_IN_JOB}があり、後続の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）でない: {l:?}"
+                ))
+            }
+            (None, true) if is_job_heading(l) => return Ok((start, line_off)),
+            (None, true) => {
+                return Err(format!(
+                    "`{name}` ジョブの終端の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）でない: {l:?}"
+                ))
+            }
+            (None, false) => {}
+        }
     }
-    Ok((start, raw.len()))
+    Ok((start, comment_at.unwrap_or(raw.len())))
 }
 
 /// publish ジョブの外側では `secrets` という語も `CARGO_REGISTRY_TOKEN` も一切使わない
@@ -1911,20 +1964,40 @@ fn append_job(src: &str, frag: &str) -> String {
     format!("{}\n\n{frag}", src.trim_end())
 }
 
-/// 範囲の Err に固有の文言（他の検査で偶然落ちたものと区別する）。
-const ERR_NOT_JOB_HEADING: &str = "正規のジョブ見出し";
-
 #[test]
 fn job_range_ends_before_next_job_heading_or_at_eof() {
-    let text = "jobs:\n  a:\n    x: 1\n\n  b: *x\n    y: 2\n";
+    let text = "jobs:\n  a:\n    x: 1\n\n  b:\n    y: 2\n";
     let (s, e) = job_range(text, "a").expect("a の範囲");
     assert_eq!(&text[s..e], "  a:\n    x: 1\n\n");
-    // 見出し行に値が付いていても正規の終端で、本文末（EOF）も正常な終端。
+    // 本文末（EOF）も正常な終端。
     let (s, e) = job_range(text, "b").expect("b の範囲");
-    assert_eq!(&text[s..e], "  b: *x\n    y: 2\n");
+    assert_eq!(&text[s..e], "  b:\n    y: 2\n");
     let crlf = "jobs:\r\n  a:\r\n    x: 1\r\n  b:\r\n";
     let (s, e) = job_range(crlf, "a").expect("CRLF の範囲");
     assert_eq!(&crlf[s..e], "  a:\r\n    x: 1\r\n");
+    // 次の見出しの前（空行・コメント行を挟む）や本文末のインデント 2 以下のコメントは外側。
+    // 最初のコメント行の先頭が終端になる。
+    for (text, want) in [
+        (
+            "jobs:\n  a:\n    x: 1\n\n  # c\n  b:\n",
+            "  a:\n    x: 1\n\n",
+        ),
+        (
+            "jobs:\n  a:\n    x: 1\n# c\n\n    # d\n  b:\n",
+            "  a:\n    x: 1\n",
+        ),
+        ("jobs:\n  a:\n    x: 1\n# end\n", "  a:\n    x: 1\n"),
+        (
+            "jobs:\n  a:\n    x: 1\n    # inner\n  b:\n",
+            "  a:\n    x: 1\n    # inner\n",
+        ),
+    ] {
+        let (s, e) = job_range(text, "a").expect(text);
+        assert_eq!(&text[s..e], want, "{text:?}");
+    }
+    // コメントの後にインデント 3 以上の行が続くならジョブの途中で、Err。
+    let e = job_range("jobs:\n  a:\n    x: 1\n# c\n    y: 2\n", "a").expect_err("途中");
+    assert!(e.contains(ERR_COMMENT_IN_JOB), "{e}");
 }
 
 #[test]
@@ -2031,6 +2104,10 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
         ("キー後の空白", "  later :\n"),
         ("キーの無い行", "  - later\n"),
         ("タブ始まり", "\tlater:\n"),
+        ("値の付く見出し（エイリアス）", "  later: *x\n"),
+        ("値の付く見出し（flow mapping）", "  later: {}\n"),
+        ("引用符が閉じない値", "  later: y\"\n"),
+        ("コロンの直後に値", "  later:y\"\n"),
     ] {
         let m = append_job(&src, &format!("{line}    runs-on: ubuntu-latest\n"));
         let errs = [
@@ -2047,30 +2124,126 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
 }
 
 #[test]
-fn comment_lines_cannot_shrink_publish_range_on_raw_text() {
+fn comment_lines_in_publish_are_rejected_but_comments_between_jobs_are_outside() {
     let src = read_release_workflow();
     let anchor = "      - name: \"publish: cargo publish\"\n";
-    // publish の途中のインデント 2 以下のコメント。生テキストでは Err（範囲が縮んで残りが検査から
-    // 漏れる・外側扱いになることはない）、コメント除去後では範囲が縮まず従来どおり検査される。
-    for line in ["# early end\n", "  # early end\n"] {
+    // publish の途中のインデント 2 以下のコメント。生テキストでは固有の文言で Err（範囲が縮んで
+    // 残りが検査から漏れる・外側扱いになることはない）、コメント除去後は縮まず検査される。
+    for line in [
+        "# early end\n",
+        "  # early end\n",
+        "# a\n    # b\n\n  # c\n",
+    ] {
         let m = replace_last(&src, anchor, &format!("{line}{anchor}"));
         let e = check_token_secret_only_in_publish(&m).expect_err(line);
-        assert!(e.contains(ERR_NOT_JOB_HEADING), "{line:?}: {e}");
+        assert!(e.contains(ERR_COMMENT_IN_JOB), "{line:?}: {e}");
         assert!(check_publish_pinned_uses(&m).is_ok(), "{line:?}");
         assert!(check_all(&m).is_err(), "{line:?}");
-    }
-    // 後続ジョブの直前のコメントも同じく Err（コメントを許す走査は足さない）。
-    for line in ["# c\n", "  # c\n"] {
-        let m = append_job(
-            &src,
-            &format!("{line}  later:\n    runs-on: ubuntu-latest\n"),
-        );
-        let e = check_token_secret_only_in_publish(&m).expect_err(line);
-        assert!(e.contains(ERR_NOT_JOB_HEADING), "{line:?}: {e}");
     }
     // インデント 4 以上のコメントは publish の内側で、範囲を縮めない。
     let m = replace_last(&src, anchor, &format!("    # c\n{anchor}"));
     assert!(check_token_secret_only_in_publish(&m).is_ok());
+    // 後続ジョブの直前・本文末のコメントは外側（カラム 0・インデント 2 の両方）で、check_all が通る。
+    let later = "  later:\n    runs-on: ubuntu-latest\n";
+    for comment in [
+        "# end of file\n",
+        "  # cleanup job\n",
+        "# a\n\n  # b\n    # c\n",
+    ] {
+        for (label, m) in [
+            (
+                "後続ジョブの前",
+                append_job(&src, &format!("{comment}{later}")),
+            ),
+            ("本文末", append_job(&src, comment)),
+        ] {
+            if let Err(e) = check_all(&m) {
+                panic!("{label} {comment:?}: {e}");
+            }
+            // publish の範囲は実ファイルと同じで、末尾のコメントを含まない。
+            let (s, e) = job_range(&m, "publish").expect(label);
+            let (s0, e0) = job_range(&src, "publish").expect("実ファイル");
+            assert_eq!(m[s..e].trim_end(), src[s0..e0].trim_end(), "{label}");
+        }
+    }
+    // 外側のコメントは secrets 検査の対象で、内容次第で拒否する。
+    for (comment, reason) in [
+        (
+            "  # ${{ secrets.X }}\n",
+            "publish ジョブ以外に `secrets` がある",
+        ),
+        (
+            "# CARGO_REGISTRY_TOKEN\n",
+            "publish ジョブ以外に `cargo_registry_token` がある",
+        ),
+    ] {
+        for m in [
+            append_job(&src, &format!("{comment}{later}")),
+            append_job(&src, comment),
+        ] {
+            let e = check_all(&m).expect_err(comment);
+            assert!(e.contains(reason), "{comment:?}: {e}");
+        }
+    }
+}
+
+#[test]
+fn faked_heading_in_multiline_scalar_is_rejected_for_verify_and_publish() {
+    let src = read_release_workflow();
+    // 複数行の引用符スカラーの内側に、見出しに見える行（`  later: y"`）を置く。値と引用符が
+    // 続くため正規の見出しにならず、範囲が縮んで後続の `continue-on-error` が外側へ
+    // 逃げることなく Err になる。
+    let frag = "      - name: \"x\n  later: y\"\n    continue-on-error: true\n";
+    let in_verify = src.replacen("\n\n  publish:\n", &format!("\n{frag}\n  publish:\n"), 1);
+    let in_publish = append_job(&src, frag);
+    assert_ne!(in_verify, src);
+    for e in [
+        job_range(&in_verify, "verify").expect_err("verify"),
+        jobs(&in_verify).expect_err("jobs verify"),
+        check_all(&in_verify).expect_err("all verify"),
+        job_range(&in_publish, "publish").expect_err("publish"),
+        jobs(&in_publish).expect_err("jobs publish"),
+        check_publish_pinned_uses(&in_publish).expect_err("pinned"),
+        check_token_secret_only_in_publish(&in_publish).expect_err("secret"),
+        check_all(&in_publish).expect_err("all publish"),
+    ] {
+        assert!(e.contains(ERR_NOT_JOB_HEADING), "{e}");
+    }
+}
+
+#[test]
+fn job_heading_line_itself_must_be_exact() {
+    let src = read_release_workflow();
+    // 見出し行に値が付く（`  publish: &job`・`  verify: {}`）と、開始側でも Err。
+    let m = src.replacen("\n  publish:\n", "\n  publish: &job\n", 1);
+    assert_ne!(m, src);
+    for e in [
+        job_range(&m, "publish").expect_err("job_range"),
+        check_publish_pinned_uses(&m).expect_err("pinned"),
+        check_token_secret_only_in_publish(&m).expect_err("secret"),
+    ] {
+        assert!(e.contains(ERR_HEADING_LINE), "publish: {e}");
+    }
+    let m = src.replacen("\n  verify:\n", "\n  verify: {}\n", 1);
+    assert_ne!(m, src);
+    for e in [
+        job_range(&m, "verify").expect_err("job_range"),
+        jobs(&m).expect_err("jobs"),
+        check_all(&m).expect_err("all"),
+    ] {
+        assert!(e.contains(ERR_HEADING_LINE), "verify: {e}");
+    }
+    // 行末の空白は許す。
+    assert!(is_job_heading("  later:  \r\n"));
+    for bad in [
+        "  later: y\"",
+        "  later:y\"",
+        "  b: *x",
+        "  later: {}",
+        "  later: # c",
+    ] {
+        assert!(!is_job_heading(bad), "{bad}");
+    }
 }
 
 /// verify と publish の間へ、空行を挟んでジョブ断片（末尾改行つき）を足す。
@@ -2180,6 +2353,8 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
         ("引用符付きキー", "  \"middle\":\n"),
         ("複合キー", "  ? middle\n"),
         ("タブ始まり", "\tmiddle:\n"),
+        ("値の付く見出し", "  middle: *x\n"),
+        ("引用符が閉じない値", "  middle: y\"\n"),
     ] {
         let m = insert_job_before_publish(&src, &format!("{line}    runs-on: ubuntu-latest\n"));
         for e in [
