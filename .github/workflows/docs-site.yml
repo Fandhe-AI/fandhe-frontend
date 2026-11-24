@@ -46,7 +46,10 @@ permissions:
   contents: read # workflow レベルは read のみ（最小権限、A01/A05 対策）
 
 concurrency:
-  group: docs-site-pages
+  # ref を含めて main 以外の dispatch を別グループにする。固定値だと、ガードで
+  # 落ちる前に待機中の main の run を押し出し得る（待機は最新 1 件のみ、#3927）。
+  # main 同士は同一グループのまま直列に処理される。
+  group: docs-site-pages-${{ github.ref }}
   cancel-in-progress: false # Pages デプロイ中断による中途半端な公開状態を避ける
   # （他ワークフローの cancel-in-progress: true とは意図的に異なる設定）
 
@@ -66,10 +69,11 @@ jobs:
     steps:
       - name: "guard: main 以外からの実行を build 前に拒否（イシュー #3927）"
         # workflow_dispatch は任意のブランチ・タグを --ref に指定できる。
-        # 環境 github-pages の許可は branch:main のみで、main 以外の run は
-        # deploy で拒否されるが、それは設定依存でありビルド後に初めて落ちる。
-        # 設定が変わっても配信経路を守れるよう、checkout より前に fail-closed
-        # で止める（ジョブレベル if: は skip で緑に見えるため使わない）。
+        # 配信の境界は環境 github-pages の branch:main 制限であり、main 以外の
+        # run は deploy で拒否される（ビルド後に初めて落ちる）。dispatch した
+        # ref 側の workflow ファイルが実行されるため、本ガードは境界ではなく
+        # 誤操作防止と多層防御として、build を始める前に fail-closed で止める
+        # （ジョブレベル if: は skip で緑に見えるため使わない）。
         # ref は env 経由で受け取り、run へ ${{ }} を直接展開しない。
         # エラー文に ref 名は出さない。契約は
         # crates/xtask/tests/workflow_docs_site_main_only_contract.rs が固定する。

@@ -215,6 +215,35 @@ fn check_behavior(script: &str) -> Result<(), String> {
 fn check_all(src: &str) -> Result<(), String> {
     let body = strip_comments(src);
 
+    // トップレベルキーを限定する（workflow レベルの env: BASH_ENV / defaults による迂回を防ぐ）。
+    let top: Vec<String> = body
+        .lines()
+        .filter(|l| indent_of(l) == 0 && !l.trim().is_empty())
+        .filter_map(|l| split_kv(l).map(|(k, _)| k))
+        .collect();
+    if top != ["name", "on", "permissions", "concurrency", "jobs"] {
+        return Err(format!("トップレベルキーが許可外: {top:?}"));
+    }
+
+    // concurrency: main 以外を別グループにし、main 同士の直列性（中断しない）を保つ。
+    let conc: Vec<(String, String)> = body
+        .lines()
+        .skip_while(|l| *l != "concurrency:")
+        .skip(1)
+        .take_while(|l| indent_of(l) > 0)
+        .filter_map(split_kv)
+        .collect();
+    let group = key_value(&conc, "group").ok_or("concurrency.group が無い")?;
+    if !(group.starts_with("docs-site-pages-") && group.contains("${{ github.ref }}")) {
+        return Err(format!("group は ref を含む必要がある: {group}"));
+    }
+    // 行末コメント（` # ...`）は値から除く。
+    let cancel = key_value(&conc, "cancel-in-progress")
+        .map(|v| v.split(" #").next().unwrap_or("").trim().to_string());
+    if cancel.as_deref() != Some("false") {
+        return Err("cancel-in-progress: false が必要".into());
+    }
+
     // (5) jobs は build / deploy のみ。deploy は needs: build で build 後にしか動かない。
     let ids = job_ids(&body);
     if ids != ["build", "deploy"] {
@@ -236,7 +265,10 @@ fn check_all(src: &str) -> Result<(), String> {
     // build ジョブ: 無効化・skip 化の禁止、needs なし。
     let build = job_block(&body, "build")?;
     for (k, _) in job_level_keys(&build) {
-        if matches!(k.as_str(), "if" | "continue-on-error" | "needs") {
+        if matches!(
+            k.as_str(),
+            "if" | "continue-on-error" | "needs" | "env" | "defaults" | "container" | "services"
+        ) {
             return Err(format!("build にジョブレベルの {k} がある"));
         }
     }
@@ -488,5 +520,33 @@ fn mutation_job_level_keys_after_steps_are_rejected() {
         "    \"if\": false",
     ] {
         assert_rejected(from, &format!("\n{extra}\n  deploy:\n"));
+    }
+}
+
+#[test]
+fn mutation_concurrency_is_rejected() {
+    // group を固定値へ戻す・ref 以外にする・cancel-in-progress を true にする。
+    let g = "group: docs-site-pages-${{ github.ref }}";
+    assert_rejected(g, "group: docs-site-pages");
+    assert_rejected(g, "group: docs-site-pages-${{ github.ref_name }}");
+    assert_rejected(g, "group: other-${{ github.ref }}");
+    assert_rejected("cancel-in-progress: false", "cancel-in-progress: true");
+}
+
+#[test]
+fn mutation_workflow_level_keys_are_rejected() {
+    // BASH_ENV / defaults でガードの shell を差し替える迂回を拒否する。
+    let from = "\npermissions:\n";
+    assert_rejected(from, "\nenv:\n  BASH_ENV: /tmp/x\n\npermissions:\n");
+    assert_rejected(from, "\ndefaults:\n  run:\n    shell: sh\n\npermissions:\n");
+    // build ジョブ直下の env / defaults / container / services。
+    let anchor = "    timeout-minutes: 30\n";
+    for extra in [
+        "    env:\n      BASH_ENV: /tmp/x\n",
+        "    defaults:\n      run:\n        shell: sh\n",
+        "    container: alpine\n",
+        "    services:\n      x:\n        image: y\n",
+    ] {
+        assert_rejected(anchor, &format!("{anchor}{extra}"));
     }
 }

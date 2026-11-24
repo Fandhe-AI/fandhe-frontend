@@ -4,7 +4,7 @@
 
 - 対象は `.github/workflows/docs-site.yml` です。`build` ジョブが docs サイトを生成し、`deploy` ジョブが `Fandhe-AI/actions` の `pages-deploy.yml` で GitHub Pages へ配信します。
 - Pages の Source は `GitHub Actions`（`build_type: workflow`）です。
-- 同時実行は `concurrency.group: docs-site-pages`、`cancel-in-progress: false` です。実行中の配信は中断されず、待機できる run は最新の 1 件だけです。
+- 同時実行は `concurrency.group: docs-site-pages-${{ github.ref }}`（`main` 以外の ref は別グループ）、`cancel-in-progress: false` です。実行中の配信は中断されず、待機できる run は最新の 1 件だけです。
 - `Fandhe-AI/actions` の #226 で Pages 成果物名が run と attempt ごとに一意になり、再実行しても成果物名の重複では失敗しなくなりました。
 
 以降のコマンドは同じシェルで実行します。
@@ -35,7 +35,7 @@ gh run view "$RUN_ID" -R "$R" --log-failed
 gh workflow run docs-site.yml -R "$R" --ref main
 ```
 
-`docs-site.yml` の `build` ジョブは、先頭のガードステップで `main` 以外の ref からの実行を build の前に失敗させます（#3927）。`--ref` には必ず `main` を指定します。
+`docs-site.yml` の `build` ジョブは、先頭のガードステップで `main` 以外の ref からの実行を build の前に失敗させます（#3927）。これは誤操作防止と多層防御で、配信の境界は環境 `github-pages` の `branch:main` 制限です。`--ref` には必ず `main` を指定します。
 
 失敗した run のコミットが `main` の先端と同じで、#226 以降の `pages-deploy.yml` で動いた run であれば、失敗したジョブだけを再実行することもできます。
 
