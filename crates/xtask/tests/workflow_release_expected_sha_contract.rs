@@ -1332,7 +1332,7 @@ fn mutation_token_outside_steps_is_rejected() {
     let job_before = replace_last(&src, env_head, &format!("{env_head}      {token}\n"));
     assert!(check_all(&job_before).is_err(), "publish job env");
     // ジョブ直下の env（steps より後ろ）。
-    let after = format!("{src}    env:\n      {token}\n");
+    let after = insert_at_job_end(&src, "publish", &format!("    env:\n      {token}\n"));
     assert!(check_all(&after).is_err(), "job env after steps");
 }
 
@@ -1387,19 +1387,16 @@ fn mutation_token_in_guard_step_is_rejected() {
 #[test]
 fn mutation_job_level_continue_on_error_is_rejected() {
     let src = read_release_workflow();
-    // steps: の後ろ（verify は publish ジョブ見出しの直前、publish は末尾）。
-    let verify_after = src.replacen(
-        "\n  publish:\n",
-        "    continue-on-error: true\n\n  publish:\n",
-        1,
-    );
+    // steps: の後ろ（各ジョブの範囲の終端。後ろに別のジョブがあっても同じ位置）。
+    let verify_after = insert_at_job_end(&src, "verify", "    continue-on-error: true\n");
     assert_ne!(src, verify_after);
     assert!(check_all(&verify_after).is_err(), "verify 後ろ");
-    let publish_after = format!("{src}    continue-on-error: true\n");
+    let publish_after = insert_at_job_end(&src, "publish", "    continue-on-error: true\n");
+    assert_ne!(src, publish_after);
     assert!(check_all(&publish_after).is_err(), "publish 後ろ");
     // 引用符付き・解釈不能な表記、steps: の前も拒否する。
     for line in ["\"continue-on-error\": true", "? x"] {
-        let m = format!("{src}    {line}\n");
+        let m = insert_at_job_end(&src, "publish", &format!("    {line}\n"));
         assert!(check_all(&m).is_err(), "publish 後ろ `{line}`");
     }
     let before = replace_last(
@@ -1964,9 +1961,15 @@ fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
     assert!(check_publish_pinned_uses(&m).is_err());
 }
 
-/// 末尾（publish の後ろ）へ、空行を挟んでジョブ断片を足す。
-fn append_job(src: &str, frag: &str) -> String {
-    format!("{}\n\n{frag}", src.trim_end())
+/// `job_range` で求めたジョブ `name` の範囲の終端へ断片（末尾改行つき）を差し込む。断片は
+/// ジョブの最後の実行行の直後に入り、終端直前の空行は断片の後ろへ残る（範囲の終端直前が空行で
+/// も、ファイル末尾でなくジョブの後ろに別のジョブがあっても同じ位置になる）。ジョブ直下のキー・
+/// ステップ・次のジョブ見出し・終端の行の差し込みに使う。
+fn insert_at_job_end(src: &str, name: &str, frag: &str) -> String {
+    let (_, end) = job_range(src, name).expect("差し込み先のジョブの範囲");
+    let head = src[..end].trim_end();
+    let tail = &src[head.len()..];
+    format!("{head}\n{frag}{}", tail.strip_prefix('\n').unwrap_or(tail))
 }
 
 #[test]
@@ -2048,7 +2051,7 @@ fn later_job_is_excluded_from_publish_range() {
         .into_iter()
         .chain(range_only_jobs("later"))
     {
-        let m = append_job(&src, &frag);
+        let m = insert_at_job_end(&src, "publish", &frag);
         assert_ne!(m, src, "{label}");
         if let Err(e) = check_all(&m) {
             panic!("{label}: {e}");
@@ -2097,7 +2100,7 @@ fn later_job_secrets_and_token_references_are_rejected_with_reason() {
             "publish ジョブ以外に `secrets` がある",
         ),
     ] {
-        let m = append_job(&src, &frag);
+        let m = insert_at_job_end(&src, "publish", &frag);
         let err = check_all(&m).expect_err(label);
         assert!(err.contains(reason), "{label}: 別の理由で拒否された: {err}");
     }
@@ -2135,7 +2138,11 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
         ("引用符が閉じない値", "  later: y\"\n"),
         ("コロンの直後に値", "  later:y\"\n"),
     ] {
-        let m = append_job(&src, &format!("{line}    runs-on: ubuntu-latest\n"));
+        let m = insert_at_job_end(
+            &src,
+            "publish",
+            &format!("{line}    runs-on: ubuntu-latest\n"),
+        );
         let errs = [
             job_range(&m, "publish").expect_err("job_range"),
             jobs(&m).expect_err("jobs"),
@@ -2179,9 +2186,9 @@ fn comment_lines_in_publish_are_rejected_but_comments_between_jobs_are_outside()
         for (label, m) in [
             (
                 "後続ジョブの前",
-                append_job(&src, &format!("{comment}{later}")),
+                insert_at_job_end(&src, "publish", &format!("{comment}{later}")),
             ),
-            ("本文末", append_job(&src, comment)),
+            ("本文末", insert_at_job_end(&src, "publish", comment)),
         ] {
             if let Err(e) = check_all(&m) {
                 panic!("{label} {comment:?}: {e}");
@@ -2204,8 +2211,8 @@ fn comment_lines_in_publish_are_rejected_but_comments_between_jobs_are_outside()
         ),
     ] {
         for m in [
-            append_job(&src, &format!("{comment}{later}")),
-            append_job(&src, comment),
+            insert_at_job_end(&src, "publish", &format!("{comment}{later}")),
+            insert_at_job_end(&src, "publish", comment),
         ] {
             let e = check_all(&m).expect_err(comment);
             assert!(e.contains(reason), "{comment:?}: {e}");
@@ -2220,8 +2227,8 @@ fn faked_heading_in_multiline_scalar_is_rejected_for_verify_and_publish() {
     // 続くため正規の見出しにならず、範囲が縮んで後続の `continue-on-error` が外側へ
     // 逃げることなく Err になる。
     let frag = "      - name: \"x\n  later: y\"\n    continue-on-error: true\n";
-    let in_verify = src.replacen("\n\n  publish:\n", &format!("\n{frag}\n  publish:\n"), 1);
-    let in_publish = append_job(&src, frag);
+    let in_verify = insert_at_job_end(&src, "verify", frag);
+    let in_publish = insert_at_job_end(&src, "publish", frag);
     assert_ne!(in_verify, src);
     for e in [
         job_range(&in_verify, "verify").expect_err("verify"),
@@ -2272,13 +2279,6 @@ fn job_heading_line_itself_must_be_exact() {
     }
 }
 
-/// verify と publish の間へ、空行を挟んでジョブ断片（末尾改行つき）を足す。
-fn insert_job_before_publish(src: &str, frag: &str) -> String {
-    let at = "\n  publish:\n";
-    assert!(src.contains(at));
-    src.replacen(at, &format!("\n{frag}\n  publish:\n"), 1)
-}
-
 #[test]
 fn middle_job_is_excluded_from_verify_range() {
     let src = read_release_workflow();
@@ -2288,7 +2288,7 @@ fn middle_job_is_excluded_from_verify_range() {
         .into_iter()
         .chain(range_only_jobs("middle"))
     {
-        let m = insert_job_before_publish(&src, &frag);
+        let m = insert_at_job_end(&src, "verify", &frag);
         assert_ne!(m, src, "{label}");
         if let Err(e) = check_all(&m) {
             panic!("{label}: {e}");
@@ -2338,7 +2338,7 @@ fn middle_job_secrets_and_token_references_are_rejected_with_reason() {
             "publish ジョブ以外に `secrets` がある",
         ),
     ] {
-        let m = insert_job_before_publish(&src, &frag);
+        let m = insert_at_job_end(&src, "verify", &frag);
         let err = check_all(&m).expect_err(label);
         assert!(err.contains(reason), "{label}: 別の理由で拒否された: {err}");
     }
@@ -2349,7 +2349,7 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
     let src = read_release_workflow();
     // 見出しの欠落・重複。
     let missing = src.replacen("\n  verify:", "\n  verify-renamed:", 1);
-    let dup = insert_job_before_publish(&src, "  verify:\n    runs-on: ubuntu-latest\n");
+    let dup = insert_at_job_end(&src, "verify", "  verify:\n    runs-on: ubuntu-latest\n");
     for (m, want) in [(&missing, "（0 件）"), (&dup, "（2 件）")] {
         for e in [
             job_range(m, "verify").expect_err("job_range"),
@@ -2369,7 +2369,11 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
         ("値の付く見出し", "  middle: *x\n"),
         ("引用符が閉じない値", "  middle: y\"\n"),
     ] {
-        let m = insert_job_before_publish(&src, &format!("{line}    runs-on: ubuntu-latest\n"));
+        let m = insert_at_job_end(
+            &src,
+            "verify",
+            &format!("{line}    runs-on: ubuntu-latest\n"),
+        );
         for e in [
             job_range(&m, "verify").expect_err("job_range"),
             jobs(&m).expect_err("jobs"),
@@ -2398,10 +2402,10 @@ fn comment_lines_do_not_hide_verify_job_level_keys() {
     // verify の末尾へジョブ直下の continue-on-error を足す。直前のコメント行（カラム 0・
     // インデント 2）で範囲が縮んで検査から漏れることはない（コメント除去後に範囲を決める）。
     for comment in ["", "# c\n", "  # c\n"] {
-        let m = src.replacen(
-            "\n\n  publish:\n",
-            &format!("\n{comment}    continue-on-error: true\n\n  publish:\n"),
-            1,
+        let m = insert_at_job_end(
+            &src,
+            "verify",
+            &format!("{comment}    continue-on-error: true\n"),
         );
         assert_ne!(m, src);
         let e = check_all(&m).expect_err(comment);
