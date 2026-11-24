@@ -142,6 +142,20 @@ fn check_contract(src: &str) -> Result<(), String> {
         lines_where(src, |l| l.contains("RELEASE_VERSION")),
         &EXPECTED_RELEASE_VERSION_LINES,
     )?;
+    // 検証失敗後のステップは既定の success() により動かない。これを覆す書き方（状態関数と
+    // continue-on-error）を含む行が、表記によらずファイル全体に 1 件も無いことを確認する。
+    let overrides = |l: &str| {
+        let l: String = lower(l).split_whitespace().collect();
+        ["always(", "failure(", "cancelled(", "success("]
+            .iter()
+            .any(|f| l.contains(f))
+            || l.contains("continue-on-error")
+    };
+    check_list(
+        "状態関数・continue-on-error",
+        lines_where(src, overrides),
+        &[],
+    )?;
     let n = src.matches(&expected_guard_step()).count();
     if n != 1 {
         return Err(format!(
@@ -291,6 +305,19 @@ fn mutation_using_version_in_publish_requires_list_update() {
         "          cargo publish -p \"${RELEASE_CRATE}\" --locked",
         "          echo \"${RELEASE_VERSION}\"\n          cargo publish -p \"${RELEASE_CRATE}\" --locked",
     );
+}
+
+#[test]
+fn mutation_running_later_steps_after_failure_is_rejected() {
+    let next = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
+    for key in [
+        "        if: ${{ always() }}\n",
+        "        if: ${{ !cancelled() }}\n",
+        "        if: failure ()\n",
+        "        if: ${{ !success() }}\n",
+    ] {
+        assert_rejected(next, &format!("{next}{key}"));
+    }
 }
 
 #[test]
