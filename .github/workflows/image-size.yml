@@ -136,7 +136,7 @@ jobs:
 
       - name: Setup Rust toolchain
         if: steps.changes.outputs.relevant == 'true'
-        # deps-check.yml と同一の理由・同一 SHA 固定（本ジョブ末尾の
+        # deps-check.yml と同一の理由・同一の `@latest` 参照（本ジョブ末尾の
         # `cargo run -p xtask -- check-image-size` に必要）。ホステッドランナーは
         # ジョブごとに初期化されたクリーン VM のため、毎回導入する。
         # Fandhe-AI/actions/rust-toolchain-setup（イシュー #1273 で

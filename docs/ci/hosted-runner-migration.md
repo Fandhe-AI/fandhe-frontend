@@ -50,8 +50,9 @@
 | `fw-new-windows-verify.yml` | 1 ジョブ（`[self-hosted, Windows]`） | Windows 固有。本文書の Phase 3（`windows-latest`）は概要のみ扱う（§4.3） |
 
 **その後（2026-08-17、`update-external.yml` の wrapper 化）**: `update-external.yml` は
-上流 `Fandhe-AI/actions` の reusable workflow を SHA 固定で呼ぶ wrapper へ
-移行し、ローカルのジョブ構成は `update-external` の 1 ジョブになった。上表の
+上流 `Fandhe-AI/actions` の reusable workflow を呼ぶ wrapper へ
+移行し（当時は SHA 固定。2026-08-18 のオーナー判断で `@latest` 参照へ変更、
+#1360・AGENTS.md）、ローカルのジョブ構成は `update-external` の 1 ジョブになった。上表の
 該当行（`update-external.yml` | 2 ジョブ）は 2026-08-07 時点の歴史的記録として
 保持する。
 
@@ -87,8 +88,10 @@ fail-open 前提（§3.4）の裏付けとして常に成立していなけれ�
 - 既存ワークフローは GitHub 公式 action（`actions/checkout`・`actions/setup-node`・
   `actions/upload-pages-artifact`・`actions/deploy-pages`）およびサードパーティ
   action（`dtolnay/rust-toolchain`・`Fandhe-AI/actions/*`）を**フルコミット
-  SHA ピン**で採用している。`actions/cache` はこの確立済みパターン（GitHub
-  公式・SHA ピン）の範囲内であり、新規の信頼境界を持ち込まない。
+  SHA ピン**で採用していた（当時の記録。`Fandhe-AI/actions/*` は現在 `@latest`
+  参照で、SHA 固定は第三者 action のみ。#1360・AGENTS.md）。`actions/cache`
+  はこの確立済みパターン（GitHub 公式・SHA ピン）の範囲内であり、新規の
+  信頼境界を持ち込まない。
 - ツールバイナリ（wasm-bindgen-cli / wasm-pack / cargo-deny / Chrome for
   Testing）の導入は `cargo install` によるソースからの任意最新版コンパイルを
   避け、「バージョン固定 + SHA256 チェックサム検証済みプリビルトバイナリ」
@@ -217,7 +220,7 @@ jq・node・Chrome（+ chromedriver）が標準搭載されている。本リポ
 | ツール | 現行パターン | 移行後の扱い |
 |--------|-------------|-------------|
 | Rust toolchain | `dtolnay/rust-toolchain`（SHA ピン） → イシュー #1273 で `Fandhe-AI/actions/rust-toolchain-setup` へ置換済み。現行の参照は `@latest`（AGENTS.md）で、`release.yml` の `publish` ジョブ（`CARGO_REGISTRY_TOKEN` を扱う）だけは #3925 で共通 action を外し runner の rustup を直接呼ぶ | 不変。ubuntu-latest にも Rust は入っているが、バージョン決定性のため明示セットアップを維持する。置換先はリポジトリ直下の `rust-toolchain.toml`（`channel = "stable"`）を単一真実源として `rustup show` で同期する設計であり、`toolchain` input は持たない |
-| wasm-bindgen-cli | pinned + SHA256 検証 + `$HOME/.local/share` atomic install | **イシュー #1274 で `Fandhe-AI/actions/wasm-tool-install`（full commit SHA ピン）へ置換済み**。バージョン固定 + SHA256 検証 + atomic install の実装は同 action へ共通化し、pin の正は `ci.yml` 冒頭のワークフローレベル `env` ブロックへ単一宣言点化した。`crates/dist-server/build.rs` のネスト WASM ビルドが要求するバージョンと一致させる契約（`crates/xtask/tests/wasm_bindgen_version_sync.rs`）は不変（同テストは ci.yml の YAML mapping 形式・Dockerfile の shell 代入形式の両方を抽出し、`with:` へのリテラル直書きも fail-closed に検知する） |
+| wasm-bindgen-cli | pinned + SHA256 検証 + `$HOME/.local/share` atomic install | **イシュー #1274 で `Fandhe-AI/actions/wasm-tool-install` へ置換済み**（当時は full commit SHA ピン。現行は `@latest`、#1360・AGENTS.md）。バージョン固定 + SHA256 検証 + atomic install の実装は同 action へ共通化し、pin の正は `ci.yml` 冒頭のワークフローレベル `env` ブロックへ単一宣言点化した。`crates/dist-server/build.rs` のネスト WASM ビルドが要求するバージョンと一致させる契約（`crates/xtask/tests/wasm_bindgen_version_sync.rs`）は不変（同テストは ci.yml の YAML mapping 形式・Dockerfile の shell 代入形式の両方を抽出し、`with:` へのリテラル直書きも fail-closed に検知する） |
 | wasm-pack | pinned + SHA256 検証 + atomic install | イシュー #1274 で wasm-bindgen-cli と同様に `Fandhe-AI/actions/wasm-tool-install` へ置換済み。`Dockerfile` 側は本置換の対象外（Docker ビルド内では composite action を使えないため）で不変 |
 | Chrome for Testing + chromedriver | pinned + SHA256 検証（`browser-test`/`perf-harness`/`xss-wasm-test`） | **判断: pinned install を維持する**（プリインストール版へ切替えない）。バージョン決定性（chromedriver とのプロトコル一致）を優先し、ubuntu-latest の週次更新される Chrome に依存すると再現性が失われるため |
 | cargo-deny / clippy component / wasm32 target | `tools/ci/ensure-gate-tools.sh`（バージョン固定 + SHA256 検証の正はこのスクリプト） | 不変。self-hosted の「常設が保証されない」前提で書かれていたが、ホステッドでは**毎ジョブ導入が主経路になる**（`.claude/rules/ci.md` に明記済みの方針を踏襲） |
@@ -739,7 +742,8 @@ fail-closed 存在チェック（`cargo`/`git`）はイメージ仕様変更時�
 ## 7. セキュリティ考慮事項（OWASP Top 10 観点）
 
 - **A06 脆弱で古いコンポーネント / サプライチェーン**（本設計の中心）:
-  外部 action はフルコミット SHA ピンのみ許容する（既存パターンを継続）。
+  外部 action はフルコミット SHA ピンのみ許容する（既存パターンを継続。当時は
+  `Fandhe-AI/actions/*` も対象だったが、現行は第三者 action のみ、#1360・AGENTS.md）。
   ツールバイナリは「バージョン固定 + SHA256 検証 + 公式配布元」パターン
   （イシュー #314）を移行後も変更せず、`actions/cache` 経由でこの検証を
   バイパスする経路を作らない（§3.4）。`cargo install` による任意最新版
