@@ -225,6 +225,28 @@ fn check_all(src: &str) -> Result<(), String> {
         return Err(format!("トップレベルキーが許可外: {top:?}"));
     }
 
+    // push は branches: [main] のみ（+ paths）。ブランチ追加・削除や
+    // branches-ignore / tags の追加を拒否する。
+    let push: Vec<(String, String)> = body
+        .lines()
+        .skip_while(|l| *l != "on:")
+        .skip(1)
+        .take_while(|l| indent_of(l) > 0)
+        .skip_while(|l| l.trim_end() != "  push:")
+        .skip(1)
+        .take_while(|l| indent_of(l) > 2)
+        .filter(|l| indent_of(l) == 4)
+        .filter_map(split_kv)
+        .collect();
+    let push_keys: Vec<&str> = push.iter().map(|(k, _)| k.as_str()).collect();
+    if push_keys != ["branches", "paths"] {
+        return Err(format!("push のキーが許可外: {push_keys:?}"));
+    }
+    let branches = key_value(&push, "branches").unwrap_or_default();
+    if branches.split(" #").next().unwrap_or("").trim() != "[main]" {
+        return Err(format!("push.branches は [main] のみ: {branches}"));
+    }
+
     // concurrency: main 以外を別グループにし、main 同士の直列性（中断しない）を保つ。
     let conc: Vec<(String, String)> = body
         .lines()
@@ -234,8 +256,8 @@ fn check_all(src: &str) -> Result<(), String> {
         .filter_map(split_kv)
         .collect();
     let group = key_value(&conc, "group").ok_or("concurrency.group が無い")?;
-    if !(group.starts_with("docs-site-pages-") && group.contains("${{ github.ref }}")) {
-        return Err(format!("group は ref を含む必要がある: {group}"));
+    if group != "docs-site-pages-${{ github.ref }}" {
+        return Err(format!("group が期待値と完全一致しない: {group}"));
     }
     // 行末コメント（` # ...`）は値から除く。
     let cancel = key_value(&conc, "cancel-in-progress")
@@ -340,8 +362,45 @@ fn check_all(src: &str) -> Result<(), String> {
     if !script.lines().any(|l| l.trim() == "exit 1") {
         return Err("exit 1 が無い".into());
     }
-    check_behavior(&script)
+    check_behavior(&script)?;
+
+    // ガード全体（`- name:` から次のステップ直前まで、コメント・空行を除く）の完全一致。
+    let actual = guard_text(&body)?;
+    if actual != EXPECTED_GUARD {
+        return Err(format!("ガードが期待値と完全一致しない:\n{actual}"));
+    }
+    Ok(())
 }
+
+/// ガードステップ本文（コメント除去済み `body` から、コメント行・空行を除いて抽出）。
+fn guard_text(body: &str) -> Result<String, String> {
+    let mut lines = body.lines();
+    let head = lines
+        .by_ref()
+        .find(|l| l.starts_with("      - name: \"guard: main 以外"))
+        .ok_or("ガードの見出しが無い")?;
+    let mut out = vec![head];
+    for l in lines {
+        if indent_of(l) <= 6 && !l.trim().is_empty() {
+            break;
+        }
+        if !l.trim().is_empty() {
+            out.push(l);
+        }
+    }
+    Ok(out.join("\n"))
+}
+
+const EXPECTED_GUARD: &str = r#"      - name: "guard: main 以外からの実行を build 前に拒否（イシュー #3927）"
+        shell: bash
+        env:
+          DOCS_SITE_RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${DOCS_SITE_RUN_REF}" != "refs/heads/main" ]; then
+            echo "::error::docs-site must run from refs/heads/main only."
+            exit 1
+          fi"#;
 
 #[test]
 fn real_workflow_satisfies_contract() {
@@ -549,4 +608,46 @@ fn mutation_workflow_level_keys_are_rejected() {
     ] {
         assert_rejected(anchor, &format!("{anchor}{extra}"));
     }
+}
+
+#[test]
+fn mutation_concurrency_exact_and_push_branches_are_rejected() {
+    assert_rejected(
+        "group: docs-site-pages-${{ github.ref }}",
+        "group: docs-site-pages-${{ github.ref }}-${{ github.run_id }}",
+    );
+    assert_rejected(
+        "cancel-in-progress: false",
+        "cancel-in-progress: false && true",
+    );
+    // push.branches の削除・追加と、branches-ignore / tags の追加。
+    assert_rejected("    branches: [main]\n", "");
+    assert_rejected("branches: [main]", "branches: [main, dev]");
+    assert_rejected("branches: [main]", "branches: ['**']");
+    assert_rejected("    branches: [main]\n", "    branches-ignore: [main]\n");
+    assert_rejected(
+        "    branches: [main]\n",
+        "    branches: [main]\n    tags: ['v*']\n",
+    );
+    assert_rejected(
+        "    branches: [main]\n",
+        "    branches: [main]\n    tags-ignore: ['v*']\n",
+    );
+}
+
+#[test]
+fn mutation_guard_whitespace_loopholes_are_rejected() {
+    // 空白付きキー・余分なキー・余分な行は完全一致で拒否される。
+    let anchor = "        shell: bash\n        env:";
+    for extra in [
+        "        if : false\n",
+        "        continue-on-error : true\n",
+        "        working-directory: /tmp\n",
+    ] {
+        assert_rejected(anchor, &format!("{extra}{anchor}"));
+    }
+    assert_rejected(
+        "          fi\n\n      - name: Checkout",
+        "          fi\n          true\n\n      - name: Checkout",
+    );
 }

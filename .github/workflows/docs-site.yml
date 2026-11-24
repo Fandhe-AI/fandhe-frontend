@@ -46,8 +46,9 @@ permissions:
   contents: read # workflow レベルは read のみ（最小権限、A01/A05 対策）
 
 concurrency:
-  # ref を含めて main 以外の dispatch を別グループにする。固定値だと、ガードで
-  # 落ちる前に待機中の main の run を押し出し得る（待機は最新 1 件のみ、#3927）。
+  # ref を含めて main 以外の dispatch を別グループにする（大文字小文字だけが
+  # 違う ref は同一グループになる）。固定値だと、ガードで落ちる前に待機中の
+  # main の run を押し出し得る（待機は最新 1 件のみ、#3927）。
   # main 同士は同一グループのまま直列に処理される。
   group: docs-site-pages-${{ github.ref }}
   cancel-in-progress: false # Pages デプロイ中断による中途半端な公開状態を避ける
