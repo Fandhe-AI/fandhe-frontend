@@ -3,8 +3,9 @@
 //! 旧検証は `echo | grep -Eq` の行単位判定で、semver の行を含む複数行の値
 //! （例: `0.1.0\n::notice::x`）を通し、失敗時は生の入力を `::error::` 行へ展開した。
 //! 「悪い書き方を探す」走査は迂回が尽きないため、閉世界の照合に固定する。
-//! (1) release.yml の生テキスト（コメントも剥がさない）で `inputs`・`github.event`・
+//! (1) release.yml の生テキスト（コメントも剥がさない）で `inputs`・`needs`・
 //! `RELEASE_VERSION` を含む行の全件を、下の期待リストと順序・個数とも完全一致で照合する。
+//! あわせて、空白を除いた全文に `FORBIDDEN_TERMS` が 1 件も無いことを確認する。
 //! (2) 検証ステップ全文（コメント込み）が生テキストにちょうど 1 回ある。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
 //!
@@ -37,8 +38,19 @@ const EXPECTED_INPUTS_LINES: [&str; 16] = [
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
 ];
 
-/// `github.event`（大文字小文字不問）を含む行の期待リスト。別経路（`toJSON(github.event)` 等）を閉じる。
-const EXPECTED_GITHUB_EVENT_LINES: [&str; 0] = [];
+/// 全文から空白・改行を除いて小文字化した文字列に含まれてはならない語（式を複数行に分けても
+/// 検出する）。前 3 件は `inputs` を使わない入力の参照経路、残りは検証の失敗後に後続のステップ・
+/// ジョブを動かす書き方（既定の `success()` を覆す状態関数と `continue-on-error`）。
+const FORBIDDEN_TERMS: [&str; 8] = [
+    "github.event",
+    "github[",
+    "tojson(",
+    "always(",
+    "failure(",
+    "cancelled(",
+    "success(",
+    "continue-on-error",
+];
 
 /// `RELEASE_VERSION` を含む行の期待リスト。両ジョブの env 定義・検証・検証後の使用・コメントを含む。
 /// 順序により、検証ステップより前に使用箇所が増えた場合も拒否される。
@@ -124,7 +136,7 @@ fn check_list(label: &str, actual: Vec<String>, expected: &[&str]) -> Result<(),
     Ok(())
 }
 
-/// 閉世界の照合（リスト 3 件 + 検証ステップ全文がちょうど 1 回）。
+/// 閉世界の照合（リスト 3 件 + 禁止語なし + 検証ステップ全文がちょうど 1 回）。
 fn check_contract(src: &str) -> Result<(), String> {
     let lower = |l: &str| l.to_lowercase();
     check_list(
@@ -133,29 +145,19 @@ fn check_contract(src: &str) -> Result<(), String> {
         &EXPECTED_INPUTS_LINES,
     )?;
     check_list(
-        "github.event",
-        lines_where(src, |l| lower(l).contains("github.event")),
-        &EXPECTED_GITHUB_EVENT_LINES,
-    )?;
-    check_list(
         "RELEASE_VERSION",
         lines_where(src, |l| l.contains("RELEASE_VERSION")),
         &EXPECTED_RELEASE_VERSION_LINES,
     )?;
-    // 検証失敗後のステップは既定の success() により動かない。これを覆す書き方（状態関数と
-    // continue-on-error）を含む行が、表記によらずファイル全体に 1 件も無いことを確認する。
-    let overrides = |l: &str| {
-        let l: String = lower(l).split_whitespace().collect();
-        ["always(", "failure(", "cancelled(", "success("]
-            .iter()
-            .any(|f| l.contains(f))
-            || l.contains("continue-on-error")
-    };
     check_list(
-        "状態関数・continue-on-error",
-        lines_where(src, overrides),
-        &[],
+        "needs",
+        lines_where(src, |l| lower(l).contains("needs")),
+        &["needs: verify"],
     )?;
+    let compact: String = lower(src).split_whitespace().collect();
+    if let Some(t) = FORBIDDEN_TERMS.iter().find(|t| compact.contains(**t)) {
+        return Err(format!("禁止語 `{t}` が release.yml にある"));
+    }
     let n = src.matches(&expected_guard_step()).count();
     if n != 1 {
         return Err(format!(
@@ -282,6 +284,7 @@ fn mutation_expression_split_across_lines_is_rejected() {
 #[test]
 fn mutation_other_context_routes_are_rejected() {
     assert_rejected("${{ inputs.mode }}", "${{ toJSON(github.event) }}");
+    assert_rejected("${{ inputs.mode }}", "${{ github['event'] }}");
     assert_rejected(
         "${{ inputs.crate }}",
         "${{ fromJSON('{\"v\":1}').v }} ${{ INPUTS.version }}",
@@ -308,12 +311,18 @@ fn mutation_using_version_in_publish_requires_list_update() {
 }
 
 #[test]
+fn mutation_removing_publish_needs_is_rejected() {
+    assert_rejected("    needs: verify\n", "");
+}
+
+#[test]
 fn mutation_running_later_steps_after_failure_is_rejected() {
     let next = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
     for key in [
         "        if: ${{ always() }}\n",
         "        if: ${{ !cancelled() }}\n",
         "        if: failure ()\n",
+        "        if: >-\n          always\n          ()\n",
         "        if: ${{ !success() }}\n",
     ] {
         assert_rejected(next, &format!("{next}{key}"));
