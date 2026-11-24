@@ -896,13 +896,22 @@ mod tests {
     #[test]
     fn twitter_site_and_image_alt_values_are_escaped() {
         let evil = r#""><script>alert(1)</script>"#;
+        let escaped = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;";
+        // 別タグの実体参照で合格しないよう、タグごとに `content` 全体を照合する。
         let h = html(&with_image().twitter_site(evil).image_alt(evil));
         assert!(!h.contains("<script"));
-        assert!(h.contains("&lt;script&gt;"));
-        assert!(h.contains("&quot;"));
+        for key in [
+            r#"name="twitter:site""#,
+            r#"property="og:image:alt""#,
+            r#"name="twitter:image:alt""#,
+        ] {
+            let tag = format!(r#"<meta {key} content="{escaped}">"#);
+            assert!(h.contains(&tag), "{tag} が無い: {h}");
+        }
         let h = html(&with_image().twitter_site_id(evil));
         assert!(!h.contains("<script"));
-        assert!(h.contains(r#"name="twitter:site:id" content="&quot;&gt;&lt;script&gt;"#));
+        let tag = format!(r#"<meta name="twitter:site:id" content="{escaped}">"#);
+        assert!(h.contains(&tag), "{tag} が無い: {h}");
     }
 
     #[test]
