@@ -4,7 +4,7 @@
 
 - 対象は `.github/workflows/docs-site.yml` です。`build` ジョブが docs サイトを生成し、`deploy` ジョブが `Fandhe-AI/actions` の `pages-deploy.yml` で GitHub Pages へ配信します。
 - Pages の Source は `GitHub Actions`（`build_type: workflow`）です。
-- 同時実行は `concurrency.group`（保護ブランチの `main` は固定の `docs-site-pages-main`、それ以外は ref ごとの別グループ。`ref_protected` が false になっても `main` 同士は同じグループ）、`cancel-in-progress: false` です。実行中の配信は中断されず、待機できる run は最新の 1 件だけです。
+- 同時実行は `concurrency.group: docs-site-pages-${{ github.ref_protected }}-${{ github.ref }}`（保護状態と ref ごとの別グループ。`main` は `docs-site-pages-true-refs/heads/main`、`Main` のような未保護の ref は別グループです。残る例外は大文字小文字だけが違い保護状態も同じ ref で、現在の ruleset は `main` だけを保護しています）、`cancel-in-progress: false` です。実行中の配信は中断されず、待機できる run は最新の 1 件だけです。
 - `Fandhe-AI/actions` の #226 で Pages 成果物名が run と attempt ごとに一意になり、再実行しても成果物名の重複では失敗しなくなりました。
 
 以降のコマンドは同じシェルで実行します。

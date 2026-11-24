@@ -58,12 +58,12 @@ const EXPECTED_BUILD_HEAD: &str = r#"  build:
 "#;
 
 const EXPECTED_CONCURRENCY: &str = r#"concurrency:
-  # main（保護ブランチ）は固定グループ、それ以外は ref 別にして、main 以外の
-  # dispatch が待機中の main の run を押し出さないようにする（#3927）。
-  # `==` は大文字小文字を区別しないため使わず、`Main` 等の未保護 ref は
-  # main と衝突しない。ref_protected が false になっても main 同士は
-  # 同じグループのままで、直列性は保たれる。
-  group: ${{ github.ref_protected && 'docs-site-pages-main' || format('docs-site-pages-{0}', github.ref) }}
+  # 保護状態と ref をグループへ含め、main 以外の dispatch が待機中の main の
+  # run を押し出さないようにする（#3927）。`Main` 等の未保護 ref は
+  # `...-false-refs/heads/Main` となり main（`...-true-refs/heads/main`）と別グループ。
+  # 残る例外は、大文字小文字だけが違い保護状態も同じ ref のみ（現在の ruleset は
+  # main だけを保護している）。main 同士は同じグループで直列に処理される。
+  group: docs-site-pages-${{ github.ref_protected }}-${{ github.ref }}
   cancel-in-progress: false # Pages デプロイ中断による中途半端な公開状態を避ける
   # （他ワークフローの cancel-in-progress: true とは意図的に異なる設定）"#;
 
@@ -221,7 +221,7 @@ fn mutations_are_rejected() {
     );
     // concurrency を ref のみのグループへ戻す。
     assert_rejected(
-        "group: ${{ github.ref_protected && 'docs-site-pages-main' || format('docs-site-pages-{0}', github.ref) }}",
+        "group: docs-site-pages-${{ github.ref_protected }}-${{ github.ref }}",
         "group: docs-site-pages-${{ github.ref }}",
     );
     // needs の削除。
