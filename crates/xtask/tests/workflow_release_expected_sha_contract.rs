@@ -20,9 +20,10 @@
 //! publish ジョブ内に限ること。`run:` 内のコード（`curl` 等）・`container` / `services`・
 //! SHA 固定 action の内部の可変参照は対象外（検査・禁止は追加しない）。
 //!
-//! ジョブの範囲は `job_range` が一律に決める（`jobs()` の publish、`check_publish_pinned_uses`、
-//! `check_token_secret_only_in_publish`）。範囲は見出しから次のジョブ見出しの直前までで、
-//! 後続ジョブの `continue-on-error` や `uses:` は publish の違反にならない。一方、後続ジョブの
+//! ジョブの範囲は `job_range` が一律に決める（`jobs()` の verify / publish、
+//! `check_publish_pinned_uses`、`check_token_secret_only_in_publish`）。範囲は見出しから次の
+//! ジョブ見出しの直前までで、verify と publish の間や publish の後ろのジョブの
+//! `continue-on-error` や `uses:` はどちらの違反にもならない。一方、それらのジョブの
 //! `secrets` / `CARGO_REGISTRY_TOKEN` の参照は publish 以外として拒否する。見出しの欠落・重複や
 //! 正規でない終端の行は範囲が曖昧になるため Err にする。
 //!
@@ -56,20 +57,19 @@ fn strip_comments(s: &str) -> String {
 
 /// `jobs:` 直下の `verify` / `publish` ジョブ本文をコメント除去後に返す。
 ///
-/// publish は `job_range` が決める範囲（次のジョブ見出しの直前まで）で、後続ジョブを含めない。
-/// verify は publish の見出しの直前までを返す（間にジョブがあるとそれも含む。#3933 で見直す）。
-/// 本文は先頭に `\n` を含み、`\n    steps:` の検索と整合する。
+/// どちらも `job_range` が決める範囲（自身の見出しから次のジョブ見出しの直前まで）で、
+/// verify と publish の間・publish の後ろのジョブを含めない。verify は publish より前にあり、
+/// 範囲が重ならないことも確認する。本文は先頭に `\n` を含み、`\n    steps:` の検索と整合する。
 fn jobs(contents: &str) -> Result<(String, String), String> {
     let body = strip_comments(contents);
-    let verify_at = body.find("\n  verify:").ok_or("verify ジョブが無い")?;
+    let (verify_start, verify_end) = job_range(&body, "verify")?;
     let (publish_start, publish_end) = job_range(&body, "publish")?;
-    let publish_at = publish_start - 1;
-    if verify_at >= publish_at {
-        return Err("verify は publish より前にある必要がある".into());
+    if verify_start >= publish_start || verify_end > publish_start {
+        return Err("verify は publish より前にあり、範囲が重ならない必要がある".into());
     }
     Ok((
-        body[verify_at..publish_at].to_string(),
-        body[publish_at..publish_end].to_string(),
+        body[verify_start - 1..verify_end].to_string(),
+        body[publish_start - 1..publish_end].to_string(),
     ))
 }
 
@@ -2071,4 +2071,155 @@ fn comment_lines_cannot_shrink_publish_range_on_raw_text() {
     // インデント 4 以上のコメントは publish の内側で、範囲を縮めない。
     let m = replace_last(&src, anchor, &format!("    # c\n{anchor}"));
     assert!(check_token_secret_only_in_publish(&m).is_ok());
+}
+
+/// verify と publish の間へ、空行を挟んでジョブ断片（末尾改行つき）を足す。
+fn insert_job_before_publish(src: &str, frag: &str) -> String {
+    let at = "\n  publish:\n";
+    assert!(src.contains(at));
+    src.replacen(at, &format!("\n{frag}\n  publish:\n"), 1)
+}
+
+#[test]
+fn middle_job_continue_on_error_and_mutable_uses_do_not_fail_check_all() {
+    let src = read_release_workflow();
+    let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    for (label, frag) in [
+        (
+            "ジョブ直下の continue-on-error",
+            "  middle:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: echo hi\n",
+        ),
+        (
+            "ステップの @latest と continue-on-error",
+            "  middle:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        continue-on-error: true\n",
+        ),
+        (
+            "ジョブ直下の reusable workflow @latest",
+            "  middle:\n    uses: o/r/.github/workflows/x.yml@latest\n    continue-on-error: true\n",
+        ),
+        (
+            "guard でない先頭ステップと状態関数の if",
+            "  middle:\n    runs-on: ubuntu-latest\n    steps:\n      - name: x\n        if: ${{ always() }}\n        run: echo hi\n",
+        ),
+    ] {
+        let m = insert_job_before_publish(&src, frag);
+        assert_ne!(m, src, "{label}");
+        if let Err(e) = check_all(&m) {
+            panic!("{label}: {e}");
+        }
+        // 間のジョブは verify にも publish にも入らず、本文は実ファイルと同じ。
+        let (verify, publish) = jobs(&m).expect(label);
+        assert!(!verify.contains("middle:"), "{label}");
+        assert!(!publish.contains("middle:"), "{label}");
+        assert_eq!(verify.trim_end(), base_verify.trim_end(), "{label}");
+        assert_eq!(publish, base_publish, "{label}");
+        assert!(check_job_level_keys("verify", &verify).is_ok(), "{label}");
+    }
+}
+
+#[test]
+fn middle_job_secrets_and_token_references_are_rejected_with_reason() {
+    let src = read_release_workflow();
+    let steps = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n";
+    let secret_step = |expr: &str| format!("  middle:\n{steps}        env:\n          V: {expr}\n");
+    let job_env = "  middle:\n    runs-on: ubuntu-latest\n    env:\n      CARGO_REGISTRY_TOKEN: x\n    steps:\n      - run: echo hi\n".to_string();
+    let step_env = format!("  middle:\n{steps}        env:\n          CARGO_REGISTRY_TOKEN: x\n");
+    for (label, frag, reason) in [
+        (
+            "ジョブ直下の env",
+            job_env,
+            "`CARGO_REGISTRY_TOKEN` がワークフロー直下またはジョブ直下にある",
+        ),
+        (
+            "ステップ env のトークン定義",
+            step_env,
+            "publish ジョブ以外に `cargo_registry_token` がある",
+        ),
+        (
+            "secrets: inherit",
+            "  middle:\n    uses: o/r/.github/workflows/x.yml@v1\n    secrets: inherit\n"
+                .to_string(),
+            "publish ジョブ以外に `secrets` がある",
+        ),
+        (
+            "secrets[...]",
+            secret_step("${{ secrets['X'] }}"),
+            "publish ジョブ以外に `secrets` がある",
+        ),
+        (
+            "toJSON(secrets)",
+            secret_step("${{ toJSON(secrets) }}"),
+            "publish ジョブ以外に `secrets` がある",
+        ),
+    ] {
+        let m = insert_job_before_publish(&src, &frag);
+        let err = check_all(&m).expect_err(label);
+        assert!(err.contains(reason), "{label}: 別の理由で拒否された: {err}");
+    }
+}
+
+#[test]
+fn verify_range_requires_single_heading_and_canonical_terminator() {
+    let src = read_release_workflow();
+    // 見出しの欠落・重複。
+    let missing = src.replacen("\n  verify:", "\n  verify-renamed:", 1);
+    let dup = insert_job_before_publish(&src, "  verify:\n    runs-on: ubuntu-latest\n");
+    for (m, want) in [(&missing, "（0 件）"), (&dup, "（2 件）")] {
+        for e in [
+            job_range(m, "verify").expect_err("job_range"),
+            jobs(m).expect_err("jobs"),
+            check_all(m).expect_err("all"),
+        ] {
+            assert!(e.contains("ちょうど 1 件でない") && e.contains(want), "{e}");
+        }
+    }
+    // verify の終端の行（publish の直前）が正規のジョブ見出しでない。
+    for (label, line) in [
+        ("カラム 0 のキー", "permissions:\n"),
+        ("インデント 1 のキー", " middle:\n"),
+        ("引用符付きキー", "  \"middle\":\n"),
+        ("複合キー", "  ? middle\n"),
+        ("タブ始まり", "\tmiddle:\n"),
+    ] {
+        let m = insert_job_before_publish(&src, &format!("{line}    runs-on: ubuntu-latest\n"));
+        for e in [
+            job_range(&m, "verify").expect_err("job_range"),
+            jobs(&m).expect_err("jobs"),
+            check_all(&m).expect_err("all"),
+        ] {
+            assert!(e.contains(ERR_NOT_JOB_HEADING), "{label}: {e}");
+        }
+    }
+}
+
+#[test]
+fn verify_range_does_not_overlap_publish_and_must_precede_it() {
+    let src = read_release_workflow();
+    let (verify, publish) = jobs(&src).expect("実ファイルの範囲");
+    assert!(!verify.contains("\n  publish:"));
+    assert!(!publish.contains("\n  verify:"));
+    // 順序が逆なら Err（範囲の取り違えで verify が publish を飲み込まない）。
+    let swapped = "jobs:\n  publish:\n    x: 1\n\n  verify:\n    y: 2\n";
+    let e = jobs(swapped).expect_err("逆順");
+    assert!(e.contains("verify は publish より前"), "{e}");
+}
+
+#[test]
+fn comment_lines_do_not_hide_verify_job_level_keys() {
+    let src = read_release_workflow();
+    // verify の末尾へジョブ直下の continue-on-error を足す。直前のコメント行（カラム 0・
+    // インデント 2）で範囲が縮んで検査から漏れることはない（コメント除去後に範囲を決める）。
+    for comment in ["", "# c\n", "  # c\n"] {
+        let m = src.replacen(
+            "\n\n  publish:\n",
+            &format!("\n{comment}    continue-on-error: true\n\n  publish:\n"),
+            1,
+        );
+        assert_ne!(m, src);
+        let e = check_all(&m).expect_err(comment);
+        assert!(
+            e.contains("`verify` のジョブ直下に `continue-on-error` がある"),
+            "{comment:?}: {e}"
+        );
+    }
 }
