@@ -20,23 +20,20 @@
 //! publish ジョブ内に限ること。`run:` 内のコード（`curl` 等）・`container` / `services`・
 //! SHA 固定 action の内部の可変参照は対象外（検査・禁止は追加しない）。
 //!
-//! ジョブの範囲は `job_range` が一律に決める（`jobs()` の verify / publish、
-//! `check_publish_pinned_uses`、`check_token_secret_only_in_publish`）。範囲は見出しから次の
-//! ジョブ見出し（または `jobs:` の終了を示すトップレベルキー）の直前までで、verify と publish の間や publish の後ろのジョブのキー・`uses:` は
-//! verify / publish の検査に混ざらない。本ファイルが検証するのは**この範囲の決め方だけ**で、
-//! 実際の release.yml へ足すジョブが許されるかは別問題である。`workflow_release_version_single_line_contract.rs`
-//! （#3926）が release.yml 全体で `continue-on-error`・状態関数・追加の `needs`・追加の
-//! `inputs` / `RELEASE_VERSION` 行などを禁じるため、ジョブを足すにはその契約にも適合する
-//! （または一緒に見直す）必要がある。後続・間のジョブの `secrets` / `CARGO_REGISTRY_TOKEN` の
-//! 参照は publish 以外として拒否する。見出しの欠落・重複、
-//! 見出し行が `  <name>:` ちょうどでないこと、終端の行（インデント 2 以下の次の実行行）が
-//! 正規の見出し・許可リストのトップレベルキー（`name` `run-name` `on` `permissions` `env`
-//! `defaults` `concurrency` のカラム 0 の `<key>:` ちょうど）でないことは、範囲が曖昧になるため Err にする。インデント 2 以下のコメントは、
-//! 生の本文を使う `check_token_secret_only_in_publish` だけが publish の途中にあるものを Err にし、
-//! ジョブ間・本文末尾のものは範囲の外側として許す（コメント除去後の本文を使う `jobs()` と
-//! `check_publish_pinned_uses` には影響しない）。限界: 判定は行ベースで、
-//! YAML 仕様に反する字下げの複数行引用符スカラー等の内部に見出し行そのもの（`  later:`）を
-//! 偽装する書き方は検知の対象外（詳細は `job_range`）。
+//! ジョブの範囲は `jobs_block`（`jobs:` の範囲）と `job_range`（その中のジョブの範囲）が一律に
+//! 決める（`jobs()` の verify / publish、`check_publish_pinned_uses`、
+//! `check_token_secret_only_in_publish`）。見出しは `jobs:` の範囲内だけで数え、範囲は見出しから
+//! 次のジョブ見出しか `jobs:` の終わりまでとする。verify と publish の間や publish の後ろの
+//! ジョブのキー・`uses:` は verify / publish の検査に混ざらず、`jobs:` の外の同名キーも見出しに
+//! ならない。本ファイルが検証するのは**この範囲の決め方だけ**で、実際の release.yml へ足す
+//! ジョブが許されるかは別問題である。`workflow_release_version_single_line_contract.rs`（#3926）が
+//! release.yml 全体で `continue-on-error`・状態関数・追加の `needs`・追加の `inputs` /
+//! `RELEASE_VERSION` 行などを禁じるため、ジョブを足すにはその契約にも適合する（または一緒に
+//! 見直す）必要がある。`jobs:` の外側を含む publish 以外の `secrets` /
+//! `CARGO_REGISTRY_TOKEN` の参照は拒否する。範囲が曖昧になる書き方（`jobs:` の欠落・重複、
+//! 見出しの欠落・重複・不正、許可リスト外の終端の行、ジョブ途中のインデント 2 以下のコメント）は
+//! Err にする。限界: 判定は行ベースで、YAML 仕様に反する字下げの複数行引用符スカラー等の内部に
+//! 見出し行そのもの（`  later:`）を偽装する書き方は検知の対象外（詳細は `job_range`）。
 //!
 //! 「ガードの中身を消しても通る」形骸化を防ぐため、実ファイルへ変異を加えた文字列を
 //! 同じ検査関数へ渡し、FAIL することを `mutation_*` テストで確認する。
@@ -661,7 +658,7 @@ fn is_job_heading(line: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// `jobs:` マッピングの終了を示せる、GitHub Actions のトップレベルキー（許可リスト）。
+/// `jobs:` の終了を示せる、GitHub Actions のトップレベルキー（許可リスト）。
 const WORKFLOW_TOP_LEVEL_KEYS: [&str; 7] = [
     "name",
     "run-name",
@@ -673,44 +670,129 @@ const WORKFLOW_TOP_LEVEL_KEYS: [&str; 7] = [
 ];
 
 /// カラム 0 の `<key>:` ちょうど（行末の空白以外の値・コメント・引用符なし）で、`key` が
-/// `WORKFLOW_TOP_LEVEL_KEYS` の 1 つか。`jobs:` 自身（再出現）や許可リスト外のキーは false。
+/// `WORKFLOW_TOP_LEVEL_KEYS` の 1 つか。`jobs:` 自身や許可リスト外のキーは false。
 fn is_workflow_top_level_key(line: &str) -> bool {
     line.trim_end()
         .strip_suffix(':')
         .is_some_and(|k| WORKFLOW_TOP_LEVEL_KEYS.contains(&k))
 }
 
-/// ジョブの終端になれる行か。次のジョブ見出し、または `jobs:` の後ろのトップレベルキー。
-fn is_job_boundary(line: &str) -> bool {
-    is_job_heading(line) || is_workflow_top_level_key(line)
-}
-
-/// `job_range` の Err 文言（テストが理由まで照合する）。
+/// 範囲の Err 文言（テストが理由まで照合する）。
+const ERR_JOBS_KEY: &str = "カラム 0 の `jobs:` キー";
 const ERR_HEADING_LINE: &str = "見出し行が";
 const ERR_NOT_JOB_HEADING: &str = "正規のジョブ見出し";
+const ERR_NOT_TOP_KEY: &str = "許可リストのトップレベルキー";
 const ERR_COMMENT_IN_JOB: &str = "途中にインデント 2 以下のコメント行";
+
+/// ブロック本文 `body`（見出し行の次の行から）の終端を、`body` 内の相対位置で返す。終端は
+/// 「内側（インデント `inside_indent` 以上）でない次の実行行」で、`is_boundary` を満たせば
+/// その行頭、満たさなければ Err。本文末は正常な終端。空行は読み飛ばす。内側でないコメント行に
+/// 当たったら、空行・コメント行を読み飛ばして最初の実行行を見る。境界か本文末なら最初の
+/// コメント行の先頭を終端にする（コメントは外側）。内側の行が続く場合は `mid_comment_err` なら
+/// ジョブの途中のコメントで範囲が縮むため Err、そうでなければコメントは内側として続ける。
+/// コメント行の扱いはここだけで決める。
+fn block_end(
+    what: &str,
+    expected: &str,
+    body: &str,
+    inside_indent: usize,
+    is_boundary: fn(&str) -> bool,
+    mid_comment_err: bool,
+) -> Result<usize, String> {
+    let inside = " ".repeat(inside_indent);
+    let mut off = 0;
+    // 終端候補のコメント行（連なりの先頭）の行頭。
+    let mut comment_at: Option<usize> = None;
+    for l in body.split_inclusive('\n') {
+        let line_off = off;
+        off += l.len();
+        if l.trim().is_empty() {
+            continue;
+        }
+        let low = !l.starts_with(&inside);
+        if l.trim_start().starts_with('#') {
+            if low && comment_at.is_none() {
+                comment_at = Some(line_off);
+            }
+            continue;
+        }
+        match (comment_at, low) {
+            (Some(c), true) if is_boundary(l) => return Ok(c),
+            (None, true) if is_boundary(l) => return Ok(line_off),
+            (Some(_), true) | (None, true) => {
+                let after = if comment_at.is_some() {
+                    "（直前にコメント行がある）"
+                } else {
+                    ""
+                };
+                return Err(format!(
+                    "`{what}` の終端の行が{expected}でない{after}: {l:?}"
+                ));
+            }
+            (Some(_), false) if mid_comment_err => {
+                return Err(format!(
+                    "`{what}` の{ERR_COMMENT_IN_JOB}がある（後続の行 {l:?} は内側）"
+                ));
+            }
+            (Some(_), false) => comment_at = None,
+            (None, false) => {}
+        }
+    }
+    Ok(comment_at.unwrap_or(body.len()))
+}
+
+/// `jobs:` の範囲 `[start, end)`（`start` は `jobs:` 行の次の行頭）。カラム 0 の `jobs` キーが
+/// ちょうど 1 件で、行が `jobs:` ちょうどであること（`jobs: {}`・`"jobs":`・重複は Err）。
+/// 終端は次のカラム 0 の実行行で、許可リストのトップレベルキーでなければ Err、または本文末
+/// （コメントの扱いは `block_end`）。見出しをこの範囲内だけで探すため、`jobs:` の外の同名キーは
+/// ジョブ見出しにならず、`jobs:` の外へ出たジョブは「見出しがない」になる。
+fn jobs_block(raw: &str) -> Result<(usize, usize), String> {
+    let mut found: Vec<(usize, &str)> = Vec::new();
+    let mut off = 0;
+    for l in raw.split_inclusive('\n') {
+        let is_jobs_key = !l.starts_with(' ')
+            && l.split_once(':')
+                .is_some_and(|(k, _)| k.trim().trim_matches(['"', '\'']) == "jobs");
+        if is_jobs_key {
+            found.push((off, l));
+        }
+        off += l.len();
+    }
+    let [(at, line)] = found.as_slice() else {
+        return Err(format!(
+            "{ERR_JOBS_KEY}がちょうど 1 件でない（{} 件）",
+            found.len()
+        ));
+    };
+    if line.trim_end() != "jobs:" {
+        return Err(format!(
+            "{ERR_JOBS_KEY}の行が `jobs:` ちょうどでない: {line:?}"
+        ));
+    }
+    let start = at + line.len();
+    let end = start
+        + block_end(
+            "jobs:",
+            ERR_NOT_TOP_KEY,
+            &raw[start..],
+            1,
+            is_workflow_top_level_key,
+            false,
+        )?;
+    Ok((start, end))
+}
 
 /// ジョブ `name` の範囲（`[start, end)`、`start` は見出し行の先頭）。`jobs()` の verify / publish
 /// と `check_publish_pinned_uses`・`check_token_secret_only_in_publish` が共有する唯一の範囲の
-/// 決め方。`end` は次のジョブ見出し（`is_job_heading`）か、`jobs:` マッピングの終了を示す
-/// トップレベルキー（`is_workflow_top_level_key`）の行頭、または本文末で、次の境界で終わる
-/// ため、別々のジョブの範囲は重ならない。終端より後ろは範囲の外側で、
-/// `check_token_secret_only_in_publish` の secrets 検査の対象になる。
+/// 決め方。見出し `  <name>:` は `jobs_block` の範囲内でちょうど 1 件であること。`end` は次の
+/// ジョブ見出しの行頭か `jobs:` の終わりで、別々のジョブの範囲は重ならない。終端より後ろは範囲の
+/// 外側で、`check_token_secret_only_in_publish` の secrets 検査の対象になる。
 ///
-/// 終端は「インデント 2 以下の次の実行行（空行・コメント行を除く）」で決める。インデント 2 以下の
-/// コメント行（`  # cleanup job`・`# end of file`）に当たったら、空行・コメント行を読み飛ばして
-/// 最初の実行行を見る。それが境界（次の見出し・トップレベルキー）か本文末なら、最初のコメント行の
-/// 先頭を終端にする（コメントは外側。`check_token_secret_only_in_publish` では従来どおり
-/// secrets 検査の対象）。インデント 3 以上の行や境界でない行が続くなら、ジョブの途中のコメントで
-/// 範囲が縮むため Err。
-///
-/// 次はいずれも範囲が曖昧になり fail-open し得るため Err にする（fail-closed）: 見出しが
-/// `\n  <name>:` で 1 回でない（無い・複数）、見出し行が `  <name>:` ちょうどでない、
-/// 終端の行がインデント 2 以下で境界でない（許可リスト外のカラム 0 の行・値や引用符の付く
-/// トップレベルキー・`jobs:` の再出現・インデント 1 の行・引用符付きキー・`? key`・値の付く
-/// 見出しなど）。トップレベルキーの許可リストは `WORKFLOW_TOP_LEVEL_KEYS`。ジョブの途中に
-/// カラム 0 のキーがあると、その後ろは YAML 上そのキーの値（ジョブの続きではない）になるため、
-/// 範囲はそこで終わり、後ろは外側として検査される。
+/// 終端の規則（`block_end`）: インデント 2 以下の次の実行行（空行・コメント行を除く）が次の
+/// 見出しか `jobs:` の終わりなら、その手前（直前にコメント行があれば最初のコメント行の先頭）。
+/// 見出し行が `  <name>:` ちょうどでない、見出しが無い・複数、終端の行が正規の見出しでない
+/// （インデント 1 の行・引用符付きキー・`? key`・値の付く見出しなど）、ジョブの途中の
+/// インデント 2 以下のコメントは、範囲が曖昧になり fail-open し得るため Err にする。
 ///
 /// 適用先は呼び出し側が選ぶ。コメント除去後の本文（`jobs()`・`check_publish_pinned_uses`）では
 /// コメントが無く範囲が欠けない。生の本文（コメント・ブロックスカラーを含む）へ適用する
@@ -721,57 +803,38 @@ const ERR_COMMENT_IN_JOB: &str = "途中にインデント 2 以下のコメン�
 /// （`  later: y"`）は見出しにならないため Err になる。YAML パーサを持たない契約テストの
 /// 範囲を超える。
 fn job_range(raw: &str, name: &str) -> Result<(usize, usize), String> {
-    let header = format!("\n  {name}:");
-    match raw.matches(&header).count() {
-        1 => {}
-        n => {
-            return Err(format!(
-                "`  {name}:` ジョブ見出しがちょうど 1 件でない（{n} 件）"
-            ))
+    let (jobs_start, jobs_end) = jobs_block(raw)?;
+    let prefix = format!("  {name}:");
+    let mut hits: Vec<(usize, &str)> = Vec::new();
+    let mut off = jobs_start;
+    for l in raw[jobs_start..jobs_end].split_inclusive('\n') {
+        if l.starts_with(&prefix) {
+            hits.push((off, l));
         }
-    }
-    let start = raw.find(&header).ok_or(format!("{name} ジョブが無い"))? + 1;
-    let mut off = start;
-    // 終端候補のインデント 2 以下のコメント行（連なりの先頭）の行頭。
-    let mut comment_at: Option<usize> = None;
-    for (n, l) in raw[start..].split_inclusive('\n').enumerate() {
-        let line_off = off;
         off += l.len();
-        if n == 0 {
-            if !is_job_heading(l) {
-                return Err(format!(
-                    "`{name}` ジョブの{ERR_HEADING_LINE} `  {name}:` ちょうどでない: {l:?}"
-                ));
-            }
-            continue;
-        }
-        if l.trim().is_empty() {
-            continue;
-        }
-        let low_indent = !l.starts_with("   ");
-        if l.trim_start().starts_with('#') {
-            if low_indent && comment_at.is_none() {
-                comment_at = Some(line_off);
-            }
-            continue;
-        }
-        match (comment_at, low_indent) {
-            (Some(c), true) if is_job_boundary(l) => return Ok((start, c)),
-            (Some(_), _) => {
-                return Err(format!(
-                    "`{name}` ジョブの{ERR_COMMENT_IN_JOB}があり、後続の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）や許可リストのトップレベルキーでない: {l:?}"
-                ))
-            }
-            (None, true) if is_job_boundary(l) => return Ok((start, line_off)),
-            (None, true) => {
-                return Err(format!(
-                    "`{name}` ジョブの終端の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）や許可リストのトップレベルキーでない: {l:?}"
-                ))
-            }
-            (None, false) => {}
-        }
     }
-    Ok((start, comment_at.unwrap_or(raw.len())))
+    let [(start, line)] = hits.as_slice() else {
+        return Err(format!(
+            "`jobs:` 内に `  {name}:` ジョブ見出しがちょうど 1 件でない（{} 件）",
+            hits.len()
+        ));
+    };
+    if !is_job_heading(line) {
+        return Err(format!(
+            "`{name}` ジョブの{ERR_HEADING_LINE} `  {name}:` ちょうどでない: {line:?}"
+        ));
+    }
+    let body_at = start + line.len();
+    let end = body_at
+        + block_end(
+            &format!("{name} ジョブ"),
+            &format!("{ERR_NOT_JOB_HEADING}（`  <name>:`）"),
+            &raw[body_at..jobs_end],
+            3,
+            is_job_heading,
+            true,
+        )?;
+    Ok((*start, end))
 }
 
 /// publish ジョブの外側では `secrets` という語も `CARGO_REGISTRY_TOKEN` も一切使わない
@@ -1635,7 +1698,7 @@ fn mutation_extra_job_with_latest_and_token_is_rejected() {
     // verify の前・verify と publish の間・publish の後。
     let before_verify = src.replacen("  verify:\n", &format!("{job}  verify:\n"), 1);
     let before_publish = src.replacen("  publish:\n", &format!("{job}  publish:\n"), 1);
-    let after_publish = format!("{}\n\n{}", src.trim_end(), job.trim_end());
+    let after_publish = insert_at_job_end(&src, "publish", job);
     for (m, label) in [
         (before_verify, "verify の前"),
         (before_publish, "publish の前"),
@@ -1772,7 +1835,7 @@ fn mutation_token_secret_obfuscations_outside_publish_are_rejected() {
 fn mutation_publish_range_ambiguity_fails_closed() {
     let src = read_release_workflow();
     // `  publish:` が 2 回現れたら範囲が曖昧になるため拒否する。
-    let dup = format!("{src}\n  publish:\n    runs-on: ubuntu-latest\n");
+    let dup = insert_at_job_end(&src, "publish", "  publish:\n    runs-on: ubuntu-latest\n");
     assert!(check_token_secret_only_in_publish(&dup).is_err());
     // publish の途中にカラム 0 / インデント 2 のコメントがあると範囲が早く終わり、
     // 残り（トークン参照を含む）が外側扱いになって違反へ倒れる（fail-open にならない）。
@@ -1798,9 +1861,10 @@ fn mutation_publish_range_ambiguity_fails_closed() {
     );
     assert!(check_token_secret_only_in_publish(&m).is_err());
     // publish の後ろのジョブ。
-    let after = format!(
-        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n",
-        src.trim_end()
+    let after = insert_at_job_end(
+        &src,
+        "publish",
+        "  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ secrets.CARGO_REGISTRY_TOKEN }}\n",
     );
     assert!(check_all(&after).is_err());
 }
@@ -1931,9 +1995,10 @@ fn mutation_yaml_anchor_is_rejected() {
             format!("          T: {alias}\n"),
             format!("          <<: {alias}\n"),
         ] {
-            let m = format!(
-                "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}",
-                anchored.trim_end()
+            let m = insert_at_job_end(
+                &anchored,
+                "publish",
+                &format!("  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}"),
             );
             let label = format!("{anchor_text:?} / {body:?}");
             assert!(check_all(&m).is_err(), "{label}");
@@ -1949,20 +2014,22 @@ fn mutation_yaml_anchor_is_rejected() {
             .trim_end()
     );
     assert!(check_all(&m).is_err(), "ジョブ単位");
+    assert!(check_no_yaml_anchor(&m).is_err(), "ジョブ単位");
 }
 
 #[test]
 fn later_job_uses_is_not_attributed_to_publish() {
     let src = read_release_workflow();
-    let later = "\n\n  later:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
-    let m = format!("{}{later}", src.trim_end());
+    let later = "  later:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
+    let m = insert_at_job_end(&src, "publish", later);
     // publish の範囲だけを見るため、後続ジョブの `uses` はこの検査の対象外（範囲の検証。
     // 実ファイルへ足してよいかは他の契約が別に決める）。
     assert!(check_publish_pinned_uses(&m).is_ok());
     // 後続ジョブのステップ `uses` も同様。
-    let m = format!(
-        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v4\n",
-        src.trim_end()
+    let m = insert_at_job_end(
+        &src,
+        "publish",
+        "  later:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v4\n",
     );
     assert!(check_publish_pinned_uses(&m).is_ok());
 }
@@ -1982,14 +2049,14 @@ fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
         assert!(check_all(&m).is_err(), "{comment:?}");
     }
     // 後続ジョブがあっても、publish 内の可変参照は拒否される。
-    let m = format!(
-        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
-        replace_last(
+    let m = insert_at_job_end(
+        &replace_last(
             &src,
             "      - name: \"publish: cargo publish\"\n",
-            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish\"\n"
-        )
-        .trim_end()
+            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish\"\n",
+        ),
+        "publish",
+        "  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
     );
     assert!(check_publish_pinned_uses(&m).is_err());
 }
@@ -2147,7 +2214,7 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
     let src = read_release_workflow();
     // 見出しの欠落・重複。どの経路でも件数を理由に拒否する。
     let missing = src.replacen("\n  publish:", "\n  publish-renamed:", 1);
-    let dup = format!("{src}\n  publish:\n    runs-on: ubuntu-latest\n");
+    let dup = insert_at_job_end(&src, "publish", "  publish:\n    runs-on: ubuntu-latest\n");
     for (m, want) in [(&missing, "（0 件）"), (&dup, "（2 件）")] {
         let errs = [
             job_range(m, "publish").expect_err("job_range"),
@@ -2161,18 +2228,26 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
         }
     }
     // 終端の行が正規のジョブ見出しでない（範囲を黙って縮めず Err にする）。
-    for (label, line) in [
-        ("許可リスト外のカラム 0 のキー", "foo:\n"),
-        ("インデント 1 のキー", " later:\n"),
-        ("引用符付きキー", "  \"later\":\n"),
-        ("複合キー", "  ? later\n"),
-        ("キー後の空白", "  later :\n"),
-        ("キーの無い行", "  - later\n"),
-        ("タブ始まり", "\tlater:\n"),
-        ("値の付く見出し（エイリアス）", "  later: *x\n"),
-        ("値の付く見出し（flow mapping）", "  later: {}\n"),
-        ("引用符が閉じない値", "  later: y\"\n"),
-        ("コロンの直後に値", "  later:y\"\n"),
+    for (label, line, reason) in [
+        ("許可リスト外のカラム 0 のキー", "foo:\n", ERR_NOT_TOP_KEY),
+        ("インデント 1 のキー", " later:\n", ERR_NOT_JOB_HEADING),
+        ("引用符付きキー", "  \"later\":\n", ERR_NOT_JOB_HEADING),
+        ("複合キー", "  ? later\n", ERR_NOT_JOB_HEADING),
+        ("キー後の空白", "  later :\n", ERR_NOT_JOB_HEADING),
+        ("キーの無い行", "  - later\n", ERR_NOT_JOB_HEADING),
+        ("タブ始まり", "\tlater:\n", ERR_NOT_TOP_KEY),
+        (
+            "値の付く見出し（エイリアス）",
+            "  later: *x\n",
+            ERR_NOT_JOB_HEADING,
+        ),
+        (
+            "値の付く見出し（flow mapping）",
+            "  later: {}\n",
+            ERR_NOT_JOB_HEADING,
+        ),
+        ("引用符が閉じない値", "  later: y\"\n", ERR_NOT_JOB_HEADING),
+        ("コロンの直後に値", "  later:y\"\n", ERR_NOT_JOB_HEADING),
     ] {
         let m = insert_at_job_end(
             &src,
@@ -2187,7 +2262,7 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
             check_all(&m).expect_err("all"),
         ];
         for e in errs {
-            assert!(e.contains(ERR_NOT_JOB_HEADING), "{label}: {e}");
+            assert!(e.contains(reason), "{label}: {e}");
         }
     }
 }
@@ -2396,14 +2471,14 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
         }
     }
     // verify の終端の行（publish の直前）が正規のジョブ見出しでない。
-    for (label, line) in [
-        ("許可リスト外のカラム 0 のキー", "foo:\n"),
-        ("インデント 1 のキー", " middle:\n"),
-        ("引用符付きキー", "  \"middle\":\n"),
-        ("複合キー", "  ? middle\n"),
-        ("タブ始まり", "\tmiddle:\n"),
-        ("値の付く見出し", "  middle: *x\n"),
-        ("引用符が閉じない値", "  middle: y\"\n"),
+    for (label, line, reason) in [
+        ("許可リスト外のカラム 0 のキー", "foo:\n", ERR_NOT_TOP_KEY),
+        ("インデント 1 のキー", " middle:\n", ERR_NOT_JOB_HEADING),
+        ("引用符付きキー", "  \"middle\":\n", ERR_NOT_JOB_HEADING),
+        ("複合キー", "  ? middle\n", ERR_NOT_JOB_HEADING),
+        ("タブ始まり", "\tmiddle:\n", ERR_NOT_TOP_KEY),
+        ("値の付く見出し", "  middle: *x\n", ERR_NOT_JOB_HEADING),
+        ("引用符が閉じない値", "  middle: y\"\n", ERR_NOT_JOB_HEADING),
     ] {
         let m = insert_at_job_end(
             &src,
@@ -2415,7 +2490,7 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
             jobs(&m).expect_err("jobs"),
             check_all(&m).expect_err("all"),
         ] {
-            assert!(e.contains(ERR_NOT_JOB_HEADING), "{label}: {e}");
+            assert!(e.contains(reason), "{label}: {e}");
         }
     }
 }
@@ -2535,27 +2610,30 @@ fn trailing_env_block_with_secrets_or_token_is_rejected_with_reason() {
 #[test]
 fn trailing_non_allowed_top_level_lines_are_rejected() {
     let src = read_release_workflow();
-    for (label, line) in [
-        ("許可リスト外のキー", "foo:\n"),
-        ("値付き", "env: {}\n"),
-        ("コメント付き", "env: # c\n"),
-        ("引用符付き", "\"env\":\n"),
-        ("jobs: の再出現", "jobs:\n"),
+    for (label, line, reason) in [
+        ("許可リスト外のキー", "foo:\n", ERR_NOT_TOP_KEY),
+        ("値付き", "env: {}\n", ERR_NOT_TOP_KEY),
+        ("コメント付き", "env: # c\n", ERR_NOT_TOP_KEY),
+        ("引用符付き", "\"env\":\n", ERR_NOT_TOP_KEY),
+        ("jobs: の再出現", "jobs:\n", ERR_JOBS_KEY),
     ] {
         for name in ["publish", "verify"] {
             let m = insert_at_job_end(&src, name, line);
             let e = job_range(&m, name).expect_err(label);
-            assert!(e.contains(ERR_NOT_JOB_HEADING), "{name} {label}: {e}");
+            assert!(e.contains(reason), "{name} {label}: {e}");
             assert!(check_all(&m).is_err(), "{name} {label}");
         }
         let e = check_token_secret_only_in_publish(&insert_at_job_end(&src, "publish", line))
             .expect_err(label);
-        assert!(e.contains(ERR_NOT_JOB_HEADING), "{label}: {e}");
+        assert!(e.contains(reason), "{label}: {e}");
     }
     // コメントを読み飛ばした後の行にも同じ条件を使う。
     let m = insert_at_job_end(&src, "publish", "# c\nfoo:\n");
     let e = check_token_secret_only_in_publish(&m).expect_err("コメント後");
-    assert!(e.contains(ERR_COMMENT_IN_JOB), "{e}");
+    assert!(
+        e.contains(ERR_NOT_TOP_KEY) && e.contains("直前にコメント行"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -2576,4 +2654,87 @@ fn top_level_key_inside_publish_puts_the_rest_outside() {
     let (s, e) = job_range(&m, "publish").expect("範囲");
     assert!(!m[s..e].contains("env:\n  X: y"));
     assert!(m[e..].starts_with("env:\n  X: y\n"));
+}
+
+#[test]
+fn same_name_keys_outside_jobs_are_not_job_headings() {
+    let src = read_release_workflow();
+    let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    // `jobs:` の前後の別ブロックにある `  publish:` / `  verify:` は見出しにならない（値付きと
+    // 入れ子の見出し形の両方）。重複とも数えず、別ブロックを起点にもしない。
+    for (label, block) in [
+        ("値付き", "env:\n  publish: x\n  verify: x\n"),
+        (
+            "入れ子の見出し形",
+            "defaults:\n  publish:\n    a: b\n  verify:\n    a: b\n",
+        ),
+    ] {
+        let before = src.replacen("\njobs:\n", &format!("\n{block}\njobs:\n"), 1);
+        let after = format!("{}\n\n{block}", src.trim_end());
+        for (pos, m) in [("jobs: の前", before), ("jobs: の後", after)] {
+            assert_ne!(m, src, "{label} {pos}");
+            if let Err(e) = check_all(&m) {
+                panic!("{label} {pos}: {e}");
+            }
+            let (verify, publish) = jobs(&m).expect("範囲");
+            assert_eq!(verify.trim_end(), base_verify.trim_end(), "{label} {pos}");
+            assert_eq!(publish.trim_end(), base_publish.trim_end(), "{label} {pos}");
+        }
+    }
+}
+
+#[test]
+fn jobs_key_must_appear_exactly_once_and_exactly() {
+    let src = read_release_workflow();
+    let moved = move_permissions_to_end(&src);
+    assert!(check_all(&moved).is_ok());
+    for (label, m) in [
+        // 別ブロックの同名キーを起点にさせない（`jobs:` が無ければ見出しは存在しない）。
+        ("欠落", src.replacen("\njobs:\n", "\nnojobs:\n", 1)),
+        (
+            "重複",
+            format!("{}\n\njobs:\n  x:\n    y: 1\n", src.trim_end()),
+        ),
+        ("値付き", src.replacen("\njobs:\n", "\njobs: {}\n", 1)),
+        ("引用符付き", src.replacen("\njobs:\n", "\n\"jobs\":\n", 1)),
+        (
+            "値付きの 2 件目",
+            format!("{}\n\njobs: {{}}\n", moved.trim_end()),
+        ),
+    ] {
+        assert_ne!(m, src, "{label}");
+        for e in [
+            jobs_block(&m).expect_err("jobs_block"),
+            job_range(&m, "publish").expect_err("job_range"),
+            jobs(&m).expect_err("jobs"),
+            check_token_secret_only_in_publish(&m).expect_err("secret"),
+            check_all(&m).expect_err("all"),
+        ] {
+            assert!(e.contains(ERR_JOBS_KEY), "{label}: {e}");
+        }
+    }
+}
+
+#[test]
+fn top_level_key_between_verify_and_publish_puts_publish_outside_jobs() {
+    let src = read_release_workflow();
+    // verify と publish の間にトップレベルキーを置くと `jobs:` はそこで終わり、publish は
+    // `jobs:` の外になる。範囲を黙って広げず「見出しがない」で拒否する。
+    for key in ["permissions:\n  contents: read\n", "env:\n  A: b\n"] {
+        let m = insert_at_job_end(&src, "verify", key);
+        assert_ne!(m, src);
+        job_range(&m, "verify").expect("verify の範囲は求まる");
+        for e in [
+            job_range(&m, "publish").expect_err("job_range"),
+            jobs(&m).expect_err("jobs"),
+            check_publish_pinned_uses(&m).expect_err("pinned"),
+            check_token_secret_only_in_publish(&m).expect_err("secret"),
+            check_all(&m).expect_err("all"),
+        ] {
+            assert!(
+                e.contains("`jobs:` 内に `  publish:`") && e.contains("（0 件）"),
+                "{key:?}: {e}"
+            );
+        }
+    }
 }
