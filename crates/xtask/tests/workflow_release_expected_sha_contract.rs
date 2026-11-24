@@ -656,10 +656,12 @@ fn publish_job_range(raw: &str) -> Result<(usize, usize), String> {
 /// （イシュー #3925）。別ジョブへ置くと、可変参照のコードと同じジョブでトークンを使えて
 /// しまう。表記を列挙せず全面拒否の反転判定にする: 生の本文（コメント・`run: |` の本文を
 /// 含む。Actions は式をシェル実行前に評価するためコメント内の `${{ secrets.X }}` も有効）の
-/// publish 以外の範囲を、空白・引用符（`'` `"`）を除き小文字化して `secrets` /
+/// publish 以外の範囲を、空白・引用符（`'` `"`）・`\` を除き小文字化して `secrets` /
 /// `cargo_registry_token` を探す（`secrets: 'inherit'`・`"secrets": inherit`・
-/// `${{ secrets . X }}`・別名のシークレットも拒否）。綴りを迂回できる YAML のエスケープ
-/// （`\x` `\u` `\U`）と行末 `\` の継続も、外側にあれば拒否する。
+/// `${{ secrets . X }}`・別名のシークレットも拒否）。`\` を除くため、二重引用符スカラーの
+/// 行継続 `"sec\⏎rets"` のように綴りを分割しても連結されて検出される（除去は照合を増やす
+/// 方向にしか働かない）。シェルの行継続 `curl \⏎ -sSf` は綴りに `secrets` を含まなければ
+/// 通る。綴りを迂回できる YAML のエスケープ（`\x` `\u` `\U`）は、外側にあれば拒否する。
 /// `check_token_only_in_steps`（ジョブ直下の `env` 等）とは独立の検査。
 fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
     let (start, end) = publish_job_range(contents)?;
@@ -671,12 +673,9 @@ fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
             ));
         }
     }
-    if outside.lines().any(|l| l.trim_end().ends_with('\\')) {
-        return Err("publish ジョブ以外に行末 `\\`（行継続）がある".into());
-    }
     let norm: String = outside
         .chars()
-        .filter(|c| !c.is_whitespace() && *c != '\'' && *c != '"')
+        .filter(|c| !c.is_whitespace() && !matches!(*c, '\'' | '"' | '\\'))
         .flat_map(char::to_lowercase)
         .collect();
     for needle in ["secrets", "cargo_registry_token"] {
@@ -1371,15 +1370,38 @@ fn publish_uses_pin_predicate_accepts_only_full_lowercase_sha() {
 }
 
 #[test]
+fn shell_line_continuation_outside_publish_is_allowed() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    let step = "      - name: x\n        run: |\n          curl \\\n            -sSf \\\n            https://example.com\n";
+    let m = src.replacen(anchor, &format!("{step}{anchor}"), 1);
+    assert_ne!(m, src);
+    assert!(check_token_secret_only_in_publish(&m).is_ok());
+    assert!(check_all(&m).is_ok());
+}
+
+/// publish の Setup Rust toolchain ステップ全体（name・コメント・run）を `replacement` へ置き換える
+/// （直後の CARGO_REGISTRY_TOKEN 存在確認ステップの直前まで）。
+fn replace_publish_setup_step(src: &str, replacement: &str) -> String {
+    let begin = "      - name: Setup Rust toolchain\n";
+    let next = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n";
+    let at = src.rfind(begin).expect("publish の Setup ステップが無い");
+    let to = src[at..].find(next).expect("後続ステップが無い") + at;
+    format!("{}{replacement}\n{}", &src[..at], &src[to..])
+}
+
+#[test]
 fn mutation_publish_mutable_action_ref_is_rejected() {
     let src = read_release_workflow();
-    // publish の Setup Rust toolchain を `@latest` の共通 action へ戻す。
-    let step = "      - name: Setup Rust toolchain\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n";
-    let anchor = "      - name: Setup Rust toolchain\n";
-    let m = replace_last(&src, anchor, step);
+    // publish の Setup Rust toolchain ステップ全体を、`@latest` の共通 action を呼ぶ有効な
+    // action ステップ（`run` を持たない）へ戻す。
+    let step = "      - name: Setup Rust toolchain\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        with:\n          components: llvm-tools-preview\n";
+    let m = replace_publish_setup_step(&src, step);
+    assert_ne!(m, src);
+    let err = check_publish_pinned_uses(&m).expect_err("publish の @latest 参照が検知されなかった");
     assert!(
-        check_publish_pinned_uses(&m).is_err(),
-        "publish の @latest 参照が検知されなかった"
+        err.contains("Fandhe-AI/actions/rust-toolchain-setup@latest"),
+        "uses を理由とする拒否でない: {err}"
     );
     assert!(check_all(&m).is_err());
     assert!(check_all(&src).is_ok());
@@ -1593,8 +1615,20 @@ fn mutation_token_secret_obfuscations_outside_publish_are_rejected() {
             "      - name: x\n        run: \"\\u0073ecrets\"\n".to_string(),
         ),
         (
-            "行末 \\ の継続",
+            "行末 \\ の継続で secrets を分割（二重引用符）",
             "      - name: x\n        run: \"sec\\\n          rets\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続で secrets を分割（引用符なし）",
+            "      - name: x\n        run: echo ${{ sec\\\n          rets.X }}\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続で CARGO_REGISTRY_TOKEN を分割",
+            "      - name: x\n        run: \"CARGO_REG\\\nISTRY_TOKEN\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続（CRLF）",
+            "      - name: x\r\n        run: \"sec\\\r\n          rets\"\r\n".to_string(),
         ),
     ] {
         let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
