@@ -12,6 +12,9 @@
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。publish ジョブが `RELEASE_VERSION` を使う変更は
 //! `EXPECTED_RELEASE_VERSION_LINES` の更新を伴う（検証ステップの追加もここで見直す）。
+//! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
+//! ジョブ env の生の `RELEASE_VERSION` が検証前のステップから見える従来の挙動は、レビューで見る
+//! 制約として受け入れている（前段のステップは全文照合しない）。
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
@@ -53,7 +56,7 @@ const FORBIDDEN_TERMS: [&str; 8] = [
 ];
 
 /// `RELEASE_VERSION` を含む行の期待リスト。両ジョブの env 定義・検証・検証後の使用・コメントを含む。
-/// 順序により、検証ステップより前に使用箇所が増えた場合も拒否される。
+/// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
 const EXPECTED_RELEASE_VERSION_LINES: [&str; 12] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then"###,
@@ -283,12 +286,33 @@ fn mutation_expression_split_across_lines_is_rejected() {
 
 #[test]
 fn mutation_other_context_routes_are_rejected() {
-    assert_rejected("${{ inputs.mode }}", "${{ toJSON(github.event) }}");
-    assert_rejected("${{ inputs.mode }}", "${{ github['event'] }}");
     assert_rejected(
         "${{ inputs.crate }}",
         "${{ fromJSON('{\"v\":1}').v }} ${{ INPUTS.version }}",
     );
+}
+
+#[test]
+fn mutation_each_forbidden_term_is_rejected_by_that_term() {
+    // 期待リストと検証ステップの対象外（末尾）へ足し、その語を理由に拒否されることまで見る。
+    // `FORBIDDEN_TERMS` から語が消えた場合も検知するため、対応はここへ直書きする。
+    let src = read_release_workflow();
+    let cases = [
+        ("github.event", "${{ github\n  .event.x }}"),
+        ("github[", "${{ github ['event'].x }}"),
+        ("tojson(", "${{ toJSON (github) }}"),
+        ("always(", "${{ always() }}"),
+        ("failure(", "${{ failure() }}"),
+        ("cancelled(", "${{ !cancelled() }}"),
+        ("success(", "${{ !success() }}"),
+        ("continue-on-error", "continue-on-error : true"),
+    ];
+    for (term, text) in cases {
+        assert_eq!(
+            check_contract(&format!("{src}\n{text}\n")),
+            Err(format!("禁止語 `{term}` が release.yml にある"))
+        );
+    }
 }
 
 #[test]
