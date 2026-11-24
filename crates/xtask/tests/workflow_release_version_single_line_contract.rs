@@ -446,7 +446,9 @@ fn run_published_check(
 ) -> Result<(i32, String), String> {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     // 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(dir).map_err(|e| format!("一時領域の作成失敗: {e}"))?;
+    let path = dir.join(format!(
         "release-index-{}-{}.json",
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
