@@ -22,9 +22,13 @@
 //!
 //! ジョブの範囲は `job_range` が一律に決める（`jobs()` の verify / publish、
 //! `check_publish_pinned_uses`、`check_token_secret_only_in_publish`）。範囲は見出しから次の
-//! ジョブ見出しの直前までで、verify と publish の間や publish の後ろのジョブの
-//! `continue-on-error` や `uses:` はどちらの違反にもならない。一方、それらのジョブの
-//! `secrets` / `CARGO_REGISTRY_TOKEN` の参照は publish 以外として拒否する。見出しの欠落・重複、
+//! ジョブ見出しの直前までで、verify と publish の間や publish の後ろのジョブのキー・`uses:` は
+//! verify / publish の検査に混ざらない。本ファイルが検証するのは**この範囲の決め方だけ**で、
+//! 実際の release.yml へ足すジョブが許されるかは別問題である。`workflow_release_version_single_line_contract.rs`
+//! （#3926）が release.yml 全体で `continue-on-error`・状態関数・追加の `needs`・追加の
+//! `inputs` / `RELEASE_VERSION` 行などを禁じるため、ジョブを足すにはその契約にも適合する
+//! （または一緒に見直す）必要がある。後続・間のジョブの `secrets` / `CARGO_REGISTRY_TOKEN` の
+//! 参照は publish 以外として拒否する。見出しの欠落・重複、
 //! 見出し行が `  <name>:` ちょうどでないこと、終端の行（インデント 2 以下の次の実行行）が
 //! 正規の見出しでないこと、ジョブ途中のインデント 2 以下のコメントは範囲が曖昧になるため
 //! Err にする。ジョブ間・本文末尾のコメントは範囲の外側として許す。限界: 判定は行ベースで、
@@ -1922,7 +1926,8 @@ fn later_job_uses_is_not_attributed_to_publish() {
     let src = read_release_workflow();
     let later = "\n\n  later:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
     let m = format!("{}{later}", src.trim_end());
-    // publish の範囲だけを見るため、後続ジョブの `uses` では違反にならない。
+    // publish の範囲だけを見るため、後続ジョブの `uses` はこの検査の対象外（範囲の検証。
+    // 実ファイルへ足してよいかは他の契約が別に決める）。
     assert!(check_publish_pinned_uses(&m).is_ok());
     // 後続ジョブのステップ `uses` も同様。
     let m = format!(
@@ -2000,29 +2005,50 @@ fn job_range_ends_before_next_job_heading_or_at_eof() {
     assert!(e.contains(ERR_COMMENT_IN_JOB), "{e}");
 }
 
-#[test]
-fn later_job_continue_on_error_and_mutable_uses_do_not_fail_check_all() {
-    let src = read_release_workflow();
-    let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
-    for (label, frag) in [
+/// 範囲の検証用ジョブ断片 (a): #3926 の全体契約（`continue-on-error`・状態関数・追加の `needs`・
+/// `inputs` 等の禁止）にも適合する形。実際の release.yml へ足しても他の契約で落ちない。
+fn whole_file_compatible_jobs(name: &str) -> Vec<(&'static str, String)> {
+    vec![
         (
-            "ジョブ直下の continue-on-error",
-            "  later:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: echo hi\n",
+            "runs-on + steps",
+            format!("  {name}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n"),
         ),
         (
-            "ステップの @latest と continue-on-error",
-            "  later:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        continue-on-error: true\n",
+            "ステップの @latest",
+            format!("  {name}:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n"),
         ),
         (
             "ジョブ直下の reusable workflow @latest",
-            "  later:\n    uses: o/r/.github/workflows/x.yml@latest\n    continue-on-error: true\n",
+            format!("  {name}:\n    uses: o/r/.github/workflows/x.yml@latest\n"),
+        ),
+    ]
+}
+
+/// 範囲の検証専用のジョブ断片 (b): 受け入れ条件が求める `continue-on-error`（ジョブ直下・ステップ）。
+/// 範囲の検証専用で、実ファイルでは #3926 の契約が `continue-on-error` を拒否する。
+fn range_only_jobs(name: &str) -> Vec<(&'static str, String)> {
+    vec![
+        (
+            "ジョブ直下の continue-on-error",
+            format!("  {name}:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: echo hi\n"),
         ),
         (
-            "状態関数の if",
-            "  later:\n    needs: publish\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: echo hi\n",
+            "ステップの @latest と continue-on-error",
+            format!("  {name}:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        continue-on-error: true\n"),
         ),
-    ] {
-        let m = append_job(&src, frag);
+    ]
+}
+
+#[test]
+fn later_job_is_excluded_from_publish_range() {
+    let src = read_release_workflow();
+    let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    // 範囲の決め方だけを検証する。(b) は範囲の検証専用で、実ファイルでは #3926 の契約が拒否する。
+    for (label, frag) in whole_file_compatible_jobs("later")
+        .into_iter()
+        .chain(range_only_jobs("later"))
+    {
+        let m = append_job(&src, &frag);
         assert_ne!(m, src, "{label}");
         if let Err(e) = check_all(&m) {
             panic!("{label}: {e}");
@@ -2254,28 +2280,15 @@ fn insert_job_before_publish(src: &str, frag: &str) -> String {
 }
 
 #[test]
-fn middle_job_continue_on_error_and_mutable_uses_do_not_fail_check_all() {
+fn middle_job_is_excluded_from_verify_range() {
     let src = read_release_workflow();
     let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
-    for (label, frag) in [
-        (
-            "ジョブ直下の continue-on-error",
-            "  middle:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    steps:\n      - run: echo hi\n",
-        ),
-        (
-            "ステップの @latest と continue-on-error",
-            "  middle:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        continue-on-error: true\n",
-        ),
-        (
-            "ジョブ直下の reusable workflow @latest",
-            "  middle:\n    uses: o/r/.github/workflows/x.yml@latest\n    continue-on-error: true\n",
-        ),
-        (
-            "guard でない先頭ステップと状態関数の if",
-            "  middle:\n    runs-on: ubuntu-latest\n    steps:\n      - name: x\n        if: ${{ always() }}\n        run: echo hi\n",
-        ),
-    ] {
-        let m = insert_job_before_publish(&src, frag);
+    // 範囲の決め方だけを検証する。(b) は範囲の検証専用で、実ファイルでは #3926 の契約が拒否する。
+    for (label, frag) in whole_file_compatible_jobs("middle")
+        .into_iter()
+        .chain(range_only_jobs("middle"))
+    {
+        let m = insert_job_before_publish(&src, &frag);
         assert_ne!(m, src, "{label}");
         if let Err(e) = check_all(&m) {
             panic!("{label}: {e}");
