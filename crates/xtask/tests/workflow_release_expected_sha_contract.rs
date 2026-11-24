@@ -30,8 +30,10 @@
 //! （または一緒に見直す）必要がある。後続・間のジョブの `secrets` / `CARGO_REGISTRY_TOKEN` の
 //! 参照は publish 以外として拒否する。見出しの欠落・重複、
 //! 見出し行が `  <name>:` ちょうどでないこと、終端の行（インデント 2 以下の次の実行行）が
-//! 正規の見出しでないこと、ジョブ途中のインデント 2 以下のコメントは範囲が曖昧になるため
-//! Err にする。ジョブ間・本文末尾のコメントは範囲の外側として許す。限界: 判定は行ベースで、
+//! 正規の見出しでないことは、範囲が曖昧になるため Err にする。インデント 2 以下のコメントは、
+//! 生の本文を使う `check_token_secret_only_in_publish` だけが publish の途中にあるものを Err にし、
+//! ジョブ間・本文末尾のものは範囲の外側として許す（コメント除去後の本文を使う `jobs()` と
+//! `check_publish_pinned_uses` には影響しない）。限界: 判定は行ベースで、
 //! YAML 仕様に反する字下げの複数行引用符スカラー等の内部に見出し行そのもの（`  later:`）を
 //! 偽装する書き方は検知の対象外（詳細は `job_range`）。
 //!
@@ -2009,7 +2011,8 @@ fn job_range_ends_before_next_job_heading_or_at_eof() {
 }
 
 /// 範囲の検証用ジョブ断片 (a): #3926 の全体契約（`continue-on-error`・状態関数・追加の `needs`・
-/// `inputs` 等の禁止）にも適合する形。実際の release.yml へ足しても他の契約で落ちない。
+/// `inputs` 等の禁止）にも適合する形。保証は本ファイルと #3926 の契約に限り、共通 action の参照は
+/// AGENTS.md の `@latest` 方式に従う。架空の job であり、実際に足す変更の可否は別に判断する。
 fn whole_file_compatible_jobs(name: &str) -> Vec<(&'static str, String)> {
     vec![
         (
@@ -2022,7 +2025,9 @@ fn whole_file_compatible_jobs(name: &str) -> Vec<(&'static str, String)> {
         ),
         (
             "ジョブ直下の reusable workflow @latest",
-            format!("  {name}:\n    uses: o/r/.github/workflows/x.yml@latest\n"),
+            format!(
+                "  {name}:\n    uses: Fandhe-AI/actions/.github/workflows/update-external.yml@latest\n"
+            ),
         ),
     ]
 }
