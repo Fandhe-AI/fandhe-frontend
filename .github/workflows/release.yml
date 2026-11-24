@@ -220,12 +220,19 @@ jobs:
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: "guard: 入力バージョン形式の検証"
-        # semver（プレリリース・ビルドメタデータ許容）に一致しない入力は
-        # 後続ステップ（正規表現前提の抽出処理）へ渡さず即座に停止する。
+        # `X.Y.Z` に任意の `-`・`+` 部を付けた単一行の形式（厳密な SemVer ではなく
+        # `01.2.3` 等も通る緩い形式）以外の入力は後続ステップへ渡さず即座に停止する。
+        # 判定は bash の全体一致
+        # （行単位の grep は複数行の値を通すため使わない）。エラーは固定文で、
+        # 入力値を ::error:: 行へ展開しない。契約テスト:
+        # workflow_release_version_single_line_contract.rs（イシュー #3926）。
+        shell: bash
         run: |
           set -euo pipefail
-          if ! echo "${RELEASE_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
-            echo "::error::invalid version format: '${RELEASE_VERSION}' (expected semver, e.g. 0.1.1)"
+          export LC_ALL=C
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
+            echo "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1)."
             exit 1
           fi
 
@@ -243,6 +250,8 @@ jobs:
           PKGID="$(cargo pkgid -p "${RELEASE_CRATE}" --locked)"
           CARGO_VERSION="${PKGID##*#}"
           CARGO_VERSION="${CARGO_VERSION##*@}"
+          # RELEASE_VERSION は直前の形式検証を通過した単一行の semver のため、
+          # ワークフローコマンド行へ展開しても行注入にならない（イシュー #3926）。
           if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then
             echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input."
             exit 1
@@ -296,6 +305,7 @@ jobs:
             echo "::error::failed to reach crates.io sparse index (${URL}, curl exit=${CURL_EXIT}). Check network reachability to crates.io."
             exit 1
           fi
+          # 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
           if [ "${HTTP_STATUS}" = "404" ]; then
             echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
           elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
@@ -319,6 +329,7 @@ jobs:
         run: |
           set -euo pipefail
           {
+            # RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
             echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}"
             echo '```'
             cargo package --list -p "${RELEASE_CRATE}" --locked
