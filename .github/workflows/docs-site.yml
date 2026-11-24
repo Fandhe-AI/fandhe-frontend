@@ -46,11 +46,12 @@ permissions:
   contents: read # workflow レベルは read のみ（最小権限、A01/A05 対策）
 
 concurrency:
-  # ref を含めて main 以外の dispatch を別グループにする（大文字小文字だけが
-  # 違う ref は同一グループになる）。固定値だと、ガードで落ちる前に待機中の
-  # main の run を押し出し得る（待機は最新 1 件のみ、#3927）。
-  # main 同士は同一グループのまま直列に処理される。
-  group: docs-site-pages-${{ github.ref }}
+  # main（保護ブランチ）は固定グループ、それ以外は ref 別にして、main 以外の
+  # dispatch が待機中の main の run を押し出さないようにする（#3927）。
+  # `==` は大文字小文字を区別しないため使わず、`Main` 等の未保護 ref は
+  # main と衝突しない。ref_protected が false になっても main 同士は
+  # 同じグループのままで、直列性は保たれる。
+  group: ${{ github.ref_protected && 'docs-site-pages-main' || format('docs-site-pages-{0}', github.ref) }}
   cancel-in-progress: false # Pages デプロイ中断による中途半端な公開状態を避ける
   # （他ワークフローの cancel-in-progress: true とは意図的に異なる設定）
 
