@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 # wasm ツール（wasm-bindgen-cli / wasm-pack）の pin の正（単一宣言点、イシュー #1274）。
-# 各ジョブの導入ステップは Fandhe-AI/actions/wasm-tool-install（full commit SHA 固定）を
+# 各ジョブの導入ステップは Fandhe-AI/actions/wasm-tool-install（`@latest` 参照。正は AGENTS.md）を
 # 呼び出し、ここで宣言した値を with: 経由でのみ注入する（with: へのリテラル直書きは
 # pin の二重管理を再発させるため禁止。crates/xtask/tests/wasm_bindgen_version_sync.rs が
 # env コンテキスト参照のみであることを fail-closed に検証する）。
@@ -88,7 +88,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する
         # （test ジョブと同型、イシュー #1228）。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -171,7 +171,7 @@ jobs:
 
   # TASK-1.2b（#10）: XSS 回帰テスト（REQ-1）を含む Rust テスト CI。
   # ユーザー指示（2026-07-18）により self-hosted へ移行。forbid-unsafe ジョブ
-  # （deps-check.yml の "Setup Rust toolchain" と同一 SHA 固定・同一目的）と
+  # （deps-check.yml の "Setup Rust toolchain" と同一の `@latest` 参照・同一目的）と
   # 同じく、workspace テストを実行してクロスプラットフォームの回帰を検知する。
   test:
     name: Rust workspace tests
@@ -192,7 +192,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -607,7 +607,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 他ジョブと同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # 他ジョブと同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -692,7 +692,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -744,7 +744,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定。ubuntu-latest（ホステッド
+        # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -1434,7 +1434,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定。ubuntu-latest（ホステッド
+        # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -1577,7 +1577,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定。ubuntu-latest（ホステッド
+        # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -1674,7 +1674,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml / test ジョブと同一の理由・同一 SHA 固定。
+        # deps-check.yml / test ジョブと同一の理由・同一の `@latest` 参照。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
@@ -2038,7 +2038,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -2122,7 +2122,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -2193,7 +2193,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -2242,7 +2242,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # deps-check.yml と同一の理由・同一 SHA 固定: ホステッドランナーはジョブごとに
+        # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
@@ -2280,7 +2280,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 既存ジョブと同一 SHA ピン。フォーマットチェックのみのため
+        # 既存ジョブと同一の `@latest` 参照。フォーマットチェックのみのため
         # components に rustfmt を追加する（clippy component は不要）。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
@@ -2337,7 +2337,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 既存ジョブと同一 SHA 固定。ubuntu-latest にも Rust は入っているが
+        # 既存ジョブと同一の `@latest` 参照。ubuntu-latest にも Rust は入っているが
         # バージョン決定性のため明示 pin を維持する（他ジョブと同一方針、
         # docs/ci/hosted-runner-migration.md §4.2）。加えて本ジョブは
         # clippy component を必須とするため components: clippy を明示する
@@ -2522,7 +2522,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # clippy ジョブと同一 SHA 固定。components: clippy を明示する。
+        # clippy ジョブと同一の `@latest` 参照。components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
@@ -3287,7 +3287,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 他ジョブと同一 SHA 固定（イシュー #1273）。
+        # 他ジョブと同一の `@latest` 参照（イシュー #1273）。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add x86_64-pc-windows-msvc target
@@ -3364,7 +3364,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 他ジョブと同一 SHA 固定。gate の lint チェックが clippy を要求する
+        # 他ジョブと同一の `@latest` 参照。gate の lint チェックが clippy を要求する
         # ため components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
@@ -3665,7 +3665,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Rust toolchain
-        # 他ジョブと同一 SHA 固定。
+        # 他ジョブと同一の `@latest` 参照。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: "prepare: write PR body to file"
@@ -3762,7 +3762,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # 他ジョブと同一 SHA 固定。
+        # 他ジョブと同一の `@latest` 参照。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Run xtask check-dep-versions

@@ -1,5 +1,8 @@
 # Fandhe-AI/actions 新規 15 コミット分の機能の採用可否評価（イシュー #1288）
 
+> 注記: 本文の SHA 固定（`Fandhe-AI/actions` の参照・§6 の「`latest` は使わない」を含む）は
+> 評価当時（#1288）の記録である。現行は `@latest` 参照（#1360、AGENTS.md）。
+
 ## 1. 背景
 
 PR #1285 で `.github/workflows/update-external.yml` が参照する
