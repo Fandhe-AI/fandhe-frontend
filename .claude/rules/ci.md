@@ -127,7 +127,7 @@ paths:
 - [ ] 不要な `needs:` を作らない（現行の `ci.yml` はジョブ間依存が無く全ジョブ並列で、壁時計は最長ジョブで決まる）
 - [ ] `actions/checkout` は `submodules: false`・`persist-credentials: false`。必要なら `fetch-depth` を最小にする
 - [ ] キャッシュは `docs/ci/hosted-runner-migration.md` §3 に従う（`actions/cache` + フル SHA ピン、target を復元するジョブには #1192 ガードステップ）。PR でも走るジョブは `actions/cache/restore` + main push 限定の `actions/cache/save` に分割する（下記「キャッシュ」）。サードパーティのキャッシュ action は追加しない。キャッシュを追加・変更する場合は下記「キャッシュ」の効果測定・キー設計・サイズを確認し、PR 本文に書く
-- [ ] action は既存方針どおりフル commit SHA（`# vX.Y.Z` コメント付き）でピン止めし、自組織の `Fandhe-AI/actions` を優先する
+- [ ] 第三者 action はフル commit SHA（`# vX.Y.Z` コメント付き）でピン止めする。自組織の `Fandhe-AI/actions` は優先して使い、`@latest` で参照する（AGENTS.md「Fandhe-AI/actions の参照方式」）。ただし `release.yml` の `publish` ジョブ（`CARGO_REGISTRY_TOKEN` を扱う）は例外で、可変参照を使わず全 `uses:` を 40 桁 SHA 固定にする（共通 action を外し runner の rustup を直接呼ぶ。契約テスト: `crates/xtask/tests/workflow_release_expected_sha_contract.rs`、イシュー #3925。検査範囲は `publish` の直接の `uses:` の SHA 固定とトークンを取り得る `secrets` 参照の `publish` 内限定で、`run:` のコード・`container` / `services`・SHA 固定 action の内部の可変参照は対象外）
 - [ ] 独自ロジックを YAML に書かず、`tools/ci/*.sh` や `make` ターゲット（`.claude/rules/makefile.md`）の共通コマンドを呼ぶ
 - [ ] lefthook と重複させない（`git-hooks.md`。CI 側が正）
 - [ ] `cargo test -p xtask` のワークフロー契約テスト（`crates/xtask/tests/workflow_*.rs`）を通す。`actionlint` も通す
