@@ -35,6 +35,8 @@ gh run view "$RUN_ID" -R "$R" --log-failed
 gh workflow run docs-site.yml -R "$R" --ref main
 ```
 
+`docs-site.yml` の `build` ジョブは、先頭のガードステップで `main` 以外の ref からの実行を build の前に失敗させます（#3927）。これは誤操作防止と多層防御で、配信の境界は環境 `github-pages` の `branch:main` 制限です。手動実行は指定した ref 側のワークフローファイルを使うため、拒否されるのはガードを含む版に限ります。`--ref main` を指定します。`main` 以外の ref の手動実行も同じ `concurrency` グループに入るため、ガードで落ちる前に待機中の `main` の run を押し出すことがあります（以前からの挙動）。その場合は `main` から手動実行し直します。
+
 失敗した run のコミットが `main` の先端と同じで、#226 以降の `pages-deploy.yml` で動いた run であれば、失敗したジョブだけを再実行することもできます。
 
 ```bash
