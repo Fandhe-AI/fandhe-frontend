@@ -22,7 +22,7 @@
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -427,6 +427,15 @@ fn index_body(published: &[&str]) -> String {
         .collect()
 }
 
+/// 自分で作成したフィクスチャを、書込失敗や panic の場合も含めて drop 時に削除するガード。
+struct IndexFixture(PathBuf);
+
+impl Drop for IndexFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// 抜き出した照合ブロックを、フィクスチャの index 本文と入力版で bash 実行する。
 /// 本物のステップと同じく `set -euo pipefail` 下で動かし、`fi` の後ろに到達した印として
 /// `CONTINUED` を出す。環境は `PATH`・`RELEASE_CRATE`・`RELEASE_VERSION`・`INDEX_BODY_FILE` のみ。
@@ -436,18 +445,22 @@ fn run_published_check(
     version: &str,
 ) -> Result<(i32, String), String> {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
-    let file = std::env::temp_dir().join(format!(
-        "fw-release-index-{}-{}.json",
+    // 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "release-index-{}-{}.json",
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
-    // 共有の一時ディレクトリに同名の既存ファイルやリンクがあれば、上書きせず失敗する。
-    std::fs::OpenOptions::new()
+    // 同名の既存ファイルやリンクがあれば、上書きせず失敗する。
+    let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&file)
-        .and_then(|mut f| f.write_all(index_body(published).as_bytes()))
+        .open(&path)
+        .map_err(|e| format!("フィクスチャ作成失敗: {e}"))?;
+    let fixture = IndexFixture(path);
+    file.write_all(index_body(published).as_bytes())
         .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
+    drop(file);
     let script = format!("set -euo pipefail\n{block}\necho CONTINUED\n");
     let out = Command::new("bash")
         .arg("-c")
@@ -456,11 +469,10 @@ fn run_published_check(
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("RELEASE_CRATE", "demo-crate")
         .env("RELEASE_VERSION", version)
-        .env("INDEX_BODY_FILE", &file)
+        .env("INDEX_BODY_FILE", &fixture.0)
         .stdin(Stdio::null())
-        .output();
-    let _ = std::fs::remove_file(&file);
-    let out = out.map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
+        .output()
+        .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
     let code = out.status.code().ok_or("bash がシグナルで終了した")?;
     let text = format!(
         "{}{}",
