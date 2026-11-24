@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "fandhe-frontend-app"
-version = "0.2.10"
+version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "570f6237835ddd68bd1510730eef874655a9ecb62c657505103c681bb12c3e06"
+checksum = "c4c1f46803a0616e8524558dbdab222b0318c6dfe15ac7c7777f317d343ac2df"
 dependencies = [
  "fandhe-frontend-core",
 ]
 
 [[package]]
 name = "fandhe-frontend-core"
-version = "0.4.4"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d779ffe3dc194280c1344595deb220a072c927e5241d5f3e9c168fbea6dcafc1"
+checksum = "fc5657abdf63c9ecc7d528c50809eb52d0cf1a6a8e570ac4f481b98a1ce1c6dc"
 
 [[package]]
 name = "fandhe-frontend-template-app"

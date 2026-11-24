@@ -112,23 +112,53 @@ pub enum TwitterCard {
 /// [`TwitterCard::SummaryLargeImage`] は画像が必要なため、画像未設定のときは `summary` を出す
 /// （フォールバック）。
 ///
-/// `SeoHead` は `twitter:site` / `twitter:site:id` を出さない。[`SeoHead::site_name`] の
-/// `og:site_name` は表示名であり、アカウント識別子の代わりにはならない。サイトのアカウントを
-/// 示す場合は、呼び出し側が [`SeoHead::nodes`] の結果へ `meta` を追加する。
+/// 既定ではサイトのアカウントを示す `twitter:site` / `twitter:site:id` は出さない。必要なら
+/// [`SeoHead::twitter_site`]（`@username`）または [`SeoHead::twitter_site_id`]（数値のユーザー ID）
+/// で設定する。[`SeoHead::site_name`] の `og:site_name` は表示名であり、アカウント識別子の
+/// 代わりにはならない。
+///
+/// ## `twitter:site` を任意として扱う理由
+///
+/// 公式の記述は食い違っている。旧 Cards markup のページは `twitter:site` と `twitter:site:id`
+/// の両方に「Either twitter:site or twitter:site:id is required.」と書く一方、カード種別ごとの
+/// 表（Summary Card 等）と Getting started では `twitter:site` の Required 欄が「No」である。
+/// 現行の docs.x.com にはカードのメタタグ仕様が載っておらず、これらの根拠は 2026 年 1〜2 月に
+/// 保存された旧公式ページである（以降の変更と実機での表示は確認していない）。このため本部品は
+/// どちらも任意とし、設定したときだけ出力する。
+///
+/// `twitter:title` / `twitter:description` / `twitter:image` / `twitter:image:alt` は、
+/// 未指定なら対応する `og:*` へフォールバックすると旧公式ページに記載がある。一方
+/// `twitter:site` / `twitter:site:id` には代わりになる `og:*` がない。
+///
+/// `twitter:site` と `twitter:site:id` は併用時の挙動が文書化されていないため、出力は片方だけに
+/// する。両方を設定した場合は後に呼んだ方が前の設定を置き換える。
+///
+/// 値（`@username`・ユーザー ID・画像の代替テキスト）は [`SeoHead::site_name`] や
+/// [`SeoHead::locale`] と同様に構文を検証せず、そのまま属性値として渡す（描画時に既定
+/// エスケープされる）。空文字も他のセッターと同様に除外せず、`content=""` として出力する。
 ///
 /// ```
-/// use fandhe_frontend_core::{el, render, SeoHead};
+/// use fandhe_frontend_core::{render, SeoHead};
 ///
-/// let seo = SeoHead::new("Title", "Desc", "https://example.com/a").unwrap();
-/// let mut head = seo.nodes();
-/// head.push(el(
-///     "meta",
-///     vec![("name", "twitter:site"), ("content", "@example")],
-///     vec![],
-/// ));
-/// let html: String = head.iter().map(render).collect();
+/// let seo = SeoHead::new("Title", "Desc", "https://example.com/a")
+///     .unwrap()
+///     .twitter_site("@example");
+/// let html: String = seo.nodes().iter().map(render).collect();
 /// assert!(html.contains(r#"<meta name="twitter:site" content="@example">"#));
 /// ```
+///
+/// ## 画像の代替テキスト
+///
+/// [`SeoHead::image_alt`] は `og:image:alt` と、Twitter カード有効時の `twitter:image:alt` を
+/// 出す。どちらも画像（[`SeoHead::image`]）が設定されているときだけ出力し、画像なしで alt だけを
+/// 設定しても出力しない。`twitter:image:alt` の上限は旧公式ページで 420 文字とされているが、
+/// 本部品は切り詰めない（呼び出し側で収める）。
+///
+/// ## 画像 URL のスキーム
+///
+/// [`SeoHead::image`] は `http` も受理する。ただし X Developer Policy
+/// （<https://docs.x.com/developer-terms/policy>）はカードのアセットすべてに HTTPS を使うことを
+/// 求めている。Twitter カードを使う場合は `https` の画像 URL を渡すこと。
 ///
 /// # Examples
 ///
@@ -176,7 +206,18 @@ pub struct SeoHead {
     og_type: String,
     image: Option<String>,
     twitter_card: TwitterCard,
+    twitter_account: Option<TwitterAccount>,
+    image_alt: Option<String>,
     noindex: bool,
+}
+
+/// `twitter:site` と `twitter:site:id` のどちらを出すか。排他にして併用を型で防ぐ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TwitterAccount {
+    /// `twitter:site`（`@username`）。
+    Username(String),
+    /// `twitter:site:id`（数値のユーザー ID）。
+    Id(String),
 }
 
 impl SeoHead {
@@ -212,6 +253,8 @@ impl SeoHead {
             og_type: "website".to_string(),
             image: None,
             twitter_card: TwitterCard::Auto,
+            twitter_account: None,
+            image_alt: None,
             noindex: false,
         })
     }
@@ -256,6 +299,37 @@ impl SeoHead {
         self
     }
 
+    /// `twitter:site`（サイトの X アカウント。例: `@username`）を設定する。
+    ///
+    /// Twitter カードが有効なとき（[`TwitterCard::Off`] 以外）だけ `twitter:card` の直後に出す。
+    /// [`SeoHead::twitter_site_id`] とは排他で、後に呼んだ方が前の設定を置き換える。値の構文は
+    /// 検証せず、属性値として既定エスケープされる。要否と併用時の扱いは [`SeoHead`] の
+    /// 「`twitter:site` を任意として扱う理由」を参照。
+    pub fn twitter_site(mut self, site: impl Into<String>) -> Self {
+        self.twitter_account = Some(TwitterAccount::Username(site.into()));
+        self
+    }
+
+    /// `twitter:site:id`（サイトの X アカウントの数値ユーザー ID）を設定する。
+    ///
+    /// 出力条件・排他・検証方針は [`SeoHead::twitter_site`] と同じ（後に呼んだ方が前の
+    /// 設定を置き換える）。
+    pub fn twitter_site_id(mut self, site_id: impl Into<String>) -> Self {
+        self.twitter_account = Some(TwitterAccount::Id(site_id.into()));
+        self
+    }
+
+    /// `og:image:alt`（と Twitter 有効時の `twitter:image:alt`）を設定する。
+    ///
+    /// 画像（[`SeoHead::image`]）が設定されているときだけ、それぞれ `og:image` /
+    /// `twitter:image` の直後に出す。画像なしでは出さない。`image()` とは独立のセッターで、
+    /// 呼ぶ順序は問わない。値の構文は検証せず、属性値として既定エスケープされる。
+    /// `twitter:image:alt` の上限は 420 文字（旧公式ページの記載）だが、切り詰めない。
+    pub fn image_alt(mut self, alt: impl Into<String>) -> Self {
+        self.image_alt = Some(alt.into());
+        self
+    }
+
     /// `true` で `<meta name="robots" content="noindex">` を出す。
     pub fn noindex(mut self, noindex: bool) -> Self {
         self.noindex = noindex;
@@ -264,7 +338,9 @@ impl SeoHead {
 
     /// head へ差し込むノード列を返す。`<title>` は含まない。
     ///
-    /// 順序は description・robots・canonical・og:*・twitter:* で決定的。
+    /// 順序は description・robots・canonical・og:*・twitter:* で決定的。`og:image:alt` は
+    /// `og:image` の直後、`twitter:site` / `twitter:site:id` は `twitter:card` の直後、
+    /// `twitter:image:alt` は `twitter:image` の直後に出す（出す条件は各セッターを参照）。
     pub fn nodes(&self) -> Vec<Node> {
         let mut out = vec![meta("name", "description", &self.description)];
         if self.noindex {
@@ -287,6 +363,9 @@ impl SeoHead {
         }
         if let Some(v) = &self.image {
             out.push(meta("property", "og:image", v));
+            if let Some(alt) = &self.image_alt {
+                out.push(meta("property", "og:image:alt", alt));
+            }
         }
         let card = match self.twitter_card {
             TwitterCard::Off => None,
@@ -298,10 +377,18 @@ impl SeoHead {
         };
         if let Some(card) = card {
             out.push(meta("name", "twitter:card", card));
+            match &self.twitter_account {
+                Some(TwitterAccount::Username(v)) => out.push(meta("name", "twitter:site", v)),
+                Some(TwitterAccount::Id(v)) => out.push(meta("name", "twitter:site:id", v)),
+                None => {}
+            }
             out.push(meta("name", "twitter:title", &self.title));
             out.push(meta("name", "twitter:description", &self.description));
             if let Some(v) = &self.image {
                 out.push(meta("name", "twitter:image", v));
+                if let Some(alt) = &self.image_alt {
+                    out.push(meta("name", "twitter:image:alt", alt));
+                }
             }
         }
         out
@@ -686,5 +773,153 @@ mod tests {
         assert!(!h.contains("<b>"));
         assert!(h.contains("&lt;script&gt;"));
         assert!(h.contains("&quot;"));
+    }
+
+    fn metas(seo: &SeoHead) -> Vec<String> {
+        seo.nodes().iter().map(render).collect()
+    }
+
+    fn with_image() -> SeoHead {
+        base().image("https://e.com/i.png").unwrap()
+    }
+
+    #[test]
+    fn twitter_site_and_image_alt_full_order_is_deterministic() {
+        let seo = with_image()
+            .site_name("S")
+            .locale("ja_JP")
+            .twitter_site("@example")
+            .image_alt("A cat");
+        assert_eq!(
+            metas(&seo),
+            vec![
+                r#"<meta name="description" content="D">"#,
+                r#"<link rel="canonical" href="https://example.com/p">"#,
+                r#"<meta property="og:title" content="T">"#,
+                r#"<meta property="og:description" content="D">"#,
+                r#"<meta property="og:url" content="https://example.com/p">"#,
+                r#"<meta property="og:type" content="website">"#,
+                r#"<meta property="og:site_name" content="S">"#,
+                r#"<meta property="og:locale" content="ja_JP">"#,
+                r#"<meta property="og:image" content="https://e.com/i.png">"#,
+                r#"<meta property="og:image:alt" content="A cat">"#,
+                r#"<meta name="twitter:card" content="summary_large_image">"#,
+                r#"<meta name="twitter:site" content="@example">"#,
+                r#"<meta name="twitter:title" content="T">"#,
+                r#"<meta name="twitter:description" content="D">"#,
+                r#"<meta name="twitter:image" content="https://e.com/i.png">"#,
+                r#"<meta name="twitter:image:alt" content="A cat">"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn twitter_site_id_is_emitted_right_after_card() {
+        let v = metas(&base().twitter_site_id("12345"));
+        let i = v
+            .iter()
+            .position(|m| m.contains(r#"name="twitter:card""#))
+            .unwrap();
+        assert_eq!(v[i + 1], r#"<meta name="twitter:site:id" content="12345">"#);
+        assert!(!v.iter().any(|m| m.contains(r#"name="twitter:site" "#)));
+    }
+
+    #[test]
+    fn twitter_site_and_image_alt_absent_by_default() {
+        let h = html(&with_image());
+        assert!(!h.contains("twitter:site"));
+        assert!(!h.contains("image:alt"));
+    }
+
+    #[test]
+    fn twitter_site_is_not_emitted_when_off() {
+        let h = html(
+            &with_image()
+                .twitter_card(TwitterCard::Off)
+                .twitter_site("@example")
+                .image_alt("A"),
+        );
+        assert!(!h.contains("twitter:"));
+        assert!(h.contains(r#"<meta property="og:image:alt" content="A">"#));
+        let h = html(&base().twitter_card(TwitterCard::Off).twitter_site_id("1"));
+        assert!(!h.contains("twitter:"));
+    }
+
+    #[test]
+    fn twitter_site_and_site_id_override_each_other() {
+        let h = html(&base().twitter_site("@a").twitter_site_id("42"));
+        assert!(h.contains(r#"<meta name="twitter:site:id" content="42">"#));
+        assert!(!h.contains(r#"name="twitter:site""#));
+        assert!(!h.contains("@a"));
+        let h = html(&base().twitter_site_id("42").twitter_site("@a"));
+        assert!(h.contains(r#"<meta name="twitter:site" content="@a">"#));
+        assert!(!h.contains("twitter:site:id"));
+        assert!(!h.contains("42"));
+        let h = html(&base().twitter_site("@a").twitter_site("@b"));
+        assert!(h.contains("@b") && !h.contains("@a"));
+    }
+
+    #[test]
+    fn image_alt_without_image_emits_nothing() {
+        let h = html(&base().image_alt("A"));
+        assert!(!h.contains("image:alt"));
+        assert!(!h.contains(r#"content="A""#));
+    }
+
+    #[test]
+    fn image_alt_setter_order_relative_to_image_does_not_matter() {
+        let a = base().image_alt("A").image("https://e.com/i.png").unwrap();
+        assert_eq!(
+            a,
+            base().image("https://e.com/i.png").unwrap().image_alt("A")
+        );
+        let h = html(&a);
+        assert!(h.contains(r#"og:image:alt" content="A""#));
+        assert!(h.contains(r#"twitter:image:alt" content="A""#));
+    }
+
+    #[test]
+    fn twitter_image_alt_follows_twitter_image_for_summary() {
+        let v = metas(
+            &with_image()
+                .twitter_card(TwitterCard::Summary)
+                .image_alt("A"),
+        );
+        let i = v
+            .iter()
+            .position(|m| m.contains(r#"name="twitter:image""#))
+            .unwrap();
+        assert_eq!(v[i + 1], r#"<meta name="twitter:image:alt" content="A">"#);
+        assert_eq!(i + 2, v.len());
+    }
+
+    #[test]
+    fn twitter_site_and_image_alt_values_are_escaped() {
+        let evil = r#""><script>alert(1)</script>"#;
+        let escaped = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;";
+        // 別タグの実体参照で合格しないよう、タグごとに `content` 全体を照合する。
+        let h = html(&with_image().twitter_site(evil).image_alt(evil));
+        assert!(!h.contains("<script"));
+        for key in [
+            r#"name="twitter:site""#,
+            r#"property="og:image:alt""#,
+            r#"name="twitter:image:alt""#,
+        ] {
+            let tag = format!(r#"<meta {key} content="{escaped}">"#);
+            assert!(h.contains(&tag), "{tag} が無い: {h}");
+        }
+        let h = html(&with_image().twitter_site_id(evil));
+        assert!(!h.contains("<script"));
+        let tag = format!(r#"<meta name="twitter:site:id" content="{escaped}">"#);
+        assert!(h.contains(&tag), "{tag} が無い: {h}");
+    }
+
+    #[test]
+    fn empty_values_follow_existing_setters() {
+        let h = html(&with_image().site_name("").twitter_site("").image_alt(""));
+        assert!(h.contains(r#"<meta property="og:site_name" content="">"#));
+        assert!(h.contains(r#"<meta name="twitter:site" content="">"#));
+        assert!(h.contains(r#"<meta property="og:image:alt" content="">"#));
+        assert!(h.contains(r#"<meta name="twitter:image:alt" content="">"#));
     }
 }

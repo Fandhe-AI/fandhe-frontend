@@ -41,8 +41,8 @@ name = "fandhe-frontend-cli"
 # `include_str!` で埋め込まれる `fw` バイナリの内容が変わるため patch
 # バンプする。
 # イシュー #3901: templates/app の app 0.2.9・wasm-client 0.6.4 追随に伴う同梱コピー更新のため patch バンプ（0.5.2 から 0.5.3）。
-# イシュー #3902: 同梱テンプレートの core 0.4.4 / app 0.2.10 / wasm-client 0.6.5 追随に伴う patch バンプ（0.5.3 から 0.5.4）。
-version = "0.5.4"
+# イシュー #3919: 同梱テンプレートの core 0.4.5 / app 0.2.11 / wasm-client 0.6.6 追随に伴う patch バンプ（0.5.4 から 0.5.5）。
+version = "0.5.5"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
