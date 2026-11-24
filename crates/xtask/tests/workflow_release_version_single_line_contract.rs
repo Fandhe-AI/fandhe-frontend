@@ -78,13 +78,19 @@ if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
   exit 1
 fi"##;
 
-/// 検証ステップ全文（生テキストと比較する。スクリプトは字下げ 10 で並べる）。
+/// 検証ステップの直後に続く行（次のステップの先頭）。`run:` の後ろへ `if`・
+/// `continue-on-error` 等のキーを足した変更を検知するため、ステップの終端まで含めて照合する。
+const GUARD_TAIL: &str = r##"
+      - name: "guard: Cargo.toml バージョン一致の検証"
+"##;
+
+/// 検証ステップ全文と次のステップの先頭（生テキストと比較する。スクリプトは字下げ 10 で並べる）。
 fn expected_guard_step() -> String {
     let body: String = GUARD_SCRIPT
         .lines()
         .map(|l| format!("          {l}\n"))
         .collect();
-    format!("{GUARD_HEAD}{body}")
+    format!("{GUARD_HEAD}{body}{GUARD_TAIL}")
 }
 
 fn read_release_workflow() -> String {
@@ -299,6 +305,12 @@ fn mutation_guard_step_deviations_are_rejected() {
         "        continue-on-error : true\n",
     ] {
         assert!(check_contract(&src.replacen(anchor, &format!("{extra}{anchor}"), 1)).is_err());
+    }
+    // `run:` の後ろ（ステップの末尾）へキーを足した場合も落ちる。
+    for extra in ["        if: false\n", "        continue-on-error: true\n"] {
+        let with_tail_key = guard.replace(GUARD_TAIL, &format!("{extra}{GUARD_TAIL}"));
+        assert_ne!(with_tail_key, guard);
+        assert!(check_contract(&src.replacen(&guard, &with_tail_key, 1)).is_err());
     }
     assert!(check_contract(&src.replacen(&guard, "", 1)).is_err());
     assert!(check_contract(&src.replacen(&guard, &format!("{guard}{guard}"), 1)).is_err());
