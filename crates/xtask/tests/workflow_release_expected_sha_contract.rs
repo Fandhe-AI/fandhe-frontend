@@ -22,7 +22,7 @@
 //!
 //! ジョブの範囲は `job_range` が一律に決める（`jobs()` の verify / publish、
 //! `check_publish_pinned_uses`、`check_token_secret_only_in_publish`）。範囲は見出しから次の
-//! ジョブ見出しの直前までで、verify と publish の間や publish の後ろのジョブのキー・`uses:` は
+//! ジョブ見出し（または `jobs:` の終了を示すトップレベルキー）の直前までで、verify と publish の間や publish の後ろのジョブのキー・`uses:` は
 //! verify / publish の検査に混ざらない。本ファイルが検証するのは**この範囲の決め方だけ**で、
 //! 実際の release.yml へ足すジョブが許されるかは別問題である。`workflow_release_version_single_line_contract.rs`
 //! （#3926）が release.yml 全体で `continue-on-error`・状態関数・追加の `needs`・追加の
@@ -30,7 +30,8 @@
 //! （または一緒に見直す）必要がある。後続・間のジョブの `secrets` / `CARGO_REGISTRY_TOKEN` の
 //! 参照は publish 以外として拒否する。見出しの欠落・重複、
 //! 見出し行が `  <name>:` ちょうどでないこと、終端の行（インデント 2 以下の次の実行行）が
-//! 正規の見出しでないことは、範囲が曖昧になるため Err にする。インデント 2 以下のコメントは、
+//! 正規の見出し・許可リストのトップレベルキー（`name` `run-name` `on` `permissions` `env`
+//! `defaults` `concurrency` のカラム 0 の `<key>:` ちょうど）でないことは、範囲が曖昧になるため Err にする。インデント 2 以下のコメントは、
 //! 生の本文を使う `check_token_secret_only_in_publish` だけが publish の途中にあるものを Err にし、
 //! ジョブ間・本文末尾のものは範囲の外側として許す（コメント除去後の本文を使う `jobs()` と
 //! `check_publish_pinned_uses` には影響しない）。限界: 判定は行ベースで、
@@ -660,6 +661,30 @@ fn is_job_heading(line: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// `jobs:` マッピングの終了を示せる、GitHub Actions のトップレベルキー（許可リスト）。
+const WORKFLOW_TOP_LEVEL_KEYS: [&str; 7] = [
+    "name",
+    "run-name",
+    "on",
+    "permissions",
+    "env",
+    "defaults",
+    "concurrency",
+];
+
+/// カラム 0 の `<key>:` ちょうど（行末の空白以外の値・コメント・引用符なし）で、`key` が
+/// `WORKFLOW_TOP_LEVEL_KEYS` の 1 つか。`jobs:` 自身（再出現）や許可リスト外のキーは false。
+fn is_workflow_top_level_key(line: &str) -> bool {
+    line.trim_end()
+        .strip_suffix(':')
+        .is_some_and(|k| WORKFLOW_TOP_LEVEL_KEYS.contains(&k))
+}
+
+/// ジョブの終端になれる行か。次のジョブ見出し、または `jobs:` の後ろのトップレベルキー。
+fn is_job_boundary(line: &str) -> bool {
+    is_job_heading(line) || is_workflow_top_level_key(line)
+}
+
 /// `job_range` の Err 文言（テストが理由まで照合する）。
 const ERR_HEADING_LINE: &str = "見出し行が";
 const ERR_NOT_JOB_HEADING: &str = "正規のジョブ見出し";
@@ -667,19 +692,25 @@ const ERR_COMMENT_IN_JOB: &str = "途中にインデント 2 以下のコメン�
 
 /// ジョブ `name` の範囲（`[start, end)`、`start` は見出し行の先頭）。`jobs()` の verify / publish
 /// と `check_publish_pinned_uses`・`check_token_secret_only_in_publish` が共有する唯一の範囲の
-/// 決め方。`end` は次のジョブ見出し（`is_job_heading`）の行頭か本文末で、次の見出しで終わる
-/// ため、別々のジョブの範囲は重ならない。
+/// 決め方。`end` は次のジョブ見出し（`is_job_heading`）か、`jobs:` マッピングの終了を示す
+/// トップレベルキー（`is_workflow_top_level_key`）の行頭、または本文末で、次の境界で終わる
+/// ため、別々のジョブの範囲は重ならない。終端より後ろは範囲の外側で、
+/// `check_token_secret_only_in_publish` の secrets 検査の対象になる。
 ///
 /// 終端は「インデント 2 以下の次の実行行（空行・コメント行を除く）」で決める。インデント 2 以下の
 /// コメント行（`  # cleanup job`・`# end of file`）に当たったら、空行・コメント行を読み飛ばして
-/// 最初の実行行を見る。それが正規の見出しか本文末なら、最初のコメント行の先頭を終端にする
-/// （コメントは外側。`check_token_secret_only_in_publish` では従来どおり secrets 検査の対象）。
-/// インデント 3 以上の行や正規でない行が続くなら、ジョブの途中のコメントで範囲が縮むため Err。
+/// 最初の実行行を見る。それが境界（次の見出し・トップレベルキー）か本文末なら、最初のコメント行の
+/// 先頭を終端にする（コメントは外側。`check_token_secret_only_in_publish` では従来どおり
+/// secrets 検査の対象）。インデント 3 以上の行や境界でない行が続くなら、ジョブの途中のコメントで
+/// 範囲が縮むため Err。
 ///
 /// 次はいずれも範囲が曖昧になり fail-open し得るため Err にする（fail-closed）: 見出しが
 /// `\n  <name>:` で 1 回でない（無い・複数）、見出し行が `  <name>:` ちょうどでない、
-/// 終端の行がインデント 2 以下で正規の見出しでない（カラム 0・インデント 1 の行、引用符付き
-/// キー、`? key`、値の付く行など）。
+/// 終端の行がインデント 2 以下で境界でない（許可リスト外のカラム 0 の行・値や引用符の付く
+/// トップレベルキー・`jobs:` の再出現・インデント 1 の行・引用符付きキー・`? key`・値の付く
+/// 見出しなど）。トップレベルキーの許可リストは `WORKFLOW_TOP_LEVEL_KEYS`。ジョブの途中に
+/// カラム 0 のキーがあると、その後ろは YAML 上そのキーの値（ジョブの続きではない）になるため、
+/// 範囲はそこで終わり、後ろは外側として検査される。
 ///
 /// 適用先は呼び出し側が選ぶ。コメント除去後の本文（`jobs()`・`check_publish_pinned_uses`）では
 /// コメントが無く範囲が欠けない。生の本文（コメント・ブロックスカラーを含む）へ適用する
@@ -725,16 +756,16 @@ fn job_range(raw: &str, name: &str) -> Result<(usize, usize), String> {
             continue;
         }
         match (comment_at, low_indent) {
-            (Some(c), true) if is_job_heading(l) => return Ok((start, c)),
+            (Some(c), true) if is_job_boundary(l) => return Ok((start, c)),
             (Some(_), _) => {
                 return Err(format!(
-                    "`{name}` ジョブの{ERR_COMMENT_IN_JOB}があり、後続の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）でない: {l:?}"
+                    "`{name}` ジョブの{ERR_COMMENT_IN_JOB}があり、後続の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）や許可リストのトップレベルキーでない: {l:?}"
                 ))
             }
-            (None, true) if is_job_heading(l) => return Ok((start, line_off)),
+            (None, true) if is_job_boundary(l) => return Ok((start, line_off)),
             (None, true) => {
                 return Err(format!(
-                    "`{name}` ジョブの終端の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）でない: {l:?}"
+                    "`{name}` ジョブの終端の行が{ERR_NOT_JOB_HEADING}（`  <name>:`）や許可リストのトップレベルキーでない: {l:?}"
                 ))
             }
             (None, false) => {}
@@ -2131,7 +2162,7 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
     }
     // 終端の行が正規のジョブ見出しでない（範囲を黙って縮めず Err にする）。
     for (label, line) in [
-        ("カラム 0 のキー", "permissions:\n"),
+        ("許可リスト外のカラム 0 のキー", "foo:\n"),
         ("インデント 1 のキー", " later:\n"),
         ("引用符付きキー", "  \"later\":\n"),
         ("複合キー", "  ? later\n"),
@@ -2182,7 +2213,7 @@ fn comment_lines_in_publish_are_rejected_but_comments_between_jobs_are_outside()
     let m = replace_last(&src, anchor, &format!("    # c\n{anchor}"));
     assert!(check_token_secret_only_in_publish(&m).is_ok());
     // 後続ジョブの直前・本文末のコメントは外側（カラム 0・インデント 2 の両方）で、check_all が通る。
-    let later = "  later:\n    runs-on: ubuntu-latest\n";
+    let later = whole_file_compatible_jobs("later").remove(0).1;
     for comment in [
         "# end of file\n",
         "  # cleanup job\n",
@@ -2366,7 +2397,7 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
     }
     // verify の終端の行（publish の直前）が正規のジョブ見出しでない。
     for (label, line) in [
-        ("カラム 0 のキー", "permissions:\n"),
+        ("許可リスト外のカラム 0 のキー", "foo:\n"),
         ("インデント 1 のキー", " middle:\n"),
         ("引用符付きキー", "  \"middle\":\n"),
         ("複合キー", "  ? middle\n"),
@@ -2419,4 +2450,130 @@ fn comment_lines_do_not_hide_verify_job_level_keys() {
             "{comment:?}: {e}"
         );
     }
+}
+
+/// `jobs:` の前にある `permissions:` ブロック（実ファイルでは `jobs:` の前）を末尾へ移す。
+fn move_permissions_to_end(src: &str) -> String {
+    let block = "permissions:\n  contents: read\n\n";
+    assert_eq!(src.matches(block).count(), 1);
+    format!(
+        "{}\n{}",
+        src.replacen(block, "", 1).trim_end(),
+        block.trim_end()
+    ) + "\n"
+}
+
+#[test]
+fn job_range_ends_at_allowed_top_level_key() {
+    let text = "jobs:\n  a:\n    x: 1\n\nenv:\n  A: b\n";
+    let (s, e) = job_range(text, "a").expect("a の範囲");
+    assert_eq!(&text[s..e], "  a:\n    x: 1\n\n");
+    // コメントを読み飛ばした後ろでも同じ条件で、最初のコメント行の先頭が終端になる。
+    let text = "jobs:\n  a:\n    x: 1\n# c\n  # d\npermissions:\n  contents: read\n";
+    let (s, e) = job_range(text, "a").expect("コメント越し");
+    assert_eq!(&text[s..e], "  a:\n    x: 1\n");
+    for key in WORKFLOW_TOP_LEVEL_KEYS {
+        assert!(is_workflow_top_level_key(&format!("{key}:\n")), "{key}");
+        assert!(is_workflow_top_level_key(&format!("{key}:  \r\n")), "{key}");
+    }
+    for bad in [
+        "jobs:", "foo:", "env: {}", "env: x", "env: # c", "\"env\":", "'env':", " env:", "Env:",
+        "env :",
+    ] {
+        assert!(!is_workflow_top_level_key(bad), "{bad}");
+    }
+}
+
+#[test]
+fn trailing_top_level_blocks_are_outside_the_job_range() {
+    let src = read_release_workflow();
+    let (base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    // `jobs:` の前にある `permissions:` ブロックを末尾へ移しても、check_all が通り
+    // verify / publish の本文は変わらない（コメントを挟んでも同じ）。
+    let moved = move_permissions_to_end(&src);
+    assert_ne!(moved, src);
+    let with_comment = moved.replacen("\npermissions:\n", "\n# end\n  # blocks\npermissions:\n", 1);
+    assert_ne!(with_comment, moved);
+    for m in [&moved, &with_comment] {
+        if let Err(e) = check_all(m) {
+            panic!("{e}");
+        }
+        let (verify, publish) = jobs(m).expect("範囲");
+        assert_eq!(verify.trim_end(), base_verify.trim_end());
+        assert_eq!(publish.trim_end(), base_publish.trim_end());
+    }
+}
+
+#[test]
+fn trailing_env_block_with_secrets_or_token_is_rejected_with_reason() {
+    let src = read_release_workflow();
+    let moved = move_permissions_to_end(&src);
+    for (label, body, reason) in [
+        (
+            "secrets 式",
+            "env:\n  X: ${{ secrets.X }}\n",
+            "publish ジョブ以外に `secrets` がある",
+        ),
+        (
+            "トークン名",
+            "env:\n  CARGO_REGISTRY_TOKEN: x\n",
+            "publish ジョブ以外に `cargo_registry_token` がある",
+        ),
+    ] {
+        let m = format!("{}\n{body}", moved.trim_end());
+        let e = check_token_secret_only_in_publish(&m).expect_err(label);
+        assert!(e.contains(reason), "{label}: {e}");
+        // check_all も拒否する（トークン名はジョブ直下 env の検査が先に拒否し得る）。
+        assert!(check_all(&m).is_err(), "{label}");
+    }
+    // secrets 式は check_all でも同じ理由で拒否される。
+    let m = format!("{}\nenv:\n  X: ${{{{ secrets.X }}}}\n", moved.trim_end());
+    let e = check_all(&m).expect_err("secrets");
+    assert!(e.contains("publish ジョブ以外に `secrets` がある"), "{e}");
+}
+
+#[test]
+fn trailing_non_allowed_top_level_lines_are_rejected() {
+    let src = read_release_workflow();
+    for (label, line) in [
+        ("許可リスト外のキー", "foo:\n"),
+        ("値付き", "env: {}\n"),
+        ("コメント付き", "env: # c\n"),
+        ("引用符付き", "\"env\":\n"),
+        ("jobs: の再出現", "jobs:\n"),
+    ] {
+        for name in ["publish", "verify"] {
+            let m = insert_at_job_end(&src, name, line);
+            let e = job_range(&m, name).expect_err(label);
+            assert!(e.contains(ERR_NOT_JOB_HEADING), "{name} {label}: {e}");
+            assert!(check_all(&m).is_err(), "{name} {label}");
+        }
+        let e = check_token_secret_only_in_publish(&insert_at_job_end(&src, "publish", line))
+            .expect_err(label);
+        assert!(e.contains(ERR_NOT_JOB_HEADING), "{label}: {e}");
+    }
+    // コメントを読み飛ばした後の行にも同じ条件を使う。
+    let m = insert_at_job_end(&src, "publish", "# c\nfoo:\n");
+    let e = check_token_secret_only_in_publish(&m).expect_err("コメント後");
+    assert!(e.contains(ERR_COMMENT_IN_JOB), "{e}");
+}
+
+#[test]
+fn top_level_key_inside_publish_puts_the_rest_outside() {
+    let src = read_release_workflow();
+    // publish の途中（トークンを使うステップの手前）にカラム 0 の `env:` を置く。範囲はそこで
+    // 終わり、後ろのトークン参照は外側として固有の文言で拒否される。
+    let anchor = "      - name: \"publish: cargo publish\"\n";
+    let m = replace_last(&src, anchor, &format!("env:\n  X: y\n{anchor}"));
+    let e = check_token_secret_only_in_publish(&m).expect_err("途中の env");
+    assert!(
+        e.contains("publish ジョブ以外に `secrets` がある")
+            || e.contains("publish ジョブ以外に `cargo_registry_token` がある"),
+        "{e}"
+    );
+    assert!(check_all(&m).is_err());
+    // 範囲はそこで終わる（後ろのステップを publish の一部として黙って検査しない）。
+    let (s, e) = job_range(&m, "publish").expect("範囲");
+    assert!(!m[s..e].contains("env:\n  X: y"));
+    assert!(m[e..].starts_with("env:\n  X: y\n"));
 }
