@@ -11,6 +11,15 @@
 //! 加えて publish ジョブの `needs: verify` 維持・`continue-on-error` 不在・
 //! Checkout ステップ内の `ref: ${{ github.sha }}` を固定する。
 //!
+//! イシュー #3925: `CARGO_REGISTRY_TOKEN` を扱う publish ジョブは、可変参照
+//! （`@latest`・ブランチ・タグ）のコードを同一ジョブで実行してはならない
+//! （`GITHUB_PATH` / `GITHUB_ENV` 経由で後続の `cargo` を差し替えられるため）。
+//! publish ジョブの全 `uses:` が 40 桁の小文字 16 進 SHA 固定であることを固定する。
+//! verify ジョブはトークンを受け取らないため対象外（`Fandhe-AI/actions@latest` を許容）。
+//! 検査範囲は publish の直接の `uses:` の SHA 固定と、トークンを取り得る `secrets` 参照を
+//! publish ジョブ内に限ること。`run:` 内のコード（`curl` 等）・`container` / `services`・
+//! SHA 固定 action の内部の可変参照は対象外（検査・禁止は追加しない）。
+//!
 //! 「ガードの中身を消しても通る」形骸化を防ぐため、実ファイルへ変異を加えた文字列を
 //! 同じ検査関数へ渡し、FAIL することを `mutation_*` テストで確認する。
 //!
@@ -229,7 +238,28 @@ fn check_input(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// ステップ先頭行（インデント 6 の `- ` の後）の正規形か。`- ` の直後が空白以外で、
+/// 続く部分がプレーンな `key: value`（`split_kv` が解釈できるキー）であること。
+/// 空白 2 つ以上・`-` 単独行・タブ・アンカー（`&`）・タグ（`!`）・flow mapping（`{`）等は
+/// `step_keys` がインデント 8 のキーを読む前提を崩す（`uses` / `if` / `continue-on-error`
+/// を隠せる）ため、許可リスト（この正規形のみ）による反転判定で違反に倒す。
+fn is_canonical_step_start(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("      - ") else {
+        return false;
+    };
+    if rest.starts_with(char::is_whitespace) {
+        return false;
+    }
+    split_kv(rest).is_some_and(|(k, _)| k != UNPARSABLE_KEY)
+}
+
 /// ジョブ本文の `steps:` 以降をステップ単位（`      - ` 始まり）に分割する。
+///
+/// インデントを動的に追わず、`steps:` 配下の非空行を次の 3 形に限る（fail-closed）:
+/// ステップ先頭行（正規形、`is_canonical_step_start`）・インデント 8 以上の続き行・
+/// `steps:` を終える（インデントが 0・2・4 のいずれか）行。ブロックスカラー（`run: |`）の
+/// 本文は常にインデント 9 以上のため誤検知しない。インデント 6（正規形以外）・7・
+/// 1〜5 のずれ・タブ始まりの行は、キーを行ベースの読み取りから隠せるため拒否する。
 fn split_steps(job: &str) -> Result<Vec<String>, String> {
     let at = job.find("\n    steps:\n").ok_or("steps が無い")? + "\n    steps:\n".len();
     let mut steps: Vec<String> = Vec::new();
@@ -237,18 +267,35 @@ fn split_steps(job: &str) -> Result<Vec<String>, String> {
         if l.trim().is_empty() {
             continue;
         }
-        // インデント 6 未満の行で `steps:` は終わる（ジョブ直下のキー等）。
-        if !l.starts_with("      ") {
-            break;
+        let indent = l.len() - l.trim_start_matches(' ').len();
+        if l[indent..].starts_with('\t') {
+            return Err(format!("`steps:` 配下にタブ始まりの行がある: {l:?}"));
         }
-        // `- key: v` に加え、`-` だけの行（続く行にキーを書く形式）もステップ境界とする。
-        if l.starts_with("      - ") || l.trim_end() == "      -" {
-            steps.push(String::new());
-        } else if steps.is_empty() {
-            // 最初のステップより前に項目外の行があれば捨てずに拒否する。
-            return Err(format!(
-                "`steps:` 直下の最初のステップより前に解釈できない行がある: {l}"
-            ));
+        // `steps:` を終える行（ジョブ直下のキー等）。ずれたインデントは終端とみなさず拒否する。
+        if indent < 6 {
+            if matches!(indent, 0 | 2 | 4) {
+                break;
+            }
+            return Err(format!("`steps:` 直下のインデントが不正な行がある: {l}"));
+        }
+        match indent {
+            6 => {
+                if !is_canonical_step_start(l) {
+                    return Err(format!(
+                        "ステップ先頭行が正規形（`      - key: value`）でない: {l:?}"
+                    ));
+                }
+                steps.push(String::new());
+            }
+            7 => return Err(format!("`steps:` 配下にインデント 7 の行がある: {l}")),
+            _ => {
+                if steps.is_empty() {
+                    // 最初のステップより前に項目外の行があれば捨てずに拒否する。
+                    return Err(format!(
+                        "`steps:` 直下の最初のステップより前に解釈できない行がある: {l}"
+                    ));
+                }
+            }
         }
         if let Some(cur) = steps.last_mut() {
             cur.push_str(l);
@@ -511,6 +558,196 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `uses:` の値（行末コメント除去後）が `<owner>/<repo>[/<path>]@<40 桁の小文字 16 進>` か。
+/// ローカル（`./`）・`docker://`・クォート付き・ブランチ/タグ・認識できない表記は全て false
+/// （許可リストによる反転判定。未知の表記は自動的に拒否される）。
+fn is_sha_pinned_uses(value: &str) -> bool {
+    // YAML の行末コメント（` # v7.0.1` 等）だけを除く。クォートや `|` 等は除去しない。
+    let v = value.split(" #").next().unwrap_or("").trim();
+    let Some((target, sha)) = v.split_once('@') else {
+        return false;
+    };
+    let target_ok = !target.is_empty()
+        && target.contains('/')
+        && !target.starts_with(['.', '/'])
+        && !target.ends_with('/')
+        && target
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'));
+    let sha_ok = sha.len() == 40 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
+    target_ok && sha_ok
+}
+
+/// publish ジョブ（`CARGO_REGISTRY_TOKEN` を扱う）の全 `uses:` が SHA 固定であること
+/// （イシュー #3925）。ステップ直下の `uses` に加え、job-level `uses`（reusable workflow）と
+/// 解釈できないキー表記も違反に倒す。publish ジョブが見つからない場合も fail-closed。
+/// 対象は直接の `uses:` のみで、`run:` のコード・`container` / `services`・SHA 固定 action の
+/// 内部で取得される可変参照は検査しない。
+///
+/// 範囲は `publish_job_range` を**コメント除去後の本文**へ適用して決める。コメント行が無いため
+/// コメントでは範囲が終わらず、`publish` の一部が検査から漏れる fail-open を避けつつ、
+/// 後続ジョブ（`jobs()` はファイル末尾まで返す）の `uses:` は含めない。
+fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
+    let body = strip_comments(contents);
+    let (start, end) = publish_job_range(&body)?;
+    // 先頭の `\n` を含めて `split_steps` の `\n    steps:` 検索と整合させる。
+    let publish = body[start - 1..end].to_string();
+    for l in outside_steps(&publish).lines() {
+        if l.starts_with("    ") && !l.starts_with("     ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                if k == "uses" || k == UNPARSABLE_KEY {
+                    return Err(format!("publish のジョブ直下に `{k}` がある: {l}"));
+                }
+            }
+        }
+    }
+    for (i, step) in split_steps(&publish)?.iter().enumerate() {
+        for (key, value) in step_keys(step) {
+            if key == UNPARSABLE_KEY {
+                return Err(format!(
+                    "publish の {} 番目のステップに解釈できないキー表記がある: {value}",
+                    i + 1
+                ));
+            }
+            if key == "uses" && !is_sha_pinned_uses(&value) {
+                return Err(format!(
+                    "publish の {} 番目のステップの `uses: {value}` が 40 桁 SHA 固定でない",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// publish ジョブの範囲（`[start, end)`、`start` は見出し行の先頭）。`end` は次のジョブ等
+/// （インデント 2 以下の次の非空行）か本文末で、`jobs()` と異なり後続ジョブを含めない。
+/// ヘッダー `\n  publish:` が 1 回でない場合（無い・複数）は、範囲が曖昧になり fail-open し得る
+/// ため拒否する。
+///
+/// 適用先で方向が逆になる点に注意する。生の本文（コメント・ブロックスカラーを含む）へ適用する
+/// `check_token_secret_only_in_publish` では、コメント行やカラム 0 の行で範囲が早く終わり、
+/// 残りが「外側」として検査されて違反側（fail-closed）に倒れる。コメント除去後の本文へ適用する
+/// `check_publish_pinned_uses` では、コメントで範囲が終わらないため `publish` が検査から漏れない。
+fn publish_job_range(raw: &str) -> Result<(usize, usize), String> {
+    let header = "\n  publish:";
+    match raw.matches(header).count() {
+        1 => {}
+        n => {
+            return Err(format!(
+                "`  publish:` ジョブ見出しがちょうど 1 件でない（{n} 件）"
+            ))
+        }
+    }
+    let start = raw.find(header).ok_or("publish ジョブが無い")? + 1;
+    let mut end = raw.len();
+    let mut off = start;
+    for (n, l) in raw[start..].split_inclusive('\n').enumerate() {
+        if n > 0 && !l.trim().is_empty() && !l.starts_with("   ") {
+            end = off;
+            break;
+        }
+        off += l.len();
+    }
+    Ok((start, end))
+}
+
+/// publish ジョブの外側では `secrets` という語も `CARGO_REGISTRY_TOKEN` も一切使わない
+/// （イシュー #3925）。別ジョブへ置くと、可変参照のコードと同じジョブでトークンを使えて
+/// しまう。表記を列挙せず全面拒否の反転判定にする: 生の本文（コメント・`run: |` の本文を
+/// 含む。Actions は式をシェル実行前に評価するためコメント内の `${{ secrets.X }}` も有効）の
+/// publish 以外の範囲を、空白・引用符（`'` `"`）・`\` を除き小文字化して `secrets` /
+/// `cargo_registry_token` を探す（`secrets: 'inherit'`・`"secrets": inherit`・
+/// `${{ secrets . X }}`・別名のシークレットも拒否）。`\` を除くため、二重引用符スカラーの
+/// 行継続 `"sec\⏎rets"` のように綴りを分割しても連結されて検出される（除去は照合を増やす
+/// 方向にしか働かない）。シェルの行継続 `curl \⏎ -sSf` は綴りに `secrets` を含まなければ
+/// 通る。綴りを迂回できる YAML のエスケープ（`\x` `\u` `\U`）は、外側にあれば拒否する。
+/// `check_token_only_in_steps`（ジョブ直下の `env` 等）とは独立の検査。
+fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
+    let (start, end) = publish_job_range(contents)?;
+    let outside = format!("{}{}", &contents[..start], &contents[end..]);
+    for esc in ["\\x", "\\u", "\\U"] {
+        if outside.contains(esc) {
+            return Err(format!(
+                "publish ジョブ以外に YAML エスケープ `{esc}` がある"
+            ));
+        }
+    }
+    let norm: String = outside
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(*c, '\'' | '"' | '\\'))
+        .flat_map(char::to_lowercase)
+        .collect();
+    for needle in ["secrets", "cargo_registry_token"] {
+        if norm.contains(needle) {
+            return Err(format!("publish ジョブ以外に `{needle}` がある"));
+        }
+    }
+    Ok(())
+}
+
+/// `&` が YAML のノード位置（アンカー記法になり得る位置）か。行頭、または空白・
+/// `[` `{` `,` `:` `-` `?` の直後。`2>&1`・`>&2` は直前が `>` なので該当しない。
+fn is_anchor_context(prev: Option<char>) -> bool {
+    prev.is_none_or(|c| c.is_whitespace() || matches!(c, '[' | '{' | ',' | ':' | '-' | '?'))
+}
+
+/// `chars[i..i + 2]` が `&&` で、シェルや式の論理積として読める位置か。次の全てを満たす場合のみ
+/// true: `&&` の直後が空白か行末、同じ行の手前に空白以外の文字があり、その最後の非空白文字が
+/// `:` `-` `?` `[` `{` `,` のいずれでもなく、直前のトークン（空白区切り）が `!`（YAML タグ）で
+/// 始まらない。`KEY: && v`・`- && v`・`!!str && v`・行頭の `&& v` は名前が `&` のアンカー
+/// （YAML として有効）になり得るので false。
+fn is_logical_and(chars: &[char], i: usize) -> bool {
+    if chars.get(i + 2).is_some_and(|c| !c.is_whitespace()) {
+        return false;
+    }
+    let before: String = chars[..i].iter().collect();
+    let before = before.trim_end();
+    let Some(last) = before.chars().last() else {
+        return false;
+    };
+    if matches!(last, ':' | '-' | '?' | '[' | '{' | ',') {
+        return false;
+    }
+    !before
+        .rsplit(char::is_whitespace)
+        .next()
+        .is_some_and(|tok| tok.starts_with('!'))
+}
+
+/// ファイル全体で YAML のアンカー（`&name`）を使わない（イシュー #3925）。`publish` 内で
+/// アンカーを付けたシークレット式を後続ジョブがエイリアスで参照すると、`publish` の外には
+/// エイリアス名しか残らず `secrets` の外側検査をすり抜ける。表記ごと fail-closed で拒否する。
+///
+/// エイリアス `*name` と merge key `<<: *x` は検査しない。アンカー（`&name`）が無ければ YAML
+/// エラーで成立せず、アンカーはこの検査で拒否されるため。`*` を見ると `ls *.crate` のような
+/// シェルのグロブを誤拒否する。生の本文の各行（コメント・ブロックスカラーを含む）を見る。
+/// `&` がノード位置（`is_anchor_context`）にあり、直後が非空白ならアンカーとして拒否する。
+/// 例外は `is_logical_and` を満たす `&&`（`[ a ] && [ b ]` 等）のみ。`cmd &`・`x & y` は
+/// 直後が空白で対象外、2 文字目の `&` は 1 文字目の判定で扱い二重に判定しない。
+/// 安全側の拒否: `&>file`・`&&cmd`（空白なし）・行頭の `&&`。YAML タグ `!` は対象外。
+fn check_no_yaml_anchor(contents: &str) -> Result<(), String> {
+    for l in contents.lines() {
+        let chars: Vec<char> = l.chars().collect();
+        for (i, &c) in chars.iter().enumerate() {
+            if c != '&' || !is_anchor_context(i.checked_sub(1).map(|j| chars[j])) {
+                continue;
+            }
+            let Some(&next) = chars.get(i + 1) else {
+                continue;
+            };
+            if next.is_whitespace() {
+                continue;
+            }
+            if next == '&' && is_logical_and(&chars, i) {
+                continue;
+            }
+            return Err(format!("YAML のアンカー（`&name`）がある: {l}"));
+        }
+    }
+    Ok(())
+}
+
 fn check_all(contents: &str) -> Result<(), String> {
     check_input(contents)?;
     check_token_only_in_steps(contents)?;
@@ -523,7 +760,10 @@ fn check_all(contents: &str) -> Result<(), String> {
     check_job_level_keys("publish", &publish)?;
     check_checkout_with("verify", &verify, false)?;
     check_checkout_with("publish", &publish, true)?;
-    check_publish_extras(&publish)
+    check_publish_extras(&publish)?;
+    check_publish_pinned_uses(contents)?;
+    check_token_secret_only_in_publish(contents)?;
+    check_no_yaml_anchor(contents)
 }
 
 #[test]
@@ -967,12 +1207,22 @@ fn mutation_bare_dash_step_before_guard_is_rejected() {
 }
 
 #[test]
-fn bare_dash_step_with_following_keys_is_split_as_a_step() {
-    // `-` だけの行に続けてキーを書くステップも 1 件として認識される（取りこぼさない）。
-    let job = "\n    steps:\n      -\n        name: a\n        if: false\n      - name: b\n";
-    let steps = split_steps(job).expect("分割できる");
+fn split_steps_rejects_non_canonical_step_starts_and_accepts_block_scalars() {
+    // `-` 単独行・空白 2 つ以上・タブは、続くキーを隠せるため分割ではなく拒否する（反転判定）。
+    for job in [
+        "\n    steps:\n      -\n        name: a\n        if: false\n",
+        "\n    steps:\n      -  name: a\n         if: false\n",
+        "\n    steps:\n      - name: a\n      -\tname: b\n",
+        "\n    steps:\n      - name: a\n       if: false\n",
+        "\n    steps:\n      - name: a\n     - name: b\n",
+    ] {
+        assert!(split_steps(job).is_err(), "{job:?}");
+    }
+    // 正規形と、ブロックスカラー本文（`- ` 始まり・深いインデント・`steps:` 後続キー）は誤検知しない。
+    let job = "\n    steps:\n      - name: a\n        run: |\n          - not a step\n            -  nested\n      - uses: o/r@v # c\n    timeout-minutes: 3\n";
+    let steps = split_steps(job).expect("正規形は分割できる");
     assert_eq!(steps.len(), 2);
-    assert!(step_keys(&steps[0]).iter().any(|(k, _)| k == "if"));
+    assert!(step_keys(&steps[1]).iter().any(|(k, _)| k == "uses"));
 }
 
 #[test]
@@ -1088,4 +1338,538 @@ fn mutation_second_checkout_step_is_rejected() {
     assert!(check_all(&m).is_err(), "verify 2 件目");
     let m = replace_last(&src, anchor, &format!("{extra}{anchor}"));
     assert!(check_all(&m).is_err(), "publish 2 件目");
+}
+
+#[test]
+fn publish_uses_pin_predicate_accepts_only_full_lowercase_sha() {
+    let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    assert!(is_sha_pinned_uses(&format!(
+        "actions/checkout@{sha} # v7.0.1"
+    )));
+    assert!(is_sha_pinned_uses(&format!("owner/repo/sub/path@{sha}")));
+    for bad in [
+        "Fandhe-AI/actions/rust-toolchain-setup@latest".to_string(),
+        "actions/checkout@v4".to_string(),
+        "actions/checkout@main".to_string(),
+        "actions/checkout".to_string(),
+        format!("actions/checkout@{}", &sha[..39]),
+        format!("actions/checkout@{sha}0"),
+        format!("actions/checkout@{}", sha.to_uppercase()),
+        format!("\"actions/checkout@{sha}\""),
+        format!("'actions/checkout@{sha}'"),
+        format!("./.github/actions/x@{sha}"),
+        format!("./local@{sha}"),
+        format!("docker://alpine@{sha}"),
+        format!("actions@{sha}"),
+        "|".to_string(),
+        ">-".to_string(),
+        String::new(),
+    ] {
+        assert!(!is_sha_pinned_uses(&bad), "受理してはならない: {bad}");
+    }
+}
+
+#[test]
+fn shell_line_continuation_outside_publish_is_allowed() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    let step = "      - name: x\n        run: |\n          curl \\\n            -sSf \\\n            https://example.com\n";
+    let m = src.replacen(anchor, &format!("{step}{anchor}"), 1);
+    assert_ne!(m, src);
+    assert!(check_token_secret_only_in_publish(&m).is_ok());
+    assert!(check_all(&m).is_ok());
+}
+
+/// publish の Setup Rust toolchain ステップ全体（name・コメント・run）を `replacement` へ置き換える
+/// （直後の CARGO_REGISTRY_TOKEN 存在確認ステップの直前まで）。
+fn replace_publish_setup_step(src: &str, replacement: &str) -> String {
+    let begin = "      - name: Setup Rust toolchain\n";
+    let next = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n";
+    let at = src.rfind(begin).expect("publish の Setup ステップが無い");
+    let to = src[at..].find(next).expect("後続ステップが無い") + at;
+    format!("{}{replacement}\n{}", &src[..at], &src[to..])
+}
+
+#[test]
+fn mutation_publish_mutable_action_ref_is_rejected() {
+    let src = read_release_workflow();
+    // publish の Setup Rust toolchain ステップ全体を、`@latest` の共通 action を呼ぶ有効な
+    // action ステップ（`run` を持たない）へ戻す。
+    let step = "      - name: Setup Rust toolchain\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n        with:\n          components: llvm-tools-preview\n";
+    let m = replace_publish_setup_step(&src, step);
+    assert_ne!(m, src);
+    let err = check_publish_pinned_uses(&m).expect_err("publish の @latest 参照が検知されなかった");
+    assert!(
+        err.contains("Fandhe-AI/actions/rust-toolchain-setup@latest"),
+        "uses を理由とする拒否でない: {err}"
+    );
+    assert!(check_all(&m).is_err());
+    assert!(check_all(&src).is_ok());
+}
+
+#[test]
+fn mutation_publish_second_or_unpinned_uses_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Setup Rust toolchain\n";
+    let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    // 固定済みの 2 個目は許容、可変・不正表記は拒否（いずれも publish 側のみへ挿入）。
+    let ok = format!("      - uses: actions/cache@{sha}\n");
+    assert!(
+        check_all(&replace_last(&src, anchor, &format!("{ok}{anchor}"))).is_ok(),
+        "SHA 固定の追加 uses は許容される"
+    );
+    for bad in [
+        "      - uses: actions/checkout@v7\n".to_string(),
+        "      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n".to_string(),
+        format!("      - uses: \"actions/checkout@{sha}\"\n"),
+        format!("      - uses: ./.github/actions/local@{sha}\n"),
+        format!("      - uses: docker://alpine@{sha}\n"),
+        "      - uses: actions/checkout\n".to_string(),
+        format!(
+            "      - name: x\n        uses: actions/checkout@{}\n",
+            sha.to_uppercase()
+        ),
+        format!("      - name: x\n        uses: >-\n          actions/checkout@{sha}\n"),
+        format!("      - ? uses\n        : actions/checkout@{sha}\n"),
+    ] {
+        let m = replace_last(&src, anchor, &format!("{bad}{anchor}"));
+        // 他の検査（Checkout 重複等）に隠れないよう、この契約の検査関数だけで判定する。
+        assert!(
+            check_publish_pinned_uses(&m).is_err(),
+            "検知されなかった: {bad}"
+        );
+        assert!(check_all(&m).is_err(), "check_all が通過した: {bad}");
+    }
+}
+
+#[test]
+fn mutation_publish_job_level_uses_is_rejected() {
+    let src = read_release_workflow();
+    let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    let anchor = "    environment: crates-io-release\n";
+    assert!(src.contains(anchor));
+    let m = src.replacen(
+        anchor,
+        &format!("{anchor}    uses: owner/repo/.github/workflows/x.yml@{sha}\n"),
+        1,
+    );
+    assert!(check_all(&m).is_err(), "job-level uses が検知されなかった");
+}
+
+#[test]
+fn mutation_missing_publish_job_fails_pinned_uses_check() {
+    let src = read_release_workflow();
+    assert!(src.contains("\n  publish:"));
+    let m = src.replacen("\n  publish:", "\n  publish-renamed:", 1);
+    assert!(check_publish_pinned_uses(&m).is_err());
+    let m = src.replacen("\n  publish:", "\n  \"publish\":", 1);
+    assert!(check_publish_pinned_uses(&m).is_err());
+}
+
+/// publish のトークン存在確認ステップの直前へステップ断片を差し込む（publish 側のみ）。
+fn insert_before_publish_token_step(src: &str, fragment: &str) -> String {
+    let anchor = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n";
+    assert!(src.contains(anchor));
+    src.replacen(anchor, &format!("{fragment}{anchor}"), 1)
+}
+
+#[test]
+fn mutation_step_first_line_with_extra_spaces_hides_keys_is_rejected() {
+    let src = read_release_workflow();
+    // `-` の後の空白を増やすと、続くキーのインデントがずれて行ベースの読み取りから隠れる。
+    for fragment in [
+        "      -  name: x\n         uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      -  name: x\n         if: ${{ always() }}\n         run: echo hi\n",
+        "      -  name: x\n         continue-on-error: true\n         run: echo hi\n",
+        "      -   name: x\n          uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      -\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      -\n        if: ${{ always() }}\n        run: echo hi\n",
+        "      -\tname: x\n         uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      - &a name: x\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      - !!map\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n",
+        "      - {name: x, uses: Fandhe-AI/actions/rust-toolchain-setup@latest}\n",
+    ] {
+        let m = insert_before_publish_token_step(&src, fragment);
+        assert!(check_all(&m).is_err(), "check_all が通過した: {fragment:?}");
+    }
+}
+
+#[test]
+fn mutation_guard_first_line_with_extra_spaces_hides_if_is_rejected() {
+    let src = read_release_workflow();
+    // expected_sha ガード自体（verify / publish 双方）を同じ手口で無効化する。
+    let first = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
+    assert!(src.contains(first));
+    let to =
+        "      -  name: \"guard: 承認 SHA（expected_sha）の検証\"\n         if: ${{ always() }}\n";
+    assert!(check_all(&src.replacen(first, to, 1)).is_err(), "verify");
+    assert!(
+        check_all(&replace_last(&src, first, to)).is_err(),
+        "publish"
+    );
+}
+
+#[test]
+fn mutation_extra_job_with_latest_and_token_is_rejected() {
+    let src = read_release_workflow();
+    let job = "  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n      - run: cargo publish\n        env:\n          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n\n";
+    // verify の前・verify と publish の間・publish の後。
+    let before_verify = src.replacen("  verify:\n", &format!("{job}  verify:\n"), 1);
+    let before_publish = src.replacen("  publish:\n", &format!("{job}  publish:\n"), 1);
+    let after_publish = format!("{}\n\n{}", src.trim_end(), job.trim_end());
+    for (m, label) in [
+        (before_verify, "verify の前"),
+        (before_publish, "publish の前"),
+        (after_publish, "publish の後"),
+    ] {
+        assert_ne!(m, src, "{label}");
+        assert!(check_all(&m).is_err(), "{label}");
+        // トークン参照の範囲検査だけでも拒否される（`@latest` の検査に隠れない）。
+        assert!(check_token_secret_only_in_publish(&m).is_err(), "{label}");
+    }
+}
+
+#[test]
+fn mutation_token_secret_forms_outside_publish_are_rejected() {
+    let src = read_release_workflow();
+    assert!(check_token_secret_only_in_publish(&src).is_ok());
+    // verify の Checkout の直前（publish 以外）へ各表記のステップを足す。
+    let anchor = "      - name: Checkout\n";
+    for expr in [
+        "${{ secrets.CARGO_REGISTRY_TOKEN }}",
+        "${{ secrets.cargo_registry_token }}",
+        "${{ secrets['CARGO_REGISTRY_TOKEN'] }}",
+        "${{ secrets[\"CARGO_REGISTRY_TOKEN\"] }}",
+        "${{ secrets[format('CARGO_{0}', 'REGISTRY_TOKEN')] }}",
+        "${{ toJSON(secrets) }}",
+        "${{ toJson( secrets ) }}",
+    ] {
+        let step =
+            format!("      - name: x\n        run: echo\n        env:\n          V: {expr}\n");
+        let m = src.replacen(anchor, &format!("{step}{anchor}"), 1);
+        assert!(check_token_secret_only_in_publish(&m).is_err(), "{expr}");
+        assert!(check_all(&m).is_err(), "{expr}");
+    }
+    // 呼び出し側ジョブの `secrets: inherit`（reusable workflow）。
+    let job = "  extra:\n    uses: o/r/.github/workflows/x.yml@v1\n    secrets: inherit\n\n";
+    let m = src.replacen("  publish:\n", &format!("{job}  publish:\n"), 1);
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    // publish 外のコメント行の言及も拒否する（全面拒否。コメントを検査から除外しない）。
+    let m = src.replacen(
+        anchor,
+        &format!("      # CARGO_REGISTRY_TOKEN / secrets[x] の説明\n{anchor}"),
+        1,
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    // publish 本体内のコメントは誤検知しない。
+    let m = replace_last(
+        &src,
+        "      - name: \"publish: cargo publish\"\n",
+        "      # secrets.CARGO_REGISTRY_TOKEN の説明コメント\n      - name: \"publish: cargo publish\"\n",
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_ok());
+}
+
+#[test]
+fn mutation_token_secret_obfuscations_outside_publish_are_rejected() {
+    let src = read_release_workflow();
+    assert!(check_all(&src).is_ok());
+    // verify の Checkout の直前へ差し込む断片（いずれも publish の外側）。
+    let anchor = "      - name: Checkout\n";
+    let run = |body: &str| format!("      - name: x\n        run: |\n{body}");
+    for (label, frag) in [
+        (
+            "run 本文のシェルコメント内の式",
+            run("          # ${{ secrets.CARGO_REGISTRY_TOKEN }}\n"),
+        ),
+        (
+            "YAML コメント内の式",
+            "      # ${{ secrets.CARGO_REGISTRY_TOKEN }}\n".to_string(),
+        ),
+        (
+            "secrets: 'inherit'",
+            "      - name: x\n        secrets: 'inherit'\n".to_string(),
+        ),
+        (
+            "secrets: \"inherit\"",
+            "      - name: x\n        secrets: \"inherit\"\n".to_string(),
+        ),
+        (
+            "\"secrets\": inherit",
+            "      - name: x\n        \"secrets\": inherit\n".to_string(),
+        ),
+        (
+            "secrets を空白で分けた式",
+            "      - name: x\n        run: echo ${{ secrets . X }}\n".to_string(),
+        ),
+        (
+            "別名のシークレット",
+            "      - name: x\n        run: echo ${{ secrets.OTHER }}\n".to_string(),
+        ),
+        (
+            "\\x エスケープ",
+            "      - name: x\n        run: \"${{ \\x73ecrets.X }}\"\n".to_string(),
+        ),
+        (
+            "\\u エスケープ",
+            "      - name: x\n        run: \"\\u0073ecrets\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続で secrets を分割（二重引用符）",
+            "      - name: x\n        run: \"sec\\\n          rets\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続で secrets を分割（引用符なし）",
+            "      - name: x\n        run: echo ${{ sec\\\n          rets.X }}\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続で CARGO_REGISTRY_TOKEN を分割",
+            "      - name: x\n        run: \"CARGO_REG\\\nISTRY_TOKEN\"\n".to_string(),
+        ),
+        (
+            "行末 \\ の継続（CRLF）",
+            "      - name: x\r\n        run: \"sec\\\r\n          rets\"\r\n".to_string(),
+        ),
+    ] {
+        let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
+        assert_ne!(m, src, "{label}");
+        assert!(
+            check_token_secret_only_in_publish(&m).is_err(),
+            "範囲検査が通過した: {label}"
+        );
+        assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
+    }
+    // workflow レベルの env。
+    let m = src.replacen(
+        "\njobs:\n",
+        "\nenv:\n  X: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n\njobs:\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert!(check_all(&m).is_err(), "workflow レベル env");
+}
+
+#[test]
+fn mutation_publish_range_ambiguity_fails_closed() {
+    let src = read_release_workflow();
+    // `  publish:` が 2 回現れたら範囲が曖昧になるため拒否する。
+    let dup = format!("{src}\n  publish:\n    runs-on: ubuntu-latest\n");
+    assert!(check_token_secret_only_in_publish(&dup).is_err());
+    // publish の途中にカラム 0 / インデント 2 のコメントがあると範囲が早く終わり、
+    // 残り（トークン参照を含む）が外側扱いになって違反へ倒れる（fail-open にならない）。
+    for line in ["# early end\n", "  # early end\n"] {
+        let m = replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            &format!("{line}      - name: \"publish: cargo publish\"\n"),
+        );
+        assert!(check_token_secret_only_in_publish(&m).is_err(), "{line:?}");
+    }
+    // publish に似た行（コメント・block scalar 内）は見出しとして数えない。
+    let m = src.replacen(
+        "      - name: Checkout\n",
+        "      # \n  publish:\n      - name: Checkout\n",
+        1,
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    let m = src.replacen(
+        "      - name: Checkout\n",
+        "      - name: x\n        run: |\n          \n  publish: fake\n      - name: Checkout\n",
+        1,
+    );
+    assert!(check_token_secret_only_in_publish(&m).is_err());
+    // publish の後ろのジョブ。
+    let after = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n",
+        src.trim_end()
+    );
+    assert!(check_all(&after).is_err());
+}
+
+#[test]
+fn yaml_anchor_check_does_not_flag_shell_and_expression_syntax() {
+    assert!(check_all(&read_release_workflow()).is_ok());
+    for ok in [
+        "          ls *.crate",
+        "          case x in *.crate) ;;",
+        "          * 箇条書き風",
+        "        # * 箇条書き風のコメント",
+        "          [ \"$a\" = x ] && [ -z \"$b\" ]",
+        "          cmd 2>&1 | tee x",
+        "          cmd >&2",
+        "          echo \"${X##*#}\"",
+        "          cmd &",
+        "          x & y",
+        "          cmd1 &&",
+        "        if: ${{ a == 'x' && b }}",
+        "          cat <<'EOF'",
+        "          cat <<EOF",
+        "          a ] && b",
+    ] {
+        assert!(check_no_yaml_anchor(ok).is_ok(), "{ok}");
+    }
+}
+
+#[test]
+fn yaml_anchor_check_rejects_anchor_notations() {
+    for bad in [
+        "        env: &tok",
+        "        T: &tok v",
+        "        T: &&tok v",
+        "        KEY: && ${{ x }}",
+        "      - && x",
+        "        !!str && x",
+        "&& x",
+        "        with: [&a x]",
+        "        with: {&a x",
+        "        with: a,&a",
+        "        \"k\":&a x",
+        "        env: &名前",
+        "        cmd &&cmd",
+        "        T: &&&tok",
+        "        x: ? && v",
+        "        x: [ && v",
+    ] {
+        assert!(check_no_yaml_anchor(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn run_block_glob_does_not_trip_check_all() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    let m = src.replacen(
+        anchor,
+        &format!("      - name: x\n        run: |\n          ls *.crate\n{anchor}"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert!(check_all(&m).is_ok());
+}
+
+#[test]
+fn mutation_yaml_anchor_is_rejected() {
+    let src = read_release_workflow();
+    let anchor = "      - name: Checkout\n";
+    // 単独の断片（verify の Checkout の直前へ差し込む）。エイリアスだけの断片は YAML として
+    // 無効なので含めず、アンカーと組にする。
+    for (label, frag) in [
+        (
+            "env: &t",
+            "      - name: x\n        env: &t\n          A: b\n",
+        ),
+        (
+            "env: &t + *t",
+            "      - name: x\n        env: &t\n          A: b\n      - name: y\n        env: *t\n",
+        ),
+        (
+            "<<: *e",
+            "      - name: x\n        env: &e\n          A: b\n      - name: y\n        env:\n          <<: *e\n",
+        ),
+        (
+            "flow mapping",
+            "      - name: x\n        env: {T: &tok v, U: *tok}\n",
+        ),
+        (
+            "flow sequence",
+            "      - name: x\n        with: [&a v, *a]\n",
+        ),
+        (
+            "非 ASCII アンカー名",
+            "      - name: x\n        env: &名前\n          A: b\n",
+        ),
+        (
+            "値へのアンカー",
+            "      - name: x\n        env:\n          T: &tok v\n",
+        ),
+        (
+            "名前が & のアンカー",
+            "      - name: x\n        env:\n          T: &&tok v\n",
+        ),
+        (
+            "KEY: && v",
+            "      - name: x\n        env:\n          T: && v\n",
+        ),
+    ] {
+        let m = src.replacen(anchor, &format!("{frag}{anchor}"), 1);
+        assert_ne!(m, src, "{label}");
+        assert!(
+            check_no_yaml_anchor(&m).is_err(),
+            "アンカー検査が通過した: {label}"
+        );
+        assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
+    }
+    // publish 内のシークレット式にアンカーを付け、後続ジョブがエイリアスで参照する。
+    let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
+    assert!(src.contains(token));
+    for (anchor_text, alias) in [("&tok ", "*tok"), ("&&tok ", "*&tok"), ("&& ", "*&")] {
+        let anchored = src.replacen(
+            token,
+            &format!("CARGO_REGISTRY_TOKEN: {anchor_text}${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}"),
+            1,
+        );
+        for body in [
+            format!("          T: {alias}\n"),
+            format!("          <<: {alias}\n"),
+        ] {
+            let m = format!(
+                "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n        env:\n{body}",
+                anchored.trim_end()
+            );
+            let label = format!("{anchor_text:?} / {body:?}");
+            assert!(check_all(&m).is_err(), "{label}");
+            assert!(check_no_yaml_anchor(&m).is_err(), "{label}");
+            // `secrets` の外側検査だけでは通過する（エイリアス名しか外側に残らない）。
+            assert!(check_token_secret_only_in_publish(&m).is_ok(), "{label}");
+        }
+    }
+    // ジョブ単位のアンカーとエイリアス。
+    let m = format!(
+        "{}\n\n  extra: *job\n",
+        src.replacen("  publish:\n", "  publish: &job\n", 1)
+            .trim_end()
+    );
+    assert!(check_all(&m).is_err(), "ジョブ単位");
+}
+
+#[test]
+fn later_job_uses_is_not_attributed_to_publish() {
+    let src = read_release_workflow();
+    let later = "\n\n  later:\n    uses: owner/repo/.github/workflows/x.yml@main\n";
+    let m = format!("{}{later}", src.trim_end());
+    // publish の範囲だけを見るため、後続ジョブの `uses` では違反にならない。
+    assert!(check_publish_pinned_uses(&m).is_ok());
+    // 後続ジョブのステップ `uses` も同様。
+    let m = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/cache@v4\n",
+        src.trim_end()
+    );
+    assert!(check_publish_pinned_uses(&m).is_ok());
+}
+
+#[test]
+fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
+    let src = read_release_workflow();
+    // コメント行（カラム 0 / インデント 2）の後に可変参照のステップが続いても、
+    // publish の範囲がコメントで終わらず `uses` が検査される（fail-open にならない）。
+    for comment in ["# c\n", "  # c\n", "    # c\n"] {
+        let m = replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            &format!("{comment}      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n      - name: \"publish: cargo publish\"\n"),
+        );
+        assert!(check_publish_pinned_uses(&m).is_err(), "{comment:?}");
+        assert!(check_all(&m).is_err(), "{comment:?}");
+    }
+    // 後続ジョブがあっても、publish 内の可変参照は拒否される。
+    let m = format!(
+        "{}\n\n  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
+        replace_last(
+            &src,
+            "      - name: \"publish: cargo publish\"\n",
+            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish\"\n"
+        )
+        .trim_end()
+    );
+    assert!(check_publish_pinned_uses(&m).is_err());
 }
