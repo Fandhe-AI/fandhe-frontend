@@ -220,8 +220,9 @@ jobs:
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: "guard: 入力バージョン形式の検証"
-        # semver（プレリリース・ビルドメタデータ許容）に一致しない入力は
-        # 後続ステップへ渡さず即座に停止する。判定は bash の全体一致
+        # `X.Y.Z` に任意の `-`・`+` 部を付けた単一行の形式（厳密な SemVer ではなく
+        # `01.2.3` 等も通る緩い形式）以外の入力は後続ステップへ渡さず即座に停止する。
+        # 判定は bash の全体一致
         # （行単位の grep は複数行の値を通すため使わない）。エラーは固定文で、
         # 入力値を ::error:: 行へ展開しない。契約テスト:
         # workflow_release_version_single_line_contract.rs（イシュー #3926）。
@@ -231,7 +232,7 @@ jobs:
           export LC_ALL=C
           semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
           if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
-            echo "::error::invalid version format (expected a single-line semver, e.g. 0.1.1)."
+            echo "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1)."
             exit 1
           fi
 

@@ -7,6 +7,11 @@
 //! 展開より前にあること・`inputs.version` を env 以外で展開しないことを固定する。
 //!
 //! `workflow_release_expected_sha_contract.rs`（expected_sha 検証・ステップ正規形の検査）とは
+//! 検証ステップは `- name:` から次のステップ直前まで（コメント行・空行を除く）を
+//! `EXPECTED_GUARD_STEP` と完全一致で比較し、`if :` 等の表記ゆれや余分な行による迂回を
+//! 個別検査ではなく一括で拒否する。`inputs.version` は verify / publish のジョブ直下
+//! `env:` の正規の 1 行だけを許可する。
+//!
 //! 独立した検査で、同ファイルのヘルパーには依存しない。外部 YAML パーサは使わず
 //! 行ベースの文字列一致に留める（xtask 外部依存ゼロ方針）。bash 実行は同ファイルの先例に
 //! 合わせ、起動できなければスキップせず失敗とする（fail-closed）。
@@ -15,9 +20,23 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 /// 拒否時に出す固定のエラー行（入力値を含まない）。
-const FIXED_ERROR: &str =
-    "::error::invalid version format (expected a single-line semver, e.g. 0.1.1).";
+const FIXED_ERROR: &str = "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1).";
 const GUARD_STEP_NAME: &str = "guard: 入力バージョン形式の検証";
+
+/// verify / publish のジョブ直下 `env:`（字下げ 6）で許可する唯一の `inputs.version` 行。
+const ALLOWED_ENV_LINE: &str = "      RELEASE_VERSION: ${{ inputs.version }}";
+
+/// 検証ステップの正規の全文（コメント行・空行を除く）。release.yml と完全一致を要求する。
+const EXPECTED_GUARD_STEP: &str = r#"      - name: "guard: 入力バージョン形式の検証"
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
+            echo "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1)."
+            exit 1
+          fi"#;
 
 fn read_release_workflow() -> String {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -73,22 +92,6 @@ fn step_name(step: &str) -> Option<String> {
     Some(v.trim_matches('"').to_string())
 }
 
-/// 検証ステップの位置と本文を返す（ちょうど 1 件であること）。
-fn find_guard(steps: &[String]) -> Result<(usize, &String), String> {
-    let hits: Vec<_> = steps
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| step_name(s).as_deref() == Some(GUARD_STEP_NAME))
-        .collect();
-    match hits.as_slice() {
-        [(i, s)] => Ok((*i, *s)),
-        _ => Err(format!(
-            "`{GUARD_STEP_NAME}` ステップがちょうど 1 件ではない（{} 件）",
-            hits.len()
-        )),
-    }
-}
-
 /// 検証ステップの `run:` 本文（ブロックスカラーのインデント 10 を除去）を取り出す。
 fn guard_script(step: &str) -> Result<String, String> {
     let mut lines = step.lines();
@@ -126,7 +129,15 @@ fn run_guard(script: &str, version: &str) -> Result<(i32, String), String> {
 
 /// 検証スクリプトの挙動を検査する。
 fn check_guard_behavior(script: &str) -> Result<(), String> {
-    for ok in ["0.1.1", "1.2.3-rc.1", "1.2.3+build.5", "10.20.30-a.b-c+d.e"] {
+    // `01.2.3`・`1.2.3-rc..1` は従来どおり通す緩い形式（形式は変えない）。
+    for ok in [
+        "0.1.1",
+        "1.2.3-rc.1",
+        "1.2.3+build.5",
+        "10.20.30-a.b-c+d.e",
+        "01.2.3",
+        "1.2.3-rc..1",
+    ] {
         let (code, out) = run_guard(script, ok)?;
         if code != 0 {
             return Err(format!("正常値 {ok:?} が拒否された（exit={code}）: {out}"));
@@ -183,112 +194,141 @@ fn check_guard_behavior(script: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 検証ステップの構造（`shell: bash`・`if` / `continue-on-error` 不在）を検査する。
-fn check_guard_shape(step: &str) -> Result<(), String> {
-    if !step.lines().any(|l| l == "        shell: bash") {
-        return Err("検証ステップに `shell: bash` が無い".into());
+/// 検証ステップ本文が正規の全文と完全一致することを検査する
+/// （`if :`・`continue-on-error :`・`env :` のような空白付き YAML も余分な行も不一致になる）。
+fn check_guard_exact(step: &str) -> Result<(), String> {
+    let body: Vec<&str> = step.lines().filter(|l| !l.trim().is_empty()).collect();
+    if body.join("\n") != EXPECTED_GUARD_STEP {
+        return Err(format!(
+            "検証ステップが正規の全文と一致しない:\n{}",
+            body.join("\n")
+        ));
     }
-    for l in step.lines() {
+    Ok(())
+}
+
+/// ジョブごとの検証ステップ配置を検査する。
+/// 検証ステップがある場合は完全一致・bash 実行を検査し、それより前のステップは version を
+/// 参照しない。無い場合は、どのステップも version を参照しない。`required` なら必須。
+fn check_job_guard(job: &str, required: bool) -> Result<(), String> {
+    let steps = steps_of(job)?;
+    let uses_version = |s: &String| s.contains("RELEASE_VERSION") || s.contains("inputs.version");
+    let guards: Vec<usize> = steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| step_name(s).as_deref() == Some(GUARD_STEP_NAME))
+        .map(|(i, _)| i)
+        .collect();
+    match guards.as_slice() {
+        [] if required => Err(format!("`{GUARD_STEP_NAME}` ステップが無い")),
+        [] => match steps.iter().position(uses_version) {
+            Some(i) => Err(format!(
+                "ステップ {i}（{:?}）が version を参照しているが、先行する形式検証ステップが無い",
+                step_name(&steps[i])
+            )),
+            None => Ok(()),
+        },
+        [at] => {
+            check_guard_exact(&steps[*at])?;
+            check_guard_behavior(&guard_script(&steps[*at])?)?;
+            // 検証ステップ自身を除き、それより前のステップは version を一切参照しない。
+            for (i, s) in steps.iter().enumerate().take(*at) {
+                if uses_version(s) {
+                    return Err(format!(
+                        "検証より前のステップ {i}（{:?}）が version を参照している",
+                        step_name(s)
+                    ));
+                }
+            }
+            Ok(())
+        }
+        _ => Err("検証ステップが複数ある".into()),
+    }
+}
+
+/// ワークフロー全体で version 入力の展開を、verify / publish のジョブ直下 `env:` の
+/// 正規の 1 行（字下げ 6 の `ALLOWED_ENV_LINE` と行全体で一致）だけに限る。
+/// verify にはちょうど 1 件必須、publish は 0〜1 件。ステップの `run` 本文・ステップ env・
+/// 固定値への置換・字下げ違いは許可しない。
+///
+/// それ以外の行は、式の表記ゆれ（大文字小文字・空白・`github.event.inputs`・`inputs[...]`・
+/// `toJSON(inputs)`）で迂回できないよう空白除去 + 小文字化して判定する。
+/// `inputs.crate` / `inputs.mode` / `inputs.expected_sha` の個別参照は許可する。
+fn check_inputs_version_usage(contents: &str) -> Result<(), String> {
+    let mut job = String::new();
+    let mut in_job_env = false;
+    let (mut verify_n, mut publish_n) = (0, 0);
+    for l in strip_comments(contents).lines() {
         let t = l.trim_start_matches(' ');
         let indent = l.len() - t.len();
-        let key = t.split(':').next().unwrap_or("").trim_matches(['"', '\'']);
-        if indent == 8 && (key == "if" || key == "continue-on-error") {
+        if !t.is_empty() && indent <= 4 {
+            in_job_env = indent == 4 && l == "    env:";
+            if indent == 2 && t.ends_with(':') {
+                job = t.trim_end_matches(':').to_string();
+            }
+        }
+        let in_target_job = job == "verify" || job == "publish";
+        if in_job_env && in_target_job && l == ALLOWED_ENV_LINE {
+            if job == "verify" {
+                verify_n += 1;
+            } else {
+                publish_n += 1;
+            }
+            continue;
+        }
+        // ジョブ env 内で RELEASE_VERSION を別の値・形で定義することも拒否する。
+        if in_job_env && t.starts_with("RELEASE_VERSION") {
             return Err(format!(
-                "検証ステップに `{key}` がある（無効化できてしまう）"
+                "ジョブ env の RELEASE_VERSION が正規の行でない: {l}"
             ));
         }
-        // ステップ env はジョブ env の RELEASE_VERSION を上書きできるため持たせない。
-        if indent == 8 && key == "env" {
-            return Err(
-                "検証ステップに `env:` がある（RELEASE_VERSION を再定義できてしまう）".into(),
-            );
-        }
-    }
-    Ok(())
-}
-
-/// verify ジョブ内の順序・展開箇所を検査する。
-fn check_verify_ordering(verify: &str) -> Result<(), String> {
-    let steps = steps_of(verify)?;
-    let (guard_at, guard) = find_guard(&steps)?;
-    check_guard_shape(guard)?;
-    // 検証より前のステップでは version を一切参照しない。
-    for (i, s) in steps.iter().enumerate().take(guard_at) {
-        if s.contains("RELEASE_VERSION") || s.contains("inputs.version") {
-            return Err(format!(
-                "検証より前のステップ {i}（{:?}）が version を参照している",
-                step_name(s)
-            ));
-        }
-    }
-    // ジョブ直下（steps より前）の version 参照は env の 1 行のみ。
-    let head = verify.split("\n    steps:\n").next().unwrap_or("");
-    for l in head.lines().filter(|l| l.contains("inputs.version")) {
-        if l.trim() != "RELEASE_VERSION: ${{ inputs.version }}" {
-            return Err(format!(
-                "ジョブ直下で version が env 以外に展開されている: {l}"
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// ワークフロー全体で version 入力を env 代入以外へ展開しないことを検査する
-/// （`run:` への直接展開は検証前のコマンド行注入になる）。
-///
-/// 式の表記ゆれ（大文字小文字・空白・`github.event.inputs`・`inputs[...]`・
-/// `toJSON(inputs)`）で迂回できないよう、空白除去 + 小文字化した行で判定する。
-/// `inputs.crate` / `inputs.mode` / `inputs.expected_sha` の個別参照は許可する。
-fn check_inputs_version_only_in_env(contents: &str) -> Result<(), String> {
-    for l in strip_comments(contents).lines() {
         let norm: String = l
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect::<String>()
             .to_lowercase();
-        for pat in ["github.event.inputs", "inputs[", "tojson(inputs"] {
+        for pat in [
+            "github.event.inputs",
+            "inputs[",
+            "tojson(inputs",
+            "inputs.version",
+        ] {
             if norm.contains(pat) {
                 return Err(format!(
-                    "`{pat}` 形式の inputs 参照がある（version を迂回展開できる）: {l}"
+                    "`{pat}` の参照がジョブ直下 env の正規の行以外にある: {l}"
                 ));
             }
         }
-        if norm.contains("inputs.version") && l.trim() != "RELEASE_VERSION: ${{ inputs.version }}" {
-            return Err(format!(
-                "`inputs.version` が env 代入以外で使われている: {l}"
-            ));
-        }
+    }
+    if verify_n != 1 {
+        return Err(format!(
+            "verify のジョブ直下 env に正規の行がちょうど 1 件必要（{verify_n} 件）"
+        ));
+    }
+    if publish_n > 1 {
+        return Err(format!(
+            "publish のジョブ直下 env の正規の行が {publish_n} 件ある"
+        ));
     }
     Ok(())
 }
 
-/// publish ジョブが version を使うなら、同じ検証ステップを先頭側に持つことを要求する
-/// （現状は version を使わず `needs: verify` の検証に依存する）。
-fn check_publish_version_usage(publish: &str) -> Result<(), String> {
-    let steps = steps_of(publish)?;
-    let uses_version = |s: &String| s.contains("RELEASE_VERSION") || s.contains("inputs.version");
-    let Some(first_use) = steps.iter().position(uses_version) else {
-        return Ok(());
-    };
-    match find_guard(&steps) {
-        Ok((guard_at, guard)) if guard_at < first_use => {
-            check_guard_shape(guard)?;
-            check_guard_behavior(&guard_script(guard)?)
-        }
-        _ => {
-            Err("publish ジョブが version を参照しているが、先行する形式検証ステップが無い".into())
-        }
-    }
-}
-
 fn check_all(contents: &str) -> Result<(), String> {
     let (verify, publish) = jobs(contents)?;
+    check_job_guard(&verify, true)?;
+    check_job_guard(&publish, false)?;
+    check_inputs_version_usage(contents)
+}
+
+/// verify の検証ステップを（完全一致の検査を介さず）bash 実行の挙動だけで検査する。
+fn verify_guard_behavior(contents: &str) -> Result<(), String> {
+    let (verify, _) = jobs(contents)?;
     let steps = steps_of(&verify)?;
-    let (_, guard) = find_guard(&steps)?;
-    check_guard_behavior(&guard_script(guard)?)?;
-    check_verify_ordering(&verify)?;
-    check_inputs_version_only_in_env(contents)?;
-    check_publish_version_usage(&publish)
+    let guard = steps
+        .iter()
+        .find(|s| step_name(s).as_deref() == Some(GUARD_STEP_NAME))
+        .ok_or("検証ステップが無い")?;
+    check_guard_behavior(&guard_script(guard)?)
 }
 
 #[test]
@@ -324,6 +364,8 @@ fn mutation_reverting_to_line_based_grep_is_rejected() {
         check_all(&mutated).is_err(),
         "旧 grep 実装が検出されなかった"
     );
+    // 完全一致ではなく bash 実行の挙動だけでも落ちること。
+    assert!(verify_guard_behavior(&mutated).is_err());
 }
 
 #[test]
@@ -333,16 +375,19 @@ fn mutation_grep_with_fixed_message_is_still_rejected_for_multiline() {
     let start = src.find("          semver_re=").expect("semver_re 行");
     let end = src[start..].find("          fi\n").expect("fi 行") + start + "          fi\n".len();
     let old = format!(
-        "          if ! echo \"${{RELEASE_VERSION}}\" | grep -Eq '{SEMVER_RE}'; then\n            echo \"::error::invalid version format (expected a single-line semver, e.g. 0.1.1).\"\n            exit 1\n          fi\n"
+        "          if ! echo \"${{RELEASE_VERSION}}\" | grep -Eq '{SEMVER_RE}'; then\n            echo \"::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1).\"\n            exit 1\n          fi\n"
     );
     let mutated = format!("{}{}{}", &src[..start], old, &src[end..]);
     assert!(check_all(&mutated).is_err());
+    // 完全一致ではなく bash 実行の挙動だけでも落ちること（複数行が通る）。
+    let err = verify_guard_behavior(&mutated).expect_err("複数行が通る grep 判定は拒否される");
+    assert!(err.contains("が通った"), "想定外の理由: {err}");
 }
 
 #[test]
 fn mutation_expanding_input_in_error_message_is_rejected() {
     assert_mutation_rejected(
-        "invalid version format (expected a single-line semver, e.g. 0.1.1).",
+        "invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1).",
         "invalid version format: ${RELEASE_VERSION}",
     );
 }
@@ -441,7 +486,7 @@ fn mutation_alternative_inputs_notations_are_rejected() {
     ] {
         let mutated = src.replacen(anchor, &format!("{anchor}          echo \"{expr}\"\n"), 1);
         assert!(
-            check_inputs_version_only_in_env(&mutated).is_err(),
+            check_inputs_version_usage(&mutated).is_err(),
             "迂回表記が検出されなかった: {expr}"
         );
     }
@@ -454,7 +499,7 @@ fn legitimate_inputs_usages_are_allowed() {
     for needle in ["inputs.crate", "inputs.mode", "inputs.expected_sha"] {
         assert!(src.contains(needle), "{needle} の正当な使用が見つからない");
     }
-    check_inputs_version_only_in_env(&src).expect("現行の inputs 参照は許可される");
+    check_inputs_version_usage(&src).expect("現行の inputs 参照は許可される");
 }
 
 #[test]
@@ -463,4 +508,139 @@ fn mutation_guard_step_env_redefining_release_version_is_rejected() {
         "        shell: bash\n        run: |\n          set -euo pipefail\n          export LC_ALL=C",
         "        shell: bash\n        env:\n          RELEASE_VERSION: \"0.1.0\"\n        run: |\n          set -euo pipefail\n          export LC_ALL=C",
     );
+}
+
+/// guard ステップ（コメント込みの生テキスト）を release.yml から切り出す。
+fn raw_guard_step(src: &str) -> String {
+    let a = src
+        .find("      - name: \"guard: 入力バージョン形式の検証\"")
+        .unwrap();
+    let b = src
+        .find("      - name: \"guard: Cargo.toml バージョン一致の検証\"")
+        .unwrap();
+    src[a..b].to_string()
+}
+
+#[test]
+fn mutation_guard_step_any_deviation_is_rejected_by_exact_match() {
+    // 空白付き YAML キー・余分な行・env 再定義はいずれも完全一致で落ちる。
+    let src = read_release_workflow();
+    let anchor = "        shell: bash\n        run: |\n          set -euo pipefail\n          export LC_ALL=C";
+    assert!(src.contains(anchor));
+    for extra in [
+        "        if : false\n",
+        "        if: false\n",
+        "        continue-on-error : true\n",
+        "        env :\n          RELEASE_VERSION: \"0.1.0\"\n",
+        "        timeout-minutes: 1\n",
+        "        working-directory: /tmp\n",
+    ] {
+        let mutated = src.replacen(anchor, &format!("{extra}{anchor}"), 1);
+        let (verify, _) = jobs(&mutated).unwrap();
+        let steps = steps_of(&verify).unwrap();
+        let guard = steps
+            .iter()
+            .find(|s| step_name(s).as_deref() == Some(GUARD_STEP_NAME))
+            .unwrap();
+        assert!(check_guard_exact(guard).is_err(), "逸脱が通った: {extra:?}");
+        assert!(check_all(&mutated).is_err());
+    }
+    // コメント行・空行の追加は本文に影響しないので許容される。
+    let commented = src.replacen(anchor, &format!("\n        # note\n{anchor}"), 1);
+    check_all(&commented).expect("コメント・空行は完全一致の対象外");
+}
+
+#[test]
+fn mutation_inputs_version_outside_job_env_is_rejected() {
+    let src = read_release_workflow();
+    let allowed = format!("{ALLOWED_ENV_LINE}\n");
+    assert_eq!(src.matches(&allowed).count(), 2, "verify / publish の 2 件");
+    // (a) ステップの run 本文に正規の行と同じ文字列がある（ジョブ env の範囲外）。
+    let anchor = "          export LC_ALL=C\n";
+    let in_run = src.replacen(anchor, &format!("{anchor}{allowed}"), 1);
+    assert!(check_inputs_version_usage(&in_run).is_err());
+    // (b) ステップ env（字下げ 10）での展開。
+    let step_env = src.replacen(
+        anchor,
+        &format!("{anchor}          RELEASE_VERSION: ${{{{ inputs.version }}}}\n"),
+        1,
+    );
+    assert!(check_inputs_version_usage(&step_env).is_err());
+    // (c) 字下げ違い（8）の行はジョブ env の正規の行ではない。
+    let indented = src.replacen(
+        &allowed,
+        "        RELEASE_VERSION: ${{ inputs.version }}\n",
+        1,
+    );
+    assert!(check_inputs_version_usage(&indented).is_err());
+}
+
+#[test]
+fn mutation_verify_job_env_line_removed_or_replaced_is_rejected() {
+    let src = read_release_workflow();
+    let allowed = format!("{ALLOWED_ENV_LINE}\n");
+    // 削除（verify 側 = 先頭の 1 件）。
+    assert!(check_inputs_version_usage(&src.replacen(&allowed, "", 1)).is_err());
+    // 固定値への置換（verify 側）。
+    let fixed = src.replacen(&allowed, "      RELEASE_VERSION: \"0.1.0\"\n", 1);
+    assert!(check_inputs_version_usage(&fixed).is_err());
+    // publish 側の固定値置換（2 件目）も拒否する。
+    let idx = src.rfind(&allowed).unwrap();
+    let mut pub_fixed = src.clone();
+    pub_fixed.replace_range(
+        idx..idx + allowed.len(),
+        "      RELEASE_VERSION: \"0.1.0\"\n",
+    );
+    assert!(check_inputs_version_usage(&pub_fixed).is_err());
+    // verify の重複（2 件）。
+    let dup = src.replacen(&allowed, &format!("{allowed}{allowed}"), 1);
+    assert!(check_inputs_version_usage(&dup).is_err());
+    // publish 側を削除するのは許容（publish は version を使わない）。
+    let mut pub_removed = src.clone();
+    pub_removed.replace_range(idx..idx + allowed.len(), "");
+    check_inputs_version_usage(&pub_removed).expect("publish の env 行は任意");
+}
+
+#[test]
+fn publish_with_own_guard_before_first_use_is_accepted() {
+    // publish に同じ検証ステップを置き、後続の利用より先にあれば受理する（検証ステップ
+    // 自身は「利用」に数えない）。逆順・改変・先行ステップでの利用は拒否する。
+    let src = read_release_workflow();
+    let guard = raw_guard_step(&src);
+    let token_guard = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"";
+    let use_line = "          cargo publish -p \"${RELEASE_CRATE}\" --locked";
+    let used = format!("          echo \"${{RELEASE_VERSION}}\"\n{use_line}");
+
+    let ok = src
+        .replacen(token_guard, &format!("{guard}{token_guard}"), 1)
+        .replacen(use_line, &used, 1);
+    check_all(&ok).expect("検証ステップが先行する publish は受理される");
+
+    // 検証ステップが利用より後ろ。
+    let publish_step = "      - name: \"publish: cargo publish\"";
+    let late = src
+        .replacen(
+            "          if [ -z \"${CARGO_REGISTRY_TOKEN:-}\" ]; then",
+            "          echo \"${RELEASE_VERSION}\"\n          if [ -z \"${CARGO_REGISTRY_TOKEN:-}\" ]; then",
+            1,
+        )
+        .replacen(publish_step, &format!("{guard}{publish_step}"), 1);
+    assert!(check_all(&late).is_err());
+
+    // publish の検証ステップが改変されている（完全一致しない）。
+    let tampered_guard = guard.replacen(
+        "        shell: bash\n",
+        "        shell: bash\n        if : false\n",
+        1,
+    );
+    let tampered = src
+        .replacen(token_guard, &format!("{tampered_guard}{token_guard}"), 1)
+        .replacen(use_line, &used, 1);
+    assert!(check_all(&tampered).is_err());
+
+    // 検証ステップが publish に 2 つ。
+    let twice = src
+        .replacen(token_guard, &format!("{guard}{guard}{token_guard}"), 1)
+        .replacen(use_line, &used, 1);
+    assert!(check_all(&twice).is_err());
 }
