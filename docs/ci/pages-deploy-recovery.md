@@ -35,6 +35,8 @@ gh run view "$RUN_ID" -R "$R" --log-failed
 gh workflow run docs-site.yml -R "$R" --ref main
 ```
 
+`docs-site.yml` の `build` ジョブは、先頭のガードステップで `main` 以外の ref からの実行を build の前に失敗させます（#3927）。`--ref` には必ず `main` を指定します。
+
 失敗した run のコミットが `main` の先端と同じで、#226 以降の `pages-deploy.yml` で動いた run であれば、失敗したジョブだけを再実行することもできます。
 
 ```bash

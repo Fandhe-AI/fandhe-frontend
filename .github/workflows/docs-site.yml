@@ -12,7 +12,8 @@ name: docs-site
 #
 # 既知の制約: レンダラ側クレート（crates/server / crates/app / crates/core）の
 # 変更は below の paths に含めないため自動再デプロイの対象外（イシュー本文の
-# トリガー仕様どおり）。反映が必要な場合は workflow_dispatch で手動再デプロイする。
+# トリガー仕様どおり）。反映が必要な場合は main から workflow_dispatch で手動再デプロイする
+# （main 以外の ref は build 先頭のガードが拒否する、イシュー #3927）。
 #
 # pre-styled-ui / headless-ui / interactive を paths に含める理由（イシュー
 # #905/#899 の 3 カラム刷新で根拠が変わった。イシュー #913 で是正）:
@@ -63,6 +64,25 @@ jobs:
     # （docs/ci/hosted-runner-migration.md §5）。
     timeout-minutes: 30
     steps:
+      - name: "guard: main 以外からの実行を build 前に拒否（イシュー #3927）"
+        # workflow_dispatch は任意のブランチ・タグを --ref に指定できる。
+        # 環境 github-pages の許可は branch:main のみで、main 以外の run は
+        # deploy で拒否されるが、それは設定依存でありビルド後に初めて落ちる。
+        # 設定が変わっても配信経路を守れるよう、checkout より前に fail-closed
+        # で止める（ジョブレベル if: は skip で緑に見えるため使わない）。
+        # ref は env 経由で受け取り、run へ ${{ }} を直接展開しない。
+        # エラー文に ref 名は出さない。契約は
+        # crates/xtask/tests/workflow_docs_site_main_only_contract.rs が固定する。
+        shell: bash
+        env:
+          DOCS_SITE_RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${DOCS_SITE_RUN_REF}" != "refs/heads/main" ]; then
+            echo "::error::docs-site must run from refs/heads/main only."
+            exit 1
+          fi
+
       - name: Checkout
         # actions/checkout v7.0.1（ci.yml / deps-check.yml と同一 SHA 固定）。
         # site/nav.toml が参照するのは docs/guides・docs/api・examples/*/README.md
@@ -74,8 +94,9 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # Fandhe-AI/actions/rust-toolchain-setup（deps-check.yml と同一 SHA
-        # 固定。イシュー #1273 で dtolnay/rust-toolchain から置換）。
+        # Fandhe-AI/actions/rust-toolchain-setup（deps-check.yml・ci.yml と同じ
+        # 可変タグ @latest 参照。org 統一方針でオーナー判断済み、#1360。
+        # イシュー #1273 で dtolnay/rust-toolchain から置換）。
         # クリーンな使い捨て VM では毎ジョブ導入が主経路（.claude/rules/ci.md・
         # docs/ci/hosted-runner-migration.md §4.2）。ツールチェーンはリポジトリ
         # 直下の rust-toolchain.toml（channel = "stable"）を単一真実源として
@@ -844,9 +865,8 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    # Fandhe-AI/actions のコミット SHA に固定する（wasm-tool-install と同一 SHA）。
-    # rust-toolchain-setup は v1.1.0（749afc9）へ、codex-review は 4c93891 へ
-    # 個別に追随済みのため、action ごとに SHA が異なる点に注意。
+    # Fandhe-AI/actions は可変タグ @latest で参照する（org 統一方針、#1360）。
+    # SHA 固定は第三者 action（actions/checkout 等）にのみ適用する。
     uses: Fandhe-AI/actions/.github/workflows/pages-deploy.yml@latest
     with:
       dist-dir: "."
