@@ -197,6 +197,12 @@ fn check_guard_shape(step: &str) -> Result<(), String> {
                 "検証ステップに `{key}` がある（無効化できてしまう）"
             ));
         }
+        // ステップ env はジョブ env の RELEASE_VERSION を上書きできるため持たせない。
+        if indent == 8 && key == "env" {
+            return Err(
+                "検証ステップに `env:` がある（RELEASE_VERSION を再定義できてしまう）".into(),
+            );
+        }
     }
     Ok(())
 }
@@ -227,14 +233,27 @@ fn check_verify_ordering(verify: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// ワークフロー全体で `inputs.version` を env 代入以外へ展開しないことを検査する
+/// ワークフロー全体で version 入力を env 代入以外へ展開しないことを検査する
 /// （`run:` への直接展開は検証前のコマンド行注入になる）。
+///
+/// 式の表記ゆれ（大文字小文字・空白・`github.event.inputs`・`inputs[...]`・
+/// `toJSON(inputs)`）で迂回できないよう、空白除去 + 小文字化した行で判定する。
+/// `inputs.crate` / `inputs.mode` / `inputs.expected_sha` の個別参照は許可する。
 fn check_inputs_version_only_in_env(contents: &str) -> Result<(), String> {
-    for l in strip_comments(contents)
-        .lines()
-        .filter(|l| l.contains("inputs.version"))
-    {
-        if l.trim() != "RELEASE_VERSION: ${{ inputs.version }}" {
+    for l in strip_comments(contents).lines() {
+        let norm: String = l
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase();
+        for pat in ["github.event.inputs", "inputs[", "tojson(inputs"] {
+            if norm.contains(pat) {
+                return Err(format!(
+                    "`{pat}` 形式の inputs 参照がある（version を迂回展開できる）: {l}"
+                ));
+            }
+        }
+        if norm.contains("inputs.version") && l.trim() != "RELEASE_VERSION: ${{ inputs.version }}" {
             return Err(format!(
                 "`inputs.version` が env 代入以外で使われている: {l}"
             ));
@@ -400,5 +419,48 @@ fn missing_guard_step_is_rejected() {
     assert_mutation_rejected(
         "      - name: \"guard: 入力バージョン形式の検証\"",
         "      - name: \"guard: renamed\"",
+    );
+}
+
+#[test]
+fn mutation_alternative_inputs_notations_are_rejected() {
+    // `inputs.version` 以外の表記・大文字小文字・空白ありでの展開を拒否する。
+    // 他の検査（bash 実行）で先に落ちて見逃さないよう、対象の検査関数を直接呼ぶ。
+    let src = read_release_workflow();
+    let anchor = "          export LC_ALL=C\n";
+    assert!(src.contains(anchor));
+    for expr in [
+        "${{ github.event.inputs.version }}",
+        "${{ GitHub.Event.Inputs.version }}",
+        "${{ inputs['version'] }}",
+        "${{ inputs [ 'version' ] }}",
+        "${{ toJSON(inputs) }}",
+        "${{ tojson( inputs ) }}",
+        "${{ INPUTS.VERSION }}",
+        "${{ inputs . version }}",
+    ] {
+        let mutated = src.replacen(anchor, &format!("{anchor}          echo \"{expr}\"\n"), 1);
+        assert!(
+            check_inputs_version_only_in_env(&mutated).is_err(),
+            "迂回表記が検出されなかった: {expr}"
+        );
+    }
+}
+
+#[test]
+fn legitimate_inputs_usages_are_allowed() {
+    // `inputs.crate` / `inputs.mode` / `inputs.expected_sha` の個別参照は通す。
+    let src = read_release_workflow();
+    for needle in ["inputs.crate", "inputs.mode", "inputs.expected_sha"] {
+        assert!(src.contains(needle), "{needle} の正当な使用が見つからない");
+    }
+    check_inputs_version_only_in_env(&src).expect("現行の inputs 参照は許可される");
+}
+
+#[test]
+fn mutation_guard_step_env_redefining_release_version_is_rejected() {
+    assert_mutation_rejected(
+        "        shell: bash\n        run: |\n          set -euo pipefail\n          export LC_ALL=C",
+        "        shell: bash\n        env:\n          RELEASE_VERSION: \"0.1.0\"\n        run: |\n          set -euo pipefail\n          export LC_ALL=C",
     );
 }
