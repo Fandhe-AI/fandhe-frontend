@@ -309,7 +309,8 @@ jobs:
           if [ "${HTTP_STATUS}" = "404" ]; then
             echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
           elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
-            if grep -q "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}"; then
+            # 固定文字列で照合する（'.' を任意の 1 文字とする正規表現解釈を避ける、イシュー #3937）。
+            if grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}"; then
               echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io."
               exit 1
             fi

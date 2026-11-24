@@ -15,11 +15,15 @@
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! ジョブ env の生の `RELEASE_VERSION` が検証前のステップから見える従来の挙動は、レビューで見る
 //! 制約として受け入れている（前段のステップは全文照合しない）。
+//! (4) イシュー #3937: 既公開版の照合行（`grep -qF --`）から `fi` の次の行（継続時の `echo`）までを release.yml から
+//! 抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
+//! （実ネットワークには出ない）。`-F` を外す変異は、拒否理由（誤停止したケース名）まで照合する。
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
 const EXPECTED_INPUTS_LINES: [&str; 16] = [
@@ -64,7 +68,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 12] = [
     r###"if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then"###,
     r###"echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input.""###,
     r###"# 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
-    r###"if grep -q "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}"; then"###,
+    r###"if grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}"; then"###,
     r###"echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io.""###,
     r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
     r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
@@ -374,4 +378,247 @@ fn mutation_guard_step_deviations_are_rejected() {
     }
     assert!(check_contract(&src.replacen(&guard, "", 1)).is_err());
     assert!(check_contract(&src.replacen(&guard, &format!("{guard}{guard}"), 1)).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// イシュー #3937: 既公開版の照合（固定文字列）の挙動検査
+// ---------------------------------------------------------------------------
+
+/// release.yml の既公開版チェック（`if grep ...` 行から、対応する `fi` の次の行
+/// = 継続時のメッセージ `echo` まで）を抜き出す。
+/// 照合行が 0 件または複数件、あるいは `fi` と続く行が無い場合は Err。
+fn extract_published_check(src: &str) -> Result<String, String> {
+    let lines: Vec<&str> = src.lines().collect();
+    let starts: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.trim_start().starts_with("if grep "))
+        .map(|(i, _)| i)
+        .collect();
+    if starts.len() != 1 {
+        return Err(format!(
+            "既公開版の照合行（`if grep `）がちょうど 1 件ではない（{} 件）",
+            starts.len()
+        ));
+    }
+    let start = starts[0];
+    let end = lines[start..]
+        .iter()
+        .position(|l| l.trim() == "fi")
+        .ok_or("照合行の後ろに `fi` が無い")?;
+    // `fi` の次の行（継続時の `echo`）まで含める。
+    let last = start + end + 1;
+    if last >= lines.len() {
+        return Err("`fi` の後ろに継続時の行が無い".to_string());
+    }
+    Ok(lines[start..=last].join("\n"))
+}
+
+/// sparse index のフィクスチャ本文（1 行 1 JSON、`"vers":"X"` の形）。
+fn index_body(published: &[&str]) -> String {
+    published
+        .iter()
+        .map(|v| {
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"{v}\",\"deps\":[{{\"name\":\"dep\",\"req\":\"^1.0.0\"}}],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
+            )
+        })
+        .collect()
+}
+
+/// 抜き出した照合ブロックを、フィクスチャの index 本文と入力版で bash 実行する。
+/// 本物のステップと同じく `set -euo pipefail` 下で動かし、`fi` の後ろに到達した印として
+/// `CONTINUED` を出す。環境は `PATH`・`RELEASE_CRATE`・`RELEASE_VERSION`・`INDEX_BODY_FILE` のみ。
+fn run_published_check(
+    block: &str,
+    published: &[&str],
+    version: &str,
+) -> Result<(i32, String), String> {
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let file = std::env::temp_dir().join(format!(
+        "fw-release-index-{}-{}.json",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&file, index_body(published))
+        .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
+    let script = format!("set -euo pipefail\n{block}\necho CONTINUED\n");
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(&script)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("RELEASE_CRATE", "demo-crate")
+        .env("RELEASE_VERSION", version)
+        .env("INDEX_BODY_FILE", &file)
+        .stdin(Stdio::null())
+        .output();
+    let _ = std::fs::remove_file(&file);
+    let out = out.map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
+    let code = out.status.code().ok_or("bash がシグナルで終了した")?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok((code, text))
+}
+
+/// (ケース名, index に公開済みの版, 入力版, 停止するべきか)。
+/// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある（先頭側のケースを動かさない）。
+/// ケース名は失敗の拒否理由として表示し、変異テストが「どの照合で落ちたか」を特定する。
+const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 14] = [
+    ("exact-prerelease", &["1.0.0-rc.1"], "1.0.0-rc.1", true),
+    ("dot-is-not-wildcard", &["1.0.0-rc-1"], "1.0.0-rc.1", false),
+    ("dot-is-not-wildcard-core", &["1a0b0"], "1.0.0", false),
+    (
+        "release-input-prerelease-published",
+        &["1.0.0-rc.1"],
+        "1.0.0",
+        false,
+    ),
+    (
+        "prerelease-input-release-published",
+        &["1.0.0"],
+        "1.0.0-rc.1",
+        false,
+    ),
+    (
+        "exact-build-metadata",
+        &["1.0.0+build.5"],
+        "1.0.0+build.5",
+        true,
+    ),
+    (
+        "release-input-build-published",
+        &["1.0.0+build.5"],
+        "1.0.0",
+        false,
+    ),
+    (
+        "build-input-release-published",
+        &["1.0.0"],
+        "1.0.0+build.5",
+        false,
+    ),
+    ("no-substring-prefix-digit", &["11.0.0"], "1.0.0", false),
+    ("no-substring-suffix-digit", &["0.1.10"], "0.1.1", false),
+    ("exact-release", &["1.0.0"], "1.0.0", true),
+    (
+        "exact-among-many-lines",
+        &["1.0.1", "1.0.0", "1.0.2"],
+        "1.0.0",
+        true,
+    ),
+    (
+        "absent-among-many-lines",
+        &["1.0.1", "1.0.2", "0.9.0"],
+        "1.0.0",
+        false,
+    ),
+    ("empty-index-body", &[], "1.0.0", false),
+];
+
+/// 全ケースを実行し、最初に外れたケースの名前入りの Err を返す。
+fn check_published_behavior(block: &str) -> Result<(), String> {
+    for (name, published, version, stops) in PUBLISHED_CHECK_CASES {
+        let (code, out) = run_published_check(block, published, version)?;
+        let stop_msg = format!(
+            "::error::version already published: demo-crate {version} already exists on crates.io.\n"
+        );
+        let go_msg = format!(
+            "crate 'demo-crate' has published versions, but '{version}' is not among them; continuing.\n"
+        );
+        if stops {
+            if code != 1 || out != stop_msg {
+                return Err(format!(
+                    "[{name}] 公開済みの版なのに停止しない（誤継続）: code={code} out={out:?}"
+                ));
+            }
+        } else if code != 0 || out != format!("{go_msg}CONTINUED\n") {
+            return Err(format!(
+                "[{name}] 公開済みでない版を誤って停止した（誤停止）: code={code} out={out:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn published_check_stops_only_on_exact_version() {
+    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
+    check_published_behavior(&block).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn published_check_extraction_fails_on_missing_or_duplicated_line() {
+    let src = read_release_workflow();
+    let line = src
+        .lines()
+        .find(|l| l.trim_start().starts_with("if grep "))
+        .expect("照合行がある");
+    let removed = src.replacen(line, "            if false; then", 1);
+    assert!(extract_published_check(&removed)
+        .unwrap_err()
+        .contains("0 件"));
+    let doubled = src.replacen(line, &format!("{line}\n{line}"), 1);
+    assert!(extract_published_check(&doubled)
+        .unwrap_err()
+        .contains("2 件"));
+}
+
+#[test]
+fn mutation_removing_fixed_string_flag_is_rejected_by_dot_case() {
+    // `-F` を外す（基本正規表現へ戻す）と、`.` が任意の 1 文字に一致して誤停止する。
+    // 契約リストでも落ちるが、ここでは挙動検査が当該ケースで落ちることまで照合する。
+    let src = read_release_workflow();
+    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
+    for (from, to) in [
+        ("grep -qF -- ", "grep -q -- "),
+        ("grep -qF -- ", "grep -q "),
+        ("grep -qF -- ", "grep -qE -- "),
+    ] {
+        assert!(block.contains(from), "変異対象が見つからない: {from}");
+        let err = check_published_behavior(&block.replacen(from, to, 1))
+            .expect_err("-F を外した照合は誤停止で落ちる");
+        assert!(
+            err.starts_with("[dot-is-not-wildcard]") && err.contains("誤停止"),
+            "{from:?} -> {to:?}: {err}"
+        );
+    }
+    // 契約リスト側の拒否理由は RELEASE_VERSION 行の不一致であること。
+    let err = check_contract(&src.replacen("grep -qF -- ", "grep -q -- ", 1))
+        .expect_err("契約リストが -F の欠落を拒否する");
+    assert!(
+        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
+        "{err}"
+    );
+}
+
+#[test]
+fn mutation_dropping_closing_quote_is_rejected_by_substring_case() {
+    // 末尾の引用符を落とすと前方一致になり、`1.0.0` 入力が `1.0.0-rc.1` 公開済みで誤停止する。
+    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
+    let from = r#"${RELEASE_VERSION}\""#;
+    assert!(block.contains(from), "変異対象が見つからない");
+    let err = check_published_behavior(&block.replacen(from, "${RELEASE_VERSION}", 1))
+        .expect_err("閉じ引用符を落とした照合は誤停止で落ちる");
+    assert!(
+        err.starts_with("[release-input-prerelease-published]") && err.contains("誤停止"),
+        "{err}"
+    );
+}
+
+#[test]
+fn mutation_non_stopping_published_check_is_rejected_as_false_continue() {
+    // 停止しない（exit 1 を落とす）変異は、公開済みケースで誤継続として落ちる。
+    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
+    let from = "exit 1";
+    assert!(block.contains(from), "変異対象が見つからない");
+    let err = check_published_behavior(&block.replacen(from, "true", 1))
+        .expect_err("停止しない照合は誤継続で落ちる");
+    assert!(
+        err.starts_with("[exact-prerelease]") && err.contains("誤継続"),
+        "{err}"
+    );
 }
