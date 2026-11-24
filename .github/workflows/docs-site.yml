@@ -46,12 +46,7 @@ permissions:
   contents: read # workflow レベルは read のみ（最小権限、A01/A05 対策）
 
 concurrency:
-  # 保護状態と ref をグループへ含め、main 以外の dispatch が待機中の main の
-  # run を押し出さないようにする（#3927）。`Main` 等の未保護 ref は
-  # `...-false-refs/heads/Main` となり main（`...-true-refs/heads/main`）と別グループ。
-  # 残る例外は、大文字小文字だけが違い保護状態も同じ ref のみ（現在の ruleset は
-  # main だけを保護している）。main 同士は同じグループで直列に処理される。
-  group: docs-site-pages-${{ github.ref_protected }}-${{ github.ref }}
+  group: docs-site-pages
   cancel-in-progress: false # Pages デプロイ中断による中途半端な公開状態を避ける
   # （他ワークフローの cancel-in-progress: true とは意図的に異なる設定）
 
@@ -77,8 +72,7 @@ jobs:
         # 誤操作防止と多層防御として、build を始める前に fail-closed で止める
         # （ジョブレベル if: は skip で緑に見えるため使わない）。
         # ref は env 経由で受け取り、run へ ${{ }} を直接展開しない。
-        # エラー文に ref 名は出さない。契約は
-        # crates/xtask/tests/workflow_docs_site_main_only_contract.rs が固定する。
+        # エラー文に ref 名は出さない。
         shell: bash
         env:
           DOCS_SITE_RUN_REF: ${{ github.ref }}

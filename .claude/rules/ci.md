@@ -51,8 +51,7 @@ paths:
   paths 必須項目**である。レンダラ側（core / app / server）は従来どおり
   paths 対象外（反映が必要なときは `main` からの `workflow_dispatch`。`main` 以外の ref は
   `build` 先頭のガードが fail-closed で拒否する〔誤操作防止と多層防御。ガードを含む版の ref にしか効かず、
-  配信の境界は環境 `github-pages` の `branch:main` 制限〕。契約は
-  `crates/xtask/tests/workflow_docs_site_main_only_contract.rs`、イシュー #3927）。
+  配信の境界は環境 `github-pages` の `branch:main` 制限〕、イシュー #3927）。
 - **block 追加時に `CLAUDE.md`・`ci.md` を編集しない（イシュー #2736）**:
   `crates/docs-site/src/blocks/` への block 追加のたびに `CLAUDE.md`・本
   ファイルへ経緯を長文追記する運用は、約 300 件規模の蓄積でいずれも
@@ -116,7 +115,7 @@ paths:
 
 ### 発火条件の方針
 
-- 現状: `ci.yml`・`deps-check.yml`・`image-size.yml`・`musl-smoke.yml` は `pull_request` + `push: branches: [main]`（push は default ブランチのみ）。`docs-site.yml` は main push + `paths` + `workflow_dispatch`（ガードで `main` 以外を拒否、#3927。`concurrency.group` は `docs-site-pages-${{ github.ref_protected }}-${{ github.ref }}`。残る例外は大文字小文字だけが違い保護状態も同じ ref で、現在の ruleset は main だけを保護している）、`ai-review.yml` は `pull_request`（`branches: [main]`）、`release.yml` は `workflow_dispatch` のみ、`update-external.yml` は日次 schedule（00:00 UTC）+ `workflow_dispatch`。新規ワークフローも push は default ブランチのみにし、`push` と `pull_request` を無条件に同一ブランチへ二重発火させない
+- 現状: `ci.yml`・`deps-check.yml`・`image-size.yml`・`musl-smoke.yml` は `pull_request` + `push: branches: [main]`（push は default ブランチのみ）。`docs-site.yml` は main push + `paths` + `workflow_dispatch`（ガードで `main` 以外を拒否、#3927）、`ai-review.yml` は `pull_request`（`branches: [main]`）、`release.yml` は `workflow_dispatch` のみ、`update-external.yml` は日次 schedule（00:00 UTC）+ `workflow_dispatch`。新規ワークフローも push は default ブランチのみにし、`push` と `pull_request` を無条件に同一ブランチへ二重発火させない
 - `concurrency` は `group: <名前>-${{ github.workflow }}-${{ github.ref }}` + `cancel-in-progress: true`（PR の新しい push で古い実行を止める）。Pages デプロイ・日次同期のように中断で中途半端な状態を残すものは `cancel-in-progress: false`
 - **必須チェックを含むワークフローに workflow 単位の `paths` / `paths-ignore` を付けない**（フィルタで未起動になると required context が pending のまま永久にマージ不能になる）。変更検知はジョブ内（`image-size.yml`・`musl-smoke.yml` が実例。非該当は数秒で成功終了する）で行い、`ci-complete` で扱う。`paths` を使ってよいのは `docs-site.yml` のような必須チェックを持たない main push 専用のもの
 - draft PR は必須チェックが pending にならないよう、ジョブ単位でも `if: draft == false` によるスキップをしない（現行は全ジョブ常時実行）
