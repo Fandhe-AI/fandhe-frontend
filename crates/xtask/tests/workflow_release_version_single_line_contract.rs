@@ -8,6 +8,9 @@
 //! あわせて、空白を除いた全文に `FORBIDDEN_TERMS` が 1 件も無いことを確認する。
 //! (2) 検証ステップ全文（コメント込み）が生テキストにちょうど 1 回ある。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
+//! (4) イシュー #3937: 既公開版の照合行（`grep -qF --`）から `fi` の次の行（継続時の `echo`）までを release.yml から
+//! 抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
+//! （実ネットワークには出ない）。`-F` を外す変異は、拒否理由（誤停止したケース名）まで照合する。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。publish ジョブが `RELEASE_VERSION` を使う変更は
@@ -15,12 +18,10 @@
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! ジョブ env の生の `RELEASE_VERSION` が検証前のステップから見える従来の挙動は、レビューで見る
 //! 制約として受け入れている（前段のステップは全文照合しない）。
-//! (4) イシュー #3937: 既公開版の照合行（`grep -qF --`）から `fi` の次の行（継続時の `echo`）までを release.yml から
-//! 抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
-//! （実ネットワークには出ない）。`-F` を外す変異は、拒否理由（誤停止したケース名）まで照合する。
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -440,7 +441,12 @@ fn run_published_check(
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::write(&file, index_body(published))
+    // 共有の一時ディレクトリに同名の既存ファイルやリンクがあれば、上書きせず失敗する。
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)
+        .and_then(|mut f| f.write_all(index_body(published).as_bytes()))
         .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
     let script = format!("set -euo pipefail\n{block}\necho CONTINUED\n");
     let out = Command::new("bash")
