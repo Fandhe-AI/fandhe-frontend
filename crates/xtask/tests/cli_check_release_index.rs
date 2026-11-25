@@ -23,7 +23,9 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -704,6 +706,7 @@ fn response_cut_off_before_content_length_stops_as_curl_failure() {
 // ---------------------------------------------------------------------------
 
 /// `PATH` を `dir` だけにして xtask を起動する。
+#[cfg(unix)]
 fn run_with_path(dir: &Path, args: &[&str]) -> Output {
     Command::new(xtask_bin())
         .args(args)
@@ -730,6 +733,7 @@ fn run_with_shim_and_system_path(dir: &Path, args: &[&str]) -> Output {
         .expect("xtask バイナリの起動に失敗した")
 }
 
+#[cfg(unix)]
 fn release_args(base_url: &str) -> Vec<&str> {
     vec![
         "check-release-index",
@@ -742,6 +746,9 @@ fn release_args(base_url: &str) -> Vec<&str> {
     ]
 }
 
+// unix のみ: PATH を空のディレクトリだけにして curl 不在を再現するが、Windows はシステムディレクトリも探索するため
+// （PATH を差し替えても curl.exe が見つかり得る）同じ前提が成り立たない。
+#[cfg(unix)]
 #[test]
 fn missing_curl_is_an_environment_error() {
     // 空の一時ディレクトリだけを PATH にする（空文字の PATH はカレントディレクトリと解釈され得る）。

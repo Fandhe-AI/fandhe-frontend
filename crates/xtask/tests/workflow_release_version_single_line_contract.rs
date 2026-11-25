@@ -52,8 +52,11 @@
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
@@ -1019,6 +1022,7 @@ fi"##;
 const CARGO_RUN_LINE: &str = r###"if ! cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}"; then"###;
 
 /// 停止時の標準出力（`::error::` 行）。期待値の唯一の定義。
+#[cfg(unix)]
 const PUBLISHED_FIXED_ERROR: &str =
     "::error::this version is already published on crates.io, or could not be confirmed as unpublished (see the log above).";
 
@@ -1101,8 +1105,10 @@ fn check_published_contract(src: &str) -> Result<(), String> {
 
 /// 偽の `cargo`（PATH 上のシェルスクリプト）を置いたディレクトリ。引数を 1 要素ずつ NUL 区切りで記録し、
 /// 環境変数 `SHIM_EXIT` の終了コードで終わる。
+#[cfg(unix)]
 struct CargoShim(PathBuf);
 
+#[cfg(unix)]
 impl CargoShim {
     /// 一意な新しいディレクトリ（`create_dir`。既存のパス・リンクには失敗する）に、引数を記録する偽の
     /// `cargo` を新規に作る（`set -C`）。記録先は環境変数 `SHIM_ARGS_FILE`
@@ -1167,6 +1173,7 @@ impl CargoShim {
     }
 }
 
+#[cfg(unix)]
 impl Drop for CargoShim {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -1174,6 +1181,7 @@ impl Drop for CargoShim {
 }
 
 /// PATH を走査して `bash` の絶対パスを見つける（PATH を差し替えた子プロセスでも起動できるように）。
+#[cfg(unix)]
 fn find_bash() -> Result<PathBuf, String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
@@ -1184,6 +1192,7 @@ fn find_bash() -> Result<PathBuf, String> {
 
 /// 照合スクリプトを bash で実行する。`shim_exit` が `Some` なら偽の cargo を PATH の先頭に置いてその終了コードで
 /// 終わらせ、`None` なら cargo の無い（空の）PATH で実行する。(終了コード, stdout, stderr, 記録された cargo の引数)。
+#[cfg(unix)]
 fn run_published_script(
     script: &str,
     crate_name: &str,
@@ -1221,6 +1230,7 @@ fn run_published_script(
 }
 
 /// cargo が受け取るべき引数（期待値の唯一の定義）。`crate_name`・`version` は 1 要素のまま届く。
+#[cfg(unix)]
 fn expected_cargo_args(crate_name: &str, version: &str) -> Vec<String> {
     [
         "run",
@@ -1242,6 +1252,7 @@ fn expected_cargo_args(crate_name: &str, version: &str) -> Vec<String> {
 /// cargo（偽）が終了コード 0 のときだけ継続し、0 以外（1・2・101・127 等）はすべて終了コード 1 と
 /// 固定の `::error::` 行（標準出力の完全一致・stderr 空）で停止すること。引数は期待どおり 1 要素ずつ届き、
 /// 入力値（空白・glob・クォートを含む値）が分割・展開されない。cargo が PATH に無い場合（実際の 127）も停止する。
+#[cfg(unix)]
 fn check_published_behavior(script: &str) -> Result<(), String> {
     let inputs = [
         ("demo-crate", "1.2.3"),
@@ -1299,7 +1310,17 @@ fn published_step_matches_the_full_text_and_wiring() {
     check_published_contract(&src)
         .unwrap_or_else(|e| panic!("release.yml が既公開版の照合の契約と一致しない: {e}"));
     check_contract(&src).unwrap_or_else(|e| panic!("release.yml が契約と一致しない: {e}"));
-    // 完全一致の確認後にだけ、テスト側の定数のスクリプトを実行する。
+}
+
+/// 照合ステップのスクリプトの挙動検査（偽の `cargo` = `/bin/sh` のスクリプトと `bash` が前提のため unix のみ。
+/// 静的な契約は上のテストが全プラットフォームで検査する）。全文一致の確認後にだけ、テスト側の定数の
+/// スクリプトを実行する。
+#[cfg(unix)]
+#[test]
+fn published_script_behaves_as_expected_with_a_fake_cargo() {
+    let src = read_release_workflow();
+    check_published_contract(&src)
+        .unwrap_or_else(|e| panic!("release.yml が既公開版の照合の契約と一致しない: {e}"));
     check_published_behavior(PUBLISHED_SCRIPT).unwrap_or_else(|e| panic!("{e}"));
 }
 
@@ -1352,6 +1373,7 @@ const R_PUBLISHED_STEP: &str = "既公開版の照合ステップ全文の一致
 /// 挙動検査が変異を拒否するときの、最初に外れた検査のラベル（`check_published_behavior` の Err の先頭）。
 /// 別の理由（シム作成の失敗等）の Err で「拒否された」ことにならないよう、理由まで照合する。
 /// 挙動が変わらない変異は `None`（全文一致だけが拒否する）。
+#[cfg(unix)]
 fn expected_behavior_label(name: &str) -> Option<&'static str> {
     match name {
         // `if` の条件が反転・常に真になり、cargo が 0 でも停止する。
@@ -1383,6 +1405,8 @@ fn assert_published_mutation_rejected(name: &str, from: &str, to: &str) {
     );
     let script = PUBLISHED_SCRIPT.replacen(from, to, 1);
     assert_ne!(script, PUBLISHED_SCRIPT, "[{name}]");
+    // 挙動検査（偽の cargo を実行する）は unix のみ。全文契約の拒否は全プラットフォームで検査する。
+    #[cfg(unix)]
     match expected_behavior_label(name) {
         Some(label) => {
             let err = check_published_behavior(&script)
