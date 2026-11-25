@@ -29,6 +29,9 @@
 //! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! （前段のステップは全文照合しない。`RELEASE_VERSION` の名前を使わない経路は閉世界の行照合の範囲外。）
+//! 検知の対象外（行ベースの限界）: YAML として無効な形（例: `run: |` の直後へ字下げ 8 の `env:` と定義を
+//! 挿入した形）や、仕様に反する字下げの複数行引用符。外部 YAML パーサは使わないため、有効な YAML の範囲の
+//! 変異だけを閉世界で拒否する。
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
@@ -179,18 +182,22 @@ const EXPECTED_DEFINITION_STEPS: [&str; 4] = [
 /// `RELEASE_VERSION` の定義行（trim 後が `RELEASE_VERSION` で始まる行）の帰属を検査する（イシュー #3940）。
 /// 行リストの照合は、定義を隣接ステップ間で移す・`env` から同じステップの `run` 本文へ移す変異で
 /// 行の並びが変わらず見逃すため、定義行ごとに次を求める（認識できない形はすべて Err、fail-closed）。
-/// (1) 生の行が `DEFINITION_LINE`（字下げ 10・式まで完全一致）、(2) 直前のインデント 8 の非コメント行が
-/// `env:`（`run: |` の本文やジョブ env・ワークフロー直下 env は不可）、(3) 帰属ステップが
-/// `EXPECTED_DEFINITION_STEPS` の順に 1 件ずつ。ステップは字下げ 6 の `- ` 行で切り替わり、ジョブ見出し
-/// （字下げ 2 の `key:`）・字下げ 0 の行で帰属をリセットする。
+/// (1) 生の行が `DEFINITION_LINE`（字下げ 10・式まで完全一致）、(2) 直前の生の行が `        env:`
+/// （字下げ 8・完全一致。空行・コメント・別キーを挟めない。`run: |` の本文やジョブ env・ワークフロー直下
+/// env は不可で、`FOO: "a` / `b"` のような複数行の引用符スカラーで定義を包む変異も拒否する）、
+/// (3) 帰属ステップが `EXPECTED_DEFINITION_STEPS` の順に 1 件ずつ。ステップは字下げ 6 の `- ` 行で
+/// 切り替わり、ジョブ見出し（字下げ 2 の `key:`）・字下げ 0 の行で帰属をリセットする。
+/// 行ベースの照合のため、YAML として無効な形（`run: |` の直後へ字下げ 8 の `env:` と定義を挿入した形等）や、
+/// 仕様に反する字下げの複数行引用符は検知しない。
 fn check_definition_owners(src: &str) -> Result<(), String> {
     const PREFIX: &str = "RELEASE_VERSION 定義の帰属が期待と一致しない";
     let mut step: Option<String> = None;
-    let mut last8: Option<String> = None;
+    let mut prev = "";
     let mut found: Vec<String> = Vec::new();
     for raw in src.lines() {
         let trimmed = raw.trim();
         let indent = raw.len() - raw.trim_start().len();
+        let before = std::mem::replace(&mut prev, raw);
         if trimmed.is_empty() {
             continue;
         }
@@ -198,9 +205,9 @@ fn check_definition_owners(src: &str) -> Result<(), String> {
             if raw != DEFINITION_LINE {
                 return Err(format!("{PREFIX}: 定義行の字下げ・式が不正: {raw:?}"));
             }
-            if last8.as_deref() != Some("env:") {
+            if before != "        env:" {
                 return Err(format!(
-                    "{PREFIX}: 定義行が `env:` の直下にない（直前の字下げ 8 の行: {last8:?}）"
+                    "{PREFIX}: 定義行が `env:` の直下にない（直前の行: {before:?}）"
                 ));
             }
             let Some(owner) = step.clone() else {
@@ -214,12 +221,8 @@ fn check_definition_owners(src: &str) -> Result<(), String> {
         }
         if indent == 0 || (indent == 2 && trimmed.ends_with(':')) {
             step = None;
-            last8 = None;
         } else if raw.starts_with("      - ") {
             step = Some(trimmed.to_string());
-            last8 = None;
-        } else if indent == 8 {
-            last8 = Some(trimmed.to_string());
         }
     }
     if found
@@ -270,33 +273,17 @@ fn check_contract(src: &str) -> Result<(), String> {
 }
 
 /// 検証スクリプトを bash で実行し、(終了コード, stdout + stderr) を返す。
-/// 環境は `PATH` と `RELEASE_VERSION` のみ。
-fn run_script(script: &str, version: &str) -> Result<(i32, String), String> {
-    let out = Command::new("bash")
-        .arg("-c")
+/// 環境は `PATH` と、`version` が `Some` のときの `RELEASE_VERSION` のみ。`None` は定義が欠けた状態。
+fn run_script(script: &str, version: Option<&str>) -> Result<(i32, String), String> {
+    let mut cmd = Command::new("bash");
+    cmd.arg("-c")
         .arg(script)
         .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("RELEASE_VERSION", version)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
-    let code = out.status.code().ok_or("bash がシグナルで終了した")?;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    Ok((code, text))
-}
-
-/// `RELEASE_VERSION` を環境へ渡さずに検証スクリプトを実行する（ステップ env から定義が欠けた状態）。
-fn run_script_without_version(script: &str) -> Result<(i32, String), String> {
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("PATH", std::env::var("PATH").unwrap_or_default());
+    if let Some(v) = version {
+        cmd.env("RELEASE_VERSION", v);
+    }
+    let out = cmd
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
@@ -319,7 +306,7 @@ fn check_behavior(script: &str) -> Result<(), String> {
         "01.2.3",
         "1.2.3-rc..1",
     ] {
-        let (code, out) = run_script(script, ok)?;
+        let (code, out) = run_script(script, Some(ok))?;
         if code != 0 {
             return Err(format!("正常値 {ok:?} が拒否された: {out}"));
         }
@@ -340,7 +327,7 @@ fn check_behavior(script: &str) -> Result<(), String> {
         "0.1.0-\u{e9}",
     ];
     for bad in rejected {
-        let (code, out) = run_script(script, bad)?;
+        let (code, out) = run_script(script, Some(bad))?;
         if code == 0 {
             return Err(format!("異常値 {bad:?} が通った"));
         }
@@ -357,7 +344,7 @@ fn check_behavior(script: &str) -> Result<(), String> {
 fn guard_script_fails_closed_when_release_version_is_unset() {
     // 定義が欠けた（env に `RELEASE_VERSION` が無い）場合、`set -u` で停止する。空文字も正規表現で
     // 拒否されるため、固定のエラー文ではなく `unbound variable` で落ちること（理由）まで照合する。
-    let (code, out) = run_script_without_version(GUARD_SCRIPT).unwrap_or_else(|e| panic!("{e}"));
+    let (code, out) = run_script(GUARD_SCRIPT, None).unwrap_or_else(|e| panic!("{e}"));
     assert_ne!(code, 0, "{out}");
     assert!(out.contains("RELEASE_VERSION: unbound variable"), "{out}");
     assert_ne!(out, format!("{FIXED_ERROR}\n"));
@@ -699,6 +686,15 @@ fn mutation_moving_format_definition_to_sha_step_is_rejected_by_owners_and_full_
     assert_contract_reason(&mutated, R_OWNERS);
     assert!(check_definition_owners(&mutated)
         .unwrap_err()
+        .contains("`env:` の直下にない"));
+    // 承認 SHA ステップの env の先頭（`env:` の直下）へ置いた場合は、直前行の規則を満たすため
+    // 帰属ステップの列で拒否される（行リストも、定義の位置が変わるため拒否する）。
+    let at_head = mutate_step(&removed, STEP_SHA, |b| {
+        b.replacen("        env:\n", &format!("        env:\n{DEF}"), 1)
+    });
+    assert!(inputs_list_check(&at_head).is_err());
+    assert!(check_definition_owners(&at_head)
+        .unwrap_err()
         .contains("帰属ステップの列が不正"));
     let err = check_guard_step_once(&mutated).unwrap_err();
     assert!(
@@ -731,6 +727,31 @@ fn mutation_moving_definition_into_run_body_is_invisible_to_lists_but_rejected_b
 }
 
 #[test]
+fn mutation_wrapping_definition_in_multiline_quoted_scalar_is_rejected_by_owners() {
+    // 定義行の前後を `FOO: "a` / `b"` で挟むと、YAML では複数行の引用符スカラーの一部になり、定義は
+    // env に入らない。行リスト 2 種は通るが、直前の行が `        env:` でないため帰属照合が拒否する。
+    // 空行・コメントを挟んだ形も同じ規則で拒否される。形式検証を含む 4 ステップすべてで確認する。
+    let src = read_release_workflow();
+    for step in DEFINING_STEPS {
+        for (before, after, label) in [
+            ("          FOO: \"a\n", "          b\"\n", "quoted"),
+            ("\n", "", "blank"),
+            ("          # c\n", "", "comment"),
+        ] {
+            let mutated = mutate_step(&src, step, |b| {
+                assert_eq!(b.matches(DEF).count(), 1, "{step}");
+                b.replacen(DEF, &format!("{before}{DEF}{after}"), 1)
+            });
+            inputs_list_check(&mutated).unwrap_or_else(|e| panic!("{step} {label}: {e}"));
+            release_version_list_check(&mutated).unwrap_or_else(|e| panic!("{step} {label}: {e}"));
+            assert_contract_reason(&mutated, R_OWNERS);
+            let err = check_definition_owners(&mutated).unwrap_err();
+            assert!(err.contains("`env:` の直下にない"), "{step} {label}: {err}");
+        }
+    }
+}
+
+#[test]
 fn mutation_moving_package_definition_to_end_of_published_run_is_rejected_by_owners() {
     // `cargo package --list` ステップの定義を、既公開検証ステップの `run` 末尾（最後の
     // `RELEASE_VERSION` 行より後）へ移す。行リストの並びは元と同一になる。
@@ -747,8 +768,9 @@ fn mutation_moving_package_definition_to_end_of_published_run_is_rejected_by_own
 }
 
 #[test]
-fn mutation_moving_definitions_between_defining_steps_is_rejected() {
-    // 4 ステップ間で定義を移す変異（env 直下のまま）。行リスト・帰属照合のどちらかが必ず拒否する。
+fn mutation_deleting_definition_and_duplicating_it_in_another_step_is_rejected() {
+    // 移動元の定義を削除し、移動先のステップ env へ 2 件目の定義を足す変異（env 直下のまま）。
+    // 実態は「削除 + 二重化」で、行リスト・帰属照合のどちらかが必ず拒否する。
     let src = read_release_workflow();
     for (from, to) in [
         (STEP_PACKAGE, STEP_PUBLISHED),
