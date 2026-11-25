@@ -14,7 +14,7 @@
 //!
 //! # 判定（[`judge`]、I/O を持たない純粋関数）
 //!
-//! - HTTP 404: 未公開として継続（本文は見ない）。
+//! - HTTP 404: 未公開として継続（本文の内容は見ない。ただし本文の上限は 404 にも適用し、超える応答は停止する）。
 //! - HTTP 200 以外（201・206 など他の 2xx を含む）: 完全な index の応答とは限らないため環境エラー。
 //! - HTTP 200: 本文全体を UTF-8 として検証（置換しない）→ `\n` で分割 → JSON 空白（空白・タブ・CR）
 //!   だけの行を除く**全行**を [`crate::json::parse`] で解析し、各行が次を満たすことを要求する。
@@ -43,7 +43,7 @@
 //!
 //! - 応答本文は [`MAX_BODY_BYTES`]（16 MiB）までしか受け入れない。超える応答（Content-Length が無い・
 //!   chunked・close 終端の無限の応答を含む）は curl を kill して環境エラーで停止する。1 行は
-//!   [`MAX_LINE_BYTES`]（1 MiB）まで。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも
+//!   [`MAX_LINE_BYTES`]（1 MiB）まで（空白だけの行は解析しないため行の上限は適用せず、本文の上限だけが効く）。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも
 //!   `web-sys`）なので、正しい応答が止まることはない。解析中のメモリは本文の上限と、1 行分の JSON 木
 //!   （行の上限の数十倍）で有界になる。
 //! - 行の境目ちょうどで切れた HTTP 200 の応答は、短い正常な応答と区別できない。Content-Length か
@@ -376,9 +376,10 @@ fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
 /// curl は `-q`（curlrc を読まない）を先頭に付け、`-f`・`-L` は付けない（404 を curl の失敗と取り違えず、
 /// リダイレクトを追わない）。URL は `--url` で渡し、先頭が `-` の値をオプションと解釈させない。
 /// stdout は生バイトのまま [`MAX_BODY_BYTES`] までだけ読み（超えたら curl を kill して待ち、固定の環境
-/// エラー）、curl の stderr は `/dev/null` へ捨てる（外部由来の文字列を出力へ出さず、読まないパイプで
-/// curl を詰まらせない）。`--connect-timeout`/`--max-time` で、index がハングしても runner を
-/// 無期限に占有しない。
+/// エラー。404 の応答にも適用する）、curl の stderr は `/dev/null` へ捨てる（外部由来の文字列を出力へ
+/// 出さず、読まないパイプで curl を詰まらせない）。処理時間の上限は curl の `--connect-timeout`/
+/// `--max-time` と、呼び出し元ジョブの `timeout-minutes` に依存する（xtask 自身にはデッドラインを持たない。
+/// curl が応答の途中で止まっても、`--max-time` で curl が終了すれば読み取りは EOF になる）。
 pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
     let url = format!(
         "{}/{}",

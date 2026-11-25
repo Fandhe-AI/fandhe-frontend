@@ -657,12 +657,9 @@ fn unreachable_server_stops_as_curl_failure() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
-    // 待ち受けを閉じたポートへ接続する（接続拒否 = curl の終了コード 7）。
-    let port = {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
-    let base_url = format!("http://127.0.0.1:{port}");
+    // 待ち受けのないポート（tcpmux の 1 番。通常は接続拒否 = curl の終了コード 7）へ接続する。一度閉じた動的
+    // ポートは並列の擬似サーバーに再利用され得るため使わない。
+    let base_url = "http://127.0.0.1:1".to_string();
     let o = run_against(&base_url);
     assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
     assert_eq!(
@@ -689,6 +686,8 @@ fn run_with_path(dir: &Path, args: &[&str]) -> Output {
         .env("PATH", dir)
         // curl の代役が引数を記録するファイル（`install_curl_shim`）。
         .env("SHIM_ARGS_FILE", dir.join("args"))
+        // 居座る代役が開いたままにする名前付きパイプ（`oversized_output_...`）。
+        .env("SHIM_FIFO", dir.join("fifo"))
         .output()
         .expect("xtask バイナリの起動に失敗した")
 }
@@ -725,22 +724,42 @@ fn missing_curl_is_an_environment_error() {
     assert_no_leak(&o, url);
 }
 
+/// 本文を、テストプロセス自身が書き込み用のファイル記述子を持たない形で `path` へ新規に書き、実行可能にする。
+/// テストプロセスで書いて閉じる形だと、並列のテストの fork が書き込み fd を継承した瞬間に exec すると
+/// `ETXTBSY`（Text file busy）になり得る。`/bin/sh` の子プロセス（`set -C` で既存のパスには失敗する。
+/// `O_EXCL` 相当でリンクも追わない）へ stdin で本文を渡し、終了を待つ。
+#[cfg(unix)]
+fn write_new_executable(path: &Path, body: &str) {
+    use std::process::Stdio;
+    let mut child = Command::new("/bin/sh")
+        .args([
+            "-c",
+            "set -C; umask 077; cat > \"$1\" && chmod 755 \"$1\"",
+            "sh",
+        ])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("/bin/sh を起動できる");
+    let mut stdin = child.stdin.take().expect("stdin");
+    stdin.write_all(body.as_bytes()).expect("本文を渡せる");
+    drop(stdin);
+    assert!(
+        child.wait().expect("sh の終了を待てる").success(),
+        "新規作成に失敗した（既存のパス）: {path:?}"
+    );
+}
+
 /// `dir/curl` に、引数を NUL 区切りで環境変数 `SHIM_ARGS_FILE` のファイルへ記録してから `script` を実行する
 /// シェルスクリプトを置く。パスはスクリプトへ埋め込まず、子プロセスの環境変数で渡す（引用した変数参照）。
-/// ファイルは `create_new`（既存のファイル・リンクには失敗）で、実行ビットも作成時に付ける。
 #[cfg(unix)]
 fn install_curl_shim(dir: &Path, script: &str) {
-    use std::os::unix::fs::OpenOptionsExt;
     let body = format!(
         "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"${{SHIM_ARGS_FILE}}\"; done\n{script}\n"
     );
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o755)
-        .open(dir.join("curl"))
-        .expect("curl の代役の作成に失敗した");
-    file.write_all(body.as_bytes()).unwrap();
+    write_new_executable(&dir.join("curl"), &body);
 }
 
 #[cfg(unix)]
@@ -1001,12 +1020,30 @@ fn endless_responses_stop_with_a_fixed_error_and_leave_no_curl_behind() {
 #[test]
 fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
     // curl の代役が上限を超える出力を出して終わらずに居座っても、xtask は curl を kill して回収し、
-    // 固定の環境エラーで終わる。代役は自分の PID を `dir/pid` へ書く（引数の記録先と同じ環境変数のパス + `.pid`）。
+    // 固定の環境エラーで終わる。回収の確認は PID（再利用され得る）ではなく名前付きパイプで行う: 代役は
+    // 起動直後にパイプを書き込み側で開いて居座る。パイプの書き込み側は代役のプロセスだけが持つため、
+    // テスト側の読み手が EOF を受け取れるのは代役が終了した（回収された）ときに限る。
     let dir = ScratchDir::new("shim-endless");
+    let fifo = dir.0.join("fifo");
+    let made = Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo を起動できる");
+    assert!(made.success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader_path = fifo.clone();
+    // 読み出しの open は書き込み側が開くまでブロックする。EOF（全ての書き込み側が閉じた）まで読んで通知する。
+    let reader = thread::spawn(move || {
+        let mut sink = Vec::new();
+        let result = fs::File::open(&reader_path).and_then(|mut f| f.read_to_end(&mut sink));
+        let _ = tx.send(result.is_ok());
+    });
+    // 出力は上限ちょうどを 1 バイト超える量（16 MiB + 4 + 1 = 16777221 バイト）で止め、以降は書かずに居座る
+    // （書き続けると読み手が閉じたパイプで SIGPIPE になり、kill しなくても終わってしまう）。
     // PATH は代役のディレクトリだけなので、外部コマンドを使わずシェルの組み込みだけで書く。
     install_curl_shim(
         &dir.0,
-        "echo $$ > \"${SHIM_ARGS_FILE}.pid\"; i=0; while [ $i -lt 17000 ]; do printf '%01000d' 0; i=$((i+1)); done; while :; do :; done",
+        "exec 3> \"${SHIM_FIFO}\"; i=0; while [ $i -lt 16777 ]; do printf '%01000d' 0; i=$((i+1)); done; printf '%0221d' 0; while :; do :; done",
     );
     let started = Instant::now();
     let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
@@ -1017,13 +1054,38 @@ fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
         "{:?}",
         started.elapsed()
     );
-    // 代役のプロセスが回収済みで、もう存在しない。
-    let pid = fs::read_to_string(dir.0.join("args.pid")).expect("代役が PID を書く");
-    let alive = Command::new("kill")
-        .args(["-0", pid.trim()])
-        .output()
-        .expect("kill を起動できる")
-        .status
-        .success();
-    assert!(!alive, "curl の代役のプロセスが残っている: {pid}");
+    // xtask が戻った時点で代役は回収済みのはずで、EOF はすぐ届く（居座っていればここで待ちきれず失敗する）。
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)),
+        Ok(true),
+        "curl の代役のプロセスが残っている"
+    );
+    reader.join().expect("読み手のスレッドが終わる");
+}
+
+#[cfg(unix)]
+#[test]
+fn write_new_executable_refuses_existing_paths_and_links() {
+    let dir = ScratchDir::new("write-new");
+    let new = dir.0.join("new");
+    write_new_executable(&new, "#!/bin/sh\nexit 0\n");
+    assert_eq!(fs::read_to_string(&new).unwrap(), "#!/bin/sh\nexit 0\n");
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&new).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+    }
+    // 既存のファイル・リンク（宛先がある・ない）には失敗し、宛先の内容を変えない。
+    fs::write(dir.0.join("exist"), "keep").unwrap();
+    std::os::unix::fs::symlink(dir.0.join("exist"), dir.0.join("link")).unwrap();
+    std::os::unix::fs::symlink(dir.0.join("nowhere"), dir.0.join("dangling")).unwrap();
+    for name in ["exist", "link", "dangling"] {
+        let path = dir.0.join(name);
+        let refused = std::panic::catch_unwind(|| write_new_executable(&path, "overwritten"));
+        assert!(refused.is_err(), "{name}");
+    }
+    assert_eq!(fs::read_to_string(dir.0.join("exist")).unwrap(), "keep");
+    assert!(!dir.0.join("nowhere").exists());
 }

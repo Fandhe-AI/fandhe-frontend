@@ -1105,11 +1105,10 @@ struct CargoShim(PathBuf);
 
 impl CargoShim {
     /// 一意な新しいディレクトリ（`create_dir`。既存のパス・リンクには失敗する）に、引数を記録する偽の
-    /// `cargo` を `create_new` で作る（実行ビットは作成時に付ける）。記録先は環境変数 `SHIM_ARGS_FILE`
+    /// `cargo` を新規に作る（`set -C`）。記録先は環境変数 `SHIM_ARGS_FILE`
     /// （[`CargoShim::args_file`]）で渡し、スクリプトへパスを埋め込まない。
     fn new() -> Result<Self, String> {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         let base = Path::new(env!("CARGO_TARGET_TMPDIR"));
         std::fs::create_dir_all(base).map_err(|e| format!("一時領域の作成失敗: {e}"))?;
@@ -1125,14 +1124,32 @@ impl CargoShim {
         std::fs::create_dir(&dir).map_err(|e| format!("シム用ディレクトリ作成失敗: {e}"))?;
         let shim = CargoShim(dir);
         let script = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"${SHIM_ARGS_FILE}\"; done\nexit \"${SHIM_EXIT}\"\n";
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o755)
-            .open(shim.0.join("cargo"))
-            .map_err(|e| format!("シム作成失敗: {e}"))?;
-        file.write_all(script.as_bytes())
+        // テストプロセス自身が書き込み fd を持たない形で書く。テストプロセスで書いて閉じる形だと、並列のテストの
+        // fork が書き込み fd を継承した瞬間に exec すると `ETXTBSY`（Text file busy）になり得る。`/bin/sh` の
+        // 子プロセス（`set -C` で既存のパスには失敗する。`O_EXCL` 相当でリンクも追わない）へ stdin で本文を渡す。
+        let mut child = Command::new("/bin/sh")
+            .args([
+                "-c",
+                "set -C; umask 077; cat > \"$1\" && chmod 755 \"$1\"",
+                "sh",
+            ])
+            .arg(shim.0.join("cargo"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("/bin/sh を起動できない: {e}"))?;
+        let mut stdin = child.stdin.take().ok_or("stdin が無い")?;
+        stdin
+            .write_all(script.as_bytes())
             .map_err(|e| format!("シム書込失敗: {e}"))?;
+        drop(stdin);
+        let status = child
+            .wait()
+            .map_err(|e| format!("sh の終了待ち失敗: {e}"))?;
+        if !status.success() {
+            return Err("シム作成失敗（既存のパス）".to_string());
+        }
         Ok(shim)
     }
 
