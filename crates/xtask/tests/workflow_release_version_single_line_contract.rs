@@ -1049,18 +1049,18 @@ fn check_published_step_once(src: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 旧 bash 実装に固有の語。ワークフロー全体の非コメント行で禁止する（別ステップでの迂回を防ぐ）。
-const WORKFLOW_WIDE_LEGACY_TERMS: [&str; 6] = [
-    "curl",
-    "jq",
-    "fromjson",
+/// sparse index の取得と照合に結びつく語。ワークフロー全体の非コメント行で禁止する。
+/// `curl --version` のような別ステップの環境診断は正当なので `curl`・`jq` は全体禁止に含めず、
+/// 別ステップでの迂回は index の URL や旧実装の変数名・`fromjson` で捕まえる。
+const WORKFLOW_WIDE_LEGACY_TERMS: [&str; 4] = [
     "index.crates.io",
     "INDEX_BODY_FILE",
     "HTTP_STATUS",
+    "fromjson",
 ];
 
 /// 汎用語。照合ステップの本文だけで禁止し、他のステップでの使用は許す。
-const STEP_ONLY_LEGACY_TERMS: [&str; 2] = ["grep", "mktemp"];
+const STEP_ONLY_LEGACY_TERMS: [&str; 4] = ["curl", "jq", "grep", "mktemp"];
 
 /// verify ジョブ内の照合ステップ（見出し行から次のステップ見出しの直前まで）を切り出す。
 /// `step_range` と違い panic せず、見出しが 1 件でない・ジョブ境界が無い場合は `Err`（fail-closed）。
@@ -1111,8 +1111,8 @@ fn check_published_wiring(src: &str) -> Result<(), String> {
     if src.contains("--index-base-url") {
         return Err("`--index-base-url` がワークフローにある".to_string());
     }
-    // 旧実装の痕跡は二段で検査する。(1) 旧 bash 実装に固有の語（curl・jq 等）はワークフロー全体の
-    // 非コメント行で禁止（別ステップでの index 取得による迂回を許さない）。(2) 汎用語（grep・mktemp）は
+    // 旧実装の痕跡は二段で検査する。(1) index の取得・照合に結びつく語（index の URL・旧実装の変数名等）はワークフロー全体の
+    // 非コメント行で禁止（別ステップでの index 取得による迂回を許さない）。(2) 汎用語（curl・jq・grep・mktemp）は
     // 照合ステップの本文だけで禁止（他のステップでの使用は正当）。照合ステップを切り出せなければ
     // fail-closed でエラーにする。
     let step = published_step_text(src)?;
@@ -1637,7 +1637,7 @@ fn mutation_published_wiring_deviations_are_rejected() {
         ),
         (
             "restored-curl",
-            src.replacen(&call, &format!("{call}          curl -sS https://index.crates.io/x\n"), 1),
+            src.replacen(&call, &format!("{call}          curl -sS x\n"), 1),
         ),
         (
             "restored-grep",
@@ -1708,8 +1708,9 @@ fn insert_into_run_block(src: &str, marker: &str, line: &str) -> String {
     format!("{}          {line}\n{}", &src[..pos], &src[pos..])
 }
 
-/// 旧実装の痕跡の検査は二段: curl・jq 等の固有語はワークフロー全体（verify・publish の別ステップを含む）で
-/// 拒否され、grep・mktemp は照合ステップの中でだけ拒否される（他のステップでは通る）。
+/// 旧実装の痕跡の検査は二段: index の URL・旧実装の変数名・`fromjson` はワークフロー全体（verify・publish の
+/// 別ステップを含む）で拒否され、curl・jq・grep・mktemp は照合ステップの中でだけ拒否される（他のステップの
+/// `curl --version` のような環境診断は通る）。
 #[test]
 fn mutation_legacy_terms_are_scoped_to_the_published_step() {
     let src = read_release_workflow();
@@ -1730,7 +1731,7 @@ fn mutation_legacy_terms_are_scoped_to_the_published_step() {
     }
     for term in STEP_ONLY_LEGACY_TERMS {
         for marker in other_steps {
-            let m = insert_into_run_block(&src, marker, &format!("echo {term}"));
+            let m = insert_into_run_block(&src, marker, &format!("{term} --version"));
             check_published_wiring(&m)
                 .unwrap_or_else(|e| panic!("別ステップの `{term}` を誤って拒否した: {e}"));
         }
