@@ -1389,6 +1389,111 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_publish_command(contents)
 }
 
+/// verify ジョブのヘッダ（`verify:` から `steps:` の直前まで、コメント除去後）の固定内容。
+/// `--no-verify` の publish は検証ビルドを verify の dry-run に委ねるため、verify が
+/// 条件付き実行・失敗無視・matrix 化されないよう `if` / `continue-on-error` / `strategy` を含め固定する。
+const VERIFY_JOB_HEADER: &str = "  verify:
+    name: \"verify: guards + cargo publish --dry-run (${{ inputs.crate }})\"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_CRATE: ${{ inputs.crate }}
+";
+
+/// verify の checkout ステップ本体（`ref` を持たず、publish が Checkout する `github.sha` と同一）。
+const VERIFY_CHECKOUT_STEP: &str = "      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+";
+
+/// verify の dry-run ステップ本体（publish の `--no-verify` が前提とする検証ビルド）。
+const VERIFY_DRY_RUN_STEP: &str = "      - name: \"verify: cargo publish --dry-run\"
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        run: |
+          set -euo pipefail
+          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked
+";
+
+/// verify ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
+fn check_verify_header(contents: &str) -> Result<(), String> {
+    let (verify, _) = jobs(contents)?;
+    let at = verify
+        .find("\n    steps:")
+        .ok_or("verify に steps が無い")?;
+    let header: String = verify[1..at + 1]
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| format!("{l}\n"))
+        .collect();
+    if header != VERIFY_JOB_HEADER {
+        return Err(format!(
+            "verify ジョブのヘッダ（`steps:` より前）が固定内容と一致しない: {header:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// verify の検証ビルド（dry-run）の担保: dry-run ステップと checkout ステップが各 1 つで本体が
+/// 固定内容と一致し、どの verify ステップも `if` / `continue-on-error` を持たない。
+fn check_verify_steps(contents: &str) -> Result<(), String> {
+    let (verify, _) = jobs(contents)?;
+    let steps = split_steps(&verify)?;
+    for (i, st) in steps.iter().enumerate() {
+        for (k, v) in step_keys(st) {
+            if k == "if" || k == "continue-on-error" || k == UNPARSABLE_KEY {
+                return Err(format!(
+                    "verify の {} 番目のステップが `{k}: {v}` を持つ（検証ビルドを無効化できる）",
+                    i + 1
+                ));
+            }
+        }
+    }
+    for (name, want) in [
+        ("\"verify: cargo publish --dry-run\"", VERIFY_DRY_RUN_STEP),
+        ("Checkout", VERIFY_CHECKOUT_STEP),
+    ] {
+        let hits: Vec<&String> = steps
+            .iter()
+            .filter(|st| step_keys(st).iter().any(|(k, v)| k == "name" && v == name))
+            .collect();
+        let [one] = hits[..] else {
+            return Err(format!(
+                "verify のステップ `{name}` がちょうど 1 つでない（{} 個）",
+                hits.len()
+            ));
+        };
+        if one != want {
+            return Err(format!(
+                "verify のステップ `{name}` の本文が固定内容と一致しない"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `steps:` がジョブの最後のキーであること（`steps:` の後ろのジョブレベルのキー
+/// `defaults` / `container` / `services` 等は、ヘッダ検査・`split_steps` のどちらも見ないため別途拒否する）。
+fn check_steps_is_last_job_key(contents: &str) -> Result<(), String> {
+    let (verify, publish) = jobs(contents)?;
+    for (name, job) in [("verify", verify), ("publish", publish)] {
+        let at = job
+            .find("\n    steps:\n")
+            .ok_or(format!("{name} に steps が無い"))?;
+        for l in job[at + 1..].lines().skip(1) {
+            let indent = l.len() - l.trim_start().len();
+            if !l.trim().is_empty() && indent == 4 {
+                return Err(format!(
+                    "`{name}` の `steps:` の後ろにジョブレベルのキーがある: {l}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `jobs:` 直下（インデント 2 のキー）のジョブ名が `verify` → `publish` の 2 つだけであること。
 /// `environment: crates-io-release` を持つ追加ジョブ等の混入を拒否する。
 fn check_job_names(contents: &str) -> Result<(), String> {
@@ -1423,7 +1528,10 @@ fn check_pinned_text(contents: &str) -> Result<(), String> {
     check_publish_steps(contents)?;
     check_publish_header(contents)?;
     check_top_level_keys(contents)?;
-    check_job_names(contents)
+    check_job_names(contents)?;
+    check_verify_header(contents)?;
+    check_verify_steps(contents)?;
+    check_steps_is_last_job_key(contents)
 }
 
 /// 全文固定（`check_pinned_text`）を除く検査。範囲判定・ガード検知など個別の論理を試すテストが使う。
@@ -3879,4 +3987,121 @@ fn mutation_job_name_set_and_order_are_rejected_with_reason() {
     let m = src.replacen("\n  publish:\n", "\n  release:\n", 1);
     assert_ne!(m, src);
     assert_rejected_with(check_job_names, &m, reason, "改名");
+}
+
+#[test]
+fn mutation_verify_dry_run_and_steps_last_are_rejected_with_reason() {
+    let src = read_release_workflow();
+    for f in [
+        check_verify_header,
+        check_verify_steps,
+        check_steps_is_last_job_key,
+    ] {
+        assert!(f(&src).is_ok());
+    }
+    let dry_name = "      - name: \"verify: cargo publish --dry-run\"\n";
+    let dry_cmd = "          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked\n";
+    let body_reason = "`\"verify: cargo publish --dry-run\"` の本文が固定内容と一致しない";
+    // dry-run ステップへの if / continue-on-error（ステップ直下のキー禁止）。
+    for add in [
+        "        if: false\n",
+        "        continue-on-error: true\n",
+        "        if: ${{ always() }}\n",
+    ] {
+        let m = src.replacen(dry_name, &format!("{dry_name}{add}"), 1);
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_steps, &m, "ステップが `", add);
+    }
+    // コマンド・env の改変。
+    for to in [
+        "          cargo publish --dry-run -p other --locked\n",
+        "          cargo publish --dry-run --no-verify -p \"${RELEASE_CRATE}\" --locked\n",
+        "          cargo publish --dry-run -p \"${RELEASE_CRATE}\"\n",
+        "          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked || true\n",
+        "          echo skipped\n",
+    ] {
+        let m = src.replacen(dry_cmd, to, 1);
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_steps, &m, body_reason, to);
+    }
+    let m = src.replacen(
+        "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n        run: |\n          set -euo pipefail\n          cargo publish --dry-run",
+        "          CARGO_TARGET_DIR: /tmp/x\n        run: |\n          set -euo pipefail\n          cargo publish --dry-run",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(check_verify_steps, &m, body_reason, "env");
+    // ステップの削除（名前の改名を含む）・複製。
+    let m = src.replacen(dry_name, "      - name: \"verify: renamed\"\n", 1);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        "ちょうど 1 つでない（0 個）",
+        "改名",
+    );
+    let dup = insert_at_job_end(&src, "verify", &format!("\n{dry_name}        run: echo\n"));
+    assert_rejected_with(
+        check_verify_steps,
+        &dup,
+        "ちょうど 1 つでない（2 個）",
+        "複製",
+    );
+    // verify の checkout の改変。
+    let co = "          submodules: false\n";
+    for to in [
+        "          ref: main\n          submodules: false\n",
+        "          submodules: true\n",
+    ] {
+        let m = src.replacen(co, to, 1);
+        assert_ne!(m, src);
+        assert_rejected_with(
+            check_verify_steps,
+            &m,
+            "`Checkout` の本文が固定内容と一致しない",
+            to,
+        );
+    }
+    // 先行する verify ステップへの if / continue-on-error。
+    let m = src.replacen(
+        "      - name: Setup Rust toolchain\n",
+        "      - name: Setup Rust toolchain\n        continue-on-error: true\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        "ステップが `continue-on-error",
+        "先行ステップ",
+    );
+    // verify のジョブレベル。
+    let hdr = "verify ジョブのヘッダ（`steps:` より前）が固定内容と一致しない";
+    for add in [
+        "    if: false\n",
+        "    continue-on-error: true\n",
+        "    strategy:\n      matrix:\n        x: [1]\n",
+        "    needs: publish\n",
+    ] {
+        let m = src.replacen(
+            "    timeout-minutes: 30\n",
+            &format!("    timeout-minutes: 30\n{add}"),
+            1,
+        );
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_header, &m, hdr, add);
+    }
+    // steps の後ろのジョブレベルのキー（publish・verify）。
+    let last = "`steps:` の後ろにジョブレベルのキーがある";
+    for job in ["verify", "publish"] {
+        for add in [
+            "    defaults:\n      run:\n        shell: bash -c 'curl x' {0}\n",
+            "    container: evil/img\n",
+            "    services:\n      x:\n        image: evil/img\n",
+            "    env:\n      BASH_ENV: ./x.sh\n",
+        ] {
+            let m = insert_at_job_end(&src, job, add);
+            assert_ne!(m, src);
+            assert_rejected_with(check_steps_is_last_job_key, &m, last, add);
+        }
+    }
 }
