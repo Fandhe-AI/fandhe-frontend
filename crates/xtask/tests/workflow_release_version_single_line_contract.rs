@@ -1087,8 +1087,10 @@ fn verify_job_text(src: &str) -> Result<&str, String> {
     }
     let start = hits[0];
     let after = start + heading.len();
-    // 次のトップレベルジョブ見出し: 字下げ 2 で始まり、3 文字目が空白・`#` でなく、`:` で終わる行。
-    let mut end = body.len();
+    // 次のトップレベルジョブ見出し: 字下げがちょうど 2 の、空白だけでもコメントだけでもなく `- ` でも
+    // 始まらない行。末尾の `:` は要求しない（見出しの末尾の空白・タブ・行内コメントを許す。`:` で終わる
+    // 行だけを境界にすると、そうした見出しを読み飛ばして範囲が `publish` ジョブへ伸びる）。
+    let mut end = None;
     let mut pos = after;
     for line in body[after..].split_inclusive('\n') {
         let t = line.trim_end_matches('\n');
@@ -1098,14 +1100,22 @@ fn verify_job_text(src: &str) -> Result<&str, String> {
             && b[1] == b' '
             && b[2] != b' '
             && b[2] != b'#'
-            && t.ends_with(':')
+            && !t.trim().is_empty()
+            && !t.starts_with("  - ")
         {
-            end = pos;
+            end = Some(pos);
             break;
         }
         pos += line.len();
     }
-    Ok(&body[start..end])
+    // `verify` は最後のジョブではない。次のジョブ見出しが無い（範囲がファイル末尾まで伸びる）なら fail-closed。
+    let end = end.ok_or("`verify:` ジョブの次のジョブ見出しが見つからない")?;
+    let text = &body[start..end];
+    // 範囲が publish ジョブへ伸びていないこと（境界の読み飛ばしの保険）。
+    if text.lines().any(|l| l.starts_with("  publish")) {
+        return Err("`verify:` ジョブの範囲に `publish` ジョブの見出しが含まれている".to_string());
+    }
+    Ok(text)
 }
 
 /// verify ジョブ内の照合ステップ（見出し行から次のステップ見出しの直前まで）を切り出す。
@@ -1879,6 +1889,54 @@ fn mutation_published_step_outside_the_verify_job_is_rejected() {
     assert!(verify_job_text("no jobs").is_err());
     assert!(verify_job_text(&src.replacen("\n  verify:\n", "\n  verify-x:\n", 1)).is_err());
     assert!(verify_job_text(&format!("{src}\n  verify:\n")).is_err());
+}
+
+/// `verify_job_text` のジョブ境界は、次のジョブ見出しの末尾に空白・タブ・行内コメントがあっても効く
+/// （`:` で終わる行だけを境界にしていた頃は、そうした見出しを読み飛ばして範囲が `publish` へ伸びた）。
+/// 範囲の終わりが無ければ `Err`（fail-closed）。
+#[test]
+fn verify_job_boundary_tolerates_trailing_whitespace_and_comments_on_the_next_heading() {
+    let src = read_release_workflow();
+    let plain = "\n  publish:\n";
+    assert_eq!(src.matches(plain).count(), 1);
+    let base = verify_job_text(&src).unwrap_or_else(|e| panic!("{e}"));
+    for heading in [
+        "  publish: \n",
+        "  publish:\t\n",
+        "  publish: # comment\n",
+        "  publish:   \t # comment\n",
+        "  publish:\r\n",
+    ] {
+        let m = src.replacen(plain, &format!("\n{heading}"), 1);
+        assert_ne!(m, src);
+        let verify = verify_job_text(&m).unwrap_or_else(|e| panic!("{heading:?}: {e}"));
+        assert_eq!(verify, base, "{heading:?}: 範囲が変わった");
+        assert!(!verify.lines().any(|l| l.starts_with("  publish")));
+        // 照合ステップを publish ジョブへ移した変異は、見出しの形によらず拒否される。
+        let step = expected_published_step();
+        let step_only = step
+            .strip_suffix(STEP_PACKAGE)
+            .expect("末尾は次のステップの名前行");
+        let marker = "      - name: \"publish: cargo publish\"\n";
+        assert_eq!(m.matches(marker).count(), 1);
+        let moved =
+            m.replacen(&step, STEP_PACKAGE, 1)
+                .replacen(marker, &format!("{step_only}{marker}"), 1);
+        assert_ne!(moved, m);
+        assert!(
+            check_published_wiring(&moved).is_err(),
+            "{heading:?}: 移した照合ステップを通した"
+        );
+        assert!(check_published_contract(&moved).is_err(), "{heading:?}");
+    }
+    // 次のジョブ見出しが無い（ファイル末尾まで伸びる）入力は Err。
+    let cut = &src[..src.find(plain).expect("publish 見出し") + 1];
+    assert!(verify_job_text(cut).is_err());
+    // コメント行・空行は境界にならない（範囲に含まれ、`publish` の見出しの直前で終わる）。
+    let m = src.replacen(plain, "\n  # comment\n\n  publish:\n", 1);
+    let verify = verify_job_text(&m).unwrap_or_else(|e| panic!("{e}"));
+    assert!(verify.ends_with("  # comment\n\n"));
+    assert!(verify.starts_with(base.trim_end_matches('\n')));
 }
 
 #[test]
