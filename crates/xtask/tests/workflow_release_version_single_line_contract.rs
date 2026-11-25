@@ -1104,29 +1104,45 @@ fn check_published_contract(src: &str) -> Result<(), String> {
 struct CargoShim(PathBuf);
 
 impl CargoShim {
+    /// 一意な新しいディレクトリ（`create_dir`。既存のパス・リンクには失敗する）に、引数を記録する偽の
+    /// `cargo` を `create_new` で作る（実行ビットは作成時に付ける）。記録先は環境変数 `SHIM_ARGS_FILE`
+    /// （[`CargoShim::args_file`]）で渡し、スクリプトへパスを埋め込まない。
     fn new() -> Result<Self, String> {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
         static SEQ: AtomicUsize = AtomicUsize::new(0);
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "release-cargo-shim-{}-{}",
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        std::fs::create_dir_all(base).map_err(|e| format!("一時領域の作成失敗: {e}"))?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = base.join(format!(
+            "release-cargo-shim-{}-{nanos}-{}",
             std::process::id(),
             SEQ.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::create_dir_all(&dir).map_err(|e| format!("シム用ディレクトリ作成失敗: {e}"))?;
+        std::fs::create_dir(&dir).map_err(|e| format!("シム用ディレクトリ作成失敗: {e}"))?;
         let shim = CargoShim(dir);
-        let script = format!(
-            "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"{}\"; done\nexit \"${{SHIM_EXIT}}\"\n",
-            shim.0.join("args").display()
-        );
-        let path = shim.0.join("cargo");
-        std::fs::write(&path, script).map_err(|e| format!("シム書込失敗: {e}"))?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("シム権限設定失敗: {e}"))?;
+        let script = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"${SHIM_ARGS_FILE}\"; done\nexit \"${SHIM_EXIT}\"\n";
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o755)
+            .open(shim.0.join("cargo"))
+            .map_err(|e| format!("シム作成失敗: {e}"))?;
+        file.write_all(script.as_bytes())
+            .map_err(|e| format!("シム書込失敗: {e}"))?;
         Ok(shim)
     }
 
+    /// 偽の cargo が引数を追記するファイル（環境変数 `SHIM_ARGS_FILE` で渡す）。
+    fn args_file(&self) -> PathBuf {
+        self.0.join("args")
+    }
+
     fn recorded_args(&self) -> Vec<String> {
-        let raw = std::fs::read(self.0.join("args")).unwrap_or_default();
+        let raw = std::fs::read(self.args_file()).unwrap_or_default();
         raw.split(|b| *b == 0)
             .filter(|s| !s.is_empty())
             .map(|s| String::from_utf8_lossy(s).into_owned())
@@ -1163,7 +1179,7 @@ fn run_published_script(
     } else {
         // cargo の無い PATH: 中身が空のディレクトリ（シムの親ではなく、新しい空ディレクトリ）。
         let empty = shim.0.join("empty");
-        std::fs::create_dir_all(&empty).map_err(|e| format!("空ディレクトリ作成失敗: {e}"))?;
+        std::fs::create_dir(&empty).map_err(|e| format!("空ディレクトリ作成失敗: {e}"))?;
         empty
     };
     let out = Command::new(find_bash()?)
@@ -1174,6 +1190,7 @@ fn run_published_script(
         .env("RELEASE_CRATE", crate_name)
         .env("RELEASE_VERSION", version)
         .env("SHIM_EXIT", shim_exit.unwrap_or(0).to_string())
+        .env("SHIM_ARGS_FILE", shim.args_file())
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;

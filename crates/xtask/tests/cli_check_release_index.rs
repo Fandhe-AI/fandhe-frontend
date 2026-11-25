@@ -24,7 +24,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -75,7 +75,8 @@ impl ScratchDir {
             "xtask-check-release-index-{label}-{}-{nanos}-{n}",
             std::process::id()
         ));
-        fs::create_dir_all(&dir).expect("一時ディレクトリの作成に失敗した");
+        // 既存のパス（ファイル・リンクを含む）には失敗する `create_dir` で、一意なディレクトリを新規に作る。
+        fs::create_dir(&dir).expect("一時ディレクトリの作成に失敗した");
         ScratchDir(dir)
     }
 }
@@ -86,28 +87,34 @@ impl Drop for ScratchDir {
     }
 }
 
-/// 1 回の接続だけを受けて生の応答バイト列を返す擬似サーバー。受けたリクエスト行のパスを記録する。
+/// 接続を受けたあとの応答処理。`stop` は擬似サーバーの破棄時に立つ（流し続ける応答が止まるため）。
+type Responder = Box<dyn FnOnce(&mut TcpStream, &AtomicBool) -> std::io::Result<()> + Send>;
+
+/// 1 回の接続だけを受けて応答する擬似サーバー。受けたリクエスト行のパスを記録する。
+/// 破棄時に `stop` を立ててスレッドを回収する（接続が来ない・流し続ける場合も取り残さない）。
 struct FakeServer {
     base_url: String,
     path: Arc<Mutex<Option<String>>>,
+    stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
 impl FakeServer {
-    /// `raw` をそのまま書いて接続を閉じる（`Content-Length` を実際より大きくすれば途中切断を再現できる）。
-    fn start_raw(raw: Vec<u8>) -> Self {
+    fn start_with(responder: Responder) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("リスナーの起動に失敗した");
         listener.set_nonblocking(true).expect("nonblocking 設定");
         let port = listener.local_addr().unwrap().port();
         let path = Arc::new(Mutex::new(None));
         let recorded = Arc::clone(&path);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&stop);
         let handle = thread::spawn(move || {
-            // 接続が来ない場合にテストが固まらないよう、待機に上限を置く。
+            // 接続が来ない場合にテストが固まらないよう、待機に上限を置く（破棄時は stop で即座に抜ける）。
             let deadline = Instant::now() + Duration::from_secs(20);
-            while Instant::now() < deadline {
+            while Instant::now() < deadline && !stop_flag.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
-                        let _ = serve(&mut stream, &raw, &recorded);
+                        let _ = serve(&mut stream, &recorded, &stop_flag, responder);
                         return;
                     }
                     Err(_) => thread::sleep(Duration::from_millis(10)),
@@ -117,8 +124,17 @@ impl FakeServer {
         FakeServer {
             base_url: format!("http://127.0.0.1:{port}"),
             path,
+            stop,
             handle: Some(handle),
         }
+    }
+
+    /// `raw` をそのまま書いて接続を閉じる（`Content-Length` を実際より大きくすれば途中切断を再現できる）。
+    fn start_raw(raw: Vec<u8>) -> Self {
+        Self::start_with(Box::new(move |stream, _| {
+            stream.write_all(&raw)?;
+            stream.flush()
+        }))
     }
 
     /// 通常の応答（`Content-Length` どおりの本文）。
@@ -126,27 +142,60 @@ impl FakeServer {
         Self::start_raw(http_response(status, &[], body))
     }
 
+    /// `head`（ヘッダ。空行まで）を書いたあと、接続が閉じられるまで本文を流し続ける。`chunked` が true なら
+    /// チャンク転送の形式で流す。
+    fn start_endless(head: &str, chunked: bool) -> Self {
+        let head = head.as_bytes().to_vec();
+        Self::start_with(Box::new(move |stream, stop| {
+            // 相手が読まなくなっても無期限に詰まらない。
+            stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+            stream.write_all(&head)?;
+            let data = vec![b'x'; 64 * 1024];
+            while !stop.load(Ordering::SeqCst) {
+                if chunked {
+                    stream.write_all(format!("{:x}\r\n", data.len()).as_bytes())?;
+                    stream.write_all(&data)?;
+                    stream.write_all(b"\r\n")?;
+                } else {
+                    stream.write_all(&data)?;
+                }
+            }
+            Ok(())
+        }))
+    }
+
     fn requested_path(&self) -> Option<String> {
         self.path.lock().unwrap().clone()
     }
 
-    fn join(&mut self) {
+    /// サーバー側のスレッドが `timeout` 以内に終わるか。流し続ける応答では、クライアント（curl）が終了して
+    /// 接続が閉じられたときだけ終わる。curl が残っていれば終わらない。
+    fn finished_within(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if self.handle.as_ref().is_none_or(|h| h.is_finished()) {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+}
+
+impl Drop for FakeServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
         if let Some(h) = self.handle.take() {
             let _ = h.join();
         }
     }
 }
 
-impl Drop for FakeServer {
-    fn drop(&mut self) {
-        self.join();
-    }
-}
-
 fn serve(
     stream: &mut TcpStream,
-    raw: &[u8],
     recorded: &Arc<Mutex<Option<String>>>,
+    stop: &AtomicBool,
+    responder: Responder,
 ) -> std::io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
@@ -159,8 +208,7 @@ fn serve(
         .and_then(|l| l.split_whitespace().nth(1))
         .map(str::to_string);
     *recorded.lock().unwrap() = path;
-    stream.write_all(raw)?;
-    stream.flush()
+    responder(stream, stop)
 }
 
 fn http_response(status: u16, extra_headers: &[&str], body: &[u8]) -> Vec<u8> {
@@ -639,6 +687,8 @@ fn run_with_path(dir: &Path, args: &[&str]) -> Output {
     Command::new(xtask_bin())
         .args(args)
         .env("PATH", dir)
+        // curl の代役が引数を記録するファイル（`install_curl_shim`）。
+        .env("SHIM_ARGS_FILE", dir.join("args"))
         .output()
         .expect("xtask バイナリの起動に失敗した")
 }
@@ -675,17 +725,22 @@ fn missing_curl_is_an_environment_error() {
     assert_no_leak(&o, url);
 }
 
-/// `dir/curl` に、引数を NUL 区切りで `dir/args` へ記録してから `script` を実行するシェルスクリプトを置く。
+/// `dir/curl` に、引数を NUL 区切りで環境変数 `SHIM_ARGS_FILE` のファイルへ記録してから `script` を実行する
+/// シェルスクリプトを置く。パスはスクリプトへ埋め込まず、子プロセスの環境変数で渡す（引用した変数参照）。
+/// ファイルは `create_new`（既存のファイル・リンクには失敗）で、実行ビットも作成時に付ける。
 #[cfg(unix)]
 fn install_curl_shim(dir: &Path, script: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    let path = dir.join("curl");
+    use std::os::unix::fs::OpenOptionsExt;
     let body = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"{}\"; done\n{script}\n",
-        dir.join("args").display()
+        "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"${{SHIM_ARGS_FILE}}\"; done\n{script}\n"
     );
-    fs::write(&path, body).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o755)
+        .open(dir.join("curl"))
+        .expect("curl の代役の作成に失敗した");
+    file.write_all(body.as_bytes()).unwrap();
 }
 
 #[cfg(unix)]
@@ -841,4 +896,134 @@ fn status_000_from_curl_is_an_unexpected_status() {
             "{STATUS_STDERR_PREFIX}unexpected HTTP status 000 from the crates.io sparse index.\n"
         )
     );
+}
+
+// ---------------------------------------------------------------------------
+// 応答サイズの上限（`check_release_index::MAX_BODY_BYTES` = 16 MiB。定数の値は単体テストが固定する）
+// ---------------------------------------------------------------------------
+
+/// `check_release_index::MAX_BODY_BYTES`。
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+const TOO_LARGE_STDERR: &str = "xtask check-release-index: environment error: the crates.io sparse index response is larger than the supported size limit.\n";
+
+/// 有効な 1 行のあとに、空白だけの行（無視される）を足して、本文をちょうど `len` バイトにする。
+fn body_of_exact_len(len: usize) -> Vec<u8> {
+    let mut body = entry("0.9.0").into_bytes();
+    assert!(len > body.len() + 1);
+    body.resize(len - 1, b' ');
+    body.push(b'\n');
+    assert_eq!(body.len(), len);
+    body
+}
+
+#[test]
+fn body_of_exactly_the_limit_is_accepted_and_one_more_byte_stops() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let server = FakeServer::start(200, &body_of_exact_len(MAX_BODY_BYTES));
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
+
+    let server = FakeServer::start(200, &body_of_exact_len(MAX_BODY_BYTES + 1));
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR\n"
+    );
+    assert_eq!(stderr(&o), TOO_LARGE_STDERR);
+    assert_no_leak(&o, &server.base_url);
+}
+
+/// 上限を超えて流し続ける応答（長さ不明を含む）で、固定の環境エラーで停止し、curl が残らないこと。
+#[test]
+fn endless_responses_stop_with_a_fixed_error_and_leave_no_curl_behind() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let cases = [
+        (
+            "content-length-gigabyte",
+            "HTTP/1.1 200 OK\r\nContent-Length: 1073741824\r\nConnection: close\r\n\r\n",
+            false,
+        ),
+        (
+            "chunked",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+            true,
+        ),
+        (
+            "close-delimited-without-length",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n",
+            false,
+        ),
+        (
+            "status-404-with-huge-body",
+            "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n",
+            false,
+        ),
+    ];
+    for (name, head, chunked) in cases {
+        let server = FakeServer::start_endless(head, chunked);
+        let started = Instant::now();
+        let o = run_against(&server.base_url);
+        assert_eq!(o.status.code(), Some(1), "[{name}] {}", stderr(&o));
+        assert_eq!(
+            stdout(&o),
+            "release-index-check: result=ENVIRONMENT_ERROR\n",
+            "[{name}]"
+        );
+        assert_eq!(stderr(&o), TOO_LARGE_STDERR, "[{name}]");
+        assert_no_leak(&o, &server.base_url);
+        // 上限（16 MiB）を読んだ時点で打ち切る。`--max-time`（30 秒）まで待たない。
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "[{name}] {:?}",
+            started.elapsed()
+        );
+        // curl が終了して接続が閉じられれば、流し続けるサーバーのスレッドは書き込み失敗で終わる。
+        assert!(
+            server.finished_within(Duration::from_secs(10)),
+            "[{name}] 接続が閉じられていない（curl が残っている可能性）"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
+    // curl の代役が上限を超える出力を出して終わらずに居座っても、xtask は curl を kill して回収し、
+    // 固定の環境エラーで終わる。代役は自分の PID を `dir/pid` へ書く（引数の記録先と同じ環境変数のパス + `.pid`）。
+    let dir = ScratchDir::new("shim-endless");
+    // PATH は代役のディレクトリだけなので、外部コマンドを使わずシェルの組み込みだけで書く。
+    install_curl_shim(
+        &dir.0,
+        "echo $$ > \"${SHIM_ARGS_FILE}.pid\"; i=0; while [ $i -lt 17000 ]; do printf '%01000d' 0; i=$((i+1)); done; while :; do :; done",
+    );
+    let started = Instant::now();
+    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(stderr(&o), TOO_LARGE_STDERR);
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        started.elapsed()
+    );
+    // 代役のプロセスが回収済みで、もう存在しない。
+    let pid = fs::read_to_string(dir.0.join("args.pid")).expect("代役が PID を書く");
+    let alive = Command::new("kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .expect("kill を起動できる")
+        .status
+        .success();
+    assert!(!alive, "curl の代役のプロセスが残っている: {pid}");
 }

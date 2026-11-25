@@ -41,6 +41,11 @@
 //!
 //! # 既知の限界
 //!
+//! - 応答本文は [`MAX_BODY_BYTES`]（16 MiB）までしか受け入れない。超える応答（Content-Length が無い・
+//!   chunked・close 終端の無限の応答を含む）は curl を kill して環境エラーで停止する。1 行は
+//!   [`MAX_LINE_BYTES`]（1 MiB）まで。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも
+//!   `web-sys`）なので、正しい応答が止まることはない。解析中のメモリは本文の上限と、1 行分の JSON 木
+//!   （行の上限の数十倍）で有界になる。
 //! - 行の境目ちょうどで切れた HTTP 200 の応答は、短い正常な応答と区別できない。Content-Length か
 //!   チャンク転送の応答なら、curl が途中の切断を 0 以外の終了コードで報告する（本コマンドは環境エラー
 //!   として停止する）。どちらも無い応答の切断と、宣言された長さ自体が短い応答は curl でも分からず、
@@ -59,7 +64,7 @@
 use crate::check_version_bump::{index_path, DEFAULT_INDEX_BASE_URL};
 use crate::json::{self, Json};
 use std::fmt;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 
 /// 判定の結果（継続してよいもの、または既公開）。
@@ -84,6 +89,8 @@ pub enum LineProblem {
     NameMismatch,
     /// `vers` が無い・文字列でない・SemVer 2.0.0 として不正。
     BadVersion,
+    /// 1 行が [`MAX_LINE_BYTES`] を超える（解析前に拒否する）。
+    TooLong,
 }
 
 /// 応答を「未公開」と判断できない理由。すべて環境エラー（終了コード 1）として扱う。
@@ -117,6 +124,7 @@ impl fmt::Display for ResponseError {
                         "does not have a `name` equal to the requested crate"
                     }
                     LineProblem::BadVersion => "does not have a valid SemVer 2.0 `vers`",
+                    LineProblem::TooLong => "is longer than the supported line length",
                 };
                 write!(
                     f,
@@ -188,8 +196,16 @@ fn is_blank_line(line: &str) -> bool {
     line.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
 }
 
+/// 受け入れる 1 行の長さの上限（バイト）。実 index の最大は `web-sys` の約 53 KiB（2026-11 実測）で、
+/// 約 19 倍の余裕を持たせた値。巨大な 1 行の JSON 木（要素 1 つあたり本文 2 バイトに対し数十バイト）が
+/// メモリを使い切らないための安全網で、[`MAX_BODY_BYTES`] とあわせて解析時のメモリを有界にする。
+pub const MAX_LINE_BYTES: usize = 1024 * 1024;
+
 /// 1 行を検証して `vers` を返す。
 fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
+    if line.len() > MAX_LINE_BYTES {
+        return Err(LineProblem::TooLong);
+    }
     let value = json::parse(line).map_err(|_| LineProblem::NotJson)?;
     if !matches!(value, Json::Object(_)) {
         return Err(LineProblem::NotObject);
@@ -259,6 +275,10 @@ pub enum FetchError {
     CurlFailed(Option<i32>),
     /// 出力の末尾が `\n` + 3 桁の status になっていない。
     MalformedOutput,
+    /// 応答の本文が [`MAX_BODY_BYTES`] を超えた（長さ不明の応答でも読み取りを打ち切る）。
+    ResponseTooLarge,
+    /// curl の標準出力の読み取り、または終了待ちに失敗した。
+    ReadFailed,
 }
 
 impl fmt::Display for FetchError {
@@ -281,6 +301,11 @@ impl fmt::Display for FetchError {
                 f,
                 "unexpected curl output (the HTTP status line is missing or malformed)."
             ),
+            FetchError::ResponseTooLarge => write!(
+                f,
+                "the crates.io sparse index response is larger than the supported size limit."
+            ),
+            FetchError::ReadFailed => write!(f, "failed to read the output of curl."),
         }
     }
 }
@@ -300,19 +325,67 @@ pub fn split_curl_output(stdout: &[u8]) -> Option<(&[u8], u16)> {
     Some((body, status))
 }
 
+/// 受け入れる応答本文の上限（バイト）。実 index の最大は `web-sys` の約 4.3 MiB（2026-11 実測。次点は
+/// `aws-sdk-ec2` の約 1.4 MiB）で、その約 3.7 倍の余裕を持たせた値。上限は fail-closed の安全網
+/// （予期しない巨大・無限の応答でメモリを使い切らない）であり、これを超える正しい応答は環境エラーで
+/// 停止する。CLI・環境変数では変えられない（弱める経路を作らない）。
+pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// curl の出力の末尾（`\n` + 3 桁の status）のバイト数。
+const STATUS_TRAILER_BYTES: usize = 4;
+
+/// 応答の読み取りの失敗。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadError {
+    /// 本文が上限を超えた。
+    TooLarge,
+    /// 読み取り中の I/O エラー。
+    Io,
+}
+
+/// `reader` から curl の出力（本文 + `\n` + status）を読む。本文が `max_body` バイト以下なら受け入れ
+/// （ちょうど上限は受理）、1 バイトでも超えたら、残りを読まずに `TooLarge` を返す。`Read::take` で
+/// 読む量を `max_body + 4 + 1` に抑えるため、Content-Length の無い応答（chunked・close 終端）でも
+/// メモリは有界になる。
+fn read_response<R: Read>(reader: R, max_body: usize) -> Result<Vec<u8>, ReadError> {
+    let accepted = max_body + STATUS_TRAILER_BYTES;
+    let mut buf = Vec::new();
+    reader
+        .take(accepted as u64 + 1)
+        .read_to_end(&mut buf)
+        .map_err(|_| ReadError::Io)?;
+    if buf.len() > accepted {
+        return Err(ReadError::TooLarge);
+    }
+    Ok(buf)
+}
+
+/// curl の出力（所有）を本文と status に分ける。本文は複製せず、受け取った `Vec` を切り詰めて返す。
+fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
+    let (body_len, status) = {
+        let (body, status) = split_curl_output(&stdout)?;
+        (body.len(), status)
+    };
+    stdout.truncate(body_len);
+    Some((stdout, status))
+}
+
 /// crates.io sparse index（`base_url`）から `crate_name` の応答を取得し、(本文の生バイト列, status) を返す。
 ///
+/// `crate_name` は呼び出し側が検証済み（ASCII 英数字・`-`・`_`。[`parse_args`]）であること。
 /// curl は `-q`（curlrc を読まない）を先頭に付け、`-f`・`-L` は付けない（404 を curl の失敗と取り違えず、
 /// リダイレクトを追わない）。URL は `--url` で渡し、先頭が `-` の値をオプションと解釈させない。
-/// stdout は生バイトのまま扱い、curl の stderr は読み捨てる（外部由来の文字列を出力へ出さないため）。
-/// `--connect-timeout`/`--max-time` で、index がハングしても runner を無期限に占有しない。
+/// stdout は生バイトのまま [`MAX_BODY_BYTES`] までだけ読み（超えたら curl を kill して待ち、固定の環境
+/// エラー）、curl の stderr は `/dev/null` へ捨てる（外部由来の文字列を出力へ出さず、読まないパイプで
+/// curl を詰まらせない）。`--connect-timeout`/`--max-time` で、index がハングしても runner を
+/// 無期限に占有しない。
 pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
     let url = format!(
         "{}/{}",
         base_url.trim_end_matches('/'),
         index_path(&crate_name.to_ascii_lowercase())
     );
-    let output = Command::new("curl")
+    let mut child = Command::new("curl")
         .args([
             "-q",
             "-sS",
@@ -326,16 +399,37 @@ pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchEr
         ])
         .arg(&url)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|e| match e.kind() {
             ErrorKind::NotFound => FetchError::CurlMissing,
             _ => FetchError::SpawnFailed,
         })?;
-    if !output.status.success() {
-        return Err(FetchError::CurlFailed(output.status.code()));
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(FetchError::ReadFailed);
+    };
+    let read = read_response(stdout, MAX_BODY_BYTES);
+    let output = match read {
+        Ok(output) => output,
+        Err(e) => {
+            // 読むのをやめた curl は、書き込み先が閉じたパイプで止まるか SIGPIPE で終わるまで
+            // 残り得るため、確実に終了させて回収する。
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(match e {
+                ReadError::TooLarge => FetchError::ResponseTooLarge,
+                ReadError::Io => FetchError::ReadFailed,
+            });
+        }
+    };
+    let status = child.wait().map_err(|_| FetchError::ReadFailed)?;
+    if !status.success() {
+        return Err(FetchError::CurlFailed(status.code()));
     }
-    let (body, status) = split_curl_output(&output.stdout).ok_or(FetchError::MalformedOutput)?;
-    Ok((body.to_vec(), status))
+    into_body_and_status(output).ok_or(FetchError::MalformedOutput)
 }
 
 /// コマンドライン引数。
@@ -436,41 +530,58 @@ fn result_name(outcome: Outcome) -> &'static str {
     }
 }
 
+/// 標準出力へ 1 行出す。書き込みに失敗（閉じたパイプ等）してもパニックせず、判定と終了コードを変えない
+/// （`println!` は失敗時にパニックし、既公開の停止が別の異常終了に置き換わるため使わない）。
+fn out_line(line: &str) {
+    let _ = writeln!(std::io::stdout().lock(), "{line}");
+}
+
+/// 標準エラーへ 1 行出す（失敗しても同様にパニックしない）。
+fn err_line(line: &str) {
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
+}
+
 /// `check-release-index` サブコマンドの本体。呼び出し元は `release.yml` の既公開バージョン検証ステップ
 /// （`cargo run -p xtask -- check-release-index --crate <NAME> --version <VER>`）。
 pub fn run(args: &[String]) -> ExitCode {
     let options = match parse_args(args) {
         Ok(options) => options,
         Err(e) => {
-            eprintln!("xtask check-release-index: usage error: {e}");
+            err_line(&format!("xtask check-release-index: usage error: {e}"));
             return ExitCode::from(2);
         }
     };
     let (body, status) = match fetch(&options.index_base_url, &options.crate_name) {
         Ok(response) => response,
         Err(e) => {
-            println!("release-index-check: result=ENVIRONMENT_ERROR");
-            eprintln!("xtask check-release-index: environment error: {e}");
+            out_line("release-index-check: result=ENVIRONMENT_ERROR");
+            err_line(&format!(
+                "xtask check-release-index: environment error: {e}"
+            ));
             return ExitCode::FAILURE;
         }
     };
     match judge(&body, status, &options.crate_name, &options.version) {
         Ok(outcome) => {
-            println!(
+            out_line(&format!(
                 "release-index-check: result={} status={status:03}",
                 result_name(outcome)
-            );
+            ));
             if outcome == Outcome::AlreadyPublished {
-                eprintln!(
-                    "xtask check-release-index: the requested version is already published on crates.io."
+                err_line(
+                    "xtask check-release-index: the requested version is already published on crates.io.",
                 );
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
         Err(e) => {
-            println!("release-index-check: result=ENVIRONMENT_ERROR status={status:03}");
-            eprintln!("xtask check-release-index: environment error: {e}");
+            out_line(&format!(
+                "release-index-check: result=ENVIRONMENT_ERROR status={status:03}"
+            ));
+            err_line(&format!(
+                "xtask check-release-index: environment error: {e}"
+            ));
             ExitCode::FAILURE
         }
     }
@@ -1309,5 +1420,96 @@ mod tests {
         // status-empty / status-abc: 3 桁の ASCII 数字でない status は curl 出力の分離で拒否される。
         assert_eq!(split_curl_output(b"{}\n"), None, "[status-empty]");
         assert_eq!(split_curl_output(b"{}\nabc"), None, "[status-abc]");
+    }
+
+    /// `read_response` は本文が上限ちょうどなら受理し、1 バイトでも超えたら停止する（status 行の 4 バイトは
+    /// 上限に含めない）。
+    #[test]
+    fn read_response_accepts_exactly_the_limit_and_rejects_one_more_byte() {
+        let max = 10;
+        let exact = [b"x".repeat(max), b"\n200".to_vec()].concat();
+        assert_eq!(read_response(&exact[..], max), Ok(exact.clone()));
+        let over = [b"x".repeat(max + 1), b"\n200".to_vec()].concat();
+        assert_eq!(read_response(&over[..], max), Err(ReadError::TooLarge));
+        // 本文が上限以下でも、status 行が欠けて 1 バイト余分に続けば（合計が上限 + 4 + 1）停止する。
+        let junk_tail = [b"x".repeat(max), b"\n2000".to_vec()].concat();
+        assert_eq!(read_response(&junk_tail[..], max), Err(ReadError::TooLarge));
+        // 上限以下の空・短い応答はそのまま返す（status の検証は別の関数）。
+        assert_eq!(read_response(&b""[..], max), Ok(Vec::new()));
+        assert_eq!(read_response(&b"\n404"[..], max), Ok(b"\n404".to_vec()));
+    }
+
+    /// 無限に続く読み手でも、上限 + 5 バイトを超えて読まない（長さ不明の応答でメモリが有界になる）。
+    #[test]
+    fn read_response_stops_reading_an_endless_stream() {
+        struct Endless(u64);
+        impl Read for Endless {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                buf.fill(b'x');
+                self.0 += buf.len() as u64;
+                Ok(buf.len())
+            }
+        }
+        let mut endless = Endless(0);
+        assert_eq!(read_response(&mut endless, 1000), Err(ReadError::TooLarge));
+        assert!(endless.0 < 1000 + 4 + 1 + 64 * 1024, "{}", endless.0);
+    }
+
+    #[test]
+    fn read_response_reports_io_errors() {
+        struct Failing;
+        impl Read for Failing {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("boom"))
+            }
+        }
+        assert_eq!(read_response(Failing, 10), Err(ReadError::Io));
+    }
+
+    #[test]
+    fn body_is_split_from_the_status_without_copying_the_accepted_buffer() {
+        let out = b"{\"a\":1}\n{\"b\":2}\n200".to_vec();
+        assert_eq!(
+            into_body_and_status(out),
+            Some((b"{\"a\":1}\n{\"b\":2}".to_vec(), 200))
+        );
+        assert_eq!(into_body_and_status(b"x\n20".to_vec()), None);
+        assert_eq!(into_body_and_status(Vec::new()), None);
+    }
+
+    #[test]
+    fn response_size_limit_covers_the_largest_real_index() {
+        // 実測した最大（web-sys、4,541,522 バイト、2026-11）に十分な余裕がある。
+        const { assert!(MAX_BODY_BYTES >= 3 * 4_541_522) };
+    }
+
+    /// 1 行の長さの上限ちょうどは受理し、1 バイト超えは解析せずに停止する（巨大な 1 行の JSON 木でメモリを
+    /// 使い切らない）。
+    #[test]
+    fn line_length_limit_is_enforced_before_parsing() {
+        let head = "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\",\"pad\":\"";
+        let tail = "\"}";
+        let fill = MAX_LINE_BYTES - head.len() - tail.len();
+        let exact = format!("{head}{}{tail}\n", "x".repeat(fill));
+        assert_eq!(exact.trim_end().len(), MAX_LINE_BYTES);
+        assert_eq!(judge_str(&exact, 200, "1.0.0"), Ok(Outcome::Unpublished));
+        let over = format!("{head}{}{tail}\n", "x".repeat(fill + 1));
+        assert_eq!(
+            judge_str(&over, 200, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 1,
+                problem: LineProblem::TooLong
+            })
+        );
+        // 8 MiB の `[1,1,...]` は、解析せずに行の長さで停止する。
+        let array = format!("[{}1]\n", "1,".repeat(4 * 1024 * 1024));
+        assert_eq!(
+            judge_str(&array, 200, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 1,
+                problem: LineProblem::TooLong
+            })
+        );
+        assert_eq!(MAX_BODY_BYTES, 16 * 1024 * 1024);
     }
 }
