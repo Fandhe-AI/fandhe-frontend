@@ -1,17 +1,24 @@
 //! `xtask` 内部専用の最小 JSON パーサ。
 //!
-//! `cargo metadata --format-version 1` の出力（cargo が生成する整形式 JSON）を
-//! 読み取るためだけに存在する。`check_deps` から呼ばれ、パース結果は
-//! [`Json`] の木として返る。
+//! 読む入力は 2 種類ある（呼び出し元を `grep 'crate::json'` で確認）。
 //!
-//! 外部依存ゼロ（`coding-rust.md` / `xtask/Cargo.toml` 参照）の制約下で
-//! `serde_json` を使わずに `cargo metadata` を解析するための代替実装であり、
-//! 汎用 JSON 実装ではない（コメント・仕様は最小限）。
+//! - 自プロセスの周辺が生成する整形式 JSON: `cargo metadata --format-version 1` の出力
+//!   （`check_deps`・`check_dep_versions`・`check_version_bump`・`wasm_node_smoke`。
+//!   `list_build_scripts` は `check_deps` の結果の [`Json`] を使う）、`bench_ssr`・`bench_state_update` の
+//!   自身の出力（baseline ファイル）、`check_vercel_output` が検査するビルド成果物の設定 JSON。
+//! - 外部由来の入力: `check_ruleset_sync` が読む GitHub REST API の応答、`check_version_bump` が
+//!   読む crates.io sparse index の行、`check_release_index` が検証する crates.io sparse index の応答
+//!   （イシュー #3959。公開してよいか（既公開でないか）の判定を支えるため、後述の厳密さを緩めない）。
+//!
+//! パース結果は [`Json`] の木として返る。
+//!
+//! 外部依存ゼロ（`coding-rust.md` / `xtask/Cargo.toml` 参照）の制約下で `serde_json` を使わずに
+//! これらを解析するための代替実装であり、汎用 JSON 実装ではない（コメント・仕様は最小限）。
 //!
 //! # RFC 8259 への厳密さ
 //!
-//! 入力の正否が安全判定に直結する利用者（`check_release_index` が crates.io の sparse index
-//! の各行を検証する、イシュー #3959）があるため、受理する文法は RFC 8259 を超えて緩めない。
+//! 入力の正否が安全判定に直結する利用者（`check_release_index`。crates.io の sparse index の各行の
+//! 検証が公開可否の判定を支える）があるため、受理する文法は RFC 8259 を超えて緩めない。
 //! 数値は整数部の先頭ゼロ（`01`・`-01`）を拒否し、`\uXXXX` は 4 桁すべてが ASCII 16 進数字
 //! （`\u+041` は不可）、高位サロゲートは直後が `\u` の低位サロゲートでなければ拒否する。
 //! 空白は JSON 空白（空白・タブ・LF・CR）だけ、`NaN`・`Infinity`・末尾カンマ・コメント・
@@ -21,15 +28,15 @@
 //!
 //! 不正な入力（途中切断・不正エスケープ・数値形式不正・深すぎるネスト）は
 //! すべて [`JsonError`] として返し、`unwrap()` / `panic!` は使わない。
-//! `cargo metadata` の出力は外部プロセスの出力であり、信頼しきらない
-//! （security.md: A08 データ整合性）。
+//! `cargo metadata` の出力は外部プロセスの出力、API・index の応答は外部ネットワークの入力であり、
+//! 信頼しきらない（security.md: A08 データ整合性）。
 
 use std::collections::HashSet;
 use std::fmt;
 
 /// パース済み JSON 値。
 ///
-/// `cargo metadata` の出力に必要な型のみを表現する（top-level はオブジェクト想定）。
+/// 上記の利用者が必要とする型のみを表現する（top-level はオブジェクトまたは配列を想定）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
@@ -113,7 +120,8 @@ const MAX_DEPTH: usize = 128;
 
 /// `input` を JSON としてパースする。
 ///
-/// `check_deps` の `cargo metadata` 実行結果の解析元。先頭・末尾の空白は許容し、
+/// 本モジュールの全利用者（`cargo metadata` の出力・API や index の応答・自身の出力ファイル）の解析元。
+/// 先頭・末尾の JSON 空白は許容し、
 /// 末尾に余分なトークンがある場合はエラーとする。
 pub fn parse(input: &str) -> Result<Json, JsonError> {
     let bytes = input.as_bytes();

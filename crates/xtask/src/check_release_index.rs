@@ -77,7 +77,7 @@ use crate::check_version_bump::{index_path, DEFAULT_INDEX_BASE_URL};
 use crate::json::{self, Json};
 use std::fmt;
 use std::io::{ErrorKind, Read, Write};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 
 /// 判定の結果（継続してよいもの、または既公開）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -385,6 +385,14 @@ fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
     Some((stdout, status))
 }
 
+/// 子プロセスを kill し、`wait` して終了状態を回収する（ゾンビを残さない）。`wait` できなかったときは `None`。
+/// すでに終了済みの子でも `wait` で終了状態を返す（`kill` の失敗は無視する）。`fetch` が応答を読み切らずに
+/// 打ち切る 2 か所から呼ぶ。
+fn stop_child(child: &mut Child) -> Option<ExitStatus> {
+    let _ = child.kill();
+    child.wait().ok()
+}
+
 /// crates.io sparse index（`base_url`）から `crate_name` の応答を取得し、(本文の生バイト列, status) を返す。
 ///
 /// `crate_name` は呼び出し側が検証済み（ASCII 英数字・`-`・`_`。[`parse_args`]）であること。
@@ -440,8 +448,7 @@ fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError>
             _ => FetchError::SpawnFailed,
         })?;
     let Some(stdout) = child.stdout.take() else {
-        let _ = child.kill();
-        let _ = child.wait();
+        let _ = stop_child(&mut child);
         return Err(FetchError::ReadFailed);
     };
     let read = read_response(stdout, MAX_BODY_BYTES);
@@ -449,9 +456,8 @@ fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError>
         Ok(output) => output,
         Err(e) => {
             // 読むのをやめた curl は、書き込み先が閉じたパイプで止まるか SIGPIPE で終わるまで
-            // 残り得るため、確実に終了させて回収する。
-            let _ = child.kill();
-            let _ = child.wait();
+            // 残り得るため、確実に終了させて `wait` する（ゾンビを残さない）。
+            let _ = stop_child(&mut child);
             return Err(match e {
                 ReadError::TooLarge => FetchError::ResponseTooLarge,
                 ReadError::Io => FetchError::ReadFailed,
@@ -1744,5 +1750,36 @@ mod tests {
             };
             assert_eq!(parse_args(&args), Err(expected), "{label}");
         }
+    }
+
+    /// `stop_child` は子を kill して `wait` し、終了状態を返す。`wait` を省くと終了状態が得られず（`None`）、
+    /// 子がゾンビとして残る。ここでは終了状態が SIGKILL によるものであることで、`wait` されたことを確かめる。
+    #[cfg(unix)]
+    #[test]
+    fn stop_child_kills_and_waits_for_the_child() {
+        use std::os::unix::process::ExitStatusExt;
+        let mut child = Command::new("sleep")
+            .arg("20")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep を起動できる");
+        let status = stop_child(&mut child).expect("wait されて終了状態が得られる");
+        assert_eq!(status.signal(), Some(9), "{status:?}");
+        // 回収済みなので、改めて `try_wait` しても同じ終了状態が返る（未回収なら `Ok(None)` か別の状態になる）。
+        assert_eq!(child.try_wait().expect("try_wait"), Some(status));
+    }
+
+    /// すでに終了している子（未回収）でも、`stop_child` はその終了状態を回収して返す。
+    #[cfg(unix)]
+    #[test]
+    fn stop_child_collects_the_status_of_an_already_exited_child() {
+        let mut child = Command::new("true")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("true を起動できる");
+        // 終了するのを待つ（`wait` はせず、未回収のままにする）。
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let status = stop_child(&mut child).expect("終了状態が得られる");
+        assert!(status.success(), "{status:?}");
     }
 }

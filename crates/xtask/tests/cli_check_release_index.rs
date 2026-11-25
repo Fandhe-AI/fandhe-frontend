@@ -172,7 +172,7 @@ impl FakeServer {
     }
 
     /// サーバー側のスレッドが `timeout` 以内に終わるか。流し続ける応答では、クライアント（curl）が終了して
-    /// 接続が閉じられたときだけ終わる。curl が残っていれば終わらない。
+    /// 接続が閉じられたときだけ終わる（curl が接続を保持し続けていれば終わらない）。
     fn finished_within(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
@@ -1055,9 +1055,10 @@ fn body_of_exactly_the_limit_is_accepted_and_one_more_byte_stops() {
     assert_no_leak(&o, &server.base_url);
 }
 
-/// 上限を超えて流し続ける応答（長さ不明を含む）で、固定の環境エラーで停止し、curl が残らないこと。
+/// 上限を超えて流し続ける応答（長さ不明を含む）で、固定の環境エラーで停止し、サーバーへの接続が閉じられること
+/// （curl が接続を保持し続けていない。curl プロセスの回収までは確認しない）。
 #[test]
-fn endless_responses_stop_with_a_fixed_error_and_leave_no_curl_behind() {
+fn endless_responses_stop_with_a_fixed_error_and_close_the_connection() {
     if !curl_available() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
@@ -1102,10 +1103,10 @@ fn endless_responses_stop_with_a_fixed_error_and_leave_no_curl_behind() {
             "[{name}] {:?}",
             started.elapsed()
         );
-        // curl が終了して接続が閉じられれば、流し続けるサーバーのスレッドは書き込み失敗で終わる。
+        // curl が終了するなどして接続が閉じられれば、流し続けるサーバーのスレッドは書き込み失敗で終わる。
         assert!(
             server.finished_within(Duration::from_secs(10)),
-            "[{name}] 接続が閉じられていない（curl が残っている可能性）"
+            "[{name}] サーバーへの接続が閉じられていない（curl が接続を保持し続けている可能性）"
         );
     }
 }
@@ -1117,14 +1118,16 @@ const STAND_IN_LIFETIME_SECS: u64 = 20;
 
 #[cfg(unix)]
 #[test]
-fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
-    // curl の代役が上限を超える出力を出して居座っても、xtask は curl を kill して回収し、固定の環境エラーで
-    // 終わる。代役は有限の時間（`STAND_IN_LIFETIME_SECS` 秒）で自分でも終わるため、xtask が kill しない・待ち続ける
-    // 退行をしても、テストは無期限に待たず期限内に assert で失敗し、プロセスも残らない。
-    // 回収の確認は PID（再利用され得る）ではなく名前付きパイプで行う: 代役は起動直後にパイプを書き込み側で開いて
-    // 居座る。書き込み側は代役のプロセスだけが持つため、テスト側の読み手が EOF を受け取れるのは代役が終了した
-    // （回収された）ときに限る。`exec sleep` で代役のシェルを sleep に置き換えるので、kill の対象と fd の持ち主が
-    // 同じプロセスになり、孫プロセスが fd を握り続けない。
+fn oversized_output_from_a_curl_stand_in_stops_and_the_curl_process_has_terminated() {
+    // curl の代役が上限を超える出力を出して居座っても、xtask は curl を kill して固定の環境エラーで終わる。
+    // 代役は有限の時間（`STAND_IN_LIFETIME_SECS` 秒）で自分でも終わるため、xtask が kill しない・待ち続ける
+    // 退行をしても、テストは無期限に待たず期限内に assert で失敗する。
+    // 確認するのは「代役のプロセスが終了した」ことだけで、親（xtask）が `wait` で回収した（ゾンビを残さない）
+    // ことまでは確認しない（それは単体テスト `stop_child_kills_and_waits_for_the_child` が見る）。終了の確認は
+    // PID（再利用され得る）ではなく名前付きパイプで行う: 代役は起動直後にパイプを書き込み側で開いて居座る。
+    // 書き込み側は代役のプロセスだけが持つため、テスト側の読み手が EOF を受け取れるのは代役が終了した
+    // ときに限る。`exec sleep` で代役のシェルを sleep に置き換えるので、kill の対象と fd の持ち主が同じ
+    // プロセスになり、孫プロセスが fd を握り続けない。
     let dir = ScratchDir::new("shim-endless");
     let fifo = dir.0.join("fifo");
     let made = Command::new("mkfifo")
@@ -1158,11 +1161,11 @@ fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
         elapsed < Duration::from_secs(STAND_IN_LIFETIME_SECS / 2),
         "xtask が curl の代役の終了を待った: {elapsed:?}"
     );
-    // xtask が戻った時点で代役は回収済みのはずで、EOF はすぐ届く（居座っていればここで待ちきれず失敗する）。
+    // xtask が戻った時点で代役は終了しているはずで、EOF はすぐ届く（居座っていればここで待ちきれず失敗する）。
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(STAND_IN_LIFETIME_SECS / 2)),
         Ok(true),
-        "curl の代役のプロセスが残っている"
+        "curl の代役のプロセスが終了していない"
     );
     reader.join().expect("読み手のスレッドが終わる");
 }
