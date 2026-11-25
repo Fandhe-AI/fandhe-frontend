@@ -27,10 +27,11 @@
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。`RELEASE_MODE` は両ジョブとも承認 SHA 検証ステップの env にだけ定義し、
-//! ジョブ env には置かない（イシュー #3956。ジョブ env の定義は使うステップが無い）。publish ジョブは `RELEASE_VERSION` を持たない（イシュー #3939。
+//! ジョブ env には置かない（イシュー #3956。使うステップが無い）。
+//! publish ジョブは `RELEASE_VERSION` を持たない（イシュー #3939。
 //! 使うステップが無く、公開トークンを扱うジョブへ不要な入力を渡さない）。ジョブ env・ステップ env への
-//! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` の
-//! 更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
+//! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` /
+//! `EXPECTED_RELEASE_MODE_LINES` の更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
 //! verify ジョブでは `RELEASE_VERSION` をジョブ env に置かず、使う 4 ステップのステップ env にだけ定義する
 //! （イシュー #3940）。形式検証より前の 3 ステップ（承認 SHA 検証・Checkout・Setup Rust toolchain）へは
 //! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。
