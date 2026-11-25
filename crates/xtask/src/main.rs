@@ -192,10 +192,26 @@ mod list_build_scripts;
 mod patch_template_smoke;
 mod wasm_node_smoke;
 
+use std::io::Write;
 use std::process::ExitCode;
 
+/// 引数を UTF-8 の `String` として集める。UTF-8 に変換できない引数があれば `None`
+/// （`std::env::args()` はその場合パニックするため `args_os()` から変換する）。
+fn collect_args() -> Option<Vec<String>> {
+    std::env::args_os()
+        .map(|arg| arg.into_string().ok())
+        .collect()
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
+    let Some(args) = collect_args() else {
+        // 引数の値（断片を含む）は出力しない。ログへ外部由来の文字列を流さないための固定文。
+        let _ = writeln!(
+            std::io::stderr(),
+            "xtask: usage error: command-line arguments must be valid UTF-8."
+        );
+        return ExitCode::from(2);
+    };
     match args.get(1).map(String::as_str) {
         Some("check-deps") => run_check_deps(&args[2..]),
         Some("list-build-scripts") => run_list_build_scripts(&args[2..]),
