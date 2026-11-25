@@ -52,7 +52,7 @@ const MARK: &str = "LEAKMARK-7f3a";
 /// 擬似サーバーが返す、`CRATE` の正規形の 1 行。
 fn entry(vers: &str) -> String {
     format!(
-        "{{\"name\":\"{CRATE}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
+        "{{\"name\":\"{CRATE}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}\n"
     )
 }
 
@@ -426,7 +426,7 @@ fn uppercase_crate_name_is_queried_with_a_lowercase_index_path() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
-    let body = "{\"name\":\"Demo-Crate\",\"vers\":\"0.9.0\"}\n";
+    let body = "{\"name\":\"Demo-Crate\",\"vers\":\"0.9.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{},\"yanked\":false}\n";
     let server = FakeServer::start(200, body.as_bytes());
     let o = run(&[
         "check-release-index",
@@ -638,11 +638,11 @@ fn format_variations_of_a_correct_response_are_accepted() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
-    let spaced = format!("{{\"name\": \"{CRATE}\", \"vers\": \"0.6.0\"}}\n");
+    let spaced = format!("{{\"name\": \"{CRATE}\", \"vers\": \"0.6.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}\n");
     let crlf = format!(
-        "{{\"name\":\"{CRATE}\",\"vers\":\"0.6.0\"}}\r\n{{\"name\":\"{CRATE}\",\"vers\":\"0.5.0\"}}\r\n"
+        "{{\"name\":\"{CRATE}\",\"vers\":\"0.6.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}\r\n{{\"name\":\"{CRATE}\",\"vers\":\"0.5.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}\r\n"
     );
-    let escaped = format!("{{\"name\":\"{CRATE}\",\"\\u0076ers\":\"0\\u002e6\\u002e0\"}}");
+    let escaped = format!("{{\"name\":\"{CRATE}\",\"\\u0076ers\":\"0\\u002e6\\u002e0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}");
     for (name, body) in [
         ("spaced", spaced),
         ("crlf", crlf),
@@ -658,7 +658,7 @@ fn format_variations_of_a_correct_response_are_accepted() {
         );
     }
     // 書式違いでも入力版が載っていれば既公開として停止する。
-    let listed = format!("{{\"name\":\"{CRATE}\",\"vers\": \"7.8.9-leakcheck\\u002e1\"}}\r\n");
+    let listed = format!("{{\"name\":\"{CRATE}\",\"vers\": \"7.8.9-leakcheck\\u002e1\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{{}},\"yanked\":false}}\r\n");
     let server = FakeServer::start(200, listed.as_bytes());
     let o = run_against(&server.base_url);
     assert_eq!(o.status.code(), Some(1));
@@ -822,7 +822,7 @@ fn curl_is_invoked_with_the_expected_arguments_only() {
     let dir = ScratchDir::new("shim-args");
     install_curl_shim(
         &dir.0,
-        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\"}')\"",
+        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{},\"yanked\":false}')\"",
     );
     let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9/"));
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
@@ -862,7 +862,7 @@ fn default_base_url_uses_https_only_and_keeps_the_environment_proxy_behavior() {
     let dir = ScratchDir::new("shim-default-url");
     install_curl_shim(
         &dir.0,
-        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\"}')\"",
+        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\",\"deps\":[],\"cksum\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"features\":{},\"yanked\":false}')\"",
     );
     let o = run_with_path(
         &dir.0,

@@ -23,6 +23,9 @@
 //!   - JSON オブジェクトである（重複キー・NaN・不正なエスケープ・途切れた行は解析で落ちる）。
 //!   - `name` が文字列で、`--crate` と完全一致する（別クレートの応答の取り違えを防ぐ）。
 //!   - `vers` が文字列で、SemVer 2.0.0 の文法に合う（[`semver_without_build`]）。
+//!   - cargo の registry index 形式の必須項目が揃う: `deps`（配列）・`cksum`（64 桁の 16 進数の文字列）・
+//!     `features`（オブジェクト）・`yanked`（真偽値）。任意項目（`links`・`v`・`features2`・`rust_version` など）と
+//!     未知の項目は検証せず拒否もしない（[`has_required_index_fields`]）。
 //!
 //!   有効な行が 1 行も無い応答（空・空行のみ）も停止する。
 //! - 全行の検証後、build metadata（`+` 以降）を除いて入力版と一致する行があれば「既公開」（停止）。
@@ -76,7 +79,7 @@
 //!   （index の規約）。応答の `name` は完全一致で見るので、大文字小文字や `-`/`_` の違う名前は
 //!   200 の経路では停止側へ倒れるが、404 は未公開として扱う。呼び出し元（`release.yml`）の
 //!   `--crate` は選択入力で、前段の `cargo pkgid` を通った実在クレート名に限られる。
-//! - index の書式が将来変わる（`name`/`vers` を持たない行を足す等）と、正しい応答でも停止する
+//! - index の書式が将来変わる（必須項目を持たない行を足す等）と、正しい応答でも停止する
 //!   （fail-closed。意図した厳しさ）。
 
 use crate::check_version_bump::{index_path, DEFAULT_INDEX_BASE_URL};
@@ -107,6 +110,9 @@ enum LineProblem {
     NameMismatch,
     /// `vers` が無い・文字列でない・SemVer 2.0.0 として不正。
     BadVersion,
+    /// 必須項目（`deps`・`cksum`・`features`・`yanked`）のいずれかが無い・型が違う
+    /// （`cksum` は 64 桁の 16 進数の文字列でなければならない）。
+    BadRequiredField,
     /// 1 行が [`MAX_LINE_BYTES`] を超える（解析前に拒否する）。
     TooLong,
 }
@@ -142,6 +148,9 @@ impl fmt::Display for ResponseError {
                         "does not have a `name` equal to the requested crate"
                     }
                     LineProblem::BadVersion => "does not have a valid SemVer 2.0 `vers`",
+                    LineProblem::BadRequiredField => {
+                        "does not have valid `deps`, `cksum`, `features` and `yanked` fields"
+                    }
                     LineProblem::TooLong => "is longer than the supported line length",
                 };
                 write!(
@@ -219,6 +228,21 @@ fn is_blank_line(line: &str) -> bool {
 /// メモリを使い切らないための安全網で、[`MAX_BODY_BYTES`] とあわせて解析時のメモリを有界にする。
 const MAX_LINE_BYTES: usize = 1024 * 1024;
 
+/// cargo の registry index 形式（Cargo Book「Registry Index」）の必須項目 `deps`（配列）・
+/// `cksum`（64 桁の 16 進数の文字列。大文字小文字は仕様に明記がないため寛容に受理する）・
+/// `features`（オブジェクト）・`yanked`（真偽値）が揃っているか。`name`・`vers` は呼び出し側が先に検証する。
+/// `deps` の各要素の中身と、任意項目（`links`・`v`・`features2`・`rust_version` など）・未知の項目は見ない。
+fn has_required_index_fields(value: &Json) -> bool {
+    let deps_ok = matches!(value.get("deps"), Some(Json::Array(_)));
+    let cksum_ok = value
+        .get("cksum")
+        .and_then(Json::as_str)
+        .is_some_and(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()));
+    let features_ok = matches!(value.get("features"), Some(Json::Object(_)));
+    let yanked_ok = matches!(value.get("yanked"), Some(Json::Bool(_)));
+    deps_ok && cksum_ok && features_ok && yanked_ok
+}
+
 /// 1 行を検証して `vers` を返す。
 fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
     // CRLF の行末の `\r`（JSON 空白）は、LF の応答との差を作らないよう 1 つだけ除いて数える。
@@ -238,6 +262,9 @@ fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
         .and_then(Json::as_str)
         .ok_or(LineProblem::BadVersion)?;
     let without_build = semver_without_build(vers).ok_or(LineProblem::BadVersion)?;
+    if !has_required_index_fields(&value) {
+        return Err(LineProblem::BadRequiredField);
+    }
     Ok(without_build.to_string())
 }
 
@@ -690,11 +717,20 @@ mod tests {
     use super::*;
 
     const CRATE: &str = "demo-crate";
+    /// 64 桁の 16 進数（必須項目 `cksum` の有効な値）。
+    const CKSUM: &str = "0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789";
+    /// `name`・`vers` 以外の必須項目（有効な値）を、先頭にカンマ付きで並べた文字列リテラル。
+    /// `concat!` で固定の行リテラルへ差し込むためマクロにしている。
+    macro_rules! req {
+        () => {
+            ",\"deps\":[],\"cksum\":\"0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789\",\"features\":{},\"yanked\":false"
+        };
+    }
 
     /// 正規形のエントリ 1 行（`name`・`vers` 以外は index の実際の形に近いダミー）。
     fn entry(name: &str, vers: &str) -> String {
         format!(
-            "{{\"name\":\"{name}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
+            "{{\"name\":\"{name}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"{CKSUM}\",\"features\":{{}},\"yanked\":false}}\n"
         )
     }
 
@@ -912,6 +948,148 @@ mod tests {
         }
     }
 
+    /// 必須項目（`deps`・`cksum`・`features`・`yanked`）の欠落と型違いは、他の行が正しくても停止する。
+    #[test]
+    fn missing_or_mistyped_required_fields_stop_the_run() {
+        let valid = body(&["0.9.0"]);
+        let h64 = "0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789";
+        let line = |deps: &str, cksum: &str, features: &str, yanked: &str| {
+            let mut fields = vec![
+                "\"name\":\"demo-crate\"".to_string(),
+                "\"vers\":\"0.7.0\"".to_string(),
+            ];
+            for (key, value) in [
+                ("deps", deps),
+                ("cksum", cksum),
+                ("features", features),
+                ("yanked", yanked),
+            ] {
+                if value != "<absent>" {
+                    fields.push(format!("\"{key}\":{value}"));
+                }
+            }
+            format!("{{{}}}\n", fields.join(","))
+        };
+        let good_cksum = format!("\"{h64}\"");
+        let short = format!("\"{}\"", &h64[..63]);
+        let long = format!("\"{h64}0\"");
+        let non_hex = format!("\"{}g\"", &h64[..63]);
+        let non_ascii = format!("\"{}\u{e9}\"", &h64[..63]);
+        // 基準の行は受理される（以降の拒否が必須項目だけに起因することの確認）。
+        assert_eq!(
+            judge_str(
+                &format!("{valid}{}", line("[]", &good_cksum, "{}", "false")),
+                200,
+                "1.0.0"
+            ),
+            Ok(Outcome::Unpublished)
+        );
+        let cases: Vec<(&str, String)> = vec![
+            ("deps-absent", line("<absent>", &good_cksum, "{}", "false")),
+            ("deps-object", line("{}", &good_cksum, "{}", "false")),
+            ("deps-null", line("null", &good_cksum, "{}", "false")),
+            ("deps-string", line("\"[]\"", &good_cksum, "{}", "false")),
+            ("cksum-absent", line("[]", "<absent>", "{}", "false")),
+            ("cksum-null", line("[]", "null", "{}", "false")),
+            ("cksum-number", line("[]", "1", "{}", "false")),
+            ("cksum-empty", line("[]", "\"\"", "{}", "false")),
+            ("cksum-63-digits", line("[]", &short, "{}", "false")),
+            ("cksum-65-digits", line("[]", &long, "{}", "false")),
+            ("cksum-non-hex", line("[]", &non_hex, "{}", "false")),
+            ("cksum-non-ascii", line("[]", &non_ascii, "{}", "false")),
+            (
+                "features-absent",
+                line("[]", &good_cksum, "<absent>", "false"),
+            ),
+            ("features-array", line("[]", &good_cksum, "[]", "false")),
+            ("features-null", line("[]", &good_cksum, "null", "false")),
+            ("yanked-absent", line("[]", &good_cksum, "{}", "<absent>")),
+            ("yanked-string", line("[]", &good_cksum, "{}", "\"false\"")),
+            ("yanked-number", line("[]", &good_cksum, "{}", "0")),
+            ("yanked-null", line("[]", &good_cksum, "{}", "null")),
+            (
+                "only-name-and-vers",
+                "{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"}\n".to_string(),
+            ),
+        ];
+        for (name, bad) in &cases {
+            let problem = Err(ResponseError::InvalidLine {
+                line: 2,
+                problem: LineProblem::BadRequiredField,
+            });
+            assert_eq!(
+                judge_str(&format!("{valid}{bad}"), 200, "1.0.0"),
+                problem,
+                "[{name}]"
+            );
+            // 照会した版が載っていても、必須項目を欠く行があれば既公開ではなく停止の扱いは変わらない。
+            assert_eq!(
+                judge_str(&format!("{valid}{bad}"), 200, "0.9.0"),
+                problem,
+                "[{name} listed]"
+            );
+            // 不正な行が先頭でも停止する。
+            assert_eq!(
+                judge_str(&format!("{bad}{valid}"), 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 1,
+                    problem: LineProblem::BadRequiredField
+                }),
+                "[{name} first]"
+            );
+        }
+    }
+
+    /// 任意項目と未知の項目は検証せず、拒否もしない。`cksum` の大文字小文字は問わない。
+    #[test]
+    fn optional_and_unknown_fields_are_accepted() {
+        let h64 = "0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789";
+        let upper = h64.to_uppercase();
+        let lines = [
+            format!("{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"{}}}\n", req!()),
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"{},\"links\":null,\"v\":2,\"features2\":{{\"a\":[\"dep:b\"]}},\"rust_version\":\"1.70\"}}\n",
+                req!()
+            ),
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"{},\"unknown_future_field\":[1,{{\"a\":null}}],\"links\":\"native\"}}\n",
+                req!()
+            ),
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[{{\"anything\":1}},\"x\"],\"cksum\":\"{upper}\",\"features\":{{\"a\":[]}},\"yanked\":true}}\n"
+            ),
+        ];
+        for text in &lines {
+            assert_eq!(
+                judge_str(text, 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "{text}"
+            );
+            assert_eq!(
+                judge_str(text, 200, "0.7.0"),
+                Ok(Outcome::AlreadyPublished),
+                "{text}"
+            );
+        }
+    }
+
+    /// 有効な行と必須項目を欠く行が混ざると、照会した版が有効な行にあっても停止する。
+    #[test]
+    fn valid_and_invalid_lines_mixed_stop_the_run() {
+        let text = format!(
+            "{}{{\"name\":\"demo-crate\",\"vers\":\"0.8.0\"}}\n{}",
+            entry(CRATE, "0.9.0"),
+            entry(CRATE, "1.0.0")
+        );
+        assert_eq!(
+            judge_str(&text, 200, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 2,
+                problem: LineProblem::BadRequiredField
+            })
+        );
+    }
+
     #[test]
     fn invalid_lines_stop_even_when_the_requested_version_is_listed() {
         let text = format!("{}not json\n", body(&["1.0.0"]));
@@ -958,20 +1136,20 @@ mod tests {
     fn format_variations_of_a_correct_response_are_accepted() {
         // 区切りの空白・等価な Unicode エスケープ・CRLF・名前やキーのエスケープ・キー順は JSON として等価。
         let cases = [
-            ("spaced-format-other-version", "{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}\n"),
-            ("space-after-colon-other-version", "{\"name\":\"demo-crate\",\"vers\": \"0.6.0\"}\n"),
-            ("pretty-printed-single-line", "{ \"name\" : \"demo-crate\" , \"vers\" : \"0.6.0\" , \"deps\" : [ ] }\n"),
-            ("tab-separated", "{\"name\":\t\"demo-crate\",\t\"vers\":\"0.6.0\"}\n"),
-            ("crlf-line-endings", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}\r\n{\"name\":\"demo-crate\",\"vers\":\"0.5.0\"}\r\n"),
-            ("escaped-version-dots", "{\"name\":\"demo-crate\",\"vers\":\"0\\u002e6\\u002e0\"}\n"),
-            ("escaped-key-vers", "{\"name\":\"demo-crate\",\"\\u0076ers\":\"0.6.0\"}\n"),
-            ("escaped-key-name", "{\"\\u006eame\":\"demo-crate\",\"vers\":\"0.6.0\"}\n"),
-            ("escaped-name-value", "{\"name\":\"demo\\u002dcrate\",\"vers\":\"0.6.0\"}\n"),
-            ("escaped-slash-and-uppercase-hex", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"x\":\"\\/\\u00E9\"}\n"),
-            ("vers-first", "{\"vers\":\"0.6.0\",\"name\":\"demo-crate\"}\n"),
-            ("numbers-and-nested", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"n\":[0,-0,1.5e+3,{\"a\":null,\"b\":true}]}\n"),
-            ("no-trailing-newline", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}"),
-            ("non-ascii-in-other-field", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"description\":\"日本語 \u{1F600}\"}\n"),
+            ("spaced-format-other-version", concat!("{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"", req!(), "}\n")),
+            ("space-after-colon-other-version", concat!("{\"name\":\"demo-crate\",\"vers\": \"0.6.0\"", req!(), "}\n")),
+            ("pretty-printed-single-line", "{ \"name\" : \"demo-crate\" , \"vers\" : \"0.6.0\" , \"deps\" : [ ] , \"cksum\" : \"0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789\" , \"features\" : { } , \"yanked\" : false }\n"),
+            ("tab-separated", concat!("{\"name\":\t\"demo-crate\",\t\"vers\":\"0.6.0\"", req!(), "}\n")),
+            ("crlf-line-endings", concat!("{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"", req!(), "}\r\n{\"name\":\"demo-crate\",\"vers\":\"0.5.0\"", req!(), "}\r\n")),
+            ("escaped-version-dots", concat!("{\"name\":\"demo-crate\",\"vers\":\"0\\u002e6\\u002e0\"", req!(), "}\n")),
+            ("escaped-key-vers", concat!("{\"name\":\"demo-crate\",\"\\u0076ers\":\"0.6.0\"", req!(), "}\n")),
+            ("escaped-key-name", concat!("{\"\\u006eame\":\"demo-crate\",\"vers\":\"0.6.0\"", req!(), "}\n")),
+            ("escaped-name-value", concat!("{\"name\":\"demo\\u002dcrate\",\"vers\":\"0.6.0\"", req!(), "}\n")),
+            ("escaped-slash-and-uppercase-hex", concat!("{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"x\":\"\\/\\u00E9\"", req!(), "}\n")),
+            ("vers-first", concat!("{\"vers\":\"0.6.0\",\"name\":\"demo-crate\"", req!(), "}\n")),
+            ("numbers-and-nested", concat!("{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"n\":[0,-0,1.5e+3,{\"a\":null,\"b\":true}]", req!(), "}\n")),
+            ("no-trailing-newline", concat!("{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"", req!(), "}")),
+            ("non-ascii-in-other-field", concat!("{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"description\":\"日本語 \u{1F600}\"", req!(), "}\n")),
         ];
         for (name, text) in cases {
             assert_eq!(
@@ -987,23 +1165,39 @@ mod tests {
         let cases = [
             (
                 "listed-with-space-after-colon",
-                "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
+                concat!(
+                    "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"",
+                    req!(),
+                    "}\n"
+                ),
             ),
             (
                 "listed-with-unicode-escape",
-                "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
+                concat!(
+                    "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"",
+                    req!(),
+                    "}\n"
+                ),
             ),
             (
                 "listed-with-crlf",
-                "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"}\r\n",
+                concat!(
+                    "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"",
+                    req!(),
+                    "}\r\n"
+                ),
             ),
             (
                 "listed-with-escaped-key",
-                "{\"name\":\"demo-crate\",\"\\u0076ers\":\"1.0.0\"}\n",
+                concat!(
+                    "{\"name\":\"demo-crate\",\"\\u0076ers\":\"1.0.0\"",
+                    req!(),
+                    "}\n"
+                ),
             ),
             (
                 "listed-without-trailing-newline",
-                "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"}",
+                concat!("{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"", req!(), "}"),
             ),
         ];
         for (name, text) in cases {
@@ -1388,13 +1582,23 @@ mod tests {
             // changed: 区切りの空白だけが違う正しい行。入力版が載っているので「既公開」で停止する。
             (
                 "listed-with-space-after-colon",
-                "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n".to_string(),
+                concat!(
+                    "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"",
+                    req!(),
+                    "}\n"
+                )
+                .to_string(),
                 AlreadyPublished,
             ),
             // changed: 等価な Unicode エスケープで書かれた入力版。「既公開」で停止する。
             (
                 "listed-with-unicode-escape",
-                "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n".to_string(),
+                concat!(
+                    "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"",
+                    req!(),
+                    "}\n"
+                )
+                .to_string(),
                 AlreadyPublished,
             ),
             (
@@ -1444,7 +1648,10 @@ mod tests {
             // changed: 区切りの空白だけが違う正しい行は受理され、入力版が無ければ継続する。
             (
                 "spaced-format-other-version",
-                format!("{valid}{{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}}\n"),
+                format!(
+                    "{valid}{{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"{}}}\n",
+                    req!()
+                ),
                 Continue,
             ),
             ("bom-prefixed-line", format!("\u{feff}{valid}"), Invalid),
@@ -1586,7 +1793,11 @@ mod tests {
     /// 使い切らない）。
     #[test]
     fn line_length_limit_is_enforced_before_parsing() {
-        let head = "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\",\"pad\":\"";
+        let head = concat!(
+            "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\"",
+            req!(),
+            ",\"pad\":\""
+        );
         let tail = "\"}";
         let fill = MAX_LINE_BYTES - head.len() - tail.len();
         let exact = format!("{head}{}{tail}\n", "x".repeat(fill));
@@ -1615,7 +1826,11 @@ mod tests {
     /// 行長の上限は行末の `\r`（JSON 空白）を除いた長さで判定し、LF と CRLF の応答で結果が変わらない。
     #[test]
     fn line_length_limit_ignores_crlf_line_ending() {
-        let head = "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\",\"pad\":\"";
+        let head = concat!(
+            "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\"",
+            req!(),
+            ",\"pad\":\""
+        );
         let tail = "\"}";
         let fill = MAX_LINE_BYTES - head.len() - tail.len();
         for eol in ["\n", "\r\n"] {
