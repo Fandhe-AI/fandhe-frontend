@@ -219,7 +219,7 @@ jq・node・Chrome（+ chromedriver）が標準搭載されている。本リポ
 
 | ツール | 現行パターン | 移行後の扱い |
 |--------|-------------|-------------|
-| Rust toolchain | `dtolnay/rust-toolchain`（SHA ピン） → イシュー #1273 で `Fandhe-AI/actions/rust-toolchain-setup` へ置換済み。現行の参照は `@latest`（AGENTS.md）で、`release.yml` の `publish` ジョブ（`CARGO_REGISTRY_TOKEN` を扱う）だけは #3925 で共通 action を外し runner の rustup を直接呼ぶ | 不変。ubuntu-latest にも Rust は入っているが、バージョン決定性のため明示セットアップを維持する。置換先はリポジトリ直下の `rust-toolchain.toml`（`channel = "stable"`）を単一真実源として `rustup show` で同期する設計であり、`toolchain` input は持たない |
+| Rust toolchain | `dtolnay/rust-toolchain`（SHA ピン） → イシュー #1273 で `Fandhe-AI/actions/rust-toolchain-setup` へ置換済み。現行の参照は `@latest`（AGENTS.md）で、`release.yml` の `publish` ジョブ（Trusted Publishing の短期トークンを扱う）だけは #3925 で共通 action を外し runner の rustup を直接呼ぶ | 不変。ubuntu-latest にも Rust は入っているが、バージョン決定性のため明示セットアップを維持する。置換先はリポジトリ直下の `rust-toolchain.toml`（`channel = "stable"`）を単一真実源として `rustup show` で同期する設計であり、`toolchain` input は持たない |
 | wasm-bindgen-cli | pinned + SHA256 検証 + `$HOME/.local/share` atomic install | **イシュー #1274 で `Fandhe-AI/actions/wasm-tool-install` へ置換済み**（当時は full commit SHA ピン。現行は `@latest`、#1360・AGENTS.md）。バージョン固定 + SHA256 検証 + atomic install の実装は同 action へ共通化し、pin の正は `ci.yml` 冒頭のワークフローレベル `env` ブロックへ単一宣言点化した。`crates/dist-server/build.rs` のネスト WASM ビルドが要求するバージョンと一致させる契約（`crates/xtask/tests/wasm_bindgen_version_sync.rs`）は不変（同テストは ci.yml の YAML mapping 形式・Dockerfile の shell 代入形式の両方を抽出し、`with:` へのリテラル直書きも fail-closed に検知する） |
 | wasm-pack | pinned + SHA256 検証 + atomic install | イシュー #1274 で wasm-bindgen-cli と同様に `Fandhe-AI/actions/wasm-tool-install` へ置換済み。`Dockerfile` 側は本置換の対象外（Docker ビルド内では composite action を使えないため）で不変 |
 | Chrome for Testing + chromedriver | pinned + SHA256 検証（`browser-test`/`perf-harness`/`xss-wasm-test`） | **判断: pinned install を維持する**（プリインストール版へ切替えない）。バージョン決定性（chromedriver とのプロトコル一致）を優先し、ubuntu-latest の週次更新される Chrome に依存すると再現性が失われるため |
@@ -760,6 +760,9 @@ fail-closed 存在チェック（`cargo`/`git`）はイメージ仕様変更時�
   のみ）・PR 本文/`base_ref` の `env:` 経由受け渡し（script injection
   対策、`version-bump-guard`/`template-app-wasm-smoke` 既存パターン）は、
   ホステッド移行によって変更しない。
+  （当時の記録。トークンの供給は #3943 で Organization シークレットから
+  Trusted Publishing の短期トークンへ切り替わった。ステップ限定注入は
+  現在も変わらない。）
 - **機微情報**: 本文書に秘匿情報（トークン値・内部インフラのホスト名等）は
   含めない。org runner プールに関する記述は、既に public 文書
   （`docs/ci/aarch64-docker-wasm-rebuild-ci-evaluation.md`）に存在する

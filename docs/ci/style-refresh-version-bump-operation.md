@@ -62,7 +62,7 @@ Phase 完了ごとに `main` ブランチから `.github/workflows/release.yml`�
 - **固定 3 クレート同時公開ではない**: Themes のみを触った Phase（pre-styled-ui 単体のバンプ、§3.4a）では headless-ui・wasm-full はバンプされておらず、既に crates.io へ公開済みの現行バージョンのまま変わらない。この 2 クレートに対して `release.yml` の `mode: publish` を実行すると、`verify` ジョブの既公開バージョン検証（`.claude/rules/ci.md` の release ワークフロー節参照）が「version already published」として fail-closed に停止するため、**実行しない**。公開対象は毎回 `git diff`（前回公開コミット以降）または各 `Cargo.toml` の `version` と crates.io sparse index の突合で「バンプ済み・かつ未公開」と確認できたクレートに限定する。
 - 複数クレートが対象になる場合（headless-ui をバンプした Phase 等）は、依存元が依存先の新バージョンへ追随済み（§3.4）であることを前提に、headless-ui → pre-styled-ui → wasm-full の順で該当クレートのみ公開する。
 - 本件は §2 で確認したとおり `templates/app` 系のビルドに影響しないため #884/#1306 のデッドロックに該当せず、PR ブランチからの先行公開（同時公開フロー、`docs/ci/version-bump-publish-order-gap.md` §10）は適用しない。
-- `mode: publish` の明示選択・`CARGO_REGISTRY_TOKEN` のステップ限定注入という既存の承認境界・トークン供給経路は変更しない。`expected_sha` は確認したコミットとの一致を検証する追加ガードであり、承認の所在を変えるものではない。
+- `mode: publish` の明示選択・`CARGO_REGISTRY_TOKEN` のステップ限定注入という既存の承認境界・トークン供給経路は変更しない（当時の記述。現在は Trusted Publishing の短期トークンを `cargo publish` ステップにだけ渡す。`docs/ci/version-bump-publish-order-gap.md` §10.2 参照）。`expected_sha` は確認したコミットとの一致を検証する追加ガードであり、承認の所在を変えるものではない。
 
 ### 3.6 theme.rs → docs-site 契約テストの依存辺の明記
 

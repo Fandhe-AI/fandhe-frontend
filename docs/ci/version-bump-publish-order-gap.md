@@ -1,5 +1,7 @@
 # version バンプ PR と crates.io 公開の順序ギャップ是正方針（イシュー #884）
 
+> **注記（#3943・#3946）:** `release.yml` の公開は Trusted Publishing（OIDC の短期トークン）に切り替わりました。§3〜§9 にある `CARGO_REGISTRY_TOKEN` のステップ限定注入・自動供給・トークン供給経路の記述は、決定当時のシークレット方式（Organization シークレット）に基づく記録であり、現行の手順ではありません。現行の手順は §10.2 項目 8・「この手順の限界」・§11 C です。
+
 ## 1. 背景
 
 `templates/app`（`fw new --template app`）は fandhe-frontend-core / -app /
@@ -612,16 +614,17 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    （公開後の追加 push が version-bump-guard を再度発火させ再公開を招く）
    を回避する目的も兼ねる。
 8. **`mode: publish` の明示選択という承認境界は不変とする**: 自動化しない。
-   トークン供給経路（`CARGO_REGISTRY_TOKEN` は `mode: publish` の `publish`
-   ジョブの存在確認ステップと `cargo publish` ステップにだけ注入する、§2・
-   `.claude/rules/ci.md`）もそのまま維持する。
-   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行う。CI・hooks からは実行せず、エージェントが独断で実行しない。`CARGO_REGISTRY_TOKEN` は現在 Organization シークレットで、環境シークレットへの移行は方針決定のみで未完了（#3922）。このため環境の許可は誤操作を防ぐ境界であり、トークンの利用そのものを制限する境界ではない。
+   トークン供給経路（`publish` ジョブが Trusted Publishing の OIDC で取得した
+   短期トークンを `cargo publish` ステップにだけ渡す、#3943・
+   `.claude/rules/ci.md`）に切り替えた。シークレットの参照と存在確認ステップは
+   なく、トークンはジョブの post 処理で失効する。
+   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行う。CI・hooks からは実行せず、エージェントが独断で実行しない。Trusted Publisher の登録値に環境 `crates-io-release` が含まれるため、環境の外のワークフローは公開用のトークンを取得できない。一方、環境に承認者はいないので、許可は誤操作を防ぐ境界であって、承認の強制ではない（残る限界は下記「この手順の限界」）。
 
 #### 公開経路: PR ブランチの一時許可（イシュー #3907、決定 #3916、2026-11-23）
 
 環境 `crates-io-release` の許可は通常 `main` ブランチのみです。PR ブランチから公開するときは、次の手順で一時的に許可を追加し、公開後に削除します。以下では `R=Fandhe-AI/fandhe-frontend`、`E=repos/$R/environments/crates-io-release/deployment-branch-policies` を使います。
 
-1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、依存の追加を含む）をレビュー対象にします。`cargo publish` の検証ビルドは、トークンのあるステップで対象ツリーのコードを実行するためです。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
+1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、`.cargo/config.toml`、依存の追加を含む）をレビュー対象にします。`publish` ジョブの `cargo publish` は `--no-verify` のため検証ビルドを行いませんが、同じ run の `verify` ジョブが同じ SHA で `cargo publish --dry-run`（検証ビルド）を実行し、そこで対象ツリーのコードが実行されます。また、リポジトリの `.cargo/config.toml` はトークンを受け取る `cargo publish` でも有効になります。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
 2. **許可の追加:** ブランチ名は、英数字と `.` `_` `/` `-` だけのものに限ります（以降の API の URL へそのまま渡すため）。`printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$'` が失敗する名前では、この経路を使いません。追加の前に、今回公開するクレートと版について、承認した SHA の dry-run（§10.2 の項目 1）が green で、項目 2 の CI と ai-review の確認が済んでいることを確かめます。`ci-complete` は集約元の失敗で red になるので、red の場合は集約元のジョブを個別に確認し、失敗が項目 2 の例外だけに由来する場合に限って進みます。ai-review は、`codex / review` のログに `review_completed: true` が出ている完了済みのレビューだけを根拠にします。失敗を許容するのは、そのブロック理由が既知の stale lock 指摘だけの場合に限ります。依存先の公開後にしか dry-run できないクレートは、依存順の次の公開単位として、許可の追加からこの手順をやり直します。このとき dry-run は確認し直し、CI と ai-review は再実行せずに同じ SHA の最新の結果を確認します（再実行すると、公開済みのクレートを `version-bump-guard` が検知するため）。失敗があれば公開しません。ただし、公開済みのクレートに起因する `version-bump-guard` の失敗は項目 5 に従います。同じブランチへ許可を追加する前に、以前の `release.yml` の run がすべて完了またはキャンセル済みであることを `OPEN=$(gh api --paginate "repos/$R/actions/workflows/release.yml/runs?branch=$BRANCH&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[]|select(.status!="completed")|.id') && test -z "$OPEN"` で確認します。失敗した場合は許可を追加しません。追加の直前に、手順 3 と同じ 2 点（head SHA が承認したコミットと一致すること、`release.yml` が `main` と同一であること）を公開先リポジトリの API で確認します。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
 
    ```bash
@@ -649,13 +652,27 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 **この手順の限界**
 
 - この手順は運用上のガードであり、アクセス境界ではありません。
-- 2026-11-23 時点で、環境 `crates-io-release` に required reviewers はなく、`can_admins_bypass` は `true`（環境の保護ルールを admin が迂回できる設定）、書き込み権限を持つ 6 人は全員 admin です。
-- `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
-- そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
+- 環境 `crates-io-release` の現状（2026-11-26 時点）は、許可が `branch:main` だけ、承認者（required reviewers）なし、`can_admins_bypass` は 2026-11-24 UTC に `false` へ変更済みです。書き込み権限を持つ 6 人は全員 admin です。保護ルールは `branch_policy` だけです。確認には次を使います。
+  - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release`
+  - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies`
+- 公開のトークンは Trusted Publishing の短期トークンで、登録値に環境 `crates-io-release` が含まれます。環境の外のワークフローは、このトークンを取得できません。ただし承認者がいないため、許可中は dispatch できる人が対象ブランチから公開できます。
+- 切り替え前の旧トークン（Organization シークレット `CARGO_REGISTRY_TOKEN`）は、最初の `mode: publish` の成功後に revoke・削除するまで残ります（下記「Trusted Publishing への切り替え前提と旧トークンの失効」）。それまでは、旧トークンの経路が残る期間があります。
+- リポジトリの `.cargo/config.toml` は、トークンを受け取る `cargo publish` でも有効になります。`--no-verify` で検証ビルドは省きますが、設定ファイル（`[env]`、`[build]`、alias 等）は読み込まれます。このため承認 SHA 配下の `.cargo/config.toml` も、手順 1 の全差分レビューの対象です。
+- 許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
 - `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。dry-run の dispatch と cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
 - 手順 5 で run を特定できないまま許可を削除すると、環境に到達していない公開ジョブは失敗し、すでに開始したジョブは止まりません。どちらになったかは run と crates.io で照合します。
 - 一時許可中の過去の run の再実行は、手順 5 の run ID の差分に現れず、機械的にも止められません。許可の追加前の未完了 run の確認は、API が返す範囲（最大 1,000 件）に限られます。
-- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、admin バイパスの無効化、実行する定義の固定）は #3922 で追跡します。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+- 保護の強化のうち、トークンの Trusted Publishing への移行（#3943）と admin バイパスの無効化は済んでいます。残るのは required reviewers、自己承認の禁止、実行する定義の固定で、#3922 で追跡します。required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+
+#### Trusted Publishing への切り替え前提と旧トークンの失効（#3946）
+
+`release.yml` の公開は Trusted Publishing（OIDC）に切り替わりました。切り替えの前提と、旧トークンの失効は次の順で行います。
+
+1. **登録の確認（切り替えの前提）:** 公開済みの全対象クレート（`release.yml` の `crate` の選択肢にある 14 件。一覧は #3942）に Trusted Publisher が登録されていることを、所有者が crates.io の各クレートの Settings → Trusted Publishing で確認します。確認する値は owner `Fandhe-AI`・repo `fandhe-frontend`・workflow `release.yml`・environment `crates-io-release` です。
+2. **`dry-run-only` では検出できません。** `dry-run-only` は `publish` ジョブと認証ステップを通らないため、未登録のクレートがあっても green になります。登録の有無は手順 1 の確認だけが担保します。
+3. **未登録のクレートは公開されません（fail-closed）。** `mode: publish` は認証ステップで失敗し、`cargo publish` には進みません。
+4. **旧トークンの失効:** 切り替え後の最初の `mode: publish` の成功（run が success で、sparse index に版が現れること）を確認してから、所有者が crates.io の API トークンを revoke し、Organization シークレット `CARGO_REGISTRY_TOKEN` を削除します（#3922）。最初の公開が失敗した間は、旧トークンを失効させません。
+5. 新規クレートは登録できないため、初回公開は §11 C の手順（所有者のローカル公開）に従い、公開後に登録します。
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
@@ -737,25 +754,45 @@ stale lock を P1 として検知するようになったため、**同時公開
 
 ### C. 初回公開手順
 
+未公開のクレートの初回公開は `release.yml` の `mode=publish` では行えません。Trusted Publishing は公開済みのクレートにしか設定できず、`release.yml` の `publish` ジョブは認証ステップ（OIDC）を必ず通るためです（#3943）。初回公開だけは、所有者がローカルで公開します。公開後に Trusted Publisher を登録し、2 回目以降は `release.yml` を使います。
+
 1. 組み込み PR（A の変更）を main へマージする。
 2. `release.yml` を `crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
-   で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run と後続の公開を同一 SHA に結び付けられる）。
+   で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run とローカル公開を同一 SHA に結び付けられる）。`dry-run-only` は認証ステップを通らないため、未公開のクレートでも使える。
 3. 依存順（`<crate>` の依存先がすべて sparse index に反映済みであること）を確認する。
-4. `mode=publish` を明示選択し、`expected_sha` に手順 2 の dry-run で確認したコミットの完全 SHA を指定して実行する（承認境界不変・自動化しない）。公開の直前に `main` の先端を取り直して指定してはならない。先端が進んでいた場合に未確認のコミットを承認することになるためである。先端が進んでいれば workflow の guard が失敗するので、dry-run からやり直す。
+4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 2 の dry-run で確認したコミット（`REVIEWED_SHA`）を checkout し、`git rev-parse HEAD` が `REVIEWED_SHA` と一致し、作業ツリーがクリーンであることを確認する。公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。ローカルの `~/.cargo/config.toml` やリポジトリの `.cargo/config.toml` も `cargo publish` に作用するので、確認した SHA の内容だけを使う。
 
-```bash
-# 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
-REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
-gh workflow run release.yml -R Fandhe-AI/fandhe-frontend --ref main \
-  -f crate="$CRATE" -f version="$VERSION" -f mode=publish -f expected_sha="$REVIEWED_SHA"
-```
+   公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
+   - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
+   - 有効期限は 1 時間以内にする。
+   - 公開直後に、crates.io の API Tokens 画面でトークンを revoke する。
+   - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
+   - `--no-verify` を付ける。検証ビルドは手順 2 の dry-run が同じ SHA で済ませており、省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro がトークンを読めるためである。
 
-`--ref` には SHA を指定できない（ブランチまたはタグ名）。そのため `expected_sha` は、ブランチ先端が確認したコミットと一致している場合にのみ通る。`expected_sha` は実行者本人の改ざんを防ぐ境界ではなく、確認から公開までの間にブランチが進んだ誤操作を防ぐ検証である。
+   ```bash
+   # 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
+   REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
+   git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$REVIEWED_SHA"
+   git checkout --detach "$REVIEWED_SHA"
+   test "$(git rev-parse HEAD)" = "$REVIEWED_SHA" && test -z "$(git status --porcelain)"
+   # トークンは対話入力（非表示）で受け、1 回の cargo publish だけに渡す。
+   # サブシェルを抜ければ変数は消えるので、失敗してもシェルに残らない。
+   ( IFS= read -rs T && CARGO_REGISTRY_TOKEN="$T" cargo publish -p "$CRATE" --locked --no-verify )
+   ```
 5. `https://index.crates.io/<index-path>` で反映を確認する。
-6. 以後 `version-bump-guard` が実効化するため、次回以降の実体変更 PR は
+6. **Trusted Publisher を登録する。** 所有者が crates.io の対象クレートの Settings → Trusted Publishing で、次の 4 値を登録する（#3942）。
+   - owner `Fandhe-AI`
+   - repo `fandhe-frontend`
+   - workflow `release.yml`
+   - environment `crates-io-release`
+
+   登録が済むまで、そのクレートは `release.yml` の `mode=publish` で公開できない。
+7. 以後 `version-bump-guard` が実効化するため、次回以降の実体変更 PR は
    `.claude/rules/coding-rust.md` の通常運用（+1 バンプ、必要なら
-   `cargo run -p xtask -- check-dep-versions --fix`）へ移行する。
-7. `CLAUDE.md` の公開状況を後続 PR で更新する。
+   `cargo run -p xtask -- check-dep-versions --fix`）へ移行する。公開は `release.yml` の `mode=publish`（`expected_sha` 必須）で行う。
+8. `CLAUDE.md` の公開状況を後続 PR で更新する。
+
+**以下の実施状況は #3943 より前の旧手順（`release.yml` の `mode=publish` による初回公開）の記録です。** 現行の手順は上記です。
 
 **`fandhe-animation` の実施状況（#2372 時点）**: A は本 PR で完了。B は確認済み
 （追加のジョブ・テスト変更は不要と確認した）。C は未実施（実公開は本 PR のスコープ外）。
