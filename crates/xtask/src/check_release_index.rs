@@ -23,8 +23,9 @@
 //!   - JSON オブジェクトである（重複キー・NaN・不正なエスケープ・途切れた行は解析で落ちる）。
 //!   - `name` が文字列で、`--crate` と完全一致する（別クレートの応答の取り違えを防ぐ）。
 //!   - `vers` が文字列で、SemVer 2.0.0 の文法に合う（[`semver_without_build`]）。
-//!   - cargo の registry index 形式の必須項目が揃う: `deps`（配列）・`cksum`（64 桁の 16 進数の文字列）・
-//!     `features`（オブジェクト）・`yanked`（真偽値）。任意項目（`links`・`v`・`features2`・`rust_version` など）と
+//!   - cargo の registry index 形式の必須項目が揃う: `deps`（配列。各要素は `name`・`req` が文字列、
+//!     `features` が文字列の配列、`optional`・`default_features` が真偽値、`target`・`kind` は存在すれば文字列か null）・
+//!     `cksum`（64 桁の 16 進数の文字列）・`features`（値が文字列の配列のオブジェクト）・`yanked`（真偽値）。任意項目（`links`・`v`・`features2`・`rust_version` など）と
 //!     未知の項目は検証せず拒否もしない（[`has_required_index_fields`]）。
 //!
 //!   有効な行が 1 行も無い応答（空・空行のみ）も停止する。
@@ -38,8 +39,10 @@
 //!
 //! 0: 継続してよい（未公開または 404）。1: 既公開、または未公開と確認できない（環境エラー）。
 //! 2: 引数不備（stdout は空）。結果は stdout の 1 行 `release-index-check: result=<..> [status=<3 桁>]`
-//! （`grep '^release-index-check:'` の契約）。詳細は stderr の固定文で、環境起因のものは
-//! `environment error: ` で始まる。**本文由来の文字列・`name`/`vers` の値・curl の stderr・
+//! （`grep '^release-index-check:'` の契約）。詳細は stderr の固定文で、環境起因のもの（終了コード 1 のうち既公開以外）は
+//! 行頭が `environment error: `（続けて `xtask check-release-index: <理由>`）になる。呼び出し元は
+//! `version-bump-guard` と同じく行頭でこれを分類できる。既公開と使い方の誤りの文言は `xtask check-release-index: ` で始まり、
+//! `environment error: ` では始まらない。**本文由来の文字列・`name`/`vers` の値・curl の stderr・
 //! 引数の値・パスは一切出力しない**（出すのは 3 桁と確認済みの HTTP status・行番号・curl の
 //! 終了コード・固定文だけ。[`crate::json::JsonError`] の文言は重複キー名などを含むため使わない）。
 //!
@@ -230,17 +233,55 @@ const MAX_LINE_BYTES: usize = 1024 * 1024;
 
 /// cargo の registry index 形式（Cargo Book「Registry Index」）の必須項目 `deps`（配列）・
 /// `cksum`（64 桁の 16 進数の文字列。大文字小文字は仕様に明記がないため寛容に受理する）・
-/// `features`（オブジェクト）・`yanked`（真偽値）が揃っているか。`name`・`vers` は呼び出し側が先に検証する。
-/// `deps` の各要素の中身と、任意項目（`links`・`v`・`features2`・`rust_version` など）・未知の項目は見ない。
+/// `features`（文字列の配列を値に持つオブジェクト）・`yanked`（真偽値）が揃っているか。
+/// `name`・`vers` は呼び出し側が先に検証する。`deps` の各要素は [`is_valid_index_dep`] で検証する。
+/// 任意項目（`links`・`v`・`features2`・`rust_version` など）と未知の項目は見ない。
 fn has_required_index_fields(value: &Json) -> bool {
-    let deps_ok = matches!(value.get("deps"), Some(Json::Array(_)));
+    let deps_ok = match value.get("deps") {
+        Some(Json::Array(deps)) => deps.iter().all(is_valid_index_dep),
+        _ => false,
+    };
     let cksum_ok = value
         .get("cksum")
         .and_then(Json::as_str)
         .is_some_and(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()));
-    let features_ok = matches!(value.get("features"), Some(Json::Object(_)));
+    let features_ok = match value.get("features") {
+        Some(Json::Object(features)) => features.iter().all(|(_, v)| is_string_array(v)),
+        _ => false,
+    };
     let yanked_ok = matches!(value.get("yanked"), Some(Json::Bool(_)));
     deps_ok && cksum_ok && features_ok && yanked_ok
+}
+
+/// 文字列だけの配列か。
+fn is_string_array(value: &Json) -> bool {
+    matches!(value, Json::Array(items) if items.iter().all(|i| matches!(i, Json::String(_))))
+}
+
+/// `deps` の 1 要素（依存 1 件）が Cargo Book の形か。`name`・`req`（文字列）、`features`（文字列の配列）、
+/// `optional`・`default_features`（真偽値）は必須。`target`・`kind` は、Cargo Book が「`kind` は必須だが
+/// 持たない古い項目が少数ある」「`target` は null があり得る」とし、cargo 自身も省略を許す（`Option`）ため、
+/// 存在すれば文字列または null であることだけを検証する（寛容な側）。`registry`・`package`・`public` などの
+/// 任意項目と未知の項目は検証も拒否もしない。
+fn is_valid_index_dep(dep: &Json) -> bool {
+    if !matches!(dep, Json::Object(_)) {
+        return false;
+    }
+    let string_ok = |key: &str| matches!(dep.get(key), Some(Json::String(_)));
+    let bool_ok = |key: &str| matches!(dep.get(key), Some(Json::Bool(_)));
+    let nullable_string_ok = |key: &str| {
+        matches!(
+            dep.get(key),
+            None | Some(Json::String(_)) | Some(Json::Null)
+        )
+    };
+    string_ok("name")
+        && string_ok("req")
+        && dep.get("features").is_some_and(is_string_array)
+        && bool_ok("optional")
+        && bool_ok("default_features")
+        && nullable_string_ok("target")
+        && nullable_string_ok("kind")
 }
 
 /// 1 行を検証して `vers` を返す。
@@ -681,7 +722,7 @@ pub fn run(args: &[String]) -> ExitCode {
         Err(e) => {
             out_line("release-index-check: result=ENVIRONMENT_ERROR");
             err_line(&format!(
-                "xtask check-release-index: environment error: {e}"
+                "environment error: xtask check-release-index: {e}"
             ));
             return ExitCode::FAILURE;
         }
@@ -705,7 +746,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 "release-index-check: result=ENVIRONMENT_ERROR status={status:03}"
             ));
             err_line(&format!(
-                "xtask check-release-index: environment error: {e}"
+                "environment error: xtask check-release-index: {e}"
             ));
             ExitCode::FAILURE
         }
@@ -948,6 +989,126 @@ mod tests {
         }
     }
 
+    /// `deps` の要素・`features` の値の型を検証する（Cargo Book の Registry Index）。
+    #[test]
+    fn dep_elements_and_feature_values_are_type_checked() {
+        let valid = body(&["0.9.0"]);
+        let h64 = "0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789";
+        let line = |deps: &str, features: &str| {
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":{deps},\"cksum\":\"{h64}\",\"features\":{features},\"yanked\":false}}\n"
+            )
+        };
+        let dep = |fields: &str| format!("[{{{fields}}}]");
+        let base = "\"name\":\"serde\",\"req\":\"^1.0\",\"features\":[\"derive\"],\"optional\":false,\"default_features\":true";
+        let accepted: Vec<(&str, String)> = vec![
+            ("empty", line("[]", "{}")),
+            ("base-without-target-and-kind", line(&dep(base), "{}")),
+            (
+                "target-and-kind-null",
+                line(&dep(&format!("{base},\"target\":null,\"kind\":null")), "{}"),
+            ),
+            (
+                "target-and-kind-strings",
+                line(
+                    &dep(&format!("{base},\"target\":\"cfg(windows)\",\"kind\":\"dev\"")),
+                    "{\"default\":[],\"derive\":[\"dep:serde_derive\",\"x/y\"]}",
+                ),
+            ),
+            (
+                "optional-and-unknown-fields",
+                line(
+                    &dep(&format!("{base},\"registry\":null,\"package\":\"p\",\"public\":true,\"zzz\":[1,{{}}]")),
+                    "{}",
+                ),
+            ),
+            ("several-deps", line(&format!("[{{{base}}},{{{base}}}]"), "{}")),
+        ];
+        for (name, text) in &accepted {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "[{name}]"
+            );
+        }
+        let without = |key: &str| {
+            let fields: Vec<&str> = base
+                .split(",\"")
+                .map(|f| f.trim_start_matches('"'))
+                .filter(|f| !f.starts_with(&format!("{key}\":")))
+                .collect();
+            fields
+                .iter()
+                .map(|f| format!("\"{f}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let mut rejected: Vec<(String, String)> = vec![
+            ("dep-not-object".into(), line("[1]", "{}")),
+            ("dep-null".into(), line("[null]", "{}")),
+            ("dep-array".into(), line("[[]]", "{}")),
+            ("dep-string".into(), line("[\"serde\"]", "{}")),
+            (
+                "good-then-bad".into(),
+                line(&format!("[{{{base}}},3]"), "{}"),
+            ),
+            (
+                "target-number".into(),
+                line(&dep(&format!("{base},\"target\":1")), "{}"),
+            ),
+            (
+                "kind-bool".into(),
+                line(&dep(&format!("{base},\"kind\":false")), "{}"),
+            ),
+            (
+                "kind-array".into(),
+                line(&dep(&format!("{base},\"kind\":[]")), "{}"),
+            ),
+            ("feature-value-string".into(), line("[]", "{\"a\":\"b\"}")),
+            ("feature-value-null".into(), line("[]", "{\"a\":null}")),
+            ("feature-value-object".into(), line("[]", "{\"a\":{}}")),
+            ("feature-element-number".into(), line("[]", "{\"a\":[1]}")),
+            ("feature-element-null".into(), line("[]", "{\"a\":[null]}")),
+            (
+                "feature-second-value-bad".into(),
+                line("[]", "{\"a\":[],\"b\":true}"),
+            ),
+        ];
+        for key in ["name", "req", "features", "optional", "default_features"] {
+            rejected.push((format!("dep-{key}-absent"), line(&dep(&without(key)), "{}")));
+        }
+        for (key, bad) in [
+            ("name", "1"),
+            ("name", "null"),
+            ("req", "null"),
+            ("req", "[]"),
+            ("features", "\"derive\""),
+            ("features", "null"),
+            ("features", "[1]"),
+            ("features", "[null]"),
+            ("features", "{}"),
+            ("optional", "\"false\""),
+            ("optional", "null"),
+            ("optional", "0"),
+            ("default_features", "\"true\""),
+            ("default_features", "null"),
+            ("default_features", "1"),
+        ] {
+            let fields = format!("{},\"{key}\":{bad}", without(key));
+            rejected.push((format!("dep-{key}-{bad}"), line(&dep(&fields), "{}")));
+        }
+        for (name, text) in &rejected {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 2,
+                    problem: LineProblem::BadRequiredField
+                }),
+                "[{name}]"
+            );
+        }
+    }
+
     /// 必須項目（`deps`・`cksum`・`features`・`yanked`）の欠落と型違いは、他の行が正しくても停止する。
     #[test]
     fn missing_or_mistyped_required_fields_stop_the_run() {
@@ -1056,7 +1217,7 @@ mod tests {
                 req!()
             ),
             format!(
-                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[{{\"anything\":1}},\"x\"],\"cksum\":\"{upper}\",\"features\":{{\"a\":[]}},\"yanked\":true}}\n"
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[{{\"name\":\"x\",\"req\":\"^1\",\"features\":[],\"optional\":false,\"default_features\":true,\"anything\":1}}],\"cksum\":\"{upper}\",\"features\":{{\"a\":[]}},\"yanked\":true}}\n"
             ),
         ];
         for text in &lines {

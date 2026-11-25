@@ -305,7 +305,7 @@ fn assert_no_leak(o: &Output, base_url: &str) {
     }
 }
 
-const STATUS_STDERR_PREFIX: &str = "xtask check-release-index: environment error: ";
+const STATUS_STDERR_PREFIX: &str = "environment error: xtask check-release-index: ";
 
 // ---------------------------------------------------------------------------
 // 引数不備（終了コード 2）
@@ -385,6 +385,10 @@ fn usage_errors_exit_two_with_empty_stdout_and_no_input_echo() {
         );
         assert_eq!(err.lines().count(), 1, "[{name}] {err:?}");
         assert!(
+            !err.starts_with("environment error: "),
+            "[{name}] 使い方の誤りが環境エラーの接頭辞を持つ: {err:?}"
+        );
+        assert!(
             !err.contains(secret),
             "[{name}] 入力値を再掲している: {err:?}"
         );
@@ -462,6 +466,8 @@ fn already_published_version_exits_one_with_fixed_messages() {
         stderr(&o),
         "xtask check-release-index: the requested version is already published on crates.io.\n"
     );
+    // 終了コード 1 は環境エラーと共通のため、行頭の接頭辞で区別できなければならない。
+    assert!(!stderr(&o).starts_with("environment error: "));
 }
 
 #[test]
@@ -1018,7 +1024,7 @@ fn status_000_from_curl_is_an_unexpected_status() {
 /// `check_release_index::MAX_BODY_BYTES`。
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
-const TOO_LARGE_STDERR: &str = "xtask check-release-index: environment error: the crates.io sparse index response is larger than the supported size limit.\n";
+const TOO_LARGE_STDERR: &str = "environment error: xtask check-release-index: the crates.io sparse index response is larger than the supported size limit.\n";
 
 /// 有効な 1 行のあとに、空白だけの行（無視される）を足して、本文をちょうど `len` バイトにする。
 fn body_of_exact_len(len: usize) -> Vec<u8> {
