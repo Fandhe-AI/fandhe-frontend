@@ -1062,11 +1062,57 @@ const WORKFLOW_WIDE_LEGACY_TERMS: [&str; 4] = [
 /// 汎用語。照合ステップの本文だけで禁止し、他のステップでの使用は許す。
 const STEP_ONLY_LEGACY_TERMS: [&str; 4] = ["curl", "jq", "grep", "mktemp"];
 
+/// `jobs:` 直下の `verify:` ジョブの範囲（`  verify:` の行から、次のトップレベルジョブ見出しの直前まで）。
+/// `jobs:` が 1 件・`verify:` の見出しが 1 件でない場合や、範囲を切り出せない場合は `Err`（fail-closed）。
+/// 「`publish:` より前」といった位置だけでは、verify を別名にして成功するだけの `verify` ジョブを
+/// publish の直前に置く構成を見逃すため、検査は必ずこの範囲を基準にする。
+fn verify_job_text(src: &str) -> Result<&str, String> {
+    let jobs = src.matches("\njobs:\n").count();
+    if jobs != 1 {
+        return Err(format!("`jobs:` がちょうど 1 件ではない（{jobs} 件）"));
+    }
+    let jobs_at = src.find("\njobs:\n").ok_or("`jobs:` が無い")?;
+    let body = &src[jobs_at + "\njobs:\n".len()..];
+    let heading = "  verify:\n";
+    let hits: Vec<usize> = body
+        .match_indices(heading)
+        .map(|(k, _)| k)
+        .filter(|k| *k == 0 || body.as_bytes()[k - 1] == b'\n')
+        .collect();
+    if hits.len() != 1 {
+        return Err(format!(
+            "`verify:` ジョブの見出しがちょうど 1 件ではない（{} 件）",
+            hits.len()
+        ));
+    }
+    let start = hits[0];
+    let after = start + heading.len();
+    // 次のトップレベルジョブ見出し: 字下げ 2 で始まり、3 文字目が空白・`#` でなく、`:` で終わる行。
+    let mut end = body.len();
+    let mut pos = after;
+    for line in body[after..].split_inclusive('\n') {
+        let t = line.trim_end_matches('\n');
+        let b = t.as_bytes();
+        if b.len() > 2
+            && b[0] == b' '
+            && b[1] == b' '
+            && b[2] != b' '
+            && b[2] != b'#'
+            && t.ends_with(':')
+        {
+            end = pos;
+            break;
+        }
+        pos += line.len();
+    }
+    Ok(&body[start..end])
+}
+
 /// verify ジョブ内の照合ステップ（見出し行から次のステップ見出しの直前まで）を切り出す。
 /// `step_range` と違い panic せず、見出しが 1 件でない・ジョブ境界が無い場合は `Err`（fail-closed）。
+/// 基準は [`verify_job_text`] の範囲で、照合ステップが別ジョブにあれば `Err`。
 fn published_step_text(src: &str) -> Result<&str, String> {
-    let publish_at = src.find("\n  publish:\n").ok_or("publish ジョブが無い")?;
-    let verify = &src[..publish_at];
+    let verify = verify_job_text(src)?;
     // 見出しはワークフロー全体（publish ジョブを含む）でちょうど 1 回。別ジョブの偽の同名ステップを許さない。
     let total = src.matches(STEP_PUBLISHED).count();
     if total != 1 {
@@ -1135,10 +1181,21 @@ fn check_published_wiring(src: &str) -> Result<(), String> {
             ));
         }
     }
-    let at = |marker: &str| src.find(marker).ok_or(format!("ステップが無い: {marker}"));
+    // 3 ステップはすべて verify ジョブの範囲の中に、期待どおりの順で 1 回ずつ並ぶ。
+    let verify = verify_job_text(src)?;
+    let at = |marker: &str| {
+        let n = verify.matches(marker).count();
+        if n != 1 {
+            return Err(format!(
+                "verify ジョブ内のステップがちょうど 1 件ではない（{n} 件）: {marker}"
+            ));
+        }
+        verify
+            .find(marker)
+            .ok_or(format!("ステップが無い: {marker}"))
+    };
     let (cargo, published, package) = (at(STEP_CARGO)?, at(STEP_PUBLISHED)?, at(STEP_PACKAGE)?);
-    let publish_job = src.find("\n  publish:\n").ok_or("publish ジョブが無い")?;
-    if !(cargo < published && published < package && package < publish_job) {
+    if !(cargo < published && published < package) {
         return Err("照合ステップの位置が期待（Cargo.toml 一致 → 既公開 → package --list、verify ジョブ内）と異なる".to_string());
     }
     Ok(())
@@ -1766,6 +1823,62 @@ fn mutation_duplicate_published_heading_in_publish_job_is_rejected() {
         err.starts_with("照合ステップの見出しがワークフロー全体でちょうど 1 件ではない"),
         "{err}"
     );
+}
+
+/// 位置だけの検査をすり抜ける構成の回帰: (1) 本物の verify ジョブを別名にし、成功するだけの `verify` ジョブを
+/// publish の直前に置く、(2) 照合ステップを publish ジョブへ移す。どちらも照合が失敗しても公開が止まらない
+/// 構成なので、`verify:` ジョブの範囲を基準にした検査で拒否される。
+#[test]
+fn mutation_published_step_outside_the_verify_job_is_rejected() {
+    let src = read_release_workflow();
+    check_published_wiring(&src).unwrap_or_else(|e| panic!("{e}"));
+    let verify = verify_job_text(&src).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        verify.contains(STEP_PUBLISHED)
+            && verify.contains(STEP_CARGO)
+            && verify.contains(STEP_PACKAGE)
+    );
+    assert!(!verify.contains("  publish:\n"));
+    // (1) 別名にした本物 + 成功するだけの verify ジョブ。
+    assert_eq!(src.matches("\n  verify:\n").count(), 1);
+    let publish = "  publish:\n";
+    assert_eq!(src.matches(&format!("\n{publish}")).count(), 1);
+    let fake = "  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - name: ok\n        run: echo ok\n\n";
+    let m = src
+        .replacen("\n  verify:\n", "\n  verify-real:\n", 1)
+        .replacen(&format!("\n{publish}"), &format!("\n{fake}{publish}"), 1);
+    assert_ne!(m, src);
+    assert!(
+        verify_job_text(&m).is_ok(),
+        "偽の verify ジョブは切り出せる"
+    );
+    let err = check_published_wiring(&m).expect_err("別名 + 偽の verify ジョブを通した");
+    assert!(
+        err.starts_with("照合ステップの見出しがちょうど 1 件ではない"),
+        "{err}"
+    );
+    assert!(check_published_contract(&m).is_err());
+    // (2) 照合ステップを publish ジョブへ移す。
+    let step = expected_published_step();
+    let step_only = step
+        .strip_suffix(STEP_PACKAGE)
+        .expect("末尾は次のステップの名前行");
+    let marker = "      - name: \"publish: cargo publish\"\n";
+    assert_eq!(src.matches(marker).count(), 1);
+    let m =
+        src.replacen(&step, STEP_PACKAGE, 1)
+            .replacen(marker, &format!("{step_only}{marker}"), 1);
+    assert_ne!(m, src);
+    let err = check_published_wiring(&m).expect_err("別ジョブへ移した照合ステップを通した");
+    assert!(
+        err.starts_with("照合ステップの見出しがちょうど 1 件ではない"),
+        "{err}"
+    );
+    assert!(check_published_contract(&m).is_err());
+    // 切り出せない入力は fail-closed。
+    assert!(verify_job_text("no jobs").is_err());
+    assert!(verify_job_text(&src.replacen("\n  verify:\n", "\n  verify-x:\n", 1)).is_err());
+    assert!(verify_job_text(&format!("{src}\n  verify:\n")).is_err());
 }
 
 #[test]
