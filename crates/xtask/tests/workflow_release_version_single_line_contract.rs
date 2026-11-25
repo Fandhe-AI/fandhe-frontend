@@ -997,8 +997,8 @@ const PUBLISHED_HEAD: &str = r##"      - name: "guard: crates.io 既公開バー
         # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
         # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
         # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。
-        # 限界: 行の境目ちょうどで切れた HTTP 200 の応答は検知できない（curl が切断を 0 以外の終了コードで
-        # 報告することと、crates.io が同じ版の再公開を拒否することが支え）。
+        # 限界: 行の境目ちょうどで切れた HTTP 200 の応答などは検知できない（crates.io が同じ版の再公開を
+        # 拒否することが支え。詳細は同 rustdoc の「既知の限界」）。
         # エラー文は固定文で、入力値・応答本文を展開しない。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -1011,7 +1011,7 @@ const PUBLISHED_HEAD: &str = r##"      - name: "guard: crates.io 既公開バー
 /// 照合ステップのスクリプト本文（`run:` の中身）。全文はこの定数から組み立てる。
 const PUBLISHED_SCRIPT: &str = r##"set -euo pipefail
 if ! cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}"; then
-  echo "::error::could not confirm that this version is unpublished on crates.io (see the log above)."
+  echo "::error::this version is already published on crates.io, or could not be confirmed as unpublished (see the log above)."
   exit 1
 fi"##;
 
@@ -1020,7 +1020,7 @@ const CARGO_RUN_LINE: &str = r###"if ! cargo run --quiet --locked -p xtask -- ch
 
 /// 停止時の標準出力（`::error::` 行）。期待値の唯一の定義。
 const PUBLISHED_FIXED_ERROR: &str =
-    "::error::could not confirm that this version is unpublished on crates.io (see the log above).";
+    "::error::this version is already published on crates.io, or could not be confirmed as unpublished (see the log above).";
 
 /// 照合ステップ全文と次のステップの名前行（`run:` の後ろへ `if`・`continue-on-error` 等のキーを足した
 /// 変更を、ステップの終端まで含めて検知する）。
@@ -1460,8 +1460,8 @@ fn mutation_published_script_deviations_are_rejected() {
         ),
         (
             "echo-changed",
-            "could not confirm",
-            "failed to confirm".to_string(),
+            "could not be confirmed",
+            "was not confirmed".to_string(),
             true,
         ),
         // 挙動が変わらない変更（全文一致だけが拒否する）
