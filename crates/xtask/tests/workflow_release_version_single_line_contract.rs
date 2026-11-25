@@ -997,6 +997,8 @@ const PUBLISHED_HEAD: &str = r##"      - name: "guard: crates.io 既公開バー
         # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
         # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
         # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。
+        # 限界: 行の境目ちょうどで切れた HTTP 200 の応答は検知できない（curl が切断を 0 以外の終了コードで
+        # 報告することと、crates.io が同じ版の再公開を拒否することが支え）。
         # エラー文は固定文で、入力値・応答本文を展開しない。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -1310,10 +1312,36 @@ fn published_step_has_no_conditions_or_failure_tolerance() {
     }
 }
 
-/// スクリプトの `from` を `to` へ置換した変異が、release.yml 全文の契約で拒否されること。`behavioral` が
-/// true のものは、置換後のスクリプトの挙動検査（偽の cargo による実行）も独立に拒否すること。
-/// 挙動が変わらない変異（`set -euo pipefail` の変更等）は全文一致だけが拒否する。
-fn assert_published_mutation_rejected(name: &str, from: &str, to: &str, behavioral: bool) {
+/// 全文一致の拒否理由（`check_published_step_once` の Err の先頭）。
+const R_PUBLISHED_STEP: &str = "既公開版の照合ステップ全文の一致がちょうど 1 回ではない";
+
+/// 挙動検査が変異を拒否するときの、最初に外れた検査のラベル（`check_published_behavior` の Err の先頭）。
+/// 別の理由（シム作成の失敗等）の Err で「拒否された」ことにならないよう、理由まで照合する。
+/// 挙動が変わらない変異は `None`（全文一致だけが拒否する）。
+fn expected_behavior_label(name: &str) -> Option<&'static str> {
+    match name {
+        // `if` の条件が反転・常に真になり、cargo が 0 でも停止する。
+        "drop-negation" | "or-true" | "or-colon" | "replace-with-echo" => Some("[cargo-exit-0]"),
+        // 終了コード 0 で継続すべき場面は通るが、cargo が非 0 のときの停止が崩れる。
+        "exit-zero"
+        | "drop-exit"
+        | "exit-code-two"
+        | "echo-expands-version"
+        | "echo-expands-crate"
+        | "echo-changed" => Some("[cargo-exit-1]"),
+        // cargo へ渡る引数が期待と異なる（cargo 行の削除を含む）。
+        "delete-cargo-line" | "fixed-version" | "fixed-crate" | "unquoted-crate"
+        | "unquoted-version" | "add-index-base-url" | "drop-locked" | "drop-quiet"
+        | "other-package" | "other-subcommand" => Some("[args]"),
+        "drop-pipefail" | "set-plus-e" | "extra-trailing-line" => None,
+        other => panic!("期待ラベルが未定義の変異: {other}"),
+    }
+}
+
+/// スクリプトの `from` を `to` へ置換した変異が、(1) release.yml 全文の契約（`R_PUBLISHED_STEP` の理由）で、
+/// (2) 挙動が変わるものは置換後のスクリプトの挙動検査（偽の cargo による実行、`expected_behavior_label` の
+/// ラベル）でも独立に拒否されること。
+fn assert_published_mutation_rejected(name: &str, from: &str, to: &str) {
     assert_eq!(
         PUBLISHED_SCRIPT.matches(from).count(),
         1,
@@ -1321,11 +1349,14 @@ fn assert_published_mutation_rejected(name: &str, from: &str, to: &str, behavior
     );
     let script = PUBLISHED_SCRIPT.replacen(from, to, 1);
     assert_ne!(script, PUBLISHED_SCRIPT, "[{name}]");
-    if behavioral {
-        assert!(
-            check_published_behavior(&script).is_err(),
-            "[{name}] 挙動検査が変異を通した"
-        );
+    match expected_behavior_label(name) {
+        Some(label) => {
+            let err = check_published_behavior(&script)
+                .expect_err(&format!("[{name}] 挙動検査が変異を通した"));
+            assert!(err.starts_with(label), "[{name}] 期待 {label}、実際: {err}");
+        }
+        None => check_published_behavior(&script)
+            .unwrap_or_else(|e| panic!("[{name}] 挙動が変わらない変異のはずが外れた: {e}")),
     }
     let src = read_release_workflow();
     let mutated = src.replacen(
@@ -1334,10 +1365,9 @@ fn assert_published_mutation_rejected(name: &str, from: &str, to: &str, behavior
         1,
     );
     assert_ne!(mutated, src, "[{name}]");
-    assert!(
-        check_published_contract(&mutated).is_err(),
-        "[{name}] release.yml の全文契約が変異を通した"
-    );
+    let err = check_published_contract(&mutated)
+        .expect_err(&format!("[{name}] release.yml の全文契約が変異を通した"));
+    assert!(err.starts_with(R_PUBLISHED_STEP), "[{name}] {err}");
 }
 
 #[test]
@@ -1454,8 +1484,8 @@ fn mutation_published_script_deviations_are_rejected() {
             false,
         ),
     ];
-    for (name, from, to, behavioral) in cases {
-        assert_published_mutation_rejected(name, from, &to, behavioral);
+    for (name, from, to, _) in cases {
+        assert_published_mutation_rejected(name, from, &to);
     }
 }
 
@@ -1505,15 +1535,46 @@ fn mutation_published_wiring_deviations_are_rejected() {
             src.replacen(&call, &format!("          # --index-base-url\n{call}"), 1),
         ),
     ];
+    // 変異ごとの拒否理由（`check_published_wiring` の Err の先頭）。別の理由で落ちて空振りしないよう照合する。
+    let expected_reason = |name: &str| -> &'static str {
+        match name {
+            "duplicated-call"
+            | "deleted-call"
+            | "commented-out-call"
+            | "extra-call-in-comment-free-line" => {
+                "`check-release-index` の呼び出しがちょうど 1 回"
+            }
+            "restored-jq" => "旧 bash 実装の部品 `jq`",
+            "restored-curl" => "旧 bash 実装の部品 `curl`",
+            "restored-grep" => "旧 bash 実装の部品 `grep`",
+            "restored-http-status" => "旧 bash 実装の部品 `HTTP_STATUS`",
+            "index-base-url-in-comment" => "`--index-base-url` がワークフローにある",
+            other => panic!("期待理由が未定義の変異: {other}"),
+        }
+    };
     for (name, mutated) in cases {
         assert_ne!(mutated, src, "[{name}]");
-        assert!(check_published_wiring(&mutated).is_err(), "[{name}]");
+        let err = check_published_wiring(&mutated)
+            .expect_err(&format!("[{name}] 一本化の静的検査が変異を通した"));
+        assert!(err.starts_with(expected_reason(name)), "[{name}] {err}");
     }
-    // ステップの位置: 名前行を入れ替えると位置の検査が落ちる。
-    let moved = src
-        .replacen(STEP_PUBLISHED, "      - name: \"tmp-published\"\n", 1)
-        .replacen(STEP_CARGO, STEP_PUBLISHED, 1);
-    assert!(check_published_wiring(&moved).is_err());
+    // ステップの位置: 照合ステップを Cargo.toml 一致の検証より前へ移すと位置の検査が落ちる。
+    let step = expected_published_step();
+    let step_only = step
+        .strip_suffix(STEP_PACKAGE)
+        .expect("末尾は次のステップの名前行");
+    let moved = src.replacen(&step, STEP_PACKAGE, 1).replacen(
+        STEP_CARGO,
+        &format!("{step_only}{STEP_CARGO}"),
+        1,
+    );
+    assert_ne!(moved, src);
+    let err = check_published_wiring(&moved).expect_err("位置の検査が変異を通した");
+    assert!(err.starts_with("照合ステップの位置が期待"), "{err}");
+    // 名前行が無い場合も拒否される。
+    let renamed = src.replacen(STEP_PUBLISHED, "      - name: \"tmp-published\"\n", 1);
+    let err = check_published_wiring(&renamed).expect_err("ステップ名の欠落を通した");
+    assert!(err.starts_with("ステップが無い"), "{err}");
 }
 
 #[test]
