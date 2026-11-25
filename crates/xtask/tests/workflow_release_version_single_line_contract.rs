@@ -168,16 +168,15 @@ fn check_list(label: &str, actual: Vec<String>, expected: &[&str]) -> Result<(),
     Ok(())
 }
 
-/// `RELEASE_VERSION` の定義行（`env` の `RELEASE_VERSION: ...`）の正しい字下げ（ステップ `env:` の直下）と式。
-const DEFINITION_LINE: &str = "          RELEASE_VERSION: ${{ inputs.version }}";
+/// `RELEASE_VERSION` の定義行（字下げ 10 = ステップ `env:` の直下。改行付き）。契約検査と変異テストで共有する。
+const DEFINITION_LINE: &str = "          RELEASE_VERSION: ${{ inputs.version }}\n";
 
-/// 定義行を持つべきステップの見出し行（trim 済み）。使う順（形式検証が先頭、`cargo package --list` が末尾）。
-const EXPECTED_DEFINITION_STEPS: [&str; 4] = [
-    r###"- name: "guard: 入力バージョン形式の検証""###,
-    r###"- name: "guard: Cargo.toml バージョン一致の検証""###,
-    r###"- name: "guard: crates.io 既公開バージョンの検証""###,
-    r###"- name: "verify: cargo package --list""###,
-];
+const STEP_FORMAT: &str = "      - name: \"guard: 入力バージョン形式の検証\"\n";
+const STEP_CARGO: &str = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
+const STEP_PUBLISHED: &str = "      - name: \"guard: crates.io 既公開バージョンの検証\"\n";
+const STEP_PACKAGE: &str = "      - name: \"verify: cargo package --list\"\n";
+/// 定義行を持つ 4 ステップの見出し行（使う順。改行付き）。契約検査と変異テストで共有する。
+const DEFINING_STEPS: [&str; 4] = [STEP_FORMAT, STEP_CARGO, STEP_PUBLISHED, STEP_PACKAGE];
 
 /// `RELEASE_VERSION` の定義行（trim 後が `RELEASE_VERSION` で始まる行）の帰属を検査する（イシュー #3940）。
 /// 行リストの照合は、定義を隣接ステップ間で移す・`env` から同じステップの `run` 本文へ移す変異で
@@ -185,7 +184,7 @@ const EXPECTED_DEFINITION_STEPS: [&str; 4] = [
 /// (1) 生の行が `DEFINITION_LINE`（字下げ 10・式まで完全一致）、(2) 直前の生の行が `        env:`
 /// （字下げ 8・完全一致。空行・コメント・別キーを挟めない。`run: |` の本文やジョブ env・ワークフロー直下
 /// env は不可で、`FOO: "a` / `b"` のような複数行の引用符スカラーで定義を包む変異も拒否する）、
-/// (3) 帰属ステップが `EXPECTED_DEFINITION_STEPS` の順に 1 件ずつ。ステップは字下げ 6 の `- ` 行で
+/// (3) 帰属ステップが `DEFINING_STEPS` の順に 1 件ずつ。ステップは字下げ 6 の `- ` 行で
 /// 切り替わり、ジョブ見出し（字下げ 2 の `key:`）・字下げ 0 の行で帰属をリセットする。
 /// 行ベースの照合のため、YAML として無効な形（`run: |` の直後へ字下げ 8 の `env:` と定義を挿入した形等）や、
 /// 仕様に反する字下げの複数行引用符は検知しない。
@@ -202,7 +201,7 @@ fn check_definition_owners(src: &str) -> Result<(), String> {
             continue;
         }
         if trimmed.starts_with("RELEASE_VERSION") {
-            if raw != DEFINITION_LINE {
+            if raw != DEFINITION_LINE.trim_end_matches('\n') {
                 return Err(format!("{PREFIX}: 定義行の字下げ・式が不正: {raw:?}"));
             }
             if before != "        env:" {
@@ -228,7 +227,7 @@ fn check_definition_owners(src: &str) -> Result<(), String> {
     if found
         .iter()
         .map(String::as_str)
-        .ne(EXPECTED_DEFINITION_STEPS)
+        .ne(DEFINING_STEPS.map(str::trim))
     {
         return Err(format!("{PREFIX}: 帰属ステップの列が不正:\n{found:#?}"));
     }
@@ -453,19 +452,9 @@ fn release_version_list_check(src: &str) -> Result<(), String> {
 // イシュー #3940: `RELEASE_VERSION` の定義を使う 4 ステップの env だけに置く
 // ---------------------------------------------------------------------------
 
-/// 定義行（字下げ 10。ステップ `env:` の直下）。改行付き。
-const DEF: &str = "          RELEASE_VERSION: ${{ inputs.version }}\n";
-
 const STEP_SHA: &str = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
 const STEP_CHECKOUT: &str = "      - name: Checkout\n";
 const STEP_SETUP: &str = "      - name: Setup Rust toolchain\n";
-const STEP_FORMAT: &str = "      - name: \"guard: 入力バージョン形式の検証\"\n";
-const STEP_CARGO: &str = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
-const STEP_PUBLISHED: &str = "      - name: \"guard: crates.io 既公開バージョンの検証\"\n";
-const STEP_PACKAGE: &str = "      - name: \"verify: cargo package --list\"\n";
-
-/// 定義を持つ 4 ステップ（使う順）。
-const DEFINING_STEPS: [&str; 4] = [STEP_FORMAT, STEP_CARGO, STEP_PUBLISHED, STEP_PACKAGE];
 /// 形式検証より前で、未検証の値を見せてはならない 3 ステップ。
 const EARLIER_STEPS: [&str; 3] = [STEP_SHA, STEP_CHECKOUT, STEP_SETUP];
 
@@ -494,8 +483,8 @@ fn mutate_step(src: &str, name_line: &str, f: impl FnOnce(&str) -> String) -> St
 /// ステップから定義行を 1 行取り除く（`env:` は残る）。
 fn remove_definition(src: &str, name_line: &str) -> String {
     mutate_step(src, name_line, |b| {
-        assert_eq!(b.matches(DEF).count(), 1, "{name_line}");
-        b.replacen(DEF, "", 1)
+        assert_eq!(b.matches(DEFINITION_LINE).count(), 1, "{name_line}");
+        b.replacen(DEFINITION_LINE, "", 1)
     })
 }
 
@@ -522,14 +511,18 @@ fn add_definition(src: &str, name_line: &str, value: &str) -> String {
 /// 行リストの並びが変わらない変異（式インジェクションの形）。
 fn move_definition_into_run(src: &str, name_line: &str) -> String {
     mutate_step(src, name_line, |b| {
-        assert_eq!(b.matches(DEF).count(), 1, "{name_line}");
-        let removed = b.replacen(DEF, "", 1);
+        assert_eq!(b.matches(DEFINITION_LINE).count(), 1, "{name_line}");
+        let removed = b.replacen(DEFINITION_LINE, "", 1);
         assert_eq!(
             removed.matches("        run: |\n").count(),
             1,
             "{name_line}"
         );
-        removed.replacen("        run: |\n", &format!("        run: |\n{DEF}"), 1)
+        removed.replacen(
+            "        run: |\n",
+            &format!("        run: |\n{DEFINITION_LINE}"),
+            1,
+        )
     })
 }
 
@@ -561,7 +554,11 @@ fn definitions_belong_to_exactly_the_four_steps_in_the_workflow() {
     assert!(!src[publish_at..].contains("RELEASE_VERSION"));
     for step in DEFINING_STEPS {
         let (start, end) = step_range(&src, step);
-        assert_eq!(src[start..end].matches(DEF).count(), 1, "{step}");
+        assert_eq!(
+            src[start..end].matches(DEFINITION_LINE).count(),
+            1,
+            "{step}"
+        );
     }
     for step in EARLIER_STEPS {
         let (start, end) = step_range(&src, step);
@@ -679,7 +676,7 @@ fn mutation_moving_format_definition_to_sha_step_is_rejected_by_owners_and_full_
     let (start, end) = step_range(&removed, STEP_SHA);
     assert_eq!(removed[start..end].matches(anchor).count(), 1);
     let mutated = mutate_step(&removed, STEP_SHA, |b| {
-        b.replacen(anchor, &format!("{anchor}{DEF}"), 1)
+        b.replacen(anchor, &format!("{anchor}{DEFINITION_LINE}"), 1)
     });
     inputs_list_check(&mutated).expect("行リスト（inputs）は元と同一で通る");
     release_version_list_check(&mutated).expect("行リスト（RELEASE_VERSION）は元と同一で通る");
@@ -690,7 +687,11 @@ fn mutation_moving_format_definition_to_sha_step_is_rejected_by_owners_and_full_
     // 承認 SHA ステップの env の先頭（`env:` の直下）へ置いた場合は、直前行の規則を満たすため
     // 帰属ステップの列で拒否される（行リストも、定義の位置が変わるため拒否する）。
     let at_head = mutate_step(&removed, STEP_SHA, |b| {
-        b.replacen("        env:\n", &format!("        env:\n{DEF}"), 1)
+        b.replacen(
+            "        env:\n",
+            &format!("        env:\n{DEFINITION_LINE}"),
+            1,
+        )
     });
     assert!(inputs_list_check(&at_head).is_err());
     assert!(check_definition_owners(&at_head)
@@ -704,7 +705,7 @@ fn mutation_moving_format_definition_to_sha_step_is_rejected_by_owners_and_full_
     // 全文照合だけでも落ちることを、帰属照合が先に落ちる `check_contract` とは別に確かめた上で、
     // 形式検証ステップ本文を完全に元へ戻す変異（SHA 側へ足しただけ）は帰属照合が拒否する。
     let only_added = mutate_step(&src, STEP_SHA, |b| {
-        b.replacen(anchor, &format!("{anchor}{DEF}"), 1)
+        b.replacen(anchor, &format!("{anchor}{DEFINITION_LINE}"), 1)
     });
     assert_contract_reason(&only_added, R_INPUTS);
     assert!(check_definition_owners(&only_added).is_err());
@@ -739,8 +740,12 @@ fn mutation_wrapping_definition_in_multiline_quoted_scalar_is_rejected_by_owners
             ("          # c\n", "", "comment"),
         ] {
             let mutated = mutate_step(&src, step, |b| {
-                assert_eq!(b.matches(DEF).count(), 1, "{step}");
-                b.replacen(DEF, &format!("{before}{DEF}{after}"), 1)
+                assert_eq!(b.matches(DEFINITION_LINE).count(), 1, "{step}");
+                b.replacen(
+                    DEFINITION_LINE,
+                    &format!("{before}{DEFINITION_LINE}{after}"),
+                    1,
+                )
             });
             inputs_list_check(&mutated).unwrap_or_else(|e| panic!("{step} {label}: {e}"));
             release_version_list_check(&mutated).unwrap_or_else(|e| panic!("{step} {label}: {e}"));
@@ -760,7 +765,7 @@ fn mutation_moving_package_definition_to_end_of_published_run_is_rejected_by_own
     let tail = "            echo \"::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS}).\"\n            exit 1\n          fi\n";
     let mutated = mutate_step(&removed, STEP_PUBLISHED, |b| {
         assert_eq!(b.matches(tail).count(), 1);
-        b.replacen(tail, &format!("{tail}{DEF}"), 1)
+        b.replacen(tail, &format!("{tail}{DEFINITION_LINE}"), 1)
     });
     inputs_list_check(&mutated).expect("行リスト（inputs）は元と同一で通る");
     release_version_list_check(&mutated).expect("行リスト（RELEASE_VERSION）は元と同一で通る");
@@ -780,7 +785,11 @@ fn mutation_deleting_definition_and_duplicating_it_in_another_step_is_rejected()
     ] {
         let removed = remove_definition(&src, from);
         let mutated = mutate_step(&removed, to, |b| {
-            b.replacen("        env:\n", &format!("        env:\n{DEF}"), 1)
+            b.replacen(
+                "        env:\n",
+                &format!("        env:\n{DEFINITION_LINE}"),
+                1,
+            )
         });
         let err = check_contract(&mutated).expect_err("拒否される");
         assert!(
@@ -904,7 +913,7 @@ fn mutation_guard_step_deviations_are_rejected() {
     let guard = expected_guard_step();
     // 形式検証ステップの `shell: bash` 〜 `run: |`（ステップ env を含む）。余分なキーは、`env:` の前後の
     // 2 か所のどちらに足しても、全文照合が独立に拒否する。
-    let anchor = "        shell: bash\n        env:\n          RELEASE_VERSION: ${{ inputs.version }}\n        run: |\n";
+    let anchor = &format!("        shell: bash\n        env:\n{DEFINITION_LINE}        run: |\n");
     assert_eq!(src.matches(anchor).count(), 1);
     assert!(src.find(anchor).unwrap() < src.find("\n  publish:\n").unwrap());
     for extra in [
@@ -922,7 +931,11 @@ fn mutation_guard_step_deviations_are_rejected() {
         }
     }
     // ステップ env へ別のキー・定義の重複を足しても落ちる。
-    let doubled = anchor.replacen("        run: |\n", &format!("{DEF}        run: |\n"), 1);
+    let doubled = anchor.replacen(
+        "        run: |\n",
+        &format!("{DEFINITION_LINE}        run: |\n"),
+        1,
+    );
     assert!(check_guard_step_once(&src.replacen(anchor, &doubled, 1)).is_err());
     // `run:` の後ろ（ステップの末尾）へキーを足した場合も落ちる。
     for extra in ["        if: false\n", "        continue-on-error: true\n"] {
