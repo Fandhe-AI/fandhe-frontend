@@ -17,7 +17,8 @@
 //! - HTTP 404: 未公開として継続（本文の内容は見ない。ただし本文の上限は 404 にも適用し、超える応答は停止する）。
 //! - HTTP 200 以外（201・206 など他の 2xx を含む）: 完全な index の応答とは限らないため環境エラー。
 //! - HTTP 200: 本文全体を UTF-8 として検証（置換しない）→ `\n` で分割 → JSON 空白（空白・タブ・CR）
-//!   だけの行を除く**全行**を [`crate::json::parse`] で解析し、各行が次を満たすことを要求する。
+//!   だけの行を除く**全行**を [`crate::json::parse_strict`]（RFC 8259 に厳密な解析。先頭ゼロの数値・16 進数字以外を含む `\u`・対でないサロゲートを拒否する。
+//!   他の呼び出し元が使う寛容な `json::parse` は使わない）で解析し、各行が次を満たすことを要求する。
 //!   1 行でも満たさなければ、他の行が正しくても環境エラー（停止）。
 //!   - JSON オブジェクトである（重複キー・NaN・不正なエスケープ・途切れた行は解析で落ちる）。
 //!   - `name` が文字列で、`--crate` と完全一致する（別クレートの応答の取り違えを防ぐ）。
@@ -55,7 +56,7 @@
 //!
 //! - 応答本文は [`MAX_BODY_BYTES`]（16 MiB）までしか受け入れない。超える応答（Content-Length が無い・
 //!   chunked・close 終端の無限の応答を含む）は curl を kill して環境エラーで停止する。1 行は
-//!   [`MAX_LINE_BYTES`]（1 MiB）まで（空白だけの行は解析しないため行の上限は適用せず、本文の上限だけが
+//!   [`MAX_LINE_BYTES`]（1 MiB。行末の `\r` は 1 つだけ除いて数える）まで（空白だけの行は解析しないため行の上限は適用せず、本文の上限だけが
 //!   効く）。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも `web-sys`）なので、正しい応答が
 //!   止まることはない。解析中のメモリは本文の上限と、1 行分の JSON 木（行の上限の数十倍）で有界になる。
 //! - 行の境目ちょうどで切れた HTTP 200 の応答は、短い正常な応答と区別できない。Content-Length か
@@ -215,10 +216,12 @@ const MAX_LINE_BYTES: usize = 1024 * 1024;
 
 /// 1 行を検証して `vers` を返す。
 fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
-    if line.len() > MAX_LINE_BYTES {
+    // CRLF の行末の `\r`（JSON 空白）は、LF の応答との差を作らないよう 1 つだけ除いて数える。
+    let content_len = line.strip_suffix('\r').unwrap_or(line).len();
+    if content_len > MAX_LINE_BYTES {
         return Err(LineProblem::TooLong);
     }
-    let value = json::parse(line).map_err(|_| LineProblem::NotJson)?;
+    let value = json::parse_strict(line).map_err(|_| LineProblem::NotJson)?;
     if !matches!(value, Json::Object(_)) {
         return Err(LineProblem::NotObject);
     }
@@ -1597,6 +1600,54 @@ mod tests {
             })
         );
         assert_eq!(MAX_BODY_BYTES, 16 * 1024 * 1024);
+    }
+
+    /// 行長の上限は行末の `\r`（JSON 空白）を除いた長さで判定し、LF と CRLF の応答で結果が変わらない。
+    #[test]
+    fn line_length_limit_ignores_crlf_line_ending() {
+        let head = "{\"name\":\"demo-crate\",\"vers\":\"0.9.0\",\"pad\":\"";
+        let tail = "\"}";
+        let fill = MAX_LINE_BYTES - head.len() - tail.len();
+        for eol in ["\n", "\r\n"] {
+            let exact = format!("{head}{}{tail}{eol}", "x".repeat(fill));
+            assert_eq!(
+                judge_str(&exact, 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "{eol:?}"
+            );
+            let over = format!("{head}{}{tail}{eol}", "x".repeat(fill + 1));
+            assert_eq!(
+                judge_str(&over, 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 1,
+                    problem: LineProblem::TooLong
+                }),
+                "{eol:?}"
+            );
+        }
+        // 最終行が改行なしの `\r` 終わりでも同じ。
+        let tail_cr = format!("{head}{}{tail}\r", "x".repeat(fill));
+        assert_eq!(judge_str(&tail_cr, 200, "1.0.0"), Ok(Outcome::Unpublished));
+    }
+
+    /// 厳密な解析を使う: 先頭ゼロの数値・16 進数字以外を含む `\u` を持つ行は停止する
+    /// （寛容な `json::parse` なら受理される入力）。
+    #[test]
+    fn lines_are_parsed_strictly() {
+        for line in [
+            r#"{"name":"demo-crate","vers":"0.9.0","n":01}"#,
+            r#"{"name":"demo-crate","vers":"0.9.0","s":"\u+041"}"#,
+            r#"{"name":"demo-crate","vers":"0.9.0","s":"\ud800a\udc00"}"#,
+        ] {
+            assert_eq!(
+                judge_str(&format!("{line}\n"), 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 1,
+                    problem: LineProblem::NotJson
+                }),
+                "{line}"
+            );
+        }
     }
 
     #[test]

@@ -293,7 +293,9 @@ pub fn index_path(name: &str) -> String {
 /// crates.io sparse index の応答本文（改行区切り JSON、各行が 1 バージョンに
 /// 対応）から `vers` フィールドの値を抽出する。パース不能な行は無視する
 /// （sparse index はレジストリ側が生成する信頼済みだが外部由来の入力であり、
-/// `json::parse` は panic しない設計、`json.rs` 参照）。
+/// `json::parse` は panic しない設計、`json.rs` 参照）。解析は寛容モードの `json::parse`
+/// （厳密化前と同じ受理範囲）で行う。厳密な `json::parse_strict` に替えると、先頭ゼロの数値などを
+/// 含む行が一覧から消えて version-bump-guard の判定が変わるため替えない。
 pub fn extract_versions(body: &str) -> Vec<String> {
     let mut versions = Vec::new();
     for line in body.lines() {
@@ -320,7 +322,7 @@ pub fn extract_versions(body: &str) -> Vec<String> {
 /// curl 自体の終了コードを取り違えない）。
 ///
 /// 本関数は応答を `from_utf8_lossy` で読み、2xx 全般を受理し、解析できない行を
-/// 無視する（[`extract_versions`]）。`release.yml` の既公開バージョン検証は公開直前の
+/// 無視する（[`extract_versions`]。解析は寛容モードの `json::parse`）。`release.yml` の既公開バージョン検証は公開直前の
 /// 最終確認のため、より厳しい別実装 `check_release_index` を使う（本関数は共有しない。
 /// 厳しくすると version-bump-guard と patch-template-smoke の挙動が変わるため）。
 ///
@@ -513,6 +515,17 @@ mod tests {
     #[test]
     fn extract_versions_reads_vers_field_per_ndjson_line() {
         let body = "{\"name\":\"foo\",\"vers\":\"0.1.0\"}\n{\"name\":\"foo\",\"vers\":\"0.2.0\",\"yanked\":true}\n";
+        assert_eq!(
+            extract_versions(body),
+            vec!["0.1.0".to_string(), "0.2.0".to_string()]
+        );
+    }
+
+    /// 寛容モードの解析のため、`vers` 以外のフィールドに先頭ゼロの数値などを持つ行からも版を取り出せる
+    /// （厳密な解析に替えると、その行が一覧から消えて既公開の判定が変わる）。
+    #[test]
+    fn extract_versions_keeps_lines_with_leading_zero_numbers() {
+        let body = "{\"name\":\"foo\",\"vers\":\"0.1.0\",\"n\":01}\n{\"vers\":\"0.2.0\",\"s\":\"\\u+041\"}\n";
         assert_eq!(
             extract_versions(body),
             vec!["0.1.0".to_string(), "0.2.0".to_string()]
