@@ -1769,17 +1769,20 @@ mod tests {
         assert_eq!(child.try_wait().expect("try_wait"), Some(status));
     }
 
-    /// すでに終了している子（未回収）でも、`stop_child` はその終了状態を回収して返す。
+    /// 標準出力を閉じた（終了しかけているか、すでに終了した）子でも、`stop_child` は終了状態を回収して返す。
+    /// kill と終了のどちらが先でも成り立つことだけを見る（時間待ちに依存しない）。
     #[cfg(unix)]
     #[test]
-    fn stop_child_collects_the_status_of_an_already_exited_child() {
+    fn stop_child_collects_the_status_of_a_child_that_closed_its_stdout() {
         let mut child = Command::new("true")
             .stdin(Stdio::null())
+            .stdout(Stdio::piped())
             .spawn()
             .expect("true を起動できる");
-        // 終了するのを待つ（`wait` はせず、未回収のままにする）。
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let status = stop_child(&mut child).expect("終了状態が得られる");
-        assert!(status.success(), "{status:?}");
+        let mut stdout = child.stdout.take().expect("stdout がある");
+        let mut sink = Vec::new();
+        stdout.read_to_end(&mut sink).expect("EOF まで読める");
+        assert!(sink.is_empty());
+        assert!(stop_child(&mut child).is_some());
     }
 }
