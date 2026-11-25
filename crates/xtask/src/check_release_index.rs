@@ -39,6 +39,17 @@
 //! 引数の値・パスは一切出力しない**（出すのは 3 桁と確認済みの HTTP status・行番号・curl の
 //! 終了コード・固定文だけ。[`crate::json::JsonError`] の文言は重複キー名などを含むため使わない）。
 //!
+//! # 引数と取得（単一 URL・単一応答）
+//!
+//! `--crate`（ASCII 英数字・`-`・`_`）と `--version`（厳密な SemVer 2.0.0）は検証してから使う。
+//! `--index-base-url` はテスト専用の差し替え口で、既定値（`https://index.crates.io`）との完全一致か、
+//! ループバックの擬似サーバー `http://127.0.0.1:<1〜65535 のポート>`（末尾の `/` は 1 つまで）だけを
+//! 受け付け、それ以外は固定文の使用法エラー（終了コード 2、値は出さない）にする（[`is_allowed_base_url`]）。
+//! curl には検証済みの値だけで組み立てた**具体的な 1 つの URL** を `--globoff`（`{}`・`[]` の展開をしない）
+//! で渡し、`--proto` で実際に使うスキームだけ（既定は https、ループバックは http）を許す。ループバックでは
+//! `--noproxy '*'` で環境のプロキシを経由しない（本番の https 照会のプロキシの挙動は変えない）。
+//! 応答は 1 つ、`-w` の status も 1 つという前提で出力を分離する。`-q` で curlrc を読まない。
+//!
 //! # 既知の限界
 //!
 //! - 応答本文は [`MAX_BODY_BYTES`]（16 MiB）までしか受け入れない。超える応答（Content-Length が無い・
@@ -279,6 +290,8 @@ pub enum FetchError {
     ResponseTooLarge,
     /// curl の標準出力の読み取り、または終了待ちに失敗した。
     ReadFailed,
+    /// 許可されない index のベース URL（[`is_allowed_base_url`]）。通常は `parse_args` が先に拒否する。
+    InvalidBaseUrl,
 }
 
 impl fmt::Display for FetchError {
@@ -306,6 +319,7 @@ impl fmt::Display for FetchError {
                 "the crates.io sparse index response is larger than the supported size limit."
             ),
             FetchError::ReadFailed => write!(f, "failed to read the output of curl."),
+            FetchError::InvalidBaseUrl => write!(f, "the index base URL is not allowed."),
         }
     }
 }
@@ -373,6 +387,9 @@ fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
 /// crates.io sparse index（`base_url`）から `crate_name` の応答を取得し、(本文の生バイト列, status) を返す。
 ///
 /// `crate_name` は呼び出し側が検証済み（ASCII 英数字・`-`・`_`。[`parse_args`]）であること。
+/// `base_url` は [`is_allowed_base_url`] を満たす値だけを受け付ける（満たさなければ curl を起動しない）。
+/// curl には**ちょうど 1 つの具体的な URL** を渡し（`--globoff` でグロブを展開させず、検証済みの
+/// ベース URL とクレート名だけで組み立てる）、応答も 1 つ・`-w` の status も 1 つという前提で出力を分離する。
 /// curl は `-q`（curlrc を読まない）を先頭に付け、`-f`・`-L` は付けない（404 を curl の失敗と取り違えず、
 /// リダイレクトを追わない）。URL は `--url` で渡し、先頭が `-` の値をオプションと解釈させない。
 /// stdout は生バイトのまま [`MAX_BODY_BYTES`] までだけ読み（超えたら curl を kill して待ち、固定の環境
@@ -381,23 +398,37 @@ fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
 /// `--max-time` と、呼び出し元ジョブの `timeout-minutes` に依存する（xtask 自身にはデッドラインを持たない。
 /// curl が応答の途中で止まっても、`--max-time` で curl が終了すれば読み取りは EOF になる）。
 pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
+    if !is_allowed_base_url(base_url) {
+        return Err(FetchError::InvalidBaseUrl);
+    }
+    // 許可された値は既定（https）か、ループバック（http）のどちらかだけ。
+    let loopback = base_url != DEFAULT_INDEX_BASE_URL;
     let url = format!(
         "{}/{}",
         base_url.trim_end_matches('/'),
         index_path(&crate_name.to_ascii_lowercase())
     );
-    let mut child = Command::new("curl")
-        .args([
-            "-q",
-            "-sS",
-            "--connect-timeout",
-            "10",
-            "--max-time",
-            "30",
-            "-w",
-            "\n%{http_code}",
-            "--url",
-        ])
+    let mut command = Command::new("curl");
+    command.args([
+        "-q",
+        "-sS",
+        "--connect-timeout",
+        "10",
+        "--max-time",
+        "30",
+        // URL のグロブ（`{a,b}`・`[1-2]`）を展開しない。展開されると複数の応答が 1 つの出力に連なる。
+        "--globoff",
+        // 実際に使うスキームだけを許す（既定は https、ループバックは http）。
+        "--proto",
+        if loopback { "=http" } else { "=https" },
+    ]);
+    if loopback {
+        // 擬似サーバーへの接続は環境のプロキシ設定（http_proxy・ALL_PROXY 等）を経由しない。
+        // 本番（https の index.crates.io）のプロキシの挙動は変えない。
+        command.args(["--noproxy", "*"]);
+    }
+    let mut child = command
+        .args(["-w", "\n%{http_code}", "--url"])
         .arg(&url)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -452,6 +483,7 @@ pub enum UsageError {
     VersionRequired,
     InvalidCrateName,
     InvalidVersion,
+    InvalidIndexBaseUrl,
 }
 
 impl fmt::Display for UsageError {
@@ -467,6 +499,9 @@ impl fmt::Display for UsageError {
                 "`--crate` is not a valid crates.io crate name (ASCII letters, digits, `-` and `_`, not starting with `-`)"
             }
             UsageError::InvalidVersion => "`--version` is not a valid SemVer 2.0.0 version",
+            UsageError::InvalidIndexBaseUrl => {
+                "`--index-base-url` is not an allowed value (only the default, or a loopback test server `http://127.0.0.1:<port>`)"
+            }
         };
         write!(f, "{text}")
     }
@@ -480,6 +515,30 @@ fn is_valid_crate_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// ループバックの擬似サーバーのポート（1〜65535 の 10 進数、先頭ゼロ・符号なし）か。
+fn is_valid_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.len() <= 5
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && !port.starts_with('0')
+        && port.parse::<u32>().is_ok_and(|n| n <= 65535)
+}
+
+/// `--index-base-url`（テスト専用の差し替え口）として許可する値か。許可するのは、既定値
+/// （[`DEFAULT_INDEX_BASE_URL`]）との完全一致と、ループバックの擬似サーバー
+/// `http://127.0.0.1:<ポート>`（末尾の `/` は 1 つまで）だけ。パス・クエリ・フラグメント・認証情報・
+/// 空白・別のホスト（`localhost` を含む）・他のスキーム・curl の URL グロブ（`{}`・`[]`）になり得る
+/// 文字はすべて拒否する。差し替え口を、任意の宛先やファイルへ向けられる経路にしないための実装上の強制。
+pub fn is_allowed_base_url(url: &str) -> bool {
+    if url == DEFAULT_INDEX_BASE_URL {
+        return true;
+    }
+    let Some(rest) = url.strip_prefix("http://127.0.0.1:") else {
+        return false;
+    };
+    is_valid_port(rest.strip_suffix('/').unwrap_or(rest))
 }
 
 /// 引数を解釈する（純粋関数）。各オプションは 1 回だけ指定でき、空の値は拒否する
@@ -514,6 +573,11 @@ pub fn parse_args(args: &[String]) -> Result<Options, UsageError> {
     }
     if semver_without_build(&version).is_none() {
         return Err(UsageError::InvalidVersion);
+    }
+    if let Some(url) = &index_base_url {
+        if !is_allowed_base_url(url) {
+            return Err(UsageError::InvalidIndexBaseUrl);
+        }
     }
     Ok(Options {
         crate_name,
@@ -1132,6 +1196,7 @@ mod tests {
             UsageError::VersionRequired,
             UsageError::InvalidCrateName,
             UsageError::InvalidVersion,
+            UsageError::InvalidIndexBaseUrl,
         ] {
             assert!(e.to_string().is_ascii());
         }
@@ -1512,5 +1577,104 @@ mod tests {
             })
         );
         assert_eq!(MAX_BODY_BYTES, 16 * 1024 * 1024);
+    }
+
+    #[test]
+    fn index_base_url_is_limited_to_the_default_or_a_loopback_test_server() {
+        for ok in [
+            DEFAULT_INDEX_BASE_URL,
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:8080",
+            "http://127.0.0.1:65535/",
+            "http://127.0.0.1:54321",
+        ] {
+            assert!(is_allowed_base_url(ok), "{ok}");
+        }
+        let rejected = [
+            // curl の URL グロブ・クエリ・フラグメント・認証情報・空白・パス
+            "http://127.0.0.1:8080/{a,b}",
+            "http://127.0.0.1:8080/[1-2]",
+            "http://127.0.0.1:8080/{a,b}/",
+            "http://127.0.0.1:8080?x",
+            "http://127.0.0.1:8080/?x",
+            "http://127.0.0.1:8080#x",
+            "http://127.0.0.1:8080/#x",
+            "http://user@127.0.0.1:8080",
+            "http://user:pw@127.0.0.1:8080",
+            "http://127.0.0.1:8080@evil.example",
+            "http://127.0.0.1:8080/a b",
+            "http://127.0.0.1:8080 ",
+            " http://127.0.0.1:8080",
+            "http://127.0.0.1:8080\n",
+            "http://127.0.0.1:8080/x",
+            "http://127.0.0.1:8080//",
+            "http://127.0.0.1:8080/\u{3000}",
+            // 別のホスト・スキーム
+            "http://localhost:8080",
+            "http://127.0.0.2:8080",
+            "http://127.0.0.1.evil.example:8080",
+            "http://[::1]:8080",
+            "http://0.0.0.0:8080",
+            "https://127.0.0.1:8080",
+            "HTTP://127.0.0.1:8080",
+            "file:///etc/passwd",
+            "ftp://127.0.0.1:8080",
+            "gopher://127.0.0.1:8080",
+            "//127.0.0.1:8080",
+            "127.0.0.1:8080",
+            // ポート
+            "http://127.0.0.1",
+            "http://127.0.0.1:",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:65536",
+            "http://127.0.0.1:99999",
+            "http://127.0.0.1:123456",
+            "http://127.0.0.1:08080",
+            "http://127.0.0.1:+80",
+            "http://127.0.0.1:-80",
+            "http://127.0.0.1:80a",
+            "http://127.0.0.1:0x50",
+            // 既定値の変形
+            "https://index.crates.io/",
+            "https://index.crates.io/x",
+            "http://index.crates.io",
+            "https://index.crates.io:443",
+            "https://INDEX.crates.io",
+            "https://index.crates.io.evil.example",
+            "https://index.crates.io{a,b}",
+            "https://index.crates.io?x",
+            "https://index.crates.io#x",
+        ];
+        for bad in rejected {
+            assert!(!is_allowed_base_url(bad), "{bad:?}");
+            let args: Vec<String> = [
+                "--crate",
+                "demo",
+                "--version",
+                "1.0.0",
+                "--index-base-url",
+                bad,
+            ]
+            .map(String::from)
+            .to_vec();
+            assert_eq!(
+                parse_args(&args),
+                Err(UsageError::InvalidIndexBaseUrl),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fetch_refuses_disallowed_base_urls_without_starting_curl() {
+        assert_eq!(
+            fetch("http://127.0.0.1:8080/{a,b}", "demo").unwrap_err(),
+            FetchError::InvalidBaseUrl
+        );
+        assert_eq!(
+            fetch("file:///etc/passwd", "demo").unwrap_err(),
+            FetchError::InvalidBaseUrl
+        );
     }
 }

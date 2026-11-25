@@ -191,6 +191,30 @@ impl Drop for FakeServer {
     }
 }
 
+/// リクエストヘッダの上限（バイト）。
+const MAX_REQUEST_HEAD_BYTES: usize = 16 * 1024;
+
+/// ヘッダの終わり（`\r\n\r\n`）まで、サイズ上限つきで読む。1 回の `read` で済ませない（リクエストが
+/// 複数のパケットに分かれても取りこぼさない）。読み取りのタイムアウトは呼び出し側が設定した値のまま。
+fn read_request_head(stream: &mut TcpStream) -> std::io::Result<String> {
+    let mut head: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        if head.len() > MAX_REQUEST_HEAD_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "request head too large",
+            ));
+        }
+        let n = stream.read(&mut buf)?;
+        if n == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        head.extend_from_slice(&buf[..n]);
+    }
+    Ok(String::from_utf8_lossy(&head).into_owned())
+}
+
 fn serve(
     stream: &mut TcpStream,
     recorded: &Arc<Mutex<Option<String>>>,
@@ -199,9 +223,7 @@ fn serve(
 ) -> std::io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let mut buf = [0u8; 4096];
-    let n = stream.read(&mut buf)?;
-    let request = String::from_utf8_lossy(&buf[..n]).to_string();
+    let request = read_request_head(stream)?;
     let path = request
         .lines()
         .next()
@@ -223,12 +245,26 @@ fn http_response(status: u16, extra_headers: &[&str], body: &[u8]) -> Vec<u8> {
     out
 }
 
+/// 環境のプロキシ設定が無効な宛先（接続できないポート）を指していても、ループバックの擬似サーバーへの
+/// 接続は影響を受けない（xtask が curl に `--noproxy '*'` を付ける）ことを、全てのテストで前提にする。
+const INVALID_PROXY: &str = "http://127.0.0.1:1";
+
 fn run(args: &[&str]) -> Output {
-    Command::new(xtask_bin())
-        .args(args)
-        // ローカルの擬似サーバーへの接続がプロキシ設定に影響されないようにする。
-        .env("NO_PROXY", "*")
-        .env("no_proxy", "*")
+    let mut command = Command::new(xtask_bin());
+    command.args(args);
+    for var in [
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+    ] {
+        command.env(var, INVALID_PROXY);
+    }
+    command
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
         .output()
         .expect("xtask バイナリの起動に失敗した")
 }
@@ -651,30 +687,6 @@ fn response_cut_off_before_content_length_stops_as_curl_failure() {
     assert_no_leak(&o, &server.base_url);
 }
 
-#[test]
-fn unreachable_server_stops_as_curl_failure() {
-    if !curl_available() {
-        eprintln!("curl が利用できない環境のためスキップする");
-        return;
-    }
-    // 待ち受けのないポート（tcpmux の 1 番。通常は接続拒否 = curl の終了コード 7）へ接続する。一度閉じた動的
-    // ポートは並列の擬似サーバーに再利用され得るため使わない。
-    let base_url = "http://127.0.0.1:1".to_string();
-    let o = run_against(&base_url);
-    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
-    assert_eq!(
-        stdout(&o),
-        "release-index-check: result=ENVIRONMENT_ERROR\n"
-    );
-    assert_eq!(
-        stderr(&o),
-        format!(
-            "{STATUS_STDERR_PREFIX}failed to reach the crates.io sparse index (curl exit code 7). Check network reachability to crates.io.\n"
-        )
-    );
-    assert_no_leak(&o, &base_url);
-}
-
 // ---------------------------------------------------------------------------
 // curl の不在・代役（curl の実物を必要としない）
 // ---------------------------------------------------------------------------
@@ -785,7 +797,9 @@ fn curl_is_invoked_with_the_expected_arguments_only() {
         stdout(&o),
         "release-index-check: result=UNPUBLISHED status=200\n"
     );
-    // `-q` が先頭、`-f`・`-L` は無い。URL は `--url` の値で、末尾のスラッシュは 1 つにまとめられる。
+    // `-q` が先頭、`-f`・`-L` は無い。`--globoff`（URL のグロブを展開しない）・`--proto =http`・
+    // `--noproxy *`（ループバックはプロキシを経由しない）が渡る。URL は `--url` の値で、末尾のスラッシュは
+    // 1 つにまとめられる。
     assert_eq!(
         recorded_args(&dir.0),
         vec![
@@ -795,6 +809,11 @@ fn curl_is_invoked_with_the_expected_arguments_only() {
             "10",
             "--max-time",
             "30",
+            "--globoff",
+            "--proto",
+            "=http",
+            "--noproxy",
+            "*",
             "-w",
             "\n%{http_code}",
             "--url",
@@ -805,7 +824,49 @@ fn curl_is_invoked_with_the_expected_arguments_only() {
 
 #[cfg(unix)]
 #[test]
+fn default_base_url_uses_https_only_and_keeps_the_environment_proxy_behavior() {
+    // 既定（`--index-base-url` なし）は https だけを許し、`--noproxy` は付けない（本番のプロキシ挙動は変えない）。
+    let dir = ScratchDir::new("shim-default-url");
+    install_curl_shim(
+        &dir.0,
+        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\"}')\"",
+    );
+    let o = run_with_path(
+        &dir.0,
+        &[
+            "check-release-index",
+            "--crate",
+            CRATE,
+            "--version",
+            VERSION,
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        recorded_args(&dir.0),
+        vec![
+            "-q",
+            "-sS",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "30",
+            "--globoff",
+            "--proto",
+            "=https",
+            "-w",
+            "\n%{http_code}",
+            "--url",
+            "https://index.crates.io/le/ak/leak-crate-name",
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn curl_nonzero_exit_codes_stop_with_the_code_only() {
+    // 7 は接続拒否（待ち受けのないポート）、28 はタイムアウト、18 は途中切断（後者は擬似サーバーのテストで別に確認）。
+    // 実ポートの未使用に依存せず、curl の代役が返す終了コードで確認する。
     for code in [1, 2, 3, 6, 7, 22, 28, 35, 56, 137, 255] {
         let dir = ScratchDir::new("shim-exit");
         // 外部由来の文字列（stdout・stderr）は出力へ出さない。
@@ -1088,4 +1149,128 @@ fn write_new_executable_refuses_existing_paths_and_links() {
     }
     assert_eq!(fs::read_to_string(dir.0.join("exist")).unwrap(), "keep");
     assert!(!dir.0.join("nowhere").exists());
+}
+
+// ---------------------------------------------------------------------------
+// `--index-base-url` の検証（テスト専用の差し替え口を、既定値かループバックの擬似サーバーに限る）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn disallowed_index_base_urls_exit_two_without_connecting_or_echoing_the_value() {
+    // 宛先の候補（擬似サーバー）には、どの値でも接続されない。
+    let server = FakeServer::start(200, entry("0.9.0").as_bytes());
+    let port = server.base_url.rsplit(':').next().unwrap().to_string();
+    let host = format!("127.0.0.1:{port}");
+    let cases = vec![
+        format!("http://{host}/{{a,b}}"),
+        format!("http://{host}/[1-2]"),
+        format!("http://{host}/?x=SECRET"),
+        format!("http://{host}#SECRET"),
+        format!("http://SECRET@{host}"),
+        format!("http://{host}@SECRET.invalid"),
+        format!("http://{host}/a SECRET"),
+        format!("http://{host}/SECRET"),
+        format!("http://localhost:{port}/SECRET"),
+        format!("http://127.0.0.2:{port}/SECRET"),
+        format!("https://{host}/SECRET"),
+        "file:///etc/passwd-SECRET".to_string(),
+        format!("http://{host}:0"),
+        "http://127.0.0.1:65536/SECRET".to_string(),
+        "http://127.0.0.1:08080/SECRET".to_string(),
+        "https://index.crates.io/SECRET".to_string(),
+    ];
+    for url in &cases {
+        let o = run(&[
+            "check-release-index",
+            "--crate",
+            CRATE,
+            "--version",
+            VERSION,
+            "--index-base-url",
+            url,
+        ]);
+        assert_eq!(o.status.code(), Some(2), "{url}: {}", stderr(&o));
+        assert_eq!(stdout(&o), "", "{url}");
+        assert_eq!(
+            stderr(&o),
+            "xtask check-release-index: usage error: `--index-base-url` is not an allowed value (only the default, or a loopback test server `http://127.0.0.1:<port>`)\n",
+            "{url}"
+        );
+        // 固定文は「`http://127.0.0.1:<port>`」という説明を含むため、`assert_no_leak` の `127.0.0.1` 検査は使わず、
+        // 値（秘密の目印・ポート・擬似サーバーの URL）が出力に出ないことを見る。
+        let all = format!("{}{}", stdout(&o), stderr(&o));
+        for needle in [
+            "SECRET",
+            port.as_str(),
+            server.base_url.as_str(),
+            CRATE,
+            VERSION,
+        ] {
+            assert!(
+                !all.contains(needle),
+                "{url}: 出力に {needle:?} が含まれる: {all:?}"
+            );
+        }
+    }
+    assert_eq!(server.requested_path(), None, "擬似サーバーへ接続された");
+}
+
+#[cfg(unix)]
+#[test]
+fn disallowed_index_base_urls_never_start_curl() {
+    // 検証で拒否される値では curl（の代役）が 1 度も起動されない。
+    let dir = ScratchDir::new("shim-no-start");
+    install_curl_shim(&dir.0, "exit 0");
+    let o = run_with_path(
+        &dir.0,
+        &[
+            "check-release-index",
+            "--crate",
+            CRATE,
+            "--version",
+            VERSION,
+            "--index-base-url",
+            "http://127.0.0.1:8080/{a,b}",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    assert!(recorded_args(&dir.0).is_empty());
+}
+
+#[test]
+fn curlrc_and_proxy_environment_do_not_affect_the_loopback_query() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    // `~/.curlrc`（CURL_HOME・HOME）が無効なプロキシ・出力設定を持っていても、`-q` で読まれない。
+    // 環境のプロキシは `run` が常に無効な宛先へ向けており、ループバックは `--noproxy '*'` で経由しない。
+    let home = ScratchDir::new("curlrc-home");
+    fs::write(
+        home.0.join(".curlrc"),
+        "proxy = \"http://127.0.0.1:1\"\nsilent\noutput = \"/dev/null\"\nmax-time = 1\n",
+    )
+    .unwrap();
+    let server = FakeServer::start(200, entry("0.9.0").as_bytes());
+    let o = Command::new(xtask_bin())
+        .args([
+            "check-release-index",
+            "--crate",
+            CRATE,
+            "--version",
+            VERSION,
+            "--index-base-url",
+            &server.base_url,
+        ])
+        .env("CURL_HOME", &home.0)
+        .env("HOME", &home.0)
+        .env("ALL_PROXY", INVALID_PROXY)
+        .env("http_proxy", INVALID_PROXY)
+        .output()
+        .expect("xtask バイナリの起動に失敗した");
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
 }
