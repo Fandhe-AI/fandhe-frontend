@@ -89,10 +89,11 @@
 //! - `check-release-index --crate <NAME> --version <VER> [--index-base-url <URL>]`:
 //!   イシュー #3959。`.github/workflows/release.yml` の「crates.io 既公開バージョンの検証」
 //!   ステップが呼ぶ、公開直前の sparse index 照合（`check_release_index` モジュール）。
-//!   HTTP 404 は未公開、HTTP 200 は本文の全行を JSON として解析し（`name` がクレートと完全一致・
-//!   `vers` が SemVer 2.0）、1 行でも不正なら停止、入力版（build metadata を除く）が載っていれば
-//!   「既公開」で停止する。それ以外の status・curl 不在・curl 非 0 終了・不正な UTF-8 は
-//!   すべて `environment error: ` で停止する（終了コード 1）。引数不備は終了コード 2。
+//!   終了コード 0: HTTP 404（本文の JSON 検証はしない。本文の上限は適用する）、または HTTP 200 で
+//!   JSON 空白（空白・タブ・CR）だけの行を除く全行が JSON のエントリ（`name` がクレートと完全一致・
+//!   `vers` が SemVer 2.0）で、入力版（build metadata を除く）が載っていないとき。終了コード 1:
+//!   入力版が載っている（既公開）、または未公開と確認できない（それ以外の status・curl 不在・curl 非 0 終了・
+//!   不正な UTF-8・不正な行・有効な行が 0 件・上限超過。`environment error: ` を付ける）。引数不備は終了コード 2。
 //!   `check-version-bump` の `query_index` とは別実装（あちらは不正な行を無視する）。
 //!   結果は `release-index-check: result=<..>` の 1 行。本文・入力値は一切出力しない。
 //!   `--index-base-url` はテスト専用の差し替え口。CLI 契約の回帰テストは
@@ -307,9 +308,17 @@ fn print_usage() {
     eprintln!("      `version-bump-exempt: <crate-name>` to exempt non-breaking changes.");
     eprintln!("  check-release-index --crate <NAME> --version <VER> [--index-base-url <URL>]");
     eprintln!("      Confirm against the crates.io sparse index that <NAME> <VER> is not yet");
-    eprintln!("      published (issue #3959; used by release.yml). Every response line must be a");
-    eprintln!("      JSON entry for <NAME> with a SemVer 2.0 `vers`; anything else, or a listed");
-    eprintln!("      version, stops with exit code 1. Exit code 2 means a usage error.");
+    eprintln!("      published (issue #3959; used by release.yml). Exit code 0: HTTP 404 (the");
+    eprintln!("      body is not validated as JSON, but the response size limit still applies),");
+    eprintln!("      or HTTP 200 where every line other than blank ones (only spaces, tabs or");
+    eprintln!("      CR, which are skipped) is a JSON entry for <NAME> with a SemVer 2.0 `vers`");
+    eprintln!("      and <VER> (ignoring build metadata) is not listed. Exit code 1: <VER> is");
+    eprintln!("      already published, or the response cannot confirm it is unpublished (other");
+    eprintln!("      HTTP status, curl missing or failing, invalid UTF-8, an invalid line,");
+    eprintln!("      no entries, or a response over the size limit). Exit code 2: usage error.");
+    eprintln!("      <NAME> must be a valid crates.io name (at most 64 characters, an ASCII");
+    eprintln!("      letter first). --index-base-url is for tests only: the default or a");
+    eprintln!("      loopback server `http://127.0.0.1:<port>`.");
     eprintln!("  check-dep-versions [--fix]");
     eprintln!("      Detect workspace-internal path+version dependencies whose `version =");
     eprintln!("      \"...\"` requirement has not been kept in sync with the dependency's");

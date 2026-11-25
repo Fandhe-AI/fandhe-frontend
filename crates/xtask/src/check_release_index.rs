@@ -33,7 +33,7 @@
 //! # 出力と終了コード
 //!
 //! 0: 継続してよい（未公開または 404）。1: 既公開、または未公開と確認できない（環境エラー）。
-//! 2: 引数不備。結果は stdout の 1 行 `release-index-check: result=<..> [status=<3 桁>]`
+//! 2: 引数不備（stdout は空）。結果は stdout の 1 行 `release-index-check: result=<..> [status=<3 桁>]`
 //! （`grep '^release-index-check:'` の契約）。詳細は stderr の固定文で、環境起因のものは
 //! `environment error: ` で始まる。**本文由来の文字列・`name`/`vers` の値・curl の stderr・
 //! 引数の値・パスは一切出力しない**（出すのは 3 桁と確認済みの HTTP status・行番号・curl の
@@ -41,7 +41,8 @@
 //!
 //! # 引数と取得（単一 URL・単一応答）
 //!
-//! `--crate`（ASCII 英数字・`-`・`_`）と `--version`（厳密な SemVer 2.0.0）は検証してから使う。
+//! `--crate`（crates.io の規則: 先頭は ASCII 英字、以降は ASCII 英数字・`-`・`_`、64 文字以下。
+//! [`is_valid_crate_name`]）と `--version`（厳密な SemVer 2.0.0。build metadata 付きも可）は、照会の前に検証する。
 //! `--index-base-url` はテスト専用の差し替え口で、既定値（`https://index.crates.io`）との完全一致か、
 //! ループバックの擬似サーバー `http://127.0.0.1:<1〜65535 のポート>`（末尾の `/` は 1 つまで）だけを
 //! 受け付け、それ以外は固定文の使用法エラー（終了コード 2、値は出さない）にする（[`is_allowed_base_url`]）。
@@ -54,9 +55,9 @@
 //!
 //! - 応答本文は [`MAX_BODY_BYTES`]（16 MiB）までしか受け入れない。超える応答（Content-Length が無い・
 //!   chunked・close 終端の無限の応答を含む）は curl を kill して環境エラーで停止する。1 行は
-//!   [`MAX_LINE_BYTES`]（1 MiB）まで（空白だけの行は解析しないため行の上限は適用せず、本文の上限だけが効く）。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも
-//!   `web-sys`）なので、正しい応答が止まることはない。解析中のメモリは本文の上限と、1 行分の JSON 木
-//!   （行の上限の数十倍）で有界になる。
+//!   [`MAX_LINE_BYTES`]（1 MiB）まで（空白だけの行は解析しないため行の上限は適用せず、本文の上限だけが
+//!   効く）。実 index の最大は応答が約 4.3 MiB、1 行が約 53 KiB（どちらも `web-sys`）なので、正しい応答が
+//!   止まることはない。解析中のメモリは本文の上限と、1 行分の JSON 木（行の上限の数十倍）で有界になる。
 //! - 行の境目ちょうどで切れた HTTP 200 の応答は、短い正常な応答と区別できない。Content-Length か
 //!   チャンク転送の応答なら、curl が途中の切断を 0 以外の終了コードで報告する（本コマンドは環境エラー
 //!   として停止する）。どちらも無い応答の切断と、宣言された長さ自体が短い応答は curl でも分からず、
@@ -80,7 +81,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 /// 判定の結果（継続してよいもの、または既公開）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
+enum Outcome {
     /// HTTP 404: クレート自体が未公開。
     NotFound,
     /// HTTP 200 で全行が有効、かつ入力版は載っていない。
@@ -91,7 +92,7 @@ pub enum Outcome {
 
 /// 1 行が有効な index エントリでない理由（固定文で表示し、値は含めない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LineProblem {
+enum LineProblem {
     /// JSON として解析できない（途切れ・NaN・重複キー・不正なエスケープ・複数の値など）。
     NotJson,
     /// JSON だがオブジェクトでない。
@@ -106,7 +107,7 @@ pub enum LineProblem {
 
 /// 応答を「未公開」と判断できない理由。すべて環境エラー（終了コード 1）として扱う。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResponseError {
+enum ResponseError {
     /// 404 でも 200 でもない HTTP status。
     UnexpectedStatus(u16),
     /// 本文が UTF-8 として不正（置換せず停止する）。
@@ -156,7 +157,7 @@ impl fmt::Display for ResponseError {
 /// prerelease の識別子は空でなく ASCII 英数字と `-` のみで、数字だけの識別子は先頭ゼロ不可、
 /// build の識別子は空でなく ASCII 英数字と `-` のみ（数字だけでも先頭ゼロ可）。
 /// 数値は整数へ変換せず桁数を制限しない。
-pub fn semver_without_build(s: &str) -> Option<&str> {
+fn semver_without_build(s: &str) -> Option<&str> {
     let (main, build) = match s.split_once('+') {
         Some((main, build)) => (main, Some(build)),
         None => (s, None),
@@ -210,7 +211,7 @@ fn is_blank_line(line: &str) -> bool {
 /// 受け入れる 1 行の長さの上限（バイト）。実 index の最大は `web-sys` の約 53 KiB（2026-11 実測）で、
 /// 約 19 倍の余裕を持たせた値。巨大な 1 行の JSON 木（要素 1 つあたり本文 2 バイトに対し数十バイト）が
 /// メモリを使い切らないための安全網で、[`MAX_BODY_BYTES`] とあわせて解析時のメモリを有界にする。
-pub const MAX_LINE_BYTES: usize = 1024 * 1024;
+const MAX_LINE_BYTES: usize = 1024 * 1024;
 
 /// 1 行を検証して `vers` を返す。
 fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
@@ -236,7 +237,7 @@ fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
 ///
 /// `version` は呼び出し側が [`semver_without_build`] で検証済みであること（本関数は build metadata を
 /// 除いた文字列で比較する。不正な値を渡すと既公開の取りこぼしになるため、`run` が先に検証する）。
-pub fn judge(
+fn judge(
     body: &[u8],
     status: u16,
     crate_name: &str,
@@ -277,7 +278,7 @@ pub fn judge(
 
 /// curl による取得の失敗（すべて環境エラー。外部由来の文字列を持たない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FetchError {
+enum FetchError {
     /// `curl` が PATH に無い。
     CurlMissing,
     /// curl を起動できなかった（不在以外）。
@@ -326,7 +327,7 @@ impl fmt::Display for FetchError {
 
 /// curl の標準出力（本文 + `\n` + status）を本文と status に分ける。status はちょうど 3 桁の
 /// ASCII 数字でなければ `None`。分離は最後の `\n` で行う（本文自体は改行で終わってよい）。
-pub fn split_curl_output(stdout: &[u8]) -> Option<(&[u8], u16)> {
+fn split_curl_output(stdout: &[u8]) -> Option<(&[u8], u16)> {
     let newline = stdout.iter().rposition(|b| *b == b'\n')?;
     let (body, rest) = stdout.split_at(newline);
     let digits = &rest[1..];
@@ -343,7 +344,7 @@ pub fn split_curl_output(stdout: &[u8]) -> Option<(&[u8], u16)> {
 /// `aws-sdk-ec2` の約 1.4 MiB）で、その約 3.7 倍の余裕を持たせた値。上限は fail-closed の安全網
 /// （予期しない巨大・無限の応答でメモリを使い切らない）であり、これを超える正しい応答は環境エラーで
 /// 停止する。CLI・環境変数では変えられない（弱める経路を作らない）。
-pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// curl の出力の末尾（`\n` + 3 桁の status）のバイト数。
 const STATUS_TRAILER_BYTES: usize = 4;
@@ -397,7 +398,7 @@ fn into_body_and_status(mut stdout: Vec<u8>) -> Option<(Vec<u8>, u16)> {
 /// 出さず、読まないパイプで curl を詰まらせない）。処理時間の上限は curl の `--connect-timeout`/
 /// `--max-time` と、呼び出し元ジョブの `timeout-minutes` に依存する（xtask 自身にはデッドラインを持たない。
 /// curl が応答の途中で止まっても、`--max-time` で curl が終了すれば読み取りは EOF になる）。
-pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
+fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
     if !is_allowed_base_url(base_url) {
         return Err(FetchError::InvalidBaseUrl);
     }
@@ -466,15 +467,15 @@ pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchEr
 
 /// コマンドライン引数。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Options {
-    pub crate_name: String,
-    pub version: String,
-    pub index_base_url: String,
+struct Options {
+    crate_name: String,
+    version: String,
+    index_base_url: String,
 }
 
 /// 引数不備の理由（固定文。入力値は含めない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UsageError {
+enum UsageError {
     UnknownArgument,
     MissingValue,
     EmptyValue,
@@ -496,7 +497,7 @@ impl fmt::Display for UsageError {
             UsageError::CrateRequired => "`--crate <NAME>` is required",
             UsageError::VersionRequired => "`--version <VER>` is required",
             UsageError::InvalidCrateName => {
-                "`--crate` is not a valid crates.io crate name (ASCII letters, digits, `-` and `_`, not starting with `-`)"
+                "`--crate` is not a valid crates.io crate name (an ASCII letter first, then ASCII letters, digits, `-` or `_`; at most 64 characters)"
             }
             UsageError::InvalidVersion => "`--version` is not a valid SemVer 2.0.0 version",
             UsageError::InvalidIndexBaseUrl => {
@@ -507,14 +508,27 @@ impl fmt::Display for UsageError {
     }
 }
 
-/// crates.io のクレート名として妥当か（ASCII 英数字・`-`・`_`、非空、先頭は `-` 以外）。
-/// URL への混入とオプションの取り違えを防ぐ。
+/// crates.io が新規公開時に課すクレート名の最大長（文字数。ASCII のみ許すのでバイト数と同じ）。
+const MAX_CRATE_NAME_LEN: usize = 64;
+
+/// crates.io のクレート名の規則を満たすか。照会前に適用し、URL への混入とオプションの取り違えを防ぐ。
+///
+/// 規則は crates.io のソース（`crates/crates_io_validation` の `validate_crate_name`）に合わせる:
+/// (1) 空でない、(2) 64 文字以下、(3) 先頭は ASCII 英字（数字・`_`・`-`・非 ASCII は不可）、
+/// (4) 以降は ASCII 英数字・`-`・`_`。Cargo Book（manifest の `name`）は英数字・`-`・`_` のみで空でないこと
+/// だけを求めるが、crates.io への公開はより狭い上の規則による。これ以上の規則（予約名・Windows の
+/// 予約デバイス名など）は足さない。この規則は新規公開に対するもので、規則の導入前に公開された先頭が数字・
+/// `_` の古い名前は受け付けない（fail-closed。本コマンドの呼び出し元は `fandhe-*` の実在クレートだけ）。
 fn is_valid_crate_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('-')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    let bytes = name.as_bytes();
+    let Some((first, rest)) = bytes.split_first() else {
+        return false;
+    };
+    bytes.len() <= MAX_CRATE_NAME_LEN
+        && first.is_ascii_alphabetic()
+        && rest
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
 }
 
 /// ループバックの擬似サーバーのポート（1〜65535 の 10 進数、先頭ゼロ・符号なし）か。
@@ -531,7 +545,7 @@ fn is_valid_port(port: &str) -> bool {
 /// `http://127.0.0.1:<ポート>`（末尾の `/` は 1 つまで）だけ。パス・クエリ・フラグメント・認証情報・
 /// 空白・別のホスト（`localhost` を含む）・他のスキーム・curl の URL グロブ（`{}`・`[]`）になり得る
 /// 文字はすべて拒否する。差し替え口を、任意の宛先やファイルへ向けられる経路にしないための実装上の強制。
-pub fn is_allowed_base_url(url: &str) -> bool {
+fn is_allowed_base_url(url: &str) -> bool {
     if url == DEFAULT_INDEX_BASE_URL {
         return true;
     }
@@ -544,7 +558,7 @@ pub fn is_allowed_base_url(url: &str) -> bool {
 /// 引数を解釈する（純粋関数）。各オプションは 1 回だけ指定でき、空の値は拒否する
 /// （`--` 始まりの値も値として読み、クレート名・版としての検証で落とす）。`--version` は厳密な SemVer 2.0.0 でなければならない
 /// （ワークフローの形式検証は `01.2.3` なども通す緩い形式のため、ここで止める）。
-pub fn parse_args(args: &[String]) -> Result<Options, UsageError> {
+fn parse_args(args: &[String]) -> Result<Options, UsageError> {
     let mut crate_name: Option<String> = None;
     let mut version: Option<String> = None;
     let mut index_base_url: Option<String> = None;
@@ -1676,5 +1690,59 @@ mod tests {
             fetch("file:///etc/passwd", "demo").unwrap_err(),
             FetchError::InvalidBaseUrl
         );
+    }
+
+    /// crates.io のクレート名の規則（先頭は ASCII 英字、以降は ASCII 英数字・`-`・`_`、64 文字以下）の境界。
+    #[test]
+    fn crate_name_rules_follow_crates_io() {
+        let accepted = [
+            "a".to_string(),
+            "Z".to_string(),
+            "ab".to_string(),
+            "a-".to_string(),
+            "a_".to_string(),
+            "a1".to_string(),
+            "serde_json".to_string(),
+            "fandhe-frontend-wasm-full".to_string(),
+            "A-b_C-9".to_string(),
+            format!("a{}", "b".repeat(63)),
+        ];
+        for name in &accepted {
+            assert!(is_valid_crate_name(name), "{name}");
+        }
+        assert_eq!(accepted.last().unwrap().len(), 64);
+        let rejected = [
+            ("empty", String::new()),
+            ("65 chars", format!("a{}", "b".repeat(64))),
+            ("leading digit", "1abc".to_string()),
+            ("single digit", "1".to_string()),
+            ("leading underscore", "_abc".to_string()),
+            ("single underscore", "_".to_string()),
+            ("leading hyphen", "-abc".to_string()),
+            ("single hyphen", "-".to_string()),
+            ("non-ascii first", "\u{e9}abc".to_string()),
+            ("non-ascii inside", "ab\u{e9}c".to_string()),
+            ("full-width letter", "\u{ff41}bc".to_string()),
+            ("dot", "a.b".to_string()),
+            ("slash", "a/b".to_string()),
+            ("space", "a b".to_string()),
+            ("newline", "ab\n".to_string()),
+            ("nul", "a\0b".to_string()),
+            ("glob", "a{b,c}".to_string()),
+            // 64 文字以下でもバイト数が 65 以上になる非 ASCII は、そもそも文字種で拒否される。
+            ("multibyte 64 chars", "\u{e9}".repeat(64)),
+        ];
+        for (label, name) in rejected {
+            assert!(!is_valid_crate_name(&name), "{label}");
+            let args: Vec<String> = ["--crate", name.as_str(), "--version", "1.0.0"]
+                .map(String::from)
+                .to_vec();
+            let expected = if name.is_empty() {
+                UsageError::EmptyValue
+            } else {
+                UsageError::InvalidCrateName
+            };
+            assert_eq!(parse_args(&args), Err(expected), "{label}");
+        }
     }
 }

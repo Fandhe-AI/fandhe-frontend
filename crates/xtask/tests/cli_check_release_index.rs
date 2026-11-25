@@ -8,9 +8,10 @@
 //! 挙動（切断・リダイレクト・status）を確認する。
 //!
 //! 契約:
-//! - 終了コード 0: 継続してよい（HTTP 404、または HTTP 200 で全行が有効かつ入力版が未掲載）
+//! - 終了コード 0: 継続してよい（HTTP 404〔本文の内容は検証しない〕、または HTTP 200 で空白だけの行を除く全行が
+//!   有効かつ入力版が未掲載）
 //! - 終了コード 1: 既公開、または未公開と確認できない環境エラー（stderr は `environment error: ` で始まる）
-//! - 終了コード 2: 引数不備（stdout は空）
+//! - 終了コード 2: 引数不備（`--crate`・`--version`・`--index-base-url` の検証を含む。stdout は空）
 //! - stdout は `release-index-check: result=<NOT_FOUND|UNPUBLISHED|ALREADY_PUBLISHED|ENVIRONMENT_ERROR>`
 //!   に、status が分かるときだけ ` status=<3 桁>` を続けた 1 行
 //! - stdout・stderr に、本文・`name`/`vers` の値・入力値（クレート名・版）・curl の stderr・パスを出さない
@@ -222,7 +223,9 @@ fn serve(
     responder: Responder,
 ) -> std::io::Result<()> {
     stream.set_nonblocking(false)?;
+    // 読み書きのどちらも、相手が止まっても無期限に待たない（擬似サーバーのスレッドを取り残さない）。
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(10)))?;
     let request = read_request_head(stream)?;
     let path = request
         .lines()
@@ -309,6 +312,7 @@ const STATUS_STDERR_PREFIX: &str = "xtask check-release-index: environment error
 #[test]
 fn usage_errors_exit_two_with_empty_stdout_and_no_input_echo() {
     let secret = "SECRET-INPUT-VALUE";
+    let long_name = format!("a{}", "b".repeat(64));
     let cases: Vec<(&str, Vec<&str>)> = vec![
         ("no-args", vec![]),
         ("missing-version", vec!["--crate", "demo"]),
@@ -344,6 +348,14 @@ fn usage_errors_exit_two_with_empty_stdout_and_no_input_echo() {
                 "--index-base-url",
                 secret,
             ],
+        ),
+        (
+            "crate-name-leading-digit",
+            vec!["--crate", "1SECRET-INPUT-VALUE", "--version", "1.0.0"],
+        ),
+        (
+            "crate-name-65-chars",
+            vec!["--crate", long_name.as_str(), "--version", "1.0.0"],
         ),
         (
             "invalid-crate-name",
@@ -466,7 +478,7 @@ fn already_published_is_detected_ignoring_build_metadata() {
 }
 
 #[test]
-fn status_404_exits_zero_without_reading_the_body() {
+fn status_404_exits_zero_without_validating_the_body() {
     if !curl_available() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
@@ -699,6 +711,20 @@ fn run_with_path(dir: &Path, args: &[&str]) -> Output {
         // curl の代役が引数を記録するファイル（`install_curl_shim`）。
         .env("SHIM_ARGS_FILE", dir.join("args"))
         // 居座る代役が開いたままにする名前付きパイプ（`oversized_output_...`）。
+        .env("SHIM_FIFO", dir.join("fifo"))
+        .output()
+        .expect("xtask バイナリの起動に失敗した")
+}
+
+/// `PATH` を「`dir`（curl の代役）+ 標準のシステムディレクトリ」にして xtask を起動する。代役が `sleep` などの
+/// 外部コマンドを使えるようにする（`dir` が先頭なので、実物の curl より代役が優先される）。
+#[cfg(unix)]
+fn run_with_shim_and_system_path(dir: &Path, args: &[&str]) -> Output {
+    let path = format!("{}:/usr/bin:/bin", dir.display());
+    Command::new(xtask_bin())
+        .args(args)
+        .env("PATH", path)
+        .env("SHIM_ARGS_FILE", dir.join("args"))
         .env("SHIM_FIFO", dir.join("fifo"))
         .output()
         .expect("xtask バイナリの起動に失敗した")
@@ -1077,13 +1103,21 @@ fn endless_responses_stop_with_a_fixed_error_and_leave_no_curl_behind() {
     }
 }
 
+/// 居座る curl の代役が自分で終わるまでの秒数。xtask が kill せずに待つ退行をすると、この秒数だけ待たされて
+/// 経過時間の assert で失敗する（無期限には待たない）。
+#[cfg(unix)]
+const STAND_IN_LIFETIME_SECS: u64 = 20;
+
 #[cfg(unix)]
 #[test]
 fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
-    // curl の代役が上限を超える出力を出して終わらずに居座っても、xtask は curl を kill して回収し、
-    // 固定の環境エラーで終わる。回収の確認は PID（再利用され得る）ではなく名前付きパイプで行う: 代役は
-    // 起動直後にパイプを書き込み側で開いて居座る。パイプの書き込み側は代役のプロセスだけが持つため、
-    // テスト側の読み手が EOF を受け取れるのは代役が終了した（回収された）ときに限る。
+    // curl の代役が上限を超える出力を出して居座っても、xtask は curl を kill して回収し、固定の環境エラーで
+    // 終わる。代役は有限の時間（`STAND_IN_LIFETIME_SECS` 秒）で自分でも終わるため、xtask が kill しない・待ち続ける
+    // 退行をしても、テストは無期限に待たず期限内に assert で失敗し、プロセスも残らない。
+    // 回収の確認は PID（再利用され得る）ではなく名前付きパイプで行う: 代役は起動直後にパイプを書き込み側で開いて
+    // 居座る。書き込み側は代役のプロセスだけが持つため、テスト側の読み手が EOF を受け取れるのは代役が終了した
+    // （回収された）ときに限る。`exec sleep` で代役のシェルを sleep に置き換えるので、kill の対象と fd の持ち主が
+    // 同じプロセスになり、孫プロセスが fd を握り続けない。
     let dir = ScratchDir::new("shim-endless");
     let fifo = dir.0.join("fifo");
     let made = Command::new("mkfifo")
@@ -1101,23 +1135,25 @@ fn oversized_output_from_a_curl_stand_in_stops_and_the_child_is_reaped() {
     });
     // 出力は上限ちょうどを 1 バイト超える量（16 MiB + 4 + 1 = 16777221 バイト）で止め、以降は書かずに居座る
     // （書き続けると読み手が閉じたパイプで SIGPIPE になり、kill しなくても終わってしまう）。
-    // PATH は代役のディレクトリだけなので、外部コマンドを使わずシェルの組み込みだけで書く。
     install_curl_shim(
         &dir.0,
-        "exec 3> \"${SHIM_FIFO}\"; i=0; while [ $i -lt 16777 ]; do printf '%01000d' 0; i=$((i+1)); done; printf '%0221d' 0; while :; do :; done",
+        &format!(
+            "exec 3> \"${{SHIM_FIFO}}\"; i=0; while [ $i -lt 16777 ]; do printf '%01000d' 0; i=$((i+1)); done; printf '%0221d' 0; exec sleep {STAND_IN_LIFETIME_SECS}"
+        ),
     );
     let started = Instant::now();
-    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    let o = run_with_shim_and_system_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    let elapsed = started.elapsed();
     assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
     assert_eq!(stderr(&o), TOO_LARGE_STDERR);
+    // 代役の寿命（20 秒）より十分に短い時間で戻る（待ち続ける退行を検出する）。
     assert!(
-        started.elapsed() < Duration::from_secs(60),
-        "{:?}",
-        started.elapsed()
+        elapsed < Duration::from_secs(STAND_IN_LIFETIME_SECS / 2),
+        "xtask が curl の代役の終了を待った: {elapsed:?}"
     );
     // xtask が戻った時点で代役は回収済みのはずで、EOF はすぐ届く（居座っていればここで待ちきれず失敗する）。
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(10)),
+        rx.recv_timeout(Duration::from_secs(STAND_IN_LIFETIME_SECS / 2)),
         Ok(true),
         "curl の代役のプロセスが残っている"
     );

@@ -83,7 +83,12 @@ fn non_utf8_argv0_is_accepted() {
         stderr.contains("unknown subcommand `no-such-subcommand`"),
         "{stderr}"
     );
-    for needle in ["valid UTF-8", "panicked", "SECRET", "\u{fffd}"] {
+    for needle in [
+        "command-line arguments must be valid UTF-8",
+        "panicked",
+        "SECRET",
+        "\u{fffd}",
+    ] {
         assert!(!stderr.contains(needle), "{stderr}");
     }
     // 実際に処理が進む例: 引数不備の check-release-index は固定の使用法エラー（終了コード 2）。
