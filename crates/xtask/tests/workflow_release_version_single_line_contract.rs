@@ -22,12 +22,13 @@
 //! 渡す実行テストと、(b) `grep` を終了コード 2・3・137 で返すシェル関数の代役に差し替える実行テストで
 //! 環境エラーの停止（終了コード 1・標準出力が終了コード入りの固定文と完全一致・継続しない）を確認する
 //! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。
-//! 入力版が無いまま続く最後の分岐（#3959）は、本文を 1 行ずつ JSON として解析し（`jq`）、トップレベルの
-//! 文字列 `vers` が 1 件も取れない 2xx 応答（空・空行のみ・エラーページ・途切れた行・`vers` が文字列でない形・
-//! 入れ子のみ・配列）、または解析した一覧に入力版が載っている応答（固定文字列の `grep` が書式の違いで
-//! 取りこぼした場合）を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・
-//! 継続しないで確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。解析できる版があり入力版が
-//! 無い本文は、ごみ行・非オブジェクトの JSON・途切れた末尾行・末尾改行なし・CRLF が混じっても継続する。
+//! 入力版が無いまま続く最後の分岐（#3959）は、本文の空白だけの行を除く全行を 1 行ずつ JSON として解析し（`jq`）、
+//! 各行のトップレベルの空でない文字列 `vers` を 1 件ずつ集める。版が 0 件（空・空行のみ・エラーページ等）、
+//! 版を取れない行が 1 件でもある（途切れた末尾行・ごみ行・非オブジェクトの JSON・`vers` が無い・空・文字列でない・
+//! 入れ子のみ・NUL を含む行。有効な行が混じっていても）、または一覧に入力版がある（固定文字列の `grep` が書式の
+//! 違いで取りこぼした場合）の 2xx 応答を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と
+//! 完全一致・stderr 空・継続しないで確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。
+//! 全行が有効な版の行で入力版が無い本文は、末尾改行なし・CRLF・途中や末尾の空行・空白だけの行・複数行でも継続する。
 //! `jq` を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
 //! `-F` を外す・終了コードを無視する・各分岐や jq の各要素を消す等の変異は、拒否理由（外れたケース名と
 //! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐は `RELEASE_VERSION` を含まない行
@@ -139,7 +140,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 15] = [
 
 /// 既公開版の照合の最後の分岐（版の一覧を JSON として解析する jq。trim 済み、#3959）。
 /// 行リストと、分岐の変異テスト（条件部の抜き出し）が共有する唯一の定義。
-const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(fromjson? | objects | .vers | strings) | length > 0 and all(.[]; . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
+const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map([fromjson? | objects | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。
 const GUARD_HEAD: &str = r##"      - name: "guard: 入力バージョン形式の検証"
@@ -1262,59 +1263,93 @@ const UNCONFIRMED_HTTP_STATUS: &str = "200";
 /// 期待値の唯一の定義で、全ての停止ケースと jq の失敗を代役にしたケースが共有する。
 fn unconfirmed_stdout() -> String {
     format!(
-        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no parseable version entries, or the version is already listed.\n"
+        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no version entries, an unparseable line, or the version is already listed.\n"
     )
 }
 
 /// 最後の分岐で停止を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。
 /// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある。
-/// - 解析できる版が 0 件になる形: 空・空行のみ（パターンを空文字へ緩める変異）、エラーページ、`vers` の値が
-///   文字列でない形・null（`strings` を外す変異）、平文の語（`vers` へ緩める変異）、途切れた行（断片一致の
-///   `grep` へ戻す変異）、入れ子のみ・配列（トップレベルの文字列 `vers` だけを数えることの確認）。
-/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式（`all(...)` を外す変異）。
-const UNCONFIRMED_CASES: [(&str, &str); 11] = [
-    ("empty-body", ""),
-    ("blank-lines-only", "\n\n"),
-    (
-        "html-error-page",
-        "<html><body><h1>502 Bad Gateway</h1></body></html>\n",
-    ),
-    (
-        "vers-value-not-string",
-        "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n",
-    ),
-    ("plain-vers-word", "versions are temporarily unavailable\n"),
-    ("truncated-fragment", "{\"vers\":\"0.9.0"),
-    ("nested-vers-only", "{\"x\":{\"vers\":\"0.9.0\"}}\n"),
-    ("array-not-object", "[\"vers\",\"0.9.0\"]\n"),
-    ("vers-null", "{\"name\":\"demo-crate\",\"vers\":null}\n"),
-    (
-        "listed-with-space-after-colon",
-        "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
-    ),
-    (
-        "listed-with-unicode-escape",
-        "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
-    ),
-];
+/// - 版が 0 件になる形: 空・空行のみ（`length > 0` を外す変異）、エラーページ（`. != null` を外す変異）、
+///   `vers` の値が文字列でない形・null（`strings` を外す変異）、平文の語、途切れた行（断片一致の `grep` へ戻す変異）、
+///   入れ子のみ・配列（トップレベルの文字列 `vers` だけを数えることの確認）。
+/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式（入力版との照合を外す変異）。
+/// - 有効な行が混じっていても停止する形（途切れた末尾行を最初に置く。収集を `map(fromjson? | ...)` へ戻す・
+///   `all` を `any` にする変異を拒否する）: 途切れた末尾行（切れた位置が入力版の途中）、ごみ行、非オブジェクトの
+///   JSON、`vers` の無い行、`vers` が空文字の行、NUL を含む行。
+fn unconfirmed_cases() -> Vec<(&'static str, String)> {
+    let valid = index_body(&["0.9.0", "0.8.0"]);
+    let fixed: [(&'static str, &str); 11] = [
+        ("empty-body", ""),
+        ("blank-lines-only", "\n\n"),
+        (
+            "html-error-page",
+            "<html><body><h1>502 Bad Gateway</h1></body></html>\n",
+        ),
+        (
+            "vers-value-not-string",
+            "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n",
+        ),
+        ("plain-vers-word", "versions are temporarily unavailable\n"),
+        ("truncated-fragment", "{\"vers\":\"0.9.0"),
+        ("nested-vers-only", "{\"x\":{\"vers\":\"0.9.0\"}}\n"),
+        ("array-not-object", "[\"vers\",\"0.9.0\"]\n"),
+        ("vers-null", "{\"name\":\"demo-crate\",\"vers\":null}\n"),
+        (
+            "listed-with-space-after-colon",
+            "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
+        ),
+        (
+            "listed-with-unicode-escape",
+            "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
+        ),
+    ];
+    let mut cases: Vec<(&'static str, String)> = fixed
+        .into_iter()
+        .map(|(name, body)| (name, body.to_string()))
+        .collect();
+    cases.extend([
+        (
+            "valid-plus-truncated-tail",
+            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1.0."),
+        ),
+        ("valid-plus-garbage", format!("{valid}not json\n")),
+        ("garbage-then-valid", format!("not json\n{valid}")),
+        ("valid-plus-non-object-json", format!("{valid}[1]\n")),
+        (
+            "valid-plus-line-without-vers",
+            format!("{valid}{{\"name\":\"demo-crate\"}}\n"),
+        ),
+        (
+            "valid-plus-empty-vers",
+            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"\"}}\n"),
+        ),
+        (
+            "valid-plus-nul-line",
+            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"\0}}\n"),
+        ),
+    ]);
+    cases
+}
 
-/// 最後の分岐で継続を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。解析できる版が 1 件以上あり、
-/// 入力版が載っていない本文は、ごみ行・JSON として有効な非オブジェクトの行・途切れた末尾行・
-/// 末尾の改行なし・CRLF が混じっても継続する（`fromjson?` と `objects` を外す変異を拒否する）。
+/// 最後の分岐で継続を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。空白だけの行を除く全行が
+/// 有効な版の行で、入力版が載っていない本文は、末尾の改行なし・CRLF・途中や末尾の空行・空白だけの行・
+/// 複数の有効行でも継続する（空白だけの行の除外を外す変異を拒否する）。
 fn continuing_cases() -> Vec<(&'static str, String)> {
     let valid = index_body(&["0.9.0", "0.8.0"]);
     vec![
-        ("valid-plus-garbage", format!("not json\n{valid}")),
-        (
-            "valid-plus-non-object-json",
-            format!("[1]\n\"x\"\nnull\n42\n{valid}"),
-        ),
-        ("valid-plus-truncated-tail", format!("{valid}{{\"vers\":")),
         (
             "no-trailing-newline",
             valid.trim_end_matches('\n').to_string(),
         ),
         ("crlf", valid.replace('\n', "\r\n")),
+        (
+            "blank-and-space-only-lines",
+            format!("\n  \n{valid}\t\n\n{valid}   \n\n"),
+        ),
+        (
+            "many-valid-lines",
+            index_body(&["0.1.0", "0.2.0", "0.9.0", "1.0.1", "1.1.0"]),
+        ),
     ]
 }
 
@@ -1333,8 +1368,8 @@ const SHIMMED_JQ_EXITS: [i32; 4] = [2, 5, 127, 137];
 /// あわせて継続ケースが継続すること（誤停止）と、jq の失敗でも停止することを確認する。
 /// jq を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
 fn check_unconfirmed_responses_stop(block: &str) -> Result<(), String> {
-    for (name, body) in UNCONFIRMED_CASES {
-        let (code, stdout, stderr) = run_with_body(block, "", body, "1.0.0")?;
+    for (name, body) in unconfirmed_cases() {
+        let (code, stdout, stderr) = run_with_body(block, "", &body, "1.0.0")?;
         check_unconfirmed_stop_result(name, code, &stdout, &stderr)?;
     }
     for exit in SHIMMED_JQ_EXITS {
@@ -1348,7 +1383,7 @@ fn check_unconfirmed_responses_stop(block: &str) -> Result<(), String> {
         let out = format!("{stdout}{stderr}");
         if code != 0 || out != continue_stdout("1.0.0") {
             return Err(format!(
-                "[{name}] 解析できる版があり入力版が無い本文を誤って停止した（誤停止）: code={code} out={out:?}"
+                "[{name}] 全行が有効な版の行で入力版が無い本文を誤って停止した（誤停止）: code={code} out={out:?}"
             ));
         }
     }
@@ -1712,7 +1747,7 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
         // `all(...)` を外す: 書式違いで載っている入力版を見逃して継続する。
         (
             "drop-listed-version-check",
-            replace_nth(&block, " and all(.[]; . != $version)", "", 0),
+            replace_nth(&block, " and . != $version", "", 0),
             "listed-with-space-after-colon",
             "誤継続",
             Some(R_VERSION),
@@ -1751,6 +1786,52 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
             "誤継続",
             Some(R_VERSION),
         ),
+        // `. != null` を外す: 版を取れない行（null）が許容され、解析できない行だけの本文が継続する。
+        (
+            "drop-null-check",
+            replace_nth(&block, ". != null and ", "", 0),
+            "html-error-page",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // `all` を `any` に変える: 有効な行が 1 件でもあれば、途切れた末尾行などの無効な行が見逃される。
+        (
+            "all-to-any",
+            replace_nth(&block, "all(", "any(", 0),
+            "valid-plus-truncated-tail",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // 空白だけの行の除外を外す: 末尾の改行で生じる空要素が null になり、正常な本文が停止する。
+        (
+            "drop-blank-line-filter",
+            replace_nth(&block, "map(select(test(\"[^[:space:]]\"))) | ", "", 0),
+            "dot-is-not-wildcard",
+            "誤停止",
+            Some(R_VERSION),
+        ),
+        // 行ごとの収集（`[...][0]`）をやめて元の `map(fromjson? | ...)` へ戻す: 解析できない行が捨てられ、
+        // 有効な行が 1 件でもあれば途切れた末尾行が見逃される。
+        (
+            "revert-to-lenient-collection",
+            replace_nth(
+                &block,
+                "map([fromjson? | objects | .vers | strings | select(. != \"\")][0])",
+                "map(fromjson? | objects | .vers | strings)",
+                0,
+            ),
+            "valid-plus-truncated-tail",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // 空文字の `vers` の除外を外す: 空の版が有効な版として数えられる。
+        (
+            "drop-empty-vers-filter",
+            replace_nth(&block, " | select(. != \"\")", "", 0),
+            "valid-plus-empty-vers",
+            "誤継続",
+            Some(R_VERSION),
+        ),
         // `strings` を外す: `vers` が文字列でない形・null が版として数えられて継続する。
         (
             "drop-strings-filter",
@@ -1759,13 +1840,13 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
             "誤継続",
             Some(R_VERSION),
         ),
-        // `fromjson?` の `?` を外す: 解析できない行（末尾の改行で生じる空要素 `""` を含む）で jq が実行時
-        // エラーになり、最初の継続ケース（PUBLISHED_CHECK_CASES）から誤停止する。
+        // `fromjson?` の `?` を外す: 解析できない行で jq が実行時エラー（stderr 出力）になる。停止ケースでは
+        // stderr が空でなくなり、最初のエラーページで落ちる。
         (
             "drop-fromjson-question-mark",
             replace_nth(&block, "fromjson? ", "fromjson ", 0),
-            "dot-is-not-wildcard",
-            "誤停止",
+            "html-error-page",
+            "メッセージ不一致",
             Some(R_VERSION),
         ),
         // `objects` を外す: 有効な JSON の非オブジェクト行で jq が実行時エラー（stderr 出力）になる。
