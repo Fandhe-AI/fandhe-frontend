@@ -25,7 +25,10 @@
 //!   - `vers` が文字列で、SemVer 2.0.0 の文法に合う（[`semver_without_build`]）。
 //!   - cargo の registry index 形式の必須項目が揃う: `deps`（配列。各要素は `name`・`req` が文字列、
 //!     `features` が文字列の配列、`optional`・`default_features` が真偽値、`target`・`kind` は存在すれば文字列か null）・
-//!     `cksum`（64 桁の 16 進数の文字列）・`features`（値が文字列の配列のオブジェクト）・`yanked`（真偽値）。任意項目（`links`・`v`・`features2`・`rust_version` など）と
+//!     `cksum`（64 桁の 16 進数の文字列）・`features`（値が文字列の配列のオブジェクト）・`yanked`（真偽値）。
+//!     任意項目は省略可で、存在すれば cargo が受理する型であること（行: `links`・`rust_version`・`pubtime` は文字列か null、
+//!     `v` は `u32` の範囲の整数か null、`features2` は値が文字列の配列のオブジェクトか null。`deps` の要素: `registry`・`package`・
+//!     `bindep_target` は文字列か null、`public` は真偽値か null、`artifact` は文字列の配列か null、`lib` は真偽値）。
 //!     未知の項目は検証せず拒否もしない（[`has_required_index_fields`]）。
 //!
 //!   有効な行が 1 行も無い応答（空・空行のみ）も停止する。
@@ -152,7 +155,7 @@ impl fmt::Display for ResponseError {
                     }
                     LineProblem::BadVersion => "does not have a valid SemVer 2.0 `vers`",
                     LineProblem::BadRequiredField => {
-                        "does not have valid `deps`, `cksum`, `features` and `yanked` fields"
+                        "does not have valid index fields (`deps`, `cksum`, `features`, `yanked` and the optional fields)"
                     }
                     LineProblem::TooLong => "is longer than the supported line length",
                 };
@@ -235,7 +238,8 @@ const MAX_LINE_BYTES: usize = 1024 * 1024;
 /// `cksum`（64 桁の 16 進数の文字列。大文字小文字は仕様に明記がないため寛容に受理する）・
 /// `features`（文字列の配列を値に持つオブジェクト）・`yanked`（真偽値）が揃っているか。
 /// `name`・`vers` は呼び出し側が先に検証する。`deps` の各要素は [`is_valid_index_dep`] で検証する。
-/// 任意項目（`links`・`v`・`features2`・`rust_version` など）と未知の項目は見ない。
+/// 任意項目（`links`・`v`・`features2`・`rust_version`・`pubtime`）は省略を許し、存在すれば
+/// [`has_valid_optional_index_fields`] で cargo が受理する型かを検証する。未知の項目は見ない。
 fn has_required_index_fields(value: &Json) -> bool {
     let deps_ok = match value.get("deps") {
         Some(Json::Array(deps)) => deps.iter().all(is_valid_index_dep),
@@ -250,7 +254,43 @@ fn has_required_index_fields(value: &Json) -> bool {
         _ => false,
     };
     let yanked_ok = matches!(value.get("yanked"), Some(Json::Bool(_)));
-    deps_ok && cksum_ok && features_ok && yanked_ok
+    deps_ok && cksum_ok && features_ok && yanked_ok && has_valid_optional_index_fields(value)
+}
+
+/// 行直下の既知の任意項目が、省略されているか cargo の受理する型であるか。
+///
+/// 根拠は cargo の `cargo-util-schemas` の `IndexPackage`（いずれも `Option<_>` で、JSON の null と省略を
+/// 許し、型違いは行全体の読み込み失敗になる）: `links` は文字列、`rust_version` は文字列（cargo は
+/// さらに版として解釈するが、ここでは型だけを見る）、`pubtime` は文字列（cargo は日時として解釈するが
+/// 同様に型だけを見る）、`v` は `u32`、`features2` は文字列の配列を値に持つオブジェクト。
+/// 未知の項目は将来の追加で誤停止しないよう見ない。
+fn has_valid_optional_index_fields(value: &Json) -> bool {
+    let nullable_string = |key: &str| {
+        matches!(
+            value.get(key),
+            None | Some(Json::Null) | Some(Json::String(_))
+        )
+    };
+    let v_ok = match value.get("v") {
+        None | Some(Json::Null) => true,
+        Some(Json::Number(n)) => is_u32(*n),
+        _ => false,
+    };
+    let features2_ok = match value.get("features2") {
+        None | Some(Json::Null) => true,
+        Some(Json::Object(map)) => map.iter().all(|(_, v)| is_string_array(v)),
+        _ => false,
+    };
+    nullable_string("links")
+        && nullable_string("rust_version")
+        && nullable_string("pubtime")
+        && v_ok
+        && features2_ok
+}
+
+/// JSON の数値（f64 表現）が `u32` として読める値か。有限・非負・小数部なし・`u32::MAX` 以下。
+fn is_u32(n: f64) -> bool {
+    n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX)
 }
 
 /// 文字列だけの配列か。
@@ -261,8 +301,10 @@ fn is_string_array(value: &Json) -> bool {
 /// `deps` の 1 要素（依存 1 件）が Cargo Book の形か。`name`・`req`（文字列）、`features`（文字列の配列）、
 /// `optional`・`default_features`（真偽値）は必須。`target`・`kind` は、Cargo Book が「`kind` は必須だが
 /// 持たない古い項目が少数ある」「`target` は null があり得る」とし、cargo 自身も省略を許す（`Option`）ため、
-/// 存在すれば文字列または null であることだけを検証する（寛容な側）。`registry`・`package`・`public` などの
-/// 任意項目と未知の項目は検証も拒否もしない。
+/// 存在すれば文字列または null であることだけを検証する（寛容な側）。`registry`・`package`・
+/// `bindep_target` は文字列または null、`public` は真偽値または null、`artifact` は文字列の配列または null、
+/// `lib` は真偽値（cargo の `RegistryDependency` が `Option<_>` / `#[serde(default)] bool` で受けるため、
+/// 省略可で、型違いは cargo が読めない）。未知の項目は検証も拒否もしない。
 fn is_valid_index_dep(dep: &Json) -> bool {
     if !matches!(dep, Json::Object(_)) {
         return false;
@@ -282,6 +324,18 @@ fn is_valid_index_dep(dep: &Json) -> bool {
         && bool_ok("default_features")
         && nullable_string_ok("target")
         && nullable_string_ok("kind")
+        && nullable_string_ok("registry")
+        && nullable_string_ok("package")
+        && nullable_string_ok("bindep_target")
+        && matches!(
+            dep.get("public"),
+            None | Some(Json::Null) | Some(Json::Bool(_))
+        )
+        && matches!(dep.get("lib"), None | Some(Json::Bool(_)))
+        && match dep.get("artifact") {
+            None | Some(Json::Null) => true,
+            Some(other) => is_string_array(other),
+        }
 }
 
 /// 1 行を検証して `vers` を返す。
@@ -984,6 +1038,98 @@ mod tests {
             assert_eq!(
                 judge_str(&text, 200, "1.0.0"),
                 Err(ResponseError::InvalidLine { line, problem }),
+                "[{name}]"
+            );
+        }
+    }
+
+    /// 任意項目は省略・null・正しい型を受理し、型違いは環境エラーにする。未知の項目は受理する。
+    /// 型は cargo の `IndexPackage` / `RegistryDependency` に合わせる。
+    #[test]
+    fn optional_fields_are_type_checked_like_cargo() {
+        let valid = body(&["0.9.0"]);
+        let h64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let row = |extra: &str| {
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[],\"cksum\":\"{h64}\",\"features\":{{}},\"yanked\":false{extra}}}\n"
+            )
+        };
+        let dep_row = |extra: &str| {
+            let dep = format!(
+                "{{\"name\":\"serde\",\"req\":\"^1\",\"features\":[],\"optional\":false,\"default_features\":true{extra}}}"
+            );
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[{dep}],\"cksum\":\"{h64}\",\"features\":{{}},\"yanked\":false}}\n"
+            )
+        };
+        let accepted: Vec<(&str, String)> = vec![
+            ("none", row("")),
+            ("links-str", row(",\"links\":\"z\"")),
+            ("links-null", row(",\"links\":null")),
+            ("v-1", row(",\"v\":1")),
+            ("v-2-float-form", row(",\"v\":2.0")),
+            ("v-0", row(",\"v\":0")),
+            ("v-u32-max", row(",\"v\":4294967295")),
+            ("v-null", row(",\"v\":null")),
+            ("features2-obj", row(",\"features2\":{\"a\":[\"dep:b\"]}")),
+            ("features2-null", row(",\"features2\":null")),
+            ("rust-version-str", row(",\"rust_version\":\"1.70\"")),
+            ("rust-version-null", row(",\"rust_version\":null")),
+            ("pubtime-str", row(",\"pubtime\":\"2025-11-12T19:30:12Z\"")),
+            ("pubtime-null", row(",\"pubtime\":null")),
+            ("unknown-fields", row(",\"future\":[1,{},null],\"v\":2")),
+            ("registry-str", dep_row(",\"registry\":\"r\"")),
+            ("registry-null", dep_row(",\"registry\":null")),
+            ("package-str", dep_row(",\"package\":\"p\"")),
+            ("package-null", dep_row(",\"package\":null")),
+            ("public-true", dep_row(",\"public\":true")),
+            ("public-null", dep_row(",\"public\":null")),
+            ("artifact-arr", dep_row(",\"artifact\":[\"bin\"]")),
+            ("artifact-null", dep_row(",\"artifact\":null")),
+            ("bindep-target-str", dep_row(",\"bindep_target\":\"t\"")),
+            ("lib-bool", dep_row(",\"lib\":true")),
+            ("dep-unknown", dep_row(",\"future\":1")),
+        ];
+        for (name, text) in &accepted {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "[{name}]"
+            );
+        }
+        let rejected: Vec<(&str, String)> = vec![
+            ("links-number", row(",\"links\":1")),
+            ("links-array", row(",\"links\":[]")),
+            ("v-string", row(",\"v\":\"2\"")),
+            ("v-fraction", row(",\"v\":1.5")),
+            ("v-negative", row(",\"v\":-1")),
+            ("v-over-u32", row(",\"v\":4294967296")),
+            ("v-huge", row(",\"v\":1e400")),
+            ("v-bool", row(",\"v\":true")),
+            ("features2-array", row(",\"features2\":[]")),
+            (
+                "features2-string-value",
+                row(",\"features2\":{\"a\":\"b\"}"),
+            ),
+            ("features2-bad-item", row(",\"features2\":{\"a\":[1]}")),
+            ("rust-version-number", row(",\"rust_version\":1.7")),
+            ("pubtime-number", row(",\"pubtime\":1")),
+            ("registry-number", dep_row(",\"registry\":1")),
+            ("package-bool", dep_row(",\"package\":false")),
+            ("public-string", dep_row(",\"public\":\"true\"")),
+            ("artifact-string", dep_row(",\"artifact\":\"bin\"")),
+            ("artifact-bad-item", dep_row(",\"artifact\":[1]")),
+            ("bindep-target-number", dep_row(",\"bindep_target\":1")),
+            ("lib-null", dep_row(",\"lib\":null")),
+            ("lib-string", dep_row(",\"lib\":\"x\"")),
+        ];
+        for (name, text) in &rejected {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 2,
+                    problem: LineProblem::BadRequiredField
+                }),
                 "[{name}]"
             );
         }
