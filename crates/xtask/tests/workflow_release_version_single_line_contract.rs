@@ -1176,6 +1176,13 @@ const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 13] = [
     ),
 ];
 
+/// 入力版 `version` が未公開のときの、継続時の標準出力の全文（期待値の唯一の定義）。
+fn continue_stdout(version: &str) -> String {
+    format!(
+        "crate 'demo-crate' has published versions, but '{version}' is not among them; continuing.\nCONTINUED\n"
+    )
+}
+
 /// 環境エラー停止のケース名（拒否理由の先頭に `[名前]` として出る）。
 const ENV_ERROR_CASE: &str = "unreadable-index-file";
 /// grep が終了コード `exit` で失敗したときの、環境エラー停止時の標準出力の全文。
@@ -1296,8 +1303,7 @@ fn check_empty_index_responses_stop(block: &str) -> Result<(), String> {
     let mixed = format!("not json\n{}", index_body(&["0.9.0"]));
     let (code, stdout, stderr) = run_with_body(block, "", &mixed, "1.0.0")?;
     let out = format!("{stdout}{stderr}");
-    let go_msg = "crate 'demo-crate' has published versions, but '1.0.0' is not among them; continuing.\nCONTINUED\n";
-    if code != 0 || out != go_msg {
+    if code != 0 || out != continue_stdout("1.0.0") {
         return Err(format!(
             "[mixed-garbage-and-version-line] 版の行を含む本文を誤って停止した（誤停止）: code={code} out={out:?}"
         ));
@@ -1331,16 +1337,13 @@ fn check_published_behavior(block: &str) -> Result<(), String> {
         let stop_msg = format!(
             "::error::version already published: demo-crate {version} already exists on crates.io.\n"
         );
-        let go_msg = format!(
-            "crate 'demo-crate' has published versions, but '{version}' is not among them; continuing.\n"
-        );
         if stops {
             if code != 1 || out != stop_msg {
                 return Err(format!(
                     "[{name}] 公開済みの版なのに停止しない（誤継続）: code={code} out={out:?}"
                 ));
             }
-        } else if code != 0 || out != format!("{go_msg}CONTINUED\n") {
+        } else if code != 0 || out != continue_stdout(version) {
             return Err(format!(
                 "[{name}] 公開済みでない版を誤って停止した（誤停止）: code={code} out={out:?}"
             ));
@@ -1704,23 +1707,6 @@ fn mutation_empty_index_branch_deviations_are_rejected() {
         let full = src.replacen(&block, &mutated, 1);
         assert_ne!(full, src, "{name}");
         assert!(check_contract(&full).is_ok(), "{name}: 行リストは通る");
-    }
-}
-
-#[test]
-fn current_empty_index_branch_stops_even_if_second_grep_fails_with_2_or_137() {
-    // 現行の実装は、2 回目の grep が 2・3・137 で失敗しても継続せず、固定文で停止する。
-    // `check_empty_index_responses_stop` の代役ケース（second-grep-exit-N）が担保するのと同じ確認を、
-    // 失敗の経路が分かるよう単独で行う（stdout は固定文と完全一致、stderr は空）。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    for exit in SHIMMED_GREP_EXITS {
-        let prelude = second_grep_failure_prelude(exit);
-        let (code, stdout, stderr) =
-            run_with_body(&block, &prelude, &index_body(&["0.9.0"]), "1.0.0")
-                .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(code, 1, "{exit}");
-        assert_eq!(stdout, empty_index_error_stdout(), "{exit}");
-        assert!(stderr.is_empty(), "{exit}: {stderr:?}");
     }
 }
 
