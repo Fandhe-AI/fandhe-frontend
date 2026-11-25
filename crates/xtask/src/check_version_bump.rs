@@ -270,8 +270,8 @@ fn curl_available() -> bool {
 }
 
 /// crates.io sparse index の規約に従い、クレート名からインデックスパスを
-/// 算出する（`check_release_index`〔release.yml の既公開バージョン検証〕も本関数を
-/// 共有する。ユニットテストで固定する）。
+/// 算出する（`.github/workflows/release.yml` の既公開バージョン検証ステップと
+/// 同一規約。本モジュールへ移植し、ユニットテストで固定する）。
 ///
 /// - 1〜2 文字: `<len>/<name>`
 /// - 3 文字: `3/<先頭1文字>/<name>`
@@ -293,9 +293,7 @@ pub fn index_path(name: &str) -> String {
 /// crates.io sparse index の応答本文（改行区切り JSON、各行が 1 バージョンに
 /// 対応）から `vers` フィールドの値を抽出する。パース不能な行は無視する
 /// （sparse index はレジストリ側が生成する信頼済みだが外部由来の入力であり、
-/// `json::parse` は panic しない設計、`json.rs` 参照）。解析は寛容モードの `json::parse`
-/// （厳密化前と同じ受理範囲）で行う。厳密な `json::parse_strict` に替えると、先頭ゼロの数値などを
-/// 含む行が一覧から消えて version-bump-guard の判定が変わるため替えない。
+/// `json::parse` は panic しない設計、`json.rs` 参照）。
 pub fn extract_versions(body: &str) -> Vec<String> {
     let mut versions = Vec::new();
     for line in body.lines() {
@@ -318,13 +316,9 @@ pub fn extract_versions(body: &str) -> Vec<String> {
 /// curl 不在・curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP
 /// status（200 系・404 以外）はすべて
 /// [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す
-/// （まず curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
+/// （`release.yml` の既公開バージョン検証ステップと同じ判定順序: まず
+/// curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
 /// curl 自体の終了コードを取り違えない）。
-///
-/// 本関数は応答を `from_utf8_lossy` で読み、2xx 全般を受理し、解析できない行を
-/// 無視する（[`extract_versions`]。解析は寛容モードの `json::parse`）。`release.yml` の既公開バージョン検証は公開直前の
-/// 最終確認のため、より厳しい別実装 `check_release_index` を使う（本関数は共有しない。
-/// 厳しくすると version-bump-guard と patch-template-smoke の挙動が変わるため）。
 ///
 /// レスポンス本文と HTTP status を単一の curl 呼び出しで取得するため、
 /// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを
@@ -515,17 +509,6 @@ mod tests {
     #[test]
     fn extract_versions_reads_vers_field_per_ndjson_line() {
         let body = "{\"name\":\"foo\",\"vers\":\"0.1.0\"}\n{\"name\":\"foo\",\"vers\":\"0.2.0\",\"yanked\":true}\n";
-        assert_eq!(
-            extract_versions(body),
-            vec!["0.1.0".to_string(), "0.2.0".to_string()]
-        );
-    }
-
-    /// 寛容モードの解析のため、`vers` 以外のフィールドに先頭ゼロの数値などを持つ行からも版を取り出せる
-    /// （厳密な解析に替えると、その行が一覧から消えて既公開の判定が変わる）。
-    #[test]
-    fn extract_versions_keeps_lines_with_leading_zero_numbers() {
-        let body = "{\"name\":\"foo\",\"vers\":\"0.1.0\",\"n\":01}\n{\"vers\":\"0.2.0\",\"s\":\"\\u+041\"}\n";
         assert_eq!(
             extract_versions(body),
             vec!["0.1.0".to_string(), "0.2.0".to_string()]

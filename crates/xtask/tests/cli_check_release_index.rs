@@ -1,15 +1,15 @@
 //! `xtask check-release-index` の CLI 契約に対する回帰テスト（イシュー #3959）。
 //!
 //! `.github/workflows/release.yml` の「guard: crates.io 既公開バージョンの検証」ステップは、
-//! 本テストが固定する契約に依拠する。判定ロジック（行ごとの JSON 検証・`name`/`vers` の検証・
+//! 本テストが固定する契約に依拠する。判定ロジック（有効な行の定義・無効な行の読み飛ばし・
 //! build metadata の扱い）の網羅は `check_release_index.rs` の単体テストが担い、ここでは
 //! 実際の curl プロセスと `std::net::TcpListener` による擬似 sparse index サーバーを通した
 //! 終了コード・標準出力/標準エラーの固定文・出力に入力値や本文が混ざらないこと・取得経路の
 //! 挙動（切断・リダイレクト・status）を確認する。
 //!
 //! 契約:
-//! - 終了コード 0: 継続してよい（HTTP 404〔本文の内容は検証しない〕、または HTTP 200 で空白だけの行を除く全行が
-//!   有効かつ入力版が未掲載）
+//! - 終了コード 0: 継続してよい（HTTP 404〔本文の内容は検証しない〕、または HTTP 200 で有効な行が 1 行以上あり入力版が
+//!   未掲載。無効な行は cargo と同様に読み飛ばす）
 //! - 終了コード 1: 既公開、または未公開と確認できない環境エラー（stderr は `environment error: ` で始まる）
 //! - 終了コード 2: 引数不備（`--crate`・`--version`・`--index-base-url` の検証を含む。stdout は空）
 //! - stdout は `release-index-check: result=<NOT_FOUND|UNPUBLISHED|ALREADY_PUBLISHED|ENVIRONMENT_ERROR>`
@@ -559,65 +559,50 @@ fn redirects_are_not_followed() {
     assert_no_leak(&o, &server.base_url);
 }
 
+const NO_ENTRIES_MESSAGE: &str =
+    "the crates.io sparse index response has no valid version entries.";
+
 #[test]
-fn invalid_bodies_stop_with_environment_error_and_never_echo_the_body() {
+fn bodies_without_any_valid_line_stop_with_environment_error_and_never_echo_the_body() {
     if !curl_available() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
-    let valid = format!("{}{}", entry("0.9.0"), entry("0.8.0"));
     let cases: Vec<(&str, Vec<u8>, &str)> = vec![
-        ("empty", Vec::new(), "the crates.io sparse index response has no version entries."),
-        ("blank-lines-only", b"\n \t\r\n".to_vec(), "the crates.io sparse index response has no version entries."),
+        ("empty", Vec::new(), NO_ENTRIES_MESSAGE),
         (
-            "truncated-tail",
-            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"1.0.").into_bytes(),
-            "line 3 of the crates.io sparse index response is not valid JSON.",
+            "blank-lines-only",
+            b"\n \t\r\n".to_vec(),
+            NO_ENTRIES_MESSAGE,
         ),
         (
-            "garbage-line",
-            format!("{valid}{MARK} not json\n").into_bytes(),
-            "line 3 of the crates.io sparse index response is not valid JSON.",
-        ),
-        (
-            "nan",
-            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"0.7.0\",\"x\":NaN}}\n").into_bytes(),
-            "line 3 of the crates.io sparse index response is not valid JSON.",
-        ),
-        (
-            "duplicate-key-name-in-error-must-not-leak",
-            format!("{valid}{{\"{MARK}\":1,\"{MARK}\":2,\"name\":\"{CRATE}\",\"vers\":\"0.7.0\"}}\n")
-                .into_bytes(),
-            "line 3 of the crates.io sparse index response is not valid JSON.",
+            "all-garbage",
+            format!("{MARK} not json\n{{\"name\":\"{CRATE}\",\"vers\":\"1.0.").into_bytes(),
+            NO_ENTRIES_MESSAGE,
         ),
         (
             "other-crate-name",
-            format!("{valid}{{\"name\":\"{MARK}\",\"vers\":\"0.7.0\"}}\n").into_bytes(),
-            "line 3 of the crates.io sparse index response does not have a `name` equal to the requested crate.",
+            format!("{{\"name\":\"{MARK}\",\"vers\":\"{VERSION}\"}}\n").into_bytes(),
+            NO_ENTRIES_MESSAGE,
         ),
         (
             "invalid-vers",
-            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n").into_bytes(),
-            "line 3 of the crates.io sparse index response does not have a valid SemVer 2.0 `vers`.",
+            format!("{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n").into_bytes(),
+            NO_ENTRIES_MESSAGE,
         ),
         (
             "not-an-object",
-            format!("{valid}[\"{MARK}\"]\n").into_bytes(),
-            "line 3 of the crates.io sparse index response is not a JSON object.",
+            format!("[\"{MARK}\"]\n").into_bytes(),
+            NO_ENTRIES_MESSAGE,
         ),
         (
             "invalid-utf8",
             {
-                let mut b = valid.clone().into_bytes();
+                let mut b = entry("0.9.0").into_bytes();
                 b.extend_from_slice(b"{\"name\":\"x\xff\"}\n");
                 b
             },
             "the crates.io sparse index response is not valid UTF-8.",
-        ),
-        (
-            "invalid-line-with-listed-version",
-            format!("{}{MARK}\n", entry(VERSION)).into_bytes(),
-            "line 2 of the crates.io sparse index response is not valid JSON.",
         ),
     ];
     for (name, body, message) in cases {
@@ -636,6 +621,78 @@ fn invalid_bodies_stop_with_environment_error_and_never_echo_the_body() {
         );
         assert_no_leak(&o, &server.base_url);
     }
+}
+
+/// 無効な行は cargo と同様に読み飛ばし、判定は有効な行だけで決まる。
+#[test]
+fn invalid_lines_are_skipped_and_only_valid_lines_decide() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let junk = format!(
+        "{MARK} not json\n{{\"name\":\"{MARK}\",\"vers\":\"{VERSION}\"}}\n[\"{MARK}\"]\n{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n"
+    );
+    // 有効な行に入力版が無ければ未公開（無関係な行の妥当性は判定に影響しない）。
+    let server = FakeServer::start(200, format!("{junk}{}", entry("0.9.0")).as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
+    assert_eq!(stderr(&o), "");
+    assert_no_leak(&o, &server.base_url);
+    // 有効な行に入力版があれば、無効な行が混ざっていても既公開。
+    let server = FakeServer::start(
+        200,
+        format!("{}{junk}{}", entry("0.9.0"), entry(VERSION)).as_bytes(),
+    );
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
+    assert_no_leak(&o, &server.base_url);
+}
+
+/// 意図した挙動: 無効な行（壊れた JSON）の中にだけ入力版がある場合は未公開（cargo と同じ読み飛ばし）。
+/// 最終的な防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約。
+#[test]
+fn version_only_inside_an_invalid_line_is_unpublished_like_cargo() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let body = format!(
+        "{}{{\"name\":\"{CRATE}\",\"vers\":\"{VERSION}\"\n",
+        entry("0.9.0")
+    );
+    let server = FakeServer::start(200, body.as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
+}
+
+/// yanked の行も既公開として停止する（`cargo publish` の `verify_unpublished` と同じ）。
+#[test]
+fn yanked_entry_is_already_published() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let body = format!("{{\"name\":\"{CRATE}\",\"vers\":\"{VERSION}\",\"yanked\":true}}\n");
+    let server = FakeServer::start(200, body.as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
 }
 
 #[test]

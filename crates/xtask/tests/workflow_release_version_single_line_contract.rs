@@ -16,7 +16,7 @@
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
 //! (4) イシュー #3959: 既公開版の照合ステップ（bash + curl + `grep -qF` による断片一致の実装は廃止し、xtask の
-//! `check-release-index` へ一本化した）。判定そのもの（HTTP status・全行の JSON 検証・`name`/`vers` の検証・
+//! `check-release-index` へ一本化した）。判定そのもの（HTTP status・有効な行〔`name`/`vers`〕の抽出・
 //! build metadata を除く照合）は `crates/xtask/src/check_release_index.rs` の単体テストと
 //! `crates/xtask/tests/cli_check_release_index.rs`（擬似サーバー経由の CLI 契約）が固定し、旧 bash 実装の
 //! ケース（#3937・#3955・#3959）は単体テストへ旧ケース名のまま移した。ここでは、照合ステップについて
@@ -987,7 +987,7 @@ fn mutation_guard_step_deviations_are_rejected() {
 // イシュー #3959: 既公開版の照合は xtask の `check-release-index` に一本化した
 // ---------------------------------------------------------------------------
 //
-// 照合の判定（HTTP status・全行の JSON 検証・`name`/`vers` の検証・build metadata を除く照合）は
+// 照合の判定（HTTP status・有効な行〔`name`/`vers`〕の抽出・build metadata を除く照合）は
 // `crates/xtask/src/check_release_index.rs`（単体テスト）と `cli_check_release_index.rs`（CLI 契約）が
 // 固定する。ここでは release.yml のステップが (1) 全文一致でちょうど 1 回あり、(2) xtask を決まった
 // 引数で 1 回だけ呼び、(3) その終了コード 0 だけで継続し、(4) 判定を bash に持たないことを固定する。
@@ -996,7 +996,7 @@ fn mutation_guard_step_deviations_are_rejected() {
 /// `env:` の直下に置く。#3940）。
 const PUBLISHED_HEAD: &str = r##"      - name: "guard: crates.io 既公開バージョンの検証"
         # この版が crates.io に未公開であることを、xtask の check-release-index で確認する。
-        # 判定（HTTP status・応答の全行の JSON 検証・クレート名と SemVer の検証・既公開の照合）は
+        # 判定（HTTP status・有効な行〔クレート名と SemVer〕の抽出・既公開の照合）は
         # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
         # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
         # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。

@@ -90,11 +90,12 @@
 //!   イシュー #3959。`.github/workflows/release.yml` の「crates.io 既公開バージョンの検証」
 //!   ステップが呼ぶ、公開直前の sparse index 照合（`check_release_index` モジュール）。
 //!   終了コード 0: HTTP 404（本文の JSON 検証はしない。本文の上限は適用する）、または HTTP 200 で
-//!   JSON 空白（空白・タブ・CR）だけの行を除く全行が JSON のエントリ（`name` がクレートと完全一致・
-//!   `vers` が SemVer 2.0）で、入力版（build metadata を除く）が載っていないとき。終了コード 1:
-//!   入力版が載っている（既公開）、または未公開と確認できない（それ以外の status・curl 不在・curl 非 0 終了・
-//!   不正な UTF-8・不正な行・有効な行が 0 件・上限超過。`environment error: ` を付ける）。引数不備は終了コード 2。
-//!   `check-version-bump` の `query_index` とは別実装（あちらは不正な行を無視する）。
+//!   有効な行（JSON オブジェクトで `name` がクレートと完全一致・`vers` が SemVer 2.0）が 1 行以上あり、
+//!   入力版（build metadata を除く）が載っていないとき。無効な行は cargo と同様に読み飛ばす。終了コード 1:
+//!   入力版が載っている（既公開。yanked も含む）、または未公開と確認できない（それ以外の status・curl 不在・
+//!   curl 非 0 終了・不正な UTF-8・1 行の上限超過・有効な行が 0 件・本文の上限超過。`environment error: ` を付ける）。
+//!   引数不備は終了コード 2。この検査は早期失敗で、最終的な防御は `cargo publish` と crates.io の一意制約。
+//!   `check-version-bump` の `query_index` とは別実装。
 //!   結果は `release-index-check: result=<..>` の 1 行。本文・入力値は一切出力しない。
 //!   `--index-base-url` はテスト専用の差し替え口。CLI 契約の回帰テストは
 //!   `xtask/tests/cli_check_release_index.rs`。
@@ -191,7 +192,6 @@ mod check_version_bump;
 mod json;
 mod list_build_scripts;
 mod patch_template_smoke;
-mod release_index_formats;
 mod wasm_node_smoke;
 
 use std::io::Write;
@@ -311,12 +311,13 @@ fn print_usage() {
     eprintln!("      Confirm against the crates.io sparse index that <NAME> <VER> is not yet");
     eprintln!("      published (issue #3959; used by release.yml). Exit code 0: HTTP 404 (the");
     eprintln!("      body is not validated as JSON, but the response size limit still applies),");
-    eprintln!("      or HTTP 200 where every line other than blank ones (only spaces, tabs or");
-    eprintln!("      CR, which are skipped) is a JSON entry for <NAME> with a SemVer 2.0 `vers`");
-    eprintln!("      and <VER> (ignoring build metadata) is not listed. Exit code 1: <VER> is");
-    eprintln!("      already published, or the response cannot confirm it is unpublished (other");
-    eprintln!("      HTTP status, curl missing or failing, invalid UTF-8, an invalid line,");
-    eprintln!("      no entries, or a response over the size limit). Exit code 2: usage error.");
+    eprintln!("      or HTTP 200 with at least one valid line (a JSON object for <NAME> with a");
+    eprintln!("      SemVer 2.0 `vers`; invalid lines are skipped like cargo does) and <VER>");
+    eprintln!("      (ignoring build metadata) is not listed. Exit code 1: <VER> is already");
+    eprintln!("      published (yanked included), or the response cannot confirm it is");
+    eprintln!("      unpublished (other HTTP status, curl missing or failing, invalid UTF-8,");
+    eprintln!("      a line over the length limit, no valid lines, or a response over the size");
+    eprintln!("      limit). Exit code 2: usage error.");
     eprintln!("      <NAME> must be a valid crates.io name (at most 64 characters, an ASCII");
     eprintln!("      letter first). --index-base-url is for tests only: the default or a");
     eprintln!("      loopback server `http://127.0.0.1:<port>`.");

@@ -261,7 +261,7 @@ jobs:
 
       - name: "guard: crates.io 既公開バージョンの検証"
         # この版が crates.io に未公開であることを、xtask の check-release-index で確認する。
-        # 判定（HTTP status・応答の全行の JSON 検証・クレート名と SemVer の検証・既公開の照合）は
+        # 判定（HTTP status・有効な行〔クレート名と SemVer〕の抽出・既公開の照合）は
         # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
         # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
         # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。
