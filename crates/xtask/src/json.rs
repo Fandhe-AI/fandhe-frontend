@@ -8,6 +8,15 @@
 //! `serde_json` を使わずに `cargo metadata` を解析するための代替実装であり、
 //! 汎用 JSON 実装ではない（コメント・仕様は最小限）。
 //!
+//! # RFC 8259 への厳密さ
+//!
+//! 入力の正否が安全判定に直結する利用者（`check_release_index` が crates.io の sparse index
+//! の各行を検証する、イシュー #3959）があるため、受理する文法は RFC 8259 を超えて緩めない。
+//! 数値は整数部の先頭ゼロ（`01`・`-01`）を拒否し、`\uXXXX` は 4 桁すべてが ASCII 16 進数字
+//! （`\u+041` は不可）、高位サロゲートは直後が `\u` の低位サロゲートでなければ拒否する。
+//! 空白は JSON 空白（空白・タブ・LF・CR）だけ、`NaN`・`Infinity`・末尾カンマ・コメント・
+//! 制御文字を含む文字列・重複キーは拒否する。
+//!
 //! # パニックしない
 //!
 //! 不正な入力（途中切断・不正エスケープ・数値形式不正・深すぎるネスト）は
@@ -268,19 +277,11 @@ fn parse_string(bytes: &[u8], pos: &mut usize) -> Result<String, JsonError> {
     // '"' を消費
     *pos += 1;
     let mut out = String::new();
-    // サロゲートペア（\uD800-\uDBFF に続く \uDC00-\uDFFF）を組み立てるための保留領域。
-    let mut pending_high_surrogate: Option<u16> = None;
     loop {
         let c = peek(bytes, *pos)?;
         match c {
             b'"' => {
                 *pos += 1;
-                if pending_high_surrogate.is_some() {
-                    return Err(JsonError {
-                        offset: *pos,
-                        message: "unpaired UTF-16 surrogate".to_string(),
-                    });
-                }
                 return Ok(out);
             }
             b'\\' => {
@@ -322,28 +323,37 @@ fn parse_string(bytes: &[u8], pos: &mut usize) -> Result<String, JsonError> {
                     b'u' => {
                         *pos += 1;
                         let unit = parse_hex4(bytes, pos)?;
-                        if let Some(high) = pending_high_surrogate.take() {
-                            if (0xDC00..=0xDFFF).contains(&unit) {
-                                let c = 0x10000
-                                    + (u32::from(high) - 0xD800) * 0x400
-                                    + (u32::from(unit) - 0xDC00);
-                                match char::from_u32(c) {
-                                    Some(ch) => out.push(ch),
-                                    None => {
-                                        return Err(JsonError {
-                                            offset: *pos,
-                                            message: "invalid surrogate pair".to_string(),
-                                        })
-                                    }
-                                }
-                            } else {
+                        if (0xD800..=0xDBFF).contains(&unit) {
+                            // 高位サロゲートは直後に `\uXXXX` の低位サロゲートが続く場合だけ受理する
+                            // （通常文字・他のエスケープを挟んだ組み合わせは RFC 8259 §7 の
+                            // 「surrogate pair」ではないため拒否する）。
+                            if bytes.get(*pos) != Some(&b'\\') || bytes.get(*pos + 1) != Some(&b'u')
+                            {
+                                return Err(JsonError {
+                                    offset: *pos,
+                                    message: "unpaired UTF-16 surrogate".to_string(),
+                                });
+                            }
+                            *pos += 2;
+                            let low = parse_hex4(bytes, pos)?;
+                            if !(0xDC00..=0xDFFF).contains(&low) {
                                 return Err(JsonError {
                                     offset: *pos,
                                     message: "expected low surrogate".to_string(),
                                 });
                             }
-                        } else if (0xD800..=0xDBFF).contains(&unit) {
-                            pending_high_surrogate = Some(unit);
+                            let c = 0x10000
+                                + (u32::from(unit) - 0xD800) * 0x400
+                                + (u32::from(low) - 0xDC00);
+                            match char::from_u32(c) {
+                                Some(ch) => out.push(ch),
+                                None => {
+                                    return Err(JsonError {
+                                        offset: *pos,
+                                        message: "invalid surrogate pair".to_string(),
+                                    })
+                                }
+                            }
                         } else if (0xDC00..=0xDFFF).contains(&unit) {
                             return Err(JsonError {
                                 offset: *pos,
@@ -417,7 +427,16 @@ fn parse_hex4(bytes: &[u8], pos: &mut usize) -> Result<u16, JsonError> {
             message: "truncated \\u escape".to_string(),
         });
     }
-    let s = std::str::from_utf8(&bytes[*pos..*pos + 4]).map_err(|_| JsonError {
+    // `u16::from_str_radix` は先頭の `+` を受理するため、4 桁すべてが ASCII 16 進数字であることを
+    // 先に確認する（RFC 8259 §7 の `4HEXDIG`）。
+    let digits = &bytes[*pos..*pos + 4];
+    if !digits.iter().all(u8::is_ascii_hexdigit) {
+        return Err(JsonError {
+            offset: *pos,
+            message: "invalid \\u escape hex digits".to_string(),
+        });
+    }
+    let s = std::str::from_utf8(digits).map_err(|_| JsonError {
         offset: *pos,
         message: "invalid \\u escape".to_string(),
     })?;
@@ -435,8 +454,19 @@ fn parse_number(bytes: &[u8], pos: &mut usize) -> Result<Json, JsonError> {
         *pos += 1;
     }
     let int_start = *pos;
-    while *pos < bytes.len() && bytes[*pos].is_ascii_digit() {
+    if *pos < bytes.len() && bytes[*pos] == b'0' {
+        // RFC 8259 §6: 整数部は `0` か、`0` 以外で始まる数字列。`01`・`-01` は拒否する。
         *pos += 1;
+        if *pos < bytes.len() && bytes[*pos].is_ascii_digit() {
+            return Err(JsonError {
+                offset: *pos,
+                message: "invalid number: leading zero".to_string(),
+            });
+        }
+    } else {
+        while *pos < bytes.len() && bytes[*pos].is_ascii_digit() {
+            *pos += 1;
+        }
     }
     if *pos == int_start {
         return Err(JsonError {
@@ -569,5 +599,116 @@ mod tests {
         assert!(parse(r#"{"a": {"b": 1, "b": 2}}"#).is_err());
         // 異なるキーは引き続き許容する。
         assert!(parse(r#"{"a": 1, "b": 2}"#).is_ok());
+    }
+
+    /// RFC 8259 §6: 整数部の先頭ゼロ（`01`・`-01`・`00`）は拒否し、`0`・`-0`・`0.5`・`0e1` は受理する。
+    #[test]
+    fn rejects_leading_zero_numbers() {
+        for bad in ["01", "-01", "00", "01.5", "[01]", r#"{"a":007}"#, "-00"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        for (ok, expected) in [
+            ("0", 0.0),
+            ("-0", -0.0),
+            ("0.5", 0.5),
+            ("0e1", 0.0),
+            ("-0.0", -0.0),
+            ("10", 10.0),
+            ("1e10", 1e10),
+        ] {
+            assert_eq!(parse(ok).unwrap(), Json::Number(expected), "{ok}");
+        }
+    }
+
+    /// `\u` の 4 桁はすべて ASCII 16 進数字でなければならない（`from_str_radix` は `+` を受理する）。
+    #[test]
+    fn rejects_non_hex_digits_in_unicode_escape() {
+        for bad in [
+            r#""\u+041""#,
+            r#""\u-041""#,
+            r#""\u 041""#,
+            r#""\u00g1""#,
+            r#""\u00é""#,
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert_eq!(parse(r#""\u0041""#).unwrap(), Json::String("A".to_string()));
+        assert_eq!(parse(r#""\u00e9""#).unwrap(), Json::String("é".to_string()));
+        assert_eq!(parse(r#""\u00E9""#).unwrap(), Json::String("é".to_string()));
+    }
+
+    /// 高位サロゲートの直後が低位サロゲートの `\u` でなければ拒否する
+    /// （通常文字・他のエスケープ・別の高位サロゲートを挟んだ結合、文字列の終端を含む）。
+    #[test]
+    fn rejects_high_surrogate_not_followed_by_low_surrogate_escape() {
+        for bad in [
+            r#""\ud800a\udc00""#,
+            r#""\ud800\n\udc00""#,
+            r#""\ud800\ud800\udc00""#,
+            r#""\ud800""#,
+            r#""\ud800x""#,
+            r#""\ud800\u0041""#,
+            r#""\ud800\u+c00""#,
+            r#""\udc00""#,
+            r#""\udc00\ud800""#,
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            parse(r#""\ud83d\ude00""#).unwrap(),
+            Json::String("😀".to_string())
+        );
+        assert_eq!(
+            parse(r#""a\ud83d\ude00b""#).unwrap(),
+            Json::String("a😀b".to_string())
+        );
+    }
+
+    /// 重複キーは等価なエスケープで綴られていても同じキーとして拒否する。
+    #[test]
+    fn rejects_duplicate_keys_spelled_with_equivalent_escapes() {
+        assert!(parse(r#"{"vers":1,"\u0076ers":2}"#).is_err());
+        assert_eq!(
+            parse(r#"{"\u0076ers":"1.0.0"}"#)
+                .unwrap()
+                .get("vers")
+                .and_then(Json::as_str),
+            Some("1.0.0")
+        );
+    }
+
+    /// RFC 8259 の構文: 末尾カンマ・不正な区切り・JSON 空白以外（BOM・NBSP・VT・FF・NaN・Infinity）は拒否する。
+    #[test]
+    fn rejects_other_non_rfc_8259_forms() {
+        for bad in [
+            "[1,]",
+            r#"{"a":1,}"#,
+            "[,1]",
+            "[1 2]",
+            r#"{"a" 1}"#,
+            "\u{feff}{}",
+            "\u{a0}{}",
+            "\u{b}{}",
+            "\u{c}{}",
+            "NaN",
+            "Infinity",
+            "-Infinity",
+            "+1",
+            ".5",
+            "1.",
+            "1e",
+            "1e+",
+            "'a'",
+            "tru",
+            "nulll",
+            "[1]]",
+            r#"{"a":1}x"#,
+            "\"a\u{1}b\"",
+            "\"a\tb\"",
+        ] {
+            assert!(parse(bad).is_err(), "{bad:?}");
+        }
+        // JSON 空白（空白・タブ・LF・CR）は許容する。
+        assert!(parse(" \t\r\n{ \"a\" :\t1 , \"b\":[ ] }\r\n").is_ok());
     }
 }
