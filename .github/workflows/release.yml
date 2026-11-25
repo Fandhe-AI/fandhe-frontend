@@ -375,6 +375,10 @@ jobs:
     # job レベル name 指定）。environment の保護ルールが通るまで publish は
     # 実行されない。
     environment: crates-io-release
+    # Trusted Publishing（OIDC）用。id-token: write を持つのは本ジョブだけ。
+    permissions:
+      contents: read
+      id-token: write
     env:
       RELEASE_CRATE: ${{ inputs.crate }}
       # イシュー #1192: verify ジョブと同じ理由で `cargo publish`（実公開時も
@@ -386,7 +390,7 @@ jobs:
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
         # verify ジョブと同じ検証を publish ジョブでも再実行する（多層防御）。
-        # CARGO_REGISTRY_TOKEN を参照するどのステップよりも前、先頭に置く。
+        # トークンを扱うどのステップ（認証 action・トークン参照）よりも前、先頭に置く。
         # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
         # （入力値を ::error:: 行へ展開しない）。
         shell: bash
@@ -437,25 +441,25 @@ jobs:
           fi
           rustup show
 
-      - name: "guard: CARGO_REGISTRY_TOKEN の存在確認"
-        # トークン値は一切出力しない（存在有無のみ判定）。
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-            echo "::error::environment error: repository secret CARGO_REGISTRY_TOKEN is not set. Add it under repository Settings > Secrets and variables > Actions."
-            exit 1
-          fi
+      - name: "auth: crates.io Trusted Publishing"
+        # OIDC で crates.io から短期トークンを取得する（長期トークンは持たない）。
+        # 承認 SHA の検証より後ろに置く。トークンは post 処理で失効する。
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       - name: "publish: cargo publish"
-        # トークンはこのステップの env にのみ限定して注入し、
-        # ジョブ全体（他ステップ）へは広げない。
+        # 認証ステップが取得した短期トークンはこのステップの env にのみ限定して
+        # 注入し、ジョブ全体（他ステップ）へは広げない。
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        # `--no-verify`: パッケージの検証ビルドは、本ジョブが依存する同じ run の
+        # verify ジョブが、同じ github.sha・--locked の `cargo publish --dry-run`
+        # で済ませている。ここで走らせると、トークンと id-token: write を持つ
+        # ジョブで依存クレートの build.rs / proc-macro が実行され、トークンの
+        # 読み取りや OIDC トークンの要求ができてしまうため省く。
         run: |
           set -euo pipefail
-          cargo publish -p "${RELEASE_CRATE}" --locked
+          cargo publish -p "${RELEASE_CRATE}" --locked --no-verify

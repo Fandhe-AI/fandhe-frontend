@@ -836,7 +836,7 @@ fn mutation_deleting_definition_and_duplicating_it_in_another_step_is_rejected()
 fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
     // publish ジョブの env へ `RELEASE_VERSION` を戻す変異。`inputs` 経由・非経由の両方で、
     // 拒否理由（どの照合で落ちたか）まで確認する。
-    let head = "    environment: crates-io-release\n    env:\n";
+    let head = "      id-token: write\n    env:\n";
     let src = read_release_workflow();
     assert_eq!(src.matches(head).count(), 1);
     let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
@@ -871,7 +871,7 @@ fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
 #[test]
 fn mutation_restoring_release_version_to_publish_step_env_is_rejected() {
     // 公開ステップ（`publish: cargo publish`）の env へ戻す変異。
-    let head = "        env:\n          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n          # イシュー #1192: 共有";
+    let head = "        env:\n          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n          # イシュー #1192: 共有";
     let src = read_release_workflow();
     assert_eq!(src.matches(head).count(), 1);
     let step_at = src

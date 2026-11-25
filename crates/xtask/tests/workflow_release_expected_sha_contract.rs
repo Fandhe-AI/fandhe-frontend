@@ -4,7 +4,7 @@
 //! `workflow_dispatch` はブランチ先端を解決するため、人が SHA を確認した後に
 //! ブランチが進むと未承認コミットが公開され得る。これを防ぐ検証ステップが
 //! (1) 入力として宣言され、(2) verify / publish の両ジョブの先頭にあり、
-//! (3) `CARGO_REGISTRY_TOKEN` を参照するどのステップよりも前に置かれ、
+//! (3) トークンを扱うどのステップ（認証 action・`steps.auth.outputs`・`CARGO_REGISTRY_TOKEN` の参照）よりも前に置かれ、
 //! (4) 空値・不一致の検査と失敗経路（`exit 1` 3 個以上）を持ち、
 //! (5) `if:` / `continue-on-error` で無効化できず、
 //! (6) 入力値を `run:` へ直接展開せず `env:` 経由で受け取ることを確認する。
@@ -44,6 +44,27 @@
 use std::path::PathBuf;
 
 const GUARD_STEP_NAME: &str = "guard: 承認 SHA（expected_sha）の検証";
+
+/// publish ジョブの認証ステップ（Trusted Publishing、`id: auth`）の `name:` 行。
+/// 変異テストが「トークン取得ステップの直前」を指す位置として使う。
+const AUTH_STEP_NAME_LINE: &str = "      - name: \"auth: crates.io Trusted Publishing\"\n";
+
+/// 認証 action（短期トークンを取得する `rust-lang/crates-io-auth-action`）の `uses:` の名前部分。
+const AUTH_ACTION: &str = "rust-lang/crates-io-auth-action";
+
+/// 認証ステップの出力（短期トークン）の参照式。`CARGO_REGISTRY_TOKEN` の綴りを経由せずに
+/// トークンを他のステップへ渡せるため、トークンを扱うステップの判定に含める。
+const AUTH_TOKEN_OUTPUT: &str = "steps.auth.outputs";
+
+/// ステップ（または任意の断片）がトークンを扱うか。`CARGO_REGISTRY_TOKEN` の参照、認証 action の
+/// 呼び出し、認証ステップの出力参照のいずれか。空白を除いて照合し、`steps . auth` 等の
+/// 綴りの崩しも拾う。
+fn handles_token(text: &str) -> bool {
+    let squeezed: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    squeezed.contains("CARGO_REGISTRY_TOKEN")
+        || squeezed.contains(AUTH_ACTION)
+        || squeezed.contains(AUTH_TOKEN_OUTPUT)
+}
 
 fn read_release_workflow() -> String {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -350,7 +371,7 @@ fn outside_steps(body: &str) -> String {
 /// の `env` 等に `CARGO_REGISTRY_TOKEN` があると、guard 失敗後も全ステップへ供給され得る。
 fn check_token_only_in_steps(contents: &str) -> Result<(), String> {
     let outside = outside_steps(&strip_comments(contents));
-    if outside.contains("CARGO_REGISTRY_TOKEN") {
+    if handles_token(&outside) {
         return Err("`CARGO_REGISTRY_TOKEN` がワークフロー直下またはジョブ直下にある".into());
     }
     Ok(())
@@ -425,10 +446,7 @@ const ALLOWED_STEP_IF_UP_TO_TOKEN: &[&str] = &[];
 /// こと（拒否リストではなく反転判定。`!success()` 等の未知の表記は自動的に拒否される）。
 fn check_steps_up_to_token(name: &str, job: &str) -> Result<(), String> {
     let steps = split_steps(job)?;
-    let Some(last) = steps
-        .iter()
-        .rposition(|s| s.contains("CARGO_REGISTRY_TOKEN"))
-    else {
+    let Some(last) = steps.iter().rposition(|s| handles_token(s)) else {
         return Ok(());
     };
     for (i, step) in steps[..=last].iter().enumerate() {
@@ -457,7 +475,7 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
         .first()
         .ok_or(format!("`{name}` ジョブにステップが無い"))?;
     // guard ステップ全体（env・run を含む）にトークン参照が無いこと。
-    if step.contains("CARGO_REGISTRY_TOKEN") {
+    if handles_token(step) {
         return Err(format!(
             "`{name}` の検証ステップが `CARGO_REGISTRY_TOKEN` を参照している"
         ));
@@ -863,10 +881,38 @@ fn check_token_secret_only_in_publish(contents: &str) -> Result<(), String> {
         .filter(|c| !c.is_whitespace() && !matches!(*c, '\'' | '"' | '\\'))
         .flat_map(char::to_lowercase)
         .collect();
-    for needle in ["secrets", "cargo_registry_token"] {
+    for needle in [
+        "secrets",
+        "cargo_registry_token",
+        "crates-io-auth-action",
+        "steps.auth.outputs",
+    ] {
         if norm.contains(needle) {
             return Err(format!("publish ジョブ以外に `{needle}` がある"));
         }
+    }
+    Ok(())
+}
+
+/// release.yml のどこにも（publish ジョブ内・コメント・`run:` 本文を含めて）`secrets` を使わない
+/// （イシュー #3943）。公開は Trusted Publishing の短期トークンだけで行い、長期シークレットの
+/// 供給経路を残さない。`check_token_secret_only_in_publish` が publish の外側を拒否するのに対し、
+/// こちらは publish の内側も拒否する（拒否の範囲は広がるだけで、外側の検査は維持する）。
+/// 正規化は外側検査と同じ（空白・引用符・`\` を除き小文字化）。YAML エスケープ（`\x` 等）で
+/// 綴りを迂回できるため、それらも拒否する。
+fn check_no_secrets_reference(contents: &str) -> Result<(), String> {
+    for esc in ["\\x", "\\u", "\\U"] {
+        if contents.contains(esc) {
+            return Err(format!("release.yml に YAML エスケープ `{esc}` がある"));
+        }
+    }
+    let norm: String = contents
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(*c, '\'' | '"' | '\\'))
+        .flat_map(char::to_lowercase)
+        .collect();
+    if norm.contains("secrets") {
+        return Err("release.yml に `secrets` の参照がある".into());
     }
     Ok(())
 }
@@ -948,6 +994,7 @@ fn check_all(contents: &str) -> Result<(), String> {
     check_publish_extras(&publish)?;
     check_publish_pinned_uses(contents)?;
     check_token_secret_only_in_publish(contents)?;
+    check_no_secrets_reference(contents)?;
     check_no_yaml_anchor(contents)
 }
 
@@ -1298,7 +1345,7 @@ fn mutation_status_function_if_on_token_steps_is_rejected() {
     let src = read_release_workflow();
     // トークン確認ステップ・公開ステップ・その前のステップ（Setup / Checkout）へ付与する。
     for name_line in [
-        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+        AUTH_STEP_NAME_LINE,
         "      - name: \"publish: cargo publish\"\n",
         "      - name: Setup Rust toolchain\n",
         "      - name: Checkout\n",
@@ -1356,7 +1403,7 @@ fn mutation_unknown_if_forms_on_token_steps_are_rejected_by_inversion() {
     let src = read_release_workflow();
     for name_line in [
         "      - name: \"publish: cargo publish\"\n",
-        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+        AUTH_STEP_NAME_LINE,
         "      - name: Checkout\n",
     ] {
         for line in [
@@ -1563,10 +1610,10 @@ fn shell_line_continuation_outside_publish_is_allowed() {
 }
 
 /// publish の Setup Rust toolchain ステップ全体（name・コメント・run）を `replacement` へ置き換える
-/// （直後の CARGO_REGISTRY_TOKEN 存在確認ステップの直前まで）。
+/// （直後の認証ステップの直前まで）。
 fn replace_publish_setup_step(src: &str, replacement: &str) -> String {
     let begin = "      - name: Setup Rust toolchain\n";
-    let next = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n";
+    let next = AUTH_STEP_NAME_LINE;
     let at = src.rfind(begin).expect("publish の Setup ステップが無い");
     let to = src[at..].find(next).expect("後続ステップが無い") + at;
     format!("{}{replacement}\n{}", &src[..at], &src[to..])
@@ -1648,9 +1695,9 @@ fn mutation_missing_publish_job_fails_pinned_uses_check() {
     assert!(check_publish_pinned_uses(&m).is_err());
 }
 
-/// publish のトークン存在確認ステップの直前へステップ断片を差し込む（publish 側のみ）。
+/// publish の認証ステップ（トークン取得）の直前へステップ断片を差し込む（publish 側のみ）。
 fn insert_before_publish_token_step(src: &str, fragment: &str) -> String {
-    let anchor = "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n";
+    let anchor = AUTH_STEP_NAME_LINE;
     assert!(src.contains(anchor));
     src.replacen(anchor, &format!("{fragment}{anchor}"), 1)
 }
@@ -1983,12 +2030,12 @@ fn mutation_yaml_anchor_is_rejected() {
         assert!(check_all(&m).is_err(), "check_all が通過した: {label}");
     }
     // publish 内のシークレット式にアンカーを付け、後続ジョブがエイリアスで参照する。
-    let token = "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}";
+    let token = "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}";
     assert!(src.contains(token));
     for (anchor_text, alias) in [("&tok ", "*tok"), ("&&tok ", "*&tok"), ("&& ", "*&")] {
         let anchored = src.replacen(
             token,
-            &format!("CARGO_REGISTRY_TOKEN: {anchor_text}${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}"),
+            &format!("CARGO_REGISTRY_TOKEN: {anchor_text}${{{{ steps.auth.outputs.token }}}}"),
             1,
         );
         for body in [
@@ -2003,7 +2050,7 @@ fn mutation_yaml_anchor_is_rejected() {
             let label = format!("{anchor_text:?} / {body:?}");
             assert!(check_all(&m).is_err(), "{label}");
             assert!(check_no_yaml_anchor(&m).is_err(), "{label}");
-            // `secrets` の外側検査だけでは通過する（エイリアス名しか外側に残らない）。
+            // 外側検査だけでは通過する（エイリアス名しか外側に残らない）。
             assert!(check_token_secret_only_in_publish(&m).is_ok(), "{label}");
         }
     }
@@ -2737,4 +2784,50 @@ fn top_level_key_between_verify_and_publish_puts_publish_outside_jobs() {
             );
         }
     }
+}
+
+#[test]
+fn trusted_publishing_token_steps_are_guarded_and_secrets_are_forbidden() {
+    let src = read_release_workflow();
+    assert!(check_all(&src).is_ok());
+    // `secrets` は publish ジョブの内側でも、コメントでも拒否する（イシュー #3943）。
+    let token_env = "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}";
+    assert!(src.contains(token_env));
+    for to in [
+        "CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}",
+        "CARGO_REGISTRY_TOKEN: ${{ secrets . X }}",
+        "CARGO_REGISTRY_TOKEN: ${{ toJSON(secrets) }}",
+    ] {
+        let m = src.replacen(token_env, to, 1);
+        assert!(check_no_secrets_reference(&m).is_err(), "{to}");
+        assert!(check_all(&m).is_err(), "{to}");
+    }
+    let m = src.replacen(AUTH_STEP_NAME_LINE, "      # secrets\n      - name: x\n        run: echo\n\n      - name: \"auth: crates.io Trusted Publishing\"\n", 1);
+    assert!(check_all(&m).is_err(), "コメント内の secrets");
+    // 認証ステップの出力参照を、guard ステップ（トークンより前）へ置くと拒否する。
+    let first = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
+    let m = replace_last(
+        &src,
+        first,
+        &format!("{first}        env:\n          LEAK: ${{{{ steps.auth.outputs.token }}}}\n"),
+    );
+    assert!(check_all(&m).is_err(), "guard が出力を参照");
+    // 認証 action は publish 以外のジョブに置けない（verify 側へ移す・複製する）。
+    let action =
+        "uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6";
+    assert!(src.contains(action));
+    let m = src.replacen(first, &format!("      - {action}\n{first}"), 1);
+    assert!(check_all(&m).is_err(), "verify に認証 action");
+    // 認証ステップを承認 SHA の検証より前へ置くと拒否する。
+    let m = replace_last(&src, first, &format!("      - {action}\n{first}"));
+    assert!(
+        check_all(&m).is_err(),
+        "publish の guard より前に認証 action"
+    );
+    // 認証ステップ以降に、出力を参照するステップを足して if を付けても拒否する。
+    let m = format!(
+        "{}\n      - name: later\n        if: ${{{{ always() }}}}\n        env:\n          T: ${{{{ steps.auth.outputs.token }}}}\n        run: echo\n",
+        src.trim_end()
+    );
+    assert!(check_all(&m).is_err(), "後続ステップが出力を参照");
 }
