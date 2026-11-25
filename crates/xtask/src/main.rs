@@ -191,6 +191,7 @@ mod check_version_bump;
 mod json;
 mod list_build_scripts;
 mod patch_template_smoke;
+mod release_index_formats;
 mod wasm_node_smoke;
 
 use std::io::Write;

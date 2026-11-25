@@ -24,12 +24,16 @@
 //!   - `name` が文字列で、`--crate` と完全一致する（別クレートの応答の取り違えを防ぐ）。
 //!   - `vers` が文字列で、SemVer 2.0.0 の文法に合う（[`semver_without_build`]）。
 //!   - cargo の registry index 形式の必須項目が揃う: `deps`（配列。各要素は `name`・`req` が文字列、
-//!     `features` が文字列の配列、`optional`・`default_features` が真偽値、`target`・`kind` は存在すれば文字列か null）・
+//!     `features` が文字列の配列、`optional`・`default_features` が真偽値、`target` は存在すれば文字列か null）・
 //!     `cksum`（64 桁の 16 進数の文字列）・`features`（値が文字列の配列のオブジェクト）・`yanked`（真偽値）。
 //!     任意項目は省略可で、存在すれば cargo が受理する型であること（行: `links`・`rust_version`・`pubtime` は文字列か null、
 //!     `v` は `u32` の範囲の整数か null、`features2` は値が文字列の配列のオブジェクトか null。`deps` の要素: `registry`・`package`・
 //!     `bindep_target` は文字列か null、`public` は真偽値か null、`artifact` は文字列の配列か null、`lib` は真偽値）。
 //!     未知の項目は検証せず拒否もしない（[`has_required_index_fields`]）。
+//!   - 書式つきの 4 項目は、型だけでなく cargo が読み込み時に受け入れる書式まで検証する
+//!     （[`crate::release_index_formats`]）: `deps[].req` は semver の `VersionReq` の文法、`deps[].kind` は
+//!     `normal`・`dev`・`build`（null と省略は可）、`rust_version` は `major[.minor[.patch]]`（プレリリース・build metadata 不可）、
+//!     `pubtime` は `YYYY-MM-DDTHH:MM:SSZ`（jiff の解析規則）。null と省略は可。
 //!
 //!   有効な行が 1 行も無い応答（空・空行のみ）も停止する。
 //! - 全行の検証後、build metadata（`+` 以降）を除いて入力版と一致する行があれば「既公開」（停止）。
@@ -90,6 +94,9 @@
 
 use crate::check_version_bump::{index_path, DEFAULT_INDEX_BASE_URL};
 use crate::json::{self, Json};
+use crate::release_index_formats::{
+    is_valid_dep_kind, is_valid_pubtime, is_valid_rust_version, is_valid_version_req,
+};
 use std::fmt;
 use std::io::{ErrorKind, Read, Write};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
@@ -260,9 +267,9 @@ fn has_required_index_fields(value: &Json) -> bool {
 /// 行直下の既知の任意項目が、省略されているか cargo の受理する型であるか。
 ///
 /// 根拠は cargo の `cargo-util-schemas` の `IndexPackage`（いずれも `Option<_>` で、JSON の null と省略を
-/// 許し、型違いは行全体の読み込み失敗になる）: `links` は文字列、`rust_version` は文字列（cargo は
-/// さらに版として解釈するが、ここでは型だけを見る）、`pubtime` は文字列（cargo は日時として解釈するが
-/// 同様に型だけを見る）、`v` は `u32`、`features2` は文字列の配列を値に持つオブジェクト。
+/// 許し、型違いは行全体の読み込み失敗になる）: `links` は文字列、`rust_version` は文字列で
+/// [`is_valid_rust_version`] の書式、`pubtime` は文字列で [`is_valid_pubtime`] の書式（cargo が
+/// 読み込み時に解釈するため書式まで検証する）、`v` は `u32`、`features2` は文字列の配列を値に持つオブジェクト。
 /// 未知の項目は将来の追加で誤停止しないよう見ない。
 fn has_valid_optional_index_fields(value: &Json) -> bool {
     let nullable_string = |key: &str| {
@@ -283,9 +290,15 @@ fn has_valid_optional_index_fields(value: &Json) -> bool {
         Some(Json::Object(map)) => map.iter().all(|(_, v)| is_string_array(v)),
         _ => false,
     };
+    // `rust_version`・`pubtime` は型に加えて cargo が読み込み時に検証する書式まで確かめる。
+    let formatted = |key: &str, valid: fn(&str) -> bool| match value.get(key) {
+        None | Some(Json::Null) => true,
+        Some(Json::String(s)) => valid(s),
+        _ => false,
+    };
     nullable_string("links")
-        && nullable_string("rust_version")
-        && nullable_string("pubtime")
+        && formatted("rust_version", is_valid_rust_version)
+        && formatted("pubtime", is_valid_pubtime)
         && v_ok
         && features2_ok
 }
@@ -302,10 +315,11 @@ fn is_string_array(value: &Json) -> bool {
     matches!(value, Json::Array(items) if items.iter().all(|i| matches!(i, Json::String(_))))
 }
 
-/// `deps` の 1 要素（依存 1 件）が Cargo Book の形か。`name`・`req`（文字列）、`features`（文字列の配列）、
-/// `optional`・`default_features`（真偽値）は必須。`target`・`kind` は、Cargo Book が「`kind` は必須だが
-/// 持たない古い項目が少数ある」「`target` は null があり得る」とし、cargo 自身も省略を許す（`Option`）ため、
-/// 存在すれば文字列または null であることだけを検証する（寛容な側）。`registry`・`package`・
+/// `deps` の 1 要素（依存 1 件）が Cargo Book の形か。`name`、`req`（semver の `VersionReq` として
+/// 解釈できる文字列。[`is_valid_version_req`]）、`features`（文字列の配列）、
+/// `optional`・`default_features`（真偽値）は必須。`kind` は Cargo Book が「必須だが持たない古い項目が
+/// 少数ある」とし cargo 自身も省略を許す（`Option`）ため、存在すれば `normal`・`dev`・`build`
+/// （[`is_valid_dep_kind`]）か null、`target` は文字列か null であることを検証する。`registry`・`package`・
 /// `bindep_target` は文字列または null、`public` は真偽値または null、`artifact` は文字列の配列または null、
 /// `lib` は真偽値（cargo の `RegistryDependency` が `Option<_>` / `#[serde(default)] bool` で受けるため、
 /// 省略可で、型違いは cargo が読めない）。未知の項目は検証も拒否もしない。
@@ -321,13 +335,19 @@ fn is_valid_index_dep(dep: &Json) -> bool {
             None | Some(Json::String(_)) | Some(Json::Null)
         )
     };
+    let req_ok = matches!(dep.get("req"), Some(Json::String(r)) if is_valid_version_req(r));
+    let kind_ok = match dep.get("kind") {
+        None | Some(Json::Null) => true,
+        Some(Json::String(k)) => is_valid_dep_kind(k),
+        _ => false,
+    };
     string_ok("name")
-        && string_ok("req")
+        && req_ok
+        && kind_ok
         && dep.get("features").is_some_and(is_string_array)
         && bool_ok("optional")
         && bool_ok("default_features")
         && nullable_string_ok("target")
-        && nullable_string_ok("kind")
         && nullable_string_ok("registry")
         && nullable_string_ok("package")
         && nullable_string_ok("bindep_target")
@@ -1140,6 +1160,128 @@ mod tests {
                     problem: LineProblem::BadRequiredField
                 }),
                 "[{name}]"
+            );
+        }
+    }
+
+    /// 書式つきの 4 項目（`deps[].req`・`deps[].kind`・`rust_version`・`pubtime`）は、cargo が読み込み時に
+    /// 受け入れる書式だけを受理する。受理・拒否の例を表で固定する（書式そのものの網羅は
+    /// `release_index_formats` の単体テストが持つ）。
+    #[test]
+    fn formatted_fields_are_validated_like_cargo() {
+        let valid = body(&["0.9.0"]);
+        let h64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let row = |extra: &str| {
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[],\"cksum\":\"{h64}\",\"features\":{{}},\"yanked\":false{extra}}}\n"
+            )
+        };
+        let dep_row = |req: &str, kind: &str| {
+            let dep = format!(
+                "{{\"name\":\"serde\",\"req\":\"{req}\",\"features\":[],\"optional\":false,\"default_features\":true{kind}}}"
+            );
+            format!(
+                "{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"deps\":[{dep}],\"cksum\":\"{h64}\",\"features\":{{}},\"yanked\":false}}\n"
+            )
+        };
+        let mut accepted: Vec<(String, String)> = Vec::new();
+        let mut rejected: Vec<(String, String)> = Vec::new();
+        for req in [
+            "^1.0",
+            "1",
+            ">=1.2, <2",
+            "~1.2.3",
+            "=1.0.0-beta.1",
+            "*",
+            "1.*",
+            ">= 1.2",
+            "1.2.x",
+            "^0.2.3, <0.2.9",
+            "1.2.3+build",
+        ] {
+            accepted.push((format!("req {req}"), dep_row(req, "")));
+        }
+        for req in [
+            "foo", "1.2.3.4", ">>1", "1,", "^", "", "01", "*, 1", "1.*.3", "1.2.3-", "!=1",
+        ] {
+            rejected.push((format!("req {req:?}"), dep_row(req, "")));
+        }
+        for kind in ["normal", "dev", "build"] {
+            accepted.push((
+                format!("kind {kind}"),
+                dep_row("^1", &format!(",\"kind\":\"{kind}\"")),
+            ));
+        }
+        accepted.push(("kind null".into(), dep_row("^1", ",\"kind\":null")));
+        accepted.push(("kind omitted".into(), dep_row("^1", "")));
+        for kind in ["Normal", "test", "", "DEV", "development"] {
+            rejected.push((
+                format!("kind {kind:?}"),
+                dep_row("^1", &format!(",\"kind\":\"{kind}\"")),
+            ));
+        }
+        for rv in ["1", "1.70", "1.70.0", "1.31"] {
+            accepted.push((
+                format!("rust_version {rv}"),
+                row(&format!(",\"rust_version\":\"{rv}\"")),
+            ));
+        }
+        for rv in [
+            "",
+            "foo",
+            "1.70.0-nightly",
+            "1.70.0+b",
+            "^1.70",
+            ">=1.70",
+            "1.*",
+            "1.2.3.4",
+        ] {
+            rejected.push((
+                format!("rust_version {rv:?}"),
+                row(&format!(",\"rust_version\":\"{rv}\"")),
+            ));
+        }
+        for pt in [
+            "2025-11-12T19:30:12Z",
+            "2014-12-05T20:20:39Z",
+            "2024-02-29T00:00:00Z",
+        ] {
+            accepted.push((
+                format!("pubtime {pt}"),
+                row(&format!(",\"pubtime\":\"{pt}\"")),
+            ));
+        }
+        for pt in [
+            "",
+            "yesterday",
+            "2025-11-12 19:30:12Z",
+            "2025-11-12T19:30:12",
+            "2025-11-12T19:30:12+00:00",
+            "2025-11-12T19:30:12.5Z",
+            "2025-02-30T00:00:00Z",
+            "2025-13-01T00:00:00Z",
+            "2025-11-12T9:30:12Z",
+        ] {
+            rejected.push((
+                format!("pubtime {pt:?}"),
+                row(&format!(",\"pubtime\":\"{pt}\"")),
+            ));
+        }
+        for (name, text) in &accepted {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "[{name}] は受理"
+            );
+        }
+        for (name, text) in &rejected {
+            assert_eq!(
+                judge_str(&format!("{valid}{text}"), 200, "1.0.0"),
+                Err(ResponseError::InvalidLine {
+                    line: 2,
+                    problem: LineProblem::BadRequiredField
+                }),
+                "[{name}] は拒否"
             );
         }
     }
