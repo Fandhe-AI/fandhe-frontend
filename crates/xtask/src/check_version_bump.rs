@@ -270,8 +270,8 @@ fn curl_available() -> bool {
 }
 
 /// crates.io sparse index の規約に従い、クレート名からインデックスパスを
-/// 算出する（`.github/workflows/release.yml` の既公開バージョン検証ステップと
-/// 同一規約。本モジュールへ移植し、ユニットテストで固定する）。
+/// 算出する（`check_release_index`〔release.yml の既公開バージョン検証〕も本関数を
+/// 共有する。ユニットテストで固定する）。
 ///
 /// - 1〜2 文字: `<len>/<name>`
 /// - 3 文字: `3/<先頭1文字>/<name>`
@@ -316,9 +316,13 @@ pub fn extract_versions(body: &str) -> Vec<String> {
 /// curl 不在・curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP
 /// status（200 系・404 以外）はすべて
 /// [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す
-/// （`release.yml` の既公開バージョン検証ステップと同じ判定順序: まず
-/// curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
+/// （まず curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
 /// curl 自体の終了コードを取り違えない）。
+///
+/// 本関数は応答を `from_utf8_lossy` で読み、2xx 全般を受理し、解析できない行を
+/// 無視する（[`extract_versions`]）。`release.yml` の既公開バージョン検証は公開直前の
+/// 最終確認のため、より厳しい別実装 `check_release_index` を使う（本関数は共有しない。
+/// 厳しくすると version-bump-guard と patch-template-smoke の挙動が変わるため）。
 ///
 /// レスポンス本文と HTTP status を単一の curl 呼び出しで取得するため、
 /// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを

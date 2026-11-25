@@ -86,6 +86,18 @@
 //!   1 行サマリは `check_version_bump::format_report` 参照。CLI 契約の回帰テストは
 //!   `xtask/tests/cli_check_version_bump.rs`。
 //!
+//! - `check-release-index --crate <NAME> --version <VER> [--index-base-url <URL>]`:
+//!   イシュー #3959。`.github/workflows/release.yml` の「crates.io 既公開バージョンの検証」
+//!   ステップが呼ぶ、公開直前の sparse index 照合（`check_release_index` モジュール）。
+//!   HTTP 404 は未公開、HTTP 200 は本文の全行を JSON として解析し（`name` がクレートと完全一致・
+//!   `vers` が SemVer 2.0）、1 行でも不正なら停止、入力版（build metadata を除く）が載っていれば
+//!   「既公開」で停止する。それ以外の status・curl 不在・curl 非 0 終了・不正な UTF-8 は
+//!   すべて `environment error: ` で停止する（終了コード 1）。引数不備は終了コード 2。
+//!   `check-version-bump` の `query_index` とは別実装（あちらは不正な行を無視する）。
+//!   結果は `release-index-check: result=<..>` の 1 行。本文・入力値は一切出力しない。
+//!   `--index-base-url` はテスト専用の差し替え口。CLI 契約の回帰テストは
+//!   `xtask/tests/cli_check_release_index.rs`。
+//!
 //! - `check-dep-versions [--fix]`: イシュー #657。workspace 内メンバー間の
 //!   `path + version` 併記依存について、依存元の `version = "..."` 要求が
 //!   依存先の現行 version へ追随しているかを検知する（`check_dep_versions`
@@ -171,6 +183,7 @@ mod check_dep_versions;
 mod check_deps;
 mod check_image_size;
 mod check_loc;
+mod check_release_index;
 mod check_ruleset_sync;
 mod check_vercel_output;
 mod check_version_bump;
@@ -196,6 +209,7 @@ fn main() -> ExitCode {
         Some("check-version-bump") => run_check_version_bump(&args[2..]),
         Some("check-dep-versions") => run_check_dep_versions(&args[2..]),
         Some("patch-template-smoke") => run_patch_template_smoke(&args[2..]),
+        Some("check-release-index") => check_release_index::run(&args[2..]),
         Some("check-ruleset-sync") => run_check_ruleset_sync(&args[2..]),
         Some("check-vercel-output") => run_check_vercel_output(&args[2..]),
         Some(other) => {
@@ -267,6 +281,11 @@ fn print_usage() {
     eprintln!("      Cargo.toml, build.rs) while Cargo.toml's version is unchanged from an");
     eprintln!("      already-published version (issue #638). `--pr-body-file` may declare");
     eprintln!("      `version-bump-exempt: <crate-name>` to exempt non-breaking changes.");
+    eprintln!("  check-release-index --crate <NAME> --version <VER> [--index-base-url <URL>]");
+    eprintln!("      Confirm against the crates.io sparse index that <NAME> <VER> is not yet");
+    eprintln!("      published (issue #3959; used by release.yml). Every response line must be a");
+    eprintln!("      JSON entry for <NAME> with a SemVer 2.0 `vers`; anything else, or a listed");
+    eprintln!("      version, stops with exit code 1. Exit code 2 means a usage error.");
     eprintln!("  check-dep-versions [--fix]");
     eprintln!("      Detect workspace-internal path+version dependencies whose `version =");
     eprintln!("      \"...\"` requirement has not been kept in sync with the dependency's");

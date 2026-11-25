@@ -1,0 +1,1307 @@
+//! イシュー #3959: `release.yml` の「crates.io 既公開バージョンの検証」ステップが呼ぶ、
+//! sparse index 照合サブコマンド `check-release-index`。
+//!
+//! 公開（`cargo publish`）は非冪等で、同じ版を再実行しても crates.io に拒否されるだけでなく、
+//! 公開直前に「未公開であること」を確かめられなかった状態で先へ進めてはならない。
+//! 以前は bash + grep + jq で照合していたが、断片一致・解析できない行の読み飛ばし・書式の
+//! 違いによる誤判定が codex レビューで続いたため、判定を本モジュールの 1 か所（Rust）に集約した。
+//! `release.yml` 側は本コマンドを `cargo run -p xtask` で呼ぶだけで、判定を持たない。
+//!
+//! `check_version_bump::query_index` / `extract_versions` は使わない（別目的の別実装）。
+//! あちらは `from_utf8_lossy` による置換・2xx 全般の受理・解析できない行の無視をするため、
+//! 本コマンドの要件（下記）を満たさない。両者を共通化すると version-bump-guard と
+//! patch-template-smoke の挙動が変わるため、意図的に分けている。
+//!
+//! # 判定（[`judge`]、I/O を持たない純粋関数）
+//!
+//! - HTTP 404: 未公開として継続（本文は見ない）。
+//! - HTTP 200 以外（201・206 など他の 2xx を含む）: 完全な index の応答とは限らないため環境エラー。
+//! - HTTP 200: 本文全体を UTF-8 として検証（置換しない）→ `\n` で分割 → JSON 空白（空白・タブ・CR）
+//!   だけの行を除く**全行**を [`crate::json::parse`] で解析し、各行が次を満たすことを要求する。
+//!   1 行でも満たさなければ、他の行が正しくても環境エラー（停止）。
+//!   - JSON オブジェクトである（重複キー・NaN・不正なエスケープ・途切れた行は解析で落ちる）。
+//!   - `name` が文字列で、`--crate` と完全一致する（別クレートの応答の取り違えを防ぐ）。
+//!   - `vers` が文字列で、SemVer 2.0.0 の文法に合う（[`semver_without_build`]）。
+//!
+//!   有効な行が 1 行も無い応答（空・空行のみ）も停止する。
+//! - 全行の検証後、build metadata（`+` 以降）を除いて入力版と一致する行があれば「既公開」（停止）。
+//!   SemVer の優先順位は build metadata を区別せず、crates.io も `+` 違いの再公開を拒否するため。
+//!
+//! 書式だけが違う正しい応答（区切りの空白・等価な Unicode エスケープ・CRLF など JSON として等価な
+//! 表記）は受理する。受理は JSON としての解釈で決まり、文字列の部分一致には依存しない。
+//!
+//! # 出力と終了コード
+//!
+//! 0: 継続してよい（未公開または 404）。1: 既公開、または未公開と確認できない（環境エラー）。
+//! 2: 引数不備。結果は stdout の 1 行 `release-index-check: result=<..> [status=<3 桁>]`
+//! （`grep '^release-index-check:'` の契約）。詳細は stderr の固定文で、環境起因のものは
+//! `environment error: ` で始まる。**本文由来の文字列・`name`/`vers` の値・curl の stderr・
+//! 引数の値・パスは一切出力しない**（出すのは 3 桁と確認済みの HTTP status・行番号・curl の
+//! 終了コード・固定文だけ。[`crate::json::JsonError`] の文言は重複キー名などを含むため使わない）。
+//!
+//! # 既知の限界
+//!
+//! - 行の境目ちょうどで切れた HTTP 200 の応答は、短い正常な応答と区別できない。curl が途中の切断を
+//!   0 以外の終了コードで報告すること（本コマンドは環境エラーとして停止する）と、crates.io が
+//!   同じ版の再公開を拒否することが支えになる。
+//! - 404 は index のパスで決まるため、`--crate` に大文字を渡した場合は小文字化したパスで照会する
+//!   （index の規約）。応答の `name` は完全一致で見るので、大文字小文字や `-`/`_` の違う名前は
+//!   200 の経路では停止側へ倒れるが、404 は未公開として扱う。呼び出し元（`release.yml`）の
+//!   `--crate` は選択入力で、前段の `cargo pkgid` を通った実在クレート名に限られる。
+//! - index の書式が将来変わる（`name`/`vers` を持たない行を足す等）と、正しい応答でも停止する
+//!   （fail-closed。意図した厳しさ）。
+
+use crate::check_version_bump::{index_path, DEFAULT_INDEX_BASE_URL};
+use crate::json::{self, Json};
+use std::fmt;
+use std::io::ErrorKind;
+use std::process::{Command, ExitCode, Stdio};
+
+/// 判定の結果（継続してよいもの、または既公開）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// HTTP 404: クレート自体が未公開。
+    NotFound,
+    /// HTTP 200 で全行が有効、かつ入力版は載っていない。
+    Unpublished,
+    /// HTTP 200 で全行が有効、かつ入力版が載っている（build metadata を除いて一致）。
+    AlreadyPublished,
+}
+
+/// 1 行が有効な index エントリでない理由（固定文で表示し、値は含めない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineProblem {
+    /// JSON として解析できない（途切れ・NaN・重複キー・不正なエスケープ・複数の値など）。
+    NotJson,
+    /// JSON だがオブジェクトでない。
+    NotObject,
+    /// `name` が無い・文字列でない・`--crate` と完全一致しない。
+    NameMismatch,
+    /// `vers` が無い・文字列でない・SemVer 2.0.0 として不正。
+    BadVersion,
+}
+
+/// 応答を「未公開」と判断できない理由。すべて環境エラー（終了コード 1）として扱う。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseError {
+    /// 404 でも 200 でもない HTTP status。
+    UnexpectedStatus(u16),
+    /// 本文が UTF-8 として不正（置換せず停止する）。
+    NotUtf8,
+    /// 行番号（1 始まり）の行が有効なエントリでない。
+    InvalidLine { line: usize, problem: LineProblem },
+    /// 有効なエントリが 1 行も無い（空・空行のみ）。
+    NoEntries,
+}
+
+impl fmt::Display for ResponseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ResponseError::UnexpectedStatus(status) => write!(
+                f,
+                "unexpected HTTP status {status:03} from the crates.io sparse index."
+            ),
+            ResponseError::NotUtf8 => {
+                write!(f, "the crates.io sparse index response is not valid UTF-8.")
+            }
+            ResponseError::InvalidLine { line, problem } => {
+                let what = match problem {
+                    LineProblem::NotJson => "is not valid JSON",
+                    LineProblem::NotObject => "is not a JSON object",
+                    LineProblem::NameMismatch => {
+                        "does not have a `name` equal to the requested crate"
+                    }
+                    LineProblem::BadVersion => "does not have a valid SemVer 2.0 `vers`",
+                };
+                write!(
+                    f,
+                    "line {line} of the crates.io sparse index response {what}."
+                )
+            }
+            ResponseError::NoEntries => write!(
+                f,
+                "the crates.io sparse index response has no version entries."
+            ),
+        }
+    }
+}
+
+/// SemVer 2.0.0 の文法に合う `s` から build metadata（`+` 以降）を除いた部分を返す。不正なら `None`。
+///
+/// 文法は semver.org の 2.0.0 に従う: `MAJOR.MINOR.PATCH` は先頭ゼロなしの数値識別子、
+/// prerelease の識別子は空でなく ASCII 英数字と `-` のみで、数字だけの識別子は先頭ゼロ不可、
+/// build の識別子は空でなく ASCII 英数字と `-` のみ（数字だけでも先頭ゼロ可）。
+/// 数値は整数へ変換せず桁数を制限しない。
+pub fn semver_without_build(s: &str) -> Option<&str> {
+    let (main, build) = match s.split_once('+') {
+        Some((main, build)) => (main, Some(build)),
+        None => (s, None),
+    };
+    if let Some(build) = build {
+        if !build.split('.').all(is_identifier) {
+            return None;
+        }
+    }
+    let (core, pre) = match main.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (main, None),
+    };
+    let mut parts = core.split('.');
+    for _ in 0..3 {
+        if !is_numeric_identifier(parts.next()?) {
+            return None;
+        }
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    if let Some(pre) = pre {
+        let ok = pre.split('.').all(|id| {
+            is_identifier(id)
+                && (!id.bytes().all(|b| b.is_ascii_digit()) || is_numeric_identifier(id))
+        });
+        if !ok {
+            return None;
+        }
+    }
+    Some(main)
+}
+
+/// 空でなく、ASCII 英数字と `-` だけの識別子か。
+fn is_identifier(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// 数字だけで、`0` 以外は先頭ゼロなしの識別子か。
+fn is_numeric_identifier(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && (id == "0" || !id.starts_with('0'))
+}
+
+/// JSON 空白（空白・タブ・CR）だけの行か。`str::trim` は NBSP・VT・FF・U+2028 なども空白として
+/// 読み飛ばすため使わない（読み飛ばした行を「無い」ものとして扱うと、解析できない行を見逃す）。
+fn is_blank_line(line: &str) -> bool {
+    line.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
+}
+
+/// 1 行を検証して `vers` を返す。
+fn check_line(line: &str, crate_name: &str) -> Result<String, LineProblem> {
+    let value = json::parse(line).map_err(|_| LineProblem::NotJson)?;
+    if !matches!(value, Json::Object(_)) {
+        return Err(LineProblem::NotObject);
+    }
+    if value.get("name").and_then(Json::as_str) != Some(crate_name) {
+        return Err(LineProblem::NameMismatch);
+    }
+    let vers = value
+        .get("vers")
+        .and_then(Json::as_str)
+        .ok_or(LineProblem::BadVersion)?;
+    let without_build = semver_without_build(vers).ok_or(LineProblem::BadVersion)?;
+    Ok(without_build.to_string())
+}
+
+/// 取得済みの応答（本文の生バイト列と HTTP status）から判定する純粋関数。
+///
+/// `version` は呼び出し側が [`semver_without_build`] で検証済みであること（本関数は build metadata を
+/// 除いた文字列で比較する。不正な値を渡すと既公開の取りこぼしになるため、`run` が先に検証する）。
+pub fn judge(
+    body: &[u8],
+    status: u16,
+    crate_name: &str,
+    version: &str,
+) -> Result<Outcome, ResponseError> {
+    if status == 404 {
+        return Ok(Outcome::NotFound);
+    }
+    if status != 200 {
+        return Err(ResponseError::UnexpectedStatus(status));
+    }
+    let text = std::str::from_utf8(body).map_err(|_| ResponseError::NotUtf8)?;
+    let wanted = semver_without_build(version).unwrap_or(version);
+    let mut entries = 0usize;
+    let mut listed = false;
+    for (index, line) in text.split('\n').enumerate() {
+        if is_blank_line(line) {
+            continue;
+        }
+        let vers = check_line(line, crate_name).map_err(|problem| ResponseError::InvalidLine {
+            line: index + 1,
+            problem,
+        })?;
+        entries += 1;
+        if vers == wanted {
+            listed = true;
+        }
+    }
+    if entries == 0 {
+        return Err(ResponseError::NoEntries);
+    }
+    Ok(if listed {
+        Outcome::AlreadyPublished
+    } else {
+        Outcome::Unpublished
+    })
+}
+
+/// curl による取得の失敗（すべて環境エラー。外部由来の文字列を持たない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FetchError {
+    /// `curl` が PATH に無い。
+    CurlMissing,
+    /// curl を起動できなかった（不在以外）。
+    SpawnFailed,
+    /// curl が 0 以外で終了した（`None` はシグナル終了）。
+    CurlFailed(Option<i32>),
+    /// 出力の末尾が `\n` + 3 桁の status になっていない。
+    MalformedOutput,
+}
+
+impl fmt::Display for FetchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FetchError::CurlMissing => write!(
+                f,
+                "curl is not available on this runner. Install curl or use a runner image with curl preinstalled."
+            ),
+            FetchError::SpawnFailed => write!(f, "failed to start curl."),
+            FetchError::CurlFailed(Some(code)) => write!(
+                f,
+                "failed to reach the crates.io sparse index (curl exit code {code}). Check network reachability to crates.io."
+            ),
+            FetchError::CurlFailed(None) => write!(
+                f,
+                "failed to reach the crates.io sparse index (curl was terminated by a signal)."
+            ),
+            FetchError::MalformedOutput => write!(
+                f,
+                "unexpected curl output (the HTTP status line is missing or malformed)."
+            ),
+        }
+    }
+}
+
+/// curl の標準出力（本文 + `\n` + status）を本文と status に分ける。status はちょうど 3 桁の
+/// ASCII 数字でなければ `None`。分離は最後の `\n` で行う（本文自体は改行で終わってよい）。
+pub fn split_curl_output(stdout: &[u8]) -> Option<(&[u8], u16)> {
+    let newline = stdout.iter().rposition(|b| *b == b'\n')?;
+    let (body, rest) = stdout.split_at(newline);
+    let digits = &rest[1..];
+    if digits.len() != 3 || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let status = digits
+        .iter()
+        .fold(0u16, |acc, d| acc * 10 + u16::from(d - b'0'));
+    Some((body, status))
+}
+
+/// crates.io sparse index（`base_url`）から `crate_name` の応答を取得し、(本文の生バイト列, status) を返す。
+///
+/// curl は `-q`（curlrc を読まない）を先頭に付け、`-f`・`-L` は付けない（404 を curl の失敗と取り違えず、
+/// リダイレクトを追わない）。URL は `--url` で渡し、先頭が `-` の値をオプションと解釈させない。
+/// stdout は生バイトのまま扱い、curl の stderr は読み捨てる（外部由来の文字列を出力へ出さないため）。
+/// `--connect-timeout`/`--max-time` で、index がハングしても runner を無期限に占有しない。
+pub fn fetch(base_url: &str, crate_name: &str) -> Result<(Vec<u8>, u16), FetchError> {
+    let url = format!(
+        "{}/{}",
+        base_url.trim_end_matches('/'),
+        index_path(&crate_name.to_ascii_lowercase())
+    );
+    let output = Command::new("curl")
+        .args([
+            "-q",
+            "-sS",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "30",
+            "-w",
+            "\n%{http_code}",
+            "--url",
+        ])
+        .arg(&url)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| match e.kind() {
+            ErrorKind::NotFound => FetchError::CurlMissing,
+            _ => FetchError::SpawnFailed,
+        })?;
+    if !output.status.success() {
+        return Err(FetchError::CurlFailed(output.status.code()));
+    }
+    let (body, status) = split_curl_output(&output.stdout).ok_or(FetchError::MalformedOutput)?;
+    Ok((body.to_vec(), status))
+}
+
+/// コマンドライン引数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Options {
+    pub crate_name: String,
+    pub version: String,
+    pub index_base_url: String,
+}
+
+/// 引数不備の理由（固定文。入力値は含めない）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageError {
+    UnknownArgument,
+    MissingValue,
+    EmptyValue,
+    Duplicate,
+    CrateRequired,
+    VersionRequired,
+    InvalidCrateName,
+    InvalidVersion,
+}
+
+impl fmt::Display for UsageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = match self {
+            UsageError::UnknownArgument => "unknown argument",
+            UsageError::MissingValue => "an option is missing its value",
+            UsageError::EmptyValue => "an option has an empty value",
+            UsageError::Duplicate => "an option was given more than once",
+            UsageError::CrateRequired => "`--crate <NAME>` is required",
+            UsageError::VersionRequired => "`--version <VER>` is required",
+            UsageError::InvalidCrateName => {
+                "`--crate` is not a valid crates.io crate name (ASCII letters, digits, `-` and `_`, not starting with `-`)"
+            }
+            UsageError::InvalidVersion => "`--version` is not a valid SemVer 2.0.0 version",
+        };
+        write!(f, "{text}")
+    }
+}
+
+/// crates.io のクレート名として妥当か（ASCII 英数字・`-`・`_`、非空、先頭は `-` 以外）。
+/// URL への混入とオプションの取り違えを防ぐ。
+fn is_valid_crate_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// 引数を解釈する（純粋関数）。各オプションは 1 回だけ指定でき、値は空でも `--` 始まりでもよいが
+/// 空は拒否する。`--version` は厳密な SemVer 2.0.0 でなければならない
+/// （ワークフローの形式検証は `01.2.3` なども通す緩い形式のため、ここで止める）。
+pub fn parse_args(args: &[String]) -> Result<Options, UsageError> {
+    let mut crate_name: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut index_base_url: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let slot = match args[i].as_str() {
+            "--crate" => &mut crate_name,
+            "--version" => &mut version,
+            "--index-base-url" => &mut index_base_url,
+            _ => return Err(UsageError::UnknownArgument),
+        };
+        let value = args.get(i + 1).ok_or(UsageError::MissingValue)?;
+        if value.is_empty() {
+            return Err(UsageError::EmptyValue);
+        }
+        if slot.is_some() {
+            return Err(UsageError::Duplicate);
+        }
+        *slot = Some(value.clone());
+        i += 2;
+    }
+    let crate_name = crate_name.ok_or(UsageError::CrateRequired)?;
+    let version = version.ok_or(UsageError::VersionRequired)?;
+    if !is_valid_crate_name(&crate_name) {
+        return Err(UsageError::InvalidCrateName);
+    }
+    if semver_without_build(&version).is_none() {
+        return Err(UsageError::InvalidVersion);
+    }
+    Ok(Options {
+        crate_name,
+        version,
+        index_base_url: index_base_url.unwrap_or_else(|| DEFAULT_INDEX_BASE_URL.to_string()),
+    })
+}
+
+/// `result=` の値。
+fn result_name(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::NotFound => "NOT_FOUND",
+        Outcome::Unpublished => "UNPUBLISHED",
+        Outcome::AlreadyPublished => "ALREADY_PUBLISHED",
+    }
+}
+
+/// `check-release-index` サブコマンドの本体。呼び出し元は `release.yml` の既公開バージョン検証ステップ
+/// （`cargo run -p xtask -- check-release-index --crate <NAME> --version <VER>`）。
+pub fn run(args: &[String]) -> ExitCode {
+    let options = match parse_args(args) {
+        Ok(options) => options,
+        Err(e) => {
+            eprintln!("xtask check-release-index: usage error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let (body, status) = match fetch(&options.index_base_url, &options.crate_name) {
+        Ok(response) => response,
+        Err(e) => {
+            println!("release-index-check: result=ENVIRONMENT_ERROR");
+            eprintln!("xtask check-release-index: environment error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match judge(&body, status, &options.crate_name, &options.version) {
+        Ok(outcome) => {
+            println!(
+                "release-index-check: result={} status={status:03}",
+                result_name(outcome)
+            );
+            if outcome == Outcome::AlreadyPublished {
+                eprintln!(
+                    "xtask check-release-index: the requested version is already published on crates.io."
+                );
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            println!("release-index-check: result=ENVIRONMENT_ERROR status={status:03}");
+            eprintln!("xtask check-release-index: environment error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CRATE: &str = "demo-crate";
+
+    /// 正規形のエントリ 1 行（`name`・`vers` 以外は index の実際の形に近いダミー）。
+    fn entry(name: &str, vers: &str) -> String {
+        format!(
+            "{{\"name\":\"{name}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
+        )
+    }
+
+    fn body(versions: &[&str]) -> String {
+        versions.iter().map(|v| entry(CRATE, v)).collect()
+    }
+
+    fn judge_str(text: &str, status: u16, version: &str) -> Result<Outcome, ResponseError> {
+        judge(text.as_bytes(), status, CRATE, version)
+    }
+
+    #[test]
+    fn semver_accepts_valid_versions_and_strips_build_metadata() {
+        for (input, stripped) in [
+            ("0.0.0", "0.0.0"),
+            ("1.2.3", "1.2.3"),
+            ("10.20.30", "10.20.30"),
+            ("1.0.0-rc.1", "1.0.0-rc.1"),
+            ("1.0.0-0", "1.0.0-0"),
+            ("1.0.0-alpha-1", "1.0.0-alpha-1"),
+            ("1.0.0-0a", "1.0.0-0a"),
+            ("1.0.0-a.01b", "1.0.0-a.01b"),
+            ("1.0.0--", "1.0.0--"),
+            ("1.0.0+build.5", "1.0.0"),
+            ("1.0.0+001", "1.0.0"),
+            ("1.0.0-rc.1+build-1.01", "1.0.0-rc.1"),
+            ("99999999999999999999999.0.0", "99999999999999999999999.0.0"),
+        ] {
+            assert_eq!(semver_without_build(input), Some(stripped), "{input}");
+        }
+    }
+
+    #[test]
+    fn semver_rejects_invalid_versions() {
+        for input in [
+            "",
+            "1",
+            "1.2",
+            "1.2.3.4",
+            "01.2.3",
+            "1.02.3",
+            "1.2.03",
+            "v1.2.3",
+            " 1.2.3",
+            "1.2.3 ",
+            "1.2.3\n",
+            "1.2.3-",
+            "1.2.3-.a",
+            "1.2.3-a.",
+            "1.2.3-a..b",
+            "1.2.3-01",
+            "1.2.3-a.01",
+            "1.2.3-a_b",
+            "1.2.3+",
+            "1.2.3+a..b",
+            "1.2.3+a+b",
+            "1.2.3+a_b",
+            "1.2.3-rc.1+",
+            "1..3",
+            "a.b.c",
+            "1.2.3-\u{e9}",
+            "1.2.3+\u{e9}",
+            "١.٢.٣",
+            "+1.2.3",
+            "-1.2.3",
+        ] {
+            assert_eq!(semver_without_build(input), None, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn status_404_is_not_found_without_reading_the_body() {
+        assert_eq!(
+            judge(b"\xff\xfe", 404, CRATE, "1.0.0"),
+            Ok(Outcome::NotFound)
+        );
+        assert_eq!(judge(b"", 404, CRATE, "1.0.0"), Ok(Outcome::NotFound));
+    }
+
+    #[test]
+    fn statuses_other_than_200_and_404_are_environment_errors() {
+        for status in [
+            100, 201, 204, 206, 299, 301, 302, 304, 400, 403, 410, 429, 500, 503, 0, 999,
+        ] {
+            assert_eq!(
+                judge_str(&body(&["0.9.0"]), status, "1.0.0"),
+                Err(ResponseError::UnexpectedStatus(status)),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_version_among_entries_is_already_published() {
+        assert_eq!(
+            judge_str(&body(&["1.0.1", "1.0.0", "1.0.2"]), 200, "1.0.0"),
+            Ok(Outcome::AlreadyPublished)
+        );
+        assert_eq!(
+            judge_str(&body(&["1.0.0-rc.1"]), 200, "1.0.0-rc.1"),
+            Ok(Outcome::AlreadyPublished)
+        );
+    }
+
+    #[test]
+    fn near_miss_versions_are_not_already_published() {
+        for (listed, wanted) in [
+            ("1.0.0-rc-1", "1.0.0-rc.1"),
+            ("1.0.0-rc.1", "1.0.0"),
+            ("1.0.0", "1.0.0-rc.1"),
+            ("11.0.0", "1.0.0"),
+            ("0.1.10", "0.1.1"),
+            ("1.0.0-rc.10", "1.0.0-rc.1"),
+        ] {
+            assert_eq!(
+                judge_str(&body(&[listed]), 200, wanted),
+                Ok(Outcome::Unpublished),
+                "{listed} / {wanted}"
+            );
+        }
+        assert_eq!(
+            judge_str(&body(&["1.0.1", "1.0.2", "0.9.0"]), 200, "1.0.0"),
+            Ok(Outcome::Unpublished)
+        );
+    }
+
+    #[test]
+    fn build_metadata_is_ignored_when_matching() {
+        for (listed, wanted) in [
+            ("1.0.0+build.5", "1.0.0+build.5"),
+            ("1.0.0+build.5", "1.0.0"),
+            ("1.0.0", "1.0.0+build.5"),
+            ("1.0.0+a", "1.0.0+b"),
+            ("1.0.0-rc.1+a", "1.0.0-rc.1"),
+        ] {
+            assert_eq!(
+                judge_str(&body(&[listed]), 200, wanted),
+                Ok(Outcome::AlreadyPublished),
+                "{listed} / {wanted}"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_or_blank_only_bodies_are_rejected() {
+        for text in ["", "\n", "\n\n", " \t\r\n", "   "] {
+            assert_eq!(
+                judge_str(text, 200, "1.0.0"),
+                Err(ResponseError::NoEntries),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn blank_lines_between_valid_lines_are_ignored() {
+        let valid = body(&["0.9.0", "0.8.0"]);
+        for text in [
+            valid.trim_end_matches('\n').to_string(),
+            format!("\n  \n{valid}\t\n\n{valid}   \n\n"),
+            format!("{valid}\r\n"),
+        ] {
+            assert_eq!(judge_str(&text, 200, "1.0.0"), Ok(Outcome::Unpublished));
+        }
+    }
+
+    #[test]
+    fn every_non_blank_line_must_be_valid_even_if_other_lines_are() {
+        let valid = body(&["0.9.0", "0.8.0"]);
+        let cases: Vec<(&str, String, usize, LineProblem)> = vec![
+            ("truncated-tail", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1.0."), 3, LineProblem::NotJson),
+            ("truncated-fragment-only", "{\"vers\":\"0.9.0".to_string(), 1, LineProblem::NotJson),
+            ("garbage-tail", format!("{valid}not json\n"), 3, LineProblem::NotJson),
+            ("garbage-head", format!("not json\n{valid}"), 1, LineProblem::NotJson),
+            ("html-error-page", "<html><body><h1>502 Bad Gateway</h1></body></html>\n".to_string(), 1, LineProblem::NotJson),
+            ("plain-word", "versions are temporarily unavailable\n".to_string(), 1, LineProblem::NotJson),
+            ("non-object-array", format!("{valid}[1]\n"), 3, LineProblem::NotObject),
+            ("non-object-string", format!("{valid}\"x\"\n"), 3, LineProblem::NotObject),
+            ("no-name", format!("{valid}{{\"vers\":\"0.7.0\"}}\n"), 3, LineProblem::NameMismatch),
+            ("no-vers", format!("{valid}{{\"name\":\"demo-crate\"}}\n"), 3, LineProblem::BadVersion),
+            ("empty-vers", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"\"}}\n"), 3, LineProblem::BadVersion),
+            ("vers-not-string", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":1}}\n"), 3, LineProblem::BadVersion),
+            ("vers-null", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":null}}\n"), 3, LineProblem::BadVersion),
+            ("vers-nested-only", "{\"name\":\"demo-crate\",\"x\":{\"vers\":\"0.9.0\"}}\n".to_string(), 1, LineProblem::BadVersion),
+            ("vers-not-semver", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1a0b0\"}}\n"), 3, LineProblem::BadVersion),
+            ("vers-leading-zero", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"01.0.0\"}}\n"), 3, LineProblem::BadVersion),
+            ("vers-two-parts", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1.0\"}}\n"), 3, LineProblem::BadVersion),
+            ("name-other-crate", format!("{valid}{}", entry("other-crate", "0.7.0")), 3, LineProblem::NameMismatch),
+            ("name-case-differs", format!("{valid}{}", entry("Demo-Crate", "0.7.0")), 3, LineProblem::NameMismatch),
+            ("name-underscore-differs", format!("{valid}{}", entry("demo_crate", "0.7.0")), 3, LineProblem::NameMismatch),
+            ("name-prefix-only", format!("{valid}{}", entry("demo", "0.7.0")), 3, LineProblem::NameMismatch),
+            ("name-not-string", format!("{valid}{{\"name\":1,\"vers\":\"0.7.0\"}}\n"), 3, LineProblem::NameMismatch),
+            ("nul-in-line", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"\0}}\n"), 3, LineProblem::NotJson),
+            ("nan", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":NaN}}\n"), 3, LineProblem::NotJson),
+            ("infinity", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":Infinity}}\n"), 3, LineProblem::NotJson),
+            ("leading-zero-number", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":01}}\n"), 3, LineProblem::NotJson),
+            ("duplicate-vers", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.2.0\",\"vers\":\"0.1.0\"}}\n"), 3, LineProblem::NotJson),
+            ("duplicate-name", format!("{valid}{{\"name\":\"demo-crate\",\"name\":\"demo-crate\",\"vers\":\"0.1.0\"}}\n"), 3, LineProblem::NotJson),
+            ("duplicate-vers-escaped", format!("{valid}{{\"vers\":\"0.2.0\",\"\\u0076ers\":\"0.1.0\",\"name\":\"demo-crate\"}}\n"), 3, LineProblem::NotJson),
+            ("bom-head", format!("\u{feff}{valid}"), 1, LineProblem::NotJson),
+            ("nbsp-line", format!("{valid}\u{a0}\n"), 3, LineProblem::NotJson),
+            ("vt-line", format!("{valid}\u{b}\n"), 3, LineProblem::NotJson),
+            ("ff-line", format!("{valid}\u{c}\n"), 3, LineProblem::NotJson),
+            ("line-separator-line", format!("{valid}\u{2028}\n"), 3, LineProblem::NotJson),
+            ("two-values-on-one-line", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}}{{\"name\":\"demo-crate\",\"vers\":\"0.5.0\"}}\n"), 3, LineProblem::NotJson),
+            ("bad-escape", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.\\x\"}}\n"), 3, LineProblem::NotJson),
+            ("lone-surrogate", format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":\"\\ud800\"}}\n"), 3, LineProblem::NotJson),
+        ];
+        for (name, text, line, problem) in cases {
+            assert_eq!(
+                judge_str(&text, 200, "1.0.0"),
+                Err(ResponseError::InvalidLine { line, problem }),
+                "[{name}]"
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_lines_stop_even_when_the_requested_version_is_listed() {
+        let text = format!("{}not json\n", body(&["1.0.0"]));
+        assert_eq!(
+            judge_str(&text, 200, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 2,
+                problem: LineProblem::NotJson
+            })
+        );
+        let text = format!("not json\n{}", body(&["1.0.0"]));
+        assert_eq!(
+            judge_str(&text, 200, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 1,
+                problem: LineProblem::NotJson
+            })
+        );
+    }
+
+    #[test]
+    fn invalid_utf8_is_rejected_not_replaced() {
+        let mut bytes = body(&["0.9.0"]).into_bytes();
+        bytes.extend_from_slice(b"{\"name\":\"demo-crate\",\"vers\":\"0.8.\xff\"}\n");
+        assert_eq!(
+            judge(&bytes, 200, CRATE, "1.0.0"),
+            Err(ResponseError::NotUtf8)
+        );
+        // 置換文字へ変換すれば別の（有効な）行に見えるバイト列でも、検証は生バイトで行う。
+        assert_eq!(
+            judge(b"\xc3\x28\n", 200, CRATE, "1.0.0"),
+            Err(ResponseError::NotUtf8)
+        );
+        assert_eq!(
+            judge(b"\xef\xbf\xbd", 200, CRATE, "1.0.0"),
+            Err(ResponseError::InvalidLine {
+                line: 1,
+                problem: LineProblem::NotJson
+            })
+        );
+    }
+
+    #[test]
+    fn format_variations_of_a_correct_response_are_accepted() {
+        // 区切りの空白・等価な Unicode エスケープ・CRLF・名前やキーのエスケープ・キー順は JSON として等価。
+        let cases = [
+            ("spaced-format-other-version", "{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}\n"),
+            ("space-after-colon-other-version", "{\"name\":\"demo-crate\",\"vers\": \"0.6.0\"}\n"),
+            ("pretty-printed-single-line", "{ \"name\" : \"demo-crate\" , \"vers\" : \"0.6.0\" , \"deps\" : [ ] }\n"),
+            ("tab-separated", "{\"name\":\t\"demo-crate\",\t\"vers\":\"0.6.0\"}\n"),
+            ("crlf-line-endings", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}\r\n{\"name\":\"demo-crate\",\"vers\":\"0.5.0\"}\r\n"),
+            ("escaped-version-dots", "{\"name\":\"demo-crate\",\"vers\":\"0\\u002e6\\u002e0\"}\n"),
+            ("escaped-key-vers", "{\"name\":\"demo-crate\",\"\\u0076ers\":\"0.6.0\"}\n"),
+            ("escaped-key-name", "{\"\\u006eame\":\"demo-crate\",\"vers\":\"0.6.0\"}\n"),
+            ("escaped-name-value", "{\"name\":\"demo\\u002dcrate\",\"vers\":\"0.6.0\"}\n"),
+            ("escaped-slash-and-uppercase-hex", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"x\":\"\\/\\u00E9\"}\n"),
+            ("vers-first", "{\"vers\":\"0.6.0\",\"name\":\"demo-crate\"}\n"),
+            ("numbers-and-nested", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"n\":[0,-0,1.5e+3,{\"a\":null,\"b\":true}]}\n"),
+            ("no-trailing-newline", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}"),
+            ("non-ascii-in-other-field", "{\"name\":\"demo-crate\",\"vers\":\"0.6.0\",\"description\":\"日本語 \u{1F600}\"}\n"),
+        ];
+        for (name, text) in cases {
+            assert_eq!(
+                judge_str(text, 200, "1.0.0"),
+                Ok(Outcome::Unpublished),
+                "[{name}]"
+            );
+        }
+    }
+
+    #[test]
+    fn already_published_is_detected_through_format_variations() {
+        let cases = [
+            (
+                "listed-with-space-after-colon",
+                "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
+            ),
+            (
+                "listed-with-unicode-escape",
+                "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
+            ),
+            (
+                "listed-with-crlf",
+                "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"}\r\n",
+            ),
+            (
+                "listed-with-escaped-key",
+                "{\"name\":\"demo-crate\",\"\\u0076ers\":\"1.0.0\"}\n",
+            ),
+            (
+                "listed-without-trailing-newline",
+                "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"}",
+            ),
+        ];
+        for (name, text) in cases {
+            assert_eq!(
+                judge_str(text, 200, "1.0.0"),
+                Ok(Outcome::AlreadyPublished),
+                "[{name}]"
+            );
+        }
+    }
+
+    #[test]
+    fn split_curl_output_requires_exactly_three_digit_status_after_last_newline() {
+        assert_eq!(split_curl_output(b"body\n200"), Some((&b"body"[..], 200)));
+        assert_eq!(
+            split_curl_output(b"line1\nline2\n\n404"),
+            Some((&b"line1\nline2\n"[..], 404))
+        );
+        assert_eq!(split_curl_output(b"\n000"), Some((&b""[..], 0)));
+        for bad in [
+            &b""[..],
+            b"200",
+            b"body\n",
+            b"body\n20",
+            b"body\n2000",
+            b"body\n20x",
+            b"body\n 200",
+            b"body\n200\n",
+            b"body\n+20",
+            b"body\n\xd9\xa2\xd9\xa0\xd9\xa0",
+        ] {
+            assert_eq!(split_curl_output(bad), None, "{bad:?}");
+        }
+    }
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_args_accepts_required_options_and_defaults_base_url() {
+        let options = parse_args(&args(&[
+            "--crate",
+            "fandhe-frontend-cli",
+            "--version",
+            "0.5.3",
+        ]))
+        .expect("valid");
+        assert_eq!(options.crate_name, "fandhe-frontend-cli");
+        assert_eq!(options.version, "0.5.3");
+        assert_eq!(options.index_base_url, DEFAULT_INDEX_BASE_URL);
+        let options = parse_args(&args(&[
+            "--version",
+            "1.0.0-rc.1+b",
+            "--index-base-url",
+            "http://127.0.0.1:1",
+            "--crate",
+            "a_b-C1",
+        ]))
+        .expect("valid, any order");
+        assert_eq!(options.crate_name, "a_b-C1");
+        assert_eq!(options.index_base_url, "http://127.0.0.1:1");
+    }
+
+    #[test]
+    fn parse_args_rejects_bad_arguments() {
+        let ok = ["--crate", "demo-crate", "--version", "1.0.0"];
+        let cases: Vec<(&str, Vec<&str>, UsageError)> = vec![
+            ("no-args", vec![], UsageError::CrateRequired),
+            (
+                "no-version",
+                vec!["--crate", "demo-crate"],
+                UsageError::VersionRequired,
+            ),
+            (
+                "no-crate",
+                vec!["--version", "1.0.0"],
+                UsageError::CrateRequired,
+            ),
+            (
+                "unknown",
+                [&ok[..], &["--other", "x"]].concat(),
+                UsageError::UnknownArgument,
+            ),
+            (
+                "positional",
+                [&ok[..], &["x"]].concat(),
+                UsageError::UnknownArgument,
+            ),
+            (
+                "missing-value-crate",
+                vec!["--version", "1.0.0", "--crate"],
+                UsageError::MissingValue,
+            ),
+            (
+                "missing-value-version",
+                vec!["--crate", "demo-crate", "--version"],
+                UsageError::MissingValue,
+            ),
+            (
+                "missing-value-url",
+                [&ok[..], &["--index-base-url"]].concat(),
+                UsageError::MissingValue,
+            ),
+            (
+                "empty-crate",
+                vec!["--crate", "", "--version", "1.0.0"],
+                UsageError::EmptyValue,
+            ),
+            (
+                "empty-version",
+                vec!["--crate", "demo-crate", "--version", ""],
+                UsageError::EmptyValue,
+            ),
+            (
+                "empty-url",
+                [&ok[..], &["--index-base-url", ""]].concat(),
+                UsageError::EmptyValue,
+            ),
+            (
+                "dup-crate",
+                [&ok[..], &["--crate", "demo-crate"]].concat(),
+                UsageError::Duplicate,
+            ),
+            (
+                "dup-version",
+                [&ok[..], &["--version", "1.0.0"]].concat(),
+                UsageError::Duplicate,
+            ),
+            (
+                "dup-url",
+                [
+                    &ok[..],
+                    &[
+                        "--index-base-url",
+                        "http://a",
+                        "--index-base-url",
+                        "http://b",
+                    ],
+                ]
+                .concat(),
+                UsageError::Duplicate,
+            ),
+            (
+                "crate-swallows-option",
+                vec!["--crate", "--version", "1.0.0"],
+                UsageError::UnknownArgument,
+            ),
+            (
+                "crate-swallows-option-with-more-args",
+                vec!["--crate", "--version", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-slash",
+                vec!["--crate", "a/b", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-dotdot",
+                vec!["--crate", "..", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-space",
+                vec!["--crate", "a b", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-newline",
+                vec!["--crate", "a\nb", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-question",
+                vec!["--crate", "a?b", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "crate-non-ascii",
+                vec!["--crate", "caf\u{e9}", "--version", "1.0.0"],
+                UsageError::InvalidCrateName,
+            ),
+            (
+                "version-two-parts",
+                vec!["--crate", "demo-crate", "--version", "1.0"],
+                UsageError::InvalidVersion,
+            ),
+            (
+                "version-leading-zero",
+                vec!["--crate", "demo-crate", "--version", "01.2.3"],
+                UsageError::InvalidVersion,
+            ),
+            (
+                "version-v-prefix",
+                vec!["--crate", "demo-crate", "--version", "v1.0.0"],
+                UsageError::InvalidVersion,
+            ),
+            (
+                "version-newline",
+                vec!["--crate", "demo-crate", "--version", "1.0.0\n"],
+                UsageError::InvalidVersion,
+            ),
+            (
+                "version-empty-prerelease-id",
+                vec!["--crate", "demo-crate", "--version", "1.0.0-rc..1"],
+                UsageError::InvalidVersion,
+            ),
+        ];
+        for (name, items, expected) in cases {
+            assert_eq!(parse_args(&args(&items)), Err(expected), "[{name}]");
+        }
+    }
+
+    #[test]
+    fn usage_and_response_messages_never_contain_input_values() {
+        for e in [
+            UsageError::UnknownArgument,
+            UsageError::MissingValue,
+            UsageError::EmptyValue,
+            UsageError::Duplicate,
+            UsageError::CrateRequired,
+            UsageError::VersionRequired,
+            UsageError::InvalidCrateName,
+            UsageError::InvalidVersion,
+        ] {
+            assert!(e.to_string().is_ascii());
+        }
+        let line = ResponseError::InvalidLine {
+            line: 7,
+            problem: LineProblem::NameMismatch,
+        };
+        assert_eq!(
+            line.to_string(),
+            "line 7 of the crates.io sparse index response does not have a `name` equal to the requested crate."
+        );
+        assert_eq!(
+            ResponseError::UnexpectedStatus(206).to_string(),
+            "unexpected HTTP status 206 from the crates.io sparse index."
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 旧 bash + grep + jq 実装（release.yml の契約テスト）のケースの移行。
+    // ラベルは旧ケース名のまま残す。期待が旧と変わるものには `changed:` を付ける
+    // （書式違いの正しい応答は継続へ、等価な表記で入力版が載るものは既公開として停止へ、
+    // `vers`/`name` の検証追加に伴うもの、build metadata を除く照合）。
+    // -----------------------------------------------------------------------
+
+    #[derive(Debug, PartialEq)]
+    enum Expect {
+        Continue,
+        AlreadyPublished,
+        Invalid,
+    }
+
+    fn classify(text: &str, version: &str) -> Expect {
+        match judge_str(text, 200, version) {
+            Ok(Outcome::Unpublished) => Expect::Continue,
+            Ok(Outcome::AlreadyPublished) => Expect::AlreadyPublished,
+            Ok(Outcome::NotFound) => unreachable!("200 never yields NotFound"),
+            Err(_) => Expect::Invalid,
+        }
+    }
+
+    /// 旧 `PUBLISHED_CHECK_CASES`（13 件）。(旧ケース名, index の版, 入力版, 期待)。
+    #[test]
+    fn migrated_published_check_cases() {
+        use Expect::*;
+        let cases: [(&str, &[&str], &str, Expect); 13] = [
+            (
+                "exact-prerelease",
+                &["1.0.0-rc.1"],
+                "1.0.0-rc.1",
+                AlreadyPublished,
+            ),
+            (
+                "dot-is-not-wildcard",
+                &["1.0.0-rc-1"],
+                "1.0.0-rc.1",
+                Continue,
+            ),
+            // changed: `1a0b0` は SemVer 2.0 の版ではないため、`vers` の検証で停止する。
+            ("dot-is-not-wildcard-core", &["1a0b0"], "1.0.0", Invalid),
+            (
+                "release-input-prerelease-published",
+                &["1.0.0-rc.1"],
+                "1.0.0",
+                Continue,
+            ),
+            (
+                "prerelease-input-release-published",
+                &["1.0.0"],
+                "1.0.0-rc.1",
+                Continue,
+            ),
+            (
+                "exact-build-metadata",
+                &["1.0.0+build.5"],
+                "1.0.0+build.5",
+                AlreadyPublished,
+            ),
+            // changed: build metadata（`+` 以降）を除いて一致すれば既公開。
+            (
+                "release-input-build-published",
+                &["1.0.0+build.5"],
+                "1.0.0",
+                AlreadyPublished,
+            ),
+            (
+                "build-input-release-published",
+                &["1.0.0"],
+                "1.0.0+build.5",
+                AlreadyPublished,
+            ),
+            ("no-substring-prefix-digit", &["11.0.0"], "1.0.0", Continue),
+            ("no-substring-suffix-digit", &["0.1.10"], "0.1.1", Continue),
+            ("exact-release", &["1.0.0"], "1.0.0", AlreadyPublished),
+            (
+                "exact-among-many-lines",
+                &["1.0.1", "1.0.0", "1.0.2"],
+                "1.0.0",
+                AlreadyPublished,
+            ),
+            (
+                "absent-among-many-lines",
+                &["1.0.1", "1.0.2", "0.9.0"],
+                "1.0.0",
+                Continue,
+            ),
+        ];
+        for (name, published, version, expected) in cases {
+            assert_eq!(classify(&body(published), version), expected, "[{name}]");
+        }
+    }
+
+    /// 旧 `unconfirmed_cases()`（26 件）と `listed-canonical-grep-miss`。(旧ケース名, 本文, 期待)。入力版は `1.0.0`。
+    #[test]
+    fn migrated_unconfirmed_cases() {
+        use Expect::*;
+        let valid = body(&["0.9.0", "0.8.0"]);
+        let cases: Vec<(&str, String, Expect)> = vec![
+            ("empty-body", String::new(), Invalid),
+            ("blank-lines-only", "\n\n".to_string(), Invalid),
+            (
+                "html-error-page",
+                "<html><body><h1>502 Bad Gateway</h1></body></html>\n".to_string(),
+                Invalid,
+            ),
+            (
+                "vers-value-not-string",
+                "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n".to_string(),
+                Invalid,
+            ),
+            (
+                "plain-vers-word",
+                "versions are temporarily unavailable\n".to_string(),
+                Invalid,
+            ),
+            (
+                "truncated-fragment",
+                "{\"vers\":\"0.9.0".to_string(),
+                Invalid,
+            ),
+            (
+                "nested-vers-only",
+                "{\"x\":{\"vers\":\"0.9.0\"}}\n".to_string(),
+                Invalid,
+            ),
+            (
+                "array-not-object",
+                "[\"vers\",\"0.9.0\"]\n".to_string(),
+                Invalid,
+            ),
+            (
+                "vers-null",
+                "{\"name\":\"demo-crate\",\"vers\":null}\n".to_string(),
+                Invalid,
+            ),
+            // changed: 区切りの空白だけが違う正しい行。入力版が載っているので「既公開」で停止する。
+            (
+                "listed-with-space-after-colon",
+                "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n".to_string(),
+                AlreadyPublished,
+            ),
+            // changed: 等価な Unicode エスケープで書かれた入力版。「既公開」で停止する。
+            (
+                "listed-with-unicode-escape",
+                "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n".to_string(),
+                AlreadyPublished,
+            ),
+            (
+                "valid-plus-truncated-tail",
+                format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1.0."),
+                Invalid,
+            ),
+            ("valid-plus-garbage", format!("{valid}not json\n"), Invalid),
+            ("garbage-then-valid", format!("not json\n{valid}"), Invalid),
+            (
+                "valid-plus-non-object-json",
+                format!("{valid}[1]\n"),
+                Invalid,
+            ),
+            (
+                "valid-plus-line-without-vers",
+                format!("{valid}{{\"name\":\"demo-crate\"}}\n"),
+                Invalid,
+            ),
+            (
+                "valid-plus-empty-vers",
+                format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"\"}}\n"),
+                Invalid,
+            ),
+            (
+                "valid-plus-nul-line",
+                format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"\0}}\n"),
+                Invalid,
+            ),
+            (
+                "nan-line",
+                format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":NaN}}\n"),
+                Invalid,
+            ),
+            (
+                "duplicate-key-canonical-like",
+                format!("{valid}{{\"vers\":\"0.2.0\",\"vers\":\"0.1.0\"}}\n"),
+                Invalid,
+            ),
+            (
+                "duplicate-key-with-listed-version",
+                format!(
+                    "{valid}{{\"name\":\"demo-crate\",\"vers\": \"1.0.0\",\"vers\":\"0.1.0\"}}\n"
+                ),
+                Invalid,
+            ),
+            // changed: 区切りの空白だけが違う正しい行は受理され、入力版が無ければ継続する。
+            (
+                "spaced-format-other-version",
+                format!("{valid}{{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}}\n"),
+                Continue,
+            ),
+            ("bom-prefixed-line", format!("\u{feff}{valid}"), Invalid),
+            (
+                "nbsp-prefixed-line",
+                format!("{valid}\u{a0}{{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}}\n"),
+                Invalid,
+            ),
+            // changed: CRLF は JSON 空白で、正しい応答として受理され、継続する。
+            ("crlf-line-endings", valid.replace('\n', "\r\n"), Continue),
+            (
+                "two-json-values-on-one-line",
+                format!("{valid}{{\"vers\":\"0.6.0\"}}{{\"vers\":\"0.5.0\"}}\n"),
+                Invalid,
+            ),
+            // 旧: 1 回目の grep が 1（不一致）を返す代役で、正規形の行に載る入力版を最後の分岐が止める。
+            (
+                "listed-canonical-grep-miss",
+                body(&["0.9.0", "1.0.0"]),
+                AlreadyPublished,
+            ),
+        ];
+        assert_eq!(cases.len(), 27);
+        for (name, text, expected) in cases {
+            assert_eq!(classify(&text, "1.0.0"), expected, "[{name}]");
+        }
+    }
+
+    /// 旧 `continuing_cases()`（3 件）。
+    #[test]
+    fn migrated_continuing_cases() {
+        let valid = body(&["0.9.0", "0.8.0"]);
+        let cases = [
+            (
+                "no-trailing-newline",
+                valid.trim_end_matches('\n').to_string(),
+            ),
+            (
+                "blank-and-space-only-lines",
+                format!("\n  \n{valid}\t\n\n{valid}   \n\n"),
+            ),
+            (
+                "many-valid-lines",
+                body(&["0.1.0", "0.2.0", "0.9.0", "1.0.1", "1.1.0"]),
+            ),
+        ];
+        for (name, text) in cases {
+            assert_eq!(classify(&text, "1.0.0"), Expect::Continue, "[{name}]");
+        }
+    }
+
+    /// 旧 `BAD_STATUSES`（10 件）と `status-200-*`・`status-404-continues`。HTTP status の数値で判定する
+    /// 数値部分（`""`・`abc` は curl 出力の分離で拒否されるため `split_curl_output` で確認する）。
+    #[test]
+    fn migrated_status_cases() {
+        let valid = body(&["0.9.0"]);
+        // status-200-valid-continues / status-200-version-listed-stops / status-404-continues
+        assert_eq!(judge_str(&valid, 200, "1.0.0"), Ok(Outcome::Unpublished));
+        assert_eq!(
+            judge_str(&body(&["0.9.0", "1.0.0"]), 200, "1.0.0"),
+            Ok(Outcome::AlreadyPublished)
+        );
+        assert_eq!(judge(b"\xff", 404, CRATE, "1.0.0"), Ok(Outcome::NotFound));
+        // status-201 / 204 / 206 / 299 / 301 / 403 / 500 / 000
+        for status in [201u16, 204, 206, 299, 301, 403, 500, 0] {
+            assert_eq!(
+                judge_str(&valid, status, "1.0.0"),
+                Err(ResponseError::UnexpectedStatus(status)),
+                "[status-{status:03}]"
+            );
+        }
+        // status-empty / status-abc: 3 桁の ASCII 数字でない status は curl 出力の分離で拒否される。
+        assert_eq!(split_curl_output(b"{}\n"), None, "[status-empty]");
+        assert_eq!(split_curl_output(b"{}\nabc"), None, "[status-abc]");
+    }
+}

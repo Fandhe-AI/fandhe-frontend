@@ -1,0 +1,844 @@
+//! `xtask check-release-index` の CLI 契約に対する回帰テスト（イシュー #3959）。
+//!
+//! `.github/workflows/release.yml` の「guard: crates.io 既公開バージョンの検証」ステップは、
+//! 本テストが固定する契約に依拠する。判定ロジック（行ごとの JSON 検証・`name`/`vers` の検証・
+//! build metadata の扱い）の網羅は `check_release_index.rs` の単体テストが担い、ここでは
+//! 実際の curl プロセスと `std::net::TcpListener` による擬似 sparse index サーバーを通した
+//! 終了コード・標準出力/標準エラーの固定文・出力に入力値や本文が混ざらないこと・取得経路の
+//! 挙動（切断・リダイレクト・status）を確認する。
+//!
+//! 契約:
+//! - 終了コード 0: 継続してよい（HTTP 404、または HTTP 200 で全行が有効かつ入力版が未掲載）
+//! - 終了コード 1: 既公開、または未公開と確認できない環境エラー（stderr は `environment error: ` で始まる）
+//! - 終了コード 2: 引数不備（stdout は空）
+//! - stdout は `release-index-check: result=<NOT_FOUND|UNPUBLISHED|ALREADY_PUBLISHED|ENVIRONMENT_ERROR>`
+//!   に、status が分かるときだけ ` status=<3 桁>` を続けた 1 行
+//! - stdout・stderr に、本文・`name`/`vers` の値・入力値（クレート名・版）・curl の stderr・パスを出さない
+//!
+//! 擬似サーバーを使うシナリオは curl が必要で、無い環境ではスキップする
+//! （`cli_check_version_bump.rs` と同じ方針）。curl の代役（PATH 上のシェルスクリプト）や
+//! PATH を空にして curl 不在を再現するシナリオは curl を必要としない。
+
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+fn xtask_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_xtask")
+}
+
+fn curl_available() -> bool {
+    Command::new("curl")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// 入力値の非出力を確かめるための、本文・入力値に埋め込む目印。
+const CRATE: &str = "leak-crate-name";
+const VERSION: &str = "7.8.9-leakcheck.1";
+const MARK: &str = "LEAKMARK-7f3a";
+
+/// 擬似サーバーが返す、`CRATE` の正規形の 1 行。
+fn entry(vers: &str) -> String {
+    format!(
+        "{{\"name\":\"{CRATE}\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
+    )
+}
+
+fn scratch_root() -> PathBuf {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let _ = fs::create_dir_all(&root);
+    root
+}
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// スコープを抜けると自身を削除する一時ディレクトリ。
+struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    fn new(label: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = scratch_root().join(format!(
+            "xtask-check-release-index-{label}-{}-{nanos}-{n}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("一時ディレクトリの作成に失敗した");
+        ScratchDir(dir)
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// 1 回の接続だけを受けて生の応答バイト列を返す擬似サーバー。受けたリクエスト行のパスを記録する。
+struct FakeServer {
+    base_url: String,
+    path: Arc<Mutex<Option<String>>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl FakeServer {
+    /// `raw` をそのまま書いて接続を閉じる（`Content-Length` を実際より大きくすれば途中切断を再現できる）。
+    fn start_raw(raw: Vec<u8>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("リスナーの起動に失敗した");
+        listener.set_nonblocking(true).expect("nonblocking 設定");
+        let port = listener.local_addr().unwrap().port();
+        let path = Arc::new(Mutex::new(None));
+        let recorded = Arc::clone(&path);
+        let handle = thread::spawn(move || {
+            // 接続が来ない場合にテストが固まらないよう、待機に上限を置く。
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while Instant::now() < deadline {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = serve(&mut stream, &raw, &recorded);
+                        return;
+                    }
+                    Err(_) => thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        });
+        FakeServer {
+            base_url: format!("http://127.0.0.1:{port}"),
+            path,
+            handle: Some(handle),
+        }
+    }
+
+    /// 通常の応答（`Content-Length` どおりの本文）。
+    fn start(status: u16, body: &[u8]) -> Self {
+        Self::start_raw(http_response(status, &[], body))
+    }
+
+    fn requested_path(&self) -> Option<String> {
+        self.path.lock().unwrap().clone()
+    }
+
+    fn join(&mut self) {
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for FakeServer {
+    fn drop(&mut self) {
+        self.join();
+    }
+}
+
+fn serve(
+    stream: &mut TcpStream,
+    raw: &[u8],
+    recorded: &Arc<Mutex<Option<String>>>,
+) -> std::io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let mut buf = [0u8; 4096];
+    let n = stream.read(&mut buf)?;
+    let request = String::from_utf8_lossy(&buf[..n]).to_string();
+    let path = request
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .map(str::to_string);
+    *recorded.lock().unwrap() = path;
+    stream.write_all(raw)?;
+    stream.flush()
+}
+
+fn http_response(status: u16, extra_headers: &[&str], body: &[u8]) -> Vec<u8> {
+    let mut head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\n", body.len());
+    for h in extra_headers {
+        head.push_str(h);
+        head.push_str("\r\n");
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    let mut out = head.into_bytes();
+    out.extend_from_slice(body);
+    out
+}
+
+fn run(args: &[&str]) -> Output {
+    Command::new(xtask_bin())
+        .args(args)
+        // ローカルの擬似サーバーへの接続がプロキシ設定に影響されないようにする。
+        .env("NO_PROXY", "*")
+        .env("no_proxy", "*")
+        .output()
+        .expect("xtask バイナリの起動に失敗した")
+}
+
+fn run_against(base_url: &str) -> Output {
+    run(&[
+        "check-release-index",
+        "--crate",
+        CRATE,
+        "--version",
+        VERSION,
+        "--index-base-url",
+        base_url,
+    ])
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).to_string()
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).to_string()
+}
+
+/// 出力に入力値・本文由来の目印・ローカルのポート番号つき URL が含まれないこと。
+fn assert_no_leak(o: &Output, base_url: &str) {
+    let all = format!("{}{}", stdout(o), stderr(o));
+    for needle in [CRATE, VERSION, MARK, "leakcheck", base_url, "127.0.0.1"] {
+        assert!(
+            !all.contains(needle),
+            "出力に {needle:?} が含まれる: {all:?}"
+        );
+    }
+}
+
+const STATUS_STDERR_PREFIX: &str = "xtask check-release-index: environment error: ";
+
+// ---------------------------------------------------------------------------
+// 引数不備（終了コード 2）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn usage_errors_exit_two_with_empty_stdout_and_no_input_echo() {
+    let secret = "SECRET-INPUT-VALUE";
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        ("no-args", vec![]),
+        ("missing-version", vec!["--crate", "demo"]),
+        ("missing-crate", vec!["--version", "1.0.0"]),
+        (
+            "unknown-argument",
+            vec!["--crate", "demo", "--version", "1.0.0", "--bogus", secret],
+        ),
+        (
+            "positional",
+            vec!["--crate", "demo", "--version", "1.0.0", secret],
+        ),
+        ("value-missing", vec!["--crate", "demo", "--version"]),
+        ("empty-crate", vec!["--crate", "", "--version", "1.0.0"]),
+        ("empty-version", vec!["--crate", "demo", "--version", ""]),
+        (
+            "duplicate-crate",
+            vec!["--crate", "demo", "--crate", secret, "--version", "1.0.0"],
+        ),
+        (
+            "duplicate-version",
+            vec!["--crate", "demo", "--version", "1.0.0", "--version", secret],
+        ),
+        (
+            "duplicate-index-base-url",
+            vec![
+                "--crate",
+                "demo",
+                "--version",
+                "1.0.0",
+                "--index-base-url",
+                "http://a.invalid",
+                "--index-base-url",
+                secret,
+            ],
+        ),
+        (
+            "invalid-crate-name",
+            vec!["--crate", "a/b-SECRET-INPUT-VALUE", "--version", "1.0.0"],
+        ),
+        (
+            "invalid-version-leading-zero",
+            vec!["--crate", "demo", "--version", "01.2.3"],
+        ),
+        (
+            "invalid-version-secret",
+            vec!["--crate", "demo", "--version", "1.0.0-SECRET-INPUT-VALUE_"],
+        ),
+    ];
+    for (name, args) in cases {
+        let mut full = vec!["check-release-index"];
+        full.extend(args);
+        let o = run(&full);
+        assert_eq!(o.status.code(), Some(2), "[{name}] {}", stderr(&o));
+        assert_eq!(stdout(&o), "", "[{name}]");
+        let err = stderr(&o);
+        assert!(
+            err.starts_with("xtask check-release-index: usage error: "),
+            "[{name}] {err:?}"
+        );
+        assert_eq!(err.lines().count(), 1, "[{name}] {err:?}");
+        assert!(
+            !err.contains(secret),
+            "[{name}] 入力値を再掲している: {err:?}"
+        );
+        assert!(!err.contains("SECRET"), "[{name}] {err:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 擬似サーバー経由の判定
+// ---------------------------------------------------------------------------
+
+#[test]
+fn unpublished_version_exits_zero_with_fixed_stdout_and_empty_stderr() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let server = FakeServer::start(
+        200,
+        format!("{}{}", entry("0.9.0"), entry("0.8.0")).as_bytes(),
+    );
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
+    assert_eq!(stderr(&o), "");
+    // クレート名はシャーディング規則に従う index パスへ変換される（`leak-crate-name` → `le/ak/...`）。
+    assert_eq!(
+        server.requested_path().as_deref(),
+        Some("/le/ak/leak-crate-name")
+    );
+}
+
+#[test]
+fn uppercase_crate_name_is_queried_with_a_lowercase_index_path() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let body = "{\"name\":\"Demo-Crate\",\"vers\":\"0.9.0\"}\n";
+    let server = FakeServer::start(200, body.as_bytes());
+    let o = run(&[
+        "check-release-index",
+        "--crate",
+        "Demo-Crate",
+        "--version",
+        "1.0.0",
+        "--index-base-url",
+        &server.base_url,
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        server.requested_path().as_deref(),
+        Some("/de/mo/demo-crate")
+    );
+}
+
+#[test]
+fn already_published_version_exits_one_with_fixed_messages() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let body = format!("{}{}{}", entry("0.9.0"), entry(VERSION), entry("8.0.0"));
+    let server = FakeServer::start(200, body.as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
+    assert_eq!(
+        stderr(&o),
+        "xtask check-release-index: the requested version is already published on crates.io.\n"
+    );
+}
+
+#[test]
+fn already_published_is_detected_ignoring_build_metadata() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let server = FakeServer::start(200, entry("7.8.9-leakcheck.1+build.5").as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
+}
+
+#[test]
+fn status_404_exits_zero_without_reading_the_body() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let server = FakeServer::start(404, b"\xff\xfe not an index \x00");
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=NOT_FOUND status=404\n"
+    );
+    assert_eq!(stderr(&o), "");
+}
+
+#[test]
+fn other_statuses_stop_even_with_a_valid_body() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    for status in [
+        201u16, 204, 206, 299, 302, 304, 400, 403, 410, 429, 500, 502, 503,
+    ] {
+        let body = if status == 204 || status == 304 {
+            Vec::new()
+        } else {
+            entry("0.9.0").into_bytes()
+        };
+        let server = FakeServer::start(status, &body);
+        let o = run_against(&server.base_url);
+        assert_eq!(o.status.code(), Some(1), "[{status}] {}", stderr(&o));
+        assert_eq!(
+            stdout(&o),
+            format!("release-index-check: result=ENVIRONMENT_ERROR status={status}\n"),
+            "[{status}]"
+        );
+        assert_eq!(
+            stderr(&o),
+            format!(
+                "{STATUS_STDERR_PREFIX}unexpected HTTP status {status} from the crates.io sparse index.\n"
+            ),
+            "[{status}]"
+        );
+        assert_no_leak(&o, &server.base_url);
+    }
+}
+
+#[test]
+fn redirects_are_not_followed() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    // リダイレクト先（本物の応答を返す）が 1 度も接続されないこと。
+    let target = TcpListener::bind("127.0.0.1:0").unwrap();
+    target.set_nonblocking(true).unwrap();
+    let target_port = target.local_addr().unwrap().port();
+    let location = format!("Location: http://127.0.0.1:{target_port}/le/ak/leak-crate-name");
+    let server = FakeServer::start_raw(http_response(301, &[&location], b""));
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR status=301\n"
+    );
+    assert!(
+        matches!(target.accept(), Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "リダイレクト先へ接続された"
+    );
+    assert_no_leak(&o, &server.base_url);
+}
+
+#[test]
+fn invalid_bodies_stop_with_environment_error_and_never_echo_the_body() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let valid = format!("{}{}", entry("0.9.0"), entry("0.8.0"));
+    let cases: Vec<(&str, Vec<u8>, &str)> = vec![
+        ("empty", Vec::new(), "the crates.io sparse index response has no version entries."),
+        ("blank-lines-only", b"\n \t\r\n".to_vec(), "the crates.io sparse index response has no version entries."),
+        (
+            "truncated-tail",
+            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"1.0.").into_bytes(),
+            "line 3 of the crates.io sparse index response is not valid JSON.",
+        ),
+        (
+            "garbage-line",
+            format!("{valid}{MARK} not json\n").into_bytes(),
+            "line 3 of the crates.io sparse index response is not valid JSON.",
+        ),
+        (
+            "nan",
+            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"0.7.0\",\"x\":NaN}}\n").into_bytes(),
+            "line 3 of the crates.io sparse index response is not valid JSON.",
+        ),
+        (
+            "duplicate-key-name-in-error-must-not-leak",
+            format!("{valid}{{\"{MARK}\":1,\"{MARK}\":2,\"name\":\"{CRATE}\",\"vers\":\"0.7.0\"}}\n")
+                .into_bytes(),
+            "line 3 of the crates.io sparse index response is not valid JSON.",
+        ),
+        (
+            "other-crate-name",
+            format!("{valid}{{\"name\":\"{MARK}\",\"vers\":\"0.7.0\"}}\n").into_bytes(),
+            "line 3 of the crates.io sparse index response does not have a `name` equal to the requested crate.",
+        ),
+        (
+            "invalid-vers",
+            format!("{valid}{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n").into_bytes(),
+            "line 3 of the crates.io sparse index response does not have a valid SemVer 2.0 `vers`.",
+        ),
+        (
+            "not-an-object",
+            format!("{valid}[\"{MARK}\"]\n").into_bytes(),
+            "line 3 of the crates.io sparse index response is not a JSON object.",
+        ),
+        (
+            "invalid-utf8",
+            {
+                let mut b = valid.clone().into_bytes();
+                b.extend_from_slice(b"{\"name\":\"x\xff\"}\n");
+                b
+            },
+            "the crates.io sparse index response is not valid UTF-8.",
+        ),
+        (
+            "invalid-line-with-listed-version",
+            format!("{}{MARK}\n", entry(VERSION)).into_bytes(),
+            "line 2 of the crates.io sparse index response is not valid JSON.",
+        ),
+    ];
+    for (name, body, message) in cases {
+        let server = FakeServer::start(200, &body);
+        let o = run_against(&server.base_url);
+        assert_eq!(o.status.code(), Some(1), "[{name}] {}", stderr(&o));
+        assert_eq!(
+            stdout(&o),
+            "release-index-check: result=ENVIRONMENT_ERROR status=200\n",
+            "[{name}]"
+        );
+        assert_eq!(
+            stderr(&o),
+            format!("{STATUS_STDERR_PREFIX}{message}\n"),
+            "[{name}]"
+        );
+        assert_no_leak(&o, &server.base_url);
+    }
+}
+
+#[test]
+fn format_variations_of_a_correct_response_are_accepted() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let spaced = format!("{{\"name\": \"{CRATE}\", \"vers\": \"0.6.0\"}}\n");
+    let crlf = format!(
+        "{{\"name\":\"{CRATE}\",\"vers\":\"0.6.0\"}}\r\n{{\"name\":\"{CRATE}\",\"vers\":\"0.5.0\"}}\r\n"
+    );
+    let escaped = format!("{{\"name\":\"{CRATE}\",\"\\u0076ers\":\"0\\u002e6\\u002e0\"}}");
+    for (name, body) in [
+        ("spaced", spaced),
+        ("crlf", crlf),
+        ("escaped-no-newline", escaped),
+    ] {
+        let server = FakeServer::start(200, body.as_bytes());
+        let o = run_against(&server.base_url);
+        assert_eq!(o.status.code(), Some(0), "[{name}] {}", stderr(&o));
+        assert_eq!(
+            stdout(&o),
+            "release-index-check: result=UNPUBLISHED status=200\n",
+            "[{name}]"
+        );
+    }
+    // 書式違いでも入力版が載っていれば既公開として停止する。
+    let listed = format!("{{\"name\":\"{CRATE}\",\"vers\": \"7.8.9-leakcheck\\u002e1\"}}\r\n");
+    let server = FakeServer::start(200, listed.as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 取得経路の失敗（curl の終了コード）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn response_cut_off_before_content_length_stops_as_curl_failure() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    // Content-Length は 1000 だが、有効な 1 行だけ送って接続を閉じる（行の境目での切断）。
+    // curl は途中の切断を終了コード 18 で報告し、本コマンドは判定へ進まず停止する。
+    let partial = entry("0.9.0");
+    let mut raw = "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n"
+        .to_string()
+        .into_bytes();
+    raw.extend_from_slice(partial.as_bytes());
+    let server = FakeServer::start_raw(raw);
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR\n"
+    );
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "{STATUS_STDERR_PREFIX}failed to reach the crates.io sparse index (curl exit code 18). Check network reachability to crates.io.\n"
+        )
+    );
+    assert_no_leak(&o, &server.base_url);
+}
+
+#[test]
+fn unreachable_server_stops_as_curl_failure() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    // 待ち受けを閉じたポートへ接続する（接続拒否 = curl の終了コード 7）。
+    let port = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let base_url = format!("http://127.0.0.1:{port}");
+    let o = run_against(&base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR\n"
+    );
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "{STATUS_STDERR_PREFIX}failed to reach the crates.io sparse index (curl exit code 7). Check network reachability to crates.io.\n"
+        )
+    );
+    assert_no_leak(&o, &base_url);
+}
+
+// ---------------------------------------------------------------------------
+// curl の不在・代役（curl の実物を必要としない）
+// ---------------------------------------------------------------------------
+
+/// `PATH` を `dir` だけにして xtask を起動する。
+fn run_with_path(dir: &Path, args: &[&str]) -> Output {
+    Command::new(xtask_bin())
+        .args(args)
+        .env("PATH", dir)
+        .output()
+        .expect("xtask バイナリの起動に失敗した")
+}
+
+fn release_args(base_url: &str) -> Vec<&str> {
+    vec![
+        "check-release-index",
+        "--crate",
+        CRATE,
+        "--version",
+        VERSION,
+        "--index-base-url",
+        base_url,
+    ]
+}
+
+#[test]
+fn missing_curl_is_an_environment_error() {
+    // 空の一時ディレクトリだけを PATH にする（空文字の PATH はカレントディレクトリと解釈され得る）。
+    let empty = ScratchDir::new("no-curl");
+    let url = "http://127.0.0.1:9";
+    let o = run_with_path(&empty.0, &release_args(url));
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR\n"
+    );
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "{STATUS_STDERR_PREFIX}curl is not available on this runner. Install curl or use a runner image with curl preinstalled.\n"
+        )
+    );
+    assert_no_leak(&o, url);
+}
+
+/// `dir/curl` に、引数を NUL 区切りで `dir/args` へ記録してから `script` を実行するシェルスクリプトを置く。
+#[cfg(unix)]
+fn install_curl_shim(dir: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("curl");
+    let body = format!(
+        "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"{}\"; done\n{script}\n",
+        dir.join("args").display()
+    );
+    fs::write(&path, body).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+fn recorded_args(dir: &Path) -> Vec<String> {
+    let raw = fs::read(dir.join("args")).unwrap_or_default();
+    raw.split(|b| *b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).to_string())
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn curl_is_invoked_with_the_expected_arguments_only() {
+    let dir = ScratchDir::new("shim-args");
+    install_curl_shim(
+        &dir.0,
+        "printf '%s\\n200' \"$(printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\"}')\"",
+    );
+    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9/"));
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=UNPUBLISHED status=200\n"
+    );
+    // `-q` が先頭、`-f`・`-L` は無い。URL は `--url` の値で、末尾のスラッシュは 1 つにまとめられる。
+    assert_eq!(
+        recorded_args(&dir.0),
+        vec![
+            "-q",
+            "-sS",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "30",
+            "-w",
+            "\n%{http_code}",
+            "--url",
+            "http://127.0.0.1:9/le/ak/leak-crate-name",
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn curl_nonzero_exit_codes_stop_with_the_code_only() {
+    for code in [1, 2, 3, 6, 7, 22, 28, 35, 56, 137, 255] {
+        let dir = ScratchDir::new("shim-exit");
+        // 外部由来の文字列（stdout・stderr）は出力へ出さない。
+        install_curl_shim(
+            &dir.0,
+            &format!("printf '%s' '{MARK}-stdout'; printf '%s' '{MARK}-stderr' >&2; exit {code}"),
+        );
+        let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+        assert_eq!(o.status.code(), Some(1), "[{code}]");
+        assert_eq!(
+            stdout(&o),
+            "release-index-check: result=ENVIRONMENT_ERROR\n",
+            "[{code}]"
+        );
+        assert_eq!(
+            stderr(&o),
+            format!(
+                "{STATUS_STDERR_PREFIX}failed to reach the crates.io sparse index (curl exit code {code}). Check network reachability to crates.io.\n"
+            ),
+            "[{code}]"
+        );
+        assert_no_leak(&o, "http://127.0.0.1:9");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn curl_killed_by_a_signal_stops_with_a_fixed_message() {
+    let dir = ScratchDir::new("shim-signal");
+    install_curl_shim(&dir.0, "kill -9 $$");
+    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "{STATUS_STDERR_PREFIX}failed to reach the crates.io sparse index (curl was terminated by a signal).\n"
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn malformed_curl_output_stops_with_a_fixed_message() {
+    // 最後の `\n` の後ろがちょうど 3 桁の ASCII 数字でない出力は、有効な本文があっても停止する。
+    let outputs = [
+        ("empty", ""),
+        ("no-newline", "200"),
+        ("no-status", "{}\\n"),
+        ("two-digits", "{}\\n20"),
+        ("four-digits", "{}\\n2000"),
+        ("non-digits", "{}\\n20x"),
+        ("letters", "{}\\nabc"),
+        ("trailing-newline", "{}\\n200\\n"),
+        ("leading-space", "{}\\n 200"),
+    ];
+    for (name, out) in outputs {
+        let dir = ScratchDir::new("shim-malformed");
+        install_curl_shim(&dir.0, &format!("printf '{out}'"));
+        let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+        assert_eq!(o.status.code(), Some(1), "[{name}]");
+        assert_eq!(
+            stdout(&o),
+            "release-index-check: result=ENVIRONMENT_ERROR\n",
+            "[{name}]"
+        );
+        assert_eq!(
+            stderr(&o),
+            format!(
+                "{STATUS_STDERR_PREFIX}unexpected curl output (the HTTP status line is missing or malformed).\n"
+            ),
+            "[{name}]"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn raw_bytes_from_curl_are_validated_not_replaced() {
+    // 不正な UTF-8 を含む本文（置換すれば有効な JSON になる）は停止する。
+    let dir = ScratchDir::new("shim-utf8");
+    install_curl_shim(
+        &dir.0,
+        "printf '{\"name\":\"leak-crate-name\",\"vers\":\"0.1.0\"}\\n\\377\\n200'",
+    );
+    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stderr(&o),
+        format!("{STATUS_STDERR_PREFIX}the crates.io sparse index response is not valid UTF-8.\n")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn status_000_from_curl_is_an_unexpected_status() {
+    let dir = ScratchDir::new("shim-000");
+    install_curl_shim(&dir.0, "printf '{}\\n000'");
+    let o = run_with_path(&dir.0, &release_args("http://127.0.0.1:9"));
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ENVIRONMENT_ERROR status=000\n"
+    );
+    assert_eq!(
+        stderr(&o),
+        format!(
+            "{STATUS_STDERR_PREFIX}unexpected HTTP status 000 from the crates.io sparse index.\n"
+        )
+    );
+}
