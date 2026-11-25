@@ -364,7 +364,6 @@ jobs:
     environment: crates-io-release
     env:
       RELEASE_CRATE: ${{ inputs.crate }}
-      RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_MODE: ${{ inputs.mode }}
       # イシュー #1192: verify ジョブと同じ理由で `cargo publish`（実公開時も
       # ローカルの検証ビルドを実行する）を専用 CARGO_TARGET_DIR で隔離する。
