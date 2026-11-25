@@ -1049,10 +1049,49 @@ fn check_published_step_once(src: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 旧 bash 実装に固有の語。ワークフロー全体の非コメント行で禁止する（別ステップでの迂回を防ぐ）。
+const WORKFLOW_WIDE_LEGACY_TERMS: [&str; 6] = [
+    "curl",
+    "jq",
+    "fromjson",
+    "index.crates.io",
+    "INDEX_BODY_FILE",
+    "HTTP_STATUS",
+];
+
+/// 汎用語。照合ステップの本文だけで禁止し、他のステップでの使用は許す。
+const STEP_ONLY_LEGACY_TERMS: [&str; 2] = ["grep", "mktemp"];
+
+/// verify ジョブ内の照合ステップ（見出し行から次のステップ見出しの直前まで）を切り出す。
+/// `step_range` と違い panic せず、見出しが 1 件でない・ジョブ境界が無い場合は `Err`（fail-closed）。
+fn published_step_text(src: &str) -> Result<&str, String> {
+    let publish_at = src.find("\n  publish:\n").ok_or("publish ジョブが無い")?;
+    let verify = &src[..publish_at];
+    // 見出しはワークフロー全体（publish ジョブを含む）でちょうど 1 回。別ジョブの偽の同名ステップを許さない。
+    let total = src.matches(STEP_PUBLISHED).count();
+    if total != 1 {
+        return Err(format!(
+            "照合ステップの見出しがワークフロー全体でちょうど 1 件ではない（{total} 件）"
+        ));
+    }
+    let n = verify.matches(STEP_PUBLISHED).count();
+    if n != 1 {
+        return Err(format!(
+            "照合ステップの見出しがちょうど 1 件ではない（{n} 件）"
+        ));
+    }
+    let start = verify.find(STEP_PUBLISHED).ok_or("照合ステップが無い")?;
+    let after = start + STEP_PUBLISHED.len();
+    let end = verify[after..]
+        .find("\n      - ")
+        .map_or(verify.len(), |i| after + i + 1);
+    Ok(&verify[start..end])
+}
+
 /// 照合を xtask の 1 呼び出しに一本化していることの静的検査: (a) `check-release-index` を含む非コメント行が
 /// `CARGO_RUN_LINE` の 1 行だけ、(b) `--index-base-url`（テスト専用の差し替え口）がコメントを含めて
 /// ワークフローのどこにも無い、(c) 旧 bash 実装の部品（jq・curl・grep・index の URL・本文ファイル・
-/// HTTP status 変数）が非コメント行に無い、(d) ステップが verify ジョブにあり、Cargo.toml 一致の検証と
+/// HTTP status 変数）が照合ステップの非コメント行に無い（他ステップは対象外）、(d) ステップが verify ジョブにあり、Cargo.toml 一致の検証と
 /// `cargo package --list` の間にある。
 fn check_published_wiring(src: &str) -> Result<(), String> {
     let code_lines: Vec<&str> = src
@@ -1072,19 +1111,27 @@ fn check_published_wiring(src: &str) -> Result<(), String> {
     if src.contains("--index-base-url") {
         return Err("`--index-base-url` がワークフローにある".to_string());
     }
-    for term in [
-        "jq",
-        "curl",
-        "grep",
-        "index.crates.io",
-        "INDEX_BODY_FILE",
-        "HTTP_STATUS",
-        "mktemp",
-        "fromjson",
-    ] {
+    // 旧実装の痕跡は二段で検査する。(1) 旧 bash 実装に固有の語（curl・jq 等）はワークフロー全体の
+    // 非コメント行で禁止（別ステップでの index 取得による迂回を許さない）。(2) 汎用語（grep・mktemp）は
+    // 照合ステップの本文だけで禁止（他のステップでの使用は正当）。照合ステップを切り出せなければ
+    // fail-closed でエラーにする。
+    let step = published_step_text(src)?;
+    for term in WORKFLOW_WIDE_LEGACY_TERMS {
         if let Some(l) = code_lines.iter().find(|l| l.contains(term)) {
             return Err(format!(
                 "旧 bash 実装の部品 `{term}` が非コメント行にある: {l}"
+            ));
+        }
+    }
+    for term in STEP_ONLY_LEGACY_TERMS {
+        if let Some(l) = step
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.starts_with('#'))
+            .find(|l| l.contains(term))
+        {
+            return Err(format!(
+                "旧 bash 実装の部品 `{term}` が照合ステップの非コメント行にある: {l}"
             ));
         }
     }
@@ -1370,34 +1417,26 @@ fn published_step_has_no_conditions_or_failure_tolerance() {
 /// 全文一致の拒否理由（`check_published_step_once` の Err の先頭）。
 const R_PUBLISHED_STEP: &str = "既公開版の照合ステップ全文の一致がちょうど 1 回ではない";
 
-/// 挙動検査が変異を拒否するときの、最初に外れた検査のラベル（`check_published_behavior` の Err の先頭）。
-/// 別の理由（シム作成の失敗等）の Err で「拒否された」ことにならないよう、理由まで照合する。
-/// 挙動が変わらない変異は `None`（全文一致だけが拒否する）。
-#[cfg(unix)]
-fn expected_behavior_label(name: &str) -> Option<&'static str> {
-    match name {
-        // `if` の条件が反転・常に真になり、cargo が 0 でも停止する。
-        "drop-negation" | "or-true" | "or-colon" | "replace-with-echo" => Some("[cargo-exit-0]"),
-        // 終了コード 0 で継続すべき場面は通るが、cargo が非 0 のときの停止が崩れる。
-        "exit-zero"
-        | "drop-exit"
-        | "exit-code-two"
-        | "echo-expands-version"
-        | "echo-expands-crate"
-        | "echo-changed" => Some("[cargo-exit-1]"),
-        // cargo へ渡る引数が期待と異なる（cargo 行の削除を含む）。
-        "delete-cargo-line" | "fixed-version" | "fixed-crate" | "unquoted-crate"
-        | "unquoted-version" | "add-index-base-url" | "drop-locked" | "drop-quiet"
-        | "other-package" | "other-subcommand" => Some("[args]"),
-        "drop-pipefail" | "set-plus-e" | "extra-trailing-line" => None,
-        other => panic!("期待ラベルが未定義の変異: {other}"),
-    }
-}
+/// 挙動検査が拒否するときの最初に外れた検査のラベル（`check_published_behavior` の Err の先頭）。
+/// 変異ごとの期待値はケース表（`mutation_published_script_deviations_are_rejected`）が持つ。
+const L_EXIT0: &str = "[cargo-exit-0]";
+const L_EXIT1: &str = "[cargo-exit-1]";
+const L_ARGS: &str = "[args]";
 
 /// スクリプトの `from` を `to` へ置換した変異が、(1) release.yml 全文の契約（`R_PUBLISHED_STEP` の理由）で、
 /// (2) 挙動が変わるものは置換後のスクリプトの挙動検査（偽の cargo による実行、`expected_behavior_label` の
 /// ラベル）でも独立に拒否されること。
-fn assert_published_mutation_rejected(name: &str, from: &str, to: &str) {
+///
+/// `expected` は挙動検査で期待する拒否ラベル。別の理由（シム作成の失敗等）の Err で「拒否された」ことに
+/// ならないよう理由まで照合する。挙動が変わらない変異は `None`（全文一致だけが拒否する）。
+/// 挙動検査は unix のみのため、それ以外のプラットフォームでは使わない。
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn assert_published_mutation_rejected(
+    name: &str,
+    from: &str,
+    to: &str,
+    expected: Option<&'static str>,
+) {
     assert_eq!(
         PUBLISHED_SCRIPT.matches(from).count(),
         1,
@@ -1407,7 +1446,7 @@ fn assert_published_mutation_rejected(name: &str, from: &str, to: &str) {
     assert_ne!(script, PUBLISHED_SCRIPT, "[{name}]");
     // 挙動検査（偽の cargo を実行する）は unix のみ。全文契約の拒否は全プラットフォームで検査する。
     #[cfg(unix)]
-    match expected_behavior_label(name) {
+    match expected {
         Some(label) => {
             let err = check_published_behavior(&script)
                 .expect_err(&format!("[{name}] 挙動検査が変異を通した"));
@@ -1432,118 +1471,139 @@ fn assert_published_mutation_rejected(name: &str, from: &str, to: &str) {
 fn mutation_published_script_deviations_are_rejected() {
     let call = r#"cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}""#;
     let version_arg = "--version \"${RELEASE_VERSION}\"";
-    // (名前, 置換前, 置換後, 挙動検査も拒否すべきか)
-    let cases: Vec<(&str, &str, String, bool)> = vec![
+    // (名前, 置換前, 置換後, 挙動検査が拒否するときの期待ラベル。挙動が変わらない変異は None)
+    // ラベルは unix の挙動検査でのみ使うため、他では常に None と同じ扱い（定数は cfg(unix)）。
+    let cases: Vec<(&str, &str, String, Option<&'static str>)> = vec![
         // 失敗の取り込み方
-        ("drop-negation", "if ! cargo", "if cargo".to_string(), true),
+        (
+            "drop-negation",
+            "if ! cargo",
+            "if cargo".to_string(),
+            Some(L_EXIT0),
+        ),
         (
             "or-true",
             "\"${RELEASE_VERSION}\"; then",
             "\"${RELEASE_VERSION}\" || true; then".to_string(),
-            true,
+            Some(L_EXIT0),
         ),
         (
             "or-colon",
             "\"${RELEASE_VERSION}\"; then",
             "\"${RELEASE_VERSION}\" || :; then".to_string(),
-            true,
+            Some(L_EXIT0),
         ),
-        ("exit-zero", "  exit 1\n", "  exit 0\n".to_string(), true),
-        ("drop-exit", "  exit 1\n", "  :\n".to_string(), true),
+        (
+            "exit-zero",
+            "  exit 1\n",
+            "  exit 0\n".to_string(),
+            Some(L_EXIT1),
+        ),
+        (
+            "drop-exit",
+            "  exit 1\n",
+            "  :\n".to_string(),
+            Some(L_EXIT1),
+        ),
         (
             "exit-code-two",
             "  exit 1\n",
             "  exit 2\n".to_string(),
-            true,
+            Some(L_EXIT1),
         ),
-        ("delete-cargo-line", call, "true".to_string(), true),
-        ("replace-with-echo", call, "echo ok".to_string(), true),
+        ("delete-cargo-line", call, "true".to_string(), Some(L_ARGS)),
+        (
+            "replace-with-echo",
+            call,
+            "echo ok".to_string(),
+            Some(L_EXIT0),
+        ),
         // 引数
         (
             "fixed-version",
             version_arg,
             "--version \"1.0.0\"".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         (
             "fixed-crate",
             "--crate \"${RELEASE_CRATE}\"",
             "--crate \"fandhe-frontend-cli\"".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         (
             "unquoted-crate",
             "--crate \"${RELEASE_CRATE}\"",
             "--crate ${RELEASE_CRATE}".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         (
             "unquoted-version",
             version_arg,
             "--version ${RELEASE_VERSION}".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         (
             "add-index-base-url",
             version_arg,
             format!("{version_arg} --index-base-url http://127.0.0.1:1"),
-            true,
+            Some(L_ARGS),
         ),
-        ("drop-locked", " --locked", String::new(), true),
-        ("drop-quiet", " --quiet", String::new(), true),
+        ("drop-locked", " --locked", String::new(), Some(L_ARGS)),
+        ("drop-quiet", " --quiet", String::new(), Some(L_ARGS)),
         (
             "other-package",
             "-p xtask",
             "-p fandhe-frontend-cli".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         (
             "other-subcommand",
             "check-release-index",
             "check-version-bump".to_string(),
-            true,
+            Some(L_ARGS),
         ),
         // 固定文
         (
             "echo-expands-version",
             "(see the log above).\"",
             "(see the log above): ${RELEASE_VERSION}\"".to_string(),
-            true,
+            Some(L_EXIT1),
         ),
         (
             "echo-expands-crate",
             "(see the log above).\"",
             "(see the log above): ${RELEASE_CRATE}\"".to_string(),
-            true,
+            Some(L_EXIT1),
         ),
         (
             "echo-changed",
             "could not be confirmed",
             "was not confirmed".to_string(),
-            true,
+            Some(L_EXIT1),
         ),
         // 挙動が変わらない変更（全文一致だけが拒否する）
         (
             "drop-pipefail",
             "set -euo pipefail",
             "set -u".to_string(),
-            false,
+            None,
         ),
         (
             "set-plus-e",
             "set -euo pipefail",
             "set -euo pipefail\nset +e".to_string(),
-            false,
+            None,
         ),
         (
             "extra-trailing-line",
             "  exit 1\nfi",
             "  exit 1\nfi\n:".to_string(),
-            false,
+            None,
         ),
     ];
-    for (name, from, to, _) in cases {
-        assert_published_mutation_rejected(name, from, &to);
+    for (name, from, to, expected) in cases {
+        assert_published_mutation_rejected(name, from, &to, expected);
     }
 }
 
@@ -1632,7 +1692,79 @@ fn mutation_published_wiring_deviations_are_rejected() {
     // 名前行が無い場合も拒否される。
     let renamed = src.replacen(STEP_PUBLISHED, "      - name: \"tmp-published\"\n", 1);
     let err = check_published_wiring(&renamed).expect_err("ステップ名の欠落を通した");
-    assert!(err.starts_with("ステップが無い"), "{err}");
+    assert!(
+        err.starts_with("照合ステップの見出しがワークフロー全体でちょうど 1 件ではない"),
+        "{err}"
+    );
+}
+
+/// `marker` の見出しを持つステップの最初の `run: |` ブロックの先頭へ、字下げ 10 の 1 行を挿入する。
+fn insert_into_run_block(src: &str, marker: &str, line: &str) -> String {
+    assert_eq!(src.matches(marker).count(), 1, "{marker}");
+    let at = src.find(marker).unwrap();
+    let run = "        run: |\n";
+    let rel = src[at..].find(run).expect("run ブロックがある");
+    let pos = at + rel + run.len();
+    format!("{}          {line}\n{}", &src[..pos], &src[pos..])
+}
+
+/// 旧実装の痕跡の検査は二段: curl・jq 等の固有語はワークフロー全体（verify・publish の別ステップを含む）で
+/// 拒否され、grep・mktemp は照合ステップの中でだけ拒否される（他のステップでは通る）。
+#[test]
+fn mutation_legacy_terms_are_scoped_to_the_published_step() {
+    let src = read_release_workflow();
+    check_published_wiring(&src).unwrap_or_else(|e| panic!("{e}"));
+    // 現行の release.yml は全体禁止の語を非コメント行に含まない（上の check が保証する）。
+    let other_steps = [
+        STEP_PACKAGE,
+        "      - name: \"publish: cargo publish\"\n",
+        "      - name: \"guard: CARGO_REGISTRY_TOKEN の存在確認\"\n",
+    ];
+    for term in WORKFLOW_WIDE_LEGACY_TERMS {
+        for marker in other_steps {
+            let m = insert_into_run_block(&src, marker, &format!("echo {term}"));
+            let err = check_published_wiring(&m)
+                .expect_err(&format!("別ステップの `{term}` を通した: {marker}"));
+            assert!(err.starts_with("旧 bash 実装の部品"), "{term}: {err}");
+        }
+    }
+    for term in STEP_ONLY_LEGACY_TERMS {
+        for marker in other_steps {
+            let m = insert_into_run_block(&src, marker, &format!("echo {term}"));
+            check_published_wiring(&m)
+                .unwrap_or_else(|e| panic!("別ステップの `{term}` を誤って拒否した: {e}"));
+        }
+    }
+    // 照合ステップには 4 語のどれを入れても拒否される。
+    for term in WORKFLOW_WIDE_LEGACY_TERMS
+        .iter()
+        .chain(&STEP_ONLY_LEGACY_TERMS)
+    {
+        let m = insert_into_run_block(&src, STEP_PUBLISHED, &format!("echo {term}"));
+        let err =
+            check_published_wiring(&m).expect_err(&format!("照合ステップ内の `{term}` を通した"));
+        assert!(err.starts_with("旧 bash 実装の部品"), "{term}: {err}");
+    }
+    // 照合ステップを切り出せない場合は fail-closed。
+    let renamed = src.replacen(STEP_PUBLISHED, "      - name: \"tmp\"\n", 1);
+    assert!(published_step_text(&renamed).is_err());
+    assert!(published_step_text("no steps").is_err());
+}
+
+/// 同名の見出しを publish ジョブ側へ置いた偽ステップは、ワークフロー全体の 1 回検査で拒否される。
+#[test]
+fn mutation_duplicate_published_heading_in_publish_job_is_rejected() {
+    let src = read_release_workflow();
+    let fake = format!("{STEP_PUBLISHED}        run: echo fake\n");
+    let marker = "      - name: \"publish: cargo publish\"\n";
+    assert_eq!(src.matches(marker).count(), 1);
+    let m = src.replacen(marker, &format!("{fake}{marker}"), 1);
+    assert_ne!(m, src);
+    let err = check_published_wiring(&m).expect_err("publish 側の重複見出しを通した");
+    assert!(
+        err.starts_with("照合ステップの見出しがワークフロー全体でちょうど 1 件ではない"),
+        "{err}"
+    );
 }
 
 #[test]
