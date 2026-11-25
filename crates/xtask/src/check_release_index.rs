@@ -33,6 +33,9 @@
 //!   - 有効な行のどれかの `vers` が、build metadata（`+` 以降）を除いて入力版と一致すれば「既公開」（停止）。
 //!     `yanked` かどうかは見ない（yanked も既公開）。SemVer の優先順位は build metadata を区別せず、
 //!     crates.io も `+` 違いの再公開を拒否するため。
+//!   - 有効な行に無くても、本文（UTF-8 検証済みの全文）に部分文字列 `"vers":"<入力版そのまま>"`（空白を挟まない
+//!     コンパクト形、build metadata も落とさない）が含まれれば「既公開」（停止）。origin/main の旧 bash 実装
+//!     （`grep -qF`）の照合を残す停止側の補助判定で、継続を増やさない。
 //!   - それ以外は「未公開」（継続）。
 //!
 //! # 出力と終了コード
@@ -74,10 +77,11 @@
 //!   できない）。Content-Length かチャンク転送の応答なら、curl が途中の切断を 0 以外の終了コードで報告する
 //!   （本コマンドは環境エラーとして停止する）が、どちらも無い応答の切断と、宣言された長さ自体が短い応答は
 //!   curl でも分からない。末尾の壊れた行は読み飛ばされる。
-//! - **無効な行（壊れた JSON・name 不一致・vers 不正など）の中にだけ対象版の文字列がある場合は、その版を
-//!   見ない**（未公開と判定する）。cargo 本体も sparse index の解析できない行・不正な行を黙って読み飛ばす
-//!   （cargo の `src/sources/registry/index/mod.rs` の `continue`、cargo commit 3acc79c0c）ため、cargo と
-//!   同じ読み方に揃えた意図的な挙動である。
+//! - **有効な行として読めない行（壊れた JSON・name 不一致・vers 不正など）の中の版は、旧実装と同じコンパクト形
+//!   `"vers":"<入力版>"` の部分一致でだけ検知する**。空白入り・`\u` エスケープ入り・配列形などで部分文字列に
+//!   一致しない場合は、cargo 本体と同じく読み飛ばして未公開と判定する（cargo は sparse index の解析できない行・
+//!   不正な行を黙って読み飛ばす。`src/sources/registry/index/mod.rs` の `continue`、cargo commit 3acc79c0c）。
+//!   部分文字列は閉じの `"` まで含むため、入力 `1.0.0` に対し無効行の `"vers":"1.0.0+b"` は一致しない。
 //! - 公開直後で index（CDN）に新しい版がまだ反映されていない応答は、未公開と区別できない。
 //! - 上記のいずれも最終的な防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約が担う
 //!   （本検査は早期失敗であり、安全境界ではない）。
@@ -238,6 +242,9 @@ fn judge(
     }
     let text = std::str::from_utf8(body).map_err(|_| ResponseError::NotUtf8)?;
     let wanted = semver_without_build(version).unwrap_or(version);
+    // origin/main の旧 bash 実装（`grep -qF -- "\"vers\":\"${RELEASE_VERSION}\""`）と同じ部分文字列。
+    // 入力版は `parse_args` が厳密な SemVer と検証済みで `"` や `\` を含まないため、そのまま埋め込める。
+    let needle = format!("\"vers\":\"{version}\"");
     let mut entries = 0usize;
     let mut listed = false;
     for (index, line) in text.split('\n').enumerate() {
@@ -260,6 +267,9 @@ fn judge(
     if entries == 0 {
         return Err(ResponseError::NoEntries);
     }
+    // 補助判定: 有効な行として読めない行の中の版も、旧実装と同じ部分一致なら停止する。停止側にしか働かず
+    // （継続を増やさない）、main からの後退を防ぐための照合である。
+    listed |= text.contains(&needle);
     Ok(if listed {
         Outcome::AlreadyPublished
     } else {
@@ -902,19 +912,37 @@ mod tests {
         }
     }
 
-    /// 意図した挙動: 無効な行（壊れた JSON など）の中にだけ対象版がある場合は未公開と判定する。
-    /// cargo 本体も sparse index の解析できない行・不正な行を読み飛ばす（cargo の
-    /// `src/sources/registry/index/mod.rs` の `continue`）ため、cargo と同じ読み方に揃えている。
-    /// 最終的な既公開の防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約。
+    /// 無効な行（壊れた JSON など）でも、コンパクト形 `"vers":"<入力版>"` を含めば旧実装（origin/main の
+    /// `grep -qF`）と同じく既公開として停止する（停止側の補助判定）。
     #[test]
-    fn version_only_inside_invalid_lines_is_unpublished_like_cargo_skips_them() {
+    fn compact_version_inside_invalid_lines_is_already_published_like_the_old_grep() {
         let valid = body(&["0.9.0"]);
         for bad in [
             "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"",
             "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\"} trailing\n",
             "{\"name\":\"other-crate\",\"vers\":\"1.0.0\"}\n",
             "{\"name\":\"demo-crate\",\"vers\":\"1.0.0\",\"vers\":\"x\"}\n",
+        ] {
+            let text = format!("{valid}{bad}");
+            assert_eq!(
+                judge_str(&text, 200, "1.0.0"),
+                Ok(Outcome::AlreadyPublished),
+                "{bad:?}"
+            );
+        }
+    }
+
+    /// 部分文字列に一致しない無効な行（配列形・空白入り・`\u` エスケープ入り）は、cargo と同じく
+    /// 読み飛ばして未公開と判定する。最終的な防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約。
+    #[test]
+    fn version_in_invalid_lines_without_the_compact_form_is_unpublished_like_cargo() {
+        let valid = body(&["0.9.0"]);
+        for bad in [
             "[\"vers\",\"1.0.0\"]\n",
+            "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"\n",
+            "{\"name\":\"demo-crate\",\"vers\" :\"1.0.0\"\n",
+            "{\"name\":\"demo-crate\",\"v\\u0065rs\":\"1.0.0\"\n",
+            "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0.0\"\n",
         ] {
             let text = format!("{valid}{bad}");
             assert_eq!(
@@ -923,6 +951,18 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    /// 部分文字列は閉じの `"` まで含むため、入力 `1.0.0` に対し無効な行の `"vers":"1.0.0+b"` は
+    /// 一致せず（前方一致ではない）、未公開になる。入力に build metadata がある場合も、そのまま埋め込んだ
+    /// 部分文字列（`"vers":"1.0.0+b"`）だけを見る（旧実装と同じ）。
+    #[test]
+    fn build_metadata_in_invalid_line_is_not_a_prefix_match() {
+        let text = format!(
+            "{}{{\"name\":\"demo-crate\",\"vers\":\"1.0.0+b\"\n",
+            body(&["0.9.0"])
+        );
+        assert_eq!(judge_str(&text, 200, "1.0.0"), Ok(Outcome::Unpublished));
     }
 
     #[test]

@@ -630,8 +630,9 @@ fn invalid_lines_are_skipped_and_only_valid_lines_decide() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
+    // 無効な行の版は空白入りにする（コンパクト形 `"vers":"<版>"` は補助判定で停止側になるため、別テストで固定）。
     let junk = format!(
-        "{MARK} not json\n{{\"name\":\"{MARK}\",\"vers\":\"{VERSION}\"}}\n[\"{MARK}\"]\n{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n"
+        "{MARK} not json\n{{\"name\":\"{MARK}\",\"vers\": \"{VERSION}\"}}\n[\"{MARK}\"]\n{{\"name\":\"{CRATE}\",\"vers\":\"{MARK}\"}}\n"
     );
     // 有効な行に入力版が無ければ未公開（無関係な行の妥当性は判定に影響しない）。
     let server = FakeServer::start(200, format!("{junk}{}", entry("0.9.0")).as_bytes());
@@ -657,16 +658,37 @@ fn invalid_lines_are_skipped_and_only_valid_lines_decide() {
     assert_no_leak(&o, &server.base_url);
 }
 
-/// 意図した挙動: 無効な行（壊れた JSON）の中にだけ入力版がある場合は未公開（cargo と同じ読み飛ばし）。
-/// 最終的な防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約。
+/// 無効な行（壊れた JSON）でも、本文にコンパクト形 `"vers":"<VERSION>"` があれば旧実装（`grep -qF`）と
+/// 同じく既公開として停止する（停止側の補助判定）。
 #[test]
-fn version_only_inside_an_invalid_line_is_unpublished_like_cargo() {
+fn compact_version_inside_an_invalid_line_is_already_published_like_the_old_grep() {
     if !curl_available() {
         eprintln!("curl が利用できない環境のためスキップする");
         return;
     }
     let body = format!(
         "{}{{\"name\":\"{CRATE}\",\"vers\":\"{VERSION}\"\n",
+        entry("0.9.0")
+    );
+    let server = FakeServer::start(200, body.as_bytes());
+    let o = run_against(&server.base_url);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "release-index-check: result=ALREADY_PUBLISHED status=200\n"
+    );
+}
+
+/// 空白入りで部分文字列に一致しない無効な行の中にだけ入力版がある場合は未公開（cargo と同じ読み飛ばし）。
+/// 最終的な防御は `cargo publish` の `verify_unpublished` と crates.io の一意制約。
+#[test]
+fn spaced_version_only_inside_an_invalid_line_is_unpublished_like_cargo() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためスキップする");
+        return;
+    }
+    let body = format!(
+        "{}{{\"name\":\"{CRATE}\",\"vers\": \"{VERSION}\"\n",
         entry("0.9.0")
     );
     let server = FakeServer::start(200, body.as_bytes());
