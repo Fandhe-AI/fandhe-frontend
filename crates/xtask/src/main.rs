@@ -195,12 +195,20 @@ mod wasm_node_smoke;
 use std::io::Write;
 use std::process::ExitCode;
 
-/// 引数を UTF-8 の `String` として集める。UTF-8 に変換できない引数があれば `None`
-/// （`std::env::args()` はその場合パニックするため `args_os()` から変換する）。
+/// 引数を UTF-8 の `String` として集める。argv[0]（実行ファイルのパス）以降に UTF-8 に変換できない引数が
+/// あれば `None`（`std::env::args()` はその場合パニックするため `args_os()` から変換する）。argv[0] は
+/// どのサブコマンドも出力や判定に使わない（`args[1]` 以降だけを見る）ため、非 UTF-8 でも lossy 変換で受け、
+/// 拒否しない。
 fn collect_args() -> Option<Vec<String>> {
-    std::env::args_os()
-        .map(|arg| arg.into_string().ok())
-        .collect()
+    let mut all = std::env::args_os();
+    let mut args = vec![all
+        .next()
+        .map(|argv0| argv0.to_string_lossy().into_owned())
+        .unwrap_or_default()];
+    for arg in all {
+        args.push(arg.into_string().ok()?);
+    }
+    Some(args)
 }
 
 fn main() -> ExitCode {

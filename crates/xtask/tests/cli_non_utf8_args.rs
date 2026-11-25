@@ -9,6 +9,7 @@
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 const EXPECTED_STDERR: &str = "xtask: usage error: command-line arguments must be valid UTF-8.\n";
@@ -65,4 +66,36 @@ fn utf8_arguments_still_reach_the_subcommands() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("unknown subcommand"), "{stderr}");
+}
+
+#[test]
+fn non_utf8_argv0_is_accepted() {
+    // argv[0] は出力にも判定にも使わないため、非 UTF-8 でも通常どおり動く（不明なサブコマンドの使用法エラーまで
+    // 進み、「UTF-8 でない」エラーにならない。パニックもしない）。
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg0(OsStr::from_bytes(b"xtask-\xff\xfe-SECRET"))
+        .arg("no-such-subcommand")
+        .output()
+        .expect("xtask バイナリの起動に失敗した");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains("unknown subcommand `no-such-subcommand`"),
+        "{stderr}"
+    );
+    for needle in ["valid UTF-8", "panicked", "SECRET", "\u{fffd}"] {
+        assert!(!stderr.contains(needle), "{stderr}");
+    }
+    // 実際に処理が進む例: 引数不備の check-release-index は固定の使用法エラー（終了コード 2）。
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg0(OsStr::from_bytes(b"\xff"))
+        .arg("check-release-index")
+        .output()
+        .expect("xtask バイナリの起動に失敗した");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains("usage error: `--crate <NAME>` is required"),
+        "{stderr}"
+    );
 }
