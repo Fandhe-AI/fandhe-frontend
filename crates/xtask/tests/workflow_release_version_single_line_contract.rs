@@ -13,8 +13,10 @@
 //! （実ネットワークには出ない）。`-F` を外す変異は、拒否理由（誤停止したケース名）まで照合する。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
-//! 本ファイルを更新する。publish ジョブが `RELEASE_VERSION` を使う変更は
-//! `EXPECTED_RELEASE_VERSION_LINES` の更新を伴う（検証ステップの追加もここで見直す）。
+//! 本ファイルを更新する。publish ジョブは `RELEASE_VERSION` を持たない（イシュー #3939。
+//! 使うステップが無く、公開トークンを扱うジョブへ不要な入力を渡さない）。ジョブ env・ステップ env への
+//! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` の
+//! 更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! ジョブ env の生の `RELEASE_VERSION` が検証前のステップから見える従来の挙動は、レビューで見る
 //! 制約として受け入れている（前段のステップは全文照合しない）。
@@ -27,7 +29,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
-const EXPECTED_INPUTS_LINES: [&str; 16] = [
+const EXPECTED_INPUTS_LINES: [&str; 15] = [
     r###"inputs:"###,
     r###"group: release-${{ inputs.crate }}"###,
     r###"name: "verify: guards + cargo publish --dry-run (${{ inputs.crate }})""###,
@@ -40,7 +42,6 @@ const EXPECTED_INPUTS_LINES: [&str; 16] = [
     r###"name: "publish: cargo publish (${{ inputs.crate }})（要 環境承認）""###,
     r###"if: ${{ inputs.mode == 'publish' }}"###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
-    r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_MODE: ${{ inputs.mode }}"###,
     r###"RELEASE_MODE: ${{ inputs.mode }}"###,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
@@ -60,9 +61,11 @@ const FORBIDDEN_TERMS: [&str; 8] = [
     "continue-on-error",
 ];
 
-/// `RELEASE_VERSION` を含む行の期待リスト。両ジョブの env 定義・検証・検証後の使用・コメントを含む。
+/// `RELEASE_VERSION` を含む行の期待リスト。verify ジョブの env 定義・検証・検証後の使用・コメントを含む。
+/// publish ジョブは `RELEASE_VERSION` を持たない（使うステップが無く、公開トークンを扱うジョブへ
+/// 不要な入力を渡さないため。イシュー #3939）ので、このリストに publish 側の行は無い。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
-const EXPECTED_RELEASE_VERSION_LINES: [&str; 12] = [
+const EXPECTED_RELEASE_VERSION_LINES: [&str; 11] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then"###,
     r###"# RELEASE_VERSION は直前の形式検証を通過した単一行の semver のため、"###,
@@ -74,7 +77,6 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 12] = [
     r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
     r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
-    r###"RELEASE_VERSION: ${{ inputs.version }}"###,
 ];
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。
@@ -320,22 +322,126 @@ fn mutation_each_forbidden_term_is_rejected_by_that_term() {
     }
 }
 
+/// `from` を `to` へ 1 回置換した release.yml の拒否理由（`check_contract` の Err 文言）を返す。
+/// 拒否されなければ panic する。変異が別の照合で先に落ちて意味を失わないよう、理由を呼び出し側で照合する。
+fn rejection_reason(from: &str, to: &str) -> String {
+    let src = read_release_workflow();
+    assert_eq!(src.matches(from).count(), 1, "変異対象が一意でない: {from}");
+    check_contract(&src.replacen(from, to, 1))
+        .expect_err(&format!("拒否されなかった: {from:?} -> {to:?}"))
+}
+
+/// `RELEASE_VERSION` 行の期待リストだけを単独で照合した結果（`check_contract` の先頭の `inputs` 照合に
+/// 隠れず、このリストが独立して拒否することを確認するため）。
+fn release_version_list_check(src: &str) -> Result<(), String> {
+    check_list(
+        "RELEASE_VERSION",
+        lines_where(src, |l| l.contains("RELEASE_VERSION")),
+        &EXPECTED_RELEASE_VERSION_LINES,
+    )
+}
+
 #[test]
-fn mutation_removing_job_env_definition_is_rejected() {
-    // verify 側（先頭）・publish 側（末尾）のどちらの env 定義の削除も拒否する。
+fn mutation_removing_verify_env_definition_is_rejected() {
+    // verify ジョブの env 定義は 1 件だけある（publish 側は #3939 で削除済み）。
+    // `replacen(.., 1)` が先頭（= verify）だけを見ていることを、件数 1 の断定で明示する。
     let line = "      RELEASE_VERSION: ${{ inputs.version }}\n";
     let src = read_release_workflow();
-    assert_eq!(src.matches(line).count(), 2);
-    assert!(check_contract(&src.replacen(line, "", 1)).is_err());
-    let at = src.rfind(line).unwrap();
-    assert!(check_contract(&format!("{}{}", &src[..at], &src[at + line.len()..])).is_err());
+    assert_eq!(src.matches(line).count(), 1);
+    let at = src.find(line).expect("verify の env 定義がある");
+    assert!(
+        at < src.find("\n  publish:\n").expect("publish ジョブがある"),
+        "残っている定義は verify ジョブ内にある"
+    );
+    let removed = src.replacen(line, "", 1);
+    let err = check_contract(&removed).expect_err("verify の env 定義の削除は拒否される");
+    assert!(
+        err.starts_with("inputs の行が期待リストと一致しない"),
+        "{err}"
+    );
+    assert!(release_version_list_check(&removed).is_err());
+}
+
+#[test]
+fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
+    // publish ジョブの env へ `RELEASE_VERSION` を戻す変異。`inputs` 経由・非経由の両方で、
+    // 拒否理由（どの照合で落ちたか）まで確認する。
+    let head = "    environment: crates-io-release\n    env:\n";
+    let src = read_release_workflow();
+    assert_eq!(src.matches(head).count(), 1);
+    let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
+    assert!(
+        src.find(head).unwrap() > publish_at,
+        "変異点は publish ジョブ内"
+    );
+
+    let via_inputs = format!("{head}      RELEASE_VERSION: ${{{{ inputs.version }}}}\n");
+    let err = rejection_reason(head, &via_inputs);
+    assert!(
+        err.starts_with("inputs の行が期待リストと一致しない"),
+        "{err}"
+    );
+    let mutated = src.replacen(head, &via_inputs, 1);
+    let err =
+        release_version_list_check(&mutated).expect_err("RELEASE_VERSION リストも独立に拒否する");
+    assert!(
+        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
+        "{err}"
+    );
+
+    // `inputs` を含まない値は `inputs` リストを通り抜けるため、`RELEASE_VERSION` リストが理由になる。
+    let literal = format!("{head}      RELEASE_VERSION: \"0.0.0\"\n");
+    let err = rejection_reason(head, &literal);
+    assert!(
+        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
+        "{err}"
+    );
+}
+
+#[test]
+fn mutation_restoring_release_version_to_publish_step_env_is_rejected() {
+    // 公開ステップ（`publish: cargo publish`）の env へ戻す変異。
+    let head = "        env:\n          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n          # イシュー #1192: 共有";
+    let src = read_release_workflow();
+    assert_eq!(src.matches(head).count(), 1);
+    let step_at = src
+        .find("- name: \"publish: cargo publish\"")
+        .expect("公開ステップがある");
+    assert!(src.find(head).unwrap() > step_at, "変異点は公開ステップ内");
+
+    let via_inputs = head.replacen(
+        "          # イシュー",
+        "          RELEASE_VERSION: ${{ inputs.version }}\n          # イシュー",
+        1,
+    );
+    let err = rejection_reason(head, &via_inputs);
+    assert!(
+        err.starts_with("inputs の行が期待リストと一致しない"),
+        "{err}"
+    );
+    let literal = head.replacen(
+        "          # イシュー",
+        "          RELEASE_VERSION: \"0.0.0\"\n          # イシュー",
+        1,
+    );
+    let err = rejection_reason(head, &literal);
+    assert!(
+        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
+        "{err}"
+    );
 }
 
 #[test]
 fn mutation_using_version_in_publish_requires_list_update() {
-    assert_rejected(
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked",
-        "          echo \"${RELEASE_VERSION}\"\n          cargo publish -p \"${RELEASE_CRATE}\" --locked",
+    // 公開ステップの `run` で `RELEASE_VERSION` を参照する変異（env に無くても行の存在で拒否される）。
+    let from = "          cargo publish -p \"${RELEASE_CRATE}\" --locked";
+    let err = rejection_reason(
+        from,
+        &format!("          echo \"${{RELEASE_VERSION}}\"\n{from}"),
+    );
+    assert!(
+        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
+        "{err}"
     );
 }
 
