@@ -195,7 +195,7 @@ mod wasm_node_smoke;
 use std::io::Write;
 use std::process::ExitCode;
 
-/// 引数を UTF-8 の `String` として集める。argv[0]（実行ファイルのパス）以降に UTF-8 に変換できない引数が
+/// 引数を UTF-8 の `String` として集める。argv[0]（実行ファイルのパス）より後に UTF-8 に変換できない引数が
 /// あれば `None`（`std::env::args()` はその場合パニックするため `args_os()` から変換する）。argv[0] は
 /// どのサブコマンドも出力や判定に使わない（`args[1]` 以降だけを見る）ため、非 UTF-8 でも lossy 変換で受け、
 /// 拒否しない。
