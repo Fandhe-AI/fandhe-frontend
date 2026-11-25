@@ -670,7 +670,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 1. **登録の確認（切り替えの前提）:** 公開済みの全対象クレート（`release.yml` の `crate` の選択肢にある 14 件。一覧は #3942）に Trusted Publisher が登録されていることを、所有者が crates.io の各クレートの Settings → Trusted Publishing で確認します。確認する値は owner `Fandhe-AI`・repo `fandhe-frontend`・workflow `release.yml`・environment `crates-io-release` です。
 2. **`dry-run-only` では検出できません。** `dry-run-only` は `publish` ジョブと認証ステップを通らないため、未登録のクレートがあっても green になります。登録の有無は手順 1 の確認だけが担保します。
-3. **未登録のクレートは公開されません（fail-closed）。** `mode: publish` は認証ステップで失敗し、`cargo publish` には進みません。
+3. **未登録のクレートは公開されません（fail-closed）。** 認証ステップは対象クレートを指定せず、公開元（リポジトリ・ワークフロー・環境）に紐づく登録でトークンを取得します。そのため、対象クレートが未登録でも、同じ公開元に別のクレートが登録済みなら認証は成功し、公開は `cargo publish` の段階で拒否されます。どちらの段階でも失敗し、公開はされません。ただし失敗の段階が変わるだけなので、登録は対象クレートごとに確認する必要があります。
 4. **旧トークンの失効:** 切り替え後の最初の `mode: publish` の成功（run が success で、sparse index に版が現れること）を確認してから、所有者が crates.io の API トークンを revoke し、Organization シークレット `CARGO_REGISTRY_TOKEN` を削除します（#3922）。最初の公開が失敗した間は、旧トークンを失効させません。
 5. 新規クレートは登録できないため、初回公開は §11 C の手順（所有者のローカル公開）に従い、公開後に登録します。
 
@@ -760,24 +760,32 @@ stale lock を P1 として検知するようになったため、**同時公開
 2. `release.yml` を `crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
    で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run とローカル公開を同一 SHA に結び付けられる）。`dry-run-only` は認証ステップを通らないため、未公開のクレートでも使える。
 3. 依存順（`<crate>` の依存先がすべて sparse index に反映済みであること）を確認する。
-4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 2 の dry-run で確認したコミット（`REVIEWED_SHA`）を checkout し、`git rev-parse HEAD` が `REVIEWED_SHA` と一致し、作業ツリーがクリーンであることを確認する。公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。ローカルの `~/.cargo/config.toml` やリポジトリの `.cargo/config.toml` も `cargo publish` に作用するので、確認した SHA の内容だけを使う。
+4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 2 の dry-run で確認したコミット（`REVIEWED_SHA`）を checkout し、`git rev-parse HEAD` が `REVIEWED_SHA` と一致し、作業ツリーがクリーンであることを確認したうえで公開する。下のコマンドは全体を 1 つのサブシェル（`set -euo pipefail`）にまとめてあり、SHA の取得・fetch・checkout・SHA の照合・作業ツリーの確認のどれかが失敗すると、トークンの入力にも公開にも進まない。公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。ローカルの `~/.cargo/config.toml` やリポジトリの `.cargo/config.toml` も `cargo publish` に作用するので、確認した SHA の内容だけを使う。
 
    公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
    - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
    - 有効期限は 1 時間以内にする。
    - 公開直後に、crates.io の API Tokens 画面でトークンを revoke する。
-   - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
+   - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず（サブシェルを抜ければ変数は消える）、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
    - `--no-verify` を付ける。検証ビルドは手順 2 の dry-run が同じ SHA で済ませており、省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro がトークンを読めるためである。
 
    ```bash
-   # 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
-   REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
-   git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$REVIEWED_SHA"
-   git checkout --detach "$REVIEWED_SHA"
-   test "$(git rev-parse HEAD)" = "$REVIEWED_SHA" && test -z "$(git status --porcelain)"
-   # トークンは対話入力（非表示）で受け、1 回の cargo publish だけに渡す。
-   # サブシェルを抜ければ変数は消えるので、失敗してもシェルに残らない。
-   ( IFS= read -rs T && CARGO_REGISTRY_TOKEN="$T" cargo publish -p "$CRATE" --locked --no-verify )
+   # 全体を 1 つのサブシェルにまとめる。途中のどのコマンドが失敗しても
+   # （set -e）、トークンの入力と公開には進まない。トークンは export せず、
+   # サブシェルを抜ければ変数も消える。
+   (
+     set -euo pipefail
+     # 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
+     REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
+     test -n "$REVIEWED_SHA"
+     git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$REVIEWED_SHA"
+     git checkout --detach "$REVIEWED_SHA"
+     test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+     test -z "$(git status --porcelain)"
+     # ここまで全部成功した場合だけ、トークンを非表示で受けて公開する。
+     IFS= read -rs T
+     CARGO_REGISTRY_TOKEN="$T" cargo publish -p "$CRATE" --locked --no-verify
+   )
    ```
 5. `https://index.crates.io/<index-path>` で反映を確認する。
 6. **Trusted Publisher を登録する。** 所有者が crates.io の対象クレートの Settings → Trusted Publishing で、次の 4 値を登録する（#3942）。
