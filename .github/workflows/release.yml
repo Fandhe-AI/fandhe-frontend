@@ -316,7 +316,9 @@ jobs:
           # 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
           if [ "${HTTP_STATUS}" = "404" ]; then
             echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
-          elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
+          # 本文から「未公開」と判定する経路は HTTP 200 に限る。201・204・206（部分応答）など他の 2xx は
+          # 完全な index の応答とは限らないため、下の想定外のステータスの停止へ落とす。
+          elif [ "${HTTP_STATUS}" = "200" ]; then
             # 固定文字列で照合する（'.' を任意の 1 文字とする正規表現解釈を避ける、イシュー #3937）。
             # grep の終了コードは 0=一致、1=不一致、2 以上=読込不能等のエラー（イシュー #3955）。
             # `if grep` では 2 以上も不一致と同じ扱いで「未公開」として先へ進むため、終了コードを
@@ -329,21 +331,25 @@ jobs:
             elif [ "${GREP_EXIT}" -ne 1 ]; then
               echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
               exit 1
-            # 404 以外の 2xx 応答は版の行を必ず 1 件以上含み、空白だけの行を除く全行が 1 件の版を持つ
-            # JSON オブジェクトである。続く照合は本文を 1 行ずつ解析し、各行のトップレベルの空でない
-            # 文字列 `vers` を 1 件ずつ集める（途切れた行・オブジェクトでない行・`vers` を持たない行は
-            # null になる）。次のいずれかなら、「未公開」と区別できないため環境エラーとして停止する:
-            # 版が 0 件（空・空行のみ・エラーページ等）、null になる行が 1 件でもある（途切れた末尾行を
-            # 含む。断片の有無だけでは `{"vers":"1.0.` のような途切れた行を通してしまう、イシュー #3959）、
-            # 入力版が一覧にある（上の固定文字列の照合が `"vers": "X"` の書式や文字のエスケープ表記で
-            # 取りこぼした場合の最終防衛）。`xtask check-version-bump` の `extract_versions` は解析できない
-            # 行を無視するが、こちらは 1 行でもあれば停止するより厳しい扱いにしている。NaN・重複キーなど
-            # jq が受理する範囲は JSON より広く、解析の可否は `extract_versions` と完全には一致しない。
+            # HTTP 200 の応答は版の行を必ず 1 件以上含み、空白だけの行を除く全行が 1 件の版を持つ
+            # JSON オブジェクト 1 件の正規形（jq で解析して書き戻した結果が元の行とバイト一致する形）
+            # である。続く照合は本文を 1 行ずつ解析して書き戻し、一致した行のトップレベルの空でない
+            # 文字列 `vers` を 1 件ずつ集める（一致しない行は null になる。NaN・重複キー・空白などの
+            # 書式違い・文字のエスケープ表記・CRLF・BOM・途切れた行・オブジェクトでない行・`vers` を
+            # 持たない行が、まとめて null になる）。次のいずれかなら、「未公開」と区別できないため
+            # 環境エラーとして停止する: 版が 0 件（空・空行のみ・エラーページ等）、null になる行が
+            # 1 件でもある（途切れた末尾行を含む。断片の有無だけでは `{"vers":"1.0.` のような途切れた
+            # 行を通してしまう、イシュー #3959）、入力版が一覧にある（上の固定文字列の照合が取りこぼした
+            # 場合の最終防衛）。`xtask check-version-bump` の `extract_versions` は解析できない行を無視
+            # するが、こちらは 1 行でもあれば停止するより厳しい扱いにしている。index の書式が変わると
+            # 正しい応答でも停止する（fail-closed。意図した厳しさ）。限界: 行の境目ちょうどで切れた
+            # HTTP 200 の応答は短い正常な応答と区別できず検知しない。その場合は curl の部分転送エラー
+            # （終了コード 18）と、crates.io が同じ版の再公開を拒否することが支えになる。
             # `jq -e` は結果が真のときだけ 0 を返し、`!` により jq の失敗（終了コード 2 以上、未導入の
             # 127 を含む）も停止側へ倒れる。入力版は `--arg` で渡し、jq のプログラムへは展開しない。
-            # エラー文へは本文・パスなど外部由来の文字列を展開しない。
-            elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map([fromjson? | objects | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then
-              echo "::error::could not confirm from the crates.io sparse index response (HTTP ${HTTP_STATUS}) that this version is unpublished: no version entries, an unparseable line, or the version is already listed."
+            # エラー文へは本文・パスなど外部由来の文字列を展開しない（展開するのはステータスのみ）。
+            elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then
+              echo "::error::could not confirm from the crates.io sparse index response (HTTP ${HTTP_STATUS}) that this version is unpublished: no version entries, a line that is not canonical JSON with a version, or the version is already listed."
               exit 1
             fi
             echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."

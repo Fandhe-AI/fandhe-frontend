@@ -22,13 +22,17 @@
 //! 渡す実行テストと、(b) `grep` を終了コード 2・3・137 で返すシェル関数の代役に差し替える実行テストで
 //! 環境エラーの停止（終了コード 1・標準出力が終了コード入りの固定文と完全一致・継続しない）を確認する
 //! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。
-//! 入力版が無いまま続く最後の分岐（#3959）は、本文の空白だけの行を除く全行を 1 行ずつ JSON として解析し（`jq`）、
-//! 各行のトップレベルの空でない文字列 `vers` を 1 件ずつ集める。版が 0 件（空・空行のみ・エラーページ等）、
-//! 版を取れない行が 1 件でもある（途切れた末尾行・ごみ行・非オブジェクトの JSON・`vers` が無い・空・文字列でない・
-//! 入れ子のみ・NUL を含む行。有効な行が混じっていても）、または一覧に入力版がある（固定文字列の `grep` が書式の
-//! 違いで取りこぼした場合）の 2xx 応答を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と
-//! 完全一致・stderr 空・継続しないで確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。
-//! 全行が有効な版の行で入力版が無い本文は、末尾改行なし・CRLF・途中や末尾の空行・空白だけの行・複数行でも継続する。
+//! 入力版が無いまま続く最後の分岐（#3959）は、本文の空白だけの行を除く全行を 1 行ずつ `jq` で解析して書き戻し、
+//! 元の行とバイト一致した行（正規形の JSON オブジェクト）だけからトップレベルの空でない文字列 `vers` を
+//! 1 件ずつ集める。版が 0 件（空・空行のみ・エラーページ等）、版を取れない行が 1 件でもある（途切れた末尾行・
+//! ごみ行・非オブジェクトの JSON・`vers` が無い・空・文字列でない・入れ子のみ・NUL・NaN・重複キー・空白などの
+//! 書式違い・CRLF・BOM・NBSP・1 行に複数の JSON。有効な行が混じっていても）、または一覧に入力版がある
+//! 2xx 応答を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・継続しないで
+//! 確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。全行が正規形の版の行で入力版が無い本文は、
+//! 末尾改行なし・途中や末尾の空行・空白だけの行・複数行でも継続する。
+//! 本文から未公開と判定する経路は HTTP 200 に限る。外側のステータス分岐（`if` の 404 から、想定外のステータスの
+//! 停止を含む連鎖の最後の `fi` まで。字下げで対応する `fi` を選ぶ）も別に抜き出して bash で実行し、200 の継続・
+//! 停止、404 の継続（本文を読まない）、201・206 など 200 以外の全ステータスの停止（標準出力の完全一致）を確認する。
 //! `jq` を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
 //! `-F` を外す・終了コードを無視する・各分岐や jq の各要素を消す等の変異は、拒否理由（外れたケース名と
 //! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐は `RELEASE_VERSION` を含まない行
@@ -140,7 +144,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 15] = [
 
 /// 既公開版の照合の最後の分岐（版の一覧を JSON として解析する jq。trim 済み、#3959）。
 /// 行リストと、分岐の変異テスト（条件部の抜き出し）が共有する唯一の定義。
-const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map([fromjson? | objects | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
+const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。
 const GUARD_HEAD: &str = r##"      - name: "guard: 入力バージョン形式の検証"
@@ -1072,6 +1076,17 @@ fn run_with_body(
     body: &str,
     version: &str,
 ) -> Result<(i32, String, String), String> {
+    run_with_body_status(block, prelude, body, version, UNCONFIRMED_HTTP_STATUS)
+}
+
+/// `run_with_body` の、HTTP ステータスも指定できる版。
+fn run_with_body_status(
+    block: &str,
+    prelude: &str,
+    body: &str,
+    version: &str,
+    http_status: &str,
+) -> Result<(i32, String, String), String> {
     let path = unique_index_path()?;
     // 同名の既存ファイルやリンクがあれば、上書きせず失敗する。
     let mut file = std::fs::OpenOptions::new()
@@ -1083,7 +1098,14 @@ fn run_with_body(
     file.write_all(body.as_bytes())
         .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
     drop(file);
-    run_block_with_index_path(block, prelude, version, &fixture.0)
+    run_block_with_env(
+        block,
+        prelude,
+        version,
+        &fixture.0,
+        http_status,
+        STATUS_CHAIN_URL,
+    )
 }
 
 /// 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。プロセス内で一意なパスを返す
@@ -1110,6 +1132,27 @@ fn run_block_with_index_path(
     version: &str,
     index_path: &Path,
 ) -> Result<(i32, String, String), String> {
+    // 実物のステップでは curl の `%{http_code}` で、最後の分岐に来る時点で 200 と確定済み。
+    // 契約テストの抽出範囲には代入が含まれず `set -u` で落ちるため、200 を渡す。
+    run_block_with_env(
+        block,
+        prelude,
+        version,
+        index_path,
+        UNCONFIRMED_HTTP_STATUS,
+        STATUS_CHAIN_URL,
+    )
+}
+
+/// `run_block_with_index_path` の、HTTP ステータスと URL も指定できる版（外側のステータス分岐の検査用）。
+fn run_block_with_env(
+    block: &str,
+    prelude: &str,
+    version: &str,
+    index_path: &Path,
+    http_status: &str,
+    url: &str,
+) -> Result<(i32, String, String), String> {
     let script = format!("set -euo pipefail\n{prelude}{block}\necho CONTINUED\n");
     let out = Command::new("bash")
         .arg("-c")
@@ -1119,9 +1162,8 @@ fn run_block_with_index_path(
         .env("RELEASE_CRATE", "demo-crate")
         .env("RELEASE_VERSION", version)
         .env("INDEX_BODY_FILE", index_path)
-        // 実物のステップでは curl の `%{http_code}` で、最後の分岐に来る時点で 2xx の数値と確定済み。
-        // 契約テストの抽出範囲には代入が含まれず `set -u` で落ちるため、2xx の代表値を渡す。
-        .env("HTTP_STATUS", UNCONFIRMED_HTTP_STATUS)
+        .env("HTTP_STATUS", http_status)
+        .env("URL", url)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
@@ -1263,7 +1305,7 @@ const UNCONFIRMED_HTTP_STATUS: &str = "200";
 /// 期待値の唯一の定義で、全ての停止ケースと jq の失敗を代役にしたケースが共有する。
 fn unconfirmed_stdout() -> String {
     format!(
-        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no version entries, an unparseable line, or the version is already listed.\n"
+        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no version entries, a line that is not canonical JSON with a version, or the version is already listed.\n"
     )
 }
 
@@ -1272,10 +1314,13 @@ fn unconfirmed_stdout() -> String {
 /// - 版が 0 件になる形: 空・空行のみ（`length > 0` を外す変異）、エラーページ（`. != null` を外す変異）、
 ///   `vers` の値が文字列でない形・null（`strings` を外す変異）、平文の語、途切れた行（断片一致の `grep` へ戻す変異）、
 ///   入れ子のみ・配列（トップレベルの文字列 `vers` だけを数えることの確認）。
-/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式（入力版との照合を外す変異）。
+/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式。ただし書き戻しの一致だけでも停止するため、
+///   入力版との照合（`. != $version`）の証人にはならない（証人は `listed-canonical-grep-miss`）。
 /// - 有効な行が混じっていても停止する形（途切れた末尾行を最初に置く。収集を `map(fromjson? | ...)` へ戻す・
 ///   `all` を `any` にする変異を拒否する）: 途切れた末尾行（切れた位置が入力版の途中）、ごみ行、非オブジェクトの
 ///   JSON、`vers` の無い行、`vers` が空文字の行、NUL を含む行。
+/// - 書き戻しの一致（`select(tojson == $line)`）だけが外す形（外す変異を `nan-line` で拒否する）: NaN、重複キー、
+///   空白などの書式違い、BOM・NBSP の接頭辞、CRLF、1 行に複数の JSON。
 fn unconfirmed_cases() -> Vec<(&'static str, String)> {
     let valid = index_body(&["0.9.0", "0.8.0"]);
     let fixed: [(&'static str, &str); 11] = [
@@ -1327,13 +1372,39 @@ fn unconfirmed_cases() -> Vec<(&'static str, String)> {
             "valid-plus-nul-line",
             format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"\0}}\n"),
         ),
+        (
+            "nan-line",
+            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":NaN}}\n"),
+        ),
+        (
+            "duplicate-key-canonical-like",
+            format!("{valid}{{\"vers\":\"0.2.0\",\"vers\":\"0.1.0\"}}\n"),
+        ),
+        (
+            "duplicate-key-with-listed-version",
+            format!("{valid}{{\"name\":\"demo-crate\",\"vers\": \"1.0.0\",\"vers\":\"0.1.0\"}}\n"),
+        ),
+        (
+            "spaced-format-other-version",
+            format!("{valid}{{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}}\n"),
+        ),
+        ("bom-prefixed-line", format!("\u{feff}{valid}")),
+        (
+            "nbsp-prefixed-line",
+            format!("{valid}\u{a0}{{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}}\n"),
+        ),
+        ("crlf-line-endings", valid.replace('\n', "\r\n")),
+        (
+            "two-json-values-on-one-line",
+            format!("{valid}{{\"vers\":\"0.6.0\"}}{{\"vers\":\"0.5.0\"}}\n"),
+        ),
     ]);
     cases
 }
 
 /// 最後の分岐で継続を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。空白だけの行を除く全行が
-/// 有効な版の行で、入力版が載っていない本文は、末尾の改行なし・CRLF・途中や末尾の空行・空白だけの行・
-/// 複数の有効行でも継続する（空白だけの行の除外を外す変異を拒否する）。
+/// 正規形の版の行で、入力版が載っていない本文は、末尾の改行なし・途中や末尾の空行・空白だけの行・
+/// 複数の有効行でも継続する（空白だけの行の除外を外す変異を拒否する）。CRLF は正規形でないため停止側。
 fn continuing_cases() -> Vec<(&'static str, String)> {
     let valid = index_body(&["0.9.0", "0.8.0"]);
     vec![
@@ -1341,7 +1412,6 @@ fn continuing_cases() -> Vec<(&'static str, String)> {
             "no-trailing-newline",
             valid.trim_end_matches('\n').to_string(),
         ),
-        ("crlf", valid.replace('\n', "\r\n")),
         (
             "blank-and-space-only-lines",
             format!("\n  \n{valid}\t\n\n{valid}   \n\n"),
@@ -1372,6 +1442,15 @@ fn check_unconfirmed_responses_stop(block: &str) -> Result<(), String> {
         let (code, stdout, stderr) = run_with_body(block, "", &body, "1.0.0")?;
         check_unconfirmed_stop_result(name, code, &stdout, &stderr)?;
     }
+    // 入力版との照合（`. != $version`）の証人: 1 回目の固定文字列の `grep` が 1（不一致）を返す代役で、
+    // 正規形の行として入力版が載っている本文は、書き戻しの一致では外れず、この照合だけが停止させる。
+    let (code, stdout, stderr) = run_with_body(
+        block,
+        "grep() { return 1; }\n",
+        &index_body(&["0.9.0", "1.0.0"]),
+        "1.0.0",
+    )?;
+    check_unconfirmed_stop_result("listed-canonical-grep-miss", code, &stdout, &stderr)?;
     for exit in SHIMMED_JQ_EXITS {
         let prelude = jq_failure_prelude(exit);
         let (code, stdout, stderr) =
@@ -1396,15 +1475,123 @@ fn check_unconfirmed_stop_result(
     stdout: &str,
     stderr: &str,
 ) -> Result<(), String> {
+    check_stop_result(case, code, stdout, stderr, &unconfirmed_stdout())
+}
+
+/// 停止の検査 1 件: 終了コード 1・標準出力が `expected_stdout` と完全一致・stderr 空・継続しないこと。
+/// 拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
+fn check_stop_result(
+    case: &str,
+    code: i32,
+    stdout: &str,
+    stderr: &str,
+    expected_stdout: &str,
+) -> Result<(), String> {
     if code == 0 || stdout.contains("CONTINUED") {
         return Err(format!(
-            "[{case}] 版を確認できない応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
+            "[{case}] 停止すべき応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
         ));
     }
-    if code != 1 || stdout != unconfirmed_stdout() || !stderr.is_empty() {
+    if code != 1 || stdout != expected_stdout || !stderr.is_empty() {
         return Err(format!(
             "[{case}] 終了コードまたはメッセージが不一致（メッセージ不一致）: code={code} stdout={stdout:?} stderr={stderr:?}"
         ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 外側のステータス分岐（#3959）: 本文から未公開と判定する経路は HTTP 200 に限る
+// ---------------------------------------------------------------------------
+
+/// ステータス分岐の開始行（trim 後。`if [ "${HTTP_STATUS}" = "404" ]` の行）。
+const STATUS_CHAIN_START: &str = r#"if [ "${HTTP_STATUS}" = "404" ]; then"#;
+/// ステータス分岐の検査で `URL` に渡す値（想定外のステータスのエラー文に展開される）。
+const STATUS_CHAIN_URL: &str = "https://index.crates.io/de/mo/demo-crate";
+
+/// release.yml のステータス分岐（`if` の 404 の行から、同じ字下げの `fi` まで。想定外のステータスの停止を
+/// 含む）を抜き出す。内側の照合の `fi`（字下げが深い）を取り違えない。開始行が 0 件または複数件、
+/// 対応する `fi` が無い場合は Err。
+fn extract_status_chain(src: &str) -> Result<String, String> {
+    let lines: Vec<&str> = src.lines().collect();
+    let starts: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.trim() == STATUS_CHAIN_START)
+        .map(|(i, _)| i)
+        .collect();
+    if starts.len() != 1 {
+        return Err(format!(
+            "ステータス分岐の開始行がちょうど 1 件ではない（{} 件）",
+            starts.len()
+        ));
+    }
+    let start = starts[0];
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let closing = format!("{}fi", " ".repeat(indent));
+    let end = lines[start..]
+        .iter()
+        .position(|l| *l == closing)
+        .ok_or("ステータス分岐に対応する `fi` が無い")?;
+    Ok(lines[start..=start + end].join("\n"))
+}
+
+/// 想定外のステータスの停止時の標準出力の全文（期待値の唯一の定義）。
+fn unexpected_status_stdout(status: &str) -> String {
+    format!(
+        "::error::unexpected HTTP status from crates.io sparse index ({STATUS_CHAIN_URL}, status={status}).\n"
+    )
+}
+
+/// 本文を見ずに停止するべきステータス（200 以外の 2xx、3xx、4xx（404 以外）、5xx、curl の失敗値 000、
+/// 空文字、非数値）。並び順に意味がある（変異テストが最初に外れたケース名を照合する）。
+const BAD_STATUSES: [&str; 10] = [
+    "201", "204", "206", "299", "301", "403", "500", "000", "", "abc",
+];
+
+/// ステータス分岐の挙動検査。200 + 有効な本文は継続、200 + 入力版ありは停止、404 は本文を読まずに継続、
+/// それ以外のステータスは（本文が有効でも）想定外のステータスとして停止する。
+fn check_status_chain_behavior(chain: &str) -> Result<(), String> {
+    let (code, stdout, stderr) =
+        run_with_body_status(chain, "", &index_body(&["0.9.0"]), "1.0.0", "200")?;
+    let out = format!("{stdout}{stderr}");
+    if code != 0 || out != continue_stdout("1.0.0") {
+        return Err(format!(
+            "[status-200-valid-continues] 200 と有効な本文を誤って停止した（誤停止）: code={code} out={out:?}"
+        ));
+    }
+    let (code, stdout, stderr) =
+        run_with_body_status(chain, "", &index_body(&["0.9.0", "1.0.0"]), "1.0.0", "200")?;
+    check_stop_result(
+        "status-200-version-listed-stops",
+        code,
+        &stdout,
+        &stderr,
+        "::error::version already published: demo-crate 1.0.0 already exists on crates.io.\n",
+    )?;
+    // 404 は本文を見ない（存在しないパスを渡す）。未公開として継続する。
+    let missing = unique_index_path()?;
+    let (code, stdout, stderr) =
+        run_block_with_env(chain, "", "1.0.0", &missing, "404", STATUS_CHAIN_URL)?;
+    let out = format!("{stdout}{stderr}");
+    if code != 0
+        || out != "crate 'demo-crate' is not yet published on crates.io; continuing.\nCONTINUED\n"
+    {
+        return Err(format!(
+            "[status-404-continues] 404 を誤って停止した（誤停止）: code={code} out={out:?}"
+        ));
+    }
+    for status in BAD_STATUSES {
+        let (code, stdout, stderr) =
+            run_with_body_status(chain, "", &index_body(&["0.9.0"]), "1.0.0", status)?;
+        let label = if status.is_empty() { "empty" } else { status };
+        check_stop_result(
+            &format!("status-{label}"),
+            code,
+            &stdout,
+            &stderr,
+            &unexpected_status_stdout(status),
+        )?;
     }
     Ok(())
 }
@@ -1748,7 +1935,7 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
         (
             "drop-listed-version-check",
             replace_nth(&block, " and . != $version", "", 0),
-            "listed-with-space-after-colon",
+            "listed-canonical-grep-miss",
             "誤継続",
             Some(R_VERSION),
         ),
@@ -1761,7 +1948,7 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
                 "--arg version \"0.0.0\"",
                 0,
             ),
-            "listed-with-space-after-colon",
+            "listed-canonical-grep-miss",
             "誤継続",
             Some(R_VERSION),
         ),
@@ -1783,6 +1970,15 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
                 0,
             ),
             "truncated-fragment",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // 書き戻しの一致（`select(tojson == $line)`）を外す: NaN・重複キーなど jq が受理する不正な行が有効な行
+        // として数えられる。先に外れるケースはなく、最初の追加ケースの NaN の行で誤継続する。
+        (
+            "drop-roundtrip-check",
+            replace_nth(&block, "select(tojson == $line) | ", "", 0),
+            "nan-line",
             "誤継続",
             Some(R_VERSION),
         ),
@@ -1816,7 +2012,7 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
             "revert-to-lenient-collection",
             replace_nth(
                 &block,
-                "map([fromjson? | objects | .vers | strings | select(. != \"\")][0])",
+                "map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != \"\")][0])",
                 "map(fromjson? | objects | .vers | strings)",
                 0,
             ),
@@ -1908,6 +2104,120 @@ fn mutation_unconfirmed_branch_deviations_are_rejected() {
                 panic!("{name}: 行リストの結果が期待と違う: {expected:?} / {actual:?}")
             }
         }
+    }
+}
+
+#[test]
+fn published_status_chain_continues_only_on_200_or_404() {
+    let chain = extract_status_chain(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
+    check_status_chain_behavior(&chain).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn status_chain_extraction_picks_the_matching_fi_and_fails_on_missing_or_duplicated_start() {
+    let src = read_release_workflow();
+    let chain = extract_status_chain(&src).unwrap_or_else(|e| panic!("{e}"));
+    // 内側の照合（字下げが深い `fi`）を取り違えず、想定外のステータスの停止まで含む。
+    assert!(chain.contains("unexpected HTTP status"));
+    assert!(chain.lines().last().is_some_and(|l| l.trim() == "fi"));
+    let inner = extract_published_check(&src).unwrap();
+    assert!(inner.lines().count() < chain.lines().count());
+    let start = src
+        .lines()
+        .find(|l| l.trim() == STATUS_CHAIN_START)
+        .expect("開始行がある");
+    let removed = src.replacen(start, "          true", 1);
+    assert!(extract_status_chain(&removed).unwrap_err().contains("0 件"));
+    let doubled = src.replacen(start, &format!("{start}\n{start}"), 1);
+    assert!(extract_status_chain(&doubled).unwrap_err().contains("2 件"));
+}
+
+#[test]
+fn mutation_status_chain_deviations_are_rejected() {
+    // 外側のステータス分岐は `RELEASE_VERSION` を含まない行で行リストでは守れず、実行テストだけが拒否する
+    // （`check_contract` は通る）。拒否理由（ケース名と誤継続・誤停止・メッセージ不一致の別）まで照合する。
+    let src = read_release_workflow();
+    let chain = extract_status_chain(&src).unwrap_or_else(|e| panic!("{e}"));
+    let eq200 = r#"elif [ "${HTTP_STATUS}" = "200" ]; then"#;
+    assert_eq!(chain.matches(eq200).count(), 1);
+    assert_eq!(
+        chain.matches("exit 1").count(),
+        4,
+        "停止の `exit 1` は 4 つ"
+    );
+    let cases: Vec<(&str, String, &str, &str)> = vec![
+        // 2xx の範囲条件へ戻す: 200 以外の 2xx（部分応答など）を本文から判定してしまう。
+        (
+            "old-2xx-range",
+            chain.replace(
+                eq200,
+                r#"elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then"#,
+            ),
+            "status-201",
+            "誤継続",
+        ),
+        // `!= "404"` へ緩める: 404 以外の全ステータスを本文から判定する。
+        (
+            "not-404",
+            chain.replace(eq200, r#"elif [ "${HTTP_STATUS}" != "404" ]; then"#),
+            "status-201",
+            "誤継続",
+        ),
+        // 下限だけの数値比較へ緩める。
+        (
+            "ge-200",
+            chain.replace(
+                eq200,
+                r#"elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null; then"#,
+            ),
+            "status-201",
+            "誤継続",
+        ),
+        // 404 の分岐を 4xx 全体へ広げる: 403 を未公開として継続してしまう。
+        (
+            "widen-404-to-4xx",
+            chain.replace(
+                STATUS_CHAIN_START,
+                r#"if [ "${HTTP_STATUS:0:1}" = "4" ]; then"#,
+            ),
+            "status-403",
+            "誤継続",
+        ),
+        // 想定外のステータスの `exit 1` を `true` にする: エラー文は出るが継続する。
+        (
+            "unexpected-status-does-not-stop",
+            replace_nth(&chain, "exit 1", "true", 3),
+            "status-201",
+            "誤継続",
+        ),
+        // 想定外のステータスのエラー文へ本文由来の文字列を足す。
+        (
+            "unexpected-status-message-expands-body",
+            chain.replace(
+                "status=${HTTP_STATUS}).",
+                "status=${HTTP_STATUS}) $(head -c 5 \"${INDEX_BODY_FILE}\").",
+            ),
+            "status-201",
+            "メッセージ不一致",
+        ),
+        // 200 の分岐を壊す: 200 と有効な本文を想定外のステータスとして停止する。
+        (
+            "drop-200-branch",
+            chain.replace(eq200, r#"elif [ "${HTTP_STATUS}" = "999" ]; then"#),
+            "status-200-valid-continues",
+            "誤停止",
+        ),
+    ];
+    for (name, mutated, case, why) in cases {
+        assert_ne!(mutated, chain, "{name}: 変異が空振りしている");
+        let err = check_status_chain_behavior(&mutated).expect_err(name);
+        assert!(
+            err.starts_with(&format!("[{case}]")) && err.contains(why),
+            "{name}: {err}"
+        );
+        let full = src.replacen(&chain, &mutated, 1);
+        assert_ne!(full, src, "{name}");
+        check_contract(&full).unwrap_or_else(|e| panic!("{name}: 行リストは通る: {e}"));
     }
 }
 
