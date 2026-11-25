@@ -138,7 +138,6 @@ jobs:
       # シェル変数として扱う。version 入力は形式検証より前のステップへ未検証の
       # 値を見せないよう、使うステップの env だけに置く（ジョブ env には置かない）。
       RELEASE_CRATE: ${{ inputs.crate }}
-      RELEASE_MODE: ${{ inputs.mode }}
       # イシュー #1192 の CARGO_TARGET_DIR 隔離は cargo を実行する各ステップの
       # env（ステップレベル）で個別指定する。理由（イシュー #1192 復旧、PR
       # 参照）: `runner` コンテキストはジョブレベル env の式評価では未対応
@@ -378,7 +377,6 @@ jobs:
     environment: crates-io-release
     env:
       RELEASE_CRATE: ${{ inputs.crate }}
-      RELEASE_MODE: ${{ inputs.mode }}
       # イシュー #1192: verify ジョブと同じ理由で `cargo publish`（実公開時も
       # ローカルの検証ビルドを実行する）を専用 CARGO_TARGET_DIR で隔離する。
       # 詳細は verify ジョブの env コメント参照。`runner` コンテキストは
