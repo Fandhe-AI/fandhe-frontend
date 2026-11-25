@@ -134,10 +134,10 @@ jobs:
     timeout-minutes: 30
     env:
       # workflow_dispatch 入力を ${{ }} で run 本文へ直接展開しない
-      # （式インジェクション対策）。すべての run ステップはこの env 経由で
-      # 入力を受け取り、シェル変数として扱う。
+      # （式インジェクション対策）。run ステップは env 経由で入力を受け取り、
+      # シェル変数として扱う。version 入力は形式検証より前のステップへ未検証の
+      # 値を見せないよう、使うステップの env だけに置く（ジョブ env には置かない）。
       RELEASE_CRATE: ${{ inputs.crate }}
-      RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_MODE: ${{ inputs.mode }}
       # イシュー #1192 の CARGO_TARGET_DIR 隔離は cargo を実行する各ステップの
       # env（ステップレベル）で個別指定する。理由（イシュー #1192 復旧、PR
@@ -227,6 +227,8 @@ jobs:
         # 入力値を ::error:: 行へ展開しない。契約テスト:
         # workflow_release_version_single_line_contract.rs（イシュー #3926）。
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           export LC_ALL=C
@@ -241,6 +243,7 @@ jobs:
         # バージョンを抽出し、入力 version と完全一致しなければ公開を止める。
         # Cargo.toml のバージョンと乖離した状態での公開誤操作を防ぐ fail-closed ガード。
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。`runner` コンテキストはステップレベル env でのみ
           # 参照可能なため、cargo を呼ぶ本ステップで個別指定する。
@@ -261,6 +264,8 @@ jobs:
         # sparse index を直接取得し、入力バージョンが既に公開済みでないか確認する。
         # 誤って同一バージョンを再実行しても crates.io へ到達する前に止まる
         # （publish 自体は非冪等なため、CI 側で冪等性を保証する）。
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if ! command -v curl >/dev/null 2>&1; then
@@ -324,6 +329,7 @@ jobs:
         # 公開に含まれるファイル一覧を Step Summary に記録し、監査ログとして残す
         # （#513 の embedded-examples/ 同梱ファイル確認に相当する可視化）。
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
