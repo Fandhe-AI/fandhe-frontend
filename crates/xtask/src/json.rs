@@ -715,10 +715,10 @@ mod tests {
         assert!(parse(" \t\r\n{ \"a\" :\t1 , \"b\":[ ] }\r\n").is_ok());
     }
 
-    /// 重複キーの検査は償却 O(1)。10 万キーの 1 行でも短時間で解析でき、末尾の重複は拒否される。
+    /// 重複キーの検査は償却 O(1)。30 万キーの 1 行でも短時間で解析でき、末尾の重複は拒否される。
     #[test]
     fn parses_objects_with_many_keys_in_linear_time() {
-        let n = 100_000;
+        let n = 300_000;
         let mut line = String::from("{");
         for i in 0..n {
             if i > 0 {
@@ -728,7 +728,11 @@ mod tests {
         }
         let ok = format!("{line}}}");
         let started = std::time::Instant::now();
-        let parsed = parse(&ok).expect("10 万キーの 1 行");
+        let parsed = parse(&ok).expect("30 万キーの 1 行");
+        // 実測（dev プロファイル）: HashSet 版は約 0.6 秒、線形走査（`entries.iter().any`）の旧実装は
+        // 約 340 秒（10 万キーでも約 38 秒）。閾値 30 秒は旧実装への退行を確実に検出しつつ、
+        // 遅い CI でも揺らぎで落ちない余裕を持つ。旧実装の二重の待ちを避けるため、重複側の解析の前に判定する。
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
         match &parsed {
             Json::Object(entries) => {
                 assert_eq!(entries.len(), n);
@@ -740,7 +744,5 @@ mod tests {
         }
         let dup = format!("{line},\"k0\":0}}");
         assert!(parse(&dup).is_err());
-        // 二乗の実装では数十秒以上かかる。閾値は緩く、時間の揺らぎでは落ちない。
-        assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
     }
 }
