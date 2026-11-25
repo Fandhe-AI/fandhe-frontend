@@ -15,15 +15,20 @@
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
-//! (4) イシュー #3937・#3955: 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
+//! (4) イシュー #3937・#3955・#3959: 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
 //! release.yml から抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
 //! （実ネットワークには出ない）。`grep -qF` の終了コードは 0 = 一致（停止）、1 = 不一致（継続）、
 //! 2 以上 = 環境エラー（読めない・存在しない本文ファイル等。停止）で、(a) 実物の grep に存在しないパスを
 //! 渡す実行テストと、(b) `grep` を終了コード 2・3・137 で返すシェル関数の代役に差し替える実行テストで
 //! 環境エラーの停止（終了コード 1・標準出力が終了コード入りの固定文と完全一致・継続しない）を確認する
-//! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。`-F` を外す・終了コードを無視する・環境エラーの分岐を消す等の変異は、
-//! 拒否理由（外れたケース名）まで照合する。環境エラーの分岐は `RELEASE_VERSION` を含まない行なので
-//! 行リストでは守れず、実行テストが唯一の拒否経路になる。
+//! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。
+//! 入力版が無いまま続く最後の分岐（#3959）は、本文が版の行（`"vers":"`）を 1 件も含まない 2xx 応答
+//! （空・空行のみ・エラーページ・`vers` の値が文字列でない形）を環境エラーとして停止させる。
+//! 停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・継続しないで確認し、2 回目の `grep` が
+//! 終了コード 2 以上で失敗する場合も、代役で停止を確認する。版の行を含み入力版が無い本文は従来どおり継続する。
+//! `-F` を外す・終了コードを無視する・各分岐を消す等の変異は、拒否理由（外れたケース名と
+//! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐と最後の分岐は
+//! `RELEASE_VERSION` を含まない行なので行リストでは守れず、実行テストが唯一の拒否経路になる。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。`RELEASE_MODE` は両ジョブとも承認 SHA 検証ステップの env にだけ定義し、
@@ -1036,12 +1041,26 @@ impl Drop for IndexFixture {
 
 /// 抜き出した照合ブロックを、フィクスチャの index 本文と入力版で bash 実行する。
 /// 本物のステップと同じく `set -euo pipefail` 下で動かし、`fi` の後ろに到達した印として
-/// `CONTINUED` を出す。環境は `PATH`・`RELEASE_CRATE`・`RELEASE_VERSION`・`INDEX_BODY_FILE` のみ。
+/// `CONTINUED` を出す。環境は `PATH`・`RELEASE_CRATE`・`RELEASE_VERSION`・`INDEX_BODY_FILE`・
+/// `HTTP_STATUS` のみ。
 fn run_published_check(
     block: &str,
     published: &[&str],
     version: &str,
 ) -> Result<(i32, String), String> {
+    let (code, stdout, stderr) = run_with_body(block, "", &index_body(published), version)?;
+    Ok((code, format!("{stdout}{stderr}")))
+}
+
+/// 本文 `body` をそのままフィクスチャへ書いて、照合ブロックを bash 実行する
+/// （(終了コード, stdout, stderr)）。`prelude` の意味は `run_block_with_index_path` と同じ。
+/// フィクスチャは drop ガードで必ず削除する。
+fn run_with_body(
+    block: &str,
+    prelude: &str,
+    body: &str,
+    version: &str,
+) -> Result<(i32, String, String), String> {
     let path = unique_index_path()?;
     // 同名の既存ファイルやリンクがあれば、上書きせず失敗する。
     let mut file = std::fs::OpenOptions::new()
@@ -1050,11 +1069,10 @@ fn run_published_check(
         .open(&path)
         .map_err(|e| format!("フィクスチャ作成失敗: {e}"))?;
     let fixture = IndexFixture(path);
-    file.write_all(index_body(published).as_bytes())
+    file.write_all(body.as_bytes())
         .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
     drop(file);
-    let (code, stdout, stderr) = run_block_with_index_path(block, "", version, &fixture.0)?;
-    Ok((code, format!("{stdout}{stderr}")))
+    run_block_with_index_path(block, prelude, version, &fixture.0)
 }
 
 /// 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。プロセス内で一意なパスを返す
@@ -1090,6 +1108,9 @@ fn run_block_with_index_path(
         .env("RELEASE_CRATE", "demo-crate")
         .env("RELEASE_VERSION", version)
         .env("INDEX_BODY_FILE", index_path)
+        // 実物のステップでは curl の `%{http_code}` で、最後の分岐に来る時点で 2xx の数値と確定済み。
+        // 契約テストの抽出範囲には代入が含まれず `set -u` で落ちるため、2xx の代表値を渡す。
+        .env("HTTP_STATUS", EMPTY_INDEX_HTTP_STATUS)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
@@ -1104,7 +1125,7 @@ fn run_block_with_index_path(
 /// (ケース名, index に公開済みの版, 入力版, 停止するべきか)。
 /// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある（先頭側のケースを動かさない）。
 /// ケース名は失敗の拒否理由として表示し、変異テストが「どの照合で落ちたか」を特定する。
-const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 14] = [
+const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 13] = [
     ("exact-prerelease", &["1.0.0-rc.1"], "1.0.0-rc.1", true),
     ("dot-is-not-wildcard", &["1.0.0-rc-1"], "1.0.0-rc.1", false),
     ("dot-is-not-wildcard-core", &["1a0b0"], "1.0.0", false),
@@ -1153,7 +1174,6 @@ const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 14] = [
         "1.0.0",
         false,
     ),
-    ("empty-index-body", &[], "1.0.0", false),
 ];
 
 /// 環境エラー停止のケース名（拒否理由の先頭に `[名前]` として出る）。
@@ -1218,6 +1238,92 @@ fn check_grep_failures_stop(block: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 最後の分岐（#3959）へ渡す HTTP ステータスの代表値（2xx。エラー文の `${HTTP_STATUS}` に展開される）。
+const EMPTY_INDEX_HTTP_STATUS: &str = "200";
+
+/// 版の行を 1 件も含まない 2xx 応答の停止時の標準出力の全文。期待値の唯一の定義で、
+/// 空本文などの全ケースと、2 回目の grep の失敗を代役にしたケースが共有する。
+fn empty_index_error_stdout() -> String {
+    format!(
+        "::error::empty or unparseable crates.io sparse index response despite HTTP {EMPTY_INDEX_HTTP_STATUS}. Cannot determine published versions.\n"
+    )
+}
+
+/// 版の行（`"vers":"`）を含まない本文のケース（ケース名, 本文）。停止を期待する。
+/// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある。
+/// 空行のみ → パターンを空文字へ緩める変異、`"vers"` の値が文字列でない形 → `"vers":` 等へ緩める変異、
+/// `vers` の語を含む平文 → `vers` へ緩める変異を、それぞれ拒否する。
+const EMPTY_INDEX_CASES: [(&str, &str); 5] = [
+    ("empty-body", ""),
+    ("blank-lines-only", "\n\n"),
+    (
+        "html-error-page",
+        "<html><body><h1>502 Bad Gateway</h1></body></html>\n",
+    ),
+    (
+        "vers-value-not-string",
+        "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n",
+    ),
+    ("plain-vers-word", "versions are temporarily unavailable\n"),
+];
+
+/// 1 回目の grep（入力版 `1.0.0` の照合）は不一致の 1 を返し、2 回目（版の行の有無）だけが
+/// 終了コード `exit` で失敗する `grep` のシェル関数の代役。
+fn second_grep_failure_prelude(exit: i32) -> String {
+    format!(
+        "grep() {{ case \"$*\" in *'\"vers\":\"1.0.0\"'*) return 1;; *) return {exit};; esac; }}\n"
+    )
+}
+
+/// 版の行を含まない本文（と、2 回目の grep の失敗）で、環境エラーとして停止することの確認。
+/// 期待は終了コード 1・標準出力が `empty_index_error_stdout()` と完全一致・stderr 空・継続しない。
+/// 拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
+/// あわせて、版の行を含む本文は（ごみ行が混じっても）従来どおり継続することを確認する。
+fn check_empty_index_responses_stop(block: &str) -> Result<(), String> {
+    for (name, body) in EMPTY_INDEX_CASES {
+        let (code, stdout, stderr) = run_with_body(block, "", body, "1.0.0")?;
+        check_empty_index_stop_result(name, code, &stdout, &stderr)?;
+    }
+    // 2 回目の grep が終了コード 2 以上で失敗しても停止する（1 回目は不一致の 1 を返す代役）。
+    // `! grep` は失敗を継続側へ倒さない。「ちょうど 1 のときだけ停止」へ狭める変異はここで落ちる。
+    for exit in SHIMMED_GREP_EXITS {
+        let prelude = second_grep_failure_prelude(exit);
+        let (code, stdout, stderr) =
+            run_with_body(block, &prelude, &index_body(&["0.9.0"]), "1.0.0")?;
+        check_empty_index_stop_result(&format!("second-grep-exit-{exit}"), code, &stdout, &stderr)?;
+    }
+    // 版の行を含み入力版が無い本文は、ごみ行が混じっていても継続する。
+    let mixed = format!("not json\n{}", index_body(&["0.9.0"]));
+    let (code, stdout, stderr) = run_with_body(block, "", &mixed, "1.0.0")?;
+    let out = format!("{stdout}{stderr}");
+    let go_msg = "crate 'demo-crate' has published versions, but '1.0.0' is not among them; continuing.\nCONTINUED\n";
+    if code != 0 || out != go_msg {
+        return Err(format!(
+            "[mixed-garbage-and-version-line] 版の行を含む本文を誤って停止した（誤停止）: code={code} out={out:?}"
+        ));
+    }
+    Ok(())
+}
+
+fn check_empty_index_stop_result(
+    case: &str,
+    code: i32,
+    stdout: &str,
+    stderr: &str,
+) -> Result<(), String> {
+    if code == 0 || stdout.contains("CONTINUED") {
+        return Err(format!(
+            "[{case}] 版の行を含まない応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
+        ));
+    }
+    if code != 1 || stdout != empty_index_error_stdout() || !stderr.is_empty() {
+        return Err(format!(
+            "[{case}] 終了コードまたはメッセージが不一致（メッセージ不一致）: code={code} stdout={stdout:?} stderr={stderr:?}"
+        ));
+    }
+    Ok(())
+}
+
 /// 全ケースを実行し、最初に外れたケースの名前入りの Err を返す。
 fn check_published_behavior(block: &str) -> Result<(), String> {
     for (name, published, version, stops) in PUBLISHED_CHECK_CASES {
@@ -1240,6 +1346,7 @@ fn check_published_behavior(block: &str) -> Result<(), String> {
             ));
         }
     }
+    check_empty_index_responses_stop(block)?;
     check_grep_failures_stop(block)
 }
 
@@ -1337,26 +1444,34 @@ fn replace_nth(block: &str, from: &str, to: &str, n: usize) -> String {
 
 #[test]
 fn mutation_removing_env_error_branch_is_rejected_by_unreadable_case() {
-    // 環境エラーの分岐（`elif` から `fi` の手前まで）を消すと、存在しない本文ファイルで継続してしまう。
+    // 環境エラーの分岐（最初の `elif` から、次の `elif`（版の行が無い応答の分岐）の手前まで）だけを消す。
+    // 最後の分岐（#3959）の `! grep` が grep の失敗（終了コード 2 以上）も停止側へ倒すため、存在しない
+    // 本文ファイルでも継続はせず、最後の分岐の固定文で停止する。環境エラー専用の固定文（終了コード入り）とは
+    // 一致しないので、拒否理由は誤継続ではなくメッセージ不一致になる（拒否されること自体は変わらない）。
     // この分岐は `RELEASE_VERSION` を含まないため行リストでは拒否されず、実行テストだけが拒否経路になる。
     let src = read_release_workflow();
     let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
     let lines: Vec<&str> = block.lines().collect();
-    let elif_at = lines
+    let elifs: Vec<usize> = lines
         .iter()
-        .position(|l| l.trim_start().starts_with("elif "))
-        .expect("環境エラーの分岐がある");
-    let fi_at = lines
-        .iter()
-        .position(|l| l.trim() == "fi")
-        .expect("fi がある");
-    let mut kept: Vec<&str> = lines[..elif_at].to_vec();
-    kept.extend(&lines[fi_at..]);
+        .enumerate()
+        .filter(|(_, l)| l.trim_start().starts_with("elif "))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        elifs.len(),
+        2,
+        "環境エラーと版の行が無い応答の 2 分岐がある"
+    );
+    let mut kept: Vec<&str> = lines[..elifs[0]].to_vec();
+    kept.extend(&lines[elifs[1]..]);
     let mutated = kept.join("\n");
     assert_ne!(mutated, block);
+    assert!(!mutated.contains("failed to search the crates.io sparse index"));
+    assert!(mutated.contains("empty or unparseable"));
     let err = check_published_behavior(&mutated).expect_err("環境エラーの分岐が無い照合は落ちる");
     assert!(
-        err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("誤継続"),
+        err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("メッセージ不一致"),
         "{err}"
     );
     // 行リストは通る（実行テストが唯一の経路であることの確認）。
@@ -1369,18 +1484,21 @@ fn mutation_removing_env_error_branch_is_rejected_by_unreadable_case() {
 fn mutation_env_error_branch_continuing_is_rejected_by_unreadable_case() {
     // 環境エラーの分岐が `exit 1` ではなく継続する、または条件が 2 以上を拾わない変異。
     let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    // ブロック内の `exit 1` は 2 つ（既公開の停止、環境エラーの停止）。2 番目だけを落とす。
+    // ブロック内の `exit 1` は 3 つ（既公開の停止、環境エラーの停止、版の行が無い応答の停止）で、
+    // 環境エラーの分岐が選ばれた時点で後続の分岐は評価されないため、継続すれば誤継続になる。
     let continuing = replace_nth(&block, "exit 1", "true", 1);
     let err = check_published_behavior(&continuing).expect_err("継続する環境エラー分岐は落ちる");
     assert!(
         err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("誤継続"),
         "{err}"
     );
+    // 条件が 2 以上を拾わない場合、grep の失敗は最後の分岐（#3959）へ落ちて停止するが、環境エラー専用の
+    // 固定文（終了コード入り）ではないため、メッセージ不一致で拒否される。
     for to in [r#"-gt 100"#, r#"-eq 99"#] {
         let narrowed = replace_nth(&block, "-ne 1", to, 0);
         let err = check_published_behavior(&narrowed).expect_err("2 以上を拾わない分岐は落ちる");
         assert!(
-            err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("誤継続"),
+            err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("メッセージ不一致"),
             "{to}: {err}"
         );
     }
@@ -1396,8 +1514,13 @@ fn mutation_ignoring_grep_exit_code_is_rejected() {
     let cases = [
         // 常に一致扱い（0 のまま）: 不一致のケースで誤停止する。
         ("|| true", "[dot-is-not-wildcard]".to_string(), "誤停止"),
-        // 0 と 1 は正しく扱うが、2 以上を 1（不一致）へ丸める: 読めない本文ファイルで誤継続する。
-        ("|| GREP_EXIT=1", format!("[{ENV_ERROR_CASE}]"), "誤継続"),
+        // 0 と 1 は正しく扱うが、2 以上を 1（不一致）へ丸める: 読めない本文ファイルは最後の分岐（#3959）で
+        // 停止するが、環境エラー専用の固定文ではないためメッセージ不一致になる。
+        (
+            "|| GREP_EXIT=1",
+            format!("[{ENV_ERROR_CASE}]"),
+            "メッセージ不一致",
+        ),
         // `set -e` で grep の 1 が即時終了させる（取り込み自体を消す）: 不一致のケースで誤停止する。
         ("", "[dot-is-not-wildcard]".to_string(), "誤停止"),
     ];
@@ -1447,7 +1570,9 @@ fn mutation_env_error_message_deviations_are_rejected() {
 fn mutation_narrowing_env_error_condition_is_rejected_by_shimmed_grep_cases() {
     // 環境エラーの条件を一部の終了コードだけに狭める変異は、関数の代役で grep を差し替えるケースが拒否する
     // （実物の grep の存在しないパスは 2 しか返さないため、`-eq 2` のような狭め方は代役でしか落ちない）。
-    // (置換後の条件, 最初に外れるケース名, 理由)。実物の grep のケースが先に実行される点に注意する。
+    // (置換後の条件, 最初に外れるケース名)。実物の grep のケースが先に実行される点に注意する。
+    // 狭めた条件に当たらない失敗は最後の分岐（#3959）へ落ちて停止するため、拒否理由は誤継続ではなく
+    // メッセージ不一致（環境エラー専用の固定文は終了コード入り）になる。
     let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
     let from = "-ne 1";
     let cases = [
@@ -1462,9 +1587,140 @@ fn mutation_narrowing_env_error_condition_is_rejected_by_shimmed_grep_cases() {
         let narrowed = replace_nth(&block, from, to, 0);
         let err = check_published_behavior(&narrowed).expect_err("条件を狭めた分岐は落ちる");
         assert!(
-            err.starts_with(&format!("[{case}]")) && err.contains("誤継続"),
+            err.starts_with(&format!("[{case}]")) && err.contains("メッセージ不一致"),
             "{to}: {err}"
         );
+    }
+}
+
+/// 最後の分岐（版の行を含まない 2xx 応答、#3959）の置換元のパターン（シェルの単一引用符つき）。
+const EMPTY_INDEX_PATTERN: &str = r#"'"vers":"'"#;
+
+#[test]
+fn mutation_empty_index_branch_deviations_are_rejected() {
+    // 最後の分岐を消す・弱める変異は、拒否理由（ケース名と誤継続・誤停止・メッセージ不一致の別）まで
+    // 照合して拒否される。この分岐は `RELEASE_VERSION`・`inputs` を含まないため行リストでは守れず、
+    // 実行テストが唯一の拒否経路になる（`check_contract` が通ることも確認する）。
+    let src = read_release_workflow();
+    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(block.matches(EMPTY_INDEX_PATTERN).count(), 1);
+    let lines: Vec<&str> = block.lines().collect();
+    let last_elif = lines
+        .iter()
+        .rposition(|l| l.trim_start().starts_with("elif "))
+        .expect("最後の分岐がある");
+    assert!(lines[last_elif].contains("! grep -qF"));
+    // (変異名, 変異後のブロック, 最初に外れるケース名, 理由)
+    let removed: String = {
+        let fi_at = lines
+            .iter()
+            .position(|l| l.trim() == "fi")
+            .expect("fi がある");
+        let mut kept: Vec<&str> = lines[..last_elif].to_vec();
+        kept.extend(&lines[fi_at..]);
+        kept.join("\n")
+    };
+    assert_ne!(removed, block);
+    let cases: Vec<(&str, String, &str, &str)> = vec![
+        // 分岐そのものを消す: 空本文が継続する。
+        ("remove-branch", removed, "empty-body", "誤継続"),
+        // 停止しない（エラー文は出るが継続する）。`exit 1` の 3 番目が当該分岐。
+        (
+            "no-exit",
+            replace_nth(&block, "exit 1", "true", 2),
+            "empty-body",
+            "誤継続",
+        ),
+        // `!` を外す: 版の行を含む本文（既存の継続ケース）を誤って停止する。
+        (
+            "drop-negation",
+            replace_nth(&block, "elif ! grep", "elif grep", 0),
+            "dot-is-not-wildcard",
+            "誤停止",
+        ),
+        // パターンを常に一致する形（空文字）にする: 空行のみの本文が継続する（空の本文自体は行が無く不一致）。
+        (
+            "always-match-pattern",
+            replace_nth(&block, EMPTY_INDEX_PATTERN, "''", 0),
+            "blank-lines-only",
+            "誤継続",
+        ),
+        // パターンを緩める: `vers` の値が文字列でない形・平文の語が継続する。
+        (
+            "loose-pattern-vers",
+            replace_nth(&block, EMPTY_INDEX_PATTERN, "'vers'", 0),
+            "vers-value-not-string",
+            "誤継続",
+        ),
+        (
+            "loose-pattern-key-colon",
+            replace_nth(&block, EMPTY_INDEX_PATTERN, r#"'"vers":'"#, 0),
+            "vers-value-not-string",
+            "誤継続",
+        ),
+        // エラー文へ本文由来の文字列を足す: 空の本文では出力が変わらないため、エラーページの本文で落ちる。
+        (
+            "expand-body-into-message",
+            replace_nth(
+                &block,
+                "Cannot determine published versions.\"",
+                "Cannot determine published versions.$(cat \"${INDEX_BODY_FILE}\")\"",
+                0,
+            ),
+            "html-error-page",
+            "メッセージ不一致",
+        ),
+        // エラー文へパスなどを足す: 空の本文でも出力が変わる。
+        (
+            "expand-path-into-message",
+            replace_nth(
+                &block,
+                "Cannot determine published versions.\"",
+                "Cannot determine published versions: ${INDEX_BODY_FILE}\"",
+                0,
+            ),
+            "empty-body",
+            "メッセージ不一致",
+        ),
+        // 2 回目の grep の失敗（終了コード 2 以上）を継続扱いにする（ちょうど 1 のときだけ停止）。
+        (
+            "second-grep-failure-continues",
+            replace_nth(
+                &block,
+                r#"elif ! grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; then"#,
+                r#"elif grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; [ $? -eq 1 ]; then"#,
+                0,
+            ),
+            "second-grep-exit-2",
+            "誤継続",
+        ),
+    ];
+    for (name, mutated, case, why) in cases {
+        let err = check_published_behavior(&mutated).expect_err(name);
+        assert!(
+            err.starts_with(&format!("[{case}]")) && err.contains(why),
+            "{name}: {err}"
+        );
+        let full = src.replacen(&block, &mutated, 1);
+        assert_ne!(full, src, "{name}");
+        assert!(check_contract(&full).is_ok(), "{name}: 行リストは通る");
+    }
+}
+
+#[test]
+fn current_empty_index_branch_stops_even_if_second_grep_fails_with_2_or_137() {
+    // 現行の実装は、2 回目の grep が 2・3・137 で失敗しても継続せず、固定文で停止する。
+    // `check_empty_index_responses_stop` の代役ケース（second-grep-exit-N）が担保するのと同じ確認を、
+    // 失敗の経路が分かるよう単独で行う（stdout は固定文と完全一致、stderr は空）。
+    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
+    for exit in SHIMMED_GREP_EXITS {
+        let prelude = second_grep_failure_prelude(exit);
+        let (code, stdout, stderr) =
+            run_with_body(&block, &prelude, &index_body(&["0.9.0"]), "1.0.0")
+                .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(code, 1, "{exit}");
+        assert_eq!(stdout, empty_index_error_stdout(), "{exit}");
+        assert!(stderr.is_empty(), "{exit}: {stderr:?}");
     }
 }
 

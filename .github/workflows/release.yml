@@ -325,6 +325,15 @@ jobs:
             elif [ "${GREP_EXIT}" -ne 1 ]; then
               echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
               exit 1
+            # 404 以外の 2xx 応答は版の行（`"vers":"` を含む行）を必ず 1 件以上含む。含まない
+            # 本文（空・空行のみ・エラーページ等）は sparse index の異常応答であり、「未公開」と
+            # 区別できないまま継続すると既公開版を見逃すため、環境エラーとして停止する
+            # （`xtask check-version-bump` が空・解釈不能な本文を環境エラーにするのと同じ扱い、
+            # イシュー #3959）。`! grep` は終了コード 2 以上も停止側へ倒す。エラー文へは本文など
+            # 外部由来の文字列を展開しない。
+            elif ! grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; then
+              echo "::error::empty or unparseable crates.io sparse index response despite HTTP ${HTTP_STATUS}. Cannot determine published versions."
+              exit 1
             fi
             echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."
           else
