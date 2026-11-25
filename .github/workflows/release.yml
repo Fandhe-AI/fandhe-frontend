@@ -260,102 +260,21 @@ jobs:
           fi
 
       - name: "guard: crates.io 既公開バージョンの検証"
-        # sparse index を直接取得し、入力バージョンが既に公開済みでないか確認する。
-        # 誤って同一バージョンを再実行しても crates.io へ到達する前に止まる
-        # （publish 自体は非冪等なため、CI 側で冪等性を保証する）。
+        # この版が crates.io に未公開であることを、xtask の check-release-index で確認する。
+        # 判定（HTTP status・応答の全行の JSON 検証・クレート名と SemVer の検証・既公開の照合）は
+        # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
+        # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
+        # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。
+        # エラー文は固定文で、入力値・応答本文を展開しない。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          # packaged ビルド（cargo package / cargo publish --dry-run）とは別の専用ディレクトリで xtask を
+          # ビルドする。path 依存の workspace ビルドと packaged コピーのビルドを混ぜない（イシュー #1192）。
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-xtask-target
         run: |
           set -euo pipefail
-          if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. Install curl or use a runner image with curl preinstalled."
-            exit 1
-          fi
-          if ! command -v jq >/dev/null 2>&1; then
-            echo "::error::environment error: jq is not available on this runner. Install jq or use a runner image with jq preinstalled."
-            exit 1
-          fi
-          CRATE="${RELEASE_CRATE}"
-          LEN=${#CRATE}
-          if [ "${LEN}" -le 2 ]; then
-            INDEX_PATH="${LEN}/${CRATE}"
-          elif [ "${LEN}" -eq 3 ]; then
-            # crates.io sparse index の規約: 3 文字名は '3/<先頭1文字>/<name>'
-            # という 1 段追加サブディレクトリ構成を取る（1〜2 文字名の
-            # '<len>/<name>' や 4 文字以上の '<先頭2文字>/<次2文字>/<name>' とは
-            # 異なるシャーディング規則）。現行の choice 入力はすべて 20 文字
-            # 以上のため到達しないが、正しい規約に合わせておく。
-            INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
-          else
-            INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
-          fi
-          URL="https://index.crates.io/${INDEX_PATH}"
-          # 固定パスの一時ファイルは、ubuntu-latest のジョブごとに独立した
-          # 使い捨て VM では別クレートの release 実行と衝突する経路は消えるが
-          # （イシュー #1233）、mktemp + trap による都度生成・清掃は無害かつ
-          # 多層防御として維持する（concurrency group は
-          # 'release-${{ inputs.crate }}' でクレート単位のみ直列化するため、
-          # 異クレート間の並行実行時に将来 runner 構成が変わっても安全側に働く）。
-          # ジョブ・実行ごとに一意な一時ファイルを都度生成する
-          # （ci.yml の共有 CARGO_TARGET_DIR 対策と同様の考え方、mktemp 採用）。
-          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-index-body.XXXXXX.json")"
-          trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          # -f を付けずに実行する: -f 付きだと 404 が curl 自体の非 0 終了
-          # （exit 22）として扱われ、-w の '%{http_code}' が正しく '404' 単体で
-          # 得られない（curl exit code と HTTP status を取り違えるバグを避ける）。
-          # 実ネットワーク障害（DNS 不達等）は curl 自体の非 0 終了で検出し、
-          # HTTP レベルのステータスコード判定とは別に扱う。
-          set +e
-          HTTP_STATUS="$(curl -sS -o "${INDEX_BODY_FILE}" -w '%{http_code}' "${URL}")"
-          CURL_EXIT=$?
-          set -e
-          if [ "${CURL_EXIT}" -ne 0 ]; then
-            echo "::error::failed to reach crates.io sparse index (${URL}, curl exit=${CURL_EXIT}). Check network reachability to crates.io."
-            exit 1
-          fi
-          # 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
-          if [ "${HTTP_STATUS}" = "404" ]; then
-            echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
-          # 本文から「未公開」と判定する経路は HTTP 200 に限る。201・204・206（部分応答）など他の 2xx は
-          # 完全な index の応答とは限らないため、下の想定外のステータスの停止へ落とす。
-          elif [ "${HTTP_STATUS}" = "200" ]; then
-            # 固定文字列で照合する（'.' を任意の 1 文字とする正規表現解釈を避ける、イシュー #3937）。
-            # grep の終了コードは 0=一致、1=不一致、2 以上=読込不能等のエラー（イシュー #3955）。
-            # `if grep` では 2 以上も不一致と同じ扱いで「未公開」として先へ進むため、終了コードを
-            # 変数に取って分岐する。`|| GREP_EXIT=$?` は set -e を切り替えずに非 0 を受ける形。
-            GREP_EXIT=0
-            grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?
-            if [ "${GREP_EXIT}" -eq 0 ]; then
-              echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io."
-              exit 1
-            elif [ "${GREP_EXIT}" -ne 1 ]; then
-              echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
-              exit 1
-            # HTTP 200 の応答は版の行を必ず 1 件以上含み、空白だけの行を除く全行が 1 件の版を持つ
-            # JSON オブジェクト 1 件の正規形（jq で解析して書き戻した結果が、jq が読み取った行と文字列
-            # として一致する形。不正な UTF-8 は読み取り時に置換され、数値の書き戻しは jq の版に依存する）
-            # である。続く照合は本文を 1 行ずつ解析して書き戻し、一致した行のトップレベルの空でない
-            # 文字列 `vers` を 1 件ずつ集める（一致しない行は null になる。NaN・重複キー・空白などの
-            # 書式違い・書き戻しで変わるエスケープ表記・CRLF・BOM・途切れた行・オブジェクトでない行・`vers` を
-            # 持たない行が、まとめて null になる）。次のいずれかなら、「未公開」と区別できないため
-            # 環境エラーとして停止する: 版が 0 件（空・空行のみ・エラーページ等）、null になる行が
-            # 1 件でもある（途切れた末尾行を含む。断片の有無だけでは `{"vers":"1.0.` のような途切れた
-            # 行を通してしまう、イシュー #3959）、入力版が一覧にある（上の固定文字列の照合が取りこぼした
-            # 場合の最終防衛）。`xtask check-version-bump` の `extract_versions` は解析できない行を無視
-            # するが、こちらは 1 行でもあれば停止するより厳しい扱いにしている。index の書式が変わると
-            # 正しい応答でも停止する（fail-closed。意図した厳しさ）。限界: 行の境目ちょうどで切れた
-            # HTTP 200 の応答は短い正常な応答と区別できず検知しない。その場合は curl が途中の切断を
-            # 0 以外の終了コードで報告することと、crates.io が同じ版の再公開を拒否することが支えになる。
-            # `jq -e` は結果が真のときだけ 0 を返し、`!` により jq の失敗（終了コード 2 以上、未導入の
-            # 127 を含む）も停止側へ倒れる。入力版は `--arg` で渡し、jq のプログラムへは展開しない。
-            # エラー文へは本文・パスなど外部由来の文字列を展開しない（展開するのはステータスのみ）。
-            elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then
-              echo "::error::could not confirm from the crates.io sparse index response (HTTP ${HTTP_STATUS}) that this version is unpublished: no version entries, a line that is not canonical JSON with a version, or the version is already listed."
-              exit 1
-            fi
-            echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."
-          else
-            echo "::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS})."
+          if ! cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}"; then
+            echo "::error::could not confirm that this version is unpublished on crates.io (see the log above)."
             exit 1
           fi
 

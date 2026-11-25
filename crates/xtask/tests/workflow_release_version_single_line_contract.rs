@@ -15,29 +15,24 @@
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
-//! (4) イシュー #3937・#3955・#3959: 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
-//! release.yml から抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
-//! （実ネットワークには出ない）。`grep -qF` の終了コードは 0 = 一致（停止）、1 = 不一致（継続）、
-//! 2 以上 = 環境エラー（読めない・存在しない本文ファイル等。停止）で、(a) 実物の grep に存在しないパスを
-//! 渡す実行テストと、(b) `grep` を終了コード 2・3・137 で返すシェル関数の代役に差し替える実行テストで
-//! 環境エラーの停止（終了コード 1・標準出力が終了コード入りの固定文と完全一致・継続しない）を確認する
-//! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。
-//! 入力版が無いまま続く最後の分岐（#3959）は、本文の空白だけの行を除く全行を 1 行ずつ `jq` で解析して書き戻し、
-//! jq が読み取った行と文字列として一致した行（正規形の JSON オブジェクト）だけからトップレベルの空でない文字列 `vers` を
-//! 1 件ずつ集める。版が 0 件（空・空行のみ・エラーページ等）、版を取れない行が 1 件でもある（途切れた末尾行・
-//! ごみ行・非オブジェクトの JSON・`vers` が無い・空・文字列でない・入れ子のみ・NUL・NaN・重複キー・空白などの
-//! 書式違い・CRLF・BOM・NBSP・1 行に複数の JSON。有効な行が混じっていても）、または一覧に入力版がある
-//! 2xx 応答を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・継続しないで
-//! 確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。全行が正規形の版の行で入力版が無い本文は、
-//! 末尾改行なし・途中や末尾の空行・空白だけの行・複数行でも継続する。
-//! 本文から未公開と判定する経路は HTTP 200 に限る。外側のステータス分岐（`if` の 404 から、想定外のステータスの
-//! 停止を含む連鎖の最後の `fi` まで。字下げで対応する `fi` を選ぶ）も別に抜き出して bash で実行し、200 の継続・
-//! 停止、404 の継続（本文を読まない）、201・206 など 200 以外の全ステータスの停止（標準出力の完全一致）を確認する。
-//! `jq` を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
-//! `-F` を外す・終了コードを無視する・各分岐や jq の各要素を消す等の変異は、拒否理由（外れたケース名と
-//! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐は `RELEASE_VERSION` を含まない行
-//! なので行リストでは守れず、実行テストが唯一の拒否経路になる。最後の分岐の jq の行は `RELEASE_VERSION` を含む
-//! ため行リストも拒否し、`exit 1` とエラー文は実行テストだけが拒否する。
+//! (4) イシュー #3959: 既公開版の照合ステップ（bash + grep + jq の実装は廃止し、xtask の
+//! `check-release-index` へ一本化した）。判定そのもの（HTTP status・全行の JSON 検証・`name`/`vers` の検証・
+//! build metadata を除く照合）は `crates/xtask/src/check_release_index.rs` の単体テストと
+//! `crates/xtask/tests/cli_check_release_index.rs`（擬似サーバー経由の CLI 契約）が固定し、旧 bash 実装の
+//! ケース（#3937・#3955・#3959）は単体テストへ旧ケース名のまま移した。ここでは、照合ステップについて
+//! (a) 全文（コメント込み。次のステップの名前行まで）が生テキストにちょうど 1 回あること、
+//! (b) `check-release-index` を含む非コメント行が `cargo run --quiet --locked -p xtask -- ...` の 1 行だけで、
+//! `--index-base-url`（テスト専用の差し替え口）がコメントを含めてワークフローのどこにも無く、旧 bash 実装の部品
+//! （jq・curl・grep・index の URL・本文ファイル・HTTP status 変数）が非コメント行に無く、ステップが verify ジョブの
+//! Cargo.toml 一致の検証と `cargo package --list` の間にあること、(c) ステップのスクリプトを bash で実行し、
+//! 偽の `cargo`（PATH 上のシェルスクリプト）の終了コード 0 だけで継続し、1・2・5・101・127・137・255 と cargo が
+//! PATH に無い場合は終了コード 1 と固定の `::error::` 行（標準出力の完全一致・stderr 空）で停止すること、
+//! cargo へ渡る引数が期待どおり 1 要素ずつ（空白・glob・`$(...)` を含む入力値も分割・展開されずに）届くことを確認する。
+//! `if !` を外す・`|| true`・`exit 0`・`--version` や `--crate` の固定化・クォート外し・`--index-base-url` の追加・
+//! cargo 行の削除・エラー文への値の展開などの変異は、挙動検査と全文一致の両方が拒否する（挙動が変わらない
+//! `set -euo pipefail` の変更等は全文一致だけが拒否する）。`if:`・`continue-on-error` 等のキーの追加は
+//! 全文一致（と `FORBIDDEN_TERMS`）が拒否する。`xtask` のビルド先は packaged ビルドの `CARGO_TARGET_DIR` とは
+//! 別の `fandhe-frontend-release-xtask-target` にする（#1192）。bash を起動できなければスキップせず失敗とする。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。`RELEASE_MODE` は両ジョブとも承認 SHA 検証ステップの env にだけ定義し、
@@ -57,7 +52,6 @@
 //! 外部 YAML パーサは使わない（xtask 外部依存ゼロ）。bash を起動できなければ
 //! スキップせず失敗とする（`workflow_release_expected_sha_contract.rs` の先例どおり）。
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -66,7 +60,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 ///
 /// `RELEASE_MODE` の定義行は承認 SHA 検証ステップの env（verify・publish 各 1 件）にだけある。
 /// ジョブ env には置かない（使うステップが無い、イシュー #3956）。
-const EXPECTED_INPUTS_LINES: [&str; 16] = [
+const EXPECTED_INPUTS_LINES: [&str; 15] = [
     r###"inputs:"###,
     r###"group: release-${{ inputs.crate }}"###,
     r###"name: "verify: guards + cargo publish --dry-run (${{ inputs.crate }})""###,
@@ -78,7 +72,6 @@ const EXPECTED_INPUTS_LINES: [&str; 16] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# 'release-${{ inputs.crate }}' でクレート単位のみ直列化するため、"###,
     // `cargo package --list` ステップ env の定義。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"name: "publish: cargo publish (${{ inputs.crate }})（要 環境承認）""###,
@@ -123,28 +116,20 @@ const FORBIDDEN_TERMS: [&str; 8] = [
 /// publish ジョブは `RELEASE_VERSION` を持たない（使うステップが無く、公開トークンを扱うジョブへ
 /// 不要な入力を渡さないため。イシュー #3939）ので、このリストに publish 側の行は無い。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
-const EXPECTED_RELEASE_VERSION_LINES: [&str; 15] = [
+const EXPECTED_RELEASE_VERSION_LINES: [&str; 11] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"# RELEASE_VERSION は直前の形式検証を通過した単一行の semver のため、"###,
     r###"if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then"###,
     r###"echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input.""###,
+    // 既公開検証ステップ env の定義と、xtask の check-release-index 呼び出し（#3959）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
-    r###"grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?"###,
-    r###"echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io.""###,
-    // 版の一覧の JSON 解析による照合（#3959）。入力版は `--arg` で渡す。
-    JQ_ELIF_LINE,
-    r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
+    CARGO_RUN_LINE,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
 ];
-
-/// 既公開版の照合の最後の分岐（版の一覧を JSON として解析する jq。trim 済み、#3959）。
-/// 行リストと、分岐の変異テスト（条件部の抜き出し）が共有する唯一の定義。
-const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(select(test("[^[:space:]]"))) | map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != "")][0]) | length > 0 and all(.[]; . != null and . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。
 const GUARD_HEAD: &str = r##"      - name: "guard: 入力バージョン形式の検証"
@@ -810,7 +795,7 @@ fn mutation_moving_package_definition_to_end_of_published_run_is_rejected_by_own
     // `RELEASE_VERSION` 行より後）へ移す。行リストの並びは元と同一になる。
     let src = read_release_workflow();
     let removed = remove_definition(&src, STEP_PACKAGE);
-    let tail = "            echo \"::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS}).\"\n            exit 1\n          fi\n";
+    let tail = "            exit 1\n          fi\n";
     let mutated = mutate_step(&removed, STEP_PUBLISHED, |b| {
         assert_eq!(b.matches(tail).count(), 1);
         b.replacen(tail, &format!("{tail}{DEFINITION_LINE}"), 1)
@@ -996,174 +981,197 @@ fn mutation_guard_step_deviations_are_rejected() {
 }
 
 // ---------------------------------------------------------------------------
-// イシュー #3937: 既公開版の照合（固定文字列）の挙動検査
+// イシュー #3959: 既公開版の照合は xtask の `check-release-index` に一本化した
 // ---------------------------------------------------------------------------
+//
+// 照合の判定（HTTP status・全行の JSON 検証・`name`/`vers` の検証・build metadata を除く照合）は
+// `crates/xtask/src/check_release_index.rs`（単体テスト）と `cli_check_release_index.rs`（CLI 契約）が
+// 固定する。ここでは release.yml のステップが (1) 全文一致でちょうど 1 回あり、(2) xtask を決まった
+// 引数で 1 回だけ呼び、(3) その終了コード 0 だけで継続し、(4) 判定を bash に持たないことを固定する。
 
-/// 既公開版チェックの開始行（grep の終了コードを入れる変数の初期化。trim 後に前方一致）。
-const PUBLISHED_CHECK_START: &str = "GREP_EXIT=0";
+/// 照合ステップの先頭部（`- name:` から `run: |` まで。コメント込み。`RELEASE_VERSION` の定義は
+/// `env:` の直下に置く。#3940）。
+const PUBLISHED_HEAD: &str = r##"      - name: "guard: crates.io 既公開バージョンの検証"
+        # この版が crates.io に未公開であることを、xtask の check-release-index で確認する。
+        # 判定（HTTP status・応答の全行の JSON 検証・クレート名と SemVer の検証・既公開の照合）は
+        # xtask の 1 か所にだけ置き、ここでは持たない。継続するのは未公開（404、または応答に
+        # この版が無い）のときだけで、既公開・未確認・環境エラー・引数不備はすべて停止する。
+        # 保証と限界・出力の契約は crates/xtask/src/check_release_index.rs の rustdoc を正とする。
+        # エラー文は固定文で、入力値・応答本文を展開しない。
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          # packaged ビルド（cargo package / cargo publish --dry-run）とは別の専用ディレクトリで xtask を
+          # ビルドする。path 依存の workspace ビルドと packaged コピーのビルドを混ぜない（イシュー #1192）。
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-xtask-target
+        run: |
+"##;
 
-/// release.yml の既公開版チェック（`GREP_EXIT=0` の行から、対応する `fi` の次の行
-/// = 継続時のメッセージ `echo` まで。grep 行・終了コードの分岐 3 つを含む）を抜き出す。
-/// 開始行が 0 件または複数件、あるいは `fi` と続く行が無い場合は Err。
-fn extract_published_check(src: &str) -> Result<String, String> {
-    let lines: Vec<&str> = src.lines().collect();
-    let starts: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.trim_start().starts_with(PUBLISHED_CHECK_START))
-        .map(|(i, _)| i)
-        .collect();
-    if starts.len() != 1 {
+/// 照合ステップのスクリプト本文（`run:` の中身）。全文はこの定数から組み立てる。
+const PUBLISHED_SCRIPT: &str = r##"set -euo pipefail
+if ! cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}"; then
+  echo "::error::could not confirm that this version is unpublished on crates.io (see the log above)."
+  exit 1
+fi"##;
+
+/// スクリプトの `cargo` 呼び出し行（trim 済み）。行リストと変異テストが共有する唯一の定義。
+const CARGO_RUN_LINE: &str = r###"if ! cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}"; then"###;
+
+/// 停止時の標準出力（`::error::` 行）。期待値の唯一の定義。
+const PUBLISHED_FIXED_ERROR: &str =
+    "::error::could not confirm that this version is unpublished on crates.io (see the log above).";
+
+/// 照合ステップ全文と次のステップの名前行（`run:` の後ろへ `if`・`continue-on-error` 等のキーを足した
+/// 変更を、ステップの終端まで含めて検知する）。
+fn expected_published_step() -> String {
+    published_step_with_script(PUBLISHED_SCRIPT)
+}
+
+/// `expected_published_step` の、スクリプト本文を差し替えられる版（変異テスト用）。
+fn published_step_with_script(script: &str) -> String {
+    let body: String = script.lines().map(|l| format!("          {l}\n")).collect();
+    format!("{PUBLISHED_HEAD}{body}\n{STEP_PACKAGE}")
+}
+
+/// 照合ステップ全文が生テキストにちょうど 1 回あること。
+fn check_published_step_once(src: &str) -> Result<(), String> {
+    let n = src.matches(&expected_published_step()).count();
+    if n != 1 {
         return Err(format!(
-            "既公開版の照合の開始行（`{PUBLISHED_CHECK_START}`）がちょうど 1 件ではない（{} 件）",
-            starts.len()
+            "既公開版の照合ステップ全文の一致がちょうど 1 回ではない（{n} 回）"
         ));
     }
-    let start = starts[0];
-    // 分岐は `if` / `elif` の 1 本の連鎖で、入れ子の `if` を持たないため最初の `fi` が対応する。
-    let end = lines[start..]
+    Ok(())
+}
+
+/// 照合を xtask の 1 呼び出しに一本化していることの静的検査: (a) `check-release-index` を含む非コメント行が
+/// `CARGO_RUN_LINE` の 1 行だけ、(b) `--index-base-url`（テスト専用の差し替え口）がコメントを含めて
+/// ワークフローのどこにも無い、(c) 旧 bash 実装の部品（jq・curl・grep・index の URL・本文ファイル・
+/// HTTP status 変数）が非コメント行に無い、(d) ステップが verify ジョブにあり、Cargo.toml 一致の検証と
+/// `cargo package --list` の間にある。
+fn check_published_wiring(src: &str) -> Result<(), String> {
+    let code_lines: Vec<&str> = src
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .collect();
+    let calls: Vec<&&str> = code_lines
         .iter()
-        .position(|l| l.trim() == "fi")
-        .ok_or("照合の後ろに `fi` が無い")?;
-    // `fi` の次の行（継続時の `echo`）まで含める。
-    let last = start + end + 1;
-    if last >= lines.len() {
-        return Err("`fi` の後ろに継続時の行が無い".to_string());
+        .filter(|l| l.contains("check-release-index"))
+        .collect();
+    if calls.len() != 1 || **calls[0] != *CARGO_RUN_LINE {
+        return Err(format!(
+            "`check-release-index` の呼び出しがちょうど 1 回の期待どおりの行ではない: {calls:?}"
+        ));
     }
-    Ok(lines[start..=last].join("\n"))
+    if src.contains("--index-base-url") {
+        return Err("`--index-base-url` がワークフローにある".to_string());
+    }
+    for term in [
+        "jq",
+        "curl",
+        "grep",
+        "index.crates.io",
+        "INDEX_BODY_FILE",
+        "HTTP_STATUS",
+        "mktemp",
+        "fromjson",
+    ] {
+        if let Some(l) = code_lines.iter().find(|l| l.contains(term)) {
+            return Err(format!(
+                "旧 bash 実装の部品 `{term}` が非コメント行にある: {l}"
+            ));
+        }
+    }
+    let at = |marker: &str| src.find(marker).ok_or(format!("ステップが無い: {marker}"));
+    let (cargo, published, package) = (at(STEP_CARGO)?, at(STEP_PUBLISHED)?, at(STEP_PACKAGE)?);
+    let publish_job = src.find("\n  publish:\n").ok_or("publish ジョブが無い")?;
+    if !(cargo < published && published < package && package < publish_job) {
+        return Err("照合ステップの位置が期待（Cargo.toml 一致 → 既公開 → package --list、verify ジョブ内）と異なる".to_string());
+    }
+    Ok(())
 }
 
-/// sparse index のフィクスチャ本文（1 行 1 JSON、`"vers":"X"` の形）。
-fn index_body(published: &[&str]) -> String {
-    published
-        .iter()
-        .map(|v| {
-            format!(
-                "{{\"name\":\"demo-crate\",\"vers\":\"{v}\",\"deps\":[{{\"name\":\"dep\",\"req\":\"^1.0.0\"}}],\"cksum\":\"00\",\"features\":{{}},\"yanked\":false}}\n"
-            )
-        })
-        .collect()
+/// 契約: 全文一致 + 一本化の静的検査。
+fn check_published_contract(src: &str) -> Result<(), String> {
+    check_published_step_once(src)?;
+    check_published_wiring(src)
 }
 
-/// 自分で作成したフィクスチャを、書込失敗や panic の場合も含めて drop 時に削除するガード。
-struct IndexFixture(PathBuf);
+/// 偽の `cargo`（PATH 上のシェルスクリプト）を置いたディレクトリ。引数を 1 要素ずつ NUL 区切りで記録し、
+/// 環境変数 `SHIM_EXIT` の終了コードで終わる。
+struct CargoShim(PathBuf);
 
-impl Drop for IndexFixture {
+impl CargoShim {
+    fn new() -> Result<Self, String> {
+        use std::os::unix::fs::PermissionsExt;
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "release-cargo-shim-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("シム用ディレクトリ作成失敗: {e}"))?;
+        let shim = CargoShim(dir);
+        let script = format!(
+            "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\" >> \"{}\"; done\nexit \"${{SHIM_EXIT}}\"\n",
+            shim.0.join("args").display()
+        );
+        let path = shim.0.join("cargo");
+        std::fs::write(&path, script).map_err(|e| format!("シム書込失敗: {e}"))?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("シム権限設定失敗: {e}"))?;
+        Ok(shim)
+    }
+
+    fn recorded_args(&self) -> Vec<String> {
+        let raw = std::fs::read(self.0.join("args")).unwrap_or_default();
+        raw.split(|b| *b == 0)
+            .filter(|s| !s.is_empty())
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .collect()
+    }
+}
+
+impl Drop for CargoShim {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-/// 抜き出した照合ブロックを、フィクスチャの index 本文と入力版で bash 実行する。
-/// 本物のステップと同じく `set -euo pipefail` 下で動かし、`fi` の後ろに到達した印として
-/// `CONTINUED` を出す。環境は `PATH`・`RELEASE_CRATE`・`RELEASE_VERSION`・`INDEX_BODY_FILE`・
-/// `HTTP_STATUS` のみ。
-fn run_published_check(
-    block: &str,
-    published: &[&str],
-    version: &str,
-) -> Result<(i32, String), String> {
-    let (code, stdout, stderr) = run_with_body(block, "", &index_body(published), version)?;
-    Ok((code, format!("{stdout}{stderr}")))
+/// PATH を走査して `bash` の絶対パスを見つける（PATH を差し替えた子プロセスでも起動できるように）。
+fn find_bash() -> Result<PathBuf, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|d| d.join("bash"))
+        .find(|p| p.is_file())
+        .ok_or_else(|| "bash が PATH に無い（スキップせず失敗とする）".to_string())
 }
 
-/// 本文 `body` をそのままフィクスチャへ書いて、照合ブロックを bash 実行する
-/// （(終了コード, stdout, stderr)）。`prelude` の意味は `run_block_with_index_path` と同じ。
-/// フィクスチャは drop ガードで必ず削除する。
-fn run_with_body(
-    block: &str,
-    prelude: &str,
-    body: &str,
+/// 照合スクリプトを bash で実行する。`shim_exit` が `Some` なら偽の cargo を PATH の先頭に置いてその終了コードで
+/// 終わらせ、`None` なら cargo の無い（空の）PATH で実行する。(終了コード, stdout, stderr, 記録された cargo の引数)。
+fn run_published_script(
+    script: &str,
+    crate_name: &str,
     version: &str,
-) -> Result<(i32, String, String), String> {
-    run_with_body_status(block, prelude, body, version, UNCONFIRMED_HTTP_STATUS)
-}
-
-/// `run_with_body` の、HTTP ステータスも指定できる版。
-fn run_with_body_status(
-    block: &str,
-    prelude: &str,
-    body: &str,
-    version: &str,
-    http_status: &str,
-) -> Result<(i32, String, String), String> {
-    let path = unique_index_path()?;
-    // 同名の既存ファイルやリンクがあれば、上書きせず失敗する。
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| format!("フィクスチャ作成失敗: {e}"))?;
-    let fixture = IndexFixture(path);
-    file.write_all(body.as_bytes())
-        .map_err(|e| format!("フィクスチャ書込失敗: {e}"))?;
-    drop(file);
-    run_block_with_env(
-        block,
-        prelude,
-        version,
-        &fixture.0,
-        http_status,
-        STATUS_CHAIN_URL,
-    )
-}
-
-/// 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。プロセス内で一意なパスを返す
-/// （ファイルは作らない）。
-fn unique_index_path() -> Result<PathBuf, String> {
-    static SEQ: AtomicUsize = AtomicUsize::new(0);
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    std::fs::create_dir_all(dir).map_err(|e| format!("一時領域の作成失敗: {e}"))?;
-    Ok(dir.join(format!(
-        "release-index-{}-{}.json",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    )))
-}
-
-/// 抜き出した照合ブロックを、`INDEX_BODY_FILE` に `index_path` を渡して bash 実行する
-/// （(終了コード, stdout, stderr)）。パスが読めない・存在しない場合の挙動検査にも使う。
-/// grep 自身の診断（stderr）と release.yml の `::error::` 行（stdout）を区別して照合できるよう分けて返す。
-/// `prelude` は `set -euo pipefail` の直後・ブロックの前に置くシェル断片（空なら実物の grep を使う。
-/// `grep() { return N; }` のような関数の代役で、grep の終了コードを指定して差し替える用途）。
-fn run_block_with_index_path(
-    block: &str,
-    prelude: &str,
-    version: &str,
-    index_path: &Path,
-) -> Result<(i32, String, String), String> {
-    // 実物のステップでは curl の `%{http_code}` で、最後の分岐に来る時点で 200 と確定済み。
-    // 契約テストの抽出範囲には代入が含まれず `set -u` で落ちるため、200 を渡す。
-    run_block_with_env(
-        block,
-        prelude,
-        version,
-        index_path,
-        UNCONFIRMED_HTTP_STATUS,
-        STATUS_CHAIN_URL,
-    )
-}
-
-/// `run_block_with_index_path` の、HTTP ステータスと URL も指定できる版（外側のステータス分岐の検査用）。
-fn run_block_with_env(
-    block: &str,
-    prelude: &str,
-    version: &str,
-    index_path: &Path,
-    http_status: &str,
-    url: &str,
-) -> Result<(i32, String, String), String> {
-    let script = format!("set -euo pipefail\n{prelude}{block}\necho CONTINUED\n");
-    let out = Command::new("bash")
+    shim_exit: Option<i32>,
+) -> Result<(i32, String, String, Vec<String>), String> {
+    let shim = CargoShim::new()?;
+    let path_dir = if shim_exit.is_some() {
+        shim.0.clone()
+    } else {
+        // cargo の無い PATH: 中身が空のディレクトリ（シムの親ではなく、新しい空ディレクトリ）。
+        let empty = shim.0.join("empty");
+        std::fs::create_dir_all(&empty).map_err(|e| format!("空ディレクトリ作成失敗: {e}"))?;
+        empty
+    };
+    let out = Command::new(find_bash()?)
         .arg("-c")
-        .arg(&script)
+        .arg(script)
         .env_clear()
-        .env("PATH", std::env::var("PATH").unwrap_or_default())
-        .env("RELEASE_CRATE", "demo-crate")
+        .env("PATH", &path_dir)
+        .env("RELEASE_CRATE", crate_name)
         .env("RELEASE_VERSION", version)
-        .env("INDEX_BODY_FILE", index_path)
-        .env("HTTP_STATUS", http_status)
-        .env("URL", url)
+        .env("SHIM_EXIT", shim_exit.unwrap_or(0).to_string())
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
@@ -1172,1064 +1180,359 @@ fn run_block_with_env(
         code,
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
+        shim.recorded_args(),
     ))
 }
 
-/// (ケース名, index に公開済みの版, 入力版, 停止するべきか)。
-/// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある（先頭側のケースを動かさない）。
-/// ケース名は失敗の拒否理由として表示し、変異テストが「どの照合で落ちたか」を特定する。
-const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 13] = [
-    ("exact-prerelease", &["1.0.0-rc.1"], "1.0.0-rc.1", true),
-    ("dot-is-not-wildcard", &["1.0.0-rc-1"], "1.0.0-rc.1", false),
-    ("dot-is-not-wildcard-core", &["1a0b0"], "1.0.0", false),
-    (
-        "release-input-prerelease-published",
-        &["1.0.0-rc.1"],
-        "1.0.0",
-        false,
-    ),
-    (
-        "prerelease-input-release-published",
-        &["1.0.0"],
-        "1.0.0-rc.1",
-        false,
-    ),
-    (
-        "exact-build-metadata",
-        &["1.0.0+build.5"],
-        "1.0.0+build.5",
-        true,
-    ),
-    (
-        "release-input-build-published",
-        &["1.0.0+build.5"],
-        "1.0.0",
-        false,
-    ),
-    (
-        "build-input-release-published",
-        &["1.0.0"],
-        "1.0.0+build.5",
-        false,
-    ),
-    ("no-substring-prefix-digit", &["11.0.0"], "1.0.0", false),
-    ("no-substring-suffix-digit", &["0.1.10"], "0.1.1", false),
-    ("exact-release", &["1.0.0"], "1.0.0", true),
-    (
-        "exact-among-many-lines",
-        &["1.0.1", "1.0.0", "1.0.2"],
-        "1.0.0",
-        true,
-    ),
-    (
-        "absent-among-many-lines",
-        &["1.0.1", "1.0.2", "0.9.0"],
-        "1.0.0",
-        false,
-    ),
-];
-
-/// 入力版 `version` が未公開のときの、継続時の標準出力の全文（期待値の唯一の定義）。
-fn continue_stdout(version: &str) -> String {
-    format!(
-        "crate 'demo-crate' has published versions, but '{version}' is not among them; continuing.\nCONTINUED\n"
-    )
-}
-
-/// 環境エラー停止のケース名（拒否理由の先頭に `[名前]` として出る）。
-const ENV_ERROR_CASE: &str = "unreadable-index-file";
-/// grep が終了コード `exit` で失敗したときの、環境エラー停止時の標準出力の全文。
-/// release.yml の環境エラー文と完全一致で照合する（外部由来の文字列を後ろへ足す変異も拒否する）。
-/// 期待値の唯一の定義であり、実物の grep のケースと関数の代役のケースが共有する。
-fn env_error_stdout(exit: i32) -> String {
-    format!(
-        "::error::failed to search the crates.io sparse index response (grep exit={exit}). Check that the runner can read the downloaded index file.\n"
-    )
-}
-
-/// 関数の代役で grep を差し替えて確かめる終了コード。実物の grep が返さない 3 と、
-/// シグナル終了（128 + 9）を表す 137 を含め、「2 だけを環境エラーとする」狭め方を拒否する。
-const SHIMMED_GREP_EXITS: [i32; 3] = [2, 3, 137];
-
-/// 代役ケースの名前（拒否理由の先頭に `[名前]` として出る）。
-fn shim_case_name(exit: i32) -> String {
-    format!("grep-exit-{exit}")
-}
-
-/// 環境エラー停止の検査 1 件: 終了コード 1、標準出力が `env_error_stdout(expected_exit)` と完全一致、
-/// 「継続」の印が無いこと。拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合
-/// （メッセージ不一致）で分ける。
-fn check_env_error_stop(
-    block: &str,
-    case: &str,
-    prelude: &str,
-    index_path: &Path,
-    expected_exit: i32,
-) -> Result<(), String> {
-    let (code, stdout, stderr) = run_block_with_index_path(block, prelude, "1.0.0", index_path)?;
-    if code == 0 || stdout.contains("CONTINUED") {
-        return Err(format!(
-            "[{case}] grep の失敗で環境エラー停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
-        ));
-    }
-    if code != 1 || stdout != env_error_stdout(expected_exit) {
-        return Err(format!(
-            "[{case}] 環境エラーの終了コードまたはメッセージが不一致（メッセージ不一致）: code={code} stdout={stdout:?} stderr={stderr:?}"
-        ));
-    }
-    Ok(())
-}
-
-/// 環境エラーで停止することの確認。(1) 本文ファイルが存在しない（実物の grep が終了コード 2、BSD・GNU 共通）、
-/// (2) grep を `SHIMMED_GREP_EXITS` の終了コードで返す関数に差し替える（2 以外の失敗も停止すること）。
-/// 存在しないパスは権限に依存せず、root 実行でも同じ結果になる。(1) を先に実行する。
-fn check_grep_failures_stop(block: &str) -> Result<(), String> {
-    let path = unique_index_path()?;
-    if path.exists() {
-        return Err(format!(
-            "[{ENV_ERROR_CASE}] 前提のパスが既に存在する: {path:?}"
-        ));
-    }
-    check_env_error_stop(block, ENV_ERROR_CASE, "", &path, 2)?;
-    for exit in SHIMMED_GREP_EXITS {
-        let prelude = format!("grep() {{ return {exit}; }}\n");
-        check_env_error_stop(block, &shim_case_name(exit), &prelude, &path, exit)?;
-    }
-    Ok(())
-}
-
-/// 最後の分岐（#3959）へ渡す HTTP ステータスの代表値（2xx。エラー文の `${HTTP_STATUS}` に展開される）。
-const UNCONFIRMED_HTTP_STATUS: &str = "200";
-
-/// 最後の分岐（版の一覧を確認できない、または入力版が既に載っている 2xx 応答）の停止時の標準出力の全文。
-/// 期待値の唯一の定義で、全ての停止ケースと jq の失敗を代役にしたケースが共有する。
-fn unconfirmed_stdout() -> String {
-    format!(
-        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no version entries, a line that is not canonical JSON with a version, or the version is already listed.\n"
-    )
-}
-
-/// 最後の分岐で停止を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。
-/// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある。
-/// - 版が 0 件になる形: 空・空行のみ（`length > 0` を外す変異）、エラーページ（`. != null` を外す変異）、
-///   `vers` の値が文字列でない形・null（`strings` を外す変異）、平文の語、途切れた行（断片一致の `grep` へ戻す変異）、
-///   入れ子のみ・配列（トップレベルの文字列 `vers` だけを数えることの確認）。
-/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式。ただし書き戻しの一致だけでも停止するため、
-///   入力版との照合（`. != $version`）の証人にはならない（証人は `listed-canonical-grep-miss`）。
-/// - 有効な行が混じっていても停止する形（途切れた末尾行を最初に置く。収集を `map(fromjson? | ...)` へ戻す・
-///   `all` を `any` にする変異を拒否する）: 途切れた末尾行（切れた位置が入力版の途中）、ごみ行、非オブジェクトの
-///   JSON、`vers` の無い行、`vers` が空文字の行、NUL を含む行。
-/// - 書き戻しの一致（`select(tojson == $line)`）だけが外す形（外す変異を `nan-line` で拒否する）: NaN、重複キー、
-///   空白などの書式違い、BOM・NBSP の接頭辞、CRLF、1 行に複数の JSON。
-fn unconfirmed_cases() -> Vec<(&'static str, String)> {
-    let valid = index_body(&["0.9.0", "0.8.0"]);
-    let fixed: [(&'static str, &str); 11] = [
-        ("empty-body", ""),
-        ("blank-lines-only", "\n\n"),
-        (
-            "html-error-page",
-            "<html><body><h1>502 Bad Gateway</h1></body></html>\n",
-        ),
-        (
-            "vers-value-not-string",
-            "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n",
-        ),
-        ("plain-vers-word", "versions are temporarily unavailable\n"),
-        ("truncated-fragment", "{\"vers\":\"0.9.0"),
-        ("nested-vers-only", "{\"x\":{\"vers\":\"0.9.0\"}}\n"),
-        ("array-not-object", "[\"vers\",\"0.9.0\"]\n"),
-        ("vers-null", "{\"name\":\"demo-crate\",\"vers\":null}\n"),
-        (
-            "listed-with-space-after-colon",
-            "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
-        ),
-        (
-            "listed-with-unicode-escape",
-            "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
-        ),
-    ];
-    let mut cases: Vec<(&'static str, String)> = fixed
-        .into_iter()
-        .map(|(name, body)| (name, body.to_string()))
-        .collect();
-    cases.extend([
-        (
-            "valid-plus-truncated-tail",
-            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"1.0."),
-        ),
-        ("valid-plus-garbage", format!("{valid}not json\n")),
-        ("garbage-then-valid", format!("not json\n{valid}")),
-        ("valid-plus-non-object-json", format!("{valid}[1]\n")),
-        (
-            "valid-plus-line-without-vers",
-            format!("{valid}{{\"name\":\"demo-crate\"}}\n"),
-        ),
-        (
-            "valid-plus-empty-vers",
-            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"\"}}\n"),
-        ),
-        (
-            "valid-plus-nul-line",
-            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\"\0}}\n"),
-        ),
-        (
-            "nan-line",
-            format!("{valid}{{\"name\":\"demo-crate\",\"vers\":\"0.7.0\",\"x\":NaN}}\n"),
-        ),
-        (
-            "duplicate-key-canonical-like",
-            format!("{valid}{{\"vers\":\"0.2.0\",\"vers\":\"0.1.0\"}}\n"),
-        ),
-        (
-            "duplicate-key-with-listed-version",
-            format!("{valid}{{\"name\":\"demo-crate\",\"vers\": \"1.0.0\",\"vers\":\"0.1.0\"}}\n"),
-        ),
-        (
-            "spaced-format-other-version",
-            format!("{valid}{{\"name\":\"demo-crate\", \"vers\":\"0.6.0\"}}\n"),
-        ),
-        ("bom-prefixed-line", format!("\u{feff}{valid}")),
-        (
-            "nbsp-prefixed-line",
-            format!("{valid}\u{a0}{{\"name\":\"demo-crate\",\"vers\":\"0.6.0\"}}\n"),
-        ),
-        ("crlf-line-endings", valid.replace('\n', "\r\n")),
-        (
-            "two-json-values-on-one-line",
-            format!("{valid}{{\"vers\":\"0.6.0\"}}{{\"vers\":\"0.5.0\"}}\n"),
-        ),
-    ]);
-    cases
-}
-
-/// 最後の分岐で継続を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。空白だけの行を除く全行が
-/// 正規形の版の行で、入力版が載っていない本文は、末尾の改行なし・途中や末尾の空行・空白だけの行・
-/// 複数の有効行でも継続する（空白だけの行の除外を外す変異を拒否する）。CRLF は正規形でないため停止側。
-fn continuing_cases() -> Vec<(&'static str, String)> {
-    let valid = index_body(&["0.9.0", "0.8.0"]);
-    vec![
-        (
-            "no-trailing-newline",
-            valid.trim_end_matches('\n').to_string(),
-        ),
-        (
-            "blank-and-space-only-lines",
-            format!("\n  \n{valid}\t\n\n{valid}   \n\n"),
-        ),
-        (
-            "many-valid-lines",
-            index_body(&["0.1.0", "0.2.0", "0.9.0", "1.0.1", "1.1.0"]),
-        ),
+/// cargo が受け取るべき引数（期待値の唯一の定義）。`crate_name`・`version` は 1 要素のまま届く。
+fn expected_cargo_args(crate_name: &str, version: &str) -> Vec<String> {
+    [
+        "run",
+        "--quiet",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "check-release-index",
+        "--crate",
+        crate_name,
+        "--version",
+        version,
     ]
+    .map(String::from)
+    .to_vec()
 }
 
-/// jq を終了コード `exit` で返す関数の代役を差し込む前置き。1 回目の `grep`（実物）は、入力版が無い
-/// 本文では不一致の 1 を返すので、最後の分岐の jq だけが失敗する。`127` は jq が見つからない場合を表す。
-fn jq_failure_prelude(exit: i32) -> String {
-    format!("jq() {{ return {exit}; }}\n")
-}
-
-/// 最後の分岐が jq の失敗として扱う終了コード: 2（使い方）・5（実行時エラー）・127（未導入）・
-/// 137（シグナル終了）。ちょうど 1 のときだけ停止する、といった狭め方を拒否する。
-const SHIMMED_JQ_EXITS: [i32; 4] = [2, 5, 127, 137];
-
-/// 最後の分岐の挙動検査。停止ケースは終了コード 1・標準出力が `unconfirmed_stdout()` と完全一致・stderr 空・
-/// 継続しない。拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
-/// あわせて継続ケースが継続すること（誤停止）と、jq の失敗でも停止することを確認する。
-/// jq を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
-fn check_unconfirmed_responses_stop(block: &str) -> Result<(), String> {
-    for (name, body) in unconfirmed_cases() {
-        let (code, stdout, stderr) = run_with_body(block, "", &body, "1.0.0")?;
-        check_unconfirmed_stop_result(name, code, &stdout, &stderr)?;
-    }
-    // 入力版との照合（`. != $version`）の証人: 1 回目の固定文字列の `grep` が 1（不一致）を返す代役で、
-    // 正規形の行として入力版が載っている本文は、書き戻しの一致では外れず、この照合だけが停止させる。
-    let (code, stdout, stderr) = run_with_body(
-        block,
-        "grep() { return 1; }\n",
-        &index_body(&["0.9.0", "1.0.0"]),
-        "1.0.0",
-    )?;
-    check_unconfirmed_stop_result("listed-canonical-grep-miss", code, &stdout, &stderr)?;
-    for exit in SHIMMED_JQ_EXITS {
-        let prelude = jq_failure_prelude(exit);
-        let (code, stdout, stderr) =
-            run_with_body(block, &prelude, &index_body(&["0.9.0"]), "1.0.0")?;
-        check_unconfirmed_stop_result(&format!("jq-exit-{exit}"), code, &stdout, &stderr)?;
-    }
-    for (name, body) in continuing_cases() {
-        let (code, stdout, stderr) = run_with_body(block, "", &body, "1.0.0")?;
-        let out = format!("{stdout}{stderr}");
-        if code != 0 || out != continue_stdout("1.0.0") {
+/// cargo（偽）が終了コード 0 のときだけ継続し、0 以外（1・2・101・127 等）はすべて終了コード 1 と
+/// 固定の `::error::` 行（標準出力の完全一致・stderr 空）で停止すること。引数は期待どおり 1 要素ずつ届き、
+/// 入力値（空白・glob・クォートを含む値）が分割・展開されない。cargo が PATH に無い場合（実際の 127）も停止する。
+fn check_published_behavior(script: &str) -> Result<(), String> {
+    let inputs = [
+        ("demo-crate", "1.2.3"),
+        ("a b", "1.0.0-rc.1+build.5"),
+        ("demo-crate", "1.0.0 --extra * $(id) ;"),
+    ];
+    for (krate, version) in inputs {
+        let (code, stdout, stderr, args) = run_published_script(script, krate, version, Some(0))?;
+        if code != 0 || !stdout.is_empty() || !stderr.is_empty() {
             return Err(format!(
-                "[{name}] 全行が有効な版の行で入力版が無い本文を誤って停止した（誤停止）: code={code} out={out:?}"
+                "[cargo-exit-0] 終了コード 0 で継続しない: code={code} stdout={stdout:?} stderr={stderr:?}"
+            ));
+        }
+        if args != expected_cargo_args(krate, version) {
+            return Err(format!(
+                "[args] cargo の引数が期待と異なる（{krate:?}, {version:?}）: {args:?}"
             ));
         }
     }
-    Ok(())
-}
-
-fn check_unconfirmed_stop_result(
-    case: &str,
-    code: i32,
-    stdout: &str,
-    stderr: &str,
-) -> Result<(), String> {
-    check_stop_result(case, code, stdout, stderr, &unconfirmed_stdout())
-}
-
-/// 停止の検査 1 件: 終了コード 1・標準出力が `expected_stdout` と完全一致・stderr 空・継続しないこと。
-/// 拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
-fn check_stop_result(
-    case: &str,
-    code: i32,
-    stdout: &str,
-    stderr: &str,
-    expected_stdout: &str,
-) -> Result<(), String> {
-    if code == 0 || stdout.contains("CONTINUED") {
-        return Err(format!(
-            "[{case}] 停止すべき応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
-        ));
-    }
-    if code != 1 || stdout != expected_stdout || !stderr.is_empty() {
-        return Err(format!(
-            "[{case}] 終了コードまたはメッセージが不一致（メッセージ不一致）: code={code} stdout={stdout:?} stderr={stderr:?}"
-        ));
-    }
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// 外側のステータス分岐（#3959）: 本文から未公開と判定する経路は HTTP 200 に限る
-// ---------------------------------------------------------------------------
-
-/// ステータス分岐の開始行（trim 後。`if [ "${HTTP_STATUS}" = "404" ]` の行）。
-const STATUS_CHAIN_START: &str = r#"if [ "${HTTP_STATUS}" = "404" ]; then"#;
-/// ステータス分岐の検査で `URL` に渡す値（想定外のステータスのエラー文に展開される）。
-const STATUS_CHAIN_URL: &str = "https://index.crates.io/de/mo/demo-crate";
-
-/// release.yml のステータス分岐（`if` の 404 の行から、同じ字下げの `fi` まで。想定外のステータスの停止を
-/// 含む）を抜き出す。内側の照合の `fi`（字下げが深い）を取り違えない。開始行が 0 件または複数件、
-/// 対応する `fi` が無い場合は Err。
-fn extract_status_chain(src: &str) -> Result<String, String> {
-    let lines: Vec<&str> = src.lines().collect();
-    let starts: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.trim() == STATUS_CHAIN_START)
-        .map(|(i, _)| i)
-        .collect();
-    if starts.len() != 1 {
-        return Err(format!(
-            "ステータス分岐の開始行がちょうど 1 件ではない（{} 件）",
-            starts.len()
-        ));
-    }
-    let start = starts[0];
-    let indent = lines[start].len() - lines[start].trim_start().len();
-    let closing = format!("{}fi", " ".repeat(indent));
-    let end = lines[start..]
-        .iter()
-        .position(|l| *l == closing)
-        .ok_or("ステータス分岐に対応する `fi` が無い")?;
-    Ok(lines[start..=start + end].join("\n"))
-}
-
-/// 想定外のステータスの停止時の標準出力の全文（期待値の唯一の定義）。
-fn unexpected_status_stdout(status: &str) -> String {
-    format!(
-        "::error::unexpected HTTP status from crates.io sparse index ({STATUS_CHAIN_URL}, status={status}).\n"
-    )
-}
-
-/// 本文を見ずに停止するべきステータス（200 以外の 2xx、3xx、4xx（404 以外）、5xx、curl の失敗値 000、
-/// 空文字、非数値）。並び順に意味がある（変異テストが最初に外れたケース名を照合する）。
-const BAD_STATUSES: [&str; 10] = [
-    "201", "204", "206", "299", "301", "403", "500", "000", "", "abc",
-];
-
-/// ステータス分岐の挙動検査。200 + 有効な本文は継続、200 + 入力版ありは停止、404 は本文を読まずに継続、
-/// それ以外のステータスは（本文が有効でも）想定外のステータスとして停止する。
-fn check_status_chain_behavior(chain: &str) -> Result<(), String> {
-    let (code, stdout, stderr) =
-        run_with_body_status(chain, "", &index_body(&["0.9.0"]), "1.0.0", "200")?;
-    let out = format!("{stdout}{stderr}");
-    if code != 0 || out != continue_stdout("1.0.0") {
-        return Err(format!(
-            "[status-200-valid-continues] 200 と有効な本文を誤って停止した（誤停止）: code={code} out={out:?}"
-        ));
-    }
-    let (code, stdout, stderr) =
-        run_with_body_status(chain, "", &index_body(&["0.9.0", "1.0.0"]), "1.0.0", "200")?;
-    check_stop_result(
-        "status-200-version-listed-stops",
-        code,
-        &stdout,
-        &stderr,
-        "::error::version already published: demo-crate 1.0.0 already exists on crates.io.\n",
-    )?;
-    // 404 は本文を見ない（存在しないパスを渡す）。未公開として継続する。
-    let missing = unique_index_path()?;
-    let (code, stdout, stderr) =
-        run_block_with_env(chain, "", "1.0.0", &missing, "404", STATUS_CHAIN_URL)?;
-    let out = format!("{stdout}{stderr}");
-    if code != 0
-        || out != "crate 'demo-crate' is not yet published on crates.io; continuing.\nCONTINUED\n"
-    {
-        return Err(format!(
-            "[status-404-continues] 404 を誤って停止した（誤停止）: code={code} out={out:?}"
-        ));
-    }
-    for status in BAD_STATUSES {
-        let (code, stdout, stderr) =
-            run_with_body_status(chain, "", &index_body(&["0.9.0"]), "1.0.0", status)?;
-        let label = if status.is_empty() { "empty" } else { status };
-        check_stop_result(
-            &format!("status-{label}"),
-            code,
-            &stdout,
-            &stderr,
-            &unexpected_status_stdout(status),
-        )?;
-    }
-    Ok(())
-}
-
-/// 全ケースを実行し、最初に外れたケースの名前入りの Err を返す。
-fn check_published_behavior(block: &str) -> Result<(), String> {
-    for (name, published, version, stops) in PUBLISHED_CHECK_CASES {
-        let (code, out) = run_published_check(block, published, version)?;
-        let stop_msg = format!(
-            "::error::version already published: demo-crate {version} already exists on crates.io.\n"
-        );
-        if stops {
-            if code != 1 || out != stop_msg {
-                return Err(format!(
-                    "[{name}] 公開済みの版なのに停止しない（誤継続）: code={code} out={out:?}"
-                ));
-            }
-        } else if code != 0 || out != continue_stdout(version) {
+    for exit in [1, 2, 5, 101, 127, 137, 255] {
+        let (code, stdout, stderr, args) =
+            run_published_script(script, "demo-crate", "1.0.0", Some(exit))?;
+        if code == 0 {
+            return Err(format!("[cargo-exit-{exit}] 非 0 で継続した（誤継続）"));
+        }
+        if code != 1 || stdout != format!("{PUBLISHED_FIXED_ERROR}\n") || !stderr.is_empty() {
             return Err(format!(
-                "[{name}] 公開済みでない版を誤って停止した（誤停止）: code={code} out={out:?}"
+                "[cargo-exit-{exit}] 終了コードまたは固定文が不一致: code={code} stdout={stdout:?} stderr={stderr:?}"
             ));
         }
+        if args != expected_cargo_args("demo-crate", "1.0.0") {
+            return Err(format!("[cargo-exit-{exit}] 引数が期待と異なる: {args:?}"));
+        }
     }
-    check_unconfirmed_responses_stop(block)?;
-    check_grep_failures_stop(block)
+    // cargo が PATH に無い（bash が 127 を返す実際の場合）。停止して固定文を出す。
+    let (code, stdout, stderr, _) = run_published_script(script, "demo-crate", "1.0.0", None)?;
+    if code != 1 || stdout != format!("{PUBLISHED_FIXED_ERROR}\n") {
+        return Err(format!(
+            "[cargo-missing] cargo が無いとき停止しない: code={code} stdout={stdout:?} stderr={stderr:?}"
+        ));
+    }
+    // 入力値は固定文へ展開されない。
+    let (_, stdout, stderr, _) = run_published_script(script, "demo-crate", "9.9.9-leak", Some(1))?;
+    if stdout.contains("9.9.9") || stderr.contains("9.9.9") || stdout.contains("demo-crate") {
+        return Err(format!(
+            "[no-echo] 入力値が出力に出る: {stdout:?} {stderr:?}"
+        ));
+    }
+    Ok(())
 }
 
 #[test]
-fn published_check_stops_only_on_exact_version() {
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    check_published_behavior(&block).unwrap_or_else(|e| panic!("{e}"));
-}
-
-#[test]
-fn published_check_extraction_fails_on_missing_or_duplicated_line() {
+fn published_step_matches_the_full_text_and_wiring() {
     let src = read_release_workflow();
-    let line = src
-        .lines()
-        .find(|l| l.trim_start().starts_with(PUBLISHED_CHECK_START))
-        .expect("開始行がある");
-    let removed = src.replacen(line, "            true", 1);
-    assert!(extract_published_check(&removed)
-        .unwrap_err()
-        .contains("0 件"));
-    let doubled = src.replacen(line, &format!("{line}\n{line}"), 1);
-    assert!(extract_published_check(&doubled)
-        .unwrap_err()
-        .contains("2 件"));
+    check_published_contract(&src)
+        .unwrap_or_else(|e| panic!("release.yml が既公開版の照合の契約と一致しない: {e}"));
+    check_contract(&src).unwrap_or_else(|e| panic!("release.yml が契約と一致しない: {e}"));
+    // 完全一致の確認後にだけ、テスト側の定数のスクリプトを実行する。
+    check_published_behavior(PUBLISHED_SCRIPT).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[test]
-fn mutation_removing_fixed_string_flag_is_rejected_by_dot_case() {
-    // `-F` を外す（基本正規表現へ戻す）と、`.` が任意の 1 文字に一致して誤停止する。
-    // 契約リストでも落ちるが、ここでは挙動検査が当該ケースで落ちることまで照合する。
-    let src = read_release_workflow();
-    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
-    for (from, to) in [
-        ("grep -qF -- ", "grep -q -- "),
-        ("grep -qF -- ", "grep -q "),
-        ("grep -qF -- ", "grep -qE -- "),
+fn published_step_has_no_conditions_or_failure_tolerance() {
+    // ステップ全文にジョブ制御のキーが無い（全文一致で保証される内容を、拒否の観点でも明示する）。
+    let step = expected_published_step();
+    for key in [
+        "if:",
+        "continue-on-error",
+        "timeout-minutes",
+        "shell:",
+        "working-directory",
+        "|| true",
+        "|| :",
+        "set +e",
+        "exit 0",
     ] {
-        assert!(block.contains(from), "変異対象が見つからない: {from}");
-        let err = check_published_behavior(&block.replacen(from, to, 1))
-            .expect_err("-F を外した照合は誤停止で落ちる");
-        assert!(
-            err.starts_with("[dot-is-not-wildcard]") && err.contains("誤停止"),
-            "{from:?} -> {to:?}: {err}"
-        );
+        assert!(!step.contains(key), "{key}");
     }
-    // 契約リスト側の拒否理由は RELEASE_VERSION 行の不一致であること。
-    let err = check_contract(&src.replacen("grep -qF -- ", "grep -q -- ", 1))
-        .expect_err("契約リストが -F の欠落を拒否する");
-    assert!(
-        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
-        "{err}"
-    );
+    for key in [
+        "        if: ${{ always() }}\n",
+        "        if: false\n",
+        "        continue-on-error: true\n",
+        "        timeout-minutes: 1\n",
+        "        shell: bash\n",
+    ] {
+        let src = read_release_workflow();
+        let mutated = src.replacen(
+            "        run: |\n          set -euo pipefail\n          if ! cargo run",
+            &format!("{key}        run: |\n          set -euo pipefail\n          if ! cargo run"),
+            1,
+        );
+        assert_ne!(mutated, src, "{key}");
+        assert!(check_published_contract(&mutated).is_err(), "{key}");
+        // 末尾（次のステップの直前）へ足した場合も拒否される。
+        let tail = src.replacen(
+            &format!("          fi\n\n{STEP_PACKAGE}"),
+            &format!("          fi\n{key}\n{STEP_PACKAGE}"),
+            1,
+        );
+        assert_ne!(tail, src, "{key} (tail)");
+        assert!(check_published_contract(&tail).is_err(), "{key} (tail)");
+    }
 }
 
-#[test]
-fn mutation_dropping_closing_quote_is_rejected_by_substring_case() {
-    // 末尾の引用符を落とすと前方一致になり、`1.0.0` 入力が `1.0.0-rc.1` 公開済みで誤停止する。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    let from = r#"${RELEASE_VERSION}\""#;
-    assert!(block.contains(from), "変異対象が見つからない");
-    let err = check_published_behavior(&block.replacen(from, "${RELEASE_VERSION}", 1))
-        .expect_err("閉じ引用符を落とした照合は誤停止で落ちる");
-    assert!(
-        err.starts_with("[release-input-prerelease-published]") && err.contains("誤停止"),
-        "{err}"
-    );
-}
-
-#[test]
-fn mutation_non_stopping_published_check_is_rejected_as_false_continue() {
-    // 停止しない（exit 1 を落とす）変異は、公開済みケースで誤継続として落ちる。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    let from = "exit 1";
-    assert!(block.contains(from), "変異対象が見つからない");
-    let err = check_published_behavior(&block.replacen(from, "true", 1))
-        .expect_err("停止しない照合は誤継続で落ちる");
-    assert!(
-        err.starts_with("[exact-prerelease]") && err.contains("誤継続"),
-        "{err}"
-    );
-}
-
-/// 抜き出したブロックの `from` の n 番目（0 始まり）の出現だけを `to` へ置き換える。
-/// 実際に変異していること（元と異なる）まで確かめる。
-fn replace_nth(block: &str, from: &str, to: &str, n: usize) -> String {
-    let at = block
-        .match_indices(from)
-        .nth(n)
-        .map(|(i, _)| i)
-        .unwrap_or_else(|| panic!("変異対象が {n} 番目に見つからない: {from}"));
-    let mutated = format!("{}{to}{}", &block[..at], &block[at + from.len()..]);
-    assert_ne!(mutated, block, "変異が空振りしている: {from}");
-    mutated
-}
-
-#[test]
-fn mutation_removing_env_error_branch_is_rejected_by_unreadable_case() {
-    // 環境エラーの分岐（最初の `elif` から、次の `elif`（版の行が無い応答の分岐）の手前まで）だけを消す。
-    // 最後の分岐（#3959）の `! jq` が読めない本文ファイル（jq の終了コード 2）も停止側へ倒すため、存在しない
-    // 本文ファイルでも継続はせず、最後の分岐の固定文で停止する。環境エラー専用の固定文（終了コード入り）とは
-    // 一致しないので、拒否理由は誤継続ではなくメッセージ不一致になる（拒否されること自体は変わらない）。
-    // この分岐は `RELEASE_VERSION` を含まないため行リストでは拒否されず、実行テストだけが拒否経路になる。
-    let src = read_release_workflow();
-    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
-    let lines: Vec<&str> = block.lines().collect();
-    let elifs: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.trim_start().starts_with("elif "))
-        .map(|(i, _)| i)
-        .collect();
+/// スクリプトの `from` を `to` へ置換した変異が、release.yml 全文の契約で拒否されること。`behavioral` が
+/// true のものは、置換後のスクリプトの挙動検査（偽の cargo による実行）も独立に拒否すること。
+/// 挙動が変わらない変異（`set -euo pipefail` の変更等）は全文一致だけが拒否する。
+fn assert_published_mutation_rejected(name: &str, from: &str, to: &str, behavioral: bool) {
     assert_eq!(
-        elifs.len(),
-        2,
-        "環境エラーと版の一覧を確認できない応答の 2 分岐がある"
+        PUBLISHED_SCRIPT.matches(from).count(),
+        1,
+        "[{name}] 変異対象が一意でない: {from}"
     );
-    let mut kept: Vec<&str> = lines[..elifs[0]].to_vec();
-    kept.extend(&lines[elifs[1]..]);
-    let mutated = kept.join("\n");
-    assert_ne!(mutated, block);
-    assert!(!mutated.contains("failed to search the crates.io sparse index"));
-    assert!(mutated.contains("could not confirm from the crates.io sparse index"));
-    let err = check_published_behavior(&mutated).expect_err("環境エラーの分岐が無い照合は落ちる");
-    assert!(
-        err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("メッセージ不一致"),
-        "{err}"
-    );
-    // 行リストは通る（実行テストが唯一の経路であることの確認）。
-    let full = src.replacen(&block, &mutated, 1);
-    assert_ne!(full, src);
-    assert!(check_contract(&full).is_ok());
-}
-
-#[test]
-fn mutation_env_error_branch_continuing_is_rejected_by_unreadable_case() {
-    // 環境エラーの分岐が `exit 1` ではなく継続する、または条件が 2 以上を拾わない変異。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    // ブロック内の `exit 1` は 3 つ（既公開の停止、環境エラーの停止、版の行が無い応答の停止）で、
-    // 環境エラーの分岐が選ばれた時点で後続の分岐は評価されないため、継続すれば誤継続になる。
-    let continuing = replace_nth(&block, "exit 1", "true", 1);
-    let err = check_published_behavior(&continuing).expect_err("継続する環境エラー分岐は落ちる");
-    assert!(
-        err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("誤継続"),
-        "{err}"
-    );
-    // 条件が 2 以上を拾わない場合、grep の失敗は最後の分岐（#3959）へ落ちて停止するが、環境エラー専用の
-    // 固定文（終了コード入り）ではないため、メッセージ不一致で拒否される。
-    for to in [r#"-gt 100"#, r#"-eq 99"#] {
-        let narrowed = replace_nth(&block, "-ne 1", to, 0);
-        let err = check_published_behavior(&narrowed).expect_err("2 以上を拾わない分岐は落ちる");
+    let script = PUBLISHED_SCRIPT.replacen(from, to, 1);
+    assert_ne!(script, PUBLISHED_SCRIPT, "[{name}]");
+    if behavioral {
         assert!(
-            err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("メッセージ不一致"),
-            "{to}: {err}"
+            check_published_behavior(&script).is_err(),
+            "[{name}] 挙動検査が変異を通した"
         );
     }
-}
-
-#[test]
-fn mutation_ignoring_grep_exit_code_is_rejected() {
-    // grep の終了コードを無視する変異は、実行テストと行リストの双方で拒否される。
     let src = read_release_workflow();
-    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
-    let tail = "|| GREP_EXIT=$?";
-    // (置換後, 実行テストで最初に外れるケース名の先頭, 理由)
-    let cases = [
-        // 常に一致扱い（0 のまま）: 不一致のケースで誤停止する。
-        ("|| true", "[dot-is-not-wildcard]".to_string(), "誤停止"),
-        // 0 と 1 は正しく扱うが、2 以上を 1（不一致）へ丸める: 読めない本文ファイルは最後の分岐（#3959）で
-        // 停止するが、環境エラー専用の固定文ではないためメッセージ不一致になる。
-        (
-            "|| GREP_EXIT=1",
-            format!("[{ENV_ERROR_CASE}]"),
-            "メッセージ不一致",
-        ),
-        // `set -e` で grep の 1 が即時終了させる（取り込み自体を消す）: 不一致のケースで誤停止する。
-        ("", "[dot-is-not-wildcard]".to_string(), "誤停止"),
-    ];
-    for (to, case, why) in cases {
-        let mutated = replace_nth(&block, tail, to, 0);
-        let err = check_published_behavior(&mutated).expect_err("終了コードを無視する照合は落ちる");
-        assert!(err.starts_with(&case) && err.contains(why), "{to:?}: {err}");
-        // grep 行は `RELEASE_VERSION` を含むので、行リストも拒否する。
-        let full = src.replacen(&block, &mutated, 1);
-        assert_ne!(full, src);
-        let err = check_contract(&full).expect_err("行リストも拒否する");
-        assert!(
-            err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
-            "{to:?}: {err}"
-        );
-    }
-}
-
-#[test]
-fn mutation_env_error_message_deviations_are_rejected() {
-    // 環境エラー文へ外部由来の文字列を足す・既公開の文言へすり替える変異は、メッセージ不一致で落ちる
-    // （行リストの対象外の行でも、標準出力の完全一致が拒否する）。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    let case = format!("[{ENV_ERROR_CASE}]");
-    let expanded = replace_nth(
-        &block,
-        "index file.\"",
-        "index file: ${INDEX_BODY_FILE}\"",
-        0,
+    let mutated = src.replacen(
+        &expected_published_step(),
+        &published_step_with_script(&script),
+        1,
     );
-    let err =
-        check_published_behavior(&expanded).expect_err("文末へ展開を足した環境エラー文は落ちる");
+    assert_ne!(mutated, src, "[{name}]");
     assert!(
-        err.starts_with(&case) && err.contains("メッセージ不一致"),
-        "{err}"
-    );
-    let hijacked = replace_nth(&block, "-eq 0", "-ne 1", 0);
-    let err = check_published_behavior(&hijacked)
-        .expect_err("環境エラーを既公開として停止する変異は落ちる");
-    assert!(
-        err.starts_with(&case) && err.contains("メッセージ不一致"),
-        "{err}"
+        check_published_contract(&mutated).is_err(),
+        "[{name}] release.yml の全文契約が変異を通した"
     );
 }
 
 #[test]
-fn mutation_narrowing_env_error_condition_is_rejected_by_shimmed_grep_cases() {
-    // 環境エラーの条件を一部の終了コードだけに狭める変異は、関数の代役で grep を差し替えるケースが拒否する
-    // （実物の grep の存在しないパスは 2 しか返さないため、`-eq 2` のような狭め方は代役でしか落ちない）。
-    // (置換後の条件, 最初に外れるケース名)。実物の grep のケースが先に実行される点に注意する。
-    // 狭めた条件に当たらない失敗は最後の分岐（#3959）へ落ちて停止するため、拒否理由は誤継続ではなく
-    // メッセージ不一致（環境エラー専用の固定文は終了コード入り）になる。
-    let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    let from = "-ne 1";
-    let cases = [
-        // 2 だけを環境エラーとする（3・137 は継続扱い）。実物の 2 は通り、代役 3 で落ちる。
-        ("-eq 2", shim_case_name(3)),
-        // 3 だけを環境エラーとする。実物の 2 が継続扱いになり、実物のケースで落ちる。
-        ("-eq 3", ENV_ERROR_CASE.to_string()),
-        // 2 以上 128 未満だけ環境エラーとする（シグナル終了 137 は継続扱い）。
-        ("-ge 2 ] && [ \"${GREP_EXIT}\" -lt 128", shim_case_name(137)),
-    ];
-    for (to, case) in cases {
-        let narrowed = replace_nth(&block, from, to, 0);
-        let err = check_published_behavior(&narrowed).expect_err("条件を狭めた分岐は落ちる");
-        assert!(
-            err.starts_with(&format!("[{case}]")) && err.contains("メッセージ不一致"),
-            "{to}: {err}"
-        );
-    }
-}
-
-#[test]
-fn mutation_unconfirmed_branch_deviations_are_rejected() {
-    // 最後の分岐（版の一覧の JSON 解析、#3959）を消す・弱める変異は、拒否理由（ケース名と誤継続・誤停止・
-    // メッセージ不一致の別）まで照合して拒否される。jq の行は `RELEASE_VERSION` を含むので行リストも拒否する。
-    // `exit 1` とエラー文は行リストの対象外で、実行テストだけが拒否する（`check_contract` は通る）。
-    let src = read_release_workflow();
-    let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
-    let condition = JQ_ELIF_LINE
-        .strip_prefix("elif ")
-        .and_then(|l| l.strip_suffix("; then"))
-        .expect("jq の分岐の形");
-    assert_eq!(block.matches(condition).count(), 1);
-    let lines: Vec<&str> = block.lines().collect();
-    let last_elif = lines
-        .iter()
-        .rposition(|l| l.trim_start().starts_with("elif "))
-        .expect("最後の分岐がある");
-    assert_eq!(lines[last_elif].trim(), JQ_ELIF_LINE);
-    let removed: String = {
-        let fi_at = lines
-            .iter()
-            .position(|l| l.trim() == "fi")
-            .expect("fi がある");
-        let mut kept: Vec<&str> = lines[..last_elif].to_vec();
-        kept.extend(&lines[fi_at..]);
-        kept.join("\n")
-    };
-    assert_ne!(removed, block);
-    let jq_continues = replace_nth(
-        &replace_nth(&block, "elif ! jq", "elif jq", 0),
-        "> /dev/null; then",
-        "> /dev/null; [ $? -eq 1 ]; then",
-        0,
-    );
-    let message_tail = "or the version is already listed.\"";
-    // (変異名, 変異後のブロック, 最初に外れるケース名, 理由, 行リストの拒否理由。None は行リストを通る)
-    let cases: Vec<(&str, String, &str, &str, Option<&str>)> = vec![
-        // 分岐そのものを消す: 空本文が継続する。
+fn mutation_published_script_deviations_are_rejected() {
+    let call = r#"cargo run --quiet --locked -p xtask -- check-release-index --crate "${RELEASE_CRATE}" --version "${RELEASE_VERSION}""#;
+    let version_arg = "--version \"${RELEASE_VERSION}\"";
+    // (名前, 置換前, 置換後, 挙動検査も拒否すべきか)
+    let cases: Vec<(&str, &str, String, bool)> = vec![
+        // 失敗の取り込み方
+        ("drop-negation", "if ! cargo", "if cargo".to_string(), true),
         (
-            "remove-branch",
-            removed,
-            "empty-body",
-            "誤継続",
-            Some(R_VERSION),
+            "or-true",
+            "\"${RELEASE_VERSION}\"; then",
+            "\"${RELEASE_VERSION}\" || true; then".to_string(),
+            true,
         ),
-        // 停止しない（エラー文は出るが継続する）。`exit 1` の 3 番目が当該分岐。
         (
-            "no-exit",
-            replace_nth(&block, "exit 1", "true", 2),
-            "empty-body",
-            "誤継続",
-            None,
+            "or-colon",
+            "\"${RELEASE_VERSION}\"; then",
+            "\"${RELEASE_VERSION}\" || :; then".to_string(),
+            true,
         ),
-        // `!` を外す: 解析できる版があり入力版が無い本文（既存の継続ケース）を誤って停止する。
+        ("exit-zero", "  exit 1\n", "  exit 0\n".to_string(), true),
+        ("drop-exit", "  exit 1\n", "  :\n".to_string(), true),
         (
-            "drop-negation",
-            replace_nth(&block, "elif ! jq", "elif jq", 0),
-            "dot-is-not-wildcard",
-            "誤停止",
-            Some(R_VERSION),
+            "exit-code-two",
+            "  exit 1\n",
+            "  exit 2\n".to_string(),
+            true,
         ),
-        // `length > 0` を外す: 空の一覧が「入力版なし」として継続する。
+        ("delete-cargo-line", call, "true".to_string(), true),
+        ("replace-with-echo", call, "echo ok".to_string(), true),
+        // 引数
         (
-            "drop-length-check",
-            replace_nth(&block, "length > 0 and ", "", 0),
-            "empty-body",
-            "誤継続",
-            Some(R_VERSION),
+            "fixed-version",
+            version_arg,
+            "--version \"1.0.0\"".to_string(),
+            true,
         ),
-        // `all(...)` を外す: 書式違いで載っている入力版を見逃して継続する。
         (
-            "drop-listed-version-check",
-            replace_nth(&block, " and . != $version", "", 0),
-            "listed-canonical-grep-miss",
-            "誤継続",
-            Some(R_VERSION),
+            "fixed-crate",
+            "--crate \"${RELEASE_CRATE}\"",
+            "--crate \"fandhe-frontend-cli\"".to_string(),
+            true,
         ),
-        // 入力版を固定値へすり替える: 同上。
         (
-            "hard-coded-version",
-            replace_nth(
-                &block,
-                "--arg version \"${RELEASE_VERSION}\"",
-                "--arg version \"0.0.0\"",
-                0,
-            ),
-            "listed-canonical-grep-miss",
-            "誤継続",
-            Some(R_VERSION),
+            "unquoted-crate",
+            "--crate \"${RELEASE_CRATE}\"",
+            "--crate ${RELEASE_CRATE}".to_string(),
+            true,
         ),
-        // `-e` を外す: 結果の真偽が終了コードに出ず、常に成功して継続する。
         (
-            "drop-exit-status-flag",
-            replace_nth(&block, "-Rse", "-Rs", 0),
-            "empty-body",
-            "誤継続",
-            Some(R_VERSION),
+            "unquoted-version",
+            version_arg,
+            "--version ${RELEASE_VERSION}".to_string(),
+            true,
         ),
-        // 断片一致の grep へ戻す: 途切れた行が継続する。
         (
-            "revert-to-fragment-grep",
-            replace_nth(
-                &block,
-                condition,
-                "! grep -qF -- '\"vers\":\"' \"${INDEX_BODY_FILE}\"",
-                0,
-            ),
-            "truncated-fragment",
-            "誤継続",
-            Some(R_VERSION),
+            "add-index-base-url",
+            version_arg,
+            format!("{version_arg} --index-base-url http://127.0.0.1:1"),
+            true,
         ),
-        // 書き戻しの一致（`select(tojson == $line)`）を外す: NaN・重複キーなど jq が受理する不正な行が有効な行
-        // として数えられる。先に外れるケースはなく、最初の追加ケースの NaN の行で誤継続する。
+        ("drop-locked", " --locked", String::new(), true),
+        ("drop-quiet", " --quiet", String::new(), true),
         (
-            "drop-roundtrip-check",
-            replace_nth(&block, "select(tojson == $line) | ", "", 0),
-            "nan-line",
-            "誤継続",
-            Some(R_VERSION),
+            "other-package",
+            "-p xtask",
+            "-p fandhe-frontend-cli".to_string(),
+            true,
         ),
-        // `. != null` を外す: 版を取れない行（null）が許容され、解析できない行だけの本文が継続する。
         (
-            "drop-null-check",
-            replace_nth(&block, ". != null and ", "", 0),
-            "html-error-page",
-            "誤継続",
-            Some(R_VERSION),
+            "other-subcommand",
+            "check-release-index",
+            "check-version-bump".to_string(),
+            true,
         ),
-        // `all` を `any` に変える: 有効な行が 1 件でもあれば、途切れた末尾行などの無効な行が見逃される。
+        // 固定文
         (
-            "all-to-any",
-            replace_nth(&block, "all(", "any(", 0),
-            "valid-plus-truncated-tail",
-            "誤継続",
-            Some(R_VERSION),
+            "echo-expands-version",
+            "(see the log above).\"",
+            "(see the log above): ${RELEASE_VERSION}\"".to_string(),
+            true,
         ),
-        // 空白だけの行の除外を外す: 末尾の改行で生じる空要素が null になり、正常な本文が停止する。
         (
-            "drop-blank-line-filter",
-            replace_nth(&block, "map(select(test(\"[^[:space:]]\"))) | ", "", 0),
-            "dot-is-not-wildcard",
-            "誤停止",
-            Some(R_VERSION),
+            "echo-expands-crate",
+            "(see the log above).\"",
+            "(see the log above): ${RELEASE_CRATE}\"".to_string(),
+            true,
         ),
-        // 行ごとの収集（`[...][0]`）をやめて元の `map(fromjson? | ...)` へ戻す: 解析できない行が捨てられ、
-        // 有効な行が 1 件でもあれば途切れた末尾行が見逃される。
         (
-            "revert-to-lenient-collection",
-            replace_nth(
-                &block,
-                "map(. as $line | [fromjson? | objects | select(tojson == $line) | .vers | strings | select(. != \"\")][0])",
-                "map(fromjson? | objects | .vers | strings)",
-                0,
-            ),
-            "valid-plus-truncated-tail",
-            "誤継続",
-            Some(R_VERSION),
+            "echo-changed",
+            "could not confirm",
+            "failed to confirm".to_string(),
+            true,
         ),
-        // 空文字の `vers` の除外を外す: 空の版が有効な版として数えられる。
+        // 挙動が変わらない変更（全文一致だけが拒否する）
         (
-            "drop-empty-vers-filter",
-            replace_nth(&block, " | select(. != \"\")", "", 0),
-            "valid-plus-empty-vers",
-            "誤継続",
-            Some(R_VERSION),
+            "drop-pipefail",
+            "set -euo pipefail",
+            "set -u".to_string(),
+            false,
         ),
-        // `strings` を外す: `vers` が文字列でない形・null が版として数えられて継続する。
         (
-            "drop-strings-filter",
-            replace_nth(&block, " | strings", "", 0),
-            "vers-value-not-string",
-            "誤継続",
-            Some(R_VERSION),
+            "set-plus-e",
+            "set -euo pipefail",
+            "set -euo pipefail\nset +e".to_string(),
+            false,
         ),
-        // `fromjson?` の `?` を外す: 解析できない行で jq が実行時エラー（stderr 出力）になる。停止ケースでは
-        // stderr が空でなくなり、最初のエラーページで落ちる。
         (
-            "drop-fromjson-question-mark",
-            replace_nth(&block, "fromjson? ", "fromjson ", 0),
-            "html-error-page",
-            "メッセージ不一致",
-            Some(R_VERSION),
-        ),
-        // `objects` を外す: 有効な JSON の非オブジェクト行で jq が実行時エラー（stderr 出力）になる。
-        // 停止ケースでは stderr が空でなくなり、継続すべき本文（valid-plus-non-object-json）は誤停止になる。
-        (
-            "drop-objects-filter",
-            replace_nth(&block, "objects | ", "", 0),
-            "array-not-object",
-            "メッセージ不一致",
-            Some(R_VERSION),
-        ),
-        // jq の失敗（終了コード 2 以上）を継続扱いにする（ちょうど 1 のときだけ停止）。
-        (
-            "jq-failure-continues",
-            jq_continues,
-            "jq-exit-2",
-            "誤継続",
-            Some(R_VERSION),
-        ),
-        // エラー文へ本文由来の文字列を足す: 空の本文では出力が変わらないため、エラーページの本文で落ちる。
-        (
-            "expand-body-into-message",
-            replace_nth(
-                &block,
-                message_tail,
-                "or the version is already listed.$(cat \"${INDEX_BODY_FILE}\")\"",
-                0,
-            ),
-            "html-error-page",
-            "メッセージ不一致",
-            None,
-        ),
-        // エラー文へパスなどを足す: 空の本文でも出力が変わる。
-        (
-            "expand-path-into-message",
-            replace_nth(
-                &block,
-                message_tail,
-                "or the version is already listed: ${INDEX_BODY_FILE}\"",
-                0,
-            ),
-            "empty-body",
-            "メッセージ不一致",
-            None,
+            "extra-trailing-line",
+            "  exit 1\nfi",
+            "  exit 1\nfi\n:".to_string(),
+            false,
         ),
     ];
-    for (name, mutated, case, why, contract) in cases {
-        let err = check_published_behavior(&mutated).expect_err(name);
-        assert!(
-            err.starts_with(&format!("[{case}]")) && err.contains(why),
-            "{name}: {err}"
-        );
-        let full = src.replacen(&block, &mutated, 1);
-        assert_ne!(full, src, "{name}");
-        match (contract, check_contract(&full)) {
-            (None, Ok(())) => {}
-            (Some(prefix), Err(e)) if e.starts_with(prefix) => {}
-            (expected, actual) => {
-                panic!("{name}: 行リストの結果が期待と違う: {expected:?} / {actual:?}")
-            }
-        }
+    for (name, from, to, behavioral) in cases {
+        assert_published_mutation_rejected(name, from, &to, behavioral);
     }
 }
 
 #[test]
-fn published_status_chain_continues_only_on_200_or_404() {
-    let chain = extract_status_chain(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    check_status_chain_behavior(&chain).unwrap_or_else(|e| panic!("{e}"));
+fn mutation_published_wiring_deviations_are_rejected() {
+    let src = read_release_workflow();
+    check_published_wiring(&src).unwrap_or_else(|e| panic!("{e}"));
+    let call = format!("          {CARGO_RUN_LINE}\n");
+    assert_eq!(src.matches(&call).count(), 1);
+    let cases: Vec<(&str, String)> = vec![
+        // 呼び出しの重複・欠落・コメント化
+        ("duplicated-call", src.replacen(&call, &format!("{call}{call}"), 1)),
+        ("deleted-call", src.replacen(&call, "", 1)),
+        (
+            "commented-out-call",
+            src.replacen(&call, &format!("          # {CARGO_RUN_LINE}\n"), 1),
+        ),
+        // 別の場所での呼び出し
+        (
+            "extra-call-in-comment-free-line",
+            src.replacen(
+                "      - name: \"verify: cargo package --list\"\n",
+                "      - name: \"verify: cargo package --list\"\n        run: cargo run -p xtask -- check-release-index --crate a --version 1.0.0\n",
+                1,
+            ),
+        ),
+        // 旧 bash 実装の部品の復活（コメントでない行）
+        (
+            "restored-jq",
+            src.replacen(&call, &format!("{call}          jq -n 1\n"), 1),
+        ),
+        (
+            "restored-curl",
+            src.replacen(&call, &format!("{call}          curl -sS https://index.crates.io/x\n"), 1),
+        ),
+        (
+            "restored-grep",
+            src.replacen(&call, &format!("{call}          grep -qF x y\n"), 1),
+        ),
+        (
+            "restored-http-status",
+            src.replacen(&call, &format!("{call}          HTTP_STATUS=200\n"), 1),
+        ),
+        // テスト専用の差し替え口は、コメントであってもワークフローに現れない。
+        (
+            "index-base-url-in-comment",
+            src.replacen(&call, &format!("          # --index-base-url\n{call}"), 1),
+        ),
+    ];
+    for (name, mutated) in cases {
+        assert_ne!(mutated, src, "[{name}]");
+        assert!(check_published_wiring(&mutated).is_err(), "[{name}]");
+    }
+    // ステップの位置: 名前行を入れ替えると位置の検査が落ちる。
+    let moved = src
+        .replacen(STEP_PUBLISHED, "      - name: \"tmp-published\"\n", 1)
+        .replacen(STEP_CARGO, STEP_PUBLISHED, 1);
+    assert!(check_published_wiring(&moved).is_err());
 }
 
 #[test]
-fn status_chain_extraction_picks_the_matching_fi_and_fails_on_missing_or_duplicated_start() {
+fn published_step_keeps_the_xtask_target_dir_separate_from_the_packaged_one() {
+    // xtask のビルドは packaged ビルド用とは別の CARGO_TARGET_DIR（RUNNER_TEMP 配下）で行う（#1192）。
     let src = read_release_workflow();
-    let chain = extract_status_chain(&src).unwrap_or_else(|e| panic!("{e}"));
-    // 内側の照合（字下げが深い `fi`）を取り違えず、想定外のステータスの停止まで含む。
-    assert!(chain.contains("unexpected HTTP status"));
-    assert!(chain.lines().last().is_some_and(|l| l.trim() == "fi"));
-    let inner = extract_published_check(&src).unwrap();
-    assert!(inner.lines().count() < chain.lines().count());
-    let start = src
-        .lines()
-        .find(|l| l.trim() == STATUS_CHAIN_START)
-        .expect("開始行がある");
-    let removed = src.replacen(start, "          true", 1);
-    assert!(extract_status_chain(&removed).unwrap_err().contains("0 件"));
-    let doubled = src.replacen(start, &format!("{start}\n{start}"), 1);
-    assert!(extract_status_chain(&doubled).unwrap_err().contains("2 件"));
-}
-
-#[test]
-fn mutation_status_chain_deviations_are_rejected() {
-    // 外側のステータス分岐は `RELEASE_VERSION` を含まない行で行リストでは守れず、実行テストだけが拒否する
-    // （`check_contract` は通る）。拒否理由（ケース名と誤継続・誤停止・メッセージ不一致の別）まで照合する。
-    let src = read_release_workflow();
-    let chain = extract_status_chain(&src).unwrap_or_else(|e| panic!("{e}"));
-    let eq200 = r#"elif [ "${HTTP_STATUS}" = "200" ]; then"#;
-    assert_eq!(chain.matches(eq200).count(), 1);
+    let packaged = "${{ runner.temp }}/fandhe-frontend-release-target";
+    let xtask = "${{ runner.temp }}/fandhe-frontend-release-xtask-target";
     assert_eq!(
-        chain.matches("exit 1").count(),
-        4,
-        "停止の `exit 1` は 4 つ"
+        src.matches(&format!("CARGO_TARGET_DIR: {xtask}\n")).count(),
+        1
     );
-    let cases: Vec<(&str, String, &str, &str)> = vec![
-        // 2xx の範囲条件へ戻す: 200 以外の 2xx（部分応答など）を本文から判定してしまう。
-        (
-            "old-2xx-range",
-            chain.replace(
-                eq200,
-                r#"elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then"#,
-            ),
-            "status-201",
-            "誤継続",
-        ),
-        // `!= "404"` へ緩める: 404 以外の全ステータスを本文から判定する。
-        (
-            "not-404",
-            chain.replace(eq200, r#"elif [ "${HTTP_STATUS}" != "404" ]; then"#),
-            "status-201",
-            "誤継続",
-        ),
-        // 下限だけの数値比較へ緩める。
-        (
-            "ge-200",
-            chain.replace(
-                eq200,
-                r#"elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null; then"#,
-            ),
-            "status-201",
-            "誤継続",
-        ),
-        // 404 の分岐を 4xx 全体へ広げる: 403 を未公開として継続してしまう。
-        (
-            "widen-404-to-4xx",
-            chain.replace(
-                STATUS_CHAIN_START,
-                r#"if [ "${HTTP_STATUS:0:1}" = "4" ]; then"#,
-            ),
-            "status-403",
-            "誤継続",
-        ),
-        // 想定外のステータスの `exit 1` を `true` にする: エラー文は出るが継続する。
-        (
-            "unexpected-status-does-not-stop",
-            replace_nth(&chain, "exit 1", "true", 3),
-            "status-201",
-            "誤継続",
-        ),
-        // 想定外のステータスのエラー文へ本文由来の文字列を足す。
-        (
-            "unexpected-status-message-expands-body",
-            chain.replace(
-                "status=${HTTP_STATUS}).",
-                "status=${HTTP_STATUS}) $(head -c 5 \"${INDEX_BODY_FILE}\").",
-            ),
-            "status-201",
-            "メッセージ不一致",
-        ),
-        // 200 の分岐を壊す: 200 と有効な本文を想定外のステータスとして停止する。
-        (
-            "drop-200-branch",
-            chain.replace(eq200, r#"elif [ "${HTTP_STATUS}" = "999" ]; then"#),
-            "status-200-valid-continues",
-            "誤停止",
-        ),
-    ];
-    for (name, mutated, case, why) in cases {
-        assert_ne!(mutated, chain, "{name}: 変異が空振りしている");
-        let err = check_status_chain_behavior(&mutated).expect_err(name);
-        assert!(
-            err.starts_with(&format!("[{case}]")) && err.contains(why),
-            "{name}: {err}"
-        );
-        let full = src.replacen(&chain, &mutated, 1);
-        assert_ne!(full, src, "{name}");
-        check_contract(&full).unwrap_or_else(|e| panic!("{name}: 行リストは通る: {e}"));
-    }
-}
-
-#[test]
-fn jq_can_be_started_for_the_unconfirmed_branch_tests() {
-    // 最後の分岐の実行テストは jq を使う。bash と同様、起動できない環境ではスキップせず失敗とする
-    // （jq が無いと継続ケースが誤停止として落ちるが、原因をここで明示する）。
-    let out = Command::new("jq")
-        .arg("--version")
-        .output()
-        .unwrap_or_else(|e| panic!("jq を起動できない（スキップせず失敗とする）: {e}"));
-    assert!(out.status.success());
+    assert!(
+        src.matches(&format!("CARGO_TARGET_DIR: {packaged}\n"))
+            .count()
+            >= 3
+    );
+    let step = expected_published_step();
+    assert!(!step.contains(&format!("CARGO_TARGET_DIR: {packaged}\n")));
 }
 
 /// `RELEASE_MODE` の行を `job` の env（`RELEASE_CRATE` の直後）へ戻した release.yml を返す。
