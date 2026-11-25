@@ -271,6 +271,10 @@ jobs:
             echo "::error::environment error: curl is not available on this runner. Install curl or use a runner image with curl preinstalled."
             exit 1
           fi
+          if ! command -v jq >/dev/null 2>&1; then
+            echo "::error::environment error: jq is not available on this runner. Install jq or use a runner image with jq preinstalled."
+            exit 1
+          fi
           CRATE="${RELEASE_CRATE}"
           LEN=${#CRATE}
           if [ "${LEN}" -le 2 ]; then
@@ -325,14 +329,17 @@ jobs:
             elif [ "${GREP_EXIT}" -ne 1 ]; then
               echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
               exit 1
-            # 404 以外の 2xx 応答は版の行（`"vers":"` を含む行）を必ず 1 件以上含む。含まない
-            # 本文（空・空行のみ・エラーページ等）は sparse index の異常応答であり、「未公開」と
-            # 区別できないまま継続すると既公開版を見逃すため、環境エラーとして停止する
-            # （`xtask check-version-bump` が空・解釈不能な本文を環境エラーにするのと同じ扱い、
-            # イシュー #3959）。`! grep` は終了コード 2 以上も停止側へ倒す。エラー文へは本文など
-            # 外部由来の文字列を展開しない。
-            elif ! grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; then
-              echo "::error::empty or unparseable crates.io sparse index response despite HTTP ${HTTP_STATUS}. Cannot determine published versions."
+            # 404 以外の 2xx 応答は版の行を必ず 1 件以上含む。続く照合は本文を 1 行ずつ JSON として
+            # 解析し、トップレベルの文字列 `vers` を集める（`xtask check-version-bump` の
+            # `extract_versions` と同じ扱い。断片の有無だけでは `{"vers":"0.9.0` のように途切れた行を
+            # 通してしまう、イシュー #3959）。解析できた版が 0 件（空・空行のみ・エラーページ・途切れ・
+            # `vers` が文字列でない形・入れ子のみ）なら、「未公開」と区別できないため環境エラーとして停止する。
+            # 解析した一覧に入力版がある場合も停止する（上の固定文字列の照合が書式の違い
+            # `"vers": "X"` や文字のエスケープ表記で取りこぼした場合の最終防衛）。`jq -e` は結果が真のときだけ 0 を返し、
+            # `!` により jq の失敗（終了コード 2 以上、未導入の 127 を含む）も停止側へ倒れる。入力版は
+            # `--arg` で渡し、jq のプログラムへは展開しない。エラー文へは本文・パスなど外部由来の文字列を展開しない。
+            elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(fromjson? | objects | .vers | strings) | length > 0 and all(.[]; . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then
+              echo "::error::could not confirm from the crates.io sparse index response (HTTP ${HTTP_STATUS}) that this version is unpublished: no parseable version entries, or the version is already listed."
               exit 1
             fi
             echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."

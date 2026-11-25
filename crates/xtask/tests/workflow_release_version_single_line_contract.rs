@@ -22,13 +22,17 @@
 //! 渡す実行テストと、(b) `grep` を終了コード 2・3・137 で返すシェル関数の代役に差し替える実行テストで
 //! 環境エラーの停止（終了コード 1・標準出力が終了コード入りの固定文と完全一致・継続しない）を確認する
 //! （存在しないパスもディレクトリも grep は 2 を返すため、2 以外の失敗は代役でしか確認できない）。
-//! 入力版が無いまま続く最後の分岐（#3959）は、本文が版の行（`"vers":"`）を 1 件も含まない 2xx 応答
-//! （空・空行のみ・エラーページ・`vers` の値が文字列でない形）を環境エラーとして停止させる。
-//! 停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・継続しないで確認し、2 回目の `grep` が
-//! 終了コード 2 以上で失敗する場合も、代役で停止を確認する。版の行を含み入力版が無い本文は従来どおり継続する。
-//! `-F` を外す・終了コードを無視する・各分岐を消す等の変異は、拒否理由（外れたケース名と
-//! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐と最後の分岐は
-//! `RELEASE_VERSION` を含まない行なので行リストでは守れず、実行テストが唯一の拒否経路になる。
+//! 入力版が無いまま続く最後の分岐（#3959）は、本文を 1 行ずつ JSON として解析し（`jq`）、トップレベルの
+//! 文字列 `vers` が 1 件も取れない 2xx 応答（空・空行のみ・エラーページ・途切れた行・`vers` が文字列でない形・
+//! 入れ子のみ・配列）、または解析した一覧に入力版が載っている応答（固定文字列の `grep` が書式の違いで
+//! 取りこぼした場合）を環境エラーとして停止させる。停止は終了コード 1・標準出力が固定文と完全一致・stderr 空・
+//! 継続しないで確認し、`jq` が 2・5・127・137 で失敗する場合も、代役で停止を確認する。解析できる版があり入力版が
+//! 無い本文は、ごみ行・非オブジェクトの JSON・途切れた末尾行・末尾改行なし・CRLF が混じっても継続する。
+//! `jq` を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
+//! `-F` を外す・終了コードを無視する・各分岐や jq の各要素を消す等の変異は、拒否理由（外れたケース名と
+//! 誤継続・誤停止・メッセージ不一致の別）まで照合する。環境エラーの分岐は `RELEASE_VERSION` を含まない行
+//! なので行リストでは守れず、実行テストが唯一の拒否経路になる。最後の分岐の jq の行は `RELEASE_VERSION` を含む
+//! ため行リストも拒否し、`exit 1` とエラー文は実行テストだけが拒否する。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。`RELEASE_MODE` は両ジョブとも承認 SHA 検証ステップの env にだけ定義し、
@@ -114,7 +118,7 @@ const FORBIDDEN_TERMS: [&str; 8] = [
 /// publish ジョブは `RELEASE_VERSION` を持たない（使うステップが無く、公開トークンを扱うジョブへ
 /// 不要な入力を渡さないため。イシュー #3939）ので、このリストに publish 側の行は無い。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
-const EXPECTED_RELEASE_VERSION_LINES: [&str; 14] = [
+const EXPECTED_RELEASE_VERSION_LINES: [&str; 15] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
@@ -125,11 +129,17 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 14] = [
     r###"# 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?"###,
     r###"echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io.""###,
+    // 版の一覧の JSON 解析による照合（#3959）。入力版は `--arg` で渡す。
+    JQ_ELIF_LINE,
     r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
 ];
+
+/// 既公開版の照合の最後の分岐（版の一覧を JSON として解析する jq。trim 済み、#3959）。
+/// 行リストと、分岐の変異テスト（条件部の抜き出し）が共有する唯一の定義。
+const JQ_ELIF_LINE: &str = r###"elif ! jq -Rse --arg version "${RELEASE_VERSION}" 'split("\n") | map(fromjson? | objects | .vers | strings) | length > 0 and all(.[]; . != $version)' "${INDEX_BODY_FILE}" > /dev/null; then"###;
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。
 const GUARD_HEAD: &str = r##"      - name: "guard: 入力バージョン形式の検証"
@@ -1110,7 +1120,7 @@ fn run_block_with_index_path(
         .env("INDEX_BODY_FILE", index_path)
         // 実物のステップでは curl の `%{http_code}` で、最後の分岐に来る時点で 2xx の数値と確定済み。
         // 契約テストの抽出範囲には代入が含まれず `set -u` で落ちるため、2xx の代表値を渡す。
-        .env("HTTP_STATUS", EMPTY_INDEX_HTTP_STATUS)
+        .env("HTTP_STATUS", UNCONFIRMED_HTTP_STATUS)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("bash を起動できない（スキップせず失敗とする）: {e}"))?;
@@ -1246,21 +1256,23 @@ fn check_grep_failures_stop(block: &str) -> Result<(), String> {
 }
 
 /// 最後の分岐（#3959）へ渡す HTTP ステータスの代表値（2xx。エラー文の `${HTTP_STATUS}` に展開される）。
-const EMPTY_INDEX_HTTP_STATUS: &str = "200";
+const UNCONFIRMED_HTTP_STATUS: &str = "200";
 
-/// 版の行を 1 件も含まない 2xx 応答の停止時の標準出力の全文。期待値の唯一の定義で、
-/// 空本文などの全ケースと、2 回目の grep の失敗を代役にしたケースが共有する。
-fn empty_index_error_stdout() -> String {
+/// 最後の分岐（版の一覧を確認できない、または入力版が既に載っている 2xx 応答）の停止時の標準出力の全文。
+/// 期待値の唯一の定義で、全ての停止ケースと jq の失敗を代役にしたケースが共有する。
+fn unconfirmed_stdout() -> String {
     format!(
-        "::error::empty or unparseable crates.io sparse index response despite HTTP {EMPTY_INDEX_HTTP_STATUS}. Cannot determine published versions.\n"
+        "::error::could not confirm from the crates.io sparse index response (HTTP {UNCONFIRMED_HTTP_STATUS}) that this version is unpublished: no parseable version entries, or the version is already listed.\n"
     )
 }
 
-/// 版の行（`"vers":"`）を含まない本文のケース（ケース名, 本文）。停止を期待する。
+/// 最後の分岐で停止を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。
 /// 変異テストは「最初に外れたケース名」を照合するため、並び順に意味がある。
-/// 空行のみ → パターンを空文字へ緩める変異、`"vers"` の値が文字列でない形 → `"vers":` 等へ緩める変異、
-/// `vers` の語を含む平文 → `vers` へ緩める変異を、それぞれ拒否する。
-const EMPTY_INDEX_CASES: [(&str, &str); 5] = [
+/// - 解析できる版が 0 件になる形: 空・空行のみ（パターンを空文字へ緩める変異）、エラーページ、`vers` の値が
+///   文字列でない形・null（`strings` を外す変異）、平文の語（`vers` へ緩める変異）、途切れた行（断片一致の
+///   `grep` へ戻す変異）、入れ子のみ・配列（トップレベルの文字列 `vers` だけを数えることの確認）。
+/// - 入力版が載っているのに 1 回目の固定文字列の `grep` が取りこぼす書式（`all(...)` を外す変異）。
+const UNCONFIRMED_CASES: [(&str, &str); 11] = [
     ("empty-body", ""),
     ("blank-lines-only", "\n\n"),
     (
@@ -1272,46 +1284,78 @@ const EMPTY_INDEX_CASES: [(&str, &str); 5] = [
         "{\"name\":\"demo-crate\",\"vers\":1,\"yanked\":false}\n",
     ),
     ("plain-vers-word", "versions are temporarily unavailable\n"),
+    ("truncated-fragment", "{\"vers\":\"0.9.0"),
+    ("nested-vers-only", "{\"x\":{\"vers\":\"0.9.0\"}}\n"),
+    ("array-not-object", "[\"vers\",\"0.9.0\"]\n"),
+    ("vers-null", "{\"name\":\"demo-crate\",\"vers\":null}\n"),
+    (
+        "listed-with-space-after-colon",
+        "{\"name\":\"demo-crate\",\"vers\": \"1.0.0\"}\n",
+    ),
+    (
+        "listed-with-unicode-escape",
+        "{\"name\":\"demo-crate\",\"vers\":\"1\\u002e0\\u002e0\"}\n",
+    ),
 ];
 
-/// 1 回目の grep（入力版 `1.0.0` の照合）は不一致の 1 を返し、2 回目（版の行の有無）だけが
-/// 終了コード `exit` で失敗する `grep` のシェル関数の代役。
-fn second_grep_failure_prelude(exit: i32) -> String {
-    format!(
-        "grep() {{ case \"$*\" in *'\"vers\":\"1.0.0\"'*) return 1;; *) return {exit};; esac; }}\n"
-    )
+/// 最後の分岐で継続を期待する本文のケース（ケース名, 本文。入力版は `1.0.0`）。解析できる版が 1 件以上あり、
+/// 入力版が載っていない本文は、ごみ行・JSON として有効な非オブジェクトの行・途切れた末尾行・
+/// 末尾の改行なし・CRLF が混じっても継続する（`fromjson?` と `objects` を外す変異を拒否する）。
+fn continuing_cases() -> Vec<(&'static str, String)> {
+    let valid = index_body(&["0.9.0", "0.8.0"]);
+    vec![
+        ("valid-plus-garbage", format!("not json\n{valid}")),
+        (
+            "valid-plus-non-object-json",
+            format!("[1]\n\"x\"\nnull\n42\n{valid}"),
+        ),
+        ("valid-plus-truncated-tail", format!("{valid}{{\"vers\":")),
+        (
+            "no-trailing-newline",
+            valid.trim_end_matches('\n').to_string(),
+        ),
+        ("crlf", valid.replace('\n', "\r\n")),
+    ]
 }
 
-/// 版の行を含まない本文（と、2 回目の grep の失敗）で、環境エラーとして停止することの確認。
-/// 期待は終了コード 1・標準出力が `empty_index_error_stdout()` と完全一致・stderr 空・継続しない。
-/// 拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
-/// あわせて、版の行を含む本文は（ごみ行が混じっても）従来どおり継続することを確認する。
-fn check_empty_index_responses_stop(block: &str) -> Result<(), String> {
-    for (name, body) in EMPTY_INDEX_CASES {
+/// jq を終了コード `exit` で返す関数の代役を差し込む前置き。1 回目の `grep`（実物）は、入力版が無い
+/// 本文では不一致の 1 を返すので、最後の分岐の jq だけが失敗する。`127` は jq が見つからない場合を表す。
+fn jq_failure_prelude(exit: i32) -> String {
+    format!("jq() {{ return {exit}; }}\n")
+}
+
+/// 最後の分岐が jq の失敗として扱う終了コード: 2（使い方）・5（実行時エラー）・127（未導入）・
+/// 137（シグナル終了）。ちょうど 1 のときだけ停止する、といった狭め方を拒否する。
+const SHIMMED_JQ_EXITS: [i32; 4] = [2, 5, 127, 137];
+
+/// 最後の分岐の挙動検査。停止ケースは終了コード 1・標準出力が `unconfirmed_stdout()` と完全一致・stderr 空・
+/// 継続しない。拒否理由は、継続した場合（誤継続）と、停止したが出力が違う場合（メッセージ不一致）で分ける。
+/// あわせて継続ケースが継続すること（誤停止）と、jq の失敗でも停止することを確認する。
+/// jq を起動できない環境では bash と同様にスキップせず失敗とする（継続ケースが誤停止になる）。
+fn check_unconfirmed_responses_stop(block: &str) -> Result<(), String> {
+    for (name, body) in UNCONFIRMED_CASES {
         let (code, stdout, stderr) = run_with_body(block, "", body, "1.0.0")?;
-        check_empty_index_stop_result(name, code, &stdout, &stderr)?;
+        check_unconfirmed_stop_result(name, code, &stdout, &stderr)?;
     }
-    // 2 回目の grep が終了コード 2 以上で失敗しても停止する（1 回目は不一致の 1 を返す代役）。
-    // `! grep` は失敗を継続側へ倒さない。「ちょうど 1 のときだけ停止」へ狭める変異はここで落ちる。
-    for exit in SHIMMED_GREP_EXITS {
-        let prelude = second_grep_failure_prelude(exit);
+    for exit in SHIMMED_JQ_EXITS {
+        let prelude = jq_failure_prelude(exit);
         let (code, stdout, stderr) =
             run_with_body(block, &prelude, &index_body(&["0.9.0"]), "1.0.0")?;
-        check_empty_index_stop_result(&format!("second-grep-exit-{exit}"), code, &stdout, &stderr)?;
+        check_unconfirmed_stop_result(&format!("jq-exit-{exit}"), code, &stdout, &stderr)?;
     }
-    // 版の行を含み入力版が無い本文は、ごみ行が混じっていても継続する。
-    let mixed = format!("not json\n{}", index_body(&["0.9.0"]));
-    let (code, stdout, stderr) = run_with_body(block, "", &mixed, "1.0.0")?;
-    let out = format!("{stdout}{stderr}");
-    if code != 0 || out != continue_stdout("1.0.0") {
-        return Err(format!(
-            "[mixed-garbage-and-version-line] 版の行を含む本文を誤って停止した（誤停止）: code={code} out={out:?}"
-        ));
+    for (name, body) in continuing_cases() {
+        let (code, stdout, stderr) = run_with_body(block, "", &body, "1.0.0")?;
+        let out = format!("{stdout}{stderr}");
+        if code != 0 || out != continue_stdout("1.0.0") {
+            return Err(format!(
+                "[{name}] 解析できる版があり入力版が無い本文を誤って停止した（誤停止）: code={code} out={out:?}"
+            ));
+        }
     }
     Ok(())
 }
 
-fn check_empty_index_stop_result(
+fn check_unconfirmed_stop_result(
     case: &str,
     code: i32,
     stdout: &str,
@@ -1319,10 +1363,10 @@ fn check_empty_index_stop_result(
 ) -> Result<(), String> {
     if code == 0 || stdout.contains("CONTINUED") {
         return Err(format!(
-            "[{case}] 版の行を含まない応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
+            "[{case}] 版を確認できない応答で停止しない（誤継続）: code={code} stdout={stdout:?} stderr={stderr:?}"
         ));
     }
-    if code != 1 || stdout != empty_index_error_stdout() || !stderr.is_empty() {
+    if code != 1 || stdout != unconfirmed_stdout() || !stderr.is_empty() {
         return Err(format!(
             "[{case}] 終了コードまたはメッセージが不一致（メッセージ不一致）: code={code} stdout={stdout:?} stderr={stderr:?}"
         ));
@@ -1349,7 +1393,7 @@ fn check_published_behavior(block: &str) -> Result<(), String> {
             ));
         }
     }
-    check_empty_index_responses_stop(block)?;
+    check_unconfirmed_responses_stop(block)?;
     check_grep_failures_stop(block)
 }
 
@@ -1448,7 +1492,7 @@ fn replace_nth(block: &str, from: &str, to: &str, n: usize) -> String {
 #[test]
 fn mutation_removing_env_error_branch_is_rejected_by_unreadable_case() {
     // 環境エラーの分岐（最初の `elif` から、次の `elif`（版の行が無い応答の分岐）の手前まで）だけを消す。
-    // 最後の分岐（#3959）の `! grep` が grep の失敗（終了コード 2 以上）も停止側へ倒すため、存在しない
+    // 最後の分岐（#3959）の `! jq` が読めない本文ファイル（jq の終了コード 2）も停止側へ倒すため、存在しない
     // 本文ファイルでも継続はせず、最後の分岐の固定文で停止する。環境エラー専用の固定文（終了コード入り）とは
     // 一致しないので、拒否理由は誤継続ではなくメッセージ不一致になる（拒否されること自体は変わらない）。
     // この分岐は `RELEASE_VERSION` を含まないため行リストでは拒否されず、実行テストだけが拒否経路になる。
@@ -1464,14 +1508,14 @@ fn mutation_removing_env_error_branch_is_rejected_by_unreadable_case() {
     assert_eq!(
         elifs.len(),
         2,
-        "環境エラーと版の行が無い応答の 2 分岐がある"
+        "環境エラーと版の一覧を確認できない応答の 2 分岐がある"
     );
     let mut kept: Vec<&str> = lines[..elifs[0]].to_vec();
     kept.extend(&lines[elifs[1]..]);
     let mutated = kept.join("\n");
     assert_ne!(mutated, block);
     assert!(!mutated.contains("failed to search the crates.io sparse index"));
-    assert!(mutated.contains("empty or unparseable"));
+    assert!(mutated.contains("could not confirm from the crates.io sparse index"));
     let err = check_published_behavior(&mutated).expect_err("環境エラーの分岐が無い照合は落ちる");
     assert!(
         err.starts_with(&format!("[{ENV_ERROR_CASE}]")) && err.contains("メッセージ不一致"),
@@ -1596,24 +1640,24 @@ fn mutation_narrowing_env_error_condition_is_rejected_by_shimmed_grep_cases() {
     }
 }
 
-/// 最後の分岐（版の行を含まない 2xx 応答、#3959）の置換元のパターン（シェルの単一引用符つき）。
-const EMPTY_INDEX_PATTERN: &str = r#"'"vers":"'"#;
-
 #[test]
-fn mutation_empty_index_branch_deviations_are_rejected() {
-    // 最後の分岐を消す・弱める変異は、拒否理由（ケース名と誤継続・誤停止・メッセージ不一致の別）まで
-    // 照合して拒否される。この分岐は `RELEASE_VERSION`・`inputs` を含まないため行リストでは守れず、
-    // 実行テストが唯一の拒否経路になる（`check_contract` が通ることも確認する）。
+fn mutation_unconfirmed_branch_deviations_are_rejected() {
+    // 最後の分岐（版の一覧の JSON 解析、#3959）を消す・弱める変異は、拒否理由（ケース名と誤継続・誤停止・
+    // メッセージ不一致の別）まで照合して拒否される。jq の行は `RELEASE_VERSION` を含むので行リストも拒否する。
+    // `exit 1` とエラー文は行リストの対象外で、実行テストだけが拒否する（`check_contract` は通る）。
     let src = read_release_workflow();
     let block = extract_published_check(&src).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(block.matches(EMPTY_INDEX_PATTERN).count(), 1);
+    let condition = JQ_ELIF_LINE
+        .strip_prefix("elif ")
+        .and_then(|l| l.strip_suffix("; then"))
+        .expect("jq の分岐の形");
+    assert_eq!(block.matches(condition).count(), 1);
     let lines: Vec<&str> = block.lines().collect();
     let last_elif = lines
         .iter()
         .rposition(|l| l.trim_start().starts_with("elif "))
         .expect("最後の分岐がある");
-    assert!(lines[last_elif].contains("! grep -qF"));
-    // (変異名, 変異後のブロック, 最初に外れるケース名, 理由)
+    assert_eq!(lines[last_elif].trim(), JQ_ELIF_LINE);
     let removed: String = {
         let fi_at = lines
             .iter()
@@ -1624,81 +1668,151 @@ fn mutation_empty_index_branch_deviations_are_rejected() {
         kept.join("\n")
     };
     assert_ne!(removed, block);
-    let cases: Vec<(&str, String, &str, &str)> = vec![
+    let jq_continues = replace_nth(
+        &replace_nth(&block, "elif ! jq", "elif jq", 0),
+        "> /dev/null; then",
+        "> /dev/null; [ $? -eq 1 ]; then",
+        0,
+    );
+    let message_tail = "or the version is already listed.\"";
+    // (変異名, 変異後のブロック, 最初に外れるケース名, 理由, 行リストの拒否理由。None は行リストを通る)
+    let cases: Vec<(&str, String, &str, &str, Option<&str>)> = vec![
         // 分岐そのものを消す: 空本文が継続する。
-        ("remove-branch", removed, "empty-body", "誤継続"),
+        (
+            "remove-branch",
+            removed,
+            "empty-body",
+            "誤継続",
+            Some(R_VERSION),
+        ),
         // 停止しない（エラー文は出るが継続する）。`exit 1` の 3 番目が当該分岐。
         (
             "no-exit",
             replace_nth(&block, "exit 1", "true", 2),
             "empty-body",
             "誤継続",
+            None,
         ),
-        // `!` を外す: 版の行を含む本文（既存の継続ケース）を誤って停止する。
+        // `!` を外す: 解析できる版があり入力版が無い本文（既存の継続ケース）を誤って停止する。
         (
             "drop-negation",
-            replace_nth(&block, "elif ! grep", "elif grep", 0),
+            replace_nth(&block, "elif ! jq", "elif jq", 0),
             "dot-is-not-wildcard",
             "誤停止",
+            Some(R_VERSION),
         ),
-        // パターンを常に一致する形（空文字）にする: 空行のみの本文が継続する（空の本文自体は行が無く不一致）。
+        // `length > 0` を外す: 空の一覧が「入力版なし」として継続する。
         (
-            "always-match-pattern",
-            replace_nth(&block, EMPTY_INDEX_PATTERN, "''", 0),
-            "blank-lines-only",
+            "drop-length-check",
+            replace_nth(&block, "length > 0 and ", "", 0),
+            "empty-body",
             "誤継続",
+            Some(R_VERSION),
         ),
-        // パターンを緩める: `vers` の値が文字列でない形・平文の語が継続する。
+        // `all(...)` を外す: 書式違いで載っている入力版を見逃して継続する。
         (
-            "loose-pattern-vers",
-            replace_nth(&block, EMPTY_INDEX_PATTERN, "'vers'", 0),
+            "drop-listed-version-check",
+            replace_nth(&block, " and all(.[]; . != $version)", "", 0),
+            "listed-with-space-after-colon",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // 入力版を固定値へすり替える: 同上。
+        (
+            "hard-coded-version",
+            replace_nth(
+                &block,
+                "--arg version \"${RELEASE_VERSION}\"",
+                "--arg version \"0.0.0\"",
+                0,
+            ),
+            "listed-with-space-after-colon",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // `-e` を外す: 結果の真偽が終了コードに出ず、常に成功して継続する。
+        (
+            "drop-exit-status-flag",
+            replace_nth(&block, "-Rse", "-Rs", 0),
+            "empty-body",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // 断片一致の grep へ戻す: 途切れた行が継続する。
+        (
+            "revert-to-fragment-grep",
+            replace_nth(
+                &block,
+                condition,
+                "! grep -qF -- '\"vers\":\"' \"${INDEX_BODY_FILE}\"",
+                0,
+            ),
+            "truncated-fragment",
+            "誤継続",
+            Some(R_VERSION),
+        ),
+        // `strings` を外す: `vers` が文字列でない形・null が版として数えられて継続する。
+        (
+            "drop-strings-filter",
+            replace_nth(&block, " | strings", "", 0),
             "vers-value-not-string",
             "誤継続",
+            Some(R_VERSION),
         ),
+        // `fromjson?` の `?` を外す: 解析できない行（末尾の改行で生じる空要素 `""` を含む）で jq が実行時
+        // エラーになり、最初の継続ケース（PUBLISHED_CHECK_CASES）から誤停止する。
         (
-            "loose-pattern-key-colon",
-            replace_nth(&block, EMPTY_INDEX_PATTERN, r#"'"vers":'"#, 0),
-            "vers-value-not-string",
+            "drop-fromjson-question-mark",
+            replace_nth(&block, "fromjson? ", "fromjson ", 0),
+            "dot-is-not-wildcard",
+            "誤停止",
+            Some(R_VERSION),
+        ),
+        // `objects` を外す: 有効な JSON の非オブジェクト行で jq が実行時エラー（stderr 出力）になる。
+        // 停止ケースでは stderr が空でなくなり、継続すべき本文（valid-plus-non-object-json）は誤停止になる。
+        (
+            "drop-objects-filter",
+            replace_nth(&block, "objects | ", "", 0),
+            "array-not-object",
+            "メッセージ不一致",
+            Some(R_VERSION),
+        ),
+        // jq の失敗（終了コード 2 以上）を継続扱いにする（ちょうど 1 のときだけ停止）。
+        (
+            "jq-failure-continues",
+            jq_continues,
+            "jq-exit-2",
             "誤継続",
+            Some(R_VERSION),
         ),
         // エラー文へ本文由来の文字列を足す: 空の本文では出力が変わらないため、エラーページの本文で落ちる。
         (
             "expand-body-into-message",
             replace_nth(
                 &block,
-                "Cannot determine published versions.\"",
-                "Cannot determine published versions.$(cat \"${INDEX_BODY_FILE}\")\"",
+                message_tail,
+                "or the version is already listed.$(cat \"${INDEX_BODY_FILE}\")\"",
                 0,
             ),
             "html-error-page",
             "メッセージ不一致",
+            None,
         ),
         // エラー文へパスなどを足す: 空の本文でも出力が変わる。
         (
             "expand-path-into-message",
             replace_nth(
                 &block,
-                "Cannot determine published versions.\"",
-                "Cannot determine published versions: ${INDEX_BODY_FILE}\"",
+                message_tail,
+                "or the version is already listed: ${INDEX_BODY_FILE}\"",
                 0,
             ),
             "empty-body",
             "メッセージ不一致",
-        ),
-        // 2 回目の grep の失敗（終了コード 2 以上）を継続扱いにする（ちょうど 1 のときだけ停止）。
-        (
-            "second-grep-failure-continues",
-            replace_nth(
-                &block,
-                r#"elif ! grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; then"#,
-                r#"elif grep -qF -- '"vers":"' "${INDEX_BODY_FILE}"; [ $? -eq 1 ]; then"#,
-                0,
-            ),
-            "second-grep-exit-2",
-            "誤継続",
+            None,
         ),
     ];
-    for (name, mutated, case, why) in cases {
+    for (name, mutated, case, why, contract) in cases {
         let err = check_published_behavior(&mutated).expect_err(name);
         assert!(
             err.starts_with(&format!("[{case}]")) && err.contains(why),
@@ -1706,8 +1820,25 @@ fn mutation_empty_index_branch_deviations_are_rejected() {
         );
         let full = src.replacen(&block, &mutated, 1);
         assert_ne!(full, src, "{name}");
-        assert!(check_contract(&full).is_ok(), "{name}: 行リストは通る");
+        match (contract, check_contract(&full)) {
+            (None, Ok(())) => {}
+            (Some(prefix), Err(e)) if e.starts_with(prefix) => {}
+            (expected, actual) => {
+                panic!("{name}: 行リストの結果が期待と違う: {expected:?} / {actual:?}")
+            }
+        }
     }
+}
+
+#[test]
+fn jq_can_be_started_for_the_unconfirmed_branch_tests() {
+    // 最後の分岐の実行テストは jq を使う。bash と同様、起動できない環境ではスキップせず失敗とする
+    // （jq が無いと継続ケースが誤停止として落ちるが、原因をここで明示する）。
+    let out = Command::new("jq")
+        .arg("--version")
+        .output()
+        .unwrap_or_else(|e| panic!("jq を起動できない（スキップせず失敗とする）: {e}"));
+    assert!(out.status.success());
 }
 
 /// `RELEASE_MODE` の行を `job` の env（`RELEASE_CRATE` の直後）へ戻した release.yml を返す。
