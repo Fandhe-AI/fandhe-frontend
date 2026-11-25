@@ -3,8 +3,8 @@
 //!
 //! 公開（`cargo publish`）は非冪等で、同じ版を再実行しても crates.io に拒否されるだけでなく、
 //! 公開直前に「未公開であること」を確かめられなかった状態で先へ進めてはならない。
-//! 以前は bash + grep + jq で照合していたが、断片一致・解析できない行の読み飛ばし・書式の
-//! 違いによる誤判定が codex レビューで続いたため、判定を本モジュールの 1 か所（Rust）に集約した。
+//! 以前は bash（curl で取得した本文を `grep -qF` で断片一致させる実装）で照合していたが、断片一致・
+//! 解析できない行の読み飛ばし・書式の違いによる誤判定が codex レビューで続いたため、判定を本モジュールの 1 か所（Rust）に集約した。
 //! `release.yml` 側は本コマンドを `cargo run -p xtask` で呼ぶだけで、判定を持たない。
 //!
 //! `check_version_bump::query_index` / `extract_versions` は使わない（別目的の別実装）。
@@ -273,7 +273,9 @@ fn has_valid_optional_index_fields(value: &Json) -> bool {
     };
     let v_ok = match value.get("v") {
         None | Some(Json::Null) => true,
-        Some(Json::Number(n)) => is_u32(*n),
+        Some(num @ Json::NumberLiteral { value, .. }) => {
+            num.is_plain_unsigned_integer() && is_u32(*value)
+        }
         _ => false,
     };
     let features2_ok = match value.get("features2") {
@@ -288,7 +290,9 @@ fn has_valid_optional_index_fields(value: &Json) -> bool {
         && features2_ok
 }
 
-/// JSON の数値（f64 表現）が `u32` として読める値か。有限・非負・小数部なし・`u32::MAX` 以下。
+/// JSON の数値（f64 表現）が `u32` の範囲に収まるか。有限・非負・小数部なし・`u32::MAX` 以下。
+///
+/// 表記（`2.0`・`2e0` を拒否すること）は呼び出し側が [`Json::is_plain_unsigned_integer`] で別に確かめる。
 fn is_u32(n: f64) -> bool {
     n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX)
 }
@@ -1067,7 +1071,7 @@ mod tests {
             ("links-str", row(",\"links\":\"z\"")),
             ("links-null", row(",\"links\":null")),
             ("v-1", row(",\"v\":1")),
-            ("v-2-float-form", row(",\"v\":2.0")),
+            ("v-2", row(",\"v\":2")),
             ("v-0", row(",\"v\":0")),
             ("v-u32-max", row(",\"v\":4294967295")),
             ("v-null", row(",\"v\":null")),
@@ -1104,6 +1108,11 @@ mod tests {
             ("v-fraction", row(",\"v\":1.5")),
             ("v-negative", row(",\"v\":-1")),
             ("v-over-u32", row(",\"v\":4294967296")),
+            ("v-2-float-form", row(",\"v\":2.0")),
+            ("v-2-exp-lower", row(",\"v\":2e0")),
+            ("v-2-exp-upper", row(",\"v\":2E0")),
+            ("v-negative-zero", row(",\"v\":-0")),
+            ("v-zero-fraction", row(",\"v\":0.0")),
             ("v-huge", row(",\"v\":1e400")),
             ("v-bool", row(",\"v\":true")),
             ("features2-array", row(",\"features2\":[]")),
@@ -1749,7 +1758,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // 旧 bash + grep + jq 実装（release.yml の契約テスト）のケースの移行。
+    // 旧 bash + curl + `grep -qF` 実装（origin/main の release.yml。契約テストのケースは PR の途中版を含む）のケースの移行。
     // ラベルは旧ケース名のまま残す。期待が旧と変わるものには `changed:` を付ける
     // （書式違いの正しい応答は継続へ、等価な表記で入力版が載るものは既公開として停止へ、
     // `vers`/`name` の検証追加に伴うもの、build metadata を除く照合）。

@@ -1330,7 +1330,7 @@ fn json_kind(value: &Json) -> &'static str {
     match value {
         Json::Null => "null",
         Json::Bool(_) => "bool",
-        Json::Number(_) => "number",
+        Json::Number(_) | Json::NumberLiteral { .. } => "number",
         Json::String(_) => "string",
         Json::Array(_) => "array",
         Json::Object(_) => "object",
@@ -2023,7 +2023,7 @@ mod tests {
         match value {
             Json::Null => "null".to_string(),
             Json::Bool(b) => b.to_string(),
-            Json::Number(n) => n.to_string(),
+            Json::Number(n) | Json::NumberLiteral { value: n, .. } => n.to_string(),
             Json::String(s) => format!("{s:?}"),
             Json::Array(items) => {
                 let parts: Vec<String> = items.iter().map(json_to_string).collect();

@@ -47,6 +47,15 @@ pub enum Json {
     Null,
     Bool(bool),
     Number(f64),
+    /// 数値と元の字句。[`parse_strict`] だけが数値をこの形で返す（[`parse`] は常に [`Json::Number`]）。
+    ///
+    /// f64 へ変換すると `2`・`2.0`・`2e0` が区別できなくなるため、整数表記そのものを要求する検証
+    /// （`check_release_index` の `v` が `u32` であること）のために元の字句を保持する。
+    /// 厳密版の木を読む側は [`Json::as_f64`] で値を、[`Json::is_plain_unsigned_integer`] で表記を調べる。
+    NumberLiteral {
+        value: f64,
+        text: String,
+    },
     String(String),
     Array(Vec<Json>),
     /// キー順序を保持する（`cargo metadata` の出力順に依存する処理はしないが、
@@ -83,7 +92,23 @@ impl Json {
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Json::Number(n) => Some(*n),
+            Json::NumberLiteral { value, .. } => Some(*value),
             _ => None,
+        }
+    }
+
+    /// 数値の元の字句が符号なしの 10 進整数表記（`0`、または先頭ゼロなしの数字列。`-`・`.`・指数部を含まない）か。
+    ///
+    /// 元の字句を持つ [`Json::NumberLiteral`]（[`parse_strict`] の結果）だけが真になり得る。
+    /// 字句を持たない [`Json::Number`] は表記を判定できないため偽（fail-closed）。
+    pub fn is_plain_unsigned_integer(&self) -> bool {
+        match self {
+            Json::NumberLiteral { text, .. } => {
+                !text.is_empty()
+                    && text.bytes().all(|b| b.is_ascii_digit())
+                    && (text == "0" || !text.starts_with('0'))
+            }
+            _ => false,
         }
     }
 
@@ -592,6 +617,12 @@ fn parse_number(bytes: &[u8], pos: &mut usize, strict: bool) -> Result<Json, Jso
         offset: start,
         message: "invalid number literal".to_string(),
     })?;
+    if strict {
+        return Ok(Json::NumberLiteral {
+            value: n,
+            text: s.to_string(),
+        });
+    }
     Ok(Json::Number(n))
 }
 
@@ -697,8 +728,53 @@ mod tests {
             ("10", 10.0),
             ("1e10", 1e10),
         ] {
-            assert_eq!(parse_strict(ok).unwrap(), Json::Number(expected), "{ok}");
+            let parsed = parse_strict(ok).unwrap();
+            assert_eq!(parsed.as_f64(), Some(expected), "{ok}");
+            assert_eq!(
+                parsed,
+                Json::NumberLiteral {
+                    value: expected,
+                    text: ok.to_string()
+                },
+                "{ok}"
+            );
         }
+    }
+
+    /// 厳密版は数値の元の字句を保持し、符号なしの 10 進整数表記だけを真とする。寛容版は字句を持たず常に偽。
+    #[test]
+    fn strict_keeps_number_literal_and_detects_plain_unsigned_integer() {
+        for plain in [
+            "0",
+            "2",
+            "10",
+            "4294967295",
+            "4294967296",
+            "123456789012345678901",
+        ] {
+            assert!(
+                parse_strict(plain).unwrap().is_plain_unsigned_integer(),
+                "{plain}"
+            );
+        }
+        for other in [
+            "-0", "-1", "2.0", "0.0", "0.5", "2e0", "2E0", "1e2", "2e+0", "0e1", "-0.0",
+        ] {
+            assert!(
+                !parse_strict(other).unwrap().is_plain_unsigned_integer(),
+                "{other}"
+            );
+        }
+        for lenient in ["0", "2", "2.0", "2e0"] {
+            assert!(
+                !parse(lenient).unwrap().is_plain_unsigned_integer(),
+                "{lenient}"
+            );
+        }
+        assert!(!Json::Null.is_plain_unsigned_integer());
+        assert!(!Json::String("2".to_string()).is_plain_unsigned_integer());
+        let obj = parse_strict(r#"{"v":2}"#).unwrap();
+        assert!(obj.get("v").unwrap().is_plain_unsigned_integer());
     }
 
     /// `\u` の 4 桁はすべて ASCII 16 進数字でなければならない（`from_str_radix` は `+` を受理する）。

@@ -15,7 +15,7 @@
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
 //! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
-//! (4) イシュー #3959: 既公開版の照合ステップ（bash + grep + jq の実装は廃止し、xtask の
+//! (4) イシュー #3959: 既公開版の照合ステップ（bash + curl + `grep -qF` による断片一致の実装は廃止し、xtask の
 //! `check-release-index` へ一本化した）。判定そのもの（HTTP status・全行の JSON 検証・`name`/`vers` の検証・
 //! build metadata を除く照合）は `crates/xtask/src/check_release_index.rs` の単体テストと
 //! `crates/xtask/tests/cli_check_release_index.rs`（擬似サーバー経由の CLI 契約）が固定し、旧 bash 実装の
