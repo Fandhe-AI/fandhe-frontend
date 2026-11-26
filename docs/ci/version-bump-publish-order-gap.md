@@ -784,7 +784,7 @@ stale lock を P1 として検知するようになったため、**同時公開
 
    - CI の検証対象とローカルの `.crate` が一致すること。dry-run の run の package ジョブのログ（ジョブ ID を絞った `gh run view -R Fandhe-AI/fandhe-frontend --job "$PKG_JOB_ID" --log`。ジョブ名・行の形でも絞る）から `release-crate-sha256=` の値をちょうど 1 件、64 桁の小文字 16 進として読み、作業ツリーで `CARGO_TARGET_DIR="$TMP/target" cargo package -p "$CRATE" --locked --no-verify` を実行してできた `$TMP/target/package/$CRATE-$VERSION.crate` の sha256 と照合する。照合はトークンの入力の前に行い、不一致なら止まる。`CARGO_TARGET_DIR` を作業ツリーの外にするので、`git status --ignored` の再確認に影響せず、その再確認は照合の後にも行う。公開も同じ `CARGO_TARGET_DIR` で行う。所有者の stable が CI と違えばダイジェストが変わって止まる（fail-closed）。その場合は `rustup update stable` などで CI と同じ版にそろえてから、やり直す。
 
-   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。所有者のシェル環境変数（`RUSTC_WRAPPER`・`CARGO_BUILD_RUSTC_WRAPPER`・`RUSTUP_TOOLCHAIN` などの `CARGO_*`・`RUSTUP_*`）も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
+   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。所有者のシェル環境変数（`RUSTC_WRAPPER`・`CARGO_BUILD_RUSTC_WRAPPER`・`RUSTUP_TOOLCHAIN` などの `CARGO_*`・`RUSTUP_*`）も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
 
    公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
    - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
@@ -793,6 +793,7 @@ stale lock を P1 として検知するようになったため、**同時公開
    - トークンを扱う間はシェルのトレース（`set -x`）を無効にする。親シェルで有効だとトークンがトレースへ出るため、コマンド内で `read` の直前に `set +x` を置く。
    - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず（サブシェルを抜ければ変数は消える）、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
    - このローカル公開には `--no-verify` を付ける（`release.yml` の `publish` ジョブも `--no-verify` で、検証ビルドは `build` ジョブが、dry-run は `verify` ジョブが行い、ダイジェストは `package` ジョブが確定する）。ローカル公開の検証ビルドは、手順 2 の CI の dry-run が同じ SHA・同じクレートで済ませている。省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro が所有者のトークンを読めるためである。
+   - 送信先は `cargo publish --registry crates-io` で明示する。所有者の `CARGO_REGISTRY_DEFAULT` や Cargo 設定の既定レジストリ（`[registry] default`）に左右されず、`[source.crates-io] replace-with` による置換も使わずに crates.io へ送り、公開後の事後照合が見る crates.io の index と送信先を一致させるためである。
 
    ```bash
    # 全体を 1 つのサブシェルにまとめる。途中のどのコマンドが失敗しても
@@ -815,9 +816,9 @@ stale lock を P1 として検知するようになったため、**同時公開
      : "${CRATE:?}" "${VERSION:?}" "${DRY_RUN_ID:?}" "${APPROVED_SHA:?}"
      # if なしで書くと、不一致のとき set -e で止まる。
      [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]
-  # クレート名と版の形式も確かめる（ジョブ名・ファイル名・awk の変数に使うため）。
-  [[ "$CRATE" =~ ^[a-z0-9-]+$ ]]
-  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+     # クレート名と版の形式も確かめる（ジョブ名・ファイル名・awk の変数に使うため）。
+     [[ "$CRATE" =~ ^[a-z0-9-]+$ ]]
+     [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
      # 公開後の事後照合に使う curl と jq が無ければ、トークンの入力より前にここで止まる
      # （公開は取り消せないため、照合できない環境では公開を始めない）。
      command -v curl >/dev/null
@@ -923,7 +924,7 @@ stale lock を P1 として検知するようになったため、**同時公開
      # アップロードが受理された後でも、応答の受信中などの通信エラーで cargo publish が
      # 非ゼロで終わり得る。そのため終了コードは if の形で保持し（set -e で止めない）、
      # 成否にかかわらず下の事後照合まで進む。
-     if CARGO_REGISTRY_TOKEN="$T" cargo publish -p "$CRATE" --locked --no-verify; then
+     if CARGO_REGISTRY_TOKEN="$T" cargo publish --registry crates-io -p "$CRATE" --locked --no-verify; then
        PUBLISH_RC=0
      else
        PUBLISH_RC=$?
