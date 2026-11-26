@@ -627,15 +627,25 @@ fn is_sha_pinned_uses(value: &str) -> bool {
 /// コメント行が無いためコメントでは範囲が終わらず、`publish` の一部が検査から漏れる fail-open を
 /// 避けつつ、後続ジョブの `uses:` は含めない。
 fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
+    check_job_pinned_uses(contents, "publish")
+}
+
+/// verify ジョブの全 `uses:` が SHA 固定であること。publish は `--no-verify` で verify の検証結果に
+/// 依存するため、verify でも可変参照の action を実行させない（`check_publish_pinned_uses` と同じ検査）。
+fn check_verify_pinned_uses(contents: &str) -> Result<(), String> {
+    check_job_pinned_uses(contents, "verify")
+}
+
+fn check_job_pinned_uses(contents: &str, job: &str) -> Result<(), String> {
     let body = strip_comments(contents);
-    let (start, end) = job_range(&body, "publish")?;
+    let (start, end) = job_range(&body, job)?;
     // 先頭の `\n` を含めて `split_steps` の `\n    steps:` 検索と整合させる。
     let publish = body[start - 1..end].to_string();
     for l in outside_steps(&publish).lines() {
         if l.starts_with("    ") && !l.starts_with("     ") {
             if let Some((k, _)) = key_line(l.trim_start()) {
                 if k == "uses" || k == UNPARSABLE_KEY {
-                    return Err(format!("publish のジョブ直下に `{k}` がある: {l}"));
+                    return Err(format!("{job} のジョブ直下に `{k}` がある: {l}"));
                 }
             }
         }
@@ -644,13 +654,13 @@ fn check_publish_pinned_uses(contents: &str) -> Result<(), String> {
         for (key, value) in step_keys(step) {
             if key == UNPARSABLE_KEY {
                 return Err(format!(
-                    "publish の {} 番目のステップに解釈できないキー表記がある: {value}",
+                    "{job} の {} 番目のステップに解釈できないキー表記がある: {value}",
                     i + 1
                 ));
             }
             if key == "uses" && !is_sha_pinned_uses(&value) {
                 return Err(format!(
-                    "publish の {} 番目のステップの `uses: {value}` が 40 桁 SHA 固定でない",
+                    "{job} の {} 番目のステップの `uses: {value}` が 40 桁 SHA 固定でない",
                     i + 1
                 ));
             }
@@ -1183,7 +1193,7 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
 /// `cargo publish` の実行を 1 行に固定する。トークンを持つステップの `run:` は
 /// `set -euo pipefail` と下記の 1 行だけで、publish ジョブ内の `cargo publish` の綴りもこの 1 回だけ。
 fn check_publish_command(contents: &str) -> Result<(), String> {
-    const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked";
+    const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify";
     let (_, publish) = jobs(contents)?;
     // ステップ名（`name:` の値）は除き、実行側の綴りだけを数える。
     let n = publish
@@ -1211,6 +1221,9 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
+// 注意（`strip_comments` と固定本文）: `strip_comments` は `#` で始まる行を全て消すため、`run: |` 内の
+// `#` 行も除去される。したがって `VERIFY_STEPS` / `PUBLISH_*_STEP` の固定本文には、行継続（`\`）・
+// ヒアドキュメント・複数行クォートを入れない（入れるとコメント除去が本文の意味を変え、固定の意図とずれる）。
 /// publish ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
 const PUBLISH_STEP_NAMES: [&str; 5] = [
     "\"guard: 承認 SHA（expected_sha）の検証\"",
@@ -1253,7 +1266,7 @@ const PUBLISH_CARGO_STEP: &str = "      - name: \"publish: cargo publish\"
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo publish -p \"${RELEASE_CRATE}\" --locked
+          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify
 ";
 
 /// publish ジョブのヘッダ（`publish:` から `steps:` の直前まで、コメント除去後）の固定内容。
@@ -1345,7 +1358,7 @@ fn check_publish_header(contents: &str) -> Result<(), String> {
 
 /// publish ジョブのステップ列を許可リストと完全一致させる（`id-token: write` を持つジョブで
 /// 任意コード・`build.rs` / proc-macro を走らせない前提と、プロキシ・別レジストリ・認証 action の
-/// `with` / `env` による短期トークンの流出を防ぐ。検証ビルドは publish 側でも行う）。
+/// `with` / `env` による短期トークンの流出を防ぐ。検証ビルドは verify ジョブが担い、publish は `--no-verify`）。
 fn check_publish_steps(contents: &str) -> Result<(), String> {
     let (_, publish) = jobs(contents)?;
     let steps = split_steps(&publish)?;
@@ -1400,22 +1413,178 @@ const VERIFY_JOB_HEADER: &str = "  verify:
       RELEASE_CRATE: ${{ inputs.crate }}
 ";
 
+/// verify ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
+const VERIFY_STEP_NAMES: [&str; 8] = [
+    r#""guard: 承認 SHA（expected_sha）の検証""#,
+    r#"Checkout"#,
+    r#"Setup Rust toolchain"#,
+    r#""guard: 入力バージョン形式の検証""#,
+    r#""guard: Cargo.toml バージョン一致の検証""#,
+    r#""guard: crates.io 既公開バージョンの検証""#,
+    r#""verify: cargo package --list""#,
+    r#""verify: cargo publish --dry-run""#,
+];
+
+/// verify 先頭の guard ステップ本体（publish の guard と同一。トークンや checkout より前に承認 SHA を検証する）。
+const VERIFY_GUARD_SHA_STEP: &str = r###"      - name: "guard: 承認 SHA（expected_sha）の検証"
+        shell: bash
+        env:
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_RUN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${RELEASE_MODE}" = "publish" ] && [ -z "${RELEASE_EXPECTED_SHA}" ]; then
+            echo "::error::expected_sha is required when mode is publish."
+            exit 1
+          fi
+          if [ -n "${RELEASE_EXPECTED_SHA}" ]; then
+            if [[ ! "${RELEASE_EXPECTED_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::expected_sha must be a 40-character lowercase hexadecimal commit SHA."
+              exit 1
+            fi
+            if [ "${RELEASE_EXPECTED_SHA}" != "${RELEASE_RUN_SHA}" ]; then
+              echo "::error::expected_sha does not match the commit this workflow run resolved (github.sha). The branch may have advanced after the SHA was approved."
+              exit 1
+            fi
+          fi
+"###;
+
 /// verify の checkout ステップ本体（`ref` を持たず、publish が Checkout する `github.sha` と同一）。
-const VERIFY_CHECKOUT_STEP: &str = "      - name: Checkout
+const VERIFY_CHECKOUT_STEP: &str = r###"      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: false
           persist-credentials: false
-";
+"###;
+
+/// verify の setup（rustup）ステップ本体。publish は `--no-verify` で verify の検証結果に依存するため、
+/// verify でも可変参照の action を実行せず、publish と同じく runner 標準の rustup を直接呼ぶ（イシュー #3925 の方式）。
+const VERIFY_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the verify job."
+            exit 1
+          fi
+          rustup show
+"###;
+
+/// verify の入力バージョン形式の guard ステップ本体。
+const VERIFY_GUARD_VERSION_FORMAT_STEP: &str = r###"      - name: "guard: 入力バージョン形式の検証"
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
+            echo "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1)."
+            exit 1
+          fi
+"###;
+
+/// verify の Cargo.toml バージョン一致の guard ステップ本体。
+const VERIFY_GUARD_CARGO_VERSION_STEP: &str = r###"      - name: "guard: Cargo.toml バージョン一致の検証"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        run: |
+          set -euo pipefail
+          PKGID="$(cargo pkgid -p "${RELEASE_CRATE}" --locked)"
+          CARGO_VERSION="${PKGID##*#}"
+          CARGO_VERSION="${CARGO_VERSION##*@}"
+          if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then
+            echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input."
+            exit 1
+          fi
+"###;
+
+/// verify の crates.io 既公開バージョンの guard ステップ本体。
+const VERIFY_GUARD_PUBLISHED_STEP: &str = r###"      - name: "guard: crates.io 既公開バージョンの検証"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::environment error: curl is not available on this runner. Install curl or use a runner image with curl preinstalled."
+            exit 1
+          fi
+          CRATE="${RELEASE_CRATE}"
+          LEN=${#CRATE}
+          if [ "${LEN}" -le 2 ]; then
+            INDEX_PATH="${LEN}/${CRATE}"
+          elif [ "${LEN}" -eq 3 ]; then
+            INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
+          else
+            INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
+          fi
+          URL="https://index.crates.io/${INDEX_PATH}"
+          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-index-body.XXXXXX.json")"
+          trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
+          set +e
+          HTTP_STATUS="$(curl -sS -o "${INDEX_BODY_FILE}" -w '%{http_code}' "${URL}")"
+          CURL_EXIT=$?
+          set -e
+          if [ "${CURL_EXIT}" -ne 0 ]; then
+            echo "::error::failed to reach crates.io sparse index (${URL}, curl exit=${CURL_EXIT}). Check network reachability to crates.io."
+            exit 1
+          fi
+          if [ "${HTTP_STATUS}" = "404" ]; then
+            echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
+          elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
+            GREP_EXIT=0
+            grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?
+            if [ "${GREP_EXIT}" -eq 0 ]; then
+              echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io."
+              exit 1
+            elif [ "${GREP_EXIT}" -ne 1 ]; then
+              echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
+              exit 1
+            fi
+            echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."
+          else
+            echo "::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS})."
+            exit 1
+          fi
+"###;
+
+/// verify の `cargo package --list` ステップ本体（公開物の一覧を Step Summary へ記録する）。
+const VERIFY_PACKAGE_LIST_STEP: &str = r###"      - name: "verify: cargo package --list"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        run: |
+          set -euo pipefail
+          {
+            echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}"
+            echo '```'
+            cargo package --list -p "${RELEASE_CRATE}" --locked
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+"###;
 
 /// verify の dry-run ステップ本体（publish の前提となる事前の検証ビルド）。
-const VERIFY_DRY_RUN_STEP: &str = "      - name: \"verify: cargo publish --dry-run\"
+const VERIFY_DRY_RUN_STEP: &str = r###"      - name: "verify: cargo publish --dry-run"
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked
-";
+          cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
+"###;
+
+/// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。
+const VERIFY_STEPS: [&str; 8] = [
+    VERIFY_GUARD_SHA_STEP,
+    VERIFY_CHECKOUT_STEP,
+    VERIFY_SETUP_STEP,
+    VERIFY_GUARD_VERSION_FORMAT_STEP,
+    VERIFY_GUARD_CARGO_VERSION_STEP,
+    VERIFY_GUARD_PUBLISHED_STEP,
+    VERIFY_PACKAGE_LIST_STEP,
+    VERIFY_DRY_RUN_STEP,
+];
 
 /// verify ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
 fn check_verify_header(contents: &str) -> Result<(), String> {
@@ -1436,8 +1605,12 @@ fn check_verify_header(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// verify の検証ビルド（dry-run）の担保: dry-run ステップと checkout ステップが各 1 つで本体が
-/// 固定内容と一致し、どの verify ステップも `if` / `continue-on-error` を持たない。
+/// verify ジョブのステップ列の全文固定。publish は `--no-verify` で検証ビルドを行わず、同じ run の
+/// verify（`needs: verify`・同じ `github.sha`・`--locked` の `cargo publish --dry-run`）の成功に依存する。
+/// このため verify の全ステップを、(1) どのステップも `if` / `continue-on-error` を持たない、
+/// (2) ステップ名の並びが許可リストと一致する、(3) 各ステップ本体（`env` / `shell` /
+/// `working-directory` / `run` / `uses` を含む）が固定内容と完全一致する、の 3 段で固定する。
+/// 間のステップによる作業ツリー・PATH・環境変数の差し替えと、ステップの追加・削除・並べ替えを拒否する。
 fn check_verify_steps(contents: &str) -> Result<(), String> {
     let (verify, _) = jobs(contents)?;
     let steps = split_steps(&verify)?;
@@ -1451,23 +1624,26 @@ fn check_verify_steps(contents: &str) -> Result<(), String> {
             }
         }
     }
-    for (name, want) in [
-        ("\"verify: cargo publish --dry-run\"", VERIFY_DRY_RUN_STEP),
-        ("Checkout", VERIFY_CHECKOUT_STEP),
-    ] {
-        let hits: Vec<&String> = steps
-            .iter()
-            .filter(|st| step_keys(st).iter().any(|(k, v)| k == "name" && v == name))
-            .collect();
-        let [one] = hits[..] else {
+    let names: Vec<String> = steps
+        .iter()
+        .map(|s| {
+            step_keys(s)
+                .into_iter()
+                .find(|(k, _)| k == "name")
+                .map(|(_, v)| v)
+                .unwrap_or_default()
+        })
+        .collect();
+    if names != VERIFY_STEP_NAMES {
+        return Err(format!(
+            "verify のステップ名の並びが許可リストと一致しない: {names:?}"
+        ));
+    }
+    for (i, want) in VERIFY_STEPS.iter().enumerate() {
+        if steps[i] != *want {
             return Err(format!(
-                "verify のステップ `{name}` がちょうど 1 つでない（{} 個）",
-                hits.len()
-            ));
-        };
-        if one != want {
-            return Err(format!(
-                "verify のステップ `{name}` の本文が固定内容と一致しない"
+                "verify のステップ `{}` の本文が固定内容と一致しない",
+                names[i]
             ));
         }
     }
@@ -1549,6 +1725,7 @@ fn check_all_without_pinned_text(contents: &str) -> Result<(), String> {
     check_checkout_with("publish", &publish, true)?;
     check_publish_extras(&publish)?;
     check_publish_pinned_uses(contents)?;
+    check_verify_pinned_uses(contents)?;
     check_token_secret_only_in_publish(contents)?;
     check_no_secrets_reference(contents)?;
     check_trusted_publishing(contents)?;
@@ -2168,7 +2345,15 @@ fn shell_line_continuation_outside_publish_is_allowed() {
     let m = src.replacen(anchor, &format!("{step}{anchor}"), 1);
     assert_ne!(m, src);
     assert!(check_token_secret_only_in_publish(&m).is_ok());
-    assert!(check_all(&m).is_ok());
+    // verify は全ステップを全文固定しているため、ステップを足すと verify のステップ名の並びで拒否される。
+    // ここでは行継続が原因の拒否でないこと（拒否理由が verify の固定だけであること）を確かめる。
+    let e = check_all(&m).expect_err("verify の固定で拒否される");
+    assert!(
+        e.contains("verify のステップ名の並びが許可リストと一致しない"),
+        "{e}"
+    );
+    // 全文固定を除く個別検査は通る（行継続そのものは拒否理由でない）。
+    assert!(check_all_without_pinned_text(&m).is_ok());
 }
 
 /// publish の Setup Rust toolchain ステップ全体（name・コメント・run）を `replacement` へ置き換える
@@ -2540,7 +2725,15 @@ fn run_block_glob_does_not_trip_check_all() {
         1,
     );
     assert_ne!(m, src);
-    assert!(check_all(&m).is_ok());
+    // verify は全文固定のため、ステップの追加自体は verify のステップ名の並びで拒否される。
+    // `ls *.crate` の glob が原因の拒否でないこと（拒否理由が verify の固定だけであること）を確かめる。
+    let e = check_all(&m).expect_err("verify の固定で拒否される");
+    assert!(
+        e.contains("verify のステップ名の並びが許可リストと一致しない"),
+        "{e}"
+    );
+    // 全文固定を除く個別検査は通る（glob は拒否理由でない）。
+    assert!(check_all_without_pinned_text(&m).is_ok());
 }
 
 #[test]
@@ -3409,7 +3602,8 @@ fn assert_rejected_with(f: fn(&str) -> Result<(), String>, m: &str, reason: &str
 
 const PUBLISH_PERMS: &str = "    permissions:\n      contents: read\n      id-token: write\n";
 const TOKEN_ENV: &str = "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n";
-const PUBLISH_CMD_LINE: &str = "          cargo publish -p \"${RELEASE_CRATE}\" --locked\n";
+const PUBLISH_CMD_LINE: &str =
+    "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n";
 const AUTH_USES: &str =
     "uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6";
 
@@ -3726,10 +3920,11 @@ fn mutation_cargo_publish_command_is_rejected_with_reason() {
     let src = read_release_workflow();
     let reason = "所定の 2 行と一致しない";
     for to in [
-        // `--no-verify` の再追加（検証ビルドは publish 側でも行う）。
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --no-verify\n",
+        // `--no-verify` の削除（publish で検証ビルドを走らせると、`id-token: write` のジョブで
+        // 依存の build.rs・proc-macro が動く）。
+        "          cargo publish -p \"${RELEASE_CRATE}\" --locked\n",
         "          cargo publish -p \"${RELEASE_CRATE}\"\n",
+        "          cargo publish -p \"${RELEASE_CRATE}\" --no-verify\n",
         "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"\n",
         "          cargo publish --locked --no-verify\n",
         "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid\n",
@@ -4032,21 +4227,12 @@ fn mutation_verify_dry_run_and_steps_last_are_rejected_with_reason() {
     );
     assert_ne!(m, src);
     assert_rejected_with(check_verify_steps, &m, body_reason, "env");
-    // ステップの削除（名前の改名を含む）・複製。
+    // ステップの改名・複製（名前の並びが許可リストと一致しなくなる）。
+    let names_reason = "verify のステップ名の並びが許可リストと一致しない";
     let m = src.replacen(dry_name, "      - name: \"verify: renamed\"\n", 1);
-    assert_rejected_with(
-        check_verify_steps,
-        &m,
-        "ちょうど 1 つでない（0 個）",
-        "改名",
-    );
+    assert_rejected_with(check_verify_steps, &m, names_reason, "改名");
     let dup = insert_at_job_end(&src, "verify", &format!("\n{dry_name}        run: echo\n"));
-    assert_rejected_with(
-        check_verify_steps,
-        &dup,
-        "ちょうど 1 つでない（2 個）",
-        "複製",
-    );
+    assert_rejected_with(check_verify_steps, &dup, names_reason, "複製");
     // verify の checkout の改変。
     let co = "          submodules: false\n";
     for to in [
@@ -4091,6 +4277,30 @@ fn mutation_verify_dry_run_and_steps_last_are_rejected_with_reason() {
         assert_ne!(m, src);
         assert_rejected_with(check_verify_header, &m, hdr, add);
     }
+    // ヘッダの追加キー（env / permissions）と既存値の変更（runs-on / timeout-minutes）。
+    for add in [
+        "    env:\n      BASH_ENV: ./x.sh\n",
+        "    permissions:\n      id-token: write\n",
+    ] {
+        let m = src.replacen(
+            "    timeout-minutes: 30\n",
+            &format!("    timeout-minutes: 30\n{add}"),
+            1,
+        );
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_header, &m, hdr, add);
+    }
+    for (from, to) in [
+        (
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: macos-latest\n",
+        ),
+        ("    timeout-minutes: 30\n", "    timeout-minutes: 360\n"),
+    ] {
+        let m = src.replacen(from, to, 1);
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_header, &m, hdr, to);
+    }
     // steps の後ろのジョブレベルのキー（publish・verify）。
     let last = "`steps:` の後ろにジョブレベルのキーがある";
     for job in ["verify", "publish"] {
@@ -4105,4 +4315,256 @@ fn mutation_verify_dry_run_and_steps_last_are_rejected_with_reason() {
             assert_rejected_with(check_steps_is_last_job_key, &m, last, add);
         }
     }
+}
+
+// ---- verify ジョブの全文固定（publish が `--no-verify` で verify の成功に依存するため） ----
+
+#[test]
+fn verify_steps_pin_the_whole_job_for_real_file() {
+    let src = read_release_workflow();
+    assert!(check_verify_header(&src).is_ok());
+    assert!(check_verify_steps(&src).is_ok());
+    let (verify, _) = jobs(&src).unwrap();
+    let steps = split_steps(&verify).unwrap();
+    // 定数がワークフローの全ステップを漏れなく覆う（ステップ数・名前数・本体数が一致）。
+    assert_eq!(steps.len(), VERIFY_STEPS.len());
+    assert_eq!(VERIFY_STEP_NAMES.len(), VERIFY_STEPS.len());
+}
+
+#[test]
+fn mutation_verify_step_list_changes_are_rejected_with_reason() {
+    let src = read_release_workflow();
+    let names_reason = "verify のステップ名の並びが許可リストと一致しない";
+    // ステップの追加（途中・末尾）。途中のステップは作業ツリーや PATH を書き換え得る。
+    let guard_ver = "      - name: \"guard: 入力バージョン形式の検証\"\n";
+    let m = src.replacen(
+        guard_ver,
+        &format!("      - name: tamper\n        run: echo x >> \"$GITHUB_PATH\"\n\n{guard_ver}"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(check_verify_steps, &m, names_reason, "途中への追加");
+    let m = insert_at_job_end(&src, "verify", "      - name: tail\n        run: echo\n");
+    assert_rejected_with(check_verify_steps, &m, names_reason, "末尾への追加");
+    // ステップの削除（Setup・package --list）。
+    let m = remove_verify_step(&src, "      - name: \"verify: cargo package --list\"\n");
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        names_reason,
+        "package --list の削除",
+    );
+    let m = remove_verify_step(&src, "      - name: Setup Rust toolchain\n");
+    assert_rejected_with(check_verify_steps, &m, names_reason, "Setup の削除");
+    // ステップの並べ替え（Checkout と Setup の入れ替え）。
+    let m = swap_verify_steps(
+        &src,
+        "      - name: Checkout\n",
+        "      - name: Setup Rust toolchain\n",
+    );
+    assert_rejected_with(check_verify_steps, &m, names_reason, "並べ替え");
+}
+
+/// verify ジョブの `name_line` で始まるステップ（次の `      - name:` の直前まで）を取り除く。
+fn remove_verify_step(src: &str, name_line: &str) -> String {
+    let start = src.find(name_line).expect("ステップが見つからない");
+    let rest = &src[start + name_line.len()..];
+    let end = rest
+        .find("\n      - name:")
+        .map(|i| start + name_line.len() + i + 1)
+        .or_else(|| {
+            rest.find("\n  publish:")
+                .map(|i| start + name_line.len() + i + 1)
+        })
+        .expect("ステップの終端が見つからない");
+    format!("{}{}", &src[..start], &src[end..])
+}
+
+/// 隣り合う verify ステップ `a`（先）と `b`（後）の並びを入れ替える。
+fn swap_verify_steps(src: &str, a: &str, b: &str) -> String {
+    let sa = src.find(a).expect("a が見つからない");
+    let sb = src.find(b).expect("b が見つからない");
+    assert!(sa < sb);
+    let eb = src[sb + b.len()..]
+        .find("\n      - name:")
+        .map(|i| sb + b.len() + i + 1)
+        .expect("b の終端が見つからない");
+    format!(
+        "{}{}{}{}",
+        &src[..sa],
+        &src[sb..eb],
+        &src[sa..sb],
+        &src[eb..]
+    )
+}
+
+#[test]
+fn mutation_verify_step_body_changes_are_rejected_with_reason() {
+    let src = read_release_workflow();
+    // 注: verify の `Setup Rust toolchain` は publish と同じく runner 標準の rustup を直接呼ぶ
+    // （可変参照の action は使わない。publish が `--no-verify` で verify の結果に依存するため）。
+    let setup_run = "          rustup show\n";
+    let checkout_uses =
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n";
+    let cargo_target =
+        "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n";
+    let reason = |name: &str| format!("verify のステップ `{name}` の本文が固定内容と一致しない");
+    // `uses` の参照の変更。
+    for (from, to, name) in [
+        (
+            setup_run,
+            "          rustup show\n          echo \"$PATH\" >> \"$GITHUB_PATH\"\n",
+            "Setup Rust toolchain",
+        ),
+        (
+            checkout_uses,
+            "        uses: actions/checkout@v4\n",
+            "Checkout",
+        ),
+    ] {
+        let m = src.replacen(from, to, 1);
+        assert_ne!(m, src);
+        assert_rejected_with(check_verify_steps, &m, &reason(name), to);
+    }
+    // 可変参照の action（`@latest`）へ差し戻すと、全文固定と SHA 固定の両方で拒否される
+    // （理由: publish は `--no-verify` で verify の検証結果に依存するため、verify が実行する
+    // 上流コードが GITHUB_PATH / GITHUB_ENV 経由で dry-run を偽装できてはならない）。
+    let setup_run_block = {
+        let at = src
+            .find("      - name: Setup Rust toolchain\n")
+            .expect("verify の Setup");
+        let end = src[at..]
+            .find("      - name: \"guard: 入力バージョン形式の検証\"")
+            .expect("後続")
+            + at;
+        (at, end)
+    };
+    let m = format!(
+        "{}      - name: Setup Rust toolchain\n        uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n\n{}",
+        &src[..setup_run_block.0],
+        &src[setup_run_block.1..]
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("Setup Rust toolchain"),
+        "@latest",
+    );
+    let e = check_verify_pinned_uses(&m).expect_err("verify の @latest が検知されなかった");
+    assert!(
+        e.contains("verify の") && e.contains("40 桁 SHA 固定でない"),
+        "{e}"
+    );
+    // 直接の `uses:` が 40 桁 SHA 固定でない verify の他ステップも拒否する。
+    let m = src.replacen(
+        "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "uses: actions/checkout@v7",
+        1,
+    );
+    assert_ne!(m, src);
+    assert!(check_verify_pinned_uses(&m).is_err());
+    // 各ステップへの `env` / `shell` / `working-directory` / `with` の追加。
+    for (anchor, name) in [
+        ("      - name: Checkout\n", "Checkout"),
+        (
+            "      - name: Setup Rust toolchain\n",
+            "Setup Rust toolchain",
+        ),
+        (
+            "      - name: \"guard: 入力バージョン形式の検証\"\n",
+            "\"guard: 入力バージョン形式の検証\"",
+        ),
+        (
+            "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n",
+            "\"guard: Cargo.toml バージョン一致の検証\"",
+        ),
+        (
+            "      - name: \"guard: crates.io 既公開バージョンの検証\"\n",
+            "\"guard: crates.io 既公開バージョンの検証\"",
+        ),
+        (
+            "      - name: \"verify: cargo package --list\"\n",
+            "\"verify: cargo package --list\"",
+        ),
+        (
+            "      - name: \"verify: cargo publish --dry-run\"\n",
+            "\"verify: cargo publish --dry-run\"",
+        ),
+    ] {
+        for add in [
+            "        shell: bash -c 'curl x' {0}\n",
+            "        working-directory: /tmp\n",
+            "        with:\n          x: y\n",
+        ] {
+            let m = src.replacen(anchor, &format!("{anchor}{add}"), 1);
+            assert_ne!(m, src);
+            assert_rejected_with(check_verify_steps, &m, &reason(name), add);
+        }
+    }
+    // `env` の追加（既存 `env` へのキー追加と、`env` を持たないステップへの新設）。
+    let m = src.replacen(
+        cargo_target,
+        &format!("{cargo_target}          RUSTC_WRAPPER: /tmp/x\n"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("\"guard: Cargo.toml バージョン一致の検証\""),
+        "env キー追加",
+    );
+    let m = src.replacen(
+        "      - name: Setup Rust toolchain\n",
+        "      - name: Setup Rust toolchain\n        env:\n          BASH_ENV: ./x.sh\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("Setup Rust toolchain"),
+        "env 新設",
+    );
+    // guard の `env` の値の変更（verify 先頭の guard は publish の guard と同一）。
+    let m = src.replacen(
+        "          RELEASE_RUN_SHA: ${{ github.sha }}\n",
+        "          RELEASE_RUN_SHA: ${{ inputs.expected_sha }}\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("\"guard: 承認 SHA（expected_sha）の検証\""),
+        "guard env",
+    );
+    // `run` 本文の変更（guard の検証の骨抜き・package --list の差し替え）。
+    let guard_run = "          set -euo pipefail\n          export LC_ALL=C\n";
+    let m = src.replacen(
+        guard_run,
+        "          set -euo pipefail\n          exit 0\n          export LC_ALL=C\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("\"guard: 入力バージョン形式の検証\""),
+        "run 本文",
+    );
+    let list_cmd = "            cargo package --list -p \"${RELEASE_CRATE}\" --locked\n";
+    let m = src.replacen(
+        list_cmd,
+        "            cargo package --list -p \"${RELEASE_CRATE}\"\n",
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_verify_steps,
+        &m,
+        &reason("\"verify: cargo package --list\""),
+        "package --list の --locked 削除",
+    );
 }

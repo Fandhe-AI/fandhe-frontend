@@ -1,7 +1,8 @@
 //! release.yml の `publish: cargo publish` が読む Cargo / rustup の設定を固定する契約テスト。
 //!
 //! 目的: トークン（`CARGO_REGISTRY_TOKEN`）と OIDC 権限（`id-token: write`）を持つ `cargo publish`
-//! の実行環境を、信頼済みの値に限定する。検証ビルドは publish 側でも行うため、チェックアウトした
+//! の実行環境を、信頼済みの値に限定する。`cargo publish --no-verify` でも Cargo 自体はこれらの設定
+//! （credential-provider・registries・source など）を読むため、チェックアウトした
 //! リポジトリの設定（`rustc-wrapper`・`runner`・`[source]`・`[registries]`・`[env]`・
 //! `credential-provider`、rustup の `path` 指定のツールチェーン等）がそのまま外部プロセスの
 //! 実行や認証情報の送出先の差し替えに使えてしまう。
@@ -10,8 +11,8 @@
 //! `.cargo/` を読む（サブディレクトリの `.cargo/` は読まれない）。したがって固定の対象は
 //! リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` で、レガシーの
 //! `.cargo/config`・`rust-toolchain`（拡張子なし）は存在しないことを確かめる。
-//! ただしパッケージ化された公開クレートは `cargo publish` の検証ビルドで `target/package/<crate>-<ver>/`
-//! 以下で動くため、`crates/<x>/` 配下に置かれた `rust-toolchain`・`rust-toolchain.toml`・`.cargo/`
+//! ただしパッケージ化された公開クレートは verify ジョブの `cargo publish --dry-run` の検証ビルドで
+//! `target/package/<crate>-<ver>/` 以下で動くため、`crates/<x>/` 配下に置かれた `rust-toolchain`・`rust-toolchain.toml`・`.cargo/`
 //! は rustup / cargo に読まれ得る。パッケージ内の設定も対象外にできないので、`crates/` 配下に
 //! これらが 1 つも存在しないことを併せて検査する（`target/` は走査しない）。
 //! 変更が必要なときは、本テストの期待値を同じ PR で見直す（内容の固定は意図的な摩擦）。
@@ -157,6 +158,10 @@ fn collect_paths(dir: &Path, rel: &str, out: &mut Vec<String>) {
     }
 }
 
+/// 注: publish ジョブは `--no-verify` でパッケージを展開・ビルドしないため、この検査が実際に
+/// 守るのは現在 verify ジョブの `cargo publish --dry-run`（検証ビルド）だけで、publish に対しては
+/// 多層防御として残している。
+///
 /// パッケージ内に置かれた toolchain / cargo 設定（`rust-toolchain`・`rust-toolchain.toml`・
 /// `.cargo` ディレクトリ）が 1 つでもあれば理由付きで拒否する純関数。
 fn check_no_package_local_config(paths: &[String]) -> Result<(), String> {

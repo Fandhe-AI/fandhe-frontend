@@ -208,15 +208,21 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust toolchain
-        # ubuntu-latest はジョブごとに初期化される使い捨て VM のため cargo の
-        # 毎ジョブ導入が主経路になる（イシュー #1233、deps-check.yml と同様の
-        # 読み替え）。Fandhe-AI/actions/rust-toolchain-setup は `@latest`
-        # （可変タグ。方針は #1360 と AGENTS.md「Fandhe-AI/actions の参照方式」。
-        # イシュー #1273 で dtolnay/rust-toolchain から置換）で参照する。
-        # verify ジョブは crates.io の公開トークンを受け取らないため許容する。
-        # ツールチェーンはリポジトリ直下の rust-toolchain.toml
-        # （channel = "stable"）を単一真実源として rustup show で同期する。
-        uses: Fandhe-AI/actions/rust-toolchain-setup@latest
+        # publish ジョブは `--no-verify` で検証ビルドを行わず、本ジョブの検証結果
+        # （`cargo publish --dry-run`）に依存する。可変参照（タグ・ブランチ指定）の action を
+        # 実行すると GITHUB_PATH / GITHUB_ENV 経由で後続の cargo を差し替えられ、
+        # dry-run を偽装できるため、本ジョブでも共通 action を使わず runner 標準の
+        # rustup を直接呼ぶ（publish ジョブと同じ方式。イシュー #3925 の方式を
+        # verify へ広げる。契約テストは workflow_release_expected_sha_contract.rs）。
+        # rust-toolchain.toml を単一真実源として rustup show で同期する。
+        # rustup が無い runner はネットワーク導入せず fail-closed で止める。
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the verify job."
+            exit 1
+          fi
+          rustup show
 
       - name: "guard: 入力バージョン形式の検証"
         # `X.Y.Z` に任意の `-`・`+` 部を付けた単一行の形式（厳密な SemVer ではなく
@@ -381,8 +387,11 @@ jobs:
       id-token: write
     env:
       RELEASE_CRATE: ${{ inputs.crate }}
-      # イシュー #1192: verify ジョブと同じ理由で `cargo publish`（実公開時も
-      # ローカルの検証ビルドを実行する）を専用 CARGO_TARGET_DIR で隔離する。
+      # イシュー #1192: verify ジョブと同じ理由で、`cargo publish` の
+      # CARGO_TARGET_DIR を専用ディレクトリへ隔離する（検証ビルドは verify が担い、
+      # 本ジョブは `--no-verify`）。`--no-verify` では検証ビルド（packaged コピーの
+      # 展開・ビルド）自体を行わないため現在は効果が薄いが、隔離は多層防御として残す
+      # （値は変えない）。
       # 詳細は verify ジョブの env コメント参照。`runner` コンテキストは
       # ジョブレベル env では未対応のため、cargo を実行する
       # 「publish: cargo publish」ステップ側の env（ステップレベル）で
@@ -427,7 +436,7 @@ jobs:
 
       - name: Setup Rust toolchain
         # CARGO_REGISTRY_TOKEN を受け取る publish ジョブでは、可変参照
-        # （`@latest`）のコードを同一ジョブで実行しない。そのような action は
+        # （タグ・ブランチ指定）のコードを同一ジョブで実行しない。そのような action は
         # GITHUB_PATH / GITHUB_ENV 経由で後続の cargo を差し替えられるため、
         # 共通 action を使わず runner 標準の rustup を直接呼ぶ（イシュー #3925。
         # 契約テストは workflow_release_expected_sha_contract.rs）。
@@ -455,10 +464,12 @@ jobs:
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        # 検証ビルドは verify の成功だけに依存せず、publish 側でも行う。依存の
-        # build.rs / proc-macro はトークンと OIDC を要求できる環境で動く（main の
-        # 長期トークンと同程度の露出で、限界として認める）。Cargo の設定
-        # （.cargo/config.toml・rust-toolchain.toml）は契約テストで内容を固定している。
+        # 検証ビルドは行わない（`--no-verify`）。検証ビルドは同じ run の verify ジョブ
+        # （本ジョブが依存する・同じ github.sha・--locked の `cargo publish --dry-run`）が
+        # 行い、verify ジョブはヘッダと全ステップを契約テストで全文固定している。
+        # id-token: write を持つ本ジョブでは、リポジトリと依存のコード（build.rs・
+        # proc-macro）を実行しない。Cargo 自体が読む `.cargo/config.toml`・
+        # `rust-toolchain.toml` は契約テストで固定している。
         run: |
           set -euo pipefail
-          cargo publish -p "${RELEASE_CRATE}" --locked
+          cargo publish -p "${RELEASE_CRATE}" --locked --no-verify
