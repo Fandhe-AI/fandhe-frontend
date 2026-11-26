@@ -155,7 +155,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 13] = [
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
     // publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then"###,
+    r###"if ! published_cksum="$(jq -rs --arg v "${RELEASE_VERSION}" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end' "${INDEX_BODY_FILE}")"; then"###,
 ];
 
 /// 検証ステップの先頭部（`- name:` から `run: |` まで。コメント込み）。

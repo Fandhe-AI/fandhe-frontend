@@ -12,6 +12,10 @@
 # 版が index に現れないまま再試行の上限（15 回・20 秒間隔）に達したら、公開結果は未確認である旨の固定文で失敗する。
 # sparse index の URL の計算は verify の既公開検証（release-verify.sh の published）と同一で、契約テストが
 # 同一性を確かめる。
+# 事後照合の jq は `-s` で全行を配列にし、対象版のレコードを数える（codex round 16 の P1）。コマンド置換は末尾の
+# 改行を落とすため、行ごとの出力では「先頭が期待値・末尾が空文字列」の重複が期待値だけに見える。0 件は空（再試行）、
+# ちょうど 1 件で cksum が 64 桁の小文字 16 進なら値、それ以外は `invalid` を出し、下の形式検査が固定文で失敗させる。
+# regex の `test` は oniguruma 無しの jq に依存するため使わない。
 #
 # 前提: 作業ディレクトリはリポジトリルート。入力は step の env（RELEASE_CRATE・RELEASE_VERSION・
 # EXPECTED_CRATE_SHA256・CARGO_REGISTRY_TOKEN・CARGO_TARGET_DIR）。承認 SHA の checkout の一部で、
@@ -61,7 +65,7 @@ published_cksum=""
 attempt=1
 while [ "${attempt}" -le 15 ]; do
   if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o "${INDEX_BODY_FILE}" "${URL}"; then
-    if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then
+    if ! published_cksum="$(jq -rs --arg v "${RELEASE_VERSION}" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end' "${INDEX_BODY_FILE}")"; then
       published_cksum=""
     fi
     if [ -n "${published_cksum}" ]; then

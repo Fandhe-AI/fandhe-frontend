@@ -1799,7 +1799,7 @@ const PUBLISH_STEP: &str = r###"      - name: "publish: cargo publish と公開�
           attempt=1
           while [ "${attempt}" -le 15 ]; do
             if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o "${INDEX_BODY_FILE}" "${URL}"; then
-              if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then
+              if ! published_cksum="$(jq -rs --arg v "${RELEASE_VERSION}" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end' "${INDEX_BODY_FILE}")"; then
                 published_cksum=""
               fi
               if [ -n "${published_cksum}" ]; then
@@ -2949,7 +2949,7 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
             "attempt=1",
             "while [ \"${attempt}\" -le 15 ]; do",
             "if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o \"${INDEX_BODY_FILE}\" \"${URL}\"; then",
-            "if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then",
+            "if ! published_cksum=\"$(jq -rs --arg v \"${RELEASE_VERSION}\" '[.[] | select(.vers == $v)] | if length == 0 then \"\" elif length == 1 and (.[0].cksum | type) == \"string\" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else \"invalid\" end' \"${INDEX_BODY_FILE}\")\"; then",
             "if [ -n \"${published_cksum}\" ]; then",
             "break",
             "sleep 20 || true",
@@ -3079,7 +3079,7 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
         }
     }
     // 版は `unset` より後ろの jq の引数としてだけ使う（ログ行・::error:: 行へ出さない）。
-    let jq_line = "if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then";
+    let jq_line = "if ! published_cksum=\"$(jq -rs --arg v \"${RELEASE_VERSION}\" '[.[] | select(.vers == $v)] | if length == 0 then \"\" elif length == 1 and (.[0].cksum | type) == \"string\" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else \"invalid\" end' \"${INDEX_BODY_FILE}\")\"; then";
     let version_uses: Vec<(usize, &str)> = lines
         .iter()
         .copied()
@@ -8126,8 +8126,18 @@ fn mutation_disabling_published_digest_comparison_is_rejected() {
         ),
         // 別の版の cksum を取る。
         (
-            "'select(.vers == $v) | .cksum'",
-            "'select(.vers != $v) | .cksum'",
+            "'[.[] | select(.vers == $v)]",
+            "'[.[] | select(.vers != $v)]",
+        ),
+        // 重複レコードを許す（codex round 16 の P1）。
+        (
+            "elif length == 1 and",
+            "elif length >= 1 and",
+        ),
+        // cksum の桁数の検査を外す。
+        (
+            "(.[0].cksum | length) == 64 and ",
+            "",
         ),
         // 期待値の形式確認を外す。
         (
@@ -9135,6 +9145,13 @@ const INDEX_MATCH: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.2\"
 /// 対象版の行を持つが cksum が期待値と違う本文。
 #[cfg(unix)]
 const INDEX_MISMATCH: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"features\":{},\"yanked\":false}\n";
+/// 対象版の行が 2 件で、先頭は期待値と一致し、末尾の cksum が空文字列の本文（codex round 16 の P1。コマンド置換が
+/// 末尾の改行を落とすと、期待値だけが残って成功してしまう形）。
+#[cfg(unix)]
+const INDEX_DUPLICATE_LAST_EMPTY: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"features\":{},\"yanked\":false}\n{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"\",\"features\":{},\"yanked\":false}\n";
+/// 対象版の行が 2 件で、どちらも cksum が期待値と一致する本文（重複は値が同じでも受け付けない）。
+#[cfg(unix)]
+const INDEX_DUPLICATE_BOTH_MATCH: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"features\":{},\"yanked\":false}\n{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"features\":{},\"yanked\":false}\n";
 /// 別の版の行だけを持つ本文（対象版が index にまだ無い）。
 #[cfg(unix)]
 const INDEX_WITHOUT_VERSION: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.2\",\"deps\":[],\"cksum\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"features\":{},\"yanked\":false}\n";
@@ -9147,13 +9164,15 @@ const RC_ZERO_UNCONFIRMED: &str = "::error::cargo publish exited with status 0, 
 const PUBLISHED_BUT_FAILED: &str =
     "::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum.";
 #[cfg(unix)]
+const INVALID_CKSUM: &str = "::error::the crates.io sparse index does not have exactly one 64-character lowercase hexadecimal cksum for this version.";
+#[cfg(unix)]
 const MISMATCH: &str = "::error::published package digest mismatch:";
 
 /// 実行テストのケース一覧（課題の (a)〜(d) と、不一致の 2 件と、`cargo publish` が上限に達した (e) の 4 件）。
 /// (d)（curl を呼ぶ時点でトークンが未設定）は全ケース共通で、偽 `curl` と `jq` のラッパーが検査する。
 /// (e) は末尾に置く（添字で参照するケースと、変異テストが最初に外れるケース名の前提を変えない）。
 #[cfg(unix)]
-const PUBLISH_CASES: [PublishCase; 11] = [
+const PUBLISH_CASES: [PublishCase; 13] = [
     // (a) `cargo publish` は非 0 だが、index には照合済みの cksum で公開されている。
     PublishCase {
         name: "(a) cargo 非 0・index に一致する cksum",
@@ -9304,6 +9323,31 @@ const PUBLISH_CASES: [PublishCase; 11] = [
         curl_calls: 15,
         sleeps: 14,
     },
+    // 対象版のレコードが 2 件ある（codex round 16 の P1）。先頭が期待値で末尾の cksum が空文字列でも、jq 側で件数を
+    // 数えるため期待値だけが残って成功することはなく、形式検査の固定文で失敗する。
+    PublishCase {
+        name: "重複レコード・先頭が期待値・末尾が空文字列",
+        cargo_exit: 0,
+        timeout_exit: None,
+        index: Some(INDEX_DUPLICATE_LAST_EMPTY),
+        want_exit: 1,
+        want: &[INVALID_CKSUM],
+        deny: &["release-published-cksum=", "unconfirmed", MISMATCH],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // 重複レコードは、どちらも期待値と一致していても受け付けない。
+    PublishCase {
+        name: "重複レコード・両方とも期待値",
+        cargo_exit: 0,
+        timeout_exit: None,
+        index: Some(INDEX_DUPLICATE_BOTH_MATCH),
+        want_exit: 1,
+        want: &[INVALID_CKSUM],
+        deny: &["release-published-cksum=", "unconfirmed", MISMATCH],
+        curl_calls: 1,
+        sleeps: 0,
+    },
 ];
 
 /// `path` の各行（無ければ空）。偽コマンドの呼び出し記録を読む。
@@ -9374,11 +9418,12 @@ fn run_publish_case_once(script: &str, case: &PublishCase) -> (String, Result<()
 /// 事後照合が jq へ渡すフィルタ（release.yml の公開と事後照合のステップの jq の行と同じ。行そのものは
 /// `check_published_digest` が固定する）。
 #[cfg(unix)]
-const POSTCHECK_JQ_FILTER: &str = "select(.vers == $v) | .cksum";
+const POSTCHECK_JQ_FILTER: &str = "[.[] | select(.vers == $v)] | if length == 0 then \"\" elif length == 1 and (.[0].cksum | type) == \"string\" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else \"invalid\" end";
 
-/// 偽 jq の本文（`bash` は shebang に使う bash の絶対パス）。`-r --arg v <版> <POSTCHECK_JQ_FILTER> <ファイル>` の
-/// 形だけを受け付け（それ以外は終了コード 99。フィルタが変わったら偽物も見直す）、ファイルの各行（sparse index の
-/// 1 行 1 JSON）から `"vers"` が版と一致する行の `"cksum"` の値を、無ければ `null` を出力する（jq の `-r` と同じ）。
+/// 偽 jq の本文（`bash` は shebang に使う bash の絶対パス）。`-rs --arg v <版> <POSTCHECK_JQ_FILTER> <ファイル>` の
+/// 形だけを受け付け（それ以外は終了コード 99。フィルタが変わったら偽物も見直す）、ファイル全体を NDJSON として読み、
+/// `"vers"` が版と一致するレコードを数える（codex round 16 の P1）。0 件は空行、ちょうど 1 件で `"cksum"` が
+/// 64 桁の小文字 16 進の文字列ならその値、それ以外（2 件以上・cksum の欠落・型や形式の不正）は `invalid` を出力する。
 /// `{` で始まり `}` で終わらない行は解析の失敗として終了コード 5 で終わる（jq と同じ）。トークンが env に
 /// 見えたら印を出して 97 で終わる（`unset` の欠落・位置の誤りの検知）。
 #[cfg(unix)]
@@ -9386,13 +9431,15 @@ fn fake_jq_script(bash: &str) -> String {
     format!(
         r#"#!{bash}
 if [ -n "${{CARGO_REGISTRY_TOKEN+x}}" ]; then echo {TOOL_SAW_TOKEN}:jq >&2; exit 97; fi
-if [ "$#" -ne 6 ] || [ "$1" != "-r" ] || [ "$2" != "--arg" ] || [ "$3" != "v" ] || [ "$5" != '{POSTCHECK_JQ_FILTER}' ]; then
+if [ "$#" -ne 6 ] || [ "$1" != "-rs" ] || [ "$2" != "--arg" ] || [ "$3" != "v" ] || [ "$5" != '{POSTCHECK_JQ_FILTER}' ]; then
   echo "FAKE_JQ_UNEXPECTED_ARGUMENTS: $*" >&2
   exit 99
 fi
 want="$4"
 vers_re='"vers":"([^"]*)"'
-cksum_re='"cksum":"([^"]*)"'
+cksum_str_re='"cksum":"([^"]*)"'
+count=0
+last_line=""
 while IFS= read -r line || [ -n "${{line}}" ]; do
   if [ -z "${{line}}" ]; then continue; fi
   if [[ "${{line}}" != "{{"*"}}" ]]; then
@@ -9400,13 +9447,17 @@ while IFS= read -r line || [ -n "${{line}}" ]; do
     exit 5
   fi
   if [[ "${{line}}" =~ ${{vers_re}} ]] && [ "${{BASH_REMATCH[1]}}" = "${{want}}" ]; then
-    if [[ "${{line}}" =~ ${{cksum_re}} ]]; then
-      printf '%s\n' "${{BASH_REMATCH[1]}}"
-    else
-      printf 'null\n'
-    fi
+    count=$((count + 1))
+    last_line="${{line}}"
   fi
 done < "$6"
+if [ "${{count}}" -eq 0 ]; then
+  printf '\n'
+elif [ "${{count}}" -eq 1 ] && [[ "${{last_line}}" =~ ${{cksum_str_re}} ]] && ck="${{BASH_REMATCH[1]}}" && [[ "${{ck}}" =~ ^[0-9a-f]{{64}}$ ]]; then
+  printf '%s\n' "${{ck}}"
+else
+  printf 'invalid\n'
+fi
 "#
     )
 }
@@ -10285,7 +10336,19 @@ fn fake_jq_matches_real_jq_on_index_fixtures() {
     let without_cksum = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"features\":{},\"yanked\":false}\n";
     let broken =
         format!("{INDEX_WITHOUT_VERSION}{{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\"\n");
-    let cases: [(&str, String); 7] = [
+    // 事後照合の jq は同じ版のレコードを数える（codex round 16 の P1）。1 件で cksum が 64 桁の小文字 16 進のときだけ
+    // 値を返し、0 件は空行、それ以外は `invalid`。
+    let rec = |vers: &str, cksum: &str| {
+        format!(
+            "{{\"name\":\"fandhe-frontend-core\",\"vers\":\"{vers}\",\"deps\":[],\"cksum\":{cksum},\"features\":{{}},\"yanked\":false}}\n"
+        )
+    };
+    let a64 = format!("\"{}\"", "a".repeat(64));
+    let b64 = format!("\"{}\"", "b".repeat(64));
+    let upper = format!("\"{}\"", "A".repeat(64));
+    let short = format!("\"{}\"", "a".repeat(63));
+    let long = format!("\"{}\"", "a".repeat(65));
+    let cases: Vec<(&str, String)> = vec![
         ("一致", INDEX_MATCH.to_string()),
         ("不一致", INDEX_MISMATCH.to_string()),
         ("版が無い", INDEX_WITHOUT_VERSION.to_string()),
@@ -10293,14 +10356,46 @@ fn fake_jq_matches_real_jq_on_index_fixtures() {
         ("同じ版が 2 行", duplicated),
         ("cksum が無い", without_cksum.to_string()),
         ("途中で切れた行", broken),
+        (
+            "重複・両方有効で同じ値",
+            format!("{}{}", rec("1.2.3", &a64), rec("1.2.3", &a64)),
+        ),
+        (
+            "重複・有効と空文字列",
+            format!("{}{}", rec("1.2.3", &a64), rec("1.2.3", "\"\"")),
+        ),
+        (
+            "重複・有効と別の値",
+            format!("{}{}", rec("1.2.3", &a64), rec("1.2.3", &b64)),
+        ),
+        (
+            "重複・空文字列と有効",
+            format!("{}{}", rec("1.2.3", "\"\""), rec("1.2.3", &a64)),
+        ),
+        ("cksum が数値", rec("1.2.3", "123")),
+        ("cksum が null", rec("1.2.3", "null")),
+        ("cksum が大文字の 16 進", rec("1.2.3", &upper)),
+        ("cksum が 63 桁", rec("1.2.3", &short)),
+        ("cksum が 65 桁", rec("1.2.3", &long)),
+        ("cksum が空文字列", rec("1.2.3", "\"\"")),
+        ("他の版だけ（有効な cksum）", rec("1.2.4", &a64)),
+        (
+            "対象版 1 件と他の版が混在",
+            format!(
+                "{}{}{}",
+                rec("1.2.2", &b64),
+                rec("1.2.3", &a64),
+                rec("1.2.4", &b64)
+            ),
+        ),
     ];
-    for (label, body) in cases {
-        let file = root.join(format!("index-{}.json", label.len()));
+    for (idx, (label, body)) in cases.into_iter().enumerate() {
+        let file = root.join(format!("index-{idx}.json"));
         write_new(&file, body.as_bytes());
         // 偽 jq は bash にスクリプトとして読ませる（書いた直後のファイルを exec しないので ETXTBSY が起きない）。
         let run = |mut cmd: std::process::Command, what: &str| {
             let out = cmd
-                .args(["-r", "--arg", "v", "1.2.3", POSTCHECK_JQ_FILTER])
+                .args(["-rs", "--arg", "v", "1.2.3", POSTCHECK_JQ_FILTER])
                 .arg(&file)
                 .env_remove("CARGO_REGISTRY_TOKEN")
                 .output()
@@ -10319,6 +10414,18 @@ fn fake_jq_matches_real_jq_on_index_fixtures() {
             (real_ok, real_out.as_str()),
             "{label}: 偽 jq と実物の jq の結果が違う（左が偽物）"
         );
+        // 重複・形式不正は `invalid`、0 件は空行になる（偽物と実物が一致しても、期待の意味が崩れていないことを固定する）。
+        let want_out = if label.starts_with("重複") || label.starts_with("cksum が") {
+            "invalid\n"
+        } else {
+            ""
+        };
+        if !want_out.is_empty() {
+            assert_eq!(
+                real_out, want_out,
+                "{label}: 実物の jq の出力が `invalid` でない"
+            );
+        }
     }
 }
 
@@ -10436,6 +10543,10 @@ const SCRIPT_HEADERS: [(&str, &str); 5] = [
 # 版が index に現れないまま再試行の上限（15 回・20 秒間隔）に達したら、公開結果は未確認である旨の固定文で失敗する。
 # sparse index の URL の計算は verify の既公開検証（release-verify.sh の published）と同一で、契約テストが
 # 同一性を確かめる。
+# 事後照合の jq は `-s` で全行を配列にし、対象版のレコードを数える（codex round 16 の P1）。コマンド置換は末尾の
+# 改行を落とすため、行ごとの出力では「先頭が期待値・末尾が空文字列」の重複が期待値だけに見える。0 件は空（再試行）、
+# ちょうど 1 件で cksum が 64 桁の小文字 16 進なら値、それ以外は `invalid` を出し、下の形式検査が固定文で失敗させる。
+# regex の `test` は oniguruma 無しの jq に依存するため使わない。
 #
 # 前提: 作業ディレクトリはリポジトリルート。入力は step の env（RELEASE_CRATE・RELEASE_VERSION・
 # EXPECTED_CRATE_SHA256・CARGO_REGISTRY_TOKEN・CARGO_TARGET_DIR）。承認 SHA の checkout の一部で、
