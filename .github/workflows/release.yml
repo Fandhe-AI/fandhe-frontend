@@ -792,7 +792,7 @@ jobs:
       # （値は変えない）。
       # 詳細は verify ジョブの env コメント参照。`runner` コンテキストは
       # ジョブレベル env では未対応のため、cargo を実行する
-      # 「publish: cargo publish」ステップ側の env（ステップレベル）で
+      # 「publish: cargo publish と公開物のダイジェストの事後照合」ステップ側の env（ステップレベル）で
       # 個別指定する。
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
@@ -913,16 +913,16 @@ jobs:
         # 限界: 照合する .crate と、後続の公開コマンドが作り直す .crate は、同じジョブ・
         # 同じ Cargo による決定的な再生成であり、同一ファイルそのものではない
         # （公開コマンドが読む成果物を直接固定するものではない）。この差は公開後の
-        # 「publish: 公開物のダイジェストの事後照合」が sparse index の cksum で検知する。
+        # 「publish: cargo publish と公開物のダイジェストの事後照合」の事後照合が sparse index の cksum で検知する。
         # 認証より前に動くのは cargo と rustup 本体だけで、`--no-verify` のため build.rs・
         # proc-macro は動かない（本ステップの本体は契約テストで全文固定）。build・verify の
         # ビルドコードはジョブ出力を書けないため、照合の基準値には届かない。
         # 不一致で止まった場合は、同じ承認 SHA で release.yml を最初から
         # 実行し直す（stable の更新を挟んだ場合など）。
-        # 先頭で、公開後の「publish: 公開物のダイジェストの事後照合」が使う curl と jq の有無を
+        # 先頭で、公開のステップ（「publish: cargo publish と公開物のダイジェストの事後照合」）の事後照合が使う curl と jq の有無を
         # 確かめる（codex round 9 の P1）。公開は取り消せないため、事後照合を実行できない runner では
         # 認証と公開の前に固定文の環境エラーで止める。curl・jq のどちらか一方でも無ければ止める。
-        # 事後照合ステップ側の同じ確認は多層防御として残す。
+        # 公開のステップの先頭にある同じ確認は多層防御として残す。
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
@@ -958,53 +958,62 @@ jobs:
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      - name: "publish: cargo publish"
-        # 認証ステップが取得した短期トークンはこのステップの env にのみ限定して
-        # 注入し、ジョブ全体（他ステップ）へは広げない。
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-          # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
-          # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
-          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+      - name: "publish: cargo publish と公開物のダイジェストの事後照合"
+        # 1 つのステップにまとめた理由（codex round 10 の P1、イシュー #3943）: crates.io がアップロードを
+        # 受理した後でも、応答の受信や index への反映待ちの通信エラーで `cargo publish` は非ゼロで終わり得る。
+        # 公開と照合を別のステップに分けると、公開のステップが失敗した時点で GitHub Actions は後続の照合を
+        # 既定でスキップし、実際に公開されたかどうかも、送ったバイト列が照合済みかどうかも分からないまま残る。
+        # そこで `cargo publish` の終了コードを `if ...; then publish_rc=0; else publish_rc=$?; fi` で保持し
+        # （`set -e` の下でも止まらない）、終了コードにかかわらず必ず事後照合を行う。結果は次のとおり。
+        # 一致かつ終了コード 0 なら成功。一致したが終了コードが非 0 なら、照合済みの cksum で公開済みである旨を
+        # 固定文のエラーで出して失敗させる（同じ版を公開し直さない）。不一致なら両方の値と、取り消せない旨・
+        # yank を所有者が判断する旨を出して失敗させる。版が index に現れないまま再試行の上限に達したら、
+        # 公開結果は未確認である旨を、終了コードの 0 / 非 0 で分けた固定文で出して失敗させる。
+        # トークン: 認証ステップが取得した短期トークンはこのステップの env にのみ限定して注入し、
+        # ジョブ全体（他ステップ）へは広げない。トークンを持つ間に動くのは、curl・jq の存在確認と期待値の
+        # 形式確認・URL の計算（bash の組み込み）・一時ファイルの作成（mktemp）と `cargo publish` だけで、
+        # `cargo publish` の直後、curl と jq を呼ぶ前に `unset CARGO_REGISTRY_TOKEN` で環境から消す
+        # （curl・jq の子プロセスへトークンを渡さない）。一時ファイルの作成を `cargo publish` より前に置くのは、
+        # 終了コードを保持してから判定を出すまでの間に、`set -e` で止まり得る素のコマンドを置かないため
+        # （作成に失敗したら公開を始めずに止まる）。同じ理由で `sleep` も `|| true` で受ける。
+        # 一時ファイルは runner が清掃する RUNNER_TEMP の配下に置き、`/tmp` へは落とさない
+        # （`${RUNNER_TEMP:?}`。RUNNER_TEMP が無ければ、公開を始める前に止まる）。
+        # 先頭の curl・jq の存在確認は「guard: パッケージのダイジェスト照合」の確認の多層防御。
         # 検証ビルドは行わない（`--no-verify`）。検証ビルドは同じ run の build ジョブ
         # （照合済みの .crate を展開したビルド）と verify ジョブ（`cargo publish --dry-run`）が
         # 行う。本ジョブは両方の成功を前提にし、どちらも同じ github.sha・--locked で動く。
         # package・build・verify の各ジョブはヘッダと全ステップを契約テストで全文固定している。
         # 検証したパッケージと公開するパッケージの同一性は、package ジョブが確定した
-        # ダイジェストと、直前の認証より前に行う照合のステップ（イシュー #3943）が担い、
+        # ダイジェストと、認証より前に行う照合のステップ（イシュー #3943）が担い、
         # 公開後の事後照合が実際に送られたバイト列を確かめる。
-        # id-token: write を持つ本ジョブでは、リポジトリと依存のコード（build.rs・
-        # proc-macro）を実行しない。Cargo 自体が読む `.cargo/config.toml`・
-        # `rust-toolchain.toml` は契約テストで固定している。
-        run: |
-          set -euo pipefail
-          cargo publish -p "${RELEASE_CRATE}" --locked --no-verify
-
-      - name: "publish: 公開物のダイジェストの事後照合"
-        # 位置づけ（codex round 8 の P1）: `cargo publish` は作成済みの .crate を受け取れず、
-        # `--no-verify` でもパッケージを作り直して送る。送るバイト列を公開前に照合する手段が
-        # 無いため、公開後に crates.io の sparse index にある当該版の `cksum`（アップロードされた
-        # .crate の sha256）を package ジョブのダイジェストと照合し、不一致なら run を失敗させる。
-        # 公開は取り消せない（検知だけで、防止ではない）。不一致のときは所有者が yank を判断する。
-        # 公開前の「guard: パッケージのダイジェスト照合」はそのまま残す（多層防御）。
-        # 本ステップはトークンを扱わない（短期トークンは前のステップの env に限る）。
+        # 事後照合の位置づけ（codex round 8 の P1）: `cargo publish` は作成済みの .crate を受け取れず、
+        # `--no-verify` でもパッケージを作り直して送る。送るバイト列を公開前に照合する手段が無いため、
+        # 公開後に crates.io の sparse index にある当該版の `cksum`（アップロードされた .crate の sha256）を
+        # package ジョブのダイジェストと照合する。公開は取り消せない（検知だけで、防止ではない）。
         # 版の行が index に現れるまで 20 秒間隔で最大 15 回（最悪でも約 13 分。ジョブの
         # timeout-minutes に収める）取得し直す。cargo publish は index への反映を自分で待つので、
         # 通常は 1 回目で現れる。応答を JSON として解析できない場合も取得し直す。URL は
         # 「guard: crates.io 既公開バージョンの検証」と同じ計算で作る。版の値は jq の引数として
         # だけ渡し、::error:: 行へは展開しない（固定文）。ダイジェストは秘密ではないため、
-        # 不一致時は別の行に両方の値を出す。本体は契約テストで全文固定する。
+        # 不一致時は別の行に両方の値を出す。
+        # id-token: write を持つ本ジョブでは、リポジトリと依存のコード（build.rs・
+        # proc-macro）を実行しない。Cargo 自体が読む `.cargo/config.toml`・
+        # `rust-toolchain.toml` は契約テストで固定している。本体は契約テストで全文固定する。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
+          # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
           if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked."
+            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
           if ! command -v jq >/dev/null 2>&1; then
-            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked."
+            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
@@ -1021,8 +1030,14 @@ jobs:
             INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
           fi
           URL="https://index.crates.io/${INDEX_PATH}"
-          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-published-index.XXXXXX.json")"
+          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:?}/release-published-index.XXXXXX.json")"
           trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
+          if cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
+            publish_rc=0
+          else
+            publish_rc=$?
+          fi
+          unset CARGO_REGISTRY_TOKEN
           published_cksum=""
           attempt=1
           while [ "${attempt}" -le 15 ]; do
@@ -1035,12 +1050,16 @@ jobs:
               fi
             fi
             if [ "${attempt}" -lt 15 ]; then
-              sleep 20
+              sleep 20 || true
             fi
             attempt=$((attempt + 1))
           done
           if [ -z "${published_cksum}" ]; then
-            echo "::error::the published version did not appear in the crates.io sparse index within the retry limit. The publish cannot be undone; the crate owner must check the index and decide whether to yank this version."
+            if [ "${publish_rc}" -ne 0 ]; then
+              echo "::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed: the upload may or may not have been accepted. The crate owner must check crates.io and the sparse index before publishing this version again or yanking it."
+            else
+              echo "::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed. The crate owner must check crates.io and the sparse index and decide whether to yank this version."
+            fi
             exit 1
           fi
           if [[ ! "${published_cksum}" =~ ^[0-9a-f]{64}$ ]]; then
@@ -1054,3 +1073,7 @@ jobs:
             exit 1
           fi
           echo "release-published-cksum=${published_cksum}"
+          if [ "${publish_rc}" -ne 0 ]; then
+            echo "::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause."
+            exit 1
+          fi

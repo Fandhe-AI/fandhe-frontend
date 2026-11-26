@@ -9,8 +9,8 @@
 //! (2) 検証ステップ全文（コメント込み。ステップ env の `RELEASE_VERSION` 定義を含む）が生テキストに
 //! ちょうど 1 回ある。
 //! (2b) イシュー #3940: `RELEASE_VERSION` の定義行（`env` の `RELEASE_VERSION: ...`）が、使う 5 ステップ
-//! （verify の形式検証・Cargo.toml 一致・既公開検証・`cargo package --list` と、publish の公開物のダイジェストの
-//! 事後照合〔codex round 8 の P1〕）の `env:` 直下にだけ、この順で 1 件ずつ
+//! （verify の形式検証・Cargo.toml 一致・既公開検証・`cargo package --list` と、publish の公開と事後照合のステップ
+//! 〔codex round 8・round 10 の P1〕）の `env:` 直下にだけ、この順で 1 件ずつ
 //! あること。行リストの照合は「定義を隣接ステップ間で移しても行の並びが変わらない」変異（形式検証の定義を
 //! 先頭の承認 SHA 検証ステップへ移す、`env` から同じステップの `run` 本文の先頭へ移す等）を見逃すため、
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
@@ -30,8 +30,11 @@
 //! 本ファイルを更新する。`RELEASE_MODE` は 4 ジョブ（package・build・verify・publish）とも承認 SHA 検証ステップの env にだけ定義し、
 //! ジョブ env には置かない（イシュー #3956。使うステップが無い）。
 //! package・build ジョブは `RELEASE_VERSION` を持たない（イシュー #3939・#3943。使うステップが無い）。
-//! publish ジョブは公開物のダイジェストの事後照合ステップ（公開の後ろ、トークンを扱わない）の env にだけ持ち、
-//! sparse index から当該版の行を選ぶ jq の引数としてだけ使う（codex round 8 の P1）。値は同じ run の verify が
+//! publish ジョブは公開と事後照合のステップ（最後のステップ）の env にだけ持ち、`cargo publish` の直後に
+//! トークンを `unset` した後ろで、sparse index から当該版の行を選ぶ jq の引数としてだけ使う（codex round 8 の
+//! P1）。codex round 10 の P1 で公開と事後照合を 1 つのステップにまとめたため、イシュー #3939 の「トークンを
+//! 扱うステップは版を持たない」は成り立たなくなり、「版の使用は `unset` より後ろの jq の引数 1 行だけ」
+//! （`workflow_release_expected_sha_contract.rs` の `check_published_digest` が固定）へ置き換えた。値は同じ run の verify が
 //! 形式検証済みで、publish は verify の成功を前提にする。ジョブ env・ほかのステップ env への
 //! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` /
 //! `EXPECTED_RELEASE_MODE_LINES` の更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
@@ -89,7 +92,7 @@ const EXPECTED_INPUTS_LINES: [&str; 25] = [
     // publish ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
     MODE_DEFINITION_LINE,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
-    // publish の公開物のダイジェストの事後照合ステップ env の定義（codex round 8 の P1）。
+    // publish の公開と事後照合のステップ env の定義（codex round 8・round 10 の P1）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
 ];
 
@@ -129,8 +132,10 @@ const FORBIDDEN_TERMS: [&str; 8] = [
 ];
 
 /// `RELEASE_VERSION` を含む行の期待リスト。verify ジョブの 4 ステップの env 定義・検証・検証後の使用・コメントと、
-/// publish ジョブの事後照合ステップ（codex round 8 の P1）の env 定義・jq の引数の 2 行を含む。publish のほかの
-/// ステップ（公開トークンを扱うステップを含む）は持たない（イシュー #3939）。
+/// publish ジョブの公開と事後照合のステップ（codex round 8・round 10 の P1）の env 定義・jq の引数の 2 行を含む。
+/// publish のほかのステップは持たない。公開と事後照合のステップはトークンも持つ（round 10 でまとめたため。
+/// イシュー #3939 の「トークンを扱うステップは版を持たない」の代わりに、版の使用はトークンの `unset` より後ろの
+/// jq の引数 1 行だけに限る）。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
 const EXPECTED_RELEASE_VERSION_LINES: [&str; 16] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
@@ -147,7 +152,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 16] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
-    // publish の公開物のダイジェストの事後照合ステップ（codex round 8 の P1）。
+    // publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then"###,
 ];
@@ -228,8 +233,9 @@ const STEP_FORMAT: &str = "      - name: \"guard: 入力バージョン形式の
 const STEP_CARGO: &str = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
 const STEP_PUBLISHED: &str = "      - name: \"guard: crates.io 既公開バージョンの検証\"\n";
 const STEP_PACKAGE: &str = "      - name: \"verify: cargo package --list\"\n";
-/// publish の公開物のダイジェストの事後照合ステップ（codex round 8 の P1）。
-const STEP_POSTCHECK: &str = "      - name: \"publish: 公開物のダイジェストの事後照合\"\n";
+/// publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
+const STEP_POSTCHECK: &str =
+    "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n";
 /// 定義行を持つ 5 ステップの見出し行（使う順。改行付き）。契約検査と変異テストで共有する。
 const DEFINING_STEPS: [&str; 5] = [
     STEP_FORMAT,
@@ -557,7 +563,7 @@ fn job_bounds(src: &str, job: &str) -> (usize, usize) {
     (heads[i], heads.get(i + 1).copied().unwrap_or(src.len()))
 }
 
-/// verify ジョブ（事後照合ステップ `STEP_POSTCHECK` だけは publish ジョブ）内で `name_line` の見出しを持つ
+/// verify ジョブ（公開と事後照合のステップ `STEP_POSTCHECK` だけは publish ジョブ）内で `name_line` の見出しを持つ
 /// ステップの範囲（見出し行の先頭から、次のステップ見出しの直前まで。`src` 上の位置）。見出しが 1 件でなければ
 /// panic。package・build ジョブにも同名のステップ（承認 SHA 検証・Checkout・Setup）があるため、範囲はジョブに限る。
 fn step_range(src: &str, name_line: &str) -> (usize, usize) {
@@ -653,8 +659,8 @@ const R_GUARD: &str = "検証ステップ全文の一致がちょうど 1 回で
 
 #[test]
 fn definitions_belong_to_exactly_the_five_steps_in_the_workflow() {
-    // 現行 release.yml: 5 ステップ（verify の 4 ステップと publish の事後照合）の env にだけ定義があり、
-    // ジョブ env・package・build には無い。publish では事後照合ステップの外に無い。
+    // 現行 release.yml: 5 ステップ（verify の 4 ステップと publish の公開と事後照合）の env にだけ定義があり、
+    // ジョブ env・package・build には無い。publish では公開と事後照合のステップの外に無い。
     let src = read_release_workflow();
     check_definition_owners(&src).unwrap_or_else(|e| panic!("{e}"));
     for job in ["package", "build"] {
@@ -1009,49 +1015,56 @@ fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
 
 #[test]
 fn mutation_restoring_release_version_to_publish_step_env_is_rejected() {
-    // 公開ステップ（`publish: cargo publish`）の env へ戻す変異。
-    let head = "        env:\n          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n          # イシュー #1192: 共有";
+    // 公開と事後照合のステップ（codex round 10 の P1 でまとめたステップ）は版を env の 1 行で持つ。
+    // (1) publish のほかのステップ（認証より前のダイジェスト照合）の env へ足す変異、(2) 公開と事後照合の
+    // ステップの env へ 2 行目を足す変異（式・リテラル）を拒否する。
+    let digest_head = "        env:\n          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}\n          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n";
     let src = read_release_workflow();
-    assert_eq!(src.matches(head).count(), 1);
-    let step_at = src
-        .find("- name: \"publish: cargo publish\"")
-        .expect("公開ステップがある");
-    assert!(src.find(head).unwrap() > step_at, "変異点は公開ステップ内");
-
-    let via_inputs = head.replacen(
-        "          # イシュー",
-        "          RELEASE_VERSION: ${{ inputs.version }}\n          # イシュー",
+    let (p_start, p_end) = job_bounds(&src, "publish");
+    assert_eq!(src.matches(digest_head).count(), 1);
+    let at = src.find(digest_head).unwrap();
+    assert!(p_start < at && at < p_end, "変異点は publish ジョブ内");
+    let (s_start, _) = step_range(&src, STEP_POSTCHECK);
+    assert!(at < s_start, "変異点は公開と事後照合のステップより前");
+    let via_inputs = digest_head.replacen(
+        "        env:\n",
+        "        env:\n          RELEASE_VERSION: ${{ inputs.version }}\n",
         1,
     );
-    let err = rejection_reason(head, &via_inputs);
-    assert!(
-        err.starts_with("inputs の行が期待リストと一致しない"),
-        "{err}"
-    );
-    let literal = head.replacen(
-        "          # イシュー",
-        "          RELEASE_VERSION: \"0.0.0\"\n          # イシュー",
+    let err = rejection_reason(digest_head, &via_inputs);
+    assert!(err.starts_with(R_INPUTS), "{err}");
+    let literal = digest_head.replacen(
+        "        env:\n",
+        "        env:\n          RELEASE_VERSION: \"0.0.0\"\n",
         1,
     );
-    let err = rejection_reason(head, &literal);
-    assert!(
-        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
-        "{err}"
-    );
+    let err = rejection_reason(digest_head, &literal);
+    assert!(err.starts_with(R_VERSION), "{err}");
+    // 公開と事後照合のステップの env への 2 行目（重複・リテラル）。
+    let token = "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n";
+    assert_eq!(src.matches(token).count(), 1);
+    for (dup, reason) in [
+        (
+            "          RELEASE_VERSION: ${{ inputs.version }}\n",
+            R_INPUTS,
+        ),
+        ("          RELEASE_VERSION: \"0.0.0\"\n", R_VERSION),
+    ] {
+        let err = rejection_reason(token, &format!("{dup}{token}"));
+        assert!(err.starts_with(reason), "{dup}: {err}");
+    }
 }
 
 #[test]
 fn mutation_using_version_in_publish_requires_list_update() {
-    // 公開ステップの `run` で `RELEASE_VERSION` を参照する変異（env に無くても行の存在で拒否される）。
-    let from = "          cargo publish -p \"${RELEASE_CRATE}\" --locked";
+    // 公開と事後照合のステップの `run` で、トークンを持つ間（`cargo publish` より前）に `RELEASE_VERSION` を
+    // 参照する変異（env にあっても、行の存在で拒否される）。
+    let from = "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
     let err = rejection_reason(
         from,
         &format!("          echo \"${{RELEASE_VERSION}}\"\n{from}"),
     );
-    assert!(
-        err.starts_with("RELEASE_VERSION の行が期待リストと一致しない"),
-        "{err}"
-    );
+    assert!(err.starts_with(R_VERSION), "{err}");
 }
 
 #[test]

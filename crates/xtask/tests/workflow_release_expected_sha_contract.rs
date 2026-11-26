@@ -19,8 +19,10 @@
 //! dry-run を行う（ビルドコードを実行するのは最後の dry-run だけ）。build を verify から分けたのは round 8 の P1:
 //! ビルドコードが同じジョブの checkout・Cargo の設定を書き換えて、後続の `--list` と dry-run を欺けるため。
 //! build・verify はジョブ出力を持たない。publish は build・verify の両方の成功を前提にし、package の値と認証前に
-//! 照合し、公開の直後（最後のステップ）に sparse index の `cksum` と事後照合する（`cargo publish` は作成済みの
-//! .crate を受け取れず、送るバイト列を公開前に照合できないため。取り消しはできず、検知だけ）
+//! 照合し、公開の直後に sparse index の `cksum` と事後照合する（`cargo publish` は作成済みの
+//! .crate を受け取れず、送るバイト列を公開前に照合できないため。取り消しはできず、検知だけ）。公開と事後照合は
+//! 最後の 1 つのステップにまとめ、`cargo publish` の終了コードを保持して必ず照合する（codex round 10 の P1:
+//! アップロード後の通信エラーで公開のステップが失敗すると、別のステップの照合は既定でスキップされる）
 //! （`check_digest_binding`・`check_build_job`・`check_verify_build_code`・`check_published_digest`・
 //! `check_package_cargo_commands`）。package・build も verify と同じ水準（ヘッダ・ステップ名・各ステップ本体の
 //! 全文、直接の `uses:` の SHA 固定）で固定する。
@@ -1261,9 +1263,21 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
             "認証出力の参照が所定の 1 箇所（`{ALLOWED_VALUE}`）だけでない: {refs:?}"
         ));
     }
+    // `CARGO_REGISTRY_TOKEN` の綴りは、公開と事後照合のステップの env の 1 行と、`cargo publish` の直後の
+    // `unset` の 1 行の 2 回だけ（codex round 10 の P1）。全体の数（行をまたぐ綴りの崩しも拾う）と、綴りを含む
+    // 行の完全一致の両方で確かめる。
     let body = strip_comments(contents);
-    if norm(&body).matches("cargo_registry_token").count() != 1 {
-        return Err("`CARGO_REGISTRY_TOKEN` の綴りがちょうど 1 回でない".into());
+    let token_lines: Vec<&str> = body
+        .lines()
+        .filter(|l| norm(l).contains("cargo_registry_token"))
+        .map(str::trim)
+        .collect();
+    if norm(&body).matches("cargo_registry_token").count() != 2
+        || token_lines != [TOKEN_ENV.trim(), "unset CARGO_REGISTRY_TOKEN"]
+    {
+        return Err(format!(
+            "`CARGO_REGISTRY_TOKEN` の綴りが env の 1 行と `unset` の 1 行の 2 回だけでない: {token_lines:?}"
+        ));
     }
     let Jobs { publish, .. } = jobs(contents)?;
     let steps = split_steps(&publish)?;
@@ -1290,20 +1304,71 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `cargo publish` の実行を 1 行に固定する。トークンを持つステップの `run:` は
-/// `set -euo pipefail` と下記の 1 行だけで、publish ジョブ内の `cargo publish` の綴りもこの 1 回だけ。
+/// publish ジョブで `cargo publish` の綴りを含む行（コメント除去後・trim 後・ステップ名を除く）の完全一致リスト。
+/// 実行は先頭の 1 行だけで、残りは固定文のエラーの行（codex round 10 の P1）。
+const PUBLISH_CARGO_PUBLISH_LINES: [&str; 4] = [
+    "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+    UNCONFIRMED_RC_NONZERO_LINE,
+    UNCONFIRMED_RC_ZERO_LINE,
+    PUBLISHED_BUT_FAILED_LINE,
+];
+
+/// トークンを持つ間に実行する行（公開と事後照合のステップの `run:` の先頭から `unset` まで、trim 後・空行除く）。
+/// 全文固定とは独立に、トークンが見える範囲をこの行の並びに限る（curl・jq の存在確認・期待値の形式確認・
+/// URL の計算・一時ファイルの作成・終了コードを保持する `cargo publish`・`unset`）。curl・jq を呼ぶ行は
+/// `unset` より後ろにしか置けない。
+const PUBLISH_TOKEN_SCOPE_LINES: [&str; 31] = [
+    "set -euo pipefail",
+    "if ! command -v curl >/dev/null 2>&1; then",
+    "echo \"::error::environment error: curl is not available on this runner. The published package digest cannot be checked, so the publish is not started.\"",
+    "exit 1",
+    "fi",
+    "if ! command -v jq >/dev/null 2>&1; then",
+    "echo \"::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started.\"",
+    "exit 1",
+    "fi",
+    "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
+    "echo \"::error::the package digest from the package job is missing or malformed.\"",
+    "exit 1",
+    "fi",
+    "CRATE=\"${RELEASE_CRATE}\"",
+    "LEN=${#CRATE}",
+    "if [ \"${LEN}\" -le 2 ]; then",
+    "INDEX_PATH=\"${LEN}/${CRATE}\"",
+    "elif [ \"${LEN}\" -eq 3 ]; then",
+    "INDEX_PATH=\"3/${CRATE:0:1}/${CRATE}\"",
+    "else",
+    "INDEX_PATH=\"${CRATE:0:2}/${CRATE:2:2}/${CRATE}\"",
+    "fi",
+    "URL=\"https://index.crates.io/${INDEX_PATH}\"",
+    "INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:?}/release-published-index.XXXXXX.json\")\"",
+    "trap 'rm -f \"${INDEX_BODY_FILE}\"' EXIT",
+    "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+    "publish_rc=0",
+    "else",
+    "publish_rc=$?",
+    "fi",
+    "unset CARGO_REGISTRY_TOKEN",
+];
+
+/// `cargo publish` の実行を固定する（codex round 10 の P1 で公開と事後照合を 1 つのステップにまとめた後の形）。
+/// publish ジョブで `cargo publish` の綴りを含む行は `PUBLISH_CARGO_PUBLISH_LINES` と完全一致（実行は
+/// `if cargo publish ...; then` の 1 行だけ。`--no-verify` を外す・`--token` を足す・素で書いて終了コードを
+/// 保持しない形は全て拒否）。トークンを持つステップの `run:` の先頭から `unset CARGO_REGISTRY_TOKEN` までは
+/// `PUBLISH_TOKEN_SCOPE_LINES` と完全一致（トークンが見える範囲で動くものを固定し、`unset` を消す・curl の
+/// 後ろへ移す形を拒否する）。
 fn check_publish_command(contents: &str) -> Result<(), String> {
-    const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify";
     let Jobs { publish, .. } = jobs(contents)?;
-    // ステップ名（`name:` の値）は除き、実行側の綴りだけを数える。
-    let n = publish
+    // ステップ名（`name:` の値）は除き、実行側・固定文の綴りだけを集める。
+    let found: Vec<&str> = publish
         .lines()
         .filter(|l| !l.trim_start().trim_start_matches("- ").starts_with("name:"))
         .filter(|l| l.contains("cargo publish"))
-        .count();
-    if n != 1 {
+        .map(str::trim)
+        .collect();
+    if found != PUBLISH_CARGO_PUBLISH_LINES {
         return Err(format!(
-            "publish ジョブの `cargo publish` が 1 回でない（{n} 回）"
+            "publish ジョブの `cargo publish` を含む行が所定の行（実行は終了コードを保持する 1 行だけ）と一致しない: {found:?}"
         ));
     }
     let steps = split_steps(&publish)?;
@@ -1312,10 +1377,16 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
         .find(|s| nested_value(s, "env", "CARGO_REGISTRY_TOKEN").is_some())
         .ok_or("トークンを持つ `cargo publish` ステップが無い")?;
     let script = guard_script(step)?;
-    let lines: Vec<&str> = script.lines().filter(|l| !l.trim().is_empty()).collect();
-    if lines != ["set -euo pipefail", CMD] {
+    let lines: Vec<&str> = script
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let n = PUBLISH_TOKEN_SCOPE_LINES.len();
+    if lines.len() < n || lines[..n] != PUBLISH_TOKEN_SCOPE_LINES {
         return Err(format!(
-            "`cargo publish` ステップの run が `{CMD}` を含む所定の 2 行と一致しない: {lines:?}"
+            "`cargo publish` ステップの run の先頭から `unset CARGO_REGISTRY_TOKEN` までが所定の {n} 行と一致しない（トークンが見える範囲）: {:?}",
+            &lines[..n.min(lines.len())]
         ));
     }
     Ok(())
@@ -1325,15 +1396,15 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
 // `#` 行も除去される。したがって `VERIFY_STEPS` / `PUBLISH_*_STEP` の固定本文には、行継続（`\`）・
 // ヒアドキュメント・複数行クォートを入れない（入れるとコメント除去が本文の意味を変え、固定の意図とずれる）。
 /// publish ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const PUBLISH_STEP_NAMES: [&str; 8] = [
+/// 公開と事後照合は 1 つのステップ（最後）にまとめる（codex round 10 の P1）。
+const PUBLISH_STEP_NAMES: [&str; 7] = [
     "\"guard: 承認 SHA（expected_sha）の検証\"",
     "Checkout",
     "\"guard: Cargo と rustup の設定の検査\"",
     "Setup Rust toolchain",
     "\"guard: パッケージのダイジェスト照合\"",
     "\"auth: crates.io Trusted Publishing\"",
-    "\"publish: cargo publish\"",
-    PUBLISHED_DIGEST_NAME,
+    PUBLISH_STEP_NAME,
 ];
 
 /// checkout ステップ本体（コメント除去後）の固定内容。
@@ -1443,36 +1514,41 @@ const PUBLISH_AUTH_STEP: &str = "      - name: \"auth: crates.io Trusted Publish
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 ";
 
-/// `cargo publish` ステップ本体の固定内容。`env` は `CARGO_REGISTRY_TOKEN` と `CARGO_TARGET_DIR` だけ。
-const PUBLISH_CARGO_STEP: &str = "      - name: \"publish: cargo publish\"
+/// 公開と事後照合を 1 つにまとめたステップ（publish の最後のステップ）の名前（codex round 10 の P1、イシュー #3943）。
+const PUBLISH_STEP_NAME: &str = "\"publish: cargo publish と公開物のダイジェストの事後照合\"";
+
+/// 公開と事後照合のステップ本体の固定内容（コメント除去後）。
+///
+/// まとめた理由（codex round 10 の P1）: crates.io がアップロードを受理した後でも、応答の受信や index への
+/// 反映待ちの通信エラーで `cargo publish` は非ゼロで終わり得る。照合を別のステップに置くと、公開のステップの
+/// 失敗で GitHub Actions が照合を既定でスキップし、公開されたかどうかも、送ったバイト列が照合済みかどうかも
+/// 分からないまま残る。そこで終了コードを `publish_rc` に保持し（`set -e` の下でも止めない）、終了コードに
+/// かかわらず事後照合を行い、結果（成功・一致だが `cargo publish` は失敗・不一致・未確認）を固定文で出す。
+///
+/// 事後照合（codex round 8 の P1）: `cargo publish` は作成済みの .crate を受け取れず、送るバイト列を公開前に
+/// 照合できないため、公開の直後に crates.io の sparse index にある当該版の `cksum`（アップロードされた .crate の
+/// sha256）を package の値と照合する。取り消しはできない（検知だけ）。版の行が index に現れるまで 20 秒間隔で
+/// 最大 15 回取得し直す。
+///
+/// トークン: `env` は版・期待値・`CARGO_REGISTRY_TOKEN`・`CARGO_TARGET_DIR` の 4 つ。トークンを持つ間に動くのは
+/// curl・jq の存在確認・期待値の形式確認・URL の計算・一時ファイルの作成と `cargo publish` だけで、
+/// `cargo publish` の直後、curl・jq を呼ぶ前に `unset CARGO_REGISTRY_TOKEN` する。版は `unset` より後の
+/// jq の引数 1 行だけで使う（イシュー #3939 の「トークンを扱うステップは版を持たない」は、まとめたことで
+/// 成り立たなくなったため、この形に置き換えた）。
+const PUBLISH_STEP: &str = r###"      - name: "publish: cargo publish と公開物のダイジェストの事後照合"
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify
-";
-
-/// 公開物のダイジェストの事後照合ステップの名前（codex round 8 の P1）。
-const PUBLISHED_DIGEST_NAME: &str = "\"publish: 公開物のダイジェストの事後照合\"";
-
-/// 公開物のダイジェストの事後照合ステップ本体の固定内容（codex round 8 の P1）。`cargo publish` は作成済みの
-/// .crate を受け取れず、送るバイト列を公開前に照合できないため、公開の直後（publish の最後のステップ）に
-/// crates.io の sparse index にある当該版の `cksum`（アップロードされた .crate の sha256）を package の値と照合し、
-/// 不一致なら失敗させる。取り消しはできない（検知だけ）。トークンを扱わず、`env` は `RELEASE_VERSION` と
-/// `EXPECTED_CRATE_SHA256` の 2 つだけ。版の行が index に現れるまで 20 秒間隔で最大 15 回取得し直す。
-const PUBLISH_POSTCHECK_STEP: &str = r###"      - name: "publish: 公開物のダイジェストの事後照合"
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
-        run: |
-          set -euo pipefail
           if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked."
+            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
           if ! command -v jq >/dev/null 2>&1; then
-            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked."
+            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
@@ -1489,8 +1565,14 @@ const PUBLISH_POSTCHECK_STEP: &str = r###"      - name: "publish: 公開物の�
             INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
           fi
           URL="https://index.crates.io/${INDEX_PATH}"
-          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-published-index.XXXXXX.json")"
+          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:?}/release-published-index.XXXXXX.json")"
           trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
+          if cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
+            publish_rc=0
+          else
+            publish_rc=$?
+          fi
+          unset CARGO_REGISTRY_TOKEN
           published_cksum=""
           attempt=1
           while [ "${attempt}" -le 15 ]; do
@@ -1503,12 +1585,16 @@ const PUBLISH_POSTCHECK_STEP: &str = r###"      - name: "publish: 公開物の�
               fi
             fi
             if [ "${attempt}" -lt 15 ]; then
-              sleep 20
+              sleep 20 || true
             fi
             attempt=$((attempt + 1))
           done
           if [ -z "${published_cksum}" ]; then
-            echo "::error::the published version did not appear in the crates.io sparse index within the retry limit. The publish cannot be undone; the crate owner must check the index and decide whether to yank this version."
+            if [ "${publish_rc}" -ne 0 ]; then
+              echo "::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed: the upload may or may not have been accepted. The crate owner must check crates.io and the sparse index before publishing this version again or yanking it."
+            else
+              echo "::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed. The crate owner must check crates.io and the sparse index and decide whether to yank this version."
+            fi
             exit 1
           fi
           if [[ ! "${published_cksum}" =~ ^[0-9a-f]{64}$ ]]; then
@@ -1522,6 +1608,10 @@ const PUBLISH_POSTCHECK_STEP: &str = r###"      - name: "publish: 公開物の�
             exit 1
           fi
           echo "release-published-cksum=${published_cksum}"
+          if [ "${publish_rc}" -ne 0 ]; then
+            echo "::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause."
+            exit 1
+          fi
 "###;
 
 /// publish ジョブのヘッダ（`publish:` から `steps:` の直前まで、コメント除去後）の固定内容。
@@ -1639,8 +1729,7 @@ fn check_publish_steps(contents: &str) -> Result<(), String> {
         (3, PUBLISH_SETUP_STEP),
         (4, PUBLISH_DIGEST_STEP),
         (5, PUBLISH_AUTH_STEP),
-        (6, PUBLISH_CARGO_STEP),
-        (7, PUBLISH_POSTCHECK_STEP),
+        (6, PUBLISH_STEP),
     ] {
         if steps[i] != want {
             return Err(format!(
@@ -1780,15 +1869,18 @@ fn check_config_guard_bodies_identical(contents: &str) -> Result<(), String> {
 /// 事後照合を実行できない runner では認証・公開の前に止める。認証ステップと `cargo publish` のステップの
 /// どちらよりも前のステップに、curl・jq それぞれについて「`if ! command -v <tool> ...; then` → 固定文の
 /// 環境エラー → `exit 1` → `fi`」の 4 行が連続してあること。同じステップに cargo の行があれば、
-/// 確認はその前に置く（確認より先に cargo を起動しない）。事後照合ステップ側の同じ確認は
-/// `check_published_digest` が別途要求する（多層防御）。
+/// 確認はその前に置く（確認より先に cargo を起動しない）。公開と事後照合のステップの先頭にある同じ確認は
+/// `check_published_digest`・`check_publish_command` が別途要求する（多層防御）。
 fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> {
     let publish = job_text(contents, "publish")?;
     let steps = split_steps(&publish)?;
     let auth = step_index(&steps, "\"auth: crates.io Trusted Publishing\"")
         .ok_or("publish に認証ステップが無い")?;
-    let cargo =
-        step_index(&steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
+    let cargo = step_index(
+        &steps,
+        "\"publish: cargo publish と公開物のダイジェストの事後照合\"",
+    )
+    .ok_or("publish に公開ステップが無い")?;
     let limit = auth.min(cargo);
     let tools = ["curl", "jq"];
     let mut found = None;
@@ -2156,7 +2248,7 @@ fn check_verify_build_code(contents: &str) -> Result<(), String> {
 /// 順序と中身を個別に確かめる（全文固定の定数を直しても結び付けが外れないようにする）。
 ///
 /// 参照: `steps.digest.outputs.crate_sha256` は package のヘッダの `outputs` に 1 回だけ、
-/// `needs.package.outputs.crate_sha256` は build の照合ステップ・publish の照合ステップ・publish の事後照合
+/// `needs.package.outputs.crate_sha256` は build の照合ステップ・publish の照合ステップ・publish の公開と事後照合の
 /// ステップの env に 1 回ずつ（ジョブごとに build 1・verify 0・publish 2）、`needs.verify` / `needs.build` は
 /// 0 回（生の本文で数える）。
 /// package: `id: digest` のステップが最後にあり、`--no-verify` の `cargo package` で .crate を作り、
@@ -2382,8 +2474,11 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
     let p_setup = step_index(&p_steps, "Setup Rust toolchain").ok_or("publish に Setup が無い")?;
     let p_auth = step_index(&p_steps, "\"auth: crates.io Trusted Publishing\"")
         .ok_or("publish に認証ステップが無い")?;
-    let p_cargo =
-        step_index(&p_steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
+    let p_cargo = step_index(
+        &p_steps,
+        "\"publish: cargo publish と公開物のダイジェストの事後照合\"",
+    )
+    .ok_or("publish に公開ステップが無い")?;
     if !(p_setup < p_digest && p_digest < p_auth && p_auth < p_cargo) {
         return Err(
             "publish のダイジェスト照合は Setup より後・認証より前（認証・公開より先）でなければならない".into(),
@@ -2434,57 +2529,68 @@ fn index_url_lines(script: &str) -> Option<Vec<String>> {
     Some(lines[a..=b].to_vec())
 }
 
-/// 公開物のダイジェストの事後照合（codex round 8 の P1）。`cargo publish` は作成済みの .crate を受け取れず、送る
-/// バイト列を公開前に照合できないため、公開後に sparse index の `cksum` を package の値と照合する。全文固定とは
-/// 別に個別に確かめる。位置: publish の公開ステップの直後で、最後のステップ。トークンを扱わない（`env` は
-/// `RELEASE_VERSION` と `EXPECTED_CRATE_SHA256` の 2 つだけ、値は所定の式）。中身: curl・jq の存在確認、期待値の
-/// 形式確認、既公開検証と同じ URL の計算、有界の再試行（最大 15 回・20 秒間隔）、jq での cksum の抽出、
-/// cksum の形式確認（64 桁の 16 進ちょうど 1 件）、期待値との比較、一致時のログ行。版は jq の引数としてだけ使い、
-/// ::error:: 行へ変数を展開しない。cargo を呼ばない。
+/// 版が index に現れないまま再試行の上限に達したときの固定文（codex round 10 の P1）。`cargo publish` の
+/// 終了コードが非 0 / 0 のそれぞれで、公開結果が未確認であることを明示する。
+const UNCONFIRMED_RC_NONZERO_LINE: &str = "echo \"::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed: the upload may or may not have been accepted. The crate owner must check crates.io and the sparse index before publishing this version again or yanking it.\"";
+const UNCONFIRMED_RC_ZERO_LINE: &str = "echo \"::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed. The crate owner must check crates.io and the sparse index and decide whether to yank this version.\"";
+/// 一致したが `cargo publish` が非 0 で終わったときの固定文（codex round 10 の P1）。
+const PUBLISHED_BUT_FAILED_LINE: &str = "echo \"::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause.\"";
+
+/// 公開と事後照合のステップ（codex round 8・round 10 の P1）。全文固定とは別に、位置と中身を個別に確かめる。
+///
+/// 位置: 認証ステップの直後で、publish の最後のステップ（照合を別のステップへ分けると、公開のステップの
+/// 失敗で照合がスキップされる）。キーは `name`・`env`・`run` だけで、`env` は版・期待値・トークン・
+/// `CARGO_TARGET_DIR` の 4 つ（値は所定の式）。
+/// 中身: curl・jq の存在確認と期待値の形式確認 → `if cargo publish ...; then publish_rc=0; else publish_rc=$?; fi`
+/// （終了コードの保持）→ 直後の `unset CARGO_REGISTRY_TOKEN` → 既公開検証と同じ URL への有界の再試行
+/// （最大 15 回・20 秒間隔）→ 未出現（終了コードの非 0 / 0 で分けた「未確認」の固定文）→ cksum の形式確認 →
+/// 比較 → 一致時のログ行 → 終了コードが非 0 なら「公開済みだが `cargo publish` は失敗」の固定文で `exit 1`。
+/// `run:` 内のトークンの綴りは `unset` の 1 行だけ。版は `unset` より後ろの jq の引数としてだけ使い、::error::
+/// 行へ変数を展開しない。cargo の綴りを含む行は `PUBLISH_CARGO_PUBLISH_LINES` と同じ（実行は 1 行）。
 fn check_published_digest(contents: &str) -> Result<(), String> {
+    const WHAT: &str = "publish の公開と事後照合のステップ";
     let Jobs {
         verify, publish, ..
     } = jobs(contents)?;
     let steps = split_steps(&publish)?;
     let post =
-        step_index(&steps, PUBLISHED_DIGEST_NAME).ok_or("publish に事後照合ステップが無い")?;
-    let cargo =
-        step_index(&steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
-    if post != cargo + 1 || post + 1 != steps.len() {
+        step_index(&steps, PUBLISH_STEP_NAME).ok_or("publish に公開と事後照合のステップが無い")?;
+    let auth = step_index(&steps, "\"auth: crates.io Trusted Publishing\"")
+        .ok_or("publish に認証ステップが無い")?;
+    if post != auth + 1 || post + 1 != steps.len() {
         return Err(
-            "publish の事後照合は公開ステップの直後で、最後のステップでなければならない".into(),
+            "publish の公開と事後照合のステップは認証の直後で、最後のステップでなければならない（照合を別のステップへ分けない）".into(),
         );
     }
     let step = &steps[post];
-    if handles_token(step) {
-        return Err("publish の事後照合ステップがトークンを扱っている".into());
-    }
-    if env_keys(step) != ["RELEASE_VERSION", "EXPECTED_CRATE_SHA256"] {
+    let want_env = [
+        ("RELEASE_VERSION", "${{ inputs.version }}"),
+        ("EXPECTED_CRATE_SHA256", PACKAGE_DIGEST_REF),
+        ("CARGO_REGISTRY_TOKEN", "${{ steps.auth.outputs.token }}"),
+        (
+            "CARGO_TARGET_DIR",
+            "${{ runner.temp }}/fandhe-frontend-release-target",
+        ),
+    ];
+    if env_keys(step) != want_env.map(|(k, _)| k) {
         return Err(format!(
-            "publish の事後照合ステップの `env` が `RELEASE_VERSION`・`EXPECTED_CRATE_SHA256` の 2 つと一致しない: {:?}",
+            "{WHAT}の `env` が版・期待値・トークン・`CARGO_TARGET_DIR` の 4 つと一致しない: {:?}",
             env_keys(step)
         ));
     }
-    for (var, expr) in [
-        ("RELEASE_VERSION", "${{ inputs.version }}"),
-        ("EXPECTED_CRATE_SHA256", PACKAGE_DIGEST_REF),
-    ] {
+    for (var, expr) in want_env {
         if nested_value(step, "env", var).as_deref() != Some(expr) {
-            return Err(format!(
-                "publish の事後照合ステップの `env.{var}` が `{expr}` でない"
-            ));
+            return Err(format!("{WHAT}の `env.{var}` が `{expr}` でない"));
         }
     }
     for (k, v) in step_keys(step) {
         if !matches!(k.as_str(), "name" | "env" | "run") {
-            return Err(format!(
-                "publish の事後照合ステップが許可外のキー `{k}: {v}` を持つ"
-            ));
+            return Err(format!("{WHAT}が許可外のキー `{k}: {v}` を持つ"));
         }
     }
     let script = guard_script(step)?;
     require_lines_in_order(
-        "publish の事後照合ステップ",
+        WHAT,
         &script,
         &[
             "set -euo pipefail",
@@ -2492,6 +2598,8 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
             "if ! command -v jq >/dev/null 2>&1; then",
             "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
             "URL=\"https://index.crates.io/${INDEX_PATH}\"",
+            "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+            "unset CARGO_REGISTRY_TOKEN",
             "published_cksum=\"\"",
             "attempt=1",
             "while [ \"${attempt}\" -le 15 ]; do",
@@ -2499,7 +2607,7 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
             "if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then",
             "if [ -n \"${published_cksum}\" ]; then",
             "break",
-            "sleep 20",
+            "sleep 20 || true",
             "attempt=$((attempt + 1))",
             "done",
             "if [ -z \"${published_cksum}\" ]; then",
@@ -2508,53 +2616,147 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
             "echo \"release-published-cksum=${published_cksum}\"",
         ],
     )?;
-    // 比較の行はちょうど 1 回で、比較の後ろ（一致時）のログ行が最後の行。
     let lines: Vec<&str> = script
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .collect();
-    if lines.last() != Some(&"echo \"release-published-cksum=${published_cksum}\"") {
-        return Err("publish の事後照合ステップの最後の行が一致時のログ行でない".into());
+    // 終了コードの保持（素の `cargo publish` は `set -e` で止まり、照合へ進まない）と、その直後の `unset`。
+    let c = lines
+        .iter()
+        .position(|l| *l == PUBLISH_CARGO_PUBLISH_LINES[0])
+        .ok_or("publish の公開と事後照合のステップに終了コードを保持する `cargo publish` が無い")?;
+    if lines.get(c + 1..c + 6)
+        != Some(
+            &[
+                "publish_rc=0",
+                "else",
+                "publish_rc=$?",
+                "fi",
+                "unset CARGO_REGISTRY_TOKEN",
+            ][..],
+        )
+    {
+        return Err(format!(
+            "{WHAT}で、`cargo publish` の終了コードの保持（`publish_rc`）と直後の `unset CARGO_REGISTRY_TOKEN` が所定の形でない"
+        ));
+    }
+    let unset_at = c + 5;
+    // `run:` 内のトークンの綴りは `unset` の 1 行だけ（`unset` の後ろで再び参照しない）。
+    let token_uses: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| norm(l).contains("cargo_registry_token"))
+        .collect();
+    if token_uses != ["unset CARGO_REGISTRY_TOKEN"]
+        || handles_token(&script.replacen("unset CARGO_REGISTRY_TOKEN", "", 1))
+    {
+        return Err(format!(
+            "{WHAT}の run がトークンを `unset` の 1 行以外で扱っている: {token_uses:?}"
+        ));
+    }
+    // curl・jq を呼ぶ行は `unset` より後ろ（前に置けるのは存在確認とその固定文だけ）。
+    for (i, l) in lines.iter().enumerate().take(unset_at) {
+        let calls_tool = l
+            .split(|ch: char| ch.is_whitespace() || "()\"'`;|&${}<>=/".contains(ch))
+            .any(|w| w == "curl" || w == "jq");
+        if calls_tool
+            && !l.starts_with("if ! command -v ")
+            && !l.starts_with("echo \"::error::environment error: ")
+        {
+            return Err(format!(
+                "{WHAT}で、{} 行目が `unset CARGO_REGISTRY_TOKEN` より前に curl・jq を呼んでいる: {l}",
+                i + 1
+            ));
+        }
+    }
+    // 未出現: 終了コードの非 0 / 0 で分けた「未確認」の固定文のあと `exit 1`。
+    let z = lines
+        .iter()
+        .position(|l| *l == "if [ -z \"${published_cksum}\" ]; then")
+        .ok_or("publish の公開と事後照合のステップに未出現の判定が無い")?;
+    if lines.get(z + 1..z + 8)
+        != Some(
+            &[
+                "if [ \"${publish_rc}\" -ne 0 ]; then",
+                UNCONFIRMED_RC_NONZERO_LINE,
+                "else",
+                UNCONFIRMED_RC_ZERO_LINE,
+                "fi",
+                "exit 1",
+                "fi",
+            ][..],
+        )
+    {
+        return Err(format!(
+            "{WHAT}で、版が index に現れないときに公開結果が未確認である旨（終了コードの非 0 / 0 別の固定文）と `exit 1` が所定の形でない"
+        ));
+    }
+    // 末尾: 一致時のログ行の後ろに、終了コードが非 0 なら固定文で `exit 1` する判定がある（これが最後）。
+    if lines.len() < 5
+        || lines[lines.len() - 5..]
+            != [
+                "echo \"release-published-cksum=${published_cksum}\"",
+                "if [ \"${publish_rc}\" -ne 0 ]; then",
+                PUBLISHED_BUT_FAILED_LINE,
+                "exit 1",
+                "fi",
+            ]
+    {
+        return Err(format!(
+            "{WHAT}の末尾が、一致時のログ行と「`cargo publish` は失敗したが照合済みの cksum で公開済み」の固定文での `exit 1` になっていない"
+        ));
+    }
+    if lines.iter().filter(|l| l.contains("publish_rc")).count() != 4 {
+        return Err(format!(
+            "{WHAT}の `publish_rc` の代入・判定が所定の 4 行でない"
+        ));
     }
     if script
         .matches("if [ \"${published_cksum}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then")
         .count()
         != 1
     {
-        return Err("publish の事後照合ステップの比較がちょうど 1 回でない".into());
+        return Err(format!("{WHAT}の比較がちょうど 1 回でない"));
     }
-    // 失敗経路: curl・jq の欠落・期待値の形式不正・版の未出現・cksum の形式不正・不一致の 6 つ
-    // （index の解析失敗は止めずに取得し直し、上限に達すれば版の未出現として止まる）。
+    // 失敗経路: curl・jq の欠落・期待値の形式不正・版の未出現・cksum の形式不正・不一致・一致だが
+    // `cargo publish` が非 0 の 7 つ（index の解析失敗は止めずに取得し直し、上限に達すれば未出現として止まる）。
     let exits = script.matches("exit 1").count();
-    if exits < 6 {
-        return Err(format!(
-            "publish の事後照合ステップの `exit 1` が {exits} 個（6 個以上必要）"
-        ));
+    if exits < 7 {
+        return Err(format!("{WHAT}の `exit 1` が {exits} 個（7 個以上必要）"));
     }
     if script.matches("exit 0").count() != 0 {
-        return Err("publish の事後照合ステップに `exit 0` がある".into());
+        return Err(format!("{WHAT}に `exit 0` がある"));
     }
     for line in script.lines().filter(|l| l.contains("::error::")) {
         if line.contains("${") {
-            return Err("publish の事後照合ステップの ::error:: 行に変数展開がある".into());
+            return Err(format!("{WHAT}の ::error:: 行に変数展開がある"));
         }
     }
-    // 版は jq の引数としてだけ使う（ログ行・::error:: 行へ出さない）。
-    let version_uses: Vec<&str> = script
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.contains("RELEASE_VERSION"))
+    // 版は `unset` より後ろの jq の引数としてだけ使う（ログ行・::error:: 行へ出さない）。
+    let jq_line = "if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then";
+    let version_uses: Vec<(usize, &str)> = lines
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, l)| l.contains("RELEASE_VERSION"))
         .collect();
-    if version_uses
-        != ["if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then"]
-    {
+    if version_uses.len() != 1 || version_uses[0].1 != jq_line || version_uses[0].0 <= unset_at {
         return Err(format!(
-            "publish の事後照合ステップで `RELEASE_VERSION` を jq の引数以外に使っている: {version_uses:?}"
+            "{WHAT}で `RELEASE_VERSION` を `unset` より後ろの jq の引数以外に使っている: {version_uses:?}"
         ));
     }
-    if script.lines().any(mentions_cargo) {
-        return Err("publish の事後照合ステップが cargo を呼んでいる".into());
+    // cargo の綴りを含む行は、終了コードを保持する実行の 1 行と固定文の 3 行だけ。
+    // `mentions_cargo` は `::error::cargo` を 1 語とみなすため、`cargo publish` の綴りも合わせて拾う。
+    let cargo: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| mentions_cargo(l) || l.contains("cargo publish"))
+        .collect();
+    if cargo != PUBLISH_CARGO_PUBLISH_LINES {
+        return Err(format!(
+            "{WHAT}の cargo の綴りを含む行が所定の行と一致しない: {cargo:?}"
+        ));
     }
     // URL は既公開検証と同じ計算をそのまま使う。
     let v_steps = split_steps(&verify)?;
@@ -2562,9 +2764,9 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
         .ok_or("verify に既公開検証のステップが無い")?;
     let want = index_url_lines(&guard_script(&v_steps[published])?)
         .ok_or("verify の既公開検証に URL の計算が無い")?;
-    let got = index_url_lines(&script).ok_or("publish の事後照合ステップに URL の計算が無い")?;
+    let got = index_url_lines(&script).ok_or(format!("{WHAT}に URL の計算が無い"))?;
     if got != want {
-        return Err("publish の事後照合ステップの URL の計算が既公開検証と一致しない".into());
+        return Err(format!("{WHAT}の URL の計算が既公開検証と一致しない"));
     }
     Ok(())
 }
@@ -3290,7 +3492,10 @@ fn mutation_checkout_ref_outside_checkout_step_is_rejected() {
     // package・publish の Checkout から `ref` を外し、同じジョブの別ステップへ移す（イシュー #3943）。
     let src = read_release_workflow();
     for (job, other) in [
-        ("publish", "- name: \"publish: cargo publish\""),
+        (
+            "publish",
+            "- name: \"publish: cargo publish と公開物のダイジェストの事後照合\"",
+        ),
         ("package", "- name: \"package: パッケージのダイジェスト\""),
     ] {
         let removed = replace_in_job(&src, job, "          ref: ${{ github.sha }}\n", "");
@@ -3565,7 +3770,7 @@ fn mutation_status_function_if_on_token_steps_is_rejected() {
     // トークン確認ステップ・公開ステップ・その前のステップ（Setup / Checkout）へ付与する。
     for name_line in [
         AUTH_STEP_NAME_LINE,
-        "      - name: \"publish: cargo publish\"\n",
+        "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
         "      - name: Setup Rust toolchain\n",
         "      - name: Checkout\n",
     ] {
@@ -3621,7 +3826,7 @@ fn mutation_unknown_if_forms_on_token_steps_are_rejected_by_inversion() {
     // 拒否リストでは通ってしまう表記も、許可リスト（現行は `if` 無し）との完全一致で拒否される。
     let src = read_release_workflow();
     for name_line in [
-        "      - name: \"publish: cargo publish\"\n",
+        "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
         AUTH_STEP_NAME_LINE,
         "      - name: Checkout\n",
     ] {
@@ -4052,8 +4257,8 @@ fn mutation_token_secret_forms_outside_publish_are_rejected() {
     // publish 本体内のコメントは誤検知しない。
     let m = replace_last(
         &src,
-        "      - name: \"publish: cargo publish\"\n",
-        "      # secrets.CARGO_REGISTRY_TOKEN の説明コメント\n      - name: \"publish: cargo publish\"\n",
+        "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
+        "      # secrets.CARGO_REGISTRY_TOKEN の説明コメント\n      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
     );
     assert!(check_token_secret_only_in_publish(&m).is_ok());
 }
@@ -4148,8 +4353,10 @@ fn mutation_publish_range_ambiguity_fails_closed() {
     for line in ["# early end\n", "  # early end\n"] {
         let m = replace_last(
             &src,
-            "      - name: \"publish: cargo publish\"\n",
-            &format!("{line}      - name: \"publish: cargo publish\"\n"),
+            "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
+            &format!(
+                "{line}      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n"
+            ),
         );
         assert!(check_token_secret_only_in_publish(&m).is_err(), "{line:?}");
     }
@@ -4357,8 +4564,8 @@ fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
     for comment in ["# c\n", "  # c\n", "    # c\n"] {
         let m = replace_last(
             &src,
-            "      - name: \"publish: cargo publish\"\n",
-            &format!("{comment}      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n      - name: \"publish: cargo publish\"\n"),
+            "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
+            &format!("{comment}      - uses: Fandhe-AI/actions/rust-toolchain-setup@latest\n      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n"),
         );
         assert!(check_publish_pinned_uses(&m).is_err(), "{comment:?}");
         assert!(check_all(&m).is_err(), "{comment:?}");
@@ -4367,8 +4574,8 @@ fn mutation_comment_before_mutable_uses_does_not_hide_it_from_publish_check() {
     let m = insert_at_job_end(
         &replace_last(
             &src,
-            "      - name: \"publish: cargo publish\"\n",
-            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish\"\n",
+            "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
+            "      # c\n      - uses: actions/cache@v4\n      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
         ),
         "publish",
         "  later:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
@@ -4597,7 +4804,7 @@ fn publish_range_requires_single_heading_and_canonical_terminator() {
 #[test]
 fn comment_lines_in_publish_are_rejected_but_comments_between_jobs_are_outside() {
     let src = read_release_workflow();
-    let anchor = "      - name: \"publish: cargo publish\"\n";
+    let anchor = "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n";
     // publish の途中のインデント 2 以下のコメント。生テキストでは固有の文言で Err（範囲が縮んで
     // 残りが検査から漏れる・外側扱いになることはない）、コメント除去後は縮まず検査される。
     for line in [
@@ -5056,7 +5263,7 @@ fn top_level_key_inside_publish_puts_the_rest_outside() {
     let src = read_release_workflow();
     // publish の途中（トークンを使うステップの手前）にカラム 0 の `env:` を置く。範囲はそこで
     // 終わり、後ろのトークン参照は外側として固有の文言で拒否される。
-    let anchor = "      - name: \"publish: cargo publish\"\n";
+    let anchor = "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n";
     let m = replace_last(&src, anchor, &format!("env:\n  X: y\n{anchor}"));
     let e = check_token_secret_only_in_publish(&m).expect_err("途中の env");
     assert!(
@@ -5221,8 +5428,9 @@ fn assert_rejected_with(f: fn(&str) -> Result<(), String>, m: &str, reason: &str
 
 const PUBLISH_PERMS: &str = "    permissions:\n      contents: read\n      id-token: write\n";
 const TOKEN_ENV: &str = "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n";
+/// 公開の実行行（終了コードを保持する `if` の形、codex round 10 の P1）。
 const PUBLISH_CMD_LINE: &str =
-    "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n";
+    "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
 const AUTH_USES: &str =
     "uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6";
 
@@ -5505,7 +5713,7 @@ fn mutation_token_moved_or_duplicated_is_rejected_with_reason() {
     assert_rejected_with(
         check_auth_output_reference,
         &m,
-        "`CARGO_REGISTRY_TOKEN` の綴りがちょうど 1 回でない",
+        "`CARGO_REGISTRY_TOKEN` の綴りが env の 1 行と `unset` の 1 行の 2 回だけでない",
         "移動",
     );
     // 認証出力の代わりに別の値を渡す。
@@ -5529,7 +5737,7 @@ fn mutation_token_moved_or_duplicated_is_rejected_with_reason() {
     assert_rejected_with(
         check_auth_output_reference,
         &m,
-        "`CARGO_REGISTRY_TOKEN` の綴りがちょうど 1 回でない",
+        "`CARGO_REGISTRY_TOKEN` の綴りが env の 1 行と `unset` の 1 行の 2 回だけでない",
         "別ステップに綴り",
     );
 }
@@ -5537,33 +5745,44 @@ fn mutation_token_moved_or_duplicated_is_rejected_with_reason() {
 #[test]
 fn mutation_cargo_publish_command_is_rejected_with_reason() {
     let src = read_release_workflow();
-    let reason = "所定の 2 行と一致しない";
+    assert_eq!(src.matches(PUBLISH_CMD_LINE).count(), 1);
+    let reason = "`cargo publish` を含む行が所定の行";
     for to in [
         // `--no-verify` の削除（publish で検証ビルドを走らせると、`id-token: write` のジョブで
         // 依存の build.rs・proc-macro が動く）。
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\"\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --no-verify\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"\n",
-        "          cargo publish --locked --no-verify\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n          echo \"${CARGO_REGISTRY_TOKEN}\"\n",
-        "          cargo publish -p ${RELEASE_CRATE} --locked --no-verify\n",
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked; then\n",
+        "          if cargo publish -p \"${RELEASE_CRATE}\"; then\n",
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --no-verify; then\n",
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"; then\n",
+        "          if cargo publish --locked --no-verify; then\n",
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid; then\n",
+        "          if cargo publish -p ${RELEASE_CRATE} --locked --no-verify; then\n",
+        // 終了コードの判定を反転する・`!` で包む。
+        "          if ! cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
     ] {
         let m = src.replacen(PUBLISH_CMD_LINE, to, 1);
+        assert_ne!(m, src, "{to}");
         assert_rejected_with(check_publish_command, &m, reason, to);
     }
+    // トークンが見える範囲（`unset` まで）に行を足す（`cargo publish` の綴りは変えない）。
+    let m = src.replacen(
+        PUBLISH_CMD_LINE,
+        &format!("{PUBLISH_CMD_LINE}            echo \"${{CARGO_REGISTRY_TOKEN}}\"\n"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert_rejected_with(
+        check_publish_command,
+        &m,
+        "トークンが見える範囲",
+        "echo の追加",
+    );
     // publish ジョブ内に別の `cargo publish` を足す。
     let m = format!(
         "{}\n      - name: extra\n        run: cargo publish --dry-run\n",
         src.trim_end()
     );
-    assert_rejected_with(
-        check_publish_command,
-        &m,
-        "`cargo publish` が 1 回でない",
-        "2 つ目",
-    );
+    assert_rejected_with(check_publish_command, &m, reason, "2 つ目");
 }
 
 #[test]
@@ -5596,7 +5815,10 @@ fn mutation_publish_step_list_and_bodies_are_rejected_with_reason() {
     // 認証の前後・先頭・末尾への任意ステップ（build.rs / proc-macro 実行の経路）。
     for (anchor, before) in [
         (AUTH_STEP_NAME_LINE, true),
-        ("      - name: \"publish: cargo publish\"\n", true),
+        (
+            "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n",
+            true,
+        ),
         ("      - name: Checkout\n", true),
     ] {
         for body in [
@@ -5633,7 +5855,7 @@ fn mutation_publish_step_list_and_bodies_are_rejected_with_reason() {
         assert_rejected_with(
             check_publish_steps,
             &m,
-            "`\"publish: cargo publish\"` の本文が固定内容と一致しない",
+            "`\"publish: cargo publish と公開物のダイジェストの事後照合\"` の本文が固定内容と一致しない",
             add,
         );
     }
@@ -5645,7 +5867,7 @@ fn mutation_publish_step_list_and_bodies_are_rejected_with_reason() {
     assert_rejected_with(
         check_publish_steps,
         &m,
-        "`\"publish: cargo publish\"` の本文が固定内容と一致しない",
+        "`\"publish: cargo publish と公開物のダイジェストの事後照合\"` の本文が固定内容と一致しない",
         "TARGET_DIR",
     );
     // 認証ステップへ with / env / if / continue-on-error を足す。
@@ -6264,9 +6486,9 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
 // ---- イシュー #3943: 検証した成果物と公開する成果物の結び付け（ダイジェスト照合） ----
 
 const PUBLISH_DIGEST_NAME_LINE: &str = "      - name: \"guard: パッケージのダイジェスト照合\"\n";
-const PUBLISH_CARGO_NAME_LINE: &str = "      - name: \"publish: cargo publish\"\n";
-const PUBLISHED_DIGEST_NAME_LINE: &str =
-    "      - name: \"publish: 公開物のダイジェストの事後照合\"\n";
+/// 公開と事後照合のステップの見出し行（`PUBLISH_STEP_NAME` と同じ名前、codex round 10 の P1）。
+const PUBLISH_STEP_NAME_LINE: &str =
+    "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n";
 const PACKAGE_DIGEST_NAME_LINE: &str = "      - name: \"package: パッケージのダイジェスト\"\n";
 const BUILD_EXTRACT_NAME_LINE: &str =
     "      - name: \"build: パッケージのダイジェスト照合と展開\"\n";
@@ -6354,7 +6576,7 @@ fn digest_binding_is_present_in_real_workflow() {
     let (pkg_start, pkg_end) = raw_job_range(&src, "package");
     let at = src.find("steps.digest.outputs.crate_sha256").unwrap();
     assert!(pkg_start < at && at < pkg_end, "package のヘッダにある");
-    // build の照合ステップに 1 回、publish の照合ステップと事後照合ステップに 1 回ずつ、verify には無い。
+    // build の照合ステップに 1 回、publish の照合ステップと公開と事後照合のステップに 1 回ずつ、verify には無い。
     for (job, want) in [("package", 0), ("build", 1), ("verify", 0), ("publish", 2)] {
         let (a, b) = raw_job_range(&src, job);
         assert_eq!(
@@ -6366,7 +6588,7 @@ fn digest_binding_is_present_in_real_workflow() {
     for (job, name_line) in [
         ("build", BUILD_EXTRACT_NAME_LINE),
         ("publish", PUBLISH_DIGEST_NAME_LINE),
-        ("publish", PUBLISHED_DIGEST_NAME_LINE),
+        ("publish", PUBLISH_STEP_NAME_LINE),
     ] {
         let (a, b) = step_range_in_job(&src, job, name_line);
         assert_eq!(
@@ -6404,7 +6626,7 @@ fn mutation_moving_publish_digest_step_after_auth_is_rejected() {
     let step = src[a..b].to_string();
     let without = format!("{}{}", &src[..a], &src[b..]);
     let at = without
-        .find(PUBLISH_CARGO_NAME_LINE)
+        .find(PUBLISH_STEP_NAME_LINE)
         .expect("公開ステップが無い");
     let mutated = format!("{}{}{}", &without[..at], step, &without[at..]);
     assert_ne!(src, mutated);
@@ -6444,7 +6666,7 @@ fn mutation_removing_digest_comparison_is_rejected() {
 #[test]
 fn mutation_changing_expected_digest_source_is_rejected() {
     // 理由: 期待値の参照先を別の値（固定値・別の出力・検証できない値）へ変えると結び付けが外れる。
-    // build の照合ステップ・publish の照合ステップ・publish の事後照合ステップのそれぞれで確かめる。
+    // build の照合ステップ・publish の照合ステップ・publish の公開と事後照合のステップのそれぞれで確かめる。
     let from = "EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}";
     let src = read_release_workflow();
     assert_eq!(src.matches(from).count(), 3);
@@ -6620,7 +6842,7 @@ fn mutation_publish_digest_step_with_if_or_continue_on_error_is_rejected() {
             ("publish", PUBLISH_DIGEST_NAME_LINE),
             ("build", BUILD_EXTRACT_NAME_LINE),
             ("build", BUILD_COMPILE_NAME_LINE),
-            ("publish", PUBLISHED_DIGEST_NAME_LINE),
+            ("publish", PUBLISH_STEP_NAME_LINE),
             ("package", PACKAGE_DIGEST_NAME_LINE),
         ] {
             let mutated = replace_in_job(&src, job, name_line, &format!("{name_line}{key}"));
@@ -7113,38 +7335,115 @@ fn mutation_publish_needs_without_build_is_rejected() {
 
 #[test]
 fn mutation_removing_published_digest_step_is_rejected() {
-    // 理由（codex round 8 の P1）: 事後照合を消すと、`cargo publish` が作り直して送ったバイト列が照合済みの値と
-    // 違っても run が成功する（検知の手段が無くなる）。
+    // 理由（codex round 8 の P1）: 公開と事後照合のステップを消すと公開そのものが無くなり、照合だけを消す形は
+    // 下の変異（照合を別のステップへ戻す形・比較の無効化）で拒否する。ステップの削除は名前の検査で拒否する。
     let src = read_release_workflow();
-    let (step, m) = take_step(&src, "publish", PUBLISHED_DIGEST_NAME_LINE);
+    let (step, m) = take_step(&src, "publish", PUBLISH_STEP_NAME_LINE);
     assert!(step.contains("cksum"));
-    assert_check_rejects(check_published_digest, &m, "事後照合ステップが無い", "削除");
-    assert_rejected_text(&m, "事後照合ステップの削除");
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "公開と事後照合のステップが無い",
+        "削除",
+    );
+    assert_rejected_text(&m, "公開と事後照合のステップの削除");
+}
+
+/// 公開と事後照合を 2 つのステップへ分けた形（codex round 10 の P1 より前の形）。`cargo_name` は公開の
+/// ステップの名前、`post_name` は照合のステップの名前。公開のステップは env にトークンと `CARGO_TARGET_DIR`、
+/// run に素の `cargo publish` を持ち、照合のステップは残りの env と、`cargo publish` の 5 行と `unset` を
+/// 除いた run を持つ。
+fn split_publish_step(src: &str, cargo_name: &str, post_name: &str) -> String {
+    let (a, b) = step_range_in_job(src, "publish", PUBLISH_STEP_NAME_LINE);
+    let merged = &src[a..b];
+    let rc_block = "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n          unset CARGO_REGISTRY_TOKEN\n";
+    assert_eq!(merged.matches(rc_block).count(), 1);
+    let target = "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n";
+    let post = merged
+        .replacen(
+            PUBLISH_STEP_NAME_LINE,
+            &format!("      - name: {post_name}\n"),
+            1,
+        )
+        .replacen(TOKEN_ENV, "", 1)
+        .replacen(target, "", 1)
+        .replacen(rc_block, "          publish_rc=0\n", 1);
+    let cargo = format!(
+        "      - name: {cargo_name}\n        env:\n{TOKEN_ENV}{target}        run: |\n          set -euo pipefail\n          cargo publish -p \"${{RELEASE_CRATE}}\" --locked --no-verify\n\n"
+    );
+    format!("{}{cargo}{post}{}", &src[..a], &src[b..])
+}
+
+#[test]
+fn mutation_splitting_publish_and_postcheck_into_two_steps_is_rejected() {
+    // 理由（codex round 10 の P1）: 照合を別のステップへ戻すと、アップロード後の通信エラーで `cargo publish` が
+    // 非 0 で終わったとき、GitHub Actions が照合のステップを既定でスキップし、公開されたかどうかも、送った
+    // バイト列が照合済みかどうかも確かめないまま残る。旧来の名前で分ける形と、照合側にだけ統合後の名前を
+    // 残す形の両方を、個別検査（位置・中身）と全文固定が拒否する。
+    let src = read_release_workflow();
+    let old_names = split_publish_step(
+        &src,
+        "\"publish: cargo publish\"",
+        "\"publish: 公開物のダイジェストの事後照合\"",
+    );
+    assert_ne!(old_names, src);
+    assert_check_rejects(
+        check_published_digest,
+        &old_names,
+        "公開と事後照合のステップが無い",
+        "旧来の名前で分ける",
+    );
+    assert_check_rejects(
+        check_publish_steps,
+        &old_names,
+        "ステップ名の並びが許可リストと一致しない",
+        "旧来の名前で分ける",
+    );
+    assert_rejected_text(&old_names, "旧来の名前で分ける");
+    let kept_name = split_publish_step(&src, "\"publish: cargo publish\"", PUBLISH_STEP_NAME);
+    assert_ne!(kept_name, src);
+    assert_check_rejects(
+        check_published_digest,
+        &kept_name,
+        "認証の直後で、最後のステップでなければならない",
+        "照合側に統合後の名前を残す",
+    );
+    assert_check_rejects(
+        check_publish_command,
+        &kept_name,
+        "`cargo publish` を含む行が所定の行",
+        "照合側に統合後の名前を残す",
+    );
+    assert_rejected_text(&kept_name, "照合側に統合後の名前を残す");
 }
 
 #[test]
 fn mutation_moving_published_digest_before_cargo_publish_is_rejected() {
-    // 理由（codex round 8 の P1）: 公開より前の位置では、公開された .crate の cksum はまだ index に無い
-    // （照合が成立しない、または公開前の別の版を見る）。公開ステップの直後・最後のステップに固定する。
+    // 理由（codex round 8 の P1）: 公開より前に照合しても、公開された .crate の cksum はまだ index に無い
+    // （照合が成立しない、または公開前の別の版を見る）。ステップ内で再試行のループを `cargo publish` の前へ
+    // 移す形を、順序の検査が拒否する。
     let src = read_release_workflow();
-    let (step, without) = take_step(&src, "publish", PUBLISHED_DIGEST_NAME_LINE);
-    let step = format!("{}\n\n", step.trim_end());
-    for anchor in [
-        PUBLISH_CARGO_NAME_LINE,
-        AUTH_STEP_NAME_LINE,
-        PUBLISH_DIGEST_NAME_LINE,
-    ] {
-        let m = insert_before_in_job(&without, "publish", anchor, &step);
-        assert_ne!(m, src, "{anchor}");
-        assert_check_rejects(
-            check_published_digest,
-            &m,
-            "公開ステップの直後で、最後のステップ",
-            anchor,
-        );
-        assert_rejected_text(&m, anchor);
-    }
-    // 事後照合の後ろに別のステップを足す形も拒否する（最後のステップでなくなる）。
+    let (a, b) = step_range_in_job(&src, "publish", PUBLISH_STEP_NAME_LINE);
+    let step = &src[a..b];
+    let loop_start = step
+        .find("          published_cksum=\"\"\n")
+        .expect("ループの先頭");
+    let loop_end =
+        step.find("          done\n").expect("ループの終わり") + "          done\n".len();
+    let lp = &step[loop_start..loop_end];
+    let moved =
+        step.replacen(lp, "", 1)
+            .replacen(PUBLISH_CMD_LINE, &format!("{lp}{PUBLISH_CMD_LINE}"), 1);
+    assert_ne!(moved, step);
+    let m = format!("{}{moved}{}", &src[..a], &src[b..]);
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "公開と事後照合のステップ",
+        "ループの前置",
+    );
+    assert_rejected_text(&m, "ループの前置");
+    // 公開と事後照合のステップの後ろに別のステップを足す形も拒否する（最後のステップでなくなる）。
     let m = format!(
         "{}\n\n      - name: tail\n        run: echo\n",
         src.trim_end()
@@ -7152,9 +7451,23 @@ fn mutation_moving_published_digest_before_cargo_publish_is_rejected() {
     assert_check_rejects(
         check_published_digest,
         &m,
-        "公開ステップの直後で、最後のステップ",
+        "認証の直後で、最後のステップ",
         "後ろへの追加",
     );
+    // 認証より前へ移す形も拒否する。
+    let (step, without) = take_step(&src, "publish", PUBLISH_STEP_NAME_LINE);
+    let step = format!("{}\n\n", step.trim_end());
+    for anchor in [AUTH_STEP_NAME_LINE, PUBLISH_DIGEST_NAME_LINE] {
+        let m = insert_before_in_job(&without, "publish", anchor, &step);
+        assert_ne!(m, src, "{anchor}");
+        assert_check_rejects(
+            check_published_digest,
+            &m,
+            "認証の直後で、最後のステップ",
+            anchor,
+        );
+        assert_rejected_text(&m, anchor);
+    }
 }
 
 #[test]
@@ -7171,7 +7484,7 @@ fn mutation_disabling_published_digest_comparison_is_rejected() {
         "          if [ \"${EXPECTED_CRATE_SHA256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then\n",
     ] {
         let m = replace_in_job(&src, "publish", cmp, to);
-        assert_check_rejects(check_published_digest, &m, "事後照合ステップ", to);
+        assert_check_rejects(check_published_digest, &m, "公開と事後照合のステップ", to);
         assert_rejected_text(&m, to);
     }
     // 比較ブロック全体を消す（一致時のログ行だけを残す）。
@@ -7183,7 +7496,7 @@ fn mutation_disabling_published_digest_comparison_is_rejected() {
     assert_check_rejects(
         check_published_digest,
         &m,
-        "事後照合ステップ",
+        "公開と事後照合のステップ",
         "比較ブロックの削除",
     );
     assert_rejected_text(&m, "比較ブロックの削除");
@@ -7221,8 +7534,8 @@ fn mutation_disabling_published_digest_comparison_is_rejected() {
         ),
         // 別の index（URL の計算の差し替え）。
         (
-            "          URL=\"https://index.crates.io/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:-/tmp}/release-published-index",
-            "          URL=\"https://example.invalid/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:-/tmp}/release-published-index",
+            "          URL=\"https://index.crates.io/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:?}/release-published-index",
+            "          URL=\"https://example.invalid/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:?}/release-published-index",
         ),
         // ::error:: 行へ版を展開する。
         (
@@ -7232,15 +7545,16 @@ fn mutation_disabling_published_digest_comparison_is_rejected() {
     ] {
         let m = replace_in_job(&src, "publish", from, to);
         assert_ne!(m, src, "{to}");
-        assert_check_rejects(check_published_digest, &m, "事後照合ステップ", to);
+        assert_check_rejects(check_published_digest, &m, "公開と事後照合のステップ", to);
         assert_rejected_text(&m, to);
     }
 }
 
 #[test]
 fn mutation_published_digest_step_handling_token_is_rejected() {
-    // 理由（codex round 8 の P1）: 事後照合はトークンを必要としない。トークン（`CARGO_REGISTRY_TOKEN`・認証
-    // ステップの出力）を渡すと、curl・jq の実行環境へ短期トークンが広がる。env・run のどちらに足しても拒否する。
+    // 理由（codex round 8・round 10 の P1）: 公開と事後照合のステップはトークンを env の 1 行で受け、
+    // `cargo publish` の直後に `unset` する。トークン（`CARGO_REGISTRY_TOKEN`・認証ステップの出力）を別の名前で
+    // 足す・`unset` の後ろで再び参照する・curl・jq の実行環境へ広げる形と、トークン以外の env の追加を拒否する。
     let src = read_release_workflow();
     let env_head = "          RELEASE_VERSION: ${{ inputs.version }}\n          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}\n";
     assert_eq!(src.matches(env_head).count(), 1);
@@ -7249,22 +7563,30 @@ fn mutation_published_digest_step_handling_token_is_rejected() {
         "          T: ${{ steps.auth.outputs.token }}\n",
     ] {
         let m = replace_in_job(&src, "publish", env_head, &format!("{env_head}{extra}"));
-        assert_check_rejects(check_published_digest, &m, "トークンを扱っている", extra);
+        assert_check_rejects(check_published_digest, &m, "`env` が", extra);
         assert_rejected_text(&m, extra);
     }
-    let m = replace_in_job(
-        &src,
-        "publish",
-        "          echo \"release-published-cksum=${published_cksum}\"\n",
-        "          echo \"release-published-cksum=${published_cksum}\"\n          echo \"${CARGO_REGISTRY_TOKEN}\"\n",
-    );
-    assert_check_rejects(
-        check_published_digest,
-        &m,
-        "トークンを扱っている",
-        "run の参照",
-    );
-    assert_rejected_text(&m, "run の参照");
+    // `unset` の後ろで再び参照する（curl へ渡す・ログへ出す・認証出力を直接展開する）。
+    for extra in [
+        "          echo \"${CARGO_REGISTRY_TOKEN}\"\n",
+        "          export CARGO_REGISTRY_TOKEN=x\n",
+        "          echo \"${{ steps.auth.outputs.token }}\"\n",
+    ] {
+        let m = replace_in_job(
+            &src,
+            "publish",
+            "          echo \"release-published-cksum=${published_cksum}\"\n",
+            &format!("          echo \"release-published-cksum=${{published_cksum}}\"\n{extra}"),
+        );
+        assert_ne!(m, src, "{extra}");
+        assert_check_rejects(
+            check_published_digest,
+            &m,
+            "トークンを `unset` の 1 行以外で扱っている",
+            extra,
+        );
+        assert_rejected_text(&m, extra);
+    }
     // トークン以外の env の追加（`BASH_ENV` 等）も拒否する。
     let m = replace_in_job(
         &src,
@@ -7421,7 +7743,7 @@ fn new_step_bodies_are_valid_bash() {
         BUILD_COMPILE_STEP,
         PACKAGE_DIGEST_STEP,
         PUBLISH_DIGEST_STEP,
-        PUBLISH_POSTCHECK_STEP,
+        PUBLISH_STEP,
     ] {
         let script = guard_script(body).expect("run 本文");
         let status = std::process::Command::new("bash")
@@ -7678,7 +8000,7 @@ const PUBLISH_AUTH_NAME_LINE: &str = "      - name: \"auth: crates.io Trusted Pu
 
 #[test]
 fn publish_postcheck_tools_precheck_is_present_in_real_workflow() {
-    // 実ファイルで、認証・`cargo publish` より前に curl・jq の存在確認があり、事後照合ステップ側の確認も残る。
+    // 実ファイルで、認証・`cargo publish` より前に curl・jq の存在確認があり、公開と事後照合のステップ側の確認も残る。
     let src = read_release_workflow();
     check_publish_postcheck_tools_precheck(&src).unwrap_or_else(|e| panic!("{e}"));
     check_published_digest(&src).unwrap_or_else(|e| panic!("{e}"));
@@ -7692,7 +8014,7 @@ fn publish_postcheck_tools_precheck_is_present_in_real_workflow() {
 #[test]
 fn mutation_removing_publish_tool_precheck_is_rejected_with_reason() {
     // 理由（codex round 9 の P1）: 公開前の確認が無いと、curl・jq の無い runner で公開まで進み、事後照合が
-    // 環境エラーで止まる（公開は取り消せず、送ったバイト列を確かめられないまま残る）。事後照合ステップ側の
+    // 環境エラーで止まる（公開は取り消せず、送ったバイト列を確かめられないまま残る）。公開と事後照合のステップ側の
     // 確認は残したまま、照合ステップの確認だけを消す。
     let src = read_release_workflow();
     for (label, block) in [
@@ -7708,7 +8030,7 @@ fn mutation_removing_publish_tool_precheck_is_rejected_with_reason() {
             "より前のステップに、事後照合が使う curl・jq の存在確認が無い",
             label,
         );
-        // 事後照合ステップ側の確認は無傷（個別検査は事後照合側の写しで満たされない）。
+        // 公開と事後照合のステップ側の確認は無傷（個別検査は認証より後ろの写しで満たされない）。
         assert!(check_published_digest(&mutated).is_ok(), "{label}");
         assert_check_rejects(
             check_publish_steps,
@@ -7802,7 +8124,7 @@ fn mutation_moving_publish_tool_precheck_after_auth_or_publish_is_rejected() {
     let without = format!("{}{}", &src[..a], &src[b..]);
     let (_, auth_end) = step_range_in_job(&without, "publish", PUBLISH_AUTH_NAME_LINE);
     let after_auth = format!("{}{}{}", &without[..auth_end], step, &without[auth_end..]);
-    let (_, cargo_end) = step_range_in_job(&without, "publish", PUBLISH_CARGO_NAME_LINE);
+    let (_, cargo_end) = step_range_in_job(&without, "publish", PUBLISH_STEP_NAME_LINE);
     let after_publish = format!("{}{}{}", &without[..cargo_end], step, &without[cargo_end..]);
     for (label, mutated) in [
         ("認証の後ろ", after_auth),
@@ -7890,14 +8212,23 @@ fn publish_tool_precheck_stops_when_curl_or_jq_is_missing_by_execution() {
         (&["curl"][..], false, "jq is not available"),
         (&["curl", "jq"][..], true, "PRECHECK_PASSED"),
     ] {
-        let dir = tool_dir_fixture(tools);
-        let out = std::process::Command::new(&bash)
-            .arg("-c")
-            .arg(&prefix)
-            .env_clear()
-            .env("PATH", &dir.0)
-            .output()
-            .expect("bash を起動できない");
+        // ETXTBSY（並列テストの fork と重なる過渡的な失敗）に限り、新しい一時ディレクトリでやり直す。
+        let out = retry_on_text_file_busy(&format!("{tools:?}"), || {
+            let dir = tool_dir_fixture(tools);
+            let out = std::process::Command::new(&bash)
+                .arg("-c")
+                .arg(&prefix)
+                .env_clear()
+                .env("PATH", &dir.0)
+                .output()
+                .expect("bash を起動できない");
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (text, out)
+        });
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert_eq!(out.status.success(), want_ok, "{tools:?}: {stdout}");
         assert!(stdout.contains(want_msg), "{tools:?}: {stdout}");
@@ -7917,4 +8248,591 @@ fn mutation_removing_digest_log_line_is_rejected() {
     let mutated = src.replace(line, "");
     assert_rejected_text(&mutated, "ダイジェストのログ行の削除");
     assert!(check_digest_binding(&mutated).is_err());
+}
+
+// ---- codex round 10 の P1: 公開と事後照合を 1 つのステップにまとめた形の実行テスト ----
+//
+// 実ファイルの「publish: cargo publish と公開物のダイジェストの事後照合」の `run:` 本文を、PATH を一時ディレクトリ
+// だけにした bash で実行する。`cargo`・`curl`・`sleep` は偽物（bash の組み込みだけで書いたスクリプト）に、
+// `jq`・`mktemp`・`rm` は実物の絶対パスへのラッパーに差し替える（実ネットワークには出ない）。偽 `cargo` は
+// トークンが env に見えることを、偽 `curl` と `jq` のラッパーはトークンが env に見えないこと（`unset` 済み）を
+// 検査し、違反は標準エラーへの印と終了コード 97 / 98 で知らせる。偽 `sleep` は引数を記録するだけで待たない
+// （再試行の回数・間隔は本番の値のまま、env での上書きは設けない）。jq が無い環境ではスキップせず失敗とする。
+
+/// 実行テストで渡すダミーのトークン（実クレデンシャルではない）。
+#[cfg(unix)]
+const DUMMY_TOKEN: &str = "dummy-token-for-contract-test";
+/// 実行テストの期待値（package ジョブのダイジェストの代わり。不一致用の本文は `INDEX_MISMATCH`）。
+#[cfg(unix)]
+const DUMMY_EXPECTED_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+/// 偽 `cargo` がトークンを見たときの印（トークンが渡っていない実行を空振りの合格にしない）。
+#[cfg(unix)]
+const CARGO_SAW_TOKEN: &str = "FAKE_CARGO_SAW_TOKEN";
+/// 偽 `curl`・`jq` のラッパーがトークンを見たときの印（`unset` の欠落・位置の誤り）。
+#[cfg(unix)]
+const TOOL_SAW_TOKEN: &str = "FAKE_TOOL_SAW_TOKEN";
+
+/// 実ファイルから公開と事後照合のステップの `run:` 本文を取り出す。
+#[cfg(unix)]
+fn publish_step_script(src: &str) -> String {
+    let Jobs { publish, .. } = jobs(src).expect("ジョブの範囲");
+    let steps = split_steps(&publish).expect("ステップ");
+    let i = step_index(&steps, PUBLISH_STEP_NAME).expect("公開と事後照合のステップ");
+    guard_script(&steps[i]).expect("run 本文")
+}
+
+/// 親プロセスの PATH から `tool` の絶対パスを探す（子プロセスの PATH は検査用に差し替えるため）。
+#[cfg(unix)]
+fn host_tool(tool: &str) -> std::path::PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH が無い");
+    std::env::split_paths(&path)
+        .map(|d| d.join(tool))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{tool} が見つからない（スキップせず失敗とする）"))
+}
+
+/// 実行可能なスクリプトを書く（作成は `create_new`。既存なら消さずに失敗する）。
+#[cfg(unix)]
+fn write_executable(path: &std::path::Path, body: &str) {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .unwrap_or_else(|e| panic!("{} を作れない: {e}", path.display()));
+    f.write_all(body.as_bytes()).expect("書き込み");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("権限");
+}
+
+/// 実行テストの 1 ケース。`cargo_exit` は偽 `cargo` の終了コード、`index` は偽 `curl` が返す本文
+/// （`None` は取得の失敗 = 初回公開の 404 相当）。
+#[cfg(unix)]
+struct PublishCase {
+    name: &'static str,
+    cargo_exit: i32,
+    index: Option<&'static str>,
+    want_exit: i32,
+    /// 出力に含まれるべき文字列。
+    want: &'static [&'static str],
+    /// 出力に含まれてはならない文字列。
+    deny: &'static [&'static str],
+    /// 偽 `curl` の呼び出し回数と、偽 `sleep` の呼び出し（引数）。
+    curl_calls: usize,
+    sleeps: usize,
+}
+
+/// 対象版（1.2.3）の行を持つ index の本文（cksum は期待値と一致）。
+#[cfg(unix)]
+const INDEX_MATCH: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.2\",\"deps\":[],\"cksum\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"features\":{},\"yanked\":false}\n{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"features\":{},\"yanked\":false}\n";
+/// 対象版の行を持つが cksum が期待値と違う本文。
+#[cfg(unix)]
+const INDEX_MISMATCH: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"cksum\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"features\":{},\"yanked\":false}\n";
+/// 別の版の行だけを持つ本文（対象版が index にまだ無い）。
+#[cfg(unix)]
+const INDEX_WITHOUT_VERSION: &str = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.2\",\"deps\":[],\"cksum\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"features\":{},\"yanked\":false}\n";
+
+#[cfg(unix)]
+const RC_NONZERO_UNCONFIRMED: &str = "::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed";
+#[cfg(unix)]
+const RC_ZERO_UNCONFIRMED: &str = "::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed";
+#[cfg(unix)]
+const PUBLISHED_BUT_FAILED: &str =
+    "::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum.";
+#[cfg(unix)]
+const MISMATCH: &str = "::error::published package digest mismatch:";
+
+/// 実行テストのケース一覧（課題の (a)〜(d) と、不一致の 2 件）。(d)（curl を呼ぶ時点でトークンが未設定）は
+/// 全ケース共通で、偽 `curl` と `jq` のラッパーが検査する。
+#[cfg(unix)]
+const PUBLISH_CASES: [PublishCase; 7] = [
+    // (a) `cargo publish` は非 0 だが、index には照合済みの cksum で公開されている。
+    PublishCase {
+        name: "(a) cargo 非 0・index に一致する cksum",
+        cargo_exit: 101,
+        index: Some(INDEX_MATCH),
+        want_exit: 1,
+        want: &[
+            "release-published-cksum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            PUBLISHED_BUT_FAILED,
+        ],
+        deny: &["unconfirmed", MISMATCH],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // (b) `cargo publish` は非 0 で、index の取得が失敗し続ける（初回公開の 404 相当）。
+    PublishCase {
+        name: "(b) cargo 非 0・index の取得が失敗",
+        cargo_exit: 101,
+        index: None,
+        want_exit: 1,
+        want: &[RC_NONZERO_UNCONFIRMED],
+        deny: &["release-published-cksum=", RC_ZERO_UNCONFIRMED, MISMATCH],
+        curl_calls: 15,
+        sleeps: 14,
+    },
+    // (b) `cargo publish` は非 0 で、本文はあるが対象版の行が無い。
+    PublishCase {
+        name: "(b) cargo 非 0・本文に版が無い",
+        cargo_exit: 101,
+        index: Some(INDEX_WITHOUT_VERSION),
+        want_exit: 1,
+        want: &[RC_NONZERO_UNCONFIRMED],
+        deny: &["release-published-cksum=", RC_ZERO_UNCONFIRMED, MISMATCH],
+        curl_calls: 15,
+        sleeps: 14,
+    },
+    // (b) `cargo publish` は 0 だが、版が index に現れない。
+    PublishCase {
+        name: "(b) cargo 0・本文に版が無い",
+        cargo_exit: 0,
+        index: Some(INDEX_WITHOUT_VERSION),
+        want_exit: 1,
+        want: &[RC_ZERO_UNCONFIRMED],
+        deny: &["release-published-cksum=", RC_NONZERO_UNCONFIRMED, MISMATCH],
+        curl_calls: 15,
+        sleeps: 14,
+    },
+    // (c) `cargo publish` は 0 で、index の cksum が一致する。
+    PublishCase {
+        name: "(c) cargo 0・一致",
+        cargo_exit: 0,
+        index: Some(INDEX_MATCH),
+        want_exit: 0,
+        want: &["release-published-cksum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        deny: &["::error::"],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // 不一致（`cargo publish` は 0）。
+    PublishCase {
+        name: "cargo 0・不一致",
+        cargo_exit: 0,
+        index: Some(INDEX_MISMATCH),
+        want_exit: 1,
+        want: &[
+            "expected-crate-sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "published-index-cksum=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            MISMATCH,
+        ],
+        deny: &["release-published-cksum=", "unconfirmed"],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // 不一致（`cargo publish` は非 0）。
+    PublishCase {
+        name: "cargo 非 0・不一致",
+        cargo_exit: 101,
+        index: Some(INDEX_MISMATCH),
+        want_exit: 1,
+        want: &[
+            "expected-crate-sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "published-index-cksum=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            MISMATCH,
+        ],
+        deny: &["release-published-cksum=", "unconfirmed"],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+];
+
+/// `path` の各行（無ければ空）。偽コマンドの呼び出し記録を読む。
+#[cfg(unix)]
+fn count_lines(path: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .map(|s| s.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// 偽コマンドの起動が `Text file busy`（ETXTBSY）で失敗した実行を、短い待機を挟んで最大 5 回まで
+/// やり直す（`crates/dist-server/tests/support/mod.rs` の `spawn_with_etxtbsy_retry` に倣う）。
+///
+/// 実行テストは偽コマンドを書いた直後に bash から exec する。Linux では、並列に走る別のテストスレッドが
+/// fork してから exec するまでの間、書き込み用に開いた fd が子へ継承されているため、無関係のファイルの
+/// exec でもカーネルが一時的に ETXTBSY を返すことがある（ファイルの破損ではない過渡的な事象）。
+/// `run` は 1 回分の実行を、新しい一時ディレクトリで行い（呼び出し記録を持ち越さない）、合成した出力
+/// （標準出力 + 標準エラー）と結果を返す。出力に `Text file busy` が含まれる場合に限りやり直し、それ以外の
+/// 結果（合否とも）はそのまま返す（判定は緩めない）。上限に達したら理由の分かる panic にする。
+#[cfg(unix)]
+fn retry_on_text_file_busy<T>(label: &str, mut run: impl FnMut() -> (String, T)) -> T {
+    const MAX_ATTEMPTS: u32 = 5;
+    const RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(50);
+    for attempt in 1..=MAX_ATTEMPTS {
+        let (output, result) = run();
+        if !output.contains("Text file busy") {
+            return result;
+        }
+        if attempt == MAX_ATTEMPTS {
+            panic!(
+                "{label}: 偽コマンドの起動が {MAX_ATTEMPTS} 回とも `Text file busy`（ETXTBSY）で失敗した（並列テストの fork と重なる過渡的な失敗が続いている。判定の失敗ではない）:\n{output}"
+            );
+        }
+        std::thread::sleep(RETRY_DELAY * attempt);
+    }
+    unreachable!("上のループは必ず return か panic する");
+}
+
+/// 1 ケースを実行し、合わなければケース名付きの Err を返す（ETXTBSY だけは `retry_on_text_file_busy` が
+/// やり直す）。
+#[cfg(unix)]
+fn run_publish_case(script: &str, case: &PublishCase) -> Result<(), String> {
+    retry_on_text_file_busy(case.name, || run_publish_case_once(script, case))
+}
+
+/// 1 ケースを新しい一時ディレクトリで 1 回実行し、(合成した出力, 判定) を返す。
+#[cfg(unix)]
+fn run_publish_case_once(script: &str, case: &PublishCase) -> (String, Result<(), String>) {
+    let (_fixture, mut cmd, log) = publish_case_command(script, case);
+    let out = match cmd.output() {
+        Ok(out) => out,
+        Err(e) => {
+            return (
+                String::new(),
+                Err(format!("{}: bash を起動できない: {e}", case.name)),
+            )
+        }
+    };
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let result = check_publish_case_output(case, &out, &text, &log);
+    (text, result)
+}
+
+/// 1 ケース分の一時ディレクトリ（偽コマンド・ラッパー・呼び出し記録・`RUNNER_TEMP`）を作り、実行する bash の
+/// `Command` と呼び出し記録のディレクトリを返す。一時ディレクトリは返り値の fixture の drop で消える。
+#[cfg(unix)]
+fn publish_case_command(
+    script: &str,
+    case: &PublishCase,
+) -> (ToolDirFixture, std::process::Command, std::path::PathBuf) {
+    let bash = bash_path();
+    let fixture = tool_dir_fixture(&[]);
+    let root = &fixture.0;
+    let bin = root.join("bin");
+    let log = root.join("log");
+    let runner_temp = root.join("runner-temp");
+    for d in [&bin, &log, &runner_temp] {
+        std::fs::create_dir(d).expect("一時ディレクトリ");
+    }
+    let b = bash.display();
+    // 偽 cargo: トークンが見えることを確かめ、引数を記録して所定の終了コードで終わる。
+    write_executable(
+        &bin.join("cargo"),
+        &format!(
+            "#!{b}\nif [ \"${{CARGO_REGISTRY_TOKEN:-}}\" = \"{DUMMY_TOKEN}\" ]; then echo {CARGO_SAW_TOKEN} >&2; else echo FAKE_CARGO_NO_TOKEN >&2; exit 98; fi\nprintf '%s\\n' \"$*\" >> \"${{FAKE_LOG}}/cargo\"\nexit \"${{FAKE_CARGO_EXIT}}\"\n"
+        ),
+    );
+    // 偽 curl: トークンが見えないことを確かめ、`-o` の先へ本文を書く（本文が無ければ取得の失敗）。
+    write_executable(
+        &bin.join("curl"),
+        &format!(
+            "#!{b}\nif [ -n \"${{CARGO_REGISTRY_TOKEN+x}}\" ]; then echo {TOOL_SAW_TOKEN}:curl >&2; exit 97; fi\nprintf 'x\\n' >> \"${{FAKE_LOG}}/curl\"\nout=\"\"\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-o\" ]; then out=\"$2\"; shift; fi; shift; done\nif [ -z \"${{FAKE_INDEX_SOURCE:-}}\" ]; then echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22; fi\nwhile IFS= read -r line || [ -n \"${{line}}\" ]; do printf '%s\\n' \"${{line}}\"; done < \"${{FAKE_INDEX_SOURCE}}\" > \"${{out}}\"\n"
+        ),
+    );
+    // 偽 sleep: 待たずに引数を記録する。
+    write_executable(
+        &bin.join("sleep"),
+        &format!("#!{b}\nprintf '%s\\n' \"$*\" >> \"${{FAKE_LOG}}/sleep\"\n"),
+    );
+    // 実物へのラッパー。jq はトークンが見えないことも確かめる。
+    write_executable(
+        &bin.join("jq"),
+        &format!(
+            "#!{b}\nif [ -n \"${{CARGO_REGISTRY_TOKEN+x}}\" ]; then echo {TOOL_SAW_TOKEN}:jq >&2; exit 97; fi\nexec {} \"$@\"\n",
+            host_tool("jq").display()
+        ),
+    );
+    for tool in ["mktemp", "rm"] {
+        write_executable(
+            &bin.join(tool),
+            &format!("#!{b}\nexec {} \"$@\"\n", host_tool(tool).display()),
+        );
+    }
+    let mut cmd = std::process::Command::new(&bash);
+    cmd.arg("-c")
+        .arg(script)
+        .env_clear()
+        .env("PATH", &bin)
+        .env("RELEASE_CRATE", "fandhe-frontend-core")
+        .env("RELEASE_VERSION", "1.2.3")
+        .env("EXPECTED_CRATE_SHA256", DUMMY_EXPECTED_SHA)
+        .env("CARGO_REGISTRY_TOKEN", DUMMY_TOKEN)
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .env("RUNNER_TEMP", &runner_temp)
+        .env("FAKE_LOG", &log)
+        .env("FAKE_CARGO_EXIT", case.cargo_exit.to_string());
+    if let Some(body) = case.index {
+        let source = root.join("index-source.json");
+        std::fs::write(&source, body).expect("index の本文");
+        cmd.env("FAKE_INDEX_SOURCE", source);
+    }
+    (fixture, cmd, log)
+}
+
+/// 1 回分の実行結果（終了コード・合成した出力・偽コマンドの呼び出し記録）をケースの期待と照合する。
+#[cfg(unix)]
+fn check_publish_case_output(
+    case: &PublishCase,
+    out: &std::process::Output,
+    text: &str,
+    log: &std::path::Path,
+) -> Result<(), String> {
+    let fail = |why: String| Err(format!("{}: {why}\n--- 出力 ---\n{text}", case.name));
+    if out.status.code() != Some(case.want_exit) {
+        return fail(format!(
+            "終了コードが {} でない（{:?}）",
+            case.want_exit,
+            out.status.code()
+        ));
+    }
+    if text.contains(TOOL_SAW_TOKEN) {
+        return fail(
+            "curl・jq を呼んだ時点でトークンが env に残っている（`unset` の欠落・位置の誤り）"
+                .into(),
+        );
+    }
+    if !text.contains(CARGO_SAW_TOKEN) {
+        return fail("偽 cargo がトークンを見ていない（検査が空振りしている）".into());
+    }
+    let cargo_calls = count_lines(&log.join("cargo"));
+    if cargo_calls != ["publish -p fandhe-frontend-core --locked --no-verify"] {
+        return fail(format!(
+            "cargo の呼び出しが所定の 1 回でない: {cargo_calls:?}"
+        ));
+    }
+    for w in case.want {
+        if !text.contains(w) {
+            return fail(format!("出力に `{w}` が無い"));
+        }
+    }
+    for d in case.deny {
+        if text.contains(d) {
+            return fail(format!("出力に `{d}` がある"));
+        }
+    }
+    let curl_calls = count_lines(&log.join("curl")).len();
+    if curl_calls != case.curl_calls {
+        return fail(format!(
+            "curl の呼び出しが {} 回でない（{curl_calls} 回）",
+            case.curl_calls
+        ));
+    }
+    let sleeps = count_lines(&log.join("sleep"));
+    if sleeps.len() != case.sleeps || sleeps.iter().any(|a| a != "20") {
+        return fail(format!(
+            "sleep の呼び出しが `20` で {} 回でない: {sleeps:?}",
+            case.sleeps
+        ));
+    }
+    Ok(())
+}
+
+/// 公開と事後照合のステップの挙動を全ケースで確かめる（最初に外れたケース名付きの Err）。
+#[cfg(unix)]
+fn check_publish_step_behavior(script: &str) -> Result<(), String> {
+    for case in &PUBLISH_CASES {
+        run_publish_case(script, case)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn publish_step_behaves_by_execution() {
+    // 実ファイルの本文が全ケースで所定の終了コード・出力になり、curl・jq を呼ぶ時点でトークンが env に無い。
+    let src = read_release_workflow();
+    let script = publish_step_script(&src);
+    assert_eq!(script, guard_script(PUBLISH_STEP).expect("run 本文"));
+    check_publish_step_behavior(&script).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// 実ファイルの公開と事後照合のステップの本文の `from` を `to` へ置き換えた全文を返す（ちょうど 1 回）。
+fn mutate_publish_step(src: &str, from: &str, to: &str) -> String {
+    let (a, b) = step_range_in_job(src, "publish", PUBLISH_STEP_NAME_LINE);
+    assert_eq!(src[a..b].matches(from).count(), 1, "変異元: {from}");
+    let step = src[a..b].replacen(from, to, 1);
+    format!("{}{step}{}", &src[..a], &src[b..])
+}
+
+/// 公開と事後照合のステップの、codex round 10 の P1 に関わる変異。(ラベル, 変異元, 変異先, 個別検査の
+/// 拒否理由, 実行テストで外れるケース名の断片)。
+const PUBLISH_STEP_MUTATIONS: [(&str, &str, &str, &str, &str); 6] = [
+    (
+        "終了コードを保持せず `cargo publish` を素で書く",
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n",
+        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n          publish_rc=0\n",
+        "`cargo publish` を含む行が所定の行",
+        "(a)",
+    ),
+    (
+        "`unset` を消す",
+        "          unset CARGO_REGISTRY_TOKEN\n",
+        "",
+        "トークンが見える範囲",
+        "(a)",
+    ),
+    (
+        "`unset` を curl の後ろへ移す",
+        "          unset CARGO_REGISTRY_TOKEN\n          published_cksum=\"\"\n          attempt=1\n          while [ \"${attempt}\" -le 15 ]; do\n            if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o \"${INDEX_BODY_FILE}\" \"${URL}\"; then\n",
+        "          published_cksum=\"\"\n          attempt=1\n          while [ \"${attempt}\" -le 15 ]; do\n            if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o \"${INDEX_BODY_FILE}\" \"${URL}\"; then\n              unset CARGO_REGISTRY_TOKEN\n",
+        "トークンが見える範囲",
+        "(a)",
+    ),
+    (
+        "「未確認」のエラーを消す",
+        "            if [ \"${publish_rc}\" -ne 0 ]; then\n              echo \"::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed: the upload may or may not have been accepted. The crate owner must check crates.io and the sparse index before publishing this version again or yanking it.\"\n            else\n              echo \"::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed. The crate owner must check crates.io and the sparse index and decide whether to yank this version.\"\n            fi\n",
+        "",
+        "公開結果が未確認である旨",
+        "(b) cargo 非 0・index の取得が失敗",
+    ),
+    (
+        "publish_rc≠0 で照合後に exit 0 する",
+        "            echo \"::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause.\"\n            exit 1\n",
+        "            echo \"::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause.\"\n            exit 0\n",
+        "公開と事後照合のステップの末尾が",
+        "(a)",
+    ),
+    (
+        "publish_rc≠0 の判定ごと消す",
+        "          if [ \"${publish_rc}\" -ne 0 ]; then\n            echo \"::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause.\"\n            exit 1\n          fi\n",
+        "",
+        "公開と事後照合のステップの末尾が",
+        "(a)",
+    ),
+];
+
+#[test]
+fn mutation_publish_step_round10_variants_are_rejected_by_structure() {
+    // 理由（codex round 10 の P1）: 終了コードを保持しないと、アップロード後の通信エラーで `set -e` が止め、照合へ
+    // 進まない。`unset` を消す・curl の後ろへ移すと、短期トークンが curl・jq の実行環境へ広がる。「未確認」の
+    // エラーを消す・照合後に `exit 0` する・判定を消すと、公開の成否を確かめられないまま、または `cargo publish`
+    // の失敗を隠して run が終わる。各形を、個別検査（`check_publish_command`・`check_published_digest` の
+    // どちらか）が理由付きで、全文固定が拒否する。
+    let src = read_release_workflow();
+    for (label, from, to, reason, _) in PUBLISH_STEP_MUTATIONS {
+        let m = mutate_publish_step(&src, from, to);
+        assert_ne!(m, src, "{label}");
+        let errs: Vec<String> = [check_publish_command(&m), check_published_digest(&m)]
+            .into_iter()
+            .filter_map(Result::err)
+            .collect();
+        assert!(
+            errs.iter().any(|e| e.contains(reason)),
+            "{label}: 理由 `{reason}` で拒否されていない: {errs:?}"
+        );
+        assert!(
+            check_published_digest(&m).is_err(),
+            "{label}: check_published_digest が拒否しない"
+        );
+        assert_rejected_text(&m, label);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn mutation_publish_step_round10_variants_are_rejected_by_execution() {
+    // 同じ変異を実行テストに通し、所定のケースで外れることを確かめる（行の検査だけでは、`exit 1` を消して
+    // 末尾まで落ちる形などの挙動の違いを取りこぼすため）。
+    let src = read_release_workflow();
+    for (label, from, to, _, case) in PUBLISH_STEP_MUTATIONS {
+        let m = mutate_publish_step(&src, from, to);
+        let script = publish_step_script(&m);
+        let e = check_publish_step_behavior(&script).expect_err(label);
+        assert!(
+            e.starts_with(case),
+            "{label}: ケース `{case}` で外れていない: {e}"
+        );
+    }
+    // `unset` の欠落・位置の誤りは、偽 curl・jq がトークンを見たことで外れる。
+    for (label, from, to, _, _) in &PUBLISH_STEP_MUTATIONS[1..3] {
+        let m = mutate_publish_step(&src, from, to);
+        let e = check_publish_step_behavior(&publish_step_script(&m)).expect_err(label);
+        assert!(e.contains("トークンが env に残っている"), "{label}: {e}");
+    }
+}
+
+#[test]
+fn mutation_removing_published_cksum_format_exit_is_rejected_by_exit_count() {
+    // 理由: cksum の形式確認の `exit 1` を消すと、形式不正の cksum でも比較へ進む（不一致の検知はあるが、
+    // 失敗経路が 1 つ減る）。全文固定とは別に、`check_published_digest` の `exit 1` の下限（7 個。curl・jq の
+    // 欠落・期待値の形式不正・未出現・cksum の形式不正・不一致・一致だが `cargo publish` が非 0）が拒否する。
+    let src = read_release_workflow();
+    let from = "            echo \"::error::the crates.io sparse index does not have exactly one 64-character lowercase hexadecimal cksum for this version. The publish cannot be undone; the crate owner must decide whether to yank this version.\"\n            exit 1\n";
+    let to = "            echo \"::error::the crates.io sparse index does not have exactly one 64-character lowercase hexadecimal cksum for this version. The publish cannot be undone; the crate owner must decide whether to yank this version.\"\n";
+    let m = mutate_publish_step(&src, from, to);
+    assert_ne!(m, src);
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "`exit 1` が 6 個（7 個以上必要）",
+        "cksum の形式確認の exit 1 の削除",
+    );
+    assert_rejected_text(&m, "cksum の形式確認の exit 1 の削除");
+}
+
+#[cfg(unix)]
+#[test]
+fn publish_step_stops_before_publish_without_runner_temp_by_execution() {
+    // 一時ファイルは `${RUNNER_TEMP:?}` の配下に作り、`/tmp` へは落とさない（監査の LOW）。RUNNER_TEMP が無い
+    // 環境では、一時ファイルの作成で `set -e` が止め、`cargo publish` を呼ばない（公開を始めない）ことを、
+    // 実ファイルの本文を RUNNER_TEMP なしで実行して確かめる。
+    let src = read_release_workflow();
+    let script = publish_step_script(&src);
+    let case = &PUBLISH_CASES[4];
+    assert_eq!(case.cargo_exit, 0, "一致・終了コード 0 のケースを使う");
+    let (code, text, cargo_calls) = retry_on_text_file_busy("RUNNER_TEMP なし", || {
+        let (_fixture, mut cmd, log) = publish_case_command(&script, case);
+        cmd.env_remove("RUNNER_TEMP");
+        let out = cmd.output().expect("bash を起動できない");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let cargo_calls = count_lines(&log.join("cargo"));
+        (text.clone(), (out.status.code(), text, cargo_calls))
+    });
+    assert!(
+        code.is_some_and(|c| c != 0),
+        "非 0 で止まらない: {code:?}\n{text}"
+    );
+    assert!(text.contains("RUNNER_TEMP"), "{text}");
+    assert!(cargo_calls.is_empty(), "cargo が呼ばれた: {cargo_calls:?}");
+    assert!(!text.contains(CARGO_SAW_TOKEN), "{text}");
+    assert!(!text.contains("release-published-cksum="), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn text_file_busy_retry_only_repeats_etxtbsy() {
+    // `Text file busy` を含む出力だけをやり直し、それ以外（失敗を含む）は 1 回目の結果をそのまま返す。
+    let mut calls = 0;
+    let r: Result<(), String> = retry_on_text_file_busy("busy の後に成功", || {
+        calls += 1;
+        if calls < 3 {
+            (
+                "bash: line 1: /x/cargo: Text file busy".to_string(),
+                Err("busy".into()),
+            )
+        } else {
+            (String::new(), Ok(()))
+        }
+    });
+    assert_eq!((r, calls), (Ok(()), 3));
+    let mut calls = 0;
+    let r: Result<(), String> = retry_on_text_file_busy("busy 以外の失敗", || {
+        calls += 1;
+        ("::error::other".to_string(), Err("other".into()))
+    });
+    assert_eq!((r, calls), (Err("other".into()), 1));
+}
+
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "回とも `Text file busy`（ETXTBSY）で失敗した")]
+fn text_file_busy_retry_panics_at_the_limit() {
+    retry_on_text_file_busy("上限", || ("Text file busy".to_string(), ()));
 }
