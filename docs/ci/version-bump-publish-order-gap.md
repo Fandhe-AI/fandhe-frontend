@@ -624,7 +624,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 
 環境 `crates-io-release` の許可は通常 `main` ブランチのみです。PR ブランチから公開するときは、次の手順で一時的に許可を追加し、公開後に削除します。以下では `R=Fandhe-AI/fandhe-frontend`、`E=repos/$R/environments/crates-io-release/deployment-branch-policies` を使います。
 
-1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、`.cargo/config.toml`、依存の追加を含む）をレビュー対象にします。`publish` ジョブの `cargo publish` は `--no-verify` のため検証ビルドを行いませんが、同じ run の `verify` ジョブが同じ SHA で `cargo publish --dry-run`（検証ビルド）を実行し、そこで対象ツリーのコードが実行されます。また、リポジトリの `.cargo/config.toml` はトークンを受け取る `cargo publish` でも有効になります。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
+1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、`.cargo/config.toml`、依存の追加を含む）をレビュー対象にします。`publish` ジョブの `cargo publish` も、main と同じく検証ビルドを行います。依存クレートの `build.rs` や proc-macro は、トークンと OIDC を要求できる環境で動くので、承認 SHA のコードと依存の差分は、検証ビルドで実行される前提でレビューします。また、リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` はトークンを受け取る `cargo publish` にも作用します。この 2 ファイルの内容は契約テスト（`crates/xtask/tests/release_cargo_config_contract.rs`）で全文一致に固定され、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことも検査されます。ただし契約テストが効くのは main の CI で、この一時許可の経路では `release.yml` 自体は契約テストを実行しません。そのため、PR が `.cargo/config.toml`・`rust-toolchain.toml`・`crates/xtask/tests/release_cargo_config_contract.rs` を変更していないことを、PR の required checks の成功と合わせて人が確認します（変更がある場合は差分を個別にレビューします）。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
 2. **許可の追加:** ブランチ名は、英数字と `.` `_` `/` `-` だけのものに限ります（以降の API の URL へそのまま渡すため）。`printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$'` が失敗する名前では、この経路を使いません。追加の前に、今回公開するクレートと版について、承認した SHA の dry-run（§10.2 の項目 1）が green で、項目 2 の CI と ai-review の確認が済んでいることを確かめます。`ci-complete` は集約元の失敗で red になるので、red の場合は集約元のジョブを個別に確認し、失敗が項目 2 の例外だけに由来する場合に限って進みます。ai-review は、`codex / review` のログに `review_completed: true` が出ている完了済みのレビューだけを根拠にします。失敗を許容するのは、そのブロック理由が既知の stale lock 指摘だけの場合に限ります。依存先の公開後にしか dry-run できないクレートは、依存順の次の公開単位として、許可の追加からこの手順をやり直します。このとき dry-run は確認し直し、CI と ai-review は再実行せずに同じ SHA の最新の結果を確認します（再実行すると、公開済みのクレートを `version-bump-guard` が検知するため）。失敗があれば公開しません。ただし、公開済みのクレートに起因する `version-bump-guard` の失敗は項目 5 に従います。同じブランチへ許可を追加する前に、以前の `release.yml` の run がすべて完了またはキャンセル済みであることを `OPEN=$(gh api --paginate "repos/$R/actions/workflows/release.yml/runs?branch=$BRANCH&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[]|select(.status!="completed")|.id') && test -z "$OPEN"` で確認します。失敗した場合は許可を追加しません。追加の直前に、手順 3 と同じ 2 点（head SHA が承認したコミットと一致すること、`release.yml` が `main` と同一であること）を公開先リポジトリの API で確認します。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
 
    ```bash
@@ -657,7 +657,8 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
   - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies`
 - 公開のトークンは Trusted Publishing の短期トークンで、登録値に環境 `crates-io-release` が含まれます。環境の外のワークフローは、このトークンを取得できません。ただし承認者がいないため、許可中は dispatch できる人が対象ブランチから公開できます。
 - 切り替え前の旧トークン（Organization シークレット `CARGO_REGISTRY_TOKEN`）は、最初の `mode: publish` の成功後に revoke・削除するまで残ります（下記「Trusted Publishing への切り替え前提と旧トークンの失効」）。それまでは、旧トークンの経路が残る期間があります。
-- リポジトリの `.cargo/config.toml` は、トークンを受け取る `cargo publish` でも有効になります。`--no-verify` で検証ビルドは省きますが、設定ファイル（`[env]`、`[build]`、alias 等）は読み込まれます。このため承認 SHA 配下の `.cargo/config.toml` も、手順 1 の全差分レビューの対象です。
+- `publish` ジョブの `cargo publish` は検証ビルドを行います（main と同じ）。依存クレートの `build.rs` や proc-macro は、トークンと OIDC を要求できる環境で動きます。これは main の長期トークンと同程度の露出であり、限界として認めます。検証ビルドは `verify` ジョブの dry-run とも重複します。
+- リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` は、トークンを受け取る `cargo publish` にも作用します（`[env]`、`[build]`、alias 等）。この 2 ファイルの内容は契約テストで全文一致に固定し、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことも検査します。実行環境を信頼済みの値に限るためです。ファイルを変更する PR は、契約テストの期待値の更新が必要になり、レビューの対象になります。ただし契約テストは main の CI で効く検査で、PR ブランチの一時許可で公開する経路では `release.yml` が契約テストを実行しないため、その PR がこれらのファイルと契約テストを変更していないことは人の確認に依存します。
 - 許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
 - `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。dry-run の dispatch と cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
 - 手順 5 で run を特定できないまま許可を削除すると、環境に到達していない公開ジョブは失敗し、すでに開始したジョブは止まりません。どちらになったかは run と crates.io で照合します。
@@ -760,14 +761,19 @@ stale lock を P1 として検知するようになったため、**同時公開
 2. `release.yml` を `crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
    で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run とローカル公開を同一 SHA に結び付けられる）。`dry-run-only` は認証ステップを通らないため、未公開のクレートでも使える。
 3. 依存順（`<crate>` の依存先がすべて sparse index に反映済みであること）を確認する。
-4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 2 の dry-run で確認したコミット（`REVIEWED_SHA`）を checkout し、`git rev-parse HEAD` が `REVIEWED_SHA` と一致し、作業ツリーがクリーンであることを確認したうえで公開する。下のコマンドは全体を 1 つのサブシェル（`set -euo pipefail`）にまとめてあり、SHA の取得・fetch・checkout・SHA の照合・作業ツリーの確認のどれかが失敗すると、トークンの入力にも公開にも進まない。公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。ローカルの `~/.cargo/config.toml` やリポジトリの `.cargo/config.toml` も `cargo publish` に作用するので、確認した SHA の内容だけを使う。
+4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 2 の dry-run で確認したコミット（`REVIEWED_SHA`）を、承認 SHA 専用の新しい作業ツリー（`git worktree add --detach`）へ checkout して公開する。既存の作業ツリーは使わない。無視対象の Cargo 設定が残っていると、所有者のトークンを渡した公開に作用するためである。下のコマンドは全体を 1 つのサブシェル（`set -euo pipefail`）にまとめてあり、次のどれかが失敗すると、トークンの入力にも公開にも進まない。
+   - 入力した run が、`release.yml` の成功した run で、`headSha` が `SHA` と一致し、verify ジョブ名が `verify: guards + cargo publish --dry-run (<CRATE>)` で成功していること。同じ SHA で別クレートを検証した run や、失敗した run では進まない。
+   - 作業ツリーの `HEAD` が `SHA` と一致し、`git status --porcelain --ignored` が空であること。
+   - checkout した SHA の `cargo metadata --no-deps --format-version 1` から読んだ対象クレートの `version` が、公開する `VERSION` と一致すること。verify ジョブは入力の版と `Cargo.toml` の一致を検査するので、クレートと SHA が一致する run であれば版も一致する。ここでは、所有者が渡す `VERSION` の取り違えを止める。
+
+   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。所有者のシェル環境変数（`RUSTC_WRAPPER`・`CARGO_BUILD_RUSTC_WRAPPER`・`RUSTUP_TOOLCHAIN` などの `CARGO_*`・`RUSTUP_*`）も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
 
    公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
    - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
    - 有効期限は 1 時間以内にする。
    - 公開直後に、crates.io の API Tokens 画面でトークンを revoke する。
    - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず（サブシェルを抜ければ変数は消える）、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
-   - `--no-verify` を付ける。検証ビルドは手順 2 の dry-run が同じ SHA で済ませており、省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro がトークンを読めるためである。
+   - このローカル公開には `--no-verify` を付ける（`release.yml` の `publish` ジョブは検証ビルドを行うが、これとは異なる）。検証ビルドは、手順 2 の CI の dry-run が同じ SHA・同じクレートで済ませている。省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro が所有者のトークンを読めるためである。
 
    ```bash
    # 全体を 1 つのサブシェルにまとめる。途中のどのコマンドが失敗しても
@@ -775,18 +781,50 @@ stale lock を P1 として検知するようになったため、**同時公開
    # サブシェルを抜ければ変数も消える。
    (
      set -euo pipefail
-     # 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
-     REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
-     test -n "$REVIEWED_SHA"
-     git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$REVIEWED_SHA"
-     git checkout --detach "$REVIEWED_SHA"
-     test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
-     test -z "$(git status --porcelain)"
+     # 入力: CRATE（公開するクレート名）、VERSION（公開する版）、
+     #       DRY_RUN_ID（手順 2 の dry-run の run ID）
+     : "${CRATE:?}" "${VERSION:?}" "${DRY_RUN_ID:?}"
+     # dry-run の run が、release.yml の成功した run で、対象クレートの verify
+     # ジョブが成功していることを確認し、確認したコミットの SHA を得る。
+     # ワークフロー名は release.yml の `name:`（release）。
+     RUN_JSON=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend \
+       --json workflowName,conclusion,headSha,jobs)
+     printf '%s' "$RUN_JSON" | jq -e --arg crate "$CRATE" '
+       .workflowName == "release" and .conclusion == "success" and
+       ([.jobs[] | select(.name == "verify: guards + cargo publish --dry-run (\($crate))"
+                          and .conclusion == "success")] | length) == 1' >/dev/null
+     SHA=$(printf '%s' "$RUN_JSON" | jq -er .headSha)
+     # 承認 SHA 専用の新しい作業ツリーを使う（既存の作業ツリーの無視対象ファイルを避ける）。
+     git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$SHA"
+     WT="$(mktemp -d)/wt"
+     git worktree add --detach "$WT" "$SHA"
+     echo "worktree: $WT"   # 公開後の片付けのためにパスを控える
+     cd "$WT"
+     test "$(git rev-parse HEAD)" = "$SHA"
+     # 状態は変数へ代入して取得する（git status 自体の失敗を set -e で検出する）。
+     st="$(git status --porcelain --ignored)"
+     test -z "$st"
+     # checkout した SHA の対象クレートの版が、公開する VERSION と一致すること。
+     ACTUAL=$(cargo metadata --no-deps --locked --format-version 1 |
+       jq -er --arg crate "$CRATE" '.packages[] | select(.name == $crate) | .version')
+     test "$ACTUAL" = "$VERSION"
+     # cargo metadata が作業ツリーへ何も書いていないことを再確認する。
+     st="$(git status --porcelain --ignored)"
+     test -z "$st"
      # ここまで全部成功した場合だけ、トークンを非表示で受けて公開する。
      IFS= read -rs T
+     test -n "$T"   # 空入力で所有者の credentials.toml 等へフォールバックさせない
      CARGO_REGISTRY_TOKEN="$T" cargo publish -p "$CRATE" --locked --no-verify
    )
+   # 公開後（失敗した場合も）は作業ツリーを片付ける。サブシェル内の WT は残らないので、
+   # 上で "worktree: ..." と表示されたパスを使う。先に `git worktree list` で
+   # そのパスが一覧にあることを確認してから消す（誤ったパスを消さないため）。
+   git worktree list
+   git worktree remove --force "<表示された作業ツリーのパス>"
+   rm -rf "$(dirname "<表示された作業ツリーのパス>")"   # mktemp -d の親ディレクトリ
    ```
+
+   `rm -rf` の対象は、表示されたパスを `dirname` した `mktemp -d` の親ディレクトリだけである。パスが `git worktree list` に出ていない、または空の場合は実行しない。
 5. `https://index.crates.io/<index-path>` で反映を確認する。
 6. **Trusted Publisher を登録する。** 所有者が crates.io の対象クレートの Settings → Trusted Publishing で、次の 4 値を登録する（#3942）。
    - owner `Fandhe-AI`
