@@ -170,6 +170,16 @@ fn check_release_job_isolates_cargo_target_dir(
     }
 }
 
+/// package ジョブ（イシュー #3943。`cargo package --no-verify` でダイジェストを確定する）も
+/// cargo を実行するため、verify / publish と同じく専用 `CARGO_TARGET_DIR` を持つ。
+#[test]
+fn release_workflow_package_job_isolates_cargo_target_dir() {
+    let contents = read_release_workflow();
+    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "package") {
+        panic!("{msg}");
+    }
+}
+
 #[test]
 fn release_workflow_verify_job_isolates_cargo_target_dir() {
     let contents = read_release_workflow();

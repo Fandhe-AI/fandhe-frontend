@@ -26,15 +26,16 @@
 //! 行リストでは守れず、実行テストが唯一の拒否経路になる。
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
-//! 本ファイルを更新する。`RELEASE_MODE` は両ジョブとも承認 SHA 検証ステップの env にだけ定義し、
+//! 本ファイルを更新する。`RELEASE_MODE` は 3 ジョブ（package・verify・publish）とも承認 SHA 検証ステップの env にだけ定義し、
 //! ジョブ env には置かない（イシュー #3956。使うステップが無い）。
-//! publish ジョブは `RELEASE_VERSION` を持たない（イシュー #3939。
+//! package・publish ジョブは `RELEASE_VERSION` を持たない（イシュー #3939・#3943。
 //! 使うステップが無く、公開トークンを扱うジョブへ不要な入力を渡さない）。ジョブ env・ステップ env への
 //! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` /
 //! `EXPECTED_RELEASE_MODE_LINES` の更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
 //! verify ジョブでは `RELEASE_VERSION` をジョブ env に置かず、使う 4 ステップのステップ env にだけ定義する
 //! （イシュー #3940）。形式検証より前の 3 ステップ（承認 SHA 検証・Checkout・Setup Rust toolchain）へは
-//! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。
+//! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。イシュー #3943 の
+//! ダイジェスト照合と展開・検証ビルドの 2 ステップは既公開検証の後ろにあり、`RELEASE_VERSION` を持たない。
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! （前段のステップは全文照合しない。`RELEASE_VERSION` の名前を使わない経路は閉世界の行照合の範囲外。）
 //! 検知の対象外（行ベースの限界）: YAML として無効な形（例: `run: |` の直後へ字下げ 8 の `env:` と定義を
@@ -50,11 +51,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
 ///
-/// `RELEASE_MODE` の定義行は承認 SHA 検証ステップの env（verify・publish 各 1 件）にだけある。
+/// `RELEASE_MODE` の定義行は承認 SHA 検証ステップの env（package・verify・publish 各 1 件）にだけある。
 /// ジョブ env には置かない（使うステップが無い、イシュー #3956）。
-const EXPECTED_INPUTS_LINES: [&str; 16] = [
+const EXPECTED_INPUTS_LINES: [&str; 20] = [
     r###"inputs:"###,
     r###"group: release-${{ inputs.crate }}"###,
+    // package ジョブ（イシュー #3943。ダイジェストを確定する。`RELEASE_VERSION` は持たない）。
+    r###"name: "package: cargo package --no-verify (${{ inputs.crate }})""###,
+    r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
+    // package ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
+    MODE_DEFINITION_LINE,
+    r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
     r###"name: "verify: guards + cargo publish --dry-run (${{ inputs.crate }})""###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
     // verify ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
@@ -80,11 +87,14 @@ const EXPECTED_INPUTS_LINES: [&str; 16] = [
 const MODE_DEFINITION_LINE: &str = r###"RELEASE_MODE: ${{ inputs.mode }}"###;
 
 /// `RELEASE_MODE` を含む行の期待リスト（trim 済み、ファイル順。コメント行も含む）。使うのは各ジョブの
-/// 承認 SHA 検証ステップだけで、定義（そのステップの env）と参照（`run`）が verify・publish に 1 組ずつある。
+/// 承認 SHA 検証ステップだけで、定義（そのステップの env）と参照（`run`）が package・verify・publish に
+/// 1 組ずつある。
 /// `inputs` を使わない形（`RELEASE_MODE: "publish"` 等）でジョブ env へ戻す変異は `inputs` の行リストを
 /// 通り抜けるため、この名前の行そのものを閉世界で照合する（イシュー #3956）。
 /// ステップ env の式・字下げ・`env:` 直下であることは `workflow_release_expected_sha_contract.rs` が固定する。
-const EXPECTED_RELEASE_MODE_LINES: [&str; 4] = [
+const EXPECTED_RELEASE_MODE_LINES: [&str; 6] = [
+    MODE_DEFINITION_LINE,
+    r###"if [ "${RELEASE_MODE}" = "publish" ] && [ -z "${RELEASE_EXPECTED_SHA}" ]; then"###,
     MODE_DEFINITION_LINE,
     r###"if [ "${RELEASE_MODE}" = "publish" ] && [ -z "${RELEASE_EXPECTED_SHA}" ]; then"###,
     MODE_DEFINITION_LINE,
@@ -295,9 +305,13 @@ fn check_contract(src: &str) -> Result<(), String> {
         "needs",
         lines_where(src, |l| lower(l).contains("needs")),
         &[
-            "needs: verify",
-            // イシュー #3943: publish のダイジェスト照合ステップが verify の出力を受ける 1 行。
-            "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}",
+            // イシュー #3943: verify は package ジョブが確定したダイジェストを受け取る。
+            "needs: package",
+            // verify の照合・展開ステップが package の出力を受ける 1 行。
+            "EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}",
+            // publish は verify の成功を前提にし、ダイジェストは package の出力から受ける。
+            "needs: [package, verify]",
+            "EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}",
         ],
     )?;
     let compact: String = lower(src).split_whitespace().collect();
@@ -494,18 +508,41 @@ const STEP_SETUP: &str = "      - name: Setup Rust toolchain\n";
 /// 形式検証より前で、未検証の値を見せてはならない 3 ステップ。
 const EARLIER_STEPS: [&str; 3] = [STEP_SHA, STEP_CHECKOUT, STEP_SETUP];
 
-/// verify ジョブ内（最初の `\n  publish:\n` より前）で `name_line` の見出しを持つステップの範囲
-/// （見出し行の先頭から、次のステップ見出しの直前まで）。見出しが 1 件でなければ panic。
+/// release.yml のジョブの並び（イシュー #3943 で package を verify の前に追加）。
+const JOB_ORDER: [&str; 3] = ["package", "verify", "publish"];
+
+/// ジョブ `job` の範囲（見出し行 `\n  <job>:\n` の改行の位置から、次のジョブ見出しの改行の位置
+/// またはファイル末尾まで）。見出しが 1 件でない・並びが `JOB_ORDER` と違う場合は panic。
+fn job_bounds(src: &str, job: &str) -> (usize, usize) {
+    let heads: Vec<usize> = JOB_ORDER
+        .iter()
+        .map(|j| {
+            let h = format!("\n  {j}:\n");
+            assert_eq!(src.matches(&h).count(), 1, "{j} ジョブの見出し");
+            src.find(&h).unwrap()
+        })
+        .collect();
+    assert!(heads.windows(2).all(|w| w[0] < w[1]), "ジョブの並び");
+    let i = JOB_ORDER
+        .iter()
+        .position(|j| *j == job)
+        .unwrap_or_else(|| panic!("未知のジョブ: {job}"));
+    (heads[i], heads.get(i + 1).copied().unwrap_or(src.len()))
+}
+
+/// verify ジョブ内で `name_line` の見出しを持つステップの範囲
+/// （見出し行の先頭から、次のステップ見出しの直前まで。`src` 上の位置）。見出しが 1 件でなければ panic。
+/// package ジョブにも同名のステップ（承認 SHA 検証・Checkout・Setup）があるため、範囲は verify に限る。
 fn step_range(src: &str, name_line: &str) -> (usize, usize) {
-    let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
-    let verify = &src[..publish_at];
+    let (verify_at, publish_at) = job_bounds(src, "verify");
+    let verify = &src[verify_at..publish_at];
     assert_eq!(verify.matches(name_line).count(), 1, "{name_line}");
     let start = verify.find(name_line).unwrap();
     let after = start + name_line.len();
     let end = verify[after..]
         .find("\n      - ")
         .map_or(verify.len(), |i| after + i + 1);
-    (start, end)
+    (verify_at + start, verify_at + end)
 }
 
 /// ステップの本文へ `f` を適用した release.yml を返す。
@@ -584,11 +621,13 @@ const R_GUARD: &str = "検証ステップ全文の一致がちょうど 1 回で
 
 #[test]
 fn definitions_belong_to_exactly_the_four_steps_in_the_workflow() {
-    // 現行 release.yml: 4 ステップの env にだけ定義があり、ジョブ env・publish には無い。
+    // 現行 release.yml: 4 ステップの env にだけ定義があり、ジョブ env・package・publish には無い。
     let src = read_release_workflow();
     check_definition_owners(&src).unwrap_or_else(|e| panic!("{e}"));
-    let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
-    assert!(!src[publish_at..].contains("RELEASE_VERSION"));
+    for job in ["package", "publish"] {
+        let (start, end) = job_bounds(&src, job);
+        assert!(!src[start..end].contains("RELEASE_VERSION"), "{job}");
+    }
     for step in DEFINING_STEPS {
         let (start, end) = step_range(&src, step);
         assert_eq!(
@@ -837,6 +876,33 @@ fn mutation_deleting_definition_and_duplicating_it_in_another_step_is_rejected()
 }
 
 #[test]
+fn mutation_adding_release_version_to_package_job_is_rejected() {
+    // package ジョブ（イシュー #3943）は `RELEASE_VERSION` を使わない。ジョブ env・ダイジェストの
+    // ステップ env へ足す変異を、`inputs` 経由・非経由の両方で拒否する。
+    let src = read_release_workflow();
+    let (start, end) = job_bounds(&src, "package");
+    for (head, label) in [
+        ("      RELEASE_CRATE: ${{ inputs.crate }}\n    steps:\n", "ジョブ env"),
+        (
+            "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-package-target\n",
+            "ステップ env",
+        ),
+    ] {
+        assert_eq!(src.matches(head).count(), 1, "{label}");
+        let at = src.find(head).unwrap();
+        assert!(start < at && at < end, "{label}: 変異点は package ジョブ内");
+        let indent = if label == "ジョブ env" { 6 } else { 10 };
+        let first = head.split_inclusive('\n').next().unwrap();
+        for value in ["${{ inputs.version }}", "\"0.0.0\""] {
+            let line = format!("{}RELEASE_VERSION: {value}\n", " ".repeat(indent));
+            let mutated = src.replacen(head, &head.replacen(first, &format!("{first}{line}"), 1), 1);
+            assert_ne!(mutated, src);
+            assert!(check_contract(&mutated).is_err(), "{label} {value}");
+        }
+    }
+}
+
+#[test]
 fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
     // publish ジョブの env へ `RELEASE_VERSION` を戻す変異。`inputs` 経由・非経由の両方で、
     // 拒否理由（どの照合で落ちたか）まで確認する。
@@ -921,7 +987,15 @@ fn mutation_using_version_in_publish_requires_list_update() {
 
 #[test]
 fn mutation_removing_publish_needs_is_rejected() {
-    assert_rejected("    needs: verify\n", "");
+    assert_rejected("    needs: [package, verify]\n", "");
+    // verify の成功を前提にしない形・ダイジェストの出所を verify へ戻す形も拒否する（イシュー #3943）。
+    assert_rejected("    needs: [package, verify]\n", "    needs: package\n");
+    assert_rejected("    needs: [package, verify]\n", "    needs: [verify]\n");
+    assert_rejected("    needs: package\n", "");
+    assert_rejected(
+        "${{ needs.package.outputs.crate_sha256 }}",
+        "${{ needs.verify.outputs.crate_sha256 }}",
+    );
 }
 
 #[test]
@@ -1477,17 +1551,17 @@ fn mutation_narrowing_env_error_condition_is_rejected_by_shimmed_grep_cases() {
 /// assert で担保する（空振りしない）。
 fn restore_mode_to_job_env(job: &str, line: &str) -> String {
     let src = read_release_workflow();
-    let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
+    let (job_start, job_end) = job_bounds(&src, job);
     let head = match job {
+        "package" => "      RELEASE_CRATE: ${{ inputs.crate }}\n    steps:\n",
         "verify" => "      RELEASE_CRATE: ${{ inputs.crate }}\n      # イシュー #1192 の",
         "publish" => "      RELEASE_CRATE: ${{ inputs.crate }}\n      # イシュー #1192: verify",
         _ => panic!("未知のジョブ: {job}"),
     };
     assert_eq!(src.matches(head).count(), 1, "{job}: 変異点が一意でない");
     let head_at = src.find(head).unwrap();
-    assert_eq!(
-        head_at > publish_at,
-        job == "publish",
+    assert!(
+        job_start < head_at && head_at < job_end,
         "{job}: 変異点のジョブ"
     );
     // ジョブ env（字下げ 6）の `RELEASE_MODE` 行は現行 release.yml に無い。
@@ -1498,18 +1572,15 @@ fn restore_mode_to_job_env(job: &str, line: &str) -> String {
         !src.contains(&at_line_start),
         "{job}: 既にジョブ env にある"
     );
-    let restored = head.replacen(
-        "      # イシュー",
-        &format!("{inserted}      # イシュー"),
-        1,
-    );
+    let crate_line = "      RELEASE_CRATE: ${{ inputs.crate }}\n";
+    let restored = head.replacen(crate_line, &format!("{crate_line}{inserted}"), 1);
     let mutated = src.replacen(head, &restored, 1);
     assert_ne!(mutated, src, "{job}: 変異が元と異なる");
     assert_eq!(mutated.matches(&at_line_start).count(), 1, "{job}");
     let inserted_at = mutated.find(&at_line_start).unwrap();
-    assert_eq!(
-        inserted_at > publish_at,
-        job == "publish",
+    let (m_start, m_end) = job_bounds(&mutated, job);
+    assert!(
+        m_start < inserted_at && inserted_at < m_end,
         "{job}: 挿入位置"
     );
     mutated
@@ -1517,18 +1588,16 @@ fn restore_mode_to_job_env(job: &str, line: &str) -> String {
 
 #[test]
 fn current_workflow_has_release_mode_only_in_sha_guard_steps() {
-    // 現行 release.yml: `RELEASE_MODE` は両ジョブの承認 SHA 検証ステップ（定義と参照の 2 件ずつ）にだけあり、
+    // 現行 release.yml: `RELEASE_MODE` は 3 ジョブの承認 SHA 検証ステップ（定義と参照の 2 件ずつ）にだけあり、
     // ジョブ env には無い（イシュー #3956）。
     let src = read_release_workflow();
-    let publish_at = src.find("\n  publish:\n").expect("publish ジョブがある");
     assert_eq!(
         src.matches("RELEASE_MODE").count(),
         EXPECTED_RELEASE_MODE_LINES.len()
     );
-    for (job, body) in [
-        ("verify", &src[..publish_at]),
-        ("publish", &src[publish_at..]),
-    ] {
+    for job in JOB_ORDER {
+        let (start, end) = job_bounds(&src, job);
+        let body = &src[start..end];
         assert_eq!(body.matches(STEP_SHA).count(), 1, "{job}");
         let start = body.find(STEP_SHA).unwrap();
         let after = start + STEP_SHA.len();
@@ -1546,9 +1615,9 @@ fn current_workflow_has_release_mode_only_in_sha_guard_steps() {
 
 #[test]
 fn mutation_restoring_release_mode_to_job_env_is_rejected() {
-    // verify・publish 各ジョブの env へ `RELEASE_MODE` を戻す変異。`inputs` 経由は `inputs` の行リスト、
+    // package・verify・publish 各ジョブの env へ `RELEASE_MODE` を戻す変異。`inputs` 経由は `inputs` の行リスト、
     // 非経由（`inputs` を含まない値・コメント）は `RELEASE_MODE` の行リストが、拒否理由まで照合して拒否する。
-    for job in ["verify", "publish"] {
+    for job in JOB_ORDER {
         let mutated = restore_mode_to_job_env(job, MODE_DEFINITION_LINE);
         assert_contract_reason(&mutated, R_INPUTS);
         assert!(inputs_list_check(&mutated).is_err(), "{job}");
