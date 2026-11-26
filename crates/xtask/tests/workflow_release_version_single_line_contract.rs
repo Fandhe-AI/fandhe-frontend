@@ -67,7 +67,7 @@ const EXPECTED_INPUTS_LINES: [&str; 16] = [
     r###"# 'release-${{ inputs.crate }}' でクレート単位のみ直列化するため、"###,
     // `cargo package --list` ステップ env の定義。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"name: "publish: cargo publish (${{ inputs.crate }})（要 環境承認）""###,
+    r###"name: "publish: cargo publish (${{ inputs.crate }})（main 限定の環境）""###,
     r###"if: ${{ inputs.mode == 'publish' }}"###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
     // publish ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
