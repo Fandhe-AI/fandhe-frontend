@@ -56,6 +56,9 @@ const AUTH_ACTION: &str = "rust-lang/crates-io-auth-action";
 /// トークンを他のステップへ渡せるため、トークンを扱うステップの判定に含める。
 const AUTH_TOKEN_OUTPUT: &str = "steps.auth.outputs";
 
+/// verify ジョブの `outputs.crate_sha256` が参照する式（`${{ }}` の中身。イシュー #3955）。
+const DIGEST_OUTPUT_EXPR: &str = " steps.digest.outputs.crate_sha256 ";
+
 /// ステップ（または任意の断片）がトークンを扱うか。`CARGO_REGISTRY_TOKEN` の参照、認証 action の
 /// 呼び出し、認証ステップの出力参照のいずれか。空白を除いて照合し、`steps . auth` 等の
 /// 綴りの崩しも拾う。
@@ -1143,10 +1146,19 @@ fn expressions(text: &str) -> Vec<String> {
 fn check_auth_output_reference(contents: &str) -> Result<(), String> {
     const ALLOWED_EXPR: &str = " steps.auth.outputs.token ";
     const ALLOWED_VALUE: &str = "${{ steps.auth.outputs.token }}";
+    // verify ジョブの `outputs`（イシュー #3955）が持つ、ダイジェストステップの出力を参照する式。
+    // トークンとは無関係な公開物のダイジェストで、ちょうど 1 件だけ許す（件数は下で確認する）。
     let mut refs: Vec<String> = expressions(contents)
         .into_iter()
         .filter(|e| e.to_lowercase().contains("steps"))
         .collect();
+    let digest_refs = refs.iter().filter(|e| *e == DIGEST_OUTPUT_EXPR).count();
+    if digest_refs != 1 {
+        return Err(format!(
+            "ダイジェスト出力の参照（式 `{DIGEST_OUTPUT_EXPR}`）がちょうど 1 件でない（{digest_refs} 件）"
+        ));
+    }
+    refs.retain(|e| e != DIGEST_OUTPUT_EXPR);
     for l in strip_comments(contents).lines() {
         let t = l.trim_start().trim_start_matches("- ");
         if let Some((k, v)) = split_kv(t) {
@@ -1225,10 +1237,11 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
 // `#` 行も除去される。したがって `VERIFY_STEPS` / `PUBLISH_*_STEP` の固定本文には、行継続（`\`）・
 // ヒアドキュメント・複数行クォートを入れない（入れるとコメント除去が本文の意味を変え、固定の意図とずれる）。
 /// publish ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const PUBLISH_STEP_NAMES: [&str; 5] = [
+const PUBLISH_STEP_NAMES: [&str; 6] = [
     "\"guard: 承認 SHA（expected_sha）の検証\"",
     "Checkout",
     "Setup Rust toolchain",
+    "\"guard: パッケージのダイジェスト照合\"",
     "\"auth: crates.io Trusted Publishing\"",
     "\"publish: cargo publish\"",
 ];
@@ -1251,6 +1264,32 @@ const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
             exit 1
           fi
           rustup show
+";
+
+/// verify のダイジェストと照合するステップ本体の固定内容（イシュー #3955）。認証より前に置く。
+/// 検証した成果物と公開する成果物を結び付けるため、公開ジョブで同じ手順（`cargo package --locked --no-verify`）
+/// により .crate を作り、sha256 を verify の出力と照合する。`CARGO_REGISTRY_TOKEN` を持たない。
+const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダイジェスト照合\"
+        env:
+          EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        run: |
+          set -euo pipefail
+          if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then
+            echo \"::error::the package digest from the verify job is missing or malformed.\"
+            exit 1
+          fi
+          cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify
+          crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"*.crate )
+          if [ \"${#crates[@]}\" -ne 1 ] || [ ! -f \"${crates[0]}\" ]; then
+            echo \"::error::expected exactly one packaged .crate file for the release crate.\"
+            exit 1
+          fi
+          actual_sha256=\"$(sha256sum -- \"${crates[0]}\" | cut -d ' ' -f 1)\"
+          if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then
+            echo \"::error::package digest mismatch between the verify job and this job: expected ${EXPECTED_CRATE_SHA256}, actual ${actual_sha256}. The toolchain or Cargo may differ between the jobs.\"
+            exit 1
+          fi
 ";
 
 /// 認証ステップ本体の固定内容。キーは `name`・`id`・`uses` だけ（`with` / `env` / `if` 等を持たない）。
@@ -1381,8 +1420,9 @@ fn check_publish_steps(contents: &str) -> Result<(), String> {
         (0, PUBLISH_GUARD_STEP),
         (1, PUBLISH_CHECKOUT_STEP),
         (2, PUBLISH_SETUP_STEP),
-        (3, PUBLISH_AUTH_STEP),
-        (4, PUBLISH_CARGO_STEP),
+        (3, PUBLISH_DIGEST_STEP),
+        (4, PUBLISH_AUTH_STEP),
+        (5, PUBLISH_CARGO_STEP),
     ] {
         if steps[i] != want {
             return Err(format!(
@@ -1399,7 +1439,111 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_permissions_scope(contents)?;
     check_auth_action(contents)?;
     check_auth_output_reference(contents)?;
-    check_publish_command(contents)
+    check_publish_command(contents)?;
+    check_digest_binding(contents)
+}
+
+/// 指定名のステップの添字を返す（コメント除去後・ステップ名の完全一致）。
+fn step_index(steps: &[String], name: &str) -> Option<usize> {
+    steps
+        .iter()
+        .position(|s| step_keys(s).iter().any(|(k, v)| k == "name" && v == name))
+}
+
+/// 検証した成果物と公開する成果物の結び付け（イシュー #3955）。
+/// verify: `id: digest` のダイジェストステップが dry-run の後にあり、sha256 の形式確認と
+/// `GITHUB_OUTPUT` への書き出しを持つ。ジョブの `outputs` が `steps.digest` を参照する。
+/// publish: 照合ステップが承認 SHA 検証・Setup より後、認証・公開より前にあり、期待値を verify の出力から
+/// 受け、形式確認・比較・不一致時の停止を持つ。いずれも本文の全文固定とは別に、順序と中身を個別に確かめる
+/// （全文固定の定数を直しても結び付けが外れないようにする）。
+fn check_digest_binding(contents: &str) -> Result<(), String> {
+    let (verify, publish) = jobs(contents)?;
+    // verify 側。
+    let v_header = &verify[..verify
+        .find("\n    steps:")
+        .ok_or("verify に steps が無い")?];
+    if !v_header
+        .lines()
+        .any(|l| l == "      crate_sha256: ${{ steps.digest.outputs.crate_sha256 }}")
+        || !v_header.lines().any(|l| l == "    outputs:")
+    {
+        return Err(
+            "verify ジョブの `outputs.crate_sha256` が `steps.digest` を参照していない".into(),
+        );
+    }
+    let v_steps = split_steps(&verify)?;
+    let v_dry = step_index(&v_steps, "\"verify: cargo publish --dry-run\"")
+        .ok_or("verify に dry-run ステップが無い")?;
+    let v_digest = step_index(&v_steps, "\"verify: パッケージのダイジェスト\"")
+        .ok_or("verify にダイジェストステップが無い")?;
+    if v_digest <= v_dry {
+        return Err("verify のダイジェストステップが dry-run より後にない".into());
+    }
+    if !step_keys(&v_steps[v_digest])
+        .iter()
+        .any(|(k, v)| k == "id" && v == "digest")
+    {
+        return Err("verify のダイジェストステップに `id: digest` が無い".into());
+    }
+    let v_script = guard_script(&v_steps[v_digest])?;
+    for required in [
+        "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
+        "sha256sum",
+        "^[0-9a-f]{64}$",
+        "echo \"crate_sha256=${crate_sha256}\" >> \"${GITHUB_OUTPUT}\"",
+    ] {
+        if !v_script.contains(required) {
+            return Err(format!(
+                "verify のダイジェストステップに `{required}` が無い"
+            ));
+        }
+    }
+    // publish 側。
+    let p_steps = split_steps(&publish)?;
+    let p_digest = step_index(&p_steps, "\"guard: パッケージのダイジェスト照合\"")
+        .ok_or("publish にダイジェスト照合ステップが無い")?;
+    let p_setup = step_index(&p_steps, "Setup Rust toolchain").ok_or("publish に Setup が無い")?;
+    let p_auth = step_index(&p_steps, "\"auth: crates.io Trusted Publishing\"")
+        .ok_or("publish に認証ステップが無い")?;
+    let p_cargo =
+        step_index(&p_steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
+    if !(p_setup < p_digest && p_digest < p_auth && p_auth < p_cargo) {
+        return Err(
+            "publish のダイジェスト照合は Setup より後・認証より前（認証・公開より先）でなければならない".into(),
+        );
+    }
+    let step = &p_steps[p_digest];
+    if handles_token(step) {
+        return Err("ダイジェスト照合ステップがトークンを扱っている".into());
+    }
+    if nested_value(step, "env", "EXPECTED_CRATE_SHA256").as_deref()
+        != Some("${{ needs.verify.outputs.crate_sha256 }}")
+    {
+        return Err(
+            "`EXPECTED_CRATE_SHA256` が `${{ needs.verify.outputs.crate_sha256 }}` でない".into(),
+        );
+    }
+    let p_script = guard_script(step)?;
+    for required in [
+        "^[0-9a-f]{64}$",
+        "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
+        "sha256sum",
+        "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+    ] {
+        if !p_script.contains(required) {
+            return Err(format!(
+                "publish のダイジェスト照合ステップに `{required}` が無い"
+            ));
+        }
+    }
+    // 失敗経路: 期待値の形式不正・.crate の件数不正・不一致の 3 つ以上。
+    let exits = p_script.matches("exit 1").count();
+    if exits < 3 {
+        return Err(format!(
+            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（3 個以上必要）"
+        ));
+    }
+    Ok(())
 }
 
 /// verify ジョブのヘッダ（`verify:` から `steps:` の直前まで、コメント除去後）の固定内容。
@@ -1409,12 +1553,14 @@ const VERIFY_JOB_HEADER: &str = "  verify:
     name: \"verify: guards + cargo publish --dry-run (${{ inputs.crate }})\"
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      crate_sha256: ${{ steps.digest.outputs.crate_sha256 }}
     env:
       RELEASE_CRATE: ${{ inputs.crate }}
 ";
 
 /// verify ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const VERIFY_STEP_NAMES: [&str; 8] = [
+const VERIFY_STEP_NAMES: [&str; 9] = [
     r#""guard: 承認 SHA（expected_sha）の検証""#,
     r#"Checkout"#,
     r#"Setup Rust toolchain"#,
@@ -1423,6 +1569,7 @@ const VERIFY_STEP_NAMES: [&str; 8] = [
     r#""guard: crates.io 既公開バージョンの検証""#,
     r#""verify: cargo package --list""#,
     r#""verify: cargo publish --dry-run""#,
+    r#""verify: パッケージのダイジェスト""#,
 ];
 
 /// verify 先頭の guard ステップ本体（publish の guard と同一。トークンや checkout より前に承認 SHA を検証する）。
@@ -1574,8 +1721,30 @@ const VERIFY_DRY_RUN_STEP: &str = r###"      - name: "verify: cargo publish --dr
           cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
 "###;
 
+/// verify のダイジェストステップ本体（イシュー #3955）。dry-run の直後に、公開ジョブと同じ手順で
+/// .crate を作り sha256 を `crate_sha256` として出力する（ジョブの `outputs` が参照する `id: digest`）。
+const VERIFY_DIGEST_STEP: &str = r###"      - name: "verify: パッケージのダイジェスト"
+        id: digest
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
+        run: |
+          set -euo pipefail
+          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
+          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"*.crate )
+          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
+            echo "::error::expected exactly one packaged .crate file for the release crate."
+            exit 1
+          fi
+          crate_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
+          if [[ ! "${crate_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::the computed package digest is not a 64-character lowercase hexadecimal value."
+            exit 1
+          fi
+          echo "crate_sha256=${crate_sha256}" >> "${GITHUB_OUTPUT}"
+"###;
+
 /// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。
-const VERIFY_STEPS: [&str; 8] = [
+const VERIFY_STEPS: [&str; 9] = [
     VERIFY_GUARD_SHA_STEP,
     VERIFY_CHECKOUT_STEP,
     VERIFY_SETUP_STEP,
@@ -1584,6 +1753,7 @@ const VERIFY_STEPS: [&str; 8] = [
     VERIFY_GUARD_PUBLISHED_STEP,
     VERIFY_PACKAGE_LIST_STEP,
     VERIFY_DRY_RUN_STEP,
+    VERIFY_DIGEST_STEP,
 ];
 
 /// verify ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
@@ -4567,4 +4737,174 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
         &reason("\"verify: cargo package --list\""),
         "package --list の --locked 削除",
     );
+}
+
+// ---- イシュー #3955: 検証した成果物と公開する成果物の結び付け（ダイジェスト照合） ----
+
+const PUBLISH_DIGEST_NAME_LINE: &str = "      - name: \"guard: パッケージのダイジェスト照合\"\n";
+const PUBLISH_CARGO_NAME_LINE: &str = "      - name: \"publish: cargo publish\"\n";
+const VERIFY_DIGEST_NAME_LINE: &str = "      - name: \"verify: パッケージのダイジェスト\"\n";
+
+/// `start` から `end`（含まない）までの行範囲を返す。両方が実ファイルに 1 回だけあることを前提とする。
+fn range_between(src: &str, start: &str, end: &str) -> (usize, usize) {
+    assert_eq!(
+        src.matches(start).count(),
+        1,
+        "開始マーカーが 1 件でない: {start}"
+    );
+    let a = src.find(start).unwrap();
+    let b = a + src[a..].find(end).expect("終了マーカーが無い");
+    (a, b)
+}
+
+/// 変異後の本文が契約違反（`check_all` が Err）になること。
+fn assert_rejected_text(mutated: &str, why: &str) {
+    assert!(check_all(mutated).is_err(), "{why} が検知されなかった");
+}
+
+#[test]
+fn digest_binding_is_present_in_real_workflow() {
+    // 実ファイルが結び付けの個別検査（順序・中身）を満たす。全文固定とは独立に確認する。
+    if let Err(msg) = check_digest_binding(&read_release_workflow()) {
+        panic!("{msg}");
+    }
+}
+
+#[test]
+fn mutation_removing_publish_digest_step_is_rejected() {
+    // 理由: 照合ステップを消すと、検証していない成果物が公開され得る。
+    let src = read_release_workflow();
+    let (a, b) = range_between(&src, PUBLISH_DIGEST_NAME_LINE, AUTH_STEP_NAME_LINE);
+    let mutated = format!("{}{}", &src[..a], &src[b..]);
+    assert_rejected_text(&mutated, "照合ステップの削除");
+    assert!(
+        check_digest_binding(&mutated).is_err(),
+        "個別検査でも拒否されること（全文固定だけに頼らない）"
+    );
+}
+
+#[test]
+fn mutation_moving_publish_digest_step_after_auth_is_rejected() {
+    // 理由: 認証（短期トークンの取得）の後に照合すると、不一致でも先にトークンが発行される。
+    let src = read_release_workflow();
+    let (a, b) = range_between(&src, PUBLISH_DIGEST_NAME_LINE, AUTH_STEP_NAME_LINE);
+    let step = src[a..b].to_string();
+    let without = format!("{}{}", &src[..a], &src[b..]);
+    let at = without
+        .find(PUBLISH_CARGO_NAME_LINE)
+        .expect("公開ステップが無い");
+    let mutated = format!("{}{}{}", &without[..at], step, &without[at..]);
+    assert_ne!(src, mutated);
+    assert_rejected_text(&mutated, "照合ステップの認証後ろへの移動");
+    assert!(
+        check_digest_binding(&mutated).is_err(),
+        "個別検査でも順序違反として拒否されること"
+    );
+}
+
+#[test]
+fn mutation_removing_digest_comparison_is_rejected() {
+    // 理由: 比較を無効化すると、不一致でも公開へ進む。
+    let from = "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then";
+    let src = read_release_workflow();
+    assert_eq!(src.matches(from).count(), 1);
+    for to in [
+        "if false; then",
+        "if [ \"${actual_sha256}\" = \"${EXPECTED_CRATE_SHA256}\" ]; then",
+        "if [ \"${actual_sha256}\" != \"${actual_sha256}\" ]; then",
+    ] {
+        let mutated = src.replace(from, to);
+        assert_rejected_text(&mutated, &format!("比較の変異 `{to}`"));
+        assert!(check_digest_binding(&mutated).is_err() || to.contains(" = "));
+    }
+    // 比較ブロック全体の削除（個別検査が拒否する）。
+    let (a, b) = range_between(&src, from, "\n\n      - name: \"auth:");
+    let mutated = format!("{}{}", &src[..a], &src[b..]);
+    assert!(check_digest_binding(&mutated).is_err());
+    assert_rejected_text(&mutated, "比較ブロックの削除");
+}
+
+#[test]
+fn mutation_changing_expected_digest_source_is_rejected() {
+    // 理由: 期待値の参照先を別の値（固定値・別の出力・検証できない値）へ変えると結び付けが外れる。
+    let from = "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}";
+    let src = read_release_workflow();
+    assert_eq!(src.matches(from).count(), 1);
+    for to in [
+        "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.other }}",
+        "EXPECTED_CRATE_SHA256: 0000000000000000000000000000000000000000000000000000000000000000",
+        "EXPECTED_CRATE_SHA256: ${{ github.sha }}",
+        "EXPECTED_CRATE_SHA256: ${{ inputs.version }}",
+        "EXPECTED_CRATE_SHA256: ''",
+    ] {
+        let mutated = src.replace(from, to);
+        assert_rejected_text(&mutated, &format!("期待値の参照先の変更 `{to}`"));
+    }
+    let mutated = src.replace(
+        from,
+        "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.other }}",
+    );
+    assert!(check_digest_binding(&mutated).is_err());
+}
+
+#[test]
+fn mutation_removing_verify_digest_step_is_rejected() {
+    // 理由: verify がダイジェストを出さなければ publish の照合は常に空の期待値になる（または照合が形骸化する）。
+    let src = read_release_workflow();
+    let (a, b) = range_between(&src, VERIFY_DIGEST_NAME_LINE, "\n  publish:\n");
+    let mutated = format!("{}{}", &src[..a], &src[b..]);
+    assert_rejected_text(&mutated, "verify のダイジェストステップの削除");
+    assert!(check_digest_binding(&mutated).is_err());
+}
+
+#[test]
+fn mutation_removing_or_altering_verify_outputs_is_rejected() {
+    // 理由: `outputs` が無い・別のステップを指すと、publish が受ける値が空・別物になる。
+    let src = read_release_workflow();
+    let from = "    outputs:\n      crate_sha256: ${{ steps.digest.outputs.crate_sha256 }}\n";
+    assert_eq!(src.matches(from).count(), 1);
+    let removed = src.replace(from, "");
+    assert_rejected_text(&removed, "verify の outputs の削除");
+    assert!(
+        check_digest_binding(&removed).is_err() || check_auth_output_reference(&removed).is_err()
+    );
+    for to in [
+        "    outputs:\n      crate_sha256: ${{ steps.other.outputs.crate_sha256 }}\n",
+        "    outputs:\n      crate_sha256: ${{ steps.digest.outputs.other }}\n",
+        "    outputs:\n      other: ${{ steps.digest.outputs.crate_sha256 }}\n",
+        "    outputs:\n      crate_sha256: 0000000000000000000000000000000000000000000000000000000000000000\n",
+    ] {
+        assert_rejected_text(&src.replace(from, to), &format!("outputs の改変 `{to}`"));
+    }
+}
+
+#[test]
+fn mutation_verify_digest_step_without_id_or_output_write_is_rejected() {
+    // 理由: `id: digest` が無いと outputs が解決できず、`GITHUB_OUTPUT` へ書かなければ出力が空になる。
+    let src = read_release_workflow();
+    let id_line = "        id: digest\n";
+    assert_eq!(src.matches(id_line).count(), 1);
+    assert_rejected_text(&src.replace(id_line, ""), "`id: digest` の削除");
+    let write = "          echo \"crate_sha256=${crate_sha256}\" >> \"${GITHUB_OUTPUT}\"\n";
+    assert_eq!(src.matches(write).count(), 1);
+    assert_rejected_text(
+        &src.replace(write, ""),
+        "`GITHUB_OUTPUT` への書き出しの削除",
+    );
+}
+
+#[test]
+fn mutation_publish_digest_step_with_if_or_continue_on_error_is_rejected() {
+    // 理由: 照合ステップを条件付き・失敗無視にすると、不一致でも後続の認証・公開へ進む。
+    let src = read_release_workflow();
+    for key in [
+        "        if: ${{ always() }}\n",
+        "        continue-on-error: true\n",
+    ] {
+        let mutated = src.replace(
+            PUBLISH_DIGEST_NAME_LINE,
+            &format!("{PUBLISH_DIGEST_NAME_LINE}{key}"),
+        );
+        assert_rejected_text(&mutated, &format!("照合ステップへの `{}`", key.trim()));
+    }
 }

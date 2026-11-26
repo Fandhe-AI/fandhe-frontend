@@ -294,7 +294,11 @@ fn check_contract(src: &str) -> Result<(), String> {
     check_list(
         "needs",
         lines_where(src, |l| lower(l).contains("needs")),
-        &["needs: verify"],
+        &[
+            "needs: verify",
+            // イシュー #3955: publish のダイジェスト照合ステップが verify の出力を受ける 1 行。
+            "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}",
+        ],
     )?;
     let compact: String = lower(src).split_whitespace().collect();
     if let Some(t) = FORBIDDEN_TERMS.iter().find(|t| compact.contains(**t)) {
