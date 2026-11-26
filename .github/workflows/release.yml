@@ -374,18 +374,21 @@ jobs:
 
       - name: "verify: パッケージのダイジェスト"
         # 検証した成果物と公開する成果物を結び付けるため、検証済みの木から作ったパッケージ
-        # （.crate）の sha256 を記録する（イシュー #3943）。dry-run は .crate を
-        # package/tmp-crate/ の下へ一時的に置くだけで、公開 API として安定した場所では
-        # ないため、公開ジョブと同じ `cargo package --locked --no-verify` を実行して
-        # package/ 直下の .crate を対象にする（cargo 1.100.0 の実測で、dry-run が作る .crate と
-        # sha256 が一致し、ファイルの mtime が違っても一致する）。
+        # （.crate）の sha256 を記録する（イシュー #3943）。検証あり（`--no-verify` なし）の
+        # `cargo package` は、作った target/package/<crate>-<version>.crate を展開して
+        # ビルドまで行うため、ここで sha256 を取る .crate は検証ビルドが実際に使った
+        # アーカイブそのものである（dry-run が一時的に作る .crate ではなく、安定した場所の
+        # package/ 直下の .crate を対象にする）。公開ジョブは `--no-verify` で、同じ内容を
+        # 決定的に再生成して照合する（ファイルの mtime が違っても sha256 は一致する）。
+        # 値は $GITHUB_OUTPUT に加えてログにも `release-crate-sha256=<値>` の 1 行で出す
+        # （初回のローカル公開の手順で、所有者が `gh run view --log` から読んで照合する）。
         # ファイルがちょうど 1 件でない・形式が不正な場合は固定文で止める（fail-closed）。
         id: digest
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
+          cargo package -p "${RELEASE_CRATE}" --locked
           crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
           if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
             echo "::error::expected exactly one packaged .crate file for the release crate."
@@ -397,6 +400,7 @@ jobs:
             exit 1
           fi
           echo "crate_sha256=${crate_sha256}" >> "${GITHUB_OUTPUT}"
+          echo "release-crate-sha256=${crate_sha256}"
 
   publish:
     name: "publish: cargo publish (${{ inputs.crate }})（要 環境承認）"
@@ -464,6 +468,58 @@ jobs:
           ref: ${{ github.sha }}
           submodules: false
           persist-credentials: false
+
+      - name: "guard: Cargo と rustup の設定の検査"
+        # 目的: OIDC 権限（`id-token: write`）を持つこのジョブで、rustup と Cargo が読む設定を
+        # 起動前に検査する（イシュー #3943）。後続の `rustup show` と `cargo package` は
+        # リポジトリの `rust-toolchain.toml`・`.cargo/config.toml` を読み、`rustc-wrapper`・
+        # `runner`・`[source]`・`credential-provider`・`path` 指定のツールチェーン等で
+        # 外部プロセスの実行や送出先の差し替えが起き得る。内容の固定は CI の契約テスト
+        # （release_cargo_config_contract.rs）にあるが、公開ジョブの中では検査されないため、
+        # 同じ固定をここで実行時にも行う。bash と coreutils だけで動き、cargo も rustup も
+        # 呼ばない。ステップ本体は契約テストで全文固定し、固定値はテストが実ファイルの
+        # sha256 と突き合わせる。不一致・違反は固定文のエラーで止める（fail-closed）。
+        # 限界: 別経路（承認ゲートを通さない一時許可）で PR ブランチを環境へ許可して
+        # 実行する場合、ワークフロー自体が PR ブランチのものなので、この検査も PR の内容に
+        # 依存する。その経路では人が差分を確認することが前提（手順は docs/ci/version-bump-publish-order-gap.md
+        # §10.2）。
+        run: |
+          set -euo pipefail
+          expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
+          expected_toolchain_sha256="e5cc0545f232bde807bd9394c2433322d1cd2cf42b060ceab2ac7329bc9cdaa2"
+          if [ -L .cargo ] || [ ! -d .cargo ]; then
+            echo "::error::.cargo must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          for f in .cargo/config.toml rust-toolchain.toml; do
+            if [ -L "${f}" ] || [ ! -f "${f}" ]; then
+              echo "::error::a pinned Cargo or rustup configuration file is missing or is not a regular file."
+              exit 1
+            fi
+          done
+          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
+            echo "::error::a legacy Cargo or rustup configuration file exists."
+            exit 1
+          fi
+          if [ -L crates ] || [ ! -d crates ]; then
+            echo "::error::crates must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          nested="$(find -P crates \( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \) -print -quit)"
+          if [ -n "${nested}" ]; then
+            echo "::error::a Cargo or rustup configuration exists under crates/."
+            exit 1
+          fi
+          actual_cargo_config_sha256="$(sha256sum -- .cargo/config.toml | cut -d ' ' -f 1)"
+          actual_toolchain_sha256="$(sha256sum -- rust-toolchain.toml | cut -d ' ' -f 1)"
+          if [ "${actual_cargo_config_sha256}" != "${expected_cargo_config_sha256}" ]; then
+            echo "::error::.cargo/config.toml does not match the pinned digest."
+            exit 1
+          fi
+          if [ "${actual_toolchain_sha256}" != "${expected_toolchain_sha256}" ]; then
+            echo "::error::rust-toolchain.toml does not match the pinned digest."
+            exit 1
+          fi
 
       - name: Setup Rust toolchain
         # CARGO_REGISTRY_TOKEN を受け取る publish ジョブでは、可変参照

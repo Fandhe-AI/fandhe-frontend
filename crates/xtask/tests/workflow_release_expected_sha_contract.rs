@@ -1237,9 +1237,10 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
 // `#` 行も除去される。したがって `VERIFY_STEPS` / `PUBLISH_*_STEP` の固定本文には、行継続（`\`）・
 // ヒアドキュメント・複数行クォートを入れない（入れるとコメント除去が本文の意味を変え、固定の意図とずれる）。
 /// publish ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const PUBLISH_STEP_NAMES: [&str; 6] = [
+const PUBLISH_STEP_NAMES: [&str; 7] = [
     "\"guard: 承認 SHA（expected_sha）の検証\"",
     "Checkout",
+    "\"guard: Cargo と rustup の設定の検査\"",
     "Setup Rust toolchain",
     "\"guard: パッケージのダイジェスト照合\"",
     "\"auth: crates.io Trusted Publishing\"",
@@ -1254,6 +1255,50 @@ const PUBLISH_CHECKOUT_STEP: &str = "      - name: Checkout
           submodules: false
           persist-credentials: false
 ";
+
+/// 設定の検査ステップ本体の固定内容（イシュー #3943）。checkout の直後・Setup（rustup）より前に置く。
+/// `id-token: write` を持つジョブで rustup / Cargo が読む設定（`rust-toolchain.toml`・`.cargo/config.toml`）を
+/// 起動前に検査する。bash と coreutils のみで、cargo も rustup も呼ばない。固定値は
+/// `release_cargo_config_contract.rs` が実ファイルの sha256 と突き合わせる。
+const PUBLISH_CONFIG_GUARD_STEP: &str = r###"      - name: "guard: Cargo と rustup の設定の検査"
+        run: |
+          set -euo pipefail
+          expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
+          expected_toolchain_sha256="e5cc0545f232bde807bd9394c2433322d1cd2cf42b060ceab2ac7329bc9cdaa2"
+          if [ -L .cargo ] || [ ! -d .cargo ]; then
+            echo "::error::.cargo must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          for f in .cargo/config.toml rust-toolchain.toml; do
+            if [ -L "${f}" ] || [ ! -f "${f}" ]; then
+              echo "::error::a pinned Cargo or rustup configuration file is missing or is not a regular file."
+              exit 1
+            fi
+          done
+          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
+            echo "::error::a legacy Cargo or rustup configuration file exists."
+            exit 1
+          fi
+          if [ -L crates ] || [ ! -d crates ]; then
+            echo "::error::crates must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          nested="$(find -P crates \( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \) -print -quit)"
+          if [ -n "${nested}" ]; then
+            echo "::error::a Cargo or rustup configuration exists under crates/."
+            exit 1
+          fi
+          actual_cargo_config_sha256="$(sha256sum -- .cargo/config.toml | cut -d ' ' -f 1)"
+          actual_toolchain_sha256="$(sha256sum -- rust-toolchain.toml | cut -d ' ' -f 1)"
+          if [ "${actual_cargo_config_sha256}" != "${expected_cargo_config_sha256}" ]; then
+            echo "::error::.cargo/config.toml does not match the pinned digest."
+            exit 1
+          fi
+          if [ "${actual_toolchain_sha256}" != "${expected_toolchain_sha256}" ]; then
+            echo "::error::rust-toolchain.toml does not match the pinned digest."
+            exit 1
+          fi
+"###;
 
 /// setup（rustup）ステップ本体の固定内容。
 const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
@@ -1419,10 +1464,11 @@ fn check_publish_steps(contents: &str) -> Result<(), String> {
     for (i, want) in [
         (0, PUBLISH_GUARD_STEP),
         (1, PUBLISH_CHECKOUT_STEP),
-        (2, PUBLISH_SETUP_STEP),
-        (3, PUBLISH_DIGEST_STEP),
-        (4, PUBLISH_AUTH_STEP),
-        (5, PUBLISH_CARGO_STEP),
+        (2, PUBLISH_CONFIG_GUARD_STEP),
+        (3, PUBLISH_SETUP_STEP),
+        (4, PUBLISH_DIGEST_STEP),
+        (5, PUBLISH_AUTH_STEP),
+        (6, PUBLISH_CARGO_STEP),
     ] {
         if steps[i] != want {
             return Err(format!(
@@ -1440,7 +1486,65 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_auth_action(contents)?;
     check_auth_output_reference(contents)?;
     check_publish_command(contents)?;
+    check_config_guard(contents)?;
     check_digest_binding(contents)
+}
+
+/// publish の設定検査ステップ（イシュー #3943）の位置と検査内容を個別に確かめる。
+/// 位置は checkout の後・Setup（rustup）の前（rustup / cargo が設定を読む前）。本文の全文固定とは別に、
+/// 検査行（シンボリックリンク・レガシー名・`crates/` 配下の探索・sha256 照合・固定文の停止）が
+/// 残っていることと、cargo / rustup を呼ばないことを確かめる（全文固定の定数を直しても外れないようにする）。
+fn check_config_guard(contents: &str) -> Result<(), String> {
+    let (_, publish) = jobs(contents)?;
+    let steps = split_steps(&publish)?;
+    let name = "\"guard: Cargo と rustup の設定の検査\"";
+    let g = step_index(&steps, name).ok_or("publish に設定検査ステップが無い")?;
+    let checkout = step_index(&steps, "Checkout").ok_or("publish に Checkout が無い")?;
+    let setup = step_index(&steps, "Setup Rust toolchain").ok_or("publish に Setup が無い")?;
+    if !(checkout < g && g < setup) {
+        return Err(
+            "publish の設定検査は checkout の後・Setup（rustup）より前でなければならない".into(),
+        );
+    }
+    if handles_token(&steps[g]) {
+        return Err("設定検査ステップがトークンを扱っている".into());
+    }
+    let script = guard_script(&steps[g])?;
+    for required in [
+        "if [ -L .cargo ] || [ ! -d .cargo ]; then",
+        "if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then",
+        "if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then",
+        "if [ -L crates ] || [ ! -d crates ]; then",
+        "find -P crates \\( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \\) -print -quit",
+        "if [ -n \"${nested}\" ]; then",
+        "sha256sum -- .cargo/config.toml",
+        "sha256sum -- rust-toolchain.toml",
+        "if [ \"${actual_cargo_config_sha256}\" != \"${expected_cargo_config_sha256}\" ]; then",
+        "if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then",
+    ] {
+        if !script.contains(required) {
+            return Err(format!("設定検査ステップに検査行 `{required}` が無い"));
+        }
+    }
+    // 検査は 6 系統（.cargo・crates・通常ファイル・レガシー・crates 配下・sha256 2 件）で、停止は 7 箇所以上。
+    let exits = script.matches("exit 1").count();
+    if exits < 7 {
+        return Err(format!(
+            "設定検査ステップの `exit 1` が {exits} 個（7 個以上必要）"
+        ));
+    }
+    // cargo / rustup を起動前の検査では呼ばない（コメントは除去済み・エラー文の英単語は引用内）。
+    for l in script
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("echo"))
+    {
+        if l.split_whitespace().any(|w| w == "cargo" || w == "rustup") {
+            return Err(format!(
+                "設定検査ステップが cargo / rustup を呼んでいる: {l}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// 指定名のステップの添字を返す（コメント除去後・ステップ名の完全一致）。
@@ -1486,11 +1590,17 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         return Err("verify のダイジェストステップに `id: digest` が無い".into());
     }
     let v_script = guard_script(&v_steps[v_digest])?;
+    // 検証あり（`--no-verify` なし）の `cargo package` が .crate を作ること（検証ビルドが使った
+    // アーカイブを基準にする）。
+    if v_script.contains("--no-verify") {
+        return Err("verify のダイジェストステップが `--no-verify` を使っている（検証ありのパッケージ化が必要）".into());
+    }
     for required in [
-        "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
+        "cargo package -p \"${RELEASE_CRATE}\" --locked\n",
         "sha256sum",
         "^[0-9a-f]{64}$",
         "echo \"crate_sha256=${crate_sha256}\" >> \"${GITHUB_OUTPUT}\"",
+        "echo \"release-crate-sha256=${crate_sha256}\"",
     ] {
         if !v_script.contains(required) {
             return Err(format!(
@@ -1721,15 +1831,17 @@ const VERIFY_DRY_RUN_STEP: &str = r###"      - name: "verify: cargo publish --dr
           cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
 "###;
 
-/// verify のダイジェストステップ本体（イシュー #3943）。dry-run の直後に、公開ジョブと同じ手順で
-/// .crate を作り sha256 を `crate_sha256` として出力する（ジョブの `outputs` が参照する `id: digest`）。
+/// verify のダイジェストステップ本体（イシュー #3943）。dry-run の直後に、検証あり（`--no-verify` なし）の
+/// `cargo package` で .crate を作る。検証ありのパッケージ化は作った .crate を展開してビルドするため、
+/// この .crate が検証ビルドしたアーカイブそのものになる。sha256 を `crate_sha256` として出力し、
+/// ログにも `release-crate-sha256=<値>` の 1 行で出す（ジョブの `outputs` が参照する `id: digest`）。
 const VERIFY_DIGEST_STEP: &str = r###"      - name: "verify: パッケージのダイジェスト"
         id: digest
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
+          cargo package -p "${RELEASE_CRATE}" --locked
           crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
           if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
             echo "::error::expected exactly one packaged .crate file for the release crate."
@@ -1741,6 +1853,7 @@ const VERIFY_DIGEST_STEP: &str = r###"      - name: "verify: パッケージの�
             exit 1
           fi
           echo "crate_sha256=${crate_sha256}" >> "${GITHUB_OUTPUT}"
+          echo "release-crate-sha256=${crate_sha256}"
 "###;
 
 /// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。
@@ -4907,4 +5020,115 @@ fn mutation_publish_digest_step_with_if_or_continue_on_error_is_rejected() {
         );
         assert_rejected_text(&mutated, &format!("照合ステップへの `{}`", key.trim()));
     }
+}
+
+const CONFIG_GUARD_NAME_LINE: &str = "      - name: \"guard: Cargo と rustup の設定の検査\"\n";
+const PUBLISH_SETUP_NAME_LINE: &str = "      - name: Setup Rust toolchain\n";
+
+#[test]
+fn config_guard_is_present_in_real_workflow() {
+    // 実ファイルが設定検査の個別検査（位置・検査行）を満たす。全文固定とは独立に確認する。
+    if let Err(msg) = check_config_guard(&read_release_workflow()) {
+        panic!("{msg}");
+    }
+}
+
+#[test]
+fn mutation_removing_config_guard_step_is_rejected() {
+    // 理由: 検査を消すと、`id-token: write` を持つジョブで rustup / cargo が未検査の設定を読む。
+    let src = read_release_workflow();
+    let (a, b) = range_between(&src, CONFIG_GUARD_NAME_LINE, PUBLISH_SETUP_NAME_LINE);
+    let mutated = format!("{}{}", &src[..a], &src[b..]);
+    assert_rejected_text(&mutated, "設定検査ステップの削除");
+    assert!(
+        check_config_guard(&mutated).is_err(),
+        "個別検査でも拒否されること（全文固定だけに頼らない）"
+    );
+}
+
+#[test]
+fn mutation_moving_config_guard_after_setup_is_rejected() {
+    // 理由: Setup（`rustup show`）の後に検査しても、rustup は未検査の設定を既に読んでいる。
+    let src = read_release_workflow();
+    let (a, b) = range_between(&src, CONFIG_GUARD_NAME_LINE, PUBLISH_SETUP_NAME_LINE);
+    let step = src[a..b].to_string();
+    let without = format!("{}{}", &src[..a], &src[b..]);
+    let at = without
+        .find(PUBLISH_DIGEST_NAME_LINE)
+        .expect("照合ステップが無い");
+    let mutated = format!("{}{}{}", &without[..at], step, &without[at..]);
+    assert_ne!(src, mutated);
+    assert_rejected_text(&mutated, "設定検査ステップの Setup 後ろへの移動");
+    assert!(
+        check_config_guard(&mutated).is_err(),
+        "個別検査でも順序違反として拒否されること"
+    );
+}
+
+#[test]
+fn mutation_altering_pinned_config_digest_is_rejected() {
+    // 理由: 固定値を改変すると、攻撃者が置いた設定ファイルの sha256 に合わせて検査を通せる。
+    let src = read_release_workflow();
+    for from in [
+        "expected_cargo_config_sha256=\"9ae4080d",
+        "expected_toolchain_sha256=\"e5cc0545",
+    ] {
+        assert_eq!(src.matches(from).count(), 1, "{from}");
+        let to = from
+            .replace("\"9ae4080d", "\"0000000d")
+            .replace("\"e5cc0545", "\"00000045");
+        let mutated = src.replace(from, &to);
+        assert_ne!(src, mutated);
+        assert_rejected_text(&mutated, &format!("固定値の改変 `{from}`"));
+    }
+}
+
+#[test]
+fn mutation_removing_config_guard_check_lines_is_rejected() {
+    // 理由: 検査行を 1 つ消すと、その経路（シンボリックリンク・レガシー名・crates 配下・sha256 照合）が素通りになる。
+    let src = read_release_workflow();
+    for line in [
+        "          if [ -L .cargo ] || [ ! -d .cargo ]; then\n",
+        "          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then\n",
+        "          if [ -L crates ] || [ ! -d crates ]; then\n",
+        "          if [ -n \"${nested}\" ]; then\n",
+        "          if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then\n",
+    ] {
+        assert_eq!(src.matches(line).count(), 1, "{line}");
+        let mutated = src.replace(line, "          if false; then\n");
+        assert_rejected_text(&mutated, &format!("検査行の無効化 `{}`", line.trim()));
+        assert!(check_config_guard(&mutated).is_err(), "{line}");
+    }
+    // 検査行の削除（`for` ループ内の判定を `:` へ置換）も全文固定が拒否する。
+    let line = "            if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then\n";
+    assert_eq!(src.matches(line).count(), 1);
+    assert_rejected_text(
+        &src.replace(line, "            if false; then\n"),
+        "通常ファイル検査の無効化",
+    );
+}
+
+#[test]
+fn mutation_restoring_no_verify_in_verify_digest_is_rejected() {
+    // 理由: `--no-verify` に戻すと、検証ビルドが実際に使ったアーカイブではなく別に作った .crate を基準にしてしまう。
+    let src = read_release_workflow();
+    let from = "          cargo package -p \"${RELEASE_CRATE}\" --locked\n";
+    assert_eq!(src.matches(from).count(), 1);
+    let mutated = src.replace(
+        from,
+        "          cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify\n",
+    );
+    assert_rejected_text(&mutated, "verify のダイジェストの `--no-verify` 復活");
+    assert!(check_digest_binding(&mutated).is_err());
+}
+
+#[test]
+fn mutation_removing_digest_log_line_is_rejected() {
+    // 理由: ログ行が無いと、初回のローカル公開で所有者が `gh run view --log` からダイジェストを読めない。
+    let src = read_release_workflow();
+    let line = "          echo \"release-crate-sha256=${crate_sha256}\"\n";
+    assert_eq!(src.matches(line).count(), 1);
+    let mutated = src.replace(line, "");
+    assert_rejected_text(&mutated, "ダイジェストのログ行の削除");
+    assert!(check_digest_binding(&mutated).is_err());
 }

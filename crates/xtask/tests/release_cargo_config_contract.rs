@@ -207,3 +207,187 @@ fn mutation_package_local_config_is_rejected_with_reason() {
     .to_vec();
     assert!(check_no_package_local_config(&ok).is_ok());
 }
+
+// ---- release.yml の設定検査ステップの固定値（イシュー #3943） ----
+//
+// publish ジョブ（`id-token: write`）は、認証の前に rustup と cargo を実行し、これらが上記 2 ファイルを読む。
+// 公開ジョブの中でも検査できるよう、release.yml の「guard: Cargo と rustup の設定の検査」ステップが
+// 実ファイルの sha256 をワークフローへ固定値として持つ。ここでは固定値が実ファイルと一致することを確かめる
+// （内容の変更時は本テストの期待値・ワークフローの固定値・上の固定内容を同じ PR で見直す）。
+// xtask は外部クレートを足せない（REQ-3）ため、SHA-256（FIPS 180-4）を純 Rust で実装する。
+
+const SHA256_K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+/// バイト列の SHA-256 を小文字 16 進 64 文字で返す。
+fn sha256_hex(data: &[u8]) -> String {
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for (i, b) in chunk.chunks(4).enumerate() {
+            w[i] = u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(SHA256_K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *x = x.wrapping_add(y);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+#[test]
+fn sha256_matches_known_test_vectors() {
+    assert_eq!(
+        sha256_hex(b""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    // パディングが 2 ブロックにまたがる長さ（56 バイト）。
+    assert_eq!(
+        sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    );
+}
+
+/// release.yml の `name=\"<64 桁>\"` 形式の固定値を 1 件だけ取り出す。
+fn workflow_pinned_digest(workflow: &str, name: &str) -> Result<String, String> {
+    let prefix = format!("          {name}=\"");
+    let mut found = workflow.lines().filter_map(|l| l.strip_prefix(&prefix));
+    let v = found
+        .next()
+        .and_then(|r| r.strip_suffix('"'))
+        .ok_or_else(|| format!("release.yml に {name} の固定値が無い"))?;
+    if found.next().is_some() {
+        return Err(format!("release.yml に {name} が複数ある"));
+    }
+    if v.len() != 64 || !v.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Err(format!("{name} が 64 桁の小文字 16 進でない"));
+    }
+    Ok(v.to_string())
+}
+
+fn check_pinned_digests(
+    workflow: &str,
+    cargo_config: &[u8],
+    toolchain: &[u8],
+) -> Result<(), String> {
+    for (name, data, label) in [
+        (
+            "expected_cargo_config_sha256",
+            cargo_config,
+            ".cargo/config.toml",
+        ),
+        (
+            "expected_toolchain_sha256",
+            toolchain,
+            "rust-toolchain.toml",
+        ),
+    ] {
+        let pinned = workflow_pinned_digest(workflow, name)?;
+        let actual = sha256_hex(data);
+        if pinned != actual {
+            return Err(format!(
+                "release.yml の {name} が実ファイル {label} の sha256 と一致しない（固定値 {pinned}、実際 {actual}）"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn read_bytes(rel: &str) -> Vec<u8> {
+    std::fs::read(repo_root().join(rel))
+        .unwrap_or_else(|e| panic!("{rel} の読み込みに失敗した: {e}"))
+}
+
+#[test]
+fn workflow_pinned_digests_match_real_files() {
+    let wf = read(".github/workflows/release.yml");
+    check_pinned_digests(
+        &wf,
+        &read_bytes(".cargo/config.toml"),
+        &read_bytes("rust-toolchain.toml"),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn mutation_pinned_digest_changes_are_rejected_with_reason() {
+    // 理由: 実ファイルだけを変えてワークフローの固定値を更新し忘れると、公開ジョブの検査が常に失敗する
+    // （逆に固定値だけ改変すると、別内容のファイルを通す検査になり得る）。
+    let wf = read(".github/workflows/release.yml");
+    let cfg = read_bytes(".cargo/config.toml");
+    let tc = read_bytes("rust-toolchain.toml");
+    let reason = "の sha256 と一致しない";
+    // 実ファイルの内容が変わった場合。
+    let mut cfg2 = cfg.clone();
+    cfg2.extend_from_slice(b"[build]\nrustc-wrapper = \"./evil.sh\"\n");
+    let e = check_pinned_digests(&wf, &cfg2, &tc).expect_err("config 変更");
+    assert!(
+        e.contains(reason) && e.contains("expected_cargo_config_sha256"),
+        "{e}"
+    );
+    let mut tc2 = tc.clone();
+    tc2.extend_from_slice(b"path = \"/tmp/evil\"\n");
+    let e = check_pinned_digests(&wf, &cfg, &tc2).expect_err("toolchain 変更");
+    assert!(
+        e.contains(reason) && e.contains("expected_toolchain_sha256"),
+        "{e}"
+    );
+    // 固定値が改変された・形式が不正・欠落した場合。
+    let pinned = workflow_pinned_digest(&wf, "expected_toolchain_sha256").unwrap();
+    let e = check_pinned_digests(&wf.replace(&pinned, &"0".repeat(64)), &cfg, &tc)
+        .expect_err("固定値の改変");
+    assert!(e.contains(reason), "{e}");
+    let e = check_pinned_digests(&wf.replace(&pinned, "xyz"), &cfg, &tc).expect_err("形式不正");
+    assert!(e.contains("64 桁の小文字 16 進でない"), "{e}");
+    let e = check_pinned_digests("", &cfg, &tc).expect_err("欠落");
+    assert!(e.contains("固定値が無い"), "{e}");
+}
