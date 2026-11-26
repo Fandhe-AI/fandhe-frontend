@@ -828,7 +828,7 @@ stale lock を P1 として検知するようになったため、**同時公開
 
    - CI の検証対象とローカルの `.crate` が一致すること。dry-run の run の package ジョブのログ（ジョブ ID を絞った `gh run view -R Fandhe-AI/fandhe-frontend --job "$PKG_JOB_ID" --log`。ジョブ名・行の形でも絞る）から `release-crate-sha256=` の値をちょうど 1 件、64 桁の小文字 16 進として読み、作業ツリーで `CARGO_TARGET_DIR="$TMP/target" cargo package -p "$CRATE" --locked --no-verify` を実行してできた `$TMP/target/package/$CRATE-$VERSION.crate` の sha256 と照合する。照合はトークンの入力の前に行い、不一致なら止まる。`CARGO_TARGET_DIR` を作業ツリーの外にするので、`git status --ignored` の再確認に影響せず、その再確認は照合の後にも行う。公開も同じ `CARGO_TARGET_DIR` で行う。所有者の stable が CI と違えばダイジェストが変わって止まる（fail-closed）。その場合は `rustup update stable` などで CI と同じ版にそろえてから、やり直す。
 
-   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。所有者のシェル環境変数（`RUSTC_WRAPPER`・`CARGO_BUILD_RUSTC_WRAPPER`・`RUSTUP_TOOLCHAIN` などの `CARGO_*`・`RUSTUP_*`）も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
+   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。手順 4 のブロックは、設定ファイルより優先される環境変数で `http.ssl-verify` を `true` に、`credential-provider` と `global-credential-providers` を `cargo:token` に固定するため、この 3 つは設定ファイルにあっても上書きされる（codex round 21）。`http.proxy`・`http.cainfo`・`http.ssl-version`・`http.check-revoke` などは上書きしないので、設定ファイルにあれば確認する。所有者のシェル環境変数のうち、手順 4 のブロックが消すもの（`RUSTC_WRAPPER` などの wrapper・`RUSTUP_TOOLCHAIN`・`CARGO_HTTP_*`・`CARGO_REGISTRY_*`・`CARGO_REGISTRIES_*`・`CARGO_SOURCE_*`・CA とプロキシの指定）以外の `CARGO_*`・`RUSTUP_*` も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
 
    公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
    - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
@@ -857,13 +857,25 @@ stale lock を P1 として検知するようになったため、**同時公開
      set +x   # トークンを扱う前にトレースを無効にする（親シェルの set -x を引き継がない）
      # 所有者の環境に残る、cargo の実行ファイルや送信経路を変える環境変数を消す
      # （ラッパーや差し替えた rustc・プロキシ・CA・source 置換へトークンや公開物が渡らないように）。
+     # CARGO_HTTP_*（SSL_VERIFY による証明書検証の無効化・CHECK_REVOKE・DEBUG 等）、
+     # CARGO_REGISTRY_* と CARGO_REGISTRIES_*（既定レジストリ・index・credential provider・トークン）、
+     # CARGO_SOURCE_* はすべて消す。libcurl と curl が読む CA・プロキシの指定も消す（codex round 21）。
      unset RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTUP_TOOLCHAIN \
        CARGO_BUILD_RUSTC CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
-       CARGO_HTTP_PROXY CARGO_HTTP_CAINFO CARGO_REGISTRIES_CRATES_IO_INDEX \
-       CARGO_REGISTRIES_CRATES_IO_PROTOCOL CARGO_REGISTRY_DEFAULT
+       SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE \
+       HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
      for v in $(compgen -e); do
-       case "$v" in CARGO_SOURCE_*) unset "$v" ;; esac
+       case "$v" in
+         CARGO_SOURCE_* | CARGO_HTTP_* | CARGO_REGISTRY_* | CARGO_REGISTRIES_*) unset "$v" ;;
+       esac
      done
+     # 環境変数は設定ファイルより優先される。所有者の ~/.cargo/config.toml に
+     # http.ssl-verify = false や credential provider の指定があっても、以降のすべての
+     # cargo で証明書を検証し、トークンは下で渡す CARGO_REGISTRY_TOKEN だけを使う
+     # （cargo:token。キーチェーン等の別のトークンや外部の provider へ渡さない）。
+     export CARGO_HTTP_SSL_VERIFY=true
+     export CARGO_REGISTRY_CREDENTIAL_PROVIDER=cargo:token
+     export CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS=cargo:token
      # TMP が空・未設定、またはディレクトリでなければここで止まる（mktemp の失敗対策）。
      : "${TMP:?}"
      test -d "$TMP"
@@ -1045,7 +1057,7 @@ stale lock を P1 として検知するようになったため、**同時公開
      PUB_SHA=""
      N=1
      while [ "$N" -le 30 ]; do
-       if BODY="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "https://index.crates.io/$IDX")"; then
+       if BODY="$(curl -q --proto '=https' --fail --silent --show-error --connect-timeout 10 --max-time 30 "https://index.crates.io/$IDX")"; then
          # 応答が不完全で jq が解析に失敗しても止まらず、次の取得へ進む（if の条件にする）。
          # jq の側で版のレコードを数える（コマンド置換は末尾の改行を落とすため、複数件の
          # 出力を bash で数えると見落とし得る。codex round 16）。0 件は空、ちょうど 1 件で
