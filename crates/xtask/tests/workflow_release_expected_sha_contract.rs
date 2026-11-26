@@ -8468,11 +8468,12 @@ fn config_guard_script_runs_successfully_at_repo_root_and_fails_elsewhere() {
         .expect("ワークスペースルート")
         .to_path_buf();
     let script = root.join(CONFIG_GUARD_SCRIPT_PATH);
+    let sha = sha256_test_path();
     let ok = std::process::Command::new("bash")
         .arg(&script)
         .current_dir(&root)
         .env_clear()
-        .env("PATH", sha256_test_path())
+        .env("PATH", &sha.path)
         .output()
         .expect("bash を起動できない");
     assert!(
@@ -9002,53 +9003,64 @@ fn on_parent_path(name: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// `shasum -a 256` を呼ぶ `sha256sum` だけを置いたディレクトリ（プロセスで 1 つ。static なので drop されず、
-/// `CARGO_TARGET_TMPDIR` 配下に残る）。出力の形（`<64 桁の 16 進数>  <パス>`）は `sha256sum` と同じで、
-/// スクリプトとテストは先頭の欄だけを使う。
+/// `shasum -a 256` を呼ぶ `sha256sum` だけを置いた一時ディレクトリ。出力の形（`<64 桁の 16 進数>  <パス>`）は
+/// `sha256sum` と同じで、スクリプトとテストは先頭の欄だけを使う。`ToolDirFixture` の drop で削除される
+/// （呼び出し側は子プロセスの終了まで保持する。codex round 22 の P2）。
 #[cfg(unix)]
-fn sha256sum_shim_dir() -> &'static Path {
-    static SHIM: std::sync::OnceLock<ToolDirFixture> = std::sync::OnceLock::new();
-    &SHIM
-        .get_or_init(|| {
-            let dir = tool_dir_fixture(&[]);
-            write_executable(
-                &dir.0.join("sha256sum"),
-                "#!/bin/sh\nexec shasum -a 256 \"$@\"\n",
-            );
-            dir
-        })
-        .0
+fn sha256sum_shim() -> ToolDirFixture {
+    let dir = tool_dir_fixture(&[]);
+    write_executable(
+        &dir.0.join("sha256sum"),
+        "#!/bin/sh\nexec shasum -a 256 \"$@\"\n",
+    );
+    dir
+}
+
+/// `sha256_test_path` が返す、子プロセスの PATH と、それが参照する shim の一時ディレクトリ（使う場合のみ）。
+/// shim は drop で削除されるため、PATH を渡した子プロセスが終わるまで値を保持する。
+#[cfg(unix)]
+struct Sha256Path {
+    path: String,
+    _shim: Option<ToolDirFixture>,
 }
 
 /// `sha256sum` を使う実ファイルのスクリプト（設定ガード・ダイジェスト）を実行するテストの、子プロセスの PATH。
 /// 親の PATH に `sha256sum` があればそのまま返す（ホステッドランナーでは実物を使う）。GNU coreutils を入れていない
-/// macOS のように `sha256sum` が無く `shasum` がある環境では、`sha256sum_shim_dir` を先頭に足す（codex round 20 の
+/// macOS のように `sha256sum` が無く `shasum` がある環境では、`sha256sum_shim` を先頭に足す（codex round 20 の
 /// P1。`make test` をその環境でも通す）。どちらも無ければスキップせず失敗する。スクリプト本体
 /// （`tools/ci/release-*.sh`）は変えない（実行環境は ubuntu の coreutils が前提で、全文も固定している）。
 /// ツールの欠落を確かめるテストは、この PATH を使わない。
 #[cfg(unix)]
-fn sha256_test_path() -> String {
+fn sha256_test_path() -> Sha256Path {
     let parent = std::env::var("PATH").unwrap_or_default();
     if on_parent_path("sha256sum") {
-        return parent;
+        return Sha256Path {
+            path: parent,
+            _shim: None,
+        };
     }
     assert!(
         on_parent_path("shasum"),
         "sha256sum も shasum も見つからない（スキップせず失敗とする）"
     );
-    format!("{}:{parent}", sha256sum_shim_dir().display())
+    let shim = sha256sum_shim();
+    Sha256Path {
+        path: format!("{}:{parent}", shim.0.display()),
+        _shim: Some(shim),
+    }
 }
 
 /// `sha256_test_path` の PATH で `sha256sum -- <file>` を実行し、先頭の欄（ダイジェスト）を返す。
 #[cfg(unix)]
 fn sha256_of(file: &Path) -> String {
+    let sha = sha256_test_path();
     let out = std::process::Command::new(bash_path())
         .arg("-c")
         .arg("set -euo pipefail; sha256sum -- \"$1\" | cut -d ' ' -f 1")
         .arg("sha256")
         .arg(file)
         .env_clear()
-        .env("PATH", sha256_test_path())
+        .env("PATH", &sha.path)
         .output()
         .expect("bash を起動できない");
     assert!(
@@ -9070,6 +9082,8 @@ fn sha256_test_path_and_shim_produce_known_digest() {
     std::fs::write(&file, b"abc").expect("書き込み");
     assert_eq!(sha256_of(&file), ABC);
     if on_parent_path("shasum") {
+        let shim = sha256sum_shim();
+        let shim_dir = shim.0.clone();
         let out = std::process::Command::new(bash_path())
             .arg("-c")
             .arg("set -euo pipefail; sha256sum -- \"$1\" | cut -d ' ' -f 1")
@@ -9080,7 +9094,7 @@ fn sha256_test_path_and_shim_produce_known_digest() {
                 "PATH",
                 format!(
                     "{}:{}",
-                    sha256sum_shim_dir().display(),
+                    shim_dir.display(),
                     std::env::var("PATH").unwrap_or_default()
                 ),
             )
@@ -9088,6 +9102,9 @@ fn sha256_test_path_and_shim_produce_known_digest() {
             .expect("bash を起動できない");
         assert!(out.status.success());
         assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{ABC}\n"));
+        // drop で shim の一時ディレクトリが消える（残置しない）。
+        drop(shim);
+        assert!(!shim_dir.exists(), "shim の一時ディレクトリが残っている");
     }
 }
 
@@ -11425,7 +11442,8 @@ impl DigestFixture {
     /// `two`（2 件）・`none`（0 件）。`expected` は `EXPECTED_CRATE_SHA256`。
     fn run(&self, sub: &str, mode: &str, expected: Option<&str>) -> DigestRun {
         let root = &self.dir.0;
-        let path = format!("{}:{}", root.join("bin").display(), sha256_test_path());
+        let sha = sha256_test_path();
+        let path = format!("{}:{}", root.join("bin").display(), sha.path);
         let mut cmd = std::process::Command::new(bash_path());
         cmd.arg(release_scripts::repo_root().join("tools/ci/release-package-digest.sh"))
             .current_dir(release_scripts::repo_root())
