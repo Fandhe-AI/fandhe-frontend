@@ -1403,12 +1403,23 @@ const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
 /// package のダイジェストと照合するステップ本体の固定内容（イシュー #3943）。認証より前に置く。
 /// 検証した成果物と公開する成果物を結び付けるため、公開ジョブで同じ手順（`cargo package --locked --no-verify`）
 /// により .crate を作り、sha256 を package ジョブの出力と照合する。`CARGO_REGISTRY_TOKEN` を持たない。
+/// 先頭で、公開後の事後照合が使う curl・jq の有無を確かめ、どちらか一方でも無ければ認証・公開の前に
+/// 固定文の環境エラーで止める（codex round 9 の P1。公開は取り消せないため、事後照合を実行できない
+/// runner では公開を始めない）。
 const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダイジェスト照合\"
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo \"::error::environment error: curl is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
+            exit 1
+          fi
+          if ! command -v jq >/dev/null 2>&1; then
+            echo \"::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
+            exit 1
+          fi
           if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then
             echo \"::error::the package digest from the package job is missing or malformed.\"
             exit 1
@@ -1650,7 +1661,10 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_publish_command(contents)?;
     check_config_guard(contents, "package")?;
     check_config_guard(contents, "build")?;
+    check_config_guard(contents, "verify")?;
     check_config_guard(contents, "publish")?;
+    check_config_guard_bodies_identical(contents)?;
+    check_publish_postcheck_tools_precheck(contents)?;
     check_package_cargo_commands(contents)?;
     check_package_extras(contents)?;
     check_build_job(contents)?;
@@ -1676,12 +1690,13 @@ fn job_text(contents: &str, job: &str) -> Result<String, String> {
     }
 }
 
-/// 設定検査ステップ（イシュー #3943）の位置と検査内容を、`job`（package・build・publish）ごとに個別に確かめる。
+/// 設定検査ステップ（イシュー #3943）の位置と検査内容を、`job`（package・build・verify・publish）ごとに個別に確かめる。
 /// 位置は checkout の後・Setup（rustup）の前（rustup / cargo が設定を読む前）。本文の全文固定とは別に、
 /// 検査行（シンボリックリンク・レガシー名・`crates/` 配下の探索・sha256 照合・固定文の停止）が
 /// 残っていることと、cargo / rustup を呼ばないことを確かめる（全文固定の定数を直しても外れないようにする）。
-/// package はダイジェストを確定するジョブ、build は照合済みの .crate を検証ビルドするジョブ、publish は OIDC 権限を
-/// 持つジョブで、いずれも rustup と cargo がリポジトリの設定を読む前に検査する。
+/// package はダイジェストを確定するジョブ、build は照合済みの .crate を検証ビルドするジョブ、verify は publish が
+/// 前提にする dry-run を行うジョブ（codex round 9 の P1）、publish は OIDC 権限を持つジョブで、いずれも rustup と
+/// cargo がリポジトリの設定を読む前に検査する。
 fn check_config_guard(contents: &str, job: &str) -> Result<(), String> {
     let text = job_text(contents, job)?;
     let steps = split_steps(&text)?;
@@ -1734,6 +1749,95 @@ fn check_config_guard(contents: &str, job: &str) -> Result<(), String> {
                 "{job} の設定検査ステップが cargo / rustup を呼んでいる: {l}"
             ));
         }
+    }
+    Ok(())
+}
+
+/// 設定検査ステップの本文（コメント除去後）が package・build・verify・publish の 4 ジョブで同一であること
+/// （codex round 9 の P1）。全文固定の定数とは別に、実ファイルのジョブ同士を直接突き合わせる
+/// （1 つのジョブだけ検査を緩めた形を、定数側の直し忘れと無関係に拒否する）。
+fn check_config_guard_bodies_identical(contents: &str) -> Result<(), String> {
+    let name = "\"guard: Cargo と rustup の設定の検査\"";
+    let mut first: Option<String> = None;
+    for job in JOB_ORDER {
+        let steps = split_steps(&job_text(contents, job)?)?;
+        let g = step_index(&steps, name).ok_or(format!("{job} に設定検査ステップが無い"))?;
+        match &first {
+            None => first = Some(steps[g].clone()),
+            Some(want) if *want != steps[g] => {
+                return Err(format!(
+                    "{job} の設定検査ステップの本文が {} と一致しない（4 ジョブで同一でなければならない）",
+                    JOB_ORDER[0]
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// publish の事後照合が使うツール（curl・jq）の存在確認（codex round 9 の P1）。公開は取り消せないため、
+/// 事後照合を実行できない runner では認証・公開の前に止める。認証ステップと `cargo publish` のステップの
+/// どちらよりも前のステップに、curl・jq それぞれについて「`if ! command -v <tool> ...; then` → 固定文の
+/// 環境エラー → `exit 1` → `fi`」の 4 行が連続してあること。同じステップに cargo の行があれば、
+/// 確認はその前に置く（確認より先に cargo を起動しない）。事後照合ステップ側の同じ確認は
+/// `check_published_digest` が別途要求する（多層防御）。
+fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> {
+    let publish = job_text(contents, "publish")?;
+    let steps = split_steps(&publish)?;
+    let auth = step_index(&steps, "\"auth: crates.io Trusted Publishing\"")
+        .ok_or("publish に認証ステップが無い")?;
+    let cargo =
+        step_index(&steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
+    let limit = auth.min(cargo);
+    let tools = ["curl", "jq"];
+    let mut found = None;
+    for (i, step) in steps[..limit].iter().enumerate() {
+        let Ok(script) = guard_script(step) else {
+            continue;
+        };
+        let lines: Vec<&str> = script.lines().map(str::trim).collect();
+        let mut ats = Vec::new();
+        for tool in tools {
+            let head = format!("if ! command -v {tool} >/dev/null 2>&1; then");
+            let echo = format!(
+                "echo \"::error::environment error: {tool} is not available on this runner."
+            );
+            let Some(at) = lines.iter().position(|l| *l == head) else {
+                break;
+            };
+            let ok = lines
+                .get(at + 1)
+                .is_some_and(|l| l.starts_with(&echo) && !l.contains("${"))
+                && lines.get(at + 2) == Some(&"exit 1")
+                && lines.get(at + 3) == Some(&"fi");
+            if !ok {
+                return Err(format!(
+                    "publish の {} 番目のステップの {tool} の存在確認が「固定文の環境エラー → `exit 1` → `fi`」で止めていない",
+                    i + 1
+                ));
+            }
+            ats.push(at);
+        }
+        if ats.len() != tools.len() {
+            continue;
+        }
+        if let Some(c) = lines.iter().position(|l| mentions_cargo(l)) {
+            if ats.iter().any(|&a| a > c) {
+                return Err(format!(
+                    "publish の {} 番目のステップで、curl・jq の存在確認が cargo の起動より後にある",
+                    i + 1
+                ));
+            }
+        }
+        found = Some(i);
+        break;
+    }
+    if found.is_none() {
+        return Err(
+            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq の存在確認が無い"
+                .into(),
+        );
     }
     Ok(())
 }
@@ -2307,11 +2411,11 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
             ));
         }
     }
-    // 失敗経路: 期待値の形式不正・.crate の件数不正・不一致の 3 つ以上。
+    // 失敗経路: curl・jq の欠落（codex round 9 の P1）・期待値の形式不正・.crate の件数不正・不一致の 5 つ以上。
     let exits = p_script.matches("exit 1").count();
-    if exits < 3 {
+    if exits < 5 {
         return Err(format!(
-            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（3 個以上必要）"
+            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（5 個以上必要）"
         ));
     }
     Ok(())
@@ -2618,9 +2722,10 @@ const VERIFY_JOB_HEADER: &str = "  verify:
 ";
 
 /// verify ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const VERIFY_STEP_NAMES: [&str; 8] = [
+const VERIFY_STEP_NAMES: [&str; 9] = [
     r#""guard: 承認 SHA（expected_sha）の検証""#,
     r#"Checkout"#,
+    r#""guard: Cargo と rustup の設定の検査""#,
     r#"Setup Rust toolchain"#,
     r#""guard: 入力バージョン形式の検証""#,
     r#""guard: Cargo.toml バージョン一致の検証""#,
@@ -2836,10 +2941,12 @@ const BUILD_COMPILE_STEP: &str = r###"      - name: "build: 展開したパッ�
           cargo build --locked --manifest-path "${extracted[0]}/Cargo.toml"
 "###;
 
-/// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。
-const VERIFY_STEPS: [&str; 8] = [
+/// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。設定検査は publish の定数を
+/// そのまま使い、package・build・verify・publish で同一であることを構造的に固定する（codex round 9 の P1）。
+const VERIFY_STEPS: [&str; 9] = [
     VERIFY_GUARD_SHA_STEP,
     VERIFY_CHECKOUT_STEP,
+    PUBLISH_CONFIG_GUARD_STEP,
     VERIFY_SETUP_STEP,
     VERIFY_GUARD_VERSION_FORMAT_STEP,
     VERIFY_GUARD_CARGO_VERSION_STEP,
@@ -2884,7 +2991,7 @@ const BUILD_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
 "###;
 
 /// `BUILD_STEP_NAMES` と同じ並びの build ステップ本体。承認 SHA 検証・Checkout・設定検査は publish の定数を
-/// そのまま使い、package・build・publish で同一であることを構造的に固定する。
+/// そのまま使い、package・build・publish で同一であることを構造的に固定する（設定検査は verify も同一）。
 const BUILD_STEPS: [&str; 6] = [
     PUBLISH_GUARD_STEP,
     PUBLISH_CHECKOUT_STEP,
@@ -6021,6 +6128,10 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
     for (anchor, name) in [
         ("      - name: Checkout\n", "Checkout"),
         (
+            CONFIG_GUARD_NAME_LINE,
+            "\"guard: Cargo と rustup の設定の検査\"",
+        ),
+        (
             "      - name: Setup Rust toolchain\n",
             "Setup Rust toolchain",
         ),
@@ -7309,6 +7420,7 @@ fn new_step_bodies_are_valid_bash() {
         BUILD_EXTRACT_STEP,
         BUILD_COMPILE_STEP,
         PACKAGE_DIGEST_STEP,
+        PUBLISH_DIGEST_STEP,
         PUBLISH_POSTCHECK_STEP,
     ] {
         let script = guard_script(body).expect("run 本文");
@@ -7326,8 +7438,9 @@ fn new_step_bodies_are_valid_bash() {
 
 const CONFIG_GUARD_NAME_LINE: &str = "      - name: \"guard: Cargo と rustup の設定の検査\"\n";
 const SETUP_NAME_LINE: &str = "      - name: Setup Rust toolchain\n";
-/// 設定ガードを持つジョブ（イシュー #3943・codex round 8 の P1）。package・build・publish のガード本体は同一。
-const CONFIG_GUARD_JOBS: [&str; 3] = ["package", "build", "publish"];
+/// 設定ガードを持つジョブ（イシュー #3943・codex round 8 の P1、verify は codex round 9 の P1）。
+/// package・build・verify・publish のガード本体は同一。
+const CONFIG_GUARD_JOBS: [&str; 4] = ["package", "build", "verify", "publish"];
 
 #[test]
 fn config_guard_is_present_in_real_workflow() {
@@ -7386,7 +7499,7 @@ fn mutation_altering_pinned_config_digest_is_rejected() {
             "expected_cargo_config_sha256=\"9ae4080d",
             "expected_toolchain_sha256=\"e5cc0545",
         ] {
-            assert_eq!(src.matches(from).count(), 3, "{from}");
+            assert_eq!(src.matches(from).count(), 4, "{from}");
             let to = from
                 .replace("\"9ae4080d", "\"0000000d")
                 .replace("\"e5cc0545", "\"00000045");
@@ -7409,14 +7522,14 @@ fn mutation_removing_config_guard_check_lines_is_rejected() {
             "          if [ -n \"${nested}\" ]; then\n",
             "          if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then\n",
         ] {
-            assert_eq!(src.matches(line).count(), 3, "{line}");
+            assert_eq!(src.matches(line).count(), 4, "{line}");
             let mutated = replace_in_job(&src, job, line, "          if false; then\n");
             assert_rejected_text(&mutated, &format!("{job} の検査行の無効化 `{}`", line.trim()));
             assert!(check_config_guard(&mutated, job).is_err(), "{job} {line}");
         }
         // 検査行の削除（`for` ループ内の判定を `:` へ置換）も全文固定が拒否する。
         let line = "            if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then\n";
-        assert_eq!(src.matches(line).count(), 3);
+        assert_eq!(src.matches(line).count(), 4);
         assert_rejected_text(
             &replace_in_job(&src, job, line, "            if false; then\n"),
             &format!("{job} の通常ファイル検査の無効化"),
@@ -7434,10 +7547,365 @@ fn mutation_removing_package_config_guard_is_rejected_by_individual_check() {
     let mutated = format!("{}{}", &src[..a], &src[b..]);
     let e = check_config_guard(&mutated, "package").expect_err("package のガード削除");
     assert!(e.contains("package に設定検査ステップが無い"), "{e}");
-    // build・publish 側の個別検査は通る（package だけの欠落を他のジョブの検査に頼らない）。
+    // build・verify・publish 側の個別検査は通る（package だけの欠落を他のジョブの検査に頼らない）。
     assert!(check_config_guard(&mutated, "build").is_ok());
+    assert!(check_config_guard(&mutated, "verify").is_ok());
     assert!(check_config_guard(&mutated, "publish").is_ok());
     assert_rejected_text(&mutated, "package の設定検査ステップの削除");
+}
+
+#[test]
+fn mutation_removing_verify_config_guard_is_rejected_by_individual_check() {
+    // 理由（codex round 9 の P1）: verify のガードを消すと、publish が前提にする dry-run のジョブで rustup / cargo が
+    // 未検査の設定（`rustc-wrapper`・`path` 指定のツールチェーン等）を読み、dry-run の結果を偽装できる。
+    // 全文固定とは別に、個別検査（`check_config_guard`）と本文の同一性検査が理由付きで拒否すること。
+    let src = read_release_workflow();
+    let (a, b) = step_range_in_job(&src, "verify", CONFIG_GUARD_NAME_LINE);
+    let mutated = format!("{}{}", &src[..a], &src[b..]);
+    let e = check_config_guard(&mutated, "verify").expect_err("verify のガード削除");
+    assert!(e.contains("verify に設定検査ステップが無い"), "{e}");
+    // package・build・publish 側の個別検査は通る（verify だけの欠落を他のジョブの検査に頼らない）。
+    for job in ["package", "build", "publish"] {
+        assert!(check_config_guard(&mutated, job).is_ok(), "{job}");
+    }
+    assert_check_rejects(
+        check_config_guard_bodies_identical,
+        &mutated,
+        "verify に設定検査ステップが無い",
+        "verify のガード削除（同一性検査）",
+    );
+    assert_check_rejects(
+        check_verify_steps,
+        &mutated,
+        "verify のステップ名の並びが許可リストと一致しない",
+        "verify のガード削除（全文固定）",
+    );
+    assert_rejected_text(&mutated, "verify の設定検査ステップの削除");
+}
+
+#[test]
+fn mutation_moving_verify_config_guard_out_of_place_is_rejected_with_reason() {
+    // 理由（codex round 9 の P1）: Setup（`rustup show`）の後では rustup が未検査の設定を既に読んでいる。
+    // checkout の前では検査対象（作業ツリー）がまだ無い。どちらも順序違反として拒否する。
+    let src = read_release_workflow();
+    let reason = "verify の設定検査は checkout の後・Setup（rustup）より前でなければならない";
+    let (a, b) = step_range_in_job(&src, "verify", CONFIG_GUARD_NAME_LINE);
+    let step = src[a..b].to_string();
+    let without = format!("{}{}", &src[..a], &src[b..]);
+    // Setup の後ろへ移す。
+    let (_, setup_end) = step_range_in_job(&without, "verify", SETUP_NAME_LINE);
+    let after_setup = format!("{}{}{}", &without[..setup_end], step, &without[setup_end..]);
+    // checkout の前へ移す。
+    let (checkout_start, _) = step_range_in_job(&without, "verify", "      - name: Checkout\n");
+    let before_checkout = format!(
+        "{}{}{}",
+        &without[..checkout_start],
+        step,
+        &without[checkout_start..]
+    );
+    for (label, mutated) in [
+        ("Setup の後ろ", after_setup),
+        ("checkout の前", before_checkout),
+    ] {
+        assert_ne!(src, mutated, "{label}");
+        let e = check_config_guard(&mutated, "verify").expect_err(label);
+        assert!(e.contains(reason), "{label}: {e}");
+        assert_check_rejects(
+            check_verify_steps,
+            &mutated,
+            "verify のステップ名の並びが許可リストと一致しない",
+            label,
+        );
+        assert_rejected_text(
+            &mutated,
+            &format!("verify の設定検査ステップの{label}への移動"),
+        );
+    }
+}
+
+#[test]
+fn config_guard_bodies_are_identical_in_real_workflow() {
+    // 実ファイルで、設定検査の本文（コメント除去後）が 4 ジョブとも同じで、publish の定数とも一致する。
+    let src = read_release_workflow();
+    check_config_guard_bodies_identical(&src).unwrap_or_else(|e| panic!("{e}"));
+    for job in CONFIG_GUARD_JOBS {
+        let steps = split_steps(&job_text(&src, job).unwrap()).unwrap();
+        let g = step_index(&steps, "\"guard: Cargo と rustup の設定の検査\"").unwrap();
+        assert_eq!(steps[g], PUBLISH_CONFIG_GUARD_STEP, "{job}");
+    }
+}
+
+#[test]
+fn mutation_diverging_one_config_guard_body_is_rejected_by_identity_check() {
+    // 理由（codex round 9 の P1）: 1 つのジョブだけ本文を変えると、そのジョブだけ検査が緩む余地ができる。
+    // 検査行を残したまま固定文だけを変える形（`check_config_guard` は通る）も、同一性検査が拒否する。
+    let src = read_release_workflow();
+    let from =
+        "            echo \"::error::.cargo must be a regular directory, not a symbolic link.\"\n";
+    assert_eq!(src.matches(from).count(), 4);
+    for job in CONFIG_GUARD_JOBS {
+        let mutated = replace_in_job(
+            &src,
+            job,
+            from,
+            "            echo \"::error::.cargo is not acceptable.\"\n",
+        );
+        assert!(check_config_guard(&mutated, job).is_ok(), "{job}");
+        let e = check_config_guard_bodies_identical(&mutated).expect_err(job);
+        assert!(
+            e.contains("の設定検査ステップの本文が package と一致しない"),
+            "{job}: {e}"
+        );
+        // package を変えた場合は、残り 3 ジョブのうち最初の build が不一致として報告される。
+        let reported = if job == "package" { "build" } else { job };
+        assert!(e.starts_with(reported), "{job}: {e}");
+        assert_rejected_text(&mutated, &format!("{job} の設定検査ステップの本文の改変"));
+    }
+}
+
+/// publish の照合ステップにある curl・jq の存在確認（codex round 9 の P1）の 4 行ずつのブロック。
+const PUBLISH_CURL_PRECHECK_BLOCK: &str = "          if ! command -v curl >/dev/null 2>&1; then
+            echo \"::error::environment error: curl is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
+            exit 1
+          fi
+";
+const PUBLISH_JQ_PRECHECK_BLOCK: &str = "          if ! command -v jq >/dev/null 2>&1; then
+            echo \"::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
+            exit 1
+          fi
+";
+const PUBLISH_AUTH_NAME_LINE: &str = "      - name: \"auth: crates.io Trusted Publishing\"\n";
+
+#[test]
+fn publish_postcheck_tools_precheck_is_present_in_real_workflow() {
+    // 実ファイルで、認証・`cargo publish` より前に curl・jq の存在確認があり、事後照合ステップ側の確認も残る。
+    let src = read_release_workflow();
+    check_publish_postcheck_tools_precheck(&src).unwrap_or_else(|e| panic!("{e}"));
+    check_published_digest(&src).unwrap_or_else(|e| panic!("{e}"));
+    let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
+    for block in [PUBLISH_CURL_PRECHECK_BLOCK, PUBLISH_JQ_PRECHECK_BLOCK] {
+        assert_eq!(src.matches(block).count(), 1);
+        assert_eq!(src[a..b].matches(block).count(), 1);
+    }
+}
+
+#[test]
+fn mutation_removing_publish_tool_precheck_is_rejected_with_reason() {
+    // 理由（codex round 9 の P1）: 公開前の確認が無いと、curl・jq の無い runner で公開まで進み、事後照合が
+    // 環境エラーで止まる（公開は取り消せず、送ったバイト列を確かめられないまま残る）。事後照合ステップ側の
+    // 確認は残したまま、照合ステップの確認だけを消す。
+    let src = read_release_workflow();
+    for (label, block) in [
+        ("curl", PUBLISH_CURL_PRECHECK_BLOCK),
+        ("jq", PUBLISH_JQ_PRECHECK_BLOCK),
+    ] {
+        let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
+        let at = a + src[a..b].find(block).expect("照合ステップの確認ブロック");
+        let mutated = format!("{}{}", &src[..at], &src[at + block.len()..]);
+        assert_check_rejects(
+            check_publish_postcheck_tools_precheck,
+            &mutated,
+            "より前のステップに、事後照合が使う curl・jq の存在確認が無い",
+            label,
+        );
+        // 事後照合ステップ側の確認は無傷（個別検査は事後照合側の写しで満たされない）。
+        assert!(check_published_digest(&mutated).is_ok(), "{label}");
+        assert_check_rejects(
+            check_publish_steps,
+            &mutated,
+            "publish のステップ `\"guard: パッケージのダイジェスト照合\"` の本文が固定内容と一致しない",
+            label,
+        );
+        assert_rejected_text(&mutated, &format!("公開前の {label} の存在確認の削除"));
+    }
+}
+
+#[test]
+fn mutation_weakening_publish_tool_precheck_is_rejected_with_reason() {
+    // 理由（codex round 9 の P1）: `exit 1` を消す・固定文に変数を展開する形は、確認があっても止まらない
+    // （または入力を ::error:: 行へ出す）。確認を cargo の起動より後へ移す形は、確認より先に cargo が動く。
+    let src = read_release_workflow();
+    let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
+    let in_step = |from: &str, to: &str| -> String {
+        let at = a + src[a..b].find(from).expect("照合ステップの変異元");
+        format!("{}{to}{}", &src[..at], &src[at + from.len()..])
+    };
+    let no_exit = in_step(
+        PUBLISH_CURL_PRECHECK_BLOCK,
+        &PUBLISH_CURL_PRECHECK_BLOCK.replacen("            exit 1\n", "", 1),
+    );
+    let expanded = in_step(
+        PUBLISH_JQ_PRECHECK_BLOCK,
+        &PUBLISH_JQ_PRECHECK_BLOCK.replacen("so the publish", "so ${RELEASE_CRATE}", 1),
+    );
+    for (label, mutated, tool) in [
+        ("exit 1 の削除", no_exit, "curl"),
+        ("変数の展開", expanded, "jq"),
+    ] {
+        assert_check_rejects(
+            check_publish_postcheck_tools_precheck,
+            &mutated,
+            &format!(
+                "の {tool} の存在確認が「固定文の環境エラー → `exit 1` → `fi`」で止めていない"
+            ),
+            label,
+        );
+        assert_rejected_text(&mutated, label);
+    }
+    // 確認の 2 ブロックを `cargo package` の行の後ろへ移す。
+    let cargo_line = "          cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify\n";
+    let both = format!("{PUBLISH_CURL_PRECHECK_BLOCK}{PUBLISH_JQ_PRECHECK_BLOCK}");
+    let step =
+        src[a..b]
+            .replacen(&both, "", 1)
+            .replacen(cargo_line, &format!("{cargo_line}{both}"), 1);
+    assert_ne!(step, src[a..b]);
+    let moved = format!("{}{step}{}", &src[..a], &src[b..]);
+    assert_check_rejects(
+        check_publish_postcheck_tools_precheck,
+        &moved,
+        "curl・jq の存在確認が cargo の起動より後にある",
+        "cargo の後ろへの移動",
+    );
+    assert_rejected_text(&moved, "公開前の確認の cargo の後ろへの移動");
+}
+
+#[test]
+fn mutation_removing_publish_digest_exit_is_rejected_by_exit_count() {
+    // 理由: 照合ステップの失敗経路（curl・jq の欠落・期待値の形式不正・.crate の件数不正・不一致）のどれか
+    // 1 つから `exit 1` を消すと、その経路で止まらず公開へ進む。全文固定とは別に、`check_digest_binding` の
+    // `exit 1` の下限（5 個）が拒否する（curl・jq の確認を足したことで下限が空洞化しないようにする）。
+    let src = read_release_workflow();
+    let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
+    let from = "            echo \"::error::the package digest from the package job is missing or malformed.\"\n            exit 1\n";
+    let at = a + src[a..b]
+        .find(from)
+        .expect("照合ステップの形式確認ブロック");
+    let to = "            echo \"::error::the package digest from the package job is missing or malformed.\"\n";
+    let mutated = format!("{}{to}{}", &src[..at], &src[at + from.len()..]);
+    assert_check_rejects(
+        check_digest_binding,
+        &mutated,
+        "publish のダイジェスト照合ステップの `exit 1` が 4 個（5 個以上必要）",
+        "形式確認の exit 1 の削除",
+    );
+    assert_rejected_text(&mutated, "照合ステップの形式確認の exit 1 の削除");
+}
+
+#[test]
+fn mutation_moving_publish_tool_precheck_after_auth_or_publish_is_rejected() {
+    // 理由（codex round 9 の P1）: 確認を持つステップを認証の後ろ（短期トークンの取得後）や `cargo publish` の
+    // 後ろへ移すと、ツールの無い runner でも公開まで進む。照合ステップごと移す形を、確認の位置の検査が拒否する。
+    let src = read_release_workflow();
+    let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
+    let step = src[a..b].to_string();
+    let without = format!("{}{}", &src[..a], &src[b..]);
+    let (_, auth_end) = step_range_in_job(&without, "publish", PUBLISH_AUTH_NAME_LINE);
+    let after_auth = format!("{}{}{}", &without[..auth_end], step, &without[auth_end..]);
+    let (_, cargo_end) = step_range_in_job(&without, "publish", PUBLISH_CARGO_NAME_LINE);
+    let after_publish = format!("{}{}{}", &without[..cargo_end], step, &without[cargo_end..]);
+    for (label, mutated) in [
+        ("認証の後ろ", after_auth),
+        ("cargo publish の後ろ", after_publish),
+    ] {
+        assert_ne!(src, mutated, "{label}");
+        assert_check_rejects(
+            check_publish_postcheck_tools_precheck,
+            &mutated,
+            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq の存在確認が無い",
+            label,
+        );
+        assert_rejected_text(&mutated, &format!("照合ステップの{label}への移動"));
+    }
+}
+
+/// 実行テスト用の一時ディレクトリ（`CARGO_TARGET_TMPDIR` 配下、#637）。drop 時に削除する。
+#[cfg(unix)]
+struct ToolDirFixture(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Drop for ToolDirFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `CARGO_TARGET_TMPDIR` 配下に一意な空ディレクトリを作り、`tools` の名前の実行可能な空スクリプトを置く。
+#[cfg(unix)]
+fn tool_dir_fixture(tools: &[&str]) -> ToolDirFixture {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(base).expect("一時領域を作れない");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = base.join(format!(
+        "release-tool-precheck-{}-{}-{nanos}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir(&root)
+        .unwrap_or_else(|e| panic!("一時ディレクトリを作れない（既存なら消さずに失敗する）: {e}"));
+    let fixture = ToolDirFixture(root);
+    for tool in tools {
+        let path = fixture.0.join(tool);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .unwrap_or_else(|e| panic!("{tool} を作れない: {e}"));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("{tool} の権限を変えられない: {e}"));
+    }
+    fixture
+}
+
+/// 親プロセスの PATH から bash の絶対パスを探す（子プロセスの PATH は検査用に差し替えるため）。
+#[cfg(unix)]
+fn bash_path() -> std::path::PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH が無い");
+    std::env::split_paths(&path)
+        .map(|d| d.join("bash"))
+        .find(|p| p.is_file())
+        .expect("bash が見つからない（スキップせず失敗とする）")
+}
+
+#[cfg(unix)]
+#[test]
+fn publish_tool_precheck_stops_when_curl_or_jq_is_missing_by_execution() {
+    // 照合ステップの本文のうち、期待値の形式確認より前（`set -euo pipefail` と curl・jq の確認）を、PATH を
+    // 一時ディレクトリだけにした bash で実行する。どちらか一方でも無ければ固定文で `exit 1`、両方あれば先へ進む。
+    let script = guard_script(PUBLISH_DIGEST_STEP).expect("run 本文");
+    let cut = script
+        .find("if [[ ! \"${EXPECTED_CRATE_SHA256}\"")
+        .expect("期待値の形式確認");
+    let prefix = format!("{}echo PRECHECK_PASSED\n", &script[..cut]);
+    let bash = bash_path();
+    for (tools, want_ok, want_msg) in [
+        (&[][..], false, "curl is not available"),
+        (&["jq"][..], false, "curl is not available"),
+        (&["curl"][..], false, "jq is not available"),
+        (&["curl", "jq"][..], true, "PRECHECK_PASSED"),
+    ] {
+        let dir = tool_dir_fixture(tools);
+        let out = std::process::Command::new(&bash)
+            .arg("-c")
+            .arg(&prefix)
+            .env_clear()
+            .env("PATH", &dir.0)
+            .output()
+            .expect("bash を起動できない");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.success(), want_ok, "{tools:?}: {stdout}");
+        assert!(stdout.contains(want_msg), "{tools:?}: {stdout}");
+        if !want_ok {
+            assert_eq!(out.status.code(), Some(1), "{tools:?}");
+            assert!(!stdout.contains("PRECHECK_PASSED"), "{tools:?}");
+        }
+    }
 }
 
 #[test]

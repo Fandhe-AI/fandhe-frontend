@@ -550,6 +550,51 @@ jobs:
           submodules: false
           persist-credentials: false
 
+      - name: "guard: Cargo と rustup の設定の検査"
+        # package・build・publish と同一の検査（本体は契約テストで publish の定数と同じ全文に固定。
+        # codex round 9 の P1、イシュー #3943）。本ジョブの rustup と `cargo package --list`・
+        # `cargo publish --dry-run` もリポジトリの `rust-toolchain.toml`・`.cargo/config.toml` を読み、
+        # `rustc-wrapper`・`path` 指定のツールチェーン等で外部プロセスの実行や cargo そのものの
+        # 差し替えが起き得る。publish は `--no-verify` で本ジョブの dry-run の成功を前提にするため、
+        # その結果が信頼できる前提を保つよう、rustup の起動より前に検査する。
+        run: |
+          set -euo pipefail
+          expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
+          expected_toolchain_sha256="e5cc0545f232bde807bd9394c2433322d1cd2cf42b060ceab2ac7329bc9cdaa2"
+          if [ -L .cargo ] || [ ! -d .cargo ]; then
+            echo "::error::.cargo must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          for f in .cargo/config.toml rust-toolchain.toml; do
+            if [ -L "${f}" ] || [ ! -f "${f}" ]; then
+              echo "::error::a pinned Cargo or rustup configuration file is missing or is not a regular file."
+              exit 1
+            fi
+          done
+          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
+            echo "::error::a legacy Cargo or rustup configuration file exists."
+            exit 1
+          fi
+          if [ -L crates ] || [ ! -d crates ]; then
+            echo "::error::crates must be a regular directory, not a symbolic link."
+            exit 1
+          fi
+          nested="$(find -P crates \( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \) -print -quit)"
+          if [ -n "${nested}" ]; then
+            echo "::error::a Cargo or rustup configuration exists under crates/."
+            exit 1
+          fi
+          actual_cargo_config_sha256="$(sha256sum -- .cargo/config.toml | cut -d ' ' -f 1)"
+          actual_toolchain_sha256="$(sha256sum -- rust-toolchain.toml | cut -d ' ' -f 1)"
+          if [ "${actual_cargo_config_sha256}" != "${expected_cargo_config_sha256}" ]; then
+            echo "::error::.cargo/config.toml does not match the pinned digest."
+            exit 1
+          fi
+          if [ "${actual_toolchain_sha256}" != "${expected_toolchain_sha256}" ]; then
+            echo "::error::rust-toolchain.toml does not match the pinned digest."
+            exit 1
+          fi
+
       - name: Setup Rust toolchain
         # publish ジョブは `--no-verify` で検証ビルドを行わず、本ジョブの検証結果
         # （`cargo publish --dry-run`）に依存する。可変参照（タグ・ブランチ指定）の action を
@@ -801,7 +846,7 @@ jobs:
         # 経路（環境には承認者がいないため、許可を足すだけで実行できる）では、ワークフロー
         # 自体が PR ブランチのものなので、この検査も PR の内容に依存する。その経路では、
         # 許可を足す人が差分を確認することが前提（手順は docs/ci/version-bump-publish-order-gap.md
-        # §10.2）。package・build ジョブの同じ検査にも同じ限界がある。
+        # §10.2）。package・build・verify ジョブの同じ検査にも同じ限界がある。
         run: |
           set -euo pipefail
           expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
@@ -874,11 +919,23 @@ jobs:
         # ビルドコードはジョブ出力を書けないため、照合の基準値には届かない。
         # 不一致で止まった場合は、同じ承認 SHA で release.yml を最初から
         # 実行し直す（stable の更新を挟んだ場合など）。
+        # 先頭で、公開後の「publish: 公開物のダイジェストの事後照合」が使う curl と jq の有無を
+        # 確かめる（codex round 9 の P1）。公開は取り消せないため、事後照合を実行できない runner では
+        # 認証と公開の前に固定文の環境エラーで止める。curl・jq のどちらか一方でも無ければ止める。
+        # 事後照合ステップ側の同じ確認は多層防御として残す。
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::environment error: curl is not available on this runner. It is required to check the published package digest, so the publish is not started."
+            exit 1
+          fi
+          if ! command -v jq >/dev/null 2>&1; then
+            echo "::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started."
+            exit 1
+          fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::the package digest from the package job is missing or malformed."
             exit 1

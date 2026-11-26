@@ -17,7 +17,7 @@
 //! これらが 1 つも存在しないことを併せて検査する。
 //! 変更が必要なときは、本テストの期待値を同じ PR で見直す（内容の固定は意図的な摩擦）。
 //!
-//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・publish ジョブ）と
+//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・verify・publish ジョブ）と
 //! 同じ条件にそろえる（codex round 7 の P1）。ガードは `.cargo`・`crates` が通常のディレクトリ、
 //! `.cargo/config.toml`・`rust-toolchain.toml` が通常のファイルで、いずれもシンボリックリンクでないこと、
 //! 旧形式の `.cargo/config`・`rust-toolchain` が（リンク切れのシンボリックリンクを含めて）存在しないこと、
@@ -587,10 +587,11 @@ fn sha256_matches_known_test_vectors() {
     );
 }
 
-/// 設定ガードを持つジョブの数（package・build・publish。イシュー #3943・codex round 8 の P1）。固定値の行は
+/// 設定ガードを持つジョブの数（package・build・verify・publish。イシュー #3943・codex round 8 の P1、
+/// verify は codex round 9 の P1）。固定値の行は
 /// ジョブごとに 1 件ある。各ジョブのガード本体が同一であることは `workflow_release_expected_sha_contract.rs` が
 /// 全文固定する。
-const PINNED_DIGEST_OCCURRENCES: usize = 3;
+const PINNED_DIGEST_OCCURRENCES: usize = 4;
 
 /// release.yml の `name=\"<64 桁>\"` 形式の固定値を取り出す。行は `PINNED_DIGEST_OCCURRENCES` 件ちょうどで、
 /// 全て同じ値であること（片方のジョブだけ古い値が残る・片方だけ改変される形を拒否する）。
