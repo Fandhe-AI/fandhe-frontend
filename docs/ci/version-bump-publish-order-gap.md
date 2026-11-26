@@ -667,8 +667,9 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
   - **残る限界と事後照合:** `cargo publish` は作成済みの `.crate` を受け取れません。`verify` の dry-run と `publish` の `cargo publish` は、照合した `.crate` と同じ入力から `.crate` を決定的に作り直して送ります。そのため、送るバイト列を公開前に照合することはできません（`cargo package` の `.crate` はファイルの mtime が違っても sha256 が一致することを、cargo 1.100.0 の手元の実験で確認しています。同じ入力ならダイジェストが再現する、というのが公開前の照合の成り立つ根拠です）。そこで `publish` は、最後のステップ「publish: cargo publish と公開物のダイジェストの事後照合」の中で、`cargo publish` の後に（終了コードにかかわらず）sparse index の当該版の `cksum`（アップロードされた `.crate` の sha256）を `package` の値と照合します。これは公開後の検知であり、防止ではありません。公開は取り消せないので、不一致のときは所有者が yank を判断します。
   - **事後照合が失敗したときの所有者の手順:** 事後照合が不一致になった場合や、版が現れないまま時間切れになった場合（ログに「publish result is unconfirmed」系の文が出ます）は、同じ版の `cargo publish` が失敗するため、`publish` を再実行しても照合できません。`cargo publish` が失敗を返しても、同じステップの中で事後照合まで進みます（アップロードの受理後に応答が途切れると、公開は済んでいるのに失敗になり得るためです）。照合が一致して `cargo publish` だけが失敗した場合は、照合済みの内容で公開済みなので、同じ版を公開し直さず、`cargo publish` のログで原因を確かめます。所有者は次の順で確認します。(1) 失敗した run の `package` ジョブのログから `release-crate-sha256=<hex>` を読みます（`publish` ジョブのログの `expected-crate-sha256=` と `published-index-cksum=` の 2 行が出ていれば、そこにも値があります）。(2) sparse index の cksum を取得します。`<index path>` は crates.io の sparse index の規則に従い、1〜2 文字の名前は `<len>/<name>`、3 文字は `3/<先頭 1 文字>/<name>`、4 文字以上は `<先頭 2 文字>/<3〜4 文字目>/<name>` です。
     ```bash
-    curl -fsS "https://index.crates.io/<index path>" | jq -r --arg v "$VERSION" 'select(.vers == $v) | .cksum'
+    curl -fsS "https://index.crates.io/<index path>" | jq -rs --arg v "$VERSION" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end'
     ```
+    出力は、版のレコードが無ければ空、ちょうど 1 件で cksum が 64 桁の小文字 16 進ならその値、それ以外（同じ版のレコードが複数ある、cksum の形が違う等）は `invalid` です（`publish` の事後照合と同じ判定。codex round 16）。`invalid` の場合は照合できないので、不一致と同じく所有者が判断します。
     (3) 2 つの値を比べます。一致していれば公開物は照合済みの `.crate` と同じなので、対応は不要です。一致しない場合は、公開物が検証した成果物と異なる可能性があるため、所有者が差分の原因（ツールチェーンや Cargo のずれ、設定の改変など）を調べたうえで、その版を yank するかどうかを判断します。版の行が index にまだ現れない場合は、時間をおいて取得し直します。照合の不一致で公開前の `publish` が止まった場合（認証前の照合）は、公開されていないので、同じ承認 SHA で `release.yml` を最初から実行し直します。
   - 照合はジョブ間のずれ（ツールチェーンや Cargo の更新など）を検出するもので、一時許可の経路ではワークフロー自体が PR ブランチのものなので、設定ガードとダイジェスト照合・事後照合を含むすべてのガードが PR の内容に依存し、人の確認が前提になります。初回のローカル公開では、`release-crate-sha256` のログ行を §11 C 手順 4 でローカルの `.crate` と照合し、公開後にも同じ事後照合を行います。
 - リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` は、トークンを受け取る `cargo publish` にも作用します（`[env]`、`[build]`、alias 等）。この 2 ファイルは `.gitattributes` で `text eol=lf` に固定し（`core.autocrlf` の設定でチェックアウトのバイト列とダイジェストが変わらないようにするため。codex round 12。内容を生バイトで照合する `.gitattributes` 自身と、契約テストが `\r` を拒否して読む `release.yml`・`tools/ci/release-*.sh` も同じ指定で固定します）、内容は契約テストで全文一致に固定し、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことも検査します。実行環境を信頼済みの値に限るためです。ファイルを変更する PR は、契約テストの期待値の更新が必要になり、レビューの対象になります。この 2 ファイルの検査は `package`・`build`・`verify`・`publish` の 4 ジョブの設定ガード（checkout の直後・rustup の前。本体は共通スクリプト `tools/ci/release-config-guard.sh`）が実行します。ただし契約テストは main の CI で効く検査で、PR ブランチの一時許可で公開する経路ではワークフロー自体が PR ブランチのものなので、設定ガードの固定値もダイジェスト照合も PR の内容に依存し、その PR がこれらのファイル・ガード・契約テストを変更していないことは人の確認に依存します。
@@ -966,7 +967,10 @@ stale lock を P1 として検知するようになったため、**同時公開
      while [ "$N" -le 30 ]; do
        if BODY="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 "https://index.crates.io/$IDX")"; then
          # 応答が不完全で jq が解析に失敗しても止まらず、次の取得へ進む（if の条件にする）。
-         if PUB_SHA="$(printf '%s\n' "$BODY" | jq -r --arg v "$VERSION" 'select(.vers == $v) | .cksum')"; then
+         # jq の側で版のレコードを数える（コマンド置換は末尾の改行を落とすため、複数件の
+         # 出力を bash で数えると見落とし得る。codex round 16）。0 件は空、ちょうど 1 件で
+         # cksum が 64 桁の小文字 16 進ならその値、それ以外は invalid を返し、下の検査で止まる。
+         if PUB_SHA="$(printf '%s\n' "$BODY" | jq -rs --arg v "$VERSION" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end')"; then
            if [ -n "$PUB_SHA" ]; then
              break
            fi
