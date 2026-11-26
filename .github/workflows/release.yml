@@ -476,7 +476,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # workflow_dispatch 入力を ${{ }} で run 本文へ直接展開しない
+      # workflow_dispatch 入力を式で run 本文へ直接展開しない
       # （式インジェクション対策）。run ステップは env 経由で入力を受け取り、
       # シェル変数として扱う。version 入力は形式検証より前のステップへ未検証の
       # 値を見せないよう、使うステップの env だけに置く（ジョブ env には置かない）。
@@ -635,6 +635,9 @@ jobs:
         # cargo pkgid の出力（例: path+file:///.../fandhe-frontend-cli#0.1.1）から
         # バージョンを抽出し、入力 version と完全一致しなければ公開を止める。
         # Cargo.toml のバージョンと乖離した状態での公開誤操作を防ぐ fail-closed ガード。
+        # 照合に使う版の値は直前の形式検証を通過した単一行の semver のため、
+        # ワークフローコマンド行へ展開しても行注入にならない（イシュー #3926）。
+        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
@@ -646,8 +649,6 @@ jobs:
           PKGID="$(cargo pkgid -p "${RELEASE_CRATE}" --locked)"
           CARGO_VERSION="${PKGID##*#}"
           CARGO_VERSION="${CARGO_VERSION##*@}"
-          # RELEASE_VERSION は直前の形式検証を通過した単一行の semver のため、
-          # ワークフローコマンド行へ展開しても行注入にならない（イシュー #3926）。
           if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then
             echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input."
             exit 1
@@ -657,6 +658,30 @@ jobs:
         # sparse index を直接取得し、入力バージョンが既に公開済みでないか確認する。
         # 誤って同一バージョンを再実行しても crates.io へ到達する前に止まる
         # （publish 自体は非冪等なため、CI 側で冪等性を保証する）。
+        # crates.io sparse index の規約: 3 文字名は '3/<先頭1文字>/<name>'
+        # という 1 段追加サブディレクトリ構成を取る（1〜2 文字名の
+        # '<len>/<name>' や 4 文字以上の '<先頭2文字>/<次2文字>/<name>' とは
+        # 異なるシャーディング規則）。現行の choice 入力はすべて 20 文字
+        # 以上のため到達しないが、正しい規約に合わせておく。
+        # 固定パスの一時ファイルは、ubuntu-latest のジョブごとに独立した
+        # 使い捨て VM では別クレートの release 実行と衝突する経路は消えるが
+        # （イシュー #1233）、mktemp + trap による都度生成・清掃は無害かつ
+        # 多層防御として維持する（concurrency group は
+        # 'release-<クレート名>' でクレート単位のみ直列化するため、
+        # 異クレート間の並行実行時に将来 runner 構成が変わっても安全側に働く）。
+        # ジョブ・実行ごとに一意な一時ファイルを都度生成する
+        # （ci.yml の共有 CARGO_TARGET_DIR 対策と同様の考え方、mktemp 採用）。
+        # curl は -f を付けずに実行する: -f 付きだと 404 が curl 自体の非 0 終了
+        # （exit 22）として扱われ、-w の '%{http_code}' が正しく '404' 単体で
+        # 得られない（curl exit code と HTTP status を取り違えるバグを避ける）。
+        # 実ネットワーク障害（DNS 不達等）は curl 自体の非 0 終了で検出し、
+        # HTTP レベルのステータスコード判定とは別に扱う。
+        # 照合以降で使う版の値は形式検証済みの単一行 semver（イシュー #3926）。
+        # 既公開の判定は固定文字列で照合する（'.' を任意の 1 文字とする正規表現解釈を避ける、イシュー #3937）。
+        # grep の終了コードは 0=一致、1=不一致、2 以上=読込不能等のエラー（イシュー #3955）。
+        # `if grep` では 2 以上も不一致と同じ扱いで「未公開」として先へ進むため、終了コードを
+        # 変数に取って分岐する。`|| GREP_EXIT=$?` は set -e を切り替えずに非 0 を受ける形。
+        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
@@ -670,31 +695,13 @@ jobs:
           if [ "${LEN}" -le 2 ]; then
             INDEX_PATH="${LEN}/${CRATE}"
           elif [ "${LEN}" -eq 3 ]; then
-            # crates.io sparse index の規約: 3 文字名は '3/<先頭1文字>/<name>'
-            # という 1 段追加サブディレクトリ構成を取る（1〜2 文字名の
-            # '<len>/<name>' や 4 文字以上の '<先頭2文字>/<次2文字>/<name>' とは
-            # 異なるシャーディング規則）。現行の choice 入力はすべて 20 文字
-            # 以上のため到達しないが、正しい規約に合わせておく。
             INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
           else
             INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
           fi
           URL="https://index.crates.io/${INDEX_PATH}"
-          # 固定パスの一時ファイルは、ubuntu-latest のジョブごとに独立した
-          # 使い捨て VM では別クレートの release 実行と衝突する経路は消えるが
-          # （イシュー #1233）、mktemp + trap による都度生成・清掃は無害かつ
-          # 多層防御として維持する（concurrency group は
-          # 'release-${{ inputs.crate }}' でクレート単位のみ直列化するため、
-          # 異クレート間の並行実行時に将来 runner 構成が変わっても安全側に働く）。
-          # ジョブ・実行ごとに一意な一時ファイルを都度生成する
-          # （ci.yml の共有 CARGO_TARGET_DIR 対策と同様の考え方、mktemp 採用）。
           INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-index-body.XXXXXX.json")"
           trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          # -f を付けずに実行する: -f 付きだと 404 が curl 自体の非 0 終了
-          # （exit 22）として扱われ、-w の '%{http_code}' が正しく '404' 単体で
-          # 得られない（curl exit code と HTTP status を取り違えるバグを避ける）。
-          # 実ネットワーク障害（DNS 不達等）は curl 自体の非 0 終了で検出し、
-          # HTTP レベルのステータスコード判定とは別に扱う。
           set +e
           HTTP_STATUS="$(curl -sS -o "${INDEX_BODY_FILE}" -w '%{http_code}' "${URL}")"
           CURL_EXIT=$?
@@ -703,14 +710,9 @@ jobs:
             echo "::error::failed to reach crates.io sparse index (${URL}, curl exit=${CURL_EXIT}). Check network reachability to crates.io."
             exit 1
           fi
-          # 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
           if [ "${HTTP_STATUS}" = "404" ]; then
             echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
           elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
-            # 固定文字列で照合する（'.' を任意の 1 文字とする正規表現解釈を避ける、イシュー #3937）。
-            # grep の終了コードは 0=一致、1=不一致、2 以上=読込不能等のエラー（イシュー #3955）。
-            # `if grep` では 2 以上も不一致と同じ扱いで「未公開」として先へ進むため、終了コードを
-            # 変数に取って分岐する。`|| GREP_EXIT=$?` は set -e を切り替えずに非 0 を受ける形。
             GREP_EXIT=0
             grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?
             if [ "${GREP_EXIT}" -eq 0 ]; then
@@ -729,6 +731,8 @@ jobs:
       - name: "verify: cargo package --list"
         # 公開に含まれるファイル一覧を Step Summary に記録し、監査ログとして残す
         # （#513 の embedded-examples/ 同梱ファイル確認に相当する可視化）。
+        # 見出しへ出す版の値は形式検証済みの単一行 semver（イシュー #3926）。
+        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
@@ -737,7 +741,6 @@ jobs:
         run: |
           set -euo pipefail
           {
-            # RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。
             echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}"
             echo '```'
             cargo package --list -p "${RELEASE_CRATE}" --locked

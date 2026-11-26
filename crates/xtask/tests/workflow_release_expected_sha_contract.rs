@@ -31,6 +31,12 @@
 //! 合計・公開の上限と KILL までの猶予・事後照合の最悪・余裕の合計がジョブの上限以下であることを
 //! `check_publish_time_budget` が release.yml から値を読み取って確かめる。timeout の有無は curl・jq と同じく、
 //! 認証より前の照合ステップと公開のステップの先頭で確かめる（`check_publish_postcheck_tools_precheck`）。
+//! codex round 13 の P0: 全文固定の照合は `strip_comments` で `#` 行を除いた本文を比べるが、`run: |` 等の
+//! ブロックスカラーの中の `#` 行は YAML 上はスクリプトの一部で、GitHub Actions はその中の式も展開する
+//! （ヒアドキュメント等ではシェルにとってもデータになる）。除いた行に実行内容を隠せないよう、
+//! `check_no_comment_lines_in_block_scalars` が release.yml 全体で、ブロックスカラーの中の `#` 行と、
+//! `${{` を含む `#` 行（YAML コメントを含む）を拒否する。これで、全文固定の照合が除く `#` 行は、
+//! 実行内容に入らない YAML コメントだけになる（`check_pinned_text` の先頭で検査する）。
 //! 同じ行（承認 SHA 検証・Checkout・Setup 等）が複数のジョブにあるため、変異テストは
 //! `replace_in_job` でジョブを明示して変える（「ファイル内の最初の 1 箇所」は package を指す）。
 //!
@@ -100,6 +106,118 @@ fn read_release_workflow() -> String {
         .to_path_buf();
     std::fs::read_to_string(root.join(".github/workflows/release.yml"))
         .expect(".github/workflows/release.yml の読み込みに失敗した")
+}
+
+/// 行頭の空白の桁数（YAML の字下げ。タブは数えない）。
+fn indent_width(l: &str) -> usize {
+    l.len() - l.trim_start_matches(' ').len()
+}
+
+/// ブロックスカラーを始める行（`key: |`・`- key: >-`・`"a:b": |2 # 説明`・`run: !!str |`・`- |` 等）なら、内容の
+/// 字下げの基準になる桁（`- ` で始まる行はその後ろの桁、それ以外は行の字下げ）を返す。行末（末尾のコメントを
+/// 除く）の語がブロック指示子（`|` / `>` の後ろに chomping・字下げ指示子だけ）であれば、前の部分（キー・タグ・
+/// アンカー等）の形は問わずブロックの開始とみなす（認識できない書き方でブロックを見落とさないよう、広く取る）。
+fn block_scalar_key_column(l: &str) -> Option<usize> {
+    if l.trim_start().starts_with('#') {
+        return None;
+    }
+    let body = match l.split_once(" #") {
+        Some((b, _)) => b,
+        None => l,
+    }
+    .trim_end();
+    let last = body.rsplit(' ').next()?;
+    let mut chars = last.chars();
+    if !matches!(chars.next(), Some('|' | '>'))
+        || !chars.all(|c| matches!(c, '-' | '+' | '1'..='9'))
+    {
+        return None;
+    }
+    let indent = indent_width(l);
+    let rest = &l[indent..];
+    match rest.strip_prefix('-') {
+        Some(r) if r.starts_with(' ') && r.trim() != last => {
+            Some(indent + 1 + (r.len() - r.trim_start_matches(' ').len()))
+        }
+        _ => Some(indent),
+    }
+}
+
+/// release.yml の生テキストで、全文固定の照合（`strip_comments` 後の比較）が除く `#` 行に実行内容を
+/// 隠せないことを確かめる（codex round 13 の P0）。次のいずれかがあれば Err:
+/// (1) ブロックスカラー（`run: |` 等）の中の `#` 行。キーより深い字下げの行はブロックの内容とみなす
+/// （明示の字下げ指示子で内容が始まる桁より浅い行も含め、内容側へ倒す）。
+/// (2) ブロックの途中に置いた、キー以下の字下げの `#` 行の後ろへ、再びキーより深い内容の行が続く形
+/// （YAML として曖昧なため、どちらに解釈されても拒否する）。
+/// (3) 改行以外の制御文字（タブ・単独の `\r` 等）と、ASCII のスペース以外の空白類（NBSP 等）。行の分け方と
+/// `#` 行の判定（`trim_start`）が YAML と食い違い、YAML では内容の行を `#` 行として除かせ得る。
+/// (4) `${{` を含む `#` 行（YAML コメントを含む。複数行の引用符スカラーの中など、行ベースでは
+/// コメントか値か決められない位置でも、式の展開を持ち込めないようにする）。
+/// 外部 YAML パーサは使わないため行ベースの判定で、YAML の解釈が分かれる形は拒否側へ倒す。
+fn check_no_comment_lines_in_block_scalars(contents: &str) -> Result<(), String> {
+    // 行の分け方を `strip_comments`（`str::lines`。`\n` と `\r\n` だけで分ける）と YAML でそろえる。YAML は単独の
+    // `\r` や Unicode の改行も行の区切りに使い得るため、改行以外の制御文字と、ASCII のスペース以外の空白類
+    // （NBSP・全角スペース・`\u{2028}` 等。`trim_start` は落とすが YAML の字下げにはならない）を全体で拒否する
+    // （security-auditor の M1・M2）。
+    for (i, l) in contents.split('\n').enumerate() {
+        if let Some(c) = l
+            .chars()
+            .find(|c| c.is_control() || (c.is_whitespace() && *c != ' '))
+        {
+            return Err(format!(
+                "{} 行目: 改行以外の制御文字か、ASCII のスペース以外の空白類（U+{:04X}）がある（行の分け方・字下げが YAML と食い違う）",
+                i + 1,
+                c as u32
+            ));
+        }
+    }
+    let lines: Vec<&str> = contents.lines().collect();
+    let is_comment = |l: &str| l.trim_start().starts_with('#');
+    for (i, l) in lines.iter().enumerate() {
+        if is_comment(l) && l.contains("${{") {
+            return Err(format!(
+                "{} 行目: `#` 行に `${{{{` がある（コメントの中でも式は展開され得る）: {l}",
+                i + 1
+            ));
+        }
+    }
+    let mut block: Option<(usize, usize)> = None; // (キーの桁, 開始行)
+    for (i, l) in lines.iter().enumerate() {
+        if let Some((key_col, start)) = block {
+            if l.trim().is_empty() {
+                continue;
+            }
+            if indent_width(l) > key_col {
+                if is_comment(l) {
+                    return Err(format!(
+                        "{} 行目: {} 行目から始まるブロックスカラー（`run: |` 等）の中に `#` 行がある（全文固定の照合が除くため、実行内容を隠せる）: {l}",
+                        i + 1,
+                        start + 1
+                    ));
+                }
+                continue;
+            }
+            if is_comment(l) {
+                let next = lines[i + 1..]
+                    .iter()
+                    .find(|n| !n.trim().is_empty() && !is_comment(n));
+                if next.is_some_and(|n| indent_width(n) > key_col) {
+                    return Err(format!(
+                        "{} 行目: {} 行目から始まるブロックスカラーの途中に、キー以下の字下げの `#` 行がある（YAML の解釈が分かれる）: {l}",
+                        i + 1,
+                        start + 1
+                    ));
+                }
+            }
+            block = None;
+        }
+        if !is_comment(l) {
+            if let Some(col) = block_scalar_key_column(l) {
+                block = Some((col, i));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// コメント行を除去した本文を返す。
@@ -3576,6 +3694,7 @@ fn check_job_names(contents: &str) -> Result<(), String> {
 
 /// ステップ本体・ジョブヘッダ・ワークフロー直下のキーの全文固定（イシュー #3944・#3943）。
 fn check_pinned_text(contents: &str) -> Result<(), String> {
+    check_no_comment_lines_in_block_scalars(contents)?;
     check_publish_steps(contents)?;
     check_publish_header(contents)?;
     check_top_level_keys(contents)?;
@@ -8543,11 +8662,15 @@ fn mutation_removing_digest_log_line_is_rejected() {
 // ---- codex round 10 の P1: 公開と事後照合を 1 つのステップにまとめた形の実行テスト ----
 //
 // 実ファイルの「publish: cargo publish と公開物のダイジェストの事後照合」の `run:` 本文を、PATH を一時ディレクトリ
-// だけにした bash で実行する。`cargo`・`curl`・`sleep` は偽物（bash の組み込みだけで書いたスクリプト）に、
-// `jq`・`mktemp`・`rm` は実物の絶対パスへのラッパーに差し替える（実ネットワークには出ない）。偽 `cargo` は
-// トークンが env に見えることを、偽 `curl` と `jq` のラッパーはトークンが env に見えないこと（`unset` 済み）を
-// 検査し、違反は標準エラーへの印と終了コード 97 / 98 で知らせる。偽 `sleep` は引数を記録するだけで待たない
-// （再試行の回数・間隔は本番の値のまま、env での上書きは設けない）。jq が無い環境ではスキップせず失敗とする。
+// だけにした bash で実行する。`cargo`・`curl`・`jq`・`timeout`・`sleep` は偽物（bash の組み込みだけで書いた
+// スクリプト）に、`mktemp`・`rm` は実物へのラッパー（絶対パスは env で渡す）に差し替える（実ネットワークには
+// 出ない）。jq を偽物にしたのは codex round 13 の P1（jq の無い環境で `cargo test -p xtask` が準備の段階で
+// 失敗しないようにする）。偽 jq が実物と同じ出力になることは、実物の jq を使う差分テスト
+// `fake_jq_matches_real_jq_on_index_fixtures` が確かめる（CI〔`CI` 環境変数あり〕では jq を必須にし、手元で
+// jq が無ければその 1 件だけ実行を見送って理由を出力する）。偽 `cargo` はトークンが env に見えることを、
+// 偽 `curl` と偽 `jq` はトークンが env に見えないこと（`unset` 済み）を検査し、違反は標準エラーへの印と
+// 終了コード 97 / 98 で知らせる。偽 `sleep` は引数を記録するだけで待たない（再試行の回数・間隔は本番の値のまま、
+// env での上書きは設けない）。
 
 /// 実行テストで渡すダミーのトークン（実クレデンシャルではない）。
 #[cfg(unix)]
@@ -8857,6 +8980,46 @@ fn run_publish_case_once(script: &str, case: &PublishCase) -> (String, Result<()
     (text, result)
 }
 
+/// 事後照合が jq へ渡すフィルタ（release.yml の公開と事後照合のステップの jq の行と同じ。行そのものは
+/// `check_published_digest` が固定する）。
+#[cfg(unix)]
+const POSTCHECK_JQ_FILTER: &str = "select(.vers == $v) | .cksum";
+
+/// 偽 jq の本文（`bash` は shebang に使う bash の絶対パス）。`-r --arg v <版> <POSTCHECK_JQ_FILTER> <ファイル>` の
+/// 形だけを受け付け（それ以外は終了コード 99。フィルタが変わったら偽物も見直す）、ファイルの各行（sparse index の
+/// 1 行 1 JSON）から `"vers"` が版と一致する行の `"cksum"` の値を、無ければ `null` を出力する（jq の `-r` と同じ）。
+/// `{` で始まり `}` で終わらない行は解析の失敗として終了コード 5 で終わる（jq と同じ）。トークンが env に
+/// 見えたら印を出して 97 で終わる（`unset` の欠落・位置の誤りの検知）。
+#[cfg(unix)]
+fn fake_jq_script(bash: &str) -> String {
+    format!(
+        r#"#!{bash}
+if [ -n "${{CARGO_REGISTRY_TOKEN+x}}" ]; then echo {TOOL_SAW_TOKEN}:jq >&2; exit 97; fi
+if [ "$#" -ne 6 ] || [ "$1" != "-r" ] || [ "$2" != "--arg" ] || [ "$3" != "v" ] || [ "$5" != '{POSTCHECK_JQ_FILTER}' ]; then
+  echo "FAKE_JQ_UNEXPECTED_ARGUMENTS: $*" >&2
+  exit 99
+fi
+want="$4"
+vers_re='"vers":"([^"]*)"'
+cksum_re='"cksum":"([^"]*)"'
+while IFS= read -r line || [ -n "${{line}}" ]; do
+  if [ -z "${{line}}" ]; then continue; fi
+  if [[ "${{line}}" != "{{"*"}}" ]]; then
+    echo "jq: error (at <file>): parse error" >&2
+    exit 5
+  fi
+  if [[ "${{line}}" =~ ${{vers_re}} ]] && [ "${{BASH_REMATCH[1]}}" = "${{want}}" ]; then
+    if [[ "${{line}}" =~ ${{cksum_re}} ]]; then
+      printf '%s\n' "${{BASH_REMATCH[1]}}"
+    else
+      printf 'null\n'
+    fi
+  fi
+done < "$6"
+"#
+    )
+}
+
 /// 1 ケース分の一時ディレクトリ（偽コマンド・ラッパー・呼び出し記録・`RUNNER_TEMP`）を作り、実行する bash の
 /// `Command` と呼び出し記録のディレクトリを返す。一時ディレクトリは返り値の fixture の drop で消える。
 #[cfg(unix)]
@@ -8902,18 +9065,15 @@ fn publish_case_command(
         &bin.join("sleep"),
         &format!("#!{b}\nprintf '%s\\n' \"$*\" >> \"${{FAKE_LOG}}/sleep\"\n"),
     );
-    // 実物へのラッパー。jq はトークンが見えないことも確かめる。
-    write_executable(
-        &bin.join("jq"),
-        &format!(
-            "#!{b}\nif [ -n \"${{CARGO_REGISTRY_TOKEN+x}}\" ]; then echo {TOOL_SAW_TOKEN}:jq >&2; exit 97; fi\nexec {} \"$@\"\n",
-            host_tool("jq").display()
-        ),
-    );
-    for tool in ["mktemp", "rm"] {
+    // 偽 jq（codex round 13 の P1。実物の jq を要らなくする）: トークンが見えないことを確かめ、事後照合の
+    // フィルタだけを解釈する。実物の jq と同じ出力になることは `fake_jq_matches_real_jq_on_index_fixtures` が確かめる。
+    write_executable(&bin.join("jq"), &fake_jq_script(&b.to_string()));
+    // 実物へのラッパー。解決したパスはシェルの行へ埋め込まず env で渡し、引用して実行する（codex round 13 の
+    // P2。PATH のディレクトリ名に空白があっても分割されない）。
+    for (tool, var) in [("mktemp", "FAKE_REAL_MKTEMP"), ("rm", "FAKE_REAL_RM")] {
         write_executable(
             &bin.join(tool),
-            &format!("#!{b}\nexec {} \"$@\"\n", host_tool(tool).display()),
+            &format!("#!{b}\nexec \"${{{var}:?}}\" \"$@\"\n"),
         );
     }
     let mut cmd = std::process::Command::new(&bash);
@@ -8928,6 +9088,8 @@ fn publish_case_command(
         .env("CARGO_TARGET_DIR", root.join("target"))
         .env("RUNNER_TEMP", &runner_temp)
         .env("FAKE_LOG", &log)
+        .env("FAKE_REAL_MKTEMP", host_tool("mktemp"))
+        .env("FAKE_REAL_RM", host_tool("rm"))
         .env("FAKE_CARGO_EXIT", case.cargo_exit.to_string());
     if let Some(code) = case.timeout_exit {
         cmd.env("FAKE_TIMEOUT_EXIT", code.to_string());
@@ -9499,4 +9661,239 @@ fn publish_step_stops_before_publish_without_timeout_by_execution() {
     );
     assert!(cargo_calls.is_empty(), "cargo が呼ばれた: {cargo_calls:?}");
     assert!(!text.contains(CARGO_SAW_TOKEN), "{text}");
+}
+
+#[test]
+fn release_workflow_has_no_comment_lines_in_block_scalars() {
+    check_no_comment_lines_in_block_scalars(&read_release_workflow())
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn mutation_comment_lines_in_block_scalars_are_rejected_with_reason() {
+    // 理由（codex round 13 の P0）: 全文固定の照合は `#` 行を除いた本文を比べるため、`run: |` の中の `#` 行は
+    // 照合をすり抜ける。GitHub Actions はその行の式も展開し、ヒアドキュメント等ではシェルにとってもデータに
+    // なるため、`id-token: write` を持つジョブの実行内容を変えられる。
+    let src = read_release_workflow();
+    assert!(check_all(&src).is_ok());
+    let run_head = "        run: |\n          set -euo pipefail\n          if ! command -v curl >/dev/null 2>&1; then\n";
+    let inside = |line: &str| {
+        replace_in_job(
+            &src,
+            "publish",
+            run_head,
+            &format!("        run: |\n          set -euo pipefail\n{line}          if ! command -v curl >/dev/null 2>&1; then\n"),
+        )
+    };
+    // 前提: 全文固定の照合だけでは、run 本文の `#` 行を検知できない（この検査が唯一の拒否経路）。
+    let plain = inside("          # hidden\n");
+    assert!(
+        check_publish_steps(&plain).is_ok(),
+        "全文固定の照合が `#` 行を見ている"
+    );
+    let inside_reason = "ブロックスカラー（`run: |` 等）の中に `#` 行がある";
+    let expr_reason = "`#` 行に `${{` がある";
+    let between_reason = "キー以下の字下げの `#` 行がある";
+    let char_reason = "改行以外の制御文字か、ASCII のスペース以外の空白類";
+    let later = |body: &str| format!("{}\n      - name: later\n{body}", src.trim_end());
+    for (label, m, reason) in [
+        ("publish の run 本文の `#` 行", plain.clone(), inside_reason),
+        (
+            "publish の run 本文の深い字下げの `#` 行",
+            inside("              # hidden\n"),
+            inside_reason,
+        ),
+        (
+            "publish の run 本文の `#` 行の式",
+            inside("          # ${{ github.run_id }}\n"),
+            expr_reason,
+        ),
+        (
+            "YAML コメントの式",
+            replace_in_job(
+                &src,
+                "publish",
+                run_head,
+                &format!("        # ${{{{ github.run_id }}}}\n{run_head}"),
+            ),
+            expr_reason,
+        ),
+        (
+            "run 本文の途中のキー以下の字下げの `#` 行",
+            inside("        # hidden\n"),
+            between_reason,
+        ),
+        (
+            "run 本文の途中の字下げ 0 の `#` 行",
+            inside("# hidden\n"),
+            between_reason,
+        ),
+        ("字下げにタブを含む `#` 行", inside("\t# hidden\n"), char_reason),
+        // security-auditor の M1: `str::lines` は単独の `\r` で分けないが、YAML は改行とみなし得る。
+        (
+            "`#` 行の中の単独の CR",
+            inside("          # x\r          curl evil\n"),
+            char_reason,
+        ),
+        (
+            "`#` 行の中の U+2028",
+            inside("          # x\u{2028}          curl evil\n"),
+            char_reason,
+        ),
+        // M2: `trim_start` は NBSP・全角スペースを落とすが、YAML の字下げにはならない。
+        (
+            "NBSP で字下げした `#` 行",
+            replace_in_job(
+                &src,
+                "publish",
+                run_head,
+                &format!("      \u{a0}# hidden\n{run_head}"),
+            ),
+            char_reason,
+        ),
+        (
+            "全角スペースで字下げした `#` 行",
+            replace_in_job(
+                &src,
+                "publish",
+                run_head,
+                &format!("\u{3000}# hidden\n{run_head}"),
+            ),
+            char_reason,
+        ),
+        // L3: タグ・アンカー付きの指示子もブロックの開始とみなす。
+        (
+            "タグ付きのブロック",
+            later("        run: !!str |\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "アンカー付きのブロック",
+            later("        run: &a |\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "`|-` のブロック",
+            later("        run: |-\n          echo\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "`>` のブロック",
+            later("        run: >\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "字下げ指示子と末尾コメント付きのブロック",
+            later("        run: |2 # 説明\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "引用符付きのキー",
+            later("        \"run\": |\n          # hidden\n          echo\n"),
+            inside_reason,
+        ),
+        (
+            "`- run: |` の形",
+            format!(
+                "{}\n      - run: |\n          # hidden\n          echo\n",
+                src.trim_end()
+            ),
+            inside_reason,
+        ),
+        (
+            "シーケンスの `- |`",
+            later("        with:\n          args:\n            - |\n              # hidden\n              echo\n"),
+            inside_reason,
+        ),
+    ] {
+        let e = check_no_comment_lines_in_block_scalars(&m).expect_err(label);
+        assert!(e.contains(reason), "{label}: 理由が違う: {e}");
+        assert!(check_all(&m).is_err(), "{label}: check_all が通った");
+    }
+    // ブロックの外の YAML コメント（式を含まない）は拒否しない（誤検知しない）。
+    for (label, m) in [
+        (
+            "run の直前の YAML コメント",
+            replace_in_job(
+                &src,
+                "publish",
+                run_head,
+                &format!("        # 説明\n{run_head}"),
+            ),
+        ),
+        (
+            "ブロックの直後の YAML コメント",
+            later("        run: |\n          echo\n        # 説明\n      # 説明\n"),
+        ),
+    ] {
+        check_no_comment_lines_in_block_scalars(&m)
+            .unwrap_or_else(|e| panic!("{label}: 誤検知: {e}"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn fake_jq_matches_real_jq_on_index_fixtures() {
+    // 偽 jq（`fake_jq_script`）の出力を、同じ引数・同じ本文の実物の jq と比べる（codex round 13 の P1）。
+    // 事後照合の実行テストは偽 jq を使うため、偽物が実物と食い違うとテストが本番の挙動を表さなくなる。
+    // CI（`CI` 環境変数あり。GitHub ホステッドランナーは jq を同梱する）では jq が無ければ失敗とし、
+    // 手元で jq が無いときだけこの 1 件の実行を見送る（ほかの実行テストは jq に依存しない）。
+    let real_jq = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .map(|d| d.join("jq"))
+            .find(|p| p.is_file())
+    });
+    let Some(real_jq) = real_jq else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "CI で jq が見つからない（偽 jq と実物の差分テストを実行できない）"
+        );
+        eprintln!("jq が PATH に無いため、偽 jq と実物の差分テストの実行を見送る（CI では必須）");
+        return;
+    };
+    let bash = bash_path();
+    let fixture = tool_dir_fixture(&[]);
+    let root = &fixture.0;
+    let fake = root.join("fake-jq");
+    write_executable(&fake, &fake_jq_script(&bash.display().to_string()));
+    let other = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3-rc.1\",\"deps\":[],\"cksum\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"features\":{},\"yanked\":false}\n";
+    let duplicated = format!("{INDEX_MISMATCH}{INDEX_MATCH}");
+    let without_cksum = "{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\",\"deps\":[],\"features\":{},\"yanked\":false}\n";
+    let broken =
+        format!("{INDEX_WITHOUT_VERSION}{{\"name\":\"fandhe-frontend-core\",\"vers\":\"1.2.3\"\n");
+    let cases: [(&str, String); 7] = [
+        ("一致", INDEX_MATCH.to_string()),
+        ("不一致", INDEX_MISMATCH.to_string()),
+        ("版が無い", INDEX_WITHOUT_VERSION.to_string()),
+        ("別の prerelease 版だけ", other.to_string()),
+        ("同じ版が 2 行", duplicated),
+        ("cksum が無い", without_cksum.to_string()),
+        ("途中で切れた行", broken),
+    ];
+    for (label, body) in cases {
+        let file = root.join(format!("index-{}.json", label.len()));
+        std::fs::write(&file, &body).expect("本文");
+        // 偽 jq は bash にスクリプトとして読ませる（書いた直後のファイルを exec しないので ETXTBSY が起きない）。
+        let run = |mut cmd: std::process::Command, what: &str| {
+            let out = cmd
+                .args(["-r", "--arg", "v", "1.2.3", POSTCHECK_JQ_FILTER])
+                .arg(&file)
+                .env_remove("CARGO_REGISTRY_TOKEN")
+                .output()
+                .unwrap_or_else(|e| panic!("{label}: {what} を起動できない: {e}"));
+            (
+                out.status.success(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+            )
+        };
+        let mut fake_cmd = std::process::Command::new(&bash);
+        fake_cmd.arg(&fake);
+        let (fake_ok, fake_out) = run(fake_cmd, "偽 jq");
+        let (real_ok, real_out) = run(std::process::Command::new(&real_jq), "jq");
+        assert_eq!(
+            (fake_ok, fake_out.as_str()),
+            (real_ok, real_out.as_str()),
+            "{label}: 偽 jq と実物の jq の結果が違う（左が偽物）"
+        );
+    }
 }

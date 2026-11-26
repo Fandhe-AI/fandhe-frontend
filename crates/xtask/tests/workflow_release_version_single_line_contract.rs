@@ -59,7 +59,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 ///
 /// `RELEASE_MODE` の定義行は承認 SHA 検証ステップの env（package・build・verify・publish 各 1 件）にだけある。
 /// ジョブ env には置かない（使うステップが無い、イシュー #3956）。
-const EXPECTED_INPUTS_LINES: [&str; 25] = [
+const EXPECTED_INPUTS_LINES: [&str; 24] = [
     r###"inputs:"###,
     r###"group: release-${{ inputs.crate }}"###,
     // package ジョブ（イシュー #3943。ダイジェストを確定する。`RELEASE_VERSION` は持たない）。
@@ -83,7 +83,6 @@ const EXPECTED_INPUTS_LINES: [&str; 25] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# 'release-${{ inputs.crate }}' でクレート単位のみ直列化するため、"###,
     // `cargo package --list` ステップ env の定義。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"name: "publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）""###,
@@ -131,26 +130,23 @@ const FORBIDDEN_TERMS: [&str; 8] = [
     "continue-on-error",
 ];
 
-/// `RELEASE_VERSION` を含む行の期待リスト。verify ジョブの 4 ステップの env 定義・検証・検証後の使用・コメントと、
+/// `RELEASE_VERSION` を含む行の期待リスト。verify ジョブの 4 ステップの env 定義・検証・検証後の使用と、
 /// publish ジョブの公開と事後照合のステップ（codex round 8・round 10 の P1）の env 定義・jq の引数の 2 行を含む。
 /// publish のほかのステップは持たない。公開と事後照合のステップはトークンも持つ（round 10 でまとめたため。
 /// イシュー #3939 の「トークンを扱うステップは版を持たない」の代わりに、版の使用はトークンの `unset` より後ろの
 /// jq の引数 1 行だけに限る）。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
-const EXPECTED_RELEASE_VERSION_LINES: [&str; 16] = [
+const EXPECTED_RELEASE_VERSION_LINES: [&str; 13] = [
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# RELEASE_VERSION は直前の形式検証を通過した単一行の semver のため、"###,
     r###"if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then"###,
     r###"echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input.""###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# 以降の RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?"###,
     r###"echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io.""###,
     r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
-    r###"# RELEASE_VERSION は形式検証済みの単一行 semver（イシュー #3926）。"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
     // publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,

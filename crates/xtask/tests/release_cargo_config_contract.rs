@@ -31,10 +31,11 @@
 //! 改行の固定（codex round 12 の P2）: 固定値の照合（`workflow_pinned_digests_match_real_files`）と
 //! 公開ジョブの検査は、作業ツリーの生バイトの sha256 を見る。`core.autocrlf=true` のチェックアウトでは
 //! 2 ファイルが CRLF になってダイジェストが変わるため、リポジトリ直下の `.gitattributes` で両パスに
-//! `text eol=lf` を指定する。`.gitattributes` の内容をこの 2 行と完全一致で固定し、git が実際に
-//! `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
+//! `text eol=lf` を指定する。`.gitattributes` 自身も同じ指定で LF に固定する（生バイトを完全一致で
+//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 3 行と完全一致で固定し、git が実際に
+//! 3 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
 //! `git check-attr`・`git ls-files --eol` で確かめる。git を起動できなければスキップせず失敗とする
-//! （bash・jq を使う release 系の契約テストと同じ扱い）。
+//! （bash を使う release 系の契約テストと同じ扱い）。
 //!
 //! 外部クレート依存なし（REQ-3）。
 
@@ -242,10 +243,11 @@ fn collect_paths(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Str
     Ok(())
 }
 
-/// 注: パッケージを展開してビルドするのは verify ジョブ（照合した .crate を展開した検証ビルドと
-/// `cargo publish --dry-run`）だけで、package・publish ジョブは `--no-verify` のため展開・ビルドをしない。
-/// この検査が実際に守るのは verify の検証ビルドで、package・publish の設定ガード（`find -P crates`）は
-/// 同じ条件を実行時にも確かめる多層防御である（イシュー #3943）。
+/// 注: パッケージを展開してビルドするのは build ジョブ（package ジョブのダイジェストと照合した .crate を展開した
+/// 検証ビルド）と、verify ジョブの `cargo publish --dry-run`（内部で .crate を作り直して展開・ビルドする）だけで、
+/// package・publish ジョブは `--no-verify` のため展開・ビルドをしない。この検査が実際に守るのは build の検証
+/// ビルドと verify の dry-run で、各ジョブの設定ガード（`find -P crates`）は同じ条件を実行時にも確かめる
+/// 多層防御である（イシュー #3943。codex round 13 の P2 で担当ジョブの記述を実装に合わせた）。
 ///
 /// パッケージ内に置かれた toolchain / cargo 設定（`rust-toolchain`・`rust-toolchain.toml`・
 /// `.cargo` ディレクトリ）が 1 つでもあれば理由付きで拒否する純関数。
@@ -735,19 +737,26 @@ fn mutation_pinned_digest_changes_are_rejected_with_reason() {
 }
 
 /// リポジトリ直下の `.gitattributes` の期待内容（codex round 12 の P2）。固定値の照合が生バイトを見る
-/// 2 ファイルだけに `text eol=lf` を指定し、他のパスには広げない。後ろの行が前の行の属性を上書きできるため、
+/// 2 ファイルと、生バイトを完全一致で照合する `.gitattributes` 自身にだけ `text eol=lf` を指定し、他のパスには
+/// 広げない（`.gitattributes` 自身を外すと、`core.autocrlf=true` のチェックアウトで本ファイルが CRLF になり
+/// `check_gitattributes` が失敗する。Cursor Bugbot の指摘）。後ろの行が前の行の属性を上書きできるため、
 /// 行の追加も含めて完全一致で固定する（このファイルを変えるときは本テストを同じ PR で見直す）。
 const EXPECTED_GITATTRIBUTES: &str =
-    "/.cargo/config.toml text eol=lf\n/rust-toolchain.toml text eol=lf\n";
+    "/.cargo/config.toml text eol=lf\n/.gitattributes text eol=lf\n/rust-toolchain.toml text eol=lf\n";
 
-/// 改行を LF に固定する対象（固定値の照合が生バイトの sha256 を見るファイル）。
-const LF_PINNED_PATHS: [&str; 2] = [".cargo/config.toml", "rust-toolchain.toml"];
+/// 改行を LF に固定する対象（固定値の照合が生バイトの sha256 を見る 2 ファイルと、内容を生バイトで完全一致させる
+/// `.gitattributes`）。`git ls-files` はインデックスの並び（バイト順）で出力するため、その順に並べる。
+const LF_PINNED_PATHS: [&str; 3] = [
+    ".cargo/config.toml",
+    ".gitattributes",
+    "rust-toolchain.toml",
+];
 
 /// `.gitattributes` の内容が期待内容とバイト単位で一致すること。
 fn check_gitattributes(text: &str) -> Result<(), String> {
     if text != EXPECTED_GITATTRIBUTES {
         return Err(format!(
-            ".gitattributes が期待内容（2 ファイルへの `text eol=lf` の 2 行だけ、LF 改行）と一致しない: {text:?}"
+            ".gitattributes が期待内容（3 ファイルへの `text eol=lf` の 3 行だけ、LF 改行）と一致しない: {text:?}"
         ));
     }
     Ok(())
@@ -778,7 +787,7 @@ fn check_attr_output(out: &str) -> Result<(), String> {
         .collect();
     if out != want {
         return Err(format!(
-            "git check-attr が 2 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
+            "git check-attr が 3 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
         ));
     }
     Ok(())
@@ -802,7 +811,7 @@ fn check_ls_files_eol_output(out: &str) -> Result<(), String> {
     }
     if seen != LF_PINNED_PATHS {
         return Err(format!(
-            "git ls-files --eol の対象が 2 ファイルちょうどでない（追跡されていない等）: {seen:?}"
+            "git ls-files --eol の対象が 3 ファイルちょうどでない（追跡されていない等）: {seen:?}"
         ));
     }
     Ok(())
@@ -822,6 +831,10 @@ fn mutation_gitattributes_changes_are_rejected_with_reason() {
     let one = "/.cargo/config.toml text eol=lf\n";
     for (label, mutated) in [
         ("片方の行の削除", one.to_string()),
+        (
+            "`.gitattributes` 自身の行の削除",
+            EXPECTED_GITATTRIBUTES.replacen("/.gitattributes text eol=lf\n", "", 1),
+        ),
         (
             "eol=crlf",
             EXPECTED_GITATTRIBUTES.replacen("eol=lf", "eol=crlf", 1),
@@ -863,7 +876,7 @@ fn git_resolves_lf_for_digest_pinned_files() {
 #[test]
 fn mutation_git_eol_outputs_are_rejected_with_reason() {
     // git の出力の判定が空振りしないこと（属性が外れた・CRLF のチェックアウト・追跡外の各形を拒否する）。
-    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\n";
+    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\n.gitattributes: text: set\n.gitattributes: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\n";
     check_attr_output(attr_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated) in [
         (
@@ -883,7 +896,7 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
             "{label}: {e}"
         );
     }
-    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\n";
+    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \t.gitattributes\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\n";
     check_ls_files_eol_output(ls_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated, reason) in [
         (
@@ -904,7 +917,7 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
         (
             "片方が追跡外",
             ls_ok.lines().next().unwrap().to_string(),
-            "2 ファイルちょうどでない",
+            "3 ファイルちょうどでない",
         ),
     ] {
         let e = check_ls_files_eol_output(&mutated).expect_err(label);
