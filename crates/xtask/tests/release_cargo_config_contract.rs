@@ -17,7 +17,7 @@
 //! これらが 1 つも存在しないことを併せて検査する。
 //! 変更が必要なときは、本テストの期待値を同じ PR で見直す（内容の固定は意図的な摩擦）。
 //!
-//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・publish ジョブ）と
+//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・publish ジョブ）と
 //! 同じ条件にそろえる（codex round 7 の P1）。ガードは `.cargo`・`crates` が通常のディレクトリ、
 //! `.cargo/config.toml`・`rust-toolchain.toml` が通常のファイルで、いずれもシンボリックリンクでないこと、
 //! 旧形式の `.cargo/config`・`rust-toolchain` が（リンク切れのシンボリックリンクを含めて）存在しないこと、
@@ -288,25 +288,72 @@ fn mutation_package_local_config_is_rejected_with_reason() {
 
 // ---- 配置の変異テスト（シンボリックリンク・リンク切れのリンク。codex round 7 の P1） ----
 
-/// 変異テスト用の一時リポジトリ（`CARGO_TARGET_TMPDIR` 配下、#637）。`label` ごとに一意の空ディレクトリへ、
-/// ガードを通る最小の配置（`.cargo/config.toml`・`rust-toolchain.toml`・`crates/foo/src/lib.rs`）を作る。
+/// 変異テスト用の一時リポジトリ。自分で作成したディレクトリを、panic した場合も含めて drop 時に削除する
+/// ガード（xtask のテストの一時フィクスチャの規則: `CARGO_TARGET_TMPDIR` + `create_new` + `Drop` での後始末。
+/// `workflow_release_version_single_line_contract.rs` の `IndexFixture` と同じ方針）。
+/// `remove_dir_all` はシンボリックリンクをたどらずリンク自体を消すため、変異で作ったリンクの先は消さない。
 #[cfg(unix)]
-fn layout_fixture(label: &str) -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "release-cargo-config-layout-{}-{label}",
-        std::process::id()
-    ));
-    match std::fs::symlink_metadata(&root) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Ok(_) => std::fs::remove_dir_all(&root).expect("前回の一時ディレクトリを消せない"),
-        Err(e) => panic!("一時ディレクトリの有無を判定できない: {e}"),
+struct LayoutFixture(PathBuf);
+
+#[cfg(unix)]
+impl LayoutFixture {
+    fn path(&self) -> &Path {
+        &self.0
     }
-    std::fs::create_dir_all(root.join(".cargo")).unwrap();
-    std::fs::create_dir_all(root.join("crates/foo/src")).unwrap();
-    std::fs::write(root.join(".cargo/config.toml"), EXPECTED_CARGO_CONFIG).unwrap();
-    std::fs::write(root.join("rust-toolchain.toml"), EXPECTED_TOOLCHAIN).unwrap();
-    std::fs::write(root.join("crates/foo/src/lib.rs"), "").unwrap();
-    root
+}
+
+#[cfg(unix)]
+impl Drop for LayoutFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `path` に新しいファイルを作って `contents` を書く。同名のファイル・リンクが既にあれば上書きせず失敗する。
+#[cfg(unix)]
+fn write_new(path: &Path, contents: &str) {
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .unwrap_or_else(|e| panic!("新しいファイルを作れない（既存なら上書きしない）: {e}"));
+    f.write_all(contents.as_bytes())
+        .unwrap_or_else(|e| panic!("書き込めない: {e}"));
+}
+
+/// 変異テスト用の一時リポジトリ（`CARGO_TARGET_TMPDIR` 配下、#637）。プロセス ID・連番・時刻で一意な名前の
+/// 空ディレクトリを `create_dir` で作り（既存なら消さずに失敗する）、ガードを通る最小の配置
+/// （`.cargo/config.toml`・`rust-toolchain.toml`・`crates/foo/src/lib.rs`）を作る。ディレクトリは 1 段ずつ
+/// `create_dir`、ファイルは `create_new` で作り、既存のものを上書きしない。
+#[cfg(unix)]
+fn layout_fixture(label: &str) -> LayoutFixture {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(base).expect("一時領域を作れない");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = base.join(format!(
+        "release-cargo-config-layout-{}-{}-{nanos}-{label}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir(&root)
+        .unwrap_or_else(|e| panic!("一時ディレクトリを作れない（既存なら消さずに失敗する）: {e}"));
+    // 作成直後にガードへ渡し、以降の失敗（panic）でも後始末されるようにする。
+    let fixture = LayoutFixture(root);
+    let r = fixture.path();
+    for dir in [".cargo", "crates", "crates/foo", "crates/foo/src"] {
+        std::fs::create_dir(r.join(dir))
+            .unwrap_or_else(|e| panic!("{dir} を作れない（既存なら失敗する）: {e}"));
+    }
+    write_new(&r.join(".cargo/config.toml"), EXPECTED_CARGO_CONFIG);
+    write_new(&r.join("rust-toolchain.toml"), EXPECTED_TOOLCHAIN);
+    write_new(&r.join("crates/foo/src/lib.rs"), "");
+    fixture
 }
 
 /// `root` 配下の `rel` へ、`target`（存在しなくてよい）を指すシンボリックリンクを作る。
@@ -319,8 +366,8 @@ fn link(root: &Path, target: &Path, rel: &str) {
 #[test]
 fn layout_fixture_passes_and_mutated_layouts_are_rejected_with_reason() {
     let base = layout_fixture("base");
-    check_config_layout(&base).unwrap_or_else(|e| panic!("基準の配置が通らない: {e}"));
-    std::fs::remove_dir_all(&base).unwrap();
+    check_config_layout(base.path()).unwrap_or_else(|e| panic!("基準の配置が通らない: {e}"));
+    drop(base);
 
     // (ラベル, 変異, 期待する理由)。変異はガードを通る基準の配置を 1 箇所だけ崩す。
     type Mutate = fn(&Path);
@@ -365,7 +412,7 @@ fn layout_fixture_passes_and_mutated_layouts_are_rejected_with_reason() {
         ),
         (
             "legacy-cargo-config-file",
-            |r| std::fs::write(r.join(".cargo/config"), "").unwrap(),
+            |r| write_new(&r.join(".cargo/config"), ""),
             ERR_LEGACY_EXISTS,
         ),
         (
@@ -401,22 +448,24 @@ fn layout_fixture_passes_and_mutated_layouts_are_rejected_with_reason() {
         ),
         (
             "nested-legacy-toolchain-file",
-            |r| std::fs::write(r.join("crates/foo/rust-toolchain"), "").unwrap(),
+            |r| write_new(&r.join("crates/foo/rust-toolchain"), ""),
             ERR_PACKAGE_LOCAL,
         ),
         (
             // ガードの `find -P crates` は `target/` も走査するため、テストも除外しない。
             "nested-under-target",
-            |r| std::fs::create_dir_all(r.join("crates/foo/target/.cargo")).unwrap(),
+            |r| {
+                std::fs::create_dir(r.join("crates/foo/target")).unwrap();
+                std::fs::create_dir(r.join("crates/foo/target/.cargo")).unwrap();
+            },
             ERR_PACKAGE_LOCAL,
         ),
     ];
     for (label, mutate, reason) in cases {
-        let root = layout_fixture(label);
-        mutate(&root);
-        let e = check_config_layout(&root).expect_err(label);
+        let fixture = layout_fixture(label);
+        mutate(fixture.path());
+        let e = check_config_layout(fixture.path()).expect_err(label);
         assert!(e.contains(reason), "{label}: {e}");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }
 
@@ -424,30 +473,29 @@ fn layout_fixture_passes_and_mutated_layouts_are_rejected_with_reason() {
 #[test]
 fn dangling_legacy_symlink_is_invisible_to_exists_but_rejected() {
     // 以前の検査（`Path::exists()`）がリンク切れのリンクを見逃すことの確認（反例の固定）。
-    let root = layout_fixture("dangling-exists");
-    link(&root, &root.join("missing"), "rust-toolchain");
+    let fixture = layout_fixture("dangling-exists");
+    let root = fixture.path();
+    link(root, &root.join("missing"), "rust-toolchain");
     assert!(
         !root.join("rust-toolchain").exists(),
         "exists() はリンクをたどる前提"
     );
-    let e = check_config_layout(&root).expect_err("リンク切れ");
+    let e = check_config_layout(root).expect_err("リンク切れ");
     assert!(e.contains(ERR_LEGACY_EXISTS), "{e}");
     // 通常ファイルの確認より前に内容を読まない（リンク先の内容で通さない）。
-    let root2 = layout_fixture("read-regular");
+    let fixture2 = layout_fixture("read-regular");
+    let root2 = fixture2.path();
     std::fs::rename(root2.join("rust-toolchain.toml"), root2.join("real.toml")).unwrap();
-    link(&root2, &root2.join("real.toml"), "rust-toolchain.toml");
-    let e = read_regular(&root2, "rust-toolchain.toml").expect_err("リンクは読まない");
+    link(root2, &root2.join("real.toml"), "rust-toolchain.toml");
+    let e = read_regular(root2, "rust-toolchain.toml").expect_err("リンクは読まない");
     assert!(e.contains(ERR_NOT_REGULAR_FILE), "{e}");
     // 固定 sha256 の照合に使うバイト読みも同じ（リンク先の内容で sha256 を通さない）。
-    let e =
-        read_regular_bytes(&root2, "rust-toolchain.toml").expect_err("バイト読みもリンクを拒否");
+    let e = read_regular_bytes(root2, "rust-toolchain.toml").expect_err("バイト読みもリンクを拒否");
     assert!(e.contains(ERR_NOT_REGULAR_FILE), "{e}");
     assert!(
-        read_regular_bytes(&root2, "real.toml").is_ok(),
+        read_regular_bytes(root2, "real.toml").is_ok(),
         "通常ファイルは読める"
     );
-    std::fs::remove_dir_all(&root).unwrap();
-    std::fs::remove_dir_all(&root2).unwrap();
 }
 
 // ---- release.yml の設定検査ステップの固定値（イシュー #3943） ----
@@ -539,9 +587,10 @@ fn sha256_matches_known_test_vectors() {
     );
 }
 
-/// 設定ガードを持つジョブの数（package・publish。イシュー #3943）。固定値の行はジョブごとに 1 件ある。
-/// 両ジョブのガード本体が同一であることは `workflow_release_expected_sha_contract.rs` が全文固定する。
-const PINNED_DIGEST_OCCURRENCES: usize = 2;
+/// 設定ガードを持つジョブの数（package・build・publish。イシュー #3943・codex round 8 の P1）。固定値の行は
+/// ジョブごとに 1 件ある。各ジョブのガード本体が同一であることは `workflow_release_expected_sha_contract.rs` が
+/// 全文固定する。
+const PINNED_DIGEST_OCCURRENCES: usize = 3;
 
 /// release.yml の `name=\"<64 桁>\"` 形式の固定値を取り出す。行は `PINNED_DIGEST_OCCURRENCES` 件ちょうどで、
 /// 全て同じ値であること（片方のジョブだけ古い値が残る・片方だけ改変される形を拒否する）。

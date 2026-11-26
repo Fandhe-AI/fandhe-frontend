@@ -3,21 +3,27 @@
 //!
 //! `workflow_dispatch` はブランチ先端を解決するため、人が SHA を確認した後に
 //! ブランチが進むと未承認コミットが公開され得る。これを防ぐ検証ステップが
-//! (1) 入力として宣言され、(2) package / verify / publish の各ジョブの先頭にあり、
+//! (1) 入力として宣言され、(2) package / build / verify / publish の各ジョブの先頭にあり、
 //! (3) トークンを扱うどのステップ（認証 action・`steps.auth.outputs`・`CARGO_REGISTRY_TOKEN` の参照）よりも前に置かれ、
 //! (4) 空値・不一致の検査と失敗経路（`exit 1` 3 個以上）を持ち、
 //! (5) `if:` / `continue-on-error` で無効化できず、
 //! (6) 入力値を `run:` へ直接展開せず `env:` 経由で受け取ることを確認する。
-//! 加えて publish ジョブの `needs: [package, verify]` 維持・`continue-on-error` 不在・
+//! 加えて publish ジョブの `needs: [package, build, verify]` 維持・`continue-on-error` 不在・
 //! Checkout ステップ内の `ref: ${{ github.sha }}` を固定する。
 //!
-//! イシュー #3943（codex round 7 の P1）: ジョブは `package` → `verify` → `publish` の 3 つで、ジョブ集合と
-//! 並びを固定する。package はビルドコードを実行しない（cargo の行は `--no-verify` の `cargo package` 1 行だけ）
-//! ジョブで公開物のダイジェストを確定し、ジョブ出力の書き手になる。verify はジョブ出力を持たず、
-//! 3 つの入力 guard の後ろ・ビルドコードを実行する最初のステップより前に、package の値と照合した .crate そのものを展開・読み取り
-//! 専用化し、直後にそのパッケージを検証ビルドする。publish は同じ値と認証前に照合する
-//! （`check_digest_binding`・`check_package_cargo_commands`）。package も verify と同じ水準
-//! （ヘッダ・ステップ名・各ステップ本体の全文、直接の `uses:` の SHA 固定）で固定する。
+//! イシュー #3943（codex round 7・round 8 の P1）: ジョブは `package` → `build` → `verify` → `publish` の 4 つで、
+//! ジョブ集合と並びを固定する。package はビルドコードを実行しない（cargo の行は `--no-verify` の `cargo package`
+//! 1 行だけ）ジョブで公開物のダイジェストを確定し、ジョブ出力の書き手になる。build は package の値と照合した
+//! .crate そのものを展開・読み取り専用化し、直後にそのパッケージを検証ビルドする（ビルドコードを実行するのは
+//! 最後のステップだけ）。verify は package の値を使わず（`needs` なし）、guard 群・`cargo package --list`・
+//! dry-run を行う（ビルドコードを実行するのは最後の dry-run だけ）。build を verify から分けたのは round 8 の P1:
+//! ビルドコードが同じジョブの checkout・Cargo の設定を書き換えて、後続の `--list` と dry-run を欺けるため。
+//! build・verify はジョブ出力を持たない。publish は build・verify の両方の成功を前提にし、package の値と認証前に
+//! 照合し、公開の直後（最後のステップ）に sparse index の `cksum` と事後照合する（`cargo publish` は作成済みの
+//! .crate を受け取れず、送るバイト列を公開前に照合できないため。取り消しはできず、検知だけ）
+//! （`check_digest_binding`・`check_build_job`・`check_verify_build_code`・`check_published_digest`・
+//! `check_package_cargo_commands`）。package・build も verify と同じ水準（ヘッダ・ステップ名・各ステップ本体の
+//! 全文、直接の `uses:` の SHA 固定）で固定する。
 //! 同じ行（承認 SHA 検証・Checkout・Setup 等）が複数のジョブにあるため、変異テストは
 //! `replace_in_job` でジョブを明示して変える（「ファイル内の最初の 1 箇所」は package を指す）。
 //!
@@ -31,7 +37,7 @@
 //! SHA 固定 action の内部の可変参照は対象外（検査・禁止は追加しない）。
 //!
 //! ジョブの範囲は `jobs_block`（`jobs:` の範囲）と `job_range`（その中のジョブの範囲）が一律に
-//! 決める（`jobs()` の package / verify / publish、`check_publish_pinned_uses`、
+//! 決める（`jobs()` の package / build / verify / publish、`check_publish_pinned_uses`、
 //! `check_token_secret_only_in_publish`）。見出しは `jobs:` の範囲内だけで数え、範囲は見出しから
 //! 次のジョブ見出しか `jobs:` の終わりまでとする。verify と publish の間や publish の後ろの
 //! ジョブのキー・`uses:` は verify / publish の検査に混ざらず、`jobs:` の外の同名キーも見出しに
@@ -98,27 +104,44 @@ fn strip_comments(s: &str) -> String {
 }
 
 /// release.yml のジョブの並び（イシュー #3943。ジョブ集合は固定）。package はビルドコードを実行せずに
-/// 公開物のダイジェストを確定し、verify はその値と照合したパッケージを展開して検証ビルドし、
-/// publish は同じ値と認証前に照合してから公開する。
-const JOB_ORDER: [&str; 3] = ["package", "verify", "publish"];
+/// 公開物のダイジェストを確定し、build はその値と照合したパッケージを展開して検証ビルドし、
+/// verify は guard 群・`cargo package --list`・dry-run を行い、publish は同じ値と認証前に照合してから
+/// 公開し、公開後に sparse index の cksum と事後照合する。build を verify から分けたのは codex round 8 の
+/// P1（ビルドコードが同じジョブの checkout・Cargo の設定を書き換えて後続の `--list`・dry-run を欺ける）。
+const JOB_ORDER: [&str; 4] = ["package", "build", "verify", "publish"];
 
-/// `jobs:` 直下の `package` / `verify` / `publish` ジョブ本文をコメント除去後に返す。
+/// `jobs()` が返す 4 ジョブの本文（コメント除去後）。どれも `String` のため、タプルではなく名前付きの
+/// フィールドで受け取り、取り違えをコンパイル時に防ぐ。
+#[derive(Debug)]
+struct Jobs {
+    package: String,
+    build: String,
+    verify: String,
+    publish: String,
+}
+
+/// `jobs:` 直下の `package` / `build` / `verify` / `publish` ジョブ本文をコメント除去後に返す。
 ///
 /// いずれも `job_range` が決める範囲（自身の見出しから次のジョブ見出しの直前まで）で、
 /// 間・後ろのジョブを含めない。`JOB_ORDER` の順に並ぶことは明示的に確認する。範囲が重ならない
 /// ことは、`job_range` が次の見出しで終わることから従う（順序が正しければ前のジョブの終端は
 /// 次のジョブの見出し以前）。本文は先頭に `\n` を含み、`\n    steps:` の検索と整合する。
-fn jobs(contents: &str) -> Result<(String, String, String), String> {
+fn jobs(contents: &str) -> Result<Jobs, String> {
     let body = strip_comments(contents);
     let mut ranges = Vec::new();
     for name in JOB_ORDER {
         ranges.push(job_range(&body, name)?);
     }
     if !ranges.windows(2).all(|w| w[0].0 < w[1].0) {
-        return Err("ジョブは package → verify → publish の順にある必要がある".into());
+        return Err("ジョブは package → build → verify → publish の順にある必要がある".into());
     }
     let text = |i: usize| body[ranges[i].0 - 1..ranges[i].1].to_string();
-    Ok((text(0), text(1), text(2)))
+    Ok(Jobs {
+        package: text(0),
+        build: text(1),
+        verify: text(2),
+        publish: text(3),
+    })
 }
 
 /// `key: value` 形式の行を `(key, value)` に分解する（キーは英数字・`_`・`-` のみ）。
@@ -577,7 +600,7 @@ fn check_job(name: &str, job: &str) -> Result<(), String> {
     check_guard_behavior(name, &script)
 }
 
-/// publish ジョブ固有の不変条件（package・verify 依存・continue-on-error 不在・Checkout の SHA 固定）。
+/// publish ジョブ固有の不変条件（package・build・verify 依存・continue-on-error 不在・Checkout の SHA 固定）。
 fn check_publish_extras(publish: &str) -> Result<(), String> {
     let steps_at = publish
         .find("\n    steps:")
@@ -589,9 +612,11 @@ fn check_publish_extras(publish: &str) -> Result<(), String> {
     }
     if !keys
         .iter()
-        .any(|(k, v)| k == "needs" && v == "[package, verify]")
+        .any(|(k, v)| k == "needs" && v == "[package, build, verify]")
     {
-        return Err("publish は `needs: [package, verify]` を維持する必要がある".into());
+        return Err(
+            "publish は `needs: [package, build, verify]` を維持する必要がある（build・verify の両方の成功が公開の条件）".into(),
+        );
     }
     if keys.iter().any(|(k, _)| k == "continue-on-error") {
         return Err("publish ジョブが continue-on-error を持つ".into());
@@ -660,6 +685,12 @@ fn check_verify_pinned_uses(contents: &str) -> Result<(), String> {
 /// verify・publish はその値を基準にするため、package でも可変参照の action を実行させない。
 fn check_package_pinned_uses(contents: &str) -> Result<(), String> {
     check_job_pinned_uses(contents, "package")
+}
+
+/// build ジョブの全 `uses:` が SHA 固定であること（codex round 8 の P1）。build は照合済みの .crate を検証ビルド
+/// し、publish はその成功を前提にするため、build でも可変参照の action を実行させない。
+fn check_build_pinned_uses(contents: &str) -> Result<(), String> {
+    check_job_pinned_uses(contents, "build")
 }
 
 fn check_job_pinned_uses(contents: &str, job: &str) -> Result<(), String> {
@@ -1039,8 +1070,8 @@ fn permissions_block(lines: &[&str], heading: &str, indent: usize) -> Result<Vec
 }
 
 /// OIDC 権限（`id-token`）の範囲を固定する（イシュー #3944）。`id-token: write` はジョブの全ステップへ
-/// 効くため、publish ジョブの `permissions` 以外（ワークフロー直下・package・verify・追加ジョブ・
-/// `write-all` 等の一括指定）にあれば拒否する。publish の `permissions` は 2 行、package の
+/// 効くため、publish ジョブの `permissions` 以外（ワークフロー直下・package・build・verify・追加ジョブ・
+/// `write-all` 等の一括指定）にあれば拒否する。publish の `permissions` は 2 行、package・build の
 /// `permissions` は `contents: read` の 1 行と完全一致（イシュー #3943）。
 fn check_permissions_scope(contents: &str) -> Result<(), String> {
     let body = strip_comments(contents);
@@ -1052,7 +1083,12 @@ fn check_permissions_scope(contents: &str) -> Result<(), String> {
             "ワークフロー直下の `permissions` が `contents: read` だけでない: {top:?}"
         ));
     }
-    let (package, verify, publish) = jobs(contents)?;
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(contents)?;
     let nv = norm(&verify);
     if nv.contains("permissions") || nv.contains("id-token") {
         return Err("`verify` に `permissions` / `id-token` がある（依存のビルドコードが動くため OIDC 権限を持たせない）".into());
@@ -1069,6 +1105,22 @@ fn check_permissions_scope(contents: &str) -> Result<(), String> {
             "package の `permissions` が `contents: read` の 1 行と一致しない: {pkg_block:?}"
         ));
     }
+    // build（照合済みパッケージの検証ビルド、codex round 8 の P1）は依存のビルドコードを実行するため、
+    // OIDC 権限を持たせない（`contents: read` の 1 行だけ）。
+    if norm(&build).contains("id-token") {
+        return Err(
+            "`build` に `id-token` がある（依存のビルドコードが動くため OIDC 権限を持たせない）"
+                .into(),
+        );
+    }
+    let build_lines: Vec<&str> = build.lines().collect();
+    let build_block = permissions_block(&build_lines, "    permissions:", 4)
+        .map_err(|e| format!("build の `permissions` が不正: {e}"))?;
+    if build_block != ["      contents: read"] {
+        return Err(format!(
+            "build の `permissions` が `contents: read` の 1 行と一致しない: {build_block:?}"
+        ));
+    }
     let all = norm(&body);
     let n = all.matches("id-token").count();
     if n != 1 || all.contains("id_token") {
@@ -1082,9 +1134,9 @@ fn check_permissions_scope(contents: &str) -> Result<(), String> {
         }
     }
     let count = all.matches("permissions").count();
-    if count != 3 {
+    if count != 4 {
         return Err(format!(
-            "`permissions` がワークフロー直下と package・publish の 3 箇所だけでない（{count} 回）"
+            "`permissions` がワークフロー直下と package・build・publish の 4 箇所だけでない（{count} 回）"
         ));
     }
     let pub_lines: Vec<&str> = publish.lines().collect();
@@ -1108,7 +1160,7 @@ fn check_auth_action(contents: &str) -> Result<(), String> {
             "認証 action がワークフロー全体でちょうど 1 回でない（{n} 回）"
         ));
     }
-    let (_, _, publish) = jobs(contents)?;
+    let Jobs { publish, .. } = jobs(contents)?;
     let steps = split_steps(&publish)?;
     let hits: Vec<usize> = (0..steps.len())
         .filter(|&i| {
@@ -1213,7 +1265,7 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
     if norm(&body).matches("cargo_registry_token").count() != 1 {
         return Err("`CARGO_REGISTRY_TOKEN` の綴りがちょうど 1 回でない".into());
     }
-    let (_, _, publish) = jobs(contents)?;
+    let Jobs { publish, .. } = jobs(contents)?;
     let steps = split_steps(&publish)?;
     let holders: Vec<usize> = (0..steps.len())
         .filter(|&i| nested_value(&steps[i], "env", "CARGO_REGISTRY_TOKEN").is_some())
@@ -1242,7 +1294,7 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
 /// `set -euo pipefail` と下記の 1 行だけで、publish ジョブ内の `cargo publish` の綴りもこの 1 回だけ。
 fn check_publish_command(contents: &str) -> Result<(), String> {
     const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify";
-    let (_, _, publish) = jobs(contents)?;
+    let Jobs { publish, .. } = jobs(contents)?;
     // ステップ名（`name:` の値）は除き、実行側の綴りだけを数える。
     let n = publish
         .lines()
@@ -1273,7 +1325,7 @@ fn check_publish_command(contents: &str) -> Result<(), String> {
 // `#` 行も除去される。したがって `VERIFY_STEPS` / `PUBLISH_*_STEP` の固定本文には、行継続（`\`）・
 // ヒアドキュメント・複数行クォートを入れない（入れるとコメント除去が本文の意味を変え、固定の意図とずれる）。
 /// publish ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const PUBLISH_STEP_NAMES: [&str; 7] = [
+const PUBLISH_STEP_NAMES: [&str; 8] = [
     "\"guard: 承認 SHA（expected_sha）の検証\"",
     "Checkout",
     "\"guard: Cargo と rustup の設定の検査\"",
@@ -1281,6 +1333,7 @@ const PUBLISH_STEP_NAMES: [&str; 7] = [
     "\"guard: パッケージのダイジェスト照合\"",
     "\"auth: crates.io Trusted Publishing\"",
     "\"publish: cargo publish\"",
+    PUBLISHED_DIGEST_NAME,
 ];
 
 /// checkout ステップ本体（コメント除去後）の固定内容。
@@ -1389,12 +1442,83 @@ const PUBLISH_CARGO_STEP: &str = "      - name: \"publish: cargo publish\"
           cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify
 ";
 
+/// 公開物のダイジェストの事後照合ステップの名前（codex round 8 の P1）。
+const PUBLISHED_DIGEST_NAME: &str = "\"publish: 公開物のダイジェストの事後照合\"";
+
+/// 公開物のダイジェストの事後照合ステップ本体の固定内容（codex round 8 の P1）。`cargo publish` は作成済みの
+/// .crate を受け取れず、送るバイト列を公開前に照合できないため、公開の直後（publish の最後のステップ）に
+/// crates.io の sparse index にある当該版の `cksum`（アップロードされた .crate の sha256）を package の値と照合し、
+/// 不一致なら失敗させる。取り消しはできない（検知だけ）。トークンを扱わず、`env` は `RELEASE_VERSION` と
+/// `EXPECTED_CRATE_SHA256` の 2 つだけ。版の行が index に現れるまで 20 秒間隔で最大 15 回取得し直す。
+const PUBLISH_POSTCHECK_STEP: &str = r###"      - name: "publish: 公開物のダイジェストの事後照合"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
+        run: |
+          set -euo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked."
+            exit 1
+          fi
+          if ! command -v jq >/dev/null 2>&1; then
+            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked."
+            exit 1
+          fi
+          if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::the package digest from the package job is missing or malformed."
+            exit 1
+          fi
+          CRATE="${RELEASE_CRATE}"
+          LEN=${#CRATE}
+          if [ "${LEN}" -le 2 ]; then
+            INDEX_PATH="${LEN}/${CRATE}"
+          elif [ "${LEN}" -eq 3 ]; then
+            INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
+          else
+            INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
+          fi
+          URL="https://index.crates.io/${INDEX_PATH}"
+          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-published-index.XXXXXX.json")"
+          trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
+          published_cksum=""
+          attempt=1
+          while [ "${attempt}" -le 15 ]; do
+            if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o "${INDEX_BODY_FILE}" "${URL}"; then
+              if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then
+                published_cksum=""
+              fi
+              if [ -n "${published_cksum}" ]; then
+                break
+              fi
+            fi
+            if [ "${attempt}" -lt 15 ]; then
+              sleep 20
+            fi
+            attempt=$((attempt + 1))
+          done
+          if [ -z "${published_cksum}" ]; then
+            echo "::error::the published version did not appear in the crates.io sparse index within the retry limit. The publish cannot be undone; the crate owner must check the index and decide whether to yank this version."
+            exit 1
+          fi
+          if [[ ! "${published_cksum}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::the crates.io sparse index does not have exactly one 64-character lowercase hexadecimal cksum for this version. The publish cannot be undone; the crate owner must decide whether to yank this version."
+            exit 1
+          fi
+          if [ "${published_cksum}" != "${EXPECTED_CRATE_SHA256}" ]; then
+            echo "expected-crate-sha256=${EXPECTED_CRATE_SHA256}"
+            echo "published-index-cksum=${published_cksum}"
+            echo "::error::published package digest mismatch: the crates.io index cksum for this version differs from the package job digest. The publish cannot be undone; the crate owner must decide whether to yank this version."
+            exit 1
+          fi
+          echo "release-published-cksum=${published_cksum}"
+"###;
+
 /// publish ジョブのヘッダ（`publish:` から `steps:` の直前まで、コメント除去後）の固定内容。
 /// ジョブの `env` はステップの `env` と合成され、`defaults` / `container` / `services` も
 /// 全ステップへ効くため、`env`（`CARGO_HTTP_PROXY`・`BASH_ENV` 等）を含め完全一致で固定する。
 const PUBLISH_JOB_HEADER: &str = "  publish:
     name: \"publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）\"
-    needs: [package, verify]
+    needs: [package, build, verify]
     if: ${{ inputs.mode == 'publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1459,7 +1583,7 @@ fn check_top_level_keys(contents: &str) -> Result<(), String> {
 
 /// publish ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
 fn check_publish_header(contents: &str) -> Result<(), String> {
-    let (_, _, publish) = jobs(contents)?;
+    let Jobs { publish, .. } = jobs(contents)?;
     let at = publish
         .find("\n    steps:")
         .ok_or("publish に steps が無い")?;
@@ -1480,7 +1604,7 @@ fn check_publish_header(contents: &str) -> Result<(), String> {
 /// 任意コード・`build.rs` / proc-macro を走らせない前提と、プロキシ・別レジストリ・認証 action の
 /// `with` / `env` による短期トークンの流出を防ぐ。検証ビルドは verify ジョブが担い、publish は `--no-verify`）。
 fn check_publish_steps(contents: &str) -> Result<(), String> {
-    let (_, _, publish) = jobs(contents)?;
+    let Jobs { publish, .. } = jobs(contents)?;
     let steps = split_steps(&publish)?;
     let names: Vec<String> = steps
         .iter()
@@ -1505,6 +1629,7 @@ fn check_publish_steps(contents: &str) -> Result<(), String> {
         (4, PUBLISH_DIGEST_STEP),
         (5, PUBLISH_AUTH_STEP),
         (6, PUBLISH_CARGO_STEP),
+        (7, PUBLISH_POSTCHECK_STEP),
     ] {
         if steps[i] != want {
             return Err(format!(
@@ -1524,29 +1649,39 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_auth_output_reference(contents)?;
     check_publish_command(contents)?;
     check_config_guard(contents, "package")?;
+    check_config_guard(contents, "build")?;
     check_config_guard(contents, "publish")?;
     check_package_cargo_commands(contents)?;
     check_package_extras(contents)?;
-    check_digest_binding(contents)
+    check_build_job(contents)?;
+    check_verify_build_code(contents)?;
+    check_digest_binding(contents)?;
+    check_published_digest(contents)
 }
 
 /// `job`（`JOB_ORDER` の 1 つ）のジョブ本文をコメント除去後に返す。
 fn job_text(contents: &str, job: &str) -> Result<String, String> {
-    let (package, verify, publish) = jobs(contents)?;
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(contents)?;
     match job {
         "package" => Ok(package),
+        "build" => Ok(build),
         "verify" => Ok(verify),
         "publish" => Ok(publish),
         _ => Err(format!("未知のジョブ: {job}")),
     }
 }
 
-/// 設定検査ステップ（イシュー #3943）の位置と検査内容を、`job`（package・publish）ごとに個別に確かめる。
+/// 設定検査ステップ（イシュー #3943）の位置と検査内容を、`job`（package・build・publish）ごとに個別に確かめる。
 /// 位置は checkout の後・Setup（rustup）の前（rustup / cargo が設定を読む前）。本文の全文固定とは別に、
 /// 検査行（シンボリックリンク・レガシー名・`crates/` 配下の探索・sha256 照合・固定文の停止）が
 /// 残っていることと、cargo / rustup を呼ばないことを確かめる（全文固定の定数を直しても外れないようにする）。
-/// package はダイジェストを確定するジョブ、publish は OIDC 権限を持つジョブで、どちらも rustup と cargo が
-/// リポジトリの設定を読む前に検査する。
+/// package はダイジェストを確定するジョブ、build は照合済みの .crate を検証ビルドするジョブ、publish は OIDC 権限を
+/// 持つジョブで、いずれも rustup と cargo がリポジトリの設定を読む前に検査する。
 fn check_config_guard(contents: &str, job: &str) -> Result<(), String> {
     let text = job_text(contents, job)?;
     let steps = split_steps(&text)?;
@@ -1637,7 +1772,7 @@ const PACKAGE_ALLOWED_CARGO_LINES: [&str; 1] =
 /// `test`・`publish`・`--dry-run`・`--no-verify` なしの `package` 等）ではなく許可リストの反転判定にし、
 /// 未知の書き方（`cargo b`・`cargo run`・`cargo +nightly ...`）も拒否する。
 fn check_package_cargo_commands(contents: &str) -> Result<(), String> {
-    let (package, _, _) = jobs(contents)?;
+    let Jobs { package, .. } = jobs(contents)?;
     let mut n = 0;
     for (i, step) in split_steps(&package)?.iter().enumerate() {
         for t in cargo_lines(step) {
@@ -1661,7 +1796,7 @@ fn check_package_cargo_commands(contents: &str) -> Result<(), String> {
 /// package ジョブ固有の不変条件（イシュー #3943）: 他ジョブに依存せず（`needs` なし）、環境の保護を
 /// 通らず（`environment` なし）、条件付き実行にしない（`if` なし）。Checkout は `github.sha` へ固定する。
 fn check_package_extras(contents: &str) -> Result<(), String> {
-    let (package, _, _) = jobs(contents)?;
+    let Jobs { package, .. } = jobs(contents)?;
     let at = package
         .find("\n    steps:")
         .ok_or("package に steps が無い")?;
@@ -1680,19 +1815,47 @@ fn check_package_extras(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// verify ジョブで、ビルドコードを実行しない cargo の行（trim 後の完全一致）。これ以外の cargo の行を持つ
-/// ステップは「ビルドコードを実行するステップ」とみなす（未知の行は実行側に倒す、fail-closed）。
-const VERIFY_NON_BUILDING_CARGO_LINES: [&str; 3] = [
+/// verify の `--list` ステップが Step Summary へ書く見出しの行（`cargo` の語を含むが、コマンドではない）。
+const VERIFY_LIST_HEADING_LINE: &str =
+    "echo \"## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}\"";
+
+/// ビルドコード（依存の build.rs・proc-macro）を実行しない cargo の行（trim 後の完全一致）。これ以外の cargo の
+/// 行を持つステップは「ビルドコードを実行するステップ」とみなす（未知の行は実行側に倒す、fail-closed）。
+const NON_BUILDING_CARGO_LINES: [&str; 4] = [
     "PKGID=\"$(cargo pkgid -p \"${RELEASE_CRATE}\" --locked)\"",
+    VERIFY_LIST_HEADING_LINE,
     "cargo package --list -p \"${RELEASE_CRATE}\" --locked",
     "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
+];
+
+/// verify の dry-run の cargo の行（verify でビルドコードを実行してよい唯一の行）。
+const VERIFY_DRY_RUN_CARGO_LINE: &str = "cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked";
+
+/// verify ジョブで実行してよい cargo の行（trim 後の完全一致、codex round 8 の P1）。照合・展開の
+/// `--no-verify` の `cargo package` と `cargo build` は build ジョブへ移したため含めない。
+const VERIFY_ALLOWED_CARGO_LINES: [&str; 4] = [
+    "PKGID=\"$(cargo pkgid -p \"${RELEASE_CRATE}\" --locked)\"",
+    VERIFY_LIST_HEADING_LINE,
+    "cargo package --list -p \"${RELEASE_CRATE}\" --locked",
+    VERIFY_DRY_RUN_CARGO_LINE,
+];
+
+/// build の検証ビルドの cargo の行。
+const BUILD_COMPILE_CARGO_LINE: &str =
+    "cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"";
+
+/// build ジョブで実行してよい cargo の行（trim 後の完全一致、codex round 8 の P1）。照合・展開の `--no-verify`
+/// の `cargo package` と、展開したパッケージの検証ビルドの 2 行だけ。
+const BUILD_ALLOWED_CARGO_LINES: [&str; 2] = [
+    "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
+    BUILD_COMPILE_CARGO_LINE,
 ];
 
 /// ステップがビルドコード（依存の build.rs・proc-macro）を実行し得るか。
 fn runs_build_code(step: &str) -> bool {
     cargo_lines(step)
         .iter()
-        .any(|t| !VERIFY_NON_BUILDING_CARGO_LINES.contains(&t.as_str()))
+        .any(|t| !NON_BUILDING_CARGO_LINES.contains(&t.as_str()))
 }
 
 /// `script` の行（trim 後）の中に `required` の各行が完全一致で、この順に現れること。
@@ -1713,33 +1876,198 @@ fn target_dir(step: &str) -> Option<String> {
     nested_value(step, "env", "CARGO_TARGET_DIR")
 }
 
+/// ステップ直下の `env:` の直下のキーを並び順に返す（`with_keys` の `env` 版）。
+fn env_keys(step: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut keys = Vec::new();
+    for l in step.lines() {
+        if l.starts_with("        ") && !l.starts_with("         ") {
+            inside = key_line(l.trim_start()).is_some_and(|(k, _)| k == "env");
+        } else if inside && l.starts_with("          ") && !l.starts_with("           ") {
+            if let Some((k, _)) = key_line(l.trim_start()) {
+                keys.push(k);
+            }
+        }
+    }
+    keys
+}
+
+/// ジョブ本文 `job` の各ステップの cargo の行が `allowed` のどれかと完全一致すること（許可リストの反転判定）。
+/// `allowed` の各行がジョブ全体でちょうど 1 回ずつ現れることも確かめる。
+fn check_job_cargo_lines(name: &str, job: &str, allowed: &[&str]) -> Result<(), String> {
+    let mut seen: Vec<String> = Vec::new();
+    for (i, step) in split_steps(job)?.iter().enumerate() {
+        for t in cargo_lines(step) {
+            if !allowed.contains(&t.as_str()) {
+                return Err(format!(
+                    "{name} の {} 番目のステップが許可リスト外の cargo の行を持つ: {t}",
+                    i + 1
+                ));
+            }
+            seen.push(t);
+        }
+    }
+    for want in allowed {
+        let n = seen.iter().filter(|t| t == want).count();
+        if n != 1 {
+            return Err(format!(
+                "{name} の cargo の行 `{want}` がちょうど 1 回でない（{n} 回）"
+            ));
+        }
+    }
+    Ok(())
+}
+
 const PACKAGE_DIGEST_NAME: &str = "\"package: パッケージのダイジェスト\"";
-const VERIFY_EXTRACT_NAME: &str = "\"verify: パッケージのダイジェスト照合と展開\"";
+const BUILD_EXTRACT_NAME: &str = "\"build: パッケージのダイジェスト照合と展開\"";
 /// verify の入力 guard（ビルドコードを実行するどのステップよりも前に置く 3 つ）。
 const VERIFY_INPUT_GUARD_NAMES: [&str; 3] = [
     "\"guard: 入力バージョン形式の検証\"",
     "\"guard: Cargo.toml バージョン一致の検証\"",
     "\"guard: crates.io 既公開バージョンの検証\"",
 ];
-const VERIFY_BUILD_NAME: &str = "\"verify: 展開したパッケージの検証ビルド\"";
+const BUILD_COMPILE_NAME: &str = "\"build: 展開したパッケージの検証ビルド\"";
+const VERIFY_DRY_RUN_NAME: &str = "\"verify: cargo publish --dry-run\"";
+const VERIFY_LIST_NAME: &str = "\"verify: cargo package --list\"";
 const PACKAGE_DIGEST_REF: &str = "${{ needs.package.outputs.crate_sha256 }}";
 
-/// 検証した成果物と公開する成果物の結び付け（イシュー #3943）。本文の全文固定とは別に、順序と中身を
-/// 個別に確かめる（全文固定の定数を直しても結び付けが外れないようにする）。
+/// build ジョブ固有の不変条件（codex round 8 の P1）。全文固定とは別に、構造を個別に確かめる。
+/// ヘッダ: `needs` は `package` ちょうど、`outputs`・`environment`・`if`・`continue-on-error` を持たない。
+/// 出力: `GITHUB_OUTPUT` へ書かない（ビルドコードが動くジョブに、後続が使う値を書かせない）。トークンを扱わない。
+/// Checkout は `github.sha` へ固定する。cargo の行は `BUILD_ALLOWED_CARGO_LINES` の 2 行ちょうど。
+/// 順序: 照合・展開は Setup の後ろで、検証ビルドの直前。検証ビルドは最後のステップで、ビルドコードを
+/// 実行する唯一のステップ（照合・展開より前にビルドコードを動かさない）。
+fn check_build_job(contents: &str) -> Result<(), String> {
+    let Jobs { build, .. } = jobs(contents)?;
+    let at = build.find("\n    steps:").ok_or("build に steps が無い")?;
+    let keys = job_keys(&build[..at]);
+    for (k, v) in &keys {
+        if matches!(
+            k.as_str(),
+            "outputs" | "environment" | "if" | "continue-on-error" | UNPARSABLE_KEY
+        ) {
+            return Err(format!("build ジョブ直下に `{k}: {v}` がある"));
+        }
+    }
+    let needs: Vec<&str> = keys
+        .iter()
+        .filter(|(k, _)| k == "needs")
+        .map(|(_, v)| v.as_str())
+        .collect();
+    if needs != ["package"] {
+        return Err(format!(
+            "build は `needs: package` ちょうど 1 つを持つ必要がある（実際: {needs:?}）"
+        ));
+    }
+    if norm(&build).contains("github_output") {
+        return Err(
+            "build が `GITHUB_OUTPUT` へ書く（ビルドコードが動くジョブに後続が使う値を書かせない）"
+                .into(),
+        );
+    }
+    if handles_token(&build) {
+        return Err("build ジョブがトークンを扱っている".into());
+    }
+    let checkout = find_checkout(&build)?;
+    if nested_value(&checkout, "with", "ref").as_deref() != Some("${{ github.sha }}") {
+        return Err("build の Checkout の `with.ref` が `${{ github.sha }}` でない".into());
+    }
+    check_job_cargo_lines("build", &build, &BUILD_ALLOWED_CARGO_LINES)?;
+    let steps = split_steps(&build)?;
+    let setup = step_index(&steps, "Setup Rust toolchain").ok_or("build に Setup が無い")?;
+    let extract =
+        step_index(&steps, BUILD_EXTRACT_NAME).ok_or("build に照合・展開ステップが無い")?;
+    let compile =
+        step_index(&steps, BUILD_COMPILE_NAME).ok_or("build に検証ビルドのステップが無い")?;
+    let first_build = steps
+        .iter()
+        .position(|s| runs_build_code(s))
+        .ok_or("build にビルドコードを実行するステップが無い")?;
+    let build_steps = steps.iter().filter(|s| runs_build_code(s)).count();
+    if !(setup < extract && extract + 1 == compile && compile + 1 == steps.len()) {
+        return Err(
+            "build の照合・展開は Setup の後ろ・検証ビルドの直前で、検証ビルドは最後のステップでなければならない"
+                .into(),
+        );
+    }
+    if first_build != compile || build_steps != 1 {
+        return Err(
+            "build でビルドコードを実行するのは検証ビルドのステップ 1 つだけでなければならない"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// verify ジョブのビルドコードの位置と出力の不在（codex round 8 の P1）。全文固定とは別に個別に確かめる。
+/// cargo の行は `VERIFY_ALLOWED_CARGO_LINES` の 3 行ちょうど（照合・展開・`cargo build` を戻せない）。
+/// ビルドコードを実行するのは dry-run のステップ 1 つだけで、最後のステップに置く（guard 群と `--list` は
+/// その前に終わる。ビルドコードが同じジョブの checkout や Cargo の設定を書き換えても欺ける後続が無い）。
+/// verify はジョブ出力を持たず（`outputs`・`GITHUB_OUTPUT` なし）、package の値も使わない（`needs` を持たない）。
+fn check_verify_build_code(contents: &str) -> Result<(), String> {
+    let Jobs { verify, .. } = jobs(contents)?;
+    let at = verify
+        .find("\n    steps:")
+        .ok_or("verify に steps が無い")?;
+    let keys = job_keys(&verify[..at]);
+    if keys.iter().any(|(k, _)| k == "outputs") || norm(&verify).contains("github_output") {
+        return Err(
+            "verify がジョブ出力を持つ（`outputs` / `GITHUB_OUTPUT`）。ビルドコードが動くジョブに後続が使う値を書かせない"
+                .into(),
+        );
+    }
+    if keys.iter().any(|(k, _)| k == "needs") || norm(&verify).contains("needs.") {
+        return Err(
+            "verify が `needs` を持つか他ジョブの出力を参照する（verify は package の値を使わない）".into(),
+        );
+    }
+    check_job_cargo_lines("verify", &verify, &VERIFY_ALLOWED_CARGO_LINES)?;
+    let steps = split_steps(&verify)?;
+    let dry = step_index(&steps, VERIFY_DRY_RUN_NAME).ok_or("verify に dry-run ステップが無い")?;
+    let list = step_index(&steps, VERIFY_LIST_NAME).ok_or("verify に `--list` ステップが無い")?;
+    let building: Vec<usize> = (0..steps.len())
+        .filter(|&i| runs_build_code(&steps[i]))
+        .collect();
+    if building != [dry] || dry + 1 != steps.len() {
+        return Err(
+            "verify でビルドコードを実行するのは最後の dry-run のステップ 1 つだけでなければならない"
+                .into(),
+        );
+    }
+    if list >= dry {
+        return Err("verify の `--list` が dry-run より前にない".into());
+    }
+    for guard in VERIFY_INPUT_GUARD_NAMES {
+        let g = step_index(&steps, guard).ok_or(format!("verify に {guard} が無い"))?;
+        if g >= dry {
+            return Err(format!(
+                "verify でビルドコードを実行するステップが guard より前にある（{guard}）"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 検証した成果物と公開する成果物の結び付け（イシュー #3943・codex round 8 の P1）。本文の全文固定とは別に、
+/// 順序と中身を個別に確かめる（全文固定の定数を直しても結び付けが外れないようにする）。
 ///
 /// 参照: `steps.digest.outputs.crate_sha256` は package のヘッダの `outputs` に 1 回だけ、
-/// `needs.package.outputs.crate_sha256` は verify の照合ステップと publish の照合ステップの env に
-/// 1 回ずつ、`needs.verify.outputs` は 0 回（生の本文で数える）。
+/// `needs.package.outputs.crate_sha256` は build の照合ステップ・publish の照合ステップ・publish の事後照合
+/// ステップの env に 1 回ずつ（ジョブごとに build 1・verify 0・publish 2）、`needs.verify` / `needs.build` は
+/// 0 回（生の本文で数える）。
 /// package: `id: digest` のステップが最後にあり、`--no-verify` の `cargo package` で .crate を作り、
 /// sha256 の形式確認・`GITHUB_OUTPUT` への書き出し・ログ行を持つ。`GITHUB_OUTPUT` はこのステップだけ。
-/// verify: ジョブ出力を持たない（`outputs` も `GITHUB_OUTPUT` も無い）。照合・展開ステップは 3 つの guard の
-/// 後ろ・ビルドコードを実行する最初のステップより前にあり（ビルドコードを実行するステップはすべて guard の
-/// 後ろ）、package の値と照合したファイルそのものを展開して
-/// 読み取り専用にする。検証ビルドはその直後で、展開先の固定パスを再計算してビルドする。
+/// build: 照合・展開ステップが package の値と照合したファイルそのものを展開して読み取り専用にし、
+/// 検証ビルドはその直後で、展開先の固定パスを再計算してビルドする（位置は `check_build_job`）。
 /// publish: 照合ステップが Setup より後・認証より前にあり、期待値を package の出力から受ける。
 /// `CARGO_TARGET_DIR` は package・照合・検証ビルド・dry-run で互いに異なる `runner.temp` 配下。
 fn check_digest_binding(contents: &str) -> Result<(), String> {
-    let (package, verify, publish) = jobs(contents)?;
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(contents)?;
     // ---- 参照の出現回数 ----
     let all = norm(contents);
     let digest_refs = all.matches("steps.digest.outputs").count();
@@ -1750,15 +2078,32 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
     }
     let needs_refs = all.matches("needs.").count();
     let pkg_refs = all.matches("needs.package.outputs.crate_sha256").count();
-    if pkg_refs != 2 || needs_refs != 2 || all.contains("needs[") {
+    if pkg_refs != 3 || needs_refs != 3 || all.contains("needs[") {
         return Err(format!(
-            "`needs.package.outputs.crate_sha256` が verify・publish の照合の 2 回だけでない（{pkg_refs} 回、`needs.` は {needs_refs} 回）"
+            "`needs.package.outputs.crate_sha256` が build の照合・publish の照合・publish の事後照合の 3 回だけでない（{pkg_refs} 回、`needs.` は {needs_refs} 回）"
         ));
     }
-    if all.contains("needs.verify") {
+    if all.contains("needs.verify") || all.contains("needs.build") {
         return Err(
-            "`needs.verify` の参照がある（ダイジェストは package の出力から受ける）".into(),
+            "`needs.verify` / `needs.build` の参照がある（ダイジェストは package の出力から受ける）"
+                .into(),
         );
+    }
+    // ジョブごとの参照の数（全体の数が同じでも、照合ステップを別のジョブへ移す変異を拒否する）。
+    for (name, job, want) in [
+        ("package", &package, 0),
+        ("build", &build, 1),
+        ("verify", &verify, 0),
+        ("publish", &publish, 2),
+    ] {
+        let n = norm(job)
+            .matches("needs.package.outputs.crate_sha256")
+            .count();
+        if n != want {
+            return Err(format!(
+                "{name} の `needs.package.outputs.crate_sha256` の参照が {want} 回でない（{n} 回）"
+            ));
+        }
     }
     // ---- package ----
     let p_at = package
@@ -1810,77 +2155,27 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
             "package の `GITHUB_OUTPUT` への書き出しがダイジェストステップの 1 回だけでない".into(),
         );
     }
-    // ---- verify ----
-    let v_at = verify
-        .find("\n    steps:")
-        .ok_or("verify に steps が無い")?;
-    let v_keys = job_keys(&verify[..v_at]);
-    if v_keys.iter().any(|(k, _)| k == "outputs") || norm(&verify).contains("github_output") {
-        return Err(
-            "verify がジョブ出力を持つ（`outputs` / `GITHUB_OUTPUT`）。ビルドコードが動くジョブに後続が使う値を書かせない"
-                .into(),
-        );
+    // ---- build（照合・展開と検証ビルドの中身。位置は check_build_job） ----
+    let b_steps = split_steps(&build)?;
+    let b_extract =
+        step_index(&b_steps, BUILD_EXTRACT_NAME).ok_or("build に照合・展開ステップが無い")?;
+    let b_compile =
+        step_index(&b_steps, BUILD_COMPILE_NAME).ok_or("build に検証ビルドのステップが無い")?;
+    if b_compile != b_extract + 1 {
+        return Err("build の検証ビルドが照合・展開の直後にない".into());
     }
-    if !v_keys.iter().any(|(k, v)| k == "needs" && v == "package") {
-        return Err("verify は `needs: package` を持つ必要がある".into());
-    }
-    let v_steps = split_steps(&verify)?;
-    let v_setup = step_index(&v_steps, "Setup Rust toolchain").ok_or("verify に Setup が無い")?;
-    let v_extract =
-        step_index(&v_steps, VERIFY_EXTRACT_NAME).ok_or("verify に照合・展開ステップが無い")?;
-    let v_build =
-        step_index(&v_steps, VERIFY_BUILD_NAME).ok_or("verify に検証ビルドのステップが無い")?;
-    let v_dry = step_index(&v_steps, "\"verify: cargo publish --dry-run\"")
-        .ok_or("verify に dry-run ステップが無い")?;
-    let first_build = v_steps
-        .iter()
-        .position(|s| runs_build_code(s))
-        .ok_or("verify にビルドコードを実行するステップが無い")?;
-    if !(v_setup < v_extract && v_extract < first_build) {
-        return Err(
-            "verify の照合・展開ステップが Setup の後・ビルドコードを実行する最初のステップより前にない"
-                .into(),
-        );
-    }
-    // ビルドコード（依存の build.rs・proc-macro）は同じユーザーで動き、checkout したリポジトリの
-    // Cargo.toml や PATH 上の curl 等を書き換えて後続の guard を欺けるため、照合・展開と検証ビルドは
-    // 3 つの guard の後ろに置く（ビルドコードを実行するステップはすべて guard より後ろ）。
-    for guard in VERIFY_INPUT_GUARD_NAMES {
-        let g = step_index(&v_steps, guard).ok_or(format!("verify に {guard} が無い"))?;
-        if !(g < v_extract && g < v_build) {
-            return Err(format!(
-                "verify の照合・展開と検証ビルドが guard の後ろにない（{guard}）"
-            ));
-        }
-    }
-    if let Some(i) = v_steps.iter().position(|s| runs_build_code(s)) {
-        let last_guard = VERIFY_INPUT_GUARD_NAMES
-            .iter()
-            .filter_map(|g| step_index(&v_steps, g))
-            .max()
-            .unwrap_or(0);
-        if i <= last_guard {
-            return Err("verify でビルドコードを実行するステップが guard より前にある".into());
-        }
-    }
-    if first_build != v_build || v_build != v_extract + 1 || v_dry <= v_build {
-        return Err(
-            "verify の検証ビルドが照合・展開の直後（最初のビルドコード実行、dry-run より前）にない"
-                .into(),
-        );
-    }
-    let ex = &v_steps[v_extract];
+    let ex = &b_steps[b_extract];
     if handles_token(ex) || runs_build_code(ex) {
-        return Err("verify の照合・展開ステップがトークンを扱うかビルドコードを実行する".into());
+        return Err("build の照合・展開ステップがトークンを扱うかビルドコードを実行する".into());
     }
     if nested_value(ex, "env", "EXPECTED_CRATE_SHA256").as_deref() != Some(PACKAGE_DIGEST_REF) {
         return Err(format!(
-            "verify の照合ステップの `EXPECTED_CRATE_SHA256` が `{PACKAGE_DIGEST_REF}` でない"
+            "build の照合ステップの `EXPECTED_CRATE_SHA256` が `{PACKAGE_DIGEST_REF}` でない"
         ));
     }
     let ex_script = guard_script(ex)?;
     require_lines_in_order(
-        "verify の照合・展開ステップ",
+        "build の照合・展開ステップ",
         &ex_script,
         &[
             "set -euo pipefail",
@@ -1911,48 +2206,51 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         let n = ex_script.matches(needle).count();
         if n != want {
             return Err(format!(
-                "verify の照合・展開ステップの `{needle}` が {want} 回でない（{n} 回）"
+                "build の照合・展開ステップの `{needle}` が {want} 回でない（{n} 回）"
             ));
         }
     }
     let exits = ex_script.matches("exit 1").count();
     if exits < 5 {
         return Err(format!(
-            "verify の照合・展開ステップの `exit 1` が {exits} 個（5 個以上必要）"
+            "build の照合・展開ステップの `exit 1` が {exits} 個（5 個以上必要）"
         ));
     }
     for line in ex_script.lines().filter(|l| l.contains("::error::")) {
         if line.contains("${") {
-            return Err("verify の照合・展開ステップの ::error:: 行に変数展開がある".into());
+            return Err("build の照合・展開ステップの ::error:: 行に変数展開がある".into());
         }
     }
-    let b = &v_steps[v_build];
+    let b = &b_steps[b_compile];
     if step_keys(b).iter().any(|(k, _)| k == "working-directory") {
         return Err(
-            "verify の検証ビルドが `working-directory` を持つ（cwd はリポジトリのルート）".into(),
+            "build の検証ビルドが `working-directory` を持つ（cwd はリポジトリのルート）".into(),
         );
     }
     let b_script = guard_script(b)?;
     require_lines_in_order(
-        "verify の検証ビルドのステップ",
+        "build の検証ビルドのステップ",
         &b_script,
         &[
             "set -euo pipefail",
             "extracted=( \"${RUNNER_TEMP}/fandhe-frontend-release-extract/${RELEASE_CRATE}-\"[0-9]* )",
             "if [ \"${#extracted[@]}\" -ne 1 ] || [ ! -d \"${extracted[0]}\" ] || [ -L \"${extracted[0]}\" ] || [ ! -f \"${extracted[0]}/Cargo.toml\" ]; then",
-            "cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"",
+            BUILD_COMPILE_CARGO_LINE,
         ],
     )?;
     if cargo_lines(b).len() != 1 || b_script.split_whitespace().any(|w| w == "cd") {
         return Err(
-            "verify の検証ビルドのステップが所定の cargo の 1 行以外を持つ（`cd` を含む）".into(),
+            "build の検証ビルドのステップが所定の cargo の 1 行以外を持つ（`cd` を含む）".into(),
         );
     }
     // CARGO_TARGET_DIR（イシュー #1192）は runner.temp 配下で、ジョブ・用途ごとに別のディレクトリ。
+    let v_steps = split_steps(&verify)?;
+    let v_dry =
+        step_index(&v_steps, VERIFY_DRY_RUN_NAME).ok_or("verify に dry-run ステップが無い")?;
     let dirs = [
         ("package のダイジェスト", target_dir(&p_steps[d])),
-        ("verify の照合・展開", target_dir(ex)),
-        ("verify の検証ビルド", target_dir(b)),
+        ("build の照合・展開", target_dir(ex)),
+        ("build の検証ビルド", target_dir(b)),
         ("verify の dry-run", target_dir(&v_steps[v_dry])),
     ];
     for (i, (label, dir)) in dirs.iter().enumerate() {
@@ -2015,6 +2313,154 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         return Err(format!(
             "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（3 個以上必要）"
         ));
+    }
+    Ok(())
+}
+
+/// verify の既公開検証と publish の事後照合が共有する sparse index の URL の計算（`CRATE=` から `URL=` まで、
+/// trim 後の行）。事後照合が同じ計算をそのまま使うことを確かめるために両方から取り出す。
+fn index_url_lines(script: &str) -> Option<Vec<String>> {
+    let lines: Vec<String> = script.lines().map(|l| l.trim().to_string()).collect();
+    let a = lines
+        .iter()
+        .position(|l| l == "CRATE=\"${RELEASE_CRATE}\"")?;
+    let b = a + lines[a..]
+        .iter()
+        .position(|l| l == "URL=\"https://index.crates.io/${INDEX_PATH}\"")?;
+    Some(lines[a..=b].to_vec())
+}
+
+/// 公開物のダイジェストの事後照合（codex round 8 の P1）。`cargo publish` は作成済みの .crate を受け取れず、送る
+/// バイト列を公開前に照合できないため、公開後に sparse index の `cksum` を package の値と照合する。全文固定とは
+/// 別に個別に確かめる。位置: publish の公開ステップの直後で、最後のステップ。トークンを扱わない（`env` は
+/// `RELEASE_VERSION` と `EXPECTED_CRATE_SHA256` の 2 つだけ、値は所定の式）。中身: curl・jq の存在確認、期待値の
+/// 形式確認、既公開検証と同じ URL の計算、有界の再試行（最大 15 回・20 秒間隔）、jq での cksum の抽出、
+/// cksum の形式確認（64 桁の 16 進ちょうど 1 件）、期待値との比較、一致時のログ行。版は jq の引数としてだけ使い、
+/// ::error:: 行へ変数を展開しない。cargo を呼ばない。
+fn check_published_digest(contents: &str) -> Result<(), String> {
+    let Jobs {
+        verify, publish, ..
+    } = jobs(contents)?;
+    let steps = split_steps(&publish)?;
+    let post =
+        step_index(&steps, PUBLISHED_DIGEST_NAME).ok_or("publish に事後照合ステップが無い")?;
+    let cargo =
+        step_index(&steps, "\"publish: cargo publish\"").ok_or("publish に公開ステップが無い")?;
+    if post != cargo + 1 || post + 1 != steps.len() {
+        return Err(
+            "publish の事後照合は公開ステップの直後で、最後のステップでなければならない".into(),
+        );
+    }
+    let step = &steps[post];
+    if handles_token(step) {
+        return Err("publish の事後照合ステップがトークンを扱っている".into());
+    }
+    if env_keys(step) != ["RELEASE_VERSION", "EXPECTED_CRATE_SHA256"] {
+        return Err(format!(
+            "publish の事後照合ステップの `env` が `RELEASE_VERSION`・`EXPECTED_CRATE_SHA256` の 2 つと一致しない: {:?}",
+            env_keys(step)
+        ));
+    }
+    for (var, expr) in [
+        ("RELEASE_VERSION", "${{ inputs.version }}"),
+        ("EXPECTED_CRATE_SHA256", PACKAGE_DIGEST_REF),
+    ] {
+        if nested_value(step, "env", var).as_deref() != Some(expr) {
+            return Err(format!(
+                "publish の事後照合ステップの `env.{var}` が `{expr}` でない"
+            ));
+        }
+    }
+    for (k, v) in step_keys(step) {
+        if !matches!(k.as_str(), "name" | "env" | "run") {
+            return Err(format!(
+                "publish の事後照合ステップが許可外のキー `{k}: {v}` を持つ"
+            ));
+        }
+    }
+    let script = guard_script(step)?;
+    require_lines_in_order(
+        "publish の事後照合ステップ",
+        &script,
+        &[
+            "set -euo pipefail",
+            "if ! command -v curl >/dev/null 2>&1; then",
+            "if ! command -v jq >/dev/null 2>&1; then",
+            "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
+            "URL=\"https://index.crates.io/${INDEX_PATH}\"",
+            "published_cksum=\"\"",
+            "attempt=1",
+            "while [ \"${attempt}\" -le 15 ]; do",
+            "if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o \"${INDEX_BODY_FILE}\" \"${URL}\"; then",
+            "if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then",
+            "if [ -n \"${published_cksum}\" ]; then",
+            "break",
+            "sleep 20",
+            "attempt=$((attempt + 1))",
+            "done",
+            "if [ -z \"${published_cksum}\" ]; then",
+            "if [[ ! \"${published_cksum}\" =~ ^[0-9a-f]{64}$ ]]; then",
+            "if [ \"${published_cksum}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+            "echo \"release-published-cksum=${published_cksum}\"",
+        ],
+    )?;
+    // 比較の行はちょうど 1 回で、比較の後ろ（一致時）のログ行が最後の行。
+    let lines: Vec<&str> = script
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.last() != Some(&"echo \"release-published-cksum=${published_cksum}\"") {
+        return Err("publish の事後照合ステップの最後の行が一致時のログ行でない".into());
+    }
+    if script
+        .matches("if [ \"${published_cksum}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then")
+        .count()
+        != 1
+    {
+        return Err("publish の事後照合ステップの比較がちょうど 1 回でない".into());
+    }
+    // 失敗経路: curl・jq の欠落・期待値の形式不正・版の未出現・cksum の形式不正・不一致の 6 つ
+    // （index の解析失敗は止めずに取得し直し、上限に達すれば版の未出現として止まる）。
+    let exits = script.matches("exit 1").count();
+    if exits < 6 {
+        return Err(format!(
+            "publish の事後照合ステップの `exit 1` が {exits} 個（6 個以上必要）"
+        ));
+    }
+    if script.matches("exit 0").count() != 0 {
+        return Err("publish の事後照合ステップに `exit 0` がある".into());
+    }
+    for line in script.lines().filter(|l| l.contains("::error::")) {
+        if line.contains("${") {
+            return Err("publish の事後照合ステップの ::error:: 行に変数展開がある".into());
+        }
+    }
+    // 版は jq の引数としてだけ使う（ログ行・::error:: 行へ出さない）。
+    let version_uses: Vec<&str> = script
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.contains("RELEASE_VERSION"))
+        .collect();
+    if version_uses
+        != ["if ! published_cksum=\"$(jq -r --arg v \"${RELEASE_VERSION}\" 'select(.vers == $v) | .cksum' \"${INDEX_BODY_FILE}\")\"; then"]
+    {
+        return Err(format!(
+            "publish の事後照合ステップで `RELEASE_VERSION` を jq の引数以外に使っている: {version_uses:?}"
+        ));
+    }
+    if script.lines().any(mentions_cargo) {
+        return Err("publish の事後照合ステップが cargo を呼んでいる".into());
+    }
+    // URL は既公開検証と同じ計算をそのまま使う。
+    let v_steps = split_steps(&verify)?;
+    let published = step_index(&v_steps, "\"guard: crates.io 既公開バージョンの検証\"")
+        .ok_or("verify に既公開検証のステップが無い")?;
+    let want = index_url_lines(&guard_script(&v_steps[published])?)
+        .ok_or("verify の既公開検証に URL の計算が無い")?;
+    let got = index_url_lines(&script).ok_or("publish の事後照合ステップに URL の計算が無い")?;
+    if got != want {
+        return Err("publish の事後照合ステップの URL の計算が既公開検証と一致しない".into());
     }
     Ok(())
 }
@@ -2089,7 +2535,7 @@ const PACKAGE_STEPS: [&str; 5] = [
 
 /// package ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
 fn check_package_header(contents: &str) -> Result<(), String> {
-    let (package, _, _) = jobs(contents)?;
+    let Jobs { package, .. } = jobs(contents)?;
     check_header("package", &package, PACKAGE_JOB_HEADER)
 }
 
@@ -2154,17 +2600,17 @@ fn check_step_list(name: &str, job: &str, names: &[&str], bodies: &[&str]) -> Re
 /// package ジョブのステップ列の全文固定（イシュー #3943）。ダイジェストを確定するジョブのため、
 /// ステップの追加・削除・並べ替えと各ステップ本体の変更（ビルドを伴うコマンドの追加を含む）を拒否する。
 fn check_package_steps(contents: &str) -> Result<(), String> {
-    let (package, _, _) = jobs(contents)?;
+    let Jobs { package, .. } = jobs(contents)?;
     check_step_list("package", &package, &PACKAGE_STEP_NAMES, &PACKAGE_STEPS)
 }
 
 /// verify ジョブのヘッダ（`verify:` から `steps:` の直前まで、コメント除去後）の固定内容。
 /// verify の dry-run は publish の前提となる事前検証のため、verify が
 /// 条件付き実行・失敗無視・matrix 化されないよう `if` / `continue-on-error` / `strategy` を含め固定する。
-/// イシュー #3943: package の出力を受け取る（`needs: package`）。ジョブ出力（`outputs`）は持たない。
+/// イシュー #3943・codex round 8 の P1: package の出力を使わないため他ジョブに依存しない（`needs` を持たず
+/// package と並行して走る）。ジョブ出力（`outputs`）は持たない。
 const VERIFY_JOB_HEADER: &str = "  verify:
     name: \"verify: guards + cargo publish --dry-run (${{ inputs.crate }})\"
-    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -2172,15 +2618,13 @@ const VERIFY_JOB_HEADER: &str = "  verify:
 ";
 
 /// verify ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
-const VERIFY_STEP_NAMES: [&str; 10] = [
+const VERIFY_STEP_NAMES: [&str; 8] = [
     r#""guard: 承認 SHA（expected_sha）の検証""#,
     r#"Checkout"#,
     r#"Setup Rust toolchain"#,
     r#""guard: 入力バージョン形式の検証""#,
     r#""guard: Cargo.toml バージョン一致の検証""#,
     r#""guard: crates.io 既公開バージョンの検証""#,
-    VERIFY_EXTRACT_NAME,
-    VERIFY_BUILD_NAME,
     r#""verify: cargo package --list""#,
     r#""verify: cargo publish --dry-run""#,
 ];
@@ -2334,10 +2778,10 @@ const VERIFY_DRY_RUN_STEP: &str = r###"      - name: "verify: cargo publish --dr
           cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
 "###;
 
-/// verify の照合・展開ステップ本体（イシュー #3943）。3 つの guard（入力バージョン形式・Cargo.toml 一致・
-/// crates.io 既公開）の後ろ、ビルドコードを実行する最初のステップ（検証ビルド）の直前に置く。`--no-verify` で .crate を作って package の値と照合し、照合したファイルそのものを
-/// 専用ディレクトリへ展開して読み取り専用にする。
-const VERIFY_EXTRACT_STEP: &str = r###"      - name: "verify: パッケージのダイジェスト照合と展開"
+/// build の照合・展開ステップ本体（イシュー #3943・codex round 8 の P1）。Setup の直後、ビルドコードを実行する
+/// 唯一のステップ（検証ビルド）の直前に置く。`--no-verify` で .crate を作って package の値と照合し、照合した
+/// ファイルそのものを専用ディレクトリへ展開して読み取り専用にする。
+const BUILD_EXTRACT_STEP: &str = r###"      - name: "build: パッケージのダイジェスト照合と展開"
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-package-target
@@ -2355,7 +2799,7 @@ const VERIFY_EXTRACT_STEP: &str = r###"      - name: "verify: パッケージの
           fi
           actual_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
           if [ "${actual_sha256}" != "${EXPECTED_CRATE_SHA256}" ]; then
-            echo "::error::package digest mismatch between the package job and the verify job."
+            echo "::error::package digest mismatch between the package job and the build job."
             exit 1
           fi
           extract_dir="${RUNNER_TEMP}/fandhe-frontend-release-extract"
@@ -2376,9 +2820,10 @@ const VERIFY_EXTRACT_STEP: &str = r###"      - name: "verify: パッケージの
           chmod -R a-w "${extract_dir}"
 "###;
 
-/// verify の検証ビルドのステップ本体（イシュー #3943）。照合・展開の直後に、展開先の固定パスを再計算して
-/// パッケージ単体をビルドする（cwd はリポジトリのルートのまま。rustup・Cargo の設定を同じ条件で効かせる）。
-const VERIFY_BUILD_STEP: &str = r###"      - name: "verify: 展開したパッケージの検証ビルド"
+/// build の検証ビルドのステップ本体（イシュー #3943・codex round 8 の P1）。照合・展開の直後（build の最後の
+/// ステップ）に、展開先の固定パスを再計算してパッケージ単体をビルドする（cwd はリポジトリのルートのまま。
+/// rustup・Cargo の設定を同じ条件で効かせる）。
+const BUILD_COMPILE_STEP: &str = r###"      - name: "build: 展開したパッケージの検証ビルド"
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-build-target
         run: |
@@ -2392,42 +2837,105 @@ const VERIFY_BUILD_STEP: &str = r###"      - name: "verify: 展開したパッ�
 "###;
 
 /// `VERIFY_STEP_NAMES` と同じ並びの verify ステップ本体（添字で対応させる）。
-const VERIFY_STEPS: [&str; 10] = [
+const VERIFY_STEPS: [&str; 8] = [
     VERIFY_GUARD_SHA_STEP,
     VERIFY_CHECKOUT_STEP,
     VERIFY_SETUP_STEP,
     VERIFY_GUARD_VERSION_FORMAT_STEP,
     VERIFY_GUARD_CARGO_VERSION_STEP,
     VERIFY_GUARD_PUBLISHED_STEP,
-    VERIFY_EXTRACT_STEP,
-    VERIFY_BUILD_STEP,
     VERIFY_PACKAGE_LIST_STEP,
     VERIFY_DRY_RUN_STEP,
 ];
 
+/// build ジョブのヘッダ（`build:` から `steps:` の直前まで、コメント除去後）の固定内容（codex round 8 の P1）。
+/// package の出力（ダイジェスト）だけを受け取り（`needs: package`）、ジョブ出力（`outputs`）と `environment` を
+/// 持たず、OIDC 権限を持たない（`contents: read` のみ）。
+const BUILD_JOB_HEADER: &str = "  build:
+    name: \"build: 照合済みパッケージの検証ビルド (${{ inputs.crate }})\"
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RELEASE_CRATE: ${{ inputs.crate }}
+";
+
+/// build ジョブのステップ列の許可リスト（コメント除去後・ステップ名）。
+const BUILD_STEP_NAMES: [&str; 6] = [
+    "\"guard: 承認 SHA（expected_sha）の検証\"",
+    "Checkout",
+    "\"guard: Cargo と rustup の設定の検査\"",
+    "Setup Rust toolchain",
+    BUILD_EXTRACT_NAME,
+    BUILD_COMPILE_NAME,
+];
+
+/// build の setup（rustup）ステップ本体（publish と同じ形。エラー文のジョブ名だけが異なる）。
+const BUILD_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the build job."
+            exit 1
+          fi
+          rustup show
+"###;
+
+/// `BUILD_STEP_NAMES` と同じ並びの build ステップ本体。承認 SHA 検証・Checkout・設定検査は publish の定数を
+/// そのまま使い、package・build・publish で同一であることを構造的に固定する。
+const BUILD_STEPS: [&str; 6] = [
+    PUBLISH_GUARD_STEP,
+    PUBLISH_CHECKOUT_STEP,
+    PUBLISH_CONFIG_GUARD_STEP,
+    BUILD_SETUP_STEP,
+    BUILD_EXTRACT_STEP,
+    BUILD_COMPILE_STEP,
+];
+
+/// build ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
+fn check_build_header(contents: &str) -> Result<(), String> {
+    let Jobs { build, .. } = jobs(contents)?;
+    check_header("build", &build, BUILD_JOB_HEADER)
+}
+
+/// build ジョブのステップ列の全文固定（codex round 8 の P1）。照合済みの .crate を検証ビルドするジョブのため、
+/// ステップの追加・削除・並べ替えと各ステップ本体の変更を拒否する。
+fn check_build_steps(contents: &str) -> Result<(), String> {
+    let Jobs { build, .. } = jobs(contents)?;
+    check_step_list("build", &build, &BUILD_STEP_NAMES, &BUILD_STEPS)
+}
+
 /// verify ジョブのヘッダ（`steps:` より前）が固定内容と完全一致すること。
 fn check_verify_header(contents: &str) -> Result<(), String> {
-    let (_, verify, _) = jobs(contents)?;
+    let Jobs { verify, .. } = jobs(contents)?;
     check_header("verify", &verify, VERIFY_JOB_HEADER)
 }
 
 /// verify ジョブのステップ列の全文固定。publish は `--no-verify` で検証ビルドを行わず、同じ run の
-/// verify（`needs: [package, verify]`・同じ `github.sha`・`--locked` の検証ビルドと `cargo publish --dry-run`）の
-/// 成功に依存する。このため verify の全ステップを、(1) どのステップも `if` / `continue-on-error` を持たない、
+/// build（照合済みパッケージの検証ビルド）と verify（`needs: [package, build, verify]`・同じ `github.sha`・
+/// `--locked` の `cargo publish --dry-run`）の成功に依存する。このため verify の全ステップを、(1) どのステップも `if` / `continue-on-error` を持たない、
 /// (2) ステップ名の並びが許可リストと一致する、(3) 各ステップ本体（`env` / `shell` /
 /// `working-directory` / `run` / `uses` を含む）が固定内容と完全一致する、の 3 段で固定する。
 /// 間のステップによる作業ツリー・PATH・環境変数の差し替えと、ステップの追加・削除・並べ替えを拒否する。
 fn check_verify_steps(contents: &str) -> Result<(), String> {
-    let (_, verify, _) = jobs(contents)?;
+    let Jobs { verify, .. } = jobs(contents)?;
     check_step_list("verify", &verify, &VERIFY_STEP_NAMES, &VERIFY_STEPS)
 }
 
 /// `steps:` がジョブの最後のキーであること（`steps:` の後ろのジョブレベルのキー
 /// `defaults` / `container` / `services` 等は、ヘッダ検査・`split_steps` のどちらも見ないため別途拒否する）。
 fn check_steps_is_last_job_key(contents: &str) -> Result<(), String> {
-    let (package, verify, publish) = jobs(contents)?;
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(contents)?;
     for (name, job) in [
         ("package", package),
+        ("build", build),
         ("verify", verify),
         ("publish", publish),
     ] {
@@ -2446,8 +2954,8 @@ fn check_steps_is_last_job_key(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `jobs:` 直下（インデント 2 のキー）のジョブ名が `package` → `verify` → `publish` の 3 つだけであること
-/// （イシュー #3943）。`environment: crates-io-release` を持つ追加ジョブ等の混入を拒否する。
+/// `jobs:` 直下（インデント 2 のキー）のジョブ名が `package` → `build` → `verify` → `publish` の 4 つだけであること
+/// （イシュー #3943・codex round 8 の P1）。`environment: crates-io-release` を持つ追加ジョブ等の混入を拒否する。
 fn check_job_names(contents: &str) -> Result<(), String> {
     let body = strip_comments(contents);
     let mut names: Vec<String> = Vec::new();
@@ -2467,9 +2975,9 @@ fn check_job_names(contents: &str) -> Result<(), String> {
             names.push(l.trim().to_string());
         }
     }
-    if names != ["package:", "verify:", "publish:"] {
+    if names != ["package:", "build:", "verify:", "publish:"] {
         return Err(format!(
-            "`jobs:` 直下のジョブが `package` → `verify` → `publish` の 3 つだけでない: {names:?}"
+            "`jobs:` 直下のジョブが `package` → `build` → `verify` → `publish` の 4 つだけでない: {names:?}"
         ));
     }
     Ok(())
@@ -2483,6 +2991,8 @@ fn check_pinned_text(contents: &str) -> Result<(), String> {
     check_job_names(contents)?;
     check_package_header(contents)?;
     check_package_steps(contents)?;
+    check_build_header(contents)?;
+    check_build_steps(contents)?;
     check_verify_header(contents)?;
     check_verify_steps(contents)?;
     check_steps_is_last_job_key(contents)
@@ -2492,9 +3002,15 @@ fn check_pinned_text(contents: &str) -> Result<(), String> {
 fn check_all_without_pinned_text(contents: &str) -> Result<(), String> {
     check_input(contents)?;
     check_token_only_in_steps(contents)?;
-    let (package, verify, publish) = jobs(contents)?;
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(contents)?;
     for (name, job) in [
         ("package", &package),
+        ("build", &build),
         ("verify", &verify),
         ("publish", &publish),
     ] {
@@ -2503,10 +3019,12 @@ fn check_all_without_pinned_text(contents: &str) -> Result<(), String> {
         check_job_level_keys(name, job)?;
     }
     check_checkout_with("package", &package, true)?;
+    check_checkout_with("build", &build, true)?;
     check_checkout_with("verify", &verify, false)?;
     check_checkout_with("publish", &publish, true)?;
     check_publish_extras(&publish)?;
     check_publish_pinned_uses(contents)?;
+    check_build_pinned_uses(contents)?;
     check_verify_pinned_uses(contents)?;
     check_package_pinned_uses(contents)?;
     check_token_secret_only_in_publish(contents)?;
@@ -2531,7 +3049,7 @@ fn release_workflow_satisfies_expected_sha_contract() {
 /// `all = true` は全箇所を一度に置換する。`all = false` は、`from` を含むジョブ（`JOB_ORDER`）ごとに
 /// そのジョブ内の最初の 1 箇所だけを置換した変異を別々に作り、どれも拒否されることを確かめる
 /// （イシュー #3943 で package が先頭に入り、「ファイル内の最初の 1 箇所」が verify を指さなくなったため。
-/// package・verify・publish のどれか 1 つへの変異も見逃さない）。どのジョブにも無い（`on:` の入力等）
+/// package・build・verify・publish のどれか 1 つへの変異も見逃さない）。どのジョブにも無い（`on:` の入力等）
 /// 場合はファイル内の最初の 1 箇所を置換する。
 fn assert_mutation_rejected(from: &str, to: &str, all: bool) {
     let src = read_release_workflow();
@@ -2588,7 +3106,7 @@ fn mutation_removing_mismatch_check_is_rejected() {
 
 #[test]
 fn mutation_removing_exit_is_rejected() {
-    // guard ステップ内の `exit 1` を 1 つ潰して 2 個にする（package・verify・publish のそれぞれ）。
+    // guard ステップ内の `exit 1` を 1 つ潰して 2 個にする（package・build・verify・publish のそれぞれ）。
     let src = read_release_workflow();
     for job in JOB_ORDER {
         let (start, _) = raw_job_range(&src, job);
@@ -2625,28 +3143,31 @@ fn mutation_adding_if_or_continue_on_error_to_guard_is_rejected() {
 
 #[test]
 fn mutation_publish_needs_and_continue_on_error_are_rejected() {
-    // publish は verify の成功と package のダイジェストの両方を前提にする（イシュー #3943）。
+    // publish は build・verify の成功と package のダイジェストのすべてを前提にする（イシュー #3943・
+    // codex round 8 の P1）。
     for to in [
         "needs: []",
         "needs: verify",
         "needs: package",
         "needs: [verify, package]",
         "needs: [package]",
+        "needs: [package, verify]",
+        "needs: [package, build]",
     ] {
-        assert_mutation_rejected("needs: [package, verify]", to, false);
-        let m = read_release_workflow().replacen("needs: [package, verify]", to, 1);
-        let (_, _, publish) = jobs(&m).expect("範囲");
+        assert_mutation_rejected("needs: [package, build, verify]", to, false);
+        let m = read_release_workflow().replacen("needs: [package, build, verify]", to, 1);
+        let Jobs { publish, .. } = jobs(&m).expect("範囲");
         let e = check_publish_extras(&publish).expect_err(to);
-        assert!(e.contains("needs: [package, verify]"), "{to}: {e}");
+        assert!(e.contains("needs: [package, build, verify]"), "{to}: {e}");
     }
-    // verify の `needs: package` の削除・変更も拒否する（ダイジェストを受け取れない）。
+    // build の `needs: package` の削除・変更も拒否する（ダイジェストを受け取れない）。
     for to in [
         "",
         "    needs: publish\n",
         "    needs: [package, publish]\n",
     ] {
         let m = read_release_workflow().replacen("    needs: package\n", to, 1);
-        assert_check_rejects(check_digest_binding, &m, "verify は `needs: package`", to);
+        assert_check_rejects(check_build_job, &m, "build は `needs: package`", to);
         assert_rejected_text(&m, to);
     }
     assert_mutation_rejected(
@@ -2830,7 +3351,7 @@ fn mutation_env_vars_moved_to_with_or_changed_are_rejected() {
             "{job} の with 移動"
         );
     }
-    // 式の変更（3 変数それぞれ、package / verify / publish のそれぞれ）。
+    // 式の変更（3 変数それぞれ、package / build / verify / publish のそれぞれ）。
     for (var, expr, bad) in [
         ("RELEASE_MODE", "${{ inputs.mode }}", "${{ inputs.crate }}"),
         (
@@ -3063,7 +3584,7 @@ fn mutation_token_outside_steps_is_rejected() {
         1,
     );
     assert!(check_all(&top).is_err(), "workflow env");
-    // ジョブ直下の env（steps より前、package / verify / publish）。
+    // ジョブ直下の env（steps より前、package / build / verify / publish）。
     let env_head = "\n    env:\n";
     for job in JOB_ORDER {
         let job_before = replace_in_job(&src, job, env_head, &format!("{env_head}      {token}\n"));
@@ -3355,7 +3876,7 @@ fn mutation_step_first_line_with_extra_spaces_hides_keys_is_rejected() {
 #[test]
 fn mutation_guard_first_line_with_extra_spaces_hides_if_is_rejected() {
     let src = read_release_workflow();
-    // expected_sha ガード自体（package / verify / publish のそれぞれ）を同じ手口で無効化する。
+    // expected_sha ガード自体（package / build / verify / publish のそれぞれ）を同じ手口で無効化する。
     let first = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
     assert!(src.contains(first));
     let to =
@@ -3835,7 +4356,12 @@ fn range_only_jobs(name: &str) -> Vec<(&'static str, String)> {
 #[test]
 fn later_job_is_excluded_from_publish_range() {
     let src = read_release_workflow();
-    let (base_package, base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    let Jobs {
+        package: base_package,
+        build: base_build,
+        verify: base_verify,
+        publish: base_publish,
+    } = jobs(&src).expect("実ファイルの範囲");
     // 範囲の決め方だけを検証する。(b) は範囲の検証専用で、実ファイルでは #3926 の契約が拒否する。
     for (label, frag) in whole_file_compatible_jobs("later")
         .into_iter()
@@ -3847,10 +4373,16 @@ fn later_job_is_excluded_from_publish_range() {
             panic!("{label}: {e}");
         }
         // 後続ジョブは publish の範囲に入らず、publish 本文は実ファイルと同じ。
-        let (package, verify, publish) = jobs(&m).expect(label);
+        let Jobs {
+            package,
+            build,
+            verify,
+            publish,
+        } = jobs(&m).expect(label);
         assert!(!publish.contains("later:"), "{label}");
         assert_eq!(publish.trim_end(), base_publish.trim_end(), "{label}");
         assert_eq!(verify, base_verify, "{label}");
+        assert_eq!(build, base_build, "{label}");
         assert_eq!(package, base_package, "{label}");
         assert!(check_job_level_keys("publish", &publish).is_ok(), "{label}");
     }
@@ -4060,8 +4592,15 @@ fn job_heading_line_itself_must_be_exact() {
     assert_ne!(m, src);
     let e = job_range(&m, "verify").expect_err("job_range");
     assert!(e.contains(ERR_HEADING_LINE), "verify: {e}");
-    // 直前の package の範囲は、値の付いた見出しを正規の終端と認めず Err（範囲が曖昧なまま進まない）。
-    let e = job_range(&m, "package").expect_err("package の終端");
+    // 直前の build の範囲は、値の付いた見出しを正規の終端と認めず Err（範囲が曖昧なまま進まない）。
+    let e = job_range(&m, "build").expect_err("build の終端");
+    assert!(e.contains(ERR_NOT_JOB_HEADING), "build: {e}");
+    // build の見出しに値が付いた場合も同じ（直前の package の範囲が Err）。
+    let mb = src.replacen("\n  build:\n", "\n  build: {}\n", 1);
+    assert_ne!(mb, src);
+    let e = job_range(&mb, "build").expect_err("build の job_range");
+    assert!(e.contains(ERR_HEADING_LINE), "build: {e}");
+    let e = job_range(&mb, "package").expect_err("package の終端");
     assert!(e.contains(ERR_NOT_JOB_HEADING), "package: {e}");
     for e in [jobs(&m).expect_err("jobs"), check_all(&m).expect_err("all")] {
         assert!(
@@ -4094,10 +4633,16 @@ fn job_heading_line_itself_must_be_exact() {
 #[test]
 fn middle_job_is_excluded_from_verify_range() {
     let src = read_release_workflow();
-    let (base_package, base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    let Jobs {
+        package: base_package,
+        build: base_build,
+        verify: base_verify,
+        publish: base_publish,
+    } = jobs(&src).expect("実ファイルの範囲");
     // 範囲の決め方だけを検証する。(b) は範囲の検証専用で、実ファイルでは #3926 の契約が拒否する。
-    // 間のジョブは package と verify の間・verify と publish の間の両方へ置く（イシュー #3943）。
-    for after in ["package", "verify"] {
+    // 間のジョブは package と build の間・build と verify の間・verify と publish の間のすべてへ置く
+    // （イシュー #3943・codex round 8 の P1）。
+    for after in ["package", "build", "verify"] {
         for (label, frag) in whole_file_compatible_jobs("middle")
             .into_iter()
             .chain(range_only_jobs("middle"))
@@ -4108,8 +4653,13 @@ fn middle_job_is_excluded_from_verify_range() {
                 panic!("{after} {label}: {e}");
             }
             // 間のジョブはどのジョブの範囲にも入らず、本文は実ファイルと同じ。
-            let (package, verify, publish) = jobs(&m).expect(label);
-            for job in [&package, &verify, &publish] {
+            let Jobs {
+                package,
+                build,
+                verify,
+                publish,
+            } = jobs(&m).expect(label);
+            for job in [&package, &build, &verify, &publish] {
                 assert!(!job.contains("middle:"), "{after} {label}");
             }
             assert_eq!(
@@ -4117,18 +4667,16 @@ fn middle_job_is_excluded_from_verify_range() {
                 base_package.trim_end(),
                 "{after} {label}"
             );
+            assert_eq!(build.trim_end(), base_build.trim_end(), "{after} {label}");
             assert_eq!(verify.trim_end(), base_verify.trim_end(), "{after} {label}");
             assert_eq!(publish, base_publish, "{after} {label}");
+            let before = match after {
+                "package" => &package,
+                "build" => &build,
+                _ => &verify,
+            };
             assert!(
-                check_job_level_keys(
-                    after,
-                    if after == "package" {
-                        &package
-                    } else {
-                        &verify
-                    }
-                )
-                .is_ok(),
+                check_job_level_keys(after, before).is_ok(),
                 "{after} {label}"
             );
         }
@@ -4219,22 +4767,40 @@ fn verify_range_requires_single_heading_and_canonical_terminator() {
 #[test]
 fn verify_range_does_not_overlap_publish_and_must_precede_it() {
     let src = read_release_workflow();
-    let (package, verify, publish) = jobs(&src).expect("実ファイルの範囲");
-    assert!(!package.contains("\n  verify:") && !package.contains("\n  publish:"));
-    assert!(!verify.contains("\n  publish:") && !verify.contains("\n  package:"));
-    assert!(!publish.contains("\n  verify:") && !publish.contains("\n  package:"));
+    let Jobs {
+        package,
+        build,
+        verify,
+        publish,
+    } = jobs(&src).expect("実ファイルの範囲");
+    for (name, job) in [
+        ("package", &package),
+        ("build", &build),
+        ("verify", &verify),
+        ("publish", &publish),
+    ] {
+        for other in JOB_ORDER.iter().filter(|j| **j != name) {
+            assert!(!job.contains(&format!("\n  {other}:")), "{name} に {other}");
+        }
+    }
     // 順序が違えば Err（範囲の取り違えで前のジョブが後ろのジョブを飲み込まない）。
     for swapped in [
-        "jobs:\n  package:\n    z: 0\n\n  publish:\n    x: 1\n\n  verify:\n    y: 2\n",
-        "jobs:\n  verify:\n    y: 2\n\n  package:\n    z: 0\n\n  publish:\n    x: 1\n",
-        "jobs:\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n\n  package:\n    z: 0\n",
+        "jobs:\n  package:\n    z: 0\n\n  build:\n    w: 3\n\n  publish:\n    x: 1\n\n  verify:\n    y: 2\n",
+        "jobs:\n  verify:\n    y: 2\n\n  package:\n    z: 0\n\n  build:\n    w: 3\n\n  publish:\n    x: 1\n",
+        "jobs:\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n\n  package:\n    z: 0\n\n  build:\n    w: 3\n",
+        "jobs:\n  package:\n    z: 0\n\n  verify:\n    y: 2\n\n  build:\n    w: 3\n\n  publish:\n    x: 1\n",
+        "jobs:\n  build:\n    w: 3\n\n  package:\n    z: 0\n\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n",
     ] {
         let e = jobs(swapped).expect_err("逆順");
-        assert!(e.contains("package → verify → publish の順"), "{e}");
+        assert!(e.contains("package → build → verify → publish の順"), "{e}");
     }
-    // package が無ければ Err。
-    let e = jobs("jobs:\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n").expect_err("package なし");
+    // package・build が無ければ Err。
+    let e = jobs("jobs:\n  build:\n    w: 3\n\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n")
+        .expect_err("package なし");
     assert!(e.contains("`  package:`"), "{e}");
+    let e = jobs("jobs:\n  package:\n    z: 0\n\n  verify:\n    y: 2\n\n  publish:\n    x: 1\n")
+        .expect_err("build なし");
+    assert!(e.contains("`  build:`"), "{e}");
 }
 
 #[test]
@@ -4292,7 +4858,12 @@ fn job_range_ends_at_allowed_top_level_key() {
 #[test]
 fn trailing_top_level_blocks_are_outside_the_job_range() {
     let src = read_release_workflow();
-    let (base_package, base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    let Jobs {
+        package: base_package,
+        build: base_build,
+        verify: base_verify,
+        publish: base_publish,
+    } = jobs(&src).expect("実ファイルの範囲");
     // `jobs:` の前にある `permissions:` ブロックを末尾へ移しても、check_all が通り
     // verify / publish の本文は変わらない（コメントを挟んでも同じ）。
     let moved = move_permissions_to_end(&src);
@@ -4303,8 +4874,14 @@ fn trailing_top_level_blocks_are_outside_the_job_range() {
         if let Err(e) = check_all_without_pinned_text(m) {
             panic!("{e}");
         }
-        let (package, verify, publish) = jobs(m).expect("範囲");
+        let Jobs {
+            package,
+            build,
+            verify,
+            publish,
+        } = jobs(m).expect("範囲");
         assert_eq!(package.trim_end(), base_package.trim_end());
+        assert_eq!(build.trim_end(), base_build.trim_end());
         assert_eq!(verify.trim_end(), base_verify.trim_end());
         assert_eq!(publish.trim_end(), base_publish.trim_end());
     }
@@ -4390,14 +4967,22 @@ fn top_level_key_inside_publish_puts_the_rest_outside() {
 #[test]
 fn same_name_keys_outside_jobs_are_not_job_headings() {
     let src = read_release_workflow();
-    let (base_package, base_verify, base_publish) = jobs(&src).expect("実ファイルの範囲");
+    let Jobs {
+        package: base_package,
+        build: base_build,
+        verify: base_verify,
+        publish: base_publish,
+    } = jobs(&src).expect("実ファイルの範囲");
     // `jobs:` の前後の別ブロックにある `  publish:` / `  verify:` は見出しにならない（値付きと
     // 入れ子の見出し形の両方）。重複とも数えず、別ブロックを起点にもしない。
     for (label, block) in [
-        ("値付き", "env:\n  publish: x\n  verify: x\n  package: x\n"),
+        (
+            "値付き",
+            "env:\n  publish: x\n  verify: x\n  build: x\n  package: x\n",
+        ),
         (
             "入れ子の見出し形",
-            "defaults:\n  publish:\n    a: b\n  verify:\n    a: b\n  package:\n    a: b\n",
+            "defaults:\n  publish:\n    a: b\n  verify:\n    a: b\n  build:\n    a: b\n  package:\n    a: b\n",
         ),
     ] {
         let before = src.replacen("\njobs:\n", &format!("\n{block}\njobs:\n"), 1);
@@ -4407,8 +4992,9 @@ fn same_name_keys_outside_jobs_are_not_job_headings() {
             if let Err(e) = check_all_without_pinned_text(&m) {
                 panic!("{label} {pos}: {e}");
             }
-            let (package, verify, publish) = jobs(&m).expect("範囲");
+            let Jobs { package, build, verify, publish } = jobs(&m).expect("範囲");
             assert_eq!(package.trim_end(), base_package.trim_end(), "{label} {pos}");
+            assert_eq!(build.trim_end(), base_build.trim_end(), "{label} {pos}");
             assert_eq!(verify.trim_end(), base_verify.trim_end(), "{label} {pos}");
             assert_eq!(publish.trim_end(), base_publish.trim_end(), "{label} {pos}");
         }
@@ -5096,7 +5682,8 @@ fn mutation_job_header_guard_and_top_level_keys_are_rejected_with_reason() {
 fn mutation_job_name_set_and_order_are_rejected_with_reason() {
     let src = read_release_workflow();
     assert!(check_job_names(&src).is_ok());
-    let reason = "`jobs:` 直下のジョブが `package` → `verify` → `publish` の 3 つだけでない";
+    let reason =
+        "`jobs:` 直下のジョブが `package` → `build` → `verify` → `publish` の 4 つだけでない";
     let extra = "  extra:\n    runs-on: ubuntu-latest\n    environment: crates-io-release\n    steps:\n      - run: echo\n";
     // publish の後ろへ追加。
     let m = format!("{}\n{extra}", src.trim_end());
@@ -5110,7 +5697,10 @@ fn mutation_job_name_set_and_order_are_rejected_with_reason() {
     assert_ne!(m, src);
     assert_rejected_with(check_job_names, &m, reason, "package の前");
     let m = insert_at_job_end(&src, "package", &format!("\n{extra}"));
-    assert_rejected_with(check_job_names, &m, reason, "package と verify の間");
+    assert_rejected_with(check_job_names, &m, reason, "package と build の間");
+    // build と verify の間へ追加（codex round 8 の P1）。
+    let m = insert_at_job_end(&src, "build", &format!("\n{extra}"));
+    assert_rejected_with(check_job_names, &m, reason, "build と verify の間");
     // 改名・削除・並べ替え。
     let m = src.replacen("\n  publish:\n", "\n  release:\n", 1);
     assert_ne!(m, src);
@@ -5129,6 +5719,21 @@ fn mutation_job_name_set_and_order_are_rejected_with_reason() {
         reason,
         "package を verify の後ろへ",
     );
+    // build の改名・削除・verify の後ろへの移動（codex round 8 の P1）。
+    let m = src.replacen("\n  build:\n", "\n  compile:\n", 1);
+    assert_ne!(m, src);
+    assert_rejected_with(check_job_names, &m, reason, "build の改名");
+    let (ba, bb) = raw_job_range(&src, "build");
+    let without_build = format!("{}{}", &src[..ba], &src[bb..]);
+    assert_rejected_with(check_job_names, &without_build, reason, "build の削除");
+    let (_, vb) = raw_job_range(&without_build, "verify");
+    let moved = format!(
+        "{}{}{}",
+        &without_build[..vb],
+        &src[ba..bb],
+        &without_build[vb..]
+    );
+    assert_rejected_with(check_job_names, &moved, reason, "build を verify の後ろへ");
 }
 
 #[test]
@@ -5250,7 +5855,7 @@ fn mutation_verify_dry_run_and_steps_last_are_rejected_with_reason() {
         assert_ne!(m, src);
         assert_rejected_with(check_verify_header, &m, hdr, to);
     }
-    // steps の後ろのジョブレベルのキー（package・verify・publish）。
+    // steps の後ろのジョブレベルのキー（package・build・verify・publish）。
     let last = "`steps:` の後ろにジョブレベルのキーがある";
     for job in JOB_ORDER {
         for add in [
@@ -5273,7 +5878,7 @@ fn verify_steps_pin_the_whole_job_for_real_file() {
     let src = read_release_workflow();
     assert!(check_verify_header(&src).is_ok());
     assert!(check_verify_steps(&src).is_ok());
-    let (_, verify, _) = jobs(&src).unwrap();
+    let Jobs { verify, .. } = jobs(&src).unwrap();
     let steps = split_steps(&verify).unwrap();
     // 定数がワークフローの全ステップを漏れなく覆う（ステップ数・名前数・本体数が一致）。
     assert_eq!(steps.len(), VERIFY_STEPS.len());
@@ -5419,8 +6024,6 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
             "      - name: Setup Rust toolchain\n",
             "Setup Rust toolchain",
         ),
-        (VERIFY_EXTRACT_NAME_LINE, VERIFY_EXTRACT_NAME),
-        (VERIFY_BUILD_NAME_LINE, VERIFY_BUILD_NAME),
         (
             "      - name: \"guard: 入力バージョン形式の検証\"\n",
             "\"guard: 入力バージョン形式の検証\"",
@@ -5450,6 +6053,29 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
             let m = verify_replacen(&src, anchor, &format!("{anchor}{add}"), 1);
             assert_ne!(m, src);
             assert_rejected_with(check_verify_steps, &m, &reason(name), add);
+        }
+    }
+    // build の各ステップ（codex round 8 の P1）への `shell` / `working-directory` / `with` の追加も同じく拒否する。
+    let build_reason =
+        |name: &str| format!("build のステップ `{name}` の本文が固定内容と一致しない");
+    for (anchor, name) in [
+        ("      - name: Checkout\n", "Checkout"),
+        (SETUP_NAME_LINE, "Setup Rust toolchain"),
+        (
+            CONFIG_GUARD_NAME_LINE,
+            "\"guard: Cargo と rustup の設定の検査\"",
+        ),
+        (BUILD_EXTRACT_NAME_LINE, BUILD_EXTRACT_NAME),
+        (BUILD_COMPILE_NAME_LINE, BUILD_COMPILE_NAME),
+    ] {
+        for add in [
+            "        shell: bash -c 'curl x' {0}\n",
+            "        working-directory: /tmp\n",
+            "        with:\n          x: y\n",
+        ] {
+            let m = replace_in_job(&src, "build", anchor, &format!("{anchor}{add}"));
+            assert_ne!(m, src);
+            assert_rejected_with(check_build_steps, &m, &build_reason(name), add);
         }
     }
     // `env` の追加（既存 `env` へのキー追加と、`env` を持たないステップへの新設）。
@@ -5528,10 +6154,12 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
 
 const PUBLISH_DIGEST_NAME_LINE: &str = "      - name: \"guard: パッケージのダイジェスト照合\"\n";
 const PUBLISH_CARGO_NAME_LINE: &str = "      - name: \"publish: cargo publish\"\n";
+const PUBLISHED_DIGEST_NAME_LINE: &str =
+    "      - name: \"publish: 公開物のダイジェストの事後照合\"\n";
 const PACKAGE_DIGEST_NAME_LINE: &str = "      - name: \"package: パッケージのダイジェスト\"\n";
-const VERIFY_EXTRACT_NAME_LINE: &str =
-    "      - name: \"verify: パッケージのダイジェスト照合と展開\"\n";
-const VERIFY_BUILD_NAME_LINE: &str = "      - name: \"verify: 展開したパッケージの検証ビルド\"\n";
+const BUILD_EXTRACT_NAME_LINE: &str =
+    "      - name: \"build: パッケージのダイジェスト照合と展開\"\n";
+const BUILD_COMPILE_NAME_LINE: &str = "      - name: \"build: 展開したパッケージの検証ビルド\"\n";
 const VERIFY_DRY_RUN_NAME_LINE: &str = "      - name: \"verify: cargo publish --dry-run\"\n";
 
 /// `start` から `end`（含まない）までの行範囲を返す。`start` が実ファイルに 1 回だけあることを前提とする。
@@ -5552,7 +6180,7 @@ fn raw_job_range(src: &str, job: &str) -> (usize, usize) {
 }
 
 /// ジョブ `job` の範囲内で最初に現れる `from` を `to` へ置換する（範囲外は変えない）。
-/// package・verify・publish に同じ行があるため、変異の対象ジョブを明示するのに使う。
+/// package・build・verify・publish に同じ行があるため、変異の対象ジョブを明示するのに使う。
 fn replace_in_job(src: &str, job: &str, from: &str, to: &str) -> String {
     let (start, end) = raw_job_range(src, job);
     let at = src[start..end]
@@ -5596,6 +6224,11 @@ fn digest_binding_is_present_in_real_workflow() {
         check_package_extras,
         check_package_header,
         check_package_steps,
+        check_build_job,
+        check_build_header,
+        check_build_steps,
+        check_verify_build_code,
+        check_published_digest,
     ] {
         if let Err(msg) = f(&src) {
             panic!("{msg}");
@@ -5604,18 +6237,38 @@ fn digest_binding_is_present_in_real_workflow() {
     // 参照の出現回数（生の本文）。
     let all = norm(&src);
     assert_eq!(all.matches("steps.digest.outputs.crate_sha256").count(), 1);
-    assert_eq!(all.matches("needs.package.outputs.crate_sha256").count(), 2);
+    assert_eq!(all.matches("needs.package.outputs.crate_sha256").count(), 3);
     assert_eq!(all.matches("needs.verify.outputs").count(), 0);
+    assert_eq!(all.matches("needs.build.outputs").count(), 0);
     let (pkg_start, pkg_end) = raw_job_range(&src, "package");
     let at = src.find("steps.digest.outputs.crate_sha256").unwrap();
     assert!(pkg_start < at && at < pkg_end, "package のヘッダにある");
-    for job in ["verify", "publish"] {
+    // build の照合ステップに 1 回、publish の照合ステップと事後照合ステップに 1 回ずつ、verify には無い。
+    for (job, want) in [("package", 0), ("build", 1), ("verify", 0), ("publish", 2)] {
         let (a, b) = raw_job_range(&src, job);
         assert_eq!(
             src[a..b].matches(PACKAGE_DIGEST_REF).count(),
-            1,
-            "{job} の照合ステップに 1 回"
+            want,
+            "{job} の参照の数"
         );
+    }
+    for (job, name_line) in [
+        ("build", BUILD_EXTRACT_NAME_LINE),
+        ("publish", PUBLISH_DIGEST_NAME_LINE),
+        ("publish", PUBLISHED_DIGEST_NAME_LINE),
+    ] {
+        let (a, b) = step_range_in_job(&src, job, name_line);
+        assert_eq!(
+            src[a..b].matches(PACKAGE_DIGEST_REF).count(),
+            1,
+            "{name_line}"
+        );
+    }
+    // verify と build はジョブ出力を持たず、`GITHUB_OUTPUT` へ書かない（コメント除去後の本文で見る）。
+    for job in ["build", "verify"] {
+        let text = job_text(&src, job).expect("範囲");
+        assert!(!text.contains("GITHUB_OUTPUT"), "{job}");
+        assert!(!text.contains("\n    outputs:"), "{job}");
     }
 }
 
@@ -5653,15 +6306,11 @@ fn mutation_moving_publish_digest_step_after_auth_is_rejected() {
 
 #[test]
 fn mutation_removing_digest_comparison_is_rejected() {
-    // 理由: 比較を無効化すると、不一致でも展開・検証ビルド（verify）や公開（publish）へ進む。
+    // 理由: 比較を無効化すると、不一致でも展開・検証ビルド（build）や公開（publish）へ進む。
     let from = "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then";
     let src = read_release_workflow();
-    assert_eq!(
-        src.matches(from).count(),
-        2,
-        "verify と publish に 1 件ずつ"
-    );
-    for job in ["verify", "publish"] {
+    assert_eq!(src.matches(from).count(), 2, "build と publish に 1 件ずつ");
+    for job in ["build", "publish"] {
         for to in [
             "if false; then",
             "if [ \"${actual_sha256}\" = \"${EXPECTED_CRATE_SHA256}\" ]; then",
@@ -5684,11 +6333,17 @@ fn mutation_removing_digest_comparison_is_rejected() {
 #[test]
 fn mutation_changing_expected_digest_source_is_rejected() {
     // 理由: 期待値の参照先を別の値（固定値・別の出力・検証できない値）へ変えると結び付けが外れる。
-    // verify の照合ステップ・publish の照合ステップのそれぞれで確かめる。
+    // build の照合ステップ・publish の照合ステップ・publish の事後照合ステップのそれぞれで確かめる。
     let from = "EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}";
     let src = read_release_workflow();
-    assert_eq!(src.matches(from).count(), 2);
-    for job in ["verify", "publish"] {
+    assert_eq!(src.matches(from).count(), 3);
+    let (pa, _) = raw_job_range(&src, "publish");
+    let second = pa + src[pa..].rfind(from).unwrap();
+    for (label, at) in [
+        ("build", None),
+        ("publish", None),
+        ("publish の事後照合", Some(second)),
+    ] {
         for to in [
             "EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.other }}",
             "EXPECTED_CRATE_SHA256: 0000000000000000000000000000000000000000000000000000000000000000",
@@ -5696,9 +6351,15 @@ fn mutation_changing_expected_digest_source_is_rejected() {
             "EXPECTED_CRATE_SHA256: ${{ inputs.version }}",
             "EXPECTED_CRATE_SHA256: ''",
         ] {
-            let mutated = replace_in_job(&src, job, from, to);
-            assert_rejected_text(&mutated, &format!("{job} の期待値の参照先の変更 `{to}`"));
-            assert!(check_digest_binding(&mutated).is_err(), "{job} {to}");
+            let mutated = match at {
+                None => replace_in_job(&src, label, from, to),
+                Some(i) => format!("{}{to}{}", &src[..i], &src[i + from.len()..]),
+            };
+            assert_rejected_text(&mutated, &format!("{label} の期待値の参照先の変更 `{to}`"));
+            assert!(
+                check_digest_binding(&mutated).is_err() || check_published_digest(&mutated).is_err(),
+                "{label} {to}"
+            );
         }
     }
 }
@@ -5715,12 +6376,26 @@ fn mutation_publish_reference_back_to_verify_is_rejected() {
     assert_check_rejects(
         check_digest_binding,
         &m,
-        "verify・publish の照合の 2 回だけでない",
+        "の 3 回だけでない",
         "publish の参照",
     );
     assert_rejected_text(&m, "publish の参照を needs.verify へ");
+    // build の出力を基準にする形も拒否する（build も依存のビルドコードを実行するジョブ）。
+    let to_build = "EXPECTED_CRATE_SHA256: ${{ needs.build.outputs.crate_sha256 }}";
+    let mb = replace_in_job(&src, "publish", from, to_build);
+    assert_check_rejects(
+        check_digest_binding,
+        &mb,
+        "の 3 回だけでない",
+        "needs.build",
+    );
+    assert_rejected_text(&mb, "publish の参照を needs.build へ");
     // `needs` を戻し、verify に outputs を足した形（旧構成の再現）。
-    let m = m.replacen("    needs: [package, verify]\n", "    needs: verify\n", 1);
+    let m = m.replacen(
+        "    needs: [package, build, verify]\n",
+        "    needs: verify\n",
+        1,
+    );
     let m = replace_in_job(
         &m,
         "verify",
@@ -5730,18 +6405,48 @@ fn mutation_publish_reference_back_to_verify_is_rejected() {
     assert_rejected_text(&m, "旧構成（verify の outputs）の再現");
     assert!(check_digest_binding(&m).is_err());
     // verify に GITHUB_OUTPUT への書き出しを足す形も拒否する（ジョブ出力を持たない）。
+    let dry = "          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked\n";
     let m = replace_in_job(
         &src,
         "verify",
-        "          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n",
-        "          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n          echo \"x=1\" >> \"${GITHUB_OUTPUT}\"\n",
+        dry,
+        &format!("{dry}          echo \"x=1\" >> \"${{GITHUB_OUTPUT}}\"\n"),
     );
     assert_check_rejects(
-        check_digest_binding,
+        check_verify_build_code,
         &m,
         "verify がジョブ出力を持つ",
-        "GITHUB_OUTPUT",
+        "verify の GITHUB_OUTPUT",
     );
+    assert_rejected_text(&m, "verify の GITHUB_OUTPUT");
+    // build にジョブ出力（`outputs`・GITHUB_OUTPUT への書き出し）を足す形も拒否する（codex round 8 の P1）。
+    let compile = "          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n";
+    let m = replace_in_job(
+        &src,
+        "build",
+        compile,
+        &format!("{compile}          echo \"crate_sha256=0\" >> \"${{GITHUB_OUTPUT}}\"\n"),
+    );
+    assert_check_rejects(
+        check_build_job,
+        &m,
+        "build が `GITHUB_OUTPUT` へ書く",
+        "build の GITHUB_OUTPUT",
+    );
+    assert_rejected_text(&m, "build の GITHUB_OUTPUT");
+    let m = replace_in_job(
+        &src,
+        "build",
+        "    needs: package\n",
+        "    needs: package\n    outputs:\n      crate_sha256: x\n",
+    );
+    assert_check_rejects(
+        check_build_job,
+        &m,
+        "build ジョブ直下に `outputs",
+        "build の outputs",
+    );
+    assert_rejected_text(&m, "build の outputs");
 }
 
 #[test]
@@ -5793,7 +6498,8 @@ fn mutation_package_digest_step_without_id_or_output_write_is_rejected() {
 
 #[test]
 fn mutation_publish_digest_step_with_if_or_continue_on_error_is_rejected() {
-    // 理由: 照合ステップを条件付き・失敗無視にすると、不一致でも後続へ進む（verify・publish の両方）。
+    // 理由: 照合ステップを条件付き・失敗無視にすると、不一致でも後続へ進む（build・publish の両方）。
+    // 事後照合を条件付き・失敗無視にすると、公開物の不一致でも run が成功する。
     let src = read_release_workflow();
     for key in [
         "        if: ${{ always() }}\n",
@@ -5801,8 +6507,9 @@ fn mutation_publish_digest_step_with_if_or_continue_on_error_is_rejected() {
     ] {
         for (job, name_line) in [
             ("publish", PUBLISH_DIGEST_NAME_LINE),
-            ("verify", VERIFY_EXTRACT_NAME_LINE),
-            ("verify", VERIFY_BUILD_NAME_LINE),
+            ("build", BUILD_EXTRACT_NAME_LINE),
+            ("build", BUILD_COMPILE_NAME_LINE),
+            ("publish", PUBLISHED_DIGEST_NAME_LINE),
             ("package", PACKAGE_DIGEST_NAME_LINE),
         ] {
             let mutated = replace_in_job(&src, job, name_line, &format!("{name_line}{key}"));
@@ -6000,115 +6707,462 @@ fn mutation_package_step_list_and_bodies_are_rejected_with_reason() {
     );
 }
 
-#[test]
-fn mutation_moving_verify_extract_after_dry_run_is_rejected() {
-    // 理由: 照合・展開より前にビルドコード（dry-run・検証ビルド）が動くと、照合する .crate を
-    // 作る前・照合の前にビルドコードが作業ツリーやツールを書き換えられる。
-    let src = read_release_workflow();
-    let (a, b) = step_range_in_job(&src, "verify", VERIFY_EXTRACT_NAME_LINE);
-    let step = src[a..b].to_string();
-    let without = format!("{}{}", &src[..a], &src[b..]);
-    // dry-run の後ろ（verify の末尾）へ移す。
-    let (_, end) = raw_job_range(&without, "verify");
-    let head = without[..end].trim_end();
-    let mutated = format!(
-        "{head}\n\n{}{}",
+/// `src` からジョブ `job` のステップ `name_line` を取り除き、(取り除いたステップ, 残りの本文) を返す。
+fn take_step(src: &str, job: &str, name_line: &str) -> (String, String) {
+    let (a, b) = step_range_in_job(src, job, name_line);
+    (src[a..b].to_string(), format!("{}{}", &src[..a], &src[b..]))
+}
+
+/// ジョブ `job` の末尾（最後のステップの後ろ）へステップ `step` を足す（間に空行を 1 行置く）。
+fn append_step(src: &str, job: &str, step: &str) -> String {
+    let (_, end) = raw_job_range(src, job);
+    let head = src[..end].trim_end();
+    format!(
+        "{head}\n\n{}\n{}",
         step.trim_end_matches('\n'),
-        &without[head.len()..]
-    );
-    assert_ne!(src, mutated);
+        src[head.len()..].trim_start_matches('\n')
+    )
+}
+
+#[test]
+fn mutation_moving_build_extract_after_compile_is_rejected() {
+    // 理由（codex round 8 の P1）: 照合・展開より前にビルドコード（検証ビルド）が動くと、照合する .crate を
+    // 作る前にビルドコードが作業ツリーや cargo を書き換えられる。照合・展開を検証ビルドの後ろへ動かす変異を、
+    // 個別検査が理由付きで拒否する。
+    let src = read_release_workflow();
+    let (step, without) = take_step(&src, "build", BUILD_EXTRACT_NAME_LINE);
+    let m = append_step(&without, "build", &step);
+    assert_ne!(m, src);
     assert_check_rejects(
-        check_digest_binding,
-        &mutated,
-        "ビルドコードを実行する最初のステップより前にない",
-        "dry-run の後ろ",
-    );
-    assert_rejected_text(&mutated, "照合・展開の dry-run 後ろへの移動");
-    // 検証ビルドの後ろ（照合の前に検証ビルドが動く）へ移す。
-    let (_, bb) = step_range_in_job(&without, "verify", VERIFY_BUILD_NAME_LINE);
-    let mutated = format!("{}{}{}", &without[..bb], step, &without[bb..]);
-    assert_check_rejects(
-        check_digest_binding,
-        &mutated,
-        "ビルドコードを実行する最初のステップより前にない",
+        check_build_job,
+        &m,
+        "照合・展開は Setup の後ろ・検証ビルドの直前",
         "検証ビルドの後ろ",
     );
-    // 照合と検証ビルドの間に別のステップ（dry-run）を挟む。
-    let (da, db) = step_range_in_job(&src, "verify", VERIFY_DRY_RUN_NAME_LINE);
-    let dry = src[da..db].to_string();
-    let without_dry = format!("{}{}", &src[..da], &src[db..]);
-    let (bstart, _) = step_range_in_job(&without_dry, "verify", VERIFY_BUILD_NAME_LINE);
-    let mutated = format!(
-        "{}{}{}",
-        &without_dry[..bstart],
-        dry,
-        &without_dry[bstart..]
+    assert!(check_digest_binding(&m).is_err(), "検証ビルドの後ろ");
+    assert_rejected_text(&m, "照合・展開の検証ビルド後ろへの移動");
+    // Setup より前（rustup の前）へ動かす形も拒否する。
+    let m = insert_before_in_job(&without, "build", SETUP_NAME_LINE, &format!("{step}\n"));
+    assert_check_rejects(
+        check_build_job,
+        &m,
+        "照合・展開は Setup の後ろ・検証ビルドの直前",
+        "Setup の前",
+    );
+    assert_rejected_text(&m, "照合・展開の Setup 前への移動");
+}
+
+#[test]
+fn mutation_moving_extract_and_compile_back_to_verify_is_rejected() {
+    // 理由（codex round 8 の P1）: 照合済みの成果物のビルドを verify に戻すと、ビルドコードが同じジョブの
+    // checkout や Cargo の設定を書き換えて、後続の `--list` と dry-run を欺ける。build から verify へ移す形
+    // （元の位置 = `--list` の前・guard より前・dry-run の後ろ）と、build に残したまま verify へ複製する形を、
+    // 個別検査が理由付きで拒否する。
+    let src = read_release_workflow();
+    let (a, _) = step_range_in_job(&src, "build", BUILD_EXTRACT_NAME_LINE);
+    let (_, b) = step_range_in_job(&src, "build", BUILD_COMPILE_NAME_LINE);
+    let both = format!("{}\n", src[a..b].trim_end_matches('\n'));
+    let without = format!("{}{}", &src[..a], src[b..].trim_start_matches('\n'));
+    let list_line = "      - name: \"verify: cargo package --list\"\n";
+    let format_line = "      - name: \"guard: 入力バージョン形式の検証\"\n";
+    for (label, base) in [("移動", &without), ("複製", &src)] {
+        for (pos, m) in [
+            (
+                "`--list` の前",
+                insert_before_in_job(base, "verify", list_line, &format!("{both}\n")),
+            ),
+            (
+                "guard の前",
+                insert_before_in_job(base, "verify", format_line, &format!("{both}\n")),
+            ),
+            ("dry-run の後ろ", append_step(base, "verify", &both)),
+        ] {
+            let what = format!("{label}: {pos}");
+            assert_ne!(m, src, "{what}");
+            // 照合ステップは package の値を参照するため、verify の個別検査は参照（`needs.`）か
+            // cargo の行の許可リストのどちらかで拒否する。
+            let e = check_verify_build_code(&m).expect_err(&what);
+            assert!(
+                e.contains("他ジョブの出力を参照する") || e.contains("許可リスト外の cargo の行"),
+                "{what}: {e}"
+            );
+            assert!(check_digest_binding(&m).is_err(), "{what}");
+            assert_rejected_text(&m, &what);
+        }
+    }
+    // 移動の形は build の個別検査でも拒否される（build に照合・展開が無い）。
+    let m = insert_before_in_job(&without, "verify", list_line, &format!("{both}\n"));
+    assert_check_rejects(check_build_job, &m, "build の cargo の行", "build 側");
+}
+
+#[test]
+fn mutation_adding_cargo_build_to_verify_is_rejected() {
+    // 理由（codex round 8 の P1）: verify で dry-run より前にビルドコードを動かすと、同じジョブの `--list` と
+    // dry-run を欺ける。verify の cargo の行は許可リスト（pkgid・`--list`・dry-run）に限り、ビルドコードを
+    // 実行するのは最後の dry-run だけ。新しいステップ・既存ステップへの行の追加のどちらも拒否する。
+    let src = read_release_workflow();
+    let list_line = "      - name: \"verify: cargo package --list\"\n";
+    let extra =
+        "      - name: extra build\n        run: cargo build --locked -p \"${RELEASE_CRATE}\"\n\n";
+    let reason = "許可リスト外の cargo の行";
+    for (label, m) in [
+        (
+            "`--list` の前のステップ",
+            insert_before_in_job(&src, "verify", list_line, extra),
+        ),
+        (
+            "末尾のステップ",
+            append_step(&src, "verify", extra.trim_end()),
+        ),
+        (
+            "既公開検証の中",
+            replace_in_job(
+                &src,
+                "verify",
+                "          URL=\"https://index.crates.io/${INDEX_PATH}\"\n",
+                "          URL=\"https://index.crates.io/${INDEX_PATH}\"\n          cargo build --locked\n",
+            ),
+        ),
+        (
+            "dry-run の中",
+            replace_in_job(
+                &src,
+                "verify",
+                "          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked\n",
+                "          cargo build --locked -p \"${RELEASE_CRATE}\"\n          cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked\n",
+            ),
+        ),
+        (
+            "`--list` を検証ありの package へ",
+            replace_in_job(
+                &src,
+                "verify",
+                "            cargo package --list -p \"${RELEASE_CRATE}\" --locked\n",
+                "            cargo package -p \"${RELEASE_CRATE}\" --locked\n",
+            ),
+        ),
+    ] {
+        assert_ne!(m, src, "{label}");
+        assert_check_rejects(check_verify_build_code, &m, reason, label);
+        assert_rejected_text(&m, label);
+    }
+    // dry-run を guard・`--list` より前へ動かす（dry-run が最後のステップでなくなる）。
+    let (dry, without) = take_step(&src, "verify", VERIFY_DRY_RUN_NAME_LINE);
+    for anchor in [
+        list_line,
+        "      - name: \"guard: crates.io 既公開バージョンの検証\"\n",
+    ] {
+        let m = insert_before_in_job(
+            &without,
+            "verify",
+            anchor,
+            &format!("{}\n\n", dry.trim_end()),
+        );
+        assert_check_rejects(
+            check_verify_build_code,
+            &m,
+            "最後の dry-run のステップ 1 つだけ",
+            anchor,
+        );
+        assert_rejected_text(&m, anchor);
+    }
+    // verify に `needs` を戻す（package の値を使う形）も拒否する。
+    let m = replace_in_job(
+        &src,
+        "verify",
+        "    runs-on: ubuntu-latest\n",
+        "    needs: package\n    runs-on: ubuntu-latest\n",
     );
     assert_check_rejects(
-        check_digest_binding,
-        &mutated,
-        "照合・展開の直後",
-        "dry-run を照合と検証ビルドの間へ",
+        check_verify_build_code,
+        &m,
+        "verify が `needs` を持つ",
+        "needs",
+    );
+    assert_rejected_text(&m, "verify の needs");
+}
+
+#[test]
+fn mutation_adding_id_token_to_build_is_rejected() {
+    // 理由（codex round 8 の P1）: build は依存のビルドコードを実行するため、OIDC 権限を持たせない
+    // （`contents: read` の 1 行に固定）。`id-token: write` を足すと、ビルドコードが crates.io の短期トークンを
+    // 取得できてしまう。
+    let src = read_release_workflow();
+    let from = "    permissions:\n      contents: read\n    env:\n";
+    let (ba, bb) = raw_job_range(&src, "build");
+    assert_eq!(src[ba..bb].matches(from).count(), 1);
+    for (to, reason) in [
+        (
+            "    permissions:\n      contents: read\n      id-token: write\n    env:\n",
+            "`build` に `id-token`",
+        ),
+        (
+            "    permissions:\n      id-token: write\n    env:\n",
+            "`build` に `id-token`",
+        ),
+        (
+            "    permissions: write-all\n    env:\n",
+            "build の `permissions` が不正",
+        ),
+        ("    env:\n", "build の `permissions` が不正"),
+    ] {
+        let m = replace_in_job(&src, "build", from, to);
+        assert_check_rejects(check_permissions_scope, &m, reason, to);
+        assert_rejected_text(&m, to);
+    }
+}
+
+#[test]
+fn mutation_build_job_level_keys_are_rejected() {
+    // 理由（codex round 8 の P1）: build は package の値だけを受け取り（`needs: package`）、環境の保護を通らず、
+    // 条件付き実行にせず、ジョブ出力を持たない。
+    let src = read_release_workflow();
+    for (from, to, reason) in [
+        ("    needs: package\n", "", "`needs: package` ちょうど 1 つ"),
+        (
+            "    needs: package\n",
+            "    needs: [package, verify]\n",
+            "`needs: package` ちょうど 1 つ",
+        ),
+        (
+            "    needs: package\n",
+            "    needs: package\n    environment: crates-io-release\n",
+            "build ジョブ直下に `environment",
+        ),
+        (
+            "    needs: package\n",
+            "    needs: package\n    if: ${{ inputs.mode == 'publish' }}\n",
+            "build ジョブ直下に `if",
+        ),
+    ] {
+        let m = replace_in_job(&src, "build", from, to);
+        assert_ne!(m, src, "{to}");
+        assert_check_rejects(check_build_job, &m, reason, to);
+        assert_rejected_text(&m, to);
+    }
+    // ヘッダの値の変更・env の追加は全文固定が拒否する。
+    for (from, to) in [
+        ("    timeout-minutes: 30\n", "    timeout-minutes: 360\n"),
+        (
+            "      RELEASE_CRATE: ${{ inputs.crate }}\n",
+            "      RELEASE_CRATE: ${{ inputs.crate }}\n      BASH_ENV: ./x.sh\n",
+        ),
+    ] {
+        let m = replace_in_job(&src, "build", from, to);
+        assert_check_rejects(check_build_header, &m, "build ジョブのヘッダ", to);
+    }
+    // ステップの追加・本体の変更・可変参照の action も拒否する。
+    let m = insert_before_in_job(
+        &src,
+        "build",
+        BUILD_COMPILE_NAME_LINE,
+        "      - name: tamper\n        run: echo x >> \"$GITHUB_PATH\"\n\n",
+    );
+    assert_check_rejects(
+        check_build_steps,
+        &m,
+        "build のステップ名の並びが許可リストと一致しない",
+        "途中への追加",
+    );
+    let m = replace_in_job(
+        &src,
+        "build",
+        "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "uses: actions/checkout@v7",
+    );
+    let e = check_build_pinned_uses(&m).expect_err("build の可変参照");
+    assert!(
+        e.contains("build の") && e.contains("40 桁 SHA 固定でない"),
+        "{e}"
+    );
+    assert_rejected_text(&m, "build の可変参照");
+}
+
+#[test]
+fn mutation_publish_needs_without_build_is_rejected() {
+    // 理由（codex round 8 の P1）: build（照合済みパッケージの検証ビルド）と verify（dry-run）の両方の成功を
+    // 公開の条件にする。`needs` から build を外すと、検証ビルドが失敗しても公開へ進む。
+    let src = read_release_workflow();
+    let from = "    needs: [package, build, verify]\n";
+    assert_eq!(src.matches(from).count(), 1);
+    for to in [
+        "    needs: [package, verify]\n",
+        "    needs: [build, verify]\n",
+        "    needs: [package, build]\n",
+        "    needs: [package, verify, build]\n",
+        "",
+    ] {
+        let m = src.replacen(from, to, 1);
+        let Jobs { publish, .. } = jobs(&m).expect("範囲");
+        let e = check_publish_extras(&publish).expect_err(to);
+        assert!(e.contains("needs: [package, build, verify]"), "{to}: {e}");
+        assert_rejected_text(&m, to);
+    }
+}
+
+#[test]
+fn mutation_removing_published_digest_step_is_rejected() {
+    // 理由（codex round 8 の P1）: 事後照合を消すと、`cargo publish` が作り直して送ったバイト列が照合済みの値と
+    // 違っても run が成功する（検知の手段が無くなる）。
+    let src = read_release_workflow();
+    let (step, m) = take_step(&src, "publish", PUBLISHED_DIGEST_NAME_LINE);
+    assert!(step.contains("cksum"));
+    assert_check_rejects(check_published_digest, &m, "事後照合ステップが無い", "削除");
+    assert_rejected_text(&m, "事後照合ステップの削除");
+}
+
+#[test]
+fn mutation_moving_published_digest_before_cargo_publish_is_rejected() {
+    // 理由（codex round 8 の P1）: 公開より前の位置では、公開された .crate の cksum はまだ index に無い
+    // （照合が成立しない、または公開前の別の版を見る）。公開ステップの直後・最後のステップに固定する。
+    let src = read_release_workflow();
+    let (step, without) = take_step(&src, "publish", PUBLISHED_DIGEST_NAME_LINE);
+    let step = format!("{}\n\n", step.trim_end());
+    for anchor in [
+        PUBLISH_CARGO_NAME_LINE,
+        AUTH_STEP_NAME_LINE,
+        PUBLISH_DIGEST_NAME_LINE,
+    ] {
+        let m = insert_before_in_job(&without, "publish", anchor, &step);
+        assert_ne!(m, src, "{anchor}");
+        assert_check_rejects(
+            check_published_digest,
+            &m,
+            "公開ステップの直後で、最後のステップ",
+            anchor,
+        );
+        assert_rejected_text(&m, anchor);
+    }
+    // 事後照合の後ろに別のステップを足す形も拒否する（最後のステップでなくなる）。
+    let m = format!(
+        "{}\n\n      - name: tail\n        run: echo\n",
+        src.trim_end()
+    );
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "公開ステップの直後で、最後のステップ",
+        "後ろへの追加",
     );
 }
 
 #[test]
-fn mutation_moving_verify_new_steps_before_guards_is_rejected() {
-    // 理由: 検証ビルドは依存の build.rs・proc-macro を同じユーザーで動かし、checkout したリポジトリの
-    // Cargo.toml や PATH 上の curl を書き換えて後続の guard を欺ける。照合・展開と検証ビルドを
-    // guard より前（Setup の直後・guard の間）へ戻す変異を、個別検査が理由付きで拒否する。
+fn mutation_disabling_published_digest_comparison_is_rejected() {
+    // 理由（codex round 8 の P1）: 比較・形式確認・版の未出現の停止を無効化すると、公開物が照合済みの値と
+    // 違っても run が成功する。比較の変異・失敗経路の削除・再試行の上限の撤廃を、個別検査が拒否する。
     let src = read_release_workflow();
-    let reason = "guard の後ろにない";
-    let (a, _) = step_range_in_job(&src, "verify", VERIFY_EXTRACT_NAME_LINE);
-    let (_, b) = step_range_in_job(&src, "verify", VERIFY_BUILD_NAME_LINE);
-    let both = src[a..b].to_string();
-    let without = format!("{}{}", &src[..a], &src[b..]);
-    for (label, before) in [
+    let cmp = "          if [ \"${published_cksum}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then\n";
+    assert_eq!(src.matches(cmp).count(), 1);
+    for to in [
+        "          if false; then\n",
+        "          if [ \"${published_cksum}\" = \"${EXPECTED_CRATE_SHA256}\" ]; then\n",
+        "          if [ \"${published_cksum}\" != \"${published_cksum}\" ]; then\n",
+        "          if [ \"${EXPECTED_CRATE_SHA256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then\n",
+    ] {
+        let m = replace_in_job(&src, "publish", cmp, to);
+        assert_check_rejects(check_published_digest, &m, "事後照合ステップ", to);
+        assert_rejected_text(&m, to);
+    }
+    // 比較ブロック全体を消す（一致時のログ行だけを残す）。
+    let (pa, _) = raw_job_range(&src, "publish");
+    let a = pa + src[pa..].find(cmp).unwrap();
+    let end = "          fi\n          echo \"release-published-cksum=${published_cksum}\"\n";
+    let b = a + src[a..].find(end).unwrap() + "          fi\n".len();
+    let m = format!("{}{}", &src[..a], &src[b..]);
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "事後照合ステップ",
+        "比較ブロックの削除",
+    );
+    assert_rejected_text(&m, "比較ブロックの削除");
+    // 失敗経路・上限・抽出の変異。
+    for (from, to) in [
+        // 未出現で止まらない。
         (
-            "Setup の直後",
-            "      - name: \"guard: 入力バージョン形式の検証\"\n",
+            "          if [ -z \"${published_cksum}\" ]; then\n",
+            "          if false; then\n",
         ),
+        // cksum の形式確認を外す。
         (
-            "形式と Cargo.toml の間",
-            "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n",
+            "          if [[ ! \"${published_cksum}\" =~ ^[0-9a-f]{64}$ ]]; then\n",
+            "          if false; then\n",
         ),
+        // 再試行の上限を外す。
         (
-            "Cargo.toml と既公開の間",
-            "      - name: \"guard: crates.io 既公開バージョンの検証\"\n",
+            "          while [ \"${attempt}\" -le 15 ]; do\n",
+            "          while true; do\n",
+        ),
+        // 別の版の cksum を取る。
+        (
+            "'select(.vers == $v) | .cksum'",
+            "'select(.vers != $v) | .cksum'",
+        ),
+        // 期待値の形式確認を外す。
+        (
+            "          if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then\n            echo \"::error::the package digest from the package job is missing or malformed.\"\n            exit 1\n          fi\n          CRATE=",
+            "          CRATE=",
+        ),
+        // 失敗を成功で終える。
+        (
+            "            echo \"::error::published package digest mismatch: the crates.io index cksum for this version differs from the package job digest. The publish cannot be undone; the crate owner must decide whether to yank this version.\"\n            exit 1\n",
+            "            echo \"::error::published package digest mismatch: the crates.io index cksum for this version differs from the package job digest. The publish cannot be undone; the crate owner must decide whether to yank this version.\"\n            exit 0\n",
+        ),
+        // 別の index（URL の計算の差し替え）。
+        (
+            "          URL=\"https://index.crates.io/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:-/tmp}/release-published-index",
+            "          URL=\"https://example.invalid/${INDEX_PATH}\"\n          INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:-/tmp}/release-published-index",
+        ),
+        // ::error:: 行へ版を展開する。
+        (
+            "within the retry limit.",
+            "within the retry limit (${RELEASE_VERSION}).",
         ),
     ] {
-        let m = insert_before_in_job(&without, "verify", before, &both);
-        assert_ne!(m, src, "{label}");
-        assert_check_rejects(check_digest_binding, &m, reason, label);
-        assert_rejected_text(&m, label);
+        let m = replace_in_job(&src, "publish", from, to);
+        assert_ne!(m, src, "{to}");
+        assert_check_rejects(check_published_digest, &m, "事後照合ステップ", to);
+        assert_rejected_text(&m, to);
     }
-    // 検証ビルドだけを guard より前へ移す（照合・展開は guard の後ろのまま）。
-    let (ba, bb) = step_range_in_job(&src, "verify", VERIFY_BUILD_NAME_LINE);
-    let build = src[ba..bb].to_string();
-    let without_build = format!("{}{}", &src[..ba], &src[bb..]);
-    let m = insert_before_in_job(
-        &without_build,
-        "verify",
-        "      - name: \"guard: 入力バージョン形式の検証\"\n",
-        &build,
+}
+
+#[test]
+fn mutation_published_digest_step_handling_token_is_rejected() {
+    // 理由（codex round 8 の P1）: 事後照合はトークンを必要としない。トークン（`CARGO_REGISTRY_TOKEN`・認証
+    // ステップの出力）を渡すと、curl・jq の実行環境へ短期トークンが広がる。env・run のどちらに足しても拒否する。
+    let src = read_release_workflow();
+    let env_head = "          RELEASE_VERSION: ${{ inputs.version }}\n          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}\n";
+    assert_eq!(src.matches(env_head).count(), 1);
+    for extra in [
+        "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n",
+        "          T: ${{ steps.auth.outputs.token }}\n",
+    ] {
+        let m = replace_in_job(&src, "publish", env_head, &format!("{env_head}{extra}"));
+        assert_check_rejects(check_published_digest, &m, "トークンを扱っている", extra);
+        assert_rejected_text(&m, extra);
+    }
+    let m = replace_in_job(
+        &src,
+        "publish",
+        "          echo \"release-published-cksum=${published_cksum}\"\n",
+        "          echo \"release-published-cksum=${published_cksum}\"\n          echo \"${CARGO_REGISTRY_TOKEN}\"\n",
     );
-    assert!(
-        check_digest_binding(&m).is_err(),
-        "検証ビルドだけを guard の前へ"
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "トークンを扱っている",
+        "run の参照",
     );
-    assert_rejected_text(&m, "検証ビルドだけを guard の前へ");
-    // dry-run を guard より前へ移す（ビルドコードを実行するステップはすべて guard の後ろ）。
-    let (da, db) = step_range_in_job(&src, "verify", VERIFY_DRY_RUN_NAME_LINE);
-    let dry = src[da..db].to_string();
-    let without_dry = format!("{}{}", &src[..da], &src[db..]);
-    let m = insert_before_in_job(
-        &without_dry,
-        "verify",
-        "      - name: \"guard: crates.io 既公開バージョンの検証\"\n",
-        &dry,
+    assert_rejected_text(&m, "run の参照");
+    // トークン以外の env の追加（`BASH_ENV` 等）も拒否する。
+    let m = replace_in_job(
+        &src,
+        "publish",
+        env_head,
+        &format!("{env_head}          BASH_ENV: ./x.sh\n"),
     );
-    assert!(check_digest_binding(&m).is_err(), "dry-run を guard の前へ");
-    assert_rejected_text(&m, "dry-run を guard の前へ");
+    assert_check_rejects(check_published_digest, &m, "`env` が", "env の追加");
+    assert_rejected_text(&m, "env の追加");
 }
 
 #[test]
@@ -6139,7 +7193,7 @@ fn mutation_extracting_a_different_file_is_rejected() {
             "`tar ` が 1 回でない",
         ),
     ] {
-        let m = replace_in_job(&src, "verify", tar, to);
+        let m = replace_in_job(&src, "build", tar, to);
         assert_check_rejects(check_digest_binding, &m, reason, to);
         assert_rejected_text(&m, to);
     }
@@ -6161,11 +7215,11 @@ fn mutation_extracting_a_different_file_is_rejected() {
             "if [ -e \"${extract_dir}\" ]",
         ),
     ] {
-        let m = replace_in_job(&src, "verify", from, to);
+        let m = replace_in_job(&src, "build", from, to);
         assert_check_rejects(check_digest_binding, &m, reason, to);
     }
     // 照合より前に展開する（展開してから照合する）形も、順序の検査が拒否する。
-    let (a, b) = step_range_in_job(&src, "verify", VERIFY_EXTRACT_NAME_LINE);
+    let (a, b) = step_range_in_job(&src, "build", BUILD_EXTRACT_NAME_LINE);
     let step = &src[a..b];
     let moved = step
         .replacen(tar, "", 1)
@@ -6199,7 +7253,7 @@ fn mutation_removing_read_only_chmod_is_rejected() {
 }
 
 #[test]
-fn mutation_verify_build_step_changes_are_rejected() {
+fn mutation_build_compile_step_changes_are_rejected() {
     // 理由: 検証ビルドの入力・cwd・target を差し替えると、照合したパッケージをビルドしたことにならない。
     let src = read_release_workflow();
     let cmd = "          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n";
@@ -6209,14 +7263,17 @@ fn mutation_verify_build_step_changes_are_rejected() {
         "          cd \"${extracted[0]}\"\n          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n",
         "          cargo build --locked --manifest-path \"${extracted[0]}/Cargo.toml\"\n          cargo test --locked\n",
     ] {
-        let m = replace_in_job(&src, "verify", cmd, to);
-        assert!(check_digest_binding(&m).is_err(), "{to}");
+        let m = replace_in_job(&src, "build", cmd, to);
+        assert!(
+            check_digest_binding(&m).is_err() || check_build_job(&m).is_err(),
+            "{to}"
+        );
         assert_rejected_text(&m, to);
     }
     // 展開先を再計算せず別の場所を指す。
     let m = replace_in_job(
         &src,
-        "verify",
+        "build",
         "          extracted=( \"${RUNNER_TEMP}/fandhe-frontend-release-extract/${RELEASE_CRATE}-\"[0-9]* )\n",
         "          extracted=( \"${GITHUB_WORKSPACE}/crates/x\" )\n",
     );
@@ -6224,9 +7281,9 @@ fn mutation_verify_build_step_changes_are_rejected() {
     // `working-directory` の追加。
     let m = replace_in_job(
         &src,
-        "verify",
-        VERIFY_BUILD_NAME_LINE,
-        &format!("{VERIFY_BUILD_NAME_LINE}        working-directory: crates\n"),
+        "build",
+        BUILD_COMPILE_NAME_LINE,
+        &format!("{BUILD_COMPILE_NAME_LINE}        working-directory: crates\n"),
     );
     assert_check_rejects(check_digest_binding, &m, "working-directory", "cwd");
     // target ディレクトリの共有（dry-run と同じ・runner.temp 外）。
@@ -6236,7 +7293,7 @@ fn mutation_verify_build_step_changes_are_rejected() {
     ] {
         let m = replace_in_job(
             &src,
-            "verify",
+            "build",
             "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-build-target\n",
             to,
         );
@@ -6245,10 +7302,15 @@ fn mutation_verify_build_step_changes_are_rejected() {
 }
 
 #[test]
-fn verify_new_steps_are_valid_bash() {
-    // 照合・展開と検証ビルドの run 本文が bash の構文として正しいこと（`bash -n`。実行はしない。
-    // `sha256sum` 等の有無に依存しない）。
-    for body in [VERIFY_EXTRACT_STEP, VERIFY_BUILD_STEP, PACKAGE_DIGEST_STEP] {
+fn new_step_bodies_are_valid_bash() {
+    // 照合・展開・検証ビルド・ダイジェスト・事後照合の run 本文が bash の構文として正しいこと（`bash -n`。
+    // 実行はしない。`sha256sum`・`curl`・`jq` の有無やネットワークに依存しない）。
+    for body in [
+        BUILD_EXTRACT_STEP,
+        BUILD_COMPILE_STEP,
+        PACKAGE_DIGEST_STEP,
+        PUBLISH_POSTCHECK_STEP,
+    ] {
         let script = guard_script(body).expect("run 本文");
         let status = std::process::Command::new("bash")
             .arg("-n")
@@ -6264,8 +7326,8 @@ fn verify_new_steps_are_valid_bash() {
 
 const CONFIG_GUARD_NAME_LINE: &str = "      - name: \"guard: Cargo と rustup の設定の検査\"\n";
 const SETUP_NAME_LINE: &str = "      - name: Setup Rust toolchain\n";
-/// 設定ガードを持つジョブ（イシュー #3943）。package と publish のガード本体は同一。
-const CONFIG_GUARD_JOBS: [&str; 2] = ["package", "publish"];
+/// 設定ガードを持つジョブ（イシュー #3943・codex round 8 の P1）。package・build・publish のガード本体は同一。
+const CONFIG_GUARD_JOBS: [&str; 3] = ["package", "build", "publish"];
 
 #[test]
 fn config_guard_is_present_in_real_workflow() {
@@ -6324,7 +7386,7 @@ fn mutation_altering_pinned_config_digest_is_rejected() {
             "expected_cargo_config_sha256=\"9ae4080d",
             "expected_toolchain_sha256=\"e5cc0545",
         ] {
-            assert_eq!(src.matches(from).count(), 2, "{from}");
+            assert_eq!(src.matches(from).count(), 3, "{from}");
             let to = from
                 .replace("\"9ae4080d", "\"0000000d")
                 .replace("\"e5cc0545", "\"00000045");
@@ -6347,14 +7409,14 @@ fn mutation_removing_config_guard_check_lines_is_rejected() {
             "          if [ -n \"${nested}\" ]; then\n",
             "          if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then\n",
         ] {
-            assert_eq!(src.matches(line).count(), 2, "{line}");
+            assert_eq!(src.matches(line).count(), 3, "{line}");
             let mutated = replace_in_job(&src, job, line, "          if false; then\n");
             assert_rejected_text(&mutated, &format!("{job} の検査行の無効化 `{}`", line.trim()));
             assert!(check_config_guard(&mutated, job).is_err(), "{job} {line}");
         }
         // 検査行の削除（`for` ループ内の判定を `:` へ置換）も全文固定が拒否する。
         let line = "            if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then\n";
-        assert_eq!(src.matches(line).count(), 2);
+        assert_eq!(src.matches(line).count(), 3);
         assert_rejected_text(
             &replace_in_job(&src, job, line, "            if false; then\n"),
             &format!("{job} の通常ファイル検査の無効化"),
@@ -6372,7 +7434,8 @@ fn mutation_removing_package_config_guard_is_rejected_by_individual_check() {
     let mutated = format!("{}{}", &src[..a], &src[b..]);
     let e = check_config_guard(&mutated, "package").expect_err("package のガード削除");
     assert!(e.contains("package に設定検査ステップが無い"), "{e}");
-    // publish 側の個別検査は通る（package だけの欠落を publish の検査に頼らない）。
+    // build・publish 側の個別検査は通る（package だけの欠落を他のジョブの検査に頼らない）。
+    assert!(check_config_guard(&mutated, "build").is_ok());
     assert!(check_config_guard(&mutated, "publish").is_ok());
     assert_rejected_text(&mutated, "package の設定検査ステップの削除");
 }
