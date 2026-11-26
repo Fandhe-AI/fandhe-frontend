@@ -296,7 +296,7 @@ fn check_contract(src: &str) -> Result<(), String> {
         lines_where(src, |l| lower(l).contains("needs")),
         &[
             "needs: verify",
-            // イシュー #3955: publish のダイジェスト照合ステップが verify の出力を受ける 1 行。
+            // イシュー #3943: publish のダイジェスト照合ステップが verify の出力を受ける 1 行。
             "EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}",
         ],
     )?;

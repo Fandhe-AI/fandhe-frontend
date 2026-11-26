@@ -56,7 +56,7 @@ const AUTH_ACTION: &str = "rust-lang/crates-io-auth-action";
 /// トークンを他のステップへ渡せるため、トークンを扱うステップの判定に含める。
 const AUTH_TOKEN_OUTPUT: &str = "steps.auth.outputs";
 
-/// verify ジョブの `outputs.crate_sha256` が参照する式（`${{ }}` の中身。イシュー #3955）。
+/// verify ジョブの `outputs.crate_sha256` が参照する式（`${{ }}` の中身。イシュー #3943）。
 const DIGEST_OUTPUT_EXPR: &str = " steps.digest.outputs.crate_sha256 ";
 
 /// ステップ（または任意の断片）がトークンを扱うか。`CARGO_REGISTRY_TOKEN` の参照、認証 action の
@@ -1146,7 +1146,7 @@ fn expressions(text: &str) -> Vec<String> {
 fn check_auth_output_reference(contents: &str) -> Result<(), String> {
     const ALLOWED_EXPR: &str = " steps.auth.outputs.token ";
     const ALLOWED_VALUE: &str = "${{ steps.auth.outputs.token }}";
-    // verify ジョブの `outputs`（イシュー #3955）が持つ、ダイジェストステップの出力を参照する式。
+    // verify ジョブの `outputs`（イシュー #3943）が持つ、ダイジェストステップの出力を参照する式。
     // トークンとは無関係な公開物のダイジェストで、ちょうど 1 件だけ許す（件数は下で確認する）。
     let mut refs: Vec<String> = expressions(contents)
         .into_iter()
@@ -1266,7 +1266,7 @@ const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
           rustup show
 ";
 
-/// verify のダイジェストと照合するステップ本体の固定内容（イシュー #3955）。認証より前に置く。
+/// verify のダイジェストと照合するステップ本体の固定内容（イシュー #3943）。認証より前に置く。
 /// 検証した成果物と公開する成果物を結び付けるため、公開ジョブで同じ手順（`cargo package --locked --no-verify`）
 /// により .crate を作り、sha256 を verify の出力と照合する。`CARGO_REGISTRY_TOKEN` を持たない。
 const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダイジェスト照合\"
@@ -1280,7 +1280,7 @@ const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダ�
             exit 1
           fi
           cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify
-          crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"*.crate )
+          crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"[0-9]*.crate )
           if [ \"${#crates[@]}\" -ne 1 ] || [ ! -f \"${crates[0]}\" ]; then
             echo \"::error::expected exactly one packaged .crate file for the release crate.\"
             exit 1
@@ -1450,7 +1450,7 @@ fn step_index(steps: &[String], name: &str) -> Option<usize> {
         .position(|s| step_keys(s).iter().any(|(k, v)| k == "name" && v == name))
 }
 
-/// 検証した成果物と公開する成果物の結び付け（イシュー #3955）。
+/// 検証した成果物と公開する成果物の結び付け（イシュー #3943）。
 /// verify: `id: digest` のダイジェストステップが dry-run の後にあり、sha256 の形式確認と
 /// `GITHUB_OUTPUT` への書き出しを持つ。ジョブの `outputs` が `steps.digest` を参照する。
 /// publish: 照合ステップが承認 SHA 検証・Setup より後、認証・公開より前にあり、期待値を verify の出力から
@@ -1721,7 +1721,7 @@ const VERIFY_DRY_RUN_STEP: &str = r###"      - name: "verify: cargo publish --dr
           cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
 "###;
 
-/// verify のダイジェストステップ本体（イシュー #3955）。dry-run の直後に、公開ジョブと同じ手順で
+/// verify のダイジェストステップ本体（イシュー #3943）。dry-run の直後に、公開ジョブと同じ手順で
 /// .crate を作り sha256 を `crate_sha256` として出力する（ジョブの `outputs` が参照する `id: digest`）。
 const VERIFY_DIGEST_STEP: &str = r###"      - name: "verify: パッケージのダイジェスト"
         id: digest
@@ -1730,7 +1730,7 @@ const VERIFY_DIGEST_STEP: &str = r###"      - name: "verify: パッケージの�
         run: |
           set -euo pipefail
           cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"*.crate )
+          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
           if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
             echo "::error::expected exactly one packaged .crate file for the release crate."
             exit 1
@@ -4739,7 +4739,7 @@ fn mutation_verify_step_body_changes_are_rejected_with_reason() {
     );
 }
 
-// ---- イシュー #3955: 検証した成果物と公開する成果物の結び付け（ダイジェスト照合） ----
+// ---- イシュー #3943: 検証した成果物と公開する成果物の結び付け（ダイジェスト照合） ----
 
 const PUBLISH_DIGEST_NAME_LINE: &str = "      - name: \"guard: パッケージのダイジェスト照合\"\n";
 const PUBLISH_CARGO_NAME_LINE: &str = "      - name: \"publish: cargo publish\"\n";

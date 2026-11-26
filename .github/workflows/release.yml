@@ -134,7 +134,7 @@ jobs:
     timeout-minutes: 30
     # verify が作ったパッケージ（.crate）の sha256。publish ジョブが公開直前に
     # 同じ手順で作り直したパッケージと照合し、検証した成果物と公開する成果物を結び付ける
-    # （イシュー #3955）。値は「verify: パッケージのダイジェスト」ステップだけが書く。
+    # （イシュー #3943）。値は「verify: パッケージのダイジェスト」ステップだけが書く。
     outputs:
       crate_sha256: ${{ steps.digest.outputs.crate_sha256 }}
     env:
@@ -374,7 +374,7 @@ jobs:
 
       - name: "verify: パッケージのダイジェスト"
         # 検証した成果物と公開する成果物を結び付けるため、検証済みの木から作ったパッケージ
-        # （.crate）の sha256 を記録する（イシュー #3955）。dry-run は .crate を
+        # （.crate）の sha256 を記録する（イシュー #3943）。dry-run は .crate を
         # package/tmp-crate/ の下へ一時的に置くだけで、公開 API として安定した場所では
         # ないため、公開ジョブと同じ `cargo package --locked --no-verify` を実行して
         # package/ 直下の .crate を対象にする（cargo 1.100.0 の実測で、dry-run が作る .crate と
@@ -386,7 +386,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"*.crate )
+          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
           if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
             echo "::error::expected exactly one packaged .crate file for the release crate."
             exit 1
@@ -482,7 +482,7 @@ jobs:
           rustup show
 
       - name: "guard: パッケージのダイジェスト照合"
-        # verify で検証した成果物と、このジョブが公開する成果物の結び付け（イシュー #3955）。
+        # verify で検証した成果物と、このジョブが公開する成果物の結び付け（イシュー #3943）。
         # 公開は別ランナーで `--no-verify` がパッケージを作り直すため、ツールチェーンや
         # Cargo がジョブ間で変わると内容が変わり得る。認証（短期トークンの取得）より前に、
         # 同じ手順（`cargo package --locked --no-verify`）でパッケージを作って sha256 を
@@ -491,6 +491,11 @@ jobs:
         # 限界: 照合する .crate と、後続の公開コマンドが作り直す .crate は、同じジョブ・
         # 同じ Cargo による決定的な再生成であり、同一ファイルそのものではない
         # （公開コマンドが読む成果物を直接固定するものではない）。
+        # 認証より前に動くのは cargo と rustup 本体だけで、`--no-verify` のため build.rs・
+        # proc-macro は動かない（本ステップの本体は契約テストで全文固定）。照合はジョブ間の
+        # ずれの検出であり、verify 内の偽造（承認 SHA の build.rs による差し替え）への
+        # 防御ではない。不一致で止まった場合は、同じ承認 SHA で release.yml を最初から
+        # 実行し直す（stable の更新を挟んだ場合など）。
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.verify.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
@@ -501,7 +506,7 @@ jobs:
             exit 1
           fi
           cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"*.crate )
+          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
           if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
             echo "::error::expected exactly one packaged .crate file for the release crate."
             exit 1
@@ -530,7 +535,7 @@ jobs:
         # （本ジョブが依存する・同じ github.sha・--locked の `cargo publish --dry-run`）が
         # 行い、verify ジョブはヘッダと全ステップを契約テストで全文固定している。
         # 検証したパッケージと公開するパッケージの同一性は、直前の認証より前に行う
-        # ダイジェスト照合のステップ（イシュー #3955）が担う。
+        # ダイジェスト照合のステップ（イシュー #3943）が担う。
         # id-token: write を持つ本ジョブでは、リポジトリと依存のコード（build.rs・
         # proc-macro）を実行しない。Cargo 自体が読む `.cargo/config.toml`・
         # `rust-toolchain.toml` は契約テストで固定している。

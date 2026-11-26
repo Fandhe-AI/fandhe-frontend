@@ -657,7 +657,7 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
   - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies`
 - 公開のトークンは Trusted Publishing の短期トークンで、登録値に環境 `crates-io-release` が含まれます。環境の外のワークフローは、このトークンを取得できません。ただし承認者がいないため、許可中は dispatch できる人が対象ブランチから公開できます。
 - 切り替え前の旧トークン（Organization シークレット `CARGO_REGISTRY_TOKEN`）は、最初の `mode: publish` の成功後に revoke・削除するまで残ります（下記「Trusted Publishing への切り替え前提と旧トークンの失効」）。それまでは、旧トークンの経路が残る期間があります。
-- `publish` ジョブの `cargo publish` は `--no-verify` で、検証ビルドは `verify` ジョブの dry-run が行います（全文固定は契約テストが担います）。`verify` の `Setup Rust toolchain` も `publish` と同じく、共通 action の `@latest` ではなく runner 標準の rustup を直接呼び、`verify` の直接の `uses:` は 40 桁 SHA 固定です（`publish` が `--no-verify` で `verify` の検証結果に依存するため。#3925 の方式を `verify` へ広げています）。`verify` と `publish` はそれぞれ同じ SHA・`--locked` でパッケージを作り、その `.crate` の sha256 をダイジェスト照合で結び付けます（`publish` の認証前に照合し、不一致なら止めます）。ただし、照合した `.crate` と、`cargo publish` が作り直してアップロードする `.crate` は、同じジョブ・同じ Cargo による決定的な再生成であり、アップロードされるバイト列そのものを照合するわけではありません（`cargo package` の `.crate` はファイルの mtime が違っても sha256 が一致することを、cargo 1.100.0 の手元の実験で確認しています）。
+- `publish` ジョブの `cargo publish` は `--no-verify` で、検証ビルドは `verify` ジョブの dry-run が行います（全文固定は契約テストが担います）。`verify` の `Setup Rust toolchain` も `publish` と同じく、共通 action の `@latest` ではなく runner 標準の rustup を直接呼び、`verify` の直接の `uses:` は 40 桁 SHA 固定です（`publish` が `--no-verify` で `verify` の検証結果に依存するため。#3925 の方式を `verify` へ広げています）。`verify` と `publish` はそれぞれ同じ SHA・`--locked` でパッケージを作り、その `.crate` の sha256 をダイジェスト照合で結び付けます（`publish` の認証前に照合し、不一致なら止めます）。ただし、照合した `.crate` と、`cargo publish` が作り直してアップロードする `.crate` は、同じジョブ・同じ Cargo による決定的な再生成であり、アップロードされるバイト列そのものを照合するわけではありません（`cargo package` の `.crate` はファイルの mtime が違っても sha256 が一致することを、cargo 1.100.0 の手元の実験で確認しています）。照合はジョブ間のずれ（ツールチェーンや Cargo の更新など）を検出するもので、`verify` の中での偽造（承認 SHA の `build.rs` による差し替えなど）を防ぐものではありません。照合の不一致で `publish` が止まった場合は、同じ承認 SHA で `release.yml` を最初から実行し直します。
 - リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` は、トークンを受け取る `cargo publish` にも作用します（`[env]`、`[build]`、alias 等）。この 2 ファイルの内容は契約テストで全文一致に固定し、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことも検査します。実行環境を信頼済みの値に限るためです。ファイルを変更する PR は、契約テストの期待値の更新が必要になり、レビューの対象になります。ただし契約テストは main の CI で効く検査で、PR ブランチの一時許可で公開する経路では `release.yml` が契約テストを実行しないため、その PR がこれらのファイルと契約テストを変更していないことは人の確認に依存します。
 - 許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
 - `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。dry-run の dispatch と cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
@@ -820,6 +820,8 @@ stale lock を P1 として検知するようになったため、**同時公開
      WT="$TMP/wt"
      git worktree add --detach "$WT" "$APPROVED_SHA"
      cd "$WT"
+     # Cargo は物理パスで親をたどるので、親階層の検査も物理パスで行う。
+     WT="$(pwd -P)"
      test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
      # 状態は変数へ代入して取得する（git status 自体の失敗を set -e で検出する）。
      st="$(git status --porcelain --ignored)"
