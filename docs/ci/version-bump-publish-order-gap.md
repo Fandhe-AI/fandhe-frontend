@@ -828,7 +828,7 @@ stale lock を P1 として検知するようになったため、**同時公開
 
    - CI の検証対象とローカルの `.crate` が一致すること。dry-run の run の package ジョブのログ（ジョブ ID を絞った `gh run view -R Fandhe-AI/fandhe-frontend --job "$PKG_JOB_ID" --log`。ジョブ名・行の形でも絞る）から `release-crate-sha256=` の値をちょうど 1 件、64 桁の小文字 16 進として読み、作業ツリーで `CARGO_TARGET_DIR="$TMP/target" cargo package -p "$CRATE" --locked --no-verify` を実行してできた `$TMP/target/package/$CRATE-$VERSION.crate` の sha256 と照合する。照合はトークンの入力の前に行い、不一致なら止まる。`CARGO_TARGET_DIR` を作業ツリーの外にするので、`git status --ignored` の再確認に影響せず、その再確認は照合の後にも行う。公開も同じ `CARGO_TARGET_DIR` で行う。所有者の stable が CI と違えばダイジェストが変わって止まる（fail-closed）。その場合は `rustup update stable` などで CI と同じ版にそろえてから、やり直す。
 
-   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。手順 4 のブロックは、設定ファイルより優先される環境変数で `http.ssl-verify` を `true` に、`credential-provider` と `global-credential-providers` を `cargo:token` に固定するため、この 3 つは設定ファイルにあっても上書きされる（codex round 21）。`http.proxy`・`http.cainfo`・`http.ssl-version`・`http.check-revoke` などは上書きしないので、設定ファイルにあれば確認する。所有者のシェル環境変数のうち、手順 4 のブロックが消すもの（`RUSTC_WRAPPER` などの wrapper・`RUSTUP_TOOLCHAIN`・`CARGO_HTTP_*`・`CARGO_REGISTRY_*`・`CARGO_REGISTRIES_*`・`CARGO_SOURCE_*`・CA とプロキシの指定）以外の `CARGO_*`・`RUSTUP_*` も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
+   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。手順 4 のブロックは、設定ファイルより優先される環境変数で `http.ssl-verify` を `true` に、`[registry] credential-provider`・`[registry] global-credential-providers`・crates.io 専用の `[registries.crates-io] credential-provider` を `cargo:token` に固定するため、この 4 つは設定ファイルにあっても上書きされる（codex round 21・22）。`http.proxy`・`http.cainfo`・`http.ssl-version`・`http.check-revoke` などは上書きしないので、設定ファイルにあれば確認する。所有者のシェル環境変数のうち、手順 4 のブロックが消すもの（`RUSTC_WRAPPER` などの wrapper・`RUSTUP_TOOLCHAIN`・`CARGO_HTTP_*`・`CARGO_REGISTRY_*`・`CARGO_REGISTRIES_*`・`CARGO_SOURCE_*`・CA とプロキシの指定）以外の `CARGO_*`・`RUSTUP_*` も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
 
    公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
    - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
@@ -876,6 +876,8 @@ stale lock を P1 として検知するようになったため、**同時公開
      export CARGO_HTTP_SSL_VERIFY=true
      export CARGO_REGISTRY_CREDENTIAL_PROVIDER=cargo:token
      export CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS=cargo:token
+     # crates.io 専用の [registries.crates-io] credential-provider も上書きする（codex round 22）。
+     export CARGO_REGISTRIES_CRATES_IO_CREDENTIAL_PROVIDER=cargo:token
      # TMP が空・未設定、またはディレクトリでなければここで止まる（mktemp の失敗対策）。
      : "${TMP:?}"
      test -d "$TMP"
@@ -1099,14 +1101,26 @@ stale lock を P1 として検知するようになったため、**同時公開
    # 公開後（失敗した場合も）は作業ツリーを片付ける。TMP は親シェルの変数なので
    # サブシェルの後でも使える。$TMP 直下の固定名 target を消し、作業ツリーの
    # 削除が成功したときだけ、空になった親ディレクトリを rmdir で消す。
-   rm -rf "${TMP:?}/target"
-   git worktree remove --force "${TMP:?}/wt" && rmdir "${TMP:?}"
+   # 片付けの失敗は公開の終了コードとは別に表示する（rc は上書きしない。codex round 22）。
+   # target の削除と作業ツリーの削除は、互いの成否にかかわらず両方試す。
+   cleanup_ok=1
+   rm -rf "${TMP:?}/target" || cleanup_ok=0
+   if git worktree remove --force "${TMP:?}/wt"; then
+     rmdir "${TMP:?}" || cleanup_ok=0
+   else
+     cleanup_ok=0
+   fi
+   if [ "$cleanup_ok" = 1 ]; then
+     echo "cleanup: ok"
+   else
+     echo "cleanup FAILED: remove $TMP manually (rm -rf \"$TMP\"; git worktree prune)" >&2
+   fi
    # 公開（または照合）の結果を表示し、呼び出し元へ返す。対話シェルを exit で閉じない。
    echo "publish exit status: $rc"
    ( exit "$rc" )
    ```
 
-   サブシェルの終了コードは `( ... ); rc=$?` で受ける。`( ... ) || rc=$?` と書くと、`||` の左辺では `set -e` が無効になり、サブシェル内の照合の失敗で止まらずトークンの入力まで進んでしまうため使わない。この形は、親シェルで `set -e` を有効にしていないことが前提である（対話シェルの既定は無効）。版の照合や `cargo publish` が失敗しても、後片付けの成功で終了コードが 0 に上書きされず、`publish exit status` が 0 以外になる。`publish exit status: 0` を確認してから手順 5 へ進む。
+   サブシェルの終了コードは `( ... ); rc=$?` で受ける。`( ... ) || rc=$?` と書くと、`||` の左辺では `set -e` が無効になり、サブシェル内の照合の失敗で止まらずトークンの入力まで進んでしまうため使わない。この形は、親シェルで `set -e` を有効にしていないことが前提である（対話シェルの既定は無効）。版の照合や `cargo publish` が失敗しても、後片付けの成功で終了コードが 0 に上書きされず、`publish exit status` が 0 以外になる。`publish exit status: 0` を確認してから手順 5 へ進む。片付けの成否は `publish exit status` とは別の行に出る。`cleanup FAILED` が出た場合は、公開の結果とは関係なく、表示されたパスの作業ツリーを `rm -rf` で消し、`git worktree prune` で Git の登録を消す（`git worktree list` に残っていないことを確かめる）。
 
    `cargo publish` の後の事後照合は、同じサブシェルの中で行う。sparse index にその版の `cksum` が現れるまで 20 秒間隔で最大 30 回待ち、`CI_SHA` と一致することを確かめる。不一致や時間切れなら止まり、`publish exit status` が 0 以外になる（後片付けは従来どおり行われる）。不一致の場合、公開はすでに済んでいて取り消せない。所有者は表示された `expected-crate-sha256=` と `published-index-cksum=` を比べ、不一致なら yank を判断する（確認方法は §10.2「この手順の限界」）。再試行ループ内の `curl` の失敗で止まらないよう `if BODY="$(curl ...)"; then` の形にし、最後の照合は単独の `test` で行う。
 
