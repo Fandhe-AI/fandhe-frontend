@@ -880,8 +880,8 @@ stale lock を P1 として検知するようになったため、**同時公開
      # （公開は取り消せないため、照合できない環境では公開を始めない）。
      command -v curl >/dev/null
      command -v jq >/dev/null
-     # 公開コマンドに実行時間の上限を設ける timeout（GNU coreutils）と、設定ガードが使う
-     # sha256sum も、トークンの入力より前に確かめる（codex round 17）。macOS の既定に
+     # 公開コマンドに実行時間の上限を設ける timeout（GNU coreutils）と、設定ガードと .crate の
+     # 照合が使う sha256sum も、トークンの入力より前に確かめる（codex round 17）。macOS の既定に
      # timeout は無いので、GNU coreutils を入れて timeout の名前で PATH に置く。
      command -v timeout >/dev/null
      command -v sha256sum >/dev/null
@@ -989,12 +989,8 @@ stale lock を P1 として検知するようになったため、**同時公開
      cargo package -p "$CRATE" --locked --no-verify
      CRATE_FILE="$CARGO_TARGET_DIR/package/$CRATE-$VERSION.crate"
      test -f "$CRATE_FILE"
-     # macOS には sha256sum がない場合があるので、shasum -a 256 へフォールバックする。
-     if command -v sha256sum >/dev/null 2>&1; then
-       LOCAL_SHA="$(sha256sum "$CRATE_FILE" | cut -d' ' -f1)"
-     else
-       LOCAL_SHA="$(shasum -a 256 "$CRATE_FILE" | cut -d' ' -f1)"
-     fi
+     # sha256sum は上で存在を確かめ済み（設定ガードも使うため必須）。
+     LOCAL_SHA="$(sha256sum -- "$CRATE_FILE" | cut -d' ' -f1)"
      # 不一致なら止まる（所有者の stable が CI と違う場合もここで止まる）。
      test "$LOCAL_SHA" = "$CI_SHA"
      # cargo package が作業ツリーへ何も書いていないことを、照合の後にも再確認する。
