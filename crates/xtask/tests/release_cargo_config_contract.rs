@@ -32,8 +32,8 @@
 //! 公開ジョブの検査は、作業ツリーの生バイトの sha256 を見る。`core.autocrlf=true` のチェックアウトでは
 //! 2 ファイルが CRLF になってダイジェストが変わるため、リポジトリ直下の `.gitattributes` で両パスに
 //! `text eol=lf` を指定する。生バイトの行を照合する `release.yml`（`\r` を拒否する）と共通スクリプトにも同じ指定をする。`.gitattributes` 自身も同じ指定で LF に固定する（生バイトを完全一致で
-//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 5 行と完全一致で固定し、git が実際に
-//! 5 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
+//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 10 行と完全一致で固定し、git が実際に
+//! 10 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
 //! `git check-attr`・`git ls-files --eol` で確かめる。git を起動できなければスキップせず失敗とする
 //! （bash を使う release 系の契約テストと同じ扱い）。
 //!
@@ -753,23 +753,38 @@ fn release_yml_has_no_pinned_digests() {
 /// 広げない（`.gitattributes` 自身を外すと、`core.autocrlf=true` のチェックアウトで本ファイルが CRLF になり
 /// `check_gitattributes` が失敗する。Cursor Bugbot の指摘）。後ろの行が前の行の属性を上書きできるため、
 /// 行の追加も含めて完全一致で固定する（このファイルを変えるときは本テストを同じ PR で見直す）。
-const EXPECTED_GITATTRIBUTES: &str = "/.cargo/config.toml text eol=lf\n/.gitattributes text eol=lf\n/.github/workflows/release.yml text eol=lf\n/rust-toolchain.toml text eol=lf\n/tools/ci/release-config-guard.sh text eol=lf\n";
+const EXPECTED_GITATTRIBUTES: &str = "/.cargo/config.toml text eol=lf
+/.gitattributes text eol=lf
+/.github/workflows/release.yml text eol=lf
+/rust-toolchain.toml text eol=lf
+/tools/ci/release-config-guard.sh text eol=lf
+/tools/ci/release-package-build.sh text eol=lf
+/tools/ci/release-package-digest.sh text eol=lf
+/tools/ci/release-publish.sh text eol=lf
+/tools/ci/release-rustup-setup.sh text eol=lf
+/tools/ci/release-verify.sh text eol=lf
+";
 
 /// 改行を LF に固定する対象（固定値の照合が生バイトの sha256 を見る 2 ファイルと、内容を生バイトで完全一致させる
 /// `.gitattributes`）。`git ls-files` はインデックスの並び（バイト順）で出力するため、その順に並べる。
-const LF_PINNED_PATHS: [&str; 5] = [
+const LF_PINNED_PATHS: [&str; 10] = [
     ".cargo/config.toml",
     ".gitattributes",
     ".github/workflows/release.yml",
     "rust-toolchain.toml",
     "tools/ci/release-config-guard.sh",
+    "tools/ci/release-package-build.sh",
+    "tools/ci/release-package-digest.sh",
+    "tools/ci/release-publish.sh",
+    "tools/ci/release-rustup-setup.sh",
+    "tools/ci/release-verify.sh",
 ];
 
 /// `.gitattributes` の内容が期待内容とバイト単位で一致すること。
 fn check_gitattributes(text: &str) -> Result<(), String> {
     if text != EXPECTED_GITATTRIBUTES {
         return Err(format!(
-            ".gitattributes が期待内容（5 ファイルへの `text eol=lf` の 5 行だけ、LF 改行）と一致しない: {text:?}"
+            ".gitattributes が期待内容（10 ファイルへの `text eol=lf` の 10 行だけ、LF 改行）と一致しない: {text:?}"
         ));
     }
     Ok(())
@@ -800,7 +815,7 @@ fn check_attr_output(out: &str) -> Result<(), String> {
         .collect();
     if out != want {
         return Err(format!(
-            "git check-attr が 5 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
+            "git check-attr が 10 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
         ));
     }
     Ok(())
@@ -824,7 +839,7 @@ fn check_ls_files_eol_output(out: &str) -> Result<(), String> {
     }
     if seen != LF_PINNED_PATHS {
         return Err(format!(
-            "git ls-files --eol の対象が 5 ファイルちょうどでない（追跡されていない等）: {seen:?}"
+            "git ls-files --eol の対象が 10 ファイルちょうどでない（追跡されていない等）: {seen:?}"
         ));
     }
     Ok(())
@@ -889,8 +904,17 @@ fn git_resolves_lf_for_digest_pinned_files() {
 #[test]
 fn mutation_git_eol_outputs_are_rejected_with_reason() {
     // git の出力の判定が空振りしないこと（属性が外れた・CRLF のチェックアウト・追跡外の各形を拒否する）。
-    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\n.gitattributes: text: set\n.gitattributes: eol: lf\n.github/workflows/release.yml: text: set\n.github/workflows/release.yml: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\ntools/ci/release-config-guard.sh: text: set\ntools/ci/release-config-guard.sh: eol: lf\n";
-    check_attr_output(attr_ok).unwrap_or_else(|e| panic!("{e}"));
+    let attr_ok: String = LF_PINNED_PATHS
+        .iter()
+        .map(|p| {
+            format!(
+                "{p}: text: set
+{p}: eol: lf
+"
+            )
+        })
+        .collect();
+    check_attr_output(&attr_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated) in [
         (
             "eol 未指定",
@@ -909,8 +933,16 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
             "{label}: {e}"
         );
     }
-    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \t.gitattributes\ni/lf    w/lf    attr/text eol=lf      \t.github/workflows/release.yml\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\ni/lf    w/lf    attr/text eol=lf      \ttools/ci/release-config-guard.sh\n";
-    check_ls_files_eol_output(ls_ok).unwrap_or_else(|e| panic!("{e}"));
+    let ls_ok: String = LF_PINNED_PATHS
+        .iter()
+        .map(|p| {
+            format!(
+                "i/lf    w/lf    attr/text eol=lf      	{p}
+"
+            )
+        })
+        .collect();
+    check_ls_files_eol_output(&ls_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated, reason) in [
         (
             "作業ツリーが CRLF",
@@ -930,7 +962,7 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
         (
             "片方が追跡外",
             ls_ok.lines().next().unwrap().to_string(),
-            "5 ファイルちょうどでない",
+            "10 ファイルちょうどでない",
         ),
     ] {
         let e = check_ls_files_eol_output(&mutated).expect_err(label);

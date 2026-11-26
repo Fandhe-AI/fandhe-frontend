@@ -163,6 +163,8 @@ jobs:
       RELEASE_CRATE: ${{ inputs.crate }}
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
+        # 本ステップは checkout より前に走り、tools/ci のスクリプトがまだ存在しないため、run を直書きのまま残す
+        # （4 ジョブとも同一。このほかの run は、固定の 1 行で tools/ci のスクリプトを呼ぶ）。
         # verify・publish と同じ検証を、ダイジェストを確定する本ジョブでも先頭で行う。
         # 承認されていないコミットから作ったダイジェストを後続へ渡さない。
         # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
@@ -208,13 +210,7 @@ jobs:
         # publish と同じく共通 action を使わず runner 標準の rustup を直接呼ぶ（イシュー #3925 の
         # 方式）。可変参照の action は GITHUB_PATH / GITHUB_ENV 経由で後続の cargo を差し替え、
         # ダイジェストを偽装できるため。rustup が無い runner では導入せず fail-closed で止める。
-        run: |
-          set -euo pipefail
-          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the package job."
-            exit 1
-          fi
-          rustup show
+        run: bash tools/ci/release-rustup-setup.sh
 
       - name: "package: パッケージのダイジェスト"
         # `--no-verify` のため展開・ビルドを行わず、build.rs も proc-macro も動かない。
@@ -226,21 +222,7 @@ jobs:
         id: digest
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-package-target
-        run: |
-          set -euo pipefail
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
-          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
-            echo "::error::expected exactly one packaged .crate file for the release crate."
-            exit 1
-          fi
-          crate_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
-          if [[ ! "${crate_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the computed package digest is not a 64-character lowercase hexadecimal value."
-            exit 1
-          fi
-          echo "crate_sha256=${crate_sha256}" >> "${GITHUB_OUTPUT}"
-          echo "release-crate-sha256=${crate_sha256}"
+        run: bash tools/ci/release-package-digest.sh emit
 
   build:
     name: "build: 照合済みパッケージの検証ビルド (${{ inputs.crate }})"
@@ -264,6 +246,8 @@ jobs:
       RELEASE_CRATE: ${{ inputs.crate }}
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
+        # 本ステップは checkout より前に走り、tools/ci のスクリプトがまだ存在しないため、run を直書きのまま残す
+        # （4 ジョブとも同一。このほかの run は、固定の 1 行で tools/ci のスクリプトを呼ぶ）。
         # package・verify・publish と同じ検証を、本ジョブでも先頭で行う。
         # 承認されていないコミットのビルドを、公開の前提となる成功として数えない。
         # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
@@ -309,13 +293,7 @@ jobs:
         # package・verify・publish と同じく共通 action を使わず runner 標準の rustup を直接呼ぶ
         # （イシュー #3925 の方式）。可変参照の action は GITHUB_PATH / GITHUB_ENV 経由で後続の
         # cargo を差し替え、照合を偽装できるため。rustup が無い runner では導入せず fail-closed で止める。
-        run: |
-          set -euo pipefail
-          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the build job."
-            exit 1
-          fi
-          rustup show
+        run: bash tools/ci/release-rustup-setup.sh
 
       - name: "build: パッケージのダイジェスト照合と展開"
         # 検証ビルドするバイト列を、package ジョブが確定したダイジェストに結び付ける
@@ -332,39 +310,7 @@ jobs:
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-package-target
-        run: |
-          set -euo pipefail
-          if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the package digest from the package job is missing or malformed."
-            exit 1
-          fi
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
-          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
-            echo "::error::expected exactly one packaged .crate file for the release crate."
-            exit 1
-          fi
-          actual_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
-          if [ "${actual_sha256}" != "${EXPECTED_CRATE_SHA256}" ]; then
-            echo "::error::package digest mismatch between the package job and the build job."
-            exit 1
-          fi
-          extract_dir="${RUNNER_TEMP}/fandhe-frontend-release-extract"
-          if [ -e "${extract_dir}" ] || [ -L "${extract_dir}" ]; then
-            echo "::error::the package extraction directory already exists."
-            exit 1
-          fi
-          mkdir -- "${extract_dir}"
-          tar -xzf "${crates[0]}" -C "${extract_dir}"
-          extracted=( "${extract_dir}/${RELEASE_CRATE}-"[0-9]* )
-          shopt -s nullglob dotglob
-          entries=( "${extract_dir}"/* )
-          shopt -u nullglob dotglob
-          if [ "${#extracted[@]}" -ne 1 ] || [ "${#entries[@]}" -ne 1 ] || [ "${entries[0]}" != "${extracted[0]}" ] || [ ! -d "${extracted[0]}" ] || [ -L "${extracted[0]}" ]; then
-            echo "::error::expected exactly one extracted package directory for the release crate."
-            exit 1
-          fi
-          chmod -R a-w "${extract_dir}"
+        run: bash tools/ci/release-package-digest.sh extract
 
       - name: "build: 展開したパッケージの検証ビルド"
         # 直前のステップが照合・展開したパッケージを、パッケージ単体としてビルドする
@@ -381,14 +327,7 @@ jobs:
         # 別の runner の verify ジョブが行うため、ここでの改変はそれらにも届かない。
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-build-target
-        run: |
-          set -euo pipefail
-          extracted=( "${RUNNER_TEMP}/fandhe-frontend-release-extract/${RELEASE_CRATE}-"[0-9]* )
-          if [ "${#extracted[@]}" -ne 1 ] || [ ! -d "${extracted[0]}" ] || [ -L "${extracted[0]}" ] || [ ! -f "${extracted[0]}/Cargo.toml" ]; then
-            echo "::error::expected exactly one extracted package directory for the release crate."
-            exit 1
-          fi
-          cargo build --locked --manifest-path "${extracted[0]}/Cargo.toml"
+        run: bash tools/ci/release-package-build.sh
 
   verify:
     name: "verify: guards + cargo publish --dry-run (${{ inputs.crate }})"
@@ -442,6 +381,8 @@ jobs:
       # 残置しない）。
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
+        # 本ステップは checkout より前に走り、tools/ci のスクリプトがまだ存在しないため、run を直書きのまま残す
+        # （4 ジョブとも同一。このほかの run は、固定の 1 行で tools/ci のスクリプトを呼ぶ）。
         # dispatch はブランチ先端を解決するため、承認後にブランチが進むと未承認コミットが
         # 公開され得る（公開は取り消せない）。トークンや checkout より前、最初に検証する。
         # イシュー #3922 作業 4。
@@ -493,13 +434,7 @@ jobs:
         # verify へ広げる。契約テストは workflow_release_expected_sha_contract.rs）。
         # rust-toolchain.toml を単一真実源として rustup show で同期する。
         # rustup が無い runner では rustup 自体を導入せず fail-closed で止める。
-        run: |
-          set -euo pipefail
-          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the verify job."
-            exit 1
-          fi
-          rustup show
+        run: bash tools/ci/release-rustup-setup.sh
 
       - name: "guard: 入力バージョン形式の検証"
         # `X.Y.Z` に任意の `-`・`+` 部を付けた単一行の形式（厳密な SemVer ではなく
@@ -511,14 +446,7 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          export LC_ALL=C
-          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
-          if [[ ! "${RELEASE_VERSION}" =~ ${semver_re} ]]; then
-            echo "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1)."
-            exit 1
-          fi
+        run: bash tools/ci/release-verify.sh version-format
 
       - name: "guard: Cargo.toml バージョン一致の検証"
         # cargo pkgid の出力（例: path+file:///.../fandhe-frontend-cli#0.1.1）から
@@ -526,22 +454,14 @@ jobs:
         # Cargo.toml のバージョンと乖離した状態での公開誤操作を防ぐ fail-closed ガード。
         # 照合に使う版の値は直前の形式検証を通過した単一行の semver のため、
         # ワークフローコマンド行へ展開しても行注入にならない（イシュー #3926）。
-        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
+        # 処理の本体は tools/ci のスクリプトにあり、run は固定の 1 行（式を展開しない。契約テストで固定）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。`runner` コンテキストはステップレベル env でのみ
           # 参照可能なため、cargo を呼ぶ本ステップで個別指定する。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        run: |
-          set -euo pipefail
-          PKGID="$(cargo pkgid -p "${RELEASE_CRATE}" --locked)"
-          CARGO_VERSION="${PKGID##*#}"
-          CARGO_VERSION="${CARGO_VERSION##*@}"
-          if [ "${CARGO_VERSION}" != "${RELEASE_VERSION}" ]; then
-            echo "::error::version mismatch: Cargo.toml has '${CARGO_VERSION}' but input version is '${RELEASE_VERSION}'. Update Cargo.toml's version or correct the workflow input."
-            exit 1
-          fi
+        run: bash tools/ci/release-verify.sh cargo-version
 
       - name: "guard: crates.io 既公開バージョンの検証"
         # sparse index を直接取得し、入力バージョンが既に公開済みでないか確認する。
@@ -570,71 +490,22 @@ jobs:
         # grep の終了コードは 0=一致、1=不一致、2 以上=読込不能等のエラー（イシュー #3955）。
         # `if grep` では 2 以上も不一致と同じ扱いで「未公開」として先へ進むため、終了コードを
         # 変数に取って分岐する。`|| GREP_EXIT=$?` は set -e を切り替えずに非 0 を受ける形。
-        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
+        # 処理の本体は tools/ci のスクリプトにあり、run は固定の 1 行（式を展開しない。契約テストで固定）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. Install curl or use a runner image with curl preinstalled."
-            exit 1
-          fi
-          CRATE="${RELEASE_CRATE}"
-          LEN=${#CRATE}
-          if [ "${LEN}" -le 2 ]; then
-            INDEX_PATH="${LEN}/${CRATE}"
-          elif [ "${LEN}" -eq 3 ]; then
-            INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
-          else
-            INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
-          fi
-          URL="https://index.crates.io/${INDEX_PATH}"
-          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-index-body.XXXXXX.json")"
-          trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          set +e
-          HTTP_STATUS="$(curl -sS -o "${INDEX_BODY_FILE}" -w '%{http_code}' "${URL}")"
-          CURL_EXIT=$?
-          set -e
-          if [ "${CURL_EXIT}" -ne 0 ]; then
-            echo "::error::failed to reach crates.io sparse index (${URL}, curl exit=${CURL_EXIT}). Check network reachability to crates.io."
-            exit 1
-          fi
-          if [ "${HTTP_STATUS}" = "404" ]; then
-            echo "crate '${RELEASE_CRATE}' is not yet published on crates.io; continuing."
-          elif [ "${HTTP_STATUS}" -ge 200 ] 2>/dev/null && [ "${HTTP_STATUS}" -lt 300 ] 2>/dev/null; then
-            GREP_EXIT=0
-            grep -qF -- "\"vers\":\"${RELEASE_VERSION}\"" "${INDEX_BODY_FILE}" || GREP_EXIT=$?
-            if [ "${GREP_EXIT}" -eq 0 ]; then
-              echo "::error::version already published: ${RELEASE_CRATE} ${RELEASE_VERSION} already exists on crates.io."
-              exit 1
-            elif [ "${GREP_EXIT}" -ne 1 ]; then
-              echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
-              exit 1
-            fi
-            echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."
-          else
-            echo "::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS})."
-            exit 1
-          fi
+        run: bash tools/ci/release-verify.sh published
 
       - name: "verify: cargo package --list"
         # 公開に含まれるファイル一覧を Step Summary に記録し、監査ログとして残す
         # （#513 の embedded-examples/ 同梱ファイル確認に相当する可視化）。
         # 見出しへ出す版の値は形式検証済みの単一行 semver（イシュー #3926）。
-        # run 本文の中には `#` 行を置かない（式の展開がコメントでも起きるため、契約テストで禁止）。
+        # 処理の本体は tools/ci のスクリプトにあり、run は固定の 1 行（式を展開しない。契約テストで固定）。
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        run: |
-          set -euo pipefail
-          {
-            echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}"
-            echo '```'
-            cargo package --list -p "${RELEASE_CRATE}" --locked
-            echo '```'
-          } >> "${GITHUB_STEP_SUMMARY}"
+        run: bash tools/ci/release-verify.sh list
 
       - name: "verify: cargo publish --dry-run"
         # トークン不要。パッケージ検証ビルドまでを実施し、実公開前に
@@ -648,9 +519,7 @@ jobs:
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        run: |
-          set -euo pipefail
-          cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
+        run: bash tools/ci/release-verify.sh dry-run
 
   publish:
     name: "publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）"
@@ -707,6 +576,8 @@ jobs:
       # 個別指定する。
     steps:
       - name: "guard: 承認 SHA（expected_sha）の検証"
+        # 本ステップは checkout より前に走り、tools/ci のスクリプトがまだ存在しないため、run を直書きのまま残す
+        # （4 ジョブとも同一。このほかの run は、固定の 1 行で tools/ci のスクリプトを呼ぶ）。
         # verify ジョブと同じ検証を publish ジョブでも再実行する（多層防御）。
         # トークンを扱うどのステップ（認証 action・トークン参照）よりも前、先頭に置く。
         # 入力は env 経由でのみ受け取り、エラーメッセージは固定文にする
@@ -763,13 +634,7 @@ jobs:
         # 上限（codex round 12 の P1）: ツールチェーンの取得が長引いても、認証・公開より前に失敗して止まる
         # （公開しない）。値はジョブの時間の予算の一部（内訳はジョブの timeout-minutes のコメント）。
         timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the publish job."
-            exit 1
-          fi
-          rustup show
+        run: bash tools/ci/release-rustup-setup.sh
 
       - name: "guard: パッケージのダイジェスト照合"
         # 検証した成果物と、このジョブが公開する成果物の結び付け（イシュー #3943）。
@@ -801,35 +666,7 @@ jobs:
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        run: |
-          set -euo pipefail
-          if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. It is required to check the published package digest, so the publish is not started."
-            exit 1
-          fi
-          if ! command -v jq >/dev/null 2>&1; then
-            echo "::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started."
-            exit 1
-          fi
-          if ! command -v timeout >/dev/null 2>&1; then
-            echo "::error::environment error: timeout is not available on this runner. It is required to bound the time of the publish command, so the publish is not started."
-            exit 1
-          fi
-          if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the package digest from the package job is missing or malformed."
-            exit 1
-          fi
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
-          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
-            echo "::error::expected exactly one packaged .crate file for the release crate."
-            exit 1
-          fi
-          actual_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
-          if [ "${actual_sha256}" != "${EXPECTED_CRATE_SHA256}" ]; then
-            echo "::error::package digest mismatch between the package job and this job: expected ${EXPECTED_CRATE_SHA256}, actual ${actual_sha256}. The toolchain or Cargo may differ between the jobs."
-            exit 1
-          fi
+        run: bash tools/ci/release-package-digest.sh check
 
       - name: "auth: crates.io Trusted Publishing"
         # OIDC で crates.io から短期トークンを取得する（長期トークンは持たない）。
@@ -893,78 +730,4 @@ jobs:
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        run: |
-          set -euo pipefail
-          if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::environment error: curl is not available on this runner. The published package digest cannot be checked, so the publish is not started."
-            exit 1
-          fi
-          if ! command -v jq >/dev/null 2>&1; then
-            echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started."
-            exit 1
-          fi
-          if ! command -v timeout >/dev/null 2>&1; then
-            echo "::error::environment error: timeout is not available on this runner. The publish command cannot be bounded in time, so the publish is not started."
-            exit 1
-          fi
-          if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the package digest from the package job is missing or malformed."
-            exit 1
-          fi
-          CRATE="${RELEASE_CRATE}"
-          LEN=${#CRATE}
-          if [ "${LEN}" -le 2 ]; then
-            INDEX_PATH="${LEN}/${CRATE}"
-          elif [ "${LEN}" -eq 3 ]; then
-            INDEX_PATH="3/${CRATE:0:1}/${CRATE}"
-          else
-            INDEX_PATH="${CRATE:0:2}/${CRATE:2:2}/${CRATE}"
-          fi
-          URL="https://index.crates.io/${INDEX_PATH}"
-          INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:?}/release-published-index.XXXXXX.json")"
-          trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          if timeout --kill-after=30s 600s cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
-            publish_rc=0
-          else
-            publish_rc=$?
-          fi
-          unset CARGO_REGISTRY_TOKEN
-          published_cksum=""
-          attempt=1
-          while [ "${attempt}" -le 15 ]; do
-            if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -o "${INDEX_BODY_FILE}" "${URL}"; then
-              if ! published_cksum="$(jq -r --arg v "${RELEASE_VERSION}" 'select(.vers == $v) | .cksum' "${INDEX_BODY_FILE}")"; then
-                published_cksum=""
-              fi
-              if [ -n "${published_cksum}" ]; then
-                break
-              fi
-            fi
-            if [ "${attempt}" -lt 15 ]; then
-              sleep 20 || true
-            fi
-            attempt=$((attempt + 1))
-          done
-          if [ -z "${published_cksum}" ]; then
-            if [ "${publish_rc}" -ne 0 ]; then
-              echo "::error::cargo publish failed, and the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed: the upload may or may not have been accepted. The crate owner must check crates.io and the sparse index before publishing this version again or yanking it."
-            else
-              echo "::error::cargo publish exited with status 0, but the published version did not appear in the crates.io sparse index within the retry limit. The publish result is unconfirmed. The crate owner must check crates.io and the sparse index and decide whether to yank this version."
-            fi
-            exit 1
-          fi
-          if [[ ! "${published_cksum}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the crates.io sparse index does not have exactly one 64-character lowercase hexadecimal cksum for this version. The publish cannot be undone; the crate owner must decide whether to yank this version."
-            exit 1
-          fi
-          if [ "${published_cksum}" != "${EXPECTED_CRATE_SHA256}" ]; then
-            echo "expected-crate-sha256=${EXPECTED_CRATE_SHA256}"
-            echo "published-index-cksum=${published_cksum}"
-            echo "::error::published package digest mismatch: the crates.io index cksum for this version differs from the package job digest. The publish cannot be undone; the crate owner must decide whether to yank this version."
-            exit 1
-          fi
-          echo "release-published-cksum=${published_cksum}"
-          if [ "${publish_rc}" -ne 0 ]; then
-            echo "::error::cargo publish failed, but the crates.io sparse index has this version with the verified cksum. The package is published as verified; do not publish this version again, and check the cargo publish log for the cause."
-            exit 1
-          fi
+        run: bash tools/ci/release-publish.sh

@@ -64,6 +64,16 @@
 //! Err にする。限界: 判定は行ベースで、YAML 仕様に反する字下げの複数行引用符スカラー等の内部に
 //! 見出し行そのもの（`  later:`）を偽装する書き方は検知の対象外（詳細は `job_range`）。
 //!
+//! スクリプト展開（イシュー #3943）: release.yml の `run:` は、承認 SHA の検証ステップ（checkout より前に走るため
+//! 直書きのまま）を除いて `bash tools/ci/<name>.sh [固定の引数]` の固定の 1 行で、処理の本体は `tools/ci/` の
+//! スクリプトにある（独自ロジックを YAML に書かない規約、`.claude/rules/ci.md`）。本ファイルの既存の検査（ステップ全文・
+//! cargo の行・トークン・時間の予算・変異テスト）は、実ファイルのスクリプトを `run: |` の本文へ戻した展開済みの
+//! release.yml（`read_release_workflow`、定義は `support/release_scripts.rs`）に対して行い、生の release.yml
+//! （`read_raw_release_workflow`）には「`run:` の固定 1 行化」「スクリプトの形・使用の 1 対 1」「ビルドコードを実行する
+//! ステップより後に tools/ci のスクリプトを呼ぶステップが無い（信頼の不変条件）」「git のモード・シンボリックリンク・
+//! ルート確認」を検査する。スクリプトの実ファイルそのものの実行は、publish（全ケース）・パッケージのダイジェスト
+//! （偽 cargo）・入力バージョンの形式検証の各テストが行う。
+//!
 //! 「ガードの中身を消しても通る」形骸化を防ぐため、実ファイルへ変異を加えた文字列を
 //! 同じ検査関数へ渡し、FAIL することを `mutation_*` テストで確認する。
 //!
@@ -71,6 +81,9 @@
 //! `workflow_shared_target_contract.rs` と同じく行ベースの文字列一致に留める。
 
 use std::path::{Path, PathBuf};
+
+#[path = "support/release_scripts.rs"]
+mod release_scripts;
 
 const GUARD_STEP_NAME: &str = "guard: 承認 SHA（expected_sha）の検証";
 
@@ -98,14 +111,16 @@ fn handles_token(text: &str) -> bool {
         || squeezed.contains(AUTH_TOKEN_OUTPUT)
 }
 
+/// スクリプト展開済みの release.yml（実ファイルの `run: bash tools/ci/...` を、`tools/ci/` の実ファイルから
+/// `run: |` の本文へ展開したもの。展開の定義は `support/release_scripts.rs`）。ステップ全文の固定・cargo の行・
+/// トークンの扱い・時間の予算などの既存の検査は、この展開済みの本文に対して行う。
 fn read_release_workflow() -> String {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("crates/xtask/ から 2 段上でワークスペースルートに到達する")
-        .to_path_buf();
-    std::fs::read_to_string(root.join(".github/workflows/release.yml"))
-        .expect(".github/workflows/release.yml の読み込みに失敗した")
+    release_scripts::read_expanded_workflow()
+}
+
+/// 生の release.yml（展開しない。`run:` が固定の 1 行であることの検査に使う）。
+fn read_raw_release_workflow() -> String {
+    release_scripts::read_raw_workflow()
 }
 
 /// 行頭の空白の桁数（YAML の字下げ。タブは数えない）。
@@ -1644,7 +1659,7 @@ const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo \"::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the publish job.\"
+            echo \"::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the release jobs.\"
             exit 1
           fi
           rustup show
@@ -1664,6 +1679,31 @@ const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダ�
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
+          package_crate() {
+            cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify
+            crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"[0-9]*.crate )
+            if [ \"${#crates[@]}\" -ne 1 ] || [ ! -f \"${crates[0]}\" ]; then
+              echo \"::error::expected exactly one packaged .crate file for the release crate.\"
+              exit 1
+            fi
+            crate_sha256=\"$(sha256sum -- \"${crates[0]}\" | cut -d ' ' -f 1)\"
+            if [[ ! \"${crate_sha256}\" =~ ^[0-9a-f]{64}$ ]]; then
+              echo \"::error::the computed package digest is not a 64-character lowercase hexadecimal value.\"
+              exit 1
+            fi
+          }
+          require_expected_digest() {
+            if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then
+              echo \"::error::the package digest from the package job is missing or malformed.\"
+              exit 1
+            fi
+          }
+          compare_digest() {
+            if [ \"${crate_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then
+              echo \"::error::package digest mismatch: expected ${EXPECTED_CRATE_SHA256}, actual ${crate_sha256}. The toolchain or Cargo may differ between the jobs.\"
+              exit 1
+            fi
+          }
           if ! command -v curl >/dev/null 2>&1; then
             echo \"::error::environment error: curl is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
             exit 1
@@ -1676,21 +1716,9 @@ const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダ�
             echo \"::error::environment error: timeout is not available on this runner. It is required to bound the time of the publish command, so the publish is not started.\"
             exit 1
           fi
-          if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then
-            echo \"::error::the package digest from the package job is missing or malformed.\"
-            exit 1
-          fi
-          cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify
-          crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"[0-9]*.crate )
-          if [ \"${#crates[@]}\" -ne 1 ] || [ ! -f \"${crates[0]}\" ]; then
-            echo \"::error::expected exactly one packaged .crate file for the release crate.\"
-            exit 1
-          fi
-          actual_sha256=\"$(sha256sum -- \"${crates[0]}\" | cut -d ' ' -f 1)\"
-          if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then
-            echo \"::error::package digest mismatch between the package job and this job: expected ${EXPECTED_CRATE_SHA256}, actual ${actual_sha256}. The toolchain or Cargo may differ between the jobs.\"
-            exit 1
-          fi
+          require_expected_digest
+          package_crate
+          compare_digest
 ";
 
 /// 認証ステップ本体の固定内容。キーは `name`・`timeout-minutes`・`id`・`uses` だけ（`with` / `env` / `if` 等を
@@ -2184,7 +2212,7 @@ fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> 
         if ats.len() != tools.len() {
             continue;
         }
-        if let Some(c) = lines.iter().position(|l| mentions_cargo(l)) {
+        if let Some(c) = first_executed_cargo_line(&script) {
             if ats.iter().any(|&a| a > c) {
                 return Err(format!(
                     "publish の {} 番目のステップで、curl・jq・timeout の存在確認が cargo の起動より後にある",
@@ -2202,6 +2230,43 @@ fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> 
         );
     }
     Ok(())
+}
+
+/// スクリプト本文（展開済み。字下げ 0 の `name() {` から `}` までが関数定義）のうち、cargo が起動される最初の行
+/// （trim 後の行の並びでの添字）。関数定義の中の行は定義であって実行ではないため数えず、cargo の語を含む関数の
+/// 呼び出し行を、cargo の起動とみなす（`tools/ci` のスクリプトの共有関数を展開した形に対応する）。
+fn first_executed_cargo_line(script: &str) -> Option<usize> {
+    let lines: Vec<&str> = script.lines().collect();
+    let is_def = |l: &str| l.ends_with("() {") && !l.starts_with(' ');
+    let mut cargo_fns: Vec<String> = Vec::new();
+    let mut cur: Option<String> = None;
+    for l in &lines {
+        if is_def(l) {
+            cur = Some(l.trim_end_matches("() {").to_string());
+        } else if *l == "}" {
+            cur = None;
+        } else if let Some(name) = &cur {
+            if mentions_cargo(l) {
+                cargo_fns.push(name.clone());
+            }
+        }
+    }
+    let mut in_def = false;
+    for (i, l) in lines.iter().enumerate() {
+        if is_def(l) {
+            in_def = true;
+        } else if *l == "}" {
+            in_def = false;
+        } else if !in_def {
+            let calls = l
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|w| cargo_fns.iter().any(|f| f == w));
+            if mentions_cargo(l) || calls {
+                return Some(i);
+            }
+        }
+    }
+    None
 }
 
 /// 指定名のステップの添字を返す（コメント除去後・ステップ名の完全一致）。
@@ -2645,11 +2710,14 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         &ex_script,
         &[
             "set -euo pipefail",
-            "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
             "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
             "crates=( \"${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-\"[0-9]*.crate )",
-            "actual_sha256=\"$(sha256sum -- \"${crates[0]}\" | cut -d ' ' -f 1)\"",
-            "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+            "crate_sha256=\"$(sha256sum -- \"${crates[0]}\" | cut -d ' ' -f 1)\"",
+            "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
+            "if [ \"${crate_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+            "require_expected_digest",
+            "package_crate",
+            "compare_digest",
             "extract_dir=\"${RUNNER_TEMP}/fandhe-frontend-release-extract\"",
             "if [ -e \"${extract_dir}\" ] || [ -L \"${extract_dir}\" ]; then",
             "mkdir -- \"${extract_dir}\"",
@@ -2682,8 +2750,13 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
             "build の照合・展開ステップの `exit 1` が {exits} 個（5 個以上必要）"
         ));
     }
+    // ::error:: 行へ展開してよい変数は、形式確認（64 桁の小文字 16 進）を通過した 2 つのダイジェストだけ
+    // （`compare_digest` は形式確認の後にだけ呼ばれ、不一致時に両方の値を表示する）。
     for line in ex_script.lines().filter(|l| l.contains("::error::")) {
-        if line.contains("${") {
+        let rest = line
+            .replace("${EXPECTED_CRATE_SHA256}", "")
+            .replace("${crate_sha256}", "");
+        if rest.contains("${") {
             return Err("build の照合・展開ステップの ::error:: 行に変数展開がある".into());
         }
     }
@@ -2768,7 +2841,7 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         "^[0-9a-f]{64}$",
         "cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify",
         "sha256sum",
-        "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+        "if [ \"${crate_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
     ] {
         if !p_script.contains(required) {
             return Err(format!(
@@ -2777,11 +2850,11 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
         }
     }
     // 失敗経路: curl・jq の欠落（codex round 9 の P1）・timeout の欠落（codex round 12 の P1）・期待値の形式不正・
-    // .crate の件数不正・不一致の 6 つ以上。
+    // .crate の件数不正・ダイジェストの形式不正（共有関数 `package_crate` の 2 つ）・不一致の 7 つ以上。
     let exits = p_script.matches("exit 1").count();
-    if exits < 6 {
+    if exits < 7 {
         return Err(format!(
-            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（6 個以上必要）"
+            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（7 個以上必要）"
         ));
     }
     Ok(())
@@ -3313,7 +3386,7 @@ const PACKAGE_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the package job."
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the release jobs."
             exit 1
           fi
           rustup show
@@ -3327,17 +3400,20 @@ const PACKAGE_DIGEST_STEP: &str = r###"      - name: "package: パッケージ�
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-package-target
         run: |
           set -euo pipefail
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
-          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
-            echo "::error::expected exactly one packaged .crate file for the release crate."
-            exit 1
-          fi
-          crate_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
-          if [[ ! "${crate_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the computed package digest is not a 64-character lowercase hexadecimal value."
-            exit 1
-          fi
+          package_crate() {
+            cargo package -p "${RELEASE_CRATE}" --locked --no-verify
+            crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
+            if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
+              echo "::error::expected exactly one packaged .crate file for the release crate."
+              exit 1
+            fi
+            crate_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
+            if [[ ! "${crate_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::the computed package digest is not a 64-character lowercase hexadecimal value."
+              exit 1
+            fi
+          }
+          package_crate
           echo "crate_sha256=${crate_sha256}" >> "${GITHUB_OUTPUT}"
           echo "release-crate-sha256=${crate_sha256}"
 "###;
@@ -3488,7 +3564,7 @@ const VERIFY_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the verify job."
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the release jobs."
             exit 1
           fi
           rustup show
@@ -3607,21 +3683,34 @@ const BUILD_EXTRACT_STEP: &str = r###"      - name: "build: パッケージの�
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-verify-package-target
         run: |
           set -euo pipefail
-          if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::the package digest from the package job is missing or malformed."
-            exit 1
-          fi
-          cargo package -p "${RELEASE_CRATE}" --locked --no-verify
-          crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
-          if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
-            echo "::error::expected exactly one packaged .crate file for the release crate."
-            exit 1
-          fi
-          actual_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
-          if [ "${actual_sha256}" != "${EXPECTED_CRATE_SHA256}" ]; then
-            echo "::error::package digest mismatch between the package job and the build job."
-            exit 1
-          fi
+          package_crate() {
+            cargo package -p "${RELEASE_CRATE}" --locked --no-verify
+            crates=( "${CARGO_TARGET_DIR}/package/${RELEASE_CRATE}-"[0-9]*.crate )
+            if [ "${#crates[@]}" -ne 1 ] || [ ! -f "${crates[0]}" ]; then
+              echo "::error::expected exactly one packaged .crate file for the release crate."
+              exit 1
+            fi
+            crate_sha256="$(sha256sum -- "${crates[0]}" | cut -d ' ' -f 1)"
+            if [[ ! "${crate_sha256}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::the computed package digest is not a 64-character lowercase hexadecimal value."
+              exit 1
+            fi
+          }
+          require_expected_digest() {
+            if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::the package digest from the package job is missing or malformed."
+              exit 1
+            fi
+          }
+          compare_digest() {
+            if [ "${crate_sha256}" != "${EXPECTED_CRATE_SHA256}" ]; then
+              echo "::error::package digest mismatch: expected ${EXPECTED_CRATE_SHA256}, actual ${crate_sha256}. The toolchain or Cargo may differ between the jobs."
+              exit 1
+            fi
+          }
+          require_expected_digest
+          package_crate
+          compare_digest
           extract_dir="${RUNNER_TEMP}/fandhe-frontend-release-extract"
           if [ -e "${extract_dir}" ] || [ -L "${extract_dir}" ]; then
             echo "::error::the package extraction directory already exists."
@@ -3699,7 +3788,7 @@ const BUILD_SETUP_STEP: &str = r###"      - name: Setup Rust toolchain
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
-            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the build job."
+            echo "::error::environment error: rustup is not available on this runner (not installed or broken). Network installation is intentionally not performed in the release jobs."
             exit 1
           fi
           rustup show
@@ -7158,14 +7247,14 @@ fn mutation_moving_publish_digest_step_after_auth_is_rejected() {
 #[test]
 fn mutation_removing_digest_comparison_is_rejected() {
     // 理由: 比較を無効化すると、不一致でも展開・検証ビルド（build）や公開（publish）へ進む。
-    let from = "if [ \"${actual_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then";
+    let from = "if [ \"${crate_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then";
     let src = read_release_workflow();
     assert_eq!(src.matches(from).count(), 2, "build と publish に 1 件ずつ");
     for job in ["build", "publish"] {
         for to in [
             "if false; then",
-            "if [ \"${actual_sha256}\" = \"${EXPECTED_CRATE_SHA256}\" ]; then",
-            "if [ \"${actual_sha256}\" != \"${actual_sha256}\" ]; then",
+            "if [ \"${crate_sha256}\" = \"${EXPECTED_CRATE_SHA256}\" ]; then",
+            "if [ \"${crate_sha256}\" != \"${crate_sha256}\" ]; then",
         ] {
             let mutated = replace_in_job(&src, job, from, to);
             assert_rejected_text(&mutated, &format!("{job} の比較の変異 `{to}`"));
@@ -8359,6 +8448,7 @@ fn config_guard_script_is_pinned_regular_file_in_real_repo() {
     assert!(status.success(), "bash -n が失敗した");
 }
 
+#[cfg(unix)]
 #[test]
 fn config_guard_script_runs_successfully_at_repo_root_and_fails_elsewhere() {
     // 実行する形の確認: リポジトリルートでは成功し、ルート以外（空ディレクトリ）では固定文で止まる（fail-closed）。
@@ -8380,18 +8470,16 @@ fn config_guard_script_runs_successfully_at_repo_root_and_fails_elsewhere() {
         "ルートで失敗: {}",
         String::from_utf8_lossy(&ok.stdout)
     );
-    let empty = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("config-guard-not-root-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&empty);
-    std::fs::create_dir_all(&empty).expect("一時ディレクトリ");
+    // 一時ディレクトリは `tool_dir_fixture`（一意な名前・`create_dir`・drop で削除）で作る。
+    // アサートが失敗して unwind しても Drop ガードが片付ける。
+    let empty = tool_dir_fixture(&[]);
     let ng = std::process::Command::new("bash")
         .arg(&script)
-        .current_dir(&empty)
+        .current_dir(&empty.0)
         .env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .output()
         .expect("bash を起動できない");
-    let _ = std::fs::remove_dir_all(&empty);
     assert!(!ng.status.success());
     assert!(
         String::from_utf8_lossy(&ng.stdout).contains("run this script from the repository root"),
@@ -8521,13 +8609,14 @@ fn mutation_config_guard_script_git_mode_and_symlink_are_rejected_with_reason() 
     }
     #[cfg(unix)]
     {
-        let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("config-guard-symlink-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        // 一時ディレクトリは `tool_dir_fixture`（一意な名前・`create_dir`・drop で削除）で作り、
+        // ファイルは `write_new`（`create_new`。既存なら消さずに失敗する）で書く。
+        let fixture = tool_dir_fixture(&[]);
+        let base = fixture.0.clone();
         std::fs::create_dir_all(base.join("real/ci")).expect("一時ディレクトリ");
         std::fs::create_dir_all(base.join("plain/tools/ci")).expect("一時ディレクトリ");
-        std::fs::write(base.join("real/ci/x.sh"), "").unwrap();
-        std::fs::write(base.join("plain/tools/ci/release-config-guard.sh"), "").unwrap();
+        write_new(&base.join("real/ci/x.sh"), b"");
+        write_new(&base.join("plain/tools/ci/release-config-guard.sh"), b"");
         // 通常の配置は通る。
         check_no_symlink_components(&base.join("plain"), CONFIG_GUARD_SCRIPT_PATH).unwrap();
         // ファイル・tools/ci・tools のそれぞれをリンクにすると拒否する。
@@ -8555,7 +8644,6 @@ fn mutation_config_guard_script_git_mode_and_symlink_are_rejected_with_reason() 
         let e = check_no_symlink_components(&base.join("t"), CONFIG_GUARD_SCRIPT_PATH)
             .expect_err("tools のリンク");
         assert!(e.contains("`tools` がシンボリックリンク"), "{e}");
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -8769,7 +8857,7 @@ fn mutation_weakening_publish_tool_precheck_is_rejected_with_reason() {
         assert_rejected_text(&mutated, label);
     }
     // 確認の 2 ブロックを `cargo package` の行の後ろへ移す。
-    let cargo_line = "          cargo package -p \"${RELEASE_CRATE}\" --locked --no-verify\n";
+    let cargo_line = "          package_crate\n";
     let both = format!("{PUBLISH_CURL_PRECHECK_BLOCK}{PUBLISH_JQ_PRECHECK_BLOCK}");
     let step =
         src[a..b]
@@ -8793,16 +8881,16 @@ fn mutation_removing_publish_digest_exit_is_rejected_by_exit_count() {
     // `exit 1` の下限（5 個）が拒否する（curl・jq の確認を足したことで下限が空洞化しないようにする）。
     let src = read_release_workflow();
     let (a, b) = step_range_in_job(&src, "publish", PUBLISH_DIGEST_NAME_LINE);
-    let from = "            echo \"::error::the package digest from the package job is missing or malformed.\"\n            exit 1\n";
+    let from = "              echo \"::error::the package digest from the package job is missing or malformed.\"\n              exit 1\n";
     let at = a + src[a..b]
         .find(from)
         .expect("照合ステップの形式確認ブロック");
-    let to = "            echo \"::error::the package digest from the package job is missing or malformed.\"\n";
+    let to = "              echo \"::error::the package digest from the package job is missing or malformed.\"\n";
     let mutated = format!("{}{to}{}", &src[..at], &src[at + from.len()..]);
     assert_check_rejects(
         check_digest_binding,
         &mutated,
-        "publish のダイジェスト照合ステップの `exit 1` が 5 個（6 個以上必要）",
+        "publish のダイジェスト照合ステップの `exit 1` が 6 個（7 個以上必要）",
         "形式確認の exit 1 の削除",
     );
     assert_rejected_text(&mutated, "照合ステップの形式確認の exit 1 の削除");
@@ -8897,8 +8985,9 @@ fn publish_tool_precheck_stops_when_curl_or_jq_is_missing_by_execution() {
     // （timeout は codex round 12 の P1。上限なしで公開へ進まない）。
     let script = guard_script(PUBLISH_DIGEST_STEP).expect("run 本文");
     let cut = script
-        .find("if [[ ! \"${EXPECTED_CRATE_SHA256}\"")
-        .expect("期待値の形式確認");
+        .find("\nrequire_expected_digest\n")
+        .expect("期待値の形式確認の呼び出し")
+        + 1;
     let prefix = format!("{}echo PRECHECK_PASSED\n", &script[..cut]);
     let bash = bash_path();
     for (tools, want_ok, want_msg) in [
@@ -8991,6 +9080,19 @@ fn host_tool(tool: &str) -> std::path::PathBuf {
         .map(|d| d.join(tool))
         .find(|p| p.is_file())
         .unwrap_or_else(|| panic!("{tool} が見つからない（スキップせず失敗とする）"))
+}
+
+/// ファイルを `create_new` で書く（既存なら消さずに失敗する。一時フィクスチャの規約は Drop ガード + `create_new`）。
+#[cfg(unix)]
+fn write_new(path: &std::path::Path, body: &[u8]) {
+    use std::io::Write as _;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .unwrap_or_else(|e| panic!("{} を作れない: {e}", path.display()));
+    f.write_all(body)
+        .unwrap_or_else(|e| panic!("{} へ書けない: {e}", path.display()));
 }
 
 /// 実行可能なスクリプトを書く（作成は `create_new`。既存なら消さずに失敗する）。
@@ -9366,9 +9468,15 @@ fn publish_case_command(
         );
     }
     let mut cmd = std::process::Command::new(&bash);
-    cmd.arg("-c")
-        .arg(script)
-        .env_clear()
+    if script == REAL_PUBLISH_SCRIPT_FILE {
+        // 実ファイルのスクリプトそのものを、リポジトリルートで `bash <ファイル>` として実行する（展開した本文ではなく、
+        // ルートの確認・前置きを含む全文）。
+        cmd.arg(release_scripts::repo_root().join("tools/ci/release-publish.sh"))
+            .current_dir(release_scripts::repo_root());
+    } else {
+        cmd.arg("-c").arg(script);
+    }
+    cmd.env_clear()
         .env("PATH", &bin)
         .env("RELEASE_CRATE", "fandhe-frontend-core")
         .env("RELEASE_VERSION", "1.2.3")
@@ -9385,7 +9493,7 @@ fn publish_case_command(
     }
     if let Some(body) = case.index {
         let source = root.join("index-source.json");
-        std::fs::write(&source, body).expect("index の本文");
+        write_new(&source, body.as_bytes());
         cmd.env("FAKE_INDEX_SOURCE", source);
     }
     (fixture, cmd, log)
@@ -9465,6 +9573,18 @@ fn check_publish_step_behavior(script: &str) -> Result<(), String> {
         run_publish_case(script, case)?;
     }
     Ok(())
+}
+
+/// `run_publish_case` へ渡す `script` の代わりに、`tools/ci/release-publish.sh` の実ファイルを実行する印。
+#[cfg(unix)]
+const REAL_PUBLISH_SCRIPT_FILE: &str = "<tools/ci/release-publish.sh>";
+
+#[cfg(unix)]
+#[test]
+fn publish_script_file_behaves_by_execution() {
+    // 展開した本文ではなく、実ファイルのスクリプト全文（ルートの確認を含む）が全ケースで所定の終了コード・出力に
+    // なり、curl・jq を呼ぶ時点でトークンが env に無い。
+    check_publish_step_behavior(REAL_PUBLISH_SCRIPT_FILE).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[cfg(unix)]
@@ -9841,7 +9961,7 @@ fn mutation_removing_timeout_precheck_is_rejected_with_reason() {
     assert_check_rejects(
         check_digest_binding,
         &m,
-        "`exit 1` が 5 個（6 個以上必要）",
+        "`exit 1` が 6 個（7 個以上必要）",
         "照合ステップの timeout の確認の削除",
     );
     assert_rejected_text(&m, "照合ステップの timeout の確認の削除");
@@ -10176,7 +10296,7 @@ fn fake_jq_matches_real_jq_on_index_fixtures() {
     ];
     for (label, body) in cases {
         let file = root.join(format!("index-{}.json", label.len()));
-        std::fs::write(&file, &body).expect("本文");
+        write_new(&file, body.as_bytes());
         // 偽 jq は bash にスクリプトとして読ませる（書いた直後のファイルを exec しないので ETXTBSY が起きない）。
         let run = |mut cmd: std::process::Command, what: &str| {
             let out = cmd
@@ -10198,6 +10318,1062 @@ fn fake_jq_matches_real_jq_on_index_fixtures() {
             (fake_ok, fake_out.as_str()),
             (real_ok, real_out.as_str()),
             "{label}: 偽 jq と実物の jq の結果が違う（左が偽物）"
+        );
+    }
+}
+
+// ---- イシュー #3943: `run` の固定 1 行化と、`tools/ci/` のスクリプトの実ファイルの契約 ----
+//
+// release.yml の `run:` は、承認 SHA の検証ステップ（checkout より前に走り、スクリプトがまだ存在しないため
+// 直書きのまま）を除いて、`bash tools/ci/<name>.sh [固定の引数]` の固定の 1 行にする（`${{` を含まない。
+// 処理の本体は `tools/ci/` のスクリプトにあり、独自ロジックを YAML に書かない規約〔.claude/rules/ci.md〕に従う）。
+// 既存の検査（ステップ全文・cargo の行・トークン・時間の予算・各変異テスト）は、実ファイルのスクリプトを
+// `run: |` の本文へ戻した「展開済みの release.yml」に対して行う（展開は `support/release_scripts.rs`）。
+// 本節は生の release.yml とスクリプトの実ファイルそのものを検査する。
+
+/// 生の release.yml の `run:` 行の完全な並び（ジョブ順・ステップ順。字下げ 8）。承認 SHA の検証ステップだけが
+/// `run: |`（複数行）で、残りはすべて固定の 1 行。
+const EXPECTED_RAW_RUN_LINES: [&str; 22] = [
+    // package
+    "        run: |",
+    "        run: bash tools/ci/release-config-guard.sh",
+    "        run: bash tools/ci/release-rustup-setup.sh",
+    "        run: bash tools/ci/release-package-digest.sh emit",
+    // build
+    "        run: |",
+    "        run: bash tools/ci/release-config-guard.sh",
+    "        run: bash tools/ci/release-rustup-setup.sh",
+    "        run: bash tools/ci/release-package-digest.sh extract",
+    "        run: bash tools/ci/release-package-build.sh",
+    // verify
+    "        run: |",
+    "        run: bash tools/ci/release-config-guard.sh",
+    "        run: bash tools/ci/release-rustup-setup.sh",
+    "        run: bash tools/ci/release-verify.sh version-format",
+    "        run: bash tools/ci/release-verify.sh cargo-version",
+    "        run: bash tools/ci/release-verify.sh published",
+    "        run: bash tools/ci/release-verify.sh list",
+    "        run: bash tools/ci/release-verify.sh dry-run",
+    // publish
+    "        run: |",
+    "        run: bash tools/ci/release-config-guard.sh",
+    "        run: bash tools/ci/release-rustup-setup.sh",
+    "        run: bash tools/ci/release-package-digest.sh check",
+    "        run: bash tools/ci/release-publish.sh",
+];
+
+/// release.yml が呼ぶ新規スクリプト（設定の検査のスクリプトは別の定数と検査で固定済み）。
+const NEW_SCRIPTS: [&str; 5] = [
+    "release-package-build.sh",
+    "release-package-digest.sh",
+    "release-publish.sh",
+    "release-rustup-setup.sh",
+    "release-verify.sh",
+];
+
+/// 新規スクリプトの前置き（`#!/usr/bin/env bash` から、ルート確認の直前の空行まで）の全文固定。
+/// 役割・呼び出し元のジョブ・前提の説明で、本体（関数・ディスパッチャ・本文）は展開後のステップ全文の固定が、
+/// 前置きの形は `release_scripts::parse_script` が固定する。これで各スクリプトの全文が固定される。
+const SCRIPT_HEADERS: [(&str, &str); 5] = [
+    (
+        "release-package-build.sh",
+        r###"#!/usr/bin/env bash
+# release.yml の build ジョブの最後のステップ「build: 展開したパッケージの検証ビルド」の実装（イシュー #3943、
+# codex round 8 の P1）。release-package-digest.sh の `extract` が照合・展開・読み取り専用化した木を、
+# 固定パスから再計算して 1 件・ディレクトリ・非シンボリックリンクであることを確かめ直し、`cargo build --locked`
+# でパッケージ単体としてビルドする（path 依存は crates.io の版へ解決され、同梱の Cargo.lock を使う）。
+#
+# 本スクリプトは依存の build.rs・proc-macro を実行する（ビルドコードを動かす唯一のスクリプト）ため、
+# build ジョブの最後のステップに置き、後ろに tools/ci のスクリプトを呼ぶステップを置かない
+# （ビルドコードは checkout ごとスクリプトを書き換え得る。契約テストが順序を固定する）。
+# 限界: 読み取り専用の属性は戻せるため、保証は「照合した .crate から展開した木を入力にビルドを始めた」
+# ことまでで、ビルド中の改変の防止ではない。
+#
+# 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは `ref: github.sha`
+# （`expected_sha` 検証済み）の checkout の一部で、信頼の範囲は同じコミットの release.yml と同じ。
+# 入力は step の env（RELEASE_CRATE・CARGO_TARGET_DIR）。
+# 本文の全体は workflow_release_expected_sha_contract.rs が固定する。
+
+"###,
+    ),
+    (
+        "release-package-digest.sh",
+        r###"#!/usr/bin/env bash
+# release.yml の公開物（.crate）のダイジェストに関する 3 つの手順の共通実装（イシュー #3943）。
+# `.crate` の生成（`cargo package --no-verify`）・件数の確認・sha256 の計算を 1 つの関数 `package_crate` に
+# まとめ、次の 3 つのサブコマンドが共有する。固定の引数 1 つで呼び分ける。
+#   emit    package ジョブの「package: パッケージのダイジェスト」。ダイジェストをジョブ出力
+#           （GITHUB_OUTPUT）とログへ書く。値の書き手はこのサブコマンドだけ。
+#   extract build ジョブの「build: パッケージのダイジェスト照合と展開」。package ジョブの値と照合した
+#           .crate そのものを専用ディレクトリへ展開し、読み取り専用にする。
+#   check   publish ジョブの「guard: パッケージのダイジェスト照合」。認証より前に、公開に使う
+#           パッケージのダイジェストを package ジョブの値と照合する。事後照合が使う curl・jq・timeout の
+#           存在も、公開の前に確かめる。
+# `--no-verify` のため展開・ビルドを行わず、build.rs も proc-macro も動かない。展開先が既にある場合は
+# 消さずに止める（`rm -rf` は使わない）。ダイジェストは秘密ではないため、不一致時は両方の値を表示する。
+# 入力は step の env（RELEASE_CRATE・CARGO_TARGET_DIR・EXPECTED_CRATE_SHA256・GITHUB_OUTPUT）から受け取る。
+#
+# 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは `ref: github.sha`
+# （`expected_sha` 検証済み）の checkout の一部で、信頼の範囲は同じコミットの release.yml と同じ。
+# ビルドコードを実行するステップより後には呼ばない（契約テストが順序を固定する）。
+# 本文の全体は workflow_release_expected_sha_contract.rs が固定する。
+
+"###,
+    ),
+    (
+        "release-publish.sh",
+        r###"#!/usr/bin/env bash
+# release.yml の publish ジョブの最後のステップ「publish: cargo publish と公開物のダイジェストの事後照合」の
+# 実装（イシュー #3943、codex round 8・10・12 の P1）。`cargo publish` と、公開物の sha256 の sparse index の
+# cksum との事後照合を 1 つの手順にまとめる（別のステップに分けると、公開の失敗で照合がスキップされ、
+# 公開されたかどうかも分からないまま残る）。
+#
+# トークン: 短期トークン（CARGO_REGISTRY_TOKEN）は step の env からだけ受け取り、引数には出さず、`set -x` を
+# 使わない。トークンを持つ間に動くのは、存在確認・URL の計算・mktemp と、timeout が起動する `cargo publish`
+# だけで、その直後（curl・jq を呼ぶ前）に `unset CARGO_REGISTRY_TOKEN` で環境から消す。
+# 公開の上限: coreutils の timeout で 600 秒（止まらなければ 30 秒後に KILL）。終了コードは保持され、
+# どの終了コードでも事後照合へ進む。exit 0 は cksum が一致し、かつ `cargo publish` が 0 で終わったときだけ。
+# 版が index に現れないまま再試行の上限（15 回・20 秒間隔）に達したら、公開結果は未確認である旨の固定文で失敗する。
+# sparse index の URL の計算は verify の既公開検証（release-verify.sh の published）と同一で、契約テストが
+# 同一性を確かめる。
+#
+# 前提: 作業ディレクトリはリポジトリルート。入力は step の env（RELEASE_CRATE・RELEASE_VERSION・
+# EXPECTED_CRATE_SHA256・CARGO_REGISTRY_TOKEN・CARGO_TARGET_DIR）。承認 SHA の checkout の一部で、
+# 信頼の範囲は同じコミットの release.yml と同じ。publish ジョブにビルドコードを実行するステップは無い。
+# 本文の全体は workflow_release_expected_sha_contract.rs が固定する。
+
+"###,
+    ),
+    (
+        "release-rustup-setup.sh",
+        r###"#!/usr/bin/env bash
+# release.yml の package・build・verify・publish の 4 ジョブが、設定の検査（release-config-guard.sh）の
+# 直後に呼ぶ「rustup の確認と toolchain の同期」の共通実装（イシュー #3943、#3925 の方式）。
+#
+# 可変参照の action は GITHUB_PATH / GITHUB_ENV 経由で後続の cargo を差し替えられるため、共通 action を
+# 使わず runner 標準の rustup を直接呼ぶ。rust-toolchain.toml を単一の正として `rustup show` で同期する。
+# rustup が無い runner では導入せず、固定文の環境エラーで止める（fail-closed、ネットワーク導入はしない）。
+#
+# 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは `ref: github.sha`
+# （`expected_sha` 検証済み）の checkout の一部で、信頼の範囲は同じコミットの release.yml と同じ。
+# ビルドコードを実行するステップより後には呼ばない（契約テストが順序を固定する）。
+# 本文の全体は workflow_release_expected_sha_contract.rs が固定する。
+
+"###,
+    ),
+    (
+        "release-verify.sh",
+        r###"#!/usr/bin/env bash
+# release.yml の verify ジョブの検査ステップの共通実装（イシュー #3926・#3937・#3940・#3943・#3955）。
+# 固定の引数 1 つで 5 つの検査を呼び分ける。入力は step の env（RELEASE_CRATE・RELEASE_VERSION・
+# CARGO_TARGET_DIR）から受け取り、失敗は固定文の `::error::` で止める（未検証の入力値を ::error:: 行へ展開しない。
+# 展開するのは、version-format を通過した単一行の版だけ）。
+#   version-format  「guard: 入力バージョン形式の検証」。単一行の `X.Y.Z[-pre][+build]` 以外を拒否する。
+#   cargo-version   「guard: Cargo.toml バージョン一致の検証」。`cargo pkgid` の版と入力の完全一致。
+#   published       「guard: crates.io 既公開バージョンの検証」。sparse index に当該版が無いこと。
+#   list            「verify: cargo package --list」。公開に含まれるファイル一覧を Step Summary へ書く。
+#   dry-run         「verify: cargo publish --dry-run」。パッケージ検証ビルドまでを行う。
+# dry-run は依存の build.rs・proc-macro を実行する（ビルドコードを動かす唯一のサブコマンド）ため、
+# verify ジョブの最後のステップに置き、後ろに tools/ci のスクリプトを呼ぶステップを置かない
+# （ビルドコードは checkout ごとスクリプトを書き換え得る。契約テストが順序を固定する）。
+# sparse index の URL の計算は publish の事後照合（release-publish.sh）と同一で、契約テストが同一性を確かめる。
+#
+# 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは `ref: github.sha`
+# （`expected_sha` 検証済み）の checkout の一部で、信頼の範囲は同じコミットの release.yml と同じ。
+# 本文の全体は workflow_release_expected_sha_contract.rs が固定する。
+
+"###,
+    ),
+];
+
+/// 生の release.yml の `run:` 行（コメントを除く）の全件。
+fn raw_run_lines(raw: &str) -> Vec<String> {
+    raw.lines()
+        .filter(|l| l.trim_start().starts_with("run:"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `run:` が固定の 1 行であること。`run: |` は承認 SHA の検証ステップの 4 件だけで、`${{` を含む `run` は無い
+/// （入力を式で `run` へ展開しない）。
+fn check_raw_runs(raw: &str) -> Result<(), String> {
+    let got = raw_run_lines(raw);
+    if got.iter().map(String::as_str).ne(EXPECTED_RAW_RUN_LINES) {
+        return Err(format!(
+            "`run:` の行が固定の並び（承認 SHA の検証以外は `bash tools/ci/<name>.sh [固定の引数]` の 1 行）と一致しない: {got:#?}"
+        ));
+    }
+    if got.iter().any(|l| l.contains("${{")) {
+        return Err("`run:` の行に `${{` がある".into());
+    }
+    // `run: |` はすべて承認 SHA の検証ステップに属する。
+    let mut multi = 0;
+    for job in JOB_ORDER {
+        for step in split_steps(&job_text(raw, job)?)? {
+            if step.lines().any(|l| l == "        run: |") {
+                let name = step_keys(&step)
+                    .into_iter()
+                    .find(|(k, _)| k == "name")
+                    .map(|(_, v)| v)
+                    .unwrap_or_default();
+                if name != format!("\"{GUARD_STEP_NAME}\"") {
+                    return Err(format!(
+                        "{job} の `run: |`（複数行）が承認 SHA の検証ステップ以外にある: {name}"
+                    ));
+                }
+                multi += 1;
+            }
+        }
+    }
+    if multi != 4 {
+        return Err(format!(
+            "`run: |` の複数行ステップが承認 SHA の検証の 4 件でない（{multi} 件）"
+        ));
+    }
+    Ok(())
+}
+
+/// 生の release.yml のスクリプト呼び出し `(スクリプト名, 引数)` を出現順に返す（設定の検査を除く）。
+fn raw_script_calls(raw: &str) -> Vec<(String, Option<String>)> {
+    raw.lines()
+        .filter_map(release_scripts::parse_run_line)
+        .filter(|(n, _)| n != "release-config-guard.sh")
+        .collect()
+}
+
+/// 各スクリプトの形（`release_scripts::parse_script`）と、呼び出しとの対応を検査する。
+/// 複数サブコマンドのスクリプトは、サブコマンドの全件がちょうど 1 回ずつ呼ばれる。補助関数は、呼び出されるいずれかの
+/// サブコマンドから使われる。単一目的のスクリプトは引数なしで呼ばれる。未使用のコードを本文に残さない。
+fn check_scripts_used(raw: &str, script: &dyn Fn(&str) -> String) -> Result<(), String> {
+    let calls = raw_script_calls(raw);
+    for name in NEW_SCRIPTS {
+        let text = script(name);
+        let header = SCRIPT_HEADERS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, h)| *h)
+            .ok_or(format!("{name} の前置きの固定内容が無い"))?;
+        if !text.starts_with(header)
+            || !text[header.len()..].starts_with(release_scripts::ROOT_CHECK)
+        {
+            return Err(format!(
+                "{name} の前置き（冒頭のコメント）が固定内容と一致しない"
+            ));
+        }
+        let parsed = release_scripts::parse_script(&text).map_err(|e| format!("{name}: {e}"))?;
+        let mine: Vec<&Option<String>> = calls
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, a)| a)
+            .collect();
+        if mine.is_empty() {
+            return Err(format!("{name} が release.yml から呼ばれていない"));
+        }
+        if parsed.subs.is_empty() {
+            if mine.iter().any(|a| a.is_some()) {
+                return Err(format!("{name} は引数なしで呼ばれる必要がある"));
+            }
+            continue;
+        }
+        let mut called: Vec<String> = mine.iter().filter_map(|a| (*a).clone()).collect();
+        called.sort();
+        let mut want = parsed.subs.clone();
+        want.sort();
+        if called != want {
+            return Err(format!(
+                "{name} のサブコマンドとその呼び出しが 1 対 1 でない: 呼び出し {called:?} / 定義 {want:?}"
+            ));
+        }
+        let mut used_helpers: Vec<String> = Vec::new();
+        for sub in &parsed.subs {
+            let body = release_scripts::expand_run(&script(name), Some(sub))?;
+            for l in body {
+                if let Some(h) = l.strip_suffix("() {") {
+                    if !used_helpers.iter().any(|u| u == h) {
+                        used_helpers.push(h.to_string());
+                    }
+                }
+            }
+        }
+        for (f, _) in parsed.funcs.iter().filter(|(f, _)| !f.starts_with("cmd_")) {
+            if !used_helpers.contains(f) {
+                return Err(format!(
+                    "{name} の補助関数 `{f}` がどのサブコマンドからも使われない"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ビルドコード（依存の build.rs・proc-macro）を実行するステップより後に、`tools/ci` のスクリプトを呼ぶステップが
+/// 無いこと（信頼の不変条件）。ビルドコードは同じユーザーで動き、checkout ごとスクリプトを書き換え得るため、
+/// 書き換え後のスクリプトを後続のステップが実行する経路を断つ。ビルドコードを実行するステップは、展開済みの本文の
+/// cargo の行で判定する（ステップ名・スクリプト名には頼らない）。package と publish にはそのステップが無い。
+fn check_no_script_after_build_code(raw: &str, expanded: &str) -> Result<(), String> {
+    for job in JOB_ORDER {
+        let raw_steps = split_steps(&job_text(raw, job)?)?;
+        let exp_steps = split_steps(&job_text(expanded, job)?)?;
+        if raw_steps.len() != exp_steps.len() {
+            return Err(format!("{job} のステップ数が展開の前後で違う"));
+        }
+        // publish の `cargo publish` は `--no-verify`（検証ビルドをしない）で、許可リストの行は非ビルドとみなす。
+        let building: Vec<usize> = (0..exp_steps.len())
+            .filter(|&i| {
+                cargo_lines(&exp_steps[i]).iter().any(|t| {
+                    !NON_BUILDING_CARGO_LINES.contains(&t.as_str())
+                        && !(job == "publish" && PUBLISH_CARGO_PUBLISH_LINES.contains(&t.as_str()))
+                })
+            })
+            .collect();
+        match (job, building.as_slice()) {
+            ("package" | "publish", []) => {}
+            ("package" | "publish", _) => {
+                return Err(format!("{job} にビルドコードを実行するステップがある"));
+            }
+            ("build" | "verify", [b]) => {
+                if let Some(i) =
+                    (b + 1..raw_steps.len()).find(|&i| raw_steps[i].contains("tools/ci/"))
+                {
+                    return Err(format!(
+                        "{job} のビルドコードを実行するステップより後に、tools/ci のスクリプトを呼ぶステップがある（{} 番目）",
+                        i + 1
+                    ));
+                }
+                if b + 1 != raw_steps.len() {
+                    return Err(format!(
+                        "{job} のビルドコードを実行するステップが最後のステップでない"
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "{job} でビルドコードを実行するステップがちょうど 1 つでない（{building:?}）"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 生の release.yml とスクリプトの実体（`script`）の全体を検査する（固定の 1 行・スクリプトの形・展開後の既存の検査・
+/// 信頼の不変条件）。
+fn check_scripted(raw: &str, script: &dyn Fn(&str) -> String) -> Result<(), String> {
+    check_raw_runs(raw)?;
+    check_scripts_used(raw, script)?;
+    let expanded = release_scripts::expand_workflow(raw, script)?;
+    check_all(&expanded)?;
+    check_no_script_after_build_code(raw, &expanded)
+}
+
+#[test]
+fn release_scripts_satisfy_contract_for_real_files() {
+    check_scripted(&read_raw_release_workflow(), &|n| {
+        release_scripts::read_script(n)
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// 実ファイルの release.yml に、スクリプト `name` の本文を `f` で変えたものを使った変異を検査して理由を返す。
+fn scripted_err_with_script(name: &str, f: impl Fn(&str) -> String) -> String {
+    let raw = read_raw_release_workflow();
+    check_scripted(&raw, &|n| {
+        let t = release_scripts::read_script(n);
+        if n == name {
+            f(&t)
+        } else {
+            t
+        }
+    })
+    .expect_err("変異が拒否されなかった")
+}
+
+fn scripted_err_with_raw(f: impl Fn(&str) -> String) -> String {
+    check_scripted(&f(&read_raw_release_workflow()), &|n| {
+        release_scripts::read_script(n)
+    })
+    .expect_err("変異が拒否されなかった")
+}
+
+#[test]
+fn mutation_raw_run_lines_are_rejected_with_reason() {
+    let reason = "`run:` の行が固定の並び";
+    let verify_line = "        run: bash tools/ci/release-verify.sh published";
+    for (label, from, to) in [
+        (
+            "引数の変更",
+            verify_line,
+            "        run: bash tools/ci/release-verify.sh published extra",
+        ),
+        (
+            "コマンドの連結",
+            verify_line,
+            "        run: bash tools/ci/release-verify.sh published && true",
+        ),
+        (
+            "別のスクリプト",
+            verify_line,
+            "        run: bash tools/ci/release-publish.sh",
+        ),
+        (
+            "bash 以外",
+            verify_line,
+            "        run: sh tools/ci/release-verify.sh published",
+        ),
+        (
+            "引数なし",
+            "        run: bash tools/ci/release-verify.sh list",
+            "        run: bash tools/ci/release-verify.sh",
+        ),
+        (
+            "設定の検査の置換",
+            "        run: bash tools/ci/release-config-guard.sh",
+            "        run: bash tools/ci/release-rustup-setup.sh",
+        ),
+    ] {
+        let e = scripted_err_with_raw(|s| s.replacen(from, to, 1));
+        assert!(e.contains(reason), "{label}: {e}");
+    }
+    // 入力を式で `run` へ展開する。
+    let e = scripted_err_with_raw(|s| {
+        s.replacen(
+            verify_line,
+            "        run: bash tools/ci/release-verify.sh published ${{ inputs.version }}",
+            1,
+        )
+    });
+    assert!(e.contains(reason), "式の展開: {e}");
+    // 検証ステップを `run: |` の複数行へ戻す（独自ロジックの YAML への書き戻し）。
+    let e = scripted_err_with_raw(|s| {
+        s.replacen(
+            verify_line,
+            "        run: |\n          set -euo pipefail\n          echo x",
+            1,
+        )
+    });
+    assert!(e.contains(reason), "複数行への書き戻し: {e}");
+    // 余分な `run` のステップの追加。
+    let e = scripted_err_with_raw(|s| {
+        s.replacen(
+            "      - name: \"verify: cargo package --list\"\n",
+            "      - name: extra\n        run: echo hi\n\n      - name: \"verify: cargo package --list\"\n",
+            1,
+        )
+    });
+    assert!(e.contains(reason), "余分な run: {e}");
+}
+
+#[test]
+fn mutation_run_block_outside_the_sha_guard_step_is_rejected_with_reason() {
+    // `run: |` の件数と並びが同じでも、承認 SHA の検証ステップ以外にある複数行は拒否する
+    // （並びの固定とは別の、帰属の検査）。
+    let raw = read_raw_release_workflow();
+    let guard_head = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
+    let renamed = raw.replacen(guard_head, "      - name: \"guard: other\"\n", 1);
+    let e = check_raw_runs(&renamed).expect_err("改名");
+    assert!(e.contains("承認 SHA の検証ステップ以外にある"), "{e}");
+}
+
+#[test]
+fn mutation_script_shape_changes_are_rejected_with_reason() {
+    for (label, name, f, reason) in [
+        (
+            "本文のコメント行",
+            "release-publish.sh",
+            (|t: &str| {
+                t.replacen(
+                    "\nunset CARGO_REGISTRY_TOKEN\n",
+                    "\n# note\nunset CARGO_REGISTRY_TOKEN\n",
+                    1,
+                )
+            }) as fn(&str) -> String,
+            "本文にコメント行がある",
+        ),
+        (
+            "前置き（ルート確認）の削除",
+            "release-verify.sh",
+            |t: &str| {
+                t.replacen(
+                    "if [ ! -f Cargo.toml ] || [ ! -d crates ]; then",
+                    "if false; then",
+                    1,
+                )
+            },
+            "固定の前置き",
+        ),
+        (
+            "shebang の変更",
+            "release-verify.sh",
+            |t: &str| t.replacen("#!/usr/bin/env bash", "#!/bin/sh", 1),
+            "1 行目が",
+        ),
+        (
+            "CR の混入",
+            "release-rustup-setup.sh",
+            |t: &str| t.replace('\n', "\r\n"),
+            "CR がある",
+        ),
+        (
+            "ディスパッチャの既定の分岐の削除",
+            "release-verify.sh",
+            |t: &str| {
+                t.replacen(
+                    "  *)\n    echo \"::error::unknown subcommand.\"\n    exit 1\n    ;;\n",
+                    "",
+                    1,
+                )
+            },
+            "ディスパッチャが固定の形",
+        ),
+        (
+            "未使用の補助関数の追加",
+            "release-package-digest.sh",
+            |t: &str| {
+                t.replacen(
+                    "cmd_emit() {",
+                    "unused_helper() {\n  true\n}\ncmd_emit() {",
+                    1,
+                )
+            },
+            "どのサブコマンドからも使われない",
+        ),
+        (
+            "ディスパッチャにないサブコマンド",
+            "release-verify.sh",
+            |t: &str| {
+                t.replacen(
+                    "case \"${1:-}\" in",
+                    "cmd_extra() {\n  true\n}\ncase \"${1:-}\" in",
+                    1,
+                )
+            },
+            "`cmd_` 関数の並び",
+        ),
+        (
+            "関数の字下げの崩れ",
+            "release-package-digest.sh",
+            |t: &str| t.replacen("  package_crate\n  echo", "package_crate\n  echo", 1),
+            "字下げが 2 でない",
+        ),
+    ] {
+        // 形の検査（`parse_script`）の理由は、そのまま確かめる。前置きの全文固定は、これらの変異を先に拒否する
+        // （`check_scripted` の理由は前置きの不一致になる）ため、両方を確かめる。
+        let mutated = f(&release_scripts::read_script(name));
+        let e = release_scripts::parse_script(&mutated)
+            .map(|_| String::new())
+            .unwrap_or_else(|e| e);
+        let e2 = scripted_err_with_script(name, f);
+        assert!(
+            e.contains(reason) || (e.is_empty() && e2.contains(reason)),
+            "{label}: {e} / {e2}"
+        );
+        if e.is_empty() {
+            continue;
+        }
+        assert!(
+            e2.contains(reason) || e2.contains("前置き（冒頭のコメント）が固定内容と一致しない"),
+            "{label}: {e2}"
+        );
+    }
+}
+
+#[test]
+fn mutation_script_header_changes_are_rejected_with_reason() {
+    // 前置き（役割・呼び出し元・前提の説明）も全文固定。1 文字の変更・行の追加・削除を拒否する。
+    for name in NEW_SCRIPTS {
+        for (label, f) in [
+            (
+                "文言の変更",
+                (|t: &str| t.replacen("release.yml", "release.yaml", 1)) as fn(&str) -> String,
+            ),
+            ("行の追加", |t: &str| {
+                t.replacen("\n#\n", "\n#\n# extra\n", 1)
+            }),
+            ("コメント行の削除", |t: &str| {
+                t.replacen("\n#\n", "\n", 1)
+            }),
+        ] {
+            let e = scripted_err_with_script(name, f);
+            assert!(
+                e.contains("前置き（冒頭のコメント）が固定内容と一致しない"),
+                "{name} {label}: {e}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mutation_script_body_changes_are_rejected_with_reason() {
+    // スクリプトの本文を変えると、展開後のステップ全文の固定と個別の検査が、理由つきで拒否する。
+    for (label, name, from, to, reason) in [
+        (
+            "cargo publish に --no-verify が無い",
+            "release-publish.sh",
+            " --locked --no-verify; then",
+            " --locked; then",
+            "`cargo publish` を含む行が所定の行",
+        ),
+        (
+            "トークンの unset の削除",
+            "release-publish.sh",
+            "unset CARGO_REGISTRY_TOKEN\n",
+            "true\n",
+            "`CARGO_REGISTRY_TOKEN` の綴りが env の 1 行と `unset` の 1 行の 2 回だけでない",
+        ),
+        (
+            "ダイジェストの比較の無効化",
+            "release-package-digest.sh",
+            "if [ \"${crate_sha256}\" != \"${EXPECTED_CRATE_SHA256}\" ]; then",
+            "if false; then",
+            "が無い（または順序が違う）",
+        ),
+        (
+            "読み取り専用化の削除",
+            "release-package-digest.sh",
+            "  chmod -R a-w \"${extract_dir}\"\n",
+            "",
+            "`chmod -R a-w \"${extract_dir}\"` が無い",
+        ),
+        (
+            "検証ビルドの --locked の削除",
+            "release-package-build.sh",
+            "cargo build --locked ",
+            "cargo build ",
+            "許可リスト外の cargo の行",
+        ),
+        (
+            "既公開検査の無効化",
+            "release-verify.sh",
+            "grep -qF -- ",
+            "grep -q -- ",
+            "本文が固定内容と一致しない",
+        ),
+        (
+            "rustup の確認の削除",
+            "release-rustup-setup.sh",
+            "rustup show\n",
+            "true\n",
+            "本文が固定内容と一致しない",
+        ),
+    ] {
+        let e = scripted_err_with_script(name, |t| {
+            assert!(t.contains(from), "{label}: 変異対象が無い");
+            t.replacen(from, to, 1)
+        });
+        assert!(e.contains(reason), "{label}: {e}");
+    }
+}
+
+#[test]
+fn mutation_script_after_build_code_is_rejected_with_reason() {
+    // 信頼の不変条件: ビルドコード（verify の dry-run・build の検証ビルド）より後に tools/ci のスクリプトを
+    // 呼ぶステップを置かない。置き場所の変異（YAML 側）とビルドコードの混入（スクリプト側）の両方を拒否する。
+    let reason_after =
+        "ビルドコードを実行するステップより後に、tools/ci のスクリプトを呼ぶステップがある";
+    let raw = read_raw_release_workflow();
+    let real = |n: &str| release_scripts::read_script(n);
+    // (a) verify の dry-run の後ろへ設定の検査を足す。
+    let dry = "        run: bash tools/ci/release-verify.sh dry-run\n";
+    let m = raw.replacen(
+        dry,
+        &format!("{dry}\n      - name: late\n        run: bash tools/ci/release-config-guard.sh\n"),
+        1,
+    );
+    let e =
+        check_no_script_after_build_code(&m, &release_scripts::expand_workflow(&m, &real).unwrap())
+            .expect_err("verify");
+    assert!(e.contains(reason_after), "{e}");
+    // (b) build の検証ビルドの後ろへ足す。
+    let compile = "        run: bash tools/ci/release-package-build.sh\n";
+    let m = raw.replacen(
+        compile,
+        &format!(
+            "{compile}\n      - name: late\n        run: bash tools/ci/release-rustup-setup.sh\n"
+        ),
+        1,
+    );
+    let e =
+        check_no_script_after_build_code(&m, &release_scripts::expand_workflow(&m, &real).unwrap())
+            .expect_err("build");
+    assert!(e.contains(reason_after), "{e}");
+    // (c) verify の `--list` を dry-run の後ろへ移す。
+    let list_step = "      - name: \"verify: cargo package --list\"";
+    let (a, _) = (raw.find(list_step).unwrap(), 0);
+    let end = raw[a..].find("\n\n").unwrap() + a + 2;
+    let step = raw[a..end].to_string();
+    let without = format!("{}{}", &raw[..a], &raw[end..]);
+    let at = without.find(dry).unwrap() + dry.len();
+    let moved = format!(
+        "{}\n{}{}",
+        &without[..at],
+        step.trim_end_matches('\n'),
+        &without[at..]
+    );
+    let e = check_no_script_after_build_code(
+        &moved,
+        &release_scripts::expand_workflow(&moved, &real).unwrap(),
+    )
+    .expect_err("移動");
+    assert!(e.contains(reason_after), "list の移動: {e}");
+    assert!(check_scripted(&moved, &real).is_err());
+    // (d) スクリプト側: 先行ステップのサブコマンドへビルドコードを混ぜる（verify の `list` に dry-run を足す）。
+    let e = scripted_err_with_script("release-verify.sh", |t| {
+        t.replacen(
+            "cargo package --list -p \"${RELEASE_CRATE}\" --locked\n",
+            "cargo publish --dry-run -p \"${RELEASE_CRATE}\" --locked\n    cargo package --list -p \"${RELEASE_CRATE}\" --locked\n",
+            1,
+        )
+    });
+    assert!(
+        e.contains("verify の cargo の行") && e.contains("ちょうど 1 回でない"),
+        "{e}"
+    );
+    // (e) package の共有関数から --no-verify を外す（package・build・publish のすべてがビルドコードを動かす）。
+    let e = scripted_err_with_script("release-package-digest.sh", |t| {
+        t.replacen(
+            " --locked --no-verify\n  crates=",
+            " --locked\n  crates=",
+            1,
+        )
+    });
+    assert!(e.contains("許可リスト外の cargo の行を持つ"), "{e}");
+}
+
+// ---- スクリプトの実ファイル: git のモード・シンボリックリンク・ルート確認・実行 ----
+
+/// `git ls-files -s -- <rel>` の出力が通常ファイル（モード 100644 / 100755）の 1 件であること。
+fn check_script_git_mode(rel: &str, out: &str) -> Result<(), String> {
+    let mut lines = out.lines();
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        return Err(format!(
+            "{rel} が git で追跡された 1 件として見つからない: {out:?}"
+        ));
+    };
+    let (meta, path) = line.split_once('\t').unwrap_or((line, ""));
+    let mode = meta.split(' ').next().unwrap_or("");
+    if path != rel || !matches!(mode, "100644" | "100755") {
+        return Err(format!(
+            "{rel} が git 上で通常ファイルではない（モード {mode}）: {line}"
+        ));
+    }
+    Ok(())
+}
+
+/// release.yml が呼ぶスクリプト全件（設定の検査 + 新規 5 本）。
+fn all_release_scripts() -> Vec<String> {
+    let mut v = vec!["release-config-guard.sh".to_string()];
+    v.extend(NEW_SCRIPTS.iter().map(|s| s.to_string()));
+    v
+}
+
+#[test]
+fn release_scripts_are_tracked_regular_files_without_symlinks() {
+    let root = release_scripts::repo_root();
+    for name in all_release_scripts() {
+        let rel = format!("tools/ci/{name}");
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["ls-files", "-s", "--", &rel])
+            .output()
+            .expect("git を起動できない（スキップせず失敗とする）");
+        assert!(out.status.success(), "{rel}: git ls-files が失敗した");
+        check_script_git_mode(&rel, &String::from_utf8_lossy(&out.stdout))
+            .unwrap_or_else(|e| panic!("{e}"));
+        release_scripts::check_no_symlink_components(&root, &rel).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+#[test]
+fn mutation_script_git_mode_is_rejected_with_reason() {
+    let rel = "tools/ci/release-verify.sh";
+    let ok = format!("100755 0123456789abcdef0123456789abcdef01234567 0\t{rel}\n");
+    check_script_git_mode(rel, &ok).unwrap_or_else(|e| panic!("{e}"));
+    check_script_git_mode(rel, &ok.replacen("100755", "100644", 1)).unwrap();
+    for (label, mutated) in [
+        ("シンボリックリンク", ok.replacen("100755", "120000", 1)),
+        ("サブモジュール", ok.replacen("100755", "160000", 1)),
+        ("未追跡", String::new()),
+        ("別パス", ok.replacen("release-verify", "other", 1)),
+        ("複数件", format!("{ok}{ok}")),
+    ] {
+        let e = check_script_git_mode(rel, &mutated).expect_err(label);
+        assert!(
+            e.contains("見つからない") || e.contains("通常ファイルではない"),
+            "{label}: {e}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn release_scripts_stop_outside_the_repository_root() {
+    // ルート確認（fail-closed）: リポジトリルート以外では、固定文で `exit 1` する（サブコマンドの解釈より前）。
+    let root = release_scripts::repo_root();
+    let empty = tool_dir_fixture(&[]);
+    for name in all_release_scripts() {
+        let out = std::process::Command::new("bash")
+            .arg(root.join("tools/ci").join(&name))
+            .current_dir(&empty.0)
+            .env_clear()
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .output()
+            .expect("bash を起動できない");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(1), "{name}: {text}");
+        assert!(
+            text.contains("run this script from the repository root"),
+            "{name}: {text}"
+        );
+    }
+}
+
+/// 実行テストの後で、読み取り専用にされた展開先を消せるように書き込み権限を戻す Drop ガード
+/// （`ToolDirFixture` より後に宣言し、先に drop されるようにする）。
+#[cfg(unix)]
+struct RestoreWrite(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Drop for RestoreWrite {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("chmod")
+            .arg("-R")
+            .arg("u+w")
+            .arg(&self.0)
+            .status();
+    }
+}
+
+/// `release-package-digest.sh` の実ファイルを偽 cargo で実行した結果。
+#[cfg(unix)]
+struct DigestRun {
+    code: i32,
+    text: String,
+    github_output: String,
+    crate_sha256: String,
+}
+
+/// `release-package-digest.sh` の実行用フィクスチャ（一時ディレクトリは `ToolDirFixture` の Drop ガードで消す。
+/// ファイル・ディレクトリは `create_new` / `create_dir`（既存なら消さずに失敗する）で 1 度だけ作る）。
+/// 偽 `cargo`（`package -p <crate> --locked --no-verify` だけを解釈）と、`extra_tools` の名前の何もしない
+/// 実行可能ファイル（偽の curl・jq・timeout）を `bin/` に置く。
+#[cfg(unix)]
+struct DigestFixture {
+    dir: ToolDirFixture,
+}
+
+#[cfg(unix)]
+impl DigestFixture {
+    fn new(extra_tools: &[&str]) -> Self {
+        let dir = tool_dir_fixture(&[]);
+        let root = &dir.0;
+        for d in ["bin", "runner-temp", "stage"] {
+            std::fs::create_dir(root.join(d)).unwrap_or_else(|e| panic!("{d} を作れない: {e}"));
+        }
+        let stage = root.join("stage");
+        std::fs::create_dir(stage.join("fandhe-frontend-core-1.2.3")).expect("ステージング");
+        write_new(
+            &stage.join("fandhe-frontend-core-1.2.3/Cargo.toml"),
+            b"[package]\nname = \"x\"\n",
+        );
+        let st = std::process::Command::new("tar")
+            .arg("-czf")
+            .arg(root.join("crate-src"))
+            .arg("-C")
+            .arg(&stage)
+            .arg("fandhe-frontend-core-1.2.3")
+            .status()
+            .expect("tar を起動できない");
+        assert!(st.success());
+        let b = bash_path();
+        write_executable(
+            &root.join("bin/cargo"),
+            &format!(
+                "#!{}\nset -e\n[ \"$1\" = package ] && [ \"$2\" = -p ] && [ \"$4\" = --locked ] && [ \"$5\" = --no-verify ] || exit 64\nmkdir -p \"${{CARGO_TARGET_DIR}}/package\"\ncase \"${{FAKE_CARGO_MODE}}\" in\n  ok) cp \"${{FAKE_CRATE_SRC}}\" \"${{CARGO_TARGET_DIR}}/package/$3-1.2.3.crate\" ;;\n  two) cp \"${{FAKE_CRATE_SRC}}\" \"${{CARGO_TARGET_DIR}}/package/$3-1.2.3.crate\"; cp \"${{FAKE_CRATE_SRC}}\" \"${{CARGO_TARGET_DIR}}/package/$3-1.2.4.crate\" ;;\n  none) ;;\nesac\n",
+                b.display()
+            ),
+        );
+        for t in extra_tools {
+            write_executable(&root.join("bin").join(t), "#!/bin/sh\nexit 0\n");
+        }
+        write_new(&root.join("github-output"), b"");
+        DigestFixture { dir }
+    }
+
+    fn extract_dir(&self) -> std::path::PathBuf {
+        self.dir
+            .0
+            .join("runner-temp/fandhe-frontend-release-extract")
+    }
+
+    /// `release-package-digest.sh <sub>` を、リポジトリルートで偽 cargo を使って実行する。`mode`: `ok`（.crate 1 件）・
+    /// `two`（2 件）・`none`（0 件）。`expected` は `EXPECTED_CRATE_SHA256`。
+    fn run(&self, sub: &str, mode: &str, expected: Option<&str>) -> DigestRun {
+        let root = &self.dir.0;
+        let path = format!(
+            "{}:{}",
+            root.join("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let mut cmd = std::process::Command::new(bash_path());
+        cmd.arg(release_scripts::repo_root().join("tools/ci/release-package-digest.sh"))
+            .current_dir(release_scripts::repo_root())
+            .env_clear()
+            .env("PATH", path)
+            .env("RELEASE_CRATE", "fandhe-frontend-core")
+            .env("CARGO_TARGET_DIR", root.join("target"))
+            .env("RUNNER_TEMP", root.join("runner-temp"))
+            .env("GITHUB_OUTPUT", root.join("github-output"))
+            .env("FAKE_CRATE_SRC", root.join("crate-src"))
+            .env("FAKE_CARGO_MODE", mode);
+        if !sub.is_empty() {
+            cmd.arg(sub);
+        }
+        if let Some(e) = expected {
+            cmd.env("EXPECTED_CRATE_SHA256", e);
+        }
+        let out = cmd.output().expect("bash を起動できない");
+        let sum = std::process::Command::new("sha256sum")
+            .arg(root.join("crate-src"))
+            .output()
+            .expect("sha256sum を起動できない");
+        DigestRun {
+            code: out.status.code().unwrap_or(-1),
+            text: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            github_output: std::fs::read_to_string(root.join("github-output")).unwrap_or_default(),
+            crate_sha256: String::from_utf8_lossy(&sum.stdout)
+                .split(' ')
+                .next()
+                .unwrap_or("")
+                .to_string(),
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn package_digest_script_file_behaves_by_execution() {
+    let wrong = "b".repeat(64);
+    // emit: 1 件なら sha256 をジョブ出力とログへ書く。0 件・2 件・不明な引数は固定文で止める。
+    let f = DigestFixture::new(&[]);
+    let r = f.run("emit", "ok", None);
+    assert_eq!(r.code, 0, "{}", r.text);
+    assert_eq!(
+        r.github_output,
+        format!("crate_sha256={}\n", r.crate_sha256)
+    );
+    assert!(
+        r.text
+            .contains(&format!("release-crate-sha256={}", r.crate_sha256)),
+        "{}",
+        r.text
+    );
+    for mode in ["two", "none"] {
+        let f = DigestFixture::new(&[]);
+        let r = f.run("emit", mode, None);
+        assert_eq!(r.code, 1, "{mode}: {}", r.text);
+        assert!(
+            r.text.contains("expected exactly one packaged .crate file"),
+            "{mode}: {}",
+            r.text
+        );
+        assert_eq!(r.github_output, "", "{mode}: 失敗時はジョブ出力へ書かない");
+    }
+    // 未知のサブコマンド・引数なしは、ルート確認の後の固定文で止める（複数の引数は 1 つの空白入り引数ではなく、
+    // 先頭の引数だけがディスパッチャに見える）。
+    for sub in ["", "other", "Emit"] {
+        let f = DigestFixture::new(&[]);
+        let r = f.run(sub, "ok", None);
+        assert_eq!(r.code, 1, "{sub:?}: {}", r.text);
+        assert!(r.text.contains("unknown subcommand"), "{sub:?}: {}", r.text);
+    }
+    // extract: 一致なら照合した .crate を展開して読み取り専用にする。
+    let f = DigestFixture::new(&[]);
+    let _restore = RestoreWrite(f.dir.0.join("runner-temp"));
+    let sha = f.run("emit", "ok", None).crate_sha256;
+    let r = f.run("extract", "ok", Some(&sha));
+    assert_eq!(r.code, 0, "{}", r.text);
+    assert!(f
+        .extract_dir()
+        .join("fandhe-frontend-core-1.2.3/Cargo.toml")
+        .is_file());
+    assert!(
+        std::fs::metadata(f.extract_dir())
+            .unwrap()
+            .permissions()
+            .readonly(),
+        "展開先が読み取り専用でない"
+    );
+    // 展開先が既にある場合は消さずに止める。
+    let r = f.run("extract", "ok", Some(&sha));
+    assert_eq!(r.code, 1, "{}", r.text);
+    assert!(
+        r.text.contains("extraction directory already exists"),
+        "{}",
+        r.text
+    );
+    // 不一致・期待値の欠落/形式不正は、展開に進まず固定文で止める。
+    let f2 = DigestFixture::new(&[]);
+    let _restore2 = RestoreWrite(f2.dir.0.join("runner-temp"));
+    let r = f2.run("extract", "ok", Some(&wrong));
+    assert_eq!(r.code, 1, "{}", r.text);
+    assert!(r.text.contains("package digest mismatch"), "{}", r.text);
+    assert!(
+        r.text.contains(&wrong) && r.text.contains(&r.crate_sha256),
+        "{}",
+        r.text
+    );
+    assert!(!f2.extract_dir().exists());
+    for bad in ["", "XYZ", "AAAA"] {
+        let r = f2.run("extract", "ok", Some(bad));
+        assert_eq!(r.code, 1, "{bad:?}: {}", r.text);
+        assert!(
+            r.text.contains("missing or malformed"),
+            "{bad:?}: {}",
+            r.text
+        );
+        assert!(!f2.extract_dir().exists(), "{bad:?}");
+    }
+    // check: 偽の curl・jq・timeout を PATH に置いたうえで、一致なら成功、不一致なら固定文で止める。
+    let f3 = DigestFixture::new(&["curl", "jq", "timeout"]);
+    let sha = f3.run("emit", "ok", None).crate_sha256;
+    let r = f3.run("check", "ok", Some(&sha));
+    assert_eq!(r.code, 0, "{}", r.text);
+    assert!(!f3.extract_dir().exists(), "check は展開しない");
+    let r = f3.run("check", "ok", Some(&wrong));
+    assert_eq!(r.code, 1, "{}", r.text);
+    assert!(r.text.contains("package digest mismatch"), "{}", r.text);
+}
+
+#[cfg(unix)]
+#[test]
+fn verify_version_format_script_file_behaves_by_execution() {
+    // 実ファイルのスクリプトを `bash <ファイル> version-format` で実行する（正常値は通り、改行・CR 等は固定の 1 行で拒否）。
+    let run = |v: &str| {
+        std::process::Command::new(bash_path())
+            .arg(release_scripts::repo_root().join("tools/ci/release-verify.sh"))
+            .arg("version-format")
+            .current_dir(release_scripts::repo_root())
+            .env_clear()
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .env("RELEASE_VERSION", v)
+            .output()
+            .expect("bash を起動できない")
+    };
+    for ok in ["0.1.1", "1.2.3-rc.1", "1.2.3+build.5"] {
+        assert!(run(ok).status.success(), "{ok}");
+    }
+    for bad in ["0.1.0\n::notice::x", "0.1.0\r", "", "v0.1.0", "0.1"] {
+        let out = run(bad);
+        assert_eq!(out.status.code(), Some(1), "{bad:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "::error::invalid version format (expected X.Y.Z with optional -pre and +build parts on a single line, e.g. 0.1.1).\n",
+            "{bad:?}"
         );
     }
 }

@@ -15,7 +15,9 @@
 //! 先頭の承認 SHA 検証ステップへ移す、`env` から同じステップの `run` 本文の先頭へ移す等）を見逃すため、
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
-//! (3) (2) の検証スクリプトをテスト側の定数から bash で実行して挙動を確認する。
+//! (3) 検証スクリプトの実ファイル（`tools/ci/release-verify.sh version-format`）を bash で実行して挙動を確認する
+//! （(2) の検証ステップ全文は、実ファイルのスクリプトを `run: |` の本文へ展開した形で照合する）。変異テストは、
+//! 本文を変えたテスト側の文字列を同じ検査へ渡して挙動の検査が落ちることを確かめる。
 //! (4) イシュー #3937・#3955: 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
 //! release.yml から抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
 //! （実ネットワークには出ない）。`grep -qF` の終了コードは 0 = 一致（停止）、1 = 不一致（継続）、
@@ -53,6 +55,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+#[path = "support/release_scripts.rs"]
+mod release_scripts;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
@@ -191,14 +196,11 @@ fn expected_guard_step() -> String {
     format!("{GUARD_HEAD}{body}{GUARD_TAIL}")
 }
 
+/// スクリプト展開済みの release.yml（実ファイルの `run: bash tools/ci/...` を `tools/ci/` の実ファイルから
+/// `run: |` の本文へ展開したもの。展開の定義は `support/release_scripts.rs`）。行リスト・ステップ全文の照合は
+/// 展開済みの本文に対して行う。
 fn read_release_workflow() -> String {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("crates/xtask/ から 2 段上でワークスペースルートに到達する")
-        .to_path_buf();
-    std::fs::read_to_string(root.join(".github/workflows/release.yml"))
-        .expect(".github/workflows/release.yml の読み込みに失敗した")
+    release_scripts::read_expanded_workflow()
 }
 
 /// `pred` に合う行を trim して順に集める（コメント行も含む）。
@@ -350,13 +352,24 @@ fn check_contract(src: &str) -> Result<(), String> {
     check_guard_step_once(src)
 }
 
+/// `run_script` へ渡す `script` の代わりに、`tools/ci/release-verify.sh version-format` の実ファイルを実行する印。
+const REAL_SCRIPT_FILE: &str = "<tools/ci/release-verify.sh version-format>";
+
 /// 検証スクリプトを bash で実行し、(終了コード, stdout + stderr) を返す。
 /// 環境は `PATH` と、`version` が `Some` のときの `RELEASE_VERSION` のみ。`None` は定義が欠けた状態。
 fn run_script(script: &str, version: Option<&str>) -> Result<(i32, String), String> {
     let mut cmd = Command::new("bash");
-    cmd.arg("-c")
-        .arg(script)
-        .env_clear()
+    if script == REAL_SCRIPT_FILE {
+        // 実ファイル `tools/ci/release-verify.sh` をリポジトリルートで `version-format` として実行する
+        // （テスト側の定数ではなく、release.yml が呼ぶスクリプトそのもの）。
+        let root = release_scripts::repo_root();
+        cmd.arg(root.join("tools/ci/release-verify.sh"))
+            .arg("version-format")
+            .current_dir(&root);
+    } else {
+        cmd.arg("-c").arg(script);
+    }
+    cmd.env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default());
     if let Some(v) = version {
         cmd.env("RELEASE_VERSION", v);
@@ -422,7 +435,7 @@ fn check_behavior(script: &str) -> Result<(), String> {
 fn guard_script_fails_closed_when_release_version_is_unset() {
     // 定義が欠けた（env に `RELEASE_VERSION` が無い）場合、`set -u` で停止する。空文字も正規表現で
     // 拒否されるため、固定のエラー文ではなく `unbound variable` で落ちること（理由）まで照合する。
-    let (code, out) = run_script(GUARD_SCRIPT, None).unwrap_or_else(|e| panic!("{e}"));
+    let (code, out) = run_script(REAL_SCRIPT_FILE, None).unwrap_or_else(|e| panic!("{e}"));
     assert_ne!(code, 0, "{out}");
     assert!(out.contains("RELEASE_VERSION: unbound variable"), "{out}");
     assert_ne!(out, format!("{FIXED_ERROR}\n"));
@@ -435,7 +448,9 @@ fn release_workflow_satisfies_version_contract() {
     let src = read_release_workflow();
     // 完全一致の確認後にだけ、テスト側の定数のスクリプトを実行する。
     check_contract(&src).unwrap_or_else(|e| panic!("release.yml が契約と一致しない: {e}"));
-    check_behavior(GUARD_SCRIPT).unwrap_or_else(|e| panic!("{e}"));
+    // 実ファイルのスクリプトを実行して挙動を確認する（`GUARD_SCRIPT` は展開後の本文の固定内容で、
+    // `check_guard_step_once` が実ファイルとの一致を確かめる）。
+    check_behavior(REAL_SCRIPT_FILE).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// `from` を `to` へ 1 回置換した release.yml が契約違反になること。
