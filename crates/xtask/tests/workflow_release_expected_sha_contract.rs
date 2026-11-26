@@ -1183,7 +1183,7 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
 /// `cargo publish` の実行を 1 行に固定する。トークンを持つステップの `run:` は
 /// `set -euo pipefail` と下記の 1 行だけで、publish ジョブ内の `cargo publish` の綴りもこの 1 回だけ。
 fn check_publish_command(contents: &str) -> Result<(), String> {
-    const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify";
+    const CMD: &str = "cargo publish -p \"${RELEASE_CRATE}\" --locked";
     let (_, publish) = jobs(contents)?;
     // ステップ名（`name:` の値）は除き、実行側の綴りだけを数える。
     let n = publish
@@ -1253,7 +1253,7 @@ const PUBLISH_CARGO_STEP: &str = "      - name: \"publish: cargo publish\"
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
         run: |
           set -euo pipefail
-          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify
+          cargo publish -p \"${RELEASE_CRATE}\" --locked
 ";
 
 /// publish ジョブのヘッダ（`publish:` から `steps:` の直前まで、コメント除去後）の固定内容。
@@ -1345,7 +1345,7 @@ fn check_publish_header(contents: &str) -> Result<(), String> {
 
 /// publish ジョブのステップ列を許可リストと完全一致させる（`id-token: write` を持つジョブで
 /// 任意コード・`build.rs` / proc-macro を走らせない前提と、プロキシ・別レジストリ・認証 action の
-/// `with` / `env` による短期トークンの流出を防ぐ。`--no-verify` の前提）。
+/// `with` / `env` による短期トークンの流出を防ぐ。検証ビルドは publish 側でも行う）。
 fn check_publish_steps(contents: &str) -> Result<(), String> {
     let (_, publish) = jobs(contents)?;
     let steps = split_steps(&publish)?;
@@ -1390,7 +1390,7 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
 }
 
 /// verify ジョブのヘッダ（`verify:` から `steps:` の直前まで、コメント除去後）の固定内容。
-/// `--no-verify` の publish は検証ビルドを verify の dry-run に委ねるため、verify が
+/// verify の dry-run は publish の前提（`needs: verify`）となる事前検証のため、verify が
 /// 条件付き実行・失敗無視・matrix 化されないよう `if` / `continue-on-error` / `strategy` を含め固定する。
 const VERIFY_JOB_HEADER: &str = "  verify:
     name: \"verify: guards + cargo publish --dry-run (${{ inputs.crate }})\"
@@ -1408,7 +1408,7 @@ const VERIFY_CHECKOUT_STEP: &str = "      - name: Checkout
           persist-credentials: false
 ";
 
-/// verify の dry-run ステップ本体（publish の `--no-verify` が前提とする検証ビルド）。
+/// verify の dry-run ステップ本体（publish の前提となる事前の検証ビルド）。
 const VERIFY_DRY_RUN_STEP: &str = "      - name: \"verify: cargo publish --dry-run\"
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
@@ -3409,8 +3409,7 @@ fn assert_rejected_with(f: fn(&str) -> Result<(), String>, m: &str, reason: &str
 
 const PUBLISH_PERMS: &str = "    permissions:\n      contents: read\n      id-token: write\n";
 const TOKEN_ENV: &str = "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n";
-const PUBLISH_CMD_LINE: &str =
-    "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n";
+const PUBLISH_CMD_LINE: &str = "          cargo publish -p \"${RELEASE_CRATE}\" --locked\n";
 const AUTH_USES: &str =
     "uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6";
 
@@ -3727,8 +3726,10 @@ fn mutation_cargo_publish_command_is_rejected_with_reason() {
     let src = read_release_workflow();
     let reason = "所定の 2 行と一致しない";
     for to in [
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked\n",
+        // `--no-verify` の再追加（検証ビルドは publish 側でも行う）。
+        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n",
         "          cargo publish -p \"${RELEASE_CRATE}\" --no-verify\n",
+        "          cargo publish -p \"${RELEASE_CRATE}\"\n",
         "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"\n",
         "          cargo publish --locked --no-verify\n",
         "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid\n",

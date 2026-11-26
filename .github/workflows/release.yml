@@ -455,11 +455,10 @@ jobs:
           # イシュー #1192: 共有 CARGO_TARGET_DIR 汚染対策（詳細はジョブ env の
           # コメント参照）。ステップレベル env でのみ `runner.temp` を参照できる。
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
-        # `--no-verify`: パッケージの検証ビルドは、本ジョブが依存する同じ run の
-        # verify ジョブが、同じ github.sha・--locked の `cargo publish --dry-run`
-        # で済ませている。ここで走らせると、トークンと id-token: write を持つ
-        # ジョブで依存クレートの build.rs / proc-macro が実行され、トークンの
-        # 読み取りや OIDC トークンの要求ができてしまうため省く。
+        # 検証ビルドは verify の成功だけに依存せず、publish 側でも行う。依存の
+        # build.rs / proc-macro はトークンと OIDC を要求できる環境で動く（main の
+        # 長期トークンと同程度の露出で、限界として認める）。Cargo の設定
+        # （.cargo/config.toml・rust-toolchain.toml）は契約テストで内容を固定している。
         run: |
           set -euo pipefail
-          cargo publish -p "${RELEASE_CRATE}" --locked --no-verify
+          cargo publish -p "${RELEASE_CRATE}" --locked
