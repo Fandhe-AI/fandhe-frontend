@@ -215,7 +215,7 @@ jobs:
         # rustup を直接呼ぶ（publish ジョブと同じ方式。イシュー #3925 の方式を
         # verify へ広げる。契約テストは workflow_release_expected_sha_contract.rs）。
         # rust-toolchain.toml を単一真実源として rustup show で同期する。
-        # rustup が無い runner はネットワーク導入せず fail-closed で止める。
+        # rustup が無い runner では rustup 自体を導入せず fail-closed で止める。
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
@@ -441,7 +441,7 @@ jobs:
         # 共通 action を使わず runner 標準の rustup を直接呼ぶ（イシュー #3925。
         # 契約テストは workflow_release_expected_sha_contract.rs）。
         # rust-toolchain.toml を単一真実源として rustup show で同期する。
-        # rustup が無い runner はネットワーク導入せず fail-closed で止める。
+        # rustup が無い runner では rustup 自体を導入せず fail-closed で止める。
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
