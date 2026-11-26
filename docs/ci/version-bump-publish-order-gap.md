@@ -795,6 +795,9 @@ stale lock を P1 として検知するようになったため、**同時公開
    - トークンを扱う間はシェルのトレース（`set -x`）を無効にする。親シェルで有効だとトークンがトレースへ出るため、コマンド内で `read` の直前に `set +x` を置く。
    - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず（サブシェルを抜ければ変数は消える）、`read` の前に `set +a` と `unset T` で親シェルの allexport や既存の export 属性を引き継がないようにし（codex round 15）、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
    - このローカル公開には `--no-verify` を付ける（`release.yml` の `publish` ジョブも `--no-verify` で、検証ビルドは `build` ジョブが、dry-run は `verify` ジョブが行い、ダイジェストは `package` ジョブが確定する）。ローカル公開の検証ビルドは、手順 2 の CI の dry-run が同じ SHA・同じクレートで済ませている。省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro が所有者のトークンを読めるためである。
+   - 承認 SHA の作業ツリーで、最初の `cargo` より前に CI と同じ設定ガード `tools/ci/release-config-guard.sh` を実行する。`git status` が空でも、ローカルの Git 属性やフィルターで `.cargo/config.toml`・`rust-toolchain.toml` のバイト列が変わり得るためである（codex round 17）。同じ経路でガード自身が変わらないよう、実行の前にガード本体と 2 つの設定ファイルの作業ツリー上のバイト列を `git hash-object --no-filters` で承認 SHA の blob と照合する。
+   - `cargo publish` は CI と同じく `timeout --kill-after=30s 600s` で上限を設け（ローカルでは Ctrl-C が `cargo publish` へ届くよう `--foreground` も付ける）、時間切れの終了コードでも事後照合へ進む。`timeout`（GNU coreutils。macOS の既定には無い）と `sha256sum` の有無は、トークンの入力より前に確かめる（codex round 17）。
+   - 照合の根拠にする run は、手順 2 の `dry-run-only` の run に限る。`package`・`build`・`verify` は `mode: publish` の run でも成功するため、`publish` ジョブがちょうど 1 件あり、`skipped` であることも確かめる（codex round 17）。
    - 送信先は `cargo publish --registry crates-io` で明示する。所有者の `CARGO_REGISTRY_DEFAULT` や Cargo 設定の既定レジストリ（`[registry] default`）に左右されず、`[source.crates-io] replace-with` による置換も使わずに crates.io へ送り、公開後の事後照合が見る crates.io の index と送信先を一致させるためである。
    - 版の形式は `release.yml` と同じく prerelease（`-alpha.1` 等）と build（`+meta` 等）の部を許す。ただし build の部を付けた版は、index の `vers` が build の部を残すかどうかを確認していない。残さない場合は事後照合で版が見つからず「unconfirmed」で止まる（安全側の失敗）。その場合は §10.2「この手順の限界」の手順で index を確認する。
 
@@ -810,6 +813,15 @@ stale lock を P1 として検知するようになったため、**同時公開
    (
      set -euo pipefail
      set +x   # トークンを扱う前にトレースを無効にする（親シェルの set -x を引き継がない）
+     # 所有者の環境に残る、cargo の実行ファイルや送信経路を変える環境変数を消す
+     # （ラッパーや差し替えた rustc・プロキシ・CA・source 置換へトークンや公開物が渡らないように）。
+     unset RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTUP_TOOLCHAIN \
+       CARGO_BUILD_RUSTC CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
+       CARGO_HTTP_PROXY CARGO_HTTP_CAINFO CARGO_REGISTRIES_CRATES_IO_INDEX \
+       CARGO_REGISTRIES_CRATES_IO_PROTOCOL CARGO_REGISTRY_DEFAULT
+     for v in $(compgen -e); do
+       case "$v" in CARGO_SOURCE_*) unset "$v" ;; esac
+     done
      # TMP が空・未設定、またはディレクトリでなければここで止まる（mktemp の失敗対策）。
      : "${TMP:?}"
      test -d "$TMP"
@@ -832,8 +844,19 @@ stale lock を P1 として検知するようになったため、**同時公開
      # （公開は取り消せないため、照合できない環境では公開を始めない）。
      command -v curl >/dev/null
      command -v jq >/dev/null
+     # 公開コマンドに実行時間の上限を設ける timeout（GNU coreutils）と、設定ガードが使う
+     # sha256sum も、トークンの入力より前に確かめる（codex round 17）。macOS の既定に
+     # timeout は無いので、GNU coreutils を入れて timeout の名前で PATH に置く。
+     command -v timeout >/dev/null
+     command -v sha256sum >/dev/null
+     # PATH 上の timeout はトークンを環境に持つので、実体のパスを表示して所有者が確かめる。
+     command -v timeout
      # dry-run の run を、ワークフロー（ID で照合）・イベント・ブランチ・SHA・
      # 結論・対象クレートの package ジョブと build ジョブと verify ジョブまで全部照合する。
+     # package・build・verify は mode=publish の run でも成功するので、publish ジョブが
+     # ちょうど 1 件あって skipped であること（手順 2 の dry-run-only の run であること）も
+     # 確かめる（codex round 17）。skipped のジョブ名は式が展開されず `(${{ inputs.crate }})`
+     # のまま残る（2026-11-26 に既存の dry-run の run で確認）ため、名前は前方一致で見る。
      WF_ID=$(gh api repos/Fandhe-AI/fandhe-frontend/actions/workflows/release.yml --jq .id)
      RUN_JSON=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend \
        --json workflowDatabaseId,event,headBranch,headSha,conclusion,jobs)
@@ -849,7 +872,10 @@ stale lock を P1 として検知するようになったため、**同時公開
        ([.jobs[] | select(.name == ("build: 照合済みパッケージの検証ビルド (" + $crate + ")")
                           and .conclusion == "success")] | length) == 1 and
        ([.jobs[] | select(.name == ("verify: guards + cargo publish --dry-run (" + $crate + ")")
-                          and .conclusion == "success")] | length) == 1' >/dev/null
+                          and .conclusion == "success")] | length) == 1 and
+       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))] | length) == 1 and
+       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))
+                 | select(.conclusion == "skipped")] | length) == 1' >/dev/null
      # 承認 SHA 専用の新しい作業ツリーを使う（既存の作業ツリーの無視対象ファイルを避ける）。
      # checkout するのは run から読んだ値ではなく APPROVED_SHA（上で run と一致を確認済み）。
      git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$APPROVED_SHA"
@@ -879,6 +905,18 @@ stale lock を P1 として検知するようになったため、**同時公開
          exit 1
        fi
      done
+     # CI と同じ設定ガードを、最初の cargo（cargo metadata）より前に実行する（codex round 17）。
+     # git status が空でも、ローカルの Git 属性やフィルターで checkout したバイト列が
+     # 変わり得る。Cargo と rustup が読む .cargo/config.toml・rust-toolchain.toml の sha256 を
+     # 固定値と照合し、レガシー設定や crates/ 配下の設定が無いことを確かめる。
+     # スクリプトは承認 SHA の作業ツリーのもの（main にマージ済みでレビュー済み）。
+     # 同じ経路でガード自身が書き換えられていないよう、実行の前に、ガード本体と 2 つの
+     # 設定ファイルの作業ツリー上のバイト列（フィルターを通さない）が承認 SHA の blob と
+     # 一致することを確かめる。
+     for f in tools/ci/release-config-guard.sh .cargo/config.toml rust-toolchain.toml; do
+       test "$(git hash-object --no-filters -- "$f")" = "$(git rev-parse "$APPROVED_SHA:$f")"
+     done
+     bash tools/ci/release-config-guard.sh
      # checkout した SHA の対象クレートの版が、公開する VERSION と一致すること。
      ACTUAL=$(cargo metadata --no-deps --locked --format-version 1 |
        jq -er --arg crate "$CRATE" '.packages[] | select(.name == $crate) | .version')
@@ -940,8 +978,12 @@ stale lock を P1 として検知するようになったため、**同時公開
      test -n "$T"   # 空入力で所有者の credentials.toml 等へフォールバックさせない
      # アップロードが受理された後でも、応答の受信中などの通信エラーで cargo publish が
      # 非ゼロで終わり得る。そのため終了コードは if の形で保持し（set -e で止めない）、
-     # 成否にかかわらず下の事後照合まで進む。
-     if CARGO_REGISTRY_TOKEN="$T" cargo publish --registry crates-io -p "$CRATE" --locked --no-verify; then
+     # 成否にかかわらず下の事後照合まで進む。受理の後に cargo publish が止まり続けても
+     # 事後照合へ進めるよう、CI と同じく 600 秒で打ち切り、止まらなければ 30 秒後に KILL
+     # する（codex round 17）。時間切れの終了コード（124・137）も同じく保持して照合へ進む。
+     # CI と違い --foreground を付ける。付けないと timeout が別のプロセスグループへ移り、
+     # 所有者の Ctrl-C が cargo publish へ届かず、トークンを持ったまま背景で動き続ける。
+     if CARGO_REGISTRY_TOKEN="$T" timeout --foreground --kill-after=30s 600s cargo publish --registry crates-io -p "$CRATE" --locked --no-verify; then
        PUBLISH_RC=0
      else
        PUBLISH_RC=$?
