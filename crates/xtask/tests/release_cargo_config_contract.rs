@@ -17,8 +17,8 @@
 //! これらが 1 つも存在しないことを併せて検査する。
 //! 変更が必要なときは、本テストの期待値を同じ PR で見直す（内容の固定は意図的な摩擦）。
 //!
-//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・verify・publish ジョブ）と
-//! 同じ条件にそろえる（codex round 7 の P1）。ガードは `.cargo`・`crates` が通常のディレクトリ、
+//! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・verify・publish ジョブ）が
+//! 呼ぶ共通スクリプト `tools/ci/release-config-guard.sh` と同じ条件にそろえる（codex round 7 の P1）。ガードは `.cargo`・`crates` が通常のディレクトリ、
 //! `.cargo/config.toml`・`rust-toolchain.toml` が通常のファイルで、いずれもシンボリックリンクでないこと、
 //! 旧形式の `.cargo/config`・`rust-toolchain` が（リンク切れのシンボリックリンクを含めて）存在しないこと、
 //! `crates/` 配下をリンクをたどらずに（`find -P`）走査して該当する名前が無いことを求める。
@@ -31,9 +31,9 @@
 //! 改行の固定（codex round 12 の P2）: 固定値の照合（`workflow_pinned_digests_match_real_files`）と
 //! 公開ジョブの検査は、作業ツリーの生バイトの sha256 を見る。`core.autocrlf=true` のチェックアウトでは
 //! 2 ファイルが CRLF になってダイジェストが変わるため、リポジトリ直下の `.gitattributes` で両パスに
-//! `text eol=lf` を指定する。`.gitattributes` 自身も同じ指定で LF に固定する（生バイトを完全一致で
-//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 3 行と完全一致で固定し、git が実際に
-//! 3 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
+//! `text eol=lf` を指定する。生バイトの行を照合する `release.yml`（`\r` を拒否する）と共通スクリプトにも同じ指定をする。`.gitattributes` 自身も同じ指定で LF に固定する（生バイトを完全一致で
+//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 5 行と完全一致で固定し、git が実際に
+//! 5 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
 //! `git check-attr`・`git ls-files --eol` で確かめる。git を起動できなければスキップせず失敗とする
 //! （bash を使う release 系の契約テストと同じ扱い）。
 //!
@@ -511,9 +511,10 @@ fn dangling_legacy_symlink_is_invisible_to_exists_but_rejected() {
 // ---- release.yml の設定検査ステップの固定値（イシュー #3943） ----
 //
 // publish ジョブ（`id-token: write`）は、認証の前に rustup と cargo を実行し、これらが上記 2 ファイルを読む。
-// 公開ジョブの中でも検査できるよう、release.yml の「guard: Cargo と rustup の設定の検査」ステップが
-// 実ファイルの sha256 をワークフローへ固定値として持つ。ここでは固定値が実ファイルと一致することを確かめる
-// （内容の変更時は本テストの期待値・ワークフローの固定値・上の固定内容を同じ PR で見直す）。
+// 公開ジョブの中でも検査できるよう、release.yml の「guard: Cargo と rustup の設定の検査」ステップが呼ぶ
+// 共通スクリプト（`tools/ci/release-config-guard.sh`）が実ファイルの sha256 を固定値として持つ。ここでは固定値が
+// 実ファイルと一致することを確かめる（内容の変更時は本テストの期待値・スクリプトの固定値・上の固定内容を同じ PR で
+// 見直す）。release.yml 自身には固定値を持たせない（`release_yml_has_no_pinned_digests`）。
 // xtask は外部クレートを足せない（REQ-3）ため、SHA-256（FIPS 180-4）を純 Rust で実装する。
 
 const SHA256_K: [u32; 64] = [
@@ -597,26 +598,27 @@ fn sha256_matches_known_test_vectors() {
     );
 }
 
-/// 設定ガードを持つジョブの数（package・build・verify・publish。イシュー #3943・codex round 8 の P1、
-/// verify は codex round 9 の P1）。固定値の行は
-/// ジョブごとに 1 件ある。各ジョブのガード本体が同一であることは `workflow_release_expected_sha_contract.rs` が
-/// 全文固定する。
-const PINNED_DIGEST_OCCURRENCES: usize = 4;
+/// 共通スクリプト（`tools/ci/release-config-guard.sh`）のリポジトリルートからの相対パス。
+const GUARD_SCRIPT_PATH: &str = "tools/ci/release-config-guard.sh";
 
-/// release.yml の `name=\"<64 桁>\"` 形式の固定値を取り出す。行は `PINNED_DIGEST_OCCURRENCES` 件ちょうどで、
-/// 全て同じ値であること（片方のジョブだけ古い値が残る・片方だけ改変される形を拒否する）。
-fn workflow_pinned_digest(workflow: &str, name: &str) -> Result<String, String> {
-    let prefix = format!("          {name}=\"");
-    let found: Vec<&str> = workflow
+/// 固定値の行はスクリプトに 1 件ずつ。4 ジョブが同じスクリプトを呼ぶため、ジョブごとの複製は無い
+/// （呼び出しの同一性は `workflow_release_expected_sha_contract.rs` が全文固定する）。
+const PINNED_DIGEST_OCCURRENCES: usize = 1;
+
+/// スクリプトの `name="<64 桁>"` 形式（行頭）の固定値を取り出す。行は `PINNED_DIGEST_OCCURRENCES` 件ちょうどで、
+/// 全て同じ値であること（二重定義で片方だけ改変される形を拒否する）。
+fn workflow_pinned_digest(script: &str, name: &str) -> Result<String, String> {
+    let prefix = format!("{name}=\"");
+    let found: Vec<&str> = script
         .lines()
         .filter_map(|l| l.strip_prefix(&prefix))
         .collect();
     if found.is_empty() {
-        return Err(format!("release.yml に {name} の固定値が無い"));
+        return Err(format!("{GUARD_SCRIPT_PATH} に {name} の固定値が無い"));
     }
     if found.len() != PINNED_DIGEST_OCCURRENCES {
         return Err(format!(
-            "release.yml の {name} が {PINNED_DIGEST_OCCURRENCES} 件でない（{} 件）",
+            "{GUARD_SCRIPT_PATH} の {name} が {PINNED_DIGEST_OCCURRENCES} 件でない（{} 件）",
             found.len()
         ));
     }
@@ -624,14 +626,14 @@ fn workflow_pinned_digest(workflow: &str, name: &str) -> Result<String, String> 
     for r in found {
         let v = r
             .strip_suffix('"')
-            .ok_or_else(|| format!("release.yml の {name} の行が `\"` で終わらない"))?;
+            .ok_or_else(|| format!("{GUARD_SCRIPT_PATH} の {name} の行が `\"` で終わらない"))?;
         if v.len() != 64 || !v.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return Err(format!("{name} が 64 桁の小文字 16 進でない"));
         }
         values.push(v);
     }
     if values.iter().any(|v| *v != values[0]) {
-        return Err(format!("release.yml の {name} がジョブ間で一致しない"));
+        return Err(format!("{GUARD_SCRIPT_PATH} の {name} が一致しない"));
     }
     Ok(values[0].to_string())
 }
@@ -657,7 +659,7 @@ fn check_pinned_digests(
         let actual = sha256_hex(data);
         if pinned != actual {
             return Err(format!(
-                "release.yml の {name} が実ファイル {label} の sha256 と一致しない（固定値 {pinned}、実際 {actual}）"
+                "{GUARD_SCRIPT_PATH} の {name} が実ファイル {label} の sha256 と一致しない（固定値 {pinned}、実際 {actual}）"
             ));
         }
     }
@@ -676,7 +678,7 @@ fn read_bytes(rel: &str) -> Vec<u8> {
 
 #[test]
 fn workflow_pinned_digests_match_real_files() {
-    let wf = read(".github/workflows/release.yml");
+    let wf = read(GUARD_SCRIPT_PATH);
     check_pinned_digests(
         &wf,
         &read_bytes(".cargo/config.toml"),
@@ -689,7 +691,7 @@ fn workflow_pinned_digests_match_real_files() {
 fn mutation_pinned_digest_changes_are_rejected_with_reason() {
     // 理由: 実ファイルだけを変えてワークフローの固定値を更新し忘れると、公開ジョブの検査が常に失敗する
     // （逆に固定値だけ改変すると、別内容のファイルを通す検査になり得る）。
-    let wf = read(".github/workflows/release.yml");
+    let wf = read(GUARD_SCRIPT_PATH);
     let cfg = read_bytes(".cargo/config.toml");
     let tc = read_bytes("rust-toolchain.toml");
     let reason = "の sha256 と一致しない";
@@ -717,23 +719,33 @@ fn mutation_pinned_digest_changes_are_rejected_with_reason() {
     assert!(e.contains("64 桁の小文字 16 進でない"), "{e}");
     let e = check_pinned_digests("", &cfg, &tc).expect_err("欠落");
     assert!(e.contains("固定値が無い"), "{e}");
-    // 片方のジョブだけの改変（ジョブ間の不一致）と、片方の削除・追加（件数の不一致）。
-    let line = format!("          expected_toolchain_sha256=\"{pinned}\"\n");
-    let at = wf.rfind(&line).expect("固定値の行");
-    let one = format!(
-        "{}          expected_toolchain_sha256=\"{}\"\n{}",
-        &wf[..at],
-        "0".repeat(64),
-        &wf[at + line.len()..]
-    );
-    let e = check_pinned_digests(&one, &cfg, &tc).expect_err("片方の改変");
-    assert!(e.contains("ジョブ間で一致しない"), "{e}");
-    let removed = format!("{}{}", &wf[..at], &wf[at + line.len()..]);
-    let e = check_pinned_digests(&removed, &cfg, &tc).expect_err("片方の削除");
-    assert!(e.contains("件でない"), "{e}");
-    let added = format!("{wf}\n{line}");
+    // 二重定義（件数の不一致）と、値の異なる二重定義。
+    let line = format!("expected_toolchain_sha256=\"{pinned}\"\n");
+    let added = format!("{wf}{line}");
     let e = check_pinned_digests(&added, &cfg, &tc).expect_err("追加");
     assert!(e.contains("件でない"), "{e}");
+    let other = format!("{wf}expected_toolchain_sha256=\"{}\"\n", "0".repeat(64));
+    let e = check_pinned_digests(&other, &cfg, &tc).expect_err("値の異なる二重定義");
+    assert!(e.contains("件でない"), "{e}");
+    let removed = wf.replacen(&line, "", 1);
+    let e = check_pinned_digests(&removed, &cfg, &tc).expect_err("削除");
+    assert!(e.contains("固定値が無い"), "{e}");
+}
+
+#[test]
+fn release_yml_has_no_pinned_digests() {
+    // 固定値は共通スクリプトにだけ置く。release.yml に値・代入が残ると、スクリプトと食い違う二重管理になり、
+    // 4 ジョブの複製に戻りやすい。
+    let wf = read(".github/workflows/release.yml");
+    let script = read(GUARD_SCRIPT_PATH);
+    for name in ["expected_cargo_config_sha256", "expected_toolchain_sha256"] {
+        assert!(!wf.contains(name), "release.yml に {name} が残っている");
+        let pinned = workflow_pinned_digest(&script, name).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            !wf.contains(&pinned),
+            "release.yml に {name} の値が残っている"
+        );
+    }
 }
 
 /// リポジトリ直下の `.gitattributes` の期待内容（codex round 12 の P2）。固定値の照合が生バイトを見る
@@ -741,22 +753,23 @@ fn mutation_pinned_digest_changes_are_rejected_with_reason() {
 /// 広げない（`.gitattributes` 自身を外すと、`core.autocrlf=true` のチェックアウトで本ファイルが CRLF になり
 /// `check_gitattributes` が失敗する。Cursor Bugbot の指摘）。後ろの行が前の行の属性を上書きできるため、
 /// 行の追加も含めて完全一致で固定する（このファイルを変えるときは本テストを同じ PR で見直す）。
-const EXPECTED_GITATTRIBUTES: &str =
-    "/.cargo/config.toml text eol=lf\n/.gitattributes text eol=lf\n/rust-toolchain.toml text eol=lf\n";
+const EXPECTED_GITATTRIBUTES: &str = "/.cargo/config.toml text eol=lf\n/.gitattributes text eol=lf\n/.github/workflows/release.yml text eol=lf\n/rust-toolchain.toml text eol=lf\n/tools/ci/release-config-guard.sh text eol=lf\n";
 
 /// 改行を LF に固定する対象（固定値の照合が生バイトの sha256 を見る 2 ファイルと、内容を生バイトで完全一致させる
 /// `.gitattributes`）。`git ls-files` はインデックスの並び（バイト順）で出力するため、その順に並べる。
-const LF_PINNED_PATHS: [&str; 3] = [
+const LF_PINNED_PATHS: [&str; 5] = [
     ".cargo/config.toml",
     ".gitattributes",
+    ".github/workflows/release.yml",
     "rust-toolchain.toml",
+    "tools/ci/release-config-guard.sh",
 ];
 
 /// `.gitattributes` の内容が期待内容とバイト単位で一致すること。
 fn check_gitattributes(text: &str) -> Result<(), String> {
     if text != EXPECTED_GITATTRIBUTES {
         return Err(format!(
-            ".gitattributes が期待内容（3 ファイルへの `text eol=lf` の 3 行だけ、LF 改行）と一致しない: {text:?}"
+            ".gitattributes が期待内容（5 ファイルへの `text eol=lf` の 5 行だけ、LF 改行）と一致しない: {text:?}"
         ));
     }
     Ok(())
@@ -787,7 +800,7 @@ fn check_attr_output(out: &str) -> Result<(), String> {
         .collect();
     if out != want {
         return Err(format!(
-            "git check-attr が 3 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
+            "git check-attr が 5 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
         ));
     }
     Ok(())
@@ -811,7 +824,7 @@ fn check_ls_files_eol_output(out: &str) -> Result<(), String> {
     }
     if seen != LF_PINNED_PATHS {
         return Err(format!(
-            "git ls-files --eol の対象が 3 ファイルちょうどでない（追跡されていない等）: {seen:?}"
+            "git ls-files --eol の対象が 5 ファイルちょうどでない（追跡されていない等）: {seen:?}"
         ));
     }
     Ok(())
@@ -876,7 +889,7 @@ fn git_resolves_lf_for_digest_pinned_files() {
 #[test]
 fn mutation_git_eol_outputs_are_rejected_with_reason() {
     // git の出力の判定が空振りしないこと（属性が外れた・CRLF のチェックアウト・追跡外の各形を拒否する）。
-    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\n.gitattributes: text: set\n.gitattributes: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\n";
+    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\n.gitattributes: text: set\n.gitattributes: eol: lf\n.github/workflows/release.yml: text: set\n.github/workflows/release.yml: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\ntools/ci/release-config-guard.sh: text: set\ntools/ci/release-config-guard.sh: eol: lf\n";
     check_attr_output(attr_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated) in [
         (
@@ -896,7 +909,7 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
             "{label}: {e}"
         );
     }
-    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \t.gitattributes\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\n";
+    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \t.gitattributes\ni/lf    w/lf    attr/text eol=lf      \t.github/workflows/release.yml\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\ni/lf    w/lf    attr/text eol=lf      \ttools/ci/release-config-guard.sh\n";
     check_ls_files_eol_output(ls_ok).unwrap_or_else(|e| panic!("{e}"));
     for (label, mutated, reason) in [
         (
@@ -917,7 +930,7 @@ fn mutation_git_eol_outputs_are_rejected_with_reason() {
         (
             "片方が追跡外",
             ls_ok.lines().next().unwrap().to_string(),
-            "3 ファイルちょうどでない",
+            "5 ファイルちょうどでない",
         ),
     ] {
         let e = check_ls_files_eol_output(&mutated).expect_err(label);

@@ -70,7 +70,7 @@
 //! 外部 YAML パーサは使わない（REQ-3・xtask 外部依存ゼロ方針）ため、
 //! `workflow_shared_target_contract.rs` と同じく行ベースの文字列一致に留める。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const GUARD_STEP_NAME: &str = "guard: 承認 SHA（expected_sha）の検証";
 
@@ -134,10 +134,20 @@ fn block_scalar_key_column(l: &str) -> Option<usize> {
         return None;
     }
     let indent = indent_width(l);
-    let rest = &l[indent..];
+    // 末尾コメントを除いた `body` から判定する（生の行 `l` を使うと `- | # x` の `#` 以降を値の一部と誤る）。
+    let rest = &body[indent..];
     match rest.strip_prefix('-') {
-        Some(r) if r.starts_with(' ') && r.trim() != last => {
-            Some(indent + 1 + (r.len() - r.trim_start_matches(' ').len()))
+        Some(r) if r.starts_with(' ') => {
+            // `-` の後ろがタグ（`!`）・アンカー（`&`）・ブロック指示子だけなら、シーケンス項目そのものが
+            // ブロックスカラーで、基準は `-` の桁（浅い側）。それ以外は `- key: |` のキーの桁。
+            let only_indicators = r
+                .split_whitespace()
+                .all(|t| t == last || t.starts_with('!') || t.starts_with('&'));
+            if only_indicators {
+                Some(indent)
+            } else {
+                Some(indent + 1 + (r.len() - r.trim_start_matches(' ').len()))
+            }
         }
         _ => Some(indent),
     }
@@ -1546,46 +1556,75 @@ const PUBLISH_CHECKOUT_STEP: &str = "      - name: Checkout
 
 /// 設定の検査ステップ本体の固定内容（イシュー #3943）。checkout の直後・Setup（rustup）より前に置く。
 /// `id-token: write` を持つジョブで rustup / Cargo が読む設定（`rust-toolchain.toml`・`.cargo/config.toml`）を
-/// 起動前に検査する。bash と coreutils のみで、cargo も rustup も呼ばない。固定値は
-/// `release_cargo_config_contract.rs` が実ファイルの sha256 と突き合わせる。
+/// 起動前に検査する。検査の本体は共通スクリプト（`CONFIG_GUARD_SCRIPT_PATH`）にまとめ、4 ジョブとも
+/// この 1 行の `run:` で呼ぶ（独自ロジックを YAML に複製しない、`.claude/rules/ci.md`）。スクリプトは
+/// 承認 SHA の checkout の一部で、全文を `CONFIG_GUARD_SCRIPT` が固定する。
 const PUBLISH_CONFIG_GUARD_STEP: &str = r###"      - name: "guard: Cargo と rustup の設定の検査"
-        run: |
-          set -euo pipefail
-          expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
-          expected_toolchain_sha256="e5cc0545f232bde807bd9394c2433322d1cd2cf42b060ceab2ac7329bc9cdaa2"
-          if [ -L .cargo ] || [ ! -d .cargo ]; then
-            echo "::error::.cargo must be a regular directory, not a symbolic link."
-            exit 1
-          fi
-          for f in .cargo/config.toml rust-toolchain.toml; do
-            if [ -L "${f}" ] || [ ! -f "${f}" ]; then
-              echo "::error::a pinned Cargo or rustup configuration file is missing or is not a regular file."
-              exit 1
-            fi
-          done
-          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
-            echo "::error::a legacy Cargo or rustup configuration file exists."
-            exit 1
-          fi
-          if [ -L crates ] || [ ! -d crates ]; then
-            echo "::error::crates must be a regular directory, not a symbolic link."
-            exit 1
-          fi
-          nested="$(find -P crates \( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \) -print -quit)"
-          if [ -n "${nested}" ]; then
-            echo "::error::a Cargo or rustup configuration exists under crates/."
-            exit 1
-          fi
-          actual_cargo_config_sha256="$(sha256sum -- .cargo/config.toml | cut -d ' ' -f 1)"
-          actual_toolchain_sha256="$(sha256sum -- rust-toolchain.toml | cut -d ' ' -f 1)"
-          if [ "${actual_cargo_config_sha256}" != "${expected_cargo_config_sha256}" ]; then
-            echo "::error::.cargo/config.toml does not match the pinned digest."
-            exit 1
-          fi
-          if [ "${actual_toolchain_sha256}" != "${expected_toolchain_sha256}" ]; then
-            echo "::error::rust-toolchain.toml does not match the pinned digest."
-            exit 1
-          fi
+        run: bash tools/ci/release-config-guard.sh
+"###;
+
+/// 設定検査ステップが呼ぶ共通スクリプトのリポジトリルートからの相対パス。
+const CONFIG_GUARD_SCRIPT_PATH: &str = "tools/ci/release-config-guard.sh";
+
+/// 設定検査の共通スクリプト（`tools/ci/release-config-guard.sh`）の全文固定。bash と coreutils のみで、
+/// cargo も rustup も呼ばない。固定値（sha256）は `release_cargo_config_contract.rs` が実ファイルと突き合わせる。
+const CONFIG_GUARD_SCRIPT: &str = r###"#!/usr/bin/env bash
+# release.yml の package・build・verify・publish の 4 ジョブが、checkout の直後かつ
+# rustup の起動より前に呼ぶ「Cargo と rustup の設定の検査」の共通実装（イシュー #3943）。
+#
+# 目的: 後続の `rustup show` と `cargo package` / `cargo publish` が読む
+# `rust-toolchain.toml`・`.cargo/config.toml` を、`rustc-wrapper`・`runner`・`[source]`・
+# `credential-provider`・`path` 指定のツールチェーン等による外部プロセスの実行や
+# 送出先の差し替えから守る。sha256 の固定値の照合、シンボリックリンクとレガシー設定の拒否、
+# `crates/` 配下の設定の不在を、bash と coreutils（sha256sum・cut・find）だけで検査する。
+# cargo・rustup・ネットワークは使わない。違反は固定文の `::error::` で止める（fail-closed）。
+#
+# 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは
+# `ref: github.sha`（`expected_sha` 検証済み）の checkout の一部であり、信頼の範囲は
+# 従来 YAML に直書きしていたガード（同じコミットの release.yml）と同じ。
+# 固定値は契約テスト（release_cargo_config_contract.rs）が実ファイルの sha256 と突き合わせ、
+# 本ファイルの全文は workflow_release_expected_sha_contract.rs が固定する。
+
+set -euo pipefail
+if [ ! -f Cargo.toml ] || [ ! -d crates ]; then
+  echo "::error::run this script from the repository root."
+  exit 1
+fi
+expected_cargo_config_sha256="9ae4080dbb9da2fadf01a73b18999176e03985758beec0a5b65e3fc85ae45cca"
+expected_toolchain_sha256="e5cc0545f232bde807bd9394c2433322d1cd2cf42b060ceab2ac7329bc9cdaa2"
+if [ -L .cargo ] || [ ! -d .cargo ]; then
+  echo "::error::.cargo must be a regular directory, not a symbolic link."
+  exit 1
+fi
+for f in .cargo/config.toml rust-toolchain.toml; do
+  if [ -L "${f}" ] || [ ! -f "${f}" ]; then
+    echo "::error::a pinned Cargo or rustup configuration file is missing or is not a regular file."
+    exit 1
+  fi
+done
+if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then
+  echo "::error::a legacy Cargo or rustup configuration file exists."
+  exit 1
+fi
+if [ -L crates ] || [ ! -d crates ]; then
+  echo "::error::crates must be a regular directory, not a symbolic link."
+  exit 1
+fi
+nested="$(find -P crates \( -name rust-toolchain -o -name rust-toolchain.toml -o -name .cargo \) -print -quit)"
+if [ -n "${nested}" ]; then
+  echo "::error::a Cargo or rustup configuration exists under crates/."
+  exit 1
+fi
+actual_cargo_config_sha256="$(sha256sum -- .cargo/config.toml | cut -d ' ' -f 1)"
+actual_toolchain_sha256="$(sha256sum -- rust-toolchain.toml | cut -d ' ' -f 1)"
+if [ "${actual_cargo_config_sha256}" != "${expected_cargo_config_sha256}" ]; then
+  echo "::error::.cargo/config.toml does not match the pinned digest."
+  exit 1
+fi
+if [ "${actual_toolchain_sha256}" != "${expected_toolchain_sha256}" ]; then
+  echo "::error::rust-toolchain.toml does not match the pinned digest."
+  exit 1
+fi
 "###;
 
 /// publish ジョブの checkout ステップ本体（コメント除去後）の固定内容。package・build の checkout
@@ -1958,7 +1997,38 @@ fn check_config_guard(contents: &str, job: &str) -> Result<(), String> {
     if handles_token(&steps[g]) {
         return Err(format!("{job} の設定検査ステップがトークンを扱っている"));
     }
-    let script = guard_script(&steps[g])?;
+    // `run:` は共通スクリプトを `bash` で呼ぶ 1 行だけ（`sh`・`source`・`.`・引数・別スクリプト・
+    // `run: |` の複数行はいずれも不一致）。
+    let run_lines: Vec<&str> = steps[g]
+        .lines()
+        .filter(|l| l.trim_start().starts_with("run:"))
+        .collect();
+    if run_lines != [CONFIG_GUARD_RUN_LINE] {
+        return Err(format!(
+            "{job} の設定検査ステップの run が `bash {CONFIG_GUARD_SCRIPT_PATH}` の 1 行ではない: {run_lines:?}"
+        ));
+    }
+    check_config_guard_script_lines(&read_config_guard_script())
+}
+
+/// 設定検査ステップの `run:` 行（インデント 8）。
+const CONFIG_GUARD_RUN_LINE: &str = "        run: bash tools/ci/release-config-guard.sh";
+
+/// 共通スクリプトの実ファイル（リポジトリルートからの `CONFIG_GUARD_SCRIPT_PATH`）。
+fn read_config_guard_script() -> String {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("crates/xtask/ から 2 段上でワークスペースルートに到達する")
+        .to_path_buf();
+    std::fs::read_to_string(root.join(CONFIG_GUARD_SCRIPT_PATH))
+        .unwrap_or_else(|e| panic!("{CONFIG_GUARD_SCRIPT_PATH} の読み込みに失敗した: {e}"))
+}
+
+/// 共通スクリプトに検査行が残っていること（シンボリックリンク・レガシー名・`crates/` 配下の探索・sha256 照合・
+/// 固定文の停止）と、cargo / rustup を呼ばないこと。全文固定（`CONFIG_GUARD_SCRIPT`）の定数を直しても
+/// 検査が外れないよう、別に確かめる。
+fn check_config_guard_script_lines(script: &str) -> Result<(), String> {
     for required in [
         "if [ -L .cargo ] || [ ! -d .cargo ]; then",
         "if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then",
@@ -1971,28 +2041,71 @@ fn check_config_guard(contents: &str, job: &str) -> Result<(), String> {
         "if [ \"${actual_cargo_config_sha256}\" != \"${expected_cargo_config_sha256}\" ]; then",
         "if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then",
     ] {
-        if !script.contains(required) {
+        if !script.lines().any(|l| l.contains(required)) {
             return Err(format!(
-                "{job} の設定検査ステップに検査行 `{required}` が無い"
+                "設定検査スクリプトに検査行 `{required}` が無い"
             ));
         }
     }
-    // 検査は 6 系統（.cargo・crates・通常ファイル・レガシー・crates 配下・sha256 2 件）で、停止は 7 箇所以上。
+    // 検査は 6 系統（.cargo・crates・通常ファイル・レガシー・crates 配下・sha256 2 件）と、ルート確認で、停止は 8 箇所以上。
     let exits = script.matches("exit 1").count();
-    if exits < 7 {
+    if exits < 8 {
         return Err(format!(
-            "{job} の設定検査ステップの `exit 1` が {exits} 個（7 個以上必要）"
+            "設定検査スクリプトの `exit 1` が {exits} 個（8 個以上必要）"
         ));
     }
-    // cargo / rustup を起動前の検査では呼ばない（コメントは除去済み・エラー文の英単語は引用内）。
+    // cargo / rustup を起動前の検査では呼ばない（コメント行・エラー文の英単語は除く）。
     for l in script
         .lines()
-        .filter(|l| !l.trim_start().starts_with("echo"))
+        .filter(|l| !l.trim_start().starts_with("echo") && !l.trim_start().starts_with('#'))
     {
         if l.split_whitespace().any(|w| w == "cargo" || w == "rustup") {
             return Err(format!(
-                "{job} の設定検査ステップが cargo / rustup を呼んでいる: {l}"
+                "設定検査スクリプトが cargo / rustup を呼んでいる: {l}"
             ));
+        }
+    }
+    Ok(())
+}
+
+/// 共通スクリプトの本文が全文固定（`CONFIG_GUARD_SCRIPT`）と一致すること。
+fn check_config_guard_script_text(script: &str) -> Result<(), String> {
+    if script != CONFIG_GUARD_SCRIPT {
+        return Err(format!(
+            "{CONFIG_GUARD_SCRIPT_PATH} の本文が固定内容と一致しない"
+        ));
+    }
+    Ok(())
+}
+
+/// `git ls-files -s <path>` の出力が通常ファイル（モード 100644 / 100755）の 1 件であること。
+/// シンボリックリンク（120000）・サブモジュール（160000）・未追跡（空）・複数件は拒否する。
+fn check_config_guard_git_mode(out: &str) -> Result<(), String> {
+    let mut lines = out.lines();
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        return Err(format!(
+            "{CONFIG_GUARD_SCRIPT_PATH} が git で追跡された 1 件として見つからない: {out:?}"
+        ));
+    };
+    let (meta, path) = line.split_once('\t').unwrap_or((line, ""));
+    let mode = meta.split(' ').next().unwrap_or("");
+    if path != CONFIG_GUARD_SCRIPT_PATH || !matches!(mode, "100644" | "100755") {
+        return Err(format!(
+            "{CONFIG_GUARD_SCRIPT_PATH} が git 上で通常ファイルではない（モード {mode}）: {line}"
+        ));
+    }
+    Ok(())
+}
+
+/// `root` からの `rel` の各要素（ディレクトリ・ファイル）が作業ツリーでシンボリックリンクでないこと。
+fn check_no_symlink_components(root: &Path, rel: &str) -> Result<(), String> {
+    let mut cur = root.to_path_buf();
+    for part in rel.split('/') {
+        cur.push(part);
+        let meta = std::fs::symlink_metadata(&cur)
+            .map_err(|e| format!("{} を調べられない: {e}", cur.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!("{rel} の要素 `{part}` がシンボリックリンクである"));
         }
     }
     Ok(())
@@ -8218,49 +8331,231 @@ fn mutation_moving_config_guard_after_setup_is_rejected() {
 }
 
 #[test]
-fn mutation_altering_pinned_config_digest_is_rejected() {
-    // 理由: 固定値を改変すると、攻撃者が置いた設定ファイルの sha256 に合わせて検査を通せる。
-    let src = read_release_workflow();
-    for job in CONFIG_GUARD_JOBS {
-        for from in [
-            "expected_cargo_config_sha256=\"9ae4080d",
-            "expected_toolchain_sha256=\"e5cc0545",
-        ] {
-            assert_eq!(src.matches(from).count(), 4, "{from}");
-            let to = from
-                .replace("\"9ae4080d", "\"0000000d")
-                .replace("\"e5cc0545", "\"00000045");
-            let mutated = replace_in_job(&src, job, from, &to);
-            assert_ne!(src, mutated);
-            assert_rejected_text(&mutated, &format!("{job} の固定値の改変 `{from}`"));
-        }
+fn config_guard_script_is_pinned_regular_file_in_real_repo() {
+    // 共通スクリプトの実ファイルが全文固定と一致し、検査行が残り、bash の構文として正しく、git 上で通常ファイルで、
+    // パスの各要素が作業ツリーでシンボリックリンクでないこと。
+    let script = read_config_guard_script();
+    check_config_guard_script_text(&script).unwrap_or_else(|e| panic!("{e}"));
+    check_config_guard_script_lines(&script).unwrap_or_else(|e| panic!("{e}"));
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("ワークスペースルート")
+        .to_path_buf();
+    check_no_symlink_components(&root, CONFIG_GUARD_SCRIPT_PATH).unwrap_or_else(|e| panic!("{e}"));
+    let out = std::process::Command::new("git")
+        .args(["ls-files", "-s", "--", CONFIG_GUARD_SCRIPT_PATH])
+        .current_dir(&root)
+        .output()
+        .expect("git を起動できない（スキップせず失敗とする）");
+    assert!(out.status.success(), "git ls-files が失敗した");
+    check_config_guard_git_mode(&String::from_utf8(out.stdout).expect("UTF-8"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let status = std::process::Command::new("bash")
+        .arg("-n")
+        .arg(root.join(CONFIG_GUARD_SCRIPT_PATH))
+        .status()
+        .expect("bash を起動できない（スキップせず失敗とする）");
+    assert!(status.success(), "bash -n が失敗した");
+}
+
+#[test]
+fn config_guard_script_runs_successfully_at_repo_root_and_fails_elsewhere() {
+    // 実行する形の確認: リポジトリルートでは成功し、ルート以外（空ディレクトリ）では固定文で止まる（fail-closed）。
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("ワークスペースルート")
+        .to_path_buf();
+    let script = root.join(CONFIG_GUARD_SCRIPT_PATH);
+    let ok = std::process::Command::new("bash")
+        .arg(&script)
+        .current_dir(&root)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .output()
+        .expect("bash を起動できない");
+    assert!(
+        ok.status.success(),
+        "ルートで失敗: {}",
+        String::from_utf8_lossy(&ok.stdout)
+    );
+    let empty = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("config-guard-not-root-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&empty);
+    std::fs::create_dir_all(&empty).expect("一時ディレクトリ");
+    let ng = std::process::Command::new("bash")
+        .arg(&script)
+        .current_dir(&empty)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .output()
+        .expect("bash を起動できない");
+    let _ = std::fs::remove_dir_all(&empty);
+    assert!(!ng.status.success());
+    assert!(
+        String::from_utf8_lossy(&ng.stdout).contains("run this script from the repository root"),
+        "{}",
+        String::from_utf8_lossy(&ng.stdout)
+    );
+}
+
+#[test]
+fn mutation_config_guard_script_text_changes_are_rejected_with_reason() {
+    // 理由: スクリプトを 1 文字でも変えると、固定値の差し替え・検査の緩和を YAML の変更なしに行える。
+    let reason = "本文が固定内容と一致しない";
+    for (label, mutated) in [
+        (
+            "固定値の改変",
+            CONFIG_GUARD_SCRIPT.replacen("9ae4080d", "0000000d", 1),
+        ),
+        (
+            "固定値の改変（toolchain）",
+            CONFIG_GUARD_SCRIPT.replacen("e5cc0545", "00000045", 1),
+        ),
+        ("末尾への追記", format!("{CONFIG_GUARD_SCRIPT}true\n")),
+        (
+            "set の削除",
+            CONFIG_GUARD_SCRIPT.replacen("set -euo pipefail\n", "", 1),
+        ),
+    ] {
+        assert_ne!(CONFIG_GUARD_SCRIPT, mutated, "{label}");
+        let e = check_config_guard_script_text(&mutated).expect_err(label);
+        assert!(e.contains(reason), "{label}: {e}");
     }
 }
 
 #[test]
 fn mutation_removing_config_guard_check_lines_is_rejected() {
     // 理由: 検査行を 1 つ消すと、その経路（シンボリックリンク・レガシー名・crates 配下・sha256 照合）が素通りになる。
-    let src = read_release_workflow();
-    for job in CONFIG_GUARD_JOBS {
-        for line in [
-            "          if [ -L .cargo ] || [ ! -d .cargo ]; then\n",
-            "          if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then\n",
-            "          if [ -L crates ] || [ ! -d crates ]; then\n",
-            "          if [ -n \"${nested}\" ]; then\n",
-            "          if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then\n",
-        ] {
-            assert_eq!(src.matches(line).count(), 4, "{line}");
-            let mutated = replace_in_job(&src, job, line, "          if false; then\n");
-            assert_rejected_text(&mutated, &format!("{job} の検査行の無効化 `{}`", line.trim()));
-            assert!(check_config_guard(&mutated, job).is_err(), "{job} {line}");
-        }
-        // 検査行の削除（`for` ループ内の判定を `:` へ置換）も全文固定が拒否する。
-        let line = "            if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then\n";
-        assert_eq!(src.matches(line).count(), 4);
-        assert_rejected_text(
-            &replace_in_job(&src, job, line, "            if false; then\n"),
-            &format!("{job} の通常ファイル検査の無効化"),
+    // スクリプトの検査行の確認（`check_config_guard_script_lines`）と全文固定の両方が拒否する。
+    for line in [
+        "if [ -L .cargo ] || [ ! -d .cargo ]; then\n",
+        "if [ -e .cargo/config ] || [ -L .cargo/config ] || [ -e rust-toolchain ] || [ -L rust-toolchain ]; then\n",
+        "if [ -L crates ] || [ ! -d crates ]; then\n",
+        "if [ -n \"${nested}\" ]; then\n",
+        "if [ \"${actual_toolchain_sha256}\" != \"${expected_toolchain_sha256}\" ]; then\n",
+        "  if [ -L \"${f}\" ] || [ ! -f \"${f}\" ]; then\n",
+    ] {
+        assert_eq!(CONFIG_GUARD_SCRIPT.matches(line).count(), 1, "{line}");
+        let mutated = CONFIG_GUARD_SCRIPT.replacen(line, "if false; then\n", 1);
+        let e = check_config_guard_script_lines(&mutated).expect_err(line);
+        assert!(
+            e.contains("設定検査スクリプトに検査行") && e.contains("が無い"),
+            "{line}: {e}"
         );
+        assert!(check_config_guard_script_text(&mutated).is_err(), "{line}");
+    }
+    // cargo / rustup を呼ぶ形と、停止（`exit 1`）の削除。
+    let mutated = format!("{CONFIG_GUARD_SCRIPT}rustup show\n");
+    let e = check_config_guard_script_lines(&mutated).expect_err("rustup");
+    assert!(e.contains("cargo / rustup を呼んでいる"), "{e}");
+    let mutated = CONFIG_GUARD_SCRIPT.replace("exit 1", "true");
+    let e = check_config_guard_script_lines(&mutated).expect_err("exit");
+    assert!(e.contains("`exit 1` が"), "{e}");
+}
+
+#[test]
+fn mutation_config_guard_step_run_line_changes_are_rejected_with_reason() {
+    // 理由: `run:` を共通スクリプトの `bash` 呼び出し 1 行から外すと、別のスクリプト・未検査の経路を実行できる
+    // （`sh`・`source`・`.` は shebang や起動方法を変え、引数は挙動を変え、`run: |` の複数行は他のコマンドを足せる）。
+    let src = read_release_workflow();
+    let run = "        run: bash tools/ci/release-config-guard.sh\n";
+    for job in CONFIG_GUARD_JOBS {
+        for (label, to) in [
+            ("別のスクリプト", "        run: bash tools/ci/other.sh\n"),
+            (
+                "sh で呼ぶ",
+                "        run: sh tools/ci/release-config-guard.sh\n",
+            ),
+            (
+                "source で呼ぶ",
+                "        run: source tools/ci/release-config-guard.sh\n",
+            ),
+            (
+                "ドットで呼ぶ",
+                "        run: . tools/ci/release-config-guard.sh\n",
+            ),
+            (
+                "引数を足す",
+                "        run: bash tools/ci/release-config-guard.sh --skip\n",
+            ),
+            (
+                "複数行にする",
+                "        run: |\n          bash tools/ci/release-config-guard.sh\n          true\n",
+            ),
+        ] {
+            let mutated = replace_in_job(&src, job, run, to);
+            assert_ne!(src, mutated, "{job} {label}");
+            let e = check_config_guard(&mutated, job).expect_err(label);
+            assert!(
+                e.contains(&format!("{job} の設定検査ステップの run が")),
+                "{job} {label}: {e}"
+            );
+            assert_rejected_text(&mutated, &format!("{job} の設定検査ステップ: {label}"));
+        }
+    }
+}
+
+#[test]
+fn mutation_config_guard_script_git_mode_and_symlink_are_rejected_with_reason() {
+    // 理由: スクリプトがシンボリックリンク（git モード 120000、または作業ツリーのリンク）だと、承認 SHA の
+    // コミットに含まれる内容とは別の場所のファイルを実行し得る。git のモードは出力文字列の変異で、
+    // 作業ツリーの要素は実際のリンクを張った一時ディレクトリで確かめる。
+    let ok =
+        format!("100644 0123456789abcdef0123456789abcdef01234567 0\t{CONFIG_GUARD_SCRIPT_PATH}\n");
+    check_config_guard_git_mode(&ok).unwrap_or_else(|e| panic!("{e}"));
+    check_config_guard_git_mode(&ok.replacen("100644", "100755", 1)).unwrap();
+    for (label, mutated) in [
+        ("シンボリックリンク", ok.replacen("100644", "120000", 1)),
+        ("サブモジュール", ok.replacen("100644", "160000", 1)),
+        ("未追跡", String::new()),
+        ("別パス", ok.replacen("release-config-guard", "other", 1)),
+        ("複数件", format!("{ok}{ok}")),
+    ] {
+        let e = check_config_guard_git_mode(&mutated).expect_err(label);
+        assert!(
+            e.contains("見つからない") || e.contains("通常ファイルではない"),
+            "{label}: {e}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("config-guard-symlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("real/ci")).expect("一時ディレクトリ");
+        std::fs::create_dir_all(base.join("plain/tools/ci")).expect("一時ディレクトリ");
+        std::fs::write(base.join("real/ci/x.sh"), "").unwrap();
+        std::fs::write(base.join("plain/tools/ci/release-config-guard.sh"), "").unwrap();
+        // 通常の配置は通る。
+        check_no_symlink_components(&base.join("plain"), CONFIG_GUARD_SCRIPT_PATH).unwrap();
+        // ファイル・tools/ci・tools のそれぞれをリンクにすると拒否する。
+        let link = |root: &str, rel: &str, target: &Path| {
+            let at = base.join(root).join(rel);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(target, at).unwrap();
+        };
+        link(
+            "f",
+            "tools/ci/release-config-guard.sh",
+            &base.join("real/ci/x.sh"),
+        );
+        link("d", "tools/ci", &base.join("real/ci"));
+        link("t", "tools", &base.join("real"));
+        let e = check_no_symlink_components(&base.join("f"), CONFIG_GUARD_SCRIPT_PATH)
+            .expect_err("ファイルのリンク");
+        assert!(
+            e.contains("`release-config-guard.sh` がシンボリックリンク"),
+            "{e}"
+        );
+        let e = check_no_symlink_components(&base.join("d"), CONFIG_GUARD_SCRIPT_PATH)
+            .expect_err("tools/ci のリンク");
+        assert!(e.contains("`ci` がシンボリックリンク"), "{e}");
+        let e = check_no_symlink_components(&base.join("t"), CONFIG_GUARD_SCRIPT_PATH)
+            .expect_err("tools のリンク");
+        assert!(e.contains("`tools` がシンボリックリンク"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -8364,20 +8659,14 @@ fn config_guard_bodies_are_identical_in_real_workflow() {
 
 #[test]
 fn mutation_diverging_one_config_guard_body_is_rejected_by_identity_check() {
-    // 理由（codex round 9 の P1）: 1 つのジョブだけ本文を変えると、そのジョブだけ検査が緩む余地ができる。
-    // 検査行を残したまま固定文だけを変える形（`check_config_guard` は通る）も、同一性検査が拒否する。
+    // 理由（codex round 9 の P1）: 1 つのジョブだけ呼び出しを変えると、そのジョブだけ検査が緩む（別スクリプトを呼ぶ等）余地
+    // ができる。個別検査（`check_config_guard`）と同一性検査の両方が拒否する。
     let src = read_release_workflow();
-    let from =
-        "            echo \"::error::.cargo must be a regular directory, not a symbolic link.\"\n";
+    let from = "        run: bash tools/ci/release-config-guard.sh\n";
     assert_eq!(src.matches(from).count(), 4);
     for job in CONFIG_GUARD_JOBS {
-        let mutated = replace_in_job(
-            &src,
-            job,
-            from,
-            "            echo \"::error::.cargo is not acceptable.\"\n",
-        );
-        assert!(check_config_guard(&mutated, job).is_ok(), "{job}");
+        let mutated = replace_in_job(&src, job, from, "        run: bash tools/ci/other.sh\n");
+        assert!(check_config_guard(&mutated, job).is_err(), "{job}");
         let e = check_config_guard_bodies_identical(&mutated).expect_err(job);
         assert!(
             e.contains("の設定検査ステップの本文が package と一致しない"),
@@ -9798,6 +10087,21 @@ fn mutation_comment_lines_in_block_scalars_are_rejected_with_reason() {
                 "{}\n      - run: |\n          # hidden\n          echo\n",
                 src.trim_end()
             ),
+            inside_reason,
+        ),
+        (
+            "シーケンスの `- | # x`（末尾コメント付き）",
+            later("        with:\n          args:\n            - | # x\n              # hidden\n              echo\n"),
+            inside_reason,
+        ),
+        (
+            "シーケンスの `- !!str |`（タグ付き）",
+            later("        with:\n          args:\n            - !!str |\n              # hidden\n              echo\n"),
+            inside_reason,
+        ),
+        (
+            "シーケンスの `- &a |`（アンカー付き）",
+            later("        with:\n          args:\n            - &a |\n              # hidden\n              echo\n"),
             inside_reason,
         ),
         (

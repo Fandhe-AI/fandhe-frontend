@@ -1,3 +1,5 @@
 /.cargo/config.toml text eol=lf
 /.gitattributes text eol=lf
+/.github/workflows/release.yml text eol=lf
 /rust-toolchain.toml text eol=lf
+/tools/ci/release-config-guard.sh text eol=lf
