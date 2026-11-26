@@ -763,8 +763,9 @@ fail-closed 存在チェック（`cargo`/`git`）はイメージ仕様変更時�
   （当時の記録。トークンの供給は #3943 で Organization シークレットから
   Trusted Publishing の短期トークンへ切り替わった。ステップ限定注入は
   現在も変わらない。公開物の同一性は、package のダイジェストと、
-  `cargo publish` 後に sparse index の `cksum` と照合する事後照合ステップ
-  〔検知であり防止ではない〕で確かめる。）
+  `cargo publish` の後に（終了コードにかかわらず）同じステップの中で
+  sparse index の `cksum` と照合する事後照合〔検知であり防止ではない〕で
+  確かめる。）
 - **機微情報**: 本文書に秘匿情報（トークン値・内部インフラのホスト名等）は
   含めない。org runner プールに関する記述は、既に public 文書
   （`docs/ci/aarch64-docker-wasm-rebuild-ci-evaluation.md`）に存在する
