@@ -28,6 +28,14 @@
 //!
 //! 内容の変異テストは文字列の上で行い、実ファイルは変更しない。配置の変異テストは
 //! `CARGO_TARGET_TMPDIR` 配下の一時ディレクトリへシンボリックリンク等を作って行う（Unix のみ）。
+//! 改行の固定（codex round 12 の P2）: 固定値の照合（`workflow_pinned_digests_match_real_files`）と
+//! 公開ジョブの検査は、作業ツリーの生バイトの sha256 を見る。`core.autocrlf=true` のチェックアウトでは
+//! 2 ファイルが CRLF になってダイジェストが変わるため、リポジトリ直下の `.gitattributes` で両パスに
+//! `text eol=lf` を指定する。`.gitattributes` の内容をこの 2 行と完全一致で固定し、git が実際に
+//! `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
+//! `git check-attr`・`git ls-files --eol` で確かめる。git を起動できなければスキップせず失敗とする
+//! （bash・jq を使う release 系の契約テストと同じ扱い）。
+//!
 //! 外部クレート依存なし（REQ-3）。
 
 use std::path::{Path, PathBuf};
@@ -724,4 +732,182 @@ fn mutation_pinned_digest_changes_are_rejected_with_reason() {
     let added = format!("{wf}\n{line}");
     let e = check_pinned_digests(&added, &cfg, &tc).expect_err("追加");
     assert!(e.contains("件でない"), "{e}");
+}
+
+/// リポジトリ直下の `.gitattributes` の期待内容（codex round 12 の P2）。固定値の照合が生バイトを見る
+/// 2 ファイルだけに `text eol=lf` を指定し、他のパスには広げない。後ろの行が前の行の属性を上書きできるため、
+/// 行の追加も含めて完全一致で固定する（このファイルを変えるときは本テストを同じ PR で見直す）。
+const EXPECTED_GITATTRIBUTES: &str =
+    "/.cargo/config.toml text eol=lf\n/rust-toolchain.toml text eol=lf\n";
+
+/// 改行を LF に固定する対象（固定値の照合が生バイトの sha256 を見るファイル）。
+const LF_PINNED_PATHS: [&str; 2] = [".cargo/config.toml", "rust-toolchain.toml"];
+
+/// `.gitattributes` の内容が期待内容とバイト単位で一致すること。
+fn check_gitattributes(text: &str) -> Result<(), String> {
+    if text != EXPECTED_GITATTRIBUTES {
+        return Err(format!(
+            ".gitattributes が期待内容（2 ファイルへの `text eol=lf` の 2 行だけ、LF 改行）と一致しない: {text:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// リポジトリのルートで git を実行し、標準出力を返す（起動できない・非 0 で終わる場合は Err）。
+fn git_stdout_in_repo(args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo_root())
+        .args(args)
+        .output()
+        .map_err(|e| format!("git {args:?} を起動できない（スキップせず失敗とする）: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "git {args:?} が失敗した: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(|e| format!("git {args:?} の出力が UTF-8 でない: {e}"))
+}
+
+/// `git check-attr text eol -- <paths>` の出力が、各パスについて `text: set`・`eol: lf` であること。
+fn check_attr_output(out: &str) -> Result<(), String> {
+    let want: String = LF_PINNED_PATHS
+        .iter()
+        .map(|p| format!("{p}: text: set\n{p}: eol: lf\n"))
+        .collect();
+    if out != want {
+        return Err(format!(
+            "git check-attr が 2 ファイルを `text: set`・`eol: lf` と解決しない: {out:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// `git ls-files --eol -- <paths>` の出力が、各パスについてインデックス・作業ツリーとも LF（`i/lf`・`w/lf`）で、
+/// 属性が `text eol=lf` であること（`git add --renormalize` で差分が出ない状態）。
+fn check_ls_files_eol_output(out: &str) -> Result<(), String> {
+    let mut seen = Vec::new();
+    for line in out.lines() {
+        let (fields, path) = line
+            .split_once('\t')
+            .ok_or(format!("git ls-files --eol の行を解釈できない: {line:?}"))?;
+        let fields: Vec<&str> = fields.split_whitespace().collect();
+        if fields != ["i/lf", "w/lf", "attr/text", "eol=lf"] {
+            return Err(format!(
+                "{path} のインデックス・作業ツリー・属性が `i/lf w/lf attr/text eol=lf` でない: {fields:?}"
+            ));
+        }
+        seen.push(path.to_string());
+    }
+    if seen != LF_PINNED_PATHS {
+        return Err(format!(
+            "git ls-files --eol の対象が 2 ファイルちょうどでない（追跡されていない等）: {seen:?}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn gitattributes_pins_lf_for_digest_pinned_files() {
+    check_gitattributes(&read(".gitattributes")).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn mutation_gitattributes_changes_are_rejected_with_reason() {
+    // 理由（codex round 12 の P2）: 指定が欠ける・`eol=crlf` や `-text` に変わる・後ろの行で上書きされると、
+    // `core.autocrlf=true` のチェックアウトで 2 ファイルが CRLF になり、固定値の照合と公開ジョブの検査が
+    // 失敗する（逆に固定値を CRLF の内容へ合わせると、LF のチェックアウトで失敗する）。
+    let reason = ".gitattributes が期待内容";
+    let one = "/.cargo/config.toml text eol=lf\n";
+    for (label, mutated) in [
+        ("片方の行の削除", one.to_string()),
+        (
+            "eol=crlf",
+            EXPECTED_GITATTRIBUTES.replacen("eol=lf", "eol=crlf", 1),
+        ),
+        (
+            "-text",
+            EXPECTED_GITATTRIBUTES.replacen("text eol=lf", "-text", 1),
+        ),
+        (
+            "後ろの行での上書き",
+            format!("{EXPECTED_GITATTRIBUTES}*.toml -text\n"),
+        ),
+        ("CRLF 改行", EXPECTED_GITATTRIBUTES.replace('\n', "\r\n")),
+        ("空", String::new()),
+    ] {
+        let e = check_gitattributes(&mutated).expect_err(label);
+        assert!(e.starts_with(reason), "{label}: {e}");
+    }
+}
+
+#[test]
+fn git_resolves_lf_for_digest_pinned_files() {
+    // 作業ツリーの `.gitattributes`（未コミットでも読まれる）を git が実際に適用していることと、
+    // インデックス・作業ツリーの内容が LF であること（`git add --renormalize` で差分が出ないこと）を確かめる。
+    let mut check_attr = vec!["check-attr", "text", "eol", "--"];
+    check_attr.extend(LF_PINNED_PATHS);
+    let out = git_stdout_in_repo(&check_attr).unwrap_or_else(|e| panic!("{e}"));
+    check_attr_output(&out).unwrap_or_else(|e| panic!("{e}"));
+    let mut ls_files = vec!["ls-files", "--eol", "--"];
+    ls_files.extend(LF_PINNED_PATHS);
+    let out = git_stdout_in_repo(&ls_files).unwrap_or_else(|e| panic!("{e}"));
+    check_ls_files_eol_output(&out).unwrap_or_else(|e| panic!("{e}"));
+    // 生バイトにも CR が無い（固定値の照合が見るバイト列そのもの）。
+    for rel in LF_PINNED_PATHS {
+        assert!(!read_bytes(rel).contains(&b'\r'), "{rel} に CR がある");
+    }
+}
+
+#[test]
+fn mutation_git_eol_outputs_are_rejected_with_reason() {
+    // git の出力の判定が空振りしないこと（属性が外れた・CRLF のチェックアウト・追跡外の各形を拒否する）。
+    let attr_ok = ".cargo/config.toml: text: set\n.cargo/config.toml: eol: lf\nrust-toolchain.toml: text: set\nrust-toolchain.toml: eol: lf\n";
+    check_attr_output(attr_ok).unwrap_or_else(|e| panic!("{e}"));
+    for (label, mutated) in [
+        (
+            "eol 未指定",
+            attr_ok.replacen("eol: lf", "eol: unspecified", 1),
+        ),
+        (
+            "text 未指定",
+            attr_ok.replacen("text: set", "text: unspecified", 1),
+        ),
+        ("eol=crlf", attr_ok.replace("eol: lf", "eol: crlf")),
+        ("空", String::new()),
+    ] {
+        let e = check_attr_output(&mutated).expect_err(label);
+        assert!(
+            e.contains("`text: set`・`eol: lf` と解決しない"),
+            "{label}: {e}"
+        );
+    }
+    let ls_ok = "i/lf    w/lf    attr/text eol=lf      \t.cargo/config.toml\ni/lf    w/lf    attr/text eol=lf      \trust-toolchain.toml\n";
+    check_ls_files_eol_output(ls_ok).unwrap_or_else(|e| panic!("{e}"));
+    for (label, mutated, reason) in [
+        (
+            "作業ツリーが CRLF",
+            ls_ok.replacen("w/lf", "w/crlf", 1),
+            "`i/lf w/lf attr/text eol=lf` でない",
+        ),
+        (
+            "インデックスが CRLF",
+            ls_ok.replacen("i/lf", "i/crlf", 1),
+            "`i/lf w/lf attr/text eol=lf` でない",
+        ),
+        (
+            "属性なし",
+            ls_ok.replacen("attr/text eol=lf", "attr/", 1),
+            "`i/lf w/lf attr/text eol=lf` でない",
+        ),
+        (
+            "片方が追跡外",
+            ls_ok.lines().next().unwrap().to_string(),
+            "2 ファイルちょうどでない",
+        ),
+    ] {
+        let e = check_ls_files_eol_output(&mutated).expect_err(label);
+        assert!(e.contains(reason), "{label}: {e}");
+    }
 }

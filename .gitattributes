@@ -1,0 +1,2 @@
+/.cargo/config.toml text eol=lf
+/rust-toolchain.toml text eol=lf

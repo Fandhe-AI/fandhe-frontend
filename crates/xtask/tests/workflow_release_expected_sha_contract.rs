@@ -26,6 +26,11 @@
 //! （`check_digest_binding`・`check_build_job`・`check_verify_build_code`・`check_published_digest`・
 //! `check_package_cargo_commands`）。package・build も verify と同じ水準（ヘッダ・ステップ名・各ステップ本体の
 //! 全文、直接の `uses:` の SHA 固定）で固定する。
+//! codex round 12 の P1: 公開を始めた後でジョブの上限（`timeout-minutes`）に達すると事後照合へ進めないため、
+//! `cargo publish` を coreutils の timeout で制限し、公開より前のステップにも個別の上限を付ける。前段の上限の
+//! 合計・公開の上限と KILL までの猶予・事後照合の最悪・余裕の合計がジョブの上限以下であることを
+//! `check_publish_time_budget` が release.yml から値を読み取って確かめる。timeout の有無は curl・jq と同じく、
+//! 認証より前の照合ステップと公開のステップの先頭で確かめる（`check_publish_postcheck_tools_precheck`）。
 //! 同じ行（承認 SHA 検証・Checkout・Setup 等）が複数のジョブにあるため、変異テストは
 //! `replace_in_job` でジョブを明示して変える（「ファイル内の最初の 1 箇所」は package を指す）。
 //!
@@ -1305,19 +1310,20 @@ fn check_auth_output_reference(contents: &str) -> Result<(), String> {
 }
 
 /// publish ジョブで `cargo publish` の綴りを含む行（コメント除去後・trim 後・ステップ名を除く）の完全一致リスト。
-/// 実行は先頭の 1 行だけで、残りは固定文のエラーの行（codex round 10 の P1）。
+/// 実行は先頭の 1 行だけで、残りは固定文のエラーの行（codex round 10 の P1）。実行は coreutils の timeout で
+/// 600 秒（KILL まで 30 秒）の上限を付ける（codex round 12 の P1。上限の値は `check_publish_time_budget` が予算と突き合わせる）。
 const PUBLISH_CARGO_PUBLISH_LINES: [&str; 4] = [
-    "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+    "if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
     UNCONFIRMED_RC_NONZERO_LINE,
     UNCONFIRMED_RC_ZERO_LINE,
     PUBLISHED_BUT_FAILED_LINE,
 ];
 
 /// トークンを持つ間に実行する行（公開と事後照合のステップの `run:` の先頭から `unset` まで、trim 後・空行除く）。
-/// 全文固定とは独立に、トークンが見える範囲をこの行の並びに限る（curl・jq の存在確認・期待値の形式確認・
-/// URL の計算・一時ファイルの作成・終了コードを保持する `cargo publish`・`unset`）。curl・jq を呼ぶ行は
+/// 全文固定とは独立に、トークンが見える範囲をこの行の並びに限る（curl・jq・timeout の存在確認・期待値の形式確認・
+/// URL の計算・一時ファイルの作成・timeout で上限を付けて終了コードを保持する `cargo publish`・`unset`）。curl・jq を呼ぶ行は
 /// `unset` より後ろにしか置けない。
-const PUBLISH_TOKEN_SCOPE_LINES: [&str; 31] = [
+const PUBLISH_TOKEN_SCOPE_LINES: [&str; 35] = [
     "set -euo pipefail",
     "if ! command -v curl >/dev/null 2>&1; then",
     "echo \"::error::environment error: curl is not available on this runner. The published package digest cannot be checked, so the publish is not started.\"",
@@ -1325,6 +1331,10 @@ const PUBLISH_TOKEN_SCOPE_LINES: [&str; 31] = [
     "fi",
     "if ! command -v jq >/dev/null 2>&1; then",
     "echo \"::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started.\"",
+    "exit 1",
+    "fi",
+    "if ! command -v timeout >/dev/null 2>&1; then",
+    "echo \"::error::environment error: timeout is not available on this runner. The publish command cannot be bounded in time, so the publish is not started.\"",
     "exit 1",
     "fi",
     "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
@@ -1343,7 +1353,7 @@ const PUBLISH_TOKEN_SCOPE_LINES: [&str; 31] = [
     "URL=\"https://index.crates.io/${INDEX_PATH}\"",
     "INDEX_BODY_FILE=\"$(mktemp \"${RUNNER_TEMP:?}/release-published-index.XXXXXX.json\")\"",
     "trap 'rm -f \"${INDEX_BODY_FILE}\"' EXIT",
-    "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+    "if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
     "publish_rc=0",
     "else",
     "publish_rc=$?",
@@ -1460,8 +1470,20 @@ const PUBLISH_CONFIG_GUARD_STEP: &str = r###"      - name: "guard: Cargo と rus
           fi
 "###;
 
-/// setup（rustup）ステップ本体の固定内容。
+/// publish ジョブの checkout ステップ本体（コメント除去後）の固定内容。package・build の checkout
+/// （`PUBLISH_CHECKOUT_STEP`）に、時間の予算の一部としての上限（`timeout-minutes`、codex round 12 の P1）を足した形。
+const PUBLISH_JOB_CHECKOUT_STEP: &str = "      - name: Checkout
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          submodules: false
+          persist-credentials: false
+";
+
+/// setup（rustup）ステップ本体の固定内容。上限（`timeout-minutes`）は時間の予算の一部（codex round 12 の P1）。
 const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
@@ -1476,8 +1498,10 @@ const PUBLISH_SETUP_STEP: &str = "      - name: Setup Rust toolchain
 /// により .crate を作り、sha256 を package ジョブの出力と照合する。`CARGO_REGISTRY_TOKEN` を持たない。
 /// 先頭で、公開後の事後照合が使う curl・jq の有無を確かめ、どちらか一方でも無ければ認証・公開の前に
 /// 固定文の環境エラーで止める（codex round 9 の P1。公開は取り消せないため、事後照合を実行できない
-/// runner では公開を始めない）。
+/// runner では公開を始めない）。同じ位置で、公開の上限に使う coreutils の timeout の有無も確かめる
+/// （codex round 12 の P1。上限なしで公開へ進まない）。ステップの上限（`timeout-minutes`）は時間の予算の一部。
 const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダイジェスト照合\"
+        timeout-minutes: 5
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
@@ -1489,6 +1513,10 @@ const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダ�
           fi
           if ! command -v jq >/dev/null 2>&1; then
             echo \"::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started.\"
+            exit 1
+          fi
+          if ! command -v timeout >/dev/null 2>&1; then
+            echo \"::error::environment error: timeout is not available on this runner. It is required to bound the time of the publish command, so the publish is not started.\"
             exit 1
           fi
           if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then
@@ -1508,8 +1536,10 @@ const PUBLISH_DIGEST_STEP: &str = "      - name: \"guard: パッケージのダ�
           fi
 ";
 
-/// 認証ステップ本体の固定内容。キーは `name`・`id`・`uses` だけ（`with` / `env` / `if` 等を持たない）。
+/// 認証ステップ本体の固定内容。キーは `name`・`timeout-minutes`・`id`・`uses` だけ（`with` / `env` / `if` 等を
+/// 持たない）。上限は時間の予算の一部（codex round 12 の P1）。
 const PUBLISH_AUTH_STEP: &str = "      - name: \"auth: crates.io Trusted Publishing\"
+        timeout-minutes: 2
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 ";
@@ -1530,8 +1560,11 @@ const PUBLISH_STEP_NAME: &str = "\"publish: cargo publish と公開物のダイ�
 /// sha256）を package の値と照合する。取り消しはできない（検知だけ）。版の行が index に現れるまで 20 秒間隔で
 /// 最大 15 回取得し直す。
 ///
+/// 公開の上限（codex round 12 の P1）: `cargo publish` は coreutils の timeout で 600 秒（KILL まで 30 秒）に
+/// 制限する。上限に達したときの終了コード（124・137）も非 0 として保持され、事後照合へ進む。
+///
 /// トークン: `env` は版・期待値・`CARGO_REGISTRY_TOKEN`・`CARGO_TARGET_DIR` の 4 つ。トークンを持つ間に動くのは
-/// curl・jq の存在確認・期待値の形式確認・URL の計算・一時ファイルの作成と `cargo publish` だけで、
+/// curl・jq・timeout の存在確認・期待値の形式確認・URL の計算・一時ファイルの作成と `cargo publish` だけで、
 /// `cargo publish` の直後、curl・jq を呼ぶ前に `unset CARGO_REGISTRY_TOKEN` する。版は `unset` より後の
 /// jq の引数 1 行だけで使う（イシュー #3939 の「トークンを扱うステップは版を持たない」は、まとめたことで
 /// 成り立たなくなったため、この形に置き換えた）。
@@ -1551,6 +1584,10 @@ const PUBLISH_STEP: &str = r###"      - name: "publish: cargo publish と公開�
             echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
+          if ! command -v timeout >/dev/null 2>&1; then
+            echo "::error::environment error: timeout is not available on this runner. The publish command cannot be bounded in time, so the publish is not started."
+            exit 1
+          fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::the package digest from the package job is missing or malformed."
             exit 1
@@ -1567,7 +1604,7 @@ const PUBLISH_STEP: &str = r###"      - name: "publish: cargo publish と公開�
           URL="https://index.crates.io/${INDEX_PATH}"
           INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:?}/release-published-index.XXXXXX.json")"
           trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          if cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
+          if timeout --kill-after=30s 600s cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
             publish_rc=0
           else
             publish_rc=$?
@@ -1622,7 +1659,7 @@ const PUBLISH_JOB_HEADER: &str = "  publish:
     needs: [package, build, verify]
     if: ${{ inputs.mode == 'publish' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: crates-io-release
     permissions:
       contents: read
@@ -1724,7 +1761,7 @@ fn check_publish_steps(contents: &str) -> Result<(), String> {
     }
     for (i, want) in [
         (0, PUBLISH_GUARD_STEP),
-        (1, PUBLISH_CHECKOUT_STEP),
+        (1, PUBLISH_JOB_CHECKOUT_STEP),
         (2, PUBLISH_CONFIG_GUARD_STEP),
         (3, PUBLISH_SETUP_STEP),
         (4, PUBLISH_DIGEST_STEP),
@@ -1759,7 +1796,8 @@ fn check_trusted_publishing(contents: &str) -> Result<(), String> {
     check_build_job(contents)?;
     check_verify_build_code(contents)?;
     check_digest_binding(contents)?;
-    check_published_digest(contents)
+    check_published_digest(contents)?;
+    check_publish_time_budget(contents)
 }
 
 /// `job`（`JOB_ORDER` の 1 つ）のジョブ本文をコメント除去後に返す。
@@ -1865,7 +1903,8 @@ fn check_config_guard_bodies_identical(contents: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// publish の事後照合が使うツール（curl・jq）の存在確認（codex round 9 の P1）。公開は取り消せないため、
+/// publish の事後照合が使うツール（curl・jq）と、公開の上限に使う timeout（codex round 12 の P1）の存在確認
+/// （codex round 9 の P1）。公開は取り消せないため、
 /// 事後照合を実行できない runner では認証・公開の前に止める。認証ステップと `cargo publish` のステップの
 /// どちらよりも前のステップに、curl・jq それぞれについて「`if ! command -v <tool> ...; then` → 固定文の
 /// 環境エラー → `exit 1` → `fi`」の 4 行が連続してあること。同じステップに cargo の行があれば、
@@ -1882,7 +1921,7 @@ fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> 
     )
     .ok_or("publish に公開ステップが無い")?;
     let limit = auth.min(cargo);
-    let tools = ["curl", "jq"];
+    let tools = ["curl", "jq", "timeout"];
     let mut found = None;
     for (i, step) in steps[..limit].iter().enumerate() {
         let Ok(script) = guard_script(step) else {
@@ -1917,7 +1956,7 @@ fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> 
         if let Some(c) = lines.iter().position(|l| mentions_cargo(l)) {
             if ats.iter().any(|&a| a > c) {
                 return Err(format!(
-                    "publish の {} 番目のステップで、curl・jq の存在確認が cargo の起動より後にある",
+                    "publish の {} 番目のステップで、curl・jq・timeout の存在確認が cargo の起動より後にある",
                     i + 1
                 ));
             }
@@ -1927,7 +1966,7 @@ fn check_publish_postcheck_tools_precheck(contents: &str) -> Result<(), String> 
     }
     if found.is_none() {
         return Err(
-            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq の存在確認が無い"
+            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq と公開の上限に使う timeout の存在確認が無い"
                 .into(),
         );
     }
@@ -2506,11 +2545,12 @@ fn check_digest_binding(contents: &str) -> Result<(), String> {
             ));
         }
     }
-    // 失敗経路: curl・jq の欠落（codex round 9 の P1）・期待値の形式不正・.crate の件数不正・不一致の 5 つ以上。
+    // 失敗経路: curl・jq の欠落（codex round 9 の P1）・timeout の欠落（codex round 12 の P1）・期待値の形式不正・
+    // .crate の件数不正・不一致の 6 つ以上。
     let exits = p_script.matches("exit 1").count();
-    if exits < 5 {
+    if exits < 6 {
         return Err(format!(
-            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（5 個以上必要）"
+            "publish のダイジェスト照合ステップの `exit 1` が {exits} 個（6 個以上必要）"
         ));
     }
     Ok(())
@@ -2541,7 +2581,7 @@ const PUBLISHED_BUT_FAILED_LINE: &str = "echo \"::error::cargo publish failed, b
 /// 位置: 認証ステップの直後で、publish の最後のステップ（照合を別のステップへ分けると、公開のステップの
 /// 失敗で照合がスキップされる）。キーは `name`・`env`・`run` だけで、`env` は版・期待値・トークン・
 /// `CARGO_TARGET_DIR` の 4 つ（値は所定の式）。
-/// 中身: curl・jq の存在確認と期待値の形式確認 → `if cargo publish ...; then publish_rc=0; else publish_rc=$?; fi`
+/// 中身: curl・jq・timeout の存在確認と期待値の形式確認 → `if timeout ... cargo publish ...; then publish_rc=0; else publish_rc=$?; fi`
 /// （終了コードの保持）→ 直後の `unset CARGO_REGISTRY_TOKEN` → 既公開検証と同じ URL への有界の再試行
 /// （最大 15 回・20 秒間隔）→ 未出現（終了コードの非 0 / 0 で分けた「未確認」の固定文）→ cksum の形式確認 →
 /// 比較 → 一致時のログ行 → 終了コードが非 0 なら「公開済みだが `cargo publish` は失敗」の固定文で `exit 1`。
@@ -2596,9 +2636,10 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
             "set -euo pipefail",
             "if ! command -v curl >/dev/null 2>&1; then",
             "if ! command -v jq >/dev/null 2>&1; then",
+            "if ! command -v timeout >/dev/null 2>&1; then",
             "if [[ ! \"${EXPECTED_CRATE_SHA256}\" =~ ^[0-9a-f]{64}$ ]]; then",
             "URL=\"https://index.crates.io/${INDEX_PATH}\"",
-            "if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
+            "if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then",
             "unset CARGO_REGISTRY_TOKEN",
             "published_cksum=\"\"",
             "attempt=1",
@@ -2719,11 +2760,11 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
     {
         return Err(format!("{WHAT}の比較がちょうど 1 回でない"));
     }
-    // 失敗経路: curl・jq の欠落・期待値の形式不正・版の未出現・cksum の形式不正・不一致・一致だが
-    // `cargo publish` が非 0 の 7 つ（index の解析失敗は止めずに取得し直し、上限に達すれば未出現として止まる）。
+    // 失敗経路: curl・jq・timeout の欠落・期待値の形式不正・版の未出現・cksum の形式不正・不一致・一致だが
+    // `cargo publish` が非 0 の 8 つ（index の解析失敗は止めずに取得し直し、上限に達すれば未出現として止まる）。
     let exits = script.matches("exit 1").count();
-    if exits < 7 {
-        return Err(format!("{WHAT}の `exit 1` が {exits} 個（7 個以上必要）"));
+    if exits < 8 {
+        return Err(format!("{WHAT}の `exit 1` が {exits} 個（8 個以上必要）"));
     }
     if script.matches("exit 0").count() != 0 {
         return Err(format!("{WHAT}に `exit 0` がある"));
@@ -2767,6 +2808,247 @@ fn check_published_digest(contents: &str) -> Result<(), String> {
     let got = index_url_lines(&script).ok_or(format!("{WHAT}に URL の計算が無い"))?;
     if got != want {
         return Err(format!("{WHAT}の URL の計算が既公開検証と一致しない"));
+    }
+    Ok(())
+}
+
+/// 時間の予算で、ステップの上限（`timeout-minutes`）を求めない publish のステップ（codex round 12 の P1）。
+/// どちらも bash と coreutils だけでネットワークに出ない検査で（本文は全文固定）、所要は余裕に含める。
+/// 承認 SHA の検証は 4 ジョブで、設定の検査は 4 ジョブで同一の本文（`check_config_guard_bodies_identical`）を
+/// 共有するため、publish だけに上限を足すことはしない。
+const PUBLISH_UNTIMED_STEP_NAMES: [&str; 2] = [
+    "\"guard: 承認 SHA（expected_sha）の検証\"",
+    "\"guard: Cargo と rustup の設定の検査\"",
+];
+
+/// 時間の予算の余裕（秒）。ジョブの準備と後処理（認証 action の post でのトークン失効・checkout の post）と、
+/// `PUBLISH_UNTIMED_STEP_NAMES` の 2 ステップに充てる（codex round 12 の P1）。
+const PUBLISH_BUDGET_MARGIN_SECS: u64 = 240;
+
+/// release.yml から読み取った publish ジョブの時間の予算（すべて秒）。
+#[derive(Debug, PartialEq, Eq)]
+struct PublishTimeBudget {
+    /// ジョブの `timeout-minutes`。
+    job: u64,
+    /// 最後のステップより前のステップの `timeout-minutes` の合計。
+    pre_steps: u64,
+    /// `cargo publish` の上限（`timeout` の第 2 引数）。
+    publish: u64,
+    /// `timeout --kill-after` の値（上限の後、KILL までの猶予）。
+    kill_after: u64,
+    /// 事後照合の最悪（回数 × curl の max-time + (回数 - 1) × 間隔）。
+    postcheck: u64,
+}
+
+impl PublishTimeBudget {
+    /// 前段・公開・KILL の猶予・事後照合・余裕の合計。
+    fn total(&self) -> u64 {
+        self.pre_steps
+            + self.publish
+            + self.kill_after
+            + self.postcheck
+            + PUBLISH_BUDGET_MARGIN_SECS
+    }
+}
+
+/// 正の 10 進整数（先頭の `0` を許さない）。式（`${{ ... }}`）・小数・空は `None`。
+fn parse_positive(v: &str) -> Option<u64> {
+    if v.is_empty() || v.starts_with('0') || !v.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    v.parse().ok()
+}
+
+/// `<正の整数>s` 形式の秒数（`timeout` の引数）。単位なし・`m` 等の別単位・小数は `None`。
+fn parse_secs(v: &str) -> Option<u64> {
+    v.strip_suffix('s').and_then(parse_positive)
+}
+
+/// ステップ直下・ジョブ直下のキー一覧から `timeout-minutes` を取り出す（無ければ `Ok(None)`、2 つ以上・
+/// 正の整数でない値は Err）。
+fn timeout_minutes(keys: &[(String, String)], what: &str) -> Result<Option<u64>, String> {
+    let values: Vec<&str> = keys
+        .iter()
+        .filter(|(k, _)| k == "timeout-minutes")
+        .map(|(_, v)| v.as_str())
+        .collect();
+    match values[..] {
+        [] => Ok(None),
+        [v] => parse_positive(v).map(Some).ok_or(format!(
+            "{what}の `timeout-minutes` が正の整数でない（式・小数は予算に入れられない）: {v}"
+        )),
+        _ => Err(format!("{what}に `timeout-minutes` が 2 つ以上ある")),
+    }
+}
+
+/// trim 後の行のうち、`prefix` で始まり `suffix` で終わる行がちょうど 1 行あり、その間が正の整数であれば値を返す。
+fn single_number_between(
+    lines: &[&str],
+    prefix: &str,
+    suffix: &str,
+    what: &str,
+) -> Result<u64, String> {
+    let hits: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| l.starts_with(prefix) && l.ends_with(suffix))
+        .collect();
+    let [line] = hits[..] else {
+        return Err(format!(
+            "{what}の行（`{prefix}<回数・秒数>{suffix}`）がちょうど 1 行でない: {hits:?}"
+        ));
+    };
+    parse_positive(&line[prefix.len()..line.len() - suffix.len()])
+        .ok_or(format!("{what}の値が正の整数でない: {line}"))
+}
+
+/// publish ジョブの時間の予算を release.yml から読み取る（codex round 12 の P1）。読み取れない形は 0 とみなさず
+/// Err にする（fail-closed）。
+fn publish_time_budget(contents: &str) -> Result<PublishTimeBudget, String> {
+    const WHAT: &str = "publish の時間の予算";
+    let publish = job_text(contents, "publish")?;
+    let at = publish
+        .find("\n    steps:")
+        .ok_or("publish に steps が無い")?;
+    let job = timeout_minutes(&job_keys(&publish[..at]), "publish ジョブ")?.ok_or(
+        "publish ジョブに `timeout-minutes` が無い（ジョブの上限が無いと予算を確かめられない）",
+    )? * 60;
+    let steps = split_steps(&publish)?;
+    let post =
+        step_index(&steps, PUBLISH_STEP_NAME).ok_or("publish に公開と事後照合のステップが無い")?;
+    if post + 1 != steps.len() {
+        return Err(format!(
+            "{WHAT}: 公開と事後照合のステップが最後のステップでない"
+        ));
+    }
+    let mut pre_steps = 0;
+    for (i, step) in steps[..post].iter().enumerate() {
+        let keys = step_keys(step);
+        let name = keys
+            .iter()
+            .find(|(k, _)| k == "name")
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let what = format!("publish の {} 番目のステップ `{name}` ", i + 1);
+        match timeout_minutes(&keys, &what)? {
+            Some(m) => pre_steps += m * 60,
+            None if PUBLISH_UNTIMED_STEP_NAMES.contains(&name.as_str()) => {}
+            None => {
+                return Err(format!(
+                    "{what}に `timeout-minutes` が無い（公開より前のステップに上限が無いと、ジョブの上限を使い切って事後照合へ進めない）"
+                ))
+            }
+        }
+    }
+    if timeout_minutes(&step_keys(&steps[post]), "公開と事後照合のステップ")?.is_some()
+    {
+        return Err(format!(
+            "{WHAT}: 公開と事後照合のステップが `timeout-minutes` を持つ（ジョブの上限を外側の上限とし、ステップの上限で事後照合を切らない）"
+        ));
+    }
+    let script = guard_script(&steps[post])?;
+    let lines: Vec<&str> = script
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    // `cargo publish` の起動は `if timeout --kill-after=<秒>s <秒>s cargo publish ...; then` の 1 行だけ。
+    let starts: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| !l.starts_with("echo") && l.contains("cargo publish"))
+        .collect();
+    let [start] = starts[..] else {
+        return Err(format!(
+            "{WHAT}: `cargo publish` を起動する行がちょうど 1 行でない: {starts:?}"
+        ));
+    };
+    let words: Vec<&str> = start.split_whitespace().collect();
+    let (publish_secs, kill_after) = match words[..] {
+        ["if", "timeout", kill, limit, "cargo", "publish", ..] => (
+            parse_secs(limit),
+            kill.strip_prefix("--kill-after=").and_then(parse_secs),
+        ),
+        _ => (None, None),
+    };
+    let (Some(publish_secs), Some(kill_after)) = (publish_secs, kill_after) else {
+        return Err(format!(
+            "{WHAT}: `cargo publish` が `timeout --kill-after=<秒>s <秒>s` の上限の下で起動されていない（上限が無いと、公開が長引いたときに事後照合へ進めない）: {start}"
+        ));
+    };
+    // 事後照合の最悪: 回数 × curl の max-time + (回数 - 1) × 間隔（jq と比較は無視できる）。
+    let attempts = single_number_between(
+        &lines,
+        "while [ \"${attempt}\" -le ",
+        " ]; do",
+        "事後照合の回数",
+    )?;
+    let last = single_number_between(
+        &lines,
+        "if [ \"${attempt}\" -lt ",
+        " ]; then",
+        "事後照合の最後の回の判定",
+    )?;
+    if last != attempts {
+        return Err(format!(
+            "{WHAT}: 事後照合の回数（{attempts}）と、最後の回で待たない判定（{last}）が一致しない"
+        ));
+    }
+    let interval = single_number_between(&lines, "sleep ", " || true", "事後照合の間隔")?;
+    // curl を呼ぶ行（存在確認とその固定文を除く）。
+    let curls: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| !l.starts_with("if ! command -v ") && !l.starts_with("echo"))
+        .filter(|l| l.split_whitespace().any(|w| w == "curl"))
+        .collect();
+    let [curl] = curls[..] else {
+        return Err(format!(
+            "{WHAT}: curl を呼ぶ行がちょうど 1 行でない: {curls:?}"
+        ));
+    };
+    let max_times: Vec<&str> = curl
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .filter(|w| w[0] == "--max-time")
+        .map(|w| w[1])
+        .collect();
+    let [max_time] = max_times[..] else {
+        return Err(format!(
+            "{WHAT}: curl の `--max-time` がちょうど 1 つでない（1 回の取得に上限が無い）: {curl}"
+        ));
+    };
+    let max_time = parse_positive(max_time).ok_or(format!(
+        "{WHAT}: curl の `--max-time` が正の整数でない: {curl}"
+    ))?;
+    Ok(PublishTimeBudget {
+        job,
+        pre_steps,
+        publish: publish_secs,
+        kill_after,
+        postcheck: attempts * max_time + (attempts - 1) * interval,
+    })
+}
+
+/// publish ジョブの時間の予算（codex round 12 の P1、イシュー #3943）。公開より前のステップの上限の合計・
+/// `cargo publish` の上限と KILL までの猶予・事後照合の最悪・余裕（`PUBLISH_BUDGET_MARGIN_SECS`）の合計が、
+/// ジョブの `timeout-minutes` 以下であること。公開より前のステップは `PUBLISH_UNTIMED_STEP_NAMES` を除いて
+/// 上限を持つこと、`cargo publish` が timeout の下で起動されること、最後のステップが上限を持たないことも求める。
+/// これで、どのステップが上限に達しても、公開の後なら事後照合までがジョブの上限の中で終わり、公開の前なら
+/// 公開せずに止まる。
+fn check_publish_time_budget(contents: &str) -> Result<(), String> {
+    let b = publish_time_budget(contents)?;
+    if b.total() > b.job {
+        return Err(format!(
+            "publish の時間の予算がジョブの上限を超える: 前段 {} 秒 + cargo publish {} 秒 + kill-after {} 秒 + 事後照合 {} 秒 + 余裕 {PUBLISH_BUDGET_MARGIN_SECS} 秒 = {} 秒 > ジョブの上限 {} 秒",
+            b.pre_steps,
+            b.publish,
+            b.kill_after,
+            b.postcheck,
+            b.total(),
+            b.job
+        ));
     }
     Ok(())
 }
@@ -5430,7 +5712,7 @@ const PUBLISH_PERMS: &str = "    permissions:\n      contents: read\n      id-to
 const TOKEN_ENV: &str = "          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}\n";
 /// 公開の実行行（終了コードを保持する `if` の形、codex round 10 の P1）。
 const PUBLISH_CMD_LINE: &str =
-    "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
+    "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
 const AUTH_USES: &str =
     "uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6";
 
@@ -5600,13 +5882,13 @@ fn mutation_auth_action_pin_count_and_order_are_rejected_with_reason() {
     let m = src.replacen(AUTH_USES, "run: echo", 1);
     assert_rejected_with(check_auth_action, &m, "ちょうど 1 回でない", "削除");
     // 承認 SHA の検証より前へ移す（publish の先頭）。認証ステップ本体を元の位置から消して先頭へ置く。
-    let step = format!("{AUTH_STEP_NAME_LINE}        id: auth\n        {AUTH_USES}\n");
+    let step = format!(
+        "{AUTH_STEP_NAME_LINE}        timeout-minutes: 2\n        id: auth\n        {AUTH_USES}\n"
+    );
+    // コメント行は検査側（`strip_comments`）でも除くため、ここでは全て落としてから移す。
     let comments_free = src
         .lines()
-        .filter(|l| {
-            !l.trim_start().starts_with("# OIDC で")
-                && !l.trim_start().starts_with("# 承認 SHA の検証より後ろ")
-        })
+        .filter(|l| !l.trim_start().starts_with('#'))
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
@@ -5750,15 +6032,19 @@ fn mutation_cargo_publish_command_is_rejected_with_reason() {
     for to in [
         // `--no-verify` の削除（publish で検証ビルドを走らせると、`id-token: write` のジョブで
         // 依存の build.rs・proc-macro が動く）。
-        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked; then\n",
-        "          if cargo publish -p \"${RELEASE_CRATE}\"; then\n",
-        "          if cargo publish -p \"${RELEASE_CRATE}\" --no-verify; then\n",
-        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"; then\n",
-        "          if cargo publish --locked --no-verify; then\n",
-        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid; then\n",
-        "          if cargo publish -p ${RELEASE_CRATE} --locked --no-verify; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\"; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --no-verify; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify --token \"${CARGO_REGISTRY_TOKEN}\"; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish --locked --no-verify; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify && curl -d \"${CARGO_REGISTRY_TOKEN}\" example.invalid; then\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p ${RELEASE_CRATE} --locked --no-verify; then\n",
         // 終了コードの判定を反転する・`!` で包む。
-        "          if ! cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
+        "          if ! timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
+        // 公開の上限（codex round 12 の P1）を外す・KILL を外す・`--foreground`（子プロセスへ上限が及ばない）にする。
+        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
+        "          if timeout 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
+        "          if timeout --foreground --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n",
     ] {
         let m = src.replacen(PUBLISH_CMD_LINE, to, 1);
         assert_ne!(m, src, "{to}");
@@ -7356,7 +7642,7 @@ fn mutation_removing_published_digest_step_is_rejected() {
 fn split_publish_step(src: &str, cargo_name: &str, post_name: &str) -> String {
     let (a, b) = step_range_in_job(src, "publish", PUBLISH_STEP_NAME_LINE);
     let merged = &src[a..b];
-    let rc_block = "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n          unset CARGO_REGISTRY_TOKEN\n";
+    let rc_block = "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n          unset CARGO_REGISTRY_TOKEN\n";
     assert_eq!(merged.matches(rc_block).count(), 1);
     let target = "          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n";
     let post = merged
@@ -8027,7 +8313,7 @@ fn mutation_removing_publish_tool_precheck_is_rejected_with_reason() {
         assert_check_rejects(
             check_publish_postcheck_tools_precheck,
             &mutated,
-            "より前のステップに、事後照合が使う curl・jq の存在確認が無い",
+            "より前のステップに、事後照合が使う curl・jq と公開の上限に使う timeout の存在確認が無い",
             label,
         );
         // 公開と事後照合のステップ側の確認は無傷（個別検査は認証より後ろの写しで満たされない）。
@@ -8086,7 +8372,7 @@ fn mutation_weakening_publish_tool_precheck_is_rejected_with_reason() {
     assert_check_rejects(
         check_publish_postcheck_tools_precheck,
         &moved,
-        "curl・jq の存在確認が cargo の起動より後にある",
+        "curl・jq・timeout の存在確認が cargo の起動より後にある",
         "cargo の後ろへの移動",
     );
     assert_rejected_text(&moved, "公開前の確認の cargo の後ろへの移動");
@@ -8108,7 +8394,7 @@ fn mutation_removing_publish_digest_exit_is_rejected_by_exit_count() {
     assert_check_rejects(
         check_digest_binding,
         &mutated,
-        "publish のダイジェスト照合ステップの `exit 1` が 4 個（5 個以上必要）",
+        "publish のダイジェスト照合ステップの `exit 1` が 5 個（6 個以上必要）",
         "形式確認の exit 1 の削除",
     );
     assert_rejected_text(&mutated, "照合ステップの形式確認の exit 1 の削除");
@@ -8134,7 +8420,7 @@ fn mutation_moving_publish_tool_precheck_after_auth_or_publish_is_rejected() {
         assert_check_rejects(
             check_publish_postcheck_tools_precheck,
             &mutated,
-            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq の存在確認が無い",
+            "publish の認証・`cargo publish` より前のステップに、事後照合が使う curl・jq と公開の上限に使う timeout の存在確認が無い",
             label,
         );
         assert_rejected_text(&mutated, &format!("照合ステップの{label}への移動"));
@@ -8198,8 +8484,9 @@ fn bash_path() -> std::path::PathBuf {
 #[cfg(unix)]
 #[test]
 fn publish_tool_precheck_stops_when_curl_or_jq_is_missing_by_execution() {
-    // 照合ステップの本文のうち、期待値の形式確認より前（`set -euo pipefail` と curl・jq の確認）を、PATH を
-    // 一時ディレクトリだけにした bash で実行する。どちらか一方でも無ければ固定文で `exit 1`、両方あれば先へ進む。
+    // 照合ステップの本文のうち、期待値の形式確認より前（`set -euo pipefail` と curl・jq・timeout の確認）を、PATH を
+    // 一時ディレクトリだけにした bash で実行する。1 つでも無ければ固定文で `exit 1`、全てあれば先へ進む
+    // （timeout は codex round 12 の P1。上限なしで公開へ進まない）。
     let script = guard_script(PUBLISH_DIGEST_STEP).expect("run 本文");
     let cut = script
         .find("if [[ ! \"${EXPECTED_CRATE_SHA256}\"")
@@ -8210,7 +8497,10 @@ fn publish_tool_precheck_stops_when_curl_or_jq_is_missing_by_execution() {
         (&[][..], false, "curl is not available"),
         (&["jq"][..], false, "curl is not available"),
         (&["curl"][..], false, "jq is not available"),
-        (&["curl", "jq"][..], true, "PRECHECK_PASSED"),
+        (&["curl", "timeout"][..], false, "jq is not available"),
+        (&["curl", "jq"][..], false, "timeout is not available"),
+        (&["jq", "timeout"][..], false, "curl is not available"),
+        (&["curl", "jq", "timeout"][..], true, "PRECHECK_PASSED"),
     ] {
         // ETXTBSY（並列テストの fork と重なる過渡的な失敗）に限り、新しい一時ディレクトリでやり直す。
         let out = retry_on_text_file_busy(&format!("{tools:?}"), || {
@@ -8311,6 +8601,9 @@ fn write_executable(path: &std::path::Path, body: &str) {
 struct PublishCase {
     name: &'static str,
     cargo_exit: i32,
+    /// 偽 `timeout` が返す終了コード（`None` はコマンドの終了コードをそのまま返す。`Some(124)` は上限に達して
+    /// 止めた場合、`Some(137)` は KILL まで進んだ場合の代わり。codex round 12 の P1）。
+    timeout_exit: Option<i32>,
     index: Option<&'static str>,
     want_exit: i32,
     /// 出力に含まれるべき文字列。
@@ -8342,14 +8635,16 @@ const PUBLISHED_BUT_FAILED: &str =
 #[cfg(unix)]
 const MISMATCH: &str = "::error::published package digest mismatch:";
 
-/// 実行テストのケース一覧（課題の (a)〜(d) と、不一致の 2 件）。(d)（curl を呼ぶ時点でトークンが未設定）は
-/// 全ケース共通で、偽 `curl` と `jq` のラッパーが検査する。
+/// 実行テストのケース一覧（課題の (a)〜(d) と、不一致の 2 件と、`cargo publish` が上限に達した (e) の 4 件）。
+/// (d)（curl を呼ぶ時点でトークンが未設定）は全ケース共通で、偽 `curl` と `jq` のラッパーが検査する。
+/// (e) は末尾に置く（添字で参照するケースと、変異テストが最初に外れるケース名の前提を変えない）。
 #[cfg(unix)]
-const PUBLISH_CASES: [PublishCase; 7] = [
+const PUBLISH_CASES: [PublishCase; 11] = [
     // (a) `cargo publish` は非 0 だが、index には照合済みの cksum で公開されている。
     PublishCase {
         name: "(a) cargo 非 0・index に一致する cksum",
         cargo_exit: 101,
+        timeout_exit: None,
         index: Some(INDEX_MATCH),
         want_exit: 1,
         want: &[
@@ -8364,6 +8659,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "(b) cargo 非 0・index の取得が失敗",
         cargo_exit: 101,
+        timeout_exit: None,
         index: None,
         want_exit: 1,
         want: &[RC_NONZERO_UNCONFIRMED],
@@ -8375,6 +8671,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "(b) cargo 非 0・本文に版が無い",
         cargo_exit: 101,
+        timeout_exit: None,
         index: Some(INDEX_WITHOUT_VERSION),
         want_exit: 1,
         want: &[RC_NONZERO_UNCONFIRMED],
@@ -8386,6 +8683,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "(b) cargo 0・本文に版が無い",
         cargo_exit: 0,
+        timeout_exit: None,
         index: Some(INDEX_WITHOUT_VERSION),
         want_exit: 1,
         want: &[RC_ZERO_UNCONFIRMED],
@@ -8397,6 +8695,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "(c) cargo 0・一致",
         cargo_exit: 0,
+        timeout_exit: None,
         index: Some(INDEX_MATCH),
         want_exit: 0,
         want: &["release-published-cksum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
@@ -8408,6 +8707,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "cargo 0・不一致",
         cargo_exit: 0,
+        timeout_exit: None,
         index: Some(INDEX_MISMATCH),
         want_exit: 1,
         want: &[
@@ -8423,6 +8723,7 @@ const PUBLISH_CASES: [PublishCase; 7] = [
     PublishCase {
         name: "cargo 非 0・不一致",
         cargo_exit: 101,
+        timeout_exit: None,
         index: Some(INDEX_MISMATCH),
         want_exit: 1,
         want: &[
@@ -8433,6 +8734,61 @@ const PUBLISH_CASES: [PublishCase; 7] = [
         deny: &["release-published-cksum=", "unconfirmed"],
         curl_calls: 1,
         sleeps: 0,
+    },
+    // (e) `cargo publish` が上限に達して止められた（124）が、index には照合済みの cksum で公開されている
+    // （codex round 12 の P1。アップロードの受理後に通信が長引いた場合）。照合へ進み、公開済みとして失敗させる。
+    PublishCase {
+        name: "(e) timeout 124・index に一致する cksum",
+        cargo_exit: 0,
+        timeout_exit: Some(124),
+        index: Some(INDEX_MATCH),
+        want_exit: 1,
+        want: &[
+            "release-published-cksum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            PUBLISHED_BUT_FAILED,
+        ],
+        deny: &["unconfirmed", MISMATCH],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // (e) 上限に達して止められ（124）、版が index に現れない。非 0 の「未確認」として失敗させる。
+    PublishCase {
+        name: "(e) timeout 124・index の取得が失敗",
+        cargo_exit: 0,
+        timeout_exit: Some(124),
+        index: None,
+        want_exit: 1,
+        want: &[RC_NONZERO_UNCONFIRMED],
+        deny: &["release-published-cksum=", RC_ZERO_UNCONFIRMED, MISMATCH],
+        curl_calls: 15,
+        sleeps: 14,
+    },
+    // (e) KILL まで進んだ（137）が、index には照合済みの cksum で公開されている。
+    PublishCase {
+        name: "(e) timeout 137・index に一致する cksum",
+        cargo_exit: 0,
+        timeout_exit: Some(137),
+        index: Some(INDEX_MATCH),
+        want_exit: 1,
+        want: &[
+            "release-published-cksum=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            PUBLISHED_BUT_FAILED,
+        ],
+        deny: &["unconfirmed", MISMATCH],
+        curl_calls: 1,
+        sleeps: 0,
+    },
+    // (e) KILL まで進み（137）、本文に版が無い。非 0 の「未確認」として失敗させる。
+    PublishCase {
+        name: "(e) timeout 137・本文に版が無い",
+        cargo_exit: 0,
+        timeout_exit: Some(137),
+        index: Some(INDEX_WITHOUT_VERSION),
+        want_exit: 1,
+        want: &[RC_NONZERO_UNCONFIRMED],
+        deny: &["release-published-cksum=", RC_ZERO_UNCONFIRMED, MISMATCH],
+        curl_calls: 15,
+        sleeps: 14,
     },
 ];
 
@@ -8532,6 +8888,15 @@ fn publish_case_command(
             "#!{b}\nif [ -n \"${{CARGO_REGISTRY_TOKEN+x}}\" ]; then echo {TOOL_SAW_TOKEN}:curl >&2; exit 97; fi\nprintf 'x\\n' >> \"${{FAKE_LOG}}/curl\"\nout=\"\"\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-o\" ]; then out=\"$2\"; shift; fi; shift; done\nif [ -z \"${{FAKE_INDEX_SOURCE:-}}\" ]; then echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22; fi\nwhile IFS= read -r line || [ -n \"${{line}}\" ]; do printf '%s\\n' \"${{line}}\"; done < \"${{FAKE_INDEX_SOURCE}}\" > \"${{out}}\"\n"
         ),
     );
+    // 偽 timeout（codex round 12 の P1）: 引数を記録し、上限の 2 引数の後ろのコマンドを実行する。
+    // `FAKE_TIMEOUT_EXIT` があれば、コマンドの終了後にその値で終わる（上限に達して止めた場合の 124・137 の代わり。
+    // コマンドは実行するので、偽 cargo のトークンの確認と呼び出しの記録はそのまま働く）。
+    write_executable(
+        &bin.join("timeout"),
+        &format!(
+            "#!{b}\nprintf '%s\\n' \"$*\" >> \"${{FAKE_LOG}}/timeout\"\nshift 2\n\"$@\"\nrc=$?\nif [ -n \"${{FAKE_TIMEOUT_EXIT:-}}\" ]; then exit \"${{FAKE_TIMEOUT_EXIT}}\"; fi\nexit \"${{rc}}\"\n"
+        ),
+    );
     // 偽 sleep: 待たずに引数を記録する。
     write_executable(
         &bin.join("sleep"),
@@ -8564,6 +8929,9 @@ fn publish_case_command(
         .env("RUNNER_TEMP", &runner_temp)
         .env("FAKE_LOG", &log)
         .env("FAKE_CARGO_EXIT", case.cargo_exit.to_string());
+    if let Some(code) = case.timeout_exit {
+        cmd.env("FAKE_TIMEOUT_EXIT", code.to_string());
+    }
     if let Some(body) = case.index {
         let source = root.join("index-source.json");
         std::fs::write(&source, body).expect("index の本文");
@@ -8601,6 +8969,15 @@ fn check_publish_case_output(
     if cargo_calls != ["publish -p fandhe-frontend-core --locked --no-verify"] {
         return fail(format!(
             "cargo の呼び出しが所定の 1 回でない: {cargo_calls:?}"
+        ));
+    }
+    // `cargo publish` は timeout の上限（600 秒・KILL まで 30 秒）の下で 1 回だけ起動する（codex round 12 の P1）。
+    let timeout_calls = count_lines(&log.join("timeout"));
+    if timeout_calls
+        != ["--kill-after=30s 600s cargo publish -p fandhe-frontend-core --locked --no-verify"]
+    {
+        return fail(format!(
+            "timeout の呼び出しが所定の 1 回（上限付きの `cargo publish`）でない: {timeout_calls:?}"
         ));
     }
     for w in case.want {
@@ -8662,8 +9039,8 @@ fn mutate_publish_step(src: &str, from: &str, to: &str) -> String {
 const PUBLISH_STEP_MUTATIONS: [(&str, &str, &str, &str, &str); 6] = [
     (
         "終了コードを保持せず `cargo publish` を素で書く",
-        "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n",
-        "          cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n          publish_rc=0\n",
+        "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n            publish_rc=0\n          else\n            publish_rc=$?\n          fi\n",
+        "          timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify\n          publish_rc=0\n",
         "`cargo publish` を含む行が所定の行",
         "(a)",
     ),
@@ -8767,7 +9144,7 @@ fn mutation_removing_published_cksum_format_exit_is_rejected_by_exit_count() {
     assert_check_rejects(
         check_published_digest,
         &m,
-        "`exit 1` が 6 個（7 個以上必要）",
+        "`exit 1` が 7 個（8 個以上必要）",
         "cksum の形式確認の exit 1 の削除",
     );
     assert_rejected_text(&m, "cksum の形式確認の exit 1 の削除");
@@ -8835,4 +9212,291 @@ fn text_file_busy_retry_only_repeats_etxtbsy() {
 #[should_panic(expected = "回とも `Text file busy`（ETXTBSY）で失敗した")]
 fn text_file_busy_retry_panics_at_the_limit() {
     retry_on_text_file_busy("上限", || ("Text file busy".to_string(), ()));
+}
+
+// ---- codex round 12 の P1: publish ジョブの時間の予算 ----
+//
+// 公開を始めた後でジョブの上限に達すると、事後照合へ進めず、公開されたかどうかも分からないまま残る。
+// 公開より前のステップと `cargo publish` に個別の上限を付け、その合計に事後照合の最悪と余裕を足した値が
+// ジョブの `timeout-minutes` に収まることを `check_publish_time_budget` が確かめる。以下の変異は、その
+// 個別検査が理由付きで拒否することと、`check_all` が拒否することの両方を確かめる。
+
+/// publish の checkout ステップの見出し行。
+const PUBLISH_CHECKOUT_NAME_LINE: &str = "      - name: Checkout\n";
+
+/// 実ファイルの publish ジョブのステップ `name_line` の中の `from` を `to` へ置き換えた全文（ちょうど 1 回）。
+fn mutate_publish_step_named(src: &str, name_line: &str, from: &str, to: &str) -> String {
+    let (a, b) = step_range_in_job(src, "publish", name_line);
+    assert_eq!(src[a..b].matches(from).count(), 1, "{name_line}: {from}");
+    let step = src[a..b].replacen(from, to, 1);
+    format!("{}{step}{}", &src[..a], &src[b..])
+}
+
+#[test]
+fn publish_time_budget_fits_the_job_timeout_for_real_file() {
+    // 実ファイルの値（release.yml のジョブの timeout-minutes のコメントにある内訳と同じ）。
+    let src = read_release_workflow();
+    let b = publish_time_budget(&src).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        b,
+        PublishTimeBudget {
+            job: 45 * 60,
+            pre_steps: (3 + 5 + 5 + 2) * 60,
+            publish: 600,
+            kill_after: 30,
+            postcheck: 15 * 30 + 14 * 20,
+        }
+    );
+    assert_eq!(b.total(), 2500);
+    check_publish_time_budget(&src).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn mutation_removing_publish_timeout_is_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: timeout を外す・KILL の猶予を外す・単位を欠く形では、`cargo publish` が
+    // 長引いたときにジョブの上限を使い切り、事後照合へ進めない（または上限の秒数を予算に入れられない）。
+    let src = read_release_workflow();
+    let from = "if timeout --kill-after=30s 600s cargo publish ";
+    let reason = "`timeout --kill-after=<秒>s <秒>s` の上限の下で起動されていない";
+    for to in [
+        "if cargo publish ",
+        "if timeout 600s cargo publish ",
+        "if timeout --kill-after=30 600s cargo publish ",
+        "if timeout --kill-after=30s 600 cargo publish ",
+        "if timeout --kill-after=30s 10m cargo publish ",
+        "if timeout --kill-after=0s 600s cargo publish ",
+        "if env timeout --kill-after=30s 600s cargo publish ",
+    ] {
+        let m = mutate_publish_step(&src, from, to);
+        assert_check_rejects(check_publish_time_budget, &m, reason, to);
+        assert_rejected_text(&m, to);
+    }
+}
+
+#[test]
+fn mutation_raising_limits_beyond_the_budget_is_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: 公開の上限・KILL の猶予・事後照合の回数・間隔・1 回の取得の上限・前段の
+    // ステップの上限のどれかを大きくして合計がジョブの上限を超えると、最悪の場合に事後照合の途中でジョブが
+    // 切られる。
+    let src = read_release_workflow();
+    let reason = "publish の時間の予算がジョブの上限を超える";
+    let cases = [
+        (
+            "cargo publish の上限",
+            mutate_publish_step(&src, " 600s cargo publish ", " 1200s cargo publish "),
+        ),
+        (
+            "kill-after",
+            mutate_publish_step(&src, "--kill-after=30s ", "--kill-after=300s "),
+        ),
+        (
+            "事後照合の回数",
+            mutate_publish_step(
+                &mutate_publish_step(
+                    &src,
+                    "while [ \"${attempt}\" -le 15 ]; do",
+                    "while [ \"${attempt}\" -le 30 ]; do",
+                ),
+                "if [ \"${attempt}\" -lt 15 ]; then",
+                "if [ \"${attempt}\" -lt 30 ]; then",
+            ),
+        ),
+        (
+            "事後照合の間隔",
+            mutate_publish_step(&src, "sleep 20 || true", "sleep 120 || true"),
+        ),
+        (
+            "curl の max-time",
+            mutate_publish_step(&src, "--max-time 30 ", "--max-time 120 "),
+        ),
+        (
+            "Setup の上限",
+            mutate_publish_step_named(
+                &src,
+                SETUP_NAME_LINE,
+                "        timeout-minutes: 5\n",
+                "        timeout-minutes: 15\n",
+            ),
+        ),
+        (
+            "ダイジェスト照合の上限",
+            mutate_publish_step_named(
+                &src,
+                PUBLISH_DIGEST_NAME_LINE,
+                "        timeout-minutes: 5\n",
+                "        timeout-minutes: 15\n",
+            ),
+        ),
+    ];
+    for (label, m) in cases {
+        assert_ne!(m, src, "{label}");
+        assert_check_rejects(check_publish_time_budget, &m, reason, label);
+        assert_rejected_text(&m, label);
+    }
+}
+
+#[test]
+fn mutation_removing_step_timeout_minutes_is_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: 公開より前のステップ（ネットワークに出る checkout・rustup・パッケージの
+    // 作り直し・認証）に上限が無いと、そのステップがジョブの上限を使い切り得るため、予算が保証にならない。
+    // 上限に式・0 を書いた形も、予算に入れられないため拒否する。
+    let src = read_release_workflow();
+    for (name_line, line) in [
+        (PUBLISH_CHECKOUT_NAME_LINE, "        timeout-minutes: 3\n"),
+        (SETUP_NAME_LINE, "        timeout-minutes: 5\n"),
+        (PUBLISH_DIGEST_NAME_LINE, "        timeout-minutes: 5\n"),
+        (PUBLISH_AUTH_NAME_LINE, "        timeout-minutes: 2\n"),
+    ] {
+        let label = name_line.trim();
+        let m = mutate_publish_step_named(&src, name_line, line, "");
+        assert_check_rejects(
+            check_publish_time_budget,
+            &m,
+            "に `timeout-minutes` が無い",
+            label,
+        );
+        assert_rejected_text(&m, label);
+        for to in [
+            "        timeout-minutes: ${{ 5 }}\n",
+            "        timeout-minutes: 0\n",
+            "        timeout-minutes: 2.5\n",
+        ] {
+            let m = mutate_publish_step_named(&src, name_line, line, to);
+            assert_check_rejects(
+                check_publish_time_budget,
+                &m,
+                "`timeout-minutes` が正の整数でない",
+                &format!("{label}: {to}"),
+            );
+            assert_rejected_text(&m, label);
+        }
+    }
+}
+
+#[test]
+fn mutation_removing_timeout_precheck_is_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: timeout の無い runner では、公開のステップの timeout の起動が失敗して
+    // `cargo publish` を動かせないか、上限なしで公開へ進むことになる。認証・公開より前の照合ステップと、
+    // 公開のステップの先頭（多層防御）の両方の確認を、それぞれの個別検査が拒否する。
+    let src = read_release_workflow();
+    let digest_block = "          if ! command -v timeout >/dev/null 2>&1; then\n            echo \"::error::environment error: timeout is not available on this runner. It is required to bound the time of the publish command, so the publish is not started.\"\n            exit 1\n          fi\n";
+    let m = mutate_publish_step_named(&src, PUBLISH_DIGEST_NAME_LINE, digest_block, "");
+    assert_check_rejects(
+        check_publish_postcheck_tools_precheck,
+        &m,
+        "公開の上限に使う timeout の存在確認が無い",
+        "照合ステップの timeout の確認の削除",
+    );
+    assert_check_rejects(
+        check_digest_binding,
+        &m,
+        "`exit 1` が 5 個（6 個以上必要）",
+        "照合ステップの timeout の確認の削除",
+    );
+    assert_rejected_text(&m, "照合ステップの timeout の確認の削除");
+    let publish_block = "          if ! command -v timeout >/dev/null 2>&1; then\n            echo \"::error::environment error: timeout is not available on this runner. The publish command cannot be bounded in time, so the publish is not started.\"\n            exit 1\n          fi\n";
+    let m = mutate_publish_step(&src, publish_block, "");
+    assert_check_rejects(
+        check_published_digest,
+        &m,
+        "`if ! command -v timeout >/dev/null 2>&1; then` が無い",
+        "公開のステップの timeout の確認の削除",
+    );
+    assert_check_rejects(
+        check_publish_command,
+        &m,
+        "トークンが見える範囲",
+        "公開のステップの timeout の確認の削除",
+    );
+    assert_rejected_text(&m, "公開のステップの timeout の確認の削除");
+}
+
+#[test]
+fn mutation_lowering_or_removing_job_timeout_is_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: ジョブの上限を予算の合計より下げると、最悪の場合に事後照合の途中で
+    // ジョブが切られる。ジョブの上限を消すと既定（360 分）になり、予算を確かめられない。
+    let src = read_release_workflow();
+    let from = "\n    timeout-minutes: 45\n";
+    for to in ["\n    timeout-minutes: 40\n", "\n    timeout-minutes: 30\n"] {
+        let m = replace_in_job(&src, "publish", from, to);
+        assert_check_rejects(
+            check_publish_time_budget,
+            &m,
+            "publish の時間の予算がジョブの上限を超える",
+            to,
+        );
+        assert_rejected_text(&m, to);
+    }
+    let m = replace_in_job(&src, "publish", from, "\n");
+    assert_check_rejects(
+        check_publish_time_budget,
+        &m,
+        "publish ジョブに `timeout-minutes` が無い",
+        "ジョブの上限の削除",
+    );
+    assert_rejected_text(&m, "ジョブの上限の削除");
+}
+
+#[test]
+fn mutation_final_step_timeout_and_mismatched_retry_counts_are_rejected_with_reason() {
+    // 理由（codex round 12 の P1）: 公開と事後照合のステップに上限を付けると、内側の上限と事後照合より先に
+    // ステップが切られ得る（ジョブの上限を外側の上限にする）。回数の判定が食い違うと、予算の前提
+    // （最後の回は待たない）が崩れる。
+    let src = read_release_workflow();
+    let m = src.replacen(
+        PUBLISH_STEP_NAME_LINE,
+        &format!("{PUBLISH_STEP_NAME_LINE}        timeout-minutes: 40\n"),
+        1,
+    );
+    assert_ne!(m, src);
+    assert_check_rejects(
+        check_publish_time_budget,
+        &m,
+        "公開と事後照合のステップが `timeout-minutes` を持つ",
+        "最後のステップの上限",
+    );
+    assert_rejected_text(&m, "最後のステップの上限");
+    let m = mutate_publish_step(
+        &src,
+        "if [ \"${attempt}\" -lt 15 ]; then",
+        "if [ \"${attempt}\" -lt 16 ]; then",
+    );
+    assert_check_rejects(
+        check_publish_time_budget,
+        &m,
+        "最後の回で待たない判定（16）が一致しない",
+        "回数の食い違い",
+    );
+    assert_rejected_text(&m, "回数の食い違い");
+}
+
+#[cfg(unix)]
+#[test]
+fn publish_step_stops_before_publish_without_timeout_by_execution() {
+    // 公開のステップの先頭の timeout の存在確認（多層防御、codex round 12 の P1）が、timeout の無い PATH で
+    // `cargo publish` を呼ばずに固定文の環境エラーで止まることを、実ファイルの本文の実行で確かめる。
+    let src = read_release_workflow();
+    let script = publish_step_script(&src);
+    let case = &PUBLISH_CASES[4];
+    assert_eq!(case.cargo_exit, 0, "一致・終了コード 0 のケースを使う");
+    let (code, text, cargo_calls) = retry_on_text_file_busy("timeout なし", || {
+        let (fixture, mut cmd, log) = publish_case_command(&script, case);
+        std::fs::remove_file(fixture.0.join("bin").join("timeout")).expect("偽 timeout の削除");
+        let out = cmd.output().expect("bash を起動できない");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let cargo_calls = count_lines(&log.join("cargo"));
+        drop(fixture);
+        (text.clone(), (out.status.code(), text, cargo_calls))
+    });
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("::error::environment error: timeout is not available on this runner."),
+        "{text}"
+    );
+    assert!(cargo_calls.is_empty(), "cargo が呼ばれた: {cargo_calls:?}");
+    assert!(!text.contains(CARGO_SAW_TOKEN), "{text}");
 }

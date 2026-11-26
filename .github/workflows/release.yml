@@ -772,7 +772,26 @@ jobs:
     # イシュー #1233（トラッキング #1220）で ubuntu-latest へ移行（in-place、
     # 並走期間なし）。設計判断の正は docs/ci/hosted-runner-migration.md。
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 時間の予算（codex round 12 の P1、イシュー #3943）: 公開を始めた後でジョブの上限に達すると、事後照合へ
+    # 進めず、公開されたかどうかも分からないまま残る。そこで、公開より前のステップと `cargo publish` に
+    # 個別の上限を付け、どれが上限に達しても事後照合までの時間がジョブの上限の中に残るようにする。
+    #   Checkout（ステップの上限）                       3 分
+    #   Setup Rust toolchain（同）                       5 分
+    #   guard: パッケージのダイジェスト照合（同）        5 分
+    #   auth: crates.io Trusted Publishing（同）         2 分
+    #   cargo publish（coreutils の timeout）            600 秒 + kill-after 30 秒
+    #   事後照合の最悪（15 回 × curl の max-time 30 秒 + 14 回 × 間隔 20 秒）  730 秒
+    #   余裕                                             240 秒以上
+    # 合計 900 + 630 + 730 + 240 = 2500 秒で、45 分（2700 秒）に収まる。余裕は、ジョブの準備と後処理
+    # （認証 action の post でのトークン失効・checkout の post）と、上限を付けていない 2 つの検査ステップ
+    # （承認 SHA の検証と設定の検査。bash と coreutils だけで、ネットワークに出ない）に充てる。
+    # 公開より前のステップが上限に達した場合は、そのステップが失敗して後続（認証・公開）は動かない
+    # （公開しない、fail-closed）。`cargo publish` が上限に達した場合は終了コード 124（KILL の後は 137）が
+    # 非 0 の終了コードとして保持され、事後照合へ進む。最後のステップ自体には上限を付けない（ジョブの上限が
+    # 外側の上限になる）。上の値を変えるときは、この合計がジョブの上限以下であることを契約テスト
+    # （workflow_release_expected_sha_contract.rs の check_publish_time_budget）が確かめる。
+    # package（20 分）・build・verify（各 30 分）は公開を伴わず、上限に達しても公開前に止まるだけなので変えない。
+    timeout-minutes: 45
     # GitHub Environments による公開保護（fandhe-backend release.yml と同型の
     # job レベル name 指定）。deployment branch policy により許可されていない
     # ブランチ（通常時は main 以外のすべて）からの起動では environment の保護
@@ -823,6 +842,8 @@ jobs:
           fi
 
       - name: Checkout
+        # 上限はジョブの時間の予算の一部（codex round 12 の P1。内訳はジョブの timeout-minutes のコメント）。
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # verify ジョブが検証したのと同一コミットへピン留めする（TOCTOU 防止）。
@@ -893,6 +914,9 @@ jobs:
         # 契約テストは workflow_release_expected_sha_contract.rs）。
         # rust-toolchain.toml を単一真実源として rustup show で同期する。
         # rustup が無い runner では rustup 自体を導入せず fail-closed で止める。
+        # 上限（codex round 12 の P1）: ツールチェーンの取得が長引いても、認証・公開より前に失敗して止まる
+        # （公開しない）。値はジョブの時間の予算の一部（内訳はジョブの timeout-minutes のコメント）。
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           if ! command -v rustup >/dev/null 2>&1 || ! rustup --version >/dev/null 2>&1; then
@@ -923,6 +947,11 @@ jobs:
         # 確かめる（codex round 9 の P1）。公開は取り消せないため、事後照合を実行できない runner では
         # 認証と公開の前に固定文の環境エラーで止める。curl・jq のどちらか一方でも無ければ止める。
         # 公開のステップの先頭にある同じ確認は多層防御として残す。
+        # 同じ位置で、公開のステップが `cargo publish` の上限に使う coreutils の timeout の有無も確かめる
+        # （codex round 12 の P1）。timeout が無い runner では、上限なしで公開へ進まないよう認証の前に止める。
+        # 上限（codex round 12 の P1）: パッケージの作り直しが長引いても、認証・公開より前に失敗して止まる
+        # （公開しない）。値はジョブの時間の予算の一部（内訳はジョブの timeout-minutes のコメント）。
+        timeout-minutes: 5
         env:
           EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target
@@ -934,6 +963,10 @@ jobs:
           fi
           if ! command -v jq >/dev/null 2>&1; then
             echo "::error::environment error: jq is not available on this runner. It is required to check the published package digest, so the publish is not started."
+            exit 1
+          fi
+          if ! command -v timeout >/dev/null 2>&1; then
+            echo "::error::environment error: timeout is not available on this runner. It is required to bound the time of the publish command, so the publish is not started."
             exit 1
           fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
@@ -955,6 +988,9 @@ jobs:
       - name: "auth: crates.io Trusted Publishing"
         # OIDC で crates.io から短期トークンを取得する（長期トークンは持たない）。
         # 承認 SHA の検証より後ろに置く。トークンは post 処理で失効する。
+        # 上限（codex round 12 の P1）: 短期トークンの取得が長引いても、公開より前に失敗して止まる（公開しない）。
+        # 値はジョブの時間の予算の一部（内訳はジョブの timeout-minutes のコメント）。
+        timeout-minutes: 2
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
@@ -970,15 +1006,20 @@ jobs:
         # yank を所有者が判断する旨を出して失敗させる。版が index に現れないまま再試行の上限に達したら、
         # 公開結果は未確認である旨を、終了コードの 0 / 非 0 で分けた固定文で出して失敗させる。
         # トークン: 認証ステップが取得した短期トークンはこのステップの env にのみ限定して注入し、
-        # ジョブ全体（他ステップ）へは広げない。トークンを持つ間に動くのは、curl・jq の存在確認と期待値の
-        # 形式確認・URL の計算（bash の組み込み）・一時ファイルの作成（mktemp）と `cargo publish` だけで、
+        # ジョブ全体（他ステップ）へは広げない。トークンを持つ間に動くのは、curl・jq・timeout の存在確認と期待値の
+        # 形式確認・URL の計算（bash の組み込み）・一時ファイルの作成（mktemp）と、timeout が起動する `cargo publish` だけで、
         # `cargo publish` の直後、curl と jq を呼ぶ前に `unset CARGO_REGISTRY_TOKEN` で環境から消す
         # （curl・jq の子プロセスへトークンを渡さない）。一時ファイルの作成を `cargo publish` より前に置くのは、
         # 終了コードを保持してから判定を出すまでの間に、`set -e` で止まり得る素のコマンドを置かないため
         # （作成に失敗したら公開を始めずに止まる）。同じ理由で `sleep` も `|| true` で受ける。
         # 一時ファイルは runner が清掃する RUNNER_TEMP の配下に置き、`/tmp` へは落とさない
         # （`${RUNNER_TEMP:?}`。RUNNER_TEMP が無ければ、公開を始める前に止まる）。
-        # 先頭の curl・jq の存在確認は「guard: パッケージのダイジェスト照合」の確認の多層防御。
+        # 先頭の curl・jq・timeout の存在確認は「guard: パッケージのダイジェスト照合」の確認の多層防御。
+        # 公開の上限（codex round 12 の P1）: `cargo publish` を coreutils の timeout で 600 秒に制限し、
+        # 止まらなければ 30 秒後に KILL する。上限に達したときの終了コード（124、KILL の後は 137）も、ほかの
+        # 非 0 と同じく保持されて事後照合へ進み、一致すれば「照合済みで公開済み」、版が現れなければ「未確認」の
+        # 固定文で失敗させる。アップロードの受理後に通信が長引いた場合も、照合の時間はジョブの上限の中に残る
+        # （予算の内訳はジョブの timeout-minutes のコメント）。このステップ自体には上限を付けない。
         # 検証ビルドは行わない（`--no-verify`）。検証ビルドは同じ run の build ジョブ
         # （照合済みの .crate を展開したビルド）と verify ジョブ（`cargo publish --dry-run`）が
         # 行う。本ジョブは両方の成功を前提にし、どちらも同じ github.sha・--locked で動く。
@@ -990,8 +1031,8 @@ jobs:
         # `--no-verify` でもパッケージを作り直して送る。送るバイト列を公開前に照合する手段が無いため、
         # 公開後に crates.io の sparse index にある当該版の `cksum`（アップロードされた .crate の sha256）を
         # package ジョブのダイジェストと照合する。公開は取り消せない（検知だけで、防止ではない）。
-        # 版の行が index に現れるまで 20 秒間隔で最大 15 回（最悪でも約 13 分。ジョブの
-        # timeout-minutes に収める）取得し直す。cargo publish は index への反映を自分で待つので、
+        # 版の行が index に現れるまで 20 秒間隔で最大 15 回（最悪でも 15 × 30 + 14 × 20 = 730 秒。ジョブの
+        # timeout-minutes の予算に含める）取得し直す。cargo publish は index への反映を自分で待つので、
         # 通常は 1 回目で現れる。応答を JSON として解析できない場合も取得し直す。URL は
         # 「guard: crates.io 既公開バージョンの検証」と同じ計算で作る。版の値は jq の引数として
         # だけ渡し、::error:: 行へは展開しない（固定文）。ダイジェストは秘密ではないため、
@@ -1016,6 +1057,10 @@ jobs:
             echo "::error::environment error: jq is not available on this runner. The published package digest cannot be checked, so the publish is not started."
             exit 1
           fi
+          if ! command -v timeout >/dev/null 2>&1; then
+            echo "::error::environment error: timeout is not available on this runner. The publish command cannot be bounded in time, so the publish is not started."
+            exit 1
+          fi
           if [[ ! "${EXPECTED_CRATE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::the package digest from the package job is missing or malformed."
             exit 1
@@ -1032,7 +1077,7 @@ jobs:
           URL="https://index.crates.io/${INDEX_PATH}"
           INDEX_BODY_FILE="$(mktemp "${RUNNER_TEMP:?}/release-published-index.XXXXXX.json")"
           trap 'rm -f "${INDEX_BODY_FILE}"' EXIT
-          if cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
+          if timeout --kill-after=30s 600s cargo publish -p "${RELEASE_CRATE}" --locked --no-verify; then
             publish_rc=0
           else
             publish_rc=$?

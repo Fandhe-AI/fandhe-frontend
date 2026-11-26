@@ -1059,7 +1059,7 @@ fn mutation_restoring_release_version_to_publish_step_env_is_rejected() {
 fn mutation_using_version_in_publish_requires_list_update() {
     // 公開と事後照合のステップの `run` で、トークンを持つ間（`cargo publish` より前）に `RELEASE_VERSION` を
     // 参照する変異（env にあっても、行の存在で拒否される）。
-    let from = "          if cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
+    let from = "          if timeout --kill-after=30s 600s cargo publish -p \"${RELEASE_CRATE}\" --locked --no-verify; then\n";
     let err = rejection_reason(
         from,
         &format!("          echo \"${{RELEASE_VERSION}}\"\n{from}"),
