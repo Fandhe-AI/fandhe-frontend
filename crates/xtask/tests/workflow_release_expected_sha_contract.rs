@@ -1357,7 +1357,7 @@ const PUBLISH_CARGO_STEP: &str = "      - name: \"publish: cargo publish\"
 /// ジョブの `env` はステップの `env` と合成され、`defaults` / `container` / `services` も
 /// 全ステップへ効くため、`env`（`CARGO_HTTP_PROXY`・`BASH_ENV` 等）を含め完全一致で固定する。
 const PUBLISH_JOB_HEADER: &str = "  publish:
-    name: \"publish: cargo publish (${{ inputs.crate }})（要 環境承認）\"
+    name: \"publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）\"
     needs: verify
     if: ${{ inputs.mode == 'publish' }}
     runs-on: ubuntu-latest

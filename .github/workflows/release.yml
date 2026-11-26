@@ -6,7 +6,7 @@ name: release
 # ここでは「dry-run で安全に検証し、明示指示時のみ publish する」土台を作る。
 #
 # タグ push（例: cli-v0.1.1）起点は今回不採用。理由:
-# (a) 9 クレート同居 monorepo でタグ命名規約が未確定
+# (a) 複数クレート同居 monorepo でタグ命名規約が未確定
 # (b) workflow_dispatch の明示入力（crate/version/mode）によるバージョン整合
 #     ガードの方が、タグ文字列パースより誤公開に対して fail-closed
 # (c) 将来タグ push を採用する場合は `on.push.tags` を追加し、タグ文字列から
@@ -14,7 +14,10 @@ name: release
 #     Cargo.toml 一致・既公開チェック）に通す拡張点とする
 #
 # 公開対象クレート一覧は `publish = false`（xtask / fandhe-frontend-docs-site）
-# を除く 11 クレート（イシュー #608 で headless-ui / pre-styled-ui を追加）。
+# を除く 14 クレート（すべて crates.io 公開済み。イシュー #608 で headless-ui /
+# pre-styled-ui を追加し、その後 animation / frontend-animation / wireframe-ui
+# も加わった。一覧の正は下の `crate` 入力の options とルート Cargo.toml の
+# members（`crates/*`））。
 # crate 入力を choice 型に固定することで、任意文字列のシェル注入・存在しない
 # パッケージ指定を構造的に排除する（fail-closed）。
 #
@@ -63,14 +66,19 @@ name: release
 # fandhe-frontend-core が `version = "0.4.3"` 要求を満たすことのみを確認すれば
 # 公開できる（初回公開手順は `docs/ci/version-bump-publish-order-gap.md` §11 C）。
 #
-# GitHub Environments `crates-io-release` による承認ゲート（fandhe-backend の
-# release.yml と同型）: publish ジョブのみ job レベルで
+# GitHub Environments `crates-io-release` による公開保護（fandhe-backend の
+# release.yml と同型の job レベル指定）: publish ジョブのみ job レベルで
 # `environment: crates-io-release` を参照する。verify ジョブ（ガード群 +
-# dry-run、トークン不要）は承認なしで実行され、実公開（mode: publish）だけが
-# environment の保護ルールを通る。注意: 本リポジトリは private のため、現在の
-# billing plan では required reviewers 保護ルールを environment に設定できない
-# （backend は public のため設定済み）。plan 変更または public 化の際に
-# backend と同じ required reviewers（prevent_self_review: false）を追加する。
+# dry-run、トークン不要）は environment を通らずに実行され、実公開（mode: publish）だけが
+# environment の保護ルールを通る。environment の実態（2026-11-26 に gh api で
+# 確認）: 本リポジトリは public で、保護ルールは deployment branch policy
+# （カスタム）だけであり、required reviewers（承認者）は設定していない。
+# 通常時の許可は main ブランチのみで、PR ブランチから公開するときだけ一時的に
+# 許可を追加し、公開後に削除する（手順は docs/ci/version-bump-publish-order-gap.md
+# §10.2、イシュー #3907）。can_admins_bypass は false で admin も迂回できない。
+# したがって実公開が止まる条件は「許可されていないブランチから起動した場合」で
+# あり、人による承認待ちは発生しない。required reviewers を追加するかは
+# 決まっていない（保護の強化はイシュー #3922 で追跡する）。
 # mode の既定 dry-run-only・トークンのステップ限定注入という既存の安全設計は
 # environment 導入後も不変とする。
 
@@ -403,7 +411,7 @@ jobs:
           echo "release-crate-sha256=${crate_sha256}"
 
   publish:
-    name: "publish: cargo publish (${{ inputs.crate }})（要 環境承認）"
+    name: "publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）"
     needs: verify
     # publish モードのみ実行。dry-run-only（既定・安全側）では本ジョブ自体が
     # スキップされ、environment の保護ルールにも到達しない。
@@ -412,9 +420,11 @@ jobs:
     # 並走期間なし）。設計判断の正は docs/ci/hosted-runner-migration.md。
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # GitHub Environments による承認ゲート（fandhe-backend release.yml と同型の
-    # job レベル name 指定）。environment の保護ルールが通るまで publish は
-    # 実行されない。
+    # GitHub Environments による公開保護（fandhe-backend release.yml と同型の
+    # job レベル name 指定）。deployment branch policy により許可されていない
+    # ブランチ（通常時は main 以外のすべて）からの起動では environment の保護
+    # ルールを通らず publish は実行されない。
+    # 承認者（required reviewers）は置いていないため承認待ちは発生しない。
     environment: crates-io-release
     # Trusted Publishing（OIDC）用。id-token: write を持つのは本ジョブだけ。
     permissions:
@@ -463,7 +473,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # verify ジョブが検証したのと同一コミットへピン留めする（TOCTOU 防止）。
-          # environment 承認待ちの間に対象ブランチが進んでも、verify が確認した
+          # verify 完了後に対象ブランチが進んでも、verify が確認した
           # tree と異なる内容が publish されることはない。
           ref: ${{ github.sha }}
           submodules: false
