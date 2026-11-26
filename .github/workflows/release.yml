@@ -72,10 +72,13 @@ name: release
 # dry-run、トークン不要）は environment を通らずに実行され、実公開（mode: publish）だけが
 # environment の保護ルールを通る。environment の実態（2026-11-26 に gh api で
 # 確認）: 本リポジトリは public で、保護ルールは deployment branch policy
-# （カスタム、許可は main ブランチのみ）だけであり、required reviewers
-# （承認者）は設定していない。can_admins_bypass は false で admin も迂回できない。
-# したがって実公開が止まる条件は「main 以外のブランチから起動した場合」であり、
-# 人による承認待ちは発生しない。required reviewers を追加するかは決まっていない。
+# （カスタム）だけであり、required reviewers（承認者）は設定していない。
+# 通常時の許可は main ブランチのみで、PR ブランチから公開するときだけ一時的に
+# 許可を追加し、公開後に削除する（手順は docs/ci/version-bump-publish-order-gap.md
+# §10.2、イシュー #3907）。can_admins_bypass は false で admin も迂回できない。
+# したがって実公開が止まる条件は「許可されていないブランチから起動した場合」で
+# あり、人による承認待ちは発生しない。required reviewers を追加するかは
+# 決まっていない（保護の強化はイシュー #3922 で追跡する）。
 # mode の既定 dry-run-only・トークンのステップ限定注入という既存の安全設計は
 # environment 導入後も不変とする。
 
@@ -367,7 +370,7 @@ jobs:
           cargo publish --dry-run -p "${RELEASE_CRATE}" --locked
 
   publish:
-    name: "publish: cargo publish (${{ inputs.crate }})（main 限定の環境）"
+    name: "publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）"
     needs: verify
     # publish モードのみ実行。dry-run-only（既定・安全側）では本ジョブ自体が
     # スキップされ、environment の保護ルールにも到達しない。
@@ -377,8 +380,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # GitHub Environments による公開保護（fandhe-backend release.yml と同型の
-    # job レベル name 指定）。deployment branch policy により main ブランチ以外
-    # からの起動では environment の保護ルールを通らず publish は実行されない。
+    # job レベル name 指定）。deployment branch policy により許可されていない
+    # ブランチ（通常時は main 以外のすべて）からの起動では environment の保護
+    # ルールを通らず publish は実行されない。
     # 承認者（required reviewers）は置いていないため承認待ちは発生しない。
     environment: crates-io-release
     env:
