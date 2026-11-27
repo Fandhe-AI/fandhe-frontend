@@ -64,7 +64,7 @@ PR #291 で全 CI ジョブを `runs-on: self-hosted` へ移行した際、以�
 | `cargo-deny`（バージョン固定 + SHA256 検証済みプリビルトバイナリ） | `fw gate` の `policy` チェック（TASK-13.3c） |
 | `wasm-bindgen-cli` / `wasm-pack`（同上） | WASM ビルド・ブラウザテスト |
 | `wasm32-unknown-unknown`（rustup target、stable toolchain へ `rustup target add` で導入） | `ci.yml` の `clippy-wasm32` ジョブ（イシュー #1160、計 9 ステップの「Add wasm32 target」）と、`fw gate` の `lint_wasm32` チェック（イシュー #1174）の前提（イシュー #1184。出典: PR #1168/#1179 の out-of-scope 節）。`ci.yml` 側は冪等な `rustup target add` を毎回実行し、`fw gate` 実行前は `tools/ci/ensure-gate-tools.sh` の `ensure_wasm32_target` が `rustup target list --installed` の行完全一致で判定してから導入する（`crates/cli/src/gate.rs` の `wasm32_target_environment_preflight` と同一判定条件）。導入は rustup 公式経路のみ（任意バイナリのダウンロードなし）。イメージ焼き込み時は runner の rustup 管理 toolchain（stable）に対して target を追加すること。常設有無は `runner-maintenance.yml` の再 dispatch で確認する（イシュー #1189。libnss3/libnspr4 系と同じ確認フローに載る） |
-| `curl` | `version-bump-guard` / `dep-version-check` の間接呼び出し・`release.yml` の既公開バージョン検証（`xtask check-release-index` が curl を起動する。イシュー #3959）、および `template-app-wasm-smoke` の `xtask patch-template-smoke` ステップ（イシュー #885。crates.io sparse index 照会、`check_version_bump::query_index` 経由）。未検出時はすべて `environment error: ` プレフィックス付きで fail-closed に明示停止するため（`ci.md` 参照。`check-release-index` も curl 不在・非 0 終了・200 と 404 以外の status・不正な応答を同じ接頭辞で停止する）、自動インストールは行わない安全網のみ |
+| `curl` | `version-bump-guard` / `dep-version-check` の間接呼び出し・`release.yml` の既公開バージョン検証、および `template-app-wasm-smoke` の `xtask patch-template-smoke` ステップ（イシュー #885。crates.io sparse index 照会、`check_version_bump::query_index` 経由）。未検出時はすべて `environment error: ` プレフィックス付きで fail-closed に明示停止するため（`ci.md` 参照）、自動インストールは行わない安全網のみ |
 
 ## 2. プール前提
 

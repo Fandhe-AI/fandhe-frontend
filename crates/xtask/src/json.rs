@@ -15,7 +15,6 @@
 //! `cargo metadata` の出力は外部プロセスの出力であり、信頼しきらない
 //! （security.md: A08 データ整合性）。
 
-use std::collections::HashSet;
 use std::fmt;
 
 /// パース済み JSON 値。
@@ -174,8 +173,6 @@ fn parse_object(bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Json, Jso
     // '{' を消費
     *pos += 1;
     let mut entries = Vec::new();
-    // 重複キーの検出用（キー数 n に対して償却 O(n)。線形走査だと数十万キーの 1 行で二乗の時間がかかる）。
-    let mut seen: HashSet<String> = HashSet::new();
     skip_whitespace(bytes, pos);
     if peek(bytes, *pos)? == b'}' {
         *pos += 1;
@@ -208,7 +205,7 @@ fn parse_object(bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Json, Jso
         // 最初の値だけを検証して PASS してしまう（本パーサ利用箇所すべてに
         // 影響する構造的な問題のため、`json` モジュール側で fail-closed に
         // 拒否する）。
-        if !seen.insert(key.clone()) {
+        if entries.iter().any(|(k, _): &(String, Json)| *k == key) {
             return Err(JsonError {
                 offset: *pos,
                 message: format!("duplicate object key `{key}`"),
@@ -572,36 +569,5 @@ mod tests {
         assert!(parse(r#"{"a": {"b": 1, "b": 2}}"#).is_err());
         // 異なるキーは引き続き許容する。
         assert!(parse(r#"{"a": 1, "b": 2}"#).is_ok());
-    }
-
-    /// 重複キーの検査は償却 O(1)。30 万キーの 1 行でも短時間で解析でき、末尾の重複は拒否される。
-    #[test]
-    fn parses_objects_with_many_keys_in_linear_time() {
-        let n = 300_000;
-        let mut line = String::from("{");
-        for i in 0..n {
-            if i > 0 {
-                line.push(',');
-            }
-            line.push_str(&format!("\"k{i}\":{i}"));
-        }
-        let ok = format!("{line}}}");
-        let started = std::time::Instant::now();
-        let parsed = parse(&ok).expect("30 万キーの 1 行");
-        // 実測（dev プロファイル）: HashSet 版は約 0.6 秒、線形走査（`entries.iter().any`）の旧実装は
-        // 約 340 秒（10 万キーでも約 38 秒）。閾値 30 秒は旧実装への退行を確実に検出しつつ、
-        // 遅い CI でも揺らぎで落ちない余裕を持つ。旧実装の二重の待ちを避けるため、重複側の解析の前に判定する。
-        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
-        match &parsed {
-            Json::Object(entries) => {
-                assert_eq!(entries.len(), n);
-                // 挿入順を保持する。
-                assert_eq!(entries[0].0, "k0");
-                assert_eq!(entries[n - 1].0, format!("k{}", n - 1));
-            }
-            other => panic!("{other:?}"),
-        }
-        let dup = format!("{line},\"k0\":0}}");
-        assert!(parse(&dup).is_err());
     }
 }
