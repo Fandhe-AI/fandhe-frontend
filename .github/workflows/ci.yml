@@ -199,23 +199,6 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
         # 下の XSS 回帰の step（XSS regression tests (REQ-1) ほか）が skip 対象のパスだけの
@@ -459,7 +442,6 @@ jobs:
       # 同期・cli semver バンプの不要な連鎖を避けるため、
       # `docs/design/vercel-deployment-strategy.md` の案 c 実演を維持する）。
       - name: "vercel-ssg Build Output API 出力の生成 (issue #3292)"
-        if: steps.paths.outputs.run != 'false'
         working-directory: examples/vercel-ssg
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/vercel-ssg-target
@@ -471,7 +453,6 @@ jobs:
       # （#3343）有効時の `functions/_middleware.func/` 構造検証は、この
       # 直後の 3 ステップ（issue #3344）で同一ジョブへ拡張済み。
       - name: "vercel-ssg Build Output API 構造スモーク (issue #3292)"
-        if: steps.paths.outputs.run != 'false'
         run: |
           set -o pipefail
           cargo run --locked -p xtask -- check-vercel-output \
@@ -479,7 +460,7 @@ jobs:
             | tee "${RUNNER_TEMP}/check-vercel-output.log"
 
       - name: "Publish check-vercel-output summary"
-        if: always() && steps.paths.outputs.run != 'false'
+        if: always()
         run: |
           {
             echo '## check-vercel-output (issue #3292)'
@@ -497,7 +478,6 @@ jobs:
       # 新規ジョブは起こさない（理由は上記コメント §「examples gate e2e」〜
       # 「vercel-ssg Build Output API 出力の生成」節と同じ 2 点）。
       - name: "vercel-ssg Build Output API 出力の生成（Basic 認証ミドルウェア有効, issue #3344）"
-        if: steps.paths.outputs.run != 'false'
         working-directory: examples/vercel-ssg
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/vercel-ssg-target
@@ -505,7 +485,6 @@ jobs:
         run: cargo run --locked
 
       - name: "vercel-ssg Build Output API 構造スモーク（Basic 認証ミドルウェア有効, issue #3344）"
-        if: steps.paths.outputs.run != 'false'
         run: |
           set -o pipefail
           cargo run --locked -p xtask -- check-vercel-output \
@@ -514,7 +493,7 @@ jobs:
             | tee "${RUNNER_TEMP}/check-vercel-output-basic-auth.log"
 
       - name: "Publish check-vercel-output (basic auth) summary"
-        if: always() && steps.paths.outputs.run != 'false'
+        if: always()
         run: |
           {
             echo '## check-vercel-output --expect-basic-auth-middleware (issue #3344)'
@@ -535,7 +514,7 @@ jobs:
       # `cargo test --workspace` 実行前にソース側ディレクトリを
       # クリーンな状態へ戻す）。
       - name: "vercel-ssg Build Output API 生成物のクリーンアップ (issue #3292)"
-        if: always() && steps.paths.outputs.run != 'false'
+        if: always()
         run: rm -rf examples/vercel-ssg/.vercel
 
       # TASK-10.2b（#110、REQ-10 条件 3）: crates/dist-server/build.rs が既定で実行する
