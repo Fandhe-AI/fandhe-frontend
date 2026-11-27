@@ -5,7 +5,10 @@
 name: CI
 
 on:
+  # changed-paths の skip 結果は head の commit の check-run に付く。別の向き先の PR で
+  # skip した結果が main の必須チェックを満たさないよう、main 向けの PR に絞る。
   pull_request:
+    branches: [main]
   push:
     branches: [main]
 
