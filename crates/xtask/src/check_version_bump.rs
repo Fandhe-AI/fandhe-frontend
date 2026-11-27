@@ -46,7 +46,8 @@
 use crate::json::{parse, Json};
 use std::collections::HashSet;
 use std::fmt;
-use std::process::Command;
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
 
 /// crates.io sparse index への既定照会先。
 ///
@@ -310,20 +311,65 @@ pub fn extract_versions(body: &str) -> Vec<String> {
     versions
 }
 
+/// 受け入れる応答本文の上限（バイト）。実 index の最大は `fandhe-frontend-wasm-full` の約 56 KB
+/// （2026-11-27 実測。次点は `fandhe-frontend-pre-styled-ui` の 12 KB）で、その約 300 倍の余裕を持たせた値。
+/// 上限は fail-closed の安全網（Content-Length の無い・終わらない応答でメモリを使い切らない）であり、
+/// 超える応答は環境エラーで停止する。CLI・環境変数では変えられない（弱める経路を作らない）。
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// curl の出力末尾（`\n` + 3 桁の status）のバイト数。
+const STATUS_TRAILER_BYTES: usize = 4;
+
+/// `reader` から最大 `max_total` バイトまでを読む。`max_total` を超えて 1 バイトでも続くなら
+/// `Ok(None)`（超過。残りは読まない）。`Read::take` で読む量を `max_total + 1` に抑えるため、
+/// 長さ不明・無限の応答でもメモリは有界。
+fn read_limited<R: Read>(reader: R, max_total: usize) -> std::io::Result<Option<Vec<u8>>> {
+    let mut buf = Vec::new();
+    reader.take(max_total as u64 + 1).read_to_end(&mut buf)?;
+    Ok(if buf.len() > max_total {
+        None
+    } else {
+        Some(buf)
+    })
+}
+
+/// 子プロセスを kill して `wait` する（ゾンビを残さない。すでに終了済みでも可、失敗は無視）。
+fn stop_child(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// curl の出力（本文 + `\n` + 3 桁 status）を本文と status に分ける。
+fn split_curl_output(out: &[u8]) -> Option<(&[u8], &[u8])> {
+    let pos = out.iter().rposition(|&b| b == b'\n')?;
+    let (body, status) = (&out[..pos], &out[pos + 1..]);
+    (status.len() == 3 && status.iter().all(u8::is_ascii_digit)).then_some((body, status))
+}
+
 /// crates.io sparse index（`base_url`）を照会し、`crate_name` の既公開
 /// バージョン一覧を取得する。
 ///
 /// curl 不在・curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP
-/// status（200 系・404 以外）はすべて
+/// status（HTTP 200・404 以外。206 など 200 以外の 2xx も含む）・応答本文の
+/// 上限超過（[`MAX_BODY_BYTES`]）・不正な UTF-8 はすべて
 /// [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す
 /// （`release.yml` の既公開バージョン検証ステップと同じ判定順序: まず
 /// curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
-/// curl 自体の終了コードを取り違えない）。
+/// curl 自体の終了コードを取り違えない）。本文を解析するのは HTTP 200 だけで、
+/// 404 は `NotPublished`。
 ///
 /// レスポンス本文と HTTP status を単一の curl 呼び出しで取得するため、
 /// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを
 /// status 行として分離する（sparse index の応答は改行区切り JSON のため、
 /// 本文自体が末尾に生の 3 桁の数字だけの行を持つことはない）。
+/// stdout は生バイトのまま上限 + 1 バイトまでだけ読み、超えたら curl を kill して
+/// `wait` する（`Command::output()` で全量を読まない）。本文は `from_utf8` で厳密に検証し、
+/// `from_utf8_lossy` による置換はしない（置換で壊れた `vers` が別の値に化けるのを防ぐ）。
+///
+/// エラー文には外部由来の文字列（応答本文・curl の stderr）を展開しない。URL は
+/// `base_url` とクレート名から組み立てた値、status は 3 桁の ASCII 数字と検証済みの値なので
+/// 展開してよい。curl の stderr は `/dev/null` へ捨てる（制御文字・巨大文字列の混入と、
+/// 読まないパイプでの詰まりを避ける。原因の切り分けは終了状態で足りる）。
 ///
 /// `--connect-timeout`/`--max-time` を指定し、`index.crates.io` への接続・
 /// 応答がハングした場合でも self-hosted runner を無期限に占有しない
@@ -341,7 +387,8 @@ pub fn query_index(base_url: &str, crate_name: &str) -> Result<IndexLookup, Chec
         base_url.trim_end_matches('/'),
         index_path(crate_name)
     );
-    let output = Command::new("curl")
+    let env_err = |msg: String| CheckVersionBumpError::EnvironmentError(msg);
+    let mut child = Command::new("curl")
         .args([
             "-sS",
             "--connect-timeout",
@@ -352,49 +399,73 @@ pub fn query_index(base_url: &str, crate_name: &str) -> Result<IndexLookup, Chec
             "\n%{http_code}",
         ])
         .arg(&url)
-        .output()
-        .map_err(|e| {
-            CheckVersionBumpError::EnvironmentError(format!(
-                "failed to invoke curl while fetching {url}: {e}"
-            ))
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(CheckVersionBumpError::EnvironmentError(format!(
-            "curl exited with {status} while fetching {url} (network unreachable or timed out?): {stderr}",
-            status = output.status,
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| env_err(format!("failed to invoke curl while fetching {url}: {e}")))?;
+    let Some(stdout) = child.stdout.take() else {
+        stop_child(&mut child);
+        return Err(env_err(format!("failed to capture curl output for {url}")));
+    };
+    let output = match read_limited(stdout, MAX_BODY_BYTES + STATUS_TRAILER_BYTES) {
+        Ok(Some(output)) => output,
+        Ok(None) => {
+            stop_child(&mut child);
+            return Err(env_err(format!(
+                "sparse index response for `{crate_name}` exceeds {MAX_BODY_BYTES} bytes ({url}); aborted"
+            )));
+        }
+        Err(e) => {
+            stop_child(&mut child);
+            return Err(env_err(format!(
+                "failed to read curl output for {url}: {e}"
+            )));
+        }
+    };
+    let exit = child
+        .wait()
+        .map_err(|e| env_err(format!("failed to wait for curl while fetching {url}: {e}")))?;
+    if !exit.success() {
+        return Err(env_err(format!(
+            "curl exited with {exit} while fetching {url} (network unreachable or timed out?)"
         )));
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let Some((body, status)) = stdout.rsplit_once('\n') else {
-        return Err(CheckVersionBumpError::EnvironmentError(format!(
+    let Some((body, status)) = split_curl_output(&output) else {
+        return Err(env_err(format!(
             "unexpected curl output while fetching {url} (missing trailing HTTP status line)"
         )));
     };
 
-    if status == "404" {
-        return Ok(IndexLookup::NotPublished);
-    }
-    if status.len() == 3 && status.starts_with('2') {
-        let versions = extract_versions(body);
-        // HTTP 200 系はクレートが存在する場合にのみ返るため、本来は最低 1
-        // バージョン行を含むはずである。0 件（空 body・全行パース不能等）は
-        // 「レジストリ側の異常応答」を示す信号であり、これを `Published([])`
-        // （→ `judge` で Pass 扱い）として通してしまうと、実際にはバンプ漏れの
-        // ある PR が index 応答の欠損に紛れて fail-open してしまう
-        // （イシュー #638 PR #647 レビュー指摘）。fail-closed の原則に従い
-        // environment error として扱い、判定を打ち切る。
-        if versions.is_empty() {
-            return Err(CheckVersionBumpError::EnvironmentError(format!(
-                "empty or unparseable sparse index response for `{crate_name}` despite HTTP {status} ({url}); cannot determine published versions"
-            )));
+    match status {
+        b"404" => Ok(IndexLookup::NotPublished),
+        b"200" => {
+            let body = std::str::from_utf8(body).map_err(|_| {
+                env_err(format!(
+                    "sparse index response for `{crate_name}` is not valid UTF-8 ({url})"
+                ))
+            })?;
+            let versions = extract_versions(body);
+            // HTTP 200 はクレートが存在する場合にのみ返るため、本来は最低 1
+            // バージョン行を含むはずである。0 件（空 body・全行パース不能等）は
+            // 「レジストリ側の異常応答」を示す信号であり、これを `Published([])`
+            // （→ `judge` で Pass 扱い）として通してしまうと、実際にはバンプ漏れの
+            // ある PR が index 応答の欠損に紛れて fail-open してしまう
+            // （イシュー #638 PR #647 レビュー指摘）。fail-closed の原則に従い
+            // environment error として扱い、判定を打ち切る。
+            if versions.is_empty() {
+                return Err(env_err(format!(
+                    "empty or unparseable sparse index response for `{crate_name}` despite HTTP 200 ({url}); cannot determine published versions"
+                )));
+            }
+            Ok(IndexLookup::Published(versions))
         }
-        return Ok(IndexLookup::Published(versions));
+        other => Err(env_err(format!(
+            "unexpected HTTP status `{}` from crates.io sparse index ({url})",
+            String::from_utf8_lossy(other)
+        ))),
     }
-    Err(CheckVersionBumpError::EnvironmentError(format!(
-        "unexpected HTTP status `{status}` from crates.io sparse index ({url})"
-    )))
 }
 
 /// PR 本文から `version-bump-exempt: <crate-name>` 宣言を抽出する。
@@ -492,6 +563,34 @@ mod tests {
         );
         assert_eq!(crate_dir_rel("/other/Cargo.toml", "/repo"), None);
         assert_eq!(crate_dir_rel("/repo/crates/core/lib.rs", "/repo"), None);
+    }
+
+    #[test]
+    fn read_limited_accepts_up_to_limit_and_rejects_one_more_byte() {
+        assert_eq!(
+            read_limited(&b"abcd"[..], 4).unwrap(),
+            Some(b"abcd".to_vec())
+        );
+        assert_eq!(read_limited(&b"abcde"[..], 4).unwrap(), None);
+        assert_eq!(read_limited(&b""[..], 4).unwrap(), Some(Vec::new()));
+    }
+
+    #[test]
+    fn read_limited_stops_reading_an_endless_stream() {
+        // 無限ストリームでも上限 + 1 バイトで読み取りを打ち切る。
+        assert_eq!(read_limited(std::io::repeat(b'x'), 1024).unwrap(), None);
+    }
+
+    #[test]
+    fn split_curl_output_requires_three_digit_status_line() {
+        assert_eq!(
+            split_curl_output(b"{}\n200"),
+            Some((&b"{}"[..], &b"200"[..]))
+        );
+        assert_eq!(split_curl_output(b"\n404"), Some((&b""[..], &b"404"[..])));
+        assert_eq!(split_curl_output(b"200"), None);
+        assert_eq!(split_curl_output(b"{}\n20x"), None);
+        assert_eq!(split_curl_output(b"{}\n2000"), None);
     }
 
     #[test]
