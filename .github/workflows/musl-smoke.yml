@@ -54,7 +54,7 @@ permissions:
 # 止めず push / PR にも止められないようにする。cancel は PR と main の push だけ
 # （.claude/rules/ci.md「発火条件の方針」）。
 concurrency:
-  group: musl-smoke-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+  group: musl-smoke-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
