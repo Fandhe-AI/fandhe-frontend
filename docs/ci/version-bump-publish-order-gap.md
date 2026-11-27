@@ -166,7 +166,8 @@ main への push をトリガーに、バンプされたクレートを自動検
    が要求する fandhe-frontend-* 各クレートのバージョンを sparse index
    （`https://index.crates.io`）へ照会するステップを追加する。`curl` には
    `--connect-timeout`・`--max-time` を付与し、到達不可・異常応答（HTTP
-   200・404 以外、HTTP 200 だが body 空/パース不能・UTF-8 不正・上限超過）は `environment error: ` プレフィックスで
+   200・404 以外の status、応答本文の上限（16 MiB）超過〔404 を含む〕、HTTP 200 だが
+   body 空/パース不能・UTF-8 不正）は `environment error: ` プレフィックスで
    fail-closed 停止する（`check_version_bump` の `query_index` と同型）。
 2. **`[patch.crates-io]` 注入によるフォールバック**: 未公開バージョンが 1 つ
    でもあれば、生成プロジェクトのルート `Cargo.toml`・`wasm/Cargo.toml` へ

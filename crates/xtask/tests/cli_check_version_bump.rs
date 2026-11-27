@@ -523,6 +523,11 @@ fn non_200_success_status_is_environment_error() {
     let server = FakeIndexServer::start("206", VALID_INDEX_LINE);
     let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
     assert_environment_error(&output, "HTTP 206 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unexpected HTTP status `206`"),
+        "status を示す固有の文言: {stderr}"
+    );
 }
 
 #[test]
@@ -540,6 +545,11 @@ fn invalid_utf8_body_is_environment_error() {
     let server = FakeIndexServer::start_bytes("200", body);
     let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
     assert_environment_error(&output, "不正な UTF-8 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("is not valid UTF-8"),
+        "UTF-8 不正を示す固有の文言: {stderr}"
+    );
 }
 
 #[test]
