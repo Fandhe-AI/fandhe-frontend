@@ -42,9 +42,12 @@ on:
 permissions:
   contents: read
 
+# workflow_dispatch の run は run_id ごとの group に分け、push / PR の run を
+# 止めず push / PR にも止められないようにする。cancel は PR と main の push だけ
+# （.claude/rules/ci.md「発火条件の方針」）。
 concurrency:
-  group: image-size-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: image-size-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
   image-size:
