@@ -3644,9 +3644,9 @@ const VERIFY_GUARD_PUBLISHED_STEP: &str = r###"      - name: "guard: crates.io �
               exit 1
             fi
             VERS_EXIT=0
-            grep -qF -- '"vers":"' "${INDEX_BODY_FILE}" || VERS_EXIT=$?
+            grep -qE -- "^\{\"name\":\"${RELEASE_CRATE}\",\"vers\":\"" "${INDEX_BODY_FILE}" || VERS_EXIT=$?
             if [ "${VERS_EXIT}" -eq 1 ]; then
-              echo "::error::unexpected crates.io sparse index response: no version lines found in a successful (2xx) response. Check crates.io status and re-run."
+              echo "::error::unexpected crates.io sparse index response: no version record for the target crate found in a successful (2xx) response. Check crates.io status and re-run."
               exit 1
             elif [ "${VERS_EXIT}" -ne 0 ]; then
               echo "::error::failed to search the crates.io sparse index response (grep exit=${VERS_EXIT}). Check that the runner can read the downloaded index file."
@@ -10717,6 +10717,11 @@ const SCRIPT_HEADERS: [(&str, &str); 5] = [
 # dry-run は依存の build.rs・proc-macro を実行する（ビルドコードを動かす唯一のサブコマンド）ため、
 # verify ジョブの最後のステップに置き、後ろに tools/ci のスクリプトを呼ぶステップを置かない
 # （ビルドコードは checkout ごとスクリプトを書き換え得る。契約テストが順序を固定する）。
+# published の 2 本目の検査（イシュー #3959）は、2xx の本文に対象クレートの版レコード（行頭が
+# `{"name":"<RELEASE_CRATE>","vers":"` の行。sparse index の各行はこの順で始まる）が 1 行以上あることを
+# `grep -E` で確かめる。`RELEASE_CRATE` は release.yml の `type: choice` の固定の選択肢（英小文字とハイフンだけ）
+# なので正規表現のメタ文字を含まず、そのまま埋め込んでよい。この前提が崩れる（選択肢へ `.` などを足す）場合は、
+# 固定文字列の行頭判定へ改めること。版の行が途中で切れた本文の検知は対象外。
 # sparse index の URL の計算は publish の事後照合（release-publish.sh）と同一で、契約テストが同一性を確かめる。
 #
 # 前提: 作業ディレクトリはリポジトリルート（承認 SHA の checkout 直下）。本ファイルは `ref: github.sha`

@@ -1360,19 +1360,55 @@ const PUBLISHED_CHECK_CASES: [(&str, &[&str], &str, bool); 13] = [
     ),
 ];
 
-/// イシュー #3959: HTTP 2xx で版の行（`"vers":"`）を 1 つも含まない本文（名前, 本文）。いずれも環境エラーで停止する
-/// （継続しない）。空の本文・版の行を持たない非空の本文・`"vers":"` に似ているが一致しない本文
-/// （検索文字列を `"vers` や `"vers":` へ縮める変異を拒否する）を含む。
-const NO_VERSION_LINE_BODIES: [(&str, &str); 5] = [
-    ("empty-index-body", ""),
-    ("newline-only-body", "\n"),
-    ("name-only-body", "{\"name\":\"demo-crate\"}\n"),
-    ("vers-prefix-lookalike-body", "{\"versions\":\"1.0.0\"}\n"),
-    ("vers-non-string-body", "{\"vers\":1}\n"),
+/// イシュー #3959: HTTP 2xx で、対象クレートの版レコード（行頭が `{"name":"<crate>","vers":"` の行）を
+/// 1 行も含まない本文（名前, 本文, 入力版）。いずれも環境エラーで停止する（継続しない）。
+/// 空の本文・版の行を持たない本文・`"vers":"` に似ているが一致しない本文・`"vers":"` を含むが
+/// 行頭の対象クレートのレコードではない本文（codex の指摘: エラー応答の入れ子、別クレート、行頭でない位置）を含む。
+/// 順序は変異テストの「最初に外れるケース名」に効く。
+const NO_VERSION_LINE_BODIES: [(&str, &str, &str); 11] = [
+    ("empty-index-body", "", "1.0.0"),
+    ("newline-only-body", "\n", "1.0.0"),
+    ("name-only-body", "{\"name\":\"demo-crate\"}\n", "1.0.0"),
+    (
+        "vers-prefix-lookalike-body",
+        "{\"versions\":\"1.0.0\"}\n",
+        "1.0.0",
+    ),
+    ("vers-non-string-body", "{\"vers\":1}\n", "1.0.0"),
+    (
+        "name-vers-prefix-lookalike-body",
+        "{\"name\":\"demo-crate\",\"versions\":\"1.0.0\"}\n",
+        "1.0.0",
+    ),
+    (
+        "name-vers-non-string-body",
+        "{\"name\":\"demo-crate\",\"vers\":null}\n",
+        "1.0.0",
+    ),
+    (
+        "nested-error-body",
+        "{\"error\":{\"vers\":\"1.0.0\"}}\n",
+        "2.0.0",
+    ),
+    (
+        "other-crate-body",
+        "{\"name\":\"other-crate\",\"vers\":\"1.0.0\",\"deps\":[]}\n",
+        "2.0.0",
+    ),
+    (
+        "leading-space-body",
+        " {\"name\":\"demo-crate\",\"vers\":\"1.0.0\",\"deps\":[]}\n",
+        "2.0.0",
+    ),
+    (
+        "leading-char-body",
+        "x{\"name\":\"demo-crate\",\"vers\":\"1.0.0\",\"deps\":[]}\n",
+        "2.0.0",
+    ),
 ];
 
 /// 版の行が 1 つも無い応答で停止するときの標準出力の全文（固定文。本文・URL・ステータスを展開しない）。
-const NO_VERSION_LINE_STDOUT: &str = "::error::unexpected crates.io sparse index response: no version lines found in a successful (2xx) response. Check crates.io status and re-run.\n";
+const NO_VERSION_LINE_STDOUT: &str = "::error::unexpected crates.io sparse index response: no version record for the target crate found in a successful (2xx) response. Check crates.io status and re-run.\n";
 
 /// 環境エラー停止のケース名（拒否理由の先頭に `[名前]` として出る）。
 const ENV_ERROR_CASE: &str = "unreadable-index-file";
@@ -1477,8 +1513,8 @@ fn check_published_behavior(block: &str) -> Result<(), String> {
             ));
         }
     }
-    for (name, body) in NO_VERSION_LINE_BODIES {
-        let (code, out) = run_published_check_with_body(block, body, "1.0.0")?;
+    for (name, body, version) in NO_VERSION_LINE_BODIES {
+        let (code, out) = run_published_check_with_body(block, body, version)?;
         if code == 0 || out.contains("CONTINUED") || out.contains("continuing") {
             return Err(format!(
                 "[{name}] 版の行が無い応答で停止しない（誤継続）: code={code} out={out:?}"
@@ -1786,15 +1822,34 @@ fn mutation_no_version_line_stop_and_env_error_continuing_are_rejected() {
 fn mutation_changing_no_version_line_search_string_is_rejected() {
     // 検索文字列を変える（縮める・別の語へ替える）・条件をずらす変異の拒否（拒否理由のケース名まで照合）。
     let block = extract_published_check(&read_release_workflow()).unwrap_or_else(|e| panic!("{e}"));
-    let from = r#"'"vers":"'"#;
+    let from = r##""^\{\"name\":\"${RELEASE_CRATE}\",\"vers\":\"""##;
     assert!(block.contains(from), "変異対象が見つからない");
     // (置換後, 最初に外れるケース名)
     let cases = [
-        (r#"'"vers":'"#, "vers-non-string-body"),
-        (r#"'"vers"'"#, "vers-non-string-body"),
-        (r#"'"vers'"#, "vers-prefix-lookalike-body"),
-        (r#"'"name"'"#, "name-only-body"),
-        (r#"'"zzz":"'"#, "dot-is-not-wildcard"),
+        // 行頭の `^` を外す。
+        (
+            r##""\{\"name\":\"${RELEASE_CRATE}\",\"vers\":\"""##,
+            "leading-space-body",
+        ),
+        // クレート名の部分を外す・任意の名前にする。
+        (
+            r##""^\{\"name\":\"[a-z-]*\",\"vers\":\"""##,
+            "other-crate-body",
+        ),
+        (r##""^\{\"name\":\"""##, "name-only-body"),
+        // 旧実装（本文中のどこかの `"vers":"`）へ戻す。
+        (r##"'"vers":"'"##, "nested-error-body"),
+        // 末尾を縮める。
+        (
+            r##""^\{\"name\":\"${RELEASE_CRATE}\",\"vers\"""##,
+            "name-vers-non-string-body",
+        ),
+        (
+            r##""^\{\"name\":\"${RELEASE_CRATE}\",\"vers""##,
+            "name-vers-prefix-lookalike-body",
+        ),
+        // 別の語へ替える。
+        (r##"'"zzz":"'"##, "dot-is-not-wildcard"),
     ];
     for (to, case) in cases {
         let err = check_published_behavior(&block.replacen(from, to, 1))
