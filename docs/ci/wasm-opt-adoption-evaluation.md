@@ -185,7 +185,9 @@ pin する値（`.github/workflows/ci.yml` の env が単一宣言点）:
   （atomic 置換）とし、失敗・中断時に `_bg.wasm` を壊れた状態で残さない。
 - CI（`.github/workflows/ci.yml` の `template-app-wasm-smoke` ジョブ）では
   上記 pin 値でバージョン固定 + SHA256 検証済み wasm-opt を常設導入し、
-  wasm-opt 経路を常時実行してドリフト（soft-skip 側の劣化）を防ぐ。
+  wasm-opt 経路を main push と、コードを含む PR で常時実行してドリフト
+  （soft-skip 側の劣化）を防ぐ（skip 対象のパスだけの PR では同ジョブの step を
+  changed-paths で飛ばす。`.claude/rules/ci.md`「発火条件の方針」）。
 
 ### dist-server 経路（適用対象外・方針記載のみ）
 

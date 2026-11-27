@@ -120,7 +120,9 @@ Chrome/Chromium と対応する chromedriver がローカルに必要（バー�
   `loc-check` ジョブのパターン踏襲）
 - 役割は `--features perf-assert` 付きで仕様しきい値（`INITIAL_LOAD_BUDGET_MS`
   300ms・`FRAME_BUDGET_MS` 16ms・16ms 超過率 5% 以下）に対するリグレッション
-  検知を**常時実行**すること（イシュー #451、採用案 B、2026-07-20 決定）。
+  検知を main push と、コードを含む PR では**常時実行**すること（イシュー #451、
+  採用案 B、2026-07-20 決定。skip 対象のパスだけの PR では計測の step を飛ばす。
+  `.claude/rules/ci.md`「発火条件の方針」）。
   当初（TASK-11.5a・#86）はハーネス自己検証テストの通過確認のみのスモーク
   実行だったが、TASK-11.5b・#87 での正式計測実施（第 4 節）を経て、共有
   self-hosted runner の負荷変動を考慮してもフレークリスクが低いと判断し

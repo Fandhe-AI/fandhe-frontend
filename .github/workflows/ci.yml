@@ -90,33 +90,16 @@ jobs:
         # docs/spec サブモジュールはテストに不要のため取得しない（既定で submodules: false）
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
+          submodules: false
+          persist-credentials: false
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する
         # （test ジョブと同型、イシュー #1228）。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -173,7 +156,6 @@ jobs:
           fi
 
       - name: "unsafe 境界の回帰テスト（safe 域: forbid 属性・unsafe トークン・core 依存ゼロ／wasm-full deny 域: deny 属性・unsafe トークン・allow 上書き不在、#155）"
-        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-core --test unsafe_boundary --locked
 
       # NOTE: -F (forbid) はソース側の #[allow(unsafe_code)] で上書きできないため、
@@ -191,7 +173,6 @@ jobs:
       # が担う。クレート追加時は crates/core/tests/unsafe_boundary.rs の
       # UNSAFE_ALLOWED_MEMBERS / DENY_UNSAFE_FFI_MEMBERS と同期して更新すること。
       - name: ビルド時 lint による強制（属性とテストの双方が同時に外された場合の三重防御）
-        if: steps.paths.outputs.run != 'false'
         run: RUSTFLAGS='-F unsafe_code' cargo check --workspace --locked
 
   # TASK-1.2b（#10）: XSS 回帰テスト（REQ-1）を含む Rust テスト CI。
@@ -234,7 +215,8 @@ jobs:
             .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
+        # 下の XSS regression tests (REQ-1) が skip 対象のパスだけの PR でも走るため、
+        # この step には changed-paths の if を付けない（.claude/rules/ci.md「発火条件の方針」）。
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -284,7 +266,8 @@ jobs:
           fi
 
       - name: XSS regression tests (REQ-1)
-        if: steps.paths.outputs.run != 'false'
+        # XSS 回帰テストは AGENTS.md の P0 項目に当たるため、changed-paths の if を付けず
+        # skip 対象のパスだけの PR でも常に実行する（.claude/rules/ci.md「発火条件の方針」）。
         # REQ-1（既定エスケープ）の受け入れ基準を担保するゲート。
         # SSR/SSG/CSR 経路の XSS 回帰テストを独立ステップとして可視化する。
         # headless-ui / pre-styled-ui（イシュー #553）も REQ-1 ゲートとして
@@ -1682,33 +1665,14 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
-        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-pack はバージョン固定 + SHA256 チェックサム検証付きで導入する
@@ -1717,7 +1681,6 @@ jobs:
       # 避けるサプライチェーン対策）。実装は Fandhe-AI/actions/wasm-tool-install
       # へ共通化した（イシュー #1274）。pin の正はワークフロー冒頭の env ブロック。
       - name: Install wasm-pack (pinned + checksum-verified)
-        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-pack
@@ -1729,7 +1692,6 @@ jobs:
       # 問題への対策。詳細は browser-test ジョブの同名ステップのコメント参照）。
       # 導入実装は Fandhe-AI/actions/wasm-tool-install へ共通化した（イシュー #1274）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
-        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -1743,7 +1705,6 @@ jobs:
       # 整合のみを fail-closed に検証する。REQ-1 の XSS 回帰テスト実行内容は
       # 環境変更の影響を受けない。
       - name: Verify preinstalled Chrome / chromedriver (version alignment, fail-closed)
-        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           if ! command -v google-chrome >/dev/null 2>&1; then
@@ -1777,7 +1738,6 @@ jobs:
           fi
 
       - name: Run WASM XSS escape regression (headless Chrome)
-        if: steps.paths.outputs.run != 'false'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test xss_escape_wasm
 
   # イシュー #297（TASK-10.2 残課題、出典 PR #220 §10 スコープ外節）:

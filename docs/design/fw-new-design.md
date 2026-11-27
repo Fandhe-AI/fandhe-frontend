@@ -459,7 +459,9 @@ TOML 文字列・ロックファイルへの構文注入は構造的に不可能
   実効化される。`crates/cli/tests/new_gate_e2e.rs::fw_new_app_template_default_escape_check_detects_injected_violation`
   が実際に注入検出を固定）。`templates/app/tests/escape_regression.rs`
   （生成プロジェクト内 XSS 回帰テスト）が `fw gate` の `test` チェックで
-  常時実行される。vendor 同梱（fandhe-frontend-core / fandhe-frontend-app）は正本とのドリフト検知
+  常時実行される（CI では main push と、コードを含む PR で実行。skip 対象の
+  パスだけの PR では `test` ジョブの該当 step を changed-paths で飛ばす。
+  `.claude/rules/ci.md`「発火条件の方針」）。vendor 同梱（fandhe-frontend-core / fandhe-frontend-app）は正本とのドリフト検知
   （`crates/cli/tests/template_vendor_drift.rs`）で改ざん・陳腐化を検出する。
 
 ## 8. テスト（`crates/cli/tests/new_e2e.rs`）
