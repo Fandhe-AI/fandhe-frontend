@@ -1,0 +1,106 @@
+# ジョブ追加・変更時は .claude/rules/ci.md（「ワークフロー編集ガイド」）に従う。
+#
+# main の検査ワークフローが success 以外で終わったら Issue で知らせ、success に戻ったら close する
+# （Fandhe-AI/actions/main-red-issue を呼ぶ薄い wrapper）。判定は起動元の run ではなく、監視する
+# workflow の main への push の最新の run で行う（新しい push に置き換えられて cancel された run は
+# 通知しない。cancelled・timed_out・skipped など success 以外は「検証されないまま終わった」として起票する）。
+#
+# - workflow_run は既定ブランチ（main）にあるこのファイルの版で動く。PR の HEAD には check-run を
+#   報告しないため必須チェックにしない（crates/xtask/tests/workflow_required_checks_manifest.rs の
+#   EXCLUDED_WORKFLOW_FILES）
+# - workflows は名前で購読されるため、各ジョブの if と workflow-id に監視する workflow の ID を固定で書く
+#   （gh api repos/Fandhe-AI/fandhe-frontend/actions/workflows/<file>.yml --jq '.id, .name, .path' で確かめた値）。
+#   workflow の改名・作り直しで ID が変わったら、if と workflow-id と workflows の名前を合わせて書き換える
+# - 監視する workflow の on.push は branches: [main] だけ（tags を付けない。付けるとタグの push の run を
+#   main の run と見分けられない）
+# - concurrency は付けない（待機中の run の置き換えで、新しい run の完了通知を取りこぼす）
+name: main-red-notify
+
+on:
+  workflow_run:
+    workflows:
+      - "CI"
+      - "deps-check"
+      - "Docker image size (REQ-9)"
+      - "x86_64 musl startup smoke (REQ-9)"
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # ci.yml（ID 314744237）
+  notify-ci:
+    if: >-
+      github.event.workflow_run.workflow_id == 314744237 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: Fandhe-AI/actions/main-red-issue@latest
+        with:
+          workflow-id: '314744237'
+          workflow-name: CI
+
+  # deps-check.yml（ID 314746550）
+  notify-deps-check:
+    if: >-
+      github.event.workflow_run.workflow_id == 314746550 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: Fandhe-AI/actions/main-red-issue@latest
+        with:
+          workflow-id: '314746550'
+          workflow-name: deps-check
+
+  # image-size.yml（ID 314903196）
+  notify-image-size:
+    if: >-
+      github.event.workflow_run.workflow_id == 314903196 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: Fandhe-AI/actions/main-red-issue@latest
+        with:
+          workflow-id: '314903196'
+          workflow-name: "Docker image size (REQ-9)"
+
+  # musl-smoke.yml（ID 315145226）
+  notify-musl-smoke:
+    if: >-
+      github.event.workflow_run.workflow_id == 315145226 &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: Fandhe-AI/actions/main-red-issue@latest
+        with:
+          workflow-id: '315145226'
+          workflow-name: "x86_64 musl startup smoke (REQ-9)"
