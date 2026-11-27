@@ -3643,6 +3643,15 @@ const VERIFY_GUARD_PUBLISHED_STEP: &str = r###"      - name: "guard: crates.io æ
               echo "::error::failed to search the crates.io sparse index response (grep exit=${GREP_EXIT}). Check that the runner can read the downloaded index file."
               exit 1
             fi
+            VERS_EXIT=0
+            grep -qF -- '"vers":"' "${INDEX_BODY_FILE}" || VERS_EXIT=$?
+            if [ "${VERS_EXIT}" -eq 1 ]; then
+              echo "::error::unexpected crates.io sparse index response: no version lines found in a successful (2xx) response. Check crates.io status and re-run."
+              exit 1
+            elif [ "${VERS_EXIT}" -ne 0 ]; then
+              echo "::error::failed to search the crates.io sparse index response (grep exit=${VERS_EXIT}). Check that the runner can read the downloaded index file."
+              exit 1
+            fi
             echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing."
           else
             echo "::error::unexpected HTTP status from crates.io sparse index (${URL}, status=${HTTP_STATUS})."
