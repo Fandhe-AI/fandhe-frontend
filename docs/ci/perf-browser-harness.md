@@ -79,7 +79,7 @@ CI と統制ローカル環境の使い分けは以下の通り。
 
 | 実行環境 | 目的 | feature | レポート更新 |
 |---------|------|---------|--------------|
-| CI（`perf-harness` ジョブ、PR・main push ごと） | 性能リグレッションのしきい値検知ゲート（常時実行） | `perf-assert` 有効（イシュー #451） | しない |
+| CI（`perf-harness` ジョブ、PR・main push ごと。変更が skip 対象のパス〔`.agents/**` 等〕だけの PR では計測の step を飛ばす〔`.claude/rules/ci.md`「発火条件の方針」〕） | 性能リグレッションのしきい値検知ゲート（main push では常時実行） | `perf-assert` 有効（イシュー #451） | しない |
 | 統制されたローカル環境 | 正式計測・レポート確定 | `perf-assert` 有効（手動実行） | `docs/reports/perf-browser-report.md` を更新する |
 
 ## 5. ローカル実行手順
