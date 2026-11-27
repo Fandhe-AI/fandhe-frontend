@@ -32,9 +32,10 @@
 //!   定数 [`CODEX_REVIEW_REUSABLE_WORKFLOW_CONTEXTS`] として固定する。
 //! - `docs-site.yml`（`on: push` のみ、PR では起動しない）・
 //!   `release.yml`（`workflow_dispatch` のみ）・`update-external.yml`
-//!   （`schedule`/`workflow_dispatch` のみ）: PR HEAD には報告されない
-//!   ため期待集合から除外する（required にすると永久 Expected で
-//!   ブロックする異常状態になる）。
+//!   （`schedule`/`workflow_dispatch` のみ）・`main-red-notify.yml`
+//!   （main の検査ワークフローの完了で動く `workflow_run` のみ）: PR HEAD
+//!   には報告されないため期待集合から除外する（required にすると永久
+//!   Expected でブロックする異常状態になる）。
 //! - `Cursor Bugbot`: ワークフロー YAML を持たない外部 GitHub App。
 //!   本ファイル内の定数 [`CURSOR_BUGBOT_CONTEXT`] として固定する。
 //!
@@ -80,7 +81,12 @@ const CODEX_REVIEW_REUSABLE_WORKFLOW_CONTEXTS: &[&str] = &[
 
 /// PR HEAD に報告されないため期待集合から除外するワークフローファイル名
 /// （本テスト冒頭 doc コメント参照）。
-const EXCLUDED_WORKFLOW_FILES: &[&str] = &["docs-site.yml", "release.yml", "update-external.yml"];
+const EXCLUDED_WORKFLOW_FILES: &[&str] = &[
+    "docs-site.yml",
+    "release.yml",
+    "update-external.yml",
+    "main-red-notify.yml",
+];
 
 /// `jobs:` 直下の全トップレベルジョブを列挙する（`ai-review.yml` を除く）
 /// ワークフローファイル名。

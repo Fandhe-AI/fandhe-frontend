@@ -55,7 +55,10 @@ TASK-1.3b（#92）の実装対象として固定する。
 
 ## 3. テスト観点表（第 1 層: native / rlib）
 
-`cargo test --workspace` で常時実行する層。`Runtime::mount()`/`hydrate()`
+`cargo test --workspace` で常時実行する層（CI では、変更が skip 対象のパスだけの
+PR でも `test` ジョブの workspace テストの step を実行する。wasm32 専用の
+`crates/wasm-full/tests/xss_escape_wasm.rs` を動かす第 2 層の `xss-wasm-test`
+ジョブも PR で常に実行する。`.claude/rules/ci.md`「発火条件の方針」）。`Runtime::mount()`/`hydrate()`
 （TASK-11.2d・#77）が未実装の現時点でも実装可能な観点のみで構成する。
 
 | 観点 ID | 経路 | 検証内容 |

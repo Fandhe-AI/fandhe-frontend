@@ -549,6 +549,12 @@ structure.toml: wasm32 lint not applicable`）で明示する。`structure.toml`
   実行したジョブで PASS している」ことは「7 チェックを 1 ジョブで直列
   実行して PASS する」ことと構造的に等価であり、3 ジョブの論理積は分割前
   のフル実行 PASS と同じ保証を与える。
+  3 ジョブとも `Fandhe-AI/actions/changed-paths` による skip を付けず、変更が
+  skip 対象のパス（`.agents/**`・`.claude/**` 等）だけの PR でも常に実行する
+  （`default_escape_check`・`lint` / `lint_wasm32` の `raw_html` の
+  disallowed-methods・`test` の XSS 回帰テストは XSS 対策の検査、`policy` は依存の
+  監査のため。`.claude/rules/ci.md`「発火条件の方針」）。したがってこの保証形は
+  PR ごと・main push ごとに成り立つ。
 - **フル実行（`--only` なし）の保険ジョブは設けない**: 判断根拠は 4 点。
   (1) 上記の等価性が構造的に保証されるため保険を要しない、(2) `--only`
   なしの既定経路自体は `crates/cli/tests/new_gate_e2e.rs`（生成プロジェクト
@@ -660,7 +666,10 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   CI 上で常時実行され、TASK-4.1 `deny.toml` ↔ `policy` チェックの連携が
   実証される（cargo-deny 未導入環境向けの fail-closed 分岐は
   `negative_cases.rs` 側の `cargo_deny_available()` 判定が環境非依存に
-  担保する）。
+  担保する）。この `Gate linkage tests` の step は XSS 回帰の連携
+  （`xss_regression_link.rs`）を含むため、変更が skip 対象のパスだけの PR でも
+  `Fandhe-AI/actions/changed-paths` で飛ばさない（前提の cargo-deny の導入も同じ。
+  `.claude/rules/ci.md`「発火条件の方針」）。
 
 イシュー #292（self-hosted runner の環境差による `fw gate` 間欠 BLOCKED）の
 対応:
@@ -694,6 +703,10 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   コード起因の FAIL（自己参照誤検知の再発・`deny.toml` 弱体化・
   `structure.toml` と実構成のドリフト等）を CI ログ上で判別可能にする。
   緩和経路（`continue-on-error`・スキップ input）は設けず fail-closed を維持する。
+  `ci.yml` の changed-paths による step の skip（`.claude/rules/ci.md`「発火条件の
+  方針」）も、`gate-self-apply` と分割先の `gate-self-apply-lint-wasm32`・
+  `gate-self-apply-test`（イシュー #2306）には付けず、3 ジョブとも PR ごとに常に
+  実行する（§4.1a）。
 
 ## 7. スコープ外
 

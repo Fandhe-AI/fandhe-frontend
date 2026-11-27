@@ -79,7 +79,7 @@ CI と統制ローカル環境の使い分けは以下の通り。
 
 | 実行環境 | 目的 | feature | レポート更新 |
 |---------|------|---------|--------------|
-| CI（`perf-harness` ジョブ、PR・main push ごと） | 性能リグレッションのしきい値検知ゲート（常時実行） | `perf-assert` 有効（イシュー #451） | しない |
+| CI（`perf-harness` ジョブ、PR・main push ごと。変更が skip 対象のパス〔`.agents/**` 等〕だけの PR では計測の step を飛ばす〔`.claude/rules/ci.md`「発火条件の方針」〕） | 性能リグレッションのしきい値検知ゲート（main push では常時実行） | `perf-assert` 有効（イシュー #451） | しない |
 | 統制されたローカル環境 | 正式計測・レポート確定 | `perf-assert` 有効（手動実行） | `docs/reports/perf-browser-report.md` を更新する |
 
 ## 5. ローカル実行手順
@@ -120,7 +120,9 @@ Chrome/Chromium と対応する chromedriver がローカルに必要（バー�
   `loc-check` ジョブのパターン踏襲）
 - 役割は `--features perf-assert` 付きで仕様しきい値（`INITIAL_LOAD_BUDGET_MS`
   300ms・`FRAME_BUDGET_MS` 16ms・16ms 超過率 5% 以下）に対するリグレッション
-  検知を**常時実行**すること（イシュー #451、採用案 B、2026-07-20 決定）。
+  検知を main push と、コードを含む PR では**常時実行**すること（イシュー #451、
+  採用案 B、2026-07-20 決定。skip 対象のパスだけの PR では計測の step を飛ばす。
+  `.claude/rules/ci.md`「発火条件の方針」）。
   当初（TASK-11.5a・#86）はハーネス自己検証テストの通過確認のみのスモーク
   実行だったが、TASK-11.5b・#87 での正式計測実施（第 4 節）を経て、共有
   self-hosted runner の負荷変動を考慮してもフレークリスクが低いと判断し
