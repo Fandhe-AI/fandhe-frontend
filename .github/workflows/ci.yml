@@ -2525,26 +2525,8 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         # 既存ジョブと同一の `@latest` 参照。ubuntu-latest にも Rust は入っているが
         # バージョン決定性のため明示 pin を維持する（他ジョブと同一方針、
         # docs/ci/hosted-runner-migration.md §4.2）。加えて本ジョブは
@@ -2556,7 +2538,6 @@ jobs:
           components: clippy
 
       - name: Compute toolchain cache key
-        if: steps.paths.outputs.run != 'false'
         # dtolnay/rust-toolchain の outputs.cachekey の代替（イシュー #1273。
         # 置換先の Fandhe-AI/actions/rust-toolchain-setup は cachekey 相当の
         # output を持たないため、rustc のコミットハッシュ先頭 12 桁を
@@ -2574,7 +2555,6 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: "cache: cargo registry + target（イシュー #1227、docs/ci/hosted-runner-migration.md §3.3/§3.4）"
-        if: steps.paths.outputs.run != 'false'
         # actions/cache v6.1.0（GitHub 公式・フル SHA ピン、他ジョブと同一の
         # 外部 action 採否パターン）。job family prefix `clippy-` で
         # release.yml の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache 不使用）
@@ -2604,7 +2584,6 @@ jobs:
             clippy-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2656,7 +2635,6 @@ jobs:
           done
 
       - name: cargo clippy --workspace --all-targets -- -D warnings
-        if: steps.paths.outputs.run != 'false'
         # workspace ルートの clippy.toml（disallowed-methods）が効き、
         # 未レビュー raw_html() 呼び出しがあれば本ステップが失敗する。
         # --all-targets によりテストターゲット（#[cfg(test)] / tests/ 配下）
@@ -2669,19 +2647,15 @@ jobs:
       # 2 構成は個別ステップで検証する（wasm-full-feature-matrix ジョブ群の
       # 縮小 feature 検証と同型の欠落埋め）。
       - name: "cargo check -p fandhe-frontend-pre-styled-ui --no-default-features（motion feature off、issue #2416）"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-pre-styled-ui --no-default-features --all-targets --locked
 
       - name: "cargo clippy -p fandhe-frontend-pre-styled-ui --no-default-features -- -D warnings（issue #2416）"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-pre-styled-ui --no-default-features --all-targets --locked -- -D warnings
 
       - name: "cargo check -p fandhe-frontend-pre-styled-ui --features motion（issue #2416）"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-pre-styled-ui --features motion --all-targets --locked
 
       - name: "cargo clippy -p fandhe-frontend-pre-styled-ui --features motion -- -D warnings（issue #2416）"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-pre-styled-ui --features motion --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -2736,33 +2710,14 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         # clippy ジョブと同一の `@latest` 参照。components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
-        if: steps.paths.outputs.run != 'false'
         # clippy ジョブと同型（dtolnay/rust-toolchain の outputs.cachekey の代替、
         # イシュー #1273）。id: toolchain は下記 actions/cache のキャッシュキー
         # （steps.toolchain.outputs.cachekey）が参照する。
@@ -2777,12 +2732,10 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
-        if: steps.paths.outputs.run != 'false'
         # test ジョブ等と同一パターン（rustup 経由・冪等）。
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #1228、docs/ci/hosted-runner-migration.md §3.3/§3.4）"
-        if: steps.paths.outputs.run != 'false'
         # actions/cache v6.1.0（clippy ジョブと同一・GitHub 公式のフル SHA ピン）。
         # job family prefix `clippy-wasm32-` で `clippy-`（host target clippy）・
         # release.yml の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache 不使用）と
@@ -2813,7 +2766,6 @@ jobs:
             clippy-wasm32-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2866,7 +2818,6 @@ jobs:
           done
 
       - name: cargo clippy (wasm32-unknown-unknown) -- -D warnings
-        if: steps.paths.outputs.run != 'false'
         # --all-targets によりテストターゲット（browser テスト含む）も
         # コンパイル・lint 対象に含む。4 クレートを明示するのは、host target の
         # ワークスペース全体 clippy と異なり `-p` を絞らないと
@@ -2885,21 +2836,18 @@ jobs:
         # 既存ジョブがカバーするため、ここでは「一部の scope feature だけを
         # 有効にする」実利用パターンを狙って再現する）。`--locked` は
         # 既存ステップと同じくワークスペース Cargo.lock を尊重する。
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,tabs --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: menu+select, issue #2327)"
         # 上記と同じ動機。menu/select は `ScopeSelectors`/`TypeaheadState` 等の
         # 共有ヘルパーを介した複数 scope 共有パターンの代表例（レビューが
         # 実際に FAIL を報告した組み合わせ）として選ぶ。
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,menu,select --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: listbox+tree-view+calendar, issue #2327)"
         # 3 つ目の組み合わせ。TypeaheadState を共有する listbox/tree-view と
         # 独立系統の calendar を混在させ、単一 feature 検証だけでは拾えない
         # 組み合わせ由来の dead_code 回帰を追加でカバーする。
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,listbox,tree-view,calendar --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -2947,32 +2895,13 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
-        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -2984,11 +2913,9 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
-        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
-        if: steps.paths.outputs.run != 'false'
         # job family prefix を wasm-full-feature-matrix-baseline- とし、
         # 他ジョブのキャッシュ名前空間と衝突しない（イシュー #1192 型汚染の
         # 経路を作らない設計を踏襲）。miss 時はフルビルドへ自然にフォール
@@ -3013,7 +2940,6 @@ jobs:
             wasm-full-feature-matrix-baseline-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -3052,31 +2978,23 @@ jobs:
           done
 
       - name: "cargo check (wasm32-unknown-unknown, --no-default-features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --no-default-features --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --no-default-features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, --no-default-features --features wasm-bindgen-exports, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --no-default-features --features wasm-bindgen-exports, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, default features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, default features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, --all-features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --all-features --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --all-features, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --all-features --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -3117,32 +3035,13 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
-        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -3154,11 +3053,9 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
-        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
-        if: steps.paths.outputs.run != 'false'
         # restore と save を分割する（2026-10-11 キャッシュ棚卸し、
         # docs/ci/hosted-runner-migration.md §3.4・§5.9）: 本ステップは復元のみを
         # 行い、保存はジョブ末尾の「cache: save」ステップが main push 時だけ行う。
@@ -3179,7 +3076,6 @@ jobs:
             wasm-full-feature-matrix-wiring-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -3216,130 +3112,88 @@ jobs:
           done
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: perf-assert, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,perf-assert --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: keynav, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: focus-visible, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,focus-visible --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: avatar, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,avatar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: clipboard, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,clipboard --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: timer, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,timer --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: angle-slider, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,angle-slider --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: splitter, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,splitter --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: signature-pad, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,signature-pad --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: number-input, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,number-input --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: pin-input, issue #3834)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,pin-input --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: command, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,command --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: sidebar, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,sidebar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: chart, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,chart --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: chart-range, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,chart-range --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: questionnaire, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,questionnaire --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: message-scroller, issue #2122)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,message-scroller --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: data-table, issue #2126)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,data-table --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: position, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,position --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: stagger, issue #2397)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,stagger --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: in-view, issue #2396)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,in-view --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: gesture, issue #2520)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,gesture --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: scroll-driver, issue #2521)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,scroll-driver --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: drag-gesture, issue #2535)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,drag-gesture --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: confetti, issue #2533)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,confetti --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: svg-path, issue #2519)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,svg-path --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: hold-to-confirm, issue #2538)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,hold-to-confirm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: add-to-basket, issue #2538)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,add-to-basket --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: magnetic, issue #2550)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,magnetic --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: carousel-motion, issue #2541)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,carousel-motion --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: count-up, issue #2539)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,count-up --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: action-keydown, issue #3754)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,action-keydown --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: text-animation, issue #2532)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,text-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: ticker, issue #2540)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,ticker --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: cursor, issue #2542)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,cursor --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: animation-driver, issue #2403)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,animation-driver --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transitions, issue #2400)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transitions --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transition-name, issue #2515)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transition-name --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: animate, issue #2398)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,animate --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: layout-animation, issue #2518)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,layout-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transition-preset, issue #2516)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transition-preset --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: presence, issue #2544)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,presence --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -3376,32 +3230,13 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
-        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -3413,11 +3248,9 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
-        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
-        if: steps.paths.outputs.run != 'false'
         # restore と save を分割する（2026-10-11 キャッシュ棚卸し、
         # docs/ci/hosted-runner-migration.md §3.4・§5.9）: 本ステップは復元のみを
         # 行い、保存はジョブ末尾の「cache: save」ステップが main push 時だけ行う。
@@ -3438,7 +3271,6 @@ jobs:
             wasm-full-feature-matrix-scope-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
-        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -3475,52 +3307,36 @@ jobs:
           done
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: accordion, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,accordion --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: calendar, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,calendar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: collapsible, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,collapsible --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: combobox, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,combobox --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: dialog, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,dialog --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: listbox, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,listbox --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: menu, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,menu --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: menubar, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,menubar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: navigation-menu, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,navigation-menu --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: popover, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,popover --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: radio-group, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,radio-group --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: select, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,select --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tabs, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tabs --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: toggle-group, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,toggle-group --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tooltip, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tooltip --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tree-view, issue #2328)"
-        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tree-view --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -3707,11 +3523,10 @@ jobs:
   # イシュー #400（親 #394、出典: PR #382 out-of-scope）: `fw gate --project .`
   # の自己適用（#372 で PASS 化、PR #382）を CI で常時実行し、自己適用 PASS の
   # リグレッション（自己参照誤検知の再発・deny.toml 弱体化・structure.toml と
-  # 実構成のドリフト等）を検出する（例外: 変更が skip 対象のパスだけの PR では、
-  # gate-self-apply-lint-wasm32 の `fw gate` だけを changed-paths で飛ばす。
-  # gate-self-apply〔default_escape_check と、policy の cargo deny を含む〕と
-  # gate-self-apply-test〔test。XSS 回帰テストを含む〕は常に実行し、main push と
-  # 判定できないときは 3 ジョブとも実行する。.claude/rules/ci.md「発火条件の方針」）。
+  # 実構成のドリフト等）を検出する。3 ジョブとも changed-paths の skip を付けず、
+  # skip 対象のパスだけの PR でも常に実行する（default_escape_check・lint /
+  # lint_wasm32 の raw_html の disallowed-methods・test の XSS 回帰テストは XSS 対策の
+  # 検査、policy は依存の監査のため。.claude/rules/ci.md「発火条件の方針」）。
   # `fw gate` 本体（crates/cli/src/gate.rs）は
   # type_check/lint/lint_wasm32/test/policy/default_escape_check/
   # url_validation_check の 7 チェックを直列実行しリポジトリ直下
@@ -3858,6 +3673,9 @@ jobs:
     # 理由でクリーン VM 前提へ移行する。イシュー #2306: gate-self-apply から
     # 分離した lint_wasm32 チェック（wasm32-unknown-unknown target 向け
     # clippy）専任ジョブ。
+    # raw_html の disallowed-methods（REQ-1 の迂回検知）を含む lint のため、changed-paths の
+    # skip を付けず常に実行する（clippy・clippy-wasm32・wasm-full-feature-matrix-baseline /
+    # wiring / scope も同じ。.claude/rules/ci.md「発火条件の方針」）。
     runs-on: ubuntu-latest
     # wasm32 target 向け clippy（role = "client-entrypoint" の 4 wasm クレート、
     # イシュー #2417 で frontend-animation 追加）のみのため短めに見積もる
@@ -3875,26 +3693,8 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed paths
-        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
-        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
-        id: paths
-        uses: Fandhe-AI/actions/changed-paths@latest
-        with:
-          skip-globs: |
-            .agents/**
-            .claude/**
-            skills-lock.json
-            CLAUDE.md
-            AGENTS.md
-          always-run-globs: |
-            .claude/hooks/**
-            .claude/settings*.json
 
       - name: Setup Rust toolchain
-        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。lint_wasm32 チェックも
         # clippy を要求するため components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -3939,15 +3739,12 @@ jobs:
           fi
 
       - name: Install cargo-deny / clippy component (ensure-gate-tools.sh)
-        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。lint_wasm32 自体は
         # clippy component のみで足りるが、pin の単一真実源を崩さないため
         # 同じブートストラップスクリプトを前置する（ci.md 規約）。
         run: tools/ci/ensure-gate-tools.sh
 
-      # 変更が skip 対象のパスだけの PR では changed-paths で飛ばす。main push と判定できないときは実行。.claude/rules/ci.md「発火条件の方針」
-      - name: "fw gate --project . 自己適用: lint_wasm32（PASS 保証, issue #400/#2306）"
-        if: steps.paths.outputs.run != 'false'
+      - name: "fw gate --project . 自己適用: lint_wasm32（PASS 常時保証, issue #400/#2306）"
         run: |
           set -euo pipefail
           # gate-self-apply ジョブの本体ステップと同型のパイプライン
