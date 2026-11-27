@@ -560,3 +560,27 @@ fn oversized_body_is_environment_error() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("exceeds"), "上限超過の旨を示す: {stderr}");
 }
+
+#[test]
+fn body_of_exactly_the_limit_is_accepted() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("exact-limit"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 本文がちょうど上限（16 MiB）。上限超過扱いにならず、判定（0.1.0 既公開 → FAIL）まで進む。
+    let mut body = VALID_INDEX_LINE.as_bytes().to_vec();
+    body.resize(16 * 1024 * 1024, b' ');
+    let server = FakeIndexServer::start_bytes("200", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("environment error: "),
+        "ちょうど上限の本文は環境エラーにしない: {stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "stderr={stderr}");
+    assert!(stdout.contains("result=FAIL"), "判定まで進む: {stdout}");
+}
