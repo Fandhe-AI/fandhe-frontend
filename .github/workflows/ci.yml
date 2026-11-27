@@ -1,4 +1,7 @@
 # ジョブ追加・変更時は .claude/rules/ci.md（「ワークフロー編集ガイド」）に従う。
+# PR の変更が skip 対象のパス（.agents / .claude 等）だけのときは、重いジョブの step を
+# Fandhe-AI/actions/changed-paths（`Detect changed paths` の step）で飛ばす。ジョブは success で
+# 終わり、main の push は常に全体実行する（対象のジョブと規則は .claude/rules/ci.md「発火条件の方針」）。
 name: CI
 
 on:
@@ -86,14 +89,34 @@ jobs:
         # actions/checkout v7.0.1（update-external.yml と同一 SHA に固定）
         # docs/spec サブモジュールはテストに不要のため取得しない（既定で submodules: false）
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する
         # （test ジョブと同型、イシュー #1228）。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -150,6 +173,7 @@ jobs:
           fi
 
       - name: "unsafe 境界の回帰テスト（safe 域: forbid 属性・unsafe トークン・core 依存ゼロ／wasm-full deny 域: deny 属性・unsafe トークン・allow 上書き不在、#155）"
+        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-core --test unsafe_boundary --locked
 
       # NOTE: -F (forbid) はソース側の #[allow(unsafe_code)] で上書きできないため、
@@ -167,6 +191,7 @@ jobs:
       # が担う。クレート追加時は crates/core/tests/unsafe_boundary.rs の
       # UNSAFE_ALLOWED_MEMBERS / DENY_UNSAFE_FFI_MEMBERS と同期して更新すること。
       - name: ビルド時 lint による強制（属性とテストの双方が同時に外された場合の三重防御）
+        if: steps.paths.outputs.run != 'false'
         run: RUSTFLAGS='-F unsafe_code' cargo check --workspace --locked
 
   # TASK-1.2b（#10）: XSS 回帰テスト（REQ-1）を含む Rust テスト CI。
@@ -190,8 +215,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -241,6 +284,7 @@ jobs:
           fi
 
       - name: XSS regression tests (REQ-1)
+        if: steps.paths.outputs.run != 'false'
         # REQ-1（既定エスケープ）の受け入れ基準を担保するゲート。
         # SSR/SSG/CSR 経路の XSS 回帰テストを独立ステップとして可視化する。
         # headless-ui / pre-styled-ui（イシュー #553）も REQ-1 ゲートとして
@@ -269,6 +313,7 @@ jobs:
       # ブロック理由）が実行されるようにする（下記 wasm-bindgen-cli の
       # 導入ステップと同一のサプライチェーン対策パターン、security.md A06）。
       - name: Install cargo-deny / clippy component (ensure-gate-tools.sh)
+        if: steps.paths.outputs.run != 'false'
         # イシュー #292: self-hosted runner プールは clippy component /
         # cargo-deny の導入状態がインスタンスごとに異なり、`fw gate` の
         # `lint` / `policy` チェックが間欠的に BLOCKED になっていた。バージョン
@@ -290,6 +335,7 @@ jobs:
       # （TASK-1.2）の合否をそのまま反映し `default_escape_check` とは
       # 独立にゲートを BLOCK することを検証する。
       - name: "Gate linkage tests (TASK-13.3c: cargo-deny / XSS regression)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-cli --test negative_cases --test xss_regression_link --locked
 
       # イシュー #159（REQ-1、親 #157）の受け入れ条件「偽装回避不能テストが通過し
@@ -301,6 +347,7 @@ jobs:
       # `cargo test --workspace` 実行に暗黙包含されるだけでは受け入れ条件の
       # 充足が CI 上で可視化されないため、本ステップとして独立させる。
       - name: "REQ-1 raw_html() 偽装回避不能テスト (issue #159)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-cli --test raw_html_lint_e2e --locked
 
       # イシュー #351（親 #338）の受け入れ条件「`fw new` 生成直後に `fw gate`
@@ -321,6 +368,7 @@ jobs:
       # examples 分（#505/#609）を専用ステップへ切り出す理由は各ステップの
       # コメント参照。
       - name: "fw new 生成直後の fw gate PASS 構成保証 (issue #351、examples・app テンプレート除く)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-cli --test new_gate_e2e --locked -- --skip example_ --skip fw_new_app_template
 
       # イシュー #895: `fw_new_app_template_*` の 2 件（app テンプレート、
@@ -343,6 +391,7 @@ jobs:
       # ci.md` 参照）。テスト自体の失敗（fail-closed の environment error 含む）
       # は `cargo test` の非ゼロ終了として素直に伝播させる。
       - name: "app テンプレート gate e2e (issue #895、patch-template-smoke フォールバック明示)"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           if cargo test -p fandhe-frontend-cli --test new_gate_e2e --locked -- fw_new_app_template --nocapture 2>&1 | tee app-template-gate-e2e.log; then
@@ -386,6 +435,7 @@ jobs:
       # ensure-gate-tools.sh を前置、runs-on: ubuntu-latest）へ分離することを
       # 再検討する。
       - name: "examples gate e2e 8 件の実行と時間計測 (issue #505/#609/#2667/#3290/#3289)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo test -p fandhe-frontend-cli --test new_gate_e2e --locked -- example_
 
       # イシュー #3292: 上記 e2e（`fw_new_example_vercel_ssg_output_passes_fw_gate`・
@@ -404,6 +454,7 @@ jobs:
       # 同期・cli semver バンプの不要な連鎖を避けるため、
       # `docs/design/vercel-deployment-strategy.md` の案 c 実演を維持する）。
       - name: "vercel-ssg Build Output API 出力の生成 (issue #3292)"
+        if: steps.paths.outputs.run != 'false'
         working-directory: examples/vercel-ssg
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/vercel-ssg-target
@@ -415,6 +466,7 @@ jobs:
       # （#3343）有効時の `functions/_middleware.func/` 構造検証は、この
       # 直後の 3 ステップ（issue #3344）で同一ジョブへ拡張済み。
       - name: "vercel-ssg Build Output API 構造スモーク (issue #3292)"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -o pipefail
           cargo run --locked -p xtask -- check-vercel-output \
@@ -422,7 +474,7 @@ jobs:
             | tee "${RUNNER_TEMP}/check-vercel-output.log"
 
       - name: "Publish check-vercel-output summary"
-        if: always()
+        if: always() && steps.paths.outputs.run != 'false'
         run: |
           {
             echo '## check-vercel-output (issue #3292)'
@@ -440,6 +492,7 @@ jobs:
       # 新規ジョブは起こさない（理由は上記コメント §「examples gate e2e」〜
       # 「vercel-ssg Build Output API 出力の生成」節と同じ 2 点）。
       - name: "vercel-ssg Build Output API 出力の生成（Basic 認証ミドルウェア有効, issue #3344）"
+        if: steps.paths.outputs.run != 'false'
         working-directory: examples/vercel-ssg
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/vercel-ssg-target
@@ -447,6 +500,7 @@ jobs:
         run: cargo run --locked
 
       - name: "vercel-ssg Build Output API 構造スモーク（Basic 認証ミドルウェア有効, issue #3344）"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -o pipefail
           cargo run --locked -p xtask -- check-vercel-output \
@@ -455,7 +509,7 @@ jobs:
             | tee "${RUNNER_TEMP}/check-vercel-output-basic-auth.log"
 
       - name: "Publish check-vercel-output (basic auth) summary"
-        if: always()
+        if: always() && steps.paths.outputs.run != 'false'
         run: |
           {
             echo '## check-vercel-output --expect-basic-auth-middleware (issue #3344)'
@@ -476,7 +530,7 @@ jobs:
       # `cargo test --workspace` 実行前にソース側ディレクトリを
       # クリーンな状態へ戻す）。
       - name: "vercel-ssg Build Output API 生成物のクリーンアップ (issue #3292)"
-        if: always()
+        if: always() && steps.paths.outputs.run != 'false'
         run: rm -rf examples/vercel-ssg/.vercel
 
       # TASK-10.2b（#110、REQ-10 条件 3）: crates/dist-server/build.rs が既定で実行する
@@ -485,6 +539,7 @@ jobs:
       # オプトアウトせず統合ビルドをそのまま実行することで、単一 `cargo build`
       # からネイティブ + WASM 双方の成果物が生成されることを CI で実証する。
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-bindgen-cli は crates/dist-server/build.rs が Cargo.lock 解決済み
@@ -503,6 +558,7 @@ jobs:
       # 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291 / コミット 64ecb28）。pin の正は
       # ワークフロー冒頭の env ブロック。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, atomic install)
+        if: steps.paths.outputs.run != 'false'
         # Fandhe-AI/actions は可変タグ latest（main へ自動追従）で参照する
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
@@ -511,6 +567,7 @@ jobs:
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
       - name: Workspace tests (excluding fandhe-frontend-docs-site, issue #2299)
+        if: steps.paths.outputs.run != 'false'
         # fandhe-frontend-docs-site のテストは workspace テスト所要時間の大半
         # （実測 約 13 分）を占めるため、独立ジョブ test-docs-site（本ファイル
         # 直後）へ分離し test ジョブと並列実行することで CI 壁時計時間を
@@ -520,6 +577,7 @@ jobs:
         run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked
 
       - name: "test: pre-styled-ui motion feature (issue #2385)"
+        if: steps.paths.outputs.run != 'false'
         # 既定 off の `motion` feature（イシュー #2385/#2416）配下にある
         # `SlotRecipe::scroll_reveal` 等の契約テストは、上記の既定 feature
         # ワークスペーステストでは 0 件実行のまま素通りしてしまう
@@ -528,6 +586,7 @@ jobs:
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_scroll_reveal_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_zero_cost（issue #2416）"
+        if: steps.paths.outputs.run != 'false'
         # 上記 `cargo test --workspace`（既定 feature、motion off）は
         # motion_zero_cost.rs の off 側 3 テストを既に実行済み。本ステップは
         # `--features motion` 構成でも同一契約テストが PASS することを固定
@@ -539,35 +598,41 @@ jobs:
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_zero_cost --test motion_keyframes_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_stagger_css（issue #2384）"
+        if: steps.paths.outputs.run != 'false'
         # stagger CSS ユーティリティ（recipe::stagger_delay_declaration 等、
         # motion feature 配下）の golden CSS・fail-closed スキップ・
         # core render エスケープ経路を固定する契約テスト。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_stagger_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test stagger_index_var_drift（issue #2397）"
+        if: steps.paths.outputs.run != 'false'
         # recipe::STAGGER_INDEX_VAR（motion feature 配下）と
         # crates/wasm-full/src/stagger_index.rs の CSS custom property 名
         # リテラルのドリフトを fail-closed に検知する契約テスト。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test stagger_index_var_drift --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_list_css（issue #2544）"
+        if: steps.paths.outputs.run != 'false'
         # list の追加・削除 opt-in 遷移 CSS（list_motion モジュール、
         # motion feature 配下）の golden・決定性・FLIP 非干渉契約テスト。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_list_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test presence_auto_attr_drift（issue #2544）"
+        if: steps.paths.outputs.run != 'false'
         # list_motion::PRESENCE_AUTO_ATTR（motion feature 配下）と
         # crates/wasm-full/src/list_presence.rs の DOM 属性名リテラルの
         # ドリフトを fail-closed に検知する契約テスト。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test presence_auto_attr_drift --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_spring_css（issue #2381）"
+        if: steps.paths.outputs.run != 'false'
         # spring 近似 linear() easing プリセット（theme::Theme::push_spring_easing、
         # motion feature 配下）の fandhe-animation とのパリティ・CssValue
         # allowlist 通過・golden 純追加・重複拒否を固定する契約テスト。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_spring_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_parallax_css --test motion_sticky_progress_css（issue #2534）"
+        if: steps.paths.outputs.run != 'false'
         # scroll-linked parallax / sticky progress（recipe::SlotRecipe::
         # parallax/sticky_progress、motion feature 配下）の golden CSS・
         # プログレッシブエンハンスメント契約・出力順を固定する契約テスト。
@@ -577,6 +642,7 @@ jobs:
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_parallax_css --test motion_sticky_progress_css --locked
 
       - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_text_reveal_css（issue #2532）"
+        if: steps.paths.outputs.run != 'false'
         # text アニメーション部品（text_reveal::chars/words/typewriter/
         # scramble、motion feature 配下）の golden CSS・XSS 回帰・
         # reduced-motion 縮退を固定する契約テスト。`motion_scroll_reveal_css`
@@ -742,8 +808,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
@@ -763,6 +847,7 @@ jobs:
       # 検証する（wasm-pack/wasm-bindgen-cli のバージョン固定 + SHA256
       # 検証済みプリビルト導入パターンは本ジョブでも維持する）。
       - name: Verify preinstalled Chrome / chromedriver (version alignment, fail-closed)
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           if ! command -v google-chrome >/dev/null 2>&1; then
@@ -800,6 +885,7 @@ jobs:
       # crates/wasm-client/ ディレクトリ存在ガード（TASK-6.2b #48 完了までの直列化措置）。
       # 未作成の間は後続ステップをすべてスキップし、ジョブは空実行で成功扱いとする。
       - name: Check wasm-client crate existence
+        if: steps.paths.outputs.run != 'false'
         id: check
         run: |
           if [ -f "crates/wasm-client/Cargo.toml" ]; then
@@ -818,6 +904,7 @@ jobs:
       # 存在しない場合でもジョブを失敗させない（`docs/design/wasm-full-architecture.md`
       # 第 5 節が引き継ぐ「browser-test ジョブへの wasm-full 存在ガード追加」）。
       - name: Check wasm-full crate existence
+        if: steps.paths.outputs.run != 'false'
         id: check-wasm-full
         run: |
           if [ -f "crates/wasm-full/Cargo.toml" ]; then
@@ -828,7 +915,7 @@ jobs:
           fi
 
       - name: Add wasm32 target
-        if: steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && (steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true')
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-pack はバージョン固定 + SHA256 チェックサム検証付きで導入する
@@ -836,7 +923,7 @@ jobs:
       # チェーン対策）。実装は Fandhe-AI/actions/wasm-tool-install へ
       # 共通化した（イシュー #1274）。pin の正はワークフロー冒頭の env ブロック。
       - name: Install wasm-pack (pinned + checksum-verified)
-        if: steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && (steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true')
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-pack
@@ -862,7 +949,7 @@ jobs:
       # install（Cursor Bugbot 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291）で並列
       # 実行時の破損も防いでいる（詳細は下記ステップのコメント参照）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
-        if: steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && (steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true')
         # atomic install（Cursor Bugbot 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291）:
         # バージョン付き不変パスへ、$HOME と同一ファイルシステム上の一時
         # ディレクトリで検証・展開してから `mv -T`（mv の終了コードには
@@ -882,7 +969,7 @@ jobs:
       # バイナリを直接起動する（crates/cli/src/wasm_bindgen_test_runner/
       # headless.rs の Driver::find）。
       - name: Run browser tests (headless Chrome)
-        if: steps.check.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-client
 
       # `Runtime::mount`/`Runtime::hydrate` の実ブラウザ統合テスト（TASK-11.2d・
@@ -892,7 +979,7 @@ jobs:
       # 本タスクのスコープと明記されているため、既存の xss-wasm-test/
       # perf-harness ジョブ自体は変更しない）。
       - name: Run wasm-full Runtime browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test runtime_browser
 
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
@@ -901,7 +988,7 @@ jobs:
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない
       # （`docs/api/hydration-state-format.md` 第 6 節が引き継ぐ実ブラウザ検証）。
       - name: Run wasm-full hydration browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test hydration_browser
 
       # TASK-CSR-loader（#349、親 #337）: CSR 経路の loader 解決
@@ -910,7 +997,7 @@ jobs:
       # three_mode_browser.rs）。runtime_browser/hydration_browser ステップと
       # 同じ check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full three-mode browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test three_mode_browser
 
       # イシュー #374: クライアント側ルーティング（history API 連携・
@@ -919,7 +1006,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full nav browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test nav_browser
 
       # イシュー #580: headless-ui（fandhe-frontend-headless-ui）dispatch の
@@ -929,7 +1016,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full headless-ui wiring browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test headless_wiring_browser
 
       # イシュー #582（Tabs/Accordion のキーボード操作、親 #581）: `keynav`
@@ -938,7 +1025,7 @@ jobs:
       # hydration_browser/three_mode_browser/nav_browser ステップと同じ
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full keynav browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test keynav_browser
 
       # イシュー #585（親 #584）: オーバーレイ共通の閉鎖制御（Escape キー・
@@ -948,7 +1035,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full overlay close browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test overlay_close_browser
 
       # イシュー #587（親 #584）: Tooltip の openDelay/closeDelay/interactive
@@ -958,7 +1045,7 @@ jobs:
       # keynav_browser/overlay_close_browser ステップと同じ check-wasm-full
       # 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full tooltip delay browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test tooltip_delay_browser
 
       # イシュー #591（親 #520/#542/#543）: Avatar（`fandhe-frontend-headless-ui`
@@ -969,7 +1056,7 @@ jobs:
       # overlay_close_browser ステップと同じ check-wasm-full 存在ガードを
       # 再利用し、新規ガードは追加しない。
       - name: Run wasm-full headless avatar browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test headless_avatar_browser
 
       # イシュー #586（親 #584）: Dialog のフォーカストラップ・トリガー復帰
@@ -979,7 +1066,7 @@ jobs:
       # overlay_close_browser ステップと同じ check-wasm-full 存在ガードを
       # 再利用し、新規ガードは追加しない。
       - name: Run wasm-full focus trap browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test focus_trap_browser
 
       # イシュー #645（親 #588 残課題）: anchor positioning 配線
@@ -992,7 +1079,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: "Run wasm-full position browser tests (headless Chrome, issue #645)"
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: |
           start_epoch="$(date +%s)"
           CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test position_browser
@@ -1006,7 +1093,7 @@ jobs:
       # 他の wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full command browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test command_browser
 
       # イシュー #2074（親 #2071/#2072）: Sidebar（`fandhe-frontend-headless-ui`
@@ -1017,7 +1104,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full sidebar browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test sidebar_browser
 
       # イシュー #2130（親 #2128）: charts（`fandhe-frontend-pre-styled-ui`
@@ -1028,7 +1115,7 @@ jobs:
       # wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full chart tooltip browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test chart_tooltip_browser
 
       # イシュー #2191（親トラッキング #2189）: collapsible / accordion の
@@ -1038,7 +1125,7 @@ jobs:
       # wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full content height browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test content_height_browser
 
       # イシュー #2118（親 #2117）: Questionnaire（`fandhe-frontend-headless-ui`
@@ -1048,7 +1135,7 @@ jobs:
       # 他の wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full questionnaire browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test questionnaire_browser
 
       # イシュー #2122（親 #2120）: Message Scroller（`fandhe-frontend-headless-ui`
@@ -1058,7 +1145,7 @@ jobs:
       # 他の wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full message scroller browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test message_scroller_browser
 
       # イシュー #2126（親 #2124）: DataTable（`fandhe-frontend-headless-ui`
@@ -1069,7 +1156,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full data table browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test data_table_browser
 
       # イシュー #2396（親 #2394）: in-view（IntersectionObserver 配線、
@@ -1078,7 +1165,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full in-view browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test in_view_browser
 
       # イシュー #3834（親 #3831）: PinInput の入力・フォーカス配線
@@ -1087,7 +1174,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full pin-input browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test pin_input_browser
 
       # イシュー #2520（親 #2508/#2491）: hover / press ジェスチャー配線
@@ -1096,7 +1183,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full gesture browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test gesture_browser
 
       # イシュー #2521（親 `#2499`）: scroll ドライバ配線（`animation-timeline`
@@ -1106,7 +1193,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full scroll driver browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test scroll_driver_browser
 
       # イシュー #2535（親 #2530）: pointer capture ベースの汎用ドラッグ配線
@@ -1115,7 +1202,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full drag gesture browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test drag_gesture_browser
 
       # イシュー #2535（親 #2530）: keyed list の Insert/Update 経由の drag
@@ -1130,7 +1217,7 @@ jobs:
       # は CI で実行されない。他の wasm-full ステップと同じ check-wasm-full
       # 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full keyed list drag gesture resync browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test keyed_list_drag_gesture_resync_browser
       # イシュー #2533（Motion+ `components/confetti` の Rust 部品化）:
       # confetti トリガーのクリック委譲・ロケータ契約（root 包含・
@@ -1144,7 +1231,7 @@ jobs:
       # `--test` フィルタなしで新規追加分も自動的に拾われるため ci.yml
       # 側の追加ステップは不要）。
       - name: Run wasm-full confetti browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test confetti_browser
 
       # イシュー #2518（layout FLIP アニメーション、`feature =
@@ -1174,7 +1261,7 @@ jobs:
       # 〔frontend-animation、26 件〕は 1 テストあたりの待ち時間が本
       # ファイルより短い構成のため未到達）。
       - name: Run wasm-full layout FLIP browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         env:
           WASM_BINDGEN_TEST_TIMEOUT: "120"
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test layout_flip_browser
@@ -1188,7 +1275,7 @@ jobs:
       # 既定 20 秒タイムアウトへ迫るリスク）で `WASM_BINDGEN_TEST_TIMEOUT`
       # を同じ値で明示指定する。
       - name: Run wasm-full shared layout browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         env:
           WASM_BINDGEN_TEST_TIMEOUT: "120"
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test shared_layout_browser
@@ -1202,7 +1289,7 @@ jobs:
       # 統合テスト
       # （crates/wasm-full/tests/layout_flip_shared_layout_interaction_browser.rs）。
       - name: Run wasm-full layout FLIP / shared layout interaction browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test layout_flip_shared_layout_interaction_browser
 
       # イシュー #2544（list の並べ替え・追加削除遷移、`feature =
@@ -1214,7 +1301,7 @@ jobs:
       # のため本ファイルの対象外。他の wasm-full ステップと同じ
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full list presence browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test list_presence_browser
 
       # イシュー #2538（button の Motion+ 由来 variant）: hold-to-confirm
@@ -1224,7 +1311,7 @@ jobs:
       # wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full hold-to-confirm browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test hold_to_confirm_browser
 
       # イシュー #2538（button の Motion+ 由来 variant）: add-to-basket
@@ -1234,7 +1321,7 @@ jobs:
       # wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full add-to-basket browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test add_to_basket_browser
 
       # イシュー #2550（magnetic pull、親 #2530/#2476）: magnetic
@@ -1249,7 +1336,7 @@ jobs:
       # フィルタなしで新規追加分も自動的に拾われるため ci.yml 側の追加
       # ステップは不要）。
       - name: Run wasm-full magnetic browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test magnetic_browser
 
       # イシュー #2541（carousel の Motion+ Carousel 相当拡張、親
@@ -1272,7 +1359,7 @@ jobs:
       # （ローカル実測で合計約 27 秒）。`layout_flip_browser` ステップと
       # 同型の是正として `WASM_BINDGEN_TEST_TIMEOUT` を明示指定する。
       - name: Run wasm-full carousel-motion browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         env:
           WASM_BINDGEN_TEST_TIMEOUT: "120"
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test carousel_motion_browser
@@ -1286,7 +1373,7 @@ jobs:
       # animation」ステップ群、`--test` フィルタなしで新規追加分も自動的に
       # 拾われるため ci.yml 側の追加ステップは不要）。
       - name: Run wasm-full count-up browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test count_up_browser
 
       # イシュー #3754（親 #3752）: 汎用 keydown 配線（`Runtime::wire_keydown`、
@@ -1296,7 +1383,7 @@ jobs:
       # 他の wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full action-keydown browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test action_keydown_browser
 
       # イシュー #2532（text アニメーション部品）: text_animation
@@ -1311,7 +1398,7 @@ jobs:
       # `--test` フィルタなしで新規追加分も自動的に拾われるため ci.yml 側の
       # 追加ステップは不要）。
       - name: Run wasm-full text-animation browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test text_animation_browser
 
       # イシュー #2542（カスタムカーソル、親 #2530/#2476）: cursor
@@ -1326,7 +1413,7 @@ jobs:
       # fandhe-frontend-animation」ステップ群、`--test` フィルタなしで
       # 新規追加分も自動的に拾われるため ci.yml 側の追加ステップは不要）。
       - name: Run wasm-full cursor browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test cursor_browser
 
       # イシュー #2403/#2517: rAF Driver（fandhe-frontend-animation::raf_driver）+
@@ -1336,7 +1423,7 @@ jobs:
       # 導入・Chrome/chromedriver セットアップは同一ジョブ内で共有するため、
       # 既存 check-wasm-full 存在ガードを再利用し新規ガードは追加しない。
       - name: "wasm-pack test: fandhe-frontend-animation (spring via RafDriver+DomTarget, #2403)"
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/frontend-animation
 
       # イシュー #2400: `Runtime::apply_with_view_transition`（任意の状態更新
@@ -1346,7 +1433,7 @@ jobs:
       # 他の wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
       # 新規ガードは追加しない。
       - name: Run wasm-full runtime view transition browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test runtime_view_transition_browser
 
       # イシュー #2516: `Runtime::apply_with_view_transition_named`（named
@@ -1357,7 +1444,7 @@ jobs:
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full view transition preset browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test view_transition_preset_browser
 
       # イシュー #2398: `fandhe-frontend-animation::animate`（`element.animate()`
@@ -1367,7 +1454,7 @@ jobs:
       # （crates/wasm-full/tests/animate_browser.rs）。他の wasm-full ステップと
       # 同じ check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: "test: animate() WAAPI wrapper (issue #2398)"
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test animate_browser
 
       # イシュー #2519（親 #2508）: `wire_svg_path`（`data-fandhe-svg-path-draw`
@@ -1379,7 +1466,7 @@ jobs:
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない
       # （`svg-path` feature は既定 on のため `--features` 指定は不要）。
       - name: Run wasm-full svg path browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test svg_path_browser
 
   # TASK-8.2b（イシュー #62, REQ-8 受け入れ基準）: 同一文書内更新向け
@@ -1432,8 +1519,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
@@ -1448,6 +1553,7 @@ jobs:
       # あり、ホステッドランナー（2 vCPU 標準スペック）へ移行してもフレーク
       # リスクは低い（`.claude/rules/ci.md` 参照）。
       - name: Verify preinstalled Chrome / chromedriver (version alignment, fail-closed)
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           if ! command -v google-chrome >/dev/null 2>&1; then
@@ -1484,6 +1590,7 @@ jobs:
       # パターン踏襲）。並列実行中の他イシューによる巻き戻り等、想定外の理由で
       # ファイルが存在しない場合でもジョブを失敗させず空実行で成功扱いとする。
       - name: Check perf_browser.rs harness existence
+        if: steps.paths.outputs.run != 'false'
         id: check
         run: |
           if [ -f "crates/wasm-full/tests/perf_browser.rs" ]; then
@@ -1494,7 +1601,7 @@ jobs:
           fi
 
       - name: Add wasm32 target
-        if: steps.check.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-pack はバージョン固定 + SHA256 チェックサム検証付きで導入する
@@ -1503,7 +1610,7 @@ jobs:
       # サプライチェーン対策）。実装は Fandhe-AI/actions/wasm-tool-install へ
       # 共通化した（イシュー #1274）。pin の正はワークフロー冒頭の env ブロック。
       - name: Install wasm-pack (pinned + checksum-verified)
-        if: steps.check.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-pack
@@ -1515,7 +1622,7 @@ jobs:
       # 問題への対策。詳細は browser-test ジョブの同名ステップのコメント参照）。
       # 導入実装は Fandhe-AI/actions/wasm-tool-install へ共通化した（イシュー #1274）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
-        if: steps.check.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -1528,13 +1635,13 @@ jobs:
       # console 出力（`perf-browser:` サマリ行）を握りつぶすため、次ステップの
       # 転記が常に「no summary line found」になる（出力契約が成立しない）。
       - name: "Run perf harness with perf-assert thresholds (headless Chrome, issue #451)"
-        if: steps.check.outputs.exists == 'true'
+        if: steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         run: |
           set -o pipefail
           CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test perf_browser --features perf-assert -- --nocapture 2>&1 | tee perf-harness.log
 
       - name: Publish perf-harness summary
-        if: always() && steps.check.outputs.exists == 'true'
+        if: always() && steps.paths.outputs.run != 'false' && steps.check.outputs.exists == 'true'
         # perf_browser.rs の 1 行サマリ契約
         # 「perf-browser: metric=<name> samples=<n> mean_ms=<x> p95_ms=<x> max_ms=<x>」を
         # Step Summary に転記する（loc-check ジョブのパターン踏襲）。この契約は
@@ -1575,14 +1682,33 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照。ubuntu-latest（ホステッド
         # ランナー）は stable toolchain を同梱するが、他ジョブとの一貫性・
         # バージョン明示のため引き続き明示セットアップする。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-pack はバージョン固定 + SHA256 チェックサム検証付きで導入する
@@ -1591,6 +1717,7 @@ jobs:
       # 避けるサプライチェーン対策）。実装は Fandhe-AI/actions/wasm-tool-install
       # へ共通化した（イシュー #1274）。pin の正はワークフロー冒頭の env ブロック。
       - name: Install wasm-pack (pinned + checksum-verified)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-pack
@@ -1602,6 +1729,7 @@ jobs:
       # 問題への対策。詳細は browser-test ジョブの同名ステップのコメント参照）。
       # 導入実装は Fandhe-AI/actions/wasm-tool-install へ共通化した（イシュー #1274）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -1615,6 +1743,7 @@ jobs:
       # 整合のみを fail-closed に検証する。REQ-1 の XSS 回帰テスト実行内容は
       # 環境変更の影響を受けない。
       - name: Verify preinstalled Chrome / chromedriver (version alignment, fail-closed)
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           if ! command -v google-chrome >/dev/null 2>&1; then
@@ -1648,6 +1777,7 @@ jobs:
           fi
 
       - name: Run WASM XSS escape regression (headless Chrome)
+        if: steps.paths.outputs.run != 'false'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test xss_escape_wasm
 
   # イシュー #297（TASK-10.2 残課題、出典 PR #220 §10 スコープ外節）:
@@ -1744,13 +1874,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # ホステッドランナーはジョブごとに初期化されたクリーン VM のため、
         # Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # `wasm-node-smoke` ジョブと同一パターン（バージョン固定 + SHA256
@@ -1758,6 +1907,7 @@ jobs:
       # へ共通化した、イシュー #1274）。バージョン・SHA256 の pin 値は
       # 同ジョブと同一（リポジトリ本体 Cargo.lock 解決値、wasm-bindgen 0.2.128）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, atomic install)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -1765,6 +1915,7 @@ jobs:
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
       - name: fw new --template app（フィクスチャ専用 CARGO_TARGET_DIR）
+        if: steps.paths.outputs.run != 'false'
         # フィクスチャ専用パスは `/tmp` 固定ではなく `RUNNER_TEMP`
         # （`${{ runner.temp }}`）配下に置く。build.sh が期待するパス
         # （`wasm/target/...`）との整合を保つためであり、runner がジョブ
@@ -1782,6 +1933,7 @@ jobs:
             --template app --dir "${RUNNER_TEMP}/fandhe-frontend-template-app-wasm-smoke"
 
       - name: "未公開バージョン判定と [patch.crates-io] フォールバック（イシュー #885、docs/ci/version-bump-publish-order-gap.md）"
+        if: steps.paths.outputs.run != 'false'
         # version-bump-guard・template_vendor_drift・本ジョブの三すくみ（設計文書
         # 参照）により、templates/app が crates.io バージョン依存する公開済み
         # クレート（core/app/wasm-client）をバンプした PR では、バンプ先
@@ -1829,6 +1981,7 @@ jobs:
           exit 1
 
       - name: Install wasm-opt (pinned + checksum-verified, binaryen release tarball)
+        if: steps.paths.outputs.run != 'false'
         # `Fandhe-AI/actions/wasm-tool-install` は wasm-bindgen / wasm-pack のみ
         # 対応のため対象外（`.claude/rules/ci.md` ツール前提の明示）。
         # cargo-deny（`tools/ci/ensure-gate-tools.sh`）と同型のバージョン固定 +
@@ -1861,6 +2014,7 @@ jobs:
           "${install_dir}/bin/wasm-opt" --version
 
       - name: tools/wasm/build.sh の実行
+        if: steps.paths.outputs.run != 'false'
         # 直前ステップと同じくフィクスチャ専用 CARGO_TARGET_DIR を明示指定する
         # （`.claude/rules/ci.md` 「Runner 環境と一時領域の前提」）。未指定だと
         # build.sh が期待する `wasm/target/...` とパスが一致しなくなる
@@ -1891,6 +2045,7 @@ jobs:
           fi
 
       - name: 生成物の存在・mount_csr/hydrate エクスポートの検証
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           project="${RUNNER_TEMP}/fandhe-frontend-template-app-wasm-smoke/template-app-wasm-smoke"
@@ -2036,13 +2191,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-bindgen-cli はバージョン固定 + SHA256 チェックサム検証付きで
@@ -2054,6 +2228,7 @@ jobs:
       # BUGBOT_BUG_ID: 1c88c06e、PR #291）。ホステッドランナーはジョブごとに
       # クリーンな VM のため毎回導入する。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -2061,6 +2236,7 @@ jobs:
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
       - name: Run rebuild_latency bench
+        if: steps.paths.outputs.run != 'false'
         # xtask 系ジョブと同一の理由（子プロセス終了コード伝播・Cargo.lock
         # drift 防止）で pipefail・tee・--locked を用いる。
         run: |
@@ -2068,7 +2244,7 @@ jobs:
           cargo bench --locked -p fandhe-frontend-dist-server --bench rebuild_latency | tee rebuild-latency.log
 
       - name: Publish rebuild-latency summary
-        if: always()
+        if: always() && steps.paths.outputs.run != 'false'
         # format_summary_line（crates/dist-server/src/bench_support.rs）の 1 行
         # サマリ契約「rebuild-latency: samples=<n> s1=<x> ... median_s=<x>
         # min_s=<x> max_s=<x> limit_s=<x> result=<PASS|FAIL>」を Step Summary
@@ -2120,13 +2296,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # deps-check.yml と同一の理由・同一の `@latest` 参照: ホステッドランナーはジョブごとに
         # 初期化されたクリーン VM のため、Checkout 直後に毎回 toolchain を導入する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       # wasm-bindgen-cli はバージョン固定 + SHA256 チェックサム検証付きで
@@ -2137,6 +2332,7 @@ jobs:
       # BUGBOT_BUG_ID: 1c88c06e、PR #291）。ホステッドランナーはジョブごとに
       # クリーンな VM のため毎回導入する。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -2144,6 +2340,7 @@ jobs:
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
       - name: Run bundle_size test
+        if: steps.paths.outputs.run != 'false'
         # xtask 系ジョブと同一の理由（子プロセス終了コード伝播・Cargo.lock
         # drift 防止）で pipefail・tee・--locked を用いる。
         run: |
@@ -2151,7 +2348,7 @@ jobs:
           cargo test -p fandhe-frontend-wasm-full --test bundle_size --locked -- --nocapture | tee bundle-size.log
 
       - name: Publish bundle-size summary
-        if: always()
+        if: always() && steps.paths.outputs.run != 'false'
         # format_report（crates/wasm-full/tests/bundle_size.rs）の 1 行サマリ契約
         # 「bundle-size: total_gzip_bytes=<n>/<limit> files=<k>
         # result=<PASS|FAIL>」（PASS かつ警告しきい値〔上限の 95%〕超過のとき
@@ -2335,8 +2532,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # 既存ジョブと同一の `@latest` 参照。ubuntu-latest にも Rust は入っているが
         # バージョン決定性のため明示 pin を維持する（他ジョブと同一方針、
         # docs/ci/hosted-runner-migration.md §4.2）。加えて本ジョブは
@@ -2348,6 +2563,7 @@ jobs:
           components: clippy
 
       - name: Compute toolchain cache key
+        if: steps.paths.outputs.run != 'false'
         # dtolnay/rust-toolchain の outputs.cachekey の代替（イシュー #1273。
         # 置換先の Fandhe-AI/actions/rust-toolchain-setup は cachekey 相当の
         # output を持たないため、rustc のコミットハッシュ先頭 12 桁を
@@ -2365,6 +2581,7 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: "cache: cargo registry + target（イシュー #1227、docs/ci/hosted-runner-migration.md §3.3/§3.4）"
+        if: steps.paths.outputs.run != 'false'
         # actions/cache v6.1.0（GitHub 公式・フル SHA ピン、他ジョブと同一の
         # 外部 action 採否パターン）。job family prefix `clippy-` で
         # release.yml の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache 不使用）
@@ -2394,6 +2611,7 @@ jobs:
             clippy-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2445,6 +2663,7 @@ jobs:
           done
 
       - name: cargo clippy --workspace --all-targets -- -D warnings
+        if: steps.paths.outputs.run != 'false'
         # workspace ルートの clippy.toml（disallowed-methods）が効き、
         # 未レビュー raw_html() 呼び出しがあれば本ステップが失敗する。
         # --all-targets によりテストターゲット（#[cfg(test)] / tests/ 配下）
@@ -2457,15 +2676,19 @@ jobs:
       # 2 構成は個別ステップで検証する（wasm-full-feature-matrix ジョブ群の
       # 縮小 feature 検証と同型の欠落埋め）。
       - name: "cargo check -p fandhe-frontend-pre-styled-ui --no-default-features（motion feature off、issue #2416）"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-pre-styled-ui --no-default-features --all-targets --locked
 
       - name: "cargo clippy -p fandhe-frontend-pre-styled-ui --no-default-features -- -D warnings（issue #2416）"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-pre-styled-ui --no-default-features --all-targets --locked -- -D warnings
 
       - name: "cargo check -p fandhe-frontend-pre-styled-ui --features motion（issue #2416）"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-pre-styled-ui --features motion --all-targets --locked
 
       - name: "cargo clippy -p fandhe-frontend-pre-styled-ui --features motion -- -D warnings（issue #2416）"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-pre-styled-ui --features motion --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -2520,14 +2743,33 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # clippy ジョブと同一の `@latest` 参照。components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
+        if: steps.paths.outputs.run != 'false'
         # clippy ジョブと同型（dtolnay/rust-toolchain の outputs.cachekey の代替、
         # イシュー #1273）。id: toolchain は下記 actions/cache のキャッシュキー
         # （steps.toolchain.outputs.cachekey）が参照する。
@@ -2542,10 +2784,12 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         # test ジョブ等と同一パターン（rustup 経由・冪等）。
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #1228、docs/ci/hosted-runner-migration.md §3.3/§3.4）"
+        if: steps.paths.outputs.run != 'false'
         # actions/cache v6.1.0（clippy ジョブと同一・GitHub 公式のフル SHA ピン）。
         # job family prefix `clippy-wasm32-` で `clippy-`（host target clippy）・
         # release.yml の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache 不使用）と
@@ -2576,6 +2820,7 @@ jobs:
             clippy-wasm32-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2628,6 +2873,7 @@ jobs:
           done
 
       - name: cargo clippy (wasm32-unknown-unknown) -- -D warnings
+        if: steps.paths.outputs.run != 'false'
         # --all-targets によりテストターゲット（browser テスト含む）も
         # コンパイル・lint 対象に含む。4 クレートを明示するのは、host target の
         # ワークスペース全体 clippy と異なり `-p` を絞らないと
@@ -2646,18 +2892,21 @@ jobs:
         # 既存ジョブがカバーするため、ここでは「一部の scope feature だけを
         # 有効にする」実利用パターンを狙って再現する）。`--locked` は
         # 既存ステップと同じくワークスペース Cargo.lock を尊重する。
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,tabs --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: menu+select, issue #2327)"
         # 上記と同じ動機。menu/select は `ScopeSelectors`/`TypeaheadState` 等の
         # 共有ヘルパーを介した複数 scope 共有パターンの代表例（レビューが
         # 実際に FAIL を報告した組み合わせ）として選ぶ。
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,menu,select --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: listbox+tree-view+calendar, issue #2327)"
         # 3 つ目の組み合わせ。TypeaheadState を共有する listbox/tree-view と
         # 独立系統の calendar を混在させ、単一 feature 検証だけでは拾えない
         # 組み合わせ由来の dead_code 回帰を追加でカバーする。
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav,listbox,tree-view,calendar --target wasm32-unknown-unknown --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -2705,13 +2954,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
+        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -2723,9 +2991,11 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
+        if: steps.paths.outputs.run != 'false'
         # job family prefix を wasm-full-feature-matrix-baseline- とし、
         # 他ジョブのキャッシュ名前空間と衝突しない（イシュー #1192 型汚染の
         # 経路を作らない設計を踏襲）。miss 時はフルビルドへ自然にフォール
@@ -2750,6 +3020,7 @@ jobs:
             wasm-full-feature-matrix-baseline-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2788,23 +3059,31 @@ jobs:
           done
 
       - name: "cargo check (wasm32-unknown-unknown, --no-default-features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --no-default-features --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --no-default-features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, --no-default-features --features wasm-bindgen-exports, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --no-default-features --features wasm-bindgen-exports, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, default features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, default features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo check (wasm32-unknown-unknown, --all-features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo check -p fandhe-frontend-wasm-full --all-features --target wasm32-unknown-unknown --all-targets --locked
       - name: "cargo clippy (wasm32-unknown-unknown, --all-features, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --all-features --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -2845,13 +3124,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
+        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -2863,9 +3161,11 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
+        if: steps.paths.outputs.run != 'false'
         # restore と save を分割する（2026-10-11 キャッシュ棚卸し、
         # docs/ci/hosted-runner-migration.md §3.4・§5.9）: 本ステップは復元のみを
         # 行い、保存はジョブ末尾の「cache: save」ステップが main push 時だけ行う。
@@ -2886,6 +3186,7 @@ jobs:
             wasm-full-feature-matrix-wiring-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -2922,88 +3223,130 @@ jobs:
           done
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: perf-assert, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,perf-assert --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: keynav, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: focus-visible, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,focus-visible --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: avatar, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,avatar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: clipboard, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,clipboard --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: timer, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,timer --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: angle-slider, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,angle-slider --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: splitter, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,splitter --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: signature-pad, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,signature-pad --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: number-input, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,number-input --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: pin-input, issue #3834)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,pin-input --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: command, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,command --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: sidebar, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,sidebar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: chart, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,chart --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: chart-range, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,chart-range --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: questionnaire, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,questionnaire --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: message-scroller, issue #2122)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,message-scroller --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: data-table, issue #2126)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,data-table --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: position, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,position --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: stagger, issue #2397)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,stagger --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: in-view, issue #2396)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,in-view --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: gesture, issue #2520)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,gesture --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: scroll-driver, issue #2521)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,scroll-driver --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: drag-gesture, issue #2535)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,drag-gesture --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: confetti, issue #2533)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,confetti --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: svg-path, issue #2519)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,svg-path --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: hold-to-confirm, issue #2538)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,hold-to-confirm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: add-to-basket, issue #2538)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,add-to-basket --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: magnetic, issue #2550)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,magnetic --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: carousel-motion, issue #2541)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,carousel-motion --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: count-up, issue #2539)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,count-up --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: action-keydown, issue #3754)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,action-keydown --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: text-animation, issue #2532)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,text-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: ticker, issue #2540)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,ticker --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: cursor, issue #2542)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,cursor --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: animation-driver, issue #2403)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,animation-driver --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transitions, issue #2400)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transitions --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transition-name, issue #2515)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transition-name --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: animate, issue #2398)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,animate --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: layout-animation, issue #2518)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,layout-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: view-transition-preset, issue #2516)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,view-transition-preset --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: presence, issue #2544)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,presence --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -3040,13 +3383,32 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
           components: clippy
 
       - name: Compute toolchain cache key
+        if: steps.paths.outputs.run != 'false'
         id: toolchain
         run: |
           set -euo pipefail
@@ -3058,9 +3420,11 @@ jobs:
           echo "cachekey=${cachekey}" >> "${GITHUB_OUTPUT}"
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: "cache: cargo registry + target（イシュー #2328、clippy-wasm32 と同型）"
+        if: steps.paths.outputs.run != 'false'
         # restore と save を分割する（2026-10-11 キャッシュ棚卸し、
         # docs/ci/hosted-runner-migration.md §3.4・§5.9）: 本ステップは復元のみを
         # 行い、保存はジョブ末尾の「cache: save」ステップが main push 時だけ行う。
@@ -3081,6 +3445,7 @@ jobs:
             wasm-full-feature-matrix-scope-v2-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Show toolchain
+        if: steps.paths.outputs.run != 'false'
         run: rustup show && cargo --version
 
       - name: "guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）"
@@ -3117,36 +3482,52 @@ jobs:
           done
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: accordion, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,accordion --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: calendar, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,calendar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: collapsible, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,collapsible --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: combobox, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,combobox --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: dialog, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,dialog --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: listbox, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,listbox --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: menu, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,menu --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: menubar, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,menubar --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: navigation-menu, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,navigation-menu --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: popover, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,popover --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: radio-group, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,radio-group --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: select, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,select --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tabs, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tabs --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: toggle-group, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,toggle-group --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tooltip, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tooltip --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: tree-view, issue #2328)"
+        if: steps.paths.outputs.run != 'false'
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,tree-view --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cache: save（main push のみ、docs/ci/hosted-runner-migration.md §3.4）"
@@ -3187,11 +3568,30 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
       - name: Verify preinstalled Chrome / chromedriver (version alignment, fail-closed)
+        if: steps.paths.outputs.run != 'false'
         # browser-test ジョブの同名ステップと同一内容（ubuntu-latest が
         # プリインストールする Google Chrome (Stable) / chromedriver の
         # メジャーバージョン整合を fail-closed に検証する）。
@@ -3216,9 +3616,11 @@ jobs:
           fi
 
       - name: Add wasm32 target
+        if: steps.paths.outputs.run != 'false'
         run: rustup target add wasm32-unknown-unknown
 
       - name: Install wasm-pack (pinned + checksum-verified)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-pack
@@ -3226,6 +3628,7 @@ jobs:
           sha256: ${{ env.WASM_PACK_SHA256 }}
 
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
+        if: steps.paths.outputs.run != 'false'
         uses: Fandhe-AI/actions/wasm-tool-install@latest
         with:
           tool: wasm-bindgen
@@ -3233,6 +3636,7 @@ jobs:
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
       - name: "native tests (--no-default-features --features wasm-bindgen-exports): readonly_click_outcome"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           cargo test -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --locked --lib -- readonly_click_outcome 2>&1 | tee /tmp/readonly-click-outcome.log
@@ -3242,6 +3646,7 @@ jobs:
           fi
 
       - name: "native tests (--no-default-features --features wasm-bindgen-exports): feature_gating_contract"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           cargo test -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --locked --test feature_gating_contract 2>&1 | tee /tmp/feature-gating-contract.log
@@ -3251,6 +3656,7 @@ jobs:
           fi
 
       - name: "browser test (headless Chrome, --no-default-features --features wasm-bindgen-exports): keynav_browser readonly guard"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test keynav_browser --no-default-features --features wasm-bindgen-exports -- radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav 2>&1 | tee /tmp/keynav-readonly-guard.log
@@ -3471,8 +3877,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。lint_wasm32 チェックも
         # clippy を要求するため components: clippy を明示する。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
@@ -3517,12 +3941,14 @@ jobs:
           fi
 
       - name: Install cargo-deny / clippy component (ensure-gate-tools.sh)
+        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。lint_wasm32 自体は
         # clippy component のみで足りるが、pin の単一真実源を崩さないため
         # 同じブートストラップスクリプトを前置する（ci.md 規約）。
         run: tools/ci/ensure-gate-tools.sh
 
       - name: "fw gate --project . 自己適用: lint_wasm32（PASS 常時保証, issue #400/#2306）"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           # gate-self-apply ジョブの本体ステップと同型のパイプライン
@@ -3560,8 +3986,26 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect changed paths
+        # PR の変更が skip 対象のパスだけなら、以降の step を飛ばして success で終える
+        # （push は常に全体実行。判定できないときも全体実行。.claude/rules/ci.md「発火条件の方針」）
+        id: paths
+        uses: Fandhe-AI/actions/changed-paths@latest
+        with:
+          skip-globs: |
+            .agents/**
+            .claude/**
+            skills-lock.json
+            CLAUDE.md
+            AGENTS.md
+          always-run-globs: |
+            .claude/hooks/**
+            .claude/settings*.json
 
       - name: Setup Rust toolchain
+        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
         with:
@@ -3605,6 +4049,7 @@ jobs:
           fi
 
       - name: Install cargo-deny / clippy component (ensure-gate-tools.sh)
+        if: steps.paths.outputs.run != 'false'
         # gate-self-apply ジョブの同名ステップと同一。test チェック配下の
         # crates/cli/tests/negative_cases.rs 等が cargo-deny の存在有無で
         # strict 分岐を切り替えるため、導入を落とすとサイレントに弱い側へ
@@ -3612,6 +4057,7 @@ jobs:
         run: tools/ci/ensure-gate-tools.sh
 
       - name: "fw gate --project . 自己適用: test（PASS 常時保証, issue #400/#2306）"
+        if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
           # gate-self-apply ジョブの本体ステップと同型のパイプライン
