@@ -705,6 +705,11 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   コード起因の FAIL（自己参照誤検知の再発・`deny.toml` 弱体化・
   `structure.toml` と実構成のドリフト等）を CI ログ上で判別可能にする。
   緩和経路（`continue-on-error`・スキップ input）は設けず fail-closed を維持する。
+  下記の changed-paths による判定は、この緩和経路に当たらない。skip-globs は
+  `ci.yml` に固定で書いてあり、書き換えると `.github/**` の変更として必ず全体実行に
+  なるため、呼び出し側（PR の作成者）が決められる入力は無く、`fw gate` が読むファイルが
+  1 つも変わらないときだけ飛ぶ。判定できないときは `run=true`（実行）に倒れ、
+  `policy`（`cargo deny`）を含む `gate-self-apply` は常に実行する。
   （イシュー #2306 の分割後も `gate-self-apply` は PR でも常に実行する。
   分割先の `gate-self-apply-lint-wasm32`・`gate-self-apply-test` は、変更が
   skip 対象のパスだけの PR では `fw gate` を changed-paths で飛ばす。

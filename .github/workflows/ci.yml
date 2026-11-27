@@ -279,18 +279,31 @@ jobs:
         # フィルタ（`xss` / `escape`）で全テストバイナリから XSS 回帰を抽出し、
         # 独立ステップとして可視化する（`cargo test --workspace` の暗黙包含に依存しない）。
         # 新規部品の XSS 回帰テストは名前に `xss` か `escape` を含めること。
+        # interactive（xss_escape.rs）・app（document_xss.rs）・headless-ui の
+        # checkbox_escape.rs / helpers_escape.rs も、重いビルドを伴わないため本ステップで
+        # 実行する（workspace テストの暗黙包含だけにすると、skip 対象のパスだけの PR で飛ぶ）。
+        # wasm-full の xss_escape_wasm.rs の native 層・cli の xss_regression_link.rs・
+        # dist-server の xss_via_embedded_binary.rs の既定モード（ネストした WASM ビルドを
+        # 伴う）は workspace テスト・Gate linkage tests に残す（main push と、コードを含む
+        # PR で実行）。wasm-full の WASM 経路は xss-wasm-test ジョブが、
+        # xss_via_embedded_binary.rs の Embedded モードは dist-server-embedded-mode ジョブが、
+        # docs-site の primitive_showcase_xss.rs は test-docs-site ジョブが PR でも常に実行する。
         run: |
           cargo test -p fandhe-frontend-core --test xss_escape --locked
-          cargo test -p fandhe-frontend-headless-ui --test xss_escape --locked
+          cargo test -p fandhe-frontend-headless-ui --test xss_escape --test checkbox_escape --test helpers_escape --locked
           cargo test -p fandhe-frontend-pre-styled-ui --test xss_escape --test xss_escape_styled --locked
           cargo test -p fandhe-frontend-wireframe-ui --locked -- xss escape
+          cargo test -p fandhe-frontend-interactive --test xss_escape --locked
+          cargo test -p fandhe-frontend-app --test document_xss --locked
 
       # TASK-13.3c（#141）: `fw gate`（crates/cli/src/gate.rs）の `policy` チェックは
       # `cargo deny check bans licenses sources` を実際に起動する。cargo-deny
       # 本体が未導入だと `crates/cli/tests/negative_cases.rs` はフォールバック分岐
       # （cargo-deny 起動失敗 → fail-closed で policy failed）しか検証できず、
       # TASK-4.1 の deny.toml と `policy` チェックが実際に接続されている
-      # ことを常時実証できない。ここでバージョン固定 + SHA256 チェックサム
+      # ことを常時実証できない（「常時」は main push と、コードを含む PR。変更が skip 対象の
+      # パスだけの PR では本ステップ以降の検証を changed-paths で飛ばす。.claude/rules/ci.md
+      # 「発火条件の方針」）。ここでバージョン固定 + SHA256 チェックサム
       # 検証付きプリビルトバイナリを導入し、以降の `cargo test --workspace`
       # 実行下で strict 分岐（ベースライン PASS・banned 依存検出の具体的な
       # ブロック理由）が実行されるようにする（下記 wasm-bindgen-cli の
@@ -313,7 +326,8 @@ jobs:
       # TASK-4.1 deny.toml ↔ `policy` チェックの連携が実証される
       # （cargo-deny 未導入環境向けの fail-closed 分岐は同ファイル側の環境
       # 判定 `cargo_deny_available()` が担保するため、CI では本ステップが
-      # strict 側を実行することを以て「常時検証」とする）。あわせて
+      # strict 側を実行することを以て「常時検証」とする。「常時」は main push と、コードを
+      # 含む PR。skip 対象のパスだけの PR では changed-paths で飛ばす）。あわせて
       # `xss_regression_link.rs` により、`test` チェックが XSS 回帰テスト
       # （TASK-1.2）の合否をそのまま反映し `default_escape_check` とは
       # 独立にゲートを BLOCK することを検証する。
@@ -342,7 +356,8 @@ jobs:
       # （7 チェック全 PASS。イシュー #1174 で `lint_wasm32` が追加されたが
       # `templates/default/` は role = "client-entrypoint" を宣言しないため
       # not-applicable PASS で通過する）を本ジョブで常時実証する
-      # （`crates/cli/tests/new_gate_e2e.rs` 冒頭コメント参照）。
+      # （`crates/cli/tests/new_gate_e2e.rs` 冒頭コメント参照。「常時」は main push と、
+      # コードを含む PR。skip 対象のパスだけの PR では changed-paths で飛ばす）。
       #
       # イシュー #895 により本ステップは 3 分割になった（`--skip example_
       # --skip fw_new_app_template` / `fw_new_app_template` / `example_` の
@@ -399,7 +414,8 @@ jobs:
       # イシュー #505/#609/#2667/#3290/#3289: examples e2e 8 件
       # （`fw_new_example_*_output_passes_fw_gate`、crates.io 依存の
       # cargo ビルドを伴う `fw gate` 検証）の所要時間をステップ単位で
-      # 常時計測可視化する。上の 2 ステップと合わせて `new_gate_e2e.rs`
+      # 常時計測可視化する（「常時」は main push と、コードを含む PR。skip 対象のパスだけの
+      # PR では changed-paths で飛ばす）。上の 2 ステップと合わせて `new_gate_e2e.rs`
       # 全件を実行する（3 フィルタが相補的で重複・漏れがないことは確認済み）。
       #
       # 前提: runner が crates.io（https://index.crates.io・
@@ -1482,7 +1498,9 @@ jobs:
   # 2026-07-20 決定）。実測（`docs/reports/perf-browser-report.md`、2026-07-17）は
   # initial_load mean 0.034〜0.343ms・dom_update p95 0.090〜0.105ms と
   # しきい値に対し約 1000 倍の余裕があり、共有 self-hosted runner の負荷変動を
-  # 考慮してもフレークリスクは低いと判断し、PR CI での常時判定を採用した。
+  # 考慮してもフレークリスクは低いと判断し、PR CI での常時判定を採用した
+  # （例外: 変更が skip 対象のパスだけの PR では changed-paths で step を飛ばす。
+  # main push と、コードを含む PR では常に判定する。.claude/rules/ci.md「発火条件の方針」）。
   # 統制されたローカル環境での正式計測・`docs/reports/perf-browser-report.md`
   # 更新を伴う計測の位置づけは変更しない（`docs/ci/perf-browser-harness.md`
   # 第 4・6 節参照）。
@@ -3674,7 +3692,11 @@ jobs:
   # イシュー #400（親 #394、出典: PR #382 out-of-scope）: `fw gate --project .`
   # の自己適用（#372 で PASS 化、PR #382）を CI で常時実行し、自己適用 PASS の
   # リグレッション（自己参照誤検知の再発・deny.toml 弱体化・structure.toml と
-  # 実構成のドリフト等）を検出する。`fw gate` 本体（crates/cli/src/gate.rs）は
+  # 実構成のドリフト等）を検出する（例外: 変更が skip 対象のパスだけの PR では、
+  # gate-self-apply-lint-wasm32・gate-self-apply-test の `fw gate` を changed-paths で
+  # 飛ばす。gate-self-apply〔policy の cargo deny を含む〕は常に実行し、main push と
+  # 判定できないときは 3 ジョブとも実行する。.claude/rules/ci.md「発火条件の方針」）。
+  # `fw gate` 本体（crates/cli/src/gate.rs）は
   # type_check/lint/lint_wasm32/test/policy/default_escape_check/
   # url_validation_check の 7 チェックを直列実行しリポジトリ直下
   # structure.toml の宣言クレートを対象とする（イシュー #1174 で
@@ -3695,7 +3717,8 @@ jobs:
   # ことはしない（理由: (1) 上記の通り論理積で等価性が構造的に保証される、
   # (2) `--only` なしの既定経路自体は
   # crates/cli/tests/new_gate_e2e.rs（生成プロジェクトへのフル実行）と
-  # gate.rs の名前・順序契約ユニットテストが CI 上で常時検証している、
+  # gate.rs の名前・順序契約ユニットテストが CI 上で（main push と、コードを含む PR で）
+  # 常時検証している、
   # (3) 「7 チェックのいずれかが CI から欠落する」リスクは
   # crates/xtask/tests/workflow_shared_target_contract.rs の網羅契約テスト
   # （`--only` 群の和集合が CHECK_NAMES と過不足なく一致することを
@@ -3907,7 +3930,8 @@ jobs:
         # 同じブートストラップスクリプトを前置する（ci.md 規約）。
         run: tools/ci/ensure-gate-tools.sh
 
-      - name: "fw gate --project . 自己適用: lint_wasm32（PASS 常時保証, issue #400/#2306）"
+      # 変更が skip 対象のパスだけの PR では changed-paths で飛ばす。main push と判定できないときは実行。.claude/rules/ci.md「発火条件の方針」
+      - name: "fw gate --project . 自己適用: lint_wasm32（PASS 保証, issue #400/#2306）"
         if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
@@ -4016,7 +4040,8 @@ jobs:
         # 倒れる（ci.md 規約、イシュー #2306 計画 §2.1 参照）。
         run: tools/ci/ensure-gate-tools.sh
 
-      - name: "fw gate --project . 自己適用: test（PASS 常時保証, issue #400/#2306）"
+      # 変更が skip 対象のパスだけの PR では changed-paths で飛ばす。main push と判定できないときは実行。.claude/rules/ci.md「発火条件の方針」
+      - name: "fw gate --project . 自己適用: test（PASS 保証, issue #400/#2306）"
         if: steps.paths.outputs.run != 'false'
         run: |
           set -euo pipefail
