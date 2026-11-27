@@ -572,6 +572,25 @@ fn oversized_body_is_environment_error() {
 }
 
 #[test]
+fn oversized_404_body_is_environment_error() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("oversized-404"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 上限（16 MiB）を 1 バイト超える 404 の本文。上限の検査が status の分岐より前にあるため、
+    // 未公開（PASS）にはならず環境エラーで止まる（検査順が入れ替わる回帰を検知する）。
+    let body = vec![b' '; 16 * 1024 * 1024 + 1];
+    let server = FakeIndexServer::start_bytes("404", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    assert_environment_error(&output, "上限超過の 404 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("exceeds"), "上限超過の旨を示す: {stderr}");
+}
+
+#[test]
 fn body_of_exactly_the_limit_is_accepted() {
     if !curl_available() {
         eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");

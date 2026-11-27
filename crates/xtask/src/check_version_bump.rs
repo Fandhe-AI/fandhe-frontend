@@ -362,7 +362,9 @@ fn split_curl_output(out: &[u8]) -> Option<(&[u8], &[u8])> {
 /// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを
 /// status 行として分離する（sparse index の応答は改行区切り JSON のため、
 /// 本文自体が末尾に生の 3 桁の数字だけの行を持つことはない）。
-/// stdout は生バイトのまま上限 + 1 バイトまでだけ読み、超えたら curl を kill して
+/// stdout は生バイトのまま、本文の上限に curl が付ける末尾（改行 + 3 桁の status の 4 バイト）と
+/// 超過検出用の 1 バイトを足した量までだけ読み（本文がちょうど上限でも status を取得できる）、
+/// 超えたら curl を kill して
 /// `wait` する（`Command::output()` で全量を読まない）。本文は `from_utf8` で厳密に検証し、
 /// `from_utf8_lossy` による置換はしない（置換で壊れた `vers` が別の値に化けるのを防ぐ）。
 ///
