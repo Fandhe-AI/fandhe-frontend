@@ -550,18 +550,19 @@ structure.toml: wasm32 lint not applicable`）で明示する。`structure.toml`
   実行して PASS する」ことと構造的に等価であり、3 ジョブの論理積は分割前
   のフル実行 PASS と同じ保証を与える。
   例外として、変更が skip 対象のパス（`.agents/**`・`.claude/**` 等、
-  `fw gate` が読まないもの）だけの PR では、`gate-self-apply-lint-wasm32`・
-  `gate-self-apply-test` の `fw gate` を `Fandhe-AI/actions/changed-paths` で
-  飛ばし、ジョブは success で終わる。main push では常に 3 ジョブとも実行し、
-  判定できないときは `run=true`（全体実行）に倒れる。`gate-self-apply`
-  （`policy` の `cargo deny check` を含む）は飛ばさない。したがってこの
-  保証形は、main push の全体実行と、コードを含む PR の全体実行で成り立つ
-  （規則と skip 対象は `.claude/rules/ci.md`「発火条件の方針」）。
+  `fw gate` が読まないもの）だけの PR では、`gate-self-apply-lint-wasm32` の
+  `fw gate` だけを `Fandhe-AI/actions/changed-paths` で飛ばし、ジョブは success で
+  終わる。main push では常に 3 ジョブとも実行し、判定できないときは `run=true`
+  （全体実行）に倒れる。`gate-self-apply`（`default_escape_check` と、`policy` の
+  `cargo deny check` を含む）と `gate-self-apply-test`（`test`。XSS 回帰テストを
+  含み、名前で分けられない）は飛ばさない。したがってこの保証形のうち
+  `lint_wasm32` の部分は、main push の全体実行と、コードを含む PR の全体実行で
+  成り立つ（規則と skip 対象は `.claude/rules/ci.md`「発火条件の方針」）。
 - **フル実行（`--only` なし）の保険ジョブは設けない**: 判断根拠は 4 点。
   (1) 上記の等価性が構造的に保証されるため保険を要しない、(2) `--only`
   なしの既定経路自体は `crates/cli/tests/new_gate_e2e.rs`（生成プロジェクト
   へのフル実行）と gate.rs のチェック名・順序契約ユニットテストが CI 上で
-  （main push と、コードを含む PR で）常時検証している、(3) 「7 チェックのいずれかが CI 分割から漏れる」リスク
+  常時検証している、(3) 「7 チェックのいずれかが CI 分割から漏れる」リスク
   は下記の網羅契約テストが fail-closed に検知する、(4) main push 限定の
   保険ジョブは `if:` を要し `ci-complete` の skipped 許容リスト（現状
   `version-bump-guard` のみ）を広げる fail-open 方向の変更になるうえ、
@@ -668,9 +669,9 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   CI 上で常時実行され、TASK-4.1 `deny.toml` ↔ `policy` チェックの連携が
   実証される（cargo-deny 未導入環境向けの fail-closed 分岐は
   `negative_cases.rs` 側の `cargo_deny_available()` 判定が環境非依存に
-  担保する）。例外として、変更が skip 対象のパスだけの PR では、この
-  `Gate linkage tests` の step を `Fandhe-AI/actions/changed-paths` で飛ばす
-  （main push では常に実行し、判定できないときは実行に倒れる。§4.1a・
+  担保する）。この `Gate linkage tests` の step は XSS 回帰の連携
+  （`xss_regression_link.rs`）を含むため、変更が skip 対象のパスだけの PR でも
+  `Fandhe-AI/actions/changed-paths` で飛ばさない（前提の cargo-deny の導入も同じ。
   `.claude/rules/ci.md`「発火条件の方針」）。
 
 イシュー #292（self-hosted runner の環境差による `fw gate` 間欠 BLOCKED）の
@@ -711,9 +712,10 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   1 つも変わらないときだけ飛ぶ。判定できないときは `run=true`（実行）に倒れ、
   `policy`（`cargo deny`）を含む `gate-self-apply` は常に実行する。
   （イシュー #2306 の分割後も `gate-self-apply` は PR でも常に実行する。
-  分割先の `gate-self-apply-lint-wasm32`・`gate-self-apply-test` は、変更が
-  skip 対象のパスだけの PR では `fw gate` を changed-paths で飛ばす。
-  main push では常に実行し、判定できないときは実行に倒れる。§4.1a）
+  分割先の `gate-self-apply-test`（XSS 回帰テストを含む `test`）も PR で常に
+  実行する。`gate-self-apply-lint-wasm32` だけは、変更が skip 対象のパスだけの
+  PR では `fw gate` を changed-paths で飛ばす。main push では常に実行し、
+  判定できないときは実行に倒れる。§4.1a）
 
 ## 7. スコープ外
 
