@@ -289,10 +289,10 @@ jobs:
         # ほかの XSS 回帰も skip 対象のパスだけの PR で飛ばさない: cli の
         # Gate linkage tests（xss_regression_link.rs）・raw_html() の lint e2e・
         # new_gate_e2e の 3 step（生成プロジェクトの fw gate の test で app テンプレートの
-        # escape_regression.rs と examples の XSS 回帰が動く）、dist-server の
+        # escape_regression.rs と examples の XSS 回帰が動く）、Workspace tests（dist-server の
         # xss_via_embedded_binary.rs の既定モード・server / wasm-client / wasm-full の
-        # SSR / SSG / CSR 経路の native 層（下の「XSS regression tests (workspace, test
-        # name filter)」）、pre-styled-ui の motion feature の step も常に実行する。
+        # SSR / SSG / CSR 経路の native 層等。名前で分けられないため step ごと常時実行）、
+        # pre-styled-ui の motion feature の step も常に実行する。
         # wasm-full の WASM 経路（wasm32 専用の xss_escape_wasm.rs）は xss-wasm-test
         # ジョブ・browser-test ジョブの XSS を含む step が、xss_via_embedded_binary.rs の
         # Embedded モードは dist-server-embedded-mode ジョブが、docs-site の
@@ -543,9 +543,9 @@ jobs:
       # + `wasm-bindgen`）に必要なツールチェーンを導入する。本ジョブに限り
       # オプトアウトせず統合ビルドをそのまま実行することで、単一 `cargo build`
       # からネイティブ + WASM 双方の成果物が生成されることを CI で実証する。
-      # 下の「XSS regression tests (workspace, test name filter)」（dist-server の
-      # xss_via_embedded_binary.rs の既定モード等）の前提のため、この step と次の
-      # wasm-bindgen-cli の導入には changed-paths の if を付けない。
+      # 下の Workspace tests（dist-server の xss_via_embedded_binary.rs の既定モード等の
+      # XSS 回帰を含む）の前提のため、この step と次の wasm-bindgen-cli の導入には
+      # changed-paths の if を付けない。
       - name: Add wasm32 target
         run: rustup target add wasm32-unknown-unknown
 
@@ -572,23 +572,14 @@ jobs:
           version: ${{ env.WASM_BINDGEN_VERSION }}
           sha256: ${{ env.WASM_BINDGEN_SHA256 }}
 
-      # workspace テストの中にある XSS 回帰（AGENTS.md の P0）を、skip 対象のパスだけの
-      # PR でも実行するための step（changed-paths の if を付けない。.claude/rules/ci.md
-      # 「発火条件の方針」）。下の Workspace tests は skip 対象だけの PR で飛ぶため、
-      # テスト名に `xss` か `escape` を含むテストをここで先に実行する（cargo test の
-      # 名前フィルタはモジュールパスにも当たるため、`crates/cli/tests/scenarios/
-      # bugfix_escape.rs` の 3 件も含む）。対象は server（SSR / SSG）・wasm-client /
-      # wasm-full / wasm-thin の native 層・dist-server（xss_via_embedded_binary.rs の
-      # 既定モードを含む）・cli の gate_integration / negative_cases 等。
-      # `crates/wasm-full/tests/xss_escape_wasm.rs` は wasm32 専用のため xss-wasm-test
-      # ジョブが実行する。--skip の 2 件は上の new_gate_e2e の step で実行済み
-      # （crates.io 依存の e2e を重複して走らせない）。main push とコードを含む PR では
-      # 下の Workspace tests でも同じテストが走る（ビルドは共有されるため追加は実行時間だけ）。
-      - name: XSS regression tests (workspace, test name filter)
-        run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked -- xss escape --skip fw_new_app_template_default_escape_check --skip fw_new_output_default_escape_check
-
       - name: Workspace tests (excluding fandhe-frontend-docs-site, issue #2299)
-        if: steps.paths.outputs.run != 'false'
+        # workspace テストには、テスト名に xss / escape を含まないものも含めて多数の
+        # XSS 回帰（server の SSR / SSG・wasm-client / wasm-full / wasm-thin の native 層・
+        # dist-server の xss_via_embedded_binary.rs の既定モード・cli の scenarios /
+        # gate_integration・core / headless-ui / pre-styled-ui / wireframe-ui の部品ごとの
+        # テスト等）が混ざっており、名前で漏れなく分けられないため、changed-paths の if を
+        # 付けず skip 対象のパスだけの PR でも常に実行する（AGENTS.md の P0。
+        # .claude/rules/ci.md「発火条件の方針」）。
         # fandhe-frontend-docs-site のテストは workspace テスト所要時間の大半
         # （実測 約 13 分）を占めるため、独立ジョブ test-docs-site（本ファイル
         # 直後）へ分離し test ジョブと並列実行することで CI 壁時計時間を
@@ -597,7 +588,7 @@ jobs:
         # 合算で従来どおり維持される。
         run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked
 
-      # pre-styled-ui の motion feature の 8 step（本 step から motion_text_reveal_css まで）は、
+      # pre-styled-ui の motion feature の 9 step（本 step から motion_text_reveal_css まで）は、
       # motion feature 配下の XSS 回帰（motion_text_reveal_css の chars/words/typewriter・
       # motion_parallax_css / motion_sticky_progress_css・motion_stagger_css の
       # エスケープ経路）を含み、既定 feature の XSS regression tests (REQ-1) では
