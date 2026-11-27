@@ -115,8 +115,8 @@ paths:
 
 ### 発火条件の方針
 
-- 現状: `ci.yml`・`deps-check.yml`・`image-size.yml`・`musl-smoke.yml` は `pull_request` + `push: branches: [main]`（push は default ブランチのみ）。`docs-site.yml` は main push + `paths` + `workflow_dispatch`（ガードで `main` 以外を拒否、#3927）、`ai-review.yml` は `pull_request`（`branches: [main]`）、`release.yml` は `workflow_dispatch` のみ、`update-external.yml` は日次 schedule（00:00 UTC）+ `workflow_dispatch`。新規ワークフローも push は default ブランチのみにし、`push` と `pull_request` を無条件に同一ブランチへ二重発火させない
-- `concurrency` は `group: <名前>-${{ github.workflow }}-${{ github.ref }}` + `cancel-in-progress: true`（PR の新しい push で古い実行を止める）。Pages デプロイ・日次同期のように中断で中途半端な状態を残すものは `cancel-in-progress: false`
+- 現状: `ci.yml`・`deps-check.yml`・`image-size.yml`・`musl-smoke.yml` は `pull_request` + `push: branches: [main]`（push は default ブランチのみ。`image-size.yml`・`musl-smoke.yml` は加えて `workflow_dispatch`）。`docs-site.yml` は main push + `paths` + `workflow_dispatch`（ガードで `main` 以外を拒否、#3927）、`ai-review.yml` は `pull_request`（`branches: [main]`）、`release.yml` は `workflow_dispatch` のみ、`update-external.yml` は日次 schedule（00:00 UTC）+ `workflow_dispatch`。新規ワークフローも push は default ブランチのみにし、`push` と `pull_request` を無条件に同一ブランチへ二重発火させない
+- `concurrency` は `group: <名前>-${{ github.workflow }}-${{ github.ref }}` + `cancel-in-progress: true`（PR の新しい push で古い実行を止める）。`workflow_dispatch` / `schedule` を持つワークフローは、その run を `format('run-{0}', github.run_id)` の group に分けて push / PR の run を止めず・止められないようにし、`cancel-in-progress` は `pull_request` と main の `push` だけ true にする（`image-size.yml`・`musl-smoke.yml` が実例）。Pages デプロイ・日次同期のように中断で中途半端な状態を残すものは `cancel-in-progress: false`
 - **必須チェックを含むワークフローに workflow 単位の `paths` / `paths-ignore` を付けない**（フィルタで未起動になると required context が pending のまま永久にマージ不能になる）。変更検知はジョブ内（`image-size.yml`・`musl-smoke.yml` が実例。非該当は数秒で成功終了する）で行い、`ci-complete` で扱う。`paths` を使ってよいのは `docs-site.yml` のような必須チェックを持たない main push 専用のもの
 - draft PR は必須チェックが pending にならないよう、ジョブ単位でも `if: draft == false` によるスキップをしない（現行は全ジョブ常時実行）
 - schedule / 手動ワークフローの頻度は最小限にする（現状は日次 1 本のみ）。`merge_group` は使っていない（merge queue 未使用）
