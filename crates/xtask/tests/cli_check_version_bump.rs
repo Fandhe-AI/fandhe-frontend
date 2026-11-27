@@ -182,11 +182,16 @@ struct FakeIndexServer {
 
 impl FakeIndexServer {
     fn start(status: &'static str, body: &'static str) -> Self {
+        Self::start_bytes(status, body.as_bytes().to_vec())
+    }
+
+    /// 生バイトの本文を返す版（不正な UTF-8・巨大応答の検証用）。
+    fn start_bytes(status: &'static str, body: Vec<u8>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("ローカルリスナーの起動に失敗した");
         let port = listener.local_addr().unwrap().port();
         let handle = thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
-                let _ = handle_one_request(&mut stream, status, body);
+                let _ = handle_one_request(&mut stream, status, &body);
             }
         });
         FakeIndexServer {
@@ -204,17 +209,18 @@ impl Drop for FakeIndexServer {
     }
 }
 
-fn handle_one_request(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
+fn handle_one_request(stream: &mut TcpStream, status: &str, body: &[u8]) -> std::io::Result<()> {
     // リクエスト内容は関心の対象外（パスに関わらず同一応答を返す）。
     // ヘッダ終端（"\r\n\r\n"）までを読み捨てる簡易実装で十分（テスト専用）。
     let mut buf = [0u8; 4096];
     let _ = stream.read(&mut buf)?;
     let reason = if status == "404" { "Not Found" } else { "OK" };
-    let response = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}",
+    let head = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n",
         len = body.len()
     );
-    stream.write_all(response.as_bytes())?;
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
     stream.flush()
 }
 
@@ -487,4 +493,123 @@ fn missing_pr_body_file_is_a_regular_failure_not_a_panic() {
         "存在しない --pr-body-file の指定は fail-closed（終了コード 1）で処理される契約。stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// 環境エラー（終了コード 1・`environment error: ` プレフィックス・PASS/FAIL 行なし）を確認する。
+fn assert_environment_error(output: &std::process::Output, what: &str) {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{what}: stderr={stderr}");
+    assert!(stderr.contains("environment error: "), "{what}: {stderr}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains("result="),
+        "{what}: 判定行を出さない: {stdout}"
+    );
+}
+
+/// 有効な index 行（`0.1.0` を公開済みとする）。
+const VALID_INDEX_LINE: &str = "{\"name\":\"xtask-fixture-crate-a\",\"vers\":\"0.1.0\"}\n";
+
+#[test]
+fn non_200_success_status_is_environment_error() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    // 206 の本文は有効な index 行でも解析しない（0.1.0 が既公開なら 200 では FAIL になる入力）。
+    let dir = ScratchDir(unique_fixture_dir("status-206"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    let server = FakeIndexServer::start("206", VALID_INDEX_LINE);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    assert_environment_error(&output, "HTTP 206 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unexpected HTTP status `206`"),
+        "status を示す固有の文言: {stderr}"
+    );
+}
+
+#[test]
+fn invalid_utf8_body_is_environment_error() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("bad-utf8"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 有効な行の後ろに不正な UTF-8 バイト（置換すれば行は解析できてしまう）。
+    let mut body = VALID_INDEX_LINE.as_bytes().to_vec();
+    body.extend_from_slice(b"{\"vers\":\"\xff\"}\n");
+    let server = FakeIndexServer::start_bytes("200", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    assert_environment_error(&output, "不正な UTF-8 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("is not valid UTF-8"),
+        "UTF-8 不正を示す固有の文言: {stderr}"
+    );
+}
+
+#[test]
+fn oversized_body_is_environment_error() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("oversized"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 上限（16 MiB）を超える本文。先頭は有効な行にして、上限がなければ FAIL 判定になる入力にする。
+    let mut body = VALID_INDEX_LINE.as_bytes().to_vec();
+    body.resize(17 * 1024 * 1024, b' ');
+    let server = FakeIndexServer::start_bytes("200", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    assert_environment_error(&output, "上限超過は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("exceeds"), "上限超過の旨を示す: {stderr}");
+}
+
+#[test]
+fn oversized_404_body_is_environment_error() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("oversized-404"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 上限（16 MiB）を 1 バイト超える 404 の本文。上限の検査が status の分岐より前にあるため、
+    // 未公開（PASS）にはならず環境エラーで止まる（検査順が入れ替わる回帰を検知する）。
+    let body = vec![b' '; 16 * 1024 * 1024 + 1];
+    let server = FakeIndexServer::start_bytes("404", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    assert_environment_error(&output, "上限超過の 404 は環境エラー");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("exceeds"), "上限超過の旨を示す: {stderr}");
+}
+
+#[test]
+fn body_of_exactly_the_limit_is_accepted() {
+    if !curl_available() {
+        eprintln!("curl が利用できない環境のためネットワーク照会シナリオをスキップする");
+        return;
+    }
+    let dir = ScratchDir(unique_fixture_dir("exact-limit"));
+    init_fixture_repo(&dir.0, "0.1.0");
+    commit_source_change(&dir.0, None);
+    // 本文がちょうど上限（16 MiB）。上限超過扱いにならず、判定（0.1.0 既公開 → FAIL）まで進む。
+    let mut body = VALID_INDEX_LINE.as_bytes().to_vec();
+    body.resize(16 * 1024 * 1024, b' ');
+    let server = FakeIndexServer::start_bytes("200", body);
+    let output = run_xtask_check_version_bump(&dir.0, &["--index-base-url", &server.base_url]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("environment error: "),
+        "ちょうど上限の本文は環境エラーにしない: {stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "stderr={stderr}");
+    assert!(stdout.contains("result=FAIL"), "判定まで進む: {stdout}");
 }
