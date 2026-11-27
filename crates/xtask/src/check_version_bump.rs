@@ -351,12 +351,13 @@ fn split_curl_output(out: &[u8]) -> Option<(&[u8], &[u8])> {
 ///
 /// curl 不在・curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP
 /// status（HTTP 200・404 以外。206 など 200 以外の 2xx も含む）・応答本文の
-/// 上限超過（[`MAX_BODY_BYTES`]）・不正な UTF-8 はすべて
+/// 上限超過（[`MAX_BODY_BYTES`]。HTTP status によらず 404 にも適用）・HTTP 200 の本文の
+/// 不正な UTF-8 はすべて
 /// [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す
 /// （`release.yml` の既公開バージョン検証ステップと同じ判定順序: まず
 /// curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
 /// curl 自体の終了コードを取り違えない）。本文を解析するのは HTTP 200 だけで、
-/// 404 は `NotPublished`。
+/// 上限内の 404 は本文の内容・エンコーディングを問わず `NotPublished`。
 ///
 /// レスポンス本文と HTTP status を単一の curl 呼び出しで取得するため、
 /// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを
@@ -430,7 +431,7 @@ pub fn query_index(base_url: &str, crate_name: &str) -> Result<IndexLookup, Chec
         .map_err(|e| env_err(format!("failed to wait for curl while fetching {url}: {e}")))?;
     if !exit.success() {
         return Err(env_err(format!(
-            "curl exited with {exit} while fetching {url} (network unreachable or timed out?)"
+            "curl exited with {exit} while fetching {url} (look up the curl exit code: DNS resolution, connection, timeout or TLS verification failure)"
         )));
     }
 
