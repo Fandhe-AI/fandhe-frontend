@@ -1,5 +1,7 @@
 # version バンプ PR と crates.io 公開の順序ギャップ是正方針（イシュー #884）
 
+> **注記（#3943・#3946）:** `release.yml` の公開は Trusted Publishing（OIDC の短期トークン）に切り替わりました。§3〜§9 にある `CARGO_REGISTRY_TOKEN` のステップ限定注入・自動供給・トークン供給経路の記述は、決定当時のシークレット方式（Organization シークレット）に基づく記録であり、現行の手順ではありません。現行の手順は §10.2 項目 8・「この手順の限界」・§11 C です。
+
 ## 1. 背景
 
 `templates/app`（`fw new --template app`）は fandhe-frontend-core / -app /
@@ -612,17 +614,24 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    （公開後の追加 push が version-bump-guard を再度発火させ再公開を招く）
    を回避する目的も兼ねる。
 8. **`mode: publish` の明示選択という承認境界は不変とする**: 自動化しない。
-   トークン供給経路（`CARGO_REGISTRY_TOKEN` は `mode: publish` の `publish`
-   ジョブの存在確認ステップと `cargo publish` ステップにだけ注入する、§2・
-   `.claude/rules/ci.md`）もそのまま維持する。
-   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行う。CI・hooks からは実行せず、エージェントが独断で実行しない。`CARGO_REGISTRY_TOKEN` は現在 Organization シークレットで、環境シークレットへの移行は方針決定のみで未完了（#3922）。このため環境の許可は誤操作を防ぐ境界であり、トークンの利用そのものを制限する境界ではない。
+   トークン供給経路（`publish` ジョブが Trusted Publishing の OIDC で取得した
+   短期トークンを `cargo publish` ステップにだけ渡す、#3943・
+   `.claude/rules/ci.md`）に切り替えた。シークレットの参照と存在確認ステップは
+   なく、トークンはジョブの post 処理で失効する。
+   環境の一時許可は、公開のたびにユーザーの明示的な承認を得て、環境を変更できる管理者が行う。CI・hooks からは実行せず、エージェントが独断で実行しない。Trusted Publisher の登録値に環境 `crates-io-release` が含まれるため、環境の外のワークフローは公開用のトークンを取得できない。一方、環境に承認者はいないので、許可は誤操作を防ぐ境界であって、承認の強制ではない（残る限界は下記「この手順の限界」）。
 
 #### 公開経路: PR ブランチの一時許可（イシュー #3907、決定 #3916、2026-11-23）
 
 環境 `crates-io-release` の許可は通常 `main` ブランチのみです。PR ブランチから公開するときは、次の手順で一時的に許可を追加し、公開後に削除します。以下では `R=Fandhe-AI/fandhe-frontend`、`E=repos/$R/environments/crates-io-release/deployment-branch-policies` を使います。
 
-1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、依存の追加を含む）をレビュー対象にします。`cargo publish` の検証ビルドは、トークンのあるステップで対象ツリーのコードを実行するためです。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
-2. **許可の追加:** ブランチ名は、英数字と `.` `_` `/` `-` だけのものに限ります（以降の API の URL へそのまま渡すため）。`printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$'` が失敗する名前では、この経路を使いません。追加の前に、今回公開するクレートと版について、承認した SHA の dry-run（§10.2 の項目 1）が green で、項目 2 の CI と ai-review の確認が済んでいることを確かめます。`ci-complete` は集約元の失敗で red になるので、red の場合は集約元のジョブを個別に確認し、失敗が項目 2 の例外だけに由来する場合に限って進みます。ai-review は、`codex / review` のログに `review_completed: true` が出ている完了済みのレビューだけを根拠にします。失敗を許容するのは、そのブロック理由が既知の stale lock 指摘だけの場合に限ります。依存先の公開後にしか dry-run できないクレートは、依存順の次の公開単位として、許可の追加からこの手順をやり直します。このとき dry-run は確認し直し、CI と ai-review は再実行せずに同じ SHA の最新の結果を確認します（再実行すると、公開済みのクレートを `version-bump-guard` が検知するため）。失敗があれば公開しません。ただし、公開済みのクレートに起因する `version-bump-guard` の失敗は項目 5 に従います。同じブランチへ許可を追加する前に、以前の `release.yml` の run がすべて完了またはキャンセル済みであることを `OPEN=$(gh api --paginate "repos/$R/actions/workflows/release.yml/runs?branch=$BRANCH&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[]|select(.status!="completed")|.id') && test -z "$OPEN"` で確認します。失敗した場合は許可を追加しません。追加の直前に、手順 3 と同じ 2 点（head SHA が承認したコミットと一致すること、`release.yml` が `main` と同一であること）を公開先リポジトリの API で確認します。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
+1. **事前承認:** 一時許可は、対象のブランチ、head SHA、クレートと版を人が確認して承認してから行います。承認する SHA の差分全体（`build.rs`、`Cargo.toml`、`.cargo/config.toml`、依存の追加を含む）をレビュー対象にします。`publish` ジョブの `cargo publish` は `--no-verify` で実行し、検証ビルドは行いません。検証ビルドは、同じ run の `package`・`build`・`verify`・`publish` の 4 ジョブ構成のうち `build` が行い、`package`・`build`・`verify`・`publish` のヘッダと全ステップは契約テスト（`crates/xtask/tests/workflow_release_expected_sha_contract.rs`）で全文固定されます。検証済みの成果物と公開する成果物は、公開前のダイジェスト照合と、公開後の事後照合で結び付けます。
+   - **`package`（表示名 `package: cargo package --no-verify (<crate>)`）:** 権限は `contents: read` だけで、`id-token` も environment も持ちません。承認 SHA の検証、checkout、設定ガード（4 ジョブ共通の `tools/ci/release-config-guard.sh` を呼ぶ 1 行）、runner 標準の rustup の直接呼び出しの順に実行し、最後のステップ「package: パッケージのダイジェスト」で `cargo package -p <crate> --locked --no-verify` を実行します。`--no-verify` なので展開もビルドもせず、`build.rs` も proc-macro も動きません。できた `.crate` の sha256 を、ジョブ出力 `crate_sha256` と、ログ行 `release-crate-sha256=<64 桁の 16 進>` に出します。
+   - **`build`（表示名 `build: 照合済みパッケージの検証ビルド (<crate>)`）:** `package` に依存し、権限は `contents: read` だけで、ジョブ出力は持ちません（ビルドコードが動くジョブに、`publish` の照合値へ届く経路を持たせないためです）。承認 SHA の検証、checkout、設定ガード、rustup の順に進め、続けて 2 ステップを置きます。「build: パッケージのダイジェスト照合と展開」は、自分で `cargo package --locked --no-verify` を実行して `package` の値と照合し、照合したそのファイルを `tar` で展開して `chmod -R a-w` します。「build: 展開したパッケージの検証ビルド」は、展開した木を `cargo build --locked --manifest-path` でビルドします。ビルドを `verify` から分けたのは、ビルドコードが checkout と Cargo の設定を書き換えると、同じ runner で後に続く `--list` と dry-run を欺けるためです。ビルドはクリーンな別の runner で行います。
+   - **`verify`:** 依存先はなく、`package` と並行して走ります。ジョブ出力も持ちません。実行するのは、ガード群、`cargo package --list`、`cargo publish --dry-run` です。ガード群には、checkout の直後・`Setup Rust toolchain` の前に置く、他の 3 ジョブと同じ設定ガードを含みます（`publish` は `--no-verify` で `verify` の dry-run の成功を前提にするため、その結果もリポジトリの設定に左右されないようにします）。
+   - **`publish`:** `package`・`build`・`verify` のすべてに依存します。設定ガードの後、認証ステップ（トークン取得）の前に、まず事後照合が使う `curl` と `jq` の有無を確かめ、どちらか一方でも無ければ認証と公開の前に環境エラーで止まります（公開は取り消せないため、事後照合を実行できない runner では公開を始めません）。続けて、権限を使わず自分の `cargo package -p <crate> --locked --no-verify` で `.crate` を作り、その sha256 を `package` の値と照合します。不一致ならトークンを取得せずに止まり（ツールチェーンや Cargo の差で内容が変われば fail-closed）、一致したときだけ、最後のステップ「publish: cargo publish と公開物のダイジェストの事後照合」へ進みます。このステップは `cargo publish --no-verify` の終了コードを保持し、成否にかかわらず、sparse index にその版の `cksum`（アップロードされた `.crate` の sha256）が現れるまで 20 秒間隔で最大 15 回の再試行で待ち、`package` の値と照合します。公開と照合を 1 つのステップにまとめるのは、アップロードの受理後に応答が途切れて `cargo publish` が失敗を返しても、照合をスキップしないためです（codex round 10）。トークンは `cargo publish` の直後、`curl`・`jq` を呼ぶ前に `unset` で環境から消します。`cargo publish` には `timeout --kill-after=30s 600s` で上限を付け、時間切れ（終了コード 124・137）も失敗と同じく事後照合へ進みます。前段のステップ（Checkout・Setup・ダイジェスト照合・認証）にもステップの上限（`timeout-minutes`）を付け、ジョブの上限（45 分）の中に事後照合の最悪時間（約 730 秒）を残します。前段のステップが上限に達した場合は、公開前に失敗します（codex round 12。予算の内訳は `release.yml` のコメント、合計がジョブの上限に収まることは契約テストが検査します）。`timeout` が無い runner では、`curl`・`jq` と同じく公開前に止まります。結果は次のとおりです。一致して終了コードが 0 なら成功で、ログ行 `release-published-cksum=<hex>` を出します。一致したが終了コードが 0 以外なら、照合済みの内容で公開済みである旨のエラーで run を失敗させます（同じ版を公開し直しません）。不一致なら `expected-crate-sha256=` と `published-index-cksum=` を出して失敗させます。版が現れないまま時間切れになったら、公開結果が未確認である旨（終了コードの 0 / 0 以外で文を分けます）を出して失敗させます。`cargo publish` は作成済みの `.crate` を受け取れないため、送るバイト列を公開前に照合することはできず、事後照合は公開後の検知です。公開は取り消せません。
+
+   そのため、`id-token: write` を持つ `publish` では、リポジトリと依存のコード（`build.rs`・proc-macro）を実行しません。また、リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` は、トークンを受け取る `cargo publish` だけでなく、ダイジェストを確定する `package` の rustup と `cargo package` にも作用します。そのため `package`・`build`・`verify`・`publish` の 4 ジョブすべてに、ダイジェスト照合とは別に設定ガードを置きます。本体は共通スクリプト `tools/ci/release-config-guard.sh` で、4 ジョブは同じ 1 行 `run: bash tools/ci/release-config-guard.sh` から呼びます（独自ロジックを YAML に複製しないため。codex round 14）。同じ理由で、各ジョブの「承認 SHA の検証」以外のステップも、run は `${{` を含まない固定の 1 行で `tools/ci/release-config-guard.sh`・`release-rustup-setup.sh`・`release-package-digest.sh`（`emit`・`extract`・`check`）・`release-package-build.sh`・`release-verify.sh`（`version-format`・`cargo-version`・`published`・`list`・`dry-run`）・`release-publish.sh` を呼びます（codex round 15）。入力はステップの `env:` から渡します。「承認 SHA の検証」は checkout より前に走り、スクリプトがまだ無いので YAML に残します。ビルドコードを実行するステップ（`build` の検証ビルド、`verify` の dry-run）はビルドコードが checkout ごとスクリプトを書き換え得るため、その後ろに `tools/ci/release-*.sh` を呼ぶステップを置かないことも契約テストが固定します。これらのスクリプトは承認 SHA の checkout の一部なので、信頼の範囲は同じコミットの `release.yml` と同じです。スクリプトの全文、git 上のモード（通常ファイル）、経路にシンボリックリンクが無いこと、4 ジョブの run 行が同じ 1 行であることは、契約テストが固定します。設定ガードは checkout の直後・`Setup Rust toolchain` の前で、bash と coreutils だけで実行します。この 2 ファイルが通常ファイル（シンボリックリンクでない）で sha256 が固定値と一致すること、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことを確かめ、外れればトークンを取得せずに止まります。固定値と実ファイルの一致は契約テスト（`crates/xtask/tests/release_cargo_config_contract.rs`）が固定します。ただし契約テストが効くのは main の CI です。この一時許可の経路ではワークフロー自体が PR ブランチのものなので、2 つのガード（設定ガードとダイジェスト照合）の内容も PR の内容に依存し、人の確認が前提になります。また、この経路では `release.yml` 自体は契約テストを実行しません。そのため、PR が `.cargo/config.toml`・`rust-toolchain.toml`・`tools/ci/release-*.sh`・`crates/xtask/tests/release_cargo_config_contract.rs` を変更していないことを、PR の required checks の成功と合わせて人が確認します（変更がある場合は差分を個別にレビューします）。`verify` の前段ステップ（`cargo pkgid`・`cargo package --list`・dry-run）もリポジトリの `.cargo/config.toml` と `rust-toolchain.toml` を読むので、この経路では `verify` の結果もこの確認に依存します。dry-run も PR ブランチの `release.yml` を実行するので、dry-run を dispatch する前にも手順 3 と同じ 2 点を確認し、`expected_sha` に承認した SHA を指定します。
+2. **許可の追加:** ブランチ名は、英数字と `.` `_` `/` `-` だけのものに限ります（以降の API の URL へそのまま渡すため）。`printf '%s' "$BRANCH" | grep -Eq '^[A-Za-z0-9._/-]+$'` が失敗する名前では、この経路を使いません。追加の前に、今回公開するクレートと版について、承認した SHA の dry-run（§10.2 の項目 1）が green で、項目 2 の CI と ai-review の確認が済んでいることを確かめます。`ci-complete` は集約元の失敗で red になるので、red の場合は集約元のジョブを個別に確認し、失敗が項目 2 の例外だけに由来する場合に限って進みます。ai-review は、`codex / review` のログに `review_completed: true` が出ている完了済みのレビューだけを根拠にします。失敗を許容するのは、そのブロック理由が既知の stale lock 指摘だけの場合に限ります。依存先の公開後にしか dry-run できないクレートは、依存順の次の公開単位として、許可の追加からこの手順をやり直します。このとき dry-run は確認し直し、CI と ai-review は再実行せずに同じ SHA の最新の結果を確認します（再実行すると、公開済みのクレートを `version-bump-guard` が検知するため）。失敗があれば公開しません。ただし、公開済みのクレートに起因する `version-bump-guard` の失敗は項目 5 に従います。同じブランチへ許可を追加する前に、以前の `release.yml` の run がすべて完了またはキャンセル済みであることを `OPEN=$(gh api --paginate "repos/$R/actions/workflows/release.yml/runs?branch=$BRANCH&event=workflow_dispatch&per_page=100" --jq '.workflow_runs[]|select(.status!="completed")|.id') && test -z "$OPEN"` で確認します。失敗した場合は許可を追加しません。追加の直前に、手順 3 の照合（head SHA が承認したコミットと一致すること、`release.yml`、`tools/ci/release-*.sh` の 6 本、2 つの設定ファイル、`.gitattributes`、リリースの契約テストがすべて `main` と同一の通常ファイルであること）を公開先リポジトリの API で実行します。`crates-io-release` には承認者がいないため、許可を追加した時点で、対象ブランチの `release.yml` とスクリプトは OIDC 権限を持つジョブで実行され得ます（codex round 18）。取得に失敗した場合や一致しない場合は、許可を追加しません。確認できたら追加前の一覧を控え、対象ブランチ名を完全一致で 1 件だけ追加し、返った policy id を控えます。ワイルドカードは使いません。`main` は対象にしません。コマンドが失敗した場合や、同名の許可がすでにある場合は公開に進みません。一時許可の操作は同時に 1 人だけが行います。応答を取得できなかった場合は公開に進まず、一覧に現れた同名の許可を誰が追加したかを担当者間で確認します。
 
    ```bash
    gh api --paginate "$E" --jq '.branch_policies[]|"\(.id) \(.type):\(.name)"'
@@ -630,9 +639,51 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
    ```
 3. **公開直前の確認:** 公開先リポジトリの API で確認します（手元の `origin` には依存しません）。`release.yml` の一致は補助確認で、対象コードの安全性は手順 1 のレビューで担保します。
    - head SHA が承認したコミット（`APPROVED_SHA`）と一致すること: `gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha`
-   - 承認したコミットの `release.yml` が `main` と同一であること: `MAIN_SHA=$(gh api "repos/$R/commits/main" --jq .sha)` で `main` のコミットを固定し、`gh api "repos/$R/contents/.github/workflows/release.yml?ref=$MAIN_SHA" --jq .sha` と `?ref=$APPROVED_SHA` の blob SHA を比較します。取得に失敗した場合は中止します。
-   - 一致しなければ公開せず、手順 5 へ進みます。
-4. **公開:** cli 以外を依存順に公開します。1 回の一時許可で公開できるのは、手順 1 で承認し、dry-run が済んだクレートと版の組だけです。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。dispatch の前に、手順 5 の `gh run list` で既存の run ID を控えます。一時許可中は、既存の `release.yml` の run を再実行しません（再実行は元の SHA と `expected_sha` を使うため、今回承認していないコミットを公開し得ます）。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
+   - 承認したコミットの `release.yml` と、各ステップの本体である `tools/ci/release-*.sh` の 6 本（`release-config-guard.sh`・`release-rustup-setup.sh`・`release-package-digest.sh`・`release-package-build.sh`・`release-verify.sh`・`release-publish.sh`）が、`main` と同一の通常ファイルであること: `main` のコミットを固定し、両コミットで Git Trees API を親からたどります。親の各要素が tree（`040000`）で、末尾が通常ファイル（blob、`100644` か `100755`）であることを確かめ、モードと blob SHA を比較します。設定ガードが照合する `.cargo/config.toml`・`rust-toolchain.toml` と、これらを固定する契約テスト 5 本と共有ヘルパー（`crates/xtask/tests/` の `workflow_release_expected_sha_contract.rs`・`workflow_release_version_single_line_contract.rs`・`release_cargo_config_contract.rs`・`workflow_required_checks_manifest.rs`・`workflow_shared_target_contract.rs`・`support/release_scripts.rs`）も同じく照合します。`release.yml` は契約テストを実行しないため、PR が契約テストを弱めていないことを `main` との一致で確かめます（codex round 20）。チェックアウト時の改行変換でこれらのバイト列が変わらないよう、`text eol=lf` を固定する `.gitattributes` も照合します。Contents API はシンボリックリンクに対して参照先の情報を返すことがあるため使いません（codex round 18）。
+   - 下の照合は bash で、`if` や `&&` の条件にせず単独で実行します（条件の中では `set -e` が効かないため、各検査に `|| exit 1` も付けています。zsh の場合は `bash` を起動してから貼り付けます）。終了コードが 0 で `release files match main` が出た場合だけ合格です。取得に失敗した場合や一致しない場合は、サブシェルが非ゼロで止まります。そのときは公開せず、手順 5 へ進みます。
+
+   ```bash
+   (
+     set -euo pipefail
+     : "${R:?}" "${BRANCH:?}" "${APPROVED_SHA:?}"
+     tree_blob() {
+       local t p d
+       t="$(gh api "repos/$R/git/commits/$1" --jq .tree.sha)" || return 1
+       p="$2"
+       while [ "${p#*/}" != "$p" ]; do
+         d="${p%%/*}"
+         p="${p#*/}"
+         t="$(gh api "repos/$R/git/trees/$t" | jq -er --arg n "$d" '
+           if .truncated then error("truncated tree") else [.tree[] | select(.path == $n)] end
+           | if length == 1 and .[0].type == "tree" and .[0].mode == "040000"
+             then .[0].sha else error("not a directory") end')" || return 1
+       done
+       gh api "repos/$R/git/trees/$t" | jq -er --arg n "$p" '
+         if .truncated then error("truncated tree") else [.tree[] | select(.path == $n)] end
+         | if length == 1 and .[0].type == "blob" and (.[0].mode == "100644" or .[0].mode == "100755")
+           then .[0].mode + " " + .[0].sha else error("not a regular file") end'
+     }
+     test "$(gh api "repos/$R/git/ref/heads/$BRANCH" --jq .object.sha)" = "$APPROVED_SHA" || exit 1
+     MAIN_SHA="$(gh api "repos/$R/commits/main" --jq .sha)" || exit 1
+     [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+     for f in .github/workflows/release.yml .cargo/config.toml rust-toolchain.toml .gitattributes \
+       tools/ci/release-config-guard.sh tools/ci/release-rustup-setup.sh \
+       tools/ci/release-package-digest.sh tools/ci/release-package-build.sh \
+       tools/ci/release-verify.sh tools/ci/release-publish.sh \
+       crates/xtask/tests/workflow_release_expected_sha_contract.rs \
+       crates/xtask/tests/workflow_release_version_single_line_contract.rs \
+       crates/xtask/tests/release_cargo_config_contract.rs \
+       crates/xtask/tests/workflow_required_checks_manifest.rs \
+       crates/xtask/tests/workflow_shared_target_contract.rs \
+       crates/xtask/tests/support/release_scripts.rs; do
+       a="$(tree_blob "$MAIN_SHA" "$f")" || exit 1
+       b="$(tree_blob "$APPROVED_SHA" "$f")" || exit 1
+       test "$a" = "$b" || exit 1
+     done
+     echo "release files match main"
+   )
+   ```
+4. **公開:** cli 以外を依存順に公開します。1 回の一時許可で公開できるのは、手順 1 で承認し、dry-run が済んだクレートと版の組だけです。次のレベルは sparse index に版が現れてから投入します。公開前に、対象クレートと版の dry-run（§10.2 の項目 1）が承認した SHA で green であること（run の `headSha` で確認）と、項目 2 で参照する CI と ai-review の結果も同じ SHA のものであることを確認します。承認した SHA を `APPROVED_SHA` として `expected_sha` に指定します。ブランチが進んでいても、進んだ先の `release.yml` が検証を保っていれば、トークンの使用前に失敗します。dispatch の直前に、手順 3 の照合をもう一度実行し、`release files match main` が出ることを確かめます（許可の追加から dispatch までの間にブランチが進んでいないことの確認。codex round 18）。dispatch の前に、手順 5 の `gh run list` で既存の run ID を控えます。一時許可中は、既存の `release.yml` の run を再実行しません（再実行は元の SHA と `expected_sha` を使うため、今回承認していないコミットを公開し得ます）。公開後に、run の `headSha` が承認した SHA と一致することを確認します。
 
    ```bash
    gh workflow run release.yml -R "$R" --ref "$BRANCH" -f crate="$CRATE" -f version="$VERSION" \
@@ -649,13 +700,37 @@ PR のコミットからの公開には環境 `crates-io-release` の一時許�
 **この手順の限界**
 
 - この手順は運用上のガードであり、アクセス境界ではありません。
-- 環境 `crates-io-release` に required reviewers はありません。`can_admins_bypass` は 2026-11-23 時点では `true`（環境の保護ルールを admin が迂回できる設定）でしたが、2026-11-26 の確認では `false` で、admin も環境の保護ルールを迂回できません。書き込み権限を持つ 6 人は全員 admin です（2026-11-23 時点）。
-- `CARGO_REGISTRY_TOKEN` は Organization シークレット（visibility `all`）のままで、環境シークレットは未設定です。環境の外のワークフローからも参照できます。
-- そのため、許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
-- `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml` がブランチへ push されると、この検証では止まりません。実行する定義を承認したコミットへ固定する仕組みはありません。dry-run の dispatch と cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
+- 環境 `crates-io-release` の現状（2026-11-26 時点）は、許可が `branch:main` だけ、承認者（required reviewers）なし、`can_admins_bypass` は 2026-11-24 UTC に `false` へ変更済みです。書き込み権限を持つ 6 人は全員 admin です。保護ルールは `branch_policy` だけです。確認には次を使います。
+  - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release`
+  - `gh api repos/Fandhe-AI/fandhe-frontend/environments/crates-io-release/deployment-branch-policies`
+- 公開のトークンは Trusted Publishing の短期トークンで、登録値に環境 `crates-io-release` が含まれます。環境の外のワークフローは、このトークンを取得できません。ただし承認者がいないため、許可中は dispatch できる人が対象ブランチから公開できます。
+- 切り替え前の旧トークン（Organization シークレット `CARGO_REGISTRY_TOKEN`）は、切り替えの PR のマージ直後に、次の公開を待たずに revoke・削除します（下記「Trusted Publishing への切り替え前提と旧トークンの失効」）。旧トークンの経路が残るのは、マージから失効までの短い間だけです。
+- `publish` ジョブの `cargo publish` は `--no-verify` で、検証ビルドは `build` ジョブが、`cargo publish --dry-run` は `verify` ジョブが行います（全文固定は契約テストが担います）。`package`・`build`・`verify` の `Setup Rust toolchain` も `publish` と同じく、共通 action の `@latest` ではなく runner 標準の rustup を直接呼び、`package`・`build`・`verify` の直接の `uses:` は 40 桁 SHA 固定です（`publish` が `--no-verify` で `package` のダイジェストと `build`・`verify` の検証結果に依存するため。#3925 の方式を広げています）。`package` ジョブは `id-token` も environment も持たず、`cargo package --locked --no-verify` で `.crate` を作ってその sha256 を確定します（ビルドコードは動きません）。`build` は自分で同じ `--no-verify` のパッケージを作って `package` の値と照合し、照合したそのファイルを展開して検証ビルドします。`build` と `verify` はジョブ出力を持たないので、ビルドコードが動くジョブから `publish` の照合値へ届く経路はありません。ビルドを `verify` と別の runner に分けているため、ビルドコードが checkout や Cargo の設定を書き換えても、`verify` の `--list` と dry-run は欺かれません。`publish` も認証前に、同じ SHA・`--locked` で作った `--no-verify` のパッケージの sha256 を `package` の値と照合します（不一致なら止めます）。展開した木への `chmod -R a-w` はアクセス境界ではなく、保証できるのは「照合した `.crate` を展開した木からビルドを始めた」ことまでです。
+  - **残る限界と事後照合:** `cargo publish` は作成済みの `.crate` を受け取れません。`verify` の dry-run と `publish` の `cargo publish` は、照合した `.crate` と同じ入力から `.crate` を決定的に作り直して送ります。そのため、送るバイト列を公開前に照合することはできません（`cargo package` の `.crate` はファイルの mtime が違っても sha256 が一致することを、cargo 1.100.0 の手元の実験で確認しています。同じ入力ならダイジェストが再現する、というのが公開前の照合の成り立つ根拠です）。そこで `publish` は、最後のステップ「publish: cargo publish と公開物のダイジェストの事後照合」の中で、`cargo publish` の後に（終了コードにかかわらず）sparse index の当該版の `cksum`（アップロードされた `.crate` の sha256）を `package` の値と照合します。これは公開後の検知であり、防止ではありません。公開は取り消せないので、不一致のときは所有者が yank を判断します。
+  - **事後照合が失敗したときの所有者の手順:** 事後照合が不一致になった場合や、版が現れないまま時間切れになった場合（ログに「publish result is unconfirmed」系の文が出ます）は、同じ版の `cargo publish` が失敗するため、`publish` を再実行しても照合できません。`cargo publish` が失敗を返しても、同じステップの中で事後照合まで進みます（アップロードの受理後に応答が途切れると、公開は済んでいるのに失敗になり得るためです）。照合が一致して `cargo publish` だけが失敗した場合は、照合済みの内容で公開済みなので、同じ版を公開し直さず、`cargo publish` のログで原因を確かめます。所有者は次の順で確認します。(1) 失敗した run の `package` ジョブのログから `release-crate-sha256=<hex>` を読みます（`publish` ジョブのログの `expected-crate-sha256=` と `published-index-cksum=` の 2 行が出ていれば、そこにも値があります）。(2) sparse index の cksum を取得します。`<index path>` は crates.io の sparse index の規則に従い、1〜2 文字の名前は `<len>/<name>`、3 文字は `3/<先頭 1 文字>/<name>`、4 文字以上は `<先頭 2 文字>/<3〜4 文字目>/<name>` です。
+    ```bash
+    curl -fsS "https://index.crates.io/<index path>" | jq -rs --arg v "$VERSION" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end'
+    ```
+    出力は、版のレコードが無ければ空、ちょうど 1 件で cksum が 64 桁の小文字 16 進ならその値、それ以外（同じ版のレコードが複数ある、cksum の形が違う等）は `invalid` です（`publish` の事後照合と同じ判定。codex round 16）。`invalid` の場合は照合できないので、不一致と同じく所有者が判断します。
+    (3) 2 つの値を比べます。一致していれば公開物は照合済みの `.crate` と同じなので、対応は不要です。一致しない場合は、公開物が検証した成果物と異なる可能性があるため、所有者が差分の原因（ツールチェーンや Cargo のずれ、設定の改変など）を調べたうえで、その版を yank するかどうかを判断します。版の行が index にまだ現れない場合は、時間をおいて取得し直します。照合の不一致で公開前の `publish` が止まった場合（認証前の照合）は、公開されていないので、同じ承認 SHA で `release.yml` を最初から実行し直します。
+  - 照合はジョブ間のずれ（ツールチェーンや Cargo の更新など）を検出するもので、一時許可の経路ではワークフロー自体が PR ブランチのものなので、設定ガードとダイジェスト照合・事後照合を含むすべてのガードが PR の内容に依存し、人の確認が前提になります。初回のローカル公開では、`release-crate-sha256` のログ行を §11 C 手順 4 でローカルの `.crate` と照合し、公開後にも同じ事後照合を行います。
+- リポジトリ直下の `.cargo/config.toml` と `rust-toolchain.toml` は、トークンを受け取る `cargo publish` にも作用します（`[env]`、`[build]`、alias 等）。この 2 ファイルは `.gitattributes` で `text eol=lf` に固定し（`core.autocrlf` の設定でチェックアウトのバイト列とダイジェストが変わらないようにするため。codex round 12。内容を生バイトで照合する `.gitattributes` 自身と、契約テストが `\r` を拒否して読む `release.yml`・`tools/ci/release-*.sh` も同じ指定で固定します）、内容は契約テストで全文一致に固定し、レガシーの `.cargo/config` と `rust-toolchain` が存在しないこと、`crates/` 配下に `rust-toolchain`・`rust-toolchain.toml`・`.cargo/` が存在しないことも検査します。実行環境を信頼済みの値に限るためです。ファイルを変更する PR は、契約テストの期待値の更新が必要になり、レビューの対象になります。この 2 ファイルの検査は `package`・`build`・`verify`・`publish` の 4 ジョブの設定ガード（checkout の直後・rustup の前。本体は共通スクリプト `tools/ci/release-config-guard.sh`）が実行します。ただし契約テストは main の CI で効く検査で、PR ブランチの一時許可で公開する経路ではワークフロー自体が PR ブランチのものなので、設定ガードの固定値もダイジェスト照合も PR の内容に依存し、その PR がこれらのファイル・ガード・契約テストを変更していないことは人の確認に依存します。
+- 許可中は dispatch できる人が対象ブランチから公開できます。`expected_sha` は確認後にブランチが進んだ誤操作を止める検証で、dispatch する人が別の SHA を指定することは防げません。
+- `workflow_dispatch` は dispatch 時のブランチ先端の `release.yml` を実行し、`expected_sha` の検証もその定義の中にあります。手順 3 の確認後に検証を外した `release.yml`（または `tools/ci/release-*.sh`）がブランチへ push されると、この検証では止まりません。dispatch の直前の再照合で窓は縮みますが、なくなりはしません。実行する定義を承認したコミットへ固定する仕組みはありません。dry-run の dispatch と cli の `main` からの公開にも同じ競合があります。公開後の `headSha` 照合は検知であり、公開を取り消せません。この制約は 2026-11-23 のユーザー判断で、#3922 の対応まで受け入れています。
 - 手順 5 で run を特定できないまま許可を削除すると、環境に到達していない公開ジョブは失敗し、すでに開始したジョブは止まりません。どちらになったかは run と crates.io で照合します。
 - 一時許可中の過去の run の再実行は、手順 5 の run ID の差分に現れず、機械的にも止められません。許可の追加前の未完了 run の確認は、API が返す範囲（最大 1,000 件）に限られます。
-- 保護の強化（トークンの環境シークレット化と共有範囲の縮小、required reviewers、自己承認の禁止、実行する定義の固定）は #3922 で追跡します。admin バイパスの無効化は 2026-11-26 の確認で反映済みです。順序はトークンの移行が先で、required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+- 保護の強化のうち、トークンの Trusted Publishing への移行（#3943）と admin バイパスの無効化は済んでいます。残るのは required reviewers、自己承認の禁止、実行する定義の固定で、#3922 で追跡します。required reviewers を入れると `main` からの公開にも承認待ちが入ります。
+
+#### Trusted Publishing への切り替え前提と旧トークンの失効（#3946）
+
+`release.yml` の公開は Trusted Publishing（OIDC）に切り替わりました。切り替えの前提と、旧トークンの失効は次の順で行います。
+
+1. **登録の確認（切り替えの前提）:** 公開済みの全対象クレート（`release.yml` の `crate` の選択肢にある 14 件。一覧は #3942）に Trusted Publisher が登録されていることを、所有者が crates.io の各クレートの Settings → Trusted Publishing で確認します。確認する値は owner `Fandhe-AI`・repo `fandhe-frontend`・workflow `release.yml`・environment `crates-io-release` です。
+2. **`dry-run-only` では検出できません。** `dry-run-only` は `publish` ジョブと認証ステップを通らないため、未登録のクレートがあっても green になります。登録の有無は手順 1 の確認だけが担保します。
+3. **未登録のクレートは公開されません（fail-closed）。** 認証ステップは対象クレートを指定せず、公開元（リポジトリ・ワークフロー・環境）に紐づく登録でトークンを取得します。そのため、対象クレートが未登録でも、同じ公開元に別のクレートが登録済みなら認証は成功し、公開は `cargo publish` の段階で拒否されます。どちらの段階でも失敗し、公開はされません。ただし失敗の段階が変わるだけなので、登録は対象クレートごとに確認する必要があります。
+4. **旧トークンの失効（切り替え時、公開の成否に依存させない）:** 切り替えの PR を `main` へマージしたら、その日のうちに（次の `mode: publish` を待たずに）所有者が crates.io の API トークンを revoke し、Organization シークレット `CARGO_REGISTRY_TOKEN` を削除します（#3922）。マージ後の `release.yml` は旧トークンを参照しないため、失効しても公開の経路は変わりません。次の公開が無い場合や、アップロードは受理されたのに事後照合で run が失敗した場合も、旧トークンを残しません。失効の後は、crates.io の API Tokens 画面で当該トークンが無いことと、`gh api orgs/Fandhe-AI/actions/secrets --jq '.secrets[].name'` に `CARGO_REGISTRY_TOKEN` が無いことを確かめ、#3922 に記録します。
+   - **ロールバックの扱い:** Trusted Publishing の公開が失敗しても、旧トークンを復活させて使いません。原因（登録値の誤り等）を直して Trusted Publishing で再実行します。長期トークンの方式へ戻す必要がある場合は、`release.yml` を戻す PR と同時に、所有者が新しいトークンを有効期限付き（最長でも作業日の終わりまで）で発行し、公開の後に成否にかかわらず revoke・削除します。
+5. 新規クレートは登録できないため、初回公開は §11 C の手順（所有者のローカル公開）に従い、公開後に登録します。
 
 #### cli の公開順序（#3904 のレビュー指摘）
 
@@ -737,25 +812,343 @@ stale lock を P1 として検知するようになったため、**同時公開
 
 ### C. 初回公開手順
 
+未公開のクレートの初回公開は `release.yml` の `mode=publish` では行えません。Trusted Publishing は公開済みのクレートにしか設定できず、`release.yml` の `publish` ジョブは認証ステップ（OIDC）を必ず通るためです（#3943）。初回公開だけは、所有者がローカルで公開します。公開後に Trusted Publisher を登録し、2 回目以降は `release.yml` を使います。
+
 1. 組み込み PR（A の変更）を main へマージする。
-2. `release.yml` を `crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
-   で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run と後続の公開を同一 SHA に結び付けられる）。
+2. `release.yml` を `main` から `workflow_dispatch` で起動し（`--ref main`。手順 4 の照合が run の `headBranch == "main"` を必須にするため、他のブランチからの dry-run は使えない）、`crate=<crate>` / `version=<Cargo.toml と一致>` / `mode=dry-run-only`
+   で実行し green を確認する（`expected_sha` に確認するコミットの SHA を指定すると、dry-run とローカル公開を同一 SHA に結び付けられる）。`dry-run-only` は認証ステップを通らないため、未公開のクレートでも使える。
 3. 依存順（`<crate>` の依存先がすべて sparse index に反映済みであること）を確認する。
-4. `mode=publish` を明示選択し、`expected_sha` に手順 2 の dry-run で確認したコミットの完全 SHA を指定して実行する（承認境界不変・自動化しない）。公開の直前に `main` の先端を取り直して指定してはならない。先端が進んでいた場合に未確認のコミットを承認することになるためである。先端が進んでいれば workflow の guard が失敗するので、dry-run からやり直す。
+4. **所有者がローカルで公開する（承認を伴う初回公開。自動化しない）。** 手順 1 で main にマージしたレビュー済みのコミットを `APPROVED_SHA`（40 桁の小文字 16 進）として独立に入力し、承認 SHA 専用の新しい作業ツリー（`git worktree add --detach`）へ checkout して公開する。checkout する SHA は run から読んだ値ではなく `APPROVED_SHA` を使う（次の照合で run の `headSha` との一致を確認済みの値である）。既存の作業ツリーは使わない。無視対象の Cargo 設定が残っていると、所有者のトークンを渡した公開に作用するためである。下のコマンドは bash 前提で、全体を 1 つのサブシェル（`set -euo pipefail`）にまとめてあり、次のどれかが失敗すると、トークンの入力にも公開にも進まない。
+   - `CRATE`・`VERSION`・`DRY_RUN_ID`・`APPROVED_SHA` がすべて入力されており、`APPROVED_SHA` が `^[0-9a-f]{40}$` に一致すること。
+   - `gh run view` で読んだ dry-run の run について、`workflowDatabaseId` が `release.yml` の workflow ID（`gh api` で取得。表示名の `workflowName` ではなく ID で照合する）と一致し、`event` が `workflow_dispatch`、`headBranch` が `main`、`headSha` が `APPROVED_SHA` と一致し、`conclusion` が `success` であること。
+   - その run に、名前が `package: cargo package --no-verify (<CRATE>)` で成功した package ジョブと、名前が `build: 照合済みパッケージの検証ビルド (<CRATE>)` で成功した build ジョブと、名前が `verify: guards + cargo publish --dry-run (<CRATE>)` で成功した verify ジョブが、それぞれちょうど 1 件あること（dry-run-only の run でも、package・build・verify は走り、publish だけがスキップされる）。同じ SHA で別クレートを検証した run や、失敗した run、別ブランチ・別ワークフローの run では進まない。
+   - 作業ツリーの `HEAD` が `APPROVED_SHA` と一致し、`git status --porcelain --ignored` が空であること。
+   - 作業ツリーの親ディレクトリを `/` までたどって、`.cargo/config` または `.cargo/config.toml` が見つからないこと（`CARGO_HOME`、未設定なら `$HOME/.cargo` は除外。所有者が別に確認する）。Cargo は作業ディレクトリから親をたどって設定を読むため、一時ディレクトリは `/tmp` ではなく所有者のホーム配下（`$HOME/.fandhe-release.XXXXXX`）に作る。作業ツリー自身の `.cargo/config.toml` は承認 SHA の内容（契約テストで固定済み）なので対象外である。
+   - checkout した SHA の `cargo metadata --no-deps --locked --format-version 1` から読んだ対象クレートの `version` が、公開する `VERSION` と一致すること。verify ジョブは入力の版と `Cargo.toml` の一致を検査するので、クレートと SHA が一致する run であれば版も一致する。ここでは、所有者が渡す `VERSION` の取り違えを止める。
 
-```bash
-# 手順 2 の dry-run run の ID（$DRY_RUN_ID）から、確認したコミットの SHA を得る
-REVIEWED_SHA=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend --json headSha --jq .headSha)
-gh workflow run release.yml -R Fandhe-AI/fandhe-frontend --ref main \
-  -f crate="$CRATE" -f version="$VERSION" -f mode=publish -f expected_sha="$REVIEWED_SHA"
-```
+   - CI の検証対象とローカルの `.crate` が一致すること。dry-run の run の package ジョブのログ（ジョブ ID を絞った `gh run view -R Fandhe-AI/fandhe-frontend --job "$PKG_JOB_ID" --log`。ジョブ名・行の形でも絞る）から `release-crate-sha256=` の値をちょうど 1 件、64 桁の小文字 16 進として読み、作業ツリーで `CARGO_TARGET_DIR="$TMP/target" cargo package -p "$CRATE" --locked --no-verify` を実行してできた `$TMP/target/package/$CRATE-$VERSION.crate` の sha256 と照合する。照合はトークンの入力の前に行い、不一致なら止まる。`CARGO_TARGET_DIR` を作業ツリーの外にするので、`git status --ignored` の再確認に影響せず、その再確認は照合の後にも行う。公開も同じ `CARGO_TARGET_DIR` で行う。所有者の stable が CI と違えばダイジェストが変わって止まる（fail-closed）。その場合は `rustup update stable` などで CI と同じ版にそろえてから、やり直す。
 
-`--ref` には SHA を指定できない（ブランチまたはタグ名）。そのため `expected_sha` は、ブランチ先端が確認したコミットと一致している場合にのみ通る。`expected_sha` は実行者本人の改ざんを防ぐ境界ではなく、確認から公開までの間にブランチが進んだ誤操作を防ぐ検証である。
+   公開の直前に `main` の先端を取り直して使ってはならない。未確認のコミットを公開することになるためである。所有者自身の `~/.cargo/config.toml`（CARGO_HOME）はこの作業ツリーの外にあり、機械的には確認できない。所有者の責任で、公開に影響する設定がないことを確認する。`[registry] credential-provider` と `[registry] global-credential-providers` も確認対象である。`cargo:token` を含まない設定では、手順 4 で `CARGO_REGISTRY_TOKEN` に渡した短期トークンではなく、キーチェーンなどに保存された別のトークンで公開され得るためである。手順 4 のブロックは、設定ファイルより優先される環境変数で `http.ssl-verify` を `true` に、`[registry] credential-provider`・`[registry] global-credential-providers`・crates.io 専用の `[registries.crates-io] credential-provider` を `cargo:token` に固定するため、この 4 つは設定ファイルにあっても上書きされる（codex round 21・22）。`http.proxy`・`http.cainfo`・`http.ssl-version`・`http.check-revoke` などは上書きしないので、設定ファイルにあれば確認する。所有者のシェル環境変数のうち、手順 4 のブロックが消すもの（`RUSTC_WRAPPER` などの wrapper・`RUSTUP_TOOLCHAIN`・`CARGO_HTTP_*`・`CARGO_REGISTRY_*`・`CARGO_REGISTRIES_*`・`CARGO_SOURCE_*`・CA とプロキシの指定）以外の `CARGO_*`・`RUSTUP_*` も確認対象である。`--no-verify` を付けても、cargo は `rustc -vV` の取得で wrapper を起動し得るためである。
+
+   公開には所有者本人の crates.io API トークンを使う。これは 2 回目以降に使う Trusted Publishing の短期トークン（`publish-update` 相当）とは別物である。
+   - スコープは `publish-new` とする。`publish-new` は新規クレートを作る権限で、新しい名前は事前に指定できないため、対象クレートへの限定は効かない。そのため次の 2 点を必須とする。
+   - 有効期限は 1 時間以内にする。
+   - 公開直後に、crates.io の API Tokens 画面でトークンを revoke する。
+   - トークンを扱う間はシェルのトレース（`set -x`）を無効にする。親シェルで有効だとトークンがトレースへ出るため、コマンド内で `read` の直前に `set +x` を置く。
+   - トークンは 1 回の `cargo publish` にだけ渡す。`export` せず（サブシェルを抜ければ変数は消える）、`read` の前に `set +a` と `unset T` で親シェルの allexport や既存の export 属性を引き継がないようにし（codex round 15）、ファイル・シェル履歴・画面・ログへ残さない（`read -s` で入力を表示しない）。
+   - このローカル公開には `--no-verify` を付ける（`release.yml` の `publish` ジョブも `--no-verify` で、検証ビルドは `build` ジョブが、dry-run は `verify` ジョブが行い、ダイジェストは `package` ジョブが確定する）。ローカル公開の検証ビルドは、手順 2 の CI の dry-run が同じ SHA・同じクレートで済ませている。省かないと、検証ビルドの間に依存クレートの `build.rs` や proc-macro が所有者のトークンを読めるためである。
+   - 承認 SHA の作業ツリーで、最初の `cargo` より前に CI と同じ設定ガード `tools/ci/release-config-guard.sh` を実行する。`git status` が空でも、ローカルの Git 属性やフィルターで `.cargo/config.toml`・`rust-toolchain.toml` のバイト列が変わり得るためである（codex round 17）。同じ経路でガード自身が変わらないよう、実行の前にガード本体と 2 つの設定ファイルの作業ツリー上のバイト列を `git hash-object --no-filters` で承認 SHA の blob と照合する。
+   - `cargo publish` は CI と同じく `timeout --kill-after=30s 600s` で上限を設け（ローカルでは Ctrl-C が `cargo publish` へ届くよう `--foreground` も付ける）、時間切れの終了コードでも事後照合へ進む。`timeout`（GNU coreutils。macOS の既定には無い）と `sha256sum` の有無は、トークンの入力より前に確かめる（codex round 17）。
+   - 照合の根拠にする run は、手順 2 の `dry-run-only` の run に限る。`package`・`build`・`verify` は `mode: publish` の run でも成功するため、`publish` ジョブがちょうど 1 件あり、`skipped` であることも確かめる（codex round 17）。
+   - 送信先は `cargo publish --registry crates-io` で明示する。所有者の `CARGO_REGISTRY_DEFAULT` や Cargo 設定の既定レジストリ（`[registry] default`）に左右されず、`[source.crates-io] replace-with` による置換も使わずに crates.io へ送り、公開後の事後照合が見る crates.io の index と送信先を一致させるためである。
+   - 版の形式は `release.yml` と同じく prerelease（`-alpha.1` 等）と build（`+meta` 等）の部を許す。ただし build の部を付けた版は、index の `vers` が build の部を残すかどうかを確認していない。残さない場合は事後照合で版が見つからず「unconfirmed」で止まる（安全側の失敗）。その場合は §10.2「この手順の限界」の手順で index を確認する。
+
+   ```bash
+   # 全体を 1 つのサブシェルにまとめる。途中のどのコマンドが失敗しても
+   # （set -e）、トークンの入力と公開には進まない。トークンは export せず、
+   # サブシェルを抜ければ変数も消える。
+   # bash 前提（[[ =~ ]] を使う）。一時ディレクトリはサブシェルの前に作り、
+   # 親シェルの変数 TMP に保持する（公開後の片付けで使う。トークンとは無関係）。
+   # 一時ディレクトリは所有者のホーム配下に作る。/tmp 配下だと、Cargo が作業
+   # ディレクトリから親をたどって読む /tmp/.cargo/config.toml が公開に作用し得る。
+   TMP="$(mktemp -d "$HOME/.fandhe-release.XXXXXX")"
+   (
+     set -euo pipefail
+     set +x   # トークンを扱う前にトレースを無効にする（親シェルの set -x を引き継がない）
+     # 所有者の環境に残る、cargo の実行ファイルや送信経路を変える環境変数を消す
+     # （ラッパーや差し替えた rustc・プロキシ・CA・source 置換へトークンや公開物が渡らないように）。
+     # CARGO_HTTP_*（SSL_VERIFY による証明書検証の無効化・CHECK_REVOKE・DEBUG 等）、
+     # CARGO_REGISTRY_* と CARGO_REGISTRIES_*（既定レジストリ・index・credential provider・トークン）、
+     # CARGO_SOURCE_* はすべて消す。libcurl と curl が読む CA・プロキシの指定も消す（codex round 21）。
+     unset RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTUP_TOOLCHAIN \
+       CARGO_BUILD_RUSTC CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
+       SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE \
+       HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
+     for v in $(compgen -e); do
+       case "$v" in
+         CARGO_SOURCE_* | CARGO_HTTP_* | CARGO_REGISTRY_* | CARGO_REGISTRIES_*) unset "$v" ;;
+       esac
+     done
+     # 環境変数は設定ファイルより優先される。所有者の ~/.cargo/config.toml に
+     # http.ssl-verify = false や credential provider の指定があっても、以降のすべての
+     # cargo で証明書を検証し、トークンは下で渡す CARGO_REGISTRY_TOKEN だけを使う
+     # （cargo:token。キーチェーン等の別のトークンや外部の provider へ渡さない）。
+     export CARGO_HTTP_SSL_VERIFY=true
+     export CARGO_REGISTRY_CREDENTIAL_PROVIDER=cargo:token
+     export CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS=cargo:token
+     # crates.io 専用の [registries.crates-io] credential-provider も上書きする（codex round 22）。
+     export CARGO_REGISTRIES_CRATES_IO_CREDENTIAL_PROVIDER=cargo:token
+     # TMP が空・未設定、またはディレクトリでなければここで止まる（mktemp の失敗対策）。
+     : "${TMP:?}"
+     test -d "$TMP"
+     # 入力: CRATE（公開するクレート名）、VERSION（公開する版）、
+     #       DRY_RUN_ID（手順 2 の dry-run の run ID）、
+     #       APPROVED_SHA（手順 1 で main にマージした、レビュー済みのコミット）
+     : "${CRATE:?}" "${VERSION:?}" "${DRY_RUN_ID:?}" "${APPROVED_SHA:?}"
+     # if なしで書くと、不一致のとき set -e で止まる。
+     [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]
+     # クレート名と版の形式も確かめる（ジョブ名・ファイル名・awk の変数に使うため）。
+     # 版の形式は release.yml の「guard: 入力バージョン形式の検証」と同じ正規表現で、
+     # prerelease（-alpha.1 等）と build（+meta 等）の部を許す。checkout した版との
+     # 完全一致は下の cargo metadata で確かめる。文字クラスの範囲がロケールに左右され
+     # ないよう、release.yml と同じく LC_ALL=C にしてから判定する（サブシェルの中だけ）。
+     export LC_ALL=C
+     [[ "$CRATE" =~ ^[a-z0-9-]+$ ]]
+     VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+     [[ "$VERSION" =~ $VERSION_RE ]]
+     # 公開後の事後照合に使う curl と jq が無ければ、トークンの入力より前にここで止まる
+     # （公開は取り消せないため、照合できない環境では公開を始めない）。
+     command -v curl >/dev/null
+     command -v jq >/dev/null
+     # 公開コマンドに実行時間の上限を設ける timeout（GNU coreutils）と、設定ガードと .crate の
+     # 照合が使う sha256sum も、トークンの入力より前に確かめる（codex round 17）。macOS の既定に
+     # timeout は無いので、GNU coreutils を入れて timeout の名前で PATH に置く。
+     command -v timeout >/dev/null
+     command -v sha256sum >/dev/null
+     # PATH 上の timeout はトークンを環境に持つので、実体のパスを表示して所有者が確かめる。
+     command -v timeout
+     # dry-run の run を、ワークフロー（ID で照合）・イベント・ブランチ・SHA・
+     # 結論・対象クレートの package ジョブと build ジョブと verify ジョブまで全部照合する。
+     # package・build・verify は mode=publish の run でも成功するので、publish ジョブが
+     # ちょうど 1 件あって skipped であること（手順 2 の dry-run-only の run であること）も
+     # 確かめる（codex round 17）。skipped のジョブ名は式が展開されず `(${{ inputs.crate }})`
+     # のまま残る（2026-11-26 に既存の dry-run の run で確認）ため、名前は前方一致で見る。
+     WF_ID=$(gh api repos/Fandhe-AI/fandhe-frontend/actions/workflows/release.yml --jq .id)
+     RUN_JSON=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend \
+       --json workflowDatabaseId,event,headBranch,headSha,conclusion,jobs)
+     printf '%s' "$RUN_JSON" | jq -e \
+       --argjson wf "$WF_ID" --arg sha "$APPROVED_SHA" --arg crate "$CRATE" '
+       .workflowDatabaseId == $wf and
+       .event == "workflow_dispatch" and
+       .headBranch == "main" and
+       .headSha == $sha and
+       .conclusion == "success" and
+       ([.jobs[] | select(.name == ("package: cargo package --no-verify (" + $crate + ")")
+                          and .conclusion == "success")] | length) == 1 and
+       ([.jobs[] | select(.name == ("build: 照合済みパッケージの検証ビルド (" + $crate + ")")
+                          and .conclusion == "success")] | length) == 1 and
+       ([.jobs[] | select(.name == ("verify: guards + cargo publish --dry-run (" + $crate + ")")
+                          and .conclusion == "success")] | length) == 1 and
+       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))] | length) == 1 and
+       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))
+                 | select(.conclusion == "skipped")] | length) == 1' >/dev/null
+     # 承認 SHA 専用の新しい作業ツリーを使う（既存の作業ツリーの無視対象ファイルを避ける）。
+     # checkout するのは run から読んだ値ではなく APPROVED_SHA（上で run と一致を確認済み）。
+     git fetch https://github.com/Fandhe-AI/fandhe-frontend.git "$APPROVED_SHA"
+     WT="$TMP/wt"
+     git worktree add --detach "$WT" "$APPROVED_SHA"
+     cd "$WT"
+     # Cargo は物理パスで親をたどるので、親階層の検査も物理パスで行う。
+     WT="$(pwd -P)"
+     test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+     # 状態は変数へ代入して取得する（git status 自体の失敗を set -e で検出する）。
+     st="$(git status --porcelain --ignored)"
+     test -z "$st"
+     # 作業ツリーの親を / までたどり、Cargo 設定（.cargo/config・.cargo/config.toml）が
+     # あれば止める。CARGO_HOME（未設定なら $HOME/.cargo）は所有者が別に確認する対象なので
+     # 除外する。作業ツリー自身の .cargo/config.toml は承認 SHA の内容なので対象外。
+     ch="${CARGO_HOME:-$HOME/.cargo}"
+     # 末尾の / やシンボリックリンクを含む $HOME でも除外が効くよう、物理パスへ正規化する。
+     if [ -d "$ch" ]; then ch="$(CDPATH= cd -- "$ch" && pwd -P)"; fi
+     d="$WT"
+     while [ "$d" != "/" ]; do
+       d="$(dirname "$d")"
+       # 比較する側も物理パスにそろえる（$HOME/.cargo 自体がシンボリックリンクの場合）。
+       dc="$d/.cargo"
+       if [ -d "$dc" ]; then dc="$(CDPATH= cd -- "$dc" && pwd -P)"; fi
+       if [ "$dc" != "$ch" ] && { [ -e "$d/.cargo/config" ] || [ -e "$d/.cargo/config.toml" ]; }; then
+         echo "Cargo config found in parent: $d/.cargo" >&2
+         exit 1
+       fi
+     done
+     # CI と同じ設定ガードを、最初の cargo（cargo metadata）より前に実行する（codex round 17）。
+     # git status が空でも、ローカルの Git 属性やフィルターで checkout したバイト列が
+     # 変わり得る。Cargo と rustup が読む .cargo/config.toml・rust-toolchain.toml の sha256 を
+     # 固定値と照合し、レガシー設定や crates/ 配下の設定が無いことを確かめる。
+     # スクリプトは承認 SHA の作業ツリーのもの（main にマージ済みでレビュー済み）。
+     # 同じ経路でガード自身が書き換えられていないよう、実行の前に、ガード本体と 2 つの
+     # 設定ファイルの作業ツリー上のバイト列（フィルターを通さない）が承認 SHA の blob と
+     # 一致することを確かめる。
+     for f in tools/ci/release-config-guard.sh .cargo/config.toml rust-toolchain.toml; do
+       test "$(git hash-object --no-filters -- "$f")" = "$(git rev-parse "$APPROVED_SHA:$f")"
+     done
+     bash tools/ci/release-config-guard.sh
+     # checkout した SHA の対象クレートの版が、公開する VERSION と一致すること。
+     ACTUAL=$(cargo metadata --no-deps --locked --format-version 1 |
+       jq -er --arg crate "$CRATE" '.packages[] | select(.name == $crate) | .version')
+     test "$ACTUAL" = "$VERSION"
+     # cargo metadata が作業ツリーへ何も書いていないことを再確認する。
+     st="$(git status --porcelain --ignored)"
+     test -z "$st"
+     # CI の検証対象とローカルの .crate を、トークンの入力の前に照合する。
+     # dry-run の run の package ジョブのログだけから、ダイジェストを読む（run 全体のログは
+     # 読まない。ビルドコードが動く verify ジョブのログの行を拾わないため）。
+     # 上の jq で、成功した package ジョブがちょうど 1 件あることは確認済み。
+     PKG_JOB_NAME="package: cargo package --no-verify ($CRATE)"
+     PKG_JOB_ID=$(printf '%s' "$RUN_JSON" | jq -er --arg n "$PKG_JOB_NAME" \
+       '[.jobs[] | select(.name == $n and .conclusion == "success")]
+        | if length == 1 then .[0].databaseId else error("expected exactly one package job") end')
+     LOG="$(gh run view -R Fandhe-AI/fandhe-frontend --job "$PKG_JOB_ID" --log)"
+     # --log の行は「ジョブ名<TAB>UNKNOWN STEP<TAB>時刻 本文」の形で、ステップ名は入らない
+     # （2026-11-26 に既存の run で確認）。そのためステップ名では絞れず、ジョブ名（$1）と
+     # 行の形（時刻の直後が release-crate-sha256=）で絞る。ステップのデバッグログを有効に
+     # すると出る echo のトレース行（`+ echo ...`）は時刻の直後が `+` なので除外される。
+     # 正規表現に回数指定（{64}）は使わない（macOS の awk でも動かすため）。64 桁の
+     # 検査は下の bash の =~ で行う。
+     CI_SHA="$(printf '%s\n' "$LOG" | tr -d '\r' |
+       awk -F '\t' -v job="$PKG_JOB_NAME" '$1 == job && $3 ~ /^[0-9TZ:.-]+ release-crate-sha256=[0-9a-f]+$/ { sub(/^.* release-crate-sha256=/, "", $3); print $3 }' |
+       sort -u)"
+     # 同じ値は 1 件に畳む（同じ値が複数行に出ても 1 件になる）。
+     # 異なる値が 1 件だけであること、64 桁の小文字 16 進であること（0 件・複数の値は止まる）。
+     test "$(printf '%s\n' "$CI_SHA" | grep -c .)" = 1
+     [[ "$CI_SHA" =~ ^[0-9a-f]{64}$ ]]
+     # 作業ツリーの外（$TMP/target）へ出力し、git status --ignored に影響させない。
+     # 公開も同じ CARGO_TARGET_DIR で行う（export はサブシェルの中だけ）。
+     CARGO_TARGET_DIR="$TMP/target"
+     export CARGO_TARGET_DIR
+     cargo package -p "$CRATE" --locked --no-verify
+     CRATE_FILE="$CARGO_TARGET_DIR/package/$CRATE-$VERSION.crate"
+     test -f "$CRATE_FILE"
+     # sha256sum は上で存在を確かめ済み（設定ガードも使うため必須）。
+     LOCAL_SHA="$(sha256sum -- "$CRATE_FILE" | cut -d' ' -f1)"
+     # 不一致なら止まる（所有者の stable が CI と違う場合もここで止まる）。
+     test "$LOCAL_SHA" = "$CI_SHA"
+     # cargo package が作業ツリーへ何も書いていないことを、照合の後にも再確認する。
+     st="$(git status --porcelain --ignored)"
+     test -z "$st"
+     # ここまで全部成功した場合だけ、トークンを非表示で受けて公開する。
+     set +x   # read の直前にもう一度、トレースを無効にする
+     # 親シェルの set -a（allexport）や、既に export された T を引き継ぐと、読み取った
+     # トークンが T のまま子プロセスの環境へ入る。読み取りの前に allexport を切り、
+     # T を unset して export 属性ごと消す（unset できない場合は set -e で止まる）。
+     set +a
+     unset T
+     # 親シェルに別の crates.io トークンの環境変数があると、cargo が入力したトークンの
+     # 代わりにそれを使い得る。公開に使うのは下で渡す 1 つだけにする。
+     unset CARGO_REGISTRY_TOKEN CARGO_REGISTRIES_CRATES_IO_TOKEN
+     IFS= read -rs T
+     test -n "$T"   # 空入力で所有者の credentials.toml 等へフォールバックさせない
+     # アップロードが受理された後でも、応答の受信中などの通信エラーで cargo publish が
+     # 非ゼロで終わり得る。そのため終了コードは if の形で保持し（set -e で止めない）、
+     # 成否にかかわらず下の事後照合まで進む。受理の後に cargo publish が止まり続けても
+     # 事後照合へ進めるよう、CI と同じく 600 秒で打ち切り、止まらなければ 30 秒後に KILL
+     # する（codex round 17）。時間切れの終了コード（124・137）も同じく保持して照合へ進む。
+     # CI と違い --foreground を付ける。付けないと timeout が別のプロセスグループへ移り、
+     # 所有者の Ctrl-C が cargo publish へ届かず、トークンを持ったまま背景で動き続ける。
+     if CARGO_REGISTRY_TOKEN="$T" timeout --foreground --kill-after=30s 600s cargo publish --registry crates-io -p "$CRATE" --locked --no-verify; then
+       PUBLISH_RC=0
+     else
+       PUBLISH_RC=$?
+     fi
+     # 公開を試したらトークンの変数を消す（以降の事後照合では使わない）。
+     unset T
+     # 公開後の事後照合。cargo publish は作成済みの .crate を受け取れないため、
+     # 送ったバイト列は公開前に照合できない。sparse index の cksum（アップロード
+     # された .crate の sha256）を CI_SHA と照合する（検知であり、公開は取り消せない）。
+     # トークンの変数 T には触れない。
+     LEN=${#CRATE}
+     if [ "$LEN" -le 2 ]; then
+       IDX="$LEN/$CRATE"
+     elif [ "$LEN" -eq 3 ]; then
+       IDX="3/${CRATE:0:1}/$CRATE"
+     else
+       IDX="${CRATE:0:2}/${CRATE:2:2}/$CRATE"
+     fi
+     # 版の行が index に現れるまで、20 秒間隔で最大 30 回待つ。ループ内の curl が
+     # 失敗しても set -e で止まらないよう、if の条件にする。
+     PUB_SHA=""
+     N=1
+     while [ "$N" -le 30 ]; do
+       if BODY="$(curl -q --proto '=https' --fail --silent --show-error --connect-timeout 10 --max-time 30 "https://index.crates.io/$IDX")"; then
+         # 応答が不完全で jq が解析に失敗しても止まらず、次の取得へ進む（if の条件にする）。
+         # jq の側で版のレコードを数える（コマンド置換は末尾の改行を落とすため、複数件の
+         # 出力を bash で数えると見落とし得る。codex round 16）。0 件は空、ちょうど 1 件で
+         # cksum が 64 桁の小文字 16 進ならその値、それ以外は invalid を返し、下の検査で止まる。
+         if PUB_SHA="$(printf '%s\n' "$BODY" | jq -rs --arg v "$VERSION" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end')"; then
+           if [ -n "$PUB_SHA" ]; then
+             break
+           fi
+         else
+           PUB_SHA=""
+         fi
+       fi
+       if [ "$N" -lt 30 ]; then
+         sleep 20
+       fi
+       N=$((N + 1))
+     done
+     # 時間切れで版が見つからなければ、公開結果は未確認として止まる。
+     if [ -z "$PUB_SHA" ]; then
+       echo "publish result is unconfirmed: the version was not found in the index (cargo publish exit status: $PUBLISH_RC)" >&2
+       exit 1
+     fi
+     # cksum がちょうど 1 件で、64 桁の小文字 16 進であること。
+     test "$(printf '%s\n' "$PUB_SHA" | grep -c .)" = 1
+     [[ "$PUB_SHA" =~ ^[0-9a-f]{64}$ ]]
+     # 照合の値は秘密ではないので表示してよい（形式を確かめてから表示する）。不一致では
+     # 下の test で止まる（公開は済んでいる。所有者が cksum を比べて yank を判断する）。
+     echo "expected-crate-sha256=$CI_SHA"
+     echo "published-index-cksum=$PUB_SHA"
+     test "$PUB_SHA" = "$CI_SHA"
+     # 照合は一致したが cargo publish が失敗を返した場合も、0 以外で終える。
+     if [ "$PUBLISH_RC" -ne 0 ]; then
+       echo "cargo publish failed (exit status: $PUBLISH_RC), but the index lists the version with the verified cksum" >&2
+       exit 1
+     fi
+   )
+   # サブシェルの終了コードを、後片付けの前に保持する。
+   rc=$?
+   # 公開後（失敗した場合も）は作業ツリーを片付ける。TMP は親シェルの変数なので
+   # サブシェルの後でも使える。$TMP 直下の固定名 target を消し、作業ツリーの
+   # 削除が成功したときだけ、空になった親ディレクトリを rmdir で消す。
+   # 片付けの失敗は公開の終了コードとは別に表示する（rc は上書きしない。codex round 22）。
+   # target の削除と作業ツリーの削除は、互いの成否にかかわらず両方試す。
+   cleanup_ok=1
+   rm -rf "${TMP:?}/target" || cleanup_ok=0
+   if git worktree remove --force "${TMP:?}/wt"; then
+     rmdir "${TMP:?}" || cleanup_ok=0
+   else
+     cleanup_ok=0
+   fi
+   if [ "$cleanup_ok" = 1 ]; then
+     echo "cleanup: ok"
+   else
+     echo "cleanup FAILED: remove $TMP manually (rm -rf \"$TMP\"; git worktree prune)" >&2
+   fi
+   # 公開（または照合）の結果を表示し、呼び出し元へ返す。対話シェルを exit で閉じない。
+   echo "publish exit status: $rc"
+   ( exit "$rc" )
+   ```
+
+   サブシェルの終了コードは `( ... ); rc=$?` で受ける。`( ... ) || rc=$?` と書くと、`||` の左辺では `set -e` が無効になり、サブシェル内の照合の失敗で止まらずトークンの入力まで進んでしまうため使わない。この形は、親シェルで `set -e` を有効にしていないことが前提である（対話シェルの既定は無効）。版の照合や `cargo publish` が失敗しても、後片付けの成功で終了コードが 0 に上書きされず、`publish exit status` が 0 以外になる。`publish exit status: 0` を確認してから手順 5 へ進む。片付けの成否は `publish exit status` とは別の行に出る。`cleanup FAILED` が出た場合は、公開の結果とは関係なく、表示されたパスの作業ツリーを `rm -rf` で消し、`git worktree prune` で Git の登録を消す（`git worktree list` に残っていないことを確かめる）。
+
+   `cargo publish` の後の事後照合は、同じサブシェルの中で行う。sparse index にその版の `cksum` が現れるまで 20 秒間隔で最大 30 回待ち、`CI_SHA` と一致することを確かめる。不一致や時間切れなら止まり、`publish exit status` が 0 以外になる（後片付けは従来どおり行われる）。不一致の場合、公開はすでに済んでいて取り消せない。所有者は表示された `expected-crate-sha256=` と `published-index-cksum=` を比べ、不一致なら yank を判断する（確認方法は §10.2「この手順の限界」）。再試行ループ内の `curl` の失敗で止まらないよう `if BODY="$(curl ...)"; then` の形にし、最後の照合は単独の `test` で行う。
+
+   `cargo publish` は、アップロードが受理された後でも、応答の受信中などの通信エラーで 0 以外を返すことがある。そのため終了コードは `if ...; then PUBLISH_RC=0; else PUBLISH_RC=$?; fi` で保持し、成否にかかわらず事後照合まで進む。結果は次の 3 通りになる。
+
+   - 照合が一致し、`PUBLISH_RC` が 0: 成功。
+   - 照合は一致したが、`PUBLISH_RC` が 0 以外: `cargo publish failed ... but the index lists the version with the verified cksum` を表示して止まる。照合済みの内容で公開されているので、`publish exit status` は 0 以外でも、この表示を確かめたうえで手順 5 以降へ進んでよい（この場合に限る）。
+   - 時間切れで版が見つからない: `publish result is unconfirmed` を表示して止まる。公開されたかどうかは未確認なので、§10.2「この手順の限界」の手順で index を確認する。同じ版の `cargo publish` を再実行してはならない（公開済みなら失敗するだけで、照合もできない）。
+
+   `curl` と `jq` の有無は、トークンを入力する前（入力の形式検査の直後）に確かめる。
+
+   `TMP="$(mktemp -d "$HOME/.fandhe-release.XXXXXX")"` が失敗して `TMP` が空のときは、サブシェル先頭の `: "${TMP:?}"` で止まり、以降は実行されない（片付けの `${TMP:?}` も同様に止まる）。親の対話シェルは落とさない書き方にしてあるので、`TMP` が空のままであることを確認してから手順 4 をやり直す。
+
+   片付けの `rm -rf` は `${TMP:?}/target` の固定名だけを対象にする（`CARGO_TARGET_DIR` の置き場で、`$TMP` が空なら `:?` で止まる）。それ以外は `rm -rf` を使わない。`target` と `git worktree remove` が済んだ後の `TMP` は空なので、`rmdir` は空のディレクトリしか消せず、誤って他のデータを消すことがない。サブシェルが作業ツリーの作成前に失敗した場合は `git worktree remove` が失敗して `rmdir` に進まない。そのときは `TMP` が空であることを確認してから `rmdir "$TMP"` を実行する。
 5. `https://index.crates.io/<index-path>` で反映を確認する。
-6. 以後 `version-bump-guard` が実効化するため、次回以降の実体変更 PR は
+6. **Trusted Publisher を登録する。** 所有者が crates.io の対象クレートの Settings → Trusted Publishing で、次の 4 値を登録する（#3942）。
+   - owner `Fandhe-AI`
+   - repo `fandhe-frontend`
+   - workflow `release.yml`
+   - environment `crates-io-release`
+
+   登録が済むまで、そのクレートは `release.yml` の `mode=publish` で公開できない。
+7. 以後 `version-bump-guard` が実効化するため、次回以降の実体変更 PR は
    `.claude/rules/coding-rust.md` の通常運用（+1 バンプ、必要なら
-   `cargo run -p xtask -- check-dep-versions --fix`）へ移行する。
-7. `CLAUDE.md` の公開状況を後続 PR で更新する。
+   `cargo run -p xtask -- check-dep-versions --fix`）へ移行する。公開は `release.yml` の `mode=publish`（`expected_sha` 必須）で行う。
+8. `CLAUDE.md` の公開状況を後続 PR で更新する。
+
+**以下の実施状況は #3943 より前の旧手順（`release.yml` の `mode=publish` による初回公開）の記録です。** 現行の手順は上記です。
 
 **`fandhe-animation` の実施状況（#2372 時点）**: A は本 PR で完了。B は確認済み
 （追加のジョブ・テスト変更は不要と確認した）。C は未実施（実公開は本 PR のスコープ外）。

@@ -170,6 +170,27 @@ fn check_release_job_isolates_cargo_target_dir(
     }
 }
 
+/// package ジョブ（イシュー #3943。`cargo package --no-verify` でダイジェストを確定する）も
+/// cargo を実行するため、verify / publish と同じく専用 `CARGO_TARGET_DIR` を持つ。
+#[test]
+fn release_workflow_package_job_isolates_cargo_target_dir() {
+    let contents = read_release_workflow();
+    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "package") {
+        panic!("{msg}");
+    }
+}
+
+/// build ジョブ（codex round 8 の P1。照合済みの .crate を展開して検証ビルドする）も cargo を実行し、
+/// packaged コピー（registry 版の依存に解決される）をビルドするため、verify / publish と同じく専用
+/// `CARGO_TARGET_DIR` を持つ。
+#[test]
+fn release_workflow_build_job_isolates_cargo_target_dir() {
+    let contents = read_release_workflow();
+    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "build") {
+        panic!("{msg}");
+    }
+}
+
 #[test]
 fn release_workflow_verify_job_isolates_cargo_target_dir() {
     let contents = read_release_workflow();
@@ -930,7 +951,7 @@ fn check_ci_jobs_caching_target_have_guard(contents: &str) -> Result<(), String>
 /// `actions/cache` でキャッシュしない」契約を検証する（`~/.cargo/registry`
 /// 等の非 target キャッシュは許容）。
 ///
-/// release.yml の検証ビルド（`verify`/`publish`）は専用 `CARGO_TARGET_DIR`
+/// release.yml の検証ビルド（`build`/`verify`/`publish`）は専用 `CARGO_TARGET_DIR`
 /// （`RUNNER_TEMP` 配下）で隔離される設計（イシュー #1192 根本対策）であり、
 /// ワークスペース `target` のキャッシュ復元は隔離の意図と矛盾し、かつ
 /// 汚染 rlib の供給源になり得る（`docs/ci/hosted-runner-migration.md` §3.3）。
