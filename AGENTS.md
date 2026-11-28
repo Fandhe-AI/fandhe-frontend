@@ -116,6 +116,24 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   フィクスチャ用 `CARGO_TARGET_DIR`・生成物は `RUNNER_TEMP` 配下へ配置。
   `cargo package`/`cargo publish` の検証ビルドは専用 `CARGO_TARGET_DIR` で隔離。
   ワークフローのステップ名に「: 」を含める場合はクォート必須: **P1**
+- **PR で検査を省く例外（2026-11-28・オーナー判断、組織の CI 方針
+  Fandhe-AI/actions#227）**: 検査は PR では変更に関係する範囲だけ、`main` への
+  push では全体を実行する。PR で省いてよいのは次の実装だけで、これより広く省く
+  差分は **P1**（`pull_request` 以外の run で省く・判定できないときに全体実行へ
+  倒さない変更は fail-closed の fail-open 化として **P0**）。(1) `ci.yml` の重い
+  ジョブの step を、`Fandhe-AI/actions/changed-paths`（skip-globs は `.agents/**`・
+  `.claude/**`・`skills-lock.json`・`CLAUDE.md`・`AGENTS.md`、always-run-globs は
+  `.claude/hooks/**`・`.claude/settings*.json`）で省く。XSS 回帰（REQ-1）・REQ-2 の
+  回帰テストとその前提の step は省かない。`skills-lock.json` はエージェントスキルの
+  lock で、ビルド・テストの依存の lock ではなく、CI は `.agents/`・`.claude/` の
+  vendored スキルを検査していない（`git grep` で確認済み）。(2) `image-size.yml`・
+  `musl-smoke.yml` の実処理（Docker ビルド以降）を、変更が `Dockerfile`・
+  `Cargo.toml`・`Cargo.lock`・`.dockerignore`・`.cargo/*`・`rust-toolchain.toml`・
+  `crates/*`・`static/*`・`scripts/*`・`.github/*` のどれにも当たらない PR で省く
+  （ジョブは「Detect relevant changes」で判定し success で終える。名前は変えない）。
+  CI 定義・検証スクリプト・ロックファイル・ツールチェーンの変更では省かない。
+  サイズ判定・fail-closed・チェックサム・SHA 固定の検査は弱めない。`main` の
+  失敗は revert を含めて直ちに是正する
 - **環境エラーとコード起因 FAIL の区別**: crates.io 到達不可等の環境エラーを
   テストの弱体化で「対処」する変更（`environment error: ` プレフィックスによる
   fail-closed 判定の削除を含む）: **P1**

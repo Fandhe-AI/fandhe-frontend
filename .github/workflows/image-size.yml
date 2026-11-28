@@ -98,8 +98,11 @@ jobs:
 
       - name: Detect relevant changes
         # このジョブの実処理（Docker ビルド・サイズ計測）が必要な変更
-        # （Dockerfile・依存構成・workspace members・静的アセット・本
-        # ワークフロー自身）が含まれる PR かどうかを判定する。push・
+        # （Dockerfile・依存構成・workspace members・静的アセット・
+        # .cargo 設定・ツールチェーン定義・検証スクリプト・CI 定義〔.github〕）が
+        # 含まれる PR かどうかを判定する（組織の CI 方針 Fandhe-AI/actions#227 の
+        # 条件 3: CI 定義・検証スクリプト・ツールチェーンの変更では省かない。
+        # .cargo は Dockerfile が COPY する）。push・
         # workflow_dispatch では常に relevant=true（フィルタなしで実行）。
         # 判定失敗時（git diff 自体が失敗する等）は fail-closed で
         # relevant=true にし、実処理を走らせる（対象パス判定の不具合で
@@ -126,7 +129,7 @@ jobs:
           while IFS= read -r path; do
             [ -z "${path}" ] && continue
             case "${path}" in
-              Dockerfile|Cargo.toml|Cargo.lock|.dockerignore|crates/*|static/*|.github/workflows/image-size.yml)
+              Dockerfile|Cargo.toml|Cargo.lock|.dockerignore|.cargo/*|rust-toolchain.toml|crates/*|static/*|scripts/*|.github/*)
                 relevant=true
                 ;;
             esac
