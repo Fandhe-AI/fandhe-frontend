@@ -73,7 +73,10 @@ jobs:
     # `fw gate` の `test` チェックが全宣言クレートを `cargo test` する）と完全に重複
     # していたため削除した。テストの削除・弱体化ではなく重複排除であり、本ジョブは
     # unsafe 境界の回帰テスト（unsafe_boundary）と `cargo check --workspace`
-    # （forbid 属性の三重防御）のみを担う軽量ジョブへ縮小した。
+    # （forbid 属性の三重防御）のみを担う軽量ジョブへ縮小した。`test` チェックは
+    # #2306 で `gate-self-apply-test` へ分かれ、2026-11-30 から本体 step は main
+    # push でだけ実行する。PR では `test` ジョブ（`cargo test --workspace
+    # --exclude fandhe-frontend-docs-site`）と `test-docs-site` が同じテストを実行する。
     # timeout は縮小前の実測（削除した workspace テスト以外の合計が約 1 分:
     # unsafe_boundary 0.3 分 + `cargo check --workspace` 0.3 分、run 34464590804）
     # に対しクリーンビルドの余裕を見て 20 分とする。
@@ -3502,10 +3505,13 @@ jobs:
   # イシュー #400（親 #394、出典: PR #382 out-of-scope）: `fw gate --project .`
   # の自己適用（#372 で PASS 化、PR #382）を CI で常時実行し、自己適用 PASS の
   # リグレッション（自己参照誤検知の再発・deny.toml 弱体化・structure.toml と
-  # 実構成のドリフト等）を検出する。3 ジョブとも changed-paths の skip を付けず、
-  # skip 対象のパスだけの PR でも常に実行する（default_escape_check・lint /
-  # lint_wasm32 の raw_html の disallowed-methods・test の XSS 回帰テストは XSS 対策の
-  # 検査、policy は依存の監査のため。.claude/rules/ci.md「発火条件の方針」）。
+  # 実構成のドリフト等）を検出する。3 ジョブとも changed-paths の skip を付けない。
+  # gate-self-apply・gate-self-apply-lint-wasm32 は skip 対象のパスだけの PR でも
+  # 常に実行する（default_escape_check・lint / lint_wasm32 の raw_html の
+  # disallowed-methods は XSS 対策の検査、policy は依存の監査のため。
+  # .claude/rules/ci.md「発火条件の方針」）。gate-self-apply-test の本体 step は
+  # main push でだけ実行する（2026-11-30・オーナー判断。同じテストを PR でも
+  # test・test-docs-site が常に実行する。詳細は同ジョブのコメント）。
   # `fw gate` 本体（crates/cli/src/gate.rs）は
   # type_check/lint/lint_wasm32/test/policy/default_escape_check/
   # url_validation_check の 7 チェックを直列実行しリポジトリ直下
@@ -3518,7 +3524,10 @@ jobs:
   # 追加した `fw gate --only` を用いてチェック群ごとに 3 ジョブ
   # （gate-self-apply / gate-self-apply-lint-wasm32 / gate-self-apply-test）へ
   # 分割する。「PASS 常時保証」の保証形は「単一ジョブの gate_result: PASS」
-  # から「3 ジョブの論理積（ci-complete が集約）」へ改訂する。この改訂が
+  # から「3 ジョブの論理積（ci-complete が集約）」へ改訂する（2026-11-30 から
+  # この論理積は main push で成り立つ。PR では gate-self-apply-test の本体 step を
+  # 省き、gate-self-apply・gate-self-apply-lint-wasm32 の論理積と test・
+  # test-docs-site の成功で代える）。この改訂が
   # 成立する根拠: `aggregate`（crates/cli/src/gate.rs）はチェック間の結合を
   # 持たない純関数（各チェックの passed/environment_error を畳み込んで
   # PASS/BLOCKED/ERROR の 3 値化のみを行う）であり、「各チェックが別ジョブで
@@ -3534,7 +3543,10 @@ jobs:
   # gate.rs のソースから機械抽出して検証）が fail-closed に防ぐ、
   # (4) main push 限定の保険ジョブは `if:` を要し ci-complete の skipped
   # 許容リストを広げる fail-open 方向の変更になるうえ約 8 分のランナー
-  # 消費を復活させる、の 4 点。詳細は docs/design/gate-design.md §4.1・
+  # 消費を復活させる、の 4 点。gate-self-apply-test の本体 step を PR で省く
+  # 判断（2026-11-30）は (4) の保険ジョブとは別のもので、ジョブ単位の `if:` を
+  # 使わずジョブは success で終わるため、必須 context と ci-complete の
+  # skipped の許容は変えない。詳細は docs/design/gate-design.md §4.1・§4.1a・
   # .claude/rules/ci.md 参照。
   gate-self-apply:
     name: "fw gate --project . self-apply: type/escape/url/lint/policy (issue #400/#2306)"
@@ -3753,9 +3765,18 @@ jobs:
     # gate-self-apply ジョブと同じ理由: test チェックも
     # -p fandhe-frontend-dist-server を含む。
     #
-    # changed-paths の skip は付けない（skip 対象のパスだけの PR でも常に実行する）。
-    # `test` チェックは宣言クレートの XSS 回帰テストを含む `cargo test` で、名前で
-    # 分けられないため（.claude/rules/ci.md「発火条件の方針」）。
+    # changed-paths の skip は付けない。本体 step（`fw gate --project . --only test`）は
+    # step の `if: github.event_name != 'pull_request'` で PR では省き、main push で
+    # だけ実行する（2026-11-30・オーナー判断。AGENTS.md「PR で検査を省く例外」(3)・
+    # .claude/rules/ci.md「`gate-self-apply-test` の本体 step は main push でだけ実行する」）。
+    # `test` チェックは structure.toml の宣言クレート（workspace の members と同じ
+    # 16 個）の `cargo test --locked -p ...` で、同じテスト（XSS 回帰を含む）を PR でも
+    # test ジョブ（`cargo test --workspace --exclude fandhe-frontend-docs-site` と XSS
+    # 回帰の step）と test-docs-site が常に実行する。PR で見えなくなる差
+    # （FANDHE_FRONTEND_WASM_BUILD=0 でのテスト、16 クレートを 1 回の -p 列で
+    # ビルドするときの feature の統合）は main push と main-red-notify で拾う。
+    # ジョブ単位の `if:` は使わない（ジョブは success で終わり、必須 context と
+    # ci-complete の skipped の許容は変わらない）。前置の step には `if:` を付けない。
     env:
       FANDHE_FRONTEND_WASM_BUILD: "0"
     steps:
@@ -3816,7 +3837,11 @@ jobs:
         # 倒れる（ci.md 規約、イシュー #2306 計画 §2.1 参照）。
         run: tools/ci/ensure-gate-tools.sh
 
-      - name: "fw gate --project . 自己適用: test（PASS 常時保証, issue #400/#2306）"
+      - name: "fw gate --project . 自己適用: test（main push で PASS を保証, issue #400/#2306）"
+        # PR では省き、main push でだけ実行する（上記ジョブのコメント）。条件を広げて
+        # pull_request 以外の run で省かない（crates/xtask/tests/
+        # workflow_shared_target_contract.rs が条件の完全一致を検証する）。
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           # gate-self-apply ジョブの本体ステップと同型のパイプライン
