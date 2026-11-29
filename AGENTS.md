@@ -132,6 +132,24 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   `crates/*`・`static/*`・`scripts/*`・`.github/*` のどれにも当たらない PR で省く
   （ジョブは「Detect relevant changes」で判定し success で終える。名前は変えない）。
   CI 定義・検証スクリプト・ロックファイル・ツールチェーンの変更では省かない。
+  (3)（2026-11-30・オーナー判断）`ci.yml` の `gate-self-apply-test` の本体 step
+  （`fw gate --project . --only test`）を、step の
+  `if: github.event_name != 'pull_request'` で PR では省き、`main` への push で
+  だけ実行する。ジョブ単位の `if:` は使わず、ジョブは success で終える（必須
+  context・`ci-complete` の `SKIPPED_ALLOWLIST` は変えない）。前置の step
+  （toolchain・ガード・`ensure-gate-tools.sh`）や `gate-self-apply`・
+  `gate-self-apply-lint-wasm32` の本体 step まで省く差分は **P1**（条件を広げて
+  `pull_request` 以外の run で省く差分は上記のとおり **P0**）。根拠: `test`
+  チェックの宣言クレート 16 個は workspace の members と一致し、同じテスト
+  （XSS 回帰〔REQ-1〕・REQ-2 の回帰を含む）を PR でも `test`・`test-docs-site` が
+  常に実行する。そのため「XSS 回帰テストの削除・弱体化禁止」（P0）には当たらない。
+  `pull_request` 以外の run では省かないため、「fail-closed 分岐の fail-open 化」
+  （P0）にも当たらない。P0 の項目は削除・降格しない。ただし `fw gate` 自己適用
+  PASS の PR ごとの保証（#400・#2306）は、`test` チェックについて `main` への
+  push に狭める。これはオーナーが受け入れた判断である。PR で見えなくなる差
+  （`FANDHE_FRONTEND_WASM_BUILD=0` でのテスト、16 クレートを 1 回の `-p` 列で
+  ビルドするときの feature の統合）は、`main` の全体実行と `main-red-notify.yml`
+  で拾う。
   サイズ判定・fail-closed・チェックサム・SHA 固定の検査は弱めない。`main` の
   失敗は revert を含めて直ちに是正する
 - **環境エラーとコード起因 FAIL の区別**: crates.io 到達不可等の環境エラーを
