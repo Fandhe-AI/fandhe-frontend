@@ -132,24 +132,31 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   `crates/*`・`static/*`・`scripts/*`・`.github/*` のどれにも当たらない PR で省く
   （ジョブは「Detect relevant changes」で判定し success で終える。名前は変えない）。
   CI 定義・検証スクリプト・ロックファイル・ツールチェーンの変更では省かない。
-  (3)（2026-11-30・オーナー判断）`ci.yml` の `gate-self-apply-test` の本体 step
-  （`fw gate --project . --only test`）を、step の
-  `if: github.event_name != 'pull_request'` で PR では省き、`main` への push で
-  だけ実行する。ジョブ単位の `if:` は使わず、ジョブは success で終える（必須
-  context・`ci-complete` の `SKIPPED_ALLOWLIST` は変えない）。前置の step
-  （toolchain・ガード・`ensure-gate-tools.sh`）や `gate-self-apply`・
-  `gate-self-apply-lint-wasm32` の本体 step まで省く差分は **P1**（条件を広げて
-  `pull_request` 以外の run で省く差分は上記のとおり **P0**）。根拠: `test`
-  チェックの宣言クレート 16 個は workspace の members と一致し、同じテスト
-  （XSS 回帰〔REQ-1〕・REQ-2 の回帰を含む）を PR でも `test`・`test-docs-site` が
-  常に実行する。そのため「XSS 回帰テストの削除・弱体化禁止」（P0）には当たらない。
-  `pull_request` 以外の run では省かないため、「fail-closed 分岐の fail-open 化」
-  （P0）にも当たらない。P0 の項目は削除・降格しない。ただし `fw gate` 自己適用
-  PASS の PR ごとの保証（#400・#2306）は、`test` チェックについて `main` への
-  push に狭める。これはオーナーが受け入れた判断である。PR で見えなくなる差
-  （`FANDHE_FRONTEND_WASM_BUILD=0` でのテスト、16 クレートを 1 回の `-p` 列で
-  ビルドするときの feature の統合）は、`main` の全体実行と `main-red-notify.yml`
-  で拾う。
+  (3)（2026-11-30。Fandhe-AI/actions#227 の「同じ検査項目を網羅する置き換え」）
+  `ci.yml` の `gate-self-apply-test` の本体 step（`fw gate --project . --only test`）
+  を、step の `if: github.event_name != 'pull_request'` で PR では省き、`main` への
+  push でだけ実行する。置き換え先は、PR でも changed-paths の skip なしで走る
+  `test` の `Workspace tests`（`--workspace --exclude fandhe-frontend-docs-site`）・
+  `XSS regression tests (REQ-1)`・`test: pre-styled-ui motion feature の全テスト`
+  （`-p fandhe-frontend-pre-styled-ui --features motion`）と `test-docs-site` で、
+  `test` チェックの宣言クレート 16 個（workspace の members と一致）のテストを
+  網羅する（motion の step は、16 クレートを 1 回でビルドしたときに docs-site の
+  依存で有効になる `motion` feature 配下のテスト〔XSS 回帰の `stat_motion_css.rs`
+  などを含む〕を拾う）。そのため XSS 回帰（REQ-1）・REQ-2 の回帰テストは PR から
+  消えない。省いてよいのは、これらの置き換え先の step に `if:`・
+  `continue-on-error:`・changed-paths の skip が無いときだけで、置き換え先を省く・
+  弱める差分は **P0**（XSS 回帰テストの削除・弱体化）。ジョブ単位の `if:` は
+  使わず、ジョブは success で終える（必須 context・`ci-complete` の
+  `SKIPPED_ALLOWLIST` は変えない）。前置の step（toolchain・ガード・
+  `ensure-gate-tools.sh`）や `gate-self-apply`・`gate-self-apply-lint-wasm32` の
+  本体 step まで省く差分は **P1**、条件を広げて `pull_request` 以外の run で省く
+  差分は上記のとおり **P0**。置き換えに残る差は `FANDHE_FRONTEND_WASM_BUILD=0`
+  の実行構成だけで（`=0` はテストを減らすだけで増やさず、dist-server の `=0` は
+  PR でも `dist-server-embedded-mode` が実行する）、dist-server の既定 feature の
+  テストを WASM 資産なしの埋め込みテーブルで実行する組み合わせは `main` の全体
+  実行と `main-red-notify.yml` で拾う。詳細と適用時期は
+  [ci.md](.claude/rules/ci.md) の「`gate-self-apply-test` の本体 step を PR で
+  省く条件」。
   サイズ判定・fail-closed・チェックサム・SHA 固定の検査は弱めない。`main` の
   失敗は revert を含めて直ちに是正する
 - **環境エラーとコード起因 FAIL の区別**: crates.io 到達不可等の環境エラーを
