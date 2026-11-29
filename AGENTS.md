@@ -138,11 +138,15 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   push でだけ実行する。置き換え先は、PR でも changed-paths の skip なしで走る
   `test` の `Workspace tests`（`--workspace --exclude fandhe-frontend-docs-site`）・
   `XSS regression tests (REQ-1)`・`test: pre-styled-ui motion feature の全テスト`
-  （`-p fandhe-frontend-pre-styled-ui --features motion`）と `test-docs-site` で、
-  `test` チェックの宣言クレート 16 個（workspace の members と一致）のテストを
-  網羅する（motion の step は、16 クレートを 1 回でビルドしたときに docs-site の
-  依存で有効になる `motion` feature 配下のテスト〔XSS 回帰の `stat_motion_css.rs`
-  などを含む〕を拾う）。そのため XSS 回帰（REQ-1）・REQ-2 の回帰テストは PR から
+  （`-p fandhe-frontend-pre-styled-ui --features motion`）、`test-docs-site`、
+  `dist-server-embedded-mode` の
+  `fandhe-frontend-dist-server tests (default features, FANDHE_FRONTEND_WASM_BUILD=0)`
+  で、`test` チェックの宣言クレート 16 個（workspace の members と一致）のテストを
+  同じ実行構成で網羅する（motion の step は、16 クレートを 1 回でビルドしたときに
+  docs-site の依存で有効になる `motion` feature 配下のテスト〔XSS 回帰の
+  `stat_motion_css.rs` などを含む〕を、dist-server の step は `test` チェックと同じ
+  `FANDHE_FRONTEND_WASM_BUILD=0` での既定 feature のテストを拾う。`=0` で挙動が
+  変わるのは dist-server だけで、ほかは `=0` でテストが減るだけ）。そのため XSS 回帰（REQ-1）・REQ-2 の回帰テストは PR から
   消えない。省いてよいのは、これらの置き換え先の step に `if:`・
   `continue-on-error:`・changed-paths の skip が無いときだけで、置き換え先を省く・
   弱める差分は **P0**（XSS 回帰テストの削除・弱体化）。ジョブ単位の `if:` は
@@ -150,11 +154,7 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   `SKIPPED_ALLOWLIST` は変えない）。前置の step（toolchain・ガード・
   `ensure-gate-tools.sh`）や `gate-self-apply`・`gate-self-apply-lint-wasm32` の
   本体 step まで省く差分は **P1**、条件を広げて `pull_request` 以外の run で省く
-  差分は上記のとおり **P0**。置き換えに残る差は `FANDHE_FRONTEND_WASM_BUILD=0`
-  の実行構成だけで（`=0` はテストを減らすだけで増やさず、dist-server の `=0` は
-  PR でも `dist-server-embedded-mode` が実行する）、dist-server の既定 feature の
-  テストを WASM 資産なしの埋め込みテーブルで実行する組み合わせは `main` の全体
-  実行と `main-red-notify.yml` で拾う。詳細と適用時期は
+  差分は上記のとおり **P0**。詳細と適用時期は
   [ci.md](.claude/rules/ci.md) の「`gate-self-apply-test` の本体 step を PR で
   省く条件」。
   サイズ判定・fail-closed・チェックサム・SHA 固定の検査は弱めない。`main` の

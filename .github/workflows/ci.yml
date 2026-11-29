@@ -779,6 +779,18 @@ jobs:
       - name: fandhe-frontend-dist-server tests (force-embed, Embedded mode)
         run: cargo test -p fandhe-frontend-dist-server --features force-embed --locked
 
+      - name: "fandhe-frontend-dist-server tests (default features, FANDHE_FRONTEND_WASM_BUILD=0)"
+        # 既定 feature の dist-server のテストを、本ジョブの
+        # FANDHE_FRONTEND_WASM_BUILD=0（WASM 資産を含まない埋め込みテーブル）で
+        # 実行する。この組み合わせは、これまで gate-self-apply-test の `fw gate` の
+        # `test` チェック（同じ env）だけが実行していた（`test` ジョブは WASM
+        # ステージを有効にしてビルドする）。gate-self-apply-test の本体 step を PR で
+        # 省く前提として、PR でもこの step が実行する（AGENTS.md「PR で検査を省く
+        # 例外」(3)・.claude/rules/ci.md）。dist-server の依存の feature は、単体で
+        # ビルドしても workspace 全体でビルドしても同じ（`cargo tree -e features`
+        # で確認）。`if:`・`continue-on-error:` を付けない。
+        run: cargo test -p fandhe-frontend-dist-server --locked
+
   # TASK-6.3a（#65）: 実ブラウザ（headless Chromium）でのハイドレーション検証環境。
   # docs/spec/05-tasks.md TASK-6.3 が指名する wasm-pack test --headless --chrome を
   # ubuntu-latest（Chrome/chromedriver プリインストール済み）で実行するジョブ。
