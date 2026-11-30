@@ -638,6 +638,19 @@ jobs:
         # `cargo test --workspace` では実行されない）で専用ステップが必要。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_text_reveal_css --locked
 
+      - name: "test: pre-styled-ui motion feature の全テスト"
+        # `motion` feature を有効にした pre-styled-ui の全テスト（lib の単体テストと
+        # tests/ の全ファイル）。上の 9 step が名前で拾っていない motion 配下の
+        # テスト（XSS 回帰の stat_motion_css.rs などを含む）は、これまで
+        # gate-self-apply-test の `fw gate` の `test` チェックだけが実行していた
+        # （16 クレートを 1 回の `-p` 列でビルドすると docs-site の依存で
+        # pre-styled-ui の motion feature が有効になるため。docs-site を除く
+        # Workspace tests では有効にならない）。gate-self-apply-test の本体 step を
+        # PR で省く前提として、同じテストをこの step が PR でも常に実行する
+        # （AGENTS.md「PR で検査を省く例外」(3)・.claude/rules/ci.md）。
+        # changed-paths の skip・`if:`・`continue-on-error:` を付けない。
+        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked
+
   # イシュー #2299: fandhe-frontend-docs-site 単独のテストを test ジョブから
   # 分離した専用ジョブ。docs-site テストが workspace テスト実行時間の大半を
   # 占めていたため、独立ジョブとして test ジョブと並列に走らせることで CI の
@@ -765,6 +778,18 @@ jobs:
 
       - name: fandhe-frontend-dist-server tests (force-embed, Embedded mode)
         run: cargo test -p fandhe-frontend-dist-server --features force-embed --locked
+
+      - name: "fandhe-frontend-dist-server tests (default features, FANDHE_FRONTEND_WASM_BUILD=0)"
+        # 既定 feature の dist-server のテストを、本ジョブの
+        # FANDHE_FRONTEND_WASM_BUILD=0（WASM 資産を含まない埋め込みテーブル）で
+        # 実行する。この組み合わせは、これまで gate-self-apply-test の `fw gate` の
+        # `test` チェック（同じ env）だけが実行していた（`test` ジョブは WASM
+        # ステージを有効にしてビルドする）。gate-self-apply-test の本体 step を PR で
+        # 省く前提として、PR でもこの step が実行する（AGENTS.md「PR で検査を省く
+        # 例外」(3)・.claude/rules/ci.md）。dist-server の依存の feature は、単体で
+        # ビルドしても workspace 全体でビルドしても同じ（`cargo tree -e features`
+        # で確認）。`if:`・`continue-on-error:` を付けない。
+        run: cargo test -p fandhe-frontend-dist-server --locked
 
   # TASK-6.3a（#65）: 実ブラウザ（headless Chromium）でのハイドレーション検証環境。
   # docs/spec/05-tasks.md TASK-6.3 が指名する wasm-pack test --headless --chrome を
