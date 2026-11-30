@@ -571,81 +571,30 @@ jobs:
         # 合算で従来どおり維持される。
         run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked
 
-      # pre-styled-ui の motion feature の 9 step（本 step から motion_text_reveal_css まで）は、
-      # motion feature 配下の XSS 回帰（motion_text_reveal_css の chars/words/typewriter・
+      # pre-styled-ui の motion feature のテストは、既定 off の `motion` feature
+      # （イシュー #2385/#2416）配下にあり、上の既定 feature の Workspace tests では
+      # `#![cfg(feature = "motion")]` によりコンパイルされず 0 件実行のまま素通りする
+      # （motion_zero_cost.rs は off 側だけが走る）。そのため次の step で
+      # `--features motion` を明示して全テストを実行する。motion feature 配下の
+      # XSS 回帰（motion_text_reveal_css の chars/words/typewriter・
       # motion_parallax_css / motion_sticky_progress_css・motion_stagger_css の
-      # エスケープ経路）を含み、既定 feature の XSS regression tests (REQ-1) では
-      # 代替できないため、skip 対象のパスだけの PR でも changed-paths で飛ばさない
-      # （同じ crate・同じ feature のため一括で常時実行する。.claude/rules/ci.md「発火条件の方針」）。
-      - name: "test: pre-styled-ui motion feature (issue #2385)"
-        # 既定 off の `motion` feature（イシュー #2385/#2416）配下にある
-        # `SlotRecipe::scroll_reveal` 等の契約テストは、上記の既定 feature
-        # ワークスペーステストでは 0 件実行のまま素通りしてしまう
-        # （`#![cfg(feature = "motion")]` によりコンパイル自体されない）ため、
-        # `--features motion` を明示した専用ステップで実行を強制する。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_scroll_reveal_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_zero_cost（issue #2416）"
-        # 上記 `cargo test --workspace`（既定 feature、motion off）は
-        # motion_zero_cost.rs の off 側 3 テストを既に実行済み。本ステップは
-        # `--features motion` 構成でも同一契約テストが PASS することを固定
-        # する（feature on でも opt-in 未指定なら golden 出力が不変である
-        # ことの確認を含む）。あわせて motion_keyframes_css.rs（イシュー
-        # #2382、共通 `@keyframes` ライブラリの golden・契約テスト。
-        # `#![cfg(feature = "motion")]` のため既定 feature の
-        # `cargo test --workspace` では実行されない）も同一構成で実行する。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_zero_cost --test motion_keyframes_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_stagger_css（issue #2384）"
-        # stagger CSS ユーティリティ（recipe::stagger_delay_declaration 等、
-        # motion feature 配下）の golden CSS・fail-closed スキップ・
-        # core render エスケープ経路を固定する契約テスト。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_stagger_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test stagger_index_var_drift（issue #2397）"
-        # recipe::STAGGER_INDEX_VAR（motion feature 配下）と
-        # crates/wasm-full/src/stagger_index.rs の CSS custom property 名
-        # リテラルのドリフトを fail-closed に検知する契約テスト。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test stagger_index_var_drift --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_list_css（issue #2544）"
-        # list の追加・削除 opt-in 遷移 CSS（list_motion モジュール、
-        # motion feature 配下）の golden・決定性・FLIP 非干渉契約テスト。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_list_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test presence_auto_attr_drift（issue #2544）"
-        # list_motion::PRESENCE_AUTO_ATTR（motion feature 配下）と
-        # crates/wasm-full/src/list_presence.rs の DOM 属性名リテラルの
-        # ドリフトを fail-closed に検知する契約テスト。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test presence_auto_attr_drift --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_spring_css（issue #2381）"
-        # spring 近似 linear() easing プリセット（theme::Theme::push_spring_easing、
-        # motion feature 配下）の fandhe-animation とのパリティ・CssValue
-        # allowlist 通過・golden 純追加・重複拒否を固定する契約テスト。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_spring_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_parallax_css --test motion_sticky_progress_css（issue #2534）"
-        # scroll-linked parallax / sticky progress（recipe::SlotRecipe::
-        # parallax/sticky_progress、motion feature 配下）の golden CSS・
-        # プログレッシブエンハンスメント契約・出力順を固定する契約テスト。
-        # `motion_scroll_reveal_css` と同じ理由（`#![cfg(feature =
-        # "motion")]` のため既定 feature の `cargo test --workspace` では
-        # 実行されない）で専用ステップが必要。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_parallax_css --test motion_sticky_progress_css --locked
-
-      - name: "cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_text_reveal_css（issue #2532）"
-        # text アニメーション部品（text_reveal::chars/words/typewriter/
-        # scramble、motion feature 配下）の golden CSS・XSS 回帰・
-        # reduced-motion 縮退を固定する契約テスト。`motion_scroll_reveal_css`
-        # と同じ理由（`#![cfg(feature = "motion")]` のため既定 feature の
-        # `cargo test --workspace` では実行されない）で専用ステップが必要。
-        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --test motion_text_reveal_css --locked
-
+      # エスケープ経路・stat_motion_css.rs など）を含み、既定 feature の
+      # XSS regression tests (REQ-1) では代替できないため、skip 対象のパスだけの PR でも
+      # changed-paths で飛ばさない（.claude/rules/ci.md「発火条件の方針」）。
+      # 以前は `--test` で 1〜2 ファイルずつ実行する 9 step（motion_scroll_reveal_css・
+      # motion_zero_cost + motion_keyframes_css・motion_stagger_css・
+      # stagger_index_var_drift・motion_list_css・presence_auto_attr_drift・
+      # motion_spring_css・motion_parallax_css + motion_sticky_progress_css・
+      # motion_text_reveal_css）もあったが、同じジョブ・同じ `-p`・`--features motion`・
+      # `--locked` の本 step の部分集合（同じテストバイナリを再実行するだけ）のため
+      # 消した。本 step の `run:` を `--test` の列挙に置き換えない（列挙に無いファイルが
+      # PR から漏れる）。motion の契約テストを足すときは `crates/pre-styled-ui/tests/`
+      # に置けば本 step が拾う。
       - name: "test: pre-styled-ui motion feature の全テスト"
         # `motion` feature を有効にした pre-styled-ui の全テスト（lib の単体テストと
-        # tests/ の全ファイル）。上の 9 step が名前で拾っていない motion 配下の
-        # テスト（XSS 回帰の stat_motion_css.rs などを含む）は、これまで
+        # tests/ の全ファイル。feature on でも opt-in 未指定なら golden 出力が不変で
+        # あることを固定する motion_zero_cost.rs の on 側を含む）。motion 配下の
+        # テストの一部（XSS 回帰の stat_motion_css.rs などを含む）は、本 step の追加前は
         # gate-self-apply-test の `fw gate` の `test` チェックだけが実行していた
         # （16 クレートを 1 回の `-p` 列でビルドすると docs-site の依存で
         # pre-styled-ui の motion feature が有効になるため。docs-site を除く
