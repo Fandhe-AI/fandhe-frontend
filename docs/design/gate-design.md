@@ -557,25 +557,36 @@ structure.toml: wasm32 lint not applicable`）で明示する。`structure.toml`
   `.claude/rules/ci.md`「発火条件の方針」）。`gate-self-apply-test` の本体 step は
   2026-11-30 から main push でだけ実行する（次項）。したがってこの保証形
   （3 ジョブの論理積）は main push ごとに成り立つ。
-- **PR での `test` チェックの省略（2026-11-30・オーナー判断）**:
+- **PR での `test` チェックの省略（2026-11-30。Fandhe-AI/actions#227 の
+  「同じ検査項目を網羅する置き換え」、AGENTS.md「PR で検査を省く例外」(3)）**:
   `gate-self-apply-test` の本体 step（`fw gate --project . --only test`。PR の
   最長経路で p50 約 12.3 分）に step の `if: github.event_name != 'pull_request'`
   を付け、PR では省く。
   - **根拠**: `test` チェック（[`run_cargo_test`]）は `cargo test --locked
     -p <宣言クレート>…` を 1 回実行するだけである。`structure.toml` の宣言
-    クレートは workspace の members（`crates/*`）と同じ 16 個である。同じテスト
-    （XSS 回帰〔REQ-1〕・REQ-2 の回帰を含む）を PR でも `test` ジョブ
-    （`cargo test --workspace --exclude fandhe-frontend-docs-site` と XSS 回帰の
-    step）と `test-docs-site`（`cargo test -p fandhe-frontend-docs-site`）が
-    changed-paths の skip なしで常に実行するため、PR から XSS 回帰は消えない。
-  - **PR で見えなくなる差**: `FANDHE_FRONTEND_WASM_BUILD=0` でのテストと、
-    16 クレートを 1 回の `-p` 列でビルドするときの feature の統合の 2 点。
-    main push の全体実行と `main-red-notify.yml` の Issue で拾い、main の赤は
-    revert を含めて直ちに是正する。
+    クレートは workspace の members（`crates/*`）と同じ 16 個である。
+  - **置き換え先**: PR でも changed-paths の skip なしで次の step が実行し、
+    16 クレートのテストを `test` チェックと同じ実行構成で網羅する。
+    `test` ジョブの `Workspace tests`（`cargo test --workspace --exclude
+    fandhe-frontend-docs-site`）・`XSS regression tests (REQ-1)`・
+    `test: pre-styled-ui motion feature の全テスト`（`cargo test -p
+    fandhe-frontend-pre-styled-ui --features motion`）、`test-docs-site`
+    （`cargo test -p fandhe-frontend-docs-site`）、`dist-server-embedded-mode`
+    の `fandhe-frontend-dist-server tests (default features,
+    FANDHE_FRONTEND_WASM_BUILD=0)`（ジョブの env が `=0`）。motion の step は、
+    16 クレートを 1 回でビルドしたときに docs-site の依存で有効になる
+    pre-styled-ui の `motion` feature 配下のテスト（XSS 回帰の
+    `stat_motion_css.rs` などを含む）を拾う。dist-server の step は、`test`
+    チェックと同じ `FANDHE_FRONTEND_WASM_BUILD=0` での既定 feature のテストを
+    拾う（`=0` で挙動が変わるのは dist-server の `build.rs` だけ）。
+    `cargo tree -e features` で、ほかに feature・実行構成の差が無いことを
+    2026-11-30 に確認した。そのため PR から XSS 回帰（REQ-1）・REQ-2 の回帰は
+    消えない。
   - **保証形**: PR では `gate-self-apply`・`gate-self-apply-lint-wasm32` の
-    論理積と、`test`・`test-docs-site` の成功が 3 ジョブの論理積に代わる。
-    「PR ごとの自己適用 PASS」は `test` チェックについて main push に狭める。
-    これはオーナーが受け入れた判断である。
+    論理積と、置き換え先の step の成功が 3 ジョブの論理積に代わる。main push
+    では本体 step も実行し、赤は `main-red-notify.yml` の Issue で拾って
+    revert を含めて直ちに是正する（依存や feature の構成が変わって置き換えに
+    差が生まれた場合の保険）。
   - **下記の保険ジョブ不採用の (4) との違い**: ジョブ単位の `if:` は使わない。
     ジョブは success で終わるため、必須 context・`ci-complete` の skipped の
     許容（`version-bump-guard` のみ）は変わらず、ランナー消費も増えない。
@@ -586,6 +597,10 @@ structure.toml: wasm32 lint not applicable`）で明示する。`structure.toml`
     ジョブ単位の `if:`、前置の step（toolchain・#1192 のガード・
     `ensure-gate-tools.sh`）や他の 2 ジョブの本体 step の `if:`、条件を広げて
     `pull_request` 以外の run で省く形は、いずれも fail-closed に検知する。
+    同じファイルの `ci_workflow_gate_test_replacement_steps_always_run` は、
+    置き換え先の 5 step がそれぞれちょうど 1 つあり、step とジョブに `if:`・
+    `continue-on-error:` が無いこと、`dist-server-embedded-mode` の `env:` が
+    `FANDHE_FRONTEND_WASM_BUILD: "0"` を持つことを検証する。
 - **フル実行（`--only` なし）の保険ジョブは設けない**: 判断根拠は 4 点。
   (1) 上記の等価性が構造的に保証されるため保険を要しない、(2) `--only`
   なしの既定経路自体は `crates/cli/tests/new_gate_e2e.rs`（生成プロジェクト

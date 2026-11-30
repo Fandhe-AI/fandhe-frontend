@@ -75,8 +75,9 @@ jobs:
     # unsafe 境界の回帰テスト（unsafe_boundary）と `cargo check --workspace`
     # （forbid 属性の三重防御）のみを担う軽量ジョブへ縮小した。`test` チェックは
     # #2306 で `gate-self-apply-test` へ分かれ、2026-11-30 から本体 step は main
-    # push でだけ実行する。PR では `test` ジョブ（`cargo test --workspace
-    # --exclude fandhe-frontend-docs-site`）と `test-docs-site` が同じテストを実行する。
+    # push でだけ実行する。PR では `test` ジョブ・`test-docs-site`・
+    # `dist-server-embedded-mode` の置き換え先の step が同じテストを実行する
+    # （gate-self-apply-test のジョブのコメント）。
     # timeout は縮小前の実測（削除した workspace テスト以外の合計が約 1 分:
     # unsafe_boundary 0.3 分 + `cargo check --workspace` 0.3 分、run 34464590804）
     # に対しクリーンビルドの余裕を見て 20 分とする。
@@ -3535,8 +3536,9 @@ jobs:
   # 常に実行する（default_escape_check・lint / lint_wasm32 の raw_html の
   # disallowed-methods は XSS 対策の検査、policy は依存の監査のため。
   # .claude/rules/ci.md「発火条件の方針」）。gate-self-apply-test の本体 step は
-  # main push でだけ実行する（2026-11-30・オーナー判断。同じテストを PR でも
-  # test・test-docs-site が常に実行する。詳細は同ジョブのコメント）。
+  # main push でだけ実行する（2026-11-30。Fandhe-AI/actions#227 の置き換え。同じ
+  # テストを PR でも test・test-docs-site・dist-server-embedded-mode の置き換え先の
+  # step が常に実行する。詳細は同ジョブのコメント）。
   # `fw gate` 本体（crates/cli/src/gate.rs）は
   # type_check/lint/lint_wasm32/test/policy/default_escape_check/
   # url_validation_check の 7 チェックを直列実行しリポジトリ直下
@@ -3551,8 +3553,8 @@ jobs:
   # 分割する。「PASS 常時保証」の保証形は「単一ジョブの gate_result: PASS」
   # から「3 ジョブの論理積（ci-complete が集約）」へ改訂する（2026-11-30 から
   # この論理積は main push で成り立つ。PR では gate-self-apply-test の本体 step を
-  # 省き、gate-self-apply・gate-self-apply-lint-wasm32 の論理積と test・
-  # test-docs-site の成功で代える）。この改訂が
+  # 省き、gate-self-apply・gate-self-apply-lint-wasm32 の論理積と、置き換え先の
+  # step〔同ジョブのコメント〕の成功で代える）。この改訂が
   # 成立する根拠: `aggregate`（crates/cli/src/gate.rs）はチェック間の結合を
   # 持たない純関数（各チェックの passed/environment_error を畳み込んで
   # PASS/BLOCKED/ERROR の 3 値化のみを行う）であり、「各チェックが別ジョブで
@@ -3792,14 +3794,20 @@ jobs:
     #
     # changed-paths の skip は付けない。本体 step（`fw gate --project . --only test`）は
     # step の `if: github.event_name != 'pull_request'` で PR では省き、main push で
-    # だけ実行する（2026-11-30・オーナー判断。AGENTS.md「PR で検査を省く例外」(3)・
-    # .claude/rules/ci.md「`gate-self-apply-test` の本体 step は main push でだけ実行する」）。
+    # だけ実行する（2026-11-30。Fandhe-AI/actions#227 の「同じ検査項目を網羅する
+    # 置き換え」。AGENTS.md「PR で検査を省く例外」(3)・.claude/rules/ci.md
+    # 「`gate-self-apply-test` の本体 step を PR で省く条件」）。
     # `test` チェックは structure.toml の宣言クレート（workspace の members と同じ
-    # 16 個）の `cargo test --locked -p ...` で、同じテスト（XSS 回帰を含む）を PR でも
-    # test ジョブ（`cargo test --workspace --exclude fandhe-frontend-docs-site` と XSS
-    # 回帰の step）と test-docs-site が常に実行する。PR で見えなくなる差
-    # （FANDHE_FRONTEND_WASM_BUILD=0 でのテスト、16 クレートを 1 回の -p 列で
-    # ビルドするときの feature の統合）は main push と main-red-notify で拾う。
+    # 16 個）の `cargo test --locked -p ...` で、同じテスト（XSS 回帰を含む）を同じ
+    # 実行構成で、PR でも次の置き換え先の step が常に実行する: test ジョブの
+    # `Workspace tests`・`XSS regression tests (REQ-1)`・`test: pre-styled-ui motion
+    # feature の全テスト`（16 クレートを 1 回でビルドすると docs-site の依存で有効に
+    # なる motion feature の分）、test-docs-site、dist-server-embedded-mode の
+    # 既定 feature の dist-server のテスト（本ジョブと同じ
+    # FANDHE_FRONTEND_WASM_BUILD=0 の分）。置き換え先の step・ジョブに if・
+    # continue-on-error が無いことは workflow_shared_target_contract.rs の
+    # ci_workflow_gate_test_replacement_steps_always_run が検証する。main push では
+    # 本体 step も実行し、赤は main-red-notify で拾う。
     # ジョブ単位の `if:` は使わない（ジョブは success で終わり、必須 context と
     # ci-complete の skipped の許容は変わらない）。前置の step には `if:` を付けない。
     env:

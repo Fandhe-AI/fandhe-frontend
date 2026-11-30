@@ -668,12 +668,12 @@ fn ci_workflow_gate_self_apply_jobs_cover_all_checks_exactly_once() {
 }
 
 // ---------------------------------------------------------------------
-// 2026-11-30・オーナー判断: `gate-self-apply-test` の本体 step を PR では省く
+// 2026-11-30（Fandhe-AI/actions#227 の置き換え）: `gate-self-apply-test` の本体 step を PR では省く
 //
 // `gate-self-apply-test` の本体 step（`fw gate --project . --only test`）は
 // step の `if: github.event_name != 'pull_request'` で PR では省き、main push
 // でだけ実行する（AGENTS.md「PR で検査を省く例外」(3)・`.claude/rules/ci.md`
-// 「`gate-self-apply-test` の本体 step は main push でだけ実行する」）。上の
+// 「`gate-self-apply-test` の本体 step を PR で省く条件」）。上の
 // 網羅契約は `--only` 群の分担しか見ないため、条件を広げて main push でも
 // 省く・ほかの 2 ジョブや前置の step まで省く・ジョブ単位の `if:` に変える
 // といった変更を素通りさせる。これを fail-closed に防ぐため、3 ジョブの
@@ -801,13 +801,170 @@ fn check_gate_self_apply_step_conditions(ci_contents: &str) -> Result<(), String
     }
 }
 
-/// 2026-11-30・オーナー判断: ci.yml の `fw gate` 自己適用の 3 ジョブのうち、
+/// 2026-11-30（Fandhe-AI/actions#227 の置き換え）: ci.yml の `fw gate` 自己適用の 3 ジョブのうち、
 /// PR で省くのが `gate-self-apply-test` の本体 step だけで、その条件が
 /// `github.event_name != 'pull_request'` ちょうどであることを検証する。
 #[test]
 fn ci_workflow_gate_self_apply_only_test_body_step_skips_on_pull_request() {
     let ci_contents = read_ci_workflow();
     if let Err(msg) = check_gate_self_apply_step_conditions(&ci_contents) {
+        panic!("{msg}");
+    }
+}
+
+/// `gate-self-apply-test` の本体 step を PR で省く代わりに、同じテストを PR でも
+/// 実行する置き換え先の step（Fandhe-AI/actions#227 の「同じ検査項目を網羅する
+/// 置き換え」、AGENTS.md「PR で検査を省く例外」(3)）。`(ジョブ, step の識別行)`
+/// の組で、識別行は step 内の行（前後の空白を除く）と完全一致で探す。
+const GATE_TEST_REPLACEMENT_STEPS: [(&str, &str); 5] = [
+    (
+        "test",
+        "run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked",
+    ),
+    ("test", "- name: XSS regression tests (REQ-1)"),
+    (
+        "test",
+        "run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked",
+    ),
+    (
+        "test-docs-site",
+        "run: cargo test -p fandhe-frontend-docs-site --locked",
+    ),
+    (
+        "dist-server-embedded-mode",
+        "run: cargo test -p fandhe-frontend-dist-server --locked",
+    ),
+];
+
+/// 置き換え先のジョブのうち、ジョブの `env:` に `FANDHE_FRONTEND_WASM_BUILD: "0"`
+/// を要求するもの。`fw gate` の `test` チェックと同じ実行構成で、既定 feature の
+/// dist-server のテストを PR でも実行するため。
+const GATE_TEST_REPLACEMENT_WASM_BUILD_OFF_JOB: &str = "dist-server-embedded-mode";
+
+/// `line` が、インデント `indent` ちょうどの `continue-on-error` キー（クォート
+/// 付きを含む）かを判定する。
+fn is_continue_on_error_at_indent(line: &str, indent: usize) -> bool {
+    let leading = line.len() - line.trim_start_matches(' ').len();
+    if leading != indent {
+        return false;
+    }
+    let rest = &line[indent..];
+    [
+        "continue-on-error:",
+        "\"continue-on-error\":",
+        "'continue-on-error':",
+    ]
+    .iter()
+    .any(|key| rest.starts_with(key))
+}
+
+/// 置き換え先の step が弱められていないことを検証する純粋関数（ファイル I/O
+/// なし）。
+///
+/// - 置き換え先のジョブ（`test`・`test-docs-site`・`dist-server-embedded-mode`）は
+///   ジョブ単位の `if:`・`continue-on-error:`（インデント 4）を持たない。
+/// - `GATE_TEST_REPLACEMENT_STEPS` の各 step はちょうど 1 つ存在し、step の
+///   `if:`・`continue-on-error:` を持たない（PR で changed-paths の skip を付ける
+///   変更もここで止まる。skip は step の `if:` で書くため）。
+/// - `dist-server-embedded-mode` のジョブの `env:` は
+///   `FANDHE_FRONTEND_WASM_BUILD: "0"` を持つ（`test` チェックと同じ実行構成）。
+fn check_gate_test_replacement_steps(ci_contents: &str) -> Result<(), String> {
+    let jobs = split_top_level_jobs(jobs_section(ci_contents));
+    let mut errors = Vec::new();
+    let mut checked_jobs: Vec<&str> = Vec::new();
+    for (job_name, marker) in GATE_TEST_REPLACEMENT_STEPS {
+        let Some((_, block)) = jobs.iter().find(|(name, _)| name == job_name) else {
+            errors.push(format!("ジョブ `{job_name}` が見つからない"));
+            continue;
+        };
+        if !checked_jobs.contains(&job_name) {
+            checked_jobs.push(job_name);
+            for line in block.lines() {
+                if let Some(v) = if_value_at_indent(line, 4) {
+                    errors.push(format!(
+                        "置き換え先のジョブ `{job_name}` がジョブ単位の `if:` を持つ: {v}"
+                    ));
+                }
+                if is_continue_on_error_at_indent(line, 4) {
+                    errors.push(format!(
+                        "置き換え先のジョブ `{job_name}` がジョブ単位の \
+                         `continue-on-error:` を持つ"
+                    ));
+                }
+            }
+        }
+        let block_with_lead = format!("\n{block}");
+        let steps = split_steps(&block_with_lead);
+        let matched: Vec<&&str> = steps
+            .iter()
+            .filter(|step| step.lines().any(|l| l.trim() == marker))
+            .collect();
+        if matched.len() != 1 {
+            errors.push(format!(
+                "`{job_name}` の置き換え先の step（`{marker}`）が 1 つではない: {} 件",
+                matched.len()
+            ));
+            continue;
+        }
+        let step = matched[0];
+        let values = step_if_values(step);
+        if !values.is_empty() {
+            errors.push(format!(
+                "`{job_name}` の置き換え先の step（`{marker}`）が `if:` を持つ: {values:?}"
+            ));
+        }
+        let has_coe = step.lines().enumerate().any(|(i, line)| {
+            if i == 0 {
+                line.strip_prefix("      - ")
+                    .is_some_and(|rest| is_continue_on_error_at_indent(rest, 0))
+            } else {
+                is_continue_on_error_at_indent(line, 8)
+            }
+        });
+        if has_coe {
+            errors.push(format!(
+                "`{job_name}` の置き換え先の step（`{marker}`）が `continue-on-error:` を持つ"
+            ));
+        }
+    }
+    match jobs
+        .iter()
+        .find(|(name, _)| name == GATE_TEST_REPLACEMENT_WASM_BUILD_OFF_JOB)
+    {
+        Some((_, block)) => {
+            let env_pos = block.lines().position(|l| l == "    env:");
+            let has_off = env_pos.is_some_and(|pos| {
+                block
+                    .lines()
+                    .skip(pos + 1)
+                    .take_while(|l| l.starts_with("      ") || l.trim().is_empty())
+                    .any(|l| l.trim() == "FANDHE_FRONTEND_WASM_BUILD: \"0\"")
+            });
+            if !has_off {
+                errors.push(format!(
+                    "`{GATE_TEST_REPLACEMENT_WASM_BUILD_OFF_JOB}` のジョブの `env:` に \
+                     `FANDHE_FRONTEND_WASM_BUILD: \"0\"` が無い（`fw gate` の `test` \
+                     チェックと同じ実行構成で dist-server をテストする）"
+                ));
+            }
+        }
+        None => errors.push(format!(
+            "ジョブ `{GATE_TEST_REPLACEMENT_WASM_BUILD_OFF_JOB}` が見つからない"
+        )),
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+/// ci.yml の `gate-self-apply-test` の本体 step を PR で省く代わりの step が、
+/// PR でも必ず実行される形のまま残っていることを検証する。
+#[test]
+fn ci_workflow_gate_test_replacement_steps_always_run() {
+    let ci_contents = read_ci_workflow();
+    if let Err(msg) = check_gate_test_replacement_steps(&ci_contents) {
         panic!("{msg}");
     }
 }
@@ -1717,5 +1874,115 @@ mod fixture_tests {
                 "  gate-self-apply-test:\n    if: github.event_name != 'pull_request'\n    runs-on: ubuntu-latest\n",
             );
         assert!(check_gate_self_apply_step_conditions(&ci).is_err());
+    }
+
+    // -------------------------------------------------------------
+    // 2026-11-30: check_gate_test_replacement_steps のフィクスチャテスト
+    // -------------------------------------------------------------
+
+    fn fixture_ci_gate_replacements() -> String {
+        "\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: XSS regression tests (REQ-1)\n        run: |\n          cargo test -p fandhe-frontend-core --test xss_escape --locked\n      - name: Workspace tests\n        run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked\n      - name: \"test: pre-styled-ui motion feature の全テスト\"\n        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked\n  test-docs-site:\n    runs-on: ubuntu-latest\n    steps:\n      - name: docs-site\n        run: cargo test -p fandhe-frontend-docs-site --locked\n  dist-server-embedded-mode:\n    runs-on: ubuntu-latest\n    env:\n      FANDHE_FRONTEND_WASM_BUILD: \"0\"\n    steps:\n      - name: embedded\n        run: cargo test -p fandhe-frontend-dist-server --features force-embed --locked\n      - name: default\n        run: cargo test -p fandhe-frontend-dist-server --locked\n".to_string()
+    }
+
+    /// (gate-repl-a) 置き換え先の 5 step が条件なしで揃えば PASS する。
+    #[test]
+    fn fixture_gate_replacements_canonical_passes() {
+        assert!(check_gate_test_replacement_steps(&fixture_ci_gate_replacements()).is_ok());
+    }
+
+    /// (gate-repl-b) 置き換え先の step に `if:`（changed-paths の skip を含む）を
+    /// 付けると FAIL する（`- if:` の形も含む）。
+    #[test]
+    fn fixture_gate_replacements_step_if_fails() {
+        let base = fixture_ci_gate_replacements();
+        for (from, to) in [
+            (
+                "        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked\n",
+                "        if: steps.paths.outputs.run != 'false'\n        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked\n",
+            ),
+            (
+                "      - name: XSS regression tests (REQ-1)\n",
+                "      - if: github.event_name != 'pull_request'\n        name: XSS regression tests (REQ-1)\n",
+            ),
+            (
+                "        run: cargo test -p fandhe-frontend-dist-server --locked\n",
+                "        if: false\n        run: cargo test -p fandhe-frontend-dist-server --locked\n",
+            ),
+        ] {
+            let ci = base.replace(from, to);
+            assert_ne!(ci, base);
+            assert!(check_gate_test_replacement_steps(&ci).is_err(), "{to}");
+        }
+    }
+
+    /// (gate-repl-c) 置き換え先の step・ジョブに `continue-on-error:` を付けると
+    /// FAIL する。
+    #[test]
+    fn fixture_gate_replacements_continue_on_error_fails() {
+        let base = fixture_ci_gate_replacements();
+        for (from, to) in [
+            (
+                "        run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked\n",
+                "        continue-on-error: true\n        run: cargo test --workspace --exclude fandhe-frontend-docs-site --locked\n",
+            ),
+            (
+                "  test-docs-site:\n    runs-on: ubuntu-latest\n",
+                "  test-docs-site:\n    continue-on-error: true\n    runs-on: ubuntu-latest\n",
+            ),
+        ] {
+            let ci = base.replace(from, to);
+            assert_ne!(ci, base);
+            assert!(check_gate_test_replacement_steps(&ci).is_err(), "{to}");
+        }
+    }
+
+    /// (gate-repl-d) 置き換え先のジョブにジョブ単位の `if:` を付けると FAIL する。
+    #[test]
+    fn fixture_gate_replacements_job_level_if_fails() {
+        let base = fixture_ci_gate_replacements();
+        let ci = base.replace(
+            "  test:\n    runs-on: ubuntu-latest\n",
+            "  test:\n    if: github.event_name != 'pull_request'\n    runs-on: ubuntu-latest\n",
+        );
+        assert_ne!(ci, base);
+        assert!(check_gate_test_replacement_steps(&ci).is_err());
+    }
+
+    /// (gate-repl-e) 置き換え先の step が消える・コマンドを変える（`--exclude` を
+    /// 増やす等）と FAIL する。
+    #[test]
+    fn fixture_gate_replacements_missing_step_fails() {
+        let base = fixture_ci_gate_replacements();
+        for (from, to) in [
+            (
+                "      - name: \"test: pre-styled-ui motion feature の全テスト\"\n        run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked\n",
+                "",
+            ),
+            (
+                "--exclude fandhe-frontend-docs-site --locked",
+                "--exclude fandhe-frontend-docs-site --exclude fandhe-frontend-server --locked",
+            ),
+            (
+                "      - name: default\n        run: cargo test -p fandhe-frontend-dist-server --locked\n",
+                "",
+            ),
+        ] {
+            let ci = base.replace(from, to);
+            assert_ne!(ci, base);
+            assert!(check_gate_test_replacement_steps(&ci).is_err(), "{from}");
+        }
+    }
+
+    /// (gate-repl-f) dist-server のジョブから `FANDHE_FRONTEND_WASM_BUILD: "0"` を
+    /// 外すと FAIL する（`fw gate` の `test` チェックと実行構成がずれる）。
+    #[test]
+    fn fixture_gate_replacements_wasm_build_env_missing_fails() {
+        let base = fixture_ci_gate_replacements();
+        let ci = base.replace(
+            "      FANDHE_FRONTEND_WASM_BUILD: \"0\"\n",
+            "      OTHER: \"1\"\n",
+        );
+        assert_ne!(ci, base);
+        assert!(check_gate_test_replacement_steps(&ci).is_err());
     }
 }
