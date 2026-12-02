@@ -200,7 +200,7 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | `security.md` | OWASP Top 10・秘密情報混入防止・サプライチェーン対策 |
 | `japanese-style.md` | 日本語出力スタイル |
 | `conventional-commits.md` | Conventional Commits 詳細規約（scope 一覧含む） |
-| `code-comment-style.md` | コメント規約（役割・責務・呼び出し文脈・`// SAFETY:` を埋め込む） |
+| `code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない） |
 | `out-of-scope-tracking.md` | 実装対象外の追跡規約（スコープ外事項を Issue 化して放置しない） |
 | `git-hooks.md` | Git hooks（lefthook）編集ルール（pre-commit は staged 限定で 1 秒未満・CI と重複する重い検査はフックに置かない。frontmatter の `paths` により `lefthook.yml`・`tools/hooks/**`・`.claude/settings.json` を読んだときだけ読み込まれる） |
 | `makefile.md` | Makefile / scripts 編集ルール（Makefile は薄い入口・レシピは `scripts/*.sh` か言語ネイティブ 1 行・ターゲット追加時の `.PHONY` / `## ` / `scripts/help.sh` 同期。frontmatter の `paths` により `Makefile`・`scripts/**` を読んだときだけ読み込まれる） |
