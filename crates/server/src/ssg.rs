@@ -1,75 +1,21 @@
-//! SSG エントリ（TASK-6.1c・#348）: [`crate::ssr::respond_with`] の 200 応答
-//! ボディをそのまま静的ファイルへ書き出す。
+//! SSG エントリ: [`crate::ssr::respond_with`] の 200 応答ボディをそのまま静的ファイルへ書き出す。
 //!
-//! # 呼び出し文脈・契約
-//!
-//! - `server/src/bin/ssg.rs`（CLI 版 SSG バイナリ）から呼ばれる。
-//! - SSR 出力（[`crate::ssr::SsrResponse::body`]）を**そのまま**ファイルへ
-//!   書き出すのみで、独自の HTML 組み立て・独自のエスケープ処理を行わない
-//!   （REQ-6: SSR/SSG 出力の文字列完全一致が構成上自明になる。
-//!   `docs/api/app-api.md` 第 4 節・判断 5・`docs/design/loader-trait-design.md`
-//!   §4「SSG が独自に loader を呼ぶ描画経路を新設しない」）。
-//! - ルート列挙（一覧に何件のアイテムがあるか）は
-//!   [`fandhe_frontend_app::Loader::load`]（一覧 loader）でビルド時に解決する。各ルート
-//!   の HTML 生成自体は従来どおり [`crate::ssr::respond_with`] を呼ぶため、
-//!   loader は 1 回の [`generate_with`] 実行で複数回（列挙 1 回 + 各ルート
-//!   描画 1 回）呼ばれる。決定的な loader（同一入力に同一出力を返す）で
-//!   あることは型システムの外側の責務であり、テスト
-//!   （`server/tests/ssr_ssg_parity.rs`）で固定する（`fandhe-frontend-app` の `Loader`
-//!   rustdoc の「型で保証する範囲」注記と同じ位置づけ）。
-//! - `std::fs` のみを使用し、外部クレート（`tempfile` 等）を追加しない
-//!   （REQ-3、`coding-rust.md`）。
-//! - [`generate_pages`]（イシュー #463）は上記 2 API とは別系統の汎用 SSG
-//!   API で、固定ルート表・`Loader`・`respond_with` を経由せず、呼び出し側
-//!   が渡した任意の (リクエストパス, [`fandhe_frontend_core::Node`]) 列を直接
-//!   `fandhe_frontend_core::render` してファイル化する。後続の
-//!   `fandhe-frontend-docs-site`（イシュー #457 系）が任意階層のドキュメント
-//!   ページを `dist/` へ書き出す土台として呼ぶ想定（親イシュー #457
-//!   Phase 1-1）。
-//! - [`generate_assets`]（イシュー #1119）は [`generate_pages`] と同じ
-//!   fail-closed のパス検証系を使いつつ、出力を `<path>/index.html` 固定
-//!   ではなく任意のファイル名（`sitemap.xml` / `robots.txt` 等、拡張子
-//!   付き・拡張子なしいずれも可）へ拡張した汎用アセット書き出し API。
-//!   利用者が `std::fs::write` で直書きし `generate_pages` のパス検証の
-//!   恩恵を受けられなかった非 HTML 生成物向け（イシュー本文の動機）。
-//!   `Node` 木を経由せず文字列コンテンツをそのまま書き出すため、HTML の
-//!   組み立てには使わないこと（詳細は [`generate_assets`] rustdoc）。
-//!   イシュー #1137 で中間ディレクトリセグメントにもファイル名と同じ
-//!   ドット許可述語（`is_safe_asset_file_name`）を適用し、
-//!   `/.well-known/security.txt` のような RFC 8615 well-known URI 配下への
-//!   出力を許可した（詳細は `normalize_asset_path` rustdoc）。
+//! - 呼び出し元は `server/src/bin/ssg.rs`。独自の HTML 組み立て・エスケープはしない（REQ-6）。
+//! - ルート列挙は一覧 loader（[`fandhe_frontend_app::Loader::load`]）で行うため、loader は 1 回の
+//!   [`generate_with`] で複数回呼ばれる。決定的であることは呼び出し側の責務（`server/tests/ssr_ssg_parity.rs` で固定）。
+//! - `std::fs` のみ使用する（REQ-3）。
+//! - [`generate_pages`]: 任意の (パス, [`fandhe_frontend_core::Node`]) 列を `render` してファイル化する汎用 API。
+//! - [`generate_assets`]: 任意のファイル名（`sitemap.xml` 等）へ文字列をそのまま書く。HTML の組み立てには使わない。
 //!
 //! # セキュリティ不変条件（OWASP A01 パストラバーサル対策・fail-closed）
 //!
-//! - 出力ファイルパスは固定ルート表（`/` → `index.html`、
-//!   `/items/{id}` → `items/{id}/index.html`）から `out_dir` 配下に限定して
-//!   構成する。`Item::id` は `fandhe-frontend-app` の公開フィールドであり loader 由来の
-//!   任意の値を持ちうるため、`..`・`/`・`\` を含む id はエラーとして拒否し、
-//!   英数字・`-`・`_` のみを許可するホワイトリスト検証を loader 出力の各
-//!   `item.id` に対して従来どおり適用する（この段落は [`generate`] /
-//!   [`generate_with`] の固定ルート表に限定される）。
-//! - [`generate_pages`] の任意ページパス（例: `/guide/foo/`）も同じ
-//!   `is_safe_path_segment` ホワイトリストを全セグメントに適用して検証する
-//!   （先頭 `/` 必須・`..`/`.`/空セグメント拒否）。1 件でも検証・重複判定に
-//!   失敗した場合は **どのページも書き出さずに** エラーを返す（fail-closed。
-//!   `generate_with` の「ルート単位で逐次書き出し」より強い、全件事前検証の
-//!   保証）。
-//! - loader が解決に失敗した場合（一覧列挙・各ルート描画のいずれでも）は
-//!   [`SsgError::LoaderError`] としてビルドを即座に失敗させ、それまでに
-//!   書き出したファイルの有無に関わらずエラーを返す（部分成功で握り
-//!   つぶさない = fail-closed、設計書 §5）。`Loader::Error` の値自体は
-//!   `SsgError::Display` にも一切含めない（`crate::ssr::loader_error_response`
-//!   と同様の非露出契約。`security.md`「機微情報の露出」）。
-//! - `unwrap`/`panic!` は使わず、書き込み・検証の失敗はすべて
-//!   [`SsgError`]（`Result`）として呼び出し元へ伝える
-//!   （`coding-rust.md` のエラー処理規約）。
-//! - [`generate_assets`] の中間ディレクトリセグメントは
-//!   `is_safe_asset_dir_segment`（イシュー #1137）で検証する。ドット始まり
-//!   の名前（`.well-known` 等）を許可しつつ、`.`/`..`/`...` のようなドット
-//!   のみの名前は位置を問わず構造的に拒否し（トラバーサル不可の不変条件を
-//!   維持）、加えて `.git`（ASCII 大文字小文字非区別）を defense-in-depth
-//!   として明示拒否する（`out_dir` が git worktree の場合の `config`/
-//!   `hooks` 汚染防止、OWASP A01）。
+//! - 固定ルート表の出力先は `out_dir` 配下に限る。loader 由来の `item.id` は英数字・`-`・`_` のみ許可し、他はエラー。
+//! - [`generate_pages`]/[`generate_assets`] は全セグメントを検証し（先頭 `/` 必須・`.`/`..`/空を拒否）、1 件でも
+//!   検証・重複判定に失敗したら**ファイルを 1 つも書かず**エラーを返す。
+//! - [`generate_assets`] の中間ディレクトリは `is_safe_asset_dir_segment` で検証する。`.well-known` 等のドット
+//!   始まりは許可し、ドットのみの名前と `.git`（大文字小文字非区別）は拒否する（git worktree の汚染防止）。
+//! - loader 失敗は [`SsgError::LoaderError`] で即失敗とし、`Loader::Error` の値は `SsgError::Display` に含めない。
+//! - `unwrap`/`panic!` は使わず、失敗はすべて [`SsgError`] で返す。
 
 use crate::ssr::respond_with;
 use fandhe_frontend_app::{DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
@@ -343,26 +289,17 @@ fn normalize_page_path(path: &str) -> Result<String, SsgError> {
     Ok(format!("{trimmed}/index.html"))
 }
 
-/// 任意の (リクエストパス, [`Node`]) 列を `out_dir` 配下へ静的書き出しする
-/// 汎用 SSG API（イシュー #463）。
+/// 任意の (リクエストパス, [`Node`]) 列を `out_dir` 配下へ静的書き出しする汎用 SSG API。
 ///
-/// [`generate`]/[`generate_with`] が固定ルート表（`/` と `/items/{id}`）に
-/// 限定されるのに対し、本関数は任意階層のページ（例: `/guide/foo/`）を
-/// 書き出せる。後続の `fandhe-frontend-docs-site`（イシュー #457 系）から、
-/// Markdown 等をレンダリングして得た `Node` 列を渡して `dist/` を生成する
-/// 想定で呼ばれる。
+/// 固定ルート表の [`generate`]/[`generate_with`] と違い、任意階層のページ（例: `/guide/foo/`）を書き出せる。
 ///
 /// # 契約
 ///
-/// - 各ページの HTML 化は `format!("<!DOCTYPE html>\n{}", fandhe_frontend_core::render(node))`
-///   で行う。`render()` を経由するため `Node::Text`・属性値は必ず既定
-///   エスケープを通る（REQ-1）。`<!DOCTYPE html>` はユーザー入力を含まない
-///   固定リテラルの前置のみであり、[`fandhe_frontend_app::page_shell`] と
-///   同一の許容済みパターン（新たなエスケープ迂回経路ではない）。
-/// - `pages` 全件のパスを先に `normalize_page_path` で検証し、正規化後の
-///   出力先の重複も検出する。1 件でも不正・重複があれば
-///   **ファイルを 1 つも書き出さずに** エラーを返す（fail-closed。
-///   `generate_with` のルート単位の逐次書き出しより強い保証）。
+/// - HTML は `format!("<!DOCTYPE html>\n{}", fandhe_frontend_core::render(node))` で作る。`render()` 経由のため
+///   `Node::Text`・属性値は既定エスケープを通る（REQ-1）。`<!DOCTYPE html>` は固定リテラルの前置のみで、
+///   [`fandhe_frontend_app::page_shell`] と同一の許容済みパターン。
+/// - 全件のパスを先に `normalize_page_path` で検証し、正規化後の出力先の重複も検出する。1 件でも不正・重複が
+///   あれば**ファイルを 1 つも書き出さずに**エラーを返す（fail-closed）。
 /// - `pages` が空なら `Ok(vec![])` を返し、何も書き出さない。
 ///
 /// # Errors
@@ -409,24 +346,14 @@ fn is_safe_asset_file_name(name: &str) -> bool {
         && name.chars().any(|c| c != '.')
 }
 
-/// アセットパスの中間セグメント（ディレクトリ名）が出力パス片として
-/// 安全かを検証する（イシュー #1137）。
+/// アセットパスの中間セグメント（ディレクトリ名）が出力パス片として安全かを検証する。
 ///
-/// [`is_safe_asset_file_name`] と同じ許可文字集合・「ドットのみの名前を
-/// 拒否」の不変条件をそのまま再利用し、`.well-known` のようなドット始まり
-/// ディレクトリを許可する（RFC 8615 well-known URI 配下へのアセット出力を
-/// 可能にする、イシュー本文の動機）。加えて `.git`（ASCII 大文字小文字
-/// 非区別）を defense-in-depth として明示拒否する。アセットパスは通常
-/// 開発者記述の定数だが、loader 由来データからパスを合成する利用も
-/// 否定できず、`out_dir` が git worktree（gh-pages デプロイ等）である
-/// 場合に `.git/config`・`.git/hooks/...` への書き出しは任意コード実行に
-/// つながり得るため、fail-closed 方針に沿って安全側に倒す（OWASP A01）。
-/// `.git` 判定は末尾の `.`（`is_safe_asset_file_name` の許可文字集合に
-/// 含まれる）を trim してから比較する。Windows の Win32 パス正規化は
-/// パスコンポーネント末尾の `.`（・空白）を除去するため、trim 無しでは
-/// `.git.` のような名前がホワイトリストを通過したうえで実際の `.git`
-/// ディレクトリへ正規化され得る（defense-in-depth の迂回、Cursor Bugbot
-/// 指摘・イシュー #1137 PR #1144 レビュー）。
+/// [`is_safe_asset_file_name`] と同じ許可文字集合・「ドットのみの名前を拒否」の不変条件を再利用し、
+/// `.well-known` のようなドット始まりのディレクトリを許可する（RFC 8615）。加えて `.git`
+/// （ASCII 大文字小文字非区別）を defense-in-depth として拒否する。`out_dir` が git worktree の場合、
+/// `.git/config`・`.git/hooks/...` への書き出しは任意コード実行につながり得るため（OWASP A01）。
+/// `.git` 判定は末尾の `.` を trim してから比較する。Windows のパス正規化はコンポーネント末尾の `.` を
+/// 除去するため、trim 無しでは `.git.` が許可を通過して実際の `.git` へ正規化され得る。
 fn is_safe_asset_dir_segment(name: &str) -> bool {
     is_safe_asset_file_name(name) && !name.trim_end_matches('.').eq_ignore_ascii_case(".git")
 }
@@ -473,36 +400,21 @@ fn normalize_asset_path(path: &str) -> Result<String, SsgError> {
     Ok(rest.to_string())
 }
 
-/// 任意の (リクエストパス, コンテンツ文字列) 列を `out_dir` 配下へ
-/// パス検証付きで静的書き出しする汎用アセット API（イシュー #1119）。
+/// 任意の (リクエストパス, コンテンツ文字列) 列を `out_dir` 配下へパス検証付きで書き出す汎用アセット API。
 ///
-/// [`generate_pages`] が `<path>/index.html` 固定の HTML ページ専用なのに
-/// 対し、本関数は `sitemap.xml` / `robots.txt` / `404.html` / `healthz` の
-/// ような**任意のファイル名**を持つ非 HTML 生成物（あるいは呼び出し側が
-/// 既に文字列化済みの HTML）を、`generate_pages` と同じ fail-closed の
-/// パス検証系（`normalize_asset_path`）を通してから書き出す。
+/// [`generate_pages`] が `<path>/index.html` 固定なのに対し、`sitemap.xml` / `robots.txt` 等の任意のファイル名を
+/// 同じ fail-closed のパス検証（`normalize_asset_path`）を通して書き出す。
 ///
 /// # 契約
 ///
-/// - コンテンツは無加工で書き出す（`fs::write` 相当 + パス検証のみ）。
-///   `Node` 木・`fandhe_frontend_core::render` を経由しないため既定
-///   エスケープ（REQ-1）は適用されない。**HTML ページの生成には本 API を
-///   使わず [`generate_pages`] を使うこと**。`404.html` のような HTML
-///   アセットを書く場合は、呼び出し側が
-///   `format!("<!DOCTYPE html>\n{}", fandhe_frontend_core::render(&node))`
-///   のようにノード木 API 経由で文字列化してから渡すことを推奨する
-///   （`coding-rust.md`「HTML 文字列の直接組み立て禁止」に抵触しないよう、
-///   本 API 自身は HTML を組み立てない）。`sitemap.xml` 内の URL 等、
-///   コンテンツ内部のエスケープ（XML エスケープ等）は呼び出し側の責務。
-/// - `assets` 全件のパスを先に `normalize_asset_path` で検証し、正規化後
-///   の出力先の重複も検出する。1 件でも不正・重複があれば**ファイルを 1
-///   つも書き出さずに**エラーを返す（fail-closed。[`generate_pages`] と
-///   同型の全件事前検証）。
+/// - コンテンツは無加工で書く。`render` を経由しないため既定エスケープ（REQ-1）は適用されない。
+///   **HTML ページの生成には [`generate_pages`] を使うこと**。`404.html` 等の HTML アセットは、呼び出し側が
+///   ノード木 API 経由で文字列化してから渡す（本 API は HTML を組み立てない。`coding-rust.md`）。
+///   `sitemap.xml` 内の URL 等、コンテンツ内部のエスケープは呼び出し側の責務。
+/// - 全件のパスを先に `normalize_asset_path` で検証し、正規化後の出力先の重複も検出する。1 件でも不正・重複が
+///   あれば**ファイルを 1 つも書き出さずに**エラーを返す（fail-closed。[`generate_pages`] と同型）。
 /// - `assets` が空なら `Ok(vec![])` を返し、何も書き出さない。
-/// - `generate_pages`/`generate`/`generate_with` と本関数を同一 `out_dir`
-///   へ併用した場合の呼び出し間の出力衝突（例: アセット `/index.html` と
-///   ページ `/`）は検出対象外（重複検出は 1 回の呼び出し内でしか効かない。
-///   `crates/docs-site/src/build.rs` の既存注記と同型の caveat）。
+/// - 他の `generate*` との併用時の出力衝突（例: アセット `/index.html` とページ `/`）は検出しない。
 ///
 /// # Errors
 ///
@@ -725,12 +637,9 @@ mod tests {
         assert!(!is_safe_asset_dir_segment("a\\b"));
     }
 
-    /// `.git` の末尾に `.` を 1〜複数付加した名前（`.git.`・`.git..` 等）も
-    /// `.git` 判定として拒否することを固定する。Windows の Win32 パス
-    /// 正規化はパスコンポーネント末尾の `.` を除去するため、trim 無しの
-    /// 単純な `eq_ignore_ascii_case(".git")` 比較では `.git.` がホワイト
-    /// リストを通過し、実際には `.git` ディレクトリへ書き込まれてしまう
-    /// （Cursor Bugbot 指摘、イシュー #1137 PR #1144 レビュー）。
+    /// `.git` の末尾に `.` を 1 個以上付けた名前（`.git.`・`.git..` 等）も拒否することを固定する。
+    /// Windows のパス正規化はコンポーネント末尾の `.` を除去するため、trim 無しの比較では
+    /// `.git.` が許可を通過して実際の `.git` ディレクトリへ書き込まれてしまう。
     #[test]
     fn is_safe_asset_dir_segment_rejects_git_with_trailing_dots() {
         assert!(!is_safe_asset_dir_segment(".git."));

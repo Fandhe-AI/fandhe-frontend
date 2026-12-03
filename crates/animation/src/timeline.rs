@@ -1,12 +1,10 @@
-//! timeline / sequence / stagger スケジューリング（イシュー #2377）。
+//! timeline / sequence / stagger スケジューリング。
 //!
-//! `stagger` は複数要素へ一律の遅延パターン（Motion の `stagger()` 相当）を
-//! 与える純関数、`Timeline` は複数セグメント（開始時刻・duration・対象値）を
-//! ラベル付きで束ね、任意時刻 `t` における各セグメントの進行度を返す。
-//! いずれも時間単位は**秒**（`f64`）で、`fandhe-frontend-animation`（#2417）
-//! の `Driver::tick`・`docs/design/animation-core-architecture.md` §2.1 と
-//! 揃える。実際の遅延・進行度を DOM/CSS へ書き戻すのは wasm-full（#2397）・
-//! pre-styled-ui（#2384）の責務であり、本モジュールは計算のみを担う。
+//! `stagger` は複数要素へ一律の遅延パターン（Motion の `stagger()` 相当）を与える純関数、
+//! `Timeline` は複数セグメント（開始時刻・duration・対象値）をラベル付きで束ね、任意時刻 `t`
+//! における各セグメントの進行度を返す。時間単位は**秒**（`f64`）で `Driver::tick`・
+//! `docs/design/animation-core-architecture.md` §2.1 と揃える。DOM/CSS への書き戻しは
+//! wasm-full・pre-styled-ui の責務で、本モジュールは計算のみを担う。
 //!
 //! # Motion との対応
 //!
@@ -18,9 +16,8 @@
 //! | `at: "<"` / `at: "-0.5"`（直前開始からの相対） | [`At::WithPrevious`] |
 //! | `at: "label"` | [`At::Label`] |
 //!
-//! stagger の `ease` オプション（距離の正規化 easing）は本イシューの要件外
-//! のため実装しない。必要になった場合は `Stagger::delay_with(easing)` を
-//! 追加する形で拡張する。
+//! stagger の `ease` オプション（距離の正規化 easing）は未実装。必要になれば
+//! `Stagger::delay_with(easing)` を追加する形で拡張する。
 
 /// [`Stagger::delay`] の起点。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -461,7 +458,7 @@ mod tests {
     fn non_finite_end_from_finite_inputs_is_rejected() {
         // start・duration 個々は有限でも加算結果（end = start + duration）が
         // 無限大になり得る。状態変更前に検証しないと cursor/duration() へ
-        // 無限大が伝播する（PR #2427 codex レビュー指摘）。
+        // 無限大が伝播する。
         let mut tl: Timeline<&str> = Timeline::new();
         assert_eq!(
             tl.add_at("a", f64::MAX, At::Absolute(f64::MAX)),

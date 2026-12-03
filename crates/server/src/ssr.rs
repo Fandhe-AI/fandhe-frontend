@@ -1,55 +1,22 @@
-//! SSR エントリ（TASK-6.1c・#348）: リクエストパスを fandhe-frontend-app の `Loader` 経由
-//! データ解決 + ページ関数へ分岐なくつなぎ、「ステータス・Content-Type・HTML
-//! 文字列」に文字列化する純関数を提供する。
+//! SSR エントリ: パスを `Loader` 経由のデータ解決 + ページ関数へ分岐なくつなぎ、
+//! 「ステータス・Content-Type・HTML 文字列」へ変換する純関数を提供する。
 //!
-//! # 呼び出し文脈・契約
-//!
-//! - `docs/api/app-api.md` 第 4 節の設計判断 5（REQ-6/REQ-7 受け入れ基準）に従い、
-//!   [`respond`] / [`respond_with`] は [`fandhe_frontend_app::list_page`] /
-//!   [`fandhe_frontend_app::detail_page`] / [`fandhe_frontend_app::page_shell`] を SSR・SSG・（将来の）
-//!   CSR のいずれのモードからも**同一関数として分岐なく**呼ぶ。
-//!   [`crate::ssg::generate_with`] は本関数が返す [`SsrResponse::body`] を
-//!   そのままファイルへ書き出すことで、SSR/SSG の出力完全一致（REQ-6）を
-//!   構造的に保証する（SSG が独自に loader を呼ぶ描画経路は新設しない。
-//!   `docs/design/loader-trait-design.md` §4）。
-//! - `server/src/main.rs`（SSR エントリの CLI 版）から呼ばれる想定。HTTP
-//!   ソケット層は本関数の責務ではなく、`fandhe-frontend-dist-server`
-//!   （`dist-server/src/routes.rs`）が本関数を呼んで HTTP レスポンスへ変換する
-//!   （`docs/api/app-api.md` 追記: axum 不採用の実測根拠により、HTTP 配信は
-//!   `fandhe-frontend-dist-server` の hyper 構成に委譲し、本クレートは外部依存ゼロを保つ）。
-//! - ルーティングは [`fandhe_frontend_app::routes`]（イシュー #407: server / client 単一
-//!   ルート定義の共有機構、`fandhe-frontend-app` に集約したエンジン
-//!   [`fandhe_frontend_app::router::Router`] を経由）を使う。ルート定義（パターン +
-//!   ページタイトル）は `fandhe-frontend-app` 側の単一定義であり、本ファイルではパターン
-//!   リテラル・タイトルリテラルを再定義しない（`wasm-full/src/nav.rs` も
-//!   同じ `fandhe_frontend_app::routes` を参照する。`wasm-full/tests/route_shared_static.rs`
-//!   が静的走査で再定義がないことを固定する）。ルーター自体はエスケープを
-//!   行わない契約であり、HTML 化は必ず fandhe-frontend-app 経由（既定エスケープ済み）で
-//!   行う。`format!` によるタグ文字列の直接組み立ては行わない
-//!   （`coding-rust.md`）。
-//! - データ取得は [`fandhe_frontend_app::Loader`]（#347・イシュー #346 設計確定書）経由に
-//!   統一する。[`respond`] は既定 loader（[`fandhe_frontend_app::DemoItemsLoader`] /
-//!   [`fandhe_frontend_app::DemoItemDetailLoader`]）で [`respond_with`] を呼ぶ薄い
-//!   互換エントリであり、公開シグネチャは #347 以前から非破壊（`main.rs`・
-//!   `dist-server` は無修正のまま利用継続できる）。
+//! - [`respond`] / [`respond_with`] は `list_page` / `detail_page` / `page_shell`（`fandhe-frontend-app`）を
+//!   全モードで同一関数として分岐なく呼ぶ。[`crate::ssg::generate_with`] は [`SsrResponse::body`] をそのまま
+//!   書き出し、SSR/SSG の出力一致（REQ-6）を保証する（`docs/design/loader-trait-design.md` §4）。
+//! - HTTP ソケット層は持たず、`fandhe-frontend-dist-server` が呼んで HTTP へ変換する（`docs/api/app-api.md` 第 4 節）。
+//! - ルーティングは [`fandhe_frontend_app::routes`] の単一定義を使い、パターン・タイトルを再定義しない。
+//!   ルーターはエスケープしないため、HTML 化は必ず `fandhe-frontend-app` 経由で行い、`format!` でタグを組み立てない。
+//! - データ取得は [`fandhe_frontend_app::Loader`] 経由。[`respond`] は既定 loader で [`respond_with`] を呼ぶ薄いエントリ。
 //!
 //! # セキュリティ不変条件
 //!
-//! - [`SsrResponse::content_type`] は固定 `&'static str` のみを返し、
-//!   リクエスト由来の文字列をヘッダ相当の値へ流さない（ヘッダインジェクション
-//!   対策）。
-//! - 未知の `id`（`/items/:id`）は 404 ステータス + `detail_page(None)` の
-//!   固定文言 HTML を返す（`Loader::Error` ではなく `Output = None` として
-//!   表現される契約。設計書 §3.3）。内部パス・スタックトレース等は含めない
-//!   （`security.md`「機微情報の露出」）。
-//! - loader が [`fandhe_frontend_app::Loader::Error`] を返した場合は
-//!   `loader_error_response` が組み立てる 500 固定文言応答を返す
-//!   （fail-closed、設計書 §5）。**`L::Error` / `D::Error` の値自体は一切
-//!   参照しない**（`Display`/`Debug` を呼ばない）ため、loader 実装が内部
-//!   パス・接続情報等を `Error` に含めていても応答へ混入する経路が構造的に
-//!   存在しない（`security.md`「機微情報の露出」・設計書 §9-5）。
-//! - 未一致パスは `None` を返すのみで `panic!` しない（呼び出し側が 404 応答を
-//!   組み立てる）。
+//! - [`SsrResponse::content_type`] は固定 `&'static str` のみ返し、リクエスト由来の文字列をヘッダへ流さない。
+//! - 未知の `id`（`/items/:id`）は 404 + `detail_page(None)` の固定文言 HTML（`Output = None` の契約。設計書 §3.3）。
+//!   内部パス・スタックトレース等は含めない。
+//! - loader が `Loader::Error` を返したら `loader_error_response` の 500 固定文言を返す（fail-closed、設計書 §5）。
+//!   `Error` の値は `Display`/`Debug` も含め一切参照しないため、内部情報が応答へ混入する経路が無い。
+//! - 未一致パスは `None` を返すのみで `panic!` しない（404 は呼び出し側が組み立てる）。
 
 use fandhe_frontend_app::routes::{resolve as resolve_route, title as route_title, AppRoute};
 use fandhe_frontend_app::{
@@ -81,30 +48,16 @@ pub fn respond(path: &str) -> Option<SsrResponse> {
 }
 
 /// loader を差し替え可能なジェネリック版。`where` 束縛で `Loader::Output` を
-/// ページ関数（[`fandhe_frontend_app::list_page`] / [`fandhe_frontend_app::detail_page`]）の引数型へ
-/// 型接続する（設計書 §3.4「型で保証する範囲」を server 側にも適用）。
+/// ページ関数（[`fandhe_frontend_app::list_page`] / [`fandhe_frontend_app::detail_page`]）の引数型へ型接続する
+/// （設計書 §3.4）。
 ///
-/// 一覧・詳細のいずれも `fandhe_frontend_app::assemble_list_page` /
-/// `assemble_detail_page`（`Node` のみを返すヘルパー）は使わず、
-/// `loader.load()` → 判定 → ページ関数の順で自前に組み立てる。理由は
-/// ルートごとに異なる:
+/// `assemble_list_page` / `assemble_detail_page` は使わず、`loader.load()` → 判定 → ページ関数の順で組み立てる。
 ///
-/// - 一覧（`/`）: `list_loader.load(&())` を解決し `list_page(&items)` を
-///   呼ぶ。`Err(_)` は `loader_error_response` の 500 固定文言応答に変換
-///   する（`Ok`/`Err` の 2 値のみで `Vec<Item>` の中身自体はステータス判定に
-///   関与しない）。`assemble_list_page` ではなく `list_page` を直接呼ぶのは、
-///   `core/tests/no_branching_across_modes.rs` の REQ-7 静的検証
-///   （`both_call_sites_reference_shared_app_functions_without_redefining`）
-///   が本ファイルで `fandhe_frontend_app::list_page` への直接参照（`use` import 経由を
-///   含む）を要求するため。`assemble_list_page` 経由では内部で `list_page`
-///   を呼んでいても本ファイル上に識別子が現れず検証に通らない。機能的には
-///   `assemble_list_page(list_loader, &())` と等価であり、`where` 束縛
-///   （`L: Loader<Output = Vec<Item>>`）による型接続の保証も同様に働く。
-/// - 詳細（`/items/:id`）: `detail_loader.load(&id)` → `Option` 判定 →
-///   [`detail_page`] の順で組み立てる（後述）。`Result` の中身
-///   （`Option<Item>` が `Some`/`None` のどちらか）が HTTP ステータス
-///   （200/404）の判定材料であり、`Node` のみを返す `assemble_detail_page`
-///   ではこの情報が失われるため直接組み立てる。
+/// - 一覧（`/`）: `list_page(&items)` を呼び、`Err(_)` は `loader_error_response` の 500 固定文言応答にする。
+///   `list_page` を直接呼ぶのは、`core/tests/no_branching_across_modes.rs` の REQ-7 静的検証が本ファイルでの
+///   `fandhe_frontend_app::list_page` への参照（`use` import 含む）を要求するため。
+/// - 詳細（`/items/:id`）: `Option<Item>` の `Some`/`None` が HTTP ステータス（200/404）の判定材料であり、
+///   `Node` のみを返す `assemble_detail_page` ではこの情報が失われるため直接組み立てる。
 pub fn respond_with<L, D>(list_loader: &L, detail_loader: &D, path: &str) -> Option<SsrResponse>
 where
     L: Loader<Input = (), Output = Vec<Item>>,
