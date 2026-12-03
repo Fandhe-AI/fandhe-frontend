@@ -1,56 +1,23 @@
-//! パンくずリスト部品（`Breadcrumbs`、イシュー #2639、Phase 5「Navigation」）。
+//! パンくずリスト部品（`Breadcrumbs`）。
 //!
-//! 上位階層 → 現在ページへ至る経路の配置イメージだけを示す、
-//! 非インタラクティブなローファイ・プレースホルダー。リンク遷移・
-//! `nav`/`ol`/`li`/`a[href]`/`aria-current` のいずれも実装しない
-//! 表示専用部品である点に注意する。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::breadcrumbs` showcase
-//! （`/wireframes/breadcrumbs/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! 上位階層 → 現在ページへ至る経路の配置イメージだけを示す、非インタラクティブなローファイ・プレースホルダー。
+//! リンク遷移・`nav`/`ol`/`li`/`a[href]`/`aria-current` は実装しない表示専用部品。ラベルは
+//! `fandhe_frontend_core::text` のみで流し込む（REQ-1 の既定エスケープは core 側の契約）。
 //!
 //! # API 設計の由来
 //!
-//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約と、
-//! Phase 5 の先行部品（[`crate::tabs`]/[`crate::nav_item`]）の先例から
-//! 独立設計した（`site/wireframes/breadcrumbs.md` の「原案差分メモ」節も
-//! 参照）。blocks.pm の Breadcrumbs 部品が持つ Figma プロパティ構成
-//! （`Size`/`Levels`/`Level text` ×N の固定スロット）は書き写さない
-//! （同文書 §2、イシュー #2602）。固定スロットの代わりに階層ラベルは
-//! `&[&str]` スライスで受け、項目数の上限を設けない。
+//! `docs/design/wireframe-ui-architecture.md` §6 と先行部品（[`crate::tabs`]/[`crate::nav_item`]）から独立設計した
+//! （`site/wireframes/breadcrumbs.md` の「原案差分メモ」節も参照）。blocks.pm の Figma 構成（固定スロット）は書き写さず（同文書 §2）、ラベルは `&[&str]` で受け上限なし。
 //!
-//! **現在階層（選択状態）は新しい専用型を導入せず、既存の共通型
-//! [`crate::props::Active`] を再利用する**（[`crate::radio`]/[`crate::tabs`]
-//! の先例と同じ判断）。ただし `tabs` の `active: Option<usize>` とは異なり、
-//! 本部品は引数を一切持たない: パンくずは定義上「現在ページで終わる経路」
-//! であり、現在項目は常に最後の要素である。この不変条件を利用者に選ばせず
-//! 構造で保証するため、`items` が空でない限り最後の項目へ常に
-//! `data-active=""` を付与する（不正な組み合わせ状態が型レベルで
-//! そもそも発生しない、`tabs` の `Option<usize>` より不正状態が少ない
-//! 設計）。
+//! - 現在階層: [`crate::props::Active`] を再利用。引数は持たず、`items` が空でない限り最後の項目へ常に
+//!   `data-active=""` を付ける（現在項目は常に末尾という不変条件を構造で保証）。
+//! - 区切り: CSS 擬似要素のみで描き DOM へ出さない（[`crate::stepper`] と同じ。SVG は非対話テストを複雑にするため不採用）。
+//! - 持たないもの: [`crate::props::Orientation`]（水平専用）、`Disabled`/`Bold`/`Primary`、ホームアイコン、中間階層の省略。
 //!
-//! 区切り記号は **CSS 擬似要素のみ**で描く（[`crate::stepper`] の連結線
-//! `::before` と同じ先例）。DOM へ区切りノード・テキストを出力しない。
-//! [`crate::icon::caret_right`] 等の SVG アイコンによる区切りは
-//! `aria-hidden` 付き SVG を出力し非対話テストを複雑にするため不採用
-//! （`stepper` と同じ理由）。
+//! # 対話セマンティクスは出力しない
 //!
-//! [`crate::props::Orientation`]（パンくずは水平専用）、`Disabled`/`Bold`/
-//! `Primary`、先頭のホームアイコン `Node` スロット、中間階層の省略
-//! （「…」折りたたみ）は意図的に持たない（`site/wireframes/breadcrumbs.md`
-//! の原案差分メモ参照）。
-//!
-//! # 対話セマンティクスは出力しない（最重要）
-//!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! ルートは `div` とし `role`/`aria-*`/`tabindex`/`on*`/`style` は一切
-//! 出力しない。`<nav>`/`<ol>`/`<li>`/`<a>`/`<button>`/`<input>`/`<select>`
-//! も出力しない。実際に操作可能なパンくずが必要な利用者には
-//! Primitives/Themes の Breadcrumb を案内する（`site/wireframes/breadcrumbs.md`
-//! 参照）。
+//! 非対話制約（同 §7）に従い、ルートは `div` とし `role`/`aria-*`/`tabindex`/`on*`/`style` と
+//! `<nav>`/`<ol>`/`<li>`/`<a>`/`<button>`/`<input>`/`<select>` を出力しない。操作可能なパンくずは Primitives/Themes を案内する。
 
 use fandhe_frontend_core::{el_owned, text, Node};
 

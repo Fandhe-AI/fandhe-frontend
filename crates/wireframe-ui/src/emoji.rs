@@ -1,39 +1,22 @@
-//! 絵文字プレースホルダー部品（`Emoji`、イシュー #2654、Phase 7
-//! 「Data display」の 2 番目の部品）。
+//! 絵文字プレースホルダー部品（`Emoji`）。
 //!
-//! 画面設計図中に絵文字 1 個を置く、非インタラクティブなローファイ
-//! プレースホルダー。[`crate::avatar`]（人物の線画または差し替え可能な
-//! スロット）とは異なり、本部品は「どの文字を置くか」という 1 引数の
-//! 選択だけを表す単純な部品である。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::emoji` showcase
-//! （`/wireframes/emoji/`）から呼ばれる。`glyph` は
-//! [`fandhe_frontend_core::text`] のみでテキストノード化するため、
-//! 既定エスケープ（REQ-1）は core 側の契約に委譲される。
+//! 画面設計図中に絵文字 1 個を置く、非インタラクティブなローファイ・プレースホルダー。
+//! [`crate::avatar`] と異なり、「どの文字を置くか」という 1 引数だけを表す単純な部品。
+//! `glyph` は [`fandhe_frontend_core::text`] のみでテキストノード化し、既定エスケープ（REQ-1）は
+//! core 側の契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分、§6 からの意図的な逸脱）
 //!
-//! 原案（blocks.pm）のプロパティ軸はサイズと絵文字の差し替えの 2 つ
-//! だけである。絵文字は Unicode の 1 文字（または ZWJ シーケンス等の
-//! 複数コードポイント列）であり、[`crate::icon`] のような SVG
-//! インスタンスではないため、`Option<Node>` アイコンスロット規約
-//! （`docs/design/wireframe-ui-architecture.md` §11.4）には従わず、
-//! `glyph: &str` の 1 引数へ畳み込む（§6 の「boolean 爆発やスロットを
-//! 最小引数に畳む」趣旨に沿う判断）。任意のノードを差し込みたい場合は
-//! 既存の [`crate::icon`] や他部品を直接使うことを想定し、本部品では
-//! スロットを持たない。この差分は `site/wireframes/emoji.md` の
-//! 「原案差分メモ」節にも記録する。
+//! 原案（blocks.pm）の軸はサイズと絵文字の差し替えの 2 つ。絵文字は Unicode の 1 文字（または ZWJ
+//! シーケンス等の複数コードポイント列）で [`crate::icon`] のような SVG ではないため、`Option<Node>`
+//! アイコンスロット規約（`docs/design/wireframe-ui-architecture.md` §11.4）には従わず `glyph: &str` の
+//! 1 引数へ畳み込む（§6 の最小引数の趣旨）。任意のノードは既存の [`crate::icon`] や他部品を直接使い、
+//! 本部品はスロットを持たない。差分は `site/wireframes/emoji.md` の「原案差分メモ」節にも記録する。
 //!
-//! モノクロ化（`docs/design/wireframe-ui-architecture.md` §3）は CSS の
-//! `filter: grayscale(1)` で行い、色値のリテラルは書かない。`glyph` が
-//! 空文字列のときはテキストノードを出力せず、CSS の `:empty` 疑似クラス
-//! で破線の円プレースホルダーとして表示する（「絵文字を置く場所」を
-//! 示すため）。複数コードポイントの入力（ZWJ シーケンス・国旗等）は
-//! 検証・切り詰めをせずそのまま 1 テキストノードとして出力する
-//! （Unicode 依存を core へ持ち込まない責務境界、`docs/design/wireframe-ui-architecture.md`
-//! §5）。
+//! - モノクロ化（同文書 §3）は CSS の `filter: grayscale(1)` で行い、色値のリテラルは書かない。
+//! - `glyph` が空文字列のときはテキストノードを出力せず、CSS の `:empty` で破線の円として表示する。
+//! - 複数コードポイントの入力は検証・切り詰めをせずそのまま 1 テキストノードとして出力する
+//!   （Unicode 依存を core へ持ち込まない責務境界、同文書 §5）。
 
 use fandhe_frontend_core::{el_owned, text as text_node, Node};
 

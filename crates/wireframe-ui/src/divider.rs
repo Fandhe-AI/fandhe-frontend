@@ -1,29 +1,20 @@
-//! 区切り線部品（`Divider`、イシュー #2612、Phase 1「レイアウト骨格」）。
+//! 区切り線部品（`Divider`）。
 //!
-//! 水平/垂直の区切り線に、省略可能なラベルを中央へ置くための
-//! 非インタラクティブなローファイ・プレースホルダー。[`crate::props::Orientation`]
-//! の最初の実消費者でもある。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::divider` showcase
-//! （`/wireframes/divider/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! 水平/垂直の区切り線に、省略可能なラベルを中央へ置く非インタラクティブなローファイ・プレースホルダー。
+//! [`crate::props::Orientation`] の最初の実消費者でもある。ラベルは `fandhe_frontend_core::text` のみで
+//! 流し込み、既定エスケープ（REQ-1）は core 側の契約に委譲する。
 //!
 //! # API 設計の由来
 //!
-//! blocks.pm の Divider 部品の Figma プロパティ構成（`Size`/`Label`/
-//! `Vertical` 相当のトグル）をそのまま転写したものではなく、
-//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約（`Size` 軸 +
-//! 方向 + 省略可能テキスト）から独立設計した（イシュー #2612 実装計画 §2、
-//! `site/wireframes/divider.md` の「原案差分メモ」節も参照）。
+//! blocks.pm の Figma プロパティ構成（`Size`/`Label`/`Vertical` 相当のトグル）は転写せず、
+//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約（`Size` 軸 + 方向 + 省略可能テキスト）から
+//! 独立設計した（`site/wireframes/divider.md` の「原案差分メモ」節も参照）。
 //!
-//! `hr` 要素は使わない（垂直・ラベル付きを表現できず、タグが variant で
-//! 変わると非対話制約の契約テストが複雑化するため）。`role="separator"` も
-//! 付与しない（本クレートは `role`/`aria-*` を一切出力しない方針、設計文書
-//! §5/§7）。実際に操作可能・アクセシブルな区切り線が必要な場合は
-//! Themes の Separator（`fandhe-frontend-pre-styled-ui::separator`）を使う。
+//! - `hr` 要素は使わない（垂直・ラベル付きを表現できず、タグが variant で変わると非対話制約の契約テストが
+//!   複雑化するため）。
+//! - `role="separator"` も付与しない（本クレートは `role`/`aria-*` を出力しない方針、同文書 §5/§7）。
+//!   操作可能・アクセシブルな区切り線が必要な場合は Themes の Separator
+//!   （`fandhe-frontend-pre-styled-ui::separator`）を使う。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 
@@ -49,7 +40,7 @@ const LABEL_CLASS: &str = "fw-wire-divider-label";
 /// に配分される余白が生まれず線が消える。このため `::before`/`::after`
 /// 自体にも `min-height`（固定 `0.75em`、`Size` に連動しない下限）を
 /// 与え、ラベル有無・サイズ段階によらず線分が可視のまま残ることを保証
-/// する（イシュー #2612 PR レビュー指摘の是正）。
+/// する。
 pub const DIVIDER_CSS: &str = "\
 .fw-wire-divider {
   display: flex;

@@ -1,41 +1,22 @@
-//! マウスカーソル・プレースホルダー部品（`Cursor`、イシュー #2642、
-//! Phase 5「Navigation」）。
+//! マウスカーソル・プレースホルダー部品（`Cursor`）。
 //!
-//! 画面設計上の「マウスカーソル（矢印・手のひら）」を、任意の名前タグを
-//! 添えて示す非インタラクティブなローファイ・プレースホルダー。共同編集
-//! カーソル（他利用者の名前チップ付きポインタ）のような配置イメージを
-//! 静的に示す用途を想定する。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::cursor` showcase
-//! （`/wireframes/cursor/`）から呼ばれる。`fandhe_frontend_core::text` の
-//! みでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! 画面設計上の「マウスカーソル（矢印・手のひら）」を、任意の名前タグを添えて示す非インタラクティブな
+//! ローファイ・プレースホルダー。共同編集カーソル（名前チップ付きポインタ）の配置イメージを静的に示す。
+//! ラベルは `fandhe_frontend_core::text` のみで流し込み、既定エスケープ（REQ-1）は core 側の契約に委譲する。
 //!
 //! # アイコンは新規追加（`link`/`file_drop` とは異なる判断）
 //!
-//! `link`（イシュー #2618）・`tag`（イシュー #2619）・`file_drop`
-//! （イシュー #2633）は既存 [`crate::icon`] の中から呼び出し側が選んで
-//! 渡す `Option<Node>` スロット規約を採用したが、本部品はグリフそのもの
-//! （矢印・手のひらの形）が部品の本体であり、代わりに使える既存アイコンが
-//! 1 つもない。そのため [`crate::icon::cursor_arrow`]/
-//! [`crate::icon::cursor_hand`] を新規追加し（`icon::ALL` へ登録済み、
-//! `docs/design/wireframe-ui-architecture.md` §11.7）、[`cursor`] が
-//! [`CursorKind`] に応じて内部でどちらか一方を呼ぶ設計とした（`ratings`
-//! が `icon::star` を再利用するのと同型に、本部品は自分専用のグリフを
-//! アイコン基盤側へ持つ）。
+//! `link`・`tag`・`file_drop` は既存 [`crate::icon`] から呼び出し側が選んで渡す `Option<Node>` スロット規約を
+//! 採るが、本部品はグリフそのもの（矢印・手のひら）が本体で代用できる既存アイコンが無い。そのため
+//! [`crate::icon::cursor_arrow`]/[`crate::icon::cursor_hand`] を追加し（`icon::ALL` へ登録済み、
+//! `docs/design/wireframe-ui-architecture.md` §11.7）、[`cursor`] が [`CursorKind`] に応じてどちらかを呼ぶ。
 //!
 //! # API 設計の由来
 //!
-//! `docs/design/wireframe-ui-architecture.md` §2 の保留（イシュー #2602）
-//! に従い、blocks.pm の Figma プロパティ構成を参照・書き写していない。
-//! `CursorKind` は本イシューの要求範囲（矢印・手のひらの 2 種）のみを
-//! 持つ部品ローカルの列挙型とし、`crate::props` へは昇格させない（部品を
-//! またいだ再利用が現時点で見えていないため）。`Active`/`Disabled` は
-//! 持たない（hover 状態相当は `CursorKind::Hand` で表現できるため、
-//! `Active` 軸を追加すると意味が重複する）。詳細は
-//! `site/wireframes/cursor.md` の「原案差分メモ」節も参照。
+//! 同文書 §2 の保留に従い、blocks.pm の Figma プロパティ構成は参照・書き写していない。`CursorKind` は
+//! 矢印・手のひらの 2 種だけを持つ部品ローカルの列挙型で、`crate::props` へは昇格させない（部品をまたぐ
+//! 再利用が見えないため）。`Active`/`Disabled` は持たない（hover 相当は `CursorKind::Hand` で表せ、
+//! `Active` 軸を足すと意味が重複する）。詳細は `site/wireframes/cursor.md` の「原案差分メモ」節も参照。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 

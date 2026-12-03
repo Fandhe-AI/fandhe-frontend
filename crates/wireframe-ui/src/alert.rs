@@ -1,43 +1,23 @@
-//! 警告バナー部品（`Alert`、イシュー #2646、Phase 6「Overlay・Feedback」）。
+//! 警告バナー部品（`Alert`）。
 //!
-//! 横長の警告・通知バナーの配置イメージだけを示す、アイコン + タイトル +
-//! 任意の説明文からなる非インタラクティブなローファイ・プレースホルダー。
-//! blocks.pm に対応部品は存在せず、wireframe-ui 独自追加部品である
-//! （`docs/design/wireframe-ui-architecture.md` §8 の「独自追加部品」
-//! 区分、`site/wireframes/alert.md` の「原案差分メモ」節も参照）。
+//! 横長の警告・通知バナーの配置イメージだけを示す、アイコン + タイトル + 任意の説明文からなる非インタラクティブな
+//! ローファイ・プレースホルダー。blocks.pm に対応部品の無い独自追加部品（`docs/design/wireframe-ui-architecture.md`
+//! §8、`site/wireframes/alert.md` 参照）。テキストは `fandhe_frontend_core::text` のみで流し込む（REQ-1 は core 側）。
 //!
-//! # 呼び出し文脈
+//! # `Severity` は部品ローカルの型
 //!
-//! `fandhe-frontend-docs-site` の `wireframes::alert` showcase
-//! （`/wireframes/alert/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでテキストを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
-//!
-//! # `Severity` は部品ローカルの型（`props.rs` へ昇格しない）
-//!
-//! [`Severity`] は本モジュール内で定義する。`props.rs` は並行進行中の
-//! 兄弟イシュー（Phase 6 の他部品）が同時に触る共有ファイルであり、他部品
-//! での需要が見えるまでは部品ローカルに留める方針（`tooltip::TooltipSide`
-//! と同じ判断）。重要度は表示状態（`data-*`）ではなく見た目のバリアント
-//! であるため、部品固有の修飾 class（`fw-wire-alert-<info|warning|error>`）
-//! で表す。
+//! [`Severity`] は `props.rs` へ昇格しない（共有ファイルで他部品の需要が未確認。`tooltip::TooltipSide` と同じ）。
+//! 重要度は見た目のバリアントなので `data-*` ではなく修飾 class `fw-wire-alert-<info|warning|error>` で表す。
 //!
 //! # アイコンは `Option<Node>` スロット
 //!
-//! [`crate::icon`] には info/warning/error 専用のグリフがない。新しい
-//! アイコンを追加すると影響範囲が広がるため、`link`（イシュー #2618）・
-//! `file_drop`（イシュー #2633）と同じ `Option<Node>` アイコンスロット
-//! 規約（`docs/design/wireframe-ui-architecture.md` §11.4）を採用する。
-//! 重要度からアイコンを自動選択せず、呼び出し側が任意の既存アイコンを
-//! 渡す設計とする。`None` のときはアイコンのパート要素自体を出力しない。
+//! info/warning/error 専用グリフは無いため `link`・`file_drop` と同じ `Option<Node>` スロット規約（同文書 §11.4）を採る。
+//! 重要度から自動選択せず呼び出し側が既存アイコンを渡し、`None` のときはパート要素自体を出力しない。
 //!
-//! # 対話セマンティクスは出力しない（最重要）
+//! # 対話セマンティクスは出力しない
 //!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! `role="alert"`・`aria-live`・`aria-*`・`tabindex`・`style`・`on*` を
-//! 一切出力しない。閉じるボタンや `<button>` も出力しない。実際に
-//! アクセシブルな alert が必要な利用者には Themes の Alert
-//! （`/themes/alert/`）を案内する（`site/wireframes/alert.md` 参照）。
+//! 非対話制約（同 §7）に従い `role="alert"`・`aria-live`・`aria-*`・`tabindex`・`style`・`on*`・閉じるボタンを出力しない。
+//! アクセシブルな alert が必要な利用者には Themes の Alert（`/themes/alert/`）を案内する。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 

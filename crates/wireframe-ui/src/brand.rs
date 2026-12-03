@@ -1,38 +1,22 @@
-//! ブランドロゴプレースホルダー部品（`Brand`、イシュー #2653、Phase 7
-//! 「Data display」の 8 番目の部品）。
+//! ブランドロゴプレースホルダー部品（`Brand`）。
 //!
-//! 正方形の枠の中に汎用ブランドマークの線画（既定）または差し替え可能な
-//! スロットを置く、非インタラクティブなローファイ・プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::brand` showcase
-//! （`/wireframes/brand/`）から呼ばれる。子は構築済み `Node`（既定
-//! エスケープ済み）で受けるため、REQ-1 の既定エスケープは core の
-//! `render()` 契約に委譲される。
+//! 正方形の枠の中に汎用ブランドマークの線画（既定）または差し替え可能なスロットを置く、
+//! 非インタラクティブなローファイ・プレースホルダー。子は構築済み `Node`（既定エスケープ済み）で
+//! 受けるため、REQ-1 の既定エスケープは core の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! blocks.pm 原案の Figma プロパティ構成は `Size` と `Brand(swap)`
-//! （instance swap）の 2 軸のみである。`docs/design/wireframe-ui-architecture.md`
-//! §6・§11.4 の変換規約に従い、`Size` は本クレート共通の [`Size`] 5 段へ
-//! 畳み込み、`Brand(swap)` は `Option<Node>` のスロット引数として受ける
-//! （[`crate::avatar`] と同型の判断）。実在ブランドのロゴ・商標を模した
-//! SVG はこのクレートへ一切持ち込まない（`docs/design/wireframe-ui-architecture.md`
-//! §2 のライセンス方針、Issue 本文の明示要求）。この差分は
-//! `site/wireframes/brand.md` の「原案差分メモ」節にも記録する。
+//! blocks.pm 原案の Figma プロパティは `Size` と `Brand(swap)`（instance swap）の 2 軸のみ。
+//! `docs/design/wireframe-ui-architecture.md` §6・§11.4 に従い、`Size` は共通の [`Size`] 5 段へ畳み込み、
+//! `Brand(swap)` は `Option<Node>` スロット引数で受ける（[`crate::avatar`] と同型）。実在ブランドの
+//! ロゴ・商標を模した SVG は持ち込まない（同文書 §2 のライセンス方針）。
 //!
 //! # `None` のときの既定コンテンツフォールバック（§11.4 からの意図的な逸脱）
 //!
-//! `crate::icon`（§11.4）の `Option<Node>` アイコンスロット規約は
-//! 「`None` ならスロット要素を出力しない」を原則とするが、本部品は
-//! [`crate::avatar`] と同じ理由（中身のない枠はワイヤーフレームとして
-//! 配置意図が伝わらない）で、`content` が `None` のとき既定の汎用抽象
-//! ブランドマーク [`crate::icon::brand`]（実在の商標を模さない、六角形 +
-//! 中心円のバッジ状の線画）を差し込む。`Some(node)` を渡した場合はその
-//! ノードをそのまま子要素にする（例: 別ブランド枠を表すための
-//! `text("A")` のようなイニシャル表示）。この差分は
-//! `site/wireframes/brand.md` の「原案差分メモ」節にも記録する。
+//! `Option<Node>` スロットは通常「`None` ならスロット要素を出力しない」（§11.4）が、本部品は
+//! [`crate::avatar`] と同じ理由で、`content` が `None` のとき汎用抽象マーク [`crate::icon::brand`]
+//! （六角形 + 中心円のバッジ状の線画）を差し込む。`Some(node)` はそのまま子要素にする
+//! （例: イニシャルの `text("A")`）。差分は `site/wireframes/brand.md` の「原案差分メモ」節にも記録する。
 
 use fandhe_frontend_core::{el_owned, Node};
 

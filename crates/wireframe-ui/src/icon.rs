@@ -1,59 +1,22 @@
-//! 部品横断で使う最小 SVG ラインアートアイコンセット（イシュー #2606）。
+//! 部品横断で使う最小 SVG ラインアートアイコンセット。
 //!
-//! `fandhe-frontend-core` の [`fandhe_frontend_core::el`] のみでノード木を
-//! 組み立てる。`format!` によるマークアップ文字列組み立て・`raw_html` は
-//! 一切使わない（`docs/design/wireframe-ui-architecture.md` §1 の全部品
-//! 共通不変条件、`coding-rust.md` の HTML 文字列直接組み立て禁止）。
+//! ノード木は [`fandhe_frontend_core::el`] のみで組み、`format!` 組み立て・`raw_html` は使わない（`docs/design/wireframe-ui-architecture.md` §1）。
 //!
 //! # 出力契約
 //!
-//! 各アイコン関数は次の固定属性を持つ `<svg>` を返す（値はすべて
-//! `&'static str` リテラルで利用者入力を含まない）:
+//! 各アイコンは固定属性の `<svg>` を返す（値は `&'static str` で利用者入力を含まない）: `class="fw-wire-icon-glyph
+//! fw-wire-size-<段階>"`（§10.1）・`data-icon`（[`ALL`] の名前。識別子であり表示状態ではない）・`viewBox="0 0 24 24"`・
+//! `width`/`height="1em"`・`fill="none"`・`stroke="currentColor"`・`stroke-width="1.5"`・`stroke-linecap`/`stroke-linejoin="round"`・
+//! `aria-hidden="true"`・`focusable="false"`（§7）。`href`/`xlink:href`/`on*`/`style` は出力せず、子要素は `path`/`circle`/`line`/
+//! `polyline`/`polygon`/`rect` のみ（属性は固定リテラル。`fill` は付けず、ルートの `fill="none"` を継承する）。
 //!
-//! | 属性 | 値 | 根拠 |
-//! |---|---|---|
-//! | `class` | `fw-wire-icon-glyph fw-wire-size-<段階>` | §10.1 命名規約 |
-//! | `data-icon` | アイコン名（[`ALL`] の名前と同一） | showcase・golden テストでの識別子（表示状態ではない） |
-//! | `viewBox` | `0 0 24 24` | 24 グリッド固定 |
-//! | `width` / `height` | `1em` | CSS 未読込時のフォールバック（`<svg>` 既定 300×150 の回避） |
-//! | `fill` | `none` | 線画契約（塗りを持たない） |
-//! | `stroke` | `currentColor` | モノクロ・祖先文字色への追従 |
-//! | `stroke-width` | `1.5` | トークンの `line-width: 1.5px`（`crate::tokens`）と同値 |
-//! | `stroke-linecap` / `stroke-linejoin` | `round` | 線画の統一 |
-//! | `aria-hidden` | `true` | 装飾用途。対話的 ARIA（`role`/`aria-expanded` 等）は付与しない |
-//! | `focusable` | `false` | 非インタラクティブ（`docs/design/wireframe-ui-architecture.md` §7） |
+//! # 設計上の前提
 //!
-//! `href`/`xlink:href`/`on*`/`style` は一切出力しない。子要素は
-//! `path`/`circle`/`line`/`polyline`/`polygon`/`rect` のみで、属性は
-//! いずれも固定リテラル（`d`/`cx`/`cy`/`r`/`x1`/`y1`/`x2`/`y2`/`points`/
-//! `x`/`y`/`width`/`height`/`rx`）。子要素にも `fill` は付けない
-//! （ルートの `fill="none"` を継承する）。
-//!
-//! # サイズ機構
-//!
-//! [`ICON_GLYPH_CSS`] が `.fw-wire-icon-glyph` で `width`/`height: 1em` と
-//! `font-size: var(--fw-wire-font-size, 1rem)` を宣言する。実際の寸法は
-//! `<svg>` 自身に付与した `fw-wire-size-<段階>`（[`crate::size::css`] が
-//! 定義する `--fw-wire-font-size`）が同一要素上で決める。`size::SCALE` の
-//! 値そのものはここへ書き写さない（`docs/design/wireframe-ui-architecture.md`
-//! §10「値を書き写さない」）。
-//!
-//! # ジオメトリの出自
-//!
-//! 全アイコンは 24×24 グリッド上の単純図形として独自に描く。blocks.pm の
-//! 外観を書き写さないこと（`docs/design/wireframe-ui-architecture.md` §2）
-//! に加え、Lucide / Feather / Heroicons 等の既存アイコンセットのパス
-//! データもコピーしない（帰属表示付きライセンスであり、本リポジトリに
-//! その受け入れ方針の記録がないため。`docs/policy/intentional-non-adoption.md`
-//! 系の先例と同じ fail-closed 判断）。
-//!
-//! # `Node` スロット規約の例
-//!
-//! アイコン差し替え（Figma の instance swap 相当）を受ける部品は、
-//! `Option<Node>` のスロット引数として本モジュールの関数の戻り値を
-//! そのまま受け取る設計を標準とする（`leading`/`trailing` 等）。ホスト
-//! 要素は `div`/`span` のような非対話要素を使う（`button` 等の対話要素は
-//! 出力しない、同文書 §7）。
+//! - サイズ: [`ICON_GLYPH_CSS`] が `1em` と `var(--fw-wire-font-size, 1rem)` を宣言し、実寸は `<svg>` 自身の `fw-wire-size-<段階>`
+//!   （[`crate::size::css`]）が決める。`size::SCALE` の値は書き写さない（§10）。
+//! - 出自: 24×24 グリッドに独自に描く。blocks.pm（§2）・Lucide / Feather / Heroicons 等のパスはコピーしない（帰属表示付きライセンスの受け入れ方針の記録が無いため fail-closed）。
+//! - スロット: 差し替えを受ける部品は `Option<Node>` 引数（`leading`/`trailing` 等）で本モジュールの関数の戻り値をそのまま受け、
+//!   ホストは非対話要素（`div`/`span`）にする（§7）。例:
 //!
 //! ```
 //! use fandhe_frontend_core::{div, render, text, Node};
@@ -78,37 +41,6 @@
 //! let without_icon = labeled_row(None, "plain");
 //! assert!(!render(&without_icon).contains("<svg"));
 //! ```
-//!
-//! # #2652 との継ぎ目（解決済み）
-//!
-//! イシュー #2652（`icon` 部品、Phase 7「Data display」の 7 番目の部品）は
-//! 本モジュールへ [`icon`] 関数・[`ICON_CSS`] を追加した。確定した設計
-//! 判断は次のとおり。
-//!
-//! - **シグネチャ**: [`icon`] は `Node` ではなく `fn(Size) -> Node`
-//!   （[`IconEntry`] の要素型と同じ関数ポインタ）を受け取る。各グリフは
-//!   自身の `<svg>` に `fw-wire-size-<段階>` を持ち、その要素上で
-//!   `--fw-wire-font-size` を決めるため、`icon(glyph: Node, size)` 形式で
-//!   `icon(icon::search(Size::Sm), Size::Lg)` のようにサイズを 2 か所で
-//!   指定できてしまうと黙って `Sm` のまま描画される誤用を招く。部品側が
-//!   `glyph(size)` を 1 回だけ呼ぶことで、サイズ指定を 1 か所に固定する
-//!   （`docs/design/wireframe-ui-architecture.md` §11.6 の想定どおり）。
-//! - **`Option<Node>` スロット規約（§11.4）との違い**: §11.4 は「本文の
-//!   横にアイコンを置くホスト部品」（`link`/`tag`/`alert` 等）向けの規約
-//!   であり、差し替え対象は任意の `Node` である。対して `icon` 部品に
-//!   とっての差し替え対象は「どのグリフか」であり、[`IconEntry`] の
-//!   関数ポインタ型がその型付き表現になる（[`ALL`] の一覧表示が
-//!   `icon(*ctor, size)` とそのまま書ける）。任意の `Node`（例:
-//!   `crate::avatar` が返す画像枠）はこのスロットに渡せないが、`icon`
-//!   部品の責務（グリフ差し替え）の外として許容する。
-//! - **`role`/`aria-label` は付けない**: 全部品は非インタラクティブな
-//!   表示専用プレースホルダーという不変条件（`docs/design/wireframe-ui-architecture.md`
-//!   §1/§7）に従い、ルートは `role`/`aria-*`/`tabindex`/`style`/`data-*`
-//!   を一切持たない `<span>` とする。アクセシビリティラベルを持たせる
-//!   ための `label: &str` 引数も追加しない（テキスト引数を持たない層に
-//!   アクセシビリティ責務を持ち込まない判断）。実際にラベル付きで
-//!   アイコンを使いたい利用者には Themes の Icon 相当を案内する
-//!   （`site/wireframes/icon.md` 参照）。
 
 use fandhe_frontend_core::{el, el_owned, Node};
 
@@ -126,7 +58,7 @@ pub type IconEntry = (&'static str, fn(Size) -> Node);
 
 /// 全アイコンのレジストリ（名前 → コンストラクタ、宣言順）。
 ///
-/// #2607（docs サイト showcase）・#2652（`icon` 部品）の一覧表示、および
+/// docs サイトの showcase・`icon` 部品の一覧表示、および
 /// 本クレートの契約テスト（`tests/icon.rs`）が全アイコン × 全 [`Size`] を
 /// 走査するために使う。新規アイコンはここへの登録を追記契約とする。
 pub const ALL: &[IconEntry] = &[
@@ -457,7 +389,7 @@ pub fn bell(size: Size) -> Node {
 /// マウスカーソル（矢印）アイコン。イシュー #2642 で [`crate::cursor`] のため
 /// 追加。24×24 グリッド上で独自に描いた閉じた輪郭（`path` 1 個、単一 `Z`
 /// 閉路）で、Lucide/Feather/Heroicons 等の既存アイコンセットのパスデータは
-/// コピーしていない（本モジュール doc「ジオメトリの出自」節）。
+/// コピーしていない（本モジュール doc「設計上の前提」節）。
 #[must_use]
 pub fn cursor_arrow(size: Size) -> Node {
     glyph(
@@ -490,7 +422,7 @@ pub fn cursor_hand(size: Size) -> Node {
 /// 汎用ブランドマークアイコン。イシュー #2653 で [`crate::brand`] の既定
 /// フォールバックのため追加。六角形の外形（`polygon` 1 個）の中心に円
 /// （`circle` 1 個）を置いた、実在ブランドを想起させない抽象的な
-/// バッジ状の図形で独自に描いた（本モジュール doc「ジオメトリの出自」
+/// バッジ状の図形で独自に描いた（本モジュール doc「設計上の前提」
 /// 節、Lucide/Feather/Heroicons 等のパスデータはコピーしていない）。
 #[must_use]
 pub fn brand(size: Size) -> Node {
@@ -506,29 +438,27 @@ pub fn brand(size: Size) -> Node {
 
 /// `icon` 部品ルート CSS（`.fw-wire-icon` 1 セレクタ）。[`ICON_GLYPH_CSS`]
 /// はグリフ自身の寸法を担うためここでは複製しない（本モジュール doc
-/// 「サイズ機構」節）。色リテラル（`#`・`rgb(`）は持たず、
+/// 「設計上の前提」節のサイズ）。色リテラル（`#`・`rgb(`）は持たず、
 /// `--fw-wire-ink`（`crate::tokens`）を `var()` で参照する。
 /// [`crate::css::PARTS`] へ登録される。
 pub const ICON_CSS: &str = ".fw-wire-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; vertical-align: middle; color: var(--fw-wire-ink); }\n";
 
-/// アイコン単体を示すワイヤーフレーム部品（イシュー #2652、Phase 7
-/// 「Data display」の 7 番目の部品）。
+/// アイコン単体を示すワイヤーフレーム部品。
 ///
-/// `fandhe-frontend-docs-site` の `wireframes::icon` showcase
-/// （`/wireframes/icon/`）から呼ばれ、[`ALL`] 全種の一覧表示元を兼ねる
-/// （`docs/design/wireframe-ui-architecture.md` §12 D8）。
+/// `fandhe-frontend-docs-site` の `wireframes::icon` showcase（`/wireframes/icon/`）から呼ばれ、[`ALL`] 全種の
+/// 一覧表示元を兼ねる（`docs/design/wireframe-ui-architecture.md` §12 D8）。
 ///
-/// - `glyph`: 表示するアイコンのコンストラクタ（[`IconEntry`] の要素型と
-///   同じ `fn(Size) -> Node`）。[`ALL`] の要素や個別関数（例: [`search`]）
-///   をそのまま渡せる。
-/// - `size`: [`Size`] 5 段。`glyph` へそのまま渡され、部品ルート class
-///   `fw-wire-size-<段階>` としても付与する（サイズ指定を 1 か所に固定
-///   する設計判断は本モジュール doc「#2652 との継ぎ目」節を参照）。
+/// - `glyph`: 表示するアイコンのコンストラクタ（[`IconEntry`] の要素型と同じ `fn(Size) -> Node`）。
+///   [`ALL`] の要素や個別関数（例: [`search`]）をそのまま渡せる。`Node` ではなく関数を受けるのは、各グリフが
+///   自身の `<svg>` に `fw-wire-size-<段階>` を持つため、`Node` と `size` の 2 か所指定だと黙って片方が効く誤用を
+///   招くから（部品側が `glyph(size)` を 1 回だけ呼び、サイズ指定を 1 か所に固定する。同文書 §11.6）。
+/// - `size`: [`Size`] 5 段。`glyph` へそのまま渡され、部品ルート class `fw-wire-size-<段階>` としても付与する。
 ///
-/// ルートは `<span class="fw-wire-icon fw-wire-size-<段階>">` のみで、
-/// `role`/`aria-*`/`tabindex`/`style`/`data-*`（部品側）は一切付与しない
-/// （非インタラクティブな表示専用プレースホルダーという不変条件、
-/// `docs/design/wireframe-ui-architecture.md` §1/§7）。
+/// §11.4 の `Option<Node>` スロット（`link`/`tag`/`alert` 等の任意の `Node`）とは別で、差し替え対象はグリフ（関数
+/// ポインタ型）のため任意の `Node`（例: `crate::avatar` の画像枠）は渡せない。ルートは
+/// `<span class="fw-wire-icon fw-wire-size-<段階>">` のみで、`role`/`aria-*`/`aria-label`（`label` 引数も持たない）/
+/// `tabindex`/`style`/`data-*`（部品側）は付与しない（同文書 §1/§7）。ラベル付きが要る利用者には Themes の Icon 相当を
+/// 案内する（`site/wireframes/icon.md` 参照）。
 ///
 /// # Examples
 ///

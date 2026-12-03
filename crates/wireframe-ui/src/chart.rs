@@ -1,45 +1,22 @@
-//! 棒グラフの配置イメージ部品（`Chart`、イシュー #2663、Phase 8「Media・
-//! データ表示」配下）。
+//! 棒グラフの配置イメージ部品（`Chart`）。
 //!
-//! 数値列を棒の高さ（縦棒）/長さ（横棒）として配置イメージだけを示す、
-//! 非インタラクティブなローファイ・プレースホルダー。`<svg>`/`<canvas>`
-//! を一切使わず `div` の入れ子だけで組み立てる。実データを描画する
-//! グラフが必要な利用者には Themes（`/themes/bar-chart/`・
-//! `/themes/charts/`）を案内する（`site/wireframes/chart.md` 参照）。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::chart` showcase
-//! （`/wireframes/chart/`）から呼ばれる。`values` は `u8` 列であり
-//! `&str` 引数を一切持たないため、既定エスケープ（REQ-1）の対象となる
-//! 動的文字列は本モジュールに構造的に存在しない
-//! （`crates/wireframe-ui/tests/chart.rs` 冒頭コメント・
-//! `site/wireframes/chart.md` の「原案差分メモ」節も参照）。
+//! 数値列を棒の高さ（縦棒）/長さ（横棒）として示す非インタラクティブなローファイ・プレースホルダー。`<svg>`/`<canvas>`
+//! は使わず `div` の入れ子だけで組む。実データのグラフは Themes（`/themes/bar-chart/`・`/themes/charts/`）を案内する。
+//! `values` は `u8` 列で `&str` 引数を持たず、REQ-1 の対象となる動的文字列は構造的に存在しない（`site/wireframes/chart.md`）。
 //!
 //! # API 設計の由来
 //!
-//! `docs/design/wireframe-ui-architecture.md` §2/§7 により、blocks.pm の
-//! Figma プロパティ（種別列挙・系列数など）は書き写さない。API は
-//! 同文書 §4/§6 の汎用変換規約と、クレート内の既存パターン（
-//! [`progress`](crate::progress) の 5 刻み量子化、
-//! [`grid::MAX_COLUMNS`](crate::grid::MAX_COLUMNS) の資源有界化、
-//! [`props::Orientation`](crate::props::Orientation) の再利用）から
-//! 独自に設計した。棒 1 本の値は 0〜100 へクランプしたのち 5 刻みへ
-//! 量子化（四捨五入相当）して固定 class（`fw-wire-chart-value-<q>`、
-//! 21 種）を付与する。丸め・量子化ロジックは
-//! [`progress`](crate::progress)/[`slider`](crate::slider) と重複させて
-//! 本モジュール内に独立して持つ（並行実装との衝突を避けるための判断、
-//! `progress` の先例に合わせる）。
+//! `docs/design/wireframe-ui-architecture.md` §2/§7 により blocks.pm の Figma プロパティ（種別列挙・系列数など）は
+//! 書き写さず、§4/§6 の汎用変換規約と既存パターン（[`progress`](crate::progress) の 5 刻み量子化、
+//! [`grid::MAX_COLUMNS`](crate::grid::MAX_COLUMNS) の資源有界化、[`props::Orientation`](crate::props::Orientation)）から
+//! 設計した。棒 1 本の値は 0〜100 へクランプして 5 刻みへ量子化（四捨五入相当）し、固定 class
+//! （`fw-wire-chart-value-<q>`、21 種）を付ける。量子化は [`progress`](crate::progress)/[`slider`](crate::slider) と重複
+//! させて本モジュール内に持つ。折れ線・面・円・散布などの種別、凡例、軸ラベル、タイトル、複数系列はスコープ外（§8）。
 //!
-//! 折れ線・面・円・散布などの種別、凡例、軸ラベル、タイトル、複数系列
-//! （グループ化・積み上げ棒）は本部品のスコープ外とする（§8 参照）。
+//! # 非対話制約
 //!
-//! # 非対話制約（最重要）
-//!
-//! `docs/design/wireframe-ui-architecture.md` §7 に従い、ルートは `div`
-//! とし `role`/`aria-*`/`tabindex`/`style`/`on*`・`<svg>`/`<canvas>` は
-//! 一切出力しない。`data-*` も一切出力しない（表示専用のため
-//! `Active`/`Disabled` を持たない）。
+//! 同 §7 に従い、ルートは `div` とし `role`/`aria-*`/`tabindex`/`style`/`on*`・`<svg>`/`<canvas>`・`data-*` を
+//! 出力しない（表示専用のため `Active`/`Disabled` を持たない）。
 
 use fandhe_frontend_core::{div, el_owned, Node};
 
@@ -168,27 +145,20 @@ pub const CHART_CSS: &str = "\
 
 /// 棒グラフの配置イメージを組み立てる。
 ///
-/// - `values`: 棒 1 本につき 1 値（0〜255 を想定する `u8`）。先頭
-///   [`MAX_BARS`] 本だけを描画する（超過分は無視。panic しない資源
-///   有界化）。各値は 100 超は 100 へクランプし、5 刻みへ量子化
-///   （四捨五入相当、`42 → 40`・`43 → 45`）してから固定 class
-///   （`fw-wire-chart-value-<q>`）を付与する。空スライスのときは棒 0 本の
-///   プロット領域だけを描画する。
-/// - `orientation`: [`Orientation`]。`Vertical` は棒が上へ伸びる縦棒、
-///   `Horizontal`（既定）は右へ伸びる横棒。
-/// - `size`: [`Size`] 5 段。太さ・間隔・プロット領域の高さは
-///   [`crate::size::css`] が定義する `--fw-wire-control-size` を `var()`
-///   で参照する（本モジュールは値を書き写さない）。
+/// - `values`: 棒 1 本につき 1 値（`u8`）。先頭 [`MAX_BARS`] 本だけを描画する（超過分は無視。panic しない
+///   資源有界化）。各値は 100 超を 100 へクランプし、5 刻みへ量子化（四捨五入相当、`42 → 40`・`43 → 45`）して
+///   固定 class（`fw-wire-chart-value-<q>`）を付ける。空スライスは棒 0 本のプロット領域だけを描画する。
+/// - `orientation`: [`Orientation`]。`Vertical` は上へ伸びる縦棒、`Horizontal`（既定）は右へ伸びる横棒。
+/// - `size`: [`Size`] 5 段。太さ・間隔・プロット領域の高さは [`crate::size::css`] の
+///   `--fw-wire-control-size` を `var()` で参照する。
 ///
-/// root class の順序は `fw-wire-chart <orientation> <size>`。
-///
-/// anatomy:
+/// root class の順序は `fw-wire-chart <orientation> <size>`。anatomy:
 /// - `div.fw-wire-chart.<orientation>.<size>`
 ///   - `div.fw-wire-chart-plot`（軸線を兼ねるプロット領域）
 ///     - N 本の `div.fw-wire-chart-bar.fw-wire-chart-value-<q>`
 ///
-/// `role`/`aria-*`/`tabindex`/`style`/`on*`・`<svg>`/`<canvas>`・`data-*`
-/// は一切出力しない（`docs/design/wireframe-ui-architecture.md` §5/§7）。
+/// `role`/`aria-*`/`tabindex`/`style`/`on*`・`<svg>`/`<canvas>`・`data-*` は出力しない
+/// （`docs/design/wireframe-ui-architecture.md` §5/§7）。
 ///
 /// # Examples
 ///

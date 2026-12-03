@@ -1,43 +1,23 @@
-//! チェックボックス部品（`Checkbox`、イシュー #2625、Phase 3「Forms A」）。
+//! チェックボックス部品（`Checkbox`）。
 //!
-//! 正方形のボックス + 任意のラベルを持つ、非インタラクティブなローファイ・
-//! プレースホルダー。`<input type="checkbox">`・`role="checkbox"`・
-//! `aria-checked`・`tabindex` のいずれも実装しない表示専用部品である点に
-//! 注意する。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::checkbox` showcase
-//! （`/wireframes/checkbox/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! 正方形のボックス + 任意のラベルを持つ、非インタラクティブなローファイ・プレースホルダー。
+//! `<input type="checkbox">`・`role="checkbox"`・`aria-checked`・`tabindex` は実装しない表示専用部品。
+//! ラベルは `fandhe_frontend_core::text` のみで流し込み、既定エスケープ（REQ-1）は core 側の契約に委譲する。
 //!
 //! # API 設計の由来
 //!
-//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約から独立
-//! 設計した（`site/wireframes/checkbox.md` の「原案差分メモ」節も参照）。
-//! blocks.pm の外観・anatomy・プロパティ構成の実装への転用は書面許諾が
-//! 得られるまで保留されている（同文書 §2、イシュー #2602）ため、本部品の
-//! 引数構成は blocks.pm の Figma プロパティを参照・書き写さず独立に設計
-//! した。「ラベル有無 + ラベル文言」は [`crate::annotation`] の
-//! `description: Option<&str>` と同型の 1 引数へ畳み込む。
+//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約から独立に設計した（`site/wireframes/checkbox.md`
+//! の「原案差分メモ」節も参照）。blocks.pm の Figma プロパティは書面許諾が得られるまで転用しない（同文書 §2）。
 //!
-//! チェック済み状態は、専用の `Checked`/`data-checked` 型を新設せず
-//! 既存共通型 [`crate::props::Active`]（`data-active`）を再利用する
-//! （`docs/design/wireframe-ui-architecture.md` §10.1 が現時点の表示状態
-//! 属性として `data-active`/`data-disabled` を規定しているため。詳細は
-//! `site/wireframes/checkbox.md` の「原案差分メモ」節）。`Disabled` は
-//! Forms 部品向けに用意済みの共通型 [`crate::props::Disabled`] をそのまま
-//! 使う。`Primary`/`Bold`/`Orientation` は付与しない（Checkbox に強調・
-//! 太字・方向を持たせる根拠がないため）。
+//! - ラベル: 「ラベル有無 + ラベル文言」は [`crate::annotation`] の `description: Option<&str>` と同型の 1 引数へ畳み込む。
+//! - チェック済み: 専用の `Checked`/`data-checked` を新設せず [`crate::props::Active`]（`data-active`）を再利用する
+//!   （同文書 §10.1 が表示状態属性として `data-active`/`data-disabled` を規定するため）。
+//! - `Disabled`: 共通型 [`crate::props::Disabled`] をそのまま使う。`Primary`/`Bold`/`Orientation` は付与しない。
 //!
-//! # `<input>` 要素は出力しない（最重要）
+//! # `<input>` 要素は出力しない
 //!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! ルートは `div` とし `role`/`aria-*`（グリフの `aria-hidden="true"` を
-//! 除く）/`tabindex`/`on*` は一切出力しない。実際に操作可能なチェック
-//! ボックスが必要な利用者には Primitives/Themes の Checkbox を案内する
-//! （`site/wireframes/checkbox.md` 参照）。
+//! 非対話制約（同 §7）に従い、ルートは `div` とし `role`/`aria-*`（グリフの `aria-hidden="true"` を除く）/`tabindex`/`on*`
+//! を出力しない。操作可能なチェックボックスが必要な利用者には Primitives/Themes の Checkbox を案内する。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 

@@ -1,26 +1,15 @@
-//! 列数固定グリッド配置部品（`Grid`、イシュー #2611、Phase 1「レイアウト骨格」）。
+//! 列数固定グリッド配置部品（`Grid`）。
 //!
-//! 画面設計図で「N 列のグリッドにこれだけの要素が並ぶ」という配置イメージを
-//! 伝えるための、非インタラクティブなローファイ・プレースホルダー。blocks.pm
-//! に対応する部品は無く、wireframe-ui 独自追加部品である
-//! （`site/wireframes.md` Phase 1 一覧・`docs/design/wireframe-ui-architecture.md`
-//! §8 の kebab 集合参照）。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::grid` showcase
-//! （`/wireframes/grid/`）から呼ばれる。`children` は既に構築済みの
-//! [`fandhe_frontend_core::Node`] であり、テキストの直接受け取りは行わない
-//! （既定エスケープ・REQ-1 は `children` を構築した呼び出し元・その先の
-//! `fandhe_frontend_core::text` が既に保証している）。
+//! 「N 列のグリッドにこれだけの要素が並ぶ」という配置イメージを伝える非インタラクティブな
+//! ローファイ・プレースホルダー。blocks.pm に対応部品の無い独自追加部品（`site/wireframes.md`、
+//! `docs/design/wireframe-ui-architecture.md` §8）。`children` は構築済みの [`fandhe_frontend_core::Node`]
+//! でテキストを直接受け取らず、既定エスケープ（REQ-1）は `children` を構築した呼び出し元が保証する。
 //!
 //! # API 設計の由来
 //!
-//! イシュー本文の想定引数（子ノード列・列数・間隔）をそのまま
-//! `children: Vec<Node>` / `columns: u32` / `gap: Size` として受け取る。
-//! `&[Node]` ではなく `Vec<Node>` を選んだのは、深いノード木の呼び出し元に
-//! 不要な `clone()` を強制しないため（`.claude/rules/coding-rust.md`
-//! 「不要な `clone()` を避け」）。詳細は `site/wireframes/grid.md` の
+//! 想定引数（子ノード列・列数・間隔）をそのまま `children: Vec<Node>` / `columns: u32` / `gap: Size` で
+//! 受ける。`&[Node]` ではなく `Vec<Node>` なのは、深いノード木の呼び出し元に不要な `clone()` を強制しない
+//! ため（`.claude/rules/coding-rust.md`「不要な `clone()` を避け」）。詳細は `site/wireframes/grid.md` の
 //! 「原案差分メモ」節を参照。
 
 use fandhe_frontend_core::{el_owned, Node};
@@ -99,22 +88,16 @@ pub const GRID_CSS: &str = "\
 
 /// 列数固定のグリッド配置プレースホルダーを組み立てる。
 ///
-/// - `children`: グリッドへ配置する子ノード列。各要素は
-///   `div.fw-wire-grid-item`（破線境界のセルプレースホルダー）で 1 個ずつ
-///   包まれる。空の場合は item を 1 つも出力しない（プレースホルダーの
-///   自動生成はしない純関数）。
-/// - `columns`: 列数。`1..=`[`MAX_COLUMNS`] の範囲へ丸める
-///   （`0` は `1` へ、[`MAX_COLUMNS`] 超過は [`MAX_COLUMNS`] へ）。
-/// - `gap`: [`Size`] 5 段。root へ `gap.class()`（`fw-wire-size-<段階>`）を
-///   付与し、セル間隔は [`GRID_CSS`] の `.fw-wire-grid.fw-wire-size-<段階>`
-///   が定義する。副作用として `--fw-wire-font-size`/`--fw-wire-control-size`
-///   も root に設定され子孫へ継承されるが、各 wireframe 部品は自分の
-///   size class で上書きするため実害はない（`site/wireframes/grid.md`
-///   「原案差分メモ」節参照）。
+/// - `children`: グリッドへ配置する子ノード列。各要素は `div.fw-wire-grid-item`（破線境界のセル
+///   プレースホルダー）で 1 個ずつ包まれる。空の場合は item を出力しない（自動生成しない純関数）。
+/// - `columns`: 列数。`1..=`[`MAX_COLUMNS`] の範囲へ丸める（`0` は `1` へ、超過は [`MAX_COLUMNS`] へ）。
+/// - `gap`: [`Size`] 5 段。root へ `gap.class()`（`fw-wire-size-<段階>`）を付与し、セル間隔は
+///   [`GRID_CSS`] の `.fw-wire-grid.fw-wire-size-<段階>` が定義する。副作用として
+///   `--fw-wire-font-size`/`--fw-wire-control-size` も root に設定され子孫へ継承されるが、各 wireframe
+///   部品は自分の size class で上書きするため実害はない（`site/wireframes/grid.md` 「原案差分メモ」節）。
 ///
-/// root class の順序は `fw-wire-grid fw-wire-size-<gap> fw-wire-grid-cols-<n>`
-/// （共通修飾 → 部品固有修飾、[`crate::annotation::annotation`] と同じ並び）。
-/// `role`/`aria-*`/`tabindex`/`style`/`data-*` は一切付与しない
+/// root class の順序は `fw-wire-grid fw-wire-size-<gap> fw-wire-grid-cols-<n>`（共通修飾 → 部品固有修飾、
+/// [`crate::annotation::annotation`] と同じ並び）。`role`/`aria-*`/`tabindex`/`style`/`data-*` は付与しない
 /// （`docs/design/wireframe-ui-architecture.md` §5/§7）。
 ///
 /// # Examples

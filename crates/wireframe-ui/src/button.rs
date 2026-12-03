@@ -1,44 +1,23 @@
-//! ボタン部品（`Button`、イシュー #2621、Phase 3「Forms A」）。
+//! ボタン部品（`Button`）。
 //!
-//! テキストラベル + 任意の先頭アイコン + サイズ/強調/無効状態を持つ、
-//! 非インタラクティブなローファイ・プレースホルダー。「Button」という
-//! 名前だが、`<button>` 要素・クリック操作・フォーム送信のいずれも実装
-//! しない表示専用部品である点に注意する。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::button` showcase
-//! （`/wireframes/button/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! テキストラベル + 任意の先頭アイコン + サイズ/強調/無効状態を持つ、非インタラクティブな
+//! ローファイ・プレースホルダー。`<button>` 要素・クリック操作・フォーム送信は実装しない表示専用部品。
+//! ラベルは `fandhe_frontend_core::text` のみで流し込み、既定エスケープ（REQ-1）は core 側の契約に委譲する。
 //!
 //! # API 設計の由来
 //!
-//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約と §11.4 の
-//! `Option<Node>` アイコンスロット規約から独立設計した（`site/wireframes/button.md`
-//! の「原案差分メモ」節も参照）。blocks.pm の外観・anatomy・プロパティ構成の
-//! 実装への転用は書面許諾が得られるまで保留されている（同文書 §2、イシュー
-//! #2602）ため、本部品の引数構成は blocks.pm の Figma プロパティを参照・
-//! 書き写さず、一般的な UI キット設計で広く使われる汎用パターンから独立に
-//! 起こした。アイコン付きボタンはラベルの前に任意のアイコンを 1 つだけ置く
-//! 構成が広く使われるため、「アイコン付き」「テキストのみ」の区別に専用の
-//! 列挙型は導入せず、[`crate::link`] と同型の `icon: Option<Node>` スロット
-//! （`Some`/`None`）へ畳み込む（公開面を増やさない判断）。アイコンのみ
-//! （テキストなし）の variant は本イシューでは実装しない（意図的な絞り込み、
-//! 原案差分メモ参照）。
+//! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約と §11.4 の `Option<Node>` スロット規約から
+//! 独立設計した（`site/wireframes/button.md` の「原案差分メモ」節も参照）。blocks.pm の Figma プロパティは
+//! 書面許諾が得られるまで転用しない（同文書 §2）。
 //!
-//! `Disabled`（`docs/design/wireframe-ui-architecture.md` §5 の表示状態軸）
-//! は、押下可能な操作要素が無効化されている状態を表す一般的な UI パターン
-//! として、Forms 部品向けに用意済みの共通型 [`crate::props::Disabled`] を
-//! そのまま使う。`Bold`/`Active` は付与しない（Button に太字強調・
-//! アクティブ状態を持たせる根拠がないため）。
+//! - アイコン: ラベルの前に任意の 1 つを置く。「アイコン付き」「テキストのみ」の専用列挙型は作らず、
+//!   [`crate::link`] と同型の `icon: Option<Node>` へ畳み込む。アイコンのみの variant は実装しない。
+//! - `Disabled`: 共通型 [`crate::props::Disabled`] をそのまま使う。`Bold`/`Active` は付与しない。
 //!
-//! # `<button>` 要素は出力しない（最重要）
+//! # `<button>` 要素は出力しない
 //!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! ルートは `div` とし `role`/`aria-*`/`tabindex`/`on*` は一切出力しない。
-//! 実際に操作可能なボタンが必要な利用者には Primitives/Themes の Button
-//! を案内する（`site/wireframes/button.md` 参照）。
+//! 非対話制約（同 §7）に従い、ルートは `div` とし `role`/`aria-*`/`tabindex`/`on*` を出力しない。
+//! 操作可能なボタンが必要な利用者には Primitives/Themes の Button を案内する。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 

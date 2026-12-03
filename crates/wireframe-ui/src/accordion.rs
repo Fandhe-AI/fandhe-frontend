@@ -1,62 +1,23 @@
-//! アコーディオン部品（`Accordion`、イシュー #2641、Phase 5「Navigation」）。
+//! アコーディオン部品（`Accordion`）。
 //!
-//! 見出し + 開閉キャレット + 本文からなる項目の並びの配置イメージだけを
-//! 示す、非インタラクティブなローファイ・プレースホルダー。「Accordion」
-//! という名前だが、実際の開閉動作・`<details>`/`<summary>`・
-//! `aria-expanded` のいずれも実装しない表示専用部品である点に注意する。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::accordion` showcase
-//! （`/wireframes/accordion/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみで見出しを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。本文はスロット
-//! （[`Node`]）として渡された時点で既に描画チェーンのエスケープ・
-//! 属性検証を通っている前提のため、本モジュールは検査・再加工せずそのまま
-//! 1 子として包む。
-//!
-//! # blocks.pm 対応部品なし・独自追加部品
-//!
-//! accordion は blocks.pm カタログに対応部品を持たない
-//! **wireframe-ui 独自追加部品**（`docs/design/wireframe-ui-architecture.md`
-//! §7 の 14 部品のひとつ）である。したがって外観・プロパティ構成は同文書
-//! §4/§6 の blocks.pm 変換規約から独立に設計した（`site/wireframes/accordion.md`
-//! の「原案差分メモ」節も参照）。
+//! 見出し + 開閉キャレット + 本文からなる項目の並びの配置イメージだけを示す、非インタラクティブな
+//! ローファイ・プレースホルダー。開閉動作・`<details>`/`<summary>`・`aria-expanded` は実装しない。
+//! blocks.pm に対応部品を持たない独自追加部品（`docs/design/wireframe-ui-architecture.md` §7）。
 //!
 //! # API 設計の由来
 //!
-//! 項目は「見出しテキスト・本文 [`Node`] スロット・展開済みフラグ」の組の
-//! 列で受ける（固定スロットの bool 列は使わない）。呼び出し側は `Vec` の
-//! 所有で渡す（[`crate::stack`]/[`crate::grid`]/[`crate::frame`]/
-//! [`crate::question`] が `Node` を子として所有で受ける先例に揃えた設計。
-//! 借用スライスで受けると項目ごとに `Node::clone()` が必要になり
-//! `coding-rust.md`「不要な `clone()` を避ける」に反するため）。項目数に
-//! 上限は設けない（出力は項目数に線形なだけのため）。空 `Vec` のときは
-//! 項目を持たないルート要素だけを出力し、panic しない。
+//! - 項目: 「見出しテキスト・本文 [`Node`] スロット・展開済みフラグ」の組の `Vec` を所有で受ける
+//!   （借用スライスだと項目ごとに `Node::clone()` が要る）。項目数に上限なし、空 `Vec` はルートのみ出力。
+//! - 展開状態: 既存の [`crate::props::Active`] を再利用し、項目ルートへ `data-active=""` を付けるだけ。
+//! - 折りたたみ項目は本文 [`Node`] を出力しない（隠しコンテンツを持たず出力を決定的にする。`hidden`/CSS は不使用）。
+//! - 見出しは `fandhe_frontend_core::text` のみで流し込む（REQ-1）。本文スロットは再加工せず 1 子として包む。
+//! - `Bold`/`Primary`/`Disabled`/[`crate::props::Orientation`]・先頭アイコンスロットは持たない。
 //!
-//! **展開状態は新しい専用型を導入せず、既存の [`crate::props::Active`] を
-//! 再利用する**（switch/radio/tabs の先例と同じ判断）。項目ルートへ
-//! `data-active=""` を付与するのみで、`aria-expanded` は出力しない
-//! （§7 で明示的に禁止されている）。
+//! # 対話セマンティクスは出力しない
 //!
-//! 折りたたみ（`expanded == false`）の項目は本文 [`Node`] を出力しない
-//! （渡された値は捨てる）。静的 SSR プレースホルダーとして隠しコンテンツを
-//! 持たず、出力を決定的にするための判断である。`hidden` 属性や CSS で
-//! 隠す方式は使わない。
-//!
-//! `Bold`/`Primary`/`Disabled`/[`crate::props::Orientation`]・先頭アイコン
-//! スロットは持たない（責務外）。
-//!
-//! # 対話セマンティクスは出力しない（最重要）
-//!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! ルート・項目・見出し行はすべて `div`/`span` で組む。**`<details>`/
-//! `<summary>` は使わない**（ブラウザ標準で開閉できる対話要素のため）。
-//! `<button>`/`<a>`/`<input>`/`role`/`aria-*`（アイコン基盤が付与する装飾用
-//! の `aria-hidden="true"` を除く）/`tabindex`/`style`/`on*` も一切出力
-//! しない。実際に開閉できるアコーディオンが必要な利用者には Themes
-//! （`/themes/accordion/`）/Primitives（`/primitives/accordion/`）を案内
-//! する（`site/wireframes/accordion.md` 参照）。
+//! 非対話制約（同 §7）に従い全体を `div`/`span` で組み、`<details>`/`<summary>`/`<button>`/`<a>`/`<input>`/
+//! `role`/`aria-*`（アイコンの装飾用 `aria-hidden="true"` を除く）/`tabindex`/`style`/`on*` は出力しない。
+//! 開閉が要る利用者には Themes（`/themes/accordion/`）/Primitives（`/primitives/accordion/`）を案内する。
 
 use fandhe_frontend_core::{div, el_owned, text, Node};
 

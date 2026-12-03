@@ -1,57 +1,23 @@
-//! 画像プレースホルダー部品（`Image`、イシュー #2660、Phase 8「Media・
-//! データ表示」の 2 番目の部品（[`chart`](crate::chart) に続く）。
+//! 画像プレースホルダー部品（`Image`）。
 //!
-//! 対角のバツ印が入った正方形（または円形）の枠で、画像が入る場所を
-//! ワイヤーフレーム上に示す非インタラクティブなローファイ・
-//! プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::image` showcase
-//! （`/wireframes/image/`）から呼ばれる。子は構築済み `Node`（既定
-//! エスケープ済み）で受けるため、REQ-1 の既定エスケープは core の
-//! `render()` 契約に委譲される。
+//! 対角のバツ印が入った正方形（または円形）の枠で、画像が入る場所を示す非インタラクティブなローファイ・プレースホルダー。
+//! 子は構築済み `Node`（既定エスケープ済み）で受けるため、REQ-1 は core の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! blocks.pm の Image 部品が持つ Figma プロパティ（円形・強調・
-//! プレースホルダー有無）はライセンス保留（`docs/design/wireframe-ui-architecture.md`
-//! §2）のためそのまま転写せず、同文書 §4（`Size` 5 段）・§6（boolean の
-//! 畳み込み、instance swap を `Node` スロットで受ける）の汎用変換規約から
-//! 独立設計した（`site/wireframes/image.md` の「原案差分メモ」節も参照）。
-//! サイズは他部品と同じく本クレート共通の [`Size`] 5 段へ畳み込み、
-//! 円形フラグは `crate::avatar`/`crate::frame` の `circle`/`bordered` と
-//! 同型の「部品固有の修飾 class」（§10.1）として表現し、`crate::props` に
-//! 新しい型は追加しない。強調（黒塗り）は既存の共通型 [`crate::props::Primary`]
-//! を再利用する（`crate::counter` と同じ判断、`props.rs` へ新型を追加しない）。
+//! blocks.pm の Figma プロパティはライセンス保留（`docs/design/wireframe-ui-architecture.md` §2）のため転写せず §4・§6 から独立設計した
+//! （`site/wireframes/image.md` の「原案差分メモ」節）。サイズは [`Size`]、円形は `avatar`/`frame` と同型の修飾 class、強調は [`crate::props::Primary`]。
 //!
 //! # `content` スロット（§11.4 に準拠、`avatar` のような逸脱はない）
 //!
-//! `content` が `None` のときは既定のバツ印プレースホルダーを描き、子
-//! 要素は一切出力しない（`docs/design/wireframe-ui-architecture.md`
-//! §11.4 の「`None` ならスロット要素を出力しない」原則にそのまま合致する。
-//! `crate::avatar` が `icon::user` へフォールバックする逸脱とは異なる）。
-//! `Some(node)` のときはそのノードを子要素にし、バツ印の背景は出さない
-//! （例: [`crate::icon::image`] のグリフ差し替えやキャプション用の
-//! `text("...")`）。
+//! `None` のときは既定のバツ印プレースホルダーを描き子要素を出力しない（§11.4「`None` ならスロット要素を出力しない」。
+//! `crate::avatar` の `icon::user` フォールバックとは異なる）。`Some(node)` のときはそのノードを子要素にし、バツ印は描かない。
 //!
-//! # バツ印の描画方式
+//! # 描画と出力制約
 //!
-//! 疑似要素を `rotate()` で回す方式ではなく、`background-image` の
-//! `linear-gradient` 2 本（角から角へ）を重ねて描く。理由は角へ正確に
-//! 届く・アスペクト比が変わっても崩れない・追加マークアップが要らない、
-//! の 3 点。線色は CSS カスタムプロパティ `--fw-wire-image-x-color`
-//! （既定は [`crate::tokens`] の `--fw-wire-line`）を介して参照し、
-//! `Primary` 修飾時のみ `--fw-wire-paper` へ上書きする（色の重複記述を
-//! 避けるための設計）。
-//!
-//! # 出力制約
-//!
-//! ルート要素は `div`。`<img>`・`src`・`href`・`style`・`role`・
-//! `aria-*`（[`crate::icon`] 自身が持つ装飾用の `aria-hidden="true"` は
-//! アイコン基盤側の出力のため除く）・`tabindex`・`on*`・`<a>`・`<button>`
-//! は一切出力しない。画像 URL を受け取る API も設けない（外部リソース
-//! 読み込みの経路を作らないため）。
+//! - バツ印: `rotate()` 方式でなく `linear-gradient` 2 本（角から角へ）で描く（角へ正確に届き、アスペクト比が変わっても崩れない）。線色は `--fw-wire-image-x-color`（既定 `--fw-wire-line`）、`Primary` 時のみ `--fw-wire-paper`。
+//! - 出力: ルートは `div`。`<img>`・`src`・`href`・`style`・`role`・`aria-*`（[`crate::icon`] の装飾用 `aria-hidden="true"` を除く）・
+//!   `tabindex`・`on*`・`<a>`・`<button>` は出力せず、外部リソース読み込みの経路を作らないため画像 URL を受ける API も設けない。
 
 use fandhe_frontend_core::{el_owned, Node};
 
@@ -106,24 +72,17 @@ pub const IMAGE_CSS: &str = "\
 
 /// 画像プレースホルダーを組み立てる。
 ///
-/// - `content`: 省略可能なコンテンツスロット（`docs/design/wireframe-ui-architecture.md`
-///   §11.4）。`None` のときは既定のバツ印プレースホルダー（[`PLACEHOLDER_CLASS`]）
-///   になり子要素を出力しない。`Some(node)` を渡した場合はそのノードを
-///   そのまま子要素にし、バツ印は描かない（例: [`crate::icon::image`]・
-///   `text("...")`）。
-/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として
-///   付与し、寸法は [`crate::size::css`] が定義する
+/// - `content`: 省略可能なコンテンツスロット（`docs/design/wireframe-ui-architecture.md` §11.4）。`None` のときは
+///   既定のバツ印プレースホルダー（[`PLACEHOLDER_CLASS`]）になり子要素を出力しない。`Some(node)` はそのまま子要素にし、
+///   バツ印は描かない（例: [`crate::icon::image`]・`text("...")`）。
+/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、寸法は [`crate::size::css`] の
 ///   `--fw-wire-control-size` を `var()` で参照する。
-/// - `circle`: `true` のとき部品固有の修飾 class
-///   [`CIRCLE_CLASS`]（`fw-wire-image-circle`）を付与し円形にする。
-/// - `primary`: `true` のとき共通型 [`crate::props::Primary`] による
-///   `fw-wire-primary` class を付与し、反転配色（`--fw-wire-ink` 背景 +
-///   バツ印を `--fw-wire-paper` 色）にする。
+/// - `circle`: `true` のとき修飾 class [`CIRCLE_CLASS`]（`fw-wire-image-circle`）を付与し円形にする。
+/// - `primary`: `true` のとき [`crate::props::Primary`] による `fw-wire-primary` class を付与し、反転配色
+///   （`--fw-wire-ink` 背景 + バツ印を `--fw-wire-paper` 色）にする。
 ///
-/// ルート要素は `div`。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/
-/// `on*`/`<img>`/`<a>`/`<button>`/表示状態の `data-*` は一切出力しない
-/// （`docs/design/wireframe-ui-architecture.md` §5/§7）。画像 URL を
-/// 受け取る API も設けない。
+/// ルートは `div`。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/`on*`/`<img>`/`<a>`/`<button>`/表示状態の `data-*` は
+/// 出力しない（同文書 §5/§7）。画像 URL を受け取る API も設けない。
 ///
 /// # Examples
 ///
