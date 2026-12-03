@@ -94,8 +94,8 @@ const FRAMEWORKS = [
 async function buildFramework(fw) {
   // ビルド前に当該フレームワークの出力ディレクトリのみを清掃する。
   // 旧成果物（例: 過去に生成された別名ファイル）を残したまま上書きすると、
-  // payload/measure.mjs が stale なファイルを計測に混入させてしまうため
-  // （PR #1370 codex 第 4 巡レビュー指摘 P1）。削除対象は path.resolve で
+  // payload/measure.mjs が stale なファイルを計測に混入させてしまうため。
+  // 削除対象は path.resolve で
   // dist ルート配下であることを検証してからに限定する（フレームワーク名は
   // 正本 frameworks.mjs 由来の固定リストだが、防御的にパストラバーサルを
   // 遮断する。.claude/rules/security.md A01）。
@@ -135,10 +135,9 @@ async function buildFramework(fw) {
 
 async function main() {
   // 引数検証は共通パーサへ委譲する（値必須・ビルド対象リストとの完全一致・
-  // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。値の欠落は かつて
-  // `only=undefined` として既定の全件ビルドへ fail-open していた
-  // （PR #1370 codex 第 5 巡レビュー指摘 P1）。fandhe はこのスクリプトの
-  // 対象外（build.sh 担当）のため、valid 名の列挙にはその旨を添える。
+  // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。値の欠落を
+  // `only=undefined` として既定の全件ビルドへ fail-open させない。
+  // fandhe はこのスクリプトの対象外（build.sh 担当）のため、valid 名の列挙にはその旨を添える。
   const parsed = parseFrameworkCliArgs(
     process.argv.slice(2),
     FRAMEWORKS.map((fw) => fw.name),

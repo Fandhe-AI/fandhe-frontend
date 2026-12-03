@@ -4,20 +4,18 @@
 // （実行時間計測）と payload/measure.mjs（バンドルサイズ計測）の双方が
 // この配列を import して使う。2 箇所で別々にハードコードすると、
 // 一方だけ対象を増減したときに「一部だけ計測されているのに気付かない」
-// fail-open（PR #1370 codex 再レビュー指摘、P1 x2）を招くため、
-// 正本をここへ一元化する。
+// fail-open を招くため、正本をここへ一元化する。
 export const ALL_FRAMEWORKS = ["vanilla", "react", "preact", "vue", "svelte", "lit", "fandhe"];
 
 // bench 各スクリプト（csr/build.mjs / csr/run_csr.mjs / payload/measure.mjs /
 // ssr/run_ssr.mjs）共通の CLI 引数パーサ。契約（bench/PROTOCOL.md §3）:
 //
 // - `--framework` は直後に値必須。欠落（末尾・次要素が `--` 始まり）はエラー
-//   （かつては `only=undefined` となり既定の全件実行へ fail-open していた、
-//   PR #1370 codex 第 5 巡レビュー指摘 P1）。
+//   （`only=undefined` として既定の全件実行へ fail-open させない）。
 // - 値は validNames との完全一致必須。不一致は既知リストを列挙してエラー。
 //   パス構築（`join(DIST, name)` 等）より前に拒否することで、
 //   `--framework ../../..` のような値による dist 外走査・配信
-//   （パストラバーサル、同レビュー指摘 P0 x2）を遮断する。
+//   （パストラバーサル）を遮断する。
 // - `--framework` の重複指定はエラー（どちらが有効か曖昧なため）。
 // - extraFlags に列挙されない未知の引数・オプションはエラー（fail-closed）。
 //

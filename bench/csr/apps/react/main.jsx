@@ -33,7 +33,7 @@ function main() {
   // 保証しないため、これを省くとハーネスが window.__bench の存在を検知した
   // 直後に呼ぶ最初の clear() の時点で Rows がまだ一度も実行されておらず、
   // setRowsExternal が undefined のままになり得る（flushSync(() =>
-  // setRowsExternal(...)) が TypeError になる不具合、PR #1370 レビュー指摘）。
+  // setRowsExternal(...)) が TypeError になる）。
   flushSync(() => root.render(<Rows />));
 
   // React 19 は createRoot 配下の setState を自動バッチングするため、

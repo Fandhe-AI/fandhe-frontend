@@ -29,7 +29,7 @@ const GOOD = renderRows(ROWS);
  */
 const CASES = [
   {
-    // codex 指摘の実例: 開始タグのみ生（`<script>` が生で script 要素が成立）
+    // 実例: 開始タグのみ生（`<script>` が生で script 要素が成立）
     name: "partial leak: raw opening <script> only",
     html: GOOD.replaceAll("&lt;script&gt;", "<script>"),
     expectEscapeOk: false,
@@ -73,7 +73,7 @@ const CASES = [
   {
     // HTML5 の abrupt close（`<!-->` は即座に閉じる）: ブラウザでは直後の
     // <img> が生きるのに、一律の `-->` 読み飛ばしはコメント内として無視
-    // してしまう（PR #1370 Bugbot 指摘の実例）
+    // してしまう実例
     name: "comment early close: <!--> abrupt close hides injection",
     html: GOOD.replace(
       "<tbody>",
