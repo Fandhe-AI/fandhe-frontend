@@ -1,91 +1,20 @@
-//! Button Group（shadcn/ui Button Group 相当）headless コンポーネント
-//! （イシュー #2059、親 #2058、Phase 4 #2057、祖父トラッキング参照軸 #2001）。
-//!
-//! `docs/design/component-coverage-map.md` の shadcn/ui 参照軸（イシュー
-//! #2004）にのみ存在し他 3 参照軸（ark-ui / chakra-ui / Radix）に対応が
-//! ない部品を埋める。関連ボタンを角丸・境界線でひとつのグループに見せる
-//! **静的なグループ化**を表現する `root` / `separator` / `text` の 3
-//! anatomy パーツを提供する。
+//! Button Group（shadcn/ui Button Group 相当）headless コンポーネント。`root`/`separator`/`text` の 3 パーツで、状態機械を持たない静的部品（pre-styled-ui 側の recipe は本モジュールのスコープ外、#2060）。
 //!
 //! # `role="group"` の静的グループであり `toolbar` と異なる
-//!
-//! [`crate::toolbar`](mod@crate::toolbar) は `role="toolbar"` + roving tabindex（矢印キーで
-//! フォーカスが移動する複合ウィジェット）の状態機械を持つが、本モジュール
-//! は shadcn/ui の Button Group 同様、子 `button` 要素のフォーカス順序は
-//! ネイティブの Tab 順序に委ねる**静的なグループ**である。したがって
-//! [`root`] は状態機械を持たず、[`crate::fieldset`](mod@crate::fieldset) と同じ理由
-//! （SSR 時点で決まる静的な props のみで完結する）で自由関数のみで構成
-//! する。
-//!
-//! # `role="group"` に `aria-orientation` を付与しない
-//!
-//! WAI-ARIA は `group` ロールへの `aria-orientation` を許可していない
-//! （`mod@crate::toolbar::toggle_group` の PR #791 Bugbot 指摘と同じ
-//! 判断）。向きの状態は `data-orientation` のみで表現し、CSS 側
-//! （`fandhe-frontend-pre-styled-ui`、後続 #2060）が `flex-direction` 等を
-//! 切り替える。
-//!
-//! # 先頭 / 末尾ボタンの角丸連結は CSS の責務
-//!
-//! 子 `button` が先頭 / 末尾かどうかの判定に専用の `data-*` は追加しない
-//! （親 #2058 の方針）。`> :first-child` / `> :last-child` の CSS
-//! セレクタで表現できるため、状態を持ち込んで anatomy を複雑化しない
-//! （`.claude/rules/coding-rust.md` の UI 部品責務境界 §3.25 とも整合する
-//! 判断: 連結角丸のような装飾は pre-styled-ui 側の責務）。
+//! [`root`] は `role="group"`。[`crate::toolbar`](mod@crate::toolbar) の roving tabindex は持たず、フォーカス順序はネイティブの Tab 順に委ねる。
+//! `aria-orientation` は `group` に許可されないため付けず、向きは `data-orientation` だけで表す。
 //!
 //! # ネスト
+//! [`root`] はネスト可で、内側の `root` は自身の `data-orientation` だけを持つ。先頭・末尾ボタンの角丸連結用 `data-*` は追加しない
+//! （`:first-child`/`:last-child` で表現でき、装飾は `docs/policy/intentional-non-adoption.md` §3.25 により pre-styled-ui の責務）。
 //!
-//! [`root`] はネスト（グループの中にグループ）を許容する。内側の
-//! `root` は自身の `data-orientation` のみを持ち、外側の値へは影響しない
-//! （[`crate::nav_list`](mod@crate::nav_list) のような入れ子コンテナと同様、`Anatomy::part`
-//! が呼び出しごとに独立した属性列を組み立てるため自然に成立する）。
-//!
-//! # `separator` は `toolbar`/`action_bar` と同型の直交規則
-//!
-//! [`separator`] はグループ自身の向きと**直交**する `aria-orientation`/
-//! `data-orientation` を出力する（横並びグループの区切り線は縦線になる
-//! ため `vertical`。[`crate::toolbar::separator`]/[`crate::action_bar::separator`]
-//! と同じ判断）。
-//!
-//! # `text` はラベル用の非ボタン要素
-//!
-//! shadcn/ui の `ButtonGroupText` 相当。[`text`] はネイティブ `<div>` を
-//! 返す（`<label>` にしたい場合は呼び出し側が `attrs`/子ノードで工夫する
-//! 想定であり、本モジュールは特定のセマンティック要素へ限定しない）。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR/SSG は本モジュールの自由関数（[`root`]/[`separator`]/[`text`]、
-//! いずれも純粋関数）を直接呼んで組み立てる。状態機械を持たないため
-//! `fandhe-frontend-interactive`/hydration 属性（`data-hydrate-*`）は
-//! 一切出力しない。`fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
-//! 連結角丸・境界線を持つスタイル済み Button Group を組み立てる想定
-//! （#2060、本イシューのスコープ外）。
+//! # `separator` と `text`
+//! [`separator`] はグループの向きと直交する `aria-orientation`/`data-orientation` を出す（[`crate::toolbar::separator`]/
+//! [`crate::action_bar::separator`] と同じ）。[`text`] はラベル用の `<div>`。hydration 属性は出力しない。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 属性名（`role`/`aria-*`/`data-orientation`）はすべて `&'static str`
-//!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない
-//!   （[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の
-//!   既存不変条件をそのまま継承する）。
-//! - 動的値（`label`/呼び出し側 `attrs`/`children`）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する
-//!   （REQ-1）。`raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - **呼び出し側による予約キーのなりすまし除去**: `drop_reserved` が
-//!   パート別の `*_RESERVED` 定数（ASCII 大文字小文字無視の完全一致）を
-//!   使い、呼び出し側 `attrs` から `role`/`aria-*`/`data-orientation` 等、
-//!   本モジュールが固定付与する属性名を除去してから固定値を合成する
-//!   （`crate::toolbar::drop_reserved`/`crate::nav_list::drop_reserved`
-//!   と同型のパターン）。`data-scope`/`data-part` の偽装は
-//!   [`crate::anatomy::Anatomy::part`] が別途除去する。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - pre-styled-ui 側の recipe（連結角丸・境界線・`:first-child`/
-//!   `:last-child` スタイル）・golden テスト・docs サイト Themes ページは
-//!   #2060 で扱う。
-//! - wasm-full 側の配線は不要（静的グループであり、キーボード操作は
-//!   ネイティブ `button` の Tab 順序のみで完結する）。
+//! 属性名は `&'static str` 固定、動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（REQ-1、`raw_html()` 不使用）。`drop_reserved` が
+//! パート別の `*_RESERVED` で固定付与キーを除去し、`data-scope`/`data-part` の偽装は [`crate::anatomy::Anatomy::part`] が除去する。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_label, aria_orientation, role};

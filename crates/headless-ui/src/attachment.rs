@@ -1,150 +1,22 @@
-//! Attachment（shadcn/ui `Attachment` 相当）headless コンポーネント（イシュー
-//! #2111、親 #2110、参照軸 #2001。2026-09-07 ユーザー判断（#2153）で確定した
-//! shadcn/ui 主基準 3 者体制のもと `docs/design/component-coverage-map.md`
-//! の会話系部品として実装対象になった）。
-//!
-//! AI チャット UI の「添付ファイル 1 件の表示」を表現する [`root`] /
-//! [`media`] / [`content`] / [`name`] / [`meta`] / [`progress`] /
-//! [`actions`] / [`action`] の 8 anatomy パーツを提供する。既存
-//! [`crate::file_upload`](mod@crate::file_upload) が「選択・ドロップ」の入力側部品であるのに
-//! 対し、本モジュールは「表示側」の別部品である。[`crate::message`](mod@crate::message)/
-//! [`crate::bubble`](mod@crate::bubble) と同型で状態機械（[`crate::state`]）を持たない
-//! 静的部品であり、`fandhe-frontend-wasm-full` の配線は不要（削除等の操作は
-//! すべて呼び出し側が [`action`] の click ハンドラとして配線する）。
+//! Attachment（shadcn/ui `Attachment` 相当）headless コンポーネント。状態機械を持たない静的部品で、削除等は呼び出し側が配線する。pre-styled-ui 側の recipe は本モジュールのスコープ外（#2112）。
 //!
 //! # イシュータイトルとの差分（`action` パーツの追加）
-//!
-//! イシュータイトルは anatomy として `root / media / content / name / meta /
-//! progress / actions` の 7 パーツを挙げるが、イシュー本文は「削除
-//! アクションは `button` + `aria-label` を出力する」ことを要求している。
-//! [`actions`]（アクション群のコンテナ）だけではこの要求を満たせないため、
-//! 8 番目のパーツとして [`action`] を追加する（`crate::docs_site::nav`
-//! の `header_nav` が差分記録を rustdoc に残す流儀を踏襲、根拠は
-//! `crates/docs-site/src/nav.rs` の `header_nav` rustdoc「イシュータイトルと
-//! の差分」節を参照）。
+//! タイトルの 7 パーツ（`root`/`media`/`content`/`name`/`meta`/`progress`/`actions`）に、削除用の `button` として `action` を足した 8 パーツ。
 //!
 //! # 会話系 4 部品の共通語彙への不追随（意図的）
-//!
-//! 会話系 4 部品（message（#2105）/ bubble（#2108）/ attachment（本
-//! モジュール）/ marker（#2114））の共通語彙の正は [`crate::message`](mod@crate::message)
-//! モジュール doc「会話系 4 部品の共通語彙」である。本モジュールは
-//! `data-role`/`data-align` のいずれも持たない: 親イシュー（#2110）が
-//! 列挙する表示状態は `data-variant`/`data-state`/`data-disabled` のみで
-//! あり、添付ファイルは常に外側の [`crate::message`](mod@crate::message)/
-//! [`crate::bubble`](mod@crate::bubble) の [`crate::message::content`]/[`crate::bubble::content`]
-//! スロット内に置かれ、整列（`data-align`）はその親から継承する設計と
-//! するため、新語彙を割らない。
-//!
-//! # `data-variant`（`file` | `image`）と `media` スロット
-//!
-//! [`AttachmentVariant`] は shadcn/ui `Attachment` の表示形態（画像
-//! プレビューかファイルアイコンか）を表す。[`root`] にのみ付与し、
-//! [`media`] パーツ自体は独自の `data-variant` を持たない（
-//! `fandhe-frontend-pre-styled-ui`/利用者側 CSS は
-//! `[data-variant="image"] [data-part="media"]` の子孫セレクタで分岐する
-//! 設計とする）。この点は [`crate::item`](mod@crate::item) の media パーツが独自
-//! variant を持つ設計とは意図的に異なる（親イシュー #2110 が root 側の
-//! `file`/`image` を要求しているため）。[`media`] は画像プレビュー
-//! （`img`）または種別アイコンを children として受けるだけのスロットで
-//! あり、画像読み込み失敗時のフォールバック等は行わない
-//! （[`crate::avatar`](mod@crate::avatar) の `Avatar` 状態機械は内包しない）。
-//!
-//! # `data-state`（`idle` | `uploading` | `error`）
-//!
-//! [`AttachmentState`] は親イシューが列挙する 3 値に固定する。shadcn/ui
-//! 実装が持つ `processing`/`done` は意図的に不採用とする（`done` は
-//! `idle` に包含できるため。将来必要になれば非破壊的に列挙子を追加できる）。
-//! アップロード進捗の判定・エラー分類はアプリケーションロジックであり
-//! 本モジュールは内包しない（`.claude/rules/coding-rust.md` §3.25 規則 1）。
-//!
-//! # `name`/`meta` は整形済み文字列を受け取るだけのスロット
-//!
-//! [`name`]/[`meta`] はファイル名・種別・サイズ・進捗率等の**整形済み
-//! 文字列**を children（[`fandhe_frontend_core::text`]）として受け取る
-//! だけであり、byte → KB 変換等の数値・単位整形は行わない
-//! （`docs/policy/intentional-non-adoption.md` §3.23「数値・日時整形は
-//! UI コンポーネント層の責務外」の系、`.claude/rules/coding-rust.md`
-//! §3.25 規則 1 の一般化）。
+//! `data-role`/`data-align` は持たない（整列は外側の message/bubble から継承）。`data-variant`（`file` | `image`）は [`root`] だけに付ける。
 //!
 //! # `progress` は attachment scope のスロット（[`crate::progress::Progress`] を委譲しない）
-//!
-//! [`crate::anatomy::Anatomy::part`] は scope を固定するため、
-//! [`crate::progress::Progress`] のパーツメソッドへ直接委譲すると
-//! `data-scope` が `"progress"` へ切り替わり、docs-site の Anatomy/
-//! `data-*` 表（`data-scope="attachment"` からの機械導出）から `progress`
-//! パートが消えてしまう（[`crate::bubble`](mod@crate::bubble) が折りたたみパーツで
-//! 直面したのと同じ罠）。そのため [`progress`] は attachment scope の
-//! 単純な `div` スロットとし、呼び出し側が中身へ
-//! [`crate::progress::Progress`] のパーツ群（`root`/`track`/`range` 等、
-//! `data-scope="progress"`）を children として入れ子にする契約とする。
-//! 両 scope は独立して残る（`tests/attachment.rs` の入れ子テストで固定）。
+//! 委譲すると `data-scope` が切り替わるため `div` スロットとし、呼び出し側が [`crate::progress::Progress`] のパーツを入れ子にする。
 //!
 //! # `actions`/`action`（削除等の個別アクション）
-//!
-//! [`actions`] はアクションボタン群を束ねるコンテナ（`div`）。[`action`]
-//! （`button`）は shadcn `AttachmentAction` 相当で、`type="button"`
-//! （フォーム内配置時の意図しない submit を防ぐ、A05 セキュリティ設定
-//! ミス対策）・`label` が空文字列でないときのみ `aria-label`・`disabled`
-//! 引数によるネイティブ `disabled` + `data-disabled` を出力する
-//! （[`crate::file_upload::item_delete_trigger`] と同型のパターン）。
-//! アイコンのみのボタン（children にテキストを持たない構成）では必ず
-//! `label` を渡す契約とする。削除処理そのものはアプリケーションロジックで
-//! あり本モジュールは内包しない（§3.25 規則 1）。
+//! [`action`] は `type="button"` 固定、`label` が空でなければ `aria-label`、`disabled` はネイティブ属性 + `data-disabled`。アイコンのみなら必ず `label` を渡す。
 //!
 //! # shadcn/ui 実 API との意図的差分
-//!
-//! shadcn/ui `Attachment` は `state: idle|uploading|processing|error|done`・
-//! `size`・`orientation`・`AttachmentTitle`/`AttachmentDescription`・
-//! `AttachmentTrigger`（カード全面のクリックオーバーレイ）・
-//! `AttachmentGroup`（横スクロールコンテナ）を持つ。本モジュールは
-//! `data-state` を親イシューの 3 値へ限定し、`size`/`orientation` は
-//! 装飾・レイアウト計測の関心のため headless へ持ち込まない
-//! （`.claude/rules/coding-rust.md` §3.25 規則 2、必要なら
-//! `fandhe-frontend-pre-styled-ui` 側で扱う）。`trigger`/`group` は本
-//! イシューのスコープ外とする（下記「スコープ外」参照）。
-//!
-//! # 呼び出し文脈
-//!
-//! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・
-//! [`crate::data_attrs`] へ薄く委譲するのみ。`fandhe-frontend-pre-styled-ui`
-//! が本モジュールを呼んでスタイル済み Attachment（recipe・golden）を
-//! 組み立てる想定（#2112、本イシューのスコープ外）。
+//! `data-state` は `idle` | `uploading` | `error` のみ。`size`/`orientation`/trigger/group は持たない。[`name`]/[`meta`] は整形済み文字列のみ（`docs/policy/intentional-non-adoption.md` §3.25/§3.23）。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 属性名（`data-*`/`aria-*`/`type`/`disabled`）はすべて `&'static str`
-//!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない。
-//! - 動的値（呼び出し側 `attrs`/`children`/[`action`] の `label`）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する
-//!   （REQ-1）。`raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//!   `name`/`meta` は不透明な text スロットであり、部品内で整形ロジック
-//!   （`format!` による HTML 近傍の文字列組み立て）を持たない。
-//! - **呼び出し側による予約キーのなりすまし除去**: `drop_reserved`
-//!   （ASCII 大文字小文字無視の完全一致）が呼び出し側 `attrs` から本
-//!   モジュールが固定付与する属性名を除去してから固定値を合成する
-//!   （[`crate::message`]/[`crate::bubble`] と同型のパターン）。
-//!   `data-scope`/`data-part` の偽装は
-//!   [`crate::anatomy::Anatomy::part`] が別途除去する。
-//! - 状態機械・hydration 属性を持たない静的部品のため、クライアント改ざん
-//!   入力の復元経路を新設しない（`data-hydrate-` 非出力をテストで固定。
-//!   [`progress`] スロットへ [`crate::progress::Progress`] のパーツ
-//!   メソッド（`root`/`track`/`range` 等）を直接呼んで入れ子にする限り、
-//!   `Progress` 自体も hydration 属性を出力しない。`Progress` が
-//!   `Component::render_for_hydration` 経由で呼ばれ
-//!   `Hydrate::hydration_attrs` が付与されるのは、呼び出し側がその
-//!   統合様式を明示的に選んだ場合のみである）。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - `fandhe-frontend-pre-styled-ui` 側の recipe・golden テスト・
-//!   `site/themes/attachment.md`・Themes ページ・
-//!   `docs/design/component-coverage-map.md` の「実装済み」化は #2112。
-//! - wasm-full 側の配線: 不要（静的部品、状態機械なし。[`action`] の
-//!   click 配線はアプリ責務）。
-//! - 兄弟部品 marker（#2114）への語彙追随。
-//! - shadcn `AttachmentTrigger`（カード全面クリックオーバーレイ）/
-//!   `AttachmentGroup`（横スクロールコンテナ）/ `processing`・`done` 状態 /
-//!   `size`・`orientation`（上記「shadcn/ui 実 API との意図的差分」参照）。
+//! 属性名は `&'static str` 固定、動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（REQ-1）。`drop_reserved` が固定付与キーを除去し、hydration 属性は出さない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::aria_label;
@@ -168,8 +40,7 @@ fn drop_reserved<'a>(
         .collect()
 }
 
-/// [`root`] の表示形態（`data-variant`）。モジュール doc
-/// 「`data-variant`（`file` | `image`）と `media` スロット」参照。
+/// [`root`] の表示形態（`data-variant`）。モジュール doc 参照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttachmentVariant {
     /// 種別アイコン表示（既定）。
@@ -197,8 +68,7 @@ impl Default for AttachmentVariant {
     }
 }
 
-/// [`root`] のアップロード状態（`data-state`）。モジュール doc
-/// 「`data-state`（`idle` | `uploading` | `error`）」参照。
+/// [`root`] のアップロード状態（`data-state`）。モジュール doc 参照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttachmentState {
     /// 通常表示（アップロード完了・待機中を含む、既定）。
@@ -244,7 +114,7 @@ pub struct AttachmentRootProps {
 const ROOT_RESERVED: &[&str] = &["data-variant", "data-state", "data-disabled"];
 
 /// `root` パーツ（`div`）。`data-variant`/`data-state`/`data-disabled` を
-/// 出力する（モジュール doc参照）。
+/// 出力する（モジュール doc 参照）。
 #[must_use]
 pub fn root<'a>(
     props: AttachmentRootProps,
@@ -266,8 +136,7 @@ pub fn root<'a>(
 const NO_RESERVED: &[&str] = &[];
 
 /// `media` パーツ（`div`）。画像プレビュー（`img`）または種別アイコンを
-/// children として受けるスロット（モジュール doc「`data-variant`
-/// （`file` | `image`）と `media` スロット」参照）。
+/// children として受けるスロット（モジュール doc 参照）。
 #[must_use]
 pub fn media<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, NO_RESERVED);
@@ -290,8 +159,7 @@ pub fn name<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 }
 
 /// `meta` パーツ（`span`）。種別・サイズ・進捗率等の**整形済み文字列**を
-/// children で受け取るスロット（モジュール doc「`name`/`meta` は整形済み
-/// 文字列を受け取るだけのスロット」参照）。
+/// children で受け取るスロット（モジュール doc 参照）。
 #[must_use]
 pub fn meta<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, NO_RESERVED);
@@ -300,8 +168,7 @@ pub fn meta<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 
 /// `progress` パーツ（`div`）。attachment scope の単純なスロットであり、
 /// 呼び出し側が中身へ [`crate::progress::Progress`] のパーツ群を入れ子に
-/// する契約とする（モジュール doc「`progress` は attachment scope の
-/// スロット」参照）。
+/// する契約とする（モジュール doc 参照）。
 #[must_use]
 pub fn progress<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, NO_RESERVED);
@@ -319,7 +186,7 @@ pub fn actions<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node 
 const ACTION_RESERVED: &[&str] = &["type", "aria-label", "disabled", "data-disabled"];
 
 /// `action` パーツ（`button`）。削除等の個別アクション（shadcn
-/// `AttachmentAction` 相当、モジュール doc「`actions`/`action`」参照）。
+/// `AttachmentAction` 相当、モジュール doc 参照）。
 /// `type="button"` を固定付与し、`label` が空文字列でないときのみ
 /// `aria-label` を出力する。`disabled` はネイティブ `disabled` +
 /// `data-disabled` の両方に反映する
@@ -460,8 +327,7 @@ mod tests {
     fn progress_nesting_crate_progress_keeps_scopes_independent() {
         // attachment::progress スロットへ crate::progress::Progress のパーツを
         // 入れ子にしても、それぞれの scope が独立して固定されることを固定
-        // する（モジュール doc「`progress` は attachment scope のスロット」
-        // 参照）。
+        // する（モジュール doc 参照）。
         let inner = crate::progress::Progress::new(
             0.0,
             100.0,

@@ -1,128 +1,22 @@
-//! Breadcrumb（パンくずナビゲーション）headless コンポーネント（イシュー #755、
-//! 親 #748 Phase 4、ルート #726）。
+//! Breadcrumb（パンくずナビゲーション）headless コンポーネント。
 //!
-//! `docs/api/headless-ui-api.md` §4b（イシュー #716）の検討で「分類 (b):
-//! SSR 静的な意味論ナビ（状態機械不要）」の追加候補と判断されたコンポーネント。
-//! chakra-ui の Breadcrumb（ark-ui には対応する headless 実体がない）に倣い、
-//! `nav[aria-label="breadcrumb"]` + `ol`/`li` + `aria-current="page"`/
-//! `data-current` の静的意味論マークアップを [`fandhe_frontend_core::Node`] 木
-//! として組み立てる。
+//! `nav[aria-label="breadcrumb"]` + `ol`/`li` + `aria-current="page"`/`data-current` の静的意味論マークアップ（chakra-ui が参照実体。
+//! `docs/api/headless-ui-api.md` §4b）。`root`（`nav`）/`list`（`ol`）/`item`（`li`）/`link`（`a`）/`current-link`（`span`）/
+//! `separator`（`li`）/`ellipsis`（`li`）の 7 パーツで、状態機械はなく自由関数のみ。キーボード操作は持たず、対話要素は [`link`] のネイティブ `<a href>` だけ。
 //!
-//! anatomy は `root`（`nav`）/ `list`（`ol`）/ `item`（`li`）/ `link`（`a`）/
-//! `current-link`（`span`）/ `separator`（`li`）/ `ellipsis`（`li`）の 7 パーツ
-//! 構成。[`crate::field`](mod@crate::field)/[`crate::tabs`](mod@crate::tabs) と同型で、開閉のような時間
-//! 変化する内部状態を持たないため [`crate::state`] の状態機械は適用しない
-//! （自由関数のみ、§4b.4 不変条件準拠）。
-//!
-//! # 呼び出し文脈
-//!
-//! - 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
-//!   へ薄く委譲するのみで、独自の出力経路・独自のエスケープ処理は持たない。
-//! - styled 層（`fandhe-frontend-pre-styled-ui`、イシュー #755）は本モジュールが
-//!   出力する `data-scope="breadcrumb"`/`data-part="..."` セレクタを前提に
-//!   スタイルを当てる。
-//! - [`breadcrumb`] は複数の [`BreadcrumbItem`] から `nav > ol > (li + li)*`
-//!   を決定的に組み立てる利便ビルダー（[`crate::tabs::tabs`] と同型の位置
-//!   付け）であり、末尾の項目のみ [`current_link`]（`aria-current="page"` +
-//!   `data-current`）として描画する。個別パーツを直接呼んで独自レイアウトを
-//!   組む呼び出しも可能。
+//! - [`breadcrumb`] は [`BreadcrumbItem`] 列から `nav > ol > (li + li)*` を組み立て、末尾の項目のみ [`current_link`]（非対話 `span`）にする。
+//! - `data-current` は [`crate::link`]/[`crate::nav_list`]/[`crate::pagination`] と共有する語彙で、削除は pre-styled-ui の CSS へ波及する。
+//! - [`current_link`] は shadcn `BreadcrumbPage` の `role="link"`/`aria-disabled` を付けない。APG の `<a aria-current="page">` との差分は意図的
+//!   （APG は現在ページが非リンクでもよいとし、chakra-ui も同じ。参照軸は `docs/design/shadcn-reference-adoption-policy.md` §8 第 4 項）。
+//!   再評価のトリガー: §8 の参照軸方針の改訂、スクリーンリーダーで非対話 `span` が末尾として認識されない実測報告、
+//!   chakra-ui / ark-ui の `CurrentLink` が `role="link"`/`aria-disabled` を採用したとき。
 //!
 //! # セキュリティ不変条件
 //!
-//! - `href`/ラベル文字列/呼び出し側 `attrs` 等の動的値はすべて
-//!   [`fandhe_frontend_core::el`] の属性値・子ノードとして渡り、
-//!   [`fandhe_frontend_core::render`] の既定エスケープ（REQ-1）を必ず経由
-//!   する。本モジュールは `raw_html()` を使用せず、HTML 文字列を直接組み
-//!   立てない。
-//! - 属性名はすべて `&'static str` リテラルで固定されており、動的値が属性名
-//!   スロットへ混入する経路はない。
-//! - `href` の URL スキーム検証（`javascript:` 等の拒否）は
-//!   `fandhe_frontend_core::render` 側の既定経路（イシュー #373、許可
-//!   スキームのみを通す deny-by-default。不正な値は属性ごと出力されない）
-//!   が担う。本モジュールは独自の URL 検証を追加しない（[`crate::avatar`]
-//!   の `src` と同じ整理）。
-//! - `aria-current`/`data-current` の値語彙は [`crate::aria::AriaCurrent`]・
-//!   固定 bool 存在属性としてのみ表現し、自由文字列を受け付けない。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - crates.io への公開・`examples/headless-pre-styled-ui` の追随は公開
-//!   イシュー側のスコープ。
-//! - Link リスト・LinkOverlay（`docs/design/docs-site-styled-ui-adoption.md`
-//!   §3.1/§3.2）の再評価は Link 系実装イシューのスコープ。
-//!
-//! # 参考サイト突合（イシュー #1648）
-//!
-//! 参照実体は chakra-ui の Breadcrumb のみ（ark-ui には対応部品がなく、
-//! Radix Primitives / Radix Themes にも Breadcrumb は存在しない。
-//! `docs/design/component-coverage-map.md` 参照）。
-//!
-//! - **anatomy**: chakra-ui のスロット `root(nav) / list(ol) / item(li) /
-//!   link(a) / currentLink(span) / separator(li) / ellipsis(li)` の 7 つに
-//!   対し、本モジュールの 7 パーツは名称・タグとも完全一致（過不足なし）。
-//! - **`data-*` 状態語彙**: chakra-ui は `data-state`/`data-orientation` 等
-//!   の状態属性を出さない。[`current_link`] が付与する `data-current` は
-//!   [`crate::link`]/[`crate::nav_list`]/[`crate::pagination`] と共有する
-//!   本リポジトリ独自の追加語彙であり、削除すると `fandhe-frontend-pre-styled-ui`
-//!   の CSS セレクタへ波及する破壊的変更になるため**意図的に維持**する。
-//!   増減なし。
-//! - **WAI-ARIA**: `root` の `aria-label="breadcrumb"` 既定値・`current-link`
-//!   の `aria-current="page"`・`separator`/`ellipsis` の
-//!   `role="presentation"`+`aria-hidden="true"` はいずれも chakra-ui と一致
-//!   する。WAI-ARIA APG は末尾項目も `<a aria-current="page">` として残すが、
-//!   本実装は chakra-ui に倣い非対話 `span` とする（**意図的な差分**。
-//!   `docs/policy/intentional-non-adoption.md` §3.25 が禁じる装飾・レイア
-//!   ウト計測の持ち込みには該当しない）。
-//! - **キーボード操作**: chakra-ui にキーボード操作表はなく、本モジュール
-//!   も対話要素はネイティブ `<a href>`（[`link`]）のみで、`Tab`/`Shift+Tab`
-//!   （フォーカス移動）・`Enter`（遷移）はブラウザ既定動作に委ね、独自
-//!   キーハンドラは持たない。[`current_link`] は非対話 `span` のためフォー
-//!   カス対象外。
-//! - **是正**: 呼び出し側 `attrs` による予約キー（`aria-label`/`href`/
-//!   `aria-current`/`data-current`/`role`/`aria-hidden`）のなりすましを
-//!   `drop_reserved` で除去するようにした（従来は
-//!   [`fandhe_frontend_core::el`] が属性の重複除去をしないため、同名属性
-//!   が重複出力される経路があった）。
-//!
-//! # shadcn/ui `BreadcrumbPage` との差分（イシュー #2182）
-//!
-//! shadcn/ui の `BreadcrumbPage`（chakra-ui の `Breadcrumb.CurrentLink` 相当）
-//! は `<span role="link" aria-disabled="true" aria-current="page">` を出力
-//! するが、本モジュールの [`current_link`] は `role`/`aria-disabled` を
-//! **付与しない**と判断した（不採用、根拠は以下）。
-//!
-//! 1. **WAI-ARIA APG Breadcrumb パターン**: 「The link to the current page
-//!    has `aria-current` set to `page`. If the element representing the
-//!    current page is not a link, `aria-current` is optional.」— APG は
-//!    現在ページ要素が非リンクである構成を明示的に許容しており、本実装の
-//!    非対話 `span[aria-current="page"]` は APG 準拠である。逆に、フォー
-//!    カス不能・`href` を持たない `span` へ `role="link"` を与えて
-//!    `aria-disabled="true"` で無効化する形は、支援技術へ「リンク・利用
-//!    不可」という「一時的に使えないリンク」の意味論を伝えてしまい、
-//!    「現在地」を示す本来の意図とずれる。ARIA 1.2 上 `link` ロールへの
-//!    `aria-disabled` は無効な ARIA ではないが、APG の Link パターン
-//!    （操作可能・フォーカス可能を前提）にも当てはまらない疑似リンクで
-//!    あり、より単純で意味論の明確な現行出力を上回る利点がない。
-//! 2. **参照軸の規約**（`docs/design/shadcn-reference-adoption-policy.md`
-//!    §8 第 4 項）: shadcn/ui の主基準化は `fandhe-frontend-pre-styled-ui`
-//!    の視覚言語に限られ、`fandhe-frontend-headless-ui`（Primitives 層）の
-//!    参照軸は ark-ui（ark-ui に無い部品は chakra-ui）のまま不変。shadcn
-//!    固有の属性パターンを headless-ui へ持ち込むことは §8-4 が明示的に
-//!    除外している。
-//! 3. **現行の参照実体 chakra-ui との一致**: chakra-ui
-//!    `Breadcrumb.CurrentLink` は非対話テキスト（`role` なし、
-//!    `aria-current="page"` のみ）であり、直前の「参考サイト突合（イシュー
-//!    #1648）」節が記録する chakra-ui 準拠の意図的差分（APG の
-//!    `<a aria-current="page">` との差分）の延長線上にある。
-//!
-//! 出力（SSR HTML）は不変のため golden・語彙テスト
-//! （`data_attr_vocabulary.rs`/`xss_escape_styled.rs` 等）の更新は不要。
-//!
-//! **再評価トリガー**: (a) §8 の headless-ui 参照軸方針が改訂され shadcn
-//! の ARIA パターンを Primitives 層でも採る決定がなされたとき、(b) 主要
-//! スクリーンリーダーで「非対話 `span` + `aria-current="page"`」がパンくず
-//! 末尾として認識されない実測報告が出たとき、(c) chakra-ui / ark-ui 側が
-//! `CurrentLink` へ `role="link"`/`aria-disabled` を採用したとき。
+//! - 動的値（`href`・ラベル・`attrs`）は [`fandhe_frontend_core::render`] の既定エスケープ経由（REQ-1、`raw_html()` 不使用）。属性名は
+//!   `&'static str` 固定。`href` のスキーム検証は render 側の deny-by-default が担い、本モジュールは URL 検証を足さない。
+//! - `aria-current`/`data-current` は [`crate::aria::AriaCurrent`] と固定 bool 存在属性のみ。`aria-label`/`href`/`aria-current`/
+//!   `data-current`/`role`/`aria-hidden` の呼び出し側による上書きは `drop_reserved` が除去する。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_current, aria_hidden, aria_label, role, AriaCurrent};
@@ -207,8 +101,7 @@ pub fn link<'a>(href: &'a str, attrs: Vec<(&'a str, &'a str)>, children: Vec<Nod
 /// （chakra-ui 準拠、遷移先を持たないため `a` ではなく `span`）。
 /// `aria-current="page"` + `data-current` を常に付与する。
 /// `role="link"`/`aria-disabled="true"`（shadcn/ui `BreadcrumbPage` 相当）は
-/// 意図的に付与しない（根拠はモジュール doc「shadcn/ui `BreadcrumbPage`
-/// との差分（イシュー #2182）」参照）。
+/// 意図的に付与しない（根拠はモジュール doc 参照）。
 #[must_use]
 pub fn current_link(attrs: Vec<(&str, &str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, CURRENT_LINK_RESERVED);

@@ -1,121 +1,22 @@
-//! Bubble（shadcn/ui `Bubble` 相当）headless コンポーネント（イシュー
-//! #2108、親 #2107、参照軸 #2001。2026-09-07 ユーザー判断（#2153）で確定した
-//! shadcn/ui 主基準 3 者体制のもと `docs/design/component-coverage-map.md`
-//! の会話系部品として実装対象になった）。
-//!
-//! チャット吹き出し 1 個を表現する [`root`] / [`content`] / [`reactions`] /
-//! [`reaction`] / [`collapse_trigger`] / [`collapse_content`] の 6 anatomy
-//! パーツを提供する。[`crate::message`](mod@crate::message) と同型で状態機械
-//! （[`crate::state`]）を持たない静的部品であり、`fandhe-frontend-wasm-full`
-//! の配線は現時点で未整備（下記「wasm-full 未配線」参照）。
-//!
-//! # 会話系 4 部品の共通語彙への追随（正は [`crate::message`](mod@crate::message)）
-//!
-//! `data-align`（[`crate::message::MessageAlign`] を再利用）は会話系 4 部品
-//! （message（#2105）/ bubble（本モジュール）/ attachment（#2111）/
-//! marker（#2114））が共有する語彙であり、正は [`crate::message`](mod@crate::message)
-//! モジュール doc「会話系 4 部品の共通語彙」である。本モジュールは第 2 の
-//! align 列挙型を作らず [`crate::message::MessageAlign`] をそのまま
-//! [`BubbleRootProps::align`] に採用する。
+//! Bubble（shadcn/ui `Bubble` 相当）headless コンポーネント。状態機械を持たない静的部品で [`root`]/[`content`]/[`reactions`]/[`reaction`]/
+//! [`collapse_trigger`]/[`collapse_content`] の 6 パーツ。`data-align` は [`crate::message::MessageAlign`] を再利用する（共通語彙の正は message）。
+//! 折りたたみは `data-scope` を `bubble` に保つため [`crate::collapsible`] へ委譲せず属性の組み立て方だけ再利用し、`disabled` は持たない。
 //!
 //! # `data-variant`（shadcn の 7 色調を 3 形態へ縮約）
-//!
-//! shadcn/ui `Bubble` は `default`/`secondary`/`muted`/`tinted`/`outline`/
-//! `ghost`/`destructive` の 7 色調バリアントを持つが、本モジュールは
-//! 「塗り・枠線・無装飾」という**見た目の形態**を表す
-//! [`BubbleVariant`]（`solid`/`outline`/`plain`）の 3 値へ縮約する。実際の
-//! 色調選択（アクセント・破壊的操作色等）は `fandhe-frontend-pre-styled-ui`
-//! の `ColorPalette` 軸（イシュー #1678）の責務とする
-//! （`.claude/rules/coding-rust.md` §3.25 規則 2「装飾・色調の関心は上層へ」
-//! の一般化）。headless 層は「枠線があるか」「塗りがあるか」という構造的な
-//! 区別のみを持つ。
+//! [`BubbleVariant`]（`solid`/`outline`/`plain`）は見た目の形態だけを表し、色調選択は pre-styled-ui の `ColorPalette` の責務。
 //!
 //! # `data-group-position`（算出は利用者責務）
-//!
-//! [`BubbleGroupPosition`]（`single`/`first`/`middle`/`last`）は連続発言の
-//! 角丸連結（例: 同じ発言者の吹き出しが連続するとき隣接辺の角丸を
-//! 潰す）を CSS 側が判定できるようにする**表示状態のみ**を表す。
-//! 「リスト中の何番目か」「前後の発言者が同じか」を突き合わせて
-//! `single`/`first`/`middle`/`last` を選ぶ計算はアプリケーションロジックで
-//! あり本モジュールは内包しない（`.claude/rules/coding-rust.md` §3.25
-//! 規則 1）。本モジュールはリスト全体を受け取らず [`root`] 単体の
-//! 引数として 1 値を受け取るのみである。
+//! [`BubbleGroupPosition`]（`single`/`first`/`middle`/`last`）は表示状態のみで、どれを選ぶかの算出は呼び出し側が行う。
 //!
 //! # `reactions`/`reaction`（`role="group"` を採用、`role="img"` は不採用）
-//!
-//! shadcn/ui の実装は `role="img"` + `aria-label` によるリアクション集計の
-//! 表現を推奨するが、`img` ロールは children を presentational
-//! （読み上げ対象外）にしてしまい、個々の [`reaction`] が持つ選択状態
-//! （`data-selected`）を伝えられなくなる。本モジュールは
-//! [`crate::message::group`]/[`crate::item::group`] と同型の
-//! `role="group"` + 任意 `aria-label` を [`reactions`] に採用し、
-//! [`reaction`] 自体は非インタラクティブな `span` に
-//! `data-selected`（存在属性）のみを持たせる。リアクションの押下・集計・
-//! トグルはアプリケーションロジック（§3.25 規則 1）であり内包しない。
-//! shadcn `BubbleReactions` の `side`/`align`（配置）prop はレイアウト
-//! 計測の関心のため headless へ持ち込まない（§3.25 規則 2）。
-//!
-//! # 折りたたみは bubble scope のまま [`crate::collapsible`] の属性契約を再利用
-//!
-//! [`crate::anatomy::Anatomy::part`] は scope を固定するため、
-//! [`crate::collapsible::trigger`]/[`crate::collapsible::content`] へ
-//! そのまま委譲すると `data-scope` が `"collapsible"` へ切り替わり、
-//! docs-site の Anatomy/`data-*` 表（`data-scope="bubble"` からの機械導出）
-//! から折りたたみパーツが消えてしまう。そのため本モジュールは
-//! [`crate::state::OpenState`]・[`crate::data_attrs::data_state`]・
-//! [`crate::aria::aria_expanded`]/[`crate::aria::aria_controls`]・
-//! `type="button"` 固定・`id`/`hidden` という**属性の組み立て方のみ**を
-//! [`crate::collapsible`] から再利用し、[`collapse_trigger`]/
-//! [`collapse_content`] は bubble scope のパーツとして実装する。
-//! [`crate::collapsible::trigger`] と異なり `disabled` は持たない
-//! （イシュー要件外の最小構成）。
+//! `role="img"` は子の `data-selected` を読み上げ対象外にするため不採用。[`reaction`] は非インタラクティブな `span` で押下・集計は内包せず、
+//! shadcn `BubbleReactions` の `side`/`align` も持ち込まない。
 //!
 //! # wasm-full 未配線（スコープ外）
-//!
-//! `fandhe-frontend-wasm-full` の `MAPPING_TABLE` に
-//! `(bubble, collapse-trigger)` → `"toggle"` dispatch 行が無いため、
-//! ハイドレーション後の折りたたみクリックは現時点で inert である。CSR での
-//! 状態駆動は呼び出し側が [`crate::collapsible::Collapsible`] または
-//! [`crate::state::Disclosure`] を保持し、その `state()` を
-//! [`collapse_trigger`]/[`collapse_content`] へ注入する契約とする。
-//! wasm-full 側の配線は後続イシューのスコープとする。
-//!
-//! # 呼び出し文脈
-//!
-//! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・
-//! [`crate::data_attrs`]・[`crate::state`] へ薄く委譲するのみ。
-//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! Bubble（recipe・golden）を組み立てる想定（#2109、本イシューのスコープ
-//! 外）。
+//! `MAPPING_TABLE` に `(bubble, collapse-trigger)` → `"toggle"` が無く hydration 後のクリックは inert。CSR は呼び出し側が [`crate::collapsible::Collapsible`] か [`crate::state::Disclosure`] の `state()` を注入する。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`id`/`hidden`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ
-//!   混入する経路はない。
-//! - 動的値（呼び出し側 `attrs`/`children`/[`reactions`] の
-//!   `label`/[`collapse_trigger`] の `controls`/[`collapse_content`] の
-//!   `id`）は [`fandhe_frontend_core::render`] の既定エスケープを必ず
-//!   経由する（REQ-1）。`raw_html()` は使用せず、HTML 文字列を直接
-//!   組み立てない。
-//! - **呼び出し側による予約キーのなりすまし除去**: `drop_reserved`
-//!   （ASCII 大文字小文字無視の完全一致）が呼び出し側 `attrs` から本
-//!   モジュールが固定付与する属性名を除去してから固定値を合成する
-//!   （[`crate::message`]/[`crate::collapsible`] と同型のパターン）。
-//!   `data-scope`/`data-part` の偽装は
-//!   [`crate::anatomy::Anatomy::part`] が別途除去する。
-//! - 状態機械・hydration 属性を持たない静的部品のため、クライアント改ざん
-//!   入力の復元経路を新設しない（`data-hydrate-` 非出力をテストで固定）。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - `fandhe-frontend-pre-styled-ui` 側の recipe・golden テスト・
-//!   `site/themes/bubble.md`・Themes ページ・
-//!   `docs/design/component-coverage-map.md` の「実装済み」化は #2109。
-//! - wasm-full 側の `MAPPING_TABLE` への `(bubble, collapse-trigger)` →
-//!   `"toggle"` 行の追加は本モジュールのスコープ外（上記「wasm-full
-//!   未配線」参照）。
-//! - 兄弟部品 attachment（#2111）/ marker（#2114）への語彙追随。
+//! 属性名は `&'static str` 固定、動的値は既定エスケープ経由（REQ-1）。`drop_reserved` が固定付与キーを除去し、hydration 属性は出さない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_controls, aria_expanded, aria_label, role};
@@ -141,8 +42,7 @@ fn drop_reserved<'a>(
         .collect()
 }
 
-/// [`root`] の見た目の形態（`data-variant`）。モジュール doc
-/// 「`data-variant`（shadcn の 7 色調を 3 形態へ縮約）」参照。
+/// [`root`] の見た目の形態（`data-variant`）。モジュール doc 参照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BubbleVariant {
     /// 塗りつぶし（既定）。
@@ -173,8 +73,7 @@ impl Default for BubbleVariant {
     }
 }
 
-/// 連続発言中の [`root`] の位置（`data-group-position`）。モジュール doc
-/// 「`data-group-position`（算出は利用者責務）」参照。
+/// 連続発言中の [`root`] の位置（`data-group-position`）。モジュール doc 参照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BubbleGroupPosition {
     /// 単独（前後に連続する同一発言者の発言がない）。
@@ -214,8 +113,7 @@ impl Default for BubbleGroupPosition {
 pub struct BubbleRootProps {
     /// 見た目の形態。
     pub variant: BubbleVariant,
-    /// 水平整列（[`crate::message::MessageAlign`] を再利用。モジュール doc
-    /// 「会話系 4 部品の共通語彙への追随」参照）。
+    /// 水平整列（[`crate::message::MessageAlign`] を再利用。モジュール doc 参照）。
     pub align: MessageAlign,
     /// 連続発言中の位置。
     pub group_position: BubbleGroupPosition,
@@ -225,7 +123,7 @@ pub struct BubbleRootProps {
 const ROOT_RESERVED: &[&str] = &["data-variant", "data-align", "data-group-position"];
 
 /// `root` パーツ（`div`）。`data-variant`/`data-align`/`data-group-position`
-/// を出力する（モジュール doc参照）。
+/// を出力する（モジュール doc 参照）。
 #[must_use]
 pub fn root<'a>(
     props: BubbleRootProps,
@@ -259,8 +157,7 @@ const REACTIONS_RESERVED: &[&str] = &["role", "aria-label"];
 
 /// `reactions` パーツ（`div`）。`role="group"` を固定出力し、`label` は
 /// 動的値であり [`fandhe_frontend_core::render`] の既定エスケープを経由して
-/// `aria-label` へ出力する（空文字列のときは省略する。モジュール doc
-/// 「`reactions`/`reaction`」参照）。
+/// `aria-label` へ出力する（空文字列のときは省略する。モジュール doc 参照）。
 #[must_use]
 pub fn reactions<'a>(label: &'a str, attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, REACTIONS_RESERVED);
@@ -276,8 +173,7 @@ pub fn reactions<'a>(label: &'a str, attrs: Vec<(&'a str, &'a str)>, children: V
 const REACTION_RESERVED: &[&str] = &["data-selected"];
 
 /// `reaction` パーツ（`span`）。非インタラクティブな表示用パーツであり、
-/// 押下・集計・トグルは内包しない（モジュール doc「`reactions`/
-/// `reaction`」参照）。`selected` は「存在で真を表す」存在属性として
+/// 押下・集計・トグルは内包しない（モジュール doc 参照）。`selected` は「存在で真を表す」存在属性として
 /// `data-selected` へ反映する。
 #[must_use]
 pub fn reaction<'a>(selected: bool, attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
@@ -298,8 +194,7 @@ const COLLAPSE_TRIGGER_RESERVED: &[&str] =
 /// submit を防ぐため `type="button"` を固定で付与する（A05 セキュリティ
 /// 設定ミス対策、[`crate::collapsible::trigger`] と同型）。`controls` が
 /// `Some` のとき `aria-controls` で [`collapse_content`] と関連付ける。
-/// `disabled` は持たない（モジュール doc「折りたたみは bubble scope の
-/// まま `collapsible` の属性契約を再利用」参照）。
+/// `disabled` は持たない（モジュール doc 参照）。
 #[must_use]
 pub fn collapse_trigger<'a>(
     state: OpenState,
@@ -411,8 +306,7 @@ mod tests {
     #[test]
     fn root_align_is_independent_from_variant_and_group_position() {
         // data-align は variant/group-position から自動導出しない独立軸で
-        // あることを固定する（モジュール doc「会話系 4 部品の共通語彙への
-        // 追随」参照）。
+        // あることを固定する（モジュール doc 参照）。
         let props = BubbleRootProps {
             variant: BubbleVariant::Outline,
             align: MessageAlign::End,

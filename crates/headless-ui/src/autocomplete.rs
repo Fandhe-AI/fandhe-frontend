@@ -1,28 +1,22 @@
-//! `autocomplete` 属性値の固定語彙型（`webauthn` 検出トークン対応、イシュー #3815）。
+//! `autocomplete` 属性値の固定語彙型（`webauthn` 検出トークン対応）。
 //!
-//! HTML Standard の autofill detail tokens では、`input` の `autocomplete` は
-//! field 名の後ろに任意の `webauthn` トークンを付けられる
-//! （例: `current-password webauthn`、passkey の conditional mediation に必要）。
-//! 本モジュールは「field 名 + webauthn の有無」を enum/bool で表し、
-//! 出力文字列を全組み合わせの `&'static str` リテラルとして返すことで、
-//! 任意文字列が `autocomplete` へ混入する経路を型で閉じる
-//! （`.claude/rules/security.md` A05）。
+//! HTML Standard の autofill detail tokens では、field 名の後ろに任意の `webauthn` トークンを付けられる
+//! （例: `current-password webauthn`。passkey の conditional mediation に必要）。
+//! 「field 名 + webauthn の有無」を enum/bool で表し、出力を全組み合わせの `&'static str` リテラルとして
+//! 返すことで、任意文字列が `autocomplete` へ混入する経路を型で閉じる（`.claude/rules/security.md` A05）。
 //!
 //! # セキュリティ不変条件
 //!
 //! - 任意 `&str` を受ける公開コンストラクタ・`FromStr`・`From<&str>` を持たない。
-//! - 文字列連結・`format!` を使わず、[`AutocompleteToken::as_str`] は
-//!   リテラルの `match` のみで値を返す。
-//! - `webauthn` 単独・`off`/`on` との併用（`off webauthn`）・`one-time-code webauthn`・先頭/中間への配置は型として表現できない。`off` は単独値としてのみ表せる（イシュー #3859）。
+//! - 文字列連結・`format!` を使わず、[`AutocompleteToken::as_str`] はリテラルの `match` のみで値を返す。
+//! - `webauthn` 単独・`off`/`on` との併用・`one-time-code webauthn`・先頭/中間への配置は型として表現できない。
+//!   `off` は単独値としてのみ表せる。
 //!
 //! # 呼び出し文脈
 //!
-//! [`crate::password_input::input_with_autocomplete`] と
-//! [`crate::field::input_with_autocomplete`]（イシュー #3816）が受け取り、
-//! `autocomplete` 属性へ出力する。`AutocompleteField` は `#[non_exhaustive]`
-//! で、今後の field 名追加は非破壊。`email webauthn` も仕様上有効なため許容する。
-//! `new-password webauthn` は仕様上は有効なため許容するが、通常は
-//! `current-password` / `username` と併用する。
+//! [`crate::password_input::input_with_autocomplete`] と [`crate::field::input_with_autocomplete`] が受け取り、
+//! `autocomplete` 属性へ出力する。`AutocompleteField` は `#[non_exhaustive]`（field 名追加は非破壊）。
+//! `email webauthn`・`new-password webauthn` も仕様上有効なため許容する（後者は通常 `current-password`/`username` と併用）。
 
 /// `autocomplete` の field 名（固定語彙）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

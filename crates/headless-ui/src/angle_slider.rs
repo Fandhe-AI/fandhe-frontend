@@ -1,152 +1,23 @@
-//! AngleSlider（円環状の単一角度値スライダー）headless コンポーネント
-//! （イシュー #842、親トラッキング #520）。
+//! AngleSlider（円環状の単一角度値スライダー）headless コンポーネント。
 //!
-//! ark-ui の AngleSlider
-//! （`.claude/skills/ark-ui/references/components/form/angle-slider.md`）を
-//! 参考に、Root / Label / Control / Thumb / MarkerGroup / Marker /
-//! ValueText / HiddenInput の 8 anatomy パーツと、
-//! [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装する整数角度状態機械
-//! [`AngleSlider`] を提供する。
+//! Root / Label / Control / Thumb / MarkerGroup / Marker / ValueText / HiddenInput の 8 anatomy パーツと、
+//! 整数角度の状態機械 [`AngleSlider`] を提供する。ポインタ座標は扱わない（座標 → 角度変換は
+//! `crates/wasm-full/src/angle_slider.rs`。再導入の根拠は `docs/policy/intentional-non-adoption.md` §3.22）。
 //!
-//! # 「非採用の再導入」であること（`docs/policy/intentional-non-adoption.md` §3.22/§4）
+//! # 契約
 //!
-//! AngleSlider は同書 §3.22（イシュー #735）で「ポインタ座標 → 角度変換の
-//! 暗黙性・非決定性・機械検証困難」を理由に意図的非採用と確定していた。
-//! 本モジュールはその懸念に対し、責務を 3 層へ分離することで応える:
-//!
-//! 1. **本モジュール（headless 層）**: 角度値（`0..=359` の整数）の
-//!    純粋状態機械のみ。ポインタ座標を一切扱わず、外部依存は
-//!    `fandhe-frontend-core`/`fandhe-frontend-interactive` のみ（本クレート
-//!    共通の不変条件、`crate` root doc 参照）。
-//! 2. **wasm-full 層**（`crates/wasm-full/src/angle_slider.rs`）: `atan2` を
-//!    含む座標 → 角度変換を `web-sys` 非依存の純粋関数として隔離し、既知
-//!    座標 → 既知角度の網羅表による単体テストで決定性を固定する。
-//! 3. **表示**: CSS `transform: rotate(var(--fandhe-angle))` のみ（canvas
-//!    不使用、`fandhe-frontend-pre-styled-ui` 側の責務）。
-//!
-//! 評価軸（明示性・決定性・機械検証可能性・コンテキスト消費）の充足根拠は
-//! `docs/policy/intentional-non-adoption.md` §3.22 の再導入記録、および
-//! イシュー #842 の PR 本文を参照。
-//!
-//! # 参照突合（イシュー #1601、ark-ui/zag.js `angle-slider` machine との対比）
-//!
-//! 一次情報は ark-ui docs（Angle Slider ページ）と zag.js
-//! `packages/machines/angle-slider/src/*.ts`（main、2026-09-04 取得）。
-//! 差分の是正・意図的な非追随は以下のとおり（詳細は PR 本文の差分表を
-//! 参照）:
-//!
-//! - **是正**: `data-invalid`/`data-readonly`（[`AngleSliderProps`]）を
-//!   root/label/control/thumb へ追加。control に `role="presentation"`
-//!   固定。MarkerGroup/Marker パーツ（[`marker_group`]/[`marker`]）を追加。
-//!   Home/End の状態機械 dispatch 契約（[`AngleSliderAction::SetToMin`]/
-//!   [`SetToMax`](AngleSliderAction::SetToMax)、`"home"`/`"end"`）を追加。
-//!   readonly な祖先も操作不可とするガードは `fandhe-frontend-wasm-full`
-//!   側の責務（`crates/wasm-full/src/angle_slider.rs`
-//!   `has_noninteractive_ancestor`）で是正済み。
-//!   **ただし** `fandhe-frontend-wasm-full` の DOM keydown 配線への
-//!   Home/End 追加は、REQ-11（WASM バンドルサイズ 200KB gzip 上限、
-//!   `docs/spec/04-requirements.md`）予算逼迫（main 時点で残り 38 B しか
-//!   なく、Home/End 2 分岐の追加だけで実測 +139 B を要した）を理由に本
-//!   イシューでは見送った（`crates/wasm-full/src/angle_slider.rs` モジュール
-//!   冒頭 doc「キーボード操作」節参照。PR 本文でフォローアップ Issue 化を
-//!   提案）。ヘッドレス層の dispatch 契約自体は完成しているため、アプリ側
-//!   が独自にキーボード配線する用途や、将来 REQ-11 予算の見直し後に
-//!   `fandhe-frontend-wasm-full` へ追加する場合の受け皿として機能する。
-//! - **意図的に追随しない**（理由付き）:
-//!   - ラップアラウンド契約（`0..=359` を円環として扱う）は #842 で確定した
-//!     本コンポーネントの契約であり、zag（`snapValueToStep` で `0..=359`
-//!     clamp・ラップしない）へは合わせない。
-//!   - ArrowUp/ArrowDown の向き（本実装は WAI-ARIA APG slider パターンに
-//!     従い Up = 増加を維持。zag main も `getEventKey` は左右のみ RTL 反転
-//!     し上下は反転しないため実質的な差はない）。
-//!   - `"end"` の着地値は zag のようにスナップなしで `359` を設定するの
-//!     ではなく、step グリッド整列契約（`snap_angle_to_step` と同じ
-//!     「必ずグリッドへ整列する」不変条件）を優先し「`359` 以下で最大の
-//!     step 倍数」を採用する（`step=1` なら zag と同じく `359`）。
-//!   - Shift+Arrow の ×10 step は本イシューでは未実装（PR 本文でスコープ外
-//!     Issue 化を提案）。
-//!   - Root の `--value`/`--angle`、Thumb/Marker の `rotate`/`--marker-value`
-//!     等の装飾用 CSS カスタムプロパティは
-//!     `docs/policy/intentional-non-adoption.md` §3.25 規則 2（装飾・
-//!     レイアウト計測は headless へ持ち込まない）に従い、
-//!     `fandhe-frontend-pre-styled-ui` 側（`--fandhe-angle`）の責務のまま
-//!     とする。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は [`AngleSlider::new`] で値を正規化してから各パーツメソッド
-//! （[`AngleSlider::root`]/[`AngleSlider::label`]/[`AngleSlider::control`]/
-//! [`AngleSlider::thumb`]/[`AngleSlider::hidden_input`]/
-//! [`AngleSlider::value_text`]/[`AngleSlider::marker`]）を呼んで組み立てる。
-//! CSR/hydration は [`AngleSlider`] を経由し、dispatch
-//! （`"set"`/`"increment"`/`"decrement"`/`"home"`/`"end"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! AngleSlider を組み立てる想定である。
-//!
-//! # 決定的な角度正規化・step 丸め（受け入れ条件）
-//!
-//! - 角度値は常に `0..=359` の整数（`u16`）。`360` 度は `0` 度と同一視し、
-//!   受理時に `value % 360` で正規化する（`normalize_angle`）。
-//! - `step` は `1..=359` へ clamp する（`0` は無限ループを招くため許容
-//!   しない、[`crate::slider::Slider`] の `step <= 0` フォールバックと
-//!   同型の判断）。
-//! - `"set"`（[`AngleSliderAction::Set`]）は受理値をそのまま採用せず、
-//!   `0` 起点の `step` グリッドへ最近傍スナップしてから正規化する
-//!   （`snap_angle_to_step`、[`crate::slider::Slider::update`] の
-//!   `SetValue` が常にスナップするのと同型の契約、ark-ui の
-//!   `snapAngleToStep` 相当）。これにより後続の `increment`/`decrement`
-//!   が意図した step の倍数へ確実に戻る。
-//! - `increment`/`decrement` は `(value + step) mod 360`/
-//!   `(value + 360 - step) mod 360` で計算し、`359` 度からの increment・
-//!   `0` 度からの decrement のいずれも符号付き剰余を経由せず単純な非負整数
-//!   演算のみでラップアラウンドする（浮動小数点を一切用いない、モジュール
-//!   doc「決定性」節参照）。
-//! - `"home"`（[`AngleSliderAction::SetToMin`]）は常に `0` 度へ設定する。
-//! - `"end"`（[`AngleSliderAction::SetToMax`]）は `0` 起点の `step` グリッド
-//!   上で `360` 未満の最大の倍数へ設定する（`step=1` なら `359`）。zag が
-//!   スナップなしで固定値 `359` を設定するのとは異なり（モジュール冒頭
-//!   「参照突合」節参照）、本コンポーネントの「値は常に step グリッド上に
-//!   ある」不変条件を優先する。
+//! - 角度は `0..=359` の整数（`u16`）。`360` は `0` と同一視して `value % 360` で正規化、`step` は `1..=359` へ clamp。
+//! - dispatch: `"set"`（`step` グリッドへ最近傍スナップ後に正規化）・`"increment"`/`"decrement"`（`0`/`359` 境界で循環）・
+//!   `"home"`（`0`）・`"end"`（`360` 未満で最大の `step` 倍数）。値は常に `step` グリッド上で、zag の clamp には合わせない。
+//! - 未対応: wasm-full の Home/End keydown 配線（REQ-11 の WASM 容量予算のため）・Shift+Arrow ×10 step。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`tabindex`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ混入
-//!   する経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`]
-//!   の既存不変条件をそのまま継承する）。
-//! - 動的値（整形済み角度文字列/呼び出し側 `attrs`/children）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - 数値属性値（`aria-valuemin`/`aria-valuemax`/`aria-valuenow`/
-//!   `aria-valuetext`/hidden-input `value`/marker `data-value`）はサーバー側
-//!   で正規化済みの `u16` の文字列表現（`fmt_angle`）のみを出力する。
-//!   任意の呼び出し側文字列をこれらの数値スロットへ直接通す経路は持たない
-//!   （fail-closed 正規化は [`AngleSlider::new`] が一元的に担う）。
-//! - marker の `data-state` は `"under-value"`/`"over-value"`/`"at-value"` の
-//!   3 値リテラルのみを出力し、任意文字列を受け付けない。
-//! - dispatch `"set"` の payload はクライアント由来の信頼できない入力として
-//!   扱い、厳密な `u16` パース + `0..=360` 範囲検証で fail-closed（不正値・
-//!   非整数・負数・361 以上・空文字は no-op）。受理後は `360` を `0` へ
-//!   丸めたうえで `normalize_angle` を経由する。`"home"`/`"end"` は payload
-//!   を使用しない（状態機械内で固定計算するため注入経路がない）。
-//! - hydration 属性（`data-hydrate-value`/`-step`）はクライアント側で
-//!   改ざんされうる入力として扱う。[`AngleSlider`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は panic せず
-//!   [`HydrateError`] を返す（パース不能・`0..=359` 範囲外の value・
-//!   `1..=359` 範囲外の step をすべて拒否する、[`crate::progress::Progress`]
-//!   と同型の fail-closed 契約）。
-//! - 呼び出し側 `attrs` による `data-scope`/`data-part`/状態系 `data-*`
-//!   属性の上書きは [`Anatomy::part`] と `drop_reserved` が fail-closed に
-//!   破棄する（フレームワークが付与する状態表現が常に優先される）。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - **ポインタ座標 → 角度変換・DOM 配線**: `fandhe-frontend-wasm-full`
-//!   側の責務（モジュール冒頭「非採用の再導入」節参照）。本モジュールは
-//!   SSR 静的マークアップと dispatch 契約のみを提供する。
-//! - **Shift+Arrow ×10 step**: PR 本文でスコープ外 Issue 化を提案（zag 相当
-//!   の広域ステップ操作。本イシューでは未実装）。
+//! - 属性名は `&'static str` 固定。動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（`raw_html()` 不使用）。
+//!   数値属性は [`AngleSlider::new`] で正規化済みの `u16` 文字列（`fmt_angle`）だけを出力する。
+//! - `"set"` の payload は信頼できない入力として厳密な `u16` パース + `0..=360` 検証で fail-closed（不正値は no-op）。
+//! - hydration 属性（`data-hydrate-value`/`-step`）は改ざんされうる入力で、不正値は panic せず [`HydrateError`]。
+//!   呼び出し側 `attrs` による `data-scope`/`data-part`/状態系 `data-*` の上書きは [`Anatomy::part`] と `drop_reserved` が破棄する。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::aria_disabled;
@@ -195,34 +66,17 @@ fn max_step_grid_point(step: u16) -> u16 {
     (((ANGLE_MODULUS - 1) / step_u32) * step_u32) as u16
 }
 
-/// `value` を `0` 起点の `step` グリッドへ最近傍スナップしてから
-/// `0..=359` へ正規化する（[`crate::slider::snap_to_step`] の角度版）。
+/// `value` を `0` 起点の `step` グリッドへ最近傍スナップしてから `0..=359` へ正規化する
+/// （[`crate::slider::snap_to_step`] の角度版）。
 ///
-/// `step` が `360` の約数でない場合、`0` 起点で単純に
-/// `(value / step).round() * step` を計算する線形グリッド方式では
-/// 最終区間（最後の step 倍数から `360`（≡ `0`）までの区間）が他の
-/// 区間より短くなる（例: `step = 25` なら `350..360` の区間は長さ
-/// `10` しかない）。この短い最終区間を無視して線形グリッドをそのまま
-/// 延長すると、本来 `0` に最も近い角度（例: `358`）が誤って手前の通常グリッド点
-/// （`350`）へスナップされ、コンポーネントの `360 ≡ 0` 契約（circular
-/// wrap-around 最近接スナップ）が破れる
-/// （Bugbot 指摘「Snap breaks 360-equals-0」対応）。
+/// `step` が `360` の約数でないと最終区間（最後の倍数から `360`（≡ `0`）まで）が短くなる。
+/// 線形グリッドを延長すると `0` に近い角度（`step = 25` の `358` 等）が手前の格子点（`350`）へ
+/// 丸められ `360 ≡ 0` 契約が破れるため、次の 2 候補だけを比べる。
+/// - `candidate_low`: 正規化済み角度以下で最大の `step` 倍数
+/// - `candidate_high`: その次の倍数。`360` 以上なら円周の閉点 `360`（≡ `0`）で打ち切る
 ///
-/// そのため以下の 2 候補のみを比較し、近い方へスナップする:
-/// - `candidate_low`: 正規化済み角度以下の最大の step 倍数
-///   （`floor(normalized / step) * step`）
-/// - `candidate_high`: その次の step 倍数。ただしそれが `360` 以上に
-///   達する場合は、線形グリッドをそのまま延長せず円周の閉点である
-///   `360`（≡ `0`）で打ち切る
-///
-/// 同着（両候補との差が等しい）の場合は `candidate_high` を採用する
-/// （旧実装の `f64::round()` が半数を正の無限大方向へ丸める挙動と
-/// 同じ「切り上げ」寄りの決定的な tie-break）。
-/// 呼び出し元（[`AngleSlider::update`] の `AngleSliderAction::Set`）は
-/// この関数を経由することで、`increment`/`decrement` が加算し続ける
-/// step グリッドへ常に整列した状態を保つ（ark-ui の
-/// `snapAngleToStep` と同型の契約、[`crate::slider::Slider::update`] の
-/// `SetValue` と同様に "set" も必ずスナップする）。
+/// 同着は `candidate_high`（切り上げ寄り）を採用する。[`AngleSlider::update`] の `Set` がここを経由し、
+/// `increment`/`decrement` が加算する `step` グリッドへ常に整列させる。
 fn snap_angle_to_step(value: u16, step: u16) -> u16 {
     let step_f = f64::from(step);
     let modulus_f = f64::from(ANGLE_MODULUS);
@@ -283,8 +137,7 @@ pub struct AngleSliderProps {
     /// 読み取り専用状態。`true` で `data-readonly` を各パーツへ付与する。
     /// disabled と異なり [`thumb`] のフォーカス可能性は変えない
     /// （`tabindex="0"` のまま）。操作自体の抑止は
-    /// `fandhe-frontend-wasm-full` 側の no-op ガードが担う（モジュール冒頭
-    /// 「参照突合」節参照）。
+    /// `fandhe-frontend-wasm-full` 側の no-op ガードが担う。
     pub readonly: bool,
     /// 入力検証エラー状態。`true` で `data-invalid` を各パーツへ付与する。
     pub invalid: bool,
@@ -465,7 +318,7 @@ pub enum AngleSliderAction {
     /// 最小値（`0` 度）へ設定する（`"home"` キー相当）。
     SetToMin,
     /// `0` 起点の step グリッド上で `360` 未満の最大値へ設定する
-    /// （`"end"` キー相当。モジュール冒頭「決定的な角度正規化」節参照）。
+    /// （`"end"` キー相当。モジュール doc の契約参照）。
     SetToMax,
 }
 
@@ -824,7 +677,7 @@ mod tests {
     #[test]
     fn thumb_readonly_true_keeps_tabindex_zero() {
         // readonly は disabled と異なりフォーカス可能性を変えない
-        // （モジュール冒頭「参照突合」節、zag `interactive` 判定との対応）。
+        // （zag `interactive` 判定との対応）。
         let props = AngleSliderProps {
             readonly: true,
             ..Default::default()
@@ -1011,7 +864,6 @@ mod tests {
     fn dispatch_set_snaps_to_step_grid() {
         // step=10 のグリッド外（37 は 40 に最近傍）へ "set" しても、
         // 後続の increment/decrement が意図した step の倍数へ戻ること
-        // （Bugbot 指摘「Set skips step grid snap」対応）。
         let mut s = AngleSlider::new(0, 10);
         assert!(dispatch(&mut s, "set", "37"));
         assert_eq!(s.angle_deg(), 40);
@@ -1039,8 +891,7 @@ mod tests {
     fn dispatch_set_snap_360_equals_zero_with_non_divisor_step() {
         // step=25 は 360 を割り切らない（最終区間 350..360 は長さ 10
         // しかない）。線形グリッドをそのまま延長すると 360 が手前の
-        // 350 へ丸められてしまう回帰（Bugbot 指摘「Snap breaks
-        // 360-equals-0」対応）。"360" は必ず "0" にスナップされる契約
+        // 350 へ丸められてしまう回帰。"360" は必ず "0" にスナップされる契約
         // を確認する。
         let mut s = AngleSlider::new(0, 25);
         assert!(dispatch(&mut s, "set", "360"));

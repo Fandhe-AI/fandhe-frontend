@@ -1,123 +1,36 @@
-//! Avatar（プロフィール画像・フォールバック表示）headless コンポーネント
-//! （イシュー #543、親 #542）。
+//! Avatar（プロフィール画像・フォールバック表示）headless コンポーネント。
 //!
-//! ark-ui の Avatar
-//!（`.claude/skills/ark-ui/references/components/display/avatar.md`）を
-//! 参考に、Root / Image / Fallback の 3 anatomy パーツと、画像読み込み
-//! ステータス（`"loading"`/`"loaded"`/`"error"`）を管理する状態機械
-//! [`Avatar`] を提供する。
+//! Root / Image / Fallback の 3 anatomy パーツと、画像読み込みステータス（`"loading"`/`"loaded"`/`"error"`）を
+//! 管理する状態機械 [`Avatar`] を提供する。状態は 3 値の [`ImageStatus`] で [`crate::state`] の型に写像できないため、
+//! [`crate::switch::Switch`] と同様に [`fandhe_frontend_interactive::Component`]/[`fandhe_frontend_interactive::Hydrate`]
+//! を直接実装し、dispatch 契約（未知アクション no-op）と fail-closed hydration の統合様式にだけ準拠する。
 //!
-//! # `data-state` 語彙について（[`crate::state`] を使わない理由）
-//!
-//! Avatar の状態は画像読み込みステータス 3 値（[`ImageStatus`]）であり、
-//! [`crate::state::Disclosure`]（開閉 2 値）にも [`crate::state::SingleSelect`]
-//! （選択インデックス）にも意味的に写像できない。[`crate::switch::Switch`]
-//! と同様、本モジュールは [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が確立した
-//! dispatch 契約（未知アクション no-op）・fail-closed hydration という
-//! **統合様式**にのみ準拠する。
-//!
-//! なお ark-ui 準拠で `data-state`（`"visible"`/`"hidden"`）は [`image`]/
-//! [`fallback`] のみに付与し、[`root`] には付与しない（ark-ui リファレンス
-//! 「Notes」節を参照。`data-state` は「どちらが表示中か」を表す
-//! Image/Fallback 固有の情報であり、Root の関心事ではないため）。
-//! この `"visible"`/`"hidden"` 語彙は [`ImageStatus`] の
-//! `"loading"`/`"loaded"`/`"error"`（hydration 語彙）とは別物であり、
-//! 混同しない（[`ImageStatus::is_image_visible`] が両者を接続する唯一の
-//! 変換点）。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`image`]/[`fallback`]、純粋関数で
-//! 完結）を直接呼んで組み立てる。CSR/hydration は [`Avatar`] を経由し、
-//! dispatch（`"loaded"`/`"error"`/`"reset"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んでスタイル済み
-//! Avatar を組み立てる想定である。
-//!
-//! # ARIA について
-//!
-//! Avatar は WAI-ARIA の専用パターンを持たない表示系コンポーネントであり、
-//! ark-ui / Zag.js も追加の `role`/`aria-*` を付与しない。[`image`] の
-//! `alt` 引数を必須にすることが実質的なアクセシビリティ担保である
-//! （呼び出し側が空文字列を渡すことは可能だが、その場合は意図的な装飾画像
-//! 扱いとして呼び出し側の責務とする）。
+//! - `data-state`（`"visible"`/`"hidden"`）は [`image`]/[`fallback`] のみに付与し [`root`] には付与しない。
+//!   この語彙は hydration 語彙（`"loading"`/`"loaded"`/`"error"`）と別物で、[`ImageStatus::is_image_visible`] が唯一の変換点。
+//! - SSR は自由関数 [`root`]/[`image`]/[`fallback`]（純粋関数）、CSR/hydration は [`Avatar`]（dispatch `"loaded"`/`"error"`/`"reset"`）。
+//! - ARIA は追加しない。[`image`] の `alt` 引数を必須にすることがアクセシビリティ担保（空文字列は装飾画像として呼び出し側の責務）。
+//! - `load`/`error` 検知と `src` 差し替え検知（自動 `"reset"`）の DOM 配線は `fandhe-frontend-wasm-full::headless_avatar` の責務。
+//!   可視性規則は同クレートの `image_visible_after_action` との一致を native テストが固定する。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`src`/`alt`/`hidden`）はすべて `&'static str` リテラル
-//!   または固定スロットであり、動的値が属性名スロットへ混入する経路はない
-//!   （[`crate::anatomy`](mod@crate::anatomy)/[`crate::data_attrs`] の既存不変条件をそのまま
-//!   継承する）。
-//! - 動的値（`src`/`alt`/呼び出し側 `attrs`/`children` テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `img` の `src` に対する URL スキーム検証（`javascript:` 等）は本
-//!   headless 層では行わない（既定エスケープが属性破りを防ぎ、現代の
-//!   ブラウザは `img src` の `javascript:` を実行しない）。URL の妥当性検証が
-//!   必要な場合はアプリ側の責務とする。
-//! - hydration 属性（`data-hydrate-status`）はクライアント側で改ざんされ
-//!   うる入力として扱う。[`Avatar`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は panic せず
-//!   `HydrateError` を返す。
-//!
-//! # スコープ外
-//!
-//! - クライアント側での `load`/`error` イベント検知と dispatch 発火の
-//!   JS/wasm グルーは本モジュールのスコープ外だが、実装自体は
-//!   `fandhe-frontend-wasm-full::headless_avatar`（イシュー #591、Runtime
-//!   統合はイシュー #711）で提供済み。`ImageStatus::is_image_visible` と
-//!   同クレートの `image_visible_after_action` の可視性規則一致は同クレート
-//!   側の native ドリフト検知テストが固定する（本モジュールは
-//!   `fandhe-frontend-wasm-full` を製品依存に持たないため、規則自体の複製は
-//!   wasm 層に閉じる）
-//! - `onStatusChange` コールバック・`asChild`・`ids` オプション（ark-ui 固有
-//!   機能）
-//! - Progress は別イシュー #544
-//! - `src` 差し替え検知（`MutationObserver` 経由の自動 `"reset"` dispatch）は
-//!   headless 層では行わない（クライアント側の実 DOM 監視を要するため）が、
-//!   `fandhe-frontend-wasm-full::headless_avatar` で実装済み（イシュー #731、
-//!   同クレートのモジュール doc「`src` 差し替え検知」参照）
+//! - 属性名は `&'static str` 固定。動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（`raw_html()` 不使用）。
+//! - `img` の `src` の URL スキーム検証（`javascript:` 等）は本層で行わない（エスケープが属性破りを防ぎ、`img src` の
+//!   `javascript:` は実行されない）。URL の妥当性検証はアプリ側の責務。
+//! - hydration 属性 `data-hydrate-status` は改ざんされうる入力で、[`Avatar`] は panic せず `HydrateError` を返す。
 
 //!
-//! # 参考サイトとの突合（イシュー #1659）
+//! # 参考サイトとの突合
 //!
-//! ark-ui/Zag.js の Avatar
-//!（`.claude/skills/ark-ui/references/components/display/avatar.md`）・
-//! Radix Primitives Avatar（`docs/design/radix-primitives-inventory.md`）・
-//! Radix Themes Avatar・chakra-ui Avatar
-//!（`.claude/skills/chakra-ui/references/components/data-display/avatar.md`）
-//! の 4 参照サイトと突合した結果、anatomy（Root/Image/Fallback の 3 パーツ）・
-//! `data-*` 語彙（`image`/`fallback` のみ `data-state="visible"|"hidden"`）・
-//! ARIA（`role`/`aria-*` 非付与）のいずれも既存実装と一致しており、**是正は
-//! ない**（参照 4 サイトともキーボード操作の記載を持たない非インタラクティブ
-//! な表示系コンポーネントであるため、本モジュールもキーボード配線を持たない
-//! ことは正しい）。以下は意図的に参照サイトへ合わせなかった差分とその根拠。
+//! ark-ui / Radix Primitives / Radix Themes / chakra-ui の Avatar と anatomy・`data-*`・ARIA は一致し、
+//! キーボード操作も持たない。以下は意図的に合わせない（`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
 //!
-//! - **Radix Primitives `Fallback` の `delayMs`**（表示までの遅延でフラッシュ
-//!   を回避する props）は非採用。タイミング制御は装飾的な関心であり、
-//!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2（装飾・アニメー
-//!   ションの関心を headless-ui へ持ち込まない）に従う。JS なしの SSR では
-//!   `hidden` 存在属性 + `data-state` で表示制御が既に成立しており、遅延が
-//!   必要な場合は呼び出し側（wasm-full/pre-styled-ui）の責務とする。
-//! - **Root の要素種別**（Radix Primitives は `span`、ark-ui は `div`）は
-//!   `div` を維持する。`asChild`（要素差し替え API）を本クレートは持たない
-//!   ため、既存の pre-styled-ui/wasm-full/docs-site 契約との整合を優先する。
-//! - **Zag.js の各パーツへの `dir`/`id`**: `dir` は headless-ui 全体で
-//!   不採用（他モジュールとの一貫性）。`id` 相当のオプション（ark-ui の
-//!   `ids`）は本モジュール新設当初からスコープ外。必要なら呼び出し側が
-//!   `attrs` で付与できる。
-//! - **Radix Primitives `Image` の `onLoadingStatusChange` / ark-ui の
-//!   `onStatusChange`**: 既存の dispatch 契約（`"loaded"`/`"error"`/
-//!   `"reset"`）で代替する。`fandhe-frontend-wasm-full::headless_avatar` が
-//!   実 DOM の読み込みイベントから dispatch を発火する配線を既に担う。
-//! - **chakra-ui の `Fallback name` からのイニシャル自動導出**: 文字列整形は
-//!   UI コンポーネント層の責務外という既定方針（同ポリシー文書 §3.23 と同じ
-//!   判断軸）に従い非採用。イニシャルは呼び出し側が `children` として渡す。
-//! - **chakra-ui の `AvatarGroup`（重ね表示）**: レイアウト・視覚関心のため
-//!   本イシューのスコープ外（`fandhe-frontend-pre-styled-ui` 側の rustdoc に
-//!   新設可否の検討記録あり）。
-//! - **Radix Themes の `size`/`variant`/`radius`/`color`**: スタイル軸のため
-//!   `fandhe-frontend-pre-styled-ui`（イシュー #1554 で対応済み）の責務。
+//! - Radix `Fallback` の `delayMs`（タイミング制御は装飾の関心）。SSR は `hidden` と `data-state` で表示制御が成立する。
+//! - Root は `div` を維持（Radix は `span`、ark-ui は `div`）。`asChild` を持たない。`dir`/`ids` も不採用で `attrs` で付与できる。
+//! - `onLoadingStatusChange`/`onStatusChange` は dispatch 契約（`"loaded"`/`"error"`/`"reset"`）で代替する。
+//! - chakra `Fallback name` のイニシャル自動導出（文字列整形は責務外、§3.23）。イニシャルは `children` で渡す。
+//! - Progress は別イシュー #544。
+//! - `AvatarGroup`（レイアウト）と Radix Themes の `size`/`variant`/`radius`/`color` は pre-styled-ui の責務。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::data_attrs::data_state;
@@ -192,8 +105,7 @@ const fn visibility_str(visible: bool) -> &'static str {
 
 /// Root パーツ（`div`）。
 ///
-/// ark-ui 準拠で `data-state` は付与しない（本モジュール冒頭の rustdoc
-/// 「`data-state` 語彙について」参照。表示切り替えは [`image`]/[`fallback`]
+/// ark-ui 準拠で `data-state` は付与しない（モジュール doc 参照。表示切り替えは [`image`]/[`fallback`]
 /// 側の関心事）。
 #[must_use]
 pub fn root<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
@@ -203,7 +115,7 @@ pub fn root<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 /// Image パーツ（`img`）。
 ///
 /// `src`/`alt` を必須引数とする（`alt` の必須化が実質的なアクセシビリティ
-/// 担保、本モジュール冒頭の rustdoc「ARIA について」参照）。`status` に応じて
+/// 担保、モジュール doc 参照）。`status` に応じて
 /// `data-state`（[`ImageStatus::is_image_visible`]）と、非表示時の `hidden`
 /// 存在属性を出力し、JS なしの SSR でも表示制御を成立させる
 /// （[`crate::collapsible::content`] の `hidden` パターンを踏襲）。子要素は

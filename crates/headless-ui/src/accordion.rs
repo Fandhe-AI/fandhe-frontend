@@ -1,124 +1,22 @@
-//! Accordion（開閉可能な項目リスト）headless コンポーネント（イシュー #527、親 #526）。
+//! Accordion（開閉可能な項目リスト）headless コンポーネント。
 //!
-//! ark-ui の Accordion
-//!（`.claude/skills/ark-ui/references/components/disclosure/accordion.md`）を
-//! 参考に、Root / Item / ItemTrigger / ItemIndicator / ItemContent の 5
-//! anatomy パーツと、Phase 1（#524）の [`crate::state::SingleSelect`] を
-//! 埋め込んだ「高々 1 項目が開く」状態機械 [`Accordion`]、および
-//! [`crate::state::MultiSelect`]（イシュー #594）を埋め込んだ「複数項目が
-//! 同時に開く」状態機械 [`MultiAccordion`] を提供する。
+//! 5 anatomy パーツ（Root / Item / ItemTrigger / ItemIndicator / ItemContent）と、「高々 1 項目が開く」[`Accordion`]
+//! （[`crate::state::SingleSelect`] 内蔵）・「複数項目が開く」[`MultiAccordion`]（[`crate::state::MultiSelect`] 内蔵）を提供する。
+//! SSR は自由関数（純粋関数。項目ごとの [`crate::state::OpenState`] を引数に取り single/multiple 共用）。dispatch は
+//! `"select"`/`"deselect"`/`"toggle"` で、`"deselect"` は [`Accordion`] が payload なしで全解除、[`MultiAccordion`] は項目値 payload 必須。
+//! [`item_trigger`] の `data-value` は wasm-full の `MAPPING_TABLE` が `("accordion", "item-trigger")` を `"toggle"` へ写像する payload 契約。
 //!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`item`]/[`item_trigger`]/
-//! [`item_indicator`]/[`item_content`]、いずれも純粋関数で完結）を直接呼んで
-//! 組み立てる。各パーツは項目ごとの [`crate::state::OpenState`] を引数で
-//! 受け取るため single/multiple のどちらのモードでも共用できる。
-//!
-//! CSR/hydration は用途に応じて [`Accordion`] または [`MultiAccordion`]
-//! （いずれも [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を使い分ける。
-//! [`Accordion`] は「高々 1 項目が開く」single モード
-//! （dispatch: `"select"`/`"deselect"`/`"toggle"`、`"deselect"` は payload
-//! なしで全解除）を、[`MultiAccordion`] は「複数項目が同時に開く」
-//! multiple モード（dispatch: `"select"`/`"deselect"`/`"toggle"`、
-//! `"deselect"` は項目値 payload 必須で当該項目のみ解除）を提供する。
-//! `fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んで
-//! スタイル済み Accordion を組み立てる想定である。
-//!
-//! [`item_trigger`] は `data-value` を出力する（イシュー #1127）。これは
-//! `fandhe-frontend-wasm-full` の `headless.rs::MAPPING_TABLE` が
-//! `("accordion", "item-trigger")` クリックを `"toggle"` アクションへ写像
-//! する際の payload 契約であり、単なる装飾属性ではない。
+//! 意図的に採用しない（装飾・計測の関心は `docs/policy/intentional-non-adoption.md` §3.25 規則 2）:
+//! - `data-focus`（クライアントローカル状態）、`data-controls`/`data-ownedby`（`aria-controls` が同じ関連付けを担う）。
+//! - Radix の `Header`（`<h3>` ラップ）パーツ（`children` で表現でき、追加すると pre-styled-ui の `SLOTS`/CSS へ波及する）。
+//! - `--height`/`--width` CSS 変数・`lazyMount`/`unmountOnExit`（上層の責務）。キーボード循環は非循環のまま（`accordion_next_index`）。
+//! - 全項目一括 close は未実装（[`crate::state::MultiSelectAction::Deselect`] は項目単位で payload 必須。#594 の dispatch 契約外）。DOM キー処理は `keynav.rs` で、本モジュール（#527/#1636）のスコープ外。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`aria-*`/`type`/`role`/`hidden`/`disabled`/`id`）は
-//!   すべて `&'static str` リテラルで固定しており、動的値が属性名スロットへ
-//!   混入する経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/
-//!   [`crate::data_attrs`] の既存不変条件をそのまま継承する）。
-//! - 動的値（`value`/`id`/`controls`/`labelled_by`/呼び出し側 `attrs`/
-//!   `children` テキスト）は [`fandhe_frontend_core::render`] の既定
-//!   エスケープを必ず経由する。`raw_html()` は使用せず、HTML 文字列を
-//!   直接組み立てない（`id` の `format!` 利用は Tabs（#528）と同じく属性値
-//!   という**データ**の組み立てであり、マークアップ自体の文字列化ではない）。
-//! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
-//!   に一元化し、本モジュールで独自の値を作らない。
-//! - hydration 属性（`data-hydrate-selected`）はクライアント側で改ざんされ
-//!   うる入力として扱う。[`Accordion`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は
-//!   [`crate::state::SingleSelect`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
-//! - `AccordionProps` は呼び出し側から渡される構造体だが、そこから読む
-//!   `orientation`/`disabled` の 2 フィールドは属性値としてのみ使い
-//!   （`orientation.as_data_state()` 相当の固定文字列 or bool）、属性名
-//!   スロットへは一切混入しない。呼び出し側 `attrs` に固定付与キー
-//!   （`data-orientation`/`aria-disabled`/`aria-hidden`）を混入させる
-//!   なりすましは `drop_reserved` で除去する（#1903 と同型の対策）。
-//!
-//! # 参考サイト突合（イシュー #1636）
-//!
-//! ark-ui（一次参照）/Radix Primitives の Accordion と突合し、以下を是正した:
-//!
-//! - **`data-orientation`**（root・item・item-trigger・item-indicator・
-//!   item-content の全パーツ）: ark-ui/Radix とも Root props の
-//!   `orientation`（既定 vertical）を全パーツへ反映する。本モジュールは
-//!   新設した [`AccordionProps`] を各パーツ関数へ通す形で対応する。
-//! - **`item-indicator`/`item-content` の `data-disabled`**: ark-ui は
-//!   indicator/content にも disabled 状態を反映する（Radix は content の
-//!   み）。項目単位の `disabled` を両パーツへ伝播する。
-//! - **`item-trigger` の `aria-disabled="true"`**（disabled 時のみ）:
-//!   zag.js（ark-ui の実装基盤）の accordion trigger が付与する。ネイティブ
-//!   `disabled` 属性のみでは支援技術によっては disabled 状態が伝わらない
-//!   場合があるための補完。
-//! - **`item-indicator` の `aria-hidden="true"`**: zag.js が indicator へ
-//!   常時付与する（装飾用の視覚要素であり、支援技術には trigger の
-//!   `aria-expanded` から状態が伝わるため indicator 自体は隠す）。
-//! - **Root レベルの一括 `disabled`**: ark-ui/Radix とも Root に `disabled`
-//!   props を持つ（全項目へ一括反映）。[`AccordionProps::disabled`] として
-//!   採用し、実効 disabled は `props.disabled || 項目単位 disabled` とする。
-//! - **キーボードナビゲーション**: SSR 静的マークアップ自体は変えず
-//!   （orientation は `data-orientation` で表現済み）、`fandhe-frontend-wasm-full`
-//!   の `keynav.rs` 側で horizontal（ArrowLeft/ArrowRight）対応を追加した
-//!   （同 crate の変更履歴参照）。
-//!
-//! 以下は意図的に合わせなかった（`docs/policy/intentional-non-adoption.md`
-//! §3.25 規則 2 に照らし、装飾・アニメーション・レイアウト計測の関心を
-//! `headless-ui` へ持ち込まない判断を踏襲する）:
-//!
-//! - **`data-focus`**（ark-ui が item/trigger/indicator/content へ付与する
-//!   フォーカスの一時的表現）: `data-focus-visible` 等と同じくクライアント
-//!   ローカル状態であり、SSR には不要。他コンポーネント（toggle-group /
-//!   radio-group / toggle）も同じ判断で不採用としている。
-//! - **`data-controls`/`data-ownedby`**（ark-ui/zag.js が trigger へ付与する
-//!   関連付け表現）: 本モジュールは `aria-controls` が既に同じ関連付けを
-//!   担うため独自属性を追加しない。
-//! - **Radix の `Header`（`<h3>` ラップ）パーツ**: 見出しレベルは呼び出し側
-//!   の用途に依存するため `children` で自由に表現できる。専用パーツを追加
-//!   すると `fandhe-frontend-pre-styled-ui` の `SLOTS`/CSS レシピ・
-//!   Themes/Primitives Demo へ波及するため見送る。
-//! - **`--height`/`--width` CSS 変数・`lazyMount`/`unmountOnExit`**:
-//!   アニメーション対応・レイアウト計測の関心であり、必要なら上層
-//!   （`pre-styled-ui`）の責務とする（§out-of-scope 参照）。
-//! - **キーボードの循環（loop）**: APG は循環をオプションとするが、本実装は
-//!   #582 の決定（`accordion_next_index`）を維持し非循環のままとする
-//!   （意図的な差分として記録）。
-//!
-//! # out-of-scope（本イシュー #527/#594/#1636 のスコープ外）
-//!
-//! - **全項目一括 close（`MultiSelect` の payload なし deselect 相当）**:
-//!   [`crate::state::MultiSelectAction::Deselect`] は項目単位（payload
-//!   必須）のみを提供する。「どれを閉じるか」の指定なしに全解除する
-//!   アクションはイシュー #594 の dispatch 契約に含まれないため未実装。
-//! - **DOM キーボードイベント処理そのもの**: 実際のキー入力ハンドリング
-//!   （focus 移動）は `fandhe-frontend-wasm-full` の `keynav.rs` の責務であり
-//!   本モジュールは `data-orientation` の SSR 出力までを担う。
-//! - **lazyMount / unmountOnExit / CSS 変数（`--height` 等）**: アニメーション
-//!   対応はスコープ外（[`item_content`] は `hidden` 存在属性のみで closed を
-//!   表現する）。
-//! - **heading 要素でのラップ**: `<h3>` 等での [`item_trigger`] のラップは
-//!   呼び出し側が `children` で自由に表現できるため、本モジュールは専用
-//!   パーツを持たない。
+//! - 属性名は `&'static str` 固定。動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（`raw_html()` 不使用）。
+//!   呼び出し側 `attrs` の固定付与キーは `drop_reserved` で除去する。Root の `disabled` は項目単位との OR。
+//! - hydration 属性 `data-hydrate-selected` は改ざんされうる入力で、`SingleSelect` への全委譲により panic せず `HydrateError`。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{
@@ -311,8 +209,7 @@ pub fn item_indicator<'a>(
 /// ItemContent パーツ（`div`）。
 ///
 /// closed のとき `hidden` 存在属性を付与し、JS なしの SSR でも閉状態を表現
-/// する（アニメーション対応の CSS 変数出力等はスコープ外、モジュール doc
-/// §out-of-scope 参照）。`id` が `Some` のとき [`item_trigger`] の `controls`
+/// する（アニメーション対応の CSS 変数出力等は範囲外、モジュール doc 参照）。`id` が `Some` のとき [`item_trigger`] の `controls`
 /// と対で `aria-controls` 関連付けを成立させる。`labelled_by` が `Some` の
 /// ときのみ `role="region"` と `aria-labelledby` をセットで付与する
 /// （名前なし region を作らないため、`labelled_by` が `None` の場合は
@@ -1029,7 +926,7 @@ mod tests {
     }
 
     // 意図的に非採用とした属性・パートが一切出力されないことを固定する
-    // 回帰テスト（イシュー #1636、モジュール doc §参考サイト突合参照）。
+    // 回帰テスト（モジュール doc 参照）。
     #[test]
     fn intentionally_omitted_attributes_are_absent() {
         let props = AccordionProps {

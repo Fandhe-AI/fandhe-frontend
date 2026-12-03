@@ -1,65 +1,23 @@
-//! Calendar（月表示・日付選択）headless コンポーネント（イシュー #835、親 #832）。
+//! Calendar（月表示・日付選択）headless コンポーネント。
 //!
-//! ark-ui/chakra-ui の Calendar・DatePicker（`.claude/skills/chakra-ui`
-//! `date-time/calendar.md` 等）を参考に、Root / Heading / PrevTrigger /
-//! NextTrigger / Table / TableHeader / TableRow / TableHeadCell / TableBody /
-//! TableCell / DayTrigger の 11 anatomy パーツと、月表示・選択・範囲制約を
-//! 持つ状態機械 [`Calendar`] を提供する。暦計算は依存イシュー #833
-//! （[`crate::date`]）へ全委譲し、本モジュールは描画・状態遷移のみを担う。
+//! Root / Heading / PrevTrigger / NextTrigger / Table / TableHeader / TableRow / TableHeadCell / TableBody /
+//! TableCell / DayTrigger の 11 パーツと、月表示・選択・範囲制約の状態機械 [`Calendar`] を提供する（暦計算は
+//! [`crate::date`] へ委譲）。CSR の dispatch は `"prev-month"`/`"next-month"`/`"select"`/`"clear-selection"`。
+//! [`crate::date_picker::DatePicker`] が合成する。
 //!
-//! # 呼び出し文脈
+//! # 決定性の不変条件（[`crate::date`] の契約を継承）
 //!
-//! SSR は本モジュールの自由関数を直接呼んで組み立てる。CSR/hydration は
-//! [`Calendar`]（[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"prev-month"`/`"next-month"`/`"select"`/`"clear-selection"`）で
-//! 月表示・選択の状態遷移をする。[`crate::date_picker::DatePicker`]
-//! （#835）が popover コンテンツとして本コンポーネントを合成する。
-//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! Calendar を組み立てる想定である。
-//!
-//! # 決定性の不変条件（[`crate::date`] モジュール doc の契約を継承）
-//!
-//! - **現在時刻を一切取得しない**: `SystemTime`・`Instant`・`js_sys` 等の
-//!   時刻取得 API を本モジュールに追加してはならない。「今日」は
-//!   [`Calendar::new`] の `today` 引数として**呼び出し側が明示的に渡す**。
-//!   同一入力から常に同一出力を返す決定性は `tests/calendar.rs` の機械検査
-//!   （`include_str!` によるソース走査）で恒久的に強制する。
-//! - **fail-closed**: `min > max` は [`Calendar::new`] が拒否する。範囲外・
-//!   不正な選択操作は状態を変更しない（`panic!`/`unwrap()` を使わない、
-//!   `.claude/rules/coding-rust.md`）。年 `0000`/`9999` 境界で月グリッドの
-//!   前後月展開が [`DateError::OutOfRange`] を返す極端な境界では、
-//!   [`Calendar::weeks`] が `Err` を返し、呼び出し側（`table_body_from_grid`
-//!   経由）は空の `tbody` を描画するに留める（panic しない）。
+//! - 現在時刻を取得しない。「今日」は [`Calendar::new`] の `today` 引数で呼び出し側が渡す
+//!   （`tests/calendar.rs` が `include_str!` でソース走査して強制する）。
+//! - fail-closed: `min > max` は [`Calendar::new`] が拒否し、範囲外・不正な選択は状態を変更しない（`panic!`/`unwrap()` 不使用）。
+//!   年 `0000`/`9999` 境界で前後月の展開が [`DateError::OutOfRange`] なら [`Calendar::weeks`] は `Err`、本体は空の `tbody`。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`disabled`/`id`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ混入する
-//!   経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の
-//!   既存不変条件をそのまま継承する）。
-//! - 動的値（曜日ラベル・`aria-label`・呼び出し側 `attrs`/`children`）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   [`crate::date::PlainDate::to_iso_string`] の出力（ASCII 数字とハイフン
-//!   のみ）であっても、この既定エスケープ経路を省略しない
-//!   （[`crate::date`] モジュール doc の契約）。`raw_html()` は使用せず、
-//!   HTML 文字列を直接組み立てない。
+//! 属性名は `&'static str` 固定。動的値（曜日ラベル・`aria-label`・`attrs`・`children`）は [`fandhe_frontend_core::render`]
+//! の既定エスケープ経由で、[`crate::date::PlainDate::to_iso_string`] の出力でも省略しない（`raw_html()` 不使用）。
 //!
-//! # out-of-scope（本イシュー #835 のスコープ外）
-//!
-//! - キーボードナビゲーション（矢印キーでの gridcell フォーカス移動・
-//!   roving tabindex）の実 DOM 配線は #1074/#1161 で
-//!   `crates/wasm-full/src/keynav.rs` §Calendar に配線済み（ArrowLeft/
-//!   ArrowRight/ArrowUp/ArrowDown は日単位移動、Home/End は行内の先頭/末尾
-//!   セルへ、PageUp/PageDown は [`prev_trigger`]/[`next_trigger`] への
-//!   click 合成で月移動、Enter/Space はネイティブ `button` のクリックに
-//!   委譲）。本モジュール自体は SSR 静的出力のみを担い、実 DOM イベント
-//!   配線は持たない（#1625 で参考サイト突合時に検証・rustdoc 更新）。
-//! - 範囲選択（range mode）・複数月表示（multi-month）・年/月ビュー切替
-//!   （ark-ui の `view`/`view-control`/`view-trigger`/`range-text`
-//!   anatomy 相当）は本イシューでも意図的に見送っている（#1625 突合結果）。
-//! - [`crate::date_picker::DatePicker`] との連携以外の DateInput（セグメント
-//!   式入力）との配線: 別イシューのスコープ。
+//! 未対応（#835 のスコープ外）: DOM キーボード配線は `crates/wasm-full/src/keynav.rs` §Calendar。範囲選択・複数月表示・年/月ビュー切替は未対応。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_current, aria_disabled, aria_labelledby, aria_selected, role, AriaCurrent};
@@ -319,9 +277,8 @@ impl Calendar {
         max: Option<PlainDate>,
         week_start: Weekday,
     ) -> Result<Self, DateError> {
-        // view_year の範囲検証（PlainDate::new と同一の 0000..=9999 範囲、
-        // Bugbot 指摘: この検証がなければ範囲外の view_year がハイドレーション
-        // 経由で復元されうる）。
+        // view_year の範囲検証（PlainDate::new と同一の 0000..=9999 範囲。
+        // この検証がなければ範囲外の view_year がハイドレーション経由で復元されうる）。
         if !(MIN_YEAR..=MAX_YEAR).contains(&view_year) {
             return Err(DateError::OutOfRange);
         }
@@ -773,7 +730,7 @@ mod tests {
 
     #[test]
     fn new_rejects_view_year_out_of_range() {
-        // Bugbot 指摘（PR #865）: view_year は PlainDate::new と同一の
+        // view_year は PlainDate::new と同一の
         // 0000..=9999 範囲で検証されるべきで、範囲外はハイドレーション経由で
         // 不正な view year が復元される事態を防ぐため拒否する。
         let err_negative =
