@@ -3242,7 +3242,8 @@ accepted as a reviewed attribute: violations={violations:?}"
 
     #[test]
     fn scan_file_ignores_blanket_marker_inside_comment() {
-        // doc コメント中で `#![allow(clippy::disallowed_methods)]` を説明のために
+        // 入力:
+        // コメント中で `#![allow(clippy::disallowed_methods)]` を説明のために
         // 言及しているだけの行は、実際の inner attribute ではないため違反として
         // 検出してはならない。
         let dir = crate::test_scratch::scratch_root().join(format!(
