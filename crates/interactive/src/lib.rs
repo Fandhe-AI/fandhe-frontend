@@ -1,43 +1,23 @@
 //! `fandhe-frontend-interactive`: 状態管理コア（外部依存は `fandhe-frontend-core` のみ）。
 //!
 //! DOM/`wasm-bindgen` 非依存の状態機械とハイドレーション契約を提供する。
-//! `fandhe-frontend-wasm-full`（TASK-11.2、イベント→dispatch→再描画）と `fandhe-frontend-server`
-//! （SSR、ハイドレーション属性付き HTML 出力）が本クレートの型・トレイトを
-//! 共有して呼び出す前提であり、PoC-5
-//! （`docs/spec/03-poc/wasm-runtime-split/interactive/src/lib.rs`）の
-//! カウンター・フォーム・動的リスト固有の具象実装（`AppState`/`dispatch`/
-//! `hydration_attrs` 等）を、アプリ非依存の汎用 API へ一般化したものである。
+//! `fandhe-frontend-wasm-full`（イベント→dispatch→再描画）と `fandhe-frontend-server`
+//! （SSR、ハイドレーション属性付き HTML 出力）が本クレートの型・トレイトを共有する。
+//! カウンター・フォーム・動的リストの具象実装（[`AppState`]、PoC-5）は
+//! [`Component`]/[`Hydrate`] の実装例を兼ねる（`docs/api/interactive-api.md` 第 3〜4 節）。
 //!
 //! # 本クレートの不変条件（REQ-1・REQ-2・REQ-11、`docs/api/interactive-api.md` 第 6 節）
 //!
-//! 1. [`Component::view`] の出力は `fandhe_frontend_core::Node` のみであり、
-//!    `fandhe_frontend_core::render()` の既定エスケープを必ず経由する。**本クレート内では
-//!    `raw_html()` を使用しない**（新たなエスケープ迂回経路を作らない）。
-//! 2. ハイドレーション属性値はレンダリング時に `fandhe-frontend-core` の属性エスケープで
-//!    保護され、復元時（[`Hydrate::from_hydration_attrs`]）は「データ」として
-//!    のみ扱い HTML として解釈しない。
-//! 3. [`Hydrate::from_hydration_attrs`] は改ざんされうるクライアント入力を
-//!    前提に、panic せず [`Result`] で失敗（[`HydrateError`]）を返す。
-//! 4. 未知アクション名の dispatch は no-op とし、状態を変更しない（安全側
-//!    フォールバック）。
-//! 5. codec（`docs/api/interactive-api.md` 第 3 節、TASK-11.1b で実装）は区切り
-//!    文字・エスケープ文字を含む入力でもラウンドトリップが成立する方式
-//!    （Unit Separator + バックスラッシュエスケープ）を採用する。
-//! 6. **`unsafe` コード禁止**: `#![forbid(unsafe_code)]` によりクレート全体で
-//!    機械的に禁止する。
-//! 7. **外部依存は `fandhe-frontend-core`（path）のみ**: `interactive/Cargo.toml` の
-//!    `[dependencies]` にサードパーティクレートを追加しない。
-//!
-//! # 本ファイルのスコープ（TASK-11.1b）
-//!
-//! 本ファイルは TASK-11.1a（#70、`docs/api/interactive-api.md`）が確定した
-//! [`Component`]・[`Hydrate`] トレイトと [`HYDRATE_ATTR_PREFIX`]・
-//! [`HydrateError`] の骨格に対し、`dispatch`・`codec` モジュールの関数本体・
-//! `render_for_hydration` の実装を追加し、PoC-5 のカウンター・フォーム・
-//! 動的リストコンポーネント（[`AppState`]）を [`Component`]/[`Hydrate`] の
-//! 具象実装として提供する（設計詳細は `docs/api/interactive-api.md` 第 3〜4 節）。
-//! テストスイートの本格網羅は TASK-11.1c（#72）のスコープ。本クレートに
-//! 同梱するテストはスモーク〜回帰確認水準にとどめる。
+//! 1. [`Component::view`] の出力は `fandhe_frontend_core::Node` のみで、
+//!    `render()` の既定エスケープを必ず経由する。**本クレート内では `raw_html()` を使用しない**。
+//! 2. ハイドレーション属性値は属性エスケープで保護され、復元時は「データ」としてのみ扱う。
+//! 3. [`Hydrate::from_hydration_attrs`] は改ざんされうる入力を前提に、panic せず
+//!    [`Result`]（[`HydrateError`]）で失敗を返す。
+//! 4. 未知アクション名の dispatch は no-op とし、状態を変更しない。
+//! 5. codec（同 第 3 節）は区切り・エスケープ文字を含む入力でもラウンドトリップが成立する
+//!    方式（Unit Separator + バックスラッシュエスケープ）を採る。
+//! 6. **`unsafe` コード禁止**（`#![forbid(unsafe_code)]`）。
+//! 7. 外部依存は `fandhe-frontend-core`（path）のみ。サードパーティクレートを追加しない。
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -98,34 +78,24 @@ pub fn dispatch<C: Component>(component: &mut C, name: &str, payload: &str) -> b
     }
 }
 
-/// `update()` が変更した状態フィールドを列挙する、[`Component`] とは別立ての
-/// オプトイン・トレイト（イシュー #341）。
+/// `update()` が変更した状態フィールドを列挙する、[`Component`] とは別立てのオプトイン・トレイト。
 ///
-/// [`Component::update`] のシグネチャ（`docs/api/interactive-api.md` 第 3 節で
-/// 凍結済み）は変更しない。戻り値で差分を返す方式は採用せず、実装者が
-/// `update()` 内で変更したフィールド名を積み上げ、本トレイトの
-/// [`DirtyTracked::dirty_fields`] で読み出す形にする
-/// （`docs/design/dom-binding-update-design.md` 第 4.2 節で確定済みの API 形状）。
+/// [`Component::update`] のシグネチャ（`docs/api/interactive-api.md` 第 3 節で凍結）は変えず、
+/// 戻り値で差分を返す方式も採らない。実装者が `update()` 内で変更したフィールド名を
+/// 積み上げ、[`DirtyTracked::dirty_fields`] で読み出す（`docs/design/dom-binding-update-design.md` 第 4.2 節）。
 ///
 /// # 契約
 ///
-/// - 戻り値は「直前の `update()` 呼び出し」で実際に値が変わったフィールドの
-///   集合のみを表す。`update()` を実装する側は呼び出し冒頭で記録をクリアし、
-///   アクション処理中に実変更が起きたフィールド名だけを記録すること
+/// - 戻り値は「直前の `update()` 呼び出し」で実際に値が変わったフィールドのみ。実装側は
+///   `update()` 冒頭で記録をクリアし、実変更のあったフィールド名だけを記録する
 ///   （未知アクション・範囲外操作等の no-op では空集合のまま）。
-/// - フィールド名は実行時文字列ではなく `&'static str`（コンパイル時に確定
-///   した有限集合）とし、外部入力からのフィールド名偽装を型で排除する
-///   （設計書第 3.3 節と同一原理）。
-/// - 公開フィールドへの直接代入（`state.items.push(..)` 等、`update()` を
-///   経由しない変更）は追跡対象外。
-///
-/// # 呼び出し文脈
+/// - フィールド名は `&'static str`（コンパイル時に確定した有限集合）とし、外部入力からの
+///   フィールド名偽装を型で排除する（設計書第 3.3 節と同一原理）。
+/// - 公開フィールドへの直接代入（`update()` を経由しない変更）は追跡対象外。
 ///
 /// `fandhe-frontend-wasm-full`/`fandhe-frontend-wasm-client`（#343 で一般化予定）が `update()` 直後に
-/// 本トレイトを呼び、束縛点対応表（#342）と突き合わせて該当ノードのみを
-/// 更新する入力として使う。過少報告は表示の陳腐化（stale UI）に留まり、
-/// 過剰報告は冗長な再適用（冪等・無害）に留まるため、いずれも
-/// エスケープ・XSS 面には影響しない（設計書第 9 節・不変条件 1）。
+/// 呼び、束縛点対応表（#342）と突き合わせて該当ノードのみ更新する。過少報告は stale UI、過剰報告は
+/// 冗長な再適用（冪等・無害）に留まり、エスケープ・XSS 面に影響しない（設計書第 9 節・不変条件 1）。
 pub trait DirtyTracked: Component {
     /// 直前の [`Component::update`] 呼び出しで変更されたフィールド名の集合。
     ///
@@ -266,8 +236,7 @@ pub mod codec {
     /// 各項目の**前**に `ITEM_SEP` を 1 つ付与する方式を採る（項目間の区切りではなく
     /// 項目ごとの前置区切りとすることで、区切り文字の出現数が常に項目数と一致する）。
     /// これにより空リスト（出力 `""`）と「空文字列 1 件のみを含むリスト」（出力 `"\u{1f}"`）
-    /// が異なるエンコードになり、[`decode_list`] との往復で区別できる
-    /// （Bugbot 指摘: 旧実装は `join` 方式のため両者が `""` に衝突していた）。
+    /// が異なるエンコードになり、[`decode_list`] との往復で区別できる。
     pub fn encode_list(items: &[String]) -> String {
         items
             .iter()
@@ -402,17 +371,11 @@ pub mod codec {
     /// | `List(items)` | `l{各要素のエンコード結果を連結}e` |
     /// | `Map(entries)` | `m{(キーの Str エンコード + 値のエンコード) を連結}e` |
     ///
-    /// 子要素・キーの境界は「事前に宣言したバイト長」または明示的な終端
-    /// 記号（`e`）で決定されるため、`escape_item`（`ITEM_SEP`/`ESCAPE_CHAR`
-    /// を対象とする既存 codec のエスケープ）を一切使わない。これにより、
-    /// エスケープ処理をネストの各段で繰り返し適用した結果バックスラッシュの
-    /// 数が段数に対して指数的に増える問題（旧設計で判明した不具合。ネスト
-    /// 済みの既エスケープ済み文字列を、さらに親レベルでエスケープすると
-    /// バックスラッシュの出現数が毎段倍増し、深さ D で O(2^D) のサイズへ
-    /// 発散する）を構造的に回避する。エンコード・デコードとも入力サイズに
-    /// 対して線形時間・線形サイズで完結する。既存の [`encode_list`]/
-    /// [`decode_list`]・`escape_item`/`unescape_item`（`AppState` 等が使用）
-    /// は一切変更しない。
+    /// 境界は宣言済みバイト長か終端記号（`e`）で決まり、`escape_item`
+    /// （`ITEM_SEP`/`ESCAPE_CHAR` のエスケープ）を使わない。ネストの各段で再エスケープすると
+    /// バックスラッシュが段ごとに倍増し深さ D で O(2^D) に発散するため、それを構造的に避け、
+    /// エンコード・デコードとも入力サイズに対して線形で完結する。
+    /// 既存の [`encode_list`]/[`decode_list`]・`escape_item`/`unescape_item` は変更しない。
     pub fn encode_value(value: &Value) -> String {
         let mut out = String::new();
         encode_value_into(value, &mut out);
@@ -971,9 +934,8 @@ impl AppState {
     pub const FIELD_DRAFT: &'static str = "draft";
     /// 項目リストフィールド名（用途は [`Self::FIELD_COUNTER`] と同様）。
     pub const FIELD_ITEMS: &'static str = "items";
-    /// keyed list の安定 id 列フィールド名（イシュー #345 レビュー指摘の
-    /// 是正で追加。`docs/api/hydration-state-format.md` 第 3.1 節の
-    /// `<field>` 命名規約（ASCII 小文字英数字とハイフンのみ）に従い、
+    /// keyed list の安定 id 列フィールド名（`docs/api/hydration-state-format.md`
+    /// 第 3.1 節の `<field>` 命名規約（ASCII 小文字英数字とハイフンのみ）に従い、
     /// `item_ids`（Rust 側フィールド名）ではなくハイフン区切りにする）。
     pub const FIELD_ITEM_IDS: &'static str = "item-ids";
 
@@ -1128,7 +1090,7 @@ impl Hydrate for AppState {
             (
                 // keyed list（`fandhe_frontend_core::keyed::keyed_list`）が SSR 出力の
                 // `data-key` として使った実 id 列を、ハイドレーション属性
-                // としても運ぶ（イシュー #345 レビュー指摘の是正）。
+                // としても運ぶ。
                 // 数値の列を `codec::encode_list` の文字列配列表現に載せる
                 // ことで、区切り文字の仕組みを再実装せず流用する。
                 format!("{HYDRATE_ATTR_PREFIX}{}", Self::FIELD_ITEM_IDS),
@@ -1166,10 +1128,8 @@ impl Hydrate for AppState {
         // 実際に出力した値と一致していなければ、ハイドレーション直後の
         // 最初の構造変化（追加・削除・並べ替え）で `wasm-client::keyed_diff`
         // が「変更されていない既存ノード」まで誤って破棄・再生成してしまう
-        // （Bugbot 指摘、イシュー #345: `wasm-full` は `BindingTable`
-        // （text/attr/class 束縛点）を再スキャンするのみで、keyed list の
-        // `data-key` ↔ `item_ids` 対応表は再走査していないため、旧実装の
-        // 「実害はない」という前提は誤りだった）。
+        // （`wasm-full` は `BindingTable` の束縛点を再スキャンするのみで、
+        // `data-key` ↔ `item_ids` 対応表は再走査しない）。
         //
         // このため `data-hydrate-item_ids` 属性値を復元候補として読み取り、
         // 「`items` と同じ長さ」「全要素が `u64` としてパース可能」
@@ -1177,7 +1137,7 @@ impl Hydrate for AppState {
         // 満たす場合のみ採用する。改ざん・欠落・破損（本クレートの
         // 不変条件 3: `data-hydrate-*` は信頼できないクライアント入力）の
         // 場合は panic せず、フォールバックとして `0..items.len()` を
-        // 決定的に再割当てする（旧実装からの挙動を安全側で維持）。
+        // 決定的に再割当てする。
         let item_ids: Vec<u64> = find(&item_ids_attr)
             .ok()
             .map(codec::decode_list)
@@ -1240,20 +1200,14 @@ impl DirtyTracked for AppState {
 ///
 /// ハイドレーション属性はここでは付与しない。SSR 側の付与は
 /// [`render_for_hydration`] が `Component::view` の戻り値（本関数の結果）を
-/// 受け取った後、ルート要素へ後付けで行う責務分離になっている
-/// （Bugbot 指摘: 旧実装は本関数に未使用の `extra_root_attrs` 引数を持ち、
-/// ハイドレーション属性共有経路であるかのような doc コメントを付けていたが、
-/// 唯一の呼び出し元（[`AppState::view`]）は常に空 vec を渡しており実質死んで
-/// いた。引数を削除し、責務分離の実態に合わせて doc コメントを修正する）。
+/// 受け取った後、ルート要素へ後付けで行う責務分離になっている。
 /// テキスト・属性値はすべて `fandhe_frontend_core::text`/`el` の attrs 経由で出力する
 /// ため、`fandhe_frontend_core::render` が既定エスケープを必ず適用する（不変条件 1）。
 fn render_with_root_attrs(state: &AppState) -> Node {
-    // カウンター値のみを束縛点（`data-bind-text="counter"`）として切り出す
-    // （イシュー #345）。以前は「カウント: {counter}」を丸ごと合成テキストに
-    // していたが、それだと差分更新側（`wasm-client::BindingTable`）が
-    // 静的な接頭辞「カウント: 」ごと `set_text_content` してしまい、束縛点の
-    // 粒度がテキスト全体まで広がってしまう。静的テキストと束縛点を別ノード
-    // に分離することで、更新対象を値部分のみへ限定する。
+    // カウンター値のみを束縛点（`data-bind-text="counter"`）として切り出す。
+    // 「カウント: {counter}」全体を束縛すると差分更新側（`wasm-client::BindingTable`）が
+    // 静的な接頭辞ごと `set_text_content` してしまうため、静的テキストと束縛点を
+    // 別ノードに分離し、更新対象を値部分のみへ限定する。
     let counter_value = bind_text(
         "span",
         vec![("data-testid", "counter-value")],
@@ -1312,19 +1266,15 @@ fn render_with_root_attrs(state: &AppState) -> Node {
         ],
     );
 
-    // 動的リストは keyed list（イシュー #344/#345）として構築する。キーは
+    // 動的リストは keyed list として構築する。キーは
     // index ではなく `AppState::item_ids` の安定 id（上記型ドキュメント参照）。
     // `data-payload` も同じ id を使う（`remove_item` の payload 契約を id 化。
     // `data-idx` は撤去 — index は keyed 更新後にずれるため公開しない）。
     // 1 項目分の `li` ノードを組み立てる。`keyed_list` への通常入力
     // （`items`）とフォールバック経路（`Err` 時のプレーン `ul`）の双方で
-    // 同一の構造を使うため関数として切り出す（イシュー #1328: 従来は
-    // フォールバック用に `items` 構築直後の全項目 `Node` を無条件で
-    // deep clone していたが、`keyed_list` が `Err` を返すのは
-    // `item_ids` 設計上到達しない異常系のみであり、1,000 項目規模では
-    // `view()` 1 回ごとに無駄な clone が発生していた。`Err` 時のみ
-    // `state` から文字列ベースで再構築する遅延化に切り替え、通常経路の
-    // アロケーションを 1 回分に削減する）。
+    // 同一の構造を使うため関数として切り出す。`keyed_list` が `Err` を返すのは
+    // `item_ids` 設計上到達しない異常系のみなので、フォールバック用の `Node` は
+    // `Err` 時にだけ `state` から文字列ベースで再構築し、通常経路の clone を避ける。
     let build_item_node = |item: &str, id: u64| -> Node {
         let key = id.to_string();
         li(
@@ -1589,7 +1539,7 @@ mod tests {
         let ssr_html = fandhe_frontend_core::render(&render_for_hydration(&s));
         assert!(ssr_html.contains(r#"data-hydrate-counter="1""#));
         // encode_list は各項目の前に ITEM_SEP（\u{1f}）を付与するため、
-        // 属性値は先頭に区切り文字を含む（「空リスト」との衝突回避、Bugbot 指摘対応）。
+        // 属性値は先頭に区切り文字を含む（「空リスト」との衝突回避）。
         assert!(ssr_html.contains("data-hydrate-items=\"\u{1f}最初の項目\""));
 
         // ハイドレーション属性を除けば、CSR（view）と同一の DOM 構造を持つ
