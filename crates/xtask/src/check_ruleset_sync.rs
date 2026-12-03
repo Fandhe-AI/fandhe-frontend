@@ -1,58 +1,23 @@
-//! イシュー #2325: ruleset `main-protection`（GitHub branch protection の
-//! `required_status_checks`）の実 GitHub API 状態と、ワークスペースが持つ
-//! 正のマニフェスト（`.github/required-status-checks.json`）が一致している
-//! ことを fail-closed に検知するゲート。
+//! イシュー #2325: ruleset `main-protection`（branch protection の `required_status_checks`）の実 GitHub API
+//! 状態と、正のマニフェスト（`.github/required-status-checks.json`）の一致を fail-closed に検知するゲート。
+//! implement-issue-tree の autoMerge G0 ゲートは PR HEAD sha 上の context が `required_status_checks` に無いと辞退
+//! するため、ruleset は「PR で報告される全 context」を個別列挙する必要がある。ワークフロー YAML との整合は
+//! `xtask/tests/workflow_required_checks_manifest.rs` が担い、本モジュールは「マニフェスト ⇔ live ruleset」のみを見る。
 //!
-//! ## 背景
-//!
-//! implement-issue-tree の autoMerge G0 ゲートは、PR HEAD sha 上の
-//! check-run/commit status のうち `required_status_checks` に含まれない
-//! context が 1 件でもあれば辞退する（client-only チェックの検出）。この
-//! ため ruleset は「PR で報告される全 context」を個別列挙する必要があり、
-//! `.claude/rules/ci.md` は当初想定していた「`ci-complete` 等 3 件へ
-//! 集約する」記述と実態が乖離していた（イシュー #2325）。本モジュールは
-//! その乖離を再発させないための機械検知の第 2 層（ワークフロー YAML との
-//! 整合は [`crate::check_ruleset_sync`] ではなく
-//! `xtask/tests/workflow_required_checks_manifest.rs` が担う。本モジュールは
-//! 「マニフェスト ⇔ live ruleset」の一致のみを見る）。
-//!
-//! ## 判定フロー
-//!
-//! 1. [`parse_manifest`] でマニフェスト（`.github/required-status-checks.json`）を
-//!    `{context, integration_id}` の集合として読む（`crates/xtask` 自身が
-//!    `gh api` 出力から生成する、手書きしないファイル）。
-//! 2. [`fetch_branch_rules`] で GitHub REST API
-//!    `GET /repos/{repo}/rules/branches/{branch}` を curl で取得する
-//!    （当該ブランチに適用される全 ruleset の rule を返すエンドポイントで
-//!    あり、ruleset id を決め打ちにしない）。
-//! 3. [`live_required_status_checks`] でレスポンス配列から
-//!    `type == "required_status_checks"` の rule を全て集め、
-//!    `parameters.required_status_checks[]` を union した
-//!    `{context, integration_id}` 集合と、`strict_required_status_checks_policy`
-//!    の観測値（いずれかの rule が `true` を持てば `true`）を得る。
-//! 4. [`compare`] でマニフェストと live の集合を比較し、context ごとに
-//!    PASS / `missing-in-ruleset`（マニフェストにあるが live にない） /
-//!    `extra-in-ruleset`（live にあるがマニフェストにない） /
-//!    `integration-id-mismatch`（両方にあるが `integration_id` が異なる、
-//!    または live 側が数値でない） /
-//!    `duplicate-integration-id-conflict`（live 側に同一 context が異なる
-//!    `integration_id` で複数存在し、どの値が有効か本関数からは判別
-//!    不能。イシュー #2325 codex-review 指摘）を判定する。
-//!
-//! ## fail-closed 契約
-//!
-//! curl 不在・curl 自体の非 0 終了・想定外 HTTP status・JSON パース不能・
-//! `required_status_checks` 型の rule が 0 件（＝branch protection 自体が
-//! 外れている異常状態）はすべて [`CheckRulesetSyncError::EnvironmentError`]
-//! （`"environment error: "` プレフィックス、`check_version_bump` と同型の
-//! 判定順序）として返す。マニフェストファイル自体の読み込み・パース失敗は
-//! （リポジトリ自身が管理するファイルのため）環境要因ではなく
-//! [`CheckRulesetSyncError::ManifestError`] として区別する。
-//!
-//! `GITHUB_TOKEN` は呼び出し元（`xtask/src/main.rs`）が環境変数から読み、
-//! 存在する場合のみ curl の `-H` 引数（コマンドライン引数）として
-//! `Authorization: Bearer <token>` を渡す。本モジュールはトークンの値を
-//! 一切ログ・エラーメッセージへ出力しない（security.md 秘密情報の露出防止）。
+//! - 判定フロー: [`parse_manifest`]（`{context, integration_id}` の集合。`crates/xtask` が `gh api` 出力から生成する
+//!   手書きしないファイル）→ [`fetch_branch_rules`]（`GET /repos/{repo}/rules/branches/{branch}` を curl で取得。
+//!   ruleset id は決め打ちにしない）→ [`live_required_status_checks`]（`required_status_checks` 型 rule の
+//!   `parameters.required_status_checks[]` を union。`strict_required_status_checks_policy` はいずれかの rule が
+//!   `true` なら `true`）→ [`compare`]。
+//! - [`compare`] の判定: context ごとに PASS / `missing-in-ruleset`（マニフェストのみ） / `extra-in-ruleset`（live のみ）
+//!   / `integration-id-mismatch`（`integration_id` が異なる、または live 側が数値でない） /
+//!   `duplicate-integration-id-conflict`（live 側に同一 context が異なる `integration_id` で複数あり有効な値を判別不能）。
+//! - fail-closed: curl 不在・非 0 終了・想定外 HTTP status・JSON パース不能・`required_status_checks` 型の rule が
+//!   0 件（branch protection が外れた異常状態）は [`CheckRulesetSyncError::EnvironmentError`]（`"environment error: "`
+//!   プレフィックス、`check_version_bump` と同型の判定順序）。マニフェスト自体の読み込み・パース失敗は環境要因では
+//!   なく [`CheckRulesetSyncError::ManifestError`]。
+//! - `GITHUB_TOKEN` は呼び出し元（`xtask/src/main.rs`）が環境変数から読み、存在する場合のみ curl の `-H` 引数として
+//!   `Authorization: Bearer <token>` を渡す。トークンの値はログ・エラーメッセージへ一切出力しない（security.md）。
 
 use crate::json::{parse, Json};
 use std::fmt;
@@ -354,10 +319,9 @@ pub enum EntryJudgement {
     /// live 側に同一 context が異なる `integration_id` で複数存在する
     /// （別 ruleset・別 App が同じ context 名を異なる App ID で登録して
     /// いる状態）。`compare` はこれを単純な先勝ちマージで握り潰さず、
-    /// マニフェストとの一致判定より優先して FAIL にする（イシュー #2325
-    /// codex-review 指摘: manifest/live が共に (ci-complete, 15368) を
-    /// 持つ場合でも live にもう 1 件 (ci-complete, 9999) があれば不一致
-    /// として検知する）。
+    /// マニフェストとの一致判定より優先して FAIL にする（manifest/live が
+    /// 共に (ci-complete, 15368) を持つ場合でも live にもう 1 件
+    /// (ci-complete, 9999) があれば不一致として検知する）。
     DuplicateIntegrationIdConflict,
 }
 
@@ -395,9 +359,8 @@ pub struct EntryReport {
 /// （[`parse_manifest`] が拒否する）。**live 側は重複 context を先勝ちで
 /// 握り潰さない**: 複数の rule（別 ruleset・別 App）が同一 context を
 /// 異なる `integration_id` で報告した場合、`compare` はその全エントリを
-/// 保持して不一致を検知する（イシュー #2325 codex-review 指摘。GitHub API
-/// が同一 context を複数の rule で重複して返すことは実際に起こり得るため、
-/// 「想定しない」として先勝ちマージするのは fail-open だった）。
+/// 保持して不一致を検知する（GitHub API が同一 context を複数の rule で
+/// 重複して返すことは実際に起こり得るため、先勝ちマージは fail-open になる）。
 pub fn compare(manifest: &Manifest, live: &[CheckEntry]) -> Vec<EntryReport> {
     use std::collections::HashMap;
 
@@ -634,10 +597,9 @@ mod tests {
 
     #[test]
     fn compare_reports_duplicate_integration_id_conflict_even_if_one_matches_manifest() {
-        // イシュー #2325 codex-review 指摘の再現: manifest/live が共に
-        // (ci-complete, 15368) を持つため先勝ちマージでは PASS になって
-        // しまうが、live 側にもう 1 件 (ci-complete, 9999) が別 rule から
-        // 観測される場合は不一致として検知しなければならない。
+        // manifest/live が共に (ci-complete, 15368) を持つため先勝ちマージでは
+        // PASS になってしまうが、live 側にもう 1 件 (ci-complete, 9999) が別 rule
+        // から観測される場合は不一致として検知しなければならない。
         let manifest = Manifest {
             strict_required_status_checks_policy: false,
             checks: vec![entry("ci-complete", 15368)],

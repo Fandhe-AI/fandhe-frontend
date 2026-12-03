@@ -1,34 +1,23 @@
-//! イシュー #657: workspace 内メンバー間の `path + version` 併記依存について、
-//! 依存先クレートの現行 `version`（`Cargo.toml` の `package.version`）へ
-//! 依存元の `version = "..."` 要求が追随しているかを検知するゲート。
-//!
-//! headless-ui 0.1.0 → 0.2.0 バンプ時、依存元（pre-styled-ui / wasm-full /
-//! xtask）の `version = "0.1.0"` 追随は sed による手動一括変更が必要だった
-//! （`check_version_bump` の是正メッセージによる注意喚起のみで機械検知手段が
-//! なかった、PR #647 out-of-scope 記載）。semver 非互換バンプ（0.1→0.2）では
-//! ビルド失敗として顕在化するが、互換バンプ（0.2.0→0.2.1 等）では検知されず
-//! 公開物の version 要求が古いまま残留し得る。本モジュールはこれを
+//! イシュー #657: workspace 内メンバー間の `path + version` 併記依存について、依存元の `version = "..."` 要求が
+//! 依存先の現行 `version`（`Cargo.toml` の `package.version`）へ追随しているかを検知するゲート。非互換バンプ
+//! （0.1→0.2）はビルド失敗で顕在化するが互換バンプ（0.2.0→0.2.1 等）は検知されず要求が古いまま残留し得るため、
 //! `cargo metadata --no-deps` のみ（ネットワーク照会なし）で機械検知する。
 //!
 //! # 判定ルール
 //!
-//! workspace 全メンバーの依存エッジのうち、`path` を持ち依存先が workspace
-//! メンバーであるものについて:
+//! workspace 全メンバーの依存エッジのうち、`path` を持ち依存先が workspace メンバーのもの:
 //!
 //! - **ルール 1（version 整合）**: `req != "*"`（version 宣言あり）のエッジは
-//!   `req == "^" + 依存先の現行 version` の完全一致のみ PASS。それ以外
-//!   （古い version・`=` ピン・部分指定等）は FAIL（[`FailReason::VersionMismatch`]）。
-//! - **ルール 2（version 欠落）**: `req == "*"`（version 未宣言）かつ依存元が
-//!   publish 対象（`check_version_bump::published_crates_from_cargo_metadata`
-//!   と同じ fail-closed 判定）かつ kind が normal/build のエッジは FAIL
-//!   （[`FailReason::MissingVersion`]、`cargo publish` が version 必須のため）。
-//!   dev は除外（publish 時に自動除去される cargo 仕様）。
+//!   `req == "^" + 依存先の現行 version` の完全一致のみ PASS。それ以外（古い version・`=` ピン・
+//!   部分指定等）は FAIL（[`FailReason::VersionMismatch`]）。
+//! - **ルール 2（version 欠落）**: `req == "*"`（version 未宣言）かつ依存元が publish 対象
+//!   （`check_version_bump::published_crates_from_cargo_metadata` と同じ fail-closed 判定）かつ
+//!   kind が normal/build のエッジは FAIL（[`FailReason::MissingVersion`]、`cargo publish` が
+//!   version 必須のため）。dev は除外（publish 時に自動除去される cargo 仕様）。
 //!
-//! 呼び出し元は `xtask/src/main.rs` の `run_check_dep_versions`
-//! （`.github/workflows/ci.yml` の `dep-version-check` ジョブから実行）。
-//! `--fix`（[`plan_fixes`] / [`apply_fixes`]）はルール 1 の FAIL のみを
-//! 自動修正するローカル用オプトイン手段で、一意に書き換え位置を特定できない
-//! 場合は一切書き換えずエラーにする（fail-closed、部分書き込みをしない）。
+//! 呼び出し元は `xtask/src/main.rs` の `run_check_dep_versions`（CI の `dep-version-check` ジョブ）。`--fix`
+//! （[`plan_fixes`] / [`apply_fixes`]）はルール 1 の FAIL のみを自動修正するローカル用オプトイン手段で、
+//! 書き換え位置を一意に特定できない場合は一切書き換えずエラーにする（fail-closed、部分書き込みをしない）。
 
 use crate::json::{parse, Json};
 use std::collections::HashMap;

@@ -1,47 +1,23 @@
-//! イシュー #638: 公開済みクレート（crates.io）への破壊的変更をバージョン
-//! バンプ強制で検知するゲート。`.github/workflows/ci.yml` の
-//! `version-bump-guard` ジョブ（PR コンテキストのみ）から呼ばれ、
-//! 「公開済みバージョンと Cargo.toml の version が同一のまま、公開対象
-//! クレートの実体（`src/` / `Cargo.toml` / `build.rs`）が変更される PR」を
-//! fail-closed で検知する。
-//!
-//! headless-ui 0.1.0 公開直後、公開 API への破壊的変更（`radio_group::item`
-//! の引数追加、PR #611）がバージョンバンプなしで main へマージされ、
-//! crates.io バージョン依存の examples e2e が型エラーで main を赤にした
-//! 事故（復旧: PR #634 + 0.2.0 再公開）が本ゲートの直接の動機。
-//!
-//! cargo-semver-checks のような外部ツール依存は増やさない（REQ-3・xtask
-//! 外部依存ゼロ方針、coding-rust.md）。あくまで「同一バージョンのまま
-//! ソースが変わった」ことを機械的に検知する軽量チェックであり、
-//! 公開 API の意味論的な後方互換性までは検証しない
-//! （本格的な semver 互換性検査としての cargo-semver-checks 導入は評価済み
-//! ＝現時点では見送り、`docs/ci/cargo-semver-checks-evaluation.md` 参照、
-//! イシュー #656）。
+//! イシュー #638: 公開済みクレート（crates.io）への破壊的変更をバージョンバンプ強制で検知するゲート。
+//! `.github/workflows/ci.yml` の `version-bump-guard` ジョブ（PR コンテキストのみ）から呼ばれ、「公開済み
+//! バージョンと Cargo.toml の version が同一のまま公開対象クレートの実体（`src/` / `Cargo.toml` / `build.rs`）が
+//! 変更される PR」を fail-closed で検知する。cargo-semver-checks のような外部ツール依存は増やさず（REQ-3・xtask
+//! 外部依存ゼロ方針、coding-rust.md）、公開 API の意味論的な後方互換性は検証しない（導入は見送り、
+//! `docs/ci/cargo-semver-checks-evaluation.md` 参照、イシュー #656）。
 //!
 //! # 判定フロー
-//!
-//! 1. [`published_crates_from_cargo_metadata`] で workspace の公開対象
-//!    クレート（`publish` フィールドが未指定または非空配列）を列挙する。
-//! 2. [`changed_files`] で `git diff --name-only <base>...HEAD`
-//!    （merge-base 起点の three-dot diff）から変更ファイル一覧を得る。
-//! 3. [`affected_crates`] で「`crates/<dir>/src/**` ・ `Cargo.toml` ・
-//!    `build.rs`」に変更のある公開対象クレートのみを抽出する
-//!    （`tests/` 等は誤検知抑制のため対象外）。
-//! 4. 変更のあった各クレートについて [`query_index`] で crates.io sparse
-//!    index を照会し、Cargo.toml の version が既公開バージョン集合に
-//!    含まれるか（＝バンプされていない）を [`judge`] で判定する。
-//! 5. PR 本文の `version-bump-exempt: <crate-name>` 宣言（[`parse_exempt_crates`]）
-//!    はクレート名の完全一致でのみ免除を認める（包括免除経路を作らない、
-//!    security.md A05 対応）。
+//! 1. [`published_crates_from_cargo_metadata`]: workspace の公開対象クレート（`publish` が未指定または非空配列）を列挙。
+//! 2. [`changed_files`]: `git diff --name-only <base>...HEAD`（merge-base 起点の three-dot diff）で変更ファイルを得る。
+//! 3. [`affected_crates`]: `crates/<dir>/src/**`・`Cargo.toml`・`build.rs` に変更のある公開対象クレートのみ抽出（`tests/` 等は対象外）。
+//! 4. [`query_index`] で crates.io sparse index を照会し、Cargo.toml の version が既公開集合に含まれるか（＝未バンプ）を
+//!    [`judge`] で判定する。
+//! 5. PR 本文の `version-bump-exempt: <crate-name>`（[`parse_exempt_crates`]）はクレート名の完全一致でのみ免除する
+//!    （包括免除経路を作らない、security.md A05 対応）。
 //!
 //! # fail-closed 契約
-//!
-//! curl 不在・curl 非 0 終了・想定外 HTTP status はすべて
-//! [`CheckVersionBumpError::EnvironmentError`]（"environment error: " プレフィックス
-//! 付き、`docs/design/gate-design.md` §2.3a と同じ区別規約）として返す。
-//! 呼び出し元（`xtask/src/main.rs` の `run_check_version_bump`）はこれを
-//! 通常の FAIL と同様に終了コード 1 として扱うが、CI 側は本文プレフィックスで
-//! 「runner 環境未整備」と「コード起因の FAIL（バンプ漏れ）」を区別できる。
+//! curl 不在・非 0 終了・想定外 HTTP status は [`CheckVersionBumpError::EnvironmentError`]（"environment error: "
+//! プレフィックス付き、`docs/design/gate-design.md` §2.3a と同じ区別規約）。呼び出し元（`run_check_version_bump`）は
+//! 通常の FAIL と同様に終了コード 1 とするが、CI 側はプレフィックスで「runner 環境未整備」と「バンプ漏れ」を区別できる。
 
 use crate::json::{parse, Json};
 use std::collections::HashSet;
@@ -312,7 +288,7 @@ pub fn extract_versions(body: &str) -> Vec<String> {
 }
 
 /// 受け入れる応答本文の上限（バイト）。実 index の最大は `fandhe-frontend-wasm-full` の約 56 KB
-/// （2026-11-27 実測。次点は `fandhe-frontend-pre-styled-ui` の 12 KB）で、その約 300 倍の余裕を持たせた値。
+/// （実測。次点は `fandhe-frontend-pre-styled-ui` の 12 KB）で、その約 300 倍の余裕を持たせた値。
 /// 上限は fail-closed の安全網（Content-Length の無い・終わらない応答でメモリを使い切らない）であり、
 /// 超える応答は環境エラーで停止する。CLI・環境変数では変えられない（弱める経路を作らない）。
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
@@ -349,35 +325,23 @@ fn split_curl_output(out: &[u8]) -> Option<(&[u8], &[u8])> {
 /// crates.io sparse index（`base_url`）を照会し、`crate_name` の既公開
 /// バージョン一覧を取得する。
 ///
-/// curl 不在・curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP
-/// status（HTTP 200・404 以外。206 など 200 以外の 2xx も含む）・応答本文の
-/// 上限超過（[`MAX_BODY_BYTES`]。HTTP status によらず 404 にも適用）・HTTP 200 の本文の
-/// 不正な UTF-8 はすべて
-/// [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す
-/// （`release.yml` の既公開バージョン検証ステップと同じ判定順序: まず
-/// curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と
-/// curl 自体の終了コードを取り違えない）。本文を解析するのは HTTP 200 だけで、
-/// 上限内の 404 は本文の内容・エンコーディングを問わず `NotPublished`。
-///
-/// レスポンス本文と HTTP status を単一の curl 呼び出しで取得するため、
-/// stdout の末尾に `\n%{http_code}` を追記させ、最後の改行より後ろを
-/// status 行として分離する（sparse index の応答は改行区切り JSON のため、
-/// 本文自体が末尾に生の 3 桁の数字だけの行を持つことはない）。
-/// stdout は生バイトのまま、本文の上限に curl が付ける末尾（改行 + 3 桁の status の 4 バイト）と
-/// 超過検出用の 1 バイトを足した量までだけ読み（本文がちょうど上限でも status を取得できる）、
-/// 超えたら curl を kill して
-/// `wait` する（`Command::output()` で全量を読まない）。本文は `from_utf8` で厳密に検証し、
-/// `from_utf8_lossy` による置換はしない（置換で壊れた `vers` が別の値に化けるのを防ぐ）。
-///
-/// エラー文には外部由来の文字列（応答本文・curl の stderr）を展開しない。URL は
-/// `base_url` とクレート名から組み立てた値、status は 3 桁の ASCII 数字と検証済みの値なので
-/// 展開してよい。curl の stderr は `/dev/null` へ捨てる（制御文字・巨大文字列の混入と、
-/// 読まないパイプでの詰まりを避ける。原因の切り分けは終了状態で足りる）。
-///
-/// `--connect-timeout`/`--max-time` を指定し、`index.crates.io` への接続・
-/// 応答がハングした場合でも self-hosted runner を無期限に占有しない
-/// （イシュー #638 PR #647 レビュー指摘。ジョブ側の `timeout-minutes` と
-/// 二重の安全網を構成する）。
+/// - 次はすべて [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す: curl 不在・
+///   curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP status（200・404 以外。206 など 200 以外の
+///   2xx も含む）・応答本文の上限超過（[`MAX_BODY_BYTES`]。status によらず 404 にも適用）・HTTP 200 の
+///   本文の不正な UTF-8。判定順序は `release.yml` の既公開バージョン検証ステップと同じ（まず curl 存在
+///   チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と curl の終了コードを取り違えない）。
+///   本文を解析するのは HTTP 200 だけで、上限内の 404 は本文の内容・エンコーディングを問わず `NotPublished`。
+/// - 本文と status は単一の curl 呼び出しで取得し、stdout 末尾に `\n%{http_code}` を追記させて最後の改行より
+///   後ろを status 行として分離する（sparse index の応答は改行区切り JSON で、本文が末尾に生の 3 桁数字だけの
+///   行を持つことはない）。stdout は生バイトのまま、本文上限に末尾（改行 + 3 桁 status の 4 バイト）と超過検出用の
+///   1 バイトを足した量までだけ読み（本文がちょうど上限でも status を取得できる）、超えたら curl を kill して
+///   `wait` する（`Command::output()` で全量を読まない）。本文は `from_utf8` で厳密に検証し、`from_utf8_lossy` の
+///   置換はしない（置換で壊れた `vers` が別の値に化けるのを防ぐ）。
+/// - エラー文には外部由来の文字列（応答本文・curl の stderr）を展開しない。URL は `base_url` とクレート名から
+///   組み立てた値、status は検証済みの 3 桁 ASCII 数字なので展開してよい。curl の stderr は `/dev/null` へ捨てる
+///   （制御文字・巨大文字列の混入と、読まないパイプでの詰まりを避ける）。
+/// - `--connect-timeout`/`--max-time` を指定し、`index.crates.io` への接続・応答がハングしても self-hosted
+///   runner を無期限に占有しない（ジョブ側の `timeout-minutes` と二重の安全網）。
 pub fn query_index(base_url: &str, crate_name: &str) -> Result<IndexLookup, CheckVersionBumpError> {
     if !curl_available() {
         return Err(CheckVersionBumpError::EnvironmentError(
@@ -454,9 +418,8 @@ pub fn query_index(base_url: &str, crate_name: &str) -> Result<IndexLookup, Chec
             // バージョン行を含むはずである。0 件（空 body・全行パース不能等）は
             // 「レジストリ側の異常応答」を示す信号であり、これを `Published([])`
             // （→ `judge` で Pass 扱い）として通してしまうと、実際にはバンプ漏れの
-            // ある PR が index 応答の欠損に紛れて fail-open してしまう
-            // （イシュー #638 PR #647 レビュー指摘）。fail-closed の原則に従い
-            // environment error として扱い、判定を打ち切る。
+            // ある PR が index 応答の欠損に紛れて fail-open してしまう。fail-closed の
+            // 原則に従い environment error として扱い、判定を打ち切る。
             if versions.is_empty() {
                 return Err(env_err(format!(
                     "empty or unparseable sparse index response for `{crate_name}` despite HTTP 200 ({url}); cannot determine published versions"

@@ -1,36 +1,23 @@
 //! 「全再描画 vs 束縛点差分更新」のネイティブ計測ハーネス（イシュー #592）。
 //!
-//! PR #557（headless-ui の Disclosure/SingleSelect 状態機械）は
-//! 「`DirtyTracked` 実装（wasm 束縛点差分更新用）は Phase 2 の具象コンポーネント
-//! 束縛点設計と同時に判断」として out-of-scope とした。本モジュールはこの
-//! 判断のための定量データを採取する。`fandhe_frontend_interactive::DirtyTracked`
-//! 自体は既に実装済み（イシュー #341）で `fandhe_frontend_wasm_full::Runtime<C>`
-//! が消費している。本モジュールが計測するのは「headless-ui 状態機械へ同トレイト
-//! を実装する追加コストが、全再描画（`view()` + `core::render()` の HTML
-//! 再生成）比で不利にならないか」という採否判断の根拠。
+//! `fandhe_frontend_interactive::DirtyTracked`（実装済み、`fandhe_frontend_wasm_full::Runtime<C>` が消費）を
+//! headless-ui 状態機械へ実装する追加コストが全再描画（`view()` + `core::render()` の HTML 再生成）比で
+//! 不利にならないかの判断根拠を採取する（実装は Phase 2 の具象コンポーネント束縛点設計と同時に判断）。
 //!
 //! # 計測対象・限界
 //!
-//! 計測はすべてネイティブ実行（DOM 操作を伴わない）。実際の DOM 反映コスト
-//! （`set_attribute`/`textContent` 書き換え等）は既存 `docs/ci/perf-browser-harness.md`
-//! （wasm-full 実ブラウザ計測）が別途裏付けており、本モジュールは「再描画
-//! ペイロード生成コスト（`view()` + `render()`）vs dirty 列挙・値解決コスト
-//! （`dirty_fields()` 呼び出しのみ）」という Rust 側の相対比較に限定する。
-//! 数値は実行環境（CPU・負荷）に依存するため、しきい値判定は行わない
-//! report-only ハーネスであり、CI ゲート化はしない（`bench-binding-update`
-//! サブコマンドの終了コードは常に成功。`xtask/tests/cli_bench_binding_update.rs`
-//! が出力形式のみを検証する）。
+//! ネイティブ実行のみ（DOM 操作なし）。DOM 反映コストは `docs/ci/perf-browser-harness.md` が別途裏付けており、
+//! 本モジュールは「再描画ペイロード生成（`view()` + `render()`）vs dirty 列挙・値解決（`dirty_fields()` のみ）」の
+//! Rust 側相対比較に限定する。数値は実行環境に依存するためしきい値判定は行わない report-only ハーネスで、
+//! CI ゲート化しない（`bench-binding-update` の終了コードは常に成功。
+//! `xtask/tests/cli_bench_binding_update.rs` が出力形式のみを検証する）。
 //!
 //! # シナリオ
 //!
-//! - `appstate-increment`: [`fandhe_frontend_interactive::AppState`] の
-//!   `Action::Increment` dispatch。全再描画経路は `view()` の `Node` 生成 +
-//!   `fandhe_frontend_core::render()` による HTML 文字列化、差分経路は
-//!   `dirty_fields()` の読み出しのみ。
-//! - `disclosure-toggle`: [`fandhe_frontend_headless_ui::Disclosure`] の
-//!   `"toggle"` dispatch。同様の比較。
-//! - `single-select-select`: [`fandhe_frontend_headless_ui::SingleSelect`] の
-//!   `"select"` dispatch。同様の比較。
+//! - `appstate-increment`: [`fandhe_frontend_interactive::AppState`] の `Action::Increment` dispatch。
+//!   全再描画は `view()` + `render()` の HTML 文字列化、差分は `dirty_fields()` の読み出しのみ。
+//! - `disclosure-toggle`: [`fandhe_frontend_headless_ui::Disclosure`] の `"toggle"` dispatch。同様の比較。
+//! - `single-select-select`: [`fandhe_frontend_headless_ui::SingleSelect`] の `"select"` dispatch。同様の比較。
 
 use std::fmt;
 use std::hint::black_box;
@@ -109,13 +96,10 @@ impl fmt::Display for ScenarioReport {
 pub fn bench_appstate_increment() -> ScenarioReport {
     let full_rerender_ns = measure(|| {
         let mut state = AppState::new();
-        // dispatch() の引数を black_box に通し、コンパイラに「常に同一の
-        // "increment"/"" が渡される」ことを静的証明させない（イシュー #592
-        // PR #623 レビュー指摘: 引数リテラルが不変な入力である場合、
-        // `black_box(戻り値)` だけでは呼び出し全体がループ不変（loop-invariant）
-        // と判断され、リリースビルドで実質 1 回だけ計算してループ外へ
-        // 巻き上げられ得る。引数側も black_box で不透明化することで
-        // 巻き上げ・定数畳み込みの両方を防ぐ）。
+        // dispatch() の引数を black_box に通し、コンパイラに「常に同一の "increment"/"" が
+        // 渡される」ことを静的証明させない。引数が不変だと `black_box(戻り値)` だけでは
+        // 呼び出し全体がループ不変と判断され、リリースビルドで実質 1 回だけ計算して
+        // ループ外へ巻き上げられ得る。引数側も不透明化して巻き上げ・定数畳み込みを防ぐ。
         dispatch(&mut state, black_box("increment"), black_box(""));
         // 全再描画経路: view() の Node 生成 + render() による HTML 文字列化。
         // 戻り値を measure() 経由で black_box に通し、リリースビルドでの
@@ -125,8 +109,7 @@ pub fn bench_appstate_increment() -> ScenarioReport {
 
     let dirty_update_ns = measure(|| {
         let mut state = AppState::new();
-        // 理由は full_rerender_ns 側のコメント参照（イシュー #592 PR #623
-        // レビュー指摘）。
+        // 理由は full_rerender_ns 側のコメント参照。
         dispatch(&mut state, black_box("increment"), black_box(""));
         // 差分更新経路: dirty_fields() の読み出しのみ（DOM 反映自体は
         // wasm-full 側の BindingTable::apply_dirty の責務であり、本モジュールの
@@ -149,9 +132,7 @@ pub fn bench_appstate_increment() -> ScenarioReport {
 pub fn bench_disclosure_toggle() -> ScenarioReport {
     let full_rerender_ns = measure(|| {
         let mut state = Disclosure::default();
-        // 引数側も black_box で不透明化する理由は
-        // bench_appstate_increment 冒頭コメント参照（イシュー #592 PR #623
-        // レビュー指摘）。
+        // 引数側も black_box で不透明化する理由は bench_appstate_increment 冒頭コメント参照。
         dispatch(&mut state, black_box("toggle"), black_box(""));
         render(&state.view())
     });
@@ -177,9 +158,7 @@ pub fn bench_disclosure_toggle() -> ScenarioReport {
 pub fn bench_single_select_select() -> ScenarioReport {
     let full_rerender_ns = measure(|| {
         let mut state = SingleSelect::default();
-        // 引数側も black_box で不透明化する理由は
-        // bench_appstate_increment 冒頭コメント参照（イシュー #592 PR #623
-        // レビュー指摘）。
+        // 引数側も black_box で不透明化する理由は bench_appstate_increment 冒頭コメント参照。
         dispatch(&mut state, black_box("select"), black_box("panel-1"));
         render(&state.view())
     });
@@ -214,26 +193,17 @@ pub fn run_all_scenarios() -> Vec<ScenarioReport> {
 /// `f` を [`WARMUP_ITERATIONS`] 回実行した後、[`ITERATIONS`] 回計測し
 /// 1 回あたりの平均所要時間（ナノ秒、`f64`）を返す（内部ヘルパ）。
 ///
-/// 平均は合計経過時間（`Duration::as_nanos()` を `f64` へ変換）を
-/// `ITERATIONS` の `f64` で割って求める。`Duration` 型のまま整数除算すると
-/// サブ ns の平均が `0ns` へ切り捨てられ、[`ScenarioReport::speedup_ratio`] が
-/// 実際には精度不足なだけの計測を「無限大の高速化」と誤判定する
-/// （イシュー #592 PR #623 レビュー指摘）。`f` の戻り値は
-/// [`std::hint::black_box`] へ通してから破棄し、リリースビルドで dirty パス
-/// 自体がコンパイラに最適化除去されることを避ける。
+/// 平均は合計経過時間（`Duration::as_nanos()` を `f64` へ変換）を `ITERATIONS` の `f64` で
+/// 割る。`Duration` のまま整数除算するとサブ ns の平均が `0ns` へ切り捨てられ、
+/// [`ScenarioReport::speedup_ratio`] が精度不足なだけの計測を「無限大の高速化」と誤判定する。
+/// `f` の戻り値は [`std::hint::black_box`] へ通してから破棄し、リリースビルドで dirty パス
+/// 自体が最適化除去されることを避ける。
 ///
-/// 戻り値側の `black_box` だけでは不十分な場合がある（イシュー #592 PR #623
-/// 2 件目のレビュー指摘）: 呼び出し元クロージャが `AppState::new()` →
-/// `dispatch(&mut state, "increment", "")` → `dirty_fields()` のように
-/// 毎回まったく同一のリテラル引数から同一の決定的な値を計算する場合、
-/// 最適化器はループ全体が「同じ値を 10,000 回計算している」ことを証明でき、
-/// ループ不変コード移動（LICM）で計算自体をループ外へ巻き上げ、実質 1 回
-/// だけ実行して結果を使い回してしまい得る（実測で `disclosure-toggle` の
-/// `dirty_ns` が `0.20ns` という非現実的な値になった一因）。この巻き上げは
-/// `measure()` 側の戻り値 `black_box` では防げないため、各シナリオの
-/// `dispatch()` 呼び出し引数（アクション名・ペイロード）側も呼び出し元で
-/// `black_box` に通し、最適化器から見て入力が不透明（巻き上げ・定数畳み込み
-/// 不能）になるようにしている（`bench_appstate_increment` 等参照）。
+/// 戻り値の `black_box` だけでは足りない。呼び出し元クロージャが毎回同一のリテラル引数から
+/// 同一の決定的な値を計算すると、最適化器はループ不変コード移動（LICM）で計算をループ外へ
+/// 巻き上げ、実質 1 回だけ実行し得る（`disclosure-toggle` の `dirty_ns` が `0.20ns` という
+/// 非現実的な値になった一因）。各シナリオの `dispatch()` 引数（アクション名・ペイロード）も
+/// 呼び出し元で `black_box` に通し、入力を不透明にしている（`bench_appstate_increment` 等参照）。
 fn measure<T>(mut f: impl FnMut() -> T) -> f64 {
     for _ in 0..WARMUP_ITERATIONS {
         black_box(f());
@@ -281,10 +251,9 @@ mod tests {
 
     #[test]
     fn scenario_report_display_does_not_truncate_sub_nanosecond_average() {
-        // 整数 Duration 除算では 0ns に切り捨てられていたサブ ns 平均
-        // （例: 10000 反復で合計 5000ns → 1 回あたり 0.5ns）が `f64` 保持後は
-        // 保持され、`speedup_ratio` が誤って `INFINITY` を返さないことを固定する
-        // （イシュー #592 PR #623 レビュー指摘の回帰防止）。
+        // 整数 Duration 除算では 0ns に切り捨てられるサブ ns 平均
+        // （例: 10000 反復で合計 5000ns → 1 回あたり 0.5ns）が `f64` 保持で
+        // 保たれ、`speedup_ratio` が誤って `INFINITY` を返さないことを固定する。
         let report = ScenarioReport {
             scenario: "example",
             full_rerender_ns: 1000.0,
