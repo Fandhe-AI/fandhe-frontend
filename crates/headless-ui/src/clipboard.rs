@@ -1,128 +1,23 @@
-//! Clipboard（値コピー・コピー済み表示）headless コンポーネント
-//! （イシュー #773、親トラッキング #520）。
+//! Clipboard（値コピー・コピー済み表示）headless コンポーネント。
 //!
-//! ark-ui の Clipboard
-//!（`.claude/skills/ark-ui/references/components/display/clipboard.md`）/
-//! chakra-ui の Clipboard を参考に、Root / Label / Control / Input / Trigger /
-//! Indicator / ValueText の 7 anatomy パーツと、コピー済みかどうかの
-//! 2 値状態機械 [`Clipboard`] を提供する。
-//!
-//! # `data-copied` 存在属性（[`crate::state`] を使わない理由）
-//!
-//! Clipboard の状態は「コピー済みかどうか」の 2 値だが、
-//! [`crate::state::Disclosure`]（`"open"`/`"closed"`）にも
-//! [`crate::state::Checkable`]（`"checked"`/`"unchecked"`）にも意味的に
-//! 写像しない（コピー済み表示は値語彙ではなく存在属性 `data-copied` で
-//! 表現するのが ark-ui/chakra-ui の慣習）。[`crate::avatar::Avatar`]/
-//! [`crate::switch::Switch`] と同様、本モジュールは
-//! [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が確立した
-//! dispatch 契約（未知アクション no-op）・fail-closed hydration という
-//! **統合様式**にのみ準拠する。
-//!
-//! # `value`（コピー対象値）は状態機械に持たせない
-//!
-//! [`avatar::image`](crate::avatar::image) の `src`/`alt` と同様、コピー
-//! 対象の `value` は呼び出し側が各パーツ関数へ都度渡す描画パラメータであり、
-//! [`Clipboard`] 状態機械のフィールドには含めない（実際にクリップボードへ
-//! 書き込む値は [`root`] が出力する `data-value` 属性からクライアント側
-//! （`fandhe-frontend-wasm-full`）が読み取る契約、モジュール冒頭
-//! 「呼び出し文脈」節参照）。状態機械が保持するのはコピー成功/リセットの
-//! 2 値のみである。
-//!
-//! # コピー完了後の自動リセット（タイムアウト）は本モジュールの責務外
-//!
-//! ark-ui の Clipboard は `timeout`（既定 3000ms）経過後に自動で
-//! copied 表示を解除する。時間経過という副作用は SSR/hydration の純粋な
-//! 状態機械が持つべき責務ではないため、本モジュールは
-//! `"clipboard:copy"`/`"clipboard:reset"` の 2 アクションのみを提供し、
-//! タイマー予約・解除は `fandhe-frontend-wasm-full` の
-//! `headless_clipboard`（イシュー #773、PR #816 で実装済み。既定 3000ms の
-//! `schedule_reset` がタイマーを予約・解除する）が担う
-//! クライアント配線層の責務とする（[`crate::tooltip::Tooltip`] の
-//! 開閉遅延と同型の責務分離）。
-//!
-//! # アクション名を `"clipboard:"` 名前空間で修飾する理由（イシュー #773
-//! PR #816 Bugbot 指摘）
-//!
-//! `fandhe-frontend-wasm-full` の `Runtime<C>` は、マウントされたページの
-//! ルート状態機械 `C` の型に関わらず Avatar/Clipboard 双方のイベント配線を
-//! 無条件に行う（`crate::lib::Runtime::mount`/`Runtime::hydrate` 参照）。
-//! そのため `C` が `Clipboard` 自身ではなく、たとえば独自の `AppState`
-//! （カウンタの `"reset"` アクションを持つ想定）や [`crate::avatar::Avatar`]
-//! （`"reset"` で `Loading` へ戻る）であっても、同一ページに Clipboard の
-//! trigger が存在すればタイムアウト経過後の自動リセットが裸の `"reset"`
-//! を `C::decode_action` へ dispatch してしまい、無関係な `C` の `"reset"`
-//! アクションと衝突する（コピー操作が後からカウンタをゼロにしたり Avatar を
-//! 強制的に loading 状態へ戻す）。`"clipboard:"` 接頭辞は他コンポーネントの
-//! 裸のアクション名（`"copy"`/`"reset"`）と構造的に衝突しない一意な名前空間
-//! を確保する。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`label`]/[`control`]/[`input`]/
-//! [`trigger`]/[`indicator`]/[`value_text`]、純粋関数で完結）を直接呼んで
-//! 組み立てる。CSR/hydration は [`Clipboard`] を経由し、dispatch
-//! （`"clipboard:copy"`/`"clipboard:reset"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`が
-//! 本モジュールを呼んでスタイル済み Clipboard を組み立てる想定である。
-//!
-//! # ARIA について（イシュー #1631 で是正）
-//!
-//! Clipboard は WAI-ARIA の専用パターンを持たない表示系コンポーネントだが、
-//! 参照実装（ark-ui / Zag.js `clipboard.connect.ts`）は関連付け・
-//! アクセシブルネームを補う最小限の属性を付与しており、fandhe も同様に
-//! 追随する: [`label`] は `for`（`input_id` 引数、`input` の `id` を指す）
-//! で明示的に紐付け、[`trigger`] は既定 `aria-label`
-//! （[`TRIGGER_ARIA_LABEL_IDLE`]/[`TRIGGER_ARIA_LABEL_COPIED`]、`copied` に
-//! 応じて反転する。クライアント側の反転配線は
-//! `fandhe-frontend-wasm-full::headless_clipboard` の責務）を持つ。
-//! いずれも呼び出し側 `attrs` が同名属性を指定していれば既定値を出力しない
-//! （[`crate::number_input`] の `has_caller_attr` と同型の dedup、
-//! fail-closed）。[`input`] はコピー元テキストの表示専用（`readonly` +
-//! `data-readonly`）であり、フォーム送信を目的としない。ark-ui にある
-//! `input` フォーカス時の全選択・ネイティブコピー（Ctrl+C/Cmd+C）検知は
-//! 本イシューのスコープ外（モジュール末尾「スコープ外」節参照）。
+//! ark-ui / chakra-ui の Clipboard に倣い、Root / Label / Control / Input / Trigger / Indicator /
+//! ValueText の 7 パーツと、コピー済みかどうかの 2 値状態機械 [`Clipboard`] を提供する。
+//! - 状態は [`crate::state`] の語彙に写像せず存在属性 `data-copied` で表し、`Component`/`Hydrate` を
+//!   直接実装する（未知アクション no-op・fail-closed hydration）。
+//! - コピー対象の `value` は状態機械に持たせず、呼び出し側が各パーツ関数へ渡す。[`root`] が出力する
+//!   `data-value` を wasm-full が読む。コピー後の自動リセット（既定 3000ms）は wasm-full の
+//!   `headless_clipboard` の責務で、本モジュールのアクションは `"clipboard:copy"`/`"clipboard:reset"` のみ。
+//! - `"clipboard:"` で修飾するのは、`Runtime<C>` が `C` の型に関わらず Clipboard のイベント配線を行うため、
+//!   裸の `"reset"` が Avatar・独自 AppState のアクションと衝突するのを避けるため。
+//! - ARIA: [`label`] は `for`（`input_id`）で [`input`] と紐付け、[`trigger`] は `copied` で反転する既定
+//!   `aria-label`（[`TRIGGER_ARIA_LABEL_IDLE`]/[`TRIGGER_ARIA_LABEL_COPIED`]）を持つ。呼び出し側 `attrs` が
+//!   同名属性を指定すれば既定値は出さない。[`input`] は表示専用（`readonly`）。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`type`/`readonly`）はすべて `&'static str` リテラル
-//!   または固定スロットであり、動的値が属性名スロットへ混入する経路は
-//!   ない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::data_attrs`] の既存不変条件をそのまま
-//!   継承する）。[`trigger`] の既定 `aria-label` 値
-//!   （[`TRIGGER_ARIA_LABEL_IDLE`]/[`TRIGGER_ARIA_LABEL_COPIED`]）も
-//!   `&'static str` リテラル固定であり、動的値は混入しない。
-//! - 動的値（`value`/呼び出し側 `attrs`/`children` テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - hydration 属性（`data-hydrate-copied`）はクライアント側で改ざんされ
-//!   うる入力として扱う。[`Clipboard`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は panic せず
-//!   `HydrateError` を返す。
-//! - コピー対象値そのもの（`value`）を本モジュールがログ・エラーメッセージへ
-//!   出力する経路は存在しない（本モジュールは純粋な描画/状態機械であり
-//!   I/O を一切行わない）。クライアント側の実 `navigator.clipboard`
-//!   配線（`fandhe-frontend-wasm-full` の `headless_clipboard`、
-//!   イシュー #773 / PR #816 で実装済み）でも同じ不変条件を維持する契約
-//!   （モジュール冒頭「コピー完了後の自動リセット」節参照）。
-//!
-//! # スコープ外
-//!
-//! - `navigator.clipboard.writeText` の実配線・タイムアウトによる自動
-//!   リセットは `fandhe-frontend-wasm-full` の `headless_clipboard`
-//!   （イシュー #773 / PR #816）で実装済み。`onStatusChange` コールバック
-//!   相当（呼び出し側フックの提供）は未実装のまま据え置く。
-//! - `asChild`・`ids` オプション（ark-ui 固有機能）は非採用。
-//! - [`input`] へのフォーカス時の全選択（`select()`）、および
-//!   ネイティブコピー（Ctrl+C/Cmd+C）検知による `"clipboard:copy"` 発火
-//!   （ark-ui/Zag.js の `onFocus`/`onCopy` 相当）はイシュー #1631 でも
-//!   未対応のまま据え置く（wasm-full 配線が必要でスコープが大きいため）。
-//!   ブラウザ既定のネイティブコピー自体（選択してのコピー）は input が
-//!   通常の `<input readonly>` である以上引き続き可能だが、copied
-//!   フィードバック（`data-copied`/`aria-label` 反転）は [`trigger`]
-//!   経由の操作のみで発生する。
-//! - `translations.triggerLabel` 相当の i18n 差し替え API は非採用
-//!   （呼び出し側 `attrs` に独自 `aria-label` を渡すことで代替可能）。
+//! 属性名は `&'static str` 固定で動的値は混入せず、動的値（`value`/`attrs`/`children`）は既定エスケープを
+//! 必ず経由する（`raw_html()` 不使用）。hydration 属性（`data-hydrate-copied`）は改ざんされうる入力として
+//! panic せず `HydrateError` を返す。`value` をログ・エラーへ出力する経路はない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::data_attrs::{data_copied, data_readonly, data_state};
@@ -682,9 +577,7 @@ mod tests {
     }
 
     /// 裸の `"copy"`/`"reset"` は Avatar/独自 AppState の既存アクション名と
-    /// 衝突しうるため受理しない回帰テスト（イシュー #773 PR #816 Bugbot
-    /// 指摘、モジュール冒頭「アクション名を "clipboard:" 名前空間で修飾する
-    /// 理由」節参照）。
+    /// 衝突しうるため受理しない回帰テスト（`"clipboard:"` 修飾の理由はモジュール doc 参照）。
     #[test]
     fn decode_action_rejects_unnamespaced_copy_and_reset() {
         assert!(<Clipboard as Component>::decode_action("copy", "").is_none());

@@ -1,184 +1,20 @@
-//! Combobox（入力によるフィルタリング・候補選択）headless コンポーネント
-//! （イシュー #749、親トラッキング #520）。
+//! Combobox（入力によるフィルタリング・候補選択）headless コンポーネント（ark-ui の Combobox に倣う 14 パーツ）。
 //!
-//! ark-ui の Combobox
-//!（`.claude/skills/ark-ui/references/components/collections/combobox.md`）を
-//! 参考に、Root / Label / Control / Input / Trigger / ClearTrigger /
-//! Positioner / Content / ItemGroup / ItemGroupLabel / Item / ItemText /
-//! ItemIndicator / LiveRegion の 14 anatomy パーツと、
-//! [`crate::state::Disclosure`]（listbox の開閉）+
-//! [`crate::state::SingleSelect`]（選択値）+ [`crate::state::TextInput`]
-//! （入力値）を合成した状態機械 [`Combobox`] を提供する。
-//!
-//! 候補コレクションの表現は [`crate::select`]（イシュー #541）の決定的な
-//! `(value, label)` タプル列に揃える。[`filter_options`] は候補列と現在の
-//! 入力値からフィルタ済み候補列を導出する純粋関数であり、外部依存（正規表現
-//! クレート等）を一切追加しない（std の `str::to_lowercase` のみ）。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`label`]/[`control`]/[`input`]/
-//! [`trigger`]/[`clear_trigger`]/[`positioner`]/[`content`]/[`item_group`]/
-//! [`item_group_label`]/[`item`]/[`item_text`]/[`item_indicator`]/
-//! [`live_region`]、いずれも純粋関数で完結）を直接呼んで組み立てる。
-//! CSR/hydration は [`Combobox`]
-//! （[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"open"`/`"close"`/`"toggle"`/`"select"`/`"deselect"`/`"input"`/
-//! `"clear"`）で listbox 開閉・選択値・入力値の状態遷移をする。
-//! `fandhe-frontend-pre-styled-ui`（イシュー #749）が本モジュールを呼んで
-//! スタイル済み Combobox を組み立てる想定である。
+//! [`crate::state::Disclosure`] + [`crate::state::SingleSelect`] + [`crate::state::TextInput`] を合成した [`Combobox`]
+//! （dispatch は `"open"`/`"close"`/`"toggle"`/`"select"`/`"deselect"`/`"input"`/`"clear"`）。
+//! `aria-activedescendant` は ARIA 1.2 に従い [`input`] 側へ配線する（[`crate::select`] は `content` 側）。
+//! [`live_region`] は `role="status"` + `aria-live="polite"` + `aria-atomic="true"` 固定で、[`root`] の直接の子・[`control`] の
+//! 兄弟に置く（[`content`] 配下は listbox の許容子ロールに反する）。[`input`] の `aria-describedby` では関連付けない。
+//! [`ComboboxProps`] の状態は root/label/control/[`input`]/[`trigger`]/[`clear_trigger`] へ一律付与し、`data-required` は [`label`] のみ。
 //!
 //! # セキュリティ不変条件
+//! 属性名は `&'static str` 固定、動的値は既定エスケープを経由する（`raw_html()` 不使用）。hydration 属性は改ざん入力として
+//! 各状態機械へ全委譲し panic せず `HydrateError`。dispatch payload は HTML として解釈せず値のまま保持する。
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`hidden`/`disabled`/`id`/
-//!   `value`/`name`/`for`/`tabindex`/`autocomplete`）はすべて `&'static str`
-//!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない
-//!   （[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の既存
-//!   不変条件をそのまま継承する）。
-//! - 動的値（入力値/選択値/候補ラベル・値/`id`/`controls`/`labelledby`/
-//!   `activedescendant`/`for`/`name`/呼び出し側 `attrs`/`children`）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
-//!   に一元化し、`select`（[`crate::select`]）と同じく選択有無の表現にも
-//!   再利用する（`item`/`item_indicator` の `data-state`。
-//!   [`crate::state::SingleSelect::item_data_state`] と同じ契約）。
-//! - hydration 属性（`data-hydrate-state`/`data-hydrate-selected`/
-//!   `data-hydrate-input`）はクライアント側で改ざんされうる入力として扱う。
-//!   [`Combobox`] の [`fandhe_frontend_interactive::Hydrate`] 実装は
-//!   [`crate::state::Disclosure`]/[`crate::state::SingleSelect`]/
-//!   [`crate::state::TextInput`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
-//! - dispatch payload（入力値・選択値）は改ざんされうるクライアント入力と
-//!   して扱い、HTML として解釈せず値として保持する（[`crate::state`] の
-//!   既存契約を継承）。
-//! - [`filter_options`] は候補列・クエリを比較するのみの純粋関数であり、
-//!   HTML を組み立てない（フィルタ結果の描画は呼び出し側が [`item`] 等へ
-//!   渡す際に既定エスケープを経由する）。
-//!
-//! # `aria-activedescendant` の配線先（[`crate::select`] との差異、ARIA 1.2）
-//!
-//! [`crate::select`] は `content`（`role="listbox"`）側に
-//! `aria-activedescendant` を配線する（`trigger` の combobox 化は #541 の
-//! out-of-scope）。本モジュールは ARIA 1.2 combobox パターンに準拠し、
-//! **`input`**（`role="combobox"` を持ちフォーカスを保持する要素）側に
-//! `aria-activedescendant` を配線する。`aria-activedescendant` は
-//! フォーカスを保持する要素に付与し、フォーカスが実際に移動したかのように
-//! 支援技術へ伝える属性であるため、フォーカスを持つ `input` が正しい配線先
-//! である（`content` はフォーカスを一切受けない）。
-//!
-//! # LiveRegion パーツと配置制約（イシュー #1069）
-//!
-//! [`live_region`] は候補件数の変化という視覚的にしか伝わらない動的更新を
-//! 支援技術へ通知するための live region（`role="status"` +
-//! `aria-live="polite"` + `aria-atomic="true"` 固定、`crate::toast::root`
-//! と同じ 3 点セット。`role="status"` は暗黙に `aria-live="polite"`/
-//! `aria-atomic="true"` を含むが、明示性（機械検証可能性）を優先して
-//! 冗長に出力する既存方針を踏襲する）。緊急度は常に `polite` 固定とし
-//! 引数を取らない（`assertive` は入力中の読み上げへ割り込むため、入力し
-//! ながら候補が変化する combobox では有害。`crate::carousel::item_group`
-//! の「常に polite 固定」と同じ安全側の判断。将来 assertive が必要になる
-//! 場合は引数追加という後方互換な API 拡張で対応できる）。
-//!
-//! **配置制約（正しさの問題であり見た目の好みではない）**: [`live_region`]
-//! は [`root`] の直接の子で [`control`] の兄弟として置く。[`content`]
-//! （`role="listbox"`）配下へ置くと listbox が許容する子ロール
-//! （`option`/`group`）に反し ARIA として不正になる。
-//!
-//! [`crate::visually_hidden::root`] への委譲はしない（`data-scope=
-//! "visually-hidden"` という別 scope の部分木が混入すると docs-site の
-//! Anatomy 網羅契約に反するため）。視覚的に隠す CSS は呼び出し側または
-//! `fandhe-frontend-pre-styled-ui` の責務とする。通知文言は [`live_region`]
-//! の `children` として呼び出し側が渡す（「3 件の候補」等の文言生成・
-//! 数値整形は `docs/policy/intentional-non-adoption.md` §3.23/§3.25 に
-//! 従い層の外へ置くため、整形ヘルパは提供しない）。[`input`] の
-//! `aria-describedby` で [`live_region`] を関連付けることもしない
-//! （live region は DOM に存在するだけで読み上げられるため、
-//! `aria-describedby` を張ると入力欄フォーカス時にも読まれ二重通知になる）。
-//!
-//! # out-of-scope（本イシュー #749 のスコープ外）
-//!
-//! - **wasm-full 配線**: `PositionedKind::Combobox`（`crates/wasm-full/src/position.rs`）、
-//!   input イベント→`"input"` dispatch→フィルタ結果の DOM 反映は
-//!   後続イシューのスコープのまま。キーボードナビゲーション
-//!   （ArrowDown/Up・Home/End・Enter・Escape）は `fandhe-frontend-wasm-full`
-//!   の `keynav::combobox_key_action`（イシュー #1071）で実装済み。本イシュー
-//!   は SSR 出力と状態機械のみを提供する。
-//! - **[`live_region`] のテキスト更新（イシュー #1069 の out-of-scope）**:
-//!   候補件数の再計算・DOM への書き込みは `fandhe-frontend-wasm-full` の
-//!   後続責務のまま（#1071 はキーボード配線のみを実装し、live region の
-//!   テキスト更新は未対応）。本モジュールは SSR 静的マークアップ（`role`/
-//!   `aria-live`/`aria-atomic` の固定出力）と初期文言の描画のみを提供する。
-//! - **選択時の入力値自動書き換え（label 反映）**: ark-ui の
-//!   `selectionBehavior: "replace"` に相当する「選択した候補のラベルを
-//!   input へ反映する」処理は行わない。[`ComboboxAction::Select`] は
-//!   value のみを知り label を知らないため、label→input 表示同期は呼び
-//!   出し側／wasm 配線層（後続イシュー）の責務とする。
-//! - **multiple 選択・creatable・async 候補・仮想化**: ark-ui の拡張機能だが
-//!   本モジュールでは採用しない（[`crate::select`] が multiple 選択を採用
-//!   しないのと同じ判断、[`crate::state::SingleSelect`] の既存スコープを
-//!   継承）。
-//! - **highlight 移動・typeahead・キーボードナビゲーション自体**:
-//!   [`item`] の `highlighted` 引数は `data-highlighted` の SSR 静的表現の
-//!   みを提供する（[`crate::select::item`] と同じ契約）。
-//!
-//! 位置決めロジック（Floating UI 相当の placement / `sameWidth` / CSS 変数
-//! 出力）は [`crate::positioning`] を利用する想定（[`crate::select`] と同じ
-//! 契約、Combobox は arrow を持たない）。呼び出し側が [`positioner`] の
-//! `attrs` 経由で算出済み `style`/`data-side`/`data-align` を渡す。
-//!
-//! # 参照突合（イシュー #1605）
-//!
-//! ark-ui Combobox
-//!（`.claude/skills/ark-ui/references/components/collections/combobox.md`）
-//! および chakra-ui Combobox
-//!（`.claude/skills/chakra-ui/references/components/collections/combobox.md`）
-//! と突合した結果、以下を是正した:
-//!
-//! - **[`ComboboxProps`]（`disabled`/`readonly`/`invalid`/`required`）**を
-//!   新設し、`data-disabled`/`data-readonly`/`data-invalid` を
-//!   root/label/control/[`input`]/[`trigger`]/[`clear_trigger`] へ一律付与、
-//!   `data-required` は [`label`] にのみ付与する（ark の superset を採る
-//!   [`crate::color_picker::ColorPickerProps`]/
-//!   [`crate::angle_slider::AngleSliderProps`] と同型のパターン）。
-//!   [`input`] には対応するネイティブ `disabled`/`readonly`/`required`
-//!   存在属性、[`input`] の invalid 時のみ `aria-invalid="true"` を追加する
-//!   （valid のときは省略、[`crate::color_picker::channel_input`] と同型）。
-//!
-//! 一方、以下は ark-ui/chakra-ui に存在するが意図的に追随しない:
-//!
-//! - **item/item-indicator の `data-state` を `checked`/`unchecked` へ
-//!   変更すること**: [`crate::select`]/[`crate::listbox`] が既に
-//!   `data-state`（[`crate::state::OpenState`] の `"open"`/`"closed"`
-//!   語彙）を選択有無の表現として採用しクレート横断で確定済みである
-//!   （`crate::listbox::item` rustdoc・`crate::state::SingleSelect::item_data_state`
-//!   参照）。combobox 単独で語彙を変えると select/listbox・
-//!   `fandhe-frontend-pre-styled-ui` の recipe（`[data-state="open"]`
-//!   セレクタ）との横断整合が崩れるため見送る。
-//! - **item-text の `data-state`/`data-disabled`/`data-highlighted`**:
-//!   `[data-part="item"][data-state] [data-part="item-text"]` の子孫
-//!   セレクタで表現可能であり、シグネチャ変更の波及を避ける。
-//! - **`data-focus`/`data-autofocus`/`data-focusable`**: DOM ローカルな
-//!   focus 状態は SSR 静的出力の関心外
-//!   （`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
-//!   `data-focus-visible` は `fandhe-frontend-wasm-full` 側の写像責務。
-//! - **`data-placement`/`data-side`（content）**: 位置決めは
-//!   [`crate::positioning`] の契約に従い呼び出し側が `positioner`/
-//!   `content` の `attrs` 経由で渡す（本節冒頭の既存契約のまま）。
-//! - **`data-empty`/`data-nested`/`data-has-nested`**: 空状態・候補の
-//!   ネストは ark の `List`/`Empty` パーツ分割に固有の関心であり、本
-//!   モジュールは 14 パーツの anatomy を変更しない（過不足なしと判断）。
-//! - **ark `List`/`Empty`、chakra `IndicatorGroup` パーツの追加**:
-//!   `List`（仮想化前提）・`Empty`（空状態表示）は不採用、`IndicatorGroup`
-//!   （chakra の装飾コンテナ）は `docs/policy/intentional-non-adoption.md`
-//!   §3.25 規則 2 により追加するなら `fandhe-frontend-pre-styled-ui` 側の
-//!   関心とする。
-//!
-//! キーボード操作（ArrowDown/Up・Home/End・Enter・Escape 等）は本モジュール
-//! の管轄外（`fandhe-frontend-wasm-full` の `keynav::combobox_key_action`、
-//! イシュー #1071）であり、判定表の参照先を docs-site 原稿へ明記する形で
-//! 突合した（本モジュールへの変更なし）。
+//! # out-of-scope（#749 のスコープ外）
+//! - wasm-full 配線（`PositionedKind::Combobox`・input→`"input"` dispatch→DOM 反映）と [`live_region`] のテキスト更新は後続。
+//! - 選択時の入力値自動書き換え（`selectionBehavior: "replace"` 相当）は行わない。
+//! - multiple 選択・creatable・async 候補・仮想化・highlight 移動・typeahead は採用しない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{
@@ -204,9 +40,8 @@ const ANATOMY: Anatomy = anatomy("combobox");
 /// [`data_disabled`]/[`data_invalid`]/[`data_readonly`] を一律付与し、
 /// [`label`] にのみ [`data_required`] を追加で付与するために使う
 /// （[`crate::color_picker::ColorPickerProps`]/
-/// [`crate::angle_slider::AngleSliderProps`] と同型のパターン、イシュー
-/// #1605 参照突合）。状態機械 [`Combobox`] にはフィールドを持たせず、呼び
-/// 出しごとに `&ComboboxProps` を渡す（hydration 属性面を拡張しない設計）。
+/// [`crate::angle_slider::AngleSliderProps`] と同型のパターン）。状態機械 [`Combobox`] には
+/// フィールドを持たせず、呼び出しごとに `&ComboboxProps` を渡す（hydration 属性面を拡張しない設計）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ComboboxProps {
     /// 無効化状態。`true` で `data-disabled` を各パーツへ付与し、
@@ -215,8 +50,7 @@ pub struct ComboboxProps {
     pub disabled: bool,
     /// 読み取り専用状態。`true` で `data-readonly` を各パーツへ付与し、
     /// [`input`] にはネイティブ `readonly` 存在属性も付与する。操作自体の
-    /// 抑止（wasm-full 側での readonly 中の入力拒否）は本イシューのスコープ
-    /// 外（モジュール冒頭「参照突合」節参照）。
+    /// 抑止（wasm-full 側での readonly 中の入力拒否）はスコープ外。
     pub readonly: bool,
     /// 入力検証エラー状態。`true` で `data-invalid` を各パーツへ、
     /// [`input`] には追加で `aria-invalid="true"` を付与する（valid の
@@ -300,7 +134,7 @@ pub fn root<'a>(
 /// `labelledby` と対で `aria-labelledby` 関連付けを成立させる。`for_` が
 /// `Some` のとき [`input`] の `id` と対でネイティブ `label[for]` 関連付けを
 /// 成立させる（ark-ui の `htmlFor` 準拠）。[`ComboboxProps`] の状態束 +
-/// `data-required` を付与する（イシュー #1605 参照突合。ark-ui の
+/// `data-required` を付与する（ark-ui の
 /// `data-required` は Label のみが持つ）。
 #[must_use]
 pub fn label<'a>(
@@ -325,7 +159,7 @@ pub fn label<'a>(
 
 /// Control パーツ（`div`）。入力欄・トリガー・クリアボタン等をまとめる
 /// コンテナ。開閉状態と [`ComboboxProps`] の状態束を `data-*` へ反映する
-/// （[`crate::select::control`] を拡張、イシュー #1605 参照突合）。
+/// （[`crate::select::control`] を拡張）。
 #[must_use]
 pub fn control<'a>(
     state: OpenState,
@@ -342,25 +176,17 @@ pub fn control<'a>(
 
 /// Input パーツ（`input`）。ARIA 1.2 combobox パターンの中核要素。
 ///
-/// `role="combobox"` を固定付与する。`aria-expanded` は listbox の開閉状態を
-/// 反映する。`controls` が `Some` のとき `aria-controls` で [`content`] と
-/// 関連付ける。`activedescendant` が `Some` のとき `aria-activedescendant`
-/// を付与し、値は現在ハイライト中の [`item`] の `id` と対応させる
-/// （モジュール doc「`aria-activedescendant` の配線先」参照。[`crate::select`]
-/// と異なり本パーツ側に配線する）。`aria-autocomplete="list"` +
-/// `autocomplete="off"`（ブラウザネイティブ補完との二重表示防止）を固定
-/// 付与する。`value` は現在の入力値をそのまま `value` 属性へ反映する
-/// （動的値、`render()` の既定エスケープを必ず経由する）。`disabled` は
-/// ネイティブ `disabled` 存在属性と `data-disabled` の両方へ反映する。
+/// - `role="combobox"` を固定付与し、`aria-expanded` は listbox の開閉状態を反映する。
+/// - `controls` が `Some` のとき `aria-controls` で [`content`] と関連付ける。
+/// - `activedescendant` が `Some` のとき `aria-activedescendant` を付与する（値は現在ハイライト中の
+///   [`item`] の `id`。[`crate::select`] と異なり本パーツ側に配線する）。
+/// - `aria-autocomplete="list"` + `autocomplete="off"`（ブラウザ補完との二重表示防止）を固定付与する。
+/// - `value` は現在の入力値を `value` 属性へ反映し、既定エスケープを必ず経由する。
+/// - [`ComboboxProps`] の状態束を付与し、`props.disabled`/`readonly`/`required` はネイティブ
+///   `disabled`/`readonly`/`required` 存在属性へも反映する。`props.invalid` のときのみ
+///   `aria-invalid="true"` を追加する（valid のときは省略）。
 ///
-/// `<input>` は void element（子要素を持てない HTML 仕様）であるため、
-/// [`crate::pin_input::input`]/[`crate::field::input`] と同じく `children`
-/// 引数は持たない（`el`/`ANATOMY.part` へは常に空 `Vec` を渡す）。
-///
-/// [`ComboboxProps`] の状態束を付与する（イシュー #1605 参照突合）。
-/// `props.disabled`/`props.readonly`/`props.required` はそれぞれネイティブ
-/// `disabled`/`readonly`/`required` 存在属性へも反映する。`props.invalid`
-/// のときのみ `aria-invalid="true"` を追加する（valid のときは省略、
+/// `<input>` は void element のため、[`crate::pin_input::input`]/[`crate::field::input`] と同じく
 /// [`crate::color_picker::channel_input`] と同型の判断）。
 #[must_use]
 pub fn input<'a>(
@@ -414,8 +240,7 @@ pub fn input<'a>(
 /// 同じ判断）。`aria-haspopup="listbox"` を固定付与する。フォーカスは
 /// [`input`] が保持し、本パーツはタブ順から外す（`tabindex="-1"` 固定、
 /// ark-ui 準拠）。[`ComboboxProps`] の状態束を付与し、`props.disabled` の
-/// ときのみネイティブ `disabled` 存在属性を追加する（イシュー #1605 参照
-/// 突合）。アクセシブルネーム（`aria-label` 等）は呼び出し側の `attrs` を
+/// ときのみネイティブ `disabled` 存在属性を追加する。アクセシブルネーム（`aria-label` 等）は呼び出し側の `attrs` を
 /// 通じて付与する責務とする（[`crate::select::clear_trigger`] と同じ判断）。
 #[must_use]
 pub fn trigger<'a>(
@@ -448,7 +273,7 @@ pub fn trigger<'a>(
 ///
 /// [`ComboboxProps`] の状態束を付与し、`props.disabled` のときのみ
 /// ネイティブ `disabled` 存在属性を追加する（無効な combobox はクリアも
-/// できない安全側の判断、イシュー #1605 参照突合）。
+/// できない安全側の判断）。
 #[must_use]
 pub fn clear_trigger<'a>(
     props: &ComboboxProps,
@@ -611,7 +436,7 @@ pub fn item_indicator<'a>(
 }
 
 /// LiveRegion パーツ（`div`）。候補件数の変化という視覚的にしか伝わらない
-/// 動的更新を支援技術へ通知するための live region（イシュー #1069）。
+/// 動的更新を支援技術へ通知するための live region。
 ///
 /// `role="status"` + `aria-live="polite"` + `aria-atomic="true"` を固定
 /// 付与する（`crate::toast::root` と同じ 3 点セット。緊急度は `polite`
@@ -669,7 +494,7 @@ pub enum ComboboxAction {
     Toggle,
     /// 指定した候補値を選択する（ark-ui の `closeOnSelect` 既定 `true` に
     /// 準拠し、選択と同時に listbox を閉じる。入力値の自動書き換えは
-    /// 行わない、モジュール doc §out-of-scope 参照）。
+    /// 行わない、モジュール doc の out-of-scope 参照）。
     Select(String),
     /// 選択を解除する。
     Deselect,
@@ -1007,7 +832,7 @@ mod tests {
         assert!(html.contains(r#"data-state="open""#));
     }
 
-    // --- ComboboxProps 一律出力（イシュー #1605 参照突合） ---
+    // --- ComboboxProps 一律出力 ---
 
     #[test]
     fn props_state_attrs_outputs_on_root_label_control_trigger_clear_trigger() {
@@ -1514,7 +1339,7 @@ mod tests {
     fn caller_supplied_state_reserved_keys_are_dropped_on_root() {
         // ComboboxProps は valid（disabled/readonly/invalid すべて false）
         // だが、呼び出し側 attrs で偽装しても実際の props 値が優先される
-        // ことを固定する（イシュー #1605 A05 偽装防止）。
+        // ことを固定する（A05 偽装防止）。
         let html = render(&root(
             OpenState::Closed,
             &ComboboxProps::default(),

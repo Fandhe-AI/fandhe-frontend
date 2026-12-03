@@ -1,171 +1,23 @@
-//! Command（shadcn/ui `Command`（cmdk 由来）相当）headless コンポーネント
-//! （イシュー #2068、親 #2067、祖父トラッキング参照軸 #2001）。
-//!
-//! `docs/design/component-coverage-map.md` の shadcn/ui 参照軸（イシュー
-//! #2004）にのみ存在し他 3 参照軸（ark-ui / chakra-ui / Radix）に対応が
-//! ない部品を埋める（[`crate::button_group`](mod@crate::button_group)/[`crate::input_group`](mod@crate::input_group)
-//! と同型の位置付け）。検索入力 + 絞り込み済みリスト + グループ +
-//! ショートカット表示 + dialog 内表示を組み合わせたコマンドパレット向けに、
-//! `root` / `input` / `list` / `empty` / `group` / `group-heading` / `item`
-//! / `shortcut` / `separator` / `dialog` の 10 anatomy パーツを提供する。
-//! `group-heading` はイシュー本文の 9 パーツから 1 パーツ増えている（下記
-//! 「`group` の見出し」節参照）。
-//!
-//! 既存の [`crate::combobox`](mod@crate::combobox)（ARIA 1.2 combobox パターン）・
-//! [`crate::listbox`](mod@crate::listbox)（`role="listbox"`/`role="option"`）の ARIA 実装を
-//! 再利用し、新規の意味論を持ち込まない。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`input`]/[`list`]/[`empty`]/
-//! [`group`]/[`group_heading`]/[`item`]/[`shortcut`]/[`separator`]/
-//! [`dialog`]、いずれも純粋関数で完結）を直接呼んで組み立てる。CSR/
-//! hydration は [`Command`]（[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"open"`/`"close"`/`"toggle"`/`"input"`/`"clear"`/`"select"`/
-//! `"deselect"`）で dialog 開閉・入力値・選択値の状態遷移をする。
-//! `fandhe-frontend-pre-styled-ui`（後続イシュー #2070）が本モジュールを
-//! 呼んでスタイル済み Command を組み立てる想定である。
-//!
-//! # 状態機械の構成（[`crate::combobox`](mod@crate::combobox) とは異なる意味論）
-//!
-//! [`Command`] は [`crate::state::Disclosure`]（dialog 開閉）+
-//! [`crate::state::TextInput`]（検索クエリ）+ [`crate::state::SingleSelect`]
-//! （選択中 item の value）を合成する。[`crate::combobox::Combobox`] と
-//! フィールド構成は同型だが、意味論は異なる:
-//!
-//! - **`Input` は dialog を開閉しない**: combobox の `openOnChange` は
-//!   「入力欄にフォーカスがある間だけ候補を表示する」ポップアップ意味論
-//!   だが、command palette は dialog が開いている間ずっと入力欄と結果
-//!   リストが同時に見えている構成である。したがって [`CommandAction::Input`]
-//!   は [`crate::state::TextInput::update`] のみを呼び、
-//!   [`crate::state::Disclosure`] を一切操作しない。
-//! - **`Select` は dialog を閉じない**: command palette の item 選択は
-//!   「実行対象を行選択する」（キーボードでの行移動に相当）操作であり、
-//!   確定実行（Enter 押下でコマンドを実行し dialog を閉じる）は
-//!   `docs/policy/intentional-non-adoption.md` §3.25 が UI コンポーネント
-//!   層の責務外とするアプリケーションロジックである。実行フックの配線は
-//!   後続イシュー #2069（`fandhe-frontend-wasm-full`）の責務として申し送る
-//!   （下記「out-of-scope」節参照）。
-//!
-//! # 絞り込み（[`filter_items`]）
-//!
-//! [`filter_items`] は [`crate::combobox::filter_options`] へ全委譲する
-//! 純粋関数であり、新規の絞り込みアルゴリズムを持ち込まない（大文字小文字
-//! 非区別の部分一致・入力順保持、外部依存ゼロ）。[`Command::filtered_items`]
-//! / [`Command::is_empty`] は現在のクエリ（[`Command::query`]）を注入する
-//! 利便メソッドである。
+//! Command（shadcn/ui `Command` 相当）。`Input` は dialog を開閉せず `Select` も閉じない。ARIA は combobox/listbox を再利用する。
 //!
 //! # `data-empty` の付与先と SSR 決定性
-//!
-//! [`root`] / [`list`] / [`empty`] の 3 パーツはいずれも `empty: bool`
-//! 引数を取り、`true` のときのみ `data-empty` 存在属性を出力する（呼び出し
-//! 側が [`filter_items`]/[`Command::is_empty`] の結果をそのまま渡す想定）。
-//! 同一入力に対し常に同一の `data-empty` 有無を出力する（SSR での
-//! 決定性）。**表示/非表示（`display: none` 等）の切り替えは呼び出し側
-//! または `fandhe-frontend-pre-styled-ui`（#2070）の CSS の責務**とし、
-//! 本モジュールは `hidden` 存在属性を [`empty`] へ付与しない（イシュー
-//! 本文の要件どおり）。
+//! [`root`]/[`list`]/[`empty`] は `empty: bool` が `true` のときのみ `data-empty` を出力する（`hidden` は付けない）。
 //!
 //! # `empty` / `separator` の配置制約
+//! [`empty`] は [`list`]（`role="listbox"`）の外・[`root`] の直接の子に置く。[`separator`] は cmdk に合わせ `div`。
 //!
-//! [`empty`] は [`list`]（`role="listbox"`）の外、[`root`] の直接の子
-//! として置く（`role="listbox"` の owned element は `option`/`group` の
-//! みであり、`listbox` 内に無関係な要素を置くと ARIA として不正になる。
-//! [`crate::combobox`](mod@crate::combobox) の `live_region` 配置制約と同型の判断）。
-//! [`separator`] は [`list`] 内に置くことを想定するが、`role="separator"`
-//! は `hr`（`mod@crate::menu::separator`）ではなく `div` を採用する
-//! （shadcn/ui cmdk の `CommandSeparator` が `div` であることに合わせた
-//! 意図的な差分。`menu`/`toolbar`/`action_bar`/`button_group` の
-//! `separator` はいずれも `hr` だが、本モジュールは shadcn/ui 参照軸を
-//! 優先する）。
+//! # `item` の選択表現
+//! [`item`] は `aria-selected`/`data-selected`/`data-value`/`id` を出力し、`data-highlighted`/`data-state` は出さない。
 //!
-//! # `item` の選択表現（[`crate::combobox`](mod@crate::combobox)/[`crate::listbox`](mod@crate::listbox) との差分）
-//!
-//! [`item`] は `aria-selected` / `data-selected`（presence）/ `data-value`
-//! / `id` を出力するが、`data-highlighted` と `data-state` は
-//! **出力しない**
-//! （`mod@crate::combobox::item`/`mod@crate::listbox::item` は
-//! `data-state`（[`crate::state::OpenState`] 語彙）で選択有無を表すが、
-//! 本モジュールは cmdk の `data-selected` 語彙をそのまま採る）。理由は
-//! 次の 2 点である。
-//!
-//! - `aria-activedescendant` の参照先が「キーボードでハイライト中の行」
-//!   ではなく「確定選択中の item」であるため、combobox/listbox の
-//!   `data-highlighted` 語彙（キーボードナビゲーションの transient 状態）
-//!   を持ち込むと意味が混同する。
-//! - docs-site の `tests/combobox_aria_association.rs` の R3 規則は
-//!   `data-highlighted` を持つ `role="option"` に `aria-activedescendant`
-//!   との整合を要求するため、`data-highlighted` を出力しないことで本
-//!   モジュールの `aria-activedescendant` 運用（選択中 item を指す）が
-//!   R3 の対象外になり、combobox 由来の「ハイライト行」意味論と衝突
-//!   しない。
-//!
-//! # `input` の ARIA（`mod@crate::combobox::input` を再利用）
-//!
-//! [`input`] は `role="combobox"` + `aria-expanded` + `aria-controls`
-//! （必須引数、`Option` opt-in にしない）+ `aria-autocomplete="list"` +
-//! `autocomplete="off"` を固定付与し、`activedescendant` が `Some` の
-//! ときのみ `aria-activedescendant` を付与する。`aria-controls` を必須
-//! 引数にすることで、`docs-site` の `tests/combobox_aria_association.rs`
-//! （R1〜R4、`role="combobox"`/`role="listbox"`/`role="option"` 全ページ
-//! 走査）を型で構造的に満たす（イシュー #1067 が `Option` opt-in を弱点と
-//! 記録した反省を踏まえ、[`crate::combobox`](mod@crate::combobox) の一部引数と異なり
-//! ここでは必須にする）。[`list`] も同様に `id`/`aria-label`
-//! （`Option` ではなく必須引数）でアクセシブルネームを型で強制する。
-//!
-//! # `dialog` パーツを [`crate::dialog`](mod@crate::dialog) へ委譲しない理由
-//!
-//! [`crate::dialog::content`] へ委譲すると `data-scope="dialog"` の部分木が
-//! 混入し、docs-site の scope 一致契約
-//! （`resolved_scope_matches_the_page_kebab_for_every_entry`）に反する
-//! （[`crate::combobox`](mod@crate::combobox) の `live_region` が `visually_hidden` を
-//! 使わない理由と同型）。[`dialog`] は独立パーツとして `role="dialog"` +
-//! `aria-modal="true"` + `tabindex="-1"`（`mod@crate::dialog::content`
-//! と同じくプログラム的フォーカスのみを許可する WAI-ARIA dialog パターン
-//! の前提）+ closed 時 `hidden` を出力する。`fandhe-frontend-wasm-full`
-//! の `focus_trap::should_trap`/`OverlayKind::from_scope` は現状 `"dialog"`
-//! 固定のため、`"command"` 行の追加は後続イシュー #2069 へ申し送る。
+//! # `input` の ARIA
+//! [`input`] は `aria-controls`、[`list`] は `id`/`aria-label` を必須引数にして ARIA 関連付けを型で強制する。
 //!
 //! # セキュリティ不変条件
+//! 属性名は `&'static str` 固定、動的値は既定エスケープ経由（`raw_html()` 不使用）。hydration 属性は改ざん入力として panic せず `HydrateError`。
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`id`/`tabindex`/`autocomplete`/
-//!   `hidden`）はすべて `&'static str` リテラルで固定しており、動的値が
-//!   属性名スロットへ混入する経路はない（[`crate::anatomy`](mod@crate::anatomy)/
-//!   [`crate::aria`]の既存不変条件をそのまま継承する）。
-//! - 動的値（クエリ/選択値/`value`/`list_id`/`aria-label`/item の
-//!   `value`・`id`/呼び出し側 `attrs`/`children`）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
-//!   に一元化する（[`root`]/[`dialog`]）。
-//! - hydration 属性（`data-hydrate-state`/`data-hydrate-input`/
-//!   `data-hydrate-selected`）はクライアント側で改ざんされうる入力として
-//!   扱う。[`Command`] の [`fandhe_frontend_interactive::Hydrate`] 実装は
-//!   [`crate::state::Disclosure`]/[`crate::state::TextInput`]/
-//!   [`crate::state::SingleSelect`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
-//! - dispatch payload（クエリ・選択値）は改ざんされうるクライアント入力と
-//!   して扱い、HTML として解釈せず値として保持する（[`crate::state`] の
-//!   既存契約を継承）。
-//! - [`filter_items`] は候補列・クエリを比較するのみの純粋関数であり、
-//!   HTML を組み立てない。
-//!
-//! # out-of-scope（本イシュー #2068 のスコープ外）
-//!
-//! - **#2069（`fandhe-frontend-wasm-full` 配線）**: `MAPPING_TABLE` への
-//!   `(command, item) → "select"` 等のイベント配線、
-//!   `focus_trap::should_trap`/`OverlayKind::from_scope` への `"command"`
-//!   対応、`keynav` の矢印キー/Enter/Escape 判定、Cmd/Ctrl+K のグローバル
-//!   ショートカット、入力→`"input"` dispatch と絞り込み結果の DOM 反映、
-//!   `empty` の live region 通知。
-//! - **#2070（`fandhe-frontend-pre-styled-ui`/docs-site）**: recipe・
-//!   golden テスト・`site/themes/command.md`・[`shortcut`] 内への `kbd`
-//!   部品（pre-styled-ui のみに存在）の合成・`empty` の表示切替 CSS・
-//!   `docs/design/component-coverage-map.md` の区分更新。
-//! - **実行フック（Enter でコマンドを実行する処理）**:
-//!   `docs/policy/intentional-non-adoption.md` §3.25 により
-//!   アプリケーションロジックとして UI コンポーネント層の範囲外とする。
+//! # out-of-scope（#2068 のスコープ外）
+//! - #2069（wasm-full 配線: `MAPPING_TABLE`・`focus_trap`・`keynav`・Cmd/Ctrl+K・DOM 反映）と #2070（recipe・golden・`kbd`・表示切替 CSS）。
+//! - 実行フック（Enter でのコマンド実行）はアプリケーション責務（`docs/policy/intentional-non-adoption.md` §3.25）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::aria_autocomplete;
@@ -235,7 +87,7 @@ fn data_empty(empty: bool) -> Option<(&'static str, &'static str)> {
 /// [`crate::select`]/[`crate::tree_view`]/[`crate::calendar`] も同名の
 /// `data-selected` 語彙を個別定義しており、本関数はそれと同じパターンを
 /// 踏襲する。本モジュールは [`crate::state::OpenState`] の `data-state`
-/// 語彙を選択表現に使わない〔モジュール doc「`item` の選択表現」節参照〕
+/// 語彙を選択表現に使わない〔モジュール doc 参照〕
 /// ため、専用の presence 属性として定義する）。
 fn data_selected(selected: bool) -> Option<(&'static str, &'static str)> {
     selected.then_some(("data-selected", ""))
@@ -258,8 +110,7 @@ pub fn root<'a>(
 }
 
 /// Dialog パーツ（`div`）。command palette を dialog 内へ表示する構成
-/// （shadcn/ui `CommandDialog`）向けの独立パーツ（モジュール doc
-/// 「`dialog` パーツを `crate::dialog` へ委譲しない理由」参照）。
+/// （shadcn/ui `CommandDialog`）向けの独立パーツ（`crate::dialog` へ委譲しない理由はモジュール doc 参照）。
 ///
 /// `role="dialog"` + `aria-modal="true"` + `tabindex="-1"` を固定付与する。
 /// `label` が空文字列でないときのみ `aria-label` を付与する（dialog の
@@ -292,13 +143,13 @@ pub fn dialog<'a>(
 }
 
 /// Input パーツ（`input`）。ARIA 1.2 combobox パターンを再利用する
-/// （モジュール doc「`input` の ARIA」節参照）。
+/// （モジュール doc 参照）。
 ///
 /// `role="combobox"` + `aria-autocomplete="list"` + `autocomplete="off"`
 /// を固定付与する。`aria-expanded` は現在の状態（[`Command`] では dialog
 /// 開閉状態を渡す想定）を反映する。`list_id` は必須引数で
 /// `aria-controls` として常に出力する（`Option` opt-in にしない、
-/// モジュール doc参照）。`activedescendant` が `Some` のとき
+/// モジュール doc 参照）。`activedescendant` が `Some` のとき
 /// `aria-activedescendant` を付与し、値は現在選択中の [`item`] の `id`
 /// と対応させる。`value` は現在のクエリをそのまま `value` 属性へ反映する
 /// （動的値、`render()` の既定エスケープを必ず経由する）。
@@ -332,8 +183,7 @@ pub fn input<'a>(
 /// List パーツ（`div`）。`role="listbox"` を固定付与する。
 ///
 /// `id`（[`input`] の `list_id` と対）・`label`（`aria-label`）はいずれも
-/// 必須引数で常に出力する（`Option` opt-in にしない、モジュール doc
-/// 「`input` の ARIA」節参照）。`empty` が `true` のときのみ `data-empty`
+/// 必須引数で常に出力する（`Option` opt-in にしない）。`empty` が `true` のときのみ `data-empty`
 /// を付与する（[`root`]/[`empty`] と同じ規約）。
 #[must_use]
 pub fn list<'a>(
@@ -351,13 +201,11 @@ pub fn list<'a>(
 }
 
 /// Empty パーツ（`div`）。絞り込み結果 0 件時の表示。[`list`] の外、
-/// [`root`] の直接の子として置く（モジュール doc「`empty`/`separator` の
-/// 配置制約」節参照）。
+/// [`root`] の直接の子として置く（モジュール doc 参照）。
 ///
 /// `present` が `true` のときのみ `data-empty` を付与する。`hidden` は
 /// 付与しない（表示切替は呼び出し側/`fandhe-frontend-pre-styled-ui` の
-/// CSS の責務、モジュール doc「`data-empty` の付与先と SSR 決定性」節
-/// 参照）。
+/// CSS の責務）。
 #[must_use]
 pub fn empty<'a>(present: bool, attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let attrs = drop_reserved(attrs, EMPTY_RESERVED);
@@ -386,9 +234,8 @@ pub fn group<'a>(
 }
 
 /// GroupHeading パーツ（`div`）。[`crate::combobox::item_group_label`] と
-/// 同型。イシュー本文の 9 パーツから増えた 10 番目のパート（モジュール
-/// doc冒頭「1 パーツ増えている」節参照。`aria-labelledby` の参照先 `id`
-/// を持つ要素が必要なため新設した）。
+/// 同型。`aria-labelledby` の参照先 `id` を持つ要素が必要なため
+/// 新設した 10 番目のパーツ。
 #[must_use]
 pub fn group_heading<'a>(
     id: Option<&'a str>,
@@ -408,7 +255,7 @@ pub fn group_heading<'a>(
 ///
 /// `role="option"` を固定付与する。`data-selected`（presence）+
 /// `aria-selected` で選択有無を表す（`data-highlighted`/`data-state` は
-/// 出力しない、モジュール doc「`item` の選択表現」節参照）。`value` は
+/// 出力しない、モジュール doc 参照）。`value` は
 /// `data-value` として動的値のまま出力する。`disabled` が `true` のとき
 /// `aria-disabled="true"` と `data-disabled` を対で付与する。`id` が
 /// `Some` のとき、[`input`] の `activedescendant` 引数の参照先として
@@ -440,8 +287,7 @@ pub fn item<'a>(
     ANATOMY.part("item", "div", merged, children)
 }
 
-/// Shortcut パーツ（`span`）。固定属性を持たない（モジュール doc冒頭
-/// 「`shortcut` のタグ」参照。`fandhe-frontend-pre-styled-ui`（#2070）が
+/// Shortcut パーツ（`span`）。固定属性を持たない（`fandhe-frontend-pre-styled-ui`（#2070）が
 /// 内側へ `kbd` 部品を合成できるよう、`span` に留める）。
 #[must_use]
 pub fn shortcut<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
@@ -449,8 +295,7 @@ pub fn shortcut<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node
 }
 
 /// Separator パーツ（`div`）。`role="separator"` + `aria-orientation`
-/// を固定付与する（モジュール doc「`empty`/`separator` の配置制約」節
-/// 参照、`hr` ではなく `div` を採用する意図的な差分）。
+/// を固定付与する（モジュール doc 参照。`hr` ではなく `div` を採用する意図的な差分）。
 #[must_use]
 pub fn separator<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let mut merged: Vec<(&'a str, &'a str)> =
@@ -463,7 +308,7 @@ pub fn separator<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Nod
 /// 同じ表現）を `query` でフィルタする純粋関数。
 ///
 /// [`crate::combobox::filter_options`] へ全委譲する（新規の絞り込み
-/// アルゴリズムを持ち込まない、モジュール doc参照）。
+/// アルゴリズムを持ち込まない、モジュール doc 参照）。
 #[must_use]
 pub fn filter_items<'a>(items: &[(&'a str, &'a str)], query: &str) -> Vec<(&'a str, &'a str)> {
     filter_options(items, query)
@@ -488,12 +333,12 @@ pub enum CommandAction {
     /// dialog の開閉を反転する（Cmd/Ctrl+K 相当。実キー配線は #2069）。
     Toggle,
     /// 検索クエリを置換する。[`crate::combobox::ComboboxAction::Input`] と
-    /// 異なり dialog を開閉しない（モジュール doc参照）。
+    /// 異なり dialog を開閉しない（モジュール doc 参照）。
     Input(String),
     /// 検索クエリをクリアする。
     Clear,
     /// 指定した候補値を選択する（キーボードでの行選択に相当。dialog を
-    /// 閉じない、モジュール doc参照）。
+    /// 閉じない、モジュール doc 参照）。
     Select(String),
     /// 選択を解除する。
     Deselect,

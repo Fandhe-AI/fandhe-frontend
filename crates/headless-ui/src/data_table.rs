@@ -1,137 +1,23 @@
-//! DataTable（表の操作 UI: toolbar / ソート可能列ヘッダー / 行選択 / 列表示
-//! 切替 / footer）headless コンポーネント（イシュー #2125、親 #2124、
-//! 祖父 #2057、shadcn/ui `Data Table` 相当、参照軸 #2001）。
-//!
-//! Root / Toolbar / ColumnHeader / SortTrigger / SelectAll / SelectRow /
-//! Footer / SelectionCount の 8 anatomy パーツと、[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装する最小の状態機械
-//! [`DataTable`]（ソート方向・非表示列の**表示状態のみ**）を提供する。
+//! DataTable（shadcn/ui `Data Table` 相当）headless コンポーネント。8 パーツと、ソート方向・非表示列だけを持つ [`DataTable`]。
 //!
 //! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
-//!
-//! 行の実際の並べ替え（比較関数・安定ソート・多列優先順位）・選択結果の
-//! 保持/送信/永続化・列定義/列順の永続化・ページサイズに応じたデータ
-//! 取得/総件数算出はアプリケーション責務であり、本モジュールは持たない。
-//! 部品が担うのは「現在のソート列/方向・非表示列集合に応じて表示状態
-//! （`aria-sort`/`data-*`）を切り替え、トリガーの dispatch 通知を出す」
-//! までである。行選択集合そのものも本状態機械には持たせず（親 issue
-//! 「扱わない」列）、[`DataTable::select_all`]/[`DataTable::select_row`] は呼び出し側から
-//! [`crate::checkbox::CheckedState`] を受け取るだけの表示パーツである。
+//! 並べ替え・選択結果の保持・列定義の永続化・データ取得はアプリケーション責務。行選択集合は持たない。
 //!
 //! # イシュータイトルとの差分（層の割り当て）
-//!
-//! Issue が「再利用」対象に挙げる `table`/`empty-state`/`skeleton` は
-//! `crates/pre-styled-ui/src/` にのみ存在し（headless-ui に対応する
-//! anatomy はない。`table.rs` 冒頭 rustdoc 参照）、headless-ui は上層へ
-//! 依存できない。さらに `crates/pre-styled-ui/src/table.rs`「スコープ外」
-//! 節は「`column_header` は呼び出し側の `aria-sort` 等をそのまま通過させ、
-//! 生産は headless data-table（#2124）の責務」と契約済みである。よって
-//! 本モジュールは **`<table>`/`<thead>`/`<tbody>`/`<tr>` を一切生成しない**
-//! （新規に表組みを作らない）。セル単位の表示状態（ソート・列非表示・
-//! 行選択）は [`column_attrs`]/[`column_header_attrs`]/[`row_attrs`]
-//! （**属性ヘルパ**）として公開し、Themes 経路（#2127）では pre-styled
-//! `table::column_header`/`table::cell`/`table::row` の `attrs` へ渡す
-//! ことで同一要素に 2 つの `data-scope` を載せない設計とする。併せて
-//! headless 単独経路（Primitives Demo・自前 CSS 利用者）向けに
-//! [`DataTable::column_header`]（`th`）/[`DataTable::select_all`]（`th`）/
-//! [`DataTable::select_row`]（`td`）という**ノード生成パーツ**も持つ
-//! （呼び出し文脈節参照）。`empty-state`/`skeleton` の本体も同じ理由で
-//! headless では描かず、[`DataTable::root`] の `data-empty`/`data-loading`
-//! （+ `aria-busy="true"`）という表示状態のみを持つ。
-//!
-//! # 参照競合の判定
-//!
-//! headless は ark-ui を維持する（ark-ui に Data Table 相当の component
-//! なし）。anatomy 名は shadcn/ui Data Table の構成（toolbar / column
-//! header / select column / column visibility / footer）を採り、
-//! ロジック（`@tanstack/react-table` 相当の並べ替え/フィルタ/ページング
-//! エンジン）は §3.25 規則 1 により非採用とする。
+//! `<table>` 系は生成せず、セル単位の状態は [`column_attrs`]/[`column_header_attrs`]/[`row_attrs`] で pre-styled `table::*` へ渡す。
 //!
 //! # 状態モデル
-//!
-//! [`DataTable`] は `sort: Option<(String, SortDirection)>`（ソート中の
-//! 列 id と方向。高々 1 列のみ）と `hidden_columns: Vec<String>`（重複
-//! なしの非表示列 id 集合）を持つ。行選択集合は持たない（上記責務境界）。
-//!
-//! ソート方向の巡回規則（[`DataTableAction::Sort`]）: 同じ列 id を指定
-//! した場合は `None → Ascending → Descending → None` を巡回し、別の列
-//! id を指定した場合は常に `Ascending` から開始する（別列へ切り替えた
-//! 瞬間に旧列のソートは失われる、高々 1 列という不変条件の帰結）。
-//! [`SortDirection::Other`] は状態機械の巡回対象外であり、SSR で
-//! 呼び出し側が [`ColumnHeaderProps`] へ明示指定する場合のみ現れる
-//! （カスタムの並べ替えインジケータを表すための値、shadcn/ui 準拠）。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は [`DataTable::new`] で状態を組み立ててから [`DataTable::root`]/
-//! [`toolbar`]/[`DataTable::column_header`]/[`DataTable::sort_trigger`]/
-//! [`DataTable::select_all`]/[`DataTable::select_row`]/[`footer`]/
-//! [`selection_count`] を呼んで組み立てる。[`toolbar`]/[`footer`] は
-//! 純スロットであり、呼び出し側が [`crate::field::input`]（フィルタ）・
-//! [`column_toggle_item`]（列表示切替、[`crate::menu::checkbox_item`] の
-//! 薄いラッパ）・[`crate::pagination`] を入れ子にする契約とする（各 scope
-//! は `data-table` scope と独立して残る）。Themes 経路（#2127）は
-//! [`column_attrs`]/[`column_header_attrs`]/[`row_attrs`] を pre-styled
-//! `table::*` の `attrs` へ渡す。CSR/hydration は [`DataTable`] を経由し、
-//! dispatch（`"sort"`/`"clear-sort"`/`"toggle-column"`/`"show-column"`/
-//! `"hide-column"`）で状態遷移する。`fandhe-frontend-wasm-full` への配線
-//! （trigger click → dispatch）は本イシューのスコープ外（#2126）。
-//!
-//! # shadcn/ui 実 API との意図的差分
-//!
-//! - `@tanstack/react-table` の `ColumnDef`/`getCoreRowModel`/
-//!   `getSortedRowModel`/`getFilteredRowModel`/`getPaginationRowModel`
-//!   等のテーブルエンジン: 非採用（責務境界規則 1）。並べ替え・フィルタ・
-//!   ページングの実処理はアプリケーションが Rust コードで書いて結果
-//!   （表示済みの行・現在のソート状態）を渡す。
-//! - 行選択の状態管理（`rowSelection` state）: 非採用。[`DataTable::select_all`]/
-//!   [`DataTable::select_row`] は呼び出し側が渡した [`crate::checkbox::CheckedState`]
-//!   を表示するだけであり、選択集合を保持しない。
-//! - 列定義配列からの一括描画: 非採用（DOM 操作はクライアントランタイム
-//!   の責務。パーツを個別に呼ぶ組み立て方は他の headless モジュールと
-//!   同型）。
-//!
-//! # キーボード操作（headless 層での意味）
-//!
-//! [`DataTable::sort_trigger`] はネイティブ `button`（Tab/Enter/Space）。
-//! [`column_toggle_item`]・[`DataTable::select_all`]/[`DataTable::select_row`] に入れ子にする
-//! `checkbox`/`menu` のキー操作はそれぞれのモジュールのものを継承し、
-//! 本モジュール自身は矢印キー等の独自ハンドリングを持たない（実配線は
-//! #2126 のスコープ）。
+//! `sort`（高々 1 列）と `hidden_columns`（重複なし）を持つ。[`DataTableAction::Sort`] は同列なら `None → Ascending →
+//! Descending → None` を巡回し、別列は常に `Ascending` から始まる。[`SortDirection::Other`] は SSR 指定のときだけ現れる。
 //!
 //! # セキュリティ不変条件
+//! 属性名は `&'static str` 固定、動的値は既定エスケープ経由（`raw_html()` 不使用）。`drop_reserved` で固定属性のなりすましを防ぐ（A05）。
+//! hydration 属性は改ざん入力として panic せず `HydrateError`（列なしで方向のみ・未知の方向・重複列 id を拒否）。
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`scope`/`type`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ
-//!   混入する経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::data_attrs`]/
-//!   [`crate::aria`] の既存不変条件をそのまま継承する）。
-//! - 動的値（列 id・attrs・children テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `aria-sort`/`data-sort` の値語彙（`"none"`/`"ascending"`/
-//!   `"descending"`/`"other"`）は [`SortDirection`] で一元管理し、
-//!   パーツ関数間で分裂させない。
-//! - 各パーツへ `drop_reserved` を導入し、呼び出し側 `attrs` が
-//!   固定付与属性へなりすませないようにする（A05 対策）。
-//! - hydration 属性（`data-hydrate-sort-column`/`data-hydrate-sort-direction`/
-//!   `data-hydrate-hidden-columns`）はクライアント側で改ざんされうる
-//!   入力として扱う。[`DataTable`] の [`fandhe_frontend_interactive::Hydrate`]
-//!   実装は panic せず `HydrateError` を返す（列なしで方向のみ・未知の
-//!   方向文字列・重複列 id をすべて拒否する）。
-//!
-//! # out-of-scope（イシュー #2125）
-//!
-//! - `fandhe-frontend-wasm-full` の `headless::MAPPING_TABLE` への
-//!   `"data-table"` scope 登録（sort-trigger の click → `"sort"` dispatch・
-//!   列表示切替・select-all indeterminate・ページング `data-disabled` の
-//!   DOM 配線）は後続イシュー #2126 のスコープ。
-//! - `fandhe-frontend-pre-styled-ui` の `data_table` recipe・golden
-//!   テスト・`site/themes/data-table.md`・Themes nav・coverage-map
-//!   「実装済み」化は後続イシュー #2127 のスコープ。
-//! - 並べ替え・フィルタ・ページング処理そのもの、選択結果の保持/送信/
-//!   永続化、列定義/列順の永続化はアプリケーション責務（責務境界規則 1）。
-//! - `col`/`colgroup` 要素による列非表示（`visibility: collapse`）は
-//!   ブラウザ差があるため不採用とし、セル単位の `hidden` 属性で代替する。
+//! # out-of-scope（#2125）
+//! - wasm-full の `MAPPING_TABLE` 登録・DOM 配線（sort click・列表示切替・indeterminate）は本イシューのスコープ外（#2126）。
+//! - pre-styled-ui の recipe・golden・`site/themes/data-table.md`・coverage-map 更新は #2127 のスコープ。
+//! - 並べ替え・フィルタ・ページング処理はアプリケーション責務。`col`/`colgroup` による列非表示はブラウザ差のため不採用（`hidden` 属性で代替）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::data_attrs::data_state as data_state_attr;
@@ -169,7 +55,7 @@ const SELECT_CELL_RESERVED: &[&str] = &["scope", "data-state"];
 
 /// 呼び出し側 `attrs` から予約キー（本モジュールが固定付与する属性名）を
 /// 除去する（ASCII 大文字小文字無視の完全一致、[`crate::questionnaire`]
-/// の同名関数と同型、イシュー #2125）。
+/// の同名関数と同型）。
 fn drop_reserved<'a>(
     attrs: Vec<(&'a str, &'a str)>,
     reserved: &'static [&'static str],
@@ -194,7 +80,7 @@ fn normalize_hidden_columns(hidden_columns: Vec<String>) -> Vec<String> {
 }
 
 /// WAI-ARIA `aria-sort` の値域（none / ascending / descending / other の
-/// 4 値）を一元管理する（モジュール doc「セキュリティ不変条件」参照）。
+/// 4 値）を一元管理する（モジュール doc 参照）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortDirection {
     /// ソートされていない（`aria-sort="none"`）。
@@ -205,7 +91,7 @@ pub enum SortDirection {
     Descending,
     /// カスタムの並べ替え（`aria-sort="other"`）。[`DataTable`] の状態
     /// 機械は自動巡回では生成せず、SSR で呼び出し側が明示指定する場合
-    /// のみ現れる（モジュール doc「状態モデル」参照）。
+    /// のみ現れる（モジュール doc 参照）。
     Other,
 }
 
@@ -276,8 +162,7 @@ pub struct ColumnHeaderProps<'a> {
     /// 対象列。
     pub column: ColumnProps<'a>,
     /// ソート方向。`None` の場合はソート不可能な列として扱い
-    /// `aria-sort`/`data-sort` を一切付与しない（モジュール doc の
-    /// パーツ仕様表参照）。ソート可能だが未ソート状態の列は
+    /// `aria-sort`/`data-sort` を一切付与しない。ソート可能だが未ソート状態の列は
     /// `Some(SortDirection::None)` を渡す。
     pub sort: Option<SortDirection>,
 }
@@ -293,8 +178,7 @@ pub struct DataTableProps {
 
 /// [`column_attrs`] が返す属性の `Vec` を用意し、呼び出し側の `td`/`th`
 /// （または pre-styled `table::cell`）の `attrs` へそのまま連結する薄い
-/// ヘルパ（node を作らない、モジュール doc「イシュータイトルとの差分」
-/// 参照）。`ColumnProps::hidden` が `true` のときのみ `hidden` 存在属性 +
+/// ヘルパ（node を作らない）。`ColumnProps::hidden` が `true` のときのみ `hidden` 存在属性 +
 /// `data-hidden` 存在属性を追加する。
 #[must_use]
 pub fn column_attrs<'a>(column: &ColumnProps<'a>) -> Vec<(&'static str, &'a str)> {
@@ -308,8 +192,7 @@ pub fn column_attrs<'a>(column: &ColumnProps<'a>) -> Vec<(&'static str, &'a str)
 
 /// [`DataTable::column_header`] が固定付与する属性集合を、node を作らず
 /// `Vec` として返す（Themes 経路が pre-styled `table::column_header` の
-/// `attrs` へパススルーするためのヘルパ、モジュール doc「イシュー
-/// タイトルとの差分」参照）。`scope="col"` は呼び出し側の `th` 生成側が
+/// `attrs` へパススルーするためのヘルパ）。`scope="col"` は呼び出し側の `th` 生成側が
 /// 別途付与する契約とし、本関数の戻り値には含めない（pre-styled
 /// `table::column_header` が既に `scope="col"` を固定付与しているため
 /// 重複しない設計）。
@@ -340,7 +223,7 @@ pub fn row_attrs(selected: bool) -> Vec<(&'static str, &'static str)> {
 ///
 /// `role="toolbar"`/headless `toolbar` モジュールは意図的に不採用（矢印
 /// キー roving focus の配線義務が生じるため。shadcn/ui も素の flex div
-/// を使う。モジュール doc「参照競合の判定」節参照）。
+/// を使う）。
 #[must_use]
 pub fn toolbar<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     ANATOMY.part("toolbar", "div", attrs, children)
@@ -369,8 +252,7 @@ pub fn selection_count<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) 
 /// `data-value` が偶然列 id と一致する場合でも、wasm-full 配線層が
 /// 「列表示切替トリガーである」ことを `data-scope`/`data-part`/列の実在
 /// 確認だけでなく本マーカーの有無で明示的に判別できるようにする
-/// （codex-review P1 指摘、`crates/wasm-full/src/data_table.rs`
-/// `handle_toggle_column` 参照）。呼び出し側の `attrs` に同名キーを渡しても
+/// （`crates/wasm-full/src/data_table.rs` の `handle_toggle_column` 参照）。呼び出し側の `attrs` に同名キーを渡しても
 /// [`column_toggle_item`] 内で除去し、偽装（本来 column-toggle ではない
 /// `checkbox_item` へこのマーカーを紛れ込ませること）はできない。
 pub const COLUMN_TOGGLE_ITEM_MARKER: &str = "data-column-toggle";
@@ -386,7 +268,7 @@ const COLUMN_TOGGLE_ITEM_RESERVED: &[&str] = &[COLUMN_TOGGLE_ITEM_MARKER];
 /// `data-scope` は `menu` のまま（本モジュールの `data-scope="data-table"`
 /// を上書きしない、入れ子スロットとしての独立性を保つ）。あわせて
 /// [`COLUMN_TOGGLE_ITEM_MARKER`] を固定付与し、無関係な `checkbox-item`
-/// との区別を可能にする（codex-review P1 指摘）。
+/// との区別を可能にする。
 #[must_use]
 pub fn column_toggle_item<'a>(
     column: &ColumnProps<'a>,
@@ -587,7 +469,7 @@ impl DataTable {
 /// [`DataTable::decode_action`] で接続する）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataTableAction {
-    /// 指定列でソートを巡回させる（モジュール doc「状態モデル」参照）。
+    /// 指定列でソートを巡回させる（モジュール doc 参照）。
     Sort(String),
     /// ソートを解除する（`sort` を `None` にする）。
     ClearSort,
@@ -737,7 +619,7 @@ impl Hydrate for DataTable {
                 // NOTE: `column_list.len() != 1` を明示的に拒否する（末尾要素のみを
                 // 黙って採用し残りを捨てる `.next()` 単独運用は非対称かつ非決定的な
                 // フォールバックであり、クライアント改ざん入力に対する fail-closed
-                // 不変条件（モジュール doc「セキュリティ不変条件」）に反する）。
+                // 不変条件（モジュール doc 参照）に反する）。
                 if column_list.len() != 1 {
                     return Err(HydrateError::InvalidValue {
                         attr: attr_name_column,
@@ -811,12 +693,9 @@ mod tests {
         assert!(t.hidden_columns().is_empty());
     }
 
-    /// codex-review P1 指摘（PR #2303）の回帰テスト: `DataTable::new` は
-    /// 空文字列の列 id を持つ `sort` を未ソート（`None`）へ正規化する。
-    /// 正規化前はこの状態が `hydration_attrs()` →
-    /// `from_hydration_attrs()` のラウンドトリップで `InvalidValue` に
-    /// なる契約不整合を起こしていた（生成時と hydration 時の非空条件が
-    /// 統一されていなかったため）。
+    /// `DataTable::new` は空文字列の列 id を持つ `sort` を未ソート（`None`）へ正規化する。
+    /// 生成時と hydration 時の非空条件を揃え、`hydration_attrs()` →
+    /// `from_hydration_attrs()` のラウンドトリップが `InvalidValue` にならないことの回帰テスト。
     #[test]
     fn new_normalizes_empty_sort_column_id_to_unsorted() {
         let t = DataTable::new(Some((String::new(), SortDirection::Ascending)), Vec::new());
@@ -829,7 +708,7 @@ mod tests {
         assert_eq!(restored.sort(), None);
     }
 
-    /// codex-review P1 指摘（PR #2303）の回帰テスト: 公開 `update()` を
+    /// 回帰テスト: 公開 `update()` を
     /// `DataTableAction::Sort(String::new())` で直接呼んでも、
     /// `decode_action` の wire dispatch（空 payload は `None`）と同じ
     /// no-op 扱いになり、空 id でソート状態へ到達できない。
@@ -1202,7 +1081,7 @@ mod tests {
         assert!(matches!(err, HydrateError::InvalidValue { .. }));
     }
 
-    /// レビュー指摘（イシュー #2125）: `data-hydrate-sort-column` に複数値が
+    /// `data-hydrate-sort-column` に複数値が
     /// 詰められた改ざん入力を、末尾要素を黙って捨てて先頭のみ採用する
     /// フォールバックではなく fail-closed に拒否することを固定する
     /// （`hidden-columns` 側の重複拒否と対称な検証）。

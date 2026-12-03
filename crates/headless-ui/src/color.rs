@@ -1,38 +1,23 @@
-//! RGB / HSL / HSV / HEX の色空間相互変換コア（イシュー #838、親 #837）。
+//! RGB / HSL / HSV / HEX の色空間相互変換コア。
+//! [`crate::color`]（唯一の消費元）と ColorPicker が土台にする、外部依存ゼロ・整数演算のみの
+//! 純粋関数モジュール（ブラウザ API に依存しない）。
 //!
-//! `fandhe-frontend-pre-styled-ui` の [`crate::color`]（本モジュールの唯一の
-//! 消費元、`ColorSwatch` #838 が使う）と、後続の ColorPicker（#837 配下の
-//! 別イシュー）が土台にする、外部依存ゼロ・整数演算のみの純粋関数モジュール。
-//! `qr_encode`（#774）と同型の「標準ライブラリのみで完結する決定的アルゴリズム
-//! モジュール」であり、ブラウザ API（`web-sys` 等）には一切依存しない。
+//! # 丸め規則
 //!
-//! # 丸め規則（module 全体で固定する不変条件）
+//! - `f32`/`f64` は使わず、すべて `i64`/`u32`/`u8` のスケール付き整数演算で完結する。
+//! - 正の有理数 `num/den` は round half up `(2*num + den) / (2*den)`（`div_round_half_up`）で丸める。
+//! - 負値が生じ得る色相差分は [`i64::rem_euclid`] で `[0, 360*delta)` へ正規化してから同じ式を適用する。
+//! - 無彩色（`max == min`）は `S = 0` かつ `H = 0` と定義する（色相は不定のため、CSS Color の慣習に従う）。
 //!
-//! - `f32`/`f64` を一切使わない。すべて `i64`/`u32`/`u8` のスケール付き整数
-//!   演算で完結する。
-//! - 正の有理数 `num/den`（`num`,`den` ともに非負）の丸めは round half up:
-//!   `(2*num + den) / (2*den)`（`div_round_half_up`）で固定する。
-//! - 負値が生じ得る中間項（色相差分）は [`i64::rem_euclid`] で事前に
-//!   `[0, 360*delta)` の正域へ正規化してから同じ丸め式を適用する
-//!   （`hue_degrees` 参照）。
-//! - 無彩色（`max == min`、グレー・白・黒）は `S = 0` かつ `H = 0` と定義する
-//!   （色相が数学的に不定であるための安全側の既定、CSS Color 仕様の慣習に
-//!   従う）。
+//! # fail-closed 方針
 //!
-//! # fail-closed 方針（セキュリティ不変条件）
-//!
-//! - [`Color::parse_hex`] は `#rgb`/`#rgba`/`#rrggbb`/`#rrggbbaa` の 4 形式
-//!   以外（長さ不正・`#` 欠落・非 16 進文字）をすべて `Err` にする（黙って
-//!   補正しない）。
-//! - [`Hsl::new`]/[`Hsv::new`] は範囲外（`h > 359` または `s`/`l`/`v` > 100）
-//!   を構築不能にする fallible コンストラクタのみを公開する（フィールドは
-//!   非公開）。
-//! - [`Color::to_hex_string`] の出力字母は常に `#` + `[0-9a-f]` に閉じる
-//!   （`fandhe-frontend-pre-styled-ui::color_swatch` が CSS カスタム
-//!   プロパティ値としてそのまま使う契約の根拠、`crates/pre-styled-ui/src/
-//!   color_swatch.rs` 参照）。
-//! - [`ColorError`] の `Display` は静的文言のみで入力値をエコーしない
-//!   （`docs/policy/`・`StylesheetError` と同じ機微情報露出防止方針）。
+//! - [`Color::parse_hex`] は `#rgb`/`#rgba`/`#rrggbb`/`#rrggbbaa` 以外（長さ不正・`#` 欠落・非 16 進文字）を
+//!   黙って補正せず `Err` にする。
+//! - [`Hsl::new`]/[`Hsv::new`] は範囲外（`h > 359`、`s`/`l`/`v` > 100）を構築不能にする fallible
+//!   コンストラクタのみを公開する（フィールドは非公開）。
+//! - [`Color::to_hex_string`] の出力は常に `#` + `[0-9a-f]` に閉じる
+//!   （`pre-styled-ui::color_swatch` が CSS カスタムプロパティ値としてそのまま使う契約）。
+//! - [`ColorError`] の `Display` は静的文言のみで入力値をエコーしない。
 
 use std::fmt;
 
