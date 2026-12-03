@@ -174,9 +174,7 @@ fn apply_one(kind: &BindingKind, element: &Element, value: &BoundValue) {
             }
             // `srcset` はカンマ区切りの URL 候補を持つ特殊構文のため
             // `is_url_attr` の対象外（`URL_ATTRS` に非該当）。`render_into`
-            // と同一の `is_safe_srcset` で候補分割検証する（イシュー #373
-            // レビュー指摘対応: 従来は `render_into` にのみ実装されており
-            // 本経路では未検証だった）。
+            // と同一の `is_safe_srcset` で候補分割検証する。
             if name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(&text) {
                 let _ = element.remove_attribute(name);
                 return;
