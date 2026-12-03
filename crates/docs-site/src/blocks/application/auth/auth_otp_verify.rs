@@ -1,82 +1,19 @@
-//! `auth-otp-verify` block（イシュー #2964、親 #2951「Blocks
-//! アプリケーション B」配下。Auth カテゴリ 5 件目、`login-01`/`login-04`/
-//! `signup-01`/`signup-05` に続く）。
+//! `auth-otp-verify` block（イシュー #2964、親 #2951）。6 桁コードの確認画面を合成する。
 //!
-//! # 使用部品
-//!
-//! `pin-input`（6 桁コード入力）+ `field`（label/helper_text 配線）/
-//! `button`（Solid 確認・Link 再送信）/ `link`（戻る導線）/ `heading`
-//! （見出し）/ `text`（説明文）の 6 部品を合成する（[`BLOCK`] の `parts`
-//! に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 参照・差分
-//!
-//! 主参照 R0144（集約元も同一 1 件のため差分なし。`_/blocks-intake/` は
-//! 本 worktree に存在しないため、レイアウトはイシュー本文の仕様記述のみで
-//! 確定した。`page-heading-avatar`〔#2931〕/ `list-title-meta`〔#2925〕と
-//! 同型の扱い）。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 確認ボタンは `button::button` の既定 `type="button"` のまま用い、
-//! 桁入力欄も `name` を持たない（[`fandhe_frontend_pre_styled_ui::pin_input::hidden_input`]
-//! を使わず送信値を運ぶ相手を作らない）。値は一切送信されず、認証・検証
-//! ロジックを持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
-//!
-//! # 桁入力の部分入力状態（固定表示）
-//!
-//! 6 桁のうち先頭 3 桁のみ値を持つ部分入力状態で固定する（`data-filled`
-//! の見え方を静的に示す）。実際の値は意味を持たないダミー。
-//!
-//! # `field` との配線
-//!
-//! `field::label` の `for` は [`fandhe_frontend_headless_ui::field::FieldProps`]
-//! の `id` から `"{id}-control"` を自動導出するため、先頭桁の `input` にのみ
-//! 同じ値を `id` 属性として明示的に付与し解決させる。`field::helper_text`
-//! も同様に `"{id}-helper-text"` を自動導出するため、全桁の `input` に
-//! `aria-describedby` として明示的に同じ値を付与する（`field::root` の
-//! 子として桁入力を直接並べるため、`field::label`/`field::helper_text`
-//! 自身の自動配線対象〔input/textarea/select〕には該当せず、この手動
-//! 配線が唯一の接続経路になる）。
-//!
-//! # 各桁の `aria-labelledby`（Codex 指摘 #3416 対応）
-//!
-//! [`fandhe_frontend_headless_ui::pin_input::input`] は `aria-label="PIN
-//! digit N of M"` を固定で付与するが、これは桁位置のみを表し
-//! `field::label` の「Verification code」を含まない。`field::label` の
-//! `for`（`"{FIELD_ID}-control"`）は先頭桁のみを指すため、スクリーン
-//! リーダーは残り 5 桁を「Verification code」の一部と認識できない。
-//! 本 block は全桁の `input` に `aria-labelledby="{field label id}
-//! {桁位置の visually-hidden id}"` を追加で渡し（headless 側の固定
-//! `aria-label` はそのまま残す。WAI-ARIA では両方存在する場合
-//! `aria-labelledby` が優先されるため、値の重複や矛盾は生じない）、
-//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] で桁ごとの
-//! 「digit N of M」テキストを持つ非表示要素を各 `input` の直後に置く
-//! ことで、各桁で「Verification code」+「digit N of M」の両方が
-//! アクセシブルネームとして読み上げられるようにする。`field::label` の
-//! `id` は `FieldProps` の既定導出（`"{FIELD_ID}-label"`、`FieldIds` を
-//! 渡していないため上書きされない）にそのまま追随する。
-//!
-//! # 「戻る」導線は `link`、「再送信」は `ButtonVariant::Link`
-//!
-//! 「戻る」は実在する兄弟ページ `../login-01/` への遷移のため `link::root`
-//! を使う（`href="#"` を使わない方針、`newsletter_stacked.rs` と同型）。
-//! 「再送信」はページ遷移を伴わない状態変化アクションのため
-//! `login_01`/`signup_05` と同判断で `ButtonVariant::Link` を使う。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field::root`/`pin_input::root`/`button::button`/`heading::heading`/
-//! `text::text`/`link::root` は `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有スタイルは
-//! `data-blocks-auth-otp-verify-*` 属性で渡し、素の `div` には
-//! `blocks-auth-otp-verify-*` class を使う（`signup_05` と同型の混在規則、
-//! `crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節参照）。`pin-input` の桁枠の中央寄せは
-//! `pin_input::control` 自体の既定 CSS を変えず、block 側スコープ限定
-//! セレクタで対応する（他クレート契約への影響回避）。
+//! - 使用部品: `pin-input` / `field` / `button` / `link` / `heading` / `text` の 6 部品（[`BLOCK`] の `parts` に一致させる契約）。
+//! - 参照: 主参照 R0144（差分なし）。`_/blocks-intake/` が無くレイアウトはイシュー本文のみで確定。
+//! - `<form>` を使わず送信処理を持たない: 確認ボタンは既定 `type="button"`、桁入力欄は `name` を持たず `pin_input::hidden_input` も使わない（§3.25）。
+//! - 固定表示: 6 桁のうち先頭 3 桁のみ値を持つ部分入力状態（ダミー値）。
+//! - `field` との配線: `field::label` の `for`（`"{id}-control"` を自動導出）に合わせて先頭桁の `input` にのみ同じ値を `id` として付け、
+//!   `field::helper_text` の `"{id}-helper-text"` は全桁の `aria-describedby` に手動で付ける（桁入力は `field::root` の子で自動配線の対象外）。
+//! - 各桁の `aria-labelledby`: headless 側の固定 `aria-label`（`PIN digit N of M`）は「Verification code」を含まないため、全桁に
+//!   `aria-labelledby="{field label id} {桁位置の visually-hidden id}"` を渡す（両方ある場合は `aria-labelledby` が優先）。桁ごとの
+//!   「digit N of M」は [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] で `input` 直後に置く。`field::label` の `id` は
+//!   `FieldProps` の既定導出（`"{FIELD_ID}-label"`）に追随し、`FieldIds` は渡さない。
+//! - 「戻る」は実在する `../login-01/` への `link::root`、「再送信」は `ButtonVariant::Link`。
+//! - CSS フック: `class` が除去される部品は `data-blocks-auth-otp-verify-*` 属性、素の `div` は `blocks-auth-otp-verify-*` class
+//!   （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節）。桁枠の中央寄せは `pin_input::control` の
+//!   既定 CSS を変えず、block 側スコープ限定セレクタで行う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

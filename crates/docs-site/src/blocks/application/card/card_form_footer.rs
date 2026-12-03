@@ -1,93 +1,19 @@
-//! `card-form-footer` block（イシュー #2899。Application/Card カテゴリ、
-//! `cursor-hover-cards` に続く 2 件目）。主参照 R0030（テキスト・選択・
-//! 複数行の代表的なフォーム入りカード）と集約元 R0027（支払方法選択を
-//! radio card に置き換えた版）を集約する合成例。
-//!
-//! # 使用部品
-//!
-//! `card` / `field` / `input` / `select` / `textarea` / `radio-card` /
-//! `button` / `text` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新しい UI 部品は追加しない。
-//!
+//! `card-form-footer` block（イシュー #2899）。主参照 R0030（フォーム入りカード）と集約元 R0027（支払方法を radio card にした版）の合成例。
+//! 使用部品は `card`/`field`/`input`/`select`/`textarea`/`radio-card`/`button`/`text` の 8 部品（[`BLOCK`] の `parts` に一致させる契約）。
+//! `<form>` は使わずボタンは既定 `type="button"`、`text` は styled 側を `styled_text` で取り込む。決済情報（カード番号等）の入力欄は置かない。
 //! # 2 例を並べる理由
-//!
-//! 主参照 R0030（テキスト入力・select・textarea の代表構成、
-//! [`report_card`]）に対し、集約元 R0027（支払方法選択を radio card に
-//! 置き換えた版、[`payment_card`]）を差分として並置する。1 つの Demo へ
-//! 詰め込むより、代表形と radio card 版の違いを一目で読み取れる
-//! （`pricing-single-split` と同型の判断）。
-//!
+//! 代表形 [`report_card`] に radio card 版 [`payment_card`] を差分として並置し、違いを一目で読み取れるようにする（`pricing-single-split` と同型）。
 //! # 支払方法 radio card をネイティブ disabled にする理由
-//!
-//! [`radio_card::item_hidden_input`] はラベルクリック・キーボード操作で
-//! ブラウザがネイティブに `checked` を切り替え得る有効な `<input
-//! type="radio">` である。docs サイトは JS ハイドレーションを行わず選択
-//! 状態を追従できないため、`pricing_single_split`/
-//! `contact_split_form_image` と同じく `disabled: true` を全パーツへ共有し
-//! ネイティブ操作を構造的に禁止する。`root` へは `radio_card::root` が
-//! `disabled` から自動付与しない `aria-disabled="true"` を明示付与し、
-//! disabled radio がフォームモード走査から除外されても現在の選択が伝わる
-//! よう独立した [`styled_text::text`] で明文化する。中和 CSS は
-//! [`LAYOUT_CSS`] が担う。
-//!
+//! [`radio_card::item_hidden_input`] はラベルクリック・キーボードでネイティブに `checked` が切り替わり得る有効な `<input type="radio">` で、
+//! JS ハイドレーションが無く追従できないため `disabled: true` を全パーツへ共有する。`radio_card::root` は `disabled` から `aria-disabled` を
+//! 自動付与しないため明示付与し、disabled radio がフォームモード走査から除外されても現在の選択が伝わるよう [`styled_text::text`] で明文化する。
 //! # select を閉じた状態の固定表示で置く理由
-//!
-//! `fandhe_frontend_pre_styled_ui::select` の開閉は
-//! `fandhe-frontend-wasm-full` の JS 配線が担う（headless `select` doc
-//! 参照）。docs サイトは JS ハイドレーションを行わないため、本 Demo は
-//! `OpenState::Closed` で固定した静的表示に留まる。操作しても開閉が
-//! 追従できない `<button>` を操作可能に見せないよう、`SelectProps`
-//! （`fandhe_frontend_headless_ui::select::SelectProps`）へ
-//! `disabled: true` を渡し、trigger へネイティブ `disabled` 属性を
-//! 付与する（`payment_method_field` の radio card と同じ構造的禁止の
-//! 判断、レビュー指摘 P2 対応）。`disabled_declarations()` による
-//! `opacity: 0.5` は他の有効な input/textarea と並ぶと不整合に見えるため、
-//! radio card と同じく [`LAYOUT_CSS`] で trigger の opacity を 1 に復元する
-//! （Bugbot 指摘対応）。`positioner`/`content` は `hidden` 付きのまま出力
-//! し、`aria-controls`/`aria-labelledby` の参照先が宙に浮かないようにする
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` 対策）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`field::root`/`input::input`/`textarea::textarea`/
-//! `select::root`/`radio_card::root`/`button::button` は `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! カード個別のフックは `data-blocks-card-form-footer-card` 属性で渡す。
-//! 素の `div` には `.blocks-card-form-footer-*` クラスを使う。
-//!
+//! select の開閉は `fandhe-frontend-wasm-full` の JS 配線が担うため `OpenState::Closed` 固定とし、`SelectProps` に `disabled: true` を渡して
+//! trigger をネイティブ `disabled` にする。`disabled_declarations()` の `opacity: 0.5` は [`LAYOUT_CSS`] で 1 に復元し（radio card も同様）、
+//! `positioner`/`content` は `hidden` 付きで出して `aria-controls`/`aria-labelledby` を宙に浮かせない。
 //! # id / ARIA の方針
-//!
-//! 2 インスタンスあるため id 接頭辞をカードごとに分ける
-//! （`blocks-card-form-footer-report-*`/`-payment-*`）。`field::root` に
-//! 渡す `id` から `for`/コントロール `id` が導出され、select の
-//! `label`/`content` の id、radio card の `label` id・`name` もカードごとに
-//! 一意にする。
-//!
-//! # ブレークポイント
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! ため、`40rem` をリテラルで直書きする（既存 block と同じ判断）。狭幅
-//! （既定）は footer のボタンを縦積み・全幅にし、`40rem` 以上で横並び・
-//! 右寄せへ切り替える。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（既存 block と
-//! 同じ回避方法）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0030、集約元は R0027。文言・配色・アイコンは独自に
-//! 書く（他 block と同じライセンス上の転記制限）。決済情報（カード番号等）
-//! の入力欄は置かない（実在の決済フォームに見えることを避けるため）。
+//! id 接頭辞をカードごとに分け（`blocks-card-form-footer-report-*`/`-payment-*`）、`field::root` の `id` 由来の `for`/コントロール `id`、
+//! select の `label`/`content`、radio card の `label` id・`name` も一意にする。`class` が除去される部品のフックは `data-blocks-card-form-footer-card`。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

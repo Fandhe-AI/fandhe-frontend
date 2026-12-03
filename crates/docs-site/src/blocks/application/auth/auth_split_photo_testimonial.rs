@@ -1,113 +1,23 @@
-//! `auth-split-photo-testimonial` block（イシュー #2966。親トラッキング
-//! #2730「Blocks 目的別パーツ拡充ツリー」配下、区分は application、
-//! カテゴリは Auth）。片側にサインイン/サインアップフォーム、もう片側に
-//! 背景写真 + 暗幕 + 顧客の声（引用・氏名・肩書）を置く 2 カラム block。
+//! `auth-split-photo-testimonial` block（イシュー #2966）。片側にサインイン/サインアップフォーム、もう片側に背景写真 + 暗幕 + 顧客の声
+//! （引用・氏名・肩書）を置く 2 カラム block。参照ファイル・取得手段・内部識別子は記載しない（§9）。
 //!
-//! # 使用部品
-//!
-//! `field` / `input` / `button` / `link` / `checkbox` / `separator` /
-//! `image` / `blockquote` / `avatar` / `heading` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `text`/`icon` は使用部品に含まれないため、説明文・ソーシャルログイン
-//! ボタンは素の `div`（レイアウト用 CSS クラスのみ）とアイコンなしの
-//! テキストボタンで表現する（実ブランド名・ロゴを持ち込まない方針とも
-//! 整合する）。フォーム見出し（「おかえりなさい」/「アカウントを作成」）は
-//! pre-styled-ui `heading::heading`（`HeadingLevel::H3`）で意味づける（PR
-//! #3418 レビュー指摘対応・Bugbot: 素の `el("h2", ...)` は
-//! `data-scope` 祖先を持たないため `crate::layout::with_heading_anchors`
-//! の `h2`/`h3` 収集から除外されず、Demo 見出しが右目次（`.docs-toc`）へ
-//! 混入していた。`heading` は `data-scope="heading"` を持つため同関数の
-//! 「`data-scope` を持つ要素の部分木は収集除外」規則に構造的に乗る。
-//! `contact_form_testimonial` 等の既存 block と同じ手法）。
-//!
+//! - 使用部品: `field` / `input` / `button` / `link` / `checkbox` / `separator` / `image` / `blockquote` / `avatar` / `heading` の 10 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約）。`text`/`icon` は含めず、ソーシャルログインはアイコンなしのテキストボタン。
+//! - 見出しは `heading::heading`（`HeadingLevel::H3`）: 素の `h2` は `with_heading_anchors` の収集対象になり右目次へ混入する。
+//! - 補助リンク: 「パスワードをお忘れですか」は遷移先が無いため `link::root` の `href="#"` ではなく `ButtonVariant::Link`。サインアップ形の切替導線は
+//!   サインイン形コンテナの `id`（[`AuthVariant::id`]）への同一ページ内アンカー（`external: false`）。暗幕は `--fandhe-color-fg`/`-bg` の反転ペア。
+//! - recipe（(0,2,0)）には `[data-scope][data-part][data-blocks-auth-split-photo-testimonial-*]`（(0,3,0)）で勝つ。
 //! # 1 つの Demo に 2 つの形（サインイン/サインアップ）を縦に並べる
-//!
-//! `contact_split_form_info` と同じ手法で、[`demo`] はルート
-//! `div.blocks-auth-split-photo-testimonial-stack`（[`Block::demo_class`]
-//! とは意図的に別名、既存 block と同じ Bugbot 教訓の回避）の中に
-//! 「形ラベル + 形の本体」の組を 2 つ縦に並べる。
-//!
-//! - **形 A（サインイン）**: `data-blocks-auth-split-photo-testimonial-
-//!   variant="sign-in"`。DOM 順は「フォーム → 写真パネル」（`>= 48rem` で
-//!   左フォーム・右写真）。
-//! - **形 B（サインアップ）**: `variant="sign-up"`。DOM 順は「写真パネル →
-//!   フォーム」（`>= 48rem` で左写真・右フォーム）。写真パネルは
-//!   非インタラクティブな表示専用要素（フォーカス可能な子を持たない）
-//!   なため、DOM 順を形ごとに入れ替えても Tab 順は視覚順とそのまま一致する
-//!   （`order`/`grid-column` による明示的な列の入れ替えは行わない）。
-//!
-//! # 参照元と原案からの差分
-//!
-//! Issue #2966 のレイアウト仕様（写真+暗幕+推薦文の片側パネル、区切り線を
-//! 挟んだソーシャルログイン + 入力欄の縦積みフォーム）から構成した。
-//! 具体的な参照ファイル・取得手段・内部識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。原案からの意図的な差分:
-//!
-//! - ソーシャルログインはアイコンなしのテキストボタン（`icon` 部品を
-//!   使用部品に含めないため、実ブランドロゴも複製しない）。
-//! - 暗幕の配色は `--fandhe-color-fg`/`--fandhe-color-bg` の反転ペア
-//!   （[`blog_overlay_cards`](super::super::blog::blog_overlay_cards) と
-//!   同型）。
-//! - 補助リンク: パスワード再設定（サインイン形「パスワードをお忘れですか」）
-//!   は遷移先を持たないため `link::root` の `href="#"` ではなく
-//!   `ButtonVariant::Link` の `<button type="button">` を使う（`auth_dropdown_panel`・
-//!   `login_04` と同じ判断。PR #3418 レビュー指摘対応:
-//!   固定外部 URL〔本リポジトリ自身〕へ遷移する以前の実装は、文言
-//!   「パスワードをお忘れですか」と無関係のリポジトリへ遷移する動作が
-//!   食い違っていた）。アカウント切り替え導線（サインアップ形「すでに
-//!   アカウントをお持ちの方はこちら」）は Demo 内にサインイン形が実在
-//!   するため、サインイン形コンテナの `id`（[`AuthVariant::id`]）への
-//!   同一ページ内アンカー（`href="#..."`、`external: false`）にする（PR
-//!   #3418 レビュー指摘対応。文言と遷移先の不一致——遷移すると謳いながら
-//!   実際には別ページへ飛ぶ——を防ぐ）。
-//! - チェックボックスは未チェック固定の静的表示（状態遷移は扱わない）。
-//! - `<form>` は出力せず、送信ボタンは `button::button` の既定
-//!   `type="button"` のまま用いる。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_core::text`（テキストノード生成関数）のみを使い、
-//! `fandhe_frontend_pre_styled_ui::text` モジュール（styled Text 部品）は
-//! 使用部品に含まれないため import しない（名前衝突は発生しない）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `field::root`/`input::input`/`button::button`/`link::root`/
-//! `checkbox::root`/`separator::separator`/`image::image`/
-//! `blockquote::root`/`avatar::root` はいずれも `drop_class_attr`（または
-//! 同型の固定属性マージ）により呼び出し側 `attrs` の `class` を黙って除去
-//! する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-auth-split-photo-testimonial-*` 属性で渡し、[`LAYOUT_CSS`]
-//! 側も同じ属性セレクタで対応する。素の `div`・`blockquote::content`/
-//! `caption`・`separator::group`/`label` には `class` がそのまま効くため、
-//! それらは `.blocks-auth-split-photo-testimonial-*` クラスセレクタを使う。
-//!
-//! # 詳細度の罠（recipe への勝ち方）
-//!
-//! 部品 recipe（詳細度 (0,2,0)）に確実に勝つため、上書きは
-//! `[data-scope="…"][data-part="…"][data-blocks-auth-split-photo-
-//! testimonial-*]` の 3 セレクタ構成（詳細度 (0,3,0)）で行う
-//! （`login_04`/`contact_form_testimonial` と同型の判断）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節・`docs/policy/intentional-non-adoption.md` §3.25 に従い、
-//! 本 Demo はフォーム・状態機械・認証処理を持たない静的な合成例である。
-//! ボタンはすべて `button::button` の既定 `type="button"` のまま用い、
-//! チェックボックスは `CheckedState::Unchecked` 固定である。文言・氏名・
-//! 肩書はすべて架空のもの（実企業名・実クレデンシャル・PII を含まない）。
+//! [`demo`] はルート `div.blocks-auth-split-photo-testimonial-stack`（[`Block::demo_class`] とは別名）に「形ラベル + 形の本体」を 2 組置く。
+//! 形 A は `variant="sign-in"`・DOM 順「フォーム → 写真パネル」、形 B は `"sign-up"`・「写真パネル → フォーム」（どちらも `>= 48rem` で 2 カラム）。
+//! 写真パネルは非インタラクティブ（フォーカス可能な子なし）で Tab 順は視覚順と一致するため、`order`/`grid-column` で列を入れ替えない。
 //!
 //! # `id`/`name` の一意性
+//! `FieldProps::id` から `-control`/`-label` の id が決まるため形ごとに接頭辞を変える（`blocks-auth-split-photo-testimonial-signin-*`/`-signup-*`）。
+//! checkbox の `hidden_input` の `name` も形ごとに変え、両形とも `has_helper_text: false` に固定して存在しない id を指す `aria-describedby` を出さない。
 //!
-//! [`fandhe_frontend_pre_styled_ui::input::FieldProps::id`] から
-//! `-control`/`-label` の id が決まるため、形ごとに接頭辞を変える
-//! （`blocks-auth-split-photo-testimonial-signin-*`/`-signup-*`）。
-//! checkbox の `hidden_input` の `name` も形ごとに変える。両形とも
-//! `has_helper_text: false` に固定し、存在しない id を指す
-//! `aria-describedby` を出さない。
+//! # `<form>` を持たない・データ取得/送信を行わない
+//! `<form>` を出さずボタンは既定 `type="button"`、チェックボックスは `CheckedState::Unchecked` 固定、文言・氏名・肩書は架空（§3.25）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -610,8 +520,8 @@ mod tests {
     /// Demo が期待する 10 部品を出力すること、非対話制約（`<form>` 不在・
     /// `data:` URI 不在・`href="#"` 不在・チェック済みマーク不在）を満たす
     /// ことの単体回帰。フォーム見出しが `heading` 部品（`data-scope`
-    /// を持つ）で意味づけられ、素の `<h2` を出力しないこと（PR #3418
-    /// レビュー指摘対応・TOC 混入の回帰固定）も合わせて固定する。
+    /// を持つ）で意味づけられ、素の `<h2` を出力しないこと（TOC 混入の
+    /// 回帰固定）も合わせて固定する。
     #[test]
     fn demo_composes_expected_parts_and_avoids_forms() {
         let html = render(&demo());
@@ -657,8 +567,8 @@ mod tests {
     }
 
     /// サインアップ形の「すでにアカウントをお持ちの方はこちら」がサインイン
-    /// 形コンテナの実在 `id` を指す同一ページ内アンカーであること（PR #3418
-    /// レビュー指摘対応。文言と遷移先の不一致・死リンクの回避を固定する。
+    /// 形コンテナの実在 `id` を指す同一ページ内アンカーであること
+    /// （文言と遷移先の不一致・死リンクの回避を固定する。
     /// `auth_split_accent_panel::switch_links_point_at_existing_instance_ids`
     /// と同型）。
     #[test]
@@ -711,8 +621,8 @@ mod tests {
     }
 
     /// `agree_checkbox` の `disabled` 既定 CSS（opacity: 0.5 相当）を
-    /// [`LAYOUT_CSS`] が中和すること（PR #3418 レビュー指摘対応。
-    /// `data-blocks-auth-split-photo-testimonial-agree` 属性が実際に出力
+    /// [`LAYOUT_CSS`] が中和すること
+    /// （`data-blocks-auth-split-photo-testimonial-agree` 属性が実際に出力
     /// されることも合わせて固定する）。
     #[test]
     fn layout_css_neutralizes_disabled_checkbox_opacity() {
@@ -724,7 +634,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れる
-    /// こと（既存 block と同じ Bugbot 教訓の固定）。
+    /// こと（既存 block と同じ命名の分離を固定する）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

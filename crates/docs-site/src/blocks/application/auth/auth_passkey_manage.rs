@@ -1,47 +1,22 @@
-//! `auth-passkey-manage` block（イシュー #3826）。登録済み passkey の一覧
-//! （名前・作成日・最終使用日・現在の端末バッジ）、`editable` による名前の
-//! インプレース変更、`dialog`（alertdialog）による削除確認を並べた静的な
-//! 合成例。`auth/mod.rs` の `blocks()` から連結される
-//! （`docs/design/docs-site-blocks-section.md` §18）。
+//! `auth-passkey-manage` block（イシュー #3826）。登録済み passkey の一覧（名前・作成日・
+//! 最終使用日・現在の端末バッジ）、`editable` による名前のインプレース変更、`dialog`
+//! （alertdialog）による削除確認を並べた静的な合成例（`docs/design/docs-site-blocks-section.md` §18）。
 //!
-//! # 使用部品
-//!
-//! `table` / `editable` / `dialog` / `badge` / `button` / `heading` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。見出しは `heading::heading`
-//! だけを使う。素の `h2`/`h3` は `data-scope` 祖先を持たず、ページ右目次
-//! （`.docs-toc`）へ混入するため（`settings_api_keys_table.rs` と同じ判断）。
-//!
-//! # 3 パネルを静的に併記する（無 JS）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、状態ごとの見本を縦に並べる。
-//! 一覧は `EditMode::Preview`、名前変更パネルは `EditMode::Edit`（input と
-//! Save/Cancel が見える状態）、削除確認は開いた状態の alertdialog を描く。
-//! 一覧の Rename ボタンや `dialog` のトリガーを押しても開閉しない。
-//! `aria-modal` は静的デモが閉じる機構を持たないため `false` にする。
-//!
-//! # `<form>` を使わない・name は送信経路にならない
-//!
-//! 本 Demo は `<form>` を出力せず、全ボタンは `type="button"`。headless の
-//! `editable::input` は `name` を必ず出力するため、空でない一意の値を渡すが、
-//! 送信先がないので送信経路にはならない。登録・改名・削除の実処理
-//! （WebAuthn・サーバー連携）は利用者側の責務であり、本 block は画面構成だけを
-//! 示す（`docs/policy/intentional-non-adoption.md` §3.25）。
-//! `activation_mode` / `submit_mode` も JS 側が読む静的ヒントに留まる。
-//!
-//! # ダミー値と商標回避
-//!
-//! passkey 名は汎用語のみとし、実在サービス・認証器の名称・ロゴ・識別子
-//! （AAGUID 等）は持ち込まない。日付は架空。
-//!
-//! # 狭幅では副次列を隠す
-//!
-//! `Created` / `Last used` 列だけを、レイアウトルートのコンテナ幅
-//! （`container-type: inline-size`）が狭いときに隠す。Name と Actions は残す。
-//!
-//! # CSS フックの選び方
-//!
-//! styled 部品は `class` を除去するため、部品には `data-blocks-auth-passkey-manage-*`
-//! を、素の `div` には `blocks-auth-passkey-manage-*` class を付ける。
+//! - 使用部品: `table` / `editable` / `dialog` / `badge` / `button` / `heading` の 6 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約）。見出しは `heading::heading` だけを使う
+//!   （素の `h2`/`h3` は `data-scope` 祖先を持たず、ページ右目次 `.docs-toc` へ混入する）。
+//! - 3 パネルを静的に併記（無 JS）: 一覧は `EditMode::Preview`、名前変更は `EditMode::Edit`、
+//!   削除確認は開いた alertdialog。トリガーを押しても開閉せず、`aria-modal` は `false`。
+//! - `<form>` を使わない: 全ボタンは `type="button"`。headless の `editable::input` は `name` を
+//!   必ず出力するため空でない一意の値を渡すが、送信先は無い。WebAuthn・サーバー連携は利用者側の
+//!   責務（`docs/policy/intentional-non-adoption.md` §3.25）。`activation_mode` / `submit_mode` は
+//!   JS 側が読む静的ヒントに留まる。
+//! - ダミー値: passkey 名は汎用語のみで、実在サービス・認証器の名称・ロゴ・識別子（AAGUID 等）は
+//!   持ち込まない。日付は架空。
+//! - 狭幅: レイアウトルートのコンテナ幅（`container-type: inline-size`）が狭いとき、
+//!   `Created` / `Last used` 列だけを隠す。Name と Actions は残す。
+//! - CSS フック: 部品には `data-blocks-auth-passkey-manage-*`、素の `div` には
+//!   `blocks-auth-passkey-manage-*` class を付ける（styled 部品は `class` を除去する）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

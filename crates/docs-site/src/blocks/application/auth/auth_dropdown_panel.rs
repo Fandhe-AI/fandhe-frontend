@@ -1,62 +1,19 @@
-//! `auth-dropdown-panel` block（イシュー #2962。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、対応表 ID R0685 を主参照とする合成例。
-//! 集約元は 1 件のみのため `site/blocks/auth-dropdown-panel.md` の
-//! 「原案差分メモ」節に個別の差分は記載しない。
+//! `auth-dropdown-panel` block（親トラッキング #2892、対応表 ID R0685 を主参照とする合成例）。ナビバー（`header`）右端の「サインイン」
+//! ボタンから開く `popover` パネル（メール・パスワード・送信・再設定と新規登録の導線）と、ヘルプ用 `menu`（閉状態）を並置する。
+//! 集約元は 1 件のみのため `site/blocks/auth-dropdown-panel.md` の「原案差分メモ」節に個別の差分は記載しない。
 //!
-//! # 構成（ナビバーのトリガーから開くサインインパネル）
-//!
-//! ナビバー（`header`）右端の「サインイン」ボタンを起点に開く `popover`
-//! パネル内に、メール・パスワード入力欄・送信ボタン・パスワード再設定と
-//! 新規登録の導線をまとめる。ヘルプ用の `menu`（閉状態）を並置し、
-//! `popover`/`menu` の 2 種類のオーバーレイ trigger を区別できるようにする。
-//!
-//! # 使用部品
-//!
-//! `popover` / `menu` / `field` / `input` / `button` / `link` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 静的表示（無 JS、サインインパネルを開いた状態で固定）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、Demo はサインイン
-//! パネルを開いた状態のまま固定描画する（[`super::super::header::
-//! header_flyout_menu`] と同じ判断）。トリガー（サインインボタン・
-//! ヘルプメニュー）は押しても何も起きないため `disabled: true`
-//! （ネイティブ `disabled` 属性 + `aria-disabled="true"`）にし、
-//! [`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで中和して通常状態と
-//! 同じ見た目に保つ。
-//!
-//! # 2 レイアウト並記（広幅・狭幅）
-//!
-//! `wide`（既定幅）と `narrow`（`data-blocks-auth-dropdown-panel-frame=
-//! "narrow"` で Demo 枠を `max-inline-size: 22rem` に固定した
-//! インスタンス）を caption 付きで縦に並記する（
-//! [`super::super::navbar::navbar_with_search`] と同型）。広幅では
-//! パネルをトリガー右揃えで絶対配置し、狭幅ではパネルをヘッダー全幅に
-//! 広げてトリガー直下へ配置する（イシュー本文の要件）。狭幅判定の
-//! 閾値は `< 48rem` ではなく `< 24rem`（`@container` 節参照）。docs
-//! サイトの `.docs-content` は最大幅 46rem のため、`48rem` のままでは
-//! `wide` インスタンスも常に狭幅条件を満たしてしまい広幅レイアウトを
-//! 実演できない（PR #3415 レビュー指摘）。
+//! - 使用部品: `popover`/`menu`/`field`/`input`/`button`/`link` の 6 部品（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs`）。
+//! - 静的表示: JS ハイドレーションが無いためパネルを開いた状態で固定描画。トリガー（サインインボタン・ヘルプメニュー）は
+//!   `disabled: true`（ネイティブ `disabled` 属性 + `aria-disabled="true"`）で、[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで通常の見た目に保つ。
+//! - 2 レイアウト: `wide` と `narrow`（`data-blocks-auth-dropdown-panel-frame="narrow"` で枠を `max-inline-size: 22rem` に固定）を縦に並記。
+//!   狭幅の閾値は `< 48rem` ではなく `< 24rem`（`.docs-content` の最大幅が 46rem のため 48rem では `wide` も狭幅条件を満たしてしまう）。
+//! - `<form>` を持たず認証処理を行わない: 送信ボタンは既定 `type="button"`、パスワード欄は `value` を持たない。「新規登録」は実在する
+//!   `signup-01` block ページへのリンク、「パスワードをお忘れですか」は `ButtonVariant::Link`（`href="#"` は使わない。`login_04` と同じ）。
 //!
 //! # id と ARIA の一意性
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-auth-dropdown-panel-{email,password,trigger,panel,title,
-//! menu-trigger,menu}-{variant}` の形で variant ごとに一意にする
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` 参照）。
-//!
-//! # `<form>` を持たない・認証処理を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。パスワード入力欄は `value` を持たず、値の送信・検証は一切
-//! 行わない。「新規登録」は実在する `signup-01` block ページへのリンク、
-//! 「パスワードをお忘れですか」は遷移先を持たないため `link::root` の
-//! `href="#"` ではなく `ButtonVariant::Link` の `<button type="button">`
-//! を使う（[`super::login_04`] と同じ判断）。
+//! `id`/`aria-controls`/`aria-labelledby` は `blocks-auth-dropdown-panel-{email,password,trigger,panel,title,menu-trigger,menu}-{variant}`
+//! の形で variant ごとに一意（`blocks_contract.rs` の `demo_output_has_no_dangling_aria_references_or_duplicate_ids`）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -343,62 +300,22 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節）。`--fandhe-*` トークンのみ使用し、
 /// 生値は幅・rem 指定のみに限る。
 ///
-/// # シェルの高さ確保
+/// # シェルの高さ確保と詳細度
+/// `.blocks-demo` は横方向のみ `overflow-x: auto` で縦方向はクリップされるため、`position: absolute; top: 100%` を持つ popover の
+/// `positioner` recipe のパネルがはみ出さないよう `[data-blocks-auth-dropdown-panel-shell]` へ `container-type: inline-size` と
+/// `min-block-size: 26rem` を宣言する。popover recipe は (0,2,0)、disabled は (0,3,0) のため、複合セレクタへ block 固有属性を足して
+/// 常に上回らせる（`menu` も同様）。
 ///
-/// `.blocks-demo` は横方向のみ `overflow-x: auto` だが縦方向はブロック軸の
-/// 自然な高さで確定するため、絶対配置されるサインインパネル（styled
-/// popover の `positioner` recipe が `position: absolute; top: 100%` を
-/// 持つ）がシェルの外へはみ出すと縦方向にクリップされる（
-/// [`super::super::header::header_flyout_menu`] と同じ教訓）。
-/// `[data-blocks-auth-dropdown-panel-shell]` へ `container-type:
-/// inline-size`（コンテナクエリの評価基盤）と `min-block-size: 26rem`
-/// （高さ予約）を宣言する。
+/// # 広幅・狭幅のパネル配置
 ///
-/// # popover recipe を上書きする詳細度
-///
-/// styled popover の `root`/`positioner`/`trigger`/`content` recipe は
-/// いずれも `[data-scope="popover"][data-part="..."]`（詳細度 `(0,2,0)`）
-/// の無条件 base 規則、disabled state は
-/// `[data-scope="popover"][data-part="trigger"][data-disabled]`（詳細度
-/// `(0,3,0)`）を持つ（`crates/pre-styled-ui/src/popover.rs` 参照）。本
-/// block はこれらを上書きするため、`data-scope`/`data-part` を含む複合
-/// セレクタへ block 固有属性を追加して常に 1 個以上上回る詳細度にする
-/// （[`super::super::header::header_flyout_menu`] と同じ判断）。
-/// `menu` の disabled state も同様（`crates/pre-styled-ui/src/menu.rs`）。
-///
-/// # 広幅時のパネル配置
-///
-/// popover recipe 既定は `positioner { left: 0; top: 100%; }` でトリガー
-/// から右へ伸びるため、右端に置かれたトリガーからだと水平オーバーフロー
-/// する。`right: 0; left: auto;` へ上書きしトリガー右揃えにする。`content`
-/// は `inline-size: 22rem` で固定幅にする。
-///
-/// # 狭幅時（`< 24rem`）のパネル配置
-///
-/// `@container blocks-auth-dropdown-panel (max-width: 23.99rem)` で
-/// popover の `root` を `position: static` に切り替え、包含ブロックを
-/// 共通祖先の `header`（[data-blocks-auth-dropdown-panel-root] へ常時
-/// `position: relative` を宣言済み）へ移す。`positioner` を
-/// `inset-inline: 0`（左右 0）にしてヘッダー幅いっぱいに広げ、`content`
-/// の固定幅は `inline-size: auto` で解除する（イシュー本文の「狭幅では
-/// パネルを幅いっぱいに広げトリガー直下に置く」要件）。
-///
-/// 閾値はイシュー本文が挙げる `48rem` ではなく `24rem` にする。docs
-/// サイトの `.docs-content` は最大幅 46rem のため、`48rem` のままでは
-/// `max-inline-size` を持たない `wide` インスタンスも常にこの
-/// `@container` 条件を満たしてしまい、広幅レイアウト（絶対配置・
-/// `content` 固定幅 22rem）を Demo 上で確認できなくなる（PR #3415
-/// レビュー指摘、コメント URL:
-/// <https://github.com/Fandhe-AI/fandhe-frontend/pull/3415#discussion_r4134148535>）。
-/// `narrow` インスタンスは `max-inline-size: 22rem` に固定済みのため、
-/// 22rem 超 46rem 以下のどの閾値でも両インスタンスを意図どおり
-/// 分離できる。
+/// 広幅は `right: 0; left: auto;` でトリガー右揃え、`content` は `inline-size: 22rem`。
+/// 狭幅（`@container blocks-auth-dropdown-panel (max-width: 23.99rem)`）は popover の `root` を
+/// `position: static` にして共通祖先の `header`（`[data-blocks-auth-dropdown-panel-root]` へ常時 `position: relative` を宣言済み）を包含ブロックにし、`positioner` を `inset-inline: 0`、
+/// `content` を `inline-size: auto` にする。閾値は `24rem`（`.docs-content` は最大幅 46rem）。
 ///
 /// # `h2` の見た目リセット
 ///
-/// サイト本文の `h2` 装飾（罫線・letter-spacing 等）がパネル見出し
-/// （`popover::title` の `h2`）へ乗るのを防ぐ（
-/// [`super::super::contact::contact_dialog_form`] と同型の判断）。
+/// サイト本文の `h2` 装飾がパネル見出し（`popover::title`）へ乗るのを防ぐ。
 const LAYOUT_CSS: &str = "\
 .blocks-auth-dropdown-panel-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-auth-dropdown-panel-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\

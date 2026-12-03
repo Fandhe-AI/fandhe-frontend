@@ -1,55 +1,22 @@
-//! `auth-tabs-card` block（イシュー #2967。ログイン／新規登録をカード
-//! 上部のタブで切り替える合成例。9 件目の Auth block）。
+//! `auth-tabs-card` block（イシュー #2967）。ログイン／新規登録をカード上部のタブで切り替える合成例。
 //!
 //! # 使用部品
 //!
-//! `card`（構造）/ `tabs`（ログイン・新規登録の切り替え）/ `field`（`group`/
-//! `root`/`label`/`helper_text`）+ `input`（メール・氏名・パスワード入力）/
-//! `button`（Solid 送信・Outline ソーシャルログイン・リンク風アクション）/
-//! `separator`（`group`/`label` によるソーシャルログイン区切り）/ `dialog`
-//! （ダイアログ内バリエーション）の 7 部品を合成する（`Block::parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`link` 部品は使わない（後述）。
-//!
+//! `card` / `tabs` / `field`（`group`/`root`/`label`/`helper_text`）+ `input` / `button` / `separator`（`group`/`label`）/ `dialog` の
+//! 7 部品（`Block::parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。`link` は使わない（後述）。
 //! # 3 インスタンス構成（集約元 3 件との対応）
-//!
-//! 無 JS の docs サイトではタブは切り替えられない（`headless-ui` の
-//! `tabs` は非選択 `content` に `hidden` を付与するのみ）ため、選択状態が
-//! 異なる 3 インスタンスを縦に並べて全パターンを静的に提示する
-//! （`pricing_tiers_comparison::billing_band` と同型の設計判断）。
-//!
-//! - **形 A**（ログイン選択）: `card::header` + `card::body` 内にタブを
-//!   置く代表構成
-//! - **形 B**（新規登録選択）: `card::header` を持たず、タブをカード上端に
-//!   密着させる構成
-//! - **形 C**（ログイン選択）: `dialog` 内にタブを置き、各タブ content の
-//!   先頭にソーシャルログインボタン + 「または」区切りを持つ構成
-//!
+//! 無 JS ではタブを切り替えられない（`tabs` は非選択 `content` に `hidden` を付けるのみ）ため、選択状態の異なる 3 形を縦に並べる。
+//! A はログイン選択（`card::header` + `card::body` 内にタブ）、B は新規登録選択（`card::header` なしでタブをカード上端に密着）、
+//! C はログイン選択で `dialog` 内にタブを置き各 content 先頭にソーシャルログインボタン + 「または」区切りを持つ。
 //! # `<form>` を使わない・認証処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。値は一切送信されず、認証処理も行わない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
+//! 送信ボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。
 //! # `link` 部品を使わない理由
-//!
-//! `crates/docs-site/tests/blocks_contract.rs` は `href="#"` を禁止する。
-//! 「パスワードを忘れた」等の遷移先を持たないリンクは、既存 Auth block
-//! （`login_01`/`login_04`）と同じく見た目だけリンク風にする
-//! `button::ButtonVariant::Link`（`<button type="button">` のまま）で表現
-//! する。Issue が挙げた使用部品候補からの逸脱だが、既存契約を優先する。
-//!
+//! `blocks_contract.rs` は `href="#"` を禁止するため、遷移先の無い「パスワードを忘れた」は `login_01`/`login_04` と同じ
+//! `ButtonVariant::Link`（Issue の使用部品候補からの逸脱だが既存契約を優先）。
 //! # ダイアログは静的な開状態・非モーダル
-//!
-//! `contact_dialog_form`/`game_ui_modal` と同じ設計判断で、`trigger`/
-//! `close_trigger` は置かず、`aria-modal` は `false` にする（外側に説明・
-//! コードがあるため）。開閉・フォーカストラップは扱わない。
-//!
+//! `contact_dialog_form`/`game_ui_modal` と同じく `trigger`/`close_trigger` は置かず `aria-modal` は `false`（外側に説明・コードがあるため）。
 //! # ソーシャルログインボタンは実ブランドロゴを複製しない
-//!
-//! `login_04` と同じ方針で、プロバイダ名は一般的な「provider A/B」表記に
-//! とどめる。テキストのみで、アイコン・実ブランドロゴは持たない。
+//! `login_04` と同じく、プロバイダ名は「provider A/B」表記のテキストのみで、アイコン・実ブランドロゴは持たない。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
@@ -489,27 +456,19 @@ pub const BLOCK: Block = Block {
 ///
 /// # 形 B: Card recipe の `padding`/`display: flex` を上書きする詳細度
 ///
-/// `card::root` の既定 `body`（ここでは使わず `card::root` 直下へ `div` を
-/// 置く）ではなく、`[data-scope="card"][data-part="root"]`
-/// （詳細度 (0,2,0)）自身へ `padding: 0` を当てて Card recipe の既定余白を
-/// 消す。`[data-blocks-auth-tabs-card-flush]` 単独（(0,1,0)）では recipe に
-/// 負けるため、`login_04` と同型で `[data-scope="card"][data-part="root"]`
-/// を結合したセレクタ（(0,3,0)）にする。
+/// `[data-scope="card"][data-part="root"]`（(0,2,0)）へ `padding: 0` を当てて
+/// recipe の既定余白を消す。`[data-blocks-auth-tabs-card-flush]` 単独（(0,1,0)）では負けるため、
+/// `login_04` と同型で結合したセレクタ（(0,3,0)）にする。
 ///
-/// タブ一覧をカード上端に密着させるため、`[data-blocks-auth-tabs-card-panel]`
-/// （タブ一覧 + フォームを包む div）の `padding-top` のみ 0 にし、左右・下は
-/// `--fandhe-space-6` を維持する（`padding: 0 var(--fandhe-space-6)
-/// var(--fandhe-space-6);`）。全方向 padding のままだとタブ一覧の上にも
-/// 余白が残り、`card::root` の padding を 0 にした意味が失われる（PR #3426
-/// レビュー指摘）。
+/// タブ一覧をカード上端に密着させるため、`[data-blocks-auth-tabs-card-panel]` は
+/// `padding-top` のみ 0 にし、左右・下は `--fandhe-space-6` を維持する
+/// （全方向 padding のままだとタブ一覧の上に余白が残る）。
 ///
 /// # 形 C: `contact_dialog_form` と同じ固定オーバーレイの中和
 ///
-/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` の
-/// ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-/// 収める必要がある。`contact_dialog_form` の判断（実コンテンツ側
-/// `positioner` が高さを決め、`backdrop` がそれに追随する）をそのまま踏襲
-/// する。
+/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` だが、
+/// `.blocks-demo` 枠内へ収めるため、`contact_dialog_form` と同じく実コンテンツ側
+/// `positioner` が高さを決め、`backdrop` がそれに追随する。
 const LAYOUT_CSS: &str = "\
 .blocks-auth-tabs-card.blocks-demo {\n  overflow: visible;\n}\n\
 [data-blocks-auth-tabs-card-stack] {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: var(--fandhe-space-6);\n}\n\

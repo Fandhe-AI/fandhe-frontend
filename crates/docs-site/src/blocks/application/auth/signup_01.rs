@@ -1,46 +1,19 @@
-//! `signup-01` block（イシュー #2094。shadcn/ui `signup-01` 相当のカード型
-//! サインアップフォームを合成する）。
+//! `signup-01` block（イシュー #2094）。shadcn/ui `signup-01` 相当のカード型サインアップフォームを
+//! 合成する。`login-01`（#2092）と同じ規約を継承する。
 //!
-//! # 使用部品
-//!
-//! `card`（構造）/ `field`（`group`/`root`/`label`/`helper_text`）+ `input`
-//! （氏名・メール・パスワード・パスワード確認入力）/ `button`（Solid 送信・
-//! Outline SSO 代替登録・リンク風アクション）の 4 部品を合成する
-//! （`crate::blocks::Block::parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `login-01`（#2092）と同じ規約を継承する。
-//!
-//! # `<form>` を使わない・認証処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。「Sign in」は遷移先を持たないため `link::root` の `href="#"`
-//! ではなく、見た目だけをリンク風にする `button::ButtonVariant::Link`
-//! （`<button type="button">` のまま）を使う。値は一切送信されず、
-//! アカウント作成処理も行わない静的な合成例である。
-//!
-//! # shadcn 側との構成上の判断
-//!
-//! - **プレースホルダは `John Doe` / `m@example.com`**（shadcn 実物と
-//!   一致させる）。
-//! - **SSO 登録ボタン**: shadcn 側は Outline variant の「Sign up with
-//!   Google」ボタンを持つが、実企業名・実ブランドは持ち込まない方針
-//!   （`docs/design/docs-site-blocks-section.md` §8）のため、ラベルを
-//!   一般名詞「Sign up with SSO」へ置換した `ButtonVariant::Outline` の
-//!   全幅ボタンとして追加する（`login-01` と同じ規則）。
-//! - **`field::group` を採用**: shadcn `FieldGroup`（`gap` を持つ縦積み
-//!   コンテナ）相当として、4 つの `field::root` とアクション領域
-//!   （`.blocks-signup-01-actions`）をまとめて包む。
-//! - **アクション領域は `card::body` 内**（`card::footer` は使わない）:
-//!   `login-01` と同じく、`CardFooter` を使わない shadcn の構造に合わせる。
-//! - **`field::error_text` は出力しない**: `invalid: false` のため常に
-//!   `hidden` になり shadcn 構成にも存在しないノードのため、DOM から省く。
-//! - **FieldDescription → `field::helper_text`**: Email / Password /
-//!   Confirm Password の 3 フィールドは shadcn 側の `FieldDescription` に
-//!   相当する説明文を `field::helper_text` として描画し、対応する
-//!   `FieldProps::has_helper_text` を `true` にして `aria-describedby` を
-//!   入力欄へ関連付ける。Full Name は説明文を持たないため
-//!   `has_helper_text: false` のままとする。
+//! - 使用部品: `card` / `field`（`group`/`root`/`label`/`helper_text`）+ `input`（氏名・メール・
+//!   パスワード・確認）/ `button`（Solid 送信・Outline SSO 代替登録・リンク風アクション）の 4 部品
+//!   （`crate::blocks::Block::parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - `<form>` を使わず認証処理を持たない: 送信ボタンは既定 `type="button"`。遷移先の無い「Sign in」は
+//!   `href="#"` の `link::root` ではなく `button::ButtonVariant::Link`。
+//! - プレースホルダは `John Doe` / `m@example.com`（shadcn 実物と一致）。
+//! - SSO 登録ボタンは Outline の全幅ボタン「Sign up with SSO」。実企業名・実ブランドは持ち込まない
+//!   （`docs/design/docs-site-blocks-section.md` §8。`login-01` と同じ規則）。
+//! - `field::group`（shadcn `FieldGroup` 相当）で 4 つの `field::root` とアクション領域
+//!   （`.blocks-signup-01-actions`）を包む。アクション領域は `card::body` 内（`card::footer` は使わない）。
+//! - `field::error_text` は出力しない（`invalid: false` では常に `hidden` で、shadcn 構成にも無い）。
+//! - Email / Password / Confirm Password は `FieldDescription` 相当を `field::helper_text` で描画し、
+//!   `FieldProps::has_helper_text: true` で `aria-describedby` を関連付ける。Full Name は `false`。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
