@@ -1,106 +1,23 @@
-//! AngleSlider（`fandhe-frontend-headless-ui` `angle_slider` モジュール）の
-//! ポインタ座標 → 角度変換・DOM 配線（イシュー #842、非採用の再導入、
-//! 親トラッキング #520）。
+//! AngleSlider（`fandhe-frontend-headless-ui` `angle_slider`）のポインタ座標 →
+//! 角度変換・DOM 配線。anatomy と整数角度状態機械は headless 側が持つ。
 //!
-//! `crates/headless-ui/src/angle_slider.rs` は Root/Label/Control/Thumb/
-//! MarkerGroup/Marker/ValueText/HiddenInput の 8 anatomy パーツと整数角度
-//! 状態機械（`"set"`/`"increment"`/`"decrement"`/`"home"`/`"end"` dispatch。
-//! Home/End はイシュー #1601 で追加）を提供する一方、実際にポインタ座標を
-//! 角度へ変換する処理・DOM イベント配線は同モジュール冒頭 rustdoc
-//! 「スコープ外」節が明記するとおり本クレート（wasm 層）の後続責務と
-//! されていた。本モジュールがその変換・配線を実装する（ただし Home/End
-//! の keydown 配線は REQ-11 予算逼迫のため未対応、下記「キーボード操作」
-//! 節参照）。
-//!
-//! # 「非採用の再導入」の中核: 座標 → 角度変換の隔離
-//!
-//! `docs/policy/intentional-non-adoption.md` §3.22 が AngleSlider を非採用と
-//! した理由は「ポインタ座標 → 角度変換の暗黙性・非決定性・機械検証困難」
-//! である。本モジュールは [`angle_from_offset`] という**単一の純粋関数**
-//! （`web-sys` 非依存、`atan2` の使用はこの関数内のみ）へ変換ロジックを
-//! 完全に閉じ込め、native `cargo test` の網羅表（8 方位・丸め境界・中心点・
-//! 非有限入力）で決定性を固定する。DOM 配線層（`#[cfg(target_arch =
-//! "wasm32")]`）はこの純粋関数を呼ぶだけで、独自の座標計算ロジックを
-//! 一切持たない。
-//!
-//! # 座標系規約（ark-ui 互換）
-//!
-//! [`angle_from_offset`] は「中心からのオフセット座標 `(dx, dy)`」を入力に
-//! 取る（画面座標系: `dy` は下方向が正）。`0` 度を真上、時計回りに増加する
-//! 角度を返す（ark-ui AngleSlider と同じ規約）。「最後に観測した座標
-//! 1 点から角度を再計算する」設計であり、ポインタイベントのストリーム
-//! 頻度・座標精度差・履歴・速度には一切依存しない（決定性、モジュール冒頭
-//! 「非採用の再導入」節参照）。
-//!
-//! # `events.rs`/`headless_clipboard.rs` との責務分離
-//!
-//! [`crate::events`] のクリック/入力委譲と同じ 2 層構成（DOM 非依存の純粋
-//! ロジック層 + `#[cfg(target_arch = "wasm32")]` 配線層）を踏襲するが、
-//! pointerdown/pointermove/pointerup という click/input 以外のイベント種別
-//! を扱うため `crate::headless::MAPPING_TABLE`（同期的な (scope, part) →
-//! action の静的マッピング）には**乗せない**（[`crate::headless_clipboard`]
-//! と同型の独立配線モジュールとして切り出す）。
-//!
-//! # Runtime への統合
-//!
-//! `wire_angle_slider_events` は `crate::lib::Runtime::mount`/
-//! `Runtime::hydrate` の双方から `Self::wire_timer` の直後に組み込まれる
-//! （`crate::lib::Runtime::wire_angle_slider` 参照）。`events`/`keynav`/
-//! `headless_clipboard` と同じ「マウント時 1 回」契約を維持する。
-//! `Runtime::wire_angle_slider` は `Runtime::wire` と同じ閉包（dispatch →
-//! `dirty_fields()` → `Runtime::apply_update_for_dirty`）を pointer/keydown
-//! 経路へ渡し、dispatch 後の DOM 反映（Thumb の回転・`aria-valuenow` 更新）
-//! はその閉包が担う（イシュー #1956）。
-//!
-//! # キーボード操作（イシュー #1601 で参照突合。Home/End は headless 側の
-//! dispatch API までで DOM keydown 配線は未対応）
-//!
-//! Thumb（`role="slider"`、`tabindex` でフォーカス可能）上の keydown を
-//! 独立に配線する。ArrowUp/ArrowRight は `"increment"`、ArrowDown/
-//! ArrowLeft は `"decrement"` を dispatch する（矢印キーの意味論は
-//! `crate::keynav` の他コンポーネントと同型だが、AngleSlider は単一値の
-//! 増減のみでインデックスベースの項目ナビゲーションを持たないため
-//! `crate::keynav` の `MAPPING_TABLE`/next-index 系関数へは統合せず、本
-//! モジュール内で完結させる）。
-//!
-//! [`fandhe_frontend_headless_ui::angle_slider::AngleSlider`] は
-//! イシュー #1601 で `"home"`/`"end"` dispatch（`AngleSliderAction::SetToMin`/
-//! `SetToMax`）を状態機械レベルで受理するようになったが、本モジュールの
-//! `action_for_key`/keydown 配線は **意図的に** Home/End キーを追加しない
-//! （zag.js 相当の挙動だが本イシューでは見送り）。理由は REQ-11
-//! （WASM バンドルサイズ 200KB gzip 上限）の予算逼迫: main 時点で既に
-//! 199,962/200,000 B（余裕 38 B）しかなく、`action_for_key` へ Home/End
-//! の 2 分岐を追加するだけで実測 +139 B（`docs/spec/04-requirements.md`
-//! REQ-11）を要し、単独では収まらない。ヘッドレス層の dispatch 契約は
-//! アプリ側が独自にキーボード配線する場合や、将来 REQ-11 予算の見直し後に
-//! 本モジュールへ追加する場合の受け皿として維持する。Shift+Arrow の ×10
-//! step も同様に本イシューでは未実装（いずれも PR 本文でスコープ外 Issue
-//! 化を提案）。
+//! - 座標 → 角度: `docs/policy/intentional-non-adoption.md` §3.22 の懸念（暗黙性・
+//!   非決定性）に対し、変換を [`angle_from_offset`]（`web-sys` 非依存、`atan2` は
+//!   この関数内のみ）へ閉じ込める。入力は中心からのオフセット `(dx, dy)`（`dy` は
+//!   下が正）、出力は真上を 0 度とする時計回りの角度（ark-ui 互換）。最後の座標 1 点
+//!   から再計算し、イベント頻度・履歴・速度に依存しない。
+//! - 配線: pointer 系は `crate::headless::MAPPING_TABLE` に乗せない（[`crate::headless_clipboard`]
+//!   と同型）。`Runtime::mount`/`Runtime::hydrate` が `Runtime::wire_angle_slider` を 1 回呼ぶ。
+//! - キーボード: Thumb の矢印キーは `"increment"`/`"decrement"`。Home/End・Shift+Arrow の ×10 step の
+//!   keydown 配線は REQ-11（WASM 200KB gzip 上限）の予算逼迫のため未対応。
 //!
 //! # セキュリティ不変条件
 //!
-//! - dispatch payload（`"set"` の角度整数文字列）は
-//!   `fandhe_frontend_headless_ui::angle_slider::AngleSlider::decode_action`
-//!   が改めて `u16`・`0..=360` 範囲で厳密検証する（本モジュールはあくまで
-//!   payload 文字列を組み立てるのみで、検証は headless 層の既存契約に
-//!   委ねる、多層防御）。`"home"`/`"end"` は payload を持たない。
-//! - `data-disabled` **または** `data-readonly` を持つ Control/Thumb（祖先
-//!   方向を含む）上の pointerdown/keydown は no-op
-//!   （`has_noninteractive_ancestor`、`crate::headless.rs` の fail-closed
-//!   契約と同型。イシュー #1601 で `data-readonly`
-//!   〔[`fandhe_frontend_headless_ui::angle_slider::AngleSliderProps::readonly`]〕
-//!   出力を追加したのに合わせ、readonly でも操作を抑止しないと
-//!   「読み取り専用の見た目なのに編集できる」矛盾になるため拡張した。zag の
-//!   `interactive = !(disabled || readOnly)` 判定と同型）。
-//! - DOM 反映は `set_attribute`/`get_attribute`/`get_bounding_client_rect`
-//!   のみで行い、HTML 文字列を一切組み立てない（REQ-1）。属性名はすべて
-//!   `&'static str` リテラル。
-//! - ポインタ座標・計算済み角度値はいずれも `console`・例外メッセージへ
-//!   出力しない（機微情報の露出防止という程の秘匿性はないが、
-//!   `.claude/rules/security.md` A09 の一般方針として他 headless_* モジュール
-//!   と同じログ非出力方針を踏襲する）。
-//! - 新規 `unsafe` コードは追加しない（`web-sys`/`js-sys` の safe API のみ
-//!   使用）。
+//! - `"set"` の角度文字列の `u16`・`0..=360` 検証は `AngleSlider::decode_action` に委ねる。
+//! - `data-disabled` **または** `data-readonly` の Control/Thumb（祖先方向を含む）上の
+//!   pointerdown/keydown は no-op（`has_noninteractive_ancestor`、fail-closed）。
+//! - DOM 反映は属性の読み書きのみで HTML 文字列を組み立てない（REQ-1）。座標・角度値は
+//!   `console` へ出力しない。新規 `unsafe` コードは追加しない。
 
 /// AngleSlider の `data-scope` 属性値（`fandhe_frontend_headless_ui::angle_slider`
 /// の `ANATOMY` と一致、`crates/headless-ui/src/angle_slider.rs` 参照）。
@@ -256,28 +173,19 @@ mod wiring {
     /// `root` 配下の AngleSlider Thumb 要素を列挙する CSS セレクタ。
     const THUMB_SELECTOR: &str = "[data-scope='angle-slider'][data-part='thumb']";
 
-    /// 再描画（[`crate::Runtime::rerender_subtree`] による `root` 配下の
-    /// 丸ごと差し替え）を挟んで「同じパーツ」を再解決するための識別子
-    /// （イシュー #1956 codex-review P1 是正）。
+    /// 再描画（[`crate::Runtime::rerender_subtree`] による `root` 配下の丸ごと
+    /// 差し替え）を挟んで「同じパーツ」を再解決するための識別子。
     ///
-    /// 構造フォールバックは `state.view()` から DOM を作り直すため、要素
-    /// 参照も要素の同一性も再描画をまたいで保持できない。再解決に使える
-    /// のは「アプリの `view()` が再現する属性」だけであり、本 enum はその
-    /// 候補を安定性の高い順に並べたものである。
+    /// 構造フォールバックは `state.view()` から DOM を作り直すため、要素参照も
+    /// 同一性も再描画をまたいで保持できない。再解決に使えるのは `view()` が
+    /// 再現する属性だけで、本 enum はその候補を安定性の高い順に並べたもの。
     ///
-    /// 位置ベースの識別（文書順の添字・要素数）は一切使わない。同じ
-    /// `view()` でも状態によって出現順・個数は変わるため、
-    ///
-    /// - 添字: ドラッグ中に Control の挿入・削除・並べ替えが起きると別の
-    ///   Control を指してしまう
-    /// - 要素数: `id` の無いスライダー A が条件分岐で削除され別のスライダー
-    ///   B だけが表示された場合も「同種パーツ 1 個」は成立するため、B を
-    ///   元の対象として返してしまう（capture・フォーカスが B へ移る）
-    ///
-    /// のいずれも「対象が消えたら操作を終了する」契約を満たせない
-    /// （レビュー指摘）。**再描画をまたぐ復元には `id` による安定識別子を
-    /// 必須**とし、識別できない対象は最初から追跡しない（[`part_key`] が
-    /// `None` を返す）。
+    /// 位置ベースの識別（文書順の添字・要素数）は使わない。出現順・個数は状態で
+    /// 変わるため、ドラッグ中の挿入・削除で別の Control を指す（添字）、`id` の無い
+    /// スライダー A が消えて B だけが残ると B を元の対象と誤認する（要素数）。
+    /// 対象が消えたら操作を終了する契約を満たせないので、**再描画をまたぐ復元には
+    /// `id` による安定識別子を必須**とし、識別できない対象は最初から追跡しない
+    /// （[`part_key`] が `None` を返す）。
     #[derive(Clone)]
     enum PartKey {
         /// 対象要素自身の `id` 属性（最も安定。アプリが `id` を付けている
@@ -364,28 +272,20 @@ mod wiring {
         }
     }
 
-    /// 進行中のポインタドラッグを追跡する配線内部状態（イシュー #1956
-    /// codex-review P1 是正）。
+    /// 進行中のポインタドラッグを追跡する配線内部状態。
     ///
-    /// pointerdown で `setPointerCapture` を設定した Control 要素は、同じ
-    /// dispatch が誘発する `Runtime::apply_update_for_dirty` の構造フォール
-    /// バック（[`crate::Runtime::rerender_subtree`] が `root` 配下を丸ごと
-    /// 差し替える）によって detach され得る。detach された要素の pointer
-    /// capture はブラウザ側で失われるため、`has_pointer_capture` のみを
-    /// 判定に使うと以後の pointermove がすべて拒否され、ドラッグが最初の
-    /// 座標更新で止まる。
+    /// pointerdown で `setPointerCapture` を設定した Control は、同じ dispatch が
+    /// 誘発する構造フォールバック（[`crate::Runtime::rerender_subtree`]）で detach
+    /// され得る。detach で pointer capture は失われるため、`has_pointer_capture` だけ
+    /// を判定に使うと以後の pointermove がすべて拒否され、ドラッグが止まる。
     ///
-    /// そこで「どの pointer が、どの Control を掴んでいるか」を
-    /// [`PartKey`]（`id` による安定識別子）で保持し、
+    /// そこで「どの pointer が、どの Control を掴んでいるか」を [`PartKey`] で保持し、
     ///
-    /// 1. pointermove では capture の有無ではなく本状態の一致でドラッグ
-    ///    継続を判定する（DOM 要素の同一性に依存しない）
-    /// 2. dispatch 後（＝再描画後）に再解決した Control へ
-    ///    `setPointerCapture` を再適用し、通常のキャプチャ経路へ復帰させる
+    /// 1. pointermove では capture の有無ではなく本状態の一致でドラッグ継続を判定する
+    /// 2. dispatch 後（再描画後）に再解決した Control へ `setPointerCapture` を再適用する
     ///
-    /// の 2 段構えでドラッグを継続させる。再解決が失敗した（掴んでいた
-    /// Control が消えた・一意に定まらない）場合はドラッグを終了する
-    /// （[`resolve_part`] doc 参照、fail-closed）。
+    /// の 2 段構えで継続させる。再解決に失敗した（Control が消えた・一意に定まらない）
+    /// 場合はドラッグを終了する（[`resolve_part`] doc 参照、fail-closed）。
     struct DragState {
         /// `setPointerCapture` の対象 `pointerId`。
         pointer_id: i32,
@@ -433,24 +333,18 @@ mod wiring {
     /// pointerup/pointercancel と Thumb keydown の配線を 1 回だけ登録する
     /// （マウント時 1 回契約）。
     ///
-    /// pointer 系は `setPointerCapture` により、pointerdown が発生した
-    /// Control 要素へ以後の pointermove/pointerup を固定する（`root` 全体
-    /// への delegate ではなく、pointer 個別のキャプチャで完結させる。
-    /// 複数 AngleSlider が同一ページに存在しても互いに干渉しない）。
-    /// 加えて [`DragState`] を配線側に保持し、dispatch 後の再描画で Control
-    /// が差し替わっても、[`PartKey`] による再解決で同じドラッグを継続
-    /// させる（イシュー #1956 codex-review P1 是正、[`DragState`]・
-    /// [`PartKey`] doc 参照）。pointerup/
-    /// pointercancel は [`DragState`] を解除するためだけに配線しており、
-    /// 座標の再反映（dispatch）は行わない。
+    /// pointer 系は `setPointerCapture` で、pointerdown が発生した Control へ以後の
+    /// pointermove/pointerup を固定する（`root` への delegate ではないため、複数の
+    /// AngleSlider が同一ページにあっても干渉しない）。[`DragState`] を配線側に保持し、
+    /// dispatch 後の再描画で Control が差し替わっても [`PartKey`] で再解決して同じ
+    /// ドラッグを継続する。pointerup/pointercancel は [`DragState`] の解除だけを行い、
+    /// dispatch はしない。
     ///
-    /// `on_action` は `"set"`/`"increment"`/`"decrement"` の dispatch 依頼を
-    /// 呼び出し側（`crate::lib::Runtime::wire_angle_slider`）へ渡す。本関数
-    /// 自体は状態更新・DOM 反映を行わないが、呼び出し側
-    /// `Runtime::wire_angle_slider` は `Runtime::wire` と同じ閉包（dispatch
-    /// 後の `dirty_fields()` → `Runtime::apply_update_for_dirty`）を渡す
-    /// ため、dispatch 後の DOM 反映は `on_action` の呼び出しを通じて
-    /// pointer/keydown 経路でも実行される（イシュー #1956）。
+    /// `on_action` は `"set"`/`"increment"`/`"decrement"` の dispatch 依頼を呼び出し側
+    /// （`Runtime::wire_angle_slider`）へ渡す。本関数自体は状態更新・DOM 反映を
+    /// 行わないが、呼び出し側が `Runtime::wire` と同じ閉包（dispatch 後の
+    /// `dirty_fields()` → `Runtime::apply_update_for_dirty`）を渡すため、DOM 反映は
+    /// pointer/keydown 経路でも実行される。
     ///
     /// # Errors
     ///
@@ -573,33 +467,22 @@ mod wiring {
         reattach_pointer_capture(root, drag);
     }
 
-    /// pointermove: 進行中のドラッグ（[`DragState`]）に属する pointer から
-    /// のみ、Control 中心からの角度を再計算して `"set"` を dispatch する。
+    /// pointermove: 進行中のドラッグ（[`DragState`]）に属する pointer からのみ、
+    /// Control 中心からの角度を再計算して `"set"` を dispatch する。
     ///
-    /// [`DragState`] が一致する場合は Control をイベントターゲットからでは
-    /// なく [`PartKey`] から**再解決**する（直前の dispatch による再描画で
-    /// Control が差し替わっていても、また capture が失われてポインタが
-    /// Control 外へ出ていても、同じドラッグとして継続できる）。再解決に
-    /// 失敗した場合はドラッグを終了する（[`resolve_part`] doc、
-    /// fail-closed）。追跡が無い pointer（キャプチャ前の hover 移動等）は
-    /// 従来どおり `has_pointer_capture` 判定で弾く。
+    /// [`DragState`] が一致する場合は Control を [`PartKey`] から**再解決**する
+    /// （再描画で差し替わっていても、capture を失ってポインタが外へ出ていても継続できる）。
+    /// 再解決に失敗したらドラッグを終了する（[`resolve_part`] doc、fail-closed）。
+    /// 追跡が無い pointer（キャプチャ前の hover 移動等）は `has_pointer_capture` で弾く。
     ///
-    /// # stale な追跡の自己解除（`buttons == 0` ガード）
+    /// # stale な追跡の自己解除
     ///
-    /// [`DragState`] の解除は `root` へ配線した pointerup/pointercancel が
-    /// 担うが、capture が失われている間に `root` の外でボタンが離されると
-    /// その解除イベントを取り逃す（`reattach_pointer_capture` は
-    /// `setPointerCapture` 自体が失敗する場合に capture を復帰できない）。マウスの `pointerId` は
-    /// 安定しているため、追跡を放置すると以後の**素の hover 移動**が
-    /// 追跡経路へ入り、ボタンを押していないのに値が動く「幽霊ドラッグ」に
-    /// なる（capture 無し＝ドラッグ不成立という修正前の fail-closed な性質を
-    /// 失う退行）。
-    ///
-    /// そこで追跡経路では毎回 `MouseEvent::buttons()` を確認し、`0`
-    /// （どのボタンも押されていない・ペン/指が接触していない）なら追跡を
-    /// 解除して no-op とする。`document` へ追加のリスナーを張らず、
-    /// 次の pointermove 1 件で自己修復する fail-closed 設計である
-    /// （回帰テストは `crates/wasm-full/tests/angle_slider_browser.rs::
+    /// 追跡の解除は `root` の pointerup/pointercancel が担うが、capture を失っている間に
+    /// `root` の外でボタンが離されると取り逃す。マウスの `pointerId` は安定なので放置すると
+    /// 素の hover 移動が追跡経路へ入り、ボタン無しで値が動く「幽霊ドラッグ」になる。
+    /// そこで追跡経路では毎回 `MouseEvent::buttons()` を確認し、`0` なら追跡を解除して
+    /// no-op とする（`document` へリスナーを足さず、次の pointermove 1 件で自己修復する
+    /// fail-closed 設計。回帰テストは `crates/wasm-full/tests/angle_slider_browser.rs::
     /// stale_drag_tracking_is_released_when_no_button_is_held`）。
     fn handle_pointermove(
         root: &Element,
@@ -746,27 +629,21 @@ mod wiring {
         restore_thumb_focus(root, target_element, thumb_key.as_ref());
     }
 
-    /// keydown の dispatch 後、Thumb が構造フォールバックで detach されて
-    /// いた場合に再描画後の同じ Thumb へフォーカスを戻す（イシュー #1956
-    /// codex-review P1 是正）。
+    /// keydown の dispatch 後、Thumb が構造フォールバックで detach されていた場合に
+    /// 再描画後の同じ Thumb へフォーカスを戻す。
     ///
-    /// 本モジュールの keydown 配線が `Runtime::wire` の閉包を呼ぶように
-    /// なったことで、束縛点にも keyed list にも対応しない dirty field を
-    /// 積むアプリでは矢印キー 1 回で
-    /// [`crate::Runtime::rerender_subtree`] が走り、`remove_child` で
-    /// フォーカス中の Thumb ごと削除される。フォーカスは `body` へ移り、
-    /// 以降の連続したキー入力が Thumb に届かなくなる（キーボード操作の
-    /// 継続性が失われる）。
+    /// keydown 配線が `Runtime::wire` の閉包を呼ぶため、束縛点にも keyed list にも対応
+    /// しない dirty field を積むアプリでは矢印キー 1 回で
+    /// [`crate::Runtime::rerender_subtree`] が走り、フォーカス中の Thumb ごと削除される。
+    /// フォーカスが `body` へ移ると以降のキー入力が Thumb に届かない。
     ///
-    /// 復元は以下の条件をすべて満たす場合に限る（fail-closed）:
+    /// 復元は次の両方を満たす場合に限る（fail-closed）:
     ///
-    /// - dispatch 前の Thumb が実際に detach された（`is_connected()` が
-    ///   `false`）。再描画が起きなかった通常経路では何もしない
-    /// - [`PartKey`] から再描画後の Thumb を一意に再解決できた
-    ///   （[`resolve_part`] doc 参照）
+    /// - dispatch 前の Thumb が実際に detach された（`is_connected()` が `false`）
+    /// - [`PartKey`] から再描画後の Thumb を一意に再解決できた（[`resolve_part`] doc 参照）
     ///
-    /// いずれかを満たさない場合は何もしない（利用者のフォーカスを勝手に
-    /// 奪わない。特に「解決できないから近い要素へ当てる」ことはしない）。
+    /// どちらかを満たさなければ何もしない（利用者のフォーカスを勝手に奪わず、
+    /// 「解決できないから近い要素へ当てる」こともしない）。
     fn restore_thumb_focus(root: &Element, previous_thumb: &Element, thumb_key: Option<&PartKey>) {
         if previous_thumb.is_connected() {
             return;

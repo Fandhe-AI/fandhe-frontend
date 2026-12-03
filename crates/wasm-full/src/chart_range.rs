@@ -1,124 +1,23 @@
-//! charts の期間切替コントロール・凡例系列トグルを DOM 属性へ配線する
-//! （イシュー #2134、親 #2132、祖父トラッキング #2001）。
+//! charts の期間切替コントロール・凡例系列トグルを DOM 属性へ配線する。
 //!
-//! `crates/pre-styled-ui/src/charts/legend.rs`（イシュー #2133）は凡例
-//! item を `<button data-scope="chart-legend" data-part="trigger"
-//! data-series="<name>"|data-index="<n>" aria-pressed="true|false"
-//! [aria-controls="<chart root id>"]>` として SSR 出力する。各チャート
-//! root は opt-in `range` プロパティで `data-range="<不透明文字列>"` を
-//! 出力し、系列/カテゴリの描画要素（`series-line`/`series-area`/
-//! `point`/`value-label`/`bar`/`inside-label`/`segment`/radial の
-//! `bar`・`label`・`track` 等、いずれも `data-series`/`data-index` を
-//! 持つ）は `hidden_series`/`hidden_categories` に応じて値なし属性
-//! `data-hidden` を持つ。各チャートの recipe は `[data-hidden] {
-//! display: none }` を既に持つ（`crates/pre-styled-ui/src/charts/mod.rs`
-//! モジュール doc「凡例トグルの SSR 構造」節が唯一のロケータ契約）。
+//! 静的マークアップの契約は `crates/pre-styled-ui/src/charts/legend.rs`（凡例 trigger の
+//! `aria-pressed`/`aria-controls`）と `crates/pre-styled-ui/src/charts/mod.rs`「凡例トグルの SSR 構造」
+//! （チャート root の `data-range`、描画要素の値なし属性 `data-hidden`）。凡例クリックで `aria-pressed` を
+//! 反転し、期間 item クリックで `data-range` を更新し、描画要素・hit-area・tooltip-item の `data-hidden` を
+//! DOM から導出して冪等に同期する（`wiring::sync_chart`。判定源は `aria-pressed`・`data-range`・
+//! `data-range-from`/`data-range-to` のみで内部状態を持たない）。
 //!
-//! 本モジュールはこの静的マークアップに対し、(1) 凡例 trigger クリックで
-//! `aria-pressed` を反転させ、(2) 期間切替コントロール（toggle-group/
-//! select の item）クリックでチャート root の `data-range` を更新し、
-//! (3) 上記 2 つと連動して描画要素・hit-area・tooltip-item の
-//! `data-hidden` を DOM から導出して同期する（`wiring::sync_chart`）。
-//!
-//! # スケール再計算はスコープ外（本イシューでの判断）
-//!
-//! 親 #2132 は「スケール再計算を追従させるか固定にするかは実装時に
-//! 決める」としていたが、本イシューでは REQ-11 の bundle size 制約
-//! （実測: ベースライン 195,964/200,000 B、`fandhe-frontend-wasm-client`
-//! 0.6.1 依存の headroom は約 4 KB。#2130 の tooltip 配線単体で約 4.8 KB
-//! 消費した実績がある）と実装コストを踏まえ、**全チャート種別で
-//! 「非表示のみ（hide-only）」に統一し、軸スケール・domain の再計算は
-//! 行わない**と判断した（`docs/design/wasm-full-architecture.md` §27
-//! 参照、後続 Issue の起票提案あり）。これにより:
-//!
-//! - `fandhe-frontend-pre-styled-ui` への新規依存を追加しない（`chart.rs`
-//!   の `crate::chart_range::wiring` 実装方針を踏襲し、テストのみ
-//!   `fandhe_frontend_core::el` で SSR 出力契約を手組みする。
-//!   `chart_tooltip_browser.rs` と同型）。
-//! - `crates/pre-styled-ui` 側の新規 `data-scale-*`/`data-values`/
-//!   `data-value` 契約（当初計画 §3.5）は導入しない。
-//! - 系列/カテゴリの非表示に伴う軸・domain・tick ラベルの見た目は
-//!   非表示前のまま変化しない（bar の 0 基準線・line の折れ線ギャップも
-//!   含め、視覚的な「詰め直し」は行わない）。
-//!
-//! # 2 層構成（`chart.rs`/`sidebar.rs` と同型）
-//!
-//! - 純粋ロジック層（[`parse_range_bound`]/[`resolve_range`]/
-//!   [`category_hidden_by_range`]/[`is_indexed_element_hidden`]）は
-//!   web-sys に依存せず、native の `cargo test` で検証できる。
-//! - 配線層（`wiring`）のみ `#[cfg(target_arch = "wasm32")]` で
-//!   ゲートする。
-//!
-//! # Runtime への統合
-//!
-//! `wiring::wire_chart_range_events` は `crate::Runtime::mount`/
-//! `Runtime::hydrate` の双方から `Self::wire_chart` の直後に組み込まれる
-//! （`crate::Runtime::wire_chart_range` 参照）。`dispatch` チャネルを
-//! 持たない属性専用配線であり、`crate::headless::MAPPING_TABLE` に
-//! `chart-legend` scope の行は無いため凡例クリックは dispatch へ流れず、
-//! 本モジュールのリスナー自身も `preventDefault`/`stopPropagation` を
-//! 一切呼ばない設計のため、toggle-group/select item クリックの
-//! dispatch 配線とも並走できる。ただし期間切替コントロール
-//! （toggle-group/select）の item が `crate::headless::wire_headless_
-//! events`/`wire_headless_component` でも配線される構成では、headless
-//! 側の click ハンドラが二重解決防止のため `event.stop_propagation()`
-//! を呼ぶ（`headless.rs` 該当 rustdoc 参照）。本モジュールのリスナーは
-//! それでも click を確実に受け取れるよう **capture フェーズ**で登録する
-//! （`wiring::wire_chart_range_events` rustdoc 参照、イシュー #2134
-//! codex-review 指摘）。
-//!
-//! # ロケータ契約（fail-closed、`security.md` A03）
-//!
-//! - 凡例 trigger → チャート root: `aria-controls="<id>"` を
-//!   `document.get_element_by_id` に渡して解決する唯一のリンク
-//!   （`crates/pre-styled-ui/src/charts/legend.rs` モジュール doc
-//!   「`trigger` slot の語彙」節）。`aria-controls` 無し・未解決 id は
-//!   `aria-pressed` の反転のみ行いチャート側は不変（no-op）。
-//! - 期間切替コントロール item → チャート root: クリック要素から
-//!   `closest('[data-scope="toggle-group"][data-part="item"],
-//!   [data-scope="select"][data-part="item"]')`（静的セレクタ）で item を
-//!   特定し、その item 自身または祖先の `closest("[aria-controls]")` で
-//!   `aria-controls` を得てチャート root を解決する。範囲→カテゴリ index
-//!   の写像は item の `data-range-from`/`data-range-to`（10 進の非負
-//!   整数、既定 `from=0`/`to=<チャート内カテゴリ数>`）で**アプリが宣言
-//!   する**（予約キーではない、`toggle_group::item`/`select::item` の
-//!   `attrs` 引数で渡す）。境界属性が欠落している場合のみ既定値
-//!   （`from=0`/`to=<チャート内カテゴリ数>`）を使い、**存在する境界属性が
-//!   パース不能な場合は既定値を適用せず**範囲全体を無効化する
-//!   （属性欠落とパース失敗を区別する、イシュー #2134 codex-review
-//!   指摘）。`to <= from` も同様に fail-closed で範囲による非表示を一切
-//!   行わない。item 自身または祖先に `data-disabled` があるクリックは
-//!   `crate::headless::PartRef::disabled` と同じ契約で拒否する。
-//! - 対象要素の列挙は常に静的セレクタ（`[data-index]`）で行い、値比較は
-//!   Rust 側で行う（`chart.rs::matches_key` と同方針）。値の書き込みは
-//!   `set_attribute`/`remove_attribute` のみ、`query_selector` へ
-//!   利用者由来文字列を補間しない。
-//!
-//! # 同期（`wiring::sync_chart`）
-//!
-//! 状態は DOM から導出して冪等に同期する。判定源は凡例 trigger の
-//! `aria-pressed`・チャート root の `data-range`（+ 対応する range
-//! item の `data-range-from`/`data-range-to`）のみであり、内部に
-//! ミュータブルな状態を持たない。これにより:
-//!
-//! - `Runtime::rerender_subtree` によるアプリ側の再描画（アプリが
-//!   `range`/`hidden_series` を新しい props へ反映）と共存する
-//!   （`wiring::wire_rerender_observer` が `MutationObserver`
-//!   （`childList`/`subtree` のみ、`attributes` は監視しない＝自己発火
-//!   ループを構造的に回避、`chart.rs::wiring::wire_rerender_observer`
-//!   と同型）で再描画後に `wiring::sync_all` を再適用する）。
-//! - 同じ状態への複数回の同期は結果が変化しない（冪等）。
-//!
-//! # スコープ外（イシュー #2134 §8）
-//!
-//! - スケール再計算（上記「スケール再計算はスコープ外」節）。
-//! - 期間切替に伴うデータ再取得・カテゴリ集合の再構成（アプリ責務、
-//!   親 #2132 設計方針 1）。
-//! - `chart.rs::handle_keydown` の矢印移動が `display="none"` の範囲外
-//!   hit-area へ到達し得る点（`focus()` が失敗して止まるのみで panic
-//!   しない。可視 hit-area だけを巡回する改善は後続）。
-//! - `examples/headless-pre-styled-ui` への追随（crates.io 公開後の
-//!   既存運用方針）。
+//! - スケール: 全チャート種別で hide-only（軸・domain は再計算しない。REQ-11、`docs/design/wasm-full-architecture.md` §27）。
+//! - 配線: 純粋ロジック（[`parse_range_bound`] 等）は web-sys 非依存、`wiring` だけ wasm32 ゲート。
+//!   属性専用で `dispatch` を持たず、`preventDefault`/`stopPropagation` は呼ばない。headless 側の
+//!   `stop_propagation()` 後も click を受けるよう **capture フェーズ**で登録する。
+//! - ロケータ（fail-closed、A03）: 凡例 trigger → チャート root は `aria-controls`（無し・未解決は
+//!   `aria-pressed` の反転のみ）。期間 item は静的セレクタ `closest` で特定し、`data-range-from`/
+//!   `data-range-to`（10 進の非負整数、既定 `0`/カテゴリ数）で index へ写す。欠落のみ既定値、
+//!   **パース不能は範囲全体を無効化**、`to <= from` も非表示なし。`data-disabled` と select item の
+//!   `data-readonly` は拒否。列挙は静的 `[data-index]`、利用者由来文字列は `query_selector` へ補間しない。
+//! - 再描画: `wire_rerender_observer` の `MutationObserver`（`childList`/`subtree` のみ、`attributes` は
+//!   監視せず自己発火を避ける）が `wiring::sync_all` を再適用する。データ再取得は #2134 のスコープ外でアプリ責務。
 
 /// `data-range-from`/`data-range-to` の値をパースする（10 進の非負整数の
 /// み許容。負数・非数値・空文字列は `None`）。`str::parse::<usize>` は
@@ -159,29 +58,21 @@ pub fn category_hidden_by_range(index: usize, range: Option<(usize, usize)>) -> 
     }
 }
 
-/// `data-index`/`data-series` を持つ描画要素・hit-area 1 件が、凡例
-/// トグル（`hidden_categories`/`hidden_series`、`aria-pressed="false"`
-/// の trigger から合成した集合）または期間範囲（`range`）のいずれかに
-/// より非表示になるべきかを判定する純粋関数（web-sys 非依存）。
+/// `data-index`/`data-series` を持つ描画要素・hit-area 1 件が、凡例トグル
+/// （`hidden_categories`/`hidden_series`、`aria-pressed="false"` の trigger から合成した集合）
+/// または期間範囲（`range`）のいずれかにより非表示になるべきかを判定する純粋関数
+/// （web-sys 非依存）。[`is_indexed_element_hidden`] への入力をまとめる
+/// （clippy `too_many_arguments` 回避を兼ねる）。
 ///
-/// `category_governed`/`series_governed` は、この要素の
-/// カテゴリ（`index`）/系列（`series`）を対象とする凡例 trigger が
-/// （押下状態を問わず）1 件でも存在するかどうかを表す。**凡例が
-/// 管理していない次元**は、`hidden_categories`/`hidden_series`（凡例が
-/// 無ければ常に空集合）ではなく `declared_category_hidden`/
-/// `declared_series_hidden`（[`decompose_declared_hidden`] が
-/// SSR/直近の再描画から次元別に分解した宣言済み非表示状態）を
-/// フォールバックとして使う。これは `RadialChartProps { hidden_categories:
-/// &[1], .. }` に系列凡例だけを併設する・`hidden_series` にカテゴリ凡例
-/// だけを併設する、のように**片方の次元だけ凡例が管理する**構成で、
-/// 凡例が管理していない次元の非表示設定を維持するための契約（イシュー
-/// #2134 codex-review 指摘: 従来は `category_governed || series_governed`
-/// の単一 `declared_hidden` を丸ごと破棄しており、凡例が管理していない
-/// 次元の非表示が初期同期で解除されていた）。期間範囲（`range`）は
-/// 凡例の有無に関わらず常に優先して非表示化する（period コントロールは
-/// 凡例と独立に機能する）。[`is_indexed_element_hidden`] への入力を
-/// まとめる（clippy `too_many_arguments` 回避と呼び出し側の可読性向上を
-/// 兼ねる）。
+/// `category_governed`/`series_governed` は、この要素のカテゴリ（`index`）/系列（`series`）を
+/// 対象とする凡例 trigger が（押下状態を問わず）1 件でも存在するかを表す。**凡例が管理して
+/// いない次元**は、`hidden_categories`/`hidden_series`（凡例が無ければ空集合）ではなく
+/// `declared_category_hidden`/`declared_series_hidden`（[`decompose_declared_hidden`] が
+/// SSR/直近の再描画から次元別に分解した宣言済み非表示状態）をフォールバックに使う。
+/// `RadialChartProps { hidden_categories: &[1], .. }` に系列凡例だけを併設する構成のように
+/// **片方の次元だけ凡例が管理する**場合でも、管理外の次元の非表示設定を維持するための契約。
+/// 期間範囲（`range`）は凡例の有無に関わらず常に優先して非表示化する
+/// （period コントロールは凡例と独立に機能する）。
 pub struct IndexedElementVisibility<'a> {
     /// `data-index` の値。
     pub index: usize,
@@ -235,30 +126,22 @@ pub fn is_indexed_element_hidden(input: IndexedElementVisibility<'_>) -> bool {
 
 /// [`is_indexed_element_hidden`] の `declared_category_hidden`/
 /// `declared_series_hidden` を、要素 1 件分の SSR マーカーから分解する
-/// 純粋関数（web-sys 非依存、イシュー #2134 codex-review 指摘）。
+/// 純粋関数（web-sys 非依存）。
 ///
-/// SSR が出力する `data-hidden` は、要素 1 件につき「カテゴリ非表示
-/// (`hidden_categories`) または系列非表示 (`hidden_series`)」の融合済み
-/// 論理和である。両次元が同一要素で同時に効き得るのは
-/// `crates/pre-styled-ui/src/radial_chart.rs` の `bar`
-/// （`category_hidden || hidden_series.contains(series)`）のみで、bar は
-/// この融合とは別に、値なし属性 `data-hidden-category`/
-/// `data-hidden-series`（`RadialChartProps::hidden_categories`/
-/// `hidden_series` それぞれ単独の宣言、`crates/pre-styled-ui/src/charts/mod.rs`
-/// モジュール doc「凡例トグルの SSR 構造」節参照）を出力する。donut は
-/// 常にカテゴリのみ・pie は `stacked` による排他選択・bar/line は常に
-/// 系列のみのため、これら以外の要素は自身の融合済み `data-hidden`
-/// （`declared_combined`）がそのまま単一次元の宣言値になる。
+/// SSR が出力する `data-hidden` は「カテゴリ非表示（`hidden_categories`）または系列非表示
+/// （`hidden_series`）」の融合済み論理和である。両次元が同一要素で効き得るのは
+/// `crates/pre-styled-ui/src/radial_chart.rs` の `bar`（`category_hidden ||
+/// hidden_series.contains(series)`）のみで、bar は融合とは別に値なし属性
+/// `data-hidden-category`/`data-hidden-series` を出力する（`crates/pre-styled-ui/src/charts/mod.rs`
+/// 「凡例トグルの SSR 構造」参照）。donut はカテゴリのみ・pie は排他選択・bar/line は系列のみ
+/// のため、それ以外の要素は融合済み `data-hidden`（`declared_combined`）がそのまま単一次元の
+/// 宣言値になる。
 ///
-/// - `has_category_marker`/`has_series_marker`: 要素自身の
-///   `data-hidden-category`/`data-hidden-series`（radial `bar` のみが
-///   持つ）。
-/// - `has_series_attr`: 要素が `data-series` を持つか（`category_governed`
-///   に対応する `declared_category_hidden` の算出のみに使う。`data-series`
-///   が無い要素、donut の `segment`・radial の `track`/`label` 等は定義上
-///   カテゴリのみに依存するため `declared_combined` をそのまま使う）。
-/// - `declared_combined`: 要素自身の `data-hidden`（SSR/直近の再描画が
-///   宣言した、凡例・期間切替を通す前の値）。
+/// - `has_category_marker`/`has_series_marker`: 要素自身の `data-hidden-category`/
+///   `data-hidden-series`（radial `bar` のみ）。
+/// - `has_series_attr`: 要素が `data-series` を持つか。無い要素（donut の `segment`・
+///   radial の `track`/`label` 等）はカテゴリのみに依存するため `declared_combined` を使う。
+/// - `declared_combined`: 要素自身の `data-hidden`（凡例・期間切替を通す前の宣言値）。
 ///
 /// 戻り値は `(declared_category_hidden, declared_series_hidden)`。
 #[must_use]
@@ -276,10 +159,8 @@ pub fn decompose_declared_hidden(
     } else if has_series_marker {
         true
     } else if has_category_marker {
-        // radial の `bar`: カテゴリ側の寄与は明示されているが系列側の
-        // マーカーが無い＝系列は非表示ではない（融合済み値をそのまま
-        // 系列の宣言値として使うと誤って非表示扱いになる、イシュー
-        // #2134 codex-review 指摘の再発防止）。
+        // radial の `bar`: カテゴリ側の寄与は明示されているが系列側のマーカーが無い
+        // ＝系列は非表示ではない（融合済み値を系列の宣言値にすると誤って非表示扱いになる）。
         false
     } else {
         // マーカーが無い要素（bar/line・radial でカテゴリが可視だった
@@ -305,7 +186,7 @@ pub(crate) mod wiring {
     /// 共通、`crates/pre-styled-ui/src/charts/legend.rs` 参照）。
     const LEGEND_TRIGGER_SELECTOR: &str = "[data-scope=\"chart-legend\"][data-part=\"trigger\"]";
     /// 期間切替コントロールの item を列挙する静的セレクタ（toggle-group/
-    /// select の双方に対応、モジュール doc「ロケータ契約」節）。
+    /// select の双方に対応、モジュール doc のロケータ項目）。
     const RANGE_ITEM_SELECTOR: &str =
         "[data-scope=\"toggle-group\"][data-part=\"item\"], [data-scope=\"select\"][data-part=\"item\"]";
     /// `data-index` を持つ描画要素・hit-area を列挙する静的セレクタ
@@ -322,9 +203,8 @@ pub(crate) mod wiring {
     /// `data-series` のみを持ち `data-index` を持たない描画要素（line/area
     /// チャートの `series-line`/`series-area` 等、系列単位で 1 本の
     /// path/要素として出力され個々のカテゴリに紐づかない要素）を列挙する
-    /// 静的セレクタ（イシュー #2134 codex-review 指摘: `[data-index]` のみ
-    /// を対象にしていた [`sync_chart`] が、これらの要素を凡例トグル・期間
-    /// 切替の同期対象から取りこぼしていた）。
+    /// 静的セレクタ（`[data-index]` のみだと [`sync_chart`] が、これらの要素を
+    /// 凡例トグル・期間切替の同期対象から取りこぼすため）。
     const SERIES_ONLY_SELECTOR: &str = "[data-series]:not([data-index])";
     /// 非表示の値なし属性（`crates/pre-styled-ui` 側の recipe が
     /// `[data-hidden] { display: none }` を持つ、モジュール doc参照）。
@@ -460,10 +340,8 @@ pub(crate) mod wiring {
     /// `data-range-from`/`data-range-to` の一方の属性値をパースする。
     /// 属性が存在しなければ [`resolve_range`] の既定値を使うために
     /// `Ok(None)`、**存在するがパース不能**なら `Err(())`
-    /// （呼び出し元はこれを区別し、範囲全体を無効化して `None` を
-    /// 返す。イシュー #2134 codex-review 指摘: 従来は `and_then` で
-    /// 「属性欠落」と「パース失敗」が同じ `None` に潰れ、パース失敗時
-    /// にも既定値が適用されてしまっていた）。
+    /// （呼び出し元は両者を区別し、パース不能なら範囲全体を無効化して `None` を返す。
+    /// 区別しないとパース失敗時にも既定値が適用されてしまう）。
     fn parse_bound_attr(item: &Element, name: &str) -> Result<Option<usize>, ()> {
         match item.get_attribute(name) {
             None => Ok(None),
@@ -473,8 +351,8 @@ pub(crate) mod wiring {
 
     /// `root` 配下で `chart_root` を対象とする期間切替コントロール item の
     /// うち、`chart_root` の現在の `data-range` 値と `data-value` が一致
-    /// する item を探し、`(from, to)` を解決する（モジュール doc
-    /// 「ロケータ契約」節）。`chart_root` が `data-range` を持たない、
+    /// する item を探し、`(from, to)` を解決する（モジュール doc の
+    /// ロケータ項目）。`chart_root` が `data-range` を持たない、
     /// 一致する item が無い、境界属性のいずれかが存在するのにパース
     /// 不能なときは `None`（fail-closed、範囲による非表示を一切行わない。
     /// 属性が単に欠落しているだけなら [`resolve_range`] の既定値を使う）。
@@ -508,12 +386,10 @@ pub(crate) mod wiring {
         None
     }
 
-    /// `chart_root` の実 `<svg>` ノードを返す（イシュー #2134
-    /// codex-review 指摘: `resolve_chart_root` が解決する `chart_root` は
-    /// BarChart では `<svg data-part="root">` 自身だが、LineChart/
-    /// AreaChart では `<div data-part="root">`（`data-range` 属性・`id`
-    /// を持つのはこの div）であり `<svg data-part="plot">` はその子孫に
-    /// なる、`crates/pre-styled-ui/src/line_chart.rs` の root 構造参照）。
+    /// `chart_root` の実 `<svg>` ノードを返す。`resolve_chart_root` が解決する `chart_root` は
+    /// BarChart では `<svg data-part="root">` 自身だが、LineChart/AreaChart では
+    /// `<div data-part="root">`（`data-range` と `id` を持つ）で、`<svg data-part="plot">` は
+    /// その子孫になる（`crates/pre-styled-ui/src/line_chart.rs` の root 構造参照）。
     /// `chart_root` 自身が `<svg>` ならそれを、そうでなければ子孫の
     /// `<svg>`（静的タグセレクタのみ、利用者由来文字列は補間しない
     /// `security.md` A03）を返す。
@@ -536,8 +412,7 @@ pub(crate) mod wiring {
     /// LineChart/AreaChart の `chart_root` は `<svg>` の親（div root）
     /// なので `<svg>` の直後の兄弟（= div root の子）を見る
     /// （[`svg_of`] rustdoc 参照）。show_tooltip: false で出力された
-    /// チャート・未知構造は `None`（no-op、モジュール doc「ロケータ契約」
-    /// 節）。
+    /// チャート・未知構造は `None`（no-op、モジュール doc のロケータ項目）。
     fn tooltip_layer_of(chart_root: &Element) -> Option<Element> {
         let svg = svg_of(chart_root)?;
         let sibling = svg.next_element_sibling()?;
@@ -551,17 +426,13 @@ pub(crate) mod wiring {
     }
 
     /// `chart_root` 配下の総カテゴリ数（`data-index` の最大値 + 1）を
-    /// 推定する。[`HIT_AREA_SELECTOR`] のみを数えると `show_tooltip: false`
-    /// （hit-area 自体が出力されない）構成で常に `0` になり、
-    /// `data-range-to` 省略時の既定値（カテゴリ数）が壊れて絞り込みが
-    /// 無効化される不具合があった（イシュー #2134 codex-review 指摘、
-    /// Cursor Bugbot 同一趣旨指摘 discussion_r3976089636）。hit-area に
-    /// 限らず bar/point/value-label 等の `data-index` を持つ描画要素
-    /// （[`identify_series`]/`identify_bars` 相当のゲートで `range.is_some()`
-    /// のときは常に出力される、`series_extra_attrs`/`identify_bars`
-    /// rustdoc 参照）を対象にする [`INDEXED_SELECTOR`] へ切り替える。
-    /// 該当要素が無ければ `0`（範囲による非表示を行わない、
-    /// [`resolve_range`] が `to <= from` で無効化する）。
+    /// 推定する。[`HIT_AREA_SELECTOR`] だけを数えると `show_tooltip: false`
+    /// （hit-area が出力されない）構成で常に `0` になり、`data-range-to` 省略時の既定値
+    /// （カテゴリ数）が壊れて絞り込みが無効化される。そのため hit-area に限らず bar/point/
+    /// value-label 等の `data-index` を持つ描画要素（`range.is_some()` のとき常に出力される、
+    /// `series_extra_attrs`/`identify_bars` rustdoc 参照）を [`INDEXED_SELECTOR`] で数える。
+    /// 該当要素が無ければ `0`（[`resolve_range`] が `to <= from` で無効化し、範囲による
+    /// 非表示は行われない）。
     fn total_categories(chart_root: &Element) -> usize {
         query_all(chart_root, INDEXED_SELECTOR)
             .into_iter()
@@ -596,7 +467,7 @@ pub(crate) mod wiring {
     }
 
     /// `chart_root` 1 件の表示状態を DOM から導出して同期する
-    /// （モジュール doc「同期」節）。`root` は凡例 trigger・期間切替
+    /// （モジュール doc の同期の項目）。`root` は凡例 trigger・期間切替
     /// item を探す走査範囲（`wire_chart_range_events` に渡された
     /// マウント root）。
     pub(crate) fn sync_chart(root: &Element, chart_root: &Element) {
@@ -641,12 +512,9 @@ pub(crate) mod wiring {
         }
 
         // `data-series` のみを持ち `data-index` を持たない描画要素
-        // （line/area チャートの `series-line`/`series-area` 等、モジュール
-        // doc「イシュー #2134 codex-review 指摘」節参照）は範囲による
-        // 非表示の対象外（1 本の path が全カテゴリに跨るため、カテゴリ
-        // 単位の hide-only は意味を持たない、モジュール doc「スケール
-        // 再計算はスコープ外」節と同じ判断軸）。凡例トグル
-        // （`hidden_series`）のみを同期する。
+        // （line/area チャートの `series-line`/`series-area` 等）は範囲による非表示の対象外
+        // （1 本の path が全カテゴリに跨るため、カテゴリ単位の hide-only は意味を持たない）。
+        // 凡例トグル（`hidden_series`）のみを同期する。
         for element in query_all(chart_root, SERIES_ONLY_SELECTOR) {
             ensure_declared_hidden_marker(&element);
             let Some(series) = element.get_attribute("data-series") else {
@@ -701,7 +569,7 @@ pub(crate) mod wiring {
     }
 
     /// `id` を `document.get_element_by_id` で解決し、`root` 配下に
-    /// 収まっている場合のみ返す（モジュール doc「ロケータ契約」節、
+    /// 収まっている場合のみ返す（モジュール doc のロケータ項目、
     /// `security.md` A03: `query_selector` へ利用者由来文字列を補間
     /// しないための `get_element_by_id` + Rust 側の包含確認）。
     fn resolve_chart_root(root: &Element, id: &str) -> Option<Element> {
@@ -769,7 +637,7 @@ pub(crate) mod wiring {
     /// `item` から見て「最も近い同 scope の root」までの範囲内に
     /// `data-readonly` を持つ祖先（`item` 自身を含む）があるかどうかを
     /// 判定する（`crate::headless::instance_is_readonly` と同じ同一
-    /// インスタンス内判定契約、イシュー #2134 codex-review 指摘）。
+    /// インスタンス内判定契約）。
     ///
     /// `[data-scope="select"][data-part="item"]` は
     /// `headless_ui::select::item` が `data-readonly` を持たない（readonly
@@ -810,22 +678,15 @@ pub(crate) mod wiring {
             return;
         }
         // `item` 自身または祖先に `data-disabled` があれば拒否する
-        // （`crate::headless::PartRef::disabled` と同じ「コンポーネント
-        // 丸ごと不活性化」契約。イシュー #2134 codex-review 指摘: 既存の
-        // headless dispatch（`toggle-group`/`select` の item クリック）は
-        // `data-disabled` を確認して拒否するのに、本リスナーはこれを
-        // 確認せず無効化された item のクリックでも `data-range` を更新
-        // してしまっていた）。
+        // （`crate::headless::PartRef::disabled` と同じ「コンポーネント丸ごと不活性化」契約。
+        // headless dispatch の item クリックも `data-disabled` で拒否するため揃える）。
         if item.closest("[data-disabled]").ok().flatten().is_some() {
             return;
         }
-        // `SelectProps::readonly` による `data-readonly` を確認して拒否
-        // する（イシュー #2134 codex-review 指摘: `data-disabled` のみの
-        // 確認では readonly な Select で表示中の item をクリックしても
-        // `data-range` が書き換わってしまっていた。`crate::headless::
-        // instance_is_readonly` と同じ「item から見て最も近い同 scope の
-        // root までの範囲」に限定した同一インスタンス内判定、
-        // `item_is_readonly` rustdoc参照）。
+        // `SelectProps::readonly` による `data-readonly` も拒否する（`data-disabled` だけでは
+        // readonly な Select の item クリックで `data-range` が書き換わる。判定は
+        // `crate::headless::instance_is_readonly` と同じ同一インスタンス内、
+        // `item_is_readonly` rustdoc 参照）。
         if item_is_readonly(&item) {
             return;
         }
@@ -846,7 +707,7 @@ pub(crate) mod wiring {
 
     /// `root` 配下の click イベントを凡例 trigger・期間切替 item の
     /// 双方へ振り分ける（`preventDefault`/`stopPropagation` は呼ばない、
-    /// モジュール doc「Runtime への統合」節）。
+    /// モジュール doc の配線の項目）。
     fn handle_click(root: &Element, event: &Event) {
         let Some(target) = event_target_element(event) else {
             return;
@@ -883,22 +744,14 @@ pub(crate) mod wiring {
     /// `Self::wire_chart` の直後に呼ばれる）。
     ///
     /// click リスナーは capture フェーズで登録する（`use_capture: true`。
-    /// `command.rs::wiring::wire_command_events` の capture-phase
-    /// フォーカス記録と同じ手段、イシュー #2134 codex-review 指摘）:
-    /// 期間切替コントロール（toggle-group/select）・凡例 trigger の
-    /// item は `crate::headless::wiring::wire_headless_events`（または
-    /// `wire_headless_component`）でも配線され得るが、その click
-    /// ハンドラは同一 root への外側リスナーの二重解決防止のため
-    /// `event.stop_propagation()` を呼ぶ（`headless.rs` 該当 rustdoc
-    /// 参照）。本リスナーを従来どおり bubble フェーズで `root`
-    /// （headless の配線対象よりも外側にあることが多い）へ登録すると、
-    /// headless 側の bubble リスナーが先に `stop_propagation()` を
-    /// 呼んだ場合、click イベントが `root` まで bubble せず
-    /// `handle_click` が一切呼ばれない。DOM のイベント capturing
-    /// フェーズは同一イベントのどの target の bubbling フェーズ
-    /// リスナーよりも必ず先に完了するという契約を利用し、
-    /// `stop_propagation()` の有無に関わらず `handle_click` を確実に
-    /// 実行する。
+    /// `command.rs::wiring::wire_command_events` の capture-phase フォーカス記録と同じ手段）。
+    /// 期間切替コントロール（toggle-group/select）・凡例 trigger の item は
+    /// `crate::headless::wiring::wire_headless_events`（または `wire_headless_component`）でも
+    /// 配線され得て、その click ハンドラは二重解決防止のため `event.stop_propagation()` を
+    /// 呼ぶ（`headless.rs` 該当 rustdoc 参照）。bubble フェーズで `root` に登録すると、先に
+    /// `stop_propagation()` された click は `root` まで届かず `handle_click` が呼ばれない。
+    /// capturing フェーズは全 target の bubbling リスナーより先に完了するため、
+    /// `stop_propagation()` の有無に関わらず `handle_click` を確実に実行できる。
     ///
     /// # Errors
     ///
@@ -919,7 +772,7 @@ pub(crate) mod wiring {
         // マウント直後に 1 回同期する（SSR は `data-range` の初期値を
         // 出力するのみで範囲→カテゴリの写像・非表示化は行わないため、
         // 期間切替コントロールが既定で絞り込み状態を宣言している場合に
-        // 初期表示から反映させる必要がある、モジュール doc「同期」節）。
+        // 初期表示から反映させる必要がある、モジュール doc の同期の項目）。
         sync_all(&root);
 
         wire_rerender_observer(root)
@@ -1051,8 +904,7 @@ mod tests {
         // 凡例が一切無い（category/series いずれも `governed = false`）
         // 構成: `hidden_categories`/`hidden_series` は常に空集合になる
         // ため、凡例が誤って「全件表示」を宣言したものとして扱わず、
-        // SSR/直近の再描画が宣言した declared 状態を維持する（イシュー
-        // #2134 codex-review 指摘）。
+        // SSR/直近の再描画が宣言した declared 状態を維持する。
         assert!(is_indexed_element_hidden(IndexedElementVisibility {
             index: 0,
             series: Some("a"),
@@ -1092,8 +944,7 @@ mod tests {
     #[test]
     fn is_indexed_element_hidden_series_governed_still_applies_ungoverned_category_declared_state()
     {
-        // イシュー #2134 codex-review 指摘（本 PR 是正対象）: 系列凡例
-        // だけを併設した `RadialChartProps { hidden_categories: &[1], .. }`
+        // 系列凡例だけを併設した `RadialChartProps { hidden_categories: &[1], .. }`
         // では、category 次元が凡例に管理されていなくても
         // `declared_category_hidden` の非表示を維持しなければならない
         // （series 側が可視でも、category 側の宣言が優先して非表示に
@@ -1127,8 +978,7 @@ mod tests {
     #[test]
     fn is_indexed_element_hidden_category_governed_still_applies_ungoverned_series_declared_state()
     {
-        // イシュー #2134 codex-review 指摘（本 PR 是正対象、上記の対称
-        // ケース）: category 凡例だけを併設した `RadialChartProps {
+        // 上記の対称ケース: category 凡例だけを併設した `RadialChartProps {
         // hidden_series: &["b"], .. }` では、series 次元が凡例に管理され
         // ていなくても `declared_series_hidden` の非表示を維持しなければ
         // ならない（category 側が可視でも、series 側の宣言が優先して
@@ -1145,10 +995,8 @@ mod tests {
             range: None,
         }));
         // category 凡例が対象カテゴリを非表示にしていなければ、series
-        // 側の宣言が無い場合は可視のまま（旧テストが「いずれかの次元が
-        // 凡例に管理されていれば declared フォールバックを使わない」と
-        // 誤って断定していた組み合わせの是正: series 側の宣言が実際に
-        // `false` なら、この場合は従来どおり可視で変わらない）。
+        // 側の宣言が無い場合は可視のまま（series 側の宣言が `false` なら、
+        // 次元が片方だけ凡例に管理されていても可視で変わらない）。
         assert!(!is_indexed_element_hidden(IndexedElementVisibility {
             index: 0,
             series: Some("a"),
@@ -1164,8 +1012,7 @@ mod tests {
 
     #[test]
     fn decompose_declared_hidden_radial_bar_category_marker_only_is_category_hidden_only() {
-        // イシュー #2134 codex-review 指摘の再現構成（RadialChart 相当）:
-        // `hidden_categories: &[1]` の bar（data-index="1"
+        // RadialChart 相当の構成: `hidden_categories: &[1]` の bar（data-index="1"
         // data-series="s"）は SSR で `data-hidden`/`data-hidden-category`
         // を持つが `data-hidden-series` は持たない（系列 "s" 自体は
         // 非表示系列ではないため）。

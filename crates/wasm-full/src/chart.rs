@@ -1,110 +1,23 @@
-//! charts（`fandhe-frontend-pre-styled-ui` `charts::tooltip` モジュール）の
-//! ポインタ追従・キーボード移動・タッチ操作でツールチップと hover 強調を
-//! 切り替える配線（イシュー #2130、親 #2128、祖父トラッキング参照軸
-//! #2001）。
+//! charts（`fandhe-frontend-pre-styled-ui` `charts::tooltip`）のポインタ・キーボード・タッチ配線。
 //!
-//! `crates/pre-styled-ui/src/charts/tooltip.rs` は bar/line/area/sparkline/
-//! pie/donut/radial/radar/scatter の各チャートへ、SSR 時点で
+//! SSR 出力（`crates/pre-styled-ui/src/charts/tooltip.rs` の「各チャートへの引き継ぎ契約」）の
+//! hit-area（`data-scope="chart" data-part="hit-area" data-index="<n>" [data-series]`）と、`<svg>` 直後の
+//! 兄弟 `tooltip-layer`/`tooltip` に対し、`pointermove`/タッチ `pointerdown`/`focusin`+矢印キーで
+//! 指された hit-area を判定し、`tooltip` の `hidden`・`data-active`・位置
+//! （`--fandhe-chart-tooltip-x/y`）を切り替える。**文字列生成・値の整形はしない**（REQ-1）。
+//! 属性専用配線で `dispatch` を持たず、`Runtime::mount`/`Runtime::hydrate` が自動配線する。
 //!
-//! - 透明な hit-area（`data-scope="chart" data-part="hit-area"
-//!   data-index="<n>" [data-series="<name>"]`。`fill="none"
-//!   pointer-events="none" tabindex="-1"`）を `<svg>` 末尾へ、
-//! - `<svg>` の直後の兄弟として `tooltip-layer`（`aria-hidden="true"
-//!   position: absolute; inset: 0; pointer-events: none`）とその子
-//!   `tooltip`（既定 `hidden`）を、
-//!
-//! それぞれ出力する（イシュー #2129、`crates/pre-styled-ui/src/charts/
-//! tooltip.rs` モジュール doc「各チャートへの引き継ぎ契約」節が本モジュール
-//! への唯一のロケータ契約）。本モジュールはこの静的マークアップに対し、
-//! `pointermove`/タッチ `pointerdown`/`focusin`+矢印キーの 3 経路で
-//! 「どの hit-area が指されているか」を判定し、対応する `tooltip` の
-//! `hidden`・視覚要素の `data-active`・位置カスタムプロパティ
-//! （`--fandhe-chart-tooltip-x/y`）を切り替える。**文字列生成・値の整形は
-//! 一切行わない**（REQ-1、`.claude/rules/coding-rust.md` §「数値・日時
-//! 整形は UI コンポーネント層の責務外」と同じ判断軸）。`data-active` 等を
-//! CSS で消費する側は #2131 が担う。
-//!
-//! # 2 層構成（`sidebar.rs`/`angle_slider.rs` と同型）
-//!
-//! - 純粋ロジック層（[`hit_area_next_index`]/[`is_sticky_pointer`]/
-//!   [`anchor_relative`]/[`hit_area_anchor`]/[`matches_key`]）は web-sys に
-//!   依存せず、native の `cargo test` で検証できる。
-//! - 配線層（`wiring`）のみ `#[cfg(target_arch = "wasm32")]` でゲート
-//!   する。`sidebar`/`angle_slider` と同じく `pointerdown`/`pointermove`
-//!   のような click/input 以外のイベント種別を扱うため
-//!   `crate::headless::MAPPING_TABLE`（同期的な (scope, part) → action の
-//!   静的マッピング）には**乗せない**。
-//!
-//! # Runtime への統合
-//!
-//! `wiring::wire_chart_events` は `crate::Runtime::mount`/
-//! `Runtime::hydrate` の双方から `Self::wire_sidebar` の直後に組み込まれる
-//! （`crate::Runtime::wire_chart` 参照）。`dispatch` チャネル（`on_action`）
-//! を一切持たない属性専用配線であり（`sidebar::wire_sidebar_events` と
-//! 同型）、状態機械へ波及しないため自動配線して安全である
-//! （`Self::wire_sidebar_dispatch` のようなオプトイン API は不要）。
-//!
-//! # ロケータ契約（fail-closed）
-//!
-//! - hit-area: イベント target から
-//!   `closest('[data-scope="chart"][data-part="hit-area"]')`（静的セレクタ）。
-//! - svg: hit-area の `closest("svg")`。
-//! - layer: `svg.next_element_sibling()` が
-//!   `[data-scope="chart"][data-part="tooltip-layer"]` であるもの。
-//! - 位置基準: layer は `position: absolute; inset: 0` のため layer 自身の
-//!   `getBoundingClientRect()` を containing block として使う。
-//!
-//! いずれか欠落（`show_tooltip: false` で出力されたチャート・未知構造）は
-//! no-op とする。`data-series`/`data-index` は利用者由来の任意文字列の
-//! ため、`query_selector` へ絶対に補間しない（`security.md` A03）。マッチ
-//! ング判定は常に `svg.query_selector_all("[data-index]")`/`layer` の子の
-//! ような**静的セレクタ**で列挙し、`get_attribute` の戻り値を Rust 側で
-//! 比較する（[`matches_key`]）。
-//!
-//! # 「最近傍点」の決定（幾何計算を行わない）
-//!
-//! 最近傍点はイベント target が属する hit-area そのものである。
-//! `crates/pre-styled-ui/src/charts/` は SSR 時点でプロット領域を
-//! カテゴリ帯（bar/line/area/sparkline）・扇形/リング（pie/donut/radial/
-//! radar）・点円（scatter）に分割済みであり、これが最近傍判定の実体で
-//! ある。ランタイムでの幾何計算（bounding rect 距離）は扇形で誤り、
-//! scatter は参照実装（shadcn/recharts）も item hover のみのため行わない。
-//!
-//! # マッチング規則（[`matches_key`]、#2131 が CSS 側で依拠する契約）
-//!
-//! 同一 `<svg>` と対応 layer の中で、候補要素は次のとき一致とみなす:
-//! `data-index` が hit-area の `data-index` と文字列一致し、かつ hit-area
-//! が `data-series` を持つ場合は候補の `data-series` も一致必須（hit-area
-//! が `data-series` を持たない場合は候補側の `data-series` を無視する。
-//! bar は棒に `data-index`+`data-series` を持つが帯 hit-area は
-//! `data-series` を持たない。scatter は両方持つ）。
-//!
-//! # `data-active` の既定値との共存
-//!
-//! `crates/pre-styled-ui/src/charts/tooltip.rs` は `data-active` を出力
-//! しないが、`bar_chart`/`donut_chart` は独立した `active_index` プロパティ
-//! で静的な `data-active`（開発者指定のハイライト）を出力し得る
-//! （`crates/pre-styled-ui/src/charts/bar_chart.rs` 参照）。セッション
-//! 開始時に `data-active` を持つ既存要素と、既定表示中の tooltip を
-//! スナップショットし、セッション終了時にその状態へ復元する
-//! （`wiring::close_session`）。
-//!
-//! # スコープ外（イシュー #2130 §9）
-//!
-//! - `svg_root` の `role="img"` 内にフォーカス可能な hit-area を置く a11y
-//!   問題（#2261 の申し送り、是正は pre-styled-ui 側の別 Issue）。
-//! - bar/scatter 以外の視覚要素への `data-index` 付与・消費 CSS・Demo
-//!   （#2131）。
-//! - 構造再描画（`crate::Runtime::rerender_subtree`）がセッション中の
-//!   `<svg>`/layer を差し替えた場合の要素再解決（`angle_slider::wiring`
-//!   の `PartKey`/`DragState` のような安定識別子ベースの追跡は行わない）。
-//!   セッションの `svg` が `root` 配下から失われたことは
-//!   `wiring::wire_rerender_observer` が登録する `MutationObserver` が
-//!   検知して `wiring::discard_stale_session` がセッションを破棄するため、
-//!   次の入力イベントで新規にセッションが開始し直される（イシュー #2130
-//!   レビュー指摘の是正、旧要素への「復帰しない」不具合を防ぐのが目的で
-//!   あり、新 `<svg>` への引き継ぎ・位置追跡は行わない）。
-//! - Shift+矢印での複数ステップ移動、pointer capture を使うドラッグ追従。
+//! - 2 層: 純粋ロジック（[`hit_area_next_index`] 等）は web-sys 非依存、配線層 `wiring` だけ wasm32 ゲート。
+//! - ロケータ（fail-closed）: hit-area は target の静的セレクタ `closest`、svg は `closest("svg")`、
+//!   layer は `svg.next_element_sibling()`、位置基準は layer の `getBoundingClientRect()`。
+//!   欠落（`show_tooltip: false`・未知構造）は no-op。`data-series`/`data-index` は利用者由来のため
+//!   `query_selector` へ補間せず（A03）、静的セレクタで列挙して [`matches_key`] で比較する。
+//! - 最近傍点は target が属する hit-area そのもの（SSR が分割済みのため幾何計算しない）。
+//!   [`matches_key`] は `data-index` の文字列一致に加え、hit-area が `data-series` を持てば候補も一致必須。
+//! - `data-active`: 静的な `data-active`（`active_index`）と既定表示中の tooltip をセッション開始時に
+//!   保存し、終了時（`wiring::close_session`）に復元する。
+//! - スコープ外（#2130）: `role="img"` 内の hit-area の a11y（#2261 の申し送り、是正は pre-styled-ui 側の別 Issue）、
+//!   Shift+矢印・pointer capture ドラッグ、再描画をまたぐ追跡（`svg` が失われたら `wiring::discard_stale_session` が破棄し、次の入力で新規開始）。
 
 /// 本モジュールの anatomy scope（`crates/pre-styled-ui/src/charts/
 /// tooltip.rs` の `SCOPE` と共有）。
@@ -149,7 +62,7 @@ const INDEXED_SELECTOR: &str = "[data-index]";
 /// hit-area が非表示化されたことを示す値なし属性（`crate::chart_range::
 /// wiring::HIDDEN_ATTR` と同一語彙。`chart_range` が期間切替・凡例トグル
 /// により hit-area へ `data-hidden`（+ `display: none`）を付与する、
-/// `chart_range` モジュール doc「同期」節参照）。`chart_range` が配線
+/// `chart_range` モジュール doc の同期の項目参照）。`chart_range` が配線
 /// されていないチャートでは常に存在しないため、この定数を参照しても
 /// 従来の（`chart_range` 非依存の）挙動は変わらない。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -217,7 +130,7 @@ pub fn hit_area_anchor(left: f64, top: f64, width: f64) -> (f64, f64) {
 
 /// hit-area の `(data-index, data-series)` と候補要素の
 /// `(data-index, data-series)` が一致するかを判定する純粋関数（モジュール
-/// doc「マッチング規則」節）。
+/// doc の `matches_key` の項目）。
 ///
 /// `hit_index` は候補の `data-index` と文字列一致必須。`hit_series` が
 /// `Some` のときは候補の `data-series` も一致必須、`None`（hit-area が
@@ -244,10 +157,8 @@ pub fn matches_key(
 /// 非依存、native `cargo test` 可）。sticky（タッチ）セッションは
 /// `handle_document_pointerdown` のみが閉じる別経路のため対象外（呼び出し側
 /// が `sticky` を先にガードする）。`hover_active`/`focus_active` の
-/// いずれかが真であれば閉じない（Cursor Bugbot 指摘: 単一の非 sticky
-/// セッションが pointermove/pointerout/focusout のいずれからも独立に
-/// 閉じられ、互いの「開いたままにする理由」を打ち消していた不具合の是正、
-/// イシュー #2130 レビュー）。
+/// いずれかが真であれば閉じない（pointermove/pointerout/focusout が互いの
+/// 「開いたままにする理由」を打ち消さないため）。
 #[must_use]
 pub fn should_close_session(hover_active: bool, focus_active: bool) -> bool {
     !hover_active && !focus_active
@@ -271,9 +182,9 @@ pub(crate) mod wiring {
     };
 
     /// `root` 配下で `selector` に一致する要素を文書順の `Vec` として返す
-    /// （`sidebar::wiring::query_all` と同型）。`crate::chart_range::wiring`
-    /// （イシュー #2134）が期間切替・凡例トグルの配線で再利用するため
-    /// `pub(crate)` にしている（REQ-11 bundle size 抑制、重複実装を避ける）。
+    /// （`sidebar::wiring::query_all` と同型）。`crate::chart_range::wiring` が
+    /// 期間切替・凡例トグルの配線で再利用するため `pub(crate)`
+    /// （REQ-11 bundle size 抑制、重複実装を避ける）。
     pub(crate) fn query_all(root: &Element, selector: &str) -> Vec<Element> {
         let Ok(list) = root.query_selector_all(selector) else {
             return Vec::new();
@@ -291,13 +202,13 @@ pub(crate) mod wiring {
     }
 
     /// `event.target()` を `Element` として取得する（`Text` ノード等は
-    /// `None`）。`crate::chart_range::wiring`（イシュー #2134）と共有する。
+    /// `None`）。`crate::chart_range::wiring` と共有する。
     pub(crate) fn event_target_element(event: &Event) -> Option<Element> {
         event.target()?.dyn_into::<Element>().ok()
     }
 
     /// `start` から祖先方向へ `closest` で hit-area を探し、`root` 配下に
-    /// 収まっていることを検証する（モジュール doc「ロケータ契約」節）。
+    /// 収まっていることを検証する（モジュール doc のロケータ項目）。
     fn closest_hit_area(root: &Element, start: &Element) -> Option<Element> {
         let found = start.closest(HIT_AREA_SELECTOR).ok().flatten()?;
         if root.contains(Some(&found)) {
@@ -313,15 +224,10 @@ pub(crate) mod wiring {
     }
 
     /// `event.target()` が属する `<svg>`（`root` 配下のものに限る）を
-    /// 返す。`handle_pointerout`/`handle_pointercancel` が「イベントが
-    /// 実際に発生したチャート」を特定するために使う（Cursor Bugbot
-    /// "Sticky events close other hovers" 指摘、イシュー #2130
-    /// PR #2267）: これらのハンドラは従来 [`hover_active_svg`] が返す
-    /// 「Runtime 内のどこかで hover 中のセッション」を、イベント発生元の
-    /// チャートかどうか確認せず閉じていたため、あるチャートで sticky
-    /// （タッチ）セッション中に指を離す（`pointerout`）／
-    /// `pointercancel` が起きると、無関係な別チャートの hover セッション
-    /// まで一緒に閉じてしまっていた。
+    /// 返す。`handle_pointerout`/`handle_pointercancel` が「イベントが実際に発生した
+    /// チャート」を特定するために使う。[`hover_active_svg`] が返す「Runtime 内のどこかで
+    /// hover 中のセッション」をそのまま閉じると、あるチャートの sticky（タッチ）セッション中の
+    /// `pointerout`/`pointercancel` で無関係な別チャートの hover セッションまで閉じてしまう。
     fn event_origin_svg(root: &Element, event: &Event) -> Option<Element> {
         let target = event_target_element(event)?;
         let svg = svg_of(&target)?;
@@ -329,7 +235,7 @@ pub(crate) mod wiring {
     }
 
     /// `svg` の直後の兄弟が tooltip-layer であればそれを返す
-    /// （モジュール doc「ロケータ契約」節、`crates/pre-styled-ui/src/
+    /// （モジュール doc のロケータ項目、`crates/pre-styled-ui/src/
     /// charts/tooltip.rs` の SSR 出力契約）。
     fn layer_of(svg: &Element) -> Option<Element> {
         let sibling = svg.next_element_sibling()?;
@@ -342,10 +248,8 @@ pub(crate) mod wiring {
         }
     }
 
-    /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した。
-    /// `pub(crate) use` により既存の呼び出し元パスは変更不要）。
+    /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポートする
+    /// （REQ-11 gzip バンドルサイズ抑制のため実装は `crate::dom` に共通化している）。
     pub(crate) use crate::dom::set_dom_attribute;
 
     /// `element` の `(data-index, data-series)` を読む。`data-index` を
@@ -377,13 +281,11 @@ pub(crate) mod wiring {
             .and_then(|el| read_key(&el))
     }
 
-    /// セッションを開始・継続させたイベント種別（codex レビュー指摘:
-    /// hover（ポインタ）と focus（キーボード）は独立して「開いたままに
-    /// する理由」であり、[`Session::hover_active`]/[`Session::focus_active`]
-    /// として個別に保持する。タッチは従来どおり [`Session::sticky`] を
-    /// 昇格させるのみで、`hover_active`/`focus_active` には影響しない
-    /// （sticky セッションは [`handle_document_pointerdown`] のみが
-    /// 閉じる別経路のため）。
+    /// セッションを開始・継続させたイベント種別。hover（ポインタ）と focus（キーボード）は
+    /// 独立した「開いたままにする理由」で、[`Session::hover_active`]/[`Session::focus_active`]
+    /// として個別に保持する。タッチは [`Session::sticky`] を昇格させるのみで、
+    /// `hover_active`/`focus_active` には影響しない（sticky セッションは
+    /// [`handle_document_pointerdown`] のみが閉じる別経路のため）。
     enum Trigger {
         /// `pointermove`/タッチ以外の `pointerdown`。
         Pointer,
@@ -412,11 +314,9 @@ pub(crate) mod wiring {
         /// `focusout`/矢印キー移動が更新する（sticky セッションでは
         /// 未使用）。
         focus_active: bool,
-        /// `hover_active` が最後に指していた hit-area（codex-review P1 /
-        /// Bugbot 指摘: hover と focus が別の hit-area を指した状態で
-        /// 片方が非活性化しても、残っている方が指す対象へ表示を戻せる
-        /// よう、hover 由来の対象を個別に保持する。`hover_active` が
-        /// `false` の間は参照しない）。
+        /// `hover_active` が最後に指していた hit-area（hover と focus が別の hit-area を
+        /// 指した状態で片方が非活性化しても、残った方の対象へ表示を戻せるよう個別に保持する。
+        /// `hover_active` が `false` の間は参照しない）。
         hover_target: Option<Element>,
         /// `focus_active` が最後に指していた hit-area（`hover_target` と
         /// 対称。`focus_active` が `false` の間は参照しない）。
@@ -428,17 +328,12 @@ pub(crate) mod wiring {
     }
 
     /// 各イベント閉包が共有するセッション状態のハンドル。
-    /// 同じ `Runtime` 配下で同時に開き得る複数チャート分のセッションを
-    /// 保持するハンドル（codex-review P1 是正、イシュー #2130 PR #2267）。
-    /// `Option<Session>` 単一保持だった旧実装は、あるチャートへ
-    /// キーボードフォーカスしたまま別チャートをポインタでホバーすると
-    /// `begin_or_update_session` の svg 不一致分岐がフォーカス側の
-    /// セッションを丸ごと `close_session` で破棄していた（hover と focus
-    /// を独立した表示継続理由として扱うモジュール契約に反する）。`svg`
-    /// をキーに 1 チャート 1 エントリで管理し、あるチャートへの操作が
-    /// 他チャートのセッションへ波及しないようにする。同時に開くセッション
-    /// 数は実用上ごく少数（hover 1 件 + focus 1 件程度）のため線形探索で
-    /// 十分であり、`HashMap` 等の追加依存は不要。
+    /// 同じ `Runtime` 配下で同時に開き得る複数チャート分のセッションを保持するハンドル。
+    /// 単一保持だと、あるチャートへフォーカスしたまま別チャートをホバーしたとき
+    /// `begin_or_update_session` の svg 不一致分岐がフォーカス側を破棄し、hover と focus を
+    /// 独立した表示継続理由とするモジュール契約に反する。`svg` をキーに 1 チャート 1 エントリで
+    /// 管理し、操作が他チャートのセッションへ波及しないようにする。同時に開く数は
+    /// 実用上ごく少数（hover 1 件 + focus 1 件程度）のため線形探索で足り、`HashMap` は不要。
     type SessionHandle = Rc<RefCell<Vec<Session>>>;
 
     /// `sessions` から `svg` に対応するセッションのインデックスを探す
@@ -448,15 +343,11 @@ pub(crate) mod wiring {
     }
 
     /// 現在 `hover_active` なセッションの `svg`（sticky セッションは明示的に
-    /// 除外する。マウスでホバー中のセッションをタッチで sticky に昇格
-    /// させても `hover_active` フラグ自体はそのまま残るため、フラグだけを
-    /// 見ると sticky セッションも返ってしまい、後続の `pointerout`/
-    /// `pointercancel` が `deactivate_hover` 経由でタッチ操作対象を誤って
-    /// 非活性化・クローズしてしまう（codex P1 / Cursor Bugbot "Sticky
-    /// session closes after hover" 指摘、イシュー #2130 PR #2267）。高々
-    /// 1 件のはずだが、複数存在しても最初の 1 件を返せば十分＝ポインタは
-    /// 単一のためここで選ばれなかった残りは次回の `pointerout`/
-    /// `pointermove` で追随して解消される）。
+    /// 除外する。マウスでホバー中のセッションをタッチで sticky に昇格させても
+    /// `hover_active` はそのまま残るため、フラグだけを見ると sticky セッションも返り、
+    /// 後続の `pointerout`/`pointercancel` が `deactivate_hover` 経由でタッチ操作対象を
+    /// 誤って非活性化・クローズしてしまう。高々 1 件のはずだが、複数あっても最初の 1 件で足りる
+    /// （ポインタは単一で、残りは次回の `pointerout`/`pointermove` で解消される）。
     fn hover_active_svg(handle: &SessionHandle) -> Option<Element> {
         handle
             .borrow()
@@ -486,8 +377,7 @@ pub(crate) mod wiring {
     }
 
     /// `hit_area` に対応する tooltip の表示・視覚要素の `data-active`・
-    /// 位置カスタムプロパティを適用する（モジュール doc「マッチング
-    /// 規則」節）。
+    /// 位置カスタムプロパティを適用する（モジュール doc の `matches_key` の項目）。
     fn apply_highlight(
         layer: &Element,
         svg: &Element,
@@ -532,8 +422,8 @@ pub(crate) mod wiring {
     }
 
     /// 除去済み `session` の `data-active`/tooltip の可視状態をセッ
-    /// ション開始時点のスナップショット（モジュール doc「`data-active` の
-    /// 既定値との共存」節）へ復元する（[`close_session`] の実処理本体）。
+    /// ション開始時点のスナップショット（モジュール doc の `data-active` の項目）へ
+    /// 復元する（[`close_session`] の実処理本体）。
     fn restore_session(session: &Session) {
         for element in query_all(&session.svg, INDEXED_SELECTOR) {
             let is_initial = read_key(&element)
@@ -559,8 +449,7 @@ pub(crate) mod wiring {
 
     /// `svg` に対応するセッションのみを閉じ、[`restore_session`] で
     /// スナップショットへ復元する。他チャート（他 `svg`）のセッションには
-    /// 一切触れない（codex-review P1 是正、イシュー #2130 PR #2267）。
-    /// 該当セッションが無ければ no-op。
+    /// 一切触れない。該当セッションが無ければ no-op。
     fn close_session(handle: &SessionHandle, svg: &Element) {
         let removed = {
             let mut sessions = handle.borrow_mut();
@@ -660,12 +549,10 @@ pub(crate) mod wiring {
     /// （[`should_close_session`] が `false` を返した場合）に呼ぶ。残って
     /// いる入力（`hover_active` を優先、無ければ `focus_active`）が指す
     /// 対象（[`Session::hover_target`]/[`Session::focus_target`]）へ
-    /// tooltip・強調表示・位置を再適用する（codex-review P1 / Bugbot
-    /// 指摘: 非活性化した側の対象が data-active/tooltip に残留し、残る
-    /// 入力側の対象へ表示が戻らない不具合の是正。位置は各対象の hit-area
-    /// 自身の座標から求める `hit_area_client_anchor` を使う。ポインタの
-    /// 最新クライアント座標は保持していないため、hover 側の再適用でも
-    /// 同じ関数で hit-area 基準の位置に揃える）。
+    /// tooltip・強調表示・位置を再適用する（非活性化した側の対象が data-active/tooltip に
+    /// 残留しないようにするため）。位置は各対象の hit-area 自身の座標から求める
+    /// `hit_area_client_anchor` を使う（ポインタの最新座標は保持しておらず、hover 側の
+    /// 再適用でも hit-area 基準に揃える）。
     fn reapply_active_target(handle: &SessionHandle, svg: &Element) {
         let target = {
             let sessions = handle.borrow();
@@ -696,17 +583,12 @@ pub(crate) mod wiring {
     /// hover が非活性化した（`pointermove`/`pointerout`/`pointercancel`
     /// のいずれかが hit-area/svg 外への移動を検知した）ときの共通処理:
     /// `hover_active` を `false` に落とし、focus も非活性なら
-    /// [`should_close_session`] に従いセッションを閉じる（codex/Bugbot
-    /// 指摘: pointer と focus は独立した「開いたままにする理由」であり、
-    /// 片方の消失だけで閉じてはならない）。セッションが開いたまま残る
-    /// 場合は、残っている focus 側の対象へ表示を戻す
-    /// （[`reapply_active_target`]、codex-review P1 / Bugbot 指摘）。
-    /// sticky（タッチ）セッションは対象外（no-op）: `hover_active_svg` が
-    /// sticky セッションを除外して返さなくなった後も、呼び出し側の取り
-    /// 違え等で sticky な `svg` が渡された場合に備えた二重の防御であり、
-    /// タッチで開いたセッションを hover 経路が誤って非活性化・クローズ
-    /// しないことを保証する（codex P1 / Cursor Bugbot "Sticky session
-    /// closes after hover" 指摘、イシュー #2130 PR #2267）。
+    /// [`should_close_session`] に従いセッションを閉じる（pointer と focus は独立した
+    /// 「開いたままにする理由」で、片方の消失だけでは閉じない）。セッションが開いたまま残る
+    /// 場合は、残っている focus 側の対象へ表示を戻す（[`reapply_active_target`]）。
+    /// sticky（タッチ）セッションは対象外（no-op）: `hover_active_svg` が sticky を除外して
+    /// いても、呼び出し側の取り違えで sticky な `svg` が渡された場合に備えた二重の防御で、
+    /// タッチで開いたセッションを hover 経路が非活性化・クローズしないことを保証する。
     fn deactivate_hover(handle: &SessionHandle, svg: &Element) {
         let should_close = {
             let mut sessions = handle.borrow_mut();
@@ -739,10 +621,9 @@ pub(crate) mod wiring {
         };
         // sticky 判定はイベント対象が属するチャートに限定する。Runtime
         // 全体のいずれかのセッションが sticky というだけで無視すると、
-        // タッチ対応 PC でチャート A をタップ後にマウスで別チャート B へ
-        // 移動しても B の pointermove が無視されツールチップが開かなく
-        // なる（codex P1 指摘、イシュー #2130 PR #2267）。対象が属する
-        // svg が無い（chart 外）場合は sticky 判定なしで従来どおり進む。
+        // タッチ対応 PC でチャート A をタップ後にマウスで別チャート B へ移動しても、
+        // B の pointermove が無視されツールチップが開かなくなる。対象が属する svg が無い
+        // （chart 外）場合は sticky 判定なしで進む。
         if let Some(target_svg) = svg_of(&target) {
             if root.contains(Some(&target_svg)) {
                 let sticky = handle
@@ -801,13 +682,10 @@ pub(crate) mod wiring {
     /// `related_target` がその `svg` 内へ留まっていなければ hover を
     /// 非活性化する（[`deactivate_hover`]、focus も非活性なセッションの
     /// み閉じる）。発生元チャートが異なる／`hover_active` でない場合は
-    /// no-op（Cursor Bugbot "Sticky events close other hovers" 指摘、
-    /// イシュー #2130 PR #2267: per-chart のセッションを [`hover_active_svg`]
-    /// だけで特定すると、あるチャートの sticky（タッチ）セッションで
-    /// 指を離したイベントが、無関係な別チャートの hover セッションを
-    /// 閉じてしまっていた）。`pointerleave` はバブリングしないため
-    /// `pointerout` + `related_target` 判定（`sidebar::wiring` の
-    /// `pointerover` 判定と同型）。
+    /// no-op（[`hover_active_svg`] だけで特定すると、あるチャートの sticky セッションで
+    /// 指を離したイベントが無関係な別チャートの hover セッションを閉じてしまう）。
+    /// `pointerleave` はバブリングしないため `pointerout` + `related_target` 判定
+    /// （`sidebar::wiring` の `pointerover` 判定と同型）。
     fn handle_pointerout(root: &Element, handle: &SessionHandle, event: &Event) {
         let Some(session_svg) = event_origin_svg(root, event) else {
             return;
@@ -836,7 +714,7 @@ pub(crate) mod wiring {
     /// がちょうど `hover_active` なセッション（sticky セッションは対象外）
     /// であるときのみそれを非活性化し、focus も非活性なら閉じる
     /// （[`deactivate_hover`]）。発生元が異なるチャートの場合は no-op
-    /// （[`handle_pointerout`] と同じ Bugbot 指摘の是正）。
+    /// （[`handle_pointerout`] と同じ理由）。
     fn handle_pointercancel(root: &Element, handle: &SessionHandle, event: &Event) {
         let Some(session_svg) = event_origin_svg(root, event) else {
             return;
@@ -884,12 +762,10 @@ pub(crate) mod wiring {
 
         let hit_areas = query_all(&svg, HIT_AREA_SELECTOR);
         // 非表示（`chart_range` 配線が `data-hidden`/`display: none` を
-        // 付与した）hit-area は移動候補・セッション開始対象のいずれからも
-        // 除外する（イシュー #2134 codex-review 指摘: 除外しないと Home/
-        // 矢印キーで範囲外カテゴリへ `tabindex="0"` が移り、`focus()` が
-        // 実際には効かない〔`display: none` は tab 順序から除外される〕
-        // まま `begin_or_update_session` が呼ばれて範囲外 tooltip が
-        // 再表示され、可視要素側の Tab 進入点〔`tabindex="0"`〕も失われる）。
+        // 付与した）hit-area は移動候補・セッション開始対象のいずれからも除外する。除外しないと
+        // Home/矢印キーで範囲外カテゴリへ `tabindex="0"` が移り、`focus()` が効かない
+        // （`display: none` は tab 順序から外れる）まま `begin_or_update_session` が呼ばれて
+        // 範囲外 tooltip が再表示され、可視要素側の Tab 進入点も失われる。
         let visible_hit_areas: Vec<Element> = hit_areas
             .iter()
             .filter(|element| !element.has_attribute(HIDDEN_ATTR))
@@ -967,9 +843,8 @@ pub(crate) mod wiring {
     /// タッチ由来で開始したセッションはチャート外タップまで開いたままに
     /// する契約を守るため、`handle_document_pointerdown` に閉鎖判定を
     /// 委ねる）。`related_target` が `root` 配下の hit-area でなければ
-    /// focus を非活性化し、hover も非活性なセッションのみ閉じる（codex
-    /// レビュー指摘: Tab フォーカス後に無関係なポインタ移動でツールチップ
-    /// が消えていた不具合の是正、[`should_close_session`] 参照）。
+    /// focus を非活性化し、hover も非活性なセッションのみ閉じる
+    /// （Tab フォーカス後の無関係なポインタ移動で消さないため、[`should_close_session`] 参照）。
     fn handle_focusout(root: &Element, handle: &SessionHandle, event: &Event) {
         let Some(target) = event_target_element(event) else {
             return;
@@ -999,12 +874,9 @@ pub(crate) mod wiring {
             .related_target()
             .and_then(|target| target.dyn_into::<Element>().ok());
         // 移動先 hit-area の svg が移動元（当該チャート）と同一の場合のみ
-        // 「内部移動」と判定する。`closest_hit_area(root, element)` だけでは
-        // root 配下の他チャートの hit-area も「留まっている」と誤判定し、
-        // 別チャートへ Tab 移動しても移動元の focus_active が解除されず
-        // ツールチップ・強調表示が残り続ける不具合になる（codex P1 /
-        // Cursor Bugbot "Focus session leaks across charts" 指摘、イシュー
-        // #2130 PR #2267）。
+        // 「内部移動」と判定する。`closest_hit_area(root, element)` だけでは root 配下の他チャートの
+        // hit-area も「留まっている」と誤判定し、別チャートへ Tab 移動しても移動元の
+        // focus_active が解除されず、ツールチップ・強調表示が残り続ける。
         let still_within = related
             .as_ref()
             .and_then(|element| closest_hit_area(root, element))
@@ -1026,7 +898,7 @@ pub(crate) mod wiring {
                 close_session(handle, &svg);
             } else if had_session {
                 // 残っている hover 側の対象へ表示を戻す（`deactivate_hover`
-                // と対称、codex-review P1 / Bugbot 指摘）。
+                // と対称）。
                 reapply_active_target(handle, &svg);
             }
         }
@@ -1092,10 +964,8 @@ pub(crate) mod wiring {
     /// rerender_subtree`] が古い `<svg>`/layer ごと差し替えた場合）を
     /// すべて破棄する（他チャートのセッションは残す）。復元先の要素が
     /// 既に DOM から切り離されているため [`close_session`] の属性復元
-    /// （no-op）は経由せず直接ハンドルから取り除く（codex レビュー指摘:
-    /// タッチで開いた sticky セッション中に構造再描画で SVG が差し替わる
-    /// と、セッションが削除済み SVG を保持したまま以降の `pointermove`
-    /// で復帰しなくなっていた不具合の是正）。
+    /// （no-op）は経由せず直接ハンドルから取り除く（sticky セッション中に再描画で SVG が
+    /// 差し替わっても、削除済み SVG を保持したままにならないようにするため）。
     fn discard_stale_session(root: &Element, handle: &SessionHandle) {
         handle
             .borrow_mut()
@@ -1131,13 +1001,10 @@ pub(crate) mod wiring {
     /// pointercancel/keydown/focusin/focusout の配線と、構造再描画時の
     /// 冪等な再エンハンス用 `MutationObserver`（[`wire_rerender_observer`]）
     /// を 1 回だけ登録する（マウント時 1 回契約、`crate::Runtime::wire_chart`
-    /// から呼ばれる）。マウント時点で `root` 配下に hit-area が 1 つも
-    /// 無くても登録を省略しない（codex レビュー指摘: 従来は早期リターン
-    /// していたため、初期表示にチャートが無いアプリで後から
-    /// `rerender_subtree` によりチャートが追加されても `MutationObserver`
-    /// が存在せず配線されなかった不具合の是正）。登録するイベント
-    /// リスナー自体は `closest_hit_area` 判定で no-op になるため、
-    /// チャートを一切使わないアプリでも実害はない。
+    /// から呼ばれる）。マウント時点で `root` 配下に hit-area が無くても登録を省略しない
+    /// （初期表示にチャートが無く、後から `rerender_subtree` で追加されるアプリでも
+    /// `MutationObserver` で配線されるように）。リスナーは `closest_hit_area` 判定で
+    /// no-op になるため、チャートを使わないアプリでも実害はない。
     ///
     /// # Errors
     ///
