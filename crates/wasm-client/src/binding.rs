@@ -1,26 +1,20 @@
-//! 束縛点ベースの最小更新: 純粋ロジック層（イシュー #343）。
+//! 束縛点ベースの最小更新: 純粋ロジック層。
 //!
-//! `docs/design/dom-binding-update-design.md`（#340 設計確定書）§3〜§4 が
-//! 定める「`data-bind-*` 属性の 1 回走査で構築した束縛点対応表 +
-//! `DirtyTracked::dirty_fields()`（#341）から駆動する最小更新」のうち、
+//! `docs/design/dom-binding-update-design.md` §3〜§4 が定める「`data-bind-*` 属性の 1 回走査で
+//! 構築した束縛点対応表 + `DirtyTracked::dirty_fields()` から駆動する最小更新」のうち、
 //! `web-sys`（実 DOM）に依存しない部分をここに切り出す。DOM 非依存のため
 //! `cargo test -p fandhe-frontend-wasm-client`（native）で検証でき、wasm ビルドを介さない
-//! （`wasm-client` 既存の 2 層構成、`lib.rs` の方針を踏襲）。
-//!
-//! 実 DOM への適用（`query_selector_all` による走査・`set_text_content` 等の
-//! 呼び出し）は `wasm32` 配線層 [`crate::binding_dom`] が本モジュールの型を
-//! 消費して行う。
+//! （`wasm-client` の 2 層構成、`lib.rs` の方針）。
+//! 実 DOM への適用（走査・`set_text_content` 等の呼び出し）は `wasm32` 配線層
+//! [`crate::binding_dom`] が本モジュールの型を消費して行う。
 //!
 //! # 呼び出し文脈
 //!
-//! `fandhe-frontend-core::bind`（#342）が SSR 出力に埋め込む `data-bind-text` /
-//! `data-bind-attr` / `data-bind-class` マーカー属性値（`"<name>:<field>"`
-//! 空白区切りトークン列）が本モジュールの入力契約そのものである。
-//! `fandhe-frontend-interactive::DirtyTracked`（#341）の `dirty_fields()` が返す
-//! `&'static str` と、本モジュールが DOM から読み出す実行時 `String` の
-//! フィールド名は**文字列比較**で照合する（`&'static str` 側はコンパイル時に
-//! 確定した有限集合であり、外部入力からの偽装余地はない。設計書 §3.2 の
-//! 実装確定）。
+//! `fandhe-frontend-core::bind` が SSR 出力に埋め込む `data-bind-text` / `data-bind-attr` /
+//! `data-bind-class` マーカー属性値（`"<name>:<field>"` 空白区切りトークン列）が本モジュールの
+//! 入力契約である。`DirtyTracked::dirty_fields()` が返す `&'static str` と DOM から読む実行時
+//! `String` のフィールド名は**文字列比較**で照合する（`&'static str` 側はコンパイル時に確定した
+//! 有限集合であり、外部入力からの偽装余地はない。設計書 §3.2）。
 
 /// 束縛点 1 件の種別（設計書 §3.1・§4.1 の 3 種別）。
 ///
@@ -85,18 +79,15 @@ pub trait BindingSource {
 /// ここで遮断する。設計書 §9 不変条件 2・`core/src/bind.rs` が明記する
 /// 「消費側の契約」の履行）。
 ///
-/// URL スキーム等「値の内容」の検証は設計書 §9 の確定通り本関数の責務では
-/// ない（既存 SSR 経路と同等の残存リスク）。
+/// URL スキーム等「値の内容」の検証は設計書 §9 の確定通り本関数の責務ではない。
 ///
-/// # `data-bind-class` に適用しない理由（イシュー #1300）
+/// # `data-bind-class` に適用しない理由
 ///
-/// この `on` 接頭辞拒否は `setAttribute` へ到達しうる属性名にのみ意味がある
-/// 防御である。class 名は [`crate::binding_dom`] の `BindingKind::Class`
-/// アームで `Element.class_list().toggle_with_force` にしか渡らず、
-/// `setAttribute` を含むいかなるハンドラ昇格経路にも到達しない。そのため
-/// class 名検証には本関数ではなく [`is_valid_class_binding_name`] を使う
-/// （`on` / `once` / `online` 等の正当な class 名が誤って無言 skip される
-/// のを防ぐ）。
+/// `on` 接頭辞拒否は `setAttribute` へ到達しうる属性名にのみ意味がある。class 名は
+/// [`crate::binding_dom`] の `BindingKind::Class` アームで `class_list().toggle_with_force`
+/// にしか渡らずハンドラ昇格経路に到達しないため、class 名検証には本関数ではなく
+/// [`is_valid_class_binding_name`] を使う（`on` / `once` / `online` 等の正当な class 名が
+/// 無言 skip されるのを防ぐ）。
 fn is_valid_attr_binding_name(name: &str) -> bool {
     !name.is_empty()
         && !name.to_ascii_lowercase().starts_with("on")
@@ -229,36 +220,24 @@ pub fn element_binding_specs(
     specs
 }
 
-/// Node 木を再帰走査し、`data-bind-text` / `data-bind-attr` /
-/// `data-bind-class` マーカーから [`BindingSpec`] 列を収集する（イシュー
-/// #380）。
+/// Node 木を再帰走査し、`data-bind-*`（text / attr / class）マーカーから [`BindingSpec`] 列を収集する。
 ///
 /// # 呼び出し文脈
 ///
-/// アプリのテストコードが `Component::view()` の戻り値（`fandhe_frontend_core::Node`）を
-/// 本関数に渡し、[`unresolved_binding_specs`] で `BindingSource`
-/// 実装（例: `AppState`）と突き合わせることで、view 側の束縛点マーカーと
-/// 状態フィールドの整合をテスト時に検証する。`fw gate` への束縛点チェック
-/// 追加は `docs/design/gate-design.md` §7 で非採用と確定済み（#353）だが、
-/// 本関数は `fw gate` の `test` チェック（`cargo test`）経由で間接的に
-/// カバーされる位置付けであり、§7 の非採用判断とは矛盾しない
-/// （`docs/design/dom-binding-update-design.md` #380 追補節）。
-///
-/// # 実装方針（実挙動とのドリフト防止）
-///
-/// トークンパーサを新設せず、実 DOM 走査（`crate::binding_dom`）と同じ
-/// [`element_binding_specs`] へ委譲する。検証ロジックと実行時ロジックが
-/// 同一関数を通ることで、両者が非同期に変更されて乖離する余地を構造的に
-/// 排除する。
+/// アプリのテストが `Component::view()` の戻り値を本関数に渡し、[`unresolved_binding_specs`] で
+/// `BindingSource` 実装（例: `AppState`）と突き合わせて束縛点マーカーと状態フィールドの整合を
+/// 検証する。`fw gate` への束縛点チェック追加は `docs/design/gate-design.md` §7 で非採用と
+/// 確定済みで、本関数は `fw gate` の `test` チェック経由で間接的にカバーされる
+/// （`docs/design/dom-binding-update-design.md` #380 追補節）。実装はトークンパーサを新設せず、
+/// 実 DOM 走査（`crate::binding_dom`）と同じ [`element_binding_specs`] へ委譲し、検証と
+/// 実行時のロジックが乖離しないようにする。
 ///
 /// # スコープ外
 ///
-/// - `Node::Text` は素通り、`Node::RawHtml` は走査しない（HTML パースを
-///   本関数へ持ち込まない。raw_html 経路は既存の raw-html レビューゲートの
-///   領分であり、本関数の責務ではない）
-/// - `data-bind-list`（keyed list、`fandhe_frontend_core::keyed::BIND_LIST_ATTR`）は
-///   3 マーカーに含まれないため収集されない。`items` 等の keyed
-///   フィールドが誤って「未束縛」と判定されることはない
+/// - `Node::Text` は素通り、`Node::RawHtml` は走査しない（HTML パースを持ち込まない。
+///   raw_html 経路は raw-html レビューゲートの領分）
+/// - `data-bind-list`（`fandhe_frontend_core::keyed::BIND_LIST_ATTR`）は 3 マーカーに
+///   含まれず収集されない（keyed フィールドが「未束縛」と判定されない）
 ///
 /// 戻り値の順序は木の走査順（深さ優先・子ノード出現順）であり、決定的。
 pub fn collect_binding_specs(node: &fandhe_frontend_core::Node) -> Vec<BindingSpec> {
