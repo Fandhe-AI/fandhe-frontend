@@ -1,17 +1,12 @@
 //! CLI エントリ 2 バイナリ（`fandhe-frontend-server`＝SSR / `ssg`＝SSG）の実プロセス起動
-//! 回帰テスト（TASK-6.1c、イシュー #44）。
+//! 回帰テスト（TASK-6.1c）。
 //!
-//! # `three_mode_integration.rs`・`ssr_ssg_parity.rs` との役割分担
+//! # 役割分担
 //!
-//! 既存の統合テストはいずれも `fandhe_frontend_server::ssr::respond` /
-//! `fandhe_frontend_server::ssg::generate` を**ライブラリ API として直接呼ぶ**のみで、
-//! `server/src/main.rs`（SSR CLI）・`server/src/bin/ssg.rs`（SSG CLI）という
-//! 「バイナリクレートルート」を実プロセスとして起動する経路は検証していない
-//! （`server/src/bin/ssg.rs` は `parse_out_dir` の unit test のみを持つ）。
-//! 本ファイルはその欠落を埋め、**CLI プロセス境界**（引数解析・終了コード・
-//! stdout/stderr 形式）のみを担う。ライブラリ API レベルの三モード整合は
-//! `three_mode_integration.rs`（#45）・`ssr_ssg_parity.rs`（#50）の責務であり、
-//! 重複させない。
+//! `three_mode_integration.rs`・`ssr_ssg_parity.rs` はライブラリ API（`ssr::respond` /
+//! `ssg::generate`）を直接呼ぶ。本ファイルは `server/src/main.rs`・`server/src/bin/ssg.rs` を
+//! 実プロセスとして起動し、CLI プロセス境界（引数解析・終了コード・stdout/stderr 形式）
+//! だけを担う。ライブラリ API レベルの三モード整合はそちらの責務で、重複させない。
 //!
 //! # セキュリティ不変条件（回帰対象）
 //!

@@ -1,35 +1,22 @@
-//! ルーティング統合テスト（TASK-7.2c、イシュー #57）。
+//! ルーティング統合テスト（TASK-7.2c）。
 //!
-//! REQ-7（`docs/spec/04-requirements.md`）の受け入れ基準・
-//! `docs/api/router-path-matching.md`（TASK-7.2a）の v1 仕様を、
-//! `fandhe_frontend_server::router::Router` の公開 API（unit テストではなく外部クレート
-//! と同じ利用経路）を通じて固定する。`server/src/router.rs` の unit テストと
-//! 重複させず、以下の観点に絞る。
+//! REQ-7（`docs/spec/04-requirements.md`）の受け入れ基準と
+//! `docs/api/router-path-matching.md` の v1 仕様を、`fandhe_frontend_server::router::Router` の
+//! 公開 API（外部クレートと同じ利用経路）で固定する。`server/src/router.rs` の unit テストと
+//! 重複させない。
 //!
-//! - REQ-7 受け入れ基準の 3 ルート（`/`・`/items/:id`・`/search`）相当が
-//!   公開 API 経由で解決できること
-//! - `fandhe_frontend_server::ssr::respond`（SSR エントリ）との結合（`/` → 200、
-//!   既知 `id` → 200、未知 `id` → 404）
-//! - XSS 回帰: パスパラメータに XSS ペイロードを与えても `Params` は生文字列の
-//!   ままであること、および実際にルーティングされたパラメータが描画される
-//!   経路（`respond` の 200 分岐、`fandhe_frontend_app::demo_items()[1]` の XSS ペイロード
-//!   title）で生の `<script>` 等が現れないこと（既定エスケープ、REQ-1）
-//! - エッジケース（クエリ付きパス・末尾スラッシュ・連続スラッシュ・空パス・
-//!   非 `/` 始まりパス）の非マッチ / マッチ挙動
-//! - `RouterError` 全変種が公開 API 経由で再現でき、`Display` 出力が
-//!   機微情報を含まないこと
-//!
-//! 以下はイシュー #57 で `docs/api/router-path-matching.md` §3 の仕様表と
-//! 既存カバレッジ（PR #239）を突き合わせて未固定と判明した観点を補う。
-//!
-//! - 「優先度規則なし・登録順の先勝ち」が、静的セグメントとパラメータが
-//!   競合するパターン間（`/items/:id` と `/items/new`）でも成り立つこと
-//!   （静的セグメント優先という暗黙規則が存在しないことの回帰）
-//! - パーセントエンコードされたセグメントがデコードされず生文字列のまま
-//!   保持されること（パストラバーサル再導入防止の回帰）
-//! - 複数パラメータルートの解決と `Params::iter()` が公開 API 経由でも
-//!   成り立つこと
-//! - クエリ文字列のエッジケース（ルート + クエリ・空クエリ）
+//! - REQ-7 の 3 ルート（`/`・`/items/:id`・`/search`）相当が公開 API 経由で解決できること
+//! - `ssr::respond` との結合（`/` → 200、既知 `id` → 200、未知 `id` → 404）
+//! - XSS 回帰: パスパラメータに XSS ペイロードを与えても `Params` は生文字列のままで、
+//!   描画経路（`respond` の 200 分岐、`demo_items()[1]` の title）で生の `<script>` 等が
+//!   現れないこと（既定エスケープ、REQ-1）
+//! - エッジケース（クエリ付き・末尾スラッシュ・連続スラッシュ・空パス・非 `/` 始まり）
+//! - `RouterError` 全変種が再現でき、`Display` 出力が機微情報を含まないこと
+//! - 優先度規則なし・登録順の先勝ち（`/items/:id` と `/items/new` が競合しても静的セグメント
+//!   優先の暗黙規則は無い）
+//! - パーセントエンコードされたセグメントがデコードされず生文字列のまま保持されること
+//!   （パストラバーサル再導入防止）
+//! - 複数パラメータルートの解決と `Params::iter()`、クエリ文字列のエッジケース
 
 use fandhe_frontend_server::router::{Router, RouterError};
 use fandhe_frontend_server::ssr::respond;

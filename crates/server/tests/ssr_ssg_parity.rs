@@ -1,36 +1,28 @@
-//! SSR / SSG 出力完全一致の回帰テストスイート（TASK-6.4、イシュー #50）。
+//! SSR / SSG 出力完全一致の回帰テストスイート（TASK-6.4）。
 //!
 //! REQ-6 の中核保証「SSG が書き出す静的ファイルは、対応する SSR
 //! （[`fandhe_frontend_server::ssr::respond`]）が返す文字列と完全一致する」ことを、
-//! [`fandhe_frontend_server::ssg::generate`] の**戻り値 `Vec<PathBuf>` を起点にした
-//! 網羅的な走査**で固定する。
+//! [`fandhe_frontend_server::ssg::generate`] の戻り値 `Vec<PathBuf>` を起点にした
+//! 網羅的な走査で固定する。
 //!
-//! # `server/tests/three_mode_integration.rs` との役割分担
+//! # `three_mode_integration.rs` との役割分担
 //!
-//! `three_mode_integration.rs`（TASK-6.1d、イシュー #45）は三モード
-//! （SSR/SSG/CSR）統合の最小固定であり、ハードコードしたルート表
-//! （`/` と `demo_items()` の各 id）に対する一致確認のみを行う。
-//! 本ファイルはそれを土台に、以下の観点で「拡充」する：
+//! `three_mode_integration.rs` はハードコードしたルート表への一致確認だけを行う。
+//! 本ファイルは次の観点で拡充する。
 //!
-//! - `generate()` の戻り値からルートを逆引きする網羅走査（ルートが増えても
-//!   追従する構造。ハードコード表とは独立した経路で一致を検証する）
-//! - 出力ファイル集合の過不足なき一致（書き漏らし・余計な書き出しがないこと）
-//! - 決定性（同一入力を複数回実行しても同一バイト列になること）
-//! - 再生成（同一ディレクトリへの再実行）シナリオでの一致維持
-//! - 出力パスが `out_dir` 配下に限定されること（`ssg.rs` のパストラバーサル
-//!   対策の外形回帰、OWASP A01）
-//! - 200 以外のレスポンスを書き出さない契約の固定
+//! - `generate()` の戻り値からルートを逆引きする網羅走査（ルートが増えても追従する）
+//! - 出力ファイル集合の過不足なき一致、決定性、同一ディレクトリへの再生成での一致維持
+//! - 出力パスが `out_dir` 配下に限定されること（`ssg.rs` のパストラバーサル対策、OWASP A01）
+//! - 200 以外のレスポンスを書き出さない契約
 //!
 //! # セキュリティ不変条件
 //!
-//! - 比較はすべて文字列ではなくバイト列（`fs::read`）で行い、エンコーディング
-//!   ・改行差異まで検知する（データ完全性）。
-//! - XSS ペイロード（`demo_items()` の id "2"）については、SSR/SSG 両経路が
-//!   バイト一致するだけでなく、両経路とも既定エスケープ済み
-//!   （`&lt;script&gt;alert` を含み `<script>alert` を含まない）ことを固定
-//!   する（REQ-1 回帰、`raw_html()` 等のエスケープ迂回 API は使用しない）。
-//! - 一時ディレクトリはテスト専用ヘルパー（`support/temp_dir.rs`、
-//!   `tempfile` 非依存）を再利用し、新規外部依存を追加しない（REQ-3）。
+//! - 比較はバイト列（`fs::read`）で行い、エンコーディング・改行差異まで検知する。
+//! - XSS ペイロード（`demo_items()` の id "2"）は SSR/SSG 両経路がバイト一致するだけでなく、
+//!   既定エスケープ済み（`&lt;script&gt;alert` を含み `<script>alert` を含まない）ことを
+//!   固定する（REQ-1、`raw_html()` 等の迂回 API は使わない）。
+//! - 一時ディレクトリは `support/temp_dir.rs`（`tempfile` 非依存）を再利用し、新規外部依存を
+//!   追加しない（REQ-3）。
 
 use fandhe_frontend_app::{demo_items, Item, Loader};
 use fandhe_frontend_server::ssg::{generate, generate_with, SsgError};
@@ -60,7 +52,7 @@ fn request_path_for(out_dir: &Path, file_path: &Path) -> String {
 
     // `to_str()` した文字列に対する `strip_prefix("items/")` /
     // `strip_suffix("/index.html")` は Windows ではパス区切りが `\` に
-    // なるため成立しない（Cursor Bugbot 指摘、PR #237）。
+    // なるため成立しない。
     // `Path::components()` で OS 非依存にセグメント単位で判定する。
     let segments: Vec<&str> = relative
         .components()
