@@ -45,8 +45,7 @@ fn full_assembly_wires_root_label_control_items_and_hidden_input() {
     assert!(html.contains(r#"data-part="root""#));
     assert!(html.contains(r#"data-part="label""#));
     assert!(html.contains(r#"data-part="control""#));
-    // #1623: control は role を持たない（zag/ark 準拠、旧実装の
-    // role="listbox" は撤去）。
+    // control は role を持たない（zag/ark 準拠。role="listbox" は出さない）。
     assert!(!html.contains("role=\"listbox\""));
     assert!(html.contains(r#"data-part="item""#));
     assert!(html.contains(r#"data-part="item-preview""#));

@@ -1,29 +1,23 @@
 //! `fandhe-frontend-headless-ui` の XSS 回帰テスト（イシュー #553、REQ-1）。
 //!
-//! 本クレートは `data-*`/ARIA ヘルパ単体の回帰（`tests/helpers_escape.rs`）を
-//! 既に持つが、実際にコンポーネントを組み立てたときの (1) テキスト経路、
-//! (2) 属性値経路、(3) URL 属性経路の 3 つを横断してエスケープ保証が
-//! 貫通することを固定するテストが存在しなかった。本ファイルはその欠落を
-//! 埋める（`docs/spec/06-roadmap.md` MS-1〜MS-5・REQ-1 の受け入れ基準の
-//! headless-ui 層への拡張）。
+//! `data-*`/ARIA ヘルパ単体の回帰は `tests/helpers_escape.rs` が持つ。本ファイルは
+//! コンポーネントを組み立てたときの (1) テキスト経路、(2) 属性値経路、(3) URL 属性
+//! 経路を横断してエスケープ保証が貫通することを固定する（`docs/spec/06-roadmap.md`
+//! MS-1〜MS-5・REQ-1 の受け入れ基準の headless-ui 層への拡張）。
 //!
-//! ペイロード集合は `crates/core/tests/xss_escape.rs` の `mod payloads`・
-//! `crates/interactive/tests/xss_escape.rs` の先例に倣い、OWASP XSS
-//! Prevention Cheat Sheet Rule #1 系の脅威パターンを核として本ファイル内に
-//! 再定義する（クレート境界をまたいでテストコードを共有しない既存方針、
-//! `crates/core/tests/xss_escape.rs` 冒頭コメント参照）。
+//! ペイロード集合は `crates/core/tests/xss_escape.rs` の `mod payloads` に倣い、OWASP
+//! XSS Prevention Cheat Sheet Rule #1 系の脅威パターンを本ファイル内に再定義する
+//! （クレート境界をまたいでテストコードを共有しない方針）。
 //!
-//! 本クレートは [`fandhe_frontend_core::render`] への薄い委譲層であり、
-//! 独自のエスケープ処理を持たない（`crates/headless-ui/src/lib.rs` 冒頭の
-//! 不変条件 2 参照）。したがって本ファイルの各テストは「委譲先である
-//! `render()` の既定エスケープが、コンポーネント呼び出しを経由しても
-//! 最後まで貫通する」ことを固定する契約検証であり、headless-ui 自体が
-//! 新たなエスケープロジックを実装しているわけではない。
+//! 本クレートは [`fandhe_frontend_core::render`] への薄い委譲層で、独自のエスケープ
+//! 処理を持たない（`crates/headless-ui/src/lib.rs` 冒頭の不変条件 2）。各テストは
+//! 「`render()` の既定エスケープがコンポーネント呼び出しを経由しても貫通する」ことを
+//! 固定する契約検証である。
 //!
 //! # 削除・弱体化の禁止
 //!
-//! `.claude/rules/coding-rust.md` の規約により、本ファイルの XSS 回帰
-//! テストは以後の削除・弱体化・`#[ignore]` 化を禁止する。
+//! `.claude/rules/coding-rust.md` の規約により、本ファイルの XSS 回帰テストは以後の
+//! 削除・弱体化・`#[ignore]` 化を禁止する。
 
 use fandhe_frontend_core::{escape_html, render, text};
 use fandhe_frontend_headless_ui::attachment::{self, AttachmentRootProps};

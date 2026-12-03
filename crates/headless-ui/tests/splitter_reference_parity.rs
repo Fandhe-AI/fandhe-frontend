@@ -1,27 +1,23 @@
 //! `splitter`（イシュー #826）を ark-ui docs / zag.js `splitter.connect.ts` /
 //! WAI-ARIA APG Window Splitter パターンと突合した契約を fail-closed に
-//! 固定する統合テスト（イシュー #1664、`toolbar_reference_parity.rs` と
-//! 同型の立て付け）。Radix Primitives に Splitter 相当は存在しないため
-//! 突合対象に含めない（`docs/design/component-coverage-map.md` 参照）。
+//! 固定する統合テスト（`toolbar_reference_parity.rs` と同型の立て付け）。
+//! Radix Primitives に Splitter 相当は存在しないため突合対象に含めない
+//! （`docs/design/component-coverage-map.md` 参照）。
 //!
-//! # 突合結果（詳細は `crate::splitter` モジュール doc「参照突合
-//! （イシュー #1664）」節参照）
+//! # 突合結果
 //!
-//! - **是正**: `panel` へ `data-index`/`data-id` を追加、`resize_trigger` の
-//!   `aria-controls`/`data-id` を隣接 2 パネル（先行/後続）へ拡張、
-//!   `SplitterAction::IncrementLarge`/`DecrementLarge`（zag.js
-//!   `keyboardResizeBy` 既定値 ×10 相当）を追加、`drop_reserved` による
-//!   予約キーなりすまし除去を追加。
-//! - **非追随**: `data-focus`/`data-dragging`（focus・pointer 由来の DOM
-//!   ローカル状態）、resize-trigger-indicator への `data-orientation`
-//!   追加、Enter（collapse/expand）・F6（フォーカス循環）、`dir`。
-//! - **APG 準拠を維持**: `aria-orientation` はセパレータ自体の向き
-//!   （パネルレイアウトと逆）を出力し続ける（zag.js の非反転出力とは非同値
-//!   のまま）。disabled 時の `tabindex="-1"` + `aria-disabled` も
-//!   リポジトリ横断規約の superset として維持する。
+//! 詳細は `crate::splitter` モジュール doc「参照突合」節参照。
 //!
-//! 公開 API（`fandhe_frontend_headless_ui::{splitter, Orientation}`）のみを
-//! 使い、`crate` 内部実装には依存しない。
+//! - **是正**: `panel` の `data-index`/`data-id`、`resize_trigger` の `aria-controls`/
+//!   `data-id`（隣接 2 パネルへ拡張）、`SplitterAction::IncrementLarge`/`DecrementLarge`
+//!   （zag.js `keyboardResizeBy` 既定値 ×10 相当）、`drop_reserved` による予約キー除去。
+//! - **非追随**: `data-focus`/`data-dragging`（focus・pointer 由来の DOM ローカル状態）、
+//!   resize-trigger-indicator への `data-orientation`、Enter（collapse/expand）・F6、`dir`。
+//! - **APG 準拠を維持**: `aria-orientation` はセパレータ自体の向き（パネルレイアウトと
+//!   逆）を出力し続ける（zag.js の非反転出力とは非同値）。disabled 時の
+//!   `tabindex="-1"` + `aria-disabled` もリポジトリ横断規約の superset として維持する。
+//!
+//! 公開 API（`fandhe_frontend_headless_ui::{splitter, Orientation}`）のみを使う。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::splitter;

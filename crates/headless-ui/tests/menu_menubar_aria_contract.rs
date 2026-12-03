@@ -1,19 +1,15 @@
 //! `menu` ↔ `menubar` の ARIA・状態語彙が同一であることを固定する横断契約
 //! テスト（イシュー #1068、親 #1058）。
 //!
-//! # 本ファイルの責務境界
-//!
 //! `crates/headless-ui/src/menu.rs` / `src/menubar.rs` の `#[cfg(test)]`
-//! ユニットテストと `tests/menu.rs` / `tests/menubar.rs` は、それぞれ
-//! **menu 単体**・**menubar 単体**の属性出力そのものを固定する（片側完結）。
-//! 本ファイルはそれらと重複させず、**menu と menubar の「関係」だけ**を
-//! 検査する。すなわち「両モジュールが同じロール・状態語彙を再利用する」と
-//! いう `src/menubar.rs` モジュール doc（「`menu` mod 再利用の内訳」節）の
-//! 設計前提そのものを、両モジュールを跨いで突き合わせることでロックする。
+//! ユニットテストと `tests/menu.rs` / `tests/menubar.rs` は menu 単体・menubar
+//! 単体の属性出力を固定する。本ファイルは両者の「関係」だけを検査し、
+//! 「両モジュールが同じロール・状態語彙を再利用する」という `src/menubar.rs`
+//! モジュール doc（「`menu` mod 再利用の内訳」節）の設計前提を跨いで固定する。
 //! 片側だけの変更（例: `menubar::content` から `role="menu"` を落とす、
 //! `menubar::separator` のタグを `hr` から `div` に変える、`menu::trigger_item`
-//! に新しい属性を足して `menubar::sub_trigger` へ反映し忘れる）は、片側完結の
-//! 既存テストでは検知できないが本ファイルでは検知される。
+//! に属性を足して `menubar::sub_trigger` へ反映し忘れる）は片側完結の既存
+//! テストでは検知できないが、本ファイルでは検知される。
 //!
 //! 公開 API（`fandhe_frontend_headless_ui::{menu, menubar}` と
 //! `fandhe_frontend_core::Node`）のみを経由し、`raw_html()` は使わず、HTML

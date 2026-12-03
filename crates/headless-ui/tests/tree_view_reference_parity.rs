@@ -1,37 +1,23 @@
-//! `tree_view`（イシュー #753）を ark-ui docs / zag.js
-//! `packages/machines/tree-view/src/tree-view.connect.ts` と突合した契約を
-//! fail-closed に固定する統合テスト（イシュー #1667、
-//! `splitter_reference_parity.rs` と同型の立て付け）。Radix Primitives に
-//! Tree View 相当は存在しないため突合対象に含めない
-//! （`docs/design/component-coverage-map.md` 参照）。
+//! `tree_view`（イシュー #753）を ark-ui docs / zag.js `tree-view.connect.ts` と突合した契約を
+//! fail-closed に固定する統合テスト（`splitter_reference_parity.rs` と同型）。Radix Primitives に
+//! Tree View 相当は無く突合対象外（`docs/design/component-coverage-map.md` 参照）。
 //!
-//! # 突合結果（詳細は `crate::tree_view` モジュール doc「参照突合
-//! （イシュー #1667）」節参照）
+//! # 突合結果
 //!
-//! - **是正**: [`branch`] へ `data-branch`（= ノード値）を追加、
-//!   [`branch_control`] へ `data-value`/`data-depth` を追加、
-//!   [`branch_indicator`] へ `data-disabled`/`data-selected`/
-//!   `aria-hidden="true"` を追加、[`branch_text`] へ `data-state`/
-//!   `data-disabled` を追加、[`branch_content`] へ `data-depth`/`data-value`
-//!   を追加、[`branch_indent_guide`] へ `data-depth` を追加、[`item_text`]
-//!   へ `data-selected`/`data-disabled` を追加、[`item_indicator`] へ
-//!   `data-disabled`/`aria-hidden="true"`/非選択時 `hidden` を追加。
-//! - **非追随**: `data-focus`/`data-renaming`/`data-checked`/
-//!   `data-indeterminate`/`data-loading`/`aria-busy`、`data-path`/
-//!   `data-ownedby`/`id`/`dir`/`tabindex`/`--depth` style、
-//!   `aria-multiselectable`、`aria-current="true"`（zag の item）、
-//!   `role="button"` on branch-control、branch-trigger /
-//!   node-checkbox / node-rename-input。
-//! - **APG superset として維持**: `aria-posinset`/`aria-setsize`
-//!   （zag は出力しない）、disabled 時も明示する `aria-selected="false"`
-//!   （zag は disabled 時に省略）。
-//! - **`data-depth` の起点**: zag.js は 1 起点だが、本実装は 0 起点を
-//!   意図的に維持する（`aria-level` が 1 起点の深さを既に担う。
-//!   `fandhe-frontend-wasm-full` `keynav.rs` の `depth == 0` ルート判定との
-//!   整合のため）。
+//! 詳細は `crate::tree_view` モジュール doc「参照突合」節参照。
 //!
-//! 公開 API（`fandhe_frontend_headless_ui::tree_view`）のみを使い、
-//! `crate` 内部実装には依存しない。
+//! - **是正**: [`branch`] の `data-branch`（= ノード値）、[`branch_control`]・[`branch_content`] の
+//!   `data-value`/`data-depth`、[`branch_indicator`] の `data-disabled`/`data-selected`/
+//!   `aria-hidden="true"`、[`branch_text`] の `data-state`/`data-disabled`、[`branch_indent_guide`] の
+//!   `data-depth`、[`item_text`] の `data-selected`/`data-disabled`、[`item_indicator`] の
+//!   `data-disabled`/`aria-hidden="true"`/非選択時 `hidden`。
+//! - **非追随**: `data-focus`/`data-renaming`/`data-checked`/`data-indeterminate`/`data-loading`/
+//!   `aria-busy`、`data-path`/`data-ownedby`/`id`/`dir`/`tabindex`/`--depth` style、
+//!   `aria-multiselectable`、`aria-current="true"`（zag の item）、branch-control の `role="button"`、
+//!   branch-trigger / node-checkbox / node-rename-input。
+//! - **APG superset として維持**: `aria-posinset`/`aria-setsize`、disabled 時も出す
+//!   `aria-selected="false"`（zag は省略）。`data-depth` は 0 起点（zag は 1 起点。`aria-level` が
+//!   1 起点を担い、wasm-full `keynav.rs` の `depth == 0` 判定と整合）。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::tree_view::{self, TreeItemProps};

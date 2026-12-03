@@ -1,27 +1,21 @@
 //! `toolbar`（イシュー #991）を Radix Primitives `Toolbar` と突合した契約を
-//! fail-closed に固定する統合テスト（イシュー #1657、`tabs_reference_parity.rs`
-//! と同型の立て付け）。
+//! fail-closed に固定する統合テスト（`tabs_reference_parity.rs` と同型の立て付け）。
 //!
-//! # 突合結果（詳細は #1657 コメント・`crate::toolbar` モジュール doc
-//! 「参照突合（イシュー #1657）」節参照）
+//! # 突合結果
 //!
-//! Radix の `data-*` 表（root: `data-orientation` / button: `data-orientation`
-//! / separator: `data-orientation`〔toolbar 本体と直交〕/ toggle-group:
-//! `data-orientation` / toggle-item: `data-state="on"|"off"`, `data-disabled`,
-//! `data-orientation`）と一致するよう `data-orientation` の欠落 5 箇所を
-//! `crates/headless-ui/src/toolbar.rs` へ追加した（自由関数の先頭引数へ
-//! `orientation: Orientation` を追加する破壊的変更）。`link` は Radix の
-//! `data-*` 表には載らないが、実 DOM（RovingFocusGroup.Item 経由）では
-//! 出力される値であるため `button`/`toggle_item` との対称性を優先した
-//! superset として追加する。
+//! 詳細は `crate::toolbar` モジュール doc「参照突合」節参照。Radix の `data-*` 表
+//! （root・button・separator〔toolbar 本体と直交〕・toggle-group: `data-orientation` /
+//! toggle-item: `data-state="on"|"off"`, `data-disabled`, `data-orientation`）と
+//! 一致するよう、`crates/headless-ui/src/toolbar.rs` の自由関数が先頭引数に
+//! `orientation: Orientation` を取る。`link` は Radix の `data-*` 表には載らないが、
+//! 実 DOM（RovingFocusGroup.Item 経由）では出力されるため `button`/`toggle_item`
+//! との対称性を優先した superset として `data-orientation` を出す。
 //!
-//! 一方で Radix Button が native `disabled` を透過してフォーカス順序から
-//! 除外する挙動、`dir`、`asChild`、`loop` 既定値 `true` は意図的に非採用の
-//! ままとする（本ファイルの非採用ガードで回帰を防ぐ）。
+//! 意図的に非採用のもの（本ファイルの非採用ガードで回帰を防ぐ）: Radix Button が
+//! native `disabled` を透過してフォーカス順序から除外する挙動、`dir`、`asChild`、
+//! `loop` 既定値 `true`。
 //!
-//! 公開 API（`fandhe_frontend_headless_ui::{toolbar, Orientation}`）のみを
-//! 使い、`crate` 内部実装には依存しない（`toolbar.rs`（統合テスト）と同じ
-//! 立て付け）。
+//! 公開 API（`fandhe_frontend_headless_ui::{toolbar, Orientation}`）のみを使う。
 
 use fandhe_frontend_core::{render, text};
 use fandhe_frontend_headless_ui::toolbar;

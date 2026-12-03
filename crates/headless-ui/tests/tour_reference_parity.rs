@@ -1,28 +1,23 @@
 //! `tour`（イシュー #841）を ark-ui docs / 実装（`tour.anatomy.ts`・
-//! `tour-actions.tsx`・`tour-control.tsx`）・zag.js
-//! （`tour.anatomy.ts`・`tour.connect.ts`・`tour.machine.ts`）と突合した
-//! 契約を fail-closed に固定する統合テスト（イシュー #1666、
-//! `splitter_reference_parity.rs` と同型の立て付け）。Radix Primitives に
-//! Tour 相当は存在しないため突合対象に含めない
-//! （`docs/design/component-coverage-map.md` 参照）。
+//! `tour-actions.tsx`・`tour-control.tsx`）・zag.js（`tour.anatomy.ts`・
+//! `tour.connect.ts`・`tour.machine.ts`）と突合した契約を fail-closed に
+//! 固定する統合テスト。Radix Primitives に Tour 相当は存在しないため突合対象に
+//! 含めない（`docs/design/component-coverage-map.md` 参照）。
 //!
-//! # 突合結果（詳細は `crate::tour` モジュール doc「参照突合
-//! （イシュー #1666）」節参照）
+//! # 突合結果
 //!
-//! - **是正**: `control`（ark-ui `data-part="control"`。docs 図の
-//!   「Actions」に対応）パーツの追加、`content` への `tabindex="-1"`/
-//!   `data-step` の追加、`action_trigger` への `data-type`/`disabled`/
-//!   `data-disabled` の追加（[`TourTriggerKind`] 引数の破壊的変更）、
-//!   `drop_reserved` による予約キーなりすまし除去。
-//! - **非追随**: `role="alertdialog"`（`role="dialog"` を維持）、
-//!   `aria-modal="true"`、content 自体の `aria-live`、ステップ種別
-//!   `data-type`、`data-placement`/`data-side` on content/title/
-//!   description、`data-nested`/`data-has-nested`、`dismissed` status、
+//! 詳細は `crate::tour` モジュール doc「参照突合」節参照。
+//!
+//! - **是正**: `control`（ark-ui `data-part="control"`、docs 図の「Actions」）パーツ、
+//!   `content` の `tabindex="-1"`/`data-step`、`action_trigger` の `data-type`/`disabled`/
+//!   `data-disabled`（[`TourTriggerKind`] 引数）、`drop_reserved` による予約キー除去。
+//! - **非追随**: `role="alertdialog"`（`role="dialog"` を維持）、`aria-modal="true"`、
+//!   content 自体の `aria-live`、ステップ種別 `data-type`、content/title/description の
+//!   `data-placement`/`data-side`、`data-nested`/`data-has-nested`、`dismissed` status、
 //!   `arrow` の `hidden`、`close-trigger` の既定 `aria-label`。
 //!
 //! 公開 API（`fandhe_frontend_headless_ui::tour::{Tour, TourStep,
-//! TourTriggerKind, ContentIds}`）のみを使い、`crate` 内部実装には
-//! 依存しない。
+//! TourTriggerKind, ContentIds}`）のみを使い、`crate` 内部実装には依存しない。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::positioning::{Align, Placement, Side};
