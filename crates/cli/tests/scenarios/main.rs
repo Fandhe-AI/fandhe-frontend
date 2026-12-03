@@ -1,44 +1,21 @@
-//! `fw`（`cli/src/main.rs`）に対する改修シナリオ回帰テスト（TASK-13.4、
-//! 親イシュー #143）。統合テストターゲット `scenarios` のエントリ。
+//! `fw`（`cli/src/main.rs`）に対する改修シナリオ回帰テスト。統合テストターゲット `scenarios` のエントリ。
 //!
 //! # 契約
 //!
-//! PoC-7（`docs/spec/03-poc/ai-self-maintenance/scenarios/*/{impact,gate}*.json`）
-//! が実測した代表的改修シナリオ 3 件（バグ修正・UI 改善・機能追加）を、
-//! 製品 CLI（実バイナリとしての `fw`、実ツールチェーン起動込み）に対して
-//! `impact` → 変更適用 → `gate` の一連の流れとして再現する。シナリオ選定・
-//! フィクスチャ設計・アサーション設計は `docs/design/scenario-regression-design.md`
-//! （TASK-13.4a・#144）を単一の情報源とする。
+//! PoC-7（`docs/spec/03-poc/ai-self-maintenance/scenarios/*/{impact,gate}*.json`）の代表的改修シナリオ
+//! 3 件（バグ修正・UI 改善・機能追加）を、実バイナリの `fw`（実ツールチェーン起動込み）で
+//! `impact` → 変更適用 → `gate` の流れとして再現する。設計は `docs/design/scenario-regression-design.md`
+//! を単一の情報源とする。
 //!
-//! - `bugfix_escape`: TASK-13.4b（#145）シナリオ 1（バグ修正）。
-//!   `escape_html` のエスケープ回帰を注入し、`fw gate` が BLOCKED → 修正後に
-//!   PASS することを検証する。
-//! - シナリオ 2（#146）・シナリオ 3（#147）は、本ファイルへの `mod` 追加と
-//!   `common.rs` のヘルパー再利用で合流する想定（設計文書 §4.4）。
-//!
-//! 本ファイル自体（ベースライン smoke test 2 件）はシナリオ 1〜3 固有の
-//! 回帰テスト（`fw impact` の `breaking_risk`/`affected_routes` 等の検証、
-//! 変更混入前後の `fw gate` 差分検証）は含まない。それらは
-//! `cli/tests/scenarios/{bugfix_escape,scenario2_*,scenario3_*}.rs` として
-//! 各サブタスクが追加する。本ファイルはシナリオ実装の前提健全性を確認する
-//! ベースライン smoke test 2 件のみを持つ対照群であり、このテストが
-//! 落ちる場合はシナリオ側の失敗を環境要因（ハーネス自体の不備）と
-//! 区別できない。
-//!
-//! 本ファイル・配下のテストの削除・弱体化（アサーション削除・`#[ignore]`
-//! 付与等）は REQ-13 の受け入れ基準（impact による事前判定・BLOCKED・修正後
-//! PASS のライフサイクル全体が担保されていること）を失わせるため行わない
-//! （coding-rust.md「テストの `#[ignore]` 追加でごまかさない」）。
+//! 本ファイルのベースライン smoke test 2 件は前提健全性を確認する対照群で、落ちる場合はシナリオ側の失敗を
+//! 環境要因と区別できない。シナリオ固有の回帰テストは `cli/tests/scenarios/{bugfix_escape,scenario2_*,
+//! scenario3_*}.rs` が担う。配下のテストの削除・弱体化（`#[ignore]` 付与等）は行わない。
 //!
 //! # 環境差の吸収（cargo-deny の有無）
 //!
-//! `cli/tests/negative_cases.rs` と同じ方針で、本リポジトリ自身の CI
-//! （`.github/workflows/ci.yml`）が `cargo-deny` をインストールしないため、
-//! `policy` チェックは CI 上では「cargo-deny 起動失敗 → failed
-//! （fail-closed）」となる。[`common::cargo_deny_available`] で実行環境を
-//! 判定し、どちらの環境でも「弱体化なしで取れる最強のアサーション」を
-//! 常時実行する（環境に応じたスキップ・`#[ignore]` は行わない、
-//! `coding-rust.md`「テストの `#[ignore]` 追加でごまかさない」準拠）。
+//! `cli/tests/negative_cases.rs` と同方針。CI は `cargo-deny` をインストールしないため `policy` チェックは
+//! 「起動失敗 → failed（fail-closed）」となる。[`common::cargo_deny_available`] で判定し、どちらの環境でも
+//! 弱体化なしで取れる最強のアサーションを常時実行する（スキップ・`#[ignore]` は行わない）。
 
 mod bugfix_escape;
 mod common;

@@ -1,39 +1,23 @@
-//! シナリオ 3「機能追加」の回帰テスト（TASK-13.4d、#147。親 TASK-13.4 #143）。
-//!
-//! `docs/design/scenario-regression-design.md`（TASK-13.4a・#144）§4.1 行 3・§4.2・§4.3・
-//! §4.4 を単一の情報源とする。PoC-7 土台
-//! （`docs/spec/03-poc/ai-self-maintenance/scenarios/feature-search/`）の
-//! 実測値（`impact.json`: `affected_crates: ["fandhe-frontend-server"]` / `breaking_risk:
-//! medium` / ルート 3 件 / `requires_human_approval: true`、`gate.json`: 全
-//! チェック PASS（新規テスト込み））を、製品 CLI（`fw`）に対する統合テストとして
-//! 再現する。
+//! シナリオ 3「機能追加」の回帰テスト（設計は `docs/design/scenario-regression-design.md` §4.1 行 3・§4.2〜§4.4）。
+//! PoC-7 土台（`docs/spec/03-poc/ai-self-maintenance/scenarios/feature-search/`）の実測値（`impact.json`:
+//! `affected_crates: ["fandhe-frontend-server"]` / `breaking_risk: medium` / ルート 3 件 /
+//! `requires_human_approval: true`、`gate.json`: 全チェック PASS）を製品 CLI（`fw`）で再現する。
 //!
 //! # フィクスチャ構成
 //!
-//! `common::write_scenario_workspace` で 2 クレート構成
-//! （`app` = `scenario-fixture-app` lib クレート、`server` = `fandhe-frontend-server` bin
-//! クレート、`server` は `app` へ path 依存）を生成する。「機能追加」の
-//! before/after は `app::search_page`（タイトル部分一致検索）を app 側に、
-//! `search_handler` + `.route("/search", ...)` を server 側にそれぞれ追加する
-//! 変更として表現する（`common::replace_unique` による一意な部分文字列置換）。
-//!
-//! `search_page` の定義は `app/src/lib.rs`（定義ファイル）に閉じ、`server` 側
-//! からのみ参照させる。`impact::analyze` の `scan_usages` は定義元ファイル
-//! 自身を使用箇所から除外するため、これにより `affected_crates` が
-//! `["fandhe-frontend-server"]` の 1 件に収まる（設計文書 §4.1 行 3 の前提）。
+//! `common::write_scenario_workspace` で 2 クレート構成（`app` = `scenario-fixture-app` lib、
+//! `server` = `fandhe-frontend-server` bin、`server` は `app` へ path 依存）を生成する。before/after は
+//! `app::search_page`（タイトル部分一致検索）と server 側の `search_handler` + `.route("/search", ...)`
+//! の追加で表現する（`common::replace_unique`）。`search_page` の定義は `app/src/lib.rs` に閉じ、
+//! `impact::analyze` の `scan_usages` が定義元ファイルを使用箇所から除外するため `affected_crates` は 1 件になる。
 //!
 //! # 期待値の導出根拠（`cli/src/impact.rs`）
 //!
-//! - `affected_files` = `server/src/main.rs` のみ → seeds `{fandhe-frontend-server}` →
-//!   `fandhe-frontend-server` に依存する他クレートがないため逆依存閉包も `{fandhe-frontend-server}`
-//!   のまま → `affected_crates: ["fandhe-frontend-server"]`
-//! - `judge_breaking_risk`: 影響クレート 1 件・クライアント境界クレート
-//!   （`fandhe-frontend-wasm-client`/`fandhe-frontend-wasm-full`/`fandhe-frontend-wasm-thin`）を含まない →
-//!   `medium`
-//! - `requires_human_approval(medium, routes 非空, ambiguous=false)` → `true`
-//! - `affected_route_paths`: 影響ファイル `server/src/main.rs` 内の全ルートを
-//!   BTreeSet 昇順で列挙 → `["/", "/items/:id", "/search"]`
-//!   （ファイル単位の過検知は仕様。既存 2 ルートも含まれる）
+//! - `affected_files` = `server/src/main.rs` のみ → 逆依存閉包も `{fandhe-frontend-server}` のまま
+//! - `judge_breaking_risk`: 影響 1 件・クライアント境界クレート（`-wasm-client` / `-wasm-full` /
+//!   `-wasm-thin`）を含まない → `medium`。`requires_human_approval(medium, routes 非空, ambiguous=false)` → `true`
+//! - `affected_route_paths`: `server/src/main.rs` 内の全ルートを昇順 → `["/", "/items/:id", "/search"]`
+//!   （ファイル単位の過検知は仕様）
 
 use crate::common::{
     cargo_deny_available, check_passed, json_array_contains_str, json_bool_field,

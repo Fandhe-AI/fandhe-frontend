@@ -1,50 +1,23 @@
-//! `fw new` 生成直後に `fw gate` が PASS することを固定する e2e テスト
-//! （イシュー #351、親イシュー #338「全プロジェクトが同一構成 = `fw gate`
-//! がそのまま効く」の受け入れ条件）。
+//! `fw new` 生成直後に `fw gate` が PASS することを固定する e2e テスト。
 //!
-//! `fw new`（イシュー #350、`cli/src/new.rs`）は `templates/default/` を
-//! 決定的に展開するだけであり、`fw gate`（`cli/src/gate.rs::run_gate`）は
-//! `structure.toml` を唯一の情報源として検証対象クレートを決定する。両者の
-//! 前提（テンプレートの `structure.toml` / `clippy.toml` / `deny.toml` と
-//! gate の実装）がドリフトすると、生成直後のプロジェクトが無編集で
-//! BLOCKED になりかねない。本ファイルは
-//! `fw new <name> --dir <scratch>` → `fw gate --project <scratch>/<name>`
-//! を実バイナリとして直列実行し、7 チェック（type_check /
-//! default_escape_check / url_validation_check / lint / lint_wasm32 / test /
-//! policy）が出揃うこと、および policy を除く 6 チェックが常に PASS する
-//! ことを断定する回帰テストである（イシュー #1174 で `lint_wasm32` を追加。
-//! `templates/default/` は `role = "client-entrypoint"` を宣言しないため
-//! not-applicable PASS で常に環境非依存に通過する）。
+//! `fw new`（`cli/src/new.rs`）の展開結果（テンプレートの `structure.toml` / `clippy.toml` /
+//! `deny.toml`）と `fw gate`（`cli/src/gate.rs::run_gate`）の実装がドリフトすると、生成直後の
+//! プロジェクトが無編集で BLOCKED になる。本ファイルは `fw new <name> --dir <scratch>` →
+//! `fw gate --project <scratch>/<name>` を実バイナリで直列実行し、7 チェック（type_check /
+//! default_escape_check / url_validation_check / lint / lint_wasm32 / test / policy）が出揃い、
+//! policy を除く 6 チェックが常に PASS することを断定する（`templates/default/` は
+//! `role = "client-entrypoint"` を宣言しないので `lint_wasm32` は not-applicable PASS）。
 //!
-//! `policy`（cargo-deny 依存）のみ実行環境（cargo-deny の導入有無）で結果が
-//! 変わるため、`cli/tests/scenarios/bugfix_escape.rs::baseline_passes_gate`
-//! が確立した「スキップ・`#[ignore]` を使わず両分岐を断定する」方針を
-//! そのまま踏襲する（未導入環境では `policy` の failed 出力が
-//! `environment error: ` で始まる＝コード起因ではなく環境起因のみで
-//! あることまで確認し、BLOCKED を黙示的な想定外失敗と混同しない）。
+//! `policy`（cargo-deny 依存）は導入有無で結果が変わるため、スキップ・`#[ignore]` を使わず両分岐を
+//! 断定する（未導入環境では failed 出力が `environment error: ` で始まる＝環境起因のみと確認する。
+//! `cli/tests/scenarios/bugfix_escape.rs::baseline_passes_gate` と同方針）。削除・弱体化はしない。
 //!
-//! 本ファイルの削除・弱体化（アサーション削除・`#[ignore]` 付与等）は
-//! `fw new`/`fw gate` 前提のドリフト検知回帰を失わせるため行わない
-//! （`.claude/rules/coding-rust.md` 「テストの `#[ignore]` 追加でごまかさない」）。
+//! `cli/tests/support/mod.rs` を再利用し、`fw new` 起動と scratch 準備だけ `new_e2e.rs` と同方針の
+//! ローカルヘルパーを持つ（テストターゲット独立の制約による複製）。
 //!
-//! `cli/tests/support/mod.rs`（`negative_cases.rs` 等が使う `fw gate` 専用
-//! フィクスチャ基盤）の `run_fw_gate`/`check_passed`/`cargo_deny_available`/
-//! `ScratchProject` を再利用しつつ、`fw new` の起動と scratch ディレクトリの
-//! 準備のみ `cli/tests/new_e2e.rs` と同方針の薄いローカルヘルパーを持つ
-//! （`new_e2e.rs` 冒頭コメントが明文化する「テストターゲット独立の制約による
-//! 意図的な複製」を踏襲）。
-//!
-//! イシュー #895: `fw_new_app_template_*` の 2 テスト（app テンプレート、
-//! crates.io バージョン依存で完結する）は、version-bump-guard・
-//! `template_vendor_drift`・本ファイルの三すくみ（`docs/ci/
-//! version-bump-publish-order-gap.md` 参照）により、バンプ先バージョンが
-//! crates.io へ未公開の間は必ず fail する構造的デッドロックを抱える
-//! （`template-app-wasm-smoke` ジョブ（イシュー #885）と同型の問題）。
-//! [`apply_patch_template_smoke`] が同ジョブと同じ `xtask
-//! patch-template-smoke` サブコマンドをサブプロセスとして再利用し、未公開
-//! 依存のみへ `[patch.crates-io]` フォールバックを適用する。全依存公開済み
-//! の通常時はファイル無変更のまま `resolution=crates-io` のみが報告され、
-//! crates.io 実 index での依存解決の検証能力は変わらない。
+//! `fw_new_app_template_*` は crates.io 依存のため、バンプ先が未公開の間は必ず fail する
+//! （`docs/ci/version-bump-publish-order-gap.md` 参照）。[`apply_patch_template_smoke`] が
+//! `xtask patch-template-smoke` で未公開依存のみ `[patch.crates-io]` へ切り替える（公開済みなら無変更）。
 
 mod support;
 
@@ -73,32 +46,21 @@ fn run_fw_new(extra_args: &[&str]) -> (i32, String, String) {
     )
 }
 
-/// `fw new` の展開先となる一意な scratch ディレクトリ（`support::scratch_root`
-/// 配下、`ScratchProject` の Drop ガードで後始末する）。
+/// `fw new` の展開先となる一意な scratch ディレクトリ（`support::scratch_root` 配下、
+/// `ScratchProject` の Drop ガードで後始末する）。
 ///
-/// self-hosted runner の共有 `/tmp`・共有 `CARGO_TARGET_DIR` との衝突を避ける
-/// ため、テスト名・PID・ナノ秒を含めて一意化する
-/// （`cli/tests/support/mod.rs::scratch_root` と同一方針、`.claude/rules/ci.md`
-/// 準拠）。呼び出しのたびに [`cleanup_stale_scratch`] を起動し、過去実行の
-/// 残置物（プロセス kill で `ScratchProject` の Drop ガードが走らなかった
-/// もの）を回収する（イシュー #637）。
+/// self-hosted runner の共有 `/tmp`・共有 `CARGO_TARGET_DIR` との衝突を避けるため、テスト名・PID・
+/// ナノ秒を含めて一意化する（`cli/tests/support/mod.rs::scratch_root` と同一方針）。呼び出しの
+/// たびに [`cleanup_stale_scratch`] を起動し、プロセス kill で Drop ガードが走らなかった過去実行の
+/// 残置物を回収する。
 ///
-/// # 単調カウンタによる同一プロセス内衝突対策（イシュー #729 PR #782 CI 障害）
+/// # 単調カウンタ
 ///
-/// 本ファイルの `fw_new_example_*_output_passes_fw_gate` 6 件はいずれも本関数を
-/// 引数なしで呼ぶため、名前の一意性は「PID + ナノ秒タイムスタンプ」のみに依存
-/// していた。cargo test の既定並列実行では libtest がこの 6 件をほぼ同時に
-/// 別スレッドへディスパッチするため、プロセス起動直後の狭い時間窓に複数
-/// スレッドが `SystemTime::now()` を呼ぶ状況が生じる。self-hosted runner
-/// （コンテナ／VM）ではクロックソースの実効分解能がナノ秒を下回らない場合が
-/// あり、この窓でナノ秒値が衝突すると 2 スレッドが同一パスを [`unique_scratch_dir`]
-/// で同時に扱うことになり、一方の `remove_dir_all`（本関数冒頭の掃除、または
-/// もう一方の `ScratchProject` Drop）がもう一方の `fw new`/`fw gate` 実行中の
-/// ディレクトリを消してしまう（実際に PR #782 の CI で `fw gate` が
-/// `Could not locate working directory` で BLOCKED になった障害と一致）。
-/// `AtomicU64` の単調カウンタを名前へ追加することで、PID・ナノ秒が偶然一致
-/// しても同一プロセス内で名前が重複しないことを保証する（クロック分解能に
-/// 依存しない一意性）。
+/// `fw_new_example_*_output_passes_fw_gate` は本関数を引数なしで呼び、cargo test の既定並列実行では
+/// ほぼ同時に別スレッドへ配られる。クロック分解能が粗い環境ではナノ秒値が衝突し得て、衝突すると
+/// 一方の `remove_dir_all`（冒頭の掃除や `ScratchProject` Drop）がもう一方の実行中ディレクトリを
+/// 消し、`fw gate` が `Could not locate working directory` で BLOCKED になる。`AtomicU64` の
+/// 単調カウンタを名前へ加え、PID・ナノ秒が一致しても同一プロセス内で重複しないようにする。
 fn unique_scratch_dir() -> PathBuf {
     cleanup_stale_scratch();
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -251,52 +213,26 @@ fn scratch_dir_pid_is_stale(path: &std::path::Path, pid: u32) -> bool {
     true
 }
 
-/// examples e2e 6 件（`fw_new_example_*_output_passes_fw_gate`）が共有する
-/// `CARGO_TARGET_DIR`（イシュー #505・#609）。
+/// examples e2e（`fw_new_example_*_output_passes_fw_gate`）が共有する `CARGO_TARGET_DIR`。
 ///
-/// # 背景
+/// `run_fw_gate` は `project_dir/target` を専用 `CARGO_TARGET_DIR` にするため毎回コールドで依存を
+/// 再ビルドする。この共有先を [`run_fw_gate_with_target_dir`] と `cargo run` smoke に指定して避ける。
 ///
-/// `run_fw_gate`（`support::run_fw` 既定）は `project_dir/target` を専用
-/// `CARGO_TARGET_DIR` として起動するため、examples 8 例（イシュー #3289 で
-/// vercel-ssr が加わり 7 → 8）は毎回コールドで
-/// fandhe-frontend-core/-app/-server 等の crates.io 依存を重複ビルドしていた。
-/// 本ヘルパーが返す共有ディレクトリを [`run_fw_gate_with_target_dir`] と
-/// `cargo run` smoke（各テスト末尾）の双方に明示指定することで、2 例目
-/// 以降は依存クレートの再ビルドを避けられる。
+/// # 安全性根拠
 ///
-/// # 安全性根拠（`support::run_fw` の偽陰性警告との関係）
+/// `support::run_fw` doc が警告する偽陰性（`CARGO_TARGET_DIR` 共有によるフィンガープリント衝突で
+/// 直前フィクスチャの結果を再利用する）は、同名パッケージを異内容で再利用する欠陥注入フィクスチャ
+/// （`negative_cases.rs` 等）に固有である。examples はパッケージ名が相互に一意で、リーフクレートは
+/// [`unique_scratch_dir`] 配下へ毎回新規展開される（mtime が必ず新しい）ため必ず再ビルドされる。
+/// crates.io 依存側はバージョン不変で、cargo の build-dir ロックにより並行実行も安全。
 ///
-/// `support::run_fw` doc コメントが警告する偽陰性リスク（`CARGO_TARGET_DIR`
-/// 共有によりフィンガープリント衝突で直前フィクスチャの結果を誤って
-/// 再利用する）は「同名パッケージを異内容で再利用する欠陥注入フィクスチャ」
-/// （`negative_cases.rs` 等）に固有のリスクである。examples 8 例は
-/// パッケージ名が相互に一意（`fandhe-frontend-example-ssr-routing` /
-/// `-ssg-blog` / `-dist-server-docker` / `-interactive-view-transitions` /
-/// `-headless-pre-styled-ui` / `-wireframe-ui` / `-vercel-ssg` / `-vercel-ssr`）
-/// であり、リーフクレート自体は `fw new` が
-/// [`unique_scratch_dir`] 配下へ毎回新規展開する（mtime が必ず新しくなる）
-/// ため必ず再ビルドされる。crates.io 依存側もバージョン不変であり、cargo
-/// 自身の build-dir ロック（複数 `cargo` 起動の直列化）により並行実行も安全。
+/// # クリーンアップ方針
 ///
-/// # クリーンアップ方針（イシュー #637）
-///
-/// 特定のテストが所有者ではない（5 テストが共有し、最後に終わるテストの
-/// 特定が不安定）ため `ScratchProject` の Drop ガードでは消さない。代わりに
-/// 2 段構えで有界化する。
-///
-/// 1. **配置是正**: `support::scratch_root()` はコンパイル時に確定する
-///    `env!("CARGO_TARGET_TMPDIR")`（CI では `/cargo-target/tmp`、ローカルでは
-///    `target/tmp`）を既定とする（かつての実行時 `CARGO_TARGET_TMPDIR` 参照は
-///    cargo の仕様上常に失敗し `/tmp` へ落ちていた）。これにより `cargo clean`
-///    の既存管理範囲に収まる（旧 self-hosted 時代は
-///    `.github/workflows/runner-maintenance.yml` の stale tmp 検査も併用
-///    していたが、CI runner 方針のホステッドランナー既定への反転〔#1220〕に
-///    伴い同ワークフローは廃止済み、イシュー #1237）
-/// 2. **世代管理**: [`cleanup_stale_scratch`] が本関数呼び出し時に起動し、
-///    PID サフィックスが非生存（dead）の旧世代ディレクトリを回収する。
-///    「同一テストバイナリ内の 5 テスト間でのみ共有・並行 CI ジョブ／別回とは
-///    隔離」という PID サフィックスによる分離（本関数）は不変であり、
-///    ラン内キャッシュ共有の意図（イシュー #505）も維持される
+/// 所有者のテストが一意に決まらないため `ScratchProject` の Drop では消さず、次の 2 点で有界化する。
+/// - `support::scratch_root()` はコンパイル時確定の `env!("CARGO_TARGET_TMPDIR")`（CI は
+///   `/cargo-target/tmp`、ローカルは `target/tmp`）を既定とし、`cargo clean` の管理範囲に収まる。
+/// - [`cleanup_stale_scratch`] が本関数呼び出し時に PID 非生存の旧世代を回収する。PID サフィックスで
+///   同一テストバイナリ内でのみ共有し、並行 CI ジョブ・別回とは隔離する。
 fn example_shared_target_dir() -> PathBuf {
     cleanup_stale_scratch();
     support::scratch_root().join(format!(
@@ -305,11 +241,9 @@ fn example_shared_target_dir() -> PathBuf {
     ))
 }
 
-/// このテストバイナリ（`crates/cli`）が属するワークスペースのルートを返す
-/// （イシュー #895）。`[patch.crates-io]` へ注入する path 参照は絶対パスで
-/// なければならないため `canonicalize()` する。`CARGO_MANIFEST_DIR` は
-/// クレートマニフェストのディレクトリ（`crates/cli`）であり、そこから
-/// 2 階層上がリポジトリルート（`crates/*` の親）。
+/// このテストバイナリ（`crates/cli`）が属するワークスペースのルートを返す。
+/// `[patch.crates-io]` へ注入する path 参照は絶対パスでなければならないため `canonicalize()` する
+/// （`CARGO_MANIFEST_DIR` は `crates/cli`、2 階層上がリポジトリルート）。
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -317,34 +251,22 @@ fn repo_root() -> PathBuf {
         .expect("failed to canonicalize repo root from CARGO_MANIFEST_DIR")
 }
 
-/// `fw new --template app` 生成直後のプロジェクトへ、`xtask
-/// patch-template-smoke`（`crates/xtask/src/patch_template_smoke.rs`、
-/// イシュー #885）をサブプロセスとして適用する（イシュー #895）。
+/// `fw new --template app` 生成直後のプロジェクトへ、`xtask patch-template-smoke`
+/// （`crates/xtask/src/patch_template_smoke.rs`）をサブプロセスとして適用する。
 ///
 /// # 背景・不変条件
 ///
-/// `templates/app` は fandhe-frontend-core/-app/-wasm-client への crates.io
-/// バージョン依存で完結する。version-bump-guard（バンプ強制）と
-/// `template_vendor_drift`（テンプレート要求とバンプ後の正本 `version` の
-/// 一致強制）を満たすバンプ PR では、crates.io 公開（`release.yml`、
-/// `workflow_dispatch` + `mode: publish` の明示選択によりマージ後に運用）
-/// までの間、生成プロジェクトの依存解決が crates.io 実 index では必ず失敗
-/// する（三すくみ、`docs/ci/version-bump-publish-order-gap.md` 参照）。
+/// `templates/app` は fandhe-frontend-core/-app/-wasm-client への crates.io バージョン依存で
+/// 完結する。バンプ PR では crates.io 公開までの間、生成プロジェクトの依存解決が crates.io 実
+/// index では必ず失敗する（`docs/ci/version-bump-publish-order-gap.md` 参照）。
+/// `ci.yml` の `template-app-wasm-smoke` ジョブと同じフォールバックを再利用し、sparse index への
+/// fail-closed 照会で「未公開」を確認できた依存のみ `[patch.crates-io]`（checkout 済みコードへの
+/// path 参照）へ切り替えて対応する `Cargo.lock` を削除する。全依存が公開済みの通常時は
+/// マニフェスト無変更で `resolution=crates-io` のみが報告され、`fw gate --locked` は
+/// crates.io 実解決の検証能力を保つ。
 ///
-/// `.github/workflows/ci.yml` の `template-app-wasm-smoke` ジョブが導入
-/// 済みの同名フォールバックをここでも再利用することで、`fw
-/// _new_app_template_*` e2e が同じデッドロックへ陥らないようにする。
-/// crates.io sparse index への fail-closed 照会で「未公開」を確認できた
-/// 依存のみ `[patch.crates-io]`（このテストが検証対象とする checkout 済み
-/// コードそのものへの path 参照）へ切り替え、対応する `Cargo.lock` を
-/// 削除する。全依存が公開済みの通常時はマニフェスト無変更のまま
-/// `resolution=crates-io` のみが報告され、`fw gate --locked` は crates.io
-/// 実解決の検証能力を保ったまま実行される（弱体化ではない）。
-///
-/// 緩和用の環境変数・CLI フラグは設けない（迂回禁止原則、`docs/ci/
-/// version-bump-publish-order-gap.md` §5 項 4）。crates.io 到達不可・
-/// 想定外応答は `environment error: ` プレフィックス付きで fail-closed に
-/// panic する（テストの弱体化で吸収しない）。
+/// 緩和用の環境変数・CLI フラグは設けない（同文書 §5 項 4）。crates.io 到達不可・想定外応答は
+/// `environment error: ` プレフィックス付きで fail-closed に panic する。
 ///
 /// # Panics
 ///

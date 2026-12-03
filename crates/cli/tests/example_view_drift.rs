@@ -1,31 +1,20 @@
-//! `examples/interactive-view-transitions` の SSR 側 `src/main.rs` と CSR
-//! 側 `wasm/src/lib.rs`（独立ワークスペースの glue クレート）間で、同一
-//! マークアップを出力すべきビュー構築コードが重複定義されていることに
-//! 起因するドリフトを機械検知するテスト（イシュー #1202）。
+//! `examples/interactive-view-transitions` の SSR 側 `src/main.rs` と CSR 側 `wasm/src/lib.rs`
+//! （独立ワークスペースの glue クレート）で、同一マークアップを出力すべきビュー構築コードが
+//! 重複定義されていることに起因するドリフトを機械検知するテスト。
 //!
 //! # 背景
 //!
-//! 両ファイルは別クレート（別ワークスペース）に属し、`fandhe-frontend-core`
-//! の `Node` を組み立てるコードを共有できない（`include!` による共有は
-//! SSR/CSR で意図的に形が異なる root 包含 vs content-only の差異と教材性を
-//! 損なうため不採用、詳細は本イシューの実装計画を参照）。従来は両ファイル
-//! の doc コメントの注意書き（「片方だけ変更するとドリフトする。機械
-//! テストはスコープ外」、PR #1200 の out-of-scope）だけが頼りだった。
+//! 両ファイルは別ワークスペースに属し、`fandhe-frontend-core` の `Node` を組み立てるコードを共有できない。
+//! `include!` による共有は、SSR/CSR で意図的に形が異なる root 包含 vs content-only の差異と教材性を
+//! 損なうため採らない。
 //!
 //! # 検証方式
 //!
-//! 正本 2 ファイル中に埋め込んだマーカーコメント
-//! （`// fw-drift-guard:begin <name>` / `// fw-drift-guard:end <name>`、
-//! 各 1 行完結）で囲んだ区間を抽出し、インデント正規化（[`dedent`]）後に
-//! 完全一致することを assert する。区間の外（例: SSR 側は
-//! `navigation_menu::root(...)`/`state.root(...)` で包み、CSR 側は content
-//! ノード列のみを返す）は意図的な差分でありイシュー #1200 の修正内容その
-//! ものなので、検証対象に含めない。
-//!
-//! `crates/cli/embedded-examples/interactive-view-transitions/`（`fw new
-//! --example` 用の同梱コピー）は `example_publish_copy_drift.rs` の
-//! バイト単位一致検証が既にカバーするため、本テストでは正本
-//! （リポジトリルート `examples/`）のみを検証対象とする（二重検証しない）。
+//! 正本 2 ファイルに埋め込んだマーカーコメント（`// fw-drift-guard:begin <name>` /
+//! `// fw-drift-guard:end <name>`、各 1 行完結）で囲んだ区間を抽出し、インデント正規化（[`dedent`]）後の
+//! 完全一致を assert する。区間の外（SSR 側は `navigation_menu::root(...)` / `state.root(...)` で包み、
+//! CSR 側は content ノード列のみを返す）は意図的な差分（#1200 の修正内容そのもの）なので対象外。
+//! 同梱コピー側は `example_publish_copy_drift.rs` のバイト単位一致が覆うため、本テストは正本のみを検証する。
 
 use std::path::{Path, PathBuf};
 

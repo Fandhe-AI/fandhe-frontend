@@ -1,37 +1,23 @@
-//! `crates/cli/embedded-examples/<name>/README.md`（`fw new --example`
-//! が展開する同梱コピー）に、example ディレクトリの外を指す相対リンクが
-//! 紛れ込んでいないことを検証する再発防止テスト（イシュー #3342）。
+//! `crates/cli/embedded-examples/<name>/README.md`（`fw new --example` が展開する同梱コピー）に、
+//! example ディレクトリの外を指す相対リンクが紛れ込んでいないことを検証する再発防止テスト。
 //!
 //! # 背景
 //!
-//! 正本 `examples/<name>/README.md` は `docs/guides/quickstart.md` や
-//! 別 example の README など、リポジトリ内の他ファイルを相対リンクで
-//! 参照することがある。しかし `crates/cli/embedded-examples/<name>/` と
-//! `fw new --example` の生成先には `docs/` も他の example も存在しないため、
-//! こうしたリンクは同梱コピー・生成プロジェクトの双方で必ず切れる。
+//! 正本 `examples/<name>/README.md` は `docs/guides/quickstart.md` や別 example の README など他ファイルを
+//! 相対リンクで参照することがある。同梱コピーと `fw new --example` の生成先には `docs/` も他の
+//! example も存在しないため、こうしたリンクは必ず切れる。
 //!
 //! # 規約
 //!
-//! example ディレクトリの外を指すリンクは、`https://github.com/Fandhe-AI/
-//! fandhe-frontend/blob/main/<repo 相対パス>` 形式の絶対 URL で書く
-//! （docs サイト上ではサイト内遷移が GitHub への外部リンクに変わるが、
-//! イシュー #3342 の方針でこの副作用は許容している）。example ディレクトリ
-//! 内に閉じた相対リンク（`./src/main.rs` 等）はそのまま維持してよい。
+//! example ディレクトリの外を指すリンクは `https://github.com/Fandhe-AI/fandhe-frontend/blob/main/
+//! <repo 相対パス>` 形式の絶対 URL で書く（docs サイト上では GitHub への外部リンクになるが許容する）。
+//! example ディレクトリ内に閉じた相対リンク（`./src/main.rs` 等）はそのまま維持してよい。
 //!
-//! # 正本を直接検査しない理由
+//! # 検査対象
 //!
-//! 正本 `examples/<name>/README.md` と同梱コピー
-//! `crates/cli/embedded-examples/<name>/README.md` のバイト一致は
-//! `example_publish_copy_drift.rs` が別途保証している。本テストが同梱
-//! コピー側だけを検査すれば、その一致性により正本側も間接的に固定される
-//! （二重検査を避ける）。
-//!
-//! # 走査対象の決め方
-//!
-//! `crates/cli/embedded-examples/` 配下のディレクトリ（`README.md` を除く）
-//! を `read_dir` で列挙し、固定リストは持たない。イシュー #3289 の
-//! `vercel-ssr` のように後から追加される example も自動で検査対象になる
-//! ようにするため（fail-closed: 対象が 0 件ならテスト自体を失敗させる）。
+//! 正本と同梱コピーのバイト一致は `example_publish_copy_drift.rs` が保証するため、同梱コピー側だけを
+//! 検査すれば正本も間接的に固定される。`crates/cli/embedded-examples/` 配下のディレクトリ
+//! （`README.md` を除く）を `read_dir` で列挙し固定リストは持たない（fail-closed: 0 件ならテスト失敗）。
 
 use std::path::{Path, PathBuf};
 

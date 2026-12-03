@@ -1,23 +1,19 @@
-//! シナリオ 2（UI 改善: 一覧画面への件数サマリー追加、TASK-13.4c・#146）の
-//! 回帰テスト。親タスク TASK-13.4（#143）・設計文書
-//! `docs/design/scenario-regression-design.md` §4.1 行 2・§4.2〜§4.4 の実装契約に
-//! 従う。
+//! シナリオ 2（UI 改善: 一覧画面への件数サマリー追加）の回帰テスト。
+//! 実装契約は設計文書 `docs/design/scenario-regression-design.md` §4.1 行 2・§4.2〜§4.4 に従う。
 //!
 //! # 期待値の根拠（PoC-7 JSON をそのまま突き合わせない理由）
 //!
-//! PoC-7 実測値（`docs/spec/03-poc/ai-self-maintenance/scenarios/ui-item-count/
-//! {impact.json,gate.json}`）は Python プロトタイプの出力であり、本テストの
-//! 期待値はこれを直接引き写さず、製品判定ルール（`cli/src/impact.rs`）から
-//! 導出し直す（設計文書 §4.1 行 2 の指示）。導出過程は下記の各テストの
+//! PoC-7 実測値（`docs/spec/03-poc/ai-self-maintenance/scenarios/ui-item-count/{impact.json,gate.json}`）
+//! は Python プロトタイプの出力であり、本テストの期待値はこれを引き写さず、製品判定ルール
+//! （`cli/src/impact.rs`）から導出し直す（設計文書 §4.1 行 2 の指示）。導出過程は各テストの
 //! ドキュメンテーションコメントに記す。
 //!
 //! # フィクスチャ構成
 //!
 //! `fandhe-frontend-app`（`list_page`）を `fandhe-frontend-server`（一覧ルート `/`・詳細ルート
-//! `/items/:id`）と `fandhe-frontend-wasm-client`（CSR ハイドレーションスタブ）の双方から
-//! 呼び出す 3 クレートワークスペース。`fandhe-frontend-wasm-client` は
-//! `impact::CLIENT_BOUNDARY_CRATES` に含まれるクレート名と厳密一致させる
-//! ことが判定要件であり、wasm-bindgen 等の実 wasm 依存は持ち込まない
+//! `/items/:id`）と `fandhe-frontend-wasm-client`（CSR ハイドレーションスタブ）の双方から呼び出す
+//! 3 クレートワークスペース。`fandhe-frontend-wasm-client` は `impact::CLIENT_BOUNDARY_CRATES` の
+//! クレート名と厳密一致させることが判定要件であり、wasm-bindgen 等の実 wasm 依存は持ち込まない
 //! （ホストコンパイル可能なスタブ、設計文書 §3）。
 
 use crate::common::{
@@ -360,8 +356,7 @@ fn scenario2_gate_passes_after_ui_improvement() {
         if cargo_deny_available() {
             // cargo-deny のみ導入済みの mixed-env では、未導入側
             // （wasm32 target 起因）の environment_error に policy 自体の
-            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定
-            // する（Bugbot 指摘、PR #1179 review comment 3697675547）。
+            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定する。
             assert_eq!(
                 check_passed(&stdout, "policy"),
                 Some(true),

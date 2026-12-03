@@ -1,40 +1,23 @@
-//! `cli/tests/negative_cases.rs`（TASK-13.5・#148）と
-//! `cli/tests/xss_regression_link.rs`（TASK-13.3c・#141）、および
-//! `cli/tests/impact_ambiguous.rs` / `cli/tests/impact_wasm_thin.rs`
-//! （イシュー #293、`docs/design/impact-analysis-design.md` §3.4 観点 2・4 の
-//! 独立 e2e 化）が共用する fixture 基盤。
+//! `cli/tests/negative_cases.rs`・`cli/tests/xss_regression_link.rs`・`cli/tests/impact_ambiguous.rs`・
+//! `cli/tests/impact_wasm_thin.rs`（`docs/design/impact-analysis-design.md` §3.4 観点 2・4）が共用する
+//! fixture 基盤。
 //!
-//! `negative_cases.rs` / `xss_regression_link.rs` はいずれも `fw gate`
-//! （`cli/src/gate.rs`, TASK-13.3・#138）を実バイナリとして起動し、一時的な
-//! 最小プロジェクト（`structure.toml` + virtual workspace + `deny.toml` +
-//! `clippy.toml`）に対して欠陥を注入して BLOCKED まで到達させる e2e テスト
-//! であり、フィクスチャの書き出し・起動・JSON レポート判定のヘルパー群が
-//! 完全に重複するためここへ集約する。`impact_*.rs` は `fw impact`
-//! （`cli/src/impact.rs`, TASK-13.2・#133〜#136）を対象とするため
-//! `structure.toml`/`deny.toml`/`clippy.toml` を要さない別系統のフィクスチャ
-//! ライタ（[`write_impact_workspace`]）を追加で持つ。
-//! `tests/support/mod.rs` に置くことで cargo からは独立したテストバイナリ
-//! として扱われず（`tests/` 直下の `.rs` のみが個別クレートになる）、
-//! 各テストファイルから `mod support;` で参照できる。
+//! `negative_cases.rs` / `xss_regression_link.rs` は `fw gate`（`cli/src/gate.rs`）を実バイナリで起動し、
+//! 一時的な最小プロジェクト（`structure.toml` + virtual workspace + `deny.toml` + `clippy.toml`）へ
+//! 欠陥を注入して BLOCKED まで到達させる e2e のため、フィクスチャ書き出し・起動・JSON レポート判定の
+//! ヘルパーを集約する。`impact_*.rs` は `fw impact`（`cli/src/impact.rs`）が対象で
+//! `structure.toml` 等を要さないため、別系統のフィクスチャライタ（[`write_impact_workspace`]）を持つ。
+//! `tests/support/mod.rs` に置くことで個別のテストバイナリとして扱われず（`tests/` 直下の `.rs` のみが
+//! 個別クレートになる）、各テストファイルから `mod support;` で参照できる。
 //!
-//! フィクスチャ自体の設計判断（`CARGO_TARGET_DIR` を専用化する理由・
-//! `cargo generate-lockfile --offline` を要する理由等）は `negative_cases.rs`
-//! 由来のためコメントもそのまま引き継ぐ。
+//! フィクスチャの設計判断（`CARGO_TARGET_DIR` の専用化・`cargo generate-lockfile --offline` が必要な
+//! 理由等）は `negative_cases.rs` 由来で、コメントもそのまま引き継ぐ。
 //!
-//! 本モジュールは `tests/` 配下の複数バイナリ（`negative_cases.rs` /
-//! `xss_regression_link.rs` / `impact_ambiguous.rs` / `impact_wasm_thin.rs`）
-//! から個別にコンパイルされ、各バイナリは公開ヘルパーの部分集合しか使わない
-//! （例: `negative_cases.rs` は `write_xss_case_project` を使わない）。
-//! dead_code lint はバイナリ単位で判定されるため、他方でのみ使われる関数が
-//! もう一方のコンパイル単位では未使用警告になる。共有ヘルパーモジュールの
-//! 典型的な事情のため、モジュール全体で `dead_code` を許可する。
-//!
-//! `run_fw`/`json_string_field`/`json_bool_field`/`json_array_contains_str`
-//! は `cli/tests/scenarios/common.rs` の同名ヘルパーと実装が重複するが、
-//! これは意図的な複製である（cargo のテストターゲットは独立コンパイル単位
-//! のため、`tests/` 直下のバイナリから `tests/scenarios/` 配下のモジュール
-//! を参照できない制約による。`scenarios/common.rs` 冒頭コメント・
-//! `docs/design/scenario-regression-design.md` §4.4 が同じ方針を明文化済み）。
+//! 複数バイナリから個別にコンパイルされ、各バイナリは公開ヘルパーの部分集合しか使わない。dead_code lint は
+//! バイナリ単位で判定されるため、モジュール全体で `dead_code` を許可する。
+//! `run_fw`/`json_string_field`/`json_bool_field`/`json_array_contains_str` は
+//! `cli/tests/scenarios/common.rs` と重複するが、テストターゲットは独立コンパイル単位で `tests/` 直下の
+//! バイナリから `tests/scenarios/` 配下を参照できないための意図的な複製（設計文書 §4.4 と同方針）。
 
 #![allow(dead_code)]
 

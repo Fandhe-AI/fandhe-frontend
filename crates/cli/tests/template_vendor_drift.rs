@@ -1,49 +1,23 @@
-//! `templates/app` の crates.io バージョン依存（fandhe-frontend-core /
-//! fandhe-frontend-app / fandhe-frontend-interactive / fandhe-frontend-wasm-client、
-//! イシュー #412 で vendor 同梱から切替）の整合性検知テスト。
+//! `templates/app` の crates.io バージョン依存（fandhe-frontend-core / -app / -interactive / -wasm-client）の
+//! 整合性検知テスト。
 //!
 //! # 背景
 //!
-//! `templates/app` は当初、fandhe-frontend-core / fandhe-frontend-app が
-//! `publish = false`（crates.io 未公開）であったため、ソースを vendor 同梱
-//! （`templates/app/vendor/`）して path 依存させていた（イシュー #378）。
-//! 全 9 クレートが crates.io へ v0.1.0 で公開されたことを受け、イシュー #412
-//! （`docs/design/template-vendor-to-version-switch.md`）の切替手順に従い、
-//! vendor 同梱を廃止し通常の crates.io バージョン依存へ切り替えた。
+//! `templates/app` は vendor 同梱を廃止し通常の crates.io バージョン依存で構成している（切替手順は
+//! `docs/design/template-vendor-to-version-switch.md`）。本ファイルは「バージョン依存の整合性・vendor 同梱の
+//! 再発防止」を検知する（ファイル名は他ファイルからの参照のため維持）。検知能力は弱体化させない:
 //!
-//! 本ファイルはこのファイル名が指す検知対象を「vendor 同梱の drift」から
-//! 「バージョン依存の整合性・vendor 同梱の再発防止」へ更新する
-//! （ファイル名自体は `new_template.rs`/`template_publish_copy_drift.rs` 等
-//! 他ファイルからの参照を保つため維持する）。検知能力は弱体化させない
-//! （`.claude/rules/coding-rust.md`）:
-//!
-//! - `templates/app/Cargo.toml`・`templates/app/wasm/Cargo.toml` が
-//!   フレームワーク側クレートを path 依存で宣言していないこと
-//! - それらのバージョン依存が正本 `crates/*/Cargo.toml` の `version` と
-//!   一致すること（正本がバージョンアップした際にテンプレートが追随せず
-//!   陳腐化するのを機械検知する。手動同期に頼らない）
-//! - `templates/*/vendor/` ディレクトリが存在しないこと（vendor 同梱の再発を
-//!   防止する）
+//! - `templates/app/Cargo.toml`・`templates/app/wasm/Cargo.toml` がフレームワーク側を path 依存で宣言しないこと
+//! - それらのバージョン依存が正本 `crates/*/Cargo.toml` の `version` と一致すること
+//! - `templates/*/vendor/` ディレクトリが存在しないこと
 //!
 //! # 共有ファイル同一性
 //!
-//! `templates/default/` と `templates/app/` は `.github/workflows/*`・
-//! `clippy.toml`・`deny.toml`・`tools/npm-asset-build/*`
-//! （計 6 ファイル）をバイト単位で共有する契約（イシュー #378 実装計画
-//! §3.3）。本テストはこの同一性も検証する。
-//!
-//! `xtask/tests/template_deny_workflow.rs`（cargo-deny pin ドリフト検知）は
-//! `templates/default/.github/workflows/deny.yml` のみを直接検証する。
-//! `templates/app/.github/workflows/deny.yml` は本テストの共有ファイル
-//! 同一性チェックで `templates/default/` 側と常にバイト一致することが
-//! 保証されるため、xtask 側の pin 検証は default 経由で app にも間接的に
-//! 及ぶ（3 箇所目の pin 値を app にも複製して手動同期対象を増やさない、
-//! イシュー #378 実装計画 §4 の判断根拠）。
-//!
-//! `static/embed.html`（CSR マウント骨格）は `templates/embed/embed.html`
-//! を出自コメント付きで同梱したものであり、正本との差分検知は本テストの
-//! スコープ外とする（`fw new` の生成対象としての `embed` テンプレート自体は
-//! イシュー #378 の対象外、実装計画 §9）。
+//! `templates/default/` と `templates/app/` は `.github/workflows/*`・`clippy.toml`・`deny.toml`・
+//! `tools/npm-asset-build/*`（計 6 ファイル）をバイト単位で共有する契約で、本テストが検証する。
+//! `xtask/tests/template_deny_workflow.rs`（cargo-deny pin 検知）は default の `deny.yml` のみを検証するが、
+//! app 側は default と常にバイト一致するため pin 検証は間接的に及ぶ。`static/embed.html` の正本との
+//! 差分検知は本テストのスコープ外（`embed` テンプレート自体も #378 の対象外）。
 
 use std::path::{Path, PathBuf};
 

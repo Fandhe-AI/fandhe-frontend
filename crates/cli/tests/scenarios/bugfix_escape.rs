@@ -1,25 +1,21 @@
-//! TASK-13.4b（#145）シナリオ 1（バグ修正）の回帰テスト。
+//! シナリオ 1（バグ修正）の回帰テスト。
 //!
 //! # 契約
 //!
-//! PoC-7（`docs/spec/03-poc/ai-self-maintenance/scenarios/
-//! bugfix-escape-regression/{impact.json, gate-before-fix.json,
-//! gate-after-fix.json}`）が実測した「`escape_html` のシングルクォート
-//! エスケープ欠落」回帰を、製品 CLI（`fw impact`/`fw gate`、実バイナリ・実
-//! ツールチェーン起動込み）に対して再現する。REQ-1（既定エスケープ）と
-//! REQ-13（検証・制約の強制）の交点である「エスケープ回帰がゲートで確実に
-//! ブロックされること」を、`impact` による事前判定 → 欠陥混入 → BLOCKED →
-//! 修正 → PASS というライフサイクル全体で担保する。
+//! PoC-7（`docs/spec/03-poc/ai-self-maintenance/scenarios/bugfix-escape-regression/
+//! {impact.json, gate-before-fix.json, gate-after-fix.json}`）が実測した「`escape_html` のシングル
+//! クォートエスケープ欠落」回帰を、製品 CLI（`fw impact`/`fw gate`、実バイナリ・実ツールチェーン
+//! 起動込み）に対して再現する。REQ-1（既定エスケープ）と REQ-13（検証・制約の強制）の交点である
+//! 「エスケープ回帰がゲートで確実にブロックされること」を、`impact` による事前判定 → 欠陥混入 →
+//! BLOCKED → 修正 → PASS のライフサイクル全体で担保する。
 //!
-//! 本ファイルの削除・弱体化（アサーション削除・`#[ignore]` 付与等）は
-//! 上記ライフサイクル全体の回帰保証を失わせるため行わない
-//! （coding-rust.md「テストの `#[ignore]` 追加でごまかさない」）。
+//! 本ファイルの削除・弱体化（アサーション削除・`#[ignore]` 付与等）は行わない。
 //!
 //! # ヘルメチック性
 //!
 //! `common.rs` のフィクスチャは外部依存ゼロの path 依存クレートのみで構成し、
-//! `cargo generate-lockfile --offline` で決定的にロックファイルを生成する
-//! ため、本ファイルの全テストはネットワークアクセスを行わない。
+//! `cargo generate-lockfile --offline` で決定的にロックファイルを生成するため、
+//! 本ファイルの全テストはネットワークアクセスを行わない。
 
 use crate::common::{
     cargo_deny_available, check_passed, replace_unique, run_fw, scenario1_core_lib_rs,
@@ -109,8 +105,7 @@ fn baseline_passes_gate() {
         if cargo_deny_available() {
             // cargo-deny のみ導入済みの mixed-env では、未導入側
             // （wasm32 target 起因）の environment_error に policy 自体の
-            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定
-            // する（Bugbot 指摘、PR #1179 review comment 3697675547）。
+            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定する。
             assert_eq!(
                 check_passed(&stdout, "policy"),
                 Some(true),
@@ -322,8 +317,7 @@ fn gate_blocks_escape_regression_and_passes_after_fix() {
         if wasm32_target_available() {
             // wasm32 target のみ導入済みの mixed-env では、未導入側
             // （cargo-deny 起因）の environment_error に lint_wasm32 自体の
-            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定
-            // する（Bugbot 指摘、PR #1179 review comment 3697675547）。
+            // 本物のバグが隠れないよう、導入済み側は明示的に通過を断定する。
             assert_eq!(
                 check_passed(&stdout, "lint_wasm32"),
                 Some(true),
