@@ -1,75 +1,21 @@
-//! `action-panel-inline` block（イシュー #2953。親トラッキング #2951
-//! 「Blocks アプリケーション B」配下、phase:4）。「タイトルの下に説明文、
-//! その右側に操作（ボタン/トグルスイッチ）を横並びで置く区画」の合成例。
+//! `action-panel-inline` block。タイトル・説明文の右側に操作（ボタン/トグルスイッチ）を横並び
+//! で置く区画。3 インスタンスを静的に併記する（主 R0733・R0734・R0735）。`inline-button`
+//! （R0733）、`top-right-button`（R0734。`card` の `data-has-action`/`action` スロットを再利用し
+//! 独自 CSS なし）、`inline-switch`（R0735。右側をトグルスイッチへ差し替え）。
 //!
 //! # 使用部品
 //!
-//! `card` / `heading` / `text` / `button` / `switch` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
-//!
-//! # 3 インスタンスでレイアウトの差分を表現する（無 JS のため静的併記）
-//!
-//! 1 block・3 インスタンス縦積みの構成で、次の 3 通りのレイアウトを併記
-//! する（イシュー本文の参照: 主 R0733・集約元 R0734・R0735）。
-//!
-//! - `inline-button`（R0733 代表構成）: 見出し＋説明文の右側にボタン 1 個。
-//! - `top-right-button`（R0734 ボタン右上固定）: [`fandhe_frontend_pre_styled_ui::card`]
-//!   の `data-has-action`/`action` スロットをそのまま再利用し、独自 CSS を
-//!   追加しない（同スロットが header を grid 2 列化し action を右上へ固定
-//!   する既存 recipe、イシュー #2046）。
-//! - `inline-switch`（R0735 トグルスイッチ版）: `inline-button` と同じ行
-//!   構造で、右側をボタンからトグルスイッチへ差し替える。
-//!
-//! # レイアウト（`40rem` 未満で操作を説明文の下へ回す）
-//!
-//! `inline-button`/`inline-switch` の行は既定で縦積み（説明文 → 操作）。
-//! Demo 枠（ルート `.blocks-action-panel-inline-layout`）の幅が `40rem`
-//! 以上で左右配置（説明文 | 操作）へ切り替える。Demo は幅の制限された
-//! `.docs-content` 内に置かれるため、画面幅を見る `@media` ではなく
-//! ルートを `container-type: inline-size` とした `@container` で判定する
-//! （PR #3407 codex/review 指摘、`navbar_two_row` と同じ解決）。テーマの
-//! breakpoint トークンは条件式の中では解決できないため、他の block と
-//! 同じくリテラル値を直書きする。`top-right-button` は card の
-//! recipe が既に grid レイアウトを担うため、本 block 側の CSS は関与しない。
-//!
-//! # 行セレクタは `card::body` の recipe より詳細度を上げる
-//! （イシュー #2953 実装後の指摘対応。PR #3407 codex/review・Cursor 指摘）
-//!
-//! `card::body` は `[data-scope="card"][data-part="body"]`（詳細度 0,2,0）
-//! に `flex-direction: column` を base で持つ。当初 `.blocks-action-panel
-//! -inline-row`（詳細度 0,1,0）のみで上書きを試みたが、詳細度不足のため
-//! 幅が十分でも縦積みのまま変わらなかった。`card::body` が出力する
-//! 同一要素は `data-scope`/`data-part` 属性と `class` 属性を両方持つため、
-//! `[data-scope="card"][data-part="body"].blocks-action-panel-inline-row`
-//! （詳細度 0,3,0）で確実に上回るセレクタへ差し替える。`!important` は
-//! 使わない（詳細度で解決できる場合の濫用を避ける、CSS カスケード規約）。
+//! `card` / `heading` / `text` / `button` / `switch` の 5 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
+//! 行は既定で縦積みで、ルート `.blocks-action-panel-inline-layout` の幅が `40rem` 以上で左右配置。
+//! 判定は `container-type: inline-size` + `@container`（breakpoint トークンは条件式で解決できず
+//! リテラル直書き）。行セレクタは `card::body`（0,2,0）の `flex-direction: column` を上回る
+//! 詳細度 0,3,0 にし、`!important` は使わない。
 //!
 //! # switch は `disabled: true` の `checked` 初期状態で固定する
-//! （イシュー #2953 実装後の指摘対応。PR #3407 codex/review 指摘）
 //!
-//! 本 Demo は無 JS のため、`switch::hidden_input` が出力する native
-//! checkbox はクリック/Space で `checked` を切り替えられる一方、
-//! `root`/`control`/`thumb` の `data-state` は描画時の固定値のまま
-//! 更新されない。`disabled` を付与しなかった当初実装では、支援技術が
-//! 伝える状態（native checkbox の実際の checked）と画面表示（`control`/
-//! `thumb` の位置）が操作後に食い違う不変条件違反を起こしていた。
-//! `pricing_seats_split` の年払い switch（`disabled: true` により
-//! `SwitchProps::disabled` を経由して `hidden_input` へ native
-//! `disabled` を出力し、操作自体を実際に抑止する）と同じ解決を採る。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、`switch::hidden_input` も送信先を持たない。文言はすべて独自の
-//! 架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 無 JS では native checkbox だけが切り替わり `data-state` が更新されず、支援技術の状態と
+//! 食い違うため（`pricing_seats_split` の年払い switch と同じ）。styled の `text` は
+//! `styled_text` として取り込む。`<form>` を持たない静的な合成例で、文言は独自の架空ダミー。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -283,15 +229,14 @@ pub const BLOCK: Block = Block {
 /// `[data-blocks-action-panel-inline-*]` を基本とするが、行セレクタのみ
 /// `card::body` の recipe（`[data-scope="card"][data-part="body"]`）より
 /// 詳細度を上げるため `[data-scope="card"][data-part="body"].blocks-
-/// action-panel-inline-row` を用いる（本 doc 冒頭「行セレクタは
-/// `card::body` の recipe より詳細度を上げる」節参照）。
+/// action-panel-inline-row` を用いる（モジュール doc 参照）。
 /// （`top-right-button` は card 自身の recipe に委譲するため対象外）。
 ///
 /// # ルート class を `demo_class` と別名にする理由
 ///
 /// [`Block::demo_class`] は `blocks-action-panel-inline` だが、`demo()`
 /// が返すルート `div` の class は `blocks-action-panel-inline-layout`
-/// という別名にする（`card_heading_toolbar` 等と同じ Bugbot 教訓の回避）。
+/// という別名にする（`card_heading_toolbar` 等と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-action-panel-inline-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  container-type: inline-size;\n  container-name: blocks-action-panel-inline;\n}\n\
 [data-scope=\"card\"][data-part=\"body\"].blocks-action-panel-inline-row {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\
@@ -333,7 +278,7 @@ mod tests {
 
     /// `top-right-button` バリアントが card の `data-has-action`/`action`
     /// スロットを再利用していること（本 block 側で独自 CSS を持たない
-    /// 契約、モジュール doc「使用部品」節参照）。
+    /// 契約、モジュール doc 参照）。
     #[test]
     fn top_right_variant_uses_card_action_slot() {
         let html = render(&demo());
@@ -342,8 +287,7 @@ mod tests {
     }
 
     /// switch は `checked`・`disabled` の初期状態で固定され、
-    /// `role="switch"` を持つ（モジュール doc「switch は `disabled: true`
-    /// の `checked` 初期状態で固定する」節。操作後の状態不一致を防ぐため
+    /// `role="switch"` を持つ（モジュール doc 参照。操作後の状態不一致を防ぐため
     /// native checkbox の操作自体を抑止する契約を固定する）。
     #[test]
     fn switch_is_checked_initial_state() {
@@ -375,9 +319,7 @@ mod tests {
 
     /// 行セレクタが `card::body`（`[data-scope="card"][data-part="body"]`、
     /// 詳細度 0,2,0）より詳細度の高いセレクタ（0,3,0）で `@container` 内外の
-    /// 両方に出現していること（本モジュール doc「行セレクタは
-    /// `card::body` の recipe より詳細度を上げる」節、PR #3407
-    /// codex/review・Cursor 指摘の回帰防止）。
+    /// 両方に出現していること（回帰防止。本モジュール doc 参照）。
     #[test]
     fn row_selector_outranks_card_body_specificity() {
         let selector = "[data-scope=\"card\"][data-part=\"body\"].blocks-action-panel-inline-row";

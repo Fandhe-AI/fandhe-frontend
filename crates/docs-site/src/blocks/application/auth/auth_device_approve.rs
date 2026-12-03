@@ -1,57 +1,22 @@
-//! `auth-device-approve` block（イシュー #3829、親 #3824）。入力に制約のある
-//! デバイス（TV・CLI 等）が表示した短いユーザーコードを、別の端末で確認して
-//! 承認・拒否する画面（RFC 8628 の Device Authorization Grant 相当）の静的な合成例。
+//! `auth-device-approve` block。入力に制約のあるデバイス（TV・CLI 等）が表示した短いユーザー
+//! コードを、別の端末で確認して承認・拒否する画面（RFC 8628 Device Authorization Grant 相当）の
+//! 静的な合成例。部品は `card`（骨格）/ `pin-input`（8 桁コード + 4-4 区切り）/ `button` /
+//! `visually-hidden`（各桁の読み上げ補助）の 4 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
-//! # 使用部品
+//! `<form>` を出力せず、ボタンは既定 `type="button"`、桁入力は `name` も `hidden_input` も持たず
+//! 値を運ぶ経路が無い。承認・拒否の送信、認可判定、トークン発行、レート制限はアプリ側の責務
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。ハイフン入りコードの貼り付け分配や大文字化
+//! は本 Block では扱わない静的見本である。
 //!
-//! `card`（骨格）/ `pin-input`（8 桁コード + 4-4 区切り）/ `button`（承認・拒否）/
-//! `visually-hidden`（各桁の読み上げ補助）の 4 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # `<form>` を使わない・承認処理を持たない
-//!
-//! `<form>` を出力せず、ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。桁入力も `name` を持たず `hidden_input` も使わないため、値を運ぶ
-//! 経路が存在しない。承認・拒否の送信、認可判定、トークン発行、レート制限は
-//! アプリ側の責務である（`docs/policy/intentional-non-adoption.md` §3.25）。
-//! ハイフン入りコードの貼り付け分配や大文字化といった実際の入力挙動は
-//! 本 Block では扱わない静的見本である。
-//!
-//! # 区切りと横並びラッパー
-//!
-//! `pin_input::root` は `flex-direction: column` が既定のため、`control` /
-//! `separator` / `control` を直接並べると縦積みになる。呼び出し側で
-//! `blocks-auth-device-approve-groups` ラッパー（[`LAYOUT_CSS`] で横並び化）を
-//! 置く。インライン `style` は CSP に依存するため使わない。部品側の CSS は変更しない。
-//!
-//! # 入力種別とワンタイムコード扱いにしない理由
-//!
-//! ユーザーコードは英数字のため `PinInputKind::Alphanumeric`（`inputmode` を出さない）。
-//! SMS・メールで届くコードではないため `otp = false` とし、
-//! `autocomplete="one-time-code"` による誤った自動入力誘導を避ける。照合が主目的の
-//! ため `mask = false`、全桁入力済み（`verification_uri_complete` 経由で事前に
-//! 埋まる想定）で固定する。`readonly` にはしない。
-//!
-//! # 各桁の `aria-labelledby`
-//!
-//! headless の各桁は固定の `aria-label="PIN digit N of M"` を持つが、これは
-//! 見出しラベルを含まない。`auth_otp_verify` と同型に、全桁へ
-//! `aria-labelledby="{ラベル id} {桁位置の visually-hidden id}"` を渡し、直後に
-//! 桁位置を読み上げる `visually_hidden::root` を置く。4 桁ずつ 2 グループに
-//! 分けても index は 0..8 の通し番号、count は 8 のまま渡す。
-//!
-//! # ダミー値の方針
-//!
-//! デバイス名は架空の汎用名、IP は RFC 5737 の TEST-NET-3（`203.0.113.0/24`）、
-//! コードは RFC 8628 §6.1 推奨の母音なし文字集合から作った明白な架空パターン。
-//! RFC の例示値は Demo の値に使わない。ロゴ・実在ブランドは持ち込まない。
-//!
-//! # CSS フックの選び方
-//!
-//! 部品は `class` を除去するため `data-blocks-auth-device-approve-*` 属性を、
-//! 素の `div`/`dl` には `blocks-auth-device-approve-*` class を付ける。`card::footer`
-//! の row 指定に勝つため、footer のセレクタは data-scope/part + 属性の
-//! 詳細度 (0,3,0) で書く（`auth_oauth_consent` と同型）。
+//! `pin_input::root` は `flex-direction: column` が既定のため、`control` / `separator` /
+//! `control` を `blocks-auth-device-approve-groups` ラッパー（[`LAYOUT_CSS`] で横並び化）で包む。
+//! インライン `style` は CSP に依存するため使わない。コードは英数字のため `PinInputKind::Alphanumeric`、
+//! SMS・メールで届くコードではないため `otp = false`（`one-time-code` の誤った自動入力を避ける）、
+//! `mask = false`、全桁入力済みで固定する。各桁の固定 `aria-label="PIN digit N of M"` は見出しラベルを
+//! 含まないため、`auth_otp_verify` と同型に `aria-labelledby="{ラベル id} {桁位置の visually-hidden id}"`
+//! を渡す（index は 0..8 の通し番号、count は 8）。IP は RFC 5737 の `203.0.113.0/24`、コードは RFC 8628
+//! §6.1 の母音なし文字集合の架空パターン。部品は `class` を除去するため `data-blocks-auth-device-approve-*`
+//! 属性を使い、`card::footer` の row 指定に勝つよう footer セレクタは詳細度 (0,3,0) で書く。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin

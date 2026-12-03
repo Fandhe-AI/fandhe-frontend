@@ -1,4 +1,4 @@
-//! admonition 構文（`> [!NOTE]` 等）が使う専用 CSS の配線（イシュー #715）。
+//! admonition 構文（`> [!NOTE]` 等）が使う専用 CSS の配線。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -8,23 +8,10 @@
 //! 必要とする CSS（テーマトークン + callout recipe + admonition 専用の配置
 //! スタイル）を [`crate::showcase`] と同型の「分離 CSS 方式」で組み立てる。
 //!
-//! サイト骨格スタイル（`crate::site_theme` がビルド時生成する `assets/site.css`、
-//! イシュー #905）は一切変更しない。生成 CSS は [`crate::build::build_site`]
-//! が [`STYLESHEET_REL_PATH`] へ書き出し、admonition を実際に含むページ
-//! だけが `crate::layout::docs_page_with_assets` の追加 `<link>` でこれを
-//! 参照する（[`contains_admonition`] が「含むか」を `build_site` に伝える
-//! 判定関数）。admonition を含まないページ・フィクスチャサイトのビルド結果は
-//! 本モジュールの追加により一切変わらない。
-//!
-//! # ダークモード配色（イシュー #732 → #905 で撤去）
-//!
-//! 旧 `alert` recipe（#3622 で callout へ移行、[`callout::css`] 参照）のダーク背景は元々
-//! `--fandhe-color-bg-subtle` のニュートラルグレーで、docs サイト骨格の
-//! 旧 `--docs-*` 青みがかったダークパレットと調和しなかったため、
-//! `.docs-content` スコープに限定した専用の上書き CSS（`DARK_CSS`）を追加
-//! していた。イシュー #905 でサイト骨格 CSS 自体を `--fandhe-*` テーマ
-//! トークンへ一本化した結果、callout recipe とサイト骨格が同一パレットを
-//! 共有するようになり、この上書きは構造的に不要になった（撤去済み）。
+//! 生成 CSS は [`crate::build::build_site`] が [`STYLESHEET_REL_PATH`] へ書き出し、admonition を
+//! 含むページだけが `crate::layout::docs_page_with_assets` の追加 `<link>` で参照する
+//! （[`contains_admonition`] が「含むか」を伝える）。サイト骨格スタイルは変えず、ダークモードは
+//! 骨格と同じ `--fandhe-*` テーマトークンを共有するため専用の上書き CSS を持たない。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -129,12 +116,9 @@ mod tests {
 
     #[test]
     fn stylesheet_covers_indicator_layout_css() {
-        // イシュー #732: indicator 配置調整が stylesheet に含まれること。
-        // 旧 DARK_CSS（`.docs-content` スコープの `--docs-color-*` 上書き）は
-        // イシュー #905 のトークン一本化により撤去済み（モジュール doc
-        // 「ダークモード配色」節参照）。ダーク配色自体は `Theme::default`
-        // 由来の `--fandhe-color-bg-subtle`/`--fandhe-color-border` の
-        // ダーク値へ callout recipe が追従する。
+        // indicator 配置調整が stylesheet に含まれること。ダーク配色は `Theme::default`
+        // 由来の `--fandhe-color-bg-subtle`/`--fandhe-color-border` のダーク値へ
+        // callout recipe が追従する。
         let sheet = stylesheet().expect("admonition stylesheet should assemble");
         let css = sheet.as_css();
         assert!(css.contains(r#".docs-content [data-scope="callout"][data-part="icon"]"#));

@@ -1,57 +1,22 @@
-//! `action-panel-with-input` block（イシュー #2955）。「見出し + 説明文の
-//! 下に、メール入力欄と保存ボタンを横並びに置くカード状のパネル」の合成
-//! 例。
+//! `action-panel-with-input` block。見出し + 説明文の下に、メール入力欄と保存ボタンを
+//! 横並びに置くカード状のパネルの合成例（対応表の主参照 ID R0736。差分インスタンスなし）。
 //!
-//! # 使用部品
-//!
-//! `card` / `heading` / `text` / `input` / `button` / `visually-hidden` の
-//! 6 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい
-//! UI 部品は追加しない。`field`/`FieldProps` は headless
-//! `fandhe_frontend_headless_ui::field::input` の必須引数（アクセシビリティ
-//! 状態の受け渡し）として使うのみで、`field::root`/`field::label` は
-//! 呼ばない（構造は `card` の header/body で組む）。
-//!
-//! # 対応表参照
-//!
-//! 対応表の主参照 ID R0736（代表構成、集約元も同一のため差分インスタンス
-//! は持たない）。`_/blocks-intake/` はローカル専用のため本 worktree には
-//! 存在せず、`page_heading_avatar.rs`（#2931）・`list_title_meta.rs`
-//! （#2925）と同じく対応表 ID のみを記す。文言・配色・アイコンは参照元を
-//! 持ち込まず独自に書いた架空の文言。
-//!
-//! # ラベルを視覚的に隠す理由（`aria-label` ではなく実 `<label for>`）
-//!
-//! Issue 要件「入力欄のラベルは視覚的に隠す」を、`aria-label` によるラベル
-//! 省略ではなく実 `<label for>` を [`visually_hidden::root`] で clip する
-//! 構成で満たす。実 `<label>` はクリック時のフォーカス移動をブラウザが
-//! ネイティブに提供する点で `aria-label` より堅牢（`pricing_comparison_table
-//! .rs::select_view` の `<label for>` 前例と同型の判断、ただし本 block は
-//! 視覚的に隠す点が異なる）。
+//! 部品は `card` / `heading` / `text` / `input` / `button` / `visually-hidden` の 6 部品のみ
+//! （[`BLOCK`] の `parts` に一致させる契約）。`field`/`FieldProps` は headless
+//! `fandhe_frontend_headless_ui::field::input` の必須引数として使うだけで、
+//! `field::root`/`field::label` は呼ばない（構造は `card` の header/body で組む）。
 //!
 //! # 入力欄の `id` を `FieldIds::control` で固定する理由
 //!
-//! headless [`fandhe_frontend_headless_ui::field::FieldProps::id`] から導出
-//! される既定コントロール id は `"{id}-control"` であり、`<label for>` を
-//! 素の `el("label", ...)` で組み立てる本 block は導出前の生 id をそのまま
-//! `for` 属性へ使いたい。[`FieldIds::control`] を明示指定して両者を一致
-//! させる（`pricing_comparison_table.rs::select_view` と同型の判断、
-//! `crates/pre-styled-ui/src/input.rs` モジュール doc 参照）。
+//! 入力欄のラベルは `aria-label` ではなく実 `<label for>` を [`visually_hidden::root`] で
+//! clip して隠す（クリック時のフォーカス移動をブラウザが提供するため）。素の `el("label", ...)`
+//! の `for` に生 id を使うため、既定の導出 id `"{id}-control"` ではなく [`FieldIds::control`]
+//! を明示指定して一致させる（`crates/pre-styled-ui/src/input.rs` モジュール doc 参照）。
 //!
-//! # `<form>` を使わない・初期状態を固定する
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。保存ボタンは `button::button` の既定 `type="button"` の
-//! まま用い、送信処理・送信先を持たない。入力欄は `value` 属性を持たず、
-//! 呼び出しごとに同一の未入力・未検証状態を返す（`demo()` は状態機械を
-//! 持たない純関数）。
-//!
-//! # 狭幅ではボタンが入力欄の下へ折り返す（非表示にはしない）
-//!
-//! [`LAYOUT_CSS`] の行コンテナは `flex-wrap: wrap` の単純な折り返しのみで
-//! 表現し、`page_heading_avatar.rs`「狭幅では操作列を折り返す（非表示には
-//! しない）」節と同じ判断（`@container` によるボタン非表示は無 JS の docs
-//! サイトでは実際に開閉・到達できなくなる部品向けの手段であり、単一の
-//! 常時到達可能なボタンには不要）で `display: none` は使わない。
+//! `<form>` を出力せず、保存ボタンは既定 `type="button"` のまま送信先を持たない。入力欄は
+//! `value` を持たず、`demo()` は呼び出しごとに同一の未入力状態を返す純関数。狭幅では
+//! [`LAYOUT_CSS`] の行コンテナを `flex-wrap: wrap` で折り返し、ボタンは `display: none`
+//! にしない（無 JS では到達できなくなるため）。文言は独自の架空ダミー。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -204,8 +169,7 @@ pub const BLOCK: Block = Block {
 
 /// `action_panel_with_input` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。狭幅では行コンテナが
-/// `flex-wrap` で折り返すのみで、ボタンを非表示にはしない（モジュール doc
-/// 「狭幅ではボタンが入力欄の下へ折り返す（非表示にはしない）」節参照）。
+/// `flex-wrap` で折り返すのみで、ボタンを非表示にはしない（モジュール doc 参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-action-panel-with-input-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\
 .blocks-action-panel-with-input-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: var(--fandhe-space-3);\n}\n\

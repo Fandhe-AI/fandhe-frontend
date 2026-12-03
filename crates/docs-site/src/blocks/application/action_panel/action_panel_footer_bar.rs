@@ -1,56 +1,23 @@
-//! `action-panel-footer-bar` block（イシュー #2952。親トラッキング #2951
-//! 配下）。セクション末尾に上罫線付きの細い帯を置き、左に補足テキスト、
-//! 右にボタン群（表示・編集・保存等）を並べる操作バーの合成例。
-//!
-//! # 使用部品
-//!
-//! `button` / `button-group` / `text` / `separator` / `icon` の 5 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
+//! `action-panel-footer-bar` block。セクション末尾に上罫線付きの細い帯を置き、左に補足
+//! テキスト、右にボタン群を並べる操作バーの合成例。部品は `button` / `button-group` / `text` /
+//! `separator` / `icon` の 5 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 3 インスタンス併記（主 R0647・R0648・R0649）
 //!
-//! - A（R0647、代表構成）: 補足テキストが上・操作列が下（狭幅）、右へ
-//!   Outline「表示」「編集」の button-group + 単体 Solid「保存」+
-//!   アイコンのみの「その他の操作」`icon_button`
-//! - B（R0648、積み順・ボタン順違い）: 狭幅で操作列を先に積み、主ボタン
-//!   （「保存」）を先頭に置く並び順違い
-//! - C（R0649、主・副ボタンの購入導線）: Solid「購入する」+ Outline
-//!   「カートに追加」の 2 ボタンのみ。狭幅では各ボタンを全幅にして縦積み
+//! - A（R0647）: 補足テキストが上・操作列が下。Outline「表示」「編集」+ Solid「保存」+ アイコンのみ
+//! - B（R0648）: 狭幅で操作列を先に積み、主ボタン「保存」を先頭に置く
+//! - C（R0649）: Solid「購入する」+ Outline「カートに追加」のみ。狭幅は全幅縦積み
 //!
 //! 狭幅（`40rem` 未満）の積み順・全幅化は [`LAYOUT_CSS`] の
-//! `data-blocks-action-panel-footer-bar-stack` 値で切り替える
-//! （`note-first`/`actions-first`/`full-width`）。
-//!
-//! # 狭幅判定は `@container`（デモ枠の実幅基準）
-//!
-//! この block は `.docs-content` 内の `.blocks-demo` に表示され、
-//! ビューポート幅（`@media`）はデモ枠自体の幅と一致しない
-//! （`profile_detail_datalist.rs` と同じ教訓）。ルート
-//! `.blocks-action-panel-footer-bar-layout` に `container-type:
-//! inline-size` を設定し、`@container blocks-action-panel-footer-bar
-//! (min-width: 40rem)` でデモ枠の実幅を基準に切り替える。
-//!
-//! # アイコンのみのボタンには `aria-label` を付与する
-//!
-//! 「その他の操作」ボタンは `button::icon_button` 経由で組み立て、
-//! アクセシブルネームを必須の `aria-label` として出力する（装飾アイコン
-//! 自体は `IconProps::default()` のまま `aria-hidden="true"`）。
+//! `data-blocks-action-panel-footer-bar-stack` 値（`note-first`/`actions-first`/`full-width`）
+//! で切り替える。判定は `@media` ではなく、ルートの `container-type: inline-size` への
+//! `@container`（デモ枠の実幅基準。`.blocks-demo` の幅はビューポートと一致しない）。
 //!
 //! # アイコンは自作の単純幾何図形
 //!
-//! `page_heading_cover.rs::geo_icon` と同型で、`icon::icon` へ独自の
-//! `<path d="...">` を渡すのみ（実在ブランドのアイコンセットは使わない）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button`/`button::icon_button` の既定
-//! `type="button"` のまま送信先を持たない（`docs/policy/intentional-non-adoption.md`
-//! §3.25：バリデーション・送信処理は UI コンポーネント層の責務外）。
-//! 文言はすべて独自の架空ダミー（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! 実在ブランドのセットは使わない。アイコンのみのボタンは `button::icon_button` 経由で必須の
+//! `aria-label` を出力する。`<form>` を持たず送信も行わない（`crate::blocks` モジュール doc
+//! 「セキュリティ不変条件」節、`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -274,8 +241,7 @@ pub const BLOCK: Block = Block {
 /// セレクタは `.blocks-action-panel-footer-bar-*` と
 /// `[data-blocks-action-panel-footer-bar-*]` のみを用いる。ルート class は
 /// `demo_class`（`blocks-action-panel-footer-bar`）とは別名の
-/// `blocks-action-panel-footer-bar-layout` にする（既存 block と同じ
-/// Bugbot 教訓の回避）。
+/// `blocks-action-panel-footer-bar-layout` にする（既存 block と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-action-panel-footer-bar-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  container-type: inline-size;\n  container-name: blocks-action-panel-footer-bar;\n}\n\
 [data-blocks-action-panel-footer-bar-bar] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n  padding-top: var(--fandhe-space-3);\n}\n\

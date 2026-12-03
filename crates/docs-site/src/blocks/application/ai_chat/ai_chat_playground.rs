@@ -1,100 +1,23 @@
-//! `ai-chat-playground` block（イシュー #2960。Application / AI Chat
-//! カテゴリ）。モデル・プリセット選択 → 応答プレビュー →
-//! プロンプト入力欄を左カラムへ縦積みし、右カラムへ生成パラメータ
-//! （温度・最大トークン数・Top P のスライダーとストリーミング/システム
-//! プロンプト同梱の switch）を並べたモデル実験用プレイグラウンドを合成する。
-//! 主参照は対応表 ID R0005（代表構成）のみ。`_/blocks-intake/` の対応
-//! ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・本
-//! コメントには対応表 ID のみを記す（`profile_detail_datalist`〔イシュー
-//! #2937〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `field` / `native-select` / `textarea` / `slider` / `switch` / `button` /
-//! `popover` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 狭幅では設定カラムを下段へ回す（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`（コンテナ
-//! クエリ）で判定する（`profile_detail_datalist` 等と同型のパターン）。
-//! コンテナクエリは `container-type` を持つ要素自身を再スタイル対象に
-//! できない（Bugbot/codex レビュー指摘、コンテナ自身は不変のまま子孫の
-//! みが再評価される）ため、[`LAYOUT_CSS`] のルート
-//! `.blocks-ai-chat-playground-layout` へ `container-type: inline-size` を
-//! 宣言し、実際にグリッド化する子要素 `.blocks-ai-chat-playground-grid`
-//! を別要素として分離する。コンテナ幅が `48rem` 未満のとき `-grid` 側の
-//! 2 列グリッドを 1 列へ切り替える。設定カラムは DOM 順で本文カラムの
-//! 後ろに置くため、`order` の上書きは不要（開閉パネル案は無 JS のため
-//! 開閉できず不採用、1 列化のみで対応する）。
+//! `ai-chat-playground` block。モデル・プリセット選択 → 応答プレビュー → プロンプト入力欄を
+//! 左カラムへ縦積みし、右カラムへ生成パラメータ（スライダーと switch）を並べたモデル実験用
+//! プレイグラウンド。主参照は対応表 ID R0005。部品は `field` / `native-select` / `textarea` /
+//! `slider` / `switch` / `button` / `popover` の 7 部品（[`BLOCK`] の `parts` に一致させる契約）。
+//! 幅は `@container` で判定し、ルート `.blocks-ai-chat-playground-layout` が `container-type:
+//! inline-size`、グリッド化は子 `-grid` が担い `48rem` 未満で 1 列にする。`drop_class_attr` の
+//! 部品へ `class` は渡さず、スタイルは素の `<div>`（`blocks-ai-chat-playground-*`）に与える。
 //!
 //! # popover はプリセット説明を常時開いた静的カードとして表示する
 //!
-//! docs サイトは JS ハイドレーションを一切行わないため、popover の開閉は
-//! 実演できない。[`fandhe_frontend_pre_styled_ui::popover::trigger`] を
-//! `disabled: true` + 常時 `OpenState::Open` で出し、無 JS では押しても
-//! 何も起きないボタンを操作可能に見せない（`form_layout_property_panel`
-//! の tooltip trigger と同じ判断）。[`fandhe_frontend_pre_styled_ui::popover`]
-//! の `positioner` は素の再エクスポートで `position: absolute; top: 100%`
-//! の overlay として描画されるため、[`LAYOUT_CSS`] で本 block のルート配下
-//! に限定したセレクタへ `position: static` を上書きし、説明カードとして
-//! 本文の流れへインライン表示する（他 block・他ページの popover 見た目へ
-//! 波及しない）。`.blocks-ai-chat-playground-selectors`（`align-items:
-//! flex-end` の flex row）内では popover の `root`（trigger + positioner
-//! を子に持つ既定 `display: block`）が単一の flex item となり、
-//! `position: static` 化した説明カードの高さが item の cross-size へ
-//! 合算されるため、広い viewport で select 欄・trigger の下端が説明
-//! カード分だけずれる（Bugbot レビュー指摘）。[`LAYOUT_CSS`] は
-//! `.selectors` 配下の popover `root` を `display: contents` で透過させ
-//! `trigger`/`positioner` を `.selectors` 自身の直接の flex item へ昇格
-//! させたうえで、`positioner` に `flex-basis: 100%` を与えて常に独立した
-//! 折り返し行へ送る（flex-wrap の定番手法）。これにより 1 行目
-//! （モデル・プリセット select + trigger）は `align-items: flex-end` の
-//! まま高さを揃え、説明カードは 2 行目として独立した cross-size で描画
-//! される。[`fandhe_frontend_pre_styled_ui::field::root`] の base 宣言は
-//! `width: 100%` を持つため、`.selectors` 配下では model/preset の
-//! `select_field` が生成する `field::root` 自身も flex item として
-//! 「コンテナ幅 100%」を basis に取り、2 件目が同じ行に収まらず折り返す
-//! （Bugbot レビュー指摘）。[`LAYOUT_CSS`] は `.selectors` 配下の
-//! `field::root`（`data-scope="field"][data-part="root"]`）へ `width: auto`
-//! と `flex: 1 1 10rem` を上書きし、model/preset select が 1 行目で並んで
-//! 伸縮する通常の flex item として振る舞うようにする。
+//! 無 JS では開閉できないため、trigger は `disabled: true` + 常時 `OpenState::Open`、`positioner` は
+//! [`LAYOUT_CSS`] が本 block 配下だけ `position: static` にして流す。`.selectors`（flex row）内では
+//! popover `root` を `display: contents` にし、`positioner` に `flex-basis: 100%` を与えて 2 行目へ送る。
+//! `field::root` は base が `width: 100%` のため `.selectors` 配下で `width: auto` と `flex: 1 1 10rem`
+//! を属性セレクタで上書きする。
 //!
 //! # `<form>` を使わない・生成中状態を表現しない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先・API キー入力欄を一切持たな
-//! い。ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の既定
-//! `type="button"` のまま用いるが、`disabled: true` を指定し操作不能な
-//! ボタンとして表示する（codex レビュー指摘。popover trigger と同じく
-//! 「押しても何も起きない有効ボタン」を作らず、静的操作例であることを
-//! 明示する）。生成中（スピナー・ストリーミング途中）の状態も表現しない
-//! （入力済みプロンプトと応答例の固定表示のみ）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field::root` / `native_select::native_select` / `textarea::textarea` /
-//! `slider::root` / `switch::root` / `button::button` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、これらへ `class` 属性の CSS フックは付与しない（本
-//! block はレイアウト用ラッパーのみへスタイルを与え、部品自体の見た目は
-//! 変更しない）。`field::root` の `.selectors` 内幅上書き（上記「popover
-//! はプリセット説明を常時開いた静的カードとして表示する」節末尾）は
-//! `class` ではなく popover 側と同じ `[data-scope="field"][data-part=
-//! "root"]` 属性セレクタで行うため、この `drop_class_attr` 契約と矛盾
-//! しない。`popover` は headless anatomy を素の再エクスポートで使うため
-//! `class` 属性がそのまま出力される。レイアウト用ラッパー（素の `<div>`）は
-//! `class="blocks-ai-chat-playground-*"` を使う。ルート class
-//! （`blocks-ai-chat-playground-layout`）は [`Block::demo_class`]
-//! （`blocks-ai-chat-playground`）とは意図的に別名にする（`profile_detail_
-//! datalist` 等と同じ Bugbot 教訓の回避）。
-//!
-//! # ダミー素材について
-//!
-//! モデル名・プリセット名・プロンプト・応答例はすべて本モジュール内で作成
-//! した架空の文言であり、実在ベンダーのモデル名・実クレデンシャル・PII を
-//! 含まない。
+//! `<form>`・送信先・API キー入力欄を持たず、ボタンは `type="button"` かつ `disabled: true`。
+//! 生成中（スピナー・ストリーミング途中）の状態も表現しない。文言は架空ダミー。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -598,8 +521,7 @@ mod tests {
     /// select_field が生成する `field::root` は base 宣言に `width: 100%`
     /// を持つため（`crates/pre-styled-ui/src/field.rs`）、`.selectors` 内で
     /// 上書きしないと model/preset select が同じ行に並ばない
-    /// （Bugbot レビュー指摘、モジュール doc「popover はプリセット説明を
-    /// 常時開いた静的カードとして表示する」節末尾）。
+    /// （モジュール doc 参照）。
     #[test]
     fn layout_css_overrides_field_root_width_inside_selectors() {
         assert!(LAYOUT_CSS.contains(
@@ -609,8 +531,7 @@ mod tests {
     }
 
     /// switch は無 JS では native トグル後も track/thumb の SSR `data-state`
-    /// が変化せず視覚と乖離するため `disabled` にする（Bugbot レビュー
-    /// 指摘）。hidden checkbox の native `disabled` 属性の有無で検証する。
+    /// が変化せず視覚と乖離するため `disabled` にする。hidden checkbox の native `disabled` 属性の有無で検証する。
     #[test]
     fn param_switches_are_disabled() {
         let html = demo_html();

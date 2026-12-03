@@ -1,56 +1,22 @@
-//! `action-panel-stacked` block（イシュー #2954）。
+//! `action-panel-stacked` block。カード内にタイトル・説明文・主操作を縦に積んだ骨格を
+//! [`panel`] で共有する。部品は `card` / `heading` / `text` / `button` / `link` の 5 部品
+//! （[`BLOCK`] の `parts` に一致させる契約。`tests/blocks_nav.rs`/`blocks_contract.rs` が検証）。
 //!
-//! # 使用部品
+//! 3 インスタンス: (1) ボタン操作・影付きカード（主参照）、(2) 矢印付きリンク操作・影付き
+//! カード、(3) ボタン操作・面色のみの枠（影なし、`well` 相当）。狭幅でも縦積みのまま、
+//! 主操作は内容幅を保ち全幅化しない（[`LAYOUT_CSS`] 参照）。
 //!
-//! `card` / `heading` / `text` / `button` / `link` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 3 インスタンス並記
-//!
-//! カード内にタイトル・説明文・主操作を縦に積んだ骨格を [`panel`] で共有し、
-//! (1) ボタン操作・影付きカード（主参照）、(2) 矢印付きリンク操作・影付き
-//! カード、(3) ボタン操作・面色のみの枠（影なし、`well` 相当）の 3 通りを
-//! 並べる。狭幅でも縦積みのまま、主操作は内容幅を保ち全幅化しない
-//! （[`LAYOUT_CSS`] 参照）。
-//!
-//! # `CardVariant::Subtle` を「面色のみの枠」に使う理由
-//!
-//! `fandhe_frontend_pre_styled_ui::card::CardVariant` は
-//! `Elevated`/`Outline`/`Subtle` の 3 種を持つ。「影付きカード」は
-//! `Elevated`、「面色のみの枠（影なし）」は境界線を持つ `Outline` ではなく
-//! 淡色背景の `Subtle` が対応する（`crates/pre-styled-ui/src/card.rs` の
-//! variant 定義参照）。
-//!
-//! `Subtle` の背景は `--fandhe-color-bg-subtle` で、`.blocks-demo` 枠の
-//! 背景と同一トークンのため境界線なしではデモ上でパネルが同化して見える
-//! （イシュー #2954 Bugbot レビュー）。`card.rs` 共有 variant 定義は変えず、
-//! 本 block 固有の `[data-blocks-action-panel-stacked-panel="button-subtle"]`
-//! セレクタで境界線のみ追加し、デモ上での視認性を確保する（[`LAYOUT_CSS`]
-//! 参照）。
+//! 「影付きカード」は `CardVariant::Elevated`、「面色のみの枠」は `Outline` ではなく淡色背景の
+//! `Subtle` が対応する（`crates/pre-styled-ui/src/card.rs`）。`Subtle` の背景は `.blocks-demo`
+//! 枠と同じ `--fandhe-color-bg-subtle` で、境界線なしではデモ上で同化する。共有 variant は
+//! 変えず、`[data-blocks-action-panel-stacked-panel="button-subtle"]` で境界線だけを足す。
 //!
 //! # リンク操作のラベルと遷移先
 //!
-//! 矢印付きリンク版は `href="#"` を使わず、他 block と同型の実在 URL
-//! （自リポジトリ `REPO`）へ `external: true` で遷移させる。可視テキストを
-//! 遷移先がわかる「GitHub で見る」にし、末尾の矢印（`→`）は
-//! `aria-hidden="true"` の装飾として付与する（イシュー #2931 codex レビュー
-//! の「表示文言と遷移先を一致させる」教訓を踏襲）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`button::button`/`link::root` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、パネル
-//! 識別・主操作の内容幅固定の CSS フックは `data-*` 属性で渡す
-//! （[`LAYOUT_CSS`] 参照）。`card::header`/`card::body`/`card::footer` と
-//! 素の `div` には `class` がそのまま効く。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo
-//! はフォーム・送信処理・状態機械を持たない静的な合成例である。ボタンは
-//! 既定 `type="button"` のまま送信先を持たない。文言はすべて独自に書いた
-//! 架空のものであり、実企業名・PII・クレデンシャルを含まない。
+//! `href="#"` を使わず、他 block と同型の実在 URL（`REPO`）へ `external: true` で遷移させる。
+//! ラベルは遷移先が分かる「GitHub で見る」で、末尾の矢印（`→`）は `aria-hidden="true"` の装飾。
+//! `card::root`/`button::button`/`link::root` は `drop_class_attr` で `class` を除去するため、
+//! CSS フックは `data-*` 属性で渡す。`<form>` を持たない静的な合成例で、文言は独自の架空ダミー。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -222,7 +188,7 @@ pub const BLOCK: Block = Block {
 ///
 /// ルート grid class（`-layout`）は [`Block::demo_class`]
 /// （`blocks-action-panel-stacked`）と意図的に別名にする（`card_meta_cta`
-/// と同じ Bugbot 教訓の回避）。狭幅でも 1 列固定のため `@media` は不要
+/// と同じ）。狭幅でも 1 列固定のため `@media` は不要
 /// （`max-width` で頭打ちにするのみ）。主操作は `width: auto` で内容幅を
 /// 保ち、全幅化しない（`card_meta_cta` の CTA 全幅化とは逆の意図）。
 const LAYOUT_CSS: &str = "\
@@ -300,7 +266,7 @@ mod tests {
     }
 
     /// `Subtle` パネル（背景が `.blocks-demo` と同一トークン）が境界線を
-    /// 持ち、デモ上で同化しないこと（イシュー #2954 Bugbot レビュー）。
+    /// 持ち、デモ上で同化しないこと。
     #[test]
     fn subtle_panel_has_visible_border() {
         assert!(LAYOUT_CSS.contains(

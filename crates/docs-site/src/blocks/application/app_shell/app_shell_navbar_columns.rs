@@ -1,113 +1,23 @@
-//! `app-shell-navbar-columns` block（イシュー #2893。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下、対応表 ID R1080 を主参照
-//! とする合成例。集約元 R1081（左右カラム sticky 版）・R0134（3 セルの
-//! ナビバー＋2 カラム骨格）・R0139（2 カラム＋フッター骨格）の差分は
-//! `site/blocks/app-shell-navbar-columns.md` の「集約元との差分メモ」節に
-//! 記す）。
+//! `app-shell-navbar-columns` block。対応表 ID R1080 を主参照とする合成例（集約元との差分は
+//! `site/blocks/app-shell-navbar-columns.md` の「集約元との差分メモ」節）。
 //!
 //! # 使用部品
+//! `navigation-menu` / `avatar` / `button`（通知・プロフィール。無 JS のため `disabled: true`）/ `icon` /
+//! `separator` / `visually-hidden` の 6 部品（[`BLOCK`] の `parts` に一致させる契約）。`href` は実在 URL に限り、`href="#"` は `linkcheck` が拒否するため使わない。
 //!
-//! `navigation-menu`（主要リンク）/ `avatar`（プロフィールボタン内の
-//! アイコン）/ `button`（通知・プロフィールの 2 個、いずれも無 JS のため
-//! `disabled: true` 固定）/ `icon`（自作の幾何図形のみ、装飾用途）/
-//! `separator`（通知とプロフィールの間の縦区切り、フッターの横区切り）/
-//! `visually-hidden`（プロフィールボタンのアクセシブルネーム）の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。ロゴ・左右カラムの補助リストは
-//! `link`/`card` を使わず素の `div`/`ul`/`li`/`p`（`href="#"`・クリック
-//! ターゲットを持たないダミー表示のため部品化しない）。
+//! # 2 variant の並記
+//! `three-column`（R1080 + R1081）と `two-column-footer`（R0134 + R0139）を縦に並べる。
 //!
-//! # 2 variant の並記（左右カラム sticky 版・2 列+フッター版）
-//!
-//! 無 JS のため開閉・レスポンシブ切り替えの実挙動を動的には示せない
-//! （`crate::blocks` モジュール doc の一般方針）。同じ骨格（[`shell`]）を
-//! 使う 2 variant を縦に並記して、集約元の差分をページ内で読み取れるように
-//! する（`header_simple_bar`/`sidebar_07` と同型の判断）。
-//!
-//! | variant | 構成 | 対応 ID |
-//! |---|---|---|
-//! | `three-column` | 3 セルのナビバー + 左ナビカラム(sticky) / メイン / 右補助カラム(sticky) | R1080（代表）+ R1081（sticky） |
-//! | `two-column-footer` | 3 セルのナビバー + メイン / 右補助カラム + 区切り線付きフッター | R0134（3 セルナビ+2 カラム）+ R0139（2 カラム+フッター） |
-//!
-//! # DOM 順はメイン → 左カラム → 右カラム（`order` を使わない、狭幅の
-//! 読み上げ順・Tab 順を意味の通る順に保つ）
-//!
-//! 狭い幅では「補助カラムをメインの下に回す」仕様だが、これを CSS
-//! `order` で実現すると視覚順と DOM 順（キーボード操作の Tab 順・
-//! スクリーンリーダーの読み上げ順、WCAG 1.3.2 Meaningful Sequence）が
-//! 食い違う。本実装は DOM 順自体をメイン → 左 → 右に固定し、広い幅での
-//! 左右配置は [`LAYOUT_CSS`] の `grid-template-areas`（`order` を使わない
-//! 明示的なグリッド配置）のみで行う。狭い幅では 1 列の縦積みとなり
-//! DOM 順がそのまま視覚順になる。
+//! # DOM 順はメイン → 左 → 右
+//! `order` を使わず Tab 順・読み上げ順を視覚順に一致させる（WCAG 1.3.2）。配置は [`LAYOUT_CSS`] の
+//! `grid-template-areas` のみ。shell ルートは固定高で、狭い幅ではルート、広い幅（`@container ...
+//! (min-width: 48rem)`）では `-main` がスクロール先になるため、双方に `tabindex="0"` + `role="region"`
+//! + 一意な `aria-label` を付ける。
 //!
 //! # ナビバーが `order` なしで狭幅に対応する仕組み
-//!
-//! ナビバーの DOM 順はロゴ → ナビ → アクションで固定する。狭い幅では
-//! ナビ（`navigation-menu` を包む `data-blocks-app-shell-navbar-columns-nav`
-//! ラッパー）へ `flex-basis: 100%` を与えて強制的に単独行へ折り返させる
-//! （`flex-wrap: wrap` の自然な折り返しであり `order` は使わない）。広い幅
-//! （`@container blocks-app-shell-navbar-columns (min-width: 48rem)`）では
-//! `flex-basis: auto` に戻し、ロゴ・ナビ・アクションが 1 行に収まる。
-//! アクションは常に `margin-inline-start: auto` で自身の行の末尾へ寄せる。
-//!
-//! # 固定高の shell ルートとメインカラムだけの独立スクロール
-//!
-//! `footer_sticky_reveal`/`sidebar_07` と同じ判断で、各 shell ルート
-//! （`data-blocks-app-shell-navbar-columns-root`）自体を固定高
-//! （`max-block-size`）にする。狭い幅（1 列積み）ではルート自体が
-//! `overflow-y: auto` のスクロールコンテナになる。広い幅
-//! （`@container blocks-app-shell-navbar-columns (min-width: 48rem)`）では
-//! ルート・本体（`-body`）は `overflow-y: hidden`/`flex: 1 1 auto` へ切り替え、
-//! 代わりに `data-blocks-app-shell-navbar-columns-main` へ
-//! `overflow-y: auto` を与える。本体グリッド（`-body`）にも広い幅でだけ
-//! `grid-template-rows: minmax(0, 1fr)` を与え、メインカラムの行の高さを
-//! 利用可能な高さへ明示的に制約する（`auto` のままでは本文の分量に応じて
-//! 行が伸び、`overflow-y: auto` がスクロール領域を作れず固定高のルートから
-//! 本文が切れるため）。これによりナビバー・左右カラムは画面上で位置が
-//! 変わらず、メインカラムだけが自身のスクロールバーで独立にスクロール
-//! する（`site/blocks/app-shell-navbar-columns.md` の「メインカラムだけが
-//! 独立してスクロールします」という記述どおりの挙動）。
-//! キーボードでもスクロールできるよう、shell ルート（狭い幅での実際の
-//! スクロール先）と [`main_column`] の `<section>`（広い幅での実際の
-//! スクロール先）の双方へ `tabindex="0"` + `role="region"` + 一意な
-//! `aria-label` を付与する（実スクロール先が幅で切り替わるため、無 JS の
-//! 静的 HTML では両方を常設する。非スクロール状態側は no-op のフォーカス
-//! 対象になるが、実スクロール先にフォーカス可能な要素が皆無になる方の
-//! 不具合を避けるための意図的なトレードオフ）。
-//!
-//! # 幅の判定はビューポートではなく Demo 枠の幅（`@container`）
-//!
-//! `header_flyout_menu` の先例に倣い、幅による列数・sticky 切り替えは
-//! ビューポート幅ではなく Demo 枠の幅を基準にする。`container-type:
-//! inline-size` は両 variant を包む `.blocks-app-shell-navbar-columns-stack`
-//! （両 variant は常に同じ Demo 枠幅を共有するため、shell ルート個々では
-//! なく共有ラッパーへ 1 回だけ宣言すれば足りる）へ付与し、`@container`
-//! クエリは `data-blocks-app-shell-navbar-columns-variant` 属性との複合
-//! セレクタで variant ごとに異なるグリッド構成を切り替える。
-//!
-//! # disabled ボタンの中和（`drop_class_attr` の契約）
-//!
-//! `button::button`/`button::icon_button`/`avatar::root`/`separator::separator`/
-//! `visually_hidden::root`/`navigation_menu::*` はいずれも呼び出し側
-//! `attrs` の `class` を `drop_class_attr` により黙って除去する（
-//! `crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節参照）。本 block は統一して `data-blocks-app-shell-
-//! navbar-columns-*` 属性で Demo 固有スタイルを渡す。通知・プロフィールの
-//! 2 ボタンは無 JS デモのため `disabled: true`（ネイティブ `disabled` +
-//! `aria-disabled`）にして操作不能を明示し、[`LAYOUT_CSS`] で
-//! `opacity: 1; cursor: default;` に中和して通常と同じ見た目に保つ
-//! （`header_simple_bar` と同じ判断）。styled recipe の `[data-scope]
-//! [data-part]` 基底宣言・disabled state 宣言に単一属性セレクタでは詳細度
-//! で負けるため、複合セレクタで上書きする。
-//!
-//! # `href` の方針・`<form>` を持たない・全データが架空
-//!
-//! ナビの `href` は実在する自リポジトリ・組織の URL に限る（`href="#"` は
-//! `linkcheck` が拒否する死リンクのため使わない）。左カラムの補助ナビ・
-//! 右カラムの補助情報はリンクを持たない静的なダミー表示（`href` 自体を
-//! 持たないため `linkcheck` の対象外）。ブランド名・ユーザー名・本文は
-//! すべて架空のもの。`crate::blocks` モジュール doc の不変条件どおり
-//! `<form>` は出力しない。
+//! 狭い幅でナビラッパーの `flex-basis: 100%` により単独行へ折り返す。`container-type: inline-size`
+//! は共有ラッパー `.blocks-app-shell-navbar-columns-stack` に宣言し、disabled ボタンは複合セレクタで
+//! `opacity: 1; cursor: default;` に中和する（`drop_class_attr` の部品へは `data-*` 属性）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -486,8 +396,7 @@ pub const BLOCK: Block = Block {
 /// `[data-blocks-app-shell-navbar-columns-*]`、および styled button の
 /// `[data-scope]`/`[data-part]` セレクタとの複合セレクタのみを用い、他
 /// block や部品の素のセレクタへは影響させない。`order` は使わない
-/// （モジュール doc「DOM 順」「ナビバーが `order` なしで狭幅に対応する
-/// 仕組み」節参照）。
+/// （モジュール doc 参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-app-shell-navbar-columns-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-app-shell-navbar-columns;\n}\n\
 .blocks-app-shell-navbar-columns-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -583,7 +492,7 @@ mod tests {
     }
 
     /// 本体の DOM 順がメイン → 左 → 右であること（`three-column`
-    /// variant、モジュール doc「DOM 順」節参照）。
+    /// variant、モジュール doc 参照）。
     #[test]
     fn body_dom_order_is_main_then_left_then_right() {
         let html = render(&demo());
@@ -649,8 +558,7 @@ mod tests {
     /// スクロールコンテナのルートと、広い幅での実スクロール先である
     /// メインカラムの双方に `tabindex="0"`・`role="region"`・一意な
     /// `aria-label` があり、nav/aside の `aria-label` が variant 間で
-    /// 重複しないこと（モジュール doc「固定高の shell ルートとメイン
-    /// カラムだけの独立スクロール」節参照。実スクロール先が幅で切り替わる
+    /// 重複しないこと（モジュール doc 参照。実スクロール先が幅で切り替わる
     /// ため両方に付与する）。
     #[test]
     fn root_is_keyboard_scrollable_region_with_unique_labels() {
@@ -684,8 +592,7 @@ mod tests {
     }
 
     /// [`LAYOUT_CSS`] が 48rem 境界・sticky・grid-template-areas・disabled
-    /// 中和の各規則を持ち、`order` を使わないこと（モジュール doc「DOM
-    /// 順」「ナビバーが `order` なしで狭幅に対応する仕組み」節参照）。
+    /// 中和の各規則を持ち、`order` を使わないこと（モジュール doc 参照）。
     #[test]
     fn layout_css_has_responsive_rules_without_order() {
         assert!(LAYOUT_CSS.contains("container-type: inline-size;"));
@@ -701,8 +608,7 @@ mod tests {
     }
 
     /// 広い幅でメインカラムの行の高さが `minmax(0, 1fr)` で明示的に
-    /// 制約されていること（モジュール doc「固定高の shell ルートと
-    /// メインカラムだけの独立スクロール」節参照。制約がないと本文の
+    /// 制約されていること（モジュール doc 参照。制約がないと本文の
     /// 分量に応じて行が伸び、`overflow-y: auto` がスクロール領域を
     /// 作れず本文が切れる）。
     #[test]

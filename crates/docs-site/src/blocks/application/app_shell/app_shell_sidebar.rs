@@ -1,86 +1,21 @@
-//! `app-shell-sidebar` block（イシュー #2894。`crate::blocks` モジュール doc の
-//! 契約を `login_01`/`dashboard_01`/`sidebar_07` 等に続いて実装する）。
+//! `app-shell-sidebar` block。部品は `sidebar`（常設。未読件数は `sidebar::menu_badge`）/ `avatar` /
+//! `collapsible`（狭幅バーのハンバーガー + 常時展開のモバイルナビパネル）/ `icon` / `heading` で、
+//! [`BLOCK`] の `parts` に一致させる契約。`data-mobile` は `position: fixed` が Demo 枠から逸脱するため
+//! 使わず、`[data-blocks-app-shell-sidebar-frame]` の `container-type: inline-size` と [`LAYOUT_CSS`] の
+//! `@container` で常設サイドバー ⇔ 上部バーを切り替える。`@container` はコンテナ自身に効かないため、
+//! 規則内では `[data-scope="sidebar"][data-part="root"]` を直接選択する。
 //!
-//! # 使用部品
+//! # 3 インスタンスを静的に並記する理由
+//! 無 JS で開閉・幅変化を実演できないため `Desktop` / `Desktop — brand surface`（`--fandhe-color-sidebar-*`
+//! を `accent` 系へ差し替え）/ `Narrow`（フレーム幅を固定し常に上部バー表示）を縦に固定表示する。
 //!
-//! `sidebar`（常設サイドバー、collapsible なし。未読件数は `sidebar::
-//! menu_badge` で表示、`menu_button` の予約余白と整合する組み込みの
-//! 絶対配置に乗せる）/ `avatar`（チーム・プロフィールのフォールバック
-//! イニシャル）/ `collapsible`（狭幅バーのハンバーガートリガー + 常時
-//! 展開のモバイルナビパネル、無 JS 対応は「狭幅でもナビへ到達できる
-//! ようにする」節参照）/ `icon`（自作の単純幾何アイコン）/ `heading`
-//! （メイン領域の見出し）を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。
+//! # 狭幅でもナビへ到達できるようにする
+//! ハンバーガーは `collapsible::trigger`（`OpenState::Open` + `disabled: true`）とし、`aria-controls` で
+//! 常時展開パネル（[`mobile_nav_panel`]）に関連付ける。パネルは id 重複を避けて [`main_nav`]/
+//! [`teams_group`] を suffix 違いで再呼び出しし、`topbar` と同じ `@container` 条件下でのみ表示する。
 //!
-//! # 常設サイドバー ⇔ 上部バーの切替はコンテナクエリで行う
-//!
-//! `sidebar::provider`/`root` は `data-mobile` を付けるとドロワー相当の
-//! `position: fixed` へ切り替わるが、これは Demo 枠から視覚的に逸脱する
-//! （`sidebar_07` が同じ理由で不採用にした判断を継承）。本 block は
-//! `data-mobile` を一切使わず、Demo 枠（`[data-blocks-app-shell-sidebar-
-//! frame]`）へ `container-type: inline-size` を設定し、[`LAYOUT_CSS`] の
-//! `@container` 規則だけでサイドバー非表示・上部バー表示を切り替える
-//! （`header_flyout_menu` の `@container` 前例と同型）。`@container` は
-//! コンテナ自身ではなく子孫のみに適用されるため、規則内ではコンテナ
-//! （フレーム）を祖先セレクタとして再度要求せず、`[data-scope="sidebar"]
-//! [data-part="root"]` を直接選択する（PR #3324 codex(P1) 再指摘の是正。
-//! 祖先セレクタを重ねると規則が一致せず、狭幅でも常設サイドバーが非表示
-//! にならなかった）。
-//!
-//! # 3 インスタンスを静的に並記する理由（無 JS）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、動的な開閉・幅変化を
-//! 実演できない。代わりに次の 3 インスタンスを縦に並べ、狙う状態を
-//! それぞれ固定表示する。
-//!
-//! 1. `Desktop`: 幅制約なし。実ビューポートが狭ければコンテナクエリで
-//!    自然に上部バーへ切り替わる。
-//! 2. `Desktop — brand surface`: 同じ構造で、面色トークン
-//!    （`--fandhe-color-sidebar-*`）だけを `accent` 系へ差し替える。
-//! 3. `Narrow`: フレーム幅を [`LAYOUT_CSS`] で固定し、ビューポートに
-//!    関係なく常に上部バー表示（サイドバー非表示）を示す。
-//!
-//! 暗色（ダークモード）は専用インスタンスを設けない。`sidebar` recipe の
-//! 面トークンはテーマのダークモード切り替えで自動的に追従するため、
-//! 静的な Demo でも別インスタンスを要しない。
-//!
-//! # `class` ではなく `data-*` で CSS フックを渡す
-//!
-//! `sidebar` の全パーツは呼び出し側 `attrs` の `class` を `drop_class_attr`
-//! で黙って除去する契約を持つ（`sidebar_07` モジュール doc「CSS フックの
-//! 選び方」節と同型）。本 block も統一して `data-blocks-app-shell-sidebar-*`
-//! 属性で CSS フックを渡す。
-//!
-//! # アイコンは自作の単純幾何図形
-//!
-//! `sidebar_07::geo_icon` と同型の自作矩形アイコンのみを使う（実アイコン
-//! セット由来の path データは複製しない）。
-//!
-//! # `<form>` を使わない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! ブランド名・チーム名・氏名・役職はすべて架空のもの（`dummy_assets` の
-//! 架空セット、または本モジュール固有の架空値）であり、実企業名・実在
-//! 人物・実クレデンシャル・PII を含まない。ナビ・チーム一覧・プロフィール
-//! はいずれも静的な初期状態の掲示のみで、選択・送信・永続化・認証処理は
-//! 行わない。ハンバーガーボタンの `aria-label` も「静的デモであり実際には
-//! 開閉しない」ことと矛盾しない文言（`"Open navigation"`）にする。
-//!
-//! # 狭幅でもナビへ到達できるようにする（イシュー #2894 PR #3324 codex(P1)
-//! 再指摘）
-//!
-//! `@container` で常設サイドバーを非表示にする一方、ハンバーガーを
-//! `button::icon_button` の `disabled: true` のみで操作不能にすると、開いた
-//! 先のパネルを一切描画しないため狭幅ではナビへ到達できなくなる
-//! （[`super::super::marketing::header::header_simple_bar`] が同じ問題を
-//! 是正した前例と同型の指摘）。同じ判断で、ハンバーガーは
-//! `collapsible::trigger`（`OpenState::Open` + `disabled: true` 固定 =
-//! 常時展開でクリックしても何も起きない）とし、`collapsible::content` の
-//! 常時展開パネル（[`mobile_nav_panel`]）へ `aria-controls` で関連付ける。
-//! パネルは [`main_nav`]/[`teams_group`] を（`header_simple_bar` の
-//! `Node::clone()` 方式とは異なり）id 重複を避けるため suffix を分けて
-//! 再呼び出しし、[`LAYOUT_CSS`] で `topbar` と同じ `@container` 条件下
-//! でのみ表示する。
+//! # アイコンは自作
+//! `sidebar_07::geo_icon` と同型の矩形アイコンのみ。CSS フックは `data-blocks-app-shell-sidebar-*` 属性。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -532,28 +467,19 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// [`super::mod@self`] の `stylesheet()` が `push_css` する block 固有の
-/// レイアウト CSS（`docs/design/docs-site-blocks-section.md` §10 追記節に
-/// 従い、並列進行する他 block との `mod.rs::LAYOUT_CSS` 追記衝突を避け
-/// 本モジュール側の定数へ分離する）。
+/// [`super::mod@self`] の `stylesheet()` が `push_css` する block 固有のレイアウト CSS
+/// （`docs/design/docs-site-blocks-section.md` §10 追記節に従い本モジュール側の定数に置く）。
 ///
-/// `[data-blocks-app-shell-sidebar-frame]` へ `container-type: inline-size`
-/// を設定し、`@container` 規則だけで常設サイドバー⇔上部バーを切り替える
-/// （モジュール doc「常設サイドバー ⇔ 上部バーの切替はコンテナクエリで
-/// 行う」節参照。`header_flyout_menu` の前例と同型）。面色（`surface`）は
-/// リテラル色を書かず `--fandhe-color-accent*` トークン参照のみで
-/// `--fandhe-color-sidebar-*` を上書きする。
+/// `[data-blocks-app-shell-sidebar-frame]` の `container-type: inline-size` と `@container`
+/// 規則だけで常設サイドバー⇔上部バーを切り替える。面色（`surface`）はリテラル色を書かず
+/// `--fandhe-color-accent*` トークン参照のみで `--fandhe-color-sidebar-*` を上書きする。
 ///
-/// `[data-blocks-app-shell-sidebar-mobile-nav]` は単独の属性セレクタ
-/// （詳細度 `(0,1,0)`）ではなく `[data-scope="collapsible"][data-part=
-/// "content"][data-blocks-app-shell-sidebar-mobile-nav]`（`(0,3,0)`）で
-/// 記述する（Bugbot/codex(P2) 再指摘、PR #3324。pre-styled-ui の
-/// collapsible content base 規則が同じ `(0,2,0)` の `margin-top`/
-/// `padding`/`border`/`border-radius` を常時宣言しており、単独属性
-/// セレクタでは詳細度で負けてカード風の余白・枠線・角丸が残っていた。
-/// `header_simple_bar` の「CSS 特異性」節と同型の対処。`margin-top`/
-/// `border`/`border-radius` を明示的に `0` へ戻し、フラットな
-/// パネル境界線（`border-bottom` のみ）を保つ）。
+/// `[data-blocks-app-shell-sidebar-mobile-nav]` は単独の属性セレクタ（0,1,0）ではなく
+/// `[data-scope="collapsible"][data-part="content"][data-blocks-app-shell-sidebar-mobile-nav]`
+/// （0,3,0）で記述する。pre-styled-ui の collapsible content base 規則が同じ 0,2,0 の
+/// `margin-top`/`padding`/`border`/`border-radius` を常時宣言しており、単独では詳細度で負けて
+/// カード風の余白・枠線・角丸が残るため（`header_simple_bar` と同型）。`margin-top`/
+/// `border`/`border-radius` を `0` へ戻し、パネル境界線は `border-bottom` のみ保つ。
 const LAYOUT_CSS: &str = "\
 .blocks-demo.blocks-app-shell-sidebar {\n  padding: 0;\n}\n\
 [data-blocks-app-shell-sidebar-stack] {\n  display: flex;\n  flex-direction: column;\n  gap: 1rem;\n}\n\
@@ -649,8 +575,7 @@ mod tests {
 
     /// ハンバーガーが `type="button"`・`aria-label`・`disabled`（無 JS の
     /// no-op を明示）を持ち、常時展開の [`super::mobile_nav_panel`] を
-    /// `aria-controls` で指すこと（狭幅でもナビへ到達可能、イシュー #2894
-    /// PR #3324 codex(P1) 再指摘の是正）。
+    /// `aria-controls` で指すこと（狭幅でもナビへ到達可能）。
     #[test]
     fn hamburger_is_disabled_trigger_controlling_reachable_panel() {
         let html = render(&demo());
@@ -673,8 +598,7 @@ mod tests {
         );
     }
 
-    /// 常時展開のモバイルナビパネル自体は `disabled` にしないこと（PR #3324
-    /// Bugbot/codex 再指摘）。`data-disabled` を持つと pre-styled-ui の
+    /// 常時展開のモバイルナビパネル自体は `disabled` にしないこと。`data-disabled` を持つと pre-styled-ui の
     /// disabled 視覚規則（`opacity: 0.5`）がパネル全体へ波及し、
     /// Dashboard/Inbox/チーム行が無効表示に見えてしまう。無効化すべきは
     /// [`super::topbar`] のトリガーのみで、常時展開の静的パネル自体は
@@ -703,7 +627,7 @@ mod tests {
 
     /// 狭幅表示（`@container` 適用時）で `sidebar::root` が `display: none`
     /// になっても、[`super::mobile_nav_panel`] 自身が `<nav>` ランドマーク
-    /// を持ちナビゲーションへ到達できること（codex(P1) 指摘、PR #3324）。
+    /// を持ちナビゲーションへ到達できること。
     #[test]
     fn mobile_nav_panel_has_own_nav_landmark() {
         let html = render(&demo());
@@ -725,7 +649,7 @@ mod tests {
 
     /// 3 インスタンスの `sidebar::root`/モバイルナビ `<nav>` が、いずれも
     /// 一意な `aria-label` を持つこと（同一名のランドマークが複数同時に
-    /// 可視化されるのを防ぐ、cursor(Medium) 指摘 PR #3324）。
+    /// 可視化されるのを防ぐ）。
     #[test]
     fn nav_landmarks_have_unique_aria_labels() {
         let html = render(&demo());
@@ -762,7 +686,7 @@ mod tests {
 
     /// メインナビ項目（常設サイドバー・モバイルナビパネル双方）が実在の
     /// 自リポジトリ URL を `href` に持つ操作可能なリンクであること
-    /// （`href="#"` は使わない。codex(P2) 指摘、PR #3324）。
+    /// （`href="#"` は使わない）。
     #[test]
     fn main_nav_items_are_reachable_links() {
         let html = render(&demo());
@@ -781,8 +705,7 @@ mod tests {
 
     /// `LAYOUT_CSS` の mobile-nav 規則が pre-styled-ui の collapsible
     /// content base 規則（`(0,2,0)`）へ詳細度で勝つ複合セレクタ（`(0,3,0)`）
-    /// で書かれ、カード風の余白・枠線・角丸を明示的に打ち消すこと
-    /// （Bugbot/codex(P2) 再指摘、PR #3324）。
+    /// で書かれ、カード風の余白・枠線・角丸を明示的に打ち消すこと。
     #[test]
     fn mobile_nav_layout_css_outranks_collapsible_content_recipe() {
         assert!(
@@ -802,7 +725,7 @@ mod tests {
     }
 
     /// footer のプロフィール行が `data-size="lg"`（`height: 3rem`）を持つこと
-    /// （cursor(Medium) 指摘、PR #3324。既定の 2rem では氏名 + 役職の 2 行 +
+    /// （既定の 2rem では氏名 + 役職の 2 行 +
     /// avatar がボタン内に収まらない）。
     #[test]
     fn profile_footer_menu_button_uses_lg_size() {
