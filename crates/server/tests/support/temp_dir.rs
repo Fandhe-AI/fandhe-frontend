@@ -1,36 +1,22 @@
-// `server/src/ssg.rs` の unit test（`cfg(test)`）と
-// `server/tests/three_mode_integration.rs`（integration test、別クレートと
-// してリンクされるため unit test 側の `#[cfg(test)]` アイテムを参照できない）
-// の双方から `include!` マクロ経由で読み込むテスト専用ヘルパー。
+// `server/src/ssg.rs` の unit test（`cfg(test)`）と `server/tests/three_mode_integration.rs`
+// 等の integration test の双方から `include!` で読み込むテスト専用ヘルパー。integration test は
+// 別クレートとしてリンクされ、unit test 側の `#[cfg(test)]` アイテムを参照できないため共有する。
 //
-// `tempfile` 等の外部クレートを追加せず、`<target>/tmp` 配下 +
-// プロセス固有サフィックスで一時ディレクトリを代用する
-// （REQ-3: `fandhe-frontend-server` は外部依存ゼロを維持する）。
+// `tempfile` 等の外部クレートを追加せず、`<target>/tmp` 配下 + プロセス固有サフィックスで
+// 一時ディレクトリを代用する（REQ-3: `fandhe-frontend-server` は外部依存ゼロを維持する）。
 //
-// 本ファイルは `src/ssg.rs` の unit test（ユニットテストバイナリ、
-// `CARGO_TARGET_TMPDIR` はコンパイル時に設定されない）と
-// `tests/three_mode_integration.rs`（統合テストバイナリ、cargo が
-// コンパイル時のみ設定する、Cargo Book）の両方へ `include!` 展開される
-// ため、`env!("CARGO_TARGET_TMPDIR")` を無条件には使えない（unit test
-// 側でコンパイルエラーになる）。実行時 `CARGO_TARGET_DIR`
-// （self-hosted runner の共有 `/cargo-target` 環境下では
-// `/cargo-target/tmp` に収束し、統合テスト側の `env!` 既定と同一の
-// 管理範囲に閉じる）→ `CARGO_MANIFEST_DIR` 基準のローカル既定レイアウト
-// の順で解決し、`std::env::temp_dir()`（= `/tmp`）へは一切
-// フォールバックしない（self-hosted runner の tmpfs を恒常的に消費して
-// いたイシュー #637 の事実誤認の再発防止、#658）。
+// unit test バイナリでは `CARGO_TARGET_TMPDIR` がコンパイル時に設定されないため、
+// `env!("CARGO_TARGET_TMPDIR")` は使えない。実行時に `CARGO_TARGET_TMPDIR` →
+// `CARGO_TARGET_DIR/tmp` → `CARGO_MANIFEST_DIR` 基準の既定レイアウトの順で解決し、
+// `std::env::temp_dir()`（= `/tmp`）へはフォールバックしない（self-hosted runner の tmpfs を
+// 消費しないため）。
 //
-// 呼び出し文脈:
-// - `include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/temp_dir.rs"))`
-//   の形で各テストファイルへ本体をインライン展開して使う（別クレート化・
-//   `pub` 公開はしない。テスト専用コードを本クレートの公開 API 面に
-//   漏らさないため）。
-// - 本ファイルは `std::path::PathBuf` / `std::fs` / `std::time` をすべて
-//   完全修飾で参照するため、呼び出し側の `use` 状況に依存しない。
+// `include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/temp_dir.rs"))` の形で
+// インライン展開して使う（`pub` 公開しない。テスト専用コードを公開 API 面に漏らさないため）。
+// 標準ライブラリを完全修飾で参照するため、呼び出し側の `use` 状況に依存しない。
 //
-// 通常の doc コメント（`//!`）ではなく `//` を使うのは、`include!` は
-// ファイル中腹に展開されるため `//!`（内部属性扱い）が
-// `E0753: expected outer doc comment` になるため。
+// 通常の doc コメント（`//!`）ではなく `//` を使うのは、`include!` がファイル中腹に展開され、
+// `//!`（内部属性扱い）が `E0753: expected outer doc comment` になるため。
 
 /// テスト専用の一時ディレクトリ。`Drop` でベストエフォート削除する
 /// （削除失敗はテスト結果の正当性に影響しないため無視する）。

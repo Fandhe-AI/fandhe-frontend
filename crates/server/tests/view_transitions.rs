@@ -1,28 +1,21 @@
-//! TASK-8.1（イシュー #59）回帰テスト: SSR ページ遷移向け
-//! `@view-transition` at-rule の既定同梱を製品仕様として固定する。
+//! TASK-8.1 回帰テスト: SSR ページ遷移向け `@view-transition` at-rule の既定同梱を固定する。
 //!
-//! REQ-8（View Transitions API のネイティブ活用）のうちクロスドキュメント
-//! ナビゲーション側の受け入れ基準「宣言 1 行・JS 0 行で全ルートに有効化
-//! されること」を、`fandhe_frontend_app::page_shell()` を経由する SSR（[`respond`]）・
-//! SSG（[`generate`]）全ルートについて固定する。
+//! REQ-8（View Transitions API のネイティブ活用）のクロスドキュメントナビゲーション側の
+//! 受け入れ基準「宣言 1 行・JS 0 行で全ルートに有効化されること」を、`page_shell()` を経由する
+//! SSR（[`respond`]）・SSG（[`generate`]）の全ルートで固定する。
 //!
-//! `page_shell()` 自体の単体テスト（`app/src/lib.rs` の
-//! `page_shell_includes_view_transition_at_rule_and_matches_across_ssr_and_ssg`）
-//! は「関数の戻り値」を検証済みだが、本ファイルは一段上の観点として
-//! 「fandhe-frontend-server が実際に応答する全ルート（`respond("/")` ・
-//! `demo_items()` 全 id の詳細ページ・未知 id の 404 ページ）」と
-//! 「SSG が書き出す全ファイル」の双方で既定同梱が崩れていないことを、
-//! `server/tests/ssr_ssg_parity.rs` と同じ流儀（`support/temp_dir.rs` の
-//! `include!` 再利用、外部 HTML パーサ非追加）で回帰固定する。
+//! `page_shell()` の単体テスト（`app/src/lib.rs`）は関数の戻り値を検証する。本ファイルは
+//! 一段上の観点として、サーバーが応答する全ルート（`respond("/")`・`demo_items()` 全 id の
+//! 詳細ページ・未知 id の 404 ページ）と SSG が書き出す全ファイルの双方で既定同梱が崩れて
+//! いないことを、`ssr_ssg_parity.rs` と同じ流儀（`support/temp_dir.rs` の `include!` 再利用、
+//! 外部 HTML パーサ非追加）で固定する。
 //!
 //! # セキュリティ不変条件
 //!
-//! 追加する at-rule はユーザー入力を一切含まない固定リテラルであり、
-//! `page_shell()` は `el`/`text`（既定エスケープ経路）経由でこれを出力する
-//! （REQ-1 非弱体化）。本ファイルは「廃止済みの
-//! `<meta name="view-transition" content="same-origin">` 構文が再導入
-//! されていないこと」も併せて固定し、仕様書（`docs/spec/`）記載の旧構文への
-//! 先祖返りを検知する。
+//! 追加する at-rule はユーザー入力を含まない固定リテラルで、`page_shell()` は `el`/`text`
+//! （既定エスケープ経路）経由で出力する（REQ-1 非弱体化）。廃止済みの
+//! `<meta name="view-transition" content="same-origin">` 構文が再導入されていないことも
+//! 併せて固定し、仕様書（`docs/spec/`）記載の旧構文への先祖返りを検知する。
 
 use fandhe_frontend_app::demo_items;
 use fandhe_frontend_server::ssg::generate;

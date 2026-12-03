@@ -1,29 +1,14 @@
-//! `fandhe_frontend_server::ssg::generate_pages`（汎用ルート SSG API、イシュー #463）の
-//! integration test。
+//! `fandhe_frontend_server::ssg::generate_pages`（汎用ルート SSG API）の integration test。
 //!
-//! `generate`/`generate_with`（固定ルート表）とは別系統の任意パス書き出し
-//! 経路であるため、既存 `ssr_ssg_parity.rs`（REQ-6 の SSR/SSG バイト完全
-//! 一致テスト）とは独立に検証する。ここでは以下を担保する:
+//! `generate`/`generate_with`（固定ルート表）とは別系統の任意パス書き出し経路であるため、
+//! `ssr_ssg_parity.rs`（REQ-6 の SSR/SSG バイト完全一致テスト）とは独立に検証する。
 //!
-//! - 任意階層パスの書き出し（受け入れ条件 1）
-//! - `..`・絶対パス欠如・空セグメントの拒否と fail-closed（受け入れ条件 2）
-//! - 既存 `generate()`/`generate_with()` 出力との非干渉（受け入れ条件 3、
-//!   `generate()` → `generate_pages()` の順に加え、逆順
-//!   `generate_pages()` → `generate()` でも破壊されないことを固定）
+//! - 任意階層パスの書き出し
+//! - `..`・絶対パス欠如・空セグメントの拒否と fail-closed
+//! - 既存 `generate()`/`generate_with()` 出力との非干渉（`generate()` → `generate_pages()` と
+//!   逆順のどちらでも破壊されないこと）
 //! - `render()` 経由の既定エスケープ（XSS 回帰、REQ-1）
-//! - 空入力（`Ok(vec![])` かつ書き出しなし）・決定性（同一入力の再実行で
-//!   バイト列が変化しないこと）
-//!
-//! # 本ファイルの成立ちについて（イシュー #464）
-//!
-//! 本ファイルの初版は #463（`generate_pages()` 本体の追加）実装時に
-//! PR #477 で同時に作成された。イシュー #464 は本ファイルの整備を
-//! 独立タスクとして追跡するために起票されたが、着手時点で既に
-//! 受け入れ条件（多階層パス生成・ネガティブ + fail-closed・既存 SSG
-//! 非干渉の各テスト、`cargo test -p fandhe-frontend-server` 全通過）を
-//! 満たしていた。#464 の作業はその上に、初版が未カバーだった観点
-//! （空入力・決定性・非干渉の逆順パターン）を追加する形で行った
-//! （初版のテストケースは削除・弱体化していない）。
+//! - 空入力（`Ok(vec![])` かつ書き出しなし）・決定性（同一入力の再実行でバイト列が不変）
 
 use fandhe_frontend_core::{el, text};
 use fandhe_frontend_server::ssg::{generate, generate_pages, SsgError};
