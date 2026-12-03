@@ -10,28 +10,19 @@
 //! する。
 
 /// `workspace_root` 候補ディレクトリがワークスペースルートとして実在するかを、
-/// 2 つの構造的事実の積で判定する純関数。
+/// 2 つの構造的事実の積で判定する純関数。環境変数のアドホックな抑制フラグより構造的判定を優先する。
 ///
-/// # 判定根拠（環境変数のアドホックな抑制フラグより構造的判定を優先する）
+/// 1. ルート `Cargo.toml`（`root_cargo_toml`）の内容が `[workspace]` テーブルを持つこと
+/// 2. そのワークスペースが本クレート自身を `crates/dist-server/Cargo.toml` として実体で含むこと
+///    （`dist_server_manifest_exists`）。1 だけでは、`CARGO_MANIFEST_DIR` から機械的に 2 段上がった先が
+///    たまたま無関係な `[workspace]` を名乗るディレクトリだった場合の誤検知を防げないため、
+///    「本クレートを実際に含む」往復確認を必須にする
 ///
-/// 1. ルート `Cargo.toml`（`root_cargo_toml`）の内容が `[workspace]` テーブルを
-///    持つこと
-/// 2. そのワークスペースが本クレート自身を `crates/dist-server/Cargo.toml` として
-///    実体で含むこと（`dist_server_manifest_exists`）。1 だけでは
-///    `CARGO_MANIFEST_DIR` から機械的に 2 段上がった先がたまたま無関係な
-///    `[workspace]` を名乗るディレクトリだった場合の誤検知を防げないため、
-///    「本クレートを実際に含む」という往復確認を必須にする
-///
-/// `cargo publish -p fandhe-frontend-dist-server --dry-run`・`cargo package` の
-/// tarball 検証・crates.io からの利用者ビルドでは、パッケージは
-/// `target/package/<name>-<version>/` のようなワークスペース外の一時
-/// ディレクトリに単体展開されてビルドされる。呼び出し元
-/// （`crate::build` 相当、実体は `build.rs`）が `CARGO_MANIFEST_DIR` から
-/// 機械的に 2 段上がった先には、通常 `Cargo.toml` が存在しないか、存在しても
-/// 上記いずれかの条件を満たさない。このいずれの場合も `false` を返し、
-/// 呼び出し元は WASM ビルドステージ（Cargo.lock 読み取り・ネスト
-/// `cargo build`・`wasm-bindgen` 実行）全体を静かにスキップする契約とする
-/// （`wasm_assets_embedded` cfg は立たない）。
+/// `cargo publish --dry-run`・`cargo package` の tarball 検証や crates.io からの利用者ビルドでは、
+/// パッケージが `target/package/<name>-<version>/` のようなワークスペース外に単体展開される。呼び出し元
+/// （実体は `build.rs`）が 2 段上がった先には通常 `Cargo.toml` が無いか、あっても上記の条件を満たさない。
+/// その場合は `false` を返し、呼び出し元は WASM ビルドステージ（Cargo.lock 読み取り・ネスト `cargo build`・
+/// `wasm-bindgen` 実行）全体を静かにスキップする（`wasm_assets_embedded` cfg は立たない）。
 pub fn is_workspace_root(root_cargo_toml: Option<&str>, dist_server_manifest_exists: bool) -> bool {
     let Some(content) = root_cargo_toml else {
         return false;

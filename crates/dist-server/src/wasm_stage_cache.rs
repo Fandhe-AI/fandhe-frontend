@@ -1,29 +1,14 @@
-//! `dist-server/build.rs` の WASM ビルドステージ（TASK-10.2c、イシュー #111）が
-//! 使うキャッシュ判定の純粋関数群。
+//! `dist-server/build.rs` の WASM ビルドステージ（TASK-10.2c）が使うキャッシュ判定の純粋関数群。
 //!
-//! # なぜこのファイルが `src/` にあるのか
+//! `build.rs` はパッケージ自身の lib を `build-dependencies` にできない（循環依存）ため、ファイル内容ハッシュ・
+//! fingerprint 比較・成果物完全性チェックといった単体テストしたいロジックを、`bench_support.rs`（TASK-10.4a）と
+//! 同じ「テスト可能なクレート側モジュールへ切り出す」パターンで本ファイルに置く。`build.rs` は
+//! `#[path = "src/wasm_stage_cache.rs"] mod wasm_stage_cache;` でソースレベルに取り込み、`lib.rs` からは
+//! `#[doc(hidden)] pub mod wasm_stage_cache;` として通常のモジュールになる。下記 `#[cfg(test)]` のユニットテストは
+//! `cargo test -p fandhe-frontend-dist-server` で実行され、`build.rs` 側のビルドではコンパイルされない。
 //!
-//! `build.rs` はパッケージ自身の lib クレートを `build-dependencies` に
-//! 指定できない（循環依存になるため）。一方でこのファイルの関数群
-//! （ファイル内容ハッシュ・fingerprint 比較・成果物完全性チェック）は
-//! I/O はあっても外部プロセスを起動しない純粋なロジックであり、
-//! `cargo test` で単体テストしたい。
-//!
-//! そこで `bench_support.rs`（TASK-10.4a）と同じ「ロジックをテスト可能な
-//! クレート側モジュールへ切り出す」パターンを採り、`build.rs` 側は
-//! `#[path = "src/wasm_stage_cache.rs"] mod wasm_stage_cache;` で本ファイルを
-//! ソースレベルで取り込む（リンクではなくソース共有のため、
-//! `build-dependencies` の循環問題を回避できる）。
-//!
-//! `lib.rs` からは `#[doc(hidden)] pub mod wasm_stage_cache;` として通常の
-//! モジュールとして取り込まれ、下記 `#[cfg(test)]` のユニットテストは
-//! `cargo test -p fandhe-frontend-dist-server` で実行される。`build.rs` 側の
-//! ビルドでは `#[cfg(test)]` は当然コンパイルされない
-//! （build スクリプトは `cargo test` の対象ではないため）。
-//!
-//! ここに置く関数は「サブプロセスを起動しない・環境変数を読まない」ものに
-//! 限定する（`wasm-bindgen`/ネスト `cargo build` の起動、バージョン照合等は
-//! 引き続き `build.rs` 本体が担う）。
+//! ここに置く関数は「サブプロセスを起動しない・環境変数を読まない」ものに限る（`wasm-bindgen`/ネスト `cargo build`
+//! の起動、バージョン照合等は `build.rs` 本体が担う）。
 
 use std::fs;
 use std::path::Path;
@@ -82,13 +67,10 @@ const WASM_BINDGEN_FLAGS_TAG: &str = "remove-name-section,remove-producers-secti
 
 /// `wasm-opt` へ渡す追加フラグ構成を表す fingerprint タグ（固定文字列）。
 /// `build.rs::run_wasm_opt` が組み立てる `-Os --strip-producers` を指す。
-/// [`WASM_BINDGEN_FLAGS_TAG`] と対をなす: `wasm-opt` の**バージョン**が
-/// 変わらないままフラグ構成だけを変更すると（`--strip-producers` の追加が
-/// 実例、PR #1980 レビュー指摘）、バージョン文字列のみを fingerprint の
-/// 入力にしていた旧実装ではキャッシュ HIT により旧フラグでの実行結果
-/// （`producers` section を保持したままの `_bg.wasm`）が再利用されてしまう。
-/// フラグ構成自体を変更する場合は、この定数も合わせて更新すること
-/// （変更すればキャッシュが自動的に無効化される）。
+/// [`WASM_BINDGEN_FLAGS_TAG`] と対をなす: `wasm-opt` の**バージョン**が変わらないままフラグ構成だけを変えても
+/// （`--strip-producers` の追加が実例）、バージョン文字列だけが入力だとキャッシュ HIT により旧フラグでの
+/// 実行結果（`producers` section を保持したままの `_bg.wasm`）が再利用されてしまう。
+/// フラグ構成自体を変更する場合は、この定数も合わせて更新すること（変更すればキャッシュが自動的に無効化される）。
 const WASM_OPT_FLAGS_TAG: &str = "Os,strip-producers";
 
 /// 現在の WASM ステージ入力から fingerprint 文字列を計算する。
@@ -98,10 +80,8 @@ const WASM_OPT_FLAGS_TAG: &str = "Os,strip-producers";
 /// 追加フラグ構成（`WASM_BINDGEN_FLAGS_TAG`、固定）」「`wasm-opt` の
 /// バージョン文字列 + 追加フラグ構成（`WASM_OPT_FLAGS_TAG`、未導入なら
 /// `none`）」の 4 つ。1 番目は wasm-full のソース変更を、2 番目は CLI
-/// 入れ替え（stale なグルーコード再利用の防止、PR #217 review 4719879204 と
-/// 同種の懸念）を、4 番目は `wasm-opt` の導入・バージョン変更・削除・
-/// **フラグ構成の変更**（イシュー #1971、PR #1980 レビュー指摘）をそれぞれ
-/// 捉える。`Cargo.lock` が解決する `wasm-bindgen` バージョンは
+/// 入れ替え（stale なグルーコード再利用の防止）を、4 番目は `wasm-opt` の
+/// 導入・バージョン変更・削除・**フラグ構成の変更**をそれぞれ捉える。`Cargo.lock` が解決する `wasm-bindgen` バージョンは
 /// `build.rs::run_wasm_stage` のバージョン整合検証で既に CLI 実バージョンと
 /// 一致していることが保証されているため、fingerprint へ別途含める必要は
 /// ない。
@@ -242,10 +222,9 @@ mod tests {
         });
     }
 
-    /// レビュー指摘（false HIT 回避の自動検証不在）に対応する中核テスト:
-    /// fingerprint 保存後に `.wasm` の内容が変化した（= wasm-full のソースが
-    /// 変わった）場合、キャッシュは必ず MISS を返し stale な成果物を再利用
-    /// しないことを固定する。
+    /// false HIT 回避の中核テスト: fingerprint 保存後に `.wasm` の内容が変化した
+    /// （= wasm-full のソースが変わった）場合、キャッシュは必ず MISS を返し
+    /// stale な成果物を再利用しないことを固定する。
     #[test]
     fn cache_hit_is_false_when_wasm_binary_content_changed_after_fingerprint_was_written() {
         with_temp_dir("cache-miss-on-content-change", |dir| {
@@ -493,10 +472,9 @@ mod tests {
     }
 
     /// `wasm-opt` の**バージョンは同じまま追加フラグ構成だけが変わった**
-    /// 場合も MISS に倒れることを固定する（PR #1980 レビュー指摘の再発防止:
-    /// `--strip-producers` のような後日のフラグ追加が fingerprint に反映
-    /// されず、旧フラグでの実行結果がキャッシュ HIT により誤って再利用され
-    /// てしまう回帰）。旧フォーマット（[`WASM_OPT_FLAGS_TAG`] 導入前、
+    /// 場合も MISS に倒れることを固定する（`--strip-producers` のような後日の
+    /// フラグ追加が fingerprint に反映されず、旧フラグでの実行結果が
+    /// キャッシュ HIT により誤って再利用されてしまう回帰の防止）。旧フォーマット（[`WASM_OPT_FLAGS_TAG`] 導入前、
     /// バージョン文字列のみを `wasm-opt=` コンポーネントとする fingerprint）
     /// をファイルへ直接書き込み、現在の実装（フラグ構成を織り込んだ
     /// fingerprint）と食い違うことを確認する。

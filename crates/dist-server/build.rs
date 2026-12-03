@@ -1,122 +1,23 @@
 //! `fandhe-frontend-dist-server` のビルドスクリプト。
 //!
-//! ワークスペース直下 `static/`（`wasm-thin`/`wasm-full` の埋め込み HTML 等が
-//! 置かれる想定のディレクトリ、`.claude/rules/delegation-impl.md` 参照）を
-//! 走査し、`(URL パス, ファイル内容)` の静的テーブルを `OUT_DIR` に生成する。
-//! `src/assets.rs` がこの生成物を `include!` して配信に使う。
+//! ワークスペース直下 `static/` を走査して `(URL パス, ファイル内容)` の静的テーブルを `OUT_DIR` に生成し、`src/assets.rs` が
+//! `include!` して配信に使う。埋め込みは debug/release を問わず常時有効で、配信元は `assets.rs::lookup` の `cfg` 分岐が選ぶ。
 //!
-//! # 外部依存ゼロの理由（REQ-3）
-//!
-//! `rust-embed` は依存グラフの深さを構造的に 8 まで押し上げ REQ-3（深さ 6 以内）
-//! に違反する（`dist-server/Cargo.toml` の実測コメント参照）。本ファイルは
-//! std のみで完結する自前実装とし、`build-dependencies` を一切追加しない
-//! （WASM ビルドステージのサブプロセス起動も `std::process::Command` のみ）。
-//!
-//! # 埋め込みは常時有効（TASK-9.1b のスコープ）
-//!
-//! 開発時にファイルシステムから直接読み込む・埋め込みを強制する force-embed
-//! 切り替えは TASK-10.1（イシュー #105/#106/#107）のスコープであり、本ファイル
-//! （`static/` 走査部分）は debug/release を問わず常にコンパイル時埋め込み
-//! テーブルを生成する。実行時にどちらを配信へ使うかは `assets.rs::lookup` の
-//! `cfg` 分岐が担う。
-//!
-//! # WASM ビルドステージ（TASK-10.2b、イシュー #110、REQ-10 条件 3）
-//!
-//! `cargo build -p fandhe-frontend-dist-server` 単一コマンドでネイティブサーバーバイナリと
-//! WASM クライアント成果物（`fandhe-frontend-wasm-full`）の双方が生成されるようにする。
-//! 処理の流れは [`wasm_build_enabled`] → [`run_wasm_stage`]
-//! （[`expected_wasm_bindgen_version`] によるバージョン整合検証 →
-//! [`run_wasm_build`]（ネスト `cargo build --target wasm32-unknown-unknown`）→
-//! [`run_wasm_bindgen`]（`wasm-bindgen --target web` 実行））。生成物は
-//! `/static/wasm/<ファイル名>` の URL パスで [`EMBEDDED_ASSETS`] へ合流する。
-//!
-//! 生成物は **`OUT_DIR` 完結**とし、ソースツリー（`static/`）へは書き込まない
-//! （`static/` は本ファイルが `rerun-if-changed` で監視しているため、書き込むと
-//! 際限ない再ビルドループになる）。
-//!
-//! `FANDHE_FRONTEND_WASM_BUILD=0`（`skip`/`false` も可）で本ステージ全体を明示的に無効化
-//! できる（wasm ツールチェーン未整備環境向けの逃げ道。既定は有効 = フェイル
-//! クローズ。Dockerfile ビルダーステージはこのオプトアウトを使う、TASK-10.3・
-//! イシュー #114 で Docker 内 WASM 再ビルドが統合されるまでの暫定措置）。
-//!
-//! # パッケージ単体ビルドでの WASM ステージ静的スキップ
-//!
-//! `cargo publish -p fandhe-frontend-dist-server`（tarball 検証を含む）・
-//! crates.io から取得した利用者の `cargo build` は、本クレートを
-//! `target/package/<name>-<version>/` のようなワークスペース外の一時
-//! ディレクトリへ単体展開してビルドする。この経路では `workspace_root`
-//! （`CARGO_MANIFEST_DIR` から機械的に 2 段上がった先）にワークスペース
-//! ルート Cargo.toml も `static/` も存在せず、Cargo.lock も読めないため、
-//! WASM ビルドステージ（バージョン整合検証・ネスト `cargo build`・
-//! `wasm-bindgen` 実行）は原理的に成立しない。
-//!
-//! [`workspace_detect::is_workspace_root`]（判定根拠はその関数の doc 参照）で
-//! この状態を構造的に検出し、非ワークスペース時は WASM ビルドステージ
-//! 全体を静かにスキップする（`FANDHE_FRONTEND_WASM_BUILD` の明示オプトアウト
-//! 時とは異なり `cargo:warning` は出さない — crates.io 利用者の通常ケースで
-//! あり、環境不備ではないため）。`wasm_assets_embedded` cfg は立たず、
-//! `assets.rs::lookup` は WASM 成果物なしの経路（既存の cfg 分岐）へ合流する。
-//! ワークスペース内ビルド（従来経路）の挙動・fail-closed 検証は一切変えない。
-//!
-//! # キャッシュ・再ビルド制御（TASK-10.2c、イシュー #111）
-//!
-//! ネスト `cargo build --target wasm32-unknown-unknown`（[`run_wasm_build`]）は
-//! cargo 自身の増分ビルドキャッシュ（`target/wasm-dist/`）が効くため常に実行
-//! する。本ステージが独自にキャッシュ制御を行うのは、その後段の
-//! `wasm-bindgen` 実行（[`run_wasm_bindgen`]）のみで、これはネストビルドが
-//! 生成した `.wasm` の**内容ハッシュ**と `wasm-bindgen-cli` の実バージョンを
-//! 束ねた fingerprint（`wasm_stage_cache::compute_wasm_stage_fingerprint`）を
-//! `OUT_DIR/wasm-stage.fingerprint` に保存し、次回以降の実行で前回値と完全一致
-//! する場合に限り再利用する（`wasm_stage_cache::wasm_stage_cache_hit`）。
-//! これらキャッシュ判定の純粋関数は `src/wasm_stage_cache.rs` にソースレベルで
-//! 切り出しており、`cargo test -p fandhe-frontend-dist-server` でユニットテストされる
-//! （下記 `mod wasm_stage_cache` 宣言・当該ファイル冒頭コメント参照）。
-//!
-//! フェイルクローズ方針: fingerprint の読み取り失敗・欠落・不一致・成果物
-//! （`OUT_DIR/wasm-assets/` 配下の `.js`/`_bg.wasm`）の欠落のいずれでも
-//! 「再実行」側へ倒す。fingerprint ファイルの書き込みは `wasm-bindgen` が
-//! 成功し成果物の存在を確認した**後**にのみ行う（[`run_wasm_bindgen`] の
-//! 末尾）。失敗・中断時に不完全な成果物と一致する fingerprint が残る事故を
-//! 避けるため。
-//!
-//! # 後処理ステージ（size optimization、イシュー #1971）
-//!
-//! `wasm-bindgen` 実行後、配布物サイズを縮める 2 段の後処理を行う
-//! （採否判断・実測は `docs/ci/wasm-opt-adoption-evaluation.md` 参照）。
-//!
-//! 1. **`wasm-bindgen --remove-name-section --remove-producers-section`**
-//!    （[`WASM_BINDGEN_ARGS`]）: 新規依存を追加せず、既存の `wasm-bindgen-cli`
-//!    呼び出しへフラグを 2 つ足すだけで gzip 後サイズを大きく縮められる
-//!    （イシュー #1969 実測）。トレードオフとして、本番配布物のブラウザ
-//!    スタックトレースから関数名が読めなくなる（dist-server は本番配布物で
-//!    あり、デバッグは `wasm-pack test` 等の別経路が担うため実害は小さいと
-//!    判断している）。
-//! 2. **`wasm-opt -Os`**（[`detect_wasm_opt`]・[`run_wasm_opt`]）:
-//!    PATH 上に `wasm-opt`（binaryen）が見つかった場合のみ追加適用する
-//!    **soft-skip** 設計。本ファイルは Cargo 依存追加・CI/Dockerfile への
-//!    binaryen 導入は行わない（新規サプライチェーン依存の実導入は
-//!    イシュー #1972 の担当）ため、本イシュー時点では CI にも Docker にも
-//!    `wasm-opt` が存在せず、常に soft-skip 経路を通る。CI での fail-closed
-//!    化（skip マーカーの不在を grep で assert する等）はイシュー #1972 が
-//!    `test`/`bundle-size` ジョブ側で行う。`templates/app/tools/wasm/build.sh`
-//!    の既存 soft-skip 実装（存在チェック → 一時ファイル経由の atomic 置換 →
-//!    失敗時 hard fail）と同型の設計を踏襲する。
-//!
-//! 後処理の構成（`wasm-bindgen` の追加フラグ・`wasm-opt` の有無/バージョン）は
-//! [`wasm_stage_cache::compute_wasm_stage_fingerprint`] の入力に織り込み、
-//! 構成が変わればキャッシュを無効化する（後から `wasm-opt` を導入しても
-//! 古いキャッシュ済み成果物が誤って再利用されないようにするため）。
-//!
-//! # 配布物の feature 集合（最小インタラクティブ構成、イシュー #2329）
-//!
-//! ネスト `cargo build -p fandhe-frontend-wasm-full` は
-//! `wasm_dist_features::WASM_DIST_FEATURES` が定義する最小構成
-//! （`wasm-bindgen-exports`/`collapsible`/`dialog`/`popover`/`tooltip`/
-//! `position` / `action-keydown` の 7 件）へ `--no-default-features` で縮小する。この集合は
-//! `crates/wasm-full/tests/bundle_size.rs`（REQ-11 gzip サイズ計測）が
-//! `#[path]` で同じファイルを取り込んで参照する唯一の正であり、計測と
-//! 配布物の feature 集合が構造的に乖離しない（`src/wasm_dist_features.rs`
-//! 冒頭コメントに判断根拠・変更手順を記載）。
+//! - 外部依存ゼロ（REQ-3）: `rust-embed` は依存グラフの深さが 8 になり REQ-3（深さ 6 以内）に違反するため、
+//!   std のみで実装し `build-dependencies` を足さない。
+//! - WASM ステージ（REQ-10 条件 3）: [`wasm_build_enabled`] → [`run_wasm_stage`]（[`expected_wasm_bindgen_version`]
+//!   で整合検証 → [`run_wasm_build`] → [`run_wasm_bindgen`]）。生成物は `/static/wasm/<ファイル名>` で
+//!   [`EMBEDDED_ASSETS`] へ合流し `OUT_DIR` 完結（`static/` は監視対象なので書くと再ビルドが止まらない）。
+//!   `FANDHE_FRONTEND_WASM_BUILD=0`（`skip`/`false` も可）で無効化でき、既定は有効（fail-closed）。
+//!   [`workspace_detect::is_workspace_root`] が偽の単体展開ビルド（crates.io 利用等）は警告なしでスキップする。
+//! - キャッシュ: ネストビルドは常に実行し、`wasm-bindgen` だけ `.wasm` の内容ハッシュと CLI 実バージョンの
+//!   fingerprint（`wasm_stage_cache`）が前回と完全一致するときに再利用する。読み取り失敗・欠落・不一致・成果物欠落は
+//!   再実行へ倒し、書き込みは成果物の存在確認後に限る。
+//! - 後処理（`docs/ci/wasm-opt-adoption-evaluation.md`）: `wasm-bindgen` に [`WASM_BINDGEN_ARGS`] を渡し、
+//!   PATH に `wasm-opt` があるときだけ `wasm-opt -Os` を足す soft-skip（[`detect_wasm_opt`]・[`run_wasm_opt`]）。
+//!   構成は fingerprint の入力に含める。
+//! - feature 集合: ネストビルドは `wasm_dist_features::WASM_DIST_FEATURES` を `--no-default-features` で指定し、
+//!   `crates/wasm-full/tests/bundle_size.rs` が同じファイルを `#[path]` で取り込む（計測と配布物が乖離しない）。
 use std::env;
 use std::fs;
 use std::io;
@@ -285,7 +186,7 @@ fn main() {
     // トリガーに含める。これを漏らすと、ロックファイルのみ更新された場合に
     // 本 build.rs が再実行されず、`expected_wasm_bindgen_version` が古い
     // バージョン整合性チェックのまま `/static/wasm/*` に stale な WASM 成果物
-    // を埋め込み続けてしまう（Cursor Bugbot 指摘、PR #217 review 4719879204）。
+    // を埋め込み続けてしまう。
     println!(
         "cargo:rerun-if-changed={}",
         workspace_root.join("Cargo.lock").display()
@@ -328,22 +229,16 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
     }
 
     // `wasm-opt` の検出は fingerprint の入力になるため、キャッシュ HIT 判定
-    // より前に 1 回だけ行う（冒頭ドキュメンテーションコメント「後処理
-    // ステージ」参照）。
+    // より前に 1 回だけ行う（冒頭コメントの「後処理」参照）。
     let wasm_opt_version = detect_wasm_opt()?;
 
-    // `wasm-opt` の導入・更新・削除を検知する再実行条件（PR #1980 レビュー
-    // 指摘）。fingerprint（`wasm_stage_cache`）は `wasm-opt` のバージョンを
-    // 入力に含めるが、その比較自体が「本 build.rs が再実行されること」を
-    // 前提にしている。cargo は明示的な `rerun-if-changed`/
-    // `rerun-if-env-changed` 以外の理由では build.rs を再実行しないため、
-    // `static/`・ワークスペースソース等のトリガー（`main` 末尾）が一切
-    // 変化しないまま「未導入 → 導入」「バージョン更新」「削除」が起きても
-    // 検知できず、fingerprint 比較そのものに到達しない（PATH やツール実体は
-    // cargo の標準トリガーの監視対象外なため）。以下の 2 種のトリガーで
-    // これを補う:
-    // 1. `PATH` 環境変数自体の変更（新しいディレクトリの追加・既存の
-    //    再配置等）。
+    // `wasm-opt` の導入・更新・削除を検知する再実行条件。fingerprint（`wasm_stage_cache`）は
+    // `wasm-opt` のバージョンを入力に含めるが、比較には本 build.rs が再実行されることが前提になる。
+    // cargo は明示的な `rerun-if-changed`/`rerun-if-env-changed` 以外では再実行しないため、
+    // `static/`・ワークスペースソース等のトリガー（`main` 末尾）が変わらないまま「未導入 → 導入」
+    // 「バージョン更新」「削除」が起きても検知できない（PATH やツール実体は標準トリガーの対象外）。
+    // 以下の 2 種のトリガーで補う:
+    // 1. `PATH` 環境変数自体の変更（新しいディレクトリの追加・既存の再配置等）。
     println!("cargo:rerun-if-env-changed=PATH");
     // 2. 現在 `PATH` から解決できる `wasm-opt` の実体そのもの（同じ場所への
     //    バイナリ入れ替え・削除で mtime が変わるケースを拾う）。
@@ -387,24 +282,12 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
             wasm_assets_dir.display()
         );
     } else {
-        // 成果物を上書きする前に旧 fingerprint を無効化する（PR #1980 レビュー
-        // 指摘）。無効化せずに `wasm-bindgen` が両成果物を復元すると、直後の
-        // `wasm-opt` が失敗・中断して `write_wasm_stage_fingerprint` に
-        // 到達しなかった場合でも、旧 fingerprint が偶然「現在の入力」と
-        // 一致するケース（wasm バイナリ内容・CLI バージョン・wasm-opt
-        // バージョンのいずれも前回成功時から変わっていない）で次回ビルドが
-        // HIT と誤判定し、未最適化のまま残った成果物を最適化済みとして
-        // 再利用してしまう。削除自体が存在しない（`NotFound`）場合は無視して
-        // よい（そもそも旧 fingerprint が無ければ次回比較は自然に MISS
-        // になる）。しかし権限エラー等の `NotFound` 以外の削除失敗は無視
-        // してはならない（PR #1980 レビュー指摘）: 削除できないファイルが
-        // 読み取りもできないとは限らないため、旧 fingerprint が現在の入力と
-        // 一致したまま残り、かつこの後 `wasm-bindgen` が両成果物を復元した
-        // 状態で `wasm-opt` が失敗・中断して `write_wasm_stage_fingerprint`
-        // に到達しなかった場合、次回ビルドで旧 fingerprint が偶然「現在の
-        // 入力」と一致し HIT と誤判定して未最適化の成果物を最適化済みとして
-        // 再利用してしまう。フェイルクローズを維持するため、成果物を変更
-        // する前に削除エラー（`NotFound` 以外）で即座に停止する。
+        // 成果物を上書きする前に旧 fingerprint を無効化する。無効化せずに `wasm-bindgen` が両成果物を
+        // 復元し、直後の `wasm-opt` が失敗・中断して `write_wasm_stage_fingerprint` に到達しないと、
+        // 旧 fingerprint が現在の入力と偶然一致して次回ビルドが HIT と誤判定し、未最適化の成果物を
+        // 最適化済みとして再利用する。削除対象が無い（`NotFound`）場合は無視してよい（旧 fingerprint が
+        // 無ければ次回比較は MISS になる）。権限エラー等の削除失敗は、削除できなくても読み取りはできる
+        // 可能性があるため無視せず、フェイルクローズで成果物を変更する前に停止する。
         match fs::remove_file(&fingerprint_path) {
             Ok(()) => {}
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
@@ -530,22 +413,15 @@ fn installed_wasm_bindgen_cli_version() -> Result<String, String> {
 ///
 /// # 環境の分離（決定性確保）
 ///
-/// - `--target-dir` を親ビルドと別ディレクトリ（`target/wasm-dist`）にする。
-///   親 cargo と同一 target dir を共有すると、親プロセスが保持する
-///   ディレクトリロックとネストプロセスがデッドロックする
-/// - `Command::env_clear()` で外部環境を一旦すべて遮断し、ビルドに最低限
-///   必要な変数（`PATH`/`HOME`/`CARGO_HOME`/`RUSTUP_HOME`/
-///   `RUSTUP_TOOLCHAIN`）のみを明示的に許可リストで引き継ぐ。CI の
-///   `RUSTFLAGS='-F unsafe_code' cargo check`（forbid-unsafe ジョブ参照）等が
-///   ネストビルドへ伝播すると、`wasm-bindgen`/`web-sys` の FFI 境界が
-///   正当に使う `unsafe` と衝突して無関係な失敗を起こすため、
-///   `RUSTFLAGS`/`CARGO_ENCODED_RUSTFLAGS`/`CARGO_TARGET_DIR` 等の外部設定は
-///   一切引き継がない
-/// - プロファイルは常に release 固定（配布用埋め込み成果物。REQ-11 の
-///   バンドルサイズ基準に沿う。debug wasm 対応は TASK-10.2a/c（#109/#111）の
-///   検討の結果、release 固定を維持する設計判断とした。開発時の高速確認は
-///   `--target nodejs` のオプトイン経路（`docs/design/wasm-build-integration.md`
-///   §6.4）が別途担う）
+/// - `--target-dir` を親ビルドと別ディレクトリ（`target/wasm-dist`）にする。親 cargo と同一 target dir
+///   を共有すると、親が保持するディレクトリロックとネストプロセスがデッドロックする
+/// - `Command::env_clear()` で外部環境を遮断し、`PATH`/`HOME`/`CARGO_HOME`/`RUSTUP_HOME`/
+///   `RUSTUP_TOOLCHAIN` のみ許可リストで引き継ぐ。CI の `RUSTFLAGS='-F unsafe_code' cargo check`
+///   （forbid-unsafe ジョブ参照）等が伝播すると、`wasm-bindgen`/`web-sys` の FFI 境界が正当に使う
+///   `unsafe` と衝突するため、`RUSTFLAGS`/`CARGO_ENCODED_RUSTFLAGS`/`CARGO_TARGET_DIR` 等は引き継がない
+/// - プロファイルは常に release 固定（配布用埋め込み成果物。REQ-11 のバンドルサイズ基準に沿う）。
+///   開発時の高速確認は `--target nodejs` のオプトイン経路
+///   （`docs/design/wasm-build-integration.md` §6.4）が担う
 fn run_wasm_build(workspace_root: &Path) -> Result<PathBuf, String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let wasm_target_dir = workspace_root.join("target").join("wasm-dist");
@@ -594,11 +470,8 @@ fn run_wasm_build(workspace_root: &Path) -> Result<PathBuf, String> {
         .join("fandhe_frontend_wasm_full.wasm"))
 }
 
-/// `wasm-bindgen` に渡す固定引数。`--target web --no-typescript` は従来からの
-/// 構成、`--remove-name-section --remove-producers-section` はイシュー #1971
-/// で追加した size optimization（冒頭ドキュメンテーションコメント「後処理
-/// ステージ」参照。イシュー #1969 実測で新規依存ゼロのまま gzip 後サイズを
-/// 大きく縮められることを確認済み）。
+/// `wasm-bindgen` に渡す固定引数。`--remove-name-section --remove-producers-section` は新規依存なしで
+/// gzip 後サイズを縮める size optimization（冒頭コメントの「後処理」参照）。
 ///
 /// `crates/wasm-full/tests/bundle_size.rs::WASM_BINDGEN_ARGS` が同一配列を
 /// 独立実装として複製しており（`bundle_size.rs` は `dist-server` に依存
@@ -678,7 +551,7 @@ fn locate_on_path(exe_name: &str) -> Option<PathBuf> {
 
 /// PATH 上の `wasm-opt`（binaryen）を検出する。
 ///
-/// 3 分岐（冒頭ドキュメンテーションコメント「後処理ステージ」参照）:
+/// 3 分岐（冒頭コメントの「後処理」参照）:
 /// - 見つからない（`Command::spawn` が `NotFound`）→ `Ok(None)`（soft-skip）
 /// - 見つかったが起動・実行に失敗（`NotFound` 以外の spawn エラー、非 0
 ///   終了、空出力）→ `Err`（hard fail。壊れた環境を黙って素通りしない）
@@ -707,27 +580,20 @@ fn detect_wasm_opt() -> Result<Option<String>, String> {
     Ok(Some(version))
 }
 
-/// `wasm-opt -Os --strip-producers` を `wasm_binary_path` の file stem から
-/// 求めた `<stem>_bg.wasm`（`wasm_assets_dir` 配下、`wasm-bindgen` が既に
-/// 生成済み）に適用し、意味論を変えずにサイズのみ縮める。
+/// `wasm-opt -Os --strip-producers` を `wasm_binary_path` の file stem から求めた `<stem>_bg.wasm`
+/// （`wasm_assets_dir` 配下、`wasm-bindgen` が生成済み）に適用し、意味論を変えずにサイズのみ縮める。
 ///
-/// `--strip-producers` は `wasm-opt` 自身が producers custom section を
-/// 書き戻すのを防ぐ（`run_wasm_bindgen` の `--remove-producers-section` で
-/// 除去済みの section が `wasm-opt` 実行によって復活すると、
+/// `--strip-producers` は `wasm-opt` が producers custom section を書き戻すのを防ぐ。
+/// `run_wasm_bindgen` の `--remove-producers-section` で除去した section が復活すると、
 /// `crates/dist-server/tests/wasm_assets.rs` の
-/// `served_wasm_binary_has_no_name_or_producers_custom_sections` が
-/// binaryen 導入環境で偽陽性 PASS のまま実体が崩れる/導入直後に FAIL する
-/// 事態になる。イシュー #1971 PR #1980 レビュー指摘）。
+/// `served_wasm_binary_has_no_name_or_producers_custom_sections` が binaryen 導入環境で崩れる。
 ///
-/// 一時ファイルは `out_dir` の**兄弟ディレクトリ**（`OUT_DIR/wasm-opt-tmp/`）
-/// に置く。`OUT_DIR/wasm-assets/` の中に置くと `collect_files` が
-/// ディレクトリ全体を埋め込みテーブルへ合流させるため、残置した一時ファイル
-/// まで配信対象になってしまう（`OUT_DIR` 配下の兄弟ディレクトリなので
-/// `fs::rename` は同一ファイルシステム内の atomic 置換のまま成立する）。
+/// 一時ファイルは `out_dir` の**兄弟ディレクトリ**（`OUT_DIR/wasm-opt-tmp/`）に置く。
+/// `OUT_DIR/wasm-assets/` の中に置くと `collect_files` が残置した一時ファイルまで埋め込んで
+/// 配信対象にする（兄弟なので `fs::rename` は同一ファイルシステム内の atomic 置換のまま成立する）。
 ///
-/// 出力が非空かつ `\0asm` マジックナンバーで始まることを確認してから
-/// `fs::rename` で置換する。`wasm-opt` が失敗した場合は一時ファイルを削除し
-/// `Err` を返す（`_bg.wasm` は無傷のまま残る、フェイルクローズ）。
+/// 出力が非空かつ `\0asm` マジックナンバーで始まることを確認してから `fs::rename` で置換する。
+/// `wasm-opt` が失敗した場合は一時ファイルを削除し `Err` を返す（`_bg.wasm` は無傷、フェイルクローズ）。
 fn run_wasm_opt(
     wasm_binary_path: &Path,
     wasm_assets_dir: &Path,

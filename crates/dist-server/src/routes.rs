@@ -1,38 +1,22 @@
 //! HTTP に依存しないルート解決層。
 //!
-//! `main.rs`（hyper 接続処理）から呼ばれる純粋関数 [`route_request`] を提供する。
-//! 本モジュールは `hyper` / `tokio` を一切知らず、`&str` のパスを受け取り
-//! [`RouteResponse`]（ステータス・Content-Type・ボディ）を返すだけの
-//! 同期関数として実装する。HTTP 層（ソケット・ヘッダ解析等）と分離することで
-//! `tests/routes.rs`・本ファイルのユニットテストがサーバー起動なしに
-//! ルーティング・エスケープ回帰を検証できる（TASK-9.1c の起動検証テストとは
-//! 別レイヤー）。
+//! `main.rs` から呼ばれる純粋関数 [`route_request`] を提供する。`hyper` / `tokio` を知らず、`&str` のパスを受け取り
+//! [`RouteResponse`]（ステータス・Content-Type・ボディ）を返す同期関数なので、`tests/routes.rs` とユニットテストが
+//! サーバー起動なしでルーティング・エスケープ回帰を検証できる。
 //!
-//! # ルーティング方針
+//! ルーティング方針:
 //!
-//! 1. `/static/` プレフィックスは [`assets::lookup`] へ委譲（開発 / 本番
-//!    モードに応じてファイルシステム読み込み・コンパイル時埋め込みテーブル
-//!    検索を切り替える。いずれもパストラバーサル不能、`assets.rs` 参照
-//!    — TASK-10.1a、イシュー #106）。開発モード（`DevFilesystem`）の 200
-//!    応答には [`RouteResponse::cache_control`] に `Some("no-store")` を
-//!    設定し、ブラウザキャッシュがディスクの即時反映（REQ-10）を体感上
-//!    無効化しないようにする（TASK-10.1b、イシュー #107）。
-//! 2. それ以外は [`fandhe_frontend_server::ssr::respond`]（TASK-6.1c の SSR コア）へ
-//!    委譲する。ページ解決・fandhe-frontend-app 呼び出しの実体は `fandhe-frontend-server` 側の
-//!    単一実装であり、本モジュールは HTTP レスポンス表現（[`RouteResponse`]）
-//!    への詰め替えのみを行う。`fandhe_frontend_server::ssr` 内部の `Router` は
-//!    ワイルドカード（`*path`）に対応しないため、1 の `/static/` 分岐で
-//!    文字列プレフィックス判定を手動補完している（`server/src/router.rs`
-//!    のスコープ外事項、PR に記録）。
-//! 3. いずれにも一致しなければ 404（本文は固定文言のみ。内部パス等を含めない
-//!    ＝機微情報露出の回避、`security.md`）。
+//! 1. `/static/` プレフィックスは [`assets::lookup`] へ委譲する（開発 / 本番モードで読み込み経路が変わる。いずれも
+//!    パストラバーサル不能、`assets.rs` 参照 — TASK-10.1a）。開発モード（`DevFilesystem`）の 200 応答は
+//!    [`RouteResponse::cache_control`] に `Some("no-store")` を設定し、ブラウザキャッシュが即時反映（REQ-10）を
+//!    妨げないようにする（TASK-10.1b）。
+//! 2. それ以外は [`fandhe_frontend_server::ssr::respond`]（TASK-6.1c の SSR コア）へ委譲し、[`RouteResponse`] へ詰め替える。
+//!    `ssr` 内部の `Router` はワイルドカード（`*path`）に対応しないため、`/static/` は手動のプレフィックス判定で補う。
+//! 3. いずれにも一致しなければ 404（本文は固定文言のみで内部パス等を含めない、`security.md`）。
 //!
-//! # 既定エスケープの引き継ぎ（REQ-1）
-//!
-//! ページ本文の生成は [`fandhe_frontend_server::ssr::respond`] を経由して
-//! [`fandhe_frontend_app::list_page`] / [`fandhe_frontend_app::detail_page`] / [`fandhe_frontend_app::page_shell`]
-//! （いずれも `fandhe_frontend_core::text` 経由で既定エスケープ済み）のみを呼ぶ。
-//! 本モジュールが独自に `format!` で HTML を組み立てることはない
+//! 既定エスケープの引き継ぎ（REQ-1）: ページ本文は `ssr::respond` 経由で [`fandhe_frontend_app::list_page`] /
+//! [`fandhe_frontend_app::detail_page`] / [`fandhe_frontend_app::page_shell`]（`fandhe_frontend_core::text` で既定
+//! エスケープ済み）だけを呼び、本モジュールが独自に `format!` で HTML を組み立てることはない
 //! （`coding-rust.md`「HTML 文字列の直接組み立て禁止」）。
 
 use crate::assets;
