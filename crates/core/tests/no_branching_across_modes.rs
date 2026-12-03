@@ -1,41 +1,23 @@
-//! 最小埋め込み・フルスタック構成間の「分岐なし」の回帰テスト（TASK-7.3、#58）。
+//! 最小埋め込み・フルスタック構成間の「分岐なし」の回帰テスト（TASK-7.3）。
 //!
-//! `docs/spec/05-tasks.md` TASK-7.3 / `docs/spec/04-requirements.md` REQ-7 は、
-//! 「最小埋め込み構成（既存 HTML ページの `<div>` へのマウント）とフルスタック
-//! 構成（SSR＋ルーティング）が、コンポーネントロジックに一切分岐を持たない
-//! 同一関数を呼び出すこと」を受け入れ基準とする。
+//! `docs/spec/04-requirements.md` REQ-7 の受け入れ基準: 最小埋め込み構成（既存 HTML ページの
+//! `<div>` へのマウント）とフルスタック構成（SSR＋ルーティング）が、コンポーネントロジックに
+//! 分岐を持たない同一関数を呼ぶこと。
 //!
-//! `core/Cargo.toml` は外部依存ゼロが不変条件（`.claude/rules/coding-rust.md`）
-//! であり、`fandhe_frontend_app` / `fandhe_frontend_server` / `fandhe_frontend_wasm_client` を dev-dependency として
-//! リンクし挙動を検証することはできない。そのため本ファイルは
-//! `core/tests/unsafe_boundary.rs`（TASK-2.2a）と同じ方式 — `std::fs` のみで
-//! workspace 内ソースを走査する**静的解析テスト**として実装する。
-//!
-//! # 責務境界（重複実装しない領域）
-//!
-//! 挙動面のモード同一性（SSR/SSG/CSR の出力完全一致）は
-//! `server/tests/ssr_ssg_parity.rs`（TASK-6.4）・`wasm-client` の doctest
-//! （[`render_list_page_html`] 等）で既に固定済み。本テストの責務は
-//! 「構成による分岐が構造的に存在しないこと」の固定に限定する。
-//!
-//! `dist-server` の `force-embed` feature は配布層（HTTP 配信方式）の
-//! 埋め込み方式切り替えであり、コンポーネントロジック（`fandhe-frontend-app`）自体の
-//! 分岐ではないため、本テストの検証対象には含めない（スコープ外、#58 計画）。
+//! `core/Cargo.toml` は外部依存ゼロが不変条件（`.claude/rules/coding-rust.md`）のため、
+//! 他クレートを dev-dependency にできない。`std::fs` のみで workspace 内ソースを走査する
+//! 静的解析テストとして実装する。挙動面のモード同一性は `server/tests/ssr_ssg_parity.rs`（TASK-6.4）と
+//! `wasm-client` の doctest が固定済みで、本テストは分岐が構造的に無いことだけを固定する。
+//! `dist-server` の `force-embed` は配布層の切り替えであり、検証対象に含めない。
 //!
 //! # 検証内容
 //!
-//! 1. `app/src/`（fandhe-frontend-app: コンポーネントロジックの実体）に `cfg(test)` 以外の
-//!    構成分岐属性（`#[cfg(...)]` / `cfg!(...)` / `#[cfg_attr(...)]`）が存在
-//!    しないこと、および `app/Cargo.toml` に `[features]` セクションが存在
-//!    しないこと。
-//! 2. フルスタック側（`server/src/ssr.rs`）・最小埋め込み側
-//!    （`wasm-client/src/lib.rs`）の双方が、共通契約関数
-//!    （[`SHARED_PAGE_FUNCTIONS`]）を `fandhe_frontend_app::` 経由で参照し、かつ
-//!    同名関数を自前定義（コンポーネントロジックの重複再実装）していないこと。
-//! 3. `templates/embed/embed.html`（最小埋め込みの入口）が、検証 2 で固定した
-//!    `wasm-client` の共通経路に接続される `mount_csr` を参照していること。
-//! 4. 両呼び出し層に `raw_html(` 呼び出しが出現しないこと（構成別の生 HTML
-//!    出し分けという「隠れ分岐」の予防、REQ-1 連動）。
+//! 1. `app/src/` に `cfg(test)` 以外の構成分岐属性（`#[cfg(...)]` / `cfg!(...)` /
+//!    `#[cfg_attr(...)]`）が無く、`app/Cargo.toml` に `[features]` セクションが無いこと。
+//! 2. `server/src/ssr.rs` と `wasm-client/src/lib.rs` が共通契約関数（[`SHARED_PAGE_FUNCTIONS`]）を
+//!    `fandhe_frontend_app::` 経由で参照し、同名関数を自前定義していないこと。
+//! 3. `templates/embed/embed.html` が `mount_csr` を参照していること。
+//! 4. 両呼び出し層に `raw_html(` 呼び出しが無いこと（構成別の生 HTML 出し分けの予防、REQ-1 連動）。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -128,12 +110,9 @@ fn read_stripped(path: &Path) -> String {
 
 /// HTML コメント（`<!-- ... -->`）を除去する簡易フィルタ。
 ///
-/// Cursor Bugbot 指摘（PR #242, Medium）: `embed_template_entry_point_uses_shared_mount_csr`
-/// が HTML 全体（コメントを含む）に対する部分文字列一致で判定していたため、
-/// 長い解説コメント内の "mount_csr" という語だけで偽陽性になり得た
-/// （実際の `<script type="module">` から import/呼び出しが失われても検知できない）。
-/// このフィルタでコメントを除去してから検証することで、実際のスクリプト本文に
-/// `mount_csr` が残っていることのみを固定する。
+/// 解説コメント内の "mount_csr" という語による偽陽性（実際の `<script type="module">` から
+/// import/呼び出しが失われても検知できない）を避けるため、コメントを除去してから
+/// 実際のスクリプト本文に `mount_csr` が残っていることだけを検証する。
 fn strip_html_comments(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
@@ -186,14 +165,9 @@ fn contains_identifier(haystack: &str, ident: &str) -> bool {
 /// `use fandhe_frontend_app::{ ... };` 形式の named import ブロック（複数行にまたがる場合を
 /// 含む）を走査し、`func` が識別子としてブロック内に出現するかを判定する。
 ///
-/// Cursor Bugbot 指摘（PR #242, Medium）:
-/// `both_call_sites_reference_shared_app_functions_without_redefining` の
-/// 旧実装は `line.contains("use fandhe_frontend_app::") && line.contains(func)` という
-/// 1 行完結の判定であったため、`server/src/ssr.rs` のような通常の複数行
-/// `use fandhe_frontend_app::{\n    list_page,\n    detail_page,\n};` 形式では
-/// `use fandhe_frontend_app::` と `func` が同一行に現れず偽陰性（誤って未参照と判定）に
-/// なり得た。`use fandhe_frontend_app::` の出現位置から対応する `;` までを 1 つの
-/// import ブロックとして切り出し、改行をまたいで検索する。
+/// `server/src/ssr.rs` のような複数行 import で `use fandhe_frontend_app::` と `func` が別の行に
+/// 現れても偽陰性にならないよう、`use fandhe_frontend_app::` の出現位置から対応する `;` までを
+/// 1 つの import ブロックとして切り出し、改行をまたいで検索する。
 fn contains_use_import(stripped: &str, func: &str) -> bool {
     let mut search_from = 0usize;
     while let Some(rel) = stripped[search_from..].find("use fandhe_frontend_app::") {
@@ -298,8 +272,7 @@ fn both_call_sites_reference_shared_app_functions_without_redefining() {
                 || stripped.contains(&format!("fandhe_frontend_app :: {func}"));
             // `use fandhe_frontend_app::{ ... , list_page, ... };` 形式の named import も
             // 呼び出し面として許容する（server/src/ssr.rs の実装形）。複数行に
-            // またがる import ブロックも検出するため [`contains_use_import`] を
-            // 使う（1 行完結判定による偽陰性の回避、Bugbot 指摘 #2 対応）。
+            // またがる import ブロックも検出するため [`contains_use_import`] を使う。
             let imported_via_use = contains_use_import(&stripped, func);
 
             // `fandhe_frontend_app::assemble_{func}` 直参照・`use fandhe_frontend_app::{ assemble_{func}, ... }`
@@ -351,8 +324,7 @@ fn embed_template_entry_point_uses_shared_mount_csr() {
     let html = fs::read_to_string(&embed_path)
         .unwrap_or_else(|e| panic!("{embed_path:?} の読み取りに失敗した: {e}"));
     // HTML コメント内の解説文に "mount_csr" という語が出現するため、コメントを
-    // 除去してから実際のスクリプト本文のみを検証する（Bugbot 指摘 #1 対応、
-    // 偽陽性の回避）。
+    // 除去してから実際のスクリプト本文のみを検証する（偽陽性の回避）。
     let html_without_comments = strip_html_comments(&html);
 
     assert!(
