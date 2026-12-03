@@ -1,27 +1,17 @@
-//! 配置コンテナ部品（`Frame`、イシュー #2609、Phase 1「レイアウト骨格」）。
+//! 配置コンテナ部品（`Frame`）。
 //!
-//! padding と境界線だけを持つ矩形のコンテナ。画面設計図上で領域をまとめる
-//! 用途に使う、非インタラクティブなローファイ・プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::frame` showcase
-//! （`/wireframes/frame/`）から呼ばれる。テキスト引数を持たず、子は
-//! 構築済み `Node`（既定エスケープ済み）で受けるため、REQ-1 の既定
-//! エスケープは core の `render()` 契約に委譲される。
+//! padding と境界線だけを持つ矩形のコンテナ。画面設計図上で領域をまとめる用途に使う、
+//! 非インタラクティブなローファイ・プレースホルダー。テキスト引数を持たず、子は構築済み `Node`
+//! （既定エスケープ済み）で受けるため、REQ-1 の既定エスケープは core の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! blocks.pm に同名部品はなく `wireframe-ui` 独自追加の 1 つ
-//! （`docs/design/wireframe-ui-architecture.md` §8）。イシュー本文の想定
-//! 引数は「子ノード群・padding の `Size` 段階・境界線の有無 bool」の 3 点
-//! だったが、公開 API は子を `&[Node]`（借用）ではなく `Vec<Node>`
-//! （所有渡し）で受ける。core のノード木 API（`div` 等）・pre-styled-ui
-//! 全部品・wireframe-ui `icon::glyph` がいずれも `Vec<Node>` 所有渡しで
-//! あり、`&[Node]` を選ぶと子ツリー全体の `clone()` が毎回発生し
-//! `.claude/rules/coding-rust.md`「不要な clone() を避け、借用を優先」に
-//! 反するため（差分の記録は `site/wireframes/frame.md` の「原案差分メモ」
-//! 節も参照）。
+//! blocks.pm に同名部品はなく独自追加の 1 つ（`docs/design/wireframe-ui-architecture.md` §8）。想定引数は
+//! 「子ノード群・padding の `Size` 段階・境界線の有無 bool」の 3 点だが、子は `&[Node]`（借用）ではなく
+//! `Vec<Node>`（所有渡し）で受ける。core のノード木 API（`div` 等）・pre-styled-ui 全部品・
+//! `icon::glyph` がいずれも所有渡しで、借用にすると子ツリー全体の `clone()` が毎回発生し
+//! `.claude/rules/coding-rust.md`「不要な clone() を避け、借用を優先」に反するため
+//! （`site/wireframes/frame.md` の「原案差分メモ」節も参照）。
 
 use fandhe_frontend_core::{el_owned, Node};
 
@@ -31,29 +21,18 @@ use crate::size::Size;
 /// 部品固有の修飾 class（`bordered=true` のときのみ付与）。
 const BORDERED_CLASS: &str = "fw-wire-frame-bordered";
 
-/// フレーム CSS（ルート・bordered 修飾の 2 セレクタ）。
-/// [`crate::css::PARTS`] へ登録される。
+/// フレーム CSS（ルート・bordered 修飾の 2 セレクタ）。[`crate::css::PARTS`] へ登録される。
 ///
-/// padding の 5 セレクタは本定数に含めない。[`frame_padding_css`] が
-/// `size::SCALE` から動的に生成し、[`crate::css::wireframe_css`] が
-/// `crate::size::css()` と同じ「PARTS を経由しない」経路で別途連結する
-/// （padding 値をこの `const` 内に直接列挙すると `size::SCALE` の値を
-/// 複製してしまうため。コードレビュー指摘、イシュー #2609/PR #2679）。
+/// padding の 5 セレクタは本定数に含めない。[`frame_padding_css`] が `size::SCALE` から動的に生成し、
+/// [`crate::css::wireframe_css`] が `crate::size::css()` と同じ「PARTS を経由しない」経路で連結する
+/// （値を `const` 内に列挙すると `size::SCALE` の値を複製してしまうため）。
 ///
-/// padding は `crate::size::css` が生成する共有 `fw-wire-size-*`
-/// （`--fw-wire-font-size`/`--fw-wire-control-size` を同時定義し子孫へ
-/// 継承される）を経由せず、Frame 専用の `fw-wire-frame-padding-<段階>`
-/// class（[`padding_class`]）で padding 値を宣言する。共有 class を
-/// ルートへ付けると、独自に size class を再宣言しない任意の子部品
-/// （呼び出し側が `Vec<Node>` に何を渡すかは Frame の関知しない契約。
-/// 例: 自身の `fw-wire-size-*` を持たない子）の文字・コントロールサイズ
-/// まで暗黙に変更してしまう（コードレビュー指摘、イシュー #2609。
-/// `crate::stack` が `fw-wire-stack-gap-*` で同種の問題を先に回避した
-/// 前例と同じ設計）。非 bordered でも `transparent` の境界線幅を確保し、
-/// `bordered` の切り替えで子の配置がずれない（決定的なレイアウト）。
-/// `font-size` は設定しない（レイアウトコンテナの責務は padding に
-/// 限定する）。`background` も設定しない（入れ子時に紙面が透けるように
-/// する）。
+/// padding は共有 `fw-wire-size-*`（`--fw-wire-font-size`/`--fw-wire-control-size` を同時定義し子孫へ
+/// 継承される）を経由せず、Frame 専用の `fw-wire-frame-padding-<段階>` class（[`padding_class`]）で宣言する。
+/// 共有 class をルートへ付けると、自身の `fw-wire-size-*` を持たない任意の子部品の文字・コントロール
+/// サイズまで暗黙に変更してしまう（`crate::stack` が `fw-wire-stack-gap-*` で同種の問題を回避した前例と同じ）。
+/// 非 bordered でも `transparent` の境界線幅を確保し、`bordered` の切り替えで子の配置がずれない。
+/// `font-size` は設定しない（コンテナの責務は padding に限定）。`background` も設定しない（入れ子時に紙面が透ける）。
 pub const FRAME_CSS: &str = "\
 .fw-wire-frame {
   display: block;
@@ -69,17 +48,13 @@ pub const FRAME_CSS: &str = "\
 
 /// Frame の padding 5 段 CSS
 /// （`.fw-wire-frame.fw-wire-frame-padding-<段階> { padding: calc(<control_size> / 2); }`）
-/// を [`crate::size::SCALE`]（`size::SCALE` の唯一の正、クレート内限定）
-/// の `control_size` 値から生成する。
+/// を [`crate::size::SCALE`]（クレート内限定の唯一の正）の `control_size` 値から生成する。
 ///
-/// 値そのもの（`control_size` の文字列リテラル、例 `"1.5rem"`）を文字列
-/// パース・数値変換なしにそのまま `calc(... / 2)` へ埋め込む。padding の
-/// 実効値（xs 0.75rem〜xl 1.5rem）は `control_size` の 1/2 のまま変わらず、
-/// `SCALE` が変われば `calc()` の被演算子も追随するため padding 値を
-/// 他所へ書き写す複製が生じない（コードレビュー指摘、イシュー
-/// #2609/PR #2679）。文字列パースによる `.expect()` を避けるため
-/// （ライブラリコードでの `expect()` を避ける規約、
-/// `.claude/rules/coding-rust.md`）浮動小数点変換は行わない。
+/// `control_size` の文字列リテラル（例 `"1.5rem"`）を文字列パース・数値変換なしにそのまま
+/// `calc(... / 2)` へ埋め込む。実効値（xs 0.75rem〜xl 1.5rem）は `control_size` の 1/2 のままで、
+/// `SCALE` が変われば被演算子も追随するため padding 値を他所へ書き写す複製が生じない。
+/// 文字列パースによる `.expect()`（ライブラリコードで避ける規約、`.claude/rules/coding-rust.md`）を
+/// 避けるため浮動小数点変換は行わない。
 ///
 /// [`crate::css::wireframe_css`] が [`FRAME_CSS`] とは別に、
 /// `crate::size::css()` と同型の「PARTS を経由しない」経路で呼び出す。

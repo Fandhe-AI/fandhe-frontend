@@ -1,53 +1,23 @@
-//! ファイルドロップ領域部品（`File drop`、イシュー #2633、Phase 4「Forms B」）。
+//! ファイルドロップ領域部品（`File drop`）。
 //!
-//! 点線枠 + 任意のアイコン + 説明文 + 任意のヒントで「ファイルをドラッグ
-//! ＆ドロップする領域」の配置イメージだけを示す、非インタラクティブな
-//! ローファイ・プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::file_drop` showcase
-//! （`/wireframes/file-drop/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでテキストを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! 点線枠 + 任意のアイコン + 説明文 + 任意のヒントで「ファイルをドラッグ＆ドロップする領域」の配置イメージだけを示す、
+//! 非インタラクティブなローファイ・プレースホルダー。テキストは `fandhe_frontend_core::text` のみで流し込む（REQ-1 は core 側）。
 //!
 //! # API 設計の由来
 //!
-//! `file-drop` は blocks.pm に対応する部品を持たない、wireframe-ui
-//! 独自追加の 14 部品のひとつである（`docs/design/wireframe-ui-architecture.md`
-//! §8）。このため blocks.pm の Figma プロパティを転写する対象がなく、
-//! 引数構成は同文書 §6 の汎用変換規約から独立設計した
-//! （`site/wireframes/file-drop.md` の「原案差分メモ」節も参照）。
+//! blocks.pm に対応部品を持たない独自追加部品（`docs/design/wireframe-ui-architecture.md` §8）で、引数構成は同文書 §6 から
+//! 独立設計した（`site/wireframes/file-drop.md` の「原案差分メモ」節）。
 //!
-//! # アイコンは `Option<Node>` スロット
+//! - アイコン: [`crate::icon`] にアップロード専用は無く、追加するとアイコン基盤・`tests/icon.rs` へ影響が広がるため、`link` と
+//!   同じ `Option<Node>` スロット規約（同文書 §11.4）を採る。`None` のときはアイコンのパート要素自体を出力しない。
+//! - 表示状態軸なし: 「ドラッグ中」は非対話層（同 §7）の責務外のため `Bold`/`Primary`/`Active`/`Disabled` を受け取らず、
+//!   `data-*` も付与しない（スロットの `Node` が持つ `data-icon` はアイコン基盤側の識別子で、そのまま透過する）。
 //!
-//! [`crate::icon`]（イシュー #2633 時点で 21 種）にはアップロード専用の
-//! アイコンがない。新しいアイコンを追加すると、アイコン基盤・
-//! `tests/icon.rs`・CLAUDE.md の件数表記など影響範囲が広がり本イシューの
-//! スコープを超えるため、
-//! `link`（イシュー #2618）と同じ `Option<Node>` アイコンスロット規約
-//! （`docs/design/wireframe-ui-architecture.md` §11.4）を採用する。呼び
-//! 出し側は [`crate::icon::image`] や [`crate::icon::plus`] 等、任意の
-//! 既存アイコンを渡せる。`None` のときはアイコンのパート要素自体を
-//! 出力しない。
+//! # `<input type="file">`・`<label>` 等は出力しない
 //!
-//! # 表示状態軸を持たない
-//!
-//! 「ドラッグ中」はインタラクションの状態であり、非対話層（同文書 §7）
-//! の責務外である。このため本部品は `Bold`/`Primary`/`Active`/`Disabled`
-//! のいずれも受け取らず、ルート・子要素のいずれにも `data-*` を付与
-//! しない（アイコンスロットに渡した `Node` が持つ `data-icon` はアイコン
-//! 基盤側の識別子であり、そのまま透過する）。
-//!
-//! # `<input type="file">`・`<label>` 等は出力しない（最重要）
-//!
-//! `docs/design/wireframe-ui-architecture.md` §7（非対話制約）に従い、
-//! `<input>`/`<label>`/`<button>`/`<form>`/`<a href>`・`draggable`/
-//! `ondrop`/`ondragover` 等のドラッグイベント・`accept`/`multiple` 等の
-//! ファイル入力属性・`role`/`aria-*`/`tabindex`/`style` は一切出力しない。
-//! 実際に操作可能なファイルアップロードが必要な利用者には Themes
-//! （`/themes/file-upload/`）/ Primitives（`/primitives/file-upload/`）を
-//! 案内する（`site/wireframes/file-drop.md` 参照）。
+//! 非対話制約（同 §7）に従い、`<input>`/`<label>`/`<button>`/`<form>`/`<a href>`・ドラッグイベント（`draggable`/`ondrop`/
+//! `ondragover` 等）・`accept`/`multiple` 等のファイル入力属性・`role`/`aria-*`/`tabindex`/`style` を出力しない。
+//! 操作可能なアップロードは Themes（`/themes/file-upload/`）/ Primitives（`/primitives/file-upload/`）を案内する。
 
 use fandhe_frontend_core::{div, el_owned, text, Node};
 

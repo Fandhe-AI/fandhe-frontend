@@ -1,36 +1,20 @@
-//! カウンター部品（`Counter`、イシュー #2655、Phase 7「Data display」の
-//! 2 番目の部品）。
+//! カウンター部品（`Counter`）。
 //!
-//! 件数を収めた小さな丸（ピル）バッジで、通知件数・在庫数等の
-//! プレースホルダー表示に使う非インタラクティブなローファイ部品。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::counter` showcase
-//! （`/wireframes/counter/`）から呼ばれる。件数は
-//! [`fandhe_frontend_core::text`] のみで流し込むため、既定エスケープ
-//! （REQ-1）は本モジュールが独自に保証する必要はなく core 側の `render()`
-//! 契約に委譲される。
+//! 件数を収めた小さな丸（ピル）バッジで、通知件数・在庫数等のプレースホルダー表示に使う
+//! 非インタラクティブなローファイ部品。件数は [`fandhe_frontend_core::text`] のみで流し込み、
+//! 既定エスケープ（REQ-1）は core 側の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! blocks.pm の Counter 部品の Figma プロパティ構成をそのまま転写した
-//! ものではなく、`docs/design/wireframe-ui-architecture.md` §4・§6 の
-//! 汎用変換規約から独自に設計した（ライセンス保留、同文書 §2）。件数は
-//! `u32` ではなく `&str` で受ける。呼び出し側が `"99+"` のような省略
-//! 表記を選べるようにするためで、数値の整形（桁丸め等）は
-//! `docs/policy/intentional-non-adoption.md` §3.25 が述べる「UI
-//! コンポーネント層の責務外」の判断軸をそのまま踏襲する。
+//! blocks.pm の Figma プロパティ構成は転写せず、`docs/design/wireframe-ui-architecture.md` §4・§6 の
+//! 汎用変換規約から独自に設計した（ライセンス保留、同文書 §2）。
 //!
-//! 配色は原案の黒塗り二値を強制せず、読みやすさ優先のグレースケール
-//! （[`crate::annotation::ANNOTATION_CSS`] と同じ判断軸、
-//! `docs/design/wireframe-ui-architecture.md` §3）を既定とし、黒塗り
-//! （反転配色）は [`crate::props::Primary`] の opt-in へ回した。
-//!
-//! `crate::nav_item` が持つ内部カウンターパート（`fw-wire-nav-item-counter`）
-//! とは独立した部品である。`nav_item` は「行レイアウトと一体であるため
-//! 内部パートとした」というモジュール doc 上の根拠を持ち、本部品への
-//! リファクタは行わない（スコープ外事項として PR 本文に記録する）。
+//! - 件数は `u32` ではなく `&str` で受ける。呼び出し側が `"99+"` のような省略表記を選べるようにするため。
+//!   数値の整形（桁丸め等）は UI コンポーネント層の責務外（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - 配色は黒塗り二値を強制せず、読みやすさ優先のグレースケール（[`crate::annotation::ANNOTATION_CSS`] と
+//!   同じ判断軸、同文書 §3）を既定とし、黒塗り（反転配色）は [`crate::props::Primary`] の opt-in とする。
+//! - `crate::nav_item` の内部カウンターパート（`fw-wire-nav-item-counter`）とは独立した部品。`nav_item` は
+//!   行レイアウトと一体のため内部パートとしており、本部品へのリファクタは行わない（スコープ外）。
 
 use fandhe_frontend_core::{el_owned, text, Node};
 

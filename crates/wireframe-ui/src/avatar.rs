@@ -1,35 +1,21 @@
-//! アバタープレースホルダー部品（`Avatar`、イシュー #2651、Phase 7
-//! 「Data display」の最初の部品）。
+//! アバタープレースホルダー部品（`Avatar`）。
 //!
-//! 正方形または円形の枠の中に人物の線画（既定）または差し替え可能な
-//! スロットを置く、非インタラクティブなローファイ・プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::avatar` showcase
-//! （`/wireframes/avatar/`）から呼ばれる。子は構築済み `Node`（既定
-//! エスケープ済み）で受けるため、REQ-1 の既定エスケープは core の
-//! `render()` 契約に委譲される。
+//! 正方形または円形の枠の中に人物の線画（既定）または差し替え可能なスロットを置く、
+//! 非インタラクティブなローファイ・プレースホルダー。子は構築済み `Node`（既定エスケープ済み）で
+//! 受けるため、REQ-1 の既定エスケープは core の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! Figma 相当のプロパティ（サイズ・円形フラグ・人物の差し替え）は
-//! `docs/design/wireframe-ui-architecture.md` §4・§6 の変換規約に従って
-//! 変換した。サイズは原案が XXL まで想定していたが、本クレート共通の
-//! [`Size`] 5 段（`Xs`〜`Xl`）へ畳み込む（他部品と同じ判断）。円形フラグは
-//! `crate::frame` の `bordered: bool` と同型の「部品固有の修飾 class」
-//! （§10.1）として表現し、`crate::props` に新しい型は追加しない。
+//! プロパティは `docs/design/wireframe-ui-architecture.md` §4・§6 の変換規約に従う。サイズは原案の
+//! XXL までを本クレート共通の [`Size`] 5 段（`Xs`〜`Xl`）へ畳み込む。円形フラグは `crate::frame` の
+//! `bordered: bool` と同型の部品固有の修飾 class（§10.1）とし、`crate::props` に型は足さない。
 //!
 //! # `None` のときの既定コンテンツフォールバック（§11.4 からの意図的な逸脱）
 //!
-//! `crate::icon`（§11.4）の `Option<Node>` アイコンスロット規約は
-//! 「`None` ならスロット要素を出力しない」を原則とするが、本部品は
-//! `content` が `None` のとき既定の人物線画 [`crate::icon::user`] を
-//! 差し込む。中身のないアバター枠はワイヤーフレームとして意味を持たない
-//! ため（何もない矩形と区別が付かず、画面設計図上でアバターの配置意図が
-//! 伝わらない）。`Some(node)` を渡した場合はそのノードをそのまま子要素に
-//! する（例: [`crate::icon::image`] や `text("AB")` のイニシャル表示）。
-//! この差分は `site/wireframes/avatar.md` の「原案差分メモ」節にも記録する。
+//! `Option<Node>` スロットは通常「`None` ならスロット要素を出力しない」（§11.4）が、本部品は
+//! `content` が `None` のとき人物線画 [`crate::icon::user`] を差し込む。中身のない枠ではアバターの
+//! 配置意図が伝わらないため。`Some(node)` はそのまま子要素にする（例: [`crate::icon::image`]、
+//! `text("AB")`）。差分は `site/wireframes/avatar.md` の「原案差分メモ」節にも記録する。
 
 use fandhe_frontend_core::{el_owned, Node};
 
@@ -76,23 +62,16 @@ pub const AVATAR_CSS: &str = "\
 
 /// アバターを組み立てる。
 ///
-/// - `content`: 省略可能なコンテンツスロット。`None` のときは既定の人物
-///   線画 [`crate::icon::user`] を差し込む（§11.4 からの意図的な逸脱、
-///   モジュール doc参照）。`Some(node)` を渡した場合はそのノードを
-///   そのまま子要素にする（例: [`crate::icon::image`]・イニシャル用の
-///   `text("AB")`）。
-/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として
-///   付与し、寸法は [`crate::size::css`] が定義する
-///   `--fw-wire-control-size` を `var()` で参照する。
-/// - `circle`: `true` のとき部品固有の修飾 class
-///   [`CIRCLE_CLASS`]（`fw-wire-avatar-circle`）を付与し円形にする。
+/// - `content`: 省略可能なコンテンツスロット。`None` のときは既定の人物線画 [`crate::icon::user`] を
+///   差し込む（§11.4 からの意図的な逸脱、モジュール doc 参照）。`Some(node)` はそのまま子要素にする
+///   （例: [`crate::icon::image`]・イニシャル用の `text("AB")`）。
+/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、寸法は
+///   [`crate::size::css`] が定義する `--fw-wire-control-size` を `var()` で参照する。
+/// - `circle`: `true` のとき修飾 class [`CIRCLE_CLASS`]（`fw-wire-avatar-circle`）を付与し円形にする。
 ///
-/// ルート要素は `div`。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/
-/// `on*`/`<img>`/`<a>`/`<button>`/表示状態の `data-*` は一切出力しない
-/// （`docs/design/wireframe-ui-architecture.md` §5/§7）。`content` に
-/// [`crate::icon`] の関数を渡した場合、その戻り値が持つ `data-icon`
-/// 属性（例: `data-icon="user"`）はアイコン基盤側の識別子であり、部品側
-/// の出力ではない。
+/// ルート要素は `div`。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/`on*`/`<img>`/`<a>`/`<button>`/
+/// 表示状態の `data-*` は出力しない（`docs/design/wireframe-ui-architecture.md` §5/§7）。`content` に
+/// [`crate::icon`] の関数を渡したときの `data-icon` はアイコン基盤側の識別子であり、部品側の出力ではない。
 ///
 /// # Examples
 ///

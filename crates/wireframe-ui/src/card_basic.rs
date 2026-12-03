@@ -1,38 +1,22 @@
-//! カード型データ表示のプレースホルダー部品（`Card basic`、イシュー
-//! #2658、Phase 7「Data display」の部品）。
+//! カード型データ表示のプレースホルダー部品（`Card basic`）。
 //!
-//! 先頭の視覚要素（アバター等）スロット・主テキストと補足テキストの
-//! 2 段・末尾の補助アイコンスロットを 1 枚の枠線カードにまとめる、
-//! 非インタラクティブなローファイ・プレースホルダー。
-//!
-//! # 呼び出し文脈
-//!
-//! `fandhe-frontend-docs-site` の `wireframes::card_basic` showcase
-//! （`/wireframes/card-basic/`）から呼ばれる。`primary`/`secondary` は
-//! `fandhe_frontend_core::text` のみで流し込むため、既定エスケープ
-//! （REQ-1）は本モジュールが独自に保証する必要はなく core の `render()`
-//! 契約に委譲される。`leading`/`trailing` は [`crate::icon`] や
-//! [`crate::avatar`] が返す構築済み `Node` をそのまま受け取る
-//! （`docs/design/wireframe-ui-architecture.md` §11.4 の `Node` スロット
-//! 規約）。
+//! 先頭の視覚要素（アバター等）スロット・主テキストと補足テキストの 2 段・末尾の補助アイコンスロットを
+//! 1 枚の枠線カードにまとめる、非インタラクティブなローファイ・プレースホルダー。`primary`/`secondary` は
+//! `fandhe_frontend_core::text` のみで流し込み、既定エスケープ（REQ-1）は core の `render()` 契約に委譲する。
 //!
 //! # API 設計の由来（原案からの差分）
 //!
-//! blocks.pm の Figma プロパティ構成（右アイコンの bool・asset の
-//! swap・子要素のネスト props）をそのまま Rust 引数へ変換したものでは
-//! ない。`docs/design/wireframe-ui-architecture.md` §2・§7（blocks.pm の
-//! 外観・anatomy・プロパティ構成を閲覧・転記して構造的に一致させない、
-//! PR #2670 の codex P1 指摘を受けた追記）に従い、API は §6・§11.4 の
-//! 汎用規約から独自に設計した。先頭・末尾のスロットは §11.4 の
-//! `Option<Node>` アイコンスロット規約へ統一し、`avatar` はこの部品の
-//! 中から呼ばない（部品同士の合成は呼び出し側の選択とする、`toast`/
-//! `alert` の `Option<Node>` スロットと同じ判断）。この差分は
-//! `site/wireframes/card-basic.md` の「原案差分メモ」節にも記録する。
+//! blocks.pm の Figma プロパティ構成（右アイコンの bool・asset の swap・子要素のネスト props）は
+//! 変換せず、`docs/design/wireframe-ui-architecture.md` §2・§7（blocks.pm の構成を転記して構造的に
+//! 一致させない）に従い §6・§11.4 の汎用規約から独自に設計した。
 //!
-//! `secondary` は [`crate::nav_item`] の `counter` と同じく
-//! `Option<&str>` とし、`None` のときは要素自体を出力しない。表示状態
-//! （`Active`/`Disabled`）は持たない（`progress`/`spinner` と同じく表示
-//! 専用の data display 部品であるため）。
+//! - `leading`/`trailing`: [`crate::icon`] や [`crate::avatar`] が返す構築済み `Node` を §11.4 の
+//!   `Option<Node>` スロット規約で受ける。`avatar` は部品内から呼ばない（合成は呼び出し側の選択。
+//!   `toast`/`alert` と同じ判断）。
+//! - `secondary`: [`crate::nav_item`] の `counter` と同じ `Option<&str>` で、`None` のときは要素を出力しない。
+//! - 表示状態（`Active`/`Disabled`）は持たない（`progress`/`spinner` と同じ表示専用の data display 部品）。
+//!
+//! 差分は `site/wireframes/card-basic.md` の「原案差分メモ」節にも記録する。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
 
@@ -97,25 +81,17 @@ pub const CARD_BASIC_CSS: &str = "\
 
 /// カード（Card basic）を組み立てる。
 ///
-/// - `primary`: 必須の主テキスト。[`fandhe_frontend_core::text`] のみで
-///   流し込む（REQ-1）。
-/// - `secondary`: 省略可能な補足テキスト。`None` のときは要素自体を
-///   出力しない（[`crate::nav_item`] の `counter` と同じ扱い）。
-/// - `leading`: 省略可能な先頭スロット（`docs/design/wireframe-ui-architecture.md`
-///   §11.4）。例: `Some(avatar(None, size, true))`。`None` のときは
-///   スロット要素自体を出力しない。
-/// - `trailing`: 省略可能な末尾スロット。`leading` と同じ規約。例:
-///   `Some(icon::ellipsis(size))`。
-/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として
-///   付与する。
+/// - `primary`: 必須の主テキスト。[`fandhe_frontend_core::text`] のみで流し込む（REQ-1）。
+/// - `secondary`: 省略可能な補足テキスト。`None` のときは要素を出力しない。
+/// - `leading`: 省略可能な先頭スロット（同文書 §11.4。例: `Some(avatar(None, size, true))`）。
+///   `None` のときはスロット要素を出力しない。
+/// - `trailing`: 省略可能な末尾スロット。`leading` と同じ規約（例: `Some(icon::ellipsis(size))`）。
+/// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与する。
 ///
-/// 出力構造はルート `div` の子として `[leading]` → `div.fw-wire-card-basic-body`
-/// （`span.fw-wire-card-basic-primary` + `[span.fw-wire-card-basic-secondary]`）
-/// → `[trailing]` の順。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/
-/// `on*`/表示状態の `data-*` は一切出力せず、`<a>`/`<button>`/`<img>` も
-/// 出力しない（`docs/design/wireframe-ui-architecture.md` §5/§7）。
-/// スロットは構築済みの `Node` をそのまま子として差し込むのみで、
-/// `format!` によるマークアップ組み立て・`raw_html` は使わない。
+/// 出力はルート `div` の子として `[leading]` → `div.fw-wire-card-basic-body`（`span.fw-wire-card-basic-primary`
+/// と `[span.fw-wire-card-basic-secondary]`）→ `[trailing]` の順。`role`/`aria-*`/`tabindex`/`style`/`href`/`src`/
+/// `on*`/表示状態の `data-*` と `<a>`/`<button>`/`<img>` は出力しない（`docs/design/wireframe-ui-architecture.md`
+/// §5/§7）。スロットは構築済みの `Node` をそのまま差し込み、`format!` や `raw_html` は使わない。
 ///
 /// # Examples
 ///
