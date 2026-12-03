@@ -1,63 +1,23 @@
-//! `card-meta-cta` block（イシュー #2901。親 #2892「Blocks アプリケーション
-//! A」配下、対応表 ID R0024 を主参照とする合成例。R0025（商品版: 数量入力
-//! ＋評価）・R0028（料金プラン版: 機能一覧）を集約元とする、取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない契約〔`careers_card_grid`
-//! モジュール doc冒頭と同型〕）。
+//! `card-meta-cta` block（対応表 ID R0024 を主参照とする合成例。R0025（商品版）・R0028（料金プラン版）の集約元。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない契約）。
 //!
-//! # 使用部品
-//!
-//! `card` / `badge` / `heading` / `text` / `list` / `icon` / `button` /
-//! `rating-group` / `number-input` / `separator` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 骨格の共有（求人・料金プラン・商品の 3 例並記）
-//!
-//! 題名・分類・説明・要点リスト・下端 CTA という同じ骨格を持つ 3 つの
-//! カード（求人・料金プラン・商品）を [`meta_cta_card`] 1 つで共有し、
-//! それぞれの差分（要点の中身・価格行・商品版のみ持つ数量入力/評価）は
-//! 呼び出し側（[`job_card`]/[`plan_card`]/[`product_card`]）で組み立てて
-//! `extras` として渡す（`pricing_seats_split`/`hero_social_proof` の要点
-//! ロジックを流用しつつ 1 つの共有関数へ集約する設計）。
+//! - 使用部品: `card` / `badge` / `heading` / `text` / `list` / `icon` / `button` / `rating-group` /
+//!   `number-input` / `separator` の 10 部品（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 骨格: 求人・料金プラン・商品の 3 カードを [`meta_cta_card`] で共有し、差分は呼び出し側が `extras` で渡す。
+//! - 装飾アイコン: 自作幾何アイコン。`list::indicator` が `aria-hidden="true"` を固定し、意味は隣接する可視テキストが担う。
+//! - CSS フック: `card::root`/`button::button` は `class` を除去する（`drop_class_attr`）ため `data-*` 属性で渡す（[`LAYOUT_CSS`]）。
+//!   `card::header`/`body`/`footer` と素の `div` は `class` がそのまま効くので、レイアウト用ラッパはクラスセレクタを使う。
+//! - `<form>` を持たない（`crate::blocks` モジュール doc「`<form>` を使わない」節）。文言は架空で実企業・PII を含まない。
 //!
 //! # readonly 静的表示（無 JS）
 //!
-//! docs サイトは JS ハイドレーションを一切行わないため、商品カードの
-//! 数量入力・評価はいずれも `readonly` の固定値表示に留める
-//! （`pricing_seats_split`/`hero_social_proof` と同じ判断、
-//! `docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
-//!
-//! # 装飾アイコンと a11y
-//!
-//! 要点リストの行頭アイコン（位置ピン・時計・カレンダー・チェック・仕様
-//! タグ）は `careers_card_grid::geo_icon` と同型の自作幾何アイコンで、
-//! `list::indicator` が常に `aria-hidden="true"` を固定するため
-//! （`crate::list::indicator` 契約）追加の `aria-hidden` 指定は不要。
-//! 意味は隣接する可視テキスト（要点の本文）が担う。
+//! JS ハイドレーションを行わないため、商品カードの数量入力・評価は `readonly` の固定値表示に留める
+//! （`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
 //!
 //! # `id` を block 固有定数にする理由
 //!
-//! 商品カードの評価ラベル（`rating_group::label` の `id`）と数量入力の
-//! `id`（`number_input::label`/`input` が共有）は、`crates/docs-site/tests/
-//! blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` が「id の非重複」「`aria-labelledby` 参照先の存在」を
-//! 全 block 横断で検証するため、block 固有の接頭辞付き定数
-//! （[`RATING_LABEL_ID`]/[`QUANTITY_INPUT_ID`]）にする。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`button::button` は `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、カード識別・CTA
-//! 全幅化の CSS フックは `data-*` 属性で渡す（[`LAYOUT_CSS`] 参照）。
-//! `card::header`/`card::body`/`card::footer` と素の `div` には `class` が
-//! そのまま効くため、レイアウト用のラッパはクラスセレクタを使う。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo
-//! はフォーム・送信処理・状態機械を持たない静的な合成例である。文言・
-//! 部署名・商品名・価格はすべて架空のもの（実企業・PII・クレデンシャルを
-//! 含まない）。
+//! 評価ラベルと数量入力の `id` は、`blocks_contract.rs` が全 block 横断で非重複・`aria-labelledby` 参照先の存在を
+//! 検証するため、block 固有の接頭辞付き定数（[`RATING_LABEL_ID`]/[`QUANTITY_INPUT_ID`]）にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -445,8 +405,7 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
 /// ルート grid class（`-layout`）は [`Block::demo_class`]
-/// （`blocks-card-meta-cta`）と意図的に別名にする（`careers_card_grid`
-/// と同じ Bugbot 教訓の回避）。
+/// （`blocks-card-meta-cta`）と意図的に別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-card-meta-cta {\n  padding: 3rem 1.5rem;\n}\n\
 .blocks-card-meta-cta-layout {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-4);\n  align-items: stretch;\n}\n\

@@ -1,51 +1,20 @@
-//! `chart-bar-list` block（イシュー #2903。Application/Chart カテゴリ）。
-//! 主参照 R0052（項目名 + 値の横棒ランキング 2 枚並び、
-//! 値は右端揃え）を集約する。参照元は R0052 の 1 件のみで、集約元との
-//! 差分を並べる対象はない（`card-form-footer` の「2 例を並べる理由」に
-//! 相当する記述は本 block には存在しない）。
+//! `chart-bar-list` block（Application/Chart カテゴリ）。主参照 R0052（項目名 + 値の横棒ランキング
+//! 2 枚並び、値は右端揃え）を集約する。参照元は R0052 の 1 件のみで、並べる差分はない。
 //!
-//! # 使用部品
-//!
-//! `card` / `heading` / `charts`（共通 API・`ChartData`/`SortDirection`）/
-//! `bar-list` の 4 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は追加しない。
+//! - 使用部品: `card` / `heading` / `charts`（共通 API・`ChartData`/`SortDirection`）/ `bar-list` の
+//!   4 部品（[`BLOCK`] の `parts` と一致）。新しい UI 部品は追加しない。
+//! - `card::title` ではなく `heading`: `card::header` の中身は `heading(HeadingLevel::H3, ...)` を直接置く。
+//!   見出し階層はページ `h1` → Demo `h2` → 本 block のカード見出し `h3`。
+//! - 狭幅での 1 列化: `.blocks-chart-bar-list-layout` は `repeat(auto-fit, minmax(min(100%, 20rem), 1fr))`
+//!   のみで切り替える（media query 不要）。値の右寄せは `bar_list` の 2 列グリッド契約で満たされる。
+//! - `<form>` を使わない（`crate::blocks` モジュール doc の不変条件）。送信処理・送信先を持たない静的表示。
+//! - 文言・配色・アイコンは独自に書く。デモデータ（流入元・よく読まれたページ）は架空で、実企業名・PII を含まない。
 //!
 //! # ランキング順は呼び出し側の責務
 //!
-//! [`fandhe_frontend_pre_styled_ui::charts::bar_list::root`] は並び順を
-//! 変更しない契約を持つ（同モジュール rustdoc「本イシューのスコープ外」
-//! 節）。降順ランキングにするため、本 block は [`ChartData::sort_by_series`]
-//! （[`SortDirection::Descending`]）を呼び出し側で明示的に適用してから
-//! `bar_list::root` へ渡す。デモデータはあえて未ソートの順で与え、ソート
-//! 適用後の並び替えが実際に効いていることをテストで固定する。
-//!
-//! # `card::title` ではなく `heading` を使う理由
-//!
-//! 使用部品として `heading` を実際に合成するため、`card::header` の中身は
-//! `card::title`（内部で見出しタグを持たない）ではなく
-//! `heading(HeadingLevel::H3, ...)` を直接置く。見出しの階層はページ本体
-//! の `h1` → Demo の `h2`（`component_page`/`blocks` 共通レイアウト）→
-//! 本 block のカード見出し `h3` の順になる。
-//!
-//! # 狭幅での 1 列化
-//!
-//! [`LAYOUT_CSS`] の `.blocks-chart-bar-list-layout` は
-//! `grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr))`
-//! のみで広幅 2 列・狭幅（コンテナ幅 20rem 未満相当）1 列を切り替える
-//! （`card-form-footer` と同じ media query 不要の方式）。値の右寄せは
-//! `bar_list` の 2 列グリッド（`minmax(0, 1fr) auto`）契約で満たされるため
-//! 追加の CSS は書かない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0052。文言・配色・アイコンは独自に書く（他 block と
-//! 同じライセンス上の転記制限）。デモデータ（流入元・よく読まれたページ）
-//! は架空のものであり、実在の企業名・PII は含まない。
+//! [`fandhe_frontend_pre_styled_ui::charts::bar_list::root`] は並び順を変更しない契約のため、降順にするには
+//! [`ChartData::sort_by_series`]（[`SortDirection::Descending`]）を呼び出し側で適用して渡す。
+//! デモデータは未ソートの順で与え、ソートが効いていることをテストで固定する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

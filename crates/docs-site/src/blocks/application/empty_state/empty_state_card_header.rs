@@ -1,71 +1,23 @@
-//! `empty-state-card-header` block（イシュー #2969。親トラッキング
-//! #2730/#2731「Blocks 目的別パーツ拡充ツリー」配下）。カードのヘッダーに
-//! 題名 + 作成ボタン、本文にカード内空状態（アイコン・見出し・説明・
-//! 作成ボタン）を中央寄せで配置した合成例。
+//! `empty-state-card-header` block。カードのヘッダーに題名 + 作成ボタン、本文にカード内空状態（アイコン・見出し・説明・
+//! 作成ボタン）を中央寄せで配置した合成例。主参照 R0375（カード単体）・集約元 R0234（作成ダイアログ付き）は対応表 ID のみ
+//! 記載し、取得手段・ファイル名・内部識別子は記載しない（購入者限定素材のライセンス上の転記制限、
+//! `docs/design/motion-reference-adoption-policy.md` §9）。
+//! 参照から取り込むのは構造のみで、文言・配色・装飾・アイコンは独自に書く。
 //!
-//! # 使用部品
-//!
-//! `card`（構造）/ `empty-state`（本文の空状態）/ `button`（作成・
-//! キャンセル）/ `dialog`（作成ダイアログ）/ `field`（`group`/`root`/
-//! `label`）/ `input`（プロジェクト名）/ `native-select`（公開範囲）の
-//! 7 部品を合成する（`crate::blocks::Block::parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! - 使用部品: `card` / `empty-state` / `button` / `dialog` / `field`（`group`/`root`/`label`）/ `input` / `native-select` の
+//!   7 部品（`crate::blocks::Block::parts` と一致。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
+//! - `trigger`/`close_trigger` を置かない: 無 JS 下では開閉できず意味を持たないため、`contact-dialog-form`/`game_ui_modal` と
+//!   同じ判断で置かない。開閉・フォーカストラップ・Escape は扱わず、各ボタンも `type="button"` のまま。
+//! - `aria-modal` は false: 閉じる機構がなく、ダイアログ外側（カード・説明・コード）に意味のある内容がある。
+//!   支援技術が外側を無視しないよう、表示の実態と一致させる。
+//! - `<form>` を使わない・送信処理を持たない（`crate::blocks` モジュール doc の不変条件。
+//!   `docs/policy/intentional-non-adoption.md` §3.25）。送信先・検証・状態機械は持たない。
+//! - `body` の `max-height` 上書き: [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh; overflow-y: auto` は
+//!   入力欄 2 件の本 Demo では不要なスクロールバーを生むため、[`LAYOUT_CSS`] で `max-height: none; overflow: visible;` にする。
 //!
 //! # 2 インスタンスの静的併記（参照 ID の差分表現）
 //!
-//! 対応表 ID R0375（代表構成: カード単体）と R0234（集約元: 作成ダイアログ
-//! 付き）の差分を、docs サイトが無 JS ハイドレーションを行わない設計の
-//! もとで開閉トグルではなく **2 インスタンスの静的併記**で表現する
-//! （`contact-dialog-form`/`game_ui_modal` と同じ「既に開いた静的な初期
-//! 状態のみを描く」方針の応用）。1 つ目がカード単体（R0375）、2 つ目が
-//! 作成ダイアログの開いた状態（R0234）である。
-//!
-//! # `trigger`/`close_trigger` を置かない理由
-//!
-//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`]/
-//! [`fandhe_frontend_pre_styled_ui::dialog::close_trigger`] は無 JS 下では
-//! 開閉を切り替えられず表示上の意味を持たないため、
-//! `contact-dialog-form`/`game_ui_modal` と同じ判断で意図的に置かない。
-//! 開閉・フォーカストラップ・Escape 等の挙動は一切扱わない。カード側の
-//! 「新規作成」ボタン・空状態内の「最初のプロジェクトを作成」ボタンも、
-//! 押しても何も起きない静的表示であることを示すため `type="button"` の
-//! まま用いる。
-//!
-//! # `aria-modal` を false にする理由
-//!
-//! 静的なデモは閉じる機構を持たず、ダイアログの外側（カードインスタンス・
-//! 説明・コード）に意味のあるコンテンツがある。支援技術が外側を無視
-//! しないよう、表示の実態と一致させて `aria-modal` は false にする
-//! （`contact-dialog-form`/`game_ui_modal` と同じ判断）。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、ボタンはすべて `button::button` の既定 `type="button"` の
-//! まま用いる。送信先・検証・状態機械は持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層は
-//! アプリケーションロジックを内包しない）。
-//!
-//! # 参照について
-//!
-//! 主参照 R0375・集約元 R0234 はいずれも私有カタログ上の対応表 ID のみを
-//! 記載し、取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （購入者限定素材のライセンス上の転記制限、
-//! `docs/design/motion-reference-adoption-policy.md` §9 と同じ方針）。
-//! `_/blocks-intake/` はメイン worktree にも存在しないため参照ファイルは
-//! 読んでおらず、レイアウトは Issue 本文の仕様記述から構成した
-//! （`page-heading-avatar` #2931 と同じ扱い）。参照から取り込むのは構造
-//! （領域の配置と部品構成）のみで、文言・配色・装飾・アイコンは独自に
-//! 書く。
-//!
-//! # `body` の `max-height` 上書き
-//!
-//! [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 CSS は
-//! `max-height: 50vh; overflow-y: auto` だが、本 Demo は入力欄 2 件のみで
-//! 縦スクロールが必要な高さにならない。既定のままだとデモ枠内で不要な
-//! スクロールバーが生じるため、[`LAYOUT_CSS`] で `max-height: none;
-//! overflow: visible;` へ上書きする（`contact-dialog-form` と同じ判断）。
+//! 無 JS のため開閉トグルではなく静的併記で表す。1 つ目がカード単体（R0375）、2 つ目が作成ダイアログの開いた状態（R0234）。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
@@ -378,33 +330,14 @@ pub const BLOCK: Block = Block {
 /// `empty_state_card_header` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節、`contact_dialog_form`/`login_01` と同型）。
 ///
-/// # 2 インスタンスの縦積みとカードの全幅表示
-///
-/// `.blocks-empty-state-card-header-layout` は 2 インスタンス（カード・
-/// ダイアログ）を縦積みにする。カードは「一覧が入る領域と同じ幅」という
-/// 仕様（デモ枠全幅）を満たすため `width: 100%` を明示する。
-///
-/// # ダイアログのデモ枠内での掲示
-///
-/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` の
-/// ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-/// 収める必要がある。本 block スコープ（`.blocks-empty-state-card-header`
-/// 配下）に限定した属性セレクタで `position: relative`・`inset: auto` へ
-/// 差し替える（`contact_dialog_form` と同型）。`dialog::title` の `h2` は
-/// `.docs-content` のタイポグラフィ（`border-top`/`padding-top`/
-/// `letter-spacing`）を継承してしまうため、同型のリセットを適用する。
-///
-/// # `body` の `max-height` 上書き（モジュール doc 参照）
-///
-/// [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh;
-/// overflow-y: auto` を打ち消し、入力欄 2 件のみの本 Demo でスクロール
-/// バーが生じる事態を防ぐ。
-///
-/// # 狭幅対応
-///
-/// `@media (max-width: 47.99rem)`（リポジトリの慣例的なブレークポイント）
-/// でダイアログ positioner の padding を縮め、footer のボタンを縦積み・
-/// 全幅にする。
+/// - 縦積み・全幅: `.blocks-empty-state-card-header-layout` は 2 インスタンス（カード・ダイアログ）を縦積みにし、
+///   カードは「一覧が入る領域と同じ幅」（デモ枠全幅）のため `width: 100%` を明示する。
+/// - ダイアログのデモ枠内での掲示: `dialog::positioner`/`backdrop` の `position: fixed; inset: 0` を、
+///   `.blocks-empty-state-card-header` 配下の属性セレクタで `position: relative`・`inset: auto` へ差し替える
+///   （`contact_dialog_form` と同型）。`dialog::title` の `h2` は `.docs-content` のタイポグラフィ
+///   （`border-top`/`padding-top`/`letter-spacing`）を継承するため、同型のリセットを適用する。
+/// - `body` の `max-height` 上書き: モジュール doc 参照。
+/// - 狭幅: `@media (max-width: 47.99rem)` でダイアログ positioner の padding を縮め、footer のボタンを縦積み・全幅にする。
 const LAYOUT_CSS: &str = "\
 .blocks-empty-state-card-header-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-empty-state-card-header-card] {\n  width: 100%;\n}\n\

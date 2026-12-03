@@ -1,80 +1,21 @@
-//! `description-list-horizontal` block（イシュー #2906。Application/
-//! Description List カテゴリ）。主参照 R0888（左にラベル・
-//! 右に値が並ぶ横並び説明リスト。見出し行の操作ボタンは R0453 相当）を
-//! 中心に、R0454（各値に編集ボタン）・R0889（カード枠）・R0890（縞模様）・
-//! R0891（値に添付一覧+操作リンク）の 6 件を集約する。
+//! `description-list-horizontal` block（Application/Description List）。主参照 R0888（左にラベル・右に値が並ぶ
+//! 横並び説明リスト。見出し行の操作ボタンは R0453 相当）を中心に、R0454・R0889・R0890・R0891 を含む 6 件を集約する。
 //!
-//! # 使用部品
-//!
-//! `data-list` / `heading` / `text` / `button` / `card` / `attachment` /
-//! `link` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 4 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成）**: R0888（見出し行の一括編集ボタンは R0453 相当）+
-//!   値の 1 項目として添付ファイル一覧（R0891 相当）を 1 セクションへ合成
-//! - **B（値ごとの編集ボタン）**: R0454。各行の `item_value` 内へ値と
-//!   `button::button`（Ghost/Sm）を並べる
-//! - **C（カード枠）**: R0889。`card::root`（Outline）で全体を囲む
-//! - **D（縞模様）**: R0890。`data_list::root` へ
-//!   `data-blocks-description-list-horizontal-striped` を付与し、偶数行に
-//!   背景色を敷く（区切り線は付けない）
-//!
-//! # 区切り線・縞模様は block 側 CSS が描く理由
-//!
-//! [`fandhe_frontend_pre_styled_ui::data_list`] は chakra-ui の `divideY`
-//! （区切り線ユーティリティ）を意図的に非採用としている（同モジュール doc
-//! 「意図的に追随しない点」節）。本 block は横並び説明リストとしての
-//! 見た目（行間の罫線・縞模様）を求めるため、[`LAYOUT_CSS`] 側で
-//! `[data-part="item"]` へ罫線・背景色を宣言する（部品自体の契約は変更
-//! しない）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::attachment`] 各パーツ・
-//! [`fandhe_frontend_pre_styled_ui::link::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-description-list-horizontal-*`）。一方
-//! `data_list::item`/`item_value`・`card::header` は `class` をそのまま
-//! 通す素の `<div>` パーツのため、レイアウト用ラッパには
-//! `class="blocks-description-list-horizontal-*"` を使う（`login-01`
-//! codex-review 是正〔イシュー #2088〕と同型の判断）。
-//!
-//! # 狭い幅ではラベルを値の上に積む（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`header_flyout_menu`/`app_shell_stacked`
-//! と同型のパターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-description-list-horizontal-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `36rem` 未満のとき `data_list` の
-//! `item`/`item-label` へ詳細度 0,3,0 の上書きを適用して縦積みへ切り替える
-//! （`item` 自身の base 宣言は 0,2,0 のため、この上書きが確実に勝つ）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//!
-//! # 添付ファイルリンクの向き先・文言・アイコンを使わない理由
-//!
-//! 本 Demo は実ファイルを配布しないため、添付ファイルのリンクは死リンク
-//! （`href="#"`）を避けるため本リポジトリ自身（[`REPO`]）を指す（他 block
-//! の慣例と同型）。リンク文言は「ダウンロード」のような実ファイル取得を
-//! 期待させる語にせず、実際の遷移先どおり「リポジトリで確認」とする
-//! （codex レビュー是正、イシュー #2906）。種別表示（PDF/ZIP）はモノトーン
-//! の文字ラベルのみとし、参照元由来のアイコンや絵文字は持ち込まない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0888、他 5 件は R0453/R0454/R0889/R0890/R0891。
-//! 文言・配色・アイコンは独自に書く（他 block と同じライセンス上の転記
-//! 制限）。デモデータ（担当者名・部署・契約情報等）は架空のものであり、
-//! 実在の企業名・PII は含まない。
+//! - 使用部品: `data-list` / `heading` / `text` / `button` / `card` / `attachment` / `link` の 7 部品（[`BLOCK`] の `parts` と一致）。
+//! - 4 版: A 代表構成（R0888 + 添付ファイル一覧 R0891 相当）/ B 値ごとの編集ボタン（R0454。`item_value` 内に
+//!   `button::button` Ghost/Sm）/ C カード枠（R0889。`card::root` Outline）/ D 縞模様（R0890。
+//!   `data-blocks-description-list-horizontal-striped` で偶数行に背景色。区切り線なし）。原稿「原案差分メモ」節と対になる。
+//! - `class` と `data-*`: `data_list::root`・`button::button`・`card::root`・`attachment` 各パーツ・`link::root` は
+//!   `drop_class_attr` で `class` を除去するため CSS フックは `data-blocks-description-list-horizontal-*` で渡す。
+//!   `data_list::item`/`item_value`・`card::header` は素の `<div>` パーツのため、ラッパには `class` を使う。
+//! - 区切り線・縞模様は block 側 CSS: `data_list` は chakra-ui の `divideY` を意図的に非採用（同モジュール doc
+//!   「意図的に追随しない点」節）のため、[`LAYOUT_CSS`] が `[data-part="item"]` へ罫線・背景色を宣言する。
+//! - 狭い幅: Demo 枠幅はビューポートと一致しないため `@container`（`.blocks-description-list-horizontal-stack`、
+//!   `36rem` 未満）で、`item`/`item-label` へ詳細度 0,3,0 の上書き（`item` の base は 0,2,0）を当て縦積みにする。
+//! - `<form>` を使わない（`crate::blocks` モジュール doc の不変条件）。デモデータは架空で、実企業名・PII を含まない。
+//! - 文言・配色・アイコンは独自に書く（他 block と同じライセンス上の転記制限）。
+//! - 添付リンクは死リンク（`href="#"`）を避け本リポジトリ（[`REPO`]）を指し、文言は実ファイル取得を期待させない
+//!   「リポジトリで確認」とする。種別表示（PDF/ZIP）はモノトーンの文字ラベルのみで、アイコンや絵文字は持ち込まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -414,8 +355,7 @@ pub const BLOCK: Block = Block {
 /// `description_list_horizontal` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
-/// # `--fandhe-data-list-gap: 0` の上書きセレクタは `data-scope`/`data-part` を
-/// 併記する（codex-review 是正、イシュー #2906）
+/// # `--fandhe-data-list-gap: 0` の上書きセレクタは `data-scope`/`data-part` を併記する
 ///
 /// [`fandhe_frontend_pre_styled_ui::data_list`] の size
 /// バリアントは `root` へ `[data-scope="data-list"][data-part="root"].fd-data-list--size-md`
@@ -498,10 +438,8 @@ mod tests {
         );
     }
 
-    /// codex-review 是正（イシュー #2906）: 版 B の各行「変更」ボタンが
-    /// すべて同名の `aria-label` なしボタンとして出力され、支援技術の
-    /// ボタン一覧で対象項目を区別できなかった不具合。`field` へラベルを
-    /// 渡し `<label>を変更` の項目固有アクセシブル名を付与したことを固定する。
+    /// 版 B の各行「変更」ボタンが同名にならないよう、`field` へラベルを渡し
+    /// `<label>を変更` の項目固有アクセシブル名を付与したことを固定する。
     #[test]
     fn per_row_action_buttons_have_item_specific_accessible_names() {
         let html = demo_html();
@@ -513,8 +451,7 @@ mod tests {
         }
     }
 
-    /// codex-review 是正（見出しと補足説明の間に余白がなく密着していた不具合）。
-    /// `heading`/`text` はいずれも `margin: 0` にリセットするため、ラッパー側
+    /// 見出しと補足説明の間に余白があること。`heading`/`text` はいずれも `margin: 0` にリセットするため、ラッパー側
     /// （`.blocks-description-list-horizontal-header-text`）が `gap` を持つ
     /// ことを固定する。
     #[test]

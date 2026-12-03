@@ -1,78 +1,23 @@
-//! `empty-state-invite-team` block（イシュー #2970。Application / Empty
-//! State カテゴリ）。メンバー未招待の空状態と、その場から
-//! メールで招待できる入力欄、おすすめメンバー候補一覧を合成する。主参照
-//! R0464（代表構成）を軸に、R1394（メール招待 + 候補の縦一覧）・R1395
-//! （招待 + 候補のグリッド）を集約する。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`list-title-meta`〔イシュー #2925〕・
-//! `profile-detail-datalist`〔イシュー #2937〕と同じ扱い）。
+//! `empty-state-invite-team` block（Application / Empty State）。未招待の空状態・メール招待欄・候補一覧。主参照 R0464、集約 R1394・R1395。
 //!
-//! # 使用部品
-//!
-//! `empty-state` / `field` / `input-group` / `input` / `button` / `avatar` /
-//! `item` / `text` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
+//! - 使用部品: `empty-state` / `field` / `input-group` / `input` / `button` / `avatar` / `item` / `text` の 8 部品（[`BLOCK`] の `parts` と一致）。
+//! - `<form>` を使わない（`crate::blocks` モジュール doc の不変条件）。ボタンは既定 `type="button"`。文言・氏名は架空（メールは `example.com`）。
+//!   アバターは同梱 SVG（`dummy_assets::AVATAR_SRC`。外部 URL・`data:` URI は使わない）。
+//! - `class` と `data-*`: `drop_class_attr` を持つ部品への CSS フックは `data-blocks-empty-state-invite-team-*`、素の `<div>` は `class`。
+//! - 狭い幅: `.blocks-empty-state-invite-team-stack` の `@container`（`36rem` 未満）で招待行を縦積み・版 B を 1 列にする。
+//!   `input-group` recipe の詳細度に勝つため `[data-scope="input-group"][data-part="root"][data-blocks-empty-state-invite-team-group]`。
 //!
 //! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
 //!
-//! - **A（代表構成 + 縦一覧）**: R0464/R1394。候補 3 名を縦一覧
-//!   （`data-layout="list"`）で並べる
-//! - **B（グリッド）**: R1395。候補 4 名を 2 列グリッド
-//!   （`data-layout="grid"`、狭幅では 1 列へ折り返す）で並べる
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。招待ボタン・
-//! 追加ボタンはいずれも [`button::button`] の既定 `type="button"` のまま
-//! 用いる。
+//! A は R0464/R1394（候補 3 名の縦一覧 `data-layout="list"`）、B は R1395（候補 4 名の 2 列グリッド `data-layout="grid"`）。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! [`fandhe_frontend_pre_styled_ui::icon`] は使用部品に含めないため、
-//! 空状態の装飾アイコン・追加済みの印は [`el`] による線画
-//! （`stroke="currentColor"`, `fill="none"`）のみで構成する
-//! （`profile_detail_datalist::geo_icon`/`hero_email_signup::play_icon` と
-//! 同型の判断）。いずれも装飾用途のため `aria-hidden="true"` を付与する。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`empty_state::root`]・[`field::root`]・[`input_group::root`]・
-//! [`input_group::addon`]・[`button::button`]・[`avatar::root`]・
-//! [`item::root`] はいずれも `drop_class_attr` で呼び出し側 `class` を
-//! 除去してから内部 variant クラスと合成するため、これらへの CSS フックは
-//! `data-*` 属性で渡す（`data-blocks-empty-state-invite-team-*`）。
-//! レイアウト用ラッパー（全体スタック・招待行・候補一覧）は素の `<div>` の
-//! ため `class="blocks-empty-state-invite-team-*"` を使う
-//! （`profile_detail_datalist` と同型の判断）。
-//!
-//! # 狭い幅では招待行を縦積みに、グリッド候補を 1 列にする（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-empty-state-invite-team-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `36rem` 未満のとき招待行の入力グループを縦積みに
-//! 折り返し、版 B の候補グリッドを 1 列へ切り替える。`input-group`
-//! recipe の詳細度に勝つため `[data-scope="input-group"][data-part="root"]
-//! [data-blocks-empty-state-invite-team-group]` の形で書く
-//! （`error_page_centered` の Bugbot 是正 PR #3212 と同型の判断）。
+//! `icon` は使わず、装飾アイコンは [`el`] の線画（`stroke="currentColor"`, `fill="none"`）で構成し `aria-hidden="true"` を付与する。
 //!
 //! # `id` は 2 インスタンス分すべて別値にする
 //!
-//! A/B の 2 インスタンスは同一 Demo 内へ並記するため、`FieldProps::id`
-//! （ラベル `for`/input `id` の関連付け元）を suffix で分ける
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
-//!
-//! # ダミー素材について
-//!
-//! 氏名・役職は `crate::blocks::dummy_assets`（架空セット）を使う。
-//! メールアドレスは `example.com` ドメインとし、実在の人物・企業・PII は
-//! 含まない。アバター画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・`data:` URI は
-//! 使わない）。各版で候補 1 名を「追加済み」状態にする。
+//! A/B の `FieldProps::id` を suffix で分ける（`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

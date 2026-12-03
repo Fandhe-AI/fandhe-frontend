@@ -1,126 +1,23 @@
-//! `chart-metric-area` block（イシュー #2904。親トラッキング #2892）。
+//! `chart-metric-area` block（Application/Chart。主参照は指標切り替え、集約元は合計＋内訳。出典の固有名は持ち込まない）。
 //!
-//! # 使用部品
-//!
-//! `card` / `stat` / `area-chart` / `button` / `charts` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
-//!
-//! # 2 variant 併記（無 JS での静的表示）
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 「指標切り替え」（`variant="switch"`。切り替えボタンの下に選択中 1 件の
-//! 面グラフを表示）と「合計＋内訳」（`variant="breakdown"`。合計と系列別
-//! 内訳を並べ、下に積み上げ面グラフ＋凡例を表示）を 1 ページに縦へ併記
-//! する（片方を選んで JS で切り替える機構は持たない）。指標切り替えボタン
-//! は `aria-pressed` で選択状態を静的に伝えるが、クリックしても表示は
-//! 変化しない（無 JS の静的表示のため）。押しても何も起きない有効な
-//! `<button>` は dead control（PR #3345 codex-review P1 指摘）にあたるため、
-//! `feature_accordion_image` のカテゴリ切替ボタン列（形 B）と同じ考え方で
-//! `ButtonProps { disabled: true, .. }`（ネイティブ `disabled` +
-//! `aria-disabled="true"`）を併せ持たせ、キーボード・クリックいずれの
-//! 操作対象からも外す（[`LAYOUT_CSS`] 参照）。breakdown 側の凡例
-//! （`legend()`、系列ごとの `<button type="button">` トリガー）も同じ
-//! dead control にあたる（PR #3345 codex-review P1 指摘、1 ラウンド後の
-//! 再指摘）ため、[`disable_legend_triggers`] で `legend()` の戻り値を
-//! post-process し、同じ `disabled`/`aria-disabled="true"` を trigger
-//! ボタンへ付与する。`fandhe_frontend_pre_styled_ui::charts::legend`
-//! は disabled オプションを持たない共有部品（他の docs サイトページ・
-//! 将来の block からも呼ばれ得る）ため、この block 固有の post-process
-//! に閉じ、共有クレート側は変更しない。
+//! - 使用部品: `card` / `stat` / `area-chart` / `button` / `charts` の 5 部品（[`BLOCK`] の `parts` と一致）。
+//! - 無 JS のため `variant="switch"` と `variant="breakdown"` を縦併記。切り替えボタンと [`disable_legend_triggers`] 処理済みの凡例は `disabled`。
+//! - CSS: `drop_class_attr` で `class` が除去されるため `data-*` 属性で渡し、特異性は recipe 以上（summary-row 3 個・selected 4 個）にする。
 //!
 //! # `<button>` の内側に `dl`/`dd` を置かない理由
 //!
-//! `stat::root`/`value_text` は `<dl>`/`<dd>` を出力するが、`<button>` の
-//! content model は phrasing content に限られるため、指標切り替えボタンの
-//! 内側ではラベル・値・増減をいずれも `span` で組む（`stat::up_indicator`/
-//! `down_indicator` の装飾 `span` のみを流用する）。合計・内訳側は
-//! ボタンで括らない静的な見出しのため、`stat::root` の `<dl>` 意味論を
-//! そのまま使える。
+//! `stat::root`/`value_text` は `<dl>`/`<dd>` を出すが `<button>` は phrasing content のみのため、ボタン内は `span` で組む
+//! （`up_indicator`/`down_indicator` の装飾 `span` のみ流用）。合計・内訳側はボタンで括らないため `<dl>` を使える。
 //!
-//! # 指標切り替えボタン内部の縦積み（Cursor Bugbot Medium 指摘の是正）
+//! # `<dl>` 直下に `<span>` を置かない
 //!
-//! `button::button` の recipe は `display: inline-flex`（横並び）で
-//! ラベル・値・増減の 3 `span` を並べるため、各 `span` に `display: block`
-//! を指定するだけでは flex item 化されて無視され縦積みにならない。
-//! [`LAYOUT_CSS`] で `[data-blocks-chart-metric-area-metrics]
-//! [data-scope="button"]` に `flex-direction: column` を上書きし、意図した
-//! 縦積みへ矯正する。
+//! 直下は `<dt>`/`<dd>` のみ許容のため `help_text` は `value_text`（`<dd>`）の内側に置く。縦積みは
+//! `[data-blocks-chart-metric-area-total] [data-scope="stat"] [data-part="value-text"]` の上書きで戻す。
 //!
-//! # CSS フックに data 属性を使う理由
+//! # 面グラフ高さは size: Size::Lg で揃える
 //!
-//! `card::root` / `stat::root` / `button::button` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! ため、Demo 固有のスタイルフックは `data-blocks-chart-metric-area-*`
-//! 属性で渡す（`dashboard_01` と同じ判断）。`card::header`/`body`/`title`/
-//! `description`・素の `div`/`span` には `class` がそのまま効く。
-//!
-//! # `<dl>` 直下に `<span>` を置かない（PR #3345 codex-review P2 是正）
-//!
-//! 合計＋内訳（`variant="breakdown"`）の見出しは、当初 `stat::root`
-//! （`<dl>`）の直下へ `stat::label`（`<dt>`）・`stat::value_text`（`<dd>`）
-//! に加えて `stat::help_text`（`<span>`）を並べていたが、`<dl>` の content
-//! model は `<dt>`/`<dd>` のみを許容するため定義リストとして不正だった。
-//! `help_text` を `value_text`（`<dd>`）の内側へ移し意味論を是正する
-//! （`site/blocks/chart-metric-area.md` の同一コード掲載箇所も追随修正
-//! 済み）。`value-text` recipe は本来ラベル＋単位のような baseline 揃え
-//! の横並び用（`display: flex; align-items: baseline`）のため、この変更
-//! だけでは合計値の隣に trend 表記が並んでしまい、当初の縦積み表示
-//! （合計値の下に trend）を崩す。[`LAYOUT_CSS`] の
-//! `[data-blocks-chart-metric-area-total] [data-scope="stat"]
-//! [data-part="value-text"]` 上書き（`flex-direction: column;
-//! align-items: flex-start;`）が表示を元どおり縦積みへ戻す（Cursor
-//! Bugbot Medium 指摘: 「表示は変えない」という当初のコメントは誤りで
-//! あり、この CSS 上書きが無い状態では実際に横並びへ変わっていた、
-//! PR #3345）。
-//!
-//! # CSS 特異性の是正（Cursor Bugbot Medium 指摘 2 件の是正）
-//!
-//! [`LAYOUT_CSS`] の Demo 固有ルールが `pre-styled-ui` 側 recipe の
-//! セレクタより属性セレクタ数が少なく、意図した見た目が適用されていな
-//! かった。両ルールとも `pre-styled-ui.css` 側の実セレクタ以上の属性数へ
-//! 揃えて是正する:
-//!
-//! - `[data-blocks-chart-metric-area-summary-row]`
-//!   （合計＋内訳の見出し行の横並び化）は `card::header` recipe の
-//!   `[data-scope="card"][data-part="header"]`（属性 2 個）に特異性で
-//!   負けていた。`[data-scope="card"][data-part="header"]
-//!   [data-blocks-chart-metric-area-summary-row]`（属性 3 個）へ変更する。
-//! - `[data-blocks-chart-metric-area-selected]`
-//!   （選択中の指標切り替えボタンの下線強調）は `button::button` の
-//!   Ghost variant recipe（`[data-scope="button"][data-part="root"]
-//!   .fandhe-button--variant-ghost`、属性 2 個 + class 1 個 = 特異性 3）に
-//!   負けていた（`metric_button` は常に `disabled: true` のため
-//!   `data-disabled` 属性を持つ）。`[data-scope="button"]
-//!   [data-part="root"][data-disabled]
-//!   [data-blocks-chart-metric-area-selected]`（属性 4 個）へ変更し、
-//!   ロード順に依存せず確実に上回る特異性にする（`data-part` の値は
-//!   `button()` が出力する実際の値 `"root"` に合わせる。Cursor Bugbot
-//!   Medium 指摘: `data-part="button"` は `button::button` が実際には
-//!   出力しない値であり、この誤記のままでは選択下線が一致せず表示
-//!   されない不具合があった、PR #3345）。
-//!
-//! # gradient id の一意化
-//!
-//! `blocks_contract::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! が全 block を横断して ID 重複を検査するため、2 variant の
-//! `gradient_id` は互いに異なる値にする。
-//!
-//! # 面グラフ高さの揃え方（Cursor Bugbot Medium 指摘の是正）
-//!
-//! [`LAYOUT_CSS`] の `[data-blocks-chart-metric-area-chart] svg { height:
-//! auto; }` は `pre-styled-ui` 側の `[data-scope="area-chart"]
-//! [data-part="plot"] { height: var(--fandhe-area-chart-height) }`
-//! （属性セレクタで特異性が上回る）に必ず負けるため無効だった。CSS の
-//! 特異性を上書き合戦で競うのではなく、`area_chart()` が用意する寸法
-//! 変更手段（`AreaChartProps::size`）を使い、2 variant とも
-//! `size: Size::Lg`（`--fandhe-area-chart-height: 220px`）を指定して
-//! `viewBox` の高さ（220.0）と一致させる（PR #3345 Bugbot 指摘）。
-//!
-//! # 集約元との差分
-//!
-//! 主参照（指標切り替え、`variant="switch"`）と、見出しに合計値と系列別の
-//! 内訳を並べる版（`variant="breakdown"`）を集約した。文言・配色・
-//! アイコン・出典の固有名は持ち込まず、デモ文言・データは独自に用意する。
+//! `svg { height: auto; }` の CSS 上書きは `[data-scope="area-chart"][data-part="plot"]` の `height` に特異性で必ず負けるため
+//! 採らず、`AreaChartProps::size` に `Size::Lg`（220px）を指定して `viewBox` 高さ（220.0）と揃える。gradient id は別値。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -471,7 +368,10 @@ pub const BLOCK: Block = Block {
 /// `chart_metric_area` 固有のレイアウト規則（`--fandhe-*` トークンのみ
 /// 使用）。指標切り替えボタン行は狭幅で縦積み、40rem 以上で横並びにする。
 /// 選択中のボタンは下線とアクセント色で強調する。合計＋内訳の見出し行は
-/// 狭幅で縦積み、32rem 以上で横並びにする。
+/// 狭幅で縦積み、32rem 以上で横並びにする。`button::button` の recipe は
+/// `display: inline-flex` で、ラベル・値・増減の 3 `span` が横並びになるため、
+/// `[data-blocks-chart-metric-area-metrics] [data-scope="button"]` に
+/// `flex-direction: column` を上書きして縦積みにする。
 const LAYOUT_CSS: &str = "\
 .blocks-chart-metric-area-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-chart-metric-area-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -534,9 +434,8 @@ mod tests {
 
     /// 指標切り替えボタン 3 個・legend トリガー（breakdown 側）2 個の
     /// 計 5 個が `disabled`/`aria-disabled="true"` を持ち、クリック操作
-    /// 不能な dead control ではないこと（PR #3345 codex-review P1 指摘の
-    /// 是正。legend トリガーは 1 ラウンド後の再指摘〔`disable_legend_triggers`
-    /// 参照〕で同様に無効化した）。
+    /// 不能な dead control ではないこと（legend トリガーは
+    /// [`disable_legend_triggers`] で無効化する）。
     #[test]
     fn metric_buttons_are_disabled_not_clickable() {
         let html = render(&demo());
@@ -547,8 +446,7 @@ mod tests {
     }
 
     /// 選択中「Sessions」の表示値が、直下の面グラフが描画する系列
-    /// （`SAMPLE_CHART_SERIES_A`）の合計と一致すること（PR #3345
-    /// codex-review P2 指摘の是正）。
+    /// （`SAMPLE_CHART_SERIES_A`）の合計と一致すること。
     #[test]
     fn selected_metric_value_matches_chart_series_total() {
         use crate::blocks::dummy_assets::SAMPLE_CHART_SERIES_A;
@@ -604,10 +502,8 @@ mod tests {
     }
 
     /// 選択下線のセレクタが `button()` の実際の出力（`data-part="root"`）
-    /// と一致すること（Cursor Bugbot Medium 指摘の回帰。
-    /// `data-part="button"` という実際には存在しない値のままだと、この
-    /// アサーションで検知できずに選択下線が一致しないまま黙って壊れる、
-    /// PR #3345）。
+    /// と一致すること（`data-part="button"` という実在しない値だと選択下線が
+    /// 一致せず黙って壊れる）。
     #[test]
     fn selected_underline_selector_matches_button_output() {
         let html = render(&demo());
@@ -629,9 +525,8 @@ mod tests {
 
     /// 合計の value-text 内へ移した help-text（trend 表記）が、
     /// `value-text` recipe の baseline flex 行に流れず縦積みのまま残る
-    /// こと（Cursor Bugbot Medium 指摘の回帰。`LAYOUT_CSS` の
-    /// `value-text` 上書きが無いと trend が総計の下ではなく横に並ぶ、
-    /// PR #3345）。
+    /// こと（`LAYOUT_CSS` の `value-text` 上書きが無いと trend が総計の下
+    /// ではなく横に並ぶ）。
     #[test]
     fn total_value_text_help_text_stacks_below_not_beside() {
         assert!(LAYOUT_CSS.contains(
@@ -641,8 +536,7 @@ mod tests {
 
     /// 2 variant の面グラフとも `size: Size::Lg`（220px）へ揃っていて、
     /// 特異性で負ける `svg { height: auto }` の無効な CSS 上書きが
-    /// [`LAYOUT_CSS`] に残っていないこと（Cursor Bugbot Medium 指摘の
-    /// 回帰、PR #3345、モジュール doc「面グラフ高さの揃え方」節参照）。
+    /// [`LAYOUT_CSS`] に残っていないこと（モジュール doc 参照）。
     #[test]
     fn both_area_charts_use_size_lg_and_layout_css_has_no_svg_override() {
         let html = render(&demo());

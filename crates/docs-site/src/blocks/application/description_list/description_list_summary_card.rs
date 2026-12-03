@@ -1,84 +1,23 @@
-//! `description-list-summary-card` block（イシュー #2907。Application/
-//! Description List カテゴリ）。主参照は対応表 ID R0892
-//! のみで、集約元との差分を並べる対象はない（`chart-bar-list` と同型の
-//! 「単一参照」注記に相当する記述は本 block には存在しない）。
+//! `description-list-summary-card` block（Application/Description List）。主参照は対応表 ID R0892 のみで、並べる差分はない。
 //!
-//! # 使用部品
-//!
-//! `card` / `data-list` / `badge` / `icon` / `link` / `visually-hidden` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI
-//! 部品は追加しない。
-//!
-//! # 行ラベルの隠し方（アイコンで意味を示す）
-//!
-//! 下段の 3 行（担当者・期日・支払方法）は [`icon_row`] が組み立てる。
-//! `dt`（[`data_list::item_label`]）には装飾アイコン（`aria-hidden`）と
-//! [`visually_hidden::root`] で包んだラベル文字列を両方入れる。ラベルを
-//! 丸ごと削除せず視覚的に隠すだけに留めているため、スクリーンリーダーには
-//! 「担当者 山田 花子」のような dt/dd の対がそのまま伝わる（`careers-
-//! split-photo-list` が指摘した「dt を丸ごと隠すと空要素の余白が残る」
-//! 問題を、アイコンという可視の中身を残すことで回避する）。
-//!
-//! # 上段（金額 + 支払状態）は 1 item に収める
-//!
-//! 金額と支払状態バッジは別々の `dl` グループに分けず、1 つの
-//! [`data_list::item`]（dt="金額" + dd=金額テキスト＋バッジ）に収める。
-//! [`data_list::item_value`] が基底 CSS で既に `display: flex; align-
-//! items: center; gap` を持つため、追加のレイアウト CSS なしで金額と
-//! バッジを横並びにできる。バッジを右端へ寄せる `justify-content:
-//! space-between` のみを [`LAYOUT_CSS`] で当該 dd に上書きする。
-//!
-//! # 行を横並び（アイコン | 値）にする配置
-//!
-//! [`data_list`] の `item` は既定で `display: flex; flex-direction:
-//! column`（`DataListOrientation::Vertical` の recipe 既定）のため、
-//! アイコン行はそのままだとラベル（dt）の下に値（dd）が積まれてしまう。
-//! [`LAYOUT_CSS`] は `[data-scope="data-list"][data-part="item"]` という
-//! recipe 側の base セレクタと同じ 2 属性 + 本 block 固有の
-//! `[data-blocks-description-list-summary-card-row]` を前置した詳細度
-//! 0,3,0 のセレクタで `flex-direction: row` へ上書きする（`hero-
-//! background-media` の「base と同じセレクタへ前置して詳細度を確実に
-//! 上回る」判断と同型）。
-//!
-//! # `orientation` は `Vertical`（既定）を採る
-//!
-//! `Horizontal` は `item-label` に `min-width: 7.5rem` を付与し、アイコン
-//! 列が不自然に広くなるため採らない。行の横並びは上記の `item` 単位の
-//! 上書きのみで実現する。
-//!
-//! # `<form>` を使わない・実在リポジトリへの固定リンク
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。リンク先は実在の GitHub リポジトリ `Fandhe-AI/
-//! fandhe-frontend`（[`REPO`]）への外部絶対 URL のみで、`href="#"` は
-//! 使わない（`careers-split-photo-list` の「すべての募集を見る」→ `REPO`
-//! と同じ判断軸。`Block::demo` は `base_path` を受け取れず、linkcheck も
-//! 外部 URL を検査しないため個別サブパスとの厳密な対応は要求しない）。
-//!
-//! # 表示文言と遷移先の食い違い是正（codex レビュー是正）
-//!
-//! 当初フッターのリンク文言は「レシートを表示」だったが、遷移先は
-//! [`REPO`]（リポジトリのトップページ）でありクリックしても実際の
-//! レシートは表示できず、表示文言と遷移先が食い違うという指摘（codex
-//! レビュー）を受けた。架空の請求データに対応する実在のレシート URL は
-//! 捏造できない（`crate::blocks` モジュール doc の安全側判断）ため、
-//! `contact_split_info`「表示文言と遷移先の食い違い是正」節と同じ方針
-//! （実在する destination を維持しつつ、表示文言を遷移先がわかる内容へ
-//! 変更する）を採り、リンク文言を「GitHub で見る」に変更した。
-//!
-//! # アイコンは自前の幾何図形
-//!
-//! 参照元のアイコン意匠は持ち込まず、24×24 viewBox の単純な幾何図形
-//! （円 + 弧で人物、矩形 + 横線でカレンダー、矩形 + 帯でカード）を
-//! [`person_icon`]/[`calendar_icon`]/[`card_icon`] として自前で書く。
-//! いずれも `aria-hidden="true"`（[`icon::IconProps::label`] を `None` の
-//! まま使う既定）で装飾扱いにし、隣接する [`visually_hidden::root`] が
-//! アクセシブルネームを担う。
-//!
-//! # デモデータは架空
-//!
-//! 金額・担当者名・期日・支払方法はすべて独自に書いた架空の値であり、
-//! 実企業名・実クレデンシャル・PII を含まない。
+//! - 使用部品: `card` / `data-list` / `badge` / `icon` / `link` / `visually-hidden` の 6 部品（[`BLOCK`] の `parts` と一致）。
+//! - 行ラベルの隠し方: 下段 3 行（担当者・期日・支払方法）は [`icon_row`] が組み、`dt`（[`data_list::item_label`]）に
+//!   装飾アイコン（`aria-hidden`）と [`visually_hidden::root`] で包んだラベルを両方入れる。ラベルを削除せず視覚的に隠す
+//!   だけなので、スクリーンリーダーに dt/dd の対が伝わり、dt を丸ごと隠したときの空要素の余白も残らない。
+//! - 上段（金額 + 支払状態）は 1 つの [`data_list::item`] に収める。[`data_list::item_value`] が基底 CSS で
+//!   `display: flex; align-items: center; gap` を持つため、バッジを右端へ寄せる `justify-content: space-between` のみ
+//!   [`LAYOUT_CSS`] で当該 dd に上書きする。
+//! - 行を横並び（アイコン | 値）にする: `item` は既定で `flex-direction: column` のため、[`LAYOUT_CSS`] が recipe の base
+//!   セレクタ（2 属性）へ `[data-blocks-description-list-summary-card-row]` を前置した詳細度 0,3,0 で `row` へ上書きする。
+//! - `orientation` は `Vertical`（既定）: `Horizontal` は `item-label` に `min-width: 7.5rem` を付与しアイコン列が広がり
+//!   過ぎるため採らない。
+//! - `<form>` を使わない（`crate::blocks` モジュール doc の不変条件）。リンク先は実在リポジトリ [`REPO`] への外部絶対 URL
+//!   のみで `href="#"` は使わない（`Block::demo` は `base_path` を受け取れず linkcheck も外部 URL を検査しないため、個別サブパスとの
+//!   厳密な対応は要求しない）。実在のレシート URL は捏造できないため、文言は遷移先どおり「GitHub で見る」とする
+//!   （`contact_split_info`「表示文言と遷移先の食い違い是正」節と同じ方針）。
+//! - アイコンは自前の 24×24 viewBox の幾何図形（[`person_icon`]/[`calendar_icon`]/[`card_icon`]）。`aria-hidden="true"` の
+//!   装飾で、名前は隣接する [`visually_hidden::root`] が担う。
+//! - デモデータ（金額・担当者名・期日・支払方法）は架空で、実企業名・クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
