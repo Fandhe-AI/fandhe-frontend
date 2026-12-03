@@ -1,25 +1,17 @@
-//! `cli/tests/scenarios/` 共有ハーネス（TASK-13.4a・#144、設計文書
-//! `docs/design/scenario-regression-design.md` §4.2/§4.3）。
+//! `cli/tests/scenarios/` 共有ハーネス（設計文書 `docs/design/scenario-regression-design.md` §4.2/§4.3）。
 //!
 //! PoC-7 が検証した代表的改修シナリオ（バグ修正・UI 改善・機能追加、
-//! `docs/spec/03-poc/ai-self-maintenance/scenarios/`）を製品 CLI（`fw`）に
-//! 対する統合テストとして再現するための、フィクスチャ生成・`fw` 起動・
-//! JSON フィールド抽出の共通処理を提供する。
+//! `docs/spec/03-poc/ai-self-maintenance/scenarios/`）を製品 CLI（`fw`）に対する統合テストとして
+//! 再現するための、フィクスチャ生成・`fw` 起動・JSON フィールド抽出の共通処理を提供する。
 //!
-//! `cli/tests/negative_cases.rs`（TASK-13.5・#262）が確立したヘルメチックな
-//! フィクスチャ生成パターン（`ScratchProject` Drop ガード・
-//! `cargo generate-lockfile --offline`・フィクスチャごとの `CARGO_TARGET_DIR`
-//! 分離・cargo-deny 有無の環境差吸収）をそのまま踏襲する。統合テストは
-//! ターゲット単位で独立コンパイルされるため cargo クレート間でのコード共有は
-//! できず、`negative_cases.rs` とロジックが重複するが、これは意図的な複製
-//! （テストターゲット独立の制約によるもの）であり、二重管理を避けるための
-//! 抽出先は用意しない。
+//! `cli/tests/negative_cases.rs` のヘルメチックなフィクスチャ生成パターン（`ScratchProject` Drop
+//! ガード・`cargo generate-lockfile --offline`・フィクスチャごとの `CARGO_TARGET_DIR` 分離・
+//! cargo-deny 有無の環境差吸収）を踏襲する。統合テストはターゲット単位で独立コンパイルされ
+//! コードを共有できないため、`negative_cases.rs` との重複は意図的な複製である。
 //!
-//! 本ファイルはベースライン smoke test（`cli/tests/scenarios/main.rs`）に加え、
-//! TASK-13.4b（#145、シナリオ 1: バグ修正）の
-//! `cli/tests/scenarios/bugfix_escape.rs` が利用する。後続 TASK-13.4c/d
-//! （#146〜#147）もシナリオ 2・3 固有のフィクスチャ拡張・`fw impact` JSON
-//! 検証にこのハーネスを利用する契約（設計文書 §4.4）。
+//! 利用者はベースライン smoke test（`scenarios/main.rs`）とシナリオ 1〜3 のテスト
+//! （`bugfix_escape.rs` 等）で、シナリオ固有のフィクスチャ拡張・`fw impact` JSON 検証にも
+//! このハーネスを使う契約（設計文書 §4.4）。
 
 #![allow(dead_code)] // ベースライン smoke test・シナリオ 1 は一部のヘルパのみ使用する。残りは #146〜#147 が利用する契約。
 

@@ -1,29 +1,21 @@
-//! `crates/cli/templates/`（`fandhe-frontend-cli` の crates.io 公開のための
-//! 同梱コピー）と正本 `templates/`（リポジトリルート）の乖離検知テスト。
+//! `crates/cli/templates/`（`fandhe-frontend-cli` の crates.io 公開用の同梱コピー）と正本
+//! `templates/`（リポジトリルート）の乖離検知テスト。
 //!
 //! # 背景
 //!
-//! `crates/cli/src/new_template.rs` は `include_str!` でテンプレート群を
-//! コンパイル時埋め込みするが、`include_str!` はクレートディレクトリ
-//! （`crates/cli/`）の外を参照できない。ルート `templates/` を直接参照すると
-//! `cargo package` / `cargo publish` の tarball 検証（クレートディレクトリ外
-//! ファイルの同梱禁止）が失敗するため、`crates/cli/templates/` へ正本の
-//! バイト単位同梱コピーを置いている（`templates/default/tools/npm-asset-build/`
-//! が `tools/npm-asset-build/` の同梱コピーであるのと同じ「正本 + 同梱コピー
-//! + ドリフト検知テスト」運用、イシュー #316）。
+//! `crates/cli/src/new_template.rs` は `include_str!` でテンプレート群を埋め込むが、クレート
+//! ディレクトリ（`crates/cli/`）の外は参照できない。ルート `templates/` を直接参照すると
+//! `cargo package` の tarball 検証が失敗するため、`crates/cli/templates/` に正本のバイト単位同梱
+//! コピーを置く（`templates/default/tools/npm-asset-build/` と同じ「正本 + 同梱コピー +
+//! ドリフト検知テスト」運用）。
 //!
-//! 本テストは正本 `templates/{default,app,embed}/` と同梱コピー
-//! `crates/cli/templates/{default,app,embed}/` を再帰走査し、両者のファイル
-//! 集合とバイト内容が完全一致することを検証する。手動同期に頼らない
-//! （`.claude/rules/ci.md` の cargo-deny pin ドリフト検知と同じ運用方針）。
-//! `crates/cli/templates/README.md`（本コピーの出自を説明する追加ファイル、
-//! 正本 `templates/` には存在しない）は比較対象から除外する。
+//! # 検証
 //!
-//! 同梱コピー配下の `Cargo.toml` は `Cargo.toml.embed` にリネームしている
-//! （`cargo package` がネストした `Cargo.toml` を検出すると tarball の
-//! ファイル列挙から機械的に除外する挙動を回避するため、`src/new_template.rs`
-//! のドキュメントコメント参照）。本テストはファイル名の末尾 `.embed` を
-//! 除去した論理パスで正本側と比較し、内容はバイト単位一致を要求する。
+//! 正本 `templates/{default,app,embed}/` と同梱コピー `crates/cli/templates/{default,app,embed}/` を
+//! 再帰走査し、ファイル集合とバイト内容の完全一致を要求する。同梱コピー側の `README.md`
+//! （出自の説明用で正本に無い）は比較から除外する。`Cargo.toml` は同梱コピーで `Cargo.toml.embed` に
+//! 改名されている（`cargo package` がネストした `Cargo.toml` を除外するため。`src/new_template.rs`
+//! のドキュメントコメント参照）ので、末尾 `.embed` を除いた論理パスで比較する。
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

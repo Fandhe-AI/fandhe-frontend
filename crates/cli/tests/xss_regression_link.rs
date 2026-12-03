@@ -1,35 +1,23 @@
-//! TASK-13.3c（#141）: `fw gate`（`cli/src/gate.rs`, TASK-13.3・#138）の
-//! `test` チェックが XSS 回帰テスト（TASK-1.2、`core/tests/xss_escape.rs`
-//! 相当）の合否をそのまま反映し、エスケープ実装の退行を BLOCKED に導く
-//! ことを固定する統合テスト。
+//! `fw gate`（`cli/src/gate.rs`）の `test` チェックが XSS 回帰テスト（`core/tests/xss_escape.rs` 相当）の
+//! 合否をそのまま反映し、エスケープ実装の退行を BLOCKED に導くことを固定する統合テスト。
 //!
-//! # 連携の内容（イシュー #141 の核心）
+//! # 連携の内容
 //!
-//! `fw gate` の `test` チェック（`gate.rs::run_cargo_test`）は
-//! `cargo test --locked -p <宣言クレート>` を実行するだけであり、
-//! 「XSS 回帰テストが失敗したら BLOCKED になる」こと自体は `cargo test`
-//! の標準的な合否伝播にすぎない。しかし本リポジトリのフィクスチャ
-//! （`negative_cases.rs`）にはテストコード自体が存在しないケースしかなく、
-//! 「REQ-1 のエスケープ実装が退行した場合に `test` チェック経由で検知され、
-//! かつ `default_escape_check`（raw_html 検出）とは独立した経路で
-//! ブロックされる」という連携そのものを固定するテストが無かった
-//! （計画 §2-2 のギャップ）。本ファイルはこのギャップを埋める。
+//! `test` チェック（`gate.rs::run_cargo_test`）は `cargo test --locked -p <宣言クレート>` を実行する
+//! だけだが、`negative_cases.rs` のフィクスチャにはテストコード自体が無かった。本ファイルは「REQ-1 の
+//! エスケープ実装が退行したとき `test` チェック経由で検知され、`default_escape_check`（raw_html 検出）
+//! とは独立した経路でブロックされる」という連携そのものを固定する。
 //!
 //! # 正例・負例
 //!
-//! - 正例（[`fixture_with_passing_xss_regression_test_passes_test_check`]）:
-//!   `core/src/escape.rs` と同じ 5 文字置換のエスケープ実装を持つフィクス
-//!   チャが `test` チェックを含む全チェックを通過することを確認する。
-//! - 負例（[`escaping_regression_fails_test_check_and_blocks_gate`]）:
-//!   同フィクスチャのエスケープ実装を素通し（入力をそのまま返す）へ退行
-//!   させ、`test` チェックのみが failed になって `fw gate` 全体が BLOCKED
-//!   になることを確認する。`default_escape_check` が引き続き passed で
-//!   あることを併せて検証し、「検知が `test` チェック経由であること」
-//!   （raw_html 検出経由ではないこと）を保証する。
+//! - 正例（[`fixture_with_passing_xss_regression_test_passes_test_check`]）: `core/src/escape.rs` と同じ
+//!   5 文字置換のエスケープ実装を持つフィクスチャが `test` を含む全チェックを通過する。
+//! - 負例（[`escaping_regression_fails_test_check_and_blocks_gate`]）: エスケープ実装を素通しへ退行させ、
+//!   `test` チェックのみ failed になって `fw gate` 全体が BLOCKED になる。`default_escape_check` は passed の
+//!   ままで、検知が `test` チェック経由（raw_html 検出経由ではない）であることを保証する。
 //!
-//! フィクスチャ書き出し・`fw` 起動・JSON レポート判定の共通ヘルパーは
-//! `negative_cases.rs`（TASK-13.5・#148）と共用する（`tests/support/mod.rs`
-//! 冒頭コメント参照）。
+//! フィクスチャ書き出し・`fw` 起動・JSON レポート判定の共通ヘルパーは `negative_cases.rs` と共用する
+//! （`tests/support/mod.rs` 冒頭コメント参照）。
 
 mod support;
 

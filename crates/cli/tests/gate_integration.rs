@@ -108,13 +108,11 @@ fn fw_gate_reports_blocked_for_missing_structure_manifest() {
 /// 最小フィクスチャ: `structure.toml` 1 件（依存ゼロの小クレート）+
 /// 未レビュー `raw_html()` を含む `app/src/lib.rs` + `deny.toml` なし。
 ///
-/// `role = "component"`（`core` 以外）を選ぶことで `default_escape_check` の
-/// 走査対象に含める。`default_escape_check`（`cli/src/gate.rs`）は
-/// `{project}/{directory.name}/src` のみを走査するため、`[directories.app]`
-/// を宣言する本フィクスチャでは違反ファイルを **`{project}/app/src/`** 配下に
-/// 置く必要がある（`{project}/src/` 直下に置くとスキャン対象外になり、
-/// 「unreviewed raw_html() call」を検出するはずのアサーションが実際には何も
-/// 検証しない偽陽性テストになる。Bugbot 指摘: PR #261 #1）。
+/// `role = "component"`（`core` 以外）を選ぶことで `default_escape_check` の走査対象に含める。
+/// `default_escape_check`（`cli/src/gate.rs`）は `{project}/{directory.name}/src` のみを走査する
+/// ため、`[directories.app]` を宣言する本フィクスチャでは違反ファイルを **`{project}/app/src/`**
+/// 配下に置く必要がある（`{project}/src/` 直下に置くとスキャン対象外になり、「unreviewed
+/// raw_html() call」を検出するはずのアサーションが何も検証しない偽陽性テストになる）。
 fn write_minimal_fixture_with_unreviewed_raw_html(dir: &Path) {
     std::fs::write(
         dir.join("structure.toml"),

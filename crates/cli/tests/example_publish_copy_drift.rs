@@ -1,35 +1,19 @@
-//! `crates/cli/embedded-examples/`（`fw new --example` が展開するサンプル群の
-//! crates.io 公開のための同梱コピー）と正本 `examples/`（リポジトリルート）の
-//! 乖離検知テスト（イシュー #500）。
+//! `crates/cli/embedded-examples/`（`fw new --example` が展開するサンプル群の crates.io 公開用
+//! 同梱コピー）と正本 `examples/`（リポジトリルート）の乖離検知テスト。
 //!
 //! # 背景
 //!
-//! `crates/cli/src/new_template.rs` は `include_str!` でサンプル群を
-//! コンパイル時埋め込みするが、`include_str!` はクレートディレクトリ
-//! （`crates/cli/`）の外を参照できない。ルート `examples/` を直接参照すると
-//! `cargo package` / `cargo publish` の tarball 検証（クレートディレクトリ外
-//! ファイルの同梱禁止）が失敗するため、`crates/cli/embedded-examples/` へ
-//! 正本のバイト単位同梱コピーを置いている（`crates/cli/templates/` が
-//! `templates/` の同梱コピーであるのと同じ「正本 + 同梱コピー + ドリフト
-//! 検知テスト」運用、イシュー #316/#378 の先行事例を踏襲）。
+//! `include_str!` はクレートディレクトリ外を参照できず、ルート `examples/` を直接参照すると
+//! `cargo package` の tarball 検証が失敗する。そのため `crates/cli/embedded-examples/` に
+//! 正本のバイト単位同梱コピーを置く（`template_publish_copy_drift.rs` と同じ運用）。
 //!
-//! 本テストは正本 `examples/{ssr-routing}/` と同梱コピー
-//! `crates/cli/embedded-examples/{ssr-routing}/` を再帰走査し、両者のファイル
-//! 集合とバイト内容が完全一致することを検証する。手動同期に頼らない
-//! （`.claude/rules/ci.md` の cargo-deny pin ドリフト検知と同じ運用方針）。
-//! `crates/cli/embedded-examples/README.md`（本コピーの出自を説明する
-//! 追加ファイル、正本 `examples/` には存在しない）は比較対象から除外する。
+//! # 検証
 //!
-//! 同梱コピー配下の `Cargo.toml` は `Cargo.toml.embed` にリネームしている
-//! （`cargo package` がネストした `Cargo.toml` を検出すると tarball の
-//! ファイル列挙から機械的に除外する挙動を回避するため、
-//! `crates/cli/src/new_template.rs` のドキュメントコメント参照）。本テストは
-//! ファイル名の末尾 `.embed` を除去した論理パスで正本側と比較し、内容は
-//! バイト単位一致を要求する。
-//!
-//! `template_publish_copy_drift.rs` をモデルにしており、`EXAMPLES` の全件を
-//! パラメタ化して検証する（サンプル追加時に本ファイルの拡張だけで済むよう
-//! `EXAMPLE_NAMES` を単一の情報源とする）。
+//! 正本 `examples/{ssr-routing}/` と同梱コピーを再帰走査し、ファイル集合とバイト内容の完全一致を
+//! 要求する。同梱コピー側の `README.md`（出自の説明用で正本に無い）は比較から除外する。
+//! `Cargo.toml` は同梱コピーで `Cargo.toml.embed` に改名されている（`cargo package` がネストした
+//! `Cargo.toml` を除外するため）ので、末尾 `.embed` を除いた論理パスで比較する。
+//! 検証対象は `EXAMPLE_NAMES` を単一の情報源とし、サンプル追加はその拡張だけで済む。
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -61,15 +45,11 @@ fn workspace_root() -> PathBuf {
 }
 
 /// `examples/<name>/` 配下でビルド成果物として生成されうるディレクトリ名
-/// （`.gitignore` の `/examples/*/target`・`/examples/*/dist/` に対応、
-/// イシュー #501 レビュー指摘）。README の「動かし方」が案内する
-/// `cargo run`（`dist/` 生成）・`cargo test`（`target/` 生成）を実行した
-/// ワークツリーで本テストを走らせても偽陽性ドリフト検知を起こさないよう、
-/// 走査対象から除外する。同梱コピー `crates/cli/embedded-examples/` 側は
-/// これらのディレクトリを含まないため非対称除外で問題ない。
-/// `.vercel`（イシュー #3290）は `examples/vercel-ssg` の `src/main.rs`・
-/// `vercel link` の出力先で、正本側で `cargo run`/`vercel link` を実行すると
-/// 生成される（`.gitignore` の `/.vercel/` に対応）。
+/// （`.gitignore` の `/examples/*/target`・`/examples/*/dist/` に対応）。
+/// README の「動かし方」が案内する `cargo run`（`dist/` 生成）・`cargo test`（`target/` 生成）を
+/// 実行したワークツリーでも偽陽性のドリフト検知を起こさないよう、走査対象から除外する。
+/// 同梱コピー側はこれらのディレクトリを含まないため非対称除外で問題ない。
+/// `.vercel` は `examples/vercel-ssg` で `vercel link` の出力先になる（`.gitignore` の `/.vercel/`）。
 const IGNORED_BUILD_ARTIFACT_DIRS: &[&str] = &["target", "dist", ".vercel"];
 
 /// `root` 配下の全ファイルの相対パス集合を再帰的に収集する
@@ -90,20 +70,11 @@ fn collect_relative_files_into(base: &Path, dir: &Path, out: &mut BTreeSet<PathB
             entry.unwrap_or_else(|e| panic!("failed to read entry in {}: {e}", dir.display()));
         let path = entry.path();
         if path.is_dir() {
-            // イシュー #503: `examples/interactive-view-transitions/` は
-            // `cargo run`（`dist/index.html` を書き出す）・`cargo build`
-            // （`target/`・`wasm/target/`）・`tools/wasm/build.sh`
-            // （`static/wasm/` へ `fandhe_frontend_wasm_full.js` /
-            // `_bg.wasm` を書き出す）をローカルで実行すると生成物
-            // ディレクトリが正本ツリーに現れる（`.gitignore` の
-            // `/examples/*/dist`・`/examples/*/target`・
-            // `/examples/*/wasm/target`・`/examples/*/static/wasm` が
-            // git 管理からは除外するが、本関数はファイルシステムを直接
-            // 走査するため無関係）。これらは同梱コピー側には存在しないため、
-            // 走査対象から除外しないと本テストのファイル集合比較が汚染される
-            // （レビュー指摘: `build.sh` 実行後にローカルで
-            // `cargo test -p fandhe-frontend-cli` を実行すると
-            // `static/wasm/` が誤検知でドリフトテストを失敗させていた）。
+            // `examples/interactive-view-transitions/` は `cargo run`（`dist/`）・`cargo build`
+            // （`target/`・`wasm/target/`）・`tools/wasm/build.sh`（`static/wasm/`）の実行で生成物
+            // ディレクトリが正本ツリーに現れる。本関数は `.gitignore` を見ずファイルシステムを
+            // 直接走査し、これらは同梱コピー側に無いため、除外しないとファイル集合の比較が
+            // 汚染される。
             let is_ignored_build_artifact = path
                 .file_name()
                 .and_then(|n| n.to_str())
