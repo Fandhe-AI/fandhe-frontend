@@ -1,57 +1,23 @@
-//! 静的アセット配信の入口。開発 / 本番モードに応じてコンパイル時埋め込み
-//! テーブル検索とファイルシステム直接読み込みを切り替える（TASK-10.1a、
-//! イシュー #106）。`routes.rs` の `/static/` プレフィックス分岐からのみ
-//! 呼ばれ、`main.rs`（HTTP 層）は本モジュールの型を直接扱わない。
+//! 静的アセット配信の入口（TASK-10.1a）。`routes.rs` の `/static/` 分岐からのみ呼ばれ、
+//! `main.rs`（HTTP 層）は本モジュールの型を直接扱わない。
 //!
-//! # モード切り替え（コンパイル時判定表）
+//! - モード（コンパイル時判定）: `debug_assertions` かつ `not(feature = "force-embed")` は
+//!   [`AssetMode::DevFilesystem`]（`dev_fs` が実行時に `static/` から読む）、それ以外は
+//!   [`AssetMode::Embedded`]（[`embedded_lookup`] が `build.rs` 生成テーブルを完全一致検索）。
+//!   [`lookup`] は `cfg` で 2 実装に分岐し、release には `dev_fs` が構造的に含まれない。
+//! - dev のフォールバック: URL パスが `WASM_PATH_PREFIX`（`/static/wasm/`）で始まり `dev_fs::lookup` が
+//!   `None` のときに限り [`embedded_lookup`] へ回す（WASM 成果物は `static/` に実体がなく `OUT_DIR` 完結）。
+//!   広げると、ディスクから削除された通常アセットが配信され dev モードの FS 意味論を壊す。
+//! - 即時反映（REQ-10）: `dev_fs::lookup` は毎回 `fs::read` しキャッシュしない（`dev_fs::tests` が固定する
+//!   契約なので、内容キャッシュ等を足すときは壊さない）。`/static/wasm/*` は対象外。
+//!   `Cache-Control: no-store` は `routes.rs` の `RouteResponse::cache_control` が担う。
 //!
-//! | ビルド条件 | モード | 実装 |
-//! |-----------|--------|------|
-//! | `debug_assertions` かつ `not(feature = "force-embed")` | [`AssetMode::DevFilesystem`] | `dev_fs`（実行時に `static/` から読む） |
-//! | 上記以外（release、または `force-embed` 有効） | [`AssetMode::Embedded`] | [`embedded_lookup`]（`build.rs` 生成テーブルの完全一致検索） |
+//! # セキュリティ不変条件（パストラバーサル、OWASP A01）
 //!
-//! [`lookup`] 自体が `cfg` で 2 実装に分岐しており、release ビルドには
-//! `dev_fs` のファイルシステムアクセスコードが**構造的に含まれない**
-//! （`force-embed` フィーチャーで debug ビルドのまま本番相当の埋め込み経路を
-//! CI 検証できる、`dist-server/Cargo.toml` 参照）。
-//!
-//! `DevFilesystem` モードの [`lookup`] は、URL パスが `WASM_PATH_PREFIX`
-//! （`/static/wasm/`）で始まる場合に限り、`dev_fs::lookup` が `None`
-//! （未検出）を返したときに [`embedded_lookup`] へフォールバックする。WASM
-//! ビルド成果物（TASK-10.2b、イシュー #110。`dist-server/build.rs` 参照）は
-//! ソースツリー `static/` に実体を持たず `OUT_DIR` 完結で埋め込まれるため、
-//! この限定フォールバックがないと dev モードで `/static/wasm/*` が 404 に
-//! なる。フォールバックを `/static/wasm/*` 以外にも広げると、実際には
-//! ディスク上に存在しない（削除済み・未配置の）アセットがコンパイル時の
-//! 埋め込みテーブルから配信されてしまい、dev モード固有の「ディスクの
-//! 状態がそのまま反映される」ファイルシステム意味論を壊す（レビュー
-//! 指摘: PR #217）。
-//!
-//! # 即時反映の保証（REQ-10、TASK-10.1b、イシュー #107）
-//!
-//! `dev_fs::lookup` はリクエストのたびに `fs::read` でディスクから読み直し、
-//! 内容をキャッシュ・メモ化しない。これにより起動後の追加・更新・削除が
-//! リビルド・プロセス再起動なしで次リクエストから反映される（
-//! `dev_fs::tests` の `updated_file_content_is_reflected_on_next_lookup` /
-//! `file_created_after_startup_is_served_immediately` /
-//! `deleted_file_returns_none_immediately` が固定する契約。将来の最適化
-//! （内容キャッシュ等）を追加する際は REQ-10 を壊さないことを確認する）。
-//! ブラウザ側キャッシュ対策（`Cache-Control: no-store`）は `routes.rs` の
-//! `RouteResponse::cache_control` が担う。この即時反映契約は `/static/wasm/*`
-//! 以外のパスにのみ適用される（`/static/wasm/*` は上記のとおり dev モード
-//! でも常に埋め込みテーブルから配信されるため、意図的に対象外）。
-//!
-//! # セキュリティ不変条件（パストラバーサル、REQ 系 OWASP A01）
-//!
-//! - [`embedded_lookup`] はコンパイル時に確定した固定テーブルへの完全一致検索
-//!   のみを行い、実行時にファイルシステムへアクセスしない。`../` を含むパスや
-//!   URL エンコードされたパストラバーサル試行はテーブル中のいずれのキーとも
-//!   完全一致しないため常に `None`（404 相当）となる。
-//! - `dev_fs::lookup` は「`static/` ルート配下のみ読める」ことを
-//!   事前拒否（`..`・絶対パス成分・NUL 混入の検査）と事後検証
-//!   （`fs::canonicalize` 後の `starts_with` によるルート内包含確認）の
-//!   二重防御で保証する。パーセントデコードは行わない（`dev_fs` モジュール
-//!   ドキュメント参照）。
+//! - [`embedded_lookup`] は固定テーブルの完全一致検索のみで FS に触れず、`../` や URL エンコードされた
+//!   トラバーサルはどのキーにも一致せず `None`（404 相当）。
+//! - `dev_fs::lookup` は事前拒否（`..`・絶対パス成分・NUL）と事後検証（`fs::canonicalize` 後の
+//!   `starts_with`）の二重防御で `static/` ルート配下のみ読める。パーセントデコードはしない。
 
 use std::borrow::Cow;
 
@@ -132,8 +98,7 @@ pub fn lookup(url_path: &str) -> Option<Cow<'static, [u8]>> {
     // コンパイル時には存在したが実行時にディスクから削除・変更された通常
     // アセットまで埋め込みテーブルから配信されてしまい、REQ-10（即時反映。
     // 上記モジュール doc 参照）が保証する「ディスクの状態がそのまま反映
-    // される」dev モードのファイルシステム意味論を壊す（レビュー指摘:
-    // PR #217）。
+    // される」dev モードのファイルシステム意味論を壊す。
     if is_wasm_asset_path(url_path) {
         return embedded_lookup(url_path).map(Cow::Borrowed);
     }
@@ -313,8 +278,7 @@ mod dev_fs {
             // 弾かれる。canonicalize + starts_with（事後検証）まで到達しない
             // ケース。その独立した検証は下記
             // `symlink_escaping_static_root_is_rejected_by_canonicalize_check`
-            // が担う（レビュー指摘: 本テストが事後検証を検証していると誤認
-            // させる命名・コメントだったため是正）。
+            // が担う。
             assert!(lookup("/static/sub/../../Cargo.toml").is_none());
         }
 
@@ -485,11 +449,10 @@ mod tests {
     }
 
     // 以下は dev モード（[`super::lookup`] が `dev_fs` フォールバック経路を
-    // 持つビルド構成）限定の回帰テスト。レビュー指摘（PR #217）: dev モードで
-    // `embedded_lookup` へのフォールバックが `/static/wasm/*` 以外にも
-    // 及んでいた（ディスクから削除・変更された通常アセットが埋め込み
-    // テーブルから配信され、REQ-10 の即時反映意味論を壊す）ため、
-    // フォールバック対象を `WASM_PATH_PREFIX` 配下に限定した。
+    // 持つビルド構成）限定の回帰テスト。`embedded_lookup` へのフォールバックが
+    // `WASM_PATH_PREFIX` 配下に限られること（ディスクから削除・変更された通常
+    // アセットが埋め込みテーブルから配信されず、REQ-10 の即時反映意味論を保つこと）
+    // を固定する。
     #[cfg(all(debug_assertions, not(feature = "force-embed")))]
     mod dev_mode_fallback_scope {
         use super::super::is_wasm_asset_path;

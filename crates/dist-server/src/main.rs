@@ -1,52 +1,21 @@
 //! `fandhe-frontend-dist-server` の起動エントリ。
 //!
-//! bind 先アドレスは次の優先順位で決定する（イシュー #3336、#3335 で確定した
-//! Vercel Container Images 向け仕様）:
+//! bind 先は `FANDHE_FRONTEND_BIND_ADDR`（設定されていればそのまま）→ `PORT`（`0.0.0.0:$PORT`、Vercel Container
+//! Images の契約）→ 既定 `127.0.0.1:3100` の順で決める。空文字は `-e` で打ち消せるよう「未設定」扱い。決定ロジックは
+//! 環境変数を読まない純粋関数 [`resolve_bind_addr`] で、プロセス環境を読むのは `run()` だけ。接続は 1 件ごとに `hyper`
+//! （HTTP/1.1）で処理し、ルーティングは `routes::route_request` に委譲する薄いトランスポート層。
 //!
-//! 1. `FANDHE_FRONTEND_BIND_ADDR` が設定されていればその値をそのまま使う（従来どおり）
-//! 2. 未設定で `PORT` が設定されていれば `0.0.0.0:$PORT`（Vercel Container Images が
-//!    既定で要求する「`PORT` 環境変数でポートを受け取り全インターフェースで listen する」
-//!    契約に応える経路）
-//! 3. どちらも未設定なら既定 `127.0.0.1:3100`
-//!
-//! 空文字（`FANDHE_FRONTEND_BIND_ADDR=` / `PORT=`）はコンテナ実行時に `-e` で環境変数を
-//! 打ち消せるよう「未設定」として扱う。決定ロジックは [`resolve_bind_addr`]（プロセス
-//! 環境変数を読まない純粋関数）に切り出してあり、`run()` のみがプロセス環境を読む。
-//!
-//! 1 接続ごとに `hyper`（HTTP/1.1）で処理する。実際のルーティング・レスポンス生成は
-//! `fandhe_frontend_dist_server::routes::route_request`（HTTP に依存しない純粋関数）に
-//! 委譲し、本ファイルは「hyper の接続を受けてバイト列に変換する」薄い
-//! トランスポート層のみを担う。
-//!
-//! # graceful shutdown（イシュー #3337）
-//!
-//! Vercel Container Images はスケールイン時に `SIGTERM` を送り、30 秒の猶予後に
-//! 強制終了する契約を持つ。accept ループは新規接続の受付と [`ShutdownSignals`]
-//! のポーリングを [`std::future::poll_fn`] で手動 race させ、`SIGTERM`（Unix）・
-//! `SIGINT`（Unix、Ctrl-C 相当）・非 Unix の Ctrl-C のいずれかを受信すると
-//! ループを抜けて `listener` を明示的に drop する（以後の新規接続は OS レベルで
-//! 即座に拒否され、backlog に滞留しない）。続けて `hyper_util::server::graceful::
-//! GracefulShutdown` が処理中の接続の完了を [`DRAIN_TIMEOUT_SECS`]（Vercel の
-//! 30 秒猶予より短い既定値）まで待ち、間に合わなければ待たずに終了する
-//! （悪意ある・低速なクライアントがプロセス終了を無期限に妨げる事態を防ぐ、
-//! `security.md` A05 参照）。`tokio::select!`/`tokio::join!` は `macros` feature
-//! （`tokio-macros → syn → quote → proc-macro2` の proc-macro 連鎖、本クレートが
-//! 依存グラフ抑制のため意図的に避けている構成）を要求するため使わず、
-//! `std::future::poll_fn` + `std::pin::pin!`（標準ライブラリのみ、追加依存なし）
-//! で手動 race を組む（`drain_within` 参照）。
-//!
-//! # セキュリティ設定（`security.md` A05 セキュリティ設定ミス）
-//!
-//! 既定 bind アドレスはループバック（`127.0.0.1`）とし、外部公開は
-//! `FANDHE_FRONTEND_BIND_ADDR` または `PORT` の明示的なオプトインを要求する。bind 失敗時は
-//! `panic!` せず、アドレスと OS エラーのみを stderr に出力して非 0 終了する
-//! （内部パス・スタックトレース等の機微情報は出力しない）。`PORT` の値が不正な場合も
-//! 黙って既定値へフォールバックせず起動を失敗させ（fail-closed）、エラーメッセージには
-//! `PORT` の実際の値を含めない（カテゴリのみの固定英語文言、機微情報を露出しない）。
-//! シグナルハンドラの登録に失敗した場合（通常起こらない）も `panic!` せず、固定の
-//! 英語メッセージのみを stderr に出して起動を継続する（この場合 graceful shutdown は
-//! 機能しなくなるが、OS 既定の signal disposition〔即時終了〕は引き続き有効なため
-//! 無応答のまま残り続ける危険な状態には陥らない、安全側フォールバック）。
+//! - graceful shutdown: Vercel Container Images はスケールイン時に `SIGTERM` を送り 30 秒後に強制終了する。accept
+//!   ループは新規接続と [`ShutdownSignals`] を `std::future::poll_fn` で手動 race し、`SIGTERM`・`SIGINT`（Unix）か
+//!   非 Unix の Ctrl-C で `listener` を drop して新規接続を拒否する。続く `hyper_util::server::graceful::GracefulShutdown`
+//!   が処理中の接続を [`DRAIN_TIMEOUT_SECS`]（30 秒より短い既定値）まで待ち、超えたら待たずに終了する（低速なクライアント
+//!   による終了妨害の防止、`security.md` A05）。`tokio::select!`/`join!` は `macros` feature（依存グラフ抑制のため避けて
+//!   いる proc-macro 連鎖）を要求するため使わない（`drain_within` 参照）。
+//! - セキュリティ設定（`security.md` A05）: 既定 bind はループバックで、外部公開は `FANDHE_FRONTEND_BIND_ADDR` か `PORT`
+//!   の明示的なオプトインを要求する。bind 失敗時は `panic!` せずアドレスと OS エラーのみを stderr に出して非 0 終了し、
+//!   `PORT` が不正でも黙って既定値へ落とさず起動を失敗させる（fail-closed。エラー文言は固定の英語カテゴリのみで `PORT` の
+//!   値を含めない）。シグナルハンドラの登録に失敗した場合も `panic!` せず固定の英語メッセージを stderr に出して起動を
+//!   継続する（graceful shutdown は効かないが、OS 既定の signal disposition〔即時終了〕は有効なので無応答のまま残らない）。
 
 // `lib.rs` の `#![forbid(unsafe_code)]`（REQ-2）はクレートルートを跨いで継承
 // されないため、バイナリクレートルートである本ファイルにも明示的に付与し、
@@ -338,7 +307,7 @@ async fn run() -> ExitCode {
     // ときのみ行う。`resolve_bind_addr` の契約（`bind_addr` が設定されていれば
     // `port` の値を一切検証しない）を `run()` 側の非 UTF-8 判定にも及ぼすための
     // 分岐で、`FANDHE_FRONTEND_BIND_ADDR` 設定時に非 UTF-8 な `PORT` があっても
-    // 起動失敗させないためのもの（レビュー指摘、イシュー #3336）。
+    // 起動失敗させないためのもの。
     let port_env = if non_empty(bind_addr_env.as_deref()).is_some() {
         None
     } else {

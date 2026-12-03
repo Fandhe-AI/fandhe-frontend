@@ -1,30 +1,19 @@
-//! `crates/dist-server/src/*.rs` の `#[cfg(test)]` ユニットテスト専用
-//! スクラッチ基点（`crates/cli/src/test_scratch.rs` と同一パターン）。
+//! `crates/dist-server/src/*.rs` の `#[cfg(test)]` ユニットテスト専用スクラッチ基点
+//! （`crates/cli/src/test_scratch.rs` と同一パターン）。
 //!
-//! 統合テスト（`tests/` 配下）は `env!("CARGO_TARGET_TMPDIR")` で
-//! コンパイル時に `<target>/tmp` を確定できる（cargo がテストバイナリの
-//! コンパイル時のみ設定する、Cargo Book「Environment variables Cargo sets
-//! for crates」）。一方、本クレートの `src/*.rs` 内 `#[cfg(test)]` は
-//! ユニットテストバイナリとしてコンパイルされるため `CARGO_TARGET_TMPDIR`
-//! は設定されず、`env!("CARGO_TARGET_TMPDIR")` はコンパイルエラーになる。
-//!
-//! このため以下の優先順位で `<target>/tmp` 相当へ解決し、`/tmp`
-//! （world-writable な共有領域、symlink/TOCTOU 面の温床）へは一切
-//! フォールバックしない（イシュー #637 の事実誤認の再発防止、#658）:
+//! 統合テスト（`tests/`）は `env!("CARGO_TARGET_TMPDIR")` で `<target>/tmp` を確定できるが、`src/*.rs` 内の
+//! `#[cfg(test)]` はユニットテストバイナリとしてコンパイルされ `CARGO_TARGET_TMPDIR` が設定されず、`env!` は
+//! コンパイルエラーになる。そこで次の優先順位で `<target>/tmp` 相当へ解決し、`/tmp`（world-writable な共有領域、
+//! symlink/TOCTOU 面の温床）へは一切フォールバックしない:
 //!
 //! 1. 実行時 `CARGO_TARGET_TMPDIR`（明示上書き。特殊なテスト実行環境向け）
-//! 2. 実行時 `CARGO_TARGET_DIR`（self-hosted runner の共有
-//!    `/cargo-target` 環境下では `/cargo-target/tmp` に収束し、統合テストの
-//!    `env!("CARGO_TARGET_TMPDIR")` と同一の管理範囲に閉じる）
-//! 3. `env!("CARGO_MANIFEST_DIR")` 基準のローカル既定レイアウト
-//!    （`<repo>/target/tmp`。`.cargo/config.toml` の `build.target-dir`
-//!    指定は環境変数からは見えない既知の限界だが、その場合もリポジトリ内
-//!    `target/tmp` に収まり `/tmp` へは落ちない）
+//! 2. 実行時 `CARGO_TARGET_DIR`（self-hosted runner の共有 `/cargo-target` 下では `/cargo-target/tmp` に収束し、
+//!    統合テストの `env!("CARGO_TARGET_TMPDIR")` と同じ管理範囲に閉じる）
+//! 3. `env!("CARGO_MANIFEST_DIR")` 基準のローカル既定（`<repo>/target/tmp`。`.cargo/config.toml` の
+//!    `build.target-dir` は環境変数から見えない既知の限界だが、その場合もリポジトリ内 `target/tmp` に収まる）
 //!
-//! `build.rs` は `#[path = "src/wasm_stage_cache.rs"]` でこのモジュールを
-//! 含むファイルをソースレベル共有するが、build script のコンパイルは
-//! `cfg(test)` が常に偽であるため本モジュール（および参照元の
-//! `#[cfg(test)] mod tests`）は build.rs 側の成果物には一切含まれない。
+//! `build.rs` は `#[path = "src/wasm_stage_cache.rs"]` でこのモジュールを含むファイルを共有するが、build script
+//! のコンパイルは `cfg(test)` が常に偽なので、本モジュールと参照元の `#[cfg(test)] mod tests` は含まれない。
 
 use std::path::PathBuf;
 

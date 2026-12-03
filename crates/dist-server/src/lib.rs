@@ -5,47 +5,18 @@
 //! # クレート構成
 //!
 //! - [`mime`]: 拡張子 → `Content-Type` の固定表（`mime_guess` の代替）。
-//! - [`assets`]: 静的アセット配信層。開発 / 本番モード（[`assets::AssetMode`]）
-//!   に応じて `static/` ディレクトリからの実行時読み込みと `build.rs` 生成
-//!   埋め込みテーブルの完全一致検索を切り替える（TASK-10.1a、イシュー #106）。
-//! - [`routes`]: HTTP に依存しないルート解決層（[`routes::route_request`]）。
-//!   ページ解決は `fandhe_frontend_server::ssr::respond`（TASK-6.1c の SSR コア）へ委譲し、
-//!   静的アセットは `assets::lookup` で解決する。
-//! - `main.rs`: hyper 接続処理（本ファイルには含めない。テスト容易性のため
-//!   HTTP 層と純粋なルーティング層を分離する）。起動時にアセット配信モードを
-//!   1 行ログ出力する（[`assets::active_mode`] 参照）。`SIGTERM`/`SIGINT`
-//!   受信時の graceful shutdown（イシュー #3337）も、受信・drain 開始・
-//!   終了の各段で 1 行ずつログ出力する。
+//! - [`assets`]: 静的アセット配信層。[`assets::AssetMode`] に応じて、`debug_assertions` かつ
+//!   `not(feature = "force-embed")` では `static/` からの実行時読み込み、release または `force-embed` では
+//!   `build.rs` 生成テーブルの完全一致検索に切り替える（TASK-10.1a）。
+//! - [`routes`]: HTTP に依存しないルート解決層（[`routes::route_request`]）。ページは
+//!   `fandhe_frontend_server::ssr::respond`（TASK-6.1c の SSR コア）へ委譲し、静的アセットは `assets::lookup` で解決する。
+//! - `main.rs`: hyper 接続処理（テスト容易性のため HTTP 層と純粋なルーティング層を分離）。起動時にアセット配信
+//!   モードを 1 行ログ出力し（[`assets::active_mode`]）、`SIGTERM`/`SIGINT` 受信時は graceful shutdown の各段を出力する。
 //!
-//! # 開発 / 本番モード切り替え（TASK-10.1a、イシュー #106）
-//!
-//! | ビルド条件 | モード | 実行時ファイルシステムアクセス |
-//! |-----------|--------|-------------------------------|
-//! | `debug_assertions` かつ `not(feature = "force-embed")` | [`assets::AssetMode::DevFilesystem`] | あり（`static/` から読む。リビルドなし反映） |
-//! | release、または `force-embed` フィーチャー有効 | [`assets::AssetMode::Embedded`] | なし（コンパイル時埋め込みテーブルの完全一致検索のみ） |
-//!
-//! 開発モードのファイルシステム読み込みは「`..`/絶対パス成分の事前拒否 +
-//! `fs::canonicalize` 後の `static/` ルート `starts_with` 検査」の二重防御で
-//! パストラバーサル不能性（OWASP A01）を維持する（`assets.rs` の `dev_fs`
-//! モジュール参照）。リビルドなし反映（REQ-10）は、`dev_fs::lookup` が
-//! 毎リクエストごとにディスクの最新内容を読みキャッシュ・メモ化しないこと
-//! （`assets.rs` の回帰テスト参照）と、開発モードの静的アセット応答へ
-//! `Cache-Control: no-store` を付与してブラウザキャッシュの影響を排除する
-//! こと（[`routes::RouteResponse::cache_control`]）の 2 点で実証済み
-//! （TASK-10.1b、イシュー #107）。
-//!
-//! # 依存構成の理由（REQ-3）
-//!
-//! `Cargo.toml` のコメント参照。`rust-embed`・`axum` はいずれも依存グラフの
-//! 深さ上限（6）を構造的に超過するため採用せず、`hyper` + `hyper-util` +
-//! `http-body-util` + `tokio` の直接構成としている。
-//!
-//! # 既定エスケープ・forbid(unsafe_code) の維持
-//!
-//! 本クレートは HTML 文字列を独自に組み立てない（`routes` モジュール参照）。
-//! `unsafe` も使用しない（`hyper`/`tokio` 自体の内部実装は対象外。
-//! `docs/policy/unsafe-boundary.md` の対象は WASM/FFI 境界クレートのみで
-//! 本クレートは非該当）。
+//! 開発モードは、パストラバーサル不能性（OWASP A01）と、リビルドなし反映（REQ-10: 毎回読み直し + `Cache-Control:
+//! no-store`、[`routes::RouteResponse::cache_control`]）を維持する（詳細は `assets.rs`）。依存は REQ-3 の深さ上限（6）
+//! のため `rust-embed`・`axum` を使わず `hyper` + `hyper-util` + `http-body-util` + `tokio` の直接構成（`Cargo.toml` 参照）。
+//! HTML 文字列は独自に組み立てず（`routes` 参照）、`unsafe` も使わない（`docs/policy/unsafe-boundary.md` の対象外）。
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -59,8 +30,7 @@ pub mod bench_support;
 pub mod mime;
 pub mod routes;
 /// `build.rs` の `OUT_DIR` から `CARGO_TARGET_DIR` を逆算する純粋関数
-/// （`PATH` 監視ループで Cargo 生成物ディレクトリを除外するために使う、
-/// PR #1980 レビュー指摘）。`wasm_stage_cache`・`workspace_detect` と同様に
+/// （`PATH` 監視ループで Cargo 生成物ディレクトリを除外するために使う）。`wasm_stage_cache`・`workspace_detect` と同様に
 /// `build.rs` から `#[path]` でソースレベル共有する
 /// （`src/target_dir.rs` 冒頭コメント参照）。
 #[doc(hidden)]

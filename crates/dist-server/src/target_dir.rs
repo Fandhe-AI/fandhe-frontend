@@ -1,66 +1,23 @@
 //! `OUT_DIR` から、そのビルドが使っている `CARGO_TARGET_DIR` を逆算する
 //! 純粋関数。
 //!
-//! かつて `build.rs` が `#[path]` でソースレベル共有し、`PATH` 上の
-//! Cargo 自身の生成物ディレクトリ（`target/<profile>` 等）を
-//! `rerun-if-changed` 監視から除外する用途に使っていたが、その呼び出し元
-//! （PATH 全ディレクトリの監視登録トリガー）自体がローカルビルドを長時間
-//! 停止させる原因だったため削除した（イシュー #2594）。本ファイルは
-//! `lib.rs` 経由の通常クレートモジュールとしてのみ残り、
-//! `cargo test -p fandhe-frontend-dist-server` のユニットテスト対象である。
+//! `lib.rs` 経由の通常クレートモジュールで、`cargo test -p fandhe-frontend-dist-server` のユニットテスト対象。
 
 use std::path::{Path, PathBuf};
 
-/// `OUT_DIR`（cargo が保証する固定階層 `<CARGO_TARGET_DIR>/[<triple>/]<profile>/
-/// build/<pkg>-<hash>/out`）から、このビルドが使っている `CARGO_TARGET_DIR` を
-/// 逆算する。かつて `build.rs::run_wasm_stage` の `PATH` 監視ループが
-/// Cargo 自身の生成物ディレクトリ（`target/<profile>`・`target/<profile>/deps`、
-/// `--target` 指定時は `target/<triple>/<profile>`・
-/// `target/<triple>/<profile>/deps`）を除外するために使っていた（PR #1980
-/// レビュー指摘）が、その監視ループ自体をイシュー #2594 で削除したため、
-/// 現在この関数は `lib.rs` 経由のユニットテストからのみ呼ばれる。
+/// `OUT_DIR`（cargo の固定階層 `<CARGO_TARGET_DIR>/[<triple>/]<profile>/build/<pkg>-<hash>/out`）から
+/// このビルドの `CARGO_TARGET_DIR` を逆算する。現在は `lib.rs` 経由のユニットテストからのみ呼ばれる。
 ///
-/// # ホストビルドと `--target` 指定ビルドの両階層に対応する
+/// - 逆算: `OUT_DIR` の 4 段上の祖先を返す。`--target <triple>` 指定ビルドでは cargo が `<triple>` 階層を
+///   挟むため、4 段目のディレクトリ名が `target_triple`（呼び出し元は `TARGET` 環境変数を渡す）と一致する
+///   ときはさらに 1 段上がる。一致しなければホストビルドとみなして 4 段目をそのまま返す。
+/// - 優先順位: 逆算を常に優先する。`OUT_DIR` は cargo が絶対パスで設定するため結果も絶対パスになり、
+///   `CARGO_TARGET_DIR=target` のような相対指定や `--target-dir` との不一致に左右されない。
+/// - フォールバック: 逆算できない（想定より浅い `OUT_DIR`）場合に限り `cargo_target_dir_env` を使う。
+///   相対値は `current_dir` を基準に絶対化し、`current_dir` が無ければ比較不能な相対パスを返さず `None`。
+/// - `None`: いずれでも解決できない。呼び出し元は除外なし（フェイルオープン）として扱う。
 ///
-/// `OUT_DIR` の祖先を 4 段上がった位置（`out` → `<pkg>-<hash>` → `build` →
-/// `<profile>` → 4 段目）は、ホストビルド（`cargo build`、`--target` なし）
-/// では `CARGO_TARGET_DIR` そのものだが、`--target <triple>` 指定ビルドでは
-/// cargo がさらに `<triple>` セグメントを挟むため `<CARGO_TARGET_DIR>/<triple>`
-/// になる。区別するため、`target_triple` 引数（呼び出し元は `TARGET` 環境
-/// 変数を渡す。cargo が build script に常に設定する）と 4 段目ディレクトリ名
-/// が一致する場合はさらに 1 段上がる。一致しない場合はホストビルドとみなし
-/// 4 段目をそのまま返す。
-///
-/// 呼び出し元（`build.rs`）はこの戻り値を `PATH` 上の各エントリに対して
-/// `Path::starts_with` で比較し、Cargo 自身の生成物ディレクトリを除外する
-/// （直後のコメント参照）。`Path::starts_with` はコンポーネント単位の比較で
-/// あり、比較対象の双方が絶対パスであることを前提とする（例えば相対パス
-/// `"target"` は `PATH` エントリの絶対パスに対して `starts_with` が常に
-/// `false` を返す）。`OUT_DIR` は cargo が常に絶対パスとして設定する
-/// ため、この逆算結果は常に絶対パスになる。一方 `cargo_target_dir_env`
-/// （`CARGO_TARGET_DIR` 環境変数）は `CARGO_TARGET_DIR=target` のような
-/// 相対指定もそのまま渡ってくる契約である。このため `OUT_DIR` からの逆算を
-/// 常に優先し（実運用の cargo ビルドでは `OUT_DIR` は必ず固定階層
-/// `<CARGO_TARGET_DIR>/[<triple>/]<profile>/build/<pkg>-<hash>/out` を
-/// 満たすため、この分岐が失敗することはない）、逆算が `None`（想定より
-/// 浅い `OUT_DIR` 階層。テスト環境等、実運用では到達しない）の場合に限り
-/// `cargo_target_dir_env` へフォールバックする（`--target-dir`/
-/// `CARGO_TARGET_DIR` で明示指定された値を cargo が build script へ
-/// そのまま伝える将来の挙動変化や、呼び出し元がテスト目的で明示指定する
-/// ケースへの保険）。このフォールバック値が相対パスのまま返ると、呼び出し
-/// 元の絶対パス前提の `Path::starts_with` 比較が常に失敗し、Cargo の
-/// 生成物ディレクトリが監視対象に残ってしまう（相対 `CARGO_TARGET_DIR`
-/// 自体は逆算優先により通常経路では作用しないが、フォールバック経路にも
-/// 同じ穴を残さないための防御、codex P1 / Cursor Bugbot 指摘）。このため
-/// フォールバック時も `current_dir`（呼び出し元は `std::env::current_dir()`
-/// を渡す）を基準に絶対化してから返す。`current_dir` 自体が渡されない、
-/// または絶対化に必要な情報が欠けている場合は比較不能な相対パスを返す
-/// リスクが残るが、実運用でこのフォールバック分岐に到達すること自体が
-/// ない（上記の通り `OUT_DIR` 逆算が必ず成功する）ため実害はない。
-///
-/// 逆算・フォールバックのいずれでも解決できない場合は `None` を返し、
-/// 呼び出し元は除外なし（フェイルオープン、監視漏れなし側）に
-/// フォールバックする。
+/// 戻り値を `Path::starts_with`（コンポーネント単位の比較）に使う側は、双方が絶対パスである前提を守ること。
 pub fn cargo_target_dir_from_out_dir(
     out_dir: &Path,
     target_triple: Option<&str>,
@@ -111,8 +68,7 @@ mod tests {
     /// `--target <triple>` 指定ビルドの `OUT_DIR` 形状
     /// `<CARGO_TARGET_DIR>/<triple>/<profile>/build/<pkg>-<hash>/out` では、
     /// 4 段上の祖先は triple ディレクトリでしかないため、triple 名が一致した
-    /// 場合はさらに 1 段上がって `CARGO_TARGET_DIR` を返す
-    /// （本 PR のレビュー指摘の再現ケース）。
+    /// 場合はさらに 1 段上がって `CARGO_TARGET_DIR` を返す。
     #[test]
     fn target_triple_build_out_dir_resolves_to_target_dir() {
         let out_dir =
@@ -149,9 +105,8 @@ mod tests {
     /// `OUT_DIR` から正しく逆算できる場合は、`CARGO_TARGET_DIR` 環境変数が
     /// 明示されていても逆算結果を優先する。`OUT_DIR` は cargo が常に絶対
     /// パスとして設定するため、呼び出し元の `Path::starts_with` 比較
-    /// （双方が絶対パスであることが前提）が確実に機能する（codex P1 /
-    /// Cursor Bugbot 指摘: 環境変数優先だと相対指定・`--target-dir` との
-    /// 不一致で除外が効かなくなり再ビルドループが再発する）。
+    /// （双方が絶対パスであることが前提）が確実に機能する（環境変数を優先すると
+    /// 相対指定や `--target-dir` との不一致で比較が外れる）。
     #[test]
     fn out_dir_resolution_takes_priority_over_env() {
         let out_dir =
@@ -223,7 +178,7 @@ mod tests {
     /// `CARGO_TARGET_DIR` 環境変数が相対値（`CARGO_TARGET_DIR=target`）でも、
     /// 通常経路（`OUT_DIR` が固定階層を満たす）では逆算が優先されるため、
     /// 返る値は常に `OUT_DIR` 由来の絶対パスであり、相対値の `current_dir`
-    /// 解決は行われない（codex P1 / Cursor Bugbot 指摘の再現・回帰確認）。
+    /// 解決は行われない。
     #[test]
     fn relative_env_never_leaks_when_out_dir_resolution_succeeds() {
         let out_dir = PathBuf::from("/repo/target/release/build/pkg-abcdef/out");
@@ -254,8 +209,7 @@ mod tests {
 
     /// 想定より浅い `OUT_DIR` 階層でフォールバックへ入り、かつ
     /// `CARGO_TARGET_DIR` 環境変数が相対値の場合は、`current_dir` を基準に
-    /// 絶対化してから返す。フォールバック経路にも相対パスの穴を残さない
-    /// （codex P1 / Cursor Bugbot 指摘、フォールバック側の防御的対応）。
+    /// 絶対化してから返す。フォールバック経路にも相対パスを残さない。
     #[test]
     fn shallow_out_dir_fallback_absolutizes_relative_env_with_current_dir() {
         let out_dir = PathBuf::from("/out");
