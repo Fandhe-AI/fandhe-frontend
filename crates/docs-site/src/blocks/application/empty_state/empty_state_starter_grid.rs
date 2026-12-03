@@ -1,89 +1,24 @@
-//! `empty-state-starter-grid` block（イシュー #2972。親トラッキング #2951。
-//! Application / Empty State カテゴリ、3 件目）。候補（サイト内に実在する
-//! ガイド・サンプル・API カタログ等の索引ページ）を「アイコン + 題名 +
-//! 説明 + 開く操作」のタイルとしてグリッドで並べる空状態。主参照 R0463
-//! （代表構成）を軸に、R1396（テンプレート選択の 2 列グリッド・全面
-//! クリック）を集約する。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記す（`empty_state_invite_team` と同じ扱い）。タイルの遷移先は
-//! プロジェクト・テンプレートの開始操作ではなく、あくまでサイト内索引
-//! ページへの案内である（イシュー #2972 PR #3424 の Codex 指摘を受け、
-//! 導入文・Demo の文言を実際の遷移先に合わせている）。
+//! `empty-state-starter-grid` block（Application / Empty State）。サイト内の索引ページ等の候補を「アイコン + 題名 +
+//! 説明 + 開く操作」のタイルでグリッド表示する空状態（主参照 R0463、集約元 R1396）。遷移先は索引への案内で開始操作ではない。
 //!
-//! # 使用部品
+//! - 使用部品: `item` / `icon` / `heading` / `text` / `link` の 5 部品（[`BLOCK`] の `parts` と一致させる契約。
+//!   `blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
+//! - `button` を使わない: タイル全体リンクと開くボタンの両立は `<a>` に `<button>` を入れ子にして HTML 不正になり、
+//!   無 JS ボタンをリンク下へ並べる案も無意味な追加停止点を増やす。[`super::super::marketing::footer::footer_cta_columns`]
+//!   と同型で `link::root`（[`open_link`]）をボタン風にし、stretched-link（`::after { inset: 0 }`）で全面へ拡張する。
+//!   末尾の「Blocks 一覧に戻る」も `link::root`（`LinkVariant::Underline`、`href="../"` は索引へ戻る）。
+//! - `id`/`aria-labelledby` を出さないため 2 版を同一 Demo に並記しても衝突しない（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`）。
+//! - アイコンは [`icon::icon`] へ [`el`] の線画（`stroke="currentColor"`, `fill="none"`、`IconProps::label` なし）。実在ブランドのロゴ・商標は模さない。
+//!   文言は架空（PII なし）。`<form>` なし。
 //!
-//! `item` / `icon` / `heading` / `text` / `link` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! # 構造
 //!
-//! # `button` を使わない（Issue の部品指示からの意図的逸脱）
+//! `link_overlay` を使わず「開く」リンクを `position: relative` の `item::root` 全面に広げる。名前は `aria-label="<題名> を開く"`。
+//! 列数は `@container` で `36rem` 未満 1 列・以上 2 列・`56rem` 以上かつ `data-columns="3"` のみ 3 列。
 //!
-//! Issue は `button` を使用部品に含めるが、「タイル全体をリンク」と
-//! 「開くボタン」を両立させようとすると `<a>` に `<button>` を入れ子にする
-//! ことになり HTML 不正になる。`type="button"` の無 JS ボタンをリンクの
-//! 下へ並べる案も、キーボード・支援技術に無意味な追加停止点を増やすため
-//! 採らない。[`super::super::marketing::footer::footer_cta_columns`]
-//! （`button` を `parts` から除外しボタン風外見の `link::root` へ置き換えた
-//! 先例）と同型の判断で `link::root`（[`open_link`]）をボタン風に装飾し、
-//! CSS の stretched-link（`::after { inset: 0 }`）でタイル全面へ拡張する。
-//! 末尾の「Blocks 一覧に戻る」導線も `link::root`（`LinkVariant::Underline`）
-//! にする。`href="../"` は Blocks 索引ページへ戻るリンクであり（空の
-//! プロジェクトを開始する導線ではない）、レビュー指摘（イシュー #2972
-//! PR #3424 の Codex 指摘）を受けてリンク文言を実遷移先に合わせている。
+//! # href の方針
 //!
-//! # 構造（1 タイル = `<a>` 1 個）
-//!
-//! [`grid_list_action_tiles`](super::super::grid_list::grid_list_action_tiles)
-//! と異なり `link_overlay` は使用部品に含めないため、タイル全体を包む外側
-//! リンクを重ねる方式ではなく、タイル内の「開く」リンク（[`open_link`]）
-//! 自体を `position: relative` の `item::root` いっぱいに広げる
-//! stretched-link 方式を採る（`item::root` 自身は overlay を持たないため
-//! `[data-blocks-empty-state-starter-grid-tile]` 側に `position: relative`
-//! を宣言する）。アクセシブル名は `aria-label="<題名> を開く"`。
-//!
-//! # href の方針（`href="#"` を使わない）
-//!
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れず、
-//! タイルはいずれもサイト内に実在する索引ページへの相対パス
-//! （[`grid_list_action_tiles`](super::super::grid_list::grid_list_action_tiles)
-//! と同じ先例）を指す。実利用時は自分のページ URL へ差し替えることを
-//! `site/blocks/empty-state-starter-grid.md` の導入文で明記する。
-//!
-//! # `@container` によるレスポンシブ列数
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`
-//! （コンテナクエリ）で判定する（`empty_state_invite_team` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-empty-state-starter-grid-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `36rem` 未満では常に 1 列、`36rem` 以上では
-//! 2 列、`56rem` 以上かつ `data-columns="3"`（代表構成版）のみ 3 列へ
-//! 切り替える。
-//!
-//! # `id` は出力しない
-//!
-//! 見出し・入力に紐付ける `id`/`aria-labelledby` を一切使わないため
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）、2 版を同一 Demo 内へ並記しても
-//! 衝突しない。
-//!
-//! # アイコンは自作の単純図形
-//!
-//! [`fandhe_frontend_pre_styled_ui::icon`] を使用部品に含めるため、装飾
-//! アイコンは [`icon::icon`] へ [`el`] による線画（`stroke="currentColor"`,
-//! `fill="none"`）を渡して組み立てる（`grid_list_action_tiles::geo_icon` と
-//! 同型のパターン）。装飾用途のため `IconProps::label` は付けない。実在
-//! ブランドのロゴ・商標は模さない。
-//!
-//! # ダミー素材について
-//!
-//! 題名・説明はすべて独自の架空文言であり、実企業名・実在人物・PII を
-//! 含まない。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。
+//! `href="#"` を使わず、サイト内に実在する索引ページへの相対パスを指す。実利用時の差し替えは `site/blocks/empty-state-starter-grid.md` の導入文で明記する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

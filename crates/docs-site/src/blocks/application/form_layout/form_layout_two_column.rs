@@ -1,101 +1,27 @@
-//! `form-layout-two-column` block（イシュー #2916。Application/Form Layout
-//! カテゴリ、親トラッキング #2892「Blocks 目的別パーツ拡充」
-//! 配下）。各セクションを左列（見出し + 説明文）・右列（入力欄）に分けた
-//! 2 カラムフォームの合成例。対応表 ID R0969（代表構成）と R0970（右列を
-//! カードに入れ、セクションごとに独立した保存ボタンを持つ版）を集約する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`card-form-footer`〔イシュー #2899〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `field` / `fieldset` / `input` / `textarea` /
-//! `native-select` / `checkbox` / `radio-group` / `card` / `button` の
-//! 11 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! Issue 本文の部品一覧に `text`（styled）を加えている差分は、左列の
-//! 説明文の表現に必要なためである（`site/blocks/form-layout-two-column.md`
-//! 「原案差分メモ」節参照）。新しい UI 部品は追加しない。
+//! `form-layout-two-column` block（Application / Form Layout）。各セクションを左列（見出し + 説明）・右列（入力欄）に分けた 2 カラムフォーム。R0969（代表）と R0970 を集約。
+//! 部品は `heading` / `text` / `field` / `fieldset` / `input` / `textarea` / `native-select` / `checkbox` / `radio-group` / `card` / `button` の 11 部品（[`BLOCK`] の `parts` と一致させる契約）。
+//! `text` は左列の説明文に必要な差分（`site/blocks/form-layout-two-column.md`「原案差分メモ」）。
+//! 部品は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-form-layout-two-column-*`（素の `div` は `.…-*`）。styled `text` は `styled_text` で取り込み、見出しは `HeadingLevel::H3`。
+//! `<form>` なし（ボタンは既定 `type="button"`）。文言は独自・架空で転記制限に従う。
 //!
 //! # variant A / variant B の 2 例を並べる理由
 //!
-//! 主参照 R0969（[`panel_single_save`]、右列をカードに入れず 3 セクション +
-//! パネル末尾の共通操作行）に対し、集約元 R0970（[`panel_section_save`]、
-//! 右列を [`card::root`] に入れセクションごとに独立した保存ボタンを持つ版）
-//! を差分として並置する。`card-form-footer`/`pricing-single-split` と同型の
-//! 判断で、1 つの Demo へ詰め込むより 2 例を並べる方が違いを一目で読み取れる。
+//! 主参照 R0969（[`panel_single_save`]、右列をカードに入れず共通操作行）に対し、R0970（[`panel_section_save`]、右列を [`card::root`] に入れセクションごとに保存ボタン）を並置して違いを読み取りやすくする。
 //!
 //! # コンテナクエリで 2 カラム化する理由
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@media` ではなく
-//! `description-list-horizontal`/`form-layout-inline-labels` と同型の
-//! `@container` を使う。各パネル（`.blocks-form-layout-two-column-panel`）へ
-//! `container-type: inline-size; container-name:
-//! blocks-form-layout-two-column;` を宣言し、`(min-width: 48rem)` のときだけ
-//! セクションを `grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)` の
-//! 2 カラムへ切り替える。既定（狭幅）は縦積みで、見出しが入力欄の上に来る。
+//! Demo 枠幅はビューポートと一致しないため `@media` でなく `@container`。`.blocks-form-layout-two-column-panel` の `container-type: inline-size` で `(min-width: 48rem)` のときだけ `minmax(0, 1fr) minmax(0, 2fr)` の 2 カラム、
+//! 狭幅は縦積み。
 //!
 //! # checkbox / radio group をネイティブ disabled にする理由
 //!
-//! [`checkbox::hidden_input`]/[`radio_group::item_hidden_input`] は有効な
-//! ネイティブ `<input>` であり、`disabled` を渡さない構成では docs サイトが
-//! JS ハイドレーションを行わなくてもラベルクリック・キーボード操作で
-//! ブラウザが `checked` をネイティブに切り替えてしまう。一方見た目
-//! （`data-state="checked"`）は SSR 時の引数から固定生成されるため追従
-//! せず、選択・送信される値と支援技術が認識する状態・視覚表示が食い違う
-//! （`contact_split_form_image`/`contact_centered_form` と同じ問題）。本
-//! Demo は静的な初期状態のみを示す（`docs/policy/intentional-non-adoption.md`
-//! §3.25、UI コンポーネント層はアプリケーションロジックを内包しない）ため、
-//! [`CheckboxProps`]/[`RadioGroupProps`] の `disabled: true` を全パーツへ
-//! 共有し、ネイティブ `disabled` 属性で操作を構造的に禁止する。
-//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は
-//! [`LAYOUT_CSS`] で中和し、通常の checkbox/radio group と同じ見た目に保つ。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading`/`text`/`field::root`/`fieldset::root`/`input`/`textarea`/
-//! `native_select`/`checkbox::root`/`radio_group::root`/`card::root`/
-//! `button` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-form-layout-two-column-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため、レイアウトは
-//! `.blocks-form-layout-two-column-*` クラスセレクタを使う。checkbox/
-//! radio group の disabled 中和は既存 block と同型に、レイアウト用の
-//! クラス祖先 + `[data-scope=...][data-part=...][data-disabled]`
-//! （詳細度 0,4,0 以上）で base 宣言（詳細度 0,2,0）を上書きする。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（既存 block と
-//! 同じ回避方法）。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、各セクション見出しは
-//! `HeadingLevel::H3` を使う（既存 block と同じ判断）。
+//! ネイティブ `<input>` は `disabled` なしだと無 JS でも `checked` が切り替わるが、`data-state` は SSR 時の引数で固定され食い違う。静的な初期状態のみ示す方針（`docs/policy/intentional-non-adoption.md` §3.25）
+//! のため [`CheckboxProps`]/[`RadioGroupProps`] の `disabled: true` を全パーツへ共有し、`disabled_declarations()`（`opacity: 0.5` + `cursor: not-allowed`）は祖先 class + `[data-disabled]`（詳細度 0,4,0 以上）で [`LAYOUT_CSS`] が中和する。
 //!
 //! # id / ARIA の方針
 //!
-//! 通常フィールドの id は `field_id` ヘルパ（`format!` で
-//! `blocks-form-layout-two-column-{suffix}` を組み立てる、
-//! `contact_centered_form` と同型）で組み立てる。fieldset の id と legend
-//! id（`fieldset::legend` の導出規則 `"{id}-legend"` に一致させる値）・
-//! radio group の `name` はリテラル定数で固定する（`contact_split_form_image`
-//! と同じ静的な突合の判断）。variant ごとに id 接頭辞を分け
-//! （`-a-*`/`-b-*`）、2 インスタンス間の id 衝突を避ける。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0969、集約元は R0970。文言・配色・アイコンは独自に
-//! 書く（他 block と同じライセンス上の転記制限）。実在の人物・企業名・PII
-//! は使わない。
+//! 通常フィールドの id は `field_id`（`blocks-form-layout-two-column-{suffix}`）。fieldset の id・legend id（`"{id}-legend"` に一致）・radio group の `name` は定数で固定し、
+//! variant ごとに接頭辞（`-a-*`/`-b-*`）を分けて衝突を避ける。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

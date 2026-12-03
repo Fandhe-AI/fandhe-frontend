@@ -1,84 +1,23 @@
-//! `feed-upvote-cards` block（イシュー #2910。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、対応表 ID R0110 の 1 件のみを構造の
-//! 参照元とする合成例。投票数付き投稿カードのフィード）。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `feed-upvote-cards` block（Application / Feed）。投票数付き投稿カードのフィード（R0110）。`<form>`・送信処理・状態機械なしの静的例で、
+//! 文言・人名は架空（PII なし）。取得手段・ファイル名・内部識別子は書かない（`docs/design/motion-reference-adoption-policy.md` §9 の転記制限）。
 //!
-//! # 使用部品
-//!
-//! `card` / `avatar` / `badge` / `button` / `status` / `icon` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `heading`/`text` は追加せず、タイトル・抜粋は `card::title`/
-//! `card::description` で代替する。
-//!
-//! # レイアウト（狭い幅は投票列が上部横並び、`md` 以上で右列固定）
-//!
-//! `< 48rem`（`md` ブレークポイント未満）は投票ボタン + 得票数の列が
-//! カード上部で横並びになり、本文が縦に続く。`>= 48rem` で
-//! `display: grid; grid-template-columns: minmax(0, 1fr) auto` に切り替え、
-//! 投票列を `grid-column: 2` へ固定して視覚上の右列にする（DOM 順は投票列が
-//! 先のまま変えず、`grid-row`/`grid-column` の指定のみで視覚順を入れ替える。
-//! `footer_inline_nav` 等の既存 block と同じ判断で `48rem` はテーマの
-//! `Breakpoint::Md`（768px）と一致するリテラル値を直書きする）。
+//! - 使用部品: `card` / `avatar` / `badge` / `button` / `status` / `icon` の 6 部品（[`BLOCK`] の `parts` と一致させる契約。
+//!   `blocks_nav.rs`/`blocks_contract.rs` が検証）。`heading`/`text` は足さず、タイトル・抜粋は `card::title`/`card::description`。
+//! - レイアウト: `< 48rem` は投票ボタン + 得票数の列が上部で横並び、`>= 48rem` で `grid-template-columns: minmax(0, 1fr) auto`
+//!   に切り替え投票列を `grid-column: 2` へ固定する（DOM 順は不変。`48rem` は `Breakpoint::Md` と一致するリテラルを直書き）。
+//! - `status::root`/`indicator` が投稿の状態（「受付中」/「解決済み」）を表す。`role="status"`（live region）を持たない静的表示用。
+//! - アバターは `dummy_assets` の画像に頼らず `avatar::fallback(ImageStatus::Error, …)` のイニシャル（氏名から機械的に導く）。
+//! - `role="feed"` を付けない: feed は動的な追加読み込み（`aria-busy`・`aria-posinset`/`aria-setsize`）向けで、本 Demo は件数固定のため素の `ul`/`li`。
+//! - 部品は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-feed-upvote-cards-*`（素の `ul`/`li`/`div`/`span`/`time` は `.blocks-feed-upvote-cards-*`）。
 //!
 //! # 投票ボタンを 1 件だけ「投票済み」で固定する理由
 //!
-//! 本 Demo は無 JS の静的表示であり、投票の送信・状態遷移は行わない。
-//! `feature_accordion_image::category_button` と同じ判断で、投稿の 1 件を
-//! `ButtonVariant::Solid` + `aria-pressed="true"` に固定し、残りを
-//! `ButtonVariant::Outline` + `aria-pressed="false"` に固定することで、
-//! 「通常」と「投票済み」の 2 状態を無 JS のままレイアウトへ並記する。
-//! `disabled` は付けない（`app_shell_sidebar_header::notify_button` と同じ
-//! 判断で、クリックしても何も起きない静的ボタンだが操作自体は妨げない）。
-//! 得票数の `span` はボタンの `aria-label` から独立した視覚表示用であり、
-//! 通常のテキストノードとしてスクリーンリーダーにもそのまま読み上げられる
-//! （`aria-hidden` は付与しない）。
+//! 無 JS の静的表示のため、1 件を `ButtonVariant::Solid` + `aria-pressed="true"`、残りを `ButtonVariant::Outline` +
+//! `aria-pressed="false"` に固定して 2 状態を並記する。`disabled` は付けない（クリックしても何も起きない静的ボタンだが操作自体は妨げない）。得票数の `span` は `aria-hidden` を付けず読み上げる。
 //!
-//! # `status` の使用（本 crate 内の Blocks で初めて `status::root` を使う）
+//! # ルート class
 //!
-//! 投稿の状態（「受付中」/「解決済み」）を [`fandhe_frontend_pre_styled_ui::status`]
-//! の `root`/`indicator` で表す。`status` はレンダリング時点の静的な状態
-//! 表示専用で `role="status"`（live region）を持たないため、本 Demo の
-//! 「初期状態のまま固定される静的表示」という性質と一致する。
-//!
-//! # アバターをイニシャル fallback にする理由
-//!
-//! `dummy_assets::AVATAR_SRC` 等の画像アセットへ依存せず最小構成にする
-//! ため、`avatar::fallback(ImageStatus::Error, …)` のみを使う
-//! （`blog_list_image`/`testimonials_stack` と同じ判断）。イニシャルは
-//! 氏名から機械的に導く。
-//!
-//! # `role="feed"` を付けない理由
-//!
-//! WAI-ARIA の `feed` ロールは動的な追加読み込み（`aria-busy`・
-//! `aria-posinset`/`aria-setsize` 等）を伴うスクロール可能な記事流を想定した
-//! ロールであり、本 Demo は件数固定・追加読み込みなしの静的なリストである。
-//! 意味論の誤伝達を避けるため素の `ul`/`li` のみで構成する。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root` / `avatar::root` / `badge::badge` / `button::icon_button` /
-//! `status::root` / `icon::icon` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-feed-upvote-cards-*` 属性で渡し、[`LAYOUT_CSS`] 側
-//! も同じ属性セレクタで対応する。素の `ul`/`li`/`div`/`span`/`time` には
-//! `class` がそのまま効くため、それらは従来どおり
-//! `.blocks-feed-upvote-cards-*` クラスセレクタを使う。
-//!
-//! # ルート class（`demo_class` との別名、Bugbot 教訓の踏襲）
-//!
-//! [`demo`] が返す `<ul>` は `blocks-feed-upvote-cards-list` を持ち、
-//! [`Block::demo_class`]（`blocks-feed-upvote-cards`）とは意図的に別名に
-//! する（`blog_list_image`/`team_avatar_grid` 等と同じ回避策）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・送信処理・状態機械を持たない
-//! 静的な合成例である。文言・人名はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! [`demo`] の `<ul>` は `blocks-feed-upvote-cards-list` を持ち、[`Block::demo_class`]（`blocks-feed-upvote-cards`）とは意図的に別名にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -421,7 +360,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「ルート class」節の Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「ルート class」節）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

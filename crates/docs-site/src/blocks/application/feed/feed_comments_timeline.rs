@@ -1,96 +1,23 @@
-//! `feed-comments-timeline` block（イシュー #2909。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、対応表 ID R0949/R0950/R0109/R0948 の
-//! 4 件を構造の参照元とする合成例。縦のタイムライン上にイベント（状態
-//! 変更・担当者割り当て・タグ付け）とコメント（アバター付きカード、
-//! 返信スレッド・投稿者バッジ対応）を時系列で混在させ、末尾にコメント
-//! 投稿欄を置く）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `timeline` / `avatar` / `card` / `badge` / `textarea` / `select` /
-//! `button` / `tag` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! `feed-comments-timeline` block（Application / Feed）。縦のタイムラインにイベント（状態変更・担当者割り当て・タグ付け）と
+//! コメント（アバター付きカード、返信スレッド・投稿者バッジ）を時系列で混在させ、末尾にコメント投稿欄を置く。構造の参照元は
+//! R0949/R0950/R0109/R0948。取得手段・ファイル名・内部識別子は書かない（`docs/design/motion-reference-adoption-policy.md` §9
+//! のライセンス上の転記制限）。部品は `timeline` / `avatar` / `card` / `badge` / `textarea` / `select` / `button` / `tag` の 8 部品（[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
 //!
 //! # 4 参照 ID の畳み込み方（Demo は 2 インスタンス）
 //!
-//! - **完全版**（`data-blocks-feed-comments-timeline-variant="full"`。
-//!   R0949 が主参照）: イベント・コメントを時系列で混在させ、コメントは
-//!   アバター付きカードで表示する。返信スレッド + 投稿者バッジ（R0109）を
-//!   1 件のコメントへ組み込み、末尾にコメント投稿欄（アバター・複数行
-//!   入力欄・公開範囲 select・送信ボタン）を置く。
-//! - **簡易版**（`data-blocks-feed-comments-timeline-variant="compact"`。
-//!   R0948）: [`ENTRIES`] のうちイベントのみを、indicator の記号 + 本文
-//!   1 行 + 日時だけの簡潔な表示で並べる。アバター・カード・入力欄は
-//!   持たない。
-//! - R0950（状態変更・担当者割り当て・タグ付けの 3 種の出来事が混在し、
-//!   投稿欄を持たない構成）は独立した 3 つ目の Demo インスタンスとしては
-//!   並べない。完全版から投稿欄を除いた構造と同一であるため、この構造は
-//!   完全版のタイムライン部分（投稿欄を除く）と簡易版の組み合わせで示す
-//!   （[`site/blocks/feed-comments-timeline.md`] の「原案差分メモ」に
-//!   明記）。
+//! 完全版（`data-blocks-feed-comments-timeline-variant="full"`、R0949 主参照）はイベントとコメントを混在させ、返信 + 投稿者バッジ
+//! （R0109）と投稿欄（アバター・複数行入力・公開範囲 select・送信ボタン）を持つ。簡易版（`variant="compact"`、R0948）は [`ENTRIES`] の
+//! イベントのみを記号 + 本文 1 行 + 日時で並べ、アバター・カード・入力欄を持たない。R0950 は独立させず完全版のタイムライン部分と簡易版で示す（`site/blocks/feed-comments-timeline.md`「原案差分メモ」に明記）。
 //!
 //! # 静的表示（無 JS、架空データ固定）
 //!
-//! [`ENTRIES`] は呼び出しごとに同一の `Node` を生成する純関数（[`demo`]）が
-//! 参照するだけの固定配列であり、状態機械・フォーム・データ取得を一切
-//! 持たない。投稿欄の select（公開範囲）は常に閉じた静的表示
-//! （`OpenState::Closed`）で、textarea・button も送信処理を持たない。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・人名・日時はすべて架空のもの（実在の人物・企業・PII を
-//! 含まない）。
-//!
-//! # `id` 属性は 2 件のみ・重複させない理由
-//!
-//! 2 インスタンス（full/compact）を同一ページへ並べるため、`id`/
-//! `aria-controls`/`aria-labelledby` の重複・宙に浮いた参照を避ける必要が
-//! ある。本 block が出力する `id="..."` は、投稿欄 select（公開範囲）の
-//! listbox（[`VISIBILITY_LISTBOX_ID`]、`select::trigger` の
-//! `aria-controls` の参照先）と、投稿欄 textarea の
-//! [`fandhe_frontend_headless_ui::field::FieldProps::id`]
-//! （[`COMPOSER_TEXTAREA_ID`]）の 2 件のみで、いずれも一意である
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が重複・
-//! 宙に浮いた参照の不在を検証する）。投稿欄 select は `aria-labelledby` を
-//! 使わず（可視ラベルを置かず `aria-label` のみでアクセシブルネームを
-//! 与える）、`select::label` パーツは出力しない。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側は本 block では使わない（`heading`/`text` 部品は
-//! [`BLOCK::parts`] に含めておらず、本文は素の `el("p")` と
-//! `fandhe_frontend_core::text` のみで組み立てる）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `timeline::root` / `avatar::root` / `card::root` / `badge::badge` /
-//! `textarea::textarea` / `select::root` / `button::button` / `tag::root`
-//! はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feed-comments-timeline-*` 属性で渡す。`timeline` の非
-//! root パーツ（`item`/`connector`/`separator`/`indicator`/`content`）は
-//! `drop_class_attr` を経由しないが、こちらも同じ data-* 属性方式へ統一
-//! する（root/非 root で異なる手段を混在させないための判断、
-//! `changelog_timeline` と同じ方針）。素の `div`/`p`/`span`/`time` には
-//! `.blocks-feed-comments-timeline-*` クラスセレクタを使う。
-//!
-//! # separator を最後のエントリで省く理由
-//!
-//! [`fandhe_frontend_pre_styled_ui::timeline`] モジュール doc
-//! 「`showLastSeparator` 相当は実装しない」節のとおり、最終 item の
-//! separator 非表示は呼び出し側の構成責務である。full/compact それぞれの
-//! インスタンスで最後の item では [`timeline::separator`] を connector の
-//! 子へ含めない。full は [`ENTRIES`] 全件（6 件）、compact はイベントのみ
-//! （4 件）を対象にするため、両インスタンスの separator 数は異なる
-//! （それぞれ 5 件・3 件）。
+//! - [`ENTRIES`] を参照するだけの純関数 [`demo`] が毎回同一の `Node` を返す。`<form>`・状態機械・データ取得・送信処理を持たず、
+//!   select（公開範囲）は常に `OpenState::Closed`。文言・人名・日時は架空（実在の人物・企業・PII なし）。
+//! - `id` は [`VISIBILITY_LISTBOX_ID`] と [`COMPOSER_TEXTAREA_ID`] の 2 件のみで一意（`blocks_contract.rs` の
+//!   `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が検証）。select は `aria-labelledby` を使わず `aria-label` のみ（可視ラベルを置かず `select::label` は出力しない）。
+//! - styled `text::text` は `fandhe_frontend_core::text` と同名のため使わず、本文は素の `el("p")` で組む。
+//! - styled 部品は `drop_class_attr` で `class` を除くため、固有フックは `data-blocks-feed-comments-timeline-*`（素の `div`/`p`/`span`/`time` は `.blocks-feed-comments-timeline-*`）。
+//! - 最終 item の separator 省略は呼び出し側の責務（`timeline` モジュール doc）。full は 6 件中 5 件、compact はイベント 4 件中 3 件。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -628,36 +555,18 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `feed_comments_timeline` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。
+/// `feed_comments_timeline` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
 ///
-/// # indicator 列をアバター幅に広げる（完全版のコメント item 限定）
-///
-/// styled `timeline::indicator` は既定で小さな点状の寸法
-/// （`--fandhe-timeline-indicator-size`）を持つため、アバターを内包する
-/// コメント item では indicator 自体の背景・枠線・固定寸法を解除し、
-/// アバターの円がそのまま見える透過ラッパへ変える。この解除はコメント
-/// item の indicator（`comment_item` が付与する
-/// `data-blocks-feed-comments-timeline-comment-indicator`）に限定し、
-/// イベント item の記号 indicator（円形の背景・枠線を要する）を巻き込ま
-/// ない。あわせて `timeline::item` のグリッド列幅（既定
-/// `var(--fandhe-timeline-indicator-size, 1.5rem) 1fr`）はコメント item
-/// （`data-blocks-feed-comments-timeline-comment-item`）に限り、アバター
-/// （`Size::Sm` = 2rem）がはみ出さない列幅へ広げる。
-///
-/// # 返信スレッドのインデントと左ボーダー
-///
-/// `--fandhe-color-border` を使い、返信であることを視覚的に示す。
-///
-/// # 投稿欄の grid
-///
-/// アバター列 | 本文列（textarea + 操作行）の 2 列。操作行は
-/// `justify-content: space-between` で select と送信ボタンを両端に置く。
-///
-/// # 狭い幅（`@media (max-width: 47.99rem)`）
-///
-/// `login_04` 等の前例と同じ閾値。投稿欄をアバター・本文とも縦積みへ
-/// 切り替える。
+/// - indicator 列をアバター幅へ広げる（完全版のコメント item 限定）: styled `timeline::indicator` は小さな点状の寸法
+///   （`--fandhe-timeline-indicator-size`）を持つため、アバターを内包するコメント item
+///   （`data-blocks-feed-comments-timeline-comment-indicator`）では背景・枠線・固定寸法を解除して透過ラッパにする。
+///   イベント item の記号 indicator（円形の背景・枠線を要する）は巻き込まない。`timeline::item` の列幅
+///   （既定 `var(--fandhe-timeline-indicator-size, 1.5rem) 1fr`）も、コメント item
+///   （`data-blocks-feed-comments-timeline-comment-item`）に限りアバター（`Size::Sm` = 2rem）がはみ出さない幅へ広げる。
+/// - 返信スレッドは `--fandhe-color-border` のインデント + 左ボーダーで返信であることを示す。
+/// - 投稿欄の grid: アバター列 | 本文列（textarea + 操作行）の 2 列。操作行は `justify-content: space-between` で
+///   select と送信ボタンを両端に置く。
+/// - 狭い幅（`@media (max-width: 47.99rem)`、`login_04` 等と同じ閾値）: 投稿欄をアバター・本文とも縦積みにする。
 const LAYOUT_CSS: &str = "\
 .blocks-feed-comments-timeline-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  width: 100%;\n}\n\
 .blocks-feed-comments-timeline-layout [data-blocks-feed-comments-timeline-comment-indicator] {\n  width: auto;\n  height: auto;\n  background: transparent;\n  border: none;\n  padding: 0;\n}\n\
@@ -711,7 +620,7 @@ mod tests {
 
     /// full インスタンスの separator 数が「全エントリ数 - 1」、compact
     /// インスタンスの separator 数が「イベント数 - 1」であること
-    /// （モジュール doc「separator を最後のエントリで省く理由」節）。
+    /// （モジュール doc 参照）。
     #[test]
     fn demo_omits_separator_on_last_entry_per_instance() {
         let html = render(&demo());
@@ -760,8 +669,7 @@ mod tests {
     }
 
     /// 非対話・安全性の不変条件（`<form>`・`href="#"`・`data:` URI を持た
-    /// ず、`id="..."` 属性がちょうど 1 件であること。モジュール doc「`id`
-    /// を 1 件のみ持つ理由」節）。
+    /// ず、`id="..."` 属性がちょうど 1 件であること。モジュール doc 参照）。
     #[test]
     fn demo_never_contains_forbidden_markup() {
         let html = render(&demo());
@@ -800,7 +708,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること（`blog_list_image` と同じ固定）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

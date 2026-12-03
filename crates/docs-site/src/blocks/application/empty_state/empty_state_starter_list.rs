@@ -1,94 +1,26 @@
-//! `empty-state-starter-list` block（イシュー #2973。親トラッキング #2951
-//! 「Blocks 目的別パーツ拡充」配下、Application / Empty State カテゴリ
-//! 4 件目）。開始候補（テンプレート等）を縦一覧で並べる空状態の合成例。
-//! 主参照 R0465（代表構成）を軸に、集約元 R1397（縦リスト + 行末
-//! シェブロン + 末尾の別導線リンク）を集約する。`_/blocks-intake/` の
-//! 対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す
-//! （`empty_state_setup_steps`/`empty_state_invite_team` と同じ扱い）。
+//! `empty-state-starter-list` block（Application / Empty State）。開始候補を縦一覧で並べる空状態（主参照 R0465、
+//! 集約元 R1397）。使用部品は `item` / `icon` / `heading` / `text` / `separator` / `link` の 6 部品のみ（[`BLOCK`] の `parts` と
+//! 一致させる契約で `blocks_nav.rs`/`blocks_contract.rs` が検証）。`id`・`aria-label` は出さない（行の名前は `<a>` の内容）。
+//! 部品は `class` を除くため固有フックは `data-blocks-empty-state-starter-list-*`。アイコンは独自 `<path>`（`label: None`）、`<form>` なし。
+//! 狭幅でも縦リスト（`.blocks-empty-state-starter-list-list` は常に `flex-direction: column`）。
 //!
-//! # 使用部品
+//! # `list` を使わない理由
 //!
-//! `item` / `icon` / `heading` / `text` / `separator` / `link` の 6 部品
-//! のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証
-//! する）。新しい UI 部品は追加しない。
-//!
-//! # `list`（`<ul>`/`<li>`）を使わない理由
-//!
-//! [`crate::blocks::marketing::error_page::error_page_popular_links`] は
-//! `list::item`（`<li>`）の直接の子として `item::root` を置くが、本 block
-//! の使用部品には `list` を含めない（Issue の使用部品指定に無いため）。
-//! 各行は素の `div` コンテナ内へ `item::root` と `separator::separator`
-//! を配置し、区切り線は `separator` 部品自身に担わせる。
-//!
-//! `list` 部品（`<ul>`/`<li>`）を使わない代わりに、支援技術へ一覧・項目数を
-//! 伝えるため各行コンテナへ素の `role="list"`/`role="listitem"` 属性を
-//! 直接付与する（新しい UI 部品の追加ではなく、既存の素の `div` への
-//! 属性追加に留める）。区切り線（`separator::separator`、`role="separator"`）
-//! は `role="list"` の直接の子には置かず、2 行目以降の `listitem` の
-//! 内側（行本体の手前）へ入れ子にする。`role="list"` の直接の子を
-//! `listitem` のみに揃えることで、支援技術の一覧構造・項目数の計算が
-//! 区切り線の混入で乱れないようにする（P1 是正、`starter_list` 参照）。
+//! `error_page_popular_links` は `list::item`（`<li>`）の子に `item::root` を置くが、本 block は Issue の使用部品指定に `list` が無いため含めない。
+//! 各行は素の `div` に `item::root` と `separator` を置き（区切り線は `separator` 部品が担う）、`role="list"`/`role="listitem"` を直接付ける。
+//! 区切り線は 2 行目以降の `listitem` 内へ入れ子にし、`role="list"` の直接の子を `listitem` のみにする。
 //!
 //! # 行全体がリンクになる仕組み
 //!
-//! `item::root` は `ItemRootProps::href` が `Some` のとき `<a>` として
-//! 描画する契約を持つ（headless 層の仕様、`error_page_popular_links` と
-//! 同型のパターン）。hover/focus の見た目は `item` recipe の `[href]`
-//! 規則にすべて任せ、本 block 側では追加のインタラクション CSS を書かない。
+//! `item::root` は `ItemRootProps::href` が `Some` のとき `<a>` で描画し、hover/focus は `item` recipe の `[href]` 規則に任せる。
 //!
-//! # href の方針（`href="#"` を使わない）
+//! # href の方針
 //!
-//! 各行・末尾の別導線リンクはいずれもサイト内に実在する索引ページへの
-//! 相対パス（`../../guides/` 等、`error_page_popular_links` と同じ先例）
-//! を指し、`linkcheck::check_links` が fail-closed に検証する。実際の
-//! 利用時は自分のテンプレート一覧・作成ページの URL へ差し替えることを
-//! 原稿側の導入文で明記する。
-//!
-//! # 狭幅でも縦リストのまま（構造で保証）
-//!
-//! [`LAYOUT_CSS`] の `.blocks-empty-state-starter-list-list` は常に
-//! `flex-direction: column` で、幅に応じて横並びへ切り替えるブレーク
-//! ポイントを一切持たない（Issue 要件「狭幅でも縦リストのまま」を
-//! メディアクエリ/コンテナクエリの分岐ではなく構造そのもので満たす）。
+//! `href="#"` を使わず、サイト内の実在する索引ページへの相対パス（`../../guides/` 等）を指す（`linkcheck::check_links` が検証）。
 //!
 //! # 2 版並記と差分
 //!
-//! - **版 A（代表構成、R0465）**: 開始候補 4 行 + 各行に説明文
-//! - **版 B（R1397 寄り、シェブロン強調）**: 開始候補 3 行、
-//!   `data-variant="chevron-emphasis"` で行末シェブロンの視認性を上げる
-//!   （[`LAYOUT_CSS`] が同属性でアクセントカラーへ切り替える）
-//!
-//! 差分が薄いため 1 属性の切り替えに留め、詳細は原稿「原案差分メモ」節に
-//! 記す。
-//!
-//! # アイコンは自作の単純図形
-//!
-//! `error_page_popular_links::stroke_icon` と同型で、[`icon::icon`] へ
-//! 独自の `<path d="...">` を渡すのみ（実在ブランドのロゴ・商標は模さない。
-//! 装飾用途のため `label: None` = `aria-hidden="true"`）。
-//!
-//! # `id` を出力しない
-//!
-//! 2 版並記でも重複 id が出ないよう、`id` 属性は一切出力しない。行の
-//! アクセシブル名は `<a>` の内容（題名 + 説明）で十分なため `aria-label`
-//! も付けない。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`item::root`]・[`item::media`]・[`heading::heading`]・
-//! [`styled_text::text`]・[`separator::separator`]・[`link::root`] は
-//! いずれも `drop_class_attr` で呼び出し側 `class` を除去する契約を持つ
-//! ため、本 block 固有のフックは `data-blocks-empty-state-starter-list-*`
-//! の `data-*` 属性で渡す（`crate::blocks` モジュール doc と同じ判断軸）。
-//! レイアウト用ラッパーは素の `<div>` のため `class` を使う。
-//!
-//! # `<form>` を持たない・送信処理を行わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>`
-//! を出力しない静的表示のみで、遷移処理・送信処理は一切持たない。文言は
-//! すべて独自の架空ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 版 A（R0465）は候補 4 行 + 説明文、版 B（R1397 寄り）は 3 行で `data-variant="chevron-emphasis"` が行末シェブロンをアクセント色にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -370,8 +302,7 @@ pub const BLOCK: Block = Block {
 /// `--fandhe-color-*`/`--fandhe-space-*` トークンで行う。
 ///
 /// `.blocks-empty-state-starter-list-list` はブレークポイント分岐を
-/// 一切持たず常に `flex-direction: column`（モジュール doc「狭幅でも
-/// 縦リストのまま」節、Issue 要件を構造で保証する）。
+/// 一切持たず常に `flex-direction: column`（モジュール doc、Issue 要件を構造で保証する）。
 const LAYOUT_CSS: &str = "\
 .blocks-empty-state-starter-list-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n}\n\
 .blocks-empty-state-starter-list-instance {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\

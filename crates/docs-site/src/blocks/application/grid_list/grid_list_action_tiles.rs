@@ -1,97 +1,23 @@
-//! `grid-list-action-tiles` block（イシュー #2917。親トラッキング「Blocks
-//! 目的別パーツ拡充ツリー」配下、対応表 ID R0977 の 1 件のみを主参照とする
-//! 合成例。境界線を共有するアクションタイルのグリッド）。出典の固有名・
-//! ファイル名は記載しない（`team_avatar_grid` 等と同じライセンス上の
-//! 転記制限、対応表 ID のみを記す）。参照元はレイアウト構造のみを参照し、
-//! 配色・文言・アイコンは独自に実装する。
+//! `grid-list-action-tiles` block（Application / Grid List）。境界線を共有するアクションタイルのグリッド（主参照 R0977）。出典の固有名・ファイル名は
+//! 書かず対応表 ID のみ記す（`team_avatar_grid` 等と同じ転記制限）。配色・文言・アイコンは独自で、`<form>`・データ取得/送信なし（PII なし）。
 //!
-//! # 使用部品
-//!
-//! `item` / `icon` / `heading` / `text` / `link-overlay` の 5 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 境界共有の実装方式
-//!
-//! グリッドコンテナの `gap: 1px` + `background: var(--fandhe-color-border)`
-//! でタイル間の境界線を表現する（各タイルが個別に `border` を持つと二重線
-//! になるため、1px の隙間から背景色を覗かせる方式を採る）。`overflow:
-//! hidden` は使わない。角丸なグリッド外枠の内側でフォーカスリング
-//! （[`fandhe_frontend_pre_styled_ui::link_overlay`] の
-//! `:focus-visible` + `border-radius: inherit`）が `overflow: hidden` に
-//! よって切り取られるのを避けるためである。
-//!
-//! # 角丸の分岐（先頭・末尾タイルの外側の角のみ）
-//!
-//! 1 列時は `:first-child`（上 2 角）・`:last-child`（下 2 角）のみへ
-//! 角丸を付ける。`@media (min-width: 40rem)`（2 列切替）では
-//! `:first-child`（左上）・`:nth-child(2)`（右上）・
-//! `:nth-last-child(2)`（左下）・`:last-child`（右下）の 4 隅のみへ
-//! 個別に角丸を再宣言する（1 列時に設定した角を明示的に `0` へ戻す。
-//! 4 隅すべてを毎回明示することで、同一詳細度のメディアクエリ内規則が
-//! ソース順で後勝ちする前提に依存する）。テーマの breakpoint トークンは
-//! `@media` 条件式の中では解決できないため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`（640px = 40rem）
-//! と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`team_avatar_grid`/`error_page_popular_links` と同じ判断）。
+//! - 使用部品: `item` / `icon` / `heading` / `text` / `link-overlay` の 5 部品（[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 境界共有: グリッドの `gap: 1px` + `background: var(--fandhe-color-border)`（タイルごとの `border` は二重線になる）。`overflow: hidden` は使わない
+//!   （角丸外枠の内側で `link_overlay` のフォーカスリング〔`:focus-visible` + `border-radius: inherit`〕が切り取られるため）。
+//! - 角丸: 1 列時は `:first-child`（上 2 角）・`:last-child`（下 2 角）のみ。`@media (min-width: 40rem)`（`Breakpoint::Sm` と一致するリテラル。トークンは
+//!   `@media` 内で解決できない）の 2 列では 4 隅（`:first-child`・`:nth-child(2)`・`:nth-last-child(2)`・`:last-child`）を毎回明示し、後勝ちに依存しない。
+//! - アクセシブル名: [`overlay`] にタイル見出しと同じ `aria-label`。`id`/`aria-labelledby` は出さない（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`）。
+//!   アイコン・矢印は装飾（`IconProps::label` なし、実在ブランドを模さない線画）。見出しは `HeadingLevel::H3`（ページ側が `h2`）。
+//! - media: `pre-styled-ui.css` の `[data-scope="item"][data-part="media"][data-variant="icon"]`（詳細度 (0,3,0)）と同格の 3 属性セレクタで [`LAYOUT_CSS`] が上書きする（`!important` 不使用）。
+//!   `blocks.css` は `pre-styled-ui.css` より後に `<link>` される（`build.rs` の `extra_stylesheets` 配線順）ため、同詳細度ならソース順で本 block が勝つ。
 //!
 //! # タイル全体のリンク化と矢印の配置
 //!
-//! 各タイルは [`link_overlay::root`] で `item::root` を包み、
-//! [`overlay`] を最後の子として追加することで全面クリック可能にする
-//! （`cta_feature_links::feature_item` と同型のパターン）。矢印
-//! （`item::actions`）は `position: absolute` で `link_overlay::root`
-//! （`position: relative` を持つ）を基準に右上へ配置する。`item::root`
-//! 自身は `position` を持たないため、絶対配置の基準は自動的に
-//! `link_overlay::root` まで遡る。
+//! [`link_overlay::root`] で `item::root` を包み [`overlay`] を最後の子にして全面クリック可能にする。矢印（`item::actions`）は `link_overlay::root` 基準の `position: absolute` で右上。
 //!
-//! # href の方針（`href="#"` を使わない）
+//! # href の方針
 //!
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れず、
-//! 6 タイルはいずれもサイト内に実在する索引ページへの相対パス
-//! （[`error_page_popular_links`](super::super::marketing::error_page::error_page_popular_links)
-//! と同じ先例）を指す。実利用時は自分のページ URL へ差し替えることを
-//! `site/blocks/grid-list-action-tiles.md` の導入文で明記する。
-//!
-//! # アクセシブル名
-//!
-//! [`overlay`] へタイル見出しと同じ文言を `aria-label` として付与する。
-//! `id`/`aria-labelledby` は出力しない（`demo_output_has_no_dangling_aria_
-//! references_or_duplicate_ids` 契約、`crate::blocks` モジュール doc
-//! 参照）。アイコン・矢印はいずれも装飾用途のため `IconProps::label` を
-//! 付けない。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、タイル見出しは
-//! `HeadingLevel::H3` にする（セクション見出しは持たない、Issue の仕様
-//! どおり）。
-//!
-//! # アイコンは自作の抽象幾何図形
-//!
-//! `cta_feature_links::geo_icon` と同型のパターンで、実在ブランドの
-//! ロゴ・商標を模さない自作の線画アイコンのみを使う。
-//!
-//! # media（アイコン枠）の寸法上書きの詳細度
-//!
-//! `item::media(ItemMediaVariant::Icon, ..)` は `pre-styled-ui.css` 側で
-//! `[data-scope="item"][data-part="media"][data-variant="icon"]`（3 属性
-//! セレクタ、詳細度 `(0,3,0)`）により `width`/`height`/`border-radius` を
-//! 既に宣言している。block 固有フックのみの単一属性セレクタ
-//! （`[data-blocks-grid-list-action-tiles-media]`、詳細度 `(0,1,0)`）では
-//! 詳細度で負けて上書きできないため、[`LAYOUT_CSS`] 側も
-//! `[data-scope="item"][data-part="media"]` を前置した同格の 3 属性
-//! セレクタにして詳細度を揃える（`!important` は使わない）。詳細度が
-//! 同格であれば、`blocks.css` は `pre-styled-ui.css` より後に `<link>`
-//! される（`crates/docs-site/src/build.rs` の `extra_stylesheets` 配線
-//! 順）ためソース順で本 block 側が勝つ。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。文言はすべて独自に書いた架空の
-//! ものであり、実企業名・実クレデンシャル・PII を含まない。
+//! `href="#"` を使わず、6 タイルはサイト内に実在する索引ページへの相対パスを指す（[`Block::demo`] は `base_path` を受けない）。実利用時の差し替えは `site/blocks/grid-list-action-tiles.md` の導入文で明記する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -370,7 +296,7 @@ mod tests {
     /// media（アイコン枠）の寸法上書きセレクタが `pre-styled-ui.css` の
     /// `[data-scope="item"][data-part="media"][data-variant="icon"]`
     /// （詳細度 `(0,3,0)`）と同格の 3 属性セレクタであることを固定する
-    /// （モジュール doc「media（アイコン枠）の寸法上書きの詳細度」節。
+    /// （モジュール doc の media の項。
     /// 単一属性セレクタへ後退すると詳細度で負けて上書きが効かなくなる
     /// 回帰を防ぐ）。
     #[test]
