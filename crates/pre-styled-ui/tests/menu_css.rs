@@ -1,63 +1,23 @@
-//! styled Menu（`size` variant 展開、イシュー #729）の決定的 CSS 出力
-//! ゴールデンテスト。
+//! styled Menu（`size` variant 展開）の決定的 CSS 出力ゴールデンテスト。
+//! `crates/pre-styled-ui/tests/switch_css.rs` と同じ golden fixture 方式で、`stylesheet()` の CSS 全文を
+//! バイト単位で固定し、出力順（base → variants → states）の崩れや意図しない宣言の追加・欠落を検知する。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → states）が崩れた場合や意図しない宣言の追加・欠落が
-//! あった場合に、この golden テストが即座に検知する。
-//!
-//! `trigger`/`item`/`content` の padding は `root` の `size` variant が
-//! 登録する root スコープ CSS custom property（`--fandhe-menu-trigger-padding`/
-//! `-item-padding`/`-content-padding`）を `var(..., <Md 既定値>)` で参照する
-//! 形へ変更した（フォールバック値は変更前の固定値と同一、headless 直接
-//! 利用時の現行外観を維持する）。`--fandhe-reference-width`/`--fandhe-arrow-*`/
-//! `--fandhe-x`/`--fandhe-y`（wasm positioning 契約、#663/#588）は不変。
-//! menu は `color-palette` 軸を持たない。
-//!
-//! イシュー #1525（親 #1524 の 1/3 分割）で `trigger`/`content` の是正
-//! （radius/shadow のトークン化、`trigger` の hover/disabled/transition/
-//! focus-visible ヘルパ統一）を反映した golden 更新。
-//!
-//! イシュー #1526（親 #1524 の 2/3 分割）で `item`/`indicator` の是正
-//! （`item` の flex 化・radius トークン化・hover/disabled/transition、
-//! `indicator` の開閉回転・transition）を反映した golden 更新。
-//! `item-group`/`item-group-label`/`separator` は意図的に現状維持。
-//!
-//! イシュー #1527（親 #1524 の 3/3 分割）で `checkbox-item`/`radio-item`/
-//! `trigger-item`/`context-trigger` の是正（headless anatomy には存在した
-//! が CSS 未着装だった 5 パートのうち規則を持つ 4 パートを追加）を反映した
-//! golden 更新。`radio-item-group` は意図的に規則なし。ネスト時のサブ
-//! メニュー配置は静的 CSS で対応しない（意図的な非対応）。詳細は
-//! `crates/pre-styled-ui/src/menu.rs` モジュール rustdoc「担当パートの
-//! 是正」節を参照。
-//!
-//! イシュー #2033（shadcn/ui 突合）で `item-text`（#1651 で headless
-//! anatomy へ追加済みだったが CSS 未着装だった欠落）・`item` の
-//! `data-danger`/`data-inset` 状態を反映した golden 更新。`item-indicator`
-//! は意図的に `.base` を追加しない（`crates/pre-styled-ui/src/menu.rs`
-//! モジュール rustdoc「担当パートの是正（イシュー #2033）」節参照）。
-//!
-//! イシュー #2203 で `item` の `[data-highlighted]` 規則直後・
-//! `[data-disabled]` 規則直前へ `[data-danger][data-highlighted]` 合成
-//! ブロック（`StateCondition::AttrAll` 由来）を純追加した golden 更新。
-//! 他ブロックはバイト同一（`crates/pre-styled-ui/src/menu.rs` モジュール
-//! rustdoc「destructive（危険操作）項目 `data-danger`」節参照）。
-//!
-//! イシュー #2210 で `arrow-tip` の `transform` を固定 `rotate(45deg)` から
-//! `rotate(var(--fandhe-menu-arrow-rotate, 45deg))` へ変更し、
-//! `positioner[data-side="top"/"left"/"right"]` へ回転変数定義（末尾側
-//! `[data-positioned]` 規則の直前）を追加した golden 更新。他ブロックは
-//! バイト同一（`crates/pre-styled-ui/src/menu.rs` モジュール rustdoc
-//! 「arrow / arrow-tip の `data-side` 連動」節参照）。
-//!
-//! イシュー #2390 で `content` の開閉スタイル到達点を `data-state="closed"`
-//! state（`visibility: hidden`）から `SlotRecipe::presence_transition` へ
-//! 移行した golden 更新。旧 `content[data-state="closed"] { visibility:
-//! hidden }` ブロックを削除し、`content` base 直後の transition 宣言ブロック・
-//! 末尾側 `content[hidden]` state・`@starting-style` 集約ブロックを追加した
-//! （popover/hover-card がイシュー #2388 で先行適用した golden 変更と同型。
-//! `crates/pre-styled-ui/src/menu.rs` モジュール rustdoc「content の開閉
-//! トランジション（イシュー #2390）」節参照）。
+//! - padding: `trigger`/`item`/`content` は `root` の `size` variant が登録する root スコープ CSS
+//!   custom property（`--fandhe-menu-trigger-padding`/`-item-padding`/`-content-padding`）を
+//!   `var(..., <Md 既定値>)` で参照する。フォールバックは固定値と同一で、headless 直接利用時の外観を保つ。
+//!   `--fandhe-reference-width`/`--fandhe-arrow-*`/`--fandhe-x`/`--fandhe-y`（wasm positioning 契約）は不変。
+//!   `color-palette` 軸は持たない。
+//! - パート: `trigger`/`content`（radius/shadow のトークン化、`trigger` の hover/disabled/transition/
+//!   focus-visible ヘルパ統一）、`item`/`indicator`（`item` の flex 化・hover/disabled/transition、
+//!   `indicator` の開閉回転）、`checkbox-item`/`radio-item`/`trigger-item`/`context-trigger`、
+//!   `item-text`、`item` の `data-danger`/`data-inset`（`[data-danger][data-highlighted]` 合成ブロックは
+//!   `[data-highlighted]` 直後・`[data-disabled]` 直前）。`arrow-tip` の `transform` は
+//!   `rotate(var(--fandhe-menu-arrow-rotate, 45deg))`、回転変数は `positioner[data-side=...]` が定義する。
+//! - 意図的に規則を持たない・対応しない: `item-group`/`item-group-label`/`separator`（現状維持）、
+//!   `radio-item-group`、`item-indicator` の `.base`、ネスト時のサブメニュー配置（静的 CSS では対応しない）。
+//!   `src/menu.rs` rustdoc「担当パートの是正」「destructive（危険操作）項目 `data-danger`」節ほか。
+//! - `content` の開閉は `SlotRecipe::presence_transition`（base 直後の transition 宣言・末尾側 `content[hidden]`・
+//!   `@starting-style` 集約。`data-state="closed"` の静的切替は持たない。「content の開閉トランジション」節）。
 
 use fandhe_frontend_pre_styled_ui::menu;
 

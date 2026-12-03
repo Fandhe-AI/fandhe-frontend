@@ -1,27 +1,19 @@
-//! styled Accordion（`size` variant 展開、イシュー #729。高さトランジション
-//! 追加は #2192）の決定的 CSS 出力ゴールデンテスト。
+//! styled Accordion（`size` variant 展開・高さトランジション）の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → states → `@starting-style` →
-//! `@supports not (height: calc-size(auto, size))`〔PR #2289 codex レビュー
-//! P1 是正、イシュー #2192〕→ `@media (hover: hover)`）
-//! が崩れた場合や意図しない宣言の追加・欠落があった場合に、この golden
-//! テストが即座に検知する。
+//! `crates/pre-styled-ui/tests/switch_css.rs` と同じ golden fixture 方式で、`stylesheet()` が返す
+//! CSS 全文をバイト単位で固定する。出力順（base → variants → states → `@starting-style` →
+//! `@supports not (height: calc-size(auto, size))` → `@media (hover: hover)`）の崩れや、
+//! 意図しない宣言の追加・欠落を検知する。
 //!
-//! `item-trigger`/`item-content` の padding は `root` の `size` variant が
-//! 登録する root スコープ CSS custom property（`--fandhe-accordion-trigger-padding`/
-//! `-content-padding`）を `var(..., <Md 既定値>)` で参照する形へ変更した
-//! （フォールバック値は変更前の固定値と同一、headless 直接利用時の現行
-//! 外観を維持する）。accordion は `color-palette` 軸を持たない。
-//!
-//! イシュー #1515（参考サイト基準への調整）で以下を追加・置換した:
-//! `root` の角丸トークン化・最終 item の二重罫線解消（`LastChild`）・
-//! `item-trigger` のラベル左/シェブロン右レイアウトと見出し級タイポ・
-//! hover（`hover_bg_muted()` + `Hover` state、`@media (hover: hover)`
-//! 集約出力）・disabled（`[data-disabled]` 消費）・transition
-//! （`item-trigger`/`item-indicator`）・フォーカスリングの canonical 化
-//! （`focus_ring_declarations(Token, Inset)`）。
+//! - padding: `item-trigger`/`item-content` は `root` の `size` variant が登録する root スコープの
+//!   CSS custom property（`--fandhe-accordion-trigger-padding`/`-content-padding`）を
+//!   `var(..., <Md 既定値>)` で参照する。フォールバックは固定値と同一で、headless 直接利用時の外観を保つ。
+//! - `color-palette` 軸は持たない。
+//! - `root` は角丸トークン化・最終 item の二重罫線解消（`LastChild`）。
+//! - `item-trigger` はラベル左/シェブロン右レイアウト・見出し級タイポ・hover
+//!   （`hover_bg_muted()` + `Hover` state、`@media (hover: hover)` 集約出力）・disabled
+//!   （`[data-disabled]` 消費）・transition（`item-trigger`/`item-indicator`）・
+//!   フォーカスリングの canonical 形（`focus_ring_declarations(Token, Inset)`）。
 
 use fandhe_frontend_pre_styled_ui::accordion;
 

@@ -1,29 +1,23 @@
-//! イシュー #2416「motion 拡張の Cargo feature 化と無効時ゼロコスト契約
-//! テストを実装する」の fail-closed 契約テスト。
+//! motion 拡張の Cargo feature 化に対する「無効時ゼロコスト」契約テスト（fail-closed）。
 //!
-//! `docs/design/motion-reference-adoption-policy.md` §7「ゼロコスト方針」が
-//! 挙げる 4 指標のうち、本ファイルは以下を機械固定する:
+//! `docs/design/motion-reference-adoption-policy.md` §7「ゼロコスト方針」が挙げる 4 指標のうち、
+//! 本ファイルは以下を機械固定する:
 //!
 //! 1. crate サイズ（依存グラフ非出現）: [`motion_off_excludes_fandhe_animation_from_dependency_graph`]
-//! 2. ビルド時間: 上記の帰結として扱う（依存グラフに現れない依存はビルド
-//!    対象にならない）。
+//! 2. ビルド時間: 上記の帰結として扱う（依存グラフに現れない依存はビルド対象にならない）。
 //! 3. [`fandhe_frontend_pre_styled_ui::theme::Theme::to_css`] の処理量:
-//!    [`to_css_body_has_no_feature_cfg_or_motion_branch`]（走査ループへの
-//!    分岐追加不在をソース走査で固定）。
-//! 4. CSS 出力: [`default_theme_css_matches_pre_motion_golden`]（既定
-//!    テーマの `to_css()` 全文バイト一致。`--features motion` 実行でも
-//!    同じ golden で走らせることで「feature on でも opt-in 未指定なら
-//!    出力不変」も同時に固定する）。
+//!    [`to_css_body_has_no_feature_cfg_or_motion_branch`]（走査ループへの分岐追加不在をソース走査で固定）。
+//! 4. CSS 出力: [`default_theme_css_matches_pre_motion_golden`]（既定テーマの `to_css()` 全文バイト一致。
+//!    `--features motion` 実行でも同じ golden で走らせ、feature on でも opt-in 未指定なら出力不変を
+//!    同時に固定する）。
 //!
-//! [`motion_on_includes_fandhe_animation_in_dependency_graph`] は 1 の
-//! 陽性対照（feature 名・`dep:` 配線の破損を検知）。
+//! [`motion_on_includes_fandhe_animation_in_dependency_graph`] は 1 の陽性対照
+//! （feature 名・`dep:` 配線の破損を検知）。
 //!
-//! `crates/xtask/tests/wasm_full_animation_optional_dep.rs`（イシュー
-//! #2417）と同型の `cargo tree` 文字列走査方式を踏襲する（外部
-//! JSON/TOML パーサは使わない、REQ-3）。golden・ソース走査の期待値更新
-//! 手順は `docs/internal/pre-styled-ui-golden-test-update-guide.md` を
-//! 参照（本ファイルは §3.2 のグルーピング対象外の単独ファイルとして
-//! 追記済み）。
+//! `crates/xtask/tests/wasm_full_animation_optional_dep.rs` と同型の `cargo tree` 文字列走査方式
+//! （外部 JSON/TOML パーサは使わない、REQ-3）。golden・ソース走査の期待値更新手順は
+//! `docs/internal/pre-styled-ui-golden-test-update-guide.md`（本ファイルは §3.2 のグルーピング対象外の
+//! 単独ファイル）。
 
 use fandhe_frontend_pre_styled_ui::theme::Theme;
 use std::fs;

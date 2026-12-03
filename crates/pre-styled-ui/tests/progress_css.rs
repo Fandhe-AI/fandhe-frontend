@@ -616,9 +616,9 @@ fn size_variant_declares_all_five_sizes_on_root() {
 
 #[test]
 fn variant_axis_declares_track_custom_properties_on_root_only() {
-    // PR #1835 Cursor Bugbot 指摘（High）の回帰: headless track は variant
+    // headless track は variant
     // クラスを一切受け取らないため `[data-part="track"].fd-progress--variant-*`
-    // というセレクタは構造的に一致しない。修正後は root セレクタへ
+    // というセレクタは構造的に一致しない。そのため root セレクタへ
     // `--fandhe-progress-track-bg`/`--fandhe-progress-track-shadow` を
     // custom property として登録し、track の base 規則（既に別テストで
     // 固定済み）が継承経由で参照する。
@@ -665,7 +665,6 @@ fn plain_variant_disables_outline_track_shadow() {
 
 #[test]
 fn subtle_variant_disables_outline_track_shadow() {
-    // イシュー #1564/PR #1835 codex-review P1・Cursor Bugbot 指摘の回帰:
     // track の base 規則は `--fandhe-progress-track-shadow` 未定義時に
     // Outline 相当の inset shadow（1px 枠線）へフォールバックする
     // （`stylesheet_matches_golden_css_byte_for_byte` で固定済みの
@@ -696,14 +695,10 @@ fn color_palette_axis_declares_all_six_palettes_on_root() {
     }
 }
 
-// イシュー #1688: 従来は circle-range が indeterminate 専用規則を一切
-// 持たない（circle-track と同じ「対象外」扱い）ことを固定していたが、
-// headless circle_range は indeterminate 時に stroke-dasharray を出力
-// しない契約のため、styled 層が何も与えないと塗り色の完全リングが
-// 回転するだけで complete と視覚的に区別できない不具合があった
+// headless circle_range は indeterminate 時に stroke-dasharray を出力しない契約のため、
+// styled 層が何も与えないと塗り色の完全リングが回転するだけで complete と視覚的に区別できない。
+// そのため circle-range にも固定弧の indeterminate 規則があり、対象外は circle-track のみ
 // （モジュール冒頭 rustdoc「indeterminate アニメーション」節参照）。
-// 是正後は circle-range にも固定弧の indeterminate 規則を追加したため、
-// 「circle-range は対象外」の固定を「circle-track のみ対象外」へ反転する。
 #[test]
 fn indeterminate_state_targets_circle_range_and_range_not_circle_track() {
     let css = progress::stylesheet();

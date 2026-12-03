@@ -1,69 +1,22 @@
-//! styled Carousel（イシュー #754）の決定的 CSS 出力ゴールデンテスト。
+//! styled Carousel の決定的 CSS 出力ゴールデンテスト。
+//! `crates/pre-styled-ui/tests/select_css.rs`/`slider_css.rs` と同じ golden fixture 方式で、
+//! `stylesheet()` の CSS 全文をバイト単位で固定する（更新手順は
+//! `docs/internal/pre-styled-ui-golden-test-update-guide.md`）。
 //!
-//! `crates/pre-styled-ui/tests/select_css.rs`/`slider_css.rs` の golden
-//! fixture テストの前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で
-//! 固定する。出力順（base → variants → states）が崩れた場合や意図しない
-//! 宣言の追加・欠落があった場合に、この golden テストが即座に検知する。
+//! `item-group` の `transform` は `--fandhe-carousel-index`（headless `Carousel::item_group` の `style` 契約、
+//! `crates/headless-ui/src/carousel.rs`）を参照する。`size` variant のみで `color-palette` 軸は持たない
+//! （`crate::carousel` module doc）。hover・フォーカスリング・disabled 減光・トランジションは Phase 0 共通規約。
 //!
-//! `item-group` の `transform` が `--fandhe-carousel-index`
-//! （headless `Carousel::item_group` の `style` 契約、`crates/headless-ui/src/carousel.rs`
-//! 参照）を参照する点、`data-orientation="vertical"` で `translateY` へ
-//! 切り替える点、`size` variant のみで `color-palette` 軸を持たない点は
-//! `crate::carousel` module doc を参照。
-//!
-//! イシュー #1518 で hover（trigger/indicator）・フォーカスリング・
-//! disabled 減光・トランジションを Phase 0 共通規約（イシュー #1424/#1425）
-//! へ追随させた際に、この golden も新しい `stylesheet()` 出力へ更新した
-//! （更新手順は `docs/internal/pre-styled-ui-golden-test-update-guide.md`
-//! 参照）。PR #1925 codex-review 指摘 是正（1 回目）: `data-orientation="vertical"`
-//! の `item-group` へ `flex-direction: column` を追加した（`display: flex`
-//! が既定で横並びのままだと `translateY` だけを上書きしても track 全体が
-//! 上へ動くだけでスライドが正しく切り替わらないため）。
-//!
-//! PR #1925 codex-review 指摘 是正（2 回目・P1 2 件 + Cursor Bugbot 指摘）:
-//! 上記の `flex-direction: column` だけでは `item-group` に確定した高さが
-//! なく `item` の `flex: 0 0 100%`（主軸=高さ）が解決できないため、
-//! `item-group[data-orientation="vertical"]` 自身へ
-//! `--fandhe-carousel-height` トークン（既定 20rem）による確定高さと
-//! `overflow: hidden` を追加した（`root` 側に確定高さを与えると `root` の
-//! 兄弟パーツ `control` が `root` の `overflow: hidden` で隠れてしまうため、
-//! `root` の高さは子要素合計に追随する auto のまま変更しない。
-//! `crate::carousel` の該当 `.state()` rustdoc 参照）。
-//!
-//! PR #1925 codex-review 指摘 是正（3 回目・P1 1 件 + Cursor Bugbot 指摘）:
-//! 上記（2 回目）の是正は `item-group` 自身に確定高さ・`overflow: hidden`・
-//! `translateY` の 3 つを同時に持たせてしまい、クリップ領域と移動対象が
-//! 同一要素になっていたため、`item-group` を動かすとクリップ座標系ごと
-//! 移動して index=1 以降で次のスライドが表示されない不具合があった。
-//! `item-group[data-orientation="vertical"]` は確定高さ・
-//! `overflow: hidden` を保持したまま `transform: none`（base の横方向
-//! `translateX` を打ち消す）で**静止したクリッパー**に徹し、代わりに
-//! `item[data-orientation="vertical"]` へ `translateY` とトランジションを
-//! 移した（`item` は `flex: 0 0 100%` で `item-group` と同じ高さを持つため、
-//! 全 `item` へ同じ量の `translateY` を適用すると `item-group` 自体を
-//! 動かすのと幾何学的に等価になる。`crate::carousel` module doc
-//! 「transform ベースのスライド位置表現」節・`recipe()` の該当 `.state()`
-//! rustdoc 参照）。
-//!
-//! PR #1925 codex-review 指摘 是正（4 回目・P1 1 件 + Cursor Bugbot 指摘）:
-//! `item` は `flex: 0 0 100%` のみで既定 `min-height: auto`（縦方向）・
-//! `min-width: auto`（横方向）が残り、内容が表示領域より大きいと
-//! `item` 自身が伸びて `translateY`/`translateX` の百分率基準（自身の
-//! border box）が `item-group` の高さ・幅と食い違う。`item` base へ
-//! `min-width: 0` を、`item[data-orientation="vertical"]` へ
-//! `min-height: 0` と `overflow: hidden` を追加し、内容の大きさに関わらず
-//! `flex: 0 0 100%` の解決値へ寸法を固定した（`crate::carousel` の該当
-//! `.base("item", ...)`/`.state("item", ...)` rustdoc 参照）。
-//!
-//! PR #1925 codex-review 指摘 是正（5 回目・P1 2 件）: 横方向 `item` は
-//! 4 回目の是正で `min-width: 0` のみを追加していたため寸法は表示領域へ
-//! 揃ったが `overflow` が既定の `visible` のままで、幅を超える内容
-//! （大きい画像等）は境界でクリップされず隣のスライドへはみ出していた。
-//! orientation によらず `item` base の宣言へ `min-width: 0`/
-//! `min-height: 0`/`overflow: hidden` を寄せ（縦方向 state 側の重複宣言
-//! `min-height: 0`/`overflow: hidden` は削除）、横縦で対称な寸法固定・
-//! 内容クリップにした（`crate::carousel` の `.base("item", ...)` rustdoc
-//! 参照）。
+//! 縦方向（`data-orientation="vertical"`）の構造:
+//! - `item-group`: `flex-direction: column`、`--fandhe-carousel-height`（既定 20rem）の確定高さ、
+//!   `overflow: hidden`、`transform: none`（base の `translateX` を打ち消す）。自身は動かない静止した
+//!   クリッパーで、確定高さがないと `item` の `flex: 0 0 100%`（主軸=高さ）が解決できない。`root` に確定高さを
+//!   与えると兄弟 `control` が `root` の `overflow: hidden` で隠れるため、`root` は auto のまま。
+//! - `item`: `translateY` とトランジションを持つ（全 `item` へ同量の `translateY` は `item-group` を動かすのと
+//!   等価で、クリップ座標系は動かない。`crate::carousel` module doc「transform ベースのスライド位置表現」節）。
+//! - `item` base は向きによらず `min-width: 0`/`min-height: 0`/`overflow: hidden`。これが無いと内容が大きいとき
+//!   `item` が伸びて `translate` の百分率基準が `item-group` の寸法と食い違い、はみ出しが隣のスライドに出る
+//!   （`crate::carousel` の `.base("item", ...)` rustdoc 参照）。
 
 use fandhe_frontend_pre_styled_ui::carousel;
 

@@ -1,51 +1,23 @@
-//! styled Dialog（`size` variant 展開、イシュー #729）の決定的 CSS 出力
-//! ゴールデンテスト。イシュー #2193 で `close-trigger` の text variant
-//! （`[data-variant="text"]`）state 規則を追加した。イシュー #2387で
-//! content/backdrop へ presence（enter/exit）を適用し、旧 `data-state`
-//! 連動の静的切替（4 ブロック）を削除した。
+//! styled Dialog（`size` variant 展開）の決定的 CSS 出力ゴールデンテスト。
+//! `crates/pre-styled-ui/tests/switch_css.rs` と同じ golden fixture 方式で、`stylesheet()` の CSS 全文を
+//! バイト単位で固定し、出力順（base → variants → states）の崩れや意図しない宣言の追加・欠落を検知する。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → states）が崩れた場合や意図しない宣言の追加・欠落が
-//! あった場合に、この golden テストが即座に検知する。
-//!
-//! `content`/`title` の寸法・書体は `root` の `size` variant が登録する
-//! root スコープ CSS custom property（`--fandhe-dialog-content-padding`/
-//! `-content-max-width`/`-title-font-size`）を `var(..., <Md 既定値>)` で
-//! 参照する形へ変更した（フォールバック値は変更前の固定値と同一、headless
-//! 直接利用時の現行外観を維持する）。dialog は `color-palette` 軸を持たない。
-//!
-//! イシュー #1692（親 #1520）: 外枠パート（trigger/backdrop/positioner/
-//! content）の枠・影・サイズを調整した。trigger のボタン化（背景・枠・
-//! 角丸・padding・hover surface・transition）、backdrop の
-//! `--fandhe-color-bg-overlay`/`--fandhe-z-index-overlay` トークン化、
-//! positioner の `--fandhe-z-index-modal` トークン化、content の
-//! `--fandhe-radius-lg` トークン化 + `--fandhe-shadow-lg` 新規追加を反映
-//! する（詳細は `crates/pre-styled-ui/src/dialog.rs` rustdoc 参照）。
-//!
-//! イシュー #1693 で `title`/`description`/`close-trigger`（内部パート）の
-//! スタイル調整を追加した（詳細は `crates/pre-styled-ui/src/dialog.rs`
-//! モジュール冒頭 rustdoc「内部パートのスタイル調整」節参照）。開閉
-//! トランジション（`transition-property` 追加）は headless 層の `hidden`
-//! 即時付与契約と両立しない（codex-review #1795 P1 指摘）ため見送った
-//! （同 rustdoc「開閉トランジションを追加しない理由」節参照）。
-//!
-//! PR #1795 再指摘（codex-review P1 + Cursor Bugbot）を受け、
-//! `close-trigger` へ `box-sizing: border-box` を追加し、`title` の
-//! `padding-inline-end` を `calc(var(--fandhe-space-8) + var(--fandhe-space-2))`
-//! （close-trigger の実占有幅 + 絶対配置の inset 分）へ拡大した。
-//!
-//! イシュー #1690（親 #1675）: alert-dialog 構成のアクション列を担う
-//! pre-styled-only `footer` パート（`description` と `close-trigger` の間に
-//! 出力される、headless-ui の anatomy には存在しない本モジュール独自の
-//! 9 番目の part）を追加した（詳細は `crates/pre-styled-ui/src/dialog.rs`
-//! モジュール冒頭 rustdoc「alert-dialog 構成」節参照）。
-//!
-//! イシュー #2030（親 #2025、shadcn/ui 突合）: スクロール可能コンテンツを
-//! 担う pre-styled-only `body` パート（`description` と `footer` の間に
-//! 出力される、本モジュール独自の 10 番目の part）を追加した（詳細は
-//! `crates/pre-styled-ui/src/dialog.rs` モジュール冒頭 rustdoc
-//! 「pre-styled-only `body` パート」節参照）。
+//! - `content`/`title` の寸法・書体は `root` の `size` variant が登録する root スコープ CSS custom
+//!   property（`--fandhe-dialog-content-padding`/`-content-max-width`/`-title-font-size`）を
+//!   `var(..., <Md 既定値>)` で参照する。フォールバックは固定値と同一で、headless 直接利用時の
+//!   外観を保つ。dialog は `color-palette` 軸を持たない。
+//! - 外枠パート: trigger はボタン化（背景・枠・角丸・padding・hover surface・transition）、backdrop は
+//!   `--fandhe-color-bg-overlay`/`--fandhe-z-index-overlay`、positioner は `--fandhe-z-index-modal`、content は
+//!   `--fandhe-radius-lg` + `--fandhe-shadow-lg`（`crates/pre-styled-ui/src/dialog.rs` rustdoc）。
+//! - 内部パート（`title`/`description`/`close-trigger`、`dialog.rs` 冒頭 rustdoc「内部パートのスタイル調整」節）:
+//!   `close-trigger` は text variant（`[data-variant="text"]`）の state 規則と `box-sizing: border-box`、
+//!   `title` の `padding-inline-end` は `calc(var(--fandhe-space-8) + var(--fandhe-space-2))`
+//!   （close-trigger の実占有幅 + 絶対配置の inset 分）。
+//! - content/backdrop の開閉は presence（enter/exit）で、旧 `data-state` 連動の静的切替は持たない。
+//!   `transition-property` による開閉トランジションは headless 層の `hidden` 即時付与契約と
+//!   両立しないため追加しない（同 rustdoc「開閉トランジションを追加しない理由」節）。
+//! - pre-styled-only の `footer`（alert-dialog 構成のアクション列、9 番目の part。「alert-dialog 構成」節）と
+//!   `body`（スクロール可能コンテンツ、10 番目の part。「pre-styled-only `body` パート」節）。
 
 use fandhe_frontend_pre_styled_ui::dialog;
 

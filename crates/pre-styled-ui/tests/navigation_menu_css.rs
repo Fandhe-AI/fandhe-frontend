@@ -214,7 +214,7 @@ fn stylesheet_declares_indicator_closed_and_vertical_states() {
 
 #[test]
 fn stylesheet_indicator_transition_covers_both_orientations() {
-    // PR #2269 Bugbot 指摘（Low）: transition-property が
+    // transition-property が
     // `transform, width` のみだと、vertical orientation で wasm-full が
     // `--fandhe-navigation-menu-indicator-height` を書き込んだ際に
     // `height` がイージングされずスナップしてしまう。`height` を

@@ -242,7 +242,7 @@ fn css_does_not_apply_opacity_to_root_disabled_state() {
 /// 「`button` の disabled で opacity を持たない理由」節参照）であり、
 /// `addon` 自身の `opacity: 0.5` と重ねて `0.25` へ二重減光しないよう、
 /// `button` の `[data-disabled]` は `cursor: not-allowed` のみを持ち
-/// `opacity` を持たないことを固定する（Bugbot 指摘の回帰防止）。
+/// `opacity` を持たないことを固定する。
 #[test]
 fn css_does_not_apply_opacity_to_button_disabled_state_to_avoid_double_dimming_inside_addon() {
     let css = input_group::stylesheet();
@@ -292,9 +292,8 @@ fn css_appends_native_select_and_select_reset_rules() {
 /// Input Group 直下の Select `content` 内へさらに別の Select がネスト
 /// された場合に備え、リセットセレクタが子結合子（`>`）のみで直下
 /// `root > control > trigger` に限定され、子孫結合子（半角スペース）を
-/// 含まないことを固定する（PR #3558 Codex レビュー指摘の回帰防止。
-/// 子孫結合子だとネストした内側 Select の `trigger` にまで枠線・背景・
-/// フォーカス輪郭のリセットが波及してしまう）。
+/// 含まないことを固定する（子孫結合子だとネストした内側 Select の `trigger` にまで
+/// 枠線・背景・フォーカス輪郭のリセットが波及してしまう）。
 #[test]
 fn css_select_trigger_reset_selector_uses_only_child_combinators_to_avoid_leaking_into_nested_selects(
 ) {

@@ -1,25 +1,18 @@
-//! pre-styled-only 部品が「出力」する非 anatomy `data-*` 語彙（イシュー
-//! #1063）の固定契約テスト。
-//!
-//! # 本ファイルのスコープ
+//! pre-styled-only 部品が「出力」する非 anatomy `data-*` 語彙の固定契約テスト。
 //!
 //! `docs/design/pre-styled-ui-data-attr-vocabulary.md` §2.1 が洗い出した
-//! 5 語彙 6 出力箇所（`data-current`/`data-loading`/`data-action`/
-//! `data-value`/`data-series`）について、付与条件・非付与条件・予約キー
-//! 偽装除去をレンダリング結果で直接固定する。ソースを正規表現で走査する
-//! fail-closed スキャナは同文書 §3.4 の判断により採用しない代わりに、本
-//! ファイルが「レンダリング結果を決定的に固定する」代替手段を担う。
+//! 5 語彙 6 出力箇所（`data-current`/`data-loading`/`data-action`/`data-value`/`data-series`）
+//! について、付与条件・非付与条件・予約キー偽装除去をレンダリング結果で直接固定する。
+//! ソースを正規表現で走査する fail-closed スキャナは同文書 §3.4 の判断により採用せず、本ファイルが
+//! 「レンダリング結果を決定的に固定する」代替手段を担う。
 //!
-//! XSS 回帰（`data-value`/`data-action`/`data-series` の動的値経路）は
-//! `crates/pre-styled-ui/tests/xss_escape_styled.rs` が `payloads::all()`
-//! で既に網羅している（(25) charts 経路・tag close_trigger 経路・
-//! radio_card::item 経路）。本ファイルはそれを重複させず、単一ペイロードの
-//! 最小回帰のみを追加して既定エスケープ（REQ-1）の迂回がないことを補強する。
+//! XSS 回帰（動的値経路）は `crates/pre-styled-ui/tests/xss_escape_styled.rs` が `payloads::all()` で
+//! 網羅している（(25) charts 経路・tag close_trigger 経路・radio_card::item 経路）。本ファイルは
+//! 単一ペイロードの最小回帰のみで既定エスケープ（REQ-1）の迂回がないことを補強する。
 //!
-//! イシュー #1690（親 #1675）で `dialog::footer`（pre-styled-only レイアウト
-//! パート）と alert-dialog 構成（`role="alertdialog"`）が独自 `data-*` を
-//! 出力しないことの固定を追加した（規約 A・役割 B、`field`/`fieldset` と
-//! 同型）。
+//! `dialog::footer`（pre-styled-only レイアウトパート）と alert-dialog 構成
+//! （`role="alertdialog"`）が独自 `data-*` を出力しないことも固定する
+//! （規約 A・役割 B、`field`/`fieldset` と同型）。
 //!
 //! # 削除・弱体化の禁止
 //!
@@ -266,8 +259,7 @@ fn bar_chart_data_active_and_data_negative_are_gated_by_props() {
     assert_eq!(html.matches(r#"data-negative="""#).count(), 1);
 }
 
-/// イシュー #2134 codex-review 指摘（2 ラウンド目）: `show_tooltip:
-/// false` かつ `range: None` かつ `hidden_series` 空（凡例併設だが初期
+/// `show_tooltip: false` かつ `range: None` かつ `hidden_series` 空（凡例併設だが初期
 /// 状態は全系列表示）という構成では、`legend: true` を明示しない限り
 /// `identify_bars` の判定条件が偽になり識別属性（`data-series`）が出力
 /// されず、凡例クリックでの系列非表示が機能しない
@@ -857,10 +849,8 @@ fn item_parts_data_attrs_are_headless_sourced_not_self_emitted() {
 /// 生成するものであり、`select::stylesheet()` はそれらの属性を CSS
 /// セレクタとして参照しない（3 パーツとも state/variant を持たず
 /// `[data-scope=`/`[data-part=` の base セレクタのみで着装するため）。
-/// `separator` は当初 `role="separator"` + `aria-orientation` を持って
-/// いたが、親 `content`（`role="listbox"`）の `aria-required-children`
-/// 制約違反のため `aria-hidden` のみへ改めた（Bugbot 指摘対応、
-/// イシュー #2186）。
+/// `separator` は `role="separator"` を持たず `aria-hidden` のみ
+/// （親 `content`〔`role="listbox"`〕の `aria-required-children` 制約のため）。
 #[test]
 fn select_scroll_button_and_separator_attrs_are_headless_sourced_not_self_emitted() {
     use fandhe_frontend_pre_styled_ui::select;

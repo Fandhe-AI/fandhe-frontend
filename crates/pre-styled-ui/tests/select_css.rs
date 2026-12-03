@@ -1,75 +1,23 @@
-//! styled Select（`size` variant 展開、イシュー #729。トリガー・
-//! コントロールのスタイル調整、イシュー #1501。リスト側パーツの
-//! スタイル調整、イシュー #1502）の決定的 CSS 出力ゴールデンテスト。
+//! styled Select（`size` variant 展開、トリガー・リスト側パーツ）の決定的 CSS 出力ゴールデンテスト。
+//! `crates/pre-styled-ui/tests/switch_css.rs` と同じ golden fixture 方式で、`stylesheet()` の CSS 全文を
+//! バイト単位で固定し、出力順（base → variants → states）の崩れや意図しない宣言の追加・欠落を検知する。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → states）が崩れた場合や意図しない宣言の追加・欠落が
-//! あった場合に、この golden テストが即座に検知する。
-//!
-//! `trigger`/`item`/`content` の padding は `root` の `size` variant が
-//! 登録する root スコープ CSS custom property（`--fandhe-select-trigger-padding`/
-//! `-item-padding`/`-content-padding`）を `var(..., <Md 既定値>)` で参照する
-//! 形へ変更した（フォールバック値は変更前の固定値と同一、headless 直接
-//! 利用時の現行外観を維持する）。`--fandhe-reference-width`/`--fandhe-x`/
-//! `--fandhe-y`（wasm positioning 契約、#663）は不変。select は
-//! `color-palette` 軸を持たない。
-//!
-//! イシュー #1501（親 #1500 の 1/2 分割、`control`/`trigger`/`value-text`/
-//! `indicator` 担当）で `trigger` の `border-radius` をトークン化
-//! （`var(--fandhe-radius-md)`、値は `0.375rem` と同一で外観不変）し、
-//! hover（`--fandhe-hover-bg` 経由）・disabled（`[data-disabled]`）・
-//! transition（`border-color, background, color`）を追加した。
-//! `:focus-visible` は canonical ヘルパ（`focus_ring_declarations`）へ
-//! 置換した。`value-text` は base 宣言（truncation）と
-//! `[data-placeholder-shown]` の muted 色を新設し、`indicator` は base
-//! 宣言（`display: inline-block` + muted 色 + transition）と
-//! `[data-state="open"]` の回転を新設した。
-//!
-//! イシュー #1502（親 #1500 の 2/2 分割、`content`/`item`/`item-group`/
-//! `item-indicator` 担当）で `content` の `border-radius`（生 `0.375rem`
-//! → `var(--fandhe-radius-md)`）・`box-shadow`（生 `rgba()` →
-//! `var(--fandhe-shadow-md)`）、`item` の `border-radius`（生 `0.25rem`
-//! → `var(--fandhe-radius-sm)`）をトークン化した。`item` へ
-//! `display: flex`/`align-items: center`/`gap`（チェックマーク右端整列）・
-//! hover（`hover_bg_muted()` base + `HoverExceptAttr("data-highlighted")`）・
-//! disabled（`[data-disabled]`）・transition（`background, color`）を
-//! 追加し、`item-indicator` へ `margin-left: auto`（`display` は非宣言、
-//! headless の `hidden` 属性制御と衝突するため）を追加した。
-//!
-//! イシュー #2019（shadcn/ui 突合）で `content` へ `overflow-y: auto` +
-//! `max-height: var(--fandhe-select-content-max-height, 16rem)`（`size`
-//! variant 別の固定 rem スケール、listbox #1502 と同型）を新設し、
-//! `trigger` へ `[data-invalid]`（`border-color: var(--fandhe-color-danger)`）・
-//! `[data-readonly]`（`cursor: default`、`[data-disabled]` より前に登録）
-//! を追加した。詳細は `crates/pre-styled-ui/src/select.rs` モジュール
-//! rustdoc「shadcn/ui 突合（イシュー #2019）」節参照。
-//!
-//! イシュー #2186 で `separator`/`scroll-up-button`/`scroll-down-button` の
-//! base 3 ブロックを `hidden-select` ブロック直後（`SLOTS` 末尾追加、純追加
-//! 原則）へ新設した。詳細は `crates/pre-styled-ui/src/select.rs` モジュール
-//! rustdoc「Separator / ScrollButton の着装（イシュー #2186）」節参照。
-//!
-//! イシュー #3121（親 #3116）で variant 軸を追加した。`trigger` base の
-//! `background`/`border` 宣言を固定値から `--fandhe-select-trigger-bg`/
-//! `--fandhe-select-trigger-border-color` 参照（フォールバックは変更前の
-//! 固定値と同一）へ変え、`fd-select--shape-pill` ブロック直後へ
-//! `fd-select--variant-subtle` ブロックを純追加した。詳細は
-//! `crates/pre-styled-ui/src/select.rs` モジュール rustdoc「variant 軸
-//! （イシュー #3121）」節参照。
-//!
-//! イシュー #3124 で `select::ItemIndicatorPlacement`（start/end、既定
-//! end）を追加し、`order` + 空き枠方式で実現した。variants 節末尾へ
-//! root variant 1 件（3 本の CSS 変数）を、states 節末尾へ
-//! `item-indicator` の `[data-state]`（`order`/`margin-left`）・`[hidden]`
-//! （`display`/`visibility: hidden`、非選択項目を不可視の空き枠として
-//! 表示）の 2 件を純追加した。絶対配置・疑似要素は使わないため `item` の
-//! `padding` 等の既存宣言には一切触れない（既存フック
-//! `--fandhe-select-item-padding` はそのまま効く）。既存 base ブロックは
-//! 不変（`golden_prefix_through_hidden_select_is_unchanged`・
-//! `select_pre_2391_blocks_remain_verbatim` が引き続き固定する）。詳細は
-//! `crates/pre-styled-ui/src/select.rs` モジュール rustdoc「選択インジケータ
-//! 位置（イシュー #3124）」節参照。
+//! - padding: `trigger`/`item`/`content` は `root` の `size` variant が登録する root スコープ CSS
+//!   custom property（`--fandhe-select-trigger-padding`/`-item-padding`/`-content-padding`）を
+//!   `var(..., <Md 既定値>)` で参照する。`--fandhe-reference-width`/`--fandhe-x`/`--fandhe-y`
+//!   （wasm positioning 契約）は不変。`color-palette` 軸は持たない。
+//! - `trigger`: radius トークン、hover・disabled・transition、`:focus-visible` は `focus_ring_declarations`、
+//!   `[data-invalid]`、`[data-readonly]`（`cursor: default`、`[data-disabled]` より前）。
+//!   `background`/`border` は `--fandhe-select-trigger-bg`/`-border-color` 参照（フォールバックは固定値と同一）で、
+//!   `fd-select--variant-subtle` は `fd-select--shape-pill` 直後。
+//! - `content` は `overflow-y: auto` + `max-height: var(--fandhe-select-content-max-height, 16rem)`。
+//!   `item-indicator` は `margin-left: auto` のみで `display` は宣言しない（headless の `hidden` 属性制御と衝突）。
+//!   `select::ItemIndicatorPlacement`（start/end、既定 end）は `order` + 空き枠方式（`[hidden]` は非選択項目を
+//!   不可視の空き枠にする）で、絶対配置・疑似要素は使わず `item` の既存 `padding` 宣言に触れない。
+//! - `separator`/`scroll-up-button`/`scroll-down-button` の base 3 ブロックは `hidden-select` 直後。既存ブロックの
+//!   不変は `golden_prefix_through_hidden_select_is_unchanged`・`select_pre_2391_blocks_remain_verbatim`。
+//!   詳細は `src/select.rs` rustdoc「shadcn/ui 突合（イシュー #2019）」「Separator / ScrollButton の着装（イシュー #2186）」
+//!   「variant 軸（イシュー #3121）」「選択インジケータ位置（イシュー #3124）」節。
 
 use fandhe_frontend_pre_styled_ui::select;
 

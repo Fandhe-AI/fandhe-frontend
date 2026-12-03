@@ -14,21 +14,18 @@ use fandhe_frontend_pre_styled_ui::button;
 
 /// `button::css()` の期待値（バイト完全一致）。
 ///
-/// 出力順は `SlotRecipe::css`（`crates/pre-styled-ui/src/recipe.rs`）の
-/// 契約どおり「base → variants（登録順: size → variant → color-palette →
-/// icon-only）→ compound variants（登録順: icon-only×size の xs〜xl）→
-/// states（登録順: focus-visible → data-disabled。hover のみ
-/// `@media (hover: hover)` へ集約され常に末尾）」（イシュー #1448 で
-/// focus-visible state を追加）。size variant はイシュー #1449 で
-/// `--fandhe-size-control-*` トークン（イシュー #1678 新設）を参照する
-/// よう変更し、icon-only は 5 段の均等 padding compound variant を
-/// `padding: 0` へ簡約した（`button.rs` モジュール冒頭 rustdoc「size
-/// スケール・icon-only・loading」節参照）。**codex-review P1 指摘の是正**:
-/// size variant の `height` は固定高さがラベル折り返し・フォント拡大で
-/// あふれる問題を避けるため `min-height` へ変更し、icon-only（子ノードが
-/// 常にアイコン 1 個で折り返し要因を持たない）のみ `icon×size` の
-/// compound variant で確定 `height` を追加し正方形を維持する
-/// （`button.rs::recipe()` rustdoc 参照）。
+/// 出力順は `SlotRecipe::css`（`crates/pre-styled-ui/src/recipe.rs`）の契約どおり「base → variants
+/// （登録順: size → variant → color-palette → icon-only）→ compound variants（登録順: icon-only×size の
+/// xs〜xl）→ states（登録順: focus-visible → data-disabled。hover のみ `@media (hover: hover)` へ
+/// 集約され常に末尾）」。
+///
+/// - size variant は `--fandhe-size-control-*` トークンを参照し、icon-only は 5 段の均等 padding
+///   compound variant を `padding: 0` へ簡約している（`button.rs` モジュール冒頭 rustdoc
+///   「size スケール・icon-only・loading」節）。
+/// - size variant の `height` は、固定高さがラベル折り返し・フォント拡大であふれるのを避けるため
+///   `min-height`。icon-only（子ノードが常にアイコン 1 個で折り返し要因を持たない）のみ
+///   `icon×size` の compound variant で確定 `height` を持ち正方形を維持する
+///   （`button.rs::recipe()` rustdoc 参照）。
 const EXPECTED_CSS: &str = r#"[data-scope="button"][data-part="root"] {
   display: inline-flex;
   box-sizing: border-box;
@@ -267,27 +264,20 @@ fn extract_button_root_base_block(css: &str) -> &str {
     &css[body_start..body_start + body_end]
 }
 
-/// イシュー #1756: golden（バイト完全一致）とは独立に、`box-sizing:
-/// border-box` が button root の **base ブロック内**に存在することを
-/// 意味的に固定する回帰テスト。
+/// golden（バイト完全一致）とは独立に、`box-sizing: border-box` が button root の **base ブロック内**に
+/// 存在することを意味的に固定する回帰テスト。
 ///
-/// `box-sizing: border-box` の下では `border`/`padding` が `height`/
-/// `min-height` の内側に含まれるため、Outline variant（`border: 1px
-/// solid`）と Solid variant（`border: none`）の外寸（描画高さ）が一致する
-/// （`content-box` のままだと Outline のみ border 分〔上下合計 2px〕外寸が
-/// 大きくなる不具合があった。是正の記録は `button.rs` モジュール冒頭
-/// rustdoc「Outline / Solid の高さ一致」節参照）。**codex-review P2
-/// 指摘の是正**: 当初は `css.contains("box-sizing: border-box;")` で
-/// CSS 全文のどこか 1 箇所に宣言があれば成功していたため、base ブロックから
-/// 宣言が削除・別の variant/state ブロックへ移動しても、他の箇所（例えば
-/// 別 selector）に同一文字列が残っていれば検知できなかった。
-/// `extract_button_root_base_block` で base ブロックのみを切り出し、
-/// その断片に対して assert することで、base ブロックそのものからの
-/// 宣言消失・移動を確実に検知する（`radio_group.rs` の
-/// `item_control_has_border_box_sizing` と同型の意図を、対象ブロック限定
-/// まで強化したもの）。golden テスト
-/// （`button_css_matches_golden_byte_for_byte`）が将来 base ブロックの
-/// 宣言順・周辺装飾を変更しても、この不変条件だけは独立に検知できる。
+/// `box-sizing: border-box` の下では `border`/`padding` が `height`/`min-height` の内側に含まれるため、
+/// Outline variant（`border: 1px solid`）と Solid variant（`border: none`）の外寸（描画高さ）が一致する
+/// （`content-box` のままだと Outline のみ border 分〔上下合計 2px〕外寸が大きくなる。
+/// `button.rs` モジュール冒頭 rustdoc「Outline / Solid の高さ一致」節参照）。
+///
+/// `css.contains("box-sizing: border-box;")` のような全文検索では、base ブロックから宣言が削除・
+/// 別の variant/state ブロックへ移動しても、他の selector に同一文字列が残れば検知できない。
+/// `extract_button_root_base_block` で base ブロックのみを切り出して assert することで、
+/// base ブロックそのものからの宣言消失・移動を検知する（`radio_group.rs` の
+/// `item_control_has_border_box_sizing` と同型の意図を、対象ブロック限定まで強化したもの）。
+/// golden（`button_css_matches_golden_byte_for_byte`）が base ブロックの宣言順・周辺装飾を変えても、この不変条件は独立に検知できる。
 #[test]
 fn outline_and_solid_variants_share_total_height_via_border_box() {
     let css = button::css();
@@ -320,45 +310,25 @@ fn extract_block_after_selector<'a>(css: &'a str, selector: &str) -> &'a str {
     &css[body_start..body_start + body_end]
 }
 
-/// イシュー #1756 codex-review P2 指摘の是正: `box-sizing: border-box` の
-/// **存在確認のみ**では、Outline/Solid 両 variant の実際の外寸（描画高さ）
-/// が一致するという不変条件そのものは検証できていなかった（例えば
-/// icon-only の `height` 宣言が `calc(... + 2px)` のように border 分を
-/// 上乗せする形へ書き換えられても、base ブロックに `box-sizing:
-/// border-box` さえ残っていれば `outline_and_solid_variants_share_total_height_via_border_box`
-/// は通ってしまう）。
+/// `box-sizing: border-box` の**存在確認のみ**では、Outline/Solid の外寸（描画高さ）一致は検証できない
+/// （icon-only の `height` が `calc(... + 2px)` のように border 分を上乗せしても、base ブロックに
+/// `box-sizing: border-box` さえ残れば `outline_and_solid_variants_share_total_height_via_border_box` は通る）。
 ///
-/// **codex-review #1787 P2 再指摘の是正**: 当初この意味的テストは icon-only
-/// の 5 size（xs/sm/md/lg/xl）のうち `size-md` のみを検証していたため、
-/// `xs`/`sm`/`lg`/`xl` の `height` 宣言が削除・`calc()` 化されても golden
-/// スナップショット（`fd-button--icon-only` の CSS リテラル自体）を同時に
-/// 書き換えれば本テストは通ったままになり、rustdoc が掲げる「5 size 全段
-/// での外寸一致」という契約を固定できていなかった。以下の `ICON_ONLY_SIZES`
-/// 表（size サフィックス × 期待するトークン名 × フォールバック値）で 5 size
-/// 全てを走査し、各 compound variant（`icon-only.size-*`）が期待する固定
-/// `height` を個別に宣言していることを検証する。
+/// `ICON_ONLY_SIZES` 表（size サフィックス × 期待するトークン名 × フォールバック値）で icon-only の
+/// 5 size（xs/sm/md/lg/xl）全てを走査し、各 compound variant（`icon-only.size-*`）が期待する固定 `height` を
+/// 個別に宣言していることを検証する（単一 size のみの検証にしない）。
 ///
-/// この不変条件は次の 3 ブロックの組み合わせで初めて意味的に固定できる:
+/// この不変条件は次の 3 ブロックの組み合わせで固定する:
 /// 1. base ブロックが `box-sizing: border-box` を宣言している（既存テスト）
-/// 2. icon-only×size（xs/sm/md/lg/xl の全 5 段）ブロックが `height` を
-///    **固定値のみ**（`calc()`・border 幅を織り込んだ算術を含まない）で
-///    宣言している
-/// 3. Outline/Solid 両 variant ブロックが互いに異なる `border` 幅
-///    （outline: `1px solid`、solid: `none`）を宣言している
+/// 2. icon-only×size（全 5 段）が `height` を**固定値のみ**（`calc()` 等の border 算術を含まない）で宣言
+/// 3. Outline/Solid 両 variant が異なる `border` 幅（outline: `1px solid`、solid: `none`）を宣言
 ///
-/// (2) と (3) を確認したうえで (1) の `box-sizing: border-box` が
-/// 効いていれば、CSS 仕様上 border 幅は `height` の内側に含まれるため
-/// border 幅の差（1px vs 0px）は要素の外寸（描画高さ）に一切影響しない
-/// ことが意味的に保証される。逆に (1) を欠く（`content-box` のままの）
-/// 場合は、この同じ (2)(3) の組み合わせから border 幅の差がそのまま外寸
-/// 差になることが導かれる（`content-box` 下では `height` が border の
-/// 内側の寸法を指すため、外寸 = height + border 幅 * 2 となり Outline の
-/// 方が Solid より 2px 大きくなる）。
+/// (2)(3) のもとで (1) が効いていれば border 幅は `height` の内側に含まれ外寸に影響しない。
+/// (1) を欠く（`content-box`）と外寸 = height + border 幅 * 2 で Outline が 2px 大きくなる。
 ///
-/// なお本不変条件が保証するのは確定 `height` を持つ icon-only ケースのみ
-/// であり、ラベル付きボタン（`min-height`）で内容が下限を超えるケースは
-/// 保証対象外である（`crates/pre-styled-ui/src/button.rs` モジュール冒頭
-/// rustdoc「Outline / Solid の高さ一致（イシュー #1756）」節参照）。
+/// 保証するのは確定 `height` を持つ icon-only のみで、ラベル付きボタン（`min-height`）で内容が下限を
+/// 超えるケースは対象外（`crates/pre-styled-ui/src/button.rs` モジュール冒頭 rustdoc
+/// 「Outline / Solid の高さ一致（イシュー #1756）」節）。
 #[test]
 fn icon_only_height_and_variant_borders_combine_with_border_box_for_equal_outer_height() {
     let css = button::css();

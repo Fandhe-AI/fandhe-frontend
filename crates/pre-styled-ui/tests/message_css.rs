@@ -250,7 +250,7 @@ fn css_swaps_grid_columns_for_data_align_end() {
 
 /// `avatar` が省略された `root` は 2 カラム grid を単一カラムへ縮退させ、
 /// 空の 1 列目との境界に常時発生していた `column-gap`（アバターなし
-/// メッセージの余分なインデント、Bugbot 指摘）を消すことを固定する
+/// メッセージの余分なインデント）を消すことを固定する
 /// （`src/message.rs` モジュール doc「raw CSS 追記の理由」節参照）。
 #[test]
 fn css_collapses_root_to_single_column_when_avatar_is_absent() {

@@ -107,10 +107,9 @@ fn floating_label_css_selector_matches_rendered_field_and_input_parts() {
     assert!(FLOATING_LABEL_CSS.contains(r#"[data-scope="field"][data-part="label"]"#));
 }
 
-/// PR #2567 レビュー是正（P1-2/Bugbot「Floating label ignores extra field
-/// parts」）の回帰確認: wrapper は `input`/`label` の 2 要素だけを子に持ち、
-/// `field::root` **自体**をラップするのではなく、その wrapper を
-/// `field::root` の children の 1 要素として渡す（helper-text は wrapper
+/// 回帰確認（Floating label が field の追加パートを無視しないこと）: wrapper は
+/// `input`/`label` の 2 要素だけを子に持ち、`field::root` **自体**をラップするのではなく、
+/// その wrapper を `field::root` の children の 1 要素として渡す（helper-text は wrapper
 /// の外・root 直下の兄弟）。この構造では wrapper（`position: relative`
 /// 基準）の高さが helper-text の有無・行数に左右されないことを、
 /// レンダリング出力の構造で固定する。

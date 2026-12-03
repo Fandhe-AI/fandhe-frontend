@@ -63,8 +63,7 @@ fn orientation_horizontal_switches_root_to_row_layout() {
 
 #[test]
 fn label_stays_on_its_own_line_under_horizontal_wrap() {
-    // イシュー #1460 Cursor Bugbot 指摘: `data-orientation="horizontal"`
-    // では `root` が `flex-wrap: wrap` の flex コンテナになり、`label` も
+    // `data-orientation="horizontal"` では `root` が `flex-wrap: wrap` の flex コンテナになり、`label` も
     // `item` と同じコンテナの兄弟要素であるため、対策なしでは折り返し行へ
     // 混入し得る。`root` 横並び state が定義する custom property を
     // `label` 側の `flex-basis` で受け取り、フルライン幅の独立行にする。
@@ -117,16 +116,13 @@ fn root_invalid_propagates_via_custom_property_but_disabled_does_not() {
     // `root` の `attrs` へ利用者が直接付与する経路のみで、その伝播は
     // custom property 経由の参照でのみ成立する（モジュール rustdoc 参照）。
     //
-    // `data-disabled` は当初 `data-invalid` と同型の custom property
-    // 間接参照（`--fandhe-checkbox-group-item-opacity`/`-item-cursor`/
-    // `-item-pointer-events`）で `item` へ伝播させていたが、CSS だけでは
-    // ネイティブ `<input>` のタブ順序を変更できずキーボード操作
-    // （Tab+Space）を阻止できないこと、`pointer-events: none` が
-    // cursor/tooltip 表示とクリック透過を壊すことが codex-review P1 /
-    // Cursor Bugbot で指摘され（同一イシュー #1460 の再指摘）、撤去した
-    // （`crates/pre-styled-ui/src/checkbox_group.rs` モジュール doc
-    // 「スタイル調整」節参照）。この回帰固定は `root[data-disabled]` ブロック
-    // 自体が出力されないことを固定する。
+    // `data-disabled` は `data-invalid` と違い custom property 間接参照
+    // （`--fandhe-checkbox-group-item-opacity`/`-item-cursor`/`-item-pointer-events`）で
+    // `item` へ伝播させない。CSS だけではネイティブ `<input>` のタブ順序を変更できず
+    // キーボード操作（Tab+Space）を阻止できないうえ、`pointer-events: none` は
+    // cursor/tooltip 表示とクリック透過を壊すため（`crates/pre-styled-ui/src/checkbox_group.rs`
+    // モジュール doc「スタイル調整」節参照）。`root[data-disabled]` ブロック自体が
+    // 出力されないことを固定する。
     let css = stylesheet();
     assert!(css.contains(r#"[data-scope="checkbox-group"][data-part="root"][data-invalid]"#));
     assert!(

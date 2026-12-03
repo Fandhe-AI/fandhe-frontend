@@ -243,7 +243,7 @@ fn invalid_identifiers_and_structural_chars_are_skipped_not_panicking() {
     assert_eq!(recipe.variant_class(BadAxis), "");
 }
 
-/// #572 レビュー指摘（Medium）: `scope` は `slot`/`axis`/`value` と同様に
+/// `scope` は `slot`/`axis`/`value` と同様に
 /// セレクタ・クラス名へそのまま埋め込まれるため、不正な `scope`（構造破壊
 /// 文字・大文字・空文字等）を渡した recipe は `css()`/`variant_class()`/
 /// `variant_classes()` のいずれも fail-closed で空文字列を返す（`value` 側の
@@ -261,7 +261,7 @@ fn invalid_scope_is_rejected_fail_closed_across_all_outputs() {
     assert_eq!(recipe.variant_classes(&[]), "");
 }
 
-/// #572 レビュー指摘（Low）: `base()` を `slots` の宣言順と異なる順序で
+/// `base()` を `slots` の宣言順と異なる順序で
 /// 呼び出しても、`css()` の base 出力は `slots` 宣言順に固定される
 /// （`docs/api/pre-styled-recipe-api.md` §4 が凍結する契約）。
 #[test]
@@ -805,7 +805,7 @@ fn size_variants_default_is_always_md_even_when_md_declarations_are_included() {
 
 #[test]
 fn size_variants_overrides_pre_existing_size_default_variant() {
-    // codex-review #1707 P1 指摘の回帰テスト: 呼び出し元 recipe が
+    // 回帰テスト: 呼び出し元 recipe が
     // `size_variants` 呼び出し以前に `default_variant(Size::Sm)` 等で
     // `size` 軸の既定値を設定済みだった場合でも、本メソッドが最後に
     // 呼ばれれば「既定は必ず md」という公開 API 契約
@@ -1157,8 +1157,8 @@ fn content_height_transition_preset_registers_base_state_and_starting_style() {
     // （未対応ブラウザは構文解析時点で `calc-size()` 宣言が無効となり
     // 直前の `var()` 参照が有効なまま残る）。`display` 宣言そのものは
     // 持たない（`transition-property` の列挙に `display` を含むのみ）。
-    // `overflow` は開いた定常状態の終端値として `visible` を宣言する
-    // （PR #2289 codex レビュー P1 是正）。トランジション進行中は
+    // `overflow` は開いた定常状態の終端値として `visible` を宣言する。
+    // トランジション進行中は
     // `step-end` timing により開始値 `hidden` が維持される
     // （`content_height_open_declarations` rustdoc「開いた定常状態での
     // クリップ対策」節参照）。
@@ -1178,8 +1178,7 @@ fn content_height_transition_preset_registers_base_state_and_starting_style() {
 
     // `[hidden]` state: 縮小方向の宣言（`overflow: hidden` を含む）。
     // 閉じる遷移専用の `transition-*` を自前で宣言し、`overflow` の
-    // timing-function は `step-start`（PR #2289 codex レビュー第 2
-    // ラウンド是正）。base（開く遷移）側は `step-end` のまま変わらない
+    // timing-function は `step-start`。base（開く遷移）側は `step-end` のまま変わらない
     // （`CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc「開閉で非対称にする
     // 理由」節参照）。
     let expected_hidden_state = concat!(
@@ -1212,14 +1211,13 @@ fn content_height_transition_preset_registers_base_state_and_starting_style() {
 
     // `@supports not (height: calc-size(auto, size))`: 未対応ブラウザでは
     // 開いた定常状態を `height: auto`/`overflow: visible` へ戻し、
-    // `transition: none` でアニメーションを無効化する（PR #2289 codex
-    // レビュー P1 是正、`SlotRecipe::content_height_transition` rustdoc
+    // `transition: none` でアニメーションを無効化する
+    // （`SlotRecipe::content_height_transition` rustdoc
     // 「calc-size() 未対応ブラウザでの表示回帰対策」節参照）。加えて
     // `[hidden]` にも同じ詳細度で `transition: none` を登録し、`[hidden]`
     // state 規則自身の `transition-*` longhand がこの fallback に勝って
-    // しまう問題を是正する（Cursor Bugbot medium severity 指摘、
-    // `SlotRecipe::supports_not_calc_size_height_state` rustdoc「`[hidden]`
-    // 側の `transition: none` を別規則にする理由」参照）。
+    // しまわないようにする（`SlotRecipe::supports_not_calc_size_height_state`
+    // rustdoc「`[hidden]` 側の `transition: none` を別規則にする理由」参照）。
     let expected_supports_fallback = concat!(
         "@supports not (height: calc-size(auto, size)) {\n",
         "  [data-scope=\"collapsible\"][data-part=\"content\"] {\n",
@@ -1286,8 +1284,7 @@ fn presence_transition_undeclared_slot_is_skipped_not_panicking() {
 
 #[test]
 fn supports_not_calc_size_hidden_rule_outranks_hidden_state_rule_in_source_order() {
-    // Cursor Bugbot medium severity 指摘（PR #2289 レビュー）の回帰テスト:
-    // `[hidden]` state 規則（`content_height_closed_transition_declarations`）
+    // 回帰テスト: `[hidden]` state 規則（`content_height_closed_transition_declarations`）
     // は fallback 用 `@supports not (...)` の無条件 `transition: none`
     // （詳細度 (0,2,0)）より詳細度が高い (0,3,0) を持つため、fallback 側が
     // `[hidden]` と同じ詳細度の `transition: none` 規則を持たない限り
@@ -1375,8 +1372,7 @@ fn content_height_declarations_helpers_match_preset_contract() {
     assert_eq!(open[0].property(), "box-sizing");
     assert_eq!(open[0].value(), "border-box");
     assert_eq!(open[1].property(), "overflow");
-    // 開いた定常状態の終端値は `visible`（PR #2289 codex レビュー P1
-    // 是正）。トランジション進行中は `step-end` timing により開始値
+    // 開いた定常状態の終端値は `visible`。トランジション進行中は `step-end` timing により開始値
     // `hidden`（`content_height_closed_declarations`）が維持される。
     assert_eq!(open[1].value(), "visible");
     assert_eq!(open[2].property(), CONTENT_HEIGHT_VAR);
@@ -1413,7 +1409,7 @@ fn content_height_declarations_helpers_match_preset_contract() {
 
 #[test]
 fn content_height_closed_transition_declarations_uses_step_start_for_overflow() {
-    // PR #2289 codex レビュー第 2 ラウンド是正: `[hidden]` state
+    // `[hidden]` state
     // （閉じる遷移の終端スタイル）は自前で `transition-*` を宣言し、
     // `overflow` の timing-function を `step-start` にする
     // （`content_height_open_declarations` の `step-end` とは非対称）。

@@ -1,24 +1,16 @@
-//! styled BarChart（`crates/pre-styled-ui/src/charts/bar_chart.rs`、イシュー
-//! #849・イシュー #1590 で参考サイト基準へ調整）の決定的 CSS 出力ゴールデン
-//! テスト。
+//! styled BarChart（`crates/pre-styled-ui/src/charts/bar_chart.rs`）の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/scroll_area_css.rs` と同型の golden fixture
-//! テスト（方式 (a) バイト一致）。`charts::bar_chart` はイシュー #1590 まで
-//! golden 不在だったため本ファイルで新設する
-//! （`docs/internal/pre-styled-ui-golden-test-update-guide.md` 参照）。
-//! `crate::charts::bar_chart` モジュール冒頭 rustdoc「イシュー #1590
-//! （参考サイト基準へのスタイル調整、内部整合軸）でのスコープ外判断」節を
-//! 正として、出力全体をバイト単位で固定する。
+//! `crates/pre-styled-ui/tests/scroll_area_css.rs` と同型の golden fixture テスト（方式 (a) バイト一致。
+//! 更新手順は `docs/internal/pre-styled-ui-golden-test-update-guide.md`）。
+//! `crate::charts::bar_chart` モジュール冒頭 rustdoc「イシュー #1590（参考サイト基準へのスタイル調整、
+//! 内部整合軸）でのスコープ外判断」節を正として、出力全体をバイト単位で固定する。
 //!
-//! 削除・弱体化・`#[ignore]` 禁止（`.claude/rules/coding-rust.md`
-//! 「テスト」節）。
+//! 削除・弱体化・`#[ignore]` 禁止（`.claude/rules/coding-rust.md`「テスト」節）。
 //!
-//! イシュー #2082（shadcn/ui Charts（bar）突合）で `value-label`/
-//! `inside-label`/`bar[data-active]` の 3 ブロックを末尾へ純追加した。
-//! [`BAR_CHART_GOLDEN_CSS_BEFORE_2082`] は #2082 直前の全量と一致し、
-//! `bar_chart_css_is_a_pure_append_since_2082` が新 golden がこの定数から
-//! 始まる（バイト単位で先頭一致する）ことを固定する
-//! （`crates/pre-styled-ui/tests/scroll_area_css.rs` と同型の純追加固定）。
+//! `value-label`/`inside-label`/`bar[data-active]` の 3 ブロックは末尾への純追加で、
+//! [`BAR_CHART_GOLDEN_CSS_BEFORE_2082`] はその直前の全量と一致する。
+//! `bar_chart_css_is_a_pure_append_since_2082` が、新 golden がこの定数でバイト単位に始まること
+//! （`scroll_area_css.rs` と同型の純追加固定）を検査する。
 
 use fandhe_frontend_pre_styled_ui::charts::bar_chart;
 

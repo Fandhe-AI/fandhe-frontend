@@ -1,31 +1,18 @@
-//! styled NavList（イシュー #756）の決定的 CSS 出力ゴールデンテスト。
+//! styled NavList の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/breadcrumb_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → states）が崩れた場合や意図しない宣言の追加・欠落があった場合に、
-//! この golden テストが即座に検知する。
+//! `crates/pre-styled-ui/tests/breadcrumb_css.rs` と同じ golden fixture 方式で、`stylesheet()` が返す
+//! CSS 全文をバイト単位で固定する。出力順（base → states）の崩れや意図しない宣言の追加・欠落を検知する。
 //!
-//! イシュー #1529（参考サイト基準への調整）で以下を追加・変更した:
-//! `link` の色を `--fandhe-color-fg` から `--fandhe-color-fg-muted` へ変更・
-//! `link` の余白（`padding`）・角丸（`border-radius`）追加・
-//! `list` の縦積み（`display: flex; flex-direction: column; gap`）追加・
-//! `link` の hover（`@media (hover: hover)` 集約出力、`fg-muted` → `fg` +
-//! `background: bg-muted`）・
-//! `link` のキーボードフォーカスリング（`focus_ring_declarations(Token,
-//! Outside)`）・`link` の色・背景 transition。意図的に追随しない差分
-//! （size / variant 軸不採用・ダークモード個別規則なし・disabled 状態なし）
-//! は `crates/pre-styled-ui/src/nav_list.rs` モジュール doc「参考サイト
-//! 基準への調整（イシュー #1529）」節に記録する。
-//!
-//! PR #1805 の codex-review / Bugbot 指摘（「Hover washes out current
-//! page」）を受け、`link` の hover を
-//! `StateCondition::Hover`（`:hover:not([data-disabled])`,
-//! specificity (0,4,0)）から
-//! `StateCondition::HoverExcept("aria-current", "page")`
-//! （`:hover:not([data-disabled]):not([aria-current="page"])`）へ変更した。
-//! 素の `Hover` は現在ページを示す `[aria-current="page"]` 規則
-//! （specificity (0,3,0)）より高い specificity を持つため、現在ページの
-//! link にホバーすると accent 色が `fg` へ上書きされてしまっていた。
+//! - `link`: 色は `--fandhe-color-fg-muted`、余白（`padding`）・角丸（`border-radius`）、hover
+//!   （`@media (hover: hover)` 集約出力、`fg-muted` → `fg` + `background: bg-muted`）、キーボード
+//!   フォーカスリング（`focus_ring_declarations(Token, Outside)`）、色・背景 transition を持つ。
+//!   `list` は縦積み（`display: flex; flex-direction: column; gap`）。
+//! - 意図的に追随しない差分（size / variant 軸不採用・ダークモード個別規則なし・disabled 状態なし）は
+//!   `crates/pre-styled-ui/src/nav_list.rs` モジュール doc「参考サイト基準への調整（イシュー #1529）」節。
+//! - `link` の hover は `StateCondition::HoverExcept("aria-current", "page")`
+//!   （`:hover:not([data-disabled]):not([aria-current="page"])`）。素の `Hover`
+//!   （`:hover:not([data-disabled])`、specificity (0,4,0)）は現在ページの `[aria-current="page"]` 規則
+//!   （specificity (0,3,0)）より高く、現在ページの link にホバーすると accent 色が `fg` へ上書きされる。
 
 use fandhe_frontend_pre_styled_ui::nav_list;
 
@@ -96,8 +83,7 @@ fn stylesheet_never_contains_style_breakout_sequences() {
 
 #[test]
 fn link_hover_excludes_current_page_so_accent_is_not_overridden() {
-    // PR #1805 の codex-review(P1) / Bugbot(Medium) 指摘「Hover washes out
-    // current page」の回帰防止。hover が `[aria-current="page"]` な要素を
+    // 現在ページの accent を hover が洗い流さないことの回帰防止。hover が `[aria-current="page"]` な要素を
     // 対象から除外することを固定する（`StateCondition::HoverExcept`
     // rustdoc・`crate::color_picker` の同型対応参照）。現在ページと hover
     // のセレクタが互いに排他的であるため、現在ページの link にホバーしても

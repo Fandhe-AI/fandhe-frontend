@@ -1,39 +1,23 @@
-//! styled Breadcrumb（`size`/`variant` variant 展開、イシュー #755）の
-//! 決定的 CSS 出力ゴールデンテスト。
+//! styled Breadcrumb（`size`/`variant` variant 展開）の決定的 CSS 出力ゴールデンテスト。
+//! `crates/pre-styled-ui/tests/accordion_css.rs` と同じ golden fixture 方式で、`stylesheet()` が返す
+//! CSS 全文をバイト単位で固定し、出力順（base → variants → states）の崩れや意図しない宣言の
+//! 追加・欠落を検知する。
 //!
-//! `crates/pre-styled-ui/tests/accordion_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → states）が崩れた場合や意図しない宣言の追加・欠落が
-//! あった場合に、この golden テストが即座に検知する。
-//!
-//! イシュー #1517（参考サイト基準への調整）で以下を追加・置換した:
-//! `list`/`item` の `gap` トークン化（生 `0.375rem` →
-//! `var(--fandhe-space-1-5, 0.375rem)`。`Theme::empty()` 系カスタムテーマ
-//! での後方互換のためフォールバック値を明示する、codex-review #1791
-//! P1 指摘）・
-//! `link` の hover（`@media (hover: hover)` 集約出力、`fg-muted` → `fg`）・
-//! `link` のキーボードフォーカスリング（`focus_ring_declarations(Token,
-//! Outside)`）・`link` の色 transition・フォーカスリング形状のための
-//! `link` `border-radius` 追加。意図的に追随しない差分（size 5 段維持・
-//! colorPalette 軸不採用・disabled 状態なし・非対話 slot への hover なし）
-//! は `crates/pre-styled-ui/src/breadcrumb.rs` モジュール doc「参考サイト
-//! 基準への調整（イシュー #1517）」節に記録する。
-//!
-//! イシュー #2027（shadcn/ui 突合）で `list` に `overflow-wrap: break-word`
-//! を追加した（shadcn `BreadcrumbList` の `break-words` 相当）。
-//!
-//! イシュー #2198 で `list` へ `SlotRecipe::breakpoint`（`crates/pre-styled-ui/src/recipe.rs`。
-//! #2197 で新設された breakpoint 機構の最初の消費者）を初適用した
-//! （states の後・`@media (hover: hover)` ブロックの前に `@media
-//! (min-width: 640px) { ... }` ブロックが 1 つ増える純追加）。shadcn
-//! `BreadcrumbList` の `sm:gap-2.5` 相当。詳細は
-//! `crates/pre-styled-ui/src/breadcrumb.rs` モジュール doc「breakpoint
-//! 初適用（イシュー #2198）」節を参照。
-//!
-//! PR #2142 codex-review P2 指摘是正: `item`/`link`/`current-link` は
-//! いずれも flex item（`min-width` 初期値 `auto`）であり、`overflow-wrap:
-//! break-word` だけでは長いラベルの折り返し候補が幅計算に含まれず溢れる
-//! 不具合があったため、3 パーツへ `min-width: 0` を追加した。
+//! - `list`/`item` の `gap` はトークン化（`var(--fandhe-space-1-5, 0.375rem)`）。`Theme::empty()` 系
+//!   カスタムテーマでの後方互換のためフォールバック値を明示する。
+//! - `link` は hover（`@media (hover: hover)` 集約出力、`fg-muted` → `fg`）・キーボードフォーカスリング
+//!   （`focus_ring_declarations(Token, Outside)`）・色 transition・フォーカスリング形状のための
+//!   `border-radius` を持つ。
+//! - 意図的に追随しない差分（size 5 段維持・colorPalette 軸不採用・disabled 状態なし・非対話 slot への
+//!   hover なし）は `crates/pre-styled-ui/src/breadcrumb.rs` モジュール doc「参考サイト基準への調整
+//!   （イシュー #1517）」節に記録する。
+//! - `list` は `overflow-wrap: break-word`（shadcn `BreadcrumbList` の `break-words` 相当）。
+//! - `item`/`link`/`current-link` は flex item（`min-width` 初期値 `auto`）で、`overflow-wrap` だけでは
+//!   長いラベルの折り返し候補が幅計算に含まれず溢れるため、3 パーツとも `min-width: 0`。
+//! - `list` は `SlotRecipe::breakpoint`（`crates/pre-styled-ui/src/recipe.rs`）の最初の消費者で、
+//!   states の後・`@media (hover: hover)` の前に `@media (min-width: 640px) { ... }` が 1 つ出る
+//!   （shadcn `BreadcrumbList` の `sm:gap-2.5` 相当）。詳細は `breadcrumb.rs` モジュール doc
+//!   「breakpoint 初適用（イシュー #2198）」節。
 
 use fandhe_frontend_pre_styled_ui::breadcrumb;
 

@@ -304,8 +304,7 @@ fn area_chart_show_tooltip_false_matches_pre_2129_golden_html() {
 
 #[test]
 fn area_chart_legend_opt_in_emits_identify_attrs_with_tooltip_off_and_no_range_or_hidden() {
-    // イシュー #2134 codex-review 指摘（2 ラウンド目）: `show_tooltip:
-    // false` かつ `range: None` かつ `hidden_series` 空（凡例併設だが
+    // `show_tooltip: false` かつ `range: None` かつ `hidden_series` 空（凡例併設だが
     // 初期状態は全系列表示）という構成では、`legend: true` を明示しない
     // 限り識別属性（`data-series`/`data-index`）が出力されず、凡例
     // クリックでの系列非表示が機能しない。`legend: true` がこの初期

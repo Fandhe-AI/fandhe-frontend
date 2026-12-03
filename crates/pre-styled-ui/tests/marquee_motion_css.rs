@@ -1,6 +1,5 @@
 //! `fandhe_frontend_pre_styled_ui::marquee_motion::MARQUEE_MOTION_CSS` の
-//! 縦方向 root 高さ独立契約の回帰テスト（イシュー #2540、PR #2582
-//! codex-review P1・Cursor Bugbot 指摘）。
+//! 縦方向 root 高さ独立契約の回帰テスト（イシュー #2540）。
 //!
 //! 縦方向 root は `flex-direction: column` の block box であり、`height`
 //! を明示しないと auto height（＝子〔複製〕の合計高）になる。JS 側
@@ -77,7 +76,7 @@ fn reduced_motion_vertical_root_rule_body() -> String {
 
 /// reduced-motion 環境では配線が行われず content が静止するため、固定
 /// `height`（JS 駆動時の自己拡大ループ防止用）を維持したままだと
-/// `overflow: hidden` で静止 content が切り落とされる（Cursor Bugbot 指摘）。
+/// `overflow: hidden` で静止 content が切り落とされる。
 /// 縦方向 root の reduced-motion 上書きが `height: auto` を持つことを固定する。
 #[test]
 fn vertical_root_reduced_motion_releases_fixed_height() {
