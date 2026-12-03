@@ -1,46 +1,23 @@
-//! REQ-12（NPM 互換、`docs/spec/04-requirements.md`）の受け入れ基準 3
-//! 「クライアント実行時（配布バイナリ・ブラウザ）に NPM パッケージのコード・
-//! Node ランタイムが一切含まれないこと」を固定する回帰テスト（TASK-12.3、
-//! イシュー #125。親イシュー #37）。
+//! REQ-12（NPM 互換、`docs/spec/04-requirements.md`）の受け入れ基準 3「クライアント実行時
+//! （配布バイナリ・ブラウザ）に NPM パッケージのコード・Node ランタイムが一切含まれないこと」
+//! を固定する回帰テスト（TASK-12.3）。基準 1・2 は `tools/npm-asset-build/` 側で担保済み
+//! （`docs/guides/npm-asset-build.md`）で、本ファイルは配布物に対する最終ゲート。
 //!
-//! 基準 1（`--ignore-scripts` 既定化、TASK-12.1・#38・イシュー #37 系列）・
-//! 基準 2（実行可能コード非混入の機械検証、TASK-12.2・#123）は
-//! `tools/npm-asset-build/` 側で担保済み（`docs/guides/npm-asset-build.md` 参照）。
-//! 本ファイルはその先、「配布物として最終的に出て行くもの」に対する
-//! 最終ゲートを担う。
+//! # `docker build` を直接実行しない理由
 //!
-//! # なぜ Docker イメージを直接 `docker build` しないか
-//!
-//! `Dockerfile`（ワークスペースルート）は最終ステージを `FROM scratch` とし、
-//! ビルドステージで生成した `dist-server` バイナリ 1 つのみを `COPY` する
-//! 構成である。したがって「Docker イメージの内容」は
-//! 「配布バイナリの内容」と「その COPY 元・ステージ構成が本当にバイナリ
-//! 1 つだけを持ち込む構造か」の 2 点に還元できる。本ファイルは前者を
-//! [`embedded_assets_do_not_reference_npm_or_node`]・
-//! [`distributed_binary_does_not_embed_npm_or_node_runtime`] で、後者を
-//! [`dockerfile_final_stage_copies_only_the_binary_and_has_no_run_instruction`]
-//! で検証し、実際に `docker build`（daemon 必須・CI 専用ジョブでのみ実行
-//! 可能）を伴わずに self-hosted 環境・通常の `cargo test` からも実行できる
-//! 形で「Docker イメージ内容の検査」と等価な保証を得る。実イメージのレイヤ
-//! 走査までを検査する必要が生じた場合は、既存の
-//! `.github/workflows/image-size.yml`（`docker build` を継続実測）を補完する
-//! 形で別途 Issue 化を検討する（`.claude/rules/out-of-scope-tracking.md`）。
+//! `Dockerfile` の最終ステージは `FROM scratch` で `dist-server` バイナリ 1 つだけを `COPY`
+//! する。よって「イメージの内容」は「配布バイナリの内容」と「COPY 元・ステージ構成」に還元でき、
+//! 前者は [`embedded_assets_do_not_reference_npm_or_node`]・
+//! [`distributed_binary_does_not_embed_npm_or_node_runtime`]、後者は
+//! [`dockerfile_final_stage_copies_only_the_binary_and_has_no_run_instruction`] で検証する。
+//! レイヤ走査が要る場合は `image-size.yml` を補完する別 Issue とする（`out-of-scope-tracking.md`）。
 //!
 //! # マーカー方式とフェイルクローズの証明
 //!
-//! 「NPM パッケージ・Node ランタイムが含まれない」ことの直接証明は困難な
-//! ため、本ファイルは既知のシグネチャ（[`NPM_OR_NODE_MARKERS`]）の**不在**を
-//! 検査する消極的検証（allowlist ではなく blocklist）である。blocklist 方式は
-//! 検出器自体が実効性を失うと静かに骨抜きになるリスクがあるため、
-//! [`marker_detector_flags_synthesized_npm_payload`]
-//! （合成した NPM 風ペイロードを実際に検出できることを証明する負例テスト）
-//! を同一ファイルに置き、PoC-7 以来の「検出器の実効性を負例で固定する」
-//! 慣行に従う。
-//!
-//! マーカー・本ファイルの検査ロジックの削除・弱体化は、既存の XSS 回帰
-//! テストと同様に「弱体化禁止」（`.claude/rules/coding-rust.md`）の対象。
-//! マーカーを緩和する場合は、実バイナリ・実アセットでの誤検知が実測された
-//! ときのみとし、その判断根拠をコメントに残すこと。
+//! 既知シグネチャ（[`NPM_OR_NODE_MARKERS`]）の**不在**を検査する blocklist 方式。検出器が形骸化
+//! しないよう、合成した NPM 風ペイロードの検出を [`marker_detector_flags_synthesized_npm_payload`]
+//! の負例で固定する。マーカーと検査ロジックの削除・弱体化は禁止（`.claude/rules/coding-rust.md`）。
+//! 緩和は実バイナリ・実アセットで誤検知が実測されたときのみとし、判断根拠をコメントに残す。
 
 use std::env;
 use std::fs;
@@ -50,29 +27,18 @@ use fandhe_frontend_dist_server::assets::EMBEDDED_ASSETS;
 
 /// NPM パッケージ・Node ランタイムに由来すると判断できる既知シグネチャ。
 ///
-/// 各マーカーは「配布物中に存在すれば NPM/Node 由来と判断してよい」ことを
-/// 目的にでき得る限り特異的な文字列を選定している（`node` 単独等の短い
-/// トークンは、Rust の識別子・ファイルパス・コメント中の日本語文の英字部分
-/// 等と衝突しやすいため採用しない）。採用根拠:
-///
-/// - `"node_modules"`: NPM パッケージ群が格納されるディレクトリ名。パス
-///   断片としてのみ現れる想定で、他の意味を持つ英単語との組み合わせでは
-///   ないため偽陽性が起きにくい。
-/// - `"#!/usr/bin/env node"` / `"#!/usr/bin/node"`: Node 実行可能スクリプトの
-///   shebang。CLI ツールのエントリポイントに特有。
-/// - `"process.binding("`: Node の内部（非公開）ネイティブバインディング API。
-///   ブラウザ環境の JS には存在しない Node 固有 API。
-/// - `"module.exports"`: CommonJS のエクスポート構文。ブラウザ／WASM 向け
-///   ES モジュール（`export function` 等、本リポジトリの WASM グルーが
-///   採用する形式）には現れない。
-/// - `"require(\""` / `"require('"`: CommonJS の `require` 呼び出し。引用符
-///   直後までを含めることで、英単語 "requires" 等との衝突を避ける。
-/// - `"npm_package_"` / `"npm_config_"`: npm がライフサイクルスクリプトに
-///   注入する環境変数プレフィックス。
+/// 配布物中に存在すれば NPM/Node 由来と判断できる、特異的な文字列を選ぶ（`node` 単独等の
+/// 短いトークンは識別子・パス・コメントの英字と衝突するため採用しない）。
+/// - `"node_modules"`: NPM パッケージの格納ディレクトリ名。
+/// - `"#!/usr/bin/env node"` / `"#!/usr/bin/node"`: Node 実行可能スクリプトの shebang。
+/// - `"process.binding("`: Node 内部のネイティブバインディング API（ブラウザ JS に無い）。
+/// - `"module.exports"`: CommonJS のエクスポート構文（WASM グルーの ES モジュールに無い）。
+/// - `"require(\""` / `"require('"`: CommonJS の `require` 呼び出し。引用符まで含めて
+///   "requires" 等との衝突を避ける。
+/// - `"npm_package_"` / `"npm_config_"`: npm がライフサイクルスクリプトへ注入する環境変数の接頭辞。
 /// - `"libnode"`: Node ランタイムを埋め込み配布する際の共有ライブラリ名。
 ///
-/// 本テストファイル内の [`marker_detector_flags_synthesized_npm_payload`]
-/// が、これらのマーカーが実際に検出可能であることを合成ペイロードで証明する。
+/// [`marker_detector_flags_synthesized_npm_payload`] が、検出可能であることを合成ペイロードで証明する。
 const NPM_OR_NODE_MARKERS: &[&str] = &[
     "node_modules",
     "#!/usr/bin/env node",
@@ -205,24 +171,16 @@ fn distributed_binary_does_not_embed_npm_or_node_runtime() {
 /// builder ステージが生成する唯一の配布物のパス（`Dockerfile` の
 /// `cp "target/.../dist-server" /dist-server-out` に対応）。
 ///
-/// [`validate_dockerfile_final_stage`] は最終ステージの `COPY` 元をこの
-/// 定数と厳密一致させる。ディレクトリ・ワイルドカードの拒否だけでは
-/// `COPY --from=builder /work /dist-server` のような「ビルダーの作業
-/// ディレクトリを丸ごと `/dist-server` という名のディレクトリとして
-/// コピーする」構成（`src` にワイルドカードも末尾スラッシュも現れない）
-/// を見逃してしまうため（Bugbot 指摘: COPY path identity unchecked）、
-/// 既知の単一ファイルパスへのピン留めまで行う。TASK-10.3（#114）の
-/// wasm-bindgen 導入はビルダーステージのアセットビルド過程を変更する想定
-/// であり、最終バイナリの出力パスそのものは変更対象外のため、この定数を
-/// 固定してよい。変更が必要になった場合は本テストが確実に落ちる
-/// （フェイルクローズ）。
+/// [`validate_dockerfile_final_stage`] は最終ステージの `COPY` 元をこの定数と厳密一致させる。
+/// ディレクトリ・ワイルドカードの拒否だけでは、`COPY --from=builder /work /dist-server` の
+/// ようにビルダーの作業ディレクトリを丸ごとコピーする構成（`src` にワイルドカードも末尾
+/// スラッシュも現れない）を見逃すため、既知の単一ファイルパスへピン留めする。最終バイナリの
+/// 出力パスは変更対象外なので固定してよく、変更が必要になれば本テストが落ちる（フェイルクローズ）。
 const BUILDER_ARTIFACT_PATH: &str = "/dist-server-out";
 
 /// Node/npm ランタイム導入を示す明示的なトークン。`nodejs` は
-/// `wasm-bindgen --target nodejs` という正当な技術用語としてコメント中に
-/// も登場し得るため、[`validate_dockerfile_final_stage`] はコメント行を
-/// 除外した非コメント本文に対してのみこれらを検査する
-/// （Bugbot 指摘: Broad nodejs Dockerfile marker）。
+/// `wasm-bindgen --target nodejs` という正当な技術用語としてコメント中にも登場し得るため、
+/// [`validate_dockerfile_final_stage`] はコメント行を除いた非コメント本文だけを検査する。
 const DOCKERFILE_RUNTIME_MARKERS: &[&str] =
     &["nodejs", "npm install", "npm ci", "apt-get install -y npm"];
 
@@ -294,12 +252,10 @@ fn validate_dockerfile_final_stage(content: &str) -> Result<(), String> {
                     ));
                 }
 
-                // `--from=builder` かつ件数が 1 であることだけでは、builder の
-                // 任意コンテンツ（ディレクトリ丸ごと・ワイルドカード等）を
-                // 1 回だけ COPY してもこのゲートを通過してしまう
-                // （Bugbot 指摘: COPY path identity unchecked）。コピー元・
-                // コピー先のパス自体を検証し、「単一のバイナリファイルを
-                // ENTRYPOINT の実行パスへ配置する」構造であることまで確認する。
+                // `--from=builder` かつ件数 1 だけでは、builder の任意コンテンツ（ディレクトリ
+                // 丸ごと・ワイルドカード等）を 1 回 COPY してもゲートを通る。コピー元・コピー先の
+                // パス自体を検証し、「単一のバイナリファイルを ENTRYPOINT の実行パスへ配置する」
+                // 構造であることまで確認する。
                 let args: Vec<&str> = trimmed
                     .split_whitespace()
                     .skip(1) // "COPY" を除く
@@ -390,13 +346,10 @@ fn validate_dockerfile_final_stage(content: &str) -> Result<(), String> {
     // トークンがないことを確認する。単語境界を意識した特異的なトークンに
     // 限定し、`wasm-bindgen` 等の将来導入（TASK-10.3）とは衝突しないようにする。
     //
-    // コメント行（`#` 始まり）は判定対象から除外する（Bugbot 指摘: Broad
-    // nodejs Dockerfile marker）。`nodejs` は `wasm-bindgen --target nodejs`
-    // の正当な引用として本ファイルのコメント中にも既に登場しており、単純な
-    // `content.contains` ではそうした正当なコメントを誤検知してしまう。
-    // 実行命令（COPY/RUN/FROM 等の非コメント行）のみを対象にすることで、
-    // 「実際に Node/NPM を導入する命令」を検出しつつ、コメント内の技術用語
-    // 言及とは衝突しない。
+    // コメント行（`#` 始まり）は判定対象から除外する。`nodejs` は
+    // `wasm-bindgen --target nodejs` の正当な引用としてコメント中にも登場し、単純な
+    // `content.contains` ではそれを誤検知する。実行命令（COPY/RUN/FROM 等の非コメント行）
+    // だけを対象にして、「実際に Node/NPM を導入する命令」を検出する。
     let non_comment_content: String = content
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))

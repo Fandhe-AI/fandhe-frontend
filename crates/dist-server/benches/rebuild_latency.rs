@@ -1,58 +1,25 @@
-//! TASK-10.4a（イシュー #119、REQ-10）: 本番ビルドのアセット変更反映
-//! （差分ビルド）が 5 秒以内であることを継続計測する `[[bench]]`。
-//!
-//! # 背景・契約
-//!
-//! REQ-10 の受け入れ基準（`docs/spec/04-requirements.md`）「本番ビルドの
-//! アセット変更反映（差分ビルド）が 5 秒以内」を、PoC-4 実測方法
-//! （`docs/spec/03-poc/single-binary-distribution/README.md`: `static/` の
-//! アセットを変更 → `cargo build --release` の壁時計時間を計測）に沿って
-//! 自動化する。判定・サマリ整形は [`fandhe_frontend_dist_server::bench_support`]
-//! （`dist-server/src/bench_support.rs`）へ切り出し、そちらの
-//! `#[cfg(test)]` で書式契約を固定する（本ファイルは `test = false` の
-//! ため `cargo test` からは実行されない）。
-//!
-//! # 実行方法
+//! TASK-10.4a（REQ-10）: 本番ビルドのアセット変更反映（差分ビルド）が 5 秒以内であることを
+//! 継続計測する `[[bench]]`。基準は `docs/spec/04-requirements.md`、実測方法は PoC-4
+//! （`docs/spec/03-poc/single-binary-distribution/README.md`）。判定・サマリ整形は
+//! [`fandhe_frontend_dist_server::bench_support`] にあり、書式契約はそちらの `#[cfg(test)]` が固定する
+//! （本ファイルは `test = false`）。wasm ツールチェーンが無ければ `FANDHE_FRONTEND_WASM_BUILD=0`
+//! を付ける（子へ継承するだけ）。
 //!
 //! ```text
 //! cargo bench -p fandhe-frontend-dist-server --bench rebuild_latency
 //! ```
 //!
-//! wasm ツールチェーン未整備環境では `FANDHE_FRONTEND_WASM_BUILD=0` を付与すると
-//! `dist-server/build.rs` の WASM ビルドステージをスキップできる
-//! （`build.rs` の `wasm_build_enabled` 参照。本ベンチは環境変数を
-//! 読み替えず、子プロセスへそのまま継承させるだけ）。
-//!
 //! # 計測プロトコル
 //!
-//! 1. ウォームビルド（計測対象外）で依存クレートのビルドキャッシュを温める。
-//! 2. `static/` 配下の専用プローブファイルへ一意なマーカーを書き込み、
-//!    同一の `cargo build --release --locked` コマンドの壁時計時間を
-//!    N=3 回計測する。
-//! 3. 各サンプル後、生成バイナリのバイト列に当該マーカーが含まれることを
-//!    検査し、「アセット変更が実際に反映された」ことをビルド成功以上に
-//!    強く確認する（マーカー不在は fail-closed で終了コード 1）。
+//! 1. ウォームビルド（計測対象外）で依存のキャッシュを温める。
+//! 2. `static/` の専用プローブへ一意なマーカーを書き、同一の `cargo build --release --locked`
+//!    の壁時計時間を N=3 回計測する。
+//! 3. 各サンプル後、生成バイナリにマーカーが含まれることを検査する（不在は終了コード 1）。
 //! 4. 中央値を [`fandhe_frontend_dist_server::bench_support::LIMIT_SECONDS`] と比較し、
-//!    1 行サマリを stdout へ出力して判定に応じた終了コードを返す（イシュー
-//!    #294: 共有 self-hosted runner の CPU 競合による少数派サンプルの
-//!    跳ねを吸収しつつ検出力を落とさないよう、判定基準を最大値から
-//!    中央値（median-of-N）へ変更した。根拠・トレードオフの詳細は
-//!    [`fandhe_frontend_dist_server::bench_support`] のモジュールドキュメント参照）。
+//!    1 行サマリを stdout へ出して判定に応じた終了コードを返す（最大値でなく中央値）。
 //!
-//! # ネストビルドのロック回避
-//!
-//! 本ベンチが起動する子 `cargo build` は `--target-dir
-//! target/rebuild-latency-bench`（親 `cargo bench` の `target/` とは別ディレクトリ）
-//! を使う。`dist-server/build.rs` が WASM ステージ用に `target/wasm-dist` を
-//! 分離しているのと同じ考え方で、親プロセスが保持する `target/` ディレクトリ
-//! ロックとの競合・デッドロックを避ける。
-//!
-//! # セキュリティ（OWASP A03 インジェクション対策）
-//!
-//! 子プロセス起動は固定引数・固定パスのみで構成し、外部入力を文字列連結で
-//! シェルへ渡す経路は存在しない（`Command` の引数は配列として個別に渡され、
-//! シェル展開を経由しない）。`FANDHE_FRONTEND_WASM_BUILD` は値を解釈せず子プロセスへ
-//! 透過するのみで、コマンドライン組み立てには一切関与しない。
+//! 子 `cargo build` は `--target-dir target/rebuild-latency-bench` で親の `target/` ロックを避ける。
+//! 子プロセスは固定引数・固定パスのみ（OWASP A03）。外部入力をシェルへ渡す経路は無い。
 
 use fandhe_frontend_dist_server::bench_support::{format_summary_line, judge, Sample};
 use std::env;
@@ -64,17 +31,13 @@ use std::time::Instant;
 /// 計測サンプル数（PoC-4 の実測プロトコルに合わせた反復回数）。
 const SAMPLE_COUNT: usize = 3;
 
-/// # 終了コードに `ExitCode` を用いる理由（Bugbot 指摘対応）
+/// # 終了コードに `ExitCode` を用いる理由
 ///
-/// 以前は判定結果に応じて `std::process::exit` を呼んでいたが、これは
-/// スタック巻き戻し・デストラクタ実行をスキップするため、直前の
-/// `println!` が書き込んだ stdout バッファがフラッシュされない場合が
-/// ある。CI では stdout を `tee` にパイプしており（`.github/workflows/ci.yml`
-/// の `Run rebuild_latency bench` ステップ）、パイプ先はフルバッファリング
-/// となるため、Step Summary に転記する `rebuild-latency:` 行が欠落する
-/// リスクがあった。`main` の戻り値を `ExitCode` にすることで、正常終了
-/// 経路（Rust ランタイムの通常の巻き戻し）で stdout が確実にフラッシュ
-/// されるようにする（既存の他 xtask チェックと同じパターン）。
+/// `std::process::exit` はデストラクタを実行せず、直前の `println!` の stdout バッファが
+/// フラッシュされないことがある。CI は stdout を `tee` へパイプする（フルバッファリング。
+/// `.github/workflows/ci.yml` の `Run rebuild_latency bench` ステップ）ため、Step Summary に
+/// 転記する `rebuild-latency:` 行が欠落し得る。`main` が `ExitCode` を返せば通常の終了経路で
+/// stdout がフラッシュされる。
 fn main() -> ExitCode {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let workspace_root = manifest_dir

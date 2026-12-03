@@ -1,48 +1,22 @@
 //! `dist-server` の実プロセス起動検証（`tests/boot.rs`・`tests/isolated_run.rs`・
-//! `tests/xss_via_embedded_binary.rs`）が共有するヘルパ群
-//! （TASK-9.2a / TASK-9.4、イシュー #99 / #104）。
+//! `tests/xss_via_embedded_binary.rs`・`tests/bind_addr.rs`）が共有するヘルパ群
+//! （TASK-9.2a / TASK-9.4）。各テストファイルは `mod support;` で読み込む。
 //!
-//! 元々は `tests/boot.rs`（TASK-9.1c、イシュー #97）に単体で実装されていたが、
-//! `isolated_run.rs`（隔離ディレクトリへコピーしたバイナリを起動する変種）・
-//! `xss_via_embedded_binary.rs`（単一バイナリ経由の XSS エスケープ維持検証）が
-//! 同じプロセス管理・HTTP 送受信の仕組みを必要としたため、共通部分をこの
-//! `tests/support/mod.rs` へ抽出した。各テストファイルからは `mod support;`
-//! （`#[path = "support/mod.rs"] mod support;` 不要 — ディレクトリ名がモジュール
-//! 名と一致するため通常の `mod` 宣言で解決される）で利用する。
-//!
-//! `tests/bind_addr.rs`（イシュー #162）は `FANDHE_FRONTEND_BIND_ADDR` によるバインド
-//! アドレス・ポートの切り替え自体を検証対象とするため、`127.0.0.1:0`（OS
-//! 割当ポート）固定だった従来のヘルパでは検証できない（「指定した値が実際に
-//! 反映されたか」を確かめるには任意のアドレスを明示指定できる必要がある）。
-//! そのため [`spawn_and_wait_for_port`] は任意アドレスを受け付ける
-//! [`spawn_with_bind_addr`] への薄いラッパへ、[`parse_listening_port`] は
-//! 完全なアドレス文字列を返す [`parse_listening_addr`] への薄いラッパへ、
-//! [`send_http_request`] は接続先ホストを可変化した [`send_http_request_to`]
-//! への薄いラッパへ、それぞれ委譲する形にリファクタリングした。既存の公開
-//! 関数のシグネチャ・戻り値・呼び出し側からの見え方は変えていない。
-//!
-//! `spawn_with_bind_addr`・`parse_listening_addr`・`send_http_request_to` は
-//! それぞれ既存の `spawn_and_wait_for_port`・`send_http_request` から内部的に
-//! 呼ばれるため、`boot.rs` / `isolated_run.rs` のテストバイナリでも間接的に
-//! 使われており `dead_code` 警告の対象にならない。一方 `parse_listening_port`
-//! は `read_listening_addr` が `parse_listening_addr` を直接使う形に変わった
-//! ことで内部呼び出しが無くなったため、`#[allow(dead_code)]` を付けている
-//! （本モジュール既存の慣行を踏襲）。
+//! `tests/bind_addr.rs` は任意のアドレスを明示指定して反映を確かめるため、既存ヘルパは
+//! 薄いラッパとして委譲する構成にしている。シグネチャ・戻り値は変えない。
+//! - [`spawn_and_wait_for_port`] -> [`spawn_with_bind_addr`]
+//! - [`parse_listening_port`] -> [`parse_listening_addr`]（完全なアドレス文字列を返す）
+//! - [`send_http_request`] -> [`send_http_request_to`]（接続先ホストを可変化）
 //!
 //! 外部 dev-dependency（reqwest 等）は追加しない（`dist-server/Cargo.toml` の
-//! `[dev-dependencies]` は空のまま — REQ-3 の趣旨）。プロセス起動・HTTP 通信は
-//! すべて `std` のみで行う。
+//! `[dev-dependencies]` は空のまま。REQ-3）。プロセス起動・HTTP 通信は `std` のみで行う。
 //!
-//! # integration test ハーネスの制約について
+//! # integration test ハーネスの制約
 //!
-//! `tests/` 配下の各 `.rs` ファイルは cargo によって独立したテストバイナリへ
-//! コンパイルされる。共通モジュールを `mod support;` で複数のテストバイナリ
-//! （`boot.rs`・`isolated_run.rs`・`xss_via_embedded_binary.rs`）から読み込むと、
-//! 本ファイル中の未使用関数がテストバイナリごとに `dead_code` 警告の対象に
-//! なり得る（各バイナリが使う関数の組み合わせが異なるため）。利用側の
-//! `mod support;` 宣言に本モジュール全体の未使用を許容する属性は付与せず、
-//! 個々の未使用関数へ `#[allow(dead_code)]` を付ける方針とする
-//! （`parse_listening_port` 等、上記参照）。
+//! `tests/` 配下の各 `.rs` は独立したテストバイナリになり、使う関数の組み合わせが異なるため、
+//! 共通モジュールの未使用関数がバイナリごとに `dead_code` 警告になり得る。利用側の
+//! `mod support;` にモジュール全体の許容属性は付けず、内部呼び出しの無い関数
+//! （`parse_listening_port` 等）へ個別に `#[allow(dead_code)]` を付ける。
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -179,30 +153,16 @@ fn spawn_with_etxtbsy_retry(command: &mut Command) -> Child {
 /// `<addr>`（`127.0.0.1:34567` 等の完全なアドレス文字列）を返す。
 /// 5 秒待っても見つからなければ panic する。
 ///
-/// `BufReader::read_line` は子プロセスの `ChildStderr` パイプに対する
-/// ブロッキング呼び出しで、読み取り自体にタイムアウトを設定する手段が
-/// 標準ライブラリにはない（`TcpStream::set_read_timeout` 相当が存在しない）。
-/// そのため実際の読み取りは別スレッドへ切り出し、本スレッドは
-/// `mpsc::Receiver::recv_timeout` でデッドラインまで待つことでタイムアウトを
-/// 実効化する（パイプ読み取りが無期限にブロックし CI がハングしうる問題への
-/// 対応）。
+/// 読み取りは別スレッドへ切り出し、本スレッドは `mpsc::Receiver::recv_timeout` でデッドライン
+/// まで待つ。`BufReader::read_line` は `ChildStderr` に対するブロッキング呼び出しで、
+/// 標準ライブラリには読み取りのタイムアウトを設定する手段が無く、無期限に塞がると CI が
+/// ハングしうるため。
 ///
-/// 読み取りスレッドは `tx.send` が失敗しても（＝受信側が既に return 済み）
-/// **`break` せずに読み取りを継続する**（イシュー #3337、graceful shutdown の
-/// 統合テストで踏んだ実際の障害から判明した契約）。ここで `break` して
-/// `reader`（`ChildStderr` の所有者）を drop すると、パイプの読み取り側 fd が
-/// 早期に閉じられ、直後に子プロセスが stderr へ次の行を書き込んだ瞬間
-/// `EPIPE`（Broken pipe）が発生する。Rust の `eprintln!` は書き込みエラーを
-/// `unwrap` するため、この `EPIPE` は子プロセス側で **panic（exit code 101）**
-/// として表面化する。`main.rs` が起動時の 2 行（`listening on`/`assets=`）
-/// のみを出力していた間はこの競合が顕在化しなかったが、graceful shutdown
-/// 追加でシグナル受信後に複数行を追加出力するようになったことで、
-/// この test harness 側の潜在バグが確実に踏まれるようになった。読み取り
-/// スレッドは EOF（子プロセス終了によるパイプクローズ）または実際の読み取り
-/// エラーでのみ終了し、送信失敗は無視して読み取りを続ける（送信し続けても
-/// 受信側は必要な 1 行を得た時点で `recv_timeout` ループを抜けているだけで、
-/// チャネルバッファのメモリ増加は子プロセスの生存期間中の行数に留まり
-/// 問題にならない）。
+/// 読み取りスレッドは `tx.send` が失敗しても（受信側が return 済みでも）**`break` せず
+/// 読み取りを続ける**。ここで `break` して `reader`（`ChildStderr` の所有者）を drop すると、
+/// パイプの読み取り側 fd が閉じ、子プロセスが次の行を stderr へ書いた瞬間に `EPIPE` が起き、
+/// `eprintln!` の `unwrap` で子が panic（exit code 101）する。スレッドは EOF（子の終了）か
+/// 実際の読み取りエラーでのみ終了する（チャネルに溜まるのは子の生存期間中の行数だけで問題にならない）。
 fn read_listening_addr(reader: BufReader<std::process::ChildStderr>) -> String {
     let (tx, rx) = mpsc::channel::<String>();
 

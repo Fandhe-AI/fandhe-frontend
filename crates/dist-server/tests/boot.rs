@@ -1,44 +1,21 @@
 //! `fandhe-frontend-dist-server` バイナリの実プロセス起動検証（TASK-9.1c、イシュー #97）。
 //!
-//! `tests/routes.rs` はハンドラレベル（`routes::route_request` 呼び出し）に
-//! 留め、実際の TCP bind・hyper 接続処理は検証しない設計だった
-//! （`tests/routes.rs` 冒頭 doc 参照）。本ファイルはそのギャップを埋め、
-//! `env!("CARGO_BIN_EXE_dist-server")` で実バイナリを子プロセスとして起動し、
-//! 素の `TcpStream` で HTTP/1.1 リクエストを送ることで、`main.rs`（トランス
-//! ポート層）と `routes::route_request`（ルーティングコア）の結合が実際の
-//! プロセス境界を越えて機能することを固定する。
+//! `tests/routes.rs` はハンドラレベル（`routes::route_request`）までで、TCP bind・hyper の
+//! 接続処理は検証しない。本ファイルは `env!("CARGO_BIN_EXE_dist-server")` の実バイナリを
+//! 子プロセスで起動し、素の `TcpStream` で HTTP/1.1 リクエストを送って、`main.rs`（トランス
+//! ポート層）と `routes::route_request` の結合がプロセス境界を越えて機能することを固定する。
+//! 観点は `docs/design/dist-server-design.md` 8 節に対応する（`/` 200・エスケープ済み HTML、
+//! 静的アセット 200 と Content-Type、パストラバーサル 404、`/items/:id` の既知 200・未知 404、
+//! 未知パス 404、bind 失敗時の非 0 終了・固定 stderr）。
 //!
-//! プロセス起動・HTTP 送受信の共通ヘルパは `tests/support/mod.rs`
-//! （TASK-9.2a、イシュー #99 で `tests/isolated_run.rs` と共有するために
-//! 抽出）に切り出されている。本ファイルはソースツリー上のバイナリを
-//! 通常のカレントディレクトリ（`cwd = None`）で起動する従来どおりの
-//! シナリオのみを担う（隔離ディレクトリでの起動検証は `isolated_run.rs`）。
+//! プロセス起動・HTTP 送受信のヘルパは `tests/support/mod.rs` に集約され、
+//! `tests/isolated_run.rs`・`tests/xss_via_embedded_binary.rs` と共有する。
+//! 外部 dev-dependency（reqwest 等）は追加しない（REQ-3、`dist-server/Cargo.toml` 冒頭参照）。
 //!
-//! 外部 dev-dependency（reqwest 等）は追加しない（`Cargo.toml` の
-//! `[dev-dependencies]` は空のまま — REQ-3 の趣旨、`dist-server/Cargo.toml`
-//! 冒頭コメント参照）。プロセス起動・HTTP 通信はすべて `std` のみで行う。
-//!
-//! プロセス起動・HTTP 送受信ヘルパー（`ChildGuard`・`spawn_and_wait_for_port`・
-//! `wait_with_timeout` 等）は TASK-9.2a / TASK-9.4（イシュー #99 / #104）で
-//! `tests/support/mod.rs` へ集約され、`tests/isolated_run.rs`・
-//! `tests/xss_via_embedded_binary.rs` と共有している。
-//!
-//! # #97 完了時点でのカバレッジ（`docs/design/dist-server-design.md` 8 節との対応）
-//!
-//! 親イシュー #94（PR #244）の前倒し実装により、本ファイルは元々 4 観点
-//! （`/` 200・エスケープ済み HTML／静的アセット 200／パストラバーサル 404／
-//! bind 失敗時の非 0 終了・固定 stderr）のみを実プロセスレベルで固定して
-//! いた。#97 では設計書 8 節に列挙されながら未実装だった残り 3 観点
-//! （`/items/:id` の既知 ID 200・未知 ID 404、未知パスの 404、静的アセットの
-//! Content-Type）を本ファイルへ追補し、設計書 8 節の観点をすべて実プロセス
-//! 境界（子プロセス起動 + 素の TCP）で固定した。
-//!
-//! スコープ境界（重複実装を避けるための担当分け）:
-//! - `FANDHE_FRONTEND_BIND_ADDR` によるバインドアドレス自体の切り替え検証 → `tests/bind_addr.rs`（#162）
-//! - XSS エスケープの単一バイナリ経路での本格的な統合検証（複数ペイロード・
-//!   属性コンテキスト等の網羅）→ TASK-9.4（#104、本ファイルは疎通レベルの
-//!   軽い回帰のみを担う）
-//! - 隔離ディレクトリへコピーして起動する変種 → `tests/isolated_run.rs`（TASK-9.2、#98）
+//! スコープ境界:
+//! - `FANDHE_FRONTEND_BIND_ADDR` によるバインドアドレス切り替え → `tests/bind_addr.rs`
+//! - XSS エスケープの網羅的な統合検証 → `tests/xss_via_embedded_binary.rs`（本ファイルは疎通レベル）
+//! - 隔離ディレクトリへコピーして起動する変種 → `tests/isolated_run.rs`
 
 mod support;
 
@@ -180,10 +157,9 @@ fn bind_conflict_exits_non_zero_with_fixed_stderr_message() {
         .spawn()
         .expect("dist-server binary must spawn");
 
-    // stderr は `wait()` より先に（別スレッドで）ドレインする。子プロセスの
-    // 出力量がパイプバッファ（通常 64KB 程度）を超えた場合、`wait()` を先に
-    // 呼ぶと「子は書き込みブロック・親は wait 待ち」の典型的なデッドロックに
-    // 陥り得る（read_listening_port と同様の対策、レビュー指摘対応）。
+    // stderr は `wait()` より先に（別スレッドで）ドレインする。出力がパイプバッファ
+    // （通常 64KB 程度）を超えると、`wait()` 先行では子の書き込みブロックと親の wait 待ちで
+    // デッドロックし得る（read_listening_port と同様の対策）。
     let stderr_pipe = child
         .stderr
         .take()

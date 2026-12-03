@@ -1,42 +1,23 @@
-//! 単一バイナリ配布経路での XSS エスケープ維持を検証する統合テスト
-//! （TASK-9.4、イシュー #104。REQ-9 受け入れ基準「単一バイナリでの XSS
-//! エスケープ（REQ-1）が維持されること」に対応）。
+//! 単一バイナリ配布経路での XSS エスケープ維持を検証する統合テスト（TASK-9.4。REQ-9 受け入れ
+//! 基準「単一バイナリでの XSS エスケープ（REQ-1）が維持されること」に対応）。
 //!
-//! # レイヤー責務・既存テストとの違い
+//! # 既存テストとの違い
 //!
-//! - `core/tests/xss_escape.rs`: `fandhe_frontend_core::render()` レベルのエスケープ
-//!   固定（HTML 文字列を組み立てる最内層）。
-//! - `dist-server/tests/routes.rs`: `routes::route_request()`（ハンドラ
-//!   レベル）の公開契約固定。プロセス起動・TCP・hyper は経由しない。
-//! - `dist-server/tests/boot.rs`（TASK-9.1c）: 実バイナリ起動 + TCP 経由の
-//!   起動検証が主目的で、XSS 確認は `/` の部分一致 1 本に留まる。
+//! - `core/tests/xss_escape.rs`（`render()` のエスケープ固定）と `dist-server/tests/routes.rs`
+//!   （`routes::route_request()` の公開契約固定。プロセス・TCP なし）。
+//! - `dist-server/tests/boot.rs`: 実バイナリ起動の検証が主で、XSS は `/` の部分一致 1 本。
 //! - **本ファイル**: PoC-4（`docs/spec/03-poc/single-binary-distribution/`）の
-//!   `curl http://127.0.0.1:3101/items/2` による手動実測を自動化し、実バイナリ・
-//!   プロセス境界・hyper トランスポート層を貫通した体系的なエスケープ維持
-//!   検証として固定する。一覧・詳細ページ双方、in-process SSR 出力とのバイト
-//!   列完全一致、percent-encoded ペイロードの非反射までを扱う。
+//!   `curl http://127.0.0.1:3101/items/2` の手動実測を自動化し、実バイナリ・hyper を貫通する
+//!   エスケープ維持を固定する。一覧・詳細ページ双方、in-process SSR 出力とのバイト列完全一致、
+//!   percent-encoded ペイロードの非反射を扱う。
 //!
 //! # モードカバレッジ
 //!
-//! - 既定 `cargo test -p fandhe-frontend-dist-server`: debug ビルド（`assets::AssetMode::
-//!   DevFilesystem`）で実行される。
-//! - CI の `dist-server-embedded-mode` ジョブ（`cargo test -p fandhe-frontend-dist-server
-//!   --features force-embed`）: `force-embed` フィーチャーにより
-//!   `assets::AssetMode::Embedded`（release・単一バイナリ配布と同じ配信経路）
-//!   に固定した状態で同じテストが実行される。ページ本文の生成
-//!   （`fandhe_frontend_server::ssr::respond`）はアセットモードに依存しないため、いずれの
-//!   モードでも同一のアサーションが成立する。
+//! 既定の `cargo test` は `AssetMode::DevFilesystem`、CI の `dist-server-embedded-mode`
+//! ジョブ（`--features force-embed`）は `AssetMode::Embedded` で実行する（本文の生成はモード非依存）。
 //!
-//! # 削除・弱体化の禁止
-//!
-//! `coding-rust.md`「XSS 回帰テスト（SSR / SSG / CSR / WASM の各経路）は
-//! 削除・弱体化しない」「テストの `#[ignore]` 追加でごまかさない」に従い、
-//! 本ファイルのテストは今後の変更でも維持すること。
-//!
-//! 依存関係: `fandhe_frontend_server` は `dist-server/Cargo.toml` の通常 `[dependencies]`
-//! （`fandhe-frontend-app` 経由の SSR コア）であり、テストから `use` しても新規
-//! dev-dependency の追加にはあたらない。`[dev-dependencies]` は本タスクでも
-//! 空のまま維持する（REQ-3）。
+//! `coding-rust.md` に従い XSS 回帰テストは削除・弱体化せず、`#[ignore]` でごまかさない。
+//! `fandhe_frontend_server` は通常 `[dependencies]` なので `[dev-dependencies]` は空のまま（REQ-3）。
 
 mod support;
 
