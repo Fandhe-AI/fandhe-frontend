@@ -1,25 +1,22 @@
 //! `tabs`（イシュー #528）を ark-ui（Zag.js）/ Radix Primitives / Radix
-//! Themes / chakra-ui と突合した契約を fail-closed に固定する統合テスト
-//! （イシュー #1656）。
+//! Themes / chakra-ui と突合した契約を fail-closed に固定する統合テスト。
 //!
-//! # 突合結果（詳細は #1656 コメント参照）
+//! # 突合結果
 //!
-//! `crates/headless-ui/src/tabs.rs` は構造上の是正が不要と判断し `src/` は
-//! 変更していない（本ファイルのみの追加）。Radix Primitives の `data-*` 表
-//! （root: `data-orientation` / list: `data-orientation` / trigger:
-//! `data-state="active"|"inactive"`, `data-disabled` / content:
-//! `data-state`, `data-orientation`）と属性単位で一致し、ark-ui の 5 パーツ
-//! （root/list/trigger/content/indicator）とも一致する。
+//! `crates/headless-ui/src/tabs.rs` は構造上の是正が不要で、Radix Primitives の
+//! `data-*` 表（root/list: `data-orientation` / trigger: `data-state="active"|"inactive"`,
+//! `data-disabled` / content: `data-state`, `data-orientation`）と属性単位で一致し、
+//! ark-ui の 5 パーツ（root/list/trigger/content/indicator）とも一致する。
 //!
-//! 一方で ark-ui の `data-selected`（本実装は Radix 語彙 `data-state` を
-//! #528 で採用済みのため非採用）・`data-focus`/`data-ssr`（実行時フォーカス
-//! 状態・ハイドレーション判定マーカーで SSR 静的出力の責務外）・
-//! Radix Root の `dir`（本リポジトリ横断で未採用）は意図的に出力しない。
-//! この非採用を黙って崩さないための回帰ガードを本ファイルに含める。
+//! 意図的に出力しないもの（この非採用を崩さないための回帰ガードを本ファイルに含める）:
+//!
+//! - ark-ui の `data-selected`（Radix 語彙 `data-state` を採用済みのため）
+//! - `data-focus`/`data-ssr`（実行時フォーカス状態・ハイドレーション判定で SSR 静的出力の責務外）
+//! - Radix Root の `dir`（リポジトリ横断で未採用）
 //!
 //! 公開 API（`fandhe_frontend_headless_ui::{tabs, TabItem, TabsProps,
 //! ActivationMode}` と `data_attrs::Orientation`）のみを使い、`crate` 内部
-//! 実装には依存しない（`tabs_public_api.rs` と同じ統合テストの立て付け）。
+//! 実装には依存しない（`tabs_public_api.rs` と同じ立て付け）。
 
 use fandhe_frontend_core::{render, text};
 use fandhe_frontend_headless_ui::data_attrs::Orientation;

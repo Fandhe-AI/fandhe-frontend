@@ -1,44 +1,22 @@
-//! HoverCard（イシュー #759）の統合テスト。
+//! HoverCard（イシュー #759）の統合テスト。`src/hover_card.rs` の inline unit tests が
+//! パーツ単体を固定するのに対し、本ファイルは「root > trigger + positioner > (content +
+//! arrow)」全体の data-* 対応・dispatch 統合・SSR/hydration・positioning 接続・XSS 回帰を
+//! 公開 API のみで固定する。
 //!
-//! `crates/headless-ui/src/hover_card.rs` の inline unit tests がパーツ単体の
-//! 属性出力を固定するのに対し、本ファイルは
-//! 「root > trigger + positioner > (content + arrow)」の組み立て全体の
-//! data-* 対応・dispatch 統合・SSR/hydration 両経路・positioning 接続・XSS
-//! 回帰をクレート外部から（公開 API のみを使って）固定する。
+//! # 参照突合
 //!
-//! # 参照突合（イシュー #1641）
+//! Zag.js・ark-ui・Radix・chakra-ui と突合し、`src/hover_card.rs` の是正は不要と判定した。
+//! 意図的差分:
 //!
-//! Zag.js `hover-card.connect.ts`（GitHub `main`、取得日 2026-09-05）・
-//! ark-ui docs・Radix Primitives（Hover Card）docs・Radix Themes・chakra-ui
-//! の一次情報と本実装を突合した結果、**両参照に対する具体的な欠落は無く、
-//! `crates/headless-ui/src/hover_card.rs` の是正は不要**と判定した
-//! （差分メモの詳細はイシュー #1641 コメント参照）。
-//!
-//! 是正なしの根拠（意図的差分として `src/` を変更しなかった項目）:
-//!
-//! - anatomy: ark-ui の Root > Trigger > Positioner > (Arrow > ArrowTip) +
-//!   Content の 6 パートと完全一致。Radix の `Portal` は JS ランタイム固有
-//!   utility として全体方針で非採用（`docs/policy/intentional-non-adoption.md`
-//!   §3.23）。
-//! - `data-side`/`data-align`: Radix は `content` へ、Zag は
-//!   `trigger`/`content` の双方へ出すが、本実装は `positioning`（#590）の
-//!   規約どおり [`crate::hover_card::positioner`] へ透過させる
-//!   （[`mod@crate::tooltip`]/[`mod@crate::popover`] と同型。hover-card だけを
-//!   変えると規約が分裂するため意図的差分）。
-//! - ARIA: `trigger`/`content` に `role`/`aria-*` を付けない点は Zag・Radix
-//!   いずれとも一致。
-//! - `tabindex="-1"`（content）・`dir`・自動 `id`・複数トリガーの
-//!   `data-value`/`data-current`/`data-ownedby`（Zag のみ）: hover/focus の
-//!   タイマー・DOM 配線が `fandhe-frontend-wasm-full` に未実装の段階で
-//!   `tabindex` を固定付与しない（tags-input #1623 と同型の判断）。複数
-//!   トリガーは機能拡張でありスコープ外候補（下記参照）。
-//! - Keyboard: [`trigger`](crate::hover_card::trigger) はネイティブ `a` 要素
-//!   であり、`href` が `Some` のときブラウザ標準で Tab フォーカス到達・
-//!   Enter によるリンク遷移が成立する（Radix の「Tab で hover card を開閉」
-//!   相当の focus/blur 配線は `fandhe-frontend-wasm-full` 側の責務で未配線）。
-//!
-//! `data-*`・パートの増減は無いため、Themes 側イシュー #1523（closed）への
-//! 追加コメントは不要と判断した。
+//! - anatomy: ark-ui の 6 パートと一致。Radix の `Portal` は非採用（`docs/policy/intentional-non-adoption.md` §3.23）。
+//! - `data-side`/`data-align`: Radix は `content`、Zag は `trigger`/`content` へ出すが、本実装は
+//!   `positioning`（#590）の規約どおり [`crate::hover_card::positioner`] へ透過させる。
+//! - ARIA: `trigger`/`content` に `role`/`aria-*` を付けない（Zag・Radix と一致）。
+//! - `tabindex="-1"`（content）・`dir`・自動 `id`・複数トリガーの `data-value`/`data-current`/
+//!   `data-ownedby`: hover/focus の DOM 配線が wasm-full に未実装のため固定付与しない。
+//!   複数トリガーはスコープ外候補。
+//! - Keyboard: [`trigger`](crate::hover_card::trigger) はネイティブ `a` 要素で、`href` が `Some`
+//!   なら Tab 到達・Enter 遷移はブラウザ標準で成立する。focus/blur 配線は wasm-full 側の責務。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::hover_card::{self, HoverCard, HoverCardDelays};

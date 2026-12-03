@@ -328,9 +328,7 @@ fn control_reflects_disabled_and_readonly_from_props() {
 }
 
 /// `control` の `aria-required="true"`（`RatingGroupProps::required` が
-/// 真のときのみ）を固定する（イシュー #1617 codex-review 指摘の是正:
-/// 是正前は `required` が `control` へ何も反映せず、支援技術へ必須状態が
-/// 伝わらなかった）。
+/// 真のときのみ）を固定する（支援技術へ必須状態を伝えるため）。
 #[test]
 fn control_reflects_required_from_props() {
     let required = RatingGroupProps {
@@ -346,11 +344,10 @@ fn control_reflects_required_from_props() {
     assert!(!html.contains("aria-required"));
 }
 
-/// `item` は `tabindex` を一切出力しない契約（イシュー #1617 codex-review
-/// 指摘の是正: 対応する DOM 配線（`fandhe-frontend-wasm-full`）が無いまま
-/// roving `tabindex` のみを公開すると「フォーカスは受けるが操作不能」な
-/// WAI-ARIA radio パターン違反になるため、`item`/[`RatingGroup::item`] は
-/// tabindex 公開を撤回した）。
+/// `item` は `tabindex` を一切出力しない契約（対応する DOM 配線
+/// （`fandhe-frontend-wasm-full`）が無いまま roving `tabindex` のみを公開すると
+/// 「フォーカスは受けるが操作不能」な WAI-ARIA radio パターン違反になるため、
+/// `item`/[`RatingGroup::item`] は `tabindex` を出さない）。
 #[test]
 fn item_never_outputs_tabindex() {
     let plain = render(&rating_group::item(

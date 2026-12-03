@@ -1,26 +1,20 @@
 //! `download_trigger::root`（イシュー #828）の公開 API 経由統合テスト。
 //!
-//! `crates/headless-ui/src/download_trigger.rs` 側のユニットテストが
-//! 値ごとの詳細な属性検証を行っているのに対し、本ファイルは参考サイト
-//! （ark-ui `utilities/download-trigger.md` / chakra-ui
-//! `buttons/download-trigger.md`。Radix Primitives に DownloadTrigger 相当
-//! は存在しない）との突合契約（イシュー #1628）に絞る。
+//! `crates/headless-ui/src/download_trigger.rs` 側のユニットテストが値ごとの
+//! 詳細な属性検証を行うのに対し、本ファイルは参考サイト（ark-ui
+//! `utilities/download-trigger.md` / chakra-ui `buttons/download-trigger.md`。
+//! Radix Primitives に相当は存在しない）との突合契約（イシュー #1628）に絞る。
 //!
 //! 参考サイトの DownloadTrigger は Blob 生成・非同期データ解決を行う JS
-//! ユーティリティで、Anatomy 節・Accessibility 節（Keyboard Interactions
-//! 含む）を持たない `<button type="button">` 1 要素である（ローカル一次
-//! 資料 `.agents/skills/ark-ui/references/utilities/download-trigger.md` /
+//! ユーティリティで、Anatomy 節・Accessibility 節（Keyboard Interactions 含む）を
+//! 持たない `<button type="button">` 1 要素である（ローカル一次資料
+//! `.agents/skills/ark-ui/references/utilities/download-trigger.md` /
 //! `.agents/skills/chakra-ui/references/components/buttons/download-trigger.md`
-//! に Anatomy/Accessibility 節が存在しないことに加え、ark-ui 公式サイト
-//! （`https://ark-ui.com/docs/utilities/download-trigger`）を実装フェーズで
-//! 一次確認し、`data-scope`/`data-part`/Anatomy/Accessibility 節がいずれも
-//! 存在しないことを確認済み、イシュー #1628）。
-//! 本実装は `a[href][download]` による静的トリガーへ置き換えているため、
-//! 要素種別・`data-scope`/`data-part`（本実装側の superset）・キーボード
-//! 操作（`a` は Enter のみ起動、Space は起動しない）は**意図的差分**であり、
-//! 一方で「状態を表す `data-*` を一切出力しない」「`role`/`aria-*` を
-//! 付与しない」点は参考サイトと一致する。以下はこの一致点・意図的差分の
-//! 双方を fail-closed に固定する。
+//! と ark-ui 公式サイトで確認済み）。本実装は `a[href][download]` による静的
+//! トリガーのため、要素種別・`data-scope`/`data-part`（本実装側の superset）・
+//! キーボード操作（`a` は Enter のみ起動、Space は起動しない）は**意図的差分**、
+//! 「状態を表す `data-*` を一切出力しない」「`role`/`aria-*` を付与しない」点は
+//! 参考サイトと一致する。以下はこの一致点・意図的差分を fail-closed に固定する。
 
 use fandhe_frontend_core::{render, text};
 use fandhe_frontend_headless_ui::download_trigger::root;

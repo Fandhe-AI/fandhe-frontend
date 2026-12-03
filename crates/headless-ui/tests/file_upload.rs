@@ -241,7 +241,7 @@ fn readonly_and_invalid_and_required_propagate_across_public_api() {
     assert!(hidden_input_html.contains(r#"data-readonly="""#));
 }
 
-/// イシュー #1609 codex-review P1 是正の回帰テスト: readonly 状態は
+/// 回帰テスト: readonly 状態は
 /// item-group/item/item-name/item-size-text-node と hidden-input へも
 /// `data-readonly` として伝播しなければならない（公開契約「各パーツへ
 /// `data-readonly` を付与する」、モジュール doc「参照突合」節参照）。
