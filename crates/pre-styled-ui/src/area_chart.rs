@@ -1,161 +1,23 @@
-//! AreaChart（イシュー #848、親 Phase #845）: [`crate::line_chart`] と同じ
-//! `charts` 基盤（#846）の消費者。系列ごとに、折れ線（`series-line`）と
-//! domain 下端へ閉じた塗りつぶし面（`series-area`）を重ねて描く自己完結部品。
+//! AreaChart: [`crate::line_chart`] と同じ `charts` 基盤の消費者。系列ごとに折れ線と塗りつぶし面（`series-area`）を重ねる。
+//! 座標写像・数値文字列化・軸の規則は [`crate::line_chart`] の doc に従う。`n == 1` は面・線を作らず点マーカーのみ（積み上げ時は累積値に置く）。
 //!
-//! 座標写像・path 生成・数値文字列化の一元化方針、x/y 軸の写像規則は
-//! [`crate::line_chart`] モジュール doc を参照（`crate::line_chart::category_x`/
-//! `crate::line_chart::view_box_from_dims` を共有ヘルパとして再利用する）。
+//! - `AreaStack::None`: 折れ線を辿り、`domain` 下端（`data.domain().0`）の baseline へ戻って `Z` で閉じる（全値が負でも反転しない）。
+//! - [`AreaStack::Normal`]/[`AreaStack::Expand`]: `cumulative_series` の累積を上側境界、下側系列の累積を下側境界の帯にする。
+//!   `Expand` は domain `(0.0, 1.0)` 固定で y 軸ラベルは `label_scale = 100.0` + `%`。
+//! - shadcn/ui area 10 種は `curve`（Linear 既定/Natural/Step）・`stack`・`fill: Gradient`・`show_x_axis`/`show_y_axis`/`show_grid`・
+//!   凡例（[`crate::charts::legend`]）・`Series::with_icon` で再現する（`interactive` は対象外）。
 //!
-//! # 面 path の閉じ方（baseline、`stack: AreaStack::None`）
+//! # 意図的に合わせなかった点
 //!
-//! 系列の折れ線経路を辿った後、x 軸の逆順で `domain` 下端（`data.domain().0`、
-//! [`ChartData::domain`](crate::charts::data::ChartData::domain) が返す
-//! フラットデータ非退化パディング込みの値）に写像した高さ（baseline）へ
-//! 戻って閉じる（`M .. L .. L (last.x, baseline) L (first.x, baseline) Z`）。
-//! `y = 0` 固定ではなく domain 下端を使うのは、全値が負の系列で面が上下反転
-//! （画面上端へ張り付く）せず、値の小さい方へ塗りつぶしが伸びる直感的な
-//! 見た目を保つため。積み上げ時（`stack: AreaStack::Normal`/`Expand`）の
-//! 閉じ方は「積み上げ（`AreaStack`）」節を参照。
-//!
-//! # 積み上げ（`AreaStack`）
-//!
-//! [`AreaStack::Normal`]/[`AreaStack::Expand`] は `cumulative_series`
-//! （内部ヘルパ）で系列ごとのカテゴリ累積上限値を求め、`render_stacked`
-//! （内部ヘルパ）が系列 `i` を上側境界 `cum[i]`・下側境界 `cum[i-1]`
-//! （`i == 0` は 0）の帯として描く。下側境界は上側と同じ `curve` で
-//! 辿った点列を逆順に計算し直して `Z` で閉じる（baseline 節と異なり
-//! domain 下端ではなく下側系列の境界へ閉じる）。`Expand` は
-//! `cumulative_series` がカテゴリ合計で正規化するため domain
-//! `(0.0, 1.0)` に固定され、`show_y_axis` 時の目盛ラベルは
-//! [`crate::charts::axis::TickLabelFormat::label_scale`] `= 100.0` +
-//! `suffix: "%"` で比率を百分率表示する（座標計算は生の比率のまま）。
-//! `show_x_axis`/`show_y_axis`/`show_grid` は `stack: AreaStack::None` と
-//! 同じ余白規則（`AXIS_LEFT_MARGIN`/`AXIS_BOTTOM_MARGIN`）を適用する
-//! （イシュー #2081 Review 追補: 当初積み上げ時にこれらが無視される
-//! 欠陥があった）。
-//!
-//! # エッジケース（`n == 1`）
-//!
-//! [`crate::line_chart`] と同じ規則: 面・線のいずれも生成せず、中央
-//! （`width / 2.0`）に点マーカーのみを描く（0 除算・退化した面の回避。
-//! 積み上げ時は累積値に配置する）。
-//!
-//! # セキュリティ不変条件
-//!
-//! [`crate::line_chart`] モジュール doc と同一（`raw_html()` 不使用、
-//! 座標は `fmt_coord` 経由で文字集合 `[0-9.-]` に閉じる、CSS 宣言値は
-//! すべて静的リテラル）。gradient（`fill: AreaFill::Gradient`）の `<defs>`
-//! も同じ不変条件に従う（「gradient の不変条件」節参照）。
+//! 既定 `fill-opacity: 0.2` は golden 維持のため据え置く（gradient の stop-opacity だけ shadcn 値）。dots/label/横向きは非対応（#2083/#2082 の判断に委ねる）。
+//! tickFormatter はアプリ側整形（`docs/policy/intentional-non-adoption.md` §3.23/§3.25）、`theme.rs` へのトークン追加は
+//! `site_css_contract` への波及を避けて行わない。`vector-effect: non-scaling-stroke` とジオメトリ側のパディング追加は
+//! [`crate::line_chart`] と共有するヘルパのため見送り。
 //!
 //! # gradient の不変条件
 //!
-//! `gradient_defs`（内部ヘルパ）が組み立てる `<linearGradient>`/`<stop>`
-//! は、`stop-color` に [`ChartData::series_color_var`] の固定形
-//! （`var(--fandhe-color-<name>)`、`<name>` は `chart-1`〜`chart-6` 等の
-//! 固定トークン名でユーザー入力を含まない）のみを埋め込み、`offset`/
-//! `stop-opacity`/`x1`/`y1`/`x2`/`y2` はすべて静的リテラルである。
-//! `id` は呼び出し側 `gradient_id`（[`is_valid_identifier`] 通過済み、
-//! 先頭が ASCII 小文字・以降は ASCII 小文字/数字/ハイフンのみ、
-//! `[a-z][a-z0-9-]*`。大文字・`_` は不可）+ `-<index>`（系列インデックス、
-//! `usize` の十進表記）のみで構成されるため、`fill="url(#<id>)"` 参照の
-//! 文字集合が閉じる。ユーザー由来の文字列（カテゴリ名・`aria_label`）は
-//! この経路に一切渡らない。
-//!
-//! # shadcn/ui 突合（イシュー #2081）
-//!
-//! shadcn/ui Charts（area、10 バリアント）と突合し、静的に描画できる
-//! バリアントを props の純追加で補完した。マウス追従ツールチップ・
-//! hover 強調・期間切替・凡例トグルのような実行時インタラクションは
-//! 対象外（後述「本イシューのスコープ外」）。
-//!
-//! | shadcn/ui registry | 本実装の対応 |
-//! |---|---|
-//! | `chart-area-default`（natural + 横グリッド + X 軸） | `curve: AreaCurve::Natural` + `show_grid` + `show_x_axis` |
-//! | `chart-area-linear` | `curve: AreaCurve::Linear`（既定、既存出力と同一） |
-//! | `chart-area-step` | `curve: AreaCurve::Step` |
-//! | `chart-area-legend` | [`crate::charts::legend`] を呼び出し側が並べる（既存） |
-//! | `chart-area-stacked` | `stack: AreaStack::Normal` |
-//! | `chart-area-stacked-expand` | `stack: AreaStack::Expand`（domain `(0, 1)` 固定） |
-//! | `chart-area-icons` | [`crate::charts::data::Series::with_icon`] + legend（イシュー #2077 で対応済み） |
-//! | `chart-area-gradient` | `fill: AreaFill::Gradient` |
-//! | `chart-area-axes` | `show_x_axis` + `show_y_axis` + `show_grid` |
-//! | `chart-area-interactive` | 対象外（下記） |
-//!
-//! ## 意図的に合わせなかった点
-//!
-//! - `series-area` の既定 `fill-opacity: 0.2`（chakra-ui 値）は据え置く。
-//!   shadcn の `0.4` は既存 golden の再 churn になるため採らず、gradient
-//!   variant の stop-opacity（0.8→0.1）でのみ shadcn 値を採用する
-//! - dots / label / 横向き（`layout="vertical"`）は shadcn area registry に
-//!   存在しない（line/bar 側の variant）ため非対応（#2083/#2082 の判断に
-//!   委ねる）
-//! - X 軸ラベルの `tickFormatter`（月名 3 文字切り詰め等）はアプリ側整形
-//!   （`docs/policy/intentional-non-adoption.md` §3.23/§3.25）のため非対応。
-//!   カテゴリ文字列をそのまま描く
-//! - `theme.rs` へのトークン追加（gradient stop-opacity 等）は行わない
-//!   （`site_css_contract` への波及回避、#1589/#1593 と同じ判断）
-//!
-//! ## 本イシューのスコープ外
-//!
-//! マウス追従ツールチップの JS 配線は #2130（hit-area・`data-index`/
-//! `data-series` は #2129 で追加済み、`show_tooltip` 参照）。hover 強調
-//! （active 拡張・非 active 減光）の CSS 語彙（`root[data-has-active]`）は
-//! #2131 で追加済みだが、`point` slot 自体への `data-index` 付与は本
-//! チャートでは行っていない（`show_tooltip` は `data-series` のみを
-//! 付与する契約、`SeriesRenderCtx` 参照）ため、`point[data-index]` の
-//! 減光規則は現状マッチしない（フォローアップ、`crate::charts::tooltip`
-//! モジュール doc「hover 強調」節参照）。期間切替・
-//! 凡例トグルの SSR 構造（`data-range`・`series-area`/`series-line`/
-//! `point` の `data-series`/`data-hidden`）は本イシュー（#2133）で追加
-//! 済み（[`AreaChartProps::range`]/[`AreaChartProps::hidden_series`]
-//! 参照）。wasm-full 側の click 配線は #2134。`examples/headless-pre-styled-ui`
-//! への追随は crates.io 公開後（[`crate::line_chart`] と同じ判断）。
-//!
-//! # 参考サイト基準への調整（イシュー #1589）
-//!
-//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト
-//! （chakra-ui / Ark UI / Radix Primitives / Radix Themes）にチャート部品が
-//! 存在しないため、評価軸は**内部整合のみ**（`--fandhe-*` トークン適用・
-//! ダーク時の可読性・系列色の識別性・ラベルのコントラスト）に限定する。
-//!
-//! | 軸 | 結論 |
-//! |---|---|
-//! | サイズ | 現状維持（Xs〜Xl は #1681 で整備済み） |
-//! | バリアント / colorPalette | 非採用（参照軸なし。系列色は `chart-1〜6` 固定ローテーション） |
-//! | 色 | 現状維持（全宣言がトークン経由。`fill-opacity: 0.2` はトークン不在のため静的リテラルのまま） |
-//! | 状態 `data-*` | 非該当（headless 由来の `data-*` を持たない pre-styled-only 部品） |
-//! | ダークモード | 追加規則なし（系列色は dark 値定義済み） |
-//! | フォーカス | 非該当（`svg` は `role="img"` でフォーカス不可） |
-//! | 余白・角丸・影 | 非該当（面・線のみの SVG 描画） |
-//! | hover / disabled / トランジション | 非採用（表示専用部品、状態遷移なし） |
-//! | 内部整合（実欠陥） | **是正**（下記「viewBox 端でのストローク切れ」） |
-//!
-//! ## 是正した点
-//!
-//! - `plot` slot に `overflow: visible` を追加し、系列の折れ線が viewBox
-//!   上下端（domain の max/min）に接するときに UA 既定 `overflow: hidden`
-//!   で `stroke-width: 2` の半分がクリップされる欠陥を、ジオメトリを
-//!   変えず CSS のみで是正した
-//! - `series-line` slot に `stroke-linejoin: round` / `stroke-linecap: round`
-//!   を追加し、折れ線の鋭角部での miter 突出を抑えた（先例:
-//!   [`crate::signature_pad`] / [`crate::progress`]）
-//! - `point` slot（`n == 1` 時の点マーカー）に背景色のハロー
-//!   （`stroke: var(--fandhe-color-bg)`）を追加し、面と同色の系列色でも
-//!   輪郭を識別できるようにした
-//!
-//! ## 意図的に合わせなかった点（イシュー #1589）
-//!
-//! - `series-line` への `vector-effect: non-scaling-stroke`（Xl で viewBox
-//!   が約 2 倍に拡大されると線幅も約 4px 相当になる）は、兄弟部品
-//!   [`crate::line_chart`] / `sparkline` と線幅の見え方が乖離するため
-//!   本 PR では採らない。必要になれば #1593（charts 共通）で横断的に扱う
-//! - `view_box_from_dims` / `category_x` へのパディング追加（ジオメトリ
-//!   側の是正）は、[`crate::line_chart`] / `sparkline` と共有するヘルパの
-//!   ため他 issue と競合する。CSS 側の `overflow: visible` で足りるため
-//!   見送った
-//! - `fill-opacity: 0.2` のトークン化（opacity トークン新設）は、消費者が
-//!   chart 系のみで `theme.rs` 変更が docs-site 側の契約テストへ波及する
-//!   ため見送った
+//! `raw_html()` は使わず座標は `fmt_coord` で `[0-9.-]` に閉じ、CSS 宣言値は静的リテラルのみ。`gradient_defs` の `stop-color` は
+//! [`ChartData::series_color_var`] の固定形で、`id` は `gradient_id`（[`is_valid_identifier`]）+ `-<index>`、ユーザー文字列は渡らない。
 
 use crate::charts::axis::{self, AxisProps};
 use crate::charts::curve::{self, Curve};
@@ -178,7 +40,7 @@ const ANATOMY: Anatomy = anatomy("area-chart");
 
 /// [`SlotRecipe::new`] に渡す slot 一覧。単一カテゴリ（`n == 1`）時の点
 /// マーカー用に `point` を含める（[`crate::line_chart`] の `SLOTS` と同じ
-/// エッジケース規則、モジュール doc「エッジケース」参照）。
+/// エッジケース規則）。
 const SLOTS: &[&str] = &["root", "plot", "series-area", "series-line", "point"];
 
 /// `viewBox` 幅の既定値（[`crate::line_chart::DEFAULT_WIDTH`] と同値）。
@@ -205,7 +67,7 @@ pub const DEFAULT_GRADIENT_ID: &str = "fandhe-area";
 /// 曲線種（shadcn `type`）。イシュー #2081、shadcn/ui Charts（area）突合。
 ///
 /// 既定 [`AreaCurve::Linear`] は現行（#2081 以前）の折れ線出力と完全に
-/// 同一の `d` 属性を生成する（golden 純追加原則、モジュール doc参照）。
+/// 同一の `d` 属性を生成する（golden 純追加原則）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AreaCurve {
     /// 直線区間（既定）。
@@ -322,17 +184,13 @@ pub struct AreaChartProps<'a> {
     /// 指定してもエラーにしない（fail-soft）。
     pub hidden_series: &'a [&'a str],
     /// このチャートを [`crate::charts::legend`] の凡例トグルと組み合わせて
-    /// 使うか（明示的 opt-in、既定 `false`、イシュー #2134 codex-review
-    /// 指摘）。`show_tooltip`/`range.is_some()`/`hidden_series` 非空の
-    /// いずれでも判定できない「凡例は使うが初期状態は全系列表示
-    /// （`hidden_series` が空）かつ `show_tooltip: false`」という構成では
-    /// `identify_series` のそれまでの判定条件が偽になり識別属性
-    /// （`data-series`）が出力されないため、凡例クリックで系列を非表示に
-    /// できなかった（`wasm-full::chart_range::wiring::sync_chart` が
-    /// `data-series` を判定源にするため）。呼び出し側が凡例を併設すると
-    /// きは `true` を明示することで、初期表示から識別属性を出力させる。
-    /// 凡例を使わない構成（既定 `false`）では従来どおり #2129 以前の
-    /// 出力とバイト一致する契約を変えない
+    /// 使うか（明示的 opt-in、既定 `false`）。`show_tooltip`/`range`/
+    /// `hidden_series` のいずれでも判定できない「凡例は使うが初期状態は
+    /// 全系列表示かつ `show_tooltip: false`」の構成では識別属性
+    /// （`data-series`）が出力されず、凡例クリックで系列を非表示にできない
+    /// （`wasm-full::chart_range::wiring::sync_chart` が `data-series` を
+    /// 判定源にするため）。凡例を併設するときは `true` を明示する。
+    /// 凡例を使わない構成（既定 `false`）の出力は変わらない
     /// （`area_chart_show_tooltip_false_matches_pre_2129_golden_html`
     /// 参照）。
     pub legend: bool,
@@ -517,8 +375,8 @@ pub fn stylesheet() -> String {
 ///
 /// `AreaCurve::Natural`（`n >= 3`）は
 /// [`crate::charts::curve::natural_control_points`] が `None` を返した場合
-/// （codex-review 指摘、イシュー #2081: 3 カテゴリ・極端に大きい `width`
-/// で Thomas 法の中間計算が桁あふれし非有限値になるケース）に
+/// （3 カテゴリ・極端に大きい `width` で Thomas 法の中間計算が桁あふれし
+/// 非有限値になるケース）に
 /// [`ChartError::NonFiniteValue`] を返し、`fmt_coord` の「有限値のみを
 /// 契約入力とする」不変条件が破られる前に呼び出し元へエラーを伝播する。
 fn build_line_d(points: &[(f64, f64)], curve: AreaCurve) -> Result<String, ChartError> {
@@ -527,8 +385,8 @@ fn build_line_d(points: &[(f64, f64)], curve: AreaCurve) -> Result<String, Chart
 
 /// 系列 1 本を「面 + 線」（`n >= 2`）または中央の点マーカー（`n == 1`）として
 /// 描く（内部ヘルパ、`stack: AreaStack::None` 専用）。`baseline_y` は
-/// `data.domain().0` を y スケールで写像した座標（モジュール doc「面 path
-/// の閉じ方」参照）。`color` は呼び出し元が
+/// `data.domain().0` を y スケールで写像した座標（モジュール doc の
+/// `AreaStack::None` 参照）。`color` は呼び出し元が
 /// [`crate::charts::ChartData::series_color_var`] で解決済みの値
 /// （系列の色上書き、無ければ [`crate::charts::series_color_var`] の 6 色
 /// 循環、イシュー #2077）。`left` はプロット領域の左端オフセット
@@ -568,9 +426,8 @@ fn render_series_none(
             ("r", r.as_str()),
             ("fill", color),
         ];
-        // 単一カテゴリの point へ `data-index="0"` を付与する（イシュー
-        // #2134 codex-review 指摘、`render_stacked` の同型分岐 rustdoc
-        // 参照）。`extra_attrs` に `data-series` が含まれる＝呼び出し元
+        // 単一カテゴリの point へ `data-index="0"` を付与する
+        // （`render_stacked` の同型分岐 rustdoc 参照）。`extra_attrs` に `data-series` が含まれる＝呼び出し元
         // ([`area_chart`]) の識別属性出力ゲート（[`identify_series`]）が
         // 有効という意味であり、その判定結果をここでも再利用する
         // （path 用の `extra_attrs` に `data-index` を混入させないため、
@@ -591,7 +448,7 @@ fn render_series_none(
     let line_d = build_line_d(&points, curve)?;
 
     // 面 path: 折れ線を辿った後、baseline へ降りて逆方向の始点に戻り閉じる
-    // （モジュール doc「面 path の閉じ方」参照）。Linear 以外の曲線でも
+    // （モジュール doc の `AreaStack::None` 参照）。Linear 以外の曲線でも
     // 下側の閉じ方自体は baseline 2 直線のまま変えない（塗りの見た目は
     // 上側の曲線形状で決まり、下側は viewBox 外へは出ないため）。
     let (last_x, _) = points[points.len() - 1];
@@ -687,8 +544,8 @@ fn render_stacked(
                 ("r", r.as_str()),
                 ("fill", color.as_str()),
             ];
-            // 単一カテゴリの point へ `data-index="0"` を付与する（イシュー
-            // #2134 codex-review 指摘: `data-series` のみでは
+            // 単一カテゴリの point へ `data-index="0"` を付与する
+            // （`data-series` のみでは
             // `chart_range.rs::wiring::sync_chart` の `INDEXED_SELECTOR`
             // （`[data-index]`）判定対象外になり、唯一のカテゴリ 0 を
             // 範囲から除外しても hit-area/tooltip は隠れる一方でこの点だけ
@@ -898,18 +755,14 @@ pub(crate) fn x_axis_category_labels(
 }
 
 /// `props.show_tooltip`/`props.hidden_series` から `data-series`/`data-hidden`
-/// の追加属性列を組み立てる（内部ヘルパ、イシュー #2133。
-/// [`crate::line_chart`] の `series_extra_attrs` と同型）。`data-series`
-/// は `show_tooltip` 単独ではなく `show_tooltip || range.is_some() ||
-/// !hidden_series.is_empty() || legend` でゲートする（イシュー #2134
-/// codex-review 指摘: 凡例トグル・期間切替のいずれかが実際に使われて
-/// いるときは `show_tooltip: false` でも識別属性を出す必要がある。
-/// `range`/`hidden_series` だけでは「凡例を併設するが初期状態は全系列
-/// 表示」という構成を見逃すため、[`AreaChartProps::legend`] の明示的
-/// opt-in を追加した（2 ラウンド目の codex-review 指摘）。素の
-/// `show_tooltip: false`・凡例/期間切替とも不使用の構成では従来どおり
-/// #2129 以前とバイト一致する、`area_chart_show_tooltip_false_matches_
-/// pre_2129_golden_html` 参照）。
+/// の追加属性列を組み立てる（内部ヘルパ。[`crate::line_chart`] の
+/// `series_extra_attrs` と同型）。`data-series` は `show_tooltip` 単独
+/// ではなく `show_tooltip || range.is_some() || !hidden_series.is_empty()
+/// || legend` でゲートする。凡例トグル・期間切替のいずれかが使われて
+/// いるときは `show_tooltip: false` でも識別属性を出す必要があり、
+/// 凡例の併設は [`AreaChartProps::legend`] の明示的 opt-in で判定する。
+/// いずれも不使用の構成では従来出力とバイト一致する
+/// （`area_chart_show_tooltip_false_matches_pre_2129_golden_html` 参照）。
 fn series_extra_attrs<'a>(
     props: &AreaChartProps<'a>,
     series_name: &'a str,
@@ -925,7 +778,7 @@ fn series_extra_attrs<'a>(
 }
 
 /// [`series_extra_attrs`]/`render_stacked` 呼び出し双方が共有する識別
-/// 属性出力ゲート判定（内部ヘルパ、イシュー #2134 codex-review 指摘）。
+/// 属性出力ゲート判定（内部ヘルパ）。
 fn identify_series(props: &AreaChartProps<'_>) -> bool {
     props.show_tooltip || props.range.is_some() || !props.hidden_series.is_empty() || props.legend
 }
@@ -1009,7 +862,7 @@ pub fn area_chart<'a>(
             let y_scale = LinearScale::new(props.data.domain(), (plot_h, 0.0))?.nice();
             let ticks = y_scale.ticks(4)?;
             // baseline は nice 化後 domain の下端（負値のみの系列でも面が
-            // 上下反転しない、モジュール doc「面 path の閉じ方」と同じ判断）。
+            // 上下反転しない、`AreaStack::None` の baseline と同じ判断）。
             let (dom_lo, _) = y_scale.domain();
             let baseline_y = y_scale.scale(dom_lo);
 
@@ -1182,8 +1035,8 @@ pub fn area_chart<'a>(
             if props.show_y_axis {
                 // `AreaStack::Expand` は domain `(0.0, 1.0)` のカテゴリ
                 // 合計比率のため、目盛ラベルは `%` 表示にする
-                // （`label_scale: 100.0`、モジュール doc「積み上げ
-                // （`AreaStack`）」節参照）。位置計算（`y_scale.scale`）は
+                // （`label_scale: 100.0`、モジュール doc の
+                // `AreaStack::Expand` 参照）。位置計算（`y_scale.scale`）は
                 // 生の比率のまま使うため `Normal` と同じ座標系になる。
                 let format = if expand {
                     axis::TickLabelFormat {
@@ -1491,8 +1344,7 @@ mod tests {
 
     #[test]
     fn curve_natural_extreme_width_returns_non_finite_value_error() {
-        // codex-review 指摘（イシュー #2081, PR #2254）: 3 カテゴリ・
-        // 値 [0.0, 1.0, 0.0]・`width` が `f64::MAX` に近い極端値（`4e307`）
+        // 3 カテゴリ・値 [0.0, 1.0, 0.0]・`width` が `f64::MAX` に近い極端値（`4e307`）
         // のとき、`AreaCurve::Natural` の Thomas 法中間計算
         // （`crate::charts::curve::control_points_1d` の
         // `8 * x_{n-1} + x_n`）が桁あふれし `inf` になる。この入力は
@@ -1630,7 +1482,7 @@ mod tests {
 
     #[test]
     fn stack_expand_rejects_category_total_overflow_to_infinity() {
-        // codex-review 指摘（PR #2254）: 同一カテゴリに 1e308 の系列が
+        // 同一カテゴリに 1e308 の系列が
         // 2 本あると totals[k] が `f64::MAX` を超えて `+inf` になり、
         // 是正前は各 contribution が 0 になって「本来 50% ずつ」が
         // 全て 0% として正常終了する silent failure だった。
@@ -1680,9 +1532,8 @@ mod tests {
     }
 
     /// `AreaStack::Expand` の `show_y_axis` はカテゴリ合計比率を `%` 表示
-    /// する（モジュール doc「積み上げ（`AreaStack`）」節、
-    /// `docs/api/pre-styled-ui-api.md` の記述と実装を一致させる、
-    /// Review 指摘 #2081）。
+    /// する（モジュール doc の `AreaStack::Expand`、
+    /// `docs/api/pre-styled-ui-api.md` の記述と実装を一致させる）。
     #[test]
     fn stack_expand_y_axis_labels_use_percent_suffix() {
         let d = multi_series_data();

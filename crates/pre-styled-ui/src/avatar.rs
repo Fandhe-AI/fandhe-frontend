@@ -1,186 +1,22 @@
-//! styled Avatar（headless ラッパー、イシュー #684、親 #680/#681。
-//! イシュー #1554 で参照サイト基準（chakra-ui/Radix Themes）へスタイル
-//! 調整済み）。
+//! styled Avatar。`fandhe_frontend_headless_ui::avatar` の Root/Image/Fallback と `Avatar` 状態機械を薄く再利用し [`stylesheet`] で既定 CSS を提供する。
+//! variant クラス名は `&'static str` enum から決定的に生成して動的合成せず、呼び出し側 `class` は除去して単一にする。配色は `--fandhe-*` のみ。
+//! `size` は chakra（24/32/40/48/56px）に揃え、表示専用のため hover は付けない。
 //!
-//! `fandhe_frontend_headless_ui::avatar`（イシュー #543/#569）の Root /
-//! Image / Fallback 3 anatomy パーツと `Avatar` 状態機械を薄く再利用し、
-//! [`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外事項は
-//! [`crate::dialog`]/[`crate::tooltip`] の rustdoc と同じ方針に従う。
-//!
-//! # 選択的 re-export（`pub use ...::*` を使わない理由、`Avatar` 型を
-//! 再エクスポートしない理由）
-//!
-//! [`crate::tooltip`]/[`crate::popover`] は headless モジュールを
-//! `pub use ...::*` で丸ごと再エクスポートするが、本モジュールは styled
-//! `root`（variant クラス付与のため本モジュールで再定義、`crate::card::root`
-//! と同型）と headless の自由関数 `root` が名前衝突するため、必要な識別子
-//! のみを選択的に再エクスポートする。
-//!
-//! 状態機械 [`fandhe_frontend_headless_ui::avatar::Avatar`] は**あえて**
-//! 再エクスポートしない（PR #695 Bugbot 指摘、イシュー #684）。`Avatar` は
-//! `.root(attrs, children)` という inherent メソッドを持つが、これは
-//! headless 自由関数 `root` へそのまま委譲するのみで variant クラスを
-//! 一切付与しない（[`root`] とは別の、未スタイルの実体）。本モジュールが
-//! `Avatar` を丸ごと再エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `avatar_instance.root(...)` を呼んでしまい、base 属性のスタイルは効くが
-//! variant クラスが付与されずレイアウトが静かに崩れる事故を誘発する
-//! （Rust の可視性機構では外部型の inherent メソッドだけを選択的に隠せない
-//! ため、型自体を再エクスポートしないことが唯一の fail-closed な対策）。
-//! `Avatar` による状態管理・hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::avatar::Avatar` を直接 import し、実際の
-//! 描画は本モジュールの styled [`root`]（および再エクスポート済みの
-//! [`image`]/[`fallback`]、`status()` は `Avatar::status()` から取得）を
-//! 組み合わせて構築すること。
-//!
-//! # イシュー #1554 の参照サイト比較（7 軸チェック）
-//!
-//! chakra-ui（Avatar、`size`（`2xs`〜`2xl`）+ `variant`（`solid`(既定)/
-//! `subtle`/`outline`）+ `colorPalette` 連動、既定 `gray`）・Radix Themes
-//! （Avatar、`size`（1〜9）+ `variant`（`solid`(既定)/`soft`）+ `color`）と
-//! スクリーンショット（`docs/design/reference-screenshots/{chakra,radixt,radixp,ark}-avatar-*.png`）
-//! 比較した結果を記録する。
-//!
-//! - **サイズ**: chakra `xs/sm/md/lg/xl` = 24/32/40/48/56px、Radix
-//!   `size="1"`〜`"4"` = 24/32/40/48px の両者が一致する段へ是正した（旧実装は
-//!   #1681 の機械的外挿で Md = 48px と両参照サイトより 1 段大きかった）。
-//!   font-size は旧実装の「Size と同名トークン 1:1」から、イニシャルが円内に
-//!   収まる比率（chakra 実測 ≒ 35%）に合わせて「1 段下のトークン」へ変更した
-//!   （下限の [`crate::recipe::Size::Xs`] は下限トークン `font-size-xs` に
-//!   底打ちする）。共通 [`crate::recipe::Size`] enum の段数（5）は変更しない
-//!   （chakra `2xs`/`2xl`、Radix 5〜9・`highContrast` は共通語彙の範囲外の
-//!   細分化のため非採用。badge/tag/code/kbd 等、既存 styled 部品と同じ
-//!   判断軸）。
-//! - **バリアント**: [`AvatarVariant`]（`Subtle`(既定)/`Solid`/`Outline`）を
-//!   新設した（本リポジトリ既存語彙 `BadgeVariant`/`KbdVariant` と同名）。
-//!   Radix の `soft` は `Subtle` に読み替え、Radix `classic`/`solid` の
-//!   ハイコントラスト指定・chakra `plain` は最小サブセット方針（badge/code
-//!   と同じ判断）により見送る。既定を chakra/Radix の `solid` ではなく
-//!   `Subtle` にするのは、旧実装の灰色フラット外観からの見た目乖離を最小化
-//!   するため（[`ColorPalette::Neutral`] 既定と合わせ、変更なし呼び出しの
-//!   既存デモの見た目を保つ）。
-//! - **色**: [`ColorPalette`] 軸（6 値）を新設した。既定 palette は chakra
-//!   Avatar の既定 colorPalette（`gray`）に合わせ [`ColorPalette::Neutral`]
-//!   とする（kbd #1436・code #1717 と同じ判断）。
-//! - **状態（hover/disabled/transition）・フォーカスリング**: 適用しない
-//!   （意図的）。Avatar root は表示専用の `<div>` でインタラクティブ slot を
-//!   持たず、`docs/design/pre-styled-ui-interaction-visual-language.md`
-//!   （hover はインタラクティブ slot のみ）の適用対象に当たらない。参照
-//!   3 サイト（chakra/Radix Themes/ark-ui）のいずれも avatar 単体に
-//!   hover/focus-visible リングを持たない。image/fallback の表示切替は
-//!   `display: none` の即時切り替えでありアニメーション対象がないため
-//!   `transition_declarations` も付与しない。
-//! - **ダーク**: 全宣言を `--fandhe-*` トークン参照へ寄せた（旧実装の生色
-//!   リテラルは元々含まない）ため `write_dark_declarations` の一元機構に
-//!   自動追従する。
-//! - **余白・角丸・影・その他 base**: root base に `position: relative`
-//!   （chakra、将来の重ね表示バッジのアンカーとして）と `box-sizing:
-//!   border-box`（`Outline` variant の 1px 枠線を足してもサイズが変わらない
-//!   ように）を追加した。`image` base に `border-radius: inherit`（chakra、
-//!   image が root の角丸をはみ出さないように）を追加した。`fallback` base
-//!   の `font-weight` を `semibold` から `medium`（chakra/Radix Themes とも
-//!   `medium`）へ変更し、`text-transform: uppercase`（両参照サイト共通）を
-//!   追加した。角丸トークン（`--fandhe-radius-full`/`-lg`/`0`）は変更しない
-//!   （参照サイトと相当）。影は参照サイトも avatar に付与しないため追加
-//!   しない。
+//! # `Avatar` 型を再エクスポートしない理由
+//! styled `root` が headless の `root` と衝突するため必要な識別子だけ再エクスポートする。`Avatar::root` は variant クラスを付けず誤用でレイアウトが崩れる
+//! （外部型のメソッドだけは隠せないため型ごと外す）。状態管理が要る側は直接 import し、描画は styled [`root`]/[`image`]/[`fallback`] で組む。
 //!
 //! # `image`/`fallback` の base 規則が `display` を宣言しない理由
-//!
-//! headless 層（[`fandhe_frontend_headless_ui::avatar::image`]/
-//! [`fandhe_frontend_headless_ui::avatar::fallback`]）は非表示側に `hidden`
-//! 存在属性を付与し、UA 既定 `[hidden] { display: none }` に依存して JS
-//! なし SSR の表示制御を成立させる。`recipe` の `image`/`fallback` base
-//! 規則で `display` を宣言すると、`[data-scope][data-part]`（詳細度
-//! (0,2,0)）が `[hidden]`（詳細度 (0,1,0)）に勝ってしまい表示制御が壊れる
-//! （[`crate::tooltip`] の positioner 節・PR #575 Bugbot 指摘と同じ構造的な
-//! 回避）。`data-state` に応じた `display: none` の明示は [`SlotRecipe::state`]
-//! （[`crate::recipe::StateCondition::AttrEq`]）で `[data-state="hidden"]`
-//! （詳細度 (0,3,0)）としてのみ登録し、常に `[hidden]` より詳細度で勝つ
-//! ことで多層防御にする。
-//!
-//! # セキュリティ不変条件
-//!
-//! - HTML 文字列の直接組み立てを行わず、すべての出力は headless 層 →
-//!   `fandhe_frontend_core::render` の既定エスケープを経由する
-//!   （`raw_html()` の新規使用なし）。
-//! - variant クラス名は [`recipe::SlotRecipe::variant_classes`](crate::recipe::SlotRecipe::variant_classes) が
-//!   `&'static str` enum 値から決定的に生成し、動的文字列合成を行わない。
-//! - 呼び出し側 `attrs` に含まれる `class` は
-//!   `crate::class_attr::drop_class_attr` で除去してから recipe 生成
-//!   クラスと合成するため、`class` 属性は常に単一（呼び出し側からの
-//!   クラス偽装・重複混入を防ぐ）。
-//! - styled `root` は headless [`fandhe_frontend_headless_ui::avatar::root`]
-//!   へ委譲するため、呼び出し側 `attrs` の `data-scope`/`data-part` 偽装除去
-//!   （headless anatomy の fail-closed 挙動）をそのまま継承する。
-//! - すべての配色宣言は `--fandhe-*` トークン参照経由（[`palette_scale_declarations`]
-//!   含む）で生成し、生の色リテラル（`#`/`rgb`/`hsl` 等）を一切埋め込まない。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - `examples/headless-pre-styled-ui` の手書き avatar CSS 撤去・本モジュール
-//!   への切り替えは #689（PR #704）で実施済み（#680 は close 済み）。ただし
-//!   同 example は crates.io バージョン依存（0.40.0）のままのため、本イシュー
-//!   #1554 の `root` シグネチャ破壊は未追随（公開後の別 PR で追随予定）。
-//! - crates.io への公開・利用側依存追随は #686 のスコープ。
-//! - headless 共通型の再エクスポート整備は #685 のスコープ。
-//! - 画像 `load`/`error` イベントの wasm グルーは headless 層 doc 記載済みの
-//!   既存スコープ外を継承する。
-//! - `Avatar.Group`（重ね表示・attached）部品は #1554 時点ではスコープ外
-//!   だったが、イシュー #2044 で `group`/`badge` パートとして実装した
-//!   （下記「イシュー #2044 の shadcn/ui 突合」節参照）。
+//! headless は非表示側に `hidden` を付け UA の `[hidden]`（(0,1,0)）に依存する。base の `display` は `[data-scope][data-part]`（(0,2,0)）が勝って壊すため、
+//! `display: none` は [`SlotRecipe::state`] の `[data-state="hidden"]`（(0,3,0)）でのみ登録する。
 //!
 //! # イシュー #2044 の shadcn/ui 突合（badge / group の補完）
-//!
-//! shadcn/ui（Base UI 版 Avatar）と突合した結果、`AvatarBadge`（右下の状態
-//! ドット）と `AvatarGroup`（重なり表示 + `+N`）の 2 合成パターンが欠落して
-//! いたため、pre-styled-only の anatomy パート（[`group`]/[`badge`]）として
-//! 補完した（[`crate::dialog::footer`]/[`crate::dialog::body`] と同型。
-//! headless-ui（Primitives 層）は不変、`docs/policy/intentional-non-adoption.md`
-//! §3.25 規則 2 により装飾・レイアウトは pre-styled-ui の責務とする）。
-//!
-//! - **badge**: [`AvatarProps::with_badge`]（既定 `false`）を `true` にした
-//!   root のみ `overflow: visible` を解除し、[`badge`] パート（`<span>`、
-//!   [`AvatarBadgeProps`] で `size`/`palette` を指定）を右下に絶対配置する。
-//!   既定 palette は shadcn `bg-primary` に合わせ [`ColorPalette::Accent`]
-//!   とする。
-//! - **group**: [`group`] パート（`<div>`）が `-space-x-2` 相当の重なり間隔
-//!   を確保し、[`AvatarProps::stacked`]（既定 `false`）を `true` にした root
-//!   へ負のマージンと `box-shadow` によるリング（`--fandhe-color-bg`）を
-//!   付与する。`+N` の残数表示は独立パートを新設せず、`root(Subtle/Neutral,
-//!   stacked: true) + fallback("+3")` の既存パーツの組み合わせで表現する
-//!   （視覚的に通常の Avatar と同一のため、パート増を避ける）。
-//! - **意図的に合わせない点**: root 既定の `overflow: hidden` は
-//!   [`AvatarProps::with_badge`] が `false` のとき変更しない（純追加原則）。
-//!   `data-slot` 等 shadcn 固有の語彙・独自 `data-*` は持ち込まない
-//!   （`badge`/`group` は headless anatomy 由来の `data-scope`/`data-part`
-//!   以外の `data-*` を出力しない）。参照競合の判定（重なり量・リング幅・
-//!   badge 既定色・badge サイズ写像）は該当実装イシューの PR 本文へ記録する。
+//! `Avatar.Group` は #1554 時点ではスコープ外で、pre-styled-only の [`group`]/[`badge`] を純追加した（`with_badge`/`stacked` は opt-in で既定出力は不変）。`data-scope`/`data-part` 以外の
+//! `data-*` は出さず、shadcn の `data-slot` 等は持ち込まない。`examples/headless-pre-styled-ui` は crates.io 依存のため `root` の変更に未追随。
 //!
 //! # イシュー #3130（badge 配置・group 重なり順・大サイズ）
-//!
-//! Blocks 取り込みの突合で「既存部品で表現不可」と判定された 3 点を opt-in
-//! の追加で補った（既存の出力・既定値は一切変えない純追加）。
-//!
-//! - **badge 配置**: [`AvatarBadgePlacement`]（既定 `BottomEnd`、[`TopEnd`]
-//!   を [`AvatarBadgeProps::placement`] へ渡すと右上へ移る）。状態ドットを
-//!   上端に置く avatar（Tailwind UI の「stacked top to bottom」等）に対応する。
-//! - **group 重なり順**: [`AvatarGroupStacking`]（既定 `LastOnTop`=DOM 順）と
-//!   [`AvatarGroupProps`]/[`group_with`]（既存の [`group`] は変更しない）。
-//!   `FirstOnTop` は先頭の [`root`] を最前面にする（chakra-ui v3
-//!   `AvatarGroup` の `stacking` prop に相当する命名）。`:nth-child(n)` 等の
-//!   CSS だけでは要素ごとに異なる `z-index` を付けられない（[`SlotRecipe`]
-//!   は子孫セレクタを生成できない、イシュー #708）ため、固定位置ごとの
-//!   `z-index` を持つ静的クラス（[`AvatarStackOrder`]）の決定的な付与で
-//!   実現する（厳格 CSP〔`style-src-attr` 非許可〕下でも無効化されない
-//!   よう、inline `style="z-index: ..."` は採らない。codex-review #3563
-//!   P1 指摘、実装詳細は [`group_with`] rustdoc 参照）。
-//! - **大サイズ（56px 超）**: 共通 [`crate::recipe::Size`] enum は 5 段方針
-//!   （chakra/Radix Themes 既存段の範囲）のため拡張しない。[`root`] は
-//!   呼び出し側 `attrs` の `style` をそのまま通すため、
-//!   `root(&props, vec![("style", "width: 4rem; height: 4rem; font-size: var(--fandhe-font-font-size-xl)")], ...)`
-//!   のように inline で上書きできる（inline 指定はクラス規則より優先される）。
-//!   厳格な CSP（`style-src-attr` に `'unsafe-inline'` が無い環境）では
-//!   利用者側のスタイルシートで外側の要素から上書きすること。ライブラリ
-//!   コード自体の変更はない
+//! [`AvatarBadgePlacement`]（既定 `BottomEnd`）と [`AvatarGroupStacking`]（`FirstOnTop` は静的クラス [`AvatarStackOrder`]、厳格 CSP 対応）を純追加した。
+//! 56px 超は `size` の doc 参照。画像 `load`/`error` の wasm グルーは headless 層の記載済みスコープ外を継承する。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -240,12 +76,11 @@ impl VariantValue for AvatarShape {
     }
 }
 
-/// Avatar の見た目 variant（イシュー #1554 で新設。[`crate::badge::BadgeVariant`]/
-/// [`crate::kbd::KbdVariant`] と同名の 3 値。本モジュール冒頭 rustdoc
-/// 「イシュー #1554 の参照サイト比較」参照）。
+/// Avatar の見た目 variant（[`crate::badge::BadgeVariant`]/
+/// [`crate::kbd::KbdVariant`] と同名の 3 値）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AvatarVariant {
-    /// 淡色背景（既定。旧実装の灰色フラット外観からの乖離を避ける）。
+    /// 淡色背景（既定。灰色フラットな外観から乖離させない）。
     #[default]
     Subtle,
     /// 濃色背景 + コントラスト文字色。
@@ -316,14 +151,12 @@ impl VariantValue for AvatarBadgeOverlay {
     }
 }
 
-/// [`badge`] の配置（イシュー #3130）。既定は従来どおりの右下
-/// （`BottomEnd`）で、`TopEnd` を選ぶと状態ドットが右上へ移る
-/// （Tailwind UI の「stacked top to bottom」等、先頭に最前面表示を要する
-/// レイアウトで badge が右上に来る構成に対応するため。本モジュール冒頭
-/// rustdoc「イシュー #3130」節参照）。
+/// [`badge`] の配置。既定は右下（`BottomEnd`）で、`TopEnd` を選ぶと状態
+/// ドットが右上へ移る（Tailwind UI の「stacked top to bottom」等、badge が
+/// 右上に来るレイアウトに対応するため）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AvatarBadgePlacement {
-    /// 右下（既定、イシュー #2044 からの既存挙動）。
+    /// 右下（既定）。
     #[default]
     BottomEnd,
     /// 右上。
@@ -343,14 +176,12 @@ impl VariantValue for AvatarBadgePlacement {
     }
 }
 
-/// [`group_with`] の重なり順（イシュー #3130）。既定は従来どおり DOM 順
-/// （`LastOnTop`、後ろの要素ほど手前）で、`FirstOnTop` を選ぶと先頭の
-/// [`root`] が最前面に来る（shadcn/ui・chakra-ui v3 `AvatarGroup` の
-/// `stacking` prop 相当。本モジュール冒頭 rustdoc「イシュー #3130」節
-/// 参照）。
+/// [`group_with`] の重なり順。既定は DOM 順（`LastOnTop`、後ろの要素ほど
+/// 手前）で、`FirstOnTop` を選ぶと先頭の [`root`] が最前面に来る
+/// （shadcn/ui・chakra-ui v3 `AvatarGroup` の `stacking` prop 相当）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AvatarGroupStacking {
-    /// DOM 順のまま（既定、イシュー #2044 からの既存挙動）。
+    /// DOM 順のまま（既定）。
     #[default]
     LastOnTop,
     /// 先頭の子が最前面（固定の重なり順クラス [`AvatarStackOrder`] を
@@ -371,27 +202,24 @@ impl VariantValue for AvatarGroupStacking {
     }
 }
 
-/// [`group_with`]（`FirstOnTop`）が子へ付与する重なり順クラスの variant 軸
-/// （イシュー #3130 フォローアップ、codex-review #3563 P1 指摘）。
+/// [`group_with`]（`FirstOnTop`）が子へ付与する重なり順クラスの variant 軸。
 ///
-/// 旧実装は子へ inline `style="z-index: ..."` を注入していたが、
-/// `style-src-attr` を許可しない厳格 CSP 環境ではこの inline style が
-/// 無効化され、後続 Avatar が常に前面に残ってしまう（`z-index` は
-/// CSS が無効でも要素自体は描画されるため不具合に気付きにくい）。
-/// 本 variant 軸は `1`（最後尾）〜[`MAX_STACK_ORDER`]（最前面側の上限）の
-/// 固定位置ごとに `z-index` を宣言した静的クラスとして [`stylesheet`] へ
-/// 出力され、[`with_stack_order_class`] がそれを子へ付与する。
+/// inline `style="z-index: ..."` は `style-src-attr` を許可しない厳格 CSP 環境で
+/// 無効化され、後続 Avatar が常に前面に残ってしまうため使わない。本 variant 軸は
+/// `1`（最後尾）〜[`MAX_STACK_ORDER`]（最前面側の上限）の固定位置ごとに
+/// `z-index` を宣言した静的クラスとして [`stylesheet`] へ出力され、
+/// [`with_stack_order_class`] がそれを子へ付与する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AvatarStackOrder(u8);
 
 /// [`AvatarStackOrder`] が固定クラスとして持つ重なり順の上限（1 始まり）。
 /// group 内の Avatar 枚数がこれを超える構成は稀であり、超えた分は
 /// 装飾上のつぶれ（上位側が並んで最前面）として許容する実用上の妥協
-/// （本モジュール冒頭 rustdoc「イシュー #3130」節参照）。
+/// （[`group_with`] rustdoc 参照）。
 const MAX_STACK_ORDER: u8 = 12;
 
 /// [`group_with`]（`FirstOnTop`）が「先頭ほど前面」を全件で保証できる子の
-/// 上限件数（12。PR #3563 codex-review P2 指摘で公開 API として明示）。
+/// 上限件数（12）。
 ///
 /// 重なり順は固定 `z-index` クラス（`pos1`〜`pos12`）で表すため、隣接する
 /// 子の全組で前後関係を保つには子の数だけ異なる値が要る。この件数を超える
@@ -444,23 +272,22 @@ const fn z_index_literal(position: u8) -> (&'static str, &'static str) {
     }
 }
 
-/// [`group_with`] の設定（イシュー #3130）。
+/// [`group_with`] の設定。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AvatarGroupProps {
     /// 重なり順（既定 `LastOnTop`）。
     pub stacking: AvatarGroupStacking,
 }
 
-/// [`root`] の設定（イシュー #1554 で `size`/`shape` の 2 引数から
-/// `variant`/`palette` を加えた 4 軸へ拡張し、可読性のため位置引数から
-/// Props 構造体へ移行した。[`crate::kbd::KbdProps`] と同型）。イシュー
-/// #2044 で `stacked`/`with_badge` を追加した（いずれも既定 `false`。
-/// `AvatarProps::default()` の `class` 属性・golden CSS は変更前と完全一致
-/// のまま保たれる、本モジュール冒頭 rustdoc「イシュー #2044 の shadcn/ui
-/// 突合」節参照）。
+/// [`root`] の設定（`size`/`shape`/`variant`/`palette` の 4 軸と、
+/// `stacked`/`with_badge`。[`crate::kbd::KbdProps`] と同型）。`stacked`/
+/// `with_badge` は既定 `false` で、`AvatarProps::default()` の `class` 属性・
+/// golden CSS は変わらない。
 #[derive(Debug, Clone, Copy)]
 pub struct AvatarProps {
-    /// サイズ variant（既定 `Md`）。
+    /// サイズ variant（既定 `Md`）。56px 超は 5 段方針の範囲外のため、[`root`] の
+    /// `attrs` の `style`（`width`/`height`/`font-size`）で上書きする。`style-src-attr`
+    /// を許可しない厳格 CSP では利用者側のスタイルシートで外側から上書きすること。
     pub size: Size,
     /// 外形（既定 `Circle`）。
     pub shape: AvatarShape,
@@ -499,7 +326,7 @@ pub struct AvatarBadgeProps {
     pub size: Size,
     /// colorPalette 軸（既定 `Accent`。shadcn `bg-primary` に合わせる）。
     pub palette: ColorPalette,
-    /// 配置（既定 `BottomEnd`、イシュー #3130）。
+    /// 配置（既定 `BottomEnd`）。
     pub placement: AvatarBadgePlacement,
 }
 
@@ -669,9 +496,9 @@ fn recipe() -> SlotRecipe {
         recipe = recipe.variant(palette, "root", palette_scale_declarations(palette));
     }
 
-    // イシュー #2044（shadcn/ui 突合）: group/badge の補完。既存登録の後ろに
-    // 追加するのみで、上記の base/variant/default_variant は一切変更しない
-    // （純追加原則。`AvatarProps::default()` の `class` 属性は不変のまま）。
+    // group/badge の補完。既存登録の後ろに追加するのみで、上記の
+    // base/variant/default_variant は変更しない
+    // （`AvatarProps::default()` の `class` 属性は不変のまま）。
     recipe = recipe
         // `group`: shadcn `-space-x-2` 相当の重なり間隔。先頭子の負マージン
         // （下記 `AvatarStack::Stacked`）は本 `padding-left` が打ち消す。
@@ -695,16 +522,14 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // `with_badge`（[`AvatarBadgeOverlay::Badge`]）: badge を子に持つ
-        // root のみ `overflow: hidden`（既定）を解除する（本モジュール冒頭
-        // rustdoc「イシュー #2044 の shadcn/ui 突合」節参照）。`isolation:
+        // root のみ `overflow: hidden`（既定）を解除する。`isolation:
         // isolate` は badge の `z-index: 1`（下記 `badge` base）による
         // 重ね順をこの root 配下に閉じ込めるための stacking context
         // 生成である。root は既定で `position: relative` のみを持ち
         // `z-index` を持たないため stacking context を作らず、
         // `AvatarStack::Group` 内で `stacked` と `with_badge` を併用すると
         // 先行 Avatar の badge が後続 Avatar の画像より手前に描画され、
-        // 所属する Avatar の重なり順から逸脱していた（PR #2222
-        // codex-review P1 指摘）。
+        // 所属する Avatar の重なり順から逸脱する。
         .variant(
             AvatarBadgeOverlay::Badge,
             "root",
@@ -722,7 +547,7 @@ fn recipe() -> SlotRecipe {
                 // root からの局所的な重ね順（`--fandhe-z-index-*` の
                 // ページ全体スケールは持たない小さな整数値。
                 // `color_picker.rs`/`segment_group.rs` 等の局所 z-index と
-                // 同じ慣例、本モジュール冒頭 rustdoc「イシュー #2044」節）。
+                // 同じ慣例）。
                 decl("z-index", "1"),
                 decl("display", "inline-flex"),
                 decl("align-items", "center"),
@@ -736,7 +561,7 @@ fn recipe() -> SlotRecipe {
         )
         // badge size 5 段（shadcn 8/10/12px を Xs/Sm/Md へ写像、Lg/Xl は
         // 既存 space スケール段へ外挿。`--fandhe-space-3-5` が存在しない
-        // ための判断、本モジュール冒頭 rustdoc 参照）。root の `size` 軸と
+        // ための判断）。root の `size` 軸と
         // 同じ (axis, value) を別 slot（`badge`）へ再登録するだけであり、
         // `default_variant(Size::Md)`（root 用、既存登録済み）はそのまま
         // badge にも適用される。
@@ -791,12 +616,11 @@ fn recipe() -> SlotRecipe {
     ] {
         // badge は root の子要素のため root の `--fandhe-palette*` custom
         // property が継承される（既定 Neutral のまま灰色ドットになる）のを
-        // 避けるため、badge slot 自身にも palette variant を登録する
-        // （本モジュール冒頭 rustdoc「イシュー #2044 の shadcn/ui 突合」節）。
+        // 避けるため、badge slot 自身にも palette variant を登録する。
         recipe = recipe.variant(palette, "badge", palette_scale_declarations(palette));
     }
 
-    // イシュー #3130: badge 配置・group 重なり順（純追加。上記の badge
+    // badge 配置・group 重なり順（純追加。上記の badge
     // palette 登録より後に置くことで golden CSS 内の挿入位置を
     // 「badge ... color-palette-neutral」ブロックの直後・
     // 「image [data-state="hidden"]」ブロックの直前に固定する）。
@@ -820,12 +644,10 @@ fn recipe() -> SlotRecipe {
             vec![decl("isolation", "isolate")],
         );
 
-    // イシュー #3130 フォローアップ（codex-review #3563 P1 指摘）:
-    // `FirstOnTop` の重なり順を固定クラスで表現する。旧実装は子へ inline
-    // `style="z-index: ..."` を注入していたが、`style-src-attr` を許可しない
-    // 厳格 CSP 環境ではこの inline style が無効化され、後続 Avatar が
-    // 常に前面に残ってしまう（`z-index` 未適用は `position` 未適用と違い
-    // 見た目の破綻が分かりにくく気付かれにくい）。[`AvatarStackOrder`]
+    // `FirstOnTop` の重なり順を固定クラスで表現する。inline
+    // `style="z-index: ..."` は `style-src-attr` を許可しない
+    // 厳格 CSP 環境で無効化され、後続 Avatar が常に前面に残って
+    // しまうため使わない。[`AvatarStackOrder`]
     // （`1..=MAX_STACK_ORDER` の固定 1-indexed 位置）ごとに `z-index` を
     // 固定した静的クラスを登録し、[`with_stack_order_class`] がそれを
     // 子の既存 `class` 属性へ追記する。
@@ -889,10 +711,9 @@ pub fn root<'a>(props: &AvatarProps, attrs: Vec<(&'a str, &'a str)>, children: V
     fandhe_frontend_headless_ui::avatar::root(merged, children)
 }
 
-/// pre-styled-only `group` パート（`<div>`、イシュー #2044）を組み立てる。
+/// pre-styled-only `group` パート（`<div>`）を組み立てる。
 /// 複数の [`root`]（`stacked: true`）を重ねて表示するためのレイアウト専用
-/// パートであり、headless-ui の anatomy には存在しない（本モジュール冒頭
-/// rustdoc「イシュー #2044 の shadcn/ui 突合」節参照）。アプリケーション
+/// パートであり、headless-ui の anatomy には存在しない。アプリケーション
 /// ロジック（選択・展開などのイベント配線）は持たない。
 ///
 /// [`fandhe_frontend_headless_ui::anatomy::Anatomy::part`] を直接呼び出す
@@ -900,8 +721,7 @@ pub fn root<'a>(props: &AvatarProps, attrs: Vec<(&'a str, &'a str)>, children: V
 /// `data-scope`/`data-part` の偽装は headless 層が fail-closed に除去する。
 ///
 /// `+N` の残数表示は独立パートを新設せず、`root(Subtle/Neutral, stacked:
-/// true)` + [`fallback`]（例: `"+3"`）の組み合わせで表現する（本モジュール
-/// 冒頭 rustdoc 参照）。
+/// true)` + [`fallback`]（例: `"+3"`）の組み合わせで表現する。
 ///
 /// # Examples
 ///
@@ -917,72 +737,23 @@ pub fn group<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     ANATOMY.part("group", "div", attrs, children)
 }
 
-/// pre-styled-only `group` パートの拡張版（イシュー #3130）。[`group`] の
-/// 既定挙動（DOM 順のまま、`stacking: LastOnTop`）はシグネチャ・出力とも
-/// 変えず、`props.stacking` が `FirstOnTop` のときだけ追加の重なり順制御を
-/// 行う（本モジュール冒頭 rustdoc「イシュー #3130」節参照）。
+/// pre-styled-only `group` パートの拡張版。`props.stacking` が `FirstOnTop` のときだけ重なり順を制御し、
+/// `LastOnTop`（既定、DOM 順）は [`group`] へそのまま委譲して出力を完全に一致させる。
 ///
 /// `FirstOnTop` のとき:
-/// - `group` 自身に `fd-avatar--stacking-first-on-top` クラス（`isolation:
-///   isolate` で stacking context を作り、子の `z-index` をこの group 配下へ
-///   閉じ込める）を付与する。[`group`]（`LastOnTop`）が呼び出し側 `attrs` の
-///   `class`（レイアウト・装飾用）をそのまま透過させるのと対称になるよう、
-///   呼び出し側 `class` は [`drop_class_attr`] で一旦除去したうえで
-///   `"<呼び出し側 class> fd-avatar--stacking-first-on-top"` の形で連結し直す
-///   （PR #3563 codex-review P1 指摘。以前は呼び出し側 `class` を破棄しており
-///   `group`/`group_with(LastOnTop)` との非対称があった）
-/// - 直下の [`Node::Element`] 子（`root(stacked: true)` 呼び出し想定）に
-///   先頭ほど大きい重なり順クラス（[`AvatarStackOrder`]）を付与する。
-///   子の数を `n`、`MAX_STACK_ORDER` を上限とする先頭件数を
-///   `effective_front = min(n, MAX_STACK_ORDER)`、0 始まりの位置を `i` として、
-///   `i < effective_front` の先頭側は `effective_front - i`（`MAX_STACK_ORDER`
-///   以下で降順・一意）を、`i >= effective_front` の末尾側は固定値 `1` を
-///   割り当てる。`n` が `MAX_STACK_ORDER` を超える構成で先頭側を揃って
-///   `pos{MAX_STACK_ORDER}` へクランプすると「先頭が最前面」という公開
-///   契約が崩れるため（PR #3563 codex-review P1 指摘）、クランプは必ず
-///   末尾側（既に見た目上最背面に埋もれている子）へ寄せる。`n <=
-///   MAX_STACK_ORDER` のときは `effective_front == n` となり、従来どおり
-///   `n - i` と同じ値になる（golden 出力・既存呼び出しは不変）。
+/// - `group` 自身に `fd-avatar--stacking-first-on-top`（`isolation: isolate` で子の `z-index` を
+///   この group 配下へ閉じ込める）を付与する。呼び出し側 `class` は [`drop_class_attr`] で一旦除去し、
+///   `"<呼び出し側 class> fd-avatar--stacking-first-on-top"` として連結し直す（[`group`] と対称）。
+/// - [`root`] の出力（`data-scope="avatar"` かつ `data-part="root"`）の子へ、先頭ほど大きい重なり順クラス
+///   （[`AvatarStackOrder`]）を付与する。`n` を root の数、`effective_front = min(n, MAX_STACK_ORDER)`、
+///   0 始まりの位置を `i` として、`i < effective_front` は `effective_front - i`（降順・一意）、
+///   `i >= effective_front` は固定値 `1`。それ以外の子（`Node::Text` 等）は CSS 規則が効かないためそのまま出力する。
 ///
-///   **既知の限界（`n > MAX_STACK_ORDER` の末尾側、codex-review #3563 P2
-///   指摘）**: 末尾側は固定 `z-index` 値 `1` へ全件合流するため、この
-///   合流グループ内では「先頭ほど前面」が厳密には成立しない（同一
-///   `z-index` では後続 DOM 要素が前面描画されるため、グループ内の
-///   最終順位は DOM 順＝挿入順で決まる）。`:nth-child(n)` によるグループ
-///   内再採番・`flex-direction: row-reverse` + DOM 逆順によるグループ内
-///   並べ替えのいずれも、上記のとおり [`SlotRecipe`] の制約・WCAG 1.3.2
-///   の理由で不採用のため、本モジュールは意図的に採らない。
-///
-///   一意な重なり順が保証されるのは **`n <= MAX_STACK_ORDER`（12 件以下）
-///   のときに限る**。`n` が `MAX_STACK_ORDER` を超えると、`z-index` の
-///   固定値は `1..=MAX_STACK_ORDER` の `MAX_STACK_ORDER` 通りしかないため、
-///   先頭から数えて `MAX_STACK_ORDER - 1`（11）件までだけが
-///   `pos{MAX_STACK_ORDER}`..`pos2` の一意な値を得る。先頭 11 件目に
-///   「入り切らなかった」残り（元の 12 件目以降すべて）は `pos1` の
-///   同一値に合流し、合流グループ内の相対順は上記のとおり未規定になる
-///   （13 件目以降だけでなく **12 件目自身もこの合流グループに含まれる**
-///   点が、13 件以上の group で「先頭ほど前面」が見かけ上崩れる理由）。
-///   呼び出し側は「先頭ほど前面」の厳密な保証を 12 件以下の構成に
-///   限定して利用し、13 件以上では末尾側（12 件目以降）の重なり順が
-///   確定的でないことを前提にすること。この上限は公開定数
-///   [`GROUP_FIRST_ON_TOP_MAX_CHILDREN`] として API 上に明示している
-///   （件数上限なしで順序を保つには子の数だけ異なる `z-index` が必要で、
-///   静的クラスでは表せないため。codex-review #3563 P2 指摘への対応）。
-///   inline `style="z-index: ..."` は
-///   `style-src-attr` を許可しない厳格 CSP 環境で無効化される（イシュー
-///   #3130 フォローアップ、codex-review #3563 P1 指摘）ため採らず、
-///   `:nth-child(n)` のような CSS 側の重なり順指定は
-///   [`crate::recipe::SlotRecipe`] が子孫セレクタを生成できない（イシュー
-///   #708）ため採れず、`flex-direction: row-reverse` + DOM 逆順も読み上げ順が
-///   崩れる（WCAG 1.3.2）ため採らない。採番・付与の対象は [`root`] の出力
-///   （`data-scope="avatar"` かつ `data-part="root"` の要素）に限り、`n`/`i`
-///   もそれだけを数える。`Node::Text` や通常の `div` 等それ以外の子は
-///   クラスを付けずそのまま出力する（重なり順クラスの CSS 規則が root の
-///   属性セレクタにしか一致せず、付けても効かないため。PR #3563
-///   codex-review P1/P2 指摘）
-///
-/// `LastOnTop`（既定）のときは [`group`] へそのまま委譲し、出力を完全に
-/// 一致させる（純追加原則。golden CSS・既存呼び出しの出力は不変）。
+/// 一意な重なり順が保証されるのは `n <= MAX_STACK_ORDER`（12 件以下、[`GROUP_FIRST_ON_TOP_MAX_CHILDREN`]）に限る。
+/// 超えると先頭 11 件だけが `pos12`..`pos2` を得て、12 件目以降は `pos1` に合流し DOM 順（後ろほど前面）になる
+/// （固定クラスでは子の数だけ異なる `z-index` を表せないため）。inline `style="z-index: ..."`（厳格 CSP の
+/// `style-src-attr` で無効）・`:nth-child(n)`（[`crate::recipe::SlotRecipe`] は子孫セレクタを生成できない）・
+/// `row-reverse` + DOM 逆順（読み上げ順が崩れる、WCAG 1.3.2）は採らない。13 件以上の末尾側の順序が未規定なのは既知の限界（#3563）。
 ///
 /// # Examples
 ///
@@ -1019,8 +790,7 @@ pub fn group_with<'a>(
     let stacking_class = recipe.variant_class(AvatarGroupStacking::FirstOnTop);
     // 呼び出し側 `class`（レイアウト・装飾用、例: グリッド配置クラス）を
     // `group`/`group_with(LastOnTop)` と対称に保持する。`drop_class_attr` は
-    // 重複 `class` 属性を防ぐための除去のみを担い、値の破棄はしない
-    // （PR #3563 codex-review P1 指摘）。
+    // 重複 `class` 属性を防ぐための除去のみを担い、値の破棄はしない。
     let caller_class = attrs
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("class"))
@@ -1035,12 +805,11 @@ pub fn group_with<'a>(
     // 採番対象は重なり順クラスの CSS 規則（`[data-scope="avatar"][data-part="root"]`）
     // が実際に効く avatar root 要素だけに限る。`Node::Text` や通常の `div`
     // まで `n`/`i` に数えると、後続の root が採番を食われて同じ `pos1` へ
-    // 合流し「先頭ほど前面」が崩れる（PR #3563 codex-review P1/P2 指摘）。
+    // 合流し「先頭ほど前面」が崩れる。
     let n = children.iter().filter(|c| is_avatar_root(c)).count();
     // `n` が `MAX_STACK_ORDER` を超える構成では、単純な `n - i` だと先頭側
     // （`i` が小さい＝最前面であるべき複数の子）が揃って `pos{MAX_STACK_ORDER}`
-    // へクランプされ、先頭が最前面という契約が崩れる（PR #3563 codex-review
-    // P1 指摘）。先頭 `MAX_STACK_ORDER` 件（`i < effective_front`）には
+    // へクランプされ、先頭が最前面という契約が崩れる。先頭 `MAX_STACK_ORDER` 件（`i < effective_front`）には
     // `effective_front - i` で `MAX_STACK_ORDER..=1` の値を割り当てる。
     // `n <= MAX_STACK_ORDER` のときは `effective_front == n` となり、
     // 従来どおり `n - i` と同じ値になる（golden 出力・既存呼び出しは不変）。
@@ -1048,7 +817,7 @@ pub fn group_with<'a>(
     // の `MAX_STACK_ORDER` 通りしかないため、先頭側の最後の 1 件
     // （`i == effective_front - 1`、`position == 1`）は末尾側（`i >=
     // effective_front`、同じく `position == 1`）と同一値へ必然的に合流する
-    // （[`group_with`] rustdoc「既知の限界」節参照。一意な重なり順が
+    // （[`group_with`] rustdoc 参照。一意な重なり順が
     // 保証されるのは実質 `MAX_STACK_ORDER - 1` 件までであり、本処理系に
     // 「先頭 `MAX_STACK_ORDER` 件が一意」という誤った前提を持ち込まない）。
     let effective_front = n.min(MAX_STACK_ORDER as usize);
@@ -1073,8 +842,7 @@ pub fn group_with<'a>(
 
 /// `node` が [`root`] の出力（`data-scope="avatar"` かつ `data-part="root"`
 /// を持つ要素）かを判定する。[`group_with`] の重なり順クラスの CSS 規則は
-/// この組の属性セレクタにしか一致しないため、採番・付与の対象をこれに揃える
-/// （PR #3563 codex-review P1/P2 指摘）。
+/// この組の属性セレクタにしか一致しないため、採番・付与の対象をこれに揃える。
 fn is_avatar_root(node: &Node) -> bool {
     let Node::Element { attrs, .. } = node else {
         return false;
@@ -1090,18 +858,15 @@ fn is_avatar_root(node: &Node) -> bool {
 /// `node` が [`Node::Element`] の場合、`recipe` が持つ [`AvatarStackOrder`]
 /// 固定クラスを既存 `class` 属性へ追記する（`class` 属性がなければ新設）。
 /// CSP の `style-src-attr` 制限を受ける inline `style="z-index: ..."`
-/// （旧実装）ではなく、[`stylesheet`] が静的に持つクラスのみで重なり順を
-/// 表現する（イシュー #3130 フォローアップ、codex-review #3563 P1 指摘）。
+/// ではなく、[`stylesheet`] が静的に持つクラスのみで重なり順を表現する。
 /// [`Node::Element`] 以外（`Node::Text` 等）はそのまま返す。
 ///
 /// `position` は `usize` から [`AvatarStackOrder::clamped`] で決定的に
-/// 作った固定クラス名のみであり、呼び出し側からの任意文字列は混入しない
-/// （本モジュール冒頭 rustdoc「セキュリティ不変条件」節）。
+/// 作った固定クラス名のみであり、呼び出し側からの任意文字列は混入しない。
 ///
 /// 既存 `class` 属性の検出は（`crate::class_attr::drop_class_attr` と同様）
 /// 大文字小文字を無視する。`"Class"`/`"CLASS"` 等の呼び出し側属性を見落とすと
-/// 別の `class` 属性として二重挿入され、HTML として不正になる
-/// （codex-review #3563 P2 指摘）。
+/// 別の `class` 属性として二重挿入され、HTML として不正になる。
 fn with_stack_order_class(recipe: &SlotRecipe, node: Node, position: usize) -> Node {
     let Node::Element {
         tag,
@@ -1135,7 +900,7 @@ fn with_stack_order_class(recipe: &SlotRecipe, node: Node, position: usize) -> N
     }
 }
 
-/// pre-styled-only `badge` パート（`<span>`、イシュー #2044）を組み立てる。
+/// pre-styled-only `badge` パート（`<span>`）を組み立てる。
 /// [`root`]（`with_badge: true`）の右下に絶対配置される状態ドット
 /// （shadcn `AvatarBadge` 相当）で、headless-ui の anatomy には存在しない。
 /// `size`/`palette` に応じたクラスを付与する（`drop_class_attr` により
@@ -1146,10 +911,7 @@ fn with_stack_order_class(recipe: &SlotRecipe, node: Node, position: usize) -> N
 /// 補完されてしまい `fd-avatar--shape-circle`/`fd-avatar--variant-subtle`
 /// が誤って付与されるため）。[`SlotRecipe::variant_class`] を `size`/
 /// `palette` の 2 回だけ呼んで連結し、`class` をこの 2 クラスのみに限定
-/// する（本モジュール冒頭 rustdoc「イシュー #2044 の shadcn/ui 突合」節）。
-/// `placement`（イシュー #3130）が既定 `BottomEnd` でないときだけ 3 つ目の
-/// クラスを足す（既定呼び出しの `class` 出力は変更前と完全一致したまま
-/// 保たれる）。
+/// する。`placement` が既定 `BottomEnd` でないときだけ 3 つ目のクラスを足す。
 ///
 /// 子要素（アイコン等）は任意。badge 自体は装飾であるため、アクセシブル
 /// ネームが必要な場合は呼び出し側が [`root`] の `aria-label` 等で供給する
@@ -1545,8 +1307,7 @@ mod tests {
     #[test]
     fn badge_class_contains_only_size_and_palette_classes() {
         // `variant_classes` を経由しないため `fd-avatar--shape-`/
-        // `fd-avatar--variant-` の既定値補完が付与されないことを固定する
-        // （本モジュール冒頭 rustdoc「イシュー #2044 の shadcn/ui 突合」節）。
+        // `fd-avatar--variant-` の既定値補完が付与されないことを固定する。
         let html = render(&badge(&AvatarBadgeProps::default(), vec![], vec![]));
         let class_start = html.find("class=\"").expect("class attr must exist") + "class=\"".len();
         let class_end = html[class_start..]
@@ -1598,7 +1359,7 @@ mod tests {
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     }
 
-    // --- イシュー #3130: badge 配置 / group 重なり順 ---
+    // --- badge 配置 / group 重なり順 ---
 
     #[test]
     fn badge_default_placement_class_is_unchanged() {
@@ -1648,8 +1409,7 @@ mod tests {
         assert!(html.contains("fd-avatar--stack-order-pos2"));
         assert!(html.contains("fd-avatar--stack-order-pos1"));
         // 厳格 CSP（`style-src-attr` 非許可）環境でも無効化されないことの
-        // 回帰保証（codex-review #3563 P1 指摘）: 重なり順は inline
-        // `style="z-index: ..."` を経由しない。
+        // 回帰保証: 重なり順は inline `style="z-index: ..."` を経由しない。
         assert!(!html.contains("style=\"z-index"));
     }
 
@@ -1680,7 +1440,7 @@ mod tests {
         // 子要素の `class` 属性名が `"Class"` 等の大文字始まりでも、
         // `drop_class_attr` と同様に大文字小文字を無視して既存属性へ合流
         // させる。見落とすと別の `class` 属性が二重挿入され不正な HTML に
-        // なる（codex-review #3563 P2 指摘）。
+        // なる。
         let props = AvatarGroupProps {
             stacking: AvatarGroupStacking::FirstOnTop,
         };
@@ -1723,7 +1483,7 @@ mod tests {
 
     #[test]
     fn group_with_first_on_top_numbers_only_avatar_root_children() {
-        // PR #3563 codex-review P1 指摘の回帰テスト: テキスト 12 個の後に
+        // テキスト 12 個の後に
         // Avatar 2 個を置いても、採番は root だけを数えるため先頭の Avatar が
         // pos2、後ろが pos1 になる（両者が pos1 へ合流しない）。
         let props = AvatarGroupProps {
@@ -1741,7 +1501,7 @@ mod tests {
 
     #[test]
     fn group_with_first_on_top_skips_non_root_elements() {
-        // PR #3563 codex-review P2 指摘の回帰テスト: CSS 規則が効かない
+        // CSS 規則が効かない
         // 通常の `div` には重なり順クラスを付けず、採番にも数えない。
         let props = AvatarGroupProps {
             stacking: AvatarGroupStacking::FirstOnTop,
@@ -1779,14 +1539,14 @@ mod tests {
 
     #[test]
     fn stack_order_keeps_front_elements_distinct_when_exceeding_max() {
-        // PR #3563 codex-review P1 指摘の回帰テスト: `n - i` を無条件クランプ
+        // `n - i` を無条件クランプ
         // すると先頭側（最前面であるべき複数の子）が揃って `pos{MAX_STACK_ORDER}`
         // に丸められ「先頭が最前面」契約が崩れる。本テストは
         // `MAX_STACK_ORDER + 3` 件の構成で、先頭 `MAX_STACK_ORDER - 1` 件
         // （`pos2`..`pos{MAX_STACK_ORDER}` の 11 種）がそれぞれ厳密に 1 回だけ
         // 出現し（同一 z-index への衝突なし）、残り（先頭側の最後の 1 件 +
-        // 超過分、codex-review #3563 P2 指摘の既知の限界）は末尾側 `pos1` へ
-        // 合流することを固定する（[`group_with`] rustdoc「既知の限界」節参照。
+        // 超過分、既知の限界 #3563）は末尾側 `pos1` へ
+        // 合流することを固定する（[`group_with`] rustdoc 参照。
         // 一意な重なり順の保証は実質 `MAX_STACK_ORDER - 1` 件までである）。
         let n = MAX_STACK_ORDER as usize + 3;
         let many: Vec<Node> = (0..n)
@@ -1811,7 +1571,7 @@ mod tests {
 
     #[test]
     fn first_on_top_order_is_fully_unique_up_to_public_limit() {
-        // PR #3563 codex-review P2 指摘の回帰テスト: 公開上限
+        // 公開上限
         // `GROUP_FIRST_ON_TOP_MAX_CHILDREN` 件ちょうどでは全子が一意な降順値
         // （先頭 pos12 … 末尾 pos1）を得て「先頭ほど前面」が全件で成立し、
         // 上限 +1 件では 12 件目以降の 2 件が pos1 へ合流する（文書化した
@@ -1854,7 +1614,7 @@ mod tests {
             vec![],
         ));
         // `class` は 1 属性へ合成されるが値は破棄されない（group/
-        // group_with(LastOnTop) との対称性、PR #3563 codex-review P1 指摘）。
+        // group_with(LastOnTop) との対称性）。
         assert_eq!(html.matches("class=\"").count(), 1);
         assert!(html.contains("caller-layout fd-avatar--stacking-first-on-top"));
         // `data-scope`/`data-part` の偽装は引き続き headless 層が除去する。

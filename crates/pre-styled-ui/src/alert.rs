@@ -1,94 +1,19 @@
-//! Alert（イシュー #550）: slot recipe styled 部品。root/indicator/content/
-//! title/description/action の 6 パーツで構成する通知バナー。
-//!
-//! `root` に `role="alert"`（WAI-ARIA live region、ステータスに関わらず固定）
-//! を付与する。chakra-ui v3 準拠でステータスごとに `role` を切り替える設計も
-//! あり得るが、本イシューでは「注意を要する通知」という `alert` ロールの
-//! 意味を全ステータス共通で固定する（`status`（緊急度の低い更新通知）との
-//! 使い分けは呼び出し側が [`AlertStatus`] を見て判断する設計としない）。
+//! Alert: root/indicator/content/title/description/action の 6 パーツの通知バナー。`root` は全ステータス共通で
+//! `role="alert"` に固定する（ステータスごとの切り替えはしない）。
 //!
 //! # 参考サイト基準への調整（イシュー #1553）
 //!
-//! chakra-ui `Alert` / Radix Themes `Callout` の視覚基準に照らし、以下を
-//! 是正・追加した（詳細な対比は Issue #1553 参照）。
-//!
-//! - **色**: 生の中立色（`--fandhe-color-bg-subtle`）1 色だった背景を、
-//!   [`crate::recipe::palette_scale_declarations`] 経由の 6 役割トークン
-//!   （`--fandhe-palette-subtle`/`-fg-subtle`/`-muted` 等）へ移行した。
-//!   [`AlertStatus`] → [`ColorPalette`] の対応は `status_palette` に固定する
-//!   （公開 API は `ColorPalette` を露出しない、イシュー #606 の境界を維持）。
-//! - **バリアント**: `variant` 軸（[`AlertVariant`]、既定 `Subtle`）を新設した。
-//!   badge の `Solid`/`Subtle`/`Outline` + callout の `Surface` を踏襲する。
-//!   イシュー #3131 で `AccentBorder`（淡色背景 + inline-start 側の太い
-//!   アクセント罫線・角丸なし）を追加した。
-//! - **サイズ**: `size` 軸（[`crate::recipe::Size`]、既定 `Md`）を新設した。
-//!   root の size variant が `--fandhe-alert-*` custom property を切り替え、
-//!   各パーツはそれを `var(--fandhe-alert-*, <Md 相当>)` で参照する
-//!   （[`crate::tab_nav`] と同型のスコープ接頭辞規約）。
-//! - **余白・角丸**: `gap`/`padding` の生値をトークン（`--fandhe-space-*`）化。
-//!   角丸は既存どおり `--fandhe-radius-md` を維持する。
-//! - **意図的に追随しない点**:
-//!   - hover / disabled / transition: 表示専用部品であり、参照サイトにも
-//!     状態遷移がないため付けない
-//!     （`docs/design/pre-styled-ui-interaction-visual-language.md` §hover）。
-//!   - フォーカスリング: root は非フォーカス要素であり、参照サイトの
-//!     `Alert`/`Callout` も自身にフォーカスリングを持たない。
-//!   - chakra `inline` prop（title/description の横並び）: 既存 slot 構成
-//!     （`content` が column flex 固定）を超える追加軸のため見送り。
-//!   - Radix `highContrast`: トークン体系にない軸のため見送り。
+//! 色は [`crate::recipe::palette_scale_declarations`]（[`AlertStatus`] → [`ColorPalette`] は `status_palette` に固定し、
+//! 公開 API に `ColorPalette` は出さない）。`variant`（[`AlertVariant`]、既定 `Subtle`）・`size`（既定 `Md`、root の
+//! `--fandhe-alert-*` 経由）を持つ。表示専用のため hover/disabled/transition/フォーカスリング、chakra `inline`、Radix `highContrast` は見送り。
 //!
 //! # イシュー #2043（shadcn/ui 突合、`docs/design/shadcn-reference-adoption-policy.md` §8）
 //!
-//! shadcn/ui Alert（Base UI 版 docs ページ。`new-york-v4` レジストリの
-//! `alert.tsx` ソースには存在しない `AlertAction` を Base 版 docs ページのみが
-//! 持つ。本節は Base 版 docs ページを突合対象とする）と突合した結果を記す。
-//!
-//! | 観点 | shadcn/ui | 当部品の現状 | 判定 |
-//! |---|---|---|---|
-//! | variant `default`（白背景+枠線） | あり | `AlertStatus::Neutral` + `AlertVariant::Surface`/`Outline` で再現可 | 既存軸で再現。`default` の名称は持ち込まない |
-//! | variant `destructive` | あり | `AlertStatus::Error` + `AlertVariant::Outline` で再現可 | 既存軸で再現 |
-//! | アイコン付き | `svg` を `has-[>svg]` で列化 | [`indicator`] slot | 既存 slot で再現 |
-//! | title のみ / description のみ | 可 | [`content`] は column flex、title/description は任意 | 既存 anatomy で再現 |
-//! | `AlertAction`（右上のアクション併記） | root 右上に absolute 配置 | 該当パートなし | **純追加**: [`action`] パートを新設（下記） |
-//! | description の弱め文字色 | `text-muted-foreground` | title と同じ `--fandhe-palette-fg-subtle` | **非追随**（既存 golden の視覚変更になるため。§8 規則 3） |
-//! | title `line-clamp-1` | 1 行に切り詰め | なし | **非追随**（`role="alert"` live region の本文欠落を避けるため） |
-//!
-//! ## 参照競合の判定
-//!
-//! - action の配置は shadcn-ui の値（右上配置）を採る。理由: chakra-ui /
-//!   Radix Themes の Alert / Callout にはアクション slot 自体がなく競合相手が
-//!   存在しないため。ただし実現手段は `position: absolute` ではなく root
-//!   （`display: flex`）の末尾 flex 兄弟（`margin-inline-start: auto`）と
-//!   する。理由: [`content`] と重ならず、[`crate::recipe::SlotRecipe`] が
-//!   持たない `:has()` / 子孫セレクタに依存せず、既存 base/variant 出力を
-//!   バイト同一に保てるため。
-//! - description の文字色は chakra-ui / Radix Themes の値（title と同じ
-//!   `fg-subtle`）を採る。理由: shadcn の `muted-foreground` へ変えると
-//!   既存 golden の視覚変更（§8 規則 3 違反）になるため。
-//! - title の行数は chakra-ui / Radix Themes の値（切り詰めなし）を採る。
-//!   理由: `role="alert"` の live region 本文を `line-clamp` で隠すと通知
-//!   内容が欠落するため。
-//!
-//! ## pre-styled-only `action` パート
-//!
-//! [`action`] は本モジュールが独自に追加する**レイアウト専用**パートで、
-//! headless-ui には対応する anatomy を持たない（headless-ui に alert 自体が
-//! 存在しない。`crates/docs-site/tests/wrap_state.rs` のバケット D
-//! `PRE_STYLED_ONLY` に登録済み）。[`crate::dialog::footer`]（イシュー
-//! #1690）・[`crate::dialog::body`]（イシュー #2030）と同型の「アプリケー
-//! ションロジックを内包しない、レイアウト専用パート」として設計する
-//! （`docs/policy/intentional-non-adoption.md` §3.25 規則 1・規則 2 に適合。
-//! クリック配線・送信処理は持たず、内包する `button` 等の操作は呼び出し側が
-//! 配線する）。
-//!
-//! [`action`] の CSS は `display: inline-flex` / `align-items: center` /
-//! `flex-shrink: 0` / `margin-inline-start: auto`（論理プロパティ、RTL
-//! 対応）/ `gap` の 5 宣言のみを持ち、[`content`] が既に `flex: 1;
-//! min-width: 0` を持つため [`action`] を root の最後の子として置くだけで
-//! 右上（RTL では左上）に収まり [`content`] と重ならない。素の `button` を
-//! root の第 3 子に直接置いても位置は同じになるが、[`action`] が提供する
-//! `flex-shrink: 0` と `data-part="action"`（利用者 CSS・テストの捕捉点）が
-//! 本パートの存在理由である。既存の `root` `position: relative` は変更しない。
+//! - `default` は `Neutral` + `Surface`/`Outline`、`destructive` は `Error` + `Outline` で再現する。description の文字色
+//!   （muted-foreground）と title の `line-clamp-1` には追随しない（既存 golden の変更と `role="alert"` の本文欠落を避ける）。
+//! - [`action`] は pre-styled-only のレイアウト専用パート（headless に対応 anatomy なし、`wrap_state.rs` の `PRE_STYLED_ONLY`
+//!   登録、`docs/policy/intentional-non-adoption.md` §3.25）。`position: absolute` ではなく root 末尾の flex 兄弟
+//!   （`margin-inline-start: auto`）にし、[`content`] と重ならず `:has()` にも依存しない。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -158,10 +83,10 @@ fn status_palette(status: AlertStatus) -> ColorPalette {
     }
 }
 
-/// Alert の見た目 variant（イシュー #1553 で新設、既定 `Subtle`）。
+/// Alert の見た目 variant（既定 `Subtle`）。
 ///
 /// chakra-ui `Alert` の `subtle`/`surface`/`solid`/`outline` に対応する
-/// （`inline` は不採用、モジュール doc 参照）。
+/// （`inline` は既存 slot 構成を超える追加軸のため不採用）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AlertVariant {
     /// 淡色背景（既定）。
@@ -258,11 +183,10 @@ fn recipe() -> SlotRecipe {
                 decl("display", "flex"),
                 decl("align-items", "flex-start"),
                 decl("width", "100%"),
-                // codex-review P1 指摘（PR #1825）: `width: 100%` を
-                // `box-sizing: border-box` なしで指定すると content-box の
-                // ため padding/border 分が親幅に加算され、狭いコンテナで
-                // 横スクロール・はみ出しが発生する（`crate::button`/
-                // `crate::dialog` 等と同型の是正、イシュー #1787 系統）。
+                // `width: 100%` を `box-sizing: border-box` なしで指定すると
+                // content-box のため padding/border 分が親幅に加算され、
+                // 狭いコンテナで横スクロール・はみ出しが発生する
+                // （`crate::button`/`crate::dialog` 等と同型）。
                 decl("box-sizing", "border-box"),
                 decl("position", "relative"),
                 decl("gap", "var(--fandhe-alert-gap, var(--fandhe-space-3))"),
@@ -310,11 +234,10 @@ fn recipe() -> SlotRecipe {
             "title",
             vec![decl("font-weight", "var(--fandhe-font-font-weight-medium)")],
         )
-        // イシュー #2043: pre-styled-only `action` パート（モジュール doc
-        // 「pre-styled-only `action` パート」節参照）。root は既に
+        // pre-styled-only `action` パート。root は既に
         // `display: flex` なので、`margin-inline-start: auto` のみで右側
         // （RTL では左側）へ押し出せる。`position: absolute` は採らない
-        // （参照競合の判定、モジュール doc 参照）。
+        // （`content` と重ならず `:has()` にも依存しないため）。
         .base(
             "action",
             vec![
@@ -349,8 +272,7 @@ fn recipe() -> SlotRecipe {
             AlertVariant::Solid,
             "root",
             vec![
-                // codex-review P1 指摘（PR #1825）: `--fandhe-palette`
-                // （素の status 色）+ `--fandhe-palette-fg` は
+                // `--fandhe-palette`（素の status 色）+ `--fandhe-palette-fg` は
                 // `LARGE_TEXT_UI_PAIRS`（3:1 保証、`crate::theme` 参照）
                 // でのみ検証済みで、Alert 本文の既定サイズ（Md =
                 // font-size-sm）には 4.5:1 の本文コントラスト契約が必要
@@ -537,8 +459,7 @@ pub fn description<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> N
 ///
 /// root の最後の子として置くとアクション（`button` 等）が右側（RTL では
 /// 左側）へ押し出される。headless-ui に対応する anatomy を持たない
-/// pre-styled 独自パート（モジュール doc「pre-styled-only `action` パート」
-/// 節参照）。クリック配線・送信処理は内包せず、呼び出し側が children に
+/// pre-styled 独自パート。クリック配線・送信処理は内包せず、呼び出し側が children に
 /// 渡すノードへ配線する。
 #[must_use]
 pub fn action<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
@@ -769,7 +690,7 @@ mod tests {
 
     /// イシュー #3131: `AccentBorder` variant の inline-start 罫線・角丸解除
     /// 宣言が CSS 出力に含まれることを固定する（RTL では右側になる論理
-    /// プロパティ契約、モジュール doc 参照）。
+    /// プロパティ契約）。
     #[test]
     fn css_output_declares_accent_border_variant_declarations() {
         let out = css();
