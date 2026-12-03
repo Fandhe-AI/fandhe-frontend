@@ -1,81 +1,21 @@
-//! `ai-chat-prompt-start` block（イシュー #2961。親トラッキング #2951
-//! 「Blocks アプリケーション B」配下、phase:4）。AI チャットの開始画面。
-//! 対応表の主参照
-//! R0002（代表構成）を軸に、集約元 R0003（挨拶見出し + 控えめな候補
-//! ボタン意匠）・R0004（見出しと入力欄を画面中央へ寄せる構成）を
-//! `default`/`centered` の 2 インスタンスとして併記する。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 対応表 ID のみを記す（`page_heading_avatar.rs` と同じ扱い）。
+//! `ai-chat-prompt-start` block。AI チャットの開始画面。主参照 R0002 を軸に、R0003（挨拶見出し +
+//! 控えめな候補ボタン）・R0004（見出しと入力欄を中央へ寄せる）を `default`/`centered` の 2
+//! インスタンスとして静的に併記する。部品は `textarea` / `button` / `empty-state` / `menu` / `icon` /
+//! `heading` の 6 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
+//! - **default**（R0002 + R0003）: [`empty_state`] の挨拶見出し → 候補ボタン 2×2（`Outline`）→ composer。
+//!   composer は `margin-top: auto` でパネル下端へ寄せる。
+//! - **centered**（R0004）: パネルを縦中央へ寄せ、見出し → composer → 控えめな候補ボタン（`Ghost`）。
 //!
-//! # 使用部品
-//!
-//! `textarea` / `button` / `empty-state` / `menu` / `icon` / `heading` の
-//! 6 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい
-//! UI 部品は追加しない。
-//!
-//! # 2 インスタンスで派生形を表現する（無 JS のため静的併記）
-//!
-//! - **default**（R0002 主参照 + R0003 の候補ボタン意匠）: [`empty_state`]
-//!   の挨拶見出し（アイコン + 見出し + 説明文） → 候補ボタン 2×2
-//!   （`ButtonVariant::Outline`） → composer（下記）の順に縦積みする。
-//!   composer はパネル下端へ寄せる（`margin-top: auto`、`default` 変種限定。
-//!   `centered` は `justify-content: center` でパネル自体を中央寄せするため
-//!   composer への下端固定は適用しない）。
-//! - **centered**（R0004）: パネルを縦方向中央へ寄せ、見出し → composer →
-//!   控えめな候補ボタン（`ButtonVariant::Ghost`、R0003 の「控えめ」）の順に
-//!   置く。
-//!
-//! # composer に `field`/`input-group` を使わない理由
-//!
-//! `hero_prompt_input.rs` は `field::root` + `input_group::root` で
-//! textarea を包むが、本 block の使用部品一覧（Issue 本文由来）に
-//! `field`/`input-group` は含まれない。`textarea::textarea` は
-//! `fandhe_frontend_headless_ui::field::textarea` を直接呼び出すため、
-//! `field::root`/`input_group::root` を経由せず `div` で直接包んでも
-//! `data-scope="field"` の `<textarea>` 自体は出力される（headless
-//! `field` パーツの契約は `field::root` を要求しない）。
-//!
-//! # 下端固定を `margin-top: auto` で表現する理由
-//!
-//! `.blocks-demo` 枠は `overflow-x: auto`（横スクロールコンテナ）のため
-//! `position: sticky` は Demo 内で機能保証がなく（`content_article_toc.rs`
-//! の判断と同型）、`position: fixed` も使わない（`content_article.rs` に
-//! 前例なし）。本 block では composer をパネル内の flex 末尾（`margin-top:
-//! auto`）へ寄せることで「下端に固定された入力欄」を表現する。この下端
-//! 寄せは `default` 変種限定（`[data-blocks-ai-chat-prompt-start-variant=
-//! "default"] .blocks-ai-chat-prompt-start-composer` セレクタで限定）で
-//! ある。`centered` 変種はパネル自体を `justify-content: center` で中央へ
-//! 寄せる構成のため、composer にも `margin-top: auto` を適用すると flex
-//! auto-margin が中央寄せより優先され、見出しと入力欄が下端へ押し下げら
-//! れてしまう（R0004 の表示契約に反する）。実アプリでは `position: sticky;
-//! bottom: 0` を使える旨を `site/blocks/ai-chat-prompt-start.md` の差分
-//! メモに明記する。
+//! 下端寄せは `[data-blocks-ai-chat-prompt-start-variant="default"]` 配下に限る。`centered` に足すと
+//! auto-margin が中央寄せに優先し、見出しと入力欄が下端へ落ちる。`.blocks-demo` は `overflow-x: auto`
+//! で `position: sticky` を保証できないため使わない。composer は `field`/`input-group` を経由せず
+//! `div` で包む（`textarea::textarea` が headless `field::textarea` を直接呼ぶ）。
 //!
 //! # 三点メニューは無 JS のため閉じた状態で固定する
 //!
-//! ツール選択メニューは開閉状態機械・実際のポップアップ表示を持たず、
-//! `OpenState::Closed` の静的表示のみを描画する
-//! （`page_heading_avatar.rs::overflow_menu` と同型）。2 インスタンスの
-//! `content`/`trigger` id はインスタンスごとに一意にする（id 重複・宙ぶらり
-//! `aria-controls`/`aria-labelledby` 参照の回避、`blocks_contract.rs`
-//! 参照）。
-//!
-//! # `drop_class_attr` のための CSS フック方針
-//!
-//! `textarea::textarea` / `button::*` / `icon::icon` / `empty_state::*` /
-//! `heading::heading` / `menu::*` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-ai-chat-prompt-start-*` 属性で渡す。素の
-//! `div` にのみ `class` を使う（`hero_prompt_input.rs` と同型の判断）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは既定 `type="button"` のまま用い、送信・添付・
-//! ツール選択の処理は一切実装しない静的表示のみである。
-//!
-//! アイコンはすべて抽象的な線画（実在ブランドのロゴ・商標を模さない）。
-//! 文言はすべて架空のもの（実在の人物・企業・PII を含まない）。
+//! `OpenState::Closed` の静的表示で、`content`/`trigger` id はインスタンスごとに一意にする。
+//! `drop_class_attr` の部品は `data-blocks-ai-chat-prompt-start-*` 属性で CSS フックを渡す。
+//! `<form>` を出力せず送信・添付・ツール選択は実装しない。アイコンは抽象的な線画、文言は架空。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -406,8 +346,7 @@ pub const BLOCK: Block = Block {
 /// ビューポート幅ベースの `@media` ではなくパネル自身を名前付き
 /// コンテナ（`container-type: inline-size`）とした `@container` クエリで
 /// 判定し、狭い場合は 1 列に積む（`list_title_meta.rs` と同型のパターン）。
-/// composer をパネル下端へ寄せる（モジュール doc「下端固定を
-/// `margin-top: auto` で表現する理由」節参照）のは `default` 変種限定。
+/// composer をパネル下端へ寄せる（モジュール doc 参照）のは `default` 変種限定。
 const LAYOUT_CSS: &str = "\
 .blocks-ai-chat-prompt-start-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 .blocks-ai-chat-prompt-start-panel {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  min-height: 28rem;\n  max-width: 48rem;\n  margin-inline: auto;\n  width: 100%;\n  container-type: inline-size;\n  container-name: blocks-ai-chat-prompt-start;\n}\n\

@@ -1,65 +1,23 @@
-//! `app-shell-stacked` block（イシュー #2896。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下）。対応表 ID R1274（主参照）
-//! を軸に、配色・余白違いのみの集約元 5 件（R1275/R1276/R1277/R1280/
-//! R1281）と骨格違いの集約元 4 件（R0138/R0389/R0390/R0391）の差分を、
-//! 本 Demo の 4 variant 並記と原稿の「集約元との差分メモ」節（取得手段・
-//! ファイル名は記載しない、`motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）で読み取れるようにする。
+//! `app-shell-stacked` block。対応表 ID R1274（主参照）を軸に、集約元 9 件（R1275/R1276/R1277/
+//! R1280/R1281 は配色・余白違い、R0138/R0389/R0390/R0391 は骨格違い）の差分を 4 variant の
+//! 並記と原稿の「集約元との差分メモ」節で読み取れるようにする（取得手段・ファイル名は
+//! `motion-reference-adoption-policy.md` §9 のライセンス上の制限で記載しない）。上から水平ナビバー、
+//! 見出し帯（variant により省略）、メイン領域。部品は `navigation-menu` / `breadcrumb` / `avatar` /
+//! `menu` / `button` / `heading` / `separator` / `card` / `icon` / `collapsible` の 10 部品（[`BLOCK`]
+//! の `parts` に一致させる契約）。
+//! - `unified`（R1274 + R1275/1276/1277/1280/1281）: ナビバーと同面色の見出し + アクション 1 個
+//! - `separate-breadcrumb`（R0389）: 独立した白帯に breadcrumb + 見出し + アクション
+//! - `separate-tabs`（R0390）: 白帯に見出し + タブ風ナビ（先頭を `aria-current="page"`）
+//! - `no-heading-footer`（R0138）: 見出し帯なし。メイン下に区切り線 + フッター文言
 //!
-//! # 構成（縦 3 段）
-//!
-//! 上から (1) 水平ナビバー（ロゴ・メインナビ・通知・プロフィールメニュー）
-//! (2) 見出し帯（variant により省略） (3) メイン領域、の順に積む。
-//!
-//! # 使用部品
-//!
-//! `navigation-menu` / `breadcrumb` / `avatar` / `menu` / `button` /
-//! `heading` / `separator` / `card` / `icon` / `collapsible` の 10 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。狭幅でのナビ到達性は
-//! [`super::super::super::marketing::header::header_simple_bar`]
-//! （`collapsible` の常時展開パネル）と同じ確定パターンで担保する。
-//!
-//! # variant の並記
-//!
-//! | variant | 見出し帯 | 対応 ID |
-//! |---|---|---|
-//! | `unified` | ナビバーと同面色で一体化。見出し + アクションボタン 1 個 | R1274（代表）+ R1275/1276/1277/1280/1281 |
-//! | `separate-breadcrumb` | 独立した白帯。breadcrumb + 見出し + アクション | R0389 |
-//! | `separate-tabs` | 独立した白帯。見出し + タブ風ナビ（先頭を `aria-current="page"`） | R0390 |
-//! | `no-heading-footer` | 見出し帯なし。メイン下に区切り線 + フッター文言 | R0138 |
-//!
-//! R0391（パンくず + 検索欄）は独立の variant にせず原稿の差分メモで扱う
-//! （`input` はイシュー指定部品に含まれず、無 JS デモに送信先のない検索欄を
-//! 置かないため）。
+//! R0391（パンくず + 検索欄）は送信先のない検索欄を置かないため差分メモで扱う。
 //!
 //! # パネルへ clone するのはナビだけ
-//!
-//! プロフィールメニュー（[`user_menu`]）は `id` を持つため、
-//! `collapsible` の常時展開パネルへ `Node::clone()` すると
-//! `blocks_contract.rs` の重複 id 検知に抵触する。パネルにはナビのみを
-//! clone し、通知ボタン・プロフィールメニューはバー内へ全幅で常時表示する
-//! （`header_simple_bar` はナビ・アクション両方を clone するが、本 block の
-//! アクション行は id を持つ trigger を含むため差分がある）。
-//!
-//! # 無 JS のため全アクションを disabled 固定
-//!
-//! ハンバーガー・通知・プロフィール・見出しのアクションボタンはいずれも
-//! `disabled: true` で押しても何も起きないことを明示し、[`LAYOUT_CSS`] の
-//! `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に
-//! 中和して通常状態と同じ見た目に保つ（`header_simple_bar` と同じ判断）。
-//!
-//! # 幅の切り替えは container query
-//!
-//! ラッパーに `container-type: inline-size` を指定し、ビューポート幅では
-//! なく Demo 枠自体の幅を基準に `@container (min-width: 48rem)` で
-//! デスクトップ用ナビ⇄ハンバーガーパネルを切り替える。
-//!
-//! # `<form>`/`href="#"`/`data:` を持たない
-//!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な
-//! 合成例。`href` は自リポジトリ・自組織の実在 URL とサイト内相対パスに
-//! 限る。文言はすべて架空の日本語。
+//! 狭幅のナビ到達性は [`super::super::super::marketing::header::header_simple_bar`] と同じ常時展開
+//! パネルで担保する。`id` を持つ [`user_menu`] は重複 id 検知に抵触するためバー内に常時表示する。
+//! 全アクションは `disabled: true` で、[`LAYOUT_CSS`] が `opacity: 1; cursor: default;` に中和する。
+//! 幅の切替は `@container (min-width: 48rem)`。`<form>`/`data:` を持たず、`href` は実在 URL と
+//! サイト内相対パスに限り、`href="#"` は `linkcheck` が拒否するため使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -772,7 +730,7 @@ mod tests {
 
     /// メイン領域の `aria-label` が variant ごとに一意であること（4
     /// variant が同一の「メインコンテンツ」のままだとランドマークが
-    /// 区別できない、Cursor Bugbot 指摘の回帰防止）。
+    /// 区別できない）。
     #[test]
     fn main_section_aria_label_is_unique_per_variant() {
         let html = render(&demo());
@@ -793,9 +751,8 @@ mod tests {
     }
 
     /// `separate-tabs` のタブリンクが現在ページタブ（概要）を `./` へ、
-    /// 他タブを表示内容対応の実在 URL へ振り分けること（codex レビュー
-    /// 指摘の回帰防止。全タブが同一 REPO を指し現在ページタブが別ページへ
-    /// 遷移してしまう問題の修正）。
+    /// 他タブを表示内容対応の実在 URL へ振り分けること（全タブが同一 REPO を
+    /// 指すと現在ページタブが別ページへ遷移してしまう）。
     #[test]
     fn tabs_nav_current_tab_links_to_self() {
         let html = render(&demo());

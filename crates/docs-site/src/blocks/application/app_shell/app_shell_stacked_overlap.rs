@@ -1,82 +1,23 @@
-//! `app-shell-stacked-overlap` block（イシュー #2897。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下、対応表 ID R1278（代表
-//! 構成）を主参照とする合成例。集約元 R1279（帯の配色だけがブランド色に
-//! なる版）・R1282（ナビが 2 段になり 2 行目に検索欄と主要リンクが入る版）
-//! の差分は `site/blocks/app-shell-stacked-overlap.md` の「集約元との差分
-//! メモ」節に記す）。
-//!
-//! # 使用部品
-//!
-//! `navigation-menu`（主要リンク）/ `input-group`・`input`（2 段版の検索
-//! 欄）/ `avatar`（プロフィールボタン内のフォールバック）/
-//! `menu`（プロフィールの閉じたドロップダウン）/ `button`（通知アイコン
-//! ボタン、無 JS のため `disabled: true` 固定）/ `card`（重なる本文カード）/
-//! `heading`（帯内のページ見出し）/ `collapsible`（狭幅の常時展開メニュー
-//! パネル）/ `icon`（自作の幾何図形のみ、装飾用途）の 9 部品を合成する
+//! `app-shell-stacked-overlap` block。対応表 ID R1278 を主参照とする合成例（集約元 R1279・
+//! R1282 の差分は `site/blocks/app-shell-stacked-overlap.md` の「集約元との差分メモ」節）。部品は
+//! `navigation-menu` / `input-group`・`input`（2 段版の検索欄）/ `avatar` / `menu`（閉じた
+//! ドロップダウン）/ `button`（通知。無 JS のため `disabled: true`）/ `card`（重なる本文）/
+//! `heading` / `collapsible`（狭幅の常時展開パネル）/ `icon`（自作の幾何図形）の 9 部品
 //! （[`BLOCK`] の `parts` に一致させる契約）。
 //!
-//! # 2 variant の並記（配色・ナビ段数の差分を読み取れるようにする）
+//! # 2 variant の並記
+//! 同じ骨格（[`shell`]）で `single-row`（R1278。中立の濃色反転の帯、ナビ 1 段）と `two-row-search`
+//! （R1279 + R1282。ブランド色の帯、2 行目に検索欄 + クイックリンク）を縦に並べる。
 //!
-//! 無 JS のため実際の開閉・レスポンシブ切り替えは示せない
-//! （`crate::blocks` モジュール doc の一般方針）。同じ骨格（[`shell`]）を
-//! 使う 2 variant を縦に並記する（`header_simple_bar`/`app_shell_navbar_columns`
-//! と同型の判断）。
-//!
-//! | variant | 帯の配色 | ナビ | 対応 ID |
-//! |---|---|---|---|
-//! | `single-row` | 中立の濃色反転 | 1 段（ロゴ・メインナビ・通知・プロフィール） | R1278（代表） |
-//! | `two-row-search` | ブランド色 | 2 段。2 行目に検索欄 + クイックリンク | R1279（配色）+ R1282（2 段+検索） |
-//!
-//! # 帯へ本文カードを重ねる仕組み
-//!
-//! 帯（[`band`]）は `padding-block-end` へ CSS 変数
-//! `--blocks-app-shell-stacked-overlap-overlap` 分を上乗せし、本文
-//! （`-body`）は `margin-block-start: calc(-1 * var(overlap))` で帯へ
-//! 食い込む。重なり量は狭い幅で小さく、`@container
-//! blocks-app-shell-stacked-overlap (min-width: 48rem)` で広げる（Demo 枠の
-//! 幅基準、`header_simple_bar` 以降の block と同じコンテナクエリ方針）。
-//!
-//! # 狭幅ではナビをメニューボタンで畳む（`order` を使わない）
-//!
-//! `header_simple_bar` と同じ判断で、デスクトップ用ナビ（と 2 段版の
-//! 2 行目）は専用ラッパー div で包み、狭い幅では隠す。代わりに
-//! `collapsible::trigger`（`OpenState::Open` + `disabled: true` 固定 =
-//! 常時展開でクリックしても何も起きない）と、常時展開パネル
-//! （[`mobile_panel`]）を `aria-controls` で関連付ける。パネルの中身は
-//! ナビ（`id` を持たないため `Node::clone()` で共有）と、アクション・
-//! 検索欄（`menu::content`/`field` が固有 `id` を出力するため、別 suffix
-//! で組み直した別インスタンス。同一 `id` の重複出力を禁じる契約テスト
-//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! に従う）。表示切り替えはラッパー自身の `data-*` 属性のみに CSS を
-//! 効かせ、パネル内側の同一属性へは到達させない（`header_simple_bar` の
-//! モジュール doc「CSS フックに data 属性を使う理由」節と同じ構造）。
-//! `order` は使わない（DOM 順とキーボード操作順・
-//! 視覚順を一致させる）。
-//!
-//! # 帯の中の部品の文字色・disabled の中和
-//!
-//! `navigation-menu`/`menu` の trigger/link・通知ボタンは styled recipe の
-//! 既定色のままだと濃色・ブランド色の帯の上で読めなくなる。[`LAYOUT_CSS`]
-//! は `[data-scope="…"][data-part="…"][data-blocks-app-shell-stacked-overlap-*]`
-//! の複合セレクタで `color: inherit` を上書きし、通知ボタン・プロフィール
-//! トリガー・[`mobile_panel`] は disabled 固定のため `opacity: 1; cursor:
-//! default;` も添える（狭幅（48rem 未満）でナビ・アクション・検索欄を
-//! 束ねるパネル自体も `collapsible::content(.., true, ..)` で
-//! `data-disabled` を持つため、この中和がないとパネル全体が半透明化する。
-//! `app_shell_navbar_columns`/`header_simple_bar` と同じ詳細度対策）。
-//! パネルの `[data-disabled]` セレクタは pre-styled-ui の collapsible
-//! レシピが同条件で設定する `color: var(--fandhe-color-fg-muted)` も
-//! 上書きする必要があるため、`opacity`/`cursor` に加え `color: inherit`
-//! を明示的に添える（添えないと帯の配色上でナビ・アクション・検索欄の
-//! 文字が muted 色のまま読みにくくなる）。
-//!
-//! # `href` の方針・`<form>` を持たない・全データが架空
-//!
-//! `href` は実在する自リポジトリ・組織の URL に限る（`href="#"` は
-//! `linkcheck` が拒否する死リンクのため使わない）。検索欄は送信先を
-//! 持たない静的な入力（送信ボタンを置かない）。ブランド名・ユーザー名・
-//! 本文はすべて架空のもの。`crate::blocks` モジュール doc の不変条件
-//! どおり `<form>` は出力しない。
+//! 帯（[`band`]）は `padding-block-end` に CSS 変数 `--blocks-app-shell-stacked-overlap-overlap`
+//! 分を上乗せし、本文（`-body`）は `margin-block-start: calc(-1 * var(overlap))` で食い込む。
+//! 重なり量は `@container blocks-app-shell-stacked-overlap (min-width: 48rem)` で広げる。
+//! 狭い幅ではデスクトップ用ナビを専用ラッパーで隠し、`collapsible::trigger`（`OpenState::Open`
+//! と `disabled: true`）と常時展開パネル（[`mobile_panel`]）を `aria-controls` で関連付ける。
+//! パネルのナビは `Node::clone()` で共有し、`id` を出す `menu::content`/`field` は別 suffix で
+//! 組み直す。`order` は使わない。帯上の部品は複合セレクタで `color: inherit` にし、disabled 固定の
+//! 部品は `opacity: 1; cursor: default;` も添える。`href` は実在 URL に限り（`href="#"` は
+//! `linkcheck` が拒否）、`<form>` は出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -699,8 +640,7 @@ mod tests {
     /// 通知ボタン・プロフィールメニュートリガーが disabled/aria-disabled で
     /// あること（無 JS デモのため押しても何も起きないことの明示）。デスクトップ
     /// 用ラッパー + 常時展開パネル内 clone の計 2 回 × 2 variant = 4 回ずつ
-    /// 出現する（`header_simple_bar` と同型の clone 構造、モジュール doc
-    /// 「狭幅ではナビをメニューボタンで畳む」節参照）。
+    /// 出現する（`header_simple_bar` と同型の clone 構造、モジュール doc 参照）。
     #[test]
     fn notify_and_profile_trigger_are_disabled() {
         let html = render(&demo());
@@ -743,8 +683,7 @@ mod tests {
 
     /// [`mobile_panel`]（disabled 固定の collapsible content）の
     /// `[data-disabled]` セレクタが `color: inherit` を上書きすること
-    /// （PR #3328 レビュー指摘: `opacity`/`cursor` のみの上書きでは
-    /// collapsible レシピ既定の `color: var(--fandhe-color-fg-muted)` が
+    /// （`opacity`/`cursor` のみの上書きでは collapsible レシピ既定の `color: var(--fandhe-color-fg-muted)` が
     /// 残り、帯の配色上でパネル内ナビ・アクション・検索欄が読みにくく
     /// なる）。
     #[test]
@@ -755,9 +694,8 @@ mod tests {
     }
 
     /// [`actions`]（通知 + プロフィールメニュー）自体が横並びレイアウトを
-    /// 持つこと（PR #3328 Bugbot 指摘: 従来は `actions-wrap`（子 1 個）に
-    /// のみ flex align/gap があり、`actions` 自体にはレイアウトが無いため
-    /// wrap を経由しないモバイルパネル内では 1 行にまとまらなかった）。
+    /// 持つこと（`actions-wrap` にだけ flex があると、wrap を経由しない
+    /// モバイルパネル内では 1 行にまとまらない）。
     #[test]
     fn actions_have_own_flex_layout() {
         assert!(LAYOUT_CSS.contains(

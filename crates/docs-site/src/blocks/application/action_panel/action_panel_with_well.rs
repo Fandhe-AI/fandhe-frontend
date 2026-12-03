@@ -1,60 +1,23 @@
-//! `action-panel-with-well` block（イシュー #2956）。「タイトルの下に外側カードより一段濃い
-//! 面色の内側枠（well）を置き、その中に支払手段の概要（カード種別アイコン・
-//! 番号末尾・有効期限）と右端の編集ボタンを並べる」アクションパネルの
-//! 合成例。
+//! `action-panel-with-well` block。タイトルの下に外側カードより一段濃い面色の内側枠
+//! （well）を置き、支払手段の概要（カード種別アイコン・番号末尾・有効期限）と右端の編集
+//! ボタンを並べるアクションパネルの合成例。部品は `card` / `heading` / `text` / `icon` /
+//! `button` の 5 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
-//! # 使用部品
+//! well は新規部品ではなく、`card::root(CardVariant::Outline)` の `body` に
+//! `card::root(CardVariant::Subtle)` を入れ子にして表す。外側 Outline の背景
+//! `--fandhe-color-bg` と内側 Subtle の `--fandhe-color-bg-subtle` の差が「一段濃い面色」で、
+//! トークン体系に panel 段が無いため Subtle で近似する（`crates/pre-styled-ui/src/card.rs`）。
 //!
-//! `card` / `heading` / `text` / `icon` / `button` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! `text::text` は `drop_class_attr` で `class` を除去する（`page_heading_avatar.rs` の
+//! メタ行と同じ制約）。そのためレイアウト用の CSS フックは `card::body` の `class`
+//! （`blocks-action-panel-with-well-row`）と、well・編集ボタンの
+//! `data-blocks-action-panel-with-well-*` 属性で持たせ、`text::text` へは `class` を渡さない。
 //!
-//! # well を新規部品ではなく `Card` の入れ子で表現する
-//!
-//! 「外側カードより一段濃い面色の内側枠」は、新規 UI 部品を追加せず
-//! `card::root(CardVariant::Outline)` の `body` の中に
-//! `card::root(CardVariant::Subtle)` を入れ子にして表現する。外側 Outline
-//! の背景は `--fandhe-color-bg`、内側 Subtle の背景は
-//! `--fandhe-color-bg-subtle` であり、この差が「一段濃い面色」に相当する
-//! （`crates/pre-styled-ui/src/card.rs` の意図的非採用点「chakra
-//! `bg.panel`」節参照。本トークン体系に panel 段がないため Subtle で
-//! 近似する）。
-//!
-//! # `class` 属性の扱い（`drop_class_attr` 対策）
-//!
-//! `card::header`/`card::body`/`card::footer` は呼び出し側の `attrs` を
-//! そのまま出力するため `class` を渡せるが、`text::text` は
-//! `drop_class_attr` で `class` を無条件に除去する
-//! （`page_heading_avatar.rs` モジュール doc「メタ行を素の `<p>` で組み立てる
-//! 理由」と同じ制約）。本 block はレイアウト用 CSS フックを `card::body`
-//! の `class`（`blocks-action-panel-with-well-row`）と、well 自体・編集
-//! ボタンの識別に `data-blocks-action-panel-with-well-*` 属性で持たせ、
-//! `text::text` へは `class` を渡さない。
-//!
-//! # 狭幅では折り返すのみで非表示にしない
-//!
-//! [`LAYOUT_CSS`] の `.blocks-action-panel-with-well-row` は
-//! `flex-wrap: wrap` の単純な折り返しレイアウトであり、狭幅では編集ボタンが
-//! 概要の下段へ回るだけで、`display: none` によって要素を隠すことはしない
-//! （`page_heading_avatar.rs` と同型の判断）。
-//!
-//! # カード種別アイコンは自作の線画
-//!
-//! カード種別アイコンは `icon` 部品 + 自作の単純図形（角丸長方形 + 帯線
-//! 1 本のカードシルエット）。実在ブランド（VISA 等）のロゴ・商標・名称は
-//! 使わない。装飾用途のため `IconProps::default()`（`label: None`）のまま
-//! 用い、隣接する概要テキストがアクセシブルネームを担う。
-//!
-//! # 番号末尾・有効期限はすべて架空値
-//!
-//! 「末尾 0187」「有効期限 2028/07」はいずれも独自に書いた無意味な架空値で
-//! あり、実在のカード番号・実在の有効期限とは無関係。実在ブランド名も
-//! 含まない（「クレジットカード」という一般名詞で表現する）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。編集ボタンは `button::button` の既定 `type="button"` の
-//! まま用い、送信処理・送信先は一切持たない。
+//! 狭幅では [`LAYOUT_CSS`] の `flex-wrap: wrap` で編集ボタンが下段へ回るだけで、
+//! `display: none` では隠さない。カード種別アイコンは自作の単純図形（角丸長方形 + 帯線）で、
+//! 実在ブランドのロゴ・名称は使わない。装飾用途のため `IconProps::default()` のままとし、
+//! 隣接する概要テキストがアクセシブルネームを担う。「末尾 0187」「有効期限 2028/07」は架空値。
+//! `<form>` を出力せず、編集ボタンは既定 `type="button"` のまま送信先を持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -208,8 +171,7 @@ pub const BLOCK: Block = Block {
 
 /// `action_panel_with_well` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。狭幅では `flex-wrap` で
-/// 折り返すのみで、編集ボタンを非表示にはしない（モジュール doc「狭幅では
-/// 折り返すのみで非表示にしない」節参照）。
+/// 折り返すのみで、編集ボタンを非表示にはしない（モジュール doc 参照）。
 ///
 /// `.blocks-action-panel-with-well-row` は `card::body`（well 内側カードの
 /// body）に付与するクラスだが、`card` recipe の `[data-scope="card"]
@@ -217,7 +179,7 @@ pub const BLOCK: Block = Block {
 /// 詳細度（0,2,0）で先に固定しているため、クラス単体（詳細度 0,1,0）の
 /// `flex-direction: row` 指定は打ち消される。本セレクタは同じ属性 2 つ
 /// （`data-scope`/`data-part`）にクラスを重ねて詳細度 (0,3,0) にし、確実に
-/// row を上書きする（レビュー指摘、イシュー #2956）。
+/// row を上書きする。
 const LAYOUT_CSS: &str = "\
 [data-blocks-action-panel-with-well-panel] {\n  max-inline-size: 40rem;\n}\n\
 [data-scope=\"card\"][data-part=\"body\"].blocks-action-panel-with-well-row {\n  display: flex;\n  flex-direction: row;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: var(--fandhe-space-3);\n}\n\
@@ -283,7 +245,7 @@ mod tests {
 
     #[test]
     fn row_selector_outranks_card_body_column_specificity() {
-        // レビュー指摘の回帰ガード（イシュー #2956）: `card::body` の
+        // 回帰ガード: `card::body` の
         // `[data-scope="card"][data-part="body"]`（詳細度 0,2,0）に
         // `flex-direction: column` が先に固定されているため、行レイアウト
         // 側のセレクタは同じ 2 属性 + クラスの詳細度 (0,3,0) で

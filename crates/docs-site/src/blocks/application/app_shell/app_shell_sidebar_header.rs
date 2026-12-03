@@ -1,72 +1,23 @@
-//! `app-shell-sidebar-header` block（イシュー #2895）。
-//!
-//! 左の固定サイドバー + 右上の常時表示ヘッダーバー（検索欄・通知ボタン・
-//! プロフィールメニュー）を組み合わせたアプリシェルの合成例。
+//! `app-shell-sidebar-header` block。左の固定サイドバー + 右上の常時表示ヘッダーバー（検索欄・
+//! 通知ボタン・プロフィールメニュー）を組み合わせたアプリシェルの合成例。
 //!
 //! # 使用部品
-//!
-//! `sidebar` / `input-group` / `input` / `button` / `menu` / `avatar` /
-//! `icon` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は作らない。`field` は `parts` に含めない（`FieldProps`
-//! 型を [`input::input`] 呼び出しに使うのみで、可視ラベルは出さず
-//! `aria-label` で代える）。
+//! `sidebar` / `input-group` / `input` / `button` / `menu` / `avatar` / `icon` の 7 部品（[`BLOCK`] の
+//! `parts` に一致させる契約）。`field` は `FieldProps` 型を [`input::input`] に使うだけで、ラベルは
+//! `aria-label` で代える。
 //!
 //! # 3 variant を 1 つの Demo に縦並記する
-//!
-//! | variant | 内容 |
-//! |---|---|
-//! | `standard` | サイドバー（展開）+ ヘッダー + 全幅メイン |
-//! | `constrained` | 構成は同じで、メイン内側の最大幅を制限し中央寄せする |
-//! | `narrow` | 狭い枠の中でサイドバーを Collapsed + Offcanvas で隠し、ヘッダー左端に `sidebar::trigger` を出す |
-//!
-//! 配色違い・タグライン付き等の集約元は本 Demo を増やさず、
-//! `site/blocks/app-shell-sidebar-header.md` の差分メモへ委ねる（YAGNI）。
-//!
-//! narrow はビューポート幅にもリサイズにも連動しない、**状態を固定した
-//! 静的な variant** である（`sidebar` の `mobile: true` は `position:
-//! fixed` になり Demo 枠の外へはみ出すため採らない）。
-//!
-//! # 常時表示のヘッダーとスクロール
-//!
-//! 各 variant の provider に固定高を与え、`inset` を
-//! `overflow-y: auto` のスクロールコンテナにする。ヘッダーは
-//! `position: sticky; top: 0` で常時表示のまま残る。`inset` には
-//! `tabindex="0"` + `role="region"` + variant ごとに一意な `aria-label`
-//! を付け、キーボードでもスクロールできるようにする（`role="main"` は
-//! 付けない。docs ページ側に既に `<main>` があるため）。
-//!
-//! # `<form>` を使わない・押しても何も起きない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 検索 input はどこにも送信せず、通知ボタン・プロフィールメニュー・
-//! サイドバーの各 `menu_button` はいずれも静的な初期状態を表示するのみで
-//! 選択・送信・永続化・認証処理は行わない（`docs/policy/
-//! intentional-non-adoption.md` §3.25）。ブランド名・ユーザー名・
-//! メールアドレスはすべて架空（実企業名・実クレデンシャル・PII を含まない）。
-//!
-//! # `id`/`aria-label` は variant ごとに一意にする
-//!
-//! 3 variant を 1 Demo へ並記するため、サイドバー root id・検索 input
-//! id・menu content id・スクロール領域の `aria-label` はすべて variant
-//! 名の suffix で分ける
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
+//! `standard`（サイドバー展開 + ヘッダー + 全幅メイン）、`constrained`（メイン内側の最大幅を制限し
+//! 中央寄せ）、`narrow`（Collapsed + Offcanvas で隠し、ヘッダー左端に `sidebar::trigger`）。narrow は
+//! ビューポートに連動しない状態固定（`mobile: true` は `position: fixed` で枠外へはみ出すため採らない）。
+//! 配色違い等の集約元は `site/blocks/app-shell-sidebar-header.md` の差分メモに委ねる。固定高の provider の
+//! `inset` を `overflow-y: auto`、ヘッダーを `position: sticky; top: 0` にし、`inset` に `tabindex="0"` +
+//! `role="region"` + 一意な `aria-label` を付ける（docs ページに `<main>` があるため `role="main"` は付けない）。
 //!
 //! # アイコンは自作の単純幾何図形
-//!
-//! lucide 等の実アイコンセット由来の path は複製せず、
-//! `sidebar_07::geo_icon` と同型の単純な矩形/円図形を自作する。
-//!
-//! # CSS フックの選び方
-//!
-//! `sidebar`/`input_group`/`input`/`button`/`menu`/`avatar`/`icon` の各
-//! パーツは `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-app-shell-sidebar-header-*` 属性で渡し、[`LAYOUT_CSS`]
-//! 側も同じ属性セレクタで対応する。素の `div`/`p` には `class` が
-//! そのまま効くため、配置は `.blocks-app-shell-sidebar-header-*` クラス
-//! セレクタで行う。DOM 順は「ヘッダー → メイン」で固定し `order` は
-//! 使わない。
+//! id と `aria-label` は variant 名の suffix で一意にし、`drop_class_attr` の部品へは
+//! `data-blocks-app-shell-sidebar-header-*` 属性を渡す。DOM 順は「ヘッダー → メイン」で `order` なし。
+//! `<form>` を出力せず静的表示のみ（`docs/policy/intentional-non-adoption.md` §3.25）。データは架空。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -579,7 +530,7 @@ mod tests {
     /// narrow variant の provider は `data-blocks-app-shell-sidebar-header-
     /// variant="narrow"` を持ち、この属性を含む複合セレクタで `min-width`
     /// を上書きできること（56rem 一律適用による狭幅表示例の横スクロール
-    /// 回帰防止、codex-review PR #3325 指摘）。
+    /// 回帰防止）。
     #[test]
     fn narrow_variant_is_tagged_and_overrides_min_width() {
         let html = render(&demo());

@@ -1,109 +1,23 @@
-//! `ai-chat-code-preview` block（前半骨格はイシュー #2958〔PR #3411〕、
-//! 状態違いの並記・原稿仕上げは #2959。親 #2957「Application / AI Chat」）。
-//! 「上部にナビ、左列にチャット、右列にプレビュー/コード切替タブ」を持つ
-//! コード生成チャット画面の合成例。
+//! `ai-chat-code-preview` block。上部にナビ、左列にチャット、右列にプレビュー/コードタブを持つ
+//! コード生成チャット画面。部品は `message` / `message-scroller` / `textarea` / `button` / `menu` /
+//! `code` の 6 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
-//! # 使用部品
+//! # 3 版の並記
 //!
-//! `message` / `message-scroller` / `textarea` / `button` / `menu` /
-//! `code` の 6 部品のみを合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新しい UI 部品は追加しない。実物の `tabs::tabs` は次節のとおり
-//! 意図的に未使用（親 issue の使用部品一覧に `tabs` があるが、本 block の
-//! 構造とは相容れないため採用しない）。
+//! [`demo`] は主参照 R0001 に差分が無いため、状態違いの 3 版を縦に並べる: (1) 代表構成（[`shell`] の
+//! `generating: false`）、(2) 応答生成中（`generating: true`。履歴末尾に [`MessageRootProps::loading`]
+//! の発言を足し、送信ボタンを「停止」へ差し替える）、(3) 狭幅（`.blocks-ai-chat-code-preview-narrow`
+//! 〔`max-inline-size: 36rem`〕で包む）。`menu`/`prompt` の id が衝突するため一意な接尾辞を渡す。
 //!
-//! # 3 版の並記（イシュー #2959）
+//! # 右列は実物の `tabs::tabs` を使わない
 //!
-//! [`demo`] はキャプション付きで 3 版を縦に並べる（`table_with_toolbar.rs`
-//! 等の sibling block と同型のパターン）。対応表の主参照 R0001 は 1 件
-//! のみで参照由来の差分が無いため、版は本 block 固有の**状態違い**で
-//! 構成する:
+//! 無 JS では `code` パネルが恒久的に到達不能になるため、右列は [`static_tab_list`]（`role`/`tabindex`/
+//! `<button>` を持たない装飾のみ）で見た目だけを再現し、両パネルを `hidden` なしで常に縦積み併記する。
 //!
-//! 1. **代表構成**（[`shell`] の `generating: false`）: 応答完了状態。
-//! 2. **応答生成中**（`generating: true`）: 履歴末尾に
-//!    [`MessageRootProps::loading`] を立てたアシスタント発言（本文
-//!    「コードを生成しています…」、コード片なし）を追加し、送信ボタンを
-//!    「停止」（`ButtonVariant::Outline`）へ差し替える。右列は代表構成と
-//!    同一。
-//! 3. **狭幅（見出し表示 + 縦積み）**: 代表構成と同内容を
-//!    `.blocks-ai-chat-code-preview-narrow`（`max-inline-size: 36rem`）で
-//!    包む。shell が `container-type: inline-size` を持つため、既存の
-//!    `@container (max-width: 47.99rem)` 規則がページ上でリサイズなしに
-//!    そのまま効き、[`switch_group`] の見出し表示と 1 列縦積みを確認
-//!    できる。
+//! # 狭幅では『見出し表示 + 縦積み』で表現し、要素を隠さない
 //!
-//! 前半 #2958 時点で先送りしていた「code タブ選択時の第 2 インスタンス」
-//! という状態違い案は、その後の Codex P1 是正で右列がプレビュー・コード
-//! 両パネル常時併記へ変更されたことで前提が消滅しており、本 block では
-//! 扱わない（次々節「右列は実物の `tabs::tabs` を使わない」参照）。
-//!
-//! 3 版は `overflow_menu`/`chat_pane` の id（`menu-trigger`/`menu-content`/
-//! `prompt`）が衝突するため、呼び出し側から一意な接尾辞（`"a"`/`"b"`/
-//! `"c"`）を渡して `format!` で分岐する（`ids_have_no_duplicates` テスト
-//! 参照）。
-//!
-//! # 右列は実物の `tabs::tabs` を使わない（Codex P1 是正）
-//!
-//! 当初は `fandhe_frontend_pre_styled_ui::tabs::tabs` を `preview` 選択
-//! 固定で使い、`code` パネルは headless tabs の `hidden` 属性で非表示に
-//! していた。無 JS の docs サイトではタブ切替が実際には起きないため、
-//! `code` パネル（コード例という主要コンテンツ）が恒久的に到達不能に
-//! なる不具合だった（`feature_tabs_panel.rs`「無 JS での扱い」節と同型の
-//! 判断軸）。是正として右列は実物の `tabs::tabs` を一切使わず、
-//! [`static_tab_list`]（`role`/`tabindex`/`<button>` を持たない装飾のみの
-//! 見た目、`data-scope="tabs"` とは意図的に不一致な独自 class）で
-//! タブ列の見た目だけを再現し、プレビュー・コードの両パネルを常に
-//! 可視のまま縦積みで併記する（`hidden` を一切使わない）。
-//!
-//! # 狭幅の「見出し表示 + 縦積み」から独立した右列の常時併記
-//!
-//! 上記の右列縦積みは幅に関わらず常時であり、次節の左右 2 列 ⇔ 縦積みの
-//! 切替（狭幅専用）とは別の層の設計判断である。
-//!
-//! # 狭幅では「見出し表示 + 縦積み」で表現し、要素を隠さない
-//!
-//! `@container` で [`LAYOUT_CSS`] が body を 1 列へ縮退させるだけで、両
-//! パネル（chat/preview）はどちらも常に到達可能なまま DOM に残る。狭幅
-//! 専用の [`switch_group`] は選択状態を示さない非対話の領域見出し `span`
-//! 2 個であり、実際のパネル切替（`display: none`）は行わない
-//! （Codex P2 是正: 当初は `aria-pressed` トグルだったが、押しても
-//! 状態が変わらないため支援技術に誤った操作性を示唆していた。続けて
-//! `aria-current="true"` へ差し替えたが、両領域が常に併記されるのに
-//! チャット側だけを「現在表示中」と示すのは同じく誤りだったため、
-//! 最終的に選択状態を持たない対等な見出しへ変更した。`page_heading_avatar.rs`
-//! の codex レビュー指摘「狭幅で
-//! 操作列を非表示にすると無 JS では到達不能になる」と同型の判断。`tabs`
-//! 部品を切替 UI に使わない理由: tabs は content パネルを伴うため、広幅で
-//! 2 列に並ぶ実パネルを tabpanel 内に置けず空 tabpanel を出すことになる）。
-//! 広幅では [`LAYOUT_CSS`] が `-switch` を `display: none` で隠す（隠すのは
-//! 切替 UI 自体のみで、内容パネルではない）。
-//!
-//! # `drop_class_attr` 対策
-//!
-//! `message::*` / `message_scroller::*` / `menu::root` / `button::button` /
-//! `textarea::textarea` / `code::code` は呼び出し側 `class` を除去するため、
-//! CSS フックは `data-blocks-ai-chat-code-preview-*` 属性で渡す
-//! （`page_heading_avatar.rs`「メタ行を素の `<p>` で組み立てる理由」節と
-//! 同型の制約）。素の `div`/`section`/`pre` には `class` を使う。
-//!
-//! # id の一意性
-//!
-//! menu（trigger/content）・tabs（`{id}-trigger-*`/`{id}-content-*`）・
-//! textarea（[`FieldProps::id`]）を block 固有プレフィックスで付与する。
-//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! が全 block を対象に検証する。
-//!
-//! # ダミー素材
-//!
-//! ロゴは `dummy_assets::LOGO_SRC`、人名は `dummy_assets::PERSON_NAMES`
-//! を使う。プロジェクト名・会話文・コード片は独自の架空の文言であり、
-//! 実企業名・実クレデンシャル・PII を含まない。
-//!
-//! # 参照素材について
-//!
-//! 対応表の主参照 R0001（集約元 1 件）を軸にするが、`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 対応表 ID のみを記す（`page_heading_avatar.rs` モジュール doc と同じ
-//! 扱い）。
+//! `@container (max-width: 47.99rem)` で [`LAYOUT_CSS`] が body を 1 列にするだけで両パネルは到達可能。
+//! [`switch_group`] は選択状態を持たない対等な見出し `span` 2 個で、広幅では `display: none`。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -563,8 +477,7 @@ pub const BLOCK: Block = Block {
 /// `ai_chat_code_preview` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。`-switch` の `display: none`
 /// のみが唯一の非表示規則であり、chat/preview パネル自体を隠す規則は
-/// 持たない（モジュール doc「狭幅では『見出し表示 + 縦積み』で表現し、
-/// 要素を隠さない」節参照）。
+/// 持たない（モジュール doc 参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-ai-chat-code-preview-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\
 .blocks-ai-chat-code-preview-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -612,9 +525,7 @@ mod tests {
     }
 
     /// 右列は `hidden` を一切使わず、プレビュー・コードの両パネルが常に
-    /// 到達可能であることを固定する回帰ガード（Codex P1 是正、モジュール
-    /// doc「右列は実物の `tabs::tabs` を使わない」節参照）。3 版並記
-    /// （イシュー #2959）のため、各版の preview pane 断片を個別に切り出して
+    /// 到達可能であることを固定する回帰ガード（モジュール doc 参照）。3 版並記のため、各版の preview pane 断片を個別に切り出して
     /// 検証する（先頭からの単純スライスでは後続版の三点メニュー
     /// `OpenState::Closed` の `hidden` を誤検知するため）。
     #[test]
@@ -646,8 +557,7 @@ mod tests {
     }
 
     /// タブ列の見た目は、直後に併記されるプレビュー・コードのどちらか
-    /// 一方だけを選択中として強調しないことを固定する（Codex P2 是正、
-    /// [`static_tab_list`] doc 参照）。`is-active` は両パネル併記という
+    /// 一方だけを選択中として強調しないことを固定する（[`static_tab_list`] doc 参照）。`is-active` は両パネル併記という
     /// 実態と矛盾する表示状態を示すため使わない。
     #[test]
     fn static_tab_list_has_no_misleading_active_state() {
@@ -656,7 +566,7 @@ mod tests {
     }
 
     /// 狭幅専用の表示切替は `aria-pressed`（実際に押せて状態が変わる
-    /// トグルを示唆する ARIA）を持たないことを固定する（Codex P2 是正）。
+    /// トグルを示唆する ARIA）を持たないことを固定する。
     #[test]
     fn switch_group_has_no_misleading_aria_pressed() {
         let html = demo_html();
@@ -666,7 +576,7 @@ mod tests {
     /// チャット・プレビューの両領域は狭幅でも常に併記表示されるため、
     /// 片方だけを「現在表示中」と示す `aria-current` や、実際には切り替わ
     /// らない「切替グループ」を示唆する `aria-label="表示切替"` を持たない
-    /// ことを固定する（Codex P2 是正、[`switch_group`] doc 参照）。
+    /// ことを固定する（[`switch_group`] doc 参照）。
     #[test]
     fn switch_group_has_no_misleading_current_state() {
         let html = demo_html();
@@ -711,8 +621,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains('<'));
         assert!(LAYOUT_CSS.contains("container-type: inline-size;"));
         // `-switch` 規則以外に `display: none` が現れないことの回帰ガード
-        // （モジュール doc「狭幅では『見出し表示 + 縦積み』で表現し、要素を
-        // 隠さない」節参照）。
+        // （モジュール doc 参照）。
         let hide_count = LAYOUT_CSS.matches("display: none;").count();
         assert_eq!(hide_count, 1);
         assert!(LAYOUT_CSS.contains(".blocks-ai-chat-code-preview-switch {\n  display: none;"));
@@ -732,7 +641,7 @@ mod tests {
     }
 
     /// 3 版（代表構成・応答生成中・狭幅）がキャプション付きで並ぶことを
-    /// 固定する（イシュー #2959、モジュール doc「3 版の並記」節参照）。
+    /// 固定する（モジュール doc 参照）。
     #[test]
     fn demo_renders_three_captioned_variants() {
         let html = demo_html();
@@ -758,7 +667,7 @@ mod tests {
     }
 
     /// 狭幅版は `-narrow` ラッパー直後に shell 全体（`-switch` 込み）が
-    /// 収まっていることを固定する（モジュール doc「3 版の並記」節参照）。
+    /// 収まっていることを固定する（モジュール doc 参照）。
     #[test]
     fn narrow_variant_wraps_a_full_shell() {
         let html = demo_html();

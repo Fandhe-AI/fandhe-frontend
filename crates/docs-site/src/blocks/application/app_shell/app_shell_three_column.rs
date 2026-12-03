@@ -1,79 +1,23 @@
-//! `app-shell-three-column` block（イシュー #2898。Application / App Shell
-//! カテゴリ 3 件目、対応表 ID R1078（代表構成）を主参照とする合成例）。
+//! `app-shell-three-column` block。対応表 ID R1078 を主参照とする合成例。左の固定サイドバー +
+//! メイン + 補助カラム（一覧/詳細用）の 3 列アプリシェル。集約元 R1079・R1082・R1083・R0136 の差分は
+//! `site/blocks/app-shell-three-column.md` の「原案差分メモ」節。部品は `sidebar` / `avatar` /
+//! `button` / `icon` / `input-group` / `input` / `menu` / `visually-hidden` の 8 部品
+//! （[`BLOCK`] の `parts` に一致させる契約）。`field` は [`input::input`] の `FieldProps` にだけ使う。
 //!
-//! 左の固定サイドバー + メイン + 補助カラム（一覧/詳細用）の 3 列アプリ
-//! シェル。集約元 R1079（補助カラムの右配置）・R1082（アイコンのみの狭幅
-//! サイドバー）・R1083（狭サイドバー + 上部ヘッダー）・R0136（中身なしの
-//! 2 カラム骨格）の差分は `site/blocks/app-shell-three-column.md` の
-//! 「原案差分メモ」節に記す。
+//! # 3 variant を 1 つの Demo に縦並記する
+//! 無 JS では幅連動の折りたたみを実演できないため、同じ骨格（[`shell`]）の 3 variant を縦に並べる
+//! （`@container` による幅連動の切替は採らない）。
+//! - `wide`（R1078 + R1079 + R0136）: サイドバー（展開）+ 補助カラム（一覧、右）+ メイン。ヘッダーなし
+//! - `icon`（R1082）: アイコンのみのサイドバー（`Collapsed`/`SidebarCollapsible::Icon`）+ ヘッダー
+//!   バー（検索・通知・プロフィール）+ メイン + 補助カラム（詳細、右）
+//! - `narrow`（R1083）: サイドバーを Offcanvas で隠し、ヘッダーバー（trigger のみ）+ メイン
 //!
-//! # 使用部品
-//!
-//! `sidebar` / `avatar` / `button` / `icon` / `input-group` / `input` /
-//! `menu` / `visually-hidden` の 8 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約）。新しい UI 部品は作らない。`field` は `parts` に含めず
-//! [`input::input`] 呼び出しの `FieldProps` にのみ使う
-//! （`app_shell_sidebar_header` と同じ判断）。
-//!
-//! # 3 variant を 1 つの Demo に縦並記する（無 JS のため実挙動は示せない）
-//!
-//! `app_shell_sidebar_header`（イシュー #2895）と同じ判断: 無 JS の静的
-//! HTML では幅に連動した動的な折りたたみを実演できないため、同じ骨格
-//! （[`shell`]）を使う 3 variant を縦に並べ、集約元の差分をページ内で
-//! 読み取れるようにする（`@container` による幅連動の切り替えは採らない）。
-//!
-//! | variant | 内容 | 対応 ID |
-//! |---|---|---|
-//! | `wide` | サイドバー（展開）+ 補助カラム（一覧、右） + メイン。ヘッダーなし | R1078（代表）+ R1079（補助カラム右配置）+ R0136（骨格） |
-//! | `icon` | サイドバー（アイコンのみ折りたたみ）+ ヘッダーバー（検索・通知・プロフィール）+ メイン + 補助カラム（詳細、右） | R1082（アイコンのみの狭サイドバー） |
-//! | `narrow` | サイドバーを Offcanvas で隠し、ヘッダーバー（trigger のみ）+ メイン。補助カラムなし | R1083（狭サイドバー + 上部ヘッダー） |
-//!
-//! `wide` と `icon` を並べることで「幅広」と「アイコンのみの狭幅」の 2
-//! 状態を対比でき、`narrow` が「狭い幅ではサイドバーも上部バーへ畳む」
-//! 挙動の到達状態を示す。`wide` と `icon` の差分はヘッダーバー（検索・
-//! 通知・プロフィール）の有無だけでなく、サイドバーも
-//! `SidebarState::Expanded`/`SidebarCollapsible::None` から
-//! `SidebarState::Collapsed`/`SidebarCollapsible::Icon` へ変化する
-//! （[`demo`] 参照）。要件の「ヘッダー付き版は上端にヘッダーバーを
-//! 足すだけ」という骨格の共通性は、両者が同じ [`shell`] 関数を使う
-//! ことで体現する。
-//!
-//! # DOM 順はサイドバー → メイン → 補助カラム（`order` を使わない）
-//!
-//! 補助カラムは常にメインの後ろ（視覚的には右）に置く。`grid-template-
-//! areas`/`order` による視覚順の入れ替えは行わないため、読み上げ順・Tab
-//! 順が視覚順と一致する（WCAG 1.3.2）。
-//!
-//! # `<form>` を使わない・押しても何も起きない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 検索 input はどこにも送信せず、通知ボタン・プロフィールメニュー・
-//! サイドバーの各 `menu_button` はいずれも静的な初期状態を表示するのみで
-//! 選択・送信・永続化・認証処理は行わない（`docs/policy/
-//! intentional-non-adoption.md` §3.25）。ブランド名・ユーザー名は架空
-//! （実企業名・実クレデンシャル・PII を含まない）。
-//!
-//! # `id`/`aria-label` は variant ごとに一意にする
-//!
-//! 3 variant を 1 Demo へ並記するため、サイドバー root id・検索 input
-//! id・menu content id はすべて variant 名の suffix で分ける
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
-//!
-//! # アイコンは自作の単純幾何図形
-//!
-//! `sidebar_07`/`app_shell_sidebar_header` と同型の単純な矩形/円図形を
-//! 自作する（実在ブランドのロゴを模さない）。
-//!
-//! # CSS フックの選び方
-//!
-//! `sidebar`/`input_group`/`input`/`button`/`menu`/`avatar`/`icon` の各
-//! パーツは呼び出し側 `attrs` の `class` を `drop_class_attr` により黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-app-shell-three-column-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div`/`p`/`aside` には `class` が
-//! そのまま効くため、配置は `.blocks-app-shell-three-column-*` クラス
-//! セレクタで行う。
+//! DOM 順はサイドバー → メイン → 補助カラムで `grid-template-areas`/`order` による入れ替えを
+//! しない（読み上げ順・Tab 順を視覚順に一致させる。WCAG 1.3.2）。`<form>` を出力せず、検索 input・
+//! 通知・プロフィール・各 `menu_button` は静的表示のみ（`docs/policy/intentional-non-adoption.md`
+//! §3.25）。サイドバー root・検索 input・menu content の id は variant 名の suffix で一意にする。
+//! `drop_class_attr` の部品へは `data-blocks-app-shell-three-column-*` 属性でスタイルを渡す。
+//! データは架空、アイコンは自作図形。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
