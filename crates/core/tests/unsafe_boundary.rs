@@ -1,38 +1,25 @@
-//! `unsafe` 境界（REQ-2）の回帰テスト（TASK-2.2a・#155 で deny 域チェックを追加）。
+//! `unsafe` 境界（REQ-2）の回帰テスト（TASK-2.2a）。
 //!
 //! `docs/spec/04-requirements.md` の REQ-2 は「コアロジックを safe Rust に収め、
 //! `unsafe` は WASM バインディング層・FFI 境界に限定する」ことを受け入れ基準とする。
-//! 本ファイルは 2 段階のポリシーで unsafe 境界を機械的に担保する。
 //!
-//! 1. **safe 域**（`UNSAFE_ALLOWED_MEMBERS` に **含まれない**全メンバー。`core` 等）:
-//!    (1) クレートルート（`lib.rs` / `main.rs`）に `#![forbid(unsafe_code)]` が
-//!    存在すること、(2) ソース中にコメントを除いた `unsafe` トークンが
-//!    出現しないこと、の 2 点を検証する（`safe_domain_crates_*` テスト）。
-//! 2. **deny 域**（`DENY_UNSAFE_FFI_MEMBERS`。`wasm-full`・`frontend-animation` —
-//!    REQ-11 の wasm-bindgen/web-sys FFI 境界のため `forbid` ではなく `deny` を採用するが、
-//!    自作コード側の `unsafe` は 0 件を CI で強制する、#155）:
-//!    (a) クレートルートに `#![deny(unsafe_code)]` が存在すること、
-//!    (b) `src/` 配下の全 `.rs` にコメント除去後の `unsafe` トークンが出現しない
-//!    こと、(c) `#[allow(unsafe_code)]`／`#![allow(unsafe_code)]`（`cfg_attr` 経由も
-//!    含む）による deny の上書きが存在しないこと、の 3 点を検証する
-//!    （`ffi_deny_crates_*` テスト）。`UNSAFE_ALLOWED_MEMBERS`
-//!    （`wasm-client` / `wasm-thin`）はスコープ外（#155 参照）として引き続き
-//!    完全免除のままとし、両リストとも本ファイルの `safe_domain_crates_*` テスト
-//!    からは skip する。
+//! 1. **safe 域**（`UNSAFE_ALLOWED_MEMBERS` に含まれない全メンバー。`core` 等）:
+//!    クレートルート（`lib.rs` / `main.rs`）の `#![forbid(unsafe_code)]` と、コメント除去後の
+//!    `unsafe` トークンの不在を検証する（`safe_domain_crates_*`）。
+//! 2. **deny 域**（`DENY_UNSAFE_FFI_MEMBERS`。`wasm-full`・`frontend-animation`。REQ-11 の
+//!    wasm-bindgen/web-sys FFI 境界のため `forbid` ではなく `deny` を採用）: (a) クレートルートの
+//!    `#![deny(unsafe_code)]`、(b) `src/` 配下の全 `.rs` にコメント除去後の `unsafe` トークンが無い
+//!    こと、(c) `#[allow(unsafe_code)]`／`#![allow(unsafe_code)]`（`cfg_attr` 経由も含む）による
+//!    deny の上書きが無いことを検証する（`ffi_deny_crates_*`）。
 //!
-//! `#![forbid(unsafe_code)]` はクレート内で override 不可能な属性であるため、
-//! safe 域は存在確認だけでも unsafe 不在の強い保証になる。`#![deny(unsafe_code)]`
-//! はソース側の `#[allow(unsafe_code)]` で上書き可能なため、deny 域は
-//! 属性存在確認・unsafe トークン走査・allow 上書き検出の 3 点を組み合わせて
-//! forbid 相当の強制を実現する（ドキュメントコメント中の語句への言及は
-//! 誤検知しないよう、いずれもコメント除去後に判定する）。
+//! `UNSAFE_ALLOWED_MEMBERS`（`wasm-client` / `wasm-thin`）は完全免除（スコープ外・#155）で、両リストとも
+//! `safe_domain_crates_*` からは skip する。`deny` は `#[allow]` で上書きできるため、deny 域は
+//! 3 点の組み合わせで forbid 相当にする。判定はいずれもコメント除去後に行う。
 //!
-//! 将来クレートを追加・移行する場合は、本ファイルの `UNSAFE_ALLOWED_MEMBERS` /
-//! `DENY_UNSAFE_FFI_MEMBERS` を更新した上で `docs/policy/unsafe-boundary.md`
-//! （TASK-2.2b、#14／#155）に unsafe 使用箇所と安全性根拠（`// SAFETY:`）を追記する。
-//!
-//! ファイル走査は `CARGO_MANIFEST_DIR`（`core/`）の親（workspace ルート）配下に
-//! 限定し、シンボリックリンクは辿らない。
+//! クレートを追加・移行する場合は両リストを更新し、`docs/policy/unsafe-boundary.md`
+//! （TASK-2.2b）に使用箇所と安全性根拠（`// SAFETY:`）を追記する。
+//! ファイル走査は `CARGO_MANIFEST_DIR`（`core/`）の親（workspace ルート）配下に限定し、
+//! シンボリックリンクは辿らない。
 
 use std::fs;
 use std::path::{Path, PathBuf};

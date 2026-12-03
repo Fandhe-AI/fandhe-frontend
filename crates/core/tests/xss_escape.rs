@@ -1,44 +1,20 @@
-//! TASK-1.2 の 3 経路（SSR・SSG・CSR）XSS 回帰テスト（親タスク #8、REQ-1 の受け入れ基準）。
+//! TASK-1.2 の 3 経路（SSR・SSG・CSR）XSS 回帰テスト（REQ-1 の受け入れ基準）。
 //!
-//! 本ファイルは以下を提供する。
+//! - `mod payloads`: CSR 経路のテスト（`mod csr`）が使う共有ペイロード集合（OWASP 準拠）
+//! - `mod csr`: CSR 経路のテスト（TASK-1.2b）
+//! - トップレベルの `XSS_PAYLOADS` 定数と各 `#[test]`: SSR・SSG 経路のテスト（TASK-1.2a）。
+//!   PoC-3（`docs/spec/03-poc/rendering-web-standards/`）の実測を元にした独自のペイロード定数を持つ
 //!
-//! - `mod payloads`: CSR 経路のテスト（`mod csr`）が使う共有ペイロード集合
-//! - `mod csr`: TASK-1.2b（#10）が担当する CSR 経路のテスト
-//! - トップレベルの `XSS_PAYLOADS` 定数・各 `#[test]` 関数:
-//!   TASK-1.2a（#9）が担当する SSR・SSG 経路のテスト
+//! `fandhe-frontend-core::render()` は SSR・SSG・CSR のいずれからも共通で呼ばれる
+//! （`core/src/lib.rs` 冒頭の不変条件）。SSR は `render()` の戻り値を HTTP レスポンスボディ相当、
+//! SSG は同じ出力を実ファイルへ書き出して読み戻した内容として検証する。CSR は、部分ノードの
+//! 断片レンダリングを `innerHTML` へ設定し状態更新のたびに再レンダリングする文脈を、
+//! `render()` の出力が常にエスケープ済みという契約のレベルでネイティブに検証する
+//! （`mount_csr()` 相当は未実装。TASK-1.3 が WASM 実機経由の検証を担当する）。
+//! escape 文字仕様の単体テストは TASK-1.1c が担当する。
 //!
-//! SSR・SSG 側は PoC-3（`docs/spec/03-poc/rendering-web-standards/`）の実測
-//! （SSR は curl 実測・SSG は生成ファイル grep 実測）を先行実装し独自のペイロード
-//! 定数を持つ。CSR 側は別途 OWASP 準拠の共有ペイロード集合（`mod payloads`）を
-//! 持つ。両者は現時点で別の定数として存在するが、いずれも
-//! `fandhe-frontend-core::render()` が経路非依存にエスケープを貫通させることを検証する
-//! 目的は共通である。
-//!
-//! `fandhe-frontend-core::render()` は SSR・SSG・CSR のいずれのモードからも共通で
-//! 呼ばれる（`core/src/lib.rs` 冒頭の不変条件を参照）。CSR 経路は
-//! `fandhe-frontend-wasm-client` の `mount_csr()` 相当（未実装。TASK-1.3 で
-//! `wasm-client/tests/xss_escape_wasm.rs` が WASM 実機経由の検証を担当する）
-//! の呼び出し文脈——**部分ノードの断片レンダリングを `innerHTML` へ設定し、
-//! 状態更新のたびに再レンダリングする**——を、`fandhe-frontend-core` が保証する契約
-//! （`render()` の出力は常にエスケープ済み）のレベルでネイティブに検証する。
-//!
-//! 現時点の workspace には `fandhe-frontend-server` が存在せず、SSR（HTTP レスポンス
-//! ボディ）・SSG（ファイル書き出し）はいずれもモード非依存の
-//! `fandhe_frontend_core::render()` を共通で呼ぶ契約（`core/src/lib.rs` 冒頭の不変条件）
-//! である。そのため本ファイルの SSR/SSG 側では:
-//!
-//! - **SSR 経路** = `render()` の戻り値をそのまま HTTP レスポンスボディ相当として検証する
-//! - **SSG 経路** = 同じ `render()` 出力を実ファイルへ書き出し、読み戻した内容を検証する
-//!
-//! 将来 `server/` 実装後は実サーバー経由の E2E テストへ拡張する余地を残すが、
-//! 本タスクのスコープ外とする（計画書参照）。
-//!
-//! WASM 経由の一貫性検証は TASK-1.3、escape 文字仕様の単体テストは #7
-//! （TASK-1.1c）が担当する。
-//!
-//! テストは「エスケープ済み表現を含む」ことと「生ペイロードを含まない」こと
-//! の両方を assert する。前者だけでは、たとえば出力が空文字列になる
-//! 偽陰性（何もレンダリングされずに PASS してしまう不具合）を見逃すため。
+//! テストは「エスケープ済み表現を含む」ことと「生ペイロードを含まない」ことの両方を assert する。
+//! 前者だけでは、出力が空文字列になる偽陰性を見逃すため。
 //!
 //! # 削除・弱体化の禁止
 //!
