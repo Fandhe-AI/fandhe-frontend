@@ -70,12 +70,9 @@ impl SpringConfig {
         match omega0 {
             Some(omega0) if omega0.is_finite() && omega0 > 0.0 => {
                 let stiffness = omega0 * omega0 * mass;
-                // `(mass * stiffness).sqrt()` は極端な mass（例: 1e-200）で
-                // 積が浮動小数点の下限を割ってゼロへ丸まり、damping=0 を
-                // 誤って返しうる（イシュー #2426 レビュー指摘）。
-                // sqrt(a·b) = sqrt(a)·sqrt(b) に分解し、それぞれを先に
-                // sqrt してから掛けることで積を直接作らず中間アンダー
-                // フロー（過大な mass では逆にオーバーフロー）を避ける。
+                // `(mass * stiffness).sqrt()` は極端な mass（例: 1e-200）で積がゼロへ丸まり
+                // damping=0 を誤って返しうる。sqrt(a·b) = sqrt(a)·sqrt(b) に分解し、
+                // 先に sqrt してから掛けて中間アンダーフロー（過大な mass ではオーバーフロー）を避ける。
                 let damping = zeta * 2.0 * mass.sqrt() * stiffness.sqrt();
                 if stiffness.is_finite() && damping.is_finite() && damping >= 0.0 {
                     return Self {
@@ -92,12 +89,9 @@ impl SpringConfig {
 
     /// 減衰比 `ζ = damping / (2·sqrt(stiffness·mass))`。
     ///
-    /// `2.0 * self.stiffness.sqrt() * self.mass.sqrt()` を先に計算して
-    /// から割ると、両 sqrt が揃って巨大（例: stiffness=mass=1e308）な
-    /// ケースでその積自体が Inf に丸まり、本来有限の ζ を 0 だと偽って
-    /// 返しうる（イシュー #2426 レビュー指摘）。掛け算をまとめず逐次
-    /// 除算にすることで、割るたびに値を小さくしてから次の除算へ進み、
-    /// 中間結果が Inf になる経路を作らない。
+    /// `2.0 * stiffness.sqrt() * mass.sqrt()` を先に計算してから割ると、両 sqrt が巨大
+    /// （例: stiffness=mass=1e308）なとき積が Inf に丸まり、有限の ζ を 0 と偽って返しうる。
+    /// 逐次除算にして中間結果が Inf になる経路を作らない。
     pub fn damping_ratio(&self) -> f64 {
         self.damping / 2.0 / self.stiffness.sqrt() / self.mass.sqrt()
     }
@@ -130,11 +124,9 @@ fn solve_omega0(duration: f64, zeta: f64, velocity: f64) -> Option<f64> {
             // ζ < 1（不足減衰）:
             // 単位変位（x0=1）の解に対する振幅包絡線は
             // |x(t)| <= sqrt(x0² + b²)·e^{-ζωt}（b は sin 成分の係数）で
-            // 上から抑えられる。b だけを包絡線として使うと x0² 分（余弦
-            // 成分の寄与）を欠落し偽の根を選びうる（速度がちょうど
-            // ζω に近い入力で b ≈ 0 になり、実際は全く減衰していない
-            // t を「収束済み」と誤認する。イシュー #2426 レビュー指摘）ため
-            // sqrt(1 + b²) を包絡線として使う。
+            // 上から抑えられる。b だけを包絡線にすると x0² 分（余弦成分の寄与）を欠き、
+            // 速度が ζω に近い入力で b ≈ 0 となって未減衰の t を「収束済み」と誤認し偽の根を選ぶ。
+            // そのため sqrt(1 + b²) を包絡線として使う。
             // envelope(ω) = SAFE_MIN - sqrt(1 + b²)·e^{-ζωT}
             //   where b = (ζω - v) / (ω·sqrt(1-ζ²))
             let omega_d_ratio = (1.0 - zeta * zeta).sqrt();
@@ -160,13 +152,10 @@ fn solve_omega0(duration: f64, zeta: f64, velocity: f64) -> Option<f64> {
         last_residual = f;
         omega -= f / df;
     }
-    // 固定回数のみを保証する Newton 法は、収束が遅い入力（例:
-    // `from_duration_bounce(0.5, 0.9, 1e6, 1.0)` のような極端な
-    // velocity）で `NEWTON_ITERATIONS` 回に達しても収束しないまま
-    // omega を返しうる（イシュー #2426 レビュー指摘）。omega の有限性・
-    // 正値だけでは未収束を検知できないため、最終反復の残差を成功条件へ
-    // 加える。`f`（envelope 関数値）は SAFE_MIN=0.001 前後のスケールで
-    // 評価されるため、その 1/10 を許容残差とする。
+    // 固定回数の Newton 法は、収束が遅い入力（例: `from_duration_bounce(0.5, 0.9, 1e6, 1.0)`
+    // のような極端な velocity）で `NEWTON_ITERATIONS` 回に達しても未収束のまま omega を返しうる。
+    // omega の有限性・正値だけでは検知できないため、最終反復の残差を成功条件に加える。
+    // `f`（envelope 関数値）は SAFE_MIN=0.001 前後のスケールなので、その 1/10 を許容残差とする。
     const RESIDUAL_TOLERANCE: f64 = SAFE_MIN / 10.0;
     if omega.is_finite() && omega > 0.0 && last_residual.abs() <= RESIDUAL_TOLERANCE {
         Some(omega)
@@ -201,39 +190,24 @@ const MAX_ABS_VALUE: f64 = 1e15;
 
 /// `stiffness`/`damping`/`mass` の下限。
 ///
-/// `damping < MIN_PARAM`（`damping == 0.0` を含む）は無減衰・過小減衰の
-/// ばねとなり、`at()` が理論上永遠に振動し続け収束判定が成立しない
-/// （イシュー #2426 レビュー指摘の根本原因: 無減衰の入力は「静止しない」
-/// ため settle 契約と矛盾し、`omega_d * t` が `t` の増大に伴い無制限に
-/// 大きくなる唯一の経路でもある）ため、`Spring::new` はこの下限で
-/// 一括して拒否する。
+/// `damping < MIN_PARAM`（`damping == 0.0` を含む）は無減衰・過小減衰で、`at()` が永遠に振動して
+/// 収束せず `omega_d * t` が無制限に大きくなる唯一の経路でもあるため、`Spring::new` が拒否する。
 ///
-/// 境界値の選定根拠: 不足減衰領域での減衰係数 `ζω0 = damping / (2·mass)`
-/// は `damping >= MIN_PARAM`・`mass <= MAX_PARAM` のとき
-/// `>= MIN_PARAM / (2·MAX_PARAM) = 5e-16` 以上を保つ。`decay = e^{-ζω0·t}`
-/// は指数部が `-745` を下回ると f64 で厳密に `0.0` へ丸まるため、
-/// `t <= 745 / 5e-16 ≈ 1.5e18` の時点までに `at()` は decay=0 の早期
-/// 打ち切り経路（本ファイル内の既存分岐）へ到達する。この上限内では
-/// `omega_d <= sqrt(MAX_PARAM / MIN_PARAM) ≈ 3.2e7` のため
-/// `omega_d * t <= 3.2e7 * 1.5e18 ≈ 4.7e25` に収まり、`sin_cos` へ非有限値が
-/// 渡ることはない。振幅項（`x0`・不足減衰の `b` 係数）も
-/// `MAX_ABS_VALUE`・`MIN_PARAM`/`MAX_PARAM` の組み合わせで最大でも
-/// 概算 `2e34` 程度に収まり（`b = (v0 + ζω0·x0) / ωd` は `ωd` が臨界減衰
-/// 境界近傍〔`|ζ-1|` が `1e-9` 未満は `Region::Critical` へ分岐するため
-/// 到達しない〕でも下限 `1.4e-12` 程度を保つ）、`f64::MAX`（`1.8e308`）に
-/// 対し十分な余裕を残す。
+/// 境界値の選定根拠:
+/// - 減衰係数: 不足減衰の `ζω0 = damping / (2·mass)` は `damping >= MIN_PARAM`・
+///   `mass <= MAX_PARAM` のとき `>= 5e-16` を保つ。`decay = e^{-ζω0·t}` は指数部が `-745` を
+///   下回ると f64 で `0.0` へ丸まるため、`t <= 745 / 5e-16 ≈ 1.5e18` までに `at()` は
+///   decay=0 の早期打ち切り経路へ到達する。
+/// - 位相: `omega_d <= sqrt(MAX_PARAM / MIN_PARAM) ≈ 3.2e7` なので `omega_d * t <= 4.7e25` に
+///   収まり、`sin_cos` へ非有限値は渡らない。
+/// - 振幅: 振幅項（`x0`・不足減衰の `b`）も `MAX_ABS_VALUE` と組み合わせて最大でも概算 `2e34` に
+///   収まる（`ωd` は臨界減衰境界近傍でも `1.4e-12` 程度を保つ。`|ζ-1| < 1e-9` は
+///   `Region::Critical` へ分岐する）。`f64::MAX` に対し十分な余裕がある。
 ///
-/// `MAX_PARAM` は `1e6` ではなく `1e9` とする（イシュー #2426 レビュー
-/// 指摘 2 件目: `SpringConfig::from_duration_bounce` は文書化された
-/// `duration ∈ [0.01, 10.0]`・`bounce ∈ [0, 1]` の全域で `velocity=0`・
-/// `mass=1.0` の典型入力においても `stiffness` が最大 `1.91e8` 程度に
-/// 達する〔`duration=0.01`〔下限〕・`bounce≈0.95` 付近で最大化〕ため、
-/// 旧上限 `1e6` では変換結果を `Spring::new` へそのまま渡せない入力域が
-/// 生じていた。`mass` は本関数のドキュメントに明示的な数値域を持たず
-/// `stiffness` に線形寄与するため任意の上限を選んでも際限なく超過させ
-/// うるが、典型的な物理質量（`mass ∈ [0.01, 2.0]` 程度、`Default` の
-/// `mass: 1.0` を中心とする範囲）まで含めても最悪値は `3.82e8` 程度に
-/// 収まる。`1e9` はこの実測最大値に 2 倍強の余裕を持つ値である）。
+/// `MAX_PARAM` が `1e9` なのは、`SpringConfig::from_duration_bounce` の文書化された入力域
+/// （`duration ∈ [0.01, 10.0]`・`bounce ∈ [0, 1]`）で `velocity=0`・`mass=1.0` のとき
+/// `stiffness` が最大 `1.91e8` 程度（`duration=0.01`・`bounce≈0.95` 付近）、質量 `[0.01, 2.0]`
+/// 程度まで含めても最悪 `3.82e8` 程度に収まり、`1e9` がその 2 倍強の余裕を持つため。
 const MIN_PARAM: f64 = 1e-6;
 
 /// `stiffness`/`damping`/`mass` の上限（[`MIN_PARAM`] 参照）。
@@ -241,13 +215,10 @@ const MAX_PARAM: f64 = 1e9;
 
 /// 減衰領域（判別式 `ζ` の符号）ごとの事前計算済み係数。
 ///
-/// 振幅係数（`b`/`c`/`overdamped` の `a`,`b`）は `x0`/`v0` から一度だけ
-/// 定まる（`t` に依存しない）ため、`at()` を呼ぶたびに再計算せず
-/// `Spring::new()` 時点で確定させる。これにより (1) 呼び出しごとの
-/// 再計算コストを避けつつ、(2) 極端な `x0`（例: `from`/`to` の差が
-/// 1e308 級）でオーバーフローする組み合わせを構築時に検出できる
-/// （イシュー #2426 レビュー指摘: `at()` 側で NaN/Inf を返すのではなく
-/// `Spring::new()` が `None` を返すべき）。
+/// 振幅係数（`b`/`c`/`overdamped` の `a`,`b`）は `x0`/`v0` だけで定まり `t` に依存しないため、
+/// `Spring::new()` 時点で確定させる。呼び出しごとの再計算を避けつつ、極端な `x0`
+/// （例: `from`/`to` の差が 1e308 級）でオーバーフローする組み合わせを構築時に `None` として
+/// 検出できる（`at()` 側で NaN/Inf を返さない）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Region {
     /// 不足減衰（ζ < 1）: 振動しながら収束する。`b` は sin 成分の振幅係数
@@ -283,7 +254,7 @@ pub struct Spring {
 /// 臨界減衰の変位・速度の包絡線はこの形をとり、`s* = 1/ω − A/B` に極大を
 /// 持つため単調減少ではない。`Spring::at` の収束判定は「以後どの時刻でも
 /// 閾値以下」を保証する必要があるので、`t < s*` のときは極大値
-/// `e^{-ω·s*}·B/ω` を、それ以外は現在値を返す（PR #2426 codex 指摘）。
+/// `e^{-ω·s*}·B/ω` を、それ以外は現在値を返す。
 fn future_sup_linear_decay(omega: f64, a: f64, b: f64, t: f64) -> f64 {
     if b == 0.0 {
         return (-omega * t).exp() * a;
@@ -301,10 +272,8 @@ impl Spring {
     /// の範囲外（`damping == 0.0` の無減衰も含む）・`from`/`to`/
     /// `initial_velocity` の絶対値が [`MAX_ABS_VALUE`] を超える・
     /// いずれかが非有限値のいずれかを満たす場合は `None` を返す
-    /// （ライブラリコードで panic しない）。この入力ドメインの境界化に
-    /// より、`at()` 内部の全中間演算が構成的にオーバーフローしないことを
-    /// 保証する（イシュー #2426 レビュー指摘: `at()` 側の非有限フォール
-    /// バックで収束扱いにするのではなく、構築時に拒否すべき）。
+    /// （ライブラリコードで panic しない）。この入力ドメインの境界化により、
+    /// `at()` 内部の全中間演算が構成的にオーバーフローしないことを保証する。
     pub fn new(config: SpringConfig, from: f64, to: f64, initial_velocity: f64) -> Option<Self> {
         let SpringConfig {
             stiffness,
@@ -333,18 +302,11 @@ impl Spring {
             return None;
         }
 
-        // `stiffness / mass` や `stiffness * mass` を直接計算すると、両者が
-        // 極端な値（例: 1e200 同士）のとき中間結果がオーバーフローして
-        // Inf・アンダーフローして 0 になり、ζ を偽って算出しうる
-        // （例: stiffness=damping=mass=1e200 は本来 ζ=1 の臨界減衰だが、
-        // stiffness*mass=1e400 が Inf に丸まり ζ=0 の無減衰振動と誤判定
-        // される。イシュー #2426 レビュー指摘）。各項を先に sqrt してから
-        // 掛ける／割ることで積・商を直接作らず中間結果の範囲を抑える。
-        // ζ の分母も `2.0 * stiffness.sqrt() * mass.sqrt()` をまとめて
-        // 計算すると、両 sqrt が揃って巨大（stiffness=damping=mass=1e308
-        // 等）なとき積自体が Inf に丸まり ζ=0（無減衰振動）を誤って
-        // 返す（`damping_ratio` と同じ不具合、イシュー #2426 レビュー
-        // 指摘）。逐次除算にして中間結果を Inf にしない。
+        // `stiffness / mass` や `stiffness * mass` を直接計算すると、極端な値（例: 1e200 同士）で
+        // 中間結果が Inf や 0 になり ζ を偽って算出しうる（stiffness=damping=mass=1e200 は本来
+        // ζ=1 の臨界減衰だが、stiffness*mass が Inf に丸まり ζ=0 と誤判定される）。
+        // 各項を先に sqrt してから掛ける／割り、ζ の分母も `damping_ratio` と同様に
+        // 逐次除算にして、積・商を直接作らず中間結果の範囲を抑える。
         let omega0 = stiffness.sqrt() / mass.sqrt();
         let zeta = damping / 2.0 / stiffness.sqrt() / mass.sqrt();
         // 上記の安定化後もなお非有限・非正な結果が出た場合（両方の入力が
@@ -354,10 +316,8 @@ impl Spring {
             return None;
         }
         let x0 = from - to;
-        // `from`/`to` は個別には有限でも、両者が離れた極端な値（例:
-        // from=1e308, to=-1e308）だと差が f64 の表現範囲を超えて Inf に
-        // なりうる（イシュー #2426 レビュー指摘）。表現不能な変位を後段
-        // （`at()` の decay*x0 等）へ伝播させず、ここで弾く。
+        // `from`/`to` が個別に有限でも、離れた極端な値（例: from=1e308, to=-1e308）だと差が
+        // Inf になりうる。表現不能な変位を後段（`at()` の decay*x0 等）へ伝播させずここで弾く。
         if !x0.is_finite() {
             return None;
         }
@@ -382,43 +342,29 @@ impl Spring {
                 b,
             }
         } else {
-            // `(zeta * zeta - 1.0).sqrt()` は zeta が巨大（例:
-            // stiffness=mass=1, damping=1e200 → zeta=5e199）だと
-            // zeta*zeta 自体が Inf へオーバーフローし disc=Inf・r1/r2 が
-            // NaN になる（イシュー #2426 レビュー指摘）。
-            // disc = zeta·sqrt(1 - 1/zeta²) と変形すると、zeta² が
-            // オーバーフローしても 1/Inf = 0 で sqrt(1) = 1 に丸まり
-            // disc ≈ zeta（zeta 自体は有限）という正しい近似へフォール
-            // バックする。
+            // `(zeta * zeta - 1.0).sqrt()` は zeta が巨大（例: stiffness=mass=1, damping=1e200）だと
+            // zeta*zeta が Inf になり disc=Inf・r1/r2 が NaN になる。
+            // disc = zeta·sqrt(1 - 1/zeta²) と変形すれば、zeta² がオーバーフローしても
+            // 1/Inf = 0 で disc ≈ zeta という正しい近似になる。
             let disc = zeta * (1.0 - 1.0 / (zeta * zeta)).sqrt();
-            // r1 = -omega0·(zeta - disc) は zeta が大きいほど
-            // zeta - disc が真の値（≈ 1/(2·zeta)）に対し桁落ちする
-            // （例: stiffness=damping=1e18, mass=1 で r1 が -0 に丸まり
-            // 減衰が exp(-t) から消える、イシュー #2426 レビュー指摘）。
-            // zeta² - disc² = 1（定義上）を使い
-            // zeta - disc = 1 / (zeta + disc) へ有理化することで、
-            // 差の桁落ちを経由せず r1 を直接計算する。
+            // r1 = -omega0·(zeta - disc) は zeta が大きいほど zeta - disc が桁落ちする
+            // （例: stiffness=damping=1e18, mass=1 で r1 が -0 に丸まり減衰が消える）。
+            // zeta² - disc² = 1 より zeta - disc = 1 / (zeta + disc) へ有理化し、
+            // 桁落ちを経由せず r1 を直接計算する。
             let r1 = -omega0 / (zeta + disc);
-            // r2 = -omega0·(zeta + disc) は、r1・disc 単体は有限でも
-            // omega0 と (zeta+disc) が共に巨大（例: stiffness=1,
-            // damping=1e200, mass=1e-200 → omega0=1e100, zeta+disc=1e300）
-            // だと積 1e400 が -Inf へオーバーフローする（イシュー #2426
-            // レビュー指摘）。この場合の真の r2 はそもそも f64 の表現
-            // 範囲を超えており安定化のしようがないため、非有限値を
-            // 後段（`at()` の decay 計算）へ伝播させず構築時に拒否する。
+            // r2 = -omega0·(zeta + disc) は、omega0 と (zeta+disc) が共に巨大（例: stiffness=1,
+            // damping=1e200, mass=1e-200）だと積が -Inf になる。真の r2 が f64 の表現範囲を
+            // 超えており安定化できないため、非有限値を `at()` へ伝播させず構築時に拒否する。
             let r2 = -omega0 * (zeta + disc);
             if !r1.is_finite() || !r2.is_finite() {
                 return None;
             }
             // 振幅係数 a は `(v0 - r2*x0) / (r1-r2)` の定義どおり。
             let a = (v0 - r2 * x0) / (r1 - r2);
-            // b は `x0 - a`（差し引き）で求めると、a が x0 に近い値へ
-            // 丸まる入力（例: stiffness=damping=1e18, mass=1 で a が -1
-            // に丸まり b=0 になる）で桁落ちし、`at(0).velocity` が本来の
-            // 初速度 v0 を再現しない（イシュー #2426 レビュー指摘）。
-            // 初期条件 a+b=x0, a*r1+b*r2=v0 を b について直接解いた
-            // `b = (r1*x0 - v0) / (r1-r2)` を使うことで、差し引きによる
-            // 精度損失を経由せず b を求める。
+            // b を `x0 - a` で求めると、a が x0 に近い値へ丸まる入力（例: stiffness=damping=1e18,
+            // mass=1 で a が -1 に丸まり b=0 になる）で桁落ちし、`at(0).velocity` が v0 を再現しない。
+            // 初期条件 a+b=x0, a*r1+b*r2=v0 を b について直接解いた `b = (r1*x0 - v0) / (r1-r2)`
+            // を使い、差し引きによる精度損失を避ける。
             let b = (r1 * x0 - v0) / (r1 - r2);
             if !a.is_finite() || !b.is_finite() {
                 return None;
@@ -453,40 +399,27 @@ impl Spring {
     /// 時刻 `t`（秒）における値・速度・収束済みかを返す。
     ///
     /// `t` が負・NaN の場合は `t = 0.0` として扱う。`t >= MAX_SETTLE_DURATION`
-    /// （上限到達）は強制収束として扱い、`+∞` も含めて収束済み状態を返す
-    /// （motion.dev の `maxGeneratorDuration` 到達時と同じ「目標へ終端する」
-    /// 挙動。PR #2426 Bugbot 指摘: 実用上 10 秒経っても収束しない設定
-    /// （例: stiffness=1, damping=1, mass=1, 移動量 1000）は
-    /// `settle_duration()` が `MAX_SETTLE_DURATION` を返すにもかかわらず
-    /// `at(MAX_SETTLE_DURATION).done` が false のままだと、
-    /// `settle_duration()` の返す時刻で必ず `done` になるという契約が
-    /// 崩れる）。
+    /// （`+∞` を含む）は強制収束として扱い、収束済み状態を返す（motion.dev の
+    /// `maxGeneratorDuration` 到達時と同じ「目標へ終端する」挙動）。実用上 10 秒経っても収束しない
+    /// 設定（例: stiffness=1, damping=1, mass=1, 移動量 1000）でも、`settle_duration()` が返す
+    /// 時刻で必ず `done` になる契約を守るため。
     ///
-    /// 収束判定は瞬時値ではなく**包絡線**（以後どの時刻でも `|x|`・`|v|` を
-    /// 上から抑える上限）で行う: `envelope(t) <= rest_delta &&
-    /// v_envelope(t) <= rest_speed`。motion.dev は瞬時値 `|x(t)| <= rest_delta`
-    /// の AND 判定だが、ωd が `rest_speed`/`rest_delta` 比に対し小さい
-    /// 柔らかいばねでは、ゼロ交差の瞬間に瞬時値・速度の両方がたまたま
-    /// 閾値内へ収まり、その直後のピークが `rest_delta` を再び超えるにも
-    /// かかわらず `done=true` を返してしまう（PR #2426 Bugbot 指摘）。
-    /// `envelope(t) <= rest_delta` はこの時刻以降どの `t'` でも
-    /// `|x(t')| <= envelope(t) <= rest_delta` を構造的に保証するため、
-    /// 振動途中でのこの早期終了が起こらない。速度側も同様に以後の `|v|`
-    /// の上限で判定する（瞬時値だと `done` が単調にならず、収束後の
-    /// サンプルで再び `done=false` へ戻る。PR #2426 codex 指摘）。両包絡線
-    /// は時刻について単調非増加のため、`done` は一度 true になれば以後の
-    /// 全時刻で true に保たれる。
-    /// `done == true` のとき `value` は `to` に完全一致し `velocity` は
-    /// `0.0` にスナップする（残差を後続フレームへ漏らさず、#2381 の
-    /// `linear()` 末尾値が正確に 1 になる契約を満たすため）。
+    /// 収束判定は瞬時値ではなく**包絡線**（以後どの時刻でも `|x|`・`|v|` を上から抑える上限）で
+    /// 行う: `envelope(t) <= rest_delta && v_envelope(t) <= rest_speed`。motion.dev は瞬時値
+    /// `|x(t)| <= rest_delta` の AND 判定だが、ωd が小さい柔らかいばねではゼロ交差の瞬間に
+    /// 瞬時値・速度が閾値内へ入り、直後のピークが `rest_delta` を再び超えても `done=true` を
+    /// 返してしまう。包絡線なら `|x(t')| <= envelope(t) <= rest_delta` が以後の全 `t'` で保証される。
+    /// 速度側も以後の `|v|` の上限で判定する（瞬時値だと `done` が単調にならない）。両包絡線は
+    /// 時刻について単調非増加のため、`done` は一度 true になれば以後の全時刻で true に保たれる。
+    /// `done == true` のとき `value` は `to` に完全一致し `velocity` は `0.0` にスナップする
+    /// （残差を後続フレームへ漏らさず、#2381 の `linear()` 末尾値が正確に 1 になる契約を満たすため）。
     pub fn at(&self, t: f64) -> SpringState {
         // 負・NaN は t=0 へ丸める。
         let t = if t.is_nan() || t <= 0.0 { 0.0 } else { t };
-        // 上限到達（`+∞` を含む）は強制収束として扱う（PR #2426 Bugbot
-        // 指摘）。`Spring::new` が `damping >= MIN_PARAM` を保証するため
-        // 数学的には decay が 0 に近づく時刻だが、値そのものは意図的に
-        // 参照せず一律 `to`/`0.0` へスナップする（「上限到達」と「真の
-        // 収束」を同じ終端状態として扱う設計）。
+        // 上限到達（`+∞` を含む）は強制収束として扱う。`Spring::new` が
+        // `damping >= MIN_PARAM` を保証するため数学的には decay が 0 に近づく時刻だが、
+        // 値そのものは意図的に参照せず一律 `to`/`0.0` へスナップする
+        // （「上限到達」と「真の収束」を同じ終端状態として扱う設計）。
         if t >= MAX_SETTLE_DURATION {
             return SpringState {
                 value: self.to,
@@ -502,8 +435,7 @@ impl Spring {
             } => {
                 let decay = (-zeta_omega0 * t).exp();
                 // decay が 0 まで下振れした時点で以後は収束済み（x=v=0）として
-                // 扱い、sin_cos への以後の計算を行わない（イシュー #2426
-                // レビュー指摘）。
+                // 扱い、sin_cos への以後の計算を行わない。
                 if decay == 0.0 {
                     (0.0, 0.0, 0.0, 0.0)
                 } else {
@@ -529,9 +461,8 @@ impl Spring {
                     (0.0, 0.0, 0.0, 0.0)
                 } else {
                     // `self.x0 + c * t` を先に評価すると、`x0`/`c` が極端に
-                    // 大きい値（例: 1e308）のとき decay 適用前に和が f64 の
-                    // 表現範囲を超えて Inf になり、`decay * Inf` が Inf/NaN
-                    // を返してしまう（イシュー #2426 レビュー指摘）。
+                    // 大きい値（例: 1e308）のとき decay 適用前に和が Inf になり、
+                    // `decay * Inf` が Inf/NaN を返してしまう。
                     // decay を先に `c` へ掛けてから `t` を掛けることで、
                     // 各中間項を decay 分だけ縮小してから合成し、最終的に
                     // 表現可能な値であれば途中でオーバーフローしない。
@@ -541,8 +472,8 @@ impl Spring {
                     // 包絡線: |x(s)| <= e^{-ω0·s}·(|x0| + |c|·s)（三角不等式）。
                     // この形は単調減少ではなく極大を持つため、現在値だけでは
                     // 「以後どの時刻でも rest_delta 以下」を保証できない
-                    // （PR #2426 codex 指摘: from=to、初速のみの入力で at(0) が
-                    // done になる）。`future_sup_linear_decay` で以後の上限を取る。
+                    // （例: from=to、初速のみの入力で at(0) が done になる）。
+                    // `future_sup_linear_decay` で以後の上限を取る。
                     let envelope = future_sup_linear_decay(omega0, self.x0.abs(), c.abs(), t);
                     // 速度包絡線: v = e^{-ω0·s}·((c − ω0·x0) − ω0·c·s) なので
                     //   |v(s)| <= e^{-ω0·s}·(|c − ω0·x0| + ω0·|c|·s)。同型で上限を取る。
@@ -571,12 +502,9 @@ impl Spring {
         // `Spring::new` の入力ドメイン境界化（[`MIN_PARAM`]/[`MAX_PARAM`]/
         // [`MAX_ABS_VALUE`]）により、ここに到達する時点で `x`/`v`/
         // `self.to + x` はいずれも構成的に有限であることが保証されている
-        // （証明の要旨は [`MIN_PARAM`] のコメント参照）。以前はここで
-        // 非有限値を収束済み（x=v=0）や `value = self.to` へ丸めていたが、
-        // その丸めは「計算失敗」と「真の収束」を区別できず、収束判定
-        // （`done`）を誤って成立させてしまう副作用があった（イシュー #2426
-        // レビュー指摘）。デバッグビルドでのみ不変条件を検証し、リリース
-        // ビルドでは値をそのまま用いる。
+        // （証明の要旨は [`MIN_PARAM`] のコメント参照）。非有限値を収束済みへ丸めると
+        // 「計算失敗」と「真の収束」を区別できず `done` を誤って成立させるため、丸めない。
+        // デバッグビルドでのみ不変条件を検証し、リリースビルドでは値をそのまま用いる。
         debug_assert!(
             x.is_finite() && v.is_finite() && envelope.is_finite() && v_envelope.is_finite(),
             "at() produced non-finite x/v/envelope: x={x} v={v} envelope={envelope} v_envelope={v_envelope}"
@@ -627,7 +555,7 @@ mod tests {
 
     #[test]
     fn done_is_monotone_after_settle_duration() {
-        // PR #2426 codex 指摘: 速度を瞬時値で判定すると default 設定でも
+        // 速度を瞬時値で判定すると default 設定でも
         // at(1.1) が done、at(1.15) が done=false へ戻る。
         let cases = [
             (SpringConfig::default(), 0.0, 1.0, 0.0),
@@ -668,7 +596,7 @@ mod tests {
 
     #[test]
     fn critical_damping_does_not_finish_before_initial_velocity_peak() {
-        // PR #2426 codex 指摘: from=to で初速のみの臨界減衰は x(0)=0 のため
+        // from=to で初速のみの臨界減衰は x(0)=0 のため
         // 瞬時包絡線が 0 になり、後続の極大（≈0.033）を残したまま done になる。
         let config = SpringConfig {
             stiffness: 0.01,
@@ -964,7 +892,7 @@ mod tests {
 
     #[test]
     fn from_duration_bounce_settle_duration_respects_nonzero_velocity() {
-        // イシュー #2426 レビュー指摘の回帰確認: 包絡線に変位成分
+        // 回帰確認: 包絡線に変位成分
         // （sqrt(1+b²)）を含めない実装は、初速がある入力で偽の根
         // （実際にはほぼ減衰していない ω0）を選び、duration=0.5 秒の
         // 要求に対し settle_duration が約 5.2 秒（10 倍超）になっていた。
@@ -1004,7 +932,7 @@ mod tests {
 
     #[test]
     fn from_duration_bounce_domain_configs_are_usable_by_spring_new() {
-        // イシュー #2426 レビュー指摘（P1/Medium 再指摘）の回帰確認:
+        // 回帰確認:
         // `from_duration_bounce` の文書化された入力域（duration の
         // clamp 範囲 [0.01, 10.0]・bounce の clamp 範囲 [0, 1]）の端点・
         // 代表点を格子状に走査し、`velocity=0`・`mass=1.0` という典型
@@ -1070,7 +998,7 @@ mod tests {
 
     #[test]
     fn new_avoids_overflow_and_underflow_in_derived_coefficients() {
-        // イシュー #2426 レビュー指摘の回帰確認: stiffness・damping・mass が
+        // 回帰確認: stiffness・damping・mass が
         // 揃って極端な値のとき、`stiffness * mass` を直接計算すると
         // オーバーフローして Inf に丸まり、本来 ζ=1（臨界減衰）となる
         // べき入力が ζ=0（無減衰振動、Region::Underdamped）と誤判定
@@ -1104,7 +1032,7 @@ mod tests {
 
     #[test]
     fn damping_ratio_avoids_overflow_with_extreme_uniform_inputs() {
-        // イシュー #2426 レビュー指摘の回帰確認: stiffness=damping=mass が
+        // 回帰確認: stiffness=damping=mass が
         // 揃って極端な値（1e308）のとき、分母をまとめて計算すると
         // `2.0 * sqrt(stiffness) * sqrt(mass)` 自体が Inf に丸まり、
         // 本来 ζ=0.5 のばねを ζ=0（無減衰振動）と誤判定していた。
@@ -1135,7 +1063,7 @@ mod tests {
 
     #[test]
     fn overdamped_roots_avoid_cancellation_and_overflow() {
-        // イシュー #2426 レビュー指摘の回帰確認その1: 大きな zeta
+        // 回帰確認その1: 大きな zeta
         // （桁落ちする素朴な計算 `-omega0*(zeta-disc)` では r1 が -0 に
         // 丸まり、減衰が exp(-t) から消える）を、入力ドメインの境界化
         // 後も許容範囲内の組み合わせ（stiffness=damping=MAX_PARAM,
@@ -1163,7 +1091,7 @@ mod tests {
             s1.value
         );
 
-        // イシュー #2426 レビュー指摘の回帰確認その2: damping が
+        // 回帰確認その2: damping が
         // stiffness/mass に対し極端に大きい（許容範囲の上限
         // `MAX_PARAM`）組み合わせでも `(zeta*zeta - 1.0).sqrt()` が
         // オーバーフローせず at() が有限値を返す。
@@ -1179,7 +1107,7 @@ mod tests {
 
     #[test]
     fn new_rejects_out_of_range_displacement() {
-        // イシュー #2426 レビュー指摘の回帰確認: 変位・初速度の絶対値が
+        // 回帰確認: 変位・初速度の絶対値が
         // [`MAX_ABS_VALUE`] を超える入力は、個別には有限であっても
         // 入力ドメインの境界化により構築時に一括で拒否される（`at()`
         // 側で非有限値を丸めて誤魔化す経路を持たない）。
@@ -1190,7 +1118,7 @@ mod tests {
 
     #[test]
     fn from_duration_bounce_newton_non_convergence_falls_back_to_default() {
-        // イシュー #2426 レビュー指摘の回帰確認: Newton 法が
+        // 回帰確認: Newton 法が
         // `NEWTON_ITERATIONS` 回で収束しない極端な velocity
         // （例: 1e6）を残差確認なしに成功として返すと、誤った
         // stiffness/damping が生成される。未収束は既定値へ
@@ -1201,7 +1129,7 @@ mod tests {
 
     #[test]
     fn from_duration_bounce_avoids_underflow_with_tiny_mass() {
-        // イシュー #2426 レビュー指摘の回帰確認: `(mass * stiffness).sqrt()`
+        // 回帰確認: `(mass * stiffness).sqrt()`
         // を直接計算すると mass=1e-200 のとき積がアンダーフローしてゼロに
         // 丸まり、damping=0（無減衰）を誤って返していた。
         let config = SpringConfig::from_duration_bounce(0.5, 0.3, 0.0, 1e-200);
@@ -1211,7 +1139,7 @@ mod tests {
 
     #[test]
     fn new_rejects_overdamped_root_overflow() {
-        // PR #2426 codex レビュー指摘の回帰確認: stiffness=1,
+        // 回帰確認: stiffness=1,
         // damping=1e200, mass=1e-200 のような r1/r2 のオーバーフロー
         // 組み合わせは、入力ドメインの境界化（[`MIN_PARAM`]/
         // [`MAX_PARAM`]）により、damping・mass が個別に範囲外である
@@ -1227,7 +1155,7 @@ mod tests {
 
     #[test]
     fn overdamped_b_matches_initial_velocity_without_cancellation() {
-        // PR #2426 codex レビュー指摘の回帰確認: b を `x0 - a`
+        // 回帰確認: b を `x0 - a`
         // （差し引き）で求めると、a が -1 へ丸まる入力で b が 0 に
         // 桁落ちし、at(0).velocity が指定した初速度を再現できない
         // （実際には 1 を返していた）。入力ドメインの境界化後も許容
@@ -1251,7 +1179,7 @@ mod tests {
 
     #[test]
     fn at_avoids_overflow_in_critical_region_with_extreme_displacement() {
-        // PR #2426 codex レビュー P1 指摘の回帰確認: stiffness=1, damping=2,
+        // 回帰確認: stiffness=1, damping=2,
         // mass=1（ζ=1、Region::Critical）で `from` が入力ドメインの上限
         // （[`MAX_ABS_VALUE`]）に達するとき、構築時の係数 `c` 自体は
         // 有限でも `at()` 内部で `c * t` を先に評価すると表現範囲を
@@ -1271,7 +1199,7 @@ mod tests {
 
     #[test]
     fn at_avoids_overflow_in_final_value_addition() {
-        // PR #2426 codex レビュー P1 再指摘の回帰確認: x/v 単体は有限でも
+        // 回帰確認: x/v 単体は有限でも
         // `self.to + x`（最終 value の加算）自体がオーバーフローしうる
         // 組み合わせ（from/to が入力ドメインの上限付近で符号が異なる）。
         // 入力ドメインの境界化後は from/to の差が高々 2*MAX_ABS_VALUE に
@@ -1298,15 +1226,11 @@ mod tests {
 
     #[test]
     fn new_rejects_reported_zero_damping_overflow_example() {
-        // PR #2426 codex レビュー P1 再指摘
-        // （discussion_r3996960841）の回帰確認: stiffness=0.01,
-        // damping=0, mass=1, from=1.7e308, initial_velocity=1.7e307 は
-        // 無減衰（damping=0）ゆえ本来「静止しない」入力であり、
-        // t=3π/(4·0.1) 付近で速度計算の中間和が数学的にも f64 表現
-        // 範囲を超える。以前は非有限値を (0,0) へ丸めるフォールバックが
-        // 誤って done:true を返していたが、入力ドメインの境界化により
-        // damping=0（[`MIN_PARAM`] 未満）・from が [`MAX_ABS_VALUE`] を
-        // 超えることの双方で構築時に拒否される。
+        // 回帰確認: stiffness=0.01, damping=0, mass=1, from=1.7e308,
+        // initial_velocity=1.7e307 は無減衰（damping=0）ゆえ本来「静止しない」入力であり、
+        // t=3π/(4·0.1) 付近で速度計算の中間和が数学的にも f64 表現範囲を超える。
+        // 非有限値を (0,0) へ丸めて done:true を返すのではなく、damping=0（[`MIN_PARAM`] 未満）・
+        // from が [`MAX_ABS_VALUE`] を超えることの双方で構築時に拒否される。
         let config = SpringConfig {
             stiffness: 0.01,
             damping: 0.0,
@@ -1329,8 +1253,8 @@ mod tests {
     fn at_stays_finite_across_settle_duration_at_domain_boundary() {
         // 入力ドメインの境界値（MAX_ABS_VALUE・MIN_PARAM・MAX_PARAM）を
         // 同時に使う極端な構成でも、`at()` が settle_duration の探索
-        // 範囲全体で有限値を返すことを確認する（イシュー #2426 レビュー
-        // 指摘: 境界化そのものの正しさを直接検証する）。
+        // 範囲全体で有限値を返すことを確認する（境界化そのものの
+        // 正しさを直接検証する）。
         let config = SpringConfig {
             stiffness: MAX_PARAM,
             damping: MIN_PARAM,
@@ -1352,7 +1276,7 @@ mod tests {
 
     #[test]
     fn settle_duration_does_not_terminate_mid_oscillation() {
-        // PR #2426 Bugbot 指摘の回帰確認（指摘 1）: 瞬時値のみでの収束判定
+        // 回帰確認: 瞬時値のみでの収束判定
         // `|x(t)| <= rest_delta && |v(t)| <= rest_speed` は、ωd が
         // rest_speed/rest_delta 比に対し小さい柔らかいばねでは、ゼロ交差
         // の瞬間に両条件がたまたま同時成立し、その直後のピークが
@@ -1385,14 +1309,11 @@ mod tests {
 
     #[test]
     fn settle_duration_forces_convergence_at_max_settle_duration_cap() {
-        // PR #2426 Bugbot 指摘の回帰確認（指摘 2）: stiffness=1, damping=1,
-        // mass=1・移動量 1000 のような「10 秒経ってもまだ動いている」
-        // ばねは、`settle_duration()` が探索上限 `MAX_SETTLE_DURATION`
-        // （収束できず打ち切った旨のフォールバック値）を返すにも
-        // かかわらず、以前は `at(MAX_SETTLE_DURATION).done` が false の
-        // ままだった（スナップ経路が走らず #2381 のサンプル範囲末尾が
-        // 目標からずれる）。`at()` は上限到達を強制収束として扱うため、
-        // `settle_duration()` が返す時刻で必ず `done` になる。
+        // 回帰確認: stiffness=1, damping=1, mass=1・移動量 1000 のような「10 秒経ってもまだ
+        // 動いている」ばねは、`settle_duration()` が探索上限 `MAX_SETTLE_DURATION`
+        // （収束できず打ち切ったフォールバック値）を返す。`at(MAX_SETTLE_DURATION).done` が
+        // false だとスナップ経路が走らず #2381 のサンプル範囲末尾が目標からずれるため、
+        // `at()` は上限到達を強制収束として扱い、`settle_duration()` が返す時刻で必ず `done` になる。
         let config = SpringConfig {
             stiffness: 1.0,
             damping: 1.0,
@@ -1416,12 +1337,9 @@ mod tests {
 
     #[test]
     fn at_avoids_nan_in_underdamped_region_at_extreme_time() {
-        // PR #2426 codex レビュー P1 指摘の回帰確認: 既定パラメータ
-        // （Region::Underdamped）でも `at(1e308)` は `omega_d * t` が Inf へ
-        // オーバーフローし sin_cos(Inf) が NaN を返すため、以前は
-        // value/velocity が NaN になっていた。decay が 0 まで下振れした
-        // 時点で sin_cos の計算自体を打ち切る安定化後は、収束済み
-        // （done かつ value == to）を返すこと。
+        // 回帰確認: 既定パラメータ（Region::Underdamped）でも `at(1e308)` は `omega_d * t` が
+        // Inf へオーバーフローし sin_cos(Inf) が NaN を返しうる。decay が 0 まで下振れした
+        // 時点で sin_cos の計算自体を打ち切り、収束済み（done かつ value == to）を返すこと。
         let spring = Spring::new(SpringConfig::default(), 1.0, 0.0, 0.0).unwrap();
         let state = spring.at(1e308);
         assert!(state.value.is_finite(), "value={}", state.value);

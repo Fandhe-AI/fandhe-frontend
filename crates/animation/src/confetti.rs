@@ -1,34 +1,19 @@
-//! confetti パーティクルの決定的物理演算（イシュー #2533）。
+//! confetti パーティクルの決定的物理演算。
 //!
-//! Motion+ `components/confetti` を Rust へ再実装する。canvas 描画・
-//! `requestAnimationFrame` 駆動は本 crate の責務ではなく
-//! `fandhe-frontend-animation::confetti`（Web アダプタ、イシュー #2533）が
-//! 担う。本モジュールは「1 フレーム分の `dt` を受け取り、パーティクル群の
-//! 位置・速度・回転・寿命を進める」計算のみを提供する（DOM に一切触れない、
-//! `docs/design/animation-core-architecture.md` §2.1 の pull 型設計を踏襲）。
-//!
-//! # 可否判定（イシュー #2533 実装計画 §0 の要約）
-//!
-//! `docs/policy/intentional-non-adoption.md` §3.22 の headless-ui 入力系
-//! 部品（ImageCropper/SignaturePad/AngleSlider）canvas 非採用は「ポインタ
-//! 座標ストリームの非決定性・canvas ピクセル出力の機械検証困難性」が
-//! 理由であり、本モジュールはいずれにも該当しない: (1) confetti は
-//! `headless-ui` 部品ではなく `fandhe-animation`/`fandhe-frontend-animation`
-//! の装飾エフェクトであり対象範囲外、(2) アプリが消費する永続状態・出力
-//! データを持たない、(3) 本モジュールは固定シード・固定 `dt` 列に対して
-//! 常に同一のパーティクル軌跡を返す（`tests` 参照）ため決定的検証が最初
-//! から成立する。詳細は `docs/design/motion-reference-adoption-policy.md`
-//! §4「confetti」行を参照。
+//! Motion+ `components/confetti` を Rust へ再実装する。canvas 描画・`requestAnimationFrame`
+//! 駆動は本 crate の責務ではなく Web アダプタ `fandhe-frontend-animation::confetti` が担う。
+//! 本モジュールは「1 フレーム分の `dt` を受け取りパーティクル群の位置・速度・回転・寿命を進める」
+//! 計算のみを提供する（DOM に触れない。`docs/design/animation-core-architecture.md` §2.1）。
+//! canvas 非採用方針（`docs/policy/intentional-non-adoption.md` §3.22）に当たらない理由は
+//! `docs/design/motion-reference-adoption-policy.md` §4 を参照。
 //!
 //! # 決定性・乱数の性質
 //!
-//! [`ConfettiSim::spawn`] はシード付き自作 PRNG（splitmix64、[`SplitMix64`]）
-//! のみで初期速度・角度・色を決定する。**暗号学的乱数ではない**: 見た目の
-//! ばらつき用途にのみ使い、認証・トークン生成等セキュリティ上の予測不能性
-//! を要する用途へ転用しない（本モジュールの利用範囲でそのような用途は
-//! 想定していない）。`rand` crate は追加しない（`fandhe-animation` は
-//! 外部依存ゼロ、REQ-3）。同一シード・同一 `dt` 列であれば常に同一の
-//! パーティクル軌跡を返す。
+//! - 乱数: [`ConfettiSim::spawn`] はシード付き自作 PRNG（splitmix64、[`SplitMix64`]）のみで
+//!   初期速度・角度・色を決める。`rand` crate は追加しない（外部依存ゼロ、REQ-3）。
+//! - 再現性: 同一シード・同一 `dt` 列であれば常に同一の軌跡を返す。
+//! - 用途: **暗号学的乱数ではない**。見た目のばらつき専用で、認証・トークン生成等の
+//!   予測不能性を要する用途へ転用しない。
 
 use crate::interpolate::{Rgba, Vec2};
 
