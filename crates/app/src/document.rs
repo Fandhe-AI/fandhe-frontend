@@ -54,22 +54,18 @@ enum ScriptKind {
 ///
 /// head の出力順は `meta charset` → `meta viewport` → CSP meta（指定時）→ View Transitions
 /// スロット（[`ViewTransitions`]）→ `title` → stylesheet（指定順）→ [`Document::head_node`]（指定順）。
-/// script は body 末尾（利用者 body の後）に指定順で出す。CSP meta は meta 以降の要素にしか効かない
-/// ため、title・style・link・script より前に固定配置する。
+/// script は body 末尾（利用者 body の後）に指定順で出す。CSP meta は後続の要素にしか効かないため先頭側に置く。
 /// `lang` の既定は `"ja"`（`page_shell` と同値）。値は既定エスケープのみで BCP 47 検証はしない。
 ///
-/// HTTP ヘッダ（Cache-Control 等）は本型の責務外で、ハンドラ側で設定する。CSP は
-/// [`Document::content_security_policy`] で meta として出せるが、meta では `frame-ancestors`・
-/// `report-uri`・`report-to`・`sandbox` が無効で clickjacking 対策にならないため、可能なら
-/// HTTP ヘッダでの送出を推奨する。CSP は二次防御であり、一次防御は既定エスケープである。
+/// HTTP ヘッダ（Cache-Control 等）は本型の責務外でハンドラ側で設定する。meta の CSP では
+/// `frame-ancestors`・`report-uri`・`report-to`・`sandbox` が無効で clickjacking 対策にならないため、
+/// 可能なら HTTP ヘッダで送る。CSP は二次防御で、一次防御は既定エスケープである。
 ///
-/// # CSP 厳格構成のレシピ（inline の style / script を一切出さない）
+/// # CSP 厳格構成のレシピ
 ///
-/// `.content_security_policy(..)` + `.view_transitions(ViewTransitions::Stylesheet(..))` +
-/// `.stylesheet(..)` + `.script_module(..)` の組み合わせで、inline の `<style>`・`<script>` 本文を
-/// 一切出さない。ただし [`Document::head_node`] や body に inline style / script を入れないことは
-/// 利用者の責任であり、本型は渡されたノードを走査・除外しない（部分的なフィルタは誤った安心感を
-/// 与え、受け付けたノードを黙って落とす挙動は決定性を下げるため）。
+/// 下記の組み合わせで inline の `<style>`・`<script>` 本文を一切出さない。[`Document::head_node`] や
+/// body に inline style / script を入れないのは利用者の責任で、本型は渡されたノードを走査・除外しない
+/// （部分フィルタは誤った安心感を与え、黙って落とす挙動は決定性を下げるため）。
 ///
 /// ```
 /// use fandhe_frontend_app::{Document, ViewTransitions};

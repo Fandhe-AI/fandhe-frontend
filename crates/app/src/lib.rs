@@ -1,42 +1,23 @@
 //! `fandhe-frontend-app`: SSR / SSG / CSR 三モード共通のモード非依存コンポーネントライブラリ。
 //!
-//! `fandhe-frontend-core`（`Node` / `el` / `text` / `render` 等）**のみ**に依存する。マクロ DSL
-//! には依存せず、`Node` を返す通常の Rust 関数としてコンポーネントを記述する
-//! （`docs/api/component-api.md` の「コンポーネント記述の標準規約」に従う）。
+//! `fandhe-frontend-core`（`Node` / `el` / `text` / `render` 等）**のみ**に依存し、マクロ DSL には
+//! 依存しない（`docs/api/component-api.md` の「コンポーネント記述の標準規約」に従う）。
+//! ルーティング（[`router`]・[`routes`]）は `server`・`wasm-full` の双方から依存可能な唯一の層として
+//! 本クレートに置く（`docs/design/route-definition-sharing.md`）。
 //!
 //! # 三モード契約（REQ-6）
 //!
-//! [`list_page`] / [`detail_page`] / [`page_shell`] は、SSR（`fandhe-frontend-server` の
-//! axum ハンドラ想定・TASK-6.1c）・SSG（同クレートの静的書き出しバイナリ想定）・
-//! CSR（`fandhe-frontend-wasm-client` 想定・TASK-6.2 系）の**いずれのモードからも同一関数が
-//! そのまま呼ばれる**ことを前提とする。モード別の分岐・モード別の出力差異を
-//! 本クレートに持ち込まない（同一入力に対し常に同一の [`fandhe_frontend_core::render`]
-//! 出力を返すことをテストで固定する）。
+//! [`list_page`] / [`detail_page`] / [`page_shell`] はどのモードからも同一関数が呼ばれ、モード別の分岐・
+//! 出力差異を持たない。同一入力は常に同一の [`fandhe_frontend_core::render`] 出力になる（テストで固定）。
 //!
 //! # 既定エスケープの引き継ぎ（REQ-1）
 //!
-//! 本クレートはテキスト・属性値をすべて `fandhe_frontend_core::text` / `fandhe_frontend_core::el` の
-//! attrs 経由で組み立て、独自のエスケープ処理・独自の raw 出力経路を持たない。
-//! `format!` によるタグ文字列の直接組み立ては行わない（`coding-rust.md`
-//! 「HTML 文字列の直接組み立て禁止」）。[`page_shell`] は [`Document`] へ委譲し、
-//! [`Document::render`] が前置する `<!DOCTYPE html>\n` のみがユーザー入力を一切含まない
-//! 固定リテラルとして文字列結合される（`fandhe_frontend_core::render` 済みの既定エスケープ済み
-//! HTML の前に付与するのみであり、新たな迂回経路ではない）。
+//! テキスト・属性値はすべて `fandhe_frontend_core::text` / `el` の attrs 経由で組み立て、独自のエスケープ・
+//! raw 出力経路・`format!` によるタグ文字列の組み立てを持たない（`coding-rust.md`）。[`page_shell`] は
+//! [`Document`] へ委譲し、[`Document::render`] が前置する `<!DOCTYPE html>\n` だけが固定リテラルの結合となる。
 //!
-//! # スコープ外
-//!
-//! ハイドレーション支援 API（`find_attr_values`/`find_nav_targets` 相当）は
-//! `fandhe-frontend-core` 側の TASK-6.2 系で追加予定であり、本クレートでは使用しない。
-//! `server/src/main.rs`（SSR/SSG エントリ）は TASK-6.1c、三モード統合テストは
-//! TASK-6.1d のスコープであり本クレートには含めない。
-//!
-//! # ルーティング（[`router`] / [`routes`]、イシュー #407）
-//!
-//! `server`（SSR/SSG）・`wasm-full`（CSR）双方から依存可能な唯一の層
-//! （`structure.toml` の `allowed_dependents` 参照）として、パスマッチング
-//! エンジン（[`router`]）とルート表の単一定義（[`routes`]）を本クレートへ
-//! 集約する。詳細は各モジュールの doc コメントと
-//! `docs/design/route-definition-sharing.md` を参照。
+//! スコープ外: ハイドレーション支援 API は `fandhe-frontend-core` 側の TASK-6.2 系で追加予定。SSR/SSG
+//! エントリ（TASK-6.1c）と三モード統合テスト（TASK-6.1d）は本クレートに含めない。
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -300,12 +281,11 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 厳格な CSP の下では [`Document`] を直接使うこと。
 ///
 /// `@view-transition { navigation: auto; }`（CSS Level 2 の at-rule）は
-/// Cross-Document View Transitions を有効化する。過去の `<meta
-/// name="view-transition" content="same-origin">` は現行ブラウザ・仕様で
-/// 廃止扱いのため採用しない（Bugbot 指摘対応）。この CSS はユーザー入力を
-/// 含まない固定リテラルであり `text()` 経由で `<style>` 子ノードとして
+/// Cross-Document View Transitions を有効化する。`<meta name="view-transition"
+/// content="same-origin">` は現行ブラウザ・仕様で廃止扱いのため採用しない。この CSS は
+/// ユーザー入力を含まない固定リテラルであり `text()` 経由で `<style>` 子ノードとして
 /// 出力するため、既定エスケープ経路を迂回しない。フレームワーク固有の
-/// JS ラッパーを必要としない（PoC-3 の検証結果を踏襲）。
+/// JS ラッパーを必要としない（PoC-3 の検証結果）。
 pub fn page_shell(title: &str, body: Node) -> String {
     Document::new(title, body)
         .view_transitions(ViewTransitions::InlineStyle)

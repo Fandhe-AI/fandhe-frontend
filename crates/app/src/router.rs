@@ -1,55 +1,23 @@
-//! v1 共通コアのパスマッチングルーター（TASK-7.2b、イシュー #407 で
-//! `fandhe-frontend-server` から `fandhe-frontend-app` へ移設）。
+//! v1 共通コアのパスマッチングルーター（外部クレート非依存）。
 //!
-//! PoC-3 では axum の `Router` を直接利用していたが、本モジュールは
-//! **外部クレートに一切依存しないパスマッチング実装**として製品化した
-//! ものである。マッチング仕様は `docs/api/router-path-matching.md`
-//! （TASK-7.2a）で確定済みであり、本モジュールはその仕様どおりに実装
-//! している。仕様と実装に乖離が生じた場合は `docs/api/router-path-matching.md`
-//! を正として本モジュールを追従修正すること。
+//! 仕様は `docs/api/router-path-matching.md` が正で、乖離したら本モジュールを追従修正する。`server`・
+//! `wasm-full` の双方が共有できるよう `fandhe-frontend-app` に置き、`fandhe-frontend-server` は
+//! `fandhe_frontend_server::router` で再エクスポートする。ルート表は [`crate::routes`] が構築する。
 //!
-//! # 移設の経緯（イシュー #407）
-//!
-//! server（SSR/SSG）・wasm-full（CSR/ハイドレーション）の双方がルート表を
-//! 共有できるよう、エンジンを `fandhe-frontend-app`（`server`・`wasm-full` の双方から
-//! 依存可能な唯一の層、`structure.toml` の `allowed_dependents` 参照）へ
-//! 移設した。`fandhe-frontend-server` は [`crate::routes`] と同様、`fandhe_frontend_server::router`
-//! で本モジュールを再エクスポートし、`server/tests/router_resolution.rs`
-//! 等の既存呼び出し元は無修正のまま利用継続できる（公開 API パス非破壊）。
-//! ルート表自体（パターン + ハンドラ + タイトル）の単一定義は
-//! [`crate::routes`] が本モジュールを使って構築する。
-//!
-//! # 呼び出し文脈
-//!
-//! - HTTP・HTML を一切知らない。ハンドラ型 `H` はジェネリクスとして完全に
-//!   分離しており、SSR（`fandhe-frontend-server` の SSR エントリ、TASK-6.1c）・SSG（静的
-//!   書き出しバイナリ）・CSR（`fandhe-frontend-wasm-full` の `nav` モジュール、#407）・
-//!   単一バイナリ配布（TASK-9.1）のいずれの上位層からも同一の [`Router`] /
-//!   [`Router::resolve`] を呼び出せることを想定する。
-//! - 本モジュールの出力（[`Params`]）は生文字列のまま返す。HTML へ出力する
-//!   際は呼び出し元が必ず `fandhe_frontend_core::text` / `fandhe_frontend_core::el` の attrs 経由で
-//!   既定エスケープ（REQ-1）を通すこと。本モジュール自身は `format!` 等で
-//!   HTML 文字列を組み立てない。
+//! HTTP・HTML を知らず、ハンドラ型 `H` はジェネリクスで分離する。出力（[`Params`]）は生文字列のままなので、
+//! HTML へ出す呼び出し元は `fandhe_frontend_core::text` / `el` の attrs 経由で既定エスケープ（REQ-1）を通す。
 //!
 //! # マッチング仕様（v1）
 //!
-//! 詳細は `docs/api/router-path-matching.md` を参照。要点は以下のとおり。
-//!
 //! - セグメント単位の完全一致。`:name` は空でない 1 セグメントを捕捉する。
-//! - 登録順の先勝ち（優先度規則は v1 対象外）。
-//! - `?` 以降のクエリ文字列は照合前に切り落とす。
+//! - 登録順の先勝ち。`?` 以降のクエリ文字列は照合前に切り落とす。
 //! - 末尾スラッシュは正規化しない厳格一致（`/items/1/` と `/items/1` は別物）。
-//! - ワイルドカード（`*path`）・パーセントデコード・HTTP メソッド別
-//!   ディスパッチは v1 のスコープ外（`docs/api/router-path-matching.md` §4 参照）。
+//! - ワイルドカード（`*path`）・パーセントデコード・メソッド別ディスパッチ・優先度規則は v1 対象外。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 照合は文字列比較のみでファイルシステムへ一切触れない
-//!   （パストラバーサルの影響面を持たない）。
-//! - 登録ルート数 × リクエストパスのセグメント数に比例する線形走査のみ
-//!   （正規表現・再帰・バックトラックを一切使わない。DoS への耐性）。
-//! - 不正なパターン登録は `panic!` させず `Result::Err` として返す
-//!   （ライブラリコードでの panic 回避規約、`coding-rust.md`）。
+//! 照合は文字列比較のみでファイルシステムへ触れず、線形走査のみ（正規表現・再帰・バックトラック不使用）。
+//! 不正なパターン登録は `panic!` せず `Result::Err` で返す（`coding-rust.md`）。
 
 use std::fmt;
 
