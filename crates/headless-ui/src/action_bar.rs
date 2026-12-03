@@ -1,86 +1,19 @@
-//! ActionBar（複数選択操作バー）headless コンポーネント（イシュー #762、親トラッキング #520）。
+//! ActionBar（複数選択操作バー）headless コンポーネント。
 //!
-//! chakra-ui の ActionBar（`.claude/skills/chakra-ui` overlays/action-bar 相当）を
-//! 参考に、Root / Positioner / Content / SelectionTrigger / Separator /
-//! CloseTrigger の 6 anatomy パーツと、Phase 1（#524）の
-//! [`crate::state::Disclosure`] を埋め込んだ開閉状態機械 [`ActionBar`] を
-//! 提供する。構造上最も近い先行例は [`crate::dialog::Dialog`]（`Disclosure`
-//! 埋め込み + positioner/close-trigger 構成）であり、本モジュールはそのパターン
-//! に完全準拠する。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（純粋関数で完結）を直接呼んで組み立てる。
-//! CSR/hydration は [`ActionBar`]（[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! ActionBar を組み立てる想定である。
+//! Root / Positioner / Content / SelectionTrigger / Separator / CloseTrigger の 6 パーツと、[`crate::state::Disclosure`] 内蔵の開閉状態機械
+//! [`ActionBar`] を提供する（構成は [`crate::dialog::Dialog`] 準拠。dispatch `"open"`/`"close"`/`"toggle"`）。
 //!
 //! # 選択件数から open を導出する糖衣 API は持たない
+//! 選択件数からの開閉の導出は呼び出し側（アプリ状態を持つ層）の責務。Portal・外側クリック閉鎖・アニメーション・`placement` variant は範囲外。
 //!
-//! chakra-ui は `open={selection.size > 0}` のように選択件数から開閉を導出
-//! するが、本モジュールはそれを行わない。「選択操作 → 開閉状態の決定」は
-//! 呼び出し側（アプリケーション状態を持つ層）の責務とし、状態機械へは
-//! [`crate::state::Disclosure`] の既存契約（`"open"`/`"close"`/`"toggle"`
-//! dispatch）のみを持ち込む（既存 Disclosure 契約の一貫性優先）。
-//!
-//! # スコープ外（out-of-scope-tracking 対応）
-//!
-//! - Portal 描画・外側クリックでの閉鎖（`closeOnInteractOutside`）・
-//!   アニメーションは JS ランタイム側の責務であり本イシューのスコープ外
-//!   （SSR/属性出力のみ、[`crate::dialog`] と同じ判断）。
-//! - `placement` variant（`bottom-start`/`bottom-end` 等）: 既定の bottom
-//!   中央固定のみ実装する。variant 追加は styled 層の `SlotRecipe::variant`
-//!   で後続可能。
-//!
-//! # 参照基準（イシュー #1647: chakra-ui / Ark Popover との突合）
-//!
-//! ark-ui・Radix Primitives のいずれにも ActionBar 相当のコンポーネントは
-//! 存在しない（`docs/design/component-coverage-map.md` も chakra-ui 単独
-//! 参照）。chakra-ui の ActionBar 実装は独自の状態機械を持たず、Ark
-//! Popover（zag.js `popover.connect`）をそのまま再利用している。このため
-//! 本モジュールの属性仕様は zag.js popover の出力を基準に据える。
-//!
-//! - **是正**: [`content`] の `role` は `"toolbar"`（roving tabindex 等の
-//!   APG toolbar パターン必須要件を満たさない不完全な適用）から
-//!   `"dialog"`（非モーダル、`aria-modal` は付与しない）へ変更する
-//!   （**破壊的変更**）。あわせて開状態のみ [`crate::data_attrs::data_expanded`]
-//!   を付与し、`tabindex="-1"`（chakra `autoFocus: false` に対応。開時に
-//!   フォーカスを自動移動しない）を固定で付与する（呼び出し側 `attrs` に
-//!   `tabindex` があれば出力しない）。[`close_trigger`] は呼び出し側
-//!   `attrs` に `aria-label` が無く、かつ `children` が空（可視テキストを
-//!   持たない）のときに限り既定値 `"close"`
-//!   （[`CLOSE_TRIGGER_ARIA_LABEL`]、zag.js popover の `translations.closeTrigger`
-//!   既定値に合わせた固定英語リテラル）を付与する。`children` に可視
-//!   テキストがある場合は既定 `aria-label` を付与しない（WCAG 2.5.3
-//!   Label in Name 違反防止、Cursor Bugbot 指摘、PR #1909）。
-//! - **意図的に合わせない差分**: [`root`]（hydration ルートとして DOM を持つ
-//!   必要があるため、Ark Popover の DOM を描画しない `Root` と異なる）・
-//!   [`positioner`]（`hidden` 存在属性を pre-styled-ui が利用するため付与、
-//!   参照は素の `div`）・[`separator`]（`role="separator"` +
-//!   `aria-orientation="vertical"` を a11y 上の superset として維持、参照は
-//!   素の `div`）・`data-placement`/`data-side`（placement variant は
-//!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2 によりスタイル
-//!   層の責務としてスコープ外のまま）・`popover.rs::close_trigger` が既定
-//!   `aria-label` を持たない点（本イシューでは popover 自体を触らない、
-//!   別 issue の論点として据え置く）。
+//! # 参照基準（Ark Popover との突合）
+//! zag.js popover 準拠（`docs/design/component-coverage-map.md`）。[`content`] は `role="dialog"`（非モーダル）・開状態のみ
+//! [`crate::data_attrs::data_expanded`]・`tabindex="-1"` 固定（`attrs` に有れば出さない）。[`close_trigger`] は `aria-label` 無しかつ
+//! `children` 空のときだけ既定 [`CLOSE_TRIGGER_ARIA_LABEL`]。`data-placement`/`data-side` は不採用（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`hidden`）はすべて `&'static str`
-//!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない
-//!   （[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の既存
-//!   不変条件をそのまま継承する）。
-//! - 動的値（`label`・呼び出し側 `attrs`/`children` テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
-//!   に一元化し、本モジュールで独自の値を作らない。
-//! - hydration 属性（`data-hydrate-state`）はクライアント側で改ざんされうる
-//!   入力として扱う。[`ActionBar`] の [`fandhe_frontend_interactive::Hydrate`]
-//!   実装は [`crate::state::Disclosure`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
+//! - 属性名は `&'static str` 固定。動的値は [`fandhe_frontend_core::render`] の既定エスケープ経由（`raw_html()` 不使用）。
+//! - hydration 属性 `data-hydrate-state` は改ざんされうる入力で、`Disclosure` への全委譲により panic せず `HydrateError`。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_label, aria_orientation, role};
@@ -122,8 +55,7 @@ pub fn positioner<'a>(
 /// `role="dialog"`（非モーダル、`aria-modal` は付与しない） + `aria-label`
 /// （`label` は選択操作バーの読み上げ名、呼び出し側が渡す必須引数）を
 /// 付与する。開状態のときのみ `data-expanded` 存在属性を付与し（参照基準
-/// である zag.js popover の content と同じ語彙、モジュール doc「参照基準」
-/// 節参照）、`tabindex="-1"` を固定で付与する（呼び出し側 `attrs` に
+/// である zag.js popover の content と同じ語彙、モジュール doc 参照）、`tabindex="-1"` を固定で付与する（呼び出し側 `attrs` に
 /// `tabindex` が既にあれば出力しない、`has_caller_attr` 参照）。closed の
 /// とき `hidden` 存在属性を付与する。
 #[must_use]
@@ -198,7 +130,7 @@ fn has_caller_attr(attrs: &[(&str, &str)], key: &str) -> bool {
 /// を付与しない: `aria-label` はアクセシブルネームを完全に上書きするため、
 /// 可視テキストがあるにもかかわらず固定の `"close"` を付与すると
 /// 支援技術は可視テキストを読み上げず、WCAG 2.5.3 Label in Name 違反と
-/// なる（Cursor Bugbot 指摘、PR #1909）。
+/// なる。
 ///
 /// [`selection_trigger`] と同じく `type="button"` を固定で付与する。
 #[must_use]
@@ -424,7 +356,7 @@ mod tests {
     fn close_trigger_visible_children_do_not_get_default_aria_label() {
         // WCAG 2.5.3 Label in Name 回帰: children に可視テキストがある場合、
         // 固定の既定 aria-label="close" を付与すると支援技術がその可視
-        // テキストを読み上げず矛盾する（Cursor Bugbot 指摘、PR #1909）。
+        // テキストを読み上げず矛盾する。
         let html = render(&close_trigger(vec![], vec![text("Done")]));
         assert!(!html.contains(r#"aria-label="close""#));
         assert!(html.contains("Done"));

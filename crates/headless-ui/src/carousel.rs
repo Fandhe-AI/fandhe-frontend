@@ -1,146 +1,20 @@
-//! Carousel（スライド送り UI）headless コンポーネント（イシュー #754、
-//! 親 #748、祖父 #520）。
+//! Carousel（スライド送り UI）headless コンポーネント。8 パーツ（Root / Control / PrevTrigger / NextTrigger / ItemGroup / Item /
+//! IndicatorGroup / Indicator）と index 状態機械 [`Carousel`]。dispatch は `"next"`/`"prev"`/`"goto"`/`"first"`/`"last"`。
 //!
-//! ark-ui の Carousel
-//!（`.claude/skills/ark-ui/references/components/collection/carousel.md`
-//! 相当）を参考に、Root / Control / PrevTrigger / NextTrigger / ItemGroup /
-//! Item / IndicatorGroup / Indicator の 8 anatomy パーツと、
-//! [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装する index 状態機械
-//! [`Carousel`] を提供する。
+//! # 参考サイトとの突合
+//! zag.js 準拠で `data-orientation` を全パーツ、`data-index`（0-origin）を `item`/`indicator`、`data-inview` を `item`（`data-current` と同値）に出す。
+//! 追加しない: `progress-text`/`autoplay-trigger`/`id`/`dir`/`aria-controls`/`data-dragging`、`aria-hidden`（非 current を CSS で隠す呼び出し側が `attrs` で渡す）。
+//! `item_group` の `aria-live` は `"polite"` 固定。キー: 横向き ArrowRight/ArrowLeft・縦向き ArrowDown/ArrowUp → `Next`/`Prev`、Home/End → `First`/`Last`。
+//! DOM 配線・autoplay・pointer ドラッグはスコープ外（#1660。wasm-full の後続責務。REQ-11 予算の再評価が前提）。trigger/indicator は native `button` で Enter/Space は標準動作。
 //!
-//! # 参考サイトとの突合（イシュー #1660）
-//!
-//! zag.js（ark-ui の内部実装、`carousel.connect.ts`/`carousel.anatomy.ts`）
-//! を一次情報として突合した結果、以下を是正した:
-//!
-//! - **`data-orientation` を全パーツへ拡張**: 是正前は [`root`] のみが
-//!   出力していたが、zag.js は root/item-group/item/control/prev-trigger/
-//!   next-trigger/indicator-group/indicator の全パーツへ付与する。特に
-//!   `item-group` への欠落は実害があった:
-//!   `fandhe-frontend-pre-styled-ui` の recipe（`item-group[data-orientation=
-//!   "vertical"]`）が縦方向スライドの `translateY` 切替に依存しており、
-//!   呼び出し側が手動で `attrs` へ `data-orientation` を渡さない限り
-//!   縦方向 carousel が機能しなかった。
-//! - **`item`/`indicator` に `data-index`（0-origin、`usize` の Display
-//!   整形のみから合成）を追加**: zag.js の `item`/`indicator` が持つ位置
-//!   識別属性に追随する。
-//! - **`item` に `data-inview`（現在表示中スライドの存在属性）を追加**:
-//!   zag.js の `data-inview`（`slidesPerPage` 複数対応の可視判定）に相当し、
-//!   本実装は 1 スライド表示固定のため既存の `data-current` と同値で
-//!   出力する（`data-current` は既存呼び出し元・styled recipe が依存する
-//!   ため互換のため維持し、`data-inview` は zag 語彙追随の別名として並存
-//!   させる）。
-//! - **`CarouselAction::First`/`Last`（dispatch `"first"`/`"last"`）を追加**:
-//!   zag.js の `indicator-group` keydown は Home/End で先頭/末尾ページへ
-//!   直接移動する。`End` は `slide_count` を要し既存の `"goto"` payload
-//!   （固定 index）では表現できないため、決定的な専用 action として追加
-//!   する（[`crate::slider::Slider`] の `IncrementLarge`/`DecrementLarge`
-//!   と同型の先例）。
-//!
-//! 以下は意図的に参考サイトへ合わせていない（理由付き）:
-//!
-//! - **`progress-text`/`autoplay-trigger` パーツを追加しない**:
-//!   `progress-text`（"X / Y" 表示のみの装飾テキスト）は呼び出し側が通常の
-//!   テキストノードで代替でき、`autoplay-trigger` は下記 autoplay 自体が
-//!   スコープ外のため対応する trigger も不要。パーツ追加は Themes 側
-//!   `SLOTS`/golden CSS/`KNOWN_UNCOVERED` への連鎖を招くため、本イシューでは
-//!   見送り Issue 化候補とする。
-//! - **`aria-hidden`（非表示スライド）を付与しない**: zag.js は視覚的に隠れた
-//!   スライドへ `aria-hidden="true"` を付与するが、本モジュールは CSS を
-//!   前提としない SSR 静的マークアップを返すため、非 current スライドを
-//!   実際に隠さない構成で `aria-hidden` だけ付けると全スライドが可視のまま
-//!   支援技術からのみ隠れる不整合（WCAG 1.3.1 相当）になる。非 current を
-//!   CSS で隠す呼び出し側は `attrs` へ `("aria-hidden", "true")` を明示的に
-//!   渡す運用とする（原稿の自前 CSS 例参照）。
-//! - **`aria-controls`（trigger → item-group）/各パーツの `id`/`dir` を
-//!   付与しない**: 本モジュールに `id` 生成機構がなく（他 headless-ui
-//!   コンポーネント全体の既存方針）、必要な呼び出し側は `item_group` の
-//!   `attrs` に `id`、trigger の `attrs` に `aria-controls` を明示的に渡す。
-//! - **`data-dragging`（pointer drag 中）/`data-readonly`（indicator）を
-//!   追加しない**: pointer ドラッグ配線・indicator クリック配線がいずれも
-//!   本モジュールに存在しない現状では意味を持たない状態語彙のため、DOM
-//!   配線実装時に再検討する。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は [`Carousel::new`] で index を正規化してから各パーツメソッド
-//! （[`Carousel::root`]/[`Carousel::control`]/[`Carousel::prev_trigger`]/
-//! [`Carousel::next_trigger`]/[`Carousel::item_group`]/[`Carousel::item`]/
-//! [`Carousel::indicator_group`]/[`Carousel::indicator`]）を呼んで組み立てる。
-//! CSR/hydration は [`Carousel`] を経由し、dispatch（`"next"`/`"prev"`/
-//! `"goto"`/`"first"`/`"last"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! が本モジュールを呼んでスタイル済み Carousel を組み立てる想定である。
-//!
-//! # キーボード操作（現状の対応範囲）
-//!
-//! zag.js の `indicator-group` keydown 契約に対応する決定的な dispatch
-//! action は状態機械側に揃っている（横向き ArrowRight/ArrowLeft・縦向き
-//! ArrowDown/ArrowUp → [`CarouselAction::Next`]/[`CarouselAction::Prev`]、
-//! Home/End → [`CarouselAction::First`]/[`CarouselAction::Last`]）。ただし
-//! 実際のキーボードイベント配線（`keydown` リスナー登録・`orientation` に
-//! 応じたキー選別）は他コンポーネント同様
-//! `fandhe-frontend-wasm-full`（クライアントランタイム）側の後続責務であり、
-//! 本イシュー（#1660）のスコープ外とする（REQ-11 バンドル予算の再評価が
-//! 前提）。trigger/indicator は native `button` のためクリック（Enter/
-//! Space）は標準の DOM 挙動でカバーされる。
-//!
-//! # 決定的な遷移規則（受け入れ条件）
-//!
-//! - `slide_count == 0` のときはすべてのアクションが no-op（遷移不能な空
-//!   carousel を fail-closed に扱う）。
-//! - `Next`: 末尾（`index == slide_count - 1`）で `loop_ = true` なら `0` へ
-//!   循環、`false` なら no-op（端で停止、[`crate::slider::Slider`] が
-//!   `[min, max]` の端で clamp するのと同型の「端に留まる」判断）。
-//! - `Prev`: 先頭（`index == 0`）で `loop_ = true` なら `slide_count - 1` へ
-//!   循環、`false` なら no-op（[`Next`](CarouselAction::Next) と対称）。
-//! - `Goto(i)`: `i >= slide_count` は改ざん入力として fail-closed に無視する
-//!   （clamp して最寄りの有効値へ丸めるのではなく no-op。呼び出し側が
-//!   意図しない位置へ暗黙に着地させない）。
-//! - `First`: `slide_count > 0` のとき常に `0` へ移動する（既に先頭でも
-//!   no-op 同然の冪等な代入）。
-//! - `Last`: `slide_count > 0` のとき常に `slide_count - 1` へ移動する
-//!   （[`First`](CarouselAction::First) と対称）。
+//! # 決定的な遷移規則
+//! `slide_count == 0` は全アクション no-op。`Next`/`Prev` は端で `loop_` なら循環、でなければ no-op。`Goto(i)` の `i >= slide_count` は clamp せず無視。
+//! `First`/`Last` は `0`/`slide_count - 1` へ移動。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`）はすべて `&'static str`
-//!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない
-//!   （[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の既存不変条件
-//!   をそのまま継承する）。
-//! - 動的値（[`item`]/[`indicator`] が生成する `aria-label` 文字列・呼び出し側
-//!   `aria_label`/`attrs`/children）は [`fandhe_frontend_core::render`] の
-//!   既定エスケープを必ず経由する。`raw_html()` は使用せず、HTML 文字列を
-//!   直接組み立てない。[`item`]/[`indicator`] が組み立てる `"{n} of {m}"`/
-//!   `"Go to slide {n}"` 文字列、および `data-index` の整形値は `usize` の
-//!   Display 整形のみから合成し、任意の呼び出し側文字列がこれらへ混入する
-//!   経路はない。
-//! - 呼び出し側 `attrs` の `RESERVED` に列挙したフレームワーク固定キー
-//!   （`data-orientation`/`data-index`/`data-inview`/`data-current`/
-//!   `data-disabled`/`aria-current`、ASCII 大文字小文字無視）は
-//!   `drop_reserved` が fail-closed に除外する（[`crate::pin_input`] の
-//!   `drop_reserved` と同型のなりすまし防止。偽の位置・状態を注入できない）。
-//! - dispatch `"goto"` の payload はクライアント由来の信頼できない入力として
-//!   扱い、厳密な `usize` パースで fail-closed（パース不能は `None`、範囲外は
-//!   [`Carousel::update`] 側で no-op）。`"first"`/`"last"` は payload を
-//!   使用しない。
-//! - hydration 属性（`data-hydrate-index`/`-slide-count`/`-loop`/
-//!   `-orientation`）はクライアント側で改ざんされうる入力として扱う。
-//!   [`Carousel`] の [`fandhe_frontend_interactive::Hydrate`] 実装は panic
-//!   せず `HydrateError` を返す（パース不能・範囲外 index・不正な
-//!   `loop`/`orientation` 語彙をすべて拒否する。[`crate::slider::Slider`] と
-//!   同型の fail-closed 契約）。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - **autoplay（play/pause/`aria-live` 切替/delay）**: タイマー駆動の
-//!   非決定要素を初期実装から排除する。`item_group` の `aria-live` は
-//!   常に `"polite"` 固定とする（autoplay 実装時に切替対象となる想定）。
-//! - **pointer ドラッグ・キーボード操作（Arrow キー/スワイプ）の DOM 配線**:
-//!   他コンポーネント同様、クライアントランタイム
-//!   （`fandhe-frontend-wasm-full`）側の後続責務とする。本モジュールは SSR
-//!   静的マークアップと dispatch 契約のみを提供する（上記「キーボード操作」
-//!   節参照）。
+//! - 属性名は `&'static str` 固定。動的値は既定エスケープ経由（`raw_html()` 不使用）。`aria-label` と `data-index` は `usize` の Display 整形のみから合成。
+//! - `RESERVED`（`data-orientation`/`data-index`/`data-inview`/`data-current`/`data-disabled`/`aria-current`）は `drop_reserved` が除外。
+//!   `"goto"` の payload は厳密な `usize` パースで fail-closed。hydration 属性は改ざんされうる入力で、不正値は panic せず `HydrateError`。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_label, aria_roledescription, role};
@@ -266,8 +140,7 @@ pub fn next_trigger<'a>(
 
 /// ItemGroup パーツ（`div`）。`aria-live="polite"` を固定出力する
 /// （autoplay 非対応の初期実装ではスライド切替がユーザー操作起点のみで
-/// あるため、常に控えめな通知で安全側に倒す。モジュール doc「スコープ外」
-/// 節参照）。styled 層（`fandhe-frontend-pre-styled-ui`）が
+/// あるため、常に控えめな通知で安全側に倒す。モジュール doc 参照）。styled 層（`fandhe-frontend-pre-styled-ui`）が
 /// `--fandhe-carousel-index` CSS カスタムプロパティ（[`Carousel::item_group`]
 /// が出力する `style`）と `data-orientation`（イシュー #1660 で追加、
 /// `item-group[data-orientation="vertical"]` recipe が依存する）を参照して
@@ -330,8 +203,7 @@ pub fn indicator_group<'a>(
 /// Indicator パーツ（`button type="button"`）。`aria-label="Go to slide
 /// {index+1}"`（1-origin、[`item`] と同じ整形方針）を固定出力し、`current`
 /// が `true` のとき `aria-current="true"` + [`data_current`] を出力する
-/// （`aria-current="true"` は zag.js には存在しない超集合、モジュール doc
-/// 参照）。イシュー #1660: `data-index`（0-origin）・`data-orientation` を
+/// （`aria-current="true"` は zag.js には存在しない超集合、モジュール doc 参照）。イシュー #1660: `data-index`（0-origin）・`data-orientation` を
 /// 追加（zag.js 突合）。
 #[must_use]
 pub fn indicator<'a>(
@@ -363,7 +235,7 @@ pub enum CarouselAction {
     /// 前のスライドへ戻る（先頭かつ `loop` 無効なら no-op）。
     Prev,
     /// 指定した index のスライドへ直接移動する（`index >= slide_count` は
-    /// no-op、モジュール doc「決定的な遷移規則」参照）。
+    /// no-op、モジュール doc 参照）。
     Goto(usize),
     /// 先頭スライドへ移動する（zag.js の Home キー相当、イシュー #1660）。
     /// `slide_count == 0` は他アクション同様 no-op。
@@ -633,7 +505,7 @@ impl Component for Carousel {
     /// slide_count`）はここでは弾かず [`Carousel::update`] 側の no-op に
     /// 委ねる（`decode_action` は静的関数で `slide_count` へアクセスできない
     /// ため）。`"first"`/`"last"` は zag.js の Home/End キー相当
-    /// （イシュー #1660、モジュール doc「キーボード操作」節参照）。
+    /// （モジュール doc 参照）。
     fn decode_action(name: &str, payload: &str) -> Option<CarouselAction> {
         match name {
             "next" => Some(CarouselAction::Next),
@@ -1003,7 +875,7 @@ mod tests {
         // （dispatch は true を返す）が、`update()` 内で範囲外 index を
         // fail-closed に無視するため `index` 自体は変化しない（[`Slider`]
         // の `dispatch_increment_clamps_at_max` と同型の「認識はされるが
-        // 状態は変化しない」ケース、モジュール doc「決定的な遷移規則」参照）。
+        // 状態は変化しない」ケース、モジュール doc 参照）。
         let mut c = Carousel::new(1, 5, false, Orientation::Horizontal);
         assert!(dispatch(&mut c, "goto", "5"));
         assert_eq!(c.index(), 1);
