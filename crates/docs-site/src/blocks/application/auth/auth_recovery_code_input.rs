@@ -1,52 +1,20 @@
-//! `auth-recovery-code-input` block（イシュー #3828、親 #3824）。2 要素認証の
-//! 復旧コードを単一の入力欄で受け取る画面の静的な合成例。
+//! `auth-recovery-code-input` block（イシュー #3828、親 #3824）。2 要素認証の復旧コードを
+//! 単一の入力欄で受け取る画面の静的な合成例。
 //!
-//! # 使用部品
-//!
-//! `field`（label/helper_text 配線）+ `input`（単一の入力欄）/ `button`
-//! （Solid 確認）/ `link`（別手段・戻る導線）/ `heading`（見出し）/ `text`
-//! （説明文）の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 単一の入力欄を使う理由
-//!
-//! 桁ごとの入力欄（`pin_input`）は貼り付けやフォーカス移動といった入力挙動を
-//! クライアント側で配線する前提の部品であり、JS なしの認証画面では単一の
-//! 入力欄が最も確実に動く。復旧コードは桁数・区切りが可変でもあるため
-//! `field` + `input` で組む。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 確認ボタンは `button::button` の既定 `type="button"` のままで、入力欄は
-//! `name` も `value` も持たず送信経路と事前入力値を作らない。認証・検証
-//! ロジックを持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
-//!
-//! # `autocomplete` 等の属性値（固定リテラル）
-//!
-//! 型付き `autocomplete` の `input_with_autocomplete` に
-//! `AutocompleteToken::off()` を渡す（`off` は単独の語彙で、`webauthn` とは
-//! 併用できない）。属性値は静的リテラルのみで、任意文字列の経路は作らない。
-//! `autocomplete="off"` は、1 回しか使えない復旧コードがフォーム履歴へ残る
-//! ことを避け、`one-time-code` による SMS・メール由来コードの自動入力候補が
-//! 別の値を誘導することも避けるため。
-//! `autocapitalize="none"`/`spellcheck="false"` はコードの書き換えと下線を
-//! 防ぐ。英数字とハイフンの文字列なので `inputmode="numeric"` は付けない。
-//!
-//! # 「別手段」「戻る」導線は `link`
-//!
-//! どちらも実在する兄弟ページ（`../auth-otp-verify/`・`../login-01/`）への
-//! 遷移のため `link::root` を使う（`href="#"` を使わない方針）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field::root`/`input::input`/`button::button`/`heading::heading`/
-//! `text::text`/`link::root` は呼び出し側 `attrs` の `class` を除去する契約を
-//! 持つため、Demo 固有スタイルは `data-blocks-auth-recovery-code-input-*`
-//! 属性で渡し、素の `div` には `blocks-auth-recovery-code-input-*` class を
-//! 使う（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]`
-//! で混在する理由」節参照）。
+//! - 使用部品: `field` + `input` / `button` / `link` / `heading` / `text` の 6 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 単一の入力欄: 桁ごとの `pin_input` は貼り付け・フォーカス移動をクライアント側で配線する
+//!   前提のため、JS なしでは単一の入力欄が確実。復旧コードは桁数・区切りも可変。
+//! - `<form>` を使わず送信処理を持たない: 確認ボタンは既定 `type="button"`、入力欄は `name` も
+//!   `value` も持たない（`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
+//! - `autocomplete`: `input_with_autocomplete` に `AutocompleteToken::off()` を渡す（`off` は
+//!   単独の語彙で `webauthn` と併用不可。属性値は静的リテラルのみ）。1 回限りのコードを
+//!   フォーム履歴に残さず、`one-time-code` の自動入力候補が別の値を誘導するのも避ける。
+//!   `autocapitalize="none"`/`spellcheck="false"` を付け、英数字とハイフンなので `inputmode` は付けない。
+//! - 「別手段」「戻る」は実在する兄弟ページ（`../auth-otp-verify/`・`../login-01/`）への遷移のため `link::root`（`href="#"` を使わない方針）。
+//! - CSS フック: `drop_class_attr` により `class` が除去される部品は
+//!   `data-blocks-auth-recovery-code-input-*` 属性、素の `div` は `blocks-auth-recovery-code-input-*`
+//!   class を使う（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

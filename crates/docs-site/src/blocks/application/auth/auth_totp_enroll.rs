@@ -1,54 +1,23 @@
-//! `auth-totp-enroll` block（イシュー #3830、親 #3824）。2 要素認証（TOTP）の
-//! 登録画面を示す静的な合成例。認証アプリが読み取る QR コード、手入力用の
-//! 秘密鍵（コピー可）、数字 6 桁の確認コード入力を並べる。
+//! `auth-totp-enroll` block（イシュー #3830、親 #3824）。2 要素認証（TOTP）の登録画面を示す
+//! 静的な合成例。認証アプリが読み取る QR コード、手入力用の秘密鍵（コピー可）、数字 6 桁の
+//! 確認コード入力を並べる。
 //!
-//! # 使用部品
-//!
-//! `card`（骨格）/ `qr_code`（`otpauth` URI の SVG 表示）/ `clipboard`（秘密鍵の
-//! コピー）/ `pin_input`（確認コード 6 桁）/ `field`（ラベル・補助文の配線）/
-//! `button`（確認・キャンセル）の 6 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # URI・秘密鍵・発行者名はすべてダミー
-//!
-//! `ISSUER`/`ACCOUNT`/`SECRET`/`OTPAUTH_URI` は表示用の架空値であり、実在の鍵・
-//! サービスではない（`example.com` は RFC 2606 の予約ドメイン）。実アプリでは
-//! 秘密鍵をサーバー側で生成し、ログ・URL・属性・キャッシュへ出さない。
-//!
-//! # `otpauth` URI の出力経路
-//!
-//! URI は `qr_code::encode` で行列へ変換され、`pattern` の `d` 属性（数字と
-//! パスコマンド文字だけ）に変わる 1 経路のみで出力される。レンダリング結果の
-//! HTML に `otpauth` という文字列は現れない。QR の `aria_label` には URI を
-//! 含めず、説明文だけを渡す。encode 失敗時は説明テキストへ差し替える
-//! （`unwrap` は使わない）。
-//!
-//! # 秘密鍵が現れる箇所（`data-value` の例外）
-//!
-//! 秘密鍵がレンダリング結果に現れるのは (a) `code` 要素の表示テキスト、
-//! (b) `clipboard::root` の `data-value` 属性の 2 箇所だけ。`data-value` は
-//! クライアント側の配線へコピー対象を渡す部品の契約であり、アクセシブル
-//! ネームの計算対象ではない。`aria-label` などの名前・説明に使う属性には
-//! 秘密鍵も `otpauth` も入れない（テストで固定）。`value` 属性へ秘密を出す
-//! `clipboard::input` は使わない。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `<form>` を出力せず、ボタンは既定 `type="button"`、桁入力も `name` を持たない。
-//! 検証・送信は行わない静的な見本である
-//! （`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
-//!
-//! # `pin_input` の配線
-//!
-//! `auth_otp_verify` と同じ形。先頭桁に `field::label` の `for` 解決先 id、全桁に
-//! `aria-describedby`、全桁に `aria-labelledby`（ラベル id + 桁位置の
-//! visually-hidden id）を付ける。6 桁とも空の登録前状態で固定する。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! 部品は呼び出し側の `class` を除去するため、部品へ渡すフックは
-//! `data-blocks-auth-totp-enroll-*` 属性、素の `div` には
-//! `blocks-auth-totp-enroll-*` class を使う。
+//! - 使用部品: `card` / `qr_code`（`otpauth` URI の SVG 表示）/ `clipboard`（秘密鍵のコピー）/
+//!   `pin_input` / `field` / `button` の 6 部品（[`BLOCK`] の `parts` に一致させる契約。
+//!   `blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - ダミー値: `ISSUER`/`ACCOUNT`/`SECRET`/`OTPAUTH_URI` は架空値（`example.com` は RFC 2606 の予約
+//!   ドメイン）。実アプリでは秘密鍵をサーバー側で生成し、ログ・URL・属性・キャッシュへ出さない。
+//! - `otpauth` URI の出力経路: `qr_code::encode` で行列に変換され `pattern` の `d` 属性（数字と
+//!   パスコマンド文字だけ）に変わる 1 経路のみ。HTML に `otpauth` は現れず、QR の `aria_label` にも
+//!   URI を含めず説明文だけを渡す。encode 失敗時は説明テキストへ差し替える（`unwrap` は使わない）。
+//! - 秘密鍵が現れるのは `code` 要素の表示テキストと `clipboard::root` の `data-value`（クライアント側へ
+//!   コピー対象を渡す部品の契約で、アクセシブルネームの計算対象ではない）の 2 箇所だけ。名前・説明に
+//!   使う属性には秘密鍵も `otpauth` も入れない（テストで固定）。`clipboard::input` は使わない。
+//! - `<form>` を使わず送信処理を持たない: ボタンは既定 `type="button"`、桁入力も `name` を持たない
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - `pin_input` の配線は `auth_otp_verify` と同じ（先頭桁に `for` 解決先 id、全桁に `aria-describedby` と
+//!   `aria-labelledby`）。6 桁とも空の登録前状態で固定する。
+//! - CSS フック: 部品へは `data-blocks-auth-totp-enroll-*` 属性、素の `div` は `blocks-auth-totp-enroll-*` class。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

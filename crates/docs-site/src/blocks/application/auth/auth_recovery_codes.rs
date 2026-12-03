@@ -1,45 +1,21 @@
-//! `auth-recovery-codes` block（イシュー #3827）。2 要素認証の復旧コードを
-//! 登録直後に一度だけ表示し、一括コピーとダウンロードの導線を示す静的な合成例。
+//! `auth-recovery-codes` block（イシュー #3827）。2 要素認証の復旧コードを登録直後に
+//! 一度だけ表示し、一括コピーとダウンロードの導線を示す静的な合成例。
 //!
-//! # 使用部品
-//!
-//! `card`（骨格）/ `alert`（一度だけ表示の注意）/ `clipboard`（全コード一括
-//! コピー）/ `download_trigger`（装飾扱い）/ `button`（完了）の 5 部品を
-//! 合成する（`crate::blocks::Block::parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # `clipboard` root は 1 個に限る
-//!
-//! `headless_clipboard` は「1 root : 1 状態機械」を前提とし、マウントルート
-//! 配下の全 `clipboard` パーツへコピー済み表示を及ぼす。このため root は
-//! 1 個とし、`value` に全コードを改行連結した文字列を渡す。コード自体は
-//! `ul`/`li` で表示するので `clipboard::input` は使わない。無 JS の docs
-//! サイトでは押しても何も起きないが、実アプリで hydrate すれば機能する。
-//!
-//! # ダウンロードは装飾扱い
-//!
-//! core の `is_safe_url` は `data:`/`blob:` を拒否し href ごと出力しないため、
-//! クライアント側で Blob や data URL を作る構成は取らない。実アプリでは
-//! `Content-Disposition: attachment` と `Cache-Control: no-store` を付けた
-//! 同一オリジン URL をアプリ側が用意して渡す。本 Demo は `href=""` のまま
-//! `aria-disabled="true"` と `tabindex="-1"` を付け、CSS でも操作不能を示す
-//! （空 href のままだと現在のページ HTML が保存されてしまうため）。
-//!
-//! # `role="alert"` の扱い
-//!
-//! `alert::root` は `role="alert"` を固定で出す（表示時に読み上げられる）。
-//! 文言は短くし、`clipboard` の外に置く。
-//!
-//! # `<form>` を使わない・認証処理を持たない
-//!
-//! 復旧コードの生成・保存・検証はアプリの責務であり、本 block は画面構成
-//! だけを示す（`docs/policy/intentional-non-adoption.md` §3.25）。値は
-//! すべて明白な架空パターン（`demo-NNNN-code`）で、実在形式を模さない。
-//!
-//! # CSS フックの選び方
-//!
-//! 部品は `class` を除去するため `data-blocks-auth-recovery-codes-*` 属性を、
-//! 素の `div`/`ul` には `blocks-auth-recovery-codes-*` class を付ける。
+//! - 使用部品: `card` / `alert`（一度だけ表示の注意）/ `clipboard`（全コード一括コピー）/
+//!   `download_trigger`（装飾扱い）/ `button` の 5 部品（`crate::blocks::Block::parts` に
+//!   一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - `clipboard` root は 1 個: `headless_clipboard` は 1 root : 1 状態機械で、配下の全
+//!   `clipboard` パーツへコピー済み表示を及ぼす。`value` に全コードを改行連結して渡し、
+//!   コード自体は `ul`/`li` で表示する（`clipboard::input` は使わない）。
+//! - ダウンロードは装飾扱い: core の `is_safe_url` が `data:`/`blob:` を拒否するため Blob や
+//!   data URL は作らない。実アプリは `Content-Disposition: attachment` と `Cache-Control: no-store`
+//!   付きの同一オリジン URL を渡す。本 Demo は `href=""` に `aria-disabled="true"` と
+//!   `tabindex="-1"` を付け、CSS でも操作不能を示す（空 href だと現在のページ HTML が保存される）。
+//! - `alert::root` は `role="alert"` を固定で出すため、文言は短くし `clipboard` の外に置く。
+//! - `<form>` を使わず認証処理を持たない: 復旧コードの生成・保存・検証はアプリの責務
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。値は架空パターン（`demo-NNNN-code`）。
+//! - CSS フック: 部品には `data-blocks-auth-recovery-codes-*`、素の `div`/`ul` には
+//!   `blocks-auth-recovery-codes-*` class を付ける。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin

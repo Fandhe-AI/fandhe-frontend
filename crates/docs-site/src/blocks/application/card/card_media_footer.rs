@@ -1,76 +1,19 @@
-//! `card-media-footer` block（イシュー #2900。親 #2892「Phase 3: Blocks
-//! アプリケーション A」、ルート #2730「Blocks 目的別パーツ拡充ツリー」配下。
-//! Application / Card カテゴリの block の 1 つ、
-//! `crate::blocks::application::card` に登録する）。
+//! `card-media-footer` block（イシュー #2900、親 #2892）。カバー画像・タグ・題名・抜粋・下端の著者/メンバー情報で構成する「メディア付き
+//! カード」の合成例。集約元 2 件の差分を静的な 2 インスタンスで示す（詳細は `site/blocks/card-media-footer.md` の「原案差分メモ」節）。
 //!
-//! カバー画像・タグ・題名・抜粋・下端の著者/メンバー情報で構成する
-//! 「メディア付きカード」の合成例。集約元 2 件の差分（代表構成と、画像に
-//! 操作バーを重ねたサムネイル）は静的な 2 インスタンスで読み取れるように
-//! する（詳細は `site/blocks/card-media-footer.md` の「原案差分メモ」節）。
-//!
-//! # 使用部品
-//!
-//! `card` / `image` / `badge` / `heading` / `text` / `avatar` / `button` /
-//! `menu` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新規 UI 部品は追加しない。
-//!
-//! # 2 インスタンス + グリッドで示す構成
-//!
-//! - **単体（Single）**: カード a は代表構成（著者アバター + 日付）、
-//!   カード b は画像上に操作バー（プレビュー/保存ボタン + `menu`）を重ねた
-//!   状態、下端はメンバー群（[`avatar::group`]）
-//! - **グリッド（Grid）**: 3 枚を並べ、著者形とメンバー群形を混在させる
-//!   （操作バーはここには置かない。`menu` の id 重複を避けるため）
-//!
+//! - 使用部品: `card` / `image` / `badge` / `heading` / `text` / `avatar` / `button` / `menu` の 8 部品（[`BLOCK`] の `parts` に一致させる契約）。
+//! - 構成: 単体はカード a（著者アバター + 日付）とカード b（画像上に操作バー、下端はメンバー群 [`avatar::group`]）。グリッドは 3 枚で操作バーは置かない。
+//! - 題名は `card::title` ではなく [`heading::heading`] を直接使い `HeadingLevel::H3` を明示（`blog_grid_image` と同型。Demo 内に導入見出しを
+//!   置かないためページ全体の見出し階層はカード題名が最上位）。`avatar::image` の既定は `Loading`（JS なしで非表示）のため `Loaded` を明示、「+2」は `Error`。
+//! - CSS フック: `class` が除去される部品は `data-blocks-card-media-footer-*` 属性。`card::cover`/`body`/`footer` は variant を持たず `class` がそのまま効く。
+//! - `<form>` は出力せずボタンは `type="button"`。
 //! # ホバー表示化の CSS を実装しない理由
-//!
-//! 集約元（原稿の「原案差分メモ」節が参照する 2 案）の一方はサムネイル上に
-//! 操作バーを `:hover`/`:focus-within` で出す構成だが、本 Demo は無 JS の
-//! docs サイトでキーボード操作性を優先し、操作バーを常時表示状態で固定する
-//! （`cta_banner_magnetic`/`cursor_hover_cards` と同様、focus 可能だが不可視
-//! な要素を作らないための判断）。実利用時のホバー表示化は原稿側で案内する。
-//!
-//! # `card::title`/`card::description` を使わない理由
-//!
-//! `blog_grid_image` と同型に、題名は [`heading::heading`] を直接使い
-//! `HeadingLevel::H3` を明示する（Demo 内に導入見出しを置かないため、
-//! ページ全体の見出し階層はカード題名が最上位になる）。
-//!
-//! # `data-*` フックを選ぶ理由（`drop_class_attr` の契約）
-//!
-//! `card::root`/`heading::heading`/`text::text`/`badge::badge`/
-//! `avatar::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、これらの CSS フックは `class`
-//! ではなく `data-blocks-card-media-footer-*` 属性で渡す（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節と
-//! 同じ判断軸）。`card::cover`/`card::body`/`card::footer` は variant を
-//! 持たず `attrs` をそのまま連結するパーツのため、従来どおり `class` が
-//! そのまま効く。
-//!
+//! 集約元の一方はサムネイル上に操作バーを `:hover`/`:focus-within` で出す構成だが、本 Demo は無 JS の docs サイトでキーボード操作性を優先し、
+//! 操作バーを常時表示で固定する（focus 可能だが不可視な要素を作らない。`cta_banner_magnetic`/`cursor_hover_cards` と同様）。
+//! 実利用時のホバー表示化は原稿側で案内する。
 //! # `menu` の id をページ内で 1 つに限る理由
-//!
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! （`crates/docs-site/tests/blocks_contract.rs`）が id 重複を fail-closed に
-//! 検知するため、`menu::trigger`/`menu::content` の id
-//! （`blocks-card-media-footer-menu`）はカード b の 1 箇所にのみ出力し、
-//! グリッド側には操作バーを置かない。
-//!
-//! # `ImageStatus::Loaded`/`ImageStatus::Error` を使う理由
-//!
-//! `avatar::image` の既定 [`ImageStatus`] は `Loading`（JS なし環境では
-//! 非表示のまま）のため、著者アバターは `ImageStatus::Loaded` を明示して
-//! 画像を表示状態にする。メンバー群の「+2」表示は画像を持たないため
-//! `avatar::fallback` を `ImageStatus::Error`（画像なし側が可視）で使う
-//! （`dashboard_01::user_menu` と同型の判断）。
-//!
-//! # ダミー素材・`<form>` を持たないこと
-//!
-//! 画像・人名は `crate::blocks::dummy_assets` の共通ヘルパを使う。
-//! 題名・抜粋・タグは実在の企業・製品を連想させない独自の日本語文である。
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信処理・データ整形・永続化を一切持たない静的な合成例である。
-//! ボタンはすべて `type="button"`（`button::button` の既定契約）。
+//! `blocks_contract.rs` の `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が id 重複を fail-closed に検知するため、
+//! `menu::trigger`/`menu::content` の id（`blocks-card-media-footer-menu`）はカード b の 1 箇所のみとし、グリッド側には操作バーを置かない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

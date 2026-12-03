@@ -1,69 +1,20 @@
-//! `auth-oauth-consent` block（イシュー #2963。親トラッキング #2951
-//! 「Blocks アプリケーション B」配下、phase:4）。OAuth 連携の同意画面
-//! （連携元/連携先アプリの見出し・要求権限一覧・アカウント表示・許可/拒否
-//! ボタン）を合成する。Application / Auth カテゴリ 5 件目の block（既存は
-//! `login-01`/`login-04`/`signup-01`/`signup-05`）。
+//! `auth-oauth-consent` block（イシュー #2963、親トラッキング #2951）。OAuth 連携の同意画面
+//! （連携元/連携先アプリの見出し・要求権限一覧・アカウント表示・許可/拒否ボタン）を合成する。
 //!
-//! # 使用部品
-//!
-//! `card` / `avatar` / `icon` / `list` / `separator` / `button` / `link` /
-//! `heading` の 8 部品のみを合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 対応表 ID・参照ファイル不在について
-//!
-//! 主参照は対応表 ID R0250（集約元も R0250 の 1 件のみ、差分なし）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、対応表 ID のみを記し、レイアウト仕様（イシュー本文の
-//! 文言）のみから構成する（`page_heading_avatar.rs`〔#2931〕・
-//! `list_title_meta.rs`〔#2925〕と同じ扱い）。参照元の文言・配色・装飾・
-//! アイコンは持ち込まない。
-//!
-//! # `separator` を一覧の前後に実体出力する判断
-//!
-//! イシュー本文が使用部品として `separator` を明記しているため、装飾用の
-//! 隣接セレクタ CSS だけで区切りを表現するのではなく、見出し↔一覧・一覧↔
-//! アカウント表示の 2 箇所へ [`separator::separator`] を実体として置く。
-//! 一覧項目どうしの区切り線（1 項目ごと）は `separator` 部品を `<li>` の
-//! 中へ挟まずセマンティクスを壊さないため、[`LAYOUT_CSS`] の隣接兄弟
-//! セレクタ（`[data-part="item"] + [data-part="item"]`）で描く
-//! （`crate::list` recipe の `Plain` variant item 規則と同型の判断）。
-//!
-//! # `<form>` を使わない・認可処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。「許可」「拒否」ボタンは `button::button` の既定
-//! `type="button"` のまま用い、実際の認可・トークン発行・リダイレクトは
-//! 一切行わない静的な合成例である。`redirect_uri`/`client_id`/`state` の
-//! ような実パラメータを模した属性・URL も出力しない（偽の認可エンドポイント
-//! に見せないため）。
-//!
-//! # 狭幅ではカードが幅いっぱい・ボタンは縦積み
-//!
-//! [`LAYOUT_CSS`] はモバイルファーストで `card::footer` のボタン列を既定
-//! 縦積み（`flex-direction: column`）にし、`@media (min-width: 40rem)` で
-//! 横並びへ切り替える（`login_04.rs` の `@media` 前例と同型）。外枠
-//! `.blocks-auth-oauth-consent-layout` は `max-width: 28rem` を持つが幅の
-//! 下限は指定しないため、狭幅では親要素の幅いっぱいまで縮む。
-//!
-//! # 「別のアカウントを使う」等は遷移しない
-//!
-//! 無 JS の docs サイトのため、アカウント切り替えボタンは
-//! `ButtonVariant::Link`（見た目だけリンク風の `<button type="button">`）
-//! とし、実際のアカウント切り替え処理は持たない（`login_04.rs` の
-//! 「パスワードを忘れた」links と同型の判断）。
-//!
-//! # ダミー素材について
-//!
-//! 連携元/連携先アプリのアイコン・アカウントのアバターはいずれも
-//! `crate::blocks::dummy_assets::LOGO_SRC`/`AVATAR_SRC`（モノトーン抽象図形
-//! の SVG、`build.rs` がビルド時に書き出す）を使う。実ブランドロゴは描かず、
-//! 権限アイコンも自作の単純幾何パスのみで構成する（装飾専用、
-//! `list::indicator` が常に `aria-hidden="true"` を固定するため意味を
-//! 持たせない）。氏名は `dummy_assets::PERSON_NAMES`、メールアドレスは
-//! 独自に書いた架空の文言であり、実在の人物・企業・クレデンシャルとは
-//! 無関係。
+//! - 使用部品: `card` / `avatar` / `icon` / `list` / `separator` / `button` / `link` /
+//!   `heading` の 8 部品のみ（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/
+//!   `blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
+//! - 参照: 主参照は対応表 ID R0250（差分なし）。`_/blocks-intake/` の対応ファイルが無いため
+//!   レイアウトはイシュー本文のみから構成し、参照元の文言・配色・装飾・アイコンは持ち込まない。
+//! - `separator`: 見出し↔一覧・一覧↔アカウント表示の 2 箇所に [`separator::separator`] を置く。
+//!   項目間の区切り線は `<li>` の中へ挟まず [`LAYOUT_CSS`] の隣接兄弟セレクタで描く。
+//! - `<form>` を使わず認可処理を持たない: 許可・拒否は既定 `type="button"`。`redirect_uri`/
+//!   `client_id`/`state` のような実パラメータを模した属性・URL も出力しない。
+//! - 狭幅: `card::footer` のボタン列は既定で縦積み、`@media (min-width: 40rem)` で横並び。
+//!   外枠は `max-width: 28rem` で幅の下限を持たない。
+//! - 「別のアカウントを使う」等は `ButtonVariant::Link`（遷移しない `<button type="button">`）。
+//! - ダミー素材: アイコン・アバターは `crate::blocks::dummy_assets::LOGO_SRC`/`AVATAR_SRC`、
+//!   氏名は `PERSON_NAMES`、メールは架空の文言で、実在の人物・企業・クレデンシャルと無関係。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -363,27 +314,19 @@ pub const BLOCK: Block = Block {
 /// `auth_oauth_consent` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
-/// # `[data-blocks-auth-oauth-consent-actions]` の詳細度を Card recipe
-/// 以上にする
+/// # `[data-blocks-auth-oauth-consent-actions]` の詳細度
 ///
-/// `card::footer` が出力する要素は `[data-scope="card"][data-part="footer"]`
-/// （詳細度 (0,2,0)）で `display: flex`（既定 row）を持つため、block 側
-/// セレクタを単独の `[data-blocks-auth-oauth-consent-actions]`（詳細度
-/// (0,1,0)）のままにすると Card recipe の row 方向に負けて狭幅での縦積みが
-/// 成立しない（`login_04.rs`「`[data-blocks-login-04-body]` の詳細度」節と
-/// 同型の判断）。このためセレクタを
+/// `card::footer` は `[data-scope="card"][data-part="footer"]`（(0,2,0)）で
+/// `display: flex`（row）を持つため、単独セレクタ（(0,1,0)）では狭幅の縦積みが負ける
+/// （`login_04.rs`「`[data-blocks-login-04-body]` の詳細度」節と同型）。
 /// `[data-scope="card"][data-part="footer"][data-blocks-auth-oauth-consent-actions]`
-/// （詳細度 (0,3,0)）へ結合し、Card recipe を確実に上書きする。
+/// （(0,3,0)）へ結合して上書きする。
 ///
 /// # `indicator` の `margin-inline-end` を打ち消す
 ///
-/// `list::indicator` は Plain variant 向けに既定で
-/// `margin-inline-end: var(--fandhe-space-2)` を持つ（`crate::list` recipe。
-/// この余白は item 側で `gap` を足さない前提で設計されている）。本 block は
-/// item セレクタへ独自に `gap: var(--fandhe-space-3)` を指定しているため、
-/// 両方が効くとアイコン↔テキスト間隔が `space-2 + space-3` に加算されて
-/// 意図（`space-3` 一本）より広くなる。`indicator` の `margin-inline-end` を
-/// この block のスコープ内でのみ `0` に打ち消し、`gap` 側の値だけを効かせる。
+/// `list::indicator` は既定で `margin-inline-end: var(--fandhe-space-2)` を持つが、
+/// 本 block は item に `gap: var(--fandhe-space-3)` を指定するため加算されてしまう。
+/// この block のスコープ内でのみ `0` に打ち消し、`gap` だけを効かせる。
 const LAYOUT_CSS: &str = "\
 .blocks-auth-oauth-consent-layout {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: var(--fandhe-space-4);\n  max-width: 28rem;\n  margin-inline: auto;\n}\n\
 .blocks-auth-oauth-consent-apps {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: var(--fandhe-space-3);\n}\n\

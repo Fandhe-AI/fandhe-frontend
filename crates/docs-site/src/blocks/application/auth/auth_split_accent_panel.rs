@@ -1,119 +1,22 @@
-//! `auth-split-accent-panel` block（イシュー #2965。`application/auth` の
-//! 5 件目。左右 2 カラムの一方にサインインフォーム、もう一方に画像を
-//! 持たないアクセント色の面パネルを置く合成例。主参照は対応表 ID R0689、
-//! 集約元は R0698（サインアップ版の入力項目差分）・R0699（利点一覧 +
-//! カード入りフォーム）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
+//! `auth-split-accent-panel` block（イシュー #2965）。左右 2 カラムの一方にサインインフォーム、もう一方に画像を持たないアクセント色の
+//! 面パネルを置く合成例。主参照は対応表 ID R0689、集約元は R0698・R0699（取得手段・ファイル名・内部識別子は記載しない。§9）。
 //!
-//! # 使用部品
-//!
-//! `field` / `input` / `button` / `link` / `checkbox` / `separator` /
-//! `blockquote` / `avatar` / `icon` / `card` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
+//! - 使用部品: `field` / `input` / `button` / `link` / `checkbox` / `separator` / `blockquote` / `avatar` / `icon` / `card` の 10 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - `<form>` を使わず認証処理を持たない（送信ボタンは既定 `type="button"`、文言は架空）。切替リンクは `ButtonVariant::Link` ではなく
+//!   `link::root` のページ内アンカー（`#blocks-auth-split-accent-panel-signup`/`-signin`）: `check_links` の `#fragment` 検証を満たす死リンク回避。
+//! - チェックボックスは `CheckboxProps { disabled: true, .. }` の静的な未チェック表示。既定 `opacity: 0.5` は [`LAYOUT_CSS`] で中和する。
+//! - テキストなし `separator::separator` はフォーム末尾の切替行の直前に置く（代替のサインイン手段が無いため「または」は置かない）。
+//! - signup 側は `card::root` のスロット padding と二重にならないよう、外側フォーム列の padding を `[…-instance="signup"] […-form]` で `0` にする。
 //! # 2 インスタンスの並記（両配置パターンを 1 ページで示す）
-//!
-//! Issue の要件「一方にフォーム・もう一方にアクセント面パネル（画像なし）」
-//! を、パネル内容 2 通り（顧客の声／アイコン付き利点一覧）を並記して示す
-//! （`content_with_testimonial`/`page_heading_avatar` 等、複数バリエーション
-//! を 1 Demo に並べる既存 block と同型の構成判断）。
-//!
-//! - **A（`signin`）**: 左サインインフォーム・右アクセント面パネル
-//!   （顧客の声、`blockquote` + `avatar`）。R0689 を主参照とする。
-//! - **B（`signup`）**: 左アクセント面パネル・右カード入りサインアップ
-//!   フォーム（利点一覧、`icon` 付き `ul`/`li`）。R0698 の入力項目差分と
-//!   R0699 の「利点一覧 + カード入りフォーム」構成を統合する。パネルと
-//!   フォームの左右入れ替えは CSS Grid の `order`（[`LAYOUT_CSS`]）で行い、
-//!   DOM 順は両インスタンスとも「フォーム → パネル」のまま揃える
-//!   （読み上げ順序をパネル位置で変えない）。
-//!
-//! 狭い画面（`@media (max-width: 47.99rem)`）ではどちらのインスタンスも
-//! パネルを隠しフォームのみを 1 列表示にする（Issue 要件どおり）。
-//!
-//! # `<form>` を使わない・認証処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。値は一切送信されず、認証処理も行わない静的な合成例である。
-//! 文言はすべて架空のもの（実在の人物・企業・PII を含まない）。
-//!
-//! # 2 つの切替リンクはページ内アンカーにする（死リンク回避）
-//!
-//! 「アカウントをお持ちでない方は」「すでにアカウントをお持ちの方は」の
-//! 切替導線は、遷移先を持たない `ButtonVariant::Link`（`login_04` の判断）
-//! ではなく `link::root` の実在するページ内アンカー（`#blocks-
-//! auth-split-accent-panel-signup`/`-signin`、対応する `id` を各インスタンス
-//! ルートへ付与）で実装する。`content_article_toc.rs` のインライン目次
-//! アンカーと同型で、`crate::linkcheck::check_links` の「`#fragment` のみ
-//! → 同一ページの id 集合と突合」検証（イシュー #470）を満たす実在遷移先
-//! であり、死リンク（`href="#"`）ではない。
-//!
-//! # チェックボックスを静的な未チェック表示にする理由
-//!
-//! 両インスタンスの同意/ログイン状態保持チェックは
-//! `contact_centered_form::consent_checkbox` と同型に `CheckboxProps {
-//! disabled: true, .. }` でネイティブ操作を不能にし、SSR 初期状態（未
-//! チェック）が常にラベル・見た目と一致することを構造的に保証する
-//! （同モジュール doc「同意チェックをネイティブ disabled にする理由」節
-//! 参照）。`disabled_declarations()` の既定 `opacity: 0.5` は
-//! [`LAYOUT_CSS`] で中和する。
-//!
-//! # 区切りはテキストなしの罫線のみ
-//!
-//! サインインボタンの直後には代替のサインイン手段（SSO 等）を持たない
-//! ため、「または」等の代替操作を示唆するテキスト区切りは置かない
-//! （レビュー指摘: テキストなしの区切りが暗示する代替操作が存在しない
-//! 問題）。フォーム末尾の切替行の直前に置く罫線のみの
-//! `separator::separator`（テキストなし）だけで区切りを満たす。
-//!
+//! A（`signin`）は左フォーム・右パネル（`blockquote` + `avatar`）、B（`signup`）は左パネル（`icon` 付き利点一覧）・右カード入りフォーム。
+//! 入れ替えは CSS Grid の `order` で行い、DOM 順は両方「フォーム → パネル」（読み上げ順序をパネル位置で変えない）。`max-width: 47.99rem` ではパネルを隠す。
 //! # アクセント面パネルの色反転
-//!
-//! パネル背景は `var(--fandhe-color-accent)`、前景は
-//! `var(--fandhe-color-accent-fg)` にし（`cta_centered.rs` の
-//! `tone="accent"` と同型）、パネル内の `blockquote`/`icon`
-//! recipe が持つ既定の色指定は [`LAYOUT_CSS`] のセレクタ結合（`[data-
-//! scope=...][data-part=...][data-blocks-auth-split-accent-panel-*]`、
-//! 詳細度を recipe 以上へ上げる）で `color: inherit` へ上書きする
-//! （`login_04` の「recipe への勝ち方」と同型の判断）。`avatar` のみは
-//! `color: inherit` だけでは背景が recipe 既定の `neutral-muted` の
-//! ままコントラスト不足になる（レビュー指摘）ため、背景・前景を対で
-//! `accent-fg` 地に `accent` 文字色へ反転させる（`accent`/`accent-fg`
-//! はこのペア自体がコントラストを持つよう設計されたトークンのため、
-//! 反転させても可読性が保たれる）。
-//!
-//! # signup 側フォーム列の padding 二重取り回避（レビュー指摘）
-//!
-//! `[data-blocks-auth-split-accent-panel-form]` は `space-8` の外側
-//! padding を持つが、`card::root` の各スロット（header/body/footer）も
-//! recipe 既定の padding を持つため、signin（`div` 直下にフォームを
-//! 置くだけ）と異なり signup（`card::root` を内包）では二重に内側へ
-//! 寄っていた（レビュー指摘）。`card` 側には `border`/`box-shadow` の
-//! 除去のみを残し、signup インスタンス限定で外側フォーム列の padding を
-//! [`LAYOUT_CSS`] の `[data-blocks-auth-split-accent-panel-instance=
-//! "signup"] [data-blocks-auth-split-accent-panel-form]` で `0` に
-//! 上書きし、カードのスロット padding のみを内側余白として残す。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field::root` / `input::input` / `button::button` / `link::root` /
-//! `checkbox::root` / `separator::separator` / `blockquote::root` /
-//! `avatar::root` / `icon` / `card::root` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-auth-split-accent-panel-*`
-//! 属性で渡す。素の `div`/`ul`/`li` には `class` がそのまま効くため、
-//! それらは `.blocks-auth-split-accent-panel-*` クラスセレクタを使う。
-//!
+//! パネルは `accent` 背景・`accent-fg` 前景（`cta_centered.rs` の `tone="accent"` と同型）。`blockquote`/`icon` の既定色は `[data-scope][data-part][data-blocks-…]`
+//! 結合で詳細度を recipe 以上にして `color: inherit`。`avatar` は `color: inherit` だけでは `neutral-muted` 背景のままコントラスト不足のため、`accent-fg` 地に
+//! `accent` 文字色へ反転する（この 2 トークンはペア自体がコントラストを持つよう設計されており、反転しても可読性が保たれる）。
 //! # 利点一覧のアイコン（実ブランドロゴを複製しない）
-//!
-//! `login_04::geo_icon` と同型の自作の単純幾何図形（チェック・盾・矢印を
-//! 模した抽象パス）を用い、実在ブランドのロゴ・商標は持ち込まない。
-//!
-//! # `text` の名前衝突
-//!
-//! 本ファイルは `fandhe_frontend_pre_styled_ui::text` を使わないため
-//! `styled_text` 別名は不要（`fandhe_frontend_core::text` のみを使う）。
+//! `login_04::geo_icon` と同型の自作の単純幾何図形を用い、実在ブランドのロゴ・商標は持ち込まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

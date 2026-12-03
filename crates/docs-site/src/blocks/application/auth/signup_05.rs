@@ -1,70 +1,21 @@
-//! `signup-05` block（イシュー #2095。shadcn/ui Blocks の `signup-05`
-//! 〔ソーシャルプロバイダ付きサインアップフォーム〕に相当する合成例で、
-//! `crate::blocks` モジュール doc の契約を `login_01`/`dashboard_01`/
-//! `sidebar_07`/`sidebar_03` に続いて 5 件目に実装する）。
+//! `signup-05` block（イシュー #2095）。shadcn/ui Blocks の `signup-05`（ソーシャルプロバイダ付きサインアップフォーム）に相当する合成例。
 //!
-//! # 使用部品
+//! - 使用部品: `field`（`group`/`root`/`label`/`separator`）+ `input` / `button` / `heading` / `icon` の 5 部品（[`BLOCK`] の `parts` に一致させる契約）。
+//! - Issue 見立てからの差し替え（shadcn 実物に合わせる）: 実物に Card は無く入力欄は Email 1 個のみのため `card` は使わず外枠は素の `div`、
+//!   区切りは `FieldSeparator`、リンクは `<a href="#">` の死リンクのため `separator`/`link` も使わない。
+//! - ブランド見出しは `heading::heading`（H3）: shadcn 実物は `<h1>` だが Demo 内の `h1` はページ本体の H1 と重複する。`heading` は
+//!   `data-scope="heading"` を持つため `with_heading_anchors` の TOC 収集対象外（`login_01`/`dashboard_01` の card `title`〔h3〕と同じ機構）。
+//! - ロゴは非リンクの `div` + `icon`: 死リンク不使用方針（`crate::blocks` モジュール doc「`<form>` を使わない」節と同型）のため `<a href="#">` を
+//!   出さず、`icon::IconProps.label` に `Some("Acme Inc.")` を渡して `role="img"` + `aria-label` で sr-only span 相当のアクセシブルネームを代替する。
+//! - Sign in 行 / Terms 行は素の `div` + `ButtonVariant::Link`: `field::helper_text` は `FieldProps` と aria 配線を要求し用途が異なるため、
+//!   `login_01` と同じ判断でリンク風ボタン（`href` を持たない）。`<form>` を使わず送信ボタンは既定 `type="button"`。
+//! - 「Or」区切りは `separator::group`/`label` ではなく `field::separator`（shadcn `FieldSeparator` の対応物。イシュー #2276）。
+//! - CSS フック: `class` が除去される部品は `data-blocks-signup-05-*` 属性、`field::group`/`field::separator` と素の `div` は class セレクタ。
 //!
-//! `field`（`group`/`root`/`label`/`separator`）+ `input`（メール入力）/
-//! `button`（Solid 送信・Outline プロバイダ代替登録・リンク風アクション）/
-//! `heading`（ブランド見出し）/ `icon`（自作の単純幾何図形）の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! # Apple/Google ロゴ + ラベル
 //!
-//! # shadcn 側との構成上の判断（Issue 見立てからの差し替え）
-//!
-//! shadcn/ui の `signup-05`（registry `new-york-v4/signup-05`）実物を確認
-//! したところ、Issue 本文の見立てにある `card`/`separator`/`link` は実物には
-//! 存在しない（Card なし・入力欄は Email 1 個のみ・区切りは
-//! `FieldSeparator`・リンクは `<a href="#">` の死リンク）。本実装は実物に
-//! 合わせて次のとおり差し替える:
-//!
-//! - **`card` は使わない**: 実物に Card がない。外枠は素の `div` で構成する。
-//! - **ブランド見出しは `heading::heading`（H3）**: shadcn 実物は `<h1>` だが、
-//!   Demo 内に `h1` を置くとページ本体の H1 と重複するため
-//!   [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] を使う。
-//!   `heading` は `data-scope="heading"` を持つため
-//!   `crate::layout::with_heading_anchors` の TOC 収集対象外であり
-//!   （`login_01`/`dashboard_01` の card `title`〔h3〕と同じ機構）、H1 →
-//!   `## Demo` の下に正しくネストする。
-//! - **ロゴは非リンクの `div` + `icon`**: 死リンク不使用方針
-//!   （`crate::blocks` モジュール doc「`<form>` を使わない」節と同型の判断）
-//!   のため `<a href="#">` を出力しない。`icon::IconProps.label` に
-//!   `Some("Acme Inc.")` を渡すことで `role="img"` + `aria-label` が付与され、
-//!   shadcn 側の sr-only span 相当のアクセシブルネームを代替する。
-//! - **Sign in 行 / Terms 行は素の `div` + `ButtonVariant::Link`**:
-//!   `field::helper_text` は `FieldProps` と aria 配線を要求し用途が異なる
-//!   ため、`login_01` と同じ判断でリンク風ボタンを使う（`href` を持たない、
-//!   下記「`<form>` を使わない」節参照）。
-//! - **`FieldSeparator`「Or」は `field::separator`**: `separator::group`/
-//!   `label`（`crate::separator`）ではなく、shadcn 側の `FieldSeparator` に
-//!   対応する `field::separator`（イシュー #2276 で追加、`login_04` 系と
-//!   同型）を使う。
-//! - **Apple/Google ロゴ + ラベル**: 実企業名・実ブランド・商標ロゴは
-//!   持ち込まない方針（`docs/design/docs-site-blocks-section.md` §8）の
-//!   ため、ラベルを一般名詞「Continue with provider A」「Continue with
-//!   provider B」へ置換し、アイコンは `sidebar_03`/`sidebar_07` と同型の
-//!   自作幾何図形（[`geo_icon`]）を使う。
-//! - **`link` は使わない**: 遷移先を持たないアクションはすべて
-//!   `ButtonVariant::Link` に統一する（`login_01` と同一方針）。
-//!
-//! # `<form>` を使わない・認証処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。値は一切送信されず、認証処理・送信先を持たない静的な合成例
-//! である。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field::root`/`button::button`/`heading::heading`/`icon::icon` は
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有スタイルは `data-blocks-signup-05-*` 属性で
-//! 渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する
-//! （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節参照）。一方 `field::group`/`field::separator`（headless
-//! 再エクスポートで `drop_class_attr` を経由しない）と素の `div` には
-//! `class` がそのまま効くため、それらは従来どおり class セレクタを使う。
+//! 実企業名・商標ロゴは持ち込まない方針（§8）のため、ラベルは「Continue with provider A/B」、アイコンは `sidebar_03`/`sidebar_07` と同型の
+//! 自作幾何図形（[`geo_icon`]）。`link` は使わず、遷移先の無いアクションはすべて `ButtonVariant::Link` に統一する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

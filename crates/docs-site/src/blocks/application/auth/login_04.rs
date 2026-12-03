@@ -1,57 +1,23 @@
-//! `login-04` block（イシュー #2093。shadcn/ui Blocks の `login-04`
-//! 〔フォーム + 画像の 2 カラムログインページ〕に相当する合成例。
-//! `login_01`（1 カラム）に続く 2 件目のログイン系 block）。
+//! `login-04` block（shadcn/ui Blocks の `login-04`〔フォーム + 画像の 2 カラムログインページ〕に相当。`login_01` に続く 2 件目）。
 //!
 //! # 使用部品
 //!
-//! `card`（構造・2 カラム grid 化）/ `field`（`group`/`root`/`separator`）+
-//! `input`（メール・パスワード入力）/ `button`（Solid 送信・リンク風
-//! アクション・Outline アイコンボタン 3 個）/ `image`（右カラムの
-//! プレースホルダー画像）/ `icon`（プロバイダボタンの自作幾何アイコン）の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `card` / `field`（`group`/`root`/`separator`）+ `input` / `button`（Solid 送信・リンク風・Outline アイコンボタン 3 個）/ `image` /
+//! `icon`（自作の幾何アイコン）の 6 部品（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
 //!
 //! # `<form>` を使わない・認証処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。「パスワードを忘れた」「サインアップ」「利用規約」「プライバシー
-//! ポリシー」の各リンクは遷移先を持たないため `link::root` の `href="#"`
-//! ではなく、見た目だけをリンク風にする `button::ButtonVariant::Link`
-//! （`<button type="button">` のまま）を使う（`login_01` と同一判断）。
-//! 値は一切送信されず、認証処理も行わない静的な合成例である。
+//! 送信ボタンは既定 `type="button"`。遷移先の無い各リンク（パスワードを忘れた・サインアップ・利用規約・プライバシーポリシー）は
+//! `href="#"` ではなく `ButtonVariant::Link`（`login_01` と同一判断）。
 //!
-//! # shadcn 側との構成上の判断（#2093 で確定）
+//! # shadcn 側との構成上の判断
 //!
-//! - **見出しは `card::title`（`<h3>`）+ `card::description` で表現する**:
-//!   `crate::layout` の TOC 収集（`with_heading_anchors`）は Card の
-//!   `title`（`<h3>`）を含む部品内部の見出しを部分木ごと走査対象外とする
-//!   （`crate::layout` モジュール doc「一部（例: … Card の title `h3`）」
-//!   節参照）ため、`card::title` は右目次・折りたたみ目次を汚染しない。
-//!   `login_01` も `card::header` の `title`/`description` のみで構成して
-//!   おり同じ判断（`h1`/`h2` は使わない）。
-//! - **右列画像は `showcase::image_demo_svg` が生成するビルド時アセット**
-//!   （`../../assets/image-demo.svg`）を相対パス参照する。`data:` URI は
-//!   `fandhe_frontend_core::is_safe_url` が拒否し属性ごと欠落する
-//!   （イシュー #1562 と同型の判断）ため使わない。
-//! - **プロバイダボタン 3 個は実ブランドロゴを複製しない**: shadcn 側は
-//!   Apple/Google/Meta のロゴ入り Outline `IconButton` を持つが、実企業名・
-//!   商標ロゴは持ち込まない方針（`docs/design/docs-site-blocks-section.md`
-//!   §8）のため、`sidebar_03::geo_icon` と同型の自作の単純幾何図形へ
-//!   置換した `icon_button`（`ButtonVariant::Outline`）3 個とする。
-//!   `aria-label` はそれぞれ「Login with provider A/B/C」という一般的な
-//!   ラベルを付与する。
-//! - **「Or continue with」区切りは `field::separator` を採用**:
-//!   shadcn `FieldSeparator`（#2276 で headless-ui/pre-styled-ui へ追加
-//!   済み）の直接の対応物であり、`field::group` 内の縦積みリズムを崩さない。
-//! - **見出し文言「Acme Inc」**: `docs/design/docs-site-blocks-section.md`
-//!   §8 の「架空のプレースホルダー」規則に従い、shadcn 側の文言をそのまま
-//!   踏襲する（慣用的な架空社名であり実在企業を指さない）。
-//! - **リンク類はすべて `ButtonVariant::Link` の `button::button`**:
-//!   `<form>` を使わない・死リンクを出さない方針（`login_01` と同一判断）。
-//! - **補足文（サインアップ行・規約行）は素の `div`**: `field::helper_text`
-//!   は `has_helper_text: true` と aria 配線を要求し用途が異なるため使わず、
-//!   `login_01` の `blocks-login-01-signup-row` と同型の `div` にする。
+//! - 見出しは `card::title`（`<h3>`）+ `card::description` で表現する: `with_heading_anchors` は Card の `title`（`<h3>`）を含む部品内部の見出しを
+//!   部分木ごと走査対象外とするため、右目次・折りたたみ目次を汚染しない。`login_01` も同じ判断（`h1`/`h2` は使わない）。
+//! - 右列画像は `showcase::image_demo_svg` のビルド時アセット（`../../assets/image-demo.svg`）を相対参照（`data:` URI は `is_safe_url` が拒否）。
+//! - プロバイダボタン 3 個は実ブランドロゴを複製せず（§8）、`sidebar_03::geo_icon` と同型の幾何図形の `icon_button`（`ButtonVariant::Outline`）。
+//!   `aria-label` は「Login with provider A/B/C」。区切りは `field::separator`、見出し「Acme Inc」は §8 の架空プレースホルダー規則に従う。
+//! - 補足文（サインアップ行・規約行）は素の `div`（`field::helper_text` は aria 配線を要求するため使わない）。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
@@ -279,73 +245,25 @@ pub const BLOCK: Block = Block {
 };
 
 /// `login_04` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節。他 block と同型で `pub(super)` として
-/// `super::stylesheet` から連結される）。
+/// モジュール doc「CSS の置き場」節。`pub(super)` として `super::stylesheet` から連結される）。
 ///
 /// # `@media` の初使用
-///
-/// 既存 block（`login_01`/`dashboard_01`/`sidebar_07`/`sidebar_03`）は
-/// `@media` を持たないが、`StyleSheet::push_css` の検証は `<`・NUL のみを
-/// 拒否するため通る。`< 768px` で右列画像を隠し 1 カラムへ切り替える
-/// shadcn 側の `hidden md:block` 相当をブレークポイントとして再現する
-/// （目視確認は実装計画 §4 手順 11 参照）。
-///
+/// 既存 block は `@media` を持たないが、`StyleSheet::push_css` の検証は `<`・NUL のみを拒否するため通る。`< 768px` で右列画像を隠し
+/// 1 カラムへ切り替える（shadcn 側の `hidden md:block` 相当。目視確認は実装計画 §4 手順 11）。
 /// # `[data-blocks-login-04-body]` の詳細度を Card recipe 以上にする
-///
-/// `card::body` が出力する要素は `[data-scope="card"][data-part="body"]`
-/// （詳細度 (0,2,0)）を併せ持つため、block 側セレクタを単独の
-/// `[data-blocks-login-04-body]`（詳細度 (0,1,0)）のままにすると Card
-/// recipe の既定 `display: flex`/`padding` に負けて `display: grid` や
-/// `grid-template-columns` が適用されず 2 カラム表示が成立しない
-/// （PR #2292 codex-review 指摘、イシュー #2093）。このためセレクタを
-/// `[data-scope="card"][data-part="body"][data-blocks-login-04-body]`
-/// （詳細度 (0,3,0)）へ結合し、Card recipe を確実に上書きする。
-/// `@media (max-width: 47.99rem)` 側の再定義も同じ詳細度に揃える
-/// （揃えないと縮小時のみ Card recipe が再び優先されてしまうため）。
-///
+/// `card::body` は `[data-scope="card"][data-part="body"]`（(0,2,0)）を持つため、単独セレクタ（(0,1,0)）では Card recipe の
+/// `display: flex`/`padding` に負け 2 カラムの grid が成立しない。`[data-scope="card"][data-part="body"][data-blocks-login-04-body]`
+/// （(0,3,0)）へ結合して上書きし、`@media (max-width: 47.99rem)` 側の再定義も同じ詳細度に揃える。
 /// # `[data-blocks-login-04-img]` の詳細度を Image recipe 以上にする
-///
-/// `image::image` が出力する要素は `[data-scope="image"][data-part="root"]`
-/// （詳細度 (0,2,0)）で `height: auto` を持つため、block 側セレクタを単独の
-/// `[data-blocks-login-04-img]`（詳細度 (0,1,0)）のままにすると Image
-/// recipe の `height: auto` に負けて `height: 100%` が適用されず、2 カラム
-/// 表示時に画像が右列全体を覆わず下部に余白が残る（PR #2292 codex-review /
-/// Cursor Bugbot 指摘、イシュー #2093）。Card body と同様にセレクタを
-/// `[data-scope="image"][data-part="root"][data-blocks-login-04-img]`
-/// （詳細度 (0,3,0)）へ結合し、Image recipe を確実に上書きする。
-///
+/// Image recipe の `[data-scope="image"][data-part="root"]`（(0,2,0)）の `height: auto` に勝つよう同様に結合し `height: 100%` を効かせる。
 /// # `.blocks-login-04-intro` の見出し/説明文の間隔
-///
-/// `card::title`/`card::description` は `margin: 0` で `card::header` の
-/// `gap`（`var(--fandhe-space-1-5)`、`crates/pre-styled-ui/src/card.rs`）に
-/// 依存する。本 block はこの 2 パーツを `card::header` ではなく素の `div`
-/// （`.blocks-login-04-intro`）で包んでいるため、`text-align`/`margin` の
-/// みでは `gap` が無く見出しと説明文が詰まって表示される（PR #2292
-/// codex-review / Cursor Bugbot 指摘、イシュー #2093）。`card::header` と
-/// 同じ `display: flex; flex-direction: column; gap:
-/// var(--fandhe-space-1-5);` を明示し、間隔を復元する。
-///
+/// `card::title`/`card::description` は `card::header` の `gap` に依存するため、素の `div` で包む本 block は
+/// `display: flex; flex-direction: column; gap: var(--fandhe-space-1-5);` を明示する。
 /// # `[data-blocks-login-04-provider]` の詳細度を Button recipe 以上にする
-///
-/// `icon_button` が出力する要素は `[data-scope="button"][data-part="root"]`
-/// （詳細度 (0,2,0)）に加え `.fd-button--icon-only`（詳細度 (0,3,0)）で
-/// 固定 `aspect-ratio: 1 / 1`・`padding: 0` を持ち、size ごとの
-/// `compound_variant`（詳細度 (0,4,0)）で `height` を固定する
-/// （`crates/pre-styled-ui/src/button.rs` `recipe()` 参照）。block 側の
-/// `[data-blocks-login-04-provider]` 単独（詳細度 (0,1,0)）では幅指定が
-/// なく、grid セルいっぱいに広がらず小さな正方形のまま表示される（PR
-/// #2292 codex-review / Cursor Bugbot 指摘、イシュー #2093）。Card body・
-/// Image と同様にセレクタを
-/// `[data-scope="button"][data-part="root"][data-blocks-login-04-provider]`
-/// （詳細度 (0,3,0)）へ結合する。icon-only variant の `aspect-ratio: 1 / 1`
-/// と同じ詳細度だが、block CSS は component recipe より後段で連結される
-/// ためソース順で上書きされる（Card body/Image と同じ「同詳細度・後勝ち」
-/// 設計）。`height` は compound variant の固定値のまま変えず、`width:
-/// 100%` のみを追加するため、幅と高さの両方が確定値になり
-/// `aspect-ratio` は実効しない（CSS Box Sizing の仕様上、width/height が
-/// ともに definite なら aspect-ratio は無視される）。念のため
-/// `aspect-ratio: auto` も明示し、shadcn 参照画面と同じ横長ボタン表示を
-/// 詳細度に依存せず保証する。
+/// `icon_button` は `.fd-button--icon-only`（(0,3,0)）で `aspect-ratio: 1 / 1`・`padding: 0`、size ごとの `compound_variant`（(0,4,0)）で
+/// `height` を固定する（`crates/pre-styled-ui/src/button.rs`）。`[data-scope="button"][data-part="root"][data-blocks-login-04-provider]`
+/// （(0,3,0)）へ結合して `width: 100%` を足す（block CSS は後段連結で同詳細度は後勝ち）。`height` は固定値のままで width/height が
+/// 確定するため `aspect-ratio` は実効しないが、念のため `aspect-ratio: auto` も明示する。
 const LAYOUT_CSS: &str = "\
 .blocks-login-04 {\n  display: flex;\n  justify-content: center;\n  align-items: center;\n  min-height: 28rem;\n}\n\
 [data-blocks-login-04-stack] {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 1.5rem;\n  width: 100%;\n}\n\

@@ -1,41 +1,23 @@
-//! `login-01` block（イシュー #2088 で雛形導入、#2092 で shadcn/ui `login-01`
-//! 相当の合成例として忠実度詰めを完了。Blocks セクションの雛形実例）。
+//! `login-01` block（Blocks セクションの雛形実例。shadcn/ui `login-01` 相当の合成例）。
 //!
 //! # 使用部品
 //!
-//! `card`（構造）/ `field`（`group`/`root`/`label`）+ `input`（メール・
-//! パスワード入力）/ `button`（Solid 送信・Outline SSO 代替ログイン・
-//! リンク風アクション）の 4 部品を合成する（`crate::blocks::Block::parts`
-//! に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs`
-//! が検証する）。shadcn 側は `Card`/`CardHeader`/`CardContent`/`FieldGroup`/
-//! `Field` に閉じており、`link`/`card::action` は使わない（下記参照）。
+//! `card` / `field`（`group`/`root`/`label`）+ `input` / `button`（Solid 送信・Outline SSO 代替ログイン・リンク風アクション）の
+//! 4 部品（`Block::parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。`link`/`card::action` は使わない。
 //!
 //! # `<form>` を使わない・認証処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。「パスワードを忘れた」「サインアップ」の 2 リンクは遷移先を
-//! 持たないため `link::root` の `href="#"` ではなく、見た目だけをリンク風に
-//! する `button::ButtonVariant::Link`（`<button type="button">` のまま）を
-//! 使う（`crate::blocks` モジュール doc・実装計画 §2.7 参照）。値は一切
-//! 送信されず、認証処理も行わない静的な合成例である。
+//! `<form>` を出さず送信ボタンは既定 `type="button"`。遷移先の無い「パスワードを忘れた」「サインアップ」は
+//! `href="#"` の `link::root` ではなく `button::ButtonVariant::Link`（`crate::blocks` モジュール doc・実装計画 §2.7）。
 //!
-//! # shadcn 側との構成上の判断（#2092 で確定）
+//! # shadcn 側との構成上の判断
 //!
 //! - **プレースホルダは `m@example.com`**（shadcn 実物と一致させる）。
-//! - **ソーシャルログインボタン**: shadcn 側は Outline variant の
-//!   「Login with Google」ボタンを持つが、実企業名・実ブランドは持ち込まない
-//!   方針（`docs/design/docs-site-blocks-section.md` §8）のため、ラベルを
-//!   一般名詞「Login with SSO」へ置換した `ButtonVariant::Outline` の全幅
-//!   ボタンとして追加する。同じ規則は signup-05（#2095）も踏襲する。
-//! - **`field::group` を採用**: shadcn `FieldGroup`（`gap` を持つ縦積み
-//!   コンテナ）相当として、2 つの `field::root` とアクション領域
-//!   （`.blocks-login-01-actions`）をまとめて包む。
-//! - **アクション領域は `card::body` 内**（`card::footer` は使わない）:
-//!   shadcn の login-01 は `CardContent` 内の 3 つ目の `Field` としてボタン群を
-//!   配置しており、`CardFooter` を使わない。本実装も構造をこれに合わせる。
-//! - **`field::error_text` は出力しない**: `invalid: false` のため常に
-//!   `hidden` になり shadcn 構成にも存在しないノードのため、DOM から省く。
+//! - **ソーシャルログインボタン**: 実企業名・実ブランドは持ち込まない方針（`docs/design/docs-site-blocks-section.md` §8）のため、
+//!   ラベルを一般名詞「Login with SSO」へ置換した `ButtonVariant::Outline` の全幅ボタンとして追加する（signup-05 も踏襲）。
+//! - **`field::group` を採用**: shadcn `FieldGroup` 相当として、2 つの `field::root` とアクション領域（`.blocks-login-01-actions`）を包む。
+//! - **アクション領域は `card::body` 内**（`card::footer` は使わない）: shadcn の login-01 の構造に合わせる。
+//! - **`field::error_text` は出力しない**: `invalid: false` では常に `hidden` で shadcn 構成にも無いノードのため、DOM から省く。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin

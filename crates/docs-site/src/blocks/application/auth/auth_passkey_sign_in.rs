@@ -1,32 +1,16 @@
-//! `auth-passkey-sign-in` block（イシュー #3825）。passkey の条件付き UI
-//! （conditional mediation）向けに、`autocomplete="username webauthn"` を持つ
-//! ユーザー名入力欄と「passkey でサインイン」ボタンを並べた静的な合成例。
+//! `auth-passkey-sign-in` block（イシュー #3825）。passkey の条件付き UI（conditional
+//! mediation）向けに、`autocomplete="username webauthn"` を持つユーザー名入力欄と
+//! 「passkey でサインイン」ボタンを並べた静的な合成例。
 //!
-//! # 使用部品
-//!
-//! `card`（構造）/ `field`（`root`/`label`/`helper_text`）+ `input`
-//! （ユーザー名入力）/ `button`（Solid 送信・リンク風アクション）の 4 部品を
-//! 合成する（`crate::blocks::Block::parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 型付き autocomplete
-//!
-//! 入力欄は `input::input_with_autocomplete` と `AutocompleteToken`
-//! （#3816/#3817）で `username webauthn` を出す。生文字列の
-//! `("autocomplete", ...)` は使わず、固定語彙の経路だけを通す。
-//!
-//! # `<form>` を使わない・認証処理を持たない
-//!
-//! 本 Demo は `<form>` を出力せず、`name`/`value` も持たない。ボタンは
-//! 既定の `type="button"` のままで、`navigator.credentials.get` を含む
-//! WebAuthn の実処理は fandhe-auth-frontend 側の JS の責務であり、本 block は
-//! 画面構成だけを示す（`docs/policy/intentional-non-adoption.md` §3.25）。
-//! passkey/FIDO のロゴは商標のため持ち込まず、値はすべてダミーとする。
-//!
-//! # CSS フックの選び方
-//!
-//! `class` は部品側で除去されるため、部品には `data-blocks-auth-passkey-sign-in-*`
-//! を、素の `div` には `blocks-auth-passkey-sign-in-*` class を付ける。
+//! - 使用部品: `card` / `field`（`root`/`label`/`helper_text`）+ `input` / `button` の 4 部品
+//!   （`crate::blocks::Block::parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 型付き autocomplete: `input::input_with_autocomplete` と `AutocompleteToken` で
+//!   `username webauthn` を出す。生文字列の `("autocomplete", ...)` は使わない。
+//! - `<form>` を使わず認証処理を持たない: `name`/`value` も持たず、ボタンは既定 `type="button"`。
+//!   `navigator.credentials.get` を含む WebAuthn の実処理は fandhe-auth-frontend 側の JS の責務
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。passkey/FIDO のロゴは持ち込まず値はダミー。
+//! - CSS フック: 部品には `data-blocks-auth-passkey-sign-in-*`、素の `div` には
+//!   `blocks-auth-passkey-sign-in-*` class を付ける（`class` は部品側で除去される）。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
