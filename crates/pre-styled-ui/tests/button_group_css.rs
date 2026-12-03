@@ -460,9 +460,8 @@ fn css_declares_connectable_child_radius_and_border_rules_for_both_orientations(
         ),
     ];
     // 非 attached（margin 間隔のまま）の内側 button-group root に隣接する
-    // ときは角丸除去を適用しない除外節（PR #3569 codex レビュー指摘対応、
-    // イシュー #3135）。`src/button_group.rs` の生成ロジックと同じ組み
-    // 立てで期待値を作る。
+    // ときは角丸除去を適用しない除外節。`src/button_group.rs` の生成ロジックと
+    // 同じ組み立てで期待値を作る。
     let detached = "[data-scope=\"button-group\"][data-part=\"root\"]:not([data-attached])";
 
     for orientation in ["horizontal", "vertical"] {
@@ -564,13 +563,11 @@ fn css_declares_focus_visible_z_index_rules_on_real_focus_targets_only() {
 
 /// 横並び時のみ、子 `field/input`（[`crate::input`] の `width: 100%`
 /// 基底規則）を `flex: 1 1 auto; min-width: 0` で縮小可能にすることを固定
-/// する（codex-review/Bugbot 指摘の回帰防止。`flex-basis` は `0%` ではなく
-/// `auto` を使う理由は `src/button_group.rs` モジュール doc 冒頭の子
-/// セレクタ列挙節・`stylesheet` 内コメント「横並び時のみ」節参照。root が
-/// `width: fit-content` のため `flex-basis: 0%` は内在サイズ計算に寄与
-/// せず Input 幅が潰れる、PR #2228 Cursor Bugbot 指摘の回帰防止）。縦積み
-/// 時は主軸が block 方向のため本規則を出力しない（適用すると意味が変わる
-/// ため）。
+/// する。`flex-basis` は `0%` ではなく `auto` を使う（root が `width: fit-content` のため
+/// `flex-basis: 0%` は内在サイズ計算に寄与せず Input 幅が潰れる。
+/// `src/button_group.rs` モジュール doc 冒頭の子セレクタ列挙節・`stylesheet` 内コメント
+/// 「横並び時のみ」節参照）。縦積み時は主軸が block 方向のため
+/// 本規則を出力しない（適用すると意味が変わるため）。
 #[test]
 fn css_shrinks_input_in_horizontal_orientation_only() {
     let css = button_group::stylesheet();
@@ -584,10 +581,9 @@ fn css_shrinks_input_in_horizontal_orientation_only() {
 
 /// 縦積み時、menu/select の中間ラッパー root への `align-self: stretch`
 /// だけでは内側の trigger（select は `control` 経由）まで伸長が伝播しない
-/// ため、`width: 100%` を明示的に伝播させることを固定する（codex-review
-/// 指摘の回帰防止。`src/button_group.rs` `stylesheet` 内コメント「縦積み
-/// 時、menu/select の中間ラッパー root」節参照）。横並び時は主軸が
-/// inline 方向のため本規則を出力しない。
+/// ため、`width: 100%` を明示的に伝播させることを固定する（`src/button_group.rs`
+/// `stylesheet` 内コメント「縦積み時、menu/select の中間ラッパー root」節参照）。
+/// 横並び時は主軸が inline 方向のため本規則を出力しない。
 #[test]
 fn css_propagates_stretch_width_into_menu_select_targets_in_vertical_orientation_only() {
     let css = button_group::stylesheet();

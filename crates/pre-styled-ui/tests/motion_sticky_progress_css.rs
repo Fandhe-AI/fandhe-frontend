@@ -49,7 +49,7 @@ fn sticky_progress_block_order_is_native_then_fallback_then_reduced_motion() {
 /// reduced-motion ブロックがネイティブ・フォールバック双方の効果を
 /// `opacity: 1;`/`scale: none;` の静的値で凍結すること（`scale` は `1`
 /// ではなく `none` を使う。`1` は非 `none` 値のため包含ブロックを作り
-/// 続けてしまうため、codex-review P1 是正・PR #2563）。
+/// 続けてしまうため）。
 #[test]
 fn sticky_progress_reduced_motion_resets_both_paths() {
     let css = SlotRecipe::new("card", &["root"])
@@ -95,7 +95,6 @@ fn sticky_progress_blocks_are_ordered_after_parallax_and_before_breakpoints() {
     assert!(sticky_pos < breakpoint_pos);
 }
 
-/// Cursor Bugbot 指摘是正（PR #2563、threadId `PRRT_kwDOTarxgc6iTQVF`）の
 /// 回帰テスト: `animation-fill-mode` は `both`/`forwards` ではなく
 /// `backwards` であること。`both`/`forwards` だと `contain` 区間終了後
 /// も `opacity`/`scale` の終端値 (`1`) を animation 優先度で保持し続け、

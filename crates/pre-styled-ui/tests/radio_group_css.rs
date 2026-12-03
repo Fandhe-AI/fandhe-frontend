@@ -1,25 +1,19 @@
-//! styled RadioGroup（イシュー #683、`size`/`palette` variant 拡張は #708、
-//! `data-focus-visible` フォーカスリング反映は #709）の決定的 CSS 出力
-//! ゴールデンテスト。イシュー #1494（親 #1493 分割 1/2）で
-//! root/item/item-control の hover・transition・disabled canonical 化・
-//! `data-invalid` 反映・box-sizing・focus ring の palette 統一を追加した。
-//! PR #1769 追補指摘（codex-review 再指摘）への最終対応: `root` の
-//! `[data-disabled]` 規則は登録せず、対応する CSS ブロック自体を出力しない
-//! （`item` base が独立に `cursor: pointer` を宣言するため、root 側の
-//! `cursor: not-allowed` は item 要素上ではカスケードで無効化され隙間にしか
-//! 表示されない一方、custom property 経由の伝播案は `crate::checkbox_group`
-//! が同型の伝播を撤回した理由――「CSS だけでは disabled の実効性を
-//! 偽装できない」――と同じ問題を持つため不採用とした。詳細は
-//! `radio_group.rs` の `root()` disabled 状態コメント参照）。イシュー
-//! #1495（親 #1493 分割 2/2）で size バリアントの一括登録（`size_variants`
-//! 経由、xs/sm を 4px 格子へ是正）・`root`/`item` の gap の size 連動 custom
-//! property 化・orientation（horizontal）の折り返し是正・`label`/`item-text`
-//! の型階層を追加した。
+//! styled RadioGroup（`size`/`palette` variant、`data-focus-visible` フォーカスリング反映）の決定的
+//! CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。
-//! 出力順（base → variants → compound → states）が崩れた場合や意図しない
-//! 宣言の追加・欠落があった場合に、この golden テストが即座に検知する。
+//! `crates/pre-styled-ui/tests/switch_css.rs` と同じ golden fixture 方式で、`stylesheet()` が返す
+//! CSS 全文をバイト単位で固定する。出力順（base → variants → compound → states）の崩れや
+//! 意図しない宣言の追加・欠落を検知する。
+//!
+//! - root/item/item-control: hover・transition・disabled の canonical 化、`data-invalid` 反映、
+//!   box-sizing、focus ring の palette 統一。
+//! - size バリアントは `size_variants` 経由の一括登録（xs/sm は 4px 格子）。`root`/`item` の gap は
+//!   size 連動 custom property、horizontal orientation は折り返し、`label`/`item-text` は型階層を持つ。
+//! - `root` の `[data-disabled]` 規則は登録せず、対応する CSS ブロック自体を出力しない。`item` base が
+//!   独立に `cursor: pointer` を宣言するため root 側の `cursor: not-allowed` は item 要素上では
+//!   カスケードで無効化され隙間にしか表示されない。custom property 経由の伝播案も、
+//!   `crate::checkbox_group` が撤回した同型の伝播と同じく「CSS だけでは disabled の実効性を偽装できない」
+//!   ため不採用（`radio_group.rs` の `root()` disabled 状態コメント参照）。
 
 use fandhe_frontend_pre_styled_ui::radio_group;
 

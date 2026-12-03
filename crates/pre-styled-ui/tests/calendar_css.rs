@@ -1,24 +1,14 @@
-//! styled Calendar の決定的 CSS 出力ゴールデンテスト（親トラッキング
-//! #1450: 分割 1/2 #1451 で新設、分割 2/2 #1452 でヘッダー・ビュー切り替え・
-//! 週表示の是正を反映して更新、イシュー #3132 で枠線なし variant・大セル
-//! 月表示を純追加）。
+//! styled Calendar の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/switch_css.rs` / `angle_slider_css.rs` の
-//! golden fixture テストの前例に倣い、`stylesheet()` が返す CSS 全文を
-//! バイト単位で固定する。出力順（base → variants → states →
-//! `@media (hover: hover)` → 子孫セレクタ末尾追記）が崩れた場合や意図しない
-//! 宣言の追加・欠落があった場合に、この golden テストが即座に検知する。
+//! `crates/pre-styled-ui/tests/switch_css.rs` / `angle_slider_css.rs` と同じ golden fixture 方式で、
+//! `stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順（base → variants → states →
+//! `@media (hover: hover)` → 子孫セレクタ末尾追記）の崩れや意図しない宣言の追加・欠落を検知する。
 //!
-//! 分割 1/2（#1451）は月グリッドと日セルの状態表現（table / table-row /
-//! table-body / table-cell / day-trigger）を、分割 2/2（#1452）は
-//! ヘッダー行・ナビトリガー・週ヘッダー・root 枠（heading / prev-trigger /
-//! next-trigger / table-header / table-head-cell / root）を是正した。
-//! イシュー #3132 は `root` variant（`variant`/`cell-size` 軸）2 ブロックと
-//! 末尾の子孫セレクタ（`CELL_SIZE_LARGE_CSS`）を純追加した。各是正内容は
-//! `crates/pre-styled-ui/src/calendar.rs` モジュール冒頭 rustdoc を参照。
-//!
-//! 期待値は `crates/pre-styled-ui/src/calendar.rs::recipe`/`stylesheet` の
-//! 実出力から生成した。
+//! 対象パーツ: 月グリッドと日セルの状態表現（table / table-row / table-body / table-cell /
+//! day-trigger）、ヘッダー行・ナビトリガー・週ヘッダー・root 枠（heading / prev-trigger /
+//! next-trigger / table-header / table-head-cell / root）。`root` variant（`variant`/`cell-size` 軸、
+//! 枠線なし variant・大セル月表示）の 2 ブロックと末尾の子孫セレクタ（`CELL_SIZE_LARGE_CSS`）が
+//! 末尾側に並ぶ。各パーツの仕様は `crates/pre-styled-ui/src/calendar.rs` モジュール冒頭 rustdoc を参照。
 
 use fandhe_frontend_pre_styled_ui::calendar;
 

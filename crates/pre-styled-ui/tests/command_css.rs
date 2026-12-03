@@ -236,8 +236,7 @@ fn css_appends_dialog_root_double_border_removal_rule() {
 /// `footer` 直接の子（呼び出し側が組む 1 ヒント分の `span` 等）を
 /// `inline-flex` のまとまりにし、その中の `kbd` だけを `white-space: nowrap`
 /// にする raw CSS 追記を固定する（`src/command.rs` モジュール doc
-/// 「pre-styled-only `footer` パート」節参照。PR #3582 Codex P2 / Cursor
-/// Bugbot 指摘対応）。
+/// 「pre-styled-only `footer` パート」節参照）。
 #[test]
 fn css_appends_footer_child_hint_group_rules() {
     let css = command::stylesheet();
@@ -252,7 +251,7 @@ fn css_appends_footer_child_hint_group_rules() {
 /// 回帰防止: `overflow-wrap` は `white-space` が折り返しを許すときにしか
 /// 効かないため、同じ規則へ `white-space: nowrap` と `overflow-wrap` を
 /// 併記すると折り返しが起きず、`root` の `overflow: hidden` で説明文が
-/// 切れる（PR #3582 Codex P2 / Cursor Bugbot 指摘）。`nowrap` は `kbd`
+/// 切れる。`nowrap` は `kbd`
 /// 規則だけに置き、`footer` 直接の子の規則には置かないことを固定する。
 #[test]
 fn css_footer_child_rule_does_not_combine_nowrap_with_overflow_wrap() {
@@ -275,7 +274,7 @@ fn css_footer_child_rule_does_not_combine_nowrap_with_overflow_wrap() {
 
 /// `input` の `outline: none` を補う `root` の `:focus-within` canonical
 /// フォーカスリングが存在することを固定する（`src/command.rs` モジュール
-/// doc「フォーカスリング」節参照。PR #2241 codex/Bugbot レビュー対応）。
+/// doc「フォーカスリング」節参照）。
 #[test]
 fn css_root_focus_within_ring_exists() {
     let css = command::stylesheet();
@@ -291,7 +290,7 @@ fn css_root_focus_within_ring_exists() {
 /// `overflow-x: hidden`/`overflow-y: auto` によってクリップされ不可視に
 /// なるため、`dialog` 自身の `:focus-within` が可視化手段として必要
 /// （`src/command.rs` モジュール doc「`dialog` 内では `root` のリングだけ
-/// では不十分」節参照。PR #2241 codex レビュー P1 対応）。
+/// では不十分」節参照）。
 #[test]
 fn css_dialog_focus_within_ring_exists() {
     let css = command::stylesheet();
@@ -307,8 +306,7 @@ fn css_dialog_focus_within_ring_exists() {
 /// `dialog` が `overflow-y: auto`（横方向のみ `hidden`）でスクロール
 /// コンテナになることを固定する（画面高が低く候補が多い環境で `root` の
 /// 末尾がクリップされたまま到達不能にならないための対策、`src/command.rs`
-/// モジュール doc「`dialog` の `[hidden]`」節末尾参照。PR #2241 codex
-/// レビュー対応）。
+/// モジュール doc「`dialog` の `[hidden]`」節末尾参照）。
 #[test]
 fn css_dialog_is_vertically_scrollable() {
     let css = command::stylesheet();

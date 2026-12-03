@@ -120,9 +120,8 @@ fn css_declares_size_sm_md_lg_selectors_only() {
 
 /// `legend` は `root` と別要素で `.fd-fieldset--size-*` クラスを直接受け
 /// 取らないため、`size` 軸の文字サイズ・legend-本文間の余白は CSS カスタム
-/// プロパティ経由で `root` から継承される契約であることを固定する
-/// （codex-review #1938 P1/P2 指摘の回帰防止）。`legend` の base 宣言に
-/// フォールバック付きの `var()` が存在し、`root` の各 size variant が
+/// プロパティ経由で `root` から継承される契約であることを固定する。
+/// `legend` の base 宣言にフォールバック付きの `var()` が存在し、`root` の各 size variant が
 /// 対応するカスタムプロパティを設定していることの両方を確認する。
 #[test]
 fn legend_size_and_spacing_are_propagated_via_custom_properties_from_root() {

@@ -1,28 +1,17 @@
-//! styled DatePicker（イシュー #1471/#1472/#1473）の決定的 CSS 出力ゴールデン
-//! テスト。
+//! styled DatePicker の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/combobox_css.rs` の golden fixture テストの
-//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する。出力順
-//! （base → variants → compound → states、hover は `@media (hover: hover)`
-//! へ集約されて末尾）が崩れた場合や意図しない宣言の追加・欠落があった場合に、
-//! この golden テストが即座に検知する。
+//! `crates/pre-styled-ui/tests/combobox_css.rs` と同じ golden fixture 方式で、`stylesheet()` が返す
+//! CSS 全文をバイト単位で固定する。出力順（base → variants → compound → states、hover は
+//! `@media (hover: hover)` へ集約されて末尾）の崩れや意図しない宣言の追加・欠落を検知する
+//! （更新手順は `docs/internal/pre-styled-ui-golden-test-update-guide.md`）。
 //!
-//! 分割 1/3（イシュー #1471、control/input/trigger/clear-trigger パート）が
-//! 新設し、分割 2/3（カレンダーグリッド、#1472）・3/3（ビュー切り替え・
-//! ポジショナ、#1473）が期待値を更新した（`docs/internal/
-//! pre-styled-ui-golden-test-update-guide.md` の手順に従う）。3/3 の完了に
-//! より親イシュー #1470 の 3 分割は全て完了している。
+//! date_picker は同ガイド §3.3 の「golden 不在」部品で、期待値は
+//! `crates/pre-styled-ui/src/date_picker.rs::recipe` の実出力から生成している。
 //!
-//! date_picker は「golden 不在」部品だった（同ガイド §3.3）ため、本ファイルは
-//! 1/3 の是正後の `crates/pre-styled-ui/src/date_picker.rs::recipe` の実出力
-//! から新規生成した期待値である。
-//!
-//! イシュー #2013（shadcn/ui 突合）で `input`/`trigger` の `data-invalid`を
-//! 新規消費するようになったため、期待値を再生成した（モジュール rustdoc
-//! 「スタイル調整（イシュー #2013）」節参照）。当初追加した `input` の
-//! `data-readonly`（`cursor: default`）は、ネイティブ `<input>` の I-beam
-//! カーソルを隠し操作可能な値を操作不能に見せてしまう指摘（PR #2177
-//! Cursor Bugbot 指摘）を受けて削除し、期待値から除いた。
+//! - `input`/`trigger` は `data-invalid` を消費する（モジュール rustdoc
+//!   「スタイル調整（イシュー #2013）」節参照）。
+//! - `input` の `data-readonly`（`cursor: default`）規則は持たない。ネイティブ `<input>` の
+//!   I-beam カーソルを隠し、操作可能な値を操作不能に見せてしまうため。
 
 use fandhe_frontend_pre_styled_ui::date_picker;
 

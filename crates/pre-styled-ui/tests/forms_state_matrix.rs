@@ -1,28 +1,21 @@
-//! Forms 家族横断の `label[data-required]` 視覚化・`control`/`clear-trigger`
-//! の `data-disabled` 消費規則（イシュー #2195）を出力ベースで固定する契約
-//! テスト。
+//! Forms 家族横断の `label[data-required]` 視覚化・`control`/`clear-trigger` の `data-disabled`
+//! 消費規則（イシュー #2195）を出力ベースで固定する契約テスト。
 //!
-//! 決定根拠・対応表（R1〜R4）の正は
-//! `docs/design/pre-styled-ui-forms-disabled-required-matrix.md`。本ファイル
-//! は同文書が確定した規則をソース走査ではなく `stylesheet()`/`css()`（CSS
-//! 出力）と `render()`（headless 出力）で機械検証する。
+//! 決定根拠・対応表（R1〜R4）の正は `docs/design/pre-styled-ui-forms-disabled-required-matrix.md`。
+//! 本ファイルは同文書が確定した規則をソース走査ではなく `stylesheet()`/`css()`（CSS 出力）と
+//! `render()`（headless 出力）で機械検証する。
 //!
-//! - R1（opacity 単一階層）: 各部品の `control[data-disabled]`/
-//!   `clear-trigger[data-disabled]` ブロックを抽出し、`opacity` の有無を
-//!   期待表どおりに固定する。
-//! - R2（`label[data-required]` は Themes で CSS 消費しない）: 対象 Forms
-//!   部品のスタイルシートに `[data-required]` セレクタが一切出現しないこと
-//!   を固定する。
-//! - R3（headless が出さない属性へ規則を書かない）: `pin_input::control`/
-//!   `editable::control` は `disabled: true` 相当でも `data-disabled` を
-//!   出力しないことを固定する（将来 headless が出し始めたらこのテストが
-//!   落ち、Themes 側の規則追加検討を促す）。
+//! - R1（opacity 単一階層）: 各部品の `control[data-disabled]`/`clear-trigger[data-disabled]` ブロックを
+//!   抽出し、`opacity` の有無を期待表どおりに固定する。
+//! - R2（`label[data-required]` は Themes で CSS 消費しない）: 対象 Forms 部品のスタイルシートに
+//!   `[data-required]` セレクタが一切出現しないことを固定する。
+//! - R3（headless が出さない属性へ規則を書かない）: `pin_input::control`/`editable::control` は
+//!   `disabled: true` 相当でも `data-disabled` を出力しないことを固定する（将来 headless が出し始めたら
+//!   このテストが落ち、Themes 側の規則追加検討を促す）。
 //!
-//! 新規に是正した 7 部品（date-picker/combobox/select/color-picker/
-//! number-input/rating-group/date-input）の `control`/`clear-trigger` を
-//! 対象とする。tags-input/file-upload/signature-pad/password-input は
-//! #1696 等の既存イシューで `control`/`clear-trigger` の disabled 消費が
-//! 既に実装・テスト済みのため、本ファイルでは重複対象としない。
+//! 対象は date-picker/combobox/select/color-picker/number-input/rating-group/date-input の
+//! `control`/`clear-trigger`。tags-input/file-upload/signature-pad/password-input は #1696 等の
+//! 既存テストが `control`/`clear-trigger` の disabled 消費を固定済みのため重複対象としない。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::color_picker::{self, ColorPickerProps};

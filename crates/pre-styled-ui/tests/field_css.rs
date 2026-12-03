@@ -1,33 +1,20 @@
-//! styled Field（イシュー #1684、親 #1671。#2185 で group/content/title/
-//! separator の 6 slot を追加。#2199 で `group` を container とする
-//! `orientation="responsive"` を追加）の決定的 CSS 出力ゴールデンテスト。
+//! styled Field の決定的 CSS 出力ゴールデンテスト。
 //!
-//! `crates/pre-styled-ui/tests/alert_css.rs` と同型の golden fixture
-//! テスト。`field` recipe は元々 `root`/`label`/`helper-text`/`error-text`/
-//! `required-indicator` の 5 slot のみを宣言していた。`input`/`textarea`/
-//! `select` slot は [`crate::input`]/[`crate::textarea`]/
-//! [`crate::native_select`]（`crates/pre-styled-ui/src/input.rs` 参照）が
-//! 所有するため意図的に宣言しない（`field.rs` モジュール doc「スコープ」
-//! 節参照）。本ファイルはそれを CSS 出力側からも固定する。イシュー #2185
-//! で `group`/`content`/`title`/`separator`/`separator-line`/
-//! `separator-content` の 6 slot が純追加された（`FIELD_GOLDEN_BLOCKS_BEFORE_2185`
-//! が既存ブロック群の verbatim 維持を固定する）。イシュー #2199 で `group`
-//! 2 個目の base ブロック（`container-type`/`container-name`）の中間挿入と、
-//! 末尾（`title[data-invalid]` の後・`error-text > ul` の前）への
-//! `@container` ブロック追加が生じた（`FIELD_GOLDEN_BLOCKS_BEFORE_2185` の
-//! 対象外。同定数は #2185 以前のブロックのみを扱う契約のため、#2199 の
-//! 中間挿入・追記は `field_css_matches_golden_fixture` の全文一致が
-//! 単独で固定する）。イシュー #2160 で `error-text > ul`（の直後、CSS 出力
-//! 末尾）へ `helper-text` の horizontal/responsive 時
-//! `text-wrap: balance` 静的ブロックが 2 個（horizontal 用・
-//! `@container` 内 responsive 用）純追加された（同じく
-//! `FIELD_GOLDEN_BLOCKS_BEFORE_2185` の対象外。全文一致に加え、末尾追加で
-//! あることと base `helper-text` ブロックが変化していないことを個別の
-//! 回帰テストで固定する）。イシュー #3134 で `css()` 末尾（`helper-text` の
-//! `text-wrap: balance` ブロック群の後）へラベル配置 variant（`inset`/
-//! `overlap`）の静的 CSS が純追加された（golden 全文一致に加え、末尾への
-//! 純追加であること・既存 base ブロックが変化していないことを個別の
-//! 回帰テストで固定する）。
+//! `crates/pre-styled-ui/tests/alert_css.rs` と同型の golden fixture テスト。
+//!
+//! - slot: `root`/`label`/`helper-text`/`error-text`/`required-indicator` に加え、
+//!   `group`/`content`/`title`/`separator`/`separator-line`/`separator-content` を宣言する。
+//!   `input`/`textarea`/`select` slot は [`crate::input`]/[`crate::textarea`]/
+//!   [`crate::native_select`]（`crates/pre-styled-ui/src/input.rs` 参照）が所有するため意図的に
+//!   宣言しない（`field.rs` モジュール doc「スコープ」節）。本ファイルはそれを CSS 出力側からも固定する。
+//! - `FIELD_GOLDEN_BLOCKS_BEFORE_2185` は `group` 等の 6 slot 追加より前のブロック群の verbatim 維持だけを固定する。
+//!   `group` 2 個目の base ブロックの `container-type`/`container-name` と `title[data-invalid]` の後・
+//!   `error-text > ul` の前の `@container` ブロックは #2185 以前のみを扱う同定数の対象外（#2199）で、
+//!   `field_css_matches_golden_fixture` の全文一致が単独で固定する。
+//! - 末尾への純追加: `error-text > ul` の直後に `helper-text` の horizontal/responsive 時
+//!   `text-wrap: balance` 静的ブロック 2 個（horizontal 用・`@container` 内 responsive 用）、
+//!   さらにその後にラベル配置 variant（`inset`/`overlap`）の静的 CSS。いずれも全文一致に加え、
+//!   末尾への純追加であることと既存 base ブロックが変化していないことを個別の回帰テストで固定する。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_pre_styled_ui::field::{
@@ -685,8 +672,7 @@ fn root_with_label_placement_inset_and_overlap_apply_single_class() {
     assert!(!overlap_html.contains("fd-field--label-placement-inset"));
 }
 
-/// 状態表示の対応表（`field.rs` モジュール doc「状態表示の対応表」節、
-/// PR #3570 レビュー指摘是正）: 枠線を `root` が描く `Inset`/`Overlap` の
+/// 状態表示の対応表（`field.rs` モジュール doc「状態表示の対応表」節）: 枠線を `root` が描く `Inset`/`Overlap` の
 /// 両 variant が、invalid / disabled / readonly / focus の 4 状態で同一の
 /// 規則集合を持つことを固定する。
 #[test]
@@ -741,7 +727,7 @@ fn css_boxed_label_placements_share_state_rules() {
 
 /// `Inset` の縦連結（`inset_stack` 直下に限る）で共有する辺（先行要素の
 /// `border-bottom`）が、後続要素だけが invalid のときもエラー色になること
-/// を固定する（PR #3570 レビュー指摘是正）。後続は `border-top: 0` で枠線を
+/// を固定する。後続は `border-top: 0` で枠線を
 /// 1 本に保つ。連結規則はすべて `inset-stack` の子結合子を前置条件に持ち、
 /// `group` など gap 付きコンテナ内の隣接では発動しない。
 #[test]
