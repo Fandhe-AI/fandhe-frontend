@@ -1,117 +1,23 @@
-//! styled ActionBar（headless ラッパー、イシュー #762、親 #520/#545）。
+//! styled ActionBar。`fandhe_frontend_headless_ui::action_bar` の 6 anatomy パーツと
+//! [`fandhe_frontend_headless_ui::action_bar::ActionBar`] 状態機械を再エクスポートし、
+//! [`stylesheet`] で既定 CSS を提供する（方針は [`crate::dialog`]/[`crate::tooltip`] と同じ）。
 //!
-//! `fandhe_frontend_headless_ui::action_bar`（イシュー #762）の Root /
-//! Positioner / Content / SelectionTrigger / Separator / CloseTrigger
-//! 6 anatomy パーツと [`fandhe_frontend_headless_ui::action_bar::ActionBar`]
-//! 状態機械をそのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供
-//! する。薄い委譲の根拠・スコープ外事項は [`crate::dialog`]/[`crate::tooltip`]
-//! の rustdoc と同じ方針に従う。
+//! # スタイル
 //!
-//! # 画面下部固定配置（chakra-ui ActionBar 相当）
-//!
-//! `positioner` は `position: fixed; bottom: ...; left: 50%; transform:
-//! translateX(-50%)` により画面下部中央へ固定表示する。`z-index` は
-//! [`crate::menu`]/[`crate::select`] の dropdown `positioner`（10）より上、
-//! [`crate::dialog`] の backdrop（1000）より下（900）とする（複数選択の操作
-//! バーはダイアログの上に隠れるべきではないが、モーダルよりは背面という
-//! 位置付け）。
-//!
-//! # data-state とスタイルの連動
-//!
-//! `content` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを
-//! `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]、
-//! [`crate::dialog`]/[`crate::tooltip`] と同じ判断）。
-//!
-//! # キーボード操作系属性の反映
-//!
-//! `selection-trigger`/`close-trigger` はフォーカス可能なボタン要素であり、
-//! キーボード操作時のみのフォーカスリング（`:focus-visible`）を
-//! [`crate::recipe::StateCondition::FocusVisible`] 経由で登録する
-//! （[`crate::dialog`]/[`crate::tooltip`] と同じ判断）。
-//!
-//! # closed 時の `positioner` は必ず非表示化する（PR #575 Bugbot 指摘対応の踏襲）
-//!
-//! headless 層（`crates/headless-ui/src/action_bar.rs`）は ActionBar が
-//! closed のとき `positioner` に `hidden` 存在属性を付与し、UA 既定スタイル
-//! `[hidden] { display: none }` によって非表示化させる契約になっている。
-//! `recipe` の base 規則は `positioner` に `display: flex` を宣言しており、
-//! この author スタイルが UA スタイルより詳細度で優先されるため `[hidden]`
-//! 単体では非表示化できない（[`crate::dialog`] の PR #575 Bugbot 指摘（High）
-//! と同型の不具合）。`recipe` に `[data-scope="action-bar"]
-//! [data-part="positioner"][hidden]` に対する `display: none` の明示的な
-//! 上書き規則を追加し、`display: flex` より詳細度・出現順の両方で優先させる
-//! ことでこれを固定する。
-//!
-//! # 参考サイト基準へのスタイル調整（イシュー #1516）
-//!
-//! chakra-ui ActionBar（MCP `get_component_example`/`get_theme` で一次確認）
-//! を基準に、7 軸チェックリスト（色/角丸/影・フォーカス・hover・
-//! トランジション・タイポグラフィ）の不足を是正した。
-//!
-//! - **角丸・影のトークン化**: `content` の `border-radius`/`box-shadow` は
-//!   生リテラルではなく [`crate::theme`] のスケールトークン
-//!   （`--fandhe-radius-lg`/`--fandhe-shadow-md`）を参照する。`box-shadow`
-//!   は [`crate::combobox`]/[`crate::select`]/[`crate::toast`]/
-//!   [`crate::date_picker`] の overlay 系部品がいずれも `shadow-md` を使う
-//!   前例に揃え、`action-bar` だけ独自の 1 段強い影（`shadow-lg`）を持たせる
-//!   差別化はしない（他 overlay と同じ浮遊感で統一する判断）。
-//! - **selection-trigger / close-trigger のボタン化**: chakra-ui の
-//!   ActionBar は selection-trigger を破線ボーダーの小型ボタン、
-//!   close-trigger を ghost の小型 close ボタンとして描く。headless 層は
-//!   これらへ `<button>` 相当の役割のみ与え面（padding/border/radius/
-//!   背景）を持たないため、`recipe` 側で面を追加した上で
-//!   [`crate::recipe::hover_bg_muted`]/[`crate::recipe::
-//!   hover_surface_declarations`]（イシュー #1425 共通ビジュアル言語）を
-//!   `.state(_, StateCondition::Hover, ...)` として登録し、初めて hover
-//!   変化を表現できるようにした。
-//! - **フォーカスリングの canonical 化**: 旧実装の手書き
-//!   `outline: 2px solid var(--fandhe-color-accent)` を
-//!   [`crate::recipe::focus_ring_declarations`]（イシュー #1424）へ移行し、
-//!   太さ・オフセット・色をテーマ側 1 箇所（`--fandhe-focus-ring-*`）で
-//!   変更できるようにした。`palette` 軸を持たない部品のため
-//!   [`crate::recipe::FocusRingColor::Token`] を選ぶ。
-//! - **トランジションは追加しない（PR #1790 codex-review P1 指摘対応）**:
-//!   `content` の開閉は祖先 `positioner` の `[hidden]`（UA 既定
-//!   `display: none`）と同一の [`fandhe_frontend_headless_ui::state::OpenState`]
-//!   から同期的に決まり、遅延なく即座に切り替わる（headless 層に
-//!   `data-state`/`hidden` の切り替えタイミングをずらす状態機械は存在しない、
-//!   `crates/headless-ui/src/action_bar.rs` 参照）。そのため `content` へ
-//!   `opacity`/`translate` の `transition_declarations` を宣言しても、
-//!   開くときは非表示（`display: none`）から直ちに open の値で描画され、
-//!   閉じるときも closed 側の遷移が描画される前に祖先が非表示化されるため、
-//!   どちらの方向でも slide-fade は視覚的に成立しない。状態機械側で
-//!   遷移完了まで `hidden` 切り替えを遅らせる変更は本モジュール冒頭
-//!   「本イシューのスコープ外」節が指す `アニメーション（状態機械側）は
-//!   headless 層のドキュメントで既にスコープ外と明記済み」の対象そのもの
-//!   であり本イシューでは行わない。よって機能しない transition 宣言は
-//!   持たず、`content` の open/closed `data-state` 切り替え自体は
-//!   （後続の状態機械変更でアニメーション対応する余地を残すため）維持する。
-//!
-//! ## size / variant 軸を追加しない根拠
-//!
-//! chakra-ui ActionBar 自体が size/variant prop を持たず、内部のボタン
-//! （selection-trigger/close-trigger 相当）は利用者が持ち込む `Button`
-//! コンポーネントが担う設計になっている（MCP `get_component_example` で
-//! 実例確認済み）。本モジュールも同じ構成（headless 層は anatomy・
-//! アクセシビリティ・`data-*` のみを担い、size/variant のような見た目の
-//! バリエーションは持たない）を踏襲し、`SlotRecipe::variant` 軸を追加しない
-//! （`REEXPORT-GLOB-REVIEWED` 規約 B-2 とも整合）。
-//!
-//! ## disabled 視覚を付けない根拠
-//!
-//! headless `action-bar`（`crates/headless-ui/src/action_bar.rs`）は
-//! `data-disabled` を一切発行しない。selection-trigger/close-trigger の
-//! 無効化表現は、利用者が中に配置する `Button` 部品（[`crate::button`](mod@crate::button)）側
-//! が `data-disabled`/`disabled_declarations()` で担う責務であり、
-//! action-bar 自体のトリガー slot へ disabled 視覚を持ち込まない。
-//!
-//! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - Portal 描画・外側クリックでの閉鎖・アニメーション（状態機械側）は
-//!   headless 層のドキュメント（`crates/headless-ui/src/action_bar.rs`）で
-//!   既にスコープ外と明記済みであり、本モジュールもそれを継承する。
-//! - `placement` variant（`bottom-start`/`bottom-end`）: 既定の bottom 中央
-//!   固定のみ実装する。variant 追加は `SlotRecipe::variant` で後続可能。
+//! - `positioner` は `position: fixed` で画面下部中央へ固定する。`z-index` は dropdown
+//!   （[`crate::menu`]/[`crate::select`]: 10）より上、[`crate::dialog`] の backdrop（1000）より下（900）。
+//! - closed の `positioner` は headless 層が `hidden` を付けるが、base の `display: flex` が UA の
+//!   `[hidden]` に詳細度で勝つ（[`crate::dialog`] と同型）。`[hidden]` 向けの `display: none`
+//!   上書き規則を `recipe` に置いて固定する。
+//! - `content` の `border-radius`/`box-shadow` は [`crate::theme`] のトークン（`--fandhe-radius-lg`/
+//!   `--fandhe-shadow-md`）。他 overlay 系部品と同じ浮遊感に揃える。
+//! - `selection-trigger`/`close-trigger` は headless 層が面を持たないため `recipe` で面を足し、
+//!   hover（[`crate::recipe::hover_bg_muted`] + [`crate::recipe::hover_surface_declarations`]）と
+//!   `:focus-visible`（[`crate::recipe::focus_ring_declarations`]、`FocusRingColor::Token`）を登録する。
+//! - `content` に transition は付けない。開閉は祖先 `positioner` の `[hidden]` と同期して即座に
+//!   切り替わり、slide-fade は成立しないため。size/variant 軸と disabled 視覚も持たない
+//!   （`data-disabled` は発行されず、トリガー内の `Button` が担う）。
+//! - Portal・外側クリック閉鎖・状態機械側のアニメーション・`placement` variant は対象外。
 
 use crate::css::decl;
 use crate::recipe::{
@@ -171,11 +77,9 @@ fn recipe() -> SlotRecipe {
                 decl("border-radius", "var(--fandhe-radius-lg)"),
                 decl("box-shadow", "var(--fandhe-shadow-md)"),
                 decl("padding", "var(--fandhe-space-3) var(--fandhe-space-4)"),
-                // PR #1790 codex-review P1 指摘対応: 祖先 positioner の
-                // `[hidden]`（display: none）と同期的に切り替わるため、
-                // opacity/translate の transition は視覚的に成立しない
-                // （本モジュール冒頭 rustdoc「トランジションは追加しない」
-                // 節参照）。よって transition_declarations は宣言しない。
+                // 祖先 positioner の `[hidden]`（display: none）と同期的に
+                // 切り替わるため、opacity/translate の transition は視覚的に
+                // 成立しない。よって transition_declarations は宣言しない。
             ],
         )
         .base("selection-trigger", {
@@ -217,7 +121,7 @@ fn recipe() -> SlotRecipe {
             declarations
         })
         // `content` の開閉状態に応じた見た目の切り替え（opacity + 軽い
-        // slide-fade。上記モジュール doc「トランジション」節参照）。
+        // slide-fade）。
         .state(
             "content",
             StateCondition::AttrEq("data-state", "open"),
@@ -241,8 +145,7 @@ fn recipe() -> SlotRecipe {
             StateCondition::Hover,
             hover_surface_declarations(),
         )
-        // 本モジュール冒頭 rustdoc「closed 時の positioner は必ず非表示化する」
-        // 節参照: positioner の base 規則が `display: flex` を宣言しており、
+        // closed 時の positioner は必ず非表示化する: positioner の base 規則が `display: flex` を宣言しており、
         // UA 既定の `[hidden] { display: none }` を上書きしてしまうため、
         // より詳細度の高い `[hidden]` 属性セレクタで明示的に上書きする。
         .state(
@@ -350,12 +253,10 @@ mod tests {
 
     #[test]
     fn content_open_close_state_switches_instantly_without_a_broken_transition() {
-        // PR #1790 codex-review P1 再指摘の是正回帰: content は祖先
-        // positioner の `[hidden]`（display: none）と同期的に切り替わるため、
-        // opacity/translate へ transition-property/duration を宣言しても
-        // 視覚的に成立しない（module rustdoc「トランジションは追加しない」
-        // 節参照）。data-state ごとの値自体は維持しつつ、機能しない
-        // transition 宣言が復活していないことを固定する。
+        // content は祖先 positioner の `[hidden]`（display: none）と同期的に
+        // 切り替わるため、opacity/translate へ transition-property/duration を
+        // 宣言しても視覚的に成立しない。data-state ごとの値自体は維持しつつ、
+        // 機能しない transition 宣言が復活していないことを固定する。
         let css = stylesheet();
         assert!(
             css.contains(r#"[data-scope="action-bar"][data-part="content"][data-state="open"]"#)

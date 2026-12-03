@@ -1,153 +1,19 @@
-//! styled AngleSlider（headless ラッパー、イシュー #842、親トラッキング #520）。
+//! styled AngleSlider。`fandhe_frontend_headless_ui::angle_slider` の Label / Control / ValueText / HiddenInput を
+//! 再エクスポートし、[`stylesheet`] で既定 CSS を提供する（方針は [`crate::slider`] と同じ）。
 //!
-//! `fandhe_frontend_headless_ui::angle_slider`（イシュー #842、非採用の
-//! 再導入）の Label / Control / ValueText / HiddenInput の 4 anatomy パーツ
-//! をそのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
-//! 薄い委譲の根拠は [`crate::slider`] の rustdoc と同じ方針に従う。
+//! # 契約とスタイル
 //!
-//! # 選択的 re-export（`pub use ...::*` を使わない理由）
-//!
-//! 本モジュールは `size`/`palette` variant クラス付与のため styled `root`
-//! （[`crate::slider::root`] と同型）を本モジュールで再定義する。headless
-//! 自由関数 `root` と名前衝突するため、`pub use ...::*` ではなく必要な
-//! 識別子（[`label`]/[`control`]/[`hidden_input`]/[`value_text`]/
-//! [`AngleSliderAction`]）のみを選択的に再エクスポートする。
-//!
-//! `thumb` も再エクスポートしない。動的な回転角を伝える唯一の経路
-//! （[`AngleSlider::angle_deg`](fandhe_frontend_headless_ui::angle_slider::AngleSlider::angle_deg)
-//! から導出する `--fandhe-angle` CSS custom property、モジュール doc
-//! 「動的な値は 1 点のみ」参照）は本モジュールの styled [`thumb_styled`]
-//! が一元的に組み立てる。headless 自由関数 `thumb` を呼び出し側が直接
-//! 使うとこの唯一の経路を経由せず回転が描画されない事故を誘発するため、
-//! 意図的に非公開のまま [`thumb_styled`] 内部からのみ委譲する（[`crate::slider`]
-//! の `range` 非再エクスポートと同型の判断）。
-//!
-//! 状態機械 [`fandhe_frontend_headless_ui::angle_slider::AngleSlider`] も
-//! **あえて**再エクスポートしない（[`crate::slider`] の `Slider` 非
-//! 再エクスポートと同じ理由）。状態管理・hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::angle_slider::AngleSlider` を直接 import
-//! し、実際の描画は本モジュールの styled [`root`]/[`thumb_styled`]
-//! （および再エクスポート済みのパーツ関数）を組み合わせて構築すること。
-//!
-//! # 動的な値は `--fandhe-angle` の 1 点のみ（canvas 不使用）
-//!
-//! [`thumb_styled`] の回転は、headless 中立な
-//! [`AngleSlider::angle_deg`](fandhe_frontend_headless_ui::angle_slider::AngleSlider::angle_deg)
-//! （`0..=359` の整数）から `angle_style` が組み立てる
-//! `style="--fandhe-angle: <value>deg"` の 1 属性のみで伝搬し、CSS 側は
-//! `transform: rotate(var(--fandhe-angle))` で描画する。canvas の描画命令
-//! 列・変換行列のような内部状態は一切持たない（非採用理由への回答、
-//! `fandhe_frontend_headless_ui::angle_slider` モジュール doc「非採用の
-//! 再導入であること」節参照）。[`crate::slider`]/[`crate::progress`]
-//! と同型の `crate::css::drop_style_attr` 相当のヘルパを本モジュール内に
-//! 個別実装し（`drop_style_attr`）、呼び出し側 `attrs` に含まれる
-//! `style`（大文字小文字を無視）を除去してからフレームワーク側の `style`
-//! を優先する（重複属性による無効な HTML 出力・後勝ちの非決定的な描画を
-//! 防ぐ、fail-closed）。
-//!
-//! # `size`/`palette` variant
-//!
-//! `size`（[`Size`]）は `root` へのみクラスを付与し、`recipe` が登録する
-//! `--fandhe-angle-slider-track-size`/`-thumb-size` の root スコープ custom
-//! property（CSS の通常のプロパティ継承により `control`/`thumb` へ伝わる）
-//! 経由で寸法を切り替える（[`crate::slider`] と同型）。`palette`
-//! （[`ColorPalette`]）は既存の [`crate::recipe::palette_scale_declarations`]
-//! （chakra-ui virtual token 方式、#606）を `root` へ登録し、`thumb` の色を
-//! `var(--fandhe-palette, ...)` 経由で切り替える。
-//!
-//! # `focus-visible`（キーボードフォーカスリング）
-//!
-//! [`thumb_styled`] はネイティブにフォーカス可能な要素（`tabindex`）である
-//! ため、通常の `:focus-visible` 疑似クラスを `recipe` へ直接登録する
-//! （[`StateCondition::FocusVisible`]、[`crate::slider`] と同型）。
-//!
-//! # 値テキストとラベルの型階層（イシュー #1446、親トラッキング #1444 の
-//! 分割 2/2）
-//!
-//! 参考サイト（ark-ui Angle Slider）のスクリーンショットでは、`label` が
-//! 「小さめ・大文字・letter-spacing 広め・muted 色」、`value-text` が
-//! 「大きめ・太字・前景色」の明確な 2 段の型階層を成す。是正前の
-//! `label` は `font-size` 1 宣言のみ、`value-text` は `SLOTS` に登録
-//! されているのに base 宣言が皆無（型階層が存在しない）状態だった。
-//!
-//! - `label`: [`crate::timer`] の `item-label`（`text-transform: uppercase`）
-//!   と [`crate::heading`](mod@crate::heading) の `letter-spacing` 強化（トークン非提供のため
-//!   ローカルリテラル、[`crate::heading`](mod@crate::heading) 冒頭 rustdoc「余白・
-//!   letter-spacing」節と同型の判断）を踏襲する。サイズ非連動（`Xs` 固定）
-//!   とする。参考サイトでもラベルはダイヤルの `size` variant に関わらず
-//!   一定の見た目のため、`size` 軸には連動させない。
-//! - `value-text`: [`crate::stat`] の `value-text`（`font-weight`・
-//!   root スコープ custom property 経由の `font-size` 伝搬）と
-//!   [`crate::timer`]/[`crate::progress`] の
-//!   `font-variant-numeric: tabular-nums`（回転操作中に数値が変動しても
-//!   幅がぶれない）を組み合わせる。`value-text` パーツは `class` を
-//!   一切出力しないため、[`crate::stat`] 冒頭 rustdoc が明記する教訓
-//!   （slot 自身へのコンパウンドセレクタは実レンダリングに一致せず死んだ
-//!   CSS になる）に従い、`size` 連動は `root` スコープの
-//!   `--fandhe-angle-slider-value-font-size` custom property 経由でのみ
-//!   行う（[`crate::stat`] の `value-font-size` と同型。Xs/Sm/Md/Lg/Xl の
-//!   全 5 サイズを明示登録し、単調増加する型階層〔xs<sm<md<lg<xl〕にする。
-//!   Review 是正: Md/Xs/Xl のみ base 宣言の fallback へ委ねる非登録案は
-//!   非単調な結果を生むため採らない）。
-//!
-//! 意図的に行わないこと（`.claude/rules/out-of-scope-tracking.md` 対応）:
-//! `label`/`value-text` は非インタラクティブなテキストのため hover/
-//! transition は追加しない（サムの状態表現は #1445 の担当）。視覚的な
-//! disabled 表現は既存の `root` の `[data-disabled]`（`opacity: 0.5`）が
-//! テキストへも波及済みのため `data-*` 属性の追加はしない。ラベルの
-//! 配置・順序（anatomy 構造）は headless 層の責務でありここでは扱わない。
-//! # マーカー（目盛り）は CSS-only 表現（anatomy 非追加、イシュー #1445。
-//! 追記: イシュー #1601 で headless 側に marker-group/marker パーツが追加
-//! されたが、Themes 側では引き続き意図的にスタイル対象外とする）
-//!
-//! ark-ui の Angle Slider は外周の目盛りリングと中心点を持つ。headless
-//! `angle-slider` anatomy（`crates/headless-ui/src/angle_slider.rs`）は
-//! イシュー #1601（参照突合）で `marker_group`/`marker` パーツを追加した
-//! が、本モジュール（Themes 層）は `SLOTS` に加えず、[`stylesheet`] も
-//! `[data-part="marker-group"]`/`[data-part="marker"]` セレクタを持たない
-//! （目盛りは下記の `control` `background` 多層グラデーションで既に
-//! 再現済みのため、二重表現を避ける）。目盛り・中心点は新しい DOM 要素を
-//! 追加せず `recipe` の `control` `background` に多層グラデーション
-//! （`radial-gradient` の中心点 + 内側を面色で覆う `radial-gradient` +
-//! `repeating-conic-gradient` の目盛りリング + 面色）を静的リテラルとして
-//! 重ねることで再現する（先例: [`crate::color_picker`]/
-//! [`crate::color_swatch`](mod@crate::color_swatch) の複数背景レイヤー手法）。`decl()` の
-//! `&'static str` 制約によりすべてソースコード内リテラルで完結し、実行時
-//! 文字列連結は行わない（本モジュールの XSS 不変条件を保つ）。
-//!
-//! # サムの形状はニードルへ寄せない（意図的に合わせない差分）
-//!
-//! ark-ui はニードル（線 + 先端の点）形状だが、本実装は既存の「回転する
-//! 点」形状を維持する。ニードル形状にすると `transform-origin` の基準点・
-//! `--fandhe-angle` 1 点で完結する回転機構（モジュール冒頭 doc「動的な値は
-//! `--fandhe-angle` の 1 点のみ」参照）の再設計が必要になり、本イシューが
-//! 担当するトラック・サム・マーカーの見た目調整の範囲を超えるため、最小
-//! 差分（サイズ・面・フォーカスリング・hover・transition の是正のみ）に
-//! 留める。
-//!
-//! # variant 軸を追加しない（バリアント判断）
-//!
-//! ark-ui Angle Slider に variant 軸はなく、chakra-ui / Radix UI にも同種の
-//! 部品は存在しない（`docs/design/component-coverage-map.md` 参照）ため、
-//! 新しい variant 軸（`ButtonVariant` 相当）は追加しない。既存の `size`/
-//! `palette` 2 軸のみで十分であり、過不足のない状態と判断する。
-//!
-//! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! - MarkerGroup/Marker を Themes 側でスタイルすること（headless には
-//!   イシュー #1601 で追加済みだが、上記「マーカーは CSS-only 表現」節の
-//!   とおり本モジュールでは意図的に対象外のまま）。pointer ドラッグ/
-//!   キーボード操作の DOM 配線はスコープ外
-//!   （`fandhe_frontend_headless_ui::angle_slider` モジュール doc 参照）。
-//! - トラック・サム・マーカー（状態表現・フォーカスリング）は並行する
-//!   分割 1/2（イシュー #1445）の担当であり、本モジュールの型階層是正
-//!   （イシュー #1446）では触れない。
-//! - `examples/headless-pre-styled-ui`（crates.io バージョン依存）への
-//!   AngleSlider 追加は、未公開の新バージョンを参照できないため本イシュー
-//!   のスコープ外とする（[`crate::slider`] 冒頭 rustdoc の先例どおり
-//!   crates.io 公開後に追随）。
-//! - ラベル・値テキスト（`label`/`value_text`）の型階層調整は分割 2/2
-//!   （イシュー #1446）の担当であり本イシューでは触らない。
+//! - styled `root`（`size`/`palette` クラス付与）が headless の `root` と衝突するため `pub use ...::*` は使わず、
+//!   [`label`]/[`control`]/[`hidden_input`]/[`value_text`]/[`AngleSliderAction`] だけを再エクスポートする。`thumb` と状態機械
+//!   [`fandhe_frontend_headless_ui::angle_slider::AngleSlider`] は再エクスポートしない（回転は [`thumb_styled`] が組む `--fandhe-angle` 経由のみ）。
+//! - 動的な値は `--fandhe-angle` の 1 点のみ（`angle_style` が `angle_deg` の `0..=359` から `style` を組み `rotate(var(--fandhe-angle))`）。
+//!   呼び出し側 `attrs` の `style` は、重複属性による無効な HTML と後勝ちの非決定的描画を避けるため `drop_style_attr` で除去する。
+//! - `size` は `--fandhe-angle-slider-track-size`/`-thumb-size`、`palette` は `palette_scale_declarations`。`value-text` は
+//!   `class` を出さないため size 連動は root の `--fandhe-angle-slider-value-font-size`（Xs〜Xl の 5 段）だけで行う。
+//! - 目盛りと中心点は DOM を足さず `control` の多層グラデーションで描く。`decl()` の `&'static str` 制約によりすべてソース内
+//!   リテラルで実行時の文字列連結はしない（XSS 不変条件）。headless の `marker-group`/`marker` はスタイル対象外。
+//! - サムは回転する点のままにする（ニードル形状は `--fandhe-angle` 1 点の回転機構の再設計が要るため寄せない）。variant 軸は持たない。
+//!   `examples/headless-pre-styled-ui` への追加は未対応（crates.io 公開後に追随）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -158,7 +24,7 @@ use crate::recipe::{
 };
 
 // `AngleSlider` 状態機械・headless 自由関数 `root`/`thumb` はあえて再
-// エクスポートしない（本モジュール冒頭の rustdoc「選択的 re-export」節
+// エクスポートしない（本モジュール冒頭の rustdoc「契約とスタイル」節
 // 参照）。状態管理・hydration が必要な呼び出し側は
 // `fandhe_frontend_headless_ui::angle_slider::AngleSlider` を直接 import する。
 pub use fandhe_frontend_headless_ui::angle_slider::{
@@ -198,7 +64,7 @@ fn drop_style_attr<'a>(attrs: Vec<(&'a str, &'a str)>) -> Vec<(&'a str, &'a str)
 
 /// `angle`（[`AngleSlider::angle_deg`] が返す `0..=359` の整数）から
 /// `--fandhe-angle` custom property を設定する `style` 属性値を組み立てる
-/// （動的値はこの 1 箇所のみ、モジュール doc「動的な値は 1 点のみ」参照）。
+/// （動的値はこの 1 箇所のみ）。
 fn angle_style(angle: u16) -> String {
     format!("--fandhe-angle: {angle}deg")
 }
@@ -224,7 +90,7 @@ fn recipe() -> SlotRecipe {
         .base(
             "label",
             vec![
-                // 型階層（イシュー #1446 モジュール doc 参照）: 小さめ・大文字・
+                // 型階層: 小さめ・大文字・
                 // letter-spacing 広め・muted 色。サイズ非連動（参考サイトでも
                 // `size` variant に関わらず一定の見た目のため）。
                 decl("font-size", "var(--fandhe-font-font-size-xs)"),
@@ -233,8 +99,7 @@ fn recipe() -> SlotRecipe {
                 decl("text-transform", "uppercase"),
                 // letter-spacing にはトークンが存在しないため、
                 // `crate::heading` の letter-spacing 強化と同型のローカル
-                // リテラル（`crate::heading` 冒頭 rustdoc「余白・
-                // letter-spacing」節参照）。
+                // リテラル。
                 decl("letter-spacing", "0.08em"),
             ],
         )
@@ -256,7 +121,7 @@ fn recipe() -> SlotRecipe {
                 decl("border-radius", "var(--fandhe-radius-full)"),
                 // ark-ui の「白い面 + 影 + 外周目盛りリング + 中心点」を
                 // 新しい DOM 要素を追加せず多層グラデーションで再現する
-                // （モジュール冒頭 doc「マーカーは CSS-only 表現」参照）。
+                // （headless の `marker-group`/`marker` はスタイル対象外）。
                 // 手前から: (a) 中心のグレー点、(b) (c) の内側を面色で覆い
                 // 目盛りが外周のみに見えるようにするマスク層、(c) 目盛り
                 // リング（`repeating-conic-gradient`）、(d) 面色（最終層は
@@ -266,8 +131,7 @@ fn recipe() -> SlotRecipe {
                 // なり、正方形ボックスでは外接円（`farthest-corner`）と
                 // 内接円（`closest-side` = 表示上の円の半径）が一致しない。
                 // これにより `calc(100% - 6px)` が円の半径から 6px 引いた
-                // 値になり、外側 6px リングだけを露出できる。Bugbot 指摘
-                // イシュー #1445 PR #1728 で是正）。
+                // 値になり、外側 6px リングだけを露出できる。
                 decl(
                     "background",
                     "radial-gradient(circle, var(--fandhe-color-fg-muted) 0 2px, transparent 2px), radial-gradient(circle closest-side, var(--fandhe-color-bg) 0 calc(100% - 6px), transparent calc(100% - 6px)), repeating-conic-gradient(var(--fandhe-color-border) 0deg 1deg, transparent 1deg 30deg), var(--fandhe-color-bg)",
@@ -279,8 +143,7 @@ fn recipe() -> SlotRecipe {
             "thumb",
             vec![
                 // `control` の中心から上端方向へ配置し、`transform: rotate`
-                // の回転軸が円環の中心と一致するようにする（canvas 不使用、
-                // モジュール冒頭 doc「動的な値は 1 点のみ」参照）。
+                // の回転軸が円環の中心と一致するようにする（canvas 不使用）。
                 decl("position", "absolute"),
                 decl("top", "50%"),
                 decl("left", "50%"),
@@ -325,11 +188,11 @@ fn recipe() -> SlotRecipe {
         .base(
             "value-text",
             vec![
-                // 型階層（イシュー #1446 モジュール doc 参照）: 大きめ・太字・
+                // 型階層: 大きめ・太字・
                 // 前景色・回転操作中も幅がぶれない tabular-nums。`value-text`
                 // は class を出力しないため `size` 連動は root スコープ
-                // custom property 経由のみ（`crate::stat` 冒頭 rustdoc の
-                // 教訓と同型、以下 fallback は Md 相当）。
+                // custom property 経由のみ（`crate::stat` と同型、
+                // 以下 fallback は Md 相当）。
                 decl(
                     "font-size",
                     "var(--fandhe-angle-slider-value-font-size, var(--fandhe-font-font-size-lg))",
@@ -486,8 +349,7 @@ pub fn root<'a>(
 
 /// styled thumb パーツを組み立てる。`--fandhe-angle` を含む `style` を
 /// 付与する唯一のパーツ（`drop_style_attr` により呼び出し側の `style`
-/// は除去してから合成する。動的値はこの 1 箇所のみ、モジュール doc
-/// 「動的な値は 1 点のみ」参照）。実体は
+/// は除去してから合成する。動的値はこの 1 箇所のみ）。実体は
 /// [`fandhe_frontend_headless_ui::angle_slider::AngleSlider::thumb`] へ委譲する。
 #[must_use]
 pub fn thumb_styled<'a>(
@@ -560,8 +422,7 @@ mod tests {
     #[test]
     fn stylesheet_control_layers_marker_gradients_without_new_dom() {
         // マーカー（目盛り・中心点）は anatomy を増やさず `control` の
-        // `background` 多層グラデーションで表現する（モジュール冒頭 doc
-        // 「マーカーは CSS-only 表現」参照）。
+        // `background` 多層グラデーションで表現する。
         let css = stylesheet();
         assert!(css.contains("repeating-conic-gradient(var(--fandhe-color-border)"));
         assert!(css.contains("radial-gradient(circle, var(--fandhe-color-fg-muted)"));
@@ -574,8 +435,7 @@ mod tests {
         assert!(css.contains("--fandhe-hover-bg: var(--fandhe-palette-emphasized);"));
         assert!(css.contains("transition-property: background, box-shadow;"));
         // ドラッグ中の角度追従を遅延させないため `transform` は
-        // transition-property に含めない（モジュール冒頭 doc「サムの形状」
-        // に隣接するコメント、`recipe` の `thumb` transition 登録箇所参照）。
+        // transition-property に含めない（`recipe` の `thumb` transition 登録箇所参照）。
         assert!(!css.contains("transition-property: transform"));
     }
 
@@ -774,7 +634,7 @@ mod tests {
     #[test]
     fn ssr_and_hydration_round_trip_via_headless_angle_slider_state_machine() {
         // `AngleSlider` は本モジュールから再エクスポートしない（本モジュール
-        // 冒頭の rustdoc「選択的 re-export」節参照）ため、headless-ui から
+        // 冒頭の rustdoc「契約とスタイル」節参照）ため、headless-ui から
         // 直接 import して state machine 契約のみ検証する。
         use fandhe_frontend_interactive::{dispatch, render_for_hydration, Hydrate};
 

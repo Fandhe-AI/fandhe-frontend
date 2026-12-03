@@ -1,130 +1,22 @@
-//! styled Accordion（headless ラッパー第 1 弾、イシュー #551、親 #520/#545。
-//! `size` variant 展開はイシュー #729、親 #708）。
+//! styled Accordion。`fandhe_frontend_headless_ui::accordion` の 5 anatomy パーツと状態機械
+//! [`fandhe_frontend_headless_ui::accordion::Accordion`] を再エクスポートし、[`stylesheet`] で既定 CSS を提供する。
 //!
-//! `fandhe_frontend_headless_ui::accordion`（イシュー #527）の Root / Item /
-//! ItemTrigger / ItemIndicator / ItemContent 5 anatomy パーツと
-//! [`fandhe_frontend_headless_ui::accordion::Accordion`] 状態機械（single
-//! モード）を再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
-//! 薄い委譲の根拠・スコープ外事項は [`crate::dialog`] の rustdoc と同じ方針に従う
-//! （`data-scope`/`data-part` セレクタへの CSS 適用のみで、パーツ関数へ手を
-//! 加えない）。
+//! # 選択的 re-export
 //!
-//! # 選択的 re-export（`pub use ...::*` を使わない理由、イシュー #729）
+//! `size` variant クラス付与の styled [`root`] が headless の `root` と衝突するため `pub use ...::*` は使わず、
+//! [`item`]/[`item_trigger`]/[`item_indicator`]/[`item_content`]/[`Accordion`]/[`MultiAccordion`] 等だけを出す。
+//! 状態機械は root への inherent メソッドを持たないため再エクスポートを続ける。未スタイルの `root` は直接 import する。
 //!
-//! `size` variant クラス付与のため styled [`root`]（[`crate::switch::root`]
-//! と同型）を本モジュールで新設する。headless 自由関数 `root` と名前が
-//! 衝突するため、`pub use ...::*` ではなく必要な識別子（[`item`]/
-//! [`item_trigger`]/[`item_indicator`]/[`item_content`]/[`Accordion`]/
-//! [`MultiAccordion`] 等）のみを選択的に再エクスポートする。headless 自由
-//! 関数 `root`（未スタイル・variant クラス非付与）が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::accordion` を直接 import すること。
-//! `Accordion`/`MultiAccordion` は状態機械であり root への inherent メソッド
-//! を持たない（`item`/`item_trigger` 等のみを介する設計）ため、[`crate::switch`]
-//! の `Switch` 非再エクスポートとは異なり従来通り再エクスポートを維持する。
+//! # スタイル
 //!
-//! # data-state とスタイルの連動（イシュー #551 受け入れ条件）
-//!
-//! 項目の開閉 `data-state`（open/closed）に応じて `item-trigger`/
-//! `item-indicator` の見た目を切り替える CSS を `recipe` へ登録する
-//! ([`crate::recipe::SlotRecipe::state`]、イシュー #643。`serialize_rule` を
-//! 直接呼ぶ手書きセレクタ機構は廃止した)。`item-indicator` は headless 層
-//! （`crates/headless-ui/src/accordion.rs`）でデフォルト `span`（非置換インライン
-//! 要素）としてレンダリングされ `transform` が効かないため、`recipe` の
-//! base 規則で `display: inline-block` を設定し `rotate(180deg)` が実際に
-//! 適用されるようにする（PR #575 Bugbot 指摘対応）。
-//!
-//! # キーボード操作系スタイル（イシュー #643）
-//!
-//! `item-trigger` は roving tabindex でフォーカス移動するボタン要素であり、
-//! キーボード操作時のみのフォーカスリング（`:focus-visible`）を `recipe`
-//! へ登録する。
-//!
-//! # `size` variant（イシュー #729）
-//!
-//! `size`（[`Size`]）は [`root`] へのみクラスを付与し、`recipe` が登録する
-//! `--fandhe-accordion-trigger-padding`/`-content-padding` の root スコープ
-//! CSS custom property（通常の CSS 継承により `item-trigger`/`item-content`
-//! へ伝わる。`root` は両パーツを内包する祖先要素であるため、
-//! [`crate::recipe::SlotRecipe`] へ子孫セレクタ機構を追加せずに実現できる）
-//! 経由で寸法を切り替える。`base` 規則の `var()` には Md サイズ相当の
-//! フォールバック値を書き、styled `root` を経由しない headless 直接利用
-//! マークアップでも現行外観を維持する（fail-safe、`crate::lib` rustdoc
-//! 「複合部品の variant 統一方針」節参照）。accordion は `color-palette`
-//! 軸を持たない（variant 表の方針、`docs/api/pre-styled-ui-api.md` §4d 参照）。
-//!
-//! # 参考サイト基準への調整（イシュー #1515）
-//!
-//! 参照 3 サイト（chakra-ui / Radix Primitives / ark-ui）と比較し、
-//! 以下を `recipe` へ追加した: `root` の角丸トークン化
-//! （`--fandhe-radius-lg`）・最終 item の二重罫線解消
-//! （[`crate::recipe::StateCondition::LastChild`]）・`item-trigger` の
-//! ラベル左/シェブロン右レイアウトと見出し級タイポ・hover
-//! （[`crate::recipe::hover_bg_muted`] + [`crate::recipe::StateCondition::Hover`]）・
-//! disabled（headless 層が出力する `data-disabled` の CSS 消費）・
-//! transition（`item-trigger`/`item-indicator`）・フォーカスリングの
-//! canonical 化（[`crate::recipe::focus_ring_declarations`]）。
-//!
-//! # 開閉時の高さトランジション（案 C で採用済み、イシュー #2192）
-//!
-//! 当初（イシュー #1515）は「content 高さの実測が JS 前提」を理由に非採用
-//! としていたが、`docs/design/collapsible-height-animation.md`（#2190、
-//! 案 C）で headless 層の `hidden` 契約を維持したまま `@starting-style` +
-//! `transition-behavior: allow-discrete`
-//! （[`crate::recipe::SlotRecipe::content_height_transition`]）と
-//! `fandhe-frontend-wasm-full` の実測高さ CSS 変数
-//! （`--fandhe-content-height`）を組み合わせる方式が承認され、
-//! `item-content` slot へ適用した（[`crate::collapsible`] の `content` と
-//! 同型の適用、`recipe()` 参照）。JS 有効時は `item-content` の開閉が
-//! 高さトランジションになり、JS 無効時（変数未設定）は `auto` フォール
-//! バックで従来どおり `hidden` による即時切り替えのまま動作する。
-//!
-//! 以下は意図的に非採用とした（`docs/policy/intentional-non-adoption.md`
-//! の評価軸を再確認せず単独判断で持ち込まない）:
-//!
-//! - **variant 軸（chakra `outline`/`subtle`/`enclosed`/`plain` 相当）の
-//!   新設**: 現行既定は chakra `enclosed` 相当（外枠 + 角丸）であり用途を
-//!   満たす。軸の新設は [`root`] の公開シグネチャ変更（0.x 破壊的変更・
-//!   minor バンプ）と Demo/原稿の波及を伴うため、toggle（#1512 → PR #1785
-//!   で見送り済み）と同じ判断を踏襲する。
-//! - **size 軸・palette 軸の追加**: size は既に 5 段（xs〜xl）で chakra と
-//!   同数のため過不足なし。palette 軸非保有は本モジュール冒頭の既定方針の
-//!   まま維持する。
-//!
-//! # shadcn/ui 突合（イシュー #2026）
-//!
-//! shadcn/ui（補完参照〔イシュー #2026 時点の位置づけ。2026-09-07 のユーザー
-//! 判断〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〔既存 variant の CSS 出力を
-//! 変えない純追加原則、§8 第 3 項も同じ〕〕）の
-//! Accordion（<https://ui.shadcn.com/docs/components/base/accordion>）と
-//! 突合した。以下は意図的に合わせない:
-//!
-//! - **コンテナ枠なし**（shadcn は border-bottom 区切りのみで外枠・角丸を
-//!   持たない、chakra `plain` 相当）: 当部品の既定は chakra `enclosed`
-//!   相当（外枠 + 角丸）であり、variant 軸（`outline`/`subtle`/`enclosed`/
-//!   `plain`）の新設はイシュー #1515 で既に評価・見送り済み（[`root`] の
-//!   公開シグネチャ変更を伴う 0.x 破壊的変更のため）。今回の突合でも
-//!   追加の判断材料は無く、上記見送り判断を再確認したのみで非採用を維持する。
-//! - **open 時のトリガー文字色不変**（shadcn は chevron 回転のみで文字色を
-//!   変えない）: 当部品の文字色強調はイシュー #1425 の interaction visual
-//!   language（chakra-ui/Radix Themes 基準）による意図的な選択であり、
-//!   shadcn 固有の新要素ではないため変更しない。
-//!
-//! 一方、以下の合成パターンは [`item`]/[`item_trigger`]/[`Accordion`]/
-//! [`MultiAccordion`] の既存 API で対応済みと確認した（headless-ui/
-//! pre-styled-ui のコード変更は不要）:
-//!
-//! - **multiple 開閉**: [`MultiAccordion`] 状態機械が複数項目の同時展開を
-//!   管理する。
-//! - **項目単位の disabled**: [`item`]/[`item_trigger`] の `disabled`
-//!   引数が既に CSS（`recipe` の `data-disabled` 消費）と連動している。
-//! - **トリガーへの icon/description 合成**: [`item_trigger`] の
-//!   `children: Vec<Node>` は自由合成のため、追加引数なしで表現できる。
-//!
-//! 上記 3 パターンは docs サイトの Demo 拡充（`crates/docs-site/src/showcase.rs`）
-//! と Examples 節新設（`crates/docs-site/src/component_specs_overlay.rs`）で
-//! 可視化した（本モジュールのコード自体は不変）。
+//! - `recipe` に `data-state`・`:focus-visible`・hover・disabled・transition を登録し、`item-indicator` は
+//!   `transform` が効くよう base に `display: inline-block`。`size`（[`Size`]）は root の
+//!   `--fandhe-accordion-trigger-padding`/`-content-padding` で切り替え、`var()` は Md 相当を持つ。
+//! - `item-content` は `@starting-style` と `--fandhe-content-height` で高さトランジション（JS 無効時は `hidden`
+//!   で即時切替、`docs/design/collapsible-height-animation.md`）。`color-palette` 軸は持たない。
+//! - 意図的に非採用（`docs/policy/intentional-non-adoption.md`）: variant 軸の新設（既定は chakra `enclosed`
+//!   相当の外枠 + 角丸で、コンテナ枠なしの `plain` は採らない）、open 時のトリガー文字色の固定（shadcn は
+//!   chevron 回転のみで色不変だが、当部品は interaction visual language に従い強調する）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -268,9 +160,8 @@ fn recipe() -> SlotRecipe {
             StateCondition::Hover,
             hover_surface_declarations(),
         )
-        // イシュー #1515: headless 層（`crates/headless-ui/src/accordion.rs`）
-        // が `item`/`item-trigger` へ出力する `data-disabled` を CSS 側で
-        // 消費する（従来は規則がなく視覚差が付かなかった）。
+        // headless 層（`crates/headless-ui/src/accordion.rs`）が
+        // `item`/`item-trigger` へ出力する `data-disabled` を CSS 側で消費する。
         .state(
             "item-trigger",
             StateCondition::Attr("data-disabled"),
@@ -289,8 +180,7 @@ fn recipe() -> SlotRecipe {
             focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Inset),
         )
         // 高さトランジション（イシュー #2192、案 C）。base 2 個目ブロック・
-        // `[hidden]` state・`@starting-style` を一括登録する（モジュール
-        // doc「開閉時の高さトランジション」節参照）。
+        // `[hidden]` state・`@starting-style` を一括登録する。
         .content_height_transition("item-content", MotionDuration::Normal)
         // イシュー #729: `size` variant（root スコープの CSS custom property。
         // Md はフォールバック値と同一の現行外観を維持する）。
@@ -429,7 +319,7 @@ mod tests {
 
     #[test]
     fn item_indicator_has_transformable_display() {
-        // PR #575 Bugbot 指摘対応: item-indicator が transform 可能な display
+        // item-indicator が transform 可能な display
         // （非デフォルトのインラインボックス）を持つことを固定する。base の
         // `display: inline-block` がないと `transform: rotate(180deg)`
         // （state_css）が実際には効かない。
