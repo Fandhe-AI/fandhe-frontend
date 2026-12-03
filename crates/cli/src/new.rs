@@ -1,31 +1,22 @@
-//! `fw new` サブコマンド本体（TASK-13.4 相当、イシュー #350／複数テンプレート
-//! 選択、イシュー #378）。
+//! `fw new` サブコマンド本体（TASK-13.4 相当）。
 //!
-//! 親イシュー #338「決定的スキャフォールド — fw new」の第 1 タスク。
-//! `templates/<name>/`（[`crate::new_template::TEMPLATES`] としてコンパイル
-//! 時埋め込み）を決定的に展開し、AI エージェントが毎回 boilerplate を生成する
-//! ことによる構成ドリフトを防ぐ。`fw gate` / `fw impact` / `structure.toml` が
-//! そのまま効く「全プロジェクトが同一構成」を保証するのが目的。
+//! `templates/<name>/`（[`crate::new_template::TEMPLATES`] としてコンパイル時埋め込み）を決定的に展開し、
+//! AI エージェントが毎回 boilerplate を生成することによる構成ドリフトを防ぐ。`fw gate` / `fw impact` /
+//! `structure.toml` がそのまま効く「全プロジェクトが同一構成」を保証するのが目的。
 //!
-//! 終了コードは `main.rs` 冒頭の doc コメントが明文化する全サブコマンド共通の
-//! 規約（0 = 成功 / 1 = 検証違反・実行失敗 / 2 = 使用法エラー）に従う。
-//! テンプレートは `structure.toml`（イシュー #351）を同梱し、`fw gate` が
-//! 唯一の情報源として読む宣言クレート名をプロジェクト名へ置換することで、
-//! 生成直後の `fw gate` が無編集で PASS する構成を保証する
-//! （`cli/tests/new_gate_e2e.rs` が e2e で固定する）。
+//! 終了コードは `main.rs` 冒頭 doc の全サブコマンド共通規約（0 = 成功 / 1 = 検証違反・実行失敗 /
+//! 2 = 使用法エラー）に従う。テンプレートは `structure.toml` を同梱し、`fw gate` が唯一の情報源として
+//! 読む宣言クレート名をプロジェクト名へ置換することで、生成直後の `fw gate` が無編集で PASS する
+//! 構成を保証する（`cli/tests/new_gate_e2e.rs` が e2e で固定する）。
 //!
-//! `--template <name>` はイシュー #378 で追加した選択 UI。未指定時は
-//! [`crate::new_template::DEFAULT_TEMPLATE_NAME`]（`default`）を使い、
-//! イシュー #378 以前の `fw new` 呼び出しと完全後方互換（同一バイト出力）を
-//! 保つ。未知のテンプレート名は使用法エラー（終了コード 2）とし、stderr へ
-//! 利用可能テンプレート一覧（固定順）を出す。
+//! `--template <name>` 未指定時は [`crate::new_template::DEFAULT_TEMPLATE_NAME`]（`default`）を使い、
+//! `--template` 追加前の呼び出しと完全後方互換（同一バイト出力）を保つ。未知のテンプレート名は
+//! 使用法エラー（終了コード 2）とし、stderr へ利用可能テンプレート一覧（固定順）を出す。
 //!
-//! `--example <name>`（イシュー #500）は `--template` と対になる別系統の
-//! 選択肢で、[`crate::new_template::EXAMPLES`]（`examples/<name>/` の正本
-//! サンプル、イシュー #499）を展開する。`--template` と `--example` は
-//! 同時指定できない（使用法エラー・終了コード 2）。成功時の JSON は
-//! `--template` 経路の `"template"` キーの代わりに `"example"` キーを持つ
-//! （[`run_new`] 参照）。
+//! `--example <name>` は `--template` と対になる別系統の選択肢で、[`crate::new_template::EXAMPLES`]
+//! （`examples/<name>/` の正本サンプル）を展開する。両者は同時指定できない（使用法エラー・
+//! 終了コード 2）。成功時の JSON は `--template` 経路の `"template"` キーの代わりに `"example"` キーを
+//! 持つ（[`run_new`] 参照）。
 
 use crate::json_out::{quoted, string_array};
 use crate::new_template::{

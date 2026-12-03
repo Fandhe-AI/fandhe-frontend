@@ -681,8 +681,7 @@ fn parse_directory_table(
     // 拒否しないまま通すと、後段の workspace-member 突き合わせ（main.rs の
     // `check_crate_and_dependency_consistency`）まで不正なマニフェストが素通りし、
     // 曖昧な失敗（空文字列に一致する workspace member は存在しないため誤検出は防げるが、
-    // 意図が不明瞭なまま検証を通過してしまう）につながる
-    // （レビュー指摘 #127: 空 crate 文字列を拒否するセマンティックチェックがなかった）。
+    // 意図が不明瞭なまま検証を通過してしまう）につながる。
     if let Some(value) = table.iter().find(|(k, _)| k == "crate").map(|(_, v)| v) {
         if value.as_str() == Some("") {
             return Err(semantic_err(format!(
@@ -1260,9 +1259,8 @@ version = 1
         assert!(parse(no_dirs).is_err());
     }
 
-    /// レビュー指摘 #127: `crate = ""` はスキーマ上非許可（キー省略が正）だが、
-    /// `get_optional_str` 経由で `Some("")` へマッピングされるだけで拒否されて
-    /// いなかった。空文字列は明示的にセマンティックエラーとして拒否する。
+    /// `crate = ""` はスキーマ上非許可（キー省略が正）。`get_optional_str` 経由では
+    /// `Some("")` になるが、明示的にセマンティックエラーとして拒否する。
     #[test]
     fn parse_rejects_empty_crate_string() {
         let empty_crate = r#"

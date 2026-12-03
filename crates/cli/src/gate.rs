@@ -1,58 +1,23 @@
-//! `fw gate`: REQ-13 の第 4 要素「検証・制約の強制」を製品化する検証ゲート
-//! （TASK-13.3, #138, 親 PoC-7 `cmd_gate` の Rust 移植）。
+//! `fw gate`: REQ-13 の第 4 要素「検証・制約の強制」の検証ゲート。判定ルールの単一の情報源は
+//! `docs/design/gate-design.md`。
 //!
-//! 本モジュールが実装する判定ルール（6 チェックの定義・fail-closed 条件・
-//! 集約規則・JSON 契約）の正式な設計文書は `docs/design/gate-design.md`
-//! （TASK-13.3a, #139）を参照。本コメントおよび各関数の doc コメントは
-//! 実装詳細の説明に留め、判定ルールの単一の情報源は同文書とする。
-//!
-//! [`crate::structure`]（TASK-13.1）が定義する `structure.toml` を唯一の情報源
-//! として宣言クレート・ディレクトリを求め、既定（`--only` 省略時）では 7 チェック
-//! （型チェック・既定エスケープ検査・URL 属性検証（イシュー #401）・lint・
-//! wasm32 target 向け lint（イシュー #1174）・テスト・依存ポリシー）をすべて
-//! 実行し、集約結果を JSON で stdout へ出力する。`--only <check>[,<check>...]`
-//! （イシュー #2305）を指定すると実行チェックをその部分集合へ限定でき、
-//! 選択されなかったチェックの外部コマンドは起動しない（CI ジョブ単位の並列
-//! 分割 #2306 の前提）。この場合 JSON に `selected_checks` が追加され、
-//! `docs/policy/ai-self-maintenance-policy.md` が自動適用の前提とする
-//! 「フル実行の PASS」とは区別される（[`GateReport::selected_checks`] doc
-//! コメント、`docs/design/gate-design.md` §4.1 参照）。
-//! AI 自己保守フック・CI からは本サブコマンドの終了コード（0 = PASS / 1 = BLOCKED /
-//! 2 = 使用法エラー / 3 = ERROR〔イシュー #1116 で追加。実行環境にツールが無いだけの
-//! 不合格〕）と JSON の `gate_result`（`"PASS"` / `"BLOCKED"` / `"ERROR"`）を照合し、
-//! 変更適用の可否を判断する契約とする（`main.rs` 冒頭 doc コメントと同じ
-//! 「黙示的成功を返さない」契約を本モジュールでも維持する）。
+//! [`crate::structure`] の `structure.toml` が定める宣言クレート・ディレクトリを対象に、既定で
+//! 7 チェックを実行し、集約結果を JSON で stdout へ出力する。`--only <check>[,<check>...]` は
+//! 実行を部分集合へ限定し（選択外の外部コマンドは起動しない）、JSON に `selected_checks` を追加する。
+//! フル実行の PASS とは区別される（[`GateReport::selected_checks`]、`docs/design/gate-design.md` §4.1）。
+//! 終了コードは 0 = PASS / 1 = BLOCKED / 2 = 使用法エラー / 3 = ERROR（実行環境にツールが無いだけの
+//! 不合格）。AI 自己保守フック・CI は JSON の `gate_result`（`"PASS"` / `"BLOCKED"` / `"ERROR"`）と
+//! 照合して変更適用の可否を判断する。`main.rs` 冒頭と同じ「黙示的成功を返さない」契約を維持する。
 //!
 //! セキュリティ不変条件:
-//! - 外部コマンドは [`std::process::Command`] に引数配列で渡し、シェル文字列連結を
-//!   行わない（security.md A03）。
-//! - `structure.toml` 読み込み・パース失敗、`deny.toml` 欠落、外部コマンドの起動
-//!   失敗はすべて「そのチェック failed」として扱い、スキップ・黙示的 PASS に
-//!   倒さない（security.md A05, fail-closed）。
-//! - `default_escape_check` は REQ-1（既定エスケープ）の唯一の許容迂回経路である
-//!   `raw_html()` の呼び出しを検出する。**主防御**は `lint` チェック
-//!   （`cargo clippy` + workspace ルート `clippy.toml` の `disallowed-methods`）で
-//!   あり、コンパイラのパス解決（HIR）に基づくため `// ESCAPE-REVIEWED:` の
-//!   ようなコメントでは偽装できない。`default_escape_check` 自体はテキスト走査の
-//!   **保険層**として残し、受理条件を「コメントマーカー」から「同一行・直前行の
-//!   `#[expect(clippy::disallowed_methods, reason = \"ESCAPE-REVIEWED: ...\")]`
-//!   属性」へ変更した（属性はソース上に残り `unknown_lints` 等で偽装しにくく、
-//!   `#[expect]` は呼び出しが消えた後の残置も clippy が
-//!   `unfulfilled_lint_expectations` で検出する）。あわせて `#[allow(...)]` に
-//!   よるブランケット抑止（ファイル・モジュール一括無効化）を独立の違反として
-//!   監査する（[`scan_file_for_violations`] 参照。イシュー #157/#158/#159、
-//!   詳細な脅威モデル・方式比較は `docs/design/raw-html-lint-design.md`）。
-//! - `lint` チェックは `--all-targets` を付与し、テストターゲット
-//!   （`#[cfg(test)]` / `tests/` 配下）内の未レビュー `raw_html()` 呼び出しも
-//!   検出する（イシュー #315）。`default_escape_check`（保険層）は `tests/` を
-//!   走査対象外のままとするが、主防御である本チェックが `--all-targets` により
-//!   その死角を埋めるため、ローカルゲート・AI 自己保守フックと CI `clippy`
-//!   ジョブ（イシュー #299）の検出範囲は一致する。
-//! - `lint` チェックは workspace ルート `clippy.toml` に `disallowed-methods` の
-//!   `fandhe_frontend_core::raw_html` エントリが存在することを前提とする。`clippy.toml` の
-//!   欠落・エントリ欠落は「検出ポリシーの沈黙」＝黙示的 PASS を招くため、
-//!   `cargo clippy` を起動する前に fail-closed で検出する
-//!   （[`clippy_policy_is_configured`] 参照、security.md A05）。
+//! - 外部コマンドは [`std::process::Command`] に引数配列で渡し、シェル文字列連結をしない（A03）。
+//! - `structure.toml` の読み込み・パース失敗、`deny.toml` 欠落、外部コマンドの起動失敗は
+//!   「そのチェック failed」とし、スキップ・黙示的 PASS に倒さない（A05, fail-closed）。
+//! - 主防御は `lint`（`cargo clippy --all-targets` + `clippy.toml` の `disallowed-methods`、HIR 基準）。
+//!   `clippy.toml`・`raw_html` エントリの欠落は起動前に fail-closed（[`clippy_policy_is_configured`]）。
+//! - `default_escape_check` はテキスト走査の保険層（`tests/` は走査外）。`raw_html()` の受理は
+//!   同一行・直前行の `#[expect(clippy::disallowed_methods, reason = "ESCAPE-REVIEWED: ...")]` 属性のみ。
+//!   `#[allow(...)]` の一括抑止は独立の違反（[`scan_file_for_violations`]、`docs/design/raw-html-lint-design.md`）。
 
 use crate::json_out::quoted;
 use crate::structure::{self, Role, StructureManifest};
@@ -352,14 +317,9 @@ pub(crate) fn run_gate(args: &[String]) -> i32 {
         selection.as_deref(),
     );
     if !verbose {
-        // `run_cargo_test`（`run_all_checks` 経由）は `verbose` を受け取り、
-        // truncate 前の生出力に対して既に要約を適用済み（Bugbot 指摘
-        // 2026-08: 旧実装は本関数が `finish_command_check` による truncate
-        // 後の出力へ要約をかけていたため、大規模テスト実行で早期の
-        // `running`/`test result:` ヘッダーが truncate で失われ不完全な
-        // 要約になっていた）。ここでの再適用は [`summarize_test_output`] が
-        // 冪等（要約済み出力を渡しても同じ行集合を返す）であるための
-        // 二重の安全網であり、要約の主経路ではない。
+        // `run_cargo_test`（`run_all_checks` 経由）が truncate 前の生出力へ要約を適用済み。
+        // ここでの再適用は [`summarize_test_output`] が冪等（要約済み出力を渡しても同じ
+        // 行集合を返す）であるための二重の安全網で、要約の主経路ではない。
         summarize_passing_test_output(&mut report);
     }
     println!("{}", render_report(&report));
@@ -625,7 +585,7 @@ fn truncate_output(output: &str) -> String {
 /// を唯一の情報源として宣言クレートのみを検証する」契約が崩れる。宣言 0 件を
 /// 「検証対象なし＝ PASS」と黙って通す（過小検証）のでも、範囲不明なワーク
 /// スペース全体検証に暗黙にフォールバックする（範囲逸脱）のでもなく、設定不備
-/// として明示的に fail-closed する（security.md A05。Bugbot 指摘: PR #261 #2）。
+/// として明示的に fail-closed する（security.md A05）。
 fn no_declared_crates_message() -> String {
     "no crate declared in structure.toml (no directory sets `crate = \"...\"`); \
 refusing to fall back to whole-workspace verification, declare at least one crate"
@@ -720,8 +680,7 @@ fn run_cargo_check(runner: &dyn CommandRunner, project_dir: &Path, crates: &[&st
 /// ない。
 ///
 /// ただし各行の `#` 以降（TOML のコメント）は [`crate::toml::strip_comment`]
-/// （`structure.toml` 用パーサの内部ヘルパーを再利用）で判定前に除去する
-/// （Bugbot 指摘 PR #263 "Clippy policy substring false pass"）。コメント
+/// （`structure.toml` 用パーサの内部ヘルパーを再利用）で判定前に除去する。コメント
 /// アウトされた（または削除済みの）`disallowed-methods` ブロックが
 /// `disallowed-methods` / `fandhe_frontend_core::raw_html` という文字列断片をコメントとして
 /// 残しているだけの場合に「設定済み」と誤判定すると、実際には
@@ -857,13 +816,10 @@ install cargo-deny (e.g. `cargo install cargo-deny --locked`){script_hint}, then
 
 fn run_cargo_clippy(runner: &dyn CommandRunner, project_dir: &Path, crates: &[&str]) -> GateCheck {
     // `--locked` はロックファイル逸脱（依存すり替え）検出のため `type_check` /
-    // `test`（`run_locked_cargo_subcommand`）と同様に常に付与する
-    // （security.md A06。Bugbot 指摘: PR #261 #2 — `lint` だけ `--locked` を
-    // 欠くと依存差し替え検知の抜け道になり得る）。
+    // `test`（`run_locked_cargo_subcommand`）と同様に常に付与する（security.md A06）。
     // `crates` が空の場合は他の 2 チェックと同様にワークスペース全体への
     // フォールバックを避け fail-closed する（[`no_declared_crates_message`] 参照。
-    // Bugbot 指摘: PR #261 #2 — `lint` は `run_locked_cargo_subcommand` を介さず
-    // 独自に引数を組み立てるため、この分岐を個別に持つ必要がある）。
+    // 本関数は `run_locked_cargo_subcommand` を介さず引数を組み立てるため個別に持つ）。
     if crates.is_empty() {
         return GateCheck::new("lint", false, no_declared_crates_message());
     }
@@ -1005,7 +961,7 @@ fn run_cargo_clippy_wasm32(
 /// output 要約（[`summarize_test_output`]）は [`finish_command_check`] による
 /// `OUTPUT_TRUNCATE_CHARS` 丸めより**前**に適用しなければならない（丸め後だと
 /// 大規模テスト実行で早期の `running`/`test result:` ヘッダーが丸めで失われ、
-/// 不完全な要約になる。Bugbot 指摘、2026-08）。共通ヘルパーは丸めまで一体化した
+/// 不完全な要約になる）。共通ヘルパーは丸めまで一体化した
 /// [`finish_command_check`] を直接呼ぶため、丸め前に割り込む余地がない。
 fn run_cargo_test(
     runner: &dyn CommandRunner,
@@ -1097,34 +1053,25 @@ fn policy_check(runner: &dyn CommandRunner, project_dir: &Path) -> GateCheck {
     finish_command_check("policy", "cargo", &args, passed, output)
 }
 
-/// ファイル内容全体（複数行にまたがってよい）から `raw_html` 呼び出しの開始
-/// バイトオフセットを列挙する状態機械の最小走査（正規表現クレートを使わず
-/// 手書きで判定する。`cli` 外部依存ゼロ方針）。
+/// ファイル内容全体（複数行にまたがってよい）から `raw_html` 呼び出しの開始バイト
+/// オフセットを列挙する最小の状態機械走査（正規表現クレートを使わない手書き。外部依存ゼロ方針）。
 ///
 /// `content` 中の `raw_html` の各出現位置について、以下 2 条件をいずれも
-/// 満たす場合のみ呼び出しとみなす（イシュー #372: 走査の「コード文脈限定」への
-/// 精密化。詳細な設計根拠は `docs/design/gate-design.md` §2.2 を参照）。
+/// 満たす場合のみ呼び出しとみなす（設計根拠は `docs/design/gate-design.md` §2.2）。
 /// 1. [`code_context_mask`] 上で出現開始位置がコード文脈（コメント・文字列
 ///    リテラル・文字リテラルの外側）であること
 /// 2. 出現開始位置の直前バイトが識別子構成文字（`[A-Za-z0-9_]`）でないこと
-///    （`..._raw_html(` のような別識別子のサフィックスを呼び出しと誤認しない。
-///    `fandhe_frontend_core::raw_html(`（直前 `:`）や `.raw_html(`（メソッド形）は
-///    直前バイトが識別子構成文字でないため引き続き検出する）
+///    （`..._raw_html(` のような別識別子のサフィックスは除く。
+///    `fandhe_frontend_core::raw_html(` や `.raw_html(`（メソッド形）は検出する）
 ///
 /// さらに、直後の空白文字（半角スペース・タブ・改行を含む ASCII 空白）を
-/// 読み飛ばした先が `(` であれば呼び出しとみなす。
+/// 読み飛ばした先が `(` であれば呼び出しとみなす。識別子と `(` が改行を挟んで
+/// 別行に置かれた呼び出し（`raw_html\n    (user_input)` 等）も見逃さない。
 ///
 /// コメント・文字列リテラル・別識別子は Rust の字句規則上 `raw_html()` の
 /// 呼び出しになり得ないため、これらの除外は偽陽性（誤検知）のみを削り
-/// 偽陰性（見逃し）を生まない。主防御は従来どおり `lint` チェック
-/// （`cargo clippy` + `disallowed-methods`、HIR パス解決）であり無変更
-/// （モジュール冒頭 doc コメント参照）。
-///
-/// 行単位走査（旧 `line_has_raw_html_call`）では `raw_html` 識別子と `(` が
-/// 改行を挟んで別々の行に置かれた呼び出し（`raw_html\n    (user_input)` 等）
-/// を見逃していた（「見逃しなし」方針に反する検出漏れ、Bugbot 指摘:
-/// PR #261 #1）。空白の読み飛ばしを改行にも及ぼすことでこれを解消する
-/// （この挙動は本変更でも維持する）。
+/// 偽陰性（見逃し）を生まない。主防御は `lint` チェック
+/// （`cargo clippy` + `disallowed-methods`、HIR パス解決。モジュール冒頭 doc 参照）。
 fn find_raw_html_call_positions(content: &str) -> Vec<usize> {
     find_code_context_call_positions(content, b"raw_html", false)
 }
@@ -1475,8 +1422,7 @@ const ESCAPE_REVIEWED_MARKER: &str = "ESCAPE-REVIEWED:";
 /// の文字列リテラル内に両マーカー文字列を埋め込んだだけの偽装（例:
 /// `#[expect(clippy::some_other_lint, reason = "...expect(clippy::disallowed_methods
 /// ...ESCAPE-REVIEWED:...")]`）は、文字列リテラル片除去後も属性パスの先頭が
-/// `clippy::some_other_lint` のままなのでこの先頭一致に落ちる
-/// （イシュー #1116 Bugbot 指摘 "Attribute markers match inside strings"）。
+/// `clippy::some_other_lint` のままなのでこの先頭一致に落ちる。
 const EXPECT_DISALLOWED_METHODS_ATTR_HEAD: &str = "#[expect(clippy::disallowed_methods";
 
 /// ブランケット抑止（ファイル・モジュール一括での `disallowed_methods` 無効化）を
@@ -1493,8 +1439,7 @@ const BLANKET_DISALLOWED_METHODS_MARKERS: [&str; 2] = [
 /// 判定する。単純な部分文字列一致（`str::contains`）は、行コメント・
 /// ドキュメンテーションコメント（`//` `///` `//!`）中の説明文言や文字列リテラル
 /// （本ファイルのテストフィクスチャが該当）にもマッチしてしまい、実際には
-/// inner attribute が存在しないのに違反として誤検出する（Bugbot 指摘
-/// PR #263 "Blanket scan matches docs and literals"）。
+/// inner attribute が存在しないのに違反として誤検出する。
 ///
 /// 完全な Rust トークナイザは持たないため、以下の 2 段の簡易判定に留める
 /// （それでも本チェックは clippy（主防御）の保険層であり、厳密な構文解析は
@@ -1552,8 +1497,7 @@ pub(crate) fn position_is_inside_string_literal(line: &str, pos: usize) -> bool 
 /// （`starts_with`。定数の doc コメント参照）。`#[doc = "...expect(clippy::
 /// disallowed_methods...ESCAPE-REVIEWED:..."]` のように両マーカーが
 /// `reason`/`doc` の文字列リテラル内へ埋め込まれただけの行を誤って
-/// 「レビュー済み属性」と受理しない（イシュー #1116 Bugbot 指摘
-/// "Attribute markers match inside strings"）。`ESCAPE_REVIEWED_MARKER` は
+/// 「レビュー済み属性」と受理しない。`ESCAPE_REVIEWED_MARKER` は
 /// `reason = "ESCAPE-REVIEWED: ..."` の文字列リテラル内に現れるのが正規形の
 /// ため、こちらは文字列リテラルの内外を問わず判定する。
 fn line_has_reviewed_expect_attribute(line: &str) -> bool {
@@ -1575,33 +1519,25 @@ fn code_chars_outside_string_literal(line: &str) -> String {
 }
 
 /// `raw_html()` 呼び出し（開始行 `lines[line_idx]`）が「レビュー済み
-/// `#[expect(clippy::disallowed_methods, reason = \"ESCAPE-REVIEWED: ...\")]`」
-/// 属性で覆われているかを判定する（イシュー #1116 項目 5）。
-///
-/// 受理条件は 2 通り:
-/// 1. 呼び出し開始行自体が「先頭が `#[expect(clippy::disallowed_methods` で
-///    始まり、かつ `ESCAPE-REVIEWED:` を含む」（[`line_has_reviewed_expect_attribute`]、
-///    旧来からの同一行形。互換維持）
+/// `#[expect(clippy::disallowed_methods, reason = "ESCAPE-REVIEWED: ...")]`」
+/// 属性で覆われているかを判定する。受理条件は 2 通り:
+/// 1. 呼び出し開始行自体が [`line_has_reviewed_expect_attribute`] を満たす（同一行形）
 /// 2. 呼び出し直前に**隙間なく**連なる属性グループ列（`#[` から対応する `]` まで
 ///    を 1 グループとし、[`position_is_inside_string_literal`] で文字列リテラル
 ///    内の `[`/`]` を除外した括弧バランスで判定）のうち、単一のグループの
 ///    **先頭**が `#[expect(clippy::disallowed_methods` で始まり、かつ
-///    `ESCAPE-REVIEWED:` を含むものがあれば受理する。rustfmt が
-///    `reason = "..."` を複数行へ折り返した属性や、`#[rustfmt::skip]` 等の
-///    重ね掛けを想定する（`docs/policy/raw-html-review-gate.md` §1）。
+///    `ESCAPE-REVIEWED:` を含むものがあれば受理する。rustfmt が `reason = "..."` を
+///    複数行へ折り返した属性や、`#[rustfmt::skip]` 等の重ね掛けを想定する
+///    （`docs/policy/raw-html-review-gate.md` §1）。
 ///
-/// いずれも「グループ内のどこかに両マーカーが**含まれる**か」ではなく
-/// 「グループの属性パス自体が `expect(clippy::disallowed_methods` である
-/// か」を先頭一致（`starts_with`）で判定する（[`EXPECT_DISALLOWED_METHODS_ATTR_HEAD`]）。
+/// いずれもグループの属性パス自体が `expect(clippy::disallowed_methods` であるかを
+/// 先頭一致（`starts_with`）で判定する（[`EXPECT_DISALLOWED_METHODS_ATTR_HEAD`]）。
 /// `#[expect(clippy::some_other_lint, reason = "...expect(clippy::
-/// disallowed_methods...ESCAPE-REVIEWED:...")]` のように、両マーカー文字列を
-/// `reason`/`doc` の文字列リテラル内へ埋め込んだだけで実際の属性対象が
-/// `disallowed_methods` ではない偽装を受理しない（イシュー #1116 Bugbot 指摘
-/// "Attribute markers match inside strings"）。
+/// disallowed_methods...ESCAPE-REVIEWED:...")]` のように両マーカー文字列を
+/// `reason`/`doc` の文字列リテラル内へ埋め込んだだけの偽装は受理しない。
 ///
 /// 上方向の走査は空行・コメント行（`//`/`///`/`//!`）で必ず打ち切る。属性と
-/// 呼び出しの間に無関係な行を挟んだ受理は認めない（保険層の偽陰性ゼロ方針を
-/// 維持、主防御である `lint` チェックは無変更）。
+/// 呼び出しの間に無関係な行を挟んだ受理は認めない（保険層の偽陰性ゼロ方針）。
 fn reviewed_attribute_covers_call(lines: &[&str], line_idx: usize) -> bool {
     if lines
         .get(line_idx)
@@ -1661,8 +1597,7 @@ struct AttributeGroup {
     /// `expect(clippy::disallowed_methods` か」を判定する。`#[doc = "...expect(
     /// clippy::disallowed_methods..."]` のように文字列リテラル内にマーカー
     /// 文字列が偶然埋め込まれただけの行は、文字列除去後も属性パスの先頭が
-    /// `doc=` のままなのでこの先頭一致に落ちる（イシュー #1116 Bugbot 指摘
-    /// "Attribute markers match inside strings"）。
+    /// `doc=` のままなのでこの先頭一致に落ちる。
     code_text: String,
 }
 
@@ -1827,32 +1762,26 @@ const URL_VALIDATION_PINNED_SCHEMES: &[&str] = &["http", "https", "mailto", "tel
 /// 抽出してしまう偽陽性を防ぐ）。
 const URL_ATTRS_DEFINITION_NEEDLE: &str = "const URL_ATTRS";
 
-/// URL 属性検証の弱体化を検出する（イシュー #401、U1〜U3、`GateCheck` 名
-/// `url_validation_check`）。`run_all_checks` から `default_escape_check` の
-/// 直後に組み込まれる（JSON `checks` 配列の並び、`docs/design/gate-design.md`
-/// §4 の出力契約）。
+/// URL 属性検証の弱体化を検出する（`url_validation_check`）。`run_all_checks` で
+/// `default_escape_check` の直後に組み込まれる（`docs/design/gate-design.md` §4）。
 ///
 /// # 判定ルール
 ///
-/// - **U1**（非 core ディレクトリ）: [`URL_SINK_NEEDLES`] のいずれかを呼ぶ
-///   ファイルが、同一ファイル内に [`URL_GUARD_NEEDLES`] の 4 種すべてを
-///   呼んでいない場合、呼び出しごとに違反とする。ファイル単位の共起判定の
-///   ため「同一ファイル内にガード済み呼び出しと未ガード呼び出しが併存」は
-///   見逃す（既知の限界。行動保証の本体は XSS 回帰テストが担う）。
+/// - **U1**（非 core ディレクトリ）: [`URL_SINK_NEEDLES`] のいずれかを呼ぶファイルが、
+///   同一ファイル内に [`URL_GUARD_NEEDLES`] の 4 種すべてを呼んでいない場合、呼び出し
+///   ごとに違反とする。ファイル単位の共起判定のため、ガード済みと未ガードの併存は
+///   見逃す（既知の限界。行動保証の本体は XSS 回帰テスト）。
 /// - **U2**（core ディレクトリ、allowlist のピン検査）: [`URL_ATTRS_DEFINITION_NEEDLE`]
-///   を持つファイルが存在しない場合、属性/スキーム集合がピンを満たさない
-///   場合、ガード関数 4 種の定義が見当たらない場合はいずれも違反
-///   （fail-closed）。
+///   を持つファイルが無い場合、属性/スキーム集合がピンを満たさない場合、
+///   ガード関数 4 種の定義が見当たらない場合はいずれも違反（fail-closed）。
 /// - **U3**（core ディレクトリ、ガード呼び出しの実在）: [`URL_GUARD_NEEDLES`]
-///   それぞれについて、定義行を除いたコード文脈の呼び出しが core src 内に
-///   1 箇所も無ければ違反（`render_into` からのガード削除の検出）。
-///   `is_safe_url` は `is_safe_srcset` 内部呼び出しで自明に成立する
-///   （既知の限界、実効的な検出対象は他 3 種）。
+///   それぞれの、定義行を除いたコード文脈の呼び出しが core src 内に 1 箇所も無ければ
+///   違反（`render_into` からのガード削除の検出）。`is_safe_url` は `is_safe_srcset`
+///   内部呼び出しで自明に成立する（既知の限界、実効的な検出対象は他 3 種）。
 ///
-/// core role が `structure.toml` に宣言されていないプロジェクト（`fw new`
-/// 生成物・既存フィクスチャの多くは `vendor/` を意図的に非宣言）では U2/U3
-/// は対象なしで素通しする（`template_vendor_drift.rs` が vendor 配下の
-/// ドリフト検知を別途担う）。
+/// core role が `structure.toml` に宣言されていないプロジェクト（`fw new` 生成物・
+/// 既存フィクスチャの多くは `vendor/` を意図的に非宣言）では U2/U3 は対象なしで
+/// 素通しする（`template_vendor_drift.rs` が vendor 配下のドリフト検知を別途担う）。
 fn url_validation_check(manifest: &StructureManifest, project_dir: &Path) -> GateCheck {
     let mut violations: Vec<String> = Vec::new();
 
@@ -2122,17 +2051,12 @@ fn extract_eq_ignore_ascii_case_literals(content: &str, mask: &[bool]) -> Vec<St
 /// オフセットを、`content` の実バイト走査で正確に求める（[`scan_file_for_violations`]
 /// と共有する唯一の前計算。マッチ位置 → 行番号変換を線形走査 1 回で済ませる）。
 ///
-/// 旧実装は `content.lines()` が返す行文字列の `len()` を積算して
-/// `offset += line.len() + 1`（改行 = LF 1 バイト固定）としていたが、
-/// `str::lines()` は行末の `\r` を落とすため、CRLF（`\r\n`）ファイルでは
-/// 積算オフセットが実バイト位置より 1 行につき 1 バイトずつ後方へ乖離する。
-/// [`find_raw_html_call_positions`] 等が返すマッチ位置は `content` 上の
-/// 実バイト位置であるため、この乖離が [`offset_to_line_idx`] の二分探索を
-/// 誤った行へマッピングし、未レビュー `raw_html()` 呼び出しをレビュー済みと
-/// 誤判定（偽陰性）または逆に誤検出（偽陽性）させる（イシュー #1266、
-/// windows-latest CRLF checkout での `default_escape_check` 誤爆で発覚）。
-/// 本実装は `\n` バイトの実位置のみを見て行頭を積み上げるため、CRLF・LF
-/// いずれの改行でも `str::lines()` と同一の行境界に対して正確な位置を返す。
+/// `str::lines()` は行末の `\r` を落とすため、行文字列の `len()` を積算する方式では
+/// CRLF（`\r\n`）ファイルでオフセットが 1 行につき 1 バイトずつ乖離する。
+/// [`find_raw_html_call_positions`] 等が返すマッチ位置は `content` 上の実バイト
+/// 位置なので、乖離すると [`offset_to_line_idx`] の二分探索が誤った行へ写り、
+/// 偽陰性・偽陽性を生む。本実装は `\n` バイトの実位置のみを見て行頭を積み上げ、
+/// CRLF・LF いずれでも `str::lines()` と同一の行境界に対して正確な位置を返す。
 fn line_start_offsets(content: &str) -> Vec<usize> {
     if content.is_empty() {
         return Vec::new();
@@ -2162,11 +2086,11 @@ fn offset_to_line_idx(line_starts: &[usize], pos: usize) -> usize {
 /// ルート直下 `<project_dir>/src` に直接配置される規約、`fw new`）を
 /// 通常のエントリ名解釈（`<project_dir>/<name>/src`）で扱うと実在しない
 /// `<project_dir>/root/src` を指してしまい `default_escape_check` が常に
-/// スキップされる（PR #358 Bugbot 指摘、イシュー #351）。任意の実配置パス
-/// （`path` キー、例: `crates/core`、イシュー #436）を持つエントリも含め、
+/// スキップされる。任意の実配置パス
+/// （`path` キー、例: `crates/core`）を持つエントリも含め、
 /// ディレクトリ → 実パス解決は `crate::structure::dir_fs_path_for_entry` を
 /// 単一の情報源とし、本関数はそこに `src` を連結するだけの薄いラッパーとする
-/// （個別特例をこの関数に閉じ込めない一般化、イシュー #353/#436）。
+/// （個別特例をこの関数に閉じ込めない）。
 fn escape_check_src_dir(project_dir: &Path, dir: &crate::structure::DirectoryEntry) -> PathBuf {
     crate::structure::dir_fs_path_for_entry(project_dir, dir).join("src")
 }
@@ -2189,7 +2113,7 @@ fn scan_dir_for_violations(dir: &Path, violations: &mut Vec<String>) {
 /// 自己参照リンクによる無限再帰（fail-closed の実行自体を阻害する DoS）と、
 /// プロジェクト外を指すリンクを辿ってのパストラバーサル（`.rs` ファイル内容が
 /// 絶対パス付きで JSON レポートへ漏えいする経路）を防ぐ。`cli/src/routes.rs`
-/// の `list_rs_files_inner`（レビュー指摘 #127 対応）と同一方針（OWASP A01/A05）。
+/// の `list_rs_files_inner` と同一方針（OWASP A01/A05）。
 ///
 /// I/O エラー（読み取り不可等）は違反として計上せず黙って読み飛ばす想定外
 /// パスとし、スキャナ自体の堅牢性を優先する（`fw gate` 全体としては他チェック
@@ -2255,10 +2179,7 @@ fn scan_file_for_violations(path: &Path, violations: &mut Vec<String>) {
     // security.md A05: 一括無効化による検出ポリシーの黙示的骨抜き防止）。
     //
     // ただし [`line_has_real_blanket_attribute`] でコメント（行コメント・
-    // ドキュメンテーションコメント）と文字列リテラル内の出現を除外する
-    // （Bugbot 指摘 PR #263: 本ファイル自身のモジュール冒頭 doc コメントや
-    // 下記テストのフィクスチャ文字列リテラルが、実際には inner attribute で
-    // ないにもかかわらず誤検出されていた）。
+    // ドキュメンテーションコメント）と文字列リテラル内の出現を除外する。
     for (line_idx, line) in lines.iter().enumerate() {
         if line_has_real_blanket_attribute(line) {
             violations.push(format!(
@@ -2516,8 +2437,8 @@ mod tests {
 
     #[test]
     fn run_locked_cargo_subcommand_fails_closed_when_no_crates_declared() {
-        // Bugbot 指摘: PR #261 #2 — 宣言クレートが 0 件のとき `-p` なしで
-        // ワークスペース全体を検証してしまってはならない。cargo を一切起動せず
+        // 宣言クレートが 0 件のとき `-p` なしでワークスペース全体を検証してはならない。
+        // cargo を一切起動せず
         // fail-closed することを検証する。
         let dir = crate::test_scratch::scratch_root();
         let check =
@@ -2710,8 +2631,7 @@ mod tests {
 
     #[test]
     fn find_raw_html_call_positions_detects_call_split_across_lines() {
-        // Bugbot 指摘: PR #261 #1 — 識別子と `(` が改行を挟んで別行に置かれた
-        // 呼び出しも見逃してはならない。
+        // 識別子と `(` が改行を挟んで別行に置かれた呼び出しも見逃してはならない。
         assert_eq!(
             find_raw_html_call_positions("let x = raw_html\n    (user_input);").len(),
             1
@@ -2842,10 +2762,8 @@ mod tests {
         );
     }
 
-    /// イシュー #1266: [`line_start_offsets`] が CRLF（`\r\n`）でも実バイト
-    /// 位置を返すことを直接検証する。LF・末尾改行なし・空文字列も併記し、
-    /// 旧実装（`str::lines()` の `len()` 積算、`\r` を落として 1 行 1 バイト
-    /// ずつ乖離）との差分を機械固定する。
+    /// [`line_start_offsets`] が CRLF（`\r\n`）でも実バイト位置を返すことを
+    /// 直接検証する。LF・末尾改行なし・空文字列も併記する。
     #[test]
     fn line_start_offsets_matches_byte_positions_for_crlf_content() {
         // "a\r\nbb\r\nccc" の実バイト位置: 行0開始=0, 行1開始=3（"a\r\n" の後）,
@@ -2889,12 +2807,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// イシュー #1266 の直接再現: 前置行を 10 行以上置いた CRLF ファイルで
-    /// レビュー済み `#[expect(...)]` 直下の `raw_html()` 呼び出しが誤検出
-    /// されないこと。旧実装（LF 1 バイト前提の累積オフセット計算）では
-    /// 前置行数に比例して乖離が蓄積し、`reviewed_attribute_covers_call` が
-    /// 誤った行を参照して偽陽性 FAIL していた（windows-latest CRLF checkout
-    /// での `crates/pre-styled-ui/src/stylesheet.rs:202` 誤爆と同型）。
+    /// 前置行を 10 行以上置いた CRLF ファイルで、レビュー済み `#[expect(...)]`
+    /// 直下の `raw_html()` 呼び出しが誤検出されないこと（LF 1 バイト前提の
+    /// オフセットだと前置行数に比例して乖離し、`reviewed_attribute_covers_call`
+    /// が誤った行を参照する）。
     #[test]
     fn scan_file_accepts_reviewed_call_in_crlf_file() {
         let dir = crate::test_scratch::scratch_root().join(format!(
@@ -2939,9 +2855,8 @@ mod tests {
 
     #[test]
     fn scan_file_reports_call_split_across_lines() {
-        // Bugbot 指摘: PR #261 #1 — 行単位走査だと `raw_html` 識別子と `(` が
-        // 別行にまたがる呼び出しを見逃す。`scan_file_for_violations` を通しても
-        // 検出できることを回帰として固定する。
+        // `raw_html` 識別子と `(` が別行にまたがる呼び出しも、
+        // `scan_file_for_violations` を通して検出できる。
         let dir = crate::test_scratch::scratch_root().join(format!(
             "fw-gate-test-escape-multiline-{}",
             std::process::id()
@@ -3128,8 +3043,7 @@ mod tests {
 
     #[test]
     fn scan_file_rejects_markers_embedded_only_inside_multiline_attribute_string() {
-        // イシュー #1116 Bugbot 指摘 "Attribute markers match inside strings"
-        // の回帰: 複数行 `#[expect(...)]` の `reason` 文字列リテラル内へ
+        // 複数行 `#[expect(...)]` の `reason` 文字列リテラル内へ
         // `expect(clippy::disallowed_methods` と `ESCAPE-REVIEWED:` の両文字列を
         // 埋め込んだだけの偽装は受理してはならない（実際の属性対象は
         // `clippy::some_other_lint` であり `disallowed_methods` ではない）。
@@ -3328,7 +3242,7 @@ accepted as a reviewed attribute: violations={violations:?}"
 
     #[test]
     fn scan_file_ignores_blanket_marker_inside_comment() {
-        // Bugbot 指摘 PR #263 "Blanket scan matches docs and literals": doc
+        // 入力:
         // コメント中で `#![allow(clippy::disallowed_methods)]` を説明のために
         // 言及しているだけの行は、実際の inner attribute ではないため違反として
         // 検出してはならない。
@@ -3356,8 +3270,8 @@ accepted as a reviewed attribute: violations={violations:?}"
 
     #[test]
     fn scan_file_ignores_blanket_marker_inside_string_literal() {
-        // Bugbot 指摘 PR #263: 本ファイル自身のテストフィクスチャのような
-        // 文字列リテラル内の出現（実際の attribute ではない）も除外する。
+        // 本ファイル自身のテストフィクスチャのような文字列リテラル内の出現
+        // （実際の attribute ではない）も除外する。
         let dir = crate::test_scratch::scratch_root().join(format!(
             "fw-gate-test-escape-blanket-literal-{}",
             std::process::id()
@@ -3437,8 +3351,7 @@ accepted as a reviewed attribute: violations={violations:?}"
 
     #[test]
     fn clippy_policy_check_fails_closed_when_entry_is_commented_out() {
-        // Bugbot 指摘 PR #263 "Clippy policy substring false pass": コメント
-        // アウトされた `disallowed-methods` ブロックがテキストとして
+        // コメントアウトされた `disallowed-methods` ブロックがテキストとして
         // `disallowed-methods` / `fandhe_frontend_core::raw_html` を含んでいても、実際に
         // 有効な TOML エントリではないため「設定済み」と誤判定してはならない。
         let dir = crate::test_scratch::scratch_root().join(format!(
@@ -3493,8 +3406,7 @@ accepted as a reviewed attribute: violations={violations:?}"
 
     #[test]
     fn default_escape_check_scans_root_convention_directory() {
-        // PR #358 Bugbot 指摘（イシュー #351）の回帰テスト: `structure.toml` の
-        // 予約名 `root`（`templates/default/structure.toml` が採用する
+        // `structure.toml` の予約名 `root`（`templates/default/structure.toml` が採用する
         // 「クレートはプロジェクトルート直下 `src/` に配置される」規約）を
         // 素朴に `<project_dir>/root/src` と解釈すると実在しないパスとなり
         // 走査が常にスキップされ、`raw_html()` の未レビュー使用を検出できない
@@ -3542,7 +3454,7 @@ accepted as a reviewed attribute: violations={violations:?}"
     #[test]
     #[cfg(unix)]
     fn scan_dir_for_violations_does_not_follow_symlinked_directory() {
-        // レビュー指摘: `src/loop -> src/` のような自己参照シンボリックリンクを
+        // `src/loop -> src/` のような自己参照シンボリックリンクを
         // 辿ると無限再帰でスタックオーバーフローする（fail-closed 自体を阻害する
         // DoS）。`is_symlink()` による明示除外でリンクを一律スキップすることを
         // 検証する。
@@ -4377,7 +4289,7 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
         assert_eq!(args, vec!["test", "--locked", "-p", "fandhe-frontend-core"]);
     }
 
-    /// PR #1126 レビュー指摘（2026-08）の回帰テスト: `test` PASS 時の要約
+    /// `test` PASS 時の要約
     /// （[`summarize_test_output`]）は `OUTPUT_TRUNCATE_CHARS`（4000 文字）丸めの
     /// **前**に生出力へ適用されなければならない。丸め後に要約すると、出力先頭の
     /// `running N tests` 等の早期ヘッダーが丸めで失われた大規模実行では
@@ -5152,8 +5064,8 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
 
     // ------------------------------------------------------------------
     // G6 (TASK-13.3d #142): `render_report` の出力が機械的に有効な JSON で
-    // あることをラウンドトリップ検証する（既存は部分文字列アサートのみ。
-    // `cli` 自前パーサ `crate::json` を使えば外部依存ゼロのまま検証できる。
+    // あることをラウンドトリップ検証する（`cli` 自前パーサ `crate::json` で
+    // 外部依存ゼロのまま検証できる。
     // docs/design/gate-design.md §4・§5 A09）。
     // ------------------------------------------------------------------
 
