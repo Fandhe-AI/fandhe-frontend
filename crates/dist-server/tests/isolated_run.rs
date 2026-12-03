@@ -1,41 +1,23 @@
-//! REQ-9（単一バイナリ配布）の受け入れ基準「単一バイナリが外部ファイル・
-//! Node ランタイム・依存インストールなしで自己完結して動作すること」
-//! （`docs/spec/04-requirements.md`）を製品版 `dist-server` に対して固定する
-//! 回帰テスト（TASK-9.2a、イシュー #99。親イシュー #98）。
+//! REQ-9（単一バイナリ配布）の受け入れ基準「単一バイナリが外部ファイル・Node ランタイム・
+//! 依存インストールなしで自己完結して動作すること」（`docs/spec/04-requirements.md`）を
+//! 製品版 `dist-server` に対して固定する回帰テスト（TASK-9.2a）。
 //!
-//! PoC-4 で手動実証された「ビルド成果物をソースツリーと無関係なディレクトリ
-//! へコピーして起動する」手順（`docs/reports/isolated-run-acceptance-report.md` 第 4
-//! 節の検証手順様式）を自動化する。プロセス起動・HTTP 送受信の共通ヘルパは
-//! `tests/support/mod.rs`（`tests/boot.rs` と共有）を使う。
+//! PoC-4 の「ビルド成果物をソースツリーと無関係なディレクトリへコピーして起動する」手順
+//! （`docs/reports/isolated-run-acceptance-report.md` 第 4 節）を自動化する。ヘルパは `tests/support/mod.rs`。
 //!
-//! # なぜファイル全体をコンパイル時ゲートするか（`AssetMode::DevFilesystem` の無効化）
+//! # ファイル全体をコンパイル時ゲートする理由
 //!
-//! `dist-server/src/assets.rs` の `DevFilesystem` モード（debug かつ
-//! `force-embed` 無効）は、コンパイル時に埋め込まれた `CARGO_MANIFEST_DIR`
-//! の絶対パスから `static/` を読む（`assets.rs` の `dev_fs::static_root`
-//! 参照）。そのため debug バイナリを隔離ディレクトリへコピーしても、
-//! バイナリはソースツリー上の `static/` を（隔離ディレクトリではなく）
-//! 引き続き読めてしまい、「外部ファイル非依存」の検証にならない
-//! （偽陽性）。
-//!
-//! したがって本ファイル全体を
-//! `#![cfg(any(not(debug_assertions), feature = "force-embed"))]` で
-//! ゲートし、`AssetMode::Embedded`（release、または `force-embed` 有効な
-//! debug ビルド）でのみコンパイル・実行される設計とする
-//! （`tests/wasm_assets.rs` の `#![cfg(wasm_assets_embedded)]` と同じ、
-//! 実行時スキップ（`#[ignore]`）ではなくコンパイル時ゲートを選ぶ方針 —
-//! `.claude/rules/coding-rust.md`「テストの `#[ignore]` 追加でごまかさない」
-//! に対応）。これにより:
-//!
-//! - 既存 CI `test` ジョブ（`cargo test --workspace --locked`、debug・
-//!   DevFilesystem）では本ファイルはコンパイル対象外（空テストバイナリ）
-//!   となり、偽陽性を生まない
-//! - `dist-server-embedded-mode` ジョブ（`cargo test -p fandhe-frontend-dist-server
-//!   --features force-embed --locked`、`.github/workflows/ci.yml`）では
-//!   本ファイルが実行され、Embedded モード = release と同一の配信経路が
-//!   実際に外部ファイル非依存であることを固定する
-//! - ローカルでは `--release` でも実行可能（PoC-4 手順と等価な真の本番
-//!   プロファイル検証）
+//! `AssetMode::DevFilesystem`（debug かつ `force-embed` 無効）は、コンパイル時に埋め込んだ
+//! `CARGO_MANIFEST_DIR` の絶対パスから `static/` を読む（`assets.rs` の `dev_fs::static_root`）。
+//! debug バイナリを隔離ディレクトリへコピーしてもソースツリーの `static/` を読めてしまい、
+//! 「外部ファイル非依存」の検証にならない（偽陽性）。そこで
+//! `#![cfg(any(not(debug_assertions), feature = "force-embed"))]` でゲートし、
+//! `AssetMode::Embedded`（release、または `force-embed` 付き debug）でのみ実行する。
+//! `#[ignore]` による実行時スキップではなくコンパイル時ゲートを選ぶ
+//! （`.claude/rules/coding-rust.md`「テストの `#[ignore]` 追加でごまかさない」）。
+//! - 通常の `test` ジョブ（debug・DevFilesystem）では空のテストバイナリになる
+//! - `dist-server-embedded-mode` ジョブ（`--features force-embed`、`.github/workflows/ci.yml`）で実行される
+//! - ローカルでは `--release` でも実行できる
 #![cfg(any(not(debug_assertions), feature = "force-embed"))]
 
 mod support;
@@ -167,13 +149,11 @@ fn isolated_get_item_detail_keeps_default_escaping() {
     let (_guard, port) = spawn_and_wait_for_port(&binary, Some(&cwd));
 
     // item id "2" は `dist-server/tests/routes.rs`
-    // (`known_item_id_returns_200_and_unknown_id_returns_404`) が固定する
-    // 既知の item id と同一のものを使う。`demo_items()[1]`（id "2"）の
-    // title は意図的な XSS ペイロード（`<script>...`）であり
-    // (`dist-server/src/routes.rs` 参照)、詳細ページでも既定エスケープ
-    // （REQ-1）が保たれることをここで固定する。ステータスコードのみの
-    // 検証では、詳細ページのレンダリング経路でエスケープが漏れる
-    // リグレッションを検知できない（Cursor Bugbot 指摘、PR #252）。
+    // (`known_item_id_returns_200_and_unknown_id_returns_404`) が固定する既知の id と同一。
+    // `demo_items()[1]` の title は意図的な XSS ペイロード（`<script>...`、
+    // `dist-server/src/routes.rs` 参照）で、詳細ページでも既定エスケープ（REQ-1）が保たれる
+    // ことを固定する。ステータスコードだけでは、詳細ページの描画経路でエスケープが漏れる
+    // リグレッションを検知できない。
     let response = send_http_request(port, "GET", "/items/2");
 
     assert_eq!(status_code(&response), 200);
