@@ -1,39 +1,23 @@
-//! keyed list アイテムの構造同型判定と束縛点パス導出（イシュー #1384）。
+//! keyed list アイテムの構造同型判定と束縛点パス導出。
 //!
-//! 親（#1383）が動機づける「静的骨格を 1 回だけ構築し、以後は
-//! `cloneNode(true)` + 動的値の書き込みのみ」方式（solid / lit / vue 系の
-//! テンプレート clone 方式）の**前段の純 Rust 部分**を担う。keyed list の
-//! Insert 対象アイテム群が「同一構造（タグ・属性の並びが一致し、テキスト
-//! 値のみ異なる）」かを判定し、動的値（テキスト）の位置を「アイテムルート
-//! からの子インデックス列（束縛点パス）」として静的に導出する。
+//! テンプレート clone 方式（静的骨格を 1 回だけ構築し、以後は `cloneNode(true)` + 動的値の書き込みのみ）の
+//! 前段にあたる純 Rust 部分。Insert 対象アイテム群が「同一構造（タグ・属性の並びが一致し、テキスト値のみ異なる）」
+//! かを判定し、動的値（テキスト）の位置を「アイテムルートからの子インデックス列（束縛点パス）」として導出する。
 //!
 //! # 責務境界
 //!
-//! - 本モジュールは [`crate::Node`] 木に対する**純 Rust 処理**のみを行い、
-//!   JS 境界呼び出しはゼロ（`fandhe-frontend-wasm-client` への依存を持たない）。
-//! - DOM への実適用（`clone_node` + 束縛点書き込み）は本モジュールの
-//!   スコープ外（後続イシュー #1385、`fandhe-frontend-wasm-client` 側）。
-//! - 判定は fail-safe: 行ごとに形が違う場合・想定外パターン（`RawHtml`
-//!   混入・非 [`crate::Node::Element`] ルート等）は必ず [`None`] を返し、
-//!   呼び出し側は従来経路（個別生成）へフォールバックする。誤って
-//!   「同型」と判定する（false positive）ことは決してない設計とする。
+//! - [`crate::Node`] 木に対する純 Rust 処理のみで JS 境界呼び出しを持たない。DOM への実適用は
+//!   `fandhe-frontend-wasm-client` 側の責務（後続イシュー #1385）。
+//! - 判定は fail-safe: 形が違う場合・想定外パターン（`RawHtml` 混入・非 [`crate::Node::Element`] ルート等）は
+//!   必ず [`None`] を返し、呼び出し側は個別生成へフォールバックする。誤って「同型」と判定することはない。
 //!
-//! # クレート間契約（#1385 が前提とする内容）
+//! # クレート間契約
 //!
-//! [`ItemTemplate::text_paths`] が返す各パスの子インデックスは
-//! [`crate::Node::Element::children`] のインデックスである。
-//! `fandhe-frontend-wasm-client` の `build_dom_node_with_namespace` は
-//! 「`Node` 子 1 件 = DOM 子 1 件」の 1:1 対応で DOM を構築する契約
-//! （子 1 件でも構築に失敗すれば部分木全体が失敗する fail-closed）を
-//! 持つため、本モジュールが導出するパスは #1385 が `first_child`/
-//! `next_sibling` で DOM を辿るときの位置と同一になる。この対応は
-//! [`Node::RawHtml`]（0 個以上の DOM ノードへ展開され 1:1 対応を壊す
-//! 唯一の腕）を同型判定で即不成立にすることで構造的に保たれる。
-//!
-//! 本モジュールは HTML を一切生成・出力せず、束縛点は
-//! [`crate::Node::Text`] の位置のみを指す。テキスト値の DOM への反映は
-//! DOM Text ノードの値設定（`innerHTML` 不使用）を前提とし、既定エスケープ
-//! （REQ-1）の迂回経路を新設しない。
+//! [`ItemTemplate::text_paths`] の子インデックスは [`crate::Node::Element::children`] のインデックスで、
+//! `fandhe-frontend-wasm-client` の `build_dom_node_with_namespace`（`Node` 子 1 件 = DOM 子 1 件、1 件でも失敗すれば
+//! 部分木全体が失敗する fail-closed）と同じ位置を指す。この 1:1 は、0 個以上の DOM ノードへ展開される
+//! [`Node::RawHtml`] を同型判定で即不成立にして保つ。HTML は生成せず、束縛点は [`crate::Node::Text`] の位置のみ。
+//! テキスト値は DOM Text ノードの値設定（`innerHTML` 不使用）で反映し、既定エスケープ（REQ-1）を迂回しない。
 
 use crate::keyed::KEY_ATTR;
 use crate::Node;
@@ -445,12 +429,10 @@ mod tests {
 
     #[test]
     fn raw_html_single_item_is_none() {
-        // Bugbot 指摘（PR #1398）: items が単一要素だと nodes_isomorphic の
-        // ペアワイズ比較（rest 走査）がループ 0 回で完全にスキップされ、
-        // RawHtml を含む単一 Element ルートでも Some を返してしまう回帰。
-        // 本モジュール doc「責務境界」節の fail-safe 契約
-        // （RawHtml 混入は必ず None）と #1385 の Node-to-DOM 1:1 不変条件を
-        // 単一アイテムでも保つことを固定する。
+        // items が単一要素だと nodes_isomorphic のペアワイズ比較（rest 走査）がループ 0 回で
+        // スキップされ、RawHtml を含む単一 Element ルートでも Some を返してしまう回帰。
+        // 本モジュール doc「責務境界」節の fail-safe 契約（RawHtml 混入は必ず None）と
+        // Node-to-DOM 1:1 不変条件を単一アイテムでも保つことを固定する。
         #[expect(
             clippy::disallowed_methods,
             reason = "ESCAPE-REVIEWED: RawHtml 混入時の不成立判定を検証するテスト固定文字列、ユーザー入力なし"

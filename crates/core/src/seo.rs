@@ -1,27 +1,17 @@
-//! SEO 用の `<head>` 内ノード（description・canonical・Open Graph・Twitter カード）を
-//! 1 回で組む部品 [`SeoHead`]（イシュー #3902）。
+//! SEO 用の `<head>` 内ノード（description・canonical・Open Graph・Twitter カード）を 1 回で組む部品 [`SeoHead`]。
 //!
-//! # 役割と呼び出し文脈
-//!
-//! [`SeoHead::nodes`] はページの `<head>` の子ノード列を返す。`<head>` への組み込みと
-//! SSG（`generate_pages`）へ渡すページの組み立て例は [`SeoHead`] の rustdoc を参照。
-//! `<title>` は本部品が出さないので呼び出し側（`Document` 等）で別に置く。title は
-//! `og:title` / `twitter:title` にだけ使う。
+//! [`SeoHead::nodes`] はページの `<head>` の子ノード列を返す。`<head>` への組み込みと SSG（`generate_pages`）へ
+//! 渡すページの組み立て例は [`SeoHead`] の rustdoc を参照。`<title>` は本部品が出さないので呼び出し側
+//! （`Document` 等）で別に置く。title は `og:title` / `twitter:title` にだけ使う。
 //!
 //! # 安全性の不変条件
 //!
-//! - 出力は [`crate::el`] のみで組み立て、`raw_html` や文字列の直接組み立てを使わない。
-//!   title / description / site_name / locale 等の値は属性値として `render()` 時に
-//!   既定エスケープされる（REQ-1）。
-//! - `core` の `URL_ATTRS` に `content` は含まれないため、`og:url` / `og:image` の
-//!   `content` は描画時に URL 検証されない。この非対称を埋めるため、canonical と画像の
-//!   URL は **構築時に** 検査し、通らなければ [`SeoError`] を返す（fail-closed）。
+//! - 出力は [`crate::el`] のみで組み立て、`raw_html` や文字列の直接組み立てを使わない。title / description /
+//!   site_name / locale 等の値は属性値として `render()` 時に既定エスケープされる（REQ-1）。
+//! - `core` の `URL_ATTRS` に `content` は含まれないため、`og:url` / `og:image` の `content` は描画時に URL 検証
+//!   されない。この非対称を埋めるため、canonical と画像の URL は **構築時に** 検査し、通らなければ [`SeoError`]
+//!   を返す（fail-closed）。受理条件の正は [`SeoHead`] の rustdoc「URL の検証条件」。
 //! - `og:url` は canonical と常に同じ値（同じ `String`）から作る。
-//!
-//! # URL 検査の仕様
-//!
-//! 受理条件（スキーム・ホスト・IPv4・ポート・パス類・非対応事項）の正は公開 API の
-//! [`SeoHead`] の rustdoc「URL の検証条件」とする（二重管理を避けるためここへは書かない）。
 
 use crate::{el, Node};
 use std::fmt;
@@ -75,67 +65,30 @@ pub enum TwitterCard {
 ///
 /// # URL の検証条件
 ///
-/// canonical（[`SeoHead::new`]）と画像（[`SeoHead::image`]）の URL は構築時に次を
-/// すべて満たす必要があり、満たさなければ [`SeoError::InvalidUrl`] を返す
-/// （外部依存なしの自前検査）。
+/// canonical（[`SeoHead::new`]）と画像（[`SeoHead::image`]）の URL は構築時に次をすべて満たす必要があり、
+/// 満たさなければ [`SeoError::InvalidUrl`] を返す（外部依存なしの自前検査で、構文のみ見て到達性は確認しない）。
 ///
 /// - スキームは `http` / `https`（大文字小文字不問）で、直後に `//` が続く絶対 URL。
 ///   相対 URL・scheme 相対 `//host`・`javascript:` 等は不可。
-/// - 全体が ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` は不可）。
-/// - authority に userinfo（`@`）を含めない。
-/// - ホストは登録名（英数字と `-` のラベルを `.` で連結。ラベル 63 文字以内・先頭末尾が
-///   `-` でない・全体 253 文字以内・空ラベルと末尾 `.` は不可）か IPv4 リテラル。
-///   WHATWG の「ends in a number」に合わせ、最後のラベルが 10 進数字のみ、または
-///   `0x` / `0X` + 16 進数字（`0x` 単独を含む）なら IPv4 候補とし、`0` 単体を除き先頭
-///   ゼロのない 0〜255 の 10 進オクテット 4 つでなければ不可（`1.2.3`・`256.1.1.1`・
-///   `192.168.0.099`・`example.123`・`example.0x10`・`0x7f.0.0.1` は不可）。
-///   **IPv6 リテラル（`[...]`）は受理しない**。
-/// - 国際化ドメイン（`xn--` で始まるラベル。大文字小文字不問）は現版では受け付けない。
-///   外部依存なしでは UTS #46 / IDNA の完全な検証ができず、ブラウザーが解析できる URL
-///   だけを受理する契約を守れないため fail-closed とする（`xn--wgv71a.jp` も不可）。
-/// - ポートは省略可。指定する場合は `:` の後が `0` 単体を除き先頭ゼロのない 10 進数字で、
-///   値は 0〜65535（`host:`・`:000443`・`:99999` は不可）。先頭ゼロ付きポートは
-///   canonical を正規形に限る方針で意図的に拒否する。
-/// - パス・クエリ・フラグメント（最初の `#` 以降）は RFC 3986 の unreserved・
-///   sub-delims・`:` `@` `/` `?` と、正しい `%XX`（16 進 2 桁）のみ許可する。不正な `%`、
-///   `<>"{}|^`` ` ``・`[` `]`、フラグメント内の 2 個目の `#` は不可。
-///
-/// 値の検査は構文のみで、到達性や実在は確認しない。
-///
-/// # Open Graph 画像の推奨
-///
-/// 画像なしでも `og:title` / `og:type` / `og:url` などは出力するが、`og:image` は Open Graph の
-/// 必須項目でありプレビュー表示に必要なため、[`SeoHead::image`] での設定を強く推奨する。
+/// - 全体が ASCII の可視文字のみ（空白・制御文字・非 ASCII・`\` は不可）。authority に userinfo（`@`）を含めない。
+/// - ホストは登録名（英数字と `-` のラベルを `.` で連結。ラベル 63 文字以内・先頭末尾が `-` でない・
+///   全体 253 文字以内・空ラベルと末尾 `.` は不可）か IPv4 リテラル。**IPv6 リテラル（`[...]`）は受理しない**。
+/// - WHATWG の「ends in a number」に合わせ、最後のラベルが 10 進数字のみ、または `0x` / `0X` + 16 進数字
+///   （`0x` 単独を含む）なら IPv4 候補とし、`0` 単体を除き先頭ゼロのない 0〜255 の 10 進オクテット 4 つでなければ不可
+///   （`1.2.3`・`256.1.1.1`・`192.168.0.099`・`example.123`・`example.0x10`・`0x7f.0.0.1` は不可）。
+/// - 国際化ドメイン（`xn--` で始まるラベル。大文字小文字不問）は fail-closed で受け付けない。
+///   外部依存なしでは UTS #46 / IDNA を検証できず、ブラウザーが解析できる URL だけを受理する契約を守れない
+///   （`xn--wgv71a.jp` も不可）。
+/// - ポートは省略可。指定する場合は `:` の後が `0` 単体を除き先頭ゼロのない 10 進数字で、値は 0〜65535
+///   （`host:`・`:000443`・`:99999` は不可。canonical を正規形に限る方針で先頭ゼロ付きも拒否する）。
+/// - パス・クエリ・フラグメント（最初の `#` 以降）は RFC 3986 の unreserved・sub-delims・`:` `@` `/` `?` と、
+///   正しい `%XX`（16 進 2 桁）のみ許可する。不正な `%`、`<>"{}|^`` ` ``・`[` `]`、フラグメント内の 2 個目の `#` は不可。
 ///
 /// # Twitter カード
 ///
-/// [`TwitterCard::SummaryLargeImage`] は画像が必要なため、画像未設定のときは `summary` を出す
-/// （フォールバック）。
-///
-/// 既定ではサイトのアカウントを示す `twitter:site` / `twitter:site:id` は出さない。必要なら
-/// [`SeoHead::twitter_site`]（`@username`）または [`SeoHead::twitter_site_id`]（数値のユーザー ID）
-/// で設定する。[`SeoHead::site_name`] の `og:site_name` は表示名であり、アカウント識別子の
-/// 代わりにはならない。
-///
-/// ## `twitter:site` を任意として扱う理由
-///
-/// 公式の記述は食い違っている。旧 Cards markup のページは `twitter:site` と `twitter:site:id`
-/// の両方に「Either twitter:site or twitter:site:id is required.」と書く一方、カード種別ごとの
-/// 表（Summary Card 等）と Getting started では `twitter:site` の Required 欄が「No」である。
-/// 現行の docs.x.com にはカードのメタタグ仕様が載っておらず、これらの根拠は 2026 年 1〜2 月に
-/// 保存された旧公式ページである（以降の変更と実機での表示は確認していない）。このため本部品は
-/// どちらも任意とし、設定したときだけ出力する。
-///
-/// `twitter:title` / `twitter:description` / `twitter:image` / `twitter:image:alt` は、
-/// 未指定なら対応する `og:*` へフォールバックすると旧公式ページに記載がある。一方
-/// `twitter:site` / `twitter:site:id` には代わりになる `og:*` がない。
-///
-/// `twitter:site` と `twitter:site:id` は併用時の挙動が文書化されていないため、出力は片方だけに
-/// する。両方を設定した場合は後に呼んだ方が前の設定を置き換える。
-///
-/// 値（`@username`・ユーザー ID・画像の代替テキスト）は [`SeoHead::site_name`] や
-/// [`SeoHead::locale`] と同様に構文を検証せず、そのまま属性値として渡す（描画時に既定
-/// エスケープされる）。空文字も他のセッターと同様に除外せず、`content=""` として出力する。
+/// [`TwitterCard::SummaryLargeImage`] は画像が必要なため、画像未設定のときは `summary` を出す（フォールバック）。
+/// 既定では `twitter:site` / `twitter:site:id` は出さず、[`SeoHead::twitter_site`]（`@username`）または
+/// [`SeoHead::twitter_site_id`]（数値のユーザー ID）で設定する。`og:site_name` は表示名で、アカウント識別子の代わりにならない。
 ///
 /// ```
 /// use fandhe_frontend_core::{render, SeoHead};
@@ -147,18 +100,10 @@ pub enum TwitterCard {
 /// assert!(html.contains(r#"<meta name="twitter:site" content="@example">"#));
 /// ```
 ///
-/// ## 画像の代替テキスト
+/// # 画像
 ///
-/// [`SeoHead::image_alt`] は `og:image:alt` と、Twitter カード有効時の `twitter:image:alt` を
-/// 出す。どちらも画像（[`SeoHead::image`]）が設定されているときだけ出力し、画像なしで alt だけを
-/// 設定しても出力しない。`twitter:image:alt` の上限は旧公式ページで 420 文字とされているが、
-/// 本部品は切り詰めない（呼び出し側で収める）。
-///
-/// ## 画像 URL のスキーム
-///
-/// [`SeoHead::image`] は `http` も受理する。ただし X Developer Policy
-/// （<https://docs.x.com/developer-terms/policy>）はカードのアセットすべてに HTTPS を使うことを
-/// 求めている。Twitter カードを使う場合は `https` の画像 URL を渡すこと。
+/// [`SeoHead::image`] は `http` も受理するが、X Developer Policy（<https://docs.x.com/developer-terms/policy>）は
+/// カードのアセットすべてに HTTPS を求める。Twitter カードを使う場合は `https` の画像 URL を渡すこと。
 ///
 /// # Examples
 ///
@@ -173,10 +118,9 @@ pub enum TwitterCard {
 ///
 /// ## `<head>` への組み込みと SSG
 ///
-/// `nodes()` は `<head>` の子ノード列で単独のページではない。`<head>` の子に差し込んで完成した
-/// `html` ノードを組み、パスと組（`(String, Node)`）にして `generate_pages`
-/// （`fandhe-frontend-server`）へ渡す。`fandhe-frontend-app` の `Document::head_node` /
-/// `Document::to_node` を使う方法もある（core は app に依存しないため、例は `el` だけで組む）。
+/// `nodes()` は `<head>` の子ノード列で単独のページではない。`<head>` の子に差し込んで完成した `html` ノードを組み、
+/// パスと組（`(String, Node)`）にして `generate_pages`（`fandhe-frontend-server`）へ渡す。
+/// `fandhe-frontend-app` の `Document::head_node` / `Document::to_node` でもよい（core は app に依存しないため、例は `el` だけで組む）。
 ///
 /// ```
 /// use fandhe_frontend_core::{el, render, text, SeoHead};
@@ -302,9 +246,13 @@ impl SeoHead {
     /// `twitter:site`（サイトの X アカウント。例: `@username`）を設定する。
     ///
     /// Twitter カードが有効なとき（[`TwitterCard::Off`] 以外）だけ `twitter:card` の直後に出す。
-    /// [`SeoHead::twitter_site_id`] とは排他で、後に呼んだ方が前の設定を置き換える。値の構文は
-    /// 検証せず、属性値として既定エスケープされる。要否と併用時の扱いは [`SeoHead`] の
-    /// 「`twitter:site` を任意として扱う理由」を参照。
+    /// [`SeoHead::twitter_site_id`] とは排他で、後に呼んだ方が前の設定を置き換える。値の構文は検証せず、
+    /// 空文字も除外せず `content=""` として出す（属性値として既定エスケープされる）。
+    ///
+    /// 任意として扱う理由: 公式の記述が食い違う。旧 Cards markup は `twitter:site` と `twitter:site:id` の両方に
+    /// 「Either twitter:site or twitter:site:id is required.」と書く一方、カード種別ごとの表と Getting started では
+    /// `twitter:site` の Required が「No」。現行の docs.x.com にメタタグ仕様はなく、根拠は 2026 年 1〜2 月保存の
+    /// 旧公式ページ（以降の変更と実機表示は未確認）。併用時の挙動も文書化されていないため、出力は片方だけにする。
     pub fn twitter_site(mut self, site: impl Into<String>) -> Self {
         self.twitter_account = Some(TwitterAccount::Username(site.into()));
         self

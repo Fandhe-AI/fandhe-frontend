@@ -1,39 +1,20 @@
-//! keyed list プリミティブ（構造変化の唯一の経路、イシュー #344）。
+//! keyed list プリミティブ（構造変化の唯一の経路）。
 //!
-//! `docs/design/dom-binding-update-design.md`（#340 設計確定書）第 5 節が
-//! 定める、実 DOM 直接更新方針（イシュー #336）における「リストの挿入・
-//! 削除・並べ替え（構造変化）を表現できる唯一の経路」。汎用 diff・仮想 DOM
-//! は実装しない（同書第 5・7 節で確定済み）。
+//! `docs/design/dom-binding-update-design.md` 第 5 節が定める、リストの挿入・削除・並べ替えを表現できる
+//! 唯一の経路。汎用 diff・仮想 DOM は実装しない。
 //!
-//! SSR/SSG 出力には [`BIND_LIST_ATTR`]（`data-bind-list="<field>"`）が
-//! リスト親要素に、[`KEY_ATTR`]（`data-key="<key>"`）が各子要素に現れる。
-//! `wasm-full` の CSR 側（イシュー #343/#345）はこの 2 属性を走査してキー
-//! 照合を行い、`set_inner_html` による全置換ではなく最小の DOM 操作
-//! （insert/remove/move）を適用する契約になっている。**本モジュールが
-//! 生成するのはこの属性形式の `Node` 木のみ**であり、DOM 適用そのものは
-//! #343/#345 のスコープ（本モジュールの責務外）。一方、**op 生成（diff・
-//! 内容比較）は本モジュールの責務**である（イシュー #1323、
-//! `docs/design/keyed-update-op-design.md` §4.1 が確定）: [`KeyedOp`] /
-//! [`diff_keys`] / [`diff_keyed_items`] がその実体であり、
-//! `fandhe-frontend-wasm-client` の `keyed_diff` モジュールはこれらを
-//! 消費する側（#1324 で re-export へ置換予定）に位置づけが変わる。
+//! SSR/SSG 出力ではリスト親要素に [`BIND_LIST_ATTR`]（`data-bind-list="<field>"`）、各子要素に
+//! [`KEY_ATTR`]（`data-key="<key>"`）が現れる。`wasm-full` の CSR 側はこの 2 属性を走査してキー照合を行い、
+//! 全置換ではなく最小の DOM 操作を適用する。本モジュールが生成するのはこの属性形式の `Node` 木と、
+//! op 生成（[`KeyedOp`] / [`diff_keys`] / [`diff_keyed_items`]、`docs/design/keyed-update-op-design.md`
+//! §4.1）で、DOM 適用は責務外。
 //!
-//! # 不変条件（本クレート冒頭 doc の不変条件 1・2 の継承）
+//! # 不変条件
 //!
-//! [`keyed_list`] は既存の [`crate::Node`] 木を組み立てるだけであり、新しい
-//! `Node` バリアント・新しいレンダリング経路・新しいエスケープ処理を追加
-//! しない。出力される `data-key`/`data-bind-list` の属性値は
-//! [`crate::render`] の既定エスケープを常に経由する（不変条件 1）。エスケープ
-//! を迂回する経路は本モジュールには存在しない（不変条件 2 を弱めない）。
-//! [`diff_keys`] / [`diff_keyed_items`] は純粋なキー列・`Node` 木の比較のみを
-//! 行い、HTML 文字列の組み立て・レンダリングを一切行わないため、この不変
-//! 条件に影響しない。
-//!
-//! サブモジュール [`template`] は、Insert 対象アイテム群の構造同型判定と
-//! 束縛点パス導出（イシュー #1384）を担う。DOM 適用（`clone_node` 方式、
-//! 後続イシュー #1385）の前段にあたる純 Rust 処理であり、本モジュール同様
-//! JS 境界呼び出しを持たない。詳細は [`template`] モジュール doc 参照。
-
+//! [`keyed_list`] は既存の [`crate::Node`] 木を組み立てるだけで、新しい `Node` バリアント・レンダリング経路・
+//! エスケープ処理を追加しない。`data-key`/`data-bind-list` の属性値は [`crate::render`] の既定エスケープを
+//! 必ず経由する。diff 関数はキー列・`Node` 木の比較のみで HTML を組み立てない。サブモジュール [`template`] は
+//! Insert 対象アイテム群の構造同型判定と束縛点パス導出を担う（詳細は [`template`] の doc）。
 use crate::Node;
 
 pub mod template;
@@ -41,7 +22,7 @@ pub mod template;
 /// リスト束縛のマーカー属性名。
 ///
 /// keyed list の親要素に付与され、値はリスト化対象のフィールド名
-/// （`&'static str`）。`wasm-full`（#343/#345）はこの属性を走査してリスト
+/// （`&'static str`）。`wasm-full` はこの属性を走査してリスト
 /// 親要素を特定する契約値であり、値は本モジュールの `render()` 出力上で
 /// 固定される（設計書 §3.1 で凍結）。
 pub const BIND_LIST_ATTR: &str = "data-bind-list";
@@ -49,58 +30,26 @@ pub const BIND_LIST_ATTR: &str = "data-bind-list";
 /// キー属性名。
 ///
 /// keyed list の各子要素に付与され、値はアプリ側が指定した一意キー。
-/// `wasm-full`（#343/#345）はこの属性値でキー照合を行い、挿入・削除・
+/// `wasm-full` はこの属性値でキー照合を行い、挿入・削除・
 /// 並べ替えを最小の DOM 操作へ変換する契約値（設計書 §3.1 で凍結）。
 pub const KEY_ATTR: &str = "data-key";
 
-/// keyed list 1 件あたりに許容する最大項目数（HashDoS 対策の追加防御、
-/// イシュー #1375 codex-review P1 是正）。
+/// keyed list 1 件あたりに許容する最大項目数（HashDoS 対策の追加防御）。
 ///
-/// `crate::fx_hash` モジュール doc「ターゲット別ハッシャ選択」節が確定する
-/// 設計（ネイティブ: 本物の SipHash 耐性を持つ `RandomState`、
-/// wasm32-unknown-unknown: 固定初期状態の軽量 `FxHasher`）に対し、
-/// codex-review は「ブラウザ側でも衝突耐性のあるハッシャを維持するか、
-/// キー件数・総バイト数の厳格な上限など攻撃可能な計算量を拘束する追加
-/// 防御を導入すること」を求めた（PR #1390 レビュー）。本モジュールは
-/// 後者（上限による計算量拘束）を [`keyed_list`] 構築時点の fail-closed
-/// 拒否として採用する。
+/// wasm32-unknown-unknown は固定初期状態の軽量 `FxHasher` を使う（`crate::fx_hash` モジュール doc）。
+/// 攻撃可能な計算量を拘束するため、[`keyed_list`] 構築時点で上限超過を fail-closed に拒否する。
 ///
 /// # 全ターゲット一律で強制する理由
 ///
-/// wasm32-unknown-unknown 限定のガードは採らない。理由は 2 点:
-/// (1) `cargo test` を wasm32 target 上で実行する CI ジョブが現状存在
-/// せず（`fx_hash` モジュール doc 参照）、`cfg` 分岐を持つガードは CI で
-/// 実質未検証のまま出荷することになる。(2) ネイティブ（SSR/SSG）側だけ
-/// 上限がない非対称構成は「サーバー側では通る同じ `items` が CSR 側での
-/// み拒否される」ハイドレーション不一致を生み、`fx_hash` モジュール doc
-/// が固定する「ハッシャ選択が SSR/SSG 出力バイトへ影響しない」不変条件
-/// と設計思想が矛盾する。このためガードは全ターゲット共通のコード
-/// パスに置き、`cfg` 分岐を持たない。
+/// - wasm32 限定のガードは、wasm32 上で `cargo test` を流す CI が無く、`cfg` 分岐が未検証になる。
+/// - ネイティブ（SSR/SSG）だけ上限が無いと、サーバーで通る `items` が CSR でのみ拒否される
+///   ハイドレーション不一致を生み、ハッシャ選択が出力バイトへ影響しないという `fx_hash` の不変条件と矛盾する。
 ///
-/// # 値の根拠（項目数の上限としての役割。旧 `N^2` バイト比較見積もりは
-/// 破棄済み、PR #1390 codex-review 第 2 巡 P1 是正）
+/// # 上限の役割
 ///
-/// 当初この定数は「`N^2` 回程度のバイト単位比較に収まる」という見積もり
-/// で正当化されていたが、codex-review から「比較回数は拘束できていても
-/// 個々の比較の重さ（同一バケット内候補どうしの共通接頭辞長）を拘束して
-/// いない」との指摘を受けた。長い共通接頭辞を持つ衝突キー列を用意すれば、
-/// 同じ `N = 4_096` でも比較バイト総量は `N^2` バイト比較の見積もりを
-/// はるかに超えて劣化し得る（概算 10 億 byte 相当）。
-///
-/// この指摘を受け、`keyed.rs` の文字列キー `HashMap`/`HashSet` はすべて
-/// `crate::fx_hash::FxStrMap`/`crate::fx_hash::FxStrSet`
-/// （64bit 一次ハッシュ経由の間接テーブル、衝突時は
-/// [`KeyedListError::KeyHashCollision`] で fail-closed 拒否）へ置き換えた。
-/// これにより **比較バイト総量は `O(総キーバイト数)` の線形**で拘束され、
-/// 「件数の 2 乗 × 共通接頭辞長」という項は構造的に消滅する（詳細・
-/// 内側マップの衝突が安全な理由・意図的な衝突キーに対する挙動は
-/// `crate::fx_hash::FxStrMap` の型 doc 参照）。
-///
-/// 本定数（[`MAX_KEYED_LIST_ITEMS`]）は、この線形拘束のもとでも残る
-/// **操作回数**（`HashMap`/`HashSet` への `get`/`insert` 呼び出し回数、
-/// `Vec` 走査・アロケーション回数）を有界にする役割へ性質が変わった。
-/// バイト単位比較コストの拘束はもはや本定数ではなく `FxStrMap`/`FxStrSet`
-/// の一次ハッシュ間接化が担う。
+/// バイト比較コストの線形拘束（`O(総キーバイト数)`）は `crate::fx_hash::FxStrMap`/`FxStrSet` の一次ハッシュ
+/// 間接化が担い（衝突は [`KeyedListError::KeyHashCollision`] で fail-closed）、本定数はその上でも残る
+/// 操作回数（`get`/`insert` 呼び出し・`Vec` 走査・アロケーション）を有界にする。
 pub const MAX_KEYED_LIST_ITEMS: usize = 4_096;
 
 /// keyed list 1 件あたりに許容するキー文字列の合計バイト数
@@ -111,18 +60,12 @@ pub const MAX_KEYED_LIST_ITEMS: usize = 4_096;
 /// バイト数を独立に拘束することで、この経路も塞ぐ。
 pub const MAX_KEYED_LIST_KEY_BYTES: usize = 262_144;
 
-/// [`MAX_KEYED_LIST_ITEMS`]/[`MAX_KEYED_LIST_KEY_BYTES`] を強制する共通
-/// ゲート（PR #1390 codex-review P1 是正、イシュー #1375）。
+/// [`MAX_KEYED_LIST_ITEMS`]/[`MAX_KEYED_LIST_KEY_BYTES`] を強制する共通ゲート。
 ///
-/// 当初 [`keyed_list`] のみが適用していたが、[`diff_keys`]/
-/// [`diff_keyed_items`] は `keyed_list` を経由しない生の `&[String]`/
-/// `&[(String, Node)]` を直接受け取れる公開 API であり、`keyed_list` の
-/// 上限を経由せずに攻撃者が選んだキー列を直接投入できてしまう（wasm32-
-/// unknown-unknown 上の軽量 `FxHasher` は固定初期状態であるため、この経路
-/// をすり抜けると `keyed_list` 側の追加防御が無意味化する。`fx_hash`
-/// モジュール doc「ターゲット別ハッシャ選択」節参照）。このため両関数も
-/// 呼び出し直後にこのゲートを通す（内部で `HashMap`/`HashSet` を構築する
-/// 前に必ず適用する）。
+/// [`diff_keys`]/[`diff_keyed_items`] は `keyed_list` を経由しない生の `&[String]`/`&[(String, Node)]` を
+/// 受け取る公開 API で、攻撃者が選んだキー列を直接投入できる。wasm32-unknown-unknown の軽量 `FxHasher` は
+/// 固定初期状態なので、ここで拒否しないと `keyed_list` の上限が無意味になる。このため両関数も、内部で
+/// `HashMap`/`HashSet` を構築する前に必ず通す。
 fn enforce_key_limits(count: usize, total_key_bytes: usize) -> Result<(), KeyedListError> {
     if count > MAX_KEYED_LIST_ITEMS {
         return Err(KeyedListError::TooManyItems { count });
@@ -147,11 +90,9 @@ fn enforce_key_limits(count: usize, total_key_bytes: usize) -> Result<(), KeyedL
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyedListError {
-    /// 項目数が [`MAX_KEYED_LIST_ITEMS`] を超えている（HashDoS 対策の追加
-    /// 防御、イシュー #1375 codex-review P1 是正）。[`keyed_list`]・
-    /// [`diff_keys`]・[`diff_keyed_items`] のいずれからも返り得る
-    /// （PR #1390 レビュー是正で `diff_keys`/`diff_keyed_items` にも同じ
-    /// ゲート `enforce_key_limits` を適用したため）。
+    /// 項目数が [`MAX_KEYED_LIST_ITEMS`] を超えている（HashDoS 対策の追加防御）。
+    /// [`keyed_list`]・[`diff_keys`]・[`diff_keyed_items`] のいずれからも返り得る
+    /// （後二者も同じゲート `enforce_key_limits` を適用する）。
     TooManyItems {
         /// 実際の項目数。
         count: usize,
@@ -190,24 +131,14 @@ pub enum KeyedListError {
         /// 衝突した予約属性名。
         attr: &'static str,
     },
-    /// 内部で使うキー用ハッシュテーブル（`crate::fx_hash::FxStrMap`/
-    /// `crate::fx_hash::FxStrSet`）が、64bit 一次ハッシュ値の衝突する
-    /// 異なる文字列キーを検出した（HashDoS 対策の追加防御その 2、PR #1390
-    /// codex-review 第 2 巡 P1 是正、イシュー #1375）。[`keyed_list`]・
-    /// [`diff_keys`]・[`diff_keyed_items`] のいずれからも返り得る。
+    /// 内部のキー用ハッシュテーブル（`crate::fx_hash::FxStrMap`/`FxStrSet`）が、64bit 一次ハッシュ値の
+    /// 衝突する異なる文字列キーを検出した（HashDoS 対策の追加防御）。[`keyed_list`]・[`diff_keys`]・
+    /// [`diff_keyed_items`] のいずれからも返り得る。
     ///
-    /// 偶発的な衝突確率の見積もり（`n = 4096` で約 `4.5 * 10^-13`）・
-    /// fail-closed で拒否する設計根拠は `crate::fx_hash::FxStrMap` の型
-    /// doc を参照。**wasm32-unknown-unknown 上では、攻撃者が意図的に同一
-    /// 一次ハッシュ値を持つ 2 文字列を構成することは依然として可能**
-    /// （固定初期状態・非暗号学的ハッシャのため）であり、本 variant は
-    /// それを「起こさない」保証ではなく「起きたときに CPU を無期限に
-    /// 消費させず、その場で決定的に拒否する」保証を表す
-    /// （`crate::fx_hash` モジュール doc「wasm32-unknown-unknown における
-    /// 『意図的な』一次ハッシュ衝突」節参照）。ネイティブ/wasm32-wasi 等
-    /// （`RandomState`/SipHash、秘匿シード）では、攻撃者はシードを知り得
-    /// ないため意図的な衝突ペアの事前計算はできず、本 variant は実質的に
-    /// 偶発確率のみに支配される。
+    /// 偶発的な衝突確率・設計根拠は `crate::fx_hash::FxStrMap` の型 doc を参照。wasm32-unknown-unknown では
+    /// 攻撃者が意図的に衝突を構成できるため、本 variant は衝突を防ぐ保証ではなく、CPU を無期限に消費させず
+    /// その場で決定的に拒否する保証を表す（`crate::fx_hash` モジュール doc「追加防御」節）。
+    /// ネイティブ等（`RandomState`、秘匿シード）では事前計算できず、実質的に偶発確率のみに支配される。
     KeyHashCollision,
 }
 
@@ -269,32 +200,22 @@ impl From<crate::fx_hash::KeyHashCollisionError> for KeyedListError {
     }
 }
 
-/// keyed list を構築する。構造変化（挿入・削除・並べ替え）を表現できる
-/// **唯一の経路**（設計書第 5 節）。
+/// keyed list を構築する。構造変化（挿入・削除・並べ替え）を表現できる**唯一の経路**（設計書第 5 節）。
 ///
-/// 呼び出し側は親要素のタグ名・属性・リスト化対象フィールド名・
-/// `(キー, 子ノード)` のペア列を渡す。成功時は次の形の `Node::Element` を
-/// 返す。
-///
-/// - 親要素: `attrs` の末尾に `data-bind-list="<field>"` を付加したもの。
-/// - 各子要素: 元の属性列の末尾に `data-key="<key>"` を付加したもの。
-///
-/// キーの一意性検査は**直下の子のみ**が対象（子孫にネストした
-/// `keyed_list` 呼び出しのキー空間とは独立）。
+/// 親要素のタグ名・属性・リスト化対象フィールド名・`(キー, 子ノード)` のペア列を渡す。成功時は、`attrs` の
+/// 末尾に `data-bind-list="<field>"` を付加した親要素と、元の属性列の末尾に `data-key="<key>"` を付加した
+/// 各子要素からなる `Node::Element` を返す。キーの一意性検査は**直下の子のみ**が対象（ネストした
+/// `keyed_list` のキー空間とは独立）。
 ///
 /// # Errors
 ///
-/// - [`KeyedListError::TooManyItems`][]: 項目数が
-///   [`MAX_KEYED_LIST_ITEMS`] を超えている（HashDoS 対策の追加防御）。
-/// - [`KeyedListError::KeyBytesExceeded`][]: キー文字列の合計バイト数が
-///   [`MAX_KEYED_LIST_KEY_BYTES`] を超えている（同上）。
+/// - [`KeyedListError::TooManyItems`][] / [`KeyedListError::KeyBytesExceeded`][]: 項目数が
+///   [`MAX_KEYED_LIST_ITEMS`]、キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] を超えている（HashDoS 対策）。
 /// - [`KeyedListError::EmptyKey`][]: いずれかのキーが空文字列。
 /// - [`KeyedListError::DuplicateKey`][]: 同一リスト内でキーが重複。
-/// - [`KeyedListError::NonElementItem`]: 子ノードが `Node::Element` でない
-///   （`data-key` を付与する対象を持たないため）。
-/// - [`KeyedListError::ReservedAttr`]: `attrs` または各子要素の属性列に
-///   [`BIND_LIST_ATTR`] / [`KEY_ATTR`] が既に含まれている（マーカー属性の
-///   重複・偽装を構造的に防止）。
+/// - [`KeyedListError::NonElementItem`]: 子ノードが `Node::Element` でない（`data-key` を付与できない）。
+/// - [`KeyedListError::ReservedAttr`]: `attrs` または各子要素の属性列に [`BIND_LIST_ATTR`] / [`KEY_ATTR`] が
+///   既に含まれている（マーカー属性の重複・偽装を防ぐ）。
 ///
 /// # Examples
 ///
@@ -323,11 +244,7 @@ impl From<crate::fx_hash::KeyHashCollisionError> for KeyedListError {
 /// );
 /// ```
 ///
-/// wasm クライアント（`fandhe-frontend-wasm-client`/`fandhe-frontend-
-/// wasm-full`）から呼ぶ場合、戻り値の `Result` を `.expect()`/`.unwrap()`
-/// すると `KeyedListError: Debug`（derive）の整形機構（`escape_debug_ext`・
-/// `Formatter::pad` 等）が wasm payload へリンクされる（イシュー #1388
-/// 実測で約 6KB）。`?`/`match` で扱うこと。
+/// wasm クライアントでは戻り値を `.expect()`/`.unwrap()` せず `?`/`match` で扱う（`Debug` 整形が約 6KB 増える）。
 pub fn keyed_list(
     tag: &'static str,
     attrs: Vec<(&str, &str)>,
@@ -335,40 +252,21 @@ pub fn keyed_list(
     items: Vec<(String, Node)>,
 ) -> Result<Node, KeyedListError> {
     // (1) 親属性への予約属性の混入を拒否する。呼び出し側が data-bind-list を
-    // 直接指定できると、実際のリスト構造と食い違う値で #343/#345 のキー照合
+    // 直接指定できると、実際のリスト構造と食い違う値で CSR 側のキー照合
     // 契約を偽装できてしまうため fail-closed で遮断する。
     reject_reserved_attr(&attrs, BIND_LIST_ATTR)?;
     reject_reserved_attr(&attrs, KEY_ATTR)?;
 
-    // (1.5) 項目数・キー総バイト数の上限チェック（HashDoS 対策の追加防御、
-    // イシュー #1375 codex-review P1 是正。cfg 分岐を持たず全ターゲット
-    // 共通で適用する理由は [`MAX_KEYED_LIST_ITEMS`] doc 参照）。以降の
-    // `FxStrMap`/`FxStrSet` 構築・走査（(2)(3)）が攻撃者の事前に選んだ
-    // キー列に対しても操作回数が有界であることを、この時点の fail-closed
-    // 拒否で保証する（バイト単位比較コストの拘束は本チェックではなく
-    // `FxStrMap`/`FxStrSet` の 64bit 一次ハッシュ間接化が担う。詳細は
-    // [`MAX_KEYED_LIST_ITEMS`] doc・`crate::fx_hash::FxStrMap` 型 doc
-    // 参照）。項目数チェックを先に行うことで、項目数自体が過大な場合は
-    // `first_index_of` の `with_capacity` 割り当てより前に拒否できる。
-    // [`enforce_key_limits`] は [`diff_keys`]/[`diff_keyed_items`] とも
-    // 共有する（PR #1390 レビュー是正、下記 doc 参照）。
+    // (1.5) 項目数・キー総バイト数の上限チェック（全ターゲット共通、[`MAX_KEYED_LIST_ITEMS`] doc 参照）。
+    // 項目数が過大なら `first_index_of` の `with_capacity` 割り当てより前に拒否する。
+    // [`enforce_key_limits`] は [`diff_keys`]/[`diff_keyed_items`] とも共有する。
     let total_key_bytes: usize = items.iter().map(|(key, _)| key.len()).sum();
     enforce_key_limits(items.len(), total_key_bytes)?;
 
-    // (2)(3) 各子要素の検証: Element であること・キー非空・キー一意性・予約
-    // 属性の非混入。パス 1（本ループ）は `items.iter()` による**参照のみ**の
-    // 走査であり、`items` を消費しない。検証順序（空キー → 重複キー →
-    // 非 Element → 予約属性）・エラーの index/first_index は旧実装（1 パス
-    // 構成）と完全に同一（回帰テスト `duplicate_error_precedence_is_stable`
-    // が固定）。直下スコープのみを対象に、初出インデックスを HashMap で記録
-    // して O(n) で重複判定する（非再帰、DoS 耐性）。
-    // ハッシャは `crate::fx_hash`（ネイティブ: `RandomState`/SipHash、
-    // wasm32: 軽量 FxHasher とターゲット別に切り替え）を使う。選定根拠・
-    // 脅威モデルは `fx_hash` モジュール doc「ターゲット別ハッシャ選択」節
-    // 参照（イシュー #1375）。文字列を直接ハッシュテーブルへ渡さず
-    // 64bit 一次ハッシュ経由で衝突を fail-closed 検出する
-    // [`crate::fx_hash::FxStrMap`] を使う理由は同モジュール doc「追加防御
-    // その 2」節参照（PR #1390 codex-review 第 2 巡 P1 是正）。
+    // (2)(3) 各子要素の検証（`items` を消費しない参照走査）: Element・キー非空・キー一意性・予約属性の非混入。
+    // 検証順序（空キー → 重複キー → 非 Element → 予約属性）とエラーの index/first_index は
+    // 回帰テスト `duplicate_error_precedence_is_stable` が固定する。
+    // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`] が fail-closed 検出する（`fx_hash` モジュール doc 参照）。
     let mut first_index_of: crate::fx_hash::FxStrMap<'_, usize> =
         crate::fx_hash::FxStrMap::with_capacity(items.len());
 
@@ -484,12 +382,8 @@ fn reject_reserved_attr_owned(
 
 /// keyed list へ適用する 1 操作（設計書 §3.4）。
 ///
-/// [`fandhe_frontend_wasm_client`](https://docs.rs/fandhe-frontend-wasm-client)
-/// の `keyed_diff::KeyedOp`（イシュー #345 が導入した旧実装）と同型の
-/// `Remove`/`Insert`/`Move` に加え、本イシュー（#1323）で `Update` を
-/// 追加した 4 variant 構成。`index` は操作適用後の「新しい並び」における
-/// 位置を指す（挿入・移動先の決定的な位置決め、DOM 適用層が
-/// `insert_before` の参照ノードを求める際の入力）。
+/// `Remove`/`Insert`/`Move`/`Update` の 4 variant。`index` は操作適用後の「新しい並び」における位置で、
+/// 挿入・移動先の決定的な位置決め（DOM 適用層が `insert_before` の参照ノードを求める入力）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyedOp {
     /// 当該キーの既存ノードを削除する。
@@ -516,7 +410,7 @@ pub enum KeyedOp {
         key: String,
     },
     /// 当該キーの既存ノードの内容（属性・子要素）だけが変わったことを表す
-    /// （設計書 §3.1・§4.2、イシュー #1323 で新設）。
+    /// （設計書 §3.1・§4.2）。
     ///
     /// フィールドは `key` のみで、変更後の `Node` そのものは運ばない。
     /// [`diff_keyed_items`] の呼び出し側（DOM 適用側、#1324 の
@@ -533,95 +427,27 @@ pub enum KeyedOp {
     },
 }
 
-/// 「現在のキー列」から「新しいキー列」へ変換する最小の操作列を計画する。
+/// 「現在のキー列」から「新しいキー列」へ変換する最小の操作列を計画する（O(n) の 2 パス、設計書 §5・§7）。
 ///
-/// アルゴリズム（O(n)、汎用 diff・仮想 DOM ではなく keyed list 専用の単純な
-/// 2 パス方式、設計書 §5・§7 が確定する「唯一の経路」の実装）:
+/// 1. `old_keys` のうち `new_keys` に無いキーを [`KeyedOp::Remove`] にして作業列 `working` から除く。
+/// 2. `new_keys` を走査し、`working` の残りから探して [`KeyedOp::Move`]、無ければ [`KeyedOp::Insert`]。
 ///
-/// 1. `old_keys` を先頭から走査し、`new_keys` に存在しないキーは
-///    [`KeyedOp::Remove`] として記録し、作業列（`working`）から除外する。
-/// 2. `new_keys` を先頭から走査し、`working[i]` が期待するキーと一致しなけ
-///    れば、`working` の残り（`i` 以降）から探して見つかれば
-///    [`KeyedOp::Move`]、見つからなければ [`KeyedOp::Insert`] とする。
-///    いずれの場合も `working` を新しい並びに合わせて更新してから次へ進む。
+/// キー重複（DOM 改ざん等への防御。[`keyed_list`] が拒否するため通常は到達しない）では panic せず新旧とも
+/// 1 件のみ対象にする。旧側は最後の出現を保持して前の出現を Remove し（`remove_pass` 参照）、新側は最初の
+/// 出現を保持して 2 件目以降は op なしでスキップする（`index` の正規化は `insert_or_move_pass`）。
 ///
-/// キー重複がある場合（本来は [`keyed_list`] が構築時点で拒否するため到達
-/// しない想定だが、DOM 改ざん等で `old_keys`/`new_keys` 側に重複が混入した
-/// 場合の防御）は、新旧両側とも「最初の 1 件のみを対象とし、無限ループ・
-/// panic を起こさない」fail-closed を保証する。ただし新旧で「最初の 1 件」
-/// が指す実体は非対称である（イシュー #1336 codex レビュー P1 是正、
-/// 詳細は `remove_pass` 参照）: **旧側は最後の出現を保持し、それより前の
-/// 出現をすべて [`KeyedOp::Remove`] として発行する**。[`KeyedOp::Remove`]
-/// は `key` のみを運び、DOM 適用側は `querySelector` 相当の「現時点で最初
-/// に一致するノード」を除去する契約であるため、除去対象を古い出現順に
-/// 発行することで、除去が進むたびに「まだ残っている中の最初の一致」が
-/// 順に消え、最終的に最後の出現だけが残る（先に最初の出現を残す設計だと、
-/// 位置ベースの除去が常に「残っている最初の一致」＝保持すべきノードその
-/// ものを削除してしまい、保持したかった方が消え重複が残ってしまう）。
-/// 一方 **新側は最初の出現を保持し、2 件目以降を無条件にスキップ**する
-/// （op を一切発行しない）。新側の重複は挿入によって新規ノードを作る
-/// だけで既存ノードの物理的な同一性が問題にならないため、位置（`index`）
-/// さえ正規化されていれば最初の出現のみを処理すれば十分である。
-/// `insert_or_move_pass` はこの正規化（重複でスキップした要素だけ
-/// `index` のカウントアップをスキップする）も担う。
-///
-/// `fandhe-frontend-wasm-client`（イシュー #345）が導入した実装をそのまま
-/// 移管したもの（イシュー #1323、`docs/design/keyed-update-op-design.md`
-/// §4.1）。挙動・op 発行順は移管元と完全に同一（回帰テストで固定）。
-/// wasm-client 側の同名関数は #1324 で本関数への re-export へ置換予定で
-/// あり、それまでの一時的な実装重複は意図的。
-///
-/// # 前段スキップ（共通接頭辞・接尾辞トリム、イシュー #1376）
-///
-/// vue `patchKeyedChildren` / lit `repeat` / solid `mapArray` が共通で採る
-/// 前処理として、`trimmed_bounds` で新旧キー列の共通接頭辞・接尾辞を
-/// 先に求め、不一致の中間区間に対してのみ `remove_pass`/
-/// `insert_or_move_pass` を適用する（`base_index` で中間区間の
-/// オフセットを補正する）。キー列が完全一致する場合（CSR update
-/// ワークロードの典型）は中間区間が空になり、`HashMap`/`HashSet` を
-/// 一切構築せずキー列の `==` 比較のみで空の `ops` を返す。
-///
-/// この前段スキップを安全に適用できるのは、**`old_keys`/`new_keys` の
-/// それぞれの内部にキー重複が一切ない**場合に限る
-/// （`has_duplicate_keys` でゲートする）。理由: 重複がなければ、ある
-/// キーは配列内に高々 1 回しか出現しないため、接頭辞・接尾辞領域の
-/// キーが中間区間に再出現することは構造的にあり得ず、中間区間だけの
-/// diff 結果は全域スローパスの対応部分と完全に一致する
-/// （`old`/`new` それぞれ独立に重複がないことを要求し、両方の間で
-/// キーを共有していないことまでは要求しない点に注意）。重複キーが
-/// 混入している場合（[`keyed_list`] が構築時点で拒否するため通常
-/// 到達しないが、DOM 改ざん等の防御として想定）は前段スキップを一切
-/// 行わず全域スローパスへフォールバックする。これは
-/// `old=["a","a","c"], new=["a","a","d"]` のような「重複キーが
-/// 接頭辞・接尾辞領域に完全に閉じている」ケースで、中間区間のみの
-/// 素朴な diff が `remove_pass` の自己修復（最後の出現のみ保持）を
-/// 取りこぼし、適用結果が dedup(new) と一致しなくなる不具合を防ぐ
-/// ために必須（接頭辞・接尾辞と中間区間の対応関係だけを見る素朴な
-/// ゲートでは検出できない。全域重複検査が唯一の健全な条件）。
-///
-/// # HashDoS 対策の追加防御（PR #1390 レビュー是正、イシュー #1375）
-///
-/// 本関数は [`keyed_list`] を経由しない生の `&[String]` を直接受け取れる
-/// 公開 API のため、`keyed_list` 側の項目数・キー総バイト数の上限
-/// （[`MAX_KEYED_LIST_ITEMS`]/[`MAX_KEYED_LIST_KEY_BYTES`]）を経由せずに
-/// 攻撃者が選んだキー列を直接投入できてしまう。内部で `HashMap`/
-/// `HashSet` を構築する `remove_pass`/`insert_or_move_pass` を呼ぶ前に、
-/// `old_keys`/`new_keys` それぞれへ同じ上限ゲート（`enforce_key_limits`）
-/// を適用し、超過時は `HashMap`/`HashSet` を一切構築せずに `Err` を返す。
+/// 前段スキップ: `trimmed_bounds` の共通接頭辞・接尾辞を除いた中間区間にだけ 2 パスを適用する（`base_index`
+/// で位置補正）。完全一致なら `HashMap`/`HashSet` を作らず空の `ops` を返す。適用は新旧とも内部に重複が無い
+/// とき（`has_duplicate_keys`）に限る。重複が接頭辞・接尾辞に閉じる `old=["a","a","c"], new=["a","a","d"]` は
+/// 中間区間のみの diff だと `remove_pass` の自己修復を取りこぼすため、全域スローパスへ戻す。
 ///
 /// # Errors
 ///
-/// - [`KeyedListError::TooManyItems`][]: `old_keys`/`new_keys` のいずれかの
-///   要素数が [`MAX_KEYED_LIST_ITEMS`] を超えている。
-/// - [`KeyedListError::KeyBytesExceeded`][]: `old_keys`/`new_keys`
-///   いずれかのキー文字列の合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`]
-///   を超えている。
+/// 生の `&[String]` を受け取る公開 API のため、構築前に上限ゲート `enforce_key_limits` を適用する。
+/// - [`KeyedListError::TooManyItems`][]: 要素数が [`MAX_KEYED_LIST_ITEMS`] 超。
+/// - [`KeyedListError::KeyBytesExceeded`][]: キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] 超。
 ///
-/// wasm クライアント（`fandhe-frontend-wasm-client`/`fandhe-frontend-
-/// wasm-full`）から呼ぶ場合、戻り値の `Result` を `.expect()`/`.unwrap()`
-/// すると `KeyedListError: Debug`（derive）の整形機構（`escape_debug_ext`・
-/// `Formatter::pad` 等）が wasm payload へリンクされる（イシュー #1388
-/// 実測で約 6KB）。`?`/`match` で扱うこと。
+/// wasm クライアントでは戻り値を `.expect()`/`.unwrap()` せず `?`/`match` で扱う（`Debug` 整形が約 6KB 増える）。
 pub fn diff_keys(old_keys: &[String], new_keys: &[String]) -> Result<Vec<KeyedOp>, KeyedListError> {
     enforce_key_limits(old_keys.len(), old_keys.iter().map(String::len).sum())?;
     enforce_key_limits(new_keys.len(), new_keys.iter().map(String::len).sum())?;
@@ -654,8 +480,7 @@ pub fn diff_keys(old_keys: &[String], new_keys: &[String]) -> Result<Vec<KeyedOp
         }
     }
 
-    // 全域スローパス（トリムの余地がない場合、または重複キー混入による
-    // フォールバック）。旧実装と完全に同一の 2 パス構成。
+    // 全域スローパス（トリムの余地がない場合、または重複キー混入によるフォールバック）。
     let mut ops = Vec::new();
     let working = remove_pass(old_keys, new_keys, &mut ops)?;
     insert_or_move_pass(working, new_keys, &mut ops, 0)?;
@@ -723,49 +548,21 @@ fn trimmed_bounds_items(old: &[(String, Node)], new: &[(String, Node)]) -> (usiz
     (prefix, suffix)
 }
 
-/// `keys` の中に重複するキー文字列がないか（または安全に判定できない
-/// 一次ハッシュ衝突が起きていないか）を判定する（イシュー #1376。
-/// HashDoS 対策の再設計は PR #1394 codex-review P1 是正、イシュー #1376
-/// 追補）。
+/// `keys` の中に重複するキー文字列がないか（または安全に判定できない一次ハッシュ衝突が起きていないか）を
+/// 判定する。[`diff_keys`]/[`diff_keyed_items`] が前段スキップを適用してよいかのゲートに使う。
 ///
-/// [`diff_keys`]/[`diff_keyed_items`] の前段スキップを安全に適用できるか
-/// のゲート判定に使う（両関数の doc「前段スキップ」節参照）。
+/// # 実装
 ///
-/// # 実装（HashDoS 対策の再設計）
+/// `&str` をソートせず、各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ、
+/// `BuildHasher::hash_one`）で `u64` にして、その `u64` だけをソートする。`&str` のソートは長い共通接頭辞を持つ
+/// キー列で比較バイト総量が `O(総キーバイト数 × log n)` に劣化し、[`crate::fx_hash`] の線形拘束を破る。
+/// `u64` の比較は定数時間なので、全体は `O(総キーバイト数 + n log n)` に収まる（上限は [`enforce_key_limits`]）。
 ///
-/// 旧実装は借用のみの `Vec<&str>` を構築してソートし、隣接要素を `&str`
-/// の辞書式比較で照合していた。**この方式は本モジュールが他所で確立した
-/// HashDoS 線形拘束（[`crate::fx_hash`] モジュール doc「追加防御その 2」
-/// 節・`MAX_KEYED_LIST_KEY_BYTES` doc 参照）を迂回する**: `sort_unstable`
-/// の比較回数は `O(n log n)` であり、各比較は共通接頭辞長ぶんの `str`
-/// バイト比較を伴うため、長い共通接頭辞を持つキー列を攻撃者が事前計算
-/// すれば総比較バイト数は `O(総キーバイト数 × log n)` まで劣化し得る
-/// （`O(総キーバイト数)` という確立済みの線形上界を破る。PR #1394
-/// codex-review P1 指摘）。
-///
-/// 新実装は `&str` を一切ソートしない。各キーを
-/// [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] が内部で
-/// 使うのと同じ一次ハッシュ、`std::hash::BuildHasher::hash_one`）で
-/// `u64` へ一次ハッシュしてから、その `u64` だけをソートする。`u64`
-/// 比較は定数時間のため、ソート自体のコストは総キーバイト数に依存せず
-/// `O(n log n)`（整数比較のみ）に収まり、ハッシュ計算のパス（`O(総キー
-/// バイト数)`、[`enforce_key_limits`] が上限を保証）と合わせても全体で
-/// `O(総キーバイト数 + n log n)` の線形拘束を回復する。
-///
-/// 隣接する `u64` が一致した場合、**その中身の `&str` を比較しない**まま
-/// 「重複あり」として `true` を返す（安全側に倒す設計）。理由:
-/// 一致が (a) 真の重複キー、(b) 異なる 2 つのキーが偶然/意図的に同じ
-/// 64bit 一次ハッシュへ落ちた衝突、のいずれであっても、本関数の呼び出し
-/// 元（[`diff_keys`]/[`diff_keyed_items`]）は `true` を「前段スキップを
-/// 適用せず全域スローパスへフォールバックせよ」の合図としてのみ使う。
-/// フォールバック先の全域スローパスは [`FxStrMap`]/[`FxStrSet`]
-/// （同じ一次ハッシュ・同じ衝突検知）を使うため、(b) の場合は
-/// [`KeyedListError::KeyHashCollision`] として決定的に拒否され、(a) の
-/// 場合は既存の自己修復ロジックがそのまま働く。つまり `&str` 比較を省いて
-/// も **偽陰性（真の重複を見逃す）は起こらず**、偽陽性（衝突を重複と誤認
-/// してフォールバックする）は「前段スキップの機会を 1 回逃すだけ」で
-/// 安全に吸収される。この非対称性により、`&str` バイト比較を完全に排除
-/// してもなお正しさが保たれる。
+/// 隣接する `u64` が一致したら `&str` を比較せず `true`（重複あり）を返す。一致が真の重複でも一次ハッシュ
+/// 衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の合図にしか使わない。
+/// フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
+/// [`KeyedListError::KeyHashCollision`] で拒否され、真の重複は自己修復ロジックが処理する。
+/// 偽陰性は起きず、偽陽性は前段スキップを 1 回逃すだけで安全。
 fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
     let hasher = crate::fx_hash::FxBuildHasher::default();
     let mut hashes: Vec<u64> = keys
@@ -781,48 +578,27 @@ fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
         .any(|(a, b)| a == b)
 }
 
-/// [`diff_keys`] 第 1 パス: `new_keys` に存在しないキーを [`KeyedOp::Remove`]
-/// として記録し、除外した残り（保持キーのみ）を `working` として返す。
-/// [`diff_keyed_items`] も同一のパスを共有する（挙動不変の内部ヘルパー化、
-/// 設計書 §4.2 の実装確定事項）。
+/// [`diff_keys`] 第 1 パス: `new_keys` に存在しないキーを [`KeyedOp::Remove`] として記録し、
+/// 残り（保持キーのみ）を `working` として返す。[`diff_keyed_items`] と共有する。
 ///
-/// `old_keys` 側にキー重複が混入している場合（[`keyed_list`] が構築時点で
-/// 拒否するため通常到達しないが、DOM 改ざん等の防御として想定）は、
-/// **最後の出現のみ**を `working` へ残し、それより前の出現はすべて
-/// （`new_keys` に存在するかに関わらず）無条件に [`KeyedOp::Remove`] として
-/// 発行する（イシュー #1336 codex レビュー P1 是正）。
+/// `old_keys` にキー重複がある場合（[`keyed_list`] が拒否するため通常は到達しない）は、**最後の出現のみ**を
+/// `working` に残し、それより前の出現は `new_keys` に存在するかに関わらず [`KeyedOp::Remove`] にする。
 ///
-/// 「最初の 1 件を残す」ではなく「最後の 1 件を残す」を選ぶ理由:
-/// [`KeyedOp::Remove`] は `key` のみを運び、DOM 適用側（テスト用シミュレー
-/// タは [`tests::apply_ops`]）は「現時点で `key` に最初に一致するノード」
-/// を除去する契約になっている（実 DOM の `querySelector` 相当）。重複が
-/// ある間はどの物理ノードも同じキーで一致してしまうため、除去対象を
-/// **古い出現順**（先頭寄り）に発行すれば、1 件除去するたびに「残っている
-/// 中で最初の一致」が入れ替わりながら順に消えていき、最終的に最後の出現
-/// だけが手つかずのまま残る。逆に「最初の出現を残す」設計を採ると、
-/// 最初に発行される Remove が常に「残っている中の最初の一致」＝保持
-/// したかったノードそのものを削除してしまい、削除したかった重複の方が
-/// 残ってしまう（`old=["a","b","a"], new=["a","b"]` で実際に発生し、
-/// 回帰テスト `diff_keys_keeps_last_old_occurrence_of_duplicate_key` が
-/// この事例を固定する）。
+/// 「最初」でなく「最後」を残す理由: Remove は `key` のみを運び、DOM 適用側（テスト用シミュレータは
+/// [`tests::apply_ops`]）は「現時点で最初に一致するノード」を除去する契約（実 DOM の `querySelector` 相当）。
+/// 古い出現順に Remove を発行すれば最後の出現だけが残る。最初の出現を残す設計では最初の Remove が保持したい
+/// ノードを消してしまう（`old=["a","b","a"], new=["a","b"]` で発生し、
+/// `diff_keys_keeps_last_old_occurrence_of_duplicate_key` が固定する）。
 ///
-/// これにより `working` は常に「重複を含まない」列になり、後続の
-/// [`insert_or_move_pass`]（`new_keys` の要素数ぶんしか走査しない）が
-/// 余剰ノードを取りこぼさず、適用後の DOM に旧キーの重複ノードが残る
-/// ことを防ぐ。[`diff_keyed_items`] の Update 判定（`old_by_key`）も、
-/// ここで保持されるのが最後の出現であることに合わせて上書き挿入で
-/// 構築する（最初の出現の内容と比較すると、保持されないノードの内容と
-/// 誤って比較してしまう）。
+/// これにより `working` は重複を含まず、後続の [`insert_or_move_pass`] が余剰ノードを取りこぼさない。
+/// [`diff_keyed_items`] の Update 判定（`old_by_key`）も、保持される最後の出現に合わせて上書き挿入で構築する。
 fn remove_pass(
     old_keys: &[String],
     new_keys: &[String],
     ops: &mut Vec<KeyedOp>,
 ) -> Result<Vec<String>, KeyedListError> {
-    // ハッシャは軽量ハッシャ（`crate::fx_hash`）。選定根拠・脅威モデルは
-    // `fx_hash` モジュール doc 参照（イシュー #1375）。64bit 一次ハッシュ
-    // 経由で衝突を fail-closed 検出する [`crate::fx_hash::FxStrMap`]/
-    // [`crate::fx_hash::FxStrSet`] を使う理由は同モジュール doc「追加防御
-    // その 2」節参照（PR #1390 codex-review 第 2 巡 P1 是正）。
+    // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`]/[`crate::fx_hash::FxStrSet`] が fail-closed 検出する
+    // （`fx_hash` モジュール doc 参照）。
     let mut new_set: crate::fx_hash::FxStrSet<'_> =
         crate::fx_hash::FxStrSet::with_capacity(new_keys.len());
     for key in new_keys.iter() {
@@ -851,51 +627,22 @@ fn remove_pass(
     Ok(working)
 }
 
-/// [`diff_keys`] 第 2 パス: `working`（保持キーのみ、旧順序）を `new_keys`
-/// の並びへ揃えながら [`KeyedOp::Move`] / [`KeyedOp::Insert`] を記録する。
+/// [`diff_keys`] 第 2 パス: `working`（保持キーのみ、旧順序）を `new_keys` の並びへ揃えながら
+/// [`KeyedOp::Move`] / [`KeyedOp::Insert`] を記録する。
 ///
-/// # 計算量（O(n)、イシュー #1335 codex レビュー P1 是正）
+/// # 計算量
 ///
-/// 旧実装は `working[index..].iter().position(...)` による線形探索と
-/// `Vec::remove` + `Vec::insert` による O(n) シフトを `new_keys` の要素数
-/// ぶん繰り返すため最悪 O(n²) だった（完全逆順・大規模シャッフルでほぼ
-/// n 回発生し、設計書 §3.5・本モジュール doc 冒頭が定める O(n) 契約に
-/// 違反していた）。本実装は `working` を配列添字ベースの双方向連結リスト
-/// （`next`/`prev`）として表現し、各キーの「未消費ノード」を出現順に保持
-/// する `queue`（`HashMap<&str, VecDeque<usize>>`）を併用することで、
-/// 「現在の探索位置以降で最初に見つかる一致」という旧実装と同一の探索
-/// 意味論を次の 2 操作のみで実現する:
+/// O(旧キー数 + 新キー数)。`working` を添字ベースの双方向連結リスト（`next`/`prev`）で表し、キーごとの
+/// 未消費ノードを出現順に持つ `queue`（`HashMap<&str, VecDeque<usize>>`）を併用する。取り外し（`splice`）は
+/// 前後ノードの参照を張り替える O(1)、「探索位置以降で最初の一致」は `pop_front` の償却 O(1)。
+/// 未消費ノードの相対順序は `working` の元の並びから変わらない（`Insert` は既存ノードの順序に影響せず、
+/// `Move` で取り外したノードは以後参照されない）ため、`pop_front` は常に最初の一致を返す。
 ///
-/// - 連結リストからのノード取り外し（`splice`）: 前後ノードの `next`/`prev`
-///   参照を張り替えるだけの O(1) 操作（`Vec::remove` の O(n) シフトが
-///   不要）。
-/// - 該当キーの「最も早い未消費ノード」の特定: `queue` の `pop_front` で
-///   O(1) 償却（`working` の元の並び順で `queue` を構築しており、消費順に
-///   `pop_front` することで `position()` の「探索位置以降で最初に見つかる
-///   一致」と同じノードを常に返す。証明: 未消費ノードの相対順序は
-///   `working` の元の並びから一切変化しない ── `Insert` 分岐は新規キーを
-///   追加するのみで既存ノードの相対順序に影響せず、`Move` 分岐で取り外す
-///   ノードは以後二度と参照されないため、残る未消費ノード同士の順序は
-///   常に元の並びのまま保たれる）。
+/// # `base_index`
 ///
-/// この結果、全体で O(旧キー数 + 新キー数) の時間・空間で完結し、`Move`/
-/// `Insert` の発行順序・`index` 値・`key` 値は旧実装と完全に同一（回帰
-/// テストで固定）。取り外したノードを旧実装のように `index` 位置へ
-/// 再挿入しない点が実装上の差分だが、再挿入された要素は以後の反復で
-/// 二度と参照されない（`new_keys` の走査は単調増加のインデックスのみを
-/// 見る）ため、単純に連結リストから完全に取り除いても出力に影響しない。
-///
-/// # `base_index`（前段スキップとの連携、イシュー #1376）
-///
-/// [`diff_keys`]/[`diff_keyed_items`] が中間区間のみを対象に本関数を
-/// 呼ぶ場合（[`trimmed_bounds`]/[`trimmed_bounds_items`] が求めた共通
-/// 接頭辞長 `p`）、`working`/`new_keys` は元の配列の `[p..len-s)`
-/// スライスであり、発行する `Insert`/`Move` の `index` は「新しい並び
-/// 全体」における位置でなければならない。`out_index` の初期値を `0` では
-/// なく `base_index`（トリムなしの呼び出しでは `0`）から始めることで、
-/// 中間区間の出力位置を元の配列全体でのオフセットへ補正する。全域
-/// スローパス（トリムなし）は `base_index = 0` を渡し、旧実装と完全に
-/// 同一の `index` 値を発行する。
+/// 前段スキップで中間区間だけを対象にするとき、`working`/`new_keys` は元配列の `[p..len-s)` で、
+/// `Insert`/`Move` の `index` は「新しい並び全体」での位置でなければならない。`out_index` の初期値を
+/// `base_index`（共通接頭辞長 `p`。全域スローパスは 0）にしてオフセットを補正する。
 fn insert_or_move_pass(
     working: Vec<String>,
     new_keys: &[String],
@@ -904,37 +651,17 @@ fn insert_or_move_pass(
 ) -> Result<(), KeyedListError> {
     let n = working.len();
 
-    // `new_keys` 側にキー重複が混入している場合（[`keyed_list`] が構築時点
-    // で拒否するため通常到達しないが、`remove_pass` と対称の防御として
-    // 想定）は、`seen_new` で最初の出現のみを処理対象とし、2 件目以降は
-    // 無条件にスキップする（op を一切発行しない）。重複分にも Insert/Move
-    // を発行すると、DOM 上に同一キーのノードが 2 つ生成されてしまい
-    // 「最初の 1 件のみを対象とする」fail-closed 契約に反するため
-    // （イシュー #1336 codex レビュー P1 是正。旧実装は `new_keys` の重複を
-    // 検出せず全要素を走査していたため、2 件目以降が保持キューの枯渇後に
-    // 誤って Insert として発行されていた）。
-    // ハッシャは軽量ハッシャ（`crate::fx_hash`）。選定根拠・脅威モデルは
-    // `fx_hash` モジュール doc 参照（イシュー #1375）。64bit 一次ハッシュ
-    // 経由で衝突を fail-closed 検出する [`crate::fx_hash::FxStrSet`] を
-    // 使う理由は同モジュール doc「追加防御その 2」節参照（PR #1390
-    // codex-review 第 2 巡 P1 是正）。
+    // `new_keys` 側のキー重複（`remove_pass` と対称の防御）は `seen_new` で最初の出現のみを処理し、
+    // 2 件目以降は op を発行せずスキップする。重複分にも Insert/Move を発行すると同一キーのノードが
+    // 2 つ生成され「最初の 1 件のみ」の fail-closed 契約に反する。
+    // 一次ハッシュ衝突は [`crate::fx_hash::FxStrSet`] が fail-closed 検出する（`fx_hash` モジュール doc 参照）。
     let mut seen_new: crate::fx_hash::FxStrSet<'_> =
         crate::fx_hash::FxStrSet::with_capacity(new_keys.len());
 
-    // `index`（`new_keys.iter().enumerate()` の生インデックス）ではなく、
-    // 重複でスキップした要素を除いた「出力後の並びでの位置」を
-    // Insert/Move の `index` に使う（イシュー #1336 codex レビュー P1
-    // 是正）。`new_keys` に重複が混入していると、2 件目以降は上の
-    // `seen_new` チェックで op を発行せずスキップするが、生インデックスを
-    // そのまま使うと以降の Insert/Move の `index` に重複分の「隙間」が
-    // 残ってしまい、適用結果が `new_keys` の重複除去後の並び（保持契約
-    // 上の正しい結果）からずれる（例: `old=["b"], new=["a","a","c","b"]`
-    // で生インデックスを使うと `c` が `index: 2` として発行され、適用結果
-    // が `["a","b","c"]` になってしまうが、正しくは `["a","c","b"]`）。
-    // `out_index` は「新側で実際に処理対象となった要素」（マッチ消費・
-    // Move・Insert のいずれか、重複スキップを除く）ごとに 1 ずつ進める。
-    // 初期値は `base_index`（中間区間のオフセット補正、本関数 doc
-    // 「base_index」節参照。トリムなしの全域スローパスでは 0）。
+    // Insert/Move の `index` には、生インデックスではなく重複スキップ分を除いた出力後の位置を使う。
+    // 生インデックスだと重複分の隙間が残り適用結果がずれる（`old=["b"], new=["a","a","c","b"]` で `c` が
+    // `index: 2` になり `["a","b","c"]` となるが、正しくは `["a","c","b"]`）。
+    // `out_index` は処理対象になった要素（マッチ消費・Move・Insert）ごとに 1 進め、初期値は `base_index`。
     let mut out_index: usize = base_index;
 
     if n == 0 {
@@ -962,11 +689,7 @@ fn insert_or_move_pass(
     let mut head: Option<usize> = Some(0);
 
     // キーごとに未消費ノードの添字を出現順（昇順）で保持するキュー。
-    // ハッシャは軽量ハッシャ（`crate::fx_hash`）。選定根拠・脅威モデルは
-    // `fx_hash` モジュール doc 参照（イシュー #1375）。64bit 一次ハッシュ
-    // 経由で衝突を fail-closed 検出する [`crate::fx_hash::FxStrMap`] を
-    // 使う理由は同モジュール doc「追加防御その 2」節参照（PR #1390
-    // codex-review 第 2 巡 P1 是正）。
+    // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`] が fail-closed 検出する（`fx_hash` モジュール doc 参照）。
     let mut queue: crate::fx_hash::FxStrMap<'_, std::collections::VecDeque<usize>> =
         crate::fx_hash::FxStrMap::with_capacity(n);
     for (i, key) in working.iter().enumerate() {
@@ -1002,8 +725,7 @@ fn insert_or_move_pass(
 
         let found = queue.get_mut(key.as_str())?.and_then(|q| q.pop_front());
         if let Some(node) = found {
-            // 連結リストから O(1) で取り外す（旧実装の Vec::remove +
-            // Vec::insert による O(n) シフトを回避）。
+            // 連結リストから O(1) で取り外す（`Vec::remove` の O(n) シフトを避ける）。
             let node_prev = prev.get(node).copied().flatten();
             let node_next = next.get(node).copied().flatten();
             if let Some(p) = node_prev {
@@ -1034,23 +756,13 @@ fn insert_or_move_pass(
     Ok(())
 }
 
-/// 内容比較付き keyed list diff（イシュー #1323、設計書 §3.1・§3.4・§4.2）。
+/// 内容比較付き keyed list diff（設計書 §3.1・§3.4・§4.2）。
 ///
-/// `old_items`/`new_items` は `(キー, Node)` のペア列（[`keyed_list`] が
-/// 消費する形と同じ）。動作は次の 3 パス:
-///
-/// 1. [`diff_keys`] と完全同一の Remove 発行（`remove_pass` を共有）。
-/// 2. [`diff_keys`] と完全同一の Insert/Move 発行（`insert_or_move_pass`
-///    を共有）。
-/// 3. 新旧両方に存在する保持キー**すべて**（Move の有無に関わらず）につい
-///    て、新旧 `Node` を [`PartialEq`] で比較し、不一致のときのみ
-///    [`KeyedOp::Update`] を `new_items` の順序で発行する。一致するキーは
-///    op を一切発行しない。
-///
-/// 重複キー混入時は [`diff_keys`] と同じ fail-closed（最初の 1 件のみ対象、
-/// panic しない）。計算量は O(キー数) + O(Σ 保持キーの部分木サイズ)
-/// （設計書 §3.5。仮想 DOM 型の再帰 diff ではなく、保持キー 1 件あたり
-/// `Node::eq` 1 回のみ）。
+/// `old_items`/`new_items` は `(キー, Node)` のペア列。[`diff_keys`] と同じ Remove・Insert/Move 発行
+/// （`remove_pass`・`insert_or_move_pass` を共有）に続き、新旧に存在する保持キーすべてについて新旧 `Node` を
+/// [`PartialEq`] で比較し、不一致のときだけ [`KeyedOp::Update`] を `new_items` の順序で発行する。
+/// 重複キー混入時は [`diff_keys`] と同じ fail-closed。計算量は O(キー数) + O(Σ 保持キーの部分木サイズ)
+/// （設計書 §3.5。保持キー 1 件あたり `Node::eq` 1 回のみ）。
 ///
 /// # Examples
 ///
@@ -1076,46 +788,17 @@ fn insert_or_move_pass(
 /// );
 /// ```
 ///
-/// # 前段スキップ（共通接頭辞・接尾辞トリム、イシュー #1376）
-///
-/// [`diff_keys`] doc「前段スキップ」節と同じ前処理・安全性検証ゲート
-/// （`trimmed_bounds_items`/`has_duplicate_keys`、old/new それぞれの
-/// 内部に重複キーがないことが適用条件）を用いる。異なるのは第 3 パス
-/// （Update 判定）の扱いのみ: **スキップ区間（接頭辞・接尾辞）にも
-/// Update 判定は必須**（キー一致は内容一致を意味しないため。イシュー
-/// #1376 の明示要件）。前段スキップが適用されるとき:
-///
-/// - 構造 op（Remove/Insert/Move）は中間区間のみを対象に計算する
-///   （`base_index` で位置を補正）。
-/// - Update 判定は、接頭辞（位置ごとの直接比較）・中間区間（中間区間
-///   限定の小さな `old_by_key`/`seen_new_keys`）・接尾辞（位置ごとの
-///   直接比較）の 3 段に分けて行うが、いずれも `new_items` 全体の順序
-///   （接頭辞 → 中間 → 接尾辞）で `ops` へ追記するため、トリムなしで
-///   全域を走査した場合と発行順・内容が完全に一致する。
-///
-/// 接頭辞・接尾辞の Update 判定は位置ベースの直接比較（`old_items[i].1
-/// != new_items[i].1`）のみで完結し、`HashMap`/`HashSet` を構築しない
-/// （old/new で同じ位置に同じキーが並んでいることは `trimmed_bounds_items`
-/// の構築条件そのもの）。
-///
-/// # HashDoS 対策の追加防御（PR #1390 レビュー是正、イシュー #1375）
-///
-/// [`diff_keys`] と同じ理由（doc 参照）で、`old_items`/`new_items` それぞれ
-/// へ `enforce_key_limits` を適用してから `HashMap`/`HashSet` を構築する。
+/// 前段スキップ（[`diff_keys`] doc 参照）と同じ前処理・ゲートを使うが、キー一致は内容一致を意味しないため
+/// スキップ区間にも Update 判定が必須。構造 op は中間区間のみで計算し（`base_index` で補正）、Update は
+/// 接頭辞・中間区間・接尾辞の順に追記するので、発行順・内容はトリムなしの全域走査と一致する。
 ///
 /// # Errors
 ///
-/// - [`KeyedListError::TooManyItems`][]: `old_items`/`new_items` のいずれか
-///   の要素数が [`MAX_KEYED_LIST_ITEMS`] を超えている。
-/// - [`KeyedListError::KeyBytesExceeded`][]: `old_items`/`new_items`
-///   いずれかのキー文字列の合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`]
-///   を超えている。
+/// 構築前に `enforce_key_limits` を適用する（[`diff_keys`] と同じ理由）。
+/// - [`KeyedListError::TooManyItems`][] / [`KeyedListError::KeyBytesExceeded`][]: 要素数が
+///   [`MAX_KEYED_LIST_ITEMS`]、キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] を超えている。
 ///
-/// wasm クライアント（`fandhe-frontend-wasm-client`/`fandhe-frontend-
-/// wasm-full`）から呼ぶ場合、戻り値の `Result` を `.expect()`/`.unwrap()`
-/// すると `KeyedListError: Debug`（derive）の整形機構（`escape_debug_ext`・
-/// `Formatter::pad` 等）が wasm payload へリンクされる（イシュー #1388
-/// 実測で約 6KB）。`?`/`match` で扱うこと。
+/// wasm クライアントでは戻り値を `.expect()`/`.unwrap()` せず `?`/`match` で扱う（`Debug` 整形が約 6KB 増える）。
 pub fn diff_keyed_items(
     old_items: &[(String, Node)],
     new_items: &[(String, Node)],
@@ -1161,8 +844,7 @@ pub fn diff_keyed_items(
         {
             let mid_old_items = &old_items[prefix..old_len - suffix];
             let mid_new_items = &new_items[prefix..new_len - suffix];
-            // 中間区間分のみキーを clone する（旧実装の全キー clone を
-            // 縮小、イシュー #1376）。
+            // 中間区間分のみキーを clone する。
             let mid_old_keys: Vec<String> = mid_old_items.iter().map(|(k, _)| k.clone()).collect();
             let mid_new_keys: Vec<String> = mid_new_items.iter().map(|(k, _)| k.clone()).collect();
 
@@ -1180,9 +862,7 @@ pub fn diff_keyed_items(
                 }
             }
 
-            // 中間区間限定の小さな old_by_key/seen_new_keys（旧実装の全域
-            // map 構築を中間区間サイズへ縮小）。ハッシャ・衝突時 fail-closed
-            // の理由は旧実装コメント（全域スローパス側）参照。
+            // 中間区間限定の小さな old_by_key/seen_new_keys（ハッシャ・衝突時 fail-closed は全域スローパス側と同じ）。
             let mut old_by_key: crate::fx_hash::FxStrMap<'_, &Node> =
                 crate::fx_hash::FxStrMap::with_capacity(mid_old_items.len());
             for (key, node) in mid_old_items {
@@ -1217,8 +897,7 @@ pub fn diff_keyed_items(
         }
     }
 
-    // 全域スローパス（トリムの余地がない場合、または重複キー混入による
-    // フォールバック）。旧実装と完全に同一の 3 パス構成。
+    // 全域スローパス（トリムの余地がない場合、または重複キー混入によるフォールバック）。
     let old_keys: Vec<String> = old_items.iter().map(|(k, _)| k.clone()).collect();
     let new_keys: Vec<String> = new_items.iter().map(|(k, _)| k.clone()).collect();
 
@@ -1229,19 +908,10 @@ pub fn diff_keyed_items(
     // 第 3 パス: 保持キー（重複混入時も `remove_pass` と同じ fail-closed
     // 防御を適用）を new_items 順に走査し、新旧 Node が不一致のときのみ
     // Update を発行する。
-    // `old_by_key` は**最後に出現したキー**で上書きしながら記録する
-    // （`entry().or_insert()` ではなく `insert()`）。`remove_pass` が
-    // `old_items` 側の重複キーのうち保持する（`working` に残す）のは
-    // 最後の出現であるため（イシュー #1336 codex レビュー P1 是正、理由は
-    // `remove_pass` rustdoc 参照）、Update 判定の比較対象も同じ「最後の
-    // 出現」の内容でなければならない。最初の出現の内容と比較すると、
-    // 実際には保持されない（Remove される）ノードの内容と誤って比較して
-    // しまい、Update の要否判定を誤る。
-    // ハッシャは軽量ハッシャ（`crate::fx_hash`）。選定根拠・脅威モデルは
-    // `fx_hash` モジュール doc 参照（イシュー #1375）。64bit 一次ハッシュ
-    // 経由で衝突を fail-closed 検出する [`crate::fx_hash::FxStrMap`]/
-    // [`crate::fx_hash::FxStrSet`] を使う理由は同モジュール doc「追加防御
-    // その 2」節参照（PR #1390 codex-review 第 2 巡 P1 是正）。
+    // `old_by_key` は最後の出現で上書きしながら記録する（`entry().or_insert()` ではなく `insert()`）。
+    // `remove_pass` が重複キーのうち保持するのは最後の出現なので、Update の比較対象も最後の出現の内容でなければ
+    // ならない（最初の出現と比べると Remove される側のノードと比較してしまう。`remove_pass` rustdoc 参照）。
+    // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`]/[`crate::fx_hash::FxStrSet`] が fail-closed 検出する。
     let mut old_by_key: crate::fx_hash::FxStrMap<'_, &Node> =
         crate::fx_hash::FxStrMap::with_capacity(old_items.len());
     for (key, node) in old_items {
@@ -1506,8 +1176,7 @@ mod tests {
 
     /// 異常系: 親属性に予約属性を大文字小文字違いの表記（`DATA-BIND-LIST`）
     /// で渡しても ReservedAttr で拒否される。HTML の属性名は大文字小文字を
-    /// 区別しないため、表記ゆれでの偽装防止バリデーション迂回を許さない
-    /// （Bugbot 指摘、#344/PR #362）。
+    /// 区別しないため、表記ゆれでの偽装防止バリデーション迂回を許さない。
     #[test]
     fn reserved_attr_on_parent_is_rejected_case_insensitively() {
         let err = keyed_list(
@@ -1544,8 +1213,7 @@ mod tests {
 
     /// 回帰: 複数項目に異種の違反が混在するとき、**先行項目のエラーが
     /// 優先される**こと（検証順序: 空キー → 重複キー → 非 Element → 予約
-    /// 属性）を固定する。パス分離（検証 → ムーブ構築、イシュー #1326）を
-    /// 経ても、1 パス構成だった旧実装と同一のエラー優先順位・index が
+    /// 属性）を固定する。パス分離（検証 → ムーブ構築）を経ても、同じエラー優先順位・index が
     /// 得られることの回帰確認。
     #[test]
     fn duplicate_error_precedence_is_stable_across_mixed_violations() {
@@ -1829,13 +1497,10 @@ mod tests {
         result
     }
 
-    /// 回帰（イシュー #1336 codex レビュー P1 是正）: `old_keys` 側に重複
-    /// キーが混入していても、発行された操作列を適用した結果が
-    /// `new_keys` と厳密に一致する（旧側の重複ノードが残らない）ことを
-    /// 固定する。旧実装は `remove_pass` が `new_keys` の集合会員性のみで
-    /// 判定していたため、`old_keys = ["a", "a", "b"]` → `new_keys =
-    /// ["a", "b"]` で 2 個目の `"a"` に対する Remove が発行されず、適用後
-    /// も重複ノードが残っていた。
+    /// 回帰: `old_keys` 側に重複キーが混入していても、発行された操作列を適用した結果が
+    /// `new_keys` と厳密に一致する（旧側の重複ノードが残らない）ことを固定する。
+    /// `remove_pass` が `new_keys` の集合会員性のみで判定すると、`old_keys = ["a", "a", "b"]` →
+    /// `new_keys = ["a", "b"]` で 2 個目の `"a"` に対する Remove が発行されず重複ノードが残る。
     #[test]
     fn diff_keys_duplicate_old_key_is_fully_removed_after_applying_ops() {
         let old = keys(&["a", "a", "b"]);
@@ -1863,14 +1528,13 @@ mod tests {
         assert_eq!(applied, new);
     }
 
-    /// 回帰（PR #1336 codex レビュー P1 是正）: 重複キーが `working` の
-    /// 途中・末尾に挟まる（先頭以外の位置に最後の出現がある）場合でも、
+    /// 回帰: 重複キーが `working` の途中・末尾に挟まる（先頭以外の位置に最後の出現がある）場合でも、
     /// 「最初の出現を残す」設計だと Remove が `position()` で常に「残って
     /// いる中の最初の一致」＝保持したかったノードそのものを削除してしまい、
     /// 適用結果が `new_keys` と一致しなくなる（`key` のみが `apply_ops` の
     /// 入力である `Vec<String>` 上でも観測できる、実 DOM の node identity
     /// 問題を必要としない再現）。`old=["a","b","a"], new=["a","b"]` は
-    /// 「最初の出現を残す」旧設計だと `ops=[Remove{a}]` を適用して
+    /// 「最初の出現を残す」設計だと `ops=[Remove{a}]` を適用して
     /// `["a","b","a"]` → `["b","a"]` となり `new` と一致しない。最後の
     /// 出現を残す現設計では `ops=[Remove{a}, Move{index:0,key:"a"}]` を
     /// 適用して `["a","b","a"]` → (Remove) `["b","a"]` → (Move) `["a","b"]`
@@ -1889,13 +1553,10 @@ mod tests {
         );
     }
 
-    /// 回帰（PR #1336 codex レビュー P1 是正）: `new_keys` 側に重複キーが
-    /// 混入していても、2 件目以降に対して [`KeyedOp::Insert`] を発行しない
-    /// （最初の 1 件のみを対象とする fail-closed 契約）。
-    /// 旧実装は `new_keys` の重複を検出せず全要素を走査していたため、
-    /// `old_keys = ["a"]` → `new_keys = ["a", "a"]` で保持キューが枯渇した
-    /// 2 個目の `"a"` が誤って `Insert { index: 1, key: "a" }` として発行
-    /// され、操作列適用後の DOM に重複キーのノードが残っていた。
+    /// 回帰: `new_keys` 側に重複キーが混入していても、2 件目以降に対して [`KeyedOp::Insert`] を
+    /// 発行しない（最初の 1 件のみを対象とする fail-closed 契約）。重複を検出せず全要素を走査すると、
+    /// `old_keys = ["a"]` → `new_keys = ["a", "a"]` で保持キューが枯渇した 2 個目の `"a"` が
+    /// `Insert { index: 1, key: "a" }` として誤って発行され、適用後の DOM に重複ノードが残る。
     #[test]
     fn diff_keys_duplicate_new_key_does_not_emit_insert_for_second_occurrence() {
         let old = keys(&["a"]);
@@ -1936,8 +1597,7 @@ mod tests {
         );
     }
 
-    /// 回帰（PR #1336 codex レビュー P1 是正、`n == 0` 分岐の index 補正
-    /// 漏れ）: `old_keys` が空のまま `new_keys` 側に重複キーが挟まると、
+    /// 回帰（`n == 0` 分岐の index 補正）: `old_keys` が空のまま `new_keys` 側に重複キーが挟まると、
     /// スキップした重複分だけ後続 Insert の `index` に「隙間」が残って
     /// はならない。`insert_or_move_pass_from_empty_old_normalizes_index`
     /// と同じ契約を `n == 0` 分岐（`old_keys` が空）側で固定する。
@@ -1974,12 +1634,10 @@ mod tests {
         assert_eq!(applied, keys(&["a", "c", "b"]));
     }
 
-    /// 回帰（PR #1336 codex レビュー P1 是正）: `new_keys` 側の重複キーを
-    /// スキップした際に後続 Insert/Move の `index` がずれない（重複でない
-    /// 通常経路、`n > 0` 側）ことを固定する。`old=["b"], new=["a","a","c",
-    /// "b"]` は、`index` を生の走査位置のまま使う旧実装だと `c` が
-    /// `index: 2` として発行され、適用結果が `["a","b","c"]` になって
-    /// しまう（正しくは `["a","c","b"]`）。
+    /// 回帰: `new_keys` 側の重複キーをスキップした際に後続 Insert/Move の `index` がずれない
+    /// （`n > 0` 側）ことを固定する。`old=["b"], new=["a","a","c","b"]` は、`index` を生の走査位置の
+    /// まま使うと `c` が `index: 2` として発行され、適用結果が `["a","b","c"]` になってしまう
+    /// （正しくは `["a","c","b"]`）。
     #[test]
     fn diff_keys_duplicate_new_key_normalizes_index_of_later_inserts() {
         let old = keys(&["b"]);
@@ -2016,12 +1674,8 @@ mod tests {
         );
     }
 
-    // --- イシュー #1318: O(n²) 再発検知の一環として、大規模ケースの op 数
-    // 自体を契約化する（ルート issue #1313 が特定した CSR create の
-    // O(n²) コストは `nth_element_child`/`next_element_sibling` の sibling
-    // 走査回数に起因し `diff_keys` 自体は O(n) だが、`diff_keys` が発行する
-    // op 数が想定外に膨らむと DOM 適用側の DOM 操作コストも連動して膨らむ
-    // ため、まず purely な diff 層で op 数の上限を固定しておく）。
+    // --- 大規模ケースの op 数を契約化する。`diff_keys` 自体は O(n) だが、発行する op 数が想定外に
+    // 膨らむと DOM 適用側の操作コスト（sibling 走査）も連動して膨らむため、diff 層で上限を固定する。
 
     /// 空 → N 行（N=1,000）: Insert がちょうど N 件、index は 0..N の昇順で
     /// 1 つも欠けない（余分な Remove/Move が発生しないこと）。
@@ -2295,11 +1949,11 @@ mod tests {
         let _ = diff_keyed_items(&old, &new).unwrap();
     }
 
-    /// 回帰（PR #1336 codex レビュー P1 是正）: `old_items` 側にキーが
+    /// 回帰: `old_items` 側にキーが
     /// 重複していても、保持される（`working` に残る）のは最後の出現
     /// であるため、Update 判定の比較対象（`old_by_key`）も同じ「最後の
     /// 出現」の内容でなければならない。`old=[("a",v1),("a",v2)],
-    /// new=[("a",v1)]` は、最初の出現（v1）と比較する旧設計だと新旧が
+    /// new=[("a",v1)]` は、最初の出現（v1）と比較する設計だと新旧が
     /// 一致していると誤判定して `Update` を発行せず、`Remove` で v1 が
     /// 消えて実際には残る v2 が古い内容のまま放置される。最後の出現
     /// （v2）と正しく比較する現設計では、`Remove` で v1 が消えたあと
@@ -2353,7 +2007,7 @@ mod tests {
         );
     }
 
-    /// 異常系（PR #1390 レビュー是正、イシュー #1375）: `diff_keys` は
+    /// 異常系: `diff_keys` は
     /// `keyed_list` を経由しない生のキー列を直接受け取れる公開 API のため、
     /// `old_keys`/`new_keys` いずれかの要素数が [`MAX_KEYED_LIST_ITEMS`] を
     /// 超えると `HashMap`/`HashSet` を構築せず TooManyItems で拒否される
@@ -2395,7 +2049,7 @@ mod tests {
         assert_eq!(err, KeyedListError::KeyBytesExceeded { total_bytes });
     }
 
-    /// 異常系（PR #1390 レビュー是正、イシュー #1375）: `diff_keyed_items`
+    /// 異常系: `diff_keyed_items`
     /// も同じ上限ゲートを `old_items`/`new_items` それぞれへ適用する
     /// （`diff_keys` と対称の回帰確認）。
     #[test]
@@ -2434,7 +2088,7 @@ mod tests {
     // --- 前段スキップ（共通接頭辞・接尾辞トリム、イシュー #1376）。
 
     /// [`diff_keys`] の全域スローパスを直接呼び出す（前段スキップを経由
-    /// しない、旧実装相当のリファレンス実装）。等価性テスト
+    /// しないリファレンス実装）。等価性テスト
     /// （[`diff_keys_fast_path_matches_slow_path_reference_for_all_duplicate_free_pairs`]
     /// 等）が「トリム適用時の出力」と比較する基準として使う。
     fn diff_keys_slow_path_reference(
@@ -2752,8 +2406,8 @@ mod tests {
     // できないため、同型のリファレンス実装 + 全数スイープを追加する）。
 
     /// [`diff_keyed_items`] の全域スローパスを直接呼び出す（前段スキップを
-    /// 経由しない、旧実装相当のリファレンス実装。関数本体は旧実装の
-    /// フォールバック分岐と完全に同一）。
+    /// 経由しないリファレンス実装。関数本体はフォールバック分岐と
+    /// 完全に同一）。
     fn diff_keyed_items_slow_path_reference(
         old_items: &[(String, Node)],
         new_items: &[(String, Node)],

@@ -1,46 +1,23 @@
-//! 標準タグショートカット群（TASK-5.1b + Issue #164 拡張分）。
+//! 標準タグショートカット群。
 //!
-//! `fandhe-frontend-app`・`fandhe-frontend-server` 等の上位クレートやフレームワーク利用者コードが
-//! ノード木を組み立てる際に、素の [`crate::el`] 呼び出しより読みやすい記述を
-//! 提供するための薄いヘルパー関数群。**すべて [`crate::el`] への委譲のみ**で
-//! あり、独自の出力経路・独自のエスケープ処理を一切持たない
-//! （`core/src/lib.rs` 冒頭の不変条件 1・2 がそのまま適用される。
-//! `docs/api/component-api.md` 第 4 節・定義規則 1〜3 を参照）。
+//! 素の [`crate::el`] 呼び出しより読みやすい薄いヘルパー群。**すべて [`crate::el`] への委譲のみ**で、
+//! 独自の出力経路・エスケープ処理を持たない（`lib.rs` 冒頭の不変条件 1・2。`docs/api/component-api.md` 第 4 節）。
 //!
-//! ## 定義規則（`docs/api/component-api.md` 第 4 節を踏襲）
+//! ## 定義規則
 //!
-//! 1. シグネチャは `fn <name>(attrs: Vec<(&str, &str)>, children: Vec<Node>) -> Node`
-//!    に統一し、本体は `el("<tag>", attrs, children)` の一行のみとする。
-//! 2. タグ名は関数内の `&'static str` リテラルとして固定する
-//!    （`is_valid_tag_name` によるホワイトリスト検証は `el`/`render` 側の
-//!    既存責務のまま変更しない）。
-//! 3. Rust の予約語・標準型と衝突・混同する名前のみ `_tag` サフィックスを付ける
-//!    （`main_tag` が先例。本モジュールの拡張セットに新規の衝突はない）。
+//! 1. シグネチャは `fn <name>(attrs: Vec<(&str, &str)>, children: Vec<Node>) -> Node` に統一し、
+//!    本体は `el("<tag>", attrs, children)` の一行のみ。
+//! 2. タグ名は関数内の `&'static str` リテラルで固定する（`is_valid_tag_name` の検証は `el`/`render` 側の責務）。
+//! 3. Rust の予約語・標準型と衝突・混同する名前のみ `_tag` サフィックスを付ける（`main_tag` が先例）。
 //!
-//! ## 選定基準・スコープ外の判断
+//! ## 選定基準・スコープ外
 //!
-//! - 追加するタグは HTML Living Standard の一般的な構造・テキスト・フォーム・
-//!   テーブル要素から選定する。
-//! - **`script`/`style`/`iframe` のヘルパーは意図的に提供しない**。これらは
-//!   埋め込み文字列・外部リソースを扱う攻撃面が大きいタグであり、標準ヘルパー
-//!   として書きやすくすることは XSS・サプライチェーン面のリスクを増やす
-//!   （`.claude/rules/security.md`）。必要な場合は利用者コードが明示的に
-//!   `el("script", ...)` 等を呼ぶ（意図が書いた本人に見える形を保つ）。
-//! - `select`/`option` はそれぞれ Rust の `Option` 型との混同を避けるため
-//!   今回のセットから除外した（Issue #164 実装時に「不採用」として記録。
-//!   将来必要になった場合は `option_tag`/`select_tag` 等の命名で再検討する）。
-//! - 属性なしヘルパー・attrs ビルダ API（例: `div_()`）は導入しない。属性の
-//!   タプル `(&str, &str)` は既に素の Rust であり、追加の抽象化は API 表面を
-//!   広げるだけで可読性への寄与が薄いと判断した（同じく不採用として記録）。
-//!
-//! ## void 要素の自己終端出力（イシュー #1139）
-//!
-//! `img`/`br`/`hr`/`input` は HTML では void 要素（終了タグを持たない）であり、
-//! `render`/`render_into`（`core/src/lib.rs`）はこれらを start tag のみで
-//! 自己終端させる（`<br>` であって `<br></br>` ではない）。本モジュールの
-//! ヘルパーは [`el`] への薄い委譲のみでこの挙動を独自に変更せず継承する。
-//! void 要素へ渡した `children` は一切出力されない（`docs/design/void-element-serialization.md`
-//! 判断 3）。
+//! - HTML Living Standard の一般的な構造・テキスト・フォーム・テーブル要素から選ぶ。
+//! - **`script`/`style`/`iframe` のヘルパーは意図的に提供しない**。攻撃面が大きく、書きやすくすると XSS・
+//!   サプライチェーンのリスクが増える（`.claude/rules/security.md`）。必要なら利用者コードが `el("script", ...)` を直接呼ぶ。
+//! - `select`/`option` は Rust の `Option` 型との混同を避けるため除外し、属性なしヘルパー・attrs ビルダ API は導入しない。
+//! - void 要素（`img`/`br`/`hr`/`input`）の start tag のみの出力と children 非出力は `render` から継承する
+//!   （`docs/design/void-element-serialization.md` 判断 3）。
 
 use crate::{el, Node};
 

@@ -1,137 +1,29 @@
 //! `fandhe-frontend-core`: 描画コア（外部依存ゼロ）。
 //!
-//! フロントエンドフレームワークの中核クレート。ノード木 API（`Node` / `el` /
-//! `text` / `raw_html`）と、それを HTML 文字列へ変換するモード非依存レンダラ
-//! （`render`）を提供する。`fandhe-frontend-server`（SSR/SSG）・`fandhe-frontend-wasm-client` /
-//! `fandhe-frontend-wasm-full`（CSR）など上位クレートが本クレートの `render()` を共通で
-//! 呼び出す前提であり、**その出力は既定エスケープ済みであることを呼び出し側
-//! フレームワーク各層が前提とする**（REQ-1）。
+//! ノード木 API（`Node` / `el` / `text` / `raw_html`）と、HTML 文字列へ変換するモード非依存レンダラ `render`
+//! を提供する。SSR/SSG・CSR の上位クレートが共通で呼ぶため、**出力が既定エスケープ済み**であることを各層が前提とする（REQ-1）。
 //!
-//! # 本クレートの不変条件（REQ-1・REQ-2、TASK-1.2 の XSS 回帰テスト・
-//! TASK-5.1/6.x が依存する契約）
+//! # 不変条件（REQ-1・REQ-2）
 //!
-//! 1. `Node::Text` の内容・`Element` の属性値は `render()` 内で必ず
-//!    [`escape_html`] / [`escape_html_into`]（`escape` モジュール）を経由して
-//!    出力する。
-//! 2. エスケープを迂回できる経路は `Node::RawHtml`（コンストラクタ
-//!    [`raw_html`]）のみとする。新たな迂回経路を追加しない。
-//! 3. `format!("<div>{}</div>", user_input)` のような HTML 文字列の直接組み立て
-//!    を内部にも作らない。タグの書き出しは `render_into`（内部実装）の構造化
-//!    した手順のみで行う。
-//! 4. 属性名はフレームワーク利用者コード由来の動的文字列になり得るため、出力前
-//!    にホワイトリスト検証を行う。不正な属性名（空白・`=`・`"` 等の注入形）は
-//!    panic させず出力からスキップする（ライブラリコードでの panic 回避規約）。
-//! 5. タグ名は `&'static str` に限定し、動的文字列を受け付けない（型レベルで
-//!    のタグ名注入抑止）。ただし `&'static str` は有効期間を保証するのみで
-//!    文字内容までは保証しないため、出力前にホワイトリスト検証
-//!    （`is_valid_tag_name`）も行う多層防御とする。不正なタグ名の要素は
-//!    panic させず出力全体をスキップする。
-//! 6. **`unsafe` コード禁止**: `#![forbid(unsafe_code)]` によりクレート全体で
-//!    機械的に禁止する。`unsafe` は WASM バインディング層・FFI 境界に限定され、
-//!    本クレートには含まれない。
-//! 7. **外部依存ゼロ**: `Cargo.toml` の `[dependencies]` は常に空を維持する。
-//! 8. **URL 属性の許可スキーム検証（イシュー #373）**: `href`/`src` 等
-//!    [`URL_ATTRS`] に該当する属性の値は [`is_safe_url`]（`url` モジュール）
-//!    を通過したものだけを出力する。不合格の値（`javascript:` 等の
-//!    危険スキーム）は属性ごと出力からスキップする（panic させない
-//!    fail-closed。既定エスケープでは防げない URL スキーム経由の XSS への
-//!    対策。詳細は `docs/policy/attribute-output-policy.md`）。この保証は
-//!    `render_into`（本クレート）だけでなく、実 DOM 直接更新経路
-//!    （`fandhe-frontend-wasm-client` の `binding_dom.rs`）にも同一の関数群を通じて
-//!    適用される契約。
-//! 9. **イベントハンドラ属性の一律不出力（イシュー #373）**: 属性名が
-//!    [`is_event_handler_attr`] と判定される場合（`on` で始まる）、
-//!    値によらず出力しない。本フレームワークのインタラクションモデルは
-//!    `data-hydrate`/`data-bind-*` の束縛点方式であり、インライン JS は
-//!    設計上の正規経路に存在しない。
+//! 1. `Node::Text` の内容と属性値は `render()` で必ず [`escape_html`] / [`escape_html_into`] を経由する。
+//! 2. エスケープを迂回できる経路は `Node::RawHtml`（[`raw_html`]）のみ。新たな迂回経路を作らない。
+//! 3. HTML 文字列の直接組み立て（`format!("<div>{}</div>", user_input)` 等）を内部にも作らない。
+//! 4. 属性名は出力前にホワイトリスト検証し、不正な名前（空白・`=`・`"` 等）は panic せず出力からスキップする。
+//! 5. タグ名は `&'static str` に限定し、出力前に `is_valid_tag_name` でも検証する。不正なタグ名の要素は出力全体をスキップする。
+//! 6. `#![forbid(unsafe_code)]` で `unsafe` を禁止する（`unsafe` は WASM バインディング層・FFI 境界に限る）。
+//! 7. `[dependencies]` は常に空を維持する（`view!`/`html!` のような独自マクロも使わない。マクロ DSL は依存グラフを押し上げる: PoC-2）。
+//! 8. [`URL_ATTRS`] の属性値は [`is_safe_url`]（`url` モジュール）を通過したものだけを出力し、不合格（`javascript:` 等）は
+//!    属性ごとスキップする（fail-closed、`docs/policy/attribute-output-policy.md`。wasm-client の `binding_dom.rs` にも適用）。
+//! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-bind-*` の束縛点方式。
 //!
-//! 本クレートは外部依存ゼロ（`core/Cargo.toml` 参照）。PoC-2 で判明した
-//! 「マクロ DSL が依存グラフを押し上げる」という知見を踏まえ、`view!`/`html!`
-//! のような独自マクロは使わず、素の Rust の enum・関数のみでノード木を組み立てる。
-//!
-//! ## タグショートカット（TASK-5.1b・Issue #164）
-//!
-//! `docs/api/component-api.md`（TASK-5.1a 設計確定書）が定義する最小セット
-//! （`div`/`p`/`ul`/`li`/`a`/`h1`/`main_tag`）に加え、Issue #164 でノード木
-//! 記述の可読性向上のため `span`/`table`/`form` 等の網羅的なタグヘルパー群を
-//! `tags` モジュール（`tags`）に実装する。いずれも [`el`] への薄い委譲のみ
-//! であり、独自の出力経路・独自のエスケープ処理を持たない（不変条件 1・2 が
-//! そのまま適用される）。定義規則・選定基準・スコープ外の判断は
-//! `tags` モジュールの rustdoc を参照。
-//!
-//! ## ハイドレーション支援（TASK-6.2b）
-//!
-//! [`find_attr_values`] / [`find_nav_targets`] は、`fandhe-frontend-wasm-client`
-//! （TASK-6.2 系）が既存 DOM 上でハイドレーション対象を特定するために
-//! 呼び出す **DOM 非依存の純粋関数**。引数に取るのは本クレート自身の
-//! ノード木（[`Node`]）であり、実 DOM 型（`web-sys::Node` 等）には一切
-//! 依存しない。そのため `core` の外部依存ゼロ契約（不変条件 7）を侵さず、
-//! wasm ビルドを介さないネイティブ環境でもテスト可能（`docs/api/hydration-api.md`
-//! 第 2〜3 節・判断 3 の設計どおり）。
-//!
-//! ## 束縛点マーキング（イシュー #342）
-//!
-//! [`bind_text`] / [`bind_attr_token`] / [`bind_attr_tokens`] /
-//! [`bind_class_token`] / [`bind_class_tokens`]（`bind` モジュール）は、
-//! `fandhe-frontend-interactive` の state フィールドと DOM ノードを対応付ける
-//! `data-bind-text` / `data-bind-attr` / `data-bind-class` マーカー属性を
-//! SSR 出力へ付加するヘルパー群。出力形式は
-//! `docs/design/dom-binding-update-design.md`（#340 設計確定書）第 3.1 節で
-//! 凍結されており、`fandhe-frontend-wasm-client`（#343）が起動時に走査する契約の入口。
-//! いずれも [`el`]/[`text`] への薄い委譲・文字列トークン合成のみであり、
-//! 独自の出力経路・独自のエスケープ処理を持たない（不変条件 1・2 がそのまま
-//! 適用される）。
-//!
-//! ## keyed list（イシュー #344）
-//!
-//! [`keyed`] モジュールが提供する [`keyed::keyed_list`] は、実 DOM 直接更新
-//! 方針（イシュー #336・`docs/design/dom-binding-update-design.md`）における
-//! **構造変化（リストの挿入・削除・並べ替え）を表現できる唯一の経路**。
-//! 汎用 diff・仮想 DOM は実装しない。出力は `data-bind-list`/`data-key`
-//! 属性を持つ通常の [`Node`] 木であり、新しい `Node` バリアント・新しい
-//! レンダリング経路は追加しない（不変条件 1・2 がそのまま適用される）。
-//! `wasm-full`（イシュー #343/#345）はこの属性形式を走査してキー照合・
-//! 最小 DOM 操作を行う契約になっている。
-//!
-//! ## JSON-LD 埋め込み（イシュー #1117）
-//!
-//! [`json_ld`] 関数（実装モジュールは `json_ld`）は
-//! `<script type="application/ld+json">` を安全に埋め込む正規 API。
-//! `<script>` は raw text 要素で実体参照が復号されないため、既定エスケープ
-//! （不変条件 1）をそのまま適用すると JSON が壊れる。この関数は
-//! HTML 活性文字（`<` `>` `&` と U+2028/U+2029）のみを `\uXXXX` へ中立化
-//! してから内部で [`raw_html`] を呼ぶ **審査済みの wrapper** であり、
-//! 不変条件 2（エスケープ迂回経路は `raw_html` のみ）を破らない
-//! （`json_ld` は `raw_html` の新たな迂回経路の追加ではなく、
-//! `raw_html` 経由の唯一のフレームワーク内呼び出し元として審査済み）。
-//! 新しい `Node` バリアント・新しいレンダリング経路は追加しない。
-//! 中立化後の出力には生の `<` `>` `&` が一切残らないことをモジュール内
-//! テスト（XSS 回帰含む）が固定する。詳細な安全性根拠は [`json_ld`]
-//! モジュールの doc を参照。
-//!
-//! ## void 要素の自己終端出力（イシュー #1139）
-//!
-//! [`render`] は HTML Standard 13.1.2 が定める 13 個の void 要素
-//! （`area`/`base`/`br`/`col`/`embed`/`hr`/`img`/`input`/`link`/`meta`/
-//! `source`/`track`/`wbr`）を start tag のみで自己終端させ、終了タグを
-//! 出力しない（`<input ...>` であって `<input ...></input>` ではない）。
-//! v1 で「常に終了タグを出力する」としていた現行仕様（`docs/api/component-api.md`
-//! 旧第 3 節）を破壊的に変更したものであり、`</br>` が HTML パーサーに
-//! 2 個目の `<br>` として解釈される SSR/ハイドレーション DOM 乖離を解消する。
-//! void 要素へ渡した children（`Node::Text`/`Node::RawHtml` を含む）は
-//! 一切出力されない（不正な用法だが panic させず「出力しない」で安全側に
-//! 倒す fail-closed 方針。不変条件 2 が定めるエスケープ迂回経路の新設には
-//! 当たらない）。設計判断の詳細は `docs/design/void-element-serialization.md`
-//! を参照。
+//! void 要素（HTML Standard 13.1.2 の 13 要素）は start tag のみ出力し、渡された children は出力しない
+//! （`docs/design/void-element-serialization.md`）。タグ・束縛・keyed・JSON-LD・ハイドレーション支援の契約は各モジュールの doc を参照。
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
-// panic 整形機構（`unwrap`/`expect` 由来の `Formatter::pad` 等）が
-// wasm payload を押し上げるため（イシュー #1388 実測）、製品コード
-// （テストを除く）での使用を機械的に禁止する。`escape.rs`/`url.rs` の
-// 添字・スライスは既定エスケープ経路（REQ-1）のため本イシューでは
-// 変更せず、`indexing_slicing` は対象外とする（別途判断、イシュー
-// #1388 §9 スコープ外候補 3）。
+// panic 整形機構（`unwrap`/`expect` 由来の `Formatter::pad` 等）が wasm payload を押し上げるため、
+// 製品コード（テストを除く）での使用を機械的に禁止する。`escape.rs`/`url.rs` の添字・スライスは
+// 既定エスケープ経路（REQ-1）のため `indexing_slicing` は対象外とする（別途判断、イシュー #1388 §9）。
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod bind;
@@ -556,8 +448,7 @@ fn render_into(node: &Node, out: &mut String) {
                     // srcset はカンマ区切りの URL 候補を持つ特殊構文。
                     // is_safe_srcset（url.rs）が候補分割と検証を行う。
                     // wasm-client の binding_dom.rs / keyed_dom.rs も同一
-                    // 関数を参照し、3 経路で判定ロジックを重複させない
-                    // （イシュー #373 レビュー指摘対応）。
+                    // 関数を参照し、3 経路で判定ロジックを重複させない。
                     if !is_safe_srcset(v) {
                         continue;
                     }
@@ -667,8 +558,7 @@ mod tests {
     #[test]
     fn invalid_tag_name_is_skipped_without_panic() {
         // 型（&'static str）は文字内容までは保証しないため、
-        // Box::leak で `'static` に昇格させたタグ名注入を模した入力を使う
-        // （PR #166 Bugbot 指摘の再現テスト）。
+        // Box::leak で `'static` に昇格させたタグ名注入を模した入力を使う。
         let malicious_tag: &'static str =
             Box::leak(String::from("div><script>alert(1)</script").into_boxed_str());
         let node = el(malicious_tag, vec![], vec![text("safe")]);

@@ -1,174 +1,26 @@
 //! keyed diff（[`crate::keyed`]）専用の `pub(crate)` ハッシュテーブル基盤。
 //!
-//! # 何のためにあるか
+//! keyed diff と `keyed_list` の重複キー検査は文字列キーの `HashMap`/`HashSet` を多用する。既定の SipHash は wasm
+//! payload の 12.8% を占めるため、wasm32-unknown-unknown でだけ軽量 `FxHasher`（固定初期状態）へ替える。
 //!
-//! `crates/core/src/keyed.rs` の keyed diff（`diff_keys` / `diff_keyed_items`
-//! / `remove_pass` / `insert_or_move_pass`）と `keyed_list` の重複キー検査は
-//! 文字列キーの `HashMap`/`HashSet` を多用する。std 既定ハッシャ
-//! （`RandomState`、SipHash-1-3）は DoS 耐性のため意図的に低速・大きめの
-//! 実装であり、親トラッキング #1371 の twiggy 実測で
-//! `hashbrown` + SipHash が wasm payload の 12.8%（11.0KB）を占め、CSR
-//! update の純粋 diff 時間（0.43ms）の主成分であることが判明している
-//! （イシュー #1375）。
+//! # ターゲット別ハッシャ
 //!
-//! # ターゲット別ハッシャ選択（codex-review・Bugbot 指摘を受けた再設計）
+//! - `not(all(target_arch = "wasm32", target_os = "unknown"))`（ネイティブ・WASI 等）: `RandomState` そのもの。
+//! - `all(target_arch = "wasm32", target_os = "unknown")`（ブラウザの 1 タブ内）: 軽量 `FxHasher`。wasm32 の
+//!   `RandomState` も乱数化されず、クレート依存ゼロ（REQ-3）のため `getrandom` 等でも補えないので HashDoS 耐性は主張せず、劣化は当該タブの CPU 時間に閉じる。
 //!
-//! 初版・第 2 版（乱数シード化）はいずれも「単一のハッシャ実装で全ターゲット
-//! を賄う」設計だったが、次の 2 点で codex-review / Bugbot（cursor[bot]）双方
-//! から独立に指摘を受けた。
+//! # 追加防御
 //!
-//! 1. mix 関数自体（`rotate_left`/xor/定数乗算のみ）は非暗号学的であり、
-//!    シードをどれだけ秘匿しても SipHash と同等の衝突攻撃耐性を持つとは
-//!    言えない（codex-review P1）。
-//! 2. `process_seed` が `RandomState::build_hasher()` を経由するため、
-//!    ネイティブ・wasm32 いずれのビルドでも SipHash 実装がリンクから
-//!    脱落せず、#1375 の payload 削減目的（SipHash 脱却）を達成できない
-//!    （codex-review P1）。
-//! 3. **wasm32-unknown-unknown 上では `RandomState` はそもそも乱数化され
-//!    ない**（`std::sys::random::unsupported::hashmap_random_keys` という
-//!    フォールバック経路が使われ、OS エントロピー源を持たない。本モジュール
-//!    のビルド成果物を `strings` で確認しても `unsupported::hashmap_random_keys`
-//!    が現れ、乱数取得用の外部 import は一切存在しない）。このため
-//!    「シードを秘匿すれば HashDoS 耐性を得られる」という前提そのものが
-//!    wasm32 では成立しない（Bugbot 指摘）。
-//!
-//! 3 点目は本モジュール固有の欠陥ではなく、**`core` が元々 wasm32 向けに
-//! 使っていた素の `std::collections::HashMap`（既定 `RandomState`）が本 PR
-//! 以前から持っていた性質**である（`crates/core/src/keyed.rs` は本 PR 以前
-//! 素の `HashMap`/`HashSet` を使っており、ネイティブ・wasm32 を問わず同じ
-//! `RandomState` を使っていた。wasm32 に real な OS エントロピー源が無い
-//! 以上、乱数化されないのは std 自体の既知の制約であり、`core` は外部
-//! クレート依存ゼロ（REQ-3）のため `getrandom`/`web-sys` の
-//! `crypto.getRandomValues` 経由で補うこともできない）。よって本モジュール
-//! は「ターゲットごとに異なる保証を明示的に文書化した上で、実際に保証
-//! できる範囲でのみ SipHash を外す」設計へ改める。
-//!
-//! - **ネイティブおよび wasm32-wasi 等
-//!   （`not(all(target_arch = "wasm32", target_os = "unknown"))`、主に
-//!   SSR/SSG サーバープロセス・共有プロセスで動く wasm32 ターゲット）**:
-//!   [`FxBuildHasher`] は `std::collections::hash_map::RandomState`
-//!   （SipHash）**そのもの**を使う。OS エントロピー由来の乱数シードによる
-//!   本物の HashDoS 耐性を持ち、std 既定ハッシャと完全に同じ保証を得る
-//!   （このターゲットでは payload 削減の動機がそもそも無く、これらの
-//!   プロセスは複数リクエストを跨いで長時間稼働するため HashDoS の脅威が
-//!   実在する）。判定を `target_arch = "wasm32"` 単独ではなく
-//!   `target_os = "unknown"` も要求する組み合わせにする理由は次項参照
-//!   （codex-review P1 指摘、イシュー #1375）。
-//! - **wasm32-unknown-unknown
-//!   （`all(target_arch = "wasm32", target_os = "unknown")`、ブラウザでの
-//!   CSR/ハイドレーション。1 ブラウザタブ内でのみ動作）**:
-//!   [`FxBuildHasher`] は本モジュール実装の軽量
-//!   `FxHasher`（固定初期状態、rustc-hash 相当の mix）を使う。
-//!   `RandomState` を一切参照しないため SipHash 実装がリンクから脱落し、
-//!   #1375 の payload 削減目的を実際に達成する。**HashDoS 耐性は主張しない**
-//!   （固定初期状態であり、乱数シード化を試みても wasm32 に real な
-//!   エントロピー源が無いため実効性がないことは上記 3 点目で確認済み）。
-//!   代わりに、このターゲットでの keyed diff は 1 ブラウザタブ内の CSR
-//!   処理に閉じており、意図的な衝突キーが混入した場合の最悪劣化は
-//!   「そのタブ自身の CPU 時間が増える」のみ（他ユーザー・他タブ・
-//!   サーバープロセスへ波及しない自己完結型の劣化）である。この非対称な
-//!   脅威モデル（サーバー側の共有プロセス vs. クライアント側の単一タブ）
-//!   により、ネイティブ側で本物の SipHash 耐性を保ちながら wasm32 側でのみ
-//!   payload を削減する構成は妥当と判断する。
-//!
-//! ## 追加防御: 項目数・キー総バイト数の上限（PR #1390 レビュー是正）
-//!
-//! 上記の「自己完結型の劣化だから許容できる」という判断は、codex-review
-//! から「最悪劣化の大きさ自体を拘束していない」との P1 指摘を受けた
-//! （キー件数・総バイト数が無制限である限り、単一タブとはいえ攻撃者は
-//! タブを事実上無期限に停止させられる）。この指摘を受け、
-//! [`crate::keyed::keyed_list`] は項目数
-//! （[`crate::keyed::MAX_KEYED_LIST_ITEMS`]）とキー文字列の合計バイト数
-//! （[`crate::keyed::MAX_KEYED_LIST_KEY_BYTES`]）の双方に上限を設け、
-//! 超過時は fail-closed に拒否する。この上限は本モジュールが持つ
-//! ターゲット別ハッシャ選択とは独立に、**全ターゲット共通**（`cfg` 分岐
-//! なし）で適用される（判断根拠は `keyed::MAX_KEYED_LIST_ITEMS` doc
-//! 「全ターゲット一律で強制する理由」節参照）。これにより、
-//! wasm32-unknown-unknown で意図的な衝突キーが混入した場合でも、最悪
-//! 計算量は上限値に基づいて事前に見積もり可能な有界値に収まる。
-//!
-//! - 最悪劣化（wasm32 側で意図的な衝突キーが混入した場合でも）は当該タブの
-//!   CPU 時間の増加のみであり、panic・メモリ安全性・fail-closed 契約
-//!   （重複キー拒否・防御的 diff）への影響はない。
-//! - 対象マップはすべて `get`/`insert`/`entry` のみで消費され
-//!   **イテレートしない**ため、ハッシャ変更（衝突時の挿入順序の違い等）が
-//!   `diff_keys`/`diff_keyed_items` の発行 op 順序・SSR/SSG 出力バイトへ
-//!   影響することはない（既存の回帰テストが固定する決定性は不変）。
-//!
-//! ## 追加防御その 2: 一次ハッシュ衝突時の fail-closed 拒否
-//! （PR #1390 codex-review 第 2 巡 P1 是正、イシュー #1375）
-//!
-//! 上記「項目数・キー総バイト数の上限」だけでは、**比較回数**は拘束できて
-//! も**個々の比較の重さ**（同一バケット内で候補どうしが持つ共通接頭辞の
-//! 長さ）までは拘束できないとの追加指摘を受けた。攻撃者は固定初期状態の
-//! 軽量 `FxHasher`（wasm32-unknown-unknown）で同一バケットへ落ち、かつ
-//! 互いに長い共通接頭辞を持つキー列を事前計算できるため、上限ぎりぎりの
-//! 件数（4096 件・約 64 byte）でも `str` バイト単位比較の総量は
-//! 見積もりよりはるかに大きく劣化し得る（概算 10 億 byte 相当）。
-//!
-//! この指摘を受け、`keyed.rs` の文字列キー `HashMap`/`HashSet` はすべて
-//! [`FxStrMap`]/[`FxStrSet`] へ置き換えた。文字列を直接ハッシュテーブルへ
-//! 渡さず、まず `S::hash_one(key)` で 64bit 値へ一次ハッシュしてから、その
-//! `u64` をキーとする内側マップへ格納する。各操作はスロットが埋まって
-//! いる場合のみ格納済み `&str` と probe を**高々 1 回**比較し、不一致
-//! （= 64bit ハッシュの衝突）なら [`KeyHashCollisionError`] を返してその場
-//! で拒否する（`keyed.rs` 側では `KeyedListError::KeyHashCollision` へ変換
-//! して伝播する）。これにより総比較バイト数は
-//! `O(総キーバイト数)`（≤ `keyed::MAX_KEYED_LIST_KEY_BYTES`）の線形で拘束
-//! され、「件数の 2 乗 × 共通接頭辞長」という項は構造的に消滅する。設計の
-//! 詳細・内側マップの衝突が安全な理由・正規入力が誤って衝突判定される
-//! 確率の見積もりは [`FxStrMap`] の型 doc を参照。
-//!
-//! ### wasm32-unknown-unknown における「意図的な」一次ハッシュ衝突
-//!
-//! [`FxStrMap`] 型 doc の確率見積もり（`n = 4096` で約 `4.5 * 10^-13`）は
-//! **偶発的な**衝突の話であり、**攻撃者が意図的に**衝突を作れるかどうか
-//! とは別の問題である。ネイティブ（`RandomState`/SipHash、OS エントロピー
-//! 由来の秘匿シード）では攻撃者はシードを知り得ないため、オフラインで
-//! 衝突ペアを事前計算することはできない。一方 wasm32-unknown-unknown の
-//! `FxHasher` は非暗号学的（rotate/xor/定数乗算のみの可逆に近い mix）かつ
-//! 固定初期状態であり、シードの秘匿という前提自体が成立しない
-//! （モジュール doc「ターゲット別ハッシャ選択」節参照）。このため
-//! **wasm32-unknown-unknown 上では、攻撃者が同一の 64bit 一次ハッシュ値を
-//! 持つ 2 つの異なる文字列キーを意図的に構成することは依然として可能**
-//! であり、[`FxStrMap`]/[`FxStrSet`] の衝突検知はこれを「起こさない」
-//! 保証ではなく「起きたときの被害を有界にする」保証である。
-//!
-//! 具体的には、衝突キーが混入した場合の帰結が「そのタブの CPU 時間が
-//! 無期限に劣化する」（旧 `N^2` バイト比較見積もりが防ごうとしていた
-//! 事態）から「その場で決定的に [`KeyHashCollisionError`]
-//! （`keyed.rs` 側では [`crate::keyed::KeyedListError::KeyHashCollision`]）
-//! を返し、当該 `keyed_list` 構築・`diff_keys`/`diff_keyed_items` 呼び出し
-//! 全体を fail-closed に拒否する」へと**性質が変わる**。この拒否は
-//! panic・メモリ安全性・他タブ・サーバープロセスへの影響を一切持たず、
-//! 「1 ブラウザタブ内の自己完結型の劣化」というモジュール doc 「ターゲット
-//! 別ハッシャ選択」節の脅威モデルの範囲内に収まる（無期限の CPU 占有では
-//! なく即時の決定的エラーへ置き換わる点で、むしろ攻撃者にとっての実利は
-//! 「CPU を奪う」から「機能を使わせない」へ後退する）。これが本節が
-//! 「衝突を防ぐ」ではなく「衝突のコストを拘束する」設計として位置づける
-//! 理由である。
-//!
-//! ## ゼロ埋め残余バイトによる衝突バグの是正（codex-review 指摘）
-//!
-//! 旧実装は残余（0〜7 バイト）をゼロ埋めした固定長バッファにコピーして
-//! 混合するのみで、**長さそのものを混合していなかった**。このため
-//! 例えば `"a"`（1 バイト `0x61`）と `"a\0"`（2 バイト `0x61, 0x00`）は
-//! 末尾ゼロパディング後の 8 バイトバッファが完全に一致し、同一ハッシュ値
-//! になってしまう衝突バグがあった。本実装（wasm32 側 `FxHasher`）は
-//! [`Hasher::write`] の呼び出しごとに、まずバイト列の長さ（`bytes.len()`）
-//! を明示的に混合してから本体を混合する。これにより異なる長さの入力は
-//! 早期にハッシュ状態が分岐し、上記のような「短い入力 + ゼロバイトの
-//! 水増し」による衝突を防ぐ。
-//!
-//! # `unsafe` 不使用（REQ-2）
-//!
-//! `core` は `forbid(unsafe_code)` 域のため、バイト列 → `u64` の変換は
-//! `u64::from_le_bytes` と配列コピーのみで行い、`unsafe` は一切使わない。
+//! - `keyed_list` は項目数・キー総バイト数に上限を設け超過を fail-closed に拒否する（全ターゲット共通）。
+//! - [`FxStrMap`]/[`FxStrSet`] は一次ハッシュ衝突を [`KeyHashCollisionError`] で即拒否し、意図的な衝突の被害を
+//!   「決定的な即時エラー」に有界化する（衝突自体は防がない）。
+//! - 対象マップは `get`/`insert`/`entry` のみでイテレートしないため、ハッシャが op 順序・出力に影響しない。
+//! - `Hasher::write` は毎回バイト列の長さを先に混合する（`"a"` と `"a\0"` の衝突を防ぐ）。
+//! - `forbid(unsafe_code)` 域のため、バイト列 → `u64` は `u64::from_le_bytes` と配列コピーで行う（REQ-2）。
 
 use std::collections::HashMap;
 
 /// [`FxStrMap`]/[`FxStrSet`] の構築回数を数えるテスト専用カウンタ
-/// （イシュー #1376）。
 ///
 /// `crates/core/src/keyed.rs` の前段スキップ（共通接頭辞・接尾辞トリム）
 /// が「キー列不変ケースで `HashMap`/`HashSet` を一切構築しない」ことを、
@@ -201,28 +53,11 @@ pub(crate) mod build_counter {
     }
 }
 
-/// ターゲット別のハッシャ実体・[`FxBuildHasher`] 定義。
+/// ターゲット別のハッシャ実体・[`FxBuildHasher`] 定義（理由はモジュール doc 参照）。
 ///
-/// ネイティブと wasm32 で異なる `BuildHasher` を選ぶ理由はモジュール doc
-/// 「ターゲット別ハッシャ選択」節を参照。
-///
-/// # cfg 判定はブラウザ実行（`wasm32-unknown-unknown`）に限定する
-/// （codex-review P1 指摘、イシュー #1375）
-///
-/// `target_arch = "wasm32"` 単独の判定は `wasm32-unknown-unknown`
-/// （ブラウザ、1 タブ内に閉じる）だけでなく `wasm32-wasi`/`wasm32-wasip1`
-/// 等のサーバー側 wasm32 ターゲットにも一致してしまう。本モジュールが
-/// 固定シードの軽量ハッシャを許容する根拠（モジュール doc 「ターゲット別
-/// ハッシャ選択」節）は「1 ブラウザタブ内に閉じる自己完結型の劣化」に
-/// 依存しており、WASI 等の共有プロセスへ `core` が組み込まれる構成では
-/// 成立しない（外部由来の keyed-list キーから意図的な衝突を作られると、
-/// 共有プロセスの CPU を消費する HashDoS 防御の後退になる）。そのため
-/// 軽量ハッシャの選択条件は `target_arch = "wasm32"` に加えて
-/// `target_os = "unknown"`（`wasm32-unknown-unknown` を一意に特定する
-/// 唯一の組み合わせ。他の wasm32 ターゲットはいずれも `target_os` が
-/// `"wasi"` 等の非 `"unknown"` 値を持つ）を要求する。この組み合わせに
-/// 一致しない wasm32 ターゲット（WASI 等）はネイティブ側と同じ
-/// `RandomState`（本物の HashDoS 耐性）にフォールバックする。
+/// 軽量ハッシャの選択は `target_arch = "wasm32"` 単独ではなく `target_os = "unknown"` も要求し、
+/// `wasm32-unknown-unknown`（ブラウザの 1 タブ内）に限る。WASI 等の共有サーバープロセスでは
+/// 意図的な衝突が CPU 消費の HashDoS になるため、ネイティブと同じ `RandomState` を使う。
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 mod backend {
     /// ネイティブおよび wasm32-wasi 等（SSR/SSG・共有サーバープロセス
@@ -250,7 +85,7 @@ mod backend {
     /// wasm32-unknown-unknown には real な OS エントロピー源が無いため
     /// （モジュール doc 参照）、初期状態は固定定数とする。HashDoS 耐性は
     /// 主張しない（このターゲットでの脅威モデルはモジュール doc
-    /// 「ターゲット別ハッシャ選択」節参照）。
+    /// 「ターゲット別ハッシャ」節参照）。
     pub(crate) struct FxHasher {
         hash: u64,
     }
@@ -307,9 +142,8 @@ mod backend {
     }
 
     /// wasm32 では `RandomState`（SipHash）を一切参照しない軽量ハッシャを
-    /// 既定にする。これにより SipHash 実装がリンクから脱落し、#1375 の
-    /// payload 削減目的を達成する（モジュール doc「ターゲット別ハッシャ
-    /// 選択」節参照）。
+    /// 既定にする。これにより SipHash 実装がリンクから脱落し、payload を削減できる
+    /// （モジュール doc「ターゲット別ハッシャ」節参照）。
     pub(crate) type FxBuildHasher = BuildHasherDefault<FxHasher>;
 }
 
@@ -346,74 +180,24 @@ pub(crate) fn map_with_capacity<K, V>(capacity: usize) -> FxHashMap<K, V> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct KeyHashCollisionError;
 
-/// `str` キーの `HashMap` を「64bit ハッシュ値をキーとする間接テーブル」に
-/// 置き換えた `pub(crate)` コレクション（PR #1390 codex-review 第 2 巡 P1
-/// 是正、イシュー #1375）。
+/// `str` キーの `HashMap` を「64bit 一次ハッシュ値をキーとする間接テーブル」に置き換えた
+/// `pub(crate)` コレクション。
 ///
 /// # 何を解決するか
 ///
-/// [`FxHashMap`]（素の `HashMap<&str, V, FxBuildHasher>`）は、同一バケットに
-/// 複数の候補が衝突すると各候補に対して `str` の等価比較（バイト単位、
-/// キー長に比例するコスト）を行う。[`crate::keyed::MAX_KEYED_LIST_ITEMS`] /
-/// [`crate::keyed::MAX_KEYED_LIST_KEY_BYTES`] は「比較回数」の上限は与える
-/// が、**個々の比較の重さ**（共通接頭辞長）は拘束していない。攻撃者が
-/// 「固定初期状態の軽量ハッシャ（wasm32-unknown-unknown、モジュール doc
-/// 「ターゲット別ハッシャ選択」節）で同一バケットへ落ち、かつ長い共通
-/// 接頭辞を持つ」キー列を事前計算すると、上限ぎりぎりの件数でも比較
-/// バイト数の総量が大きく劣化し得る（codex-review 指摘: 4096 件・64 byte
-/// キーで約 10 億 byte 相当の比較になり得る）。
+/// 素の `HashMap<&str, V, FxBuildHasher>` は同一バケットの候補ごとに `str` を比較する。項目数・キー総バイト数の
+/// 上限は比較回数を拘束するが個々の比較の重さ（共通接頭辞長）は拘束せず、固定初期状態の軽量ハッシャ
+/// （wasm32-unknown-unknown）では 4096 件・64 byte でも比較総量が約 10 億 byte 相当まで劣化し得る。
+/// 本型は `S::hash_one(key)` の `u64` を内側 `HashMap<u64, (&str, V), FxBuildHasher>` のキーにし、スロットが
+/// 埋まっていれば格納済み `&str` と probe を高々 1 回だけ比較する。不一致（64bit 衝突）は [`KeyHashCollisionError`]
+/// で即拒否し、総比較バイト数を `O(総キーバイト数)`（上限は [`crate::keyed::MAX_KEYED_LIST_KEY_BYTES`]）に拘束する。
 ///
-/// 本型は文字列キーを直接ハッシュテーブルへ渡さず、まず
-/// `S::hash_one(key)` で 64bit 値へ一次ハッシュしてから、その `u64` を
-/// キーとする内側の `HashMap<u64, (&str, V), FxBuildHasher>` へ格納する。
-/// 各操作（[`Self::get`]/[`Self::insert`]/[`Self::get_mut`]/
-/// [`Self::get_or_insert_with`]）はスロットが埋まっている場合のみ、格納
-/// 済みの `&str` と probe の `&str` を**高々 1 回**比較する。一致すれば
-/// 通常の同一キー動作（上書き・参照・`or_insert` 相当）、不一致（= 64bit
-/// ハッシュの衝突）なら [`KeyHashCollisionError`] を返して**その場で拒否**
-/// する。これにより 1 回の探索あたりの比較は「格納済み 1 本との比較」に
-/// 限定され、総比較バイト数は `O(総キーバイト数)`
-/// （≤ [`crate::keyed::MAX_KEYED_LIST_KEY_BYTES`]）の線形で拘束される。
-/// 「件数の 2 乗 × 共通接頭辞長」という項は構造的に発生し得ない。
+/// # 設計上の前提
 ///
-/// # 内側 `HashMap<u64, ..>` のハッシャに追加防御が不要な理由
-///
-/// 内側マップは `u64` キー（= 既に一次ハッシュ済みの値）を保持する。この
-/// `u64` を内側マップ用に**さらに**ハッシュしてバケットへ振り分ける際、
-/// 攻撃者が内側バケットの衝突（`u64` 値どうしの二次衝突）を作れたとしても、
-/// 同一バケット内の候補比較は `u64` の等値比較（O(1)、レジスタ 1 個分の
-/// 比較）に留まり、`str` のバイト単位比較には一切至らない。つまり内側
-/// マップの衝突は探索コストを最大でも定数倍にしか劣化させず、本型が解決
-/// したい「キー長・共通接頭辞長に比例する比較コスト」を再導入しない。
-/// このため内側マップは既存の [`FxBuildHasher`]
-/// （ネイティブ: `RandomState`、wasm32: 軽量 `FxHasher`）をそのまま流用し、
-/// 追加の型・追加のハッシャ実装は導入しない。
-///
-/// # 正規入力が誤って衝突判定される確率
-///
-/// 一次ハッシュは 64bit 空間へ写像するため、意図しない偶発的な衝突が
-/// `n` 個のキーの間で 1 件でも起きる確率は誕生日近似で `n^2 / 2 / 2^64`。
-/// [`crate::keyed::MAX_KEYED_LIST_ITEMS`]（`n = 4096`）を代入すると
-/// 約 `4.5 * 10^-13` であり、実運用上は無視できる水準に留まる（意図的な
-/// 攻撃者が算出した衝突ペアは別として、通常のアプリ入力が誤って
-/// [`KeyHashCollisionError`] になる懸念はない）。
-///
-/// # 決定性への影響（イテレートしない不変条件を継承）
-///
-/// `keyed.rs` の使用箇所はいずれも `get`/`insert`/`get_mut`/
-/// `get_or_insert_with` のみを使い、内側 `HashMap` を**イテレートしない**
-/// （`fx_hash` モジュール doc「追加防御」節が定める不変条件をそのまま
-/// 継承する）。このため一次ハッシュ・内側マップいずれの衝突分布も
-/// `diff_keys`/`diff_keyed_items` の発行 op 順序・SSR/SSG 出力バイトへ
-/// 影響しない。
-///
-/// # `S` を型パラメータにする理由（テスト用ハッシャ注入）
-///
-/// 既定は [`FxBuildHasher`] だが、テストコードから「全キーが同一ハッシュ
-/// 値になる」定数ハッシャを注入できるよう `S: BuildHasher` をジェネリクス
-/// として露出する（[`Self::with_capacity_and_hasher`]）。本番経路
-/// （`keyed.rs`）は常に既定の [`FxBuildHasher`] を使う
-/// （[`Self::with_capacity`]）。
+/// - 内側マップの二次衝突は `u64` の等値比較（O(1)）にしか至らないため、追加のハッシャは不要。
+/// - 偶発的な一次衝突の確率は `n^2 / 2 / 2^64`（`n = 4096` で約 `4.5 * 10^-13`）。
+/// - 内側 `HashMap` はイテレートしないため、衝突分布が op 順序・出力バイトに影響しない。
+/// - `S` を型パラメータにするのはテストで定数ハッシャを注入するため（[`Self::with_capacity_and_hasher`]）。
 pub(crate) struct FxStrMap<'a, V, S = FxBuildHasher> {
     entries: FxHashMap<u64, (&'a str, V)>,
     hasher: S,
@@ -432,7 +216,7 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
     /// （テスト用の衝突ハッシャ注入経路、型 doc 参照）。
     #[inline]
     pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: S) -> Self {
-        // テスト専用の構築回数カウンタ（イシュー #1376、`build_counter`
+        // テスト専用の構築回数カウンタ（`build_counter`
         // doc 参照）。prod ビルドには一切残らない。
         #[cfg(test)]
         build_counter::increment();
@@ -544,7 +328,7 @@ impl<'a, S: std::hash::BuildHasher> FxStrSet<'a, S> {
     /// （テスト用の衝突ハッシャ注入経路、[`FxStrMap`] 型 doc 参照）。
     #[inline]
     pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: S) -> Self {
-        // テスト専用の構築回数カウンタ（イシュー #1376、`build_counter`
+        // テスト専用の構築回数カウンタ（`build_counter`
         // doc 参照）。prod ビルドには一切残らない。
         #[cfg(test)]
         build_counter::increment();
@@ -605,8 +389,7 @@ mod tests {
 
     /// テスト専用 `BuildHasher`: 入力に関わらず常に同一の `u64` を返す
     /// （全キーが同一バケットへ強制的に衝突する状況を [`FxStrMap`]/
-    /// [`FxStrSet`] に対して再現するための注入用ハッシャ、PR #1390
-    /// codex-review 第 2 巡 P1 是正のテスト）。
+    /// [`FxStrSet`] に対して再現するための注入用ハッシャ）。
     #[derive(Clone, Default)]
     struct ConstantHasher;
 
@@ -763,11 +546,9 @@ mod wasm_tests {
         }
     }
 
-    /// 回帰テスト: ゼロ埋め残余バイトによる衝突バグの是正
-    /// （codex-review 指摘、イシュー #1375）。`b"a"`（1 バイト）と
-    /// `b"a\0"`（2 バイト、末尾に実データとしての `0x00` を持つ）は、
-    /// 長さを混合しない実装では末尾ゼロパディング後の 8 バイトバッファが
-    /// 完全に一致してしまい同一ハッシュ値になっていた。
+    /// 回帰テスト: `b"a"`（1 バイト）と `b"a\0"`（2 バイト、末尾に実データとしての
+    /// `0x00` を持つ）が、長さを混合しない実装では末尾ゼロパディング後の 8 バイトバッファが
+    /// 一致して同一ハッシュ値になる衝突を防ぐ。
     #[test]
     fn distinguishes_short_inputs_that_differ_only_by_trailing_zero_byte() {
         let hash_bytes = |bytes: &[u8]| -> u64 {
