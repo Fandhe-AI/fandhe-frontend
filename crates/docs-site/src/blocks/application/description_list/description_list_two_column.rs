@@ -1,42 +1,17 @@
-//! `description-list-two-column` block（イシュー #2908。親トラッキング
-//! #2734/#2733）。
+//! `description-list-two-column` block（Application/Description List）。
 //!
-//! # 使用部品
-//!
-//! `data-list` / `heading` / `text` / `attachment` / `button` の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
-//!
-//! # レイアウト仕様
-//!
-//! 各項目はラベルを値の上に積む（[`data_list::DataListOrientation::Vertical`]）。
-//! 項目は 2 列グリッドに並べ、長文の項目（概要）と添付ファイル一覧は
-//! `data-blocks-description-list-two-column-span="full"` を付けて 2 列を
-//! またぐ。狭い幅（40rem 未満）では 1 列に戻す（[`LAYOUT_CSS`] 参照）。
-//!
-//! # 2 インスタンス併記（集約元との対応）
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 集約元 2 件の違いを 1 ページに縦へ併記する。インスタンス A（主参照
-//! R0893）は見出し + リード文のみ、インスタンス B（集約元 R0456）は見出し
-//! 行の右側に操作ボタンを持つ。共通部分は `instance(with_action: bool)`
-//! に 1 本化し、新しい抽象は増やさない。
-//!
-//! # CSS フックに data 属性を使う理由
-//!
-//! `data_list::root` / `heading::heading` / `text::text` /
-//! `attachment::root` / `button::button` はいずれも `drop_class_attr`
-//! （または headless 側の同型処理）により呼び出し側 `attrs` の `class` を
-//! 黙って除去するため、Demo 固有のスタイルフックは
-//! `data-blocks-description-list-two-column-*` 属性で渡す（`team-bio-rows`
-//! と同じ判断）。素の `div`/`ul`/`li`/`p` には `class` をそのまま使う。
-//!
-//! # アイコン・`id`・`href` を持たない理由
-//!
-//! アイコン部品は使用部品を Issue 指定の 5 件に揃えるため使わない。`id`
-//! 属性は付けず ARIA 参照の宙づりを避ける（`demo_output_has_no_dangling_
-//! aria_references_or_duplicate_ids` 対応）。`href` を持つ部品（リンク）は
-//! 使わないため `linkcheck` の死リンク対象も生じない。
+//! - 使用部品: `data-list` / `heading` / `text` / `attachment` / `button` の 5 部品（[`BLOCK`] の `parts` と一致）。
+//!   新しい UI 部品は追加しない。
+//! - レイアウト: 各項目はラベルを値の上に積み（[`data_list::DataListOrientation::Vertical`]）、2 列グリッドに並べる。
+//!   長文の項目（概要）と添付ファイル一覧は `data-blocks-description-list-two-column-span="full"` で 2 列をまたぎ、
+//!   40rem 未満では 1 列に戻す（[`LAYOUT_CSS`] 参照）。
+//! - 2 インスタンス併記: JS ハイドレーションを行わないため集約元 2 件を縦へ併記する。A（主参照 R0893）は見出し +
+//!   リード文のみ、B（集約元 R0456）は見出し行の右側に操作ボタンを持つ。共通部分は `instance(with_action: bool)` に 1 本化する。
+//! - CSS フック: `data_list::root` / `heading::heading` / `text::text` / `attachment::root` / `button::button` は
+//!   `drop_class_attr`（または headless 側の同型処理）で `class` を除去するため `data-blocks-description-list-two-column-*`
+//!   属性で渡す。素の `div`/`ul`/`li`/`p` には `class` を使う。
+//! - アイコン・`id`・`href` を持たない: 使用部品を 5 件に揃えるためアイコンは使わず、`id` を付けず ARIA 参照の宙づりを避け
+//!   （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 対応）、`href` 持ちの部品も使わず死リンク対象を生じない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

@@ -1,54 +1,23 @@
-//! `card-heading-toolbar` block（イシュー #2902。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、phase:3）。「見出しの右にツールバー
-//! （検索・操作ボタン・三点メニュー）を持つ区画」の合成例。
+//! `card-heading-toolbar` block（「見出しの右にツールバー（検索・操作ボタン・三点メニュー）を持つ区画」の合成例）。
 //!
-//! # 使用部品
-//!
-//! `heading` / `badge` / `text` / `input_group` / `input` / `button` /
-//! `menu` / `empty_state` / `separator` の 9 部品のみを合成する（[`BLOCK`]
-//! の `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! - 使用部品: `heading` / `badge` / `text` / `input_group` / `input` / `button` / `menu` / `empty_state` /
+//!   `separator` の 9 部品のみ（[`BLOCK`] の `parts` と一致）。新しい UI 部品は追加しない。
+//! - レイアウト: ヘッダーは既定で縦積み、`40rem` 以上で左右配置（breakpoint トークンは `@media` 内で解決できず直書き）。
+//! - `aria-label`: 検索欄・三点メニューの trigger は `field`/`visually_hidden` を使わないため、`aria-label` で名前を確保する。
+//! - `text` 衝突: styled 側を `styled_text` として取り込む。
+//! - `<form>` を持たない（`crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節）。
+//!   ボタンは既定 `type="button"` で送信先なし（`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空。
 //!
 //! # 2 インスタンスで本文の差分を表現する（無 JS のため静的併記）
 //!
-//! 1 block・複数インスタンス縦積みの構成で、ヘッダー（見出し・バッジ・
-//! 説明・ツールバー）は同一のまま、本文だけを次の 2 通りで併記する。
+//! ヘッダー（見出し・バッジ・説明・ツールバー）は同一で、本文だけを次の 2 通りで併記する。
 //!
 //! - `content` variant: 点線枠のプレースホルダ本文。
 //! - `empty` variant: `empty_state` に差し替えた空状態表示。
 //!
-//! # レイアウト（`40rem` 未満でツールバーを見出しの下へ回す）
-//!
-//! ヘッダーは既定で縦積み（見出し群 → ツールバー）。`40rem` 以上で左右
-//! 配置（見出し群 | ツールバー）へ切り替える（テーマの breakpoint トークン
-//! は `@media` 条件式の中では解決できないため、他の block と同じく
-//! リテラル値を直書きする）。
-//!
 //! # 三点メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`dashboard_01.rs` の `user_menu()` と同型の構成: `root` は
-//! `trigger` と `positioner`（`content` を内包）を子に持つ）。
-//!
-//! # 可視ラベルの代わりに `aria-label`
-//!
-//! 検索欄・三点メニューの trigger は `field`/`visually_hidden` を使用部品
-//! に含めないため、`aria-label` でアクセシブル名を確保する。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。文言はすべて独自の架空の
-//! 日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 開閉はクライアント配線層（wasm-full）の責務で、docs サイトは `OpenState::Closed` の静的表示のみ。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -381,7 +350,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-card-heading-toolbar` だが、`demo()`
 /// が返すルート `div` の class は `blocks-card-heading-toolbar-layout`
-/// という別名にする（`section_heading_split` 等と同じ Bugbot 教訓の回避）。
+/// という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-card-heading-toolbar-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-card-heading-toolbar-panel] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  padding: var(--fandhe-space-6);\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n}\n\

@@ -1,48 +1,23 @@
-//! `game-ui-modal` block（イシュー #2552。トラッキング #2476/#2530/#2530
-//! Phase 7 最終）。Motion+ `examples/game-ui`（公開カタログ上のゲーム風
-//! UI カテゴリで唯一の実例、モーダル入場アニメーション 1 種）を参照し、
-//! Rust/CSS で再実装した合成例。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（購入者限定素材のライセンス上の転記制限、
-//! `docs/design/motion-reference-adoption-policy.md` §9 参照）。
+//! `game-ui-modal` block（Phase 7 最終）。Motion+ `examples/game-ui`（ゲーム風 UI カテゴリで唯一の実例、モーダル
+//! 入場アニメーション 1 種）を参照し Rust/CSS で再実装した合成例。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（購入者限定素材のライセンス上の転記制限、`docs/design/motion-reference-adoption-policy.md` §9 参照）。
 //!
-//! # 使用部品
-//!
-//! `dialog`（構造・入場アニメーション）/ `badge`（報酬表示）/ `button`
-//! （操作）の 3 部品を合成する（`crate::blocks::Block::parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
-//!
-//! # 可否判定（イシュー #2552 の成果）
-//!
-//! 構成要素はすべて既存機能への写像で表現でき、DOM 計測・rAF・WAAPI を
-//! 要する要素は無いため **Blocks 化**（新規部品なし）と判定した。
-//! `wasm-full`/`frontend-animation`/`pre-styled-ui`/`headless-ui` は
-//! 一切変更しない。
+//! - 使用部品: `dialog`（構造・入場アニメーション）/ `badge`（報酬表示）/ `button`（操作）の 3 部品
+//!   （`crate::blocks::Block::parts` と一致。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 可否判定: 既存機能への写像のみで DOM 計測・rAF・WAAPI が不要なため Blocks 化（新規部品なし。既存クレートは変更しない）。
+//! - `trigger` を置かない: JS ハイドレーションを行わないため、モーダルが既に開いた静的な初期状態のみを描く
+//!   （`testimonials-stack`/`sidebar-07` と同じ判断）。
+//! - reduced-motion: duration は `--fandhe-motion-duration-*` トークン参照で、`prefers-reduced-motion: reduce` 下で 0ms 化される。
+//!   keyframes は [`motion::KEYFRAMES_CSS`] が同メディアクエリ内で opacity のみへ再定義し、本 block は無限反復 `@keyframes`・
+//!   scroll-driven なアニメーションを使わないため、個別の `@media` は不要。
 //!
 //! | 構成要素 | 写像先 |
 //! |---|---|
 //! | 暗幕 + 中央パネルのモーダル構造 | [`dialog`] の root/backdrop/positioner/content/title/description/body/footer |
-//! | scale + spring による入場 | [`motion::ZOOM_IN_KEYFRAMES_NAME`] + [`theme::SPRING_EASING_LINEAR`]（spring 近似 `linear()`、#2381） |
-//! | 子要素（報酬行）の順送り出現 | [`STAGGER_INDEX_VAR`]/[`stagger_index_style`]（#2384）+ [`motion::SLIDE_FROM_BOTTOM_KEYFRAMES_NAME`] |
+//! | scale + spring による入場 | [`motion::ZOOM_IN_KEYFRAMES_NAME`] + [`theme::SPRING_EASING_LINEAR`]（spring 近似 `linear()`） |
+//! | 子要素（報酬行）の順送り出現 | [`STAGGER_INDEX_VAR`]/[`stagger_index_style`] + [`motion::SLIDE_FROM_BOTTOM_KEYFRAMES_NAME`] |
 //! | 操作ボタン | [`button::button`]（Solid / Ghost） |
 //! | 報酬・ステータス表示 | [`badge::badge`] |
-//!
-//! # `trigger` を置かない理由
-//!
-//! docs-site は JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 本 Demo はモーダルが**既に開いた静的な初期状態**のみを描く
-//! （`testimonials-stack`/`sidebar-07` と同じ設計判断）。
-//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`] は無 JS 下では
-//! 開閉を切り替えられず表示上の意味を持たないため、意図的に置かない。
-//!
-//! # reduced-motion への追従
-//!
-//! duration はすべて `--fandhe-motion-duration-*` トークン参照であり
-//! （生の `ms` 値を書かない）、`Theme::to_css` が
-//! `prefers-reduced-motion: reduce` 下でこれらを 0ms 化する。keyframes は
-//! [`motion::KEYFRAMES_CSS`] が同メディアクエリ内で opacity のみへ
-//! 再定義済みであり、本 block は無限反復 `@keyframes`・scroll-driven な
-//! アニメーションを使わないため個別の `@media` は不要。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 use fandhe_frontend_pre_styled_ui::motion::{
     SLIDE_FROM_BOTTOM_KEYFRAMES_NAME, ZOOM_IN_KEYFRAMES_NAME,
@@ -177,35 +152,19 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節と同じ役割）。`super::stylesheet`
 /// から `&game_ui_modal::layout_css()` として呼ばれ連結される。
 ///
-/// # デモ枠内での掲示（`showcase.rs` の中和と同型、`bento_staggered` 先例）
-///
-/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` の
-/// ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-/// 収める必要がある。本 block スコープ（`.blocks-game-ui-modal` 配下）に
-/// 限定した属性セレクタで `position: relative`・`inset: auto` へ差し替え、
-/// ゲーム画面風の暗色グラデーション背景を持つ枠として positioner を
-/// 前面に重ねる。`.blocks-demo.blocks-game-ui-modal` は scale の overshoot
-/// が枠でクリップされないよう `overflow: visible` にする
-/// （`bento_staggered` 先例と同じ理由）。`[data-blocks-game-ui-modal-root]`
-/// へ `position: relative` を設定し、`position: absolute; inset: 0` の
-/// positioner の包含ブロックをこのデモ枠自身にする（root 直下の兄弟である
-/// backdrop の `position: relative` は positioner の基準にならないため
-/// 別途必要、PR #2587 レビュー指摘）。`dialog::title` の `h2` は
-/// `.docs-content` のタイポグラフィ（`border-top`/`padding-top`/
-/// `letter-spacing`）を継承してしまうため、`showcase.rs` の
-/// pre-styled-showcase と同型のリセットを併せて適用する。
-///
-/// # 入場アニメーション
-///
-/// content には [`ZOOM_IN_KEYFRAMES_NAME`] + [`SPRING_EASING_LINEAR`]
-/// （spring 近似）を適用する。既存の `presence_transition`（`content` の
-/// `transition` + `@starting-style`、#2387）と同方向（opacity/scale の
-/// フェードイン）であり、本 block の `@keyframes` 入場と併走しても
-/// 破綻しない。
-///
-/// 報酬行は [`SLIDE_FROM_BOTTOM_KEYFRAMES_NAME`] を [`STAGGER_INDEX_VAR`]
-/// による段階遅延（`stagger_delay_declaration` と同型の `calc()` 式を
-/// 直書き、`testimonials_stack::layout_css` 先例）で順送りに表示する。
+/// - デモ枠内での掲示（`showcase.rs` の中和・`bento_staggered` 先例と同型）: `dialog::positioner`/`backdrop` の
+///   `position: fixed; inset: 0` を、`.blocks-game-ui-modal` 配下の属性セレクタで `position: relative`・`inset: auto` へ
+///   差し替え、暗色グラデーション背景の枠として positioner を前面に重ねる。`.blocks-demo.blocks-game-ui-modal` は
+///   scale の overshoot がクリップされないよう `overflow: visible`。`[data-blocks-game-ui-modal-root]` へ
+///   `position: relative` を設定し、`position: absolute; inset: 0` の positioner の包含ブロックをデモ枠自身にする
+///   （兄弟 backdrop の `position: relative` は基準にならない）。`dialog::title` の `h2` は `.docs-content` の
+///   タイポグラフィ（`border-top`/`padding-top`/`letter-spacing`）を継承するため、`showcase.rs` の
+///   pre-styled-showcase と同型のリセットを併せて当てる。
+/// - 入場アニメーション: content に [`ZOOM_IN_KEYFRAMES_NAME`] + [`SPRING_EASING_LINEAR`]（spring 近似）を適用する。
+///   既存の `presence_transition`（`content` の `transition` + `@starting-style`）と同方向（opacity/scale の
+///   フェードイン）で、併走しても破綻しない。報酬行は [`SLIDE_FROM_BOTTOM_KEYFRAMES_NAME`] を [`STAGGER_INDEX_VAR`]
+///   による段階遅延（`stagger_delay_declaration` と同型の `calc()` 式を直書き、`testimonials_stack::layout_css`
+///   先例）で順送りに表示する。
 fn layout_css() -> String {
     format!(
         ".blocks-game-ui-modal.blocks-demo {{

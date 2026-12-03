@@ -1,73 +1,21 @@
-//! `empty-state-setup-steps` block（イシュー #2971。親トラッキング #2951
-//! 「Blocks 目的別パーツ拡充」配下）。対応表 ID R0376 を主参照とし、集約元
-//! はこれと同一 1 件のため文言・構成に差分を持たない合成例（大きめの空
-//! 状態 + 導入手順 3 段）。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記す（`page_heading_meta.rs`〔イシュー #2933〕と同じ扱い）。
+//! `empty-state-setup-steps` block（Application / Empty State）。対応表 ID R0376 を主参照とし、集約元は同一 1 件のため
+//! 文言・構成に差分を持たない合成例（大きめの空状態 + 導入手順 3 段）。原稿・本コメントには対応表 ID のみを記す。
 //!
-//! # 使用部品
-//!
-//! `empty-state` / `steps` / `button` / `icon` の 4 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は
-//! 追加しない。
-//!
-//! # 構成
-//!
-//! `empty_state::root`（アイコン・見出し・説明・作成ボタン）の下に
-//! `steps::root`（3 段の導入手順、各段は番号 + 見出し + 説明）を縦に積む。
-//! `<button>` は空状態の「最初のプロジェクトを作成」1 個のみで、Issue の
-//! 「作成ボタンは空状態の直下に 1 個だけ」要件を満たす。
+//! - 使用部品: `empty-state` / `steps` / `button` / `icon` の 4 部品のみ（[`BLOCK`] の `parts` と一致）。
+//! - 構成: `empty_state::root` の下に `steps::root`（3 段、番号 + 見出し + 説明）を積む。`<button>` は空状態の
+//!   「最初のプロジェクトを作成」1 個のみ。`Steps::new(3, 0, Orientation::Horizontal)` 固定で最初の手順が current。
+//! - 狭幅: `list`/`item` recipe 既定は横並び（`(0,2,0)`）だが、[`LAYOUT_CSS`] が `40rem` 未満で縦並びへ強制する。
+//!   デモ枠幅はビューポートと一致しないため `@media` ではなく `@container`（`.blocks-empty-state-setup-steps-root`）で判定する。
+//! - アイコンは `page_heading_meta.rs::geo_icon` と同型。`id` は出力しない（宙に浮いた ARIA 参照・id 重複を避ける）。
+//! - `<form>` を持たない（`crate::blocks` モジュール doc の不変条件）。ボタンは既定 `type="button"` で送信先を持たない
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空ダミーで実企業名・クレデンシャル・PII を含まない。
 //!
 //! # `steps::trigger`/`content`/`separator` を置かない理由
 //!
-//! - **`trigger`**: 実 `<button>` であり、無 JS の docs サイトでは押しても
-//!   何も起きない dead control になる（`error_page_centered.rs` PR #3212
-//!   codex レビューと同型の判断）。Issue が求める「作成ボタンは 1 個だけ」
-//!   という要件とも整合する。番号・見出し・説明は `item` 直下へ `div`/
-//!   `strong`/`text` で直接組み立てる（`indicator` は親が `trigger` である
-//!   ことを要求しないため構造上問題ない）。
-//! - **`content`**: 非 current の `content` は `data-state="closed"` で
-//!   非表示になり、3 段すべての説明を常時表示できない。説明は素の `div`
-//!   （[`step_body`]）で書く。
-//! - **`separator`**: 各 `item` が「番号 + 見出し + 説明」の縦積みブロック
-//!   になるため、番号間の接続線は意味を持たない。
-//!
-//! # `Steps` の状態
-//!
-//! `Steps::new(3, 0, Orientation::Horizontal)` で固定する（無 JS のため
-//! 状態機械は動かず、最初の手順を current・残りを incomplete とする静的
-//! 表示。「ここから始める」の導入手順という趣旨と一致する）。
-//!
-//! # 狭幅では縦並び（`@container`）
-//!
-//! `steps::root` の `list`/`item` recipe 既定は横並び（`(0,2,0)` の
-//! 詳細度）だが、[`LAYOUT_CSS`] が `40rem` 未満で縦並びへ強制する。
-//! Demo 枠（`.blocks-demo`）の幅はブラウザビューポート幅と一致しない
-//! （デモ枠が `40rem` 未満でもウィンドウが広ければ横並びのままになる）
-//! ため、`@media (min-width: ...)` ではなく `@container`（コンテナクエリ）
-//! で判定する（`empty_state_invite_team`/`profile_detail_datalist` と
-//! 同型のパターン）。ラッパー `.blocks-empty-state-setup-steps-root` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅基準で切り替える。
-//!
-//! # アイコンは自作の単純幾何図形
-//!
-//! `page_heading_meta.rs::geo_icon` と同型で、[`icon::icon`] へ独自の
-//! `<path d="...">` を渡すのみ（実在ブランドのアイコンセットは使わない）。
-//!
-//! # `id` を出力しない
-//!
-//! 他の block（`error_page_centered` 等）と同じく、宙に浮いた ARIA 参照・
-//! id 重複を構造的に避けるため `id` 属性は一切出力しない。
-//!
-//! # `<form>` を持たない・送信処理を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先
-//! を持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデー
-//! ション・送信処理は UI コンポーネント層の責務外）。文言はすべて独自の
-//! 架空ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! - **`trigger`**: 実 `<button>` で、無 JS では押しても何も起きない dead control になる。番号・見出し・説明は `item` 直下へ
+//!   `div`/`strong`/`text` で組む。
+//! - **`content`**: 非 current は `data-state="closed"` で隠れ 3 段の説明を常時表示できないため、素の `div`（[`step_body`]）で書く。
+//! - **`separator`**: 各 `item` が縦積みブロックで、番号間の接続線は意味を持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -276,8 +224,7 @@ pub const BLOCK: Block = Block {
 /// セレクタのみを用い、他 block や部品の素のセレクタへ影響させない。
 ///
 /// `list`/`item` の既定（横並び、`(0,2,0)` の詳細度）を `40rem` 未満で
-/// 縦並びへ強制する（モジュール冒頭「狭幅では縦並び（`@container`）」節
-/// 参照。詳細度 `(0,3,0)` の複合セレクタで recipe に勝つ）。
+/// 縦並びへ強制する（モジュール doc 参照。詳細度 `(0,3,0)` の複合セレクタで recipe に勝つ）。
 const LAYOUT_CSS: &str = "\
 .blocks-empty-state-setup-steps-root {\n  display: grid;\n  gap: var(--fandhe-space-10);\n  padding: var(--fandhe-space-12) var(--fandhe-space-6);\n  justify-items: center;\n  text-align: center;\n  container-type: inline-size;\n  container-name: blocks-empty-state-setup-steps;\n}\n\
 [data-blocks-empty-state-setup-steps-message] {\n  max-width: 36rem;\n  width: 100%;\n}\n\

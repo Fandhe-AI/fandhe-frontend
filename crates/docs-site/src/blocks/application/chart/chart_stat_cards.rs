@@ -1,42 +1,15 @@
-//! `chart-stat-cards` block（イシュー #2905。Application/Chart カテゴリ、
-//! [`super::chart_bar_list`] に続く 2 件目）。集約元は 2 件（対応表 ID
-//! R0050・R0049）で、上段グループが R0050（合計値 + 増減 + sparkline の
-//! 代表構成）、下段グループが R0049（2 系列比較 + status 表示）に対応する。
-//! 複数版を並べる理由は `site/blocks/chart-stat-cards.md` の「原案差分
-//! メモ」節を参照。
+//! `chart-stat-cards` block（Application/Chart）。集約元は 2 件（対応表 ID R0050・R0049）で、上段グループが
+//! R0050（合計値 + 増減 + sparkline の代表構成）、下段グループが R0049（2 系列比較 + status 表示）に対応する。
+//! 複数版を並べる理由は `site/blocks/chart-stat-cards.md` の「原案差分メモ」節を参照。
 //!
-//! # 使用部品
-//!
-//! `card` / `stat` / `sparkline` / `line-chart` / `status` / `heading` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI
-//! 部品は追加しない。
-//!
-//! # `charts::legend` を使わない理由
-//!
-//! [`fandhe_frontend_pre_styled_ui::charts::legend`] は各項目に
-//! `<button type="button" aria-pressed>`（トグル）を持つ。無 JS の docs
-//! サイトでは押しても何も起きないボタンになるため使わない。下段グループの
-//! 2 系列（今期/前期）の区別はカードの説明文と `line_chart` の
-//! `aria_label` で行う。
-//!
-//! # 狭幅での 1 列化
-//!
-//! [`LAYOUT_CSS`] の `.blocks-chart-stat-cards-grid` は
-//! `grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr))`
-//! のみで広幅の複数列・狭幅（コンテナ幅 14rem 未満相当）1 列を切り替える
-//! （[`super::chart_bar_list`] と同じ media query 不要の方式）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0050（代表構成）・R0049（2 系列比較 + 状態表示）。
-//! 文言・配色・アイコンは独自に書く（他 block と同じライセンス上の転記
-//! 制限）。デモデータ（訪問数・エラー率・売上等）は架空のものであり、
-//! 実在の企業名・PII は含まない。
+//! - 使用部品: `card` / `stat` / `sparkline` / `line-chart` / `status` / `heading` の 6 部品（[`BLOCK`] の `parts` と一致）。
+//!   新しい UI 部品は追加しない。
+//! - `charts::legend` を使わない: 各項目が `<button type="button" aria-pressed>` で、無 JS では押しても何も起きない
+//!   ため。下段の 2 系列（今期/前期）の区別はカードの説明文と `line_chart` の `aria_label` で行う。
+//! - 狭幅での 1 列化: `.blocks-chart-stat-cards-grid` は `repeat(auto-fit, minmax(min(100%, 14rem), 1fr))` のみで
+//!   切り替える（media query 不要）。
+//! - `<form>` を使わない（`crate::blocks` モジュール doc の不変条件）。送信処理・送信先を持たない静的表示。
+//! - 文言・配色・アイコンは独自に書く。デモデータ（訪問数・エラー率・売上等）は架空で、実企業名・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -412,7 +385,7 @@ mod tests {
         );
         // グループ見出し 2 件（`summary_heading`/`compare_heading`）のみが
         // H3。`compare_card` の個別見出し（月次売上/新規契約数）は 1 段
-        // 下げた H4（codex レビュー指摘、#3347 P2）。
+        // 下げた H4。
         assert_eq!(html.matches("<h3").count(), 2);
         assert_eq!(html.matches("<h4").count(), 2);
         assert!(html.contains("class=\"blocks-chart-stat-cards-layout\""));
@@ -451,8 +424,7 @@ mod tests {
         );
     }
 
-    /// codex レビュー指摘（#3347, P1）の回帰: 矢印は良否ではなく実測値の
-    /// 増減方向で選ぶ。3 枚のデータ（訪問数=増加/エラー率=減少/応答時間=
+    /// 矢印は良否ではなく実測値の増減方向で選ぶ。3 枚のデータ（訪問数=増加/エラー率=減少/応答時間=
     /// 増加）から up 2 件・down 1 件になり、良否（favorable=true/true/
     /// false）とは矢印の出現数が一致しない。
     #[test]
@@ -481,8 +453,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("auto-fit"));
     }
 
-    /// codex 指摘（#3347 P2）: 2 系列 line-chart に静的凡例（今期/前期）が
-    /// あること。凡例 item は 2 系列 × 2 カードで計 4。
+    /// 2 系列 line-chart に静的凡例（今期/前期）があること。凡例 item は 2 系列 × 2 カードで計 4。
     #[test]
     fn compare_cards_have_static_series_legend() {
         let html = demo_html();
@@ -495,8 +466,7 @@ mod tests {
         assert!(html.contains(">前期<"));
     }
 
-    /// codex/Bugbot 指摘（#3347 P1/Medium）: 表示値・前週比・8 週履歴の末尾
-    /// 差分が一致すること、および 2 枚の compare_card の aria_label が
+    /// 表示値・前週比・8 週履歴の末尾差分が一致すること、および 2 枚の compare_card の aria_label が
     /// 重複しないこと。
     #[test]
     fn sparkline_values_match_history_and_compare_aria_labels_are_distinct() {

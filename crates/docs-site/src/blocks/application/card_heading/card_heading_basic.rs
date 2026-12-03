@@ -1,61 +1,23 @@
-//! `card-heading-basic` block（イシュー #3229。Application / Card Heading
-//! カテゴリ 2 件目の block、1 件目は `card_heading_toolbar.rs`〔イシュー
-//! #2902〕）。「カード上部の最小構成区画見出し」の 6 形を 1 block・
-//! 6 インスタンス縦積みで併記する合成例。主参照は対応表 ID R0808（基準形）、
-//! 集約元は R0809〜R0813（出典の固有名・ファイル名は記載しない）。
+//! `card-heading-basic` block（Application / Card Heading）。カード上部の最小構成区画見出し 6 形を 1 block に縦積みで併記する。
+//! 主参照 R0808（基準形）、集約元 R0809〜R0813（出典の固有名・ファイル名は記載しない）。
 //!
-//! # 使用部品
-//!
-//! `card` / `heading` / `text` / `avatar` / `button` / `menu` / `link` の
-//! 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい
-//! UI 部品は追加しない。
-//!
-//! # 6 形の対応（`data-blocks-card-heading-basic-variant`）
-//!
-//! - **title**（R0808・主参照）: 題名のみ。
-//! - **title-actions**: 題名 + 操作ボタン 1 個。
-//! - **avatar-outline**: アバター + 見出し群、右に輪郭（outline）ボタン
-//!   2 個。
-//! - **title-description-actions**: 題名 + 説明文 + 操作ボタン + テキスト
-//!   リンク。
-//! - **title-description**: 題名 + 説明文のみ（操作なし）。
-//! - **avatar-meta-menu**: アバター + メタ情報（投稿者名・日時） + 三点
-//!   メニュー。
+//! - 使用部品: `card` / `heading` / `text` / `avatar` / `button` / `menu` / `link` の 7 部品のみ（[`BLOCK`] の `parts` と一致）。
+//! - 6 形（`data-blocks-card-heading-basic-variant`）: title（題名のみ）/ title-actions（+ ボタン 1）/ avatar-outline（アバター +
+//!   見出し群 + outline ボタン 2）/ title-description-actions（+ 説明 + ボタン + テキストリンク）/ title-description（操作なし）/
+//!   avatar-meta-menu（アバター + 投稿者名・日時 + 三点メニュー）。
+//! - `<form>` を持たない（`crate::blocks` モジュール doc の不変条件）。ボタンは既定 `type="button"` で送信先なし。文言は架空。
 //!
 //! # 下罫線の有無は形により異なる
 //!
-//! `data-blocks-card-heading-basic-divider` 属性の有無で表現する。
-//! title・title-actions・title-description-actions の 3 形に付与し、
-//! avatar-outline・title-description・avatar-meta-menu の 3 形は付与しない
-//! （Issue 要件「下罫線の有無は形により異なる」の最小表現）。
+//! `data-blocks-card-heading-basic-divider` を title・title-actions・title-description-actions の 3 形にだけ付与する。
 //!
 //! # 三点メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`card_heading_toolbar.rs::overflow_menu` と同型）。本 block は
-//! メニューを 1 個しか持たないため id 重複の懸念はない。
+//! `OpenState::Closed` の静的表示のみ（開閉は wasm-full の責務）。メニューは 1 個のみで、`CONTENT_ID` は固定のため増やすなら id を分ける。
 //!
 //! # リンクは `href="#"` を使わない
 //!
-//! `page_heading_avatar.rs` と同型の判断で、テキストリンクの遷移先は実在の
-//! 公開リポジトリ URL（`REPO`）を使い、可視テキストを遷移先がわかる
-//! 「GitHub で見る」にする（表示文言と遷移先の意味不一致を避ける）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25）。文言はすべて
-//! 独自の架空の日本語ダミー（`dummy_assets::PERSON_NAMES` 等。実企業名・
-//! 実クレデンシャル・PII を含まない）。
+//! 遷移先は実在の公開リポジトリ URL（`REPO`）、可視テキストは「GitHub で見る」とし、表示文言と遷移先の意味不一致を避ける。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -377,7 +339,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-card-heading-basic` だが、`demo()`
 /// が返すルート `div` の class は `blocks-card-heading-basic-layout`
-/// という別名にする（`card_heading_toolbar` 等と同じ Bugbot 教訓の回避）。
+/// という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-card-heading-basic-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
 [data-blocks-card-heading-basic-header-row] {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--fandhe-space-3);\n}\n\
