@@ -1,169 +1,20 @@
-//! CheckboxGroup: 複数選択グループの headless anatomy と状態機械
-//! （イシュー #997、親トラッキング #534、Phase 2 親 #525）。
+//! CheckboxGroup: 複数選択グループの headless anatomy と状態機械（[`crate::state::MultiSelect`] を埋め込む）。
 //!
-//! Root / Label / Item / ItemControl / ItemIndicator / ItemText の 6
-//! anatomy パーツと、[`crate::state::MultiSelect`] を埋め込んだ「0 個以上の
-//! 項目が同時選択される」状態機械 [`CheckboxGroup`] を提供する（構成は
-//! [`crate::radio_group::RadioGroup`] のひな型を踏襲する）。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`label`]/[`item`]/
-//! [`item_control`]/[`item_indicator`]/[`item_text`]、いずれも純粋関数で
-//! 完結）を直接呼んで組み立てる。ネイティブ `<input type="checkbox">` は
-//! 本モジュールでは新設せず、[`crate::checkbox::hidden_input`] を [`item`]
-//! （`<label>`）配下へ入れ子にして再利用する（下記「ネイティブ semantics」
-//! 節参照）。CSR/hydration は [`CheckboxGroup`]
-//! （[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"select"`/`"deselect"`/`"toggle"`）で「0 個以上の項目が同時選択される」
-//! 状態遷移をする。`fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
-//! スタイル済み CheckboxGroup を組み立てる想定である。
-//!
-//! # `radio_group` との対称性（単一選択版は [`crate::radio_group`]）
-//!
-//! 本モジュールは単一選択版 [`crate::radio_group`] と対称の構造を持つ。
-//! 相違点を以下にまとめる（詳細は各節・`crate::radio_group` モジュール
-//! doc の対応する節を参照）。
-//!
-//! | 観点 | [`crate::radio_group`]（単一選択） | 本モジュール（複数選択） |
-//! |---|---|---|
-//! | [`root`] の role | `"radiogroup"` | `"group"` |
-//! | 状態機械 | [`crate::state::SingleSelect`] | [`crate::state::MultiSelect`] |
-//! | dispatch 語彙 | `"select"` のみ | `"select"`/`"deselect"`/`"toggle"` |
-//! | ネイティブ input の供給元 | 自前 `item_hidden_input`（`type="radio"`） | [`crate::checkbox::hidden_input`] の再利用（`type="checkbox"`） |
-//!
-//! # anatomy（6 パーツ、`item-hidden-input` パーツを新設しない理由）
-//!
-//! - [`root`][]: `div`。`role="group"` + `aria-labelledby`/
-//!   `data-orientation`/[`CheckboxGroupProps`] 由来の状態属性
-//!   （`data-disabled`/`data-invalid`/`data-readonly`）。
-//! - [`label`][]: `span`。グループ全体の見出し（`<label>` は labelable な
-//!   単一コントロール専用要素のため不適。[`crate::radio_group::label`] と
-//!   同じ判断）。
-//! - [`item`][]: `label`。選択肢 1 個のラップ。`data-state`/`data-value`/
-//!   [`CheckboxGroupProps`] 由来の状態属性。
-//! - [`item_control`][]: `span`。視覚的なチェックボックス外枠。
-//!   `role="checkbox"`/`aria-checked` は付与しない（二重読み上げ防止）。
-//!   [`crate::checkbox::control`] と同型で `children` を受け取り、
-//!   [`item_indicator`] を入れ子にする構成を前提とする（イシュー #997
-//!   Bugbot 指摘の回帰固定。`item` 直下の兄弟要素として配置すると、styled
-//!   recipe の中央揃えが効かずチェックマークが横にずれる）。
-//! - [`item_indicator`][]: `span`。チェックマーク表現。[`item_control`] の
-//!   子として入れ子にする（呼び出し例は下記参照）。未チェック時は
-//!   `hidden` 存在属性を付与する（[`crate::checkbox::indicator`] の規約に
-//!   揃える）。
-//! - [`item_text`][]: `span`。選択肢のラベルテキスト。
-//!
-//! `item-hidden-input` パーツは本モジュールでは新設しない —
-//! ネイティブ `<input type="checkbox">` はチェック状態・フォーム送信・
-//! キーボード操作（Space トグル）を担う実体だが、その意味論は既存
-//! [`crate::checkbox::hidden_input`] がすでに提供している。同じ責務を
-//! 本モジュールで再実装すると `checkbox`/`checkbox_card` との重複実装に
-//! なるため（CLAUDE.md 委譲方針・イシュー #997 が明示する「既存
-//! `checkbox`/`checkbox_card` を再利用できる箇所は再利用する」要求）、
-//! 呼び出し側が [`item`] の children として
-//! `fandhe_frontend_headless_ui::checkbox::hidden_input` を直接組み込む
-//! 構成を採る（`crates/pre-styled-ui/src/checkbox_group.rs`・
-//! `crates/docs-site/src/showcase.rs` の組み立て例を参照）。
-//!
-//! # data-state 語彙（`"checked"`/`"unchecked"`、`MultiSelect::item_data_state` を使わない理由）
-//!
-//! [`crate::state::MultiSelect::item_data_state`] は `"open"`/`"closed"`
-//! （[`crate::state::OpenState`] 由来の語彙）を返すため、チェック系の
-//! 語彙とは意味論が異なる（accordion/tabs 等の開閉状態を表す語彙であり、
-//! チェックボックスの選択状態を表す語彙ではない）。[`crate::radio_group`]
-//! が [`crate::state::SingleSelect`] に対してそうしているのと同様に、
-//! 本モジュールも [`crate::state::checked_data_state`] を使って
-//! `"checked"`/`"unchecked"` を出力する。
-//!
-//! # 参照突合（イシュー #1603、ark-ui `Checkbox.Group` / Radix Themes `CheckboxGroup` との対比）
-//!
-//! 一次情報は ark-ui docs（Checkbox Group ページ、`Checkbox.Group` の
-//! `disabled`/`readOnly`/`invalid` props）と Radix Themes docs（`CheckboxGroup.Root`/
-//! `CheckboxGroup.Item`）。差分の是正・意図的な非追随は以下のとおり（詳細は
-//! PR 本文の差分表を参照）:
-//!
-//! - **是正**: [`CheckboxGroupProps`]（`disabled`/`readonly`/`invalid`）を
-//!   導入し、root/item/item-control/item-indicator/item-text の全パーツへ
-//!   `data-disabled`/`data-readonly`/`data-invalid` を一律出力する（ark-ui
-//!   `Checkbox.Group` の props 相当）。[`CheckboxGroup::item_hidden_input`]
-//!   は root の invalid/readonly も OR して [`crate::checkbox::hidden_input`]
-//!   へ渡し、ネイティブ `<input>` の `aria-invalid`/`data-readonly` へ伝播
-//!   させる。`role="group"` の [`root`] からは `aria-orientation` を削除した
-//!   （WAI-ARIA 1.2 の Used in Roles は scrollbar/select/separator/slider/
-//!   tablist/toolbar（継承先: listbox/menu/menubar/radiogroup/tree/treegrid）
-//!   であり `group` は対象外。`radiogroup`（[`crate::radio_group::root`]）
-//!   では正当だが `group` では非対象の属性であり、
-//!   [`crate::toolbar::toggle_group`] が `role="group"` から
-//!   `aria-orientation` を出さない判断と同型。`data-orientation` は CSS
-//!   セレクタが依存するため維持）。
-//! - **意図的に追随しない**（理由付き）:
-//!   - Radix Themes の RovingFocus（矢印キーによる項目間移動）:
-//!     ネイティブ `<input type="checkbox">` は各項目が独立した Tab ストップ
-//!     であり、WAI-ARIA APG に checkbox-group 用の roving tabindex パターンは
-//!     無い（roving は radiogroup 用）。ark-ui も Space のみ。
-//!     `fandhe-frontend-wasm-full` への矢印キー配線は追加しない（下記
-//!     out-of-scope 節参照）。
-//!   - Radix の `button role="checkbox"` 型 item: ネイティブ `<input>` 実体を
-//!     維持する（`crate::checkbox::hidden_input` 再利用、[`crate::checkbox`]
-//!     モジュール doc の判断と同型）。
-//!   - ark-ui の `data-hover`/`data-active`/`data-focus`: DOM ローカルな
-//!     pointer/focus 状態であり SSR 静的出力の関心外
-//!     （`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
-//!     `data-focus-visible` は `fandhe-frontend-wasm-full` の
-//!     `focus_visible` 写像（イシュー #1741）が供給するため headless 側
-//!     には追加しない。
-//!   - パート名対応: ark-ui の `Group` = 本実装の [`root`]、item 側の
-//!     checkbox パーツ（root/control/indicator/label/hidden-input）=
-//!     本実装の [`item`]/[`item_control`]/[`item_indicator`] +
-//!     [`crate::checkbox::hidden_input`] 再利用。`item-hidden-input` パーツは
-//!     新設しない（上記「anatomy」節参照、#997 判断の継承）。
-//!   - グループレベル `required`: ark-ui `Checkbox.Group` props に無く、
-//!     項目単位の `required` は [`crate::checkbox::CheckboxProps`]（呼び出し
-//!     側が [`item`] の children として組み込む `hidden_input`）で表現済み
-//!     のため追加しない。
+//! Root / Label / Item / ItemControl / ItemIndicator / ItemText の 6 パーツ。dispatch は `"select"`/`"deselect"`/
+//! `"toggle"` のみで、未知は `None`（fail-closed）。root は `role="group"`（`aria-orientation` は出さず `data-orientation`）。
+//! [`item_control`] は `role="checkbox"` を付けず [`item_indicator`] を入れ子にし、ネイティブ input は
+//! [`crate::checkbox::hidden_input`] を [`item`] の children に使う。[`CheckboxGroupProps`] の状態は全パーツへ出力し、
+//! [`CheckboxGroup::item_hidden_input`] は root の invalid/readonly も OR する。
 //!
 //! # セキュリティ不変条件
-//!
-//! 各関数は属性 Vec を組み立てて [`crate::anatomy::Anatomy::part`]（内部で
-//! [`fandhe_frontend_core::el`] を 1 回呼ぶ）へ委譲するだけであり、独自の
-//! エスケープ処理・HTML 文字列直接組み立てを持たない。動的値（`value` /
-//! `id` / `labelled_by` / 呼び出し側 `attrs` / `children` テキスト /
-//! dispatch payload / hydration 属性）は [`fandhe_frontend_core::render`] の
-//! 既定エスケープを必ず経由する（REQ-1）。本モジュールは `raw_html()` を
-//! 使用しない。
-//!
-//! [`CheckboxGroup::decode_action`] はクライアント由来の文字列アクション名を
-//! `"select"`/`"deselect"`/`"toggle"` の 3 語彙のみに絞る（fail-closed、
-//! 未知アクションは `None`）。[`crate::radio_group::RadioGroup::decode_action`]
-//! が `"select"` のみへ絞るのとは**意図的に異なる**: WAI-ARIA checkbox
-//! パターンには「チェックを外す」ジェスチャが実在するため、
-//! `deselect`/`toggle` を拒否すると機能欠損になる（radio には排他選択しか
-//! なく、選択解除ジェスチャがそもそも存在しない）。この非対称は設計上の
-//! 判断であり、退行ではない。
-//!
-//! hydration 属性は [`crate::state::MultiSelect`] の
-//! [`fandhe_frontend_interactive::Hydrate`] 実装へ全委譲し、panic せず
-//! `HydrateError` を返す既存保証（改ざんされた重複値の fail-closed 拒否を
-//! 含む）をそのまま継承する。
+//! [`crate::anatomy::Anatomy::part`] へ委譲し `raw_html()` を持たず、動的値は既定エスケープを経由する（REQ-1）。
+//! hydration は [`crate::state::MultiSelect`] へ全委譲し、panic せず `HydrateError`（重複値は fail-closed で拒否）。
 //!
 //! # out-of-scope（#997 スコープ外・#1603 でも継続）
-//!
-//! - **キーボードナビゲーション・実 DOM 配線**: Space によるトグルの
-//!   実 DOM 配線（`crates/wasm-full/src/headless.rs` へのクリック→
-//!   `"toggle"` 写像追加）は `fandhe-frontend-wasm-full` の後続責務。矢印
-//!   キーによる項目間移動（Radix Themes の RovingFocus 相当）は上記「参照
-//!   突合」節の理由により不採用。
-//! - **全選択/一部選択の集約 API**: 親チェックボックスの `indeterminate`
-//!   状態を用いた「全選択/一部選択」集約ロジックはアプリケーション寄りの
-//!   関心のため未提供
-//!   （`docs/policy/intentional-non-adoption.md` §3.25 規則 1 参照）。
-//! - **Field（`aria-describedby`）との連携**: 別イシューのスコープ
-//!   （`data-invalid` 自体は #1603 で headless 層が出力するようになった。
-//!   `aria-describedby` によるエラーメッセージ関連付けは引き続き対象外）。
-//! - **`checkbox_card` を item として使うグループ構成**: `checkbox_card`
-//!   の styled バリエーション再利用は本イシューでは扱わない。
+//! - Space トグルの実 DOM 配線は wasm-full の後続責務。矢印キーによる項目間移動（roving focus）は不採用。
+//! - 全選択/一部選択の集約 API は未提供（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）。
+//! - Field の `aria-describedby` 連携・`checkbox_card` を item にするグループ構成は対象外。
+//! - Radix の `button role="checkbox"` 型 item・ark-ui の `data-hover`/`data-active`/`data-focus` には追随しない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_labelledby, role};
@@ -183,14 +34,11 @@ pub use crate::state::DATA_STATE_UNCHECKED;
 /// CheckboxGroup の anatomy（`data-scope="checkbox-group"` 固定）。
 const ANATOMY: Anatomy = anatomy("checkbox-group");
 
-/// CheckboxGroup の root/item/item-control/item-indicator/item-text が共有する
-/// 状態フラグ（イシュー #1603、[`crate::angle_slider::AngleSliderProps`] と
-/// 同型の 3 フィールド構成）。
+/// 状態フラグ（[`crate::angle_slider::AngleSliderProps`] と同型の 3 フィールド構成）。
 ///
-/// ark-ui `Checkbox.Group` の `disabled`/`readOnly`/`invalid` props に対応
-/// する。各フラグは `state_attrs` 経由で `data-disabled`/`data-readonly`/
-/// `data-invalid` の存在属性へ写像される（値は持たない、[`crate::data_attrs`]
-/// の boolean 属性規約）。
+/// ark-ui `Checkbox.Group` の `disabled`/`readOnly`/`invalid` props に対応し、各フラグは
+/// `state_attrs` 経由で `data-disabled`/`data-readonly`/`data-invalid` の存在属性へ写像される
+/// （値は持たない、[`crate::data_attrs`] の boolean 属性規約）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CheckboxGroupProps {
     /// グループ全体の無効化状態。
@@ -215,12 +63,11 @@ fn state_attrs(props: &CheckboxGroupProps) -> Vec<(&'static str, &'static str)> 
 
 /// Root パーツ（`div`、`role="group"`）。
 ///
-/// `labelled_by` が `Some` のときのみ `aria-labelledby` を付与する（[`label`]
-/// パーツの `id` と対で使う想定。名前なしの関連付けを作らないため `None`
-/// のときは属性ごと出力しない）。`orientation` が `Some` のときのみ
-/// `data-orientation` を付与する（[`crate::radio_group::root`] と同型。
-/// `aria-orientation` は付与しない — 上記モジュール doc「参照突合」節
-/// 参照、WAI-ARIA 1.2 で `group` ロールは Used in Roles の対象外）。
+/// `labelled_by` が `Some` のときのみ `aria-labelledby` を付与する（[`label`] パーツの `id` と
+/// 対で使う。名前なしの関連付けを作らないため `None` のときは属性ごと出力しない）。
+/// `orientation` が `Some` のときのみ `data-orientation` を付与する
+/// （[`crate::radio_group::root`] と同型。`aria-orientation` は WAI-ARIA 1.2 で
+/// `group` ロールの対象外のため付与しない）。
 #[must_use]
 pub fn root<'a>(
     props: &CheckboxGroupProps,
@@ -255,10 +102,8 @@ pub fn label<'a>(id: Option<&'a str>, attrs: Vec<(&'a str, &'a str)>, children: 
     ANATOMY.part("label", "span", merged, children)
 }
 
-/// Item パーツ（`label`）。選択肢 1 個のラップ要素。ネイティブ `<label>`
-/// により、この要素内に入れ子にした
-/// [`crate::checkbox::hidden_input`] へのクリック委譲（フォーカス・選択）が
-/// JS なしで機能する（モジュール doc「ネイティブ semantics」節参照）。
+/// Item パーツ（`label`）。選択肢 1 個のラップ要素。ネイティブ `<label>` により、
+/// 入れ子にした [`crate::checkbox::hidden_input`] へのクリック委譲が JS なしで機能する。
 ///
 /// `value` は `data-value` として動的値のまま出力し、`render()` の既定
 /// エスケープを必ず経由する（REQ-1）。
@@ -284,15 +129,12 @@ pub fn item<'a>(
 /// チェック状態のセマンティクスは入れ子の
 /// [`crate::checkbox::hidden_input`] のネイティブ `<input type="checkbox">`
 /// が担うため、本要素へ `role="checkbox"`/`aria-checked` は付与しない
-/// （二重読み上げ防止、モジュール doc 参照）。
+/// （二重読み上げ防止）。
 ///
-/// [`crate::checkbox::control`] と同型で `children` を受け取る（イシュー
-/// #997 Bugbot 指摘: [`item_indicator`] を本パーツの子として入れ子にする
-/// ことで、styled `item-control` recipe の `justify-content: center` が
-/// チェックマークの中央揃えに効くようにする契約。呼び出し側が `item_indicator`
-/// を `item` 直下の兄弟要素として配置すると、ボックス中央ではなく横に表示
-/// される回帰を招くため、呼び出し側は必ず本パーツの子として渡す
-/// （`crates/docs-site/src/showcase.rs` の実例を参照）。
+/// [`crate::checkbox::control`] と同型で `children` を受け取る。[`item_indicator`] を本パーツの
+/// 子として入れ子にすること（`item` 直下の兄弟にすると、styled `item-control` recipe の
+/// `justify-content: center` が効かずチェックマークが横にずれる。
+/// `crates/docs-site/src/showcase.rs` の実例を参照）。
 #[must_use]
 pub fn item_control<'a>(
     checked: bool,
@@ -339,43 +181,26 @@ pub fn item_text<'a>(
     ANATOMY.part("item-text", "span", merged, children)
 }
 
-/// [`MultiSelect`]（既存の複数選択状態機械）を埋め込んだ CheckboxGroup の
-/// 状態機械。新規の状態機械を追加するのではなく、[`crate::radio_group::RadioGroup`]
-/// が [`crate::state::SingleSelect`] を薄くラップするのと対称に
-/// [`MultiSelect`] をそのまま再利用する。
+/// [`MultiSelect`] を埋め込んだ CheckboxGroup の状態機械。
+/// [`crate::radio_group::RadioGroup`] が [`crate::state::SingleSelect`] を薄くラップするのと
+/// 対称に、[`MultiSelect`] をそのまま再利用する。
 ///
-/// 「0 個以上の項目が選択される」制約を型レベルで保証する入口として、
-/// [`Self::is_checked`]/[`Self::item_checked_data_state`] が各項目値の
-/// チェック状態を決定し、各パーツ関数（[`item`]/[`item_control`]/
-/// [`item_indicator`]/[`item_text`]）へ注入する利便メソッドを提供する
-/// （[`label`] は状態非依存のため利便メソッドを持たない）。SSR での自由関数直接利用（本型を経由しない構成）も引き続き
-/// 可能。`Default` は未選択・[`CheckboxGroupProps::default`]（disabled=
-/// readonly=invalid=false、SSR の状態なし初期描画に対応する既定値）。
+/// [`Self::is_checked`]/[`Self::item_checked_data_state`] が各項目のチェック状態を決め、
+/// 各パーツ関数（[`item`]/[`item_control`]/[`item_indicator`]/[`item_text`]）へ注入する
+/// 利便メソッドを提供する（[`label`] は状態非依存）。自由関数の直接利用も可能。
+/// `Default` は未選択・[`CheckboxGroupProps::default`]（すべて false）。
 ///
-/// # root props の伝播（イシュー #1741 disabled → #1603 で props 全体へ拡張）
+/// # root props の伝播
 ///
-/// `props` フィールドはグループ全体の disabled/readonly/invalid 状態を保持
-/// する。呼び出し側は [`Self::set_disabled`]/[`Self::with_disabled`]（互換
-/// 維持のための薄いラッパ）または [`Self::set_props`]/[`Self::with_props`]
-/// で設定し、[`Self::item`]/[`Self::item_control`]/[`Self::item_indicator`]/
-/// [`Self::item_text`]/[`Self::item_hidden_input`] の各利便メソッドは
-/// 「項目単体の [`CheckboxGroupProps`]」と `self.props`（root）を OR した
-/// 実効値（[`Self::item_effective_props`]）を各パーツへ注入する。root
-/// props 未設定（既定値）時は従来の出力と完全に一致し、この拡張は
-/// 非破壊的である。
-///
-/// [`Component::view`]（`render_for_hydration` 等の標準描画経路）は
-/// `self.props` を [`root`] へ渡す（PR #1760 codex-review P1 是正の継承:
-/// 以前は常に `false` を渡しており、disabled な `CheckboxGroup` でも
-/// `data-disabled` が出力されなかった）。`props` は
-/// [`Component::update`]/dispatch では変化しない表示プロパティだが、
-/// hydration 状態形式（`docs/api/hydration-state-format.md`）の
-/// [`Self::FIELD_DISABLED`]/[`Self::FIELD_INVALID`]/[`Self::FIELD_READONLY`]
-/// としても往復させる（同 P1 と同じ理由: 往復させないと
-/// disabled/invalid/readonly=true な `CheckboxGroup` が hydration 後に常に
-/// 解除されてしまう）。SSR 自由関数直接利用時は、呼び出し側が各パーツへ
-/// 明示的に同じ props を渡す契約が従来どおり有効（本型の利便メソッドを
-/// 経由する場合のみ自動 OR される）。
+/// `props` はグループ全体の disabled/readonly/invalid を保持し、
+/// [`Self::set_disabled`]/[`Self::with_disabled`] または [`Self::set_props`]/[`Self::with_props`]
+/// で設定する。各利便メソッドは「項目単体の [`CheckboxGroupProps`]」と `self.props`（root）を
+/// OR した実効値（[`Self::item_effective_props`]）を各パーツへ注入する。
+/// [`Component::view`] は `self.props` を [`root`] へ渡す。`props` は
+/// [`Component::update`]/dispatch では変化しないが、hydration 状態
+/// （`docs/api/hydration-state-format.md` の [`Self::FIELD_DISABLED`]/[`Self::FIELD_INVALID`]/
+/// [`Self::FIELD_READONLY`]）として往復させる（往復しないと hydration 後に解除される）。
+/// SSR 自由関数の直接利用時は、呼び出し側が各パーツへ同じ props を明示的に渡す。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CheckboxGroup {
     select: MultiSelect,
@@ -541,26 +366,15 @@ impl CheckboxGroup {
     }
 
     /// 項目 `value` のネイティブ `<input type="checkbox">`（[`crate::checkbox::hidden_input`]
-    /// の再利用、モジュール doc「ネイティブ semantics」節参照）へ実効
-    /// disabled/invalid/readonly と現在の checked 状態を注入する利便メソッド
-    /// （イシュー #1741、invalid/readonly 伝播はイシュー #1603）。
-    /// `props.disabled`/`props.invalid`/`props.readonly` は項目単体の値として
-    /// 扱い、root の同名フィールドとの OR は内部で自動計算する（[`Self::item`]
-    /// rustdoc の props 契約と同型）。`props.checked` は呼び出し側の指定を
-    /// 使わず `self.is_checked(value)` から常に上書きする
-    /// （[`crate::checkbox::Checkbox::hidden_input`] と同型の契約）。こうし
-    /// ないと `select`/`deselect`/`toggle` dispatch 後に他の利便メソッドが
-    /// 示す `data-state` とネイティブ `<input>` の `checked` 属性・フォーム
-    /// 送信値が食い違う（イシュー #1760 レビュー指摘の回帰固定）。root の
-    /// invalid/readonly を OR することで、ネイティブ `<input>` の
-    /// `aria-invalid`/`data-readonly` が [`root`]/[`item`] 等の表示状態と
-    /// 食い違わない（イシュー #1603）。anatomy パーツは新設せず
-    /// `data-scope="checkbox"` のまま（モジュール doc「anatomy」節の
-    /// `item-hidden-input` 非新設判断を維持する）。ネイティブ `disabled`
-    /// 属性へ実効値を反映することで、CSS のみでは変更できない `<input>`
-    /// のタブ順序・フォーム送信を実際に無効化する（本型を経由しない自由
-    /// 関数直接利用時は、この OR を呼び出し側が明示的に行う契約は変わら
-    /// ない）。
+    /// の再利用）へ実効 disabled/invalid/readonly と現在の checked 状態を注入する利便メソッド。
+    ///
+    /// - `props.disabled`/`invalid`/`readonly` は項目単体の値で、root との OR は内部で計算する
+    ///   （[`Self::item`] の props 契約と同型）。
+    /// - `props.checked` は呼び出し側の指定を使わず `self.is_checked(value)` で常に上書きする
+    ///   （[`crate::checkbox::Checkbox::hidden_input`] と同型）。dispatch 後に `data-state` と
+    ///   ネイティブ `checked`・フォーム送信値が食い違うのを防ぐ。
+    /// - 実効値は `aria-invalid`/`data-readonly` と native `disabled` へ反映し、タブ順序・
+    ///   フォーム送信を実際に無効化する。anatomy パーツは新設せず `data-scope="checkbox"` のまま。
     #[must_use]
     pub fn item_hidden_input<'a>(
         &self,
@@ -588,15 +402,11 @@ impl Component for CheckboxGroup {
         self.select.update(action);
     }
 
-    /// 共通契約（hydration ルート）のみを表す最小正準ビュー（[`root`]、
-    /// children 空。[`MultiSelect::view`] は `data-state="open"`/`"closed"`
-    /// を持つ素の `div` を返すため使わず、本モジュールの `root` を明示的に
-    /// 呼んで上書きする。`render_for_hydration` がルートを `Node::Element`
-    /// と仮定する不変条件は維持される、[`crate::radio_group::RadioGroup::view`]
-    /// と同型）。`self.props` を渡す（PR #1760 codex-review P1 是正の継承:
-    /// 以前は常に `false` を渡しており、`render_for_hydration(&group)` 等の
-    /// 標準描画経路で disabled な `CheckboxGroup` でも `data-disabled` が
-    /// 出力されなかった）。
+    /// 共通契約（hydration ルート）のみを表す最小正準ビュー（[`root`]、children 空）。
+    /// [`MultiSelect::view`] は `data-state="open"`/`"closed"` を持つ素の `div` を返すため使わず、
+    /// 本モジュールの `root` に `self.props` を渡して上書きする
+    /// （`render_for_hydration` がルートを `Node::Element` と仮定する不変条件は維持される。
+    /// [`crate::radio_group::RadioGroup::view`] と同型）。
     fn view(&self) -> Node {
         root(&self.props, None, None, Vec::new(), Vec::new())
     }
@@ -640,11 +450,8 @@ fn parse_hydrate_bool(
 impl Hydrate for CheckboxGroup {
     /// [`MultiSelect::hydration_attrs`] の選択状態に加え、
     /// [`Self::FIELD_DISABLED`]/[`Self::FIELD_INVALID`]/[`Self::FIELD_READONLY`]
-    /// として root props を往復させる（PR #1760 codex-review P1 是正の継承
-    /// （disabled）+ イシュー #1603（invalid/readonly 拡張）、[`CheckboxGroup`]
-    /// rustdoc「root props の伝播」節参照）。`props` は dispatch では変化
-    /// しない表示プロパティだが、往復させないと true な状態が hydration 後
-    /// に常に `false` へ解除されてしまう。
+    /// として root props を往復させる。`props` は dispatch では変化しないが、
+    /// 往復させないと true な状態が hydration 後に `false` へ解除されてしまう。
     fn hydration_attrs(&self) -> Vec<(String, String)> {
         let mut attrs = self.select.hydration_attrs();
         attrs.push((
@@ -663,15 +470,10 @@ impl Hydrate for CheckboxGroup {
     }
 
     /// クライアント改ざん入力として扱う。[`Self::FIELD_DISABLED`]/
-    /// [`Self::FIELD_INVALID`]/[`Self::FIELD_READONLY`] の**欠落**は
-    /// 既存 hydration 入力契約（各フィールド導入前の値。従来の暗黙値）との
-    /// 後方互換のため `false` として扱う（PR #1760 codex-review P1 是正の
-    /// 継承: 当初は欠落を `HydrateError::MissingAttr` として拒否していたが、
-    /// これは 0.x とはいえ patch バンプのまま公開する既存 hydration 入力の
-    /// 破壊的変更に当たると指摘された）。値が明示されているのに
-    /// `"true"`/`"false"` 以外の不正値であるときのみ
-    /// [`HydrateError::InvalidValue`] を返す（panic しない、`parse_hydrate_bool`
-    /// 参照）。
+    /// [`Self::FIELD_INVALID`]/[`Self::FIELD_READONLY`] の**欠落**は既存 hydration
+    /// 入力契約との後方互換のため `false` として扱う（`MissingAttr` で拒否しない）。
+    /// 値が明示されているのに `"true"`/`"false"` 以外の不正値であるときのみ
+    /// [`HydrateError::InvalidValue`] を返す（panic しない、`parse_hydrate_bool` 参照）。
     fn from_hydration_attrs(attrs: &[(String, String)]) -> Result<Self, HydrateError> {
         // select の復元を先に行う（既存の MissingAttr/InvalidValue 優先順位
         // ── 「data-hydrate-selected」欠落・不正値を最初に報告する既存の
@@ -841,10 +643,8 @@ mod tests {
 
     #[test]
     fn item_control_accepts_item_indicator_as_nested_child() {
-        // イシュー #997 Bugbot 指摘（High）回帰固定: item_indicator は
-        // item_control の子として入れ子にできる（item 直下の兄弟要素として
-        // しか配置できないと、styled recipe の `justify-content: center` が
-        // 効かずチェックマークが中央からずれる）。
+        // item_indicator は item_control の子として入れ子にできる（兄弟配置だと
+        // styled recipe の `justify-content: center` が効かず中央からずれる）。
         let html = render(&item_control(
             true,
             &CheckboxGroupProps::default(),
@@ -1002,11 +802,9 @@ mod tests {
 
     #[test]
     fn no_part_outputs_pointer_or_focus_interaction_attrs() {
-        // ark-ui の data-hover/data-active/data-focus は DOM ローカルな
-        // pointer/focus 状態であり SSR 静的出力の関心外
-        // （`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
-        // data-focus-visible は wasm-full 写像（#1741）で供給されるため
-        // headless 側には出さない。
+        // ark-ui の data-hover/data-active/data-focus は DOM ローカルな pointer/focus 状態で
+        // SSR 静的出力の関心外（`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
+        // data-focus-visible は wasm-full の写像が供給するため headless 側には出さない。
         let props = CheckboxGroupProps {
             disabled: true,
             readonly: true,
@@ -1396,11 +1194,9 @@ mod tests {
 
     #[test]
     fn checkbox_group_item_hidden_input_overrides_checked_from_select_state() {
-        // イシュー #1760 レビュー指摘の回帰固定: 呼び出し側が渡した
-        // `props.checked` を無視し、`self.is_checked(value)` から常に
-        // 上書きする（[`crate::checkbox::Checkbox::hidden_input`] と同型）。
-        // これにより select/toggle 後もネイティブ `<input>` の `checked`
-        // 属性・フォーム送信値が `data-state` と一致する。
+        // 呼び出し側が渡した `props.checked` を無視し、`self.is_checked(value)` から常に
+        // 上書きする（[`crate::checkbox::Checkbox::hidden_input`] と同型）。select/toggle 後も
+        // ネイティブ `<input>` の `checked` 属性・フォーム送信値が `data-state` と一致する。
         use crate::checkbox::CheckboxProps;
 
         let mut g = CheckboxGroup::default();
@@ -1466,10 +1262,8 @@ mod tests {
 
     #[test]
     fn checkbox_group_view_reflects_root_disabled() {
-        // PR #1760 codex-review P1 回帰固定: Component::view が
-        // self.disabled を無視して常に false を root へ渡していたため、
-        // render_for_hydration(&group) 等の標準描画経路で disabled な
-        // CheckboxGroup でも data-disabled が出力されなかった不具合。
+        // Component::view は self.disabled を root へ渡すため、render_for_hydration(&group) 等の
+        // 標準描画経路でも data-disabled が出力される。
         let disabled_group = CheckboxGroup::default().with_disabled(true);
         let rendered = render(&disabled_group.view());
         assert!(rendered.contains(r#"data-disabled="""#));
@@ -1503,8 +1297,7 @@ mod tests {
 
     #[test]
     fn checkbox_group_hydration_attrs_includes_disabled_field() {
-        // PR #1760 codex-review P1 回帰固定: hydration_attrs が disabled を
-        // 状態属性として運ぶことの直接確認（data-hydrate-disabled）。
+        // hydration_attrs が disabled を状態属性として運ぶ（data-hydrate-disabled）。
         let g = CheckboxGroup::default().with_disabled(true);
         let attrs = g.hydration_attrs();
         assert!(attrs
@@ -1532,12 +1325,8 @@ mod tests {
 
     #[test]
     fn checkbox_group_hydration_round_trip_preserves_root_disabled_true() {
-        // PR #1760 codex-review P1 回帰固定: hydration_attrs が disabled を
-        // 保存せず from_hydration_attrs が常に disabled: false を設定して
-        // いたため、disabled=true な CheckboxGroup が hydration 往復後に
-        // 有効化されてしまう不具合（タブ移動・Space 操作・フォーム送信が
-        // 可能になる）。往復後も is_disabled() が true のままであることを
-        // 固定する。
+        // hydration_attrs が disabled を保存し from_hydration_attrs が復元するため、
+        // disabled=true な CheckboxGroup は往復後も is_disabled() が true のまま。
         let g = CheckboxGroup::default().with_disabled(true);
         let restored = CheckboxGroup::from_hydration_attrs(&g.hydration_attrs()).unwrap();
         assert!(restored.is_disabled());
@@ -1568,13 +1357,9 @@ mod tests {
 
     #[test]
     fn checkbox_group_from_hydration_attrs_missing_disabled_attr_defaults_to_false() {
-        // data-hydrate-selected はあるが data-hydrate-disabled/-invalid/
-        // -readonly が欠落した入力（各フィールド導入前の既存 hydration
-        // 入力契約と同形）は、後方互換のため全て false として復元する
-        // （PR #1760 codex-review P1 是正の継承: 欠落を MissingAttr として
-        // 拒否する当初実装は既存契約への破壊的変更だったため、暗黙値への
-        // フォールバックへ変更した判断を disabled/invalid/readonly 全てへ
-        // 適用する）。
+        // data-hydrate-selected はあるが data-hydrate-disabled/-invalid/-readonly が
+        // 欠落した入力は、後方互換のため全て false として復元する
+        // （欠落を MissingAttr として拒否すると既存の hydration 入力契約を壊す）。
         use fandhe_frontend_interactive::codec;
         let attrs = vec![(
             "data-hydrate-selected".to_string(),

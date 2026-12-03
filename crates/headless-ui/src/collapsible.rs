@@ -1,65 +1,23 @@
-//! Collapsible（開閉パネル）headless コンポーネント（イシュー #529、親 #526。
-//! anatomy / `data-*` / キーボード操作の参考サイト突合はイシュー #1637）。
+//! Collapsible（開閉パネル）headless コンポーネント。
+//! ark-ui の Collapsible と Radix Primitives Collapsible（`docs/design/radix-primitives-inventory.md`）に
+//! 倣い、Root / Trigger / Indicator / Content の 4 パーツと、[`crate::state::Disclosure`] を埋め込んだ
+//! 開閉状態機械 [`Collapsible`]（dispatch は `"open"`/`"close"`/`"toggle"`）を提供する。
 //!
-//! ark-ui の Collapsible
-//!（`.claude/skills/ark-ui/references/components/disclosure/collapsible.md`）と
-//! Radix Primitives Collapsible（`docs/design/radix-primitives-inventory.md`）を
-//! 参考に、Root / Trigger / Indicator / Content の 4 anatomy パーツと、
-//! Phase 1（#524）の [`crate::state::Disclosure`] を埋め込んだ開閉状態機械
-//! [`Collapsible`] を提供する。
+//! # 参考実装との差分
 //!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（[`root`]/[`trigger`]/[`indicator`]/[`content`]、
-//! 純粋関数で完結）を直接呼んで組み立てる。CSR/hydration は [`Collapsible`]
-//! （[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! （#546〜）が本モジュールを呼んでスタイル済み Collapsible を組み立てる想定である。
-//!
-//! # 参考サイトとの意図的な差分（イシュー #1637）
-//!
-//! - **`content` の `data-collapsible` 存在属性は採用しない**: ark-ui は
-//!   `data-collapsible` を付与するが、本クレートは [`crate::anatomy::Anatomy::part`]
-//!   が常に `data-scope="collapsible" data-part="content"` を出力するため、
-//!   同じ情報を重複して持たせるだけで状態値でもない。冗長な属性は追加しない。
-//! - **サイズ計測・アニメーション系（`data-has-collapsed-size`・
-//!   `--height`/`--width`/`--collapsed-height`/`--collapsed-width` 等の CSS 変数・
-//!   `--radix-collapsible-content-*`）は headless-ui へ持ち込まない**: レイアウト
-//!   計測・アニメーションの関心であり、`docs/policy/intentional-non-adoption.md`
-//!   §3.25 の判断軸（規則 2）に従い、必要なら上層の `fandhe-frontend-pre-styled-ui`
-//!   の責務とする（Themes 側イシュー #1670 の計画対象）。
-//! - **`root` の `data-disabled` は維持する**: ark-ui の Root には無いが、
-//!   Radix Primitives の Root には存在し、本クレートの既存契約（wasm-full の
-//!   祖先 root disabled 判定）が依存しているため据え置く。
-//! - **キーボード操作は Space / Enter のみ**: [`trigger`] はネイティブ
-//!   `<button type="button">` として描画され、ブラウザ標準の Space/Enter →
-//!   click 発火と `fandhe-frontend-wasm-full` の `MAPPING_TABLE`（`(collapsible,
-//!   trigger)` クリック →`"toggle"` dispatch）の組み合わせで開閉が成立する。
-//!   本モジュールは独自の keydown ハンドラを持たない（ark-ui/Radix いずれの
-//!   Keyboard Support 表も Space/Enter のみを掲げており、追加のキー操作は無い）。
+//! - `content` の `data-collapsible` は付けない（[`crate::anatomy::Anatomy::part`] の `data-scope`/`data-part`
+//!   と重複し状態値でもない）。サイズ計測・アニメーション系（`data-has-collapsed-size`・`--height` 等の
+//!   CSS 変数）は上層 `fandhe-frontend-pre-styled-ui` の責務（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - `root` の `data-disabled` は維持する（wasm-full の祖先 root disabled 判定が依存）。[`trigger`] はネイティブ
+//!   `<button type="button">` で、Space/Enter → click と wasm-full の `MAPPING_TABLE`（`"toggle"` dispatch）で開閉する。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 属性名（`data-*`/`aria-*`/`type`/`hidden`/`disabled`/`id`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ混入する
-//!   経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の
-//!   既存不変条件をそのまま継承する）。
-//! - 動的値（`controls`/`id`/呼び出し側 `attrs`/`children` テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
-//!   に一元化し、本モジュールで独自の値を作らない。
-//! - 呼び出し側 `attrs` は各パーツの固定属性（`data-state`/`data-disabled`/
-//!   `aria-expanded`/`aria-controls`/`type`/`disabled`/`hidden`/`id`）を
-//!   `drop_reserved` で除外してから merge する。表示状態と実際の DOM 属性の
-//!   なりすまし（A05）を防ぐ（`crate::progress`/`crate::switch`/
-//!   `crate::toggle_group` と同型の防御、イシュー #1637）。
-//! - hydration 属性（`data-hydrate-state`）はクライアント側で改ざんされうる
-//!   入力として扱う。[`Collapsible`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は
-//!   [`crate::state::Disclosure`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
+//! - 属性名は `&'static str` で固定され、動的値（`controls`/`id`/`attrs`/`children`）は既定エスケープを必ず
+//!   経由する（`raw_html()` 不使用）。`data-state` の語彙は [`crate::state::OpenState`] に一元化する。
+//! - 呼び出し側 `attrs` は各パーツの固定属性（`data-state`/`data-disabled`/`aria-expanded`/`aria-controls`/
+//!   `type`/`disabled`/`hidden`/`id`）を `drop_reserved` で除外してから merge し、なりすましを防ぐ（A05）。
+//! - hydration 属性（`data-hydrate-state`）は [`crate::state::Disclosure`] へ全委譲し、panic せず `HydrateError`。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_controls, aria_expanded};

@@ -1,161 +1,21 @@
-//! ColorPicker（HSV 色相環 + アルファ選択の headless コンポーネント、イシュー
-//! #839、親 #837）。
+//! ColorPicker（HSV 色相環 + アルファ選択の headless コンポーネント。ark-ui の ColorPicker に倣う）。
 //!
-//! ark-ui の ColorPicker
-//!（`.claude/skills/ark-ui/references/components/`）を参考に、Root / Label /
-//! Control / Trigger / Positioner / Content / Area / AreaBackground /
-//! AreaThumb / ChannelSlider(+Track/+Thumb) / ChannelInput / ValueText /
-//! HiddenInput の各 anatomy パーツと、[`crate::color::Hsv`]（#838）+
-//! アルファ + [`crate::state::Disclosure`]（#524）を埋め込んだ値状態機械
-//! [`ColorPicker`] を提供する。
+//! [`crate::color::Hsv`]（canonical）+ アルファ + [`crate::state::Disclosure`] を埋め込んだ状態機械 [`ColorPicker`]。
+//! `Channel::parts` のパート名は styled 層の `SLOTS`・golden CSS を壊すため ark-ui の体系へ改名しない。
 //!
-//! # canvas 非依存（`docs/policy/intentional-non-adoption.md` §7 再評価
-//! トリガー充足）
-//!
-//! 色領域（[`area`]）・色相/アルファスライダーの見た目は、CSS グラデーション
-//! と thumb 位置（本モジュールの導出 getter が色値から決定的に算出する割合）
-//! のみで表現し、`canvas`/`web-sys` には一切依存しない。実際のグラデーション
-//! CSS は `fandhe-frontend-pre-styled-ui::color_picker`（styled 層）が組み立て、
-//! 本モジュールは状態機械と anatomy のみを提供する純粋関数の集合である。
-//!
-//! # 参照突合（イシュー #1604、ark-ui/zag.js `color-picker` machine との対比）
-//!
-//! 一次情報は ark-ui docs（Color Picker ページ、Data Attributes / Keyboard
-//! 表）と zag.js `packages/machines/color-picker/src/*.ts`（main、2026-09-04
-//! 取得）。差分の是正・意図的な非追随は以下のとおり（詳細は PR 本文の差分表を
-//! 参照）:
-//!
-//! - **是正**: [`ColorPickerProps`]（`disabled`/`readonly`/`invalid`/
-//!   `required`）を新設し、root/label/control/trigger/area/area-background/
-//!   area-thumb/channel-input へ `data-disabled`/`data-readonly`/
-//!   `data-invalid` を一律付与、label にのみ `data-required` を付与する
-//!   （[`crate::angle_slider::AngleSliderProps`] と同型のパターン）。control
-//!   に `data-state` を追加（trigger/content と揃える）。[`Channel::as_str`]
-//!   固定語彙による `data-channel`（channel-slider/track/thumb + 固定
-//!   リテラル `"hex"` の channel-input）、[`crate::data_attrs::Orientation`]
-//!   引数による `data-orientation`（channel-slider/track/thumb。thumb には
-//!   `aria-orientation` も付与）を追加。`channel_input` に `readonly`
-//!   ネイティブ属性と `aria-invalid="true"`（invalid のときのみ）を追加。
-//!   キーボード操作の絶対値指定（`"set_channel"`）に加え、相対増減
-//!   [`ColorPickerAction::IncrementChannel`]/
-//!   [`ColorPickerAction::DecrementChannel`]（dispatch `"increment"`/
-//!   `"decrement"`、payload は [`Channel`] の固定語彙、step 1、
-//!   `0..=Channel::max()` へ clamp・ラップしない）を追加した。
-//! - **意図的に追随しない**（理由付き）:
-//!   - `hue-slider`/`saturation-slider`/`value-slider`/`alpha-slider` という
-//!     `Channel::parts` のパート名体系は、ark-ui の `channel-slider` +
-//!     `data-channel` 構成とは異なるが、本イシューでは改名しない
-//!     （`fandhe-frontend-pre-styled-ui` の `SLOTS`・golden CSS
-//!     テスト・`crates/docs-site` の `DYNAMIC_PART_NAMES` を破壊し、closed
-//!     の Themes イシュー #1462〜#1465 へ波及する破壊的変更のため）。改名は
-//!     PR 本文でフォローアップ Issue 化を提案する。
-//!   - `ValueSwatch` パート（ark の `swatch` パート + `data-value` と同一
-//!     設計）は追加しない。`fandhe-frontend-pre-styled-ui` の trigger
-//!     プレビュー（`--fandhe-color-picker-preview`）で代替済みであり、
-//!     `SwatchGroup` 系（下記スコープ外）と同時に設計すべき判断のため。
-//!   - `data-focus`/`data-placement`/`data-side`/`data-nested`/
-//!     `data-has-nested` は JS ランタイムの相互作用属性・レイアウト計測
-//!     属性であり、`docs/policy/intentional-non-adoption.md` §3.25 規則 2
-//!     （装飾・レイアウト計測は headless へ持ち込まない）に従い非採用
-//!     （[`crate::checkbox`]/[`crate::popover`] と同型の判断）。
-//! - **スコープ外**（`.claude/rules/out-of-scope-tracking.md` 対応、PR
-//!   本文でフォローアップ Issue 化を提案）:
-//!   - `EyeDropperTrigger`/`SwatchGroup`/`SwatchTrigger`/`Swatch`/
-//!     `SwatchIndicator`/`TransparencyGrid`/`FormatSelect`/`FormatTrigger`/
-//!     `View`/`ChannelSliderLabel`/`ChannelSliderValueText`（既存のスコープ外
-//!     宣言を継承、下記「anatomy 最小サブセット方針」節参照）。
-//!   - `fandhe-frontend-wasm-full` の DOM 配線（pointer ドラッグ・
-//!     Arrow/Home/End/Esc keydown・Esc 時の trigger フォーカス復帰）。
-//!     REQ-11（WASM バンドルサイズ 200KB gzip 上限）予算逼迫のため、
-//!     ヘッドレス層の dispatch 契約のみを本イシューで完成させる。
-//!   - Shift+Arrow / PageUp / PageDown の ×10 step。
-//!
-//! # 呼び出し文脈
-//!
-//! SSR は本モジュールの自由関数（純粋関数で完結）を直接呼ぶか、
-//! [`ColorPicker`] の利便メソッドを呼んで組み立てる。CSR/hydration は
-//! [`ColorPicker`]（[`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
-//! （`"open"`/`"close"`/`"toggle"`/`"set_hex"`/`"set_channel"`/
-//! `"increment"`/`"decrement"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! が本モジュールを呼んでスタイル済み ColorPicker を組み立てる想定である。
-//!
-//! # 内部表現（HSV を canonical とする理由）
-//!
-//! 内部状態は [`crate::color::Hsv`] + `alpha: u8` を canonical とする。無彩色
-//! （`v = 0` の黒等）で色相・彩度が数学的に退化しても、[`crate::color`]
-//! モジュール冒頭の丸め規則により `h = 0, s = 0` が保存されるため、UI 上の
-//! thumb 位置（[`ColorPicker::area_x_percent`]/[`ColorPicker::hue_percent`]
-//! 等）が値を失わない（ark-ui と同じ判断）。RGB/HEX への変換は
-//! [`crate::color::Hsv::to_rgb`]/[`crate::color::Color::to_hex_string`] の
-//! 決定的変換のみを経由する。
-//!
-//! # dispatch 契約（クライアント由来 payload は不信頼入力）
-//!
-//! - `"open"`/`"close"`/`"toggle"`: [`crate::state::Disclosure`] へ委譲する
-//!   popover 開閉（payload 不使用）。
-//! - `"set_hex"`: payload を [`crate::color::Color::parse_hex`] で検証する。
-//!   4 形式（`#rgb`/`#rgba`/`#rrggbb`/`#rrggbbaa`）以外は fail-closed に
-//!   no-op（`Err` は `None` へ変換され [`fandhe_frontend_interactive::dispatch`]
-//!   が no-op として扱う）。
-//! - `"set_channel"`: payload 形式 `"<channel>:<value>"`（`channel` は
-//!   [`Channel`] の固定語彙 `hue`/`saturation`/`value`/`alpha` のみ、`value`
-//!   は厳密な `u16` パース + `Channel::max` の範囲検証）。不正値はすべて
-//!   fail-closed に no-op。
-//! - `"increment"`/`"decrement"`: payload は [`Channel`] の固定語彙のみ
-//!   （`Channel::from_str`）。未知語彙・空文字は fail-closed に no-op。
-//!   受理後は該当チャンネルの現在値を ±1 し、`0..=Channel::max()` へ
-//!   clamp する（境界ではラップせず no-op と同じ結果になる）。
-//!
-//! # anatomy 最小サブセット方針（スコープ外、
-//! `.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! ark-ui/chakra-ui が持つ以下は初期実装のスコープ外とする（ColorSwatch/Tag
-//! の最小サブセット判断と同型）:
-//!
-//! - **EyeDropperTrigger**（`EyeDropper` ブラウザ API 依存）
-//! - **SwatchGroup**/**SwatchTrigger**/**SwatchIndicator**（styled 層で
-//!   `ColorSwatch`（#838）を組み合わせて代替可能）
-//! - **TransparencyGrid**（`ColorSwatch` のチェッカーボード表現を流用可能）
-//! - **format 切替**（RGBA/HSLA 表示形式、HEX 表示のみを提供）
-//! - **pointer ドラッグ・キーボード操作の DOM 配線**:
-//!   `fandhe-frontend-wasm-full` 側の後続責務（[`crate::slider`] と同型の
-//!   判断）。本モジュールは SSR 静的マークアップと dispatch 契約のみを
-//!   提供する。
+//! # dispatch 契約（payload は不信頼入力）
+//! - `"open"`/`"close"`/`"toggle"`: [`crate::state::Disclosure`] へ委譲する。
+//! - `"set_hex"`: [`crate::color::Color::parse_hex`] の 4 形式以外は no-op。
+//! - `"set_channel"`: `"<channel>:<value>"`（`hue`/`saturation`/`value`/`alpha`、厳密な `u16` + `Channel::max` 範囲内）。不正値は no-op。
+//! - `"increment"`/`"decrement"`: [`Channel`] の固定語彙のみ。現在値を ±1 し `0..=Channel::max()` へ clamp。
 //!
 //! # セキュリティ不変条件
+//! 属性名は `&'static str` 固定、動的値は既定エスケープ経由（`raw_html()` 不使用）、`update` 直呼びでも範囲検証する。
+//! hydration 属性は改ざん入力として panic せず `HydrateError`。`attrs` による `data-scope`/`data-part`/状態系 `data-*` 上書きは破棄する。
 //!
-//! - 属性名（`data-*`/`aria-*`/`role`/`type`/`tabindex`）はすべて
-//!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ混入
-//!   する経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`]
-//!   の既存不変条件をそのまま継承する）。
-//! - 動的値（HEX 文字列/整形済み数値文字列/呼び出し側 `attrs`/children）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
-//!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - HEX 値スロット（[`ColorPicker::hex`] の出力）へ到達するのは
-//!   [`crate::color::Color::to_hex_string`] の出力（常に `#` +
-//!   `[0-9a-f]` に閉じる）のみである。
-//! - `data-channel` の値は [`Channel::as_str`] の固定語彙、または
-//!   `channel_input` の固定リテラル `"hex"` のみであり、任意の呼び出し側
-//!   文字列を通す経路はない。
-//! - dispatch payload（`"set_hex"`/`"set_channel"`/`"increment"`/
-//!   `"decrement"`）はクライアント由来の不信頼入力として扱い、
-//!   [`crate::color::Color::parse_hex`]/固定語彙 + 厳密整数パース + 範囲
-//!   検証で fail-closed（不正値は no-op）。[`Component::update`] 単体を
-//!   直接呼んだ場合（`decode_action` を経由しない経路）でも同じ範囲検証を
-//!   再度行う（多層防御、[`crate::slider`] の `SliderAction::SetValue` と
-//!   同型の判断）。
-//! - hydration 属性（`data-hydrate-h`/`-s`/`-v`/`-a` および
-//!   [`crate::state::Disclosure`] の `data-hydrate-state`）はクライアント側で
-//!   改ざんされうる入力として扱う。[`ColorPicker`] の
-//!   [`fandhe_frontend_interactive::Hydrate`] 実装は panic せず
-//!   `HydrateError` を返す（パース不能・範囲外の `h`/`s`/`v`/`a` をすべて
-//!   拒否する）。復元値も [`crate::color::Hsv::new`] の fail-closed
-//!   コンストラクタを経由する（多層防御）。
-//! - 呼び出し側 `attrs` による `data-scope`/`data-part`/状態系 `data-*`
-//!   属性の上書きは [`Anatomy::part`] と `drop_reserved` が fail-closed に
-//!   破棄する（フレームワークが付与する状態表現が常に優先される、
-//!   [`crate::angle_slider`] と同型のパターン）。
+//! # スコープ外
+//! - EyeDropperTrigger・Swatch 系・TransparencyGrid・FormatSelect/FormatTrigger・View・ChannelSlider の Label/ValueText は未対応。
+//! - wasm-full の DOM 配線（pointer ドラッグ・Arrow/Home/End/Esc keydown・×10 step）は REQ-11（200KB gzip 上限）の予算のため対象外（#1604）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{
@@ -250,9 +110,8 @@ impl Channel {
         }
     }
 
-    /// この軸の anatomy `data-part` 名（`(container, track, thumb)`、
-    /// ark-ui 準拠の kebab-case）。パート名体系そのものの改名は本イシュー
-    /// （#1604）のスコープ外（モジュール冒頭「参照突合」節参照）。
+    /// この軸の anatomy `data-part` 名（`(container, track, thumb)`、ark-ui 準拠の kebab-case）。
+    /// パート名体系そのものは改名しない（#1604 のスコープ外。モジュール doc 参照）。
     #[must_use]
     const fn parts(self) -> (&'static str, &'static str, &'static str) {
         match self {

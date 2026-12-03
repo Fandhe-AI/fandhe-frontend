@@ -1,46 +1,23 @@
-//! 決定的な暦計算コア（proleptic Gregorian・date-only、イシュー #833）。
+//! 決定的な暦計算コア（proleptic Gregorian・date-only）。
 //!
-//! 親イシュー #832（Calendar / DatePicker / DateInput / Timer の date-time 系
-//! コンポーネント実装、`docs/design/component-coverage-map.md` の保留区分・
-//! `docs/policy/intentional-non-adoption.md` §7）の**先行前提**として、後続の
-//! Calendar（#834 以降）・利用者コードから呼ばれる公開の暦計算基盤を提供する。
+//! Calendar 等の上位コンポーネントと利用者コードが呼ぶ公開の暦計算基盤
+//! （`docs/design/component-coverage-map.md`・`docs/policy/intentional-non-adoption.md` §7）。
 //!
-//! # 不変条件（受け入れ条件・レビュー観点として固定）
+//! # 不変条件
 //!
-//! - **現在時刻を一切取得しない**: `SystemTime`・`Instant`・`js_sys` 等の
-//!   時刻取得 API を呼び出すコードを本モジュールに追加してはならない。
-//!   「今日」は常に呼び出し側（Calendar 等の上位コンポーネント）が
-//!   [`PlainDate`] として明示的に渡す。同一入力から常に同一出力を返す
-//!   決定性は `crates/headless-ui/tests/date.rs` の機械検査
-//!   （`include_str!` によるソース走査）で恒久的に強制する。
-//! - **外部依存ゼロ**（REQ-3）: `core`/標準ライブラリのみで完結し、
-//!   `crates/headless-ui/Cargo.toml` に依存を追加しない。
-//! - **`unsafe` コード禁止**: クレートレベルの `#![forbid(unsafe_code)]`
-//!   （`lib.rs`）をそのまま継承する。
-//! - **fail-closed**: 不正な年月日・不正な文字列・範囲逸脱はすべて
-//!   `Err(DateError)` を返し、`panic!`/`unwrap()` しない
-//!   （`.claude/rules/coding-rust.md`）。
-//! - **HTML を一切組み立てない**: 本モジュールは非描画の純計算モジュールで
-//!   あり `raw_html()`・HTML 文字列組み立てを持たない。[`PlainDate::to_iso_string`]
-//!   の出力（ASCII 数字とハイフンのみ）を後続コンポーネントが描画する際は、
-//!   `fandhe-frontend-core` の既定エスケープ（REQ-1）を必ず経由する契約と
-//!   する。
+//! - **現在時刻を取得しない**: `SystemTime`・`Instant`・`js_sys` 等を呼ぶコードを追加してはならない。「今日」は
+//!   呼び出し側が [`PlainDate`] として渡す。決定性は `crates/headless-ui/tests/date.rs` が `include_str!` の
+//!   ソース走査で強制する。
+//! - **外部依存ゼロ**（REQ-3）: `core`/標準ライブラリのみで、`unsafe` は `lib.rs` の `#![forbid(unsafe_code)]` を継承する。
+//! - **fail-closed**: 不正な年月日・文字列・範囲逸脱は `Err(DateError)` を返し、`panic!`/`unwrap()` しない。
+//! - **HTML を組み立てない**: 純計算モジュール。[`PlainDate::to_iso_string`]（ASCII 数字とハイフンのみ）を描画する
+//!   後続コンポーネントは `fandhe-frontend-core` の既定エスケープ（REQ-1）を必ず経由する。
 //!
-//! # サポート範囲
+//! # サポート範囲と内部表現
 //!
-//! proleptic Gregorian 暦の年 `0000`〜`9999` のみをサポートする。タイム
-//! ゾーン・DST・うるう秒は扱わない（date-only モデル）。ISO 8601 の
-//! 拡張表記（符号付き年・6 桁年等）は非対応で、厳密な `YYYY-MM-DD`
-//! （ゼロ埋め・区切りは半角ハイフン固定）のみをパース対象とする。
-//!
-//! # 内部アルゴリズム
-//!
-//! 年月日 ⇔ エポック日数（1970-01-01 を 0 とする）の変換には Howard
-//! Hinnant の `days_from_civil`/`civil_from_civil`
-//! （<http://howardhinnant.github.io/date_algorithms.html>）として知られる
-//! 純整数アルゴリズムを使う。曜日・加減算・日付差・月グリッドの全 API を
-//! この単一の変換対に載せることで、往復変換の性質テストだけで全体の
-//! 正しさの土台を固定できる（Zeller の合同式より検証面が単純）。
+//! 年 `0000`〜`9999` のみ。タイムゾーン・DST・うるう秒は扱わず、`YYYY-MM-DD`（ゼロ埋め・半角ハイフン固定）のみパースする。
+//! 年月日 ⇔ エポック日数（1970-01-01 を 0）の変換は Howard Hinnant の `days_from_civil`/`civil_from_civil`
+//! （<http://howardhinnant.github.io/date_algorithms.html>）で、全 API をこの変換対に載せて往復の性質テストで正しさを固定する。
 
 /// 暦計算の失敗を表す fail-closed なエラー。
 ///

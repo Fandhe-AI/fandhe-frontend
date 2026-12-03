@@ -1,73 +1,21 @@
-//! Checkbox コンポーネント（ark-ui Checkbox 相当の anatomy、イシュー #535）。
+//! Checkbox コンポーネント（ark-ui 相当）。[`CheckedState`] を受け取る純粋な描画関数群（REQ-5: マクロ DSL 非採用）。
 //!
-//! 親トラッキング #520・Phase 2・form 系イシュー #534 配下。SSR/SSG から
-//! [`fandhe_frontend_core::render`] 経由で呼ばれる、[`CheckedState`] を受け取る
-//! 純粋な描画関数群として実装する（REQ-5: マクロ DSL 非採用）。
+//! [`root`][]（`<label>`）・[`control`][]（`<div aria-hidden="true">`）・[`indicator`][]（Unchecked のとき `hidden`）・
+//! [`label`][]（`<span>`）・[`hidden_input`][]（`<input type="checkbox">`、送信とアクセシビリティの実体）の 5 パーツ。
+//! 全パーツに `data-scope="checkbox"`・`data-part`・`data-state`・状態の存在属性を付与する。
 //!
-//! # anatomy
+//! # 状態機械との境界
+//! パーツ関数は状態を持たない。動的遷移（`"check"`/`"uncheck"`/`"toggle"`）は [`Checkbox`] が
+//! [`crate::state::Checkable`] を埋め込んで担い、indeterminate は SSR 静的 props のみ。
 //!
-//! ark-ui の Checkbox anatomy に倣い、以下 5 パーツで構成する。
-//!
-//! - [`root`][]: `<label>`。他パーツを包む起点。
-//! - [`control`][]: `<div aria-hidden="true">`。視覚的なチェックボックス表現。
-//!   アクセシビリティ実体は [`hidden_input`] が担うため支援技術からは隠す。
-//! - [`indicator`][]: `<div>`。チェックマーク等の視覚的インジケータ。
-//!   [`CheckedState::Unchecked`] のときは `hidden` 存在属性を付与する。
-//! - [`label`][]: `<span>`。ラベルテキストを包むパーツ。
-//! - [`hidden_input`][]: `<input type="checkbox">`。フォーム送信・
-//!   アクセシビリティの実体を担うネイティブ input。
-//!
-//! 全パーツに `data-scope="checkbox"` と `data-part="<part>"` に加え、
-//! [`CheckedState::as_data_state`] 由来の `data-state`、および
-//! `disabled`/`invalid`/`required`/`readonly` の存在属性（[`crate::data_attrs`]）を
-//! 一律付与する（ark-ui の「全パーツが data-state を持つ」規約）。
-//!
-//! # 状態機械 / dispatch 統合との境界
-//!
-//! パーツ関数群（[`root`]/[`control`]/[`indicator`]/[`label`]/
-//! [`hidden_input`]）は [`CheckedState`] を受け取って HTML を組み立てるだけの
-//! 純粋関数であり、状態そのものは保持しない（SSR/SSG 初期描画で完結する。
-//! 元 #535 の実装方針をそのまま維持する）。
-//!
-//! クリックトグル等の動的状態遷移（`Component`/`Hydrate` + `dispatch`
-//! 統合）は [`Checkbox`] が担う。[`Checkbox`] は
-//! [`crate::state::Checkable`]（イシュー #524 で確立し #595 で Switch から
-//! 共通化昇格した 2 値チェック状態機械）を埋め込み、dispatch 語彙
-//! （`"check"`/`"uncheck"`/`"toggle"`）・fail-closed hydration を
-//! [`crate::switch::Switch`] と揃える。indeterminate（3 値目）は
-//! [`Checkable`] のスコープ外のため、[`Checkbox`]
-//! の dispatch/hydration 経路では表現できない — インタラクティブな
-//! tri-state 対応（プログラム的な indeterminate 設定の dispatch/hydration
-//! 化）は #595 の out-of-scope（PR 本文参照）。SSR 静的 props
-//! （[`CheckedState::Indeterminate`]）としての表現は本モジュールのパーツ
-//! 関数群で引き続き可能。
-//!
-//! # フォーカスリング契約（`data-focus-visible`、イシュー #709）
-//!
-//! 実フォーカスは [`hidden_input`]（visually-hidden なネイティブ
-//! `<input type="checkbox">`）が受けるため、[`switch`](crate::switch) と
-//! 同型の hidden-input パターンに該当し、[`crate::data_attrs::data_focus_visible`]
-//! を [`root`]/[`control`] へ出力できる（契約は同関数の doc を参照）。
-//! `fandhe-frontend-pre-styled-ui` に Checkbox の styled ラッパーは
-//! イシュー #709 時点で未実装のため、CSS 側の recipe 追加は本イシューの
-//! 対象外（本 doc は headless 層の契約のみを先行して確立する）。
+//! # フォーカスリング契約
+//! 実フォーカスは [`hidden_input`] が受けるため [`crate::data_attrs::data_focus_visible`] を [`root`]/[`control`] へ出力できる。
+//! styled の CSS recipe は #709 時点で未実装（本 doc は headless 層の契約のみ）。
 //!
 //! # セキュリティ不変条件
-//!
-//! - 全パーツは [`crate::anatomy::Anatomy::part`]（内部で
-//!   [`fandhe_frontend_core::el`] へ委譲）を経由する薄い委譲であり、独自の
-//!   エスケープ処理・HTML 文字列直接組み立て・`raw_html()` 使用は行わない
-//!   （`docs/api/component-api.md` §4 定義規則 1・2 準拠）。
-//! - フレームワークが固定する属性（`data-scope`/`data-part`/`data-state`/
-//!   `type`/`checked`/`aria-checked`/`aria-hidden`/`hidden`/`disabled`/
-//!   `required`）は呼び出し側 `attrs` に同名キー（ASCII 大文字小文字無視）が
-//!   含まれていても fail-closed で除去し、フレームワーク値を優先する
-//!   （`Anatomy::part` の `data-scope`/`data-part` フィルタと同型の防御。
-//!   [`fandhe_frontend_core::el`] は重複属性を除去しないため、パーツ側で
-//!   多重定義を防ぐ責務を負う）。
-//! - `name`/`value`・呼び出し側 `attrs` の動的値は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する
-//!   （`tests/checkbox_escape.rs` で回帰固定）。
+//! 全パーツは [`crate::anatomy::Anatomy::part`] 経由で `raw_html()` を使わず、動的値は既定エスケープを経由する
+//! （`docs/api/component-api.md` §4）。固定属性（`data-scope`/`data-part`/`data-state`/`type`/`checked`/`aria-checked`/
+//! `aria-hidden`/`hidden`/`disabled`/`required`）は呼び出し側 `attrs` の同名キー（大文字小文字無視）を fail-closed で除去する。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_checked, aria_hidden, AriaChecked};
@@ -568,8 +516,7 @@ mod tests {
 
     #[test]
     fn root_drops_caller_supplied_state_attrs_case_insensitively() {
-        // レビュー指摘: state_attrs() 系キーが drop_reserved の対象外で
-        // 重複属性・状態偽装が起きていた回帰を固定する。
+        // state_attrs() 系キーも drop_reserved の対象で、重複属性・状態偽装が起きないことを固定する。
         let node = root(
             &checked(),
             vec![
