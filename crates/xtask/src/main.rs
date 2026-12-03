@@ -1,166 +1,61 @@
-//! `xtask`: このワークスペースの CI 計測・自己保守用ツール群のエントリポイント。
-//! 開発者用ツールであり、配布物（fandhe-frontend-* クレート）には含めない。
+//! `xtask`: このワークスペースの CI 計測・自己保守用ツール群のエントリポイント。開発者用ツールであり、
+//! 配布物（fandhe-frontend-* クレート）には含めない。CLI 契約の回帰テストは
+//! `xtask/tests/cli_<サブコマンド名>.rs`。
 //!
-//! サブコマンド:
-//! - `check-deps --package <NAME> [--package <NAME> ...]`: REQ-3（依存グラフ上限
-//!   60 件以内・深さ 6 以内、`docs/spec/04-requirements.md`）の実測（`check_deps`
-//!   モジュールの TASK-3.1a 計測ロジック）と判定（TASK-3.1b の `judge`）を行い、
-//!   TASK-3.1c の CI（`.github/workflows/deps-check.yml`）が終了コードと
-//!   1 行サマリ（`check_deps::format_report` 参照）で PASS/FAIL を判定できるようにする。
-//!   CLI 契約の回帰テストは `xtask/tests/cli_check_deps.rs`。
+//! サブコマンド（判定ルール・1 行サマリの書式は各モジュールの doc を参照）:
+//! - `check-deps --package <NAME> [--package <NAME> ...]`: REQ-3（依存グラフ上限 60 件以内・深さ 6 以内、
+//!   `docs/spec/04-requirements.md`）の実測と判定（`check_deps`、TASK-3.1a〜c）。複数指定でも `cargo metadata` は
+//!   1 回のみ。CI は `.github/workflows/deps-check.yml` が終了コードと 1 行サマリで判定する。
+//! - `list-build-scripts --package <NAME> [--package <NAME> ...]`: REQ-3（サプライチェーン監査可能性、
+//!   PoC-2 脅威モデル）のうち `build.rs` 保有クレートの列挙（TASK-3.2a、`list_build_scripts`）。
+//!   1 行サマリを Step Summary に転記する（TASK-3.2b・イシュー #21）。
+//! - `check-core-deps`（引数なし）: イシュー #154（REQ-3 受け入れ基準 1）。`check_deps::ZERO_DEP_CRATES` と実
+//!   workspace メンバーの積集合について `Normal`/`Dev`/`Build` すべての辺を辿り、第一者（path dependency）を除く
+//!   外部依存が 1 件でもあれば FAIL にする専用ゲート（`check-deps` の 60/6 判定とは別）。判定対象は CLI 引数で差し替え不可。
+//! - `check-loc`（引数なし）: TASK-8.2b（イシュー #62, REQ-8）と REQ-11 受け入れ基準 3（イシュー #156）の共用。
+//!   `check_loc::LOC_CHECK_TARGETS`（`static/view-transitions.js` / `static/wasm-full-init.js`）の実効 LOC が
+//!   `MAX_EFFECTIVE_LOC`（10 行）以内か。対象不在・読み取り失敗も超過と同様に fail-closed。判定対象・しきい値は
+//!   CLI 引数で差し替え不可。
+//! - `check-image-size --image <TAG> [--limit-mb <N>]`: TASK-9.3b（イシュー #103, REQ-9）。非圧縮サイズが既定 50MB
+//!   以内か。`--limit-mb` は動作確認・段階導入のための上書きで既定を弱める運用は想定しない。CI
+//!   （`.github/workflows/image-size.yml`）はルート `Dockerfile`（TASK-9.3a・イシュー #102）の `docker build` 結果を
+//!   渡す契約で、未マージの間は計測失敗＝fail-closed で FAIL する。
+//! - `wasm-node-smoke [--build-only]`: イシュー #297（TASK-10.2 残課題、PR #220 §10 でスコープ外とされた項目）。
+//!   `docs/design/wasm-build-integration.md` §6.4 の nodejs ターゲット開発フローの自動化（`wasm_node_smoke`）。
+//!   Cargo.lock 解決済み `wasm-bindgen` と CLI の完全一致検証 → wasm32 ビルド → `--target nodejs` バインディング生成 →
+//!   （`--build-only` を除き）node 実行・既定エスケープ（REQ-1）回帰検証。CI は `ci.yml` の `wasm-node-smoke` ジョブ。
+//!   判定対象クレート・出力先は定数固定。
+//! - `bench-ssr [--baseline <FILE>]`: イシュー #1317。SSR 性能計測（`bench_ssr`）。JSON 1 行を stdout へ出力し、既定
+//!   エスケープ（REQ-1）回帰検知（`escape_ok`）・行数一致検知（`row_count_ok`）が `false` なら終了コード 1（fail-closed）。
+//!   `--baseline` を渡すと `bench-ssr-compare:` 行群で回帰比較を追加出力する（report-only、終了コードへ影響しない）。
+//!   計測回数・行数の CLI 差し替え口は意図的に設けない。
+//! - `check-version-bump --base-ref <REF> [--pr-body-file <PATH>] [--index-base-url <URL>]`: イシュー #638。公開済み
+//!   クレートの実体が変更されたのに version が既公開のままの PR を検知する（`check_version_bump`）。PR 本文の
+//!   `version-bump-exempt: <crate-name>`（完全一致のみ）で免除でき、環境起因の失敗は `environment error: ` プレフィックス付きで
+//!   fail-closed。呼び出し元は `ci.yml` の `version-bump-guard` ジョブ（PR コンテキストのみ）。
+//! - `check-dep-versions [--fix]`: イシュー #657。workspace 内 `path + version` 併記依存の version 要求が依存先の現行
+//!   version へ追随しているかを検知する（`check_dep_versions`、ネットワーク照会なし）。既定は検知のみで fail-closed
+//!   （CI は `ci.yml` の `dep-version-check` ジョブ）。`--fix` は version 不一致のみをローカルで自動修正するオプトインで、
+//!   書き換え位置を一意特定できない場合は一切書き換えない。
+//! - `patch-template-smoke --project-dir <DIR> --repo-root <DIR> [--index-base-url <URL>]`: イシュー #885（#884 の後続）。
+//!   `template-app-wasm-smoke` ジョブの「fw new」直後に実行し、crates.io 未公開で解決できない fandhe-frontend-* 依存
+//!   だけを `[patch.crates-io]`（`--repo-root` 配下 `crates/<dir>` への絶対 path）へ切り替えて `Cargo.lock` を削除する
+//!   （`patch_template_smoke`。再現性低下は意図的に許容し stdout へ明記）。全依存が解決可能なら無変更。緩和用の環境変数・
+//!   CLI フラグは設けず、crates.io 公開の承認境界（`release.yml`）は変更しない。設計は `docs/ci/version-bump-publish-order-gap.md`。
+//! - `check-ruleset-sync [--manifest <PATH>] [--repo <owner/repo>] [--branch <NAME>] [--api-base-url <URL>]`: イシュー #2325。
+//!   ruleset `main-protection` の実 GitHub API 状態と正のマニフェスト（既定 `.github/required-status-checks.json`）の一致を
+//!   検知する（`check_ruleset_sync`）。GitHub API へは読み取り専用（GET）で、`GITHUB_TOKEN` 環境変数があれば
+//!   `Authorization: Bearer` ヘッダを付与する（値はログへ出さない）。curl 不在・ネットワーク不達・想定外 HTTP status・
+//!   JSON パース不能・`required_status_checks` rule 0 件はすべて `environment error: ` プレフィックス付きで fail-closed。
+//!   呼び出し元は `ci.yml` の `dep-version-check` ジョブ（push・PR）。ワークフロー YAML との整合は
+//!   `xtask/tests/workflow_required_checks_manifest.rs` が担う。
+//! - `check-vercel-output --output-dir <DIR> [--expect-basic-auth-middleware]`: イシュー #3292（フラグは #3344）。
+//!   `examples/vercel-ssg` の Vercel Build Output API v3 出力ツリーを構造検証する（`check_vercel_output`）。既定は
+//!   `functions/` の非存在（案 c、`docs/design/vercel-deployment-strategy.md`）、フラグ指定時は opt-in Basic 認証 Routing
+//!   Middleware（#3343）の出力構造。判定対象は CLI 引数で差し替え不可。実デプロイは行わない。呼び出し元は `ci.yml` の `test` ジョブ。
 //!
-//! 複数 `--package` 指定時も `cargo metadata` は 1 回のみ実行する
-//! （`check_deps::measure_many_from_cargo_metadata` 参照。Bugbot 指摘
-//! 「metadata rerun per package」への対応）。
-//!
-//! - `list-build-scripts --package <NAME> [--package <NAME> ...]`: REQ-3
-//!   （サプライチェーン監査可能性、PoC-2 脅威モデル）のうち `build.rs` 保有クレートの
-//!   機械的列挙（TASK-3.2a、`list_build_scripts` モジュール）。CI ワークフロー
-//!   （`.github/workflows/deps-check.yml`）への組み込みは TASK-3.2b（イシュー #21）で、
-//!   1 行サマリ（`list_build_scripts::format_inventory` 参照）を Step Summary に
-//!   転記する。CLI 契約の回帰テストは `xtask/tests/cli_list_build_scripts.rs`。
-//!
-//! - `check-core-deps`（引数なし）: イシュー #154（REQ-3 受け入れ基準 1）。
-//!   `check_deps::ZERO_DEP_CRATES` と実 workspace メンバーの積集合について
-//!   `Normal`/`Dev`/`Build` すべての辺を辿り、workspace 内の第一者パッケージ
-//!   （path dependency）を除いた「真の外部依存」が 1 件でも存在しないかを
-//!   `check_deps::measure_external_only` で計測し判定する（`check_deps::judge_zero`）。
-//!   `check-deps --package fandhe-frontend-core` の 60/6 判定とは別に「ゼロであること」を
-//!   専用ゲートとして強制する。判定対象は CLI 引数で差し替え不可
-//!   （`ZERO_DEP_CRATES` 参照。上限を弱める経路を作らない設計）。
-//!   CLI 契約の回帰テストは `xtask/tests/cli_check_core_deps.rs`。
-//!
-//! - `check-loc`（引数なし）: TASK-8.2b（イシュー #62, REQ-8 受け入れ基準）と
-//!   REQ-11 受け入れ基準 3（イシュー #156）の共用ゲート。
-//!   `check_loc::LOC_CHECK_TARGETS`（`static/view-transitions.js` /
-//!   `static/wasm-full-init.js`）について、それぞれコメント・空行を除いた
-//!   実効 LOC を計測し、`check_loc::MAX_EFFECTIVE_LOC`（10 行）以内かを判定
-//!   する（`check_loc::judge`）。対象ファイルの不在・読み取り失敗も超過と
-//!   同様に fail-closed とする。判定対象・しきい値は CLI 引数で差し替え
-//!   不可。CLI 契約の回帰テストは `xtask/tests/cli_check_loc.rs`。
-//!
-//! - `check-image-size --image <TAG> [--limit-mb <N>]`: TASK-9.3b（イシュー #103,
-//!   REQ-9 受け入れ基準）。`docker image inspect --format {{.Size}}` で対象イメージの
-//!   非圧縮サイズを計測し（`check_image_size` モジュールの `measure`）、既定 50MB
-//!   （`check_image_size::REQ9_IMAGE_SIZE_LIMIT_BYTES`）以内かを判定する
-//!   （`check_image_size::judge`）。`--limit-mb` は動作確認・段階導入のための
-//!   上書きであり、既定値を弱める運用は想定しない。CI ワークフロー
-//!   （`.github/workflows/image-size.yml`）はルート `Dockerfile`
-//!   （TASK-9.3a／イシュー #102）を `docker build` した結果を本サブコマンドに渡す
-//!   契約で、Dockerfile 未マージの間は意図的に計測失敗＝fail-closed で FAIL する。
-//!   CLI 契約の回帰テストは `xtask/tests/cli_check_image_size.rs`。
-//!
-//! - `wasm-node-smoke [--build-only]`: イシュー #297（TASK-10.2 残課題、出典
-//!   PR #220 §10 スコープ外節）。`docs/design/wasm-build-integration.md` §6.4 が
-//!   文書化していた nodejs ターゲット開発フロー（`cargo build --target
-//!   wasm32-unknown-unknown` → `wasm-bindgen --target nodejs` → `node -e
-//!   "require(...)"`）を自動化する（`wasm_node_smoke` モジュール）。
-//!   Cargo.lock 解決済み `wasm-bindgen` バージョンと `wasm-bindgen --version`
-//!   の完全一致検証（`dist-server/build.rs::expected_wasm_bindgen_version`
-//!   と同一契約）→ wasm32 ビルド → `--target nodejs` バインディング生成 →
-//!   （`--build-only` 指定時を除き）node 実行での動作確認・既定エスケープ
-//!   （REQ-1）回帰検証を行う。呼び出し元は `.github/workflows/ci.yml` の
-//!   `wasm-node-smoke` ジョブ。1 行サマリは `wasm_node_smoke::format_report`
-//!   参照。CLI 契約の回帰テストは `xtask/tests/cli_wasm_node_smoke.rs`。
-//!
-//! - `bench-ssr [--baseline <FILE>]`: イシュー #1317。非追跡領域（`_/bench/fandhe/ssr`）
-//!   で行っていた SSR 性能計測（rows=1,000/10,000 テーブルの `render()` 時間）を
-//!   常設化する（`bench_ssr` モジュール）。JSON 1 行を stdout へ出力し、既定エスケープ
-//!   （REQ-1）回帰検知（`escape_ok`）・行数一致検知（`row_count_ok`）が `false` の
-//!   場合は終了コード 1（fail-closed）。`--baseline <FILE>` に過去の本コマンド出力
-//!   （JSON 1 行）を渡すと `bench-ssr-compare:` 行群で回帰比較を追加出力する
-//!   （report-only、終了コードへは影響しない）。計測回数・行数の CLI 差し替え口は
-//!   意図的に設けない。1 行サマリ・JSON スキーマは `bench_ssr` モジュール doc 参照。
-//!   CLI 契約の回帰テストは `xtask/tests/cli_bench_ssr.rs`。
-//!
-//! - `check-version-bump --base-ref <REF> [--pr-body-file <PATH>] [--index-base-url <URL>]`:
-//!   イシュー #638。公開済みクレート（crates.io）の実体（`src/` / `Cargo.toml` /
-//!   `build.rs`）が変更されているのに `Cargo.toml` の version が既公開バージョンの
-//!   ままの PR を検知する（`check_version_bump` モジュール）。headless-ui 0.1.0 公開後、
-//!   バージョンバンプなしの破壊的変更がマージされ main を赤にした事故（PR #611 → 復旧
-//!   PR #634）が動機。`--pr-body-file` に渡した PR 本文中の
-//!   `version-bump-exempt: <crate-name>` 宣言（クレート名の完全一致のみ）で誤検知を
-//!   免除できる。curl 不在・ネットワーク不達・想定外 HTTP status はすべて
-//!   `environment error: ` プレフィックス付きで fail-closed に扱う。呼び出し元は
-//!   `.github/workflows/ci.yml` の `version-bump-guard` ジョブ（PR コンテキストのみ）。
-//!   1 行サマリは `check_version_bump::format_report` 参照。CLI 契約の回帰テストは
-//!   `xtask/tests/cli_check_version_bump.rs`。
-//!
-//! - `check-dep-versions [--fix]`: イシュー #657。workspace 内メンバー間の
-//!   `path + version` 併記依存について、依存元の `version = "..."` 要求が
-//!   依存先の現行 version へ追随しているかを検知する（`check_dep_versions`
-//!   モジュール）。headless-ui 0.1.0 → 0.2.0 バンプ時、依存元（pre-styled-ui /
-//!   wasm-full / xtask）の `version = "..."` 追随が sed による手動一括変更を
-//!   要した実績（`check-version-bump` の是正メッセージによる注意喚起のみでは
-//!   機械検知手段がなかった、PR #647 out-of-scope）が動機。ネットワーク照会は
-//!   一切行わない（`cargo metadata --no-deps` のみ）。既定（引数なし）は検知の
-//!   みで fail-closed（CI: `.github/workflows/ci.yml` の `dep-version-check`
-//!   ジョブ）。`--fix` は version 不一致（ルール 1）のみをローカルで自動修正する
-//!   オプトイン手段で、書き換え位置を一意特定できない場合は一切書き換えない。
-//!   1 行サマリは `check_dep_versions::format_report` 参照。CLI 契約の回帰
-//!   テストは `xtask/tests/cli_check_dep_versions.rs`。
-//!
-//! - `patch-template-smoke --project-dir <DIR> --repo-root <DIR>
-//!   [--index-base-url <URL>]`: イシュー #885（採用案の実装、イシュー #884の
-//!   後続）。`template-app-wasm-smoke` ジョブ（`.github/workflows/ci.yml`）の
-//!   「fw new」直後に実行し、生成プロジェクトのルート `Cargo.toml` ・
-//!   `wasm/Cargo.toml` が要求する fandhe-frontend-* 各バージョンを crates.io
-//!   sparse index へ照会する（`patch_template_smoke` モジュール、
-//!   `check_version_bump::query_index` を再利用）。バンプ先バージョンが
-//!   未公開で crates.io 実解決が成立しない依存についてのみ、当該マニフェストへ
-//!   `[patch.crates-io]`（`--repo-root` 配下 `crates/<dir>` への絶対 path）を
-//!   注入して対応する `Cargo.lock` を削除する（再現性低下は意図的に許容し
-//!   stdout へ明記する）。全依存が crates.io で解決可能なら無変更。緩和用の
-//!   環境変数・CLI フラグは設けない（既存の迂回禁止原則と同型）。1 行サマリは
-//!   `patch_template_smoke::format_dep_report` 参照
-//!   （`template-app-wasm-smoke: dep=<crate> version=<v>
-//!   resolution=<crates-io|path-override>`）。crates.io 公開の承認境界
-//!   （`release.yml`）は一切変更しない。詳細設計は
-//!   `docs/ci/version-bump-publish-order-gap.md` を参照。CLI 契約の回帰
-//!   テストは `xtask/tests/cli_patch_template_smoke.rs`。
-//!
-//! - `check-ruleset-sync [--manifest <PATH>] [--repo <owner/repo>] [--branch <NAME>]
-//!   [--api-base-url <URL>]`: イシュー #2325。ruleset `main-protection`
-//!   （branch protection の `required_status_checks`）の実 GitHub API 状態と、
-//!   本ワークスペースが持つ正のマニフェスト（既定
-//!   `.github/required-status-checks.json`）が一致しているかを検知する
-//!   （`check_ruleset_sync` モジュール）。implement-issue-tree の autoMerge
-//!   G0 ゲート（PR HEAD 上の client-only チェック検出）が要求する「ruleset は
-//!   PR で報告される全 context を個別列挙する」という実態と、`.claude/rules/ci.md`
-//!   の記述が乖離していた事故が動機。GitHub API へは読み取り専用（GET）で
-//!   アクセスし、`GITHUB_TOKEN` 環境変数があれば `Authorization: Bearer`
-//!   ヘッダを付与する（値はログへ一切出力しない）。curl 不在・ネットワーク
-//!   不達・想定外 HTTP status・JSON パース不能・`required_status_checks`
-//!   rule 0 件はすべて `environment error: ` プレフィックス付きで
-//!   fail-closed に扱う。呼び出し元は `.github/workflows/ci.yml` の
-//!   `dep-version-check` ジョブ（push・PR 双方）。1 行サマリは
-//!   `check_ruleset_sync::format_entry_line`/`format_strict_line` 参照。
-//!   CLI 契約の回帰テストは `xtask/tests/cli_check_ruleset_sync.rs`。ワーク
-//!   フロー YAML との整合（マニフェスト ⇔ workflows）はオフライン契約テスト
-//!   `xtask/tests/workflow_required_checks_manifest.rs` が別途担う。
-//!
-//! - `check-vercel-output --output-dir <DIR> [--expect-basic-auth-middleware]`:
-//!   イシュー #3292（`--expect-basic-auth-middleware` はイシュー #3344）。
-//!   `examples/vercel-ssg`（#3290）が生成する Vercel Build Output API v3
-//!   出力ツリー（`.vercel/output/config.json` + `static/`）を JSON として
-//!   パースし、型・キー・参照整合まで構造的に検証する（`check_vercel_output`
-//!   モジュール）。既存検証（`examples/vercel-ssg/tests/build_output.rs`・
-//!   `crates/cli/tests/new_gate_e2e.rs`）は部分文字列一致のみで、型崩れ・
-//!   キー打ち間違いを検知できないことが動機。既定は `functions/` の非存在を
-//!   検証する（案 c: 静的配置のみ、`docs/design/vercel-deployment-strategy.md`）。
-//!   `--expect-basic-auth-middleware` を渡すと、`examples/vercel-ssg` の
-//!   opt-in Basic 認証 Routing Middleware（#3343）が生成する
-//!   `functions/_middleware.func/` 構造を代わりに検証する
-//!   （`check_vercel_output::FunctionsExpectation`）。Vercel への実デプロイは
-//!   行わない。呼び出し元は `.github/workflows/ci.yml` の `test` ジョブ
-//!   （examples gate e2e 直後のステップ）。判定対象は CLI 引数で差し替え
-//!   不可。1 行サマリ・総括行は
-//!   `check_vercel_output::format_line`/`format_summary` 参照。CLI 契約の
-//!   回帰テストは `xtask/tests/cli_check_vercel_output.rs`。
-//!
-//! `core` / `interactive` と異なりプロセス起動（`std::process::Command`）を行うが、
-//! `unsafe` は使わない（REQ-2 は core/interactive 限定だが、xtask でも forbid する。
-//! core/tests/unsafe_boundary.rs の WASM/FFI 境界許可リストにも含まれない）。
+//! `core` / `interactive` と異なりプロセス起動（`std::process::Command`）を行うが、`unsafe` は使わない（REQ-2 は
+//! core/interactive 限定だが、xtask でも forbid する。core/tests/unsafe_boundary.rs の WASM/FFI 境界許可リストにも含まれない）。
 
 #![forbid(unsafe_code)]
 
@@ -205,7 +100,7 @@ fn main() -> ExitCode {
             // 返す契約になっており、サブコマンド自体が不明・未指定の場合も
             // 同じ「usage エラー」区分として揃える。ExitCode::FAILURE (1) の
             // ままだと呼び出し元が判定失敗（1）と usage エラー（2）を区別
-            // できない（Bugbot 指摘: wrong exit code for usage errors）。
+            // できない。
             ExitCode::from(2)
         }
         None => {
@@ -1083,11 +978,9 @@ failures are not auto-fixable)."
 /// 環境エラー）は終了コード 1。
 ///
 /// 呼び出し元は 2 経路（イシュー #895）: (1) `.github/workflows/ci.yml` の
-/// `template-app-wasm-smoke` ジョブ（イシュー #885、当初の導入経路）、
-/// (2) `crates/cli/tests/new_gate_e2e.rs::apply_patch_template_smoke`
-/// （app テンプレート gate e2e、version-bump-guard・`template_vendor_drift`
-/// との三すくみが smoke ジョブと同型で再発するため）。CLI 契約・判定ロジック
-/// は両経路で共用する。
+/// `template-app-wasm-smoke` ジョブ、(2) `crates/cli/tests/new_gate_e2e.rs::apply_patch_template_smoke`
+/// （app テンプレート gate e2e。version-bump-guard・`template_vendor_drift` との
+/// 三すくみが smoke ジョブと同型で再発するため）。CLI 契約・判定ロジックは両経路で共用する。
 fn run_patch_template_smoke(args: &[String]) -> ExitCode {
     let mut project_dir: Option<String> = None;
     let mut repo_root: Option<String> = None;

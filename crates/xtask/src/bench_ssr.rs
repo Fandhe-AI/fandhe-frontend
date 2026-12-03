@@ -1,83 +1,23 @@
-//! SSR 性能ベンチの常設コマンド（イシュー #1317）。
+//! SSR 性能ベンチの常設コマンド `cargo run -p xtask -- bench-ssr`（イシュー #1317。呼び出し元は `run_bench_ssr`）。
 //!
-//! 非追跡領域（`_/bench/fandhe/ssr`、gitignore 対象）で行っていた SSR
-//! スループット計測を、`cargo run -p xtask -- bench-ssr` として本リポジトリへ
-//! 正式化する。非追跡領域はこのリポジトリの成果物として再現・回帰比較でき
-//! ないため、ワークロード・計測手順・出力スキーマは以下に転記して本モジュール内で
-//! 自己完結させる（呼び出し元は `xtask/src/main.rs::run_bench_ssr`）。
-//!
-//! # ワークロード（固定・CLI から差し替え不可）
-//!
-//! `html > body > (header > h1 "Benchmark") + (table#bench-table > tbody >
-//! tr×N) + (footer > p "generated N rows")`。各行 `tr` は
-//! `td(連番) + td(XSS ペイロード混入ラベル)`。ラベルは
-//! `Row <i> & "quoted" 'single' <script>alert(1)</script>`（既定エスケープ
-//! 対象 5 文字 `&` `<` `>` `"` `'` を全て含む）で、既定エスケープ（REQ-1）
-//! を経由する [`fandhe_frontend_core::text`] のみで出力する（`format!` に
-//! よる HTML 文字列の直接組み立ては行わない、`coding-rust.md` 厳守）。
-//! 乱数は使わず、`rows` のみに依存する決定的な構造にする。
-//!
-//! ワークロードを固定し CLI から差し替え不可にしているのは、`check-loc` 等の
-//! 「判定対象は差し替え不可」という既存設計原則を踏襲し、before/after 比較の
-//! 前提（同一ワークロード）を崩さないため。
-//!
-//! # 計測手順
-//!
-//! - rows=1,000: ウォームアップ 20 回 + 計測 100 回
-//! - rows=10,000: ウォームアップ 2 回 + 計測 10 回
-//!
-//! 計測対象は [`fandhe_frontend_core::render`] による HTML 文字列化
-//! （エスケープ処理を含む「SSR 描画」コスト）のみとし、[`std::time::Instant`]
-//! で計測してミリ秒単位で記録する。`page(rows)` によるノード木構築は
-//! タイマー開始**前**に行い計測対象から意図的に除外する（構築コストと
-//! 描画コストを混ぜると、両者の内訳変化が「SSR 描画性能の回帰」として
-//! 誤って現れうるため。`_/bench` 側プロトコルとの比較可能性を保つ判断でも
-//! ある）。`page(rows)` の入力（`rows`）・`render()` の戻り値の双方へ
-//! [`std::hint::black_box`] を通し、定数畳み込み・ループ外巻き上げによる
-//! 非現実的な計測値を防ぐ（`bench_binding_update` モジュール（イシュー #592
-//! PR #623 レビュー知見）と同じ対策）。
-//!
-//! # 出力（stdout・JSON 1 行）
-//!
-//! `framework` / `version`（`fandhe-frontend-core` の実バージョン。
-//! [`resolve_core_version`] が `cargo metadata --no-deps` のみで解決し
-//! ネットワークアクセスは行わない）/ `mode`（常に `"ssr"`）/
-//! `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]。ワークロード
-//! 定義・出力スキーマの fingerprint）/ `rows1k` ・
-//! `rows10k`（各 `iters`/`mean_ms`/`p50_ms`/`p95_ms`/`min_ms`）/
-//! `html_bytes_1k`（rows=1,000 出力の UTF-8 バイト数） / `escape_ok` /
-//! `row_count_ok` / `notes`（`profile=debug` または `profile=release`。
-//! `cfg!(debug_assertions)` で判定し、異なるビルドプロファイル間の比較誤用を
-//! 機械検知可能にする）。
-//!
-//! # 検証（fail-closed）・回帰比較（report-only）
-//!
-//! `escape_ok`（1k 出力に生の `<script>alert(1)</script>` が含まれない）・
-//! `row_count_ok`（`<tr` 出現回数が 1,000 と一致）のいずれかが `false` の場合、
-//! 呼び出し元（`run_bench_ssr`）は JSON 行を出力したうえで終了コード 1 を
-//! 返す。この検証を緩和する CLI 引数・環境変数は設けない。
-//!
-//! 任意の `--baseline <FILE>`（呼び出し元がパースして [`compare`] へ渡す）を
-//! 指定すると、過去の本コマンド出力（JSON 1 行）との差分を
-//! `bench-ssr-compare: metric=<name> baseline=<b> current=<c> delta_pct=<±x.xx>`
-//! の行群として追加出力する。**report-only**（数値比較を根拠に判定・終了
-//! コードを変えない）とし、CI 閾値ゲート化は本イシューの明示スコープ外
-//! （実装計画 §8）のため行わない。数値比較の前に「同一ワークロード」で
-//! あることをスキーマ検証する（[`compare`] が呼ぶ
-//! [`validate_baseline_workload`]。`framework`/`mode`/`notes`〔ビルド
-//! プロファイル〕/`workload_schema_version`〔ワークロード定義・出力
-//! スキーマの fingerprint、[`WORKLOAD_SCHEMA_VERSION`]〕/ 各 `iters` の
-//! 完全一致を要求し、`version` のみバージョン
-//! 間比較を意図的に許容する例外とする。不一致は
-//! [`BenchSsrError::InvalidBaseline`] として拒否し、異なるビルドプロファイル
-//! 間の比較誤用を機械検知可能にする）。
-//!
-//! # CI ゲート化しない設計判断
-//!
-//! `bench_binding_update` と同じ理由（計測値は実行環境・負荷に依存し、
-//! しきい値判定は偽陽性/偽陰性の温床になる）により、本サブコマンドの終了
-//! コードは検証結果（`escape_ok`/`row_count_ok`）にのみ依存し、性能数値の
-//! 良し悪しには依存しない。
+//! - ワークロード（固定・CLI から差し替え不可。before/after 比較の前提を保つ）: `html > body > (header > h1) +
+//!   (table#bench-table > tbody > tr×N) + (footer > p "generated N rows")`、各行 `td(連番) + td(ラベル)`。
+//!   ラベル `Row <i> & "quoted" 'single' <script>alert(1)</script>` はエスケープ対象 5 文字を全て含み、既定エスケープ
+//!   （REQ-1）を経由する [`fandhe_frontend_core::text`] のみで出力する（`format!` 直組みは `coding-rust.md` で禁止）。乱数なし。
+//! - 計測: rows=1,000 はウォームアップ 20 + 計測 100 回、rows=10,000 は 2 + 10 回。[`fandhe_frontend_core::render`]
+//!   の HTML 文字列化だけを [`std::time::Instant`] でミリ秒計測し、`page(rows)` の木構築はタイマー前に行って除外する。
+//!   `rows` と `render()` の戻り値に [`std::hint::black_box`] を通す（`bench_binding_update` と同じ対策）。
+//! - 出力（stdout・JSON 1 行）: `framework` / `version`（core の実バージョン。[`resolve_core_version`] が
+//!   `cargo metadata --no-deps` のみで解決しネットワークに触れない）/ `mode`（常に `"ssr"`）/
+//!   `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]）/ `rows1k`・`rows10k`（各 `iters`/`mean_ms`/
+//!   `p50_ms`/`p95_ms`/`min_ms`）/ `html_bytes_1k` / `escape_ok` / `row_count_ok` / `notes`（`profile=debug`
+//!   か `profile=release`、`cfg!(debug_assertions)` で判定）。
+//! - 検証（fail-closed）: `escape_ok`（1k 出力に生の `<script>alert(1)</script>` が無い）か `row_count_ok`（`<tr` が 1,000 件）が
+//!   `false` なら JSON 行を出力したうえで終了コード 1（緩和手段なし）。終了コードは性能数値に依存せず CI 閾値ゲート化もしない。
+//! - 回帰比較（report-only）: 任意の `--baseline <FILE>`（[`compare`] へ渡す）で
+//!   `bench-ssr-compare: metric=<name> baseline=<b> current=<c> delta_pct=<±x.xx>` の行群を追加出力する。
+//!   比較前に [`validate_baseline_workload`] が `framework`/`mode`/`notes`/`workload_schema_version`/各 `iters` の
+//!   完全一致を要求し（`version` のみ版間比較を許容）、不一致は [`BenchSsrError::InvalidBaseline`] で拒否する。
 
 use std::fmt;
 use std::hint::black_box;
@@ -107,12 +47,10 @@ const XSS_MARKER: &str = "<script>alert(1)</script>";
 /// 対象文字・行数定数 [`ROWS_1K`]/[`ROWS_10K`]）と出力スキーマ
 /// （[`Report::to_json_line`] のキー集合）を束ねた fingerprint。
 ///
-/// `validate_baseline_workload` が `framework`/`mode`/`notes`/各 `iters` の
-/// 個別フィールド一致に加えてこの値の完全一致を要求することで、将来
-/// 行数・DOM 構造・ラベル内容・エスケープ対象文字集合・出力スキーマの
-/// いずれかを変更した際に、個別フィールドの一致検証だけでは検知できない
-/// 「異なるワークロードなのに `version` 以外の既存フィールドが偶然
-/// 一致する」ケース（codex-review P1 指摘）を機械的に遮断する。
+/// `validate_baseline_workload` が `framework`/`mode`/`notes`/各 `iters` の個別フィールド一致に
+/// 加えてこの値の完全一致を要求することで、行数・DOM 構造・ラベル内容・エスケープ対象文字集合・
+/// 出力スキーマのいずれかを変更した際に、「異なるワークロードなのに `version` 以外の既存
+/// フィールドが偶然一致する」ケースを機械的に遮断する。
 ///
 /// **本モジュールのワークロード定義・出力スキーマを変更する PR は、
 /// 変更内容が計測値の意味に影響しうる限り必ずこの値をインクリメントする**
@@ -233,9 +171,8 @@ fn json_escape(s: &str) -> String {
 
 /// 1 行分（`tr`）のノードを組み立てる。ラベルは既定エスケープ対象 5 文字
 /// （`&` `<` `>` `"` `'`）すべてを含む意図的な XSS ペイロード混入文字列
-/// （`'single'` はシングルクォートの回帰検知用、codex-review P0 指摘:
-/// シングルクォートのみが未エスケープになる回帰を [`verify`] が見逃して
-/// いた）。必ず [`text`]（既定エスケープ経由）で出力する（`coding-rust.md`:
+/// （`'single'` はシングルクォートのみが未エスケープになる回帰を [`verify`] が
+/// 検知するため）。必ず [`text`]（既定エスケープ経由）で出力する（`coding-rust.md`:
 /// HTML 文字列の直接組み立て禁止の厳守）。
 fn row(i: usize) -> fandhe_frontend_core::Node {
     let label = format!("Row {i} & \"quoted\" 'single' {XSS_MARKER}");
@@ -306,8 +243,7 @@ fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
 ///
 /// `black_box` を入力（`rows`）・出力（`render` 結果）双方に通し、
 /// 最適化器によるループ不変コード移動（LICM）・定数畳み込みを防ぐ
-/// （`bench_binding_update::measure` と同じ対策、イシュー #592 PR #623
-/// レビュー知見）。
+/// （`bench_binding_update::measure` と同じ対策）。
 fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (Stats, String) {
     for _ in 0..warmup {
         let node = page(black_box(rows));
@@ -324,8 +260,7 @@ fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (Stats, String) {
         durations_ms.push(elapsed_ms);
         // ループ内・毎回 black_box へ通し、最適化器が「戻り値は最終回のみ
         // 観測される」と証明してループ不変コード移動（LICM）を行うのを防ぐ
-        // （`bench_binding_update::measure` と同型の対策、イシュー #592
-        // PR #623 レビュー指摘）。
+        // （`bench_binding_update::measure` と同型の対策）。
         last_html = black_box(html);
     }
 
@@ -335,25 +270,18 @@ fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (Stats, String) {
 /// 検証結果 `(escape_ok, row_count_ok)` を返す。
 ///
 /// - `escape_ok`: 各行のラベル（[`row`] が組み立てる
-///   `"Row {i} & \"quoted\" 'single' <script>alert(1)</script>"`）が、独立に
-///   組み立てたエスケープ済みリテラル `"Row {i} &amp; &quot;quoted&quot;
-///   &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;"` と完全一致
-///   するかを `0..expected_rows` の全行について検証し、かつ未エスケープの生ラベルが
-///   出力中に存在しないことも併せて検証する（既定エスケープ回帰の検知、
-///   REQ-1）。**期待値はレンダリング経路が使う
-///   [`fandhe_frontend_core::escape_html`] を呼ばずに固定リテラルとして
-///   組み立てる**（codex-review P0 指摘: 検証対象と同じ関数で期待値を
-///   生成すると、例えば `escape_html` が `<` をエスケープしなくなった場合に
-///   実際の HTML と期待値が同じ未エスケープ文字列に揃ってしまい、
-///   `escape_ok=true` のまま生の `<script>` 混入を見逃す）。生の
-///   `XSS_MARKER` 不在のみを見る素朴な部分一致では、`&`/`"` だけが
-///   未エスケープになる・開始タグと終了タグの一方だけが未エスケープになる
-///   といった**部分的な**回帰が `escape_ok=true` へすり抜けてしまう
-///   （直前の codex-review 指摘）。エスケープ済みラベル文字列全体の完全
-///   一致にすることで、5 対象文字（`&` `<` `>` `"` `'`）のどれか 1 つでも
-///   エスケープが崩れれば必ず不一致になり検知できる。`verify` は計測
-///   ループの外（`run`）から 1 回だけ呼ばれるため、行数分のループ・
-///   文字列確保のコストは許容できる
+///   `"Row {i} & \"quoted\" 'single' <script>alert(1)</script>"`）が、独立に組み立てた
+///   エスケープ済みリテラル `"Row {i} &amp; &quot;quoted&quot; &#x27;single&#x27;
+///   &lt;script&gt;alert(1)&lt;/script&gt;"` と `0..expected_rows` の全行で完全一致し、かつ
+///   未エスケープの生ラベルが出力中に存在しないことを検証する（既定エスケープ回帰の検知、REQ-1）。
+///   - 期待値は [`fandhe_frontend_core::escape_html`] を呼ばず固定リテラルとして組み立てる。
+///     検証対象と同じ関数で期待値を作ると、`escape_html` が `<` をエスケープしなくなっても
+///     実際の HTML と期待値が同じ未エスケープ文字列に揃い、生の `<script>` 混入を見逃す。
+///   - 完全一致にするのは、生の `XSS_MARKER` 不在のみを見る部分一致では `&`/`"` だけ、あるいは
+///     開始タグと終了タグの一方だけが未エスケープという部分回帰がすり抜けるため。
+///     5 対象文字のどれか 1 つでも崩れれば不一致になる。
+///   - `verify` は計測ループの外（`run`）から 1 回だけ呼ばれるため、行数分のループ・
+///     文字列確保のコストは許容できる。
 /// - `row_count_ok`: `<tr` の出現回数が `expected_rows` と一致すること
 fn verify(html: &str, expected_rows: usize) -> (bool, bool) {
     let escape_ok = (0..expected_rows).all(|i| {
@@ -430,13 +358,10 @@ pub fn run(version: String) -> Report {
 /// として fail-closed に扱う（非信頼入力、security.md A08）。
 ///
 /// 数値比較の**前**に [`validate_baseline_workload`] で識別・構成フィールド
-/// （`framework`/`mode`/`notes`〔ビルドプロファイル〕/
-/// `workload_schema_version`〔ワークロード定義・出力スキーマの
-/// fingerprint〕/ 各 `iters`）が
-/// `current` と一致することを検証する（codex-review P1 指摘: 異なる
-/// ワークロード・異なるビルドプロファイル間の意味のない比較を「同一
-/// ワークロードの回帰比較」として report-only 出力してしまうのを防ぐ。
-/// `version` のみバージョン差分比較を意図的に許容する例外として除外する）。
+/// （`framework`/`mode`/`notes`〔ビルドプロファイル〕/`workload_schema_version`〔ワークロード定義・
+/// 出力スキーマの fingerprint〕/ 各 `iters`）が `current` と一致することを検証する。
+/// 異なるワークロード・ビルドプロファイル間の意味のない比較を「同一ワークロードの回帰比較」
+/// として出力しないため。`version` のみバージョン差分比較を意図的に許容する例外として除外する。
 pub fn compare(current: &Report, baseline_json: &str) -> Result<Vec<String>, BenchSsrError> {
     let root = parse(baseline_json).map_err(|e: JsonError| {
         BenchSsrError::InvalidBaseline(format!("failed to parse baseline JSON: {e}"))
@@ -481,17 +406,12 @@ pub fn compare(current: &Report, baseline_json: &str) -> Result<Vec<String>, Ben
 /// `notes`（ビルドプロファイル `profile=debug`/`profile=release`）・
 /// `rows1k.iters`/`rows10k.iters`（本モジュール内で固定される計測回数）・
 /// `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]。行数・DOM 構造・
-/// ラベル内容・エスケープ対象文字集合・出力スキーマの fingerprint。
-/// 上記の個別フィールド一致検証だけではカバーしきれない将来のワーク
-/// ロード変更〔codex-review P1 指摘: 行数・DOM 構造・ラベル内容・
-/// エスケープ対象などが変わっても既存フィールドは一致し得る〕を遮断する）
-/// の完全一致を要求する。**`version` のみ例外**とし検証対象に含めない
-/// （`fandhe-frontend-core` のバージョン間比較を意図的に許容するため、
-/// モジュール冒頭の設計判断どおり）。1 つでも不一致・欠落・型不一致があれば
-/// [`BenchSsrError::InvalidBaseline`] として fail-closed に拒否する
-/// （codex-review P1 指摘: debug baseline と release current のような
-/// 異なるビルドプロファイル間の比較を「正当な回帰比較」として通してしまう
-/// 契約違反の是正）。
+/// ラベル内容・エスケープ対象文字集合・出力スキーマの fingerprint で、個別フィールドの
+/// 一致検証では検知できないワークロード変更を遮断する）の完全一致を要求する。
+/// **`version` のみ例外**とし検証対象に含めない（`fandhe-frontend-core` のバージョン間比較を
+/// 意図的に許容するため、モジュール冒頭の設計判断どおり）。1 つでも不一致・欠落・型不一致が
+/// あれば [`BenchSsrError::InvalidBaseline`] として fail-closed に拒否する（debug baseline と
+/// release current のような異なるビルドプロファイル間の比較を通さない）。
 fn validate_baseline_workload(current: &Report, root: &Json) -> Result<(), BenchSsrError> {
     lookup_str_exact(root, "framework", "fandhe-frontend")?;
     lookup_str_exact(root, "mode", "ssr")?;
@@ -499,8 +419,7 @@ fn validate_baseline_workload(current: &Report, root: &Json) -> Result<(), Bench
     // ワークロード定義（DOM 構造・ラベル内容・エスケープ対象文字集合・
     // 出力スキーマ）の fingerprint。個別フィールドの一致検証だけでは
     // 検知できない「異なるワークロードなのに他フィールドが偶然一致する」
-    // ケースを遮断する（codex-review P1 指摘、[`WORKLOAD_SCHEMA_VERSION`]
-    // rustdoc 参照）。
+    // ケースを遮断する（[`WORKLOAD_SCHEMA_VERSION`] rustdoc 参照）。
     lookup_usize_exact(
         root,
         "workload_schema_version",
@@ -630,8 +549,8 @@ mod tests {
     #[test]
     fn verify_detects_partial_ampersand_and_quote_escape_regression_as_not_ok() {
         // `<` `>` は正しくエスケープされているが `&`/`"` のみ未エスケープに
-        // 壊れたケース（codex-review 指摘: 生の XSS_MARKER 不在のみを見る
-        // 実装だとこの部分回帰を escape_ok=true と誤判定していた）。
+        // 壊れたケース（生の XSS_MARKER 不在のみを見る実装だと escape_ok=true と
+        // 誤判定する部分回帰）。
         let html = "<tr><td>0</td><td>Row 0 & \"quoted\" &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;</td></tr>";
         let (escape_ok, _row_count_ok) = verify(html, 1);
         assert!(
@@ -643,8 +562,7 @@ mod tests {
     #[test]
     fn verify_detects_one_sided_tag_escape_regression_as_not_ok() {
         // 開始タグ `<script>` のみ未エスケープで終了タグ `</script>` は
-        // エスケープ済みという非対称な部分回帰（codex-review 指摘のもう
-        // 一方のシナリオ）。
+        // エスケープ済みという非対称な部分回帰。
         let html = "<tr><td>0</td><td>Row 0 &amp; &quot;quoted&quot; &#x27;single&#x27; <script>alert(1)&lt;/script&gt;</td></tr>";
         let (escape_ok, _row_count_ok) = verify(html, 1);
         assert!(
@@ -656,10 +574,8 @@ mod tests {
     #[test]
     fn verify_detects_single_quote_only_escape_regression_as_not_ok() {
         // `&`/`<`/`>`/`"` は正しくエスケープされているが `'` のみ
-        // `&#x27;` へ変換されず未エスケープのまま残るケース（codex-review
-        // P0 指摘: 生ラベルにも期待値にも `'` を含まない旧実装では、
-        // シングルクォートのみが未エスケープになる回帰を escape_ok=true の
-        // まま見逃していた）。
+        // `&#x27;` へ変換されず未エスケープのまま残るケース
+        // （シングルクォートのみの回帰を escape_ok=true で見逃さない）。
         let html = "<tr><td>0</td><td>Row 0 &amp; &quot;quoted&quot; 'single' &lt;script&gt;alert(1)&lt;/script&gt;</td></tr>";
         let (escape_ok, _row_count_ok) = verify(html, 1);
         assert!(
@@ -832,8 +748,8 @@ mod tests {
 
     #[test]
     fn compare_rejects_mismatched_build_profile() {
-        // codex-review P1 指摘: debug baseline と release current のような
-        // 異なるビルドプロファイル間比較を拒否する（`notes` フィールド）。
+        // debug baseline と release current のような異なるビルドプロファイル間比較を
+        // 拒否する（`notes` フィールド）。
         let current = sample_report(); // notes = "profile=release"
         let mut baseline_report = sample_report();
         baseline_report.notes = "profile=debug".to_string();
@@ -868,10 +784,9 @@ mod tests {
 
     #[test]
     fn compare_rejects_mismatched_workload_schema_version() {
-        // codex-review P1 指摘: 行数・DOM 構造・ラベル内容・エスケープ
-        // 対象などのワークロード変更は `framework`/`mode`/`notes`/`iters`
-        // だけでは検知できないため、独立した fingerprint フィールドで
-        // 不一致を検知できることを確認する。
+        // 行数・DOM 構造・ラベル内容・エスケープ対象などのワークロード変更は
+        // `framework`/`mode`/`notes`/`iters` だけでは検知できないため、独立した
+        // fingerprint フィールドで不一致を検知できることを確認する。
         let current = sample_report();
         let baseline = current.to_json_line().replace(
             &format!("\"workload_schema_version\":{WORKLOAD_SCHEMA_VERSION}"),

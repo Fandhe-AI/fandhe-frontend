@@ -1,57 +1,30 @@
-//! `wasm-node-smoke` サブコマンド: `docs/design/wasm-build-integration.md` §6.4 が
-//! 手順として文書化していた「`fandhe-frontend-wasm-thin`（`web-sys` 非依存な薄い JS グルー
-//! 方式ランタイム）を Node.js から `require()` して素早くロジック確認する」
-//! 開発フローを、イシュー #297（TASK-10.2 残課題、出典 PR #220 §10 スコープ外
-//! 節）で `cargo xtask` サブコマンドとして自動化したもの。
-//!
-//! # 呼び出し元
-//!
-//! `.github/workflows/ci.yml` の `wasm-node-smoke` ジョブが `cargo xtask
-//! wasm-node-smoke` を実行し、CI ゲートとして使う。開発者は手元でも同じ
-//! コマンドを実行できる（`--build-only` で node 実行をスキップし wasm32
-//! ビルドのみ確認可能）。
+//! `wasm-node-smoke` サブコマンド: `docs/design/wasm-build-integration.md` §6.4 の「`fandhe-frontend-wasm-thin`
+//! （`web-sys` 非依存な薄い JS グルー方式ランタイム）を Node.js から `require()` してロジック確認する」開発フローを
+//! `cargo xtask` で自動化する（イシュー #297、TASK-10.2 残課題。PR #220 §10 でスコープ外とされた項目）。
+//! `.github/workflows/ci.yml` の `wasm-node-smoke` ジョブが CI ゲートとして実行し、手元でも実行できる
+//! （`--build-only` で node 実行をスキップ）。
 //!
 //! # 処理の流れ
-//!
-//! 1. [`resolve_expected_wasm_bindgen_version`]（`Cargo.lock` 解決済み
-//!    `wasm-bindgen` クレートのバージョン抽出）と
-//!    [`installed_wasm_bindgen_cli_version`]（`wasm-bindgen --version`）を
-//!    突き合わせ、完全一致を要求する。これは `dist-server/build.rs::
-//!    expected_wasm_bindgen_version` と同一の契約（バージョン不一致の CLI が
-//!    生成する JS グルーコードは壊れ得るため）。固定値ドリフトの前倒し検出は
-//!    `xtask/tests/wasm_bindgen_version_sync.rs` が別途 `cargo test` 時点で
-//!    行う。
-//! 2. `--build-only` 指定時を除き [`check_node_available`] で `node` の存在を
-//!    確認する。
-//! 3. [`run_wasm32_build`] で `cargo build --target wasm32-unknown-unknown -p
-//!    fandhe-frontend-wasm-thin`（debug プロファイル）を実行する。
-//! 4. [`cargo_metadata_target_directory`] で `cargo metadata` の
-//!    `target_directory` を取得し、成果物パス・`wasm-bindgen` 出力先を
-//!    そこから解決する（共有 `CARGO_TARGET_DIR`、`.claude/rules/ci.md`
-//!    環境下でも正しく動作させるため、`target/` を決め打ちしない）。
-//! 5. [`run_wasm_bindgen_nodejs`] で `--target nodejs` のバインディングを
-//!    `<target_directory>/wasm-node/thin` へ生成する（出力先は定数固定。
-//!    §6.4 不変条件「`static/`・埋め込み入力への混入禁止」をコードで強制）。
-//! 6. `--build-only` 時を除き [`run_node_check`] で `node -e "<固定スクリプト>"`
-//!    を実行し、`require()` → `initial_html()` が非空文字列を返すこと、
-//!    および `apply("set_draft", "<script>alert(1)</script>")` の戻り値に
-//!    生の `<script>` タグが含まれない（既定エスケープ済み、REQ-1）ことを
-//!    検証する。スクリプト本文は定数文字列でユーザー入力を連結しない
-//!    （payload はスクリプト内のリテラルであり、外部入力ではない）。
+//! 1. [`resolve_expected_wasm_bindgen_version`]（`Cargo.lock` 解決済み `wasm-bindgen`）と
+//!    [`installed_wasm_bindgen_cli_version`]（`wasm-bindgen --version`）の完全一致を要求する（`dist-server/build.rs::
+//!    expected_wasm_bindgen_version` と同一契約。不一致の CLI が生成する JS グルーは壊れ得るため。固定値ドリフトは
+//!    `xtask/tests/wasm_bindgen_version_sync.rs` が `cargo test` 時点で検出する）。
+//! 2. `--build-only` を除き [`check_node_available`] で `node` を確認し、[`run_wasm32_build`] で `cargo build --target
+//!    wasm32-unknown-unknown -p fandhe-frontend-wasm-thin`（debug）を実行する。
+//! 3. [`cargo_metadata_target_directory`] の `target_directory` から成果物・出力先を解決する（共有 `CARGO_TARGET_DIR`
+//!    環境下でも動くよう `target/` を決め打ちしない）。[`run_wasm_bindgen_nodejs`] は `--target nodejs` を
+//!    `<target_directory>/wasm-node/thin`（定数固定。§6.4 不変条件「`static/`・埋め込み入力への混入禁止」をコードで強制）へ生成する。
+//! 4. `--build-only` を除き [`run_node_check`] で `node -e "<固定スクリプト>"`: `require()` → `initial_html()` が非空文字列、
+//!    `apply("set_draft", "<script>alert(1)</script>")` の戻り値に生の `<script>` が含まれない（既定エスケープ済み、REQ-1）
+//!    ことを検証する。スクリプトは定数文字列でユーザー入力を連結しない。
 //!
 //! # 契約（`xtask/src/main.rs` の他サブコマンドと統一）
-//!
-//! - 終了コード 0: 全ステップ成功（PASS）
-//! - 終了コード 1: ツール不在・バージョン不一致・ビルド失敗・bindgen 失敗・
-//!   node 実行失敗・エスケープ検証失敗のいずれも fail-closed
-//! - 終了コード 2: 不明な引数（`--build-only` 以外は受け付けない）
-//! - stdout 1 行サマリ: [`format_report`] が生成する
-//!   `wasm-node-smoke: package=fandhe-frontend-wasm-thin target=nodejs mode=<full|build-only>
-//!   result=<PASS|FAIL>` 形式。CI が `grep '^wasm-node-smoke:'` で抽出できる。
-//!
-//! 判定対象クレート（[`PACKAGE_NAME`]）・出力先（[`wasm_bindgen_out_dir`]）は
-//! 定数固定であり、判定を弱める CLI 引数・環境変数は設けない
-//! （`check-loc`/`check-core-deps` と同じ設計原則）。
+//! - 終了コード 0: 全ステップ成功。1: ツール不在・バージョン不一致・ビルド失敗・bindgen 失敗・node 実行失敗・
+//!   エスケープ検証失敗（fail-closed）。2: 不明な引数（`--build-only` 以外は受け付けない）。
+//! - stdout 1 行サマリ: [`format_report`] の `wasm-node-smoke: package=fandhe-frontend-wasm-thin target=nodejs
+//!   mode=<full|build-only> result=<PASS|FAIL>`（CI が `grep '^wasm-node-smoke:'` で抽出する）。
+//! - 判定対象クレート（[`PACKAGE_NAME`]）・出力先（[`wasm_bindgen_out_dir`]）は定数固定で、判定を弱める CLI 引数・
+//!   環境変数は設けない（`check-loc`/`check-core-deps` と同じ設計原則）。
 
 use crate::json::{self, Json};
 use std::env;

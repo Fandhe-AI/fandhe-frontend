@@ -1,111 +1,48 @@
-//! `examples/vercel-ssg`（イシュー #3290）が生成する Vercel Build Output
-//! API v3 出力ツリー（`.vercel/output/config.json` + `static/`）の構造を
-//! 機械検証するモジュール（イシュー #3292）。
-//!
-//! # 呼び出し文脈
-//!
-//! `.github/workflows/ci.yml` の `test` ジョブが「examples gate e2e 7 件」
-//! ステップの直後に、`examples/vercel-ssg` を `cargo run` した実生成物を
-//! 本モジュール（`xtask check-vercel-output --output-dir <DIR>`）へ渡す。
-//! Vercel への実デプロイは行わない（構造検証のみ）。
-//!
-//! # 既存検証とのギャップ
-//!
-//! `examples/vercel-ssg/tests/build_output.rs` と
-//! `crates/cli/tests/new_gate_e2e.rs::fw_new_example_vercel_ssg_output_passes_fw_gate`
-//! は `config.json` を部分文字列一致（`"version": 3` を含むか等）でしか
-//! 見ていない。JSON として壊れていても、`version` が文字列 `"3"` でも、
-//! `routes` の要素の型・キーが誤っていても（例: `"stauts"` という typo）
-//! 通ってしまう。本モジュールは JSON としてパースし、型・キー・参照整合
-//! （`routes[].dest` が指す実ファイルの存在）まで構造的に検証する。
+//! `examples/vercel-ssg`（イシュー #3290）が生成する Vercel Build Output API v3 出力ツリー
+//! （`.vercel/output/config.json` + `static/`）の構造を機械検証するモジュール（イシュー #3292）。
+//! `.github/workflows/ci.yml` の `test` ジョブが「examples gate e2e 7 件」ステップの直後に、実生成物を
+//! `xtask check-vercel-output --output-dir <DIR>` へ渡す（Vercel への実デプロイは行わない）。既存検証は
+//! `config.json` を部分文字列一致でしか見ないため、JSON としてパースし型・キー・参照整合まで検証する。
 //!
 //! # 参照仕様
-//!
-//! Vercel Build Output API v3 の `config.json` トップレベルキー・`routes`
-//! の各キーの一覧は次の公式ドキュメントを 2026-09-27 に確認して転記した
-//! （ページの `last_updated` メタは 2026-07-27）:
-//! <https://vercel.com/docs/build-output-api/v3/configuration>
-//! （リダイレクト先の正規 URL は
-//! `https://vercel.com/docs/build-output-api/configuration`）。
-//!
-//! Source route のキーのうち `has` / `missing` / `locale` /
-//! `middlewareRawSrc` / `middlewarePath` / `mitigate` / `transforms` は
-//! キーの許可リスト・浅い型（配列/オブジェクト/文字列の別）のみを検証し、
-//! ネストした構造（`HasField`・`Locale`・`Mitigate`・`Transform` 等）までは
-//! 検証しない。`examples/vercel-ssg` の [`crate::CONFIG_JSON`]（`src/main.rs`
-//! 参照）はこれらを使わないため実害はないが、将来これらを使う example が
-//! 追加された場合は本モジュールの拡張を検討すること
-//! （`out-of-scope-tracking.md`）。
+//! <https://vercel.com/docs/build-output-api/v3/configuration> の `config.json` トップレベルキーと `routes` の
+//! 各キー一覧に従う。Source route の `has` / `missing` / `locale` / `middlewareRawSrc` / `middlewarePath` /
+//! `mitigate` / `transforms` はキーの許可リストと浅い型のみを検証し、ネスト構造は検証しない
+//! （`examples/vercel-ssg` の [`crate::CONFIG_JSON`] は使わない。使う example が増えたら拡張を検討、`out-of-scope-tracking.md`）。
 //!
 //! # `functions/` の検証モード（イシュー #3344）
-//!
-//! `examples/vercel-ssg` は案 c（`docs/design/vercel-deployment-strategy.md`
-//! が確定した「SSG → Build Output API → `--prebuilt`」方式）の実演であり、
-//! Vercel 側で Rust ランタイムを実行しない。既定モード（[`FunctionsExpectation::None`]）
-//! は「`functions/` が存在しないこと」を検証する（[`check_no_functions_dir`]）。
-//! 一方 `examples/vercel-ssg` はイシュー #3343 で opt-in の Basic 認証
-//! Routing Middleware（Edge Function、`FANDHE_VERCEL_SSG_BASIC_AUTH=1` で
-//! 有効化）を持ち、有効時は `functions/_middleware.func/` を生成する。
-//! `--expect-basic-auth-middleware`（`crate::main`）を渡すと
-//! [`FunctionsExpectation::BasicAuthMiddleware`] に切り替わり、`functions/`
-//! の構成・`.vc-config.json`・`index.js`・`config.json` 先頭のミドルウェア
-//! ルートを構造的に検証する（本節末尾「Basic 認証ミドルウェア出力の検証
-//! 内容」参照）。既定モードの判定結果（チェック名・順序・PASS/FAIL 条件）は
-//! 変更しない。
+//! 既定の [`FunctionsExpectation::None`] は案 c（`docs/design/vercel-deployment-strategy.md`: SSG → Build Output
+//! API → `--prebuilt`）の実演として「`functions/` が存在しないこと」を検証する（[`check_no_functions_dir`]）。
+//! opt-in の Basic 認証 Routing Middleware（イシュー #3343、`FANDHE_VERCEL_SSG_BASIC_AUTH=1`）の出力は
+//! `--expect-basic-auth-middleware`（`crate::main`）で [`FunctionsExpectation::BasicAuthMiddleware`] へ切り替え、
+//! `functions/`・`.vc-config.json`・`index.js`・`config.json` 先頭のミドルウェアルートを検証する。既定モードの
+//! チェック名・順序・PASS/FAIL 条件は変えない。
 //!
 //! ## Basic 認証ミドルウェア出力の検証内容
+//! - [`check_routes_middleware_first`]: `routes[0]` が `{"src": "/(.*)", "middlewarePath": "_middleware",
+//!   "continue": true}`（`handle` キーなし）の形で、`middlewarePath` を持つルートが `routes[0]` 以外に無い。
+//! - `functions_dir`（`check()` 内のインライン実装）: `<output>/functions` が存在するディレクトリでシンボリックリンクでない。
+//! - [`check_functions_layout`]: `functions/` 直下のエントリが `_middleware.func`（ディレクトリ、非シンボリックリンク）1 件のみ。
+//! - [`check_functions_no_symlinks`]: `functions/` 以下にシンボリックリンクが無い（[`find_symlink`] を再利用）。
+//! - [`check_middleware_vc_config`]: `_middleware.func/.vc-config.json` が JSON オブジェクトで `runtime == "edge"`
+//!   （`entrypoint` があれば文字列 `"index.js"` と一致）。
+//! - [`check_middleware_index_js`]: `_middleware.func/index.js` が通常ファイルとして存在し空でない（内容は読まない）。
 //!
-//! - [`check_routes_middleware_first`]: `routes[0]` が
-//!   `{"src": "/(.*)", "middlewarePath": "_middleware", "continue": true}`
-//!   の形（`handle` キーを持たない）であり、`middlewarePath` を持つルートが
-//!   `routes[0]` 以外に存在しないことを検証する。
-//! - [`check_functions_dir`]: `<output>/functions` が存在するディレクトリで
-//!   シンボリックリンクでないことを検証する。
-//! - [`check_functions_layout`]: `functions/` 直下のエントリが
-//!   `_middleware.func`（ディレクトリ、非シンボリックリンク）1 件のみで
-//!   あることを検証する。
-//! - [`check_functions_no_symlinks`]: `functions/` 以下にシンボリックリンクが
-//!   ないことを検証する（[`find_symlink`] を再利用）。
-//! - [`check_middleware_vc_config`]: `_middleware.func/.vc-config.json` が
-//!   JSON オブジェクトとしてパースでき、`runtime == "edge"` であること
-//!   （`entrypoint` があれば文字列 `"index.js"` と一致すること）を検証する。
-//! - [`check_middleware_index_js`]: `_middleware.func/index.js` が通常
-//!   ファイルとして存在し、空でないことを検証する（内容は読まない）。
-//!
-//! `.vc-config.json` の全キーの許可リスト検証・`index.js` の内容検証は
-//! スコープ外とする（`out-of-scope-tracking.md`）。
+//! `.vc-config.json` の全キー許可リスト検証・`index.js` の内容検証はスコープ外（`out-of-scope-tracking.md`）。
 //!
 //! # セキュリティ不変条件（OWASP Top 10、`security.md` 参照）
-//!
-//! - **A01 パストラバーサル**: `routes[].dest` を `static/` へ結合する前に、
-//!   構成要素に `..`・ルート・プレフィックス・`\`・空要素が含まれないことを
-//!   検証する（[`is_safe_relative_dest`]）。`static/`・`functions/` の走査は
-//!   シンボリックリンクをたどらず（`symlink_metadata`）、リンクを検出したら
-//!   FAIL にする（[`static_no_symlinks`]・[`check_functions_no_symlinks`]）。
-//!   出力ディレクトリ自体がシンボリックリンクの場合も FAIL にする
-//!   （[`output_dir`]）。走査対象パス（`functions`・`_middleware.func`・
-//!   `.vc-config.json`・`index.js`）は固定リテラルのみで、JSON の値
-//!   （`middlewarePath`・`entrypoint` 等）からパスを組み立てることはない。
-//!   本モジュールはファイルを削除・書き込みしない（読み取り専用）。
-//! - **A05 / DoS 耐性**: `config.json`・`.vc-config.json` の読み込みに
-//!   [`MAX_CONFIG_JSON_BYTES`] の上限を設ける。`json` モジュールの
-//!   `MAX_DEPTH` によるネスト上限を引き継ぐ。ディレクトリ走査にも深さ上限
-//!   （[`MAX_WALK_DEPTH`]）を設ける。`functions_layout` の FAIL detail に
-//!   列挙する余分なエントリ名にも件数上限を設ける。
-//! - **A08 ソフトウェアとデータの整合性**: `.vc-config.json` の
-//!   `runtime == "edge"` と `entrypoint` の整合を確認し、意図しないランタイム
-//!   への差し替えを検知する。`middlewarePath` を持つルートが `routes[0]`
-//!   だけであることを確認し、参照先のないミドルウェアや二重のミドルウェア
-//!   参照を検知する。
-//! - **A09 機微情報の露出防止**: 失敗メッセージにはチェック名・相対パス・
-//!   キー名・理由だけを出し、ファイル全文・環境変数・トークンは出さない
-//!   （`json.rs::JsonError` と同じ方針）。`.vc-config.json` の `envVarsInUse`
-//!   等の値全体・`index.js` の内容は出力しない。
-//! - **fail-closed**: 前段のチェックが失敗して後段が判定できない場合
-//!   （`config.json` がパースできない・`functions/` が存在しない等）、
-//!   後段は黙って PASS にせず `result=FAIL detail=skipped: depends on <name>`
-//!   として明示する。全チェック名は [`check_names`] で一元管理し、直書きの
-//!   skipped 一覧で漏れが生じないようにする。
+//! - **A01 パストラバーサル**: `routes[].dest` は `static/` へ結合する前に `..`・ルート・プレフィックス・`\`・空要素を
+//!   拒否する（[`is_safe_relative_dest`]）。`static/`・`functions/` の走査は `symlink_metadata` でリンクをたどらず、
+//!   検出したら FAIL（出力ディレクトリ自体がリンクでも FAIL）。走査パスは固定リテラルのみで JSON の値から組み立てず、
+//!   ファイルの削除・書き込みはしない。
+//! - **A05 / DoS 耐性**: 読み込みに [`MAX_CONFIG_JSON_BYTES`]、ネストに `json` の `MAX_DEPTH`、走査に
+//!   [`MAX_WALK_DEPTH`]、`functions_layout` の FAIL detail の余分なエントリ名に件数上限。
+//! - **A08 整合性**: `runtime == "edge"` と `entrypoint` の整合、`middlewarePath` を持つルートが `routes[0]` だけ
+//!   であることで、ランタイムの差し替えや参照先のないミドルウェア・二重参照を検知する。
+//! - **A09 機微情報の露出防止**: 失敗メッセージはチェック名・相対パス・キー名・理由だけを出し、ファイル全文・環境変数・
+//!   トークン・`envVarsInUse` 等の値・`index.js` の内容は出さない（`json.rs::JsonError` と同じ方針）。
+//! - **fail-closed**: 前段が失敗して後段を判定できない場合は黙って PASS にせず
+//!   `result=FAIL detail=skipped: depends on <name>` とする。全チェック名は [`check_names`] で一元管理する。
 
 use crate::json::{self, Json};
 use std::fmt;
@@ -183,7 +120,7 @@ pub enum FunctionsExpectation {
 /// `expectation` が出力する全チェック名を、出力順で返す（一元管理。
 /// [`check`] 内の直書き配列に代わるもので、fail-closed の skipped 一覧が
 /// モードの追加時に漏れないようにする）。既定モード（[`FunctionsExpectation::None`]）
-/// の並びは旧実装の 11 件と完全一致させる（R1 の回帰固定、
+/// の並びは従来の 11 件と同じ順序に固定する（R1 の回帰固定、
 /// `tests::check_names_none_matches_legacy_order` 参照）。
 fn check_names(expectation: FunctionsExpectation) -> &'static [&'static str] {
     match expectation {
@@ -715,52 +652,15 @@ fn is_valid_status(value: &Json) -> bool {
 /// `src == "/(.*)" && status == 404 && dest == "/404.html"` の source route
 /// があることを検証する（#3290 受け入れ基準 2 の構造的な再検証）。
 ///
-/// # PR #3322 レビュー指摘への対処（Codex P1、1 回目）
-///
-/// `src` の一致範囲を確認せず `status`/`dest` のみで判定すると、
-/// `{"src": "/foo", "status": 404, "dest": "/404.html"}` のような部分一致
-/// ルート（`/foo` にしか適用されない）でも「ファイルシステム未一致は
-/// すべて 404 にフォールバックする」という受け入れ基準 2 の意図に反して
-/// PASS してしまう。全パスを捕捉する正規表現 `/(.*)` であることまで
-/// 検証する（`examples/vercel-ssg/src/main.rs` の `CONFIG_JSON` 実装参照）。
-///
-/// # PR #3322 レビュー指摘への対処（Codex P1、2 回目）
-///
-/// 上記の「一致範囲」検証だけでは、`{"handle": "filesystem"}` より後ろの
-/// どこかに 404 フォールバック条件を満たすルートが「存在する」ことしか
-/// 確認できていなかった。Vercel のルーティングは配列順に評価し最初に
-/// マッチしたルートで終端するため、404 フォールバックより手前
-/// （`filesystem` の直後から 404 ルートの直前まで）に、終端条件を満たす
-/// （`continue: true` を持たない）ルートが挟まっていると、実際には
-/// そちらが先にマッチしてしまい 404 フォールバックへ到達しない。例えば
-/// `{"src": "/(.*)", "status": 200, "dest": "/index.html"}` のような SPA
-/// フォールバックが 404 ルートより前にあると、旧実装は「404 ルートは
-/// 存在する」の一点のみで PASS してしまっていた。本実装は 404
-/// フォールバックの「最初の」出現位置を特定したうえで、`filesystem` から
-/// その直前までの区間に非終端（`continue: true`）でないルートが無いこと
-/// まで検証する（イシュー #3290 受け入れ基準 2）。
-///
-/// # PR #3322 レビュー指摘への対処（Codex P1、3 回目）
-///
-/// `is_fallback_route` が `src`/`status`/`dest` の 3 キーしか見ておらず、
-/// 404 ルート自体に `"continue": true` が付いていても一致条件を満たして
-/// しまっていた。`continue: true` はそのルートで終端させず後続ルートの
-/// 評価を続ける指示であり、404 フォールバックが `continue: true` を
-/// 持つと実際には応答を確定させないままルーティングが続行してしまい、
-/// 「未一致の全パスへ 404 を返す」受け入れ基準 2 を満たさない。
-/// `is_fallback_route` は `continue` が真でないこと（キー無し、または
-/// `false`）まで検証する。
-///
-/// さらに、上記「shadowing」検証の走査範囲が `filesystem` と 404 ルートの
-/// 間だけに限定されていたため、`filesystem` より前に終端ルート（例:
-/// `{"src": "/(.*)", "status": 200, "dest": "/index.html"}` のような SPA
-/// フォールバックで `continue: true` を持たないもの）が存在しても検出
-/// できなかった。`filesystem` 自体に到達する前にルーティングが終端すれば
-/// `filesystem` ステージも 404 フォールバックも一切実行されないため、
-/// これも受け入れ基準 2 への違反である。走査範囲を配列先頭（index 0）まで
-/// 拡張し、`{"handle": ...}` ハンドラルート（ビルトインのステージ切替で
-/// あり `continue` を持たないのが正常形なので shadowing 判定の対象外）を
-/// 除いた各ルートについて検証する。
+/// - 404 フォールバックは `src` が全パス捕捉の `/(.*)` であること（`/foo` のような部分一致ルートでは
+///   「未一致の全パスへ 404」の意図に反する。`examples/vercel-ssg/src/main.rs` の `CONFIG_JSON` 参照）、
+///   `handle` キーを持たないこと、`continue` が真でないこと（キー無し、または `false`）。`continue: true` の
+///   ルートは応答を確定させずルーティングを続行してしまう。
+/// - Vercel のルーティングは配列順に評価し最初にマッチした終端ルートで終わる。404 フォールバックの
+///   「最初の」出現位置を特定し、配列先頭（index 0）からその直前までに終端条件を満たす（`continue: true` を
+///   持たない）ルートが無いことを検証する（例: `{"src": "/(.*)", "status": 200, "dest": "/index.html"}` の
+///   SPA フォールバックが手前にあると 404 へ到達せず、`filesystem` より前にあればステージ自体が実行されない）。
+///   `{"handle": ...}` ハンドラルートはステージ切替で `continue` を持たないのが正常形のため判定対象外。
 fn check_routes_404_fallback(routes: &[Json]) -> CheckResult {
     const CATCH_ALL_SRC: &str = "/(.*)";
 
@@ -788,10 +688,9 @@ fn check_routes_404_fallback(routes: &[Json]) -> CheckResult {
     let is_fallback_route = |route: &Json| {
         // `{"handle": ...}` はビルトインのステージ切替ハンドラルートであり
         // `src`/`status`/`dest` を併記していても source route（実リクエストに
-        // マッチする通常ルート）ではない（PR #3322 レビュー指摘への対処、
-        // Codex P1）。`handle` を持つルートを 404 フォールバックとして誤認
-        // すると「未一致の全パスへ 404 を返す」契約を検証できていないのに
-        // PASS してしまうため、`handle` キーの不在を必須条件にする。
+        // マッチする通常ルート）ではない。`handle` を持つルートを 404
+        // フォールバックと誤認すると「未一致の全パスへ 404 を返す」契約を
+        // 検証できないまま PASS するため、`handle` キーの不在を必須条件にする。
         let is_handler = route.get("handle").is_some();
         let src_ok = route.get("src").and_then(Json::as_str) == Some(CATCH_ALL_SRC);
         let status_ok = route
@@ -830,8 +729,7 @@ fn check_routes_404_fallback(routes: &[Json]) -> CheckResult {
         // 判定に必要な情報（配列位置・キー名のみ）だけを detail に出す。
         // ルート定義全体（`{shadowing:?}`）を出力すると、`headers` 等の
         // 値に機微情報が含まれる場合に CI ログ・Step Summary へそのまま
-        // 露出してしまう（PR #3322 レビュー指摘への対処、Codex P1:
-        // A09 機微情報の露出防止）。
+        // 露出してしまう（A09 機微情報の露出防止）。
         let keys = match shadowing {
             Json::Object(entries) => entries
                 .iter()
@@ -857,8 +755,7 @@ fn check_routes_404_fallback(routes: &[Json]) -> CheckResult {
 /// `/../../$1`）は置換後の実パスを静的解析できないため実ファイル存在
 /// チェックは対象外とするが、先頭 `/` の有無・`..`/空要素/バックスラッシュ
 /// を含む境界検証（[`is_safe_relative_dest`]）は置換参照の有無に関わらず
-/// 適用する（PR #3322 レビュー指摘への対処、Codex P1: 置換参照の直後で
-/// `continue` すると境界検証自体を素通りしてしまう）。
+/// 適用する（置換参照の直後で `continue` すると境界検証自体を素通りするため）。
 fn check_routes_dest_targets(routes: &[Json], output_dir: &Path) -> CheckResult {
     let static_dir = output_dir.join("static");
 
@@ -869,10 +766,9 @@ fn check_routes_dest_targets(routes: &[Json], output_dir: &Path) -> CheckResult 
         // `dest.contains('$')` だけで置換参照と判定すると、`$` を含むが
         // 数字が後続しない値（例: `/missing$bogus.html`）まで置換参照
         // 扱いとなり、直後の実ファイル存在チェック（`static/` 配下の
-        // 通常ファイル確認）を素通りしてしまう（PR #3322 レビュー指摘
-        // への対処、Codex P1）。有効な後方参照（`$1`・`$12` 等、`$` の
-        // 直後に 1 桁以上の数字が続く形）だけを置換参照とみなし、それ
-        // 以外の `$` を含む値は通常のリテラル `dest` として
+        // 通常ファイル確認）を素通りしてしまう。有効な後方参照（`$1`・
+        // `$12` 等、`$` の直後に 1 桁以上の数字が続く形）だけを置換参照
+        // とみなし、それ以外の `$` を含む値は通常のリテラル `dest` として
         // `is_safe_relative_dest` + 実ファイル存在チェックの対象にする。
         let has_replacement_ref = is_valid_replacement_dest(dest);
 
@@ -910,13 +806,12 @@ fn check_routes_dest_targets(routes: &[Json], output_dir: &Path) -> CheckResult 
             }
             // 置換参照を含まないリテラルなパスセグメント（例:
             // `/foo//$1` の `foo` と 2 番目の空セグメント）は静的に
-            // 内容が確定するため、空要素を明示的に拒否する（PR #3322
-            // レビュー指摘への対処、Codex P1: `$` を含む dest 全体を
-            // 素通りさせると `/foo//$1`・`//$1` のような空パス要素が
-            // 混入した dest を許可してしまい、`is_safe_relative_dest`
-            // が非置換 dest に課す境界検証条件と食い違う）。置換参照
-            // 自体を含むセグメント（例: `$1`）は展開結果が空文字列に
-            // なり得るため、ここでの静的検証対象から除く。
+            // 内容が確定するため、空要素を明示的に拒否する（`$` を含む
+            // dest 全体を素通りさせると `/foo//$1`・`//$1` のような空パス要素
+            // が混入した dest を許可し、`is_safe_relative_dest` が非置換 dest
+            // に課す境界検証と食い違う）。置換参照自体を含むセグメント
+            // （例: `$1`）は展開結果が空文字列になり得るため、ここでの
+            // 静的検証対象から除く。
             if relative
                 .split('/')
                 .any(|segment| !segment.contains('$') && segment.is_empty())
@@ -962,9 +857,8 @@ fn check_routes_dest_targets(routes: &[Json], output_dir: &Path) -> CheckResult 
 }
 
 /// `dest` が Vercel の正規表現後方参照（`$1`・`$12` 等、`$` の直後に 1 桁
-/// 以上の数字が続く形）のみで `$` を使っているかを判定する（PR #3322
-/// レビュー指摘への対処、Codex P1）。`$` を含んでいても後方参照の形を
-/// 満たさない文字（数字が続かない `$`）が 1 つでもあれば `false` を返し、
+/// 以上の数字が続く形）のみで `$` を使っているかを判定する。`$` を含んでいても
+/// 後方参照の形を満たさない文字（数字が続かない `$`）が 1 つでもあれば `false` を返し、
 /// 呼び出し元（[`check_routes_dest_targets`]）はそれを通常のリテラル
 /// `dest` として実ファイル存在チェックの対象にする。`$` を 1 つも含まない
 /// 文字列も `false`（置換参照ではない）を返す。
@@ -1000,9 +894,8 @@ fn is_safe_relative_dest(relative: &str) -> bool {
     }
     // `Path::components()` は連続する `/`（空パス要素）を正規化して
     // 読み飛ばすため、`Path` へ変換する前に `/` 区切りで空要素の有無を
-    // 検査する必要がある（PR #3322 レビュー指摘への対処、Codex P2:
-    // `foo//bar.html` のような空要素混入 dest が `Component::Normal`
-    // 全称検証をすり抜けて誤って安全と判定されてしまう）。
+    // 検査する必要がある（`foo//bar.html` のような空要素混入 dest が
+    // `Component::Normal` 全称検証をすり抜けて安全と判定されるのを防ぐ）。
     if relative.split('/').any(str::is_empty) {
         return false;
     }
@@ -1108,20 +1001,16 @@ fn check_no_functions_dir(output_dir: &Path) -> CheckResult {
 /// PASS したうえで呼ばれる前提。`examples/vercel-ssg` の
 /// `CONFIG_JSON_WITH_BASIC_AUTH` 参照）。
 ///
-/// # PR #3380 レビュー指摘への対処（Codex P0）
+/// # 先頭ルートのキー集合
 ///
-/// `validate_source_route`（`config_routes_shape` が先に適用する構造検証）
-/// は `methods`/`has`/`missing` 等の追加キーを持つ source route を許容する。
-/// 本関数が `src`/`middlewarePath`/`continue` の 3 キーの値のみを検証し
-/// キー集合そのものを固定していないと、先頭ルートへ `methods`（例:
-/// `["POST"]`）のような追加条件キーを足しても本関数は PASS してしまい、
-/// その条件に一致しないリクエスト（例: `GET`）が Basic 認証ミドルウェアを
-/// 経由せず後続ルートへ直接到達し得る構造上の欠陥になる（Vercel の
-/// ルーティング仕様上、`methods` 等の追加条件は当該ルートの適用範囲を
-/// 狭める側にしか働かないため）。生成元 `CONFIG_JSON_WITH_BASIC_AUTH` が
-/// 実際に生成するキー集合は `{src, middlewarePath, continue}` の 3 つ
-/// ちょうどであるため、先頭ルートのキー集合をこの 3 つに固定し、
-/// それ以外のキーが 1 つでもあれば FAIL にする。
+/// `validate_source_route` は `methods`/`has`/`missing` 等の追加キーを持つ
+/// source route を許容するため、`src`/`middlewarePath`/`continue` の値だけを
+/// 見ると、先頭ルートへ `methods`（例: `["POST"]`）を足しても PASS し、
+/// その条件に一致しないリクエスト（例: `GET`）がミドルウェアを経由せず後続
+/// ルートへ直接到達し得る（追加条件はルートの適用範囲を狭める側にしか働かない）。
+/// 生成元 `CONFIG_JSON_WITH_BASIC_AUTH` が生成するキー集合は
+/// `{src, middlewarePath, continue}` の 3 つちょうどなので、先頭ルートの
+/// キー集合をこの 3 つに固定し、それ以外のキーが 1 つでもあれば FAIL にする。
 fn check_routes_middleware_first(routes: &[Json]) -> CheckResult {
     let Some(first) = routes.first() else {
         return CheckResult::fail("config_routes_middleware_first", "`routes` is empty");
@@ -1496,8 +1385,8 @@ mod tests {
         assert!(!check_routes_404_fallback(&routes).passed);
     }
 
-    /// PR #3322 レビュー指摘（Codex P1）の回帰テスト: `src` の一致範囲を
-    /// 検証しないと `/foo` のような部分一致ルートでも通ってしまう。
+    /// `src` の一致範囲を検証しないと `/foo` のような部分一致ルートでも
+    /// 通ってしまうことの回帰テスト。
     #[test]
     fn check_routes_404_fallback_rejects_partial_match_src() {
         let routes = vec![
@@ -1511,12 +1400,9 @@ mod tests {
         assert!(!check_routes_404_fallback(&routes).passed);
     }
 
-    /// PR #3322 レビュー指摘（Codex P1、2 回目）の回帰テスト:
     /// `filesystem` と 404 フォールバックの間に終端ルート（`continue: true`
-    /// を持たない SPA フォールバック等）が挟まっていると、実際のルーティ
-    /// ングではそちらが先にマッチして 404 へ到達しないにもかかわらず、
-    /// 「404 フォールバック条件を満たすルートがどこかに存在する」ことしか
-    /// 見ない実装では PASS してしまっていた。
+    /// を持たない SPA フォールバック等）が挟まると、実際のルーティングでは
+    /// そちらが先にマッチして 404 へ到達しないことの回帰テスト。
     #[test]
     fn check_routes_404_fallback_rejects_shadowing_catch_all_before_fallback() {
         let routes = vec![
@@ -1535,9 +1421,8 @@ mod tests {
         assert!(!check_routes_404_fallback(&routes).passed);
     }
 
-    /// PR #3322 レビュー指摘（Codex P1、3 回目）の回帰テスト: shadowing
-    /// 検知の FAIL detail はルート定義全体（`headers` の値等）を出力せず、
-    /// 配列位置とキー名のみを含む（A09 機微情報の露出防止）。
+    /// shadowing 検知の FAIL detail はルート定義全体（`headers` の値等）を
+    /// 出力せず、配列位置とキー名のみを含む（A09 機微情報の露出防止）ことの回帰テスト。
     #[test]
     fn check_routes_404_fallback_shadowing_detail_excludes_route_values() {
         let secret_token = "super-secret-token-value";
@@ -1605,9 +1490,9 @@ mod tests {
         assert!(!is_safe_relative_dest(""));
     }
 
-    /// PR #3322 レビュー指摘（Codex P2）の回帰テスト: `Path::components()`
-    /// は連続する `/` を正規化して読み飛ばすため、`Path` 変換に頼るだけ
-    /// では空パス要素混入の `dest` を誤って安全と判定してしまう。
+    /// `Path::components()` は連続する `/` を正規化して読み飛ばすため、`Path`
+    /// 変換に頼るだけでは空パス要素混入の `dest` を誤って安全と判定してしまう
+    /// ことの回帰テスト。
     #[test]
     fn is_safe_relative_dest_rejects_empty_path_segment() {
         assert!(!is_safe_relative_dest("foo//bar.html"));
@@ -1615,9 +1500,8 @@ mod tests {
         assert!(!is_safe_relative_dest("foo/bar.html/"));
     }
 
-    /// PR #3322 レビュー指摘（Codex P1）の回帰テスト: `dest` が `/` で
-    /// 始まらない不正値でも、FAIL detail には配列位置とキー名のみを含み
-    /// `dest` の実値そのものは出力しない（A09 機微情報の露出防止）。
+    /// `dest` が `/` で始まらない不正値でも、FAIL detail には配列位置とキー名のみを
+    /// 含み `dest` の実値そのものは出力しないことの回帰テスト（A09 機微情報の露出防止）。
     #[test]
     fn check_routes_dest_targets_detail_excludes_dest_value() {
         let secret_dest = "super-secret-internal-path.html";
@@ -1720,7 +1604,7 @@ mod tests {
     // --- イシュー #3344: FunctionsExpectation / Basic 認証ミドルウェア検証 ---
 
     /// R1 の回帰固定: 既定モード（`FunctionsExpectation::None`）のチェック名
-    /// 一覧・順序は旧実装の 11 件と完全一致する。
+    /// 一覧・順序は従来の 11 件と一致する。
     #[test]
     fn check_names_none_matches_legacy_order() {
         let legacy = [
@@ -1824,11 +1708,10 @@ mod tests {
         assert!(!check_routes_middleware_first(&routes).passed);
     }
 
-    /// PR #3380 レビュー指摘（Codex P0）の回帰テスト: 先頭ルートへ
-    /// `validate_source_route` が許容する追加キー（`methods`）を足しても
-    /// `src`/`middlewarePath`/`continue` の値さえ合っていれば PASS して
-    /// しまっていた構造上の欠陥を固定する。`methods: ["POST"]` を足すと
-    /// GET 等の他メソッドがミドルウェアを経由せず後続ルートへ到達し得る。
+    /// 先頭ルートへ `validate_source_route` が許容する追加キー（`methods`）を
+    /// 足しても `src`/`middlewarePath`/`continue` の値さえ合っていれば PASS して
+    /// しまう構造上の欠陥の回帰テスト。`methods: ["POST"]` を足すと GET 等の他
+    /// メソッドがミドルウェアを経由せず後続ルートへ到達し得る。
     #[test]
     fn check_routes_middleware_first_rejects_additional_methods_key() {
         let routes = vec![obj(vec![

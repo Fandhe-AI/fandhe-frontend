@@ -196,10 +196,10 @@ fn parse_object(bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Json, Jso
         }
         *pos += 1;
         let value = parse_value(bytes, pos, depth + 1)?;
-        // PR #3322 レビュー指摘（Codex P1）への対処: RFC 8259 は重複キーの
-        // 扱いを未規定のまま許容しているが、`Json::get` は最初の一致キーを
-        // 返す実装のため、重複キーを黙って許すと「後勝ち」を期待する読み手
-        // （人間・他ツール）と「先勝ち」で読む本パーサとで解釈が食い違う。
+        // RFC 8259 は重複キーの扱いを未規定のまま許容しているが、`Json::get` は
+        // 最初の一致キーを返す実装のため、重複キーを黙って許すと「後勝ち」を
+        // 期待する読み手（人間・他ツール）と「先勝ち」で読む本パーサとで
+        // 解釈が食い違う。
         // `check_vercel_output::read_config_json` はこの食い違いを悪用され
         // ると、有効な `routes` の後ろに不正な `routes` を追記しても
         // 最初の値だけを検証して PASS してしまう（本パーサ利用箇所すべてに
@@ -557,7 +557,7 @@ mod tests {
         assert!(parse("null null").is_err());
     }
 
-    /// PR #3322 レビュー指摘（Codex P1）の回帰テスト:
+    /// 重複キーの拒否の回帰テスト:
     /// `check_vercel_output::read_config_json` は `Json::get` が最初の
     /// 一致キーを返すことを前提に検証している。重複キーを許すと
     /// 「有効な値の後に不正な値」を追記しても最初の値だけが検証され

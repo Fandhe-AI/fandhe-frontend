@@ -1,38 +1,23 @@
-//! REQ-3（依存グラフ上限とともにサプライチェーン監査可能性を担う、
-//! `docs/spec/04-requirements.md` / PoC-2 脅威モデル）のうち、`build.rs` を
-//! 保有するクレートの機械的列挙を担うモジュール（TASK-3.2a、親タスク TASK-3.2
-//! / イシュー #19）。
-//!
-//! `build.rs`（カスタムビルドスクリプト）はビルド時に任意コードを実行できるため、
-//! 標準構成の依存グラフに含まれる build.rs 保有クレートを可視化することが
-//! サプライチェーン監査の前提になる。本モジュールは列挙ロジック本体と CLI 向けの
-//! 整形を提供する（TASK-3.2a）。CI ワークフロー（`.github/workflows/deps-check.yml`）
-//! への組み込みは TASK-3.2b（イシュー #21）で、本モジュールが定める
-//! [`format_inventory`] の 1 行サマリ書式（`build-scripts: target=<name> count=<n>`）
-//! に依拠して実装済み。CLI 契約の回帰テストは `xtask/tests/cli_list_build_scripts.rs`。
+//! REQ-3（依存グラフ上限とともにサプライチェーン監査可能性を担う、`docs/spec/04-requirements.md` / PoC-2
+//! 脅威モデル）のうち、`build.rs` を保有するクレートの機械的列挙を担うモジュール（TASK-3.2a、親タスク TASK-3.2
+//! / イシュー #19）。`build.rs` はビルド時に任意コードを実行できるため、標準構成の依存グラフ上の保有クレートの
+//! 可視化が監査の前提になる。CI ワークフロー（`.github/workflows/deps-check.yml`、TASK-3.2b・イシュー #21）は
+//! [`format_inventory`] の 1 行サマリ書式（`build-scripts: target=<name> count=<n>`）に依拠する。CLI 契約の
+//! 回帰テストは `xtask/tests/cli_list_build_scripts.rs`。
 //!
 //! # 検出方式
-//!
-//! `cargo metadata --format-version 1` の `packages[].targets[]` に
-//! `kind: ["custom-build"]` を持つターゲットが含まれるかで判定する
-//! （cargo が `build.rs` をこの形で表現する仕様。ファイルシステム走査より確実で、
-//! `build = "custom_name.rs"` 指定にも追従する）。
+//! `cargo metadata --format-version 1` の `packages[].targets[]` に `kind: ["custom-build"]` を持つターゲットが
+//! 含まれるかで判定する（ファイルシステム走査より確実で、`build = "custom_name.rs"` 指定にも追従する）。
 //!
 //! # 列挙対象（辿る辺）
-//!
-//! `--package` で指定したルートから到達可能な解決済みグラフ上のパッケージ集合を
-//! 対象とする。辿る辺は [`DepKind::Normal`] + [`DepKind::Build`]（build-dependencies
-//! もビルド時にコンパイル・実行されるため監査対象。`check_deps::DepKind::Build` の
-//! rustdoc に「TASK-3.2 で利用される想定」と明記済み）。dev 依存はリリース物の
-//! ビルドで実行されないため除外する（`check_deps` の `-e normal` 方針と整合）。
-//! **ルート自身も列挙対象に含める**（ルートパッケージが build.rs を持つ場合も
-//! 監査の抜けを作らない fail-closed 方針。[`DepGraph::reachable_from`] 参照）。
+//! `--package` で指定したルートから到達可能な解決済みグラフ上のパッケージ集合。辿る辺は [`DepKind::Normal`] +
+//! [`DepKind::Build`]（build-dependencies もビルド時にコンパイル・実行されるため監査対象）。dev 依存はリリース物の
+//! ビルドで実行されないため除外する（`check_deps` の `-e normal` 方針と整合）。**ルート自身も列挙対象に含める**
+//! （ルートが build.rs を持つ場合も監査の抜けを作らない fail-closed 方針。[`DepGraph::reachable_from`] 参照）。
 //!
 //! # 契約
-//!
-//! 列挙関数は panic せず [`CheckDepsError`] を返す（想定外の metadata 構造・
-//! ルート未検出）。列挙結果が 0 件であること自体はエラーではない
-//! （「build.rs を持たない」は正常な計測結果）。
+//! 列挙関数は panic せず [`CheckDepsError`] を返す（想定外の metadata 構造・ルート未検出）。列挙結果が 0 件
+//! であること自体はエラーではない（「build.rs を持たない」は正常な計測結果）。
 
 use crate::check_deps::{self, CheckDepsError, DepGraph, DepKind};
 use crate::json::Json;

@@ -1,42 +1,23 @@
-//! REQ-3（依存グラフ上限: 標準サーバー構成で解決済み依存パッケージ 60 件以内・
-//! 依存グラフ最大深さ 6 以内、`docs/spec/04-requirements.md`）の計測・判定・レポート層。
-//!
-//! TASK-3.1 は 3 段階に分割されている:
-//! - TASK-3.1a（本ファイル前半）: `cargo metadata` の解析による実測値
-//!   （パッケージ数・依存グラフ最大深さ）の計測ロジック（[`DepGraph`] / [`measure`] /
-//!   [`measure_from_cargo_metadata`] / [`measure_many_from_cargo_metadata`]）
-//! - TASK-3.1b（本ファイル後半）: 実測値に対する上限判定（60 件/深さ 6）と
-//!   レポート出力・終了コード制御（[`DepsMetrics`] / [`judge`] / [`format_report`]）
-//! - TASK-3.1c: CI ワークフローへの組み込み（xtask/src/main.rs 参照）
-//! - イシュー #154: `core` / `interactive` の**外部依存ゼロ**（REQ-3 受け入れ基準 1）を
-//!   専用ゲートとして強制する（[`ZERO_DEP_CRATES`] / [`judge_zero`] / [`format_zero_report`]）。
-//!   既存の 60/6 判定（`judge`）は標準サーバー構成向けの上限チェックであり、
-//!   コアクレートの「ゼロであること」を機械的に保証しないため独立させている。
+//! REQ-3（依存グラフ上限: 標準サーバー構成で解決済み依存パッケージ 60 件以内・依存グラフ最大深さ 6 以内、
+//! `docs/spec/04-requirements.md`）の計測・判定・レポート層。
+//! - TASK-3.1a: 計測（[`DepGraph`] / [`measure`] / [`measure_from_cargo_metadata`] /
+//!   [`measure_many_from_cargo_metadata`]）。TASK-3.1b: 上限判定とレポート・終了コード制御
+//!   （[`DepsMetrics`] / [`judge`] / [`format_report`]）。TASK-3.1c: CI 組み込み（xtask/src/main.rs 参照）。
+//! - イシュー #154: `core` / `interactive` の**外部依存ゼロ**（REQ-3 受け入れ基準 1）の専用ゲート
+//!   （[`ZERO_DEP_CRATES`] / [`judge_zero`] / [`format_zero_report`]）。上限チェックの `judge` とは独立。
 //!
 //! # 計測の定義（PoC-3 との対応）
 //!
-//! PoC-3 は `cargo tree -p fandhe-frontend-server -e normal --prefix none` の一意クレート数と
-//! インデント段数で実測した（`docs/spec/03-poc/rendering-web-standards/README.md`）。
-//! 本実装は `cargo metadata --format-version 1 --filter-platform <host-triple>` の
-//! `resolve.nodes` を正とし、次の定義を採用する:
-//!
-//! - **件数**: ルートパッケージから [`DepKind::Normal`] 辺のみを辿って到達可能な
-//!   一意パッケージ数（ルート自身を除く）。dev 依存は除外（PoC-3 の `-e normal` と整合）。
-//! - **深さ**: ルートを深さ 0 とした最長経路長。dev 依存を除いた解決グラフは DAG
-//!   であるためメモ化 DFS で厳密に算出する。`cargo tree` の `(*)` 重複省略による
-//!   過小評価が起きないため、同一構成でも `cargo tree` の目視値以上になり得る。
-//! - **プラットフォーム**: `--filter-platform` にホストの target triple を渡し、
-//!   cfg 条件付き依存（`target.'cfg(windows)'.dependencies` 等）のうちホストで
-//!   有効にならない edge を cargo 自身に除外させる。これを付けない場合、
-//!   他プラットフォーム向けの target-specific な normal edge がグラフに残留し、
-//!   件数・深さが PoC-3 のホスト限定計測より過大に出て REQ-3 判定を誤らせる
-//!   （Bugbot 指摘: cross-platform deps inflate counts）。
-//!
-//! # 契約
-//!
-//! `measure()` / `measure_from_cargo_metadata()` は panic せず [`CheckDepsError`] を
-//! 返す（不正な metadata 出力・循環検出・ルート未検出の場合）。`judge()` は
-//! [`DepsMetrics`] を受け取り [`CheckResult`] を返す純粋関数で、I/O を一切行わない。
+//! PoC-3 は `cargo tree -p fandhe-frontend-server -e normal --prefix none` の一意クレート数とインデント
+//! 段数で実測した（`docs/spec/03-poc/rendering-web-standards/README.md`）。本実装は
+//! `cargo metadata --format-version 1 --filter-platform <host-triple>` の `resolve.nodes` を正とする:
+//! - **件数**: ルートから [`DepKind::Normal`] 辺のみを辿って到達可能な一意パッケージ数（ルート自身を除く）。
+//! - **深さ**: ルートを深さ 0 とした最長経路長。dev 依存を除いたグラフは DAG のためメモ化 DFS で厳密に
+//!   算出する。`cargo tree` の `(*)` 重複省略による過小評価が無く、目視値以上になり得る。
+//! - **プラットフォーム**: `--filter-platform` にホストの target triple を渡し、ホストで有効にならない
+//!   cfg 条件付き依存の edge を cargo 自身に除外させる（外すと件数・深さが過大になり REQ-3 判定を誤る）。
+//! - **契約**: `measure()` / `measure_from_cargo_metadata()` は panic せず、不正な metadata 出力・循環検出・
+//!   ルート未検出で [`CheckDepsError`] を返す。`judge()` は [`DepsMetrics`] から [`CheckResult`] を返す純粋関数。
 
 use crate::json::{parse, Json, JsonError};
 use std::collections::{HashMap, HashSet};
@@ -382,30 +363,21 @@ fn host_triple() -> Result<String, CheckDepsError> {
 /// `cargo metadata --format-version 1 [--filter-platform <host-triple>] --locked` を
 /// 実行し、標準出力を返す。
 ///
-/// `$CARGO`（cargo サブコマンドとして起動された場合に cargo が設定する環境変数）を
-/// 優先し、無ければ `cargo` を PATH から解決する。シェル経由の文字列連結は行わず、
+/// `$CARGO` を優先し、無ければ `cargo` を PATH から解決する。シェル経由の文字列連結は行わず、
 /// 固定引数のみを渡す（A03 インジェクション対策、security.md 準拠）。
 ///
-/// `filter_platform` で `--filter-platform`（ホストの target triple）の付与有無を
-/// 切り替える:
-/// - `true`（[`fetch_dep_graph`] / `list_build_scripts` が使用）: cfg 条件付き依存
-///   （`target.'cfg(windows)'.dependencies` 等）のうちホストで有効にならない edge を
-///   cargo 自身に解決・除外させる。これを付けない場合、他プラットフォーム向けの
-///   target-specific な normal edge がグラフに残留し、件数・深さが PoC-3 の
-///   ホスト限定計測より過大に出て REQ-3（60/6 判定）を誤らせる
-///   （Bugbot 指摘: cross-platform deps inflate counts）。
-/// - `false`（[`fetch_zero_dep_targets`] が使用）: 全 target 分の依存を含めて
-///   解決する。`ZERO_DEP_CRATES` の「外部依存ゼロ」はホスト以外の target 向け
-///   （`target.'cfg(...)'.dependencies` 配下）の外部クレート宣言も対象とすべきで
-///   あり、`--filter-platform` を付けるとそれらがホストで無効な edge として
-///   cargo 自身に除外され、zero-dep ゲートが検出できずに PASS してしまう
-///   （Bugbot review 4718471860 指摘 2: non-host target-specific 外部依存の見落とし）。
+/// `filter_platform` で `--filter-platform`（ホストの target triple）の付与有無を切り替える:
+/// - `true`（[`fetch_dep_graph`] / `list_build_scripts` が使用）: cfg 条件付き依存のうちホストで
+///   有効にならない edge を cargo 自身に除外させる。付けないと他プラットフォーム向けの normal edge が
+///   残り、件数・深さが PoC-3 のホスト限定計測より過大に出て REQ-3（60/6 判定）を誤らせる。
+/// - `false`（[`fetch_zero_dep_targets`] が使用）: 全 target 分の依存を含めて解決する。
+///   `ZERO_DEP_CRATES` の「外部依存ゼロ」は非ホスト target 向け（`target.'cfg(...)'.dependencies`
+///   配下）の外部クレート宣言も対象とすべきで、付けるとそれらが除外され zero-dep ゲートが
+///   検出できずに PASS してしまう。
 ///
-/// `--locked` を付与し、`Cargo.toml` と `Cargo.lock` に drift がある場合は
-/// レジストリ解決をやり直さずエラーで停止する。これを付けないと `cargo metadata`
-/// が `Cargo.lock` を暗黙に書き換え、コミット済みの依存集合ではなく再解決後の
-/// グラフを計測してしまい REQ-3 判定の対象がずれる
-/// （Bugbot 指摘: metadata run omits locked mode）。
+/// `--locked` を付与し、`Cargo.toml` と `Cargo.lock` に drift がある場合はレジストリ解決をやり直さず
+/// エラーで停止する。付けないと `cargo metadata` が `Cargo.lock` を暗黙に書き換え、コミット済みの
+/// 依存集合ではなく再解決後のグラフを計測してしまい REQ-3 判定の対象がずれる。
 fn run_cargo_metadata(filter_platform: bool) -> Result<String, CheckDepsError> {
     let cargo_bin = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let mut args = vec![
@@ -677,8 +649,7 @@ fn dfs_depth(
 /// 保有クレート列挙）の双方が同じ `cargo metadata` 出力を必要とするための共有層。
 /// [`build_graph`] は依存グラフ用に、`list_build_scripts::collect_build_script_flags`
 /// は `packages[].targets[]` 用に、同一の [`Json`] 値をそれぞれ別の視点で参照する
-/// （`cargo metadata` の実行・パースを 1 回に集約し、Bugbot 指摘「metadata rerun
-/// per package」と同種の重複実行を避ける）。
+/// （`cargo metadata` の実行・パースを 1 回に集約し、重複実行を避ける）。
 ///
 /// `filter_platform` は [`run_cargo_metadata`] にそのまま渡す（60/6 判定・
 /// build.rs 監査はホスト限定の `true`、zero-dep 判定は全 target 対象の `false`）。
@@ -691,9 +662,8 @@ pub(crate) fn fetch_metadata_json(filter_platform: bool) -> Result<Json, CheckDe
 ///
 /// 複数パッケージを計測する場合は本関数を 1 回だけ呼び、得たグラフを
 /// [`measure`] に使い回す（[`measure_many_from_cargo_metadata`] 参照）。
-/// パッケージごとに `cargo metadata` を再実行して JSON を再パースするのは
-/// 無駄な重複処理であり、CI での複数クレート計測時に顕著な非効率を生む
-/// （Bugbot 指摘: metadata rerun per package）。
+/// パッケージごとに `cargo metadata` を再実行して JSON を再パースしない
+/// （CI での複数クレート計測時の重複処理を避ける）。
 pub fn fetch_dep_graph() -> Result<DepGraph, CheckDepsError> {
     // 60/6 判定（REQ-3 標準構成）はホスト構成での実測が契約のため
     // filter_platform=true（既存の PoC-3 対応挙動を変えない）。
@@ -753,8 +723,7 @@ pub fn workspace_member_names(metadata: &Json) -> Result<Vec<String>, CheckDepsE
 /// `cargo metadata` を 1 度だけ実行し、[`DepGraph`] と workspace メンバー名の両方を返す
 /// （イシュー #154）。`fetch_metadata_json` が集約する JSON パース結果を、
 /// グラフ構築（[`build_graph`]）と workspace メンバー名解決（[`workspace_member_names`]）の
-/// 双方で使い回し、`cargo metadata` の再実行（Bugbot 指摘「metadata rerun per package」と
-/// 同種の重複）を避ける。
+/// 双方で使い回し、`cargo metadata` の再実行を避ける。
 ///
 /// `filter_platform` は [`fetch_metadata_json`] にそのまま渡す。呼び出し側
 /// （[`fetch_zero_dep_targets`]）は zero-dep 判定のため `false`（全 target 対象）を渡す。
@@ -777,18 +746,15 @@ pub fn fetch_workspace_graph(
 /// 静かに 0 件になり PASS 扱いされる事故を防ぐ。
 ///
 /// 戻り値の第 3 要素（全 workspace メンバー名集合）は、呼び出し側が
-/// [`measure_external_only`] で「到達可能パッケージのうち第一者（workspace 内）
-/// パッケージを外部依存から除外する」際に使う（reviewer 指摘: `fandhe-frontend-interactive`
-/// から `fandhe-frontend-core` への path dependency のような第一者依存を外部依存として
-/// 誤カウントしないため）。
+/// [`measure_external_only`] で第一者（workspace 内）パッケージを外部依存から除外するのに使う
+/// （`fandhe-frontend-interactive` から `fandhe-frontend-core` への path dependency のような
+/// 第一者依存を外部依存として誤カウントしないため）。
 ///
 /// [`fetch_workspace_graph`] を `filter_platform=false` で呼び出し、全 target 分の
-/// `cargo metadata` 結果を使う。「外部依存ゼロ」（coding-rust.md「core は外部依存
-/// ゼロ」）はホスト以外の target 向け（`target.'cfg(...)'.dependencies` 配下）の
-/// 外部クレート宣言も対象とすべきであり、ホストでフィルタ済みの結果を使うと
-/// 非ホスト target 限定の外部依存が resolve.nodes から取り除かれてしまい、
-/// zero-dep ゲートが検出できずに PASS してしまう
-/// （Bugbot review 4718471860 指摘 2: non-host target-specific 外部依存の見落とし）。
+/// `cargo metadata` 結果を使う。「外部依存ゼロ」（coding-rust.md「core は外部依存ゼロ」）は
+/// 非ホスト target 向け（`target.'cfg(...)'.dependencies` 配下）の外部クレート宣言も対象とすべきで、
+/// ホストでフィルタ済みの結果だと resolve.nodes から取り除かれ zero-dep ゲートが検出できず
+/// PASS してしまう。
 pub fn fetch_zero_dep_targets() -> Result<(DepGraph, Vec<String>, HashSet<String>), CheckDepsError>
 {
     let (graph, members) = fetch_workspace_graph(false)?;
@@ -891,8 +857,7 @@ pub type NamedMeasurement = (String, Result<DepsMeasurement, CheckDepsError>);
 /// 複数指定時のエントリポイント。
 ///
 /// `cargo metadata` の実行・JSON パース・[`DepGraph`] 構築を 1 回に集約し、
-/// `root_names` の各要素について同じグラフ上で [`measure`] を呼ぶ
-/// （Bugbot 指摘「metadata rerun per package」への対応）。
+/// `root_names` の各要素について同じグラフ上で [`measure`] を呼ぶ。
 ///
 /// 各パッケージの計測は独立して成否を返す（1 つが `RootNotFound` 等で失敗しても
 /// 他のパッケージの計測結果は捨てない）。呼び出し順は `root_names` の順序を保つ。
@@ -1067,7 +1032,6 @@ mod tests {
 
     #[test]
     fn integration_measure_many_matches_single_measure_for_fandhe_frontend_core() {
-        // Bugbot 指摘「metadata rerun per package」の回帰テスト:
         // 複数パッケージ計測（cargo metadata 1 回）が単発計測と同じ結果を返すこと。
         let names = vec!["fandhe-frontend-core".to_string()];
         match measure_many_from_cargo_metadata(&names) {

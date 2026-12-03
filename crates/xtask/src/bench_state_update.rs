@@ -1,75 +1,23 @@
-//! 状態変更負荷ベンチの常設コマンド（イシュー #1328）。
+//! 状態変更負荷ベンチの常設コマンド（イシュー #1328）。通知・再計算・束縛点適用相当の解決という状態変更経路の
+//! 内訳を 1,000 束縛点規模で測る（呼び出し元は `run_bench_state_update`）。
 //!
-//! `fandhe-frontend-interactive`（状態管理コア）には、状態変更（`update()` 1 回
-//! あたり）のコストを定量把握する常設の計測経路がなかった。既存の
-//! `bench_binding_update`（イシュー #592）は全再描画 vs dirty 読み出しの
-//! マイクロ比較、`bench_ssr`（イシュー #1317）は SSR 描画スループットのみで、
-//! 「通知（dirty tracking）・再計算（`view()`/`render()`）・束縛点適用相当の
-//! 解決」という状態変更経路の内訳を 1,000 束縛点規模で測るハーネスが存在
-//! しなかった。本モジュールはその内訳を計測し、`xtask/src/main.rs::run_bench_state_update`
-//! から呼ばれる。
-//!
-//! # ワークロード（固定・CLI から差し替え不可・乱数不使用）
-//!
-//! - **grid-1k**: 本モジュール内定義の合成コンポーネント [`BenchGrid`]。
-//!   `values: Vec<i64>`（[`BINDINGS`] 件、決定的初期値 `0..BINDINGS`）を状態に持ち、
-//!   `view()` は各値をルート `div` 配下の `bind_text("span", .., field, value)`
-//!   （[`fandhe_frontend_core::bind_text`]）1,000 個として出力する。field 名は
-//!   `f0`..`f999` を起動時に 1 回だけ [`field_names`] が `Box::leak` で
-//!   `&'static str` 化する（[`DirtyTracked`] の `&'static str` 契約を満たす
-//!   ための、有界（1,000 個の短い文字列）・1 回限りのリークであり `unsafe` では
-//!   ない。プロセス終了まで解放されないが、xtask はサブコマンド 1 回の実行で
-//!   終了する開発者ツールのため実害はない）。index 0 の値ラベルに
-//!   [`XSS_MARKER`] を混入させ、[`verify_grid_escape`] が render 出力へ生の
-//!   `<script>` が出ないことを fail-closed 検証する。
-//! - **appstate-1k**: [`fandhe_frontend_interactive::AppState`] の実体に
-//!   [`BINDINGS`] 件の決定的ラベル項目を投入した状態（[`build_appstate_1k`]）。
-//!   `update`/`noop_update` フェーズは [`fandhe_frontend_interactive::Action::Increment`]/
-//!   [`fandhe_frontend_interactive::Action::Reset`]（counter==0 時 no-op）を使い、
-//!   `render` フェーズは `view()` の keyed_list 経路（イシュー #1328 で撤去した
-//!   `render_with_root_attrs` の無条件 `plain_items` clone の改善が直接現れる）
-//!   を計測する。
-//!
-//! # 計測フェーズ（各シナリオ、ウォームアップ + 計測反復）
-//!
-//! [`std::time::Instant`] + [`std::hint::black_box`] を入出力双方に通し、
-//! ループ不変コード移動（LICM）・定数畳み込みを防ぐ（`bench_ssr`/
-//! `bench_binding_update` と同じ対策、イシュー #592 PR #623 レビュー知見）。
-//!
-//! 1. `update`: 単一フィールドの状態変更（通知コスト。dirty 記録を含む）
-//! 2. `binding_apply`: `dirty_fields()` 読み出し + 事前構築済み束縛点対応表
-//!    （[`BindingTable`]）への解決・適用値文字列生成（束縛点適用の DOM 非依存
-//!    前段。実 DOM 適用コストは `docs/ci/perf-browser-harness.md` の責務であり
-//!    本ベンチのスコープ外）
-//! 3. `render`: `view()` + [`fandhe_frontend_core::render`]（全再計算の参照値）
-//! 4. `noop_update`: 変更なし値の状態変更（同値 set / counter==0 での reset）。
-//!    dirty が空・binding_apply の適用件数 0 であることを fail-closed 自己検証する
-//!    （[`Report::noop_ok`]）
-//!
-//! # 出力（stdout・JSON 1 行）
-//!
-//! `framework` / `version`（`fandhe-frontend-interactive` の実バージョン、
-//! [`resolve_interactive_version`] が `cargo metadata --no-deps` のみで解決。
-//! ネットワークアクセスなし）/ `mode`（常に `"state-update"`）/
-//! `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]）/ `bindings`
-//! （[`BINDINGS`]）/ `grid1k`・`appstate1k`（各シナリオ、`update`/`binding_apply`/
-//! `render`/`noop_update` の 4 フェーズごとに `{iters, mean_us, p50_us, p95_us,
-//! min_us}`）/ `escape_ok` / `noop_ok` / `notes`（`profile=debug`/`profile=release`）。
-//!
-//! # 検証（fail-closed）・回帰比較（report-only）
-//!
-//! `escape_ok`（grid-1k の render 出力に生の `<script>alert(1)</script>` が
-//! 含まれない）・`noop_ok`（両シナリオの `noop_update` フェーズで dirty が空、
-//! かつ `binding_apply` の適用件数が 0）のいずれかが `false` の場合、呼び出し元
-//! （`run_bench_state_update`）は JSON 行を出力したうえで終了コード 1 を返す。
-//! この検証を緩和する CLI 引数・環境変数は設けない。
-//!
-//! 任意の `--baseline <FILE>` を指定すると、過去の本コマンド出力（JSON 1 行）
-//! との差分を `bench-state-update-compare: metric=<name> baseline=<b>
-//! current=<c> delta_pct=<±x.xx>` の行群として追加出力する。**report-only**
-//! （数値比較を根拠に判定・終了コードを変えない）とし、CI 閾値ゲート化は
-//! 行わない（`bench_ssr`/`bench_binding_update` と同一の設計判断: 計測値は
-//! 実行環境・負荷に依存し、しきい値判定は偽陽性/偽陰性の温床になる）。
+//! - ワークロード（固定・CLI から差し替え不可・乱数不使用）: **grid-1k** は合成コンポーネント [`BenchGrid`]
+//!   （[`BINDINGS`] 件の `values: Vec<i64>` を `bind_text("span", .., field, value)` で出力。field 名 `f0`..`f999` は
+//!   [`field_names`] が起動時 1 回だけ `Box::leak` で `&'static str` 化する、[`DirtyTracked`] の契約のための
+//!   有界・1 回限りのリーク）。index 0 のラベルに [`XSS_MARKER`] を混入させ、[`verify_grid_escape`] が生の
+//!   `<script>` の不在を fail-closed 検証する。**appstate-1k** は [`fandhe_frontend_interactive::AppState`] に
+//!   [`BINDINGS`] 件のラベル項目を投入した状態（[`build_appstate_1k`]）で、`Action::Increment`/`Action::Reset`
+//!   （counter==0 時 no-op）と `view()` の keyed_list 経路を測る。
+//! - 計測: [`std::time::Instant`] + [`std::hint::black_box`]（入出力双方）。フェーズは `update`（状態変更・dirty 記録）/
+//!   `binding_apply`（`dirty_fields()` 読み出し + 事前構築済み [`BindingTable`] の解決・適用値生成。実 DOM 適用は
+//!   `docs/ci/perf-browser-harness.md` の責務でスコープ外）/ `render`（全再計算の参照値）/ `noop_update`（変更なし値）。
+//! - 出力（stdout・JSON 1 行、[`Report::to_json_line`]）: `framework` / `version`（`fandhe-frontend-interactive`
+//!   の実バージョン、[`resolve_interactive_version`] が `cargo metadata --no-deps` のみで解決）/ `mode`（常に
+//!   `"state-update"`）/ `workload_schema_version` / `bindings` / `grid1k`・`appstate1k`（4 フェーズごとに
+//!   `{iters, mean_us, p50_us, p95_us, min_us}`）/ `escape_ok` / `noop_ok` / `notes`（`profile=debug`/`release`）。
+//! - 検証: `escape_ok` か `noop_ok`（`noop_update` で dirty が空かつ `binding_apply` の適用件数 0）が `false` なら
+//!   JSON 行を出力したうえで終了コード 1（fail-closed、緩和手段なし）。`--baseline <FILE>` は report-only 比較（終了
+//!   コードを変えず CI 閾値ゲートにもしない）で `bench-state-update-compare: metric=<name> baseline=<b> current=<c> delta_pct=<±x.xx>` を追加出力する。
 
 use std::collections::HashMap;
 use std::fmt;
@@ -565,8 +513,7 @@ fn resolve_appstate_dirty(state: &AppState) -> usize {
 /// grid-1k の render 出力を検証する。`escape_ok`: index 0 のラベル
 /// （`"999999 <script>alert(1)</script>"`）がエスケープ済みリテラルと
 /// 完全一致し、かつ生の `XSS_MARKER` が出力に含まれないこと
-/// （検証対象と同じ関数で期待値を作らない、`bench_ssr::verify` と同じ
-/// codex-review P0 知見の踏襲）。
+/// （検証対象と同じ関数で期待値を作らない、`bench_ssr::verify` と同じ方針）。
 fn verify_grid_escape(html: &str, index0_value: i64) -> bool {
     let expected = format!("{index0_value} &lt;script&gt;alert(1)&lt;/script&gt;");
     let raw = format!("{index0_value} {XSS_MARKER}");

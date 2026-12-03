@@ -1,44 +1,23 @@
-//! イシュー #885: `template-app-wasm-smoke` ジョブ（`.github/workflows/ci.yml`）に
-//! 向けた `[patch.crates-io]` 依存解決フォールバック。
+//! イシュー #885: `template-app-wasm-smoke` ジョブ（`.github/workflows/ci.yml`）に向けた `[patch.crates-io]`
+//! 依存解決フォールバック（背景は `docs/ci/version-bump-publish-order-gap.md`、イシュー #884）。
+//! `templates/app` は fandhe-frontend-core / -app / -wasm-client への crates.io バージョン依存で完結する。これらの
+//! `src/` を変更する PR では、version-bump-guard（バンプ強制）・`template_vendor_drift`（テンプレート依存要求と
+//! 正本 `version` の一致強制）・`template-app-wasm-smoke`（crates.io 実 index での依存解決）の三すくみにより、
+//! バンプ先バージョンが未公開の間 smoke が必ず fail する構造的デッドロックが生じる。呼び出し元は smoke ジョブの
+//! 「fw new」と「build.sh」の間（`xtask patch-template-smoke`、`main.rs` 参照）と、同型のデッドロックを避けるため同じ
+//! 機構を再利用する `crates/cli/tests/new_gate_e2e.rs` の app テンプレート e2e（`apply_patch_template_smoke` から
+//! サブプロセス起動、イシュー #895。CLI 契約・判定ロジックは共用）。
 //!
-//! 背景（詳細は `docs/ci/version-bump-publish-order-gap.md`、イシュー #884）:
-//! `templates/app`（`fw new --template app`）は fandhe-frontend-core /
-//! -app / -wasm-client への crates.io バージョン依存で完結する。これらの
-//! `src/` を変更する PR では、version-bump-guard（バンプ強制）・
-//! `template_vendor_drift`（テンプレート依存要求と正本 `version` の一致強制）・
-//! `template-app-wasm-smoke`（crates.io 実 index での依存解決）の三すくみに
-//! より、バンプ先バージョンが crates.io へ未公開の間 smoke が必ず fail する
-//! 構造的デッドロックが生じる。
-//!
-//! 本モジュールは smoke ジョブの「fw new」ステップと「build.sh」ステップの間で
-//! 実行される（`xtask patch-template-smoke` サブコマンド、`main.rs` 参照）。
-//!
-//! イシュー #895: 第 2 の呼び出し元として `crates/cli/tests/new_gate_e2e.rs`
-//! の app テンプレート e2e（`fw_new_app_template_output_passes_fw_gate` /
-//! `fw_new_app_template_default_escape_check_detects_injected_violation`）が
-//! `apply_patch_template_smoke`（同ファイル）から本サブコマンドを
-//! サブプロセス起動する。version-bump-guard・`template_vendor_drift`・
-//! これら e2e の三すくみは smoke ジョブと同型のデッドロックを生じるため、
-//! 同一のフォールバック機構を再利用する（サブコマンドの CLI 契約・
-//! 判定ロジックは smoke ジョブ向けと共用で変更しない）。
-//!
-//! 1. 生成プロジェクトのルート `Cargo.toml`・`wasm/Cargo.toml` から直接依存
-//!    （`fandhe-frontend-* = "X.Y.Z"` 形式）を抽出する。
-//! 2. 各依存を [`crate::check_version_bump::query_index`]（既存の fail-closed
-//!    sparse index 照会。同一クレート内で再利用し pin/契約を二重管理しない）で
+//! 1. 生成プロジェクトのルート `Cargo.toml`・`wasm/Cargo.toml` から直接依存（`fandhe-frontend-* = "X.Y.Z"` 形式）を抽出。
+//! 2. 各依存を [`crate::check_version_bump::query_index`]（fail-closed な sparse index 照会。契約を二重管理しない）で
 //!    照会し、要求バージョンがキャレット要件を満たして充足可能かを判定する。
 //! 3. 充足可能な依存はファイル無変更のまま `resolution=crates-io` を報告する。
-//! 4. 充足不能な依存が 1 件でもあれば、当該マニフェストへ `[patch.crates-io]`
-//!    （`<repo-root>/crates/<dir>` への絶対パス指定）を注入し、対応する
-//!    `Cargo.lock` を削除する（未公開バージョンは crates.io 側で解決不能な
-//!    ため、`--locked` 相当の再現性は当該マニフェストに限り失う。これは
+//! 4. 充足不能な依存が 1 件でもあれば、当該マニフェストへ `[patch.crates-io]`（`<repo-root>/crates/<dir>` への絶対
+//!    パス指定）を注入し、対応する `Cargo.lock` を削除する（`--locked` 相当の再現性は当該マニフェストに限り失う。
 //!    意図的な設計判断であり隠蔽しない）。`resolution=path-override` を報告する。
 //!
-//! crates.io 公開の承認境界（`release.yml` の `workflow_dispatch` +
-//! `mode: publish` 明示選択）は本モジュールが一切触れない対象であり、あくまで
-//! CI 内部の検証経路（依存解決）の調整に留める（設計文書 §4 (b)）。
-//! 緩和経路（発動有無を切り替える環境変数・CLI フラグ）は設けない
-//! （設計文書 §5 項 4、迂回禁止原則）。
+//! crates.io 公開の承認境界（`release.yml` の `workflow_dispatch` + `mode: publish` 明示選択）には一切触れず、CI 内部の
+//! 依存解決の調整に留める（設計文書 §4 (b)）。緩和経路（環境変数・CLI フラグ）は設けない（設計文書 §5 項 4、迂回禁止原則）。
 
 use crate::check_version_bump::{self, CheckVersionBumpError, IndexLookup};
 use std::fmt;
@@ -99,25 +78,18 @@ impl From<CheckVersionBumpError> for PatchTemplateSmokeError {
 
 /// マニフェスト内で `fandhe-frontend-` から始まる直接依存を行ベースで抽出する。
 ///
-/// `template_vendor_drift.rs::version_dependency` と同型の line-based
-/// パーサ（外部 TOML パーサは追加しない、`coding-rust.md` の xtask 外部依存
-/// ゼロ方針）。以下を検知する:
+/// `template_vendor_drift.rs::version_dependency` と同型の line-based パーサ（外部 TOML パーサは
+/// 追加しない、`coding-rust.md` の xtask 外部依存ゼロ方針）。
 /// - `<name> = "X.Y.Z"` 形式のみを直接依存として抽出する。
-/// - `<name> = { ... }`（テーブル形式。path 依存・vendor 同梱の典型的な書き方）
-///   を検出した場合は [`PatchTemplateSmokeError::UnsupportedDependencyForm`]
-///   として即座にエラーにする（本フォールバックが「未レビューの vendor 同梱」
-///   を誤って許容しないための fail-closed 検証）。
+/// - `<name> = { ... }`（テーブル形式。path 依存・vendor 同梱の典型的な書き方）は
+///   [`PatchTemplateSmokeError::UnsupportedDependencyForm`] として即座にエラーにする（本フォールバックが
+///   「未レビューの vendor 同梱」を誤って許容しないための fail-closed 検証）。
 ///
-/// `[dependencies]` / `[dev-dependencies]` / `[build-dependencies]` の
-/// セクション区別は行わない（この後の [`process_manifest`] は
-/// `[patch.crates-io]` へ「クレート名 1 件につき 1 エントリ」を書き出す
-/// 契約であり、セクションをまたいで同一クレートが重複記載されていても
-/// 出力を歪めてはならない）。そのため同名クレートが複数回現れた場合は
-/// ここで直接デデュープし、要求バージョンが食い違っていれば
-/// [`PatchTemplateSmokeError::UnsupportedDependencyForm`] で fail-closed に
-/// 検知する（同一キーを 2 回書いて `[patch.crates-io]` の TOML パースを
-/// 壊す・あるいは異なるバージョン要求のどちらか一方を無言で握り潰す、の
-/// 両方を避けるため）。
+/// `[dependencies]` / `[dev-dependencies]` / `[build-dependencies]` のセクション区別は行わない
+/// （[`process_manifest`] は `[patch.crates-io]` へ「クレート名 1 件につき 1 エントリ」を書き出す契約で、
+/// セクションをまたぐ重複記載で出力を歪めてはならない）。同名クレートが複数回現れた場合はここでデデュープし、
+/// 要求バージョンが食い違っていれば [`PatchTemplateSmokeError::UnsupportedDependencyForm`] で fail-closed に
+/// 検知する（同一キーの二重書きで `[patch.crates-io]` の TOML を壊す・どちらかを無言で握り潰すのを避けるため）。
 pub fn extract_version_dependencies(
     manifest: &str,
 ) -> Result<Vec<(String, String)>, PatchTemplateSmokeError> {
@@ -409,39 +381,22 @@ pub struct ManifestOutcome {
 
 /// 1 マニフェスト（`manifest_path`）を処理する。
 ///
-/// - 依存を [`extract_version_dependencies`] で抽出（0 件なら何もせず空の
-///   `ManifestOutcome` を返す）。
-/// - 既存 `[patch.crates-io]` セクションがあれば
-///   [`PatchTemplateSmokeError::PatchSectionAlreadyPresent`] で即座に打ち切る。
+/// - 依存を [`extract_version_dependencies`] で抽出（0 件なら何もせず空の `ManifestOutcome` を返す）。
+/// - 既存 `[patch.crates-io]` セクションがあれば [`PatchTemplateSmokeError::PatchSectionAlreadyPresent`] で打ち切る。
 /// - 各依存を `index_base_url` へ照会し、充足可能かを判定する。
-/// - 1 件でも充足不能なら、`repo_root` 配下の `crates/*/Cargo.toml` から
-///   該当クレートを解決して `[patch.crates-io]` を追記し、`lock_path` が
-///   存在すれば削除する。
+/// - 1 件でも充足不能なら、`repo_root` 配下の `crates/*/Cargo.toml` から該当クレートを解決して
+///   `[patch.crates-io]` を追記し、`lock_path` が存在すれば削除する。
 ///
 /// ## 部分パッチ（partial patch）の禁止
-///
-/// `fandhe-frontend-app` のようなワークスペースクレートは兄弟クレート
-/// （例: `fandhe-frontend-core`）に対して **path 依存**を維持している
-/// （`crates/app/Cargo.toml` 参照）。このため、あるクレートを
-/// `[patch.crates-io]` で path 参照へ切り替えると、そのクレート自身の
-/// マニフェストが要求する兄弟クレートも path ソースから解決されることに
-/// なる。もし当該マニフェスト内でその兄弟クレートを crates.io 版のまま
-/// 残す（＝ crates.io で解決可能だからと `[patch.crates-io]` に含めない）
-/// と、Cargo は同一パッケージを crates.io ソースと path ソースの 2 箇所
-/// から見つけてしまい依存解決が失敗する（1 マニフェスト内での部分パッチ
-/// はビルドを破壊する）。
-///
-/// これを避けるため、充足不能と判定されたクレートを起点に
-/// [`extract_workspace_sibling_dependency_names`] でリポジトリ側の
-/// path 依存グラフを再帰的にたどり、たどり着いた兄弟クレート全てを
-/// `[patch.crates-io]` へ含める（そのクレート単体は crates.io で解決可能
-/// であっても、である）。たどり着いた兄弟クレートが当該マニフェストにも
-/// 直接依存として書かれていた場合は、その `DepReport` を
-/// `Resolution::CratesIo` から `Resolution::PathOverride` へ差し替える。
-/// マニフェストに直接書かれていない（推移的にのみ必要とされる）兄弟
-/// クレートについては、repo-root 側の現行バージョンをそのまま報告する
-/// （比較対象となるマニフェスト側のバージョン要求が存在しないため、
-/// [`PatchTemplateSmokeError::RepoRootCrateMismatch`] の対象にはしない）。
+/// `fandhe-frontend-app` のようなワークスペースクレートは兄弟クレート（例: `fandhe-frontend-core`）に対して
+/// **path 依存**を維持している（`crates/app/Cargo.toml` 参照）。あるクレートを `[patch.crates-io]` で path 参照へ
+/// 切り替えると兄弟クレートも path ソースから解決され、当該マニフェスト内で兄弟を crates.io 版のまま残すと、
+/// Cargo が同一パッケージを 2 箇所から見つけて依存解決が失敗する（部分パッチはビルドを破壊する）。
+/// そこで充足不能なクレートを起点に [`extract_workspace_sibling_dependency_names`] で repo 側の path 依存グラフを
+/// 再帰的にたどり、到達した兄弟クレート全てを（単体で crates.io 解決可能でも）`[patch.crates-io]` へ含める。
+/// その兄弟が当該マニフェストにも直接依存として書かれていれば `DepReport` を `Resolution::CratesIo` から
+/// `Resolution::PathOverride` へ差し替え、書かれていない（推移的にのみ必要な）兄弟は repo-root 側の現行バージョンを
+/// そのまま報告する（比較対象の要求が無いため [`PatchTemplateSmokeError::RepoRootCrateMismatch`] の対象にしない）。
 #[allow(clippy::too_many_arguments)]
 pub fn process_manifest(
     manifest_path: &Path,
@@ -627,8 +582,8 @@ manifest processed for {manifest}) was not found under {repo_root}/crates/*; can
     // 削除後の再生成は `tools/wasm/build.sh`（wasm/Cargo.toml が対象の
     // 場合）が `cargo generate-lockfile` で担う。その際 `wasm-bindgen =
     // "0.2"` が crates.io の最新 0.2.x へ浮動し、smoke ジョブがピン留め
-    // した wasm-bindgen-cli バージョンと食い違う懸念（Cursor Bugbot 指摘、
-    // イシュー #885）は build.sh 側で「lock を新規生成した場合に限り
+    // した wasm-bindgen-cli バージョンと食い違う懸念は build.sh 側で
+    // 「lock を新規生成した場合に限り
     // `cargo update -p wasm-bindgen --precise <installed-cli-version>`
     // で固定する」ことで解消済み（`crates/cli/templates/app/tools/wasm/
     // build.sh` 参照。この関数はロック削除のみを担い、再生成後の
