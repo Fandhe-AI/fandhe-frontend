@@ -13,8 +13,7 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 // 比較対象一覧は run_csr.mjs と共有する正本（bench/csr/frameworks.mjs）を
 // import して使う。dist に現存するディレクトリを動的列挙する方式は、
-// 7 種中 1 件でもビルド済みなら成功扱いになる fail-open だった
-// （PR #1370 codex 再レビュー指摘 P1）。
+// 7 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
 import { ALL_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -61,8 +60,7 @@ function collectTargetFiles(dir) {
 // バージョン文字列、BENCH_SKIP_WASM_OPT=1 ビルド時は "skipped"）を
 // 検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
 // エラー文字列を返す（wasm-opt の有無で fandhe の payload 計測条件が
-// 変わることをサイレントに見過ごさないため。bench/PROTOCOL.md §2.3、
-// PR #1370 codex 第 4 巡レビュー指摘 P1）。
+// 変わることをサイレントに見過ごさないため。bench/PROTOCOL.md §2.3）。
 function readFandheWasmOptState(dir) {
   const metaPath = join(dir, "meta.json");
   if (!existsSync(metaPath)) {

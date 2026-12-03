@@ -9,9 +9,8 @@
 // フラッシュする唯一の公式手段 act() は preact/test-utils（テスト専用
 // モジュール）であり、production bundle へテストランタイムが混入して
 // CSR 実行時間・payload サイズ比較の双方で Preact だけが不要なコードを
-// 負担する（PROTOCOL §4 の production 相当・同一条件契約に反する。
-// PR #1370 codex レビュー P1 指摘）。production bundle 純度を優先し、
-// hooks / test-utils を使わない本構成を採用した。
+// 負担する（PROTOCOL §4 の production 相当・
+// 同一条件契約に反する）。production bundle 純度を優先し、hooks / test-utils を使わない。
 import { render } from "preact";
 import { generateRows, updateRows } from "../../common/rowData.mjs";
 

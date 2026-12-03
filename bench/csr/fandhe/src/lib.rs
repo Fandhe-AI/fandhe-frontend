@@ -1,60 +1,23 @@
-//! フレームワーク横断 CSR ベンチマーク（`bench/PROTOCOL.md` §2.2）向けの
-//! fandhe-frontend wasm アプリ。
-//!
-//! playwright ハーネス（`bench/csr/run_csr.mjs`）が `bench/csr/dist/fandhe/`
-//! を配信し、`window.__bench.{create,update,clear}` を呼び出して perf 計測
-//! する。本クレートはその 3 関数を `#[wasm_bindgen]` でエクスポートし、
-//! `bench/csr/fandhe/bootstrap.js`（起動コード。`build.sh` が minify して
-//! dist へ配置する）が `window.__bench` へ束縛する（束縛自体は JS グルー側
-//! の責務、本クレートは Rust 関数を提供するのみ）。
+//! CSR ベンチマーク（`bench/PROTOCOL.md` §2.2 が正）向けの fandhe-frontend wasm アプリ。
+//! `run_csr.mjs` が呼ぶ `window.__bench.{create,update,clear}` を提供する（束縛は `bootstrap.js`）。
 //!
 //! # ワークロード定義
 //!
-//! `bench/PROTOCOL.md` §2.2 を正とする。
-//!
-//! - create: 1,000 行を生成する。行 i（0 始まり）= `{id: i, label: "Row {i}
-//!   & \"quoted\" 'single' <script>alert(1)</script>"}`
-//! - update: `i % 10 == 0` の行の label 末尾へ ` !!!` を追記して再描画する
-//!   （100 行更新）
+//! - create: 1,000 行を生成する。行 i（0 始まり）= `{id: i, label: "Row {i} & \"quoted\" 'single' <script>alert(1)</script>"}`
+//! - update: `i % 10 == 0` の行の label 末尾へ ` !!!` を追記して再描画する（100 行更新）
 //! - clear: 全行削除する
 //!
-//! label は既定エスケープ対象の 5 文字（`& < > " '`）を含み、
-//! [`fandhe_frontend_core::text`]（テキストノード、`render()`/DOM 適用時に
-//! 必ず既定エスケープを経由する）でのみ出力する。`raw_html()` は使わない
-//! （`.claude/rules/coding-rust.md` REQ-1）。
+//! label は既定エスケープ対象の 5 文字（`& < > " '`）を含み、[`fandhe_frontend_core::text`]
+//! でのみ出力する。`raw_html()` は使わない（`.claude/rules/coding-rust.md` REQ-1）。
 //!
 //! # DOM 適用経路の選定理由
 //!
-//! `fandhe-frontend-wasm-full` の `Runtime<C>`（`crates/wasm-full/src/lib.rs`）は
-//! DOM の click/input イベント（`events::wire_events` が委譲登録するリスナー）
-//! を契機にした `Component::update` → 再描画という一方向フローのみを公開して
-//! おり、DOM イベントを介さず外部（JS）から直接 `update()` を起動する公開 API
-//! を持たない。本ベンチは `window.__bench.create()` 等 JS 側からの直接呼び
-//! 出しで `performance.now()` 境界を取る必要があるため、ボタンクリックの
-//! 合成イベントで `Runtime` を駆動する遠回りをせず、`Runtime` が dirty な
-//! keyed list field に対して内部で使っているのと**同じ** DOM 適用プリミティブ
-//! （[`fandhe_frontend_wasm_client::apply_keyed_list`] /
-//! [`fandhe_frontend_wasm_client::apply_keyed_list_with_previous`]。
-//! `crates/wasm-client/src/keyed_dom.rs` の doc コメントで
-//! 「[`apply_keyed_list_with_previous`] は通常運用の主経路」と明記されている）
-//! を直接呼ぶ。`Runtime::apply_update_for_dirty`/`commit_keyed_list_result`
-//! （`crates/wasm-full/src/lib.rs`）と同じ二経路構成
-//! （直前の適用結果キャッシュが無ければ [`apply_keyed_list`]（DOM 読み出し
-//! ベースのフォールバック）、あれば [`apply_keyed_list_with_previous`]
-//! （内容比較付き差分適用）、`ResyncRequired` はキャッシュを破棄して次回
-//! フォールバック経路へ自己修復）を単一 keyed list field（`rows`）分だけ
-//! 縮小して踏襲するため、計測されるコストは `Runtime` 経由の通常運用時と
-//! 同一の DOM 適用アルゴリズムである。
+//! `Runtime<C>` は JS から直接 `update()` を起動できないため、通常運用と同一の適用アルゴリズムを
+//! `rows` 1 field 分だけ呼ぶ。キャッシュ無しは `apply_keyed_list`、有りは
+//! `apply_keyed_list_with_previous`、`ResyncRequired` は破棄して次回前者へ戻る。
 //!
-//! [`apply_keyed_list`]: fandhe_frontend_wasm_client::apply_keyed_list
-//! [`apply_keyed_list_with_previous`]: fandhe_frontend_wasm_client::apply_keyed_list_with_previous
-//!
-//! 本クレートの自作コードは safe Rust のみとし、`unsafe` は `wasm-bindgen` /
-//! `web-sys` の FFI 境界（依存クレート内部・自動生成コード）に限定する
-//! （`docs/policy/unsafe-boundary.md` 第 2 節）。自作コードでの新規 `unsafe`
-//! 追加をビルド時に検出するため `#![deny(unsafe_code)]` を採用する
-//! （`#[wasm_bindgen]` 展開コードが内部で `unsafe` を含むため `forbid` は
-//! 不採用。`wasm-full`/`wasm-client` と同方針）。
+//! 自作コードは safe Rust のみで `#![deny(unsafe_code)]` を採用する（`#[wasm_bindgen]` 展開コードが
+//! 内部に含むため `forbid` は不採用。`docs/policy/unsafe-boundary.md` 第 2 節）。
 
 #![deny(unsafe_code)]
 

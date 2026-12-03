@@ -13,10 +13,8 @@
  *   node run_ssr.mjs --framework react      # react のみ実行
  *   node run_ssr.mjs --rows-10k-skip        # rows10k 計測を省略（動作確認用）
  *
- * renderer 間の相互干渉（グローバル状態汚染等）を避けるため各 renderer は
- * 独立モジュールとして設計しているが、起動オーバーヘッド削減のため
- * 同一プロセス内で順次実行する（計測対象は render 呼び出しのみのため
- * プロセス起動コストは計測に影響しない）。
+ * 各 renderer は独立モジュールだが、同一プロセス内で順次実行する（計測対象は
+ * render 呼び出しのみでプロセス起動コストは影響しない）。
  *
  * 出力: renderer 1 件につき JSON 1 行（stdout）。全件 escape_ok/row_count_ok
  * が true の場合のみ終了コード 0、いずれかが false なら 1（fail-closed）。
@@ -63,8 +61,8 @@ const FRAMEWORK_ORDER = [
 ];
 
 async function main() {
-  // --framework の値欠落は かつて framework=undefined として既定の全件実行へ
-  // fail-open していた（PR #1370 codex 第 5 巡レビュー指摘 P1 と同族）。
+  // --framework の値欠落を framework=undefined として既定の全件実行へ
+  // fail-open させない。
   // 値必須・FRAMEWORK_ORDER との完全一致・重複/未知引数の拒否を共通パーサで
   // renderer の import より前に fail-closed に検証する。
   const parsed = parseFrameworkCliArgs(process.argv.slice(2), FRAMEWORK_ORDER, {

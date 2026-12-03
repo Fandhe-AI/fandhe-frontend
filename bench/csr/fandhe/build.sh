@@ -2,31 +2,20 @@
 # bench/csr/fandhe/build.sh — フレームワーク横断 CSR ベンチマーク
 # （bench/PROTOCOL.md §2.2/§3）向け fandhe-frontend wasm アプリのビルド手順。
 #
-# 役割: bench/csr/fandhe/（独立ワークスペース、glue クレート
-# fandhe-bench-csr-wasm）を wasm32-unknown-unknown へビルドし、
-# wasm-bindgen CLI で bench/csr/dist/fandhe/ へ index.html + glue JS
-# （esbuild minify 済み）+ bootstrap.js（起動コード、同じく minify 済み）+
-# .wasm（wasm-opt 済み）+ meta.json 一式を配置する。
-#
-# ツール整合性検証（バージョン固定・fail-closed）は
-# templates/app/tools/wasm/build.sh と同一方式を踏襲する
-# （.claude/rules/coding-rust.md・.claude/rules/ci.md「ツール前提の明示」）。
+# 役割: bench/csr/fandhe/（独立ワークスペース、glue クレート fandhe-bench-csr-wasm）を
+# wasm32-unknown-unknown へビルドし、wasm-bindgen CLI で bench/csr/dist/fandhe/ へ index.html +
+# glue JS・bootstrap.js（いずれも esbuild minify 済み）+ .wasm（wasm-opt 済み）+ meta.json を配置する。
+# ツール整合性検証は templates/app/tools/wasm/build.sh と同一方式（.claude/rules/ci.md「ツール前提の明示」）。
 #
 # 前提（正しさに関わる前提は fail-closed。黙示的にスキップしない）:
 #   - rustup ターゲット wasm32-unknown-unknown が追加済みであること
-#   - wasm-bindgen-cli が PATH 上にあり、Cargo.lock が解決した
-#     wasm-bindgen クレートのバージョンと完全一致すること
-#     （バージョン不一致は wasm-bindgen 自体の既知の制約により実行時に
-#     壊れるため、ここで停止する）
+#   - wasm-bindgen-cli が PATH 上にあり、Cargo.lock が解決した wasm-bindgen クレートの
+#     バージョンと完全一致すること（不一致は実行時に壊れるため、ここで停止する）
 #
-# 後段の wasm-opt（size optimization）も既定で fail-closed とする:
-# 未導入・バージョン不一致（WASM_OPT_EXPECTED_VERSION と不一致）は
-# エラー停止する。wasm-opt の有無で fandhe の配布物サイズ（payload 計測
-# 条件）が実行環境ごとに変わるのは bench/PROTOCOL.md の production 相当・
-# 同一条件・再現性契約に違反するため（PR #1370 codex 第 4 巡レビュー
-# 指摘 P1）。明示オプトアウト（BENCH_SKIP_WASM_OPT=1）のときのみ最適化
-# なしで継続し、meta.json の "wasm_opt" へ "skipped" を記録して
-# payload/measure.mjs 側が計測条件の差を結果へ明示できるようにする。
+# wasm-opt も既定で fail-closed: 未導入・バージョン不一致（WASM_OPT_EXPECTED_VERSION）は停止する。
+# 有無で配布物サイズが環境ごとに変わるのは bench/PROTOCOL.md の production 相当・同一条件・
+# 再現性契約に違反するため。明示オプトアウト（BENCH_SKIP_WASM_OPT=1）のときのみ最適化なしで継続し、
+# meta.json の "wasm_opt" へ "skipped" を記録して payload/measure.mjs が条件の差を明示できるようにする。
 #
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
@@ -137,8 +126,8 @@ fi
 
 # --- (d) wasm-bindgen 後処理 ---
 # 出力先を生成前に清掃し、旧成果物（過去のビルドが残した別名ファイル等）が
-# payload 計測へ混入しないようにする（PR #1370 codex 第 4 巡レビュー指摘
-# P1）。削除は固定パス out_dir のみ・glob 不使用で行い、`:?` ガードで
+# payload 計測へ混入しないようにする。
+# 削除は固定パス out_dir のみ・glob 不使用で行い、`:?` ガードで
 # 変数未定義時に空文字へ展開されて広域削除になる事故を防ぐ
 # （.claude/rules/security.md の広域削除防止）。
 rm -rf "${out_dir:?}"

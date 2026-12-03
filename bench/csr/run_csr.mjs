@@ -1,34 +1,24 @@
 #!/usr/bin/env node
 // フレームワーク横断 CSR ベンチマークの実行ハーネス。
 //
-// bench/csr/dist/<name>/ を 127.0.0.1 の使い捨て HTTP サーバーで配信し、
-// playwright-core が起動するシステム chromium 上で create/update/clear の
-// 実行時間を計測する。
+// bench/csr/dist/<name>/ を 127.0.0.1 の使い捨て HTTP サーバーで配信し、playwright-core が
+// 起動するシステム chromium 上で create/update/clear の実行時間を計測する。
 //
-// 計測境界（bench/PROTOCOL.md §2.2 参照）: 当初はダブル requestAnimationFrame
-// で「描画完了」を近似していたが、この環境の chromium（snap 版）は headless
-// でも rAF が約 60Hz（平均間隔 17.5ms）固定であり、`--disable-frame-rate-limit`
-// / `--disable-gpu-vsync` を付けても解除されないことを実測で確認した。
-// ダブル rAF 境界は常に約 33ms の vsync 床を伴い、全フレームワークが
-// create ≈ 31〜33ms へ張り付いて判別力を失っていたため、計測境界を
-// 「__bench[op]() の完了（各アプリが flushSync/nextTick 等で DOM 反映まで
-// 保証する）+ offsetHeight 読み出しによる強制 layout flush」へ変更した
-// （__benchMeasure 参照）。paint（実際の画面書き換え）は計測に含まない
-// 既知の限界であり、rAF 待ちを廃したことで paint 完了の近似はできなくなる。
+// 計測境界（bench/PROTOCOL.md §2.2 参照）: 「__bench[op]() の完了（各アプリが flushSync/nextTick
+// 等で DOM 反映まで保証する）+ offsetHeight 読み出しによる強制 layout flush」まで（__benchMeasure 参照）。
+// ダブル rAF 境界は使わない（chromium の rAF は約 60Hz 固定で約 33ms の vsync 床が判別力を失わせる。
+// この環境の snap 版 chromium は `--disable-frame-rate-limit` 等でも解除できないと実測済み）。
+// paint は計測に含まない既知の限界である。
 //
-// イシュー #1377: 上記の一体計測はさらに「op 時間（DOM 反映まで）」と
-// 「layout flush 時間」の 2 区間へ分離し、op_ms/layout_ms/total_ms の
-// 3 系列を結果 JSON へ記録する（__benchMeasure 参照）。total_ms は従来
-// 境界と同一定義で意味不変、比較 KPI は引き続き total_ms（既存
-// create_ms/update_ms/clear_ms）とする。fandhe 改善イシュー群（#1371 配下）
-// の改善追跡 KPI は op_ms（layout flush は全フレームワーク共通の床であり
-// ハーネス側では改善不能）。詳細は bench/PROTOCOL.md §2.2 参照。
+// op 時間（DOM 反映まで）と layout flush 時間の 2 区間に分け、op_ms/layout_ms/total_ms の 3 系列を
+// 結果 JSON へ記録する。比較 KPI は total_ms（既存 create_ms/update_ms/clear_ms）。fandhe 改善
+// イシュー群（#1371 配下）の追跡 KPI は op_ms（layout flush は全フレームワーク共通の床）。
 //
-// 計測前に「既定エスケープ経路のみで label が安全にテキスト挿入されているか」
-// を検証し（XSS 回帰の代理指標）、fail-closed で不合格を検知する。
+// 計測前に「既定エスケープ経路のみで label が安全にテキスト挿入されているか」を検証し
+// （XSS 回帰の代理指標）、fail-closed で不合格を検知する。
 //
-// 統計（mean/p50/p95/min）は crates/xtask/src/bench_ssr.rs の
-// percentile()（floor(p*(n-1)) 番目）と同一アルゴリズムで揃える。
+// 統計（mean/p50/p95/min）は crates/xtask/src/bench_ssr.rs の percentile()（floor(p*(n-1)) 番目）と
+// 同一アルゴリズムで揃える。
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { execSync } from "node:child_process";
@@ -279,8 +269,7 @@ async function validate(page) {
   // innerHTML 経由で要素として注入されていないことを確認する。innerHTML
   // 経由で挿入された <script> は仕様上実行されないため「実行されたか」を
   // 検知する手段（例: window.__xssExecuted のようなフラグ）はどのワーク
-  // ロードもそもそも設定せず常に無意味な true になる（PR #1370 Bugbot
-  // 指摘）。代わりに「要素として注入されていない＝テキストとして
+  // ロードもそもそも設定せず常に無意味な true になる。代わりに「要素として注入されていない＝テキストとして
   // 保持されている」ことを直接検証する。
   const injectedElementFound = await page.evaluate(
     () => document.querySelector("#bench-table script, #bench-table img, #bench-table svg") !== null,
@@ -375,8 +364,7 @@ async function runFramework(browser, name, chromiumNote) {
     // 付けずに 25 回連続で update を適用すると、対象行の label へ
     // ` !!!` が累積し（1 回目 +4 文字 → 25 回目で +100 文字）、
     // PROTOCOL §2.2 が定義する「100 行へ ` !!!` を追記」という同一
-    // ワークロードを毎回計測できなくなる（PR #1370 codex レビュー
-    // 指摘 P1）。fandhe の bench_update も同様に累積する実装だが、
+    // ワークロードを毎回計測できなくなる。fandhe の bench_update も同様に累積する実装だが、
     // create がフル初期状態を再構築するためこのハーネス側の変更のみで
     // 全フレームワークに一律で効く。
     const updateDurations = await timedRuns(page, "update", REPS, "create");
@@ -384,8 +372,8 @@ async function runFramework(browser, name, chromiumNote) {
 
     // 既存キー（create_ms/update_ms/clear_ms）は total 系列＝従来境界と
     // 同一定義のまま名前・形とも不変で、比較 KPI として維持する
-    // （bench/PROTOCOL.md §2.2）。*_op_ms/*_layout_ms はイシュー #1377 で
-    // 追加した改善追跡用の分離計測キー（キー追加のみの後方互換）。
+    // （bench/PROTOCOL.md §2.2）。*_op_ms/*_layout_ms は改善追跡用の分離計測キー
+    // （イシュー #1377。既存キーへ追加するだけの後方互換）。
     return {
       framework: name,
       version,
@@ -414,7 +402,7 @@ async function main() {
   // 引数検証は共通パーサへ委譲する（値必須・ALL_FRAMEWORKS との完全一致・
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。配信 root のパス構築・
   // ブラウザ起動より前に不正値を拒否することがパストラバーサル遮断の
-  // 主防御になる（PR #1370 codex 第 5 巡レビュー指摘 P0）。
+  // 主防御になる。
   const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS);
   if (parsed.error) {
     console.error(`[run] ${parsed.error}`);
@@ -475,8 +463,7 @@ async function main() {
   // 既定実行（--framework 未指定）では ALL_FRAMEWORKS 全 7 種の dist が
   // 揃い測定完了することを必須とする。runFramework() は未ビルド対象を
   // null で返すだけであり、これをループ側が黙って除外すると 7 種中
-  // 1 件でも測定できれば終了コード 0 になってしまう（fail-open、
-  // PR #1370 codex 再レビュー指摘 P1）。--framework <name> による
+  // 1 件でも測定できれば終了コード 0 になってしまう（fail-open）。--framework <name> による
   // 明示的な部分実行のときだけ、その 1 件のみの成功を許可する
   // （payload/measure.mjs と同じ「既定は全種必須・--framework は例外」
   // という契約、bench/PROTOCOL.md §2.2 参照）。
