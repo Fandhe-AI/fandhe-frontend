@@ -1,29 +1,22 @@
-//! `app::Loader` trait（イシュー #346〜#349、`docs/design/loader-trait-design.md`）の
-//! 実装（`impl Loader for <Type>`）をソース文字列から検出する軽量抽出器。
+//! `app::Loader` trait（`docs/design/loader-trait-design.md`）の実装（`impl Loader for <Type>`）を
+//! ソース文字列から検出する軽量抽出器。
 //!
-//! `fw impact <symbol>` の `affected_files`（`impact.rs` が走査した結果）に
-//! この抽出器を通し、影響が及ぶ `Loader` 実装の型名一覧（`affected_loaders`）を
-//! 構築する（`impact.rs::affected_loader_types` から呼ばれる）。Loader は
-//! SSR/SSG/CSR 三モード共通のデータ取得契約であり、`affected_routes` と同格の
-//! 「ユーザー可視の契約面」として扱う（実装計画 §2 の判断根拠）。
+//! `fw impact <symbol>` の `affected_files`（`impact.rs` が走査した結果）にこの抽出器を通し、
+//! 影響が及ぶ `Loader` 実装の型名一覧（`affected_loaders`）を構築する
+//! （`impact.rs::affected_loader_types` から呼ばれる）。Loader は SSR/SSG/CSR 三モード共通の
+//! データ取得契約であり、`affected_routes` と同格の「ユーザー可視の契約面」として扱う。
 //!
-//! `routes.rs`（`fandhe-frontend-router-v1` 抽出器）と同じ方針を踏襲する:
-//! 正規表現クレートを使わず手書きの文字列走査のみで行い、抽出結果は表示のみに
-//! 用いて実行・評価はしない（`cli` 外部依存ゼロ方針・security.md A03 対策）。
+//! `routes.rs` と同じ方針: 正規表現クレートを使わず手書きの文字列走査のみで行い、抽出結果は
+//! 表示のみに用いて実行・評価しない（`cli` 外部依存ゼロ方針・security.md A03 対策）。
 //!
 //! # 既知の限界
 //!
-//! - `impl Loader for <Type>` は単一行に収まる形（このリポジトリの実装
-//!   （`app/src/lib.rs`）が一貫して用いる形）のみを検出対象とする。
-//!   トレイト境界・型が複数行にまたがる `impl` ブロックは検出しない
-//!   （AST 解析ベースの精密化はスコープ外、`docs/design/impact-analysis-design.md` §7
-//!   と同じ立場。イシュー #379 で AST 化（syn 等）の採否を検討した結果
-//!   非採用と確定しており、判断根拠は `docs/policy/intentional-non-adoption.md`
-//!   §3.11 を参照。複数行 `impl` の非検出は下記テスト
-//!   `does_not_detect_multiline_impl_loader` で現行仕様として固定している）。
-//! - ジェネリック実装（`impl<T> Loader for Foo<T>`）はジェネリックパラメータ
-//!   宣言・トレイト実装対象の生ジェネリック引数を読み飛ばし、基底の型名
-//!   （`Foo`）のみを抽出する。
+//! - `impl Loader for <Type>` は単一行に収まる形（`app/src/lib.rs` が一貫して用いる形）のみを検出する。
+//!   トレイト境界・型が複数行にまたがる `impl` ブロックは検出しない（AST 解析による精密化は非採用、
+//!   `docs/design/impact-analysis-design.md` §7・`docs/policy/intentional-non-adoption.md` §3.11。
+//!   テスト `does_not_detect_multiline_impl_loader` が現行仕様として固定する）。
+//! - ジェネリック実装（`impl<T> Loader for Foo<T>`）はジェネリックパラメータ宣言・トレイト実装対象の
+//!   生ジェネリック引数を読み飛ばし、基底の型名（`Foo`）のみを抽出する。
 
 use crate::gate::position_is_inside_string_literal;
 use crate::routes::{strip_comment_lines, truncate_before_test_cfg};

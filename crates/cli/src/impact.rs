@@ -1,33 +1,22 @@
-//! 変更影響範囲解析（TASK-13.2a, #133、親 TASK-13.2 #132、REQ-13）の型定義と
-//! 判定ロジック。`main.rs` の `impact` サブコマンド（TASK-13.2c, #135）から
-//! [`analyze`] を呼び出して使われる。
+//! 変更影響範囲解析（REQ-13、TASK-13.2）の型定義と判定ロジック。`main.rs` の `impact`
+//! サブコマンドから [`analyze`] を呼び出して使われる。
 //!
-//! 本ファイルは TASK-13.2 の 5 分割サブタスク（#133 設計（本ファイル）/
-//! #134 依存グラフ構築 / #135 コマンド実装 / #136 出力フォーマット（本ファイル） /
-//! #137 テスト整備）が依拠する**単一の情報源**として、`fw impact <symbol>`
-//! （`main.rs` の `impact` サブコマンド、TASK-13.2c, #135 が接続する）が返す
-//! JSON の形（[`ImpactReport`]）と、`breaking_risk` / `requires_human_approval`
-//! の判定を副作用のない純粋関数（[`judge_breaking_risk`] / [`requires_human_approval`]）
-//! として切り出す。走査（定義元特定・使用箇所列挙・ルート突き合わせ）は本ファイルが
-//! 実装する（TASK-13.2b, #134）。JSON シリアライズ（[`render_report`]、`verdict`
-//! 文字列生成含む）も本ファイルが実装する（TASK-13.2d, #136、
-//! `docs/design/impact-analysis-design.md` §3.5 の JSON スキーマに準拠、
-//! `json_out::escape_str` を唯一の文字列エスケープ経路として使う）。CLI 接続
-//! （`main.rs` へのディスパッチ・終了コード処理・[`render_report`] の呼び出し）は
-//! #135 の担当で、[`analyze`] は `cargo metadata` の実行（`metadata::fetch`）を
-//! 呼び出し元（#135 の CLI 層）に委ねる契約とする
-//! （詳細は `docs/design/impact-analysis-design.md` §8 を参照）。
+//! `fw impact <symbol>` が返す JSON の形（[`ImpactReport`]）と、`breaking_risk` /
+//! `requires_human_approval` の判定を副作用のない純粋関数（[`judge_breaking_risk`] /
+//! [`requires_human_approval`]）として切り出す単一の情報源。走査（定義元特定・使用箇所列挙・
+//! ルート突き合わせ）と JSON シリアライズ（[`render_report`]。`verdict` 文字列生成含む。
+//! `docs/design/impact-analysis-design.md` §3.5 のスキーマに準拠し、`json_out::escape_str` を
+//! 唯一の文字列エスケープ経路とする）も本ファイルが実装する。[`analyze`] は `cargo metadata`
+//! の実行（`metadata::fetch`）を呼び出し元（CLI 層）に委ねる
+//! （`docs/design/impact-analysis-design.md` §8）。
 //!
-//! アルゴリズムは PoC-7（`docs/spec/03-poc/ai-self-maintenance/tools/poc7_tool.py`
-//! `cmd_impact`）を踏襲した「ファイル単位の粗粒度ヒューリスティック」であり、
-//! AST 解析ベースの精密化は将来スコープとして明示的に見送る
-//! （`docs/spec/05-tasks.md` TASK-13.2、`docs/design/impact-analysis-design.md` §7）。
-//! イシュー #379 でこの精密化（syn 等の AST 解析クレート導入）を検討した結果、
-//! `cli` 外部依存ゼロ方針・fail-closed 設計（過検知を人間承認側へ倒す）との
-//! 整合を優先し**非採用**と確定した。判断根拠・評価軸・再評価トリガーは
-//! `docs/policy/intentional-non-adoption.md` §3.11 に記録している。本ファイル
-//! 末尾の `#[cfg(test)]` 内「#379 characterization tests」は、その判断の
-//! 根拠となった現行ヒューリスティックの偽陽性・偽陰性の実例を回帰的に固定する。
+//! アルゴリズムは PoC-7（`docs/spec/03-poc/ai-self-maintenance/tools/poc7_tool.py` の
+//! `cmd_impact`）を踏襲した「ファイル単位の粗粒度ヒューリスティック」。AST 解析による精密化
+//! （syn 等の導入）は、`cli` 外部依存ゼロ方針・fail-closed 設計（過検知を人間承認側へ倒す）
+//! との整合を優先して**非採用**と確定している（判断根拠・評価軸・再評価トリガーは
+//! `docs/policy/intentional-non-adoption.md` §3.11、`docs/design/impact-analysis-design.md`
+//! §7）。本ファイル末尾の `#[cfg(test)]` 内「#379 characterization tests」は、現行
+//! ヒューリスティックの偽陽性・偽陰性の実例を回帰的に固定する。
 
 use crate::component_boundary;
 use crate::json_out;
@@ -321,7 +310,7 @@ fn scan_err(e: routes::ExtractError) -> ImpactError {
 /// [`crate::structure::ROOT_DIR_KEY`]（`"root"`）を返す（イシュー #353。
 /// `structure.toml` の `[directories.root]` 慣習と対応関係を持たせる）。
 /// これにより `fw impact` は `fw new` 生成直後のプロジェクトでも解析可能に
-/// なる（従来は本関数がここで `Scan` エラーを返し `fw impact` 全体が失敗していた）。
+/// なる。
 fn member_dir_name(workspace_root: &Path, member: &MemberPackage) -> Result<String, ImpactError> {
     let rel = member
         .manifest_dir
@@ -1420,11 +1409,9 @@ mod tests {
         assert!(matches!(err, ImpactError::Scan(_)));
     }
 
-    /// イシュー #353: `manifest_dir == workspace_root`（`fw new` が生成する
+    /// `manifest_dir == workspace_root`（`fw new` が生成する
     /// プロジェクトのようにクレートがワークスペースルート直下に直接配置される
     /// 構成）は `Scan` エラーではなく `ROOT_DIR_KEY`（`"root"`）を返すこと。
-    /// 従来はここで「manifest_dir equals workspace_root」エラーとなり
-    /// `fw impact` 全体が失敗していた（リグレッション封じ）。
     #[test]
     fn member_dir_name_maps_workspace_root_manifest_dir_to_root_key() {
         let workspace_root = std::path::Path::new("/ws");
@@ -1461,8 +1448,8 @@ mod tests {
         assert_eq!(not_found, None);
     }
 
-    /// レビュー指摘 #127 相当の保証（`routes.rs` の
-    /// `list_rs_files_does_not_follow_symlinked_directory` が実体テスト済み）を
+    /// `routes.rs` の `list_rs_files_does_not_follow_symlinked_directory` が実体テスト
+    /// 済みの保証を
     /// `analyze` 経由で確認する: シンボリックリンク越しのワークスペース**外**
     /// ファイルは走査結果（延いては定義元特定）に含まれない。
     ///

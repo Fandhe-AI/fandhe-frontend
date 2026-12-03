@@ -1,27 +1,23 @@
-//! `fandhe-frontend-router-v1` 組み込み抽出器（TASK-13.1c, #130）と、コンポーネント境界抽出。
+//! `fandhe-frontend-router-v1` 組み込み抽出器（TASK-13.1c）と、コンポーネント境界抽出。
 //!
 //! [`crate::structure`] の `[routing] extractor = "fandhe-frontend-router-v1"` 宣言に対応する
-//! 唯一の実装。`structure.toml` の `[routing].definition_dir`（検証済み・
-//! `^[a-z0-9_-]+$` を満たすディレクトリ名のみ）配下の `.rs` ファイルを文字列走査し、
-//! `server/src/router.rs`（`fandhe-frontend-server`）が実装する `Router::route(path, handler)`
-//! 相当の呼び出しからルート文字列を抽出する。
+//! 唯一の実装。`structure.toml` の `[routing].definition_dir`（検証済み・`^[a-z0-9_-]+$` を
+//! 満たすディレクトリ名のみ）配下の `.rs` ファイルを文字列走査し、`server/src/router.rs`
+//! （`fandhe-frontend-server`）が実装する `Router::route(path, handler)` 相当の呼び出しから
+//! ルート文字列を抽出する。
 //!
-//! PoC-7 が採用していた「マニフェスト由来の任意正規表現をツールが評価する」設計は
-//! `docs/design/structure-manifest.md` 2.2.2 節で廃止済み（ReDoS・パターンインジェクション面の
-//! 排除）。本抽出器は正規表現クレートを使わず、`.route(` 呼び出しの引数を文字列として
-//! 走査するのみで、抽出したパス文字列を実行・評価はしない。
+//! PoC-7 の「マニフェスト由来の任意正規表現をツールが評価する」設計は ReDoS・パターンインジェクション面の
+//! 排除のため廃止済み（`docs/design/structure-manifest.md` 2.2.2 節）。本抽出器は正規表現クレートを
+//! 使わず、`.route(` 呼び出しの引数を文字列として走査するのみで、抽出したパス文字列を実行・評価しない。
 //!
 //! # パストラバーサル対策
 //!
-//! 走査対象ディレクトリは [`crate::structure::is_valid_directory_name`] 相当
-//! （呼び出し側で検証済みの `structure.toml` の `directories` キー）からのみ
-//! 構成され、ワークスペースルート配下に限定する（[`resolve_within_root`]）。
-//! 走査の起点はこの 1 段のみをルート配下に確認するが、再帰走査
-//! （[`list_rs_files`]）中に遭遇したシンボリックリンク（ディレクトリ・ファイル
-//! いずれも）は辿らず一律スキップする。リンク先を都度 canonicalize してルート
-//! 内外を判定するのではなく、リンクそのものを対象外とすることで、
-//! シンボリックリンク経由でワークスペースルート外の `.rs` を読み出す経路を
-//! 構造的に排除する（OWASP A01/A05 対策）。
+//! 走査対象ディレクトリは呼び出し側で検証済みの `structure.toml` の `directories` キー
+//! （[`crate::structure::is_valid_directory_name`] 相当）からのみ構成し、ワークスペースルート配下に
+//! 限定する（[`resolve_within_root`]）。再帰走査（[`list_rs_files`]）中に遭遇したシンボリックリンク
+//! （ディレクトリ・ファイルいずれも）は辿らず一律スキップする。リンク先を都度判定せずリンクそのものを
+//! 対象外とすることで、シンボリックリンク経由でルート外の `.rs` を読み出す経路を構造的に排除する
+//! （OWASP A01/A05 対策）。
 
 use std::path::{Path, PathBuf};
 
@@ -209,9 +205,8 @@ fn list_rs_files_inner(
         // スキップする。[`resolve_within_root`] はスキャンの起点 1 段のみを
         // ルート配下に確認しており、再帰の各段でリンク先を都度 canonicalize すると
         // コストが増す上、`DirEntry::file_type` がリンクを辿らない挙動は
-        // プラットフォーム・ファイルシステム依存の詳細に委ねられている
-        // （レビュー指摘 #127: symlink 経由でワークスペースルート外の `.rs` を
-        // 読み出せてしまう懸念）。`is_symlink()` を明示チェックすることで、
+        // プラットフォーム・ファイルシステム依存の詳細に委ねられている。
+        // `is_symlink()` を明示チェックすることで、
         // 実装詳細に依存せずリンクを一律拒否する（OWASP A01/A05 対策の fail-closed）。
         if file_type.is_symlink() {
             continue;
@@ -484,9 +479,9 @@ mod tests {
         assert_eq!(err, ExtractError::NotADirectory);
     }
 
-    /// レビュー指摘 #127: Medium severity。`resolve_within_root` は走査起点の
-    /// 1 段のみをルート配下に確認しており、再帰走査中に遭遇したシンボリック
-    /// リンク（ディレクトリ・ファイルいずれも）はチェックなく辿られ得た。
+    /// `resolve_within_root` は走査起点の 1 段のみをルート配下に確認するため、
+    /// 再帰走査中に遭遇したシンボリックリンク（ディレクトリ・ファイルいずれも）は
+    /// 辿らない。
     /// リンク先にワークスペースルート外の `.rs` ファイルを配置しても、
     /// `list_rs_files` の結果に含まれないこと（辿らずスキップされること）を
     /// 確認する。

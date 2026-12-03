@@ -1,28 +1,23 @@
-//! `structure.toml`（REQ-13 のマニフェスト情報源）に必要な範囲のみを解釈する
-//! 最小 TOML サブセットパーサ。
+//! `structure.toml`（REQ-13 のマニフェスト情報源）に必要な範囲のみを解釈する最小 TOML サブセットパーサ。
 //!
-//! [`structure`](crate::structure) モジュールから呼ばれ、`fw structure` / `fw impact` /
-//! `fw gate`（TASK-13.1c 以降）が読む `structure.toml` を型付きモデルへ変換する前段の
-//! 汎用パースを担う。`xtask/src/json.rs`（`cargo metadata` 用の外部依存ゼロ JSON パーサ）
-//! と同じ契約に従う: `unwrap()` / `expect()` / `panic!` を使わず、すべての失敗を
-//! [`TomlError`] として返す。
+//! [`structure`](crate::structure) から呼ばれ、`fw structure` / `fw impact` / `fw gate` が読む
+//! `structure.toml` を型付きモデルへ変換する前段の汎用パースを担う。`xtask/src/json.rs` と同じ契約に従う
+//! （外部依存ゼロ・`unwrap()` / `expect()` / `panic!` を使わず、すべての失敗を [`TomlError`] として返す）。
 //!
 //! # 対応する構文（サブセット）
 //!
 //! - `#` 始まりの行コメント（文字列リテラル内の `#` は除く）
-//! - テーブルヘッダ `[a.b]`（bare key はハイフンを許容。`[[a]]` 形式の
-//!   array-of-tables は非対応）
+//! - テーブルヘッダ `[a.b]`（bare key はハイフンを許容。`[[a]]` 形式の array-of-tables は非対応）
 //! - `key = "basic string"`（`\"` `\\` `\n` `\t` のエスケープのみ対応）
 //! - 文字列配列 `["a", "b"]`（末尾カンマ許容。要素は文字列のみ）
 //! - 真偽値 `true` / `false`
 //! - 10 進整数（先頭 `-` 許容）
 //!
-//! 複数行文字列・日時・inline table・array-of-tables 等、上記に含まれない構文は
-//! 黙って無視せず明示的に [`TomlError`] を返す（fail-closed）。
+//! 複数行文字列・日時・inline table・array-of-tables 等、上記に含まれない構文は黙って無視せず
+//! 明示的に [`TomlError`] を返す（fail-closed）。
 //!
-//! `structure.toml` は利用者プロジェクト側の入力であり信頼できないため、
-//! 入力サイズ・テーブルパスのネスト深さに上限を設けて DoS を抑止する
-//! （security.md A03）。
+//! `structure.toml` は利用者プロジェクト側の入力であり信頼できないため、入力サイズ・テーブルパスの
+//! ネスト深さに上限を設けて DoS を抑止する（security.md A03）。
 use std::fmt;
 
 /// パース済み TOML の値。`structure.toml` のスキーマに必要な型のみを表現する。
@@ -198,7 +193,7 @@ pub fn parse(input: &str) -> Result<Document, TomlError> {
 ///
 /// `gate::clippy_policy_is_configured` からも再利用される（`clippy.toml` の
 /// `disallowed-methods` エントリがコメントアウトされているだけなのに「設定
-/// 済み」と誤判定しないための comment-stripping、Bugbot 指摘 PR #263）。
+/// 済み」と誤判定しないための comment-stripping）。
 /// 本パーサ自体は `clippy.toml` の `disallowed-methods`（inline table の配列）
 /// をサポート対象外の構文として扱う（モジュール冒頭 doc コメント参照）ため、
 /// `gate` 側はこの関数だけを借りてテキストベースの緩い判定に用いる。

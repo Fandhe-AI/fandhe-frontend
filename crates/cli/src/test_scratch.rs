@@ -1,24 +1,20 @@
 //! `crates/cli/src/*.rs` の `#[cfg(test)]` ユニットテスト専用スクラッチ基点。
 //!
-//! 統合テスト（`tests/` 配下）は `env!("CARGO_TARGET_TMPDIR")` で
-//! コンパイル時に `<target>/tmp` を確定できる（cargo がテストバイナリの
-//! コンパイル時のみ設定する、Cargo Book「Environment variables Cargo sets
-//! for crates」）。一方、本クレートの `src/*.rs` 内 `#[cfg(test)]` は
-//! ユニットテストバイナリとしてコンパイルされるため `CARGO_TARGET_TMPDIR`
-//! は設定されず、`env!("CARGO_TARGET_TMPDIR")` はコンパイルエラーになる。
+//! 統合テスト（`tests/` 配下）は `env!("CARGO_TARGET_TMPDIR")` でコンパイル時に `<target>/tmp` を
+//! 確定できる（cargo がテストバイナリのコンパイル時のみ設定する）。一方、本クレートの `src/*.rs`
+//! 内 `#[cfg(test)]` はユニットテストバイナリとしてコンパイルされるため `CARGO_TARGET_TMPDIR` は
+//! 設定されず、`env!("CARGO_TARGET_TMPDIR")` はコンパイルエラーになる。
 //!
-//! このため以下の優先順位で `<target>/tmp` 相当へ解決し、`/tmp`
-//! （world-writable な共有領域、symlink/TOCTOU 面の温床）へは一切
-//! フォールバックしない（イシュー #637 の事実誤認の再発防止、#658）:
+//! このため以下の優先順位で `<target>/tmp` 相当へ解決し、`/tmp`（world-writable な共有領域、
+//! symlink/TOCTOU 面の温床）へは一切フォールバックしない:
 //!
 //! 1. 実行時 `CARGO_TARGET_TMPDIR`（明示上書き。特殊なテスト実行環境向け）
-//! 2. 実行時 `CARGO_TARGET_DIR`（self-hosted runner の共有
-//!    `/cargo-target` 環境下では `/cargo-target/tmp` に収束し、統合テストの
-//!    `env!("CARGO_TARGET_TMPDIR")` と同一の管理範囲に閉じる）
-//! 3. `env!("CARGO_MANIFEST_DIR")` 基準のローカル既定レイアウト
-//!    （`<repo>/target/tmp`。`.cargo/config.toml` の `build.target-dir`
-//!    指定は環境変数からは見えない既知の限界だが、その場合もリポジトリ内
-//!    `target/tmp` に収まり `/tmp` へは落ちない）
+//! 2. 実行時 `CARGO_TARGET_DIR`（self-hosted runner の共有 `/cargo-target` 環境下では
+//!    `/cargo-target/tmp` に収束し、統合テストの `env!("CARGO_TARGET_TMPDIR")` と同一の
+//!    管理範囲に閉じる）
+//! 3. `env!("CARGO_MANIFEST_DIR")` 基準のローカル既定レイアウト（`<repo>/target/tmp`。
+//!    `.cargo/config.toml` の `build.target-dir` 指定は環境変数からは見えない既知の限界だが、
+//!    その場合もリポジトリ内 `target/tmp` に収まり `/tmp` へは落ちない）
 
 use std::path::PathBuf;
 

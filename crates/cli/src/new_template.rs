@@ -1,63 +1,23 @@
-//! `fw new`（TASK-13.4 相当、イシュー #350／複数テンプレート選択、
-//! イシュー #378）が展開する標準プロジェクトテンプレート群のコンパイル時
-//! 埋め込みマニフェスト。
+//! `fw new` が展開する標準プロジェクトテンプレート群のコンパイル時埋め込みマニフェスト。
 //!
-//! `fw` は単一実行ファイル配布（Docker 想定）を目標とするため、実行時に
-//! `templates/<name>/` のファイルシステム配置へ依存させず、`include_str!`
-//! でバイナリへ埋め込む。正本は引き続きリポジトリルート `templates/<name>/`
-//! であり、ルート `templates/<name>/` と `crates/cli/templates/<name>/`
-//! 同梱コピーの乖離検知は `cli/tests/template_publish_copy_drift.rs` が担う
-//! （`app` テンプレート固有のバージョン依存整合性・共有ファイル同一性は
-//! `cli/tests/template_vendor_drift.rs`、`default` は `xtask/tests/template_*.rs`
-//! が別途検証する）。
+//! `fw` は単一実行ファイル配布（Docker 想定）を目標とするため、実行時に `templates/<name>/` へ
+//! 依存せず `include_str!` でバイナリへ埋め込む。`include_str!` はクレートディレクトリ外を参照できず
+//! `cargo package` の tarball 検証で拒否されるため、正本 `templates/<name>/` のバイト単位同梱コピーを
+//! `crates/cli/templates/<name>/` に置く。乖離は `cli/tests/template_publish_copy_drift.rs` が検出する。
 //!
-//! `include_str!` はクレートディレクトリ外を参照できない（`cargo package` の
-//! tarball 検証で拒否される）ため、本クレートは `crates/cli/templates/` に
-//! 正本のバイト単位同梱コピーを置き、そちらを参照する
-//! （`templates/default/tools/npm-asset-build/` が `tools/npm-asset-build/` の
-//! 同梱コピーであるのと同じ「正本 + 同梱コピー + ドリフト検知テスト」運用、
-//! イシュー #316）。ルート `templates/<name>/` と `crates/cli/templates/<name>/`
-//! の乖離は `cli/tests/template_publish_copy_drift.rs` が両ディレクトリを
-//! 再帰走査してバイト単位比較し機械的に検出する（手動同期に頼らない。
-//! `.claude/rules/ci.md` の cargo-deny pin ドリフト検知と同じ運用方針）。
+//! 同梱コピーの `Cargo.toml` は `Cargo.toml.embed` にリネームする（`cargo package` はサブディレクトリの
+//! `Cargo.toml` をネストした別パッケージとみなしてファイル列挙から除外するため）。内容は正本と
+//! バイト単位で同一で、書き出し名（`rel_path`）は `Cargo.toml` のまま（[`TemplateFile::rel_path`]）。
 //!
-//! `crates/cli/templates/` 配下の `Cargo.toml` は `Cargo.toml.embed` に
-//! リネームしてコピーする。`cargo package` はサブディレクトリに
-//! `Cargo.toml` が存在すると、それをネストした別パッケージとみなし
-//! `include`/`exclude` の指定に関わらずファイル列挙から機械的に除外する
-//! ため（cargo の既知の仕様）、元ファイル名のままでは同梱できない。内容は
-//! 正本 `templates/<name>/(.../)?Cargo.toml` とバイト単位で同一であり、
-//! `template_publish_copy_drift.rs` が拡張子差異を許容した上で内容一致を
-//! 検証する。`fw new` が生成するプロジェクトへの書き出しファイル名
-//! （`rel_path`）は `Cargo.toml` のまま変わらない（[`TemplateFile::rel_path`]
-//! 参照）。
+//! `new.rs::run_new` が [`Template::files`] の固定順で展開し、同一入力 → 同一出力を担保する。既定は [`DEFAULT_TEMPLATE_NAME`]。
 //!
-//! `new.rs::run_new` から呼ばれ、[`Template::files`] の配列順（固定）で
-//! 展開することが決定性（同一入力 → バイト単位で同一出力）を担保する。
-//! `--template` 未指定時の既定は [`DEFAULT_TEMPLATE_NAME`]（`default`）で
-//! あり、イシュー #378 以前の `fw new` 呼び出し（テンプレート選択なし）と
-//! 完全後方互換（同一バイト出力）を保つ。
+//! ## `fw new --example`
 //!
-//! ## `fw new --example`（イシュー #500）
-//!
-//! 上記の `TEMPLATES`（`fw new --template <name>`、雛形の生成でパッケージ名を
-//! プロジェクト名へ置換する）とは別に、[`EXAMPLES`]（`fw new --example <name>`）
-//! を提供する。`examples/<name>/`（イシュー #499 で確立した「crates.io 公開済み
-//! クレートを実際に使う正本サンプル」規約）を `templates/` と同じ「正本 +
-//! `include_str!` 同梱コピー + ドリフト検知テスト」運用で取得できるようにする
-//! 機構であり、`crates/cli/embedded-examples/` に正本のバイト単位同梱コピーを
-//! 置く（`crates/cli/embedded-examples/README.md` 参照）。乖離検知は
-//! `cli/tests/example_publish_copy_drift.rs` が担う。
-//!
-//! `Template` / `TemplateFile` struct を完全再利用するが、`EXAMPLES` の各
-//! `Template::substituted_files` は空配列に固定する（パッケージ名置換を行わない）。
-//! `examples/ssr-routing/tests/routing.rs` が
-//! `env!("CARGO_BIN_EXE_fandhe-frontend-example-ssr-routing")` でバイナリ名を
-//! 直接参照するため、`Cargo.toml` のパッケージ名だけを置換すると
-//! `CARGO_BIN_EXE_*` が未定義になり生成直後の `cargo test` がコンパイル不能に
-//! なる。examples は「雛形の生成」ではなく「正本サンプルの取得」であり、生成物が
-//! 正本 `examples/<name>/` と全ファイルバイト一致になることが決定性・ドリフト
-//! 検知の観点で最も強い保証になる（`EMBED_TEMPLATE_FILES` と同じ整理）。
+//! [`EXAMPLES`] は `examples/<name>/`（crates.io 公開済みクレートを使う正本サンプル）を同じ
+//! 同梱コピー運用（`crates/cli/embedded-examples/`、`cli/tests/example_publish_copy_drift.rs`）で
+//! 取得する。各 `Template::substituted_files` は空配列に固定する（パッケージ名置換なし）:
+//! `examples/ssr-routing/tests/routing.rs` が `env!("CARGO_BIN_EXE_fandhe-frontend-example-ssr-routing")`
+//! を直接参照するため、置換すると `CARGO_BIN_EXE_*` が未定義になり `cargo test` がコンパイル不能になる。
 
 /// テンプレート 1 ファイル分のコンパイル時定数。
 ///
@@ -187,10 +147,7 @@ const DEFAULT_TEMPLATE_FILES: &[TemplateFile] = &[
     },
 ];
 
-/// `templates/app/` の全ファイル（19 件）を埋め込んだ固定配列（イシュー #378、
-/// イシュー #411 で wasm ビルド込み CSR 完全実体を追加、イシュー #412 で
-/// vendor 同梱から crates.io バージョン依存へ切替、イシュー #1115 で
-/// `.gitignore` を追加）。
+/// `templates/app/` の全ファイル（19 件）を埋め込んだ固定配列。
 ///
 /// fandhe-frontend-core / fandhe-frontend-app（crates.io バージョン依存）に
 /// 依存する拡張テンプレート。`Loader` trait 実装・束縛点 API
@@ -199,21 +156,16 @@ const DEFAULT_TEMPLATE_FILES: &[TemplateFile] = &[
 /// `deny.toml`・`tools/npm-asset-build/*` は `templates/default/` と共有
 /// ファイル同一性を保つ（`cli/tests/template_vendor_drift.rs` が検証）。
 ///
-/// イシュー #411: fandhe-frontend-interactive / fandhe-frontend-wasm-client
-/// （crates.io バージョン依存、正本は `interactive/` / `wasm-client/`）に
-/// 依存する独立ワークスペース `wasm/`（glue クレート `app-csr-wasm`）・
-/// `tools/wasm/build.sh`（wasm ビルド手順）を追加し、生成プロジェクトが
-/// 自力で CSR（`mount_csr`/`hydrate`）の wasm 成果物をビルドできる完全実体を
-/// 同梱する（root（`fandhe-frontend-template-app`）の依存グラフ・`fw gate`
-/// 対象は不変、実装計画 §2.2 参照）。イシュー #412（vendor 同梱 → バージョン
-/// 依存への切替）により、root・wasm/ いずれも自前のクレートソースを持たなく
-/// なった（`crates.io` から取得）。
+/// fandhe-frontend-interactive / fandhe-frontend-wasm-client（crates.io バージョン依存、
+/// 正本は `interactive/` / `wasm-client/`）に依存する独立ワークスペース `wasm/`
+/// （glue クレート `app-csr-wasm`）と `tools/wasm/build.sh`（wasm ビルド手順）を同梱し、
+/// 生成プロジェクトが自力で CSR（`mount_csr`/`hydrate`）の wasm 成果物をビルドできる。
+/// root（`fandhe-frontend-template-app`）の依存グラフ・`fw gate` 対象は不変で、
+/// root・wasm/ いずれも自前のクレートソースを持たない（`crates.io` から取得）。
 ///
-/// イシュー #1115: `.gitignore` を同梱し、生成プロジェクトの `target/`・
-/// `wasm/target/`・`dist/`（`src/main.rs` の SSG 出力先）・`static/wasm/`
-/// （`tools/wasm/build.sh` の出力先）・`.env` の誤コミットを既定で防ぐ
-/// （利用者が同梱内容を読み違えて実開発中にビルド成果物を誤ってコミット
-/// していた報告への対応）。
+/// `.gitignore` を同梱し、生成プロジェクトの `target/`・`wasm/target/`・
+/// `dist/`（`src/main.rs` の SSG 出力先）・`static/wasm/`（`tools/wasm/build.sh` の
+/// 出力先）・`.env` の誤コミットを既定で防ぐ。
 const APP_TEMPLATE_FILES: &[TemplateFile] = &[
     TemplateFile {
         rel_path: ".github/workflows/deny.yml",
@@ -677,20 +629,17 @@ const INTERACTIVE_VIEW_TRANSITIONS_EXAMPLE_FILES: &[TemplateFile] = &[
 ];
 
 /// `examples/headless-pre-styled-ui/` の全ファイル（10 件）を git の相対パス
-/// 順・実行ビットどおりに埋め込んだ固定配列（イシュー #609）。
+/// 順・実行ビットどおりに埋め込んだ固定配列。
 ///
 /// `crates/cli/embedded-examples/headless-pre-styled-ui/` は正本
 /// `examples/headless-pre-styled-ui/` のバイト単位同梱コピーであり、乖離は
 /// [`SSR_ROUTING_EXAMPLE_FILES`] と同じく
-/// `cli/tests/example_publish_copy_drift.rs` が検知する。当初は
-/// `fandhe-frontend-headless-ui` が crates.io 未公開のため `fw new --example`
-/// 非対応（イシュー #552）だったが、前提クレート公開（イシュー #608）を
-/// 受けて crates.io バージョン依存へ切り替え、本配列を追加した（#609）。
+/// `cli/tests/example_publish_copy_drift.rs` が検知する。
+/// `fandhe-frontend-headless-ui` は crates.io バージョン依存。
 /// 全ファイル `executable: false`（正本側に実行ビット付きファイルが存在しない
 /// ため）。
 ///
-/// イシュー #1133: `templates/app`（イシュー #1115）と同じ動機で `.gitignore`
-/// を同梱し、`fw new --example` 生成プロジェクトの `target/`・`dist/`
+/// `.gitignore` を同梱し、`fw new --example` 生成プロジェクトの `target/`・`dist/`
 /// （`src/main.rs` の出力先）・`.env` の誤コミットを既定で防ぐ。
 const HEADLESS_PRE_STYLED_UI_EXAMPLE_FILES: &[TemplateFile] = &[
     TemplateFile {

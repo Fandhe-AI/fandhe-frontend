@@ -189,8 +189,7 @@ fn run_structure(args: &[String]) -> i32 {
 ///
 /// `cargo metadata` 呼び出し前に検出済みのディレクトリ欠落違反（`problems`）が
 /// metadata エラーの報告に置き換わって握りつぶされないよう、先行違反と metadata
-/// エラーの両方を必ず含めて返す（レビュー指摘 #127: Medium severity。fetch 失敗時に
-/// 先行違反が非表示になっていた）。純粋関数として切り出すことで、
+/// エラーの両方を必ず含めて返す。純粋関数として切り出すことで、
 /// `eprintln!` の副作用なしに出力内容をテストできるようにしている。
 fn format_metadata_failure_report(problems: &[String], metadata_error: &str) -> Vec<String> {
     let mut lines: Vec<String> = problems
@@ -278,7 +277,7 @@ fn collect_routes(
     // 空の成功結果へ黙って倒すと `fw structure` が exit 0 かつ
     // `"routes":[]` を返してしまい、CI・AI 自己保守フックが誤設定・
     // 非対応 extractor を「ルートなし」として誤って成功扱いする
-    // （レビュー指摘 #127: 本ファイル冒頭の「黙示的成功を返さない」契約に反する）。
+    // （本ファイル冒頭の「黙示的成功を返さない」契約に反する）。
     // fail-closed のため problems に積んで非 0 終了させる。
     if routing.extractor != "fandhe-frontend-router-v1" {
         problems.push(format!(
@@ -482,7 +481,7 @@ mod tests {
 
     /// fail-closed 回帰テスト: `routes::extract_routes` が失敗した場合に
     /// 「0 件でした」という虚偽の成功へフォールバックせず `problems` に積むこと
-    /// （レビュー指摘 #127: main.rs 冒頭の「黙示的成功を返さない」契約に反していた）。
+    /// （main.rs 冒頭の「黙示的成功を返さない」契約）。
     #[test]
     fn collect_routes_reports_problem_when_extraction_fails() {
         let manifest = structure::StructureManifest {
@@ -511,10 +510,8 @@ mod tests {
         );
     }
 
-    /// レビュー指摘 #127: Medium severity。`cargo metadata` 呼び出し前に検出済みの
-    /// ディレクトリ欠落違反が、metadata 失敗時に出力から欠落していた
-    /// （metadata エラーのみが出力され、先行違反が握りつぶされていた）。
-    /// 両方が出力行に含まれることを確認する。
+    /// `cargo metadata` 呼び出し前に検出済みのディレクトリ欠落違反が、metadata 失敗時にも
+    /// 握りつぶされず、metadata エラーと両方が出力行に含まれることを確認する。
     #[test]
     fn format_metadata_failure_report_includes_prior_problems_and_metadata_error() {
         let problems = vec!["directories.core: declared directory does not exist".to_string()];
@@ -534,9 +531,8 @@ mod tests {
 
     /// fail-closed 回帰テスト: `routing.extractor` が `fandhe-frontend-router-v1` 以外の
     /// 未知の値の場合、`"routes":[]` を伴う黙示的成功へ倒さず `problems` に
-    /// 積んで非 0 終了させること（レビュー指摘 #127: High severity。
-    /// 未対応 extractor が誤って成功扱いされ、CI・フックが誤設定を見逃す
-    /// リスクがあった）。
+    /// 積んで非 0 終了させること（未対応 extractor を成功扱いすると、CI・フックが
+    /// 誤設定を見逃す）。
     #[test]
     fn collect_routes_reports_problem_for_unknown_extractor() {
         let manifest = structure::StructureManifest {
