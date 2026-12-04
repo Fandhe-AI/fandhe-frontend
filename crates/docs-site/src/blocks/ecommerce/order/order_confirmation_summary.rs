@@ -1,79 +1,51 @@
-//! `order-confirmation-summary` block（イシュー #3054、親 #3024）。
+//! `order-confirmation-summary` block。
 //! Ecommerce / Order カテゴリ。注文確認（お礼 + 追跡番号）・商品明細・
-//! 配送先/請求先/支払い/配送方法の 4 情報・集計（割引バッジ付き）の 4 領域
-//! を合成する。主参照 R1124（単品 + 住所・支払い・集計）を軸に、R0587
-//! （大見出し + 単品 + 縦区切り）・R0586（大きな商品画像の横並び + 右寄せ
-//! 集計）の差分は本ファイルと原稿の差分メモ節で扱う。`_/blocks-intake/` の
-//! 対応ファイルは着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`order_tracking_progress`〔イシュー #3060〕と
-//! 同じ扱い）。
+//! 配送先/請求先/支払い/配送方法の 4 情報・集計（割引バッジ付き）の 4 領域を合成する。
+//! 主参照 R1124 を軸に、R0587・R0586 の差分は原稿の差分メモ節で扱う。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `separator` / `data-list` / `badge` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `image` / `separator` / `data-list` / `badge` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # 構成
 //!
-//! お礼見出し（h3）+ 説明文 + 追跡番号のイントロ、区切り線、商品行
-//! 2 件（画像・名称・説明・数量・価格。数量と価格の間に R0587 由来の
-//! 縦区切りを挟む）、区切り線、配送先・請求先・支払い方法・配送方法の
-//! 4 情報（2 列グリッド、R1124 主参照）、区切り線、集計（小計・割引
-//! バッジ・合計、R0586 由来の右寄せ）の順に積む。
+//! お礼見出し（h3）+ 説明文 + 追跡番号、区切り線、商品行 2 件（数量と価格の間に R0587 由来の
+//! 縦区切り）、区切り線、4 情報（2 列グリッド、R1124）、区切り線、集計（R0586 由来の右寄せ）の順。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! `image::image`/`badge`/`heading`/`text`/`data_list::root` はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-order-confirmation-summary-*`）。素の `div`/`ul`/`li` は
-//! `class="blocks-order-confirmation-summary-*"` を使う
-//! （`order_tracking_progress` と同型の判断）。レイアウト root の class は
-//! `demo_class`（`blocks-order-confirmation-summary`）と別名
-//! （`-layout`）にする（既存 block の Bugbot 教訓、`order_tracking_progress`
-//! 系と同型）。
+//! `image::image`/`badge`/`heading`/`text`/`data_list::root` は `drop_class_attr` で呼び出し側
+//! `class` を除去するため、CSS フックは `data-blocks-order-confirmation-summary-*` で渡す。
+//! 素の `div`/`ul`/`li` は `class="blocks-order-confirmation-summary-*"` を使う。
+//! レイアウト root の class は `demo_class` と別名（`-layout`）にする。
 //!
 //! # 狭い幅では 2 列の情報欄を 1 列に積む（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`order_tracking_progress` と同型の
-//! パターン）。[`LAYOUT_CSS`] のレイアウト root へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `40rem` 未満のとき配送先・請求先・
-//! 支払い方法・配送方法の 2 列グリッドを 1 列化し、商品行の画像を上に積み、
-//! 右寄せ集計の `max-width` を解除する。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。[`LAYOUT_CSS`] の
+//! レイアウト root に `container-type: inline-size` を宣言し、幅 `40rem` 未満で 4 情報を
+//! 1 列化、商品行の画像を上に積み、右寄せ集計の `max-width` を解除する。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、注文処理・決済・送信先を一切持たない。
-//! 操作可能なボタン・リンクも置かない（使用部品に含まれないため）。
+//! `crate::blocks` の不変条件どおり `<form>` を出力しない静的表示のみ。注文処理・決済・
+//! 送信先を持たず、操作可能なボタン・リンクも置かない。
 //!
 //! # ダミー素材について
 //!
-//! 宛名・住所・メール・追跡番号・カード番号はすべて架空
-//! （`crate::blocks::dummy_assets` の人名を流用しつつ、住所・追跡番号・
-//! カード末尾 4 桁・商品名・商品価格は本 block 独自の架空値）。メールアドレスは
-//! `example.com` ドメイン。カード番号は末尾 4 桁の伏字表現のみとし、実在
-//! パターンは使わない。商品画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
-//! 参照元の商品名・ブランド・アイコンは持ち込まない。商品価格は円建てで
-//! 固定し（`crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS` はドル建てのため
-//! 使わない）、商品 A ¥12,800 × 1 + 商品 B ¥2,400 × 2 = 小計 ¥17,600 →
-//! 割引 10%（`AUTUMN10`）−¥1,760 → 合計 ¥15,840 と一致させる。
+//! 宛名・住所・メール・追跡番号・カード番号はすべて架空。メールは `example.com`、カードは
+//! 末尾 4 桁の伏字のみ。商品画像は同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）で、外部 URL・
+//! `data:` URI は使わない。参照元の商品名・ブランド・アイコンは持ち込まない。価格は円建て固定
+//! （`SAMPLE_PRICE_TIERS` はドル建てのため不使用）: ¥12,800 × 1 + ¥2,400 × 2 = 小計 ¥17,600
+//! → 割引 10%（`AUTUMN10`）−¥1,760 → 合計 ¥15,840。
 //!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
+//! # スコープ外
 //!
-//! R0587（大見出し + 単品 + 縦区切り）は縦区切りのみ本 block の商品行へ
-//! 取り込み、大見出し自体は h3 の強調で代替する。R0586（大きな商品画像の
-//! 横並び + 右寄せ集計）は右寄せ集計のみ取り込み、大きな商品画像の横並び
-//! 表現は 1 block 内に画像サイズの異なる表現が混在すると差分の主眼が
-//! 読み取れなくなるため Demo に別枠で並べず、原稿の差分メモ節で扱う。
-//! `blocks_contract.rs` への block 固有ページテストの追加も見送る
-//! （共通契約テストが `<form>`・`data:`・`raw_html`・重複 id を全 block で
-//! 検証済みで、本 block が追加する CSS フックは素の `div`/`ul`/`li` の
-//! `class` のみのため「フックが黙って効かない」リスクがない）。
+//! R0587 は縦区切りのみ取り込み、大見出しは h3 の強調で代替する。R0586 は右寄せ集計のみ
+//! 取り込み、大きな商品画像の横並びは画像サイズが混在して差分の主眼が読めなくなるため
+//! 別枠で並べない。`blocks_contract.rs` への固有ページテストは、共通契約テストが `<form>`・
+//! `data:`・`raw_html`・重複 id を検証済みで追加 CSS フックも `class` のみのため見送る。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

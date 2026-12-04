@@ -1,196 +1,156 @@
-//! `product-overview-gallery-split` block（前半骨格はイシュー #3068、残り
-//! 領域・状態表示・原稿の仕上げは #3069。親トラッキング #3067「商品詳細
-//! （サムネイル付きギャラリー + 購入パネル）」配下）。対応表 ID R0611
-//! （主参照）・R0613/R0614/R0615/R0616/R0617/R1176（集約元）を構造の参照元
-//! とする合成例。取得手段・ファイル名・内部コンポーネント識別子は記載
-//! しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じ
-//! ライセンス上の転記制限）。
+//! `product-overview-gallery-split` block。親トラッキング #3067「商品詳細（サムネイル付き
+//! ギャラリー + 購入パネル）」配下。対応表 ID R0611（主参照）・R0613/R0614/R0615/R0616/R0617/
+//! R1176（集約元）を構造の参照元とする合成例。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `image` / `carousel` / `breadcrumb` / `heading` / `text` /
-//! `rating-group` / `radio-card` / `color-swatch` / `button` / `accordion` /
-//! `progress` / `dialog` / `link` の 13 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。実物の `tabs::tabs` は使わない
-//! （下記「実物の `tabs::tabs` を使わない」節参照）ため `BLOCK::parts` に
+//! `image` / `carousel` / `breadcrumb` / `heading` / `text` / `rating-group` / `radio-card` /
+//! `color-swatch` / `button` / `accordion` / `progress` / `dialog` / `link` の 13 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証）。
+//! 実物の `tabs::tabs` は使わない（「実物の `tabs::tabs` を使わない」節）ため `BLOCK::parts` に
 //! `Tabs` は含めない。
 //!
 //! # レイアウト（骨格）
 //!
-//! `>= 48rem` で 2 カラム（左: ギャラリー、右: 購入パネル）、未満では
-//! ギャラリー上・購入パネル下の縦積みにフォールバックする（[`LAYOUT_CSS`]）。
-//! `display: none` は使わない（狭幅でも全操作要素へ到達可能なまま積む）。
+//! `>= 48rem` で 2 カラム（左: ギャラリー、右: 購入パネル）、未満はギャラリー上・購入パネル下の
+//! 縦積みにフォールバックする（[`LAYOUT_CSS`]）。`display: none` は使わない（狭幅でも全操作要素へ
+//! 到達可能なまま積む）。
 //!
 //! # 状態違いの並記（版 A/B/C と集約元の対応）
 //!
-//! [`demo`] は `ai_chat_code_preview`/`product_overview_tabs_below` と同型に
-//! [`caption`] 付きで 3 版を縦に並べる（版は本 block 固有の構成差。
-//! `_/blocks-intake/` の参照ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、対応表 ID のみを記す）。
+//! [`demo`] は `ai_chat_code_preview`/`product_overview_tabs_below` と同型に [`caption`] 付きで
+//! 3 版を縦に並べる（版は本 block 固有の構成差。対応表 ID のみを記す）。
 //!
-//! 1. **代表構成**（[`variant_a`]、対応表 ID R0611）: 横並びサムネイル +
-//!    評価あり。価格の直下に在庫僅少警告（`progress`、残り 3 点）、サイズ
-//!    欄の横に disabled の「サイズガイド」ボタンを置き、ボタン直下へ
-//!    「『サイズガイド』を開いた場合のプレビュー」キャプション付きで
-//!    非モーダルな静的開状態の `dialog` を併記する。
-//! 2. **縦サムネ列・タブ型詳細・評価なし**（[`variant_b`]、対応表 ID
-//!    R0616・R0614・R0617）: サムネイル `carousel` を `Orientation::Vertical`
-//!    にしてメイン画像の左へ縦 1 列で置く。評価行は出さない
-//!    （R0617「評価なしサイズガイド統合」）。詳細はアコーディオンの代わりに
-//!    [`static_tab_list`] による非対話タブ列（説明/素材と手入れ/配送と
-//!    返品/サイズガイド）で示し、選択中「説明」パネルを直下に描き、残り
-//!    3 タブは [`panel_preview`] で常時可視の併記にする（R0614「タブ
-//!    詳細」）。
-//! 3. **単一画像・枚数表示・段落詳細・共有行**（[`variant_c`]、対応表 ID
-//!    R0613・R0615）: サムネイル列を持たない単一メイン画像に「1 / 4」の
-//!    枚数表示（R0613）を添える。色見本は [`SwatchShape::Circle`]
-//!    （R0613）。詳細は見出し（`h3`）付き段落列（R0615「段落列」）。価格の
+//! 1. **代表構成**（[`variant_a`]、R0611）: 横並びサムネイル + 評価あり。価格の直下に在庫僅少警告
+//!    （`progress`、残り 3 点）、サイズ欄の横に disabled の「サイズガイド」ボタンを置き、ボタン
+//!    直下へ「『サイズガイド』を開いた場合のプレビュー」キャプション付きで非モーダルな静的
+//!    開状態の `dialog` を併記する。
+//! 2. **縦サムネ列・タブ型詳細・評価なし**（[`variant_b`]、R0616・R0614・R0617）: サムネイル
+//!    `carousel` を `Orientation::Vertical` にしてメイン画像の左へ縦 1 列で置く。評価行は出さない
+//!    （R0617「評価なしサイズガイド統合」）。詳細はアコーディオンの代わりに [`static_tab_list`] の
+//!    非対話タブ列（説明/素材と手入れ/配送と返品/サイズガイド）で示し、選択中「説明」パネルを
+//!    直下に描き、残り 3 タブは [`panel_preview`] で常時可視に併記する（R0614「タブ詳細」）。
+//! 3. **単一画像・枚数表示・段落詳細・共有行**（[`variant_c`]、R0613・R0615）: サムネイル列を
+//!    持たない単一メイン画像に「1 / 4」の枚数表示（R0613）を添える。色見本は
+//!    [`SwatchShape::Circle`]（R0613）。詳細は見出し（`h3`）付き段落列（R0615「段落列」）。価格の
 //!    近くに共有リンク行（R0615「共有行」）を置く。
 //!
-//! 対応表 ID R1176（サムネ切替タブ + 開閉式の詳細）は Demo に加えず、下記
-//! 「R1176（サムネ切替タブ + 開閉式詳細）を Demo に加えない理由」節で扱う。
-//! 狭幅版（`< 48rem`）の並記も行わない: 2 カラム切り替えは `LAYOUT_CSS` の
-//! `@media (min-width: 48rem)` viewport クエリであり、`product_overview_
-//! tabs_below` と同じ理由でページ内の並記では再現できないため。
+//! R1176（サムネ切替タブ + 開閉式の詳細）は Demo に加えず、下記「R1176（サムネ切替タブ + 開閉式
+//! 詳細）を Demo に加えない理由」節で扱う。狭幅版（`< 48rem`）の並記も行わない: 2 カラム切り替えは
+//! `LAYOUT_CSS` の `@media (min-width: 48rem)` viewport クエリで、`product_overview_tabs_below` と
+//! 同じ理由でページ内の並記では再現できない。
 //!
 //! # R1176（サムネ切替タブ + 開閉式詳細）を Demo に加えない理由
 //!
-//! サムネ切替は版 A・版 B の `carousel` と同型の構造であり、開閉式の詳細は
-//! 無 JS の docs サイトでは全件 open 固定になる（モジュール doc「詳細
-//! アコーディオンを全件 open + disabled で固定する理由」節）ため版 A の
-//! アコーディオンと見分けがつかない静的表示になる。新たな状態を Demo へ
-//! 追加する価値がないため、原稿の「原案差分メモ」節でのみ言及する。
+//! サムネ切替は版 A・版 B の `carousel` と同型で、開閉式の詳細は無 JS の docs サイトでは全件 open
+//! 固定になり版 A のアコーディオンと見分けがつかない。新たな状態を加える価値がないため、
+//! 原稿の「原案差分メモ」節でのみ言及する。
 //!
 //! # 実物の `tabs::tabs` を使わない（`product_overview_tabs_below`/
 //! `faq_tabbed_accordion` と同じ判断）
 //!
-//! docs サイトは無 JS のため、実物の `tabs::tabs` を置くと「操作できる
-//! ように見えて切り替わらない」`<button role="tab">` と `hidden` パネルが
-//! 残る（既存 block が是正済みの経路）。本 block も [`static_tab_list`] で
-//! `role`/`tabindex`/`<button>` を持たない非対話の `div` 列を置き、選択中
-//! パネルはタブ列とは別に可視見出し（`h3`）を持つ節として直下に描画する。
-//! 残りのタブは [`panel_preview`] が「『〜』タブを選択した場合のプレビュー」
-//! キャプション付きで常時可視・縦積みに併記する（`hidden` は一切使わない）。
-//! [`BLOCK::parts`] に `Tabs` は含めない（実際に呼ばない部品を掲げない、
-//! 既存 block と同じ判断）。
+//! docs サイトは無 JS のため、実物の `tabs::tabs` は「操作できるように見えて切り替わらない」
+//! `<button role="tab">` と `hidden` パネルが残る。本 block は [`static_tab_list`] で
+//! `role`/`tabindex`/`<button>` を持たない非対話の `div` 列を置き、選択中パネルはタブ列とは別に
+//! 可視見出し（`h3`）を持つ節として直下に描く。残りのタブは [`panel_preview`] が「『〜』タブを
+//! 選択した場合のプレビュー」キャプション付きで常時可視・縦積みに併記する（`hidden` は使わない）。
+//! [`BLOCK::parts`] に `Tabs` は含めない（実際に呼ばない部品を掲げない）。
 //!
 //! # サイズガイドは静的な開状態・非モーダル（`cart_dialog`/
 //! `contact_dialog_form`/`auth_tabs_card` と同型）
 //!
-//! `trigger`/`close_trigger` は置かない（押しても開閉が切り替わらない
-//! ボタンを操作可能なまま残さないための判断。`auth_tabs_card` と同じ）。
-//! `aria-modal` は false にする（静的なデモは閉じる機構を実際には持たず、
-//! ダイアログの外側に説明・ギャラリー・購入パネルがあるため、支援技術が
-//! 外側を無視しないよう表示の実態と一致させる、`cart_dialog` と同じ
-//! 判断）。`backdrop` は出さない（デモ枠内で単独の静的プレビューとして
-//! 十分なため、`positioner`/`content` のみを中和して `.blocks-product-
-//! overview-gallery-split-demo` の通常フロー内に収める。[`LAYOUT_CSS`]
-//! 「サイズガイド dialog の中和」節参照）。本文はサイズ表を素の段落
-//! （`styled_text::text`）で示し、`table` 部品は増やさない。
+//! `trigger`/`close_trigger` は置かない（押しても開閉が切り替わらないボタンを操作可能なまま
+//! 残さない）。`aria-modal` は false にする（閉じる機構を持たず、ダイアログの外側に説明・
+//! ギャラリー・購入パネルがあるため、支援技術が外側を無視しないよう表示の実態と一致させる）。
+//! `backdrop` は出さず、`positioner`/`content` のみを中和して `.blocks-product-overview-gallery-
+//! split-demo` の通常フロー内に収める（[`LAYOUT_CSS`]「サイズガイド dialog の中和」節）。本文は
+//! サイズ表を素の段落（`styled_text::text`）で示し、`table` 部品は増やさない。
 //!
 //! # 在庫僅少の `progress`（`order_tracking_progress`/
 //! `settings_page_tabs` と同型）
 //!
-//! `progress::root` は `aria-label` を自動では配線しないため
-//! （`order_tracking_progress.rs` と同じ判断）、本 block でも
-//! `("aria-label", "在庫残量")` を明示する。値は固定（在庫 3 / 20）で、
-//! 可視テキストでも「残り 3 点」と明文化する（進捗バーだけに依存しない）。
+//! `progress::root` は `aria-label` を自動配線しないため（`order_tracking_progress.rs` と同じ）、
+//! `("aria-label", "在庫残量")` を明示する。値は固定（在庫 3 / 20）で、可視テキストでも
+//! 「残り 3 点」と明文化する（進捗バーだけに依存しない）。
 //!
 //! # 共有リンクは架空の固定 href（`product_overview_tabs_below` と同型）
 //!
-//! 実在 SNS サービス名を持ち込まず「共有 A」「共有 B」の架空ラベルにし、
-//! href は本リポジトリの固定 URL（[`REPO`] 定数）にする。`href="#"` は
-//! 使わない。
+//! 実在 SNS サービス名を持ち込まず「共有 A」「共有 B」の架空ラベルにし、href は本リポジトリの
+//! 固定 URL（[`REPO`] 定数）にする。`href="#"` は使わない。
 //!
 //! # ギャラリー領域
 //!
-//! メイン画像（正方形・`object-fit: cover`）の下へ、横並びのサムネイル
-//! `carousel` を置く（版 A）。前後トリガーは出さない（無 JS のデモでスライド
-//! 送りを実際には配線できないため、index 0 が選択済みの静的表示のみとする
-//! 最小構成を採る）。版 B は同じ `carousel` 構造を `Orientation::Vertical`
-//! でメイン画像の左へ縦 1 列に置き、版 C はサムネイル自体を持たず単一
-//! メイン画像 + 枚数表示にする。
+//! メイン画像（正方形・`object-fit: cover`）の下へ横並びのサムネイル `carousel` を置く（版 A）。
+//! 無 JS でスライド送りを配線できないため前後トリガーは出さず、index 0 が選択済みの静的表示のみ。
+//! 版 B は同じ `carousel` 構造を `Orientation::Vertical` でメイン画像の左へ縦 1 列に置き、
+//! 版 C はサムネイルを持たず単一メイン画像 + 枚数表示にする。
 //!
 //! # 購入パネル領域
 //!
-//! パンくず（`breadcrumb`）→ 商品名（`heading` H2）→ 評価（`rating-group`、
-//! readonly、版 B は省略）→ 価格（素の `<p>`、理由は下記）→ 在庫僅少警告
-//! （版 A のみ）→ 共有リンク行（版 C のみ）→ 色選択・サイズ選択
-//! （`radio-card` ×2 グループ、版 A はサイズ欄の横にサイズガイドボタンを
-//! 追加）→ カート追加ボタン（`button`、全幅）→ 詳細（版ごとにアコーディオン
-//! /静的タブ/段落列のいずれか）の順に縦積みする。
+//! パンくず（`breadcrumb`）→ 商品名（`heading` H2）→ 評価（`rating-group`、readonly、版 B は省略）
+//! → 価格（素の `<p>`）→ 在庫僅少警告（版 A のみ）→ 共有リンク行（版 C のみ）→ 色選択・サイズ選択
+//! （`radio-card` ×2 グループ、版 A はサイズ欄の横にサイズガイドボタン）→ カート追加ボタン
+//! （`button`、全幅）→ 詳細（版ごとにアコーディオン/静的タブ/段落列）の順に縦積みする。
 //!
 //! # 価格を素の `<p>` で組み立てる理由
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` は呼び出し側が渡した
-//! `class` 属性を `drop_class_attr` で無条件に除去するため、
-//! `blocks-product-overview-gallery-split-price` クラスを渡しても
-//! [`LAYOUT_CSS`] のフォントサイズ規則が適用されない
-//! （`page_heading_avatar.rs`「メタ行を素の `<p>` で組み立てる理由」節と
-//! 同型の判断）。
+//! `text::text` は呼び出し側の `class` 属性を `drop_class_attr` で無条件に除去するため、
+//! `blocks-product-overview-gallery-split-price` クラスを渡しても [`LAYOUT_CSS`] のフォントサイズ
+//! 規則が適用されない（`page_heading_avatar.rs`「メタ行を素の `<p>` で組み立てる理由」節と同型）。
 //!
 //! # 色・サイズ選択を radio card + ネイティブ disabled にする理由
 //!
-//! `pricing_single_split.rs::billing_toggle` と同じ判断で、無 JS の docs
-//! サイトでは選択の切り替えを実配線できないため `radio_card::root` へ
-//! `aria-disabled="true"` を明示し、各 item もネイティブ `disabled` で
-//! 固定する。現在の選択は radio の checked 状態に依存しない
-//! [`styled_text::text`] の文で明文化する（ネイティブ disabled な radio は
-//! 支援技術のフォームモード走査から除外され得るため）。
+//! `pricing_single_split.rs::billing_toggle` と同じ判断で、無 JS の docs サイトでは選択の切り替えを
+//! 実配線できないため `radio_card::root` へ `aria-disabled="true"` を明示し、各 item もネイティブ
+//! `disabled` で固定する。現在の選択は radio の checked 状態に依存しない [`styled_text::text`] の
+//! 文で明文化する（ネイティブ disabled な radio は支援技術のフォームモード走査から除外され得るため）。
 //!
 //! # 色見本を `color_swatch` で表現する理由
 //!
-//! 色選択の各 `radio_card::item` は `item_indicator` の隣に
-//! `color_swatch::color_swatch`（`aria-hidden`、装飾）を置き、選択肢名
-//! （`item_text`）と併記する。色自体は視覚的な補助であり、可視テキスト
-//! （色名）がアクセシブルネームを担う。
+//! 色選択の各 `radio_card::item` は `item_indicator` の隣に `color_swatch::color_swatch`
+//! （`aria-hidden`、装飾）を置き、選択肢名（`item_text`）と併記する。色自体は視覚的な補助で、
+//! 可視テキスト（色名）がアクセシブルネームを担う。
 //!
 //! # 詳細を 3 通りの表現で示す理由
 //!
-//! 「状態違いの並記」節参照。いずれの表現も無 JS で到達不能な本文を残さ
-//! ない（`docs/policy/intentional-non-adoption.md` の UI 部品責務境界）。
-//! 版 A（アコーディオン）は全件 `OpenState::Open` + `disabled: true` で固定
-//! し、トリガーは `h3` で包む（`faq_accordion_centered.rs`/
-//! `changelog_accordion.rs` と同じ判断）。版 B（静的タブ）は選択中パネルを
-//! タブ列の外に可視見出しとして描く。版 C（段落列）はそもそも開閉状態を
-//! 持たない。
+//! 「状態違いの並記」節参照。いずれの表現も無 JS で到達不能な本文を残さない
+//! （`docs/policy/intentional-non-adoption.md` の UI 部品責務境界）。版 A（アコーディオン）は
+//! 全件 `OpenState::Open` + `disabled: true` で固定し、トリガーは `h3` で包む
+//! （`faq_accordion_centered.rs`/`changelog_accordion.rs` と同じ）。版 B（静的タブ）は選択中
+//! パネルをタブ列の外に可視見出しとして描く。版 C（段落列）は開閉状態を持たない。
 //!
 //! # id を版接尾辞で一意化する理由
 //!
-//! `ai_chat_code_preview.rs` と同じ判断で、評価ラベル・色/サイズ選択
-//! ラベル・radio の `name`・詳細トリガー/コンテンツの各 id を
-//! `format!("{{BASE}}-{{suffix}}")`（`suffix` は `"a"`/`"b"`/`"c"`）で版ごとに
-//! 一意化し、`blocks_contract.rs::demo_output_has_no_dangling_aria_
+//! `ai_chat_code_preview.rs` と同じ判断で、評価ラベル・色/サイズ選択ラベル・radio の `name`・
+//! 詳細トリガー/コンテンツの各 id を `format!("{{BASE}}-{{suffix}}")`（`suffix` は
+//! `"a"`/`"b"`/`"c"`）で版ごとに一意化し、`blocks_contract.rs::demo_output_has_no_dangling_aria_
 //! references_or_duplicate_ids` の id 非重複検証を満たす。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。カート追加ボタンは [`button::button`] の既定 `type="button"`
-//! のまま送信先を持たない。パンくずのリンクは `href="#"` を避け、実在する
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例。カート追加ボタンは [`button::button`] の既定
+//! `type="button"` のまま送信先を持たない。パンくずのリンクは `href="#"` を避け、実在する
 //! 相対パス（`../`）へ向ける。
 //!
 //! # 購入ボタン・サイズガイドボタンは disabled の静的表示
 //!
 //! 無 JS のため押しても何も起きないボタンを操作可能なまま残さない
-//! （`product_overview_tabs_below`・`feature_tabs_panel` の CTA と同じ
-//! 判断）。`ButtonProps { disabled: true, .. }` で固定する。
+//! （`product_overview_tabs_below`・`feature_tabs_panel` の CTA と同じ判断）。
+//! `ButtonProps { disabled: true, .. }` で固定する。
 //!
 //! # ダミー素材について
 //!
-//! 画像は [`dummy_assets`] のビルド時生成 SVG（`PRODUCT_SRC` のみを使い、
-//! 外部 URL・`data:` URI は使わない）。商品名・価格・評価件数・色名・
-//! サイズ・説明文・サイズ表はすべて独自に書いた架空の文言であり、実在の
-//! 企業名・人物・PII を含まない。
+//! 画像は [`dummy_assets`] のビルド時生成 SVG（`PRODUCT_SRC` のみ。外部 URL・`data:` URI は使わない）。
+//! 商品名・価格・評価件数・色名・サイズ・説明文・サイズ表はすべて架空の文言で、実在の企業名・
+//! 人物・PII を含まない。
 //!
 //! # ブラウザでの実機確認
 //!
-//! 本 worktree にはブラウザ実行環境がないため、狭幅 ⇔ 広幅の切り替え・
-//! 縦サムネ列・dialog がデモ枠からはみ出さないこと・ライト/ダーク両テーマ
-//! の実機確認は未実施である（`cargo test -p fandhe-frontend-docs-site` の
-//! レンダリング契約テストと `LAYOUT_CSS` の静的検証のみで確認した）。
+//! 本 worktree にはブラウザ実行環境がないため、狭幅 ⇔ 広幅の切り替え・縦サムネ列・dialog が
+//! デモ枠からはみ出さないこと・ライト/ダーク両テーマの実機確認は未実施（`cargo test -p
+//! fandhe-frontend-docs-site` のレンダリング契約テストと `LAYOUT_CSS` の静的検証のみで確認）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -1148,50 +1108,38 @@ pub const BLOCK: Block = Block {
 };
 
 /// `product_overview_gallery_split` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節と同型）。`48rem` 以上で
-/// 2 カラム、未満は縦積み（モジュール doc「レイアウト（骨格）」節参照）。
-/// `display: none` は使わない。
+/// モジュール doc「CSS の置き場」節と同型）。`48rem` 以上で 2 カラム、未満は縦積み
+/// （モジュール doc「レイアウト（骨格）」節参照）。`display: none` は使わない。
 ///
 /// # サムネイル `carousel` の item 上書き（横・縦共通）
 ///
-/// styled carousel の既定 `item` 規則（`[data-scope="carousel"]
-/// [data-part="item"]`、詳細度 (0,2,0)）は `flex: 0 0 100%`（1 枚だけを
-/// 表示するスライドショー前提）を持つため、無上書きのままだと複数枚の
-/// サムネイルがそれぞれ container 全幅を占め、残りが実質到達不能になる。
-/// `.blocks-product-overview-gallery-split-thumbs`（`item-group` へ付与）を
-/// 祖先にした子孫セレクタで `item` を `flex: 0 0 auto` へ上書きし、
-/// `root` の `overflow: hidden` を `visible` へ中和する。縦サムネ版
-/// （`--vertical` 修飾クラス）は `.thumbs` の `flex-direction` を
-/// `column` にするだけで、既存の `item`/`root` 上書きをそのまま使い回せる。
+/// styled carousel の既定 `item` 規則（詳細度 (0,2,0)）は `flex: 0 0 100%`（1 枚表示の
+/// スライドショー前提）で、無上書きだと複数枚のサムネイルがそれぞれ全幅を占め、残りが到達不能に
+/// なる。`.blocks-product-overview-gallery-split-thumbs`（`item-group` へ付与）を祖先にした子孫
+/// セレクタで `item` を `flex: 0 0 auto` に、`root` の `overflow: hidden` を `visible` に上書きする。
+/// 縦サムネ版（`--vertical` 修飾クラス）は `flex-direction` を `column` にするだけでよい。
 ///
 /// # 縦サムネ列の `item-group` クリッパー `overflow: hidden` の中和
 ///
-/// `carousel.rs` の既定 `item-group[data-orientation="vertical"]` 規則
-/// （詳細度 (0,3,0)、`height: 20rem` + `overflow: hidden` の静止クリッパー）
-/// は `.thumbs` 自身に付けた `overflow-y: auto`（詳細度 (0,1,0)）より強く
-/// カスケードで勝ち、縦サムネ列を固定高の単一枚スライドショー表示に
-/// してしまう（Cursor Bugbot 指摘 是正）。`.thumbs` クラスと `item-group`
-/// の属性セレクタを同一要素へ合成した詳細度 (0,4,0) の規則で
-/// `overflow-y`/`overflow-x` を上書きし、縦スクロール可能なサムネ列へ戻す
-/// （`height: 20rem` の固定枠自体は維持する）。
+/// `carousel.rs` 既定の `item-group[data-orientation="vertical"]` 規則（詳細度 (0,3,0)、
+/// `height: 20rem` + `overflow: hidden`）は `.thumbs` 自身の `overflow-y: auto`（(0,1,0)）に勝ち、
+/// 縦サムネ列が単一枚表示になる。`.thumbs` クラスと `item-group` の属性セレクタを同一要素へ合成した
+/// 詳細度 (0,4,0) の規則で `overflow-y`/`overflow-x` を上書きし、縦スクロール可能に戻す
+/// （`height: 20rem` の固定枠は維持する）。
 ///
 /// # サイズガイド dialog の中和
 ///
-/// `cart_dialog.rs`「固定オーバーレイのデモ枠内中和」節と同型の判断だが、
-/// 本 block は `backdrop` を出力しないため `positioner` を
-/// `position: static` へ、`content` の `max-height` を `none` へ中和する
-/// だけで `.blocks-product-overview-gallery-split-demo` の通常フロー内に
-/// 収まる（`[data-blocks-product-overview-gallery-split-size-guide]` を
-/// スコープ祖先にした属性セレクタで中和する）。
+/// `cart_dialog.rs`「固定オーバーレイのデモ枠内中和」節と同型だが、本 block は `backdrop` を
+/// 出力しないため `positioner` を `position: static` へ、`content` の `max-height` を `none` へ
+/// 中和するだけで `.blocks-product-overview-gallery-split-demo` の通常フロー内に収まる
+/// （`[data-blocks-product-overview-gallery-split-size-guide]` をスコープ祖先にした属性セレクタ）。
 ///
 /// # カート追加ボタンの全幅化・disabled 減光の中和
 ///
-/// `add_to_cart_button` は `data-blocks-product-overview-gallery-split-add`
-/// を公開し、styled `button` の `root`（`display: inline-flex`）へ
-/// `width: 100%` を明示する。色・サイズ選択 radio card の
-/// `disabled_declarations()`（`opacity: 0.5`）・アコーディオンの
-/// `item-trigger` disabled 規則も同様に中和する（`pricing_single_split.rs`
-/// と同じ判断）。
+/// `add_to_cart_button` は `data-blocks-product-overview-gallery-split-add` を公開し、styled
+/// `button` の `root`（`display: inline-flex`）へ `width: 100%` を明示する。色・サイズ選択 radio
+/// card の `disabled_declarations()`（`opacity: 0.5`）・アコーディオンの `item-trigger` disabled
+/// 規則も同様に中和する（`pricing_single_split.rs` と同じ判断）。
 const LAYOUT_CSS: &str = "\
 .blocks-product-overview-gallery-split-demo {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-product-overview-gallery-split-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-size-sm);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -1320,7 +1268,7 @@ mod tests {
         ));
     }
 
-    /// Cursor Bugbot 指摘 是正の回帰: 縦サムネ列の `item-group` クリッパー
+    /// 縦サムネ列の `item-group` クリッパー
     /// （`carousel.rs` 既定の `height: 20rem` + `overflow: hidden`、詳細度
     /// (0,3,0)）に勝つ詳細度 (0,4,0) の上書きが存在し、縦スクロールを
     /// 復元することを固定する。

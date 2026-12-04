@@ -1,88 +1,65 @@
 //! `product-list-bordered-grid` block。
 //!
-//! 罫線で仕切ったセル状の商品一覧グリッドを、既存の Themes 部品だけで
-//! 合成した実例。取得元の文言・配色・装飾は持ち込まず、文言・データは
-//! すべて架空のものを独自に書く（主参照は対応表 ID R1170）。
+//! 罫線で仕切ったセル状の商品一覧グリッドを、既存の Themes 部品だけで合成した実例。取得元の
+//! 文言・配色・装飾は持ち込まず、文言・データはすべて架空のものを独自に書く（主参照 R1170）。
 //!
 //! # 使用部品
 //!
-//! `image` / `link` / `link-overlay` / `rating-group` / `text` /
-//! `visually-hidden` の 6 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `image` / `link` / `link-overlay` / `rating-group` / `text` / `visually-hidden` の 6 部品を
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証）。
+//! 新しい UI 部品は追加しない。
 //!
 //! # セルは余白ではなく罫線で接する
 //!
-//! 外枠と区切り線を「コンテナに `border-top`/`border-left`、各セルに
-//! `border-right`/`border-bottom`」の組み合わせで引く（[`LAYOUT_CSS`]
-//! 参照）。`gap: 1px` に背景色を敷く方式は空セルにも背景が見えてしまう
-//! ため採らない。列数は `@container`（コンテナ幅 48rem 境界）で
-//! 狭幅 2 列・広幅 4 列を切り替える（Demo 枠の幅はビューポート幅と
-//! 一致しないため、`product_overview_image_grid`/`cart_two_column_summary`
-//! と同型のコンテナクエリ判定）。3 列段は商品 8 件に対して端数が出るため
-//! 設けない。
+//! 外枠と区切り線は「コンテナに `border-top`/`border-left`、各セルに `border-right`/
+//! `border-bottom`」で引く（[`LAYOUT_CSS`]）。`gap: 1px` に背景色を敷く方式は空セルにも背景が
+//! 見えるため採らない。列数は `@container`（幅 48rem 境界）で狭幅 2 列・広幅 4 列に切り替える
+//! （Demo 枠の幅はビューポート幅と一致しないため）。3 列段は商品 8 件で端数が出るため設けない。
 //!
 //! # `link_overlay` でセル全体をクリック領域にする
 //!
-//! 各セルは [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、
-//! 画像・商品名・評価行・価格で `root` の高さを確立する。`overlay` 自身は
-//! 絶対配置で全面に広がるため可視テキストは入れず、`aria-label` に商品名
-//! を渡してアクセシブルネームを与える（`category_grid_captioned` と同型）。
-//! 画像は装飾扱いで `alt=""` にする。
+//! 各セルは [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、画像・商品名・評価行・
+//! 価格で `root` の高さを確立する。`overlay` 自身は絶対配置で全面に広がるため可視テキストは
+//! 入れず、`aria-label` に商品名を渡してアクセシブルネームを与える。画像は装飾扱いで `alt=""`。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `image::image`/`text::text`/`link::root`/`link_overlay::root`/
-//! `visually_hidden::root`/`rating_group::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、本 block 固有のフックは `data-blocks-product-list-
-//! bordered-grid-*` 属性で渡す。素の `div` には `class` がそのまま効くため
+//! `image::image`/`text::text`/`link::root`/`link_overlay::root`/`visually_hidden::root`/
+//! `rating_group::root` は `drop_class_attr` で呼び出し側 `class` を黙って除去するため、本 block
+//! 固有のフックは `data-blocks-product-list-bordered-grid-*` 属性で渡す。素の `div` には
 //! `.blocks-product-list-bordered-grid-*` クラスセレクタを使う。
 //!
 //! # `[data-scope="link-overlay"][data-part="root"]` への 3 属性セレクタ
 //!
-//! `link_overlay` の `root` base（属性セレクタ 2 つ）に対し、単一属性
-//! セレクタの上書きは詳細度で負ける（`category_grid_captioned`/
-//! `blog_grid_image` と同じ教訓）。本 block のカードフック
-//! （`[data-blocks-product-list-bordered-grid-item]`）は
-//! `[data-scope="link-overlay"][data-part="root"][data-blocks-...]` の
-//! 3 属性セレクタで詳細度を揃える。
+//! `link_overlay` の `root` base（属性セレクタ 2 つ）に対し単一属性セレクタの上書きは詳細度で
+//! 負ける。カードフック `[data-blocks-product-list-bordered-grid-item]` は
+//! `[data-scope="link-overlay"][data-part="root"][data-blocks-...]` の 3 属性セレクタで揃える。
 //!
 //! # 評価のアクセシブルネーム（readonly 静的表示、重複しない id）
 //!
-//! `rating_group::label` を [`fandhe_frontend_pre_styled_ui::
-//! visually_hidden::root`] で包み、「5 段階中 n」の読み上げ用ラベルを
-//! 視覚的に隠す（label 要素自体は `control` の `aria-labelledby` 対象の
-//! `id` を持ち続ける）。`id` はセルごとに一意（`blocks-product-list-
-//! bordered-grid-rating-label-{index}`）にし、
-//! `blocks_contract::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` の重複 id 検査を満たす。評価は `RatingGroup::new(5,
-//! Some(n), true)` の readonly 固定表示であり、状態を持たない。
+//! `rating_group::label` を [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] で包み、
+//! 「5 段階中 n」の読み上げ用ラベルを視覚的に隠す（label 要素は `control` の `aria-labelledby`
+//! 対象の `id` を持ち続ける）。`id` はセルごとに一意（`blocks-product-list-bordered-grid-
+//! rating-label-{index}`）にし、`blocks_contract` の重複 id 検査を満たす。評価は
+//! `RatingGroup::new(5, Some(n), true)` の readonly 固定表示で、状態を持たない。
 //!
 //! # レビュー件数はリンクにしない
 //!
-//! レビュー詳細ページ（Ecommerce / Reviews カテゴリ）は本イシュー時点で
-//! block 未登録のため実在せず、リンク先を作ると自己参照（`href="./"`）に
-//! なり遷移として機能しない（PR #3468 レビューでの既存判断、
-//! `product_overview_image_grid` モジュール doc 参照）。本 block でも同じ
-//! 判断を踏襲し、レビュー件数は [`fandhe_frontend_pre_styled_ui::text`]
-//! の可視テキストとして表示する。実在の Reviews block が追加され次第、
-//! その相対パスへの `link` へ差し替える。
+//! レビュー詳細ページ（Ecommerce / Reviews カテゴリ）の block が未登録で実在せず、リンク先を
+//! 作ると自己参照（`href="./"`）になり遷移として機能しない（`product_overview_image_grid`
+//! モジュール doc と同じ判断）。レビュー件数は [`fandhe_frontend_pre_styled_ui::text`] の可視
+//! テキストとして表示する。実在の Reviews block が追加され次第、その相対パスの `link` へ差し替える。
 //!
 //! # リンク先の方針
 //!
-//! 他の ecommerce block と同じく、外部の絶対 URL
-//! `https://github.com/Fandhe-AI/fandhe-frontend` を導入部の「すべての
-//! 商品を見る」リンク・各セルの `overlay` の両方の遷移先として使う。
-//! `href="#"` の死リンクは使わない。
+//! 他の ecommerce block と同じく、外部の絶対 URL `https://github.com/Fandhe-AI/fandhe-frontend` を
+//! 導入部の「すべての商品を見る」リンクと各セルの `overlay` の遷移先に使う。`href="#"` の死リンクは使わない。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。商品名・価格・レビュー件数はすべて架空のものであり、実
-//! 企業名・実ブランド名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー
-//! SVG）を使い回す。状態を持たない静的な合成例である。
+//! `crate::blocks` の不変条件どおり `<form>` を出力しない。商品名・価格・レビュー件数はすべて
+//! 架空で、実企業名・実ブランド名・実クレデンシャル・PII を含まない。画像は
+//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -374,30 +351,21 @@ pub const BLOCK: Block = Block {
 ///
 /// # セル同士を罫線で接する（余白ではなく border）
 ///
-/// コンテナに `border-top`/`border-left`、各セルに `border-right`/
-/// `border-bottom` を宣言し、`gap: 0` のグリッドへ重ねることで二重線なしの
-/// 格子罫線を作る（モジュール doc「セルは余白ではなく罫線で接する」節
-/// 参照）。
+/// コンテナに `border-top`/`border-left`、各セルに `border-right`/`border-bottom` を宣言し、
+/// `gap: 0` のグリッドへ重ねて二重線なしの格子罫線を作る（モジュール doc「セルは余白ではなく
+/// 罫線で接する」節）。
 ///
 /// # 列数は `@container` で切り替える
 ///
-/// Demo 枠の幅はビューポート幅と一致しないため、コンテナクエリで判定する
-/// （`product_overview_image_grid`/`cart_two_column_summary` と同型）。
-/// 既定 2 列、コンテナ幅 48rem 以上で 4 列へ切り替える。3 列段は商品 8 件に
-/// 対して端数が出るため設けない。コンテナクエリは自分自身のサイズを基準に
-/// 自分自身を再スタイルできない（コンテナは子孫にのみ適用される）ため、
-/// `container-type`/`container-name` は祖先の `.blocks-product-list-
-/// bordered-grid` へ宣言し、`@container` では名前付きコンテナを介して
-/// 子孫の `.blocks-product-list-bordered-grid-grid` を判定対象にする。
+/// 既定 2 列、コンテナ幅 48rem 以上で 4 列。コンテナは子孫にのみ適用されるため、
+/// `container-type`/`container-name` は祖先の `.blocks-product-list-bordered-grid` へ宣言し、
+/// `@container` で子孫の `.blocks-product-list-bordered-grid-grid` を判定対象にする。
 ///
 /// # `image::image` root への `width`/`display` 上書きは block 専用属性で限定する
 ///
-/// `blocks::stylesheet()` は全 block の [`LAYOUT_CSS`] を連結して単一の
-/// 共有 `assets/blocks.css` を生成する契約のため、`[data-scope="image"]
-/// [data-part="root"]` を単独セレクタのまま上書きすると他 block の画像
-/// 利用箇所へ波及してしまう（`category_grid_captioned` と同じ教訓）。
-/// 本 block専用の `data-blocks-product-list-bordered-grid-image` 属性で
-/// セレクタを限定する。
+/// `blocks::stylesheet()` は全 block の [`LAYOUT_CSS`] を連結した単一の共有 `assets/blocks.css`
+/// を生成するため、`[data-scope="image"][data-part="root"]` を単独で上書きすると他 block の
+/// 画像へ波及する。`data-blocks-product-list-bordered-grid-image` 属性でセレクタを限定する。
 const LAYOUT_CSS: &str = "\
 .blocks-product-list-bordered-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 1.5rem;\n  container-type: inline-size;\n  container-name: blocks-product-list-bordered-grid;\n}\n\
 .blocks-product-list-bordered-grid-intro {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 1rem;\n}\n\

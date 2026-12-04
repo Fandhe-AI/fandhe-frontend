@@ -1,132 +1,90 @@
-//! `order-tracking-progress` block（イシュー #3060/#3061、親 #3059。
-//! Ecommerce / Order カテゴリ、区分初の block）。注文ヘッダ・商品カード列
-//! （配送状況の進捗バー + 到達段階表示）・サマリの 3 領域を合成する。
-//! 主参照 R1122（代表構成）を軸に、集約元 R1123（大画像・枠なし版）・
-//! R0585（商品ごと配送先強調）・R0588（`steps` によるアイコン付き
-//! タイムライン版）の差分は本ファイルと原稿の差分メモ節で扱う。
-//! `_/blocks-intake/` の対応ファイルは着手時点で本 worktree に存在しない
-//! ため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist`〔イシュー #2937〕と同じ扱い）。
+//! `order-tracking-progress` block。Ecommerce / Order カテゴリ。注文ヘッダ・商品カード列
+//! （配送状況の進捗バー + 到達段階表示）・サマリの 3 領域を合成する。主参照 R1122 を軸に、
+//! R1123（大画像・枠なし版）・R0585（商品ごと配送先強調）・R0588（`steps` によるアイコン付き
+//! タイムライン版）の差分は原稿の差分メモ節で扱う。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `progress` / `steps` / `data-list` /
-//! `button` / `link` / `card` / `separator` / `badge` の 11 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `heading` / `text` / `image` / `progress` / `steps` / `data-list` / `button` / `link` /
+//! `card` / `separator` / `badge` の 11 部品を合成する（[`BLOCK`] の `parts` に一致させる契約。
+//! `blocks_nav.rs` / `blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
 //!
 //! # 構成
 //!
-//! ヘッダ（注文番号・注文日の見出し + 請求書リンク・確認ボタン）の下に、
-//! 商品カード 3 件（画像・名称・価格・配送先 + 配送状況テキスト・
-//! 進捗バー・到達段階表示）、区切り線を挟んでサマリ 3 カラム（請求先・
-//! 支払い情報・集計）を積む。3 商品は到達段階と段階表示の形式を違える:
-//! 1・2 件目は [`StageView::Labels`]（4 段階のラベル列、R1122 主参照）で
-//! 「配送中」「発送準備中」を、3 件目は [`StageView::Timeline`]（R0588、
-//! `steps` によるアイコン付きタイムライン）で「配達完了」（全段階完了）
-//! を示す。
+//! ヘッダ（注文番号・注文日の見出し + 請求書リンク・確認ボタン）の下に商品カード 3 件
+//! （画像・名称・価格・配送先 + 配送状況テキスト・進捗バー・到達段階表示）、区切り線、
+//! サマリ 3 カラム（請求先・支払い情報・集計）を積む。到達段階と段階表示の形式は商品ごとに
+//! 違える: 1・2 件目は [`StageView::Labels`]（4 段階のラベル列、R1122）で「配送中」
+//! 「発送準備中」、3 件目は [`StageView::Timeline`]（R0588）で「配達完了」（全段階完了）。
 //!
 //! # 進捗バーと段階表示を同じ値から導く（[`shipment_progress`]/
 //! [`shipment_steps`]）
 //!
-//! `Progress` の `value`（0〜100）・段階ラベル列（[`stage_list`]）の
-//! `data-reached`・`steps` タイムライン（[`stage_timeline`]）の
-//! `current`/`complete` 状態が別々の定数から食い違って書かれることを
-//! 構造で防ぐため、到達段階 index（0〜3、`reached`）だけを呼び出し側で
-//! 決め、3 表現すべてが同じ `reached` から導出される。[`shipment_steps`]
-//! は `reached + 1 >= STAGES.len()`（最終段階到達）のときのみ
-//! `Steps::step` を `count` に写像し、`steps` の「全 step 完了」
-//! （`is_completed`）を表す。
+//! `Progress` の `value`（0〜100）・段階ラベル列（[`stage_list`]）の `data-reached`・
+//! `steps`（[`stage_timeline`]）の `current`/`complete` が別々の定数で食い違わないよう、
+//! 到達段階 index（0〜3、`reached`）だけを呼び出し側で決め、3 表現を同じ `reached` から導く。
+//! [`shipment_steps`] は `reached + 1 >= STAGES.len()`（最終段階到達）のときのみ
+//! `Steps::step` を `count` に写像し、`steps` の「全 step 完了」（`is_completed`）を表す。
 //!
 //! # `steps` タイムラインの縦横切替（R0588、[`stage_timeline`]）
 //!
-//! `fandhe_frontend_headless_ui::steps::Steps` の `orientation` は構築時
-//! 固定で CSS だけでは切り替えられないため（`crates/pre-styled-ui/src/
-//! steps.rs` モジュール doc「`item`/`separator` のレイアウト契約」節
-//! 参照）、3 件目の商品カードは横向き・縦向きの [`stage_timeline`] を
-//! それぞれ 1 インスタンスずつ常に両方描画し、[`LAYOUT_CSS`] の
-//! `@container` 規則が幅に応じてどちらか一方を `display: none` で隠す
-//! （`changelog_timeline` と同型のパターン、`crate::blocks::marketing::
-//! changelog::changelog_timeline` 参照）。`display: none` 側は支援技術
-//! ツリーからも除外される。
+//! `fandhe_frontend_headless_ui::steps::Steps` の `orientation` は構築時固定で CSS だけでは
+//! 切り替えられない（`crates/pre-styled-ui/src/steps.rs` モジュール doc「`item`/`separator` の
+//! レイアウト契約」節）。そのため 3 件目は横向き・縦向きの [`stage_timeline`] を常に両方描画し、
+//! [`LAYOUT_CSS`] の `@container` 規則が幅に応じて一方を `display: none` で隠す
+//! （`crate::blocks::marketing::changelog::changelog_timeline` と同型）。
+//! `display: none` 側は支援技術ツリーからも除外される。
 //!
 //! # アイコン（[`stage_icon`]）
 //!
-//! 完了段階は自作の幾何学的なチェックマーク SVG（`aria-hidden="true"`）、
-//! 未完了段階は段階番号のテキストを表示する（参照元の絵柄アイコンは
-//! 持ち込まない。インライン SVG の前例は `crate::blocks::marketing::
-//! hero::hero_email_signup::play_icon` と同型）。
+//! 完了段階は自作の幾何学的なチェックマーク SVG（`aria-hidden="true"`）、未完了段階は
+//! 段階番号のテキスト。参照元の絵柄アイコンは持ち込まない。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! `card::root`/`button::button`/`image::image`/`progress::root`/
-//! `link::root`/`badge`/`heading`/`text`/`data_list::root`/`steps::root`
-//! はいずれも `drop_class_attr` で呼び出し側 `class` を除去してから内部
-//! variant クラスと合成するため、これらへの CSS フックは `data-*` 属性で
-//! 渡す（`data-blocks-order-tracking-progress-*`）。素の `div`/`ul`/`li` と
-//! `card::body`/`card::footer`（variant を持たず `attrs` をそのまま連結
-//! する）は `class="blocks-order-tracking-progress-*"` を使う
-//! （`profile_detail_datalist` と同型の判断）。レイアウト root の class は
-//! `demo_class`（`blocks-order-tracking-progress`）と別名（`-layout`）に
-//! する（既存 block の Bugbot 教訓、`profile_detail_datalist` 系と同型）。
+//! `card::root`/`button::button`/`image::image`/`progress::root`/`link::root`/`badge`/
+//! `heading`/`text`/`data_list::root`/`steps::root` は `drop_class_attr` で呼び出し側 `class` を
+//! 除去するため、CSS フックは `data-blocks-order-tracking-progress-*` で渡す。素の
+//! `div`/`ul`/`li` と `card::body`/`card::footer`（`attrs` をそのまま連結する）は
+//! `class="blocks-order-tracking-progress-*"` を使う。レイアウト root の class は
+//! `demo_class` と別名（`-layout`）にする。
 //!
 //! # 狭い幅では段階ラベル・タイムラインを縦並び・商品グリッド/サマリを
 //! 1 カラムにする（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のレイアウト root へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `40rem` 未満のときヘッダ操作群を
-//! 下段へ折り返し、商品グリッドとサマリを 1 カラム化し、4 段階の段階
-//! ラベル列を 1 カラム（縦並び）へ、`steps` タイムラインを横向きから
-//! 縦向きへ切り替える（親仕様「狭い幅では段階ラベルを縦並び」節）。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。[`LAYOUT_CSS`] の
+//! レイアウト root に `container-type: inline-size` を宣言し、幅 `40rem` 未満でヘッダ操作群を
+//! 下段へ折り返し、商品グリッドとサマリを 1 カラム化し、段階ラベル列を縦並びへ、`steps` を
+//! 横向きから縦向きへ切り替える（親仕様「狭い幅では段階ラベルを縦並び」節）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、注文処理・決済・送信先を一切持たない。
-//! ボタンは `button::button` の既定 `type="button"` のまま用いる。`steps`
-//! の `trigger`（実 `<button>`）も無 JS の no-op で、既存の「注文内容を
-//! 確認」ボタンと同じ扱いとする。
+//! `crate::blocks` の不変条件どおり `<form>` を出力しない静的表示のみで、注文処理・決済・
+//! 送信先を持たない。ボタンは `button::button` の既定 `type="button"` のまま用いる。
+//! `steps` の `trigger`（実 `<button>`）も無 JS の no-op で、「注文内容を確認」ボタンと同じ扱い。
 //!
 //! # `href` は外部絶対 URL のダミー値
 //!
-//! 請求書リンクは `href="#"` を避け、ダミーでも意味の通る URL
-//! （`https://example.com/invoices/…`）を使う。サイト内相対パス
-//! （`/invoices/…`）は `linkcheck::check_links`（`crates/docs-site/
-//! tests/support/shared_site.rs`）が「実在しないページ」として
-//! fail-closed に検知するため使えない（`footer_newsletter_band` の
-//! `REPO` 定数と同型の判断、`crate::blocks` モジュール doc
-//! 「`href` に絶対 URL を使う理由」節参照）。
+//! 請求書リンクは `href="#"` を避け、`https://example.com/invoices/…` を使う。サイト内相対パス
+//! は `linkcheck::check_links`（`tests/support/shared_site.rs`）が「実在しないページ」として
+//! fail-closed に検知するため使えない（`crate::blocks` モジュール doc「`href` に絶対 URL を使う理由」節）。
 //!
 //! # ダミー素材について
 //!
-//! 注文番号・住所・氏名・決済情報はすべて架空（`crate::blocks::
-//! dummy_assets` の人名・社名を流用しつつ、注文番号・住所・カード末尾 4
-//! 桁・商品価格は本 block 独自の架空値）。メールアドレスは
-//! `example.com` ドメイン、電話番号・住所は架空パターンとし、実在の
-//! 人物・企業・PII・実クレデンシャルは含まない。カード番号は末尾 4 桁の
-//! 伏字表現のみとし、実在パターンは使わない。商品画像はビルド時生成の
-//! 同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI
-//! は使わない）。参照元の商品名・ブランド・アイコンは持ち込まない。商品
-//! 価格は円建てで固定し（`crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`
-//! はドル建てのため使わない）、小計・送料・税・合計と通貨・金額を一致
-//! させる（3 商品の価格合計 ¥21,600 + 送料 ¥600 + 税 ¥2,200 = 合計
-//! ¥24,400）。
+//! 注文番号・住所・氏名・決済情報はすべて架空。メールは `example.com`、電話番号・住所は架空
+//! パターンで、実在の人物・企業・PII・実クレデンシャルは含まない。カード番号は末尾 4 桁の
+//! 伏字のみ。商品画像は同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）で、外部 URL・`data:` URI は
+//! 使わない。参照元の商品名・ブランド・アイコンは持ち込まない。価格は円建て固定
+//! （`SAMPLE_PRICE_TIERS` はドル建てのため不使用）: 商品合計 ¥21,600 + 送料 ¥600 + 税 ¥2,200
+//! = 合計 ¥24,400。
 //!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
+//! # スコープ外
 //!
-//! R1123（大画像・枠なし版）・R0585（商品ごと配送先強調）は、本 block が
-//! 既定として採用する表現（`card` の枠付き・`8rem` 幅の画像列、商品ごと
-//! に「配送先: {destination}」行を明示する構成）が両方とも満たしている
-//! ため、原稿の差分メモ節でその旨を記す扱いとし、枠なし版・大画像版を
-//! Demo に別枠で並べることはしない（1 block 内に枠あり/なしが混在すると
-//! 差分の主眼が読み取れなくなるため）。`blocks_contract.rs` への block
-//! 固有ページテストの追加も見送る（共通契約テストが `<form>`・`data:`・
-//! `raw_html`・重複 id を全 block で検証済みで、本 block が追加する CSS
-//! フックは素の `div` の `class` のみのため「フックが黙って効かない」
-//! リスクがない）。
+//! R1123・R0585 は、既定の表現（`card` の枠付き・`8rem` 幅の画像列、商品ごとの「配送先:
+//! {destination}」行）が両方満たしているため、原稿の差分メモ節で扱い Demo に別枠で並べない
+//! （枠あり/なしが混在すると差分の主眼が読めなくなるため）。`blocks_contract.rs` への固有
+//! ページテストも、共通契約テストが `<form>`・`data:`・`raw_html`・重複 id を検証済みで追加 CSS
+//! フックも素の `div` の `class` のみのため見送る。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -735,7 +693,7 @@ mod tests {
 
     #[test]
     fn timeline_triggers_are_natively_disabled() {
-        // Codex #3469 レビュー指摘の回帰防止: `steps::trigger` が生成する
+        // `steps::trigger` が生成する
         // <button> は無 JS デモで押しても反応せず、disabled にしないと
         // Tab 移動先になるだけの dead control になる。横向き・縦向き
         // 2 インスタンス × 4 段階 = 8 個すべてが disabled であることを

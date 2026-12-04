@@ -1,96 +1,79 @@
-//! `product-list-simple-grid` block（イシュー #3065。親「Blocks 目的別パーツ
-//! 拡充」ツリー〔Phase 5、親 #3024〕配下。商品をシンプルなグリッドに並べる、
-//! shadcn/ui Blocks の product list セクション相当のレイアウトを、既存の
-//! Themes 部品だけで合成した実例。取得元の文言・配色・装飾・アイコンは
-//! 持ち込まず、文言・データはすべて架空のものを独自に書く。
+//! `product-list-simple-grid` block。親「Blocks 目的別パーツ拡充」ツリー〔Phase 5、親 #3024〕配下。
+//! 商品をシンプルなグリッドに並べる、shadcn/ui Blocks の product list セクション相当のレイアウトを、
+//! 既存の Themes 部品だけで合成した実例。取得元の文言・配色・装飾・アイコンは持ち込まず、
+//! 文言・データはすべて架空のものを独自に書く。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `link` / `link_overlay` / `image` / `card` /
-//! `visually_hidden` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新規 UI 部品は追加しない。
+//! `heading` / `text` / `link` / `link_overlay` / `image` / `card` / `visually_hidden` の 7 部品を
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新規 UI 部品は追加しない。
 //!
 //! # 3 インスタンスで示す差分・原稿メモに回した差分
 //!
 //! Demo は静的な 3 インスタンスを縦に並べる。
 //!
-//! - **インスタンス A**（[`instance_a`]、主参照。見出し + 右側に一覧
-//!   リンク、正方形画像、枠なしカード、2 → 4 列）: 見出しと一覧リンクは
-//!   それぞれ独立した要素として 1 つだけ置き、`@container` の
-//!   `grid-template-areas` 切り替えで配置（見出しの右/グリッドの下）だけを
+//! - **インスタンス A**（[`instance_a`]、主参照。見出し + 右側に一覧リンク、正方形画像、
+//!   枠なしカード、2 → 4 列）: 見出しと一覧リンクは独立した要素として 1 つだけ置き、
+//!   `@container` の `grid-template-areas` 切り替えで配置（見出しの右/グリッドの下）だけを
 //!   変える。DOM を複製しない。
-//! - **インスタンス B**（[`instance_b`]、見出しを視覚的に隠す・縦長画像・
-//!   価格を名称の横に並べる・補足文、1 → 2 → 3 列）: 見出しは
-//!   [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] を子に持つ
-//!   `heading` にし、`<h3>` 自体から可視テキストを消す。
-//! - **インスタンス C**（[`instance_c`]、枠付きカード・カテゴリ/説明付き・
-//!   hover・フォーカス時に閲覧ラベルを表示、1 → 2 → 3 列）: 画像上に
-//!   装飾ラベル（`aria-hidden="true"`）を重ね、カード（`link_overlay`
-//!   root）の `:hover`/`:focus-within` で可視化する。
+//! - **インスタンス B**（[`instance_b`]、見出しを視覚的に隠す・縦長画像・価格を名称の横に並べる・
+//!   補足文、1 → 2 → 3 列）: 見出しは [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] を
+//!   子に持つ `heading` にし、`<h3>` 自体から可視テキストを消す。
+//! - **インスタンス C**（[`instance_c`]、枠付きカード・カテゴリ/説明付き・hover・フォーカス時に
+//!   閲覧ラベルを表示、1 → 2 → 3 列）: 画像上に装飾ラベル（`aria-hidden="true"`）を重ね、
+//!   カード（`link_overlay` root）の `:hover`/`:focus-within` で可視化する。
 //!
-//! 4 列で価格を名称の右・見出しなしで色名付き・縦長画像 3 列と CTA・枠付き
-//! カードと説明全文・3/4 列でカテゴリ・説明の有無を変えた版は Demo に含め
-//! ず、原稿の「原案差分メモ」節でコードを増やさず説明する。
+//! 4 列で価格を名称の右・見出しなしで色名付き・縦長画像 3 列と CTA・枠付きカードと説明全文・
+//! 3/4 列でカテゴリ・説明の有無を変えた版は Demo に含めず、原稿の「原案差分メモ」節で
+//! コードを増やさず説明する。
 //!
 //! # `link_overlay` の使い方（`aria-label` 方式にした理由）
 //!
-//! `blog_grid_image` と同じ理由（同モジュール rustdoc参照）で、カード全体を
-//! [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、`overlay`
-//! の子は空にして `aria-label` へ商品名を渡す。可視の商品名は通常フローの
-//! `heading`（H4）として別に置く。
+//! `blog_grid_image` と同じ理由（同モジュール rustdoc 参照）で、カード全体を
+//! [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、`overlay` の子は空にして
+//! `aria-label` へ商品名を渡す。可視の商品名は通常フローの `heading`（H4）として別に置く。
 //!
 //! # `link` をカード外に置く理由
 //!
-//! インスタンス A の「一覧を見る」（[`fandhe_frontend_pre_styled_ui::link::root`]）
-//! は `card`/`link_overlay` の外側にのみ置く。`grid_list_contact_cards`
-//! モジュール doc「CSS フックの選び方」節と同じ制約（入れ子リンクの前面化
-//! が `SlotRecipe` の子孫セレクタ非対応で表現できない）のため、カード内へは
-//! 置かない。
+//! インスタンス A の「一覧を見る」（[`fandhe_frontend_pre_styled_ui::link::root`]）は
+//! `card`/`link_overlay` の外側にのみ置く。`grid_list_contact_cards` モジュール doc
+//! 「CSS フックの選び方」節と同じ制約（入れ子リンクの前面化が `SlotRecipe` の子孫セレクタ
+//! 非対応で表現できない）のため、カード内へは置かない。
 //!
 //! # href の方針
 //!
-//! `href="#"` は使わない。全商品の `href` はサイト内に実在する索引ページへ
-//! の相対パス（`../../themes/` 等）を指す（`linkcheck::check_links` が
-//! fail-closed に検証する）。実際の利用時は自分の商品 URL へ差し替えること
-//! を原稿側の導入文で明記する。
+//! `href="#"` は使わない。全商品の `href` はサイト内に実在する索引ページへの相対パス
+//! （`../../themes/` 等）を指す（`linkcheck::check_links` が fail-closed に検証する）。
+//! 実際の利用時は自分の商品 URL へ差し替えることを原稿側の導入文で明記する。
 //!
 //! # `@container` で列数を切り替える理由
 //!
-//! `grid_list_contact_cards` モジュール doc「`@container` で列数を切り替える
-//! 理由」節と同じ判断（Demo 枠の幅はビューポート幅と一致しないため
-//! `@media` ではなく `@container` を使う）。`container-type: inline-size;
-//! container-name: blocks-product-list-simple-grid;` は 3 インスタンスの
-//! 共通祖先である外側ラッパー（`.blocks-product-list-simple-grid`）へ宣言
-//! する。`@container` のスタイル規則はコンテナ自身ではなく祖先コンテナを
-//! 参照する子孫要素にしか適用されない仕様のため、各インスタンス要素自身に
-//! 宣言すると自分自身への規則が一切適用されない不具合になる（レビュー
-//! 指摘対応）。
+//! `grid_list_contact_cards` モジュール doc「`@container` で列数を切り替える理由」節と同じ判断
+//! （Demo 枠の幅はビューポート幅と一致しないため `@media` ではなく `@container`）。
+//! `container-type: inline-size; container-name: blocks-product-list-simple-grid;` は 3 インスタンスの
+//! 共通祖先である外側ラッパー（`.blocks-product-list-simple-grid`）へ宣言する。`@container` の
+//! 規則はコンテナ自身ではなく祖先コンテナを参照する子孫にしか適用されないため、各インスタンス
+//! 要素自身に宣言すると自分自身への規則が一切適用されない。
 //!
 //! # hover・フォーカス時の閲覧ラベルを `aria-hidden` にする理由
 //!
-//! インスタンス C の画像上に重ねる「商品を見る」ラベルは装飾であり、
-//! アクセシブルネームはカード全体を覆う `link_overlay::overlay` の
-//! `aria-label`（商品名）が既に担っている。ラベルを `aria-hidden="true"` に
-//! することで、支援技術には商品名だけが 1 回だけ読み上げられる
-//! （`page_heading_avatar` モジュール doc と同じ判断軸）。可視状態の制御は
-//! カード（`link_overlay` root）自身の `:hover`/`:focus-within` で行い、
+//! インスタンス C の画像上の「商品を見る」ラベルは装飾で、アクセシブルネームはカード全体を覆う
+//! `link_overlay::overlay` の `aria-label`（商品名）が既に担う。ラベルを `aria-hidden="true"` に
+//! して、支援技術には商品名だけを 1 回読み上げさせる（`page_heading_avatar` モジュール doc と同じ
+//! 判断軸）。可視状態の制御はカード（`link_overlay` root）自身の `:hover`/`:focus-within` で行い、
 //! ラベル要素自体にはフォーカス・ホバーを持たせない。
 //!
 //! # `<form>`・送信処理を持たないこと
 //!
-//! 本 Demo は静的な表示例であり、`<form>` 要素・検証・送信処理・データ
-//! 整形・永続化は一切持たない（`docs/policy/intentional-non-adoption.md`
-//! §3.25 の UI 部品責務境界どおり）。
+//! 静的な表示例であり、`<form>` 要素・検証・送信処理・データ整形・永続化は一切持たない
+//! （`docs/policy/intentional-non-adoption.md` §3.25 の UI 部品責務境界どおり）。
 //!
 //! # `data-*` フックを選ぶ理由（`drop_class_attr` の契約）
 //!
-//! `heading::heading`/`text::text`/`card::root`/`link_overlay::root`/
-//! `link::root`/`image::image`/`visually_hidden::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、これらへの CSS フックは `class` ではなく
-//! `data-blocks-product-list-simple-grid-*` 属性で渡す。素の `div` と
-//! `card::body`/`card::cover` には variant を持たない契約のため `class` が
-//! そのまま効く。
+//! `heading::heading`/`text::text`/`card::root`/`link_overlay::root`/`link::root`/`image::image`/
+//! `visually_hidden::root` は `drop_class_attr` で呼び出し側 `attrs` の `class` を黙って除去する
+//! ため、CSS フックは `data-blocks-product-list-simple-grid-*` 属性で渡す。素の `div` と
+//! `card::body`/`card::cover` は variant を持たないため `class` がそのまま効く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -592,8 +575,7 @@ pub const BLOCK: Block = Block {
 ///
 /// `[data-scope="link-overlay"][data-part="root"]
 /// [data-blocks-product-list-simple-grid-item]` の 3 属性セレクタは
-/// `blog_grid_image` モジュール doc「レビュー指摘対応（PR #3156）」節と同じ
-/// 判断: `link-overlay` レシピの `root` base（属性セレクタ 2 つ、詳細度
+/// `blog_grid_image` の同種のセレクタと同じ判断: `link-overlay` レシピの `root` base（属性セレクタ 2 つ、詳細度
 /// `(0,2,0)`）が持つ `border-radius: inherit` に対し、単一属性セレクタでは
 /// 詳細度で負けて適用されないため、属性 3 つに引き上げて確実に上書きする。
 const LAYOUT_CSS: &str = "\
@@ -714,7 +696,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("grid-template-areas"));
     }
 
-    /// レビュー指摘対応（Codex P1 / Cursor Bugbot Medium）: `@container` は
+    /// `@container` は
     /// コンテナ自身ではなく祖先コンテナを参照する子孫要素にしか適用されない
     /// ため、`container-name` は 3 インスタンスの共通祖先（外側ラッパー）へ
     /// 宣言し、各インスタンス要素自身には宣言しないことを固定する。
@@ -742,7 +724,7 @@ mod tests {
         );
     }
 
-    /// レビュー指摘対応（Cursor Bugbot Low）: インスタンス B の視覚的に隠した
+    /// インスタンス B の視覚的に隠した
     /// 見出し（`<h3>`）がグリッドアイテムとして残らないよう `display: contents`
     /// にし、高さゼロの空トラックに gap が適用されないことを固定する。
     #[test]
@@ -752,9 +734,8 @@ mod tests {
         ));
     }
 
-    /// レビュー指摘対応（Cursor Bugbot Medium）: インスタンス C の枠付き
-    /// カード（`card::root`）が高さ 100% のフックを持たず、A/B と異なり
-    /// グリッドセル全体を埋めない指摘への回帰固定。`card::root` は
+    /// インスタンス C の枠付きカード（`card::root`）が高さ 100% のフックを持たず、
+    /// A/B と異なりグリッドセル全体を埋めない回帰を固定する。`card::root` は
     /// `drop_class_attr` で呼び出し側 `class` を上書きできないため、
     /// `data-scope`/`data-part` 属性セレクタで `height: 100%` をフックする。
     #[test]

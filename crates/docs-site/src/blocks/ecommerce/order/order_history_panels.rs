@@ -1,103 +1,75 @@
-//! `order-history-panels` block（イシュー #3056/#3057、親 #3055。
-//! Ecommerce / Order カテゴリ）。注文履歴を枠付きパネルで縦に積む合成例。
-//! 主参照 R1116（サマリ帯 + 商品行の代表構成、狭幅でサマリ操作を三点
-//! メニューへ集約）を軸に、R1118（配送状況の状態表示）・R1119（商品行の
-//! 再購入等の操作）を合成する。`_/blocks-intake/` の対応ファイルは本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`order_tracking_progress`〔イシュー #3060/#3061〕と同じ扱い）。
+//! `order-history-panels` block。Ecommerce / Order カテゴリ。
+//! 注文履歴を枠付きパネルで縦に積む合成例。主参照 R1116（サマリ帯 + 商品行、狭幅でサマリ操作を
+//! 三点メニューへ集約）を軸に、R1118（配送状況の状態表示）・R1119（商品行の再購入等の操作）を合成する。
 //!
 //! # 使用部品
 //!
-//! `card` / `data-list` / `button` / `menu` / `image` / `text` / `heading` /
-//! `link` / `separator` / `icon` の 10 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `card` / `data-list` / `button` / `menu` / `image` / `text` / `heading` / `link` /
+//! `separator` / `icon` の 10 部品を合成する（[`BLOCK`] の `parts` に一致させる契約。
+//! `blocks_nav.rs` / `blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
 //!
 //! # 構成
 //!
-//! 注文 1 件 = `card` 1 枚。パネル上部はサマリ帯（注文番号・注文日・合計の
-//! 3 項目 + 「注文を見る」「請求書を見る」ボタン・三点メニュー）、区切り線を
-//! 挟んでパネル下部は商品行（画像・名称・価格・説明・配送状況 + 操作群
-//! 「商品を見る」「再購入」「類似品を見る」）の並びとする。本件では 2 注文
-//! （2〜3 商品ずつ）を縦に積む。
+//! 注文 1 件 = `card` 1 枚。上部はサマリ帯（注文番号・注文日・合計 + 「注文を見る」
+//! 「請求書を見る」ボタン・三点メニュー）、区切り線、下部は商品行（画像・名称・価格・説明・
+//! 配送状況 + 操作群「商品を見る」「再購入」「類似品を見る」）。2 注文（2〜3 商品ずつ）を積む。
 //!
 //! # 狭幅ではサマリ操作をメニュー化し注文日を隠す（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`
-//! （コンテナクエリ、`order_tracking_progress` と同型のパターン）で判定する。
-//! [`LAYOUT_CSS`] のレイアウト root へ `container-type: inline-size` を
-//! 宣言し、コンテナ幅が既定（40rem 未満）では「注文を見る」「請求書を見る」
-//! ボタンと注文日の行を隠して三点メニューのみを見せ、`40rem` 以上では
-//! ボタン・注文日を見せて三点メニューを隠す（R1116 の差分要件）。メニューの
-//! 2 項目（「注文を見る」「請求書を見る」）はボタンと同じラベルの項目を
-//! DOM 上に併せ持つ、という構成上の対応関係であり、実際に狭幅で操作に
-//! 到達できることを示すものではない（次節のとおりメニュー自体も
-//! `trigger: disabled` + `content: OpenState::Closed` の静的 Demo で
-//! JS による開閉を持たず、対応するボタンも `40rem` 未満では CSS で
-//! 非表示になる。狭幅時に実際に操作可能な手段は本 Demo に存在しない）。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。[`LAYOUT_CSS`] の
+//! レイアウト root に `container-type: inline-size` を宣言し、幅 `40rem` 未満ではサマリの
+//! ボタンと注文日を隠して三点メニューのみ、`40rem` 以上ではボタン・注文日を見せてメニューを隠す。
+//! メニューの 2 項目はボタンと同ラベルの項目を DOM 上に併せ持つだけで、狭幅で操作に到達
+//! できることを示さない（メニューも `trigger: disabled` + `OpenState::Closed` の静的表示で、
+//! 対応ボタンも `40rem` 未満では CSS で非表示。狭幅で操作可能な手段は本 Demo に無い）。
 //!
 //! # 操作要素はすべて `disabled` で固定する
 //!
-//! 本 Demo は無 JS の docs サイトで静的な初期状態のみを示す（JS
-//! ハイドレーションを行わない）。押しても何も起きない要素を操作可能に
-//! 見せないため、サマリ帯のボタン 2 個 × 注文 2 件 + `menu::trigger` ×
-//! 2 件 + 商品行の操作ボタン 2 個 × 商品 5 件、計 16 個の操作要素を
-//! すべて `disabled` で固定する（`list_title_meta`/`order_tracking_progress`
-//! と同型の判断）。
+//! 無 JS の docs サイトで静的な初期状態のみを示す（ハイドレーションなし）。押しても何も
+//! 起きない要素を操作可能に見せないため、サマリのボタン 2 個 × 2 注文 + `menu::trigger` × 2 +
+//! 商品行の操作ボタン 2 個 × 5 商品、計 16 個をすべて `disabled` で固定する。
 //!
 //! # `menu` の id をページ内で一意にする理由
 //!
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! （`crates/docs-site/tests/blocks_contract.rs`）が id 重複・参照切れを
-//! fail-closed に検知するため、`menu::trigger`/`menu::content` の id は
-//! 注文ごとに固定の `&'static str` 定数として持つ（[`Order::menu_id`]/
-//! [`Order::trigger_id`]）。三点メニューの trigger は自作の線画アイコン
-//! （装飾用途、`aria-hidden`）のみを子に持つため、`aria-label` で
-//! 「その他の操作、注文 {番号}」を注文ごとに一意に供給する
-//! （`list_title_meta` の可視テキスト + `visually_hidden` と異なり、本 block
-//! は `visually_hidden` を `parts` に含めないため `aria-label` 属性で供給する）。
+//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`（`blocks_contract.rs`）が
+//! id 重複・参照切れを fail-closed に検知するため、`menu::trigger`/`menu::content` の id は
+//! 注文ごとに固定の `&'static str` 定数（[`Order::menu_id`]/[`Order::trigger_id`]）で持つ。
+//! 三点メニューの trigger は装飾用の線画アイコン（`aria-hidden`）のみを子に持つため、
+//! `aria-label`「その他の操作、注文 {番号}」を注文ごとに一意に供給する（`visually_hidden` は
+//! `parts` に含めないため `aria-label` 属性で供給する）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、注文処理・決済・送信先を一切持たない。ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
+//! `crate::blocks` の不変条件どおり `<form>` を出力しない静的表示のみで、注文処理・決済・
+//! 送信先を持たない。ボタンは `button::button` の既定 `type="button"` のまま用いる。
 //!
 //! # `href` は外部絶対 URL のダミー値
 //!
-//! 商品リンクは `href="#"` を避け、ダミーでも意味の通る URL
-//! （`https://example.com/products/…`）を使う。サイト内相対パスは
-//! `linkcheck::check_links`（`crates/docs-site/tests/support/shared_site.rs`）が
-//! 「実在しないページ」として fail-closed に検知するため使えない
-//! （`order_tracking_progress` と同型の判断）。
+//! 商品リンクは `href="#"` を避け、`https://example.com/products/…` を使う。サイト内相対パスは
+//! `linkcheck::check_links`（`tests/support/shared_site.rs`）が「実在しないページ」として
+//! fail-closed に検知するため使えない。
 //!
 //! # ダミー素材について
 //!
-//! 注文番号・日付・商品名・価格はすべて架空の独自文言（実在の人物・企業・
-//! 商品とは無関係）。商品画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
-//! 商品価格は円建てで固定し、各注文の商品価格合計と合計表示を一致させる
-//! （注文 1: ¥8,200 + ¥1,400 = ¥9,600、注文 2: ¥12,800 + ¥3,200 + ¥1,000 =
-//! ¥17,000）。
+//! 注文番号・日付・商品名・価格はすべて架空（実在の人物・企業・商品とは無関係）。商品画像は
+//! 同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）で、外部 URL・`data:` URI は使わない。価格は円建て
+//! 固定で、注文ごとの商品価格合計と合計表示を一致させる（注文 1: ¥8,200 + ¥1,400 = ¥9,600、
+//! 注文 2: ¥12,800 + ¥3,200 + ¥1,000 = ¥17,000）。
 //!
 //! # 配送状況の 3 パターン（R1118）
 //!
-//! [`Delivery`] は `Delivered`/`Shipping`/`Preparing` の 3 値のみを持つ
-//! 単純な enum で、アイコン選択とフック値（`data-blocks-order-history-
-//! panels-status`）の供給にのみ用いる。状態は [`delivery_status`] が
-//! `styled_text::text` で**テキストとして伝え**、色だけに頼らない
-//! （WCAG 1.4.1）。付随するアイコン（[`delivery_icon`]）は装飾用途の
-//! 自作線画（`aria-hidden`）であり、参照元の絵柄は持ち込まない。追加の
-//! トークン色は付与せず既存トーンに揃える。
+//! [`Delivery`] は `Delivered`/`Shipping`/`Preparing` の 3 値のみの enum で、アイコン選択と
+//! フック値（`data-blocks-order-history-panels-status`）の供給にのみ用いる。状態は
+//! [`delivery_status`] が `styled_text::text` で**テキストとして伝え**、色だけに頼らない
+//! （WCAG 1.4.1）。アイコン（[`delivery_icon`]）は装飾用の自作線画（`aria-hidden`）で、
+//! 参照元の絵柄は持ち込まない。追加のトークン色は付与せず既存トーンに揃える。
 //!
 //! # 商品行の操作とアクセシブルネーム（R1119）
 //!
-//! 「商品を見る」リンクに加え、商品行ごとに「再購入」「類似品を見る」
-//! ボタン（いずれも `disabled`）を `.blocks-order-history-panels-item-
-//! actions` へまとめる。可視テキストが商品間で重複するため、`aria-label`
-//! へ商品名を含めて一意にし、可視テキスト自体も名前に含めることで
-//! WCAG 2.5.3（Label in Name）を満たす（例:
-//! 「ノイズキャンセリングイヤホンを再購入」）。
+//! 「商品を見る」リンクに加え、商品行ごとに「再購入」「類似品を見る」ボタン（いずれも
+//! `disabled`）を `.blocks-order-history-panels-item-actions` へまとめる。可視テキストが
+//! 商品間で重複するため `aria-label` に商品名を含めて一意にし、可視テキストも名前に含めて
+//! WCAG 2.5.3（Label in Name）を満たす（例:「ノイズキャンセリングイヤホンを再購入」）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -635,54 +607,21 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `order_history_panels` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節と同型）。既定（40rem 未満）ではサマリの
-/// ボタン・注文日を隠して三点メニューのみを見せ、`40rem` 以上では逆に
-/// ボタン・注文日を見せてメニューを隠す（モジュール冒頭「狭幅では
+/// `order_history_panels` 固有のレイアウト規則。既定（40rem 未満）ではサマリのボタン・注文日を
+/// 隠して三点メニューのみを見せ、`40rem` 以上では逆にする（モジュール冒頭「狭幅では
 /// サマリ操作をメニュー化し注文日を隠す」節参照）。
 ///
-/// `.blocks-order-history-panels-summary-row`（定義リスト + 操作群の横並び）は
-/// `card::header` 本体（`[data-scope="card"][data-part="header"]`、attribute
-/// セレクタ 2 個で詳細度 `(0,2,0)`）ではなく内側の子 `div` へ適用する
-/// （単一 class セレクタ `(0,1,0)` は header 本体に直接付けると recipe の
-/// `flex-direction: column` に負けて縦積みのまま戻ってしまうため、
-/// recipe が触れない子要素側へレイアウトを持たせて詳細度勝負を避ける。
-/// レビュー指摘対応、イシュー #3056）。
-///
-/// 狭幅用の非表示セレクタ（action-button / date）は、フック属性単体
-/// （`(0,1,0)`）ではなく `[data-scope][data-part]` を併記して詳細度を
-/// 上げる（`[data-blocks-order-history-panels-action-button]
-/// [data-scope="button"][data-part="root"]` / `[data-blocks-order-history-panels-date]
-/// [data-scope="data-list"][data-part="item"]`、ともに `(0,3,0)`）。Button
-/// recipe の `[data-scope="button"][data-part="root"] { display:
-/// inline-flex }` と Data List recipe の `[data-scope="data-list"]
-/// [data-part="item"] { display: var(...) }` が同じ `(0,2,0)` を持つため、
-/// フック属性単体では負けて 40rem 未満でも隠れない（レビュー指摘対応、
-/// イシュー #3056）。
-///
-/// サマリの定義リスト（`[data-blocks-order-history-panels-summary-list]
-/// [data-scope="data-list"][data-part="root"]`）は `display` と並べて
-/// `flex-direction: row` も明示する。Data List recipe の `[data-scope=
-/// "data-list"][data-part="root"] { flex-direction: column }` は同じ
-/// `(0,2,0)` のため、`display` だけ上書きしても `flex-direction` は
-/// recipe 側が勝ち続け、3 フィールドが縦積みのまま戻ってしまう
-/// （レビュー指摘対応、PR #3509）。
-///
-/// 商品画像の `height: 5rem` は、フック属性単体（`(0,1,0)`）のままでは
-/// Image recipe の `[data-scope="image"][data-part="root"] { height: auto }`
-/// （`(0,2,0)`）に負けて `object-fit: cover` のクロップが効かないため、
-/// 上記 action-button / date と同じ `[data-scope][data-part]` 併記
-/// （`(0,3,0)`）に分離して明示する。`grid-row`/`width` は hook 属性のみ
-/// （`(0,1,0)`）のままで recipe と競合しないため分離不要
-/// （レビュー指摘対応、PR #3509）。
-///
-/// 商品行の操作群（`.blocks-order-history-panels-item-actions`）は、
-/// 狭幅既定で row 2 を折り返し表示にし、`40rem` 以上では右寄せにする
-/// （イシュー #3057）。操作が「商品を見る」単体から 3 つへ増えたため、
-/// 旧 `[data-blocks-order-history-panels-item-link]` 単体の col3 配置
-/// （PR #3509）は廃止し、画像は常に `grid-row: 1 / 3` のまま変更しない。
-/// 状態表示（`.blocks-order-history-panels-status`）は商品本文の末尾に
-/// 横並びで追加する。
+/// - 詳細度: Button / Data List / Image の recipe セレクタは `(0,2,0)`。フック属性単体
+///   `(0,1,0)` では負けるため、`[data-scope][data-part]` を併記して `(0,3,0)` にする。
+/// - `.blocks-order-history-panels-summary-row`（定義リスト + 操作群の横並び）は `card::header`
+///   本体（recipe の `flex-direction: column` が勝つ）ではなく内側の子 `div` へ適用する。
+/// - 狭幅の非表示（action-button / date）と商品画像の `height: 5rem`（`object-fit: cover` の
+///   クロップに必要）も併記で上書きする。`grid-row`/`width` は recipe と競合せず分離不要。
+/// - サマリの定義リストは `display` と並べて `flex-direction: row` も明示する（recipe の
+///   `column` が同詳細度のため、`display` だけでは縦積みのまま戻る）。
+/// - 商品行の操作群（`.blocks-order-history-panels-item-actions`）は狭幅既定で row 2 に折り返し、
+///   `40rem` 以上で右寄せ。画像は常に `grid-row: 1 / 3`。状態表示
+///   （`.blocks-order-history-panels-status`）は商品本文の末尾に横並びで置く。
 const LAYOUT_CSS: &str = "\
 .blocks-order-history-panels-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-order-history-panels;\n}\n\
 .blocks-order-history-panels-summary-row {\n  display: flex;\n  flex-direction: row;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: var(--fandhe-space-4);\n}\n\
@@ -926,9 +865,8 @@ mod tests {
         assert!(LAYOUT_CSS.contains(".blocks-order-history-panels-item-actions {"));
     }
 
-    /// レビュー指摘対応（PR #3509）: サマリ一覧の `flex-direction: row` が
-    /// Data List recipe の `column`（同じ詳細度 `(0,2,0)`）に負けず明示
-    /// されていることを固定する。
+    /// サマリ一覧の `flex-direction: row` が Data List recipe の `column`
+    /// （同じ詳細度 `(0,2,0)`）に負けず明示されていることを固定する。
     #[test]
     fn summary_list_overrides_flex_direction_to_row() {
         assert!(LAYOUT_CSS.contains(
@@ -936,10 +874,8 @@ mod tests {
         ));
     }
 
-    /// レビュー指摘対応（PR #3509）: 商品画像の `height: 5rem` が
-    /// `[data-scope="image"][data-part="root"]` 併記で Image recipe の
-    /// `height: auto`（`(0,2,0)`）より高い詳細度（`(0,3,0)`）を持つことを
-    /// 固定する。
+    /// 商品画像の `height: 5rem` が `[data-scope="image"][data-part="root"]` 併記で
+    /// Image recipe の `height: auto`（`(0,2,0)`）より高い詳細度（`(0,3,0)`）を持つことを固定する。
     #[test]
     fn item_image_height_outranks_image_recipe() {
         assert!(LAYOUT_CSS.contains(
