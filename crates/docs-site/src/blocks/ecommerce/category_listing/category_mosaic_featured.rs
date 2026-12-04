@@ -1,75 +1,68 @@
-//! `category-mosaic-featured` block（イシュー #3039。親トラッキング #3024
-//! 「Blocks EC」配下、対応表 ID R0821（主参照。見出しと全件リンクあり）/
-//! R0037（見出しなし、タイルごとにボタン）/ R0605（見出しと一覧ボタンあり、
-//! 縦長の画像）の 3 件を構造の参照元とする合成例。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `category-mosaic-featured` block（Ecommerce / Category listing）。対応表 ID
+//! R0821（主参照。見出しと全件リンクあり）/ R0037（見出しなし、タイルごとに
+//! ボタン）/ R0605（見出しと一覧ボタンあり、縦長の画像）の 3 件を構造の参照元
+//! とする合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の
+//! 転記制限）。
 //!
 //! # 使用部品
 //!
-//! イシュー本文指定の `heading` / `link` / `link-overlay` / `image` /
-//! `button` の 5 部品のみを使う（[`BLOCK`] の `parts` と一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `text` 部品は使わず、行動ラベル・形ラベルは素の `span`/`p` で出す
-//! （`category_carousel` が `text` を使うのとは異なる判断。5 部品のみに
-//! 揃えるため）。
+//! `heading` / `link` / `link-overlay` / `image` / `button` の 5 部品のみを使う
+//! （[`BLOCK`] の `parts` と一致させる契約、`crates/docs-site/tests/
+//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。`text` 部品は使わず、
+//! 行動ラベル・形ラベルは素の `span`/`p` で出す（`category_carousel` が `text`
+//! を使うのとは異なる。5 部品のみに揃えるため）。
 //!
 //! # 3 形の差分（集約元の対応表 ID を並記する理由）
 //!
-//! - **A 基準形（R0821）**: [`header`] で見出し H3 + 「すべてのカテゴリ」
-//!   リンクを置き、その下にモザイクグリッドを並べる。各タイルの行動要素は
-//!   装飾用の `span` ラベル（実リンクは `overlay` が担う）。
+//! - **A 基準形（R0821）**: [`header`] で見出し H3 + 「すべてのカテゴリ」リンクを
+//!   置き、その下にモザイクグリッドを並べる。各タイルの行動要素は装飾用の
+//!   `span` ラベル（実リンクは `overlay` が担う）。
 //! - **B 見出しなし・タイルごとのボタン（R0037）**: ヘッダー行を持たず、
 //!   グリッドだけを置く。各タイルに常時 `disabled` の `button` を添える。
-//! - **C 見出しと一覧ボタン・縦長（R0605）**: ヘッダー行の右側を
-//!   `disabled` の `button::button`（Outline）にし、グリッドを縦長
-//!   （`grid-auto-rows: 20rem`）に切り替える。
+//! - **C 見出しと一覧ボタン・縦長（R0605）**: ヘッダー行の右側を `disabled` の
+//!   `button::button`（Outline）にし、グリッドを縦長（`grid-auto-rows: 20rem`）に
+//!   切り替える。
 //!
 //! # モザイクグリッドの配置（先頭タイルを大きく扱う）
 //!
-//! 3 枚のタイルのうち 1 枚目（`featured`）だけが `data-…-featured` 属性を
-//! 持つ。`>= 40rem`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]
-//! と同じ値）で 2 列グリッドへ切り替え、`featured` タイルへ
-//! `grid-row: span 2` を適用することで、`grid-auto-flow` 既定の自動配置に
-//! より「先頭タイルが左列で 2 行分、残り 2 枚が右列に縦に積まれる」配置に
-//! なる。`< 40rem` では全タイルが縦 1 列・同じ行高（`grid-auto-rows`）に
-//! 並び、先頭タイルも特別扱いしない（[`LAYOUT_CSS`] 参照）。
+//! 3 枚のタイルのうち 1 枚目（`featured`）だけが `data-…-featured` 属性を持つ。
+//! `>= 40rem`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`] と同じ値）
+//! で 2 列グリッドへ切り替え、`featured` タイルへ `grid-row: span 2` を適用して
+//! `grid-auto-flow` 既定の自動配置により「先頭タイルが左列で 2 行分、残り 2 枚が
+//! 右列に縦に積まれる」配置にする。`< 40rem` では全タイルが縦 1 列・同じ行高
+//! （`grid-auto-rows`）に並び、先頭タイルも特別扱いしない（[`LAYOUT_CSS`] 参照）。
 //!
 //! # 行動ラベルを `span` にし、R0037 のボタンを `disabled` にする理由
 //!
-//! タイル全体を `link_overlay::root` の下に置き、実際の遷移リンクは
-//! `overlay`（DOM の最後、最前面）が一本だけ担う。行動ラベルを `a`/`button`
-//! にすると同じ遷移先への入れ子リンク・二重リンクになり、
-//! [`fandhe_frontend_pre_styled_ui::link_overlay`] rustdoc
-//! 「入れ子リンクの前面化は非採用」節の判断と矛盾するため、装飾用の
-//! `aria-hidden="true"` な `span` に留める。R0037 のボタンは無 JS では
-//! 動作しないため、`category_carousel`/`gallery_carousel` と同じ判断で
-//! 常時 `disabled` にする。
+//! タイル全体を `link_overlay::root` の下に置き、実際の遷移リンクは `overlay`
+//! （DOM の最後、最前面）が一本だけ担う。行動ラベルを `a`/`button` にすると同じ
+//! 遷移先への入れ子リンク・二重リンクになり、
+//! [`fandhe_frontend_pre_styled_ui::link_overlay`] rustdoc「入れ子リンクの前面化は
+//! 非採用」節の判断と矛盾するため、装飾用の `aria-hidden="true"` な `span` に
+//! 留める。R0037 のボタンは無 JS では動作しないため、`category_carousel`/
+//! `gallery_carousel` と同じく常時 `disabled` にする。
 //!
-//! R0037/R0605 の disabled ボタンは `ButtonVariant::Plain`（輪郭・背景なし
-//! の最小装飾）を使う。`category_carousel` の CTA（通常背景上の独立ボタン）
-//! とは異なり、本 block のボタンはタイル全体が `overlay` で既にクリック
-//! 可能な領域の内側に重なるため、`Outline` のような縁取り付きの見た目は
-//! 「別に押せるボタンがある」という誤認を招く（codex-review #3498 P2
-//! 指摘）。`Plain` にすることで装飾ラベルに近い見た目へ寄せつつ、実部品と
-//! しての anatomy（5 部品契約の `button`）は維持する。
+//! R0037/R0605 の disabled ボタンは `ButtonVariant::Plain`（輪郭・背景なしの最小
+//! 装飾）を使う。本 block のボタンはタイル全体が `overlay` で既にクリック可能な
+//! 領域の内側に重なるため、`Outline` のような縁取り付きの見た目は「別に押せる
+//! ボタンがある」という誤認を招く。`Plain` で装飾ラベルに近い見た目へ寄せつつ、
+//! 実部品としての anatomy（5 部品契約の `button`）は維持する。
 //!
 //! # `alt` を空文字列にする理由
 //!
-//! カテゴリ名はタイル内の `heading` 見出しと `overlay` の `aria-label`
-//! の両方でテキストとして存在するため、画像自体は装飾として扱い `alt` を
-//! 空文字列にする（`category_carousel::category_tile` と同じ判断）。
+//! カテゴリ名はタイル内の `heading` と `overlay` の `aria-label` の両方に
+//! テキストとして存在するため、画像は装飾として `alt` を空文字列にする
+//! （`category_carousel::category_tile` と同じ）。
 //!
 //! # タイル上ボタンのコントラスト（`color: inherit`）
 //!
-//! B 形タイルボタン（`tile-button`）は画像・暗幕（スクリム）の上に重なる
-//! ため、`button::button` 既定の文字色のままだと暗幕上で視認性不足になる
-//! （codex-review #3498 P1 指摘）。タイル見出し・装飾ラベルと同じく祖先の
-//! `color: var(--fandhe-color-bg)` を `color: inherit` で引き継がせ、画像上
-//! でも読める明度にする（`promo_collection_cards` の `cta-secondary` と
-//! 同じ解法）。ヘッダー行のボタン（C 形）は通常背景上に置かれ暗幕に重なら
-//! ないため、この上書きの対象外。
+//! B 形タイルボタン（`tile-button`）は画像・暗幕（スクリム）の上に重なるため、
+//! `button::button` 既定の文字色のままだと暗幕上で視認性不足になる。タイル見出し・
+//! 装飾ラベルと同じく祖先の `color: var(--fandhe-color-bg)` を `color: inherit`
+//! で引き継がせ、画像上でも読める明度にする（`promo_collection_cards` の
+//! `cta-secondary` と同じ）。ヘッダー行のボタン（C 形）は通常背景上に置かれ
+//! 暗幕に重ならないため、この上書きの対象外。
 //!
 //! # フォーカスリングをタイル内側へ寄せる理由
 //!
@@ -80,29 +73,27 @@
 //!
 //! # 暗幕（スクリム）のトークン化
 //!
-//! 画像上の文字を読みやすくするため、`color-mix(in srgb, var(--fandhe-
-//! color-fg) 72%, transparent)` から透明への縦グラデーションを敷く
-//! （`promo_collection_cards`/`blog_overlay_cards` と同じ手法）。ダーク
-//! テーマでは fg/bg が反転するため「明るい幕に暗い文字」になるが、これは
-//! 参照先 2 block と同じ既知の挙動であり本 block 固有の欠陥ではない。
+//! 画像上の文字を読みやすくするため、`color-mix(in srgb, var(--fandhe-color-fg)
+//! 72%, transparent)` から透明への縦グラデーションを敷く（`promo_collection_cards`/
+//! `blog_overlay_cards` と同じ手法）。ダークテーマでは fg/bg が反転するため
+//! 「明るい幕に暗い文字」になるが、参照先 2 block と同じ既知の挙動で本 block
+//! 固有の欠陥ではない。
 //!
 //! # B 形タイル見出しのレベル（`H3`、A/C 形は `H4`）
 //!
-//! A/C 形は [`header`] の `H3` セクション見出しの下にタイルが並ぶため、
-//! タイル名見出しは 1 段下の `H4` で正しくネストする。B 形は
-//! （モジュール doc「3 形の差分」節のとおり）ヘッダー行を持たないため、
-//! タイル名見出しがそのセクション内で最初の見出しになる。ここで `H4` の
-//! ままだと周囲ページの `H3`/`H2` 階層を飛び越える見出しレベルスキップに
-//! なる（Bugbot 指摘、codex-review #3498 関連）ため、B 形のみタイル名見出
-//! しを `H3` に上げる（[`tile`] の `heading_level` 引数）。
+//! A/C 形は [`header`] の `H3` セクション見出しの下にタイルが並ぶため、タイル名
+//! 見出しは 1 段下の `H4` で正しくネストする。B 形は（モジュール doc「3 形の差分」
+//! 節のとおり）ヘッダー行を持たず、タイル名見出しがそのセクション内で最初の
+//! 見出しになる。`H4` のままだと周囲ページの `H3`/`H2` 階層を飛び越える
+//! 見出しレベルスキップになるため、B 形のみ `H3` に上げる（[`tile`] の
+//! `heading_level` 引数）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。画像は [`dummy_assets`] のビルド時生成 SVG（相対パス）のみを
-//! 使い、`data:` URI・外部 URL は使わない。文言はすべて架空のもの
-//! （実在の企業名・人名・PII を含まない）。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。画像は
+//! [`dummy_assets`] のビルド時生成 SVG（相対パス）のみで、`data:` URI・外部 URL
+//! は使わない。文言はすべて架空（実在の企業名・人名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -472,8 +463,7 @@ mod tests {
     }
 
     /// レイアウト用ルート class（`.blocks-category-mosaic-featured-layout`）
-    /// が `demo_class`（`blocks-category-mosaic-featured`）と異なること
-    /// （既存 block と同じ Bugbot 教訓）。
+    /// が `demo_class`（`blocks-category-mosaic-featured`）と異なること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         assert_ne!(BLOCK.demo_class, "blocks-category-mosaic-featured-layout");

@@ -1,12 +1,11 @@
-//! `category-grid-overlay` block（イシュー #3038。親トラッキング #3024
-//! 「Blocks EC」配下、対応表 ID R0036（8 枚の正方形タイル・タイル全体が
-//! リンク）を主参照とし、R0035（4 枚均等・リンクなし版）・R0038（3 枚・
-//! 説明と買い物リンクを重ねる版）・R0610（見出し行 + 一覧ボタン、縦長
-//! 4 枚）の 3 件を集約する合成例。カテゴリ画像タイルを均等グリッドで並べ、
-//! タイル下部へ名称・説明を画像へ重ねて表示する）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `category-grid-overlay` block（Ecommerce / Category listing）。対応表 ID
+//! R0036（8 枚の正方形タイル・タイル全体がリンク）を主参照とし、R0035（4 枚
+//! 均等・リンクなし版）・R0038（3 枚・説明と買い物リンクを重ねる版）・R0610
+//! （見出し行 + 一覧ボタン、縦長 4 枚）の 3 件を集約する合成例。カテゴリ画像
+//! タイルを均等グリッドで並べ、タイル下部へ名称・説明を画像へ重ねて表示する。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の
+//! 転記制限）。
 //!
 //! # 使用部品
 //!
@@ -16,101 +15,95 @@
 //!
 //! # レイアウトと `@container` の理由
 //!
-//! 上部の見出し行（左に見出し、右に「全カテゴリへのリンク」）の下へ、
-//! 同じ大きさのカテゴリ画像タイルを均等グリッドで並べる。Demo 枠の幅は
-//! ビューポート幅と一致しないため、[`crate::blocks::ecommerce::store_nav::
-//! store_nav_mega_menu`] と同じ判断で `@container`（コンテナクエリ）を
-//! 使い、Demo 枠自身の実測幅を基準に列数を 1 → 2 → 3 → 4 と増やす
-//! （`grid_list_contact_cards`/`profile_detail_datalist` と同型）。
+//! 上部の見出し行（左に見出し、右に「全カテゴリへのリンク」）の下へ、同じ大きさの
+//! カテゴリ画像タイルを均等グリッドで並べる。Demo 枠の幅はビューポート幅と一致
+//! しないため、[`crate::blocks::ecommerce::store_nav::store_nav_mega_menu`] と
+//! 同じく `@container` で Demo 枠自身の実測幅を基準に列数を 1 → 2 → 3 → 4 と
+//! 増やす（`grid_list_contact_cards`/`profile_detail_datalist` と同型）。
 //!
 //! # `demo_class` とグリッド class を分ける理由
 //!
 //! [`crate::blocks::render_page`] は Demo ラッパー（子要素 1 個）へも
-//! [`Block::demo_class`] を付与するため、`.blocks-category-grid-overlay`
-//! 自体をグリッド化すると、ラッパー自身がグリッドの 1 トラックへ押し
-//! 込まれる（`blog_overlay_cards` モジュール doc と同じ再発防止）。
-//! グリッドは内側の `.blocks-category-grid-overlay-grid` へ適用する。
+//! [`Block::demo_class`] を付与するため、`.blocks-category-grid-overlay` 自体を
+//! グリッド化するとラッパー自身がグリッドの 1 トラックへ押し込まれる
+//! （`blog_overlay_cards` モジュール doc と同じ再発防止）。グリッドは内側の
+//! `.blocks-category-grid-overlay-grid` へ適用する。
 //!
 //! # 重なり順（背景画像 → スクリム → 本文 → overlay）
 //!
 //! 各タイルは `link_overlay::root` の内側に (1) 背景画像（`image::image`、
-//! `position: relative` の通常フロー、`link_overlay::root` の高さを確立
-//! する唯一の子）、(2) 下から上へのグラデーション（`div.blocks-category-
-//! grid-overlay-scrim`、`position: absolute; inset: 0`、`aria-hidden`）、
-//! (3) 名称 + 説明（`div.blocks-category-grid-overlay-content`、
-//! `position: absolute; inset-inline: 0; bottom: 0`）、(4) `link_overlay::
-//! overlay`（`position: absolute; inset: 0`）の順で重ねる（`blog_overlay_
-//! cards` と同じ構成）。
+//! `position: relative` の通常フロー、`link_overlay::root` の高さを確立する唯一の
+//! 子）、(2) 下から上へのグラデーション（`div.blocks-category-grid-overlay-scrim`、
+//! `position: absolute; inset: 0`、`aria-hidden`）、(3) 名称 + 説明
+//! （`div.blocks-category-grid-overlay-content`、`position: absolute;
+//! inset-inline: 0; bottom: 0`）、(4) `link_overlay::overlay`（`position:
+//! absolute; inset: 0`）の順で重ねる（`blog_overlay_cards` と同じ構成）。
 //!
 //! # 背景画像を `<img>` にする理由（CSS `url()` を使わない）
 //!
-//! `dummy_assets::PRODUCT_SRC` はページ基準の相対パスであり、
-//! `crate::blocks::stylesheet()` の CSS 内で `url()` に書くとファイルの
-//! 配置階層がずれて解決先が変わる。`<img>` はページ HTML を起点に解決
-//! されるため相対パスがそのまま使える（`blog_overlay_cards` と同じ理由）。
+//! `dummy_assets::PRODUCT_SRC` はページ基準の相対パスで、
+//! `crate::blocks::stylesheet()` の CSS 内で `url()` に書くとファイルの配置階層が
+//! ずれて解決先が変わる。`<img>` はページ HTML を起点に解決されるため相対パスが
+//! そのまま使える（`blog_overlay_cards` と同じ）。
 //!
 //! # 配色を fg/bg の反転ペアにする理由
 //!
 //! スクリム + 本文の配色は `--fandhe-color-fg`（スクリムの下地）/
-//! `--fandhe-color-bg`（本文の文字色）の反転ペアを使う。light/dark
-//! いずれのテーマでも、明るい背景画像に対して常に高コントラストになる
-//! （`blog_overlay_cards` と同じ判断）。
+//! `--fandhe-color-bg`（本文の文字色）の反転ペアを使う。light/dark いずれの
+//! テーマでも、明るい背景画像に対して常に高コントラストになる
+//! （`blog_overlay_cards` と同じ）。
 //!
 //! # `drop_class_attr` とフックの選び方
 //!
 //! `link_overlay::root` / `image::image` / `heading::heading` /
-//! `styled_text::text` / `link::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去してから合成する契約を持つ
-//! ため、Demo 固有のスタイルフックは `data-blocks-category-grid-overlay-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の
-//! `div`/`span` には `class` がそのまま効くため `.blocks-category-grid-
-//! overlay-*` クラスセレクタを使う。
+//! `styled_text::text` / `link::root` は `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を除去してから合成する契約を持つため、Demo 固有のスタイル
+//! フックは `data-blocks-category-grid-overlay-*` 属性で渡し、[`LAYOUT_CSS`] も
+//! 同じ属性セレクタで対応する。素の `div`/`span` には `class` が効くため
+//! `.blocks-category-grid-overlay-*` クラスセレクタを使う。
 //!
 //! # 詳細度を (0,3,0) へ引き上げる理由
 //!
-//! `image::image`（`[data-scope="image"][data-part="root"]`、(0,2,0)）の
-//! base 宣言（`max-width: 100%; height: auto`）を上書きする必要があるため、
-//! Demo 固有セレクタは `[data-scope="…"][data-part="root"][data-blocks-
-//! category-grid-overlay-*]` の 3 属性セレクタ（(0,3,0)）として書く
-//! （`blog_overlay_cards` と同じ判断）。
+//! `image::image`（`[data-scope="image"][data-part="root"]`、(0,2,0)）の base
+//! 宣言（`max-width: 100%; height: auto`）を上書きするため、Demo 固有セレクタは
+//! `[data-scope="…"][data-part="root"][data-blocks-category-grid-overlay-*]` の
+//! 3 属性セレクタ（(0,3,0)）で書く（`blog_overlay_cards` と同じ）。
 //!
 //! # リンク先の方針
 //!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れないため、
-//! 他 block と同じく外部の絶対 URL `https://github.com/Fandhe-AI/
-//! fandhe-frontend` をリンク先として使う。`href="#"` の死リンクは使わない。
+//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れないため、他 block と
+//! 同じく外部の絶対 URL `https://github.com/Fandhe-AI/fandhe-frontend` を
+//! リンク先とする。`href="#"` の死リンクは使わない。
 //!
 //! # 見出しレベル
 //!
 //! Demo 内に `<h1>`/`<h2>` を置くとページ側（Markdown 原稿の `# ` および
 //! `## Demo`）と重複するため、見出し行の見出しは `<h3>` にする
-//! （`blog_overlay_cards` と同じ判断）。タイル自体の名称は見出しにしない
-//! （見出しなし variant で h2 から h4 へレベルが飛ぶのを避けるため）。
-//! アクセシブルな名前は `overlay` の `aria-label` で与える。
+//! （`blog_overlay_cards` と同じ）。タイル自体の名称は見出しにしない（見出しなし
+//! variant で h2 から h4 へレベルが飛ぶのを避ける）。アクセシブルな名前は
+//! `overlay` の `aria-label` で与える。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が
+//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の
+//! 他 block と同じ）。
 //!
 //! # フォーカスリングを内側へ出す理由
 //!
 //! `link_overlay::overlay` は既定 CSS として `FocusRingOffset::Outside`
-//! （`outline-offset` が要素の外側へ出る）を登録しているが、本 block は
-//! タイルの角丸クリップのために `[data-blocks-category-grid-overlay-tile]`
-//! へ `overflow: hidden` を与えており、この前提が崩れて `:focus-visible`
-//! のリングがタイル境界でクリップされる（`blog_overlay_cards` と同じ
-//! 回帰パターンの事前対処）。`overlay` へ `data-blocks-category-grid-
-//! overlay-overlay` を付与し、[`LAYOUT_CSS`] 側で `outline-offset` を
-//! 内側へ上書きする。
+//! （`outline-offset` が要素の外側へ出る）を登録するが、本 block はタイルの
+//! 角丸クリップのために `[data-blocks-category-grid-overlay-tile]` へ
+//! `overflow: hidden` を与えており、`:focus-visible` のリングがタイル境界で
+//! クリップされる（`blog_overlay_cards` と同じパターンの事前対処）。`overlay` へ
+//! `data-blocks-category-grid-overlay-overlay` を付け、[`LAYOUT_CSS`] 側で
+//! `outline-offset` を内側へ上書きする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。文言は
+//! すべて架空（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

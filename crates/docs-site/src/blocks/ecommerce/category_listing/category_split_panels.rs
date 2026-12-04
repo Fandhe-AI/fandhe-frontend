@@ -1,11 +1,9 @@
-//! `category-split-panels` block（イシュー #3040。親トラッキング #3024
-//! 「Blocks EC」配下、`crate::blocks::ecommerce::category_listing`
-//! カテゴリ）。
+//! `category-split-panels` block（Ecommerce / Category listing）。
 //!
-//! 表示幅を左右 2 等分したパネルを 2 枚並べ、各パネルは背景画像の上に
-//! 見出し・説明・買い物導線のリンクを重ねる構成を、主参照 R0826 の
-//! 1 形として合成する（取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない、`category_featured_banner` と同じ転記制限）。
+//! 表示幅を左右 2 等分したパネルを 2 枚並べ、各パネルは背景画像の上に見出し・
+//! 説明・買い物導線のリンクを重ねる構成を、主参照 R0826 の 1 形として合成する
+//! （取得手段・ファイル名・内部コンポーネント識別子は記載しない、
+//! `category_featured_banner` と同じ転記制限）。
 //!
 //! # 使用部品
 //!
@@ -15,56 +13,48 @@
 //!
 //! # 重ね合わせは `grid-area` の共有で行う
 //!
-//! [`category_featured_banner`]（[`super::category_featured_banner`]）と
-//! 同じ判断で `position: absolute` は使わず、各パネル内で画像と
-//! 淡い面（surface）の両方へ同じ `grid-area: 1 / 1` を与えて同一セルへ
-//! 重ねる。
+//! [`category_featured_banner`]（[`super::category_featured_banner`]）と同じく
+//! `position: absolute` は使わず、各パネル内で画像と淡い面（surface）の両方へ
+//! 同じ `grid-area: 1 / 1` を与えて同一セルへ重ねる。
 //!
 //! # 淡い面（非反転）の配色
 //!
-//! 参照元 R0826 は暗い画像の上に明るい面を重ねる構成であり、
-//! `category_featured_banner` の形 A（暗い半透明パネル + 明るい文字の
-//! 反転ペア）とは逆に、淡い半透明面の上へ既定の前景色をそのまま置く
-//! 非反転ペアにする。`--fandhe-color-bg` ベースの半透明面
-//! （`color-mix(in srgb, var(--fandhe-color-bg) 88%, transparent)`）+
-//! 既定の `--fandhe-color-fg` を使い、`link::root`/`styled_text::text`
-//! の既定配色をどちらも上書きしない（`TextVariant::Muted` は使わない。
-//! 淡い面の上ではコントラストが下がるため）。
+//! 参照元 R0826 は暗い画像の上に明るい面を重ねる構成で、`category_featured_banner`
+//! の形 A（暗い半透明パネル + 明るい文字の反転ペア）とは逆に、淡い半透明面の上へ
+//! 既定の前景色をそのまま置く非反転ペアにする。`--fandhe-color-bg` ベースの
+//! 半透明面（`color-mix(in srgb, var(--fandhe-color-bg) 88%, transparent)`）+
+//! 既定の `--fandhe-color-fg` を使い、`link::root`/`styled_text::text` の既定配色は
+//! どちらも上書きしない（`TextVariant::Muted` は淡い面の上でコントラストが下がる
+//! ため使わない）。
 //!
 //! # ブレークポイント・`@container` を使う理由
 //!
 //! [`category_featured_banner`]/[`super::category_grid_overlay`]/
-//! `store_nav_mega_menu` と同じ判断で、`@media`（ビューポート幅判定）
-//! ではなく `@container`（コンテナクエリ）を使う。Demo ルートへ
-//! `container-type: inline-size` を宣言し、表示領域自身の実測幅を基準に
-//! 広い幅（`40rem` 以上、docs サイト上の Demo 枠実測上限 `43rem` でも
-//! 到達する値）で 2 列、それ未満では縦積みへ切り替える。CSS container
-//! query はコンテナ自身ではなく子孫のみを判定対象にできるため、
-//! `container-type`/`container-name` を宣言する
-//! `.blocks-category-split-panels-layout`（Demo ルート）自身へ
-//! `@container` で `grid-template-columns` を適用しても効かない
-//! （`category_featured_banner`/`category_grid_overlay` と同じ理由で、
-//! 列数を変える対象には必ず別要素を使う）。そのため列数を実際に変える
-//! 要素は `layout` の子である `.blocks-category-split-panels-split`
-//! （[`demo`] が挟む内側ラッパー）に分離する。
+//! `store_nav_mega_menu` と同じく、`@media`（ビューポート幅判定）ではなく
+//! `@container` を使う。Demo ルートへ `container-type: inline-size` を宣言し、
+//! 表示領域自身の実測幅を基準に広い幅（`40rem` 以上、docs サイト上の Demo 枠
+//! 実測上限 `43rem` でも到達する値）で 2 列、それ未満では縦積みへ切り替える。
+//! CSS container query はコンテナ自身ではなく子孫のみを判定対象にできるため、
+//! `container-type`/`container-name` を宣言する `.blocks-category-split-panels-layout`
+//! （Demo ルート）自身へ `@container` で `grid-template-columns` を適用しても
+//! 効かない。列数を実際に変える要素は `layout` の子である
+//! `.blocks-category-split-panels-split`（[`demo`] が挟む内側ラッパー）に分離する。
 //!
 //! # link の `href` を固定の外部絶対 URL にする・可視テキストとの整合
 //!
 //! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない
-//! （`category_featured_banner` と同じ制約）。2 枚のパネルの買い物導線
-//! リンクは、可視テキストと遷移先がどちらも異なる実在の GitHub URL
-//! （[`REPO`] と [`RELEASES`]）に固定し、`external: true` で
-//! `rel="noopener noreferrer"` を付与する。死リンク `href="#"` は使わず、
-//! 2 つのリンクを曖昧な重複リンクにしない（WCAG 2.4.4）。
+//! （`category_featured_banner` と同じ制約）。2 枚のパネルの買い物導線リンクは、
+//! 可視テキストと遷移先がどちらも異なる実在の GitHub URL（[`REPO`] と
+//! [`RELEASES`]）に固定し、`external: true` で `rel="noopener noreferrer"` を付ける。
+//! `href="#"` は使わず、2 つのリンクを曖昧な重複リンクにしない（WCAG 2.4.4）。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。買い物導線リンクはいずれも `link::root` の通常の
-//! ナビゲーションリンクであり、送信処理は持たない。文言はすべて架空の
-//! もの（実企業名・実クレデンシャル・PII を含まない）。画像は
-//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG の
-//! みを使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! 買い物導線リンクは `link::root` の通常のナビゲーションリンクで、送信処理は
+//! 持たない。文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 画像は [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG
+//! のみで、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -273,7 +263,7 @@ mod tests {
     /// CSS container query は宣言した要素自身ではなく子孫のみを判定対象に
     /// できるため、`container-type`/`container-name` を持つ
     /// `.blocks-category-split-panels-layout` 自身の `grid-template-columns`
-    /// を `@container` で変えても効かない（レビュー指摘の回帰固定）。
+    /// を `@container` で変えても効かない。
     /// 列数を変える `.blocks-category-split-panels-split` は別要素であり、
     /// `layout` はコンテナ宣言のみを持つこと（`grid-template-columns` を
     /// 持たない）を固定する。
@@ -290,7 +280,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
