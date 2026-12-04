@@ -1,6 +1,5 @@
-//! `testimonial-split-image` block（イシュー #2890。親トラッキング #2731
-//! 「Blocks 目的別パーツ拡充ツリー」配下、`crate::blocks::marketing::
-//! testimonial` カテゴリ 4 件目の block）。
+//! `testimonial-split-image` block（`crate::blocks::marketing::testimonial`
+//! カテゴリの写真つき推薦文）。
 //!
 //! # 使用部品
 //!
@@ -26,19 +25,18 @@
 //! `blockquote::root`/`image::image`/`avatar::root`/`rating_group::root`/
 //! `button::button`/`link::root`/`icon::icon`/`separator::separator` は
 //! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、本 block 固有のフックは
+//! 除去するため、本 block 固有のフックは
 //! `data-blocks-testimonial-split-image-*` の `data-*` 属性で渡す。素の
 //! `div` は `class` をそのまま透過するため、それらのみ `class` でフックする。
 //!
 //! `image::image` の recipe base（`[data-scope="image"][data-part="root"]`、
-//! 詳細度 0,2,0）に勝たせるため、同じ 2 属性セレクタへ前置する
-//! （`team_bio_rows`/`testimonial_background_image` と同じ教訓）。
+//! 詳細度 0,2,0）に勝たせるため、同じ 2 属性セレクタへ前置する。
 //!
 //! # 写真は装飾扱い（`alt=""`）
 //!
-//! 隣に氏名見出しが常に出力されるため、写真は装飾画像として扱う
-//! （`team_bio_rows` と同じ判断）。ロゴ `icon` は `label: Some(社名)` で
-//! `role="img"` + `aria-label` を持つ意味のある画像として扱う。
+//! 隣に氏名見出しが常に出力されるため、写真は装飾画像として扱う。
+//! ロゴ `icon` は `label: Some(社名)` で `role="img"` + `aria-label` を持つ
+//! 意味のある画像として扱う。
 //!
 //! # 星評価は readonly
 //!
@@ -383,8 +381,7 @@ pub const BLOCK: Block = Block {
 /// `band` の暗色 `::before` は狭幅（縦積み）では `inset: 0` でコンテナ全体
 /// を覆う（写真の高さに関わらず本文〔ロゴ・引用文〕が常に帯の内側に収まる
 /// ようにするため）。「写真が帯からはみ出す」演出は `48rem` 以上の 2 カラム
-/// 時のみ `inset-block` を写真の高さより狭くして再現する（codex レビュー
-/// 指摘、PR #3316）。
+/// 時のみ `inset-block` を写真の高さより狭くして再現する。
 const LAYOUT_CSS: &str = "\
 .blocks-testimonial-split-image-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 .blocks-testimonial-split-image-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\

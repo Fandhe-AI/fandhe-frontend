@@ -1,10 +1,8 @@
-//! `testimonial-quote-stats` block（イシュー #2889。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、`crate::blocks::marketing::
-//! testimonial` カテゴリ 3 件目の block）。人物写真とロゴバッジを左に、
-//! 引用文・著者情報・成果を表す数値指標 2 件を右に置く推薦文セクションの
-//! 合成例（対応表 ID R0363 の 1 件のみを参照元とする。取得手段・ファイル
-//! 名・内部コンポーネント識別子は記載しない、`contact_form_testimonial`
-//! 等と同じライセンス上の転記制限）。
+//! `testimonial-quote-stats` block。人物写真とロゴバッジを左に、引用文・
+//! 著者情報・成果を表す数値指標 2 件を右に置く推薦文セクションの合成例
+//! （対応表 ID R0363 の 1 件のみを参照元とする。取得手段・ファイル名・内部
+//! コンポーネント識別子は記載しない、`contact_form_testimonial` 等と同じ
+//! ライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
@@ -24,27 +22,24 @@
 //! 解決できないため、上記 2 つの breakpoint と一致するリテラル値
 //! （48rem/64rem）を [`LAYOUT_CSS`] へ直書きする。ルート grid の class
 //! （`blocks-testimonial-quote-stats-layout`）は [`Block::demo_class`]
-//! （`blocks-testimonial-quote-stats`）とは意図的に別名にする
-//! （既存 block と同じ Bugbot 教訓の回避）。
+//! （`blocks-testimonial-quote-stats`）とは意図的に別名にする。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `blockquote::root`/`image::image`/`icon`/`stat::root` は
 //! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-testimonial-quote-stats-*` 属性で渡し、[`LAYOUT_CSS`] 側
-//! も同じ属性セレクタで対応する。一方 `blockquote::caption`/
-//! `stat::label`/`stat::value_text` は `drop_class_attr` を経由せず
-//! 呼び出し側 `attrs` をそのまま透過するため、これらのパーツと素の `div`
-//! には `class` がそのまま効き、骨格・byline は
+//! ため、スタイルフックは `data-blocks-testimonial-quote-stats-*` 属性で
+//! 渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。一方
+//! `blockquote::caption`/`stat::label`/`stat::value_text` は
+//! `drop_class_attr` を経由せず `attrs` を透過するため、これらと素の
+//! `div` には `class` がそのまま効き、骨格・byline は
 //! `.blocks-testimonial-quote-stats-*` クラスセレクタを使う。
 //!
 //! # 詳細度の罠（recipe への勝ち方）
 //!
 //! 部品 recipe（詳細度 (0,2,0)）に確実に勝つため、上書きは
 //! `[data-scope="…"][data-part="…"][data-blocks-testimonial-quote-stats-*]`
-//! の 3 セレクタ構成（詳細度 (0,3,0)）で行う（`contact_form_testimonial`
-//! と同型の判断）。
+//! の 3 セレクタ構成（詳細度 (0,3,0)）で行う。
 //!
 //! # `<form>`・ボタンを持たない・状態を持たない静的表示
 //!
@@ -56,24 +51,20 @@
 //! # ロゴ相当のマーク
 //!
 //! 実在ブランドのロゴ・商標を模した SVG は持ち込まず、抽象的な六角形の
-//! 幾何図形を [`icon`] で描く（`contact_form_testimonial::mark_icon` と
-//! 同型の判断）。写真の右下に重ねる装飾のため `aria-hidden="true"` が
-//! 付く（[`icon`] の既定挙動）。
+//! 幾何図形を [`icon`] で描く。写真の右下に重ねる装飾のため
+//! `aria-hidden="true"` が付く（[`icon`] の既定挙動）。
 //!
 //! # 写真
 //!
 //! [`crate::blocks::dummy_assets::AVATAR_SRC`]（人物アバター、ビルド時
-//! 生成のモノトーン SVG）を使い、`alt=""`（装飾扱い）で出力する。隣接する
-//! 氏名テキストが同じ情報を伝えるため、代替テキストの重複を避ける
-//! （`contact_form_testimonial` と同じ判断）。
+//! 生成のモノトーン SVG）を `alt=""`（装飾扱い）で出力する。隣接する氏名
+//! テキストが同じ情報を伝えるため、代替テキストの重複を避ける。
 //!
-//! # 原案との差分（対応表 ID R0363 からの差分、ライセンス上の理由に加え
-//! 独自の判断も含む）
+//! # 原案との差分（対応表 ID R0363 からの差分）
 //!
 //! - 背景装飾（グリッド模様等の装飾レイヤ）は持ち込まない。
 //! - ロゴは抽象的な `icon` で置き換える。
-//! - 写真は共通のダミー素材（[`crate::blocks::dummy_assets::AVATAR_SRC`]）
-//!   を使う。
+//! - 写真は共通のダミー素材（[`crate::blocks::dummy_assets::AVATAR_SRC`]）を使う。
 //! - 数値指標の文言・数値は架空の値にする。
 //! - 配色・文言は既存のトーンに揃えた。
 
@@ -284,8 +275,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「レイアウトとブレークポイント」
-    /// 節の Bugbot 教訓の固定）。
+    /// 実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

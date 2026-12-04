@@ -1,9 +1,7 @@
-//! イシュー #948（親 #928 Phase 4、トラッキング #924）が供給する部品ページ
-//! 原稿データ。Typography / Utilities / Charts 系と、本文が明示列挙した他
-//! カテゴリ 11 件を合わせた 29 ページ分の [`ComponentPageSpec`] を持つ
-//! （原稿分割はイシュー番号単位であり、`docs/design/docs-site-component-pages.md`
-//! §5 の IA カテゴリ単位ではない。33 ページの厳密な内訳・分割算術は
-//! 実装 PR 本文を参照。#2080 で `radial-chart` を追加し 28 → 29 ページ）。
+//! 部品ページ原稿データ。Typography / Utilities / Charts 系と、他カテゴリ
+//! 7 件を合わせた 29 ページ分の [`ComponentPageSpec`] を持つ（原稿分割は
+//! 担当単位であり、`docs/design/docs-site-component-pages.md` §5 の IA
+//! カテゴリ単位ではない）。
 //!
 //! # 対象 29 ページ（`ComponentPageSpec` を登録するモード A）
 //!
@@ -12,26 +10,25 @@
 //! - Utilities: `visually-hidden`
 //! - Charts: `charts`（共通 API） `area-chart` `bar-chart` `bar-list`
 //!   `bar-segment` `donut-chart` `line-chart` `pie-chart` `radar-chart`
-//!   `radial-chart`（#2080） `scatter-chart` `sparkline`
+//!   `radial-chart` `scatter-chart` `sparkline`
 //! - 他カテゴリ（Interactive/Forms/Data Display から本文明示分）:
 //!   `download-trigger` `qr-code` `timer` `color-picker` `calendar`
 //!   `date-picker` `date-input`
 //!
-//! `angle-slider` / `clipboard` / `image-cropper` / `signature-pad` /
-//! `skip-nav` の 5 ページ（モード B）は
+//! `angle-slider` / `clipboard` / `image-cropper` / `pin-input` /
+//! `signature-pad` / `skip-nav` の 6 ページ（モード B）は
 //! `crate::showcase::COMPONENT_PAGES` に未登録で
 //! [`crate::showcase::generated_content`] が `None` を返すため、**本モジュール
 //! へは** spec を登録してはならない（登録してもデッドコードになる）。ただし
-//! これは「原稿執筆を諦める」の意味ではない: #979 が導入した
+//! これは「原稿執筆を諦める」の意味ではない:
 //! [`crate::component_page::ComponentPageSpec::demo`]（Demo フォールバック
 //! 供給口）経由であれば `ComponentPageSpec` を登録しても Demo 節を含め
-//! 到達可能である。実際に angle-slider / image-cropper / pin-input /
+//! 到達可能である。angle-slider / image-cropper / pin-input /
 //! signature-pad の 4 件は [`crate::component_specs::forms`] が、
 //! clipboard / skip-nav の 2 件は [`crate::component_specs::interactive_utilities`]
-//! （イシュー #1155）がこの機構でそれぞれ充填済みであり、この 6 ページ
-//! とも `site/themes/*.md` は H1 + 導入文のみを保つ現状のままである（本
-//! モジュールへの登録のみが禁止で、Demo フォールバック経由の登録は別
-//! モジュールで行われている）。
+//! がこの機構で充填しており、この 6 ページとも `site/themes/*.md` は H1 +
+//! 導入文のみを保つ（本モジュールへの登録のみが禁止で、Demo フォールバック
+//! 経由の登録は別モジュールで行われている）。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -2586,7 +2583,7 @@ fn calendar_presets_example() -> Node {
     )])
 }
 
-/// 枠線なし（`CalendarVariant::Plain`）の月グリッド例（イシュー #3132）。
+/// 枠線なし（`CalendarVariant::Plain`）の月グリッド例。
 /// グリッド構築自体は [`calendar_example`] と同一（2026-07・今日/選択日
 /// 固定）で、`calendar::root` の代わりに `calendar::root_with` へ
 /// `CalendarVariant::Plain`/`CalendarCellSize::Compact` を渡すだけが差分。
@@ -2715,7 +2712,7 @@ fn calendar_month_view_example() -> Node {
                         if let Some((_, labels)) = events.iter().find(|(d, _)| *d == date.day()) {
                             // calendar の大セル月表示（CalendarCellSize::Large）は
                             // `day-trigger` のみをブロック化し、`badge` 等ほかの子の
-                            // display には触れない（イシュー #3132、codex P2 是正）。
+                            // display には触れない。
                             // 複数の予定チップを日付の下へ 1 件 1 行で積むのは
                             // 呼び出し側の責務で、ここでは各 badge を `div` で包んで
                             // ブロック化する。
@@ -2882,7 +2879,7 @@ fn calendar_time_grid(
     )
 }
 
-/// 週ビュー（時間軸グリッド）の Example（イシュー #3133、対応表 ID R0792）。
+/// 週ビュー（時間軸グリッド）の Example（対応表 ID R0792）。
 /// 2026-07-20（Mon）〜07-26（Sun）の 7 列固定、今日は 07-22（Wed）。
 fn calendar_week_view_example() -> Node {
     let days: [(&str, bool); 7] = [
@@ -2907,7 +2904,7 @@ fn calendar_week_view_example() -> Node {
     )])
 }
 
-/// 日ビュー（時間軸グリッド）の Example（イシュー #3133、対応表 ID R0793）。
+/// 日ビュー（時間軸グリッド）の Example（対応表 ID R0793）。
 /// 2026-07-22（Wed、今日）の 1 列固定。
 fn calendar_day_view_example() -> Node {
     let days: [(&str, bool); 1] = [("Wed 07/22", true)];
@@ -3104,13 +3101,12 @@ fn date_picker_example() -> Node {
     )])
 }
 
-/// イシュー #2013（shadcn/ui 突合）: `data-invalid` の CSS 消費追加を
-/// Examples 節でも実演する（`crates/docs-site/src/showcase.rs` の
-/// `date_picker_section` invalid/readonly デモ行と同型）。readonly は
-/// ネイティブ `<input readonly>` のまま追加の視覚宣言を持たない（PR #2177
-/// Cursor Bugbot 指摘を受けた是正、[`fandhe_frontend_pre_styled_ui::date_picker`]
-/// モジュール rustdoc「`input` の `data-readonly` 視覚化は見送る」節参照）
-/// ことを併せて示す。
+/// `data-invalid` の CSS 消費を Examples 節でも実演する
+/// （`crates/docs-site/src/showcase.rs` の `date_picker_section`
+/// invalid/readonly デモ行と同型）。readonly はネイティブ
+/// `<input readonly>` のまま追加の視覚宣言を持たない
+/// （[`fandhe_frontend_pre_styled_ui::date_picker`] モジュール rustdoc
+/// 「`input` の `data-readonly` 視覚化は見送る」節参照）ことを併せて示す。
 fn date_picker_invalid_readonly_example() -> Node {
     let invalid_props = fandhe_frontend_pre_styled_ui::date_picker::DatePickerProps {
         invalid: true,
@@ -3120,8 +3116,7 @@ fn date_picker_invalid_readonly_example() -> Node {
         readonly: true,
         ..Default::default()
     };
-    // label と input を `for`/`id` で関連付ける（codex-review 指摘、
-    // イシュー #2013 PR #2177 修正ラウンド）: `label_id` は
+    // label と input を `for`/`id` で関連付ける: `label_id` は
     // [`date_picker::label`] 自身の `id`（アンカーには使わず将来の
     // `aria-labelledby` 拡張余地として保持）、`input_id` は label の
     // `for_` と input の `id` の両方に渡し、スクリーンリーダーが

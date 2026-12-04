@@ -1,169 +1,133 @@
-//! docs サイトのビルドパイプライン本体（イシュー #470）。
+//! docs サイトのビルドパイプライン本体。
 //!
 //! # 呼び出し文脈
 //!
-//! `crate::main`（バイナリ本体、引数パース・終了コード変換のみを担う薄い
-//! ラッパー）と `tests/site_build.rs`（E2E テスト）の双方から [`build_site`]
-//! を直接呼ぶ。bin/lib 両方から同一のビルドロジックを共有するために本モジュール
-//! を `lib.rs` 側に置く（`crates/docs-site/CLAUDE.md` の crate 構成注記どおり）。
+//! `crate::main`（引数パース・終了コード変換のみの薄いラッパー）と
+//! `tests/site_build.rs`（E2E）の双方から [`build_site`] を直接呼ぶ。bin/lib で
+//! 同一のビルドロジックを共有するため本モジュールを `lib.rs` 側に置く
+//! （`crates/docs-site/CLAUDE.md` の crate 構成注記どおり）。
 //!
 //! # 処理順（fail-closed）
 //!
 //! 1. `<repo_root>/site/nav.toml` を [`nav::parse_nav`] → [`nav::validate_sources`]
 //! 2. 各ページの Markdown を [`markdown::render_markdown`](crate::markdown::render_markdown) → [`linkcheck::rewrite_md_links`]
 //!    （`.md` リンクをサイト内パスへ書き換え）→ [`layout::docs_page`] で文書化
-//! 3. [`linkcheck::check_links`] で全ページの内部リンクを突合検証し、1 件でも
+//! 3. [`linkcheck::check_links`] で全ページの内部リンクを突合し、1 件でも
 //!    壊れていれば **書き出しより前に** [`BuildError::LinkCheck`] で失敗させる
-//!    （「一部だけ更新された dist/」を残さない。`ssg::generate_pages` 自体も
-//!    同じ fail-closed 方針だが、linkcheck はそれより手前の層で同じ方針を守る）
+//!    （一部だけ更新された dist/ を残さない。`ssg::generate_pages` 自体も
+//!    同じ fail-closed 方針だが、linkcheck はそれより手前の層で守る）
 //! 4. [`fandhe_frontend_server::ssg::generate_pages`] で `out_dir` へ書き出す
-//! 5. `<repo_root>/site/assets/` 配下を `<out_dir>/assets/` へコピーする
-//!    （通常ファイルのみ許可。シンボリックリンク・ディレクトリ以外の特殊
-//!    エントリはエラーにする fail-closed。リポジトリ外ファイルの持ち出し
-//!    防止のため走査対象を固定ディレクトリに限定する）。`site/assets/` が
-//!    存在しない場合はアセット 0 件として許容する（イシュー #905 でサイト
-//!    骨格 CSS がビルド時生成へ切り替わり、`site/assets/` に静的ファイルを
-//!    置く必然性が無くなったため。他の I/O エラーは従来どおり `BuildError::Io`）
+//! 5. `<repo_root>/site/assets/` を `<out_dir>/assets/` へコピーする
+//!    （通常ファイルのみ許可。シンボリックリンク・特殊エントリはエラーの
+//!    fail-closed。リポジトリ外ファイルの持ち出し防止のため走査対象は固定
+//!    ディレクトリ）。`site/assets/` が無い場合はアセット 0 件として許容する
+//!    （他の I/O エラーは `BuildError::Io`）
 //!
-//! # サイト骨格 CSS（[`crate::site_theme`]、イシュー #905）
+//! # サイト骨格 CSS（[`crate::site_theme`]）
 //!
-//! `assets/site.css`（サイト骨格スタイル）は `site/assets/` の静的コピーでは
-//! なく、[`crate::site_theme::stylesheet`] がビルド時生成する（[`crate::skip_nav`]
-//! と同じ「全ビルド無条件」区分）。生成することが確定しているため、
-//! `site/assets/` 配下に同名ファイルが実在する場合は静的ファイルの黙った
-//! 上書き・生成物のすり替わりを防ぐため [`BuildError::ReservedAssetName`] で
-//! 書き出し前にエラーにする（`RESERVED_ASSET_NAMES` 参照）。
+//! `assets/site.css` は [`crate::site_theme::stylesheet`] がビルド時生成する
+//! （[`crate::skip_nav`] と同じ「全ビルド無条件」区分）。`site/assets/` に同名
+//! ファイルがあれば、静的ファイルの黙った上書きを防ぐため
+//! [`BuildError::ReservedAssetName`] で書き出し前にエラーにする
+//! （`RESERVED_ASSET_NAMES` 参照）。
 //!
 //! # Rust 生成コンテンツページ（[`crate::showcase`] / [`crate::component_page`]）
 //!
-//! Markdown では表現できない「pre-styled-ui コンポーネントの実レンダリング」
-//! を掲載するページ（UI ショーケース・部品ページ）のため、ステップ 2 で
-//! [`component_page::generated_content`] を `page.path` で照会し、`Some` の
-//! 場合のみ Markdown 本文の直後（前後ナビの手前）へ生成 `Node` を追記する
-//! （イシュー #942。索引ページ [`showcase::PAGE_PATH`] はイシュー #943 で
-//! 索引へ改組済みのため Rust 生成コンテンツを持たず `None` を返す）。
-//! 該当ページには専用 CSS
-//! （[`showcase::STYLESHEET_REL_PATH`]）への追加 `<link>` を
+//! ステップ 2 で [`component_page::generated_content`] を `page.path` で照会し、
+//! `Some` の場合のみ Markdown 本文の直後（前後ナビの手前）へ生成 `Node` を
+//! 追記する（索引 [`showcase::PAGE_PATH`] は `None`）。該当ページには専用 CSS
+//! （[`showcase::STYLESHEET_REL_PATH`]）の `<link>` を
 //! [`layout::docs_page_with_assets`] で差し込み、CSS 本体はステップ 5 の後に
-//! [`showcase::stylesheet`] から書き出す。生成 CSS の組み立て（fallible）は
-//! linkcheck と同じく **書き出しより前** に行い、失敗時は `out_dir` を汚さない
-//! （fail-closed の処理順を維持する）。
+//! 書き出す。生成 CSS の組み立て（fallible）は **書き出しより前** に行い、失敗時は
+//! `out_dir` を汚さない。
 //!
-//! # Blocks ページ（[`crate::blocks`]、イシュー #2088）
+//! # Blocks ページ（[`crate::blocks`]）
 //!
-//! `/blocks/<kebab>/` は上記「Rust 生成コンテンツページ」とは独立した第 3 の
-//! 経路である。`component_page::generated_content`/[`Layer`] を経由せず、
-//! ステップ 2（`render_markdown` の直後）で
-//! [`blocks::insert_generated_sections`] を呼び、生成した「Demo」「使用部品」
-//! の 2 節を Markdown 本文の**最初の `h2` の直前**へ挿入する（後方追記では
-//! ない。詳細は [`crate::blocks`] モジュール doc「ページ組み立て方式」節）。
-//! 該当ページには Themes 側の [`showcase::STYLESHEET_REL_PATH`]（合成に使う
-//! 部品自体の見た目）と Blocks 専用 [`blocks::STYLESHEET_REL_PATH`]（Demo
-//! 全幅ラッパ・block 固有レイアウト）の 2 本を配線する。CSS 本体の組み立ては
-//! showcase/admonition と同じく書き出しより前に完了させる（fail-closed）。
+//! `/blocks/<kebab>/` は `generated_content`/[`Layer`] を経由しない独立の経路。
+//! ステップ 2 で [`blocks::insert_generated_sections`] が「Demo」「使用部品」を
+//! Markdown 本文の**最初の `h2` の直前**へ挿入する（詳細は [`crate::blocks`]
+//! モジュール doc「ページ組み立て方式」節）。配線する CSS は Themes 側
+//! [`showcase::STYLESHEET_REL_PATH`]（pre-styled-ui 全 recipe。合成に使う部品
+//! 自体の見た目）と Blocks 専用 [`blocks::STYLESHEET_REL_PATH`]
+//! の 2 本。CSS 本体の組み立ては書き出しより前に完了させる。
 //!
-//! # Wireframes ページ（[`crate::wireframes`]、イシュー #2607）
+//! # Wireframes ページ（[`crate::wireframes`]）
 //!
-//! `/wireframes/<kebab>/` も [`blocks`] と同型の独立した第 4 の経路である。
-//! `component_page::generated_content`/[`Layer`] を経由せず、ステップ 2
-//! （`render_markdown` の直後）で [`wireframes::insert_generated_sections`]
-//! を呼び、生成した「Demo」「引数表」の 2 節を Markdown 本文の**最初の `h2`
-//! の直前**へ挿入する。該当ページには Wireframes 専用
-//! [`wireframes::STYLESHEET_REL_PATH`] のみを配線する（[`blocks`] と異なり
-//! Themes 側の [`showcase::STYLESHEET_REL_PATH`] は配線しない。Wireframes
-//! 部品は他部品の合成ではなく独立した表示専用プレースホルダーのため）。
-//! CSS 本体の組み立ては他の生成 CSS と同じく書き出しより前に完了させる
-//! （fail-closed）。
+//! `/wireframes/<kebab>/` は [`blocks`] と同型で、
+//! [`wireframes::insert_generated_sections`] が「Demo」「引数表」を最初の `h2` の
+//! 直前へ挿入する。配線する CSS は [`wireframes::STYLESHEET_REL_PATH`] のみ
+//! （他部品の合成ではないため Themes 側は配線しない）。CSS 本体の組み立ては
+//! 書き出しより前に完了させる（fail-closed）。
 //!
-//! # 汎用生成節フック（[`crate::page_sections`]、イシュー #3598）
+//! # 汎用生成節フック（[`crate::page_sections`]）
 //!
-//! 任意ページへ Rust 生成節を差し込む第 5 の経路。ステップ 2 で
 //! [`blocks`]/[`wireframes`] の挿入の直後に
 //! [`page_sections::insert_generated_sections_with`] を呼ぶ（未登録ページは
-//! no-op で出力は変わらない。本番ではトップのヒーローのみ登録、#3612）。登録表の整合は nav 検証直後に
+//! no-op。本番ではトップのヒーローのみ登録）。登録表の整合は nav 検証直後に
 //! [`page_sections::validate`] が書き出し前に検証し、使われた追加 CSS だけを
-//! href 登録・書き出しする。本番は [`build_site`]、合成登録表を使うテストと、
-//! バイナリの `--no-page-sections`（`EMPTY_REGISTRY`、#3716）は
-//! [`build_site_with`] を使う。
+//! href 登録・書き出しする。本番は [`build_site`]、合成登録表を使うテストと
+//! バイナリの `--no-page-sections`（`EMPTY_REGISTRY`）は [`build_site_with`]。
 //!
-//! # メニュー集約ページ（[`crate::menu_index`]、イシュー #3700）
+//! # メニュー集約ページ（[`crate::menu_index`]）
 //!
-//! `nav.all_pages()` のループの後に `nav.menus` を走査し、`[[menu]]` の
-//! `source` 原稿 + `menu_index::render` のカード（登録表を介さず共通生成）で
-//! `index_path` に 1 ページ生成する。セクションに属さないため `prev_next_nav` は
-//! 付けず、検索インデックスは `nav.sections` の後ろのメニュー別バケットへ積む。
-//! `written` はこのページを含む（`nav.all_pages().count() + nav.menus.len()`）。
-//! 出力 `assets/index.html` を静的アセットが上書きしないよう
-//! `index_path` が `/assets/` のメニューがあるビルドに限り `index.html` を
-//! `extra_reserved` へ加える（`RESERVED_ASSET_NAMES` へは入れない）。
+//! `nav.all_pages()` のループの後に `nav.menus` を走査し、`[[menu]]` の `source`
+//! 原稿 + `menu_index::render` のカード（登録表を介さず共通生成）で `index_path` に 1 ページ生成する。
+//! セクションに属さないため `prev_next_nav` は付けず、検索インデックスは
+//! `nav.sections` の後ろのメニュー別バケットへ積む。`written` はこのページを
+//! 含む（`nav.all_pages().count() + nav.menus.len()`）。`index_path` が
+//! `/assets/` のメニューがあるビルドに限り、出力 `assets/index.html` を静的
+//! アセットが上書きしないよう `index.html` を `extra_reserved` へ加える
+//! （`RESERVED_ASSET_NAMES` へは入れない）。
 //!
-//! # admonition 構文（[`crate::markdown`]）が使う CSS（イシュー #715）
+//! # admonition 構文（[`crate::markdown`]）が使う CSS
 //!
-//! `> [!NOTE]` 等の admonition マーカーは [`markdown::render_markdown`](crate::markdown::render_markdown) が
-//! `callout` 部品へ描画するが、その専用 CSS（[`admonition::STYLESHEET_REL_PATH`]）
-//! は showcase と同型に「使われているページだけ」へ配線する。ステップ 2 の
-//! `rewritten_body` を [`admonition::contains_admonition`] で走査し、1 つでも
-//! 含むページには追加 `<link>` を差し込み・linkcheck の既知 href へ登録する。
-//! 1 ページでも使われていれば CSS 本体（[`admonition::stylesheet`]）を組み立て
-//! （showcase と同じく linkcheck より前・書き出しより前に完了させる
-//! fail-closed 処理順）、ステップ 5 の後に書き出す。admonition を含まない
-//! ページ・フィクスチャサイトのビルド結果は 1 バイトも変わらない。
+//! 専用 CSS（[`admonition::STYLESHEET_REL_PATH`]）は「使われているページだけ」
+//! へ配線する。ステップ 2 の `rewritten_body` を [`admonition::contains_admonition`]
+//! で走査し、含むページには追加 `<link>` を差し込み linkcheck の既知 href へ
+//! 登録する。1 ページでも使われていれば CSS 本体（[`admonition::stylesheet`]）を
+//! linkcheck・書き出しより前に組み立て、ステップ 5 の後に書き出す。含まないページ・フィクスチャサイトの
+//! ビルド結果は 1 バイトも変わらない。
 //!
-//! # 素の JS 2 ファイル（[`crate::script`]、イシュー #951/#3676）
+//! # 素の JS 2 ファイル（[`crate::script`]）
 //!
-//! 同期読み込みのテーマ初期化 `assets/theme-init.js`（[`script::THEME_INIT_REL_PATH`]、
-//! イシュー #3676）は `site.js` と同じ区分で書き出し、[`script::theme_init_js`] の
-//! 安全性検証は `ssg::generate_pages` より前に行う。
+//! 同期読み込みのテーマ初期化 `assets/theme-init.js`
+//! （[`script::THEME_INIT_REL_PATH`]）と、テーマトグルが使う `assets/site.js`
+//! （[`script::SCRIPT_REL_PATH`]）は「全ビルド無条件」区分。
+//! [`script::theme_init_js`] の安全性検証は `ssg::generate_pages` より前に行い、
+//! 書き出しはステップ 4（`generate_pages`）の後に [`ssg::generate_assets`] 経由で行う。
+//! `linkcheck::check_links` は `href` のみ走査し `<script src>` を見ないため
+//! `asset_hrefs` への登録は不要（登録しても no-op）。
 //!
-//! テーマトグル（ダーク/ライト切替）が使う `assets/site.js` は
-//! [`skip_nav`]/[`site_theme`] と同じ「全ビルド無条件」区分で、ステップ 4
-//! （`generate_pages` によるページ書き出し）の後に [`script::site_js`] の
-//! 内容を [`ssg::generate_assets`]（イシュー #1136）経由で
-//! [`script::SCRIPT_REL_PATH`] へ書き出す。`linkcheck::check_links`
-//! は `href` 属性のみを走査し `<script src>` を見ないため（[`crate::linkcheck`]
-//! 参照）、CSS 群と異なり `asset_hrefs` への登録は不要（登録しても no-op）。
+//! # 検索インデックス（[`crate::search_index`]）
 //!
-//! # 検索インデックス（[`crate::search_index`]、イシュー #957 / #3173）
+//! マニフェスト `assets/search-index.json` と `[[section]]` ごとの
+//! `assets/search-index/<slug>.json` は `fetch()` で遅延読み込みされ、
+//! `linkcheck` が `data-*` の値を見ないため `asset_hrefs` への登録は不要。
+//! [`search_index::build_files`]（セクションごとの上限検査を含む）は**ステップ 4
+//! より前**に完了させる（超過時に `out_dir` を汚さないため）。書き出しは
+//! ステップ 4 の後に [`ssg::generate_assets`] 経由で行う。ページをセクション
+//! へ振り分ける唯一の経路は [`nav::Nav::section_for_path`] であり、セクション追加時に
+//! 本モジュールへ分岐を足す必要はない。
 //!
-//! マニフェスト `assets/search-index.json` と `site/nav.toml` の `[[section]]`
-//! ごとのセクションファイル `assets/search-index/<slug>.json` は、検索 UI
-//! （`assets/site.js`）が `fetch()` で遅延読み込みする独立ファイルであり、
-//! `assets/site.js` と同じ理由（`linkcheck::check_links` は `href` 属性のみを
-//! 走査し `data-*` 属性の値を見ない）で `asset_hrefs` への登録が不要である。
-//! ただし CSS 群と同じ fail-closed 規律で、[`search_index::build_files`]
-//! （セクションファイルごとの上限検査を含む）は**ステップ 4
-//! （`ssg::generate_pages`）より前**に完了させる（超過時に `out_dir` を一切
-//! 汚さないため）。書き出し自体はステップ 4 の後、`assets/site.js` と同じ
-//! 「全ビルド無条件」区分で [`ssg::generate_assets`] 経由で行う。ページを
-//! セクションへ振り分ける唯一の経路は [`nav::Nav::section_for_path`] であり、
-//! セクション追加時に本モジュールへ分岐を足す必要はない。
+//! # ビルド時生成アセットの書き出し経路（[`fandhe_frontend_server::ssg::generate_assets`]）
 //!
-//! # ビルド時生成アセットの書き出し経路（[`fandhe_frontend_server::ssg::generate_assets`]、イシュー #1136）
+//! 404 ページ（`404.html`、[`crate::not_found`]）と SVG favicon
+//! （`assets/favicon.svg`、[`crate::favicon`]）は全ビルド無条件で書く
+//! （404 は linkcheck 対象に含める）。
 //!
-//! 404 ページ（`404.html`、イシュー #3623、[`crate::not_found`]）は全ビルド無条件で、
-//! linkcheck 対象へ含めたうえで `generate_assets` 経由でルート直下へ書く。
-//!
-//! SVG favicon（`assets/favicon.svg`、イシュー #3604、[`crate::favicon`]）も
-//! 全ビルド無条件で書き出す。
-//!
-//! 上記の CSS 5 種（showcase / primitive_showcase / admonition / skip_nav /
-//! site_theme）・JS 2 種（`theme-init.js`・`site.js`）・検索インデックス JSON
-//! （マニフェスト 1 種 + セクション数分）・
-//! showcase ページが実在するときのみ書き出す SVG 1 種
-//! （`showcase::image_demo_svg`、イシュー #1562。Image 節 demo の
-//! `data:` URI が core の `is_safe_url` で拒否され `src` 属性ごと欠落する
-//! 不具合の是正）は、いずれも [`ssg::generate_assets`] へまとめて渡し
-//! 単一呼び出しで書き出す（かつては `StyleSheet::write_css_file` / 素の
-//! `fs::write` による直書きだった）。
+//! CSS 5 種（showcase / primitive_showcase / admonition / skip_nav /
+//! site_theme）・JS 2 種・検索インデックス JSON・showcase ページが実在する
+//! ときのみの SVG 1 種（`showcase::image_demo_svg`。Image 節 demo の `data:`
+//! URI が core の `is_safe_url` で拒否され `src` ごと欠落するため別ファイルで
+//! 配る）は、[`ssg::generate_assets`] へまとめて渡し単一呼び出しで書き出す。
 //! `generate_pages` と同型のパス検証（先頭 `/` 必須・`normalize_asset_path` の
-//! allowlist・重複拒否）を経由するため、ビルド時定数のパスとはいえ「検証を
-//! 経ずに `out_dir` 配下へ書き込む経路」を作らない。渡すのは無加工の
-//! CSS/JS/JSON/SVG 文字列のみで HTML ページは含めない（HTML は従来どおり
-//! `ssg::generate_pages` ＝ `render()` の既定エスケープ経由であり、この経路は
-//! REQ-1 の迂回経路ではない）。コピー静的アセット（`copy_assets`）との名前
-//! 衝突防止は引き続き `RESERVED_ASSET_NAMES`（`list_regular_files`）が
-//! 唯一の防壁である（`generate_assets` の重複検出は 1 回の呼び出し内でしか
-//! 効かない）。
+//! allowlist・重複拒否）を経由するため、「検証を経ずに `out_dir` 配下へ書き込む
+//! 経路」を作らない。渡すのは無加工の CSS/JS/JSON/SVG のみで HTML は含めない
+//! （HTML は `ssg::generate_pages` ＝ `render()` の既定エスケープ経由であり、
+//! REQ-1 の迂回経路ではない）。コピー静的アセット
+//! （`copy_assets`）との名前衝突防止は `RESERVED_ASSET_NAMES`
+//! （`list_regular_files`）が唯一の防壁（`generate_assets` の重複検出は 1 回の
+//! 呼び出し内でしか効かない）。
 
 use std::fmt;
 use std::fs;

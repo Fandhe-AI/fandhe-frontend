@@ -1,10 +1,9 @@
 //! Typography カテゴリ追補（`site/nav.toml` の `title = "Typography"`）の
-//! Quote / Strong 2 ページ分の原稿データ（イシュー #995、親 #928）。
+//! Quote / Strong 2 ページ分の原稿データ。
 //!
-//! 既存 6 部品（Blockquote/Code/Em/Heading/Highlight/Kbd/Link/List/Mark/
-//! Text 相当）は [`crate::component_page_specs_948`] が供給済みのため触れず、
-//! 本モジュールは新規 2 ページのみを追加する（`crate::component_page::mod`
-//! doc の「後続 issue が `typography` 等を追加する想定」を実装する初例）。
+//! 既存 9 部品（Blockquote/Code/Em/Heading/Highlight/Kbd/List/Mark/
+//! Text 相当）は [`crate::component_page_specs_948`] が供給するため、
+//! 本モジュールは Quote / Strong の 2 ページのみを持つ。
 //!
 //! # 責務境界・呼び出し文脈
 //!

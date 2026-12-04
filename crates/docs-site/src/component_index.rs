@@ -1,11 +1,9 @@
 //! Themes・Primitives 索引（`/themes/`・`/primitives/`）のカテゴリ別カード
-//! グリッド（イシュー #3617）。
+//! グリッド。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! 2 つの索引ページはこれまで手書き Markdown のリンク集で、`site/nav.toml`
-//! と二重管理になりずれていた（Themes は 5 部品が欠落）。本モジュールは
-//! [`crate::page_sections`]（汎用生成節フック、#3598）へ登録する生成関数
+//! [`crate::page_sections`]（汎用生成節フック）へ登録する生成関数
 //! （[`render_themes`] / [`render_primitives`]）と専用 CSS（[`stylesheet`]）を
 //! 提供し、台帳（[`crate::themes_catalog`] / [`crate::primitives_catalog`]）から
 //! カテゴリ別のカードグリッドを差し込む。呼び出し元は

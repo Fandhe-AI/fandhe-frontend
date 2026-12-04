@@ -1,15 +1,11 @@
 //! Forms カテゴリ（`site/nav.toml` の `title = "Forms"`）部品ページの原稿
-//! データ（イシュー #945、親 #928）。
+//! データ。
 //!
 //! `download-trigger` / `color-picker` / `calendar` / `date-picker` /
-//! `date-input` の 5 ページは当初本ファイルへ Examples 空欄のスタブとして
-//! 登録していたが、後続のイシュー #948 が同じ 5 path へ Examples 込みの
-//! より充実した spec を `crate::component_page_specs_948::SPECS` へ登録した
-//! ことで `crate::component_page::SPEC_TABLES`（`spec_for` の
-//! first-wins 解決）上で二重登録となり、本ファイル側のスタブが常に優先され
-//! #948 側の Examples が到達不能なデッドコード化していた（PR #982
-//! レビュー指摘で発覚）。#948 側の登録が正のため、本ファイルからは当該 5
-//! エントリを削除した。
+//! `date-input` の 5 ページは `crate::component_page_specs_948::SPECS` が
+//! Examples 込みで持つ。`crate::component_page::SPEC_TABLES` の `spec_for` は
+//! first-wins 解決のため、本ファイルへ同じ path を登録すると後発側の
+//! Examples が到達不能になる。本ファイルには登録しない。
 //!
 //! # 責務境界・呼び出し文脈
 //!
@@ -20,11 +16,10 @@
 //! されるが、`showcase.rs` に節を持たない 4 部品（Angle Slider / Image
 //! Cropper / Pin Input / Signature Pad）に限り、本ファイル末尾の `demo_*`
 //! 関数が [`ComponentPageSpec::demo`] 経由で Demo 節を供給する
-//! （`showcase.rs` 自体は変更しない、イシュー #945 の受け入れ条件）。
-//! Toggle / Toggle Group はイシュー #980 で `showcase.rs` の
-//! `COMPONENT_PAGES` 正経路（`toggle_section`/`toggle_group_section`）へ
-//! 移設済みのため、本ファイルの `demo` フィールドは両方とも `None`
-//! （[`crate::component_page::generated_content`] が
+//! （`showcase.rs` 自体は変更しない）。Toggle / Toggle Group は
+//! `showcase.rs` の `COMPONENT_PAGES` 正経路（`toggle_section`/
+//! `toggle_group_section`）で供給されるため、本ファイルの `demo` フィールドは
+//! 両方とも `None`（[`crate::component_page::generated_content`] が
 //! `showcase::generated_content` 側を優先照会するため二重供給しない）。
 //!
 //! # 一次情報・非捏造の方針
@@ -824,13 +819,12 @@ fn ex_command_dialog() -> Node {
 /// `footer` パート」節参照）。各ヒントは `kbd` + 説明テキストを 1 つの
 /// `span` 子要素へまとめてから `footer` へ渡す（`footer` 自体の
 /// `flex-wrap: wrap` は子要素単位でしか折り返さないため、`kbd` と説明文を
-/// 別々の子要素のまま渡すと狭幅で対応関係が崩れる。Codex P2 指摘対応）。
+/// 別々の子要素のまま渡すと狭幅で対応関係が崩れる）。
 /// `span` 自身の内部折り返し（`display: inline` のままだと `kbd` と説明
 /// テキストの間の空白が折り返し可能点として残る）は `command::stylesheet`
 /// が `footer` 直接の子へ追記する `display: inline-flex` の raw CSS が防ぎ、
 /// `kbd` だけを `white-space: nowrap` にして説明文は幅内で折り返させる
-/// （Codex P2 再指摘・PR #3582 Codex P2 / Cursor Bugbot 指摘対応、
-/// `command.rs` モジュール doc「pre-styled-only `footer` パート」節参照）。
+/// （`command.rs` モジュール doc「pre-styled-only `footer` パート」節参照）。
 fn ex_command_footer() -> Node {
     let item_calendar = command::item(
         true,
@@ -1234,7 +1228,7 @@ fn ex_field_content_and_title() -> Node {
             // `field::input`（`data-scope="field" data-part="input"`）を
             // checkbox 用途へ転用すると Themes 側 `input::css()`
             // （テキスト入力用の `width: 100%` 等）が意図せず適用され
-            // 表示が崩れるため（イシュー #2185 PR #2276 レビュー指摘）、
+            // 表示が崩れるため、
             // テキスト入力用セレクタに一致しない `checkbox`
             // コンポーネント（`data-scope="checkbox"`）を使う。可視ラベル
             // テキストは外側の `field::title` のみが持ち、`checkbox::root`
@@ -3130,11 +3124,11 @@ fn switch_bordered_box_example() -> Node {
     )
 }
 
-// イシュー #3141 (R1375): `SwitchTrack::Short` の実演。`root_with` の
+// R1375: `SwitchTrack::Short` の実演。`root_with` の
 // `track` 引数以外は `switch_with_description_example` と同じ anatomy
 // パーツ構成（`root` が内包する `label`/`hidden_input`/`control`/`thumb`）。
 // `root` は `<label>` 要素のため、子の `switch::label` がアクセシブル
-// ネームを与える（codex 指摘 P1、PR #3580）。
+// ネームを与える。
 fn switch_short_track_example() -> Node {
     let checked = true;
     let props = SwitchProps::default();
@@ -3168,7 +3162,7 @@ fn switch_short_track_example() -> Node {
 // 出力される。HTML 文字列を直接組み立てない）。`icon()`（`crate::icon`）
 // は `fill="currentColor"` 固定でアウトライン用の `stroke` を持たないため、
 // Lucide 系の線画（ストローク前提）パスではなく、このモジュール他所と
-// 同じ閉じた塗り形状のグリフを使う（Cursor Bugbot 指摘、PR #3580）。
+// 同じ閉じた塗り形状のグリフを使う。
 fn switch_thumb_icon_example() -> Node {
     let checked = true;
     let props = SwitchProps::default();
@@ -3546,12 +3540,11 @@ fn demo_angle_slider() -> Node {
             // モジュール doc 参照）。`thumb_styled` は `position: absolute`
             // を前提に `control`（`position: relative` の円盤）を基準座標
             // として配置されるため、`root` 直下ではなく `control` の子として
-            // 配置する（イシュー #1445。従来は `control` を挟んでおらず
-            // 円盤・サムが描画されていなかった）。
+            // 配置する。
             // `headless_ui::angle_slider::label` の契約上、呼び出し側が
             // `label` へ一意な `id` を付与し `thumb`（`role="slider"`）側の
             // `aria-labelledby` へ同じ値を渡さない限りアクセシブルネームが
-            // 関連付けられない（イシュー #1446 codex-review 指摘）。
+            // 関連付けられない。
             vec![
                 angle_slider::label(
                     &AngleSliderProps::default(),
@@ -3669,9 +3662,7 @@ fn pin_input_cells(
 fn demo_pin_input() -> Node {
     // 完全な anatomy（label + control + input×4）を size 3 段
     // （sm/md/lg）・complete・disabled の状態行で並べ、寸法・枠色・
-    // hover・フォーカスリング・減光を視覚確認できるようにする
-    // （イシュー #1489。従来は children 空の root のみで視覚確認できな
-    // かった）。
+    // hover・フォーカスリング・減光を視覚確認できるようにする。
     let build = |size: Size, complete: bool, disabled: bool| {
         let props = pin_input::PinInputProps {
             disabled,
@@ -3732,10 +3723,8 @@ fn demo_pin_input() -> Node {
 }
 
 fn demo_signature_pad() -> Node {
-    // イシュー #1503: 参考サイト（ark-ui signature-pad）のスクショと並べて
-    // 比較できるよう、label + control（segment/guide 込み）+ clear-trigger
-    // の通常例と disabled 例の 2 系統を並べる（従来は control が空の
-    // まま線 1 本しか見えず実態が伝わらなかった）。
+    // label + control（segment/guide 込み）+ clear-trigger の通常例と
+    // disabled 例の 2 系統を並べる。
     demo_section(
         "Signature Pad",
         "署名入力領域。`empty`（未署名）/`disabled` の 2 状態を持ち、`clear_trigger` で消去操作を提供する。",
@@ -3787,7 +3776,7 @@ mod pin_input_demo_tests {
     use super::demo_pin_input;
     use fandhe_frontend_core::render;
 
-    // イシュー #2016 PR #2151 codex-review P1 の回帰テスト: `grouped`（6 桁を
+    // 回帰テスト: `grouped`（6 桁を
     // 3-3 に分割した合成パターン）の後半グループが前半グループと同じ
     // `data-index="0"`〜`"2"`/`aria-label="PIN digit 1 of 3"`〜
     // `"PIN digit 3 of 3"` を出力してしまい、6 桁中の実位置・総桁数が

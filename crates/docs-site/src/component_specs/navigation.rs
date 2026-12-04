@@ -1,15 +1,9 @@
-//! Link / Link Overlay / Nav List 3 ページの原稿データ（イシュー #1154、
-//! 親 #928）。
+//! Link / Link Overlay / Nav List 3 ページの原稿データ。
 //!
-//! `site/themes/link.md` / `link-overlay.md` / `nav-list.md` は Themes
-//! 107 部品の中で唯一プレースホルダ（`SPEC_TABLES` 未登録・
-//! `showcase::COMPONENT_PAGES` 未登録のスタブ）のまま残っていた 3 ページで
-//! あり、本モジュールが最後の充填対象を消化する。台帳上は Link/Link
-//! Overlay/Nav List の 3 部品は Typography・Utilities・Interactive とカテゴリ
-//! が分かれるが、`crate::component_specs::mod` は「カテゴリ 1 個につき 1
-//! モジュール」を原則としつつ、本イシューはスタブ一括充填という単発の
-//! 作業単位であるため専用の 1 モジュール（`navigation`、ナビゲーション系
-//! リンク部品という共通点で束ねる）へまとめる。
+//! 台帳上は Link/Link Overlay/Nav List の 3 部品は Typography・Utilities・
+//! Interactive とカテゴリが分かれるが、`crate::component_specs::mod` の
+//! 「カテゴリ 1 個につき 1 モジュール」の例外として、ナビゲーション系
+//! リンク部品という共通点で専用の 1 モジュール（`navigation`）へまとめる。
 //!
 //! # 責務境界・呼び出し文脈
 //!
@@ -18,8 +12,7 @@
 //! Accessibility の各節を合成する（[`crate::component_page::ComponentPageSpec`]
 //! 参照）。Demo 節は `crate::showcase::COMPONENT_PAGES`（正）の
 //! `link_section`/`link_overlay_section`/`nav_list_section` から供給される
-//! ため、本モジュールの `demo` フィールドはすべて `None`（イシュー #996
-//! Tab Nav・#980 Toggle と同じ正経路移設パターン）。
+//! ため、本モジュールの `demo` フィールドはすべて `None`。
 //!
 //! # 一次情報・非捏造の方針
 //!

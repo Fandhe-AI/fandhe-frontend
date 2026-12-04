@@ -1,4 +1,4 @@
-//! イシュー #947（部品ページ充填 — Navigation / Data Display 系）の原稿データ。
+//! 部品ページ原稿データ（Navigation / Data Display 系）。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -21,10 +21,9 @@
 //! `examples` のレンダラは `fandhe_frontend_pre_styled_ui`（および、
 //! `crates/docs-site` が直接依存しない headless-ui 型は
 //! `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui` 経由、
-//! `docs/design/docs-site-component-pages.md` イシュー #693 方針）の公開 API
-//! のみを呼び出して組み立てる。`showcase.rs`（イシュー #941 のレジストリ）の
-//! 私有関数は再利用しない（#947 実装計画 §4「`showcase.rs` の私有関数は
-//! 再利用不可」）。
+//! `docs/design/docs-site-component-pages.md` の方針）の公開 API
+//! のみを呼び出して組み立てる。`showcase.rs` のレジストリの私有関数は
+//! 再利用しない。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -3492,8 +3491,7 @@ fn ex_steps_panel() -> Node {
                     // `separator`〔`<div>`〕を混ぜると `<ol>` の子は `<li>`
                     // のみという HTML の制約に反し、かつ grid 自動配置の
                     // トラックを separator 分だけ余計に消費して等幅 3 分割
-                    // が崩れる。Cursor Bugbot Medium 指摘・codex P1 指摘
-                    // 対応）。
+                    // が崩れる）。
                     let mut item_children = vec![steps::trigger(
                         &state,
                         i,
@@ -4339,7 +4337,7 @@ fn ex_message_scroller_basic() -> Node {
                     // 「古いメッセージを読み込む」トリガーは一般的な chat UI の
                     // 慣習に合わせ、スクロール領域（viewport）内の上端に置く
                     // （headless 側に入れ子契約はないが、常時表示される
-                    // 位置としてこちらが自然。イシュー #2123 レビュー指摘）。
+                    // 位置としてこちらが自然）。
                     message_scroller::load_more(
                         false,
                         false,
@@ -4386,7 +4384,7 @@ fn ex_message_scroller_scrolled_up_with_new_messages() -> Node {
                 vec![],
                 vec![
                     // 上記 ex_message_scroller_basic と同じ配置判断（viewport
-                    // 内の上端、イシュー #2123 レビュー指摘）。
+                    // 内の上端）。
                     message_scroller::load_more(
                         true,
                         true,

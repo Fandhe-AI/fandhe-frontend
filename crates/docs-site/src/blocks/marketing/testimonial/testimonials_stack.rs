@@ -1,8 +1,7 @@
-//! `testimonials-stack` block（イシュー #2548。トラッキング #2476/#2530。
-//! Motion+ の testimonials 系レイアウトを参照し、Rust/CSS で再実装した
-//! 合成例。積層した testimonial カードが前面から背面へ並び、前面カードが
-//! 強調表示されるレイアウトを表す）。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（購入者限定素材のライセンス上の
+//! `testimonials-stack` block。Motion+ の testimonials 系レイアウトを参照し、
+//! Rust/CSS で再実装した合成例。積層した testimonial カードが前面から背面へ
+//! 並び、前面カードが強調表示されるレイアウトを表す。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（購入者限定素材のライセンス上の
 //! 転記制限、`docs/design/motion-reference-adoption-policy.md` §9 参照）。
 //!
 //! # 使用部品
@@ -24,14 +23,12 @@
 //!
 //! `crates/pre-styled-ui/src/recipe::STAGGER_INDEX_VAR`（`motion` feature
 //! 配下）と同名の CSS custom property を `:nth-child` セレクタで各カードへ
-//! 直接代入する。**`pre-styled-ui` の `motion` feature は本クレートの
-//! `Cargo.toml` で既に有効（`button_motion`／イシュー #2555 の実装が
-//! 有効化済み。`dep:fandhe-animation` を新たに要求するのはあちら側であり
-//! 本 Block が範囲を広げているわけではない）** であるため、値を
-//! リテラルで複製するのではなく [`fandhe_frontend_pre_styled_ui::recipe::STAGGER_INDEX_VAR`]
-//! を直接 import して `format!` でレイアウト CSS へ埋め込む（[`layout_css`]
-//! 参照）。これにより値のドリフトはコンパイラが型レベルで防ぎ、
-//! ソーステキスト突合による契約テストは不要になった。
+//! 直接代入する。`pre-styled-ui` の `motion` feature は本クレートの
+//! `Cargo.toml` で既に有効（`button_motion` が有効化済みで、本 Block は
+//! 範囲を広げていない）なため、値をリテラルで複製せず
+//! [`fandhe_frontend_pre_styled_ui::recipe::STAGGER_INDEX_VAR`] を直接
+//! import して `format!` でレイアウト CSS へ埋め込む（[`layout_css`] 参照）。
+//! 値のドリフトはコンパイラが型レベルで防ぐ。
 //!
 //! # カード入れ替えの視覚表現（`presence_transition` を使わない理由）
 //!
@@ -44,14 +41,13 @@
 //! これらのトークンを 0ms 化するため、個別の `@media` は不要）。
 //!
 //! `data-state`（active/inactive）はカードの強調表示（`opacity`）**のみ**
-//! を切り替える。積層順（`transform`/`z-index`）は本 Demo では `:nth-child`
-//! が固定した `--fandhe-motion-stagger-index` の値で決まり、`data-state`
-//! の書き換えに追従しない。前面カードを実際に入れ替える利用者側の実装は、
-//! `data-state` に加えて各カードの `--fandhe-motion-stagger-index`
+//! を切り替える。積層順（`transform`/`z-index`）は `:nth-child` が固定した
+//! `--fandhe-motion-stagger-index` の値で決まり、`data-state` の書き換えに
+//! 追従しない。前面カードを実際に入れ替える利用者側の実装は、`data-state`
+//! に加えて各カードの `--fandhe-motion-stagger-index`
 //! （[`fandhe_frontend_pre_styled_ui::recipe::stagger_index_style`] で
 //! `style` 属性値を組み立てられる）も新しい積層順へ書き換える必要がある
-//! （`docs/policy/intentional-non-adoption.md` §3.25 と同じ責務境界、
-//! 上記「自動ローテーションは行わない」節参照）。
+//! （`docs/policy/intentional-non-adoption.md` §3.25 と同じ責務境界）。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 use fandhe_frontend_pre_styled_ui::recipe::STAGGER_INDEX_VAR;
 
@@ -182,34 +178,30 @@ pub const BLOCK: Block = Block {
 };
 
 /// `testimonials_stack` 固有のレイアウト規則を組み立てる（`crate::blocks`
-/// モジュール doc「CSS の置き場」節と同じ役割を担うが、他 block
-/// の `pub(super) const LAYOUT_CSS: &str` とは異なり `pub(super) fn` である
-/// （下記「`--fandhe-motion-stagger-index` を `format!` で埋め込む理由」
-/// 節参照）。`super::stylesheet` から `&testimonials_stack::layout_css()`
-/// として呼ばれ連結される。
+/// モジュール doc「CSS の置き場」節と同じ役割。他 block の
+/// `pub(super) const LAYOUT_CSS: &str` と違い `pub(super) fn` で、
+/// `super::stylesheet` から `&testimonials_stack::layout_css()` として
+/// 呼ばれ連結される）。
 ///
 /// # `--fandhe-motion-stagger-index` を `format!` で埋め込む理由
 ///
 /// モジュール doc「積層オフセットに `--fandhe-motion-stagger-index` を
-/// 使う理由」節参照。`pre-styled-ui` の `motion` feature は本クレートの
-/// `Cargo.toml` で既に有効なため、[`STAGGER_INDEX_VAR`] を直接 import して
-/// `format!` で埋め込む。値のリテラル複製・ソーステキスト突合による
-/// ドリフト検知（旧`testimonials_stack_stagger_var_matches_pre_styled_ui_
-/// recipe_source`）は不要になった（コンパイラが型レベルで一致を保証する）。
+/// 使う理由」節参照。[`STAGGER_INDEX_VAR`] を直接 import して `format!` で
+/// 埋め込むため、値の一致はコンパイラが保証する。
 ///
 /// # `data-state` は積層順（`z-index`/`transform`）を変えない
 ///
 /// 各カードの積層順は `:nth-child` が固定した [`STAGGER_INDEX_VAR`] の値
 /// のみで決まる。`data-state`（active/inactive）はカードの `opacity`
-/// （強調表示）だけを切り替える別軸であり、`data-state` を書き換えても
-/// カードは DOM 上の位置（＝ `:nth-child` の順序）を変えない限り前面へ
-/// 移動しない（モジュール doc「カード入れ替えの視覚表現」節参照）。
+/// （強調表示）だけを切り替える別軸であり、書き換えてもカードは DOM 上の
+/// 位置を変えない限り前面へ移動しない（モジュール doc「カード入れ替えの
+/// 視覚表現」節参照）。
 ///
 /// トランジションの duration/easing は固定 ms 値ではなく
 /// `var(--fandhe-motion-duration-normal)`/`var(--fandhe-motion-easing-standard)`
 /// を参照する（`blocks::stylesheet()` が `Theme::default()` を注入する
-/// ため、これらのトークンは `blocks.css` の `:root` に既に定義され、
-/// `prefers-reduced-motion: reduce` 下の 0ms 化にも自動的に追従する）。
+/// ため `blocks.css` の `:root` に定義済みで、`prefers-reduced-motion: reduce`
+/// 下の 0ms 化にも追従する）。
 ///
 /// `.blocks-testimonials-stack-meta`（`blockquote::caption` に付与する
 /// 補助クラス）は `[data-scope="blockquote"][data-part="caption"]`

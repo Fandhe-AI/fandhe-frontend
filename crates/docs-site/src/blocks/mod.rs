@@ -1,52 +1,43 @@
-//! Blocks（`/blocks/`）セクションの Demo 供給機構（イシュー #2088、設計は
+//! Blocks（`/blocks/`）セクションの Demo 供給機構（設計は
 //! `docs/design/docs-site-blocks-section.md` を正とする）。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! shadcn/ui Blocks 相当の「既存部品（Themes/Primitives）を合成した実例」を
-//! 掲載するセクション。`crate::showcase`（Themes 部品ページ）・
-//! `crate::primitive_showcase`（Primitives 部品ページ）と並ぶ第 3 の
-//! Rust 生成コンテンツ供給元だが、[`crate::component_page`] の
-//! `generated_content`/[`crate::component_page::Layer`] 経路には**一切乗せない**
-//! 独立分岐として `crate::build::build_site` から呼ばれる（
-//! `Layer::from_page_path` は `/primitives/` 以外をすべて `Layer::Themes` と
-//! 判定する全域関数のため、Blocks ページを同経路へ通すと `/themes/` 用の
-//! `pre-styled-ui.css` 配線判定と混線し得る。混線を構造で避けるための分離）。
+//! 掲載する。[`crate::component_page`] の `generated_content`/
+//! [`crate::component_page::Layer`] 経路には**一切乗せない**独立分岐として
+//! `crate::build::build_site` から呼ばれる（`Layer::from_page_path` は
+//! `/primitives/` 以外をすべて `Layer::Themes` と判定する全域関数のため、
+//! 同経路へ通すと `/themes/` 用の `pre-styled-ui.css` 配線判定と混線し得る）。
 //!
 //! # ページ組み立て方式（既存の「後方追記」との違い）
 //!
-//! `component_page::generated_content` は Markdown 本文の**後ろへ**生成
-//! コンテンツを追記するが、Blocks ページの IA（H1 → Demo → 使用部品 →
-//! 手書き Rust コード → 任意の差分メモ）は生成コンテンツを本文の**途中**
-//! （最初の `h2` の直前）へ挿入する必要がある。[`insert_generated_sections`]
-//! がこれを担い、`crate::build::build_site` は `render_markdown` の直後・
-//! `linkcheck::rewrite_md_links` の前でこれを適用する（生成ノードは
-//! 絶対パス href のみを持ち `.md` 相対リンクを含まないため、rewrite の
-//! 前後どちらで挿入しても結果は変わらない）。
+//! `component_page::generated_content` は Markdown 本文の**後ろへ**追記するが、
+//! Blocks ページの IA（H1 → Demo → 使用部品 → 手書き Rust コード → 任意の
+//! 差分メモ）は生成コンテンツを本文の**途中**（最初の `h2` の直前）へ挿入する
+//! 必要がある。[`insert_generated_sections`] がこれを担い、
+//! `crate::build::build_site` は `render_markdown` の直後・
+//! `linkcheck::rewrite_md_links` の前で適用する（生成ノードは絶対パス href のみで
+//! `.md` 相対リンクを含まないため、rewrite の前後どちらでも結果は同じ）。
 //!
-//! # レジストリ構造（カテゴリ別モジュール分割、イシュー #2734）
+//! # レジストリ構造（カテゴリ別モジュール分割）
 //!
 //! [`Block`] 1 件 = 1 block ページ。`rust_source` は
 //! `crates/docs-site/src/blocks/<section>/<category>/<block>.rs`
-//! （実装ファイルがカテゴリ内で完結する block の場合。カテゴリが空雛形の
-//! 間は該当なし）を指し、`crates/docs-site/tests/blocks_code_drift.rs` が
-//! 手書き Markdown の ```rust フェンスとの一致検証に使う。`parts` は Demo
-//! が実際に使用する Themes/Primitives 部品への相互リンク一覧（
-//! `crates/docs-site/tests/blocks_contract.rs` が各 `path` の妥当性を検証
-//! する動機は `linkcheck::check_links` の fail-closed 保証と同型）。
+//! （実装ファイルがカテゴリ内で完結する block の場合）を指し、
+//! `crates/docs-site/tests/blocks_code_drift.rs` が手書き Markdown の ```rust
+//! フェンスとの一致検証に使う。`parts` は Demo が使用する Themes/Primitives
+//! 部品への相互リンク一覧（`crates/docs-site/tests/blocks_contract.rs` が各
+//! `path` の妥当性を検証する動機は `linkcheck::check_links` の fail-closed
+//! 保証と同型）。
 //!
-//! block レジストリ本体は [`all_blocks`] が 4 区分サブモジュール
-//! （[`marketing`]・[`application`]・[`ecommerce`]・[`docs`]）の
-//! `blocks()` を連結して組み立てる（かつての単一 `pub const BLOCKS: &[Block]`
-//! 配列は廃止）。各区分はさらに 66 カテゴリ（[`BlockCategory::ALL`]）別の
-//! サブモジュールへ分かれており、block を 1 件追加する通常の変更は
-//! **そのカテゴリのディレクトリ内で完結**する（`mod` 宣言・`BLOCKS` 配列・
-//! `stylesheet()` の 3 箇所を全 PR が同じ行で編集し衝突が恒常化していた
-//! 構造上の欠陥の是正、イシュー #2734）。新規カテゴリの追加や区分割当の
-//! 変更が必要な場合のみ、区分側 `mod.rs`（[`marketing`] 等）・
-//! [`category`] モジュールの更新が必要になる。
+//! レジストリ本体は [`all_blocks`] が 4 区分サブモジュール（[`marketing`]・
+//! [`application`]・[`ecommerce`]・[`docs`]）の `blocks()` を連結して組み立てる。
+//! 各区分は 66 カテゴリ（[`BlockCategory::ALL`]）別のサブモジュールへ分かれ、
+//! block の追加は**そのカテゴリのディレクトリ内で完結**する。新規カテゴリの
+//! 追加や区分割当の変更のみ、区分側 `mod.rs`・[`category`] の更新が要る。
 //!
-//! # マーカー規約（`.rs` 側 ⇔ `.md` 側の一致検証、イシュー #2088 §2.5）
+//! # マーカー規約（`.rs` 側 ⇔ `.md` 側の一致検証）
 //!
 //! 各 block 実装モジュール（例: `login_01`）は `// blocks-code:begin` /
 //! `// blocks-code:end` の行マーカーで `use` 宣言 + `pub fn demo() -> Node`
@@ -59,11 +50,10 @@
 //!
 //! docs サイトは JS 非活性時に Enter キーで暗黙 submit が起きないよう
 //! `<form>` 要素を出力しない方針を持つ（`tests/layout_render.rs`）。
-//! login/signup 系 block は入力欄を持つが、`<form>` で包まず `div` で
-//! 構造化し、ボタンは `fandhe_frontend_pre_styled_ui::button::button` の
-//! 既定 `type="button"` のまま用いる（暗黙 submit も起き得ない）。
-//! `crates/docs-site/tests/blocks_contract.rs` がこの不変条件を
-//! fail-closed に固定し、後続の login/signup 4 件（#2089〜#2091）が継承する。
+//! login/signup 系 block は入力欄を持つが `div` で構造化し、ボタンは
+//! `fandhe_frontend_pre_styled_ui::button::button` の既定 `type="button"` の
+//! まま用いる（暗黙 submit も起き得ない）。`crates/docs-site/tests/blocks_contract.rs` がこの不変条件を
+//! fail-closed に固定する。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -74,27 +64,24 @@
 //! PII を含まない）に限る。ログイン/サインアップ系 block は認証処理・送信先を
 //! 一切持たない静的な合成例である旨を Markdown 原稿側の導入文で明記する。
 //!
-//! # CSS の置き場（レジストリ駆動、イシュー #2734）
+//! # CSS の置き場（レジストリ駆動）
 //!
 //! [`stylesheet`] がビルド時生成する専用 CSS（[`STYLESHEET_REL_PATH`]）が
 //! `.blocks-demo`（全幅デモ枠、`.docs-content` カラム内で最大幅・横スクロール
 //! はデモ枠内に閉じ込める）と block 固有レイアウト（[`Block::demo_class`]）を
-//! 持つ。block ページには本 CSS に加えて `crate::showcase::STYLESHEET_REL_PATH`
+//! 持つ。block ページには本 CSS に加え `crate::showcase::STYLESHEET_REL_PATH`
 //! （pre-styled-ui 全 recipe。合成に使う部品自体の見た目）も配線する
-//! （`/blocks/` 索引ページには配線しない）。
-//!
-//! 各 block は自身の `LAYOUT_CSS`（`&'static str`）または `layout_css()`
-//! （`fn() -> String`、実行時に値を組み立てる block 用）を [`Block::layout_css`]
-//! （[`LayoutCss`]）として自己申告し、[`stylesheet`] は [`all_blocks`] を
-//! 走査して `push_css` するだけになる。カテゴリ側モジュールが CSS の
-//! 集約経路を別途持つ必要はない（[`Block`] 自身のフィールドへ寄せることで
-//! 二重の集約経路を作らない設計）。
+//! （`/blocks/` 索引ページには配線しない）。各 block は自身の
+//! `LAYOUT_CSS`（`&'static str`）または `layout_css()`（`fn() -> String`）を
+//! [`Block::layout_css`]（[`LayoutCss`]）として自己申告し、[`stylesheet`] は
+//! [`all_blocks`] を走査して `push_css` するだけにする（集約経路を `Block` 自身に
+//! 一本化し、二重にしない）。
 
 mod category;
 
 mod application;
 mod docs;
-/// Blocks 共通のデモ用ダミー素材ヘルパ（イシュー #2737）。商品画像・
+/// Blocks 共通のデモ用ダミー素材ヘルパ。商品画像・
 /// 人物アバター・会社ロゴ・スクリーンショット枠・背景タイルの 5 種と、
 /// 人名・社名・価格帯・グラフ用サンプル系列を供給する。`all_blocks()`
 /// レジストリには乗らない（block 自体ではなく素材ヘルパのため）ため
@@ -130,8 +117,7 @@ pub const DEMO_CLASS: &str = "blocks-demo";
 /// 各 block モジュール側の `LAYOUT_CSS`/`layout_css()`（[`Block::layout_css`]
 /// として自己申告する、モジュール doc「CSS の置き場」節参照）に置く。
 ///
-/// # セレクタが `class` と `[data-*]` で混在する理由（イシュー #2088 PR #2277
-/// codex-review P1 / Cursor Bugbot 指摘の是正）
+/// # セレクタが `class` と `[data-*]` で混在する理由
 ///
 /// `fandhe_frontend_pre_styled_ui::card::root` / `field::root` /
 /// `button::button` は variant クラスを自ら付与するパーツであり、
@@ -142,17 +128,15 @@ pub const DEMO_CLASS: &str = "blocks-demo";
 /// で渡し、本 CSS 側も `[data-blocks-login-01-*]` 属性セレクタで対応する
 /// （`blocks-login-01-card`/`-field`/`-submit`）。一方 `card::header`/
 /// `card::body`（variant を持たず `attrs` をそのまま連結する）や素の `div`
-/// には `class` がそのまま効くため、それらは従来どおり `.blocks-login-01-*`
+/// には `class` がそのまま効くため、それらは `.blocks-login-01-*`
 /// クラスセレクタのままでよい（`-password-row`/`-actions`/`-signup-row`）。
-/// 後続 block が `card::root`/`field::root`/`button::button` を使う際は
-/// 同じ判断（対象パーツが `drop_class_attr` を経由するか）で `class` か
-/// `data-*` かを選ぶ。
-/// 実際に生成 HTML へ属性が出力され CSS 側のセレクタと対になっていることは
-/// `crates/docs-site/tests/blocks_contract.rs` が固定する。
+/// 後続 block も対象パーツが `drop_class_attr` を経由するかで `class` か
+/// `data-*` かを選ぶ。属性が生成 HTML へ出力され CSS 側のセレクタと対に
+/// なっていることは `crates/docs-site/tests/blocks_contract.rs` が固定する。
 const LAYOUT_CSS: &str = "\
 .blocks-demo {\n  box-sizing: border-box;\n  min-width: 0;\n  max-width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n  padding: var(--fandhe-space-6);\n  margin: 0 0 1.5rem;\n  background: var(--fandhe-color-bg-subtle);\n}\n";
 
-/// block 固有のレイアウト CSS（イシュー #2734）。`&'static str` 定数
+/// block 固有のレイアウト CSS。`&'static str` 定数
 /// （大半の block）と、実行時に文字列を組み立てる関数（`testimonials_stack`/
 /// `hero_parallax_layers`/`game_ui_modal` 等）の両方を、[`all_blocks`] を
 /// 走査するだけで [`stylesheet`] を組み立てられる契約の下で統一的に扱う
@@ -183,8 +167,7 @@ thread_local! {
     /// セットする、現在のビルド対象の `base_path`。[`Block::demo`] は
     /// `fn() -> Node` で引数を持てないため、`navbar_docs_site` のように
     /// サイト内リンクを生成する必要がある demo へ実行時の `base_path` を
-    /// 渡す唯一の経路として使う（イシュー #2927 PR #3373 レビュー
-    /// 〔codex〕指摘: コンパイル時に埋め込んだ `site/nav.toml` では
+    /// 渡す唯一の経路として使う（コンパイル時に埋め込んだ `site/nav.toml` では
     /// `build_site` へ渡された実際の `repo_root`/`base_path` と食い違い
     /// 得る。他の大半の block は `REPO` 等の外部絶対 URL でこの制約を
     /// 回避する既存方針〔`banner_announcement_pill` モジュール doc
@@ -212,7 +195,7 @@ pub struct Block {
     /// block 名（`## Demo` 節の見出しにはならないが `title` 属性等の将来利用
     /// に備え保持する。現状は [`insert_generated_sections`] からは未使用）。
     pub title: &'static str,
-    /// この block が属するカテゴリ（イシュー #2733）。`/blocks/` 索引ページの
+    /// この block が属するカテゴリ。`/blocks/` 索引ページの
     /// 「区分 → カテゴリ」節分類に用いる唯一の入力。新規カテゴリが必要な
     /// 場合は [`category`] モジュールの [`BlockCategory`] へ追加すること
     /// （未知カテゴリは全域 `match` によりコンパイル時に弾かれる）。
@@ -225,7 +208,7 @@ pub struct Block {
     pub demo_class: &'static str,
     /// Demo が使用する Themes/Primitives 部品一覧（`## 使用部品`）。
     pub parts: &'static [Part],
-    /// この block が [`stylesheet`] へ寄与する固有 CSS（イシュー #2734）。
+    /// この block が [`stylesheet`] へ寄与する固有 CSS。
     pub layout_css: LayoutCss,
     /// Demo 本体を組み立てる純関数。呼び出しごとに決定的な `Node` を返す
     /// （状態機械を持たない、他の Rust 生成コンテンツ供給元と同じ設計）。
@@ -234,10 +217,9 @@ pub struct Block {
 
 /// Blocks レジストリ本体。4 区分サブモジュール（[`marketing`]・
 /// [`application`]・[`ecommerce`]・[`docs`]）の `blocks()` を連結して
-/// 組み立てる（イシュー #2734。かつての `pub const BLOCKS: &[Block]` は
-/// 66 個の可変長カテゴリを stable Rust の `const fn` だけで連結する明快な
-/// 手段が無いため廃止し、ビルド時・テスト時にのみ呼ばれる `Vec` 組み立て
-/// 関数へ置き換えた。`Block` は `Copy` のためコピーコストは無視できる）。
+/// 組み立てる（66 個の可変長カテゴリを stable Rust の `const fn` だけで
+/// 連結する手段が無いため、ビルド時・テスト時にのみ呼ばれる `Vec` 組み立て
+/// 関数とする。`Block` は `Copy` のためコピーコストは無視できる）。
 /// `site/nav.toml` の `/blocks/*` ページ（索引を除く）との三方突合を
 /// `crates/docs-site/tests/blocks_nav.rs` が固定する。
 #[must_use]
@@ -292,7 +274,7 @@ pub fn insert_generated_sections(page_path: &str, base_path: &str, blocks: Vec<N
     // base_path を使う」既定を、この関数の呼び出し前後で保つため。復元し
     // ないと同一スレッドで別ページの `insert_generated_sections` 呼び出し
     // 後に `navbar_docs_site::demo()` 等を直接呼んだ際、直前ページの
-    // base_path が残留する。PR #3373 レビュー〔codex〕指摘）。
+    // base_path が残留する）。
     let previous_base_path = demo_base_path();
     DEMO_BASE_PATH.with(|cell| *cell.borrow_mut() = base_path.to_string());
     let demo_node = (block.demo)();
@@ -325,17 +307,16 @@ fn splice_before_first_h2(mut blocks: Vec<Node>, generated: Vec<Node>) -> Vec<No
 /// Blocks 専用 CSS を組み立てる（`primitive_showcase::stylesheet` と同型の
 /// 「各生成 CSS ファイルは単独でも自己完結する」規約に従い、テーマトークン
 /// 定義（`Theme::default()`）を含める）。[`all_blocks`] を走査して各 block の
-/// [`Block::layout_css`] を連結するレジストリ駆動の実装（イシュー #2734。
-/// カテゴリ側モジュールは CSS の集約経路を別途持たない）。
+/// [`Block::layout_css`] を連結するレジストリ駆動の実装（カテゴリ側
+/// モジュールは CSS の集約経路を別途持たない）。
 ///
 /// # 生成物の連結順序について
 ///
 /// `assets/blocks.css` の連結順序はレジストリの走査順（区分 →
-/// カテゴリ → 登録順）に従うため、フラット配列だった旧実装（手書きの
-/// カテゴリを跨いだ追記順）とは異なる。全 block の CSS セレクタは
+/// カテゴリ → 登録順）に従う。全 block の CSS セレクタは
 /// `.blocks-<name>` / `[data-blocks-<name>-*]` の形で block ごとに名前空間
 /// 分離されており、カスケード順に依存する規則は存在しないため、
-/// 連結順序の変更に副作用はない（ルール集合として分割前と同一）。
+/// 連結順序に副作用はない（ルール集合は不変）。
 ///
 /// # Errors
 ///
@@ -404,7 +385,7 @@ mod tests {
 
     #[test]
     fn insert_generated_sections_restores_demo_base_path_after_call() {
-        // PR #3373 レビュー〔codex〕P1 指摘の回帰: 呼び出し前の base_path
+        // 回帰: 呼び出し前の base_path
         // （直接呼び出し既定の "" を想定）が呼び出し後に残留しないこと。
         assert_eq!(demo_base_path(), "");
         let blocks = vec![p(vec![], vec![text("x")])];

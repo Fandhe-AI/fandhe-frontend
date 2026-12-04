@@ -1,6 +1,5 @@
-//! `testimonial-two-up` block（イシュー #2891。親トラッキング #2731
-//! 「Blocks 目的別パーツ拡充ツリー」配下、`crate::blocks::marketing::
-//! testimonial` カテゴリの block）。
+//! `testimonial-two-up` block（`crate::blocks::marketing::testimonial`
+//! カテゴリの 2 件並びの推薦文）。
 //!
 //! # 出典に関する注記
 //!
@@ -34,10 +33,10 @@
 //! # CSS フックに data 属性を使う理由
 //!
 //! `blockquote::root`/`avatar::root`/`separator::separator`/`icon::icon`/
-//! `heading::heading`/`text::text` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去するため、Demo 固有のスタイル
-//! フックは `data-blocks-testimonial-two-up-*` 属性で渡す（既存 Blocks
-//! 全件と同じ判断）。素の `div`/`p` には `class` をそのまま使う。
+//! `heading::heading`/`text::text` は `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を黙って除去するため、スタイルフックは
+//! `data-blocks-testimonial-two-up-*` 属性で渡す。素の `div`/`p` には
+//! `class` をそのまま使う。
 //!
 //! # 著者行の下端揃え
 //!
@@ -48,14 +47,13 @@
 //! # ロゴは架空の幾何形状
 //!
 //! [`logo_icon`] は列ごとに異なる抽象図形（六角形・菱形）を出力し、実在の
-//! 企業ロゴを模さない（`testimonial_background_image` と同じ判断）。
+//! 企業ロゴを模さない。
 //!
 //! # レスポンシブ（`48rem` のリテラルを直書きする理由）
 //!
-//! 他の Blocks と同じく、`pre-styled-ui` の breakpoint トークンは
-//! `SlotRecipe` 経由の変数生成専用であり、docs-site の生 CSS へ直接参照
-//! する経路を持たないため、リテラル値を直書きする（意図的な差分、既存
-//! Blocks 全件と同じ判断）。
+//! `pre-styled-ui` の breakpoint トークンは `SlotRecipe` 経由の変数生成
+//! 専用で、docs-site の生 CSS へ直接参照する経路を持たないため、リテラル値
+//! を直書きする（意図的な差分）。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
