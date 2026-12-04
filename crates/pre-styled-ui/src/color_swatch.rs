@@ -1,12 +1,12 @@
-//! ColorSwatch（イシュー #838、親 #837）: 色見本の静的表示 slot recipe styled
-//! 部品。chakra-ui `forms/color-swatch.md` 相当の単一 root パーツで構成する。
+//! ColorSwatch: 色見本の静的表示 slot recipe styled 部品。chakra-ui
+//! `forms/color-swatch.md` 相当の単一 root パーツで構成する。
 //!
-//! [`crate::tag`]/[`crate::kbd`](mod@crate::kbd)（#768）と同型の「pre-styled 層で anatomy を
-//! 直接宣言する単純 styled 部品」として実装する。headless 層には対応する
-//! anatomy を新設しない（`docs/design/component-coverage-map.md` の
-//! ColorSwatch 行は headless 列が「—」のまま実装済みへ更新する）。canvas は
-//! 使わず、CSS `background-image`（色レイヤー + 透過色の視認用チェッカー
-//! ボード模様の 2 レイヤー、詳細は `recipe` 参照）のみで見た目を組み立てる。
+//! [`crate::tag`]/[`crate::kbd`](mod@crate::kbd) と同型の「pre-styled 層で anatomy を
+//! 直接宣言する単純 styled 部品」。headless 層には対応する anatomy を
+//! 新設しない（`docs/design/component-coverage-map.md` の ColorSwatch 行は
+//! headless 列が「—」）。canvas は使わず、CSS `background-image`（色レイヤーと
+//! 透過色の視認用チェッカーボード模様の 2 レイヤー、詳細は `recipe` 参照）
+//! のみで見た目を組み立てる。
 //!
 //! # 色値は検証済み型経由のみ（セキュリティ不変条件）
 //!
@@ -23,10 +23,10 @@
 //! # 最小サブセット方針（chakra-ui との差分）
 //!
 //! chakra-ui の ColorSwatch は `size` に `2xs`〜`2xl`/`full` の 8 段階を
-//! 持つが、本実装は既存共通軸 [`crate::recipe::Size`]（Xs〜Xl の 5 段、
-//! #1681）に限定する（[`crate::tag::TagVariant`] が chakra `surface` を
-//! 見送ったのと同型の最小サブセット判断、スコープ外）。`shape` は chakra
-//! 同様 `square`/`circle`/`rounded`（既定）の 3 値を提供する。chakra は
+//! 持つが、本実装は既存共通軸 [`crate::recipe::Size`]（Xs〜Xl の 5 段）に
+//! 限定する（[`crate::tag::TagVariant`] が chakra `surface` を見送ったのと
+//! 同型の最小サブセット判断、スコープ外）。`shape` は chakra 同様
+//! `square`/`circle`/`rounded`（既定）の 3 値を提供する。chakra は
 //! `variant`/`colorPalette` 軸を持たない（色は `value` そのもの）ため、
 //! 本実装もこれらの軸を持たない。
 //!
@@ -36,48 +36,41 @@
 //! `md`）+ `shape`（`square`/`circle`/`rounded`(既定)）、`variant`/
 //! `colorPalette` 軸なし）とスクリーンショット
 //! （`docs/design/reference-screenshots/chakra-color-swatch-{1,2,3}.png`・
-//! `themes-color-swatch.png`）を比較した結果を記録する。ark-ui / Radix
-//! Themes には対応部品がないため比較対象は chakra-ui のみ。
+//! `themes-color-swatch.png`）を比較した結果。ark-ui / Radix Themes には
+//! 対応部品がないため比較対象は chakra-ui のみ。
 //!
-//! - **サイズ**: [`crate::recipe::Size`] の Xs〜Xl の実寸を、#1681 時点の
-//!   等差外挿（Xs=8px/Sm=16px/Md=24px/Lg=32px/Xl=40px）から chakra の
-//!   同名段の実寸（xs=16px/sm=18px/md=20px/lg=24px/xl=28px）へ是正した
-//!   （avatar #1554 と同型の判断）。chakra の `2xs`/`2xl`/`inherit`/`full`
-//!   は共通語彙の 5 段に存在しないため採らない。
+//! - **サイズ**: [`crate::recipe::Size`] の Xs〜Xl は chakra の同名段の実寸
+//!   （xs=16px/sm=18px/md=20px/lg=24px/xl=28px）に揃える。chakra の
+//!   `2xs`/`2xl`/`inherit`/`full` は共通語彙の 5 段に存在しないため採らない。
 //! - **バリアント**: chakra 同様 `variant`/`colorPalette` 軸を持たない
-//!   （色は [`ColorSwatchProps::value`] そのもので決まる）。増減なし。
+//!   （色は [`ColorSwatchProps::value`] そのもので決まる）。
 //! - **色**: チェッカーボードの 2 色目は chakra の `bg.emphasized` では
 //!   なく `--fandhe-color-border`（light `#d9d9d9`、chakra `#e2e2e2` と
-//!   ほぼ同値）を維持する（#838 PR #858 の Bugbot 指摘で確定した「
-//!   `--fandhe-color-bg` と常にコントラストが取れる固定トークン」の根拠を
-//!   優先し変更しない）。生の色リテラルは持ち込まない。
-//! - **状態（`data-*`）**: 増減なし。`data-scope`/`data-part` のみ
-//!   （`ANATOMY`）。
+//!   ほぼ同値）を使う（`--fandhe-color-bg` と常にコントラストが取れる固定
+//!   トークンという根拠を優先する）。生の色リテラルは持ち込まない。
+//! - **状態（`data-*`）**: `data-scope`/`data-part` のみ（`ANATOMY`）。
 //! - **ダーク**: 追加宣言（`--fandhe-color-border-muted` 参照の
 //!   `box-shadow`）はトークン参照のため `write_dark_declarations` へ
 //!   自動追従する。
 //! - **フォーカス**: 非適用（意図的）。表示専用でフォーカス不能な
 //!   `<span>` であり #1424 の適用対象外。
-//! - **余白・角丸・影**: base へ内側 1px の輪郭リング
-//!   `box-shadow: inset 0 0 0 1px var(--fandhe-color-border-muted)` を
-//!   追加した（chakra の `inset 0 0 0 1px rgba(0, 0, 0, 0.1)` 相当。白・
-//!   淡色・低アルファ色でも輪郭が判別できるようにするため。`border` では
-//!   なく `box-shadow: inset` にするのは、要素サイズを変えずに
+//! - **余白・角丸・影**: base に内側 1px の輪郭リング
+//!   `box-shadow: inset 0 0 0 1px var(--fandhe-color-border-muted)` を持つ
+//!   （chakra の `inset 0 0 0 1px rgba(0, 0, 0, 0.1)` 相当。白・淡色・
+//!   低アルファ色でも輪郭が判別できるようにするため。`border` でなく
+//!   `box-shadow: inset` にするのは、要素サイズを変えずに
 //!   `background-image` の色レイヤーの上に重なる描画順を得るため
 //!   （`docs/design/pre-styled-ui-scale-tokens.md` §5.2 の「リング・
 //!   ドット描画用途は影トークン化対象外」に該当する意図的な生値だが色は
 //!   トークン経由）。角丸 `--fandhe-radius-sm`（Rounded 既定）は chakra
 //!   `l1`（xs=2px 相当）より 1 段大きいが、参照スクショの見た目と一致し
 //!   badge/kbd と同じ密なインライン部品の段のため維持する。`box-sizing`
-//!   は `border` を使わないため不要（avatar の `border-box` 追加とは前提
-//!   が異なる）。
-//! - **レイアウト（余白・角丸・影に準ずる是正）**: base を
-//!   `display: inline-block` から `display: inline-flex` +
-//!   `align-items: center` + `justify-content: center` +
-//!   `flex-shrink: 0` へ変更した（chakra の `inline-flex` 中央寄せ +
-//!   `flex-shrink: 0` に整合）。`vertical-align: middle` は維持するため
-//!   インライン文中配置は変わらず、`children` を受け取る API（アイコン等
-//!   の重ね表示）が中央寄せされ flex 行で潰れなくなる。
+//!   は `border` を使わないため不要。
+//! - **レイアウト**: base は `display: inline-flex`・`align-items: center`・
+//!   `justify-content: center`・`flex-shrink: 0`（chakra の `inline-flex`
+//!   中央寄せと `flex-shrink: 0` に整合）。`vertical-align: middle` により
+//!   インライン文中配置を保ち、`children` を受け取る API（アイコン等の重ね
+//!   表示）が中央寄せされ flex 行で潰れない。
 //! - **hover / disabled / transition**: 非適用（意図的）。
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 が
 //!   「表示専用には hover を付けない」と明記しており、disabled 概念・
@@ -86,9 +79,9 @@
 //! ## スコープ外（変更しない点）
 //!
 //! チェッカーボードタイル `8px 8px` の生値のトークン化は
-//! [`crate::color_picker`] との横断事項であり本イシューでは対応しない
-//! （PR 本文の対象外に記載）。chakra `ColorSwatchMix`（複数色の分割表示）・
-//! `Group attached` 相当の連結レイアウトも見送る（最小サブセット方針）。
+//! [`crate::color_picker`] との横断事項であり本部品では対応しない。
+//! chakra `ColorSwatchMix`（複数色の分割表示）・`Group attached` 相当の
+//! 連結レイアウトも見送る（最小サブセット方針）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -173,8 +166,8 @@ fn drop_class_and_style_attr<'a>(attrs: Vec<(&'a str, &'a str)>) -> Vec<(&'a str
 /// を敷き、その上に呼び出し側の色（CSS カスタムプロパティ
 /// `--fd-swatch-color` 経由）を重ねる。CSS の `background-color` は常に
 /// `background-image` の下に描画される（レイヤ順は逆転できない）ため、色を
-/// `background-color` にすると不透明色でもチェッカーが常に透けて見えてしまう
-/// （Bugbot 指摘、イシュー #838 PR #858）。そのため色自体も
+/// `background-color` にすると不透明色でもチェッカーが常に透けて見えてしまう。
+/// そのため色自体も
 /// `background-image` の最前面レイヤー（`linear-gradient(color, color)`）
 /// として表現し、チェッカーボードをその背後の第 2 レイヤーに置く。不透明色
 /// は前面レイヤーが完全に覆い隠し、半透明色は前面レイヤーを透かしてチェッカー
@@ -183,8 +176,8 @@ fn drop_class_and_style_attr<'a>(attrs: Vec<(&'a str, &'a str)>) -> Vec<(&'a str
 /// チェッカーボード自体の 2 色目は `transparent` ではなく固定トークン
 /// `--fandhe-color-bg` を使う。`transparent` にすると親要素の実際の背景色が
 /// そのまま透けて見えるため、ダーク/カラー背景上ではチェッカーの
-/// コントラストが失われコンポーネント単体でのプレビューが破綻する
-/// （Bugbot 指摘, イシュー #838 PR #858）。`--fandhe-color-bg` は
+/// コントラストが失われコンポーネント単体でのプレビューが破綻する。
+/// `--fandhe-color-bg` は
 /// `--fandhe-color-border` と常にコントラストが取れる固定トークンであり、
 /// 周囲のレイアウトに依存せずチェッカーの視認性を保証する。
 fn recipe() -> SlotRecipe {

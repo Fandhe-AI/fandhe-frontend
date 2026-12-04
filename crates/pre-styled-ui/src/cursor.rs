@@ -1,5 +1,4 @@
-//! カスタムカーソル（cursor 部品、Motion+ Cursor 相当。opt-in、イシュー
-//! #2542、親 #2530/#2476）。
+//! カスタムカーソル（cursor 部品、Motion+ Cursor 相当。opt-in）。
 //!
 //! Motion+（購入者限定資料）の Cursor（ポインタに spring で追従する
 //! カスタムカーソル）から着想した効果を、`docs/design/
@@ -11,20 +10,18 @@
 //! [`cursor`] が返すのはネイティブカーソルを置き換える固定位置の
 //! `<div>` 1 個（`root` 配下に呼び出し側が 1 個だけ配置する想定）。
 //! ポインタ座標の追従・hover 対象の解決・`data-*` の書き換えは
-//! `fandhe-frontend-wasm-full::cursor` が担う（3 層構成、モジュール doc
-//! 参照。本モジュールは `wasm-full` に依存しないため、hover 対象へ
-//! 付与する opt-in 属性（[`CURSOR_TARGET_ATTR`] 等）はこの `<div>` 自体
-//! ではなく、利用者が任意の要素へ静的に付与する）。
+//! `fandhe-frontend-wasm-full::cursor` が担う。hover 対象へ付与する opt-in
+//! 属性（[`CURSOR_TARGET_ATTR`] 等）はこの `<div>` 自体ではなく、利用者が
+//! 任意の要素へ静的に付与する。
 //!
 //! # `motion` feature 配下に置く理由
 //!
 //! [`crate`]（lib.rs）冒頭 doc「Cargo feature `motion`」節の gating 契約に
 //! 従い、本モジュールは `#[cfg(feature = "motion")]` 配下にのみ存在する。
-//! [`crate::theme::Theme::to_css`] 本体は変更せず、
-//! [`crate::theme::Theme::to_css_with_cursor`] を別 impl ブロックとして
-//! 追加し `to_css()` の出力へ [`CURSOR_CSS`] を追記するだけの opt-in
-//! メソッドにする（[`crate::border_beam::Theme::to_css_with_border_beam`]
-//! と同型のパターン）。
+//! [`crate::theme::Theme::to_css`] 本体は変更せず、`to_css()` の出力へ
+//! [`CURSOR_CSS`] を追記する opt-in メソッド
+//! [`crate::theme::Theme::to_css_with_cursor`] を別 impl ブロックで足す
+//! （[`crate::border_beam::Theme::to_css_with_border_beam`] と同型）。
 //!
 //! # styled 部品の公開 CSS 関数を持たない
 //!
@@ -41,8 +38,7 @@
 //! プロパティ名）の同名定数のリテラルの写しである（本クレートは
 //! いずれにも依存しないため型共有はできない）。ドリフトは
 //! `crates/pre-styled-ui/tests/cursor_attr_drift.rs` が両ソースを
-//! 実行時に読んで fail-closed に検知する（`button_motion_attr_drift.rs`
-//! と同型のパターン）。
+//! 実行時に読んで fail-closed に検知する。
 //!
 //! # 二重のフェイルセーフ（JS 側と CSS 側）
 //!
@@ -53,8 +49,7 @@
 //! これとは独立に、同じ 3 条件（`prefers-reduced-motion: reduce` /
 //! `pointer: coarse` / `hover: none`）を `@media` で判定し、カーソル
 //! 要素自体を非表示化し `cursor: auto` へ戻す（無 JS 環境・JS 未配線の
-//! いずれでも安全側になる、Issue #2542 受け入れ条件「JS 側と CSS 側の
-//! 二重のフェイルセーフ」）。
+//! いずれでも安全側になる）。
 
 use fandhe_frontend_headless_ui::fandhe_frontend_core::{el, Node};
 
@@ -159,11 +154,11 @@ pub const CURSOR_CSS: &str = concat!(
     "  font-size: var(--fandhe-font-font-size-xs);\n",
     "  white-space: nowrap;\n",
     "}\n",
-    // ring バリアント + ラベル同時指定時のラベル背景復元（イシュー #2542
-    // レビュー指摘: ring の `background: transparent` がラベル用ピル
-    // 背景を上書きしたままになり、ライト面でラベルテキストが読めない
-    // 不具合の修正）。ring ルールと同じ 2 属性セレクタだが、後続の
-    // ラベルルールより後（source order）に置くことでカスケードで勝つ。
+    // ring バリアント + ラベル同時指定時のラベル背景復元。ring の
+    // `background: transparent` がラベル用ピル背景を上書きしたままだと
+    // ライト面でラベルテキストが読めなくなるため。ring ルールと同じ 2 属性
+    // セレクタだが、後続のラベルルールより後（source order）に置くことで
+    // カスケードで勝つ。
     "[data-fandhe-cursor][data-fandhe-cursor-variant=\"ring\"][data-fandhe-cursor-label]:not([data-fandhe-cursor-label=\"\"]) {\n",
     "  background: var(--fandhe-color-accent);\n",
     "  border: none;\n",
@@ -176,9 +171,8 @@ pub const CURSOR_CSS: &str = concat!(
     // 保証する。このセレクタ自体の詳細度（0,1,0）は button recipe の
     // `[data-scope="button"][data-part="root"] { cursor: pointer }`
     // （0,2,0）に劣るため、`!important` なしでは styled button 上で
-    // ネイティブカーソルが隠れずカスタムカーソルと二重表示になる
-    // （PR #2583 レビュー指摘 P1-2 の是正）。無効化用 `@media` 側の
-    // `cursor: auto` も同じ理由で揃える。
+    // ネイティブカーソルが隠れずカスタムカーソルと二重表示になる。
+    // 無効化用 `@media` 側の `cursor: auto` も同じ理由で揃える。
     "[data-fandhe-cursor-active],\n",
     "[data-fandhe-cursor-active] * {\n",
     "  cursor: none !important;\n",
@@ -194,7 +188,7 @@ pub const CURSOR_CSS: &str = concat!(
     "}\n",
 );
 
-/// opt-in API（イシュー #2542）。[`crate::theme::Theme::to_css`] 本体は
+/// opt-in API。[`crate::theme::Theme::to_css`] 本体は
 /// 変更せず、その出力へ [`CURSOR_CSS`] を追記するだけの別 impl ブロック
 /// として追加する（モジュール doc「`motion` feature 配下に置く理由」節の
 /// 契約。[`crate::border_beam::Theme::to_css_with_border_beam`] と同型）。

@@ -1,7 +1,6 @@
-//! styled Command（shadcn/ui `Command`（cmdk 由来）相当。イシュー #2070、
-//! 親 #2067、祖父トラッキング参照軸 #2001。headless 側 anatomy は #2068）。
+//! styled Command（shadcn/ui `Command`（cmdk 由来）相当）。
 //!
-//! `fandhe_frontend_headless_ui::command`（#2068）が出力する
+//! `fandhe_frontend_headless_ui::command` が出力する
 //! `data-scope="command"` の 10 slot（`root`/`input`/`list`/`empty`/`group`/
 //! `group-heading`/`item`/`shortcut`/`separator`/`dialog`）へ、入力欄・
 //! リスト・group 見出し・選択行の背景・shortcut の右寄せ・dialog 型の幅と
@@ -72,29 +71,25 @@
 //! `overflow: hidden` のため自然に下端に並ぶ。アプリケーションロジック
 //! （キー操作そのものの配線）は持たない（上記「責務境界」節参照）。
 //!
-//! **ヒントは 1 件ずつ 1 つの子要素へまとめて渡す（#3143 Codex P2 指摘
-//! 対応）**: [`footer`] 自身は `display: flex; flex-wrap: wrap` を持ち、
-//! 折り返しは子要素単位で起こる。`kbd` とその説明テキストを `footer` の
-//! 直接の子として別々に（兄弟ノードとして）並べると、狭幅で折り返しが
-//! 発生したとき `kbd` と説明文が別行に分かれ対応関係が読みにくくなる。
-//! 専用サブパートは設けない方針（上記）を保ったまま、呼び出し側が
-//! `kbd` + 説明テキストを `span` 等 1 つの子要素へ包んでから渡すことで、
-//! 折り返しの単位をヒント 1 件に揃える（Examples の実装例参照）。
+//! **ヒントは 1 件ずつ 1 つの子要素へまとめて渡す**: [`footer`] 自身は
+//! `display: flex; flex-wrap: wrap` を持ち、折り返しは子要素単位で起こる。
+//! `kbd` と説明テキストを兄弟ノードとして並べると、狭幅の折り返しで別行に
+//! 分かれ対応関係が読みにくくなるため、呼び出し側が `kbd` + 説明テキストを
+//! `span` 等 1 つの子要素へ包んでから渡し、折り返しの単位をヒント 1 件に
+//! 揃える（Examples の実装例参照）。
 //!
 //! **`footer` の直接の子を `inline-flex` のまとまりにし、`kbd` だけを
-//! `white-space: nowrap` にする（#3143 Codex P2 再指摘・PR #3582 Codex P2 /
-//! Cursor Bugbot 指摘対応）**: 呼び出し側がヒントを `span` 等 1 つの子要素へ
-//! 包んだだけでは、その `span` は既定 `display: inline` のままで、`kbd` と
-//! 説明テキストの間の空白で内部折り返しが起こり得る。一方、子要素全体へ
-//! `white-space: nowrap` を掛けると、`overflow-wrap` は CSS Text の仕様上
-//! `white-space` が折り返しを許す場合にしか効かないため併記しても無効であり、
-//! ヒントがコンテナ幅を超える狭幅・文字拡大時に `root` の `overflow: hidden`
-//! （上記「`dialog` のスクロール」節と同じ border-radius クリップ目的）で
-//! 説明文が切れる。[`stylesheet`] は次の 2 規則を raw CSS で追記し、
-//! 「ヒント 1 件のまとまり」と「コンテナ幅での折り返し」を両立させる
-//! （`SlotRecipe` は named slot 単位のセレクタしか生成できず、専用サブ
-//! パートを設けない方針のまま子要素へ規則を当てるには raw CSS 追記が必要。
-//! `crate::button_group` と同型の手段）。
+//! `white-space: nowrap` にする**: 呼び出し側がヒントを `span` 等 1 つの
+//! 子要素へ包んだだけでは、その `span` は既定 `display: inline` のままで、
+//! `kbd` と説明テキストの間の空白で内部折り返しが起こり得る。一方、子要素
+//! 全体へ `white-space: nowrap` を掛けると、`overflow-wrap` は CSS Text の
+//! 仕様上 `white-space` が折り返しを許す場合にしか効かないため併記しても
+//! 無効であり、ヒントがコンテナ幅を超える狭幅・文字拡大時に `root` の
+//! `overflow: hidden`（border-radius クリップ目的）で説明文が切れる。
+//! [`stylesheet`] は次の 2 規則を raw CSS で追記し、「ヒント 1 件の
+//! まとまり」と「コンテナ幅での折り返し」を両立させる（`SlotRecipe` は
+//! named slot 単位のセレクタしか生成できないため。`crate::button_group` と
+//! 同型の手段）。
 //!
 //! - `[data-scope="command"][data-part="footer"] > *`: `display: inline-flex`
 //!   で `kbd` と説明文を 1 つの flex コンテナに入れ（内部は既定
@@ -152,8 +147,7 @@
 //! `overflow-y: auto`（横方向のみ `overflow-x: hidden`）とし、画面高が
 //! 低く候補（`item`）が多い環境で `root`（`input` + `list`）の実高が
 //! `dialog` の `max-height` を超えても末尾がクリップされたまま到達不能に
-//! ならないようにする（`dialog` 自体がスクロールコンテナになる。フォーカス
-//! リング指摘・#2241 codex レビュー対応）。
+//! ならないようにする（`dialog` 自体がスクロールコンテナになる）。
 //!
 //! # フォーカスリング（`input` の `outline: none` を `root` と `dialog`
 //! の `:focus-within` で補う）
@@ -171,20 +165,19 @@
 //! フォーカス位置を視認できる）。単独 `root`（`dialog` の外）ではこの
 //! `Outside` オフセットのリングがそのまま可視化される。
 //!
-//! **`dialog` 内では `root` のリングだけでは不十分（#2241 codex レビュー
-//! P1 指摘）**: 公開 Examples のように `dialog` → `root` → `input` と入れ
-//! 子にした構成では、`root` の `Outside` リングは `root` 自身の外側へ
-//! はみ出して描画される。`dialog` は `padding: 0` かつ
-//! `overflow-x: hidden`/`overflow-y: auto`（上記「`dialog` のスクロール」
-//! 節参照）を持つため、この祖先のクリッピングコンテキストにより `root`
-//! のリングは `dialog` の境界で見えなくなる（`outline` は自分自身の
-//! `overflow` では切れないが、祖先の `overflow: hidden`/`auto` では
-//! クリップされる CSS の性質）。このため本 `recipe` は [`dialog`]
-//! 自身にも `:focus-within` の canonical リングを登録する（`dialog` 自体
-//! の `overflow` はその要素自身の `outline` を切らないため、`dialog` の
-//! 外枠として確実に可視化される）。`dialog` を使わない単独 `root` の
-//! 構成では `dialog` slot 自体が存在せずこのセレクタは発火しないため、
-//! 二重リングにはならない。
+//! **`dialog` 内では `root` のリングだけでは不十分**: 公開 Examples のように
+//! `dialog` → `root` → `input` と入れ子にした構成では、`root` の `Outside`
+//! リングは `root` 自身の外側へはみ出して描画される。`dialog` は
+//! `padding: 0` かつ `overflow-x: hidden`/`overflow-y: auto`（上記「`dialog`
+//! の `[hidden]`・幅トークン・backdrop 不在」節参照）を持つため、この祖先の
+//! クリッピングコンテキストにより `root` のリングは `dialog` の境界で
+//! 見えなくなる（`outline` は自分自身の `overflow` では切れないが、祖先の
+//! `overflow: hidden`/`auto` ではクリップされる CSS の性質）。このため本
+//! `recipe` は [`dialog`] 自身にも `:focus-within` の canonical リングを
+//! 登録する（`dialog` 自体の `overflow` はその要素自身の `outline` を
+//! 切らないため、`dialog` の外枠として確実に可視化される）。`dialog` を
+//! 使わない単独 `root` の構成では `dialog` slot 自体が存在せずこの
+//! セレクタは発火しないため、二重リングにはならない。
 //!
 //! # `shortcut` 内への `kbd` 合成
 //!
@@ -226,13 +219,13 @@
 //! - **#2069（`fandhe-frontend-wasm-full` 配線）**: 絞り込み・実行フック・
 //!   キーボード操作・フォーカストラップの配線（上記「責務境界」節参照）。
 //! - **`dialog` backdrop の新設**: headless anatomy の変更を伴うため
-//!   本イシューでは追随しない（上記「`dialog` の `[hidden]`・幅トークン・
-//!   backdrop 不在」節参照）。
+//!   追随しない（上記「`dialog` の `[hidden]`・幅トークン・backdrop 不在」
+//!   節参照）。
 //! - **`Command`/`CommandAction` 状態機械の再エクスポート**:
 //!   [`crate::combobox`]/[`crate::select`]/[`crate::menu`] と同じ判断
 //!   （上記「状態機械を持たない理由」節参照）。
 //! - **`examples/` への追加**: `embedded-examples` バイト一致同期・cli
-//!   semver バンプ連鎖を誘発するため、本イシューでは対象外とする。
+//!   semver バンプ連鎖を誘発するため対象外とする。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::{decl, serialize_rule};
@@ -419,11 +412,10 @@ fn recipe() -> SlotRecipe {
             // `dialog` 内では `root` の `Outside` リングが祖先 `dialog` の
             // `padding: 0`/`overflow-x: hidden`/`overflow-y: auto` に
             // よってクリップされ見えなくなる（モジュール doc「`dialog`
-            // 内では `root` のリングだけでは不十分」節参照、#2241 codex
-            // レビュー P1 対応）。`dialog` 自身の `:focus-within` へも
-            // canonical リングを登録し、`dialog` を使わない構成では
-            // `dialog` slot 自体が無くこのルールが発火しないため二重
-            // リングにはならない。
+            // 内では `root` のリングだけでは不十分」節参照）。`dialog`
+            // 自身の `:focus-within` へも canonical リングを登録し、
+            // `dialog` を使わない構成では `dialog` slot 自体が無くこの
+            // ルールが発火しないため二重リングにはならない。
             "dialog",
             StateCondition::FocusWithin,
             focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Outside),

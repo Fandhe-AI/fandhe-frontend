@@ -1,6 +1,6 @@
-//! styled ColorPicker（headless ラッパー、イシュー #839、親 #837/#520）。
+//! styled ColorPicker（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::color_picker`（イシュー #839）の Label /
+//! `fandhe_frontend_headless_ui::color_picker` の Label /
 //! Control / Positioner / Content / ChannelInput / ValueText / HiddenInput
 //! パーツをそのまま再エクスポートし、動的位置・色を伴う Root / Trigger /
 //! Area / AreaBackground / AreaThumb / ChannelSlider(+Track/+Thumb) は
@@ -52,12 +52,11 @@
 //! # エリア・スライダー群のサム状態表現（イシュー #1464、親トラッキング
 //! #1462、分割 2/3）
 //!
-//! 担当範囲は [`area`]/[`area_background`]/[`area_thumb`]/
+//! 対象は [`area`]/[`area_background`]/[`area_thumb`]/
 //! [`channel_slider`]/[`channel_slider_track`]/[`channel_slider_thumb`]
-//! （`hue-slider*`/`alpha-slider*` の 2 CSS slot）に限定する（トリガー・
+//! （`hue-slider*`/`alpha-slider*` の 2 CSS slot）に限る（トリガー・
 //! スウォッチ・プレビューは分割 1/3、チャネル入力・フォーマット切り替えは
-//! 分割 3/3 の担当であり、いずれも本イシューでは触れない）。7 軸チェック
-//! リストのうち以下を是正した:
+//! 分割 3/3 の担当）。
 //!
 //! - **フォーカスリング**: サム 3 slot（`area-thumb`/`hue-slider-thumb`/
 //!   `alpha-slider-thumb`）はいずれもネイティブフォーカス可能
@@ -67,19 +66,18 @@
 //!   部品のため [`FocusRingColor::Token`] を使う。
 //! - **disabled**: headless 層（`crates/headless-ui/src/color_picker.rs`）
 //!   の `area_thumb`/`channel_slider_thumb` は disabled 時に `data-disabled`
-//!   を出力するが、recipe 側が未消費だった。サム 3 slot へ
-//!   `StateCondition::Attr("data-disabled")` + [`disabled_declarations`]
-//!   を追加する。`area`（コンテナ）には `data-disabled` が出ないため付けない。
-//! - **角丸のトークン化**: `border-radius: 9999px`/`999px` の生リテラルを
-//!   `var(--fandhe-radius-full)`（[`crate::angle_slider`] の thumb と同型）
-//!   へ置換する（イシュー #1423 スケールトークン）。
-//! - **サム寸法の統一**: `area-thumb`（旧 0.9rem）とスライダーサム
-//!   （旧 1rem）の不揃いを `var(--fandhe-color-picker-thumb-size, 1rem)`
-//!   の共通 custom property 間接参照で解消する（[`crate::angle_slider`]
-//!   の `--fandhe-angle-slider-thumb-size` と同型）。
-//! - **transition**: サム 3 slot の base へ
+//!   を出力する。サム 3 slot へ `StateCondition::Attr("data-disabled")` +
+//!   [`disabled_declarations`] を登録する。`area`（コンテナ）には
+//!   `data-disabled` が出ないため付けない。
+//! - **角丸のトークン化**: `var(--fandhe-radius-full)`（[`crate::angle_slider`]
+//!   の thumb と同型、イシュー #1423 スケールトークン）。
+//! - **サム寸法**: `area-thumb` とスライダーサムは
+//!   `var(--fandhe-color-picker-thumb-size, 1rem)` の共通 custom property を
+//!   間接参照する（[`crate::angle_slider`] の `--fandhe-angle-slider-thumb-size`
+//!   と同型）。
+//! - **transition**: サム 3 slot の base に
 //!   `transition_declarations("box-shadow, border-color",
-//!   MotionDuration::Fast)` を追加する。`left`/`top`（ドラッグ中の位置
+//!   MotionDuration::Fast)` を持つ。`left`/`top`（ドラッグ中の位置
 //!   追従）は含めない — 追従が遅延して見えるため（[`crate::angle_slider`]
 //!   の `thumb` が `transform` を除外した判断と同型。`prefers-reduced-motion`
 //!   は `Theme::to_css` の duration 一括 0ms 化で自動対応）。
@@ -106,33 +104,31 @@
 //! # チャネル入力・値テキストの状態表現（イシュー #1465、親トラッキング
 //! #1462、分割 3/3）
 //!
-//! 担当範囲は [`channel_input`]/[`value_text`]（`channel-input`/
-//! `value-text` の 2 CSS slot）に限定する（トリガー・スウォッチ・
-//! プレビューは分割 1/3、エリア・スライダー群は分割 2/3 の担当であり、
-//! いずれも本イシューでは触れない）。7 軸チェックリストのうち以下を
-//! `channel-input`（HEX 直接入力欄）へ是正した:
+//! 対象は [`channel_input`]/[`value_text`]（`channel-input`/
+//! `value-text` の 2 CSS slot）に限る（トリガー・スウォッチ・プレビューは
+//! 分割 1/3、エリア・スライダー群は分割 2/3 の担当）。`channel-input`
+//! （HEX 直接入力欄）は次の通り。
 //!
-//! - **トークン化**: `font-family: monospace` の生値を `font-mono`
-//!   トークン（`var(--fandhe-font-font-mono)`）へ、未指定だった
-//!   `font-size` を `var(--fandhe-font-font-size-sm)` へ置換する。
+//! - **トークン化**: `font-family` は `font-mono` トークン
+//!   （`var(--fandhe-font-font-mono)`）、`font-size` は
+//!   `var(--fandhe-font-font-size-sm)`。
 //! - **フォーカスリング**: ネイティブ `<input>` のためサム 3 slot
 //!   （分割 2/3）と同型に [`StateCondition::FocusVisible`] +
 //!   [`focus_ring_declarations`] を登録する。`palette` 軸を持たない
 //!   部品のため [`FocusRingColor::Token`] を使う。
 //! - **disabled**: headless 層（`crates/headless-ui/src/color_picker.rs`）
 //!   の `channel_input` は disabled 時にネイティブ `disabled` 属性 +
-//!   `data-disabled` を出力するが recipe 側が未消費だった。
-//!   `StateCondition::Attr("data-disabled")` + [`disabled_declarations`]
-//!   を追加する。
+//!   `data-disabled` を出力する。`StateCondition::Attr("data-disabled")` +
+//!   [`disabled_declarations`] を登録する。
 //! - **hover**: テキスト入力は「背景を塗る」より「枠線強調」が参照 3
 //!   サイト共通の表現のため、`--fandhe-hover-bg` による背景塗り
 //!   （[`crate::recipe::hover_surface_declarations`]）ではなく、
 //!   `border-color: var(--fandhe-color-border-emphasized)` のみを
 //!   `.state("channel-input", StateCondition::Hover, ...)` として登録
 //!   する（サム 3 slot が同種の理由で背景塗りを避けた判断と同型）。
-//! - **transition**: base へ
+//! - **transition**: base に
 //!   `transition_declarations("border-color", MotionDuration::Fast)` を
-//!   追加する（hover の枠線強調のみに効く。focus ring は
+//!   持つ（hover の枠線強調のみに効く。focus ring は
 //!   [`focus_ring_declarations`] が `outline`/`outline-offset` のみを
 //!   変化させ `box-shadow` はどの状態でも変化しないため、
 //!   `box-shadow` は transition 対象に含めない。`prefers-reduced-motion`
@@ -145,7 +141,7 @@
 //!
 //! ## 意図的に追加しないもの（サイズ・バリアント軸）
 //!
-//! `width: 6rem` は部品ローカル固定値のまま維持する。参照サイトの
+//! `width: 6rem` は部品ローカル固定値とする。参照サイトの
 //! チャネル入力も固定幅であり、`size` variant の新設は親 #1462 が
 //! out-of-scope 宣言済みの判断（分割 2/3 と同型）を踏襲する。
 //!
@@ -155,25 +151,23 @@
 //!   EyeDropperTrigger・SwatchGroup 系・format 切替はスコープ外
 //!   （`fandhe_frontend_headless_ui::color_picker` モジュール doc 参照）。
 //! - **`format-select`（RGBA/HSLA 表示切替）・`EyeDropperTrigger`**:
-//!   イシュー #1465 のタイトルはこの 2 パーツへの言及を含むが、
 //!   headless 層の anatomy（`crates/headless-ui/src/color_picker.rs`）
 //!   には存在しない（headless 層は HEX 表示のみを提供し、format 切替・
 //!   EyeDropperTrigger は意図的にスコープ外と宣言済み）。pre-styled-ui
 //!   は headless の anatomy（`[data-scope][data-part]`）へ CSS を当てる
 //!   層のため、存在しないパーツへスタイルを実装することはできない。
-//!   headless 側への新パート追加は本イシューの範囲外（対象ファイルが
-//!   `crates/pre-styled-ui/src/color_picker.rs` + golden テストに限定
-//!   されるため）であり、anatomy の参照サイト突合はイシュー #1604
-//!   （headless-ui color-picker の anatomy / data-* 突合）が追跡する。
+//!   headless 側への新パート追加は範囲外（対象ファイルが
+//!   `crates/pre-styled-ui/src/color_picker.rs` + golden テストに限られる
+//!   ため）であり、anatomy の参照サイト突合はイシュー #1604（headless-ui
+//!   color-picker の anatomy / data-* 突合）が追跡する。
 //! - `saturation-slider`/`value-slider`（[`Channel::Saturation`]/
 //!   [`Channel::Value`]）専用の styled グラデーションは提供しない
 //!   （2 次元の [`area`] がこの 2 軸を担うため。呼び出し側が単軸スライダー
 //!   として使いたい場合は headless 自由関数を直接呼べる）。
-//! - `size`/`palette` variant は本イシューのスコープ外（`trigger()`/`root()`
-//!   のシグネチャ変更を伴う破壊的変更のため、3 分割イシュー全体を横断して
-//!   親 #1462 で判断すべき事項。イシュー #1463 でも見送りを継続する。
-//!   固定サイズ・単色の最小実装、最小サブセット方針は [`crate::color_swatch`](mod@crate::color_swatch)
-//!   と同型）。
+//! - `size`/`palette` variant はスコープ外（`trigger()`/`root()`
+//!   のシグネチャ変更を伴う破壊的変更のため、3 分割全体を横断して
+//!   親 #1462 で判断すべき事項。固定サイズ・単色の最小実装、最小サブセット
+//!   方針は [`crate::color_swatch`](mod@crate::color_swatch) と同型）。
 //! - `examples/headless-pre-styled-ui` への追加は crates.io 未公開の新
 //!   バージョンを参照できないためスコープ外（[`crate::slider`] 冒頭
 //!   rustdoc の先例どおり crates.io 公開後に追随）。
@@ -182,34 +176,32 @@
 //!
 //! 親 #1462 が定義する比較観点（サイズ / バリアント / 色 / `data-*` 状態 /
 //! ダーク / フォーカス / 余白・角丸・影 / hover / disabled / トランジション）
-//! のうち、本イシューが担当する `trigger`（現在色のプレビューボタン）分を
-//! 是正した。`area`/`area-thumb`/`hue-slider*`/`alpha-slider*` は #1464、
-//! `channel-input`/format 切替/eye-dropper は #1465 の担当であり、本モジュール
-//! 内の当該 slot 宣言・`SLOTS` 配列には触れていない。
+//! のうち `trigger`（現在色のプレビューボタン）分。`area`/`area-thumb`/
+//! `hue-slider*`/`alpha-slider*` は #1464、`channel-input`/format 切替/
+//! eye-dropper は #1465 の担当。
 //!
-//! - **是正した点**: サイズを `1.75rem` 固定から `Input` md と揃う
-//!   `--fandhe-size-control-height-md` トークン基準（部品ローカルの上書き点
-//!   `--fandhe-color-picker-trigger-size` を公開）へ、角丸を `radius-sm` から
-//!   `radius-md` へ変更した。`open`（枠線強調、[`crate::select`] の trigger と
-//!   同型）・`disabled`（[`disabled_declarations`]）・キーボードフォーカス
+//! - **仕様**: サイズは `Input` md と揃う `--fandhe-size-control-height-md`
+//!   トークン基準（部品ローカルの上書き点
+//!   `--fandhe-color-picker-trigger-size` を公開）、角丸は `radius-md`。
+//!   `open`（枠線強調、[`crate::select`] の trigger と同型）・`disabled`
+//!   （[`disabled_declarations`]）・キーボードフォーカス
 //!   （[`focus_ring_declarations`]）・hover（下記）の 4 状態と
-//!   [`transition_declarations`]（[`MotionDuration::Fast`]）を追加した。生の
-//!   色リテラル `#000` フォールバック（未注入時にプレビュー面が黒く見える
-//!   不具合）を `transparent` へ置換した。
+//!   [`transition_declarations`]（[`MotionDuration::Fast`]）を持つ。
+//!   `--fandhe-color-picker-preview` 未注入時のフォールバックは、プレビュー面が
+//!   黒く見えないよう `transparent`（生の色リテラル `#000` は使わない）。
 //! - **swatch / swatch-indicator / transparency-grid の対応関係**: headless
-//!   `color_picker` anatomy（イシュー #839）にこれらのパーツは存在しない
-//!   （headless モジュール冒頭 rustdoc で「styled 層で `ColorSwatch` 相当を
-//!   組み合わせて代替可能」とスコープ外宣言済み）。本モジュールの `SLOTS` は
-//!   headless anatomy と同期する契約のため、styled 側だけに架空のパートを
-//!   追加しない。代わりに `trigger` の `background-image` 3 層（前面 =
-//!   プレビュー色面 = swatch 相当、中間 = チェッカーボード = transparency-grid
-//!   相当、背面 = ボタン面）でこれらの見た目を実現し、`background-origin`/
-//!   `background-clip` を `content-box, content-box, border-box` として前 2 層
-//!   を `padding` の内側（swatch-indicator が囲む領域相当）に閉じ込める。
-//!   headless anatomy への専用パート追加（`swatch-group`/`swatch`/
-//!   `swatch-indicator`/`transparency-grid`）は別クレートのバンプ連鎖と
-//!   #1464/#1465 との衝突を避けるため本 PR のスコープ外とし、フォローアップ
-//!   Issue 提案として PR 本文へ記載する。
+//!   `color_picker` anatomy にこれらのパーツは存在しない（headless モジュール
+//!   冒頭 rustdoc で「styled 層で `ColorSwatch` 相当を組み合わせて代替可能」と
+//!   スコープ外宣言済み）。本モジュールの `SLOTS` は headless anatomy と同期
+//!   する契約のため、styled 側だけに架空のパートを追加しない。代わりに
+//!   `trigger` の `background-image` 3 層（前面 = プレビュー色面 = swatch 相当、
+//!   中間 = チェッカーボード = transparency-grid 相当、背面 = ボタン面）で
+//!   これらの見た目を実現し、`background-origin`/`background-clip` を
+//!   `content-box, content-box, border-box` として前 2 層を `padding` の内側
+//!   （swatch-indicator が囲む領域相当）に閉じ込める。headless anatomy への
+//!   専用パート追加（`swatch-group`/`swatch`/`swatch-indicator`/
+//!   `transparency-grid`）は別クレートのバンプ連鎖と #1464/#1465 との衝突を
+//!   避けるためスコープ外のフォローアップ。
 //! - **hover が `hover_surface_declarations()` を使わない理由**: 共通規約
 //!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §5）は
 //!   原則 `background: var(--fandhe-hover-bg)` だが、`trigger` は
@@ -219,8 +211,8 @@
 //!   共通）はそのまま使い、宣言のみ `border-color:
 //!   var(--fandhe-color-border-emphasized)` に差し替えている。
 //! - **チェッカーボードのタイルサイズ `8px 8px`**: [`crate::color_swatch`](mod@crate::color_swatch)
-//!   と同じ値を維持した。トークン化（例: `--fandhe-space-2` 系）は
-//!   `color_swatch` 側と同時に行うべき横断事項のため本 PR では行わない。
+//!   と同じ値。トークン化（例: `--fandhe-space-2` 系）は `color_swatch` 側と
+//!   同時に行うべき横断事項のため行わない。
 //!
 //! # スタイル調整（イシュー #2195、Forms 家族横断の disabled 規則）
 //!
@@ -323,9 +315,8 @@ fn opaque_hex(state: &ColorPicker) -> String {
 ///
 /// `hue-slider-track` は現在色に依存しない固定 CSS
 /// （`linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)`）
-/// のため、動的な custom property 注入は不要（[`opaque_hex`]/
-/// [`hue_swatch_hex`] を使うのは `area-background`/`alpha-slider-track` の
-/// みで、`hue-slider-track` 自体は本関数内の base 宣言に静的に埋め込む）。
+/// のため custom property 注入は不要（[`opaque_hex`]/[`hue_swatch_hex`] を
+/// 使うのは `area-background`/`alpha-slider-track` のみ）。
 ///
 /// # アルファスライダーのチェッカーボード
 ///
@@ -479,8 +470,7 @@ fn recipe() -> SlotRecipe {
             // `overflow` クリップで見えなくなる。`FocusRingOffset::Inset`
             // （要素の内側にリングを描く）へ切り替えることでクリップの
             // 影響を受けなくする（`crate::recipe::FocusRingOffset` の
-            // splitter/scroll-area 向け意図と同型の適用、イシュー #1464
-            // Bugbot 指摘対応）。
+            // splitter/scroll-area 向け意図と同型の適用）。
             focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Inset),
         )
         .base(
@@ -625,8 +615,7 @@ fn recipe() -> SlotRecipe {
             // する。`focus_ring_declarations` は `outline`/`outline-offset`
             // のみを変化させ `box-shadow` はどの状態でも変化しないため、
             // `box-shadow` を対象に含めると宣言だけが存在し実際には
-            // どの状態変化にも反応しない死んだ transition になる
-            // （イシュー #1465 codex-review 指摘対応）。
+            // どの状態変化にも反応しない死んだ transition になる。
             transition_declarations("border-color", MotionDuration::Fast),
         )
         .state(
@@ -701,8 +690,7 @@ fn recipe() -> SlotRecipe {
         // 冒頭 rustdoc「スタイル調整」節参照）。
         //
         // `StateCondition::Hover` ではなく `HoverExcept("data-state",
-        // "open")` を使う（PR #1740 Bugbot レビュー Medium severity 指摘
-        // 「Hover overrides open border」対応）: 素の `Hover` は
+        // "open")` を使う: 素の `Hover` は
         // `[data-state="open"]` より selector specificity が高く（`crate::
         // recipe::StateCondition::HoverExcept` rustdoc 参照）、open な
         // trigger にホバーすると open のアクセント枠線がホバー色へ
@@ -732,11 +720,9 @@ pub fn css() -> String {
 /// `state.root(...)` 経由の薄いラッパーとして定義する）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::root`] へそのまま渡す
-/// （イシュー #1604 是正: 従来は内部で `ColorPickerProps::default()` を
-/// 常に生成しており、通常 API では `readonly`/`invalid`/`required` を
-/// 部品全体へ一律伝播できなかった。[`trigger`]/[`area`]/
-/// [`area_background`]/[`area_thumb`]/[`channel_slider_thumb`] も同様に
-/// `&ColorPickerProps` を受け取る形へ統一する）。
+/// ため、`readonly`/`invalid`/`required` を部品全体へ一律伝播できる
+/// （[`trigger`]/[`area`]/[`area_background`]/[`area_thumb`]/
+/// [`channel_slider_thumb`] も同様に `&ColorPickerProps` を受け取る）。
 #[must_use]
 pub fn root<'a>(
     state: &ColorPicker,
@@ -753,8 +739,7 @@ pub fn root<'a>(
 /// する）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::trigger`] へそのまま
-/// 渡す（[`root`] の rustdoc「イシュー #1604 是正」参照。従来の
-/// `disabled: bool` 単独引数を置き換える）。
+/// 渡す（[`root`] の rustdoc 参照）。
 #[must_use]
 pub fn trigger<'a>(
     state: &ColorPicker,
@@ -772,7 +757,7 @@ pub fn trigger<'a>(
 /// styled area パーツを組み立てる（variant を持たない単純委譲）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::area`] へそのまま渡す
-/// （[`root`] の rustdoc「イシュー #1604 是正」参照）。
+/// （[`root`] の rustdoc 参照）。
 #[must_use]
 pub fn area<'a>(
     state: &ColorPicker,
@@ -788,7 +773,7 @@ pub fn area<'a>(
 /// パーツ（`drop_style_attr` で dedup、`hue_swatch_hex` 参照）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::area_background`] へ
-/// そのまま渡す（[`root`] の rustdoc「イシュー #1604 是正」参照）。
+/// そのまま渡す（[`root`] の rustdoc 参照）。
 #[must_use]
 pub fn area_background<'a>(
     state: &ColorPicker,
@@ -807,8 +792,7 @@ pub fn area_background<'a>(
 /// を含む `style` を付与する唯一のパーツ（`drop_style_attr` で dedup）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::area_thumb`] へそのまま
-/// 渡す（[`root`] の rustdoc「イシュー #1604 是正」参照。従来の
-/// `disabled: bool` 単独引数を置き換える）。
+/// 渡す（[`root`] の rustdoc 参照）。
 #[must_use]
 pub fn area_thumb<'a>(
     state: &ColorPicker,
@@ -872,8 +856,7 @@ pub fn channel_slider_track<'a>(
 /// 主要 UI だが、単軸スライダーとして呼ばれた場合の位置整合も保つ）。
 ///
 /// `props` を呼び出し側から受け取り [`ColorPicker::channel_slider_thumb`]
-/// へそのまま渡す（[`root`] の rustdoc「イシュー #1604 是正」参照。従来の
-/// `disabled: bool` 単独引数を置き換える）。
+/// へそのまま渡す（[`root`] の rustdoc 参照）。
 #[must_use]
 pub fn channel_slider_thumb<'a>(
     channel: Channel,
@@ -1070,7 +1053,7 @@ mod tests {
         // 宣言が失われず出力されることを確認する（連続 `.base()` 呼び出しの
         // 累積契約）。`box-shadow` は含めない: `channel-input` のどの状態
         // 変化（hover/focus-visible/disabled）も `box-shadow` を変化させ
-        // ないため（codex-review 指摘対応、rustdoc「transition」節参照）。
+        // ないため（rustdoc「transition」節参照）。
         assert!(out.contains("transition-property: border-color;"));
     }
 
@@ -1150,9 +1133,7 @@ mod tests {
     #[test]
     fn trigger_hover_excludes_open_state_so_open_border_is_not_overridden() {
         // hover が `[data-state="open"]` な要素を対象から除外することを
-        // 固定する（PR #1740 Bugbot レビュー Medium severity 指摘「Hover
-        // overrides open border」の回帰防止。`StateCondition::HoverExcept`
-        // rustdoc 参照）。open と hover のセレクタが互いに排他的であるため、
+        // 固定する（`StateCondition::HoverExcept` rustdoc 参照）。open と hover のセレクタが互いに排他的であるため、
         // open な trigger にホバーしても open 側の規則がそのまま適用される。
         let out = css();
         assert!(out.contains(

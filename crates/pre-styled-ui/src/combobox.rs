@@ -1,6 +1,6 @@
-//! styled Combobox（headless ラッパー、イシュー #749、親 #520）。
+//! styled Combobox（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::combobox`（イシュー #749）の Root / Label /
+//! `fandhe_frontend_headless_ui::combobox` の Root / Label /
 //! Control / Input / Trigger / ClearTrigger / Positioner / Content /
 //! ItemGroup / ItemGroupLabel / Item / ItemText / ItemIndicator 13 anatomy
 //! パーツを再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
@@ -8,7 +8,7 @@
 //! 従う（Combobox は Select の直接の姉妹コンポーネントであり、`size`
 //! variant・data-state 連動・キーボード操作系属性・positioning 連携の設計は
 //! すべて select 実装を踏襲する）。headless 側の 14 番目のパーツ
-//! `live_region`（イシュー #1069）は本層では意図的に再エクスポートしない
+//! `live_region` は本層では意図的に再エクスポートしない
 //! （視覚的非表示 CSS を伴う styled ラッパーは後続スコープ）。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`Combobox` 型・
@@ -67,17 +67,15 @@
 //! 開いた listbox が通常のフローに残らずオーバーレイ表示になるようにする
 //! （[`crate::select`] の `positioner` と同じ配置責務）。containing block を
 //! 提供する `position: relative` は共通の祖先である `root` に付与する
-//! （[`crate::select`] の `root`/`control`/`positioner` 配置と同型の判断、
-//! PR #575 Bugbot 指摘の教訓を踏襲）。
+//! （[`crate::select`] の `root`/`control`/`positioner` 配置と同型の判断）。
 //!
 //! # スタイル調整（イシュー #1467、control/input/trigger/clear-trigger
 //! パートのみ）
 //!
-//! 親 #1466（chakra-ui / ark-ui 基準への調整、Phase 2 / ルート #1420）のうち
+//! 親 #1466（chakra-ui / ark-ui 基準への調整）のうち
 //! `control`/`input`/`trigger`/`clear-trigger` の 4 パートを担当する。分割
 //! 2/2（`content`/`item`/`item-group`/`item-indicator`、#1468）とは
-//! ファイルを共有するため、以下は本イシューが確定した意図的差分である
-//! （checkbox 1/2、PR #1734・イシュー #1454 と同型の記録方針）:
+//! ファイルを共有する。以下は意図的差分である:
 //!
 //! - **variant 軸（chakra の `outline`/`subtle`/`flushed` 相当）は追加しない**。
 //!   追加は `root()` のシグネチャ変更（破壊的）を伴ううえ、Forms 家族横断の
@@ -89,53 +87,48 @@
 //!   であり参照サイト（chakra-ui/ark-ui）もこの面自体への hover 表現を
 //!   持たない。`trigger`/`clear-trigger`（クリック操作を担う slot）にのみ
 //!   `hover_bg_muted()` + `StateCondition::Hover` を付ける
-//! - **disabled 視覚は当初 `input`/`trigger` のみに付けていた**: 本イシュー
-//!   （#1467）着手当時、headless（`crates/headless-ui/src/combobox.rs`）が
-//!   `data-disabled` を出すのは `input`/`trigger` のみで、`control`/
-//!   `clear-trigger` へは出さなかったため対象外としていた。headless-ui
-//!   0.41.0（#1627）以降は `control`/`clear-trigger` へも出力するように
-//!   なり、Forms 家族横断規則（イシュー #2195）で `control` は
-//!   `cursor: not-allowed` のみ・`clear-trigger` は
-//!   `disabled_declarations()` を適用する是正を行った（下部「スタイル
-//!   調整（イシュー #2195）」節参照）
+//! - **disabled 視覚**: headless（`crates/headless-ui/src/combobox.rs`）は
+//!   `input`/`trigger`/`control`/`clear-trigger` に `data-disabled` を出す。
+//!   `input`/`trigger` は `disabled_declarations()`、`control` は
+//!   `cursor: not-allowed` のみ、`clear-trigger` は `disabled_declarations()`
+//!   を適用する（Forms 家族横断規則、下部「スタイル調整（イシュー #2195）」
+//!   節参照）
 //! - フォーカスリングは `control` の `:focus-within` を
 //!   `recipe::focus_ring_declarations`（`FocusRingColor::Token`、combobox は
 //!   palette 軸を持たないため）へ canonical 化した。`input` の
 //!   `outline: none` は祖先 `control` のリングと併存させる許容パターン
 //!   （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）で
 //!   あり維持する
-//! - `clear-trigger`（`<button>`）にブラウザ既定のボタン装飾（border・
-//!   背景）が露出していた実不具合を是正し、`trigger` と同じリセット
-//!   （`display: inline-flex`/`align-items: center`/`justify-content:
-//!   center`/`background: transparent`/`border: none`）+
-//!   `border-radius: var(--fandhe-radius-sm)` を追加した。`trigger` にも
-//!   hover 面の形状用に同じ `border-radius` を追加している
+//! - `clear-trigger`（`<button>`）はブラウザ既定のボタン装飾（border・
+//!   背景）を出さないよう、`trigger` と同じリセット
+//!   （`display: inline-flex`/`align-items: center`/
+//!   `justify-content: center`/`background: transparent`/`border: none`）
+//!   と `border-radius: var(--fandhe-radius-sm)` を持つ。`trigger` にも
+//!   hover 面の形状用に同じ `border-radius` を持つ
 //!
 //! # スタイル調整（イシュー #1468、content/item/item-group/item-indicator
 //! パートのみ）
 //!
 //! 親 #1466 のうち `content`/`item`/`item-group`/`item-indicator` の 4 パート
 //! （リスト側）を担当する。分割 1/2（`control`/`input`/`trigger`/
-//! `clear-trigger`、#1467、PR #1744）が確定した意図的差分（上記節）は
-//! 変更しない。本イシューが確定した意図的差分は以下（checkbox 1/2・2/2、
-//! イシュー #1454/#1737 と同型の記録方針）:
+//! `clear-trigger`、#1467）の意図的差分（上記節）は変更しない。本節の
+//! 意図的差分は以下:
 //!
-//! - **色トークン化**: `content` の `border-radius`（生 `0.375rem` →
-//!   `var(--fandhe-radius-md)`）・`box-shadow`（生 `rgba()` →
-//!   `var(--fandhe-shadow-md)`、[`crate::toast`] の `box-shadow:
-//!   var(--fandhe-shadow-md)` が先例）、`item` の `border-radius`（生
-//!   `0.25rem` → `var(--fandhe-radius-sm)`）をトークン参照へ置換した
-//! - **item の状態表現を追加**: headless（`crates/headless-ui/src/
-//!   combobox.rs::item`）が出す `data-disabled` を
+//! - **色トークン化**: `content` の `border-radius` は
+//!   `var(--fandhe-radius-md)`・`box-shadow` は `var(--fandhe-shadow-md)`
+//!   （[`crate::toast`] の `box-shadow: var(--fandhe-shadow-md)` が先例）、
+//!   `item` の `border-radius` は `var(--fandhe-radius-sm)`（いずれも生値でなく
+//!   トークン参照）
+//! - **item の状態表現**: headless
+//!   （`crates/headless-ui/src/combobox.rs::item`）が出す `data-disabled` を
 //!   [`crate::recipe::disabled_declarations`] で消費し、hover（`cursor:
 //!   pointer` を持つインタラクティブ slot）を
 //!   [`crate::recipe::hover_bg_muted`] +
-//!   `StateCondition::HoverExceptAttr("data-highlighted")` で追加した
-//!   （親イシュー指摘の代表欠落）。transition（`background, color`/
-//!   `MotionDuration::Fast`）も 1/2 の control/trigger と同型で純追加した
-//! - **hover と `data-highlighted` の優先順位（PR #1745 codex-review P1 /
-//!   Bugbot Medium 指摘対応）**: 素の `StateCondition::Hover` は
-//!   `@media (hover: hover)` 配下へ `[...]:hover:not([data-disabled])`
+//!   `StateCondition::HoverExceptAttr("data-highlighted")` で表す。
+//!   transition（`background, color`/`MotionDuration::Fast`）も
+//!   control/trigger と同型
+//! - **hover と `data-highlighted` の優先順位**: 素の `StateCondition::Hover`
+//!   は `@media (hover: hover)` 配下へ `[...]:hover:not([data-disabled])`
 //!   （詳細度 (0,4,0)）として出力され、highlight 表示のセレクタ
 //!   `[data-highlighted]`（(0,3,0)）に勝つ。ポインタが highlight 中の item
 //!   に重なると accent 背景が muted 背景で上書きされ、かつ
@@ -148,15 +141,14 @@
 //!   `data-highlighted=""` の存在属性として出すため、値等価の
 //!   `HoverExcept` へ空文字列を渡すと [`crate::css::is_valid_identifier`]
 //!   が拒否し規則ごと無音に脱落する）版の
-//!   `StateCondition::HoverExceptAttr("data-highlighted")` へ変更し、
+//!   `StateCondition::HoverExceptAttr("data-highlighted")` を使い、
 //!   highlight 中の item を hover の対象から除外することで highlight と
-//!   hover が重なる場合は highlight 側の規則のみが適用されるよう解消した。
-//!   既存の選択済み表示（`data-state="open"` → bg-muted）・highlight
-//!   （accent）の 2 段階設計自体は select 系ファミリーの確立済み設計であり
-//!   変更しない
-//! - **`item` をチェックマーク右端整列レイアウトへ**: `display: flex` /
-//!   `align-items: center` / `gap` を追加し、`item-indicator` へ
-//!   `margin-left: auto` を追加した
+//!   hover が重なる場合は highlight 側の規則のみが適用される。
+//!   選択済み表示（`data-state="open"` → bg-muted）・highlight（accent）の
+//!   2 段階設計は select 系ファミリーの確立済み設計であり変更しない
+//! - **`item` はチェックマーク右端整列レイアウト**: `display: flex` /
+//!   `align-items: center` / `gap` を持ち、`item-indicator` は
+//!   `margin-left: auto`
 //! - **`item-indicator` に `display` を宣言しない**: headless
 //!   （`crates/headless-ui/src/combobox.rs::item_indicator`）は非選択時に
 //!   `hidden` 存在属性を付ける。styled 側で `display` を宣言すると author
@@ -165,13 +157,11 @@
 //!   [`crate::action_bar`] の rustdoc に既知の教訓として明記済み）ため、
 //!   `margin-left`/`flex-shrink` 相当の非 `display` 宣言のみに留める
 //! - **`item-group` へ視覚宣言を追加しない**: `item-group` はコンテナで、
-//!   見た目は `item-group-label` が既に担っている。参照サイト
-//!   （chakra-ui/ark-ui）にも `item-group` 自体への視覚宣言は実質なく、
-//!   本イシューでも追加しない
-//! - **size 連動の `font-size` 軸は見送る**: 1/2 が「#1468 と衝突するため
-//!   見送り」とした事項と同じ理由（`--fandhe-combobox-*-padding` custom
-//!   property が root variant 経由で全パートへ波及する Forms 家族横断の
-//!   軸判断であり、本イシューでも単独先行しない）
+//!   見た目は `item-group-label` が担う。参照サイト（chakra-ui/ark-ui）
+//!   にも `item-group` 自体への視覚宣言は実質なく、追加しない
+//! - **size 連動の `font-size` 軸は見送る**: 1/2 と同じ理由
+//!   （`--fandhe-combobox-*-padding` custom property が root variant 経由で
+//!   全パートへ波及する Forms 家族横断の軸判断であり、単独先行しない）
 //! - **`content` の `max-height` + スクロール導入は見送る**: 7 軸
 //!   チェックリスト外であり、positioning 契約（`--fandhe-reference-width`/
 //!   `data-positioned`）への影響評価が必要なためスコープ外とする
@@ -207,15 +197,14 @@
 //!   対応にはしない）。
 //!
 //! disabled item・clear button・focus ring・hover と highlight の分離は
-//! #1467/#1468（PR #1744/#1745、上記節）で既に実装済みであり、shadcn 突合
-//! でも新規ギャップは見つからなかった。
+//! 上記各節（#1467/#1468）で実装済みであり、shadcn 突合でも新規ギャップは
+//! ない。
 //!
 //! # スタイル調整（イシュー #2195、Forms 家族横断の disabled / required 規則）
 //!
 //! 詳細な決定根拠・対応表は
 //! `docs/design/pre-styled-ui-forms-disabled-required-matrix.md` を正とする
-//! （[`crate::date_picker`] 同名節と同型の記録方針、二重管理回避のため本節
-//! では結論のみ記す）。
+//! （[`crate::date_picker`] 同名節と同型の記録方針、本節では結論のみ記す）。
 //!
 //! - **`control[data-disabled]` は `cursor: not-allowed` のみ**: headless
 //!   が `control` へ `data-disabled` を出すようになった
@@ -232,15 +221,14 @@
 //! # presence_transition 適用（イシュー #2391）
 //!
 //! [`crate::recipe::SlotRecipe::presence_transition`]（select 同名節と同型
-//! の適用、#2383 で実装済みの transition ベース preset）を `content` slot
-//! へ適用し、開閉時にフェード + 軽いスケールの enter/exit アニメーションを
-//! 付与する。combobox の `content` は select と異なり `overflow-y`/
-//! `max-height` を持たない（上記「意図的に参考サイトへ合わせない点」節の
-//! 見送り事項）ため、衝突懸念自体が構造的に生じない。duration は select と
-//! 同じ `MotionDuration::Fast` を選ぶ（既存の視覚言語に揃える）。exit 方向
-//! の視覚化に関する制約も select と同じ（`positioner` が
-//! `presence_transition` を持たないため祖先の UA 既定 `display: none` が
-//! 先に効く）。
+//! の適用、transition ベース preset）を `content` slot へ適用し、開閉時に
+//! フェード + 軽いスケールの enter/exit アニメーションを付与する。
+//! combobox の `content` は select と異なり `overflow-y`/`max-height` を
+//! 持たない（上記 #1468 節の見送り事項）ため、衝突懸念自体が構造的に
+//! 生じない。duration は select と同じ `MotionDuration::Fast`（既存の視覚
+//! 言語に揃える）。exit 方向の視覚化に関する制約も select と同じ
+//! （`positioner` が `presence_transition` を持たないため祖先の UA 既定
+//! `display: none` が先に効く）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -524,29 +512,24 @@ fn recipe() -> SlotRecipe {
             StateCondition::Hover,
             hover_surface_declarations(),
         )
-        // item の hover 実適用（イシュー #1468。`@media (hover: hover)`
-        // ブロック内へ集約される）。`StateCondition::Hover` ではなく
-        // `StateCondition::HoverExceptAttr("data-highlighted")` を使う
-        // （PR #1745 codex-review P1 / Bugbot Medium 指摘対応）: 素の
+        // item の hover 実適用（`@media (hover: hover)` ブロック内へ集約される）。
+        // `StateCondition::Hover` ではなく
+        // `StateCondition::HoverExceptAttr("data-highlighted")` を使う: 素の
         // `Hover` は `[data-highlighted]`（(0,3,0)）より selector
         // specificity が高く（`:hover:not([data-disabled])` は (0,4,0)、
         // `crate::recipe::StateCondition::HoverExceptAttr` rustdoc 参照）、
-        // highlight 中の item にポインタが重なると muted 背景が accent
-        // 背景を上書きし virtual focus の視覚状態（アクセント背景 +
-        // `--fandhe-color-accent-fg` 文字色）が失われ、
-        // `hover_surface_declarations()` は `background` shorthand のみを
-        // 差し替えるため文字色（accent-fg）だけが残存しコントラストが
-        // 崩れる問題があった。headless
-        // `crates/headless-ui/src/combobox.rs::item` は `data-highlighted`
-        // を常に空文字値 `data-highlighted=""` の存在属性として出すため、
-        // 値等価の `StateCondition::HoverExcept("data-highlighted", "")`
-        // は `is_valid_identifier` が空文字列を拒否し規則ごと無音に
-        // 脱落する（[`crate::color_picker`] の `trigger`/
-        // `HoverExcept("data-state", "open")` と同型の判断だが値が
-        // 空でない点が異なるため使えなかった）。存在属性版
-        // `HoverExceptAttr` は highlight 中の item 自体を hover の対象
-        // から除外するため、highlight かつポインタ重複中は highlight 側
-        // の規則のみが適用される。
+        // highlight 中の item にポインタが重なると muted 背景が accent 背景を
+        // 上書きし virtual focus の視覚状態が失われる。
+        // `hover_surface_declarations()` は `background` shorthand のみを差し替える
+        // ため、文字色（accent-fg）だけが残ってコントラストが崩れる。headless
+        // `crates/headless-ui/src/combobox.rs::item` は `data-highlighted` を
+        // 常に空文字値 `data-highlighted=""` の存在属性として出すため、値等価の
+        // `HoverExcept("data-highlighted", "")` は `is_valid_identifier` が空
+        // 文字列を拒否し規則ごと無音に脱落する（[`crate::color_picker`] の
+        // `trigger`/`HoverExcept("data-state", "open")` と同型の判断）。存在
+        // 属性版 `HoverExceptAttr` は highlight 中の item を hover の対象から
+        // 除外するため、highlight かつポインタ重複中は highlight 側の規則のみが
+        // 適用される。
         .state(
             "item",
             StateCondition::HoverExceptAttr("data-highlighted"),
@@ -1002,8 +985,7 @@ mod tests {
             .find("@media (hover: hover) {")
             .expect("hover media query block must exist");
         let media_block = &css[media_idx..];
-        // PR #1745 codex-review P1 / Bugbot Medium 指摘対応: highlight 中の
-        // item を hover 対象から除外する `:not([data-highlighted])` を
+        // highlight 中の item を hover 対象から除外する `:not([data-highlighted])` を
         // 伴う（モジュール rustdoc「hover と `data-highlighted` の優先順位」
         // 節参照）。
         assert!(media_block.contains(
