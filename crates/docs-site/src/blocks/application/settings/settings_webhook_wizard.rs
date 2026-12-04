@@ -1,96 +1,23 @@
-//! `settings-webhook-wizard` block（イシュー #3022。親トラッキング #2951
-//! 「Blocks 目的別パーツ拡充」配下）。Webhook を「宛先 → イベント → 確認」の
-//! 3 段ステップで作るステップ式フローの合成例。
-//!
-//! # 使用部品
-//!
-//! `steps` / `field` / `input` / `checkbox` / `button` の 5 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 参照について
-//!
-//! 対応表 ID R0383（主参照、代表構成）のみを記録する。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 実物は未参照で、Issue 本文のレイアウト仕様のみから組み立てた
-//! （`onboarding_centered_steps`/`settings_webhook_form` と同じ扱い）。
-//!
+//! `settings-webhook-wizard` block。Webhook を「宛先 → イベント → 確認」の 3 段ステップで作る合成例。対応表 ID は R0383（主参照）のみ。部品 5
+//! 件（`steps`/`field`/`input`/`checkbox`/`button`）のみで、[`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs`
+//! が検証）。`<form>`・状態機械は持たず、ボタンは既定 `type="button"` で送信先を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。checkbox は
+//! `disabled: true` を共有する（有効だとラベルクリックで `checked` が切り替わり、SSR 固定の `indicator` と乖離するため）。減光は [`LAYOUT_CSS`] の
+//! `[data-scope="checkbox"][data-part="root"][data-blocks-settings-webhook-wizard-checkbox][data-disabled]` が
+//! `opacity: 1`/`cursor: default` に中和する。id は [`field_id`] で `blocks-settings-webhook-wizard-<instance>-<suffix>`、checkbox
+//! の `name` も同様に分ける。root の CSS フックは `data-blocks-settings-webhook-wizard-*`、素の `div`/`h3`/`p`/`dl`/`span` は
+//! `.blocks-settings-webhook-wizard-*`（`drop_class_attr`）。インスタンス見出しは素の `h3`（ページ側が `h2` を出す。`heading` は指定 5 部品外）。
+//! 名前・URL・イベント名は `example.com` 配下の架空値で、機微欄は持たない。
 //! # 3 インスタンスで各ステップを併記する理由（無 JS のため静的併記）
-//!
-//! `Steps::new(3, step_index, Orientation::Horizontal)` を変えた 3
-//! インスタンスを縦に並べ、各インスタンスは現在ステップの内容のみを描画
-//! する（[`fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui::
-//! steps::Steps::content`] が非現在 index を `hidden` にする契約のため、
-//! そもそも非表示パネルを作らない。`onboarding_centered_steps` と同型）。
-//!
-//! - **destination**（step 0）: 名前・エンドポイント URL の `field`/`input`
-//!   （`readonly: true`、架空値）。
-//! - **events**（step 1）: 購読イベントの `checkbox` 4 件（2 件 checked）。
-//! - **review**（step 2）: 素の `dl`/`dt`/`dd` で、名前・URL・購読イベントの
-//!   要約を表示する（`description-list` 部品は指定 5 部品に含まれないため
-//!   使わない）。
-//!
+//! `Steps::new(3, step_index, Orientation::Horizontal)` を変えた 3 インスタンスを縦に並べ、各々が現在ステップの内容のみを描画する（`steps::Steps::content`
+//! が非現在 index を `hidden` にする契約のため、非表示パネルを作らない）。
+//! - destination（step 0）: 名前・URL の `field`/`input`（`readonly: true`）。events（step 1）: 購読イベント `checkbox` 4 件（2 件 checked）。
+//! - review（step 2）: 素の `dl`/`dt`/`dd` で要約（`description-list` は指定部品外）。
 //! # steps 上部ナビを `trigger` ボタンにしない理由
-//!
-//! `steps::trigger` は実 `<button>` であり、無 JS の docs サイトでは押しても
-//! 何も起きない dead control になる（`onboarding_centered_steps` と同型の
-//! 判断）。番号・ラベルは `item` 直下へ [`step_item`] で静的に組み立て、
-//! 完了ステップにはチェック SVG（`role="img"` + `aria-label="完了"` で
-//! アクセシブルネームを明示）を、現在・未完了ステップには番号テキストを
-//! 入れる。現在ステップの強調は pre-styled の `data-state="current"`
-//! スタイルと `aria-current="step"` に任せ、追加 CSS は書かない。
-//!
+//! `steps::trigger` は無 JS で押しても動かない dead control になる。番号・ラベルは [`step_item`] で静的に組み、完了はチェック SVG（`role="img"` +
+//! `aria-label="完了"`）、現在・未完了は番号テキスト。現在の強調は `data-state="current"` と `aria-current="step"` に任せ、追加 CSS は書かない。
 //! # 前へ / 次へを `button` で組み、常に disabled にする理由
-//!
-//! Issue 指定の 5 部品に `steps::prev_trigger`/`next_trigger` は含まれない
-//! ため、[`fandhe_frontend_pre_styled_ui::button::button`] で組む。押しても
-//! 何も起きない dead control を操作可能に見せないよう、全インスタンスで
-//! `ButtonProps { disabled: true, .. }` を固定する（`onboarding_centered_steps`
-//! の `nav_actions` と同じ判断）。減光は中和しない（操作不能であることを
-//! 視覚的にも伝える、`list_people.rs` と同型）。
-//!
-//! # checkbox をネイティブ disabled にし、減光のみ中和する理由
-//!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では JS ハイドレーションなしでもラベルクリック・
-//! キーボード操作でブラウザが `checked` をネイティブに切り替えてしまう
-//! 一方、`indicator` の見た目は SSR 時の `checked` 引数から固定生成される
-//! ため追従しない（`form_layout_stacked.rs`/`onboarding_centered_steps.rs`
-//! と同型の判断）。全 checkbox で `disabled: true` を共有し、[`LAYOUT_CSS`]
-//! の `[data-scope="checkbox"][data-part="root"]
-//! [data-blocks-settings-webhook-wizard-checkbox][data-disabled]` 規則で
-//! `opacity: 1`/`cursor: default` に中和する。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは `button::button` の既定
-//! `type="button"` のまま送信先を持たず、実際の送信処理・バリデーションは
-//! 利用者自身の Rust/JS コードで実装する（`docs/policy/
-//! intentional-non-adoption.md` §3.25）。
-//!
-//! # id とスタイルフックの規約
-//!
-//! id は [`field_id`] で `blocks-settings-webhook-wizard-<instance>-<suffix>`
-//! の形に一意化し、checkbox の `name` 属性も同様に分ける
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` を通す）。
-//! `steps`/`field`/`input`/`checkbox`/`button` の root には
-//! `data-blocks-settings-webhook-wizard-*` 属性を、素の `div`/`h3`/`p`/`dl`/
-//! `span` には `.blocks-settings-webhook-wizard-*` class を使う
-//! （`drop_class_attr` の契約、`onboarding_centered_steps` と同型）。
-//!
-//! # 見出しレベル（`H3`）
-//!
-//! ページ側が `## Demo` として `h2` を出すため、インスタンス見出しは素の
-//! `h3` 要素にする（`heading` 部品は Issue 指定 5 部品に含まれないため
-//! 使わない）。
-//!
-//! # ダミー素材について
-//!
-//! 名前・エンドポイント URL・購読イベント名はすべて独自の日本語・
-//! `example.com` 配下の架空値で、実在の人物・企業・クレデンシャルとは
-//! 無関係。署名シークレットのような機微欄はそもそも持たない。
+//! 指定 5 部品に `steps::prev_trigger`/`next_trigger` は無いため [`fandhe_frontend_pre_styled_ui::button::button`] で組み、dead control
+//! を操作可能に見せないよう全インスタンスで `ButtonProps { disabled: true, .. }` を固定する。減光は中和しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

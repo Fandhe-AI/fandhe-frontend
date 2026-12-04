@@ -1,83 +1,21 @@
-//! `settings-webhook-tester` block（イシュー #3021、親 #2951。Application /
-//! Settings カテゴリ）。Webhook のテスト送信画面（宛先・イベント種類の
-//! 選択欄 → 送信されるペイロードのコード表示 → 送信ボタン → 送信結果の
-//! 静的合成例）。集約元は R0387（代表構成、主参照）の 1 件のみ。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings_webhook_detail`/`settings_webhook_stats` と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `native-select` / `field` / `code` / `button` / `badge` / `heading` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `blocks_nav.rs`/`blocks_contract.rs` が検証する）。`heading` は
-//! レビュー是正（下記「セクション見出しは TOC へ混入しない `heading` を
-//! 使う」節）で追加した。他に新しい UI 部品は追加しない。
+//! `settings-webhook-tester` block。Webhook のテスト送信画面（宛先・イベント種類の選択欄 → ペイロードのコード表示 → 送信ボタン → 送信結果）の静的合成例。集約元は R0387 のみ。部品 6
+//! 件（`native-select`/`field`/`code`/`button`/`badge`/`heading`）は [`BLOCK`] の `parts` と一致させる契約。`<form>` は出さず、ボタンは既定
+//! `type="button"`。素の `h3` は `crate::layout::with_heading_anchors` の TOC 収集対象（h2/h3）に入り右目次へ混入するため、セクション見出しは
+//! `data-scope="heading"` を持つ [`fandhe_frontend_pre_styled_ui::heading::heading`]（`HeadingLevel::H3` + `HeadingSize::Sm`）
+//! を使う。`pre` 内の複数行 JSON は [`fandhe_frontend_pre_styled_ui::code::code`] のインラインチップ recipe（padding 付き・`display: inline`）
+//! で行ごとに分断されるため、`data-blocks-settings-webhook-tester-code` を [`LAYOUT_CSS`] で `display: block` + 背景・余白・角丸の除去に上書きする。
+//! `native_select` は `drop_class_attr` で `class` を除くため CSS フックは `data-blocks-settings-webhook-tester-*`、素の
+//! `div`/`pre`/`p`/`h4` は `class`。結果見出しの `h4` は `with_heading_anchors` が h2/h3 のみ収集するため TOC に混入せず、`heading` 化しない。
+//! ダミー素材: 宛先 URL は `example.com`、イベント種類・応答内容・エラー値は架空（実在のサービス・企業・PII・実クレデンシャル形式なし）。署名シークレット等のクレデンシャル様の値は出力しない。
 //!
 //! # 常に縦積み（ブレークポイントで横並びにしない）
-//!
-//! Issue 仕様どおり、狭幅・広幅を問わず全要素を縦に並べたまま固定する。
-//! `@container`/`@media` によるレイアウト切り替えは持たない。
+//! Issue 仕様どおり幅を問わず縦に並べ、`@container`/`@media` による切り替えは持たない。
 //!
 //! # 無 JS のため選択は送信・ペイロードに反映されない
-//!
-//! docs サイトは JS ハイドレーションを行わないため、`native-select` の
-//! 選択操作自体はネイティブに機能するが（`settings_api_keys_table.rs
-//! ::expiry_select` と同じ判断で `disabled` にはしない）、ペイロード表示・
-//! 送信ボタン・送信結果はいずれも選択値に追従しない静的固定である。この
-//! 不整合は本 Demo が「無 JS の静的合成例」であることの一般的な制約
-//! （`settings_webhook_form` 等と同型）であり、個別の注記はページ本文へ
-//! 委ねる。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の
-//! 既定 `type="button"` のまま用い、送信先・検証・永続化を一切持たない
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! `native-select` は `disabled` にしない（`settings_api_keys_table.rs::expiry_select` と同じ判断）が、ペイロード・送信ボタン・送信結果は選択値に追従しない静的固定。
 //!
 //! # 成功・失敗の 2 状態を並記する
-//!
-//! Issue 仕様の「送信結果は成功と失敗の 2 状態を並記」に従い、状態は
-//! `badge` の色（`ColorPalette::Success`/`Danger`）だけでなく文言
-//! （「成功」/「失敗」）でも判別できるようにする（色のみに依存しない
-//! A11y 配慮）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `native_select::native_select` は `drop_class_attr` で呼び出し側
-//! `class` を除去してから内部 variant クラスと合成するため、CSS フックは
-//! `data-blocks-settings-webhook-tester-*` 属性で渡す。素の `div`/`pre`/
-//! `p`/`h4` は `class="blocks-settings-webhook-tester-*"` を使う。
-//!
-//! # セクション見出しはページ右目次へ混入しない `heading` を使う
-//!
-//! 「テスト送信」「送信結果」の 2 見出しは素の `h3` だと
-//! `crate::layout::with_heading_anchors` の TOC 収集対象（h2/h3）に入り、
-//! ページ右目次・折りたたみ目次へ Demo 内見出しが混入する
-//! （Cursor Medium・Codex P2 指摘、`settings_integrations_list` と同型の
-//! 是正）。[`fandhe_frontend_pre_styled_ui::heading::heading`] は
-//! `data-scope="heading"` を持ち `with_heading_anchors` の除外対象になる
-//! ため、`HeadingLevel::H3` + `HeadingSize::Sm`（`settings_integrations_list`
-//! のセクション見出しと同じ視覚サイズ）で置き換える。`BLOCK.parts` へ
-//! `heading` を追加する。結果見出し（`result_item` 内の `h4`
-//! 「成功した場合」/「失敗した場合」）は `heading_level` が h2/h3 のみを
-//! 収集対象とするため元々 TOC 非混入であり、変更しない。
-//!
-//! # `pre` 内の複数行コードはインラインチップ recipe を上書きする
-//!
-//! [`fandhe_frontend_pre_styled_ui::code::code`] はインライン片用の recipe
-//! （padding 付きチップ・`display: inline`）を持つため、`pre` 内の複数行
-//! JSON にそのまま適用すると行ごとに分断されたチップとして表示される
-//! （Cursor Medium 指摘）。`settings_event_accordion` と同型の是正として、
-//! `data-blocks-settings-webhook-tester-code` フックを `LAYOUT_CSS` 側で
-//! `display: block` + 背景・余白・角丸の除去へ上書きする。
-//!
-//! # ダミー素材について
-//!
-//! 宛先 URL は `example.com` ドメイン、イベント種類・応答内容・エラー値は
-//! すべて架空のものであり、実在のサービス・企業・PII・実クレデンシャル
-//! 形式を含まない。署名シークレット等のクレデンシャル様の値は出力しない。
+//! `badge` の色（`ColorPalette::Success`/`Danger`）だけでなく文言（「成功」/「失敗」）でも判別できるようにする（色のみに依存しない A11y 配慮）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -440,8 +378,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains('<'));
     }
 
-    /// Cursor（PRRT_kwDOTarxgc6nz0TY）・Codex（PRRT_kwDOTarxgc6n0NRX）指摘の
-    /// 回帰ガード: 素の `<h3>` はページ右目次（`.docs-toc`）の収集対象になる。
+    /// 素の `<h3>` はページ右目次（`.docs-toc`）の収集対象になる。
     /// 「テスト送信」「送信結果」を `heading` 部品（`data-scope="heading"`）
     /// へ置き換え、TOC 抽出関数を実際に通して非混入を固定する
     /// （`settings_api_keys_table`/`settings_integrations_list` と同型）。
@@ -460,7 +397,7 @@ mod tests {
         assert_eq!(html.matches("data-scope=\"heading\"").count(), 2);
     }
 
-    /// Cursor（PRRT_kwDOTarxgc6n0OB9）指摘の回帰ガード: `code::code` はインライン
+    /// `code::code` はインライン
     /// チップ recipe（`display: inline` + padding）を持つため、`pre` 内の
     /// 複数行 JSON へそのまま適用すると行ごとに分断されたチップとして表示
     /// される。`LAYOUT_CSS` が `data-blocks-settings-webhook-tester-code`

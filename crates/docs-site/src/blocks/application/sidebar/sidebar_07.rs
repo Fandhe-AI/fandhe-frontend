@@ -1,83 +1,23 @@
-//! `sidebar-07` block（イシュー #2090。shadcn/ui Blocks の
-//! `sidebar-07`〔icon 折りたたみ可能なサイドバー〕に相当する合成例で、
-//! `crate::blocks` モジュール doc の契約を `login_01`/`dashboard_01` に
-//! 続いて 3 件目に実装する）。
-//!
-//! # 使用部品
-//!
-//! `sidebar`（team switcher 付き header・collapsible 付き nav-main・
-//! Projects グループ・avatar + menu の footer）/ `collapsible`（nav-main の
-//! 折りたたみ行）/ `menu`（team switcher・user footer の閉じたドロップ
-//! ダウン）/ `avatar`（footer のユーザーアイコン）/ `breadcrumb`（inset
-//! ヘッダー）/ `separator`（inset ヘッダーの縦区切り）/ `icon`（自作の
-//! 単純幾何アイコン）の部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。
-//!
+//! `sidebar-07` block。shadcn/ui Blocks の `sidebar-07`（icon 折りたたみ可能なサイドバー）に相当する合成例。部品は
+//! `sidebar`/`collapsible`/`menu`/`avatar`/`breadcrumb`/`separator`/`icon` で [`BLOCK`] の `parts` と一致させる契約。`<form>` は出さず、
+//! ブランド名（`Acme Inc`/`Acme Corp.`/`Evil Corp.`）・ユーザー名・メールは架空（実企業名・実在人物・実クレデンシャル・PII なし）。メニューと折りたたみは静的な初期状態のみで、
+//! 選択・送信・永続化・認証処理は行わない。
 //! # 無 JS のため 2 状態を静的に並置する
-//!
-//! shadcn 側の `sidebar-07` は Cmd/Ctrl+B・トリガーボタンで開閉状態を
-//! 動的に切り替えるが、docs サイトは JS ハイドレーションを行わないため、
-//! expanded インスタンスと collapsed（icon）インスタンスを縦に並べて
-//! 静的に掲示する（`crate::blocks` モジュール doc の Blocks セクション
-//! 全体の設計方針、`docs/design/docs-site-blocks-section.md` §2 参照）。
-//!
+//! JS 前提の開閉は実演できないため expanded と collapsed（icon）の 2 インスタンスを縦に並べる（`docs/design/docs-site-blocks-section.md` §2）。
 //! # `asChild` 相当が無いことによる構造的差分
-//!
-//! shadcn の `sidebar-07` は `SidebarMenuButton` を `CollapsibleTrigger
-//! asChild`（nav-main の各行）/ `DropdownMenuTrigger asChild`（team
-//! switcher・user footer）で包み、1 つの `<button>` に両方の役割を
-//! 持たせる。本リポジトリの `sidebar::menu_button`/`collapsible::trigger`/
-//! `menu::trigger` はいずれも独立した要素を出力し、ボタンの入れ子は
-//! 不正な HTML になるため同じ構造は取れない。本実装では nav-main の行は
-//! `collapsible::trigger` を、team switcher・user footer は `menu::trigger`
-//! を行本体とし、`sidebar::menu_button` 相当の見た目は [`LAYOUT_CSS`] で
-//! 補う。この不足（`sidebar::menu_button` に collapsible/menu の trigger
-//! 役割を委譲する asChild 相当の手段が無い）は Phase 4 親イシュー #2057 へ
-//! コメントで送る（`.claude/rules/out-of-scope-tracking.md` 対応、新規
-//! Issue は起票しない）。
-//!
+//! shadcn は `SidebarMenuButton` を `CollapsibleTrigger asChild`/`DropdownMenuTrigger asChild` で包み 1 つの `<button>`
+//! に両役割を持たせるが、各 trigger は独立した要素でボタンの入れ子は不正な HTML。nav-main の行は `collapsible::trigger`、team switcher・user footer は
+//! `menu::trigger` を行本体とし、`menu_button` 相当の見た目は [`LAYOUT_CSS`] で補う。この不足は Phase 4 親イシュー #2057 で追跡する。
 //! # icon 折りたたみ時に自動で隠れないものへの補完 CSS
-//!
-//! `sidebar::stylesheet` の `ICON_COLLAPSED` 規則が視覚的に隠すのは
-//! `sidebar` 自身のパーツ（`group-label`/`menu-badge`/`menu-button` 内側
-//! ラベル等）のみで、`collapsible::trigger`/`menu::trigger` のラベル・
-//! chevron はこの規則の対象外である（sidebar scope に属さないため）。
-//! 本モジュールはラベル・chevron に `data-blocks-sidebar-07-label`/
-//! `-chevron` 属性を付け、[`LAYOUT_CSS`] が icon 折りたたみ時に前者を
-//! `crate::pre_styled_ui::visually_hidden::clip_declarations`
-//! （`pub(crate)` のため直接呼べず、同一の宣言列を書き写す）と同じ
-//! clip 手法で視覚的に隠す（ボタンのアクセシブルネームを保つ、WCAG
-//! 4.1.2）。後者（装飾用の chevron）は `display: none` で足りる。
-//! collapsed インスタンスでは nav-main の collapsible を常に `Closed`
-//! で組み、team switcher・user footer の menu も常に `Closed` で組む
-//! （閉状態の掲示のみ、`aria-expanded="false"` が自動で付く）。
-//!
-//! # `<form>` を使わない・認証処理を持たない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ブランド名（`Acme Inc`/`Acme Corp.`/`Evil Corp.`）・
-//! ユーザー名・メールアドレスはすべて架空のものであり、実企業名・実在
-//! 人物・実クレデンシャル・PII を含まない。team switcher・user footer の
-//! メニュー項目・nav-main の折りたたみはいずれも静的な初期状態を表示する
-//! のみで、選択・送信・永続化・認証処理は行わない。
-//!
+//! `sidebar::stylesheet` の `ICON_COLLAPSED` 規則は `sidebar` 自身のパーツのみを隠し、`collapsible::trigger`/`menu::trigger` のラベル・chevron
+//! は対象外。両者に `data-blocks-sidebar-07-label`/`-chevron` を付け、[`LAYOUT_CSS`] がラベルを
+//! `visually_hidden::clip_declarations`（`pub(crate)` のため同一の宣言列を書き写す）と同じ clip 手法で隠し（アクセシブルネームを保つ、WCAG 4.1.2）、chevron は
+//! `display: none`。
 //! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `sidebar` の全パーツ・`menu::root`・`avatar::root`・`breadcrumb::root`・
-//! `separator::separator` は呼び出し側 `attrs` の `class` を
-//! `drop_class_attr` により黙って除去する契約を持つ（`crate::blocks::mod`
-//! モジュール doc「CSS フック」節参照）。これらへの Demo 固有 CSS フックは
-//! `data-blocks-sidebar-07-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
-//! セレクタで対応する。素の `div`/`span`・headless 再エクスポート
-//! （`collapsible::*`、`menu::trigger`/`content`/`item` 等）は `class` が
-//! そのまま効くが、本 block では統一して `data-*` に揃える。
-//!
+//! `sidebar` 全パーツ・`menu::root`・`avatar::root`・`breadcrumb::root`・`separator::separator` は `class` を除く（`crate::blocks::mod`
+//! モジュール doc「CSS フック」節）ため、フックは `data-blocks-sidebar-07-*`。
 //! # アイコンは自作の単純幾何図形（著作物を複製しない）
-//!
-//! lucide 等の実アイコンセット由来の path データは使わず、
-//! `crate::showcase::sidebar_section` の先例（`M3 3h8v8H3z…`）と同程度の
-//! 単純な矩形図形を自作する（モジュール doc「shadcn 側との差分メモ」節
-//! 参照）。
+//! lucide 等の path データは使わず、`crate::showcase::sidebar_section` の先例（`M3 3h8v8H3z…`）と同程度の単純な矩形を自作する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

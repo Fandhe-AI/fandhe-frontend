@@ -1,70 +1,23 @@
-//! `settings-team-invite` block（イシュー #3016。Application/Settings
-//! カテゴリ）。上段のメンバー招待フォーム（メール + ロール + 招待ボタン）と
-//! 下段の既存メンバー一覧（アバター・名前・ロール・操作）を区切り線で
-//! つなぐ合成例。
-//!
-//! # 使用部品
-//!
-//! `field` / `input` / `native-select` / `button` / `separator` / `avatar` /
-//! `badge` / `menu` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 対応表 ID と `_/blocks-intake/` 不在について
-//!
-//! 主参照は対応表 ID R0268（集約元 1 件、差分なし）。`_/blocks-intake/` は
-//! 本イシュー着手時点で本 worktree に存在しないため、Demo は Issue 本文の
-//! レイアウト仕様のみから組み立てた（`profile-detail-datalist`〔#2937〕・
-//! `list-people`〔#2925〕と同じ扱い）。文言・配色・アイコンは独自に書く。
+//! `settings-team-invite` block。上段のメンバー招待フォーム（メール + ロール + 招待ボタン）と、下段の既存メンバー一覧を区切り線でつなぐ。主参照は対応表 ID R0268（差分なし）。Demo は Issue
+//! のレイアウト仕様のみから組み、文言・配色・アイコンは独自に書く。部品 8 件は [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。`class`
+//! を除く部品の CSS フックは `data-blocks-settings-team-invite-*`、素の `div`/`ul`/`li`/`span` は
+//! `.blocks-settings-team-invite-*`（`drop_class_attr`）。
 //!
 //! # `<form>` を出さない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり静的な合成例。招待フォーム
-//! は素の `div` で構造化し、ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま送信先・バリデーションを持たない
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。メールアドレスは
-//! `example.com` ドメインの架空値を使い、入力欄は `autocomplete="off"` で
-//! ブラウザ補完による実データ混入を避ける。
+//! 招待フォームは素の `div` で構造化し、ボタンは既定 `type="button"` で送信先・バリデーションを持たない（`docs/policy/intentional-non-adoption.md` §3.25）。メールは
+//! `example.com` の架空値で、入力欄は `autocomplete="off"` にしてブラウザ補完による実データ混入を避ける。
 //!
 //! # `ul`/`li` を素で使い `list` 部品を使わない理由
-//!
-//! Issue 指定の使用部品は 8 件（`list` を含まない）であり、既存メンバー
-//! 一覧は素の `fandhe_frontend_core::{ul, li}` で組む（`list` を使うと
-//! parts が 9 件になり契約と不一致になる）。
-//!
-//! # `class`/`data-*` の使い分け
-//!
-//! `field::root`/`button`/`avatar::root`/`badge`/`menu::trigger` 等の
-//! pre-styled-ui パーツは `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有の CSS フックは
-//! `data-blocks-settings-team-invite-*` 属性で渡す。素の `div`/`ul`/`li`/
-//! `span` には `class` がそのまま効くため `.blocks-settings-team-invite-*`
-//! クラスセレクタを使う。
+//! 使用部品は 8 件（`list` を含まない）で、使うと parts が 9 件になり契約と不一致になるため、素の `fandhe_frontend_core::{ul, li}` で組む。
 //!
 //! # `@container` で狭幅のとき縦積みにする理由
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@media` ではなく
-//! `form_layout_two_column` 等と同型の `@container` を使う。招待フォームへ
-//! `container-type: inline-size; container-name: blocks-settings-team-invite;`
-//! を宣言し、`(max-width: 36rem)` のときメール入力・ロール選択・招待
-//! ボタンを縦積みへ切り替える（Issue 本文の要件）。
-//!
+//! Demo 枠の幅はビューポート幅と一致しないため `@media` でなく `@container`。招待フォームに `container-type: inline-size; container-name:
+//! blocks-settings-team-invite;` を宣言し、`(max-width: 36rem)` で縦積みにする。
 //! # `menu` の id をページ内で一意にする理由
-//!
-//! 4 行の既存メンバー一覧はそれぞれ独立した `menu::root` を持つため、
-//! `menu::trigger`/`menu::content` の id・`aria-label` を行番号つきで一意化
-//! する（`list_people.rs` と同型の判断、
-//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! が重複を検知する）。menu は初期状態 `OpenState::Closed` 固定の静的表示
-//! （無 JS のため開閉操作は行えない）。
-//!
+//! 4 行が独立した `menu::root` を持つため、`menu::trigger`/`menu::content` の id・`aria-label` を行番号つきで一意化する
+//! （`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` が検知）。menu は `OpenState::Closed` 固定。
 //! # ダミー素材
-//!
-//! 氏名は `crate::blocks::dummy_assets::PERSON_NAMES` の架空セット、メール
-//! アドレスは `example.com` ドメインの独自架空値、アバター画像は
-//! `crate::blocks::dummy_assets::AVATAR_SRC`（ビルド時生成の同梱
-//! プレースホルダー SVG）を使う。実在の人物・企業・PII は含まない。
+//! 氏名は `dummy_assets::PERSON_NAMES`、メールは `example.com`、アバターは `dummy_assets::AVATAR_SRC`。実在の人物・企業・PII は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

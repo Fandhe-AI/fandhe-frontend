@@ -1,56 +1,23 @@
-//! `sidebar-grouped-nav` block（イシュー #2940。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下）。縦長サイドバーへ
-//! 「ロゴ / 検索欄 → 件数バッジ付きメインナビ → 見出し付き第 2 グループ
-//! （チーム）→ 最下部固定のプロフィール行 / ユーザーメニュー」を並べた
-//! 目的別パーツの合成例。
+//! `sidebar-grouped-nav` block。縦長サイドバーへ「ロゴ / 検索欄 → 件数バッジ付きメインナビ → 見出し付き第 2 グループ（チーム）→ 最下部固定のプロフィール行 / ユーザーメニュー」を並べた合成例。
 //!
 //! # 使用部品
-//!
-//! `sidebar` / `avatar` / `icon` / `input-group` / `input` / `field`
-//! （検索欄のアクセシブルラベル付け、`visually_hidden` と組み合わせる）/
-//! `menu`（footer のユーザーメニュー）を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約）。件数バッジは `sidebar::menu_badge` が単独で件数表示用
-//! の装飾を持つため（`crate::blocks::application::app_shell::
-//! app_shell_sidebar` の先例、Bugbot 指摘 PR #3324 参照）、汎用 `badge`
-//! 部品は追加で使わない。
+//! `sidebar`/`avatar`/`icon`/`input-group`/`input`/`field`（検索欄のラベル付け、`visually_hidden` と併用）/`menu`（footer のユーザーメニュー）で、
+//! [`BLOCK`] の `parts` と一致させる契約。件数バッジは `sidebar::menu_badge` が装飾を持つため汎用 `badge` は使わない（`app_shell_sidebar` の先例）。`sidebar`
+//! 全パーツ・`avatar::root`・`menu::root`・`field::root`・`input_group::root` は `class` を除く（`drop_class_attr`）ため CSS フックは
+//! `data-blocks-sidebar-grouped-nav-*`。
 //!
 //! # 無 JS のため 2 インスタンスを静的に並記する
+//! - インスタンス A: ロゴ header → メインナビ（件数バッジ・現在地強調、見出しなし）→ `Teams` → ユーザーメニュー footer（`sidebar_07::user_menu` と同型）。
+//! - インスタンス B: 検索欄 header → `Workspace` → `Teams` → プロフィール行 footer（メニューでなく `menu_button` 1 個、「プロフィール行」パターンの実演）。
 //!
-//! - インスタンス A: ロゴ header → メインナビ（見出しなし、件数バッジ・
-//!   現在地強調あり）→ 見出し付き `Teams` グループ → ユーザーメニュー
-//!   footer（`sidebar_07::user_menu` と同型）
-//! - インスタンス B: 検索欄 header → 見出し付き `Workspace` グループ →
-//!   見出し付き `Teams` グループ → プロフィール行 footer（メニューでは
-//!   なく `menu_button` 1 個のみ、「プロフィール行」パターンの実演）
-//!
-//! 配色違いの集約元はテーマ面色（`--fandhe-color-bg-muted` 等）だけで
-//! 吸収できるため Demo を増やさない（`docs/design/
-//! docs-site-blocks-section.md` §2 の設計方針、詳細は後述の「原案差分
-//! メモ」節）。id は `suffix`（`"logo"`/`"search"`）で一意化する
-//! （`sidebar_07` と同型、`demo_output_has_no_dangling_aria_references_
-//! or_duplicate_ids` 契約）。
+//! 配色違いの集約元はテーマ面色（`--fandhe-color-bg-muted` 等）で吸収できるため Demo を増やさない（`docs/design/docs-site-blocks-section.md` §2、「原案差分メモ」節）。
+//! id は `suffix`（`"logo"`/`"search"`）で一意化する。
 //!
 //! # `<form>` を使わない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。検索欄は `<input type="search">` のみで送信先を持たない。
-//! 人名・チーム名・役職・メールアドレスはすべて架空のものであり、実企業
-//! 名・実在人物・実クレデンシャル・PII を含まない。ナビ項目はすべて
-//! `href: None`（`<button type="button">`）とし、`href="#"` の死リンクを
-//! 出さない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `sidebar` の全パーツ・`avatar::root`・`menu::root`・`field::root`・
-//! `input_group::root` は呼び出し側 `attrs` の `class` を
-//! `drop_class_attr` により黙って除去する契約を持つ（`crate::blocks::mod`
-//! モジュール doc「CSS フック」節参照）。これらへの Demo 固有 CSS フックは
-//! `data-blocks-sidebar-grouped-nav-*` 属性で渡す。
-//!
+//! 検索欄は `<input type="search">` のみで送信先を持たない。人名・チーム名・役職・メールは架空で、実企業名・実在人物・実クレデンシャル・PII を含まない。ナビ項目は `href="#"` の死リンクを避け
+//! `href: None`（`<button type="button">`）に固定する。
 //! # アイコンは自作の単純幾何図形（著作物を複製しない）
-//!
-//! lucide 等の実アイコンセット由来の path データは使わず、`sidebar_03`/
-//! `sidebar_07` と同程度の単純な矩形図形を自作する。
+//! lucide 等の path データは使わず、`sidebar_03`/`sidebar_07` と同程度の単純な矩形を自作する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -599,8 +566,7 @@ pub const BLOCK: Block = Block {
 /// トークンのみを使う。
 ///
 /// provider の `min-width` は `sidebar::root` の既定幅（16rem）+ inset
-/// 側の可視域を確保できる値にする（codex 指摘 threadId
-/// PRRT_kwDOTarxgc6nB4pc: 20rem のままだと inset が約 4rem まで縮み、
+/// 側の可視域を確保できる値にする（20rem のままだと inset が約 4rem まで縮み、
 /// 見出し・プレースホルダーが実質非表示になる）。狭い画面は `.blocks-demo`
 /// の `overflow-x: auto`（本 CSS 冒頭）で横スクロールに委ね、
 /// `sidebar_03`/`sidebar_07` と同様「専用の狭画面レイアウトは定義しない」
