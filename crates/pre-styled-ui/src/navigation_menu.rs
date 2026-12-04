@@ -1,30 +1,26 @@
-//! styled Navigation Menu（headless ラッパー、イシュー #993、親 #932 Phase 8）。
+//! styled Navigation Menu（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::navigation_menu`（イシュー #993、#1654 で
-//! 7 パーツへ拡張）の Root / List / Item / Trigger / ItemIndicator / Content
-//! / Link 7 anatomy パーツと
+//! `fandhe_frontend_headless_ui::navigation_menu` の Root / List / Item / Trigger / ItemIndicator /
+//! Content / Link 7 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::navigation_menu::NavigationMenu`]
 //! （[`fandhe_frontend_headless_ui::state::SingleSelect`] を埋め込んだ
 //! 「高々 1 個の Trigger だけが開く」状態機械）をそのまま再エクスポートし、
 //! [`stylesheet`] で既定 CSS を追加提供する（[`crate::menubar`] と同型の
 //! 薄い委譲）。
 //!
-//! # レイアウト（トリガー行の重なり・縦ずれ回帰の予防、PR #1000 の反省）
+//! # レイアウト（トリガー行の重なり・縦ずれ回帰の予防）
 //!
 //! `item` に `position: relative` を、`content` に `position: absolute;
-//! top: 100%; left: 0;` を宣言する（一般的なナビゲーションドロップダウン。
-//! [`crate::menu`] の `positioner`（`absolute; top: 100%`）と同型）。
+//! top: 100%; left: 0;` を宣言する（[`crate::menu`] の `positioner`
+//! （`absolute; top: 100%`）と同型）。
 //!
 //! `list` の `align-items` は **`center` ではなく `flex-start` を既定にする**。
-//! トリガーの高さが揃っている通常表示では `center` と視覚的に同一だが、
-//! showcase で `content` をフロー内へ中和したときに 1 項目だけ縦に伸びて
-//! 他項目が縦ずれする回帰
-//!（`crates/docs-site/src/showcase.rs` の `SHOWCASE_LAYOUT_CSS` が
+//! トリガーの高さが揃っている通常表示では `center` と視覚的に同一だが、showcase で `content` をフロー内へ
+//! 中和したとき（`crates/docs-site/src/showcase.rs` の `SHOWCASE_LAYOUT_CSS` が
 //! `[data-scope="navigation-menu"][data-part="content"] { position: static;
-//! }` で `content` を中和した際に発生しうる、PR #1000 の Menubar showcase
-//! 修正 3 コミット目と同型の障害）を、`flex-start` を既定にすることで
-//! 構造的に発生させない（`center` のままだと、伸びた 1 項目の高さぶん
-//! flexbox が全項目を中央合わせし直し、隣接する未展開項目が上下にずれる）。
+//! }` で中和する）に 1 項目だけ縦に伸びて他項目が縦ずれする回帰を、
+//! `flex-start` により構造的に発生させない（`center` のままだと、伸びた 1 項目の
+//! 高さぶん flexbox が全項目を中央合わせし直し、隣接する未展開項目が上下にずれる）。
 //!
 //! # focus-visible リング
 //!
@@ -32,124 +28,90 @@
 //! キーボード操作時のみのフォーカスリングを
 //! [`crate::recipe::StateCondition::FocusVisible`] 経由で登録する
 //! （[`crate::menubar`]/[`crate::toolbar`] と同じ判断）。`link` はネイティブ
-//! `<a>` であり同様にフォーカス可能だが、本モジュールでは強調は
-//! `data-current`（アクティブリンク）側で表現し、`:focus-visible` は
-//! `trigger` のみに登録する（headless 層が `link` へ独自の highlight
-//! 状態を持たないため）。
+//! `<a>` であり同様にフォーカス可能だが、強調は `data-current`（アクティブ
+//! リンク）側で表現し、`:focus-visible` は `trigger` のみに登録する
+//! （headless 層が `link` へ独自の highlight 状態を持たないため）。
 //!
-//! # 担当パートの是正（イシュー #1700、親 #1530 の 1/2 分割。外枠パート
-//! `list`/`item`/`trigger`/`link` のみ担当。内部パート（`content`）と
-//! `data-state` 開閉トランジションは兄弟 #1701（2/2）の担当のため一切
-//! 触れていない）
+//! # 担当パートの是正（外枠パート `list`/`item`/`trigger`/`link`）
 //!
-//! 親イシュー #1530 の実測（横断的な hover フィードバック欠落・Phase 0
-//! ヘルパ未経由の直書き宣言）に対し、本イシューが担当する外枠パートで
-//! 実施した是正・意図的に合わせなかった点を記録する。
+//! 内部パート（`content`）と開閉トランジションは次の「担当パートの是正」節。
+//! `trigger` は `border-radius: var(--fandhe-radius-sm)`、disabled は
+//! [`crate::recipe::disabled_declarations`]、focus は
+//! [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`。`ColorPalette` 軸を
+//! 持たないため menu 1/3 等と同じ選択）、transition は
+//! [`crate::recipe::transition_declarations`]（`background, color`、`MotionDuration::Fast`）。
+//! `link` は `border-radius: var(--fandhe-radius-sm)` と同じ transition。`item` の
+//! `data-disabled` は `disabled_declarations`。
 //!
-//! - **`trigger`**: `border-radius` の生リテラル（`0.25rem`）を
-//!   `var(--fandhe-radius-sm)` へトークン化（値は同一、外観不変）。
-//!   [`crate::recipe::hover_bg_muted`] +
+//! - **`trigger`**: hover 背景は [`crate::recipe::hover_bg_muted`] +
 //!   [`crate::recipe::StateCondition::HoverExcept`]`("data-state", "open")` +
-//!   [`crate::recipe::hover_surface_declarations`] で hover 背景を追加した
-//!   （`Hover`（無条件）ではなく `HoverExcept` を使う理由は
-//!   `color_picker`（イシュー #1463/PR #1740）と同型: open 状態の
+//!   [`crate::recipe::hover_surface_declarations`]。`Hover`（無条件）ではなく
+//!   `HoverExcept` を使う理由は `color_picker` と同型: open 状態の
 //!   `--fandhe-color-accent-subtle` 背景〔selector specificity
 //!   (0,4,0) の hover 規則が末尾の `@media (hover: hover)` ブロックへ
-//!   集約されるため必ず勝つ〕を hover の muted 背景で洗い流さないため）。
-//!   `data-disabled` の直書き宣言（`opacity`/`cursor`）を
-//!   [`crate::recipe::disabled_declarations`] へ置換（出力バイト同一）。
-//!   `:focus-visible` の直書き outline 2 宣言を
-//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`。
-//!   navigation-menu は `ColorPalette` 軸を持たないため menu 1/3 等と同じ
-//!   選択）へ置換した。
-//!   [`crate::recipe::transition_declarations`]（`background, color`、
-//!   `MotionDuration::Fast`）で状態遷移のトランジションを追加した。
-//! - **`link`**: `border-radius`（生 `0.25rem` →
-//!   `var(--fandhe-radius-sm)`）をトークン化。
-//!   [`crate::recipe::hover_bg_muted`] +
+//!   集約されるため必ず勝つ〕を hover の muted 背景で洗い流さないため。
+//! - **`link`**: hover 背景は [`crate::recipe::hover_bg_muted`] +
 //!   [`crate::recipe::StateCondition::HoverExceptAttr`]`("data-current")` +
-//!   [`crate::recipe::hover_surface_declarations`] で hover 背景を追加した
-//!   （`data-current` は値なしの存在属性のため、値付き `HoverExcept`
-//!   ではなく `HoverExceptAttr` を使う。combobox `data-highlighted`
-//!   （イシュー #1468/PR #1745）と同型で、accent 背景 + accent-fg 文字色
-//!   の現在地リンクへ muted 背景が重なりコントラストが崩れるのを防ぐ）。
-//!   [`crate::recipe::transition_declarations`]（`background, color`、
-//!   `MotionDuration::Fast`）を追加した。既存の `data-current` 表現
-//!   （accent 背景 + accent-fg 文字色）はトークン経由済みのため維持した。
-//! - **`item`**: `data-disabled` の直書き宣言を
-//!   [`crate::recipe::disabled_declarations`] へ置換した（出力バイト
-//!   同一）。`item` は非インタラクティブな `<li>` ラッパーのため hover・
+//!   [`crate::recipe::hover_surface_declarations`]。`data-current` は値なしの
+//!   存在属性のため `HoverExceptAttr` を使い、accent 背景 + accent-fg 文字色の
+//!   現在地リンクへ muted 背景が重なってコントラストが崩れるのを防ぐ。
+//! - **`item`**: 非インタラクティブな `<li>` ラッパーのため hover・
 //!   transition は付与しない。
 //! - **`list` は是正対象なし（意図的な非対応）**: gap/margin/padding は
 //!   既にトークン経由・リセット済みで、`align-items: flex-start` は
-//!   モジュール冒頭 rustdoc「レイアウト」節の縦ずれ回帰予防の固定値
-//!   （PR #1000 の反省）のため変更しない。表示専用の `<ul>` レイアウト
-//!   コンテナであり hover 対象でもない。
-//! - **indicator パートは実装しない（意図的な非対応、当時）**: headless 層
-//!   （`crates/headless-ui/src/navigation_menu.rs`）の anatomy は
-//!   root/list/item/trigger/content/link の 6 パーツのみで Indicator は
-//!   スコープ外として明示的に非実装（イシュー #993 継承）だった。**注記
-//!   （イシュー #1654）**: headless 層は `item-indicator` パートを新設し
-//!   7 パーツへ拡張済みだが、`SLOTS` への追加・CSS 付与は本モジュールでは
-//!   未実施（親 #1530 系列への申し送り、下記「本イシューのスコープ外」
-//!   参照）。本モジュールは headless anatomy の再エクスポート +
-//!   stylesheet のみの薄い委譲（規約 B-1）であり、pre-styled-ui 単独では
-//!   indicator パートの CSS 到達を追加できない。
+//!   モジュール冒頭 rustdoc「レイアウト」節の縦ずれ回帰予防の固定値の
+//!   ため変更しない。表示専用の `<ul>` レイアウトコンテナであり hover 対象
+//!   でもない。
+//! - **indicator パートは実装しない（意図的な非対応、当時）**: この時点の
+//!   headless anatomy は root/list/item/trigger/content/link の 6 パーツのみで、
+//!   Indicator はスコープ外として明示的に非実装だった（7 パーツ目の
+//!   `item-indicator` の CSS は下記「shadcn/ui 突合（イシュー #2035）」節）。
+//!   本モジュールは再エクスポート + stylesheet のみの薄い委譲（規約 B-1）で
+//!   あり、pre-styled-ui 単独ではパートを追加できない。
 //! - **`:active`（押下）擬似クラスは追加しない（意図的な非対応）**:
 //!   [`crate::recipe::StateCondition`] に `:active` に相当する variant が
-//!   存在せず、新設は本イシューの 2h 粒度・recipe 契約変更の双方に対して
-//!   過大であるため見送った。「active」は headless 層が実際に出す
+//!   存在せず、新設は 2h 粒度・recipe 契約変更の双方に対して過大である
+//!   ため見送った。「active」は headless 層が実際に出す
 //!   `data-current`（アクティブリンク）で表現する。
 //!
-//! # 担当パートの是正（イシュー #1701、親 #1530 の 2/2 分割。内部パート
-//! `content` と `data-state` 開閉トランジションを担当。外枠パート
-//! （`list`/`item`/`trigger`/`link`）は兄弟 #1700（PR #1806）が完了済み）
+//! # 担当パートの是正（内部パート `content` と `data-state` 開閉トランジション）
 //!
 //! ## スコープ解釈の注記
 //!
-//! headless 層（`crates/headless-ui/src/navigation_menu.rs`）の anatomy は
-//! root/list/item/trigger/content/link の 6 パーツのみで、viewport /
-//! positioner / arrow / indicator は存在しない（イシュー #993 継承、
-//! モジュール冒頭 rustdoc「indicator パートは実装しない」節参照）。
-//! pre-styled-ui 単独では headless anatomy の再エクスポート + stylesheet
-//! のみの薄い委譲（規約 B-1）であるため単独でパート追加はできない。
+//! headless anatomy は root/list/item/trigger/content/link の 6 パーツのみで、
+//! viewport / positioner / arrow / indicator は存在しない（モジュール冒頭 rustdoc
+//! 「indicator パートは実装しない」節参照）。pre-styled-ui 単独では
+//! 薄い委譲（規約 B-1）であるため単独でパート追加はできない。
 //! イシュータイトルの「viewport 等」は、[`crate::menu`] 2/3・
-//! [`crate::menubar`]（#1703）の「スコープ解釈の注記」先例に倣い、唯一の
+//! [`crate::menubar`] の「スコープ解釈の注記」先例に倣い、唯一の
 //! 内部・オーバーレイパートである `content` へ読み替える。
 //!
 //! ## 是正内容
 //!
-//! - **`content`**: `border-radius` の生リテラル（`0.375rem`）を
-//!   `var(--fandhe-radius-md)` へ、`box-shadow` の生リテラル
-//!   （`0 4px 6px rgba(0, 0, 0, 0.15)`）を `var(--fandhe-shadow-md)` へ
-//!   トークン化した（[`crate::menu`] の `content`・[`crate::menubar`] の
-//!   `content`/`sub-content`〔#1703〕と同型の是正）。ライトの影は
-//!   `0.15` → `0.1` へわずかに薄くなり、ダークは専用の影値
+//! - **`content`**: `border-radius` の生リテラル（`0.375rem`）は
+//!   `var(--fandhe-radius-md)`、`box-shadow` の生リテラル
+//!   （`0 4px 6px rgba(0, 0, 0, 0.15)`）は `var(--fandhe-shadow-md)`
+//!   （[`crate::menu`] の `content`・[`crate::menubar`] の
+//!   `content`/`sub-content` と同型）。ライトの影は `0.1` へわずかに薄くなり、ダークは専用の影値
 //!   （`0 4px 6px rgba(0, 0, 0, 0.3)`）がトークン再定義で自動成立する
-//!   意匠変更（値意匠は同等の判断は #1703 と同型）。
+//!   意匠変更（menubar と同型の判断）。
 //!
-//! ## 開閉トランジションの実現（イシュー #2392、依存 #2383）
+//! ## 開閉トランジションの実現
 //!
-//! [`crate::recipe::SlotRecipe::presence_transition`]（イシュー #2383）を
-//! `content` へ適用した。`@starting-style` + `transition-behavior:
-//! allow-discrete` は headless 層の `hidden` 同一フレーム即時付け外し
-//! 契約と両立する（headless 層は変更していない）。
+//! [`crate::recipe::SlotRecipe::presence_transition`] を `content` へ適用する。
+//! `@starting-style` + `transition-behavior: allow-discrete` は headless 層の
+//! `hidden` 同一フレーム即時付け外し契約と両立する（headless 層は変更しない）。
 //!
 //! **navigation-menu は enter/exit の両方向が実際に描画される**:
-//! dialog（#2387）・[`crate::menu`]（#2390）・[`crate::menubar`]・select/
-//! combobox（#2391）はいずれも `content` の祖先に `positioner` パートを
-//! 持ち、`positioner[hidden]` が即座に `display: none` になるため
-//! 「開く演出（enter）のみ有効、閉じる演出（exit）は描画されない」という
-//! 制約付きの実現に留まっていた。navigation-menu の headless anatomy
-//! （root/list/item/trigger/item-indicator/content/link/indicator の 8
-//! パーツ）には祖先 `positioner` が存在せず、`hidden` は `content`
-//! 自身にのみ付く。したがって本イシューは兄弟イシュー群と異なり
-//! **enter/exit の両方向が実際に視覚的に成立する初例**である。
-//!
-//! `content` は `position: absolute; top: 100%;`（モジュール冒頭 rustdoc
-//! 「レイアウト」節）だが、CSS Transitions・`@starting-style` は
-//! positioning scheme に依存しない仕組みであり、この位置ジオメトリは
-//! 変更不要のまま enter/exit の両方向で機能する。
+//! dialog・[`crate::menu`]・[`crate::menubar`]・select/combobox は
+//! `content` の祖先に `positioner` パートを持ち、`positioner[hidden]` が
+//! 即座に `display: none` になるため「開く演出（enter）のみ有効、閉じる演出
+//! （exit）は描画されない」制約付きの実現に留まる。navigation-menu の
+//! headless anatomy（root/list/item/trigger/item-indicator/content/link/
+//! indicator の 8 パーツ）には祖先 `positioner` が存在せず、`hidden` は
+//! `content` 自身にのみ付くため、enter/exit の両方向が視覚的に成立する初例である。
+//! `content` の位置ジオメトリ（モジュール冒頭 rustdoc「レイアウト」節）は、
+//! positioning scheme に依存しない CSS Transitions・`@starting-style` のため変更不要。
 //!
 //! ## 意図的に合わせなかった点
 //!
@@ -159,18 +121,17 @@
 //!   既に自動成立している。`presence_transition` も同じ機構を経由する。
 //! - **`content` の `position`/`top`/`left`/`z-index`/`min-width` は現状
 //!   維持**: `position: absolute; top: 100%; left: 0;` はモジュール冒頭
-//!   rustdoc「レイアウト」節（PR #1000 の縦ずれ回帰予防）の位置ジオメトリ
-//!   契約であり変更しない。`z-index: 10` はトークンが theme に無いため
-//!   現状維持（[`crate::menu`] 1/3・[`crate::menubar`]（#1703）と同判断）。
+//!   rustdoc「レイアウト」節の位置ジオメトリ契約であり変更しない。
+//!   `z-index: 10` はトークンが theme に無いため現状維持
+//!   （[`crate::menu`] 1/3・[`crate::menubar`] と同判断）。
 //!   `min-width: 10rem` は navigation-menu が `--fandhe-reference-width`
 //!   契約（[`crate::menu`] の `content` が使う
 //!   `var(--fandhe-reference-width, 10rem)`）を持たないため、意匠を
-//!   変えない生値のまま維持する（[`crate::menubar`]（#1703）の
+//!   変えない生値のまま維持する（[`crate::menubar`] の
 //!   `content`/`sub-content` と同判断）。
 //! - **indicator / viewport / positioner / arrow パートは追加しない**:
-//!   上記「スコープ解釈の注記」のとおり headless anatomy に存在せず、
-//!   追加は headless 層の変更（ユーザー承認事項）を伴うため本イシューの
-//!   範囲外とする。
+//!   headless anatomy に存在せず、追加は headless 層の変更（ユーザー承認事項）を
+//!   伴うため本イシューの範囲外とする。
 //!
 //! # 本イシューのスコープ外
 //!
@@ -178,24 +139,15 @@
 //! doc「スコープ外」節をそのまま継承する（`data-motion`・viewport 寸法
 //! 測定、Indicator（スライドバー）/Viewport/Sub\* パーツ、キーボード操作の
 //! 実 DOM 配線）。`NavigationMenuProps::orientation`（`data-orientation`）は
-//! イシュー #1654 で headless 層に実装済みであり、本モジュールは
+//! headless 層に実装済みであり、本モジュールは
 //! `pub use ...navigation_menu::*` により無変更で追随する。
-//!
-//! **イシュー #1654 追記**: headless 層が新設した `item-indicator` パート
-//! （`data-orientation`/`data-value`/`aria-hidden` 付き `span`）への
-//! `SLOTS` 追加・CSS 付与・`orientation = Vertical` 向けレイアウト調整は
-//! 本モジュールでは未実施だった（親 #1530 系列〔#1700/#1701 相当〕へ申し
-//! 送り、下記「shadcn/ui 突合（イシュー #2035）」節で解消済み）。
 //!
 //! # shadcn/ui 突合（イシュー #2035）
 //!
-//! 親イシュー #2001 の shadcn/ui 突合ツリーに基づき実機
-//! （<https://ui.shadcn.com/docs/components/base/navigation-menu>、Base UI
-//! 版）と突き合わせ、以下を実施した。
+//! 実機（<https://ui.shadcn.com/docs/components/base/navigation-menu>、Base UI
+//! 版）と突き合わせた結果。
 //!
-//! - **`item-indicator`（トリガー横の開閉シェブロン）を新設**: 上記
-//!   イシュー #1654 追記の未回収債務を解消した（兄弟イシュー #2034
-//!   〔menubar、コミット `ee7583b9`〕の同型未回収解消と同じ扱い）。
+//! - **`item-indicator`（トリガー横の開閉シェブロン）**:
 //!   [`crate::accordion::item_indicator`] を precedent とする
 //!   （`display: inline-block` + `data-state="open"` での
 //!   `transform: rotate(180deg)`）。**[`crate::select`]/[`crate::menubar`]
@@ -204,25 +156,21 @@
 //!   navigation-menu の `item_indicator` はヘッドレス層で `state:
 //!   OpenState` を受け取るトリガー付随のシェブロンであり意味論が異なる
 //!   （`display` を明示しても `hidden` 制御と衝突しない）ため。
-//! - **`trigger`/`link` へ `gap: var(--fandhe-space-2)` を追加**: shadcn の
-//!   アイコン付きトリガー/リンク合成例（アイコン + ラベルを横並びにする
-//!   際の間隔）に対応するための余白宣言。値は shadcn の実測ピクセル値では
-//!   なく [`crate::menu`] の item 系パートが確立した既存トークン運用
-//!   （`--fandhe-space-2`）に合わせた（適用原則: 色味・角丸・影・spacing
+//! - **`trigger`/`link` の `gap: var(--fandhe-space-2)`**: shadcn の
+//!   アイコン付きトリガー/リンク合成例（アイコン + ラベルの間隔）向け。
+//!   値は shadcn の実測ピクセル値ではなく [`crate::menu`] の item 系パートが
+//!   確立した既存トークン運用に合わせる（適用原則: 色味・角丸・影・spacing
 //!   等トークン値の差は shadcn の実測値そのものを追わず既存体系を優先
 //!   する）。**`link` は `display: flex` + `align-items: center` も
-//!   あわせて設定する**（修正ラウンド、codex-review/Bugbot 指摘）:
-//!   `link` は元々 `display: block` であり `gap` は block コンテナには
-//!   効かないため、`trigger`（既存の `display: inline-flex`）と同じく
-//!   flex コンテナ化してはじめて実効する。[`crate::menu`] の item 系
-//!   パートも同型に `display: flex` を伴っている。**この `display`
-//!   変更は既存利用者の観測可能な破壊的変更であり（`link` 内に段落として
-//!   並べたタイトル・説明文が縦積みから横並びへ変わる）、
+//!   あわせて設定する**: `link` は元々 `display: block` であり `gap` は
+//!   block コンテナには効かないため、`trigger`（既存の
+//!   `display: inline-flex`）と同じく flex コンテナ化してはじめて実効する。
+//!   **この `display` 変更は既存利用者の観測可能な破壊的変更であり（`link`
+//!   内に段落として並べたタイトル・説明文が縦積みから横並びへ変わる）、
 //!   `docs/ci/style-refresh-version-bump-operation.md` §3.3 に従い minor
-//!   バンプ（0.126.1 → 0.127.0）で反映した**（PR #2166 codex-review P1
-//!   指摘）。
+//!   バンプ（0.126.1 → 0.127.0）で反映した。**
 //!
-//! ### 移行方法（0.127.0 の `link` display 変更、PR #2166）
+//! ### 移行方法（0.127.0 の `link` display 変更）
 //!
 //! `link` 内に複数の子要素（タイトル + 説明文等）を並べて縦積み
 //! レイアウトへ依存していた場合、`link` 直下は単一の wrapper 要素
@@ -243,28 +191,23 @@
 //!   規則 2（装飾・アニメーション・レイアウト計測は headless 層へ持ち込ま
 //!   ない）により意図的に非採用。追加するには headless-ui 側の新規
 //!   anatomy 変更（ユーザー承認事項）が必要なため本イシューの範囲外。
-//!   **注記（イシュー #2187）**: headless-ui 側で新設した `indicator`
-//!   パート（構造 + `data-state` のみ）へ本モジュールが CSS 変数契約付きの
-//!   着装を追加し、この非採用は解消済み。下記「shadcn/ui 突合（イシュー
-//!   #2187）」節参照。
+//!   この非採用は、headless-ui 側に新設された `indicator` パートへ本モジュールが
+//!   CSS 変数契約付きの着装を追加したため解消済み（下記「shadcn/ui 突合（イシュー
+//!   #2187）」節）。
 //! - **`link` 内のタイトル + 説明文の個別スタイリング（新規 anatomy
 //!   パート）は追加しない**: shadcn の "Components" トリガーパネルは
 //!   2 列グリッド + 各リンクが太字タイトル + 淡色説明文を持つが、
 //!   `SlotRecipe` は子孫セレクタを持たない設計（イシュー #708 で不採用
 //!   確定）であり、`link` 内部を個別スタイルする新規パートは headless-ui
-//!   側の変更を要する。代わりに [`crate::text`](mod@crate::text)（独立した styled 部品）を
-//!   `link` の子ノードとして併用する合成パターンで再現できる（グリッド
-//!   配置・タイトル/説明文の視覚も含め、`content` の CSS を一切変更せず
-//!   呼び出し側の Examples/Demo コードで組める）。
-//! - **`:active`（押下）擬似クラスは追加しない**: 既存の判断（本ファイル
-//!   イシュー #1700 節）を継承する。
+//!   側の変更を要する。代わりに [`crate::text`](mod@crate::text) を `link` の
+//!   子ノードとして併用する合成パターンで、`content` の CSS を一切変更せず
+//!   呼び出し側の Examples/Demo コードで再現できる。
+//! - **`:active`（押下）擬似クラスは追加しない**: 「担当パートの是正（外枠パート `list`/`item`/`trigger`/`link`）」節の判断を継承する。
 //!
 //! # shadcn/ui 突合（イシュー #2187）
 //!
-//! headless-ui 側（`crates/headless-ui/src/navigation_menu.rs`）が新設した
-//! ルートレベルの `indicator` パート（イシュー #2187）へ、本モジュールが
-//! CSS 変数契約付きの着装を追加した。上記イシュー #2035 節「意図的に
-//! 合わせなかった点」の該当項目はこれにより解消済み。
+//! headless-ui 側が新設したルートレベルの `indicator` パートへ、本モジュールが
+//! CSS 変数契約付きの着装を追加する。
 //!
 //! **参照競合の判定**: navigation-menu の indicator は shadcn-ui / Radix の
 //! 値（Trigger 直下でスライドする小さなポインタ）を採る。理由:
@@ -421,13 +364,10 @@ fn recipe() -> SlotRecipe {
         .base(
             "link",
             vec![
-                // イシュー #2035 修正ラウンド（codex-review/Bugbot 指摘）:
-                // 当初 `display: block` のまま `gap` を追加していたため
-                // gap が block コンテナには効かずアイコン+ラベル間隔の
-                // 意図を満たしていなかった。[`crate::menu`] の item 系
-                // パート（本ファイル上部 rustdoc 引用の `display: flex` +
-                // `align-items: center` + `gap` パターン）に合わせ、
-                // `display`/`align-items` を flex 化する。
+                // `gap` は block コンテナには効かずアイコン+ラベル間隔の
+                // 意図を満たさないため、[`crate::menu`] の item 系
+                // パート（`display: flex` + `align-items: center` + `gap`
+                // パターン）に合わせ、`display`/`align-items` を flex 化する。
                 decl("display", "flex"),
                 decl("align-items", "center"),
                 decl("color", "var(--fandhe-color-fg)"),
@@ -480,9 +420,9 @@ fn recipe() -> SlotRecipe {
             // をあらかじめ揃えて宣言する。各 orientation では該当しない側は
             // 固定値のままのためトランジション対象に含めても無害であり、
             // `.state` 側で orientation ごとに transition-property を
-            // 出し分ける必要をなくす（Bugbot 指摘: 縦方向の
-            // `--fandhe-navigation-menu-indicator-height` 書き込みが
-            // イージングされずスナップしていた不具合の修正）。
+            // 出し分ける必要をなくす（縦方向の
+            // `--fandhe-navigation-menu-indicator-height` 書き込みも
+            // イージングされる）。
             transition_declarations("transform, width, height", MotionDuration::Fast),
         )
         // イシュー #2187: vertical orientation では上下方向にスライドする
@@ -753,8 +693,7 @@ mod tests {
 
     #[test]
     fn link_uses_flex_display_so_icon_gap_is_effective() {
-        // 修正ラウンド（codex-review/Bugbot 指摘）: `link` の `gap` は
-        // block コンテナには効かないため、`display: flex` +
+        // `link` の `gap` は block コンテナには効かないため、`display: flex` +
         // `align-items: center` を伴っていることを固定する
         // （trigger の既存 `display: inline-flex` と同じ狙い）。
         let css = stylesheet();

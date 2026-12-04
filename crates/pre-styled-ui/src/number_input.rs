@@ -1,13 +1,11 @@
-//! styled NumberInput（headless ラッパー、イシュー #738、親 #520/#545/#736。
-//! 参考サイト突合はイシュー #1613）。
+//! styled NumberInput（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::number_input`（イシュー #738、ValueText は
-//! #1613）の Label / Control / Input / IncrementTrigger / DecrementTrigger /
-//! ValueText の 6 anatomy パーツをそのまま再エクスポートし、[`stylesheet`]
-//! で既定 CSS を追加提供する。薄い委譲の根拠は [`crate::switch`]/
-//! [`crate::radio_group`] の rustdoc と同じ方針に従う。**[`value_text`] は
-//! CSS を持たない**（`SLOTS`/`recipe` に含めていない。下記「イシュー
-//! #1613 のスコープ外」節参照）。
+//! `fandhe_frontend_headless_ui::number_input` の Label / Control / Input /
+//! IncrementTrigger / DecrementTrigger / ValueText の 6 anatomy パーツを
+//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
+//! 薄い委譲の根拠は [`crate::switch`]/[`crate::radio_group`] の rustdoc と
+//! 同じ方針に従う。**[`value_text`] は CSS を持たない**（`SLOTS`/`recipe` に
+//! 含めていない。下記「イシュー #1613 のスコープ外」節参照）。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`NumberInput` 型・
 //! headless `root` を再エクスポートしない理由）
@@ -25,14 +23,11 @@
 //! エクスポートと同じ理由）。`NumberInput` は `.root(disabled, invalid,
 //! attrs, children)` という inherent メソッドを持つが、これは headless
 //! 自由関数 `root` へそのまま委譲するのみで `size` variant クラスを一切
-//! 付与しない未スタイルの実体である。本モジュールが `NumberInput` を丸ごと
-//! 再エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `number_input_instance.root(...)` を呼んでしまい、`size` が付与されず
-//! 見た目が静かに崩れる事故を誘発する。`NumberInput` による状態管理・
-//! hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::number_input::NumberInput` を直接 import
-//! し、実際の描画は本モジュールの styled [`root`]（および再エクスポート済み
-//! のパーツ関数）を組み合わせて構築すること。
+//! 付与しない未スタイルの実体である。丸ごと再エクスポートすると
+//! `number_input_instance.root(...)` で `size` が付与されず見た目が静かに崩れる
+//! 事故を誘発する。状態管理・hydration が必要な呼び出し側は `NumberInput` を
+//! 直接 import し、描画は本モジュールの styled [`root`]（および再エクスポート
+//! 済みのパーツ関数）で構築すること。
 //!
 //! # `data-state` を持たない理由
 //!
@@ -61,35 +56,30 @@
 //! 既定 CSS として提供する（chakra-ui NumberInput の既定見た目に近づける
 //! 判断）。フォーカスリングは通常のフォーカス可能要素（`input`/`button`）が
 //! ネイティブに受けるため、[`crate::switch`] のような hidden-input 特有の
-//! `data-focus-visible` 対応は不要（`input`/トリガー自体がフォーカスを
-//! 受ける契約、モジュール doc「`data-state` を持たない理由」参照）。
+//! `data-focus-visible` 対応は不要。
 //!
-//! # 参考サイト基準への調整（イシュー #1485）
+//! # 参考サイト基準への調整
 //!
 //! chakra-ui / ark-ui の NumberInput と視覚比較し、Phase 0 で確定した共通
 //! 基盤（[`crate::recipe::focus_ring_declarations`]・
 //! [`crate::recipe::disabled_declarations`]・
-//! [`crate::recipe::transition_declarations`]・#1678 の
+//! [`crate::recipe::transition_declarations`]・
 //! `--fandhe-size-control-height/padding-x/font-size-*` トークン）へ
-//! 移行した。input #1482（[`crate::input`](mod@crate::input)）・native-select #1484
-//! （[`crate::native_select`](mod@crate::native_select)）・date-input #1469（[`crate::date_input`]）
-//! と同型の是正である。
+//! 移行した（[`crate::input`](mod@crate::input)・[`crate::native_select`](mod@crate::native_select)・
+//! [`crate::date_input`] と同型）。
 //!
 //! - **`input` パート**: `font: inherit`/`color: var(--fandhe-color-fg)`
 //!   を追加し（input.rs base と同一）、border-radius・size の高さ/
-//!   フォント/左 padding を #1678 のトークンへ移行。`data-disabled` は
+//!   フォント/左 padding を上記トークンへ移行。`data-disabled` は
 //!   `cursor: not-allowed` のみを付与する（`opacity` は付与しない。
 //!   `root` が [`crate::recipe::disabled_declarations`] で既に
 //!   `opacity: 0.5` を負うため、`input` へ重ねるとネストした opacity の
 //!   掛け算で約 25% まで減光してしまう。[`crate::pin_input`]/
-//!   [`crate::date_input`] の segment と同型、Cursor Bugbot 指摘、
-//!   イシュー #1485 PR #1764）。`data-readonly` への視覚宣言は追加しない
+//!   [`crate::date_input`] の segment と同型）。`data-readonly` への視覚宣言は追加しない
 //!   （[`crate::input`](mod@crate::input) の「readonly（意図的非採用）」節と同型の判断。
-//!   ネイティブ `<input type="text">` は選択・キャレット操作が可能な
-//!   ため既定の `cursor: text` のままが適切で、date-input `segment`
-//!   〔`<span role="spinbutton">` の非ネイティブ要素〕から流用した
-//!   `cursor: default` を付けるとテキストキャレットが消えてしまう
-//!   不具合を是正した、Cursor Bugbot 指摘、イシュー #1485 PR #1764）。
+//!   ネイティブ `<input type="text">` は選択・キャレット操作が可能なため既定の
+//!   `cursor: text` のままが適切で、date-input `segment`〔`<span role="spinbutton">` の非ネイティブ要素〕の
+//!   `cursor: default` を付けるとテキストキャレットが消えてしまう）。
 //!   フォーカスリングは
 //!   `focus_ring_declarations(Token, Outside)`（input.rs と同一）。
 //!   hover 背景は付与しない（input.rs と同じ判断: `<input>` は
@@ -98,40 +88,33 @@
 //! - **`increment-trigger`/`decrement-trigger` パート**: `<button>` で
 //!   `cursor: pointer` を持つインタラクティブ slot のため
 //!   [`crate::recipe::hover_bg_muted`] + `.state(Hover,
-//!   hover_surface_declarations())` を新設する（date-input の `segment`
+//!   hover_surface_declarations())` を持つ（date-input の `segment`
 //!   と同型）。フォーカスリングは
 //!   `focus_ring_declarations(Token, Inset)` を採用する
 //!   （**Inset を選ぶ理由**: トリガーは `control` 内に
 //!   `position: absolute` で密着配置されており、Outside（+2px）リングは
 //!   `input` の枠線・隣接トリガーへ重なって視認性を損なうため、
 //!   splitter/listbox 等と同じ符号反転 inset を採る）。境界到達時の
-//!   `data-disabled` は `cursor: not-allowed` のみを `recipe` へ登録し
-//!   （従来の `opacity: 0.4` 直書きから変更、共通 disabled ビジュアル
-//!   言語の `opacity: 0.5` への統一という意図は維持）、`opacity: 0.5`
-//!   自体は [`stylesheet`] が `root:not([data-disabled])` を祖先に持つ
-//!   場合に限る raw CSS として追記する。`root` と両トリガーが同時に
-//!   `data-disabled` になる通常の全体 disabled 構成で `root` の
-//!   `opacity: 0.5` とトリガー自身の `opacity: 0.5` が二重適用され
-//!   実効 0.25 まで減光してしまう不具合の是正（codex-review P1 指摘、
-//!   イシュー #1485 PR #1764。詳細は [`stylesheet`] rustdoc 参照）。
-//! - **`root` パート**: `data-disabled` の `opacity: 0.5` 直書きを
-//!   [`crate::recipe::disabled_declarations`] へ置換する（`cursor:
-//!   not-allowed` が純追加される）。
+//!   `data-disabled` は `cursor: not-allowed` のみを `recipe` へ登録し、
+//!   `opacity: 0.5` 自体は [`stylesheet`] が `root:not([data-disabled])` を
+//!   祖先に持つ場合に限る raw CSS として追記する（`root` と両トリガーが同時に
+//!   `data-disabled` になる全体 disabled 構成で実効 0.25 まで二重減光する
+//!   のを避けるため。詳細は [`stylesheet`] rustdoc 参照）。
+//! - **`root` パート**: `data-disabled` の `opacity: 0.5` を
+//!   [`crate::recipe::disabled_declarations`] で宣言する（`cursor:
+//!   not-allowed` が付く）。
 //! - **`label`/`input` base の font-size フェイルセーフ**: `--fandhe-
 //!   number-input-font-size` 未定義時（styled `root` を経由しない headless
 //!   直接利用）のフォールバックは `--fandhe-size-control-font-size-md` 経由
 //!   （`var(--fandhe-size-control-font-size-md, var(--fandhe-font-font-size-md))`）
-//!   に統一する。既定 `size` が Md であるにもかかわらず、当初 `var(--fandhe-
-//!   font-font-size-sm)` へ直接フォールバックしていたのは password-input
-//!   の同種トークン移行前の記述が紛れ込んだ食い違いであり是正した
-//!   （Cursor Bugbot 指摘、イシュー #1485 PR #1764。[`crate::password_input`]
+//!   に統一する（既定 `size` が Md のため。[`crate::password_input`]
 //!   の base font-size フォールバックと同型）。
 //! - **バリアント軸（意図的非採用）**: chakra の `variant`
-//!   （outline/subtle/flushed）相当の軸は本イシューでは追加しない。
-//!   根拠: (1) native-select #1484・date-input #1469 が同判断で見送り
+//!   （outline/subtle/flushed）相当の軸は追加しない。
+//!   根拠: (1) native-select・date-input が同判断で見送り
 //!   済み、(2) `root()` へのシグネチャ追加は 0.x の破壊的変更（minor
 //!   バンプ・呼び出し元全修正）を伴い意匠調整 patch の粒度を超える、
-//!   (3) input #1482 で確立した `InputVariant` 語彙を number-input へ
+//!   (3) input で確立した `InputVariant` 語彙を number-input へ
 //!   写像する設計判断は Forms 家族横断で行うべき
 //!   （`.claude/rules/out-of-scope-tracking.md` 対応）。
 //!
@@ -147,27 +130,24 @@
 //!   doc 参照）。
 //! - `examples/headless-pre-styled-ui`（crates.io バージョン依存）への
 //!   NumberInput 追加は、未公開の新バージョンを参照できないため本イシュー
-//!   のスコープ外とする（9c0e4f6 の先例どおり crates.io 公開後に追随）。
+//!   のスコープ外とする（crates.io 公開後に追随）。
 //! - chakra の `variant`（outline/subtle/flushed）相当の軸を number-input
 //!   へ写像する設計判断は Forms 家族横断で検討すべきであり、本イシューの
 //!   スコープ外とする（起票はユーザー承認後）。
 //!
 //! # イシュー #1613 のスコープ外（参考サイト突合）
 //!
-//! - [`value_text`]（headless 層イシュー #1613 で新設）は本モジュールの
-//!   `SLOTS`/`recipe` に含めない。styled `root` を経由しない headless
-//!   直接利用と同じ未スタイル実体のまま再エクスポートする（呼び出し側が
-//!   表示テキストの体裁を自由に選べるよう、装飾を強制しない判断。golden
-//!   テスト・CSS 変数表は変更なし）。
-//! - `root`/`control` の `data-readonly`、`label` の `data-required`
-//!   （いずれも headless 層イシュー #1613 で新設）にも視覚宣言は追加しない
-//!   （`input` の「readonly（意図的非採用）」節と同型の判断。存在属性の
-//!   出力自体は headless 層の再エクスポート経由でそのまま伝播する）。
-//! - `control` の `role="group"`/`aria-disabled`/`aria-invalid`（headless
-//!   層イシュー #1613 で新設）は意味論のみで見た目に影響しないため
-//!   `recipe` の変更は不要。
-//! - wasm-full の keydown 配線（headless 層イシュー #1613 が追加した
-//!   `"home"`/`"end"` dispatch を含む）は本モジュールのスコープ外
+//! - [`value_text`] は本モジュールの `SLOTS`/`recipe` に含めない。styled
+//!   `root` を経由しない headless 直接利用と同じ未スタイル実体のまま
+//!   再エクスポートする（呼び出し側が表示テキストの体裁を自由に選べるよう、
+//!   装飾を強制しない判断）。
+//! - `root`/`control` の `data-readonly`、`label` の `data-required` にも
+//!   視覚宣言は追加しない（`input` の「readonly（意図的非採用）」節と同型。
+//!   存在属性の出力自体は headless 層の再エクスポート経由で伝播する）。
+//! - `control` の `role="group"`/`aria-disabled`/`aria-invalid` は
+//!   意味論のみで見た目に影響しないため `recipe` の変更は不要。
+//! - wasm-full の keydown 配線（headless 層が追加した `"home"`/`"end"`
+//!   dispatch を含む）は本モジュールのスコープ外
 //!   （`fandhe_frontend_headless_ui::number_input` モジュール doc
 //!   「スコープ外」節参照）。
 //!
@@ -175,12 +155,11 @@
 //!
 //! 詳細な決定根拠・対応表は
 //! `docs/design/pre-styled-ui-forms-disabled-required-matrix.md` を正とする
-//! （[`crate::date_picker`] 等同名節と同型の記録方針）。number-input は
-//! `root` が opacity を所有する「コンテナ所有型」であり、`control[data-
-//! disabled]` は `cursor: not-allowed` のみを追加する（`root` の opacity
-//! 0.5 と二重適用しない）。`label` の `data-required` 視覚化は Forms 家族
-//! 横断規則（R2）により見送りを継続する（上記「イシュー #1613 のスコープ
-//! 外」節を参照）。
+//! （[`crate::date_picker`] 等同名節と同型）。number-input は `root` が
+//! opacity を所有する「コンテナ所有型」であり、`control[data-disabled]` は
+//! `cursor: not-allowed` のみを追加する（`root` の opacity 0.5 と二重適用
+//! しない）。`label` の `data-required` 視覚化は Forms 家族横断規則（R2）に
+//! より見送る（上記「イシュー #1613 のスコープ外」節）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::{decl, serialize_rule};
@@ -305,9 +284,8 @@ fn recipe() -> SlotRecipe {
         // `<input readonly>` は選択・キャレット操作が可能なため既定の
         // `cursor: text` のままが適切で、`cursor: default` を付けると
         // テキストキャレットが消え非対話に見えてしまう。date-input
-        // `segment`（`<span role="spinbutton">` の非ネイティブ要素）へ
-        // 付けた `cursor: default` を誤って流用していた不具合の是正
-        // （Cursor Bugbot 指摘、イシュー #1485 PR #1764）。
+        // `segment`（`<span role="spinbutton">` の非ネイティブ要素）の
+        // `cursor: default` は流用しない。
         //
         // `opacity` は `root` のみに適用する（[`crate::pin_input`]/
         // [`crate::date_input`] の segment と同じ方針）。呼び出し側は
@@ -316,8 +294,7 @@ fn recipe() -> SlotRecipe {
         // 状態はない）、両パーツへ `opacity: 0.5` を重ねるとネストした
         // opacity の掛け算で `input` が実質約 25% まで減光し `root`
         // （50%）と不整合になる。`cursor: not-allowed` のみ `input` にも
-        // 適用し、減光は `root` の 1 箇所に一元化する（Cursor Bugbot 指摘、
-        // イシュー #1485 PR #1764）。
+        // 適用し、減光は `root` の 1 箇所に一元化する。
         .state(
             "input",
             StateCondition::Attr("data-disabled"),
@@ -366,8 +343,7 @@ fn recipe() -> SlotRecipe {
         // してしまうため、ここでは cursor のみを適用する。opacity 0.5
         // は境界到達（root は disabled でない）ときに限り [`stylesheet`]
         // が祖先セレクタ付き raw CSS として追加する
-        // （[`crate::listbox`] の item hover raw CSS と同型のパターン、
-        // codex-review P1 指摘、イシュー #1485 PR #1764）。
+        // （[`crate::listbox`] の item hover raw CSS と同型のパターン）。
         .state(
             "increment-trigger",
             StateCondition::Attr("data-disabled"),
@@ -520,45 +496,34 @@ fn recipe() -> SlotRecipe {
 /// [`crate::switch::stylesheet`] と同じ契約）。
 ///
 /// # トリガー disabled の opacity を祖先セレクタ付き raw CSS で追記する理由
-/// （codex-review P1 指摘、イシュー #1485 PR #1764）
 ///
 /// headless 層の `NumberInput::increment_trigger`/`decrement_trigger`
-/// （`crates/headless-ui/src/number_input.rs`）は呼び出し側の全体
-/// `disabled` と境界到達（`can_increment`/`can_decrement` が偽）を
-/// `||` で合成した最終値を各トリガーの `data-disabled` へ渡す。このため
-/// NumberInput 全体を disabled にする通常の構成では `root` と両トリガーが
-/// 同時に `data-disabled` を持つ。`recipe` の `increment-trigger`/
-/// `decrement-trigger` の `data-disabled` 規則は `cursor: not-allowed` の
-/// みを持ち `opacity` を含めない（[`input`] パートの `opacity` を `root`
-/// のみに一元化した方針と同型、`recipe` 内コメント参照）ため、`root` の
-/// `opacity: 0.5` がトリガーへも自然継承されるだけで済み、二重適用
-/// （0.5 × 0.5 = 0.25 まで減光）が起きない。
+/// （`crates/headless-ui/src/number_input.rs`）は全体 `disabled` と境界到達
+/// （`can_increment`/`can_decrement` が偽）を `||` で合成した最終値を各トリガーの
+/// `data-disabled` へ渡す。全体 disabled では `root` と両トリガーが同時に
+/// `data-disabled` を持つが、`recipe` のトリガーの `data-disabled` 規則は
+/// `cursor: not-allowed` のみで `opacity` を含めない（[`input`] パートの
+/// `opacity` を `root` のみに一元化した方針と同型）ため、`root` の
+/// `opacity: 0.5` の自然継承だけで済み二重適用（0.5 × 0.5 = 0.25）は起きない。
 ///
-/// 一方で「境界到達のみでトリガー単独が disabled、`root` は disabled で
-/// ない」構成では、トリガー自身の減光が要る（ボタンが押せないことを
-/// 示す視覚的フィードバック）。[`SlotRecipe::state`] が生成するセレクタは
-/// 常に `[data-scope="number-input"][data-part="<slot>"]` を先頭に固定した
-/// 自パーツ属性条件のみで、祖先パーツ（`root`）の属性を検査するセレクタを
-/// 組めないため、本関数が [`crate::listbox::stylesheet`] の item hover
-/// raw CSS 追記と同型のパターンで、`root:not([data-disabled])` を祖先に
-/// 持つ場合に限りトリガーへ `opacity: 0.5` を追加する規則を末尾へ追記する。
+/// 一方「境界到達のみでトリガー単独が disabled、`root` は disabled でない」
+/// 構成ではトリガー自身の減光が要る。[`SlotRecipe::state`] のセレクタは
+/// `[data-scope="number-input"][data-part="<slot>"]` を先頭に固定した自パーツ
+/// 属性条件のみで祖先（`root`）の属性を検査できないため、本関数が
+/// [`crate::listbox::stylesheet`] の item hover raw CSS 追記と同型のパターンで、
+/// `root:not([data-disabled])` を祖先に持つ場合に限りトリガーへ `opacity: 0.5`
+/// を追加する規則を末尾へ追記する。
 ///
-/// # 子孫結合子ではなく直接子結合子（`>`）を使う理由（codex-review P1
-/// 再指摘、イシュー #1485 PR #1764）
+/// # 子孫結合子ではなく直接子結合子（`>`）を使う理由
 ///
-/// 上記セレクタを子孫結合子（半角スペース）で書くと、enabled な外側
-/// `NumberInput` の中に disabled な内側 `NumberInput` を入れ子配置した
-/// 場合に、外側の `root:not([data-disabled])` が内側 root 配下のトリガー
-/// にも一致してしまう。内側は自身の `root` が `data-disabled` を持つため
-/// 上記の「自然継承」で既に `opacity: 0.5` が掛かっており、外側由来の
-/// この raw CSS 規則が重ねて `opacity: 0.5` を直書きすると二重適用
-/// （実効 0.25）が入れ子構造で再発する。標準 anatomy は
-/// `root > control > increment-trigger`/`decrement-trigger`
-/// （`root` 直下に `control`、その直下にトリガー）で固定されているため、
-/// 本関数は祖先側 2 段を `>` で明示的に一段ずつ辿るセレクタへ限定し、
-/// 「このトリガー自身が属する `root`」の状態だけを見る（別の
-/// `NumberInput` インスタンスの `control`/`root` を経由した誤マッチを
-/// 構造的に排除する）。
+/// 子孫結合子（半角スペース）だと、enabled な外側 `NumberInput` の中の
+/// disabled な内側 `NumberInput` のトリガーにも外側の
+/// `root:not([data-disabled])` が一致する。内側は自然継承で既に
+/// `opacity: 0.5` が掛かっているため、二重適用（実効 0.25）が入れ子構造で
+/// 再発する。標準 anatomy は `root > control > increment-trigger`/
+/// `decrement-trigger` で固定されているため、祖先側 2 段を `>` で一段ずつ辿る
+/// セレクタへ限定し、「このトリガー自身が属する `root`」の状態だけを見る
+/// （別の `NumberInput` インスタンス経由の誤マッチを構造的に排除する）。
 #[must_use]
 pub fn stylesheet() -> String {
     let mut out = recipe().css();
@@ -606,12 +571,10 @@ pub fn root<'a>(
     let class = recipe.variant_classes(&[("size", size.value())]);
     let mut merged: Vec<(&str, &str)> = vec![("class", class.as_str())];
     merged.extend(drop_class_attr(attrs));
-    // `readonly` はイシュー #1613 PR #1881 レビュー指摘で追加した第 4 引数
-    // （headless 層 `NumberInputFlags` が同イシューで `readonly` を持つ
-    // ようになったのに対し、styled `root` が `disabled`/`invalid` の 2 bool
-    // しか受け取らず `readonly: false` に固定していたため、型付き API で
-    // readonly な NumberInput を組み立てても `root`/`control` の
-    // `data-readonly` へ状態を伝播できなかった契約不一致の是正）。
+    // `readonly` は第 4 引数。headless 層 `NumberInputFlags` が `readonly` を
+    // 持つため、styled `root` も受け取って `root`/`control` の
+    // `data-readonly` へ状態を伝播する（`readonly: false` 固定だと型付き
+    // API で readonly な NumberInput を組み立てても伝播できない）。
     // `required` は headless 層でも [`label`] のみが持つ（root/control は
     // 元々 `required` を出力しない契約、モジュール doc「参考サイト基準への
     // 調整」節参照）ため、styled `root` の引数には追加しない。
@@ -672,11 +635,9 @@ mod tests {
 
     #[test]
     fn stylesheet_base_font_size_fallback_matches_md_control_token() {
-        // Cursor Bugbot 指摘（イシュー #1485 PR #1764）: `label`/`input` の
-        // base font-size フェイルセーフが既定 size（Md）と食い違う
-        // `--fandhe-font-font-size-sm` へ直接フォールバックしていたのを
-        // 是正した回帰テスト。password-input と同型の
-        // `--fandhe-size-control-font-size-md` 経由フォールバックへ統一する。
+        // `label`/`input` の base font-size フェイルセーフは、既定 size（Md）と
+        // 食い違う `--fandhe-font-font-size-sm` ではなく、password-input と同型の
+        // `--fandhe-size-control-font-size-md` 経由フォールバックである。
         let css = stylesheet();
         let expected = "var(--fandhe-number-input-font-size, var(--fandhe-size-control-font-size-md, var(--fandhe-font-font-size-md)))";
         let occurrences = css.matches(expected).count();
@@ -711,11 +672,9 @@ mod tests {
 
     #[test]
     fn root_readonly_true_propagates_data_readonly() {
-        // PR #1881 レビュー指摘の回帰テスト: styled `root` が `readonly` 引数
-        // を受け取らず内部で `NumberInputFlags.readonly` を常に `false` に
-        // 固定していたため、型付き API で readonly な NumberInput を組み
-        // 立てても `root` の `data-readonly` に状態を伝播できなかった
-        // （headless 層 `NumberInputFlags` の契約との不一致）。
+        // styled `root` の `readonly` 引数が `NumberInputFlags.readonly` へ渡り、
+        // `root` の `data-readonly` に状態が伝播する（headless 層
+        // `NumberInputFlags` の契約）。
         let html = render(&root(Size::Md, false, false, true, vec![], vec![]));
         assert!(html.contains("data-readonly"));
     }
@@ -824,7 +783,6 @@ mod tests {
 
     #[test]
     fn triggers_disabled_own_rule_has_cursor_only_no_opacity() {
-        // codex-review P1 指摘（イシュー #1485 PR #1764）是正の固定:
         // トリガー自身の `[data-disabled]` 規則（`root` の状態を問わず
         // 常に適用される規則）は `cursor: not-allowed` のみを持ち
         // `opacity` を含まない。`opacity` は `root` からの通常継承、
@@ -875,7 +833,6 @@ mod tests {
 
     #[test]
     fn input_does_not_style_data_readonly() {
-        // Cursor Bugbot 指摘（イシュー #1485 PR #1764）是正の固定:
         // ネイティブ `<input type="text">` の readonly はテキストキャレット
         // を維持すべきで（[`crate::input`] の「readonly（意図的非採用）」
         // 節と同型）、`data-readonly` へ視覚宣言（`cursor: default` 等）を

@@ -1,4 +1,4 @@
-//! styled PieChart（イシュー #850、親 Phase #845）。
+//! styled PieChart。
 //!
 //! chakra-ui `charts/pie-chart.md`（recharts `PieChart`/`Pie`/`Cell` 依存）
 //! 相当の円グラフを、外部依存ゼロ・[`crate::charts`] 基盤の SVG ノード木
@@ -67,16 +67,16 @@
 //! - `examples/headless-pre-styled-ui` への反映は crates.io 公開後に別途
 //!   （[`crate::qr_code`]/[`crate::rating_group`] の先例と同じ判断）。
 //!
-//! # 参考サイト基準への調整（イシュー #1596）
+//! # 参考サイト基準への調整
 //!
-//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト
-//! （chakra-ui / Ark UI / Radix Primitives / Radix Themes）にチャート部品が
-//! 存在しないため、評価軸は**内部整合のみ**（`--fandhe-*` トークン適用・
-//! ダーク時の可読性・系列色の識別性・データラベルのコントラスト）に限定する。
+//! 参照 4 サイト（chakra-ui / Ark UI / Radix Primitives / Radix Themes）に
+//! チャート部品が存在しないため、評価軸は**内部整合のみ**（`--fandhe-*`
+//! トークン適用・ダーク時の可読性・系列色の識別性・データラベルのコントラスト）
+//! に限定する。
 //!
 //! | 軸 | 結論 |
 //! |---|---|
-//! | サイズ | 現状維持（Xs〜Xl は #1681 で整備済み） |
+//! | サイズ | 現状維持（Xs〜Xl は整備済み） |
 //! | バリアント / colorPalette | 非採用（参照軸なし。系列色は `chart-1〜6` 固定ローテーション） |
 //! | 色 | 現状維持（全宣言がトークン経由。`label` の `font-size: 6px` は viewBox ユーザー単位のため静的リテラルのまま） |
 //! | 状態 `data-*` | 非該当（headless 由来の `data-*` を持たない pre-styled-only 部品） |
@@ -88,31 +88,29 @@
 //!
 //! ## 是正した点
 //!
-//! - `label` slot に `dominant-baseline: central` を追加し、ラベルを
-//!   扇形中心へ垂直方向にセンタリングした。従来は `text-anchor: middle`
-//!   のみでベースライン調整が無く、狭い扇形ほど文字がベースライン基準で
-//!   上側へ浮き扇形外へはみ出していた
-//! - `label` slot へ背景色ハロー（`paint-order: stroke` /
+//! - `label` slot に `dominant-baseline: central` を持たせ、ラベルを扇形中心へ
+//!   垂直方向にセンタリングする。`text-anchor: middle` のみでは狭い扇形ほど
+//!   文字がベースライン基準で上側へ浮き扇形外へはみ出す
+//! - `label` slot に背景色ハロー（`paint-order: stroke` /
 //!   `stroke: var(--fandhe-color-bg)` / `stroke-width: 1` /
-//!   `stroke-linejoin: round`）を追加した。dark モードでは `fill: var(--fandhe-color-fg)`
+//!   `stroke-linejoin: round`）を持たせる。dark モードでは `fill: var(--fandhe-color-fg)`
 //!   が系列色の dark 値（`chart-1`/`chart-2` 等）に対して WCAG 4.5:1 を
 //!   大きく下回り（`theme.rs` の light/dark トークン値からの概算）、light
-//!   モードでも一部系列色で 4.5:1 未満だったため、系列色・ページ背景の
-//!   どちらの上でも可読なハローで是正した（先例:
-//!   [`crate::donut_chart`]（#1594）/ [`crate::area_chart`] `point` /
-//!   `charts::tooltip` `datum`）。`paint-order: stroke` によりストローク
-//!   を塗りの下へ回すため文字形は太らない
-//! - `segment` slot に `stroke-linejoin: round` を追加した。各扇形 path は
+//!   モードでも一部系列色で 4.5:1 未満のため、系列色・ページ背景の
+//!   どちらの上でも可読なハローとする（先例: [`crate::donut_chart`] /
+//!   [`crate::area_chart`] `point` / `charts::tooltip` `datum`）。
+//!   `paint-order: stroke` によりストロークを塗りの下へ回すため文字形は
+//!   太らない
+//! - `segment` slot に `stroke-linejoin: round` を持たせる。各扇形 path は
 //!   `M 中心 L 外周始点 A 外周弧 Z`（[`crate::charts::pie::sector_path`]）
 //!   で閉じるため、**全セグメントが中心点を鋭角の共有頂点として持つ**。
 //!   既定の miter では背景色ストローク（`stroke: var(--fandhe-color-bg)`）
 //!   が中心から隣接セグメント側へ突き出し、描画順（後勝ち）に依存して
-//!   背景色のスパイクが見えていた（単一全周セグメントの `<circle>` 分岐
+//!   背景色のスパイクが見える（単一全周セグメントの `<circle>` 分岐
 //!   には結合部が無く無害）。donut（内周・外周の 4 頂点）より pie の方が
-//!   中心 1 点に全セグメントが集まる分、症状が顕著だった
+//!   中心 1 点に全セグメントが集まる分、症状が顕著
 //!
-//! 上記 3 点は兄弟部品 [`crate::donut_chart`]（#1594）で先行是正済みであり、
-//! 本イシューはその引き継ぎとして pie 側に同型の是正を適用する。
+//! 上記 3 点は兄弟部品 [`crate::donut_chart`] と同型の是正。
 //!
 //! ## 意図的に合わせなかった点
 //!
@@ -121,12 +119,11 @@
 //! - `segment` slot への `vector-effect: non-scaling-stroke` は、兄弟部品
 //!   [`crate::donut_chart`] と線幅の見え方が乖離するため見送る
 //! - `Xs`（4rem）+ `show_labels` 時、`font-size: 6px` は実寸約 3.8px で
-//!   判読が難しくなるが、ラベル表示は呼び出し側の選択であり本 PR では
-//!   制約しない
+//!   判読が難しくなるが、ラベル表示は呼び出し側の選択であり制約しない
 //! - `label` の `font-weight` 引き上げ・`pointer-events: none` の付与は、
-//!   効果が限定的で donut-chart（#1594）との整合を崩すため見送る
+//!   効果が限定的で donut-chart との整合を崩すため見送る
 //! - `label` の `font-size` トークン化・系列パレット見直し等、上記 3 点を
-//!   超える変更は双子部品（donut-chart）との整合を崩すため本 PR に含めない
+//!   超える変更は双子部品（donut-chart）との整合を崩すため含めない
 
 use crate::charts::pie::{
     annulus_full_ring_path, annulus_sector_path, is_right_half, leader_line_path,
@@ -177,7 +174,7 @@ const OUTSIDE_LABEL_OUTER_RADIUS: f64 = 34.0;
 const MIN_OUTSIDE_LABEL_OUTER_RADIUS: f64 = 15.0;
 /// 外側ラベルの 1 文字あたり推定表示幅（`font-size: 5px` 相当、
 /// `bar_chart` モジュールの `AVG_LABEL_CHAR_WIDTH` と同じ等幅想定近似
-/// 設計。イシュー #2084 レビュー指摘）。
+/// 設計）。
 const AVG_LABEL_CHAR_WIDTH: f64 = 3.0;
 /// viewBox の幅（固定 100×100、モジュール doc 参照）。
 const VIEW_BOX_WIDTH: f64 = 100.0;
@@ -199,9 +196,8 @@ const DEFAULT_ARIA_LABEL: &str = "pie chart";
 /// ラベル文字列（[`PieLabelContent::Category`] ならカテゴリ名、
 /// [`PieLabelContent::Value`] なら [`fmt_coord`] 後の値文字列）の最長推定
 /// 表示幅を考慮して縮小する（[`crate::charts::pie::outside_label_effective_outer_radius`]
-/// 参照。イシュー #2084 レビュー指摘。当初カテゴリ名のみを見ており
-/// `label_content = Value` 表示時に値の桁数がはみ出すすり抜けがあった、
-/// 同イシュー PR #2257 レビュー指摘で修正）。
+/// 参照。`label_content = Value` 表示時も値の桁数がはみ出さないよう、
+/// カテゴリ名ではなく実際に描画される文字列を見る）。
 fn resolve_outside_label_outer_radius(
     categories: &[String],
     values: &[f64],
@@ -322,8 +318,7 @@ pub struct PieChartProps<'a> {
     /// （fail-soft）。
     pub hidden_series: &'a [&'a str],
     /// `legend`/`category_legend`（[`crate::charts::legend`]）を
-    /// 併設していることの明示的 opt-in（既定 `false`、イシュー #2134
-    /// codex-review 指摘）。`show_tooltip: false` かつ `range`/
+    /// 併設していることの明示的 opt-in（既定 `false`）。`show_tooltip: false` かつ `range`/
     /// `hidden_categories`/`hidden_series` がいずれも初期状態を表せない
     /// （凡例は使うが初期状態は全件表示）構成を救うための opt-in で、
     /// `true` のとき `identify_segments` が `data-index` を出力させる
@@ -352,7 +347,7 @@ impl Default for PieChartProps<'_> {
 
 /// `segment`/`label`/`label-line`/`outside-label` へ凡例トグル・期間
 /// 切替の共有識別子（`data-index`/`data-series`）を出力するかどうかの
-/// ゲート判定（内部ヘルパ、イシュー #2134 codex-review 指摘）。
+/// ゲート判定（内部ヘルパ）。
 /// `show_tooltip` 単独ではなく `show_tooltip || range.is_some() ||
 /// !hidden_categories.is_empty() || !hidden_series.is_empty() || legend`
 /// で判定する（`donut_chart.rs::identify_segments`・
@@ -487,7 +482,7 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-hidden"),
             vec![decl("display", "none")],
         )
-        // イシュー #2133 codex-review P1 是正: 非表示セグメントに付随する
+        // 非表示セグメントに付随する
         // label / outside-label / label-line も同じ条件で隠す（segment の
         // data-hidden 伝搬と揃える、line/bar chart との整合）。
         .state(
@@ -665,20 +660,17 @@ fn render_ring<'a>(
                 ("d", leader_d.as_str()),
             ];
             if identify_segments(props) {
-                // `segment` と同じゲート・語彙（Cursor Bugbot 指摘
-                // 「Hidden satellites lack shared identifiers」対応。
-                // 凡例トグルの共有セレクタ `[data-series]`/`[data-index]`
-                // から本要素も一緒に非表示・復元できるようにする、
-                // イシュー #2133）。
+                // `segment` と同じゲート・語彙（凡例トグルの共有セレクタ
+                // `[data-series]`/`[data-index]` から本要素も一緒に
+                // 非表示・復元できるようにする）。
                 label_line_attrs.push(("data-index", cat_idx_str.as_str()));
             }
             if let Some(name) = series_name {
                 label_line_attrs.push(("data-series", name));
             }
             if hidden {
-                // イシュー #2133: 非表示セグメントの引き出し線も伝搬して
-                // 隠す（`segment` の data-hidden 伝搬と同じ条件、
-                // codex-review P1 指摘の是正）。
+                // 非表示セグメントの引き出し線も伝搬して隠す
+                // （`segment` の data-hidden 伝搬と同じ条件）。
                 label_line_attrs.push(("data-hidden", ""));
             }
             out.push(el("path", label_line_attrs, vec![]));
@@ -807,8 +799,8 @@ pub fn pie_chart<'a>(
         // 最外周リングが Outside ラベルを持つ場合、非 stacked 分岐と同様に
         // 外径を実際の外側ラベル文字列（カテゴリ名 or 値）の推定表示幅込み
         // で縮小してから band 計算する（引き出し線・outside-label が
-        // viewBox 0..100 の外へはみ出すのを防ぐ。イシュー #2084 レビュー
-        // 指摘、PR #2257 レビュー指摘で label_content = Value も考慮）。
+        // viewBox 0..100 の外へはみ出すのを防ぐ。label_content = Value も
+        // 考慮する）。
         // outside label は最外周リング（`series` 末尾）のみが持つため
         // （`render_ring` の `is_outermost` 判定）、幅計算もその系列の値を
         // 参照する。
@@ -877,12 +869,11 @@ pub fn pie_chart<'a>(
     // イシュー #2129: hit-area・SSR ツールチップ DOM。非 stacked は唯一の
     // リングの幾何のみに基づく。stacked はリングごとに独立した非ゼロ
     // セグメント判定を行い、値を持つ全リングぶんの hit-area を生成する
-    // （PR #2261 codex-review 指摘、threadId PRRT_kwDOTarxgc6guRrW:
-    // 最外周のみを判定すると内周にのみ値を持つカテゴリの hit-area が
+    // （最外周のみを判定すると内周にのみ値を持つカテゴリの hit-area が
     // 欠落するため）。値 0 のセグメントは境界角が退化するため
     // `render_ring` と同様に hit-area も出さない（リング単位の判定）。
     let entries = if props.show_tooltip {
-        // イシュー #2129 codex-review 指摘: pie の実描画色は
+        // pie の実描画色は
         // `series_color_var(i)`（`i` はカテゴリ index。リング＝系列を
         // またいで同一カテゴリは常に同色、上記 `render_ring` 参照。pie は
         // `Series::color` による個別上書きを持たない）であり、
@@ -902,13 +893,11 @@ pub fn pie_chart<'a>(
         None
     };
     if let Some(entries) = &entries {
-        // イシュー #2129 codex-review 指摘（PR #2261、threadId
-        // PRRT_kwDOTarxgc6guRrW）: stacked pie は各リングの非ゼロ
-        // セグメントごとに hit-area を要る。当初は最外周リング
-        // （`series` 末尾）の値のみを判定していたため、内周にのみ値を
+        // stacked pie は各リングの非ゼロセグメントごとに hit-area を要る。
+        // 最外周リング（`series` 末尾）の値のみを判定すると、内周にのみ値を
         // 持つカテゴリ（例: category A が内周のみ非ゼロ、最外周は 0）の
         // hit-area が生成されず、生成済みの hidden tooltip DOM に対応する
-        // 操作ターゲットが無い状態になっていた。stacked のときは全リング
+        // 操作ターゲットが無くなる。stacked のときは全リング
         // を走査し、各リングの非ゼロセグメントごとに（同一カテゴリでも
         // 複数リングにまたがれば複数 hit-area を）そのリング自身の幾何
         // （`render_ring` と同じ per-ring `is_full_circle` 判定）で生成
@@ -1248,11 +1237,10 @@ mod tests {
 
     #[test]
     fn outside_labels_reserve_value_text_width_margin_when_label_content_is_value() {
-        // 回帰テスト（PR #2257 codex-review P1）: `label_content = Value`
-        // の場合、外径縮小の余白計算がカテゴリ名の文字数のみを見ており
-        // 実際に描画される値の文字列幅を無視していた。カテゴリ名が短く
+        // `label_content = Value` の場合、外径縮小の余白計算はカテゴリ名では
+        // なく実際に描画される値の文字列幅を見る。カテゴリ名が短く
         // （"A"/"B"）値が大きい（50000）と、値の 5 桁がカテゴリ名 1 文字分
-        // の余白（4.5 未満）を超えてはみ出す。修正後は Value 表示時に
+        // の余白（4.5 未満）を超えてはみ出す。Value 表示時は
         // `fmt_coord` 後の文字列幅を見込んで外径を縮小し、余白が確保される
         // ことを確認する。
         let data = ChartData::new(
@@ -1303,11 +1291,10 @@ mod tests {
 
     #[test]
     fn outside_labels_reserve_text_width_margin_for_longer_category_names() {
-        // レビュー指摘（イシュー #2084 codex-review P1）: 等しい値の 2
-        // カテゴリで固定 OUTSIDE_LABEL_OUTER_RADIUS(34) のみを使うと
-        // outside-label の x 座標が 95.5/4.5 となり、viewBox 端までの余白
-        // 4.5 では "Chrome" のような通常長のカテゴリ名（6 文字）が
-        // はみ出す。修正後は文字幅を見込んで外径を縮小し、x 座標が
+        // 等しい値の 2 カテゴリで固定 OUTSIDE_LABEL_OUTER_RADIUS(34) のみを
+        // 使うと outside-label の x 座標が 95.5/4.5 となり、viewBox 端までの
+        // 余白 4.5 では "Chrome" のような通常長のカテゴリ名（6 文字）が
+        // はみ出す。文字幅を見込んで外径を縮小し、x 座標が
         // 推定文字幅ぶんの余白を viewBox 内に残すことを確認する。
         let data = ChartData::new(
             vec!["Chrome".to_string(), "Safari".to_string()],
@@ -1367,13 +1354,11 @@ mod tests {
 
     #[test]
     fn stacked_hit_area_covers_category_present_only_in_inner_ring() {
-        // PR #2261 codex-review 指摘（イシュー #2129、threadId
-        // PRRT_kwDOTarxgc6guRrW）の回帰テスト: stacked=true・カテゴリ
-        // A/B、内周系列（0 番目、最内周）が [1, 0]（A のみ非ゼロ）、
-        // 最外周系列が [0, 1]（B のみ非ゼロ）という構成では、最外周の値
-        // のみを判定する旧ロジックだと A の hit-area が省略され、
+        // stacked=true・カテゴリ A/B、内周系列（0 番目、最内周）が
+        // [1, 0]（A のみ非ゼロ）、最外周系列が [0, 1]（B のみ非ゼロ）という
+        // 構成では、最外周の値のみを判定すると A の hit-area が省略され、
         // 生成済みの hidden tooltip DOM に対応する操作ターゲットが
-        // 無くなっていた。修正後は両カテゴリぶんの hit-area
+        // 無くなる。両カテゴリぶんの hit-area
         // （`data-part="hit-area"`）が生成され、それぞれ対応する
         // `data-index` を持つことを検証する。
         let data = ChartData::new(
@@ -1409,9 +1394,8 @@ mod tests {
 
     #[test]
     fn stacked_outside_labels_shrink_outermost_ring_within_view_box() {
-        // レビュー指摘（イシュー #2084）: stacked + Outside ラベルの組み合わせで
-        // 最外周リングの引き出し線・outside-label が viewBox(0..100) の外へ
-        // はみ出していた不具合の回帰テスト。非 stacked 分岐と同様に
+        // stacked + Outside ラベルの組み合わせで最外周リングの引き出し線・
+        // outside-label が viewBox(0..100) の外へはみ出さない。非 stacked 分岐と同様に
         // OUTSIDE_LABEL_OUTER_RADIUS(34) へ縮小した半径から band を計算する
         // ことを、生成された座標が viewBox 内に収まることで確認する。
         let data = ChartData::new(
@@ -1510,13 +1494,13 @@ mod tests {
 
     #[test]
     fn legend_opt_in_emits_data_index_even_when_tooltip_and_range_and_hidden_are_absent() {
-        // イシュー #2134 codex-review 指摘: `show_tooltip: false` のまま
+        // `show_tooltip: false` のまま
         // `legend`/`category_legend` を併設し、かつ初期状態は全カテゴリ
         // 表示（`hidden_categories`/`hidden_series` が空）・期間切替も
         // 使わない構成では、`legend: true` の明示的 opt-in がないと
         // `data-index` が一切出力されず、凡例クリックが
         // `wasm-full::chart_range` 側で同期できない
-        // （`identify_segments` の `legend` 分岐の回帰、`donut_chart`/
+        // （`identify_segments` の `legend` 分岐、`donut_chart`/
         // `radial_chart` の同型テストと対）。
         let props = PieChartProps {
             show_tooltip: false,
@@ -1595,7 +1579,7 @@ mod tests {
 
     #[test]
     fn hidden_categories_propagates_data_hidden_to_inside_label() {
-        // codex-review P1 是正（イシュー #2133）: segment だけでなく同じ
+        // segment だけでなく同じ
         // カテゴリの label にも data-hidden が伝搬することを確認する
         // （line/bar chart との整合）。
         let props = PieChartProps {
@@ -1614,7 +1598,7 @@ mod tests {
 
     #[test]
     fn hidden_categories_propagates_data_hidden_to_outside_label_and_label_line() {
-        // codex-review P1 是正（イシュー #2133）: outside-label 配置時も
+        // outside-label 配置時も
         // label-line/outside-label の双方に data-hidden が伝搬することを
         // 確認する。
         let props = PieChartProps {
@@ -1639,11 +1623,9 @@ mod tests {
         assert!(!html[a_tag_start..a_content].contains("data-hidden"));
     }
 
-    /// Cursor Bugbot 指摘（PR #2271「Hidden satellites lack shared
-    /// identifiers」）: `label`/`outside-label`/`label-line` に
-    /// `data-hidden` は伝搬するが、`segment` が持つ凡例トグル共有識別子
-    /// `data-index`（`show_tooltip` ゲート）・`data-series`（stacked 時）
-    /// が欠けていた。inside 配置（`label`）・outside 配置
+    /// `label`/`outside-label`/`label-line` には `data-hidden` に加え、
+    /// `segment` が持つ凡例トグル共有識別子 `data-index`（`show_tooltip`
+    /// ゲート）・`data-series`（stacked 時）も伝搬する。inside 配置（`label`）・outside 配置
     /// （`outside-label`/`label-line`）の双方で `data-index` が伝搬する
     /// ことを固定する。
     #[test]
