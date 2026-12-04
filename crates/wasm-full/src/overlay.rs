@@ -4,10 +4,10 @@
 //! Menu（#566）は SSR マークアップと開閉状態機械（[`crate::events`] と対になる
 //! `data-scope`/`data-part`/`data-state` 出力、`Component::decode_action` の
 //! `"close"` アクション）までを提供し、「Escape キー閉鎖・外側クリック閉鎖は
-//! JS ランタイム側（本クレート）の責務」として明示的にスコープ外としていた
+//! JS ランタイム側（本クレート）の責務」として明示的にスコープ外としている
 //! （各コンポーネントモジュール冒頭 doc の「スコープ外」節参照）。本モジュールは
-//! その欠落を埋め、オーバーレイ横断の閉鎖判定（登録・解除の対称性、複数
-//! オーバーレイの入れ子）を提供する。
+//! オーバーレイ横断の閉鎖判定（登録・解除の対称性、複数オーバーレイの
+//! 入れ子）を提供する。
 //!
 //! `events` と同じ 2 層構成を踏襲する: web-sys に依存しない純粋ロジック層
 //! （[`OverlayKind`]・opt-out 判定・スタック閉鎖判定、native の `cargo test`
@@ -25,8 +25,7 @@
 //! - opt-out 属性（`data-close-on-escape`/`data-close-on-interact-outside`）は
 //!   `fandhe-frontend-headless-ui` 側に専用 API を追加せず、呼び出し側が各
 //!   anatomy パーツの `attrs` 引数（例: `dialog::content` の `attrs: Vec<(&str, &str)>`）
-//!   経由でオプトインする前提とする（本イシューでは headless-ui クレートを
-//!   変更しない）。
+//!   経由でオプトインする前提とする。
 //! - 本モジュールは実際の `"close"` dispatch・再描画・DOM 更新を一切行わない。
 //!   `wiring::OverlayCloseController` は閉鎖要求をコールバック
 //!   （[`OverlayCloseRequest`]）へ通知するのみであり、`dispatch`
@@ -68,15 +67,15 @@
 //!   Escape は claim せず no-op（`crate::keynav` の「closed の trigger 上の
 //!   Escape は no-op」既定と同じ fail-closed 経路）。
 //!
-//! Menubar 側の keynav Escape は元々「highlight の後始末のみ、閉鎖は overlay
-//! の責務」と明記済みであり（`crate::keynav` モジュール doc §Menubar「既知の
-//! ギャップ」節、本イシューで解消済みへ更新）、本モジュールの閉鎖と競合しない。
+//! Menubar 側の keynav Escape は「highlight の後始末のみ、閉鎖は overlay
+//! の責務」と明記されており（`crate::keynav` モジュール doc §Menubar「既知の
+//! ギャップ」節）、本モジュールの閉鎖と競合しない。
 //!
 //! ## `ActionBar` の配線（イシュー #1647）
 //!
 //! `crates/headless-ui/src/action_bar.rs` の content（`data-scope="action-bar"`）
 //! を [`OverlayKind::ActionBar`] として登録する。`ActionBar::decode_action`
-//! は既存の `Disclosure::decode_action` 経由で `"close"` を受理済みのため、
+//! は `Disclosure::decode_action` 経由で `"close"` を受理済みのため、
 //! headless-ui 側の追加変更は不要（呼び出し側 #580 統合層が `"close"` を
 //! dispatch する）。`close_on_interact_outside` の既定は [`OverlayKind::Tooltip`]
 //! と並ぶ例外として `false` とする — chakra-ui の ActionBar 実演例は
@@ -206,19 +205,18 @@ impl OverlayKind {
     /// を判定し、`true` のとき `event.preventDefault()` して閉鎖しない
     /// （コミット `f7ecd5ab16f5e1e820eb5786a1419a98a2d594ae` 時点の
     /// `radix-ui/primitives` で確認。DismissableLayer 自体には右クリック
-    /// 判定は無く、Dialog 側が `onPointerDownOutside` で個別に実装して
-    /// いる）。これはコンテキストメニュー（右クリック）操作中に背後の
-    /// Dialog が閉じてしまう UX 劣化を防ぐための判定であり、macOS の
-    /// ctrl+左クリック（右クリック相当のシステム規約）も同じ理由で対象に
-    /// 含める（[`is_primary_outside_pointer`] 参照）。中クリック
-    /// （`button === 1`）は Radix の判定対象に含まれない（このため
+    /// 判定は無く、Dialog 側が個別に実装している）。コンテキストメニュー
+    /// （右クリック）操作中に背後の Dialog が閉じてしまう UX 劣化を防ぐ
+    /// 判定であり、macOS の ctrl+左クリック（右クリック相当のシステム規約）
+    /// も同じ理由で対象に含める（[`is_primary_outside_pointer`] 参照）。
+    /// 中クリック（`button === 1`）は Radix の判定対象に含まれない（このため
     /// [`is_primary_outside_pointer`] も中クリックをプライマリ扱いとし、
     /// Radix と同じく閉鎖対象に含める）。
     ///
     /// **適用範囲を [`Self::Dialog`]/[`Self::Command`] に限定する**
-    /// （本イシューの突合対象は shadcn/ui の Dialog チェックリストのみで
-    /// あり、Menu/Popover/NavigationMenu/Menubar/ActionBar/Tooltip は
-    /// 各部品の参照突合イシューで個別に判断する。既定挙動を暗黙に変えない
+    /// （本イシューの突合対象は shadcn/ui の Dialog チェックリストのみであり、
+    /// Menu/Popover/NavigationMenu/Menubar/ActionBar/Tooltip は各部品の
+    /// 参照突合イシューで個別に判断する。既定挙動を暗黙に変えない
     /// 安全側の判断、`docs/design/wasm-full-architecture.md` §29 参照）。
     /// `Command` は command palette を dialog 内へ表示する構成
     /// （[`Self::Command`] の doc 参照）であり、同じ dialog パターンとして
@@ -488,12 +486,11 @@ pub struct OverlayCloseRequest {
     /// 独自に `remove_overlay` を呼ぶ経路）」で非最上位のオーバーレイを
     /// 閉じる場合、呼び出し側が保持する「index → オーバーレイ状態」の
     /// 対応表は `remove_overlay` 呼び出し直後にその上位分だけ古くなる。
-    /// 具体例: `push_overlay` で Dialog(A) が index 0、Popover(B) が
-    /// index 1 として開いている状態で、A を内部 close ボタンで閉じ
-    /// `remove_overlay(0)` を呼ぶと、B は内部的に index 0 へシフトする。
-    /// この後 B で Escape を押すと発行される `OverlayCloseRequest` の
-    /// `index` は 0（コントローラ内では正しい最上位）だが、呼び出し側が
-    /// 「B は index 1」のまま対応表を更新していないと取り違いが起きる。
+    /// 具体例: Dialog(A) が index 0、Popover(B) が index 1 で開いている
+    /// 状態で A を閉じ `remove_overlay(0)` を呼ぶと、B は index 0 へ
+    /// シフトする。この後 B で Escape を押すと発行される
+    /// `OverlayCloseRequest` の `index` は 0（コントローラ内では正しい
+    /// 最上位）だが、対応表が「B は index 1」のままだと取り違いが起きる。
     ///
     /// 呼び出し側は次のいずれかで対処する必要がある:
     /// - 内部 close で `remove_overlay` を呼ぶたびに、対応表上のそれより

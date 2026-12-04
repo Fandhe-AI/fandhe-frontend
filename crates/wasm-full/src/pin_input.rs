@@ -8,7 +8,7 @@
 //! （`data-index`・`maxlength="1"`）と `"input"`/`"backspace"`/`"delete"`/`"prev"`/
 //! `"next"`/`"focus"`/`"paste"` 等の dispatch 契約（`PinInput::decode_action`）を提供する
 //! 一方、実 DOM のイベントを dispatch へつなぐ配線を「wasm 層の後続責務」として残していた。
-//! 本モジュールは #3834 で 1 文字入力と次桁へのフォーカス移動を、#3835 で貼り付け・
+//! 本モジュールは 1 文字入力と次桁へのフォーカス移動、貼り付け・
 //! Backspace/Delete/矢印キー・autofill・モバイルの削除・IME 確定入力を実装する。
 //! 実ブラウザでの網羅的な検証は #3836 の担当。
 //!

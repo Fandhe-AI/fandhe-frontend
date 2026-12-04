@@ -5,21 +5,21 @@
 //!
 //! `fandhe-frontend-wasm-full` は `fandhe-frontend-server`（`server/src/ssr.rs`）へ依存できない
 //! （`structure.toml` の `server.allowed_dependents = ["dist-server"]`）ため、
-//! クライアント側のルート解決は `fandhe-frontend-server` を経由しない。イシュー #407 で
-//! `fandhe-frontend-app`（`server`・`wasm-full` 双方から依存可能な唯一の層）へルート定義
-//! （パターン・マッチングエンジン・ページタイトル）を単一化したため、本
-//! モジュールは [`fandhe_frontend_app::routes::resolve`] / [`fandhe_frontend_app::routes::title`] を
-//! そのまま呼ぶ（`server/src/ssr.rs` と同じ関数を共有し、パターンリテラル・
+//! クライアント側のルート解決は `fandhe-frontend-server` を経由しない。
+//! `fandhe-frontend-app`（`server`・`wasm-full` 双方から依存可能な唯一の層）の
+//! ルート定義（パターン・マッチングエンジン・ページタイトル）が単一化されて
+//! いるため、本モジュールは [`fandhe_frontend_app::routes::resolve`] /
+//! [`fandhe_frontend_app::routes::title`] をそのまま呼ぶ
+//! （`server/src/ssr.rs` と同じ関数を共有し、パターンリテラル・
 //! タイトルリテラル・マッチング意味論のいずれも本ファイルで再定義しない）。
 //! `wasm-full/tests/route_shared_static.rs`（静的ソース走査、
 //! `core/tests/no_branching_across_modes.rs` と同方式）が単一定義の強制を
 //! 継続検証する。
 //!
-//! [`crate::csr`]（イシュー #349）の `resolve_list_node`/`resolve_detail_node`
-//! を loader ジェネリックなまま呼び出し、遷移時のデータ解決を行う
-//! （初期表示・ハイドレーションでは呼ばない、という #349/#345 由来の凍結事項は
-//! 本モジュールでは「初期ロード時に `crate::entry::start_router` が描画を
-//! 行わない」という形で維持する）。
+//! [`crate::csr`] の `resolve_list_node`/`resolve_detail_node` を loader
+//! ジェネリックなまま呼び出し、遷移時のデータ解決を行う（初期表示・
+//! ハイドレーションでは呼ばない。本モジュールでは「初期ロード時に
+//! `crate::entry::start_router` が描画を行わない」という形で維持する）。
 //!
 //! # 2 層構成（`events.rs`/`csr.rs` と同じ方針）
 //!
@@ -38,45 +38,42 @@
 //!   相対パスのみに構造的に限定する。一致しない値・修飾キー付きクリック・
 //!   左クリック以外はブラウザ既定動作に委ねる（オープンリダイレクト対策）。
 //! - history state には固定形式のスクロール座標レコード（[`encode_scroll_state`]
-//!   が生成する `"fandhe-frontend-scroll:{x},{y}"` 文字列）のみを格納する（イシュー #406、
-//!   従来の「何も格納しない」不変条件を限定緩和）。`push_state` に渡す state は
-//!   従来どおり `JsValue::NULL` のまま（新規履歴エントリは URL のみを状態の
-//!   正とする）で、離脱元エントリへ `replace_state` でスクロール位置を書き戻す
-//!   点、および `pagehide`（ドキュメント破棄直前、リロード・外部遷移・タブ
-//!   クローズを含む）で**現在エントリ**へも同様に `replace_state` で書き戻す
-//!   点が変更点（後者はリロード時にスクロール位置が復元できない不具合の
-//!   修正、イシュー #406 追加分）。読み取りは [`decode_scroll_state`] による厳格検証
-//!   （fail-closed: 形式不一致・非数・非有限・負値はすべて `None`）を経てから
-//!   `Window::scroll_to_with_x_and_y`（数値専用 API）にのみ渡し、DOM・URL・
-//!   HTML へは一切流さない（改ざんされても表示位置がずれるだけで注入面を
-//!   持たない）。
-//! - リスナー登録は起動時の定数回（click 1 + popstate 1 + pagehide 1、
-//!   最後者はイシュー #406 のリロード時スクロール消失修正で追加）の
+//!   が生成する `"fandhe-frontend-scroll:{x},{y}"` 文字列）のみを格納する。
+//!   `push_state` に渡す state は `JsValue::NULL` のまま（新規履歴エントリは
+//!   URL のみを状態の正とする）で、書き込みは離脱元エントリへの
+//!   `replace_state` によるスクロール位置の書き戻し、および `pagehide`
+//!   （ドキュメント破棄直前、リロード・外部遷移・タブクローズを含む）での
+//!   **現在エントリ**への同様の書き戻しに限る（後者によりリロード時も
+//!   スクロール位置を復元できる）。読み取りは [`decode_scroll_state`] による
+//!   厳格検証（fail-closed: 形式不一致・非数・非有限・負値はすべて `None`）を
+//!   経てから `Window::scroll_to_with_x_and_y`（数値専用 API）にのみ渡し、
+//!   DOM・URL・HTML へは一切流さない（改ざんされても表示位置がずれるだけで
+//!   注入面を持たない）。
+//! - リスナー登録は起動時の定数回（click 1 + popstate 1 + pagehide 1）の
 //!   `Closure::forget` に限定する（`events.rs` と同方針、無制限リークの
 //!   構造的回避）。`wiring::start_router` は同一 `root_id` で複数回呼ばれても
 //!   `wiring::REGISTERED_ROOT_IDS` により 2 回目以降を no-op とするため、
 //!   呼び出し側が誤って複数回呼んでも「`root_id` あたり定数回（1 組）」の
 //!   不変条件が壊れない（多重マウント・再初期化・複数の統合テストが同一
-//!   `document` を共有するテスト環境でのリスナー積み上がり対策、イシュー
-//!   #404 フォローアップ）。加えて
-//!   イシュー #404 で導入した遷移ごとの View Transitions update コールバック
-//!   は `Closure::once_into_js`（1 回呼び出し後に JS 側が所有権ごと解放）で
+//!   `document` を共有するテスト環境でのリスナー積み上がり対策）。加えて
+//!   遷移ごとの View Transitions update コールバックは
+//!   `Closure::once_into_js`（1 回呼び出し後に JS 側が所有権ごと解放）で
 //!   生成するため `forget` の対象には含めない。`startViewTransition` の
 //!   update コールバックは遷移がスキップされる場合でも仕様上必ず一度呼ばれる
 //!   ため、無制限リークにはならない（`docs/design/wasm-full-architecture.md`
 //!   第 4 節・判断 10）。
-//! - 遷移後の `data-hydrate` 要素へのイベント再配線（イシュー #403）は
+//! - 遷移後の `data-hydrate` 要素へのイベント再配線は
 //!   `fandhe_frontend_wasm_client::wire_hydrate_targets` の呼び出しに限定する。同関数は
 //!   `add_event_listener_with_callback` の後付けのみを行い `set_inner_html`
 //!   等の再構築系 API を呼ばない（`fandhe-frontend-wasm-client` 側の不変条件を継承）。
 //!   クロージャの寿命は `fandhe-frontend-wasm-client::registry` が root 要素の `id` 単位
 //!   で管理し、再配線のたびに旧ハンドルを解除してから差し替えるため、上記
-//!   「`forget` は起動時定数回」の不変条件（`click`/`popstate` の 2 回）とは
-//!   独立に、遷移ごとの再配線が無制限リークを生まない（`registry::replace_handles`
-//!   による寿命管理、`forget()` を使わない）。この再配線呼び出しは
-//!   `wiring::apply_render_with_post` の `startViewTransition` update
-//!   コールバック内、DOM 差し替え + タイトル更新の直後に実行する（イシュー
-//!   #404 との統合）。
+//!   「`forget` は起動時定数回」の不変条件（`click`/`popstate`/`pagehide` の 3 回）
+//!   とは独立に、遷移ごとの再配線が無制限リークを生まない
+//!   （`registry::replace_handles` による寿命管理、`forget()` を使わない）。
+//!   この再配線呼び出しは `wiring::apply_render_with_post` の
+//!   `startViewTransition` update コールバック内、DOM 差し替え + タイトル更新
+//!   の直後に実行する。
 //!
 //! # View Transitions 連携（イシュー #404）
 //!
@@ -90,11 +87,10 @@
 //! `wiring::with_view_transition` が機能検出で判定し、apply 段を同期
 //! 実行する（graceful degradation、失敗時も描画は必ず完了する）。
 //!
-//! ラップ本体（`with_view_transition`）はイシュー #2400 で
-//! [`crate::view_transition`] へ切り出し、`Runtime::apply_with_view_transition`
-//! （任意の状態更新向け新規公開 API、feature `view-transitions`）と共有する。
-//! 本モジュールの呼び出しは feature に関わらず無条件のまま（新規公開 API と
-//! 既存配線の責務分離、イシュー #2400 受け入れ条件）。
+//! ラップ本体（`with_view_transition`）は [`crate::view_transition`] にあり、
+//! `Runtime::apply_with_view_transition` （任意の状態更新向けの公開 API、
+//! feature `view-transitions`）と共有する。本モジュールの呼び出しは feature に
+//! 関わらず無条件のまま（公開 API と既存配線の責務分離）。
 
 use crate::csr::{resolve_detail_node, resolve_list_node};
 use fandhe_frontend_app::routes::{resolve as resolve_route, title as route_title, AppRoute};
@@ -215,19 +211,18 @@ mod wiring {
     use web_sys::{Document, Element, Event, MouseEvent, PopStateEvent, ScrollRestoration};
 
     thread_local! {
-        /// [`start_router`] を同一 `root_id` で複数回呼んでも `click`/`popstate`
-        /// リスナーを重複登録しないための既登録 `root_id` 集合（イシュー #404
-        /// フォローアップ）。
+        /// [`start_router`] を同一 `root_id` で複数回呼んでも `click`/`popstate`/`pagehide`
+        /// リスナーを重複登録しないための既登録 `root_id` 集合。
         ///
         /// [`start_router`] は `document` レベルのリスナーを
         /// `Closure::forget()`（意図的リーク）で登録するため、本来「起動時の
-        /// 定数回（click 1 + popstate 1）」の呼び出しを前提とする
+        /// 定数回（click 1 + popstate 1 + pagehide 1）」の呼び出しを前提とする
         /// （本ファイル冒頭のセキュリティ不変条件参照）。しかし呼び出し側が
         /// 同一 `root_id` に対して誤って複数回呼んだ場合（多重マウント・
         /// 再初期化・`wasm-full/tests/nav_browser.rs` のように 1 ページ内で
         /// 複数の統合テストが同一 `"app-root"` を使い回す場合等）、本集合が
-        /// なければ呼ぶたびに新しい `click`/`popstate` リスナーが `document`
-        /// へ積み上がり、以後の 1 クリックが登録済みリスナーの数だけ
+        /// なければ呼ぶたびに新しい `click`/`popstate`/`pagehide` リスナーが
+        /// `document` へ積み上がり、以後の 1 クリックが登録済みリスナーの数だけ
         /// `push_and_render`/View Transitions を重複実行してしまう
         /// （無制限リークの構造的回避という不変条件そのものが崩れる）。
         /// `root_id` ごとに 1 度目の呼び出しのみリスナーを登録し、2 度目以降は
@@ -279,31 +274,28 @@ mod wiring {
     /// loader 解決 + `build_dom_node` による新 DOM 構築（**prepare 段**、
     /// [`prepare_render`]）は `document.startViewTransition()` の呼び出しより
     /// 前、同期に行う。`root` への差し替え + `document.set_title`
-    /// （**apply 段**、[`apply_render_with_post`]）のみを [`with_view_transition`] の
-    /// update コールバック内で実行する。これにより「遷移中に loader 解決が
-    /// 走らない」（旧ビューはデータ準備完了まで表示され続ける、View
-    /// Transitions の推奨パターン）ことが構造的に保証される。`root` は
-    /// コールバック実行時に `document.get_element_by_id` で再解決する
-    /// （`root` 自身は `replace_child`/`replaceWith` で入れ替えないため通常は
-    /// 起動時の要素のままでも有効だが、prepare と apply の間に時間差が生まれる
-    /// 非同期構成のため、将来 `root_id` 要素自体が差し替えられる変更が入った
-    /// 場合に備え明示的に再解決する。要素が消えていた場合は no-op、panic
-    /// しない）。
+    /// （**apply 段**、[`apply_render_with_post`]）のみを [`with_view_transition`]
+    /// の update コールバック内で実行する（モジュール doc「View Transitions
+    /// 連携」節）。`root` はコールバック実行時に `document.get_element_by_id`
+    /// で再解決する（`root` 自身は `replace_child`/`replaceWith` で入れ替え
+    /// ないため通常は起動時の要素のままでも有効だが、prepare と apply の間に
+    /// 時間差が生まれる非同期構成のため、将来 `root_id` 要素自体が差し替え
+    /// られる変更に備える。要素が消えていた場合は no-op、panic しない）。
     ///
     /// 描画は [`fandhe_frontend_wasm_client::build_dom_node`]（`createElement`/
-    /// `createTextNode`/`set_attribute` のみ）経由で `resolve_route_view_with`
-    /// が返す `Node`（`layout()` の出力＝`<div id="app-root">...</div>`
-    /// 相当）を丸ごと新規構築し、その**子要素のみ**を `root` へ移し替える
-    /// （`root` の属性（`id`/`data-fandhe-frontend`）はナビゲーション間で不変のため
-    /// コピー不要）。既定 loader（`DemoItemsLoader`/`DemoItemDetailLoader`、
+    /// `createTextNode`/`set_attribute` のみ）経由で、
+    /// `resolve_route_view_with` が返す `Node`（`layout()` の出力＝
+    /// `<div id="app-root">...</div>` 相当）を丸ごと新規構築し、その**子要素
+    /// のみ**を `root` へ移し替える（`root` の属性（`id`/
+    /// `data-fandhe-frontend`）はナビゲーション間で不変のためコピー不要）。
+    /// 既定 loader（`DemoItemsLoader`/`DemoItemDetailLoader`、
     /// `server/src/ssr.rs::respond` と同じ既定）を使う。
     ///
     /// prepare 段のみを独立関数 [`prepare_render`] に切り出しているのは、
     /// `push_and_render` が `history.pushState` より**前**に構築結果を
-    /// 必要とするため（イシュー #404 フォローアップ、Cursor Bugbot 指摘
-    /// `27cc68fd`）。構築に失敗した場合（`RawHtml` 混入等の構造的にあり得ない
-    /// ケース、fail-closed）は `None` を返し、呼び出し側は「URL・DOM の
-    /// いずれも変更しない」no-op として扱う。
+    /// 必要とするため。構築に失敗した場合（`RawHtml` 混入等の構造的に
+    /// あり得ないケース、fail-closed）は `None` を返し、呼び出し側は
+    /// 「URL・DOM のいずれも変更しない」no-op として扱う。
     fn prepare_render(
         document: &Document,
         route: &ClientRoute,
@@ -321,18 +313,17 @@ mod wiring {
     /// （`push_and_render`）は本関数の実行前に `history.pushState` を既に
     /// 済ませているため（apply 段は View Transitions 対応ブラウザでは非同期）、
     /// `root` 消失を完全な silent no-op のままにすると「URL だけ変わり DOM は
-    /// 古いまま」の不整合が診断不能になる（Cursor Bugbot 指摘 `27cc68fd`）。
-    /// このため `root` 消失時は固定英語文言（内部状態を含めない不変条件 6）の
-    /// 警告ログを出してから no-op で終える。
+    /// 古いまま」の不整合が診断不能になる。このため `root` 消失時は固定英語
+    /// 文言（内部状態を含めない不変条件 6）の警告ログを出してから no-op で
+    /// 終える。
     ///
     /// `post_apply` は DOM 差し替え・タイトル更新・`data-hydrate` 再配線が
     /// 完了した**直後**（`with_view_transition` の update コールバック内、
-    /// View Transitions 対応ブラウザでは非同期）に実行される（イシュー #406
-    /// との統合: `push_and_render` の「新規遷移は先頭へスクロール」・
-    /// popstate 側の「保存位置へスクロール復元」のいずれも、新 DOM が実際に
-    /// 差し替わった後でなければ「差し替え前の旧ページの高さ」を基準に
-    /// スクロールしてしまい得るため、この関数の呼び出し直後に同期実行する
-    /// ことはできない）。
+    /// View Transitions 対応ブラウザでは非同期）に実行される
+    /// （`push_and_render` の「新規遷移は先頭へスクロール」・ popstate 側の
+    /// 「保存位置へスクロール復元」のいずれも、新 DOM が実際に差し替わった
+    /// 後でなければ「差し替え前の旧ページの高さ」を基準にスクロールして
+    /// しまい得るため、この関数の呼び出し直後に同期実行することはできない）。
     fn apply_render_with_post<P>(
         document: &Document,
         root_id: &str,
@@ -348,8 +339,8 @@ mod wiring {
         // 区別しないため未使用（`with_view_transition` doc 参照）。
         with_view_transition(document, None, move |_is_real_vt: bool| {
             let Some(root) = apply_document.get_element_by_id(&root_id_owned) else {
-                // Cursor Bugbot 指摘 `27cc68fd`: apply 段は `pushState` 実行後
-                // （場合によっては非同期）に走るため、ここで `root_id` 要素が
+                // apply 段は `pushState` 実行後（場合によっては非同期）に
+                // 走るため、ここで `root_id` 要素が
                 // 見つからない場合は既に URL が進んでしまっている。silent
                 // return のままだと「URL だけ変わり DOM は古いまま」の不整合が
                 // 診断不能になるため、他の fail-safe 分岐（本関数下部・
@@ -371,7 +362,7 @@ mod wiring {
             }
             apply_document.set_title(title);
 
-            // イシュー #403: 差し替えた子要素は build_dom_node による新規生成
+            // 差し替えた子要素は build_dom_node による新規生成
             // ノードであり、イベントリスナーが一切付いていない
             // （`fandhe-frontend-wasm-client::wiring::hydrate` が担う初期表示ページの配線とは
             // 別経路）。registry キーは root 要素の `id`（実運用 `app-root`）とし、
@@ -426,7 +417,7 @@ mod wiring {
     /// クロージャ）はスクロール復元をこの `post_apply` に委ねており、戻り値
     /// 自体は使わない（描画が no-op なら `post_apply` が呼ばれないことで
     /// 「未解決パスはスクロールも含めて完全 no-op」の不変条件が保たれるため、
-    /// 戻り値を見た事前分岐は不要、イシュー #406）。
+    /// 戻り値を見た事前分岐は不要）。
     fn navigate_render_with_post<P>(
         document: &Document,
         root_id: &str,
@@ -444,9 +435,9 @@ mod wiring {
     }
 
     /// `state`（`PopStateEvent::state()`）をデコードして復元し、失敗時は
-    /// 先頭 `(0, 0)` へフォールバックする（イシュー #406、§2.2 の popstate
-    /// 挙動）。`state` が `JsValue::NULL`（本モジュールの `push_state` が
-    /// 積む値）の場合も [`decode_scroll_state`] は `None` を返す
+    /// 先頭 `(0, 0)` へフォールバックする（§2.2 の popstate 挙動）。
+    /// `state` が `JsValue::NULL`（本モジュールの `push_state` が積む値）の
+    /// 場合も [`decode_scroll_state`] は `None` を返す
     /// （`JsValue::as_string` が `NULL` に対して `None` を返すため）。
     fn restore_scroll_from_popstate_state(window: &web_sys::Window, state: &JsValue) {
         let target = state
@@ -457,9 +448,8 @@ mod wiring {
     }
 
     /// 現在の history エントリへ `(x, y)` を `replace_state` で書き戻す
-    /// （イシュー #406、レビュー指摘 #423 対応: [`save_current_scroll_state`]
-    /// と [`push_and_render`] の離脱元保存が同一のエンコード＋`replace_state`
-    /// 手順を別々に実装していた重複を解消する共通ヘルパー）。
+    /// （[`save_current_scroll_state`] と [`push_and_render`] の離脱元保存が
+    /// 共有する、エンコード＋`replace_state` の共通ヘルパー）。
     ///
     /// 第 3 引数 `None` で現在の URL を維持したまま state のみを差し替える
     /// （呼び出し元の URL を書き換えない）。`replace_state_with_url` の失敗は
@@ -470,8 +460,8 @@ mod wiring {
         let _ = history.replace_state_with_url(&encoded, "", None);
     }
 
-    /// 現在の history エントリへ最新スクロール位置を書き戻す（イシュー #406
-    /// 追加分、リロード時にスクロール位置が失われる不具合の修正）。
+    /// 現在の history エントリへ最新スクロール位置を書き戻す（リロード時に
+    /// スクロール位置を復元できるようにする）。
     ///
     /// [`push_and_render`] は**離脱元**エントリへのみ保存するため、
     /// `push_state` で新規に作られたエントリ自身の `state` は、そのページ上で
@@ -502,26 +492,23 @@ mod wiring {
     /// エントリを追加するのはユーザー操作起点のクリック遷移のみ）。
     ///
     /// `prepare_render`（loader 解決 + DOM 構築）を `pushState` より**前**に
-    /// 実行し、成功した場合のみ `pushState` する（イシュー #404 フォロー
-    /// アップ、Cursor Bugbot 指摘 `27cc68fd`）。構築失敗時に `pushState` が
+    /// 実行し、成功した場合のみ `pushState` する。構築失敗時に `pushState` が
     /// 先行して実行されると、URL だけが進みアドレスバーと表示中の DOM が
-    /// 食い違う状態になり得るため、prepare 成功を `pushState` の前提条件と
-    /// する。apply 段の `root` 再解決失敗（要素消失）はこの関数自身は検知
-    /// できないため、呼び出し元の `start_router` クリックハンドラ側で
-    /// `root_id` 要素の存在確認を `prevent_default`/本関数呼び出しの前提
-    /// 条件としている（イシュー #404 レビュー指摘。要素消失時に
-    /// `prevent_default` だけ呼んでブラウザ既定のフォールバック遷移まで
-    /// 止めてしまう「詰み」状態を防ぐ）。
+    /// 食い違う状態になり得るため。apply 段の `root` 再解決失敗（要素消失）
+    /// はこの関数自身は検知できないため、呼び出し元の `start_router`
+    /// クリックハンドラ側で `root_id` 要素の存在確認を `prevent_default`/
+    /// 本関数呼び出しの前提条件としている（要素消失時に `prevent_default`
+    /// だけ呼んでブラウザ既定のフォールバック遷移まで止めてしまう「詰み」
+    /// 状態を防ぐ）。
     ///
-    /// イシュー #406: 遷移前に現在のスクロール位置を**離脱元エントリ**へ
-    /// `replace_state` で保存してから `push_state` する。新規エントリの
-    /// state は従来どおり `JsValue::NULL`（URL のみを状態の正とする不変
-    /// 条件を維持）。先頭 `(0, 0)` へのスクロールは [`apply_render_with_post`]
-    /// の `post_apply`（DOM 差し替えが実際に成立した後、View Transitions
-    /// 対応ブラウザでは非同期）として実行し、`prepare_render` 失敗時は
-    /// 早期 `return` により `post_apply` 自体が登録されないため、URL だけ
-    /// 進んで旧ページがトップへスクロールされる不整合は生じない（Bugbot
-    /// 指摘、PR #423 の意図をイシュー #404 の 2 段構成へ統合）。
+    /// 遷移前に現在のスクロール位置を**離脱元エントリ**へ `replace_state` で
+    /// 保存してから `push_state` する。新規エントリの state は
+    /// `JsValue::NULL`（URL のみを状態の正とする不変条件）。先頭 `(0, 0)` への
+    /// スクロールは [`apply_render_with_post`] の `post_apply`（DOM 差し替えが
+    /// 実際に成立した後、View Transitions 対応ブラウザでは非同期）として実行し、
+    /// `prepare_render` 失敗時は早期 `return` により `post_apply` 自体が登録
+    /// されないため、URL だけ進んで旧ページがトップへスクロールされる不整合は
+    /// 生じない。
     fn push_and_render(document: &Document, root_id: &str, path: &str) {
         let Some(route) = resolve_path(path) else {
             return;
@@ -542,7 +529,7 @@ mod wiring {
                 if let (Ok(x), Ok(y)) = (window.scroll_x(), window.scroll_y()) {
                     write_scroll_state_to_history(&history, x, y);
                 }
-                // 新規エントリの state は従来どおり `JsValue::NULL`
+                // 新規エントリの state は `JsValue::NULL`
                 // （URL のみを状態の正とする、改ざん面を持たない設計判断）。
                 // `pushState` は View Transitions の対象外（apply 段より前、
                 // prepare 段と同じく同期実行のまま）。
@@ -552,7 +539,7 @@ mod wiring {
         // 新規遷移は常にページ先頭から表示する（§2.2）。DOM 差し替えが
         // 実際に成立した後（`post_apply`）にのみスクロールすることで、
         // 差し替え前の旧ページの高さを基準にスクロールしてしまう不整合を
-        // 避ける（Bugbot 指摘、PR #423）。
+        // 避ける。
         apply_render_with_post(document, root_id, title, new_dom_node, || {
             if let Some(window) = web_sys::window() {
                 window.scroll_to_with_x_and_y(0.0, 0.0);
@@ -585,15 +572,14 @@ mod wiring {
     ///   `location.search` から再解決・再描画する（`pushState` は呼ばない、
     ///   history の往復のみに追従する）。ルート解決成功時のみ
     ///   `PopStateEvent::state()` をデコードしてスクロール位置を復元する
-    ///   （成功なら保存位置へ・失敗/NULL なら先頭 `(0, 0)` へ、イシュー
-    ///   #406）。ルート未解決パスはスクロールも含めて完全 no-op のまま。
+    ///   （成功なら保存位置へ・失敗/NULL なら先頭 `(0, 0)` へ）。ルート
+    ///   未解決パスはスクロールも含めて完全 no-op のまま。
     /// - `window` へ `pagehide` を 1 回だけ登録し、[`save_current_scroll_state`]
-    ///   を呼ぶ（イシュー #406 追加分）。リロード・外部遷移・タブクローズ等、
-    ///   `popstate` を伴わないドキュメント破棄の直前に現在エントリへスクロール
-    ///   位置を書き戻すことで、リロード後も本関数の起動時処理が復元できる
-    ///   ようにする（従来は `push_state` 直後のエントリの `state` が
-    ///   `JsValue::NULL` のままのため、そのページ上でリロードするとスクロール
-    ///   位置が失われていた）。
+    ///   を呼ぶ。`popstate` を伴わないドキュメント破棄（リロード・外部遷移・
+    ///   タブクローズ等）の直前に現在エントリへスクロール位置を書き戻し、
+    ///   リロード後も本関数の起動時処理が復元できるようにする
+    ///   （`push_state` 直後のエントリの `state` は `JsValue::NULL` のため、
+    ///   書き戻さないとリロードでスクロール位置が失われる）。
     /// - **起動時（本関数呼び出し時点）は描画を一切行わない**（SSR 済み
     ///   DOM をそのまま維持する。初期表示で loader を再実行しない凍結事項
     ///   の遵守、`docs/design/loader-trait-design.md` §4・§7.3）。
@@ -609,9 +595,8 @@ mod wiring {
     /// `add_event_listener_with_callback` が失敗した場合に `Err` を返す。
     ///
     /// 同一 `root_id` で 2 回目以降に呼ばれた場合はリスナーを再登録せず
-    /// `Ok(())` を返す（[`REGISTERED_ROOT_IDS`] 参照、イシュー #404
-    /// フォローアップ）。この場合 `root_id` 要素の存在確認も行わない
-    /// （初回呼び出し時点で既に確認済みのため）。
+    /// `Ok(())` を返す（[`REGISTERED_ROOT_IDS`] 参照）。この場合 `root_id`
+    /// 要素の存在確認も行わない（初回呼び出し時点で既に確認済みのため）。
     pub fn start_router(root_id: &str) -> Result<(), JsValue> {
         let already_registered =
             REGISTERED_ROOT_IDS.with(|registered| registered.borrow().contains(root_id));
@@ -687,7 +672,7 @@ mod wiring {
                 return;
             }
             // `root_id` 要素が現に存在する場合のみ `prevent_default` する
-            // （イシュー #404 レビュー指摘。`push_and_render` は
+            // （`push_and_render` は
             // `prepare_render` 成功後に `pushState` するため通常は URL/DOM
             // 不整合を防げるが、`root_id` 要素自体が消失している場合は
             // `prepare_render` は成功しうる一方 `apply_render` 側の
@@ -710,10 +695,10 @@ mod wiring {
         let popstate_document = doc.clone();
         let popstate_root_id = root_id.to_string();
         // ルート解決が成功した（＝実際に再描画した）場合のみスクロールを
-        // 触る。未解決パスは従来どおり完全 no-op（イシュー #406、§2.2）。
+        // 触る。未解決パスは完全 no-op（§2.2）。
         // スクロール復元は `navigate_render_with_post` の `post_apply` として
         // 渡し、DOM 差し替えが実際に成立した後（View Transitions 対応
-        // ブラウザでは非同期）に実行する（イシュー #404 との統合、差し替え前
+        // ブラウザでは非同期）に実行する（差し替え前
         // の旧ページ高さを基準に復元してしまう不整合の回避）。`post_apply` は
         // 描画が no-op の場合（ルート未解決・`root_id` 要素消失）は呼ばれない
         // ため、明示的な事前存在確認は不要。
@@ -746,7 +731,7 @@ mod wiring {
             )?;
         popstate_closure.forget();
 
-        // イシュー #406 追加分: リロード・外部遷移・タブクローズ等の
+        // リロード・外部遷移・タブクローズ等の
         // ドキュメント破棄直前に現在エントリへスクロール位置を書き戻す
         // （`popstate` を伴わない離脱では `push_and_render` の離脱元保存が
         // 発火しないため、そのままでは復元先の記録が残らない）。
