@@ -1,108 +1,80 @@
-//! `product-list-carousel` block（イシュー #3063。親トラッキング #3024
-//! 「Blocks EC」配下、対応表 ID R0626（主参照・基準形）/ R0627（枠付き
-//! カード）/ R0628（狭幅カルーセル・広幅グリッド）/ R0629（中央寄せ、
-//! Demo 化せず末尾の原稿「原案差分メモ」でのみ扱う）/ R1165（横スクロール +
-//! 色見本）の 5 件を構造の参照元とする合成例。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`category_carousel` モジュール doc
-//! 「取得手段…」節と同じライセンス上の転記制限）。
+//! `product-list-carousel` block。親トラッキング #3024「Blocks EC」配下。対応表 ID R0626
+//! （主参照・基準形）/ R0627（枠付きカード）/ R0628（狭幅カルーセル・広幅グリッド）/ R0629
+//! （中央寄せ、Demo 化せず末尾の原稿「原案差分メモ」でのみ扱う）/ R1165（横スクロール +
+//! 色見本）の 5 件を構造の参照元とする合成例。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（`category_carousel` モジュール doc「取得手段…」節と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! イシュー本文指定の `heading` / `carousel` / `card` / `image` / `link` /
-//! `button` / `color-swatch` の 7 部品に加え、[`chevron`]（前後トリガーが
-//! 空ボタンにならないようにする目的、`category_carousel`/`gallery_carousel`
-//! と同じ判断）用の `icon`、価格・形ラベルの文言用の `text` を合成し、計 9
-//! 部品になる（[`BLOCK`] の `parts` と一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `carousel` / `card` / `image` / `link` / `button` / `color-swatch` の 7 部品に、
+//! [`chevron`]（前後トリガーが空ボタンにならないようにする）用の `icon` と価格・形ラベル用の
+//! `text` を加えた計 9 部品（[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs` /
+//! `blocks_contract.rs` が検証）。
 //!
 //! # 3 形の差分（集約元の対応表 ID を並記する理由）
 //!
-//! 静的な docs サイトのため、実際の横送り・ドラッグ挙動は示せない
-//! （`crate::blocks` モジュール doc「静的表示」節）。見出し行（[`header`]）
-//! は全形共通とし、その下のカード一覧の表現だけを 3 形並べて見た目の
+//! 静的な docs サイトのため横送り・ドラッグ挙動は示せない（`crate::blocks` モジュール doc
+//! 「静的表示」節）。見出し行（[`header`]）は共通で、カード一覧の表現だけを 3 形並べて見た目の
 //! 差分で挙動の違いを読み取れるようにする:
 //!
-//! - **A 基準形（R0626）**: `carousel` の viewport（`item-group`）を単独の
-//!   横一列に置き、その**下段**（`category_carousel` とは逆の配置）へ
-//!   `prev-trigger` / `indicator-group` / `next-trigger` を横並びでまとめた
-//!   `control` 行を添える。表示枚数は既定 `basis: 50%`（2 枚）、
-//!   `>= 64rem` で `basis: 25%`（4 枚）へ切り替える。前後トリガー・
-//!   indicator は無 JS のため常時 `disabled` であり操作できないため、
-//!   viewport 自体を `overflow-x: auto`（スクロール可能）+
-//!   `scroll-snap-type: x mandatory` にして、先頭以外の商品へもネイティブ
-//!   の横スクロールで到達できるようにする（`category_carousel` と同じ
-//!   フォールバック設計）。
-//! - **B 狭幅カルーセル・広幅グリッド（R0628 + R0627）**: 枠付きカード
-//!   （`CardVariant::Outline`、対応表 ID R0627 の統合、末尾「原案差分メモ」
-//!   参照。A・C は `CardVariant::Elevated`〔影付き・枠なし〕を使い、B との
-//!   間に実際の見た目差分を出す、PR #3512 codex 指摘の是正）
-//!   を 6 件用いる。`< 64rem` は A と同じ横スクロール可能なカルーセルだが、
-//!   `>= 64rem` では [`LAYOUT_CSS`] が `item-group` を `display: grid`
-//!   （3 列）へ切り替え、`control` 行（前後トリガー・indicator-group）を
-//!   `display: none` にする。グリッド下には、無 JS では動作しない
-//!   `button::button`（`disabled: true`）の CTA を添える
-//!   （`category_carousel` 基準形の CTA と同じ判断）。
-//! - **C 横スクロール + 色見本（R1165）**: `carousel` 部品は使わない。素の
-//!   `div`（`overflow-x: auto; scroll-snap-type: x mandatory`）へカード
-//!   5 件を `flex: 0 0 <幅>` で並べ、前後ボタン・ドットは置かずスクロール
-//!   バーだけで送る。各カードに [`color_swatch::color_swatch`]（`Size::Sm`、
-//!   `aria-hidden="true"`、装飾）を 3 色分並べ、同じ情報を可視テキスト
-//!   （例「全 3 色」）でも示す（モジュール doc「色見本を
-//!   可視テキストと併記する理由」節参照）。`>= 64rem` では
-//!   `display: grid`（5 列）へ切り替える。領域には `role="region"` +
-//!   `aria-label` を付け、ランドマーク名を与える（スクロール可能なことを
-//!   支援技術へ伝える唯一の手段、`category_carousel` と同型）。
+//! - **A 基準形（R0626）**: `carousel` の viewport（`item-group`）を横一列に置き、その**下段**
+//!   （`category_carousel` とは逆）へ `prev-trigger` / `indicator-group` / `next-trigger` を
+//!   並べた `control` 行を添える。表示枚数は既定 `basis: 50%`（2 枚）、`>= 64rem` で `basis: 25%`
+//!   （4 枚）。トリガー・indicator は無 JS のため常時 `disabled` なので、viewport を
+//!   `overflow-x: auto` + `scroll-snap-type: x mandatory` にして先頭以外の商品へもネイティブ
+//!   スクロールで到達できるようにする（`category_carousel` と同じフォールバック設計）。
+//! - **B 狭幅カルーセル・広幅グリッド（R0628 + R0627）**: 枠付きカード（`CardVariant::Outline`、
+//!   R0627 の統合、末尾「原案差分メモ」参照）6 件。A・C は `CardVariant::Elevated`（影付き・枠なし）
+//!   にして B との見た目差分を出す。`< 64rem` は A と同じ横スクロール可能なカルーセル、`>= 64rem`
+//!   では [`LAYOUT_CSS`] が `item-group` を `display: grid`（3 列）にし `control` 行を
+//!   `display: none` にする。グリッド下に無 JS で動かない `button::button`（`disabled: true`）の
+//!   CTA を添える（`category_carousel` 基準形の CTA と同じ判断）。
+//! - **C 横スクロール + 色見本（R1165）**: `carousel` 部品は使わない。素の `div`
+//!   （`overflow-x: auto; scroll-snap-type: x mandatory`）にカード 5 件を `flex: 0 0 <幅>` で並べ、
+//!   前後ボタン・ドットは置かずスクロールバーだけで送る。各カードに
+//!   [`color_swatch::color_swatch`]（`Size::Sm`、`aria-hidden="true"`、装飾）を 3 色分並べ、
+//!   同じ情報を可視テキスト（例「全 3 色」）でも示す（「色見本を可視テキストと併記する理由」節）。
+//!   `>= 64rem` では `display: grid`（5 列）。領域には `role="region"` + `aria-label` を付ける
+//!   （スクロール可能なことを支援技術へ伝える唯一の手段、`category_carousel` と同型）。
 //!
 //! # 静的表示の不変条件
 //!
-//! A・B とも `item`/`indicator` は index 0 のみが
-//! `data-current`/`data-inview`/`aria-current` を持つ（`category_carousel`
-//! と同じ）。B は `>= 64rem` で全商品を同時表示するグリッドへ切り替わるが、
-//! その幅で「現在位置」を固定すると、グリッドへ切り替わらない `< 64rem`
-//! （2 枚ずつのカルーセル）側で実際の表示枚数と矛盾する（静的 SSR のため
-//! 画面幅で出し分けられない、PR #3512 codex 指摘。`product_carousel` の
-//! doc コメント参照）。狭幅側を基準に index 0 のみを現在位置とすることで
-//! 両幅で「スクロール起点」としての意味が破綻しない（広幅グリッドでは
-//! 「他と並んで表示中」の一つであることに変わりはなく、誤り
-//! ではない）。`id=`/`aria-labelledby` は出力しない（[`carousel::root`] の
-//! `label` 引数が `aria-label` を直接出力するため、複数インスタンスを
-//! 1 ページに置いても id 重複が起きない）。
+//! A・B とも `item`/`indicator` は index 0 のみが `data-current`/`data-inview`/`aria-current` を
+//! 持つ（`category_carousel` と同じ）。B は `>= 64rem` で全商品を同時表示するが、静的 SSR では
+//! 画面幅で出し分けられず、その幅で「現在位置」を固定するとグリッドにならない `< 64rem`
+//! （2 枚ずつ）の実際の表示枚数と矛盾する（`product_carousel` の doc 参照）。狭幅側を基準に
+//! index 0 のみを現在位置とすれば、広幅でも「並んで表示中の一つ」として誤りにならない。
+//! `id=`/`aria-labelledby` は出力しない（[`carousel::root`] の `label` 引数が `aria-label` を
+//! 直接出力するため、複数インスタンスを 1 ページに置いても id が重複しない）。
 //!
 //! # 無 JS のため全操作要素を常時無効化する
 //!
-//! `category_carousel`/`gallery_carousel` と同じ理由（動作しない
-//! インタラクション要素をクリック可能に見せない）で、A/B の
-//! `prev-trigger`/`next-trigger`/`indicator`、B の CTA `button` は
-//! いずれも常時 `disabled` の状態で描画する。C はそもそも操作ボタンを
-//! 持たないため対象外（支援技術からはネイティブのスクロール領域として
-//! 常に操作可能）。
+//! `category_carousel`/`gallery_carousel` と同じ理由（動かない要素をクリック可能に見せない）で、
+//! A/B の `prev-trigger`/`next-trigger`/`indicator` と B の CTA `button` は常時 `disabled` で描画
+//! する。C は操作ボタンを持たないため対象外（ネイティブのスクロール領域として常に操作可能）。
 //!
 //! # `alt` を空文字列にする理由
 //!
-//! 商品名はカード内の商品名リンク（可視テキスト）として既に存在するため、
-//! 画像自体は装飾として扱い `alt` を空文字列にする
-//! （`category_carousel::category_tile` の背景画像と同じ判断）。
+//! 商品名はカード内の商品名リンク（可視テキスト）として既にあるため、画像は装飾として扱い
+//! `alt` を空文字列にする（`category_carousel::category_tile` の背景画像と同じ判断）。
 //!
 //! # 商品名リンクのみを操作要素にする（`link-overlay` を使わない理由）
 //!
-//! イシュー本文が指定する使用部品に `link-overlay` を含まないため、
-//! カード全体をクリック領域化する `link_overlay` は使わない。カード内の
-//! 主たる操作要素は商品名の `link::root` 1 箇所のみとする。
+//! 使用部品に `link-overlay` を含まないため、カード全体をクリック領域化する `link_overlay` は
+//! 使わない。カード内の主たる操作要素は商品名の `link::root` 1 箇所のみ。
 //!
 //! # 色見本を可視テキストと併記する理由
 //!
-//! `color_swatch::color_swatch` は `aria-hidden="true"` を付けた装飾として
-//! 置く（`product_overview_gallery_split` の色見本と同じ判断）ため、色数の
-//! 情報自体は `text::text` の可視テキスト（例「全 3 色」）で別途示し、
-//! 支援技術からも色数が読み取れるようにする。
+//! `color_swatch::color_swatch` は `aria-hidden="true"` の装飾（`product_overview_gallery_split` の
+//! 色見本と同じ判断）のため、色数は `text::text` の可視テキスト（例「全 3 色」）で別途示し、
+//! 支援技術からも読み取れるようにする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。画像は [`dummy_assets`] のビルド時生成 SVG（相対パス）のみを
-//! 使い、`data:` URI・外部 URL は使わない。商品名・価格・色はすべて架空の
-//! もの（実在の企業名・人名・PII・商標を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例。画像は [`dummy_assets`] のビルド時生成 SVG
+//! （相対パス）のみで、`data:` URI・外部 URL は使わない。商品名・価格・色はすべて架空
+//! （実在の企業名・人名・PII・商標を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -628,9 +600,8 @@ mod tests {
     }
 
     /// A・B とも index 0 のみ選択済み（静的表示の不変条件、
-    /// `category_carousel` と同じ判断。PR #3512 codex 指摘により、B の
-    /// `< 64rem`〔2 枚ずつのカルーセル〕表示との矛盾を避けるため全件
-    /// `current` 扱いをやめた）。内訳: `data-current` は A・B 各
+    /// `category_carousel` と同じ判断。B の `< 64rem`〔2 枚ずつのカルーセル〕
+    /// 表示との矛盾を避けるため全件 `current` 扱いにしない）。内訳: `data-current` は A・B 各
     /// （item 1 + indicator 1）= 4 件、`aria-current="true"` は
     /// indicator のみ A・B 各 1 件の合計 2 件。
     #[test]
@@ -694,7 +665,7 @@ mod tests {
     /// B 形（6 件）のみ `CardVariant::Outline`（枠付き）、A(6) + C(5) の
     /// 11 件は `CardVariant::Elevated`（影付き・枠なし）であること。両者が
     /// 同一 variant になると R0627 が示す「B 形のみ枠付き」の見た目差分を
-    /// 表現できない回帰を固定する（PR #3512 codex 指摘）。
+    /// 表現できない回帰を固定する。
     #[test]
     fn demo_distinguishes_bordered_card_variant_from_elevated() {
         let html = render(&demo());
@@ -740,7 +711,7 @@ mod tests {
 
     /// レイアウト用ルート class（`.blocks-product-list-carousel-layout`）が
     /// `demo_class`（`blocks-product-list-carousel`）と異なること（既存
-    /// block と同じ Bugbot 教訓）。
+    /// block と同じ）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         assert_ne!(BLOCK.demo_class, "blocks-product-list-carousel-layout");

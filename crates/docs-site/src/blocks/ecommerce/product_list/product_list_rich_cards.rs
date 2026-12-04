@@ -1,120 +1,92 @@
-//! `product-list-rich-cards` block（イシュー #3064。親トラッキング #3024。
-//! 対応表 ID R0208（主参照）・R0209/R0210/R0211/R0212/R1167（集約元）を
-//! 構造の参照元とする合成例。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `product-list-rich-cards` block。親トラッキング #3024。対応表 ID R0208（主参照）・
+//! R0209/R0210/R0211/R0212/R1167（集約元）を構造の参照元とする合成例。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9
+//! と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `image` / `badge` / `card` / `link` / `text` / `rating-group` /
-//! `color-swatch` / `button` / `icon` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `image` / `badge` / `card` / `link` / `text` / `rating-group` / `color-swatch` / `button` /
+//! `icon` の 9 部品を合成する（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` /
+//! `blocks_contract.rs` が検証）。
 //!
 //! # レイアウト（2 バリアント）
 //!
-//! - **バリアント A（枠付きリッチカード）**: 3 枚。基本 1 列、コンテナ幅
-//!   `>= 24rem` で 2 列、`>= 40rem` で 3 列。
-//! - **バリアント B（密な配置・セール価格）**: 4 枚。基本 2 列、
-//!   コンテナ幅 `>= 40rem` で 4 列。
+//! - **バリアント A（枠付きリッチカード）**: 3 枚。基本 1 列、コンテナ幅 `>= 24rem` で 2 列、
+//!   `>= 40rem` で 3 列。
+//! - **バリアント B（密な配置・セール価格）**: 4 枚。基本 2 列、コンテナ幅 `>= 40rem` で 4 列。
 //!
-//! `display: none` は使わない（狭幅でも全操作要素へ到達可能なまま積む）。
-//! 色見本行・価格行は `flex-wrap: wrap` で折り返し、バリアント B の 2 列
-//! 時のような狭いカードでもカード外へはみ出さない。`card::body` の行間は
-//! block 固有セレクタ配下で `gap` を与える（`LAYOUT_CSS` 参照）。
+//! `display: none` は使わない（狭幅でも全操作要素へ到達可能なまま積む）。色見本行・価格行は
+//! `flex-wrap: wrap` で折り返し、B の 2 列時のような狭いカードでもはみ出さない。`card::body` の
+//! 行間は block 固有セレクタ配下で `gap` を与える（[`LAYOUT_CSS`]）。
 //!
 //! # 列数は `@container` で切り替える
 //!
-//! Demo 枠（`.docs-content`、最大 46rem。`.blocks-demo` の左右 padding
-//! `1.5rem`×2 を差し引くと本コンテナの実効上限は約 43rem）の幅はビュー
-//! ポート幅と一致しないため、`@media (min-width: ...)` ではなくコンテナ
-//! クエリで判定する（`product_list_bordered_grid`/
-//! `product_overview_image_grid` と同型）。境界値は実効上限 43rem 以下
-//! （`24rem`/`40rem`）に収め、Demo 内で実際に切り替わる値を選ぶ
-//! （`64rem` は Demo 幅のいかなる状態でも到達不能なため採らない）。
-//! コンテナクエリは自分自身のサイズを基準に自分自身を再スタイルできない
-//! （コンテナは子孫にのみ適用される）ため、`container-type`/
-//! `container-name` は祖先の `.blocks-product-list-rich-cards-layout` へ
-//! 宣言し、`@container` では名前付きコンテナを介して子孫の
-//! `.blocks-product-list-rich-cards-grid-a`/`-grid-b` を判定対象にする。
+//! Demo 枠（`.docs-content`、最大 46rem。`.blocks-demo` の左右 padding `1.5rem`×2 を引くと
+//! 実効上限は約 43rem）の幅はビューポート幅と一致しないため、`@media (min-width: ...)` ではなく
+//! コンテナクエリで判定する。境界値は実効上限 43rem 以下（`24rem`/`40rem`）に収め、Demo 内で
+//! 実際に切り替わる値を選ぶ（`64rem` は到達不能なため採らない）。コンテナは子孫にのみ適用
+//! されるため、`container-type`/`container-name` は祖先の `.blocks-product-list-rich-cards-layout`
+//! へ宣言し、`@container` で子孫の `.blocks-product-list-rich-cards-grid-a`/`-grid-b` を判定する。
 //!
 //! # カード共通構成
 //!
-//! 画像（角にバッジ・お気に入りボタンを重ねる） → 商品名（リンク） →
-//! 説明 → 評価（readonly `rating-group`、件数込みラベル） → 色見本
-//! （`color-swatch` ×N、`aria-hidden` + 可視テキストで色数を明文化） →
-//! 価格（セール時は現在価格 + 取り消し線の元値） → カート追加ボタン
+//! 画像（角にバッジ・お気に入りボタンを重ねる） → 商品名（リンク） → 説明 → 評価（readonly
+//! `rating-group`、件数込みラベル） → 色見本（`color-swatch` ×N、`aria-hidden` + 可視テキストで
+//! 色数を明文化） → 価格（セール時は現在価格 + 取り消し線の元値） → カート追加ボタン
 //! （全幅、`disabled` 固定）の順。
 //!
 //! # お気に入りボタンを 1 枚だけ「お気に入り済み」で固定する理由
 //!
-//! `feed_upvote_cards.rs::vote_column` と同じ判断で、無 JS の静的表示の
-//! ため実際の切替は行わない。7 枚中 1 枚のみ `aria-pressed="true"` +
-//! ハート塗りつぶしアイコンに固定し、残りは `aria-pressed="false"` +
-//! 輪郭アイコンに固定する。`product_overview_gallery_split.rs`「購入ボタン
-//! は disabled の静的表示」節と同じ判断で `disabled` を付け、無 JS のため
-//! 押しても表示が変わらないボタンを操作可能なまま残さない
-//! （`aria-pressed` 自体は状態表示として `disabled` と併存させる）。
-//! ラベルは `format!("「{name}」のお気に入り")` で商品ごとに一意にし、
-//! `aria-pressed` の状態に依存しない文言にする（`favorite: true` でも
-//! 「追加」のまま固定され矛盾した案内になることを避けるため）。
+//! `feed_upvote_cards.rs::vote_column` と同じ判断で、無 JS の静的表示のため実際の切替は行わない。
+//! 7 枚中 1 枚のみ `aria-pressed="true"` + ハート塗りつぶしアイコン、残りは
+//! `aria-pressed="false"` + 輪郭アイコンに固定する。`product_overview_gallery_split.rs`「購入ボタン
+//! は disabled の静的表示」節と同じ判断で `disabled` を付け、押しても表示が変わらないボタンを
+//! 操作可能なまま残さない（`aria-pressed` は状態表示として `disabled` と併存させる）。
+//! ラベルは `format!("「{name}」のお気に入り")` で商品ごとに一意にし、`aria-pressed` の状態に
+//! 依存しない文言にする（`favorite: true` でも「追加」のまま固定され案内が矛盾するのを避ける）。
 //!
 //! # カート追加ボタンは disabled の静的表示
 //!
-//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的表示」
-//! 節と同じ判断。無 JS のため押しても何も起きないボタンを操作可能なまま
-//! 残さない。
+//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的表示」節と同じ判断。
+//! 押しても何も起きないボタンを操作可能なまま残さない。
 //!
 //! # 評価を `rating-group`（readonly）+ 件数込みラベルで表現する理由
 //!
-//! `product_overview_gallery_split.rs::rating_row` と同型。現在の評価と
-//! 件数をラベルで明文化し、ラベル `id` はカードごとに一意にする
-//! （`crates/docs-site/tests/blocks_contract.rs` の重複 id 検査対応）。
+//! `product_overview_gallery_split.rs::rating_row` と同型。現在の評価と件数をラベルで明文化し、
+//! ラベル `id` はカードごとに一意にする（`blocks_contract.rs` の重複 id 検査対応）。
 //!
 //! # 色見本を `color_swatch`（`aria-hidden`）+ 可視テキストで表現する理由
 //!
-//! `product_overview_gallery_split.rs`「色見本を `color_swatch` で表現する
-//! 理由」節と同じ判断。色自体は視覚的な補助であり、可視テキスト
-//! （「全 N 色」）が色数をアクセシブルに伝える。
+//! `product_overview_gallery_split.rs`「色見本を `color_swatch` で表現する理由」節と同じ判断。
+//! 色自体は視覚的な補助であり、可視テキスト（「全 N 色」）が色数をアクセシブルに伝える。
 //!
 //! # セール価格を現在価格 + 取り消し線の元値で表現する理由
 //!
-//! `<del>` は取り消された内容を示すネイティブ要素であり、追加の
-//! `aria-*` なしで「元の価格」であることが支援技術にも伝わる。価格行は
-//! 素の `<p>`（`fandhe_frontend_pre_styled_ui::text::text` が呼び出し側の
-//! `class` を `drop_class_attr` で除去するため、
-//! `product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる
-//! 理由」節と同じ判断）。
+//! `<del>` は取り消された内容を示すネイティブ要素で、追加の `aria-*` なしで「元の価格」であることが
+//! 支援技術にも伝わる。価格行は素の `<p>`（`text::text` が呼び出し側 `class` を `drop_class_attr`
+//! で除去するため。`product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる理由」節と同じ判断）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。リンクは実在する相対パス（`../`）へ向け、`href="#"` は使わない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例。リンクは実在する相対パス（`../`）へ向け、
+//! `href="#"` は使わない。
 //!
 //! # ダミー素材について
 //!
-//! 画像は [`dummy_assets::PRODUCT_SRC`] のみを使い、`data:` URI・外部 URL
-//! は使わない。商品名・価格・評価件数・色・バッジ文言・説明文はすべて
-//! 独自に書いた架空のものであり、実在の企業名・人物・PII・有料アセット名
-//! を含まない。色の RGB 値も任意に選んだもので実在ブランドカラーを模した
-//! ものではない。
+//! 画像は [`dummy_assets::PRODUCT_SRC`] のみで、`data:` URI・外部 URL は使わない。商品名・価格・
+//! 評価件数・色・バッジ文言・説明文はすべて架空で、実在の企業名・人物・PII・有料アセット名を
+//! 含まない。色の RGB 値も任意に選んだもので、実在ブランドカラーを模さない。
 //!
 //! # 集約元差分・スコープ外
 //!
-//! R0209（密な配置・セール価格 + 色見本）はバリアント B の主構成とした。
-//! R0210（色見本 + 評価 + クイックビュー）はクイックビューを除き色見本・
-//! 評価をバリアント A へ取り込んだ（クイックビューは無 JS で開閉できない
-//! ため省略）。R0211（お気に入り + オプション選択ボタン）はお気に入りを
-//! 採用し、オプション選択ボタンはカート追加ボタンで代替した。R0212
-//! （1→3 列・バッジ + お気に入り）はバリアント A の列数・バッジ・
-//! お気に入り配置へ取り込んだ。R1167（画像上の価格・追加リンク）は画像上
-//! への重ね表示を行わず、バリアント B で画像下に価格を置く最小構成とした
-//! （重ね表示は CSS が膨らむため）。`_/blocks-intake/` の参照ファイルは
-//! 本イシュー着手時点で worktree に存在しないため、対応表 ID のみを記して
-//! 実装した（`site/blocks/product-list-rich-cards.md` の「原案差分メモ」
-//! 節参照）。
+//! R0209（密な配置・セール価格 + 色見本）はバリアント B の主構成。R0210（色見本 + 評価 +
+//! クイックビュー）は色見本・評価をバリアント A へ取り込み、クイックビューは無 JS で開閉できない
+//! ため省略。R0211（お気に入り + オプション選択ボタン）はお気に入りを採用し、オプション選択
+//! ボタンはカート追加ボタンで代替。R0212（1→3 列・バッジ + お気に入り）は A の列数・バッジ・
+//! お気に入り配置へ取り込んだ。R1167（画像上の価格・追加リンク）は重ね表示（CSS が膨らむ）を
+//! 行わず、B で画像下に価格を置く最小構成とした。参照ファイルは worktree に存在しないため
+//! 対応表 ID のみを記す（`site/blocks/product-list-rich-cards.md` の「原案差分メモ」節参照）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

@@ -1,77 +1,63 @@
-//! `product-overview-featured-split` block（イシュー #3066。親トラッキング
-//! #3024「Blocks EC」配下）。対応表 ID R1177（主参照、集約元もこの 1 件
-//! のみ）を構造の参照元とする合成例。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`product_overview_gallery_split.rs`
-//! と同じ転記制限）。`_/blocks-intake/` の参照ファイルは本イシュー着手
-//! 時点で本 worktree に存在しないため、対応表 ID のみを記す。
+//! `product-overview-featured-split` block。親トラッキング #3024「Blocks EC」配下。
+//! 対応表 ID R1177（主参照、集約元もこの 1 件のみ）を構造の参照元とする合成例。取得手段・
+//! ファイル名・内部コンポーネント識別子は記載しない（`product_overview_gallery_split.rs` と
+//! 同じ転記制限）。
 //!
 //! # 使用部品
 //!
-//! `breadcrumb` / `heading` / `text` / `image` / `radio-card` /
-//! `rating-group` / `button` / `icon` の 8 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新規 UI 部品は追加しない。
+//! `breadcrumb` / `heading` / `text` / `image` / `radio-card` / `rating-group` / `button` /
+//! `icon` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` /
+//! `blocks_contract.rs` が検証）。新規 UI 部品は追加しない。
 //!
 //! # レイアウト（単一の大きな商品画像 + 特徴説明）
 //!
-//! `>= 48rem` で 2 カラム（左: 商品情報、右: 単一の大きな商品画像）、
-//! 未満では縦積みへフォールバックする（[`LAYOUT_CSS`]）。狭い幅では
-//! CSS Grid の `grid-template-areas` だけで「パンくず〜説明 → 画像 →
-//! サイズ選択〜保証」の順に画像を情報の間へ挟み込む（DOM の重複も
-//! `display: none` も使わない。DOM 順と読み上げ順は常に
-//! `summary → media → details` で、狭い幅の視覚順と一致する）。
+//! `>= 48rem` で 2 カラム（左: 商品情報、右: 単一の大きな商品画像）、未満では縦積みに
+//! フォールバックする（[`LAYOUT_CSS`]）。狭い幅では `grid-template-areas` だけで「パンくず〜説明 →
+//! 画像 → サイズ選択〜保証」の順に画像を情報の間へ挟む（DOM の重複も `display: none` も使わない。
+//! DOM 順と読み上げ順は常に `summary → media → details` で、狭い幅の視覚順と一致する）。
 //!
 //! # 価格を素の `<p>` で組み立てる理由
 //!
-//! `product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる
-//! 理由」節と同じ判断。`fandhe_frontend_pre_styled_ui::text::text` は
-//! 呼び出し側が渡した `class` 属性を `drop_class_attr` で無条件に除去
-//! するため、独自クラスを渡してもフォントサイズ規則が適用されない。
+//! `product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる理由」節と同じ判断。
+//! `text::text` は呼び出し側の `class` 属性を `drop_class_attr` で無条件に除去するため、
+//! 独自クラスを渡してもフォントサイズ規則が適用されない。
 //!
 //! # サイズ選択を radio card + ネイティブ disabled にする理由
 //!
-//! `product_overview_gallery_split.rs`「色・サイズ選択を radio card +
-//! ネイティブ disabled にする理由」節と同じ判断。無 JS の docs サイトで
-//! は選択の切り替えを実配線できないため、`radio_card::root` へ
-//! `aria-disabled="true"` を明示し各 item もネイティブ `disabled` で
-//! 固定する。現在の選択は radio の checked 状態に依存しない
-//! [`styled_text::text`] の文で明文化する。
+//! `product_overview_gallery_split.rs`「色・サイズ選択を radio card + ネイティブ disabled に
+//! する理由」節と同じ判断。無 JS の docs サイトでは選択の切り替えを実配線できないため、
+//! `radio_card::root` へ `aria-disabled="true"` を明示し各 item もネイティブ `disabled` で固定する。
+//! 現在の選択は radio の checked 状態に依存しない [`styled_text::text`] の文で明文化する。
 //!
 //! # 購入ボタンを disabled の静的表示にする理由
 //!
-//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的
-//! 表示」節と同じ判断。無 JS のため押しても何も起きないボタンを操作
-//! 可能なまま残さない。
+//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的表示」節と同じ判断。
+//! 押しても何も起きないボタンを操作可能なまま残さない。
 //!
 //! # id を block 固有の定数にする理由
 //!
-//! 評価ラベル（[`RATING_LABEL_ID`]）・サイズ選択見出し
-//! （[`SIZE_LABEL_ID`]）の `id` は、他 block（`product_overview_*`）と
-//! 同一 docs サイト上で重複しないよう、本 block 名を含む固有値にする
-//! （`crates/docs-site/tests/blocks_contract.rs` が重複 id を検知する）。
+//! 評価ラベル（[`RATING_LABEL_ID`]）・サイズ選択見出し（[`SIZE_LABEL_ID`]）の `id` は、他 block
+//! （`product_overview_*`）と同一 docs サイト上で重複しないよう、本 block 名を含む固有値にする
+//! （`blocks_contract.rs` が重複 id を検知する）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリ
-//! ティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的
-//! な合成例である。カート追加ボタンは [`button::button`] の既定
-//! `type="button"` のまま送信先を持たない。パンくずのリンクは
-//! `href="#"` を避け、実在する相対パス（`../`・`../../`）へ向ける。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例。カート追加ボタンは [`button::button`] の既定
+//! `type="button"` のまま送信先を持たない。パンくずのリンクは `href="#"` を避け、実在する
+//! 相対パス（`../`・`../../`）へ向ける。
 //!
 //! # ダミー素材について
 //!
-//! 画像は [`dummy_assets::PRODUCT_SRC`]（ビルド時生成 SVG）のみを使い、
-//! `data:` URI・外部 URL は使わない。商品名・価格・評価件数・サイズ・
-//! 説明文・在庫・保証の文言はすべて独自に書いた架空のものであり、実在
-//! の企業名・人物・PII を含まない。
+//! 画像は [`dummy_assets::PRODUCT_SRC`]（ビルド時生成 SVG）のみで、`data:` URI・外部 URL は
+//! 使わない。商品名・価格・評価件数・サイズ・説明文・在庫・保証の文言はすべて架空で、実在の
+//! 企業名・人物・PII を含まない。
 //!
 //! # 集約元差分・スコープ外
 //!
-//! 集約元が R1177 の 1 件のみのため状態違い（在庫切れ版等）の併記は
-//! 行わない。`48rem` のブレークポイントは CSS メディアクエリのため、
-//! 同一ページ内で狭い幅のレイアウトを静的に再現することはできない
-//! （`site/blocks/product-overview-featured-split.md` の「原案差分メモ」
-//! 節参照）。
+//! 集約元が R1177 の 1 件のみのため状態違い（在庫切れ版等）の併記は行わない。`48rem` の
+//! ブレークポイントは CSS メディアクエリのため、同一ページ内で狭い幅のレイアウトを静的に
+//! 再現できない（`site/blocks/product-overview-featured-split.md` の「原案差分メモ」節参照）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -482,34 +468,27 @@ pub const BLOCK: Block = Block {
 
 /// `product_overview_featured_split` 固有のレイアウト規則
 /// （`crate::blocks` モジュール doc「CSS の置き場」節と同型）。
-/// 既定（狭い幅）は `grid-template-areas` による縦積み（summary → media →
-/// details）、`48rem` 以上で 2 カラム（左列に summary/details、右列に
-/// media）へ切り替える。`display: none` は使わない。
+/// 既定（狭い幅）は `grid-template-areas` による縦積み（summary → media → details）、
+/// `48rem` 以上で 2 カラム（左列に summary/details、右列に media）。`display: none` は使わない。
 ///
 /// # disabled 減光の中和
 ///
-/// `product_overview_gallery_split.rs`「色・サイズ選択 radio card と
-/// 詳細アコーディオンの disabled 減光の中和」節と同じ判断。ネイティブ
-/// disabled はアクセシビリティ上の理由（無 JS で選択を実配線できない）
-/// で付けているだけで、選択自体は「無効化された機能」ではないため、
-/// styled radio-card の既定 `disabled_declarations()`（`opacity: 0.5` +
-/// `cursor: not-allowed`）を祖先の子孫セレクタ（詳細度 (0,4,0)、`item`
-/// disabled 規則の詳細度 (0,3,0) より高い）で中和する。
+/// `product_overview_gallery_split.rs`「色・サイズ選択 radio card と詳細アコーディオンの
+/// disabled 減光の中和」節と同じ判断。ネイティブ disabled は無 JS で選択を実配線できない
+/// ために付けただけで「無効化された機能」ではないため、styled radio-card の既定
+/// `disabled_declarations()`（`opacity: 0.5` + `cursor: not-allowed`）を祖先の子孫セレクタ
+/// （詳細度 (0,4,0)、`item` disabled 規則の (0,3,0) より高い）で中和する。
 ///
 /// # カート追加ボタンの全幅化
 ///
-/// styled `button` の `root` は `display: inline-flex`（コンテンツ幅）
-/// のため、`data-blocks-product-overview-featured-split-add` を明示
-/// セレクタにして `width: 100%` を当てる（`product_overview_gallery_split.rs`
-/// と同じ判断）。
+/// styled `button` の `root` は `display: inline-flex`（コンテンツ幅）のため、
+/// `data-blocks-product-overview-featured-split-add` を明示セレクタにして `width: 100%` を当てる。
 ///
 /// # 画像の列幅追従
 ///
-/// `PRODUCT_SRC` は固定サイズの SVG のため、pre-styled-ui `image` 部品の
-/// base 規則（`max-width: 100%; height: auto`）だけでは縮小方向の制約
-/// にしかならない。`width: 100%` を明示して列幅へ追従させる
-/// （`product_overview_gallery_split.rs::main_image_selector_stretches_to_column_width`
-/// と同じ判断）。
+/// `PRODUCT_SRC` は固定サイズの SVG で、`image` 部品の base 規則（`max-width: 100%; height: auto`）
+/// だけでは縮小方向の制約にしかならない。`width: 100%` を明示して列幅へ追従させる
+/// （`product_overview_gallery_split.rs::main_image_selector_stretches_to_column_width` と同じ判断）。
 const LAYOUT_CSS: &str = "\
 .blocks-product-overview-featured-split-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-areas: \"summary\" \"media\" \"details\";\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-product-overview-featured-split-summary {\n  grid-area: summary;\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n  min-width: 0;\n}\n\
@@ -663,8 +642,8 @@ mod tests {
 
     #[test]
     fn layout_css_does_not_reference_undefined_font_size_token() {
-        // レビュー指摘対応（`product_overview_gallery_split.rs` 既知の
-        // 誤りを踏襲しない）: 実在しない `--fandhe-font-size-*` 系の
+        // `product_overview_gallery_split.rs` 既知の
+        // 誤りを踏襲しない: 実在しない `--fandhe-font-size-*` 系の
         // 省略形トークンではなく `--fandhe-font-font-size-*` を使うこと。
         assert!(!LAYOUT_CSS.contains("--fandhe-font-size-"));
         assert!(!LAYOUT_CSS.contains("--fandhe-font-weight-"));
