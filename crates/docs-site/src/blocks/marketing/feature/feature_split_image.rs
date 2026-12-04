@@ -1,23 +1,18 @@
-//! `feature-split-image` block（イシュー #2768。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（マーケティング A）に
-//! 属する。テキスト列 + 4:3 画像列の 2 列 feature セクションの合成例で、
-//! `feature-accordion-image`/`feature-alternating-rows`/`feature-expand`/
-//! `feature-image-cards` に続く Marketing / Feature カテゴリの 5 件目）。
+//! `feature-split-image` block。テキスト列 + 4:3 画像列の 2 列 feature
+//! セクションの合成例（Marketing / Feature カテゴリ）。
 //! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（対応表 ID
 //! は R0471（基準形）と R0485/R0474/R0940/R0482/R0098 のみを記す）。
 //!
 //! # 使用部品
 //!
 //! `badge` / `heading` / `text` / `button` / `image` / `blockquote` /
-//! `avatar` / `icon` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! `avatar` / `icon` の 8 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 4 形を 1 つの Demo に並記する
 //!
 //! `feature-alternating-rows`/`cta-split-image` と同型に、集約元 6 件
-//! （R0471 基準形 + 差分 5 件）を [`variant_label`] で見出しを付けながら
-//! [`demo`] 1 つの中へ縦に並べる。
+//! （R0471 基準形 + 差分 5 件）を [`variant_label`] で見出しを付けて [`demo`] 1 つに縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -28,78 +23,59 @@
 //!
 //! # DOM 順はテキスト → 画像（左右入れ替えは grid 配置だけで行う）
 //!
-//! 各形の DOM 順は常にテキスト → 画像で固定する（読み上げ順を変えない）。
-//! lg（64rem）未満は `.blocks-feature-split-image-row` が flex column の
-//! ためテキストの下に画像が来る。lg 以上では 12 列 grid の
-//! `grid-column` 指定だけで配置を決め、DOM 順自体は変えない（
-//! `feature-alternating-rows` と同じ判断）。
+//! 読み上げ順を変えないため DOM 順は常にテキスト → 画像。lg（64rem）未満は
+//! `.blocks-feature-split-image-row` が flex column、lg 以上は 12 列 grid の `grid-column` だけで配置する。
 //!
 //! # 反転を `nth-child` ではなく data 属性で示す理由
 //!
-//! 形 B（R0482）の左右入れ替えは CSS の `:nth-child` ではなく、Rust 側で
-//! 組み立てる時点で `data-blocks-feature-split-image-reverse` 属性を明示
-//! 付与することで表す（`feature-alternating-rows` と同じ判断軸。本 block
-//! は形ごとに構造が異なり `nth-child` による偶奇判定に対応する規則的な
-//! 並びを持たないため、attribute セレクタの方が実装意図を HTML から機械的
-//! に読み取れる）。
+//! 形 B（R0482）は `data-blocks-feature-split-image-reverse` を明示付与する。
+//! 形ごとに構造が異なり `nth-child` の偶奇に対応する規則的な並びを持たない
+//! ため、attribute セレクタの方が実装意図を HTML から機械的に読み取れる。
 //!
 //! # ブレークポイントに lg（64rem）を使う理由
 //!
-//! 他の Marketing / Feature block と同じ判断で、
 //! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）のリテラル値を [`LAYOUT_CSS`] へ直書きする（テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため）。
+//! 64rem）のリテラルを [`LAYOUT_CSS`] へ直書きする（`@media` 内ではテーマの
+//! breakpoint トークンを解決できない）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge`/`heading::heading`/`styled_text::text`/`button::button`/
-//! `image::image`/`blockquote::root`/`avatar::root`/`icon::icon` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feature-split-image-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div`/`ul`/`li` には `class` がそのまま
-//! 効くため、それらは `.blocks-feature-split-image-*` クラスセレクタを
-//! 使う。レイアウト root の class（`blocks-feature-split-image-layout`）は
-//! [`Block::demo_class`]（`blocks-feature-split-image`）と意図的に別名に
-//! する（既存 block と同じ Bugbot 教訓の回避）。
+//! `image::image`/`blockquote::root`/`avatar::root`/`icon::icon` は
+//! `attrs` の `class` を黙って除去するため `data-blocks-feature-split-image-*`
+//! 属性でフックする。素の `div`/`ul`/`li` は `.blocks-feature-split-image-*`
+//! クラス。レイアウト root の class（`blocks-feature-split-image-layout`）は
+//! [`Block::demo_class`]（`blocks-feature-split-image`）と別名にする。
 //!
 //! # 詳細度の罠（`text`/`image`/`blockquote` recipe への勝ち方）
 //!
-//! `styled_text::text`・`image::image`・`blockquote::root` の recipe
-//! （詳細度 (0,2,0)）に確実に勝つため、上書きは `[data-scope="…"]
-//! [data-part="…"][data-blocks-feature-split-image-*]` の 3 セレクタ構成
-//! （詳細度 (0,3,0)）で行う（`feature-alternating-rows`/`cta-split-image`
-//! と同型の判断）。
+//! recipe（詳細度 (0,2,0)）に勝つため `[data-scope="…"][data-part="…"]
+//! [data-blocks-feature-split-image-*]` の 3 セレクタ構成（(0,3,0)）で上書き。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各形の見出しは
-//! `HeadingLevel::H3` にする。形 D の feature 一覧項目はそれより 1 段
-//! 下げて `HeadingLevel::H4` にする（`feature-alternating-rows` と同じ
-//! 階層判断）。
+//! ページ側が `## Demo` で `h2` を出すため、各形の見出しは `HeadingLevel::H3`、
+//! 形 D の一覧項目は `HeadingLevel::H4`。
 //!
 //! # `text` の名前衝突
 //!
 //! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # チェックリストのアイコン
 //!
-//! チェックマークは [`super::super::cta::cta_split_image::geo_icon`] と
-//! 同型の自作幾何アイコン（lucide 等の著作物を複製しない単純な折れ線）を
-//! 本ファイル内へ複製する（クレート内の private 関数のため共有できない）。
+//! [`super::super::cta::cta_split_image::geo_icon`] と同型の自作幾何アイコン
+//! （lucide 等を複製しない折れ線）を本ファイルへ複製する（private 関数で
+//! 共有できないため）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。文言はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。画像は [`crate::blocks::dummy_assets`]
-//! のビルド時生成プレースホルダー SVG のみを使い、`alt=""`（装飾扱い）で
-//! 出力する（`data:` URI は使わない）。Demo は複数インスタンスを持つため
-//! `id` 属性は一切使わない（重複 id 検知テスト対策）。
+//! 不変条件」節に従う。ボタンは既定 `type="button"` で送信先を持たない。
+//! 文言は架空（実企業名・実クレデンシャル・PII を含まない）。画像は
+//! [`crate::blocks::dummy_assets`] のビルド時生成 SVG のみ・`alt=""`（
+//! 装飾）で、`data:` URI は使わない。複数インスタンスのため `id` 属性は
+//! 使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -561,7 +537,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

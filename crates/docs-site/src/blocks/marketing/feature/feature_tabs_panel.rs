@@ -1,168 +1,110 @@
-//! `feature-tabs-panel` block（親イシュー #2771「Blocks 目的別パーツ拡充
-//! ツリー」配下、区分 marketing / カテゴリ Feature に属する。規模 L のため
-//! 前半 #2772（骨格・R1158 基準形）と後半 #2773（本コミット。残り形の追加・
-//! 状態表示・原稿仕上げ）に分割済み。タブで切り替える feature セクションの
-//! 合成例で、対応表の主参照 ID は R1158（基準形）であり、集約元として
-//! R0104/R0478/R0479/R0481 を持つ（取得手段・ファイル名・内部識別子は
-//! 記載しない）。
+//! `feature-tabs-panel` block（区分 marketing / カテゴリ Feature）。タブで
+//! 切り替える feature セクションの合成例で、対応表の主参照 ID は R1158
+//! （基準形）であり、集約元として R0104/R0478/R0479/R0481 を持つ（取得
+//! 手段・ファイル名・内部識別子は記載しない）。
 //!
 //! # #2772 と #2773 の分担
 //!
-//! #2772 は骨格（[`demo`] のレイアウト root）と基準形 R1158（[`variant_basic`]）
-//! のみを実装した。本イシュー（#2773）はそれを [`tabs_panel`] 経由で
-//! 再利用し、残り 4 形を追加する:
+//! 骨格（[`demo`] のレイアウト root）と基準形 R1158（[`variant_basic`]）は
+//! #2772、残り 4 形は #2773 で [`tabs_panel`] を再利用して実装する:
 //!
-//! - **形 C（対応表 ID R0478）**: [`variant_pill`]。ピル型見た目のタブ列
-//!   + 単一カラムのパネル（[`panel_single`]）。
-//! - **形 D（対応表 ID R0479）**: [`variant_alternating`]。1 タブ内に複数の
-//!   フィーチャー行を持ち、行ごとに左右を入れ替える
-//!   （[`panel_alternating_rows`]）。
-//! - **形 E（対応表 ID R0481）**: [`variant_card_grid`]。中央寄せ見出し +
-//!   タブ + パネル内カードグリッド（[`panel_card_grid`]）。
-//! - **形 F（対応表 ID R0104）**: [`variant_progress_trigger`]。トリガーに
-//!   説明文 + 進捗バーを添える（[`trigger_with_progress`]）。docs サイトは
-//!   元々無 JS のため「自動切替を持たない」制約は構造的に満たされる。
+//! - **形 C（R0478）**: [`variant_pill`]。ピル型タブ列 + 単一カラム
+//!   （[`panel_single`]）。
+//! - **形 D（R0479）**: [`variant_alternating`]。1 タブ内に複数行、行ごとに
+//!   左右を入れ替える（[`panel_alternating_rows`]）。
+//! - **形 E（R0481）**: [`variant_card_grid`]。中央寄せ見出し + タブ +
+//!   パネル内カードグリッド（[`panel_card_grid`]）。
+//! - **形 F（R0104）**: [`variant_progress_trigger`]。トリガーに説明文 +
+//!   進捗バー（[`trigger_with_progress`]）。無 JS のため「自動切替を持たない」
+//!   制約は構造的に満たされる。
 //!
 //! # 使用部品
 //!
 //! `badge` / `heading` / `text` / `image` / `card` / `icon` / `button` /
-//! `progress` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `progress` の 8 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `card`/`icon` は形 E のカードグリッド、`button` は形 E 末尾の CTA
-//! （`disabled: true` の「押しても何も起きない」静的表示、
-//! `feature_accordion_image::category_button` と同型の判断）、`progress`
-//! は形 F のトリガーで使う。`tabs` は次節のとおり実物を一切呼ばず見た目
-//! のみを模すため `parts` には含めない（Codex 指摘の是正: 実際には
-//! `fandhe_frontend_pre_styled_ui::tabs` の関数を一つも呼ばないにもかかわらず
-//! 使用部品として掲げていた）。
+//! `card`/`icon` は形 E、`button` は形 E 末尾の `disabled: true` の CTA
+//! （`feature_accordion_image::category_button` と同型）、`progress` は形 F。
+//! `tabs` は実物を呼ばず見た目だけ模すため `parts` に含めない。
 //!
 //! # 無 JS での扱い（実物の `tabs::tabs` は一切使わない）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、`tabs::tabs` の
-//! trigger（`role="tab"`/`type="button"`/`tabindex`）はクリック・キーボード
-//! 操作をしても実際には一切切り替わらないにもかかわらず操作可能に見える。
-//! 当初は [`PANELS`] の要素数分の `tabs::tabs` インスタンスを選択状態違いで
-//! 縦に並べていた（計 16 個の操作可能に見えるトリガー）が、これを 1 形
-//! 1 インスタンスへ絞ってもなお 5 形合計 13 個の同種トリガーが残り、UI の
-//! アクセシビリティ契約に反すると判定された（Codex P1 指摘、`docs/design/
-//! docs-site-blocks-section.md` §19 参照）。無 JS の docs サイトで実際に
-//! 切り替えられるようにする経路はないため、本 block は実物の `tabs::tabs`
-//! を**一切使わない**。タブ列は [`static_tab_list`]（block 固有 class
-//! `.blocks-feature-tabs-panel-tablist`/`-tab` のみで [`LAYOUT_CSS`] の
-//! 見た目を再現し、`role`/`tabindex`/`<button>` を一切持たない非対話表示）
-//! で視覚上だけ模し、選択中パネルの本文は直接（[`panel_row`] 等）描画する。
-//! `data-scope="tabs"`/`data-part="list"`/`"trigger"` 等 pre-styled-ui の
-//! tabs recipe が使うセレクタとは意図的に**一致しない**属性構造にする
-//! （Bugbot 再指摘の是正: recipe とセレクタを共有すると
-//! `:hover:not([data-disabled])` 規則が非対話タブ列やその子孫〔形 F の
-//! 説明文・進捗バー〕にも当たり、マウスホバーで背景・文字色が変化して
-//! 操作可能に見えてしまう。`pointer-events: none` で個別に打ち消す案は
-//! 見送った。詳細は「CSS フックの選び方」節参照）。残りの
-//! パネルは見出しキャプション付きの非対話表示（[`panel_state_preview`]/
-//! [`tab_preview`]）として併記し、全パネル本文が常に可視のまま静的 HTML に
-//! 現れるようにする。基準形・形 C・形 D・形 E のようにラベルのみを持つ
-//! trigger は `aria-hidden="true"` で装飾要素として支援技術のツリーから
-//! 除外するが、形 F（[`trigger_with_progress`]）は進捗バーの実情報を
-//! 持つため `aria-hidden` を付けない（[`static_tab_list`] の
-//! `hide_from_assistive_tech` 引数、Codex P1 是正: 全 trigger 一律
-//! `aria-hidden` にすると進捗情報が支援技術から読めなくなっていた）。
+//! JS ハイドレーションの無い docs では `tabs::tabs` の trigger（`role="tab"`/
+//! `type="button"`/`tabindex`）は切り替わらないのに操作可能に見え、UI の
+//! アクセシビリティ契約に反する（`docs/design/docs-site-blocks-section.md`
+//! §19）。そのため**一切使わない**。タブ列は [`static_tab_list`]（block 固有
+//! class `.blocks-feature-tabs-panel-tablist`/`-tab` のみ、`role`/`tabindex`/
+//! `<button>` なしの非対話表示）で模し、選択中パネルは直接（[`panel_row`]
+//! 等）描画する。残りのパネルは見出しキャプション付きの非対話表示
+//! （[`panel_state_preview`]/[`tab_preview`]）で併記し、全本文を静的 HTML に
+//! 出す。ラベルのみの trigger（基準形・形 C・D・E）は `aria-hidden="true"`、
+//! 形 F（[`trigger_with_progress`]）は進捗バーが実情報のため付けない
+//! （[`static_tab_list`] の `hide_from_assistive_tech` 引数）。
 //!
 //! # id 規約
 //!
-//! [`static_tab_list`] は id 規約に合わせ `blocks-feature-tabs-panel-<形の
-//! 接尾辞>-list` を持つ（形ごとに `-basic`/`-pill`/`-alternating`/`-cards`/
-//! `-progress` を使い分けて衝突を構造的に避ける）。実物の `tabs::tabs` を
-//! 使わないため `aria-controls`/`aria-labelledby` による相互参照は発生せず、
+//! [`static_tab_list`] は `blocks-feature-tabs-panel-<形の接尾辞>-list` を持つ
+//! （形ごとに `-basic`/`-pill`/`-alternating`/`-cards`/`-progress` を使い分けて
+//! 衝突を構造的に避ける）。実物の `tabs::tabs` を使わないため
+//! `aria-controls`/`aria-labelledby` による相互参照は発生せず、
 //! `{id}-trigger-{value}`/`{id}-content-{value}` の機械生成もない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約と `static_tab_list` の制約）
 //!
 //! `badge::badge`/`heading::heading`/`styled_text::text`/`image::image` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feature-tabs-panel-*` 属性で渡す。一方 [`static_tab_list`]
-//! は `tabs::tabs` を呼ばない素の `div` であり `class` 自体は自由に持てる
-//! ため、pre-styled-ui の tabs recipe と衝突しない block 固有 class
-//! （`.blocks-feature-tabs-panel-tablist`/`-tab`）だけでタブ列の見た目を
-//! [`LAYOUT_CSS`] 側で再現する。
+//! `attrs` の `class` を除去するため `data-blocks-feature-tabs-panel-*` 属性で
+//! フックする。[`static_tab_list`] は素の `div` なので、block 固有 class
+//! （`.blocks-feature-tabs-panel-tablist`/`-tab`）だけで見た目を
+//! [`LAYOUT_CSS`] に再現する。
 //!
-//! **`data-scope="tabs"`/`data-part="list"`/`"trigger"` は一切出力しない
-//! 判断（Bugbot 再指摘の是正、旧実装からの方針転換）**: 当初はこれらの
-//! recipe セレクタを `static_tab_list` の `div` へそのまま付与し、
-//! [`LAYOUT_CSS`] 側で recipe と同じ子孫セレクタを再利用する構成を採って
-//! いた。`cursor: default` の上書きに加え `pointer-events: none` も足して
-//! recipe の `:hover:not([data-disabled])` 規則（`crate::tabs` の
-//! `hover_surface_declarations`、マウスホバーで背景・文字色が変化する）を
-//! 打ち消そうとしたが、`pointer-events: none` は要素自身と素直に継承する
-//! 子孫の hit-test しか止められず、trigger 配下の子孫（形 F の説明文・
-//! 進捗バー等、`crate::progress` のように独自の `data-scope` を持つ実部品）
-//! を経由した hover が recipe 側の別セレクタで当たり続ける余地を消せな
-//! かった（Bugbot Medium「Hover still applies through child nodes」）。
-//! カスケードの優先順位に依存する打ち消し策は本質的に脆いため、
-//! **recipe のセレクタと一切一致しない属性構造**へ切り替えた: `class` を
-//! `data-scope`/`data-part` の代わりに使い、選択状態は `data-state`
-//! （block 固有の `.blocks-feature-tabs-panel-tab` 前提でのみ意味を持つ、
-//! recipe の複合セレクタとは無関係）で表す。これにより tabs recipe の
-//! base/state/hover いずれの規則も一切マッチし得ない構造的な保証になる。
+//! **`data-scope="tabs"`/`data-part="list"`/`"trigger"` は出力しない。** 付けると
+//! recipe の `:hover:not([data-disabled])`（`crate::tabs` の
+//! `hover_surface_declarations`）が当たりホバーで操作可能に見える。
+//! `pointer-events: none` は子孫（形 F の説明文・進捗バーなど独自の
+//! `data-scope` を持つ実部品）経由の hover を止められず脆い。そのため
+//! recipe と一致しない構造にし、`class` と `data-state`（
+//! `.blocks-feature-tabs-panel-tab` 前提）で選択状態を表す。
 //!
-//! [`LAYOUT_CSS`] は recipe が本来提供していた見た目（下線・pill/Enclosed
-//! 相当の角丸コンテナ・forced-colors 境界線）を自前で再現する:
+//! [`LAYOUT_CSS`] は recipe が提供していた見た目（下線・pill/Enclosed 相当の
+//! 角丸コンテナ・forced-colors 境界線）を自前で再現する:
 //!
-//! - `.blocks-feature-tabs-panel-tablist` に `overflow-x: auto` を与え、
-//!   狭い幅でタブ列がはみ出してページ全体が横スクロールするのを list
-//!   自身の横スクロールへ閉じ込める（モバイルでのタブ列横スクロール）。
-//!   `padding-bottom: 1px` は trigger の下線用 `margin-bottom` がスクロール
-//!   領域の境界でクリップされる分を吸収する。
-//! - `.blocks-feature-tabs-panel-tab` の `margin-bottom` を `-2px` にする
-//!   （Bugbot Low 指摘の是正）。`tablist` の `padding-bottom: 1px`（直前の
-//!   箇条書き）は `tablist` の下端（＝下線を重ねたい `border-bottom: 1px`
-//!   の位置）を 1px 押し下げるため、`tab` 側の重ね量を素の `-1px` のままに
-//!   すると選択中タブの 2px 下線が `tablist` の 1px 罫線と重ならず 3px の
-//!   二重線に見えてしまう。`padding-bottom` が押し下げた 1px 分を追加で
-//!   相殺し、選択中タブの下線を `tablist` の罫線へ正しく重ねる。
-//!   [`static_tab_list`] は `tabindex`/フォーカス自体を持たないため
-//!   `:focus-visible` の補正は不要（`tabs::tabs` を使っていた旧実装からの
-//!   削除点）。`cursor: default` も明示し、視覚的なクリック可能感を残さ
-//!   ないようにする（recipe と選択子を共有しないため、この宣言は他部品の
-//!   既定 `cursor: pointer` を上書きする目的ではなく単なる既定値の明示）。
-//! - ピル型（形 C、`data-blocks-feature-tabs-panel-pill`）は recipe の
-//!   `TabsVariant::Enclosed` と同じトークン（`--fandhe-color-bg-muted`/
-//!   `--fandhe-radius-md`/`--fandhe-space-1`/`--fandhe-color-bg`/
-//!   `--fandhe-shadow-sm`）を `[data-blocks-feature-tabs-panel-pill]` 配下の
-//!   `.blocks-feature-tabs-panel-tablist`/`-tab` へ直接再現する。選択中
-//!   タブは背景色 + `box-shadow` のみで表現しているが、Windows 強制配色
-//!   モード（`forced-colors: active`）は色をシステム色へ強制し
-//!   `box-shadow` も `none` へ丸めるため、`tabs::stylesheet` の Enclosed
-//!   forced-colors 対応と同じ `border: 1px solid CanvasText` を選択中タブへ
-//!   追加して境界線で補強する（Codex P1 是正）。
+//! - `.blocks-feature-tabs-panel-tablist`: `overflow-x: auto` で狭幅のはみ出しを
+//!   list の横スクロールに閉じ込める。`padding-bottom: 1px` は下線用
+//!   `margin-bottom` のクリップ分。
+//! - `.blocks-feature-tabs-panel-tab`: `margin-bottom: -2px`。`tablist` の
+//!   `padding-bottom: 1px` で下端が 1px 下がるため、素の `-1px` だと選択中の 2px
+//!   下線が罫線と重ならず 3px の二重線になる。`:focus-visible` の補正は不要
+//!   （フォーカスを持たない）。`cursor: default` を明示する。
+//! - ピル型（形 C、`data-blocks-feature-tabs-panel-pill`）: `TabsVariant::
+//!   Enclosed` と同じトークン（`--fandhe-color-bg-muted`/`--fandhe-radius-md`/
+//!   `--fandhe-space-1`/`--fandhe-color-bg`/`--fandhe-shadow-sm`）を
+//!   `[data-blocks-feature-tabs-panel-pill]` 配下の
+//!   `.blocks-feature-tabs-panel-tablist`/`-tab` へ直接再現する。選択中は
+//!   背景色 + `box-shadow` のみだが `forced-colors: active` では `none` に丸められる
+//!   ため、`tabs::stylesheet` の Enclosed と同じ `border: 1px solid
+//!   CanvasText` を足す。
 //!
 //! レイアウト root の class（`blocks-feature-tabs-panel-layout`）は
-//! [`Block::demo_class`]（`blocks-feature-tabs-panel`）と意図的に別名にする
-//! （既存 block と同じ Bugbot 教訓の回避）。
+//! [`Block::demo_class`]（`blocks-feature-tabs-panel`）と別名にする。
 //!
 //! # レスポンシブ（モバイルでのタブ列横スクロール・1 列↔2 列切り替え）
 //!
-//! `.blocks-feature-tabs-panel-row` は既定で flex column（テキストの下に
-//! 画像）。`@media (min-width: 64rem)`（他の Marketing / Feature block と
-//! 同じ [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`] のリテラル
-//! 値。テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! ため直書きする）では 12 列 grid にし、テキストを 5 列・画像を 7 列へ
-//! 割り当てる。DOM 順は常にテキスト → 画像で固定し（読み上げ順を変えない）、
-//! 配置は `grid-column` 指定だけで行う。
+//! `.blocks-feature-tabs-panel-row` は既定 flex column。`@media (min-width:
+//! 64rem)`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`] の
+//! リテラル。`@media` 内ではトークン解決不可）で 12 列 grid にし、テキストは
+//! 1〜5 列・画像は 7〜12 列（reverse は画像 1〜6 列・テキスト 8〜12 列）。
+//! DOM 順は常にテキスト → 画像。
 //!
 //! # `text` の名前衝突
 //!
 //! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成
-//! プレースホルダー SVG のみを使い、`alt=""`（装飾扱い）で出力する
+//! 不変条件」節に従う。文言は架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 画像は [`crate::blocks::dummy_assets`] のビルド時生成 SVG・`alt=""`
 //! （`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -984,7 +926,7 @@ pub const BLOCK: Block = Block {
 /// recipe が使う `[data-scope="tabs"][data-part="..."]` セレクタとは
 /// 意図的に一致しない class 専用の見た目を自前で定義し、recipe の
 /// `:hover` 等の規則が一切当たらないようにする（モジュール doc「CSS
-/// フックの選び方」節、Bugbot 再指摘の是正）。`progress` パーツ
+/// フックの選び方」節）。`progress` パーツ
 /// （形 F、`[data-scope="progress"]`）のように実物のコンポーネントを
 /// そのまま使う箇所は、引き続き当該部品自身のセレクタへフックする。
 const LAYOUT_CSS: &str = "\
@@ -1037,7 +979,7 @@ mod tests {
     /// blocks_contract.rs` の横断検査と重複し過ぎない範囲での個別固定）。
     /// `tabs` は [`super::static_tab_list`] が block 固有 class のみで模す
     /// ため `data-scope` を一切出力しない（モジュール doc「CSS フックの
-    /// 選び方」節、Bugbot 再指摘の是正）。
+    /// 選び方」節）。
     #[test]
     fn demo_composes_expected_parts_and_avoids_forms() {
         let html = render(&demo());
@@ -1085,14 +1027,12 @@ mod tests {
     }
 
     /// `tabs::tabs` を一切使わないため、`role="tab"`/`role="tabpanel"` が
-    /// demo 出力に一切現れないこと（Codex P1 是正の回帰テスト。モジュール
-    /// doc「無 JS での扱い」節）。`<button` は形 E 末尾の CTA
+    /// demo 出力に一切現れないこと（モジュール doc「無 JS での扱い」節）。`<button` は形 E 末尾の CTA
     /// （[`super::grid_cta`]）1 個のみ。ラベルのみの trigger（基準形/形 C/
     /// 形 D/形 E、計 10 = 4+2+2+2）は `aria-hidden="true"` を持ち装飾要素と
     /// して支援技術のツリーから除外される一方、進捗バーを持つ形 F の
     /// trigger（3 個）は実情報を持つため `aria-hidden` を付けない
-    /// （Codex P1 是正、`super::static_tab_list` の `hide_from_assistive_tech`
-    /// 引数）。
+    /// （`super::static_tab_list` の `hide_from_assistive_tech` 引数）。
     #[test]
     fn no_tabs_instance_is_interactive_and_previews_are_not_either() {
         let html = render(&demo());
@@ -1124,8 +1064,7 @@ mod tests {
         assert_eq!(html.matches("<button").count(), 1);
     }
 
-    /// 選択状態が支援技術にも伝わること（#3263 の回帰テスト、Codex P1
-    /// 是正）。5 形（基準形/形 C/形 D/形 E/形 F）それぞれちょうど 1 個の
+    /// 選択状態が支援技術にも伝わること。5 形（基準形/形 C/形 D/形 E/形 F）それぞれちょうど 1 個の
     /// `aria-current="true"` を持つ（次のテストで区間ごとに検証）。
     /// `hide_from_assistive_tech: true` の 4 形（基準形/形 C/形 D/形 E）は
     /// trigger 自身が `aria-hidden="true"` で支援技術のツリーから除外
@@ -1133,7 +1072,7 @@ mod tests {
     /// （`data-state="active" aria-hidden="true" aria-current="true"` の
     /// ような同一要素同時付与はしない）。代わりに選択中パネル本文
     /// （[`super::mark_first_selected`]）側へ付与する。形 F（progress）は
-    /// `hide_from_assistive_tech: false` のため、従来どおり trigger 自身が
+    /// `hide_from_assistive_tech: false` のため、trigger 自身が
     /// `aria-current="true"` を持つ（`data-state="active" aria-current="true"`）。
     #[test]
     fn each_static_tab_list_marks_only_the_selected_tab_as_current() {
@@ -1193,9 +1132,8 @@ mod tests {
 
     /// [`super::mark_first_selected`] が選択中パネル本文へ `aria-current`
     /// だけでなく `role="group"` + `aria-label="{選択中タブのラベル}"` も
-    /// 付与すること（#3263 再指摘の回帰テスト。`aria-current` のみでは
-    /// 汎用 `div` に accessible name が無く、どのタブが選択されたか支援
-    /// 技術から特定できなかった）。基準形・形 C・形 E は `PanelData::label`
+    /// 付与すること（`aria-current` のみでは汎用 `div` に accessible name が
+    /// 無く、どのタブが選択されたか支援技術から特定できないため）。基準形・形 C・形 E は `PanelData::label`
     /// と一致する `aria-label`、形 D は本文グループの名前として
     /// 「セット A」を持つ。
     #[test]
@@ -1212,9 +1150,8 @@ mod tests {
     }
 
     /// 全パネルの本文見出しが、非対話プレビュー・選択中パネルのいずれかの
-    /// 経路で常に静的 HTML に現れること（codex P1 指摘の回帰テスト: 選択中
-    /// 以外のパネル本文が静的ページから一切読めなくなっていた不具合の
-    /// 再発防止）。
+    /// 経路で常に静的 HTML に現れること（回帰テスト: 選択中以外のパネル本文が
+    /// 静的ページから一切読めなくなる不具合の再発防止）。
     #[test]
     fn every_panel_title_is_always_visible() {
         let html = render(&demo());
@@ -1237,7 +1174,7 @@ mod tests {
     }
 
     /// [`LAYOUT_CSS`] が想定するタブ列の横スクロール・下線の重ね合わせ
-    /// 補正（Bugbot Low 是正）・lg ブレークポイント・tabs パーツへの子孫
+    /// 補正・lg ブレークポイント・tabs パーツへの子孫
     /// セレクタを持つこと。
     #[test]
     fn layout_css_declares_scrollable_tablist_and_lg_grid() {
@@ -1250,10 +1187,9 @@ mod tests {
 
     /// タブ列が pre-styled-ui の tabs recipe と `[data-scope="tabs"]`/
     /// `[data-part="list"]`/`"trigger"` セレクタを一切共有しないこと
-    /// （Bugbot 再指摘の回帰テスト: 共有していると recipe の
-    /// `:hover:not([data-disabled])` 規則が非対話タブ列やその子孫〔形 F の
-    /// 説明文・進捗バー等〕を経由して当たり続け、`pointer-events: none` に
-    /// よる個別の打ち消しでは防ぎきれなかった）。`data-scope="progress"` は
+    /// （共有していると recipe の `:hover:not([data-disabled])` 規則が
+    /// 非対話タブ列やその子孫〔形 F の説明文・進捗バー等〕を経由して当たり
+    /// 続け、`pointer-events: none` による個別の打ち消しでは防ぎきれない）。`data-scope="progress"` は
     /// 形 F が実物の `Progress` コンポーネントをそのまま使うため対象外。
     #[test]
     fn tab_elements_never_share_the_tabs_recipe_selector() {
@@ -1280,8 +1216,7 @@ mod tests {
 
     /// 形 C（[`super::variant_pill`]）が pre-styled-ui の `TabsVariant::
     /// Enclosed` 相当のピル型トークン（角丸コンテナ背景・active trigger の
-    /// 浮き上がり）を実際に出力すること（Codex/Bugbot P2 是正の回帰テスト:
-    /// 従来は下線型のまま変化していなかった）。
+    /// 浮き上がり）を実際に出力すること（下線型のままにしない）。
     #[test]
     fn pill_variant_renders_enclosed_style_tokens() {
         let html = render(&demo());
@@ -1293,7 +1228,7 @@ mod tests {
 
     /// 形 C（ピル型）の選択中 trigger は背景色 + `box-shadow` のみで表現
     /// しているため、Windows 強制配色モード（`forced-colors: active`）で
-    /// 判別不能になる（Codex P1 是正の回帰テスト）。`tabs::stylesheet` の
+    /// 判別不能になる。`tabs::stylesheet` の
     /// Enclosed forced-colors 対応と同じ `border: 1px solid CanvasText` を
     /// 選択中 trigger へ追加していることを固定する。
     #[test]
@@ -1340,8 +1275,7 @@ mod tests {
     }
 
     /// 形 F の 3 つの `progress::root` がそれぞれ `aria-label` を持つこと
-    /// （Codex P1 是正の回帰テスト: `attrs` が空で `role="progressbar"` の
-    /// 意味が支援技術から読めなくなっていた）。[`super::PANELS`] 先頭 3 件
+    /// （`attrs` が空だと `role="progressbar"` の意味が支援技術から読めない）。[`super::PANELS`] 先頭 3 件
     /// のラベル文言がそのまま `aria-label` に使われる。
     #[test]
     fn progress_trigger_has_an_accessible_label() {
@@ -1356,10 +1290,9 @@ mod tests {
     }
 
     /// 形 F の trigger（[`super::trigger_with_progress`]）は `aria-hidden`
-    /// を持たないこと（Codex P1 是正の回帰テスト: 全 trigger 一律
-    /// `aria-hidden="true"` にすると `role="progressbar"` の進捗値が支援
-    /// 技術から読めなくなっていた）。`blocks-feature-tabs-panel-progress-list`
-    /// 内の 3 trigger（`class="blocks-feature-tabs-panel-tab"`）はいずれも
+    /// を持たないこと（全 trigger 一律 `aria-hidden="true"` にすると
+    /// `role="progressbar"` の進捗値が支援技術から読めなくなるため）。
+    /// `blocks-feature-tabs-panel-progress-list` 内の 3 trigger（`class="blocks-feature-tabs-panel-tab"`）はいずれも
     /// `aria-hidden` を持たないことを、trigger の直前直後に `aria-hidden`
     /// が現れないことで確認する。
     #[test]
@@ -1409,7 +1342,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

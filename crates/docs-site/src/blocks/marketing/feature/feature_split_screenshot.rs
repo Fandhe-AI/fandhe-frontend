@@ -1,125 +1,99 @@
-//! `feature-split-screenshot` block（イシュー #2770。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（マーケティング A）に
-//! 属する。テキスト列（eyebrow badge + 見出し + リード文 + アイコン付き
-//! インライン feature 3 件）と画像列（アプリ画面。列幅を超えてはみ出す）の
-//! 2 列構成の feature セクションの合成例（`feature-large-screenshot`/
-//! `feature-side-heading-grid` に続く Marketing / Feature カテゴリの 7 件
-//! 目）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （対応表 ID は基準形 R0932 と、R0936（画像左の反転版）/ R0939
+//! `feature-split-screenshot` block。テキスト列（eyebrow badge + 見出し +
+//! リード文 + アイコン付きインライン feature 3 件）と画像列（アプリ画面。
+//! 列幅を超えてはみ出す）の 2 列 feature セクションの合成例（Marketing /
+//! Feature カテゴリ）。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（対応表 ID は基準形 R0932 と、R0936（画像左の反転版）/ R0939
 //! （アクセント色パネル）/ R0942（タブ付きコード枠）の集約元のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `icon` / `image` / `code` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `icon` / `image` / `code` の 6 部品
+//! （[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 3 形を 1 つの Demo へ並べる
 //!
-//! `feature-large-screenshot` と同じく、集約元 4 件の差分を別々の block へ
-//! 分けず、縦に並ぶ 3 つのセクションとして 1 つの Demo に収める。DOM 順は
-//! どのセクションでも「テキスト列 → メディア列」に固定する（後述）。
+//! `feature-large-screenshot` と同じく、集約元 4 件の差分を縦に並ぶ 3
+//! セクションに収める。DOM 順は常に「テキスト列 → メディア列」。
 //!
-//! - **A（基準形、R0932）**: テキスト列が左、画像列が右。画像は列幅を
-//!   超えて右へはみ出す。
-//! - **B（反転 + アクセント色パネル、R0936 + R0939 の統合）**: lg
-//!   （64rem）以上で画像列が左、テキスト列が右。画像はアクセント色
-//!   パネルに載り、パネルの外側（左方向）へはみ出す。R0936（左右反転）
-//!   と R0939（アクセント色パネル）はどちらも画像列の見せ方の差分のため
-//!   1 セクションへ統合した（意図的な判断、`site/blocks/
-//!   feature-split-screenshot.md` の原案差分メモに明記する）。
-//! - **C（タブ付きコード枠、R0942）**: テキスト列が左、右列は画像の代わり
-//!   にタブ付きのコード表示枠。開発者向けの feature 3 件を使う。
+//! - **A（基準形、R0932）**: テキスト左・画像右。画像は列幅を超えて右へはみ出す。
+//! - **B（反転 + アクセント色パネル、R0936 + R0939）**: lg（64rem）以上で画像列
+//!   が左。画像はアクセント色パネルに載り、パネルの外（左方向）へはみ出す。
+//!   どちらも画像列の見せ方の差分のため統合した（`site/blocks/
+//!   feature-split-screenshot.md` の原案差分メモに明記）。
+//! - **C（タブ付きコード枠、R0942）**: 右列は画像の代わりにタブ付きコード枠。
+//!   開発者向けの feature 3 件を使う。
 //!
 //! # DOM 順固定 + lg 以上でのみ反転する理由
 //!
-//! DOM 順を常に「テキスト → メディア」に固定することで、lg（64rem）未満
-//! （`display: flex; flex-direction: column`）では自然に画像がテキストの
-//! 下へ来る。lg 以上では `display: grid; grid-template-columns:
-//! repeat(2, minmax(0, 1fr))` にし、B（反転）だけ
-//! `data-blocks-feature-split-screenshot-reverse` 属性でテキスト列を
-//! `grid-column: 2`、メディア列を `grid-column: 1` へ入れ替える
-//! （`feature_alternating_rows` と同じ手法。`column-reverse`/`order` は
-//! 使わない）。`@media` の条件式内ではテーマの breakpoint トークンが
-//! 解決できないため、他 block と同じ判断でリテラル `64rem` を直書きする。
+//! lg 未満は `display: flex; flex-direction: column`。lg 以上は `display:
+//! grid; grid-template-columns: repeat(2, minmax(0, 1fr))` で、B だけ
+//! `data-blocks-feature-split-screenshot-reverse` によりテキストを
+//! `grid-column: 2`、メディアを `grid-column: 1` にする（`column-reverse`/
+//! `order` は使わない）。`@media` 内ではトークンを解決できないためリテラル
+//! `64rem` を直書きする。
 //!
 //! # 負の margin を採らず `overflow: hidden` で切り取る理由
 //!
-//! `feature_large_screenshot` は「負の margin によるはみ出しは採らない」
-//! と判断したが、本イシューは画像のはみ出しを明示的に要求するため、ここは
-//! 意図的に逸脱する。`.blocks-demo` は `overflow-x: auto` のため、負の
-//! margin でセクション外へはみ出させると横スクロールバーが出て Demo の
-//! 可読性を損なう。本 Demo は各セクションのルートへ `overflow: hidden` を
-//! 付け、画像を列幅より大きく（`width: 48rem`）して「セクションの境界で
-//! 切り取られる」形ではみ出しを表現する（負の margin は使わない）。lg
-//! 未満では画像を `width: 100%` に留め、はみ出させない。
+//! `feature_large_screenshot` は負の margin を採らなかったが、本 block は
+//! はみ出しを明示的に要求するため意図的に逸脱する。`.blocks-demo` は
+//! `overflow-x: auto` で、負の margin だと横スクロールバーが出る。各セクション
+//! のルートへ `overflow: hidden` を付け、画像を `width: 48rem` にして境界で
+//! 切り取る。lg 未満は `width: 100%`。
 //!
-//! `.blocks-feature-split-screenshot-panel`（B のアクセント色パネル）自身は
-//! `overflow: hidden` を持たない（レビュー指摘、修正済み）。パネルは
-//! `width: 100%` で列幅と同じ幅のため、パネル側に `overflow: hidden` を
-//! 付けると `justify-content: flex-end` で左へ押し出した `width: 48rem` の
-//! 画像がパネルの境界（＝列の境界）でそのまま切り取られてしまい、
-//! パネルの外側（セクション境界まで）へはみ出す意図した見た目を再現
-//! できない。切り取りはセクションのルート（`.blocks-feature-split-
-//! screenshot-section`）の `overflow: hidden` のみが担う。
+//! `.blocks-feature-split-screenshot-panel`（B）自身は `overflow: hidden` を
+//! 持たない。パネルは `width: 100%` で、付けると `justify-content: flex-end`
+//! で左へ押し出した `width: 48rem` の画像が列境界で切れ、セクション境界まで
+//! はみ出せない。切り取りは `.blocks-feature-split-screenshot-section` の
+//! `overflow: hidden` のみが担う。
 //!
 //! # アクセント色パネルにテキストを置かない理由
 //!
-//! B のアクセント色パネル（`var(--fandhe-color-accent)` 背景）には画像
-//! だけを置き、テキストは置かない。前景色のコントラスト問題（
-//! `feature_large_screenshot` の暗色パネルが直面した課題）がそもそも
-//! 発生しない設計である。
+//! B のパネル（`var(--fandhe-color-accent)` 背景）には画像だけを置く。前景色の
+//! コントラスト問題（`feature_large_screenshot` の暗色パネルの課題）を避ける。
 //!
 //! # `tabs` 部品を使わない理由（C）
 //!
-//! `tabs` は [`BLOCK`] の `parts` に含まれず、JS ハイドレーションを行わ
-//! ない docs サイトでは操作もできない。タブ列は素の `span` 2 つで表し、
-//! 選択中タブは `data-blocks-feature-split-screenshot-tab-active` 属性で
-//! 静的に固定する。`role="tab"`/`aria-selected`/`aria-controls`/`id` は
-//! 付けない（操作できない要素に操作可能を示す ARIA を付けると誤った案内
-//! になり、aria 参照のぶら下がり検知テストにも触れるため）。
+//! `tabs` は [`BLOCK`] の `parts` に含まれず、JS ハイドレーションの無い docs
+//! では操作もできない。タブ列は素の `span` 2 つで、選択中は
+//! `data-blocks-feature-split-screenshot-tab-active` で静的に固定する。
+//! `role="tab"`/`aria-selected`/`aria-controls`/`id` は付けない（操作できない
+//! 要素に操作可能を示す ARIA を付けると誤案内になり、aria 参照の検知テスト
+//! にも触れる）。
 //!
 //! # 見出しレベルに `H3` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各セクションの見出しは
-//! `HeadingLevel::H3` にする（他 block と同じ判断）。インライン feature
-//! 項目は見出し要素にしない（1 行のインライン表記のため）。
+//! ページ側が `## Demo` で `h2` を出すため各セクション見出しは
+//! `HeadingLevel::H3`。インライン feature 項目は 1 行表記で見出しにしない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge` / `heading::heading` / `image::image` / `icon::icon` /
-//! `code::code` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feature-split-screenshot-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div`/`span`/`pre` には `class` が
-//! そのまま効くため、それらは `.blocks-feature-split-screenshot-*`
-//! クラスセレクタを使う。レイアウト root の class
+//! `code::code` は `attrs` の `class` を黙って除去するため
+//! `data-blocks-feature-split-screenshot-*` 属性でフックし、[`LAYOUT_CSS`] も
+//! 同じ属性セレクタで対応する。素の `div`/`span`/`pre` は
+//! `.blocks-feature-split-screenshot-*` クラス。ルート class
 //! （`blocks-feature-split-screenshot-layout`）は [`Block::demo_class`]
-//! （`blocks-feature-split-screenshot`）とは意図的に別名にする
-//! （`feature_large_screenshot` と同じ Bugbot 教訓の回避）。
+//! （`blocks-feature-split-screenshot`）と別名。
 //!
-//! `styled_text::text`・`image::image`・`code::code` の recipe（詳細度
-//! (0,2,0)）に確実に勝つため、上書きは `[data-scope="..."][data-part=
-//! "root"][data-blocks-feature-split-screenshot-*]` の 3 セレクタ構成
-//! （詳細度 (0,3,0)）で行う。`code` recipe の inline 表示は本 Demo では
-//! ブロック表示へ切り替える（`display: block; white-space: pre;
-//! background: transparent; color: inherit; border: 0; padding: 0`）。
+//! `styled_text::text`・`image::image`・`code::code` の recipe（(0,2,0)）には
+//! `[data-scope="..."][data-part="root"][data-blocks-feature-split-
+//! screenshot-*]` の 3 セレクタ構成（(0,3,0)）で勝つ。`code` の inline 表示は
+//! ブロック表示へ切り替える（`display: block; white-space: pre; background:
+//! transparent; color: inherit; border: 0; padding: 0`）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII・
-//! トークン・URL・メールアドレスを含まない）。画像は
-//! [`dummy_assets::SCREENSHOT_SRC`]（ビルド時生成のプレースホルダー SVG）
-//! のみを使い、装飾扱いの `alt=""` で出力する。`id` 属性は一切使わない
-//! （重複 id 検知テスト対策）。
+//! 不変条件」節に従う。文言は架空（実企業名・実クレデンシャル・PII・トークン・
+//! URL・メールアドレスを含まない）。画像は [`dummy_assets::SCREENSHOT_SRC`]
+//! （ビルド時生成 SVG）のみ・装飾扱いの `alt=""`。`id` 属性は使わない（重複
+//! id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -506,8 +480,7 @@ mod tests {
     /// Section A（基準形）の画像は `.blocks-feature-split-screenshot-media`
     /// が `display: flex` であるため、`flex: none`（`flex-shrink: 0` 相当）が
     /// 無いと flex アイテムとして縮小され、意図した `width: 48rem` の
-    /// はみ出しが実現しない（レビュー指摘、Section B にのみ
-    /// `flex: none` が付いていた非対称な実装漏れの回帰防止）。
+    /// はみ出しが実現しない（Section B と対称に `flex: none` を付ける）。
     #[test]
     fn layout_css_base_image_selector_has_flex_none() {
         let base_image_rule_start = LAYOUT_CSS
@@ -526,8 +499,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`feature_large_screenshot` と同じ回帰）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

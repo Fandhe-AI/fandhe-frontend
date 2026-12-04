@@ -1,14 +1,12 @@
-//! `footer-cta-columns` block（イシュー #2849。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0961 を主参照とする
-//! 合成例。CTA 付きリンクカラム footer）。
+//! `footer-cta-columns` block。対応表 ID R0961 を主参照とする合成例
+//! （CTA 付きリンクカラム footer）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `link` / `separator` / `icon` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。イシュー本文の部品
-//! 候補には `button` も挙げられていたが、下記「CTA はリンクとして描く」
-//! 節の理由により `<button>` を出力しないため `parts` へは含めない。
+//! `heading` / `text` / `link` / `separator` / `icon` の 5 部品（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。イシュー本文の部品候補にあった `button`
+//! は、「CTA はリンクとして描く」節の理由で `parts` に含めない。
 //!
 //! # 3 段構成（イシュー本文のレイアウト仕様）
 //!
@@ -18,53 +16,44 @@
 //!
 //! # CTA はリンクとして描く（`<button>` を出力しない）
 //!
-//! イシュー本文が「CTA のボタンは `<a>`（リンク）として描き、フォームは
-//! 持たない」と明示するため、[`cta_section`] の CTA は
-//! `fandhe_frontend_pre_styled_ui::link::root` をボタン風の外見（
-//! [`LAYOUT_CSS`] の `[data-blocks-footer-cta-columns-cta]`）で装飾して描く。
-//! `button::button` は `<button type="button">` のみを出力し href を持つ
-//! 形を公開していないため、`<a>` の中へ `<button>` を入れ子にする（HTML
-//! として不正）ことも、`button` を素通しで置くことも採らない。この判断で
-//! `button` を [`BLOCK`] の `parts` から除外している。
+//! イシュー本文が「CTA のボタンは `<a>` として描き、フォームは持たない」と
+//! 明示するため、[`cta_section`] は `fandhe_frontend_pre_styled_ui::link::root`
+//! をボタン風（[`LAYOUT_CSS`] の `[data-blocks-footer-cta-columns-cta]`）に
+//! 装飾する。`button::button` は `<button type="button">` のみで href を
+//! 持てない。`<a>` 内へ `<button>` を入れ子にする（HTML として不正）ことも、
+//! `button` を素通しで置くことも採らない。
 //!
 //! # 狭い幅ではリンクを 2 列（`grid-template-columns: repeat(2, ...)`）
 //!
-//! 中段グリッドは既定（`48rem` 未満）で 2 列、`48rem` 以上でロゴ 1 列 +
-//! リンク 4 列へ切り替える（[`LAYOUT_CSS`]。ブレークポイントは
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
-//! 48rem）と一致するリテラル値を直書きする。`@media` 条件式の中では
-//! テーマの breakpoint トークンを解決できないため、既存 block と同じ判断）。
+//! 中段グリッドは `48rem` 未満で 2 列、以上でロゴ 1 列 + リンク 4 列
+//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
+//! 48rem）のリテラルを直書き。`@media` 内ではトークンを解決できない）。
 //!
 //! # ロゴ・リンク先・SNS 行
 //!
 //! ロゴは [`super::super::cta::cta_centered`] と同型の自作抽象幾何 span
 //! （`aria-hidden="true"`）+ 架空でないサイト名テキスト（本フレームワーク
-//! 自身の名称、[`footer_newsletter`](super::footer_newsletter) と同じ
-//! 判断）。リンク先はすべて `Fandhe-AI` の実在 GitHub リポジトリへの外部
-//! 絶対 URL（`base_path` を受け取らない [`Block::demo`] 契約下で
-//! `href="#"` を避ける唯一の実用的な手段、`footer_newsletter`/
-//! `contact_split_info` と同じ判断）で、可視テキストは遷移先パスと矛盾
-//! しない文言にする。SNS 行は自作幾何 SVG アイコンのみを内容に持つリンク
-//! 3 件（実在 SNS ブランドのロゴは描かない）で、アイコンは装飾扱い
-//! （`IconProps.label = None` で `aria-hidden`）、リンク側へ遷移先と一致
-//! する相異なる `aria-label` を付与する。
+//! 自身の名称、[`footer_newsletter`](super::footer_newsletter) と同じ）。リンク先は
+//! `Fandhe-AI` の実在 GitHub リポジトリへの外部絶対 URL（`base_path` を
+//! 受け取らない [`Block::demo`] 下で `href="#"` を避ける手段。
+//! `footer_newsletter`/`contact_split_info` と同じ）で、可視テキストは遷移先
+//! パスと矛盾させない。SNS 行は自作幾何 SVG アイコンのみのリンク 3 件（実在
+//! ブランドのロゴは描かない）で、アイコンは装飾扱い（`IconProps.label =
+//! None` で `aria-hidden`）、リンクに遷移先と一致する相異なる `aria-label` を付ける。
 //!
 //! # `<form>` を使わない・状態を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>`・
-//! `data:` URI・`raw_html()`・HTML 文字列の直接組み立てのいずれも使わない
-//! 静的な合成例である。
+//! `crate::blocks` モジュール doc の不変条件どおり、`<form>`・`data:` URI・
+//! `raw_html()`・HTML 文字列の直接組み立てを使わない静的な合成例。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `heading::heading`/`styled_text::text`/`link::root`/`separator::separator`/
-//! `icon::icon` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、Demo 固有スタイルは
-//! `data-blocks-footer-cta-columns-*` 属性で渡し、素の `div`/`p`/`span` には
-//! `.blocks-footer-cta-columns-*` クラスを使う。ルート要素の class は
+//! `icon::icon` は `attrs` の `class` を黙って除去するため
+//! `data-blocks-footer-cta-columns-*` 属性でフックし、素の `div`/`p`/`span` は
+//! `.blocks-footer-cta-columns-*` クラス。ルート class は
 //! `blocks-footer-cta-columns-layout`（[`Block::demo_class`] の
-//! `blocks-footer-cta-columns` とは別名。イシュー #2809 と同じ Bugbot の
-//! 教訓）。
+//! `blocks-footer-cta-columns` とは別名）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -483,8 +472,7 @@ mod tests {
     }
 
     /// ルート class が出力に現れ、[`BLOCK::demo_class`] とは異なること
-    /// （イシュー #2809 と同じ Bugbot の教訓、モジュール doc「CSS フックの
-    /// 選び方」節参照）。
+    /// （モジュール doc「CSS フックの選び方」節参照）。
     #[test]
     fn root_class_differs_from_demo_class() {
         let html = render(&demo());

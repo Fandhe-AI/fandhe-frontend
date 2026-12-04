@@ -1,20 +1,17 @@
-//! `feature-three-column-icons` block（イシュー #3225。親トラッキングは
-//! #2738「Blocks マーケティング A」→ #2730）。見出しの下へアイコン・題名・
-//! 説明を持つ feature を 3 列で並べる定番の feature セクションの合成例
-//! （取得手段・ファイル名・内部コンポーネント識別子は記載しない。対応表
-//! ID は原案差分メモにのみ記す）。
+//! `feature-three-column-icons` block。見出しの下へアイコン・題名・説明を
+//! 持つ feature を 3 列で並べる定番の feature セクションの合成例（取得
+//! 手段・ファイル名・内部コンポーネント識別子は記載しない。対応表 ID は
+//! 原案差分メモにのみ記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `icon` / `link` / `card` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新規 UI 部品・外部依存は追加しない。
+//! `heading` / `text` / `icon` / `link` / `card` の 5 部品のみ（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。新規 UI 部品・外部依存は追加しない。
 //!
 //! # 4 インスタンスへの統合
 //!
-//! 集約元の差分を 4 インスタンスへ統合し、Demo に並べて示す（詳細は原稿
-//! 側「原案差分メモ」節）。
+//! 集約元の差分を 4 インスタンスへ統合する（詳細は原稿側「原案差分メモ」節）。
 //!
 //! - **A**: 中央見出し + CTA。3 件・小アイコン・詳細リンクあり。カードなし
 //! - **B**: 2 列の見出し行（左見出し・右リード文）。3 件を影付きカード
@@ -24,56 +21,46 @@
 //!
 //! # 詳細リンクの accessible name（WCAG 2.4.4 / 2.5.3 対応）
 //!
-//! 全項目の詳細リンクは同一の固定 URL（[`REPO`]、リポジトリのトップ
-//! ページ）へ遷移する。項目ごとに異なる説明ページは存在しないため、
-//! 「〜の詳細」のように専用ページの存在を示唆するラベルにはしない
-//! （実際の遷移先と食い違うため）。代わりに `f.title` を埋め込んだ
-//! 「`<title>` を GitHub で見る」を accessible name にする: 見える文字列
-//! をそのまま使い（2.5.3 Label in Name）、項目ごとに異なる固定文字列に
-//! なるため同じラベルが並ばず読み上げ上も区別できる（2.4.4 Link
-//! Purpose）うえ、実遷移先（GitHub リポジトリ）と矛盾しない。
+//! 詳細リンクは全項目が同一の固定 URL（[`REPO`]、リポジトリのトップ）へ
+//! 遷移する。専用ページを示唆する「〜の詳細」にはせず、`f.title` を埋め込んだ
+//! 「`<title>` を GitHub で見る」を accessible name にする。見える文字列を
+//! そのまま使い（2.5.3 Label in Name）、項目ごとに異なるため読み上げ上も
+//! 区別でき（2.4.4 Link Purpose）、実遷移先と矛盾しない。
 //!
 //! # アイコンを装飾扱いにする理由
 //!
-//! 項目見出し・説明が既に意味を伝えているため、装飾アイコンは
-//! [`IconProps::label`] を `None` にする（`feature_side_heading_grid::
-//! geo_icon` と同型の判断）。自作の単純な幾何パスのみを使い、lucide 等の
-//! 著作物は複製しない。
+//! 項目見出し・説明が意味を伝えるため、[`IconProps::label`] は `None`
+//! （`feature_side_heading_grid::geo_icon` と同型）。自作の単純な幾何パスのみ
+//! で、lucide 等の著作物は複製しない。
 //!
 //! # リンク先の方針
 //!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ制約）。
-//! 前例（`contact_image_info`/`changelog_timeline`）と同じく、固定の実在
-//! 外部 URL `https://github.com/Fandhe-AI/fandhe-frontend` を使い、
-//! `href="#"` の死リンクは使わない。`LinkProps::external: true` により
-//! `target="_blank"` + `rel="noopener noreferrer"` は headless 層が付与
-//! する（reverse tabnabbing 対策）。
+//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない（`crate::blocks`
+//! モジュール doc「`<form>` を使わない」節と同じ制約）。前例
+//! （`contact_image_info`/`changelog_timeline`）と同じく固定の実在外部 URL
+//! `https://github.com/Fandhe-AI/fandhe-frontend` を使い、`href="#"` は使わない。
+//! `LinkProps::external: true` で `target="_blank"` + `rel="noopener
+//! noreferrer"` を headless 層が付与する（reverse tabnabbing 対策）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `heading::heading`/`styled_text::text`/`card::root`/`icon::icon`/
-//! `link::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feature-three-column-icons-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため `.blocks-feature-three-column-icons-*`
-//! クラスセレクタを使う。レイアウト root の class
+//! `link::root` は `attrs` の `class` を黙って除去するため
+//! `data-blocks-feature-three-column-icons-*` 属性でフックする。素の `div` は
+//! `.blocks-feature-three-column-icons-*` クラス。レイアウト root の class
 //! （`blocks-feature-three-column-icons-layout`）は [`Block::demo_class`]
-//! （`blocks-feature-three-column-icons`）とは意図的に別名にする（先行
-//! block で得た Bugbot 教訓の踏襲）。
+//! （`blocks-feature-three-column-icons`）と別名にする。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各インスタンスの導入
-//! 見出しは `HeadingLevel::H3`、項目題名はそれより 1 段下げて
-//! `HeadingLevel::H4` にする。
+//! ページ側が `## Demo` で `h2` を出すため、導入見出しは `HeadingLevel::H3`、
+//! 項目題名は `HeadingLevel::H4`。
 //!
 //! # `<form>` を持たない・依存追加なし
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。新規 UI 部品・新規外部クレート依存は追加しない。
+//! 不変条件」節に従う。文言は架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 新規 UI 部品・新規外部クレート依存は追加しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -576,7 +563,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（`feature_four_column_grid` と同じ Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

@@ -1,224 +1,136 @@
-//! `feature-vertical-tabs` block（親 #2774「Blocks 目的別パーツ拡充ツリー」
-//! 配下、規模 L のため #2775（骨格と主要領域）/ #2776（残り・仕上げ）の
-//! 2 sub-issue へ分割済み。いずれも完了）。左列に縦に並んだ feature タブ、
-//! 右列に選択中 feature の詳細（見出し・チェック付き機能一覧・画像）を置く
+//! `feature-vertical-tabs` block。左列に縦に並んだ feature タブ、右列に
+//! 選択中 feature の詳細（見出し・チェック付き機能一覧・画像）を置く
 //! 合成例。対応表 ID は R0480（主参照。他に集約元はなく「集約元の差分」は
 //! 該当しない）のみを記す（取得手段・ファイル名・内部コンポーネント識別子
 //! は記載しない）。
-//!
-//! # #2775・#2776・実物の `tabs::tabs` 排除ラウンド・recipe 分離ラウンドの
-//! 分担（完了記録）
-//!
-//! #2775 では骨格と主要領域を実装した: レイアウト root・セクション見出し
-//! （`heading` H3 + `text` リード文）・4 タブの [`vertical_tabs`]・各 trigger
-//! のタイトル・短い説明・各パネルの見出し（`heading` H4）・チェック付き
-//! 機能一覧（`icon` とタイトルと説明）・画像（`image`）。#2776 では次を
-//! 仕上げた: trigger 先頭のアイコン（[`FeatureTab::icon`]）・画像主体の別
-//! パネル形（[`PanelLayout::ImageFirst`]）・[`FEATURES`] の 4 タブそれぞれを
-//! 選択済みにした 4 インスタンスへの拡張（下記「全パネルを静的に読める
-//! ようにする」節）。さらに後続ラウンドで、[`vertical_tabs`] が実物の
-//! `tabs::tabs` を一切使わない非対話構造へ置き換わった（下記「無 JS での
-//! 扱い（実物の `tabs::tabs` は一切使わない）」節）。直後のラウンド（本
-//! コミット）では、その非対話構造が `data-scope="tabs"`/`data-part="..."`
-//! という pre-styled-ui の `tabs` recipe と同一のセレクタを再利用していた
-//! ため、recipe の `cursor: pointer`/hover 面/フォーカスリング等の
-//! インタラクティブ向けスタイルまで意図せず継承してしまい、無 JS で実際
-//! には切り替わらないのに見た目だけ「クリックできそう」に見える不整合が
-//! 残っていた（Bugbot Medium 指摘）。是正として recipe のセレクタと
-//! 完全に切り離した独自 class 群へ置き換えた（下記「recipe セレクタから
-//! 完全に切り離す理由」節）。続くラウンド（本コミット）では、実際には
-//! `fandhe_frontend_pre_styled_ui::tabs::tabs` を一つも呼ばないにも
-//! かかわらず `BLOCK.parts` に `Tabs` を使用部品として掲げていた不整合を
-//! 是正した（Codex 指摘、`feature_tabs_panel` が先に解決した課題と同型。
-//! 下記「使用部品」節）。さらに続くラウンド（本コミット）では、
-//! [`static_tab_list`] の trigger 自体に付けていた `aria-hidden="true"`
-//! が、装飾アイコンだけでなく [`FEATURES`] の `summary`（trigger の短い
-//! 説明）まで支援技術のツリーから除外していた不整合を是正した
-//! （codex-review P1 指摘。詳細は [`static_tab_list`] の doc コメント・
-//! 下記「無 JS での扱い」節参照）。
 //!
 //! # 全パネルを静的に読めるようにする
 //!
 //! [`demo`] は [`FEATURES`] の 4 タブそれぞれを選択済みにした 4 インスタンス
 //! を縦に並べる（`build`/`observe` は [`PanelLayout::ListFirst`]、
-//! `deploy`/`secure` は [`PanelLayout::ImageFirst`]、2 つのパネル形を交互に
-//! 見せる構成）。これにより 4 パネルすべてがページ上のいずれかのインス
-//! タンスで可視状態として存在する（`sidebar_07` の expanded/collapsed
-//! 2 インスタンス併記・`pricing_tiers_morph` の月額/年額 2 インスタンス
-//! 併記と同型の対処で、対象タブ数が 4 のため 4 インスタンスへ拡張した点
-//! のみが異なる）。`FEATURES`・`dummy_assets` の既存画像定数はそのまま
-//! 再利用し、新規データは追加しない。
+//! `deploy`/`secure` は [`PanelLayout::ImageFirst`]）。4 パネルが全て可視に
+//! なる（`sidebar_07`・`pricing_tiers_morph` と同型）。データは既存定数
+//! （`FEATURES`・`dummy_assets`）を再利用する。
 //!
 //! # trigger 先頭のアイコン
 //!
-//! 参照元 R0480 にはない装飾として、4 タブそれぞれに 1 意匠の自作幾何
-//! アイコンを trigger 先頭へ追加した（下記「自作幾何アイコン」節参照）。
-//! 隣に可視のタイトル・説明があるため装飾扱い（[`IconProps::label`] は
-//! `None` のまま、`aria-hidden="true"`）とする。
+//! R0480 にない装飾として 4 タブに 1 意匠の自作幾何アイコンを付ける
+//! （「自作幾何アイコン」節）。隣に可視テキストがあり装飾扱い
+//! （[`IconProps::label`] は `None`、`aria-hidden="true"`）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `icon` の 4 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`tabs` は下記「無 JS での扱い」節・
-//! 「recipe セレクタから完全に切り離す理由」節のとおり
-//! `fandhe_frontend_pre_styled_ui::tabs::tabs` を実際には一つも呼ばず、
-//! 独自の block 固有 class（`data-scope="tabs"`/`data-part="..."` 等 recipe
-//! のセレクタとは一致しない）だけで見た目のみを模すため `parts` には
-//! 含めない（`feature_tabs_panel` と同型の判断、Codex 指摘の是正: 実際には
-//! 呼ばない部品を使用部品として掲げていた）。新規 UI 部品は追加しない。
+//! `heading` / `text` / `image` / `icon` の 4 部品（[`BLOCK`] の `parts` に
+//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。`tabs` は
+//! `fandhe_frontend_pre_styled_ui::tabs::tabs` を呼ばず独自 class で模すため
+//! 含めない（`feature_tabs_panel` と同型）。新規 UI 部品は追加しない。
 //!
 //! # 無 JS での扱い（実物の `tabs::tabs` は一切使わない）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、`tabs::tabs` の
-//! trigger（`role="tab"`/`type="button"`/`tabindex`）はクリック・キーボード
-//! 操作をしても実際には一切切り替わらないにもかかわらず操作可能に見える。
-//! 当初は非選択タブ 3 件を `disabled`/`aria-disabled="true"` にして操作
-//! できない見た目にしていたが、各インスタンスで唯一有効な選択中タブが
-//! `role="tab"`・押せるボタンのまま残り、`role="tablist"` と合わせて
-//! キーボード利用者・支援技術には「切り替え可能な UI」と伝わる不整合が
-//! 残った（codex-review 指摘、`docs/design/docs-site-blocks-section.md`
-//! §19 参照。`feature_tabs_panel::static_tab_list` が先に解決した課題と
-//! 同型）。無 JS の docs サイトで実際に切り替えられるようにする経路は
-//! ないため、本 block は実物の `tabs::tabs` を**一切使わない**。タブ列は
-//! [`static_tab_list`]（`role`/`tabindex`/`<button>`/`data-scope`/
-//! `data-part`/`data-state`/`data-orientation` のいずれも持たない `div`
-//! のみで [`LAYOUT_CSS`] の独自 class（下記「recipe セレクタから完全に
-//! 切り離す理由」節）で見た目を再現する非対話表示）で視覚上だけ模し、
-//! 選択中パネルの本文は [`vertical_tabs`] が直接（`panel_body` 経由で）
-//! 描画する。残り 3 パネルは同 block の別インスタンスでそれぞれ選択済み
-//! として可視になる（上記「全パネルを静的に読めるようにする」節）ため、
-//! `feature_tabs_panel` のようなプレビュー併記は不要。trigger 自体には
-//! `aria-hidden` を付与しない（codex-review P1 是正: 当初は trigger 全体
-//! を装飾要素として隠していたが、[`FEATURES`] の `summary`（trigger の
-//! 短い説明）がパネル本文に再掲されていないため、支援技術の利用者だけが
-//! その情報を得られなくなる実害があった。詳細は [`static_tab_list`] の
-//! doc コメント参照）。
+//! JS ハイドレーションの無い docs では `tabs::tabs` の trigger（`role="tab"`/
+//! `type="button"`/`tabindex`）は切り替わらないのに操作可能に見える。非選択
+//! タブだけ `disabled` にしても、選択中タブが押せるボタンのまま残り支援技術
+//! には切り替え可能な UI と伝わる（`docs/design/docs-site-blocks-section.md`
+//! §19。`feature_tabs_panel::static_tab_list` と同型）。そのため**一切使わ
+//! ない**。タブ列は [`static_tab_list`]（`role`/`tabindex`/`<button>`/
+//! `data-scope`/`data-part`/`data-state`/`data-orientation` を持たない `div`、
+//! 見た目は [`LAYOUT_CSS`] の独自 class）で模し、選択中パネルは
+//! [`vertical_tabs`] が `panel_body` 経由で描画する。残り 3 パネルは別
+//! インスタンスで可視になるためプレビュー併記は不要。trigger には
+//! `aria-hidden` を付けない（隠すと [`FEATURES`] の `summary` がパネル本文に
+//! 再掲されておらず支援技術の利用者だけが読めなくなる。[`static_tab_list`]
+//! の doc 参照）。
 //!
 //! # id 規約
 //!
-//! 基底 id は `blocks-feature-vertical-tabs-<接尾辞>` とする。接尾辞は
-//! 選択済みタブの `value`（`build`/`deploy`/`observe`/`secure`）と同じ
-//! 文字列にする（[`vertical_tabs`] が組み立てる
-//! `<id_prefix>-trigger-<value>`/`<id_prefix>-content-<value>` が全域で
-//! 一意になるよう、接尾辞をインスタンス間で必ず変える）。実物の
-//! `tabs::tabs` を使わないため `aria-controls`/`aria-labelledby` による
-//! 相互参照は発生せず、id は一意性の確保のみを目的とする。
+//! 基底 id は `blocks-feature-vertical-tabs-<接尾辞>`。接尾辞は選択済みタブの
+//! `value`（`build`/`deploy`/`observe`/`secure`）で、[`vertical_tabs`] が組む
+//! `<id_prefix>-trigger-<value>`/`<id_prefix>-content-<value>` を全域で一意に
+//! する。`aria-controls`/`aria-labelledby` の相互参照は無く、id は一意性のみが
+//! 目的。
 //!
-//! # recipe セレクタから完全に切り離す理由（Bugbot Medium 是正）
+//! # recipe セレクタから完全に切り離す理由
 //!
-//! 当初案は [`static_tab_list`]/[`vertical_tabs`] が `data-scope="tabs"`/
-//! `data-part="list"`/`"trigger"`/`"content"`/`data-orientation="vertical"`
-//! という `fandhe_frontend_pre_styled_ui::tabs` の recipe（イシュー
-//! #1542/#2039）と全く同じセレクタを `<div>` へ与え、`pre-styled-ui.css`
-//! （全ページ共通で読み込まれる）の recipe CSS を実物のコンポーネントを
-//! 介さずに「間借り」する設計だった。しかし recipe の `trigger` base 規則
-//! は `cursor: pointer` と `@media (hover: hover)` のホバー面（trigger の
-//! `--fandhe-hover-bg`）を持つ（`fandhe_frontend_pre_styled_ui::tabs::
-//! recipe` 参照）ため、セレクタが一致するだけで実物の `<button>` と区別
-//! なくホバー時にクリック可能な見た目になってしまっていた（Bugbot
-//! Medium 指摘: 無 JS で実際には切り替わらないのに 16 個の trigger が
-//! 押せるように見える）。`pointer-events: none` での抑止は、trigger 内の
-//! 子要素（アイコン・span）経由でなお hover が当たってしまうため根本
-//! 対処にならない（同型の指摘が `feature_tabs_panel` 側にもあった）。
-//! 是正として、[`LAYOUT_CSS`] は recipe のセレクタと文字通り**一致する
-//! セレクタを一切持たない**設計へ変更した: `static_tab_list`/
-//! `vertical_tabs` が組み立てる `<div>` は `data-scope`/`data-part`/
-//! `data-state`/`data-orientation` のいずれも出力せず、
-//! `blocks-feature-vertical-tabs-tabs-root`/`-tablist`/`-tab`/
-//! `-tab-active`/`-panel` という block 固有 class だけで縦並び・区切り線・
-//! 選択中の強調を独自に定義する（`cursor`/hover/フォーカスリングは一切
-//! 定義しない）。これにより `pre-styled-ui.css` の tabs recipe は本 block
-//! の出力へ一切当たらず、見た目が recipe の改修と無関係に安定する副次
-//! 効果もある。
+//! `<div>` に `data-scope="tabs"`/`data-part="list"`/`"trigger"`/`"content"`/
+//! `data-orientation="vertical"` という `fandhe_frontend_pre_styled_ui::tabs`
+//! の recipe セレクタを付けると、全ページ共通 `pre-styled-ui.css` の recipe
+//! CSS を間借りし、`trigger` base の `cursor: pointer` と `@media (hover:
+//! hover)` のホバー面（`--fandhe-hover-bg`。`fandhe_frontend_pre_styled_ui::
+//! tabs::recipe`）で押せるように見える。`pointer-events: none` は子要素経由の
+//! hover を止められない（`feature_tabs_panel` も同じ）。そのため [`LAYOUT_CSS`]
+//! は recipe と一致するセレクタを持たない: `data-scope`/`data-part`/
+//! `data-state`/`data-orientation` を出力せず、
+//! `blocks-feature-vertical-tabs-tabs-root`/`-tablist`/`-tab`/`-tab-active`/
+//! `-panel` の block 固有 class だけで縦並び・区切り線・選択中の強調を定義
+//! する（`cursor`/hover/フォーカスリングは定義しない）。recipe の改修とも
+//! 無関係に安定する。
 //!
 //! # レスポンシブ（64rem をブレークポイントとする理由）
 //!
-//! `< 64rem`（lg 未満）は `.blocks-feature-vertical-tabs-tabs-root` を
-//! `flex-direction: column` にしてタブ列をパネルの上へ積む。`>= 64rem` で
-//! 左の縦タブ列 + 右のパネルの 2 列へ切り替える。テーマの breakpoint
-//! トークンは `@media` 条件式の中では解決できない（CSS custom property は
-//! 宣言側でのみ有効）ため、[`fandhe_frontend_pre_styled_ui::recipe::
-//! Breakpoint`] の `Lg`（1024px = 64rem）と一致するリテラル値
-//! `63.99rem`/`64rem` を [`LAYOUT_CSS`] へ直書きする（`feature_expand`/
-//! `feature_split_list_image` と同じ判断）。lg 未満でも `.blocks-feature-
-//! vertical-tabs-tablist` の軸（縦積み）は変えず `max-width` 制約だけを
-//! 外すため、`role="tablist"`/`aria-orientation` を出力しない本 block
-//! では「見た目と意味論の食い違い」自体が構造的に発生しない。
+//! `< 64rem` は `.blocks-feature-vertical-tabs-tabs-root` を `flex-direction:
+//! column`（タブ列がパネルの上）、`>= 64rem` で左の縦タブ列 + 右のパネル。
+//! `@media` 内ではトークンを解決できない（CSS custom property は宣言側のみ
+//! 有効）ため、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`] の `Lg`
+//! （1024px = 64rem）と一致するリテラル `63.99rem`/`64rem` を [`LAYOUT_CSS`]
+//! へ直書きする（`feature_expand`/`feature_split_list_image` と同じ）。lg
+//! 未満でも `.blocks-feature-vertical-tabs-tablist` の軸は縦積みのまま
+//! `max-width` 制約だけ外す。`role="tablist"`/`aria-orientation` を出さない
+//! ため見た目と意味論は食い違わない。
 //!
 //! # trigger は phrasing content だけで組む
 //!
-//! [`static_tab_list`] の trigger は `<button>` ではなく `<div>` だが、
-//! 見た目を独自 class で整えるうえで単純さを保つため引き続き phrasing
-//! content のみで構成する（`heading::heading` の `<h*>` や `styled_text::
-//! text` の `<p>` は使わない）。[`trigger_body`] は
-//! `span[data-blocks-feature-vertical-tabs-trigger-body]` の中に、タイトル
-//! 用の `span[data-blocks-feature-vertical-tabs-trigger-title]` と説明用の
-//! `span[data-blocks-feature-vertical-tabs-trigger-desc]` を置き、core の
-//! `span`/`text` のみで組む。lg 未満でもタブ列は横に伸びず縦積みのまま
-//! （上記「レスポンシブ」節）のため、説明文（`trigger-desc`）を隠す必要は
-//! なく常に表示する。
+//! trigger は `<div>` だが、見た目を独自 class で整えるうえで単純さを保つため、
+//! `<h*>`（`heading::heading`）や `<p>`（`styled_text::text`）は使わず
+//! phrasing content のみで組む。[`trigger_body`] は
+//! `span[data-blocks-feature-vertical-tabs-trigger-body]` 内に、タイトル用
+//! `span[data-blocks-feature-vertical-tabs-trigger-title]` と説明用
+//! `span[data-blocks-feature-vertical-tabs-trigger-desc]` を core の
+//! `span`/`text` で置く。lg 未満も縦積みのため説明文は常に表示する。
 //!
 //! # CSS フックの選び方
 //!
-//! `heading`/`text`/`image`/`icon` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-feature-vertical-tabs-*` 属性で
-//! 渡す。`tabs` の見た目（[`static_tab_list`]/[`vertical_tabs`]）は上記
-//! 「recipe セレクタから完全に切り離す理由」節のとおり block 固有 class
-//! （`.blocks-feature-vertical-tabs-tabs-root`/`-tablist`/`-tab`/
-//! `-tab-active`/`-panel`）で完結させ、`pre-styled-ui.css` の recipe とは
-//! 詳細度で競合しない（recipe のセレクタと文字通り一致しないため、そもそも
-//! 詳細度勝負が発生しない）。`image`（recipe 詳細度 (0,2,0)）への上書きは
-//! 引き続き実物の `image::image` を呼ぶため `[data-scope="image"]
-//! [data-part="root"][data-blocks-feature-vertical-tabs-image]` の 3
-//! セレクタ構成（(0,3,0)）で行う（`feature_split_list_image`/
-//! `feature_image_cards` と同型の判断。`image`/`icon`/`heading`/`text` は
-//! 実物のコンポーネントであり非対話要素のため、recipe 継承それ自体は
-//! 問題にならない）。
+//! `heading`/`text`/`image`/`icon` は `attrs` の `class` を除去するため
+//! `data-blocks-feature-vertical-tabs-*` 属性でフックする。`tabs` 部分は
+//! 「recipe セレクタから完全に切り離す理由」節のとおり block 固有 class で
+//! 完結し、詳細度勝負は起きない。`image`（(0,2,0)）だけは実物の `image::image`
+//! のため `[data-scope="image"][data-part="root"]
+//! [data-blocks-feature-vertical-tabs-image]` の 3 セレクタ構成（(0,3,0)）で
+//! 上書きする（`feature_split_list_image`/`feature_image_cards` と同型）。
+//! `image`/`icon`/`heading`/`text` は実物のコンポーネントで非対話のため、
+//! recipe 継承それ自体は問題にならない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # 自作幾何アイコン
 //!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `feature_split_list_image::geo_icon` と同型の自作ヘルパ [`geo_icon`]
-//! （`path` へ `fill="none"` + `stroke="currentColor"` を明示し `icon::icon`
-//! の `<svg>` 側が固定で持つ `fill="currentColor"`（塗り面）を上書きして
-//! 線画として描画する）で描く。機能一覧のチェックマーク（[`check_icon`]）と
-//! 4 タブの trigger アイコン（[`FeatureTab::icon`]、歯車/稲妻/円/盾の単純
-//! 図形）はいずれもこのヘルパ 1 つに統一する（重複コード回避）。隣に可視
-//! テキストがあるため装飾扱い（[`IconProps::label`] は `None` のまま、
-//! `aria-hidden="true"`）とする。
+//! lucide 等の path を複製しないため、`feature_split_list_image::geo_icon` と
+//! 同型の [`geo_icon`]（`path` に `fill="none"` + `stroke="currentColor"` を
+//! 明示して線画にする）で描く。チェックマーク（[`check_icon`]）と trigger
+//! アイコン（[`FeatureTab::icon`]、歯車/稲妻/円/盾）はこれに統一する。隣に
+//! 可視テキストがあり装飾扱い（[`IconProps::label`] は `None`、
+//! `aria-hidden="true"`）。
 //!
 //! # trigger アイコンの CSS
 //!
-//! 上記「recipe セレクタから完全に切り離す理由」節のとおり `tabs` の
-//! recipe は一切継承しないため、アイコンとタイトル列の横並び
-//! （`display: inline-flex; gap: var(--fandhe-space-2);`）も
-//! `.blocks-feature-vertical-tabs-tab` 自身で定義する。加えて
-//! `flex-shrink: 0`（縦積みタイトル/説明列に押し潰されないようにする）を
-//! trigger アイコンへ与える。
+//! アイコンとタイトル列の横並び（`display: inline-flex; gap:
+//! var(--fandhe-space-2);`）は `.blocks-feature-vertical-tabs-tab` 自身で
+//! 定義し、アイコンには `flex-shrink: 0`（縦積みの列に潰されないように）。
 //!
 //! # alt を空文字列にする理由
 //!
-//! いずれの画像も隣接する見出し・機能一覧で内容が伝わる装飾用途のため、
-//! `alt=""` にする（`feature_alternating_rows`/`feature_split_list_image`
-//! の前例と同じ判断）。
+//! 隣接する見出し・機能一覧で内容が伝わる装飾用途のため `alt=""`
+//! （`feature_alternating_rows`/`feature_split_list_image` と同じ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。trigger は `<button>` ではなく `<div>` のため送信先を持たない
-//! （上記「無 JS での扱い」節）。文言はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。画像は [`crate::blocks::dummy_assets`]
-//! の各定数（いずれもビルド時生成のプレースホルダー SVG）を使い分け、
-//! `alt=""` で出力する。
+//! 不変条件」節に従う。trigger は `<div>` で送信先を持たない。文言は架空（実
+//! 企業名・実クレデンシャル・PII を含まない）。画像は
+//! [`crate::blocks::dummy_assets`] の定数（ビルド時生成 SVG）・`alt=""`。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -730,7 +642,7 @@ pub const BLOCK: Block = Block {
 /// のみで完結する。実物のコンポーネントである `image`（`[data-scope="image"]
 /// [data-part="root"][data-blocks-feature-vertical-tabs-image*]`）を除き、
 /// `[data-scope=...]`/`[data-part=...]` セレクタは一切使わない（モジュール
-/// doc「recipe セレクタから完全に切り離す理由」節、Bugbot Medium 是正）。
+/// doc「recipe セレクタから完全に切り離す理由」節）。
 /// 他 block や部品の素のセレクタへは影響させない。
 ///
 /// `.blocks-feature-vertical-tabs-tabs-root` へ `align-items` を明示しない
@@ -797,14 +709,13 @@ mod tests {
 
     /// 実物の `tabs::tabs` を一切使わず、その recipe が読むセレクタ
     /// （`data-scope="tabs"`/`data-part="..."`/`data-state`/
-    /// `data-orientation`）も一切出力しないこと（Bugbot Medium 是正の回帰
-    /// 固定: セレクタが一致するだけで `pre-styled-ui.css` の `cursor:
-    /// pointer`/hover 面を継承し、無 JS で実際には切り替わらないのに
-    /// 操作可能に見えてしまっていた。モジュール doc「recipe セレクタから
-    /// 完全に切り離す理由」節）。`role="tablist"`/`role="tab"`/
+    /// `data-orientation`）も一切出力しないこと（セレクタが一致するだけで
+    /// `pre-styled-ui.css` の `cursor: pointer`/hover 面を継承し、無 JS で
+    /// 実際には切り替わらないのに操作可能に見えてしまう。モジュール doc
+    /// 「recipe セレクタから完全に切り離す理由」節）。`role="tablist"`/`role="tab"`/
     /// `role="tabpanel"`/`tabindex`/`aria-selected`/`aria-controls`/
     /// `disabled`/`aria-disabled`/`hidden`/`aria-orientation` も一切
-    /// 出力しないこと（codex-review 指摘の回帰固定）。
+    /// 出力しないこと。
     #[test]
     fn no_tabs_instance_is_interactive() {
         let html = render(&demo());
@@ -950,10 +861,9 @@ mod tests {
 
     /// trigger（`class="blocks-feature-vertical-tabs-tab"`/`"...-active"`）
     /// 自体は `aria-hidden` を持たず、装飾アイコン（`<svg>`）だけが
-    /// `aria-hidden="true"` を持つこと（codex-review P1 是正の回帰固定:
-    /// 当初は trigger 全体を `aria-hidden="true"` にしており、
-    /// [`super::FEATURES`] の `summary`（trigger の短い説明）まで支援技術
-    /// から読めなくなっていた）。`aria-hidden="true"` の出現回数が `<svg`
+    /// `aria-hidden="true"` を持つこと（trigger 全体を `aria-hidden="true"`
+    /// にすると [`super::FEATURES`] の `summary`（trigger の短い説明）まで
+    /// 支援技術から読めなくなるため）。`aria-hidden="true"` の出現回数が `<svg`
     /// の出現回数と一致することで、アイコン以外に `aria-hidden` を持つ
     /// 要素が無いことを relational に固定する。
     #[test]
@@ -1059,8 +969,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains("flex-direction: row;"));
         // recipe セレクタ（`[data-scope=...]`/`[data-part=...]`）は tabs
         // 部分から完全に排除されていること（モジュール doc「recipe
-        // セレクタから完全に切り離す理由」節、Bugbot Medium 是正の回帰
-        // 固定）。`image` 向けの `[data-scope="image"]...` セレクタは実物の
+        // セレクタから完全に切り離す理由」節）。`image` 向けの `[data-scope="image"]...` セレクタは実物の
         // コンポーネントのため対象外とし、`tabs`/`list`/`trigger`/`content`
         // という値のみを対象にする。
         for forbidden in [
@@ -1139,8 +1048,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（`feature_split_list_image`/`feature_image_cards` と
-    /// 同じ Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
