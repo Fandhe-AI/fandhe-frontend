@@ -17,19 +17,17 @@
 //! ため、既存ノードを fragment 経由で移動すると現在の親から一旦除去され
 //! フォーカス・入力途中の値が失われる。既存ノードの移動は
 //! `WebSysKeyedDom::move_before` が個別に `insert_before` するのみで
-//! fragment を一切使わない設計を維持する（フォーカス保持の不変条件、
-//! 設計書 §5.3）。
+//! fragment を一切使わない（フォーカス保持の不変条件、設計書 §5.3）。
 //!
 //! `fandhe_frontend_core::Node::RawHtml` を含む部分木は `web_sys::console` へ
 //! 英語固定文言の警告を出したうえで、その `RawHtml` ノードを含む部分木
 //! **全体**を構築失敗（`None`）として呼び出し元へ伝播する（本経路に
 //! エスケープ迂回を組み込まない、設計書 §9 不変条件 4）。祖先ノードの
-//! `build_dom_node_with_namespace` は子 1 件の `None` を無言で読み飛ばして
-//! 残りだけを DOM へ反映することはせず、`?` で自身も `None` を返す
-//! （`crate::subtree::replace_subtree` が要求する「`RawHtml` が部分木の
-//! どこに現れても DOM を一切変更せず `Err` を返す」fail-closed 契約、
-//! `lib.rs` クレート冒頭不変条件 7）。`apply_keyed_list` から見ると、この
-//! 伝播の結果 `KeyedOp::Insert` の対象アイテムが丸ごと未適用のまま残る
+//! `build_dom_node_with_namespace` は子 1 件の `None` を無言で読み飛ばさず、
+//! `?` で自身も `None` を返す（`crate::subtree::replace_subtree` が要求する
+//! 「`RawHtml` が部分木のどこに現れても DOM を一切変更せず `Err` を返す」
+//! fail-closed 契約、 `lib.rs` クレート冒頭不変条件 7）。`apply_keyed_list`
+//! から見ると `KeyedOp::Insert` の対象アイテムが丸ごと未適用のまま残る
 //! （個別ノード単位ではなくアイテム単位の skip、イシュー #1121）。
 
 use crate::keyed_apply_result::KeyedListApplyResult;
@@ -88,9 +86,9 @@ pub fn collect_keyed_list_nodes(node: &Node) -> Vec<(String, Node)> {
 
 /// [`collect_keyed_list_nodes`] が返す各 keyed list ノードを
 /// [`crate::keyed_apply::sanitize_node_for_achieved`] へ通し、「実際に
-/// マウント時 DOM へ書き込まれた内容」へ正規化する（イシュー #1340
-/// codex-review 全面棚卸し対応、`Runtime::mount`/`Runtime::hydrate` の
-/// `keyed_list_cache` 初期 baseline 種付け専用）。
+/// マウント時 DOM へ書き込まれた内容」へ正規化する
+/// （`Runtime::mount`/`Runtime::hydrate` の `keyed_list_cache` 初期
+/// baseline 種付け専用）。
 ///
 /// # マウント時のキャッシュ種付けにも同じ不変条件が必要な理由
 ///
@@ -104,12 +102,11 @@ pub fn collect_keyed_list_nodes(node: &Node) -> Vec<(String, Node)> {
 /// には最初から書き込まれない。`keyed_list_cache` を素の `view()` 出力で
 /// 種付けすると、この「実際には書き込まれなかった属性」がキャッシュ上は
 /// 存在する扱いになり、以後の `apply_keyed_list_with_previous` の diff
-/// 基準がマウント時点から既に実 DOM と乖離した状態で始まってしまう
-/// （本モジュール冒頭・`keyed_apply` モジュール冒頭 doc「cache-miss
-/// フォールバックの達成契約」と同根の不変条件）。`sanitize_node_for_achieved`
-/// は新規構築経路（`Insert`・タグ変更を伴う `replace_root`）の「達成
-/// Node」合成が使う述語と同一のものを使うため、`render` の skip 判定と
-/// 一致する。
+/// 基準がマウント時点から既に実 DOM と乖離する（`keyed_apply` モジュール
+/// 冒頭 doc「cache-miss フォールバックの達成契約」と同根の不変条件）。
+/// `sanitize_node_for_achieved` は新規構築経路（`Insert`・タグ変更を伴う
+/// `replace_root`）の「達成 Node」合成が使う述語と同一のため、`render` の
+/// skip 判定と一致する。
 pub fn sanitize_keyed_list_node_for_achieved(node: &Node) -> Node {
     crate::keyed_apply::sanitize_node_for_achieved(node)
 }
@@ -158,14 +155,12 @@ pub fn find_list_element(
 /// fail-closed で skip する）。
 ///
 /// `fandhe_frontend_core::Node` は `Clone` を実装するため、ここでクローン
-/// する（当初の借用版 `list_item_nodes` から、イシュー #1324 で
-/// [`apply_keyed_list_with_previous`] が要求する所有権へ拡張した）。
+/// する（[`apply_keyed_list_with_previous`] が所有権を要求する）。
 /// [`fandhe_frontend_core::keyed::diff_keyed_items`] の呼び出しには所有
 /// `Node` の `&[(String, Node)]` が必要（内容比較付き diff・「達成 Node」
-/// 合成の双方が要求する）。構造変化のみを扱う [`apply_keyed_list`]（本関数
-/// を使う既存経路）にとってもコストは無視できる程度（リスト 1 件あたりの
-/// アイテム部分木クローン、O(n) の追加作業でありアルゴリズムの計算量
-/// クラスは変わらない）。
+/// 合成の双方が要求する）。構造変化のみを扱う [`apply_keyed_list`] にとっても
+/// コストは無視できる程度（アイテム部分木クローン、O(n) の追加作業で
+/// 計算量クラスは変わらない）。
 /// [`WebSysKeyedDom::replace_item_children`] のロールバック手順自体
 /// （`insert_before`/`remove_child`/`append_child` の逆操作）が失敗した
 /// 場合に出す固定英語文言の警告（設計書 §6 不変条件 6「残る有限の
@@ -183,8 +178,7 @@ fn warn_replace_item_children_rollback_failed() {
 /// [`WebSysKeyedDom::replace_root`] のロールバック手順自体（挿入済みの
 /// 新要素を取り除く `remove_child`）が失敗した場合に出す固定英語文言の
 /// 警告（設計書 §6 不変条件 6「残る有限のリスク」と同種、不変条件 7
-/// 〔キー値・アイテム内容を含めない〕、イシュー #1340 codex-review P1
-/// 〔3 巡目〕対応）。`unwrap()`/`panic!` は使わず、当該アイテム 1 件が
+/// 〔キー値・アイテム内容を含めない〕）。`unwrap()`/`panic!` は使わず、当該アイテム 1 件が
 /// 不定状態（旧要素・新要素が同時に存在しうる）になりうることを警告ログ
 /// のみで示し処理を継続する。文言は rodata 削減のため短縮している
 /// （不変条件 6・7 は保ったまま、イシュー #1388）。
@@ -252,8 +246,7 @@ pub fn build_dom_node(document: &Document, node: &Node) -> Option<web_sys::Node>
 /// （[MDN: Element.namespaceURI](https://developer.mozilla.org/en-US/docs/Web/API/Element/namespaceURI)）。
 const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 
-/// [`build_dom_node`] の名前空間対応版（内部実装、イシュー #843 Bugbot
-/// 指摘「Runtime skips stroke DOM updates」是正の一部）。
+/// [`build_dom_node`] の名前空間対応版（内部実装）。
 ///
 /// `Document::create_element` は常に HTML 名前空間の要素を生成する。HTML
 /// パーサは `<svg>` 配下を自動的に SVG 名前空間へ切り替えるが、
@@ -261,7 +254,7 @@ const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 /// `create_element("path")` すると HTML 名前空間の（ブラウザが SVG として
 /// 描画しない）要素になってしまう。`crates/headless-ui/src/signature_pad.rs`
 /// の SignaturePad が keyed list（`data-bind-list="strokes"`、親は
-/// `<svg>`）でストロークを追加する経路がこの不具合の初出であり、
+/// `<svg>`）でストロークを追加する経路が該当し、
 /// [`apply_keyed_list`] の `KeyedOp::Insert` は挿入先 `list_element` の
 /// 実際の名前空間（`Element::namespace_uri()`）を `namespace` 引数へ渡す。
 ///
@@ -289,11 +282,10 @@ fn build_dom_node_with_namespace(
             } else {
                 namespace
             };
-            // `.ok()?`（イシュー #1340 codex-review P1〔3 巡目〕全走査で
-            // 正当性を再確認）: `create_element`/`create_element_ns` の
-            // 失敗（不正なタグ名等）は関数冒頭であり、まだ何も構築して
-            // いないためロールバック対象は存在しない。失敗を `?` で即座に
-            // 呼び出し元へ伝播する（本関数「fail-closed」契約と同型）。
+            // `.ok()?`: `create_element`/`create_element_ns` の失敗（不正な
+            // タグ名等）は関数冒頭であり、まだ何も構築していないため
+            // ロールバック対象は存在しない。失敗を `?` で即座に呼び出し元へ
+            // 伝播する（本関数「fail-closed」契約と同型）。
             let element = match element_namespace {
                 Some(ns) => document.create_element_ns(Some(ns), tag).ok()?,
                 None => document.create_element(tag).ok()?,
@@ -311,8 +303,7 @@ fn build_dom_node_with_namespace(
                 }
                 // `srcset` はカンマ区切りの URL 候補を持つ特殊構文のため
                 // `is_url_attr` の対象外。`render_into`/`binding_dom.rs` と
-                // 同一の `is_safe_srcset` で候補分割検証する
-                // （イシュー #373 レビュー指摘対応）。
+                // 同一の `is_safe_srcset` で候補分割検証する。
                 if name.eq_ignore_ascii_case("srcset")
                     && !fandhe_frontend_core::is_safe_srcset(value)
                 {
@@ -322,8 +313,7 @@ fn build_dom_node_with_namespace(
                 // 相当）を無視すると、当該属性が欠落した不完全な要素が
                 // あたかも完全に構築できたかのように呼び出し元へ返り、
                 // `insert_before_batch`/`replace_root`/`replace_item_children`
-                // 等の後続コミット処理がそれを「達成」として確定してしまう
-                // （イシュー #1340 codex-review P1〔3 巡目〕全走査対応）。
+                // 等の後続コミット処理がそれを「達成」として確定してしまう。
                 // `element` は本関数外にまだ一切共有されていない detached
                 // ノードのため、ここで `None` を返すだけで実 DOM への
                 // 副作用は残らない（fail-closed、本関数の「部分木全体を
@@ -347,8 +337,7 @@ fn build_dom_node_with_namespace(
             for child_node in &built_children {
                 // `element`（親）はここでもまだ detached のため、
                 // `append_child` 失敗時も `None` を返すだけで実 DOM への
-                // 副作用は残らない（上記 `set_attribute` と同じ理由、
-                // イシュー #1340 codex-review P1〔3 巡目〕全走査対応）。
+                // 副作用は残らない（上記 `set_attribute` と同じ理由）。
                 element.append_child(child_node).ok()?;
             }
             Some(element.into())
@@ -429,41 +418,36 @@ fn resolve_child_path(node: &web_sys::Node, path: &[usize]) -> Option<web_sys::N
 /// [`crate::keyed_apply::KeyedListDom`] の `web-sys` 実装アダプタ
 /// （イシュー #1318）。
 ///
-/// 走査アルゴリズム自体（旧 `dom_item_keys`/`find_child_by_key`/
-/// `nth_element_child`/op 適用ループ）は [`crate::keyed_apply::apply_ops`]
-/// へ等価移植済みであり、本 struct は「`web-sys` の実 DOM 呼び出し」を
-/// トレイトメソッドへ 1:1 で委譲するだけの薄いアダプタに徹する
-/// （本モジュール冒頭 doc の 2 層構成、`keyed_apply` モジュール doc 参照）。
+/// 走査アルゴリズム自体は [`crate::keyed_apply::apply_ops`] にあり、本 struct は
+/// 「`web-sys` の実 DOM 呼び出し」をトレイトメソッドへ 1:1 で委譲するだけの
+/// 薄いアダプタに徹する（本モジュール冒頭 doc の 2 層構成、`keyed_apply`
+/// モジュール doc 参照）。
 ///
 /// [`crate::keyed_apply::KeyedListDom::child_at`] のみ 1:1 委譲ではなく、
 /// `children` フィールド（本 struct 内で保持する
 /// [`crate::keyed_children_cache::KeyedChildrenCache`]、`(key, Element)` の
-/// 順序付きキャッシュ）への添字アクセスで解決する（イシュー #1319。
-/// codex-review 指摘: `Element::children()` + `HtmlCollection::item(index)`
-/// を都度呼ぶ実装は、`HTMLCollection` が live collection であり
-/// `item(index)` の計算量が WHATWG 仕様上保証されないため、ブラウザ側の
-/// 実装次第で二乗コストへ退行しうる。`children` キャッシュは
-/// `first_element_child`/`next_element_sibling`（ブラウザが隣接ポインタで
-/// 実装する真の O(1) 操作）による 1 度きりの sibling 走査で構築し、以降は
-/// 実 DOM を一切問い合わせない純粋な `Vec` 操作のみで
-/// `insert_before`/`move_before` の追随更新を行う。これによりブラウザの
-/// `item()` 実装がどのような計算量であっても本アダプタの `child_at` は
-/// ブラウザ API のその計算量に依存しない）。全削除ワークロードでの
-/// `Vec::remove` 連続呼び出しによる O(N²) 退行（PR #1392 codex-review P1
-/// 指摘）は [`crate::keyed_children_cache::KeyedChildrenCache`] が
-/// tombstone 化 + 遅延 compact で解消する（同モジュール doc「計算量保証」
+/// 順序付きキャッシュ）への添字アクセスで解決する（イシュー #1319）。
+/// `Element::children()` + `HtmlCollection::item(index)` を都度呼ぶ実装は、
+/// `HTMLCollection` が live collection であり `item(index)` の計算量が
+/// WHATWG 仕様上保証されないため、ブラウザ側の実装次第で二乗コストへ退行
+/// しうる。`children` キャッシュは `first_element_child`/
+/// `next_element_sibling`（ブラウザが隣接ポインタで実装する真の O(1) 操作）
+/// による 1 度きりの sibling 走査で構築し、以降は実 DOM を一切問い合わせない
+/// 純粋な `Vec` 操作のみで `insert_before`/`move_before` の追随更新を行う。
+/// これにより `child_at` はブラウザの `item()` の計算量に依存しない。全削除
+/// ワークロードでの O(N²) 退行は [`crate::keyed_children_cache::KeyedChildrenCache`]
+/// が tombstone 化 + 遅延 compact で解消する（同モジュール doc「計算量保証」
 /// 参照）。
 struct WebSysKeyedDom<'a> {
     document: &'a Document,
     list_element: &'a Element,
     /// `new_list_node`（`component.view()` 側の `Node` 木）から抽出した
     /// `(key, Node)` 列。`create_item`/`KeyedOp::Update` 適用の双方が
-    /// キー引きでノードを探す（イシュー #1324 で所有版
-    /// [`owned_list_item_nodes`] へ切り替え、`&Node` 借用ではなくなった）。
+    /// キー引きでノードを探す（所有版 [`owned_list_item_nodes`] の結果）。
     new_items: &'a [(String, Node)],
     /// 挿入先 `list_element` の実際の名前空間（[`build_dom_node_with_namespace`]
     /// rustdoc 参照。SVG keyed list への挿入で HTML 名前空間の要素が生成
-    /// されてしまう不具合の是正を維持する）。
+    /// されないようにする）。
     namespace: Option<&'a str>,
     /// `child_at` が返す「現在の子要素列」のキャッシュ
     /// （[`crate::keyed_children_cache::KeyedChildrenCache`]、`(data-key,
@@ -474,29 +458,18 @@ struct WebSysKeyedDom<'a> {
     /// [`crate::keyed_apply::apply_ops`] は [`crate::keyed_diff::diff_keys`]
     /// が生成した操作列（`Remove` が必ず先頭にまとまり、続く `Move`/
     /// `Insert` は昇順 `index` で並ぶ、`keyed_diff` モジュール doc・
-    /// `diff_keys` 実装参照）を順に適用する。イシュー #1374 以降は `Remove`
-    /// の対象解決も [`crate::keyed_apply::KeyedListDom::find_by_key`]
+    /// `diff_keys` 実装参照）を順に適用する。`Remove` の対象解決も
+    /// [`crate::keyed_apply::KeyedListDom::find_by_key`]
     /// （`ensure_children_cache` を内部で呼ぶ）を経由するため、キャッシュの
-    /// 初回構築は「最初の `Move`/`Insert` の直前」ではなく「最初の
-    /// `Remove`/`Move`/`Update` op の直前」（＝操作列中の最初の op の直前、
-    /// 通常は先頭にまとまる `Remove` の 1 件目）に前倒しされる。この時点は
-    /// まだどの `Remove` も実 DOM へ適用されていないため、sibling 走査して
-    /// 得る並びは「削除・挿入・移動のいずれも未適用」の基準状態と一致する
-    /// （旧 doc が述べていた「削除後・挿入/移動適用前」ではない）。以降
+    /// 初回構築は「最初の `Remove`/`Move`/`Update` op の直前」（通常は先頭に
+    /// まとまる `Remove` の 1 件目）になる。この時点はまだどの `Remove` も
+    /// 実 DOM へ適用されていないため、sibling 走査して得る並びは「削除・
+    /// 挿入・移動のいずれも未適用」の基準状態と一致する。以降
     /// `insert_before`/`move_before`/`remove_child` が実 DOM への適用と同時に
-    /// このキャッシュへも追随更新するため、実 DOM の並びと同期したまま
-    /// 保たれる（イシュー #1374 で `remove_child` も `key` 引数を受けて
-    /// インプレース追随更新するよう変更した。旧実装は「Remove はキャッシュ
-    /// 構築前にのみ呼ばれる」前提で成功・失敗を問わず丸ごと `None`
-    /// 無効化する fail-safe を持っていたが、
-    /// [`crate::keyed_apply::KeyedListDom::find_by_key`] が
-    /// `Remove`/`Move`/`Update` 共通の対象解決を担うようになったことで
-    /// この前提は崩れ、丸ごと無効化のままだと全削除ワークロードで O(N²)
-    /// を再導入するため置き換えた。PR #1392 codex-review P1 是正で
-    /// `Vec::remove(pos)` を直接呼ぶ実装自体も全削除時に O(N²) の要素
-    /// シフトを引き起こすと判明し、
-    /// [`crate::keyed_children_cache::KeyedChildrenCache`]（tombstone 化 +
-    /// 遅延 compact）へ置き換えた。`remove_child` の doc 参照）。
+    /// このキャッシュへも追随更新（`remove_child` は `key` 引数を受けて
+    /// インプレースで更新）するため、実 DOM の並びと同期したまま保たれる。
+    /// キャッシュを丸ごと `None` に無効化する方式は採らない（全削除
+    /// ワークロードで O(N²) になるため。`remove_child` の doc 参照）。
     children: Option<crate::keyed_children_cache::KeyedChildrenCache<Element>>,
 }
 
@@ -511,7 +484,7 @@ impl WebSysKeyedDom<'_> {
     /// `first_element_child`/`next_element_sibling` の sibling 走査で実装
     /// すると、`Update` 件数 × リスト長 に比例する実 DOM 呼び出し
     /// （O(n²) 相当）へ退行し、#1318/#1319 が固定した O(n) 相当の契約を
-    /// `Update` 経路だけ破ってしまう（レビュー指摘で判明）。本メソッドを
+    /// `Update` 経路だけ破ってしまう。本メソッドを
     /// 経由することで、`Update` のみが発生する構成（構造変化なしの純粋な
     /// 内容変更、実運用上最も典型的な keyed list 更新パターン）でも実 DOM
     /// 走査は初回 1 回に抑えられ、以降は `children` への添字/線形走査
@@ -552,7 +525,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     }
 
     /// `children` キャッシュへの添字アクセスで `index` 番目の子要素を返す
-    /// （イシュー #1319 codex-review 指摘対応、本 struct doc・
+    /// （本 struct doc・
     /// [`crate::keyed_apply::KeyedListDom::child_at`] doc 参照）。未構築なら
     /// ここで 1 度だけ実 DOM を sibling 走査してキャッシュを埋める（この
     /// 走査自体は `first_element_child`/`next_element_sibling` の O(1) 操作
@@ -572,16 +545,15 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// `start_index` から連続する新規ノード列）を実 DOM へ適用する
     /// （イシュー #1320）。
     ///
-    /// `items.len() == 1` の場合は従来どおり `list_element.insert_before`
-    /// を直接 1 回呼ぶ（`DocumentFragment` 生成の分だけオーバーヘッドが
-    /// 増える単発挿入・keyed list 更新シナリオでの退行を避けるための分岐、
-    /// `KeyedListDom::insert_before_batch` doc の旧 `insert_before` と
-    /// 同一挙動）。`items.len() >= 2` の場合は `Document::create_document_fragment`
+    /// `items.len() == 1` の場合は `list_element.insert_before` を直接 1 回
+    /// 呼ぶ（`DocumentFragment` 生成の分だけオーバーヘッドが増える単発挿入
+    /// での退行を避けるための分岐）。`items.len() >= 2` の場合は
+    /// `Document::create_document_fragment`
     /// で構築した `DocumentFragment` へ各ノードを `append_child` し、
     /// `list_element.insert_before(&fragment, reference)` を 1 回だけ呼ぶ
     /// ことで、連続 Insert 区間 1 件あたりの JS 境界呼び出しを件数分から
-    /// 1 回へ集約する（性能改善の本体、`_/bench` 変種実測で fragment 方式が
-    /// 有意に高速だったことが動機、イシュー #1313 ベンチ起点）。
+    /// 1 回へ集約する（性能改善の本体。`_/bench` 変種実測で fragment 方式が
+    /// 有意に高速だった）。
     /// `DocumentFragment` へ `append_child` した時点でその子はドキュメント
     /// ツリーから切り離される（DOM 標準仕様）ため、`items` に**新規構築
     /// ノードのみ**を渡す契約（[`crate::keyed_apply::KeyedListDom::insert_before_batch`]
@@ -618,8 +590,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
                 // いた等）。`node` は未挿入のまま破棄されるだけなので DOM
                 // 側の後始末は不要だが、`children` キャッシュは一切更新
                 // しない（トレイト契約「失敗時は DOM・内部キャッシュとも
-                // 無変更」、イシュー #1340 codex-review P1〔3 巡目〕全走査
-                // 対応）。
+                // 無変更」）。
                 return false;
             }
             self.cache_inserted_nodes(start_index, vec![(key, node)]);
@@ -677,8 +648,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             // 実 DOM への移動自体が失敗。`insert_before` は単一の DOM
             // 境界操作であり、失敗時は呼び出し前の状態（`child` は移動前の
             // 位置のまま）から一切変わらない（DOM 標準仕様）ためロール
-            // バックは不要。`children` キャッシュも一切更新しない（イシュー
-            // #1340 codex-review P1〔3 巡目〕全走査対応）。
+            // バックは不要。`children` キャッシュも一切更新しない。
             return false;
         }
         if let Some(cache) = self.children.as_mut() {
@@ -694,31 +664,27 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     }
 
     /// `key` 一致エントリを `children` キャッシュから実 DOM 再問い合わせ
-    /// なしに除去する（イシュー #1374。旧実装は成功・失敗いずれでも
-    /// キャッシュを丸ごと `None` へ無効化していたが、これは「Remove は
-    /// キャッシュ構築前にのみ呼ばれる」前提に依存しており、
-    /// [`KeyedListDom::find_by_key`]（`Remove`/`Move`/`Update` の対象解決を
-    /// 共通で担う、`keyed_apply::KeyedListDom::find_by_key` doc 参照）の
-    /// 導入でこの前提は崩れた。丸ごと無効化のまま維持すると、全削除
-    /// ワークロードで「Remove 1 件ごとにキャッシュを O(n) 再構築」を
-    /// 繰り返し O(N²) を再導入してしまう（親イシュー #1371 実測起点）。
+    /// なしに除去する（イシュー #1374）。
     ///
-    /// PR #1392 codex-review P1 是正: `children.remove(pos)`（`Vec` への
-    /// 直接除去）に置き換えた版も、全削除ワークロードでは対象が常に
-    /// 先頭（`pos == 0`）になるため `Vec::remove(0)` が残り全要素をシフト
-    /// し、合計の要素移動量が O(N²) へ退行していた（呼び出し回数自体は
-    /// O(N) のままのため、呼び出し回数だけを数える固定テストでは検知
-    /// できない）。[`crate::keyed_children_cache::KeyedChildrenCache::remove`]
+    /// キャッシュを丸ごと `None` へ無効化する方式は採らない:
+    /// [`KeyedListDom::find_by_key`]（`Remove`/`Move`/`Update` の対象解決を
+    /// 共通で担う、`keyed_apply::KeyedListDom::find_by_key` doc 参照）により
+    /// 「Remove はキャッシュ構築前にのみ呼ばれる」前提は成り立たず、全削除
+    /// ワークロードで「Remove 1 件ごとにキャッシュを O(n) 再構築」して
+    /// O(N²) になるため。`children.remove(pos)`（`Vec` への直接除去）も、
+    /// 全削除では対象が常に先頭（`pos == 0`）になり全要素をシフトして合計の
+    /// 要素移動量が O(N²) になる（呼び出し回数は O(N) のままのため、呼び出し
+    /// 回数だけを数える固定テストでは検知できない）。そのため
+    /// [`crate::keyed_children_cache::KeyedChildrenCache::remove`]
     /// （tombstone 化 + 遅延 compact、モジュール doc「計算量保証」参照）へ
-    /// 委譲することで、この経路の要素移動量を amortized O(N) へ是正した。
+    /// 委譲し、この経路の要素移動量を amortized O(N) に保つ。
     fn remove_child(&mut self, key: &str, child: &Element) -> bool {
         if self.list_element.remove_child(child).is_err() {
             // 実 DOM への削除自体が失敗（`child` が既に `list_element` の
             // 子でない等）。DOM 標準上 `removeChild` 失敗時は no-op であり
             // `child` は実 DOM 上に残ったままのため、キャッシュも無変更の
             // まま `false` を返す（トレイト契約「失敗時は DOM・内部
-            // キャッシュとも無変更」、イシュー #1340 codex-review P1
-            // 〔3 巡目〕全走査対応を `remove_child` にも一貫適用）。
+            // キャッシュとも無変更」）。
             return false;
         }
         if let Some(cache) = self.children.as_mut() {
@@ -738,11 +704,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// を回しながら `remove_child` を N 回呼ぶ per-item フォールバック
     /// （`crate::keyed_apply::keyed_apply_tests::DefaultClearDom` 参照。
     /// このフォールバックは要素のみを走査するため、`KeyedListDom::clear_children`
-    /// は既定実装を持たず全実装に完全な全ノード除去を要求する契約へ
-    /// 変更済み〔イシュー #1373 codex-review P2〕）と等価な結果を、
-    /// N 回の JS 境界呼び出しではなく 1 回で
-    /// 達成できる（lit / vue / js-framework-benchmark 上位実装と同型の
-    /// 定石、`textContent = ""`）。`Element::insert_before`/`remove_child`
+    /// は既定実装を持たず全実装に完全な全ノード除去を要求する契約である）と
+    /// 等価な結果を、 N 回の JS 境界呼び出しではなく 1 回で達成できる
+    /// （lit / vue / js-framework-benchmark 上位実装と同型の定石、
+    /// `textContent = ""`）。`Element::insert_before`/`remove_child`
     /// を個々に組み合わせる `replace_children`（可変長引数の分割メソッド
     /// になり煩雑）よりも意味が明確で `web-sys` の型付けとも相性が良い
     /// ため採用した。
@@ -766,8 +731,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     }
 
     /// `Element::tag_name()`（DOM 標準 API、常に大文字化された値を返す
-    /// 仕様）を ASCII 小文字化して返す（イシュー #1340 codex-review
-    /// P1/Bugbot〔10 巡目〕対応、`KeyedListDom::tag_name` doc 参照）。
+    /// 仕様）を ASCII 小文字化して返す（`KeyedListDom::tag_name` doc 参照）。
     fn tag_name(&mut self, child: &Element) -> String {
         child.tag_name().to_ascii_lowercase()
     }
@@ -781,10 +745,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// # 手順
     ///
     /// 1. `items[0]` を [`build_dom_node_with_namespace`] で detached
-    ///    構築してプロトタイプとする（既存の [`Self::create_item`] と同じ
-    ///    構築手段のため、URL スキーム・イベントハンドラ・`srcset` の
-    ///    検証・除去は不変条件のまま継承される）。プロトタイプ自身を
-    ///    `items[0]` の成果物として使う（clone 1 回を節約）。
+    ///    構築してプロトタイプとする（[`Self::create_item`] と同じ構築手段の
+    ///    ため、URL スキーム・イベントハンドラ・`srcset` の検証・除去は
+    ///    不変条件のまま継承される）。プロトタイプ自身を `items[0]` の
+    ///    成果物として使う（clone 1 回を節約）。
     /// 2. `items[1..]` は `Node::clone_node_with_deep(true)`（DOM 標準の
     ///    ノード複製、`innerHTML` は経由しない）1 回のみで複製し、ルート
     ///    要素の [`KEY_ATTR`]（`data-key`）をそのアイテム自身のキーへ
@@ -857,52 +821,43 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// 経路への継承）。
     ///
     /// # Result 破棄の正当化と読み戻しによる ground truth 取得
-    /// （イシュー #1340 codex-review P1〔3 巡目〕・〔5 巡目〕対応）
     ///
-    /// 内部の `remove_attribute`/`set_attribute` 呼び出しは個々の戻り値
-    /// （`Result`）に基づく分岐（逐次ロールバック）を行わない。これは
-    /// [`crate::keyed_apply::KeyedListDom::sync_attrs`] のトレイト doc・
-    /// 本クレート `keyed_apply` モジュール doc「Update op の DOM 適用」に
-    /// 明記された設計判断の実装側の反映であり見落としではない:
-    /// `setAttribute`/`removeAttribute` は不正な引数に対して通常
-    /// `Err`/例外を投げない DOM 標準 API であるため、属性 1 件ごとの
-    /// 逆順ロールバック機構は実装・検証コストに見合わないと判断した
-    /// （設計書 §6 不変条件 6 が要求する完全なロールバックの対象外として
-    /// 明示的に許容された残余リスク）。
+    /// `remove_attribute`/`set_attribute` の戻り値（`Result`）に基づく分岐
+    /// （逐次ロールバック）は行わない。[`crate::keyed_apply::KeyedListDom::sync_attrs`]
+    /// のトレイト doc・`keyed_apply` モジュール doc「Update op の DOM 適用」に
+    /// 明記された設計判断であり見落としではない: 両 API は不正な引数に対して
+    /// 通常 `Err`/例外を投げないため、属性 1 件ごとの逆順ロールバック機構は
+    /// 実装・検証コストに見合わない（設計書 §6 不変条件 6 が要求する完全な
+    /// ロールバックの対象外として明示的に許容された残余リスク）。
     ///
-    /// ただし `Node::Element` はタグ名と異なり属性名を構築時に検証しない
-    /// ため、`setAttribute` が実行時に `InvalidCharacterError` 相当の
-    /// `Err` を返す余地は残る。この失敗（および `removeAttribute` の
-    /// 失敗）を無視して「新属性へ更新済み」と扱うと、`sync_attrs` の
-    /// 呼び出し元（`crate::keyed_apply::apply_ops_with_items` 経由で
-    /// `crate::keyed_apply::compose_achieved_children` が合成する「達成
-    /// Node」）が実 DOM の実際の状態と乖離したままキャッシュされてしまう
-    /// （イシュー #1340 codex-review P1〔5 巡目〕指摘）。この失敗は
-    /// `(属性名, 属性値)` のみからは決定できない実行時の事実であり、
-    /// 呼び出し元でポリシー判断のように再計算することができない。
+    /// ただし `Node::Element` はタグ名と異なり属性名を構築時に検証しないため、
+    /// `setAttribute` が実行時に `InvalidCharacterError` 相当の `Err` を返す
+    /// 余地は残る。この失敗（および `removeAttribute` の失敗）を無視して
+    /// 「新属性へ更新済み」と扱うと、`crate::keyed_apply::compose_achieved_children`
+    /// が合成する「達成 Node」が実 DOM の実際の状態と乖離したままキャッシュ
+    /// される。この失敗は `(属性名, 属性値)` のみからは決定できない実行時の
+    /// 事実であり、呼び出し元でポリシー判断のように再計算することができない。
     ///
-    /// # 削除判定の基準（イシュー #1340 codex-review Bugbot〔8 巡目〕対応）
+    /// # 削除判定の基準
     ///
     /// 削除対象は `old_attrs`（キャッシュされた直前の内容）ではなく
     /// **ライブ要素の実属性列挙**（`child.attributes()`/`NamedNodeMap`）
     /// から決定する。SSR hydrate 直後はサーバー側 HTML に含まれる属性が
-    /// ライブ DOM 上に存在する一方、クライアント側の `old_attrs`
-    /// キャッシュにはその属性が含まれない構成があり得るため（hydrate 由来
-    /// のライブ属性ドリフト）、`old_attrs` のみを基準にすると `new_attrs`
-    /// にも無いその属性が Update を何度適用しても永遠に除去されない
-    /// （codex-review 指摘、旧実装のバグ）。属性名の一致判定は ASCII
-    /// 大小文字を区別しない（HTML 文書の属性名はライブ DOM 上で小文字化
-    /// されて列挙されるため）。
+    /// ライブ DOM 上に存在する一方、`old_attrs` にはその属性が含まれない
+    /// 構成があり得る（hydrate 由来のライブ属性ドリフト）ため、`old_attrs`
+    /// のみを基準にすると `new_attrs` にも無いその属性が Update を何度適用
+    /// しても永遠に除去されない。属性名の一致判定は ASCII 大小文字を区別
+    /// しない（HTML 文書の属性名はライブ DOM 上で小文字化されて列挙される
+    /// ため）。
     ///
-    /// # 読み戻しの決定的正規化（イシュー #1340 codex-review Bugbot〔6 巡目〕対応）
+    /// # 読み戻しの決定的正規化
     ///
-    /// 戻り値の**合成**（値の取得・格納）は `child.attributes()` の生の
-    /// 列挙順・大小文字表記を一切使わず、[`crate::keyed_apply::KeyedListDom::sync_attrs`]
-    /// doc「決定的な正規化契約」の手順どおり `new_attrs`/`old_attrs` にある
-    /// 属性名だけを `get_attribute` で個別照会して合成する（削除**判定**に
-    /// ライブ列挙を使うことと矛盾しない。詳細は同 doc 参照）。全操作成功時
-    /// は戻り値が `new_attrs` とバイト等価になり、失敗時のみ実際の DOM
-    /// 状態が反映される。
+    /// 戻り値の**合成**は `child.attributes()` の生の列挙順・大小文字表記を
+    /// 使わず、[`crate::keyed_apply::KeyedListDom::sync_attrs`] doc「決定的な
+    /// 正規化契約」の手順どおり `new_attrs`/`old_attrs` にある属性名だけを
+    /// `get_attribute` で個別照会して合成する（削除**判定**にライブ列挙を
+    /// 使うことと矛盾しない。詳細は同 doc 参照）。全操作成功時は戻り値が
+    /// `new_attrs` とバイト等価になり、失敗時のみ実際の DOM 状態が反映される。
     ///
     /// # 同値スキップ（イシュー #1382）
     ///
@@ -913,28 +868,24 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// （[`crate::keyed_apply::attr_value_unchanged`] が判定を担う）。
     /// 判定は予約属性チェックの直後・イベントハンドラ / URL / `srcset`
     /// の書き込み検証より前に置く: スキップは書き込みを一切行わない
-    /// 判定であり、実際に書き込む経路は従来どおり全検証を通るため
-    /// 検証バイパスにはならない。
+    /// 判定であり、実際に書き込む経路は全検証を通るため検証バイパスには
+    /// ならない。
     ///
-    /// **適用対象からのイベントハンドラ / URL / `srcset` 属性の除外**
-    /// （イシュー #1382 codex-review P0 対応）: `old_attrs` キャッシュは
-    /// あくまで直前 tick の読み戻し値であり、ライブ DOM の**現在**の値を
-    /// 保証しない。外部スクリプト等がキャッシュ・新 view の値を変えずに
-    /// ライブ属性だけを `javascript:` 等の危険値へ直接書き換えた場合、
-    /// 同値スキップは「変わっていない」という誤った前提で危険なライブ値
-    /// をそのまま放置してしまう（REQ-1 既定エスケープの弱体化）。この
-    /// リスクを避けるため、イベントハンドラ属性・URL 属性・`srcset` の
-    /// 3 カテゴリは同値スキップの対象外とし、毎 tick 従来どおり検証・
-    /// 書き込み経路を通す（安全なら安全値を書き戻して同一 tick で自己
-    /// 修復する）。同値スキップは `class` 等それ以外の属性にのみ適用される。
+    /// **適用対象からのイベントハンドラ / URL / `srcset` 属性の除外**:
+    /// `old_attrs` は直前 tick の読み戻し値であり、ライブ DOM の**現在**の
+    /// 値を保証しない。外部スクリプト等がキャッシュ・新 view の値を変えずに
+    /// ライブ属性だけを `javascript:` 等の危険値へ直接書き換えた場合、同値
+    /// スキップは危険なライブ値をそのまま放置してしまう（REQ-1 既定
+    /// エスケープの弱体化）。このため 3 カテゴリは同値スキップの対象外とし、
+    /// 毎 tick 検証・書き込み経路を通す（安全なら安全値を書き戻して同一 tick
+    /// で自己修復する）。同値スキップは `class` 等それ以外の属性にのみ適用
+    /// される。
     ///
-    /// スキップ後も読み戻し（下記の決定的正規化）は変更しないため、
-    /// 外部コードによるライブ値ドリフト（テストや他スクリプトが直接
-    /// `setAttribute` した場合等）があっても achieved には実 DOM の値が
-    /// 反映され、次 tick の diff で自己修復される（ground truth 契約は
-    /// 崩さない）。`old_attrs` が空（cache-miss フォールバック経路、
-    /// hydrate 直後の属性ドリフト是正のための初回適用）ではスキップは
-    /// 一切発動しない。
+    /// スキップ後も読み戻し（上記の決定的正規化）は変更しないため、外部
+    /// コードによるライブ値ドリフトがあっても achieved には実 DOM の値が
+    /// 反映され、次 tick の diff で自己修復される（ground truth 契約は崩さ
+    /// ない）。`old_attrs` が空（cache-miss フォールバック経路、 hydrate 直後
+    /// の属性ドリフト是正のための初回適用）ではスキップは一切発動しない。
     fn sync_attrs(
         &mut self,
         child: &Element,
@@ -971,18 +922,15 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
                 continue;
             }
             // セキュリティ上重要な属性カテゴリ（イベントハンドラ / URL /
-            // `srcset`）は同値スキップの対象から除外する（イシュー #1382
-            // codex-review P0 対応、上記 doc「同値スキップ」参照）。
-            // `old_attrs` キャッシュは直前 tick の読み戻し値であり、外部
-            // スクリプト等がライブ DOM を直接 `setAttribute` で書き換えた
-            // 場合（キャッシュ・新 view の値は変わらないままライブ値だけが
-            // ドリフトするケース）を検知できない。危険なライブ値
-            // （`javascript:` スキーム等）がキャッシュと新 view の値の一致
-            // だけを根拠にスキップされると、同一 tick での自己修復が失われ
-            // 少なくとも次 tick まで残存してしまう（REQ-1 既定エスケープの
-            // 弱体化）。このためこれら 3 カテゴリは常に検証・書き込み経路を
-            // 通し、安全な場合は毎 tick 安全値を書き戻して即時修復する
-            // 従来の挙動を維持する。同値スキップはそれ以外の属性
+            // `srcset`）は同値スキップの対象から除外する（上記 doc
+            // 「同値スキップ」参照）。 `old_attrs` キャッシュは直前 tick の
+            // 読み戻し値であり、ライブ DOM が直接書き換えられた場合を検知
+            // できない。危険なライブ値（`javascript:` スキーム等）が
+            // キャッシュと新 view の値の一致だけを根拠にスキップされると、
+            // 同一 tick での自己修復が失われ少なくとも次 tick まで残存して
+            // しまう（REQ-1 既定エスケープの弱体化）。このためこれら 3
+            // カテゴリは常に検証・書き込み経路を通し、安全な場合は毎 tick
+            // 安全値を書き戻して即時修復する。同値スキップはそれ以外の属性
             // （`class` 等）にのみ適用される。
             let is_security_sensitive = fandhe_frontend_core::is_event_handler_attr(name)
                 || fandhe_frontend_core::is_url_attr(name)
@@ -990,9 +938,8 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             if !is_security_sensitive
                 && crate::keyed_apply::attr_value_unchanged(old_attrs, name, value)
             {
-                // 同値スキップ（イシュー #1382、上記 doc「同値スキップ」
-                // 参照）: 書き込みを一切行わない判定であり、検証
-                // バイパスにはならない。
+                // 同値スキップ（上記 doc「同値スキップ」参照）: 書き込みを
+                // 一切行わない判定であり、検証バイパスにはならない。
                 continue;
             }
             if fandhe_frontend_core::is_event_handler_attr(name) {
@@ -1051,9 +998,9 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
 
     /// `child` の子ノード列を `new_children`（`fandhe_frontend_core::Node`
     /// 列）へ差し替える（イシュー #1324、設計書 §3.2 c 案の簡略実装。
-    /// コミットフェーズの失敗時ロールバックはイシュー #1340 codex-review
-    /// P1（2 巡目）指摘対応、`docs/design/keyed-update-op-design.md` §6
-    /// 不変条件 6 の「子ノード交換」規定を実装する）。
+    /// コミットフェーズの失敗時ロールバックは
+    /// `docs/design/keyed-update-op-design.md` §6 不変条件 6 の
+    /// 「子ノード交換」規定を実装する）。
     ///
     /// # 構築フェーズ
     ///
@@ -1061,17 +1008,15 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// まだ `child` へ append しない）し、1 件でも構築に失敗（`RawHtml`
     /// 混入等、[`build_dom_node_with_namespace`] が `None` を返すケース）
     /// した場合は構築済みの detached ノードを（DOM へ一切未挿入のまま）
-    /// 破棄し、ライブ DOM を変更せず `false` を返す（fail-closed、旧稿から
-    /// 不変）。
+    /// 破棄し、ライブ DOM を変更せず `false` を返す（fail-closed）。
     ///
     /// # コミットフェーズ（構造的原子性、設計書 §6 不変条件 6）
     ///
     /// `remove_child`/`append_child` の戻り値 `Result` を検査し、途中で
     /// 失敗した場合は設計書 §6 不変条件 6 が規定する手順で**ライブ root
     /// 要素の子ノード列の構造**を Update 適用開始前の状態へ復元する
-    /// （旧実装は戻り値を `let _ =` で握りつぶし、部分適用〔一部だけ削除・
-    /// 追加された DOM〕を `true` として呼び出し元へ返してしまっていた
-    /// codex-review 指摘）:
+    /// （部分適用〔一部だけ削除・追加された DOM〕を `true` として呼び出し元へ
+    /// 返さない）:
     ///
     /// - 旧子ノード `i` 件目の `remove_child` が失敗した場合、既に取り外し
     ///   済みの `0..i` 件を、ルート要素に残っている未取り外し suffix の
@@ -1084,8 +1029,8 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///   保持しておいた旧子ノード列を元の順序で再度取り付ける。
     ///
     /// 属性適用（`sync_attrs`）は本メソッドの**後**にのみ呼ばれる契約
-    /// （呼び出し元 `apply_ops_with_items` の `KeyedOp::Update` 処理順序、
-    /// イシュー #1340 codex-review P1〔1 巡目〕対応）のため、本メソッド
+    /// （呼び出し元 `apply_ops_with_items` の `KeyedOp::Update` 処理順序）の
+    /// ため、本メソッド
     /// 実行時点で属性はまだ Update 前の値のままであり、設計書 §6 不変条件 6
     /// が個別に規定する「属性適用のロールバック」は本メソッドの守備範囲
     /// ではない（呼び出し元がそもそも属性へ触れる前に本メソッドの結果で
@@ -1120,24 +1065,22 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// [`crate::keyed_apply::KeyedListDom::find_by_key`] doc 参照）。実体は
     /// [`crate::keyed_children_cache::KeyedChildrenCache::find`] へ委譲する
     /// （tombstone を跨いだ前方走査 + フォールバックの compact、同モジュール
-    /// doc「計算量保証」参照。PR #1392 codex-review P1 是正で単純な
-    /// `Vec::position` 全走査から置き換えた）。キャッシュ未構築時はここで
-    /// 初めて実 DOM を 1 度だけ sibling 走査する（`Update`/`Remove`/`Move`
-    /// のみが発生する構成、すなわち `Insert` が 1 件も無く `child_at` が
-    /// 未呼び出しのケースでも、実 DOM 走査は高々 1 回に抑えられる契約を
-    /// ここで担保する）。イシュー #1374 で `Remove`/`Move` の対象解決（旧
-    /// `find_child_by_key` の sibling 走査）もここへ統合され、全削除
-    /// ワークロードの O(N²) 退行を解消した。
+    /// doc「計算量保証」参照）。キャッシュ未構築時はここで初めて実 DOM を
+    /// 1 度だけ sibling 走査する（`Update`/`Remove`/`Move` のみが発生する
+    /// 構成、すなわち `Insert` が 1 件も無く `child_at` が未呼び出しの
+    /// ケースでも、実 DOM 走査は高々 1 回に抑えられる契約をここで担保する）。
+    /// `Remove`/`Move` の対象解決もここへ統合されており、全削除ワーク
+    /// ロードの O(N²) 退行を避ける。
     fn find_by_key(&mut self, key: &str) -> Option<(usize, Element)> {
         self.ensure_children_cache();
         self.children.as_mut()?.find(key)
     }
 
     /// `new`（[`crate::keyed_apply::KeyedListDom::create_item`] が構築済みの
-    /// 新規ノード）を `old` の直前へ挿入したうえで `old` を取り除く（イシュー
-    /// #1340 codex-review P1〔2 巡目〕対応、`replace_root` トレイト doc
-    /// 参照）。`old` 自身を参照ノードとして使うため `child_at`（index 解決）
-    /// は不要 —— `list_element.insert_before(new, Some(old))` は「`old` の
+    /// 新規ノード）を `old` の直前へ挿入したうえで `old` を取り除く
+    /// （`replace_root` トレイト doc 参照）。`old` 自身を参照ノードとして使う
+    /// ため `child_at`（index 解決）は不要 ——
+    /// `list_element.insert_before(new, Some(old))` は「`old` の
     /// 直前」を意味し、続けて `old` を `remove_child` することで両者の
     /// 相対位置を保ったまま置き換わる（DOM 標準の `insert_before`/
     /// `remove_child` 呼び出し 2 回、`set_inner_html`/`insert_adjacent_html`
@@ -1153,12 +1096,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///
     /// `insert_before`/`remove_child` の `Result` を検査し、部分適用時は
     /// [`crate::keyed_apply::KeyedListDom::replace_root`] doc「戻り値と
-    /// 部分失敗時の契約」（イシュー #1340 codex-review P1〔3 巡目〕対応）
-    /// が規定する手順でロールバックする（codex-review 指摘: 旧実装は
-    /// 両呼び出しの `Result` を `let _ =` で握りつぶし、挿入失敗後も
-    /// `old` を削除してキーが消滅する・挿入成功後の削除失敗で同一キー
-    /// 要素が重複する、のいずれの部分適用でも無条件に「達成」として
-    /// `children` キャッシュを更新してしまっていた）。
+    /// 部分失敗時の契約」が規定する手順でロールバックする（両呼び出しの
+    /// `Result` を握りつぶすと、挿入失敗後も `old` を削除してキーが消滅する・
+    /// 挿入成功後の削除失敗で同一キー要素が重複する、のいずれの部分適用でも
+    /// 無条件に「達成」として `children` キャッシュを更新してしまう）。
     fn replace_root(&mut self, old: &Element, key: &str, new: web_sys::Node) -> bool {
         let old_as_node: web_sys::Node = old.clone().unchecked_into();
         // コミット手順の走査本体（部分失敗時のロールバック含む）は
@@ -1270,8 +1211,8 @@ impl WebSysKeyedDom<'_> {
     }
 }
 
-/// [`crate::keyed_apply::ChildExchangeDom`] の `web-sys` 実装アダプタ
-/// （イシュー #1340 codex-review P1〔2 巡目〕対応）。`parent`（keyed list
+/// [`crate::keyed_apply::ChildExchangeDom`] の `web-sys` 実装アダプタ。
+/// `parent`（keyed list
 /// アイテムのルート要素）配下の子ノード列に対する `remove_child`/
 /// `insert_before` を、走査本体（[`crate::keyed_apply::exchange_children`]）
 /// から呼べる薄い形へ委譲するだけの構造体（`WebSysKeyedDom` と同じ「実
@@ -1306,8 +1247,8 @@ impl crate::keyed_apply::ChildExchangeDom for ElementChildExchange<'_> {
     }
 }
 
-/// [`crate::keyed_apply::RootReplaceDom`] の `web-sys` 実装アダプタ
-/// （イシュー #1340 codex-review P1〔3 巡目〕対応）。`list_element`
+/// [`crate::keyed_apply::RootReplaceDom`] の `web-sys` 実装アダプタ。
+/// `list_element`
 /// （keyed list の親要素）に対する `insert_before`/`remove_child` を、
 /// 走査本体（[`crate::keyed_apply::replace_root_node`]）から呼べる薄い形へ
 /// 委譲するだけの構造体（`ElementChildExchange`/`WebSysKeyedDom` と同じ
@@ -1334,7 +1275,7 @@ impl crate::keyed_apply::RootReplaceDom for ListElementRootReplace<'_> {
 
 /// [`crate::keyed_apply::RootReplaceDom`] の `web-sys` 実装アダプタ
 /// （親要素自身のタグが変わる更新専用、[`replace_list_element_for_tag_change`]
-/// から呼ばれる。イシュー #1340 codex-review P1〔9 巡目〕対応）。
+/// から呼ばれる）。
 ///
 /// [`ListElementRootReplace`] と同型だが、コンテナが `list_element`
 /// 自身ではなく**その親**（`Element::parent_node()` の戻り値）である点が
@@ -1365,7 +1306,7 @@ impl crate::keyed_apply::RootReplaceDom for ParentNodeRootReplace<'_> {
 
 /// `list_element` 自身のタグが変わる更新（[`apply_keyed_list_with_previous`]
 /// の親タグ不一致検出）を、`list_element` を丸ごと新規要素へ置き換える
-/// ことで表現する（イシュー #1340 codex-review P1〔9 巡目〕対応）。
+/// ことで表現する。
 ///
 /// `Element.tagName` は DOM 標準仕様上不変であり、`list_element` 自身の
 /// in-place 更新ではタグを変更できない。子アイテムの `KeyedOp::Update`
@@ -1426,7 +1367,7 @@ fn replace_list_element_for_tag_change(
         };
     }
 
-    // 独立敵対レビュー指摘 A（イシュー #1340）対応: `new_list_node` の
+    // `new_list_node` の
     // アイテム（子）の子孫に別 field の keyed list マーカーがあれば、その
     // ライブ DOM もこの丸ごと構築で新しい状態になっている
     // （`KeyedListApplyResult::Achieved::invalidated_nested_fields` doc
@@ -1448,8 +1389,7 @@ fn replace_list_element_for_tag_change(
     }
 }
 
-/// [`apply_keyed_list`]/[`apply_keyed_list_with_previous`] の共通実装本体
-/// （イシュー #1340 codex-review P1/Bugbot〔10 巡目〕対応）。
+/// [`apply_keyed_list`]/[`apply_keyed_list_with_previous`] の共通実装本体。
 ///
 /// 親タグ判定を**ライブ実タグ**（`list_element.tag_name()`）基準で行う
 /// （`old_parent_attrs`/`old_items` の由来がキャッシュ〔with-previous〕か
@@ -1459,11 +1399,9 @@ fn replace_list_element_for_tag_change(
 /// - with-previous 経路: 直前のキャッシュに古いタグが残っていても
 ///   （例えば cache-miss フォールバックが親タグの置換を試みずに
 ///   キャッシュだけ新タグへ進めてしまった場合でも）、ライブ実タグが
-///   実際に不一致である限り置換が必ず再試行される（codex-review 指摘の
-///   「一度きりしか再試行されない」問題の解消）。
+///   実際に不一致である限り置換が必ず再試行される。
 /// - cache-miss フォールバック経路: `previous_list_node` が存在しない
-///   ため以前はタグ判定自体を行っていなかったが、ライブ実タグを直接
-///   問い合わせられるため同じ判定を適用できる。
+///   が、ライブ実タグを直接問い合わせられるため同じ判定を適用できる。
 ///
 /// タグが一致する場合は [`crate::keyed_apply::apply_ops_with_items`]
 /// （子アイテムの Insert/Remove/Move/Update）→
@@ -1512,12 +1450,10 @@ fn apply_keyed_list_core(
         // resync_required` doc 参照）。`final_keys`/`stale_update_keys` から
         // 「達成 Node」を合成してキャッシュへ確定させると、ライブ DOM の
         // 実際の内容と乖離した diff 基準が固定されてしまう
-        // （`KeyedListApplyResult::ResyncRequired` doc・イシュー #1340
-        // codex-review P1 対応）ため、達成 Node の合成自体を行わず
-        // 呼び出し元へ再同期を要求する。
+        // （`KeyedListApplyResult::ResyncRequired` doc 参照）ため、
+        // 達成 Node の合成自体を行わず呼び出し元へ再同期を要求する。
         //
-        // 最終確認レビュー指摘 1（イシュー #1340）対応: `resync_required`
-        // が立つより**前**に成功していた op（例: 保持キー a の Update が
+        // `resync_required` が立つより**前**に成功していた op（例: 保持キー a の Update が
         // 丸ごと新規構築で成功した直後、別の保持キー b の Update 対象が
         // ライブ DOM 上に見つからず本分岐に到達するケース）は、既に
         // ライブ DOM を変更済みであり、その部分木に含まれるネストした
@@ -1531,8 +1467,7 @@ fn apply_keyed_list_core(
     }
 
     if old_items_are_placeholders && !outcome.stale_update_keys.is_empty() {
-        // cache-miss フォールバック専用のブロッキング検証（イシュー #1340
-        // codex-review P1/Bugbot〔10 巡目〕対応の追加是正）。
+        // cache-miss フォールバック専用のブロッキング検証。
         //
         // `compose_achieved_children` は `stale_update_keys` に含まれる
         // キーについて「子ノード構築に失敗し旧内容のまま据え置かれた」
@@ -1549,18 +1484,16 @@ fn apply_keyed_list_core(
         // 内容を表していない。`stale_update_keys` が空でなければこの
         // プレースホルダがそのまま「達成 Node」へ紛れ込み、実際には旧
         // 要素（例: `Node::Element`）のまま残っているライブ DOM を空の
-        // テキストノードとしてキャッシュしてしまう（この PR が解消しよう
-        // としている「キャッシュが達成状態と乖離する」不具合を一段深い
-        // 場所で再導入することになる）。したがって、この場合は達成 Node
-        // の合成を行わず再同期を要求する。1 件でも子ノード構築が恒久的に
-        // 失敗し続ける場合はフォールバックが毎 tick 再試行されキャッシュ
-        // が確定しないままになるが、これは既存の `Runtime` 側
-        // 自己修復ループ（`None` 分岐の `ResyncRequired` 処理）と同じ
-        // 「収束しないが誤ったキャッシュも作らない」設計であり安全側。
+        // テキストノードとしてキャッシュしてしまう（キャッシュが達成状態と
+        // 乖離する）。したがって、この場合は達成 Node の合成を行わず再同期を
+        // 要求する。1 件でも子ノード構築が恒久的に失敗し続ける場合はフォール
+        // バックが毎 tick 再試行されキャッシュが確定しないままになるが、これは
+        // 既存の `Runtime` 側自己修復ループ（`None` 分岐の `ResyncRequired`
+        // 処理）と同じ「収束しないが誤ったキャッシュも作らない」設計であり
+        // 安全側。
         //
-        // 最終確認レビュー指摘 1（イシュー #1340）対応: この分岐も
-        // `resync_required` 分岐と同じ理由でネスト field 無効化を伝播する
-        // （プレースホルダ経路であっても、stale でない他の保持キーは
+        // この分岐も `resync_required` 分岐と同じ理由でネスト field 無効化を
+        // 伝播する（プレースホルダ経路であっても、stale でない他の保持キーは
         // 実際に丸ごと新規構築されライブ DOM が変化している）。
         return KeyedListApplyResult::ResyncRequired {
             invalidated_nested_fields: outcome.invalidated_nested_fields,
@@ -1570,18 +1503,16 @@ fn apply_keyed_list_core(
 
     // 「達成 Node」の子ノード列合成本体は
     // `crate::keyed_apply::compose_achieved_children` へ切り出し済み
-    // （DOM 非依存の純粋関数、native `cargo test` から到達可能。イシュー
-    // #1340 codex-review P1〔4 巡目〕対応、`keyed_apply` モジュール冒頭
-    // doc「属性検証拒否と「達成 Node」の整合」参照）。検証を拒否された
-    // 属性（危険 URL スキーム・イベントハンドラ・不正 `srcset`）は実際に
-    // DOM へ書き込まれた値（in-place 更新なら旧値、新規構築なら不在）へ
-    // 正規化されるため、`new_list_node` をそのまま使う旧実装のように
-    // 拒否済みの危険値がキャッシュへ紛れ込むことはない。
+    // （DOM 非依存の純粋関数、native `cargo test` から到達可能。
+    // `keyed_apply` モジュール冒頭 doc「属性検証拒否と「達成 Node」の整合」
+    // 参照）。検証を拒否された属性（危険 URL スキーム・イベントハンドラ・
+    // 不正 `srcset`）は実際に DOM へ書き込まれた値（in-place 更新なら旧値、
+    // 新規構築なら不在）へ正規化されるため、`new_list_node` をそのまま使う
+    // 場合と違い拒否済みの危険値がキャッシュへ紛れ込むことはない。
     let achieved_children =
         crate::keyed_apply::compose_achieved_children(old_items, &new_items, &outcome);
 
-    // 親要素自身（`list_element`）の属性同期（イシュー #1340 codex-review
-    // P1〔7 巡目〕対応）: 子アイテムの `KeyedOp::Update` と同じ `sync_attrs`
+    // 親要素自身（`list_element`）の属性同期: 子アイテムの `KeyedOp::Update` と同じ `sync_attrs`
     // （実 DOM 読み戻し + 決定的正規化契約、`KeyedListDom::sync_attrs` doc
     // 参照）を `list_element` 自身へも適用する
     // `crate::keyed_apply::sync_parent_attrs` へ委譲する（DOM 非依存・
@@ -1606,7 +1537,6 @@ fn apply_keyed_list_core(
             attrs: achieved_parent_attrs,
             children: achieved_children,
         },
-        // 独立敵対レビュー指摘 A（イシュー #1340）対応:
         // `apply_ops_with_items` が丸ごと新規構築した部分木（`Insert`・
         // タグ変更を伴う `Update`・内容変更の `Update`）の子孫に現れた
         // 別 field の keyed list マーカーをそのまま伝播する
@@ -1627,20 +1557,18 @@ fn apply_keyed_list_core(
 /// 想定）。`list_element` は実 DOM 上の対応する親要素（`data-bind-list`
 /// で走査済み）。
 ///
-/// # cache-miss フォールバックの達成契約（イシュー #1340 codex-review
-/// P1/Bugbot〔10 巡目〕対応）
+/// # cache-miss フォールバックの達成契約
 ///
-/// 旧実装はキー列のみの [`crate::keyed_apply::apply_ops`]（内容比較を
-/// 一切行わない）を実行し、その `bool`（構造変化が計画どおり適用できた
-/// か）を戻り値としていた。呼び出し元はこの `bool` が `true` の回に
-/// **望ましい view 全体**をそのままキャッシュへ確定させていたため、
+/// 戻り値を、キー列のみの [`crate::keyed_apply::apply_ops`]（内容比較を
+/// 一切行わない）が返す `bool`（構造変化が計画どおり適用できたか）では
+/// なく [`KeyedListApplyResult`] とするのは、呼び出し元が `bool` が `true`
+/// の回に**望ましい view 全体**をそのままキャッシュへ確定させると、
 /// 既存アイテムの内容・親要素のタグ/属性が実際には一切同期されていない
-/// にもかかわらず「達成済み」としてキャッシュされてしまい、以後差分が
-/// 出ず未反映のまま恒久的に収束しなかった（codex-review P1 指摘）。
+/// にもかかわらず「達成済み」としてキャッシュされ、以後差分が出ず未反映の
+/// まま恒久的に収束しないため。
 ///
 /// 本関数は [`apply_keyed_list_with_previous`] と共通の
-/// [`apply_keyed_list_core`] へ処理を委譲し、戻り値も `bool` から
-/// [`KeyedListApplyResult`] へ変更した。`old_items` にはライブ DOM から
+/// [`apply_keyed_list_core`] へ処理を委譲する。`old_items` にはライブ DOM から
 /// 読み出した現在のキー列（[`crate::keyed_apply::synthesize_live_placeholder_items`]）
 /// を渡す（`keyed_apply` モジュール冒頭 doc「cache-miss フォールバックの
 /// 達成契約」参照。本物の直前内容が無いため、内容比較を必ず不一致にする
@@ -1655,8 +1583,7 @@ fn apply_keyed_list_core(
 /// 達成 attrs 合成時の残存〔削除失敗〕エントリの順序決定にのみ使われる
 /// 補助情報であり、空でも正しさには影響しない）。
 ///
-/// # フォーカス・入力途中の値の保持は保証しない（イシュー #1340 最終確認
-/// レビュー対応）
+/// # フォーカス・入力途中の値の保持は保証しない
 ///
 /// プレースホルダは `Node::Text` と `Node::Element` の enum variant の
 /// 違いにより内容比較を必ず不一致にするため、保持キー全件へ `Update` が
@@ -1730,22 +1657,20 @@ pub fn apply_keyed_list(
 /// 戻り値は [`KeyedListApplyResult`]（達成 Node の合成規則は同 enum doc
 /// 参照）。
 ///
-/// # 契約検証（イシュー #1340 codex-review P1〔3 巡目〕対応）
+/// # 契約検証
 ///
 /// `previous_list_node`/`new_list_node` はいずれも `keyed_list()` が生成
 /// する `Node::Element`（親要素）である契約（`fandhe_frontend_core::keyed::keyed_list`
 /// 参照）。この契約は DOM 操作を一切開始する**前**に検証し、契約外の形状
 /// （呼び出し元の実装誤りで独自に組み立てた非 `Element` ノード等）が
 /// 渡された場合は DOM に一切触れず [`KeyedListApplyResult::ResyncRequired`]
-/// を返す（fail-closed）。旧実装は検証を「達成 Node」合成時（DOM 操作が
-/// 完了した後）まで遅延させていたため、`new_list_node` が非 `Element` の
-/// 場合に `owned_list_item_nodes` が空列を返し、旧アイテムの `Remove` を
-/// 実際にライブ DOM へ適用したうえで、実 DOM の親要素と一致しない
-/// `new_list_node` をそのまま `Achieved` として返してしまっていた
-/// （codex-review 指摘: 呼び出し元がこれをそのままキャッシュするため
-/// 実 DOM とキャッシュが恒久的に乖離する）。
-/// # 親タグ判定はライブ実タグ基準（イシュー #1340 codex-review P1/Bugbot
-/// 〔10 巡目〕対応）
+/// を返す（fail-closed）。検証を「達成 Node」合成時（DOM 操作が完了した
+/// 後）まで遅延させると、`new_list_node` が非 `Element` の場合に
+/// `owned_list_item_nodes` が空列を返し、旧アイテムの `Remove` を実際に
+/// ライブ DOM へ適用したうえで、実 DOM の親要素と一致しない
+/// `new_list_node` をそのまま `Achieved` として返してしまい、呼び出し元が
+/// これをそのままキャッシュするため実 DOM とキャッシュが恒久的に乖離する。
+/// # 親タグ判定はライブ実タグ基準
 ///
 /// 親（`list_element` 自身）のタグ変更検出は `previous_list_node` に
 /// キャッシュされた `tag` フィールドではなく、[`apply_keyed_list_core`]
@@ -1757,12 +1682,11 @@ pub fn apply_keyed_list(
 /// アイテムの `KeyedOp::Update` がタグ不一致時に `replace_root` へ切り
 /// 替える判断と同型）。
 ///
-/// 旧実装（イシュー #1340 codex-review P1〔7 巡目〕時点）は `previous_list_node`
-/// にキャッシュされた `tag` を基準に判定していたため、`fandhe-frontend-wasm-full`
-/// の `Runtime::apply_update_for_dirty` の cache-miss フォールバック経路
-/// （[`apply_keyed_list`]）が親タグの置換を試みずキャッシュだけ新タグへ
-/// 進めてしまうと、以後この関数がキャッシュ上は「タグ一致」と誤判定し
-/// 置換が二度と再試行されなかった（codex-review P1〔9 巡目〕指摘）。ライブ
+/// `previous_list_node` にキャッシュされた `tag` を基準に判定すると、
+/// `fandhe-frontend-wasm-full` の `Runtime::apply_update_for_dirty` の
+/// cache-miss フォールバック経路（[`apply_keyed_list`]）が親タグの置換を
+/// 試みずキャッシュだけ新タグへ進めてしまった場合に、以後この関数が
+/// キャッシュ上は「タグ一致」と誤判定し置換が二度と再試行されない。ライブ
 /// 実タグを基準にすることで、キャッシュの精度に関わらず実 DOM が実際に
 /// 不一致である限り置換が必ず再試行される（自己修復）。
 ///
@@ -1829,7 +1753,7 @@ pub fn apply_keyed_list_with_previous(
 ///
 /// 実装は [`crate::keyed_apply::KeyedListDom::clear_children`] の
 /// `web-sys` 実装（`Node::textContent` への `None` 代入 1 回）と同一手段を
-/// 公開エントリポイントとして再利用する（PR #1391 でマージ済みの全キー
+/// 公開エントリポイントとして再利用する（全キー
 /// 削除一括 clear 経路プリミティブの再利用であり、新しい DOM 操作
 /// プリミティブを追加しない）。`set_text_content` は DOM 標準上失敗しない
 /// ため戻り値は常に `true`（呼び出し元は失敗時のベストエフォート継続
@@ -1946,10 +1870,9 @@ mod tests {
     /// `srcset` はカンマ区切りの URL 候補を持つ特殊構文のため `URL_ATTRS`
     /// （単一 URL 属性の正リスト）に非該当。候補の 1 件でも危険スキームを
     /// 含む場合、`build_dom_node` が `is_safe_srcset` による候補分割検証を
-    /// 経由して `srcset` 属性そのものを書き込まないこと（イシュー #373
-    /// レビュー指摘対応: keyed list 経由のプログラム的ノード構築でも
-    /// `render_into`/`binding_dom.rs` と同一の保証を持たせる契約の実ブラウザ
-    /// 証跡）。
+    /// 経由して `srcset` 属性そのものを書き込まないこと（keyed list 経由の
+    /// プログラム的ノード構築でも `render_into`/`binding_dom.rs` と同一の
+    /// 保証を持たせる契約の実ブラウザ証跡）。
     #[wasm_bindgen_test]
     fn apply_keyed_list_drops_srcset_when_a_candidate_has_a_dangerous_scheme() {
         let document = doc();
@@ -2002,9 +1925,7 @@ mod tests {
         );
     }
 
-    // --- SVG 名前空間（イシュー #843 Bugbot 指摘「Runtime skips stroke
-    // DOM updates」の根本原因の 1 つ、`SignaturePad` の keyed list ストローク
-    // 挿入回帰固定） ---
+    // --- SVG 名前空間（`SignaturePad` の keyed list ストローク挿入回帰固定） ---
 
     /// SVG 名前空間の `<svg data-bind-list="strokes">` 親要素へ keyed list
     /// 挿入した `<path>` 子要素が、`document.create_element` 由来の HTML
@@ -2055,8 +1976,8 @@ mod tests {
         assert_eq!(path.namespace_uri().as_deref(), Some(SVG_NAMESPACE));
     }
 
-    /// イシュー #1340 codex-review 全面棚卸し対応（`Runtime::mount`/
-    /// `Runtime::hydrate` の `keyed_list_cache` 種付け専用ヘルパー）:
+    /// `Runtime::mount`/`Runtime::hydrate` の `keyed_list_cache` 種付け専用
+    /// ヘルパー:
     /// `sanitize_keyed_list_node_for_achieved` が危険 URL スキームの属性を
     /// 除外することの直接確認（`fandhe_frontend_core::render` の書き込み
     /// skip 判定と同一述語であることのポリシーレベルでの回帰固定。DOM
@@ -2098,8 +2019,7 @@ mod tests {
         );
     }
 
-    /// security-auditor P1〔可用性〕指摘対応（イシュー #1340、
-    /// `docs/design/keyed-update-op-design.md` §6 不変条件 10 参照）:
+    /// `docs/design/keyed-update-op-design.md` §6 不変条件 10 参照:
     /// アイテム子孫に `Node::RawHtml` が混入した keyed list を cache-miss
     /// フォールバック（`apply_keyed_list`）へ適用すると、当該アイテムの
     /// 子ノード構築（`build_dom_node_with_namespace` 経由）が fail-closed
@@ -2207,31 +2127,23 @@ mod tests {
     /// を経由しないという設計上の不変条件、`keyed_dom` モジュール doc
     /// 参照、の実ブラウザ回帰固定）。
     ///
-    /// # #1339 由来の回帰固定の帰属先は with-previous 経路（イシュー #1340
-    /// 最終確認レビュー対応）
+    /// # #1339 由来の回帰固定の帰属先は with-previous 経路
     ///
-    /// 本テストは元々 [`apply_keyed_list`]（cache-miss フォールバック、
-    /// one-shot）を使っていたが、イシュー #1340 codex-review P1/Bugbot
-    /// 〔10 巡目〕対応で cache-miss フォールバックはプレースホルダ
-    /// `old_items` により保持キー全件へ `Update`（`replace_item_children`
-    /// による子ノード丸ごと再構築）を強制発行する契約へ変更された
-    /// （`apply_keyed_list` doc「cache-miss フォールバックの達成契約」
-    /// 参照）。この新契約下では "a" 項目内の `input`（`new_tree` の一部
-    /// ではない、テストが動的に追加した子孫）は "a" 自身が Update
-    /// 対象になった時点で子ノード列ごと破棄されてしまい、フォーカスが
-    /// 失われる（fragment 集約〔#1320〕自体は既存ノードに一切触れない
-    /// という不変条件は変わらず健在だが、それとは別の経路〔one-shot の
-    /// 強制 Update〕でフォーカスが失われるため、one-shot 経路でこの
-    /// テストの意図〔フォーカス保持〕を検証すること自体が契約上不可能に
-    /// なった）。
-    ///
-    /// #1339 が固定したかった不変条件（fragment 集約は既存ノードへ触れ
-    /// ない）の本来の観測対象は、内容が変化していない保持アイテムには
-    /// 一切触れない [`apply_keyed_list_with_previous`]（通常運用の主経路、
+    /// [`apply_keyed_list`]（cache-miss フォールバック、 one-shot）は
+    /// プレースホルダ `old_items` により保持キー全件へ `Update`
+    /// （`replace_item_children` による子ノード丸ごと再構築）を強制発行する
+    /// 契約のため（`apply_keyed_list` doc「cache-miss フォールバックの達成
+    /// 契約」参照）、"a" 項目内の `input`（`new_tree` の一部ではない、
+    /// テストが動的に追加した子孫）は "a" 自身が Update 対象になった時点で
+    /// 子ノード列ごと破棄され、フォーカスが失われる（fragment 集約〔#1320〕
+    /// が既存ノードに一切触れないという不変条件とは別の経路）。このため
+    /// one-shot 経路でフォーカス保持を検証することは契約上不可能であり、
+    /// 内容が変化していない保持アイテムには一切触れない
+    /// [`apply_keyed_list_with_previous`]（通常運用の主経路、
     /// `Runtime::mount`/`Runtime::hydrate` が常にキャッシュを種付けする
-    /// ため定常状態はこちらを通る）であるため、本テストをこちらへ
-    /// 書き換える。`one_shot_rebuilds_item_children_and_can_lose_child_focus_as_cache_miss_recovery_cost`
-    /// （本テストの直後）が one-shot 側の新契約（保持アイテムの内容再
+    /// ため定常状態はこちらを通る）で検証する。
+    /// `one_shot_rebuilds_item_children_and_can_lose_child_focus_as_cache_miss_recovery_cost`
+    /// （本テストの直後）が one-shot 側の契約（保持アイテムの内容再
     /// 構築によりフォーカス等の一時状態が失われうる、cache-miss リカバリ
     /// のコストとして許容）を別途固定する。
     #[wasm_bindgen_test]
@@ -2273,9 +2185,8 @@ mod tests {
 
         // 他テストへの影響を残さないよう後片付けしてから assert する。
         // テスト専用の best-effort クリーンアップであり
-        // `WebSysKeyedDom::remove_child`（達成状態契約の対象）とは無関係
-        // （イシュー #1340 codex-review P1〔3 巡目〕全走査で確認）。失敗
-        // してもテスト結果の正しさには影響しない（次テストの `document`
+        // `WebSysKeyedDom::remove_child`（達成状態契約の対象）とは無関係。
+        // 失敗してもテスト結果の正しさには影響しない（次テストの `document`
         // 生成・要素配置は独立している前提）。
         let _ = body.remove_child(&list_element);
 
@@ -2289,8 +2200,8 @@ mod tests {
         );
     }
 
-    /// イシュー #1340 最終確認レビュー対応: cache-miss フォールバック
-    /// （one-shot、[`apply_keyed_list`]）の新契約（保持キー全件へ
+    /// cache-miss フォールバック（one-shot、[`apply_keyed_list`]）の契約
+    /// （保持キー全件へ
     /// `Update` を強制発行し、内容を実際にライブ DOM から読み出せる状態
     /// へ完全収束させる、`apply_keyed_list` doc「cache-miss フォール
     /// バックの達成契約」参照）を明示的に固定する: `new_tree` の一部で
@@ -2627,12 +2538,11 @@ mod tests {
         assert_eq!(second.text_content().as_deref(), Some("a"));
     }
 
-    /// codex-review P1 回帰固定（PR #1340 push 後の再レビュー、イシュー
-    /// #1340）: 同一キーでルート要素のタグが `li` → `div` へ変わる
+    /// 同一キーでルート要素のタグが `li` → `div` へ変わる
     /// `Update` が実 DOM 上でも正しくタグを置き換えること（`setAttribute`
-    /// ではタグ名を変更できないため、旧実装のまま「浅い in-place 更新」
-    /// 経路を使い続けると更新が反映されず旧タグのまま Achieved としてキャッシュ
-    /// され、以後同じ view を再適用しても収束しなかった）。タグ変更後も
+    /// ではタグ名を変更できないため、「浅い in-place 更新」経路のままだと
+    /// 更新が反映されず旧タグのまま Achieved としてキャッシュされ、以後
+    /// 同じ view を再適用しても収束しない）。タグ変更後も
     /// 他アイテムの位置は保たれ、達成 Node を previous として同じ view を
     /// 再適用しても安定していることまで確認する。
     #[wasm_bindgen_test]
@@ -2684,8 +2594,7 @@ mod tests {
         };
 
         // 収束確認: 達成 Node を previous として同じ view を再適用しても
-        // 安定している（冪等性、以後の再適用で差分が出ず収束しないという
-        // codex-review 指摘の再発がないことの確認）。
+        // 安定している（冪等性。以後の再適用でも収束することの確認）。
         let result2 = apply_keyed_list_with_previous(&document, &list_element, &achieved, &updated);
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
         assert_eq!(list_element.children().length(), 2);
@@ -2697,13 +2606,12 @@ mod tests {
         );
     }
 
-    /// codex-review P1 回帰固定（PR #1340 push 後の再レビュー、イシュー
-    /// #1340）: `new_list_node` が契約外の形状（`Node::Element` でない）の
+    /// `new_list_node` が契約外の形状（`Node::Element` でない）の
     /// 場合、DOM に一切触れず（旧アイテムの `Remove` も実行しない）
-    /// `KeyedListApplyResult::ResyncRequired` を返すこと。修正前は
+    /// `KeyedListApplyResult::ResyncRequired` を返すこと（この検証が無いと
     /// `owned_list_item_nodes` が空列を生成し旧アイテムの `Remove` を実際
     /// に適用したうえで、実 DOM の親要素と一致しない `new_list_node` を
-    /// そのまま `Achieved` として返してしまっていた。
+    /// そのまま `Achieved` として返してしまう）。
     #[wasm_bindgen_test]
     fn apply_keyed_list_with_previous_returns_resync_required_for_non_element_new_list_node() {
         let document = doc();
@@ -2759,12 +2667,11 @@ mod tests {
         );
     }
 
-    /// codex-review P1〔9 巡目〕回帰固定（イシュー #1340）: 親要素
-    /// （`list_element` 自身）のタグが変わる更新は、`list_element` を
+    /// 親要素（`list_element` 自身）のタグが変わる更新は、`list_element` を
     /// 丸ごと新しいタグの要素へ置き換えて完全収束させること（`ResyncRequired`
-    /// を返すだけの旧実装〔P1〔7 巡目〕時点〕は、`Runtime` の cache-miss
-    /// フォールバック経路〔`apply_keyed_list`〕も親タグを検証・置換しない
-    /// ため恒久的に収束しなかった、codex-review P1〔9 巡目〕指摘）。
+    /// を返すだけでは、`Runtime` の cache-miss フォールバック経路
+    /// 〔`apply_keyed_list`〕も親タグを検証・置換しないため恒久的に収束
+    /// しない）。
     ///
     /// `list_element` は親要素（wrapper）へ実際に接続した状態で検証する
     /// （`make_list_element` は `list_element` 自身をどこにも接続しないため、
@@ -2848,7 +2755,7 @@ mod tests {
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
     }
 
-    /// codex-review P1〔9 巡目〕回帰固定（イシュー #1340）: `list_element`
+    /// `list_element`
     /// がライブツリーから外れている（`parent_node()` が `None`）場合、
     /// 親タグ変更を伴う更新は置換できないため DOM に一切触れず
     /// `ResyncRequired` を返すこと（fail-closed）。
@@ -2891,10 +2798,9 @@ mod tests {
         );
     }
 
-    // --- cache-miss フォールバックの収束（イシュー #1340 codex-review
-    // P1/Bugbot〔10 巡目〕対応） ---
+    // --- cache-miss フォールバックの収束 ---
 
-    /// codex P1〔10 巡目〕回帰固定: `apply_keyed_list_with_previous` が
+    /// `apply_keyed_list_with_previous` が
     /// `ResyncRequired` を返した（＝ `previous` キャッシュがライブ DOM と
     /// 乖離していた）次の適用は、`Runtime` が同フィールドのキャッシュを
     /// 破棄して呼ぶ [`apply_keyed_list`]（cache-miss フォールバック）へ
@@ -2961,16 +2867,16 @@ mod tests {
         assert_eq!(only_child.text_content().as_deref(), Some("a"));
     }
 
-    /// Bugbot Medium〔10 巡目〕回帰固定: 親要素のタグ置換が「detached で
+    /// 親要素のタグ置換が「detached で
     /// 置換できず `ResyncRequired`」→「キャッシュ破棄」→「実際に接続され
     /// 直した後の再試行」で、キャッシュではなくライブ DOM の実タグを基準に
-    /// 再判定され、置換が正しく再試行されること。旧実装（キャッシュされた
-    /// `previous` の `tag` を基準に判定）だと、フォールバック
+    /// 再判定され、置換が正しく再試行されること。キャッシュされた
+    /// `previous` の `tag` を基準に判定する場合、フォールバック
     /// （[`apply_keyed_list`]）はそもそも `previous` を持たないため
     /// 常にプレースホルダ発行だが、仮に何らかの理由で「タグ一致」という
     /// 誤った判定が固定化されると、以後 `list_element` が実際には旧タグの
     /// ままでも `replace_list_element_for_tag_change` が二度と呼ばれなく
-    /// なる（Bugbot 指摘のシナリオ）。本実装はライブ問い合わせ基準
+    /// なる。本実装はライブ問い合わせ基準
     /// （`list_element.tag_name()`）のため、この固定化が起こり得ないこと
     /// を直接確認する。
     #[wasm_bindgen_test]
@@ -3007,7 +2913,7 @@ mod tests {
         // `list_element` を wrapper へ接続してから同じフォールバック経路
         // （`apply_keyed_list`、`previous` を持たない cache-miss 想定）を
         // 再度呼ぶ。キャッシュされた旧タグ判定に依存していれば
-        // （Bugbot 指摘のシナリオ）この再試行でも置換が起きないはずだが、
+        // この再試行でも置換が起きないはずだが、
         // ライブ問い合わせ基準のため正しく置換が再実行される。
         let wrapper = document.create_element("div").unwrap();
         wrapper.append_child(&list_element).unwrap();
@@ -3027,13 +2933,11 @@ mod tests {
         assert_eq!(achieved, new_tag_view);
     }
 
-    /// codex-review P1〔7 巡目〕回帰固定（イシュー #1340）: 親要素自身の
-    /// 属性更新が実際にライブ DOM（`list_element`）へ適用され、「達成
-    /// Node」の親属性が `new_list_node` の親属性とバイト等価になること。
-    /// 修正前は `list_element` 自身の属性を一切同期せず
-    /// `new_list_node.attrs` をそのまま `Achieved` へ格納していたため、
-    /// 親属性が変わる更新では実 DOM が旧状態のままキャッシュだけ新値へ
-    /// 進み、以後差分を検出できなくなっていた。
+    /// 親要素自身の属性更新が実際にライブ DOM（`list_element`）へ適用され、
+    /// 「達成 Node」の親属性が `new_list_node` の親属性とバイト等価になること。
+    /// `list_element` 自身の属性を同期せず `new_list_node.attrs` をそのまま
+    /// `Achieved` へ格納すると、親属性が変わる更新では実 DOM が旧状態の
+    /// ままキャッシュだけ新値へ進み、以後差分を検出できなくなる。
     #[wasm_bindgen_test]
     fn apply_keyed_list_with_previous_syncs_parent_attrs() {
         let document = doc();
@@ -3041,11 +2945,9 @@ mod tests {
         list_element.set_attribute("class", "old").unwrap();
         // `make_list_element` は `data-bind-list` を設定しないため、実際の
         // SSR/マウント直後の状態（`build_dom_node_with_namespace`/SSR 出力が
-        // 予約属性込みで構築済み）を模して明示的に種付けする（イシュー
-        // #1340 CI 実失敗の原因: 種付けを怠っていたため `get_attribute` が
-        // 常に `None` を返し、Update 経路が改変していないことの確認には
-        // なっていなかった。sync_attrs 側の実装不備ではなくテスト側の不備
-        // だった）。
+        // 予約属性込みで構築済み）を模して明示的に種付けする（種付けしないと
+        // `get_attribute` が常に `None` を返し、Update 経路が改変していない
+        // ことの確認にならない）。
         list_element
             .set_attribute(fandhe_frontend_core::keyed::BIND_LIST_ATTR, "items")
             .unwrap();
@@ -3663,7 +3565,7 @@ mod tests {
             .unwrap();
         let previous = keyed_list("svg", vec![], "strokes", Vec::new()).unwrap();
 
-        // `d` は全行で完全に同一の値にする（Bugbot 指摘・PR #1403）。
+        // `d` は全行で完全に同一の値にする。
         // `attrs_isomorphic` はルート属性の値差異を `KEY_ATTR` にしか
         // 許容しないため、行ごとに異なる `d` を与えると
         // `derive_item_template` が非同型と判定して `create_item`

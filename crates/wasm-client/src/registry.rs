@@ -5,19 +5,18 @@
 //! Rust 側で所有者を保持し続けないと呼び出し前にドロップされてしまう
 //! （`wasm-bindgen` の既知の制約）。本モジュールは `closure.forget()`
 //! （意図的リーク）ではなく `thread_local!` レジストリで root_id ごとに
-//! ハンドルを保持する方式を採用する（PoC の `forget()` 方式は再
-//! `hydrate()` のたびにリークが蓄積するため、REQ-7 の複数マウント・
-//! 再ハイドレーション要件下では不採用）。
+//! ハンドルを保持する。`forget()` 方式は再 `hydrate()` のたびにリークが蓄積
+//! するため、REQ-7 の複数マウント・再ハイドレーション要件下では不採用。
 //!
-//! 同一 root_id への再 `hydrate()` 呼び出し時は、[`replace_handles`] が
-//! 旧ハンドル集合の DOM リスナーを `remove_event_listener_with_callback`
-//! で確実に解除してから `Closure` を破棄し、新しい集合へ差し替える。
-//! これによりクロージャの無制限リーク蓄積（A04: 安全でない設計・DoS 相当）
-//! に加え、「DOM リスナーは残ったまま対応する Rust/Wasm コールバックだけ
-//! 破棄される」孤立（再ハイドレーション時のハンドラ破壊・二重発火の原因）
-//! も構造的に防ぐ。ハンドルは要素・イベント名・クロージャの組で保持し、
-//! 解除に必要な `add_event_listener_with_callback` 呼び出し時と同じ
-//! 3 つ組を [`remove_listeners`] へそのまま渡せるようにする。
+//! 同一 root_id への再 `hydrate()` 時は、[`replace_handles`] が旧ハンドル集合の
+//! DOM リスナーを `remove_event_listener_with_callback` で確実に解除してから
+//! `Closure` を破棄し、新しい集合へ差し替える。これによりクロージャの無制限
+//! リーク蓄積（A04: 安全でない設計・DoS 相当）と、「DOM リスナーは残った
+//! まま対応する Rust/Wasm コールバックだけ破棄される」孤立（再ハイドレー
+//! ション時のハンドラ破壊・二重発火の原因）を構造的に防ぐ。ハンドルは要素・
+//! イベント名・クロージャの組で保持し、解除に必要な
+//! `add_event_listener_with_callback` 時と同じ 3 つ組を [`remove_listeners`] へ
+//! そのまま渡せる。
 //!
 //! wasm32 ターゲット専用（`wasm_bindgen::closure::Closure` に依存するため）。
 //! `lib.rs` は `#[cfg(target_arch = "wasm32")] mod registry;` としてのみ

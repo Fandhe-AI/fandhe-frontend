@@ -33,13 +33,11 @@ use web_sys::Element;
 ///
 /// # 再配線責務
 ///
-/// 置換によって `slot` 配下の旧サブツリーとそこに付いていたイベント
-/// リスナーは DOM から失われる（`Element::replace_child` の標準挙動）。
-/// 新しいサブツリーへイベントリスナーを付け直す必要がある場合は、呼び出し
-/// 元が [`crate::wire_hydrate_targets`]（`data-hydrate` 属性ベース）や
-/// [`crate::registry`] と同型の Closure 管理を用いて再配線すること
-/// （本関数はハイドレーション配線自体は行わない、置換のみに責務を限定
-/// する）。
+/// 置換により `slot` 配下の旧サブツリーとそこに付いていたイベントリスナーは
+/// DOM から失われる（`Element::replace_child` の標準挙動）。付け直す場合は
+/// 呼び出し元が [`crate::wire_hydrate_targets`]（`data-hydrate` 属性ベース）や
+/// [`crate::registry`] と同型の Closure 管理で再配線すること（本関数は
+/// ハイドレーション配線自体は行わず、置換のみに責務を限定する）。
 ///
 /// # Errors
 ///
@@ -55,8 +53,8 @@ use web_sys::Element;
 ///
 /// # Returns
 ///
-/// 成功時は置換後に DOM へ挿入された新しいノードを返す（呼び出し元が
-/// 続けて再配線・スクロール位置調整等を行うためのハンドル）。
+/// 成功時は置換後に DOM へ挿入された新しいノードを返す（再配線・スクロール
+/// 位置調整等を続けて行うためのハンドル）。
 pub fn replace_subtree(slot: &Element, node: &Node) -> Result<web_sys::Node, JsValue> {
     let document = slot
         .owner_document()

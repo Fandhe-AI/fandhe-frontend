@@ -9,7 +9,7 @@
 //! # 2 層構成（`fandhe-frontend-wasm-full` の先例を踏襲）
 //!
 //! 1. **純粋ロジック層**（本ファイル直下、ネイティブテスト可能）:
-//!    `fandhe_frontend_app::Loader`（#347・イシュー #346 設計確定書
+//!    `fandhe_frontend_app::Loader`（設計確定書
 //!    `docs/design/loader-trait-design.md`）経由でデータを解決し
 //!    `fandhe_frontend_core::render` を呼ぶ CSR 用 HTML 生成（[`render_list_page_html`] /
 //!    [`render_detail_page_html`])、および `fandhe_frontend_core::find_attr_values` /
@@ -17,17 +17,16 @@
 //!    （[`find_hydrate_target_kinds`] / [`find_list_nav_targets`]）。実 DOM 型
 //!    （`web-sys` 各型）には一切依存しないため、wasm ビルドを介さず
 //!    `cargo test -p fandhe-frontend-wasm-client` で検証できる
-//!    （`wasm-client/tests/hydration_targets.rs`）。イシュー #375 で
-//!    `fandhe_frontend_app::demo_items()` の直接呼び出しを排し、`fandhe-frontend-server`（#348）・
-//!    `fandhe-frontend-wasm-full`（#349）と同一の Loader 契約へ統一した
+//!    （`wasm-client/tests/hydration_targets.rs`）。`fandhe-frontend-server`
+//!    （#348）・ `fandhe-frontend-wasm-full`（#349）と同一の Loader 契約を使う
 //!    （「データ取得の実装は 1 箇所・モード別分岐なし」REQ-6）。
 //! 2. **wasm32 配線層**（[`mod wiring`]、`#[cfg(target_arch = "wasm32")]`）:
 //!    `#[wasm_bindgen]` エクスポート `hydrate` / `mount_csr`。実 DOM
 //!    （`web-sys`）を操作するのはこの層のみに限定する。配線本体は
 //!    `wasm-bindgen-exports` feature 非依存の共有 Rust API
 //!    `wire_hydrate_targets` として公開しており、`hydrate` はこれを
-//!    `#[wasm_bindgen]` でラップするだけの薄い層になっている（イシュー
-//!    #403: `fandhe-frontend-wasm-full`（`wasm-full/src/nav.rs`）の遷移後再配線が
+//!    `#[wasm_bindgen]` でラップするだけの薄い層になっている
+//!    （`fandhe-frontend-wasm-full`（`wasm-full/src/nav.rs`）の遷移後再配線が
 //!    同じ本体を呼ぶ）。
 //!
 //! # セキュリティ不変条件（`docs/api/hydration-api.md` 第 6 節を引き継ぐ）
@@ -117,8 +116,8 @@ pub mod keyed_diff;
 mod keyed_apply;
 
 /// keyed list ハンドルキャッシュ（[`crate::keyed_dom::WebSysKeyedDom`] の
-/// `children` フィールド本体）の汎用データ構造（イシュー #1374、PR #1392
-/// codex-review P1 是正）。`keyed_apply` と同じ理由（wasm32 ゲート配下の
+/// `children` フィールド本体）の汎用データ構造（イシュー #1374）。
+/// `keyed_apply` と同じ理由（wasm32 ゲート配下の
 /// `keyed_dom` からは native `cargo test` で計算量保証を検証できない）で
 /// `target_arch = "wasm32"` に加え `test` cfg でも有効化する。
 #[cfg(any(test, target_arch = "wasm32"))]
@@ -179,8 +178,7 @@ pub const LIKE_HYDRATE_VALUE: &str = "like";
 
 /// loader 解決失敗時の fail-closed ビュー（`server/src/ssr.rs::loader_error_response`
 /// と同型の構造的保証、イシュー #375）。`fandhe-frontend-wasm-full` は本関数を独自実装せず
-/// `wasm-full/src/csr.rs` から再エクスポートして共有する（Bugbot 指摘対応、
-/// 重複コピーの解消）。
+/// `wasm-full/src/csr.rs` から再エクスポートして共有する。
 ///
 /// **呼び出し元はこの関数へ `Loader::Error` の値を渡さない**（意図的に
 /// シグネチャへ含めない）。`Display`/`Debug` を一切経由しないため、loader
@@ -207,8 +205,7 @@ pub fn loader_error_view() -> Node {
 }
 
 /// 一覧画面向け CSR loader 解決（イシュー #375）。`fandhe-frontend-wasm-full` は
-/// `wasm-full/src/csr.rs` から本関数を再エクスポートして共有する
-/// （Bugbot 指摘対応、重複コピーの解消）。
+/// `wasm-full/src/csr.rs` から本関数を再エクスポートして共有する。
 ///
 /// `assemble_list_page(loader, &())` の `Ok` はそのまま返し、`Err(_)` は
 /// 値に一切触れず [`loader_error_view`] へ変換する（fail-closed、未解決
@@ -225,8 +222,7 @@ where
 }
 
 /// 詳細画面向け CSR loader 解決（イシュー #375）。`fandhe-frontend-wasm-full` は
-/// `wasm-full/src/csr.rs` から本関数を再エクスポートして共有する
-/// （Bugbot 指摘対応、重複コピーの解消）。
+/// `wasm-full/src/csr.rs` から本関数を再エクスポートして共有する。
 ///
 /// `assemble_detail_page(loader, id)` の `Ok` はそのまま返す。`Output`
 /// （`Option<Item>`）が `None`（未知の id、404 相当）の場合は
@@ -353,15 +349,14 @@ mod hydrate_dom {
     /// `registry_key` はクロージャの寿命管理（[`registry::replace_handles`]）
     /// の単位。REQ-6 デモ（[`crate::wiring::hydrate`]、feature
     /// `wasm-bindgen-exports`）は `root_id` をそのままキーとして渡す。
-    /// `fandhe-frontend-wasm-full`（`wasm-full/src/nav.rs::render_route`、イシュー
-    /// #403）は遷移完了後に `root` 要素の `id`（実運用 `app-root`）を
-    /// キーとして渡し、別 wasm インスタンス・別 registry（本クレートの
-    /// デモ用エクスポートとはキー空間・呼び出し元が異なる）として衝突なく
-    /// 共存する。
+    /// `fandhe-frontend-wasm-full`（`wasm-full/src/nav.rs::render_route`）は
+    /// 遷移完了後に `root` 要素の `id`（実運用 `app-root`）をキーとして渡し、
+    /// 別 wasm インスタンス・別 registry（本クレートのデモ用エクスポートとは
+    /// キー空間・呼び出し元が異なる）として衝突なく共存する。
     ///
     /// ハイドレーション対象は [`HYDRATE_ATTR`] を持つ子孫要素を
-    /// `query_selector_all` で検索して特定する（純粋ロジック層
-    /// [`super::find_hydrate_target_kinds`] と同一の属性名契約を共有）。値が
+    /// `query_selector_all` で特定する（純粋ロジック層
+    /// [`super::find_hydrate_target_kinds`] と同一の属性名契約）。値が
     /// [`LIKE_HYDRATE_VALUE`] の要素にのみ `click` リスナーを登録し、
     /// ハンドラ内では `class_list`（`DomTokenList::toggle`）のみを操作する
     /// （`set_text_content`/`class_list` に限定、不変条件 3）。
