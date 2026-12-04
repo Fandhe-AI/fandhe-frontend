@@ -35,14 +35,13 @@
 //! `stat::value_text` は `value_unit`/`up_indicator`/`down_indicator` を
 //! 数値テキストと並べて子に持つ構成を公開契約とするため、要素全体の
 //! `textContent` ではなく**数値テキストノード**（[`fandhe_frontend_animation::
-//! count_up::value_text_node`]）だけを読み書きする（PR #2580 codex-review
-//! P1 指摘: 開始直後に単位 `<span>` や矢印が削除されていた回帰の是正）。
+//! count_up::value_text_node`]）だけを読み書きする（単位 `<span>` や矢印を
+//! 削除しない）。
 //! このノードは配線時に 1 回解決して参照を保持し（`wiring::ValueNode`）、
 //! 以後の外部更新判定は `MutationRecord` ごとに保持ノードとの
 //! `is_same_node` で行う（通知時点の再検索はしない。再検索だと数字を
 //! 失った更新〔"N/A"〕・差し替え前ノードへの通知・兄弟要素だけの追加
-//! 削除を誤判定する、PR #2580 codex-review P1 再指摘・Bugbot Medium
-//! 指摘）。詳細は `wiring::classify_records` doc 参照。
+//! 削除を誤判定する）。詳細は `wiring::classify_records` doc 参照。
 
 /// opt-in（著者が SSR 出力に静的に付与）: カウントアップを有効化する
 /// 要素マーカー（値なし存在属性）。
@@ -90,7 +89,7 @@ pub fn parse_count_up_duration_ms(attr_value: Option<&str>) -> f64 {
         // ため、`> 0.0` だけでは無限大を通してしまう（`inf > 0.0` は
         // `true`）。`is_finite()` を併せて要求し、`count_up_progress` の
         // `elapsed_s / duration_s` が常に 0 のまま進捗が 1.0 に到達しない
-        // 状態（PR #2580 codex-review P1 指摘）を防ぐ。
+        // 状態を防ぐ。
         .filter(|ms| ms.is_finite() && *ms > 0.0)
         .unwrap_or(fandhe_frontend_animation::count_up::DEFAULT_COUNT_UP_DURATION_MS)
 }
@@ -149,18 +148,16 @@ mod wiring {
     /// in-view トリガーが未発火の間に [`wire_mutation_observer`] が検知した
     /// 最新の目標値（書式・数値）。`IntersectionObserver` が発火した時点で
     /// これを読み、配線時点で固定した古い目標値を使わないようにする
-    /// （PR #2580 codex-review P1・Bugbot Medium 指摘: 画面外での外部更新が
-    /// 進入時に古い値で上書きされていた回帰）。`None` は「待機中に非数値
-    /// （"N/A" 等）へ更新済みで、カウントアップすべき数値目標が存在しない」
-    /// ことを表す（PR #2580 codex-review P1 再指摘: 非数値更新後も pending
-    /// が古い数値のまま残り、進入時にそれで上書きしていた回帰の是正）。
+    /// （画面外での外部更新が進入時に古い値で上書きされない）。`None` は
+    /// 「待機中に非数値（"N/A" 等）へ更新済みで、カウントアップすべき数値
+    /// 目標が存在しない」ことを表す（進入時に古い数値で上書きしない）。
     type PendingTarget = Rc<RefCell<Option<(NumberText, f64)>>>;
 
     /// 直近に DOM へ書き込んだ数値（`count_up::start`/`write_final` が更新
     /// する）。外部更新時の再補間の開始値（「現在表示中の値」）として
     /// 使う。表示文字列の再解析で求めると、桁区切り `.` 書式の途中値
-    /// （"1.234.567" の途中 "123.456"）を小数と誤解釈して急落する
-    /// （PR #2580 codex-review P1 指摘）。`None` は「直近の表示が非数値
+    /// （"1.234.567" の途中 "123.456"）を小数と誤解釈して急落する。
+    /// `None` は「直近の表示が非数値
     /// （"N/A" 等）で開始値が存在しない」ことを表す。
     type LastValue = Rc<Cell<Option<f64>>>;
 
@@ -210,13 +207,12 @@ mod wiring {
     /// - 兄弟要素配下（`target` が保持ノードでも `element` でもない）の
     ///   レコードは無視する。
     ///
-    /// 順序どおりに走査するため、「配線直後の同一同期処理で `textContent`
-    /// を差し替えた」ケース（旧ノードへの自己書き込み `characterData` 1 件
-    /// → 旧ノードを外す `childList` 1 件）でも、旧ノード宛てのレコードは
-    /// その時点の保持ノード宛てとして数えられ、続く `childList` で差し替え
-    /// が検知される（通知時点で数字を含むノードを再検索する旧実装は旧
-    /// ノード宛てを除外し、`self_write_count` と相殺されて新しい目標値を
-    /// 取りこぼしていた。PR #2580 codex-review P1 再指摘）。
+    /// 順序どおりに走査するため、配線直後の同一同期処理で `textContent`
+    /// を差し替えた場合（旧ノードへの自己書き込み `characterData` 1 件 →
+    /// 旧ノードを外す `childList` 1 件）も、旧ノード宛てはその時点の保持ノード宛てとして
+    /// 数えられ、続く `childList` で差し替えが検知される（通知時点で
+    /// 数字を含むノードを再検索する方式は、旧ノード宛てが除外され
+    /// `self_write_count` と相殺されて新しい目標値を取りこぼすため採らない）。
     fn classify_records(
         element: &HtmlElement,
         value_node: &ValueNode,
@@ -333,11 +329,10 @@ mod wiring {
         // 宛て `characterData` レコード件数と突き合わせて消費する）。
         // 直前に書いた文字列との一致だけで自己書き込みを判定すると、外部
         // 更新がたまたま同じ文字列を書いた場合（例: in-view 待機中に開始値
-        // と同じ文字列へ外部更新された場合）に誤って無視してしまう（PR
-        // #2580 codex-review P1・Bugbot Medium 指摘の是正）。さらに真偽値
-        // 1 個の `self_write` フラグでは、自己書き込みと外部更新が同じ同期
-        // 処理内で両方発生し 1 回のバッチとして通知された場合に外部更新側
-        // を取りこぼす（PR #2580 レビュー是正・codex-review P1 指摘）。
+        // と同じ文字列へ外部更新された場合）に誤って無視してしまう。さらに
+        // 真偽値 1 個の `self_write` フラグでは、自己書き込みと外部更新が
+        // 同じ同期処理内で両方発生し 1 回のバッチとして通知された場合に
+        // 外部更新側を取りこぼす。
         // `count_up::has_external_mutation` doc 参照。
         let self_write_count: Rc<Cell<u32>> = Rc::new(Cell::new(0));
         // 補間が実際に開始済みか。`Immediate` は配線時点で true、`InView`
@@ -353,11 +348,10 @@ mod wiring {
         // する。`MutationObserverInit::characterData` はコールバックが
         // マイクロタスクとして実行される仕様上、登録直後の同期的な初期
         // 書き込みも正しく捕捉・消費できる（[`wire_mutation_observer`]
-        // doc「自己書き込み回数カウンタ」節と同じ前提）。逆順（初期書き込み
+        // doc の自己書き込みの除外と同じ前提）。逆順（初期書き込み
         // → 登録）だと、その書き込みが立てた `self_write_count` を消費する
         // 購読者が存在せず残留し、次に来る最初の実外部更新を誤って自己
-        // 書き込みとして無視してしまう（PR #2580 codex-review P1 再指摘の
-        // 回帰原因）。
+        // 書き込みとして無視してしまう。
         wire_mutation_observer(
             element,
             duration_ms,
@@ -488,9 +482,7 @@ mod wiring {
     /// するため、自己書き込みと外部更新が同じ同期処理内で両方発生する
     /// ことがある。真偽値 1 個（「直前に自分が書いた文字列と現在の
     /// テキストが一致するか」、あるいは単純な `self_write` フラグ）だけで
-    /// 通知全体を除外すると、この場合に外部更新を取りこぼす（PR #2580
-    /// codex-review P1・Bugbot Medium 指摘、およびレビュー是正・
-    /// codex-review P1 再指摘）。
+    /// 通知全体を除外すると、この場合に外部更新を取りこぼす。
     #[allow(clippy::too_many_arguments)]
     fn wire_mutation_observer(
         element: &HtmlElement,
@@ -519,11 +511,10 @@ mod wiring {
                 let Some(new_parsed) = current.as_deref().and_then(NumberText::parse) else {
                     // 数値として解析できない外部更新（例: "N/A"・空文字・
                     // Text ノードの消失）。進行中の補間を止め、古い数値で
-                    // 上書きし続けない（PR #2580 codex-review P1 指摘）。
+                    // 上書きし続けない。
                     // 待機中の目標値（`pending`）も無効化する: 無効化しない
                     // と、この後画面内へ進入した際に `wire_in_view_trigger`
-                    // が古い数値目標で上書きしてしまう（PR #2580
-                    // codex-review P1 再指摘）。開始値（`LastValue`）も
+                    // が古い数値目標で上書きしてしまう。開始値（`LastValue`）も
                     // 無効化し、次の数値更新は補間せず新しい値をそのまま
                     // 表示する。
                     *active.borrow_mut() = None;
@@ -535,9 +526,9 @@ mod wiring {
                 if !started.get() {
                     // まだ画面内へ進入しておらず（in-view 待機中）実際の
                     // アニメーションは開始しない。次に進入したときの目標値
-                    // だけを更新する（PR #2580 Bugbot Medium 指摘）。
+                    // だけを更新する。
                     // ここで開始値 (0) を `write_final` で即座に表示する
-                    // （PR #2580 codex-review P1 再指摘: 外部更新後の最終値
+                    // （外部更新後の最終値
                     // をそのまま DOM に残すと、後で画面内へ進入した際に
                     // `wire_in_view_trigger` の `start_count_up` が 0 から
                     // 書き始め、最終値 → 0 のちらつきが再発する。初回配線
@@ -649,7 +640,7 @@ mod tests {
         );
     }
 
-    /// PR #2580 codex-review P1 指摘: `f64::from_str` が `"inf"`/`"1e309"`
+    /// `f64::from_str` が `"inf"`/`"1e309"`
     /// を無限大として受理するため `> 0.0` だけでは通ってしまい、進捗が
     /// 常に 0 のまま終了しない回帰。
     #[test]

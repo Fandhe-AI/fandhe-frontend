@@ -18,7 +18,7 @@
 //!    差し替える。発火完了時（`fire()` の `on_finished` コールバック）に
 //!    もマップから解放し、異なる id の canvas を生成・除去し続ける画面で
 //!    完了済み `ConfettiSim`/`CanvasTarget`/`canvas` 参照が無期限に蓄積
-//!    しないようにする（PR #2564 codex-review P1 是正）。詳細は
+//!    しないようにする。詳細は
 //!    `wiring::handle_click`/`wiring::schedule_finished_cleanup`
 //!    （本ファイル内部実装）の doc 参照
 //!
@@ -95,7 +95,7 @@ mod wiring {
     /// 安全に停止できる（use-after-free を踏まない）。発火完了時は
     /// [`schedule_finished_cleanup`] がマップから該当エントリを解放する
     /// （異なる id の canvas を生成・除去し続ける画面での無制限な蓄積を
-    /// 防ぐ、PR #2564 codex-review P1 是正）。
+    /// 防ぐ）。
     type ActiveLoops = Rc<RefCell<HashMap<String, (u64, AnimationLoop)>>>;
 
     /// `event.target()` を `Element` として取得する（`gesture.rs`

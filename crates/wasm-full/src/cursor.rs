@@ -37,7 +37,7 @@
 //! `Self::wire_text_animation` の直後で `Self::wire_cursor` を呼ぶ
 //! （feature `cursor`、既定 on。`lib.rs` クレートドキュメントの対応表は
 //! `mount`/`hydrate` の呼び出し順 = `Cargo.toml` の `default` 配列の順を
-//! 不変条件とするため、既存配線群の末尾へ追加する）。`dispatch` チャネル
+//! 不変条件とするため、配線群の末尾に置く）。`dispatch` チャネル
 //! を持たない属性専用配線のため（`Self::wire_magnetic`/
 //! `Self::wire_gesture` と同型）、`Component`/`binding_table`/
 //! `keyed_list_cache` は必要としない。
@@ -51,7 +51,7 @@
 //! `fandhe_frontend_animation::cursor::write_position` が固定のプロパティ
 //! 名へ `f64` 演算結果のみを書き込む（同モジュール doc 参照）。
 //!
-//! # DOM 再描画後の再同期（イシュー #2583 レビュー指摘の是正）
+//! # DOM 再描画後の再同期
 //!
 //! `dispatch` チャネルを持たない属性専用配線（doc 冒頭「Runtime への
 //! 統合」節）のため、`Runtime::rerender`/構造フォールバック再描画
@@ -136,7 +136,7 @@ mod wiring {
     /// のみ `Some`、`pointerout` での真の離脱時に `None` へ戻す）。DOM
     /// 再描画でカーソル要素が作り直された際、この座標を新要素へ即座に
     /// 書き戻すことで「次の `pointermove` まで両カーソルが消えたまま」
-    /// になる不具合を防ぐ（PR #2583 レビュー指摘 P1-1 の是正）。
+    /// になる不具合を防ぐ。
     type LastPointerSlot = Rc<RefCell<Option<(f64, f64)>>>;
 
     /// `event.target()` を `Element` として取得する（`gesture.rs`/
@@ -177,29 +177,26 @@ mod wiring {
         let _ = cursor_el.remove_attribute(CURSOR_LABEL_ATTR);
     }
 
-    /// `pointermove`: hover 対象を解決し、対象が変わった場合のみ
-    /// カーソル要素の `data-*` を書き換える（変わらない限り書き換えを
-    /// 抑制する、`magnetic.rs::handle_pointermove` と同型）。magnetic
-    /// opt-in（[`CURSOR_TARGET_MAGNETIC_ATTR`]）を持つ対象へは
-    /// `getBoundingClientRect()` の中心へ、それ以外はポインタ座標へ
-    /// 追従させる。タッチ由来のポインタは除外する。
+    /// `pointermove`: hover 対象を解決し、対象が変わった場合のみカーソル要素の
+    /// `data-*` を書き換える（変わらない限り書き換えない。`magnetic.rs` の
+    /// `handle_pointermove` と同型）。magnetic opt-in
+    /// （[`CURSOR_TARGET_MAGNETIC_ATTR`]）を持つ対象へは
+    /// `getBoundingClientRect()` の中心へ、それ以外はポインタ座標へ追従
+    /// させ、タッチ由来のポインタは除外する。
     ///
     /// `hover_target` が対象なし（`None`）で前回と「変わらない」
     /// （`is_same`）場合でも、現在の `data-*` 状態が `"hidden"`
     /// （`root` へ初めて入った直後・`pointerout` で離脱した後の再入場）
     /// であれば `"idle"` へ強制遷移させる（`is_same` は variant/label の
-    /// 書き換え抑制のみを意図しており、hidden→idle の遷移自体は
-    /// hover 対象の同一性とは独立に必要なため。イシュー #2542 レビュー
-    /// 指摘: 初回移動・再入場時にカーソルが表示されない不具合の修正）。
+    /// 書き換え抑制のみを意図し、hidden→idle の遷移は hover 対象の
+    /// 同一性とは独立に必要なため）。
     ///
     /// `root` に [`super::CURSOR_ACTIVE_ATTR`] が未付与（初回 mount/hydrate
-    /// で有効な座標がまだ無かった場合、`resync_cursor_element` が付与を
-    /// 見送っている）ならここで付与する。ネイティブカーソルを隠す
-    /// `!important` の CSS フックは、有効な座標が判明しカスタムカーソルが
-    /// 表示可能になった瞬間にのみ有効化する（PR #2583 レビュー指摘 P1 の
-    /// 是正: 座標未確定のまま `CURSOR_ACTIVE_ATTR` を付与すると、ネイティブ
-    /// カーソルだけが即座に隠れカスタムカーソルは `hidden` のままという
-    /// 「両方消える」窓が生じていた）。
+    /// で有効な座標がまだ無く、`resync_cursor_element` が付与を見送って
+    /// いた）ならここで付与する。ネイティブカーソルを隠す `!important` の
+    /// CSS フックは、有効な座標が判明しカスタムカーソルが表示可能になった
+    /// 瞬間にのみ有効化する（座標未確定で付与すると、ネイティブカーソル
+    /// だけが隠れカスタムカーソルは `hidden` のまま「両方消える」窓が生じる）。
     fn handle_pointermove(
         root: &Element,
         state: &CursorStateSlot,
@@ -287,8 +284,7 @@ mod wiring {
     /// 離脱」と扱うと、ポインタが `root` 内に留まっているのに
     /// `last_pointer` がクリアされて再描画後のカーソル復元
     /// （`resync_cursor_element`）が「位置不明」側へ倒れ、次の
-    /// `pointermove` まで両カーソルとも消えたままになる（Cursor Bugbot
-    /// 指摘、PR #2583 レビュー）。
+    /// `pointermove` まで両カーソルとも消えたままになる。
     fn handle_pointerout(
         root: &Element,
         state: &CursorStateSlot,
@@ -314,7 +310,7 @@ mod wiring {
                 let _ = cursor_el.remove_attribute(CURSOR_LABEL_ATTR);
             }
             // カーソルを隠す際は root の CURSOR_ACTIVE_ATTR も外し、ネイティブ
-            // カーソルを復元する（PR #2583 レビュー指摘の是正）。これを怠ると
+            // カーソルを復元する。これを怠ると
             // `cursor: none !important` の CSS フックが残留したまま両カーソル
             // とも消えた状態になる。有効な座標を再取得した時点
             // （`handle_pointermove`）で再付与する。
@@ -340,10 +336,10 @@ mod wiring {
     /// （ポインタが `root` の外にいる／位置が未知）の場合は
     /// [`super::CURSOR_ACTIVE_ATTR`] を付与しない（＝ネイティブカーソルを
     /// 隠さない）まま `hidden` で次の `pointermove` を待つ
-    /// （`handle_pointermove` が有効な座標を得た時点で付与する。PR #2583
-    /// レビュー指摘 P1 の是正: 座標未確定のまま無条件付与すると、ネイティブ
+    /// （`handle_pointermove` が有効な座標を得た時点で付与する。
+    /// 座標未確定のまま無条件付与すると、ネイティブ
     /// カーソルだけが先に隠れカスタムカーソルは `hidden` のままという
-    /// 「両方消える」窓が生じていた）。
+    /// 「両方消える」窓が生じる）。
     fn resync_cursor_element(
         root: &Element,
         state: &CursorStateSlot,
@@ -374,7 +370,7 @@ mod wiring {
                 } else {
                     // 位置未知（root 外／真の離脱後）のまま再同期する場合、
                     // 旧要素から引き継いだ CURSOR_ACTIVE_ATTR を残さない
-                    // （PR #2583 レビュー指摘の是正: この分岐が active 属性を
+                    // （この分岐が active 属性を
                     // 除去しないと、ネイティブカーソルが隠れたまま新しい
                     // pointermove まで両カーソルとも表示されない）。
                     let _ = root.remove_attribute(super::CURSOR_ACTIVE_ATTR);

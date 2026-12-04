@@ -1,6 +1,6 @@
 //! DataTable（`fandhe-frontend-headless-ui` `data_table` モジュール）の
 //! ソートトリガー・列表示切替・select-all `indeterminate`・ページング
-//! 操作の DOM 配線を追加する（イシュー #2126、親 #2124、祖父 #2057）。
+//! 操作の DOM 配線を追加する（イシュー #2126）。
 //!
 //! `crates/headless-ui/src/data_table.rs` は anatomy（`root`/`toolbar`/
 //! `column-header`/`sort-trigger`/`select-all`/`select-row`/`footer`/
@@ -90,7 +90,7 @@
 //!   導出するため、`boundary_count == 0` 構成（末尾ページが常に描画され
 //!   ない）では不正確になり得る。[`PAGINATION_TOTAL_PAGES_ATTR`]
 //!   （`pagination_root` の属性）をアプリが明示的に供給すると、表示範囲
-//!   から独立して正確な総ページ数を解決できる（codex-review P1 是正）。
+//!   から独立して正確な総ページ数を解決できる。
 //!   省略記号（ellipsis）の再配置は行わない。
 //! - 配線後の再描画で初めて出現する data-table への遅延配線は行わない
 //!   （上記「搭載判定ゲート」節参照）。
@@ -118,10 +118,10 @@ pub const MENU_CHECKBOX_ITEM_PART: &str = "checkbox-item";
 /// data-table インスタンス内に列表示切替と無関係な `menu`/
 /// `checkbox-item`（例: 通知方法選択メニュー）が同居し、その
 /// `data-value` が偶然列 id と一致する場合でも、本マーカーの有無で
-/// 列表示切替トリガーであることを明示的に判別する（codex-review P1
-/// 指摘。列の実在確認〔[`wiring::column_header_exists`]〕だけでは
-/// 無関係な `checkbox-item` を誤って列表示切替として処理してしまう
-/// ため、両者を併用する）。
+/// 列表示切替トリガーであることを明示的に判別する（列の実在確認
+/// 〔[`wiring::column_header_exists`]〕だけでは無関係な
+/// `checkbox-item` を誤って列表示切替として処理してしまうため、両者を
+/// 併用する）。
 pub const COLUMN_TOGGLE_MARKER: &str = "data-column-toggle";
 
 /// select-all/select-row 配下のネイティブ `<input type="checkbox">`
@@ -163,8 +163,8 @@ pub const ACTION_PAGE: &str = "data-table:page";
 /// 最大値は、`boundary_count == 0` 構成では末尾ページの `item` が
 /// 常に描画されるとは限らないため総ページ数と一致しない
 /// （`Pagination::new(100, 1, 1, 0, 1)` の `page_range` は先頭付近の
-/// `item` のみを返し、総ページ数 100 を表示中の `item` から復元できない。
-/// codex-review P1 指摘）。本属性を供給すると、表示範囲（sibling/boundary
+/// `item` のみを返し、総ページ数 100 を表示中の `item` から復元できない）。
+/// 本属性を供給すると、表示範囲（sibling/boundary
 /// count 構成）から独立して総ページ数を解決できる。省略時は従来どおり
 /// 表示中 `item` の `data-index` 最大値へフォールバックする
 /// （`boundary_count >= 1` かつ全ページが表示範囲に収まる小規模構成でのみ
@@ -408,7 +408,7 @@ mod wiring {
     /// （`crates/headless-ui/src/pagination.rs` の `ROOT_RESERVED`）には
     /// 含まれない）。省略記号（ellipsis）により遷移先ページの `item` が
     /// DOM 上に存在しない場合でも現在ページを見失わないための対策
-    /// （codex-review P1 指摘、モジュール冒頭「既知の限界」節）。
+    /// （モジュール冒頭「既知の限界」節）。
     const CURRENT_PAGE_ATTR: &str = "data-current-page";
 
     /// `element` がインスタンス root 自身、または `data-part="root"`
@@ -520,11 +520,10 @@ mod wiring {
     /// column-header が実在するか。[`COLUMN_TOGGLE_MARKER`] による対象
     /// 識別（`handle_toggle_column` 冒頭）を主たる防御としつつ、列削除後
     /// の陳腐化したマーカー付き要素・マーカー偽装があっても実在しない
-    /// 列 id を fail-closed に弾く多層防御として併用する（codex-review
-    /// P1 指摘。当初はこの列実在確認のみで対象を識別していたが、
+    /// 列 id を fail-closed に弾く多層防御として併用する（列実在確認だけでは
     /// マーカー無しの無関係な `checkbox-item`（例: 通知方法選択メニュー）
-    /// の `data-value` が偶然列 id と一致する場合を排除できていなかった
-    /// ため、`COLUMN_TOGGLE_MARKER` による識別を主防御として追加した）。
+    /// の `data-value` が偶然列 id と一致する場合を排除できないため、
+    /// `COLUMN_TOGGLE_MARKER` による識別を主防御とする）。
     fn column_header_exists(instance_root: &Element, column_id: &str) -> bool {
         scoped_parts(instance_root, COLUMN_HEADER_SELECTOR)
             .into_iter()
@@ -701,7 +700,7 @@ mod wiring {
             // [`fandhe_frontend_headless_ui::data_table::column_toggle_item`]
             // 由来ではない `checkbox-item`（例: 同じ data-table 内の
             // 通知方法選択メニュー等、無関係な menu）を列表示切替として
-            // 誤処理しない（no-op、codex-review P1 指摘）。列の実在確認
+            // 誤処理しない（no-op）。列の実在確認
             // （後述）だけでは、無関係な `checkbox-item` の `data-value`
             // が偶然列 id と一致する場合に誤って通過してしまうため、
             // 対象を明示的に識別するマーカーで先に弾く。
@@ -837,8 +836,7 @@ mod wiring {
         // フィルター変更等で `item` 群を再描画し `pagination_root` 自身は
         // 使い回す構成のとき、`CURRENT_PAGE_ATTR` を常に優先すると
         // 再描画後の DOM 状態より古い内部属性の値が勝ってしまい、実際は
-        // ページ 1 に戻っているのに旧ページ番号を通知してしまう。
-        // codex-review P1 指摘）。
+        // ページ 1 に戻っているのに旧ページ番号を通知してしまう）。
         // - 選択 `item` が一意に存在する（`selected.len() == 1`）場合は
         //   DOM 上の値を正とする（アプリの再描画結果を常に反映する）。
         // - 選択 `item` が 2 件以上（改ざん・不整合）は fail-closed に
@@ -855,7 +853,7 @@ mod wiring {
         // 総ページ数: `PAGINATION_TOTAL_PAGES_ATTR` をアプリが供給していれば
         // それを正とする（`boundary_count == 0` 構成では表示中 `item` の
         // `data-index` 最大値が総ページ数と一致しない、`PAGINATION_TOTAL_PAGES_ATTR`
-        // の doc・codex-review P1 指摘参照）。供給値は表示中 `item` の
+        // の doc 参照）。供給値は表示中 `item` の
         // `data-index` 最大値以上でなければならず（それ未満は改ざん・
         // 陳腐化とみなす）、非数値・`0` も含めすべて fail-closed に
         // `None` とする。未供給時は従来どおり `max_index` を使う。
@@ -1028,38 +1026,32 @@ mod wiring {
         }
     }
 
-    /// `root` 配下の DataTable インスタンスへソートトリガー・列表示
-    /// 切替・select-all `indeterminate`・ページング操作を配線する。
+    /// `root` 配下の DataTable へソートトリガー・列表示切替・select-all
+    /// `indeterminate`・ページング操作を配線する。
     ///
     /// `root` 配下（`root` 自身を含む）に
     /// `[data-scope="data-table"][data-part="root"]` が 1 件も無ければ
-    /// リスナーを 1 つも登録せず `Ok(())` を返す（非搭載アプリへの
-    /// 副作用なし契約、モジュール冒頭「搭載判定ゲート」節参照）。
+    /// リスナーを 1 つも登録せず `Ok(())` を返す（非搭載アプリへの副作用
+    /// なし契約、モジュール冒頭「搭載判定ゲート」節参照）。
     ///
-    /// `Closure::forget` は定数 2 個（`click` リスナー 1・
-    /// `MutationObserver` コールバック 1）に限定する。
+    /// `Closure::forget` は定数 2 個（`click`・`MutationObserver` 各 1）に限定する。
     ///
-    /// `click` リスナーは **capture フェーズ**で登録する
-    /// （`use_capture: true`。`chart_range.rs::wiring::wire_chart_range_events`
-    /// と同じ手段）。列表示切替トリガー
+    /// `click` は **capture フェーズ**で登録する（`use_capture: true`。
+    /// `chart_range.rs::wiring::wire_chart_range_events` と同じ手段）。
+    /// 列表示切替トリガー
     /// （[`fandhe_frontend_headless_ui::data_table::column_toggle_item`]）は
-    /// `menu`/`checkbox-item` であり、同一クリックは `crate::headless`
-    /// の bubble フェーズリスナーでも並行して解決され得る（モジュール
-    /// 冒頭「`headless::MAPPING_TABLE` へ登録しない理由」節）。その
-    /// bubble リスナーが `event.stop_propagation()` を呼ぶと、本モジュールの
-    /// リスナーを従来どおり bubble フェーズで `root` へ登録した場合は
-    /// クリックが `root` まで bubble せず [`handle_click`] が一切呼ばれず
-    /// 列表示切替の書き戻しと `data-table:toggle-column` 通知が無音で
-    /// no-op になる（Cursor Bugbot 指摘）。DOM のイベント capturing
-    /// フェーズは同一イベントのどの target の bubbling フェーズ
-    /// リスナーよりも必ず先に完了するという契約を利用し、
-    /// `stop_propagation()` の有無に関わらず [`handle_click`] を確実に
-    /// 実行する。[`handle_toggle_column`] 等の各ハンドラは DOM 上の現在
-    /// 状態（`hidden`/`data-hidden`・`aria-sort`・`item` の
-    /// `data-selected` 等）から自己完結に新状態を導出し `data-state`/
-    /// `aria-checked` 等を自ら書き戻すため、headless 側のクリック処理が
-    /// まだ実行されていない時点（capture フェーズ）で呼ばれても正しく
-    /// 動作する。
+    /// `menu`/`checkbox-item` であり、同一クリックは `crate::headless` の
+    /// bubble フェーズリスナーでも解決され得る（モジュール冒頭
+    /// 「`headless::MAPPING_TABLE` へ登録しない理由」節）。そこで
+    /// `event.stop_propagation()` されると、bubble 登録では [`handle_click`]
+    /// が呼ばれず書き戻しと `data-table:toggle-column` 通知が無音で no-op に
+    /// なる。DOM のイベント capturing フェーズは同一イベントのどの target の
+    /// bubbling フェーズリスナーよりも必ず先に完了するという契約を利用し、
+    /// `stop_propagation()` の有無に関わらず [`handle_click`] を確実に実行
+    /// する。[`handle_toggle_column`] 等は DOM 上の現在状態（`hidden`/
+    /// `data-hidden`・`aria-sort`・`item` の `data-selected` 等）から
+    /// 自己完結に新状態を導出し `data-state`/`aria-checked` 等を自ら書き戻すため、headless
+    /// 側のクリック処理が未実行の capture 時点でも正しく動作する。
     ///
     /// # Errors
     ///

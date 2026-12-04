@@ -1,6 +1,6 @@
 //! collapsible / accordion の content 高さを実測し CSS 変数
 //! `--fandhe-content-height` へ書き込む、**部品非依存**の共通配線
-//! ヘルパー（イシュー #2191、親トラッキング #2189）。
+//! ヘルパー（イシュー #2191）。
 //!
 //! # 背景・責務境界
 //!
@@ -19,8 +19,7 @@
 //! レイアウト計測は `.claude/rules/coding-rust.md`
 //! （`docs/policy/intentional-non-adoption.md` §3.25 規則 2）が
 //! headless-ui へ持ち込まず wasm-full/pre-styled-ui の責務とする対象の
-//! ため、headless-ui 側の変更は一切伴わない（`crates/headless-ui/` は
-//! 本イシューで差分ゼロ）。
+//! ため、headless-ui 側の変更は一切伴わない。
 //!
 //! # 2 層構成（`chart.rs`/`sidebar.rs` と同型）
 //!
@@ -33,26 +32,26 @@
 //!
 //! 対象は `(data-scope, data-part)` の静的表 [`TARGETS`] のみが決める。
 //! 部品名で分岐するコードはここにも `wiring` にも書かない。bubble の
-//! `collapse-content`（#2282）はこの表への 1 行追加のみで乗せた。
+//! `collapse-content`（#2282）もこの表への 1 行追加のみで対象になる。
 //!
 //! # 書き込み手段の決定（Issue 記載パターンとの意図的な差分）
 //!
 //! イシュー本文は `position.rs` のような `set_attribute("style", ...)`
-//! 直書きパターンを例示するが、本モジュールは最初から CSSOM
+//! 直書きパターンを例示するが、本モジュールは CSSOM
 //! （[`web_sys::CssStyleDeclaration::set_property`]/`remove_property`、
 //! `crate::chart::wiring::set_tooltip_position` に同一クレート内の
 //! 先例あり）を採る。理由:
 //!
 //! 1. `set_attribute("style", ...)` は content 要素に利用者が付けた
 //!    他のインライン宣言（例: 開発者が直接 `style` を指定した場合）を
-//!    丸ごと破壊する。CSSOM 経由なら当該プロパティのみを更新できる。
+//!    丸ごと破壊する。CSSOM 経由なら当該プロパティ
+//!    のみを更新できる。
 //! 2. CSP `style-src` に `unsafe-inline` が無い配布環境でも、
 //!    CSSOM 経由のプロパティ設定は拒否されない（`setAttribute` による
 //!    `style` 属性の書き換えは環境によりブロックされ得る）。
-//! 3. DOM 上の観測結果としては `style` 属性へ
-//!    `--fandhe-content-height: 240px` がシリアライズされるため、
-//!    「content 要素自身の `style` に値が現れる」という #2192 側との
-//!    取り決めは CSSOM 経由でも変わらず満たされる。
+//! 3. DOM 上は `style` 属性へ `--fandhe-content-height: 240px` が
+//!    シリアライズされるため、「content 要素自身の `style` に値が現れる」
+//!    という #2192 側との取り決めは CSSOM 経由でも満たされる。
 //!
 //! # `hidden`・0px の扱い（表示状態を偽装しない不変条件）
 //!
@@ -114,21 +113,19 @@
 //!   `animation` 方式採用。
 //! - `overflow: hidden` 下で content が縮んだ場合に前回値が残る限界の
 //!   解消。
-//! - bubble（#2282 で [`TARGETS`] へ適用済み）を含め、`crate::headless`
-//!   の `MAPPING_TABLE` に配線が無い部品では `wire_headless_component`
-//!   経由のクリックで本モジュールが呼ばれない（bubble は
-//!   `crates/headless-ui/src/bubble.rs` rustdoc「wasm-full 未配線」節
-//!   参照。呼び出し側が独自に `hidden` を切り替え
-//!   `sync_content_height` 相当を呼ぶ経路を用意する必要がある）。
-//!   ただし本モジュールの同期はあくまで「実測値を書き込む」役割に
-//!   留まる: `crates/pre-styled-ui` の共通 preset
+//! - bubble（[`TARGETS`] へ適用済み）を含め、`crate::headless` の
+//!   `MAPPING_TABLE` に配線が無い部品（`crates/headless-ui/src/bubble.rs`
+//!   rustdoc「wasm-full 未配線」節参照）では `wire_headless_component`
+//!   経由のクリックで本モジュールが呼ばれない。呼び出し側が独自に `hidden` を切り替え
+//!   `sync_content_height` 相当を呼ぶ経路を用意する必要がある。
+//!   ただし本モジュールは「実測値を書き込む」役割に留まる:
+//!   `crates/pre-styled-ui` の共通 preset
 //!   （`SlotRecipe::content_height_transition`）は `calc-size()`
 //!   対応ブラウザでは `hidden` の切り替えのみで高さトランジションを
-//!   成立させ本モジュールの同期を必須としない一方、`calc-size()`
-//!   未対応ブラウザでは `@supports not (...)` が
-//!   `transition: none` 相当を適用するため本モジュールが同期して
-//!   いても遷移しない（`crates/pre-styled-ui/src/bubble.rs` モジュール
-//!   doc・`crates/pre-styled-ui/src/recipe.rs` の
+//!   成立させ本モジュールの同期を必須とせず、未対応ブラウザでは
+//!   `@supports not (...)` が `transition: none` 相当を適用するため
+//!   同期していても遷移しない（`crates/pre-styled-ui/src/bubble.rs`
+//!   モジュール doc・`crates/pre-styled-ui/src/recipe.rs` の
 //!   `content_height_open_declarations` rustdoc 参照）。トリガー配線の
 //!   有無と CSS の遷移条件は独立した別々の前提である。
 
