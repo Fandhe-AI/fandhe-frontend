@@ -2,18 +2,14 @@
 //! よる flaky を根本対策する」の対策宣言をワークフロー YAML に対して
 //! fail-closed に固定するドリフト検知テスト。
 //!
-//! イシュー #1226 でホステッドランナー移行（トラッキング #1220）を前提に
-//! 契約の要否を再設計した。以下は再設計の記録である。
-//!
-//! ## 根本原因（runner 種別に依存しない。詳細はイシュー #1192 コメント参照）
+//! ## 根本原因（runner 種別に依存しない）
 //!
 //! `crates/wasm-thin`（および wasm-full / wasm-client）は
 //! `crate-type = ["cdylib", "rlib"]` のため、cargo はその rlib を
 //! `<target>/debug/deps/libfandhe_frontend_wasm_thin.rlib` という**メタデータ
 //! ハッシュサフィックスなしの固定ファイル名**で出力する（cdylib は動的
 //! ライブラリ名を安定させる必要があり `-C extra-filename` が付かない cargo の
-//! 仕様。この仕様自体は runner が self-hosted かホステッドかに依存しない）。
-//! `.github/workflows/release.yml` の `cargo publish --dry-run` /
+//! 仕様）。`.github/workflows/release.yml` の `cargo publish --dry-run` /
 //! `cargo publish` は packaged コピー（path 依存が剥がされ crates.io
 //! registry 版の依存に解決される）を検証ビルドするため、通常のワークスペース
 //! ビルドと同一の `CARGO_TARGET_DIR` を共有すると、無ハッシュ rlib を
@@ -21,56 +17,66 @@
 //! fingerprint fresh 判定でこの汚染済み rlib をそのままリンクすると、
 //! 「there are multiple different versions of crate
 //! `fandhe_frontend_interactive` in the dependency graph」（E0277/E0599）の
-//! flaky を引き起こす（PR #1164/#1180/#1186/#1187 で実際に観測）。
+//! flaky を引き起こす。
 //!
-//! ## ホステッド移行で消える前提・残る前提（イシュー #1226 の設計判断）
+//! ## ホステッドランナーでの前提
 //!
 //! ホステッドランナーはジョブごとにクリーンな使い捨て VM のため、旧
 //! self-hosted 環境の「複数ジョブが同一ホストの共有 `/cargo-target` を
 //! 恒常的に共有する」という前提は原理的に消える
 //! （`docs/ci/hosted-runner-migration.md` §2.1(a)）。一方で、同文書 §3.3 が
-//! 指摘するとおり `actions/cache` で `target/` を復元する構成を導入すると、
+//! 指摘するとおり `actions/cache` で `target/` を復元する構成では、
 //! **復元されたキャッシュが同型の汚染源になり得る**（release 系検証ビルドが
 //! 汚染した rlib がキャッシュへ保存され、別ジョブ・別実行のワークスペース
 //! ビルドへ復元されると同じ症状が再発する）。ローカル開発（開発者が
 //! `CARGO_TARGET_DIR` を共有設定している場合）でも同種の汚染は起こり得る。
 //!
-//! ## 設計判断（存続・強化。イシュー #1226）
+//! ## 契約と根拠
 //!
-//! | 契約 | 判断 | 根拠 |
-//! |------|------|------|
-//! | release.yml の専用 `CARGO_TARGET_DIR` 隔離（2 テスト） | **維持** | packaged コピー検証ビルドとワークスペースビルドの分離は runner 種別に依存せず正しい。`actions/cache` 導入後は「汚染 rlib をキャッシュへ保存しない」保証としても機能する |
-//! | ci.yml 5 ジョブのガードステップ（5 テスト、イシュー #2306 で `gate-self-apply` から分離した `gate-self-apply-lint-wasm32`/`gate-self-apply-test` の 2 件を追加） | **維持・強化** | ホステッドでは `CARGO_TARGET_DIR` 未設定のため no-op（条件分岐付きで残置、#1229）。`actions/cache` で `target/` を復元した場合の自己修復・ローカル開発での多層防御として引き続き必要。ガード検出をステップ名の完全一致に限定し、無関係なステップ内のコメント引用による vacuous PASS を防ぐ（イシュー #1226 レビュー指摘） |
-//! | ci.yml で `target` をキャッシュするジョブへのガード必須契約 | **新設・強化** | `actions/cache` 導入時にガードステップを付け忘れると #1192 型 flaky がキャッシュ経由でサイレント再発する。単なるマーカー存在ではなく、(a) キャッシュ復元ステップより**後段**に置かれていること（`actions/cache` の復元はそのステップ実行時に起きるため、先行するガードは復元後の汚染を除去できない）、(b) キャッシュされたパスと**同一の参照**（環境変数名またはリテラルパス）を削除対象にしていること、の 2 点を検証する（イシュー #1226 レビュー指摘 High/Medium 各 1 件） |
-//! | ci.yml/release.yml の `target` キャッシュ検出ヒューリスティック | **強化** | `path:` 値の走査を大小文字非依存にし、`${{ env.CARGO_TARGET_DIR }}` のような自然な env 参照形（`target` が `CARGO_TARGET_DIR` の一部として大文字でのみ現れる）を見逃さない（イシュー #1226 レビュー指摘 Medium） |
-//! | release.yml での target キャッシュ禁止契約（新設） | **追加** | release.yml の検証ビルドは `RUNNER_TEMP` 配下の隔離 target を使うため、ワークスペース `target` のキャッシュ復元は無意味かつ汚染 rlib の供給源になり得る。§3.3 のジョブ系統分離を「release.yml では target 系パスをキャッシュしない」という最も単純で決定的な形で機械強制する（`~/.cargo/registry` 等の非 target キャッシュは許容） |
+//! **release.yml の専用 `CARGO_TARGET_DIR` 隔離（4 テスト）**:
+//! packaged コピー検証ビルドとワークスペースビルドの分離は runner 種別に
+//! 依存せず正しい。`actions/cache` 導入後は「汚染 rlib をキャッシュへ保存
+//! しない」保証としても機能する。
 //!
-//! この判断は既存契約の弱体化にあたらない（5 テストとも assert 意味論を
-//! 変えず維持し、新契約 2 件を追加・強化した）。`ci.yml` の `clippy` ジョブ
-//! （イシュー #1227）が `actions/cache` を実導入済みであり、新契約 2 件は
+//! **ci.yml 5 ジョブ（`forbid-unsafe`・`test`・`gate-self-apply`・
+//! `gate-self-apply-lint-wasm32`・`gate-self-apply-test`）のガードステップ
+//! （5 テスト）**:
+//! ホステッドでは `CARGO_TARGET_DIR` 未設定のため no-op（条件分岐付きで
+//! 残置）。`actions/cache` で `target/` を復元した場合の自己修復・ローカル
+//! 開発での多層防御として必要。ガード検出をステップ名の完全一致に限定し、
+//! 無関係なステップ内のコメント引用による vacuous PASS を防ぐ。
+//!
+//! **`target` をキャッシュするジョブへのガード必須契約（ci.yml）**:
+//! 付け忘れると #1192 型 flaky がキャッシュ経由でサイレント再発する。
+//! (a) キャッシュ復元ステップより**後段**に置かれていること（復元は
+//! そのステップ実行時に起きるため、先行するガードは復元後の汚染を除去
+//! できない）、(b) キャッシュされたパスと**同一の参照**（環境変数名または
+//! リテラルパス）を削除対象にしていること、の 2 点を検証する。`ci.yml` では
+//! `clippy`・`clippy-wasm32`・`wasm-full-feature-matrix-baseline`・
+//! `wasm-full-feature-matrix-wiring`・`wasm-full-feature-matrix-scope` の
+//! 5 ジョブが `actions/cache/restore` で target を復元しており、この契約は
 //! 実ワークフローに対して実効判定している（vacuous PASS ではない）。
 //!
-//! ## PR #1244 レビュー（Bugbot）指摘対応（イシュー #1226 追補）
+//! **`target` キャッシュ検出ヒューリスティック（ci.yml / release.yml）**:
+//! `path:` 値の走査は大小文字非依存で、`${{ env.CARGO_TARGET_DIR }}` の
+//! ような env 参照形（`target` が `CARGO_TARGET_DIR` の一部として大文字で
+//! のみ現れる）も見逃さない。
 //!
-//! さらなるレビューで 3 件の検出漏れ・誤検知が指摘され、いずれも修正した:
+//! **release.yml での target キャッシュ禁止契約**:
+//! 検証ビルドは `RUNNER_TEMP` 配下の隔離 target を使うため、ワークスペース
+//! `target` のキャッシュ復元は無意味かつ汚染 rlib の供給源になり得る。
+//! §3.3 のジョブ系統分離を「target 系パスをキャッシュしない」という最も
+//! 単純で決定的な形で機械強制する（`~/.cargo/registry` 等は許容）。
 //!
-//! 1. **nameless `actions/cache` ステップの検知漏れ（High）**:
-//!    `step_uses_actions_cache` が `uses:` 行の判定で行頭の `- ` プレフィックス
-//!    を考慮しておらず、`name:` を持たず `- uses: actions/cache@...` から
-//!    始まる GitHub 公式スタイルのステップを見逃していた。
-//! 2. **`actions/cache/save` の誤マッチによる偽陽性（Medium）**:
-//!    「キャッシュ復元ステップより後段にガードを置く」順序契約が、復元を
-//!    行わない `actions/cache/save` ステップにもガード必須を課してしまい、
-//!    「restore → guard → build → save」という正しい構成を FAIL させて
-//!    いた。`step_is_cache_save_only` で save 専用ステップを判別し、
-//!    ci.yml 側の順序契約からのみ除外した（release.yml の禁止契約は
-//!    save 専用ステップも引き続き検出対象とし、弱体化しない）。
-//! 3. **クォート付き `path:` リテラルの完全一致比較失敗（Medium）**:
-//!    `target_ref_in_line` がクォートを剥がさないまま `Literal` トークン化
-//!    しており、`path: "target/"` のようなクォート付き記法だと
-//!    `guard_step_covers_target_ref` の完全一致比較が常に不一致になり、
-//!    正しくカバーしているガードでも「カバーしていない」と誤判定して
-//!    いた。
+//! ## 検出の注意点
+//!
+//! 1. nameless ステップ: `step_uses_actions_cache` は行頭の `- ` を剥がして
+//!    `uses:` を判定し、`- uses: actions/cache@...` 始まりも検知する。
+//! 2. `actions/cache/save`: 復元しない save 専用ステップには順序契約を課さ
+//!    ない（`step_is_cache_save_only`。「restore → guard → build → save」を
+//!    FAIL させないため）。release.yml の禁止契約は save 専用も検出する。
+//! 3. クォート付き `path: "target/"`: `target_ref_in_line` はクォートを
+//!    剥がしてから `guard_step_covers_target_ref` の完全一致比較に渡す。
 //!
 //! ## 本契約の対象範囲（スコープ外の明示）
 //!
@@ -79,8 +85,7 @@
 //! の `docs-site` ジョブ（イシュー #1232）も `path: target` を
 //! `actions/cache` で復元しているが、本契約はこのファイルを検証しない
 //! （スコープ外）。docs-site.yml へガード必須契約を拡張するかどうかは
-//! 本 3 findings の修正とは別の判断であり、本ファイルの変更範囲には
-//! 含めない。
+//! 別の判断であり、本ファイルの変更範囲には含めない。
 //!
 //! 外部 YAML パーサは追加しない（REQ-3・xtask 外部依存ゼロ方針。
 //! `template_deny_workflow.rs` と同じく行ベースの文字列一致に留める）。
@@ -180,7 +185,7 @@ fn release_workflow_package_job_isolates_cargo_target_dir() {
     }
 }
 
-/// build ジョブ（codex round 8 の P1。照合済みの .crate を展開して検証ビルドする）も cargo を実行し、
+/// build ジョブ（照合済みの .crate を展開して検証ビルドする）も cargo を実行し、
 /// packaged コピー（registry 版の依存に解決される）をビルドするため、verify / publish と同じく専用
 /// `CARGO_TARGET_DIR` を持つ。
 #[test]
@@ -259,7 +264,7 @@ fn split_top_level_jobs(section: &str) -> Vec<(String, String)> {
 ///
 /// 返る各要素は「ジョブ内での出現順」を保持する（新設の順序契約——ガード
 /// ステップがキャッシュ復元ステップより後段にあることの検証——が
-/// この順序に依存する、イシュー #1226）。
+/// この順序に依存する）。
 fn split_steps(job_block: &str) -> Vec<&str> {
     let marker = "\n      - ";
     let mut positions = Vec::new();
@@ -281,11 +286,10 @@ fn split_steps(job_block: &str) -> Vec<&str> {
 /// ステップ本文の**先頭行**（`- name: "..."` または `- uses: ...`）が
 /// `#1192` ガードステップの名前と完全一致するかを判定する。
 ///
-/// イシュー #1226 レビュー指摘（vacuous PASS の一種）: 旧実装は
-/// `job.find(GUARD_STEP_MARKER)`（ジョブ本文全体に対する部分文字列探索）を
-/// 使っており、無関係なステップのコメント中にマーカー文字列が引用されて
-/// いるだけでも「ガードあり」と誤判定し得た。ステップの `name:` 行に
-/// 限定して完全一致させることで、この種の vacuous PASS を防ぐ。
+/// ジョブ本文全体の部分文字列探索では、無関係なステップのコメント中に
+/// マーカー文字列が引用されているだけでも「ガードあり」と誤判定し得る。
+/// ステップの `name:` 行に限定して完全一致させることで、この種の
+/// vacuous PASS を防ぐ。
 fn step_is_guard_step(step: &str) -> bool {
     let Some(first_line) = step.lines().next() else {
         return false;
@@ -306,12 +310,11 @@ fn step_is_guard_step(step: &str) -> bool {
 /// 見逃すため、3 種すべてを個別に確認する（部分的な対策で「対策済み」と
 /// 誤認しないため）。
 ///
-/// イシュー #1226 レビュー追補: 完全性チェックを `forbid-unsafe`/`test`/
-/// `gate-self-apply` の 3 ジョブ専用にしていると、Phase 2 で新設される
-/// キャッシュ利用ジョブが「ステップ名はガードマーカーと一致するが 1 種類
-/// しか削除しない」ガードでも `check_ci_jobs_caching_target_have_guard` を
-/// すり抜けてしまう（同種の vacuous PASS の再発）。両契約が同じ完全性を
-/// 要求するよう共通化した。
+/// 完全性チェックを `forbid-unsafe`/`test`/`gate-self-apply` の 3 ジョブ専用に
+/// すると、キャッシュ利用ジョブが「ステップ名はガードマーカーと一致するが
+/// 1 種類しか削除しない」ガードでも `check_ci_jobs_caching_target_have_guard`
+/// をすり抜けてしまう（同種の vacuous PASS）。両契約が同じ完全性を要求する
+/// よう共通化している。
 fn check_guard_step_completeness(step: &str, context_label: &str) -> Result<(), String> {
     for crate_name in [
         "libfandhe_frontend_wasm_thin.rlib",
@@ -522,7 +525,7 @@ fn ci_workflow_gate_self_apply_test_job_has_shared_target_guard() {
 // （PASS 常時保証が「実は 1 チェック分だけ検証していない」状態に劣化する）。
 // これを構造的に防ぐため、CHECK_NAMES をハードコードで複製せず gate.rs の
 // ソーステキストから機械抽出し、ci.yml の `--only` 群の和集合と突合する。
-// 2026-11-30 から `gate-self-apply-test` の本体 step は main push でだけ実行し、
+// `gate-self-apply-test` の本体 step は main push でだけ実行し、
 // 3 ジョブの論理積は main push で成り立つ（実行条件の契約は後述）。
 // ---------------------------------------------------------------------
 
@@ -668,7 +671,7 @@ fn ci_workflow_gate_self_apply_jobs_cover_all_checks_exactly_once() {
 }
 
 // ---------------------------------------------------------------------
-// 2026-11-30（Fandhe-AI/actions#227 の置き換え）: `gate-self-apply-test` の本体 step を PR では省く
+// `gate-self-apply-test` の本体 step を PR では省く
 //
 // `gate-self-apply-test` の本体 step（`fw gate --project . --only test`）は
 // step の `if: github.event_name != 'pull_request'` で PR では省き、main push
@@ -801,7 +804,7 @@ fn check_gate_self_apply_step_conditions(ci_contents: &str) -> Result<(), String
     }
 }
 
-/// 2026-11-30（Fandhe-AI/actions#227 の置き換え）: ci.yml の `fw gate` 自己適用の 3 ジョブのうち、
+/// ci.yml の `fw gate` 自己適用の 3 ジョブのうち、
 /// PR で省くのが `gate-self-apply-test` の本体 step だけで、その条件が
 /// `github.event_name != 'pull_request'` ちょうどであることを検証する。
 #[test]
@@ -970,11 +973,10 @@ fn ci_workflow_gate_test_replacement_steps_always_run() {
 }
 
 // ---------------------------------------------------------------------
-// イシュー #1226: actions/cache 導入を先取りする fail-closed 契約
+// target をキャッシュするジョブへの fail-closed 契約
 //
-// 現時点（`actions/cache` 未導入）ではいずれの新契約も対象ジョブ 0 件で
-// vacuous に PASS するが、Phase 2 以降のキャッシュ導入 PR がガードステップの
-// 付与・順序・対象パスの一致を怠ると即座に FAIL する。
+// キャッシュ導入 PR がガードステップの付与・順序・対象パスの一致を怠ると
+// 即座に FAIL する。
 // ---------------------------------------------------------------------
 
 /// ステップ本文が `actions/cache` 系アクション（`actions/cache` 本体・
@@ -984,10 +986,10 @@ fn ci_workflow_gate_test_replacement_steps_always_run() {
 /// `uses:` 行の直前に `- `（ステップ境界マーカー）が付く nameless 形式
 /// （`name:` を持たず `- uses: actions/cache@...` から始まるステップ定義。
 /// GitHub 公式の cache 利用例が用いる書き方）にも対応するため、行頭の
-/// `- ` プレフィックスを剥がしてから `uses:` を判定する（イシュー #1226
-/// Bugbot 指摘 High: 旧実装は `l.trim_start().starts_with("uses:")` のみで、
+/// `- ` プレフィックスを剥がしてから `uses:` を判定する
+/// （`l.trim_start().starts_with("uses:")` のみの判定では、
 /// nameless 形式の 1 行目 `- uses: ...` は `-` が残るため一致せず、
-/// target キャッシュ導入が本契約を素通りする vacuous PASS を招いていた）。
+/// target キャッシュ導入が本契約を素通りする vacuous PASS を招く）。
 fn step_uses_actions_cache(step: &str) -> bool {
     step.lines().any(|l| {
         let trimmed = l.trim_start();
@@ -1008,7 +1010,7 @@ fn step_uses_actions_cache(step: &str) -> bool {
 /// `actions/cache/restore`）にのみ適用すべきである。save 専用ステップは
 /// 復元を行わないため、その直後にもガードを要求すると「restore → guard →
 /// build → save」という正しく汚染除去済みの構成まで偽陽性で FAIL させて
-/// しまう（イシュー #1226 Bugbot 指摘 Medium）。`check_release_jobs_must_not_cache_target`
+/// しまう。`check_release_jobs_must_not_cache_target`
 /// 側は `step_uses_actions_cache`（save 含む）をそのまま使い続ける（save
 /// 専用ステップで target をキャッシュする行為自体は release.yml の隔離設計と
 /// 矛盾するため、検出対象から除外しない）。
@@ -1025,7 +1027,7 @@ fn step_is_cache_save_only(step: &str) -> bool {
 
 /// `actions/cache` ステップが復元する「target 系ディレクトリ」の参照形を
 /// 表す。ガード側が削除対象とする参照（環境変数名またはリテラルパス）と
-/// 突き合わせるために区別する（イシュー #1226 finding 1）。
+/// 突き合わせるために区別する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum CacheTargetRef {
     /// `${{ env.CARGO_TARGET_DIR }}` 等、環境変数参照経由。値は変数名
@@ -1066,7 +1068,7 @@ fn extract_env_var_name(text: &str) -> Option<String> {
 /// 1 行の `path:` 値（または block scalar の 1 要素）が target 系ディレクトリを
 /// 指しているかを判定し、指していれば参照形を返す。
 ///
-/// 大小文字を区別しない（イシュー #1226 finding 3）: `${{ env.CARGO_TARGET_DIR }}`
+/// 大小文字を区別しない: `${{ env.CARGO_TARGET_DIR }}`
 /// のような自然な env 参照形は `target` という語が `CARGO_TARGET_DIR` の一部と
 /// して**大文字でのみ**現れるため、大文字小文字を区別する部分文字列一致では
 /// 見逃す。このヒューリスティックは意図的に over-detect 側へ倒す
@@ -1080,8 +1082,8 @@ fn target_ref_in_line(line: &str) -> Option<CacheTargetRef> {
     if let Some(name) = extract_env_var_name(trimmed) {
         return Some(CacheTargetRef::EnvVar(name));
     }
-    // YAML の `path: "target/"` のようなクォート付きリテラルにも対応する
-    // （イシュー #1226 Bugbot 指摘 Medium）: クォートを剥がさずに
+    // YAML の `path: "target/"` のようなクォート付きリテラルにも対応する。
+    // クォートを剥がさずに
     // `trim_end_matches('/')` すると、末尾がクォート文字（`"target/"` の
     // 最終文字は `/` ではなく `"`）のため何も除去されず `"target/"` の
     // ままトークン化されてしまう。一方 `guard_deleted_path_prefixes` が
@@ -1145,7 +1147,7 @@ fn cache_step_path_contains_target(step: &str) -> bool {
 /// 例: `"${CARGO_TARGET_DIR}/debug/deps/libfandhe_frontend_wasm_thin.rlib" \`
 /// → `"${CARGO_TARGET_DIR}"`。この抽出結果を `CacheTargetRef` と突き合わせる
 /// ことで、「ガードは存在するが実際には別ディレクトリを掃除している」
-/// （イシュー #1226 finding 1）を検知する。
+/// を検知する。
 ///
 /// 各行中の**クォート囲みトークンをすべて**走査する（行頭がクォートである
 /// ことは要求しない）。既存 ci.yml のガードは 1 行 1 パスの継続行形式
@@ -1177,8 +1179,7 @@ fn guard_deleted_path_prefixes(guard_step: &str) -> Vec<String> {
 /// 判定する。環境変数参照は変数名の完全一致、リテラルパスはトークンの完全
 /// 一致で照合する（単純な部分文字列一致にすると `CARGO_TARGET_DIR` という
 /// 変数名自体が小文字化後に `target` を含んでしまい、リテラル `target/` との
-/// 誤マッチを生む。イシュー #1226 finding 1 の再発防止のため完全一致に
-/// 限定する）。
+/// 誤マッチを生むため完全一致に限定する）。
 fn guard_step_covers_target_ref(guard_step: &str, target_ref: &CacheTargetRef) -> bool {
     let prefixes = guard_deleted_path_prefixes(guard_step);
     match target_ref {
@@ -1196,20 +1197,18 @@ fn guard_step_covers_target_ref(guard_step: &str, target_ref: &CacheTargetRef) -
 /// 削除する #1192 ガードステップ（`step_is_guard_step`）を持つ」契約を
 /// 検証する。
 ///
-/// 順序を見る理由（イシュー #1226 finding 2）: `actions/cache` の復元は
-/// そのステップの実行時に起きるため、それより前段のガードは復元後に
-/// 持ち込まれた汚染 rlib を除去できない。対象先を見る理由（finding 1）:
-/// ガードステップが存在してもキャッシュと異なるディレクトリ（例:
-/// 環境変数未設定時の既定 `target/`）を掃除しているだけでは無意味な
-/// no-op になり得る。`docs/ci/hosted-runner-migration.md` §3.3 の
+/// 順序を見る理由: `actions/cache` の復元はそのステップの実行時に
+/// 起きるため、それより前段のガードは復元後に持ち込まれた汚染 rlib を
+/// 除去できない。対象先を見る理由: ガードステップが存在してもキャッシュと
+/// 異なるディレクトリ（例: 環境変数未設定時の既定 `target/`）を掃除して
+/// いるだけでは無意味な no-op になり得る。`docs/ci/hosted-runner-migration.md` §3.3 の
 /// ジョブ系統分離を補完する。
 ///
 /// 一致したガードステップには `check_guard_step_completeness`（3 クレート
 /// 網羅・`rm -rf` 不使用）も適用する。完全性チェックを既知 5 ジョブ
-/// （`check_job_has_guard_step`）専用のままにしておくと、Phase 2 で新設
-/// されるキャッシュ利用ジョブが「ステップ名はガードマーカーと一致するが
-/// 1 種類しか削除しない」不完全なガードでも本契約をすり抜けてしまう
-/// （同種の vacuous PASS の再発、イシュー #1226 レビュー追補）。
+/// （`check_job_has_guard_step`）専用のままにしておくと、キャッシュ利用
+/// ジョブが「ステップ名はガードマーカーと一致するが 1 種類しか削除しない」
+/// 不完全なガードでも本契約をすり抜けてしまう（同種の vacuous PASS）。
 fn check_ci_jobs_caching_target_have_guard(contents: &str) -> Result<(), String> {
     let jobs = split_top_level_jobs(jobs_section(contents));
     for (name, block) in &jobs {
@@ -1221,8 +1220,7 @@ fn check_ci_jobs_caching_target_have_guard(contents: &str) -> Result<(), String>
             // 除外する。本契約の「ガードはキャッシュ復元ステップより後段に
             // 置く」順序要求は復元を伴うステップにのみ意味があり、save 専用
             // ステップの後段にまでガードを要求すると「restore → guard →
-            // build → save」という正しい構成を偽陽性で FAIL させてしまう
-            // （イシュー #1226 Bugbot 指摘 Medium）。
+            // build → save」という正しい構成を偽陽性で FAIL させてしまう。
             .filter(|(_, step)| step_uses_actions_cache(step) && !step_is_cache_save_only(step))
             .filter_map(|(idx, step)| cache_step_target_reference(step).map(|r| (idx, r)))
             .collect();
@@ -1411,8 +1409,7 @@ mod fixture_tests {
     }
 
     /// ガード（キャッシュより前段）→ キャッシュの順。ガードはキャッシュ
-    /// 復元後の汚染を除去できないため FAIL する必要がある
-    /// （イシュー #1226 finding 2）。
+    /// 復元後の汚染を除去できないため FAIL する必要がある。
     fn target_cache_with_guard_before_only() -> String {
         format!("\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n{GUARD_STEP_YAML}{CACHE_STEP_ENV_VAR_FORM}")
     }
@@ -1422,14 +1419,13 @@ mod fixture_tests {
     /// `GUARD_STEP_YAML` と等価な削除内容を、継続行ではなく単一行の
     /// `rm -f "a" "b" "c"` 形式で書いたガードステップ。`guard_deleted_path_prefixes`
     /// が行頭クォート限定だと「削除対象なし」と誤判定し、正しいガードを
-    /// 本契約が FAIL させてしまう vacuous-FAIL を防止できているかを確認する
-    /// （advisor 指摘: 1 行 `rm -f` 形式のフォーマット依存を潰す）。
+    /// 本契約が FAIL させてしまう vacuous-FAIL を防止できているかを確認する。
     const GUARD_STEP_SINGLE_LINE_YAML: &str = "      - name: \"guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）\"\n        run: rm -f \"${CARGO_TARGET_DIR}/debug/deps/libfandhe_frontend_wasm_thin.rlib\" \"${CARGO_TARGET_DIR}/debug/deps/libfandhe_frontend_wasm_full.rlib\" \"${CARGO_TARGET_DIR}/debug/deps/libfandhe_frontend_wasm_client.rlib\"\n";
 
     /// 3 クレートのうち 1 種類（wasm_thin）しか削除しない不完全なガード。
     /// ステップ名・順序・参照先はすべて正しいため、完全性チェック
     /// （`check_guard_step_completeness`）が本契約側にも適用されていないと
-    /// すり抜けてしまう（イシュー #1226 レビュー追補）。
+    /// すり抜けてしまう。
     const GUARD_STEP_PARTIAL_YAML: &str = "      - name: \"guard: 共有 CARGO_TARGET_DIR の無ハッシュ cdylib rlib を除去（イシュー #1192）\"\n        run: rm -f \"${CARGO_TARGET_DIR}/debug/deps/libfandhe_frontend_wasm_thin.rlib\"\n";
 
     const REGISTRY_ONLY_CACHE: &str = "\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Cache cargo registry\n        uses: actions/cache@v4\n        with:\n          path: ~/.cargo/registry\n          key: cargo-registry-${{ hashFiles('**/Cargo.lock') }}\n";
@@ -1458,7 +1454,7 @@ mod fixture_tests {
     }
 
     // (c') ガードがキャッシュより前段にしかない → ci contract は FAIL
-    //      （イシュー #1226 finding 2: 順序を無視した vacuous PASS の防止）。
+    //      （順序を無視した vacuous PASS の防止）。
     #[test]
     fn fixture_guard_before_cache_only_fails_ci_contract() {
         let yaml = target_cache_with_guard_before_only();
@@ -1468,7 +1464,7 @@ mod fixture_tests {
     }
 
     // (c''') ガード本体が「1 行 rm -f "a" "b" "c"」形式でも、継続行形式と
-    //        同様に PASS する（advisor 指摘: 行頭クォート限定の抽出だと
+    //        同様に PASS する（行頭クォート限定の抽出だと
     //        正しいガードを誤って FAIL させる vacuous-FAIL の防止）。
     #[test]
     fn fixture_single_line_guard_form_passes_ci_contract() {
@@ -1480,8 +1476,7 @@ mod fixture_tests {
 
     // (c'''') ステップ名・順序・参照先はすべて正しいが 1 種類のクレートしか
     //         削除しない不完全なガード → ci contract は FAIL する（完全性
-    //         チェックを本契約にも適用したことの確認、イシュー #1226
-    //         レビュー追補）。
+    //         チェックを本契約にも適用したことの確認）。
     #[test]
     fn fixture_partial_guard_fails_ci_contract() {
         let yaml = format!(
@@ -1495,7 +1490,7 @@ mod fixture_tests {
     // (c'') target をリテラルパス（`target/`）でキャッシュしているのに
     //       ガードが環境変数参照 `${CARGO_TARGET_DIR}` しか削除しない →
     //       実際には別ディレクトリを掃除しているだけで no-op のため
-    //       ci contract は FAIL（イシュー #1226 finding 1）。
+    //       ci contract は FAIL。
     #[test]
     fn fixture_literal_target_cache_with_env_var_guard_fails_ci_contract() {
         let yaml = format!(
@@ -1524,7 +1519,7 @@ mod fixture_tests {
 
     // (f) `path:` が `${{ env.CARGO_TARGET_DIR }}` のように `target` という
     //     語を大文字でしか含まない env 参照形でも検出できる
-    //     （イシュー #1226 finding 3: 大小文字非依存ヒューリスティック）。
+    //     （大小文字非依存ヒューリスティック）。
     #[test]
     fn fixture_env_var_form_cache_path_detected_case_insensitively() {
         assert!(cache_step_path_contains_target(CACHE_STEP_ENV_VAR_FORM));
@@ -1559,13 +1554,12 @@ mod fixture_tests {
 
     /// `CACHE_STEP_ENV_VAR_FORM` と同一パスを復元する nameless 形式
     /// （`name:` を持たず `- uses: actions/cache@...` から始まる）の
-    /// cache ステップ。GitHub 公式の cache 利用例が用いる書き方
-    /// （イシュー #1226 Bugbot 指摘 High）。
+    /// cache ステップ。GitHub 公式の cache 利用例が用いる書き方。
     const CACHE_STEP_NAMELESS: &str = "      - uses: actions/cache@v4\n        with:\n          path: |\n            ~/.cargo/registry\n            ${{ env.CARGO_TARGET_DIR }}\n          key: cargo-${{ hashFiles('**/Cargo.lock') }}\n";
 
     // (g) nameless 形式の cache ステップも検出され、ガードなしなら ci
-    //     contract が FAIL する（イシュー #1226 Bugbot 指摘 High: 旧実装は
-    //     `- uses:` の `-` を剥がさず判定していたため検知漏れだった）。
+    //     contract が FAIL する（`- uses:` の `-` を剥がさず判定すると
+    //     検知漏れになる）。
     #[test]
     fn fixture_nameless_cache_step_is_detected() {
         assert!(step_uses_actions_cache(CACHE_STEP_NAMELESS));
@@ -1596,12 +1590,11 @@ mod fixture_tests {
     const CACHE_STEP_SAVE_ENV_VAR_FORM: &str = "      - name: Save cargo target\n        uses: actions/cache/save@v4\n        with:\n          path: |\n            ~/.cargo/registry\n            ${{ env.CARGO_TARGET_DIR }}\n          key: cargo-${{ hashFiles('**/Cargo.lock') }}\n";
 
     // (h) 「restore → guard → build → save」の正しい構成は ci contract を
-    //     PASS する（イシュー #1226 Bugbot 指摘 Medium: save ステップが
-    //     誤って「後段にガード必須」の対象に含まれ、正しい構成まで FAIL
-    //     させていた）。restore と save を同じ env var 参照形で揃え、
-    //     GUARD_STEP_YAML（`${CARGO_TARGET_DIR}/...` を削除）と参照が一致する
-    //     ようにする（advisor 指摘: path を `target/` にすると参照不一致の
-    //     別理由で FAIL し、誤って別のバグを追いかけることになる）。
+    //     PASS する（save ステップを「後段にガード必須」の対象に含めると
+    //     正しい構成まで FAIL する）。restore と save を同じ env var 参照形で
+    //     揃え、GUARD_STEP_YAML（`${CARGO_TARGET_DIR}/...` を削除）と参照が
+    //     一致するようにする（path を `target/` にすると参照不一致の別理由で
+    //     FAIL し、誤って別のバグを追いかけることになる）。
     #[test]
     fn fixture_restore_guard_build_save_sequence_passes_ci_contract() {
         let yaml = format!(
@@ -1633,8 +1626,8 @@ mod fixture_tests {
     }
 
     // (h''') release.yml 側の禁止契約は nameless 形式の cache ステップも
-    //        引き続き検出する（finding 1 の修正（`- ` プレフィックスを
-    //        剥がす）は release.yml 側の検出経路にもそのまま流れ込むため、
+    //        引き続き検出する（`- ` プレフィックスを剥がす処理は
+    //        release.yml 側の検出経路にもそのまま流れ込むため、
     //        widen 方向であることを確認する）。
     #[test]
     fn fixture_release_contract_flags_nameless_target_cache() {
@@ -1645,7 +1638,7 @@ mod fixture_tests {
     }
 
     /// `target/` をクォート付きリテラル（`path: "target/"`）でキャッシュする
-    /// ステップ（イシュー #1226 Bugbot 指摘 Medium）。
+    /// ステップ。
     const CACHE_STEP_QUOTED_LITERAL_TARGET: &str = "      - name: Cache cargo target\n        uses: actions/cache@v4\n        with:\n          path: |\n            ~/.cargo/registry\n            \"target/\"\n          key: cargo-${{ hashFiles('**/Cargo.lock') }}\n";
 
     /// `GUARD_STEP_YAML` と同じ 3 クレート分の rm -f を、`${CARGO_TARGET_DIR}`
@@ -1655,11 +1648,10 @@ mod fixture_tests {
 
     // (i) クォート付きリテラル `path: "target/"` でキャッシュしていても、
     //     クォート無しリテラル `target/...` を削除するガードが後段にあれば
-    //     ci contract は PASS する（イシュー #1226 Bugbot 指摘 Medium:
-    //     旧実装はクォートを剥がさず `Literal("\"target/\"".to_string())`
-    //     のようなトークン化をしていたため、クォート無しの `guard_deleted_path_prefixes`
-    //     との完全一致比較が常に失敗し、正しくカバーしているガードを
-    //     誤って FAIL させていた）。
+    //     ci contract は PASS する（クォートを剥がさず
+    //     `Literal("\"target/\"".to_string())` のようにトークン化すると、
+    //     クォート無しの `guard_deleted_path_prefixes` との完全一致比較が
+    //     常に失敗し、正しくカバーしているガードを誤って FAIL させる）。
     #[test]
     fn fixture_quoted_literal_target_cache_with_guard_after_passes_ci_contract() {
         let yaml = format!(
@@ -1681,7 +1673,7 @@ mod fixture_tests {
 
     // step_is_guard_step: ステップ名の完全一致のみを「ガードあり」と
     // 認め、無関係なステップ本文中のコメント引用では満たさないことを確認
-    // する（イシュー #1226 レビュー指摘、vacuous PASS の再発防止）。
+    // する（vacuous PASS の防止）。
     #[test]
     fn fixture_step_is_guard_step_requires_exact_name_match() {
         assert!(step_is_guard_step(GUARD_STEP_YAML));
@@ -1803,7 +1795,7 @@ mod fixture_tests {
     }
 
     // -------------------------------------------------------------
-    // 2026-11-30: check_gate_self_apply_step_conditions のフィクスチャテスト
+    // check_gate_self_apply_step_conditions のフィクスチャテスト
     // -------------------------------------------------------------
 
     fn fixture_ci_gate_conditions() -> String {
@@ -1877,7 +1869,7 @@ mod fixture_tests {
     }
 
     // -------------------------------------------------------------
-    // 2026-11-30: check_gate_test_replacement_steps のフィクスチャテスト
+    // check_gate_test_replacement_steps のフィクスチャテスト
     // -------------------------------------------------------------
 
     fn fixture_ci_gate_replacements() -> String {
