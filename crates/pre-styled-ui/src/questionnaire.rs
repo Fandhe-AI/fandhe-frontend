@@ -6,9 +6,9 @@
 //! Actions / Back / Next / Skip の 11 anatomy パーツへ、質問カード・進捗
 //! ゲージ・選択肢の choice card 風表示・completed/upcoming の視覚差を
 //! 重ねる薄い委譲層である（[`crate::steps`]/[`crate::marker`] と同型の
-//! 構成）。`fandhe-frontend-wasm-full` の back/next/skip click → dispatch
-//! 配線はイシュー #2118 で完了済みだが、本モジュールはその配線の変更を
-//! 一切伴わない（静的 CSS・SSR マークアップの追加のみ）。
+//! 構成）。静的 CSS・SSR マークアップのみを提供し、
+//! `fandhe-frontend-wasm-full` の back/next/skip click → dispatch 配線
+//! （イシュー #2118）の変更を伴わない。
 //!
 //! # 全パーツが `state: &Questionnaire` を取る理由（headless 層に自由関数
 //! がない）
@@ -19,17 +19,15 @@
 //! [`fandhe_frontend_headless_ui::questionnaire::Questionnaire`] の
 //! inherent メソッドとして提供される（`data-state`
 //! （active/completed/upcoming）の判定に `count`/`step` の参照が毎回
-//! 必要なため）。本モジュールも同型で、すべての styled パーツ関数が
-//! `state: &Questionnaire` を受け取り、内部で `state.<part>(...)` へ委譲
-//! する。
+//! 必要なため）。本モジュールの styled パーツ関数もすべて
+//! `state: &Questionnaire` を受け取り、`state.<part>(...)` へ委譲する。
 //!
 //! `Questionnaire` 状態機械自体は再エクスポートしない（[`crate::steps`]
 //! の `Steps` 非再エクスポートと同じ理由。呼び出し側 `state.root(...)`
 //! 直呼びによる未スタイル描画事故を誘発するため）。状態管理・hydration が
 //! 必要な呼び出し側は
 //! [`fandhe_frontend_headless_ui::questionnaire::Questionnaire`] を直接
-//! import し、実際の描画は本モジュールの styled パーツ関数を組み合わせて
-//! 構築すること。[`QuestionProps`]/[`QuestionnaireAction`] の 2 型のみを
+//! import し、描画は本モジュールの styled パーツ関数で構築すること。[`QuestionProps`]/[`QuestionnaireAction`] の 2 型のみを
 //! 選択的に再エクスポートする（[`crate::steps`] の `StepsAction` 再
 //! エクスポートと同型）。
 //!
@@ -42,17 +40,17 @@
 //! `data-skipped`/`data-required`/`data-invalid`/`data-disabled`/
 //! `data-complete`）を [`StateCondition::Attr`]/[`StateCondition::AttrEq`]
 //! で参照するのみで見た目を切り替える。各パーツは呼び出し側 `class` を
-//! `drop_class_attr` で除去してから委譲する（class 属性を自前で付与
-//! しない）。
+//! `drop_class_attr` で除去してから委譲する（class 属性は自前で付与しない）。
 //!
 //! # `question` slot の `hidden` 属性と base `display` の関係
 //!
 //! headless `question` は非 active（completed/upcoming）に必ず `hidden`
 //! 属性を付与する（`crates/headless-ui/src/questionnaire.rs` 参照）。
 //! `question` base は `display: flex` を持つため、`[hidden]{display:none}`
-//! という UA 既定スタイルは `display: flex` に **上書きされてしまう**
-//! （詳細度は属性セレクタと同等だが、後勝ちの CSS カスケードにより base
-//! 規則が UA スタイルを上書きする）。そのため
+//! という UA 既定スタイルは `display: flex` に **上書きされてしまう**（詳細度は
+//! 属性セレクタと同等だが、後勝ちの CSS カスケードにより base 規則が UA スタイルを
+//! 上書きする）。
+//! そのため
 //! `.state("question", StateCondition::Attr("hidden"), [display: none])`
 //! を明示的に追加する（[`crate::tour`]/[`crate::dialog`] の positioner
 //! 等、`display` を持つ base への `[hidden]` 明示規則と同型の対策）。
@@ -83,9 +81,8 @@
 //! **既知の制約**: `fandhe-frontend-wasm-full`（イシュー #2118）はクライ
 //! アント側遷移で `aria-valuenow`/`aria-valuetext` を更新するが、本
 //! custom property は更新しない。そのためステップ遷移直後はアプリ側の
-//! 再描画（headless `Questionnaire` rustdoc が既に契約化している）まで
-//! ゲージが古い値を示す（out-of-scope、後続イシューでの拡張余地として
-//! 記録する）。
+//! 再描画（headless `Questionnaire` rustdoc が契約化している）まで
+//! ゲージが古い値を示す（out-of-scope）。
 //!
 //! # 選択肢の choice card 風表示（子孫セレクタ + 併用必須の注意）
 //!

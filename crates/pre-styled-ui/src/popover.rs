@@ -1,7 +1,7 @@
 //! styled Popover（headless ラッパー第 2 弾、イシュー #664、親 #520/#545）。
 //!
-//! `fandhe_frontend_headless_ui::popover`（イシュー #532）の Root / Trigger /
-//! Anchor / Positioner / Arrow / ArrowTip / Content / Title / Description /
+//! `fandhe_frontend_headless_ui::popover` の Root / Trigger / Anchor /
+//! Positioner / Arrow / ArrowTip / Content / Title / Description /
 //! CloseTrigger / Indicator 11 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::popover::Popover`] 状態機械をそのまま
 //! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
@@ -12,9 +12,8 @@
 //!
 //! `trigger` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを
 //! `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]）。`content`
-//! の開閉は、イシュー #2388 で `data-state` state から
-//! [`crate::recipe::SlotRecipe::presence_transition`]（`[hidden]` 属性
-//! state + `@starting-style`）へ移行した（下記「トランジション」節
+//! の開閉は [`crate::recipe::SlotRecipe::presence_transition`]（`[hidden]`
+//! 属性 state + `@starting-style`）で表現する（下記「トランジション」節
 //! 参照）。
 //!
 //! # キーボード操作系属性の反映
@@ -34,11 +33,9 @@
 //! `z-index: 10`。[`crate::dialog`] のビューポート全体オーバーレイ
 //! （z-index: 1000/1001）とは役割が異なる）。`positioner` は base 規則で
 //! `display` を宣言しないため、closed 時に headless 層が付与する `hidden`
-//! 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能する
-//! （[`crate::dialog`] の `positioner` のように `display: flex` 等の base
-//! 宣言で UA 既定を上書きしていないため、`[hidden]` の明示的な上書き規則は
-//! 不要。dialog で発生した PR #575 Bugbot 指摘（High）と同種の不具合を
-//! 構造的に回避する）。
+//! 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能し、
+//! `[hidden]` の明示的な上書き規則は不要（[`crate::dialog`] の `positioner`
+//! が `display: flex` 等で UA 既定を上書きして起きる不具合を構造的に回避する）。
 //!
 //! # `--fandhe-reference-width` の消費（イシュー #664 受け入れ条件 2）
 //!
@@ -48,11 +45,10 @@
 //! 消費する（[`crate::select`] と同じフォールバック判断。popover の
 //! `content` は menu/select の listbox と異なり任意の自由形式コンテンツを
 //! 保持するため、`auto` フォールバックが `10rem` 固定より適切）。
-//! `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）はイシュー
-//! #1534 時点では [`crate::menu`] と同じ理由で対象外としていたが、イシュー
-//! #2210 で `arrow`/`arrow-tip`/`positioner[data-positioned]`/
-//! `positioner[data-side=...]` を消費するよう実装した（下記「arrow /
-//! arrow-tip の `data-side` 連動」節参照）。
+//! `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は
+//! `arrow`/`arrow-tip`/`positioner[data-positioned]`/
+//! `positioner[data-side=...]` が消費する（下記「arrow / arrow-tip の
+//! `data-side` 連動」節参照）。
 //!
 //! # arrow / arrow-tip の `data-side` 連動（イシュー #2210）
 //!
@@ -65,19 +61,19 @@
 //! 結合子（イシュー #708 で意図的に非採用）は使わない。SSR は常に bottom
 //! 配置のため `positioner` 自体のジオメトリ（position/top/left 等）は
 //! `data-side` state で宣言しない（純追加に保つ判断、[`crate::menu`] と
-//! 同型）。また `positioner` に wasm 層が付与する `data-positioned`
-//! マーカーが立ったら確定座標（viewport 座標系の `position: fixed`）へ
-//! 切り替える規則も追加した（SSR 静的フォールバックは不変）。
+//! 同型）。`positioner` に wasm 層が付与する `data-positioned` マーカーが
+//! 立ったら確定座標（viewport 座標系の `position: fixed`）へ切り替える
+//! （SSR 静的フォールバックは不変）。
 //! **[`crate::menu`] と異なり `transform: translate3d(...)` は使わず
 //! `top`/`left` へ直接 `--fandhe-x`/`--fandhe-y` を消費させる**: popover
 //! の `content` は任意のネストした Tooltip/Menu/Popover を保持しうるが、
 //! `transform` を持つ祖先は `position: fixed` な子孫の包含ブロックを
 //! 作り直してしまう（CSS の仕様）ため、`transform` を使うと nested
 //! overlay の座標が `wasm-full` の `reposition_one`（viewport 基準の
-//! 座標をそのまま子へ設定する契約）と不整合を起こす（codex レビュー
-//! 指摘、イシュー #2210 PR #2334）。回転値は floating（positioner）が anchor の
-//! どちら側に出るかで決まる（`arrow`/`arrow-tip` は `border-left`/
-//! `border-top` 固定 + `translate(-50%, -50%)` で辺上に中心配置する前提）:
+//! 座標をそのまま子へ設定する契約）と不整合を起こす。回転値は
+//! floating（positioner）が anchor のどちら側に出るかで決まる
+//! （`arrow`/`arrow-tip` は `border-left`/`border-top` 固定 +
+//! `translate(-50%, -50%)` で辺上に中心配置する前提）:
 //!
 //! | `data-side` | floating の位置 | 先端の向き | rotate |
 //! |---|---|---|---|
@@ -96,77 +92,66 @@
 //!   （オーバーレイの配置・寸法がコンテンツ起因の popover/tooltip には
 //!   提供しない）に従い、意図的に単一スケールのまま据え置く（下記
 //!   スコープ外節参照）。
-//! - **色**: `content` の `box-shadow` に残っていた唯一の生色リテラル
-//!   （`rgba(0, 0, 0, 0.15)`）は shadow トークン化（後述）で解消した。
+//! - **色・ダーク**: `content` の影はダーク値内蔵の
+//!   `var(--fandhe-shadow-md)` でダーク追従し、生色リテラルを持たない。
+//!   他の宣言はすべて色トークン参照のみ。
 //! - **状態（`data-*`）**: headless 層（`crates/headless-ui/src/
 //!   popover.rs`）の `trigger` は `disabled`/`data-disabled` を出力する
 //!   （[`crate::hover_card`] の「disabled 概念なし」判断はここでは
-//!   当てはまらない）。[`crate::recipe::disabled_declarations`] を `trigger`
-//!   の `data-disabled` 状態へ新設した（[`crate::button`](mod@crate::button) と同じ判断）。
-//!   `trigger[data-state=open]`/`content[data-state=closed]` の既存連動は
-//!   維持する。
-//! - **ダーク**: `content` の影が生リテラルでダーク非追従だった点を、
-//!   ダーク値内蔵の `var(--fandhe-shadow-md)` へ移行して解消した。他の
-//!   宣言はすべて色トークン参照のみで既にダーク追従済み。
-//! - **フォーカス**: `trigger`/`close-trigger` の `:focus-visible` を直書き
-//!   2 宣言から [`crate::recipe::focus_ring_declarations`]
-//!   （`FocusRingColor::Token`、palette 軸を持たないため）へ canonical 化
-//!   した（[`crate::hover_card`] と同じ判断）。
-//! - **余白・角丸・影**: `trigger` の `border-radius`（生値 `0.375rem`）を
-//!   `var(--fandhe-radius-md, 0.375rem)` へ、`content` の `border-radius`
-//!   （生値）を `docs/design/pre-styled-ui-scale-tokens.md` §3.1「面パネル
-//!   = lg」の分類（popover を名指し）に従い `var(--fandhe-radius-lg,
-//!   0.5rem)` へ、`content` の `box-shadow`（生値）を同文書 §3.2
-//!   「dropdown 型 overlay = md」に従い `var(--fandhe-shadow-md, 0 4px 6px
-//!   rgba(0, 0, 0, 0.15))` へ、`positioner` の `z-index`（生値 `10`）を
-//!   同文書 §3.4 の `popover` 段トークン（`var(--fandhe-z-index-popover,
-//!   10)`）へそれぞれ移行した（fallback は旧来値を維持し `stylesheet()`
-//!   単独利用者のテーマ CSS 未注入時にも壊れない、[`crate::hover_card`]/
-//!   [`crate::toast`]/[`crate::date_picker`] と同じ後方互換方針）。
-//!   `close-trigger` にも `border-radius: var(--fandhe-radius-sm)` と
-//!   `padding: var(--fandhe-space-1)` を新設した（下記「`close-trigger` の
-//!   スタイル調整」節参照）。
-//! - **hover**: `trigger`/`close-trigger` とも `:hover` 装飾がなかった点を
-//!   新設した。両者ともボタン実体で面を持つため
+//!   当てはまらない）。`trigger` の `data-disabled` 状態へ
+//!   [`crate::recipe::disabled_declarations`] を登録する
+//!   （[`crate::button`](mod@crate::button) と同じ判断）。`close-trigger` は
+//!   headless 層に disabled 概念を持たないため対象外（N/A）。
+//! - **フォーカス**: `trigger`/`close-trigger` の `:focus-visible` は
+//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`、
+//!   palette 軸を持たないため）の canonical 形（[`crate::hover_card`] と
+//!   同じ判断）。
+//! - **余白・角丸・影**: `trigger` の `border-radius` は
+//!   `var(--fandhe-radius-md, 0.375rem)`、`content` の `border-radius` は
+//!   `docs/design/pre-styled-ui-scale-tokens.md` §3.1「面パネル = lg」の
+//!   分類（popover を名指し）に従い `var(--fandhe-radius-lg, 0.5rem)`、
+//!   `content` の `box-shadow` は同文書 §3.2「dropdown 型 overlay = md」に
+//!   従い `var(--fandhe-shadow-md, 0 4px 6px rgba(0, 0, 0, 0.15))`、
+//!   `positioner` の `z-index` は同文書 §3.4 の `popover` 段トークン
+//!   （`var(--fandhe-z-index-popover, 10)`）。fallback は旧来値を維持し
+//!   `stylesheet()` 単独利用者のテーマ CSS 未注入時にも壊れない
+//!   （[`crate::hover_card`]/[`crate::toast`]/[`crate::date_picker`] と同じ
+//!   後方互換方針）。`close-trigger` には `border-radius:
+//!   var(--fandhe-radius-sm)` と `padding: var(--fandhe-space-1)` を付ける
+//!   （下記「`close-trigger` のスタイル調整」節参照）。
+//! - **hover**: `trigger`/`close-trigger` はボタン実体で面を持つため
 //!   [`crate::recipe::hover_bg_muted`]（base の `--fandhe-hover-bg` 定義）+
 //!   [`crate::recipe::StateCondition::Hover`] 経由の
 //!   [`crate::recipe::hover_surface_declarations`]（`background` 切替）を
 //!   登録する（[`crate::dialog`] の `trigger`/`close-trigger` と同型）。
-//! - **disabled**: 前述のとおり `trigger` へ
-//!   [`crate::recipe::disabled_declarations`] を新設した。`close-trigger`
-//!   は headless 層に disabled 概念を持たないため対象外（N/A）。
 //! - **トランジション**: `trigger` へ
 //!   [`crate::recipe::transition_declarations`]（`"background, border-color"`、
 //!   `MotionDuration::Fast`。`data-state=open` の `border-color` 変化も
 //!   対象に含む）、`close-trigger` へ同ヘルパ（`"background"`、
-//!   `MotionDuration::Fast`）を新設した。`prefers-reduced-motion` は
+//!   `MotionDuration::Fast`）を登録する。`prefers-reduced-motion` は
 //!   [`crate::theme::Theme::to_css`] の duration 一括 0ms 化で自動的に
-//!   尊重される。**`content` の開く演出（enter）**（イシュー #2388）は
-//!   [`crate::recipe::SlotRecipe::presence_transition`] で実装済み。
-//!   旧来（PR #1799）は headless 層が closed 時に即座に `hidden` 存在
-//!   属性を付与し UA 既定 `[hidden] { display: none }` が同時に適用
-//!   されるため transition の開始点・終了待ちのいずれも成立せず描画
-//!   されない問題があった（本イシュー当初はスコープ外としていた）。
-//!   `presence_transition` は `transition-behavior: allow-discrete`
-//!   を `display` にも付与することでこれを構造的に解決しており、
-//!   `content[data-state="closed"] { visibility: hidden }` の旧 state
-//!   （冗長かつ新演出と衝突するため）は削除した。**閉じる演出（exit）
-//!   は本イシューのスコープでは成立しない**: headless 層は閉じる際に
-//!   `content` と祖先 `positioner` の両方へ `hidden` を付与するが、
-//!   `positioner` 自身は本 preset の対象外（下記「本イシューのスコープ
-//!   外」節参照）のため UA 既定 `display: none` が即座に適用され、
-//!   その子孫である `content` の opacity/transform 遷移は描画される前に
-//!   祖先ごと非表示になる（`presence_transition` rustdoc「適用範囲」節・
-//!   `docs/design/collapsible-height-animation.md` §12.3 参照。codex
-//!   レビュー指摘、PR #2443）。
+//!   尊重される。**`content` の開く演出（enter）**は
+//!   [`crate::recipe::SlotRecipe::presence_transition`] で実装している。
+//!   headless 層は closed 時に即座に `hidden` 存在属性を付与し UA 既定
+//!   `[hidden] { display: none }` が同時に適用されるため、通常の transition
+//!   では開始点・終了待ちのいずれも成立しない。`presence_transition` は
+//!   `transition-behavior: allow-discrete` を `display` にも付与すること
+//!   でこれを構造的に解決する。**閉じる演出（exit）は本イシューのスコープでは成立しない**:
+//!   headless 層は閉じる際に `content` と祖先 `positioner` の両方へ
+//!   `hidden` を付与するが、`positioner` 自身は本 preset の対象外（下記
+//!   「本イシューのスコープ外」節参照）のため UA 既定 `display: none` が
+//!   即座に適用され、その子孫である `content` の opacity/transform 遷移は
+//!   描画される前に祖先ごと非表示になる（`presence_transition` rustdoc
+//!   「適用範囲」節・`docs/design/collapsible-height-animation.md` §12.3
+//!   参照）。
 //!
 //! ## `close-trigger` のスタイル調整（ゴーストボタン絶対配置は見送り）
 //!
 //! [`crate::dialog`]（イシュー #1693）は `close-trigger` を `content` 右上へ
 //! 絶対配置するゴーストアイコンボタンへ改修し、children 契約をアイコン
-//! 専用へ破壊的変更した。本イシューでは popover の `close-trigger` へ同型の
-//! 絶対配置化は適用せず、hover surface + transition + canonical フォーカス
-//! リング + `border-radius`/`padding` の付与までに留める。理由:
+//! 専用へ破壊的変更した。popover の `close-trigger` へ同型の絶対配置化は
+//! 適用せず、hover surface + transition + canonical フォーカスリング +
+//! `border-radius`/`padding` の付与までに留める。理由:
 //! 絶対配置化には `content` への `position: relative` 追加と children 契約
 //! 変更（アイコン専用化、マイナーバンプ）が連鎖し、参照サイト比較による
 //! 意匠是正という本イシューの範囲を超える。必要であれば
@@ -187,9 +172,8 @@
 //! いない制約がある（[`crate::hover_card`] のイシュー #2032 突合時と同種の
 //! 制約）。公式ページの Example 構成に基づいて以下を判定した。
 //!
-//! - **Basic**: 既存の `root`/`trigger`/`positioner`/`content`/`title`/
-//!   `description` の組み合わせで再現済みであり、新規 anatomy パートは
-//!   不要と確認した。
+//! - **Basic**: 既存パーツの組み合わせで再現済みであり、新規 anatomy
+//!   パートは不要。
 //! - **Align**: `data-side`/`data-align` は dropdown 型オーバーレイ全体
 //!   （[`crate::menu`]/[`crate::select`]/[`crate::combobox`]/本モジュール/
 //!   [`crate::tooltip`]/[`crate::hover_card`]）に共通して静的 CSS を持たず、
@@ -202,17 +186,14 @@
 //!   ロジックを持たない静的表示であり、`docs/policy/
 //!   intentional-non-adoption.md` §3.25 規則 1（UI コンポーネント層へ
 //!   アプリケーションロジックを内包する部品は実装しない）にも抵触しない。
-//!   本リポジトリには既に [`crate::field`]（イシュー #2014 で shadcn/ui
-//!   突合済み）と [`crate::input`](mod@crate::input) が存在し、これらを [`content`] の自由な
+//!   [`crate::field`] と [`crate::input`](mod@crate::input) を [`content`] の自由な
 //!   `children: Vec<Node>` へ組み合わせるだけで再現可能であり、新規
-//!   anatomy パート・新規 CSS は不要と確認した。docs サイトの Examples 節
-//!   新設（`crates/docs-site/src/component_specs_overlay.rs` の
-//!   `ex_popover_dimensions_form`）で可視化した（本モジュールの
-//!   `recipe()`/公開シグネチャ/CSS 出力は一切変更しない）。
+//!   anatomy パート・新規 CSS は不要（docs サイトの Examples 節
+//!   `crates/docs-site/src/component_specs_overlay.rs` の
+//!   `ex_popover_dimensions_form` で可視化）。
 //! - **RTL**: 本リポジトリに RTL 対応の前例は乏しく（[`crate::marquee`](mod@crate::marquee)
 //!   が唯一 `dir="rtl"` 環境での崩れをスコープ外と明記する例）、本モジュール
-//!   でも RTL 対応は実装せず本イシューのスコープ外とする（下記スコープ外
-//!   節参照）。
+//!   でも RTL 対応は実装せずスコープ外とする（下記スコープ外節参照）。
 //!
 //! 参照競合の判定: なし（今回の補完はいずれも既存パーツの合成パターンの
 //! 追加のみで、既存トークン値との競合は発生しない）。
@@ -226,15 +207,12 @@
 //!   ドキュメント（`crates/headless-ui/src/popover.rs`）で既にスコープ外と
 //!   明記済みであり、本モジュールもそれを継承する。
 //! - `close-trigger` の絶対配置ゴーストボタン化（上記節参照）はイシュー
-//!   #1534 のスコープ外とする。`content` の開く演出（enter）は当初
-//!   イシュー #1534 のスコープ外としていたが、イシュー #2388 で
-//!   `presence_transition`（上記「トランジション」節参照）により実装済み。
+//!   #1534 のスコープ外とする。
 //! - `positioner` の開閉フェード演出・および `positioner` の即時
-//!   非表示化に起因する `content` の閉じる演出（exit）は本イシューの
-//!   スコープ外とする（上記「トランジション」節参照。positioner に
-//!   `hidden` が付く部品構成の共通課題であり、
-//!   `docs/design/collapsible-height-animation.md` §12.3 の再評価
-//!   トリガーに委ねる）。
+//!   非表示化に起因する `content` の閉じる演出（exit）はスコープ外とする
+//!   （上記「トランジション」節参照。positioner に `hidden` が付く部品
+//!   構成の共通課題であり、`docs/design/collapsible-height-animation.md`
+//!   §12.3 の再評価トリガーに委ねる）。
 //! - `docs/design/component-coverage-map.md` の shadcn 列更新は姉妹イシュー
 //!   #2004（Phase 0）の担当範囲であり、本イシューでは触らない。
 //! - RTL（方向性）対応はイシュー #2037 のスコープ外とする。
@@ -313,16 +291,14 @@ fn recipe() -> SlotRecipe {
                 // 方針）。
                 decl("z-index", "var(--fandhe-z-index-popover, 10)"),
                 decl("margin-top", "var(--fandhe-space-1)"),
-                // イシュー #2210 Bugbot 指摘（[`crate::menu`] と同型）:
-                // `--fandhe-popover-arrow-rotate` は継承される CSS custom
+                // （[`crate::menu`] と同型）`--fandhe-popover-arrow-rotate` は継承される CSS custom
                 // property のため、data-side が既定（未指定 = bottom
                 // 相当）の positioner にもこの base 規則でフォールバック値
                 // （45deg）を明示的に再定義し、祖先からの意図しない継承を
                 // 断つ。`positioner[data-side=...]` state（詳細度 3）は
                 // この base 規則（詳細度 2）より常に優先される。
                 decl("--fandhe-popover-arrow-rotate", "45deg"),
-                // codex-review 再指摘（イシュー #2210 PR #2334、cursor bot
-                // Medium）: `--fandhe-popover-arrow-rotate` と同型の継承
+                // `--fandhe-popover-arrow-rotate` と同型の継承
                 // 断ち切りを、wasm 実測座標（`--fandhe-arrow-x`/`-y`。
                 // `crates/wasm-full/src/position.rs::wiring::
                 // reposition_one` が open な positioner/arrow 自身へ
@@ -331,7 +307,7 @@ fn recipe() -> SlotRecipe {
                 // Popover が、自身がまだ `reposition_one` で位置決めされて
                 // いない間（初回ペイント・非表示時点等）に祖先の
                 // `--fandhe-arrow-x`/`-y`（実 px 座標）をそのまま継承して
-                // しまう可能性があった。`initial`（guaranteed-invalid
+                // しまう可能性がある。`initial`（guaranteed-invalid
                 // value）を明示することで、arrow 規則の `var(--fandhe-arrow-x,
                 // 50%)`/`var(--fandhe-arrow-y, 0)` のフォールバックへ必ず
                 // 戻す。inline style は常にこの stylesheet 規則より優先
@@ -493,7 +469,7 @@ fn recipe() -> SlotRecipe {
         // base の `positioner` 規則（absolute）より詳細度が高く、CSS
         // 記述順（states は最後尾）でも上書きする。
         //
-        // codex レビュー指摘（イシュー #2210 PR #2334）: [`crate::menu`] は
+        // [`crate::menu`] は
         // 同じ確定座標を `transform: translate3d(...)` で消費するが、
         // popover の `content` は任意のネストした Tooltip/Menu/Popover を
         // 保持しうる。`transform` を持つ祖先は `position: fixed` な子孫の
@@ -707,7 +683,7 @@ mod tests {
 
     #[test]
     fn positioner_data_positioned_rule_never_uses_transform() {
-        // codex レビュー指摘の回帰固定（イシュー #2210 PR #2334）: popover
+        // 回帰固定: popover
         // の `content` は任意のネストした Tooltip/Menu/Popover を保持し
         // うるため、`positioner[data-positioned]` に `transform` を持たせ
         // ない（`transform` を持つ祖先は `position: fixed` な子孫の包含
