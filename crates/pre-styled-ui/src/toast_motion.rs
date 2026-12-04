@@ -34,7 +34,7 @@
 //! [`FLIP_AUTO_ATTR`] として保持する。ドリフトは
 //! `crates/pre-styled-ui/tests/motion_toast_css.rs` が wasm-full 側ソース
 //! を読んで fail-closed に検知する、`button_motion_attr_drift.rs` と同型）。
-//! 同様に挿入・削除・並べ替え時の滑らかな移動は layout FLIP（#2518）が
+//! 同様に挿入・削除・並べ替え時の滑らかな移動は layout FLIP が
 //! [`FLIP_AUTO_ATTR`] を見て担う。[`stack_group_keyed`] は
 //! `crate::toast::group` の出力へこの 3 属性を付けたうえで
 //! `fandhe_frontend_core::keyed::keyed_list` を呼ぶ薄い合成関数であり、
@@ -72,16 +72,16 @@
 //! （実装計画 §7.2）。
 //!
 //! 積層時の縮小・オフセットは独立プロパティ（`translate`/`scale`）では
-//! なく単一の `transform` プロパティで表現する（codex-review 指摘対応、
-//! イシュー #2543）。`crates/frontend-animation/src/flip.rs` の
+//! なく単一の `transform` プロパティで表現する。
+//! `crates/frontend-animation/src/flip.rs` の
 //! `has_independent_transform_property` は要素自身・祖先が `translate`/
 //! `scale`/`rotate` のいずれかを持つ場合、実際に適用中の変形を
 //! `transform` プロパティ読み取りだけでは捕捉できないため契約絞り込み
 //! として layout FLIP の再生自体を省略する（`OriginalStyle::unsupported`/
 //! `ancestor_linear_matrix` が `None` を返す経路）。積層時の toast root は
-//! 常に非 0 の `translate`/`scale` を持ちうるため、独立プロパティのまま
-//! では [`FLIP_AUTO_ATTR`] を付与していても挿入・削除・並べ替え時の FLIP
-//! アニメーションが常に省略されてしまい、自動配線契約と矛盾する。
+//! 常に非 0 の `translate`/`scale` を持ちうるため、独立プロパティでは
+//! [`FLIP_AUTO_ATTR`] を付与していても挿入・削除・並べ替え時の FLIP
+//! アニメーションが常に省略され、自動配線契約と矛盾する。
 //!
 //! # reduced-motion（WCAG 2.3.3）
 //!

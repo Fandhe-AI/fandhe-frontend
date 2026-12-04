@@ -11,12 +11,11 @@
 //! - [`Theme::to_css`] の出力は静的 `.css` ファイルとして配信する利用形態、または
 //!   [`crate::stylesheet::StyleSheet::push_theme`] で取り込んで
 //!   [`crate::stylesheet::StyleSheet::style_element`] により `<style>` 要素へ
-//!   埋め込む利用形態の両方を前提とする（#605、`raw_html()` は
+//!   埋め込む利用形態の両方を前提とする（`raw_html()` は
 //!   [`crate::stylesheet::StyleSheet`] 内のレビュー済み 1 箇所に限定、
 //!   [`crate`] の rustdoc 参照）。
-//! - [`color_var`] / [`space_var`] / [`typography_var`] は、イシュー #548（variant
-//!   API）・#550/#551（styled 部品）が `var(--fandhe-...)` 参照を組み立てる際に使う
-//!   想定のヘルパ。
+//! - [`color_var`] / [`space_var`] / [`typography_var`] は、variant API・styled
+//!   部品が `var(--fandhe-...)` 参照を組み立てる際に使うヘルパ。
 //!
 //! # セキュリティ上の不変条件（REQ-1 相当、CSS 文脈）
 //!
@@ -25,8 +24,8 @@
 //! 宣言追加・セレクタ脱出・`url(javascript:...)` が構成不可能であり、`<` `>` `/` を
 //! 拒否するため `</style>` 脱出も構成不可能になる。core の `escape_html`（HTML
 //! 文脈のエスケープ）とは独立した、CSS 文脈専用の入力検証層である。既存
-//! トークンを上書きする `upsert_*`（イシュー #1138）も同じ allowlist 検証を
-//! 唯一の入口とし、迂回経路を持たない。
+//! トークンを上書きする `upsert_*` も同じ allowlist 検証を唯一の入口とし、
+//! 迂回経路を持たない。
 
 use std::error::Error;
 use std::fmt;
@@ -46,26 +45,24 @@ pub enum ThemeError {
     },
     /// 同一グループ内で既に登録済みのトークン名が再度渡された（上書きによる意図しない
     /// 挙動を防ぐため fail-closed で拒否する）。`push_*` 系のみが返す。既定値の
-    /// 上書き等、意図的に上書きしたい場合は `upsert_*`（イシュー #1138）を使う。
+    /// 上書き等、意図的に上書きしたい場合は `upsert_*` を使う。
     DuplicateTokenName {
         /// 重複していたトークン名。
         name: String,
     },
     /// [`Theme::push_z_index`] / [`Theme::upsert_z_index`] に渡された値が
-    /// `z-index` プロパティとして無効だった（イシュー #1423、codex-review
-    /// #1705 P1 指摘）。`CssValue` の文字 allowlist は満たすが、`z-index` の
-    /// 値として意味を持たない入力（例: `red` `1rem` `url(foo)`）をここで
-    /// 拒否する。許可されるのは整数（符号任意）と CSS グローバル値
-    /// （`auto` `inherit` `initial` `revert` `revert-layer` `unset`）のみ。
+    /// `z-index` プロパティとして無効だった。`CssValue` の文字 allowlist
+    /// は満たすが、`z-index` の値として意味を持たない入力（例: `red`
+    /// `1rem` `url(foo)`）をここで拒否する。許可されるのは整数（符号任意）と
+    /// CSS グローバル値（`auto` `inherit` `initial` `revert` `revert-layer` `unset`）のみ。
     InvalidZIndexValue {
         /// 検証に失敗した入力。
         value: String,
     },
     /// [`Theme::push_focus_ring`] / [`Theme::upsert_focus_ring`] に渡された
-    /// 値が `outline-width`/`outline-offset` の寸法値として無効だった
-    /// （イシュー #1424、codex-review #1707 P1 指摘）。`CssValue` の文字
-    /// allowlist は満たすが、色・`rgba(...)` 等の寸法として無効な値を
-    /// ここで拒否する。フォーカスリング色は本バリアントの対象外
+    /// 値が `outline-width`/`outline-offset` の寸法値として無効だった。
+    /// `CssValue` の文字 allowlist は満たすが、色・`rgba(...)` 等の寸法
+    /// として無効な値をここで拒否する。フォーカスリング色は本バリアントの対象外
     /// （[`Theme::push_color`]（`focus-ring` 名）が別途担う）であり、色
     /// 以外の無効値（例: `expression(...)`（`CssValue::new` 側で既に拒否）
     /// を除く任意の非寸法トークン）が寸法値としてそのまま `outline` 宣言に
@@ -78,7 +75,7 @@ pub enum ThemeError {
         value: String,
     },
     /// [`Theme::push_breakpoint`] / [`Theme::upsert_breakpoint`] に渡された
-    /// 値が breakpoint の閾値として無効だった（イシュー #2197）。`CssValue`
+    /// 値が breakpoint の閾値として無効だった。`CssValue`
     /// の文字 allowlist は満たすが、`@media (min-width: ...)` の値として
     /// 意味を持たない入力（色・`var(...)`・`calc(...)`・負値・単位なし
     /// 数値〔`0` を除く〕・CSS-wide keyword）をここで拒否する。許可される
@@ -148,8 +145,7 @@ impl CssValue {
     ///
     /// ASCII 英数字・空白・`#` `%` `.` `,` `(` `)` `-` `_` `+` のみ。
     /// `+` は `z-index` 等の CSS `<integer>` が許可する正符号
-    /// （`+1` `+1600` 等、イシュー #1423・codex-review #1705 P1 指摘）を
-    /// 表現するために許可する。`+` 自体は宣言追加・セレクタ脱出・
+    /// （`+1` `+1600` 等）を表現するために許可する。`+` 自体は宣言追加・セレクタ脱出・
     /// スクリプト実行のいずれの構文要素にもならないため、下記拒否文字の
     /// 安全性不変条件を弱めない。
     ///
@@ -637,10 +633,10 @@ const DEFAULT_TYPOGRAPHY: &[(&str, &str)] = &[
 /// `toast.rs` が既に使っていた未宣言変数 `--fandhe-z-index-toast` は
 /// この正式トークン化を受けてテーマ側の宣言を追加したが、`toast.rs` 側の
 /// `var(--fandhe-z-index-toast, 9999)` fallback は維持している
-/// （codex-review #1705 P1 指摘: `Theme::empty()` から必要トークンのみ
-/// 構築する既存利用者・`toast::stylesheet()` 単独利用者ではテーマ CSS が
-/// 注入されず未定義のままになり得るため、公開クレートの既存 CSS 契約を
-/// 壊さないよう fallback を残す）。
+/// （`Theme::empty()` から必要トークンのみ構築する既存利用者・
+/// `toast::stylesheet()` 単独利用者ではテーマ CSS が注入されず未定義の
+/// ままになり得るため、公開クレートの既存 CSS 契約を壊さないよう
+/// fallback を残す）。
 const DEFAULT_Z_INDICES: &[(&str, &str)] = &[
     ("hide", "-1"),
     ("base", "0"),
@@ -942,8 +938,7 @@ impl Theme {
     /// - `name` が [`TokenName`] の命名規則を満たさない場合
     /// - `value` が `outline-width`/`outline-offset` の寸法値として無効な
     ///   場合（[`ThemeError::InvalidFocusRingValue`]。CSS `<length>` と
-    ///   CSS グローバル値のみ許可、詳細は同バリアントの rustdoc 参照。
-    ///   codex-review #1707 P1 指摘対応）
+    ///   CSS グローバル値のみ許可、詳細は同バリアントの rustdoc 参照）
     /// - `name` が focus_ring グループ内で既に登録済みの場合（[`ThemeError::DuplicateTokenName`]）
     pub fn push_focus_ring(&mut self, name: &str, value: &str) -> Result<(), ThemeError> {
         let name = TokenName::new(name)?;
@@ -1117,8 +1112,7 @@ impl Theme {
     /// # Errors
     ///
     /// `name` / `value` のいずれかが検証を通過しない場合。`value` の検証は
-    /// [`Theme::push_focus_ring`] と同一（[`ThemeError::InvalidFocusRingValue`]。
-    /// codex-review #1707 P1 指摘対応）。
+    /// [`Theme::push_focus_ring`] と同一（[`ThemeError::InvalidFocusRingValue`]）。
     pub fn upsert_focus_ring(&mut self, name: &str, value: &str) -> Result<(), ThemeError> {
         let name = TokenName::new(name)?;
         let value = validate_focus_ring_value(value, FocusRingTokenKind::from_name(&name))?;
@@ -1184,28 +1178,24 @@ impl Theme {
     ///    colors → spaces → typography → radii → shadows → z-indices →
     ///    focus-ring → sizes → motions → breakpoints の順。radii/z-indices/
     ///    focus-ring/sizes/motions/breakpoints はモード非依存のため 1 値、
-    ///    shadows は light 値をここに出力する。イシュー #606 で追加した
-    ///    radii/shadows、イシュー #1423 で追加した z-indices、イシュー
-    ///    #1424 で追加した focus-ring（寸法。リング色は `colors` グループの
-    ///    `focus-ring` エントリが担う）、イシュー #1678 で追加した sizes、
-    ///    イシュー #1425 で追加した motions、イシュー #2197 で追加した
-    ///    breakpoints（参照専用。`crate::recipe::SlotRecipe::breakpoint`
+    ///    shadows は light 値をここに出力する。focus-ring は寸法のみで、
+    ///    リング色は `colors` グループの `focus-ring` エントリが担う。
+    ///    breakpoints は参照専用で、`crate::recipe::SlotRecipe::breakpoint`
     ///    の `@media` 閾値には影響しない、[`Theme::push_breakpoint`]
-    ///    rustdoc 参照）はいずれも末尾に純追加する構成のため、当該グループを
-    ///    push しないテーマの出力は追加前とバイト同一になる）
+    ///    rustdoc 参照。radii 以降のグループは末尾に純追加する構成のため、
+    ///    当該グループを push しないテーマの出力は追加前とバイト同一になる）
     /// 2. `:root[data-theme="light"] { color-scheme: light; }`
     /// 3. `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ... } }`
     ///    （dark 値。OS 設定追従。colors → shadows の順）
     /// 4. `:root[data-theme="dark"] { ... }`（dark 値。明示指定は常に勝つ。
     ///    3 と同特異度のため、末尾に置く出力順序でメディアクエリより優先させる）
     /// 5. `@media (prefers-reduced-motion: reduce) { :root { --fandhe-motion-duration-...: 0ms; } }`
-    ///    （イシュー #1425。motions のうち名前が `duration-` で始まるものが
-    ///    1 件以上あるときのみ出力する。イシュー #2380 で追加した
-    ///    `duration-faster`/`duration-slower` も同 prefix により自動で
-    ///    このブロックへ包含される。`transition: none` ではなく `0ms` を
-    ///    選ぶのは、`transition-property` の宣言自体は維持しつつ遷移時間だけ
-    ///    ゼロ化することで、`transitionend` イベントに依存する JS 側の
-    ///    ロジックを壊さないため。easing トークンはそれ単体では動きを
+    ///    （motions のうち名前が `duration-` で始まるものが 1 件以上
+    ///    あるときのみ出力する。`duration-faster`/`duration-slower` も
+    ///    同 prefix によりこのブロックへ包含される。`transition: none`
+    ///    ではなく `0ms` を選ぶのは、`transition-property` の宣言自体は
+    ///    維持しつつ遷移時間だけゼロ化することで、`transitionend` イベントに
+    ///    依存する JS 側のロジックを壊さないため。easing トークンはそれ単体では動きを
     ///    生まないため対象外）
     ///
     /// 3 と 4 の dark トークン列は同一の内部ヘルパ（`Theme::write_dark_declarations`）
@@ -1213,7 +1203,7 @@ impl Theme {
     ///
     /// 呼び出し元は返り値を静的 `.css` ファイルとして配信する、または
     /// [`crate::stylesheet::StyleSheet::push_theme`] へ渡して `<style>` 要素へ
-    /// 埋め込む（#605、[`crate`] 冒頭の不変条件を参照）。
+    /// 埋め込む（[`crate`] 冒頭の不変条件を参照）。
     #[must_use]
     pub fn to_css(&self) -> String {
         let mut out = String::new();
@@ -1417,8 +1407,7 @@ impl Theme {
     }
 }
 
-/// [`Theme::push_z_index`] / [`Theme::upsert_z_index`] 共通の値検証ロジック
-/// （イシュー #1423、codex-review #1705 P1 指摘）。
+/// [`Theme::push_z_index`] / [`Theme::upsert_z_index`] 共通の値検証ロジック。
 ///
 /// [`CssValue::new`] の文字 allowlist 検証に加え、`z-index` プロパティとして
 /// 意味を持つ値のみを許可する: 符号任意の整数（`-1` `0` `1600` `+1` 等）、または
@@ -1463,9 +1452,8 @@ const CSS_LENGTH_UNITS: &[&str] = &[
 ];
 
 /// [`validate_focus_ring_value`] が値の許可条件をトークン名別に分岐する
-/// ための分類（イシュー #1424、PR #1707 レビュー指摘対応。CSS-wide
-/// keyword の扱いをトークンの実際の生成先文法に合わせて修正した
-/// 2 回目の PR #1707 レビュー指摘対応を含む）。
+/// ための分類（CSS-wide keyword の扱いをトークンの実際の生成先文法に
+/// 合わせる）。
 ///
 /// フォーカスリング寸法トークンは `width`（`outline-width` の値）と
 /// `offset`（`outline-offset` の値、`crates/pre-styled-ui/src/recipe.rs::focus_ring_declarations`
@@ -1491,12 +1479,6 @@ const CSS_LENGTH_UNITS: &[&str] = &[
 ///   実際の CSS プロパティに直結しない拡張用途）には、後方互換のため
 ///   従来どおり寛容な許容集合（`auto` を含む全 CSS-wide keyword + 符号
 ///   任意の長さ）を適用する。
-///
-/// この分類を導入する前は `push_focus_ring("width", "inherit")` が
-/// `outline: inherit solid ...` という無効な shorthand を、
-/// `push_focus_ring("offset", "auto")` が無効な `outline-offset: auto`
-/// を、それぞれ検証を素通りして生成していた（codex-review #1707 P1 指摘、
-/// Cursor Bugbot 同一指摘）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FocusRingTokenKind {
     /// `outline-width` 用（`width` という名前のトークンのみ）。CSS-wide
@@ -1525,9 +1507,8 @@ impl FocusRingTokenKind {
 }
 
 /// [`Theme::push_focus_ring`] / [`Theme::upsert_focus_ring`] 共通の値検証
-/// （イシュー #1424、codex-review #1707 P1 指摘対応。`kind` によるトークン名
-/// 別検証への修正、および CSS-wide keyword の許容範囲を生成先の実際の
-/// 文法に合わせた修正は PR #1707 レビュー指摘対応）。
+/// （`kind` によるトークン名別検証。CSS-wide keyword の許容範囲は生成先の
+/// 実際の文法に合わせる）。
 ///
 /// フォーカスリングの寸法トークンは `crates/pre-styled-ui/src/recipe.rs::focus_ring_declarations`
 /// が `outline-width`/`outline-offset` の値として直接埋め込む。`CssValue`
@@ -1677,11 +1658,11 @@ fn strip_suffix_ignore_ascii_case<'a>(s: &'a str, suffix: &str) -> Option<&'a st
 /// 符号を既に剥がしている前提）。整数部・小数部の少なくとも一方が必須で、
 /// 小数点は高々 1 個まで（[`validate_focus_ring_value`] 専用）。
 ///
-/// 小数点を含む場合は**小数点の後ろに少なくとも 1 桁**を必須とする
-/// （codex-review #1707 P1 指摘）。CSS `<number>` の文法上 `1.`（末尾に
-/// 桁のない小数点）は無効であり、これを許すと `push_focus_ring("width",
-/// "1.px")` のような値が `outline-width` として無効な CSS
-/// （`outline: 1.px solid ...`）をそのまま生成してしまう。一方 `.5`
+/// 小数点を含む場合は**小数点の後ろに少なくとも 1 桁**を必須とする。
+/// CSS `<number>` の文法上 `1.`（末尾に桁のない小数点）は無効であり、
+/// これを許すと `push_focus_ring("width", "1.px")` のような値が
+/// `outline-width` として無効な CSS（`outline: 1.px solid ...`）を
+/// そのまま生成してしまう。一方 `.5`
 /// （先頭に整数部を持たない小数）は CSS `<number>` として有効なため、
 /// 整数部の省略は引き続き許可する（小数部側の省略のみを拒否する非対称
 /// な検証）。
@@ -1899,8 +1880,7 @@ mod tests {
         assert!(CssValue::new("1rem").is_ok());
         assert!(CssValue::new("system-ui, sans-serif").is_ok());
         assert!(CssValue::new("rgba(0, 0, 0)").is_ok());
-        // `+` は z-index 等の正符号付き整数のために許可する
-        // （イシュー #1423・codex-review #1705 P1 指摘）。
+        // `+` は z-index 等の正符号付き整数のために許可する。
         assert!(CssValue::new("+1").is_ok());
         assert!(CssValue::new("+1600").is_ok());
     }
@@ -2304,7 +2284,7 @@ mod tests {
         }
     }
 
-    /// `crate::alert` の `Solid` variant（PR #1825 codex-review P1 是正）が
+    /// `crate::alert` の `Solid` variant が
     /// 使う `<status>-fg`/`<status>-emphasized` の組。Alert 本文は既定 Md で
     /// `font-size-sm`（非大字）のため `LARGE_TEXT_UI_PAIRS`（3:1）ではなく
     /// 本文相当の 4.5:1 契約を満たす必要がある。`accent`/`info` は同値
@@ -2422,7 +2402,7 @@ mod tests {
         assert!(theme.to_css().contains("--fandhe-z-index-toast: 1650;"));
     }
 
-    /// codex-review #1705 P1 指摘の回帰テスト: `CssValue` の文字 allowlist は
+    /// 回帰テスト: `CssValue` の文字 allowlist は
     /// 満たすが `z-index` プロパティとしては無効な値（色名・単位付き寸法・
     /// `url()`）を `push_z_index` が拒否することを固定する。
     #[test]
@@ -2476,7 +2456,7 @@ mod tests {
         assert!(css.contains("--fandhe-z-index-auto: auto;"));
     }
 
-    /// codex-review #1705 P1 回帰: 正符号付きの整数（`+1` `+1600` 等）も
+    /// 回帰: 正符号付きの整数（`+1` `+1600` 等）も
     /// CSS の有効な `<integer>` であり、`push_z_index` は受理しなければ
     /// ならない（`strip_prefix('-')` のみで `'+'` を考慮していなかった
     /// ためのすり抜けの再発防止）。
@@ -2599,7 +2579,7 @@ mod tests {
         assert!(theme.to_css().contains("--fandhe-focus-ring-width: 3px;"));
     }
 
-    // codex-review #1707 P1 指摘の回帰テスト: `push_focus_ring`/
+    // 回帰テスト: `push_focus_ring`/
     // `upsert_focus_ring` は `outline-width`/`outline-offset` の寸法値と
     // して無効な値（色・`rgba(...)` 等）を拒否しなければならない
     // （型不一致で `outline` 宣言全体が無効化されキーボードフォーカス
@@ -2614,7 +2594,7 @@ mod tests {
         assert!(theme.push_focus_ring("keyword", "inherit").is_ok());
     }
 
-    // codex-review #1707 P1 指摘（コメント 3890360041）の回帰テスト:
+    // 回帰テスト:
     // `is_valid_css_number` が末尾に桁のない小数点（`1.` 形式）を CSS
     // `<number>` として妥当と誤判定していたため、`push_focus_ring` が
     // `1.px`/`2.rem` のような無効な寸法値を素通りさせ、`outline-width`
@@ -2679,7 +2659,6 @@ mod tests {
         assert!(theme.to_css().contains("--fandhe-focus-ring-width: 2px;"));
     }
 
-    // PR #1707 レビュー指摘（codex-review P1・Cursor Bugbot 同一指摘）の
     // 回帰テスト: `validate_focus_ring_value` はトークン名（`width`/
     // `offset`）を区別せずに検証しており、`auto` と負の長さを `width` に
     // まで常に許可してしまっていた。`auto` は `outline-width` の有効値
@@ -2709,7 +2688,7 @@ mod tests {
         );
     }
 
-    // PR #1707 2 回目のレビュー指摘（codex-review P1）の回帰テスト:
+    // 回帰テスト:
     // `validate_focus_ring_value` は CSS-wide keyword の許容を `width`
     // でのみ特別扱いしており、`offset` は `width` 以外の寛容な許容集合を
     // 継承して `auto` まで許可していた。`outline-offset: auto` は無効な
@@ -2741,7 +2720,7 @@ mod tests {
         assert!(theme.push_focus_ring("offset", "inherit").is_ok());
     }
 
-    // PR #1707 2 回目のレビュー指摘（codex-review P1）の回帰テスト:
+    // 回帰テスト:
     // `width` は `outline` shorthand の一部として埋め込まれるため、
     // `auto` 以外の CSS-wide keyword（`inherit` 等）も shorthand 全体を
     // 無効化する。`push_focus_ring("width", "inherit")` が
