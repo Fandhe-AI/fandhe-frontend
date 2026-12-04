@@ -4,68 +4,64 @@
 //! HTML 文書 `Node`（`<html>` 要素）を組み立てる。生成した `Node` は
 //! `fandhe_frontend_server::ssg::generate_pages()`（`crates/server/src/ssg.rs`）が
 //! `<!DOCTYPE html>` を前置して書き出す契約であり、本モジュールは
-//! DOCTYPE を出力しない（後続イシュー #470 がビルドエントリで接続する）。
+//! DOCTYPE を出力しない。
 //!
 //! 骨格は `docs/design/docs-site-three-column-redesign.md` §3.1 の DOM/class
-//! 契約に従い、`div.docs-container` 配下に `aside.docs-sidebar`（左ナビ。
-//! `nav_list` 本体の markup は変更しない。`< 768px` では非表示で、代わりに
-//! ヘッダー末尾の checkbox hack（`input.docs-nav-drawer-toggle` + `label` +
-//! `nav.docs-nav-drawer`、全セクションへ移れるナビ drawer、イシュー #3674、
-//! JS 不要）が担う）・`main.docs-main`（中央コンテンツ、`article.docs-content`
-//! を内包）・見出しが存在するページのみ第 3 子として出現する
-//! `aside.docs-toc-aside`（右目次、内側に `nav.docs-toc` をそのまま配置。
-//! `nav.docs-toc` は `h2.docs-toc-title`（"On this page"）を先頭に持ち、
-//! `aria-labelledby` で自身に紐付ける。見出しレベルは `TOC_MAX_LEVEL`
-//! を超えるものを除外し、最大 2 段（`h2`/`h3`）で固定する。現在地
-//! ハイライト（`aria-current="location"`）は
-//! `crate::script::SITE_JS` のみが実行時に付与し、SSG が出力する静的
-//! markup には含めない。イシュー #950）
-//! の最大 3 カラムを出力する（イシュー #907）。breakpoint による表示制御
-//! （狭幅で目次列→ナビ列の順に畳む）は構造 CSS（`crate::site_theme` が
-//! 生成する `assets/site.css`）側の責務であり、本モジュールは DOM 順・
-//! class 名の契約のみを担う。見出しが存在しないページでは
+//! 契約に従い、`div.docs-container` 配下に次の最大 3 カラムを出力する。
+//!
+//! - `aside.docs-sidebar`（左ナビ。`nav_list` 本体の markup は変更しない。
+//!   `< 768px` では非表示で、代わりにヘッダー末尾の checkbox hack
+//!   （`input.docs-nav-drawer-toggle` + `label` + `nav.docs-nav-drawer`、
+//!   全セクションへ移れるナビ drawer、JS 不要）が担う）
+//! - `main.docs-main`（中央コンテンツ、`article.docs-content` を内包）
+//! - `aside.docs-toc-aside`（右目次。見出しが存在するページのみ第 3 子として出現する。
+//!   内側に `nav.docs-toc` をそのまま配置し、`nav.docs-toc` は `h2.docs-toc-title`
+//!   （"On this page"）を先頭に持ち、`aria-labelledby` で自身に紐付ける。
+//!   見出しレベルは `TOC_MAX_LEVEL` を超えるものを除外し、最大 2 段（`h2`/`h3`）で
+//!   固定する。現在地ハイライト（`aria-current="location"`）は
+//!   `crate::script::SITE_JS` のみが実行時に付与し、SSG が出力する静的 markup には含めない）
+//!
+//! breakpoint による表示制御（狭幅で目次列→ナビ列の順に畳む）は構造 CSS
+//! （`crate::site_theme` が生成する `assets/site.css`）側の責務であり、本モジュールは
+//! DOM 順・class 名の契約のみを担う。見出しが存在しないページでは
 //! `div.docs-container` に `docs-container--no-toc` 修飾 class を付与し、
 //! 3 カラム帯域（`min-width: 1200px`）で右目次列のグリッドトラックを
-//! 収縮させる（`crate::site_theme::STRUCTURAL_CSS` 参照、Bugbot 指摘 #916
-//! 是正）。
+//! 収縮させる（`crate::site_theme::STRUCTURAL_CSS` 参照）。
 //!
 //! 右目次カラムは `min-width: 1200px` 未満で構造 CSS が `display: none` に
 //! 切り替えるため、タブレット・モバイル幅では到達手段が失われる（この事象
 //! 自体は `docs/reports/docs-site-redesign-regression-report.md` §3.2/§10.1 で
-//! 許容判定済み）。本モジュールはその判定を維持したまま、`main.docs-main`
-//! の第 1 子（かつ SkipNav のスキップ先ターゲットより前）に見出しがある
-//! ページのみ折りたたみ目次 `nav.docs-toc-inline > details`（[`toc_inline`]）
-//! を出力し、`< 1200px` での JS 非依存な代替到達手段とする（イシュー
-//! #1080）。`>= 1200px` では構造 CSS 側で非表示に切り替わり右目次カラムと
-//! 重複しない。`class="docs-toc"` を共有しない不変条件は [`toc_inline`]
-//! rustdoc 参照。
+//! 許容判定済み）。その判定を維持したまま、`main.docs-main` の第 1 子
+//! （かつ SkipNav のスキップ先ターゲットより前）に見出しがあるページのみ
+//! 折りたたみ目次 `nav.docs-toc-inline > details`（[`toc_inline`]）を出力し、
+//! `< 1200px` での JS 非依存な代替到達手段とする。`>= 1200px` では構造 CSS 側で
+//! 非表示に切り替わり右目次カラムと重複しない。`class="docs-toc"` を共有しない
+//! 不変条件は [`toc_inline`] rustdoc 参照。
 //!
 //! `fandhe_frontend_app::page_shell` との差分: `page_shell` は
 //! `/static/style.css` と `hydrate.js` をハードコードした `String` を返す
 //! CSR/SSR 向けの実装であり docs には流用できないため、本モジュールは
 //! `base_path` を考慮したアセット参照（[`asset_href`]）を持つ `Node` 返却の
-//! 別実装として新規に用意する。docs サイトはハイドレーションを行わない
+//! 別実装として持つ。docs サイトはハイドレーションを行わない
 //! （`data-hydrate`/`data-bind-*` 束縛点を持たない）が、テーマトグル
 //! （ダーク/ライト切替）・GitHub リンクのため `<head>` に FOUC 抑止の
 //! 同期の `<script src>`（[`crate::script::THEME_INIT_REL_PATH`]、stylesheet より前）と
-//! `<script src>`（[`crate::script::SCRIPT_REL_PATH`]、`defer`）を含める
-//! （イシュー #951。旧「JS を含めない」宣言はこの変更で終了した）。
+//! `<script src>`（[`crate::script::SCRIPT_REL_PATH`]、`defer`）を含める。
 //!
 //! `div.docs-header-actions` の第 1 子として検索ブロック
-//! （`div.docs-search`）を無条件出力する（イシュー #958）。`input.docs-search-input`
+//! （`div.docs-search`）を無条件出力する。`input.docs-search-input`
 //! の `data-search-index` 属性が [`search_index::REL_PATH`] を [`asset_href`]
-//! 経由で参照し、`crate::script::SITE_JS` の第 3 IIFE が初回フォーカス時に
-//! `fetch()` する唯一の実装点となる（インデックス JSON 自体は本モジュールが
+//! 経由で参照し、`crate::script::SITE_JS` の第 3 IIFE がダイアログを開いた時点で
+//! 明示的に `fetch()` する唯一の実装点となる（インデックス JSON 自体は本モジュールが
 //! HTML へインライン化しない、`crate::search_index` モジュール doc の
-//! セキュリティ不変条件参照）。#3672 以降は、ダイアログを開いた時点で明示的に
-//! 読む。入力欄と結果一覧は `dialog#docs-search-dialog` の中に置き、ヘッダーには
-//! 検索ボタンのみを置く。検索ブロック・結果一覧は既定 `hidden` とし、
+//! セキュリティ不変条件参照）。入力欄と結果一覧は `dialog#docs-search-dialog` の中に置き、
+//! ヘッダーには検索ボタンのみを置く。検索ブロック・結果一覧は既定 `hidden` とし、
 //! `SITE_JS` が配線完了後にのみ可視化する（`.docs-theme-toggle` と同型の
 //! progressive enhancement 契約、`crate::script` モジュール doc 手順 5 参照）。
 //! `<form>` で包まない（JS 無効時に Enter キーでのフォーム送信を誘発しない
 //! ため）。`input.docs-search-input` の直前に視覚上のみ clip で隠す
 //! `label.docs-search-label`（`for="docs-search-input"`）を置く
-//! （fandhe-backend の docs サイトとデザインを統一するための追加、
+//! （fandhe-backend の docs サイトとデザインを統一するため。
 //! `crate::site_theme::STRUCTURAL_CSS` の `.docs-search-label` 参照）。
 
 use std::collections::HashSet;
@@ -728,11 +724,9 @@ fn unique_slug(base: &str, used_ids: &mut HashSet<String>) -> String {
 ///
 /// 各項目には `entry.level` に応じたレベルクラス
 /// （`docs-toc-level-2` / `docs-toc-level-3`）を付与し、`h2`/`h3` の階層を
-/// CSS 側のインデント表現で区別できるようにする（Bugbot 指摘 b0e41098:
-/// 従来はフラットな `<li>` 列で `level` を一切参照しておらず、見出し階層が
-/// マークアップ上で表現できなかった）。
+/// CSS 側のインデント表現で区別できるようにする。
 ///
-/// 先頭に `h2.docs-toc-title`（[`TOC_HEADING_ID`]、イシュー #950）を出力し、
+/// 先頭に `h2.docs-toc-title`（[`TOC_HEADING_ID`]）を出力し、
 /// `nav` へ `aria-labelledby` で紐付ける（ランドマークに名前を与える。
 /// WCAG 2.4.1 相当）。現在地ハイライト（`aria-current="location"`）は
 /// [`crate::script::SITE_JS`] のみが実行時に付与する契約であり、本関数の
@@ -776,35 +770,26 @@ fn toc_items(entries: &[TocEntry]) -> Option<Vec<Node>> {
     }
 }
 
-/// 狭幅帯域（`< 1200px`）で右目次カラム（`aside.docs-toc-aside`）が
-/// `display: none` になる代替として、本文冒頭に置く折りたたみ目次
-/// （イシュー #1080）。`>= 1200px` は `crate::site_theme::STRUCTURAL_CSS`
-/// 側で `display: none` に切り替わり、右目次カラムとの重複表示を避ける
-/// （CSS 側の責務。本関数は markup のみを担う）。
+/// 狭幅帯域（`< 1200px`）で `display: none` になる右目次カラム（`aside.docs-toc-aside`）の
+/// 代替として本文冒頭に置く折りたたみ目次。`>= 1200px` での非表示切替は
+/// `crate::site_theme::STRUCTURAL_CSS` 側の責務（本関数は markup のみ）。
 ///
-/// # 設計上の決定（rustdoc に明記し将来の「簡素化」で崩さないための記録）
+/// # 設計上の決定（将来の「簡素化」で崩さないための記録）
 ///
-/// - **`class="docs-toc"` を持たせない**: [`crate::script::SITE_JS`] の
-///   スクロールスパイは `document.querySelector('.docs-toc')`（DOM 先頭の
-///   1 件のみ）で右目次を掴む契約。折りたたみ目次にも同じ class を付けると、
-///   `>= 1200px` では DOM 上先に現れる（かつ `display: none` の）折りたたみ
-///   側に observer が付いてしまい、右カラムの現在地ハイライト（#950）が
-///   無音で死ぬ。専用 class（`docs-toc-inline`/`docs-toc-inline-summary`）
-///   のみを新設し、`crate::script` は変更しない。
-/// - **[`TOC_HEADING_ID`] を再利用しない**: 右目次の `h2#docs-toc-heading`
-///   と同じ `id` を本文冒頭にも付けると同一ページ内で `id` が重複する
-///   （HTML 仕様違反・フラグメントリンクの解決先が不定になる）。折りたたみ
-///   目次側は `aria-label` でランドマーク名を与える（値は `TOC_HEADING_TEXT`
+/// - **`class="docs-toc"` を持たせない**: [`crate::script::SITE_JS`] のスクロールスパイは
+///   `document.querySelector('.docs-toc')`（DOM 先頭の 1 件のみ）で右目次を掴む契約。
+///   同じ class を付けると、`>= 1200px` では DOM 上先に現れる（かつ `display: none` の）
+///   折りたたみ側に observer が付き、右カラムの現在地ハイライトが無音で死ぬ。専用 class
+///   （`docs-toc-inline`/`docs-toc-inline-summary`）のみを新設し、`crate::script` は変更しない。
+/// - **[`TOC_HEADING_ID`] を再利用しない**: `h2#docs-toc-heading` と同じ `id` を本文冒頭にも
+///   付けると同一ページ内で `id` が重複する（HTML 仕様違反・フラグメントリンクの解決先が
+///   不定）。折りたたみ側は `aria-label` でランドマーク名を与える（値は `TOC_HEADING_TEXT`
 ///   を [`toc_nav`] と共有し文言のドリフトを防ぐ）。
-/// - **既定で閉（`open` 属性なし）**: 本文の初期表示位置を押し下げない。
-///   開閉はネイティブ `<details>` の挙動であり JS を要さない
-///   （`crate::nav::group_node` の `details.docs-nav-group` と同型の
-///   ディスクロージャパターン、イシュー #940 の先例に揃える）。
-/// - **開閉アイコンは素の `svg`（`icon::icon` を使わない）**: 見出しのある
-///   全ページ（recipe 抜きの `site-primitives.css` を読む Primitives
-///   ページを含む）が本目次を出す。`fd-icon--size-md` は recipe 側にしか
-///   無く未定義になりブラウザ既定サイズで描画されるため、サイズは
-///   `.docs-toc-inline-icon` で与える（イシュー #3610）。
+/// - **既定で閉（`open` 属性なし）**: 本文の初期表示位置を押し下げない。開閉はネイティブ
+///   `<details>` の挙動で JS 不要（`crate::nav::group_node` の `details.docs-nav-group` と同型）。
+/// - **開閉アイコンは素の `svg`（`icon::icon` を使わない）**: 見出しのある全ページ（recipe 抜きの
+///   `site-primitives.css` を読む Primitives ページを含む）が本目次を出す。`fd-icon--size-md` は
+///   recipe 側にしか無く未定義になるため、サイズは `.docs-toc-inline-icon` で与える。
 pub fn toc_inline(entries: &[TocEntry]) -> Option<Node> {
     let items = toc_items(entries)?;
     let summary = el(
@@ -904,34 +889,26 @@ pub fn docs_page(title: &str, base_path: &str, sidebar: Node, body: Node) -> Nod
 }
 
 /// [`docs_page`] の拡張版。`extra_stylesheets`（`assets/` 起点の相対パス列）を
-/// `assets/site.css` の後に追加の `<link rel="stylesheet">` として `<head>` へ
-/// 差し込む。
+/// `assets/site.css` の後に追加の `<link rel="stylesheet">` として `<head>` へ差し込む。
 ///
-/// Rust 生成コンテンツページ（`crate::showcase` が pre-styled-ui コンポーネント
-/// を実レンダリングするショーケース、イシュー #520 系）だけが、
-/// `fandhe_frontend_server::ssg::generate_assets`（イシュー #1136）で書き出す
-/// 専用 CSS（`assets/pre-styled-ui.css`）を参照するために `crate::build::build_site`
-/// から呼ばれる。サイト骨格スタイル（`crate::site_theme` がビルド時生成する
-/// `assets/site.css`、イシュー #905）とコンポーネント CSS を分離ファイルに
-/// 保ち、既存ページのカスケードへ影響させないための注入点であり、Markdown
-/// ページは従来どおり [`docs_page`]（追加なし）を使う。href は
-/// [`asset_href`] を経由して `base_path` を考慮した単一実装点を守る。
+/// Rust 生成コンテンツページ（`crate::showcase` のショーケース）だけが、
+/// `fandhe_frontend_server::ssg::generate_assets` で書き出す専用 CSS
+/// （`assets/pre-styled-ui.css`）を参照するために `crate::build::build_site` から呼ばれる。
+/// 骨格スタイル（`assets/site.css`）と分離ファイルに保ち、既存ページのカスケードへ
+/// 影響させない注入点で、Markdown ページは [`docs_page`] を使う。href は [`asset_href`] を
+/// 経由して `base_path` を考慮した単一実装点を守る。
 ///
-/// `header_nav`（イシュー #908）が `Some` の場合、`header.docs-header` 直下の
-/// `div.docs-header-inner`（イシュー #949 で新設。`.docs-container` と同じ
-/// `max-width`/`margin: 0 auto` を共有し、ヘッダー左端をサイドバー・本文の
-/// 左端に揃える計測枠）の第 2 子として `crate::nav::header_nav()` が生成する
-/// セクション別ドロップダウンメニューを埋め込む。`None` の場合はブランド
-/// リンクのみの従来ヘッダーのまま（[`docs_page`] 経由の呼び出しはこちら）。
+/// `header_nav` が `Some` の場合、`header.docs-header` 直下の `div.docs-header-inner`
+/// （`.docs-container` と同じ `max-width`/`margin: 0 auto` を共有し、ヘッダー左端を
+/// サイドバー・本文の左端に揃える計測枠）の第 2 子として `crate::nav::header_nav()` の
+/// ドロップダウンメニューを埋め込む。`None` はブランドリンクのみ（[`docs_page`] 経由）。
 ///
-/// `footer`（イシュー #3609、`crate::site_footer::site_footer()` の戻り値）が
-/// `Some` の場合、`<body>` の最後の子（`div.docs-container` の直後）として
-/// 出力する。`<footer>` は `main`/`article`/`aside`/`nav`/`section` の子孫に
-/// 置くと暗黙ロール `contentinfo` を失い、本文 `Node` へ追記すると TOC・検索
-/// インデックスにも混入するため、ヘッダーと同じクロームとして本関数が
-/// `body` 直下へ置く。sticky のサイドバー・右目次は包含ブロックである
-/// `.docs-container` の内側に限られるので、外の兄弟であるフッターとは構造上
-/// 重ならない。`None` なら従来出力とバイト一致する。
+/// `footer`（`crate::site_footer::site_footer()` の戻り値）が `Some` の場合、`<body>` の最後の子
+/// （`div.docs-container` の直後）として出力する。`<footer>` は `main`/`article`/`aside`/`nav`/
+/// `section` の子孫に置くと暗黙ロール `contentinfo` を失い、本文 `Node` へ追記すると TOC・検索
+/// インデックスにも混入するため、ヘッダーと同じクロームとして `body` 直下へ置く。sticky の
+/// サイドバー・右目次は `.docs-container` 内に限られ、外の兄弟のフッターとは重ならない。
+/// `None` なら `footer` なしの出力とバイト一致する。
 pub fn docs_page_with_assets(
     title: &str,
     base_path: &str,
@@ -1276,8 +1253,7 @@ pub fn docs_page_with_chrome(
     // `docs-container--no-toc` 修飾 class を付与する。`min-width: 1200px`
     // の 3 カラム grid はこの class の有無で右目次列のグリッドトラックを
     // 収縮させ、見出しの無いページで空の右カラムが残ったまま中央カラムが
-    // 狭くなる回帰を避ける（`crate::site_theme::STRUCTURAL_CSS` 参照、
-    // Bugbot 指摘 #916 是正）。
+    // 狭くなるのを避ける（`crate::site_theme::STRUCTURAL_CSS` 参照）。
     let container_class = if landing {
         "docs-container docs-landing"
     } else if has_toc {
@@ -1286,7 +1262,7 @@ pub fn docs_page_with_chrome(
         "docs-container docs-container--no-toc"
     };
     // ナビ drawer が無いページ（`docs_page`/`docs_page_with_assets` 経由）は、768px 未満でも
-    // サイドバーを表示してサイト内ナビを残す（codex P1 指摘、PR #3688）。既存の class 文字列
+    // サイドバーを表示してサイト内ナビを残す。既存の class 文字列
     // 契約を変えないよう、class ではなく `data-no-nav-drawer` 属性で CSS へ伝える。
     let mut container_attrs = vec![("class", container_class)];
     if !has_nav_drawer {

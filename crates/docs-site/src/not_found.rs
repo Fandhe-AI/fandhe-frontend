@@ -1,17 +1,14 @@
-//! docs サイトの 404 ページ（イシュー #3623）。
+//! docs サイトの 404 ページ。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! GitHub Pages は未知の URL に対してサイトルート直下の `404.html` を返す。
 //! 本モジュールはその本文・ページ枠・書き出し用文字列を組み立てる。
-//! [`crate::build::build_site`] が次の順で使う。
-//!
-//! 1. [`page`] を linkcheck の対象ページ列へ加える（リンク切れは fail-closed）
-//! 2. [`document_html`] の文字列を [`OUTPUT_PATH`] へ `ssg::generate_assets` で書く
-//!
-//! `ssg::generate_pages` は `<path>/index.html` 固定かつドット入りパスを拒否するため
-//! 使えない。`generate_assets` へは `generate_pages` と同じ「固定の DOCTYPE 前置 +
-//! `render()`」の文字列だけを渡す。
+//! [`crate::build::build_site`] が [`page`] を linkcheck の対象ページ列へ加え
+//! （リンク切れは fail-closed）、[`document_html`] の文字列を [`OUTPUT_PATH`] へ
+//! `ssg::generate_assets` で書く。`ssg::generate_pages` は `<path>/index.html` 固定
+//! かつドット入りパスを拒否するため使えず、`generate_assets` へは `generate_pages` と
+//! 同じ「固定の DOCTYPE 前置 + `render()`」の文字列だけを渡す。
 //!
 //! # nav・検索インデックスに載せない理由
 //!

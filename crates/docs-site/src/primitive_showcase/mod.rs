@@ -1,25 +1,21 @@
-//! Primitives（`fandhe-frontend-headless-ui`）部品ページの Demo 供給機構
-//! （イシュー #1022、親トラッキング #1035 Phase 4、設計は本イシュー本文の
-//! 実装計画を正とする）。
+//! Primitives（`fandhe-frontend-headless-ui`）部品ページの Demo 供給機構。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! `crate::component_page::generated_content` は層（[`crate::component_page::Layer`]）
-//! ごとに Demo の供給元レジストリを切り替える（イシュー #1021 の層分岐を
-//! 踏襲）。[`crate::showcase`] が `/themes/`（`fandhe-frontend-pre-styled-ui`）
-//! を担うのに対し、本モジュールは `/primitives/`（`fandhe-frontend-headless-ui`）
-//! を担う。優先順位は「本モジュール → 見つからなければ
-//! `ComponentPageSpec::demo`（原稿供給、Phase 5〔#1024〜#1029〕）」であり、
-//! `component_page::generated_content` がこの順で照会する。
+//! ごとに Demo の供給元レジストリを切り替える。[`crate::showcase`] が `/themes/`
+//! （`fandhe-frontend-pre-styled-ui`）を担うのに対し、本モジュールは `/primitives/`
+//! （`fandhe-frontend-headless-ui`）を担う。優先順位は「本モジュール → 見つからなければ
+//! `ComponentPageSpec::demo`（原稿供給）」であり、`component_page::generated_content`
+//! がこの順で照会する。
 //!
 //! # なぜ `crate::showcase` の私有関数を再利用しないか
 //!
-//! `showcase.rs` は既に 6,598 行（イシュー #941 時点）であり、63 部品
-//! （headless-ui の anatomy パート総数 427）を単一ファイルへ追加すると
-//! 保守不能になる。分割単位は [`crate::primitives_catalog::PrimitiveCategory`]
-//! の 6 グループに一致させ、Phase 5（#1024〜#1029）のカテゴリ分担と 1:1
-//! 対応させる（`forms_a` / `forms_b` / `forms_c_date_status` /
-//! `overlay_disclosure` / `navigation` / `data_display_utilities`）。
+//! `showcase.rs` は既に 6,598 行（作成時点）であり、63 部品（headless-ui の anatomy
+//! パート総数 427）を単一ファイルへ追加すると保守不能になる。分割単位は
+//! [`crate::primitives_catalog::PrimitiveCategory`] の 6 グループに一致させる
+//! （`forms_a` / `forms_b` / `forms_c_date_status` / `overlay_disclosure` /
+//! `navigation` / `data_display_utilities`）。
 //!
 //! # スタイル分離が必須である理由（Themes との衝突回避）
 //!
@@ -29,7 +25,7 @@
 //! が Primitives ページへ `crate::showcase::STYLESHEET_REL_PATH`
 //! （`assets/pre-styled-ui.css`）を配線してしまうと、「スタイルを持たない
 //! 層」という Primitives セクションの存在意義が崩れる。このため
-//! 本モジュールは専用 CSS（[`STYLESHEET_REL_PATH`]）を新設し、
+//! 本モジュールは専用 CSS（[`STYLESHEET_REL_PATH`]）を持ち、
 //! `build.rs` は層で `<link>` を切り替える（Primitives ページに
 //! `pre-styled-ui.css` を配線しない）。
 //!
@@ -45,10 +41,9 @@
 //!
 //! マークアップはすべて [`fandhe_frontend_core`] のノード木 API と
 //! headless-ui のパート関数（`fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`
-//! 経由の再エクスポート、イシュー #693 方針により直接依存は追加しない）
-//! のみで組み立てる。`raw_html()` および HTML 文字列の直接組み立て
-//! （`format!("<div>{}</div>", …)`）は使わない。ダミー文字列は無害な
-//! ものに限り、実在ドメイン・実クレデンシャル・PII を含めない。
+//! 経由の再エクスポート。直接依存は追加しない）のみで組み立てる。
+//! `raw_html()` および HTML 文字列の直接組み立て（`format!("<div>{}</div>", …)`）は
+//! 使わない。ダミー文字列は無害なものに限り、実在ドメイン・実クレデンシャル・PII を含めない。
 //!
 //! # デモ執筆規約（カテゴリ submodule 共通）
 //!
@@ -62,7 +57,7 @@
 //!    `tests/primitive_showcase.rs::KNOWN_UNCOVERED` に理由付きで登録する
 //!    （headless-ui の改変・直接依存の追加では解決しない）。
 //! 3. 見出しタグ（`h2`/`h3`）を部品側の出力として使わない
-//!    （右カラム目次 `nav.docs-toc` の汚染を避ける。過去事故 #980 参照）。
+//!    （右カラム目次 `nav.docs-toc` の汚染を避ける）。
 //! 4. class 属性を足す場合は `primitives-demo-*` プレフィックスのみを
 //!    使う（`showcase-*` は `pre-styled-ui.css` 専用のため使わない）。
 //! 5. 静的な初期状態のみを描画する（`data-state` を 2 値で描き分けて

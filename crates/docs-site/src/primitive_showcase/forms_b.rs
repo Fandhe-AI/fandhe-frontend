@@ -555,9 +555,9 @@ pub(super) fn questionnaire_section() -> Node {
     // ない」）により、どの `index` を渡しても [`Questionnaire::question`]
     // は `hidden` を付与する。そのため完了後のサンクス表示・アクション
     // バーは `.question()`（per-question fieldset）へ入れ子にせず、`root`
-    // 直下のアプリ側マークアップとして描画する（Cursor Bugbot 指摘、PR
-    // #2279。`data-complete`〔`root` が公開する〕を CSS セレクタにして
-    // 実アプリはこのパネルの表示切り替えを行う契約）。
+    // 直下のアプリ側マークアップとして描画する（`data-complete`〔`root` が
+    // 公開する〕を CSS セレクタにして実アプリはこのパネルの表示切り替えを
+    // 行う契約）。
     let completed = Questionnaire::new(3, 3, Orientation::Horizontal);
     let completed_thanks = div(
         vec![("class", "primitives-demo-questionnaire-thanks")],

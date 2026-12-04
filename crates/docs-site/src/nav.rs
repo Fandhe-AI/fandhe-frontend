@@ -1605,52 +1605,44 @@ fn href(nav: &Nav, path: &str) -> String {
 ///
 /// 描画対象は「現在ページが属するセクション 1 件のみ」に絞り込む
 /// （[`Nav::section_for_path`] が唯一の解決経路。`pages`/`groups` を
-/// 個別に手繰る新しい判定をここに作らない）。Components セクションが
-/// グループ配下に 100 件超のページを持つため、無関係なセクションを
-/// 開いているときまでその見出し・部品一覧がサイドバーへ付いてくる
-/// 状態を解消する。
+/// 個別に手繰る新しい判定をここに作らない）。Components セクションは
+/// グループ配下に 100 件超のページを持つため、無関係なセクションを開いている
+/// ときにその見出し・部品一覧がサイドバーへ付いてくるのを避ける。
 ///
 /// - `current_path` が nav 中のどの `page.path` にも一致しない場合
-///   （サイトトップ・将来の 404 等）は**全セクションを描画するフォール
-///   バック**を維持する。これはナビゲーションの見た目のみに関わる
-///   意図的な fail-open であり、`docs-site` は公開静的サイトのため
-///   サイドバーの可視性はアクセス境界ではない（空サイドバーという
-///   実害のある UX 退行を避けるための安全側の既定）。加えて、
-///   `current_path` は `crate::build::build_site` のページ生成ループが
-///   [`Nav::all_pages`] から渡す値のみであり、`parse_nav` の形式検証
-///   （§ `href`）を通過済みの nav 由来データに限られる。攻撃者制御の
-///   入力でこの分岐へ到達する経路は存在しない。
-/// - 他セクションへの到達性は本関数のスコープ外で担保される:
-///   [`header_nav`]（単独セクションのトリガー + Assets メガメニュー）・
-///   [`nav_drawer`]（ヘッダーと同じ構成）・各セクションの `index_path`
-///   トップページ・`prev_next`・全文検索インデックス
-///   （`assets/search-index.json`）。
-/// - `aria-current`/`open` の付与ロジック・描画本体（見出し → 直下
-///   ページ `ul` → グループ `<details>`）は不変。スコープ限定は走査
-///   対象のスライスを絞るのみで、単一セクションを描画する処理自体は
-///   1 経路のまま複製しない。
+///   （サイトトップ・404 等）は**全セクションを描画するフォールバック**を
+///   維持する。ナビゲーションの見た目のみに関わる意図的な fail-open であり、
+///   公開静的サイトのためサイドバーの可視性はアクセス境界ではない（空サイドバーという
+///   実害のある UX 退行を避ける安全側の既定）。`current_path` は `crate::build::build_site` の
+///   ページ生成ループが [`Nav::all_pages`] から渡す値のみで、`parse_nav` の形式検証
+///   （§ `href`）を通過済みの nav 由来データに限られ、攻撃者制御の入力でこの分岐へ
+///   到達する経路は存在しない。
+/// - 他セクションへの到達性は本関数のスコープ外で担保される: [`header_nav`]
+///   （単独セクションのトリガー + Assets メガメニュー）・[`nav_drawer`]
+///   （ヘッダーと同じ構成）・各セクションの `index_path` トップページ・
+///   `prev_next`・全文検索インデックス（`assets/search-index.json`）。
+/// - `aria-current`/`open` の付与ロジック・描画本体（見出し → 直下ページ `ul` →
+///   グループ `<details>`）は不変。スコープ限定は走査対象のスライスを絞るのみで、
+///   単一セクションを描画する処理自体は 1 経路のまま複製しない。
 ///
-/// headless `nav_list`（`fandhe-frontend-headless-ui`、イシュー #756）の
-/// anatomy パーツ（`root`/`heading`/`list`/`item`/`link`）で組み立てる。
-/// `nav_list` は `role` を一切付与しない素の `nav`/`h2`/`ul`/`li`/`a` 構造の
-/// ため、`crate::site_theme::stylesheet()` が生成する CSS のタグ・class
-/// セレクタ（`nav.sidebar h2`/`nav.sidebar ul` 等）は変更なしで適用され
-/// 続ける（`docs/design/docs-site-styled-ui-adoption.md` §3.1 の意味論
-/// 不整合解消の記録参照）。実出力は同時に `data-scope="nav-list"
-/// data-part="heading|list|item|link"` を持ち、
-/// `fandhe_frontend_pre_styled_ui::nav_list::stylesheet()` の
-/// コンポーネント基底 CSS（list-style 除去・`aria-current="page"` の
-/// accent 色等）にも適用される。`crate::site_theme` が両者を連結する
-/// 順序・カスケード上の関係はイシュー #910・`site_theme` モジュール doc
-/// 参照。
+/// headless `nav_list`（`fandhe-frontend-headless-ui`）の anatomy パーツ
+/// （`root`/`heading`/`list`/`item`/`link`）で組み立てる。`nav_list` は `role` を
+/// 一切付与しない素の `nav`/`h2`/`ul`/`li`/`a` 構造のため、
+/// `crate::site_theme::stylesheet()` が生成する CSS のタグ・class セレクタ
+/// （`nav.sidebar h2`/`nav.sidebar ul` 等）は変更なしで適用され続ける
+/// （`docs/design/docs-site-styled-ui-adoption.md` §3.1 参照）。実出力は同時に
+/// `data-scope="nav-list" data-part="heading|list|item|link"` を持ち、
+/// `fandhe_frontend_pre_styled_ui::nav_list::stylesheet()` のコンポーネント基底 CSS
+/// （list-style 除去・`aria-current="page"` の accent 色等）にも適用される。
+/// `crate::site_theme` が両者を連結する順序・カスケード上の関係は `site_theme`
+/// モジュール doc 参照。
 ///
 /// # カテゴリ階層描画（イシュー #940）
 ///
-/// `section.groups`（`[[section.group]]`、イシュー #939）はセクション見出し
-/// 直下ページ一覧の**後ろ**に、プレーン HTML の `<details>`/`<summary>` で
-/// 折りたたみ可能なカテゴリとして描画する（JS を一切使わない。受け入れ
-/// 条件「JS 無効環境でもナビゲーションが成立する」を `<details>` の
-/// ネイティブ挙動のみで満たす）。DOM 構造:
+/// `section.groups`（`[[section.group]]`）はセクション見出し直下ページ一覧の
+/// **後ろ**に、プレーン HTML の `<details>`/`<summary>` で折りたたみ可能な
+/// カテゴリとして描画する（JS を一切使わず、JS 無効環境でも `<details>` の
+/// ネイティブ挙動のみでナビゲーションが成立する）。DOM 構造:
 ///
 /// ```text
 /// nav.sidebar[aria-label="Documentation"]     … nav_list root（既存）
@@ -1663,33 +1655,30 @@ fn href(nav: &Nav, path: &str) -> String {
 ///       li > a[href]
 /// ```
 ///
-/// 確定した設計判断（再検討しない。詳細は #940 実装計画 §3.1 参照）:
+/// 確定した設計判断（再検討しない）:
 ///
 /// - `<details>` は `<ul>` の子にできない（HTML 仕様）ため、`nav.sidebar`
 ///   の直接の子として直下ページ `ul` の後ろに置く。これは
 ///   [`Section::all_pages`] が定める「直下ページ → グループ（宣言順）→
 ///   グループ内ページ（宣言順）」の描画順契約そのもの。
-/// - 直下ページが 0 件のセクションでは `ul` を出力しない（空 `ul` を
-///   出さない。#939 で `EmptySection` の判定が `pages.is_empty() &&
-///   groups.is_empty()` へ是正され「グループのみのセクション」が正当な
-///   構成になったため必須）。
+/// - 直下ページが 0 件のセクションでは `ul` を出力しない（空 `ul` を出さない。
+///   `EmptySection` の判定は `pages.is_empty() && groups.is_empty()` で、
+///   「グループのみのセクション」が正当な構成になるため必須）。
 /// - グループ配下の `ul`/`li`/`a` は [`list`]/[`item`]/[`nav_link`]
 ///   （nav_list anatomy）を再利用する。基底 CSS（list-style 除去・
 ///   `aria-current` の accent 色）をそのまま継承させ、`aria-current`
 ///   付与ロジックを二重実装しないため。
 /// - `<summary>` の中身は phrasing の span（タイトルと件数 badge）のみで、見出し要素・リンク・ボタンを入れない。
-///   `<summary>` は既にディスクロージャウィジェットとしてラベルを読み
-///   上げるため、見出し要素を追加するとスクリーンリーダー実装間で挙動が
-///   割れる。これは [`header_nav`] が `docs-header-trigger` へ
-///   `role`/`aria-expanded`/`aria-haspopup` を付けないとした判断と同じ
-///   立場（同関数 rustdoc 参照）。
+///   `<summary>` は既にディスクロージャウィジェットとしてラベルを読み上げるため、
+///   見出し要素を追加するとスクリーンリーダー実装間で挙動が割れる。これは
+///   [`header_nav`] が `docs-header-trigger` へ `role`/`aria-expanded`/`aria-haspopup`
+///   を付けないとした判断と同じ立場（同関数 rustdoc 参照）。
 /// - `open` 属性は `group.pages` に `current_path` を含むグループにのみ
 ///   `("open", "")`（boolean 属性として正当）で付与する。どのグループにも
-///   一致しない場合は全グループを閉じたまま（直下ページが現在ページの
-///   ケース等）。`<details name=...>`（排他アコーディオン）は使わない
-///   （ブラウザ対応が新しく、複数グループを同時に開く自由を奪うため）。
-/// - `header_nav` は本イシューのスコープ外でフラット列挙のまま（同関数の
-///   rustdoc・#939 に既存記載のとおり）。
+///   一致しない場合は全グループを閉じたまま（直下ページが現在ページのケース等）。
+///   `<details name=...>`（排他アコーディオン）は使わない（ブラウザ対応が新しく、
+///   複数グループを同時に開く自由を奪うため）。
+/// - `header_nav` は階層化せずフラット列挙のまま（同関数の rustdoc 参照）。
 ///
 /// タイトル・href はすべて headless 層 → [`fandhe_frontend_core::render`]
 /// の既定エスケープ（REQ-1）を必ず経由する。`<details>`/`<summary>` も
@@ -1796,14 +1785,14 @@ fn group_node(nav: &Nav, group: &Group, current_path: &str) -> Node {
     el("details", attrs, vec![summary, group_list])
 }
 
-/// ヘッダーのナビ [`Node`] を生成する（イシュー #908 / #1012 / #3701）。
+/// ヘッダーのナビ [`Node`] を生成する。
 ///
 /// [`Nav::header_entries`] を走査し、メニューに属さない単独セクションは
 /// トリガー `<a href>`（セクショントップページへの遷移リンク）だけを出す。
 /// `[[menu]]`（現行は Assets）はトリガー（メニュー索引ページ `/assets/` への
 /// リンク）と、直後に全幅のメガメニューパネル（メンバーセクションのカード列）を
-/// 出す。セクション別の見出し一覧 popup は #3701（ユーザー判断 2026-10-04、#3670 の
-/// 見直し）で廃止した。drawer は [`nav_drawer`] がヘッダーと同じ構成で担う。
+/// 出す。セクション別の見出し一覧 popup は持たない。drawer は [`nav_drawer`] が
+/// ヘッダーと同じ構成で担う。
 ///
 /// # `pre-styled-ui menu` / ARIA 動的状態を使わない理由
 ///
@@ -1928,7 +1917,7 @@ fn mega_panel(nav: &Nav, menu: &Menu, current_path: &str) -> Node {
     )
 }
 
-/// ヘッダーと同じ構成のナビ drawer [`Node`] を生成する（イシュー #3674 / #3702）。
+/// ヘッダーと同じ構成のナビ drawer [`Node`] を生成する。
 ///
 /// 768px 未満（ヘッダーナビが非表示）と、768px 以上の `(hover: none)` 端末
 /// （`:hover` のメガパネルが安定しない）で、ヘッダーのハンバーガー
@@ -1940,7 +1929,7 @@ fn mega_panel(nav: &Nav, menu: &Menu, current_path: &str) -> Node {
 /// 項目は [`Nav::header_entries`] の順で、[`header_nav`] と同じ構成にする。
 /// 単独セクションは索引ページへのリンクだけ、メニュー（Assets）は見出しリンクと
 /// メンバーセクションのリンク列だけを出す。セクション内のページ見出しや
-/// 個別ページは出さない（#3702。見出しを展開する `details` は廃止した）。
+/// 個別ページは出さない（見出しを展開する `details` は持たない）。
 /// 768px 未満でのセクション内移動は「drawer → セクション索引ページ → 各ページ」の
 /// 2 ホップになる（索引ページが子ページを全件リンクすることは `*_index_nav` の
 /// 契約テストが固定する）。
