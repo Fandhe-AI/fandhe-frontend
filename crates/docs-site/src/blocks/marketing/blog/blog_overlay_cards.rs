@@ -68,9 +68,8 @@
 //! / `styled_text::text` / `avatar::root` はいずれも `drop_class_attr` に
 //! より呼び出し側 `attrs` の `class` を黙って除去してから合成する契約を
 //! 持つため、Demo 固有のスタイルフックは `data-blocks-blog-overlay-cards-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::
-//! blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する
-//! 理由」節参照）。素の `div`/`time`/`span` には `class` がそのまま効くため
+//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time`/`span` には `class` がそのまま効くため
 //! `.blocks-blog-overlay-cards-*` クラスセレクタを使う。
 //!
 //! # 詳細度を (0,3,0) へ引き上げる理由

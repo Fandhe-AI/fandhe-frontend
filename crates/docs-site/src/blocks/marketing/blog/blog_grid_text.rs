@@ -84,8 +84,7 @@
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
 //! のスタイルフックは `data-blocks-blog-grid-text-*` 属性で渡し、
 //! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節
-//! 参照）。素の `div`/`time` には `class` がそのまま効くため、それらは
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time` には `class` がそのまま効くため、それらは
 //! 従来どおり `.blocks-blog-grid-text-*` クラスセレクタを使う。
 //!
 //! # 見出しレベル

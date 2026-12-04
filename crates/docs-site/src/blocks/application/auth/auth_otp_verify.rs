@@ -12,7 +12,7 @@
 //!   `FieldProps` の既定導出（`"{FIELD_ID}-label"`）に追随し、`FieldIds` は渡さない。
 //! - 「戻る」は実在する `../login-01/` への `link::root`、「再送信」は `ButtonVariant::Link`。
 //! - CSS フック: `class` が除去される部品は `data-blocks-auth-otp-verify-*` 属性、素の `div` は `blocks-auth-otp-verify-*` class
-//!   （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節）。桁枠の中央寄せは `pin_input::control` の
+//!   （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節）。桁枠の中央寄せは `pin_input::control` の
 //!   既定 CSS を変えず、block 側スコープ限定セレクタで行う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};

@@ -51,8 +51,7 @@
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
 //! 固有のスタイルフックは `data-blocks-careers-card-grid-*` 属性で渡し、
 //! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」
-//! 節参照）。`card::header`/`card::body`/`card::footer`/`card::description`
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。`card::header`/`card::body`/`card::footer`/`card::description`
 //! （variant を持たず `attrs` をそのまま連結する）と素の `div` には
 //! `class` がそのまま効くため、それらは従来どおりクラスセレクタを使う。
 //!

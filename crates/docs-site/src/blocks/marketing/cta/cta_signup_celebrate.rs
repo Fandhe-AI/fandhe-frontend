@@ -49,8 +49,7 @@
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
 //! 固有スタイルは `data-blocks-cta-signup-celebrate-*` 属性で渡し、
 //! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節
-//! 参照）。一方 `card::header`/`body`/`title`/`description`（variant を
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方 `card::header`/`body`/`title`/`description`（variant を
 //! 持たず `attrs` をそのまま連結する）と素の `div`/`canvas` には `class` が
 //! そのまま効く。
 

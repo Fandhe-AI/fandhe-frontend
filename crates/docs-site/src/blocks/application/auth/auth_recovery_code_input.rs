@@ -14,7 +14,7 @@
 //! - 「別手段」「戻る」は実在する兄弟ページ（`../auth-otp-verify/`・`../login-01/`）への遷移のため `link::root`（`href="#"` を使わない方針）。
 //! - CSS フック: `drop_class_attr` により `class` が除去される部品は
 //!   `data-blocks-auth-recovery-code-input-*` 属性、素の `div` は `blocks-auth-recovery-code-input-*`
-//!   class を使う（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節）。
+//!   class を使う（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

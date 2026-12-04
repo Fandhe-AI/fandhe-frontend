@@ -66,8 +66,8 @@
 //! `card::root`/`button::button` は `drop_class_attr` により呼び出し側
 //! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有スタイルは
 //! `data-blocks-feature-expand-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
-//! セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。一方
+//! セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
 //! `card::header`/`title`/`description`/`body`（variant を持たず `attrs`
 //! をそのまま連結する）と素の `div` には `class` がそのまま効くため、
 //! それらは従来どおりクラスセレクタを使う。

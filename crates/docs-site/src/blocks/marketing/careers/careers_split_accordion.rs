@@ -92,8 +92,8 @@
 //! 黙って除去する契約を持つため、これらへの Demo 固有スタイルは
 //! `data-blocks-careers-split-accordion-*` 属性で渡す。素の `div`/`span`/`h4`
 //! と headless の `item`/`item_content`（`class` をそのまま素通しする）側
-//! には通常のクラスセレクタを使う（`crate::blocks` モジュール doc「CSS
-//! フックが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
+//! には通常のクラスセレクタを使う（`crate::blocks` の
+//! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

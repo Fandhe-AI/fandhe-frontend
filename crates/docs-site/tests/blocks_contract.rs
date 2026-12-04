@@ -2915,8 +2915,8 @@ fn blog_featured_article_page_wires_demo_class_and_css_hooks() {
 
 /// `blog-featured-with-list`（イシュー #2809）の CSS フック配線検証。
 /// `testimonials_stack_page_wires_demo_class_and_css_hooks` と同型
-/// （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-/// 混在する理由」節参照）。
+/// （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+/// `[data-*]` で混在する理由」節参照）。
 #[test]
 fn blog_featured_with_list_page_wires_demo_class_and_css_hooks() {
     let out = build_real_site();
@@ -3223,8 +3223,8 @@ fn blog_featured_with_list_composes_expected_parts() {
 
 /// `blog-grid-text`（イシュー #2811）の CSS フック配線検証。
 /// `blog_featured_with_list_page_wires_demo_class_and_css_hooks` と同型
-/// （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-/// 混在する理由」節参照）。
+/// （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+/// `[data-*]` で混在する理由」節参照）。
 #[test]
 fn blog_grid_text_page_wires_demo_class_and_css_hooks() {
     let out = build_real_site();
@@ -3273,8 +3273,8 @@ fn blog_grid_text_page_wires_demo_class_and_css_hooks() {
 
 /// `bento-asymmetric-rows`（イシュー #2745/#2746）の CSS フック配線検証。
 /// `bento_staggered_page_wires_demo_class_and_css_hooks` と同型
-/// （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-/// 混在する理由」節参照）。#2746 で 6 列/3 列の 2 列モード・`half` 幅区分
+/// （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+/// `[data-*]` で混在する理由」節参照）。#2746 で 6 列/3 列の 2 列モード・`half` 幅区分
 /// が追加されたため、対応する CSS フックの存在確認を追加した。
 #[test]
 fn bento_asymmetric_rows_page_wires_demo_class_and_css_hooks() {
@@ -7312,8 +7312,8 @@ fn gallery_carousel_page_wires_demo_class_and_css_hooks() {
 
 /// `feature-four-column-grid`（イシュー #2764）の CSS フック配線検証。
 /// `feature_image_cards`/`blog_grid_text` の同型テストと同じ判断軸
-/// （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-/// 混在する理由」節参照）。
+/// （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+/// `[data-*]` で混在する理由」節参照）。
 #[test]
 fn feature_four_column_grid_page_wires_demo_class_and_css_hooks() {
     let out = build_real_site();

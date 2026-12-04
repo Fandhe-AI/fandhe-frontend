@@ -55,8 +55,8 @@
 //! `heading::heading`/`list::root`/`icon::icon` は `drop_class_attr` により
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
 //! スタイルは `data-blocks-pricing-slider-tiers-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks` モジュール
-//! doc「CSS フックが `class` と `[data-*]` で混在する理由」節参照）。一方
+//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks` の
+//! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
 //! `card::header`/`body`/`footer`（variant を持たず `attrs` をそのまま連結
 //! する）と素の `div`/`span`・`list::item` には `class` がそのまま効くため、
 //! それらは従来どおりクラスセレクタを使う。

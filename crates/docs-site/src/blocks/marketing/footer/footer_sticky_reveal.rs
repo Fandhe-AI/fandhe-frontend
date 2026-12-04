@@ -63,8 +63,7 @@
 //! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
 //! 契約を持つため、Demo 固有スタイルは `data-blocks-footer-sticky-reveal-*`
 //! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節
-//! 参照）。`nav_list::root` は `pre-styled-ui` 側の薄いラッパー（headless の
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。`nav_list::root` は `pre-styled-ui` 側の薄いラッパー（headless の
 //! 自由関数と名前衝突するため styled 版のみ再定義される、
 //! `pre-styled-ui::nav_list` モジュール doc「選択的 re-export」節参照）で
 //! あり、`heading`/`list`/`item`/`link` は headless から選択的

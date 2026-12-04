@@ -34,7 +34,7 @@ use fandhe_frontend_pre_styled_ui::timeline::{self, TimelineVariant};
 use fandhe_frontend_pre_styled_ui::Size;
 
 /// 投稿欄 textarea の `id`（本 block が出力する唯一の `id` 属性、モジュール
-/// doc「`id` を 1 件のみ持つ理由」節）。
+/// doc「静的表示（無 JS、架空データ固定）」節の `id` の項）。
 const COMPOSER_TEXTAREA_ID: &str = "blocks-feed-comments-timeline-composer-textarea";
 /// 投稿欄 select（公開範囲）の listbox `id`（`aria-controls` の参照先）。
 const VISIBILITY_LISTBOX_ID: &str = "blocks-feed-comments-timeline-visibility-listbox";
@@ -380,8 +380,8 @@ fn compact_instance() -> Node {
 }
 
 /// 投稿欄の公開範囲 select（常に閉じた静的表示、`aria-label` のみで
-/// アクセシブルネームを与え可視ラベルは置かない、モジュール doc「`id` を
-/// 1 件のみ持つ理由」節）。
+/// アクセシブルネームを与え可視ラベルは置かない、モジュール
+/// doc「静的表示（無 JS、架空データ固定）」節の `id` の項）。
 fn visibility_select() -> Node {
     let props = SelectProps::default();
     let options: [(&str, &str, bool); 2] =

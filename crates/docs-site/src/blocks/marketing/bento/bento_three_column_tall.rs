@@ -78,8 +78,8 @@
 //! `data-blocks-bento-three-column-tall-cta` を使う。素の `div`/`span`/`p`
 //! には `class` がそのまま効くため、レイアウト用ラッパーは従来どおり
 //! `.blocks-bento-three-column-tall-*` クラスセレクタを使う
-//! （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節と同じ判断軸）。
+//! （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+//! `[data-*]` で混在する理由」節と同じ判断軸）。
 //!
 //! # `id` 属性・aria 参照を持たない
 //!

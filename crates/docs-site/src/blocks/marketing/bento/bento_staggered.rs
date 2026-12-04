@@ -74,7 +74,7 @@
 //! そのまま連結される（`crate::class_attr::drop_class_attr` 参照）。この
 //! ため本 block は `card::root` へラッパー `div` を追加せず、`data-*`/
 //! `style` 属性を `card::root` の `attrs` に直接渡す（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節と
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節と
 //! 同じ判断軸。他 block と異なりラッパーが不要な点が差分）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};

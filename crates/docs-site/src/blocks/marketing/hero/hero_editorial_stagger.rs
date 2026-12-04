@@ -47,8 +47,8 @@
 //! `badge::badge`/`heading::heading`/`text::text`/`button::button` は
 //! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
 //! 黙って除去する契約を持つため、stagger 用の `data-*`/`style` 属性は
-//! `attrs` へ直接渡す（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
+//! `attrs` へ直接渡す（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

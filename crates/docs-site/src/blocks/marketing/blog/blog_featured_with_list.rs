@@ -74,8 +74,8 @@
 //! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
 //! 除去する契約を持つため、Demo 固有のスタイルフックは
 //! `data-blocks-blog-featured-with-list-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time` には
+//! 同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time` には
 //! `class` がそのまま効くため、それらは従来どおり `.blocks-blog-featured-
 //! with-list-*` クラスセレクタを使う。
 //!

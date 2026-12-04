@@ -53,8 +53,8 @@
 //! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`（`intro`/
 //! `variant`/`grid`/`header`/`cover` ラッパー）には `class` がそのまま
 //! 効くため、`.blocks-bento-two-column-*` クラスセレクタを使う
-//! （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節と同じ判断軸）。`card::header`/`card::cover` も
+//! （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+//! `[data-*]` で混在する理由」節と同じ判断軸）。`card::header`/`card::cover` も
 //! variant を持たないパーツのため呼び出し側 `attrs` の `class` がそのまま
 //! 効く。
 //!

@@ -66,8 +66,8 @@
 //!
 //! `heading`/`text`/`image`/`button`/`avatar`/`link::root`/`list::root`/`rating_group::root` は
 //! `drop_class_attr` により呼び出し側 `class` を黙って除去する契約を持つため、CSS フックは
-//! `data-*` 属性で渡し、素の `div` には `class` をそのまま使う（`crate::blocks` モジュール doc
-//! 「CSS フックが `class` と `[data-*]` で混在する理由」節参照）。
+//! `data-*` 属性で渡し、素の `div` には `class` をそのまま使う（`crate::blocks` の
+//! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。
 //!
 //! # `<form>` を持たない
 //!

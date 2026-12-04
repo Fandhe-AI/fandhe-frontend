@@ -68,8 +68,8 @@
 //! `avatar::root`/`link_overlay::root` はいずれも `drop_class_attr` により
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、これらの
 //! CSS フックは `class` ではなく `data-blocks-blog-grid-image-*` 属性で
-//! 渡す（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]`
-//! で混在する理由」節と同じ判断軸）。`card::body`/`card::cover` は variant
+//! 渡す（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+//! `[data-*]` で混在する理由」節と同じ判断軸）。`card::body`/`card::cover` は variant
 //! を持たず `attrs` をそのまま連結するパーツのため、従来どおり `class` が
 //! そのまま効く。
 //!
