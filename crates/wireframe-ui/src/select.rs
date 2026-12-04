@@ -1,4 +1,4 @@
-//! セレクト部品（`Select`、イシュー #2624、Phase 3「Forms A」）。
+//! セレクト部品（`Select`、Phase 3「Forms A」）。
 //!
 //! ドロップダウン選択欄の配置イメージだけを示す、非インタラクティブな
 //! ローファイ・プレースホルダー。「Select」という名前だが、`<select>`
@@ -9,8 +9,8 @@
 //!
 //! `fandhe-frontend-docs-site` の `wireframes::select` showcase
 //! （`/wireframes/select/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみで表示文言を流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! のみで表示文言を流し込むため、既定エスケープ（REQ-1）は core 側の契約に
+//! 委譲される。
 //!
 //! # API 設計の由来
 //!
@@ -18,7 +18,7 @@
 //! `Option<Node>` アイコンスロット規約から独立設計した（`site/wireframes/select.md`
 //! の「原案差分メモ」節も参照）。blocks.pm の外観・anatomy・プロパティ構成
 //! の実装への転用は書面許諾が得られるまで保留されている（同文書 §2、
-//! イシュー #2602）ため、本部品の引数構成は blocks.pm の Figma プロパティを
+//! イシュー #2602）ため、引数構成は blocks.pm の Figma プロパティを
 //! 参照・書き写さず、[`crate::button`]/[`crate::link`] と同型の汎用パターン
 //! から独立に起こした。「アイコンの有無」は専用の bool 引数ではなく
 //! `leading: Option<Node>` スロットへ畳み込み、「フォーカス風の強調状態」
@@ -117,7 +117,7 @@ pub const SELECT_CSS: &str = "\
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、
 ///   コントロール高さ・フォントサイズは [`crate::size::css`] が定義する
 ///   `--fw-wire-control-size`/`--fw-wire-font-size` を `var()` で参照する
-///   （本モジュールは値を書き写さない）。
+///   （値を書き写さない）。
 /// - `active`: `true` のとき `data-active=""` を付与する（フォーカス風の
 ///   強調枠。実際のフォーカス管理を実装するものではない）。
 /// - `disabled`: `true` のとき `data-disabled=""` を付与する（見た目のみ。

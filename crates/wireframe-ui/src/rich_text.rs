@@ -1,4 +1,4 @@
-//! リッチテキスト行部品（`Rich text`、イシュー #2616、Phase 2「テキスト・注釈」）。
+//! リッチテキスト行部品（`Rich text`、Phase 2「テキスト・注釈」）。
 //!
 //! アイコン + ラベル + 末尾アイコンを 1 行（または縦積み）で並べる
 //! 非インタラクティブなローファイ・プレースホルダー。「アイコン付き行」の
@@ -9,8 +9,8 @@
 //!
 //! `fandhe-frontend-docs-site` の `wireframes::rich_text` showcase
 //! （`/wireframes/rich-text/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。先頭・末尾の
+//! のみでラベルを流し込むため、既定エスケープ（REQ-1）は core 側の契約に
+//! 委譲される。先頭・末尾の
 //! スロットは [`crate::icon`] が返す構築済み `Node`（`icon::plus(size)` 等）
 //! をそのまま受け取る（`docs/design/wireframe-ui-architecture.md` §11.4
 //! の `Node` スロット規約）。
@@ -22,9 +22,9 @@
 //! プラグイン・スクリーンショットを開いて外観・プロパティ構成を書き写さ
 //! ない全部品共通前提。同文書 §7）。API は設計文書 §6「Text/Paragraph 系は
 //! `Size` + `Bold` + テキスト」の 3 点セットと §11.4 の `leading`/`trailing`
-//! `Option<Node>` スロットを組み合わせて独立設計した（イシュー #2616
-//! 実装計画 §2.1、`site/wireframes/rich-text.md` の「原案差分メモ」節も
-//! 参照）。`Orientation`（[`crate::props::Orientation`]）は stack/divider/
+//! `Option<Node>` スロットを組み合わせて独立設計した
+//! （`site/wireframes/rich-text.md` の「原案差分メモ」節も参照）。
+//! `Orientation`（[`crate::props::Orientation`]）は stack/divider/
 //! tabs と共用する既存の共通型であり、blocks.pm 固有の命名ではない。
 
 use fandhe_frontend_core::{el_owned, span, text, Node};
@@ -84,7 +84,7 @@ pub const RICH_TEXT_CSS: &str = "\
 ///   `icon::caret_right(size)`）。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、
 ///   フォントサイズは [`crate::size::css`] が定義する `--fw-wire-font-size`
-///   を `var()` で参照する（本モジュールは値を書き写さない）。
+///   を `var()` で参照する（値を書き写さない）。
 /// - `bold`: `true` のとき class `fw-wire-bold` を付与しラベルを太字にする。
 /// - `orientation`: [`Orientation`]。`Horizontal`（既定）はスロット・
 ///   ラベルを横並びに、`Vertical` は縦積みにする。

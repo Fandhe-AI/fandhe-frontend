@@ -1,6 +1,5 @@
 //! ナビゲーション項目 1 行分のプレースホルダー部品（`Nav item`、
-//! イシュー #2636、Phase 5「Navigation」の 2 番目の部品。main 取り込み時点
-//! で Tabs（イシュー #2638）が先に Phase 5 最初の部品として merge 済み）。
+//! Phase 5「Navigation」配下）。
 //!
 //! 先頭アイコン + ラベル + 件数表示（カウンター）+ 任意の末尾アイコンを
 //! 幅いっぱいの 1 行（または縦積み）で並べる非インタラクティブな
@@ -12,7 +11,7 @@
 //! `fandhe-frontend-docs-site` の `wireframes::nav_item` showcase
 //! （`/wireframes/nav-item/`）から呼ばれる。`fandhe_frontend_core::text`
 //! のみでラベル・カウンターを流し込むため、既定エスケープ（REQ-1）は
-//! 本モジュールが独自に保証する必要はなく core 側の契約に委譲される。
+//! core 側の契約に委譲される。
 //! 先頭・末尾のスロットは [`crate::icon`] が返す構築済み `Node`
 //! （`icon::house(size)` 等）をそのまま受け取る（`docs/design/wireframe-ui-architecture.md`
 //! §11.4 の `Node` スロット規約。同文書は nav-item をこの規約の標準
@@ -29,9 +28,8 @@
 //! 設計した（`site/wireframes/nav-item.md` の「原案差分メモ」節も参照）。
 //!
 //! `counter` は `Node` スロットではなく `Option<&str>` の内部パートと
-//! した。Phase 7 に単独部品 `counter`（#2655）が予定されているが、
-//! 本イシュー時点で未実装のため依存できず、また nav 行内の件数ピルは
-//! 行レイアウト（アクティブ時の反転配色を含む）と一体であるため。
+//! した。nav 行内の件数ピルは行レイアウト（アクティブ時の反転配色を含む）
+//! と一体であり、単独部品 [`crate::counter`] とは独立しているため。
 //! `Disabled` は持たない（イシューの要求範囲外であり、`too_many_arguments`
 //! の上限（8 個以上で発火）にちょうど収まる 7 引数を超えないため）。
 
@@ -115,7 +113,7 @@ pub const NAV_ITEM_CSS: &str = "\
 ///   要素自体を出力しない。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、
 ///   フォントサイズは [`crate::size::css`] が定義する `--fw-wire-font-size`
-///   を `var()` で参照する（本モジュールは値を書き写さない）。
+///   を `var()` で参照する（値を書き写さない）。
 /// - `active`: [`Active`]。`true` のとき `data-active=""` を付与し、
 ///   グレースケール反転配色で選択中を表現する。
 /// - `orientation`: [`Orientation`]。`Horizontal`（既定）は横一行、

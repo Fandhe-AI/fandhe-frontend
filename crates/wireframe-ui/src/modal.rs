@@ -1,6 +1,4 @@
-//! モーダルダイアログ部品（`Modal`、イシュー #2645、Phase 6「Overlay・
-//! Feedback」の 6 番目の部品。最初の部品は `tooltip`、続いて
-//! `toast`/`alert`/`progress`/`spinner`）。
+//! モーダルダイアログ部品（`Modal`、Phase 6「Overlay・Feedback」配下）。
 //!
 //! 「中央に置かれたダイアログ枠（タイトル・本文・アクション行）」の
 //! 配置イメージだけを示す、非インタラクティブなローファイ・
@@ -67,11 +65,11 @@ const ACTIONS_CLASS: &str = "fw-wire-modal-actions";
 /// （[`max_width_class`]）で宣言する。共有 class をルートへ付けると、
 /// `body`/`actions` スロットへ渡される任意の `Node`（呼び出し側が
 /// 何を渡すかは Modal の関知しない契約）や `panel`/`title` のタイポ
-/// グラフィまで暗黙に変更してしまう（コードレビュー指摘。
-/// `crate::frame` が `fw-wire-frame-padding-*` で・`crate::stack` が
-/// `fw-wire-stack-gap-*` で同種の問題を先に回避した前例と同じ設計、
-/// イシュー #2609）。このため `.fw-wire-modal-panel` は `font-size` を
-/// 設定しない（レイアウト・サイズ責務をパネル最大幅に限定する）。
+/// グラフィまで暗黙に変更してしまう（`crate::frame` が
+/// `fw-wire-frame-padding-*` で・`crate::stack` が `fw-wire-stack-gap-*` で
+/// 同種の問題を回避しているのと同じ設計）。このため `.fw-wire-modal-panel`
+/// は `font-size` を設定しない（レイアウト・サイズ責務をパネル最大幅に
+/// 限定する）。
 pub const MODAL_CSS: &str = "\
 .fw-wire-modal {
   display: grid;
@@ -146,16 +144,14 @@ const fn max_width_class(size: Size) -> &'static str {
 /// - `title`: 必須。ダイアログのタイトル（常に太字で表示、見出し要素は
 ///   使わない）。
 /// - `body`: 本文のスロット（[`crate::paragraph`] 等の戻り値をそのまま
-///   渡す。instance swap 相当）。本モジュールは内容を検査・再加工せず
-///   1 子としてそのまま包む。
+///   渡す。instance swap 相当）。内容を検査・再加工せず 1 子としてそのまま包む。
 /// - `actions`: アクション行のスロット群（[`crate::button`] 等の戻り値を
 ///   そのまま渡す）。空のときはアクション行のパート要素自体を出力しない
 ///   （空要素を残さない）。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-modal-max-width-<段階>`
 ///   （[`max_width_class`]）として付与し、パネルの最大幅にのみ効く
-///   （共有 `fw-wire-size-*` は使わないため、`body`/`actions` スロットや
-///   `title`/`panel` のフォントサイズには影響しない。[`MODAL_CSS`] doc
-///   参照）。
+///   （共有 `fw-wire-size-*` は使わないため `body`/`actions` スロットや
+///   `title`/`panel` のフォントサイズには影響しない。[`MODAL_CSS`] 参照）。
 ///
 /// タイトルは [`fandhe_frontend_core::text`] のみで流し込み（REQ-1 既定
 /// エスケープ）、`<dialog>`/`role`/`aria-*`/`tabindex`/`style`/`data-*` は
