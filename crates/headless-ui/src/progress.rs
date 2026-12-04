@@ -1,9 +1,9 @@
-//! Progress（進捗表示、Linear）headless コンポーネント（イシュー #544、親 #542）。
+//! Progress（進捗表示、Linear）headless コンポーネント。
 //!
 //! ark-ui の Progress
 //!（`.claude/skills/ark-ui/references/components/display/progress-linear.md`）を
 //! 参考に、Root / Label / ValueText / Track / Range の 5 anatomy パーツと、
-//! Phase 1（#524）の [`fandhe_frontend_interactive::Component`]/
+//! [`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 抽象へ直接乗る値状態機械
 //! [`Progress`] を提供する。
 //!
@@ -14,9 +14,9 @@
 //! （[`crate::state::OpenState`]）。Progress は数値 `value`（`min`..=`max`、
 //! または indeterminate を表す `None`）を状態として持ち、`data-state` は
 //! その数値から導出する `"indeterminate"`/`"loading"`/`"complete"`
-//!（Zag.js 準拠語彙）である。[`crate::switch::Switch`]（#537）と同じ判断で、
+//!（Zag.js 準拠語彙）である。[`crate::switch::Switch`] と同じ判断で、
 //! 本モジュールも [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が確立した
+//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、
 //! dispatch 契約（未知アクション no-op）・fail-closed hydration という
 //! **統合様式**にのみ準拠する。
 //!
@@ -26,7 +26,7 @@
 //! （[`Progress::root`]/[`Progress::label`]/[`Progress::value_text`]/
 //! [`Progress::track`]/[`Progress::range`]）を呼んで組み立てる。CSR/hydration は
 //! [`Progress`] を経由し、dispatch（`"set"`/`"indeterminate"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んでスタイル済み
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
 //! Progress を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
@@ -55,13 +55,12 @@
 //!   含める（`docs/api/hydration-state-format.md` の `<field>` 命名規約に
 //!   従う）。含めない設計だと `Hydrate` ラウンドトリップ後に
 //!   vertical Progress が horizontal へ静かに反転する不変条件違反が生じる
-//!   ため（イシュー #544 PR #570 レビュー指摘）、他フィールドと同様に
+//!   ため、他フィールドと同様に
 //!   fail-closed（未知の値・欠落は `HydrateError`）で往復させる。
 //!
 //! # Circular（SVG パーツ、イシュー #600・親 #542）
 //!
-//! PR #570（#544）で Circular（Circle/CircleTrack/CircleRange、SVG）は
-//! 明示的に out-of-scope とされた。本節はその後続実装であり、既存の値状態
+//! Circular（Circle/CircleTrack/CircleRange、SVG）は既存の値状態
 //! 機械 [`Progress`]・`data-state` 語彙・hydration をそのまま再利用し、
 //! 描画のみを追加する（状態機械・hydration フォーマットへの変更はない）。
 //!
@@ -75,8 +74,8 @@
 //! タグ名として渡すだけで描画できる。`fandhe-frontend-core` の
 //! タグショートカット（`crates/core/src/tags.rs`）は HTML の一般的な
 //! 構造・テキスト・フォーム・テーブル要素に限定する設計判断があり、
-//! 本イシューはショートカットを追加せずとも `el("svg", ...)` 相当の
-//! 汎用パス経由で満たせるため、**core への変更は 0 行**とする。
+//! ショートカットを追加せず `el("svg", ...)` 相当の汎用パスを使うため、
+//! core への変更は不要である。
 //!
 //! ## anatomy（Zag.js/ark-ui 準拠）
 //!
@@ -131,7 +130,7 @@
 //! ## 是正した点
 //!
 //! - [`Progress::label`] に `data-orientation` を追加した（Zag.js の
-//!   `getLabelProps` に合わせる。以前は `data-state` のみで欠落していた）。
+//!   `getLabelProps` に合わせる）。
 //! - [`Progress::value_text`] に `aria-live="polite"` を無条件付与した
 //!   （Zag.js の `getValueTextProps` に合わせる。数値更新を支援技術へ
 //!   非割り込みで通知する契約）。
@@ -150,10 +149,10 @@
 //!   Root を単一情報源として複製しない。
 //! - **Circular（`circle`/`circle-track`/`circle-range`）への
 //!   `data-orientation`**: circular に方向の概念はなく、意図的に付与
-//!   しない（#600 で既に記録済み、変更なし）。
+//!   しない。
 //! - **Zag.js `Progress.View` パーツ相当の状態別コンテンツ切替**: 本実装の
 //!   anatomy に対応パーツを持たない。呼び出し側が [`Progress::data_state`]
-//!   で分岐すれば足り、`hidden` 制御は wasm 配線を要するため見送った
+//!   で分岐すれば足り、`hidden` 制御は wasm 配線を要するため見送る
 //!   （導入する場合は別イシューとして起票を検討する）。
 //!
 //! ## キーボード操作
@@ -919,8 +918,7 @@ mod tests {
         assert!(!html.contains("onmouseover=\"alert(1)"));
     }
 
-    /// レビュー指摘（イシュー #600 aca1d78 レビュー、Low）回帰: circle 系
-    /// 3 パーツはフレームワーク側の固定 `style` を先頭に積むため、呼び出し
+    /// circle 系 3 パーツはフレームワーク側の固定 `style` を先頭に積むため、呼び出し
     /// 側が `attrs` 経由で `("style", ...)` を渡しても `<svg style="..."
     /// style="...">` のように重複出力してはならない（無効な HTML を防ぐ）。
     #[test]
@@ -1028,7 +1026,7 @@ mod tests {
         }
     }
 
-    /// イシュー #544 PR #570 レビュー指摘: `decode_action` を経由せず
+    /// `decode_action` を経由せず
     /// `ProgressAction::SetValue` を直接構築して `update()` を呼んでも、
     /// 非有限値（`NaN`/`inf`）が `value` へ混入して
     /// `aria-valuenow`/`data-value`/`percent`/`data-state` を汚染しない
@@ -1085,7 +1083,7 @@ mod tests {
         assert_eq!(restored, p);
     }
 
-    /// イシュー #544 PR #570 レビュー指摘: hydration ラウンドトリップ後に
+    /// hydration ラウンドトリップ後に
     /// vertical Progress が horizontal へ静かに反転しないことを保証する
     /// （`orientation` も他フィールドと同じくラウンドトリップ対象）。
     #[test]

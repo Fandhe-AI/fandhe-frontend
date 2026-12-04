@@ -1,10 +1,9 @@
 //! RadioGroup: ark-ui の Radio Group
 //!（`.claude/skills/ark-ui/references/components/form/radio-group.md`）を
-//! 参考にした headless ラジオグループ（イシュー #536、親トラッキング #534、
-//! Phase 2 親 #525）。
+//! 参考にした headless ラジオグループ。
 //!
 //! Root / Label / Item / ItemControl / ItemText / ItemHiddenInput の 6
-//! anatomy パーツと、Phase 1（#524）の [`crate::state::SingleSelect`] を
+//! anatomy パーツと、[`crate::state::SingleSelect`] を
 //! 埋め込んだ「高々 1 項目が選択される」状態機械 [`RadioGroup`] を提供する
 //! （構成は [`crate::accordion::Accordion`] のひな型を踏襲する）。
 //!
@@ -16,22 +15,22 @@
 //!（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"select"`）で「高々 1 項目が選択される」状態遷移をする。
-//! `fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んでスタイル
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル
 //! 済み RadioGroup を組み立てる想定である。
 //!
 //! # data-state 語彙（`"checked"`/`"unchecked"`）
 //!
 //! WAI-ARIA radio パターンの状態語彙は [`crate::state::OpenState`] の
 //! `"open"`/`"closed"` とは異なる（「開閉」ではなく「選択」を表すため）。
-//! [`DATA_STATE_CHECKED`]/[`DATA_STATE_UNCHECKED`] は Checkbox（#535）/
-//! Switch（#537）と共有する値語彙であり、イシュー #595 で
+//! [`DATA_STATE_CHECKED`]/[`DATA_STATE_UNCHECKED`] は Checkbox/
+//! Switch と共有する値語彙であり、
 //! [`crate::state::DATA_STATE_CHECKED`]/[`crate::state::DATA_STATE_UNCHECKED`]
-//! （共通機械 [`crate::state::Checkable`] が使う値定数）へ共通化した。本
+//! （共通機械 [`crate::state::Checkable`] が使う値定数）へ共通化されている。本
 //! モジュールの `DATA_STATE_CHECKED`/`DATA_STATE_UNCHECKED` はその
-//! 互換 re-export であり、既存公開パス `radio_group::DATA_STATE_CHECKED`
+//! 互換 re-export であり、公開パス `radio_group::DATA_STATE_CHECKED`
 //! を維持する。状態機械そのもの（「選択値」を持つ [`SingleSelect`]）は
 //! 2 値の [`crate::state::Checkable`] へ写像できないため、引き続き
-//! [`SingleSelect`] を埋め込む（値語彙の共通化のみが #595 の対象）。
+//! [`SingleSelect`] を埋め込む（共通化の対象は値語彙のみ）。
 //!
 //! # ネイティブ semantics
 //!
@@ -39,9 +38,9 @@
 //! チェック状態・フォーム送信・キーボード操作・グループ内排他選択を担う。
 //! そのため装飾パーツ（[`item_control`]）には `role="radio"` /
 //! `aria-checked` を重複付与しない（二重読み上げ防止、Accordion の
-//! `item_control`/`item_indicator` と同じ最小主義）。加えてイシュー #1616
-//! の参照突合で [`item_control`] へ常時 `aria-hidden="true"` を付与するよう
-//! 是正した（ark-ui の ItemControl 同様、意味論を持たない装飾パーツを支援
+//! `item_control`/`item_indicator` と同じ最小主義）。加えて
+//! [`item_control`] へ常時 `aria-hidden="true"` を付与する
+//!（ark-ui の ItemControl 同様、意味論を持たない装飾パーツを支援
 //! 技術から明示的に隠す）。[`item`] は `<label>` を採用し（ark-ui「Item
 //! renders as `<label>`」準拠）、内包する [`item_hidden_input`] とのネイティブ
 //! 関連付け（クリック委譲）が JS なしで成立する。
@@ -61,7 +60,7 @@
 //!   [`item`]/[`item_control`]/[`item_text`] へ `data-disabled`/
 //!   `data-readonly`/`data-invalid` を反映する（パート別の反映属性が異なる
 //!   のは ark-ui の Data Attributes 表がパートごとに異なる属性集合を宣言
-//!   しているため。checkbox（#535）の「全パーツへ disabled/invalid/
+//!   しているため。checkbox の「全パーツへ disabled/invalid/
 //!   required/readonly を一律反映」する契約とは意図的に異なる）。
 //! - [`root`] へ `aria-required`/`aria-readonly`/`aria-disabled`（`true` の
 //!   ときのみ）を追加（`radiogroup` ロールの Supported States）。
@@ -73,7 +72,7 @@
 //!   等の偽装・重複を `drop_reserved` で fail-closed に除去する防御を
 //!   追加（[`crate::checkbox`] の `drop_reserved` と同型）。
 //!
-//! 意図的に合わせなかった点（差分メモ、Issue コメントへ転記）:
+//! 意図的に合わせなかった点（差分メモ）:
 //!
 //! - ark の `Indicator`（選択項目へ追従する浮動ビジュアル、位置 `style`
 //!   計算）はレイアウト計測の関心のため headless へ持ち込まない
@@ -96,7 +95,7 @@
 //!   wasm-full` の `keynav` 配線（`handle_radio_keydown` の click/Space/
 //!   矢印/Home/End 抑止と click イベントの `preventDefault`）が
 //!   `item-hidden-input` の祖先 `item` が持つ `data-readonly` を見て
-//!   実効化する（イシュー #1616 P1 是正。JS 無効時はネイティブ input の
+//!   実効化する（JS 無効時はネイティブ input の
 //!   `readonly` 非対応制約により選択変更を防げない既知の限界が残る）。
 //! - Home/End は ark/Radix の Keyboard 表に無いが、APG のオプション挙動
 //!   として `fandhe-frontend-wasm-full` の `keynav`（`radio_next_index`）が
@@ -133,7 +132,7 @@
 //! 使用しない。`drop_reserved` は呼び出し側 `attrs` が `data-state` /
 //! `type` / `checked` / `aria-hidden` 等のフレームワーク固定キーを偽装する
 //! ことを ASCII 大文字小文字無視で fail-closed に防ぐ（[`crate::anatomy::Anatomy::part`]
-//! の `data-scope`/`data-part` 除去と同型の防御。イシュー #1616 で追加）。
+//! の `data-scope`/`data-part` 除去と同型の防御）。
 //! [`RadioGroup::decode_action`] はクライアント由来の文字列アクション名を
 //! `"select"` のみに絞る（fail-closed。改ざんされうる dispatch 境界からの
 //! 選択解除ジェスチャは受理しない）。hydration 属性は
@@ -148,10 +147,10 @@
 //!   [`crate::checkbox_group::CheckboxGroup`]（#1741 型）と同型の拡張は
 //!   イシュー #1616 のスコープ外（差分メモ参照）。
 //!
-//! `"checked"`/`"unchecked"` 語彙の共通化（Checkbox #535 / Switch #537 と
-//! 揃える）は #595 で解消済み（本モジュール冒頭「data-state 語彙」節参照）。
+//! `"checked"`/`"unchecked"` 語彙の共通化（Checkbox / Switch と
+//! 揃える）は解消済み（本モジュール冒頭「data-state 語彙」節参照）。
 //! Indicator パーツ・キーボードナビゲーションの out-of-scope 判断は
-//! イシュー #1616 の参照突合で再確認済み（上記「参照突合」節参照）。
+//! 上記「参照突合」節を参照。
 //!
 //! # 複数選択版は [`crate::checkbox_group`]（イシュー #997）
 //!

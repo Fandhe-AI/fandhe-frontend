@@ -1,6 +1,6 @@
-//! ScrollArea（カスタムスクロール領域）headless コンポーネント（イシュー
-//! #825、`docs/design/component-coverage-map.md` 保留解除、
-//! `docs/policy/intentional-non-adoption.md` §7 装飾系保留 #735 の対象）。
+//! ScrollArea（カスタムスクロール領域）headless コンポーネント
+//! （`docs/design/component-coverage-map.md`、
+//! `docs/policy/intentional-non-adoption.md` §7 装飾系保留の対象）。
 //!
 //! ark-ui の `disclosure/scroll-area.md`・chakra-ui の `layout/scroll-area.md`
 //! を参考に、CSS `overflow` を主体とするスクロール領域として Root /
@@ -13,7 +13,7 @@
 //!
 //! - 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
 //!   へ薄く委譲するのみで、独自の出力経路・独自のエスケープ処理は持たない。
-//! - `fandhe-frontend-pre-styled-ui` の `scroll_area`（イシュー #825）が本
+//! - `fandhe-frontend-pre-styled-ui` の `scroll_area` が本
 //!   モジュールを再エクスポートし、`data-scope="scroll-area"`/`data-part="..."`
 //!   セレクタを前提にスタイル（`overflow: auto` + カスタムスクロールバー
 //!   表現）を当てる。
@@ -21,8 +21,8 @@
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - **JS によるスクロール位置追従**（thumb の位置・サイズをスクロール量に
-//!   応じて同期する処理）・**thumb の drag 操作**は本イシューのスコープ外
-//!   とする。本モジュールが提供する `scrollbar`/`thumb`/`corner` パーツは
+//!   応じて同期する処理）・**thumb の drag 操作**はスコープ外とする。
+//!   本モジュールが提供する `scrollbar`/`thumb`/`corner` パーツは
 //!   将来 JS 追従を実装する際の受け皿となる静的マークアップのみであり、
 //!   pre-styled-ui 側では初期実装として非表示（`display: none`）にし
 //!   ネイティブスクロールバーの装飾で代替する（`crates/pre-styled-ui/src/scroll_area.rs`
@@ -54,8 +54,7 @@
 //! - **anatomy**: ark-ui/Zag.js（root/viewport/content/scrollbar/thumb/corner
 //!   の 6 パーツ）と完全一致。Radix Primitives は `content` を持たない
 //!   （viewport 内部に自前生成する実装差）が、ark-ui/chakra-ui との一致を
-//!   優先し `content` を維持する。パートの増減なし（Themes 側イシュー
-//!   #1584 は closed 済みで通知不要）。
+//!   優先し `content` を維持する。
 //! - **`data-*`（意図的に採用しない値）**: Zag.js の `data-overflow-x/y`・
 //!   `data-at-top/bottom/left/right`・`data-hover`・`data-scrolling`・
 //!   `data-dragging`、Radix の `data-state="visible"|"hidden"` は、いずれも
@@ -63,7 +62,7 @@
 //!   導出される値であり、SSR の静的マークアップでは真の値を決定できない。
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2（装飾・
 //!   レイアウト計測の関心を headless-ui へ持ち込まない）と、本ファイル
-//!   冒頭「スコープ外」節（#825 由来）に基づき非採用とする。固定値
+//!   冒頭「スコープ外」節に基づき非採用とする。固定値
 //!   （例: 常に `data-state="hidden"`）を出力すると実態と乖離するため
 //!   出力しない。
 //! - **ARIA**: Zag.js が付与する `role="presentation"` は追加しない。
@@ -80,12 +79,12 @@
 //!   キーボードスクロールは既定で対応、プラットフォーム差があるため個別
 //!   キーは規定せず独自のキーイベントリスナも追加しない」と明記する。
 //!   ark-ui/chakra-ui にもキーボード表はない。本モジュールも独自の
-//!   キーハンドラを持たず、この点は参照と整合する（是正は docs-site 原稿
-//!   側でネイティブキー一覧を明示する形で対応、コード変更なし）。
+//!   キーハンドラを持たず、この点は参照と整合する（ネイティブキー一覧は
+//!   docs-site 原稿側で明示する）。
 //! - **是正した実装上の欠陥**: 呼び出し側 `attrs` による固定属性
 //!   （viewport の `tabindex`、scrollbar の `aria-hidden`/`data-orientation`、
 //!   thumb の `data-orientation`、corner の `aria-hidden`）のなりすまし・
-//!   重複出力を防ぐため `drop_reserved` を導入した（`crate::breadcrumb`
+//!   重複出力を防ぐため `drop_reserved` を使う（`crate::breadcrumb`
 //!   と同型）。
 
 use crate::anatomy::{anatomy, Anatomy};
