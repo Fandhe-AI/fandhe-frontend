@@ -1,81 +1,23 @@
-//! `bento-staggered` block（イシュー #2549。親 #2530「Phase 7: Motion+
-//! 部品化」→ #2476「Motion/Motion+ 参照アニメーション充実」配下、Motion+
-//! `sections/bento-grids` に相当する合成例で、`crate::blocks` モジュール doc
-//! の契約を `pricing-usage-slider` に続いて 10 件目に実装する）。
-//!
-//! # 出典に関する注記（`docs/design/docs-site-blocks-section.md` §3 との関係）
-//!
-//! `docs-site-blocks-section.md` §3「掲載対象は 7 件で確定する」は
-//! `#2088`〜`#2095` のツリー限定のスコープ記録であり、本 block は別系統
-//! （Motion+ 参照系、#2530/#2476）からの純追加である（同文書の該当段落
-//! 参照）。shadcn/ui ではなく Motion+ が出典であり、コードの転写ではなく
-//! Rust/CSS での独自再実装である
-//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠）。
-//!
-//! # 使用部品
-//!
-//! `card`（各 bento セル）+ `icon`（装飾アイコン）を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約）。
+//! `bento-staggered` block。Motion+ `sections/bento-grids` 相当の合成例で、`crate::blocks` モジュール doc の契約に従う。
+//! 出典は Motion+ で、コードの転写ではなく Rust/CSS での独自再実装
+//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠。`docs-site-blocks-section.md` §3 の 7 件確定とは別系統の純追加）。
+//! 使用部品は `card`（各 bento セル）+ `icon`（装飾）で、[`BLOCK`] の `parts` に一致させる契約。
 //!
 //! # scroll-driven stagger の実体（`animation-delay` ではなく `animation-range`）
 //!
-//! 各セルは `animation-timeline: view()`（[`crate::blocks`] モジュール doc
-//! が参照する `SlotRecipe::write_scroll_reveal_blocks` と同型の
-//! プログレッシブエンハンスメント）でビューポート進入時にフェード＋
-//! 下方向スライドインする。`stagger`（順送り遅延）は
-//! `fandhe_frontend_pre_styled_ui::recipe::stagger_index_style` が書き出す
-//! `--fandhe-motion-stagger-index` を使うが、**`animation-delay`（時間軸）
-//! ではなく `animation-range` の開始点オフセット（進行度軸）で表現する**。
-//! `animation-timeline: view()` 配下で `animation-delay` を時間値のまま
-//! 併用した場合の解釈は仕様上複雑で確証が持てないため、進行度軸のみで
-//! 完結させる意図的な設計判断である（`--fandhe-motion-stagger-index` の
-//! 値を entry range の開始点（`entry` 到達後どこまで進行してから発火するか）
-//! へ直接乗せることで、後続セルほど発火が遅れる「順送り」を実現する）。
+//! 各セルは `animation-timeline: view()` でビューポート進入時にフェード＋下方向スライドインする。
+//! 順送りは `stagger_index_style` が書く `--fandhe-motion-stagger-index` を `animation-range` の
+//! 開始点オフセット（進行度軸）へ乗せて表現し、`animation-delay`（時間軸）は使わない
+//! （`view()` 配下で時間値の delay を併用した解釈は仕様上複雑で確証が持てないため）。
 //!
-//! # `.blocks-demo` の `overflow-x: auto` を打ち消す理由
+//! 設計判断:
 //!
-//! `crate::blocks::LAYOUT_CSS` の `.blocks-demo` は `overflow-x: auto` を
-//! 宣言する。CSS Overflow 仕様上 `overflow-y` を明示しない場合、
-//! `overflow-y` は `overflow-x` と同じ値へ強制される
-//! （[CSS Overflow §2](https://www.w3.org/TR/css-overflow-3/#overflow-properties)）。
-//! この結果 `.blocks-demo` 自身がスクロールコンテナ（`view()` タイムライン
-//! の基準になり得る要素）になってしまい、実際にはスクロールしない小さな
-//! デモ枠内では `animation-timeline: view()` が意図通り機能しない
-//! （祖先スクロールコンテナが `.blocks-demo` 自身になり、要素はその枠内で
-//! 最初から「entry 済み」になり得るため）。[`LAYOUT_CSS`] は本 block 限定
-//! で明示的に `overflow: visible` へ打ち消し、ページ本体のビューポートを
-//! 基準にする（`view()` の既定挙動）。
-//!
-//! # `content_height.rs`（wasm-full）を使わない理由
-//!
-//! `fandhe-frontend-wasm-full` の `content_height.rs` は JS ランタイム機構
-//! であり、docs サイトは無 JS 前提（`crates/docs-site/tests/
-//! no_js_contract.rs`）でハイドレーションを一切行わないため、文字通り
-//! 再利用できない。本 block は `wasm-full`/`fandhe-frontend-animation` への
-//! 変更を一切行わず、CSS のみで完結する。
-//!
-//! # hover 配線を新設しない理由
-//!
-//! `docs/design/motion-reference-adoption-policy.md` §4 は hover を A 群
-//! （CSS `:hover` で足りる大半のケース）に分類し「既存実装済みの範囲のみで
-//! 新規配線を追加しない」と定める。本 block は hover の新規配線を持たず、
-//! scroll-driven reveal のみを実装する。
-//!
-//! # `<form>` を使わない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。機能名・説明文はすべて架空のものであり、実企業名・実サービス
-//! 名・実クレデンシャル・PII を含まない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つが、`class` 以外の属性（`data-*`・`style`）は
-//! そのまま連結される（`crate::class_attr::drop_class_attr` 参照）。この
-//! ため本 block は `card::root` へラッパー `div` を追加せず、`data-*`/
-//! `style` 属性を `card::root` の `attrs` に直接渡す（`crate::blocks`
-//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節と
-//! 同じ判断軸。他 block と異なりラッパーが不要な点が差分）。
+//! - `.blocks-demo` の `overflow-x: auto` は仕様上 `overflow-y` も同値に強制しスクロールコンテナ化する。
+//!   `view()` の基準が枠自身になり要素が最初から entry 済みになり得るため、本 block だけ `overflow: visible` に打ち消す。
+//! - `content_height.rs`（wasm-full）は JS ランタイム機構で、無 JS 前提（`tests/no_js_contract.rs`）の docs では使えない。CSS のみで完結する。
+//! - hover の新規配線は持たない（`motion-reference-adoption-policy.md` §4: hover は A 群で既存実装の範囲のみ）。
+//! - `<form>` は出力しない。機能名・説明文は架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
+//! - `card::root` は `drop_class_attr` で `class` を除去するが `data-*`・`style` は連結される。ラッパー `div` を足さず `attrs` へ直接渡す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

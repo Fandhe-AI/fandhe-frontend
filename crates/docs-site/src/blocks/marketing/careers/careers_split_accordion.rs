@@ -1,99 +1,23 @@
-//! `careers-split-accordion` block（イシュー #2816。親 #2807「Phase 2:
-//! Blocks マーケティング B」配下、Marketing / Careers カテゴリ。
-//! 兄弟イシュー #2815「careers-card-grid」と同じカテゴリを担当する）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `accordion` / `icon` / `button` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_contract.rs` が検証する）。
-//!
-//! # レイアウト（md 以上で 2 カラム、狭幅で 1 カラム）
-//!
-//! `.blocks-careers-split-accordion-layout` は既定 1 列グリッドで、
-//! `@media (min-width: 48rem)` 以上のとき左（見出し + 説明）/ 右（求人
-//! アコーディオン一覧）の 2 カラムへ切り替える（[`LAYOUT_CSS`]）。狭幅では
-//! DOM 順そのまま見出しの下にアコーディオンが縦続する（CSS 側の並び替え
-//! は行わない）。
+//! `careers-split-accordion` block。Marketing / Careers カテゴリ。部品は `heading`/`text`/`badge`/`accordion`/`icon`/`button` の 6 部品で [`BLOCK`] の `parts` に一致させる契約。
+//! 対応表 ID R0034 から構造だけを参照し、文言・配色・装飾・アイコンは持ち込まず自作の幾何線画アイコン（pin/clock/arrow の 3 種、[`icon::icon`] + `el("path")`）を使う。
+//! レイアウトは `.blocks-careers-split-accordion-layout` が既定 1 列で、`@media (min-width: 48rem)` 以上は左（見出し + 説明）/ 右（求人アコーディオン）の 2 カラム（[`LAYOUT_CSS`]）。狭幅は DOM 順のまま縦続し並べ替えない。
+//! `drop_class_attr` が `class` を除去する `accordion::root`/`button::button`/`badge::badge`/`heading::heading`/`text::text` のフックは
+//! `data-blocks-careers-split-accordion-*` 属性で渡し、素の `div`/`span`/`h4` と `item`/`item_content` はクラスセレクタを使う。
+//! `<form>` は出力しない。応募ボタンは [`button::button`] の既定 `type="button"` で送信先を持たず、応募処理は利用者側が実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! 職種・部署・勤務地・説明文は架空（実企業名・実クレデンシャル・PII を含まない）。`<button>` は応募ボタンだけで、子は `span`（ラベル）+ アイコンのみ（`div`/見出しは入れない）。
 //!
 //! # 無 JS のため全件展開で固定表示
-//!
-//! docs サイトは JS ハイドレーションを行わない。当初は先頭項目（`job-1`）
-//! のみ [`OpenState::Open`] とし残り 3 件を `OpenState::Closed`（
-//! `item_content` に `hidden`）で表示していたが、開閉を切り替える手段が
-//! ない無 JS 環境ではこの `hidden` が恒久的な到達不能を意味し、閲覧者
-//! （キーボード利用者を含む）が 2〜4 件目の求人説明・勤務地・雇用形態・
-//! 応募ボタンへ一切到達できないという不具合だった（codex レビュー P1
-//! 指摘 1 回目、イシュー #2816）。4 件すべてを [`OpenState::Open`] へ
-//! 固定して到達性は解消したが、この時点では見出しに引き続き
-//! `accordion::item_trigger`（操作可能な `<button>`・`aria-expanded`・
-//! `aria-controls`・開閉インジケータを出力する契約）を使っていたため、
-//! 「押しても無 JS で状態が変わらない操作要素」を求人 4 件分公開する
-//! 別の問題が残った（P1 是正 2 回目、codex レビュー指摘）。本 block は
-//! 開閉状態そのものを持たない（常時全開）静的表示であるため、見出しは
-//! 素の `h4`（[`job_item`] 参照）として描画し、`item_trigger`/
-//! `item_indicator` は使わない。`pricing_tiers_morph`/`sidebar_07` 等の
-//! 他 block が採る「無 JS では代表状態を 1 つ固定表示する」判断は、
-//! 複数状態を併記しない分にはコンテンツ到達性を損なわない場面（見た目の
-//! 差分確認が目的の状態）でのみ有効であり、本 block のように閉状態が
-//! 実データへの到達を阻む場合には適用しない。
+//! docs サイトは JS ハイドレーションを行わない。`OpenState::Closed` だと `item_content` に `hidden` が付き、切り替え手段のない無 JS では 2〜4 件目の本文（勤務地・雇用形態・応募ボタン）へ到達できないため、4 件すべてを [`OpenState::Open`] に固定する。
+//! `accordion::item_trigger` は操作可能な `<button>`・`aria-expanded`・`aria-controls`・開閉インジケータを出すが、無 JS では押しても変わらず誤ったアフォーダンスになるため `item_trigger`/`item_indicator` は使わず、見出しを素の `h4`（[`job_item`] 参照）で描画する。
+//! 「無 JS では代表状態を 1 つ固定表示する」`pricing_tiers_morph`/`sidebar_07` 等の判断は、閉状態が実データへの到達を阻む本 block には適用しない。
 //!
 //! # 求人見出しに `h4` を使う理由（目次への漏れ防止）
-//!
-//! `crate::layout::inject_heading_anchors` はページ全体を再帰的に走査して
-//! h2/h3 を目次へ採録する。本 block のセクション見出し（[`heading::heading`]
-//! の `H3`）は目次対象のままでよいが、求人項目 4 件の見出しまで目次へ
-//! 混入すると求人名がナビゲーションを埋めてしまうため、
-//! `crates/docs-site/src/showcase.rs::accordion_section` の `h3` トリガーとは
-//! 異なり本 block は `h4` を使う（h2/h3 のみを対象とする収集契約の外側へ
-//! 意図的に逃がす）。
+//! `crate::layout::inject_heading_anchors` は h2/h3 を目次へ採録する。セクション見出し（`H3`）は対象のままでよいが、求人 4 件の見出しまで混入すると目次を埋めるため、収集契約の外側の `h4` を使う（`showcase.rs::accordion_section` の `h3` トリガーとは異なる）。
 //!
 //! # id 規約
-//!
-//! `blocks-careers-split-accordion-job-{1..4}-trigger`/`-content` を固定で
-//! 割り当てる。`trigger` id は見出し `h4` 自身へ、`content` id は
-//! [`accordion::item_content`] へ付与し、`item_content` の
-//! `aria-labelledby` が `trigger` id を参照する（P1 是正 2 回目により
-//! `aria-controls` は出力しなくなった。`item_trigger` を使わなくなり
-//! 制御対象を宣言する側が存在しないため）。参照先は同一 Demo 内に実在し、
-//! `crates/docs-site/tests/blocks_contract.rs` の
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が
-//! id 重複・参照切れの両方を横断的に固定する。
-//!
-//! # `<button>` の中身は phrasing content に限る
-//!
-//! 求人見出し（[`job_item`] の `trigger`）は非操作の `h4`（`span` 1 個の
-//! みを子に持つ）であり `<button>` ではない（P1 是正 2 回目、モジュール
-//! doc「無 JS のため全件展開で固定表示」参照）。本 block が唯一持つ
-//! `<button>` は応募ボタンであり、その子は `span`（ラベル）+ アイコン
-//! のみで `div`/見出しは入れない。
-//!
-//! # `<form>` を使わない・実データを持たない・アプリロジックを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 応募ボタンは [`button::button`] の既定 `type="button"` のまま送信先を
-//! 持たない静的な合成例であり、実際の応募処理は利用者側の Rust コードで
-//! 実装する（`docs/policy/intentional-non-adoption.md` §3.25: UI コンポー
-//! ネント層はアプリケーションロジックを内包しない）。職種・部署・勤務地・
-//! 説明文はすべて架空のものであり、実企業名・実クレデンシャル・PII を
-//! 含まない。
-//!
-//! # 参照元との違い
-//!
-//! 対応表 ID R0034（集約元 1 件）から構造だけを参照した。文言・配色・
-//! 装飾・アイコンは持ち込まず、独自の日本語文言と自作の幾何線画アイコン
-//! （pin/clock/arrow の 3 種、[`icon::icon`] + `el("path")`）で組み立てる
-//! （P1 是正 2 回目で開閉シェブロンを撤去したため 4 種から 3 種へ減った）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `accordion::root`/`button::button`/`badge::badge`/`heading::heading`/
-//! `text::text` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、これらへの Demo 固有スタイルは
-//! `data-blocks-careers-split-accordion-*` 属性で渡す。素の `div`/`span`/`h4`
-//! と headless の `item`/`item_content`（`class` をそのまま素通しする）側
-//! には通常のクラスセレクタを使う（`crate::blocks` の
-//! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
+//! `blocks-careers-split-accordion-job-{1..4}-trigger`/`-content` を固定で割り当てる。`trigger` id は見出し `h4` 自身、`content` id は [`accordion::item_content`] に付け、
+//! `item_content` の `aria-labelledby` が `trigger` id を参照する（`aria-controls` は出力しない）。
+//! 参照先は同一 Demo 内に実在し、`tests/blocks_contract.rs` の `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が id 重複・参照切れを横断的に固定する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -421,8 +345,8 @@ mod tests {
         let html = render(&demo());
         assert_eq!(html.matches(r#"data-part="item""#).count(), 4);
         // 無 JS では開閉を切り替えられないため、4 件すべてを
-        // `OpenState::Open` で固定表示する（P1 是正 1 回目、イシュー #2816
-        // モジュール doc「無 JS のため全件展開で固定表示」参照）。
+        // `OpenState::Open` で固定表示する（モジュール doc「無 JS のため全件展開で
+        // 固定表示」参照）。
         // `hidden` 属性が 1 件も出力されないことを閉状態が残っていない
         // ことの直接証拠として確認する。
         assert!(!html.contains(r#"hidden="""#));
@@ -431,9 +355,8 @@ mod tests {
 
     /// 求人見出しは非操作の `h4` として描画され、`accordion::item_trigger`/
     /// `item_indicator` が出力する `<button>`・`aria-expanded`・
-    /// `aria-controls`・開閉インジケータのいずれも存在しないこと（P1 是正
-    /// 2 回目、イシュー #2816 モジュール doc「無 JS のため全件展開で
-    /// 固定表示」参照）。
+    /// `aria-controls`・開閉インジケータのいずれも存在しないこと（モジュール
+    /// doc「無 JS のため全件展開で固定表示」参照）。
     #[test]
     fn demo_job_headings_are_non_operable_headings_not_triggers() {
         let html = render(&demo());
@@ -450,7 +373,7 @@ mod tests {
     }
 
     /// 本 block が持つ `<button>` は応募ボタン 4 件のみであること
-    /// （P1 是正 2 回目で求人見出しの `<button>` を撤去した）。
+    /// （求人見出しは `<button>` でない）。
     #[test]
     fn demo_has_four_type_button_elements() {
         let html = render(&demo());
@@ -478,8 +401,7 @@ mod tests {
 
     /// `id 規約` 節のとおり `trigger`/`content` id が実在し、
     /// `item_content` の `aria-labelledby` が `trigger` id を参照すること
-    /// （P1 是正 2 回目で `item_trigger` を撤去したため `aria-controls` は
-    /// もう出力されない。参照先の網羅検証は
+    /// （`item_trigger` を使わないため `aria-controls` は出力されない。参照先の網羅検証は
     /// `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
     /// 〔`crates/docs-site/tests/blocks_contract.rs`〕が担う）。
     #[test]

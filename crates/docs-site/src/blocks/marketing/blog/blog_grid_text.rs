@@ -1,107 +1,23 @@
-//! `blog-grid-text` block（イシュー #2811。親トラッキング #2807「Blocks
-//! マーケティング B」配下、対応表 ID R0772 の 1 件を主参照とし、R0016 /
-//! R0417 / R0775 を構造だけ集約した合成例。画像を持たない記事カードの
-//! グリッドレイアウト）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（[`super::blog_featured_with_list`] モジュール doc と同じ
-//! ライセンス上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `card` / `avatar` / `link` / `link-overlay`
-//! の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `blog-grid-text` block。対応表 ID R0772 を主参照に R0016/R0417/R0775 を構造だけ集約した、画像を持たない記事カードのグリッド。取得手段・ファイル名・内部コンポーネント識別子は記載しない（転記制限）。
+//! 部品は `heading`/`text`/`badge`/`card`/`avatar`/`link`/`link-overlay` の 7 部品で [`BLOCK`] の `parts` に一致させる契約。`<form>`・データ取得/送信は持たず、文言・人名は架空（PII を含まない）。見出しは H3、記事タイトルは H4（ページ側が `## Demo` で `h2` を出すため）。
+//! `drop_class_attr` が `class` を除去する部品のフックは `data-blocks-blog-grid-text-*` 属性（[`LAYOUT_CSS`] も同じ）、素の `div`/`time` は `.blocks-blog-grid-text-*` クラス。
+//! `@media` は `Md`（768px = 48rem）・`Lg`（1024px = 64rem）のリテラル。 `text::text`（styled）は `core::text`（ノード生成）と同名のため `styled_text` として import する。
+//! [`Block::demo_class`] とグリッド class は別名（同名だと Demo ラッパーが 1 トラックになる）。
 //!
 //! # 静的な 2 インスタンス併記（バリエーションの表現方法）
-//!
-//! JS ハイドレーションを行わない docs サイトでは「揃え（左寄せ/中央）」
-//! 「上罫線の有無」の 2 軸バリエーションをトグルで切り替えられないため、
-//! [`super::footer::footer_newsletter`] と同型の「キャプション + 静的な
-//! 2 インスタンス併記」で両方を Demo 上に同時提示する
-//! （`crates/docs-site/tests/blocks_contract.rs` が両インスタンスの属性を
-//! 固定する）。
-//!
-//! - インスタンス A（対応表 R0772 が主参照、著者構成は R0417 を集約）:
-//!   左寄せ見出し + 上罫線あり。
-//! - インスタンス B（対応表 R0016 の簡素な導入を集約）: 中央揃え見出し +
-//!   上罫線なし。
-//!
-//! 対応表 R0775（記事カード自体の構成は同一の 1 列縦積みレイアウト）は
-//! 第 3 インスタンスとして個別に再現しない。狭い幅で
-//! [`LAYOUT_CSS`] のグリッドが 1 列へ折り返すレスポンシブ挙動そのものが
-//! 対応するため、原稿側の「原案差分メモ」節にその旨を明記する。
+//! JS ハイドレーションなしでは揃え・上罫線を切り替えられないため、[`super::footer::footer_newsletter`] と同型に静的な 2 インスタンスで併記する（A: 左寄せ + 上罫線あり、B: 中央揃え + 上罫線なし。R0775 は 1 列折り返しが対応）。
 //!
 //! # カード全面リンクと著者リンクを両立する 2 段構成
-//!
-//! [`super::blog_featured_with_list`] の記事リストと同じ判断軸で、
-//! `link_overlay::overlay` は `z-index: 0` でカード全面に重なるため
-//! （`fandhe_frontend_pre_styled_ui::link_overlay` モジュール doc「全面拡張
-//! の CSS 実装」節）、著者リンクを `overlay` と同じ `link_overlay::root` の
-//! 内側に置くとクリックできなくなる。本 block ではカード
-//! （`card::root`）の直下へ「`link_overlay::root`（メタ行・タイトル・
-//! 抜粋・overlay）」と「著者リンク」を**兄弟**として並べ、著者リンクは
-//! [`LAYOUT_CSS`] の `[data-blocks-blog-grid-text-author]` セレクタで
-//! `position: relative; z-index: 1` を与えて overlay より前面に出す
-//! （`overlay` の外に置く著者リンクだけが独立してクリック可能なままになる
-//! 契約は変えない）。
+//! `link_overlay::overlay` は `z-index: 0` でカード全面に重なり、著者リンクを同じ `link_overlay::root` 内に置くとクリックできない。`card::root` 直下で `root` と著者リンクを兄弟に並べ、
+//! 著者リンクは `[data-blocks-blog-grid-text-author]` の `position: relative; z-index: 1` で前面に出す（overlay の外の著者リンクだけが独立してクリック可能な契約）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
-//!
-//! [`super::blog_featured_with_list`] モジュール doc「`href="#"` を
-//! 使わない・`base_path` を受け取れない制約」節と同じ判断軸で、
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れず、
-//! 記事・著者・「すべての記事を見る」のリンク先はすべて [`REPO`]
-//! （実在する GitHub リポジトリへの外部絶対 URL）に固定する。死リンク
-//! `href="#"` は使わない。
+//! [`Block::demo`] は `base_path` を受け取れないため、リンク先は [`REPO`]（実在する GitHub リポジトリの外部絶対 URL）に固定し、死リンク `href="#"` は使わない。
 //!
 //! # `<time datetime>` と表示日付の一致
-//!
-//! [`super::blog_featured_with_list`] と同じく、各記事は機械可読な
-//! ISO 8601 日付（`datetime` 属性）と表示用の日本語表記を別々の定数として
-//! 持つが、常に同じ日を指す値を組にする。
-//!
-//! # `demo_class` とグリッド class を分ける理由
-//!
-//! [`Block::demo_class`]（`blocks-blog-grid-text`）と
-//! `.blocks-blog-grid-text-grid`（記事カードのグリッド化）を意図的に
-//! 別名にする。同名にすると `crate::blocks::insert_generated_sections` が
-//! 付与する Demo ラッパー（子要素 1 個の `div`）にもグリッド class が
-//! 当たり、ラッパー自身がグリッドの 1 トラックへ押し込まれて残りが空白に
-//! なる（イシュー #2809 で Bugbot が指摘した不具合と同型、
-//! [`super::blog_featured_with_list`] モジュール doc「レイアウト」節参照）。
-//!
-//! # ブレークポイントをリテラルで直書きする理由
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px =
-//! 48rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（[`super::blog_featured_with_list`] と同じ判断）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `heading::heading` / `badge::badge` / `card::root` / `avatar::root` /
-//! `link::root` / `link_overlay::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
-//! のスタイルフックは `data-blocks-blog-grid-text-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time` には `class` がそのまま効くため、それらは
-//! 従来どおり `.blocks-blog-grid-text-*` クラスセレクタを使う。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3`、記事タイトルは `HeadingLevel::H4` を使う（他 block
-//! と同じ先例）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・人名はすべて架空のもので `Post` 構造体の `&'static str`
-//! フィールドとして直接持つ（実企業名・実クレデンシャル・PII を含まない）。
+//! 機械可読な ISO 8601 日付（`datetime`）と表示用の日本語表記は別定数だが、常に同じ日を指す値を組にする。
 //!
 //! # `crate::blocks::dummy_assets` を使わない理由（コードフェンス自己完結）
-//!
 //! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
 //! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内、クレート
 //! 外から読めるコード例として提示される）がこれを参照すると単体では

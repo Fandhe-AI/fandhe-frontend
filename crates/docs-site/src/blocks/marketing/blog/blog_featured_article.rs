@@ -1,53 +1,22 @@
-//! `blog-featured-article` block（イシュー #2808。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」・Phase 2「マーケティング B」配下）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `card` / `image` / `avatar` / `link` の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI
-//! 部品は追加しない。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（購入者限定素材のライセンス上の転記制限、
-//! `docs/design/motion-reference-adoption-policy.md` §9 と同じ方針）。
+//! `blog-featured-article` block。`heading`/`text`/`badge`/`card`/`image`/`avatar`/`link` の 7 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約・新しい UI 部品は追加しない）。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（購入者限定素材のライセンス上の転記制限、`docs/design/motion-reference-adoption-policy.md` §9 と同じ方針）。
 //!
 //! # 2 バリエーションを並記する理由（無 JS での静的表示）
 //!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 基本形（横長画像 + 本文カラム）と、塗り帯へ重ねた特集記事 + 下段 3 列
-//! グリッドのバリエーションを、`footer-newsletter`/`pricing-tiers-morph` と
-//! 同型の**2 インスタンス併記**で示す（片方を選んで JS で切り替える機構は
-//! 持たない）。
-//!
-//! # `drop_class_attr` を考慮した CSS フックの選び方
-//!
-//! `card::root` / `badge::badge` / `heading::heading` / `text::text`
-//! （`styled_text` として import、後述）/ `image::image` /
-//! `link::root` / `avatar::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去してから合成する契約を持つ
-//! ため、Demo 固有スタイルは `data-blocks-blog-featured-article-*` 属性で
-//! 渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。`card::body`/
-//! `card::cover` と素の `div` には `class` がそのまま効くため、それらは
-//! `class` で渡す。
+//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、基本形（横長画像 + 本文カラム）と、塗り帯へ重ねた
+//! 特集記事 + 下段 3 列グリッドを `footer-newsletter`/`pricing-tiers-morph` と同型の 2 インスタンス併記で示す。
 //!
 //! # リンク先の方針
 //!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れないため、
-//! 内部パスへのリンクは作れない（`linkcheck::check_links` の fail-closed
-//! 検証を満たしつつ実在の遷移先を示す必要がある）。`footer-newsletter`
-//! 等の前例と同じく、外部の絶対 URL `https://github.com/Fandhe-AI/
-//! fandhe-frontend` を記事リンク先として使う。
+//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れず内部パスへのリンクは作れない（`linkcheck::check_links` の
+//! fail-closed 検証を満たしつつ実在の遷移先が要る）。`footer-newsletter` 等と同じく外部の絶対 URL
+//! `https://github.com/Fandhe-AI/fandhe-frontend` を記事リンク先に使う。
 //!
-//! # スケール外の rem 値を直書きする理由
-//!
-//! 帯へ特集記事カードを重ねる負のマージン（[`LAYOUT_CSS`] 参照）は、
-//! 既存の `--fandhe-space-*` トークンの刻みに一致する値が無いため、
-//! `testimonials_stack` の積層オフセット・`pricing_tiers_morph` の重なり
-//! 演出と同じ判断でリテラル rem 値を直書きする。
-//!
-//! # 見出しレベル（h3/h4）の理由
-//!
-//! Demo 内に `<h1>` を置くとページ本文の `<h1>`（Markdown 原稿の `# `）と
-//! 重複するため、特集記事の見出しは `<h3>`、グリッドカードの見出しは
-//! `<h4>` にする（他の Blocks 実装と同じ判断）。
+//! `card::root`/`badge`/`heading`/`text`（`styled_text` として import）/`image`/`link::root`/`avatar::root` は `drop_class_attr` で
+//! `class` を除去するため、Demo 固有スタイルは `data-blocks-blog-featured-article-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。
+//! `card::body`/`card::cover` と素の `div` は `class` で渡す。帯へ重ねる負のマージンはトークン（`--fandhe-space-*`）の刻みに合う値が無いため
+//! リテラル rem を直書きする。Demo 内に `<h1>` を置くとページ本文の `<h1>` と重複するため、特集記事は `<h3>`、グリッドカードは `<h4>`。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

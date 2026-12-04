@@ -1,99 +1,22 @@
-//! `bento-three-column-tall` block（イシュー #2748/#2749。親 #2747「Blocks
-//! 目的別パーツ拡充ツリー」#2730 配下、両端のセルが縦 2 行にまたがる
-//! 3 列 bento の骨格・主要領域（#2748）と、残り領域・状態表示・原稿の
-//! 仕上げ（#2749）を実装する。
-//!
-//! # 使用部品
-//!
-//! `badge`（eyebrow）+ `heading`（見出し帯 H3・各セル見出し H4）+ `text`
-//! （リード文・各セル説明文）+ `button`（CTA）+ `card`（セル本体）+
-//! `image`（画像メディア）+ `code`（端末風の枠・コード表示枠の行）の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `bento-three-column-tall` block。両端のセルが縦 2 行にまたがる 3 列 bento。
+//! 使用部品は `badge`・`heading`（帯 H3・セル H4）・`text`・`button`・`card`・`image`・`code` の 7 部品で、[`BLOCK`] の `parts` に一致させる契約。
 //!
 //! # レイアウト（両端セルが縦 2 行にまたがる 3 列グリッド、2 形態を並記）
 //!
-//! `>= 64rem`（`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg` =
-//! 1024px と一致するリテラル値、`blog_list_image`/
-//! `blog_featured_with_list` と同じ判断。テーマの breakpoint トークンは
-//! `@media` 条件式の中では解決できないため直書きする）で 3 列 2 行の
-//! グリッドにする。本 Demo は 2 形態を並記する:
+//! `>= 64rem`（`Breakpoint::Lg` = 1024px と一致するリテラル。`@media` 内では breakpoint トークンを解決できない）で 3 列 2 行にする。
 //!
-//! - **基準形（`both-tall`）**: 1 枚目・4 枚目のセルを `grid-row: span 2`
-//!   で縦 2 行へまたがせ、2 枚目・3 枚目を中央列の 1 行目・2 行目へ積む
-//!   （4 枚セル）。
-//! - **1 枚目のみ縦長（`start-tall`）**: 1 枚目のみ縦長のまま、右列
-//!   （`end-top`/`end-bottom`）にも 2 枚を積む（5 枚セル）。
+//! - **`both-tall`**: 1・4 枚目が `grid-row: span 2`、2・3 枚目が中央列の 1・2 行目（4 枚）。
+//! - **`start-tall`**: 1 枚目のみ縦長で、右列（`end-top`/`end-bottom`）にも 2 枚を積む（5 枚）。
 //!
-//! `< 64rem` では両形態とも 1 列積みへ切り替え、`grid-row` を一切指定
-//! しないため縦長セルも自動的に通常の高さへ戻る（明示的な打ち消し宣言を
-//! 書く必要がない）。
+//! `< 64rem` は両形態とも 1 列積みで、`grid-row` を指定しないため縦長セルも通常の高さへ戻る。
+//! 見出し帯の右に CTA `button::button` を 1 個（`type="button"` 固定・遷移先なし・2 形態共有）置く。
+//! セルのカバー（`card::cover`）は `image`（モノトーン図形）・端末風の枠（[`Media::Terminal`]）・コード表示枠（[`Media::CodeWindow`]）で、静的表示（`@keyframes`/`animation` なし）。
 //!
-//! # 見出し帯 + CTA
-//!
-//! 見出し帯（eyebrow badge + 見出し + リード文）の右側（`>= 64rem`）に
-//! CTA ボタンを 1 個配置する（`button::button`、`type="button"` 固定・
-//! 遷移先を持たない）。2 形態で共有するヘッダーへ畳み込み、CTA は 1 回
-//! だけ出す。
-//!
-//! # メディア 3 種（画像 / 端末風の枠 / コード表示枠）
-//!
-//! 各セルのカバー領域（`card::cover`）には次のいずれかを置く:
-//!
-//! - **画像**（[`image::image`]）: ビルド時生成のモノトーン抽象図形
-//!   プレースホルダー。
-//! - **端末風の枠**（[`Media::Terminal`]）: `hero_terminal` と同型の
-//!   titlebar（dot 3 個）+ プロンプト + `code::code` の行を並べる。
-//! - **コード表示枠**（[`Media::CodeWindow`]）: ファイル名タブ +
-//!   `code::code` の行を並べる。
-//!
-//! いずれも `@keyframes`/`animation` を持たない静的表示である
-//! （`hero_terminal` の時間軸 stagger とは異なり、本 Demo は無 JS
-//! docs-site 上でも常に完成形が見える構成を優先する）。
-//!
-//! # 見出しレベルに `H3`/`H4` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、見出し帯は
-//! `HeadingLevel::H3`、各セル見出しは `HeadingLevel::H4` にする
-//! （`blog_list_image` と同じ判断）。`card::title` は `<h3>` 固定のため
-//! セル見出しには使わず、`heading(HeadingLevel::H4, ...)` を `card::body`
-//! 直下へ子として渡す。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `badge::badge`/`heading::heading`/`text::text`/`image::image`/
-//! `card::root`/`code::code` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-bento-three-column-tall-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。各セルの配置
-//! （`grid-column`/`grid-row`）は `data-blocks-bento-three-column-tall-cell`
-//! の値（`start`/`center-top`/`center-bottom`/`end`/`end-top`/
-//! `end-bottom`）へ紐づける。`button::button` も同じ契約を持つため CTA は
-//! `data-blocks-bento-three-column-tall-cta` を使う。素の `div`/`span`/`p`
-//! には `class` がそのまま効くため、レイアウト用ラッパーは従来どおり
-//! `.blocks-bento-three-column-tall-*` クラスセレクタを使う
-//! （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
-//! `[data-*]` で混在する理由」節と同じ判断軸）。
-//!
-//! # `id` 属性・aria 参照を持たない
-//!
-//! `crates/docs-site/tests/blocks_contract.rs` の
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が
-//! 全 block 横断で検証するため、本 Demo は `id`/`aria-controls`/
-//! `aria-labelledby`/`aria-describedby` のいずれも出力しない。
-//!
-//! # `<form>` を持たない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。文言・画像・コマンド行・設定値はすべて架空のもの
-//! （`dummy_assets` のビルド時生成プレースホルダーを含む）であり、実企業
-//! 名・実クレデンシャル・PII を含まない。
+//! 設計判断: ページ側が `h2` を出すため帯は H3・セルは H4（`card::title` は `<h3>` 固定のため使わない）。`drop_class_attr` が `class` を除去するため、フックは `data-blocks-bento-three-column-tall-*` で渡す。
+//! `text::text` は `core::text` と同名のため `styled_text` として import する。
+//! 配置は `-cell` の `start`/`center-top`/`center-bottom`/`end`/`end-top`/`end-bottom`、CTA は `-cta`。[`LAYOUT_CSS`] も同じ属性セレクタで対応し、素の `div`/`span`/`p` は `.blocks-bento-three-column-tall-*` クラスを使う。
+//! `id`・aria 参照は出力しない（`tests/blocks_contract.rs` が全 block 横断で検証）。`<form>` も出力しない。
+//! 文言・画像・コマンド行・設定値は架空（`dummy_assets` のプレースホルダー含む）で、実企業名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
