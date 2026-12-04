@@ -1,27 +1,23 @@
 //! scroll ドライバ（`animation-timeline: view()` の機能検出 + 非対応時の
-//! `scroll`/`resize` + rAF による progress 計算フォールバック、イシュー
-//! #2521、親 `#2499`）。
+//! `scroll`/`resize` + rAF による progress 計算フォールバック）。
 //!
 //! # 背景
 //!
-//! `#2499` は CSS `animation-timeline: view()` による scroll-driven reveal
-//! （`fandhe-frontend-pre-styled-ui` の `SlotRecipe::scroll_reveal`）を
-//! 実装済みだが、非対応ブラウザ向けの JS フォールバックは明示的に本
-//! モジュールのスコープとして残された。本モジュールは「進入率（0.0〜1.0）
+//! CSS `animation-timeline: view()` による scroll-driven reveal
+//! （`fandhe-frontend-pre-styled-ui` の `SlotRecipe::scroll_reveal`）の非対応
+//! ブラウザ向け JS フォールバックを担う。本モジュールは「進入率（0.0〜1.0）
 //! の計算」「DOM 計測（`getBoundingClientRect`/`innerHeight`）」「rAF ループ
-//! 補助」のみを担う。`animation-timeline` の機能検出結果に応じてどの要素へ
-//! 配線するか・イベントリスナーをどう登録するかは
-//! `fandhe-frontend-wasm-full` の責務であり（`crates/wasm-full/src/
-//! scroll_driver.rs`）、本モジュールはその配線から呼ばれる計算・計測
-//! プリミティブを提供するのみである（3 層構成、`docs/design/
-//! motion-reference-adoption-policy.md` §6）。
+//! 補助」のみを提供する。機能検出結果に応じた配線対象の選択・イベント
+//! リスナー登録は `fandhe-frontend-wasm-full` の責務である
+//! （`crates/wasm-full/src/scroll_driver.rs`、3 層構成、
+//! `docs/design/motion-reference-adoption-policy.md` §6）。
 //!
 //! # 進捗 custom property の契約
 //!
 //! [`SCROLL_PROGRESS_PROPERTY`] へ書き込む値は要素のビューポート進入率
 //! （0.0〜1.0）である。`crates/pre-styled-ui/` 側でこの変数を読む
 //! `@supports not (animation-timeline: view())` フォールバック CSS の追加は
-//! 本 issue のスコープ外（別クレート・別 publish チェーンを要するため）。
+//! スコープ外（別クレート・別 publish チェーンを要するため）。
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -68,7 +64,7 @@ pub fn compute_progress(rect_top: f64, rect_height: f64, viewport_height: f64) -
 }
 
 /// [`compute_progress`]/[`compute_progress_for_range`] が計算する進捗の
-/// 区間（イシュー #2534）。
+/// 区間。
 ///
 /// CSS Scroll-driven Animations の `view-timeline-range`（`entry`/`cover`/
 /// `contain`）の命名意図に対応する（本モジュールは `entry`/`exit` を
@@ -100,36 +96,26 @@ pub enum ProgressRange {
 }
 
 /// [`compute_progress`] の範囲拡張版（DOM 非依存、native `cargo test` で
-/// 検証可能、イシュー #2534）。`compute_progress` はこの関数の
-/// `ProgressRange::Entry` 固定ラッパである。
+/// 検証可能）。`compute_progress` は `ProgressRange::Entry` 固定のラッパ。
 ///
-/// 座標系は `compute_progress` と同じ: `rect_top` はビューポート上端
-/// からの相対位置（下方向が正）、`rect_height`/`viewport_height` は
-/// 非負を想定する要素・ビューポートの高さ。
+/// 座標系は `compute_progress` と同じ: `rect_top` はビューポート上端からの
+/// 相対位置（下方向が正）、`rect_height`/`viewport_height` は非負を想定する。
 ///
 /// # `Cover`
 ///
 /// 0% は要素上端がビューポート下端に到達した瞬間（`Entry` 0% と同一）、
-/// 100% は要素下端がビューポート上端に到達した瞬間（要素が完全に
-/// 通過し終えた瞬間）。`progress = (viewport_height - rect_top) /
-/// (viewport_height + rect_height)`。分母が 0 以下（両方の高さが 0）の
-/// 場合は「既に通過済み」とみなし `1.0` を返す（`compute_progress` の
-/// `rect_height <= 0.0` ガードと同型の安全側フォールバック）。
+/// 100% は要素下端がビューポート上端に到達した瞬間。
+/// `progress = (viewport_height - rect_top) / (viewport_height + rect_height)`。
+/// 分母が 0 以下（両方の高さが 0）は「既に通過済み」として `1.0` を返す。
 ///
 /// # `Contain`
 ///
-/// 要素がビューポートより低い（`rect_height <= viewport_height`）場合に
-/// 定義される区間: 0% は要素が初めて完全にビューポート内へ収まった瞬間
-/// （`Entry` 100% と同一）、100% は要素上端がビューポート上端に到達し
-/// 完全収容が終わる瞬間。`progress = (viewport_height - rect_height -
-/// rect_top) / (viewport_height - rect_height)`。
-///
-/// 要素がビューポート以上に高い（`rect_height >= viewport_height`）場合、
-/// CSS 仕様上 `contain` 区間は退化する（要素が一度も完全収容されない）。
-/// 本関数は `Cover` と同じ計算へフォールバックする既知の単純化を採る
-/// （進捗が常に一定値に張り付くより、スクロールに連動し続ける方が
-/// 「進捗表示」としての実用性が高いという判断。`compute_progress` 自身の
-/// 「既知の単純化」doc と同じ性質の割り切り）。
+/// `rect_height <= viewport_height` で定義: 0% は要素が初めて完全に収まった
+/// 瞬間（`Entry` 100% と同一）、100% は要素上端がビューポート上端に到達する瞬間。
+/// `progress = (viewport_height - rect_height - rect_top) / (viewport_height - rect_height)`。
+/// `rect_height >= viewport_height` では CSS 仕様上 `contain` 区間が退化する
+/// ため、`Cover` と同じ計算へフォールバックする既知の単純化を採る（進捗が
+/// 一定値に張り付くより、スクロールに連動し続ける方が実用的）。
 #[must_use]
 pub fn compute_progress_for_range(
     rect_top: f64,
@@ -236,48 +222,31 @@ impl Env {
 }
 
 /// `element` の祖先を遡り、最も近いスクロールコンテナ（`overflow-y` の
-/// 計算値が `visible`/`clip` 以外の要素）を返す（PR #2557 codex-review P1
-/// 是正）。
+/// 計算値が `visible`/`clip` 以外の要素）を返す。判定は計算値のみで行い、
+/// 実際にスクロール可能か（`scrollHeight > clientHeight`）は問わない
+/// （[`is_scroll_container`] 参照）。
 ///
-/// コンテナか否かの判定は `overflow-y` の計算値のみで行い、実際に
-/// スクロール可能か（`scrollHeight > clientHeight`）は問わない（後述の
-/// [`is_scroll_container`] 参照）。
+/// ネイティブ `animation-timeline: view()` は近傍スクロールポートを基準に
+/// するため、JS フォールバック（[`update_element_progress`]）も近傍コンテナを
+/// 解決する（`crates/wasm-full/src/scroll_driver.rs` の doc コメント
+/// 「ネストしたスクロールコンテナの双方を捕捉できる」との契約）。
 ///
-/// ネイティブ `animation-timeline: view()` は要素の「近傍スクロール
-/// ポート」（nearest scrollable ancestor）を基準に進捗を計算する。
-/// JS フォールバック（[`update_element_progress`]）が常に
-/// `window.innerHeight` を基準にしていると、要素がクリップされた
-/// ネストしたスクロールコンテナ内にある場合に進捗を誤計算し、ネイティブ
-/// 経路との契約（`crates/wasm-full/src/scroll_driver.rs` の doc
-/// コメント「ネストしたスクロールコンテナの双方を捕捉できる」）と
-/// 齟齬が生じるため、本関数で近傍コンテナを解決する。
+/// `<html>`（`document.document_element()`）に到達したらページ全体スクロール
+/// とみなし `None` を返す（表示領域は viewport と一致する。ネスト扱いして
+/// `documentElement.getBoundingClientRect()`〔文書全体の高さ〕を基準にすると
+/// 進捗が常に 1.0 付近へ張り付く）。
 ///
-/// `<html>`（`document.document_element()`）に到達した場合はページ全体
-/// スクロールとみなし `None` を返す（`html` へ明示的に `overflow-y:
-/// scroll` 等が設定されていても、実際の表示領域は viewport と一致する
-/// ため、これを「ネストしたコンテナ」と誤認して
-/// `documentElement.getBoundingClientRect()`〔文書全体の高さ〕を基準に
-/// 使うと進捗が常に 1.0 付近へ張り付く誤計算になる）。
-///
-/// `<body>` は CSS Overflow Module Level 3 の overflow-propagation
+/// `<body>` は overflow-propagation
 /// （<https://www.w3.org/TR/css-overflow-3/#overflow-propagation>）に従い
-/// **条件付きで**除外する（codex-review P1 是正、PR #2557）。`<html>` 自身
-/// の `overflow-y` 計算値が `visible`（既定、明示指定なし）のときに限り
-/// `<body>` の overflow は viewport（document のスクロール）へ伝播し、
-/// `body.getBoundingClientRect()` はページスクロールに追従して動く固定
-/// されない領域になるため除外が正しい。一方 `html { overflow: hidden }`
-/// 等で `<html>` 自身に `visible` 以外の `overflow-y` が明示されている
-/// 構成では伝播が起こらず（同仕様: 伝播は root の**指定値**が `visible`
-/// の場合のみ）、`<body>` 自身が独立したスクロールコンテナになり得る
-/// （例: `html { overflow: hidden } body { margin: 0; height: 300px;
-/// overflow-y: auto }`）。この場合 `<body>` を無条件除外すると実際の
-/// スクロール領域を見逃し `window.innerHeight` 基準の誤った進捗を書いて
-/// しまうため、`<body>` も通常のスクロールコンテナ候補として
-/// [`is_scroll_container`] の判定に乗せる。
-///
-/// `getComputedStyle`/`window`/`document` の取得に失敗した場合は
-/// fail-closed に「伝播している」とみなし（安全側 = 従来どおり `<body>`
-/// を除外し、誤ってネストコンテナと誤認しない）。
+/// **条件付きで**除外する。`<html>` の `overflow-y` 計算値が `visible` のとき
+/// だけ `<body>` の overflow は viewport へ伝播し、`body.getBoundingClientRect()`
+/// はページスクロールに追従して固定されない領域になるため除外する。
+/// `html { overflow: hidden }` 等で `visible` 以外なら伝播せず `<body>` 自身が
+/// スクロールコンテナになり得る（例: `html { overflow: hidden }
+/// body { height: 300px; overflow-y: auto }`）。無条件に除外すると実際の
+/// スクロール領域を見逃して `window.innerHeight` 基準の誤った進捗を書くため、
+/// 通常の候補として [`is_scroll_container`] で判定する。取得失敗時は
+/// fail-closed に「伝播している」とみなし `<body>` を除外する。
 #[cfg(target_arch = "wasm32")]
 fn find_scroll_container(element: &web_sys::Element) -> Option<web_sys::Element> {
     let window = web_sys::window()?;
@@ -316,32 +285,21 @@ fn find_scroll_container(element: &web_sys::Element) -> Option<web_sys::Element>
 /// `el` が CSS の意味での「スクロールコンテナ」かどうかを判定する
 /// （[`find_scroll_container`] の走査述語）。
 ///
-/// `overflow-y` の計算値が `visible`/`clip`（スクロールポートを生成
-/// しない値）以外であればコンテナとみなす（CSS Overflow Module Level 3
-/// のスクロールコンテナ定義
+/// `overflow-y` の計算値が `visible`/`clip`（スクロールポートを生成しない値）
+/// 以外であればコンテナとみなす（CSS Overflow Module Level 3 の定義
 /// <https://www.w3.org/TR/css-overflow-3/#scroll-container>）。
 ///
-/// **意図的に `scrollHeight > clientHeight`（実際に溢れているか）は
-/// 問わない**（PR #2557 codex-review P1 是正）。`animation-timeline:
-/// view()` の仕様（CSS Scroll-driven Animations の view-notation
-/// <https://drafts.csswg.org/scroll-animations-1/#view-notation>）が
-/// 参照する「近傍スクロールコンテナ」は overflow 特性のみで決まり、
-/// 現時点でスクロール範囲を持つかどうかには依存しない。実際に溢れて
-/// いるかを条件へ含めると、内容が収まっている（オーバーフローして
-/// いない）`overflow: hidden`/`auto`/`scroll` の祖先を「コンテナでは
-/// ない」として読み飛ばし、さらに外側のコンテナや `window` を基準に
-/// 進捗を計算してしまう（例: 高さ 300px の `overflow: hidden` 要素内に
-/// 高さ 100px の対象要素が収まっている場合、ページ全体のスクロールで
-/// 進捗が 0→1 へ変化してしまい、ネイティブ経路〔対象要素と当該コンテナ
-/// の相対位置は変わらないため進捗は一定〕と乖離する）。
+/// **意図的に `scrollHeight > clientHeight`（実際に溢れているか）は問わない**。
+/// `animation-timeline: view()` の「近傍スクロールコンテナ」（view-notation
+/// <https://drafts.csswg.org/scroll-animations-1/#view-notation>）は overflow
+/// 特性のみで決まる。溢れを条件にすると、内容が収まっている
+/// `overflow: hidden`/`auto`/`scroll` の祖先を読み飛ばして外側のコンテナや
+/// `window` 基準で計算し、ネイティブ経路〔相対位置が変わらず進捗一定〕と乖離
+/// する（例: 高さ 300px の `overflow: hidden` 内に高さ 100px の対象要素）。
 ///
-/// スクロール範囲が無いコンテナが基準に選ばれた場合、[`compute_progress`]
-/// は対象要素とコンテナの相対位置のみから進捗を計算するため、両者が
-/// ページスクロールに対し常に同じ相対位置を保つ限り進捗は一定値
-/// （典型的には対象要素がコンテナ内に収まっている＝進入済みとみなせる
-/// `1.0` 付近）に留まる。これは「スクロール範囲が無いタイムラインは
-/// 進行しない」というネイティブ挙動の近似として妥当な結果であり、
-/// 本関数側で追加の分岐（範囲が無ければ除外する等）は行わない。
+/// スクロール範囲が無いコンテナが基準でも進捗は相対位置のみから決まり一定値
+/// （典型的には `1.0` 付近）に留まる。「範囲が無いタイムラインは進行しない」
+/// ネイティブ挙動の近似として妥当なので、除外する分岐は置かない。
 #[cfg(target_arch = "wasm32")]
 fn is_scroll_container(window: &web_sys::Window, el: &web_sys::Element) -> bool {
     let Ok(Some(style)) = window.get_computed_style(el) else {
@@ -352,122 +310,85 @@ fn is_scroll_container(window: &web_sys::Window, el: &web_sys::Element) -> bool 
 }
 
 /// [`update_element_progress_for_range`] が計測直前に呼ぶ、フィードバック
-/// ループ除去のための計測ヘルパ（codex-review P1 是正、PR #2563）。
+/// ループ除去のための計測ヘルパ。
 ///
 /// # 背景（フィードバックループ）
 ///
-/// `SlotRecipe::parallax`/`SlotRecipe::sticky_progress` のフォールバック
-/// CSS（`@supports not (animation-timeline: view())`）は、本モジュールが
-/// [`SCROLL_PROGRESS_PROPERTY`] へ書き込んだ進捗を読んで**同じ要素**へ
-/// `translate`（parallax）/`scale`（sticky_progress）を適用する。計測
-/// （`getBoundingClientRect()`）にその効果適用後の座標をそのまま使うと、
-/// 次フレームの計測値が前フレームの効果適用結果に依存してしまい、同じ
-/// スクロール位置でも進捗値がフレームを追うごとにずれ続ける
-/// （[`compute_progress_for_range`] が前提とする「スクロール位置に対する
-/// 線形補間」契約に反する）。
-///
-/// `position: sticky`（`sticky_progress` の典型的な利用形、呼び出し側
-/// マークアップの責務）も同種の問題を起こす: ピン留め中は
-/// `getBoundingClientRect().top` が一定値に張り付くため、スクロールを
-/// 続けても `contain` 進捗が進まない。
+/// `SlotRecipe::parallax`/`SlotRecipe::sticky_progress` のフォールバック CSS
+/// （`@supports not (animation-timeline: view())`）は、[`SCROLL_PROGRESS_PROPERTY`]
+/// の進捗を読んで**同じ要素**へ `translate`（parallax）/`scale`（sticky_progress）
+/// を適用する。効果適用後の座標をそのまま計測すると、同じスクロール位置でも
+/// 進捗値がフレームごとにずれ続ける（[`compute_progress_for_range`] が前提と
+/// する「スクロール位置に対する線形補間」契約に反する）。`position: sticky`
+/// （呼び出し側マークアップの責務）もピン留め中は `getBoundingClientRect().top`
+/// が一定値に張り付き、`contain` 進捗が進まない。
 ///
 /// # 是正方法
 ///
 /// 計測直前に `translate`/`scale` を `none` へ、算出済みスタイルが
-/// `position: sticky` の場合に限り `position` を `static` へ一時上書き
-/// してから `getBoundingClientRect()` を呼び、直後に元の値へ戻す
-/// （変形の復元と遷移の有効時間の復元との間に強制フラッシュを 1 回挟む
-/// 点は下記「`transition` 併用時の是正」節を参照）。これにより計測結果は
-/// 常に「本モジュール自身の効果適用前・ピン留め前」の、スクロール位置と
-/// 連続的に対応する位置を表す。`position: fixed`/`absolute` 等
-/// `sticky` 以外の値は変更しない（無関係な計測結果を変えないため）。
+/// `position: sticky` の場合に限り `position` を `static` へ一時上書きして
+/// から `getBoundingClientRect()` を呼び、直後に元の値へ戻す。`fixed`/
+/// `absolute` 等 `sticky` 以外は変更しない（無関係な計測結果を変えないため）。
+/// これにより計測結果は常に「本モジュール自身の効果適用前・ピン留め前」の、
+/// スクロール位置と連続的に対応する位置を表す。
 ///
-/// 一時上書きは [`CssStyleDeclaration::set_property_with_priority`] で
-/// 優先度 `"important"` を明示して書く（codex-review P1 是正、
-/// PR #2563）。インラインスタイルは通常優先度であれば常にスタイルシートの
-/// セレクタ規則に勝つが、スタイルシート側が `!important`（例:
-/// `position: sticky !important`）を宣言している場合は通常優先度の
-/// インライン上書きでは効かず、変形適用後・ピン留め後の座標をそのまま
-/// 計測してしまう（`position: sticky !important` 環境下では
-/// `unpinned_rect.top() == top_offset` が常に成立し、`contain` 進捗が
-/// 常に 0 に固定される不具合を招く）。一時上書き自体を `!important` で
-/// 書くことでスタイルシート側の `!important` 宣言よりも常に勝つように
-/// する（下記「優先度の保存・復元」の通り、元の宣言の優先度は変えない）。
+/// 一時上書きは [`CssStyleDeclaration::set_property_with_priority`] で優先度
+/// `"important"` を明示して書く。スタイルシート側が `!important`（例:
+/// `position: sticky !important`）を宣言していると通常優先度のインライン
+/// 上書きは効かず、変形・ピン留め後の座標を計測して `contain` 進捗が常に 0
+/// に固定される。元の宣言の優先度は変えない（下記「インラインスタイルの優先度」節）。
 ///
 /// # `transition` 併用時の是正
 ///
-/// `transition`（例: `transition: translate 200ms`）が `translate`/
-/// `scale`/`position` と併用されている場合、値としての `none`/`static`
-/// への一時上書きは即時反映されても、遷移アニメーションが有効なままだと
-/// 実際の描画・`getBoundingClientRect()` の戻り値は遷移の途中値（直前
-/// フレームの変形が残った値）になり得るため、上記 3 プロパティを上書き
-/// する**前**に遷移を同期的に無効化してから計測する。
+/// `transition`（例: `transition: translate 200ms`）が `translate`/`scale`/
+/// `position` と併用されていると、一時上書きしても遷移が有効なままでは
+/// `getBoundingClientRect()` が遷移の途中値（直前フレームの変形が残った値）
+/// を返し得る。そのため上書きする**前**に遷移を同期的に無効化してから計測する。
 ///
-/// **無効化は `transition-duration`/`transition-delay` を `0s` へ一時
-/// 上書きする方式であり、`transition-property: none` は使わない**
-/// （threadId `PRRT_kwDOTarxgc6iTde2` の是正、PR #2563）。CSS
-/// Transitions（<https://www.w3.org/TR/css-transitions-1/#starting>）の
-/// 開始・キャンセル規則は次の 3 点である: (1) 遷移の開始には
-/// `transition-property` に対象プロパティが含まれ、かつ有効時間
-/// （duration + delay）が正であることを要する。(2) 実行中の遷移は、
-/// after-change スタイルの `transition-property` に対象プロパティが
-/// 含まれなくなった時点でキャンセルされる。(3) 実行中の遷移は、
-/// after-change スタイルでの終端値が変化した場合にキャンセル・再始動
-/// される（終端値が変わらなければ何もしない）。`transition-property:
-/// none` へ一時上書きする（規則(2)）と、計測対象の `translate`/`scale`
-/// だけでなく `opacity`/`background-color` 等**要素上の他の全プロパティ**
-/// の実行中の遷移までキャンセルされてしまう（例: フェード中の要素を
-/// スクロールすると `opacity` が終端値へ飛び、復元後も遷移が再開しない
-/// 回帰）。有効時間を `0s` にする方式（規則(1)）は、計測のために一時的に
-/// 変更する `translate`/`scale`/`position` 自体の遷移だけを止め、
-/// `transition-property` のリスト自体には触れないため、他プロパティの
-/// 実行中の遷移状態（規則(2)(3)のいずれも不成立のまま）を保持する。
-/// `transition-duration` に加えて `transition-delay` も `0s` にする
-/// 必要がある（duration を 0 にしても delay が正のままだと有効時間の
-/// 合計は依然正であり、復元後に `none`（計測値）から復元値への遷移が
-/// delay 分だけ `none` の見た目で止まって見える）。
+/// **無効化は `transition-duration`/`transition-delay` を `0s` へ一時上書き
+/// する方式であり、`transition-property: none` は使わない。** CSS Transitions
+/// （<https://www.w3.org/TR/css-transitions-1/#starting>）の規則は次の 3 点:
+/// (1) 遷移の開始には `transition-property` に対象プロパティが含まれ、かつ
+/// 有効時間（duration + delay）が正であることを要する。(2) 実行中の遷移は、
+/// after-change スタイルの `transition-property` から対象が外れるとキャンセル
+/// される。(3) 実行中の遷移は、after-change の終端値が変化するとキャンセル・
+/// 再始動される（終端値が変わらなければ何もしない）。
+/// `transition-property: none` は規則(2)により、計測対象の
+/// `translate`/`scale` だけでなく `opacity`/`background-color` 等**要素上の
+/// 他の全プロパティ**の実行中の遷移までキャンセルする（フェード中の要素を
+/// スクロールすると `opacity` が終端値へ飛び、復元後も再開しない）。有効時間を
+/// `0s` にする方式（規則(1)）は `transition-property` のリストに触れず、他
+/// プロパティの遷移状態を保持する。`transition-delay` も `0s` にするのは、
+/// duration だけでは delay が正のまま有効時間が正で、復元後に計測値 `none`
+/// から復元値への遷移が delay 分 `none` の見た目で止まって見えるため。
 ///
 /// **`translate`/`scale`/`position` の復元と `transition-duration`/
-/// `transition-delay` の復元の間には、`getComputedStyle` によるスタイル
-/// の強制フラッシュを挟む**（threadId `PRRT_kwDOTarxgc6iTdew` の是正、
-/// PR #2563）。フラッシュを挟まずに両方を同一の同期実行内で復元すると、
-/// ブラウザは次のスタイル再計算までこれらの変更を 1 回の変更イベントへ
-/// 束ねるため、before-change スタイル（計測時に確定した `none`）から
-/// after-change スタイル（復元後の値）への変化として遷移有効時間の
-/// 判定（規則(1)）が行われ、有効時間が復元済みの正の値である
-/// `transition-duration`/`transition-delay` を使って評価されてしまう
-/// （`translate: -100px; transition: translate 200ms` の要素で、
-/// 復元のたびに原点 `none` から遷移が開始してしまう回帰）。復元順序を
-/// 「変形（`translate`/`scale`/`position`）→ フラッシュ → 遷移の有効
-/// 時間（`transition-duration`/`transition-delay`）」にすることで、
-/// フラッシュ時点の変化イベントは有効時間 `0s` のまま評価され（規則(1)
-/// 不成立、遷移は開始しない）、後続の有効時間復元では `translate` 等の
-/// 値そのものは変化しない（規則(1)(3)いずれも不成立）ため遷移は起きない。
+/// `transition-delay` の復元の間には、`getComputedStyle` によるスタイルの
+/// 強制フラッシュを挟む。** 挟まずに同一の同期実行内で両方を復元すると、
+/// 変更が 1 回の変更イベントへ束ねられ、before-change（計測時の `none`）から
+/// after-change（復元後の値）への変化が、復元済みの正の有効時間で評価される
+/// （`translate: -100px; transition: translate 200ms` の要素で復元のたびに
+/// 原点 `none` から遷移が開始する）。復元順序を「変形 → フラッシュ → 有効
+/// 時間」にすると、フラッシュ時点の変化は有効時間 `0s` のまま評価され（規則(1)
+/// 不成立）、後続の有効時間復元では値自体が変化しない（規則(1)(3) 不成立）。
 ///
-/// `element` が `HtmlElement`（インラインスタイル設定可能）でない場合
-/// （SVG 等）は素の `getBoundingClientRect()` へフォールバックする
-/// （fail-open: 計測結果が変形の影響を受け得るが、少なくとも panic
-/// しない）。
+/// `element` が `HtmlElement`（インラインスタイル設定可能）でない場合（SVG 等）は
+/// 素の `getBoundingClientRect()` へフォールバックする（fail-open: 計測結果が
+/// 変形の影響を受け得るが panic はしない）。戻り値の `bool` は計測直前の算出
+/// 済みスタイルが `position: sticky` だったかどうかで、
+/// [`update_element_progress_for_range`] が [`ProgressRange::Contain`] の
+/// ピン留め区間考慮計算へ分岐するために使う。
 ///
-/// 戻り値の `bool` は計測直前の算出済みスタイルが `position: sticky`
-/// だったかどうか（[`update_element_progress_for_range`] が
-/// [`ProgressRange::Contain`] のピン留め区間考慮計算へ分岐するために
-/// 使う、codex-review P1 是正、PR #2563）。
+/// # インラインスタイルの優先度（`!important`）保存・復元
 ///
-/// # インラインスタイルの優先度（`!important`）保存・復元（codex-review
-/// P1 是正、PR #2563）
-///
-/// 一時上書き前に [`CssStyleDeclaration::get_property_priority`] で
-/// 各プロパティの優先度（`""` または `"important"`）も保存し、復元時は
+/// 一時上書き前に [`CssStyleDeclaration::get_property_priority`] で各
+/// プロパティの優先度（`""` または `"important"`）も保存し、復元時は
 /// [`CssStyleDeclaration::set_property_with_priority`] で渡す。単純な
-/// `set_property`（優先度は常に空文字列扱い）で復元すると、元のインライン
-/// 宣言が `!important` を持っていた場合に計測後の復元値から `!important`
-/// が失われ、競合するスタイルシート側の重要宣言がある環境で表示・配置が
-/// 恒久的に変化してしまう（計測は同期的な一時上書きのはずが副作用を
-/// 残すバグ）。`transition-duration`/`transition-delay` も同様に元の
-/// 優先度を保存・復元する（`style="transition-duration: 200ms"` の
-/// ような longhand 宣言を持つ要素でも、計測の一時上書きが恒久的な変更を
-/// 残さないようにするため）。
+/// `set_property`（優先度は常に空文字列扱い）で復元すると、元のインライン宣言の
+/// `!important` が失われ、競合するスタイルシート側の重要宣言がある環境で
+/// 表示・配置が恒久的に変化する。`transition-duration`/`transition-delay` も
+/// 同様に保存・復元する（`style="transition-duration: 200ms"` のような
+/// longhand 宣言を持つ要素でも、計測の一時上書きが恒久的な変更を残さない）。
 #[cfg(target_arch = "wasm32")]
 fn measure_untransformed_rect(element: &web_sys::Element) -> (web_sys::DomRect, bool) {
     let Some(html) = element.dyn_ref::<web_sys::HtmlElement>() else {
@@ -476,16 +397,11 @@ fn measure_untransformed_rect(element: &web_sys::Element) -> (web_sys::DomRect, 
     let style = html.style();
 
     // `transition-duration`/`transition-delay` を `!important` で `0s`
-    // へ一時上書きする（threadId `PRRT_kwDOTarxgc6iTde2` の是正、
-    // PR #2563）。`transition-property: none`（旧実装）は要素上の
-    // **全プロパティ**の遷移をキャンセルしてしまう（`opacity` 等の
-    // 計測に無関係な実行中の遷移が終端値へ飛び、復元後も再開しない
-    // 回帰）。有効時間（duration + delay）を `0s` にする方式は、
-    // `transition-property` のリスト自体を変更しないため、計測に
-    // 無関係なプロパティの遷移状態を保持したまま、以降で上書きする
-    // `translate`/`scale`/`position` 自体の遷移のみを同期的に止める
-    // （関数 doc の CSS Transitions 開始・キャンセル規則 (1)(2)(3) の
-    // 解説を参照）。
+    // へ一時上書きする。`transition-property: none` は要素上の**全
+    // プロパティ**の遷移をキャンセルするため使わない。有効時間を `0s` に
+    // する方式なら、計測に無関係なプロパティの遷移状態を保ったまま、以降で
+    // 上書きする `translate`/`scale`/`position` の遷移のみを同期的に止める
+    // （関数 doc の CSS Transitions 開始・キャンセル規則 (1)(2)(3) を参照）。
     let saved_transition_duration = style.get_property_value("transition-duration").ok();
     let saved_transition_duration_priority = style.get_property_priority("transition-duration");
     let _ = style.set_property_with_priority("transition-duration", "0s", "important");
@@ -493,14 +409,12 @@ fn measure_untransformed_rect(element: &web_sys::Element) -> (web_sys::DomRect, 
     let saved_transition_delay_priority = style.get_property_priority("transition-delay");
     let _ = style.set_property_with_priority("transition-delay", "0s", "important");
 
-    // 一時上書きは `!important` で行う（codex-review P1 是正、PR #2563）。
-    // スタイルシート側に `translate`/`scale`/`position` の `!important`
-    // 宣言があると、通常優先度の上書きでは効かず（`!important` は
-    // インラインスタイルの高い詳細度よりも優先される CSS の仕様）、
-    // 変形適用後・ピン留め後の座標をそのまま計測してしまう
-    // （`position: sticky !important` 環境で `contain` 進捗が常に 0 に
-    // 固定される不具合の原因）。復元側は保存済みの元の優先度
-    // （`saved_*_priority`）で書き戻すため、ここで `!important` を使っても
+    // 一時上書きは `!important` で行う。スタイルシート側に
+    // `translate`/`scale`/`position` の `!important` 宣言があると、通常
+    // 優先度の上書きでは効かず（`!important` はインラインスタイルより優先
+    // される CSS の仕様）、変形・ピン留め後の座標を計測してしまう
+    // （`position: sticky !important` 環境で `contain` 進捗が常に 0 に固定）。
+    // 復元側は保存済みの元の優先度（`saved_*_priority`）で書き戻すため、
     // 元の宣言の優先度は変えない。
     let saved_translate = style.get_property_value("translate").ok();
     let saved_translate_priority = style.get_property_priority("translate");
@@ -547,14 +461,12 @@ fn measure_untransformed_rect(element: &web_sys::Element) -> (web_sys::DomRect, 
         restore_inline_property(&style, "position", prev.as_deref(), &prev_priority);
     }
 
-    // 強制フラッシュ（threadId `PRRT_kwDOTarxgc6iTdew` の是正、
-    // PR #2563）: 上記の変形復元と、以降で行う有効時間の復元を同一の
+    // 強制フラッシュ: 上記の変形復元と以降の有効時間の復元を同一の
     // スタイル変化イベントへ束ねさせないため、`getComputedStyle` で
     // プロパティ値を読み、ここで一度スタイル再計算を確定させる
     // （レイアウトは不要なため `getBoundingClientRect()` は使わない）。
-    // これにより、直前の変形復元は「有効時間 `0s` のままの変化」として
-    // 確定し、以降の有効時間復元は「値が変化しない変化」として確定する
-    // ため、いずれの変化イベントも遷移の開始条件を満たさない。
+    // 直前の変形復元は「有効時間 `0s` のままの変化」、以降の有効時間復元は
+    // 「値が変化しない変化」として確定し、いずれも遷移の開始条件を満たさない。
     if let Some(window) = window.as_ref() {
         if let Ok(Some(computed)) = window.get_computed_style(element) {
             let _ = computed.get_property_value("translate");
@@ -581,8 +493,7 @@ fn measure_untransformed_rect(element: &web_sys::Element) -> (web_sys::DomRect, 
 
 /// [`measure_untransformed_rect`] の一時上書き復元を 1 プロパティぶん
 /// 行う共通ヘルパ（`translate`/`scale`/`position`/`transition-duration`/
-/// `transition-delay` の 5 箇所で同型の
-/// 分岐を重複させないため、codex-review P1 是正、PR #2563）。
+/// `transition-delay` の 5 箇所で同型の分岐を重複させないため）。
 ///
 /// `value` が計測前に値を持っていれば `priority` 付きで復元し（元の
 /// `!important` を保つ）、値が無かった／空文字列だった場合は
@@ -610,32 +521,26 @@ fn restore_inline_property(
 /// ループから毎フレーム呼ばれる想定）。
 ///
 /// 基準とする表示領域は [`find_scroll_container`] が解決する最も近い
-/// スクロールコンテナ（存在すればその `getBoundingClientRect()`）、
-/// 無ければ `window.innerHeight`（ページ全体スクロール、従来どおり）
-/// である（PR #2557 codex-review P1 是正）。祖先探索は呼び出しのたび
-/// 毎フレーム行うため、動的なコンテナ構成変更（`overflow` の動的切替）
-/// には追随するが、`getComputedStyle` 呼び出しコストが祖先段数ぶん
-/// かかる既知のトレードオフである（`in_view.rs` の `MutationObserver`
+/// スクロールコンテナの `getBoundingClientRect()`、無ければ
+/// `window.innerHeight`（ページ全体スクロール）。祖先探索は毎フレーム行うため
+/// `overflow` の動的切替には追随するが、`getComputedStyle` のコストが祖先段数
+/// ぶんかかる既知のトレードオフである（`in_view.rs` の `MutationObserver`
 /// 非対応と同種の割り切り）。
 ///
-/// `element` 自身の計測は [`measure_untransformed_rect`] 経由で行い、
-/// 本関数が過去に書き込んだ進捗（`SCROLL_PROGRESS_PROPERTY`）を読んで
-/// 同じ要素へ `translate`/`scale` を適用するフォールバック CSS
-/// （`SlotRecipe::parallax`/`SlotRecipe::sticky_progress`）や
-/// `position: sticky` のピン留めが計測結果へ混入しないようにする
-/// （codex-review P1 是正、PR #2563。詳細は同関数 doc 参照）。
+/// `element` 自身の計測は [`measure_untransformed_rect`] 経由で行い、本関数が
+/// 書き込んだ進捗を読んで `translate`/`scale` を適用するフォールバック CSS
+/// （`SlotRecipe::parallax`/`SlotRecipe::sticky_progress`）や `position: sticky`
+/// のピン留めが計測結果へ混入しないようにする。
 ///
-/// 計測に失敗した場合（`window` 不在等）は書き込みを行わず `None` を
-/// 返す（fail-closed、panic しない）。
-///
-/// wasm32 以外のターゲットでは JS 呼び出し自体を伴わない no-op として
-/// `None` を返す（`RafDriver::new`/`AnimationLoop::start` と同じ native
+/// 計測に失敗した場合（`window` 不在等）は書き込まず `None` を返す
+/// （fail-closed、panic しない）。wasm32 以外では JS 呼び出しを伴わない no-op
+/// として `None` を返す（`RafDriver::new`/`AnimationLoop::start` と同じ native
 /// no-panic 方針）。
 pub fn update_element_progress(element: &web_sys::Element, target: &mut DomTarget) -> Option<f64> {
     update_element_progress_for_range(element, target, ProgressRange::Entry)
 }
 
-/// [`update_element_progress`] の範囲拡張版（イシュー #2534）。
+/// [`update_element_progress`] の範囲拡張版。
 /// `update_element_progress` はこの関数の [`ProgressRange::Entry`] 固定
 /// ラッパである。
 ///
@@ -657,10 +562,9 @@ pub fn update_element_progress_for_range(
                 // `getBoundingClientRect()` の高さは border box（border・
                 // 横スクロールバー領域を含む）であり、実際に中身が見える
                 // 表示領域（padding box、CSSOM View の `clientHeight`）より
-                // 大きくなり得るため、進捗が実態より早く進み完了も早まる
-                // （codex-review P1 指摘、PR #2557）。`clientTop`（border-top
-                // 幅）・`clientHeight` を基準にする。変形（`transform`）が
-                // 適用されたコンテナでは `clientHeight` 自体は変形の影響を
+                // 大きくなり得るため、進捗が実態より早く進み完了も早まる。
+                // `clientTop`（border-top 幅）・`clientHeight` を基準にする。
+                // 変形（`transform`）が適用されたコンテナでは `clientHeight` 自体は変形の影響を
                 // 受けないため厳密ではないが、`getBoundingClientRect()`
                 // （視覚的位置、変形を反映）を起点に `clientTop` を加算する
                 // ことで対象要素と同じ座標系を保ったまま表示領域を近似する
@@ -684,13 +588,12 @@ pub fn update_element_progress_for_range(
             }
         };
         // `position: sticky` 要素の `Contain` 進捗はピン留め区間そのもの
-        // （codex-review P1 是正、PR #2563。詳細は [`sticky_contain_pin_progress`]
-        // 参照）。ネストしたスクロールコンテナ配下の sticky 要素はこの
-        // 単純化の対象外とし（`scroll_container.is_none()` 限定）、通常の
+        // （詳細は [`sticky_contain_pin_progress`] 参照）。ネストした
+        // スクロールコンテナ配下の sticky 要素はこの単純化の対象外とし
+        // （`scroll_container.is_none()` 限定）、通常の
         // `compute_progress_for_range` 計算へフォールバックする（既知の
         // 単純化、`docs/design/motion-reference-adoption-policy.md` §6 と
-        // 同種の割り切り。ページ全体スクロール前提の本イシューのテスト
-        // 範囲を超えるため）。
+        // 同種の割り切り。ページ全体スクロール前提のテスト範囲を超えるため）。
         let sticky_progress =
             if is_sticky && range == ProgressRange::Contain && scroll_container.is_none() {
                 sticky_contain_pin_progress(element, &rect)
@@ -717,56 +620,38 @@ pub fn update_element_progress_for_range(
 }
 
 /// `position: sticky` 要素の [`ProgressRange::Contain`] を「ピン留め区間」
-/// として計算する（codex-review P1 是正、PR #2563）。
+/// として計算する。
 ///
-/// # 是正前の不具合
+/// [`measure_untransformed_rect`] の非ピン留め位置は連続して動くため、
+/// `Contain` の式へそのまま渡すとピン留め開始直後に即 `1.0` へクランプされる
+/// （ピン留め中ずっと進捗が変化しない契約違反）。そこで CSS Position の sticky
+/// 配置式（<https://www.w3.org/TR/css-position-3/#sticky-pos>）に基づき、
+/// `Contain` の区間は sticky 要素ではピン留め期間そのものなので、非ピン留め
+/// 位置ではなくピン留めの開始・終了をスクロールオフセットで直接計算する:
 ///
-/// [`measure_untransformed_rect`] は sticky 要素を計測直前に一時的に
-/// `position: static` へ戻し「ピン留めされていない場合の自然な位置」を
-/// 得る。この非ピン留め位置はスクロールにつれて連続的に動き続けるため、
-/// `Contain` の式（`(viewport_height - rect_height - rect_top) /
-/// (viewport_height - rect_height)`）へそのまま渡すと、ピン留め開始
-/// 直後には非ピン留め位置の `rect_top` が急速に負の大きな値へ進んでしまい
-/// 分子が分母を超えて即座に `1.0` へクランプされる（ピン留め中ずっと
-/// 進捗が変化しない契約違反）。
-///
-/// # 是正方法
-///
-/// `Contain` が意図する「要素がビューポートに完全収容されている期間」は
-/// sticky 要素にとってまさに「ピン留めされている期間」そのものである。
-/// そこで非ピン留め位置ではなく、CSS Position スペックの sticky 配置式
-/// （<https://www.w3.org/TR/css-position-3/#sticky-pos>）に基づき、
-/// ピン留めの開始・終了をスクロールオフセットの区間として直接計算する:
-///
-/// - ピン留め開始（`pin_start`）: 要素の非ピン留め・文書相対な上端位置
-///   （[`measure_untransformed_rect`] が返す `rect`）が `top` オフセット
-///   と一致するスクロール位置
-/// - ピン留め終了（`pin_end`）: 包含ブロック（[`Element::parent_element`]
-///   で近似する既知の単純化、下記参照）の下端から要素高さを引いた位置が
-///   `top` オフセットと一致するスクロール位置
+/// - `pin_start`: 要素の非ピン留め・文書相対な上端位置（`rect`）が `top`
+///   オフセットと一致するスクロール位置
+/// - `pin_end`: 包含ブロック（[`Element::parent_element`] で近似する既知の
+///   単純化、下記参照）の下端から要素高さを引いた位置が `top` オフセットと
+///   一致するスクロール位置
 ///
 /// `progress = clamp01((scroll_y - pin_start) / (pin_end - pin_start))`。
-/// ピン留め開始前は `scroll_y < pin_start` のため `0.0` に、ピン留め終了後
-/// （要素が包含ブロック下端に押し出され再び通常フローへ戻る）は `1.0` に
-/// クランプされる。
+/// ピン留め開始前は `scroll_y < pin_start` のため `0.0`、終了後（包含ブロック
+/// 下端に押し出され通常フローへ戻る）は `1.0` にクランプされる。
 ///
 /// # 既知の単純化
 ///
-/// - 包含ブロックは `element.parent_element()` で近似する（sticky の
-///   厳密な包含ブロックは「スクロール可能な祖先の padding box と直近の
-///   ブロックコンテナ祖先」の交差だが、`crates/pre-styled-ui` の
-///   `sticky_progress` 利用形は素の親要素配下へ直接ピン留め要素を
-///   置く構成のみを想定するため、単純化として妥当）。
-/// - `window.scroll_y()`（ページ全体スクロール）のみを扱う。呼び出し元
-///   ([`update_element_progress_for_range`]) がネストしたスクロール
-///   コンテナ配下ではこの関数を呼ばず通常計算へフォールバックする。
-/// - `top` の単位は `px` のみ対応（`%`/`calc()` 等は `0.0` 扱いへ
-///   フォールバック、fail-closed に「常にどこかへ収まる」進捗を返す）。
+/// - 包含ブロックは `element.parent_element()` で近似する（厳密な包含ブロックは
+///   「スクロール可能な祖先の padding box と直近のブロックコンテナ祖先」の
+///   交差だが、`crates/pre-styled-ui` の `sticky_progress` の利用形は素の親要素
+///   直下へピン留め要素を置く構成のみを想定するため妥当）。
+/// - `window.scroll_y()`（ページ全体スクロール）のみ扱う（呼び出し元は
+///   ネストしたスクロールコンテナ配下ではこの関数を呼ばない）。
+/// - `top` は `px` のみ対応（`%`/`calc()` 等は `0.0` 扱いへフォールバック、
+///   fail-closed に「常にどこかへ収まる」進捗を返す）。
 ///
-/// `window`/`document` 取得失敗・包含ブロック不在・ピン留め区間が退化
-/// （`pin_end <= pin_start`、包含ブロックが要素の非ピン留め位置より
-/// 低い異常構成）の場合は `None` を返し、呼び出し元が通常計算へ
-/// フォールバックする。
+/// `window`/`document` 取得失敗・包含ブロック不在・区間の退化
+/// （`pin_end <= pin_start`）は `None` を返し、通常計算へフォールバックする。
 #[cfg(target_arch = "wasm32")]
 fn sticky_contain_pin_progress(
     element: &web_sys::Element,
@@ -829,9 +714,8 @@ pub struct ScrollDriver {
 struct ScrollDriverState {
     recompute: RefCell<Box<dyn FnMut()>>,
     dirty: Cell<bool>,
-    /// rAF ループが現在フレーム要求中かどうか（Bugbot 指摘、PR #2557
-    /// codex-review コメント: 常時 `true` を返すと `dirty == false` でも
-    /// rAF ループが恒久稼働してしまう）。`false` になった後は
+    /// rAF ループが現在フレーム要求中かどうか（常時 `true` を返すと
+    /// `dirty == false` でも rAF ループが恒久稼働してしまう）。`false` になった後は
     /// `mark_dirty` が新しい [`AnimationLoop`] を起動して再開する。
     running: Cell<bool>,
     loop_: RefCell<Option<AnimationLoop>>,
@@ -911,12 +795,11 @@ impl ScrollDriver {
     /// `None` になる）。これにより rAF コールバックが保持する
     /// `state_for_step: Rc<ScrollDriverState>`（`spawn_loop` 参照）を含む
     /// `Closure` が解放され、`state → loop_ → AnimationLoop → Closure →
-    /// state` の強参照循環が断ち切られる（codex-review P1 指摘、PR
-    /// #2557）。循環が残ったままだと [`ScrollDriver`] 自体を drop しても
-    /// `state` の参照カウントが 0 にならず `AnimationLoop::drop` に到達
-    /// せず、`recompute` に捕捉された DOM・状態はもちろん rAF ループ
-    /// 自体も動き続ける（Bugbot 指摘、PR #2557、`raf_driver::AnimationLoop`
-    /// の `Drop` 実装参照）。
+    /// state` の強参照循環が断ち切られる。循環が残ったままだと
+    /// [`ScrollDriver`] 自体を drop しても `state` の参照カウントが 0 に
+    /// ならず `AnimationLoop::drop` に到達せず、`recompute` に捕捉された
+    /// DOM・状態はもちろん rAF ループ自体も動き続ける
+    /// （`raf_driver::AnimationLoop` の `Drop` 実装参照）。
     pub fn stop(&self) {
         self.state.running.set(false);
         if let Some(loop_) = self.state.loop_.borrow_mut().take() {
@@ -930,8 +813,7 @@ impl Drop for ScrollDriver {
     /// `state` の強参照循環を断ち切る（`stop()` の doc 参照）。利用者が
     /// 明示的に `stop()` を呼ばずに [`ScrollDriver`] を単に drop した
     /// 場合（例: 要素の動的除去に伴うハンドル破棄）でも「Drop でも
-    /// 停止する」契約（モジュール doc・`stop()` doc）を満たす（codex-review
-    /// P1 / Bugbot 指摘、PR #2557）。
+    /// 停止する」契約（モジュール doc・`stop()` doc）を満たす。
     fn drop(&mut self) {
         self.stop();
     }
@@ -980,7 +862,7 @@ mod compute_progress_tests {
 }
 
 /// [`ProgressRange::Cover`]/[`ProgressRange::Contain`] の端点・中間値・
-/// 退化ケースを固定する（イシュー #2534）。`compute_progress_tests` の
+/// 退化ケースを固定する。`compute_progress_tests` の
 /// 既存 7 件（`Entry` 経路）は無改変のまま green を保つ回帰ガードとして
 /// 別モジュールに分離する。
 #[cfg(test)]

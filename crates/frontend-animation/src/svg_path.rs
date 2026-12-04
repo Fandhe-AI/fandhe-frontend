@@ -1,26 +1,25 @@
-//! SVG path drawing アニメーション（イシュー #2519、親 #2508）。
+//! SVG path drawing アニメーション。
 //!
 //! `SVGGeometryElement.getTotalLength()` から得た全長で
 //! `stroke-dasharray`/`stroke-dashoffset` の初期値を計算・書き込み、
-//! [`crate::animate::animate`]（WAAPI 薄いラッパ、#2398）で
-//! `stroke-dashoffset` を全長 → 0 へアニメーションする。値の計算・DOM
-//! 書き込みまでが本モジュールの責務であり、`data-*` 属性の走査・opt-in
-//! 判定は `fandhe-frontend-wasm-full`（`svg-path` feature）の責務である
-//! （3 層構成、`docs/design/motion-reference-adoption-policy.md` §4・
+//! [`crate::animate::animate`]（WAAPI 薄いラッパ）で `stroke-dashoffset` を
+//! 全長 → 0 へアニメーションする。値の計算・DOM 書き込みまでが本モジュールの
+//! 責務であり、`data-*` 属性の走査・opt-in 判定は `fandhe-frontend-wasm-full`
+//! （`svg-path` feature）の責務である（3 層構成、
+//! `docs/design/motion-reference-adoption-policy.md` §4・
 //! `docs/design/animation-core-architecture.md` §6.2）。
 //!
 //! # `fill: "forwards"` が必須の理由
 //!
-//! WAAPI の既定 `fill` は `"none"` であり、アニメーション終了後は
-//! 適用前の値（＝全長、未描画状態）へ戻る。描画済み状態を保持するため
-//! [`default_options`] は必ず `fill: Some("forwards")` を返す。
+//! WAAPI の既定 `fill` は `"none"` で、終了後は適用前の値（＝全長、未描画）へ
+//! 戻る。描画済みを保持するため [`default_options`] は必ず
+//! `fill: Some("forwards")` を返す。
 //!
 //! # ロケータ契約（fail-closed）
 //!
 //! [`total_length`]/[`apply_initial_style`] は対象要素が
 //! `SVGGeometryElement`/`SVGElement` にキャストできない場合 `Err` を返す
-//! （`dom_target.rs` と同じ「対象外要素は静かに無視できるよう Result で
-//! 伝播する」方針）。
+//! （`dom_target.rs` と同じ、対象外要素を静かに無視できるようにする方針）。
 //!
 //! # reduced-motion 方針
 //!
@@ -29,32 +28,27 @@
 //! `stroke-dashoffset` 相当〕をそのまま活かす。検出失敗時も `true`
 //! （reduced 側）へ fail-closed、`confetti.rs`/`scroll_driver.rs` と同方針）。
 //!
-//! # `getTotalLength()` の JS 例外（codex-review P1 是正）
+//! # `getTotalLength()` の JS 例外
 //!
-//! 非表示要素（`display: none` 等）に対する `getTotalLength()` は仕様上
-//! `InvalidStateError` を送出しうる。`web_sys::SvgGeometryElement::
-//! get_total_length()` は戻り値が `f32`（`Result` を返さない）ため、その
-//! まま呼ぶと JS 例外が Rust 側で捕捉されず wasm インスタンスの異常終了
-//! を招き、mount/hydrate 全体・後続配線を巻き込む。[`total_length`] は
-//! `js_sys::Function::call0`（`catch` 属性付きで例外を `Result` 化する）
-//! 経由で呼び出し、対象要素 1 件の失敗を `Err` として局所化する。
+//! 非表示要素（`display: none` 等）の `getTotalLength()` は仕様上
+//! `InvalidStateError` を送出しうるが、`web_sys` の `get_total_length()` は
+//! `f32` を返し例外を捕捉できず、mount/hydrate 全体を巻き込む。
+//! [`total_length`] は `js_sys::Function::call0` 経由で呼び、1 件の失敗を
+//! `Err` として局所化する。
 //!
-//! # `pathLength` 補正（codex-review P1 是正）
+//! # `pathLength` 補正
 //!
-//! `getTotalLength()` は `pathLength` 属性を無視した実際の幾何学的長さを
-//! 返すが、`stroke-dasharray`/`stroke-dashoffset` の距離解釈は `pathLength`
-//! 属性が指定されていればその値を基準にする（SVG 仕様）。`pathLength`
-//! 指定パスに実長をそのまま使うと dasharray/dashoffset の基準がずれ、
-//! アニメーション完了時にも線が欠けて見える。[`apply_initial_style`]/
-//! [`draw`] は呼び出し側（[`draw_path_with_reduced_motion`]）が
-//! `pathLength` 属性の有無を検査して補正済みの長さを渡す契約とする。
+//! `getTotalLength()` は `pathLength` 属性を無視した幾何学的長さを返すが、
+//! dasharray/dashoffset の距離解釈は `pathLength` 指定時はその値が基準になる
+//! （SVG 仕様）ため、実長のままだと完了時にも線が欠ける。
+//! [`apply_initial_style`]/[`draw`] は、呼び出し側
+//! （[`draw_path_with_reduced_motion`]）が補正済みの長さを渡す契約とする。
 //!
-//! # アニメーション開始失敗時の復元（codex-review P1 是正）
+//! # アニメーション開始失敗時の復元
 //!
-//! [`draw_path_with_reduced_motion`] は初期スタイル適用後に `animate()`
-//! が `Err` を返した場合、書き込み前の `stroke-dasharray`/
-//! `stroke-dashoffset` インライン値へ復元してから `Err` を伝播する
-//! （非表示のまま放置しない）。
+//! [`draw_path_with_reduced_motion`] は初期スタイル適用後に `animate()` が
+//! `Err` を返した場合、書き込み前の `stroke-dasharray`/`stroke-dashoffset`
+//! インライン値へ復元してから `Err` を伝播する（非表示のまま放置しない）。
 
 use crate::animate::AnimateOptions;
 
@@ -166,7 +160,7 @@ mod wasm_impl {
             WaapiKeyframe {
                 offset: 0.0,
                 // `options.easing`（`AnimateOptions` 側の全体 easing）と
-                // 二重適用しない（codex-review P2 是正）: WAAPI は
+                // 二重適用しない: WAAPI は
                 // per-keyframe easing を options 側の easing の内側で
                 // 合成適用するため、両方に同じ値を設定すると意図した
                 // 曲線に対しイージングが 2 重にかかる。唯一の区間の
@@ -224,8 +218,8 @@ mod wasm_impl {
         };
         let style = svg.style();
         // animate() 開始失敗時に元の表示へ戻すため、書き込み前の値を控える
-        // （codex-review P1 是正、モジュール doc「アニメーション開始失敗時の
-        // 復元」参照）。未設定なら空文字（`remove_property` 相当で復元）。
+        // （モジュール doc「アニメーション開始失敗時の復元」参照）。
+        // 未設定なら空文字（`remove_property` 相当で復元）。
         let previous_dasharray = style
             .get_property_value("stroke-dasharray")
             .unwrap_or_default();
