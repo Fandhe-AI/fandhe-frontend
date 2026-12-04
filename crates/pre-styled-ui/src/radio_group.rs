@@ -1,7 +1,6 @@
-//! styled RadioGroup（headless ラッパー、イシュー #683、`size`/`palette`
-//! variant 拡張はイシュー #708、親 #520/#545）。
+//! styled RadioGroup（headless ラッパー、`size`/`palette` variant 付き）。
 //!
-//! `fandhe_frontend_headless_ui::radio_group`（イシュー #558/#536）の
+//! `fandhe_frontend_headless_ui::radio_group` の
 //! Label / Item / ItemControl / ItemText / ItemHiddenInput 5 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::radio_group::RadioGroup`] 状態機械を
 //! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
@@ -41,16 +40,16 @@
 //! 見た目の切り替えを `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]）。
 //! `root` の `data-orientation="horizontal"` でも配置切り替えを行う。
 //!
-//! # `:focus-within` によるフォーカスリング（イシュー #683）
+//! # `:focus-within` によるフォーカスリング
 //!
 //! `item-hidden-input` を視覚的に隠すと、ネイティブのフォーカスリングも
 //! 見えなくなる。実フォーカスは隠された `<input>` にあり、`item`
 //! （`<label>`、input の祖先）へ `:focus-within` を当てるのが CSS 的に成立
-//! する唯一の経路（[`crate::recipe::StateCondition`] は `Attr`/`AttrEq`/
-//! `FocusVisible` のみで兄弟・子孫セレクタを持たなかったため、本イシューで
-//! [`crate::recipe::StateCondition::FocusWithin`] を追加した）。
+//! する唯一の経路（[`crate::recipe::StateCondition`] の `Attr`/`AttrEq`/
+//! `FocusVisible` は兄弟・子孫セレクタを持たないため、
+//! [`crate::recipe::StateCondition::FocusWithin`] を用いる）。
 //!
-//! # `data-focus-visible` によるキーボード専用フォーカスリング（イシュー #709）
+//! # `data-focus-visible` によるキーボード専用フォーカスリング
 //!
 //! 上記 `:focus-within` は「input にフォーカスがある」ことのみを条件とし、
 //! マウスクリックによるフォーカスでも発火する（chakra-ui/ark-ui が区別する
@@ -60,95 +59,76 @@
 //! `crates/headless-ui/src/radio_group.rs` のフォーカスリング契約 doc
 //! 参照）が出力し `fandhe-frontend-wasm-full` の focus 配線が `item`/
 //! `item-control` へ付け外しする `data-focus-visible` を `item-control`
-//! slot の状態規則として追加する。役割分担: `:focus-within`（`item`） =
+//! slot の状態規則として登録する。役割分担: `:focus-within`（`item`） =
 //! wasm なしでも成立する no-JS フォールバック / `data-focus-visible`
 //! （`item-control`） = wasm 配線時のみ有効なキーボード専用リング。両者は
-//! 独立した条件として共存し、どちらか一方が成立すればリングが表示される。
-//! イシュー #1494 で `item-control` のリング色を `FocusRingColor::Token`
-//! から `FocusRingColor::Palette` へ変更し、`item` の `:focus-within`
-//! リング（既に `Palette`）と統一した（`docs/design/
-//! pre-styled-ui-focus-ring-and-size-conventions.md` §6 手順 2、
-//! `crate::checkbox` の `control` は #1454 で同型の変更を先行適用済み）。
+//! 独立に共存し、どちらか一方が成立すればリングが表示される。リング色は
+//! 両方 `FocusRingColor::Palette`
+//! （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §6 手順 2）。
 //!
 //! # スタイル調整（イシュー #1494、root/item/item-control パートのみ）
 //!
-//! 親 #1493（chakra-ui / Radix Themes / Radix Primitives / ark-ui 基準への
-//! 調整）のうち **root/item/item-control の状態表現とフォーカスリング**を
-//! 担当する分割 1/2。分割 2/2（size/orientation バリアント・ラベル/説明の
-//! 型階層、イシュー #1495）とはファイルを共有するため、以下は本イシューが
-//! 確定した意図的差分である（`crate::checkbox` #1454/#1455 分割と同型の
-//! 判断）:
+//! chakra-ui / Radix Themes / Radix Primitives / ark-ui 基準の調整のうち
+//! **root/item/item-control の状態表現とフォーカスリング**。size/orientation
+//! バリアント・ラベル/説明の型階層は次節で、以下は意図的差分である
+//! （`crate::checkbox` の分割と同型の判断）:
 //!
 //! - **hover は `--fandhe-hover-bg` custom property 経由の間接参照で表現
 //!   する**（`crate::recipe` の disabled/hover/transition 共通ビジュアル
-//!   言語、イシュー #1425）。`item-control` base が [`hover_bg_muted`] で
-//!   unchecked 時の面色を定義し、checked の `state` 規則が同名プロパティを
+//!   言語）。`item-control` base が [`hover_bg_muted`] で unchecked 時の面色を
+//!   定義し、checked の `state` 規則が同名プロパティを
 //!   [`hover_bg_solid_with_fallback`] で上書きする。hover の実適用は
-//!   `item-control` へ 1 本（`StateCondition::Hover`）のみ登録する
-//!   （`crate::checkbox` の `control` と同型）。
+//!   `item-control` へ 1 本（`StateCondition::Hover`）のみ登録する。
 //! - **`data-readonly` は視覚化しない**: 参照 4 サイトのいずれも readonly
 //!   状態に radio 固有の視覚差を付けないため、`data-invalid`（下記）とは
 //!   異なり CSS 規則を追加しない。
 //! - **`data-invalid` は headless `radio_group` が `RadioGroupProps.invalid`
-//!   から出力する**（イシュー #1616 の ark-ui / Radix Primitives 参照突合で
-//!   `item`/`item_control`/`item_text`/`root`/`label` へ反映するよう是正
-//!   済み。styled 本モジュールの CSS 規則は headless の出力属性へそのまま
-//!   反応する。Field（#538）との `aria-describedby` 連携は引き続き別途の
-//!   追跡対象、`crate::checkbox`/`crate::radio_card` と同型の判断）。
+//!   から出力する**（`item`/`item_control`/`item_text`/`root`/`label` へ
+//!   反映される。styled 本モジュールの CSS 規則は headless の出力属性へ
+//!   そのまま反応する。Field（#538）との `aria-describedby` 連携は引き続き
+//!   別途の追跡対象、`crate::checkbox`/`crate::radio_card` と同型の判断）。
 //! - **`hover_bg_solid_with_fallback` は `crate::recipe` の既存共通ヘルパを
-//!   そのまま再利用する**（イシュー #1741 で checkbox 系から共通化済みの
-//!   ものを流用するのみで、本モジュール専用のローカル複製は作らない）。
-//! - **`box-sizing: border-box`** を `item-control` base へ追加し、同じ
-//!   size トークン系の `crate::checkbox` `control` と寸法解釈（border 込み
-//!   か否か）を統一する。
-//!
-//! `root`/`item` の `gap`・`item` の `cursor`・size 用 custom property 群・
-//! orientation 切り替えは 2/2（#1495）で実装済み（次節）。
+//!   そのまま再利用する**（本モジュール専用のローカル複製は作らない）。
+//! - **`box-sizing: border-box`** を `item-control` base へ指定し、
+//!   `crate::checkbox` `control` と寸法解釈（border 込みか否か）を統一する。
 //!
 //! # スタイル調整（イシュー #1495、size/orientation バリアントとラベル・
 //! 説明の型階層）
 //!
-//! 分割 2/2。1/2（イシュー #1494）が残した「root/item の gap・item の
-//! cursor・size 用 custom property 群・orientation 切り替え」を担当する
-//! （`crate::checkbox_group` #1460/#1461 分割・`crate::checkbox` #1735 と
-//! 同型の判断を踏襲）:
+//! root/item の gap・item の cursor・size 用 custom property 群・
+//! orientation 切り替え（`crate::checkbox_group`・`crate::checkbox` と同型の判断）:
 //!
-//! - **size バリアントの一括登録**: 5 段の `.variant(Size::*, "root", ...)`
-//!   を [`crate::recipe::SlotRecipe::size_variants`]（#1424 の共通生成手段）
-//!   へ置換し、既定 `md` の設定漏れを構造的に防ぐ。control 寸法は xs/sm の
-//!   み 4px 格子（0.7rem/0.85rem → 0.75rem/0.875rem）へ是正し、md/lg/xl は
-//!   既存外観を維持する（`crate::checkbox` #1735 と同一の段階・根拠）。
+//! - **size バリアントの一括登録**: [`crate::recipe::SlotRecipe::size_variants`]
+//!   により既定 `md` の設定漏れを構造的に防ぐ。control 寸法は xs/sm の
+//!   み 4px 格子（0.75rem/0.875rem）、md/lg/xl は既存外観を維持する
+//!   （`crate::checkbox` と同一の段階・根拠）。
 //!   `--fandhe-radio-group-dot-inset`（選択ドットの光学的比率値）・
 //!   `--fandhe-radio-group-font-size` の段階は現状維持する（意図的な例外、
 //!   `checkbox` の check-width/height と同じ扱い）。
-//! - **gap の size 連動**: `root` の項目間余白を
-//!   `--fandhe-radio-group-gap`、`item` 内の control ↔ text 余白を
-//!   `--fandhe-radio-group-item-gap` として custom property 化する
-//!   （`crate::checkbox_group` #1461 と同型の 2 種類の gap 分離）。md は
+//! - **gap の size 連動**: `root` の項目間余白は `--fandhe-radio-group-gap`、
+//!   `item` 内の control ↔ text 余白は `--fandhe-radio-group-item-gap`
+//!   （`crate::checkbox_group` と同型の 2 種類の gap 分離）。md は
 //!   フォールバック値と同値にし既定外観を変えない。
-//! - **orientation（horizontal）の是正**: `flex-direction: row` のみだった
-//!   規則へ `flex-wrap: wrap`（折り返しなしで溢れる現状の是正）・
+//! - **orientation（horizontal）の是正**: `flex-direction: row` に
+//!   `flex-wrap: wrap`（折り返しなしで溢れるのを防ぐ）・
 //!   `column-gap: var(--fandhe-space-4)`（chakra `HStack gap=4` 相当、
 //!   `row-gap` は `root` の `gap` を継承させ個別宣言しない）・
-//!   `--fandhe-radio-group-label-basis: 100%` を追加する
-//!   （`crate::checkbox_group` #1460 と同型）。`label` base へ
+//!   `--fandhe-radio-group-label-basis: 100%` を加える
+//!   （`crate::checkbox_group` と同型）。`label` base は
 //!   `flex-basis: var(--fandhe-radio-group-label-basis, auto)` と
-//!   `flex-shrink: 0` を追加し、横並び時のみ `label` が独立行として
-//!   フルライン幅を占有するようにする（縦積み時は `auto` フォールバックで
+//!   `flex-shrink: 0` を持ち、横並び時のみ `label` が独立行として
+//!   フルライン幅を占有する（縦積み時は `auto` フォールバックで
 //!   無影響）。
 //! - **`label`（グループ見出し）/`item-text`（項目テキスト）の型階層**:
-//!   `label` の `font-size` を固定 `var(--fandhe-font-font-size-sm)` から
-//!   size 連動 `var(--fandhe-radio-group-font-size, ...)` へ変更し、
-//!   `font-weight: medium`・`line-height: normal` を追加する。`item-text`
+//!   `label` の `font-size` は size 連動 `var(--fandhe-radio-group-font-size, ...)`、
+//!   `font-weight: medium`・`line-height: normal`。`item-text`
 //!   は `line-height: normal` と `user-select: none`（`<label>` のクリックで
-//!   選択がトグルするため誤選択防止、chakra label と同じ）を追加し、
+//!   選択がトグルするため誤選択防止、chakra label と同じ）を持ち、
 //!   `font-weight` は宣言せず通常ウェイトを継承させることで `label`
-//!   （medium）との 2 段階の型階層を作る（`crate::checkbox_group` #1461 と
-//!   同型）。
+//!   （medium）との 2 段階の型階層を作る（`crate::checkbox_group` と同型）。
 //! - **item のクリック領域**: 縦積み時に `<label>` が行幅いっぱいへ伸びて
-//!   クリック領域が余白まで広がる問題を是正するため、`item` base へ
-//!   `width: fit-content` を追加する（Radix Themes 準拠、
-//!   `crate::checkbox_group` と同型）。
+//!   クリック領域が余白まで広がる問題を避けるため、`item` base は
+//!   `width: fit-content`（Radix Themes 準拠、`crate::checkbox_group` と同型）。
 //!
 //! **本イシューで意図的に合わせなかった点**（`.claude/rules/code-comment-style.md`）:
 //!
@@ -157,7 +137,7 @@
 //!   headless 層の責務。参照元 chakra-ui も専用パートを持たず利用者合成に
 //!   委ねている。pre-styled-ui 単独での `data-part` 新設は anatomy
 //!   ドリフト検知（`wrap_state.rs` 等）と公開 API 追加を伴うため見送る
-//!   （`crate::checkbox` #1735 / `crate::checkbox_group` #1461 と同一判断）。
+//!   （`crate::checkbox`/`crate::checkbox_group` と同一判断）。
 //!   説明文が必要な呼び出し側は `fg-muted` + 1 段小さいサイズで自前合成する。
 //! - **`--fandhe-radio-group-dot-inset` は size 連動の比率値のまま維持**:
 //!   選択ドットの太さは control 寸法に対する光学的比率であり、4px 格子の
@@ -174,8 +154,8 @@
 //! 祖先要素であるため、[`crate::recipe::SlotRecipe`] へ子孫セレクタ機構を
 //! 追加せずに実現できる）経由で `item-control` の寸法・選択ドットの見た目を
 //! 切り替える。`palette`（[`ColorPalette`]）は既存の
-//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式、
-//! #606）を `root` へ登録し、checked 時の `item-control` の枠色・背景・
+//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式）
+//! を `root` へ登録し、checked 時の `item-control` の枠色・背景・
 //! `:focus-within` のアウトライン色を `var(--fandhe-palette, ...)` 経由で
 //! 切り替える。`base`/`state` 規則の `var()` にはいずれも Md サイズ・
 //! Accent パレット相当のフォールバック値を書き、styled `root` を経由しない
@@ -195,28 +175,25 @@
 //! # shadcn/ui との突合（イシュー #2018）
 //!
 //! [shadcn/ui Radio Group](https://ui.shadcn.com/docs/components/base/radio-group)
-//! を補完参照（#2153 で shadcn/ui が chakra-ui / Radix Themes と並ぶ主基準へ
-//! 格上げされた際の適用原則。既存の視覚言語を shadcn 風へ置き換えることは
-//! 目的としない）として突合した結果、`recipe()`/CSS 出力に実体変更は不要と
-//! 判断した。以下、確認した項目を記録する。
+//! を補完参照（shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準。既存の
+//! 視覚言語を shadcn 風へ置き換えることは目的としない）として突合した結果、
+//! `recipe()`/CSS 出力に実体変更は不要と判断した。確認した項目:
 //!
 //! - **size（xs〜xl）・palette・orientation（horizontal）・disabled（item
-//!   単位）**: いずれも #1494/#1495 で実装済みで shadcn との差分なし。
-//! - **`data-invalid`（`item-control` の border-color）**: #1616 で実装済み。
-//!   docs サイトの Demo に invalid 状態の実演行が無かったため、本イシューで
-//!   `crates/docs-site/src/showcase.rs` の `radio_group_section()` へ追加した
-//!   （既定 CSS 側の変更ではなく docs のギャップ解消）。
+//!   単位）**: いずれも実装済みで shadcn との差分なし。
+//! - **`data-invalid`（`item-control` の border-color）**: 実装済み。invalid
+//!   状態の実演行は `crates/docs-site/src/showcase.rs` の
+//!   `radio_group_section()` にある。
 //! - **`data-invalid` 時のラベル/`item-text` 文字色**: shadcn はラベル文字色
 //!   も赤くするが、本モジュールは `item-control` の `border-color` のみを
 //!   danger 化し、ラベル/`item-text` の文字色は変更しない（**3 者参照競合**:
 //!   chakra-ui / Radix Themes の値を採用し shadcn には追随しない）。
-//!   [`crate::field`]（#2147）・[`crate::checkbox`]（#2159）はいずれも後日
-//!   shadcn-ui の値を採って `label[data-invalid]` の文字色を danger 化した
-//!   が、本モジュールは上記の 3 者参照競合判定を引き続き据え置く（field/
-//!   checkbox の判断はいずれも「唯一の根拠が旧 field 判断の踏襲だった」
-//!   ことを理由とする揺り戻しであり、本モジュールは独自の 3 者参照競合
-//!   判定を根拠に持つため対象外）。radio_group をも整合させる再検討は
-//!   別イシューとする。
+//!   [`crate::field`]・[`crate::checkbox`] はいずれも shadcn-ui の値を採って
+//!   `label[data-invalid]` の文字色を danger 化したが、本モジュールは上記の
+//!   3 者参照競合判定を引き続き据え置く（field/checkbox の判断はいずれも
+//!   「唯一の根拠が旧 field 判断の踏襲だった」ことを理由とする揺り戻しで
+//!   あり、本モジュールは独自の 3 者参照競合判定を根拠に持つため対象外）。
+//!   radio_group をも整合させる再検討は別イシューとする。
 //! - **card 風（枠付きカード + 選択時のアクセントボーダー）**: shadcn の
 //!   Examples に見られる合成パターンだが、本クレートでは [`crate::radio_card`]
 //!   が独自の `data-scope="radio-card"` anatomy（`item_text`/
@@ -225,11 +202,10 @@
 //!   `radio_card` が担当する既存分業）。本モジュールへ card 相当の機能を
 //!   持ち込まない。
 //! - **label + description の縦組み合成**: 上記「本イシューで意図的に
-//!   合わせなかった点」節（#1495）で決定済みのとおり `description` 専用
-//!   パートは追加しない。shadcn の Examples も同様に呼び出し側合成
-//!   （`item-text` の後ろへ通常の子ノードとして説明文を並べるだけ）であり、
-//!   本クレートの既存方針（[`crate::checkbox`] #2011 突合と同一判断）と
-//!   一致する。合成パターンの実演は docs サイトの Demo/Examples 側
+//!   合わせなかった点」節のとおり `description` 専用パートは追加しない。
+//!   shadcn の Examples も同様に呼び出し側合成（`item-text` の後ろへ通常の
+//!   子ノードとして説明文を並べるだけ）であり、[`crate::checkbox`] の突合と
+//!   同一判断。合成パターンの実演は docs サイトの Demo/Examples 側
 //!   （`crates/docs-site/src/showcase.rs`・
 //!   `crates/docs-site/src/component_specs/forms.rs`）で示す。
 //!
@@ -478,36 +454,25 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-disabled"),
             disabled_declarations(),
         )
-        // グループ全体の一括 disabled（headless `root` は `disabled=true`
-        // で `data-disabled` を出力済み、`root()` 関数 doc 参照）時の
-        // `root` 側 CSS 規則は意図的に**登録しない**（PR #1769 codex-review
-        // P1 再指摘への最終対応）。経緯: 当初 `cursor: not-allowed` のみの
-        // `root[data-disabled]` 規則を追加したが、`item` base が独立に
-        // `cursor: pointer` を宣言するため item 要素上では pointer が
-        // 表示され続け、root 自身の隙間でしか disabled 表現にならず
-        // 「各 item にも disabled=true を渡す契約下では冗長、渡さない
-        // 誤用下では item 上は pointer のまま」という指摘を受けた
-        // （pointer-events: none の不採用は既に撤回済み、直上の履歴参照）。
-        // 対応案として custom property 経由で `item` の cursor へ root
-        // disabled を CSS カスケードで伝播する案も検討したが、
-        // `crate::checkbox_group` が同型の 3 種 custom property
-        // （`-item-opacity`/`-item-cursor`/`-item-pointer-events`）伝播を
-        // 一度実装した後に撤回した判断（同モジュール rustdoc「スタイル
-        // 調整」節参照）と同じ理由で不採用とした: 呼び出し側が契約
-        // （各 `item`/`item-control`/`item-text`/`item-hidden-input` へも
-        // `disabled=true` を渡す）を満たさない構成では、ネイティブ
-        // `<input type="radio">` は実際には操作可能（Tab+Space で値変更
-        // 可能）なまま `cursor: not-allowed` だけが表示され、「CSS だけで
-        // disabled の実効性を偽装する」ことになる（`checkbox_group` と
-        // 同一原因）。したがって `root[data-disabled]` はどの CSS 宣言も
-        // 出力しない。誤操作防止は CSS ではなく、各パートへ個別に
-        // `disabled=true` を渡す運用契約（`root()`/`item()` の headless
-        // doc 参照）が担い、`item` 側の `[data-disabled]` 規則（直上）が
-        // 実際の opacity/cursor を担う。恒久対応（`checkbox_group` が
-        // イシュー #1741 で実装した、headless 層が root/item の disabled
-        // を OR 計算してネイティブ属性まで一貫伝播する型）は本モジュール
-        // （headless `radio_group::RadioGroup` は現状この種の便利メソッドを
-        // 持たない）には未実装であり、別途の追跡対象とする。
+        // グループ全体の一括 disabled（headless `root` は `disabled=true` で
+        // `data-disabled` を出力済み、`root()` 関数 doc 参照）時の `root` 側 CSS
+        // 規則は意図的に**登録しない**。`item` base が独立に `cursor: pointer`
+        // を宣言するため、root 側の規則は item 上の表示を変えない。custom property
+        // 経由で `item` の cursor へ root disabled を伝播する案も、
+        // 呼び出し側が契約（各 `item`/`item-control`/`item-text`/`item-hidden-input`
+        // へも `disabled=true` を渡す）を満たさない構成では、ネイティブ
+        // `<input type="radio">` は操作可能（Tab+Space で値変更可能）なまま
+        // `cursor: not-allowed` だけが表示され「CSS だけで disabled の実効性を
+        // 偽装する」ことになるため不採用（`crate::checkbox_group` が同型の
+        // custom property 伝播を撤回した判断と同一。同モジュール rustdoc「スタイル
+        // 調整」節参照）。したがって `root[data-disabled]` はどの CSS 宣言も
+        // 出力しない。誤操作防止は各パートへ個別に `disabled=true` を渡す運用契約
+        // （`root()`/`item()` の headless doc 参照）が担い、`item` 側の
+        // `[data-disabled]` 規則（直上）が実際の opacity/cursor を担う。headless
+        // 層が root/item の disabled を OR 計算してネイティブ属性まで一貫伝播する
+        // 型（`checkbox_group` はイシュー #1741 で実装）は本モジュール（headless
+        // `radio_group::RadioGroup` は同種の便利メソッドを持たない）には未実装で、
+        // 別途の追跡対象とする。
         // イシュー #683: visually-hidden 化した `item-hidden-input` へ実
         // フォーカスがあるときのフォーカスリングを、祖先 `item`
         // （モジュール rustdoc 参照）へ `:focus-within` で反映する。
@@ -652,11 +617,10 @@ pub fn stylesheet() -> String {
 /// 他フラグ（readonly/invalid/required）を既定値（false）とした
 /// [`RadioGroupProps`] を組み立てて [`root_with_props`] へ委譲する。
 /// readonly/invalid/required も反映したい場合は [`root_with_props`] を使う
-/// こと（イシュー #1616 codex-review 指摘: 本関数は disabled 以外を常に
-/// 既定値へ戻してしまい、子パーツ側は `RadioGroupProps` 対応済みなのに
-/// root の `aria-readonly`/`aria-required`/`data-invalid`/`data-required`
-/// だけが出力できずグループ全体でアクセシビリティ契約が不整合になる問題の
-/// 是正）。
+/// こと（本関数は disabled 以外を常に既定値へ戻すため、子パーツ側が
+/// `RadioGroupProps` 対応済みでも root の `aria-readonly`/`aria-required`/
+/// `data-invalid`/`data-required` は出力されず、グループ全体で
+/// アクセシビリティ契約が不整合になる）。
 ///
 /// # Examples
 ///
@@ -702,7 +666,7 @@ pub fn root<'a>(
 }
 
 /// styled root パーツを、全 [`RadioGroupProps`]（disabled/readonly/invalid/
-/// required）を反映して組み立てる（イシュー #1616 codex-review 指摘の是正）。
+/// required）を反映して組み立てる。
 /// [`root`] と実体を共有するが、readonly/invalid/required を既定値へ落とさず
 /// 呼び出し側の `props` をそのまま headless
 /// [`fandhe_frontend_headless_ui::radio_group::root`] へ渡す。子パーツ
@@ -763,8 +727,8 @@ mod tests {
     use fandhe_frontend_core::{render, text};
 
     /// 生成済み CSS 文字列から、指定セレクタで始まる 1 ルールブロック
-    /// （`{` 〜 対応する `}` まで）の宣言本文だけを取り出す（PR #1769
-    /// レビュー指摘対応のテスト専用ヘルパ）。`css.contains("opacity: 0.5;")`
+    /// （`{` 〜 対応する `}` まで）の宣言本文だけを取り出すテスト専用ヘルパ。
+    /// `css.contains("opacity: 0.5;")`
     /// のような全文検索では、同じ宣言を持つ別セレクタのルール（例:
     /// `item` の disabled 規則）が存在するだけで偽陽性になり、対象
     /// セレクタ自身が opacity を出していないことを検証できないため導入した。
@@ -897,8 +861,7 @@ mod tests {
 
     #[test]
     fn root_disabled_state_block_is_not_emitted() {
-        // PR #1769 codex-review P1 再指摘への最終対応（`root` disabled 規則
-        // の doc コメント参照）: `root[data-disabled]` へ `.state` を登録
+        // `root` disabled 規則の doc コメント参照: `root[data-disabled]` へ `.state` を登録
         // していないため、対応する CSS ブロック自体が出力されないことを
         // 固定する（再導入の検知。`crate::checkbox_group` の同名テストと
         // 同型）。
