@@ -38,8 +38,7 @@
 //!   `radio-group`/`collapsible` の root）が `disabled` の場合、その内側に
 //!   ある enabled な子 part（`item`/`trigger` 等）へのマッチが
 //!   `find_map`（内側優先）で先に成立してしまわないよう、列内のいずれか 1
-//!   要素でも `disabled` なら全体を `None` とする（fail-closed、イシュー
-//!   #580 PR #611 Bugbot 指摘の修正）。
+//!   要素でも `disabled` なら全体を `None` とする（fail-closed）。
 //! - `data-readonly` も `None`（fail-closed）とするが、`disabled` と異なり
 //!   **同一インスタンス（クリック位置から最も近い同 `data-scope` の
 //!   `root` までの範囲）内でのみ** 伝播する。readonly はそのコンポーネント
@@ -49,8 +48,7 @@
 //!   **別インスタンス**（同 scope ネスト）が内側に存在する場合も、外側
 //!   インスタンスの readonly が内側インスタンスへ越境して伝播してはなら
 //!   ない（[`PartRef::readonly`]/[`action_from_parts`] 内
-//!   `instance_is_readonly` 参照、PR #1879 codex-review P1 指摘・再指摘の
-//!   是正）。
+//!   `instance_is_readonly` 参照）。
 //! - 未知アクション名は `fandhe_frontend_interactive::dispatch`/
 //!   `Component::decode_action` 側の既存契約（不変条件 4）により no-op と
 //!   なる（本モジュールの fail-closed と合わせた二重の安全網）。
@@ -74,8 +72,8 @@
 //! 「(scope, part) が既知の操作対象境界か」を feature の有無に関わらず
 //! 判定し、feature 無効時にそこで祖先探索を打ち切るためである（行ごと
 //! 消してしまうと、祖先方向にある無関係な別 scope へ誤って解決される
-//! fail-open が生じる。codex-review PR #2339 P0 指摘、詳細は
-//! [`action_from_parts_scoped`] doc 参照。新たな迂回経路を作らない）。
+//! fail-open が生じる。詳細は [`action_from_parts_scoped`] doc 参照。
+//! 新たな迂回経路を作らない）。
 //! 新規行を追加する際は必ず同じパターン（各フィールドの直後に
 //! `enabled: cfg!(feature = "...")` を追加）に従い、
 //! `crates/wasm-full/tests/feature_gating_contract.rs` が対応を機械検知
@@ -94,18 +92,16 @@ struct MappingRow {
     requires_value: bool,
     /// この行に対応する scope feature（既定 on）が有効かどうか
     /// （`cfg!(feature = "...")` で評価、イシュー #2327/#2339）。行自体は
-    /// feature の有無に関わらず常に [`MAPPING_TABLE`] に存在し続ける
-    /// （旧実装は行自体を `#[cfg(feature = "...")]` で配列から丸ごと
-    /// 除去していたが、この方式では feature 無効時に
-    /// [`action_from_parts_scoped`] が「(scope, part) が既知の操作対象
-    /// 境界である」という情報自体を失い、祖先探索がその scope を
+    /// feature の有無に関わらず常に [`MAPPING_TABLE`] に存在し続ける。
+    /// 行自体を `#[cfg(feature = "...")]` で配列から除去すると、feature
+    /// 無効時に [`action_from_parts_scoped`] が「(scope, part) が既知の
+    /// 操作対象境界である」という情報自体を失い、祖先探索がその scope を
     /// すり抜けて外側の無関係な別 scope（例: `collapsible` を無効化した
-    /// 状態で外側の `sidebar`）へ誤って dispatch してしまっていた
-    /// （codex-review PR #2339 P0 指摘）。行を残したまま `enabled` を
-    /// `false` にすることで、[`action_for_part`] は変わらず `None` を
-    /// 返しつつ（実際の dispatch はしない）、[`action_from_parts_scoped`]
-    /// は「この (scope, part) は既知の境界だが feature 無効で解決不能」
-    /// と判別でき、そこで祖先探索を打ち切れる。
+    /// 状態で外側の `sidebar`）へ誤って dispatch してしまう。行を残した
+    /// まま `enabled` を `false` にすることで、[`action_for_part`] は変わらず
+    /// `None` を返しつつ（実際の dispatch はしない）、
+    /// [`action_from_parts_scoped`] は「この (scope, part) は既知の境界だが
+    /// feature 無効で解決不能」と判別でき、そこで祖先探索を打ち切れる。
     enabled: bool,
 }
 
@@ -159,7 +155,7 @@ const MAPPING_TABLE: &[MappingRow] = &[
     // であり、trigger-item も `data-scope="menu"` を持つため、この行を欠くと
     // マウスクリックでの開閉が no-op になる（キーボード操作 ArrowRight/
     // ArrowLeft が合成する `click()` もこの経路を辿るため、同じく no-op に
-    // なっていた。イシュー #662 PR #674 Bugbot 指摘の修正）。
+    // なる）。
     MappingRow {
         scope: "menu",
         part: "trigger-item",
@@ -170,7 +166,7 @@ const MAPPING_TABLE: &[MappingRow] = &[
     // checkbox-item/radio-item（イシュー #2205、`crates/headless-ui/src/menu.rs`
     // の `checkbox_item`/`radio_item`）: `MENU_ITEM_SELECTOR`（`crate::keynav`）
     // が highlight・typeahead の対象に含め、Enter/Space が合成する `click()`
-    // がこの 2 行を経由して dispatch へ到達する（#1651 の既知ギャップの解消）。
+    // がこの 2 行を経由して dispatch へ到達する。
     //
     // checkbox-item は `MenuCheckboxItem`（`Checkable` 埋め込み）が
     // `"toggle"`（`CheckableAction::Toggle`）を受理し payload を無視するため
@@ -188,16 +184,16 @@ const MAPPING_TABLE: &[MappingRow] = &[
     // root を checkbox-item 自身 / radio-item-group 自身とする
     // `wire_headless_component` 呼び出し）へのみ dispatch される契約とする。
     // 外側 Menu だけを `wire_headless_component` し checkbox-item/radio-item
-    // の状態を独自に管理する既存アプリでこの契約が破られクリックが誤って
-    // 外側 Menu の `"toggle"` へ解決されないよう、
+    // の状態を独自に管理する既存アプリで、クリックが誤って外側 Menu の
+    // `"toggle"` へ解決されないよう、
     // [`resolved_part_targets_wired_root`] が `action_from_parts_scoped` 内で
     // 「解決に使われた part 列の末尾（＝ wire された root 自身の
     // `PartRef`、[`collect_part_refs`] の契約により常に末尾）」が
     // checkbox-item/radio-item-group であることを機械的に確認し、専用
-    // インスタンス以外からの解決を fail-closed で拒否する（codex-review
-    // PR #2321 P1 指摘の是正。`menu`/`trigger-item` → 子 Menu の
-    // `stop_propagation` による越境防止とは異なる機構だが目的は同型、
-    // `docs/design/wasm-full-architecture.md` §31 参照）。
+    // インスタンス以外からの解決を fail-closed で拒否する（`menu`/
+    // `trigger-item` → 子 Menu の `stop_propagation` による越境防止とは
+    // 異なる機構だが目的は同型、 `docs/design/wasm-full-architecture.md`
+    // §31 参照）。
     MappingRow {
         scope: "menu",
         part: "checkbox-item",
@@ -278,8 +274,7 @@ const MAPPING_TABLE: &[MappingRow] = &[
     // Combobox（イシュー #1071）: trigger は listbox 開閉トグル
     // （`ComboboxAction::Toggle`）。マウスクリックと `crate::keynav`
     // が合成する `HtmlElement::click()`（Arrow キーによる open/close）の
-    // 双方がこの行を経由する。#662 の `menu`/`trigger-item` 欠落是正と
-    // 同型の整備であり、この行を欠くと keynav の click 合成が no-op に
+    // 双方がこの行を経由する。この行を欠くと keynav の click 合成が no-op に
     // なる。
     MappingRow {
         scope: "combobox",
@@ -315,8 +310,7 @@ const MAPPING_TABLE: &[MappingRow] = &[
     // claim しない）は "toggle"（value 必須、`ToggleGroup`/
     // `MultiToggleGroup` の `decode_action` はいずれも "toggle" のみを
     // 受理する。`toggle_group::item` は `data-value` を常時出力する）。
-    // この行を欠くとマウス・キーボードいずれの押下も no-op のままになる
-    // （#662 の `menu`/`trigger-item` 欠落是正と同型）。
+    // この行を欠くとマウス・キーボードいずれの押下も no-op のままになる。
     MappingRow {
         scope: "toggle-group",
         part: "item",
@@ -526,22 +520,17 @@ pub struct PartRef {
     /// 契約のため）。
     pub disabled: bool,
     /// この part 要素（または祖先の part 要素）に `data-readonly` 属性が
-    /// 付与されているかどうか（イシュー #1605 codex-review P1 是正:
-    /// `ComboboxProps::readonly` を追加したのに `trigger`/`item`/
-    /// `clear-trigger` クリックが `data-readonly` を確認していなかった
-    /// ため、readonly でも選択値を変更できてしまっていた）。`disabled`
-    /// とは異なり **同一インスタンス（クリック位置から最も近い同
-    /// `data-scope` の `root` までの範囲）内でのみ** 伝播する
-    /// （[`action_from_parts`] 参照）。readonly はそのコンポーネントの
-    /// 値変更だけを抑止する契約であり、`disabled` のように scope を
-    /// またいで祖先から子孫コンポーネント全体を不活性化してはならない
-    /// （readonly な checkbox-group/color-picker/rating-group/
+    /// 付与されているかどうか。`disabled` とは異なり **同一インスタンス
+    /// （クリック位置から最も近い同 `data-scope` の `root` までの範囲）内
+    /// でのみ** 伝播する（[`action_from_parts`] 参照）。readonly はその
+    /// コンポーネントの値変更だけを抑止する契約であり、`disabled` のように
+    /// scope をまたいで祖先から子孫コンポーネント全体を不活性化しては
+    /// ならない（readonly な checkbox-group/color-picker/rating-group/
     /// signature-pad 等の内部にネストされた別コンポーネント（Dialog/
-    /// Select 等）の trigger/item まで操作不能になる回帰の是正、
-    /// PR #1879 codex-review P1 指摘）。加えて、`data-scope` の値が
-    /// 一致するだけの**別インスタンス**（同 scope ネスト）へも越境して
-    /// 伝播してはならない（最も近い同 scope `root` で探索を打ち切る、
-    /// PR #1879 codex-review P1 再指摘の是正）。
+    /// Select 等）の trigger/item まで操作不能になるため）。加えて、
+    /// `data-scope` の値が一致するだけの**別インスタンス**（同 scope
+    /// ネスト）へも越境して伝播してはならない（最も近い同 scope `root` で
+    /// 探索を打ち切る）。
     pub readonly: bool,
 }
 
@@ -579,7 +568,7 @@ pub fn action_for_part(part: &PartRef) -> Option<ActionRef> {
 /// 「解決できなかった part がそもそも未知（`item-text` 等、祖先へ探索を
 /// 継続してよい）」か「既知だが feature 無効・`data-value` 欠落・専用
 /// インスタンス不一致等で解決できなかった（そこで探索を打ち切るべき）」
-/// かを区別するために使う（codex-review PR #2339 P0 指摘の是正）。
+/// かを区別するために使う。
 fn is_known_mapping_target(part: &PartRef) -> bool {
     MAPPING_TABLE
         .iter()
@@ -600,53 +589,43 @@ fn is_known_mapping_target(part: &PartRef) -> bool {
 /// `None` とする。[`action_for_part`] 単体は要素自身の `disabled` しか
 /// 見ないため、`find_map` で内側から順に呼ぶだけでは「無効化された
 /// root（例: `radio-group`/`collapsible` の root）の配下にある enabled な
-/// 子 part（`item`/`trigger`）」がすり抜けてしまう（イシュー #580 PR #611
-/// Bugbot 指摘）。祖先の disabled 伝播はここで一括判定し、
-/// [`action_for_part`] 側の判定に依存しない。
+/// 子 part（`item`/`trigger`）」がすり抜けてしまう。祖先の disabled 伝播は
+/// ここで一括判定し、 [`action_for_part`] 側の判定に依存しない。
 ///
 /// `content` 境界を越えて祖先方向の `trigger`/`trigger-item` へ誤って解決
-/// しない（イシュー #662 PR #674 Bugbot 指摘の修正）: サブメニューの
-/// `trigger-item` は、`keynav.rs::wiring::resolve_submenu_content` の
-/// フォールバック経路（`aria-controls` 欠落時に子孫 `[data-part="content"]`
-/// を辿る）が示すとおり、自身の子孫として子 `Menu` インスタンスの
-/// `content`（さらにその子孫の `item` 等）を持ちうる。この配置では
-/// クリックされた `item`（`menu`/`item` はマッピング表に無く常に `None`）
-/// から根方向へ辿る途中で `content` を通過し、その外側の祖先である
-/// `trigger-item`（`menu`/`trigger-item` → `"toggle"`）に達してしまう。
-/// `content` はマッピング表に存在せず単体では絶対にマッチしないため、
-/// 「`content` 部分に達するまでに一致が見つからなければ、その `content`
-/// を含む子 `Menu` インスタンスの外側（親 `trigger-item`/`trigger` 等）を
-/// 誤ってこの click のアクションとして解決しない」よう、`content` を
-/// 探索の境界として扱い列挙を打ち切る。これにより、直接 `trigger-item`
-/// 自身をクリックした場合（`content` に達する前の最初の要素で即座に
-/// マッチする）の挙動は変えず、`content` 配下の子孫クリックが親
-/// `trigger-item` の `toggle` を奪う（かつ `crate::headless::wiring`
-/// 側で `stop_propagation` されアイテム自身のクリック処理が握り潰される）
-/// 事態のみを防ぐ（`stop_propagation` の呼び出し箇所は
-/// `wire_headless_events` 参照）。
+/// しない: サブメニューの `trigger-item` は、
+/// `keynav.rs::wiring::resolve_submenu_content` のフォールバック経路
+/// （`aria-controls` 欠落時に子孫 `[data-part="content"]` を辿る）が示す
+/// とおり、自身の子孫として子 `Menu` インスタンスの `content`（さらに
+/// その子孫の `item` 等）を持ちうる。この配置ではクリックされた `item`
+/// （`menu`/`item` はマッピング表に無く常に `None`）から根方向へ辿る途中で
+/// `content` を通過し、その外側の祖先である `trigger-item`
+/// （`menu`/`trigger-item` → `"toggle"`）に達してしまう。 `content` は
+/// マッピング表に存在せず単体では絶対にマッチしないため、「`content`
+/// 部分に達するまでに一致が見つからなければ、その `content` を含む子
+/// `Menu` インスタンスの外側（親 `trigger-item`/`trigger` 等）を誤って
+/// この click のアクションとして解決しない」よう、`content` を探索の
+/// 境界として扱い列挙を打ち切る。直接 `trigger-item` 自身をクリックした
+/// 場合（`content` に達する前の最初の要素で即座にマッチする）の挙動は
+/// 変えず、`content` 配下の子孫クリックが親 `trigger-item` の `toggle` を
+/// 奪う（かつ `crate::headless::wiring` 側で `stop_propagation` され
+/// アイテム自身のクリック処理が握り潰される）事態のみを防ぐ
+/// （`stop_propagation` の呼び出し箇所は `wire_headless_events` 参照）。
 ///
 /// `readonly` は `disabled` と異なり **同一インスタンス限定** で伝播する
-/// （PR #1879 codex-review P1 指摘の是正）: readonly はそのコンポーネント
+/// （[`PartRef::readonly`] 参照）: readonly はそのコンポーネント
 /// （`data-scope` が一致する 1 つの part 群、すなわちクリック位置から
-/// 最も近い同 scope の `root` までの範囲）の値変更だけを抑止する契約であり、
-/// 無関係な祖先コンポーネントの readonly が別 scope の子孫コンポーネント
-/// （例: readonly な `checkbox-group`/`color-picker`/`rating-group`/
-/// `signature-pad` の内部にネストされた `Dialog`/`Select` 等）の
-/// `trigger`/`item` まで操作不能にしてはならない。
+/// 最も近い同 scope の `root` までの範囲）の値変更だけを抑止する契約で
+/// あり、無関係な祖先コンポーネントの readonly が別 scope の子孫
+/// コンポーネントの `trigger`/`item` まで操作不能にしてはならない。
 ///
-/// **同 scope ネストへの対応（PR #1879 codex-review P1 再指摘の是正）**:
-/// 当初の実装は「`parts` 列全体から同じ `data-scope` を持つ readonly part
-/// を探す」判定だったため、readonly な Combobox の内部に（`data-scope` の
-/// 値としては同じ `"combobox"` を名乗る）readonly でない Combobox を
-/// ネストすると、内側の `trigger`/`item`/`clear-trigger`
-/// まで誤って `None` にしてしまっていた（外側の readonly が scope 名の
-/// 一致だけを根拠に内側インスタンスへ越境して伝播する fail-closed の
-/// 過剰適用）。`instance_is_readonly` は探索範囲を「クリックされた part
-/// 自身から祖先方向（`parts[i..]`）」に限定し、かつ同じ `scope` の
-/// `part == "root"` に到達した時点で探索を打ち切る（root 自身の readonly
-/// はそこで判定に含めてから打ち切る）。これにより、同一インスタンス
-/// （最も近い同 scope root まで）の外側にある readonly は探索範囲外となり、
-/// 内側インスタンスの判定へ影響しない。
+/// `instance_is_readonly` は探索範囲を「クリックされた part 自身から祖先
+/// 方向（`parts[i..]`）」に限定し、かつ同じ `scope` の `part == "root"` に
+/// 到達した時点で探索を打ち切る（root 自身の readonly はそこで判定に含めて
+/// から打ち切る）。これにより、`data-scope` の値が同じ別インスタンス（同
+/// scope ネスト、例: readonly な Combobox の内部の readonly でない
+/// Combobox）の内側 `trigger`/`item`/`clear-trigger` を、外側の readonly が
+/// scope 名の一致だけを根拠に `None` にすることはない。
 ///
 /// 列全体を見て `None` に倒すのは `disabled` のみとし、`readonly` は
 /// part ごとに `instance_is_readonly` で同一インスタンス内判定を行い、
@@ -654,20 +633,20 @@ fn is_known_mapping_target(part: &PartRef) -> bool {
 /// 境界による打ち切りは従来どおり）。
 ///
 /// **専用インスタンス root への限定（`menu`/`menubar` の checkbox-item/
-/// radio-item、codex-review PR #2321 P1 指摘の是正）**: `readonly`/`disabled`
-/// と並ぶ第 4 の判定規則として、`resolved_part_targets_wired_root` が
-/// 「解決に使われた part が checkbox-item/radio-item のとき、wire された
-/// root 自身（`parts` の末尾、`collect_part_refs` の契約）がその専用
-/// インスタンス root（checkbox-item 自身 / radio-item-group 自身）で
-/// なければその解決を採用しない」を判定する（該当すればその part の解決
-/// だけをスキップして列挙を継続し、`readonly` と同型に扱う）。これが無いと
-/// checkbox-item/radio-item の `"toggle"`/`"select"` は外側 `Menu`
-/// （Disclosure 埋め込み）とも語彙が一致するため、外側 Menu/Menubar の
-/// root だけを配線し checkbox-item/radio-item を独自の click ハンドラで
-/// 管理している既存アプリで、意図しない越境 dispatch（menu）・click の
-/// 無言な握りつぶし（menubar、`stop_propagation` が dispatch 成功の有無に
-/// 関わらず解決成立時点で呼ばれるため）が起きる。詳細は
-/// `docs/design/wasm-full-architecture.md` §31.2 参照。
+/// radio-item）**: `readonly`/`disabled` と並ぶ第 4 の判定規則として、
+/// `resolved_part_targets_wired_root` が「解決に使われた part が
+/// checkbox-item/radio-item のとき、wire された root 自身（`parts` の末尾、
+/// `collect_part_refs` の契約）がその専用インスタンス root（checkbox-item
+/// 自身 / radio-item-group 自身）でなければその解決を採用しない」を判定する
+/// （該当すればその part の解決だけをスキップして列挙を継続し、`readonly`
+/// と同型に扱う）。これが無いと checkbox-item/radio-item の
+/// `"toggle"`/`"select"` は外側 `Menu` （Disclosure 埋め込み）とも語彙が
+/// 一致するため、外側 Menu/Menubar の root だけを配線し checkbox-item/
+/// radio-item を独自の click ハンドラで管理している既存アプリで、意図しない
+/// 越境 dispatch（menu）・click の無言な握りつぶし（menubar、
+/// `stop_propagation` が dispatch 成功の有無に関わらず解決成立時点で
+/// 呼ばれるため）が起きる。詳細は `docs/design/wasm-full-architecture.md`
+/// §31.2 参照。
 #[must_use]
 pub fn action_from_parts(parts: &[PartRef]) -> Option<ActionRef> {
     action_from_parts_scoped(parts, |_| true)
@@ -692,8 +671,7 @@ pub fn action_from_parts(parts: &[PartRef]) -> Option<ActionRef> {
 /// クリックされた対象に最も近い part）にのみ適用し、それが要求する
 /// scope/part と一致しない場合は即座に `None` へ倒すことで、より外側の
 /// 祖先（例: 呼び出し元コンポーネント自身の trigger/rail）へフォール
-/// バックして誤 dispatch する事態を防ぐ（イシュー #2074 codex-review P1
-/// 是正）。
+/// バックして誤 dispatch する事態を防ぐ。
 #[must_use]
 pub fn action_from_parts_scoped(
     parts: &[PartRef],
@@ -713,7 +691,7 @@ pub fn action_from_parts_scoped(
             // に祖先方向への探索を継続すると、外側にある無関係な別 scope
             // （例: `collapsible` feature を無効化した構成で、無効化した
             // `collapsible/trigger` の祖先に `sidebar/trigger` がある場合）
-            // へ誤って解決してしまう（codex-review PR #2339 P0 指摘）。
+            // へ誤って解決してしまう。
             // 既知境界に到達した時点で解決不能が確定するため、ここで打ち
             // 切って `None` を返す（`item-text` 等マッピング表に存在しない
             // part はこの分岐に入らず、従来どおり祖先方向へ探索を続ける）。
@@ -734,10 +712,10 @@ pub fn action_from_parts_scoped(
 /// 自身とする `wire_headless_component` 呼び出し）へ配線された場合のみ
 /// 解決してよく、外側 Menu（`Disclosure` 埋め込み）の汎用 root へ配線
 /// されただけの場合は `false` を返し、この part の解決を拒否する
-/// （codex-review PR #2321 P1 指摘の是正: 外側 Menu だけを
-/// `wire_headless_component` し checkbox-item の checked 状態を独自の
-/// click ハンドラで管理している既存アプリで、checkbox-item クリックが
-/// Menu の `"toggle"` として誤って dispatch され意図せず閉じる回帰を防ぐ）。
+/// （外側 Menu だけを `wire_headless_component` し checkbox-item の
+/// checked 状態を独自の click ハンドラで管理している既存アプリで、
+/// checkbox-item クリックが Menu の `"toggle"` として誤って dispatch され
+/// 意図せず閉じる回帰を防ぐ）。
 ///
 /// `parts` の**末尾**は常に「クリックされた要素から祖先方向へ辿って
 /// 到達した、配線の起点である root 要素自身」の [`PartRef`] である
@@ -794,8 +772,7 @@ fn resolved_part_targets_wired_root(parts: &[PartRef], resolved: &PartRef) -> bo
 /// `readonly` なら直ちに `true` を返し、そうでなくとも `part == "root"`
 /// であれば「このインスタンスの境界に到達した」としてそこで探索を打ち切る
 /// （それより外側の同名 scope は**別インスタンス**である可能性があるため
-/// 見ない。PR #1879 codex-review P1 再指摘の是正、[`action_from_parts`]
-/// 参照）。
+/// 見ない。[`action_from_parts`] 参照）。
 fn instance_is_readonly(parts: &[PartRef], index: usize) -> bool {
     let scope = parts[index].scope.as_str();
     for candidate in &parts[index..] {
@@ -833,12 +810,12 @@ mod wiring {
         let part = element.get_attribute("data-part")?;
         let value = element.get_attribute("data-value");
         let disabled = element.has_attribute("data-disabled");
-        // `data-readonly`（イシュー #1605 参照突合で `combobox` に追加）は
-        // `disabled` へ折り畳まず独立フィールドで保持する（`PartRef::readonly`
-        // doc 参照）。`disabled` と一律に畳み込むと `action_from_parts` の
-        // 列全体 `None` 判定が scope をまたいで伝播し、readonly な
-        // コンポーネント内にネストした無関係な別コンポーネントまで
-        // 操作不能にする回帰を生む（PR #1879 codex-review 指摘）。
+        // `data-readonly`（`combobox` の参照突合で追加）は `disabled` へ
+        // 折り畳まず独立フィールドで保持する（`PartRef::readonly` doc 参照）。
+        // `disabled` と一律に畳み込むと
+        // `action_from_parts` の列全体 `None` 判定が scope をまたいで伝播し、
+        // readonly なコンポーネント内にネストした無関係な別コンポーネント
+        // まで操作不能にする回帰を生む。
         let readonly = element.has_attribute("data-readonly");
         Some(PartRef {
             scope,
@@ -861,9 +838,8 @@ mod wiring {
     /// て列に積むだけに留める（祖先の disabled を子へ伝播させる集約判定は
     /// 行わない）。列全体を見て「いずれかの part が disabled なら全体を
     /// `None`」とする fail-closed 判定は呼び出し元の
-    /// [`action_from_parts`] が担う（イシュー #580 PR #611 Bugbot 指摘の
-    /// 修正。本関数側で祖先 disabled を子 `PartRef` に書き戻す実装ではない
-    /// ことに注意）。
+    /// [`action_from_parts`] が担う（本関数側で祖先 disabled を子 `PartRef`
+    /// に書き戻す実装ではないことに注意）。
     fn collect_part_refs(root: &Element, target: &Element) -> Vec<PartRef> {
         let mut refs = Vec::new();
         let mut current = Some(target.clone());
@@ -895,8 +871,7 @@ mod wiring {
     /// （`events.rs` と同じ判断。無制限リークによるメモリ枯渇 DoS を構造的
     /// に回避、A04 対策）。
     ///
-    /// # ネストした headless root 間のクロスディスパッチ防止（イシュー #580
-    /// PR #611 Bugbot 指摘の修正）
+    /// # ネストした headless root 間のクロスディスパッチ防止
     ///
     /// 本関数はルート要素ごとに click リスナーを 1 個登録する委譲方式のため、
     /// 例えば `Select` を内包する `Dialog` のように headless root が入れ子に
@@ -935,7 +910,7 @@ mod wiring {
     /// `crate::sidebar::wiring::wire_sidebar_dispatch`）が、`root` の
     /// 部分木にネストした無関係な別コンポーネント（例: Sidebar content
     /// 内の `Collapsible`）のクリックを自分自身のアクションとして誤って
-    /// 解決しないための API（イシュー #2074 codex-review P1 是正）。
+    /// 解決しないための API。
     pub fn wire_headless_events_scoped(
         root: Element,
         predicate: impl Fn(&PartRef) -> bool + 'static,
@@ -986,8 +961,7 @@ pub use wiring::{wire_headless_events, wire_headless_events_scoped};
 /// `on_update(&C, &Element)` を呼ぶ。DOM への `data-state` 反映（再描画）は
 /// 呼び出し側の責務であり、本関数は関知しない
 /// （`crate::Runtime::wire` と同じ「配線は状態更新・再描画に結合しない」
-/// 方針。本イシューは配線基盤の提供のみがスコープであり、束縛点更新との
-/// 統合はスコープ外、モジュール doc 参照）。
+/// 方針。束縛点更新との統合はスコープ外、モジュール doc 参照）。
 ///
 /// `try_borrow_mut` が失敗する場合（イベントハンドラ内からの再入等）は
 /// 状態変更・`on_update` 呼び出しのいずれも行わず no-op とする
@@ -1006,8 +980,8 @@ pub use wiring::{wire_headless_events, wire_headless_events_scoped};
 /// 同様に `crate::position::wiring::reposition_within` も呼び、popover /
 /// tooltip / menu / select の `positioner` へ実座標（`--fandhe-x`/
 /// `--fandhe-y`/`--fandhe-arrow-x`/`--fandhe-arrow-y`）を自動的に反映する
-/// （イシュー #2209、親 #2208。`content_height` と同じ「配線時の先行同期 →
-/// dispatch 成功後は on_update → sync → position の順」を踏襲し、対象は
+/// （イシュー #2209。順序は `content_height` と同じ「配線時の先行同期 →
+/// dispatch 成功後は on_update → sync → position」で、対象は
 /// `crate::position::PositionedKind::from_scope` が解決できる scope のみ
 /// （部品固有の分岐は持たない）。あわせて配線時に一度だけ
 /// `crate::position::wiring::ensure_global_controller` を呼び、
@@ -1065,8 +1039,9 @@ pub fn wire_headless_component<C: fandhe_frontend_interactive::Component + 'stat
         // 呼び出し側の再描画（`on_update`）で content 要素が作り直され
         // た後の要素に対して実測・書き込みを行う（イシュー #2191。
         // 順序は「on_update → sync → position」で固定する、
-        // `content_height` モジュール doc「`wire_headless_component` との
-        // 統合」節・上記 `wire_headless_component` doc 参照）。
+        // `content_height` モジュール doc
+        // 「`crate::headless::wire_headless_component` との統合」節・
+        // 上記 `wire_headless_component` doc 参照）。
         let _ = crate::content_height::sync_content_height(&wired_root);
         // `on_update` で作り直された indicator 要素へ実測値を再同期する
         // （イシュー #2211、順序は `on_update → sync_content_height →
@@ -1092,8 +1067,7 @@ mod tests {
     }
 
     /// [`part`] の readonly 版（`data-readonly` を独立フィールドとして
-    /// 保持するようになった `PartRef::readonly` 用、イシュー #1605/
-    /// PR #1879 codex-review 是正）。
+    /// 保持する `PartRef::readonly` 用）。
     fn part_readonly(scope: &str, part: &str, value: Option<&str>, readonly: bool) -> PartRef {
         PartRef {
             scope: scope.to_string(),
@@ -1234,8 +1208,8 @@ mod tests {
         assert_eq!(action_ref.payload, "");
     }
 
-    /// イシュー #1605 codex-review P1 是正の回帰: `ComboboxProps::readonly`
-    /// が `true` のとき `combobox::trigger`/`item`/`clear-trigger` の
+    /// 回帰: `ComboboxProps::readonly` が `true` のとき
+    /// `combobox::trigger`/`item`/`clear-trigger` の
     /// クリックはいずれも fail-closed で `None`（`PartRef::readonly` を
     /// 独立フィールドとして確認する、`to_part_ref`（配線層）参照）。ここ
     /// では配線層から独立した純粋層 `action_for_part`/`action_from_parts`
@@ -1282,14 +1256,12 @@ mod tests {
         assert_eq!(action_from_parts(&parts), None);
     }
 
-    /// PR #1879 codex-review P1 指摘の回帰: readonly な `combobox`
-    /// コンポーネントの内部にネストした**別 scope**（例: `dialog`）の
-    /// `trigger` は、readonly が `data-scope` をまたいで伝播せず解決
-    /// できる。旧実装（`data-readonly` を `disabled` へ一律折り畳み、
-    /// `action_from_parts` が列内のいずれか 1 要素でも disabled/readonly
-    /// なら全体を `None` とする実装）では、無関係な祖先コンポーネント
-    /// （readonly な combobox）の readonly により内側の Dialog trigger
-    /// まで操作不能になっていた。
+    /// 回帰: readonly な `combobox` コンポーネントの内部にネストした
+    /// **別 scope**（例: `dialog`）の `trigger` は、readonly が
+    /// `data-scope` をまたいで伝播せず解決できる（`data-readonly` を
+    /// `disabled` へ一律折り畳むと、無関係な祖先コンポーネント（readonly な
+    /// combobox）の readonly により内側の Dialog trigger まで操作不能に
+    /// なる）。
     #[cfg(feature = "dialog")]
     #[test]
     fn action_from_parts_readonly_combobox_does_not_block_nested_other_scope_dialog_trigger() {
@@ -1314,13 +1286,12 @@ mod tests {
         assert_eq!(action_from_parts(&parts), None);
     }
 
-    /// PR #1879 codex-review P1 再指摘の回帰: 外側の Combobox インスタンス
-    /// が readonly でも、その内部にネストした（`data-scope` の値としては
-    /// 同じ `"combobox"` を名乗る）**別インスタンス**が readonly でなければ、
-    /// 内側インスタンスの `trigger` は解決できる（外側 readonly が内側
-    /// インスタンスへ越境して伝播しない）。旧実装（`parts` 列全体から同じ
-    /// `scope` の readonly part を探す判定）はこのケースを誤って `None`
-    /// にしていた。
+    /// 回帰: 外側の Combobox インスタンスが readonly でも、その内部に
+    /// ネストした（`data-scope` の値としては同じ `"combobox"` を名乗る）
+    /// **別インスタンス**が readonly でなければ、内側インスタンスの
+    /// `trigger` は解決できる（外側 readonly が内側インスタンスへ越境して
+    /// 伝播しない。`parts` 列全体から同じ `scope` の readonly part を探す
+    /// 判定ではこのケースを誤って `None` にする）。
     #[cfg(feature = "combobox")]
     #[test]
     fn action_from_parts_readonly_combobox_does_not_block_nested_non_readonly_combobox_trigger() {
@@ -1340,7 +1311,7 @@ mod tests {
         assert_eq!(action_ref.action, "toggle");
     }
 
-    /// 上記の対照ケース（PR #1879 codex-review P1 再指摘）: 内側の
+    /// 上記の対照ケース: 内側の
     /// Combobox インスタンス自身が readonly の場合、そのクリックは
     /// （最も近い同 scope root が readonly のため）引き続き `None` になる。
     /// 一方、内側インスタンスの外側にある別の（readonly ではない）
@@ -1375,7 +1346,7 @@ mod tests {
     fn action_from_parts_is_none_when_ancestor_item_is_disabled_accordion() {
         // accordion の item（祖先）が disabled、内側の item-trigger 自体は
         // enabled。祖先列のいずれか 1 要素でも disabled なら全体を None と
-        // する fail-closed 契約（イシュー #580 PR #611 と同型の回帰）。
+        // する fail-closed 契約。
         let parts = vec![
             part("accordion", "item-trigger", Some("panel-1"), false),
             part("accordion", "item", None, true),
@@ -1488,8 +1459,7 @@ mod tests {
         );
     }
 
-    // --- action_from_parts_scoped: 特定 scope への限定（イシュー #2074
-    // codex-review P1 是正）---
+    // --- action_from_parts_scoped: 特定 scope への限定 ---
 
     #[cfg(feature = "sidebar")]
     #[test]
@@ -1508,13 +1478,12 @@ mod tests {
         // Sidebar 自身の dispatch へ渡さないための境界）。
         //
         // 本テストは意図的にどの scope feature にも `#[cfg(feature = ...)]`
-        // でゲートしない（Cursor Bugbot PR #2339 指摘）: `collapsible`
-        // feature を無効化した構成でも「(scope, part) が既知の境界に到達
-        // した時点で祖先探索を打ち切る」（`is_known_mapping_target`）
-        // 挙動が保たれることを、全 feature 構成に対して常時検証する。
-        // feature-gate してしまうと default-features 構成でしか走らなく
-        // なり、`collapsible` OFF / `sidebar` ON のような構成固有の
-        // 回帰（codex-review PR #2339 P0 指摘の核心）を検知できなくなる。
+        // でゲートしない: `collapsible` feature を無効化した構成でも
+        // 「(scope, part) が既知の境界に到達した時点で祖先探索を打ち切る」
+        // （`is_known_mapping_target`）挙動が保たれることを、全 feature
+        // 構成に対して常時検証する。 feature-gate してしまうと
+        // default-features 構成でしか走らなくなり、`collapsible` OFF /
+        // `sidebar` ON のような構成固有の回帰を検知できなくなる。
         let parts = vec![
             part("collapsible", "trigger", None, false),
             part("sidebar", "trigger", None, false),
@@ -1527,7 +1496,7 @@ mod tests {
 
     /// [`is_known_mapping_target`] による祖先探索打ち切りは、部分 (c)
     /// （`requires_value` の行が `data-value` 欠落で解決不能）でも成立する
-    /// ことを固定する（codex-review PR #2339 P0 是正の一般化）。`select`/
+    /// ことを固定する。`select`/
     /// `item` は `requires_value: true` のため `data-value` 欠落時
     /// `action_for_part` は `None` を返すが、`(select, item)` 自体は
     /// [`MAPPING_TABLE`] に存在する既知の境界であるため、祖先の
@@ -1644,9 +1613,8 @@ mod tests {
     }
 
     // --- fail-closed 回帰: 祖先 part が disabled の場合、enabled な内側の
-    // 子 part（item/trigger）へのマッチは成立してはならない（イシュー #580
-    // PR #611 Bugbot 指摘: root disabled でも find_map が内側の enabled な
-    // マッチを先に見つけて素通りしていた）。
+    // 子 part（item/trigger）へのマッチは成立してはならない（root disabled
+    // でも find_map が内側の enabled なマッチを先に見つけて素通りしない）。
 
     #[test]
     fn action_from_parts_is_none_when_ancestor_root_is_disabled_radio_group() {
@@ -1679,7 +1647,7 @@ mod tests {
     }
 
     // --- checkbox-item/radio-item は専用インスタンス root 配線でのみ解決
-    // する（codex-review PR #2321 P1 指摘の是正回帰） ---
+    // する ---
 
     #[cfg(feature = "menu")]
     #[test]

@@ -1,5 +1,5 @@
 //! Select（`fandhe-frontend-headless-ui` `select` モジュール）の value-text
-//! クライアント側同期（イシュー #642、親 #640/#581）。
+//! クライアント側同期（イシュー #642）。
 //!
 //! # 背景・呼び出し文脈
 //!
@@ -9,7 +9,7 @@
 //! 持たない（`data-bind-text` マーカーを付与するのみ）。[`crate::headless`]
 //! （イシュー #580）が (`data-scope`, `data-part`) → dispatch アクションの
 //! クリック配線を提供する一方、dispatch 成功後の DOM 再反映は「呼び出し側の
-//! 責務」と明記していた（同モジュール doc）。本モジュールはその残課題を
+//! 責務」と明記している（同モジュール doc）。本モジュールはその分を
 //! 埋め、`crate::headless::wire_headless_component` の `on_update`
 //! コールバックから呼び出せる value-text 同期関数を提供する。
 //!
@@ -27,9 +27,8 @@
 //!   `fandhe_frontend_headless_ui::select::VALUE_TEXT_FIELD`
 //!   （`crates/headless-ui/src/select.rs`）と文字列値が一致することが前提。
 //!   `fandhe-frontend-headless-ui` は本クレートの製品依存
-//!   （`[dependencies]`、イシュー #590 の `position.rs` で既に格上げ済み）
-//!   だが、値そのものは 2 箇所の文字列リテラルとして重複管理されている
-//!   ため、両クレート間の一致は native テスト側のドリフト検知
+//!   （`[dependencies]`）だが、値そのものは 2 箇所の文字列リテラルとして
+//!   重複管理されているため、両クレート間の一致は native テスト側のドリフト検知
 //!   （`value_text_field_matches_headless_ui_constant`）で固定する。
 //! - テキスト書き込みは `fandhe_frontend_wasm_client::BindingTable`
 //!   の束縛点経路（`set_text_content` のみ、`innerHTML`/`raw_html` は一切
@@ -129,7 +128,7 @@ mod wiring {
     /// 同じ `data-placeholder-shown` 存在属性が付与される契約
     /// （`crates/headless-ui/src/select.rs` の [`trigger`](
     /// crate::select::trigger)）のため、value-text と同期して同じ判定を
-    /// 適用する（codex-review P1 是正、イシュー #1619）。
+    /// 適用する。
     const TRIGGER_SELECTOR: &str = r#"[data-scope="select"][data-part="trigger"]"#;
     /// Select item パーツのセレクタ（同上）。
     const ITEM_SELECTOR: &str = r#"[data-scope="select"][data-part="item"]"#;
@@ -144,7 +143,7 @@ mod wiring {
     /// Select 自身の anatomy root（`data-part="root"`）を特定するセレクタ。
     /// `sync_select_value_text`/`wire_select_value_text` の呼び出し元から
     /// 渡される `root` 引数の走査境界を求めるために使う（[`instance_boundary`]
-    /// 参照、codex-review P1 是正、イシュー #1619）。
+    /// 参照）。
     const ROOT_SELECTOR: &str = r#"[data-scope="select"][data-part="root"]"#;
     /// `data-placeholder-shown` 存在属性名（`crates/headless-ui/src/select.rs`
     /// `value_text` と同一語彙、`&'static str` リテラル固定）。
@@ -179,8 +178,7 @@ mod wiring {
     /// が収集時にスキップする）。item-text の探索は [`own_scope_child`]
     /// 経由で item 自身にスコープする（`item.query_selector` を直接使うと
     /// item がネストした別 item/別インスタンスの item-text を子孫に含む
-    /// 構成で誤って取得してしまう、codex-review/Cursor Bugbot 再指摘、
-    /// イシュー #1619）。
+    /// 構成で誤って取得してしまう）。
     fn item_value_and_label(item: &Element) -> Option<(String, String)> {
         let value = item.get_attribute("data-value")?;
         let label = own_scope_child(item, ITEM_TEXT_SELECTOR)
@@ -194,8 +192,8 @@ mod wiring {
     /// 呼び出し元（[`wire_select_value_text`] 経由の
     /// [`crate::headless::wire_headless_component`]）が渡す `root` は
     /// 「anatomy root そのもの」とは限らず、それを内側に包む外側コンテナ
-    /// （マウント先の任意の親要素）であり得る（codex-review/Cursor Bugbot
-    /// 再指摘、イシュー #1619）。このため以下の優先順で解決する:
+    /// （マウント先の任意の親要素）であり得る。このため以下の優先順で
+    /// 解決する:
     ///
     /// 1. `root` 自身が [`ROOT_SELECTOR`] に一致すればそれをそのまま返す。
     /// 2. 一致しない場合、`root` 配下（descendant）に [`ROOT_SELECTOR`]
@@ -207,7 +205,7 @@ mod wiring {
     ///    の root 配下にネストする構成で、`closest` を先に試すと `root`
     ///    （＝ラッパー）が外側 root の子孫であるために外側 root を誤って
     ///    返してしまい、内側 root を包むラッパー渡しのケースで同期が
-    ///    停止する回帰があった（codex-review P1 再指摘、イシュー #1619）。
+    ///    停止する。
     /// 3. 配下に一致要素が無い場合のみ、`root.closest(ROOT_SELECTOR)` で
     ///    祖先方向（`root` が anatomy root より内側の要素だった場合）を
     ///    探す。
@@ -269,10 +267,10 @@ mod wiring {
     /// ネストした別インスタンス（別 Select の item、または item 内に混入した
     /// 別 item の子パーツ）が `root.query_selector_all` の結果へ混入し、
     /// このインスタンス・この item の反映が別インスタンス・別 item まで
-    /// 書き換えてしまうのを防ぐ（codex-review P1 是正、イシュー #1619。
-    /// `crate::keynav::filter_own_scope_items` と同型の「最近傍祖先の同一性
-    /// 判定」パターン）。`closest` 自体が失敗する要素（detached 等）は
-    /// fail-closed に除外する。`boundary_selector` は呼び出し元が
+    /// 書き換えてしまうのを防ぐ（`crate::keynav::filter_own_scope_items` と
+    /// 同型の「最近傍祖先の同一性判定」パターン）。`closest` 自体が失敗する
+    /// 要素（detached 等）は fail-closed に除外する。`boundary_selector` は
+    /// 呼び出し元が
     /// [`ROOT_SELECTOR`]（Select インスタンス境界、item 収集用）または
     /// [`ITEM_SELECTOR`]（item 境界、item-text/item-indicator 収集用）を
     /// 渡す。
@@ -313,8 +311,7 @@ mod wiring {
     /// `data-part` のみで絞り込む（`data-scope="select"` を含まない）ため、
     /// `item` の子孫にネストした別インスタンス・別 item（外側 item が自身の
     /// item-text/item-indicator を省略する構成）が存在すると、内側の
-    /// item-text/item-indicator を誤って掴んでしまう（codex-review/Cursor
-    /// Bugbot 再指摘、イシュー #1619）。[`own_scope_elements`] を
+    /// item-text/item-indicator を誤って掴んでしまう。[`own_scope_elements`] を
     /// `boundary_selector = ITEM_SELECTOR`・`boundary = item` で呼び、
     /// 「最も近い [`ITEM_SELECTOR`] 祖先が `item` 自身と一致する」要素のみへ
     /// 絞り込んでから先頭を返す。
@@ -363,18 +360,17 @@ mod wiring {
                 let _ = element.remove_attribute("data-selected");
             }
 
-            // item 直下の item-text/item-indicator（Cursor 指摘・codex-review
-            // P1 是正、イシュー #1619）。`crates/headless-ui/src/select.rs`
-            // の [`item_text`](crate::select::item_text)/[`item_indicator`](
+            // item 直下の item-text/item-indicator。
+            // `crates/headless-ui/src/select.rs` の
+            // [`item_text`](crate::select::item_text)/[`item_indicator`](
             // crate::select::item_indicator) は `selected_state` を
             // `data-state`（`"open"`＝選択/`"closed"`＝非選択）として出力する
-            // SSR 契約を持つが、従来はクライアント側の選択変更後にこれらの
-            // 子パーツへ反映されず SSR 初期値のまま取り残されていた。
+            // SSR 契約を持つため、クライアント側の選択変更後もこれらの子パーツ
+            // へ反映して SSR 初期値のまま取り残さない。
             // 探索は [`own_scope_child`] で item 自身へスコープする
             // （`element.query_selector` を直接使うと、ネスト構成で外側 item
             // が自身の item-text/item-indicator を省略している場合に内側の
-            // 別 item/別インスタンスの子パーツを誤って掴んでしまう、
-            // codex-review/Cursor Bugbot 再指摘、イシュー #1619）。
+            // 別 item/別インスタンスの子パーツを誤って掴んでしまう）。
             let data_state = if is_selected {
                 fandhe_frontend_headless_ui::DATA_STATE_OPEN
             } else {
@@ -421,19 +417,17 @@ mod wiring {
         // fail-closed: `selected` が `Some` にもかかわらず一致する item が
         // 見つからない場合（改ざん・欠損入力によるステイル状態）は同期しない
         // no-op とする。`selected` が `None`（正当な未選択・deselect 後）の
-        // 場合のみ、以降でプレースホルダー表示へ進む（Bugbot 指摘、PR #649
-        // review comment 3634998607: 従来はこの 2 ケースを区別できず
-        // ステイル選択時にもプレースホルダー再描画が発生していた）。
+        // 場合のみ、以降でプレースホルダー表示へ進む（この 2 ケースを区別
+        // しないと、ステイル選択時にもプレースホルダー再描画が発生する）。
         if selected.is_some() && selected_label.is_none() {
             return;
         }
 
         // item 自身の `aria-selected`/`data-selected` を選択値へ同期する
-        // （Bugbot 指摘、イシュー #1619。従来は value-text/trigger のみ
-        // 更新し、item 側は SSR 初期状態のまま取り残されていたため、
-        // `crate::keynav` の `selected_flags`（`aria-selected="true"` を
+        // （value-text/trigger のみ更新し item 側を SSR 初期状態のまま
+        // 取り残すと、`crate::keynav` の `selected_flags`（`aria-selected="true"` を
         // 読む）が再オープン時の初期 highlight 判定に古い選択項目を
-        // 使ってしまい、続く Enter で以前の値へ巻き戻る可能性があった）。
+        // 使ってしまい、続く Enter で以前の値へ巻き戻る可能性がある）。
         // 一致する item が存在しない場合（改ざん・欠損入力）でも、選択値と
         // 一致しない item はすべて非選択へ倒すため、走査自体は上記の
         // fail-closed 早期 return より後に置いても安全（selected_label が
@@ -460,14 +454,13 @@ mod wiring {
         }
 
         // trigger 側も value-text と同じ判定で `data-placeholder-shown` を
-        // 同期する（codex-review P1 是正、イシュー #1619。trigger 要素が
+        // 同期する（trigger 要素が
         // root 配下に無い構成もあり得るため fail-closed に no-op で
         // スキップする。外側 Select が trigger を省略し、子孫に別の
         // Select（trigger あり）がネストする構成では、素の
         // `root.query_selector(TRIGGER_SELECTOR)` は文書順で最初に見つかる
-        // 要素を返すため、内側 Select の trigger を誤って掴んでしまう
-        // （codex-review 再指摘、イシュー #1619、PR #1899）。item/
-        // value-text の同期と同様に [`own_scope_elements`] で
+        // 要素を返すため、内側 Select の trigger を誤って掴んでしまう。
+        // item/value-text の同期と同様に [`own_scope_elements`] で
         // `instance_boundary`（このインスタンス自身の境界）と最近傍
         // [`ROOT_SELECTOR`] 祖先の同一性による絞り込みを行い、自身の
         // trigger が見つからない場合は更新を省略する）。
