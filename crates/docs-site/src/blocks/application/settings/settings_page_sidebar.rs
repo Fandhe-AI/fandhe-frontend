@@ -1,130 +1,63 @@
-//! `settings-page-sidebar` block（イシュー #3004/#3005（親 #3003）。
-//! Application / Settings カテゴリ）。アイコン幅へ折りたたみ可能な左
-//! サイドバー + 右上パンくずのヘッダー + タブと設定カード（スイッチ行）を
-//! 持つ設定ページの完成形を実装する（規模の大きい合成のため前半 #3004 が
-//! 骨格・主要領域を、後半 #3005 がサイドバー footer のユーザー行 + `menu`・
-//! 追加の危険操作カード・状態表示（狭幅注記）・原稿を仕上げた、
-//! `docs/design/docs-site-blocks-section.md` §19 参照）。
+//! `settings-page-sidebar` block（Application / Settings）。アイコン幅へ折りたたみ可能な左サイドバー + 右上パンくずの
+//! ヘッダー + タブと設定カード（スイッチ行）を持つ設定ページの完成形（`docs/design/docs-site-blocks-section.md` §19 参照）。
+//! 集約元の対応表 ID は R0659（`_/blocks-intake/` に対応ファイルが無いため ID のみ記す）。
 //!
-//! # 使用部品
-//!
-//! `sidebar` / `breadcrumb` / `separator` / `card` / `switch` / `button` /
-//! `icon` / `menu` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約。`menu` は [`user_footer`] のユーザー行トリガー + メニューとして
-//! 使う）。タブ列は無 JS で切り替えられない実物の `tabs::tabs` を使わず
-//! block 固有 class の静的モックで模すため、親 issue が要求する「タブ」は
-//! この静的モックで満たす方針とし、`tabs` は `parts` に含めない
-//! （[`inset_body`] 参照、`feature_tabs_panel` と同型。codex レビュー指摘
-//! P1 是正、PR #3450）。「メンバー」「通知」タブは選択中でないため、本文を
-//! 描画しない静的モックのまま据え置く（前半 codex P1 是正と一貫させる）。
+//! - 使用部品: `sidebar` / `breadcrumb` / `separator` / `card` / `switch` / `button` / `icon` / `menu` の 8 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約。`menu` は [`user_footer`] のユーザー行トリガー + メニュー）。タブ列は無 JS で
+//!   切り替えられない実物の `tabs::tabs` を使わず block 固有 class の静的モックで模し、`tabs` は `parts` に含めない
+//!   （[`inset_body`] 参照、`feature_tabs_panel` と同型）。選択中でない「メンバー」「通知」タブは本文を描画しない。
+//! - CSS フック: `sidebar` の全パーツ・`breadcrumb::root`・`separator::separator`・`card::root`・`switch::root`・`button::button`
+//!   は `drop_class_attr` で `class` を除去する契約のため、`data-blocks-settings-page-sidebar-*` 属性で渡し [`LAYOUT_CSS`] も
+//!   属性セレクタで対応する。素の `div`/`p`・`card::body`/`description` は `class` が効く（`settings_item_cards` と同型）。
+//! - `<form>` を使わず認証処理を持たない。ナビ項目・トリガー・rail・タブ列・スイッチ・保存ボタンは静的な初期状態を表示するのみ。
+//!   ワークスペース名（「Nimbus ワークスペース」）・ナビ項目・ラベル・説明文は架空（実企業・実在人物・クレデンシャル・PII を含まない）。
 //!
 //! # 無 JS のため展開・折りたたみの 2 状態を静的に並置する
 //!
-//! `sidebar_07` と同じ設計判断（同モジュール doc「無 JS のため 2 状態を
-//! 静的に並置する」節参照）に従い、expanded インスタンスと collapsed
-//! （icon）インスタンスを縦に並べて静的に掲示する。両インスタンスとも
-//! `collapsible: SidebarCollapsible::Icon` を明示する（既定は `Offcanvas`
-//! のため expanded 側にも明示が必要）。
+//! `sidebar_07` と同じ設計判断で、expanded と collapsed（icon）の 2 インスタンスを縦に並べて静的に掲示する。両インスタンスとも
+//! `collapsible: SidebarCollapsible::Icon` を明示する（既定は `Offcanvas` のため expanded 側にも必要）。
 //!
 //! # 狭幅ではサイドバーを隠す（`sidebar_07` との差分）
 //!
-//! `sidebar_07` は狭幅を `overflow-x: auto` + `min-width: 56rem` の横
-//! スクロールで吸収するが、本 block はイシュー要件「狭幅ではサイドバーを
-//! 隠す」に従い、`@container`（デモ枠自体の幅基準、`settings_billing_overview`
-//! 等と同型）でコンテナ幅 40rem 未満のとき `provider` の直接の子である
-//! `root`（サイドバー本体）を `display: none` にし、`inset` 側を全幅へ
-//! 広げる。docs サイトの `.docs-content` は `max-width: 46rem` が上限で、
-//! 本 block は `.blocks-demo` の padding を `0` にリセットしているため
-//! （`.blocks-demo.blocks-settings-page-sidebar { padding: 0; }`）実際の
-//! コンテナ幅上限も約 `46rem`。旧 `48rem` はこの上限を常に上回り
-//! `@container` 条件が恒真となってサイドバーが実際には一度も表示できて
-//! いなかった（`settings_page_aside_nav` と同型の Bugbot 指摘。`36rem` では
-//! なく `settings_billing_overview`/`settings_integration_detail` と同じ
-//! `40rem` を採用し、上限を下回る余裕を確保しつつ実質的な「狭幅」の閾値を
-//! 保つ）。`display: none` にした `root` を `sidebar::trigger` の
-//! `aria-controls` が指すが、DOM 上は実在するため参照切れにはならない
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約と
-//! 同型の検証を本ファイルの単体テストでも固定する）。同じ幅で
-//! `inset_header` の `sidebar::trigger` も併せて `display: none` にする
-//! （codex レビュー指摘、P2）。狭幅では `root` が見えず開閉できないため、
-//! `aria-expanded="true"` のまま操作不能なトリガーだけが残ると表示と
-//! ARIA 状態が食い違う。トリガー自体を隠すことで両者を一致させる。
+//! `sidebar_07` は `overflow-x: auto` + `min-width: 56rem` の横スクロールで吸収するが、本 block は `@container`（デモ枠自体の幅基準、
+//! `settings_billing_overview` 等と同型）でコンテナ幅 40rem 未満のとき `provider` の直接の子 `root` を `display: none` にし、`inset` を
+//! 全幅へ広げる。`.docs-content` は `max-width: 46rem` が上限で、本 block は `.blocks-demo` の padding を `0` にリセットする
+//! （`.blocks-demo.blocks-settings-page-sidebar { padding: 0; }`）ため、コンテナ幅上限も約 `46rem`。これを超える閾値では条件が恒真に
+//! なるので、`settings_billing_overview`/`settings_integration_detail` と同じ `40rem` を採る。`display: none` の `root` も DOM 上は
+//! 実在し、`sidebar::trigger` の `aria-controls` は参照切れにならない（単体テストでも固定）。同じ幅で `inset_header` の
+//! `sidebar::trigger` も `display: none` にする（`root` が見えず開閉できないのに `aria-expanded="true"` の操作不能なトリガーが
+//! 残ると、表示と ARIA 状態が食い違うため）。
 //!
 //! # `switch` を静的固定表示にする理由
 //!
-//! docs サイトは無 JS のため、設定カードの `switch` 3 行はいずれも初期
-//! 状態を固定した静的表示とする（[`fandhe_frontend_pre_styled_ui::switch::
-//! SwitchProps::disabled`] を `true` にする、`settings_integrations_grid`
-//! `card_grouped_by_category` と同型の判断）。`hidden_input` の
-//! `aria-label` へ行ラベル + 状態（例:「公開プロフィール: オン」）を含め、
+//! 無 JS のため設定カードの `switch` 3 行は初期状態を固定した静的表示とする
+//! （[`fandhe_frontend_pre_styled_ui::switch::SwitchProps::disabled`] を `true`、`settings_integrations_grid`
+//! `card_grouped_by_category` と同型）。`hidden_input` の `aria-label` へ行ラベル + 状態（例:「公開プロフィール: オン」）を含め、
 //! 支援技術が複数行の状態を区別できるようにする。
-//!
-//! # `<form>` を使わない・認証処理を持たない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ワークスペース名・ナビ項目・スイッチのラベル・説明文は
-//! すべて架空のものであり、実企業名・実在人物・実クレデンシャル・PII を
-//! 含まない。ナビ項目・トリガー・rail・タブ列・スイッチ・保存ボタンはいずれも
-//! 静的な初期状態を表示するのみで、選択・送信・永続化・認証処理は行わない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `sidebar` の全パーツ・`breadcrumb::root`・`separator::separator`・
-//! `card::root`・`switch::root`・`button::button` は呼び出し側 `attrs` の
-//! `class` を `drop_class_attr` により黙って除去する契約を持つ
-//! （`crate::blocks::mod` モジュール doc「CSS フック」節参照）。これらへの
-//! Demo 固有 CSS フックは `data-blocks-settings-page-sidebar-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`p`・
-//! `card::body`/`description` には `class` がそのまま効くため、レイアウト用
-//! ラッパーはクラスセレクタを使う（`settings_item_cards` と同型の使い分け）。
 //!
 //! # アイコンは自作の単純幾何図形（著作物を複製しない）
 //!
-//! `sidebar_07::geo_icon` / `settings_item_cards::geo_icon` と同型の自作
-//! 単純図形を使う。lucide 等の実アイコンセット由来の path データは使わない。
+//! `sidebar_07::geo_icon` / `settings_item_cards::geo_icon` と同型の自作単純図形を使い、lucide 等の実アイコンセット由来の
+//! path データは使わない。
 //!
-//! # ダミー素材について
+//! # サイドバー footer のユーザー行（`menu`）
 //!
-//! ワークスペース名（「Nimbus ワークスペース」）・ナビ項目名・スイッチの
-//! ラベル・説明文はすべて本ファイル内の架空値である。実在の企業・サービス
-//! 名・人物・PII は含まない。
+//! [`user_footer`] が `sidebar::footer` の子に `sidebar::menu`・`sidebar::menu_item`・`menu::root` をこの順に入れ子にして組む
+//! （`sidebar_07::user_menu` と同型）。`menu` は `OpenState::Closed` 固定、trigger は `disabled` の固定表示。avatar は使用部品に
+//! ないため使わず、[`geo_icon`] と架空の氏名・メールの `span` で組む。content の id はインスタンス別 suffix 付き
+//! （`blocks-settings-page-sidebar-user-menu-{suffix}`）で、id 重複・aria 参照切れを防ぐ。trigger ラベルは collapsed（icon）時に
+//! `data-blocks-settings-page-sidebar-user-label` フックで隠す（[`LAYOUT_CSS`]）。
 //!
-//! # 参照 ID R0659（`_/blocks-intake/` 不在のため ID のみ記載）
+//! # 追加の設定カード（危険な操作）
 //!
-//! 集約元の対応表 ID は R0659。`_/blocks-intake/` の対応ファイルは本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings_integrations_list`・`settings_billing_overview` と同じ扱い）。
+//! [`danger_card`] が「危険な操作」カードを追加する（`settings_page_aside_nav::danger_body` と同型の説明文 +
+//! `ButtonVariant::Outline` / `ColorPalette::Danger` / `disabled: true` の削除ボタン）。新規部品は増やさない。
 //!
-//! # サイドバー footer のユーザー行（`menu`、#3005 で追加）
+//! # 状態表示・狭幅注記
 //!
-//! [`user_footer`] が `sidebar::footer` の子に `sidebar::menu`・
-//! `sidebar::menu_item`・`menu::root` をこの順に入れ子にして組み立てる
-//! （`sidebar_07::user_menu` と同型）。`menu` は `OpenState::Closed` 固定、
-//! trigger は `disabled` の固定表示（モジュール doc「`<form>` を使わない」
-//! 節と同じ不変条件を維持する）。avatar は本 block の使用部品にないため
-//! 使わず、[`geo_icon`] と架空の氏名・メールの `span` で組む（部品数の
-//! 増加を `Menu` 1 件に抑える）。content の id はインスタンス別 suffix
-//! 付き（`blocks-settings-page-sidebar-user-menu-{suffix}` という形式）に
-//! し、demo 出力の id 重複・aria 参照切れを禁じる契約と同型の防止策を
-//! 守る。trigger ラベルは collapsed（icon）時に
-//! `data-blocks-settings-page-sidebar-user-label` フックで隠す
-//! （[`LAYOUT_CSS`] 参照）。
-//!
-//! # 追加の設定カード（危険な操作、#3005 で追加）
-//!
-//! [`danger_card`] が「危険な操作」カードを追加する（`settings_page_aside_
-//! nav::danger_body` と同型の説明文 + `ButtonVariant::Outline` /
-//! `ColorPalette::Danger` / `disabled: true` の削除ボタン）。新規部品は
-//! 増やさない。
-//!
-//! # 状態表示・狭幅注記（#3005 で追加）
-//!
-//! 狭幅（コンテナ幅 40rem 未満）ではサイドバーが両インスタンスとも消え、
-//! 「展開」「折りたたみ（アイコン）」のキャプションが実態と食い違う。
-//! [`demo`] の先頭に注記 `p`（`data-blocks-settings-page-sidebar-narrow-
-//! note`）を置き、既定は非表示、[`LAYOUT_CSS`] の `@container` 条件内で
-//! 表示へ切り替えると同時にキャプション 2 つを非表示にする（モジュール
-//! doc「狭幅ではサイドバーを隠す」節で導入した `@container` を再利用）。
+//! 狭幅（コンテナ幅 40rem 未満）ではサイドバーが両インスタンスとも消え、「展開」「折りたたみ（アイコン）」のキャプションが実態と
+//! 食い違う。[`demo`] 先頭の注記 `p`（`data-blocks-settings-page-sidebar-narrow-note`）は既定非表示で、[`LAYOUT_CSS`] の
+//! `@container` 条件内で表示へ切り替え、キャプション 2 つを隠す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -682,38 +615,24 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// [`super::mod@self`] の `stylesheet()` が `push_css` する block 固有の
-/// レイアウト CSS（`docs/design/docs-site-blocks-section.md` §10 追記節に
-/// 従い、並列進行する他 block との `mod.rs::LAYOUT_CSS` 追記衝突を避け
-/// 本モジュール側の定数へ分離する）。
+/// [`super::mod@self`] の `stylesheet()` が `push_css` する block 固有のレイアウト CSS
+/// （`docs/design/docs-site-blocks-section.md` §10 追記節に従い、`mod.rs::LAYOUT_CSS` との
+/// 追記衝突を避けて本モジュール側の定数へ分離する）。
 ///
-/// 狭幅（コンテナ幅 40rem 未満）では `provider` の直接の子である
-/// `root`（サイドバー本体）を `display: none` にし `inset` を全幅へ広げる
-/// （モジュール doc「狭幅ではサイドバーを隠す」節参照。`sidebar_07` の
-/// `overflow-x: auto` + `min-width: 56rem` の横スクロール方式とは異なる。
-/// 旧 `48rem` は `.docs-content` の `max-width: 46rem` 上限を常に上回り
-/// 恒真になっていた指摘への対応で `40rem` へ変更、Bugbot 指摘対応）。
-///
-/// footer のユーザー行 `menu::trigger` は開閉処理を持たないため
-/// `disabled`（モジュール doc「サイドバー footer のユーザー行」節参照）
-/// を固定で付けるが、[`crate::recipe::disabled_declarations`] の
-/// `opacity: 0.5` をそのまま適用すると、操作できない旨の表現としては
-/// 妥当でも、常時表示される氏名・メールという識別情報自体が薄く見えて
-/// しまう（Bugbot 指摘「Disabled user row looks faded」対応）。
-/// `changelog_accordion`・`product_overview_gallery_split` 等の既存 block
-/// と同型で `opacity: 1`・`cursor: default` へ中和する。詳細度は
-/// recipe 側の `[data-scope="menu"][data-part="trigger"][data-disabled]`
-/// （0,3,0）に対し、本 block 固有の `data-blocks-*` 属性を加えた
-/// 4 属性（0,4,0）にして読み込み順に依存せず確実に勝たせる。
-/// 同じ幅で `inset_header` 内の `sidebar::trigger` も `display: none` にし、
-/// 見えない `root` を開閉する操作不能なトリガーだけが `aria-expanded` 付きで
-/// 残る表示・ARIA 不整合を防ぐ（モジュール doc 同節参照、codex レビュー
-/// 指摘 P2 対応）。同じ幅で `inset_header` 内の縦 `separator` も
-/// `display: none` にする。`trigger` を隠したあとに残る区切り線は、もはや
-/// 何と何を区切っているのか意味を失うため（cursor レビュー指摘 Low 対応、
-/// PR #3450）。同じ `@container` 条件内で、モジュール doc「状態表示・
-/// 狭幅注記」節の注記 `p` を表示へ切り替え、実態と食い違う展開/折りたたみ
-/// のキャプション 2 つを非表示にする（#3005 で追加）。
+/// - 狭幅（コンテナ幅 40rem 未満）では `provider` の直接の子 `root`（サイドバー本体）を
+///   `display: none` にし `inset` を全幅へ広げる（モジュール doc「狭幅ではサイドバーを隠す」節参照。
+///   `sidebar_07` の横スクロール方式とは異なる）。`48rem` では `.docs-content` の `max-width: 46rem`
+///   上限を常に上回り恒真になるため `40rem` にする。
+/// - 同じ幅で `inset_header` 内の `sidebar::trigger` も `display: none` にし、見えない `root` を開閉する
+///   操作不能なトリガーが `aria-expanded` 付きで残る表示・ARIA 不整合を防ぐ。トリガーを隠したあとに残る
+///   縦 `separator` も、何を区切るのか意味を失うため `display: none` にする。
+/// - 同じ `@container` 条件内で、モジュール doc「状態表示・狭幅注記」節の注記 `p` を表示へ切り替え、
+///   実態と食い違う展開/折りたたみのキャプション 2 つを非表示にする。
+/// - footer のユーザー行 `menu::trigger` は `disabled` 固定（モジュール doc「サイドバー footer のユーザー行」節）だが、
+///   [`crate::recipe::disabled_declarations`] の `opacity: 0.5` では常時表示の氏名・メールが薄く見えるため、
+///   `changelog_accordion`・`product_overview_gallery_split` 等と同型で `opacity: 1`・`cursor: default` へ中和する。
+///   詳細度は recipe 側 `[data-scope="menu"][data-part="trigger"][data-disabled]`（0,3,0）に対し、本 block 固有の
+///   `data-blocks-*` 属性を加えた 4 属性（0,4,0）にして、読み込み順に依存せず勝たせる。
 const LAYOUT_CSS: &str = "\
 .blocks-demo.blocks-settings-page-sidebar {\n  padding: 0;\n}\n\
 [data-blocks-settings-page-sidebar-stack] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  container-type: inline-size;\n  container-name: blocks-settings-page-sidebar;\n}\n\
@@ -849,7 +768,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains("min-width: 56rem"));
     }
 
-    /// codex レビュー指摘（P2）の回帰: 狭幅で `root` を隠すのと同じ幅で
+    /// 狭幅で `root` を隠すのと同じ幅で
     /// `inset_header` の `sidebar::trigger` も隠し、表示されないトリガーが
     /// `aria-expanded="true"` を出したまま残らないようにする。
     #[test]
@@ -859,7 +778,7 @@ mod tests {
         ));
     }
 
-    /// cursor レビュー指摘（Low, PR #3450）の回帰: 狭幅で `trigger` を隠す
+    /// 狭幅で `trigger` を隠す
     /// のと同じ幅で、隣接する縦 `separator` も隠し、区切る対象を失った
     /// 区切り線だけが残らないようにする。
     #[test]
@@ -869,11 +788,11 @@ mod tests {
         ));
     }
 
-    /// codex レビュー指摘（P1, PR #3450）の回帰: 実物の `tabs::tabs` を使わず
+    /// 実物の `tabs::tabs` を使わず
     /// （未選択パネルへ `hidden` が付き到達不能になるため）、非対話の静的
     /// タブ列 + 選択中パネルのみを描画する。`hidden` 判定は `role="tabpanel"`
-    /// の有無に絞る（#3005 で footer `menu` を追加したため、閉じた `menu`
-    /// の正当な `hidden`〔`positioner`/`content`〕は許容する）。
+    /// の有無に絞る（footer `menu` の閉じた `positioner`/`content` の正当な
+    /// `hidden` は許容する）。
     #[test]
     fn tabs_are_static_mock_without_hidden_panels() {
         let html = demo_html();
@@ -887,7 +806,7 @@ mod tests {
         );
     }
 
-    /// codex レビュー指摘（P2, PR #3450）の回帰: 押しても何も起きない
+    /// 押しても何も起きない
     /// `<button>`（ナビ項目・ワークスペース行・トリガー・rail・保存）は
     /// すべて `disabled` の静的固定表示にする。
     #[test]
@@ -906,7 +825,7 @@ mod tests {
         assert!(count > 0);
     }
 
-    /// Bugbot 指摘（Medium, PR #3488）の回帰: footer の `menu::trigger`
+    /// footer の `menu::trigger`
     /// （ユーザー行）自体に `display: flex` が当たっていないと、中の
     /// アイコン + `user-label` span が block-level 縦積みになり、
     /// `sidebar_07`/`sidebar_grouped_nav` と異なり横並びのフル幅ユーザー行
@@ -926,7 +845,7 @@ mod tests {
 
     /// footer のユーザー行 `menu` trigger は、両インスタンスとも `disabled`
     /// かつ `aria-expanded="false"`（`OpenState::Closed` 固定）で静的表示
-    /// すること（#3005 で追加）。
+    /// すること。
     #[test]
     fn user_menu_trigger_is_disabled_and_closed() {
         let html = demo_html();
@@ -956,8 +875,7 @@ mod tests {
 
     /// footer のユーザー行 `menu::trigger` が `disabled` でも
     /// `opacity: 1`・`cursor: default` へ中和されていること（モジュール doc
-    /// 「狭幅ではサイドバーを隠す」節の footer コメント参照。Bugbot 指摘
-    /// 「Disabled user row looks faded」対応の固定）。
+    /// 「狭幅ではサイドバーを隠す」節の footer コメント参照）。
     #[test]
     fn user_menu_trigger_disabled_opacity_is_neutralized() {
         assert!(LAYOUT_CSS.contains(
@@ -967,7 +885,7 @@ mod tests {
 
     /// 両インスタンスの `menu::content` の `id` が一意であること
     /// （`demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-    /// 契約と同型の回帰、#3005 で追加）。
+    /// 契約と同型の回帰）。
     #[test]
     fn user_menu_content_ids_are_unique_per_instance() {
         let html = demo_html();
@@ -984,7 +902,7 @@ mod tests {
     }
 
     /// 危険な操作カードの削除ボタンが両インスタンスとも `disabled` の
-    /// 静的固定表示であること（#3005 で追加）。
+    /// 静的固定表示であること。
     #[test]
     fn danger_card_delete_button_is_disabled() {
         let html = demo_html();
@@ -1002,7 +920,7 @@ mod tests {
     }
 
     /// 狭幅注記・collapsed 時のユーザー行ラベル非表示の CSS 規則が
-    /// 存在すること（#3005 で追加）。
+    /// 存在すること。
     #[test]
     fn layout_css_has_narrow_note_and_collapsed_label_rules() {
         assert!(LAYOUT_CSS

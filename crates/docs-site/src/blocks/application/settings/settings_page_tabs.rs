@@ -1,173 +1,68 @@
-//! `settings-page-tabs` block（親トラッキング #3006「Blocks に
-//! settings-page-tabs を追加する」配下。#3006 は規模 L のため 2 分割し、
-//! 骨格・主要領域・登録一式（版 A: API 設定）を #3007（PR #3451 で main
-//! マージ済み）、残り領域（版 B: プラン・進捗・請求書テーブル + ページ
-//! 送り）・状態並記（選択中タブの並記）・原案差分メモの仕上げを #3008
-//! （本ファイル）で完了させた。対応表 ID は主参照 R0660（版 A の代表構成）、
-//! 集約元 R0658（版 B へ集約）。`_/blocks-intake/` の対応ファイルはメイン
-//! worktree に存在しないため、`profile-detail-datalist`（#2937）と同じ
-//! 扱いとし、issue のレイアウト仕様のみから実装する（参照元の再現は
-//! 行わない）。
+//! `settings-page-tabs` block（Application / Settings）。上部に 1 段のアプリ用ナビバー、その下にタブ状のセクション切替を持つ
+//! ページ見出し、本文に設定カードを縦に並べる。対応表 ID は主参照 R0660（版 A の代表構成）、集約元 R0658（版 B へ集約）。
+//! `_/blocks-intake/` の対応ファイルは無いため、issue のレイアウト仕様のみから実装する（参照元の再現は行わない）。
 //!
-//! # 構成（ナビバー → タブ見出し → 本文カード列）
+//! - ナビバー（`navigation_menu` + `button`）: [`super::super::navbar::navbar_app_links`] と同じ語彙で、ブランド文言 + メインナビ
+//!   （ダッシュボード / プロジェクト / 設定〔現在地〕）+ 右端に Ghost/Sm ボタン 1 個の最小構成（ハンバーガー折り畳み等は持たない）。
+//! - タブ見出し（`tab_nav`）: `aria-label` は block 内で一意にする。「API」タブへ `aria-current="page"` を固定する。
+//! - 版 A: API 設定（`card` + `input_group` + `table` + `menu` + `badge`）。1 枚目「API アクセス」は読み取り専用のマスク済みダミー
+//!   キーを表示する `input_group`（末尾に「再生成」ボタンの addon）。2 枚目「発行済み API キー」は `table::scroll_area` で包んだ表
+//!   （列: 名前〔`row_header`〕/ 先頭文字列 / 権限〔`badge`〕/ 最終使用 / 操作〔`menu`〕）。`menu` の `content_id` は行ごとに一意
+//!   （`blocks-settings-page-tabs-key-menu-{n}`、`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）、
+//!   トリガーの `aria-label` も行名を含めて一意（`"<行名>の操作"`。全行同一だと対象行をスクリーンリーダーが区別できない）。無 JS のため
+//!   `disabled: true` 固定だが、既定 `[data-disabled]` の `opacity: 0.5` は他の非活性ボタンと表示強度が不揃いになるため
+//!   [`LAYOUT_CSS`] で `opacity: 1` へ中和する（`page_heading_tabs.rs::view_switch` と同型）。
+//! - `class` と `data-*`: `navigation_menu`/`tab_nav`/`card`/`table`/`menu`/`button`/`badge`/`input_group`/`input` は `drop_class_attr` で
+//!   `class` を除去するため、CSS フックは `data-blocks-settings-page-tabs-*`。素の `<div>`/`<header>` のみ `class="blocks-settings-page-tabs-*"`。
+//! - アイコンは `icon::icon` + `el("path", …)` の自作線画（`fill="none"` / `stroke="currentColor"`）のみ。装飾用途は
+//!   `IconProps { label: None, .. }`（`aria-hidden`）で、可視テキストがアクセシブルネームを担う。実在ブランドのロゴ・商標は持ち込まない。
+//! - `<form>` を使わない静的表示で、全ボタンは既定 `type="button"`。API キーは明らかなダミー値（マスク表記）で、実在サービスの鍵形式・
+//!   実在の人物・企業・PII を含まない。
 //!
-//! 上部に 1 段のアプリ用ナビバー、その下にタブ状のセクション切替を持つ
-//! ページ見出し、本文に設定カードを縦に並べる。無 JS のため選択中タブを
-//! 初期状態として固定表示する。狭幅ではタブ列を横スクロールさせる（下記
-//! 「狭幅ではタブを横スクロールする」節）。
+//! # 版の並記 = タブ選択状態の並記
 //!
-//! # 版の並記 = タブ選択状態の並記（#3008）
+//! 本 Demo は無 JS の静的表示のため、「共有ナビバー 1 段 + 版 A + 版 B」を縦積みし、各版が [`page_heading`]（タブ見出し）+ 本文カード列を
+//! 個別に持ち、選択中タブだけが異なる状態を併記する。ナビバー（[`navbar`]）は 1 個のみ（ランドマーク名・`id` の重複を避ける）。各版は
+//! [`fandhe_frontend_core::section`] で包み、`aria-label`（「版 A: API 設定」/「版 B: プラン」）+ `data-blocks-settings-page-tabs-version`
+//! 属性で区別し、先頭に [`fandhe_frontend_pre_styled_ui::text::text`]（`<p>`）のキャプションを置く。[`page_heading`] の「設定」見出しは H2 のため、
+//! キャプションを `heading`（H3 等）にすると H3 → H2 の階層逆転になる。装飾的なラベルなので非見出し要素の `text` を使う。`tab_nav::root` の
+//! `aria-label` も版ごとに一意（「設定セクション（API 選択）」/「設定セクション（プラン選択）」）。
 //!
-//! 実運用ではタブ操作に応じて選択中セクションが切り替わるが、本 Demo は
-//! 無 JS の静的表示しかできない。そのため「共有ナビバー 1 段 + 版 A + 版
-//! B」の縦積みとし、各版が [`page_heading`]（タブ見出し）+ 本文カード列を
-//! 個別に持ち、選択中タブだけが異なる状態を静的に併記する（`table_
-//! sortable_bulk`/`settings_billing_usage` 等と同型の判断）。ナビバー
-//! ([`navbar`]) は 1 個のみで、版ごとに複製しない（ランドマーク名・`id`
-//! 重複を避ける）。各版は [`fandhe_frontend_core::section`] で包み、
-//! `aria-label`（「版 A: API 設定」/「版 B: プラン」）+
-//! `data-blocks-settings-page-tabs-version` 属性で区別し、先頭に
-//! [`fandhe_frontend_pre_styled_ui::text::text`]（`<p>`）のキャプションを
-//! 置く。[`page_heading`] が出す「設定」見出しは H2 のため、キャプションを
-//! 見出し要素（`heading`/H3 等）で実装すると H3 → H2 の見出し階層逆転になる
-//! （codex レビュー指摘の是正）。キャプションは見出しナビゲーションに載せる
-//! 必要のない装飾的なラベルであるため、`heading` ではなく非見出し要素の
-//! `text` を使う。`tab_nav::root` の `aria-label` も版ごとに一意化する
-//! （「設定セクション（API 選択）」/「設定セクション（プラン選択）」）。
-//!
-//! | 版 | 選択タブ | 本文 | 集約元 |
-//! |---|---|---|---|
-//! | A | API | API アクセスカード + 発行済み API キー表 | R0660（代表構成） |
-//! | B | プラン | 現在のプランカード（`progress` 2 本）+ 請求書テーブル
-//!   カード（`checkbox` 行選択 + `badge` 状態 + `pagination`） | R0658 |
+//! - 版 A: 選択タブ API。API アクセスカード + 発行済み API キー表（R0660）。
+//! - 版 B: 選択タブ プラン。現在のプランカード（`progress` 2 本）+ 請求書テーブルカード（`checkbox` 行選択 + `badge` 状態 + `pagination`）（R0658）。
 //!
 //! # 使用部品
 //!
-//! `navigation-menu` / `tab-nav` / `card` / `table` / `badge` / `menu` /
-//! `input-group` / `input` / `button` / `progress` / `checkbox` /
-//! `pagination` の 12 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
+//! `navigation-menu` / `tab-nav` / `card` / `table` / `badge` / `menu` / `input-group` / `input` / `button` / `progress` / `checkbox` /
+//! `pagination` の 12 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証）。新部品は足さない。
 //!
 //! # チェックボックス・ページ送りは無 JS の静的固定
 //!
-//! 請求書テーブルの行選択チェックボックスは `id` を持たず（`aria-label`
-//! のみで名前付け、`table_sortable_bulk::row_select_checkbox` と同型）、
-//! 1 行を `CheckedState::Checked`、ヘッダーの全選択チェックボックスを
-//! `CheckedState::Indeterminate`（`aria-checked="mixed"`）に固定し、
-//! チェック状態の違いを静的に並記する。無 JS のため全選択↔各行の同期は
-//! 実装できず、`disabled: true` を固定して操作不可であることを明示する
-//! （静的固定の選択状態がクリック操作と食い違って見える表示を防ぐ、codex
-//! レビュー P1 是正、イシュー #3460）。ページ送り（`pagination`）は
-//! `ItemMode::Button` 固定で、`INVOICES` 4 件が 1 ページに収まるため
-//! `prev_trigger`/`next_trigger` を両方 disabled・1 ページ目を
-//! `aria-current="page"` として固定表示する（`table_with_toolbar::footer`
-//! と同型）。
-//!
-//! # ナビバー（`navigation_menu` + `button`）
-//!
-//! [`super::super::navbar::navbar_app_links`] と同じ語彙で、ブランド文言 +
-//! メインナビ（ダッシュボード / プロジェクト / 設定〔現在地〕）+ 右端に
-//! 1 個の Ghost/Sm ボタンを置く最小構成にする（本 block の主眼はタブ以下の
-//! 設定領域のため、ナビバー自体はハンバーガー折り畳み等を持たない単純な
-//! 1 段バーとする）。
-//!
-//! # タブ見出し（`tab_nav`）
-//!
-//! `tab_nav::root` の `aria-label` は本 block 内で一意にする。「API」タブへ
-//! `aria-current="page"` を固定する。無 JS のため他タブは実在フラグメント
-//! （`href="#<id>"`）で [`other_section_stub`] のスタブ見出しへ遷移し、本
-//! Demo〔設定画面〕からは離脱しない（`href` の方針は「ナビは実在 URL、タブは
-//! 全件実在フラグメント」節参照）。
+//! 請求書テーブルの行選択チェックボックスは `id` を持たず（`aria-label` のみで名前付け、`table_sortable_bulk::row_select_checkbox` と同型）、
+//! 1 行を `CheckedState::Checked`、ヘッダーの全選択を `CheckedState::Indeterminate`（`aria-checked="mixed"`）に固定して状態の違いを併記する。
+//! 無 JS では全選択↔各行の同期を実装できないため、`disabled: true` を固定して操作不可を明示する（静的な選択状態がクリックと食い違って
+//! 見えるのを防ぐ）。ページ送りは `ItemMode::Button` 固定で、`INVOICES` 4 件が 1 ページに収まるため `prev_trigger`/`next_trigger` を
+//! 両方 disabled・1 ページ目を `aria-current="page"` として固定表示する（`table_with_toolbar::footer` と同型）。
 //!
 //! # 狭幅ではタブを横スクロールする
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container` を使わず
-//! ネイティブ CSS のみで常時 `overflow-x: auto` を宣言する（親 issue の
-//! 「狭幅ではタブを横スクロール」要件はいつでも横スクロール可能であれば
-//! 満たされるため、コンテナクエリでの分岐は不要）。[`LAYOUT_CSS`] が
-//! `data-blocks-settings-page-tabs-tabs` 付きの `tab-nav` root へ
-//! `overflow-x: auto; flex-wrap: nowrap; white-space: nowrap;` を宣言する。
-//! `.blocks-settings-page-tabs-heading` は `.blocks-settings-page-tabs-stack`
-//! の flex column item である `[data-blocks-settings-page-tabs-version]`
-//! （版 A/B/C のラッパー、`section`）の子孫であるため、両方に
-//! `min-width: 0` を明示しないと縦積み flex item の既定最小幅（内容の
-//! 自然幅）に縛られ、子の `overflow-x: auto` が実際には発火せず設定ページ
-//! 全体が横スクロールしてしまう（Bugbot レビュー指摘の是正。version
-//! ラッパー追加時に `min-width: 0` の伝播が途切れた回帰も同様に是正済み）。
+//! Demo 枠幅はビューポート幅と一致しないが、要件は常時横スクロール可能であれば満たせるため、`@container` を使わずネイティブ CSS のみで
+//! 常時 `overflow-x: auto` を宣言する。[`LAYOUT_CSS`] が `data-blocks-settings-page-tabs-tabs` 付きの `tab-nav` root へ
+//! `overflow-x: auto; flex-wrap: nowrap; white-space: nowrap;` を宣言する。`.blocks-settings-page-tabs-heading` は
+//! `.blocks-settings-page-tabs-stack` の flex column item `[data-blocks-settings-page-tabs-version]`（版のラッパー `section`）の子孫なので、
+//! 両方に `min-width: 0` を明示しないと内容の自然幅に縛られて子の `overflow-x: auto` が発火せず、設定ページ全体が横スクロールしてしまう。
 //!
-//! # 版 A: API 設定（`card` + `input_group` + `table` + `menu` + `badge`）
+//! # ナビは実在 URL、タブは全件実在フラグメント
 //!
-//! 1 枚目のカード「API アクセス」は読み取り専用のマスク済みダミーキーを
-//! 表示する `input_group`（末尾に「再生成」ボタンの addon）を持つ。2 枚目の
-//! カード「発行済み API キー」は `table::scroll_area` で包んだ表（列: 名前
-//! 〔`row_header`〕/ 先頭文字列 / 権限〔`badge`〕/ 最終使用 / 操作
-//! 〔`menu`〕）を持つ。`menu` の `content_id` は行ごとに一意にする
-//! （`blocks-settings-page-tabs-key-menu-{n}`、
-//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! の対象）。トリガーの `aria-label` も行名を含めて行ごとに一意にする
-//! （`"<行名>の操作"`。全行同一の「行の操作」では対象行をスクリーン
-//! リーダーが区別できないという codex/Bugbot レビュー指摘の是正）。無 JS
-//! のため `disabled: true` 固定だが、既定の `[data-disabled]` スタイル
-//! （`opacity: 0.5`）は「操作しても変わらない」ことを示す意図に反し他の
-//! 非活性ボタンと表示強度が不揃いになるため、[`LAYOUT_CSS`] で
-//! `opacity: 1` へ中和する（`page_heading_tabs.rs::view_switch` と同型の
-//! 是正）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `navigation_menu`/`tab_nav`/`card`/`table`/`menu`/`button`/`badge`/
-//! `input_group`/`input` はいずれも `drop_class_attr` で呼び出し側
-//! `class` を除去するため、これらへの CSS フックは
-//! `data-blocks-settings-page-tabs-*` 属性で渡す。素の `<div>`/`<header>`
-//! ラッパーのみ `class="blocks-settings-page-tabs-*"` を使う
-//! （`navbar_app_links`/`profile_detail_datalist` と同型の判断）。
-//!
-//! # ナビは実在 URL、タブは全件実在フラグメント（codex レビュー P1 是正 v3）
-//!
-//! docs サイトの link check（`crate::linkcheck`）は絶対パス（`/settings` 等）
-//! を実在ページとして検証するため、サイトに存在しない架空パスは使えない
-//! （`navbar_app_links.rs`・`comparison_table.rs` 等の既存 block も同じ制約
-//! に従う）。ナビバーの別アプリ領域（ダッシュボード/プロジェクト）は
-//! `navbar_app_links.rs` と同じ自リポジトリ・自組織の実在 URL
-//! （`REPO`/`ORG`）へ遷移してよいが、タブは同一の設定画面内の他セクション
-//! （一般/メンバー/API/プラン/請求）を表すため、`REPO`/`ORG` へリンクすると
-//! 利用者が設定画面から離脱してしまう（当初実装への codex レビュー指摘）。
-//!
-//! 当初は全タブの `href` を `"./"` に統一していたが、これは非選択タブを
-//! クリックしても同一ページを再読み込みするだけで操作結果と表示が一致せず、
-//! 別 block（`page_heading_tabs.rs`、イシュー #2934）が確立した「無 JS の
-//! 静的 SSR ページではページ内フラグメントリンクを実在させる」規約に反する
-//! との指摘を受けた（codex レビュー P1 是正 v2）。本 block も同じ規約を
-//! 採用したうえで、v2 では各版の現在地タブのみ自ページを指す `href="./"`
-//! を維持していたが、版 B（プラン）は版 A の下に位置するため、現在地タブ
-//! （プラン）を `href="./"` にすると再読み込みでスクロール位置が先頭へ
-//! 戻ってしまうとの指摘を受けた（codex レビュー P1 是正 v3、イシュー
-//! #3460）。是正として現在地タブも含め全タブを実在アンカーへ統一する:
-//! #3008 で版 B（プラン・請求のフル本文）を実装したため、API/プラン/請求の
-//! 3 タブは実在する `id`（[`version_api`] の `id="api"`、[`plan_card`] の
-//! `id="plan"`、[`invoices_table_card`] の `id="billing"`）へリンクし、
-//! 一般/メンバーの 2 タブのみ [`other_section_stub`] が出力する「準備中」の
-//! 最小限スタブ見出しへリンクする（着手予定なし）。タブとして提示する以上は
-//! 実在する遷移先を必ず持たせる（`href="#"`・`data:` URI は持ち込まない）。
-//! 現在地タブの自己参照アンカー（例: 版 B から `href="#plan"`）は同一
-//! セクション内の見出しへ戻るだけで表示位置を保つため、`./` と異なり
-//! 版の位置に依存しない。
-//!
-//! # アイコンは自作の線画
-//!
-//! `icon::icon` + `el("path", …)` の自作線画（`fill="none"` /
-//! `stroke="currentColor"`）のみで構成する。装飾用途は
-//! `IconProps { label: None, .. }`（`aria-hidden`）とし、可視テキストが
-//! アクセシブルネームを担う。実在ブランドのロゴ・商標は持ち込まない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。全ボタンは
-//! `button::button`/`button::icon_button` の既定 `type="button"` のまま
-//! 用いる。API キーは明らかなダミー値（マスク表記）で、実在サービスの鍵
-//! 形式・実在の人物・企業・PII は含まない。
+//! docs サイトの link check（`crate::linkcheck`）は絶対パス（`/settings` 等）を実在ページとして検証するため、架空パスは使えない
+//! （`navbar_app_links.rs`・`comparison_table.rs` 等も同じ制約）。ナビバーの別アプリ領域（ダッシュボード/プロジェクト）は `navbar_app_links.rs`
+//! と同じ自リポジトリ・自組織の実在 URL（`REPO`/`ORG`）へ遷移してよいが、タブは同一設定画面内の他セクションを表すため、`REPO`/`ORG` へ
+//! リンクすると設定画面から離脱してしまう。`href="./"` も非選択タブで再読み込みになり、現在地タブでも版 B では再読み込みで表示位置が
+//! 先頭へ戻るため使わず、`page_heading_tabs.rs` が確立した「無 JS の静的 SSR ではページ内フラグメントリンクを実在させる」規約に従い、
+//! 現在地タブも含め全タブを実在アンカーへ統一する。API/プラン/請求の 3 タブは実在する `id`（[`version_api`] の `id="api"`、[`plan_card`] の
+//! `id="plan"`、[`invoices_table_card`] の `id="billing"`）へ、一般/メンバーの 2 タブは [`other_section_stub`] が出す「準備中」の最小限の
+//! スタブ見出し（着手予定なし）へリンクする。`href="#"`・`data:` URI は持ち込まない。現在地タブの自己参照アンカー（版 B の `href="#plan"`）は
+//! 同一セクション内の見出しへ戻るだけで、`./` と異なり版の位置に依存しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -1109,9 +1004,8 @@ mod tests {
     /// リンクすること。`aria-current="page"` はナビの「設定」項目 1 +
     /// 版 A・版 B の現在地タブ計 2 + pagination の 1 ページ目 1 の計 4、
     /// `href="./"` はナビの「設定」の 1 件のみ出現する（版 B の現在地タブ
-    /// が `href="./"` だと再読み込みで表示位置が先頭へ戻る codex レビュー
-    /// P1 是正 v3 により、タブの現在地も実在アンカーへ統一したため。
-    /// イシュー #3460、モジュール doc「版の並記」節参照）。
+    /// が `href="./"` だと再読み込みで表示位置が先頭へ戻るため、タブの
+    /// 現在地も実在アンカーへ統一している。モジュール doc「版の並記」節参照）。
     #[test]
     fn each_version_shows_its_own_current_tab_with_real_targets() {
         let html = render(&demo());
@@ -1146,7 +1040,7 @@ mod tests {
     }
 
     /// 行操作メニューの `aria-label` が行名を含み、行ごとに相異なること
-    /// （codex/Bugbot レビュー指摘の是正、モジュール doc参照）。
+    /// （モジュール doc 参照）。
     #[test]
     fn key_actions_menu_aria_labels_are_unique_per_row() {
         let html = render(&demo());
@@ -1161,7 +1055,7 @@ mod tests {
     /// `LAYOUT_CSS` に `<` が無く、横スクロール・コンテナ宣言を含むこと。
     /// 狭幅横スクロールを実際に発火させる `min-width: 0` と、無 JS の
     /// disabled 行メニューを他の非活性ボタンと揃える `opacity: 1` 中和も
-    /// 含むこと（Bugbot レビュー指摘の是正）。
+    /// 含むこと。
     #[test]
     fn layout_css_has_no_breakout_and_has_scroll_rules() {
         assert!(!LAYOUT_CSS.contains('<'));
@@ -1186,7 +1080,7 @@ mod tests {
     /// `min-width: 0` があること。ここが抜けると
     /// `.blocks-settings-page-tabs-heading` 単体の `min-width: 0` は途中の
     /// flex item で最小幅が遮断されて意味を持たず、nowrap タブでページ
-    /// 全体が横に広がってしまう（Bugbot レビュー指摘の是正）。
+    /// 全体が横に広がってしまう。
     #[test]
     fn version_wrapper_has_min_width_zero_for_overflow_chain() {
         assert!(LAYOUT_CSS.contains(
@@ -1196,7 +1090,7 @@ mod tests {
 
     /// ページ見出し「設定」の `h2` が `.docs-content h2`
     /// （`site_theme.rs`）の `border-top`/`padding-top` を継承しないこと
-    /// （Bugbot 指摘。兄弟 block `settings_page_aside_nav` と同型の打ち消し）。
+    /// （兄弟 block `settings_page_aside_nav` と同型の打ち消し）。
     #[test]
     fn page_heading_resets_docs_content_h2_rule() {
         assert!(LAYOUT_CSS.contains(".blocks-settings-page-tabs-heading h2"));
@@ -1219,8 +1113,7 @@ mod tests {
     /// doc「チェックボックス・ページ送りは無 JS の静的固定」節参照）。
     /// 全 5 個（全選択 1 + 行 4）が `disabled` 固定で操作不可であること
     /// （無 JS のため全選択↔各行の同期を実装できず、静的固定の選択状態が
-    /// クリックで食い違って見える表示を防ぐ、codex レビュー P1 是正、
-    /// イシュー #3460）。
+    /// クリックで食い違って見える表示を防ぐ）。
     #[test]
     fn invoice_checkboxes_have_unique_names_and_mixed_states() {
         let html = render(&demo());
@@ -1260,8 +1153,7 @@ mod tests {
     /// ページ送りが 1 ページ目固定（前へ/次へとも無効・1 ページ目が
     /// `data-selected`）であること。請求書 4 件が 1 ページに収まるため
     /// ページ 2/3 は存在せず、件数表示「4 件中 1–4 件を表示」との矛盾
-    /// （次へ有効 + 複数ページボタン）を再発させない固定テスト
-    /// （イシュー #3460 review 是正）。
+    /// （次へ有効 + 複数ページボタン）を再発させない固定テスト。
     #[test]
     fn pagination_is_fixed_on_first_page() {
         let html = render(&demo());

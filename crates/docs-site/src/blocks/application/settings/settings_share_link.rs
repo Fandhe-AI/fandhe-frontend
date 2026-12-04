@@ -1,135 +1,59 @@
-//! `settings-share-link` block（イシュー #3011。Application / Settings
-//! カテゴリ）。共有の有効化スイッチ・共有 URL のコピー欄・リンクコピー /
-//! プレビューのボタン群を持つ共有リンク設定カードを合成する。主参照
-//! R0318（代表構成）に、閲覧範囲の radio card（R0319）・埋め込み/リンクの
-//! tabs 切替（R0320）・ドメイン接尾辞 + QR コード（R0321）の 3 差分版を
-//! 併記する。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings_billing_overview`〔イシュー #2984〕と同じ扱い）。
+//! `settings-share-link` block（Application / Settings）。共有の有効化スイッチ・共有 URL のコピー欄・リンクコピー / プレビューの
+//! ボタン群を持つ共有リンク設定カードを合成する。主参照 R0318（代表構成）に、閲覧範囲の radio card（R0319）・埋め込み/リンクの
+//! tabs 切替（R0320）・ドメイン接尾辞 + QR コード（R0321）の 3 差分版を併記する。`_/blocks-intake/` の対応ファイルは無いため
+//! 対応表 ID のみを記す。
 //!
-//! # 使用部品
-//!
-//! `card` / `switch` / `clipboard` / `button` / `button-group` /
-//! `radio-card` / `qr-code` / `select` / `separator` / `input` /
-//! `input-group` / `text` の 12 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
-//! `input-group` は Issue 本文の列挙（11 種）に無いが、
-//! `settings_api_key_created` と同じ既存 Themes 部品であり、下記「Demo 内の
-//! `clipboard` root は 1 個に限る」節の制約を満たすために追加した
-//! （新規 UI 部品の新設ではない）。`text` も同様に既存 Themes 部品であり、
-//! 下記「radio card の選択状態をフォーム走査外でも明文化する」節の制約を
-//! 満たすために追加した。版 C（埋め込み/リンク切替）は実物の `tabs::tabs`
-//! を使わず素の `div` による静的なタブ列で表示する（下記「版 C: 無 JS
-//! での扱い」節参照）ため、`tabs` は `parts` に含めない。
-//!
-//! # 4 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成、basic）**: R0318。共有有効化 switch → separator →
-//!   共有 URL の clipboard → footer にリンクコピー/プレビューの
-//!   button-group。
-//! - **B（閲覧範囲、audience）**: R0319。A の body へ「閲覧できる範囲」の
-//!   radio card 3 択を追加する。
-//! - **C（埋め込み/リンク切替、tabs）**: R0320。body 先頭に静的なタブ列
-//!   （リンク/埋め込みの 2 状態）を置く（下記「版 C: 無 JS での扱い」節
-//!   参照）。
-//! - **D（ドメイン接尾辞 + QR、domain-qr）**: R0321。スラッグ入力 + ドメイン
-//!   接尾辞 select（閉じた状態固定）+ 共有 URL の QR コードを置く。表示
-//!   スラッグ・ドメイン接尾辞・QR コードのリンク先は [`DOMAIN_SHARE_URL`]
-//!   へ一致させる（版 A〜C の [`SHARE_URL`] とは別定数、レビュー指摘
-//!   是正）。
+//! - 使用部品: `card` / `switch` / `clipboard` / `button` / `button-group` / `radio-card` / `qr-code` / `select` / `separator` / `input` /
+//!   `input-group` / `text` の 12 部品（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証）。新部品は足さない。
+//!   `input-group` は Issue 本文の列挙（11 種）に無いが、「Demo 内の `clipboard` root は 1 個に限る」節の制約を満たすため、`text` は radio card の選択状態を独立した文で明文化する
+//!   ために追加した既存 Themes 部品（新規 UI 部品の新設ではない）。版 C は実物の `tabs::tabs` を使わないため `tabs` は `parts` に含めない。
+//! - 4 版: **A（basic、R0318）** 共有有効化 switch → separator → 共有 URL の clipboard → footer のリンクコピー/プレビュー button-group。
+//!   **B（audience、R0319）** A の body へ「閲覧できる範囲」の radio card 3 択を追加。**C（tabs、R0320）** body 先頭に静的なタブ列
+//!   （リンク/埋め込みの 2 状態）。**D（domain-qr、R0321）** スラッグ入力 + ドメイン接尾辞 select（閉じた状態固定）+ 共有 URL の QR コード。
+//!   D の表示スラッグ・ドメイン接尾辞・QR のリンク先は [`DOMAIN_SHARE_URL`] に一致させる（版 A〜C の [`SHARE_URL`] とは別定数）。
+//! - CSS フック: `card::root`/`switch::root`/`clipboard::root`/`button::button`/`button_group::root`/`radio_card::root`/`select::root`/
+//!   `input::input`/`qr_code::root` は `drop_class_attr` で `class` を除去するため `data-blocks-settings-share-link-*` 属性で渡す。素の `div` は
+//!   `.blocks-settings-share-link-*` クラスセレクタ。
+//! - id / ARIA: 4 枚のカードで id 接頭辞を分ける（`blocks-settings-share-link-{basic,audience,tabs,domain}-*`）。`clipboard::label` の `for` ↔
+//!   `clipboard::input` の `id`、`radio_card::label` の id ↔ `root` の `labelled_by`、`select` の label/content id をカードごとに一意にする
+//!   （版 C の静的タブ列は装飾〔`aria-hidden="true"`〕のため id 参照を持たない）。
+//! - `<form>` を使わない静的表示で、送信処理・送信先を持たない。
 //!
 //! # 版 C: 無 JS での扱い（実物の `tabs::tabs` は使わない）
 //!
-//! 版 C は `fandhe_frontend_pre_styled_ui::tabs::tabs` を使わない。実物の
-//! `tabs` は `role="tab"`/`aria-selected`/`hidden` パネルで構成され、
-//! クリックでパネルを切り替える `headless_tabs` の JS 配線を前提とする。
-//! docs サイトは JS ハイドレーションを行わないため、これらの属性を出すと
-//! 「操作できるように見えて実際には切り替わらない」見せかけの対話性に
-//! なる（`crates/docs-site/src/blocks/marketing/feature/feature_tabs_panel.rs`
-//! で確立した判断、#2772/#2773 と同じ）。そのため本版は素の `div`
-//! （`.blocks-settings-share-link-tab`・`data-state="active"/"inactive"`・
-//! 装飾のため `aria-hidden="true"`）でタブ列を描き、[`LAYOUT_CSS`] で
-//! `feature_tabs_panel` の下線型タブ CSS 相当を再現する。パネル本文は
-//! 「リンク」「埋め込み」の両状態を常時可視でキャプション付き縦積み
-//! （[`tab_preview`]）にし、`hidden` 属性・`role="tab"`/`role="tabpanel"`
-//! を一切出さない。
+//! 実物の `tabs` は `role="tab"`/`aria-selected`/`hidden` パネルで構成され、クリックで切り替える `headless_tabs` の JS 配線を前提とする。
+//! JS ハイドレーションが無い docs サイトでは「操作できるように見えて切り替わらない」見せかけの対話性になる（`feature_tabs_panel.rs` と同じ判断）。
+//! そのため素の `div`（`.blocks-settings-share-link-tab`・`data-state="active"/"inactive"`・装飾のため `aria-hidden="true"`）でタブ列を描き、
+//! [`LAYOUT_CSS`] で `feature_tabs_panel` の下線型タブ CSS 相当を再現する。パネル本文は「リンク」「埋め込み」の両状態を常時可視でキャプション付き
+//! 縦積み（[`tab_preview`]）にし、`hidden` 属性・`role="tab"`/`role="tabpanel"` を出さない。
 //!
 //! # Demo 内の `clipboard` root は 1 個に限る（1 root : 1 状態機械契約）
 //!
-//! `fandhe-frontend-wasm-full` の `headless_clipboard` 配線は「1 root : 1
-//! 状態機械契約」を持ち、`data-copied` と indicator の反映を
-//! `Runtime::mount`/`hydrate` に渡されたマウントルート配下の**全**
-//! `clipboard` パーツへ及ぼす（`settings_api_key_created` と同じ制約）。
-//! そのため本 Demo の `clipboard` root は版 A（[`version_basic`]）の 1 個
-//! だけとする。版 B・版 C（タブ内の「リンク」）の共有 URL 表示は
-//! [`static_url_display`]（`field` + `input`〔readonly〕+ `input-group` の
-//! コピーボタン、`disabled: true`）に置き換え、`clipboard` scope の外側の
-//! ため押しても何も起きないことを明示する（`settings_api_key_created` 版 B
-//! と同型の判断）。
+//! `headless_clipboard` の配線は `data-copied` と indicator の反映を、`Runtime::mount`/`hydrate` に渡されたマウントルート配下の**全** `clipboard`
+//! パーツへ及ぼす（`settings_api_key_created` と同じ制約）。そのため `clipboard` root は版 A（[`version_basic`]）の 1 個だけとする。
+//! 版 B・版 C（「リンク」タブ内）の共有 URL 表示は [`static_url_display`]（`field` + readonly の `input` + `input-group` のコピーボタン、
+//! `disabled: true`）に置き換え、`clipboard` scope の外側のため押しても何も起きないことを明示する。
 //!
 //! # 静的固定（無 JS 前提、既存 block と同じ判断を踏襲）
 //!
-//! - `switch`（版 A/B/C 共通のヘッダ switch）: `SwitchProps { disabled: true,
-//!   ..Default }` で常時 `checked` 固定。native disabled のため
-//!   [`LAYOUT_CSS`] で `[data-disabled]` の `opacity: 1; cursor: default;`
-//!   を復元する（`settings_integrations_grid` の版 B と同型）。
-//! - `radio_card`（版 B）: 全 item `disabled: true`、root へ
-//!   `aria-disabled="true"` を明示付与し、現在の選択を独立した文で明文化
-//!   する（`card_form_footer::payment_method_field` と同型）。
-//! - `select`（版 D）: `SelectProps { disabled: true }`・
-//!   `OpenState::Closed` 固定。`positioner`/`content` は `hidden` 属性付き
-//!   のまま出力し `aria-controls`/`aria-labelledby` の参照先を残す
-//!   （`card_form_footer::closed_select` と同型）。
-//! - 静的タブ列（版 C）: `selected: "link"` 固定の 1 インスタンス。実物の
-//!   `tabs::tabs` は使わない（上記「版 C: 無 JS での扱い」節参照）。
-//! - `clipboard`（版 A）: `copied: false`（idle）で初期化し、idle/copied
-//!   両 indicator を出力する（`hero_install_command`/
-//!   `settings_api_key_created` と同型）。
-//! - `button`（footer の「リンクをコピー」「プレビュー」）: 実アプリへの
-//!   遷移先・処理を持たない合成例のボタンであり、押しても何も起きないこと
-//!   を明示するため `disabled: true` にする（clipboard scope の外側の
-//!   ボタンを `disabled` にする `settings_api_key_created` 版 B と同じ
-//!   判断）。
+//! - `switch`（版 A/B/C 共通のヘッダ）: `SwitchProps { disabled: true, ..Default }` で常時 `checked`。native disabled のため [`LAYOUT_CSS`] で
+//!   `[data-disabled]` の `opacity: 1; cursor: default;` を復元する（`settings_integrations_grid` の版 B と同型）。
+//! - `radio_card`（版 B）: 全 item `disabled: true`、root へ `aria-disabled="true"` を明示し、現在の選択を独立した文で明文化する。
+//! - `select`（版 D）: `SelectProps { disabled: true }`・`OpenState::Closed` 固定。`positioner`/`content` は `hidden` 付きのまま出力し、
+//!   `aria-controls`/`aria-labelledby` の参照先を残す（`card_form_footer::closed_select` と同型）。
+//! - 静的タブ列（版 C）: `selected: "link"` 固定の 1 インスタンス。
+//! - `clipboard`（版 A）: `copied: false`（idle）で初期化し、idle/copied 両 indicator を出力する。
+//! - `button`（footer の「リンクをコピー」「プレビュー」）: 遷移先・処理を持たない合成例のため、押しても何も起きないことを示す
+//!   `disabled: true`（clipboard scope 外のボタンを `disabled` にする `settings_api_key_created` 版 B と同じ判断）。
 //!
 //! # 埋め込みスニペットに山括弧を含めない
 //!
-//! 版 C の「埋め込み」タブは `<iframe>` 風の HTML スニペットを模した表示を
-//! 検討したが、`raw_html()` を使わずテキストノードとして出力する場合でも
-//! 既定エスケープにより `<`/`>` は `&lt;`/`&gt;` へ変換される（安全だが
-//! 可読性を損なう）。可読性を優先し、山括弧を含まない `[embed] https://…`
-//! 形式の文言にする（`crate::blocks` の XSS 回帰テストが検知する対象自体を
-//! 単純化する狙いもある）。
+//! 版 C の「埋め込み」タブは `raw_html()` を使わずテキストノードで出すと `<`/`>` が `&lt;`/`&gt;` になり可読性を損なうため、
+//! 山括弧を含まない `[embed] https://…` 形式の文言にする（`crate::blocks` の XSS 回帰テストが検知する対象自体を単純化する狙いもある）。
 //!
 //! # ダミー値・ドメインは明白な架空パターン
 //!
-//! 共有 URL は `https://fandhe-frontend.example/share/…`
-//! （`.example` ドメイン、`crates/docs-site/src/blocks/mod.rs` の
-//! `component_page_specs_948` QR 例と同じ判断）とし、実在ドメイン・秘密
-//! 情報らしき文字列を置かない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`switch::root`/`clipboard::root`/`button::button`/
-//! `button_group::root`/`radio_card::root`/`select::root`/`input::input`/
-//! `qr_code::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-settings-share-link-*` 属性で渡す。素の `div` は `class` が
-//! そのまま効くため `.blocks-settings-share-link-*` クラスセレクタを使う。
-//!
-//! # id / ARIA の方針
-//!
-//! 4 枚のカードでそれぞれ id 接頭辞を分ける
-//! （`blocks-settings-share-link-{basic,audience,tabs,domain}-*`）。
-//! `clipboard::label` の `for` ↔ `clipboard::input` の `id`、
-//! `radio_card::label` の id ↔ `root` の `labelled_by`、`select` の
-//! label/content id をカードごとに一意にする（版 C の静的タブ列は装飾
-//! 〔`aria-hidden="true"`〕のため id 参照を持たない）。
+//! 共有 URL は `https://fandhe-frontend.example/share/…`（`.example` ドメイン）とし、実在ドメイン・秘密情報らしき文字列を置かない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -837,8 +761,7 @@ mod tests {
     fn audience_selection_is_stated_independently_of_disabled_radio_card() {
         let html = demo_html();
         // radio card 全 item が disabled のため、フォーム走査で選択状態が
-        // 読み上げられない環境向けに、独立した文で明文化する
-        // （レビュー指摘是正、PR #3454 cursor Bugbot）。
+        // 読み上げられない環境向けに、独立した文で明文化する。
         assert!(html.contains("現在の選択: 招待した人のみ"));
         assert!(html.contains("data-scope=\"text\" data-part=\"root\""));
     }

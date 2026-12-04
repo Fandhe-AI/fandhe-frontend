@@ -1,73 +1,22 @@
-//! `settings-item-cards` block（イシュー #2996。Application / Settings
-//! カテゴリ、主参照 R0266（代表構成）。集約元は R0237（認証方式 3 カード）・
-//! R0265（ロール一覧 + 新規作成）で、差分は Demo の 3 節並記で表す
-//! （`settings_billing_overview` の単一構成とは異なる合成方針、
-//! `card_meta_cta` の骨格共有パターンに倣う）。
+//! `settings-item-cards` block（Application / Settings、主参照 R0266）。集約元は R0237（認証方式
+//! 3 カード）・R0265（ロール一覧 + 新規作成）で、差分は Demo の 3 節並記で表す。
 //!
-//! # 使用部品
+//! `card` / `badge` / `icon` / `button` / `heading` / `text` の 6 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は足さない。
 //!
-//! `card` / `badge` / `icon` / `button` / `heading` / `text` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 3 節構成（認証方式・ロール・セッション）
-//!
-//! 設定対象を「1 件 1 カード」で縦に並べる骨格を [`item_card`] 1 つで
-//! 共有し、認証方式（R0237）・ロール（R0265）・セッション（R0266・主参照）
-//! の 3 節へ差し込む（[`SettingItem`] がカードごとの差分〔アイコン・題名・
-//! 説明・状態バッジ・操作ボタン〕を持つ）。ロール節・セッション節は見出し
-//! 右にツールバー操作ボタン（「ロールを作成」「他のセッションをすべて
-//! 終了」）を持つが、認証方式節は持たない（イシュー本文のレイアウト仕様
-//! どおり）。
-//!
-//! # 現在のセッションはバッジで区別する
-//!
-//! セッション節の 1 枚目のみ `Info` palette の「このデバイス」バッジを
-//! 題名の隣へ置く（イシュー本文「現在のセッションなど特別な項目はバッジで
-//! 区別する」要件）。
-//!
-//! # 狭幅では操作ボタンを本文の下へ回す
-//!
-//! [`LAYOUT_CSS`] は `.blocks-settings-item-cards-row` を既定 2 列
-//! （アイコン列・本文列）とし、操作ボタンを本文列の下（`grid-column: 2`）に
-//! 置く。コンテナ幅 `min-width: 40rem` 以上で 3 列（アイコン・本文・操作）へ
-//! 切り替え、操作ボタンを右端（`grid-column: auto`）へ戻す。判定は
-//! `@media`（ビューポート基準）ではなく `@container`（`.docs-content` の
-//! デモ枠自体の幅基準、`settings_billing_overview` 系と同型）で行う
-//! （Bugbot 指摘対応）。
-//!
-//! # サイト共通の `h2` 見出しスタイルをツールバー見出しでリセットする
-//!
-//! [`section_toolbar`] の `H2` は `.docs-content h2`（`site_theme.rs`）の
-//! `border-top`/`padding-top` を素のまま継承すると、節が縦に並ぶ本 Demo で
-//! 節ごとに上罫線・余白が二重に付いてしまう（`auth_dropdown_panel`・
-//! `auth_tabs_card` 等と同型の Bugbot 指摘）。[`LAYOUT_CSS`] は
-//! `.blocks-settings-item-cards-toolbar h2` へ既存パターンと同じ
-//! `border-top: none; padding-top: 0; letter-spacing: normal;` を当て、
-//! 節間の余白は [`LAYOUT_CSS`] のグリッド `gap`（`-layout`）のみに委ねる。
-//!
-//! # 装飾アイコンと a11y
-//!
-//! [`geo_icon`] は `card_meta_cta::geo_icon` と同型の自作幾何アイコンで、
-//! `icon()` の `label: None`（既定）により `aria-hidden="true"` が自動で
-//! 付与される。意味は隣接する可視テキスト（題名・説明）が担う。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `card::root`/`button::button` は `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため（`card_meta_cta`
-//! モジュール doc「CSS フックの選び方」節と同型）、カード識別の CSS フック
-//! は `data-*` 属性（`data-blocks-settings-item-cards-card`）で渡す。
-//! `card::body` と素の `div` には `class` がそのまま効くため、レイアウト用
-//! ラッパはクラスセレクタを使う。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo は
-//! フォーム・送信処理・状態機械を持たない静的な合成例である。文言・
-//! デバイス名・場所はすべて架空のもの（実企業・実 IP・PII・クレデンシャルを
-//! 含まない）。
+//! - 3 節: 認証方式・ロール・セッションを [`item_card`] の骨格で並べる（差分は [`SettingItem`]）。
+//!   ロール節・セッション節は見出し右にツールバー操作ボタンを持ち、認証方式節は持たない。
+//! - セッション節の 1 枚目のみ `Info` palette の「このデバイス」バッジを題名の隣へ置く。
+//! - 狭幅: [`LAYOUT_CSS`] は行を既定 2 列とし操作ボタンを本文列の下（`grid-column: 2`）へ置く。
+//!   コンテナ幅 `min-width: 40rem` 以上で 3 列・`grid-column: auto` へ戻す。判定は `@media` でなく
+//!   `@container`（`.docs-content` のデモ枠自体の幅基準、`settings_billing_overview` 系と同型）。
+//! - ツールバーの `H2` は `.docs-content h2`（`site_theme.rs`）の `border-top`/`padding-top` を継承すると
+//!   節ごとに二重になるため、`border-top: none; padding-top: 0; letter-spacing: normal;` で打ち消す。
+//! - [`geo_icon`] は `icon()` の `label: None` で `aria-hidden="true"`。意味は隣の可視テキストが担う。
+//! - `card::root`/`button::button` は `drop_class_attr` で `class` を除去するため、カード識別の CSS フックは
+//!   `data-*`（`data-blocks-settings-item-cards-card`）で渡す。`card::body` と素の `div` は `class` が効く。
+//! - `<form>` を持たない（`crate::blocks` モジュール doc「`<form>` を使わない」節）。
+//!   文言・デバイス名・場所は架空（実企業・実 IP・PII・クレデンシャルを含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -418,15 +367,14 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
 /// ルート class（`-layout`）は [`Block::demo_class`]
-/// （`blocks-settings-item-cards`）と意図的に別名にする（`card_meta_cta`
-/// と同じ Bugbot 教訓の回避）。
+/// （`blocks-settings-item-cards`）と意図的に別名にする（`card_meta_cta` と同じ）。
 ///
 /// # 狭幅判定はコンテナクエリ（ビューポート基準にしない）
 ///
 /// `.blocks-settings-item-cards-row` の 2〜3 列切り替えは `.docs-content` の
 /// デモ枠自体の幅で判定する必要があり、ページ全体のビューポート幅で判定する
-/// `@media` は「ビューポートは広いがデモ枠は狭い」場合に誤って 3 列化する
-/// （Bugbot 指摘）。`settings_billing_overview`・`profile_detail_datalist` と
+/// `@media` は「ビューポートは広いがデモ枠は狭い」場合に誤って 3 列化する。
+/// `settings_billing_overview`・`profile_detail_datalist` と
 /// 同型の `container-type: inline-size` をルート（`-layout`）へ宣言し、
 /// `.blocks-settings-item-cards-row` の切り替えは `@container` で判定する。
 const LAYOUT_CSS: &str = "\
@@ -507,8 +455,7 @@ mod tests {
     }
 
     /// [`LAYOUT_CSS`] が想定するコンテナクエリ条件・`<` 非混入を持つこと
-    /// （ビューポート基準の `@media` ではなく `@container` で判定する契約、
-    /// Bugbot 指摘対応）。
+    /// （ビューポート基準の `@media` ではなく `@container` で判定する契約）。
     #[test]
     fn layout_css_moves_action_below_body_on_narrow_width() {
         assert!(!LAYOUT_CSS.contains('<'));
@@ -522,8 +469,7 @@ mod tests {
 
     /// [`LAYOUT_CSS`] がツールバー見出し（H2）のサイト共通 `border-top`/
     /// `padding-top` をリセットし、カード本文（題名 + 説明）へ間隔用の
-    /// `gap` を持つこと（Bugbot 指摘対応: 見出しスタイルの漏れ・題名と
-    /// 説明の詰まり）。
+    /// `gap` を持つこと（見出しスタイルの漏れ・題名と説明の詰まりを防ぐ）。
     #[test]
     fn layout_css_resets_toolbar_heading_and_spaces_body() {
         assert!(LAYOUT_CSS.contains(".blocks-settings-item-cards-toolbar h2 {"));
@@ -534,7 +480,7 @@ mod tests {
 
     /// `card::body` へグリッド化 class を直接付けていないこと
     /// （`[data-scope="card"][data-part="body"]` の既定 `display: flex`
-    /// に詳細度で負けて grid が無効化される Bugbot 指摘の再発防止。
+    /// に詳細度で負けて grid が無効化されるのを防ぐ。
     /// レイアウト用 class は body 直下の素の `div` へ付ける）。
     #[test]
     fn row_layout_class_is_not_on_card_body() {
@@ -547,7 +493,7 @@ mod tests {
 
     /// 操作ボタンが対象を含む `aria-label` を持ち、同名ラベル
     /// （「編集」「終了」）の重複下でも読み上げが区別できること
-    /// （P1 指摘対応、AGENTS.md UI a11y 観点2）。
+    /// （AGENTS.md UI a11y 観点2）。
     #[test]
     fn action_buttons_have_target_specific_aria_label() {
         let html = demo_html();

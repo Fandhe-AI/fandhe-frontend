@@ -1,70 +1,26 @@
-//! `settings-org-switcher` block（イシュー #2999。親トラッキング #2951
-//! 「Blocks アプリケーション B（settings / auth / …）」配下、phase:4）。
-//! 主参照 R0184（組織メニュー単体）、R0185（組織 / プロジェクト横並び）を
-//! 集約する。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile-detail-datalist`〔#2937〕・`list-title-meta`〔#2925〕と同じ
-//! 扱い）。
+//! `settings-org-switcher` block（Application / Settings）。主参照 R0184（組織メニュー単体）、R0185（組織 /
+//! プロジェクト横並び）を集約する。組織名・プロジェクト名はすべて架空。
 //!
-//! # 使用部品
-//!
-//! `menu` / `avatar` / `badge` / `button` / `icon` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
-//!
-//! # 2 variant の並記
-//!
-//! | variant（`data-blocks-settings-org-switcher-variant`） | 構成 | 対応 ID |
-//! |---|---|---|
-//! | `single` | 組織メニュー 1 個（トリガー = アバター + 組織名 + メンバー数バッジ + シェブロン） | R0184（代表） |
-//! | `breadcrumb` | 組織トリガー（閉） → `/` 区切り → プロジェクトトリガー（開） を横並び | R0185 |
-//!
-//! いずれもメニュー内は `radio_item_group`（現在の組織 / プロジェクトへ
-//! `checked: true`）+ `separator` + 作成・設定の操作ボタン 2 個で構成する
-//! （[`menu_shell`] へ共通化、`navbar_two_row`/`header_flyout_menu` と同じ
-//! 「1 関数化して variant 間で使い回す」設計）。
-//!
-//! # 開いたメニューを文書フローへ固定する（`position: static`）
-//!
-//! headless 層 `menu::positioner` は既定 `position: absolute; top: 100%`
-//! （`crates/headless-ui/src/menu.rs`）のため、Open のまま置くと
-//! `.blocks-demo`（横スクロール枠）からはみ出す。
-//! `settings_billing_overview` の `toggle-tip` と同じ判断で、
-//! [`LAYOUT_CSS`] が本 block ルート配下の `positioner` のみを
-//! `position: static` へ中和し、通常のドキュメントフローへ乗せる
-//! （`data-positioned` は wasm 層のみが付与する値なしマーカーのため
-//! 無 JS の本 Demo とは競合しない）。
+//! - 使用部品: `menu` / `avatar` / `badge` / `button` / `icon` の 5 部品（[`BLOCK`] の `parts` に一致させる契約）。新部品は足さない。
+//! - variant（`data-blocks-settings-org-switcher-variant`）: `single`（組織メニュー 1 個、R0184 代表）と
+//!   `breadcrumb`（組織トリガー（閉）→ `/` → プロジェクトトリガー（開）の横並び、R0185）。メニュー内は
+//!   `radio_item_group`（現在側へ `checked: true`）+ `separator` + 操作ボタン 2 個で、[`menu_shell`] に共通化する。
+//! - 開いたメニューは `position: static`: `menu::positioner` の既定 `position: absolute; top: 100%` だと `.blocks-demo` からはみ出すため、
+//!   [`LAYOUT_CSS`] が本 block 配下の `positioner` だけを中和する（`data-positioned` は wasm 層のみが付与するので無 JS と競合しない）。
+//! - `<form>`/`href="#"`/`data:` を持たない（`crate::blocks` モジュール doc「セキュリティ不変条件」節）。
 //!
 //! # 無 JS のため全操作を disabled 固定
 //!
-//! メニュートリガー・radio item・操作ボタンはいずれも `disabled: true` で
-//! 押しても何も起きないことを明示し、[`LAYOUT_CSS`] の `[data-disabled]`
-//! 複合セレクタで `opacity: 1; cursor: default;` に中和する
-//! （`navbar_two_row`/`header_flyout_menu` と同じ確定パターン）。headless 層
-//! の virtual focus 設計（`crates/headless-ui/src/menu.rs`）では item へ実
-//! DOM フォーカスが決して移らないため、trigger を disabled にする本 Demo
-//! では radio item も構造的にキーボード到達不能である。両者の意味付けを
-//! 一致させるため radio item も `disabled: true` を明示する（codex レビュー
-//! 指摘、イシュー #2999、[`org_radio_row`] rustdoc参照）。作成・設定の操作
-//! ボタン（[`action_row`]）には加えて `role="menuitem"` を付与し、メニュー内
-//! の操作であることを支援技術へ伝える（同指摘）。
+//! メニュートリガー・radio item・操作ボタンはいずれも `disabled: true` 固定にし、[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで
+//! `opacity: 1; cursor: default;` に中和する。headless 層の virtual focus 設計では item へ実 DOM フォーカスが
+//! 移らず trigger が disabled なら radio item も到達不能なので、意味付けを揃えて radio item も `disabled: true`
+//! （[`org_radio_row`]）。操作ボタン（[`action_row`]）は加えて `role="menuitem"` でメニュー内の操作と伝える。
 //!
 //! # `id`/`aria-label`/`aria-labelledby` の一意性
 //!
-//! `menu` の `trigger`/`content`/`item_group_label` の `id` はいずれも
-//! `{kind}-{variant}`（`kind` は `"org"`/`"project"`）を suffix にして
-//! 一意化する（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! 契約）。`content`（`role="menu"`）は `trigger` の `id` を
-//! `aria-labelledby` で参照し、開いたメニューへアクセシブルな名前を与える
-//! （codex レビュー指摘、イシュー #2999。`auth_dropdown_panel::help_menu`
-//! と同型のパターン）。`breadcrumb` variant の閉じた組織メニューも
-//! `content` を必ず描画する（`hidden` 存在属性のみで隠す。`aria-controls`
-//! の参照先を欠落させないための確定パターン）。
-//!
-//! # `<form>`/`href="#"`/`data:` を持たない
-//!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な
-//! 合成例。組織名・プロジェクト名はすべて架空。
+//! `menu` の `trigger`/`content`/`item_group_label` の `id` は `{kind}-{variant}`（`kind` は `"org"`/`"project"`）を suffix に一意化する
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。`content`（`role="menu"`）は `trigger` の `id` を
+//! `aria-labelledby` で参照する。`breadcrumb` の閉じた組織メニューも `content` を描画する（`hidden` のみで隠し `aria-controls` の参照先を欠落させない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -509,7 +465,7 @@ mod tests {
         assert!(html.contains(&format!(r#"aria-controls="{content_id}""#)));
     }
 
-    /// codex レビュー指摘（イシュー #2999）: 開いた `role="menu"` が
+    /// 開いた `role="menu"` が
     /// `aria-labelledby` でトリガーの `id` を参照し、アクセシブルな名前を
     /// 持つこと。
     #[test]
@@ -540,7 +496,7 @@ mod tests {
         }
     }
 
-    /// codex レビュー指摘（イシュー #2999）: radio item が `disabled` 状態
+    /// radio item が `disabled` 状態
     /// （`aria-disabled="true"` + `data-disabled`）で描画され、作成・設定
     /// ボタンが `role="menuitem"` を持つこと。radio item 総数は single の
     /// 組織 3 件 + breadcrumb の組織 3 件・プロジェクト 3 件 = 9 件。
@@ -592,7 +548,7 @@ mod tests {
     /// `@container` はコンテナ自身には適用できないため、`container-type` は
     /// `@container` が対象とする `[data-blocks-settings-org-switcher-breadcrumb]`
     /// 自身ではなく祖先（`.blocks-settings-org-switcher-stack`）に付ける
-    /// （codex/Bugbot 指摘、イシュー #2999。誤って同一要素へ戻すと 28rem
+    /// （誤って同一要素へ戻すと 28rem
     /// 以下でも breadcrumb の縦積みが効かなくなる）。
     #[test]
     fn container_type_is_on_ancestor_not_on_breadcrumb_self() {

@@ -1,76 +1,34 @@
-//! `settings-profile-form` block（イシュー #3010。Application/Settings
-//! カテゴリ 11 件目）。プロフィール設定フォームの 3 variant（A: ラベル横
-//! 並び・B: パスワード変更 + 2 段階認証を続ける縦積み代表構成・C: テーマ
-//! 選択カードを含む構成）を 1 ページに並記する合成例。
+//! `settings-profile-form` block（Application / Settings）。プロフィール設定フォームの 3 variant（A: ラベル横並び・
+//! B: パスワード変更 + 2 段階認証を続ける縦積み代表構成・C: テーマ選択カードを含む構成）を 1 ページに並記する合成例。
 //!
-//! # 使用部品
-//!
-//! `field` / `fieldset` / `input` / `input-group` / `textarea` / `avatar` /
-//! `file-upload` / `radio-card` / `switch` / `button` / `separator` の
-//! 11 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 参照について
-//!
-//! Issue 本文のレイアウト仕様（横並びラベル版・パスワード変更/2 段階認証
-//! 続き版・テーマ選択カード版の 3 構成）のみから組み立てた（参照ファイル
-//! 置き場 `_/blocks-intake/` はローカル worktree に存在せず実物は未参照）。
-//! 文言・配色・装飾は独自に書く（他 block と同じ転記制限）。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり静的な合成例。ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま送信先・バリデーションを持たない（`docs/policy/
-//! intentional-non-adoption.md` §3.25）。氏名・メール・パスワード等の文言
-//! はすべて架空（`crate::blocks::dummy_assets::PERSON_NAMES`）で、パスワード
-//! 入力に `value` は出さない。
+//! - 使用部品: `field` / `fieldset` / `input` / `input-group` / `textarea` / `avatar` / `file-upload` / `radio-card` / `switch` /
+//!   `button` / `separator` の 11 部品（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証）。新部品は足さない。
+//! - 参照: Issue 本文のレイアウト仕様のみから組み立てた（参照ファイル置き場 `_/blocks-intake/` は未参照）。文言・配色・装飾は
+//!   独自に書く（他 block と同じ転記制限）。
+//! - `<form>` を持たない・送信処理を持たない静的な合成例。ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の既定
+//!   `type="button"` で送信先・バリデーションを持たない（`docs/policy/intentional-non-adoption.md` §3.25）。氏名・メール・パスワード等の
+//!   文言はすべて架空（`crate::blocks::dummy_assets::PERSON_NAMES`）で、パスワード入力に `value` は出さない。
+//! - `input-group` は Issue 指定の 11 部品に含まれるため、外部リンク欄（`https://` 固定プレフィックスを `input_group::addon`/`text` で表示）
+//!   にのみ充てる（`hero_email_signup` と同型）。
+//! - CSS フック: 11 部品はいずれも `drop_class_attr` で `class` を除去するため、`data-blocks-settings-profile-form-*` 属性で渡す。
+//!   素の `div`/`h3`/`p` は `.blocks-settings-profile-form-*` クラスセレクタを使う。
 //!
 //! # file-upload / radio-card / switch を無 JS で操作不能にする理由
 //!
-//! docs サイトは JS ハイドレーションを行わないため、`file_upload::
-//! trigger`/`radio_card::item_hidden_input`/`switch::hidden_input` のような
-//! 有効なネイティブ操作系要素をそのまま出すと「操作可能に見えるが無反応」
-//! という不整合が生じる（`form_layout_stacked`/`card_form_footer`/
-//! `pricing_seats_split` と同型の判断）。本 block は 3 パーツすべてへ
-//! `disabled: true` を共有してネイティブ `disabled`（file-upload の
-//! `dropzone` は `tabindex="-1"` + `aria-disabled="true"`）で操作を構造的に
-//! 禁止し、`radio-card`/`switch` の disabled 見た目（`opacity: 0.5`）のみ
-//! [`LAYOUT_CSS`] で中和する（file-upload の disabled 見た目は
-//! `form_layout_stacked` と同じく中和しない）。
+//! JS ハイドレーションが無いため、有効なネイティブ操作系要素（`file_upload::trigger`/`radio_card::item_hidden_input`/`switch::hidden_input`）を出すと
+//! 「操作可能に見えるが無反応」になる（`form_layout_stacked` 等と同型）。3 パーツすべてへ `disabled: true` を共有し、ネイティブ `disabled`
+//! （file-upload の `dropzone` は `tabindex="-1"` + `aria-disabled="true"`）で操作を禁止する。`radio-card`/`switch` の `opacity: 0.5` のみ
+//! [`LAYOUT_CSS`] で中和し、file-upload の disabled 見た目は `form_layout_stacked` と同じく中和しない。
 //!
 //! # 3 variant で `profile_fields` を共有する理由
 //!
-//! variant A（横並びラベル）・B（縦積み代表構成）・C（テーマ選択カード
-//! 追加）はいずれも同じプロフィール入力欄（写真・氏名・メール・所在地・
-//! 自己紹介・外部リンク）を持つ。`profile_fields(variant, inline)` へ
-//! 共通化し、`inline` は A のみ `true` を渡して [`LAYOUT_CSS`] のコンテナ
-//! クエリでラベル位置を切り替える（B/C は `FieldOrientation::Vertical` の
-//! まま）。id は `field_id(variant, suffix)` で variant ごとに接頭辞を分け、
-//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` の重複 id 検知に通す。
-//!
-//! # `input-group` を外部リンク欄にのみ使う理由
-//!
-//! Issue 指定 11 部品に `input-group` が含まれるため、外部リンク欄
-//! （`https://` 固定プレフィックスを `input_group::addon`/`text` で表示す
-//! る）へ充てる（`hero_email_signup` と同型の合成契約）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field`/`fieldset`/`input`/`input-group`/`textarea`/`avatar`/
-//! `file-upload`/`radio-card`/`switch`/`button`/`separator` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のフックは `data-blocks-settings-profile-form-*`
-//! 属性で渡す。素の `div`/`h3`/`p` には `class` がそのまま効くため
-//! `.blocks-settings-profile-form-*` クラスセレクタを使う。
+//! 3 variant は同じプロフィール入力欄（写真・氏名・メール・所在地・自己紹介・外部リンク）を持つため `profile_fields(variant, inline)` へ共通化する。
+//! `inline` は A のみ `true` で、[`LAYOUT_CSS`] のコンテナクエリがラベル位置を切り替える（B/C は `FieldOrientation::Vertical`）。id は
+//! `field_id(variant, suffix)` で variant ごとに接頭辞を分け、`blocks_contract.rs` の重複 id 検知に通す。
 //!
 //! # 見出しレベル（`H3`）
 //!
-//! ページ側が `## Demo` として `h2` を出すため、variant 見出しは素の
-//! `h3` 要素にする（`heading` 部品は Issue 指定 11 部品に含まれないため
-//! 使わない）。
+//! ページ側が `## Demo` として `h2` を出すため、variant 見出しは素の `h3` 要素にする（`heading` 部品は 11 部品に含まれないため使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
