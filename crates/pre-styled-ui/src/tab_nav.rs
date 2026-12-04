@@ -1,9 +1,9 @@
-//! styled Tab Nav（イシュー #996、親 #520/#545、`docs/design/component-coverage-map.md`
+//! styled Tab Nav（`docs/design/component-coverage-map.md`
 //! §5 Part D・§9・§9.1（仮 ID 8-6）実装対象）。
 //!
 //! Radix Themes `Tab Nav`（`tab-nav`）相当の「見た目は tabs、意味論は素の
 //! ナビゲーションリンク集合」という部品。`fandhe_frontend_headless_ui::tabs`
-//! （イシュー #528）が持つ `role="tablist"`/`role="tab"` のパネル切り替え
+//! が持つ `role="tablist"`/`role="tab"` のパネル切り替え
 //! 意味論をこの部品には適用しない。素の `<nav>`/`<a>` の暗黙 ARIA ロール
 //! （`navigation`/`link`）のみを使い、現在ページは `aria-current="page"` で
 //! 示す（[`crate::radio_card`]/[`crate::checkbox_card`] と同型に、本層で
@@ -46,46 +46,40 @@
 //! # 参考サイト基準への調整（イシュー #1541）
 //!
 //! 参照サイト（Radix Themes `TabNav` のみ。chakra-ui / Ark UI / Radix
-//! Primitives には TabNav 相当が存在しない。Tabs は兄弟イシュー #1542 の
-//! 対象）との視覚比較（issue #1541 コメントに転記した 7 軸チェック）を
-//! 踏まえ、以下を是正した:
+//! Primitives には TabNav 相当が存在しない）との視覚比較（7 軸チェック）を
+//! 踏まえた調整:
 //!
-//! - **`tabs.rs` 共有ヘルパからの独立**: 従来 `recipe` は
-//!   `crate::tabs::shared_tab_{list,item,item_active}_declarations` を
-//!   呼んでいたが、並列実行中の兄弟イシュー #1542（`tabs` のスタイル調整）
-//!   が同ヘルパを変更する見込みのため、golden CSS の相互破壊を避ける目的で
-//!   本イシューにて共有をやめ自前の宣言列を持つ（`tabs.rs`/
-//!   `tests/tabs_css.rs` は本 PR で一切変更しない）。`tabs.rs` 側の
-//!   3 ヘルパ rustdoc に残る「`tab_nav` が共有する」旨の記述は #1542 の
-//!   編集範囲と重なるため本 PR では追随せず、`.claude/rules/
-//!   out-of-scope-tracking.md` に従い別途記録する。
-//! - **`size` 軸の新設（破壊的変更）**: [`root`] の第 1 引数へ
-//!   [`crate::recipe::Size`]（Xs/Sm/Md/Lg/Xl、既定 Md）を追加した。
+//! - **`tabs.rs` 共有ヘルパから独立**: `recipe` は自前の宣言列を持つ
+//!   （`tabs` のスタイル調整と golden CSS を相互破壊しないため）。`tabs.rs`
+//!   の `shared_tab_{list,item,item_active}_declarations` は #1542 で廃止
+//!   済み（`tabs.rs`「`shared_tab_*` ヘルパの廃止（イシュー #996 → #1542）」
+//!   節参照）。
+//! - **`size` 軸（破壊的変更）**: [`root`] の第 1 引数は
+//!   [`crate::recipe::Size`]（Xs/Sm/Md/Lg/Xl、既定 Md）。
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4 が
-//!   本部品を「size 軸追加候補」として名指ししていたことに応える。padding
+//!   本部品を「size 軸追加候補」として名指ししている。padding
 //!   の段進行は [`crate::tabs`] の size 進行と同一、font-size の段対応は
 //!   [`crate::pagination`] と同一とし、Radix Themes TabNav の size 2 = 14px
 //!   （sm）/ size 1 = 12px（xs）に整合させる。
 //! - **hover**: [`crate::recipe::StateCondition::Hover`] +
-//!   [`crate::recipe::hover_surface_declarations`] を追加した（`--fandhe-
-//!   hover-bg` は [`crate::recipe::hover_bg_muted`]）。参照サイトは現在
+//!   [`crate::recipe::hover_surface_declarations`]
+//!   （`--fandhe-hover-bg` は [`crate::recipe::hover_bg_muted`]）。参照サイトは現在
 //!   ページにも hover 背景を付けるため、`nav_list` の
 //!   `HoverExcept`（現在リンクを hover 対象から除外する specificity 競合
-//!   回避）は不要と判断した（現在リンクの `color` は既に `fg` であり
+//!   回避）は不要（現在リンクの `color` は既に `fg` であり
 //!   hover 規則の `color: fg` と衝突しないため）。
-//! - **フォーカスリング**: 直書き `outline` を
-//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`:
-//!   本部品は `palette` 軸を持たない／`FocusRingOffset::Outside`）へ
-//!   canonical 化した。
+//! - **フォーカスリング**: [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Token`: 本部品は `palette` 軸を持たない／
+//!   `FocusRingOffset::Outside`）。
 //! - **余白・角丸**: `link` に上側のみの角丸
 //!   （`border-radius: var(--fandhe-radius-sm, 0.25rem) var(--fandhe-radius-sm, 0.25rem) 0 0`）
-//!   を追加した。下線（`border-bottom`）は直線のまま維持し、hover 面が
+//!   を持つ。下線（`border-bottom`）は直線のままで、hover 面が
 //!   上側だけ丸くなる参照サイトの見た目に合わせる。
-//! - **現在ページの強調**: `[aria-current="page"]` へ
-//!   `font-weight: var(--fandhe-font-font-weight-medium)` を追加した。
+//! - **現在ページの強調**: `[aria-current="page"]` は
+//!   `font-weight: var(--fandhe-font-font-weight-medium)`。
 //! - **トランジション**: [`crate::recipe::transition_declarations`]
 //!   （`"color, background, border-color"`、
-//!   [`crate::recipe::MotionDuration::Fast`]）を追加した。
+//!   [`crate::recipe::MotionDuration::Fast`]）。
 //!   `prefers-reduced-motion` は [`crate::theme::Theme::to_css`] の
 //!   duration 一括 0ms 化で自動的に尊重される。
 //!
@@ -105,11 +99,10 @@
 //!
 //! # pill variant / palette 軸（イシュー #3125）
 //!
-//! blocks 取り込み対応表で、下線を使わず現在ページを「面（背景）」で
-//! 強調する pill 形の見た目と、強調色を単一インスタンス単位で切り替える
-//! 要望が現れたため、上記「意図的に追随しない差分」節の variant 軸・
-//! `color-palette` 軸の不採用判断を再評価し、opt-in の純追加として
-//! [`TabNavVariant`]/[`root_with`] を追加した。
+//! 下線を使わず現在ページを「面（背景）」で強調する pill 形の見た目と、
+//! 強調色を単一インスタンス単位で切り替える要望に対し、上記「意図的に追随
+//! しない差分」節の variant 軸・`color-palette` 軸の不採用判断を再評価し、
+//! opt-in の純追加として [`TabNavVariant`]/[`root_with`] を持つ。
 //!
 //! - **[`TabNavVariant::Pill`]**: [`crate::tabs::TabsVariant::Enclosed`] と
 //!   同一の見た目（root を淡色の角丸コンテナにし、現在リンクを白背景 +
@@ -124,32 +117,32 @@
 //!   は変更せず純追加のみ）。
 //! - **フォーカスリングは palette 連動にしない**（意図的）: 既存の
 //!   `FocusRingColor::Token` ブロックを書き換えると既存 golden ブロックの
-//!   変更になり「純追加」の契約を破るため、本イシューでは据え置く。
+//!   変更になり「純追加」の契約を破るため、据え置く。
 //!
 //! # bar variant（イシュー #3126）
 //!
-//! blocks 取り込み対応表で、枠線・角丸・影を持つ白いカード状のコンテナに
-//! リンクを等幅・中央寄せで並べ、隣接リンク間を縦の区切り線で仕切り、
-//! 現在ページを下端インジケータ（色付きバー）で示す見た目の要望が現れた
-//! ため、[`TabNavVariant::Bar`] を opt-in の第 3 variant として純追加した。
+//! 枠線・角丸・影を持つ白いカード状のコンテナにリンクを等幅・中央寄せで
+//! 並べ、隣接リンク間を縦の区切り線で仕切り、現在ページを下端インジケータ
+//! （色付きバー）で示す見た目として、[`TabNavVariant::Bar`] を opt-in の
+//! 第 3 variant に持つ。
 //!
 //! - 区切り線（`link` の `border-inline-end`、論理プロパティ。後述の RTL
 //!   対応参照）・等幅（`flex`）・角丸の無効化（`link` の `border-radius`）
 //!   はいずれも custom property 間接参照で実現し、フォールバック値を
 //!   既存の直書きリテラルと同一にすることで Line/Pill の computed style
 //!   を不変に保つ（Pill variant と同じ手法）。
-//! - 下端インジケータは新規実装を追加せず、既存 Line の仕組み（`link` の
+//! - 下端インジケータは既存 Line の仕組み（`link` の
 //!   `border-bottom: 2px solid transparent` + 現在ページの
 //!   `border-bottom-color`）をそのまま流用する。Bar は
 //!   `--fandhe-tab-nav-link-border-bottom` を上書きしないため、2px の
 //!   下端バーが自動的に残る。`color-palette` 軸（イシュー #3125）との
-//!   組み合わせもこの経路でそのまま効く（追加実装なし）。
+//!   組み合わせもこの経路でそのまま効く。
 //! - `root` に `overflow: hidden` を当てるため、既定のフォーカスリング
 //!   （`FocusRingOffset::Outside`）だと先頭・末尾リンクの外側リングが
 //!   枠で切れる。これを避けるため、`root` 側が
 //!   `--fandhe-tab-nav-focus-ring-offset` を内側オフセット
 //!   （`FocusRingOffset::Inset` と同じ式）へ上書きする custom property
-//!   間接参照を追加した（既存の `FocusRingColor::Token` ブロックは書き
+//!   間接参照を持つ（既存の `FocusRingColor::Token` ブロックは書き
 //!   換えない。前節「フォーカスリングは palette 連動にしない」と同じ
 //!   「既存 golden ブロックは変更しない」判断に従う）。
 //! - **区切り線は論理プロパティで RTL 安全にする**: 物理プロパティ
@@ -164,7 +157,7 @@
 //!   ときに末尾リンクが枠外へ押し出され不可視・操作不能になり得る。
 //!   `link` に `min-width: 0`・`overflow: hidden`・`text-overflow:
 //!   ellipsis`・`white-space: nowrap` を同じ custom property 間接参照で
-//!   追加し、収まらない分は折り返しではなく省略記号で切り詰める（折り
+//!   持たせ、収まらない分は折り返しではなく省略記号で切り詰める（折り
 //!   返しだと行数分だけ `root` の高さが崩れるため）。フォールバック値は
 //!   各プロパティの初期値と同一のため Line/Pill は不変。
 //! - **意図的に入れないもの**: 先頭/末尾リンク個別の角丸（`overflow:
@@ -179,12 +172,9 @@
 //! - `fandhe-frontend-wasm-full` によるクライアント側の現在地追跡（SPA
 //!   遷移時の `aria-current` 付け替え）。SSR/SSG では呼び出し側が `current`
 //!   を渡す静的解決のみを提供する。
-//! - `crates/headless-ui/` への `tab_nav` mod 追加（並列実行中の他イシュー
-//!   との厳守事項により明示的に禁止。将来 headless 層が必要になった場合は
-//!   別イシュー）。
+//! - `crates/headless-ui/` への `tab_nav` mod 追加はしない（将来 headless 層
+//!   が必要になった場合は別イシュー）。
 //! - `examples/headless-pre-styled-ui` への追随（crates.io 公開後に別 PR）。
-//! - `tabs.rs` 側の共有ヘルパ rustdoc（「`tab_nav` が共有する」旨の記述）の
-//!   追随は #1542（tabs のスタイル調整）または後続 PR で行う。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -408,7 +398,7 @@ fn recipe() -> SlotRecipe {
         // イシュー #3126: Bar variant で末尾リンクの区切り線を消す
         // （Line/Pill では元々 `border-inline-end: 0` のため不変）。論理
         // プロパティのため DOM 順の `:last-child` のまま LTR/RTL 双方で
-        // 正しい「行内終端」の要素を指す（レビュー指摘対応、上記参照）。
+        // 正しい「行内終端」の要素を指す（上記参照）。
         .state(
             "link",
             StateCondition::LastChild,
@@ -655,7 +645,7 @@ fn recipe() -> SlotRecipe {
 /// `box-shadow`（elevation）のみで選択状態を表現するため、`tabs` の
 /// Enclosed と同じ理由で Windows 強制配色モード（`forced-colors: active`）
 /// 補強を追記する（root の variant クラスを起点にした子孫結合子セレクタ、
-/// `tabs::stylesheet` の codex-review 是正と同型）。
+/// `tabs::stylesheet` と同型）。
 #[must_use]
 pub fn stylesheet() -> String {
     let mut out = recipe().css();

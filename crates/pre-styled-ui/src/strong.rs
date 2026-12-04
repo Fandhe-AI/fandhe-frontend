@@ -1,4 +1,4 @@
-//! Strong（イシュー #995）: variant を持たない最小静的部品。重要性の強調
+//! Strong: variant を持たない最小静的部品。重要性の強調
 //! テキスト（`<strong>`）を既定スタイルで組み立てる。[`crate::em`](mod@crate::em) /
 //! [`crate::link_overlay`] と同型の「variant 軸を持たない slot recipe」
 //! パターンに従う。
@@ -7,14 +7,12 @@
 //! 重要性・緊急性を表す強調（HTML 意味論上 `<strong>` と `<em>` は別概念）
 //! であり、見た目上も `strong` は `font-weight: bold`、`em` は
 //! `font-style: italic`（font-weight は本文から継承し `bold` への上書きは
-//! 持たない）で区別する。イシュー #1433 の参考サイト（chakra-ui /
-//! Radix Themes）7 軸比較を受け、`em` が旧実装で持っていた
-//! `font-weight: medium` への上書きは参照サイトのいずれにも無い装飾
-//! だったため廃止し、継承へ是正済みである。両部品の役割差は「太字（weight
-//! 上書き）か斜体（style 上書き・weight は継承）か」という様式の違いで
-//! 成立する（[`crate::em`](mod@crate::em) モジュール rustdoc 参照）。
+//! 持たない。参照サイトのいずれにも無い `font-weight: medium` への上書きは
+//! 持たせない）で区別する。両部品の役割差は「太字（weight 上書き）か斜体
+//! （style 上書き・weight は継承）か」という様式の違いで成立する
+//! （[`crate::em`](mod@crate::em) モジュール rustdoc 参照）。
 //!
-//! ## 参考サイト基準との 7 軸比較（イシュー #1441）
+//! ## 参考サイト基準との 7 軸比較
 //!
 //! Radix Themes の `Strong` とサイズ・バリアント・色・状態 `data-*`・
 //! ダーク・フォーカス・余白 / hover / disabled / transition の 7 軸で
@@ -35,8 +33,7 @@
 //!   新設しない（**意図的に非採用**）。理由: 本リポジトリのテーマ体系は
 //!   部品専用の間接トークン層を持たず `--fandhe-font-font-weight-bold`
 //!   の直接参照のみで完結しており、1 部品専用の中間トークンを追加すると
-//!   テーマ体系の一貫性を崩す（`em` の serif トークン非採用、イシュー
-//!   #1433、と同じ判断軸）。
+//!   テーマ体系の一貫性を崩す（`em` の serif トークン非採用と同じ判断軸）。
 //! - **font-family / font-style / letter-spacing の部品専用オーバーライド**:
 //!   Radix Themes は `--strong-font-family` 等の専用変数層を持つが、
 //!   いずれも既定値は継承（無指定）であり実質的な差分を生まない。上記と

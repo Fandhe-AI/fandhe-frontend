@@ -1,5 +1,5 @@
-//! Status（イシュー #765）: slot recipe styled 部品。ドット（indicator）+
-//! ラベルで状態を示す静的マークアップ部品。
+//! Status: slot recipe styled 部品。ドット（indicator）+ ラベルで状態を示す
+//! 静的マークアップ部品。
 //!
 //! [`crate::badge`](mod@crate::badge) と同じく単一 axis の `size` に加え `color-palette` 軸
 //! （chakra-ui の `feedback/status.md` の `colorPalette` prop に対応、
@@ -11,18 +11,17 @@
 //! であるため。ライブ告知が必要な呼び出し文脈では、呼び出し側が `attrs` へ
 //! `role`/`aria-live` を明示的に足す設計とする）。
 //!
-//! # イシュー #1569 の参照サイト比較（7 軸チェック）
+//! # 参照サイト比較（7 軸チェック）
 //!
 //! chakra-ui の Status（`get_component_props("status")` + 参照スクショ
 //! `docs/design/reference-screenshots/chakra-status-{1,2,3}.png`）と
 //! サイズ / バリアント / 色 / `data-*` 状態 / ダーク / フォーカス /
 //! 余白・角丸・影（加えて hover / disabled / transition）の 7 軸で比較した。
 //!
-//! **是正した点**:
-//! - root の `gap` を生値 `0.5rem` から共通トークン
-//!   `var(--fandhe-space-2, 0.5rem)` へ切り替えた。
-//! - `--fandhe-status-dot-size` の size 段階値を部品ローカルの生値から
-//!   `var(--fandhe-space-*, <従来の生値>)` トークンへ切り替えた（4px 格子上の値が
+//! **合わせた点**:
+//! - root の `gap` は共通トークン `var(--fandhe-space-2, 0.5rem)`。
+//! - `--fandhe-status-dot-size` の size 段階値は
+//!   `var(--fandhe-space-*, <生値>)` トークン（4px 格子上の値が
 //!   `space-1`/`1-5`/`2`/`2-5`/`3` に一致するため。
 //!   `docs/design/pre-styled-ui-scale-tokens.md` §5.4 の棚卸しに沿う）。
 //!   各参照にはフォールバック値を残す（`crate::breadcrumb` と同じパターン。
@@ -33,14 +32,12 @@
 //!   利用者が選択した Windows 強制配色パレット（`Canvas`/`CanvasText` 等）
 //!   を尊重する。`@media (forced-colors: active)` 配下で `border: 1px
 //!   solid CanvasText` を足し、`background-color` が forced-colors モードで
-//!   中和された際にも円の形状（境界線）が残るようにした（状態の意味は
-//!   隣接するラベルテキストが担うため、色による識別の再提供は不要。
-//!   イシュー #1569 codex-review 指摘への是正）。
+//!   中和された際にも円の形状（境界線）が残るようにする（状態の意味は
+//!   隣接するラベルテキストが担うため、色による識別の再提供は不要）。
 //!
 //! **意図的に合わせない点**:
 //! - size 段数: chakra は `sm | md | lg` の 3 段だが、当部品は共通 5 段語彙
-//!   （#1678）・Xs/Xl 外挿（#1681）に従い 5 段のまま。既定 `Md` は chakra
-//!   既定 `md` と一致する。
+//!   と Xs/Xl 外挿に従い 5 段のまま。既定 `Md` は chakra 既定 `md` と一致する。
 //! - ドット径のスケーリング方式: chakra は `em` 相対（≈0.64em）で
 //!   font-size に追従するが、当部品は size ごとの段階値を採る。font-size
 //!   も size ごとに段階変化するため視覚比率は追従しつつ、4px 格子トークン
@@ -110,13 +107,11 @@ fn recipe() -> SlotRecipe {
         .base(
             "indicator",
             vec![
-                // イシュー #1569 追補（codex-review 指摘の是正）: 強制配色
-                // モード（`@media (forced-colors: active)`）で足す
+                // 強制配色モード（`@media (forced-colors: active)`）で足す
                 // `border: 1px solid CanvasText` は既定の `content-box` だと
                 // 寸法の外側に加算され、実寸が `--fandhe-status-dot-size`
-                // より縦横 2px 大きくなってしまう（Xs は 4px→6px）。
-                // `border-box` にして border を寸法の内側に含め、強制配色
-                // 時も通常時と同じ実寸を保つ。
+                // より縦横 2px 大きくなる（Xs は 4px→6px）。`border-box` で
+                // border を寸法の内側に含め、通常時と同じ実寸を保つ。
                 decl("box-sizing", "border-box"),
                 decl("width", "var(--fandhe-status-dot-size, 0.5rem)"),
                 decl("height", "var(--fandhe-status-dot-size, 0.5rem)"),
@@ -125,10 +120,10 @@ fn recipe() -> SlotRecipe {
                 decl("flex-shrink", "0"),
             ],
         )
-        // イシュー #1681: Xs は dot-size 0.125rem 刻みの等差進行を外挿。
+        // Xs は dot-size 0.125rem 刻みの等差進行を外挿。
         // font-size はトークン下限 xs を Sm と共有する。
-        // イシュー #1569: dot-size は 4px 格子上の値が既存の space トークンと
-        // 一致するため生値から `var(--fandhe-space-*)` へ切り替えた。
+        // dot-size は 4px 格子上の値が既存の space トークンと一致するため
+        // `var(--fandhe-space-*)` を使う。
         .variant(
             Size::Xs,
             "root",
@@ -201,7 +196,7 @@ fn recipe() -> SlotRecipe {
 /// `@media (forced-colors: active)` 配下で `border` を追加し、
 /// システム色 `CanvasText` による境界線で円の形状自体を保つ（状態の
 /// 意味づけはラベルテキストが担うため、色による識別を追加提供する必要は
-/// ない。イシュー #1569 codex-review 指摘）。
+/// ない）。
 #[must_use]
 pub fn css() -> String {
     let mut out = recipe().css();
@@ -386,8 +381,7 @@ mod tests {
 
     #[test]
     fn indicator_declares_border_box_so_forced_colors_border_does_not_enlarge_dot() {
-        // イシュー #1569 追補（codex-review 指摘の是正）: box-sizing:
-        // border-box が無いと強制配色モードの border が寸法の外側へ加算され
+        // box-sizing: border-box が無いと強制配色モードの border が寸法の外側へ加算され
         // 実寸が --fandhe-status-dot-size より大きくなる。
         let out = css();
         assert!(out.contains("box-sizing: border-box;"));

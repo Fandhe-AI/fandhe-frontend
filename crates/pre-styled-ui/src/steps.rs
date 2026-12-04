@@ -1,6 +1,6 @@
-//! styled Steps（headless ラッパー、イシュー #752、親 #520/#736）。
+//! styled Steps（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::steps`（イシュー #752）の Root / List /
+//! `fandhe_frontend_headless_ui::steps` の Root / List /
 //! Item / Trigger / Indicator / Separator / Content / CompletedContent /
 //! PrevTrigger / NextTrigger の 10 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::steps::Steps`] 状態機械へ薄く委譲し、
@@ -33,7 +33,7 @@
 //! （通常の CSS 継承により `indicator` へ伝わる）経由で寸法を切り替える
 //! （[`crate::rating_group`] と同型）。`palette`（[`ColorPalette`]）は
 //! 既存の [`crate::recipe::palette_declarations`]（chakra-ui virtual token
-//! 方式、#606）を `root` へ登録し、current/complete の indicator/separator
+//! 方式）を `root` へ登録し、current/complete の indicator/separator
 //! 色を `var(--fandhe-palette, ...)` 経由で切り替える。
 //!
 //! # indicator/separator の状態連動色
@@ -46,34 +46,33 @@
 //! # イシュー #1539: インジケータ・セパレータのスタイル調整（親 #1538 の 1/2）
 //!
 //! 親 #1538（steps 全体のスタイル調整）の 7 軸チェックリストを
-//! `indicator`/`separator` パートへ適用した是正内容と、意図的に合わせ
+//! `indicator`/`separator` パートへ適用した内容と、意図的に合わせ
 //! なかった点を記録する（`trigger`/`prev-trigger`/`next-trigger`・
 //! `list`/`item`/`content`・root の幅・orientation レイアウトは姉妹イシュー
-//! #1540 の担当範囲であり本イシューでは触らない）。
+//! #1540 の担当範囲）。
 //!
-//! - **色**: `indicator` の `current` を「淡色背景（`--fandhe-palette-
-//!   subtle`）+ palette 枠 + 淡色文字（`--fandhe-palette-fg-subtle`）」へ、
-//!   `incomplete`（既定）を「`bg` 塗り + 淡色枠 + `fg-muted` 文字」へ、
-//!   `complete` の文字色を `var(--fandhe-color-bg)`（非検証ペア）から
-//!   `var(--fandhe-palette-fg, ...)`（`LARGE_TEXT_UI_PAIRS` で 3:1 検証済み）
-//!   へ、それぞれ chakra-ui/ark-ui 基準に合わせて是正した。
+//! - **色**: `indicator` の `current` は「淡色背景
+//!   （`--fandhe-palette-subtle`）+ palette 枠 + 淡色文字
+//!   （`--fandhe-palette-fg-subtle`）」、
+//!   `incomplete`（既定）は「`bg` 塗り + 淡色枠 + `fg-muted` 文字」、
+//!   `complete` の文字色は `var(--fandhe-palette-fg, ...)`
+//!   （`LARGE_TEXT_UI_PAIRS` で 3:1 検証済み。非検証ペアの
+//!   `var(--fandhe-color-bg)` は使わない）。chakra-ui/ark-ui 基準。
 //! - **separator の可視性**: shrink-to-fit なコンテナ（showcase の
 //!   `.showcase-row`）に置かれると `flex: 1` の separator が幅ゼロへ縮退し
-//!   接続線が消える不具合を、`min-width: var(--fandhe-space-8)` の追加で
-//!   是正した（`data-orientation="vertical"` では `min-width: 0` で打ち
-//!   消す）。
-//! - **角丸/線幅トークン化**: `border-radius` の `999px` リテラルを
-//!   `var(--fandhe-radius-full, 999px)` へ、`indicator` の枠線幅・
-//!   `separator` の線幅・vertical の `margin-left` 計算に散在していた
-//!   `2px`/`1px` リテラルを `var(--fandhe-steps-thickness, 2px)` へ統一し、
-//!   呼び出し側からの一括上書きを可能にした。
-//! - **文字**: `indicator` に `font-weight: medium`/`line-height: 1` を追加
-//!   し、`root` の size variant へ `--fandhe-steps-indicator-font-size`
-//!   （chakra-ui の size 別 fontSize xs/xs/sm/md 写像、xl は lg から外挿）
-//!   を新設した。
+//!   接続線が消えるため、`min-width: var(--fandhe-space-8)` を持つ
+//!   （`data-orientation="vertical"` では `min-width: 0` で打ち消す）。
+//! - **角丸/線幅トークン化**: `border-radius` は
+//!   `var(--fandhe-radius-full, 999px)`、`indicator` の枠線幅・`separator`
+//!   の線幅・vertical の `margin-left` 計算の `2px`/`1px` は
+//!   `var(--fandhe-steps-thickness, 2px)` に統一し、呼び出し側からの一括
+//!   上書きを可能にする。
+//! - **文字**: `indicator` に `font-weight: medium`/`line-height: 1`、
+//!   `root` の size variant に `--fandhe-steps-indicator-font-size`
+//!   （chakra-ui の size 別 fontSize xs/xs/sm/md 写像、xl は lg から外挿）。
 //! - **transition**: `indicator`（`background, border-color, color`）・
-//!   `separator`（`background`）へ [`crate::recipe::transition_declarations`]
-//!   （`MotionDuration::Fast`）を追加した。
+//!   `separator`（`background`）は [`crate::recipe::transition_declarations`]
+//!   （`MotionDuration::Fast`）。
 //!
 //! 意図的に合わせなかった点:
 //!
@@ -90,7 +89,7 @@
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` の
 //!   「インタラクティブ slot のみ」規約に合致する。
 //!
-//! # `item`/`separator` のレイアウト契約（イシュー #752 PR #797 レビュー対応）
+//! # `item`/`separator` のレイアウト契約
 //!
 //! `separator`（`flex: 1` でステップ間の接続線を描画）が実際に伸長するには
 //! 親 `item`（`li`）自身も `list` の主軸方向へ伸長する必要があるため、
@@ -98,7 +97,7 @@
 //! では `item` を `flex-direction: column` に切り替え、trigger の下に
 //! separator（縦の接続線）が来る配置にする。この判定は `item` 自身の
 //! `data-orientation` 属性（`crates/headless-ui/src/steps.rs::Steps::item`
-//! が `separator`/`list`/`root` と同様に付与、本イシューで追加）を
+//! が `separator`/`list`/`root` と同様に付与）を
 //! [`StateCondition::AttrEq`] で条件化して行う（[`SlotRecipe`] は
 //! 対象スロット自身の属性のみを条件化でき、祖先要素の属性は参照できない
 //! ため、`list`/`root` の `data-orientation` だけでは `item` の垂直
@@ -106,9 +105,9 @@
 //!
 //! 呼び出し側は最後の `separator` を省略するのが通常の使い方（showcase・
 //! 典型的な Steps 利用パターン含む）であるため、最後の item は伸ばす対象
-//! を持たない。そのため `item:last-child`（[`StateCondition::LastChild`]、
-//! イシュー #752 PR #797 レビュー対応）で `flex: 1`/`min-height` を打ち
-//! 消し、最終ステップの後ろに余分な空白が残らないようにする。
+//! を持たない。そのため `item:last-child`（[`StateCondition::LastChild`]）
+//! で `flex: 1`/`min-height` を打ち消し、最終ステップの後ろに余分な空白が
+//! 残らないようにする。
 //!
 //! # `focus-visible`（キーボードフォーカスリング）
 //!
@@ -138,87 +137,39 @@
 //!   スコープ外とする（[`crate::rating_group`] 冒頭 rustdoc の先例どおり
 //!   crates.io 公開後に追随）。
 //!
-//! # イシュー #1539: インジケータ・セパレータのスタイル調整（親 #1538 の 1/2）
-//!
-//! 親 #1538（steps 全体のスタイル調整）の 7 軸チェックリストを
-//! `indicator`/`separator` パートへ適用した是正内容と、意図的に合わせ
-//! なかった点を記録する（`trigger`/`prev-trigger`/`next-trigger`・
-//! `list`/`item`/`content`・root の幅・orientation レイアウトは姉妹イシュー
-//! #1540 の担当範囲であり本イシューでは触らない）。
-//!
-//! - **色**: `indicator` の `current` を「淡色背景（`--fandhe-palette-
-//!   subtle`）+ palette 枠 + 淡色文字（`--fandhe-palette-fg-subtle`）」へ、
-//!   `incomplete`（既定）を「`bg` 塗り + 淡色枠 + `fg-muted` 文字」へ、
-//!   `complete` の文字色を `var(--fandhe-color-bg)`（非検証ペア）から
-//!   `var(--fandhe-palette-fg, ...)`（`LARGE_TEXT_UI_PAIRS` で 3:1 検証済み）
-//!   へ、それぞれ chakra-ui/ark-ui 基準に合わせて是正した。
-//! - **separator の可視性**: shrink-to-fit なコンテナ（showcase の
-//!   `.showcase-row`）に置かれると `flex: 1` の separator が幅ゼロへ縮退し
-//!   接続線が消える不具合を、`min-width: var(--fandhe-space-8)` の追加で
-//!   是正した（`data-orientation="vertical"` では `min-width: 0` で打ち
-//!   消す）。
-//! - **角丸/線幅トークン化**: `border-radius` の `999px` リテラルを
-//!   `var(--fandhe-radius-full, 999px)` へ、`indicator` の枠線幅・
-//!   `separator` の線幅・vertical の `margin-left` 計算に散在していた
-//!   `2px`/`1px` リテラルを `var(--fandhe-steps-thickness, 2px)` へ統一し、
-//!   呼び出し側からの一括上書きを可能にした。
-//! - **文字**: `indicator` に `font-weight: medium`/`line-height: 1` を追加
-//!   し、`root` の size variant へ `--fandhe-steps-indicator-font-size`
-//!   （chakra-ui の size 別 fontSize xs/xs/sm/md 写像、xl は lg から外挿）
-//!   を新設した。
-//! - **transition**: `indicator`（`background, border-color, color`）・
-//!   `separator`（`background`）へ [`crate::recipe::transition_declarations`]
-//!   （`MotionDuration::Fast`）を追加した。
-//!
-//! 意図的に合わせなかった点:
-//!
-//! - **サイズ段階**（xs 1rem〜xl 3rem）は変更しない。md 2rem は ark-ui の
-//!   既定寸法と一致しており、chakra-ui より 1 段小さい配置はイシュー
-//!   #1681 で確定した等差進行の決定を優先する。
-//! - **variant 軸**（chakra-ui の `solid`/`subtle`）は追加しない。
-//!   `root(size, palette, ...)` の公開シグネチャ変更を伴い、姉妹イシュー
-//!   #1540 と同一ファイルを並行編集中のため衝突リスクが高いと判断した。
-//!   chakra-ui `solid` 相当を既定表現として採用し、`subtle` 相当は本
-//!   イシューのスコープ外（下記節参照）。
-//! - **hover/disabled/focus** は `indicator`/`separator` へ追加しない。
-//!   両パーツは非インタラクティブ（`trigger` のみが実 `<button>`）であり、
-//!   `docs/design/pre-styled-ui-interaction-visual-language.md` の
-//!   「インタラクティブ slot のみ」規約に合致する。
-//!
 //! # イシュー #1540 での是正（コンテンツ・トリガー・orientation）
 //!
 //! 親 #1538（steps のスタイル調整）の 2/2 分割。`indicator`/`separator`
 //! （1/2、兄弟イシュー #1539）は本イシューでは一切変更しない。
 //!
-//! - **root**: `gap: var(--fandhe-space-4)` を追加（list/content/前後
-//!   ボタン枠の縦間隔）。縦向き（`data-orientation="vertical"`）で
+//! - **root**: `gap: var(--fandhe-space-4)`（list/content/前後ボタン枠の
+//!   縦間隔）。縦向き（`data-orientation="vertical"`）で
 //!   `flex-direction: row` + `align-items: flex-start` へ切り替え、list を
 //!   左・content を右に並べる（chakra `_vertical: flexDirection row`
 //!   相当。`list`/`item` 側の既存縦向き切り替えとは独立した軸であり、
 //!   両方揃って初めて縦向きレイアウトになる）。
 //! - **size 軸**: `--fandhe-steps-indicator-size` に加え
 //!   `--fandhe-steps-font-size`（trigger/prev-trigger/next-trigger の
-//!   ラベル文字サイズ）を root スコープ custom property として追加した
+//!   ラベル文字サイズ）を root スコープ custom property として持つ
 //!   （chakra `--steps-title-font-size` 相当。sm→sm/md→sm/lg→md、
 //!   xs→xs/xl→lg は #1681 と同じ考え方の外挿）。
 //! - **trigger**: hover（`hover_bg_muted()` + `hover_surface_declarations()`）・
-//!   focus（直書き `outline` を `focus_ring_declarations(Palette,
-//!   Outside)` へ置換）・`border-radius`・`font-weight`・transition を
-//!   追加。`padding: 0` は維持する（`separator` の
+//!   focus（`focus_ring_declarations(Palette, Outside)`）・`border-radius`・
+//!   `font-weight`・transition。`padding: 0` は維持する（`separator` の
 //!   `margin-left: calc(indicator-size / 2 - 1px)` が trigger の内側余白
 //!   なしを前提に indicator 中心を計算しているため。左 padding を付けると
 //!   接続線の中心がずれる）。
 //! - **content/completed-content**: `color: var(--fandhe-color-fg)` と
-//!   `FocusVisible` の `focus_ring_declarations` を追加（chakra content の
+//!   `FocusVisible` の `focus_ring_declarations`（chakra content の
 //!   `focusVisibleRing: outside` 相当。`tabindex` 付与時のみ効く無害な
 //!   規則）。開閉自体（`display: none`）に transition は付けない
 //!   （floating_panel/action_bar と同じ判断: `hidden` 相当の同期切替）。
 //! - **prev-trigger/next-trigger**: `--fandhe-size-control-*` の寸法
-//!   スケールへ載せ、hover/focus/transition を共通ヘルパへ揃えた。
-//!   `next-trigger` の文字色は `--fandhe-color-bg`（テーマ背景色、palette
-//!   と無関係）から `var(--fandhe-palette-fg, var(--fandhe-color-accent-fg))`
-//!   （塗り面用の `-fg` トークン）へ変更し、ダーク配色時のコントラストを
-//!   確保した。
+//!   スケールへ載せ、hover/focus/transition を共通ヘルパへ揃える。
+//!   `next-trigger` の文字色は `var(--fandhe-palette-fg,
+//!   var(--fandhe-color-accent-fg))`（塗り面用の `-fg` トークン）とし、
+//!   palette と無関係な `--fandhe-color-bg` は使わない（ダーク配色時の
+//!   コントラストを確保するため）。
 //!
 //! ## 意図的に対応しなかった項目
 //!
@@ -232,12 +183,6 @@
 //! ## 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - `indicator`/`separator` の是正（兄弟イシュー #1539）。
-//! - headless 層が `prev_trigger`/`next_trigger` へ `data-disabled` を発行
-//!   する変更は、イシュー #1665（steps の参照突合）で実施済み
-//!   （`crates/headless-ui/src/steps.rs::Steps::prev_trigger`/
-//!   `Steps::next_trigger`）。本モジュールが `Attr("disabled")` と
-//!   `Attr("data-disabled")` の両方を登録済みだった規則が、#1665 の
-//!   headless 側発行により実効化した（CSS 出力・golden テストは不変）。
 //! - chakra の `Steps.Title`/`Steps.Description`/`Steps.Status`/
 //!   `Steps.Number` 相当の anatomy 追加（headless anatomy の変更であり
 //!   本イシューの責務外）。
@@ -246,7 +191,7 @@
 //!   `subtle` variant の追加は後続イシュー候補であり、起票はユーザー承認
 //!   事項とする。
 //!
-//! # `body`（レビュー対応・グルーピングパーツ、PR #1814 codex-review 対応）
+//! # `body`（グルーピングパーツ）
 //!
 //! `root` は任意の children を受ける公開 API であり、縦向き
 //! （`data-orientation="vertical"`）で `root` 自体を `flex-direction: row`
@@ -256,12 +201,11 @@
 //! 縦積みにする」を `root`/`content`/`prev-trigger`/`next-trigger` の
 //! 個別セレクタだけで表現する手段がない）。このため `list` と `content`/
 //! `nav` を並べた縦向き Demo で「list を左・content を右」という意図した
-//! 構成が崩れる（同一パーツ集合を役割の異なる子として複数横並びにしてしまう）
-//! レイアウト回帰があった。是正として、`indicator`/`separator` と同じく
+//! 構成が崩れる。そこで `indicator`/`separator` と同じく
 //! headless anatomy に対応物を持たない、[`crate::card`] と同型の
 //! pre-styled-ui 側専用パーツ `body`（`data-scope="steps"
 //! data-part="body"`、プレーンな `<div>` を直接構築し `state.<part>` への
-//! 委譲は行わない）を新設した。呼び出し側は縦向きで `list` 以外の
+//! 委譲は行わない）を持つ。呼び出し側は縦向きで `list` 以外の
 //! 要素（`content`/`completed-content`/`prev-trigger`/`next-trigger` 等）を
 //! すべて `body(...)` でまとめ、`root` の直下には `list` と `body` の
 //! 2 要素だけを並べる契約とする（[`root`] rustdoc の `# Examples` 節・
@@ -292,8 +236,7 @@
 //!   並列に置かない）。`list` は `<ol>` を描画するため、直下の兄弟に
 //!   `separator`（`<div>`）を混ぜると `<ol>` の子は `<li>` のみという
 //!   HTML の制約に反するうえ、`list` の grid 自動配置トラックを
-//!   separator 分だけ余計に消費して等幅 3 分割が崩れる（イシュー #3578
-//!   codex P1・Cursor Bugbot Medium 指摘対応）。
+//!   separator 分だけ余計に消費して等幅 3 分割が崩れる。
 //! - **`Dot`**: `root` を行方向に切り替え、小さなドット（`indicator`）列と
 //!   「n/m」進捗テキストを横に並べる。「n/m」テキスト自体は
 //!   `Steps::step()`/`Steps::count()` を使い呼び出し側が組み立てる（専用
@@ -333,25 +276,16 @@ use fandhe_frontend_headless_ui::{anatomy, Anatomy};
 /// headless `steps` に対応物を持たない pre-styled-ui 側専用パーツのため、
 /// `fandhe_frontend_headless_ui::steps::Steps` の inherent メソッドへは
 /// 委譲せず、[`crate::card`] と同型に [`Anatomy::part`] を直接呼ぶ
-/// （モジュール冒頭 rustdoc 「`body`（レビュー対応・グルーピングパーツ）」
-/// 節参照）。
+/// （モジュール冒頭 rustdoc 「`body`（グルーピングパーツ）」節参照）。
 const BODY_ANATOMY: Anatomy = anatomy("steps");
 
-/// headless `steps` anatomy の `data-part` 一覧に、pre-styled-ui 専用の
-/// `body`（headless に対応物を持たないグルーピングパーツ、モジュール冒頭
-/// rustdoc 参照）を加えたもの。`root`〜`next-trigger` の 10 件は
-/// `crates/headless-ui/src/steps.rs` の `ANATOMY.part(...)` 呼び出しと
-/// 同期させる契約（ずれると [`stylesheet`] が一部パーツの CSS を出力しない
-/// fail-closed 側の不具合として現れるため、変更時は両ファイルを合わせて
-/// 確認する）。`body` はその同期対象外（headless 側に対応する
-/// `ANATOMY.part("body", ...)` は存在しない、意図的な非対称）。
-/// steps 全体の見た目 variant（イシュー #3139、モジュール冒頭 rustdoc
-/// 「イシュー #3139」節参照）。既定 `Circle` は従来の円形 indicator + 区切り
+/// steps 全体の見た目 variant（モジュール冒頭 rustdoc
+/// 「イシュー #3139」節参照）。既定 `Circle` は円形 indicator + 区切り
 /// 線の見た目と完全に一致する（[`root_with`] 等 `*_with` 系関数が
 /// `Circle` のとき既存の `root`/`list`/... へ委譲しバイト一致を保証する）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StepsVariant {
-    /// 既定。円形 indicator + 区切り線（従来の見た目）。
+    /// 既定。円形 indicator + 区切り線。
     #[default]
     Circle,
     /// indicator を持たず item 上端の太線で進捗を表す。
@@ -377,6 +311,14 @@ impl VariantValue for StepsVariant {
     }
 }
 
+/// headless `steps` anatomy の `data-part` 一覧に、pre-styled-ui 専用の
+/// `body`（headless に対応物を持たないグルーピングパーツ、モジュール冒頭
+/// rustdoc 参照）を加えたもの。`root`〜`next-trigger` の 10 件は
+/// `crates/headless-ui/src/steps.rs` の `ANATOMY.part(...)` 呼び出しと
+/// 同期させる契約（ずれると [`stylesheet`] が一部パーツの CSS を出力しない
+/// fail-closed 側の不具合として現れるため、変更時は両ファイルを合わせて
+/// 確認する）。`body` はその同期対象外（headless 側に対応する
+/// `ANATOMY.part("body", ...)` は存在しない、意図的な非対称）。
 const SLOTS: &[&str] = &[
     "root",
     "list",
@@ -400,23 +342,21 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("display", "flex"),
                 decl("flex-direction", "column"),
-                // イシュー #1540: list / content / 呼び出し側の前後ボタン枠
-                // の間に縦の呼吸間隔を設ける（chakra root の `gap: 4` 相当。
-                // 従来は隣接パーツが密着していた）。
+                // list / content / 呼び出し側の前後ボタン枠の間に縦の呼吸
+                // 間隔を設ける（chakra root の `gap: 4` 相当）。
                 decl("gap", "var(--fandhe-space-4)"),
             ],
         )
-        // イシュー #1540: 縦向き（`data-orientation="vertical"`、headless
-        // 層 `Steps::root` が付与）では root 自体を行方向へ切り替え、list
-        // を左・残りを右に並べる（chakra `_vertical: flexDirection row`
-        // 相当）。`list`/`item` 側の縦向き切り替え（本モジュール既存
-        // state）とは独立した軸であり、両方揃って初めて chakra 相当の
-        // 縦向きレイアウトになる。
+        // 縦向き（`data-orientation="vertical"`、headless 層 `Steps::root`
+        // が付与）では root 自体を行方向へ切り替え、list を左・残りを右に
+        // 並べる（chakra `_vertical: flexDirection row` 相当）。
+        // `list`/`item` 側の縦向き切り替え（本モジュール既存 state）とは
+        // 独立した軸であり、両方揃って初めて chakra 相当の縦向き
+        // レイアウトになる。
         //
-        // PR #1814 codex-review 対応（モジュール冒頭 rustdoc 「`body`」
-        // 節参照）: `root` はこの `flex-direction: row` を root 自身にしか
-        // 適用できず、子孫の構造までは条件化できない（[`SlotRecipe`] の
-        // 制約）。そのため縦向きで `root` の直下に `list` 以外の複数要素
+        // 注（モジュール冒頭 rustdoc 「`body`」節参照）: `root` はこの
+        // `flex-direction: row` を root 自身にしか適用できず、子孫の構造
+        // までは条件化できない（[`SlotRecipe`] の制約）。そのため縦向きで `root` の直下に `list` 以外の複数要素
         // （`content`/`nav` 等）を並べると、すべてが横並びになり
         // 「list を左・content を右」の意図が崩れる。呼び出し側は縦向きで
         // `list` 以外を [`body`] でまとめ、`root` の直下を `list` と
@@ -430,7 +370,7 @@ fn recipe() -> SlotRecipe {
                 decl("align-items", "flex-start"),
             ],
         )
-        // body: PR #1814 codex-review 対応の pre-styled-ui 専用グルーピング
+        // body: pre-styled-ui 専用グルーピング
         // パーツ（モジュール冒頭 rustdoc 「`body`」節参照）。headless
         // anatomy に対応物を持たないため `state.<part>()` へは委譲せず
         // [`body`] 関数が直接 `<div>` を構築する。常に列方向で子要素間へ
@@ -471,31 +411,24 @@ fn recipe() -> SlotRecipe {
                 decl("align-items", "center"),
                 decl("gap", "var(--fandhe-space-2)"),
                 // `separator`（`flex: 1`）が item 内で実際に伸長できるよう、
-                // item 自身も `list` の主軸方向へ伸長させる（バグ報告:
-                // イシュー #752 PR #797 cursor[bot] レビュー High severity
-                // 指摘「Separators collapse to zero width」対応）。item は
+                // item 自身も `list` の主軸方向へ伸長させる。item は
                 // `list`（`display: flex`）の直接の子であり、既定の
                 // `flex: 0 1 auto` のままでは list の残り幅を専有しないため
-                // `separator` の `flex: 1` が効かず接続線が幅ゼロになって
-                // いた。
+                // `separator` の `flex: 1` が効かず接続線が幅ゼロになる。
                 decl("flex", "1"),
             ],
         )
         // vertical: item を列方向へ切り替え、trigger の下に separator
-        // （縦の接続線）が来るようにする（イシュー #752 PR #797
-        // cursor[bot] レビュー Medium severity 指摘「Vertical item layout
-        // stays horizontal」対応）。`align-items: flex-start` は
+        // （縦の接続線）が来るようにする。`align-items: flex-start` は
         // `separator` 側の `margin-left: calc(indicator-size / 2 - 1px)`
         // （indicator 中心に接続線を揃える計算）が item 左端起点を前提と
         // しているため維持する（`align-items: center` にすると trigger
         // 幅により indicator 中心とずれる）。
         // `min-height` は separator（`flex: 1` で伸長する縦の接続線）の
-        // ための確定した空きスペースを確保する（バグ報告: イシュー #752
-        // PR #797 Bugbot レビュー Medium severity 指摘「Vertical
-        // separators collapse to zero」対応）。item は auto-height な
+        // ための確定した空きスペースを確保する。item は auto-height な
         // column（内容量に応じて高さが決まる）であり `flex: 1` growth
-        // だけでは分配できる余剰スペースが存在しないため、separator の
-        // 高さがほぼ 0 に潰れていた。`--fandhe-steps-connector-min-height`
+        // だけでは分配できる余剰スペースが存在せず、separator の高さが
+        // ほぼ 0 に潰れるため。`--fandhe-steps-connector-min-height`
         // custom property で呼び出し側からの上書きも可能にする。
         .state(
             "item",
@@ -513,9 +446,7 @@ fn recipe() -> SlotRecipe {
         // 持たないのが典型的な呼び出し方（`separator` は item 間にのみ
         // 挟むため、呼び出し側が最後の separator を省略するのが通常の
         // 使い方）であるため、`flex: 1`/`min-height` を打ち消し、最終
-        // ステップの後ろに余分な空白が残らないようにする（バグ報告:
-        // イシュー #752 PR #797 Bugbot レビュー Medium severity 指摘
-        // 「Last step item still stretches」対応）。同一 slot への状態
+        // ステップの後ろに余分な空白が残らないようにする。同一 slot への状態
         // 規則は登録順の後勝ちで上書きされる契約（[`SlotRecipe`] rustdoc
         // 参照）のため、水平・垂直いずれの直前規則よりも後に登録する。
         .state(
@@ -528,9 +459,8 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("display", "inline-flex"),
                 decl("align-items", "center"),
-                // イシュー #1540: chakra trigger の `gap: 3` へ合わせる
-                // （indicator とラベルの間隔。従来の `--fandhe-space-2` は
-                // やや詰まりすぎていた）。
+                // chakra trigger の `gap: 3` へ合わせる（indicator と
+                // ラベルの間隔）。
                 decl("gap", "var(--fandhe-space-3)"),
                 decl("background", "none"),
                 decl("border", "none"),
@@ -581,9 +511,8 @@ fn recipe() -> SlotRecipe {
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
         // indicator: 円形マーカー。既定（incomplete）は白地（bg）+ 淡色枠 +
-        // 淡色文字（イシュー #1539: chakra-ui `solid` variant の incomplete
-        // 表現 `bg` 塗り + `border` 枠 + やや淡い文字に合わせる。旧実装は
-        // 背景透過だった）。
+        // 淡色文字（chakra-ui `solid` variant の incomplete 表現
+        // `bg` 塗り + `border` 枠 + やや淡い文字に合わせる）。
         .base(
             "indicator",
             vec![
@@ -625,10 +554,9 @@ fn recipe() -> SlotRecipe {
             transition_declarations("background, border-color, color", MotionDuration::Fast),
         )
         // current: chakra-ui / ark-ui の「淡色背景 + palette 枠 + palette
-        // 文字」表現へ統一（イシュー #1539。旧実装は白地 + accent 枠のみで
-        // 背景塗りがなく、参照サイトと乖離していた）。`--fandhe-palette-
-        // subtle`/`--fandhe-palette-fg-subtle` は `palette_scale_
-        // declarations`（本 recipe の root variant）が定義済み。
+        // 文字」表現に揃える。`--fandhe-palette-subtle`/
+        // `--fandhe-palette-fg-subtle` は `palette_scale_declarations`
+        // （本 recipe の root variant）が定義済み。
         .state(
             "indicator",
             StateCondition::AttrEq("data-state", "current"),
@@ -648,10 +576,9 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // complete: 塗りつぶし背景 + `--fandhe-palette-fg`（solid 背景上の
-        // コントラスト検証済み文字色トークン）。イシュー #1539: 旧実装の
-        // `var(--fandhe-color-bg)` はダークテーマで `bg=#111111` が accent
-        // 背景に載る非検証ペアだったため、`LARGE_TEXT_UI_PAIRS` で
-        // 3:1 検証済みの `palette-fg` へ置換する。
+        // コントラスト検証済み文字色トークン）。`var(--fandhe-color-bg)` は
+        // ダークテーマで `bg=#111111` が accent 背景に載る非検証ペアのため、
+        // `LARGE_TEXT_UI_PAIRS` で 3:1 検証済みの `palette-fg` を使う。
         .state(
             "indicator",
             StateCondition::AttrEq("data-state", "complete"),
@@ -714,8 +641,7 @@ fn recipe() -> SlotRecipe {
                 "var(--fandhe-palette, var(--fandhe-color-accent))",
             )],
         )
-        // イシュー #1540: `color` はダーク配色時もトークン再定義経由で
-        // 追随させる（従来は宣言なしで暗黙に継承していた）。`display: none`
+        // `color` はダーク配色時もトークン再定義経由で追随させる。`display: none`
         // による同期的な開閉（transition なし）は floating_panel/action_bar
         // と同じ判断であり、`hidden` 相当の即時切替に transition を付けない
         // （chakra `content` も `focusVisibleRing: outside` のみで開閉自体
@@ -752,9 +678,8 @@ fn recipe() -> SlotRecipe {
                 decl("align-items", "center"),
                 decl("justify-content", "center"),
                 decl("box-sizing", "border-box"),
-                // イシュー #1540: chakra `ButtonGroup size="sm"` 相当の
-                // 寸法スケールへ載せる（従来の `padding` 直書きは
-                // `--fandhe-size-control-*` トークンの外にあった）。
+                // chakra `ButtonGroup size="sm"` 相当の寸法スケール
+                // （`--fandhe-size-control-*` トークン）へ載せる。
                 decl(
                     "min-height",
                     "var(--fandhe-size-control-height-sm, 2.25rem)",
@@ -780,12 +705,10 @@ fn recipe() -> SlotRecipe {
             "prev-trigger",
             transition_declarations("background, border-color, color", MotionDuration::Fast),
         )
-        // イシュー #1540: headless `prev_trigger` はネイティブ `disabled`
-        // のみを発行し `data-disabled` は発行しない（本モジュール §3.5
-        // rustdoc・スコープ外節参照）。`Attr("disabled")` 規則は既存どおり
-        // 維持しつつ `disabled_declarations()`（共通ヘルパ、イシュー
-        // #1425）へ揃え、加えて `data-disabled` 側も語彙統一の前進として
-        // 登録しておく（headless 側が発行するまでは無害な死んだ規則）。
+        // イシュー #1540: headless `prev_trigger`/`next_trigger` はネイティブ
+        // `disabled` と `data-disabled` の両方を発行する
+        // （`crates/headless-ui/src/steps.rs`）。両方の属性へ
+        // `disabled_declarations()`（共通ヘルパ、イシュー #1425）を登録する。
         .state(
             "prev-trigger",
             StateCondition::Attr("disabled"),
@@ -833,11 +756,10 @@ fn recipe() -> SlotRecipe {
                     "background",
                     "var(--fandhe-palette, var(--fandhe-color-accent))",
                 ),
-                // イシュー #1540: 塗り面（solid 風）に対して `-fg` トークン
-                // （palette 塗り面用の前景色）を使う。従来の
-                // `--fandhe-color-bg`（テーマ背景色）は palette 側と独立の
-                // トークンで、ダーク配色時に意図通りのコントラストになる
-                // 保証がなかった。
+                // 塗り面（solid 風）に対して `-fg` トークン（palette 塗り面用
+                // の前景色）を使う。`--fandhe-color-bg`（テーマ背景色）は
+                // palette 側と独立のトークンで、ダーク配色時に意図通りの
+                // コントラストになる保証がない。
                 decl(
                     "color",
                     "var(--fandhe-palette-fg, var(--fandhe-color-accent-fg))",
@@ -1076,8 +998,7 @@ fn recipe() -> SlotRecipe {
                 decl("width", "0.625rem"),
                 decl("height", "0.625rem"),
                 decl("background", "var(--fandhe-color-border)"),
-                // codex-review 対応（PR #3578）: base indicator の
-                // `border: 2px solid` を Dot では無効化する。未上書きだと
+                // base indicator の `border: 2px solid` を Dot では無効化する。未上書きだと
                 // current/complete で background と border-color が異なる
                 // トークンになり、塗りドットではなくリング状に描画される。
                 decl("border", "none"),
@@ -1372,8 +1293,7 @@ pub fn next_trigger<'a>(
 /// styled body パーツ（`<div>`）。headless `steps` に対応物を持たない
 /// pre-styled-ui 専用のグルーピングパーツで、[`Steps`] の inherent
 /// メソッドへは委譲せず本モジュール内部の anatomy から直接組み立てる
-/// （モジュール冒頭 rustdoc 「`body`」節・PR #1814 codex-review 対応
-/// 参照）。縦向き
+/// （モジュール冒頭 rustdoc 「`body`」節参照）。縦向き
 /// （`Orientation::Vertical`）の [`root`] で `list` 以外をまとめる用途で
 /// 使う（[`root`] rustdoc の `# Examples` 節参照）。`state: &Steps` を
 /// 取らない（`data-state` 等の判定を必要としないため、本モジュール冒頭
@@ -1551,8 +1471,8 @@ mod tests {
         assert!(css.contains("flex-direction: row;"));
     }
 
-    // PR #1814 codex-review 対応（P1: 縦向き root で `list` 以外の直下
-    // 要素が横並びになるレイアウト回帰）。`body` が独立した `data-part`
+    // 縦向き root で `list` 以外の直下要素が横並びになるレイアウト回帰の
+    // 防止（P1）。`body` が独立した `data-part`
     // として CSS・DOM の両方で出力され、`state: &Steps` を経由しない
     // 直接構築であることを固定する。
     #[test]
