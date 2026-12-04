@@ -1,34 +1,33 @@
-//! styled Breadcrumb（headless ラッパー、イシュー #755、#716 追加候補の消化）。
+//! styled Breadcrumb（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::breadcrumb`（イシュー #755）の Root / List /
-//! Item / Link / CurrentLink / Separator / Ellipsis 7 anatomy パーツを薄く
-//! 再利用し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・
-//! スコープ外事項は [`crate::avatar`]/[`crate::card`] の rustdoc と同じ方針に
-//! 従う。
+//! `fandhe_frontend_headless_ui::breadcrumb` の Root / List / Item / Link / CurrentLink /
+//! Separator / Ellipsis 7 anatomy パーツを薄く再利用し、[`stylesheet`] で既定 CSS を追加
+//! 提供する。薄い委譲の根拠・スコープ外事項は [`crate::avatar`]/[`crate::card`] の rustdoc と
+//! 同じ方針に従う。
 //!
 //! # 選択的 re-export（`root` のみ再定義する理由）
 //!
-//! [`crate::avatar`] と同型で、styled `root`（`size`/`variant` クラス付与の
-//! ため本モジュールで再定義）と headless の自由関数 `root` が名前衝突する
-//! ため、それ以外のパーツ（[`list`]/[`item`]/[`link`]/[`current_link`]/
-//! [`separator`]/[`ellipsis`]）・[`BreadcrumbItem`] のみを選択的に
-//! 再エクスポートする（`root` を除く headless anatomy 関数一式）。
+//! [`crate::avatar`] と同型で、styled `root`（`size`/`variant` クラス付与のため本モジュール
+//! で再定義）と headless の自由関数 `root` が名前衝突するため、それ以外のパーツ
+//! （[`list`]/[`item`]/[`link`]/[`current_link`]/[`separator`]/[`ellipsis`]）・
+//! [`BreadcrumbItem`] のみを選択的に再エクスポートする（`root` を除く headless anatomy
+//! 関数一式）。
 //!
 //! # variant（size/variant）について
 //!
-//! Breadcrumb は 2 軸の variant を持つ（chakra-ui Breadcrumb の
-//! size/variant を最小構成へ縮約）:
+//! Breadcrumb は 2 軸の variant を持つ（chakra-ui Breadcrumb の size/variant を最小構成へ
+//! 縮約）:
 //!
 //! - `size`（[`crate::recipe::Size`]）: `root` の `font-size` を切り替える。
-//! - [`BreadcrumbVariant`]（`Plain`（既定）/`Underline`）: `link` の
-//!   `text-decoration` を切り替える。
+//! - [`BreadcrumbVariant`]（`Plain`（既定）/`Underline`）: `link` の `text-decoration` を
+//!   切り替える。
 //!
 //! クラスは `root` パーツのみへ付与する（複合部品の variant 統一方針
 //! `crates/pre-styled-ui/src/lib.rs` §「複合部品の variant 統一方針」参照）。
-//! `link`/`current-link` への伝搬は `root` の variant 宣言が登録する
-//! root スコープの CSS custom property（`--fandhe-breadcrumb-link-text-decoration`
-//! 等）の通常の CSS 継承で行い、[`recipe::SlotRecipe`](crate::recipe::SlotRecipe) へ子孫セレクタ機構は
-//! 追加しない（[`crate::switch`] と同型のパターン）。
+//! `link`/`current-link` への伝搬は `root` の variant 宣言が登録する root スコープの
+//! CSS custom property（`--fandhe-breadcrumb-link-text-decoration` 等）の通常の CSS 継承で
+//! 行い、[`recipe::SlotRecipe`](crate::recipe::SlotRecipe) へ子孫セレクタ機構は追加しない
+//! （[`crate::switch`] と同型のパターン）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -49,122 +48,97 @@
 //!
 //! # 参考サイト基準への調整（イシュー #1517）
 //!
-//! 参照サイト（主に chakra-ui Breadcrumb）との視覚比較を踏まえ、以下を
-//! 是正した（先行 #1515〔accordion〕と同型の作業、Phase 0（#1424/#1425）の
-//! canonical ヘルパを使用）:
+//! 参照サイト（主に chakra-ui Breadcrumb）との視覚比較を踏まえ、Phase 0（#1424/#1425）の
+//! canonical ヘルパを使って次を備える:
 //!
 //! - **`link` の hover**: chakra の `fg.muted → fg` 色変化に相当する
-//!   `.state("link", StateCondition::Hover, ...)` を追加（`color` のみ、
-//!   面色は変えない。非対話 slot である `current-link`/`separator`/
-//!   `ellipsis` には付けない）。
+//!   `.state("link", StateCondition::Hover, ...)`（`color` のみ、面色は変えない。非対話 slot
+//!   である `current-link`/`separator`/`ellipsis` には付けない）。
 //! - **`link` のキーボードフォーカスリング**: [`crate::recipe::focus_ring_declarations`]
-//!   （`Token`: breadcrumb は palette 軸を持たない部品／`Outside`: `link`
-//!   の祖先に `overflow: hidden` を持つ slot がないため）を
-//!   `StateCondition::FocusVisible` に紐付けて追加した。リング形状のため
-//!   `link` base へ `border-radius: var(--fandhe-radius-sm, 0.25rem)` も
-//!   追加する（フォールバック `0.25rem` の理由は次項の `gap` トークン化と
-//!   同じ、codex-review #1791 P1 指摘）。
+//!   （`Token`: breadcrumb は palette 軸を持たない部品／`Outside`: `link` の祖先に
+//!   `overflow: hidden` を持つ slot がないため）を `StateCondition::FocusVisible` に紐付ける。
+//!   リング形状のため `link` base へ `border-radius: var(--fandhe-radius-sm, 0.25rem)` も
+//!   置く（フォールバック `0.25rem` の理由は次項の `gap` と同じ）。
 //! - **`link` の transition**: [`crate::recipe::transition_declarations`]
-//!   （`"color"`、`MotionDuration::Fast`）を base へ追加した。
-//! - **`list`/`item` の `gap` トークン化**: 生値 `0.375rem` を
-//!   `var(--fandhe-space-1-5, 0.375rem)` へ置換（計算値は不変）。
-//!   フォールバック値を明示するのは、このトークンを定義しない
-//!   `Theme::empty()` 系カスタムテーマで `var()` が computed-value time
-//!   に無効となり余白が失われる後方互換性の問題を防ぐため
-//!   （codex-review #1791 P1 指摘）。同じ理由で `link` の
-//!   `border-radius`（`--fandhe-radius-sm`）にもフォールバック
-//!   `0.25rem`（現行値）を明示する。
+//!   （`"color"`、`MotionDuration::Fast`）を base へ置く。
+//! - **`list`/`item` の `gap` トークン化**: `var(--fandhe-space-1-5, 0.375rem)`（計算値は
+//!   `0.375rem` 不変）。フォールバック値を明示するのは、このトークンを定義しない
+//!   `Theme::empty()` 系カスタムテーマで `var()` が computed-value time に無効となり余白が
+//!   失われるのを防ぐため。同じ理由で `link` の `border-radius`（`--fandhe-radius-sm`）にも
+//!   フォールバック `0.25rem` を明示する。
 //!
 //! **意図的に追随しない差分**（根拠を記録し、再評価は
 //! `docs/policy/intentional-non-adoption.md` の評価軸に従う）:
 //!
-//! - **size 5 段の維持**: chakra は `sm`/`md`/`lg` の 3 段だが、本リポジトリ
-//!   は [`crate::recipe::Size`] 統一スケール（xs〜xl の 5 段）を他部品と
-//!   揃えて優先する。5→3 への縮小は公開 API の破壊的変更であり行わない。
-//! - **colorPalette 軸の不採用**: 本モジュール冒頭「2 軸の variant」節の
-//!   最小構成方針を継続する。
-//! - **disabled 状態なし**: headless breadcrumb（`crates/headless-ui/src/breadcrumb.rs`）
-//!   が `data-disabled` を出力しないため、[`crate::recipe::disabled_declarations`]
-//!   は追加しない（消費対象の `data-*` が存在しない）。
-//! - **`current-link`/`separator`/`ellipsis` への hover なし**: いずれも
-//!   非対話要素（`current-link` は `aria-current="page"` の非リンクテキスト、
-//!   `separator`/`ellipsis` は装飾）のため hover フィードバックは付けない。
+//! - **size 5 段の維持**: chakra は `sm`/`md`/`lg` の 3 段だが、本リポジトリは
+//!   [`crate::recipe::Size`] 統一スケール（xs〜xl の 5 段）を他部品と揃えて優先する。
+//!   5→3 への縮小は公開 API の破壊的変更であり行わない。
+//! - **colorPalette 軸の不採用**: 本モジュール冒頭「2 軸の variant」節の最小構成方針を
+//!   継続する。
+//! - **disabled 状態なし**: headless breadcrumb（`crates/headless-ui/src/breadcrumb.rs`）が
+//!   `data-disabled` を出力しないため、[`crate::recipe::disabled_declarations`] は追加しない
+//!   （消費対象の `data-*` が存在しない）。
+//! - **`current-link`/`separator`/`ellipsis` への hover なし**: いずれも非対話要素
+//!   （`current-link` は `aria-current="page"` の非リンクテキスト、`separator`/`ellipsis` は
+//!   装飾）のため hover フィードバックは付けない。
 //!
 //! # shadcn/ui 突合（イシュー #2027）
 //!
-//! `#1420`（chakra-ui / Radix Themes 基準の視覚調整、#1517 で反映済み）の
-//! 補完参照〔イシュー #2027 時点の位置づけ。2026-09-07 のユーザー判断
-//! 〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〕として shadcn/ui Breadcrumb
-//! （<https://ui.shadcn.com/docs/components/base/breadcrumb>）と突合した
-//! （ルート #2001 Phase 0 確定の適用原則: shadcn/ui は既存の視覚言語を
-//! 置き換えず欠落分のみ補う）。詳細な所見はイシュー #2027 のコメントに
-//! 記録する。
+//! `#1420`（chakra-ui / Radix Themes 基準の視覚調整、#1517 で反映済み）の補完参照として
+//! shadcn/ui Breadcrumb（<https://ui.shadcn.com/docs/components/base/breadcrumb>）と突合した
+//! （shadcn/ui は既存の視覚言語を置き換えず欠落分のみ補う。shadcn/ui は後に chakra-ui /
+//! Radix Themes と並ぶ主基準の 1 つへ改訂された〔#2153、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8〕が、本節の判断内容は不変）。詳細な所見はイシュー #2027 の
+//! コメントに記録する。
 //!
 //! **補完した点**:
 //!
-//! - **`list` の `overflow-wrap: break-word`**: shadcn の `BreadcrumbList`
-//!   実 registry ソース（`break-words` ユーティリティ、生 CSS 宣言に
-//!   換算すると `overflow-wrap: break-word`）を追随した。長いラベルが
-//!   コンテナ幅を超えて溢れるのを防ぐレイアウト是正であり、トークンを
-//!   要さない生値のため低リスクで採用した。PR #2142 codex-review P2
-//!   指摘是正: `list`（`display: flex`）配下の `item`（`display:
-//!   inline-flex`）とその子 `link`/`current-link` はいずれも flex item
-//!   であり、flex item の `min-width` 初期値は `auto`（内容の
-//!   min-content 幅未満に縮まない）のため、`overflow-wrap` を `list` に
-//!   付けるだけでは折り返し候補が幅計算に反映されずコンテナからはみ出る
-//!   （`overflow-wrap` 自体は継承されるが、祖先チェーンが縮まなければ
-//!   効果が出ない）。`item`/`link`/`current-link` の 3 パーツへ
-//!   `min-width: 0` を追加し、他部品（`crate::alert`/`crate::card` 等）
-//!   と同じ確立パターンで auto 制約を外した。
+//! - **`list` の `overflow-wrap: break-word`**: shadcn の `BreadcrumbList` 実 registry
+//!   ソース（`break-words`、生 CSS 宣言に換算すると `overflow-wrap: break-word`）に追随した。
+//!   長いラベルがコンテナ幅を超えて溢れるのを防ぐレイアウト是正で、トークンを要さない生値の
+//!   ため低リスク。`list`（`display: flex`）配下の `item`（`display: inline-flex`）とその子
+//!   `link`/`current-link` はいずれも flex item であり、flex item の `min-width` 初期値は
+//!   `auto`（内容の min-content 幅未満に縮まない）のため、`overflow-wrap` を `list` に付ける
+//!   だけでは折り返し候補が幅計算に反映されずコンテナからはみ出る。`item`/`link`/
+//!   `current-link` の 3 パーツへ `min-width: 0` を置き、他部品（`crate::alert`/`crate::card`
+//!   等）と同じ確立パターンで auto 制約を外す。
 //!
 //! **意図的に追随しない差分**（根拠を記録し、再評価は
 //! `docs/policy/intentional-non-adoption.md` の評価軸に従う）:
 //!
-//! - **responsive drawer への折り畳み退避**: shadcn の Examples 節に
-//!   ビューポート幅に応じたパンくず全体のドロワー退避パターンがあるが、
-//!   JS によるビューポート計測を要し `docs/policy/intentional-non-adoption.md`
-//!   §3.25 規則 2（装飾・レイアウト計測の関心は headless/pre-styled の
-//!   静的性を崩すため持ち込まない）に抵触するため不採用。
+//! - **responsive drawer への折り畳み退避**: shadcn の Examples 節にビューポート幅に応じた
+//!   パンくず全体のドロワー退避パターンがあるが、JS によるビューポート計測を要し
+//!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2（装飾・レイアウト計測の関心は
+//!   headless/pre-styled の静的性を崩すため持ち込まない）に抵触するため不採用。
 //! - **省略記号 + dropdown 合成 / custom separator**: いずれも既存 API
-//!   （`breadcrumb::item` 内への `menu` 部品の配置（`menu::trigger` の
-//!   表示文字列を省略記号にする）、[`separator`] の自由な `children`）
-//!   だけで表現可能と確認済みであり、コード変更を要しない（Demo
-//!   （`crates/docs-site/src/showcase.rs::breadcrumb_section`）で実演を
-//!   追加した）。[`ellipsis`] は `<li>` 固定・非対話のため `menu::trigger`
-//!   （`<button>`、phrasing content のみ許容）の子にすると不正なネスト
-//!   になり使えない（Demo 側コメント参照）。
-//! - **`current-link` の `role="link"`/`aria-disabled="true"`**: shadcn の
-//!   `BreadcrumbPage` はこの 2 属性に加え `aria-current="page"` を持つ
-//!   （本モジュールは `aria-current="page"` のみ）。ARIA セマンティクスは
-//!   headless-ui 層（`crates/headless-ui/src/breadcrumb.rs::current_link`）
-//!   の責務であり、イシュー #2182 で不採用（`role`/`aria-disabled` は付与
-//!   しない）と判断済み。根拠は headless-ui 側モジュール doc「shadcn/ui
-//!   `BreadcrumbPage` との差分（イシュー #2182）」節を参照。
+//!   （`breadcrumb::item` 内への `menu` 部品の配置（`menu::trigger` の表示文字列を省略記号に
+//!   する）、[`separator`] の自由な `children`）だけで表現可能であり、コード変更を要しない
+//!   （Demo `crates/docs-site/src/showcase.rs::breadcrumb_section` で実演）。[`ellipsis`] は
+//!   `<li>` 固定・非対話のため `menu::trigger`（`<button>`、phrasing content のみ許容）の子に
+//!   すると不正なネストになり使えない（Demo 側コメント参照）。
+//! - **`current-link` の `role="link"`/`aria-disabled="true"`**: shadcn の `BreadcrumbPage` は
+//!   この 2 属性に加え `aria-current="page"` を持つ（本モジュールは `aria-current="page"`
+//!   のみ）。ARIA セマンティクスは headless-ui 層
+//!   （`crates/headless-ui/src/breadcrumb.rs::current_link`）の責務であり、不採用
+//!   （`role`/`aria-disabled` は付与しない）と判断済み。根拠は headless-ui 側モジュール doc
+//!   「shadcn/ui `BreadcrumbPage` との差分（イシュー #2182）」節を参照。
 //!
 //! # breakpoint 初適用（イシュー #2198）
 //!
-//! #2197（PR #2300）で [`crate::recipe::SlotRecipe::breakpoint`] /
-//! [`crate::recipe::Breakpoint`] が新設されたことを受け、上節（shadcn/ui
-//! 突合、イシュー #2027）でスコープ外としていた shadcn `BreadcrumbList`
-//! の `sm:gap-2.5`（`>= 640px` で `gap` を広げるレスポンシブ
-//! breakpoint）を本部品が機構の最初の消費者として適用した:
+//! [`crate::recipe::SlotRecipe::breakpoint`] / [`crate::recipe::Breakpoint`] の最初の消費者
+//! として、shadcn `BreadcrumbList` の `sm:gap-2.5`（`>= 640px` で `gap` を広げるレスポンシブ
+//! breakpoint）を適用する（上節でスコープ外としていた項目）:
 //!
-//! - **`list` の `gap`**: 既定 `var(--fandhe-space-1-5, 0.375rem)` に
-//!   加え、[`Breakpoint::Sm`]（`>= 640px`）で
-//!   `var(--fandhe-space-2-5, 0.625rem)` へ広げる。`item` の `gap`
-//!   （`--fandhe-space-1-5` 固定）は shadcn 側も `sm:` を持たないため
-//!   対象外のまま据え置く。
-//! - **詳細度・variant 衝突なしの確認**: `list` の `gap` は base でのみ
-//!   宣言され、`root` variant（`--fandhe-breadcrumb-font-size`/
-//!   `--fandhe-breadcrumb-link-text-decoration` の custom property）は
-//!   slot・プロパティとも異なるため衝突しない。breakpoint 規則の
-//!   セレクタは base と同じ `[data-scope][data-part]`（詳細度
-//!   (0,2,0)）であり、base と同詳細度・出力順で後（states の後・
-//!   `@media (hover: hover)` の前）のため CSS カスケードの後勝ちで
-//!   正しく上書きされる（`docs/design/pre-styled-ui-scale-tokens.md`
-//!   §3.6 参照）。
+//! - **`list` の `gap`**: 既定 `var(--fandhe-space-1-5, 0.375rem)` に加え、
+//!   [`Breakpoint::Sm`]（`>= 640px`）で `var(--fandhe-space-2-5, 0.625rem)` へ広げる。
+//!   `item` の `gap`（`--fandhe-space-1-5` 固定）は shadcn 側も `sm:` を持たないため対象外の
+//!   まま据え置く。
+//! - **詳細度・variant 衝突なしの確認**: `list` の `gap` は base でのみ宣言され、`root`
+//!   variant（`--fandhe-breadcrumb-font-size`/`--fandhe-breadcrumb-link-text-decoration` の
+//!   custom property）は slot・プロパティとも異なるため衝突しない。breakpoint 規則の
+//!   セレクタは base と同じ `[data-scope][data-part]`（詳細度 (0,2,0)）であり、base と同詳細度・
+//!   出力順で後（states の後・`@media (hover: hover)` の前）のため CSS カスケードの後勝ちで
+//!   正しく上書きされる（`docs/design/pre-styled-ui-scale-tokens.md` §3.6 参照）。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -231,15 +205,11 @@ fn recipe() -> SlotRecipe {
                 decl("display", "flex"),
                 decl("flex-wrap", "wrap"),
                 decl("align-items", "center"),
-                // イシュー #1517: 生値からトークン参照へ（値は不変、
-                // `var(--fandhe-space-1-5)` = 0.375rem）。
-                // codex-review #1791 P1 指摘: フォールバックなしの
-                // `var()` は `--fandhe-space-1-5` を定義しない
-                // `Theme::empty()` 系カスタムテーマで computed-value
-                // time に無効となり余白が消える（gap の初期値
-                // `normal` へフォールバックし 0.375rem の余白が
-                // 失われる）ため、従来値 `0.375rem` を第 2 引数の
-                // フォールバックとして明示する（計算値は不変のまま）。
+                // トークン参照（`var(--fandhe-space-1-5)` = 0.375rem）。フォールバックなしの
+                // `var()` は `--fandhe-space-1-5` を定義しない `Theme::empty()` 系カスタム
+                // テーマで computed-value time に無効となり余白が消える（gap の初期値
+                // `normal` へフォールバックする）ため、`0.375rem` を第 2 引数の
+                // フォールバックとして明示する。
                 decl("gap", "var(--fandhe-space-1-5, 0.375rem)"),
                 decl("list-style", "none"),
                 decl("margin", "0"),
@@ -248,10 +218,9 @@ fn recipe() -> SlotRecipe {
                     "font-size",
                     "var(--fandhe-breadcrumb-font-size, var(--fandhe-font-font-size-md))",
                 ),
-                // イシュー #2027: shadcn/ui `BreadcrumbList` の `break-words`
-                // 相当。長いラベルがコンテナ幅を超えて溢れるのを防ぐ
-                // （トークン非依存の生値、モジュール doc「shadcn/ui 突合」
-                // 節参照）。
+                // shadcn/ui `BreadcrumbList` の `break-words` 相当。長いラベルが
+                // コンテナ幅を超えて溢れるのを防ぐ（トークン非依存の生値、モジュール doc
+                // 「shadcn/ui 突合」節参照）。
                 decl("overflow-wrap", "break-word"),
             ],
         )
@@ -260,19 +229,14 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("display", "inline-flex"),
                 decl("align-items", "center"),
-                // イシュー #1517: `list` と同じくトークン参照へ。
-                // codex-review #1791 P1 指摘: `list` と同じ理由で
-                // フォールバック `0.375rem` を明示する。
+                // `list` と同じ理由でフォールバック `0.375rem` を明示する。
                 decl("gap", "var(--fandhe-space-1-5, 0.375rem)"),
-                // PR #2142 codex-review P2 指摘是正: `item` は `list`
-                // （`display: flex`）の flex item であり、flex item の
-                // `min-width` 初期値は `auto`（= 内容の min-content 幅）
-                // のため、`list` に付けた `overflow-wrap: break-word`
-                // だけでは長いラベルの折り返し候補が幅計算に含まれず
-                // コンテナからはみ出る。`min-width: 0` で auto 制約を
-                // 外し、子（`link`/`current-link`）側の折り返しが実際に
-                // 効くようにする（他部品と同じ確立パターン、
-                // `crate::alert`/`crate::card` 等参照）。
+                // `item` は `list`（`display: flex`）の flex item であり、flex item の
+                // `min-width` 初期値は `auto`（= 内容の min-content 幅）のため、`list` に
+                // 付けた `overflow-wrap: break-word` だけでは長いラベルの折り返し候補が
+                // 幅計算に含まれずコンテナからはみ出る。`min-width: 0` で auto 制約を外し、
+                // 子（`link`/`current-link`）側の折り返しが実際に効くようにする
+                // （他部品と同じ確立パターン、`crate::alert`/`crate::card` 等参照）。
                 decl("min-width", "0"),
             ],
         )
@@ -284,23 +248,19 @@ fn recipe() -> SlotRecipe {
                     "text-decoration",
                     "var(--fandhe-breadcrumb-link-text-decoration, none)",
                 ),
-                // イシュー #1517: フォーカスリングの視認性向上（角丸なし
-                // だとリングが直角になり他部品と見た目が揃わない）。
-                // codex-review #1791 P1 指摘: `gap` と同じ理由でフォール
-                // バック `0.25rem`（`--fandhe-radius-sm` の現行値）を明示
-                // する（`Theme::empty()` 系カスタムテーマで computed-value
-                // time に無効となり角丸が失われるのを防ぐ）。
+                // フォーカスリングの視認性向上（角丸なしだとリングが直角になり他部品と
+                // 見た目が揃わない）。`gap` と同じ理由でフォールバック `0.25rem`
+                // （`--fandhe-radius-sm` の現行値）を明示する（`Theme::empty()` 系カスタム
+                // テーマで computed-value time に無効となり角丸が失われるのを防ぐ）。
                 decl("border-radius", "var(--fandhe-radius-sm, 0.25rem)"),
-                // PR #2142 codex-review P2 指摘是正: `link` は `item`
-                // （`display: inline-flex`）の flex item でもあるため、
-                // `item` と同じ理由で `min-width: 0` を付け、内側の
-                // テキストが `overflow-wrap: break-word`（`list` から
-                // 継承）で実際に折り返せるようにする。
+                // `link` は `item`（`display: inline-flex`）の flex item でもあるため、
+                // `item` と同じ理由で `min-width: 0` を付け、内側のテキストが
+                // `overflow-wrap: break-word`（`list` から継承）で実際に折り返せるようにする。
                 decl("min-width", "0"),
             ],
         )
-        // イシュー #1517: `link` の色 transition（`crate::recipe` 冒頭 doc
-        // 「transition」節の規約どおり base へ追加）。
+        // `link` の色 transition（`crate::recipe` 冒頭 doc「transition」節の規約どおり
+        // base へ置く）。
         .base(
             "link",
             transition_declarations("color", MotionDuration::Fast),
@@ -310,8 +270,7 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("color", "var(--fandhe-color-fg)"),
                 decl("font-weight", "var(--fandhe-font-font-weight-medium)"),
-                // PR #2142 codex-review P2 指摘是正: `current-link` も
-                // `item`（`display: inline-flex`）の flex item のため、
+                // `current-link` も `item`（`display: inline-flex`）の flex item のため、
                 // `link` と同じ理由で `min-width: 0` を付ける。
                 decl("min-width", "0"),
             ],
@@ -332,14 +291,14 @@ fn recipe() -> SlotRecipe {
                 decl("color", "var(--fandhe-color-fg-subtle)"),
             ],
         )
-        // イシュー #1517: chakra の link hover（`fg.muted` → `fg`）相当。
+        // chakra の link hover（`fg.muted` → `fg`）相当。
         // `current-link`/`separator`/`ellipsis` は非対話要素のため付けない。
         .state(
             "link",
             StateCondition::Hover,
             vec![decl("color", "var(--fandhe-color-fg)")],
         )
-        // イシュー #1517: キーボード操作時のみのフォーカスリング。
+        // キーボード操作時のみのフォーカスリング。
         // `Token`: breadcrumb は palette 軸を持たない部品。`Outside`:
         // `link` の祖先に `overflow: hidden` を持つ slot がないため。
         .state(
@@ -347,13 +306,11 @@ fn recipe() -> SlotRecipe {
             StateCondition::FocusVisible,
             focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Outside),
         )
-        // イシュー #2198: shadcn `BreadcrumbList` の `sm:gap-2.5` 相当。
-        // base の `--fandhe-space-1-5` を `>= 640px` で
-        // `--fandhe-space-2-5` へ広げる。フォールバックの理由は base の
-        // `gap` と同じ（codex-review #1791 P1 指摘、`Theme::empty()` 系
-        // カスタムテーマでの後方互換）。`item` は shadcn 側も固定 gap の
-        // ため対象外（モジュール doc「breakpoint 初適用（イシュー
-        // #2198）」節参照）。
+        // shadcn `BreadcrumbList` の `sm:gap-2.5` 相当。base の `--fandhe-space-1-5` を
+        // `>= 640px` で `--fandhe-space-2-5` へ広げる。フォールバックの理由は base の
+        // `gap` と同じ（`Theme::empty()` 系カスタムテーマでの後方互換）。`item` は shadcn
+        // 側も固定 gap のため対象外（モジュール doc「breakpoint 初適用（イシュー #2198）」
+        // 節参照）。
         .breakpoint(
             "list",
             Breakpoint::Sm,
@@ -595,9 +552,8 @@ mod tests {
         assert!(css.contains("--fandhe-focus-ring-width"));
         assert!(css.contains("outline-offset: var(--fandhe-focus-ring-offset, 2px)"));
         assert!(css.contains("transition-property: color;"));
-        // codex-review #1791 P1 指摘: `Theme::empty()` 系カスタムテーマの
-        // 後方互換のためフォールバック付き（`var(--fandhe-space-1-5, 0.375rem)`）
-        // であることを golden fixture として固定する。
+        // `Theme::empty()` 系カスタムテーマの後方互換のためフォールバック付き
+        // （`var(--fandhe-space-1-5, 0.375rem)`）であることを golden fixture として固定する。
         assert!(css.contains("gap: var(--fandhe-space-1-5, 0.375rem);"));
         // イシュー #2027: shadcn/ui `BreadcrumbList` の `break-words` 相当
         // （`overflow-wrap: break-word`）を golden fixture として固定する。

@@ -1,34 +1,30 @@
-//! styled Button Group（イシュー #2060、親 #2058、祖父トラッキング参照軸
-//! #2001。headless 側 anatomy は #2059）。
+//! styled Button Group（headless 側 anatomy は `fandhe_frontend_headless_ui::button_group`）。
 //!
-//! `fandhe_frontend_headless_ui::button_group`（#2059）が出力する
-//! `data-scope="button-group"` の `root`/`separator`/`text` 3 slot へ、
-//! shadcn/ui の Button Group（`docs/design/component-coverage-map.md`
-//! shadcn/ui 参照軸）の意匠（先頭・末尾だけ角丸を残す連結表示、隣接要素の
-//! 境界線が二重に描かれない処理）を重ねる薄い委譲層である。
+//! headless が出力する `data-scope="button-group"` の `root`/`separator`/`text` 3 slot へ、
+//! shadcn/ui の Button Group（`docs/design/component-coverage-map.md` shadcn/ui 参照軸）の
+//! 意匠（先頭・末尾だけ角丸を残す連結表示、隣接要素の境界線が二重に描かれない処理）を重ねる
+//! 薄い委譲層である。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由）
 //!
-//! 本モジュールは 3 パーツ（[`root`]/[`separator`]/[`text`]）をすべて
-//! 同名再定義する（見た目クラスは付与しないが、呼び出し側 `class` の除去は
-//! 本モジュールの責務のため）。[`Orientation`] のみを選択的に再エクスポート
-//! する（規約 A、`crate::lib` 「headless 再エクスポートの形式規約
-//! （イシュー #1062）」節。同型の先例は [`crate::tabs`]/[`crate::radio_card`]/
-//! [`crate::menubar`]）。
+//! 本モジュールは 3 パーツ（[`root`]/[`separator`]/[`text`]）をすべて同名再定義する
+//! （見た目クラスは付与しないが、呼び出し側 `class` の除去は本モジュールの責務のため）。
+//! [`Orientation`] のみを選択的に再エクスポートする（規約 A、`crate::lib`
+//! 「headless 再エクスポートの形式規約（イシュー #1062）」節。同型の先例は
+//! [`crate::tabs`]/[`crate::radio_card`]/[`crate::menubar`]）。
 //!
 //! # 状態機械を持たない理由
 //!
-//! headless [`fandhe_frontend_headless_ui::button_group`] 自身が「props から
-//! 決定的にマークアップを組み立てる純粋関数群」（状態機械なし、headless 側
-//! モジュール doc 参照）として実装されているため、本モジュールもその設計を
-//! そのまま継承する（[`crate::input_group`] モジュール doc と同型の判断）。
+//! headless [`fandhe_frontend_headless_ui::button_group`] 自身が「props から決定的に
+//! マークアップを組み立てる純粋関数群」（状態機械なし、headless 側モジュール doc 参照）として
+//! 実装されているため、本モジュールもその設計をそのまま継承する
+//! （[`crate::input_group`] モジュール doc と同型の判断）。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
-//! アプリケーションロジック（クリックハンドラ・状態管理）は実装しない。
-//! headless が出力する `data-orientation` を CSS セレクタとして参照する
-//! だけで見た目を切り替える。本モジュール自身は独自の `data-*` を一切
-//! 出力しない。
+//! アプリケーションロジック（クリックハンドラ・状態管理）は実装しない。headless が出力する
+//! `data-orientation` を CSS セレクタとして参照するだけで見た目を切り替える。本モジュール
+//! 自身は独自の `data-*` を一切出力しない。
 //!
 //! # variant 軸: 持たない
 //!
@@ -36,102 +32,84 @@
 //! （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4 (d)
 //! 「子の寸法に従属するレイアウト部品」に該当。高さ・文字サイズは内側の
 //! [`crate::button`](mod@crate::button)/[`crate::input`](mod@crate::input) 等の `size` に従属する）。3 パーツ
-//! とも見た目クラスを一切付与しない（呼び出し側 `class` は
-//! `drop_class_attr` で除去のみ行う）。
+//! とも見た目クラスを一切付与しない（呼び出し側 `class` は `drop_class_attr` で除去のみ行う）。
 //!
 //! # raw CSS 追記の理由（[`SlotRecipe`] が子結合子を表現できないため）
 //!
-//! [`SlotRecipe`] はコンポーネント自身の slot にしか宣言を登録できず、
-//! 子孫（内側の [`crate::button`](mod@crate::button)/[`crate::input`](mod@crate::input)/[`crate::menu`]/
-//! [`crate::select`]）を対象にした宣言を組めない。このため [`stylesheet`]
-//! は [`crate::input_group::stylesheet`]/[`crate::toggle_group::stylesheet`]
-//! と同型のパターンで、`recipe().css()` の出力へ [`crate::css::serialize_rule`]
-//! を使った素の子結合子（`>`）セレクタを追記する。
+//! [`SlotRecipe`] はコンポーネント自身の slot にしか宣言を登録できず、子孫（内側の
+//! [`crate::button`](mod@crate::button)/[`crate::input`](mod@crate::input)/[`crate::menu`]/[`crate::select`]）を対象にした宣言を組めない。
+//! このため [`stylesheet`] は [`crate::input_group::stylesheet`]/
+//! [`crate::toggle_group::stylesheet`] と同型のパターンで、`recipe().css()` の出力へ
+//! [`crate::css::serialize_rule`] を使った素の子結合子（`>`）セレクタを追記する。
 //!
-//! 対象となる「直接の子」は汎用セレクタ（`> *:not(:first-child)`）ではなく
-//! **明示列挙**する: 汎用セレクタは特異度 (0,3,0) となり、[`crate::button`](mod@crate::button)
-//! の `.fd-button--variant-*`/`.fd-button--size-*` クラス規則（同じく
-//! (0,3,0)）と同順位になり、呼び出し側の `push_css` 順序に勝敗が依存して
-//! しまう（decision unstable）。明示列挙した子セレクタは属性 5 個 +
-//! `:not(:first-child)` = 特異度 (0,6,0) 以上とし、`button`/`select`/`menu`
-//! の variant・base 規則を確実に上書きする。
+//! 対象となる「直接の子」は汎用セレクタ（`> *:not(:first-child)`）ではなく**明示列挙**する:
+//! 汎用セレクタは特異度 (0,3,0) となり、[`crate::button`](mod@crate::button) の `.fd-button--variant-*`/
+//! `.fd-button--size-*` クラス規則（同じく (0,3,0)）と同順位になり、呼び出し側の `push_css`
+//! 順序に勝敗が依存してしまう（decision unstable）。明示列挙した子セレクタは属性 5 個 +
+//! `:not(:first-child)` = 特異度 (0,6,0) 以上とし、`button`/`select`/`menu` の variant・base
+//! 規則を確実に上書きする。
 //!
-//! 列挙する子は 4 種:
+//! 列挙する子は 5 種:
 //! - `[data-scope="button"][data-part="root"]`（[`crate::button`](mod@crate::button)）
 //! - `[data-scope="field"][data-part="input"]`（[`crate::input`](mod@crate::input)。`width:
 //!   100%` を持つため `flex: 1 1 auto; min-width: 0` も併せて付与する。
-//!   [`crate::input_group`] は root が `width: 100%`（定幅）のため
-//!   `flex: 1 1 0%` で伸長・縮小の双方が成立するが、本部品の root は
-//!   `width: fit-content`（shrink-to-fit）であり、`flex-basis: 0%` は
-//!   fit-content コンテナの内在サイズ計算へ寄与せず Input 幅が実質ゼロへ
-//!   潰れる（Cursor Bugbot 指摘、PR #2228）。`flex-basis: auto` は
-//!   `width` が percentage かつコンテナが indefinite main size のとき
-//!   内在サイズ計算上は content ベースへフォールバックする仕様のため、
-//!   fit-content ルートでも自然な内在幅から出発しつつ `flex-shrink: 1`
-//!   による縮小は維持できる）
+//!   [`crate::input_group`] は root が `width: 100%`（定幅）のため `flex: 1 1 0%` で伸長・
+//!   縮小の双方が成立するが、本部品の root は `width: fit-content`（shrink-to-fit）であり、
+//!   `flex-basis: 0%` は fit-content コンテナの内在サイズ計算へ寄与せず Input 幅が実質ゼロへ
+//!   潰れる。`flex-basis: auto` は `width` が percentage かつコンテナが indefinite main size
+//!   のとき内在サイズ計算上は content ベースへフォールバックする仕様のため、fit-content
+//!   ルートでも自然な内在幅から出発しつつ `flex-shrink: 1` による縮小は維持できる）
 //! - `[data-scope="button-group"][data-part="text"]`（自分自身の [`text`]）
 //! - `[data-scope="menu"][data-part="root"]`（[`crate::menu`]。menu は
-//!   `root(div, position: relative)` → `trigger(button)` の 2 段構成のため、
-//!   グループの直接の子になる `root` を `display: inline-flex; align-self:
-//!   stretch` で伸長させ、角丸・境界線の規則は 1 段深い `trigger` へ書く）
+//!   `root(div, position: relative)` → `trigger(button)` の 2 段構成のため、グループの直接の
+//!   子になる `root` を `display: inline-flex; align-self: stretch` で伸長させ、角丸・境界線の
+//!   規則は 1 段深い `trigger` へ書く）
 //! - `[data-scope="select"][data-part="root"]`（[`crate::select`]。select は
-//!   `root` → `control(inline-flex)` → `trigger(button)` の 3 段構成のため、
-//!   同様に `root` を伸長させ、角丸・境界線は `control` を経由した
-//!   `trigger` へ書く）
+//!   `root` → `control(inline-flex)` → `trigger(button)` の 3 段構成のため、同様に `root` を
+//!   伸長させ、角丸・境界線は `control` を経由した `trigger` へ書く）
 //!
-//! horizontal/vertical それぞれで、先頭以外の開始側 border 幅を 0 にし
-//! （shadcn の `rounded-l-none border-l-0` 相当。負マージンではなく border
-//! 幅を 0 にすることで `border: none` の variant でも no-op で無害になる）、
-//! 末尾以外の終了側角丸を 0 にする。論理プロパティ（`border-start-start-
-//! radius` 等）を使うため RTL でも自然に反転する。
+//! horizontal/vertical それぞれで、先頭以外の開始側 border 幅を 0 にし（shadcn の
+//! `rounded-l-none border-l-0` 相当。負マージンではなく border 幅を 0 にすることで
+//! `border: none` の variant でも no-op で無害になる）、末尾以外の終了側角丸を 0 にする。
+//! 論理プロパティ（`border-start-start-radius` 等）を使うため RTL でも自然に反転する。
 //!
-//! **位置擬似クラスは直接の子へ付与する**: `:not(:first-child)`/
-//! `:not(:last-child)` は「直接の子であるか」を判定する擬似クラスのため、
-//! menu/select のように子孫（`trigger`）へ降りるセレクタでは、擬似クラスを
-//! **直接の子（`root`）側**に付け、そこから `>` で子孫へ降りる形
-//! （`root:not(:first-child) > trigger`）にする。子孫セレクタの末尾へ
-//! 付けてしまう（`root > trigger:not(:first-child)`）と、`trigger` は
-//! 常にその親 `root` の唯一の子であるため `:first-child`/`:last-child` が
-//! 常に真になり、規則が never-match の dead CSS になる（実装時に発見・
-//! 修正した回帰）。
+//! **位置擬似クラスは直接の子へ付与する**: `:not(:first-child)`/`:not(:last-child)` は
+//! 「直接の子であるか」を判定する擬似クラスのため、menu/select のように子孫（`trigger`）へ
+//! 降りるセレクタでは、擬似クラスを**直接の子（`root`）側**に付け、そこから `>` で子孫へ降りる
+//! 形（`root:not(:first-child) > trigger`）にする。子孫セレクタの末尾へ付けてしまう
+//! （`root > trigger:not(:first-child)`）と、`trigger` は常にその親 `root` の唯一の子であるため
+//! `:first-child`/`:last-child` が常に真になり、規則が never-match の dead CSS になる。
 //!
 //! # フォーカスリングの重なり回避
 //!
 //! 実フォーカス対象（button/input/menu-trigger/select-trigger）へ
-//! `<target>:focus-visible { position: relative; z-index: 1; }` を付与し、
-//! 隣接要素の border に外側リングが隠れないようにする（shadcn
-//! `[&>*]:focus-visible:z-10 relative` 相当）。`text` はネイティブ `<div>`
-//! でありフォーカス不能なため対象から除外する（dead CSS を書かない）。
+//! `<target>:focus-visible { position: relative; z-index: 1; }` を付与し、隣接要素の border に
+//! 外側リングが隠れないようにする（shadcn `[&>*]:focus-visible:z-10 relative` 相当）。
+//! `text` はネイティブ `<div>` でありフォーカス不能なため対象から除外する（dead CSS を書かない）。
 //!
 //! # ネスト（親 `gap` の `:has()` 不採用と代替）
 //!
-//! shadcn は `:has(>[data-slot=button-group])` で親に `gap` を与えるが、
-//! 親側の `:has()` 判定は #2226 で不採用とした。代替として、内側 [`root`]
-//! が直接の子として並ぶときのみ `margin-inline-start`（horizontal）/
-//! `margin-block-start`（vertical）でグループ間隔を表現する。内側 `root`
-//! 自身は上記の角丸連結対象へは**含めない**（内側グループは自分の角丸を
-//! 保つ）。
+//! shadcn は `:has(>[data-slot=button-group])` で親に `gap` を与えるが、親側の `:has()` 判定は
+//! #2226 で不採用とした。代替として、内側 [`root`] が直接の子として並ぶときのみ
+//! `margin-inline-start`（horizontal）/`margin-block-start`（vertical）でグループ間隔を表現する。
+//! 内側 `root` 自身は上記の角丸連結対象へは**含めない**（内側グループは自分の角丸を保つ）。
 //!
 //! ## `data-attached` opt-in（イシュー #3135、入力欄の縦横混在連結）
 //!
-//! 呼び出し側が内側 [`root`] の `attrs` へ値なし属性 `data-attached`
-//! （chakra-ui の `attached` prop に合わせた命名、先例は #3127 の
-//! `data-subtle`）を付与すると、既定の margin 間隔を打ち消し、内側
-//! グループの接続辺の角丸・境界線幅を外側 root と共有する 1 つの連結
-//! 表示にする。付与しない既定の挙動（margin 間隔のまま）は不変（opt-in
-//! のみ、既存出力は変えない）。縦の外側グループでは内側グループ自身も
-//! `align-self: stretch` で外側の幅まで伸びる（下段の横並び入力欄は既存
-//! の `flex: 1 1 auto` で幅を分け合う）。既知の上限: 横の外側グループの
-//! 中に縦の attached グループを置き、兄弟の方が高いとき、内側の子は高さ
-//! 方向へ伸びず下端に隙間が出る（未実装、イシュー #3135 スコープ外）。
+//! 呼び出し側が内側 [`root`] の `attrs` へ値なし属性 `data-attached`（chakra-ui の `attached`
+//! prop に合わせた命名、先例は #3127 の `data-subtle`）を付与すると、既定の margin 間隔を打ち消し、内側グループの接続辺の
+//! 角丸・境界線幅を外側 root と共有する 1 つの連結表示にする。付与しない既定の挙動（margin
+//! 間隔のまま）は不変（opt-in のみ、既存出力は変えない）。縦の外側グループでは内側グループ自身も
+//! `align-self: stretch` で外側の幅まで伸びる（下段の横並び入力欄は既存の `flex: 1 1 auto` で
+//! 幅を分け合う）。既知の上限: 横の外側グループの中に縦の attached グループを置き、兄弟の方が
+//! 高いとき、内側の子は高さ方向へ伸びず下端に隙間が出る（未実装、イシュー #3135 スコープ外）。
 //!
 //! ## 接続辺の判定規則（PR #3569 レビュー対応）
 //!
-//! 外側 root の直接の子は 3 種に分かれる: 通常の子 N（button/input/text/
-//! menu/select、[`CONNECTABLE_CHILDREN`]）・attached 内側 root A
-//! （[`ATTACHED_ROOT`]）・間隔を保つ通常の内側 root D（[`DETACHED_ROOT`]）。
-//! 隣接する 2 兄弟の辺が**接続される（角丸・境界線幅を解除し margin を
-//! 打ち消す）のは、どちらも D でないときに限る**。D だけが接続を切る。
+//! 外側 root の直接の子は 3 種に分かれる: 通常の子 N（button/input/text/menu/select、
+//! [`CONNECTABLE_CHILDREN`]）・attached 内側 root A（[`ATTACHED_ROOT`]）・間隔を保つ通常の
+//! 内側 root D（[`DETACHED_ROOT`]）。隣接する 2 兄弟の辺が**接続される（角丸・境界線幅を解除し
+//! margin を打ち消す）のは、どちらも D でないときに限る**。D だけが接続を切る。
 //!
 //! | 前 \ 後 | N | A | D |
 //! |---------|---|---|---|
@@ -139,17 +117,14 @@
 //! | A | 接続 | 接続 | 間隔 |
 //! | D | 間隔 | 間隔 | 間隔 |
 //!
-//! 「間隔」の余白は D 自身の先頭側 margin（N→D / A→D / D→D）と、D の直後
-//! の通常の子に付ける margin（D→N、`D + N`）で表現する（D→A は A 自身の
-//! ネスト margin が残る）。N と A は同じ規則で判定する（`:not(:first-child):not(D + 自分)` が
-//! 先頭辺、`:not(:last-child):not(:has(+ D))` が末尾辺）。「隣が A か」
-//! を条件にすると N–A が切れ（Cursor Bugbot 指摘）、位置だけを条件に
-//! すると A–D が接続されてしまう（codex 指摘）ため、両者を満たす条件は
-//! 「隣が D でない」である。末尾辺の判定は後続兄弟を参照するため
-//! `:has(+ D)`（Selectors Level 4）を使う。上記の親 `gap` 不採用は
-//! 親側で子の有無を判定する用法に対するもので、兄弟結合子を引数に取る
-//! 本用法とは別。CSS に兄弟の先読み手段が他になく、DOM 側で接続有無を
-//! 属性化すると呼び出し側が兄弟構成を二重管理することになるため採用。
+//! 「間隔」の余白は D 自身の先頭側 margin（N→D / A→D / D→D）と、D の直後の通常の子に付ける
+//! margin（D→N、`D + N`）で表現する（D→A は A 自身のネスト margin が残る）。N と A は同じ
+//! 規則で判定する（`:not(:first-child):not(D + 自分)` が先頭辺、`:not(:last-child):not(:has(+ D))`
+//! が末尾辺）。「隣が A か」を条件にすると N–A が切れ、位置だけを条件にすると A–D が接続されて
+//! しまうため、両者を満たす条件は「隣が D でない」である。末尾辺の判定は後続兄弟を参照するため
+//! `:has(+ D)`（Selectors Level 4）を使う。上記の親 `gap` 不採用は親側で子の有無を判定する用法に
+//! 対するもので、兄弟結合子を引数に取る本用法とは別。CSS に兄弟の先読み手段が他になく、DOM 側で
+//! 接続有無を属性化すると呼び出し側が兄弟構成を二重管理することになるため採用。
 //!
 //! # セキュリティ不変条件
 //!
@@ -165,8 +140,7 @@
 //!
 //! # スコープ外
 //!
-//! - wasm-full 側の配線（不要。静的グループでキーボード操作はネイティブ
-//!   `button` の Tab 順序のみ）。
+//! - wasm-full 側の配線（不要。静的グループでキーボード操作はネイティブ `button` の Tab 順序のみ）。
 //! - [`text`] の variant/size 軸。
 //! - `:has()` 依存のネスト gap（上記代替 margin で表現）。
 
@@ -413,8 +387,8 @@ pub fn stylesheet() -> String {
 
             // D→N の間隔。D に面した辺は角丸を保つが、ネストの margin 規則
             // は内側 root 自身の先頭側にしか付かないため、D の直後の通常の
-            // 子へも同じ間隔を付ける（codex 指摘、PR #3569。D→D / D→A は
-            // 後続の内側 root 自身の margin 規則で間隔が付く）。
+            // 子へも同じ間隔を付ける（D→D / D→A は後続の内側 root 自身の margin 規則で
+            // 間隔が付く）。
             let after_detached = format!("{orientation_root} > {DETACHED_ROOT} + {direct}");
             append_rule(
                 &mut out,
@@ -430,8 +404,7 @@ pub fn stylesheet() -> String {
             // `width: 100%`（定幅）のため `flex-basis: 0%` で成立するが、
             // 本部品の root は `width: fit-content` であり
             // `flex-basis: 0%` は fit-content の内在サイズ計算に寄与せず
-            // Input 幅が実質ゼロへ潰れる（Cursor Bugbot 指摘、PR #2228。
-            // モジュール doc 冒頭の子セレクタ列挙節も参照）。
+            // Input 幅が実質ゼロへ潰れる（モジュール doc 冒頭の子セレクタ列挙節も参照）。
             // `flex-basis: auto` は `width` が percentage かつ main size
             // が indefinite なコンテナでは内在サイズ計算上 content
             // ベースへフォールバックする仕様のため、fit-content ルート
@@ -460,8 +433,8 @@ pub fn stylesheet() -> String {
             // trigger/control は UA 既定の `box-sizing: content-box` の
             // ままだと `width: 100%` が padding・border を含まず、
             // stretch した親 root より実際の描画幅が広くなり群の左右端が
-            // 揃わなくなる（Cursor Bugbot 指摘、PR #2228）。他部品と同じ
-            // `width: 100%` + `box-sizing: border-box` の対で明示する。
+            // 揃わなくなる。他部品と同じ `width: 100%` + `box-sizing: border-box` の対で
+            // 明示する。
             for selector in [
                 format!(
                     r#"{orientation_root} > [data-scope="menu"][data-part="root"] > [data-scope="menu"][data-part="trigger"]"#
@@ -532,9 +505,8 @@ pub fn stylesheet() -> String {
     // doc「接続辺の判定規則」節）: 外側リストでの位置（先頭/末尾）に加え、
     // 隣接する兄弟が [`DETACHED_ROOT`]（間隔を保つ通常の内側 root）で
     // **ない**ことを条件にする。入力欄・ボタン等の通常の子や別の attached
-    // root とは接続し（Cursor Bugbot 指摘、PR #3569）、間隔を保つ通常の
-    // 内側 root に隣接する側だけは位置上先頭/末尾でなくても角丸・境界線・
-    // margin を保つ（codex 指摘、PR #3569）。
+    // root とは接続し、間隔を保つ通常の内側 root に隣接する側だけは位置上先頭/末尾
+    // でなくても角丸・境界線・margin を保つ。
     for orientation in ["horizontal", "vertical"] {
         let orientation_root = format!(r#"{ROOT}[data-orientation="{orientation}"]"#);
 
@@ -766,12 +738,10 @@ mod tests {
         assert!(!out.contains(r#"[data-scope="select"][data-part="trigger"]:not(:first-child)"#));
     }
 
-    /// 入れ子（非 attached）の margin 間隔に対する角丸復元（PR #3569 codex
-    /// レビュー指摘対応、イシュー #3135）: `data-attached` を付与しない
-    /// （margin 間隔のままの）内側 button-group root と隣接する connectable
-    /// child（button/input/text/menu/select）は、角丸・境界線幅の除去
-    /// 対象から除外される。間隔を空けて表示される要素が意図せず「連結
-    /// 表示」に見える不具合（レビュー指摘）を防ぐ。
+    /// 入れ子（非 attached）の margin 間隔に対する角丸復元（イシュー #3135）:
+    /// `data-attached` を付与しない（margin 間隔のままの）内側 button-group root と隣接する
+    /// connectable child（button/input/text/menu/select）は、角丸・境界線幅の除去対象から
+    /// 除外される。間隔を空けて表示される要素が意図せず「連結表示」に見える不具合を防ぐ。
     #[test]
     fn stylesheet_preserves_radius_for_child_adjacent_to_detached_nested_group() {
         let out = stylesheet();
@@ -827,8 +797,7 @@ mod tests {
     }
 
     /// 接続辺の判定規則（モジュール doc「接続辺の判定規則」節の表）を
-    /// 行ごとに固定する回帰テスト（PR #3569 codex / Cursor Bugbot 指摘対応、
-    /// イシュー #3135）。N（通常の子）・A（attached 内側 root）・D（間隔を
+    /// 行ごとに固定する回帰テスト（イシュー #3135）。N（通常の子）・A（attached 内側 root）・D（間隔を
     /// 保つ通常の内側 root）の 3 種について、「どちらも D でないときだけ
     /// 接続する」ことをセレクタ生成の有無で検証する。
     #[test]
@@ -869,9 +838,8 @@ mod tests {
             "[data-orientation=\"vertical\"] > {d} + {n} {{\n  margin-block-start: var(--fandhe-space-2);"
         )));
 
-        // 退行防止: 「隣が A か」を条件にする形（N–A が切れる、Cursor
-        // Bugbot 指摘）と、位置だけを条件にする形（A–D が接続される、
-        // codex 指摘）のどちらも生成しない。
+        // 退行防止: 「隣が A か」を条件にする形（N–A が切れる）と、位置だけを条件に
+        // する形（A–D が接続される）のどちらも生成しない。
         assert!(!out.contains(&format!("{a} + {a}")));
         assert!(!out.contains(&format!(":has(+ {a})")));
         assert!(!out.contains(&format!("{a}:not(:first-child) > ")));
