@@ -1,72 +1,63 @@
-//! `team-avatar-grid` block（イシュー #2879。親トラッキング #2807「Blocks
-//! マーケティング B」配下、Marketing / Team カテゴリ）。
-//! アバター画像を中心にしたメンバーグリッドの合成例。対応表 ID
-//! R0349（主参照）・R0350/R0720/R0721/R0722/R1351/R1352/R1356（集約元、
-//! 計 7 件）を構造の参照元とする。出典の固有名・ファイル名は記載しない
-//! （`stats_cards` と同じライセンス上の転記制限）。
+//! `team-avatar-grid` block（Marketing / Team カテゴリ）。アバター画像を中心にした
+//! メンバーグリッドの合成例。対応表 ID R0349（主参照）・R0350/R0720/R0721/R0722/
+//! R1351/R1352/R1356（集約元、計 7 件）を構造の参照元とする。出典の固有名・
+//! ファイル名は記載しない（`stats_cards` と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `avatar` / `card` / `button` / `link` / `icon` の
-//! 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `heading` / `text` / `avatar` / `card` / `button` / `link` / `icon` の 7 部品のみ
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 4 変種構成（集約元との差分は Demo の並記で扱う）
 //!
-//! 1. **基準形**（R0349 主参照・R1356 を統合）: 中央寄せの見出し + 説明文 +
-//!    ボタン 2 個（Solid/Outline）。メンバー 8 人、大きめの円形 avatar +
-//!    氏名 + 役職 + SNS アイコンリンク 1 個。`48rem` 以上で 3 列、`64rem`
-//!    以上で 4 列。
+//! 1. **基準形**（R0349 主参照・R1356 を統合）: 中央寄せの見出し + 説明文 + ボタン
+//!    2 個（Solid/Outline）。メンバー 8 人、大きめの円形 avatar + 氏名 + 役職 +
+//!    SNS アイコンリンク 1 個。`48rem` 以上で 3 列、`64rem` 以上で 4 列。
 //! 2. **淡色カード**（R0350/R1352 を統合）: 見出し + ボタン 2 個の下に
-//!    `CardVariant::Subtle` のカード 3 枚。各カードは円形 avatar + 氏名 +
-//!    役職 + 短い説明文 + SNS。`48rem` 以上で 3 列。
-//! 3. **角丸・小画像 + 説明文**（R0720。R0721「左揃え・SNS なし」は
-//!    `text-align` の違いのみのため並記せず、`site/blocks/team-avatar-grid.md`
-//!    の差分メモで説明する）: `AvatarShape::Rounded` の小さめ avatar + 氏名 +
-//!    役職 + 説明文 + SNS。`48rem` 以上で 2 列、`64rem` 以上で 3 列。
-//! 4. **コンパクト多列**（R0722/R1351 を統合）: 小さめの円形 avatar + 氏名 +
-//!    役職のみ（説明文・SNS を持たない）。`48rem` 以上で 3 列、`64rem`
-//!    以上で 5 列。
+//!    `CardVariant::Subtle` のカード 3 枚。各カードは円形 avatar + 氏名 + 役職 +
+//!    短い説明文 + SNS。`48rem` 以上で 3 列。
+//! 3. **角丸・小画像 + 説明文**（R0720。R0721「左揃え・SNS なし」は `text-align`
+//!    の違いのみのため並記せず、`site/blocks/team-avatar-grid.md` の差分メモで
+//!    説明する）: `AvatarShape::Rounded` の小さめ avatar + 氏名 + 役職 + 説明文 +
+//!    SNS。`48rem` 以上で 2 列、`64rem` 以上で 3 列。
+//! 4. **コンパクト多列**（R0722/R1351 を統合）: 小さめの円形 avatar + 氏名 + 役職
+//!    のみ（説明文・SNS を持たない）。`48rem` 以上で 3 列、`64rem` 以上で 5 列。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各変種見出しは
-//! `HeadingLevel::H3`、メンバー氏名は `HeadingLevel::H4` にする
-//! （`stats_cards` の変種見出し方針と同型）。
+//! ページ側が `## Demo` として `h2` を出すため、各変種見出しは `HeadingLevel::H3`、
+//! メンバー氏名は `HeadingLevel::H4`（`stats_cards` の変種見出し方針と同型）。
 //!
 //! # 画像 `alt=""` の理由（`blog_grid_image` との差分）
 //!
-//! [`blog_grid_image`](super::super::blog::blog_grid_image) は著者アバターの
-//! `alt` に氏名を与えるが、本 block は氏名が画像のすぐ隣に可視テキストで
-//! 常に出力される（`card::title`/`heading` ではなく素の
-//! [`member_card`] 構造）ため、氏名を二重に読み上げさせないよう装飾画像
-//! 扱い（`alt=""`）にする。
+//! [`blog_grid_image`](super::super::blog::blog_grid_image) は著者アバターの `alt`
+//! に氏名を与えるが、本 block は氏名が画像のすぐ隣に可視テキストで常に出る
+//! （`card::title`/`heading` ではなく素の [`member_card`] 構造）ため、二重に
+//! 読み上げさせないよう装飾画像扱い（`alt=""`）にする。
 //!
 //! # SNS リンク先の方針
 //!
-//! 架空人物には実在の SNS アカウントが存在しないため、全メンバーの SNS
-//! リンク先はリポジトリ [`REPO`] に統一する（`footer_link_columns` と同じ
-//! 判断）。アクセシブル名は遷移先と食い違わない固定文字列
-//! （`"fandhe-frontend の GitHub リポジトリ"`）を [`IconProps::label`] へ
-//! 与える（PR #3271 の Bugbot 教訓）。`LinkProps { external: true, .. }`
-//! により `target="_blank"` + `rel="noopener noreferrer"` を headless 層が
-//! 付与する（reverse tabnabbing 対策）。
+//! 架空人物には実在の SNS アカウントが無いため、全メンバーの SNS リンク先は
+//! リポジトリ [`REPO`] に統一する（`footer_link_columns` と同じ判断）。
+//! アクセシブル名は遷移先と食い違わない固定文字列
+//! （`"fandhe-frontend の GitHub リポジトリ"`）を [`IconProps::label`] へ与える。
+//! `LinkProps { external: true, .. }` により `target="_blank"` +
+//! `rel="noopener noreferrer"` を headless 層が付与する（reverse tabnabbing 対策）。
 //!
 //! # ブレークポイント（48rem/64rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px =
-//! 48rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`stats_cards`/`contact_split_info` と同じ判断）。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の
+//! `Md`（768px = 48rem）・`Lg`（1024px = 64rem）と一致するリテラルを
+//! [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは
-//! `fandhe_frontend_pre_styled_ui::button::button` の既定 `type="button"`
-//! のまま用い、action は持たない。氏名・役職・説明文はすべて架空のもの
+//! `crate::blocks` モジュール doc の不変条件どおり、フォーム・状態機械を持たない
+//! 静的な合成例。ボタンは `fandhe_frontend_pre_styled_ui::button::button` の既定
+//! `type="button"` のまま用い、action は持たない。氏名・役職・説明文はすべて架空
 //! （実在の人物・企業・ブランドとは無関係）。
 
 use crate::blocks::dummy_assets;
@@ -463,8 +454,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-team-avatar-grid` だが、[`demo`] が
 /// 返すルート `div` の class は `blocks-team-avatar-grid-layout` という
-/// 別名にする（`stats_cards`/`footer_link_columns` と同じ Bugbot 教訓の
-/// 回避）。
+/// 別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-team-avatar-grid-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-team-avatar-grid-head] {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: var(--fandhe-space-2);\n  margin-bottom: var(--fandhe-space-8);\n  max-width: 36rem;\n  margin-inline: auto;\n}\n\
@@ -556,7 +546,7 @@ mod tests {
 
     /// SNS リンクが `target="_blank"` + `rel="noopener noreferrer"` を持ち、
     /// アクセシブル名（`aria-label`）が遷移先と食い違わない固定文字列で
-    /// あることを固定する（PR #3271 の Bugbot 教訓）。
+    /// あることを固定する。
     #[test]
     fn demo_social_links_are_external_with_fixed_accessible_name() {
         let html = render(&demo());

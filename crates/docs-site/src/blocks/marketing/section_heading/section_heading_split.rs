@@ -1,86 +1,71 @@
-//! `section-heading-split` block（イシュー #2798。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下）。「タグラインの下に、左列の大見出しと
-//! 右列の説明・操作を置き、`lg` 以上で横並びにする」セクション見出しの
-//! 合成例。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない（`newsletter_split`
-//! と同じライセンス上の転記制限）。
+//! `section-heading-split` block。「タグラインの下に、左列の大見出しと右列の
+//! 説明・操作を置き、`lg` 以上で横並びにする」セクション見出しの合成例。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`newsletter_split` と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
 //! `badge` / `heading` / `text` / `button` / `field` / `input_group` /
-//! `input` / `clipboard` / `visually_hidden` の 9 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! `input` / `clipboard` / `visually_hidden` の 9 部品のみ（[`BLOCK`] の
+//! `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # 5 インスタンスで variant/tone 差分を表現する
 //!
-//! [`newsletter_split`](super::super::newsletter::newsletter_split) と
-//! 同型の「1 block・複数インスタンス縦積み」構成で、集約元 7 件を
-//! 次の 5 行へ集約して表す。
+//! [`newsletter_split`](super::super::newsletter::newsletter_split) と同型の
+//! 「1 block・複数インスタンス縦積み」で、集約元 7 件を次の 5 行へ集約する。
 //!
 //! - 行 1 `variant="description" tone="plain"`: 説明文のみの基準形。
-//! - 行 2 `variant="description" tone="accent"`: 基準形と同じ内容だが
-//!   `--fandhe-color-accent` 面のアクセント背景差分。
-//! - 行 3 `variant="actions" tone="plain"`: 説明 + ボタン 2 個（Primary /
-//!   Outline）。
-//! - 行 4 `variant="email" tone="plain"`: 説明 + メールアドレス入力
-//!   （`field` > `input_group` > [`input`, `input_group::addon` >
-//!   `button`]）。
-//! - 行 5 `variant="command" tone="plain"`: 説明 + コマンドのコピー欄
-//!   （`clipboard`）。
+//! - 行 2 `variant="description" tone="accent"`: 基準形と同じ内容で背景だけ `--fandhe-color-accent` 面。
+//! - 行 3 `variant="actions" tone="plain"`: 説明 + ボタン 2 個（Primary / Outline）。
+//! - 行 4 `variant="email" tone="plain"`: 説明 + メール入力（`field` >
+//!   `input_group` > [`input`, `input_group::addon` > `button`]）。
+//! - 行 5 `variant="command" tone="plain"`: 説明 + コピー欄（`clipboard`）。
 //!
 //! # レイアウト（`lg` で 2 列、右列は下端揃え）
 //!
-//! 各行は既定で縦積み（タグライン → 見出し → 右列の順）。`64rem`
+//! 既定は縦積み（タグライン → 見出し → 右列）。`64rem`
 //! （[`Breakpoint::Lg`](fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg)）
-//! 以上で左列（見出し）・右列（説明・操作）の 2 列へ切り替え、
-//! `align-items: end` で右列の下端を見出しブロックの下端へ揃える
-//! （テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! ため、`newsletter_split` 等と同じくリテラル値を直書きする）。`lg`
-//! 未満は 1 列の縦積みのため、揃えの問題は生じない。
+//! 以上で左列（見出し）・右列（説明・操作）の 2 列にし、`align-items: end`
+//! で右列の下端を見出しの下端へ揃える（`lg` 未満は 1 列の縦積みのため揃えの
+//! 問題は生じない）。breakpoint トークンは `@media` 条件式
+//! では解決できないため、`newsletter_split` 等と同じくリテラルを直書きする。
 //!
 //! # tone=accent の配色
 //!
 //! `plain`/`accent` は素の `div` へ
 //! `[data-blocks-section-heading-split-row][data-blocks-section-heading-split-tone="…"]`
-//! （属性 2 個 = 詳細度 (0,2,0)）で背景・文字色を上書きする
-//! （`newsletter_split` と同じ判断軸）。説明文は `accent` 面では
-//! [`TextVariant::Plain`]（`color` 宣言なし → 祖先の色を継承）、`plain`
-//! 面では [`TextVariant::Muted`] を使う（`Muted` は自身に
-//! `color: var(--fandhe-color-fg-muted)` を持つため祖先の反転配色を
-//! 上書きしてコントラストを崩すため、`newsletter_split` と同じ理由）。
-//! タグライン（`badge`）は `ColorPalette::Neutral` を使い、accent 面でも
-//! 淡色背景に溶けないコントラストを保つ。
+//! （属性 2 個 = 詳細度 (0,2,0)）で背景・文字色を上書きする。説明文は
+//! `accent` 面で [`TextVariant::Plain`]（`color` なし → 祖先を継承）、`plain`
+//! 面で [`TextVariant::Muted`]（自身が `--fandhe-color-fg-muted` を持つため
+//! accent 面で使うと反転配色を上書きしてコントラストを崩す）。タグライン
+//! （`badge`）は `ColorPalette::Neutral` で accent 面でも溶けないようにする。
 //!
 //! # 可視ラベルの代わりに `visually_hidden` + `<label for>`
 //!
-//! [`hero_email_signup`](super::super::hero::hero_email_signup) と
-//! 同じく、email 行・command 行のラベルは可視ラベルを出さず
-//! [`visually_hidden::root`] で包んだ [`field::label`] /
-//! [`clipboard::label`] が `<label for>` の関連付けでアクセシブル名を
-//! 確保する。email 行の `id` と command 行の clipboard `input` の `id`
-//! はそれぞれ一意にし、`for`/`id` の重複を作らない。
+//! [`hero_email_signup`](super::super::hero::hero_email_signup) と同じく、
+//! email 行・command 行のラベルは可視にせず [`visually_hidden::root`] で包んだ
+//! [`field::label`] / [`clipboard::label`] が `<label for>` でアクセシブル名を
+//! 確保する。email 行の `id` と command 行の clipboard `input` の `id` は
+//! それぞれ一意にし、`for`/`id` の重複を作らない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # clipboard は無 JS のため idle 状態で固定する
 //!
-//! コピー実処理・自動リセットはクライアント配線層（wasm-full）の責務
-//! であり、無 JS の docs サイトでは `copied = false` の idle 状態のみを
-//! 静的に描画する（`interactive_utilities.rs` の Clipboard Demo と同型）。
-//! コピー対象値は架空ではなく自プロジェクトの実コマンドにする
-//! （機微情報を含まない公開クレート名のみ）。
+//! コピー実処理・自動リセットはクライアント配線層（wasm-full）の責務で、
+//! 無 JS の docs サイトでは `copied = false` の idle 状態だけを描画する
+//! （`interactive_utilities.rs` の Clipboard Demo と同型）。コピー対象値は
+//! 架空ではなく自プロジェクトの実コマンド（機微情報を含まない公開クレート名のみ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない。文言はすべて独自の架空の日本語ダミー（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例。ボタンは
+//! `button::button` の既定 `type="button"` のまま送信先を持たない。文言は
+//! 独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -427,8 +412,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-section-heading-split` だが、`demo()`
 /// が返すルート `div` の class は `blocks-section-heading-split-layout`
-/// という別名にする（`newsletter_split`/`contact_split_info` と同じ
-/// Bugbot 教訓の回避）。
+/// という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-section-heading-split-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-section-heading-split-row] {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-4) var(--fandhe-space-8);\n  padding: var(--fandhe-space-6);\n  border-radius: var(--fandhe-radius-lg);\n}\n\

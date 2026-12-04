@@ -1,71 +1,65 @@
-//! `testimonial-card-grid` block（イシュー #2884。親トラッキング #2807
-//! 「Blocks マーケティング B」配下）。中央寄せの見出し・リード文の下に、
-//! 推薦文カードを 3 列（狭幅は 1 列）で並べる合成例。
+//! `testimonial-card-grid` block。中央寄せの見出し・リード文の下に、推薦文カードを
+//! 3 列（狭幅は 1 列）で並べる合成例。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `card` / `blockquote` / `avatar` / `button` /
-//! `icon` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `heading` / `text` / `card` / `blockquote` / `avatar` / `button` / `icon` の
+//! 7 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # インスタンス並記の理由
 //!
-//! 主参照（対応表 ID R0360、見出しの下に CTA ボタン）と集約元
-//! （R0355、カード内にロゴ）は装飾差分が大きいため、`pricing_tier_cards`
-//! と同じ判断で見出し（header）を 1 回だけ共有し、状態ラベル + カード
-//! grid の組を 2 インスタンス縦に並べる（`INSTANCES`）。R0727（特記事項
-//! なしの基本形）は独立インスタンス化せず、`with-cta` に「基本の 3 列
-//! カードグリッド」として包含する（`pricing_tier_cards` が鏡像の R1141 を
-//! 扱ったのと同じ方針、`site/blocks/testimonial-card-grid.md` の
-//! 「原案差分メモ」節に記載する）。
+//! 主参照（対応表 ID R0360、見出しの下に CTA ボタン）と集約元（R0355、カード内に
+//! ロゴ）は装飾差分が大きいため、`pricing_tier_cards` と同じ判断で見出し
+//! （header）を 1 回だけ共有し、状態ラベル + カード grid の組を 2 インスタンス
+//! 縦に並べる（`INSTANCES`）。R0727（特記事項なしの基本形）は独立させず、
+//! `with-cta` に「基本の 3 列カードグリッド」として包含する
+//! （`pricing_tier_cards` が鏡像の R1141 を扱ったのと同じ方針、
+//! `site/blocks/testimonial-card-grid.md` の「原案差分メモ」節に記載する）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading`/`text`/`card::root`/`blockquote::root`/`avatar::root`/
-//! `button`/`icon` は `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-testimonial-card-grid-*` 属性で渡す。`card::body`・
-//! `blockquote::caption` の子孫 `div`（byline）には `class` がそのまま
-//! 効くため、レイアウトは `.blocks-testimonial-card-grid-*` クラス
-//! セレクタを使う。
+//! `heading`/`text`/`card::root`/`blockquote::root`/`avatar::root`/`button`/
+//! `icon` は `drop_class_attr` で呼び出し側 `attrs` の `class` を黙って除去する
+//! ため、固有フックは `data-blocks-testimonial-card-grid-*` 属性で渡す。
+//! `card::body`・`blockquote::caption` の子孫 `div`（byline）には `class` が
+//! そのまま効くので、レイアウトは `.blocks-testimonial-card-grid-*` クラスを使う。
 //!
 //! # 詳細度
 //!
 //! `blockquote::caption` の横並び上書きは `blockquote` recipe の base
-//! （`[data-scope="blockquote"][data-part="caption"]`、詳細度 0,2,0）に
-//! 勝つ必要があるため、単独クラスではなく
-//! `[data-scope="blockquote"][data-part="caption"].blocks-testimonial-
-//! card-grid-meta`（詳細度 0,3,0）で上書きする
-//! （`testimonials_stack` の caption meta セレクタと同じ教訓）。
+//! （`[data-scope="blockquote"][data-part="caption"]`、詳細度 0,2,0）に勝つ
+//! 必要があるため、
+//! `[data-scope="blockquote"][data-part="caption"].blocks-testimonial-card-grid-meta`
+//! （詳細度 0,3,0）で上書きする
+//! （`testimonials_stack` の caption meta セレクタと同じ）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo`（h2）を出すため、header の見出しは
-//! `HeadingLevel::H3` にする。インスタンスの状態ラベルは見出しにせず
-//! `text`（Muted）にする（`pricing_tier_cards` と同じ判断）。
+//! ページ側が `## Demo`（h2）を出すため、header の見出しは `HeadingLevel::H3`。
+//! インスタンスの状態ラベルは見出しにせず `text`（Muted）にする
+//! （`pricing_tier_cards` と同じ判断）。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため、
-//! 既存 block と同じく `48rem`（Md 相当）をリテラルで直書きする。
+//! breakpoint トークンは `@media` 条件式の中では解決できないため、既存 block と
+//! 同じく `48rem`（Md 相当）をリテラルで直書きする。
 //!
 //! # ロゴ・アバターの a11y（安全側の配慮）
 //!
-//! `with-logo` インスタンスのロゴは装飾用の自作幾何図形（六角形。実在
-//! ブランドのロゴ・商標は模さない）で `IconProps { label: None, .. }`
-//! （`aria-hidden="true"`）にする。社名はテキストで併記するため情報は
-//! 失われない。avatar の画像は `alt=""`（隣接する氏名テキストと同じ情報を
-//! 伝えるため装飾扱い）にし、無 JS のため `ImageStatus::Loaded` を明示する
-//! （`content_with_testimonial` と同じ判断）。
+//! `with-logo` のロゴは装飾用の自作幾何図形（六角形。実在ブランドのロゴ・商標は
+//! 模さない）で `IconProps { label: None, .. }`（`aria-hidden="true"`）。社名は
+//! テキストで併記するので情報は失われない。avatar の画像は `alt=""`（隣接する
+//! 氏名テキストと同じ情報のため装飾扱い）で、無 JS のため `ImageStatus::Loaded`
+//! を明示する（`content_with_testimonial` と同じ判断）。
 //!
 //! # 参照について
 //!
-//! 主参照は対応表 ID R0360。集約元は R0355（カード内ロゴ）・R0727
-//! （基本形、`with-cta` に包含）。取得手段・ファイル名・出典名・内部
-//! 識別子は記載しない（他 block と同じライセンス上の転記制限）。取り込む
-//! のは領域の配置と部品構成という構造のみで、文言・配色・アイコンは
-//! 独自に書く。参照との差分は
+//! 主参照は対応表 ID R0360。集約元は R0355（カード内ロゴ）・R0727（基本形、
+//! `with-cta` に包含）。取得手段・ファイル名・出典名・内部識別子は記載しない
+//! （他 block と同じライセンス上の転記制限）。取り込むのは領域の配置と部品構成
+//! のみで、文言・配色・アイコンは独自に書く。参照との差分は
 //! `site/blocks/testimonial-card-grid.md` の「原案差分メモ」節に記載する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -403,10 +397,10 @@ pub const BLOCK: Block = Block {
 /// `blockquote::root`（`<figure>`）は既定で `display: block` のため、
 /// 子の `caption` へ `margin-top: auto` を付けても auto margin は flex/grid
 /// コンテナの子にしか効かず、引用文の長さがカードごとに異なると著者行の
-/// 高さが揃わない（PR #3309 レビュー指摘）。`.blocks-testimonial-card-grid-
-/// body` 配下に限定して `blockquote::root` を縦方向 flex コンテナ化し
-/// （`flex: 1` で `body` の残り高さいっぱいに伸ばす）、`caption` の
-/// `margin-top: auto` を機能させる。
+/// 高さが揃わない。
+/// `.blocks-testimonial-card-grid-body` 配下に限定して `blockquote::root`
+/// を縦方向 flex コンテナ化し（`flex: 1` で `body` の残り高さいっぱいに
+/// 伸ばす）、`caption` の `margin-top: auto` を機能させる。
 const LAYOUT_CSS: &str = "\
 .blocks-testimonial-card-grid-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 .blocks-testimonial-card-grid-header {\n  display: flex;\n  flex-direction: column;\n  gap: 0.75rem;\n  max-width: 40rem;\n  text-align: center;\n  margin-inline: auto;\n}\n\
@@ -502,14 +496,14 @@ mod tests {
         ));
         // 著者行の下部揃え（margin-top: auto）が効くには blockquote::root
         // が縦方向 flex コンテナである必要がある（モジュール doc
-        // 「著者行の下部揃え」節、PR #3309 レビュー指摘の回帰）。
+        // 「著者行の下部揃え」節）。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"blockquote\"][data-part=\"root\"] {\n  display: flex;\n  flex-direction: column;\n  flex: 1;\n}"
         ));
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = demo_html();

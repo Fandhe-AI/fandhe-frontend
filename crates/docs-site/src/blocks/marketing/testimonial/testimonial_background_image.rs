@@ -1,73 +1,65 @@
-//! `testimonial-background-image` block（イシュー #2883。親トラッキング
-//! #2731「Blocks 目的別パーツ拡充ツリー」配下、`crate::blocks::
-//! marketing::testimonial` カテゴリ 2 件目の block）。
+//! `testimonial-background-image` block（Marketing / Testimonial カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 参照元は「背景画像の上に暗幕を重ね、中央のパネルにロゴ・引用文・
-//! 著者を置く」構造のみを参照し、Rust/CSS で独自に再実装する（対応表
-//! ID R1362、基準形）。集約元は同一 1 件のみで差分はない
-//! （`site/blocks/testimonial-background-image.md` の「原案差分メモ」
-//! 節参照）。
+//! 参照元は「背景画像の上に暗幕を重ね、中央のパネルにロゴ・引用文・著者を置く」
+//! 構造のみを参照し、Rust/CSS で独自に再実装する（対応表 ID R1362、基準形）。
+//! 集約元は同一 1 件のみで差分はない
+//! （`site/blocks/testimonial-background-image.md` の「原案差分メモ」節参照）。
 //!
 //! # 使用部品
 //!
-//! `blockquote`（引用文・出典）/ `image`（背景画像）/ `icon`（ロゴ）の
-//! 3 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `blockquote`（引用文・出典）/ `image`（背景画像）/ `icon`（ロゴ）の 3 部品
+//! （[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `blockquote::root`/`image::image`/`icon::icon` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、本 block 固有のフックは `data-blocks-testimonial-
-//! background-image-*` の `data-*` 属性で渡す（`stats_background_image`
-//! と同じ判断軸）。素の `div` は `class` をそのまま透過するため、それらの
-//! みを `class` でフックする。
+//! `blockquote::root`/`image::image`/`icon::icon` は `drop_class_attr` で呼び出し
+//! 側 `attrs` の `class` を黙って除去するため、固有フックは
+//! `data-blocks-testimonial-background-image-*` の `data-*` 属性で渡す
+//! （`stats_background_image` と同じ判断軸）。素の `div` は `class` を透過する
+//! ので、それだけを `class` でフックする。
 //!
 //! # 背景画像は共通ダミー素材
 //!
-//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン
-//! 背景タイル SVG）を使う。`data:` URI は `is_safe_url`（REQ-1）が拒否する
-//! ため使わない（イシュー #1562 の教訓）。
+//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン背景
+//! タイル SVG）を使う。`data:` URI は `is_safe_url`（REQ-1）が拒否するため使わない。
 //!
 //! # 暗幕と文字色の設計判断
 //!
-//! `stats_background_image` と同じ反転ペアを採用する: 暗幕を
-//! `--fandhe-color-fg` ベース、文字を `--fandhe-color-bg` ベースにする。
-//! パネル面はさらに一段暗い半透明の塗りにし、暗幕単独より読みやすくする。
-//! 色リテラル（`#…`/`white`/`black`）は使わず、`--fandhe-*` トークンと
-//! `color-mix()` のみで表現する。
+//! `stats_background_image` と同じ反転ペア: 暗幕を `--fandhe-color-fg` ベース、
+//! 文字を `--fandhe-color-bg` ベースにする。パネル面はさらに一段暗い半透明の
+//! 塗りにして暗幕単独より読みやすくする。色リテラル（`#…`/`white`/`black`）は
+//! 使わず、`--fandhe-*` トークンと `color-mix()` のみで表す。
 //!
 //! # 背景画像フックの詳細度
 //!
-//! `image::image` の recipe base 宣言（`[data-scope="image"]
-//! [data-part="root"] { height: auto; ... }`、詳細度 0,2,0）に勝たせる
-//! ため、本 block 固有フックも同じ 2 属性セレクタへ前置し、ソース順
-//! （`blocks.css` は `pre-styled-ui.css` より後に読み込まれる）で
-//! 後勝ちさせる（`stats_background_image`/`error_page_background_image`
-//! と同じ教訓）。
+//! `image::image` の recipe base 宣言（`[data-scope="image"][data-part="root"]
+//! { height: auto; ... }`、詳細度 0,2,0）に勝たせるため、固有フックも同じ 2 属性
+//! セレクタへ前置し、ソース順（`blocks.css` は `pre-styled-ui.css` より後に
+//! 読み込まれる）で後勝ちさせる（`stats_background_image`/
+//! `error_page_background_image` と同じ）。
 //!
 //! # blockquote の上書き詳細度
 //!
-//! `[data-scope="blockquote"][data-part="root"]`（base 宣言、詳細度
-//! 0,2,0）と variant 宣言（`.blocks-*` クラス、詳細度 0,1,0 合算）に
-//! 勝たせるため、パネル祖先クラスを含む 4 セレクタ（詳細度 0,4,0）で
-//! 左罫線の除去と `--fandhe-blockquote-caption-fg` の上書きを行う。
+//! `[data-scope="blockquote"][data-part="root"]`（base 宣言、詳細度 0,2,0）と
+//! variant 宣言（`.blocks-*` クラス、詳細度 0,1,0 合算）に勝たせるため、パネル
+//! 祖先クラスを含む 4 セレクタ（詳細度 0,4,0）で左罫線の除去と
+//! `--fandhe-blockquote-caption-fg` の上書きを行う。
 //!
 //! # レスポンシブ（`48rem` のリテラルを直書きする理由）
 //!
-//! 他の Blocks（`stats_background_image` 等）と同じく、`pre-styled-ui`
-//! の breakpoint トークンは `SlotRecipe` 経由の変数生成専用であり、
-//! docs-site の生 CSS（`format!`/文字列 const で組み立てる）へ直接
-//! 参照する経路を持たないため、リテラル値を直書きする（意図的な差分、
-//! 既存 Blocks 全件と同じ判断）。
+//! `pre-styled-ui` の breakpoint トークンは `SlotRecipe` 経由の変数生成専用で、
+//! docs-site の生 CSS（`format!`/文字列 const）から直接参照する経路が無いため、
+//! 他の Blocks（`stats_background_image` 等）と同じくリテラルを直書きする
+//! （意図的な差分、既存 Blocks 全件と同じ判断）。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。静的表示のみで送信処理・データ取得は一切持たない。文言は
-//! すべて `crate::blocks::dummy_assets` の架空データであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! 静的表示のみで送信処理・データ取得は持たない。文言はすべて
+//! `crate::blocks::dummy_assets` の架空データで、実企業名・実サービス名・
+//! 実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

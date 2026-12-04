@@ -1,29 +1,25 @@
-//! `testimonial-centered-quote` block（イシュー #2885）。親トラッキング
-//! #2807「Blocks 目的別パーツ拡充（phase:2 マーケティング B）」配下、
-//! 対応表 ID R0354 を主参照とする合成例。集約元 R0358（引用アイコン + 1
-//! 行キャプション）/ R0359（アバター右下にロゴバッジ）/ R0724 /
-//! R1359（上にロゴ）/ R1364（星 5 個）の差分は
-//! `site/blocks/testimonial-centered-quote.md`「集約元との差分メモ」節に
-//! 記す（対応表 ID のみを記す契約、参照元の文言・配色・実ブランドロゴは
-//! 持ち込まない）。
+//! `testimonial-centered-quote` block。対応表 ID R0354 を主参照とする合成例。
+//! 集約元 R0358（引用アイコン + 1 行キャプション）/ R0359（アバター右下にロゴ
+//! バッジ）/ R0724 / R1359（上にロゴ）/ R1364（星 5 個）の差分は
+//! `site/blocks/testimonial-centered-quote.md`「集約元との差分メモ」節に記す
+//! （対応表 ID のみを記す契約、参照元の文言・配色・実ブランドロゴは持ち込まない）。
 //!
 //! # 使用部品
 //!
-//! `blockquote` / `avatar` / `icon` / `text` の 4 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `blockquote` / `avatar` / `icon` / `text` の 4 部品（[`BLOCK`] の `parts` に
+//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs`
+//! が検証する）。
 //!
 //! # 4 variant の並記
 //!
 //! 上部の飾り・著者表示だけが異なる 4 variant を 1 ページに縦に並べる
-//! （`super::header::header_simple_bar` の「4 variant の並記」と同型）。
-//! 各 variant の見出し（[`caption_label`]）と testimonial 本体
-//! （[`testimonial`]）は [`labeled_variant`] が 1 つのラッパーへまとめ、
-//! ラッパー内の間隔（`--fandhe-space-3`）と 4 組間の間隔（stack 側
-//! `--fandhe-space-8`）を区別する（`super::feature::feature_tabs_panel`
-//! の `.blocks-feature-tabs-panel-variant` と同型。見出しと隣の
-//! testimonial が等距離になり区切りが読み取れない状態の是正、
-//! PR #3310 レビュー指摘）。
+//! （`super::header::header_simple_bar` の「4 variant の並記」と同型）。各
+//! variant の見出し（[`caption_label`]）と本体（[`testimonial`]）は
+//! [`labeled_variant`] が 1 つのラッパーにまとめ、ラッパー内の間隔
+//! （`--fandhe-space-3`）と 4 組間の間隔（stack 側 `--fandhe-space-8`）を
+//! 区別する（`super::feature::feature_tabs_panel` の
+//! `.blocks-feature-tabs-panel-variant` と同型。見出しと隣の testimonial が
+//! 等距離になり区切りが読み取れなくなるのを避ける）。
 //!
 //! | variant | 上部 | 著者表示 | 対応する集約元 |
 //! |---|---|---|---|
@@ -34,43 +30,40 @@
 //!
 //! # 中央寄せ・狭幅で引用文を 1 段小さくする
 //!
-//! [`LAYOUT_CSS`] は `text-align: center` + `margin-inline: auto` で中央
-//! 寄せを保つ。引用文（`blockquote::content`）の `font-size` は既定
-//! `--fandhe-font-font-size-xl` とし、`@media (min-width: 48rem)` で
-//! `--fandhe-font-font-size-2xl` へ上げる（モバイルファーストで「狭幅で
-//! 1 段小さい」を表す）。この 2 セレクタは `.blocks-testimonial-centered-
-//! quote-layout` 祖先クラスを必須の前置とする。`[data-scope="blockquote"]
-//! [data-part="content"]` は他 block の `blockquote` にも一致する汎用属性
-//! セレクタのため、祖先クラスなしでは `assets/blocks.css`（全 block の
-//! `layout_css` を単一ファイルへ連結する設計）を介して他 block の引用文
-//! サイズまで変えてしまう（PR #3310 レビュー指摘、`blocks::stylesheet`
-//! 参照）。
+//! [`LAYOUT_CSS`] は `text-align: center` + `margin-inline: auto` で中央寄せを
+//! 保つ。引用文（`blockquote::content`）の `font-size` は既定
+//! `--fandhe-font-font-size-xl`、`@media (min-width: 48rem)` で
+//! `--fandhe-font-font-size-2xl`（モバイルファーストで「狭幅で 1 段小さい」）。
+//! この 2 セレクタは `.blocks-testimonial-centered-quote-layout` 祖先クラスを
+//! 必須の前置とする。`[data-scope="blockquote"][data-part="content"]` は他
+//! block の `blockquote` にも一致する汎用セレクタで、祖先クラスなしでは
+//! `assets/blocks.css`（全 block の `layout_css` を単一ファイルへ連結する設計）を介して他
+//! block の引用文サイズまで変えてしまう（`blocks::stylesheet` 参照）。
 //!
 //! # 罫線の打ち消し（詳細度対策）
 //!
-//! `blockquote::root` は左罫線（`border-inline-start`）を持つが、本 block
-//! は引用文を主役にした中央寄せ表示のため、`super::super::content::
-//! content_with_testimonial` と同じ判断で
-//! `[data-scope="blockquote"][data-part="root"][data-*]`（詳細度 (0,3,0)）
-//! で打ち消す。
+//! `blockquote::root` の左罫線（`border-inline-start`）は、引用文を主役にした
+//! 中央寄せのため `super::super::content::content_with_testimonial` と同じ判断で
+//! `[data-scope="blockquote"][data-part="root"][data-*]`（詳細度 (0,3,0)）で
+//! 打ち消す。
 //!
 //! # 星評価・ロゴバッジは装飾（アクセシブルネームは氏名テキストが担う）
 //!
-//! 星 5 個は `icon::IconProps { label: None, .. }`（`aria-hidden`）を 5 個
-//! 並べ、`role="img"` + `aria-label="5 段階中 5 の評価"` のラッパーで囲む。
-//! ロゴバッジ（[`avatar::badge`]）も装飾扱いとし、隣接する氏名テキストが
-//! アクセシブルネームを担う（[`avatar::image`] は `alt=""`）。
+//! 星 5 個は `icon::IconProps { label: None, .. }`（`aria-hidden`）を並べ、
+//! `role="img"` + `aria-label="5 段階中 5 の評価"` のラッパーで囲む。ロゴバッジ
+//! （[`avatar::badge`]）も装飾で、隣接する氏名テキストがアクセシブルネームを
+//! 担う（[`avatar::image`] は `alt=""`）。
 //!
 //! # 静的表示（無 JS）・`<form>` を持たない
 //!
-//! docs サイトは JS ハイドレーションを行わないため、本 Demo は静的な
-//! 初期状態のみを描く。`crate::blocks` モジュール doc「セキュリティ不変
-//! 条件」節に従い `<form>`・送信処理・状態機械を持たない。
+//! docs サイトは JS ハイドレーションを行わず静的な初期状態のみを描く。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従い `<form>`・
+//! 送信処理・状態機械を持たない。
 //!
 //! # 文言は架空
 //!
-//! 引用文・氏名・役職・社名は `crate::blocks::dummy_assets` のダミー
-//! 素材を使う（実在の人物・企業・ブランドを使わない）。
+//! 引用文・氏名・役職・社名は `crate::blocks::dummy_assets` のダミー素材
+//! （実在の人物・企業・ブランドを使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

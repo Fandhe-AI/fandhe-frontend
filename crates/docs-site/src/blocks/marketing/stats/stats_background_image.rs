@@ -1,6 +1,5 @@
-//! `stats-background-image` block（イシュー #2801。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー、phase:1」配下、`crate::blocks::
-//! marketing::stats` カテゴリ）。
+//! `stats-background-image` block（`crate::blocks::marketing::stats`
+//! カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
@@ -32,7 +31,7 @@
 //!
 //! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン
 //! 背景タイル SVG）を使う。`data:` URI は `is_safe_url`（REQ-1）が拒否する
-//! ため使わない（イシュー #1562 の教訓）。
+//! ため使わない。
 //!
 //! # 暗幕と文字色の設計判断（常に明るい前景トークンが無いことへの対応）
 //!
@@ -53,10 +52,9 @@
 //! `[data-scope="image"][data-part="root"] { height: auto; ... }`
 //! （詳細度 0,2,0）を持つため、本 block 固有フック単独属性セレクタ
 //! （詳細度 0,1,0）のまま `height: 100%` を宣言しても base 側が勝つ
-//! （`error_page_background_image` と同じ教訓、PR #3207 レビュー指摘）。
-//! 是正として base と同じ 2 属性セレクタへ前置し、詳細度を base と同値に
-//! したうえでソース順（`blocks.css` は `pre-styled-ui.css` より後に読み
-//! 込まれる）で後勝ちさせる。
+//! （`error_page_background_image` と同じ）。このため base と同じ 2 属性
+//! セレクタへ前置して詳細度を base と同値にし、ソース順（`blocks.css` は
+//! `pre-styled-ui.css` より後に読み込まれる）で後勝ちさせる。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!

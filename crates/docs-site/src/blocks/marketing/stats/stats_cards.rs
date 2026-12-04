@@ -1,76 +1,67 @@
-//! `stats-cards` block（イシュー #2802。親トラッキング #2738 / #2730 系
-//! 「Blocks 目的別パーツ拡充」配下、Marketing / Stats カテゴリ。
-//! 対応表 ID R0705（主参照）・R0338/R0341/R1300/R1304/R1309/R1310
-//! （集約元、計 7 件）を構造の参照元とする合成例。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`contact_split_info` と同じ
-//! ライセンス上の転記制限）。
+//! `stats-cards` block（Marketing / Stats カテゴリ）。対応表 ID R0705（主参照）・
+//! R0338/R0341/R1300/R1304/R1309/R1310（集約元、計 7 件）を構造の参照元とする
+//! 合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`contact_split_info` と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `card` / `stat` / `icon` の 6 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `badge` / `heading` / `text` / `card` / `stat` / `icon` の 6 部品のみ
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 3 変種構成（集約元との差分は Demo の並記で扱う）
 //!
 //! 1. **基準形**（R0705 主参照・R1300「中央見出し + カード 4 件」・R1309
 //!    「見出し + カード化した指標 3 列」・R1310「カード + アイコンバッジ +
 //!    増減表示 + 下部リンク帯」を統合）: 中央寄せの見出し（eyebrow badge +
-//!    heading + 説明文）+ カード 4 枚。各カードは装飾アイコン + 増減
-//!    badge（up/down indicator）+ `stat`（label/value/help）+ footer の
-//!    補足テキスト帯。R1310 の「下部リンク帯」は使用部品に `link` が無い
-//!    ため本物のリンクにはせず、`card::footer` のテキスト帯へ置き換えた
-//!    （差分メモは `site/blocks/stats-cards.md` 参照）。
-//! 2. **淡色パネル + 大アイコン**（R0338「アイコン付きカード 3 枚」・
-//!    R0341「淡色パネル + 大アイコン 3 枚」を統合）: 左寄せ見出し + カード
-//!    3 枚。`CardVariant::Subtle` の中に大きい装飾アイコン（`Size::Xl`）を
-//!    面色パネルへ収め、`stat` を並べる。増減 badge は持たない。
+//!    heading + 説明文）+ カード 4 枚。各カードは装飾アイコン + 増減 badge
+//!    （up/down indicator）+ `stat`（label/value/help）+ footer の補足テキスト
+//!    帯。R1310 の「下部リンク帯」は使用部品に `link` が無いため本物のリンクに
+//!    せず `card::footer` のテキスト帯にした（差分メモは `site/blocks/stats-cards.md`）。
+//! 2. **淡色パネル + 大アイコン**（R0338「アイコン付きカード 3 枚」・R0341
+//!    「淡色パネル + 大アイコン 3 枚」を統合）: 左寄せ見出し + カード 3 枚。
+//!    `CardVariant::Subtle` の中に大きい装飾アイコン（`Size::Xl`）を面色
+//!    パネルへ収め、`stat` を並べる。増減 badge は持たない。
 //! 3. **段状**（R1304「高さ違いの段状カード 3 枚。色違いは持ち込まない」）:
 //!    `CardVariant::Elevated` のカード 3 枚に `data-blocks-stats-cards-step`
-//!    （`1`〜`3`）を付与し、`md` 以上でのみ `min-height` を段階的に変えて
-//!    段差を表現する（`md` 未満は 1 列で段差をなくす）。色違いの装飾は
-//!    使わない（テーマの面色のみで見せる要件どおり）。
+//!    （`1`〜`3`）を付け、`md` 以上でのみ `min-height` を段階的に変えて段差を
+//!    表す（`md` 未満は 1 列で段差なし）。色違いの装飾は使わない（テーマの面色のみで見せる要件どおり）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各変種見出しは
-//! `HeadingLevel::H3` にする。カード内の項目名は `card::title`
-//! （`<h3>` 固定）を使うと変種見出しと同じレベルになって階層が崩れるため、
-//! `stat::label`（`<dt>`）で表し `heading` を増やさない
+//! ページ側が `## Demo` として `h2` を出すため、各変種見出しは `HeadingLevel::H3`。
+//! カード内の項目名は `card::title`（`<h3>` 固定）だと変種見出しと同じレベルで
+//! 階層が崩れるため、`stat::label`（`<dt>`）で表し `heading` を増やさない
 //! （`contact_split_info` の窓口名/拠点名と同じ判断）。
 //!
 //! # `text` の名前衝突
 //!
 //! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
 //! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! 同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # 自作幾何アイコン
 //!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `contact_split_info::geo_icon` と同型の自作ヘルパ [`geo_icon`] で描く。
-//! `path` へ `fill="none"` + `stroke="currentColor"` を明示し、
-//! `icon::icon` の `<svg>` 側が固定で持つ `fill="currentColor"`（塗り面）を
-//! 上書きして線画として描画する。いずれも隣に可視テキストがあるため装飾
-//! 扱い（`IconProps::label` は `None` のまま、`aria-hidden="true"`）とする。
-//! `stat::up_indicator`/`down_indicator` も装飾用途で `aria-hidden` 固定
-//! （変化率は隣接テキストで伝わるため色だけに頼らない、WCAG 1.4.1）。
+//! lucide 等の path を複製しないため、`contact_split_info::geo_icon` と同型の
+//! 自作ヘルパ [`geo_icon`] で描く。`path` に `fill="none"` + `stroke="currentColor"`
+//! を明示し、`icon::icon` の `<svg>` が固定で持つ `fill="currentColor"` を
+//! 上書きして線画にする。いずれも隣に可視テキストがあるため装飾扱い
+//! （`IconProps::label` は `None`、`aria-hidden="true"`）。`stat::up_indicator`/
+//! `down_indicator` も `aria-hidden` 固定（変化率は隣接テキストで伝わり、色だけに
+//! 頼らない、WCAG 1.4.1）。
 //!
 //! # ブレークポイント（48rem/64rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px =
-//! 48rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`contact_split_info` と同じ判断）。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の
+//! `Md`（768px = 48rem）・`Lg`（1024px = 64rem）と一致するリテラルを
+//! [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。文言・数値はすべて架空のもの
-//! （実企業名・実データ・PII を含まない）。
+//! `crate::blocks` モジュール doc の不変条件どおり、フォーム・状態機械を持たない
+//! 静的な合成例。文言・数値はすべて架空（実企業名・実データ・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -511,8 +502,7 @@ pub const BLOCK: Block = Block {
 /// # ルート class を `demo_class` と別名にする理由
 ///
 /// [`Block::demo_class`] は `blocks-stats-cards` だが、`demo()` が返す
-/// ルート `div` の class は `blocks-stats-cards-layout` という別名にする
-/// （`contact_split_info` と同じ Bugbot 教訓の回避）。
+/// ルート `div` の class は `blocks-stats-cards-layout` という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-stats-cards-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-stats-cards-section-head] {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: var(--fandhe-space-2);\n  margin-bottom: var(--fandhe-space-6);\n}\n\

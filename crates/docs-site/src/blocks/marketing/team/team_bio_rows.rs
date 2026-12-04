@@ -1,4 +1,4 @@
-//! `team-bio-rows` block（イシュー #2880。親トラッキング #2807）。
+//! `team-bio-rows` block（Marketing / Team カテゴリ）。
 //!
 //! # 使用部品
 //!

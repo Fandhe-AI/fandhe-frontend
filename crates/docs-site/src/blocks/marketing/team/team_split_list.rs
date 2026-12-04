@@ -1,50 +1,45 @@
-//! `team-split-list` block（イシュー #2882。親トラッキング #2807「Blocks
-//! マーケティング B」配下、Marketing / Team カテゴリ 2 件目の block）。
-//! 左に見出し・説明（任意でボタン）、右にメンバー一覧を置く分割レイアウトの
-//! 合成例。対応表 ID R0351（主参照）・R1349/R1353（集約元、計 3 件）を
-//! 構造の参照元とする。出典の固有名・ファイル名は記載しない
-//! （`team_avatar_grid` と同じライセンス上の転記制限）。
+//! `team-split-list` block（Marketing / Team カテゴリ）。左に見出し・説明
+//! （任意でボタン）、右にメンバー一覧を置く分割レイアウトの合成例。対応表 ID
+//! R0351（主参照）・R1349/R1353（集約元、計 3 件）を構造の参照元とする。
+//! 出典の固有名・ファイル名は記載しない（`team_avatar_grid` と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
 //! `heading` / `text` / `avatar` / `image` / `button` / `link` / `icon` の
-//! 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! 7 部品のみ（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # 3 変種構成（集約元との差分は Demo の並記で扱う）
 //!
-//! 1. **基準形**（R0351 主参照）: 左に見出し + 説明文 + ボタン 2 個
-//!    （Solid/Outline）。右にメンバー 4 人（2 列）、円形 avatar + 氏名 +
-//!    役職 + 短い紹介文 + SNS アイコンリンク 1 個。
-//! 2. **小アバター・コンパクト**（R1349）: 左は見出し + 説明のみ（ボタン
-//!    なし）。右にメンバー 6 人（2 列）、小さい円形 avatar を横に置き隣に
-//!    氏名・役職を並べる。紹介文・SNS は持たない。
-//! 3. **写真 + 紹介文**（R1353）: 左は見出し + 説明。右にメンバー 3 人
-//!    （2 列）、3:2 の装飾写真 + 氏名 + 役職 + 紹介文 + SNS。
+//! 1. **基準形**（R0351 主参照）: 左に見出し + 説明文 + ボタン 2 個（Solid/
+//!    Outline）。右にメンバー 4 人（2 列）、円形 avatar + 氏名 + 役職 + 短い
+//!    紹介文 + SNS アイコンリンク 1 個。
+//! 2. **小アバター・コンパクト**（R1349）: 左は見出し + 説明のみ（ボタンなし）。
+//!    右にメンバー 6 人（2 列）、小さい円形 avatar の隣に氏名・役職。紹介文・
+//!    SNS は持たない。
+//! 3. **写真 + 紹介文**（R1353）: 左は見出し + 説明。右にメンバー 3 人（2 列）、
+//!    3:2 の装飾写真 + 氏名 + 役職 + 紹介文 + SNS。
 //!
 //! # レイアウト（左右分割・2 列一覧のブレークポイント）
 //!
-//! `64rem` 未満は見出しの下にメンバー一覧が続く縦積み 1 カラム、`64rem`
-//! 以上で左 1/3・右 2/3 の 2 カラムへ切り替える（`grid-template-columns:
-//! minmax(0, 1fr) minmax(0, 2fr)`）。メンバー一覧自体は `48rem` 以上で
-//! 2 列（狭幅では見出しの下に 1 列で続く、Issue 本文の要件）。テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため
-//! （CSS custom property は宣言側でのみ有効）、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px =
-//! 48rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`team_avatar_grid`/`stats_cards` と同じ判断）。
+//! `64rem` 未満は見出しの下にメンバー一覧が続く縦積み 1 カラム、`64rem` 以上で
+//! 左 1/3・右 2/3 の 2 カラム（`grid-template-columns: minmax(0, 1fr)
+//! minmax(0, 2fr)`）。メンバー一覧は `48rem` 以上で 2 列（狭幅では 1 列、
+//! Issue 本文の要件）。breakpoint トークンは `@media` 条件式では解決できない
+//! （CSS custom property は宣言側でのみ有効）ため、
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px = 48rem）・
+//! `Lg`（1024px = 64rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # 3:2 写真（`AspectRatio::Auto` + block 固有 CSS で表現する理由）
 //!
 //! `fandhe_frontend_pre_styled_ui::image::AspectRatio` は `Auto`/`Square`/
 //! `Landscape`(4:3)/`Portrait`/`Video`(16:9) のみで 3:2 を持たないため、
-//! `AspectRatio::Auto` を指定したうえで [`LAYOUT_CSS`] のセレクタ
+//! `AspectRatio::Auto` を指定し [`LAYOUT_CSS`] の
 //! `.blocks-team-split-list-layout [data-blocks-team-split-list-photo]`
 //! （詳細度 0,2,0）で `aspect-ratio: 3 / 2` を上書きする。`fd-image--aspect-
-//! ratio-auto`（詳細度 0,1,0）に確実に勝つための詳細度設計であり、
-//! `pre-styled-ui` 側へ 3:2 バリアントを追加する横断変更は行わない
-//! （実装計画「対象外」節参照）。
+//! ratio-auto`（詳細度 0,1,0）に確実に勝つ設計で、`pre-styled-ui` へ 3:2
+//! バリアントを追加する横断変更は行わない（実装計画「対象外」節参照）。
 //!
 //! # 画像 `alt=""` の理由
 //!
@@ -53,25 +48,23 @@
 //!
 //! # SNS リンク先の方針
 //!
-//! 架空人物には実在の SNS アカウントが存在しないため、全メンバーの SNS
-//! リンク先はリポジトリ [`REPO`] に統一する（`team_avatar_grid` と同じ
-//! 判断）。アクセシブル名は遷移先と食い違わない固定文字列を
-//! [`IconProps::label`] へ与え、`LinkProps { external: true, .. }` により
-//! `target="_blank"` + `rel="noopener noreferrer"` を headless 層が付与する
-//! （reverse tabnabbing 対策）。
+//! 架空人物には実在の SNS アカウントが無いため、全メンバーの SNS リンク先は
+//! リポジトリ [`REPO`] に統一する（`team_avatar_grid` と同じ判断）。
+//! アクセシブル名は遷移先と食い違わない固定文字列を [`IconProps::label`] へ
+//! 与え、`LinkProps { external: true, .. }` により `target="_blank"` +
+//! `rel="noopener noreferrer"` を headless 層が付与する（reverse tabnabbing 対策）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、変種見出しは `H3`、
-//! メンバー氏名は `H4` にする（`team_avatar_grid` と同型）。
+//! ページ側が `## Demo` として `h2` を出すため、変種見出しは `H3`、メンバー
+//! 氏名は `H4`（`team_avatar_grid` と同型）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは
-//! `fandhe_frontend_pre_styled_ui::button::button` の既定 `type="button"`
-//! のまま用い、action は持たない。氏名・役職・紹介文はすべて架空のもの
-//! （実在の人物・企業・ブランドとは無関係）。
+//! `crate::blocks` モジュール doc の不変条件どおり、フォーム・状態機械を持たない
+//! 静的な合成例。ボタンは `fandhe_frontend_pre_styled_ui::button::button` の
+//! 既定 `type="button"` のまま用い、action は持たない。氏名・役職・紹介文は
+//! すべて架空（実在の人物・企業・ブランドとは無関係）。
 
 use crate::blocks::dummy_assets;
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -430,7 +423,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-team-split-list` だが、[`demo`] が
 /// 返すルート `div` の class は `blocks-team-split-list-layout` という
-/// 別名にする（`team_avatar_grid`/`stats_cards` と同じ Bugbot 教訓の回避）。
+/// 別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-team-split-list-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-team-split-list-section] {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: var(--fandhe-space-6);\n}\n\

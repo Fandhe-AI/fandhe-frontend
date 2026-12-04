@@ -1,30 +1,26 @@
-//! `stats-timeline` block（イシュー #2805。親トラッキング #2730/#2738
-//! 「Blocks 目的別パーツ拡充（マーケティング A）」配下、対応表 ID R1303 の
-//! 1 件を構造の参照元とする合成例。日付付きの出来事（沿革）を横一列に
-//! 並べる）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `stats-timeline` block（対応表 ID R1303 の 1 件を構造の参照元とする合成例。
+//! 日付付きの出来事（沿革）を横一列に並べる）。取得手段・ファイル名・内部
+//! コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `separator` の 3 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `heading` / `text` / `separator` の 3 部品のみ（[`BLOCK`] の `parts` に一致
+//! させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
+//! 検証する）。新しい UI 部品は追加しない。
 //!
 //! # `timeline` 部品を使わない理由
 //!
-//! `crates/pre-styled-ui::timeline` は縦向きの沿革表示にしか対応していない
-//! （水平方向の配置を持たない）。本 block は「lg 以上で横 1 列」という
-//! 要求があるため `timeline` を使わず、配置は本ファイル固有の
-//! [`LAYOUT_CSS`] と `separator` の組み合わせで独自に構成する。
+//! `crates/pre-styled-ui::timeline` は縦向きの沿革表示にしか対応しておらず水平
+//! 方向の配置を持たない。本 block は「lg 以上で横 1 列」が要求のため `timeline`
+//! を使わず、本ファイル固有の [`LAYOUT_CSS`] と `separator` で独自に構成する。
 //!
 //! # レイアウト
 //!
-//! 見出し + リード文の下へ、出来事 4 件を並べる。各件は
-//! 「`<time>` 日付 → ドット + 罫線 → 題（`h4`）→ 説明」の縦積みで、
-//! `ol`（時系列であるためリスト意味論に `ol` を使う）の 1 項目として並ぶ。
+//! 見出し + リード文の下へ出来事 4 件を並べる。各件は「`<time>` 日付 →
+//! ドット + 罫線 → 題（`h4`）→ 説明」の縦積みで、時系列のため `ol` の 1 項目。
 //! ページ側が `## Demo` として `h2` を出すため、大見出しは `h3`
-//! （[`heading::HeadingLevel::H3`]）にする。
+//! （[`heading::HeadingLevel::H3`]）。
 //!
 //! - `lg`（64rem）以上: 4 列（横 1 列）
 //! - `sm`（40rem）以上 `lg` 未満: 2 列
@@ -32,43 +28,40 @@
 //!
 //! # ドット・罫線の実現手段
 //!
-//! ドットは装飾のみのため `aria-hidden="true"` を付けた `<span>` を
+//! ドットは装飾のため `aria-hidden="true"` の `<span>` を
 //! `border-radius: var(--fandhe-radius-full)` の円として CSS で描く。罫線は
-//! [`separator::separator`]（既定の `Horizontal`/`Solid`）を使い、
-//! `flex: 1 1 auto` で残り幅いっぱいへ伸ばす。
+//! [`separator::separator`]（既定の `Horizontal`/`Solid`）を `flex: 1 1 auto` で
+//! 残り幅いっぱいへ伸ばす。
 //!
 //! # ブレークポイント（40rem/64rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px =
-//! 40rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`section_heading_stats`/`contact_split_info` と同じ判断）。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の
+//! `Sm`（640px = 40rem）・`Lg`（1024px = 64rem）と一致するリテラルを
+//! [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # `drop_class_attr` と詳細度
 //!
-//! `heading` / `text` / `separator` はいずれも `drop_class_attr` で `class`
-//! を黙って除去するため、これらの部品には `data-blocks-stats-timeline-*`
-//! の data 属性フックを使う。素の `ol`/`li`/`div`/`time`/`span` には
-//! `.blocks-stats-timeline-*` の class を使う。`separator` は
-//! `[data-scope="separator"][data-part="root"]`（詳細度 0,2,0）の base 宣言
-//! （`border-width: 0`）を持つため、これに `flex` を追加する宣言は
+//! `heading` / `text` / `separator` は `drop_class_attr` で `class` を黙って除去
+//! するため `data-blocks-stats-timeline-*` の data 属性フックを使い、素の
+//! `ol`/`li`/`div`/`time`/`span` には `.blocks-stats-timeline-*` の class を使う。
+//! `separator` は `[data-scope="separator"][data-part="root"]`（詳細度 0,2,0）の
+//! base 宣言（`border-width: 0`）を持つため、`flex` を足す宣言は
 //! `[data-scope="separator"][data-part="root"][data-blocks-stats-timeline-rule]`
-//! のように前置して詳細度を揃える（`section_heading_stats` と同じ既知の
-//! 落とし穴への対策）。
+//! のように前置して詳細度を揃える（`section_heading_stats` と同じ）。
 //!
 //! # データ・文言
 //!
-//! 出来事 4 件は架空のプロジェクト沿革（実企業名・PII・実データは含まない、
-//! 原稿の導入文にも明記する）。コードフェンス単体でのコンパイルを保つため
-//! `dummy_assets` は参照せず、文言はすべてリテラルで直接持つ。日付・題は
-//! 4 件とも相異なる。
+//! 出来事 4 件は架空のプロジェクト沿革（実企業名・PII・実データを含まず、原稿の
+//! 導入文にも明記する）。コードフェンス単体のコンパイルを保つため
+//! `dummy_assets` は参照せず文言はリテラルで持つ。日付・題は 4 件とも相異なる。
 //!
 //! # `<form>` を持たない・静的表示
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である（本 block はそもそも開閉状態を持たない）。
+//! 不変条件」節に従い、フォーム・状態機械（開閉状態を含む）を持たない静的な
+//! 合成例。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -250,8 +243,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-stats-timeline` だが、`demo()` が返す
 /// ルート `div` の class は `blocks-stats-timeline-layout` という別名にする
-/// （`section_heading_stats`/`contact_split_info` と同じ Bugbot 教訓の
-/// 回避。ページ側が `demo_class` を `.blocks-demo` の隣に付与するラッパーと
+/// （ページ側が `demo_class` を `.blocks-demo` の隣に付与するラッパーと
 /// block 自身のレイアウトルートを区別するため）。
 const LAYOUT_CSS: &str = "\
 .blocks-stats-timeline-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
