@@ -1,4 +1,4 @@
-//! styled RadioCard（イシュー #747、親 #520/#545、Phase 3 親 #736）。
+//! styled RadioCard。
 //!
 //! chakra-ui `forms/radio-card` 相当のカード型選択 UI。ark-ui には
 //! radio-card 相当の anatomy は存在せず、chakra-ui が headless の
@@ -6,19 +6,19 @@
 //! クレートでもそのまま踏襲する。**headless-ui には手を入れない**（受け入れ
 //! 条件）。設計判断は [`crate::checkbox_card`] rustdoc と同型（本モジュールは
 //! RadioCard 版）。セキュリティ不変条件も [`crate::checkbox_card`] と同型に
-//! 統一した: 本モジュールは `STATE_RESERVED`/`HIDDEN_INPUT_RESERVED`/
+//! 統一している: 本モジュールは `STATE_RESERVED`/`HIDDEN_INPUT_RESERVED`/
 //! `drop_reserved` により、呼び出し側 `attrs` による `data-state`/
 //! `data-value`/`data-orientation`/`role`/`type`/`checked`/`name`/`value`/
 //! `disabled` 等の予約キーなりすましを fail-closed で除去する（下記
-//! 「セキュリティ不変条件」節参照）。イシュー #747 レビュー指摘を受けて
-//! 是正済み。既存の [`crate::radio_group`] 側には同型の欠落が残っており、
-//! 別イシューとして追跡する（下記「本イシューのスコープ外」節参照）。
+//! 「セキュリティ不変条件」節参照）。既存の [`crate::radio_group`] 側には
+//! 同型の欠落が残っており、別イシューとして追跡する
+//! （下記「本イシューのスコープ外」節参照）。
 //!
 //! # anatomy は pre-styled 層で新規定義する（[`crate::card`]/[`crate::checkbox_card`] 先例準拠）
 //!
-//! `fandhe_frontend_headless_ui::radio_group`（イシュー #536/#595）の 6
-//! anatomy パーツは `data-scope="radio-group"` に固定されており、カード型の
-//! 10 パーツ構成へそのまま拡張できない。本モジュールは新規 anatomy
+//! `fandhe_frontend_headless_ui::radio_group` の 6 anatomy パーツは
+//! `data-scope="radio-group"` に固定されており、カード型の 10 パーツ構成へ
+//! そのまま拡張できない。本モジュールは新規 anatomy
 //! `data-scope="radio-card"` を [`fandhe_frontend_headless_ui::anatomy`](mod@fandhe_frontend_headless_ui::anatomy) で
 //! 定義する。既存 `radio-group` scope とは完全に独立するため、
 //! [`crate::radio_group`] の CSS/属性契約と衝突しない。
@@ -26,14 +26,11 @@
 //! # 状態機械の再利用（受け入れ条件 1: 新規状態機械を作らない）
 //!
 //! [`fandhe_frontend_headless_ui::radio_group::RadioGroup`]（single-select
-//! 状態機械、イシュー #524/#536）をそのまま利用する。本モジュールから
-//! 再エクスポートしない（[`crate::radio_group`] は inherent `root()` を
-//! 持たないため再エクスポートしても実害がないが、本モジュールは独自
-//! anatomy を持ち `RadioGroup` に `item`/`item_control` 等の card 版
-//! inherent メソッドは存在しないため、呼び出し側は
+//! 状態機械）をそのまま利用し、本モジュールから再エクスポートしない
+//! （`RadioGroup` に `item`/`item_control` 等の card 版 inherent メソッドは
+//! 存在しない）。呼び出し側は
 //! `fandhe_frontend_headless_ui::radio_group::RadioGroup` を直接 import し、
-//! `.is_checked(value)` 等の問い合わせ結果を本モジュールのパーツ関数へ渡す
-//! 契約とする）。
+//! `.is_checked(value)` 等の問い合わせ結果を本モジュールのパーツ関数へ渡す。
 //!
 //! # anatomy パーツ構成（chakra-ui slot 準拠、10 パーツ）
 //!
@@ -51,12 +48,10 @@
 //! - [`item_addon`][]: `<div>`。任意の付加コンテンツ（アイコン等）。
 //! - [`item_indicator`][]: `<span>`。ラジオ円（[`crate::radio_group::item_control`]
 //!   相当の box-shadow inset ドット描画）。headless radio_group の
-//!   `item-control`（＝ラジオ円）と名前が同じだが、本モジュールの
-//!   `item_indicator` は別 anatomy（`data-scope="radio-card"`）のパーツで
-//!   あり衝突しない。
+//!   `item-control` とは別 anatomy（`data-scope="radio-card"`）のパーツで衝突しない。
 //! - [`item_hidden_input`][]: `<input type="radio">`。フォーム送信・
 //!   キーボード操作・グループ内排他選択の実体（`crates/headless-ui/src/radio_group.rs`
-//!   の `item_hidden_input` と同一属性契約、両ファイルを合わせて確認する契約）。
+//!   の `item_hidden_input` と同一属性契約）。
 //!
 //! # `item_hidden_input` の視覚的非表示化（[`crate::radio_group`] と同じ責務分担）
 //!
@@ -65,53 +60,44 @@
 //! （[`crate::radio_group::item_hidden_input`] の CSS と同一の 9 宣言）で
 //! 覆い隠し、`item_indicator` をカスタムラジオ円として描画する。
 //!
-//! # フォーカスリング（イシュー #1424 規約への canonical 化、イシュー #1491）
+//! # フォーカスリング（イシュー #1424 規約への canonical 化）
 //!
 //! 実フォーカスは [`item_hidden_input`] が受けるため、[`crate::radio_group`]
 //! の `item` と同型の [`StateCondition::FocusWithin`]（no-JS フォールバック）
 //! のみを [`item`] へ登録する。宣言列は `crate::recipe::focus_ring_declarations`
 //! （[`crate::recipe::FocusRingColor::Palette`] /
 //! [`crate::recipe::FocusRingOffset::Outside`]）が組み立てる canonical 形
-//! （`outline`/`outline-offset` の 2 宣言、トークン参照）へ統一し、以前の
-//! `:focus-within` 直書きは廃止した
-//! （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` 参照）。
+//! （`outline`/`outline-offset` の 2 宣言、トークン参照。
+//! `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` 参照）。
 //! `data-focus-visible`（wasm 配線によるキーボード操作専用リング）は
 //! `crates/wasm-full/src/focus_visible.rs` の `(scope, part)` マッピングに
-//! `"radio-card"` が未登録のため本イシューでは実装しない（フォローアップ、
-//! PR 本文参照）。
+//! `"radio-card"` が未登録のため実装しない（未実装のフォローアップ）。
 //!
-//! # スタイル調整（イシュー #1491、`item` slot のみ）
+//! # スタイル調整（`item` slot のみ）
 //!
-//! 親 #1490（chakra-ui `radio-card` / Radix Themes `radio-cards` 準拠の
-//! 見た目調整）の 1/2 分割で、担当範囲は `item`（カード枠）の状態表現に限る。
-//! `item-indicator`/`item-text`/`item-description`/`item-addon`/
-//! `item-control`/`item-content`/`item-hidden-input` および size バリアント
-//! は兄弟イシュー #1492（2/2）の担当であり、本イシューでは変更しない。
+//! chakra-ui `radio-card` / Radix Themes `radio-cards` 準拠の見た目調整のうち
+//! `item`（カード枠）の状態表現。他の slot と size バリアントは次節。
 //!
 //! 本イシューで `item` へ適用した変更:
 //! - hover: `crate::recipe::hover_bg_muted` を base へ、
 //!   `crate::recipe::hover_surface_declarations` を
-//!   [`StateCondition::Hover`] へ登録し、参照サイトと同様のカード面変化を
-//!   反映する。
-//! - disabled: `crate::recipe::disabled_declarations` へ置換（値は不変、
-//!   宣言順のみ変わる）。
+//!   [`StateCondition::Hover`] へ登録する（参照サイトと同様のカード面変化）。
+//! - disabled: `crate::recipe::disabled_declarations`。
 //! - transition: `crate::recipe::transition_declarations`
 //!   （`background, border-color, box-shadow` /
-//!   [`crate::recipe::MotionDuration::Fast`]）へ置換し、reduced-motion は
+//!   [`crate::recipe::MotionDuration::Fast`]）。reduced-motion は
 //!   `crate::theme::Theme::to_css` の一括上書きに委ねる。
 //! - `data-invalid`: `border-color` を `var(--fandhe-color-danger)` へ切り替える
-//!   状態を新規登録する（`box-shadow` は palette 色のまま残し、枠線のみで
+//!   状態を登録する（`box-shadow` は palette 色のまま残し、枠線のみで
 //!   invalid を表現する方針は [`crate::checkbox_card`] の `root` と同型）。
 //!   headless `radio_group` は現状 `data-invalid` を出力しないため
 //!   （Field #538 連携は headless 側の将来イシュー）、呼び出し側 `attrs`
 //!   パススルー（`ITEM_RESERVED` は非予約）で付与する契約とする。
 //!   `data-invalid` は境界線の視覚表現に留まる CSS フックであり、
 //!   支援技術への状態通知は別途 [`item_hidden_input`] の `attrs` へ
-//!   `aria-invalid="true"` を渡して併用することを呼び出し側の責務とする
-//!   （codex-review 指摘、イシュー #1491）。
+//!   `aria-invalid="true"` を渡して併用することを呼び出し側の責務とする。
 //!
-//! 意図的に参照サイトへ合わせない点（親 #1490 の比較チェックリスト・イシュー
-//! 本文参照）:
+//! 意図的に参照サイトへ合わせない点:
 //! - **variant 軸**（chakra `surface/subtle/outline/solid`、Radix
 //!   `surface/classic`）は追加しない。`root()`/`item()` のシグネチャ変更
 //!   （破壊的変更）を伴い、`checkbox`/`checkbox-card`/`radio-group` 等 Forms
@@ -120,77 +106,60 @@
 //! - **`data-readonly`** は参照サイトいずれも視覚差がないため非視覚化を維持する。
 //! - **`:focus-within` 継続**（`data-focus-visible` の wasm 配線は別クレート・
 //!   別イシューの担当、上記フォーカスリング節参照）。
-//! - **内部レイアウト**（label / description / addon / indicator / size
-//!   バリアント）はイシュー #1492 の担当（下記「スタイル調整（イシュー
-//!   #1492、内部レイアウト slot と size 軸）」節参照）。
 //!
-//! # スタイル調整（イシュー #1492、内部レイアウト slot と size 軸）
+//! # スタイル調整（内部レイアウト slot と size 軸）
 //!
-//! 親 #1490 の 2/2 分割で、担当範囲は上記 #1491（`item` slot の状態表現）
-//! を除く内部レイアウト slot（[`label`]/[`item_control`]/[`item_content`]/
-//! [`item_text`]/[`item_description`]/[`item_addon`]/[`item_indicator`]）と
-//! size バリアント（`recipe` が `root` へ登録する `--fandhe-radio-card-*`
-//! custom property 群）。同型の先例 checkbox-card 2/2（イシュー #1458）の
-//! 変更パターンをそのまま写像する。
+//! `item` 以外の内部レイアウト slot（[`label`]/[`item_control`]/
+//! [`item_content`]/[`item_text`]/[`item_description`]/[`item_addon`]/
+//! [`item_indicator`]）と size バリアント（`recipe` が `root` へ登録する
+//! `--fandhe-radio-card-*` custom property 群）。checkbox-card と同型。
 //!
-//! 本イシューで適用した変更:
-//! - [`item_control`]: `gap` を `var(--fandhe-space-2)` 固定から
-//!   `var(--fandhe-radio-card-gap, var(--fandhe-space-2))`（size 連動、
-//!   新設）へ変更した。
-//! - [`item_text`]: `line-height: var(--fandhe-font-line-height-normal)` と
-//!   `user-select: none` を追加した（checkbox-card `label`・radio_group
-//!   `item-text` #1495 と同語彙）。
-//! - [`item_description`]: `font-size` を固定 `sm` から
+//! - [`item_control`] — `gap` は
+//!   `var(--fandhe-radio-card-gap, var(--fandhe-space-2))`（size 連動）。
+//! - [`item_text`] — `line-height: var(--fandhe-font-line-height-normal)` と
+//!   `user-select: none`（checkbox-card `label`・radio_group `item-text` と同語彙）。
+//! - [`item_description`] — `font-size` は
 //!   `var(--fandhe-radio-card-description-font-size, var(--fandhe-font-font-size-sm))`
-//!   （label より常に 1 段下、新設）へ変更し、`line-height` を追加した。
+//!   （label より常に 1 段下）、`line-height` も指定する。
 //!   色は `fg-muted` トークンのまま維持する（chakra の `opacity: 0.64` に
 //!   対する意図的差分。ダーク追従のため、checkbox-card と同判断）。
-//! - [`item_addon`]: `align-items: center`/`gap`/`font-size`
-//!   （description と同じ custom property）/`color` を追加した。chakra の
+//! - [`item_addon`] — `align-items: center`/`gap`/`font-size`
+//!   （description と同じ custom property）/`color`。chakra の
 //!   下部フッター帯（border-top）は anatomy 転用しない意図的差分。
-//! - [`item_indicator`]: `box-sizing: border-box` を追加（checkbox
-//!   `control` #1454 / radio_group `item-control` #1494 と寸法解釈を
-//!   統一）。`transition_declarations` による motion トークン経由の
-//!   transition を純追加し（`base` の同一 slot 複数回登録は出力順で
-//!   連結される仕様、checkbox-card `indicator` と同型）、
-//!   `[data-invalid]` 状態（`border-color: var(--fandhe-color-danger)`）を
-//!   新規登録した（checkbox-card `indicator` #1458 と同型の視覚言語。
-//!   `item` 側の invalid 表現は 1/2 実装済みのため触らない）。
-//! - [`label`]（グループ見出し）: radio_group `label` #1495 と同型に
-//!   `font-size` を `var(--fandhe-radio-card-label-font-size, ...)`
-//!   （size 連動、[`item_text`] と custom property を共有）へ変更し、
-//!   `font-weight: medium`・`line-height: normal` を追加した。
-//!   `margin-bottom` は維持する。
-//! - size バリアントを 5 段の `.variant(Size::*, "root", ...)` 手書きから
-//!   [`crate::recipe::SlotRecipe::size_variants`]（既定 `md` を構造的に
-//!   保証、イシュー #1424）へ移行し、padding を生 rem リテラルから
-//!   spacing トークン（chakra md=16px 基準・4px 格子で単調増加、
-//!   checkbox-card と同値系列）へ、control-size を checkbox 家族と同一値へ
-//!   載せ替えた（chakra のカード indicator が通常より 1 段大きい点は意図
-//!   的に合わせない）。dot-inset・label-font-size は既存値を維持し、
-//!   description-font-size・gap の 2 custom property を新設した。
+//! - [`item_indicator`] — `box-sizing: border-box`（checkbox `control` /
+//!   radio_group `item-control` と寸法解釈を統一）。motion トークン経由の
+//!   transition を持ち（`base` の同一 slot 複数回登録は出力順で連結される
+//!   仕様）、`[data-invalid]` 状態（`border-color: var(--fandhe-color-danger)`）
+//!   を登録する（checkbox-card `indicator` と同型。`item` 側の invalid 表現は
+//!   `item` slot 節で実装済みのため、ここでは触らない）。
+//! - [`label`]（グループ見出し）— `font-size` は
+//!   `var(--fandhe-radio-card-label-font-size, ...)`（size 連動、
+//!   [`item_text`] と custom property を共有）、`font-weight: medium`・
+//!   `line-height: normal`。`margin-bottom` は維持する。
+//! - size バリアントは [`crate::recipe::SlotRecipe::size_variants`]（既定 `md`
+//!   を構造的に保証）。padding は spacing トークン（chakra md=16px 基準・
+//!   4px 格子で単調増加、checkbox-card と同値系列）、control-size は
+//!   checkbox 家族と同一値（chakra のカード indicator が通常より 1 段大きい点は
+//!   意図的に合わせない）。custom property は dot-inset・label-font-size・
+//!   description-font-size・gap。
 //!
 //! 意図的に参照サイトへ合わせない点:
 //! - **indicator の左右位置**: CSS `order` は使わず DOM 順に委ねる
-//!   （showcase・呼び出し側が [`item_content`] → [`item_indicator`] の順で
-//!   子を並べれば右配置になる。宣言的な CSS レイアウト操作より呼び出し側
-//!   の DOM 構成に委ねる方針）。
-//! - **description の色**: 上記のとおり `fg-muted` トークンを維持する。
-//! - **addon のフッター帯**: chakra の border-top 区切りは転用しない。
+//!   （呼び出し側が [`item_content`] → [`item_indicator`] の順で子を並べれば
+//!   右配置になる）。
 //! - **root グループ間隔**（`--fandhe-space-2` 固定）: [`crate::radio_group`]
 //!   と異なりカード間隔は size 非連動のまま維持する（chakra-ui の
 //!   `radio-card` グループ間隔も size 非連動であることに基づく意図的判断）。
 //! - **disabled の二重減光**: 追加しない。[`item`] の
 //!   `disabled_declarations()`（`opacity: 0.5`）が子孫へ継承されるため
 //!   [`item_indicator`] 側で重ねて減光しない。
-//! - **indicator の hover**: 追加しない。[`item_indicator`] は
-//!   `<span>` の非インタラクティブ slot であり、hover は祖先 [`item`]
-//!   （`<label>`）側で表現する契約のまま。
-//! - **variant 軸**: 上記 #1491 節と同じ理由で追加しない。
+//! - **indicator の hover**: 追加しない。[`item_indicator`] は `<span>` の
+//!   非インタラクティブ slot であり、hover は祖先 [`item`]（`<label>`）側で表現する。
+//! - **variant 軸**: `item` slot 節と同じ理由で追加しない。
 //!
 //! # `size`/`palette` variant
 //!
-//! [`crate::radio_group`] rustdoc「複合部品の variant 統一方針」節（#708）と
+//! [`crate::radio_group`] rustdoc「複合部品の variant 統一方針」節と
 //! 同型。`size`（[`Size`]）は [`root`] へのみクラスを付与し、`recipe` が
 //! 登録する `--fandhe-radio-card-*` の root スコープ custom property 経由で
 //! `item`/`item_indicator`/`item_text` の寸法を切り替える。`palette`
@@ -230,44 +199,34 @@
 //!   アクション写像の card scope 対応）。
 //! - `examples/headless-pre-styled-ui` への追随（pre-styled-ui 公開後に
 //!   別 PR で対応）。
-//! - [`crate::radio_group`] 側の同型の予約キー保護欠落（本モジュールの
-//!   是正で非対称になった。out-of-scope-tracking に従い別イシューとして
-//!   起票・追跡する）。
+//! - [`crate::radio_group`] 側の同型の予約キー保護欠落（out-of-scope-tracking
+//!   に従い別イシューとして起票・追跡する）。
 //!
 //! # 選択時カード背景塗り（イシュー #2213）
 //!
-//! 背景・経緯: PR #2163（radio-group の shadcn 突合）の対象外節と #2018
-//! コメント（イシュー本文の「#2016 コメント」表記は誤記と判断した。#2016
-//! 唯一のコメントは pin-input の責務境界メモで本イシューと無関係）に、
-//! 「shadcn/ui のカード選択パターンは選択時にカード面も塗るが、本
-//! モジュールは枠線 + `box-shadow` のみで面は未選択時と同じ」という
-//! 改善候補が記録されていた。本イシューはこれを解消する。
-//!
-//! **参照競合の判定**: radio-card の `item` の checked 背景は shadcn-ui の
-//! 値（選択時にカード面を塗る）を採る。理由は、選択状態を 1px 枠線 +
-//! `box-shadow` のみに依存させず面でも伝えるため。ただし塗り色は shadcn の
-//! 中立グレーではなく palette 軸に整合する `--fandhe-palette-subtle`
-//! （[`crate::steps`]/[`crate::timeline`] と同じトークン）を用い、
-//! chakra-ui（既定 variant は枠線のみ）/ Radix Themes（枠線のみ）には
-//! 追随しない。
+//! **参照競合の判定**: `item` の checked 背景は shadcn-ui の値（選択時に
+//! カード面を塗る）を採る。理由は、選択状態を 1px 枠線 + `box-shadow` のみに
+//! 依存させず面でも伝えるため。ただし塗り色は shadcn の中立グレーではなく
+//! palette 軸に整合する `--fandhe-palette-subtle`（[`crate::steps`]/
+//! [`crate::timeline`] と同じトークン）を用い、chakra-ui（既定 variant は
+//! 枠線のみ）/ Radix Themes（枠線のみ）には追随しない。
 //!
 //! **checked × hover の相互作用**: `item` の hover 規則
 //! （`:hover:not([data-disabled])`、specificity (0,4,0)）は checked 規則
 //! （(0,3,0)）より詳細度が高いため、checked ブロックへ `background` を
 //! 足すだけでは、選択中カードに hover した瞬間に palette 淡色が
-//! `hover_bg_muted()` の中立グレーへ洗い流されてしまう（`recipe.rs` の
-//! [`crate::recipe::StateCondition::HoverExceptAttr`] rustdoc に記録された
-//! 「Hover washes out state」と同型の回帰）。本モジュールは
-//! [`crate::checkbox`]/[`crate::checkbox_group`] の checked 規則が
+//! `hover_bg_muted()` の中立グレーへ洗い流されてしまう
+//! （[`crate::recipe::StateCondition::HoverExceptAttr`] rustdoc の
+//! 「Hover washes out state」と同型）。[`crate::checkbox`]/
+//! [`crate::checkbox_group`] の checked 規則が
 //! [`crate::recipe::hover_bg_solid_with_fallback`] で `--fandhe-hover-bg`
-//! を再定義するのと同型のパターンを踏襲し、checked ブロック内で
-//! `--fandhe-hover-bg` を `var(--fandhe-palette-muted, var(--fandhe-color-
-//! accent-muted))` へ再定義する（hover セレクタ自体・
-//! `hover_surface_declarations()` の登録は変更しない、間接参照 1 段の
-//! 上書きのみ）。単一消費者のため `recipe.rs` へ新規 `pub fn` は追加せず
-//! `decl` 直書きに留める（2 例目が出た時点で共通化を検討する）。結果:
-//! 選択中カードは通常時 subtle、hover 時 muted（同一 palette 内で 1 段
-//! 濃くなる）、未選択カードは従来どおり bg → bg-muted のまま。
+//! を再定義するのと同型に、checked ブロック内で `--fandhe-hover-bg` を
+//! `var(--fandhe-palette-muted, var(--fandhe-color-accent-muted))` へ再定義する
+//! （hover セレクタ自体・`hover_surface_declarations()` の登録は変更しない）。
+//! 単一消費者のため `recipe.rs` へ新規 `pub fn` は追加せず `decl` 直書きに
+//! 留める（2 例目が出た時点で共通化を検討する）。結果: 選択中カードは通常時
+//! subtle、hover 時 muted（同一 palette 内で 1 段濃くなる）、未選択カードは
+//! bg → bg-muted のまま。
 //!
 //! **副作用として許容し修正しない点**:
 //! - [`item`] へ `data-invalid` と `data-state="checked"` が同時に付いた
@@ -278,16 +237,15 @@
 //! - [`item_indicator`] 内側ドットの `inset ... var(--fandhe-color-bg)` は
 //!   palette-subtle 面上でも白（bg 色）のまま（chakra と同型、許容）。
 //!
-//! # `data-value` 語彙（イシュー #1063）
+//! # `data-value` 語彙
 //!
 //! `data-value`（[`item`] が出力、値は選択肢の値）は
 //! `fandhe_frontend_headless_ui::radio_group`/`checkbox_group`/
 //! `toggle_group`/`tree_view`/`rating_group` の各パーツが出力する
 //! `data-value` と同一意味論（「項目の値」）の共有語彙である
 //! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B-2）。
-//! いずれの層にも `data_attrs::data_value` ヘルパは未整備だが、本イシューの
-//! 範囲では新設しない（headless-ui 側の公開 API 拡張が伴うため。設計文書
-//! 「スコープ外」節参照）。
+//! `data_attrs::data_value` ヘルパは未整備で、本イシューでは新設しない
+//! （headless-ui 側の公開 API 拡張が伴うため。設計文書「スコープ外」節参照）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -846,7 +804,7 @@ pub fn item_addon<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> No
 /// [`item`] の attrs パススルーで付与された `data-invalid` は子 slot の
 /// `item_indicator` へ自動伝播しない（DOM 上は兄弟であり親子ではない）ため、
 /// 呼び出し側は [`item`] と [`item_indicator`] の双方へ同じ invalid 判定を
-/// 渡す必要がある（イシュー #1492 codex-review P1 是正。checkbox-card の
+/// 渡す必要がある（checkbox-card の
 /// `CheckboxProps.invalid` のような共通 props 型を持たないため、真偽値
 /// 引数として個別に受け取る設計とする）。
 #[must_use]
@@ -1189,7 +1147,7 @@ mod tests {
 
     #[test]
     fn item_hidden_input_drops_caller_supplied_reserved_attrs() {
-        // レビュー指摘（イシュー #747）の具体例: unchecked にもかかわらず
+        // 具体例: unchecked にもかかわらず
         // 呼び出し側 attrs が `checked` を混入させても、フレームワーク側の
         // 固定値（未 checked のため checked 属性なし）が優先され漏れ出ない。
         let node = item_hidden_input(
@@ -1525,7 +1483,7 @@ mod tests {
     }
 
     /// [`item_indicator`] の `invalid` 引数が `data-invalid` 存在属性を
-    /// 出力すること（イシュー #1492 codex-review P1 是正の回帰）。`item` へ
+    /// 出力すること。`item` へ
     /// 渡す `data-invalid`（attrs パススルー）は子 slot の `item_indicator`
     /// へ自動伝播しないため、呼び出し側が `item_indicator` へも独立して
     /// `invalid` を渡す契約を固定する。

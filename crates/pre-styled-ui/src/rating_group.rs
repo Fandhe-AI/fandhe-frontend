@@ -1,6 +1,6 @@
-//! styled RatingGroup（headless ラッパー、イシュー #742、親 #520/#736）。
+//! styled RatingGroup（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::rating_group`（イシュー #742）の Label /
+//! `fandhe_frontend_headless_ui::rating_group` の Label /
 //! Control / Item / HiddenInput 4 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::rating_group::RatingGroup`] 状態機械を
 //! そのまま再エクスポートし、[`stylesheet`] で既定 CSS（星形 indicator）を
@@ -39,12 +39,11 @@
 //!
 //! `size`（[`Size`]）は `root` へのみクラスを付与し、`recipe` が登録する
 //! `--fandhe-rating-group-item-size` の root スコープ custom property
-//! （通常の CSS 継承により `item` へ伝わる。`root` はこれを内包する祖先
-//! 要素であるため、[`crate::recipe::SlotRecipe`] へ子孫セレクタ機構を追加
-//! せずに実現できる、[`crate::radio_group`] と同型）経由で星の寸法を切り
-//! 替える。`palette`（[`ColorPalette`]）は既存の
-//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式、
-//! #606）を `root` へ登録し、点灯時の星の塗り色を `var(--fandhe-palette,
+//! （通常の CSS 継承により `item` へ伝わる。`root` はこれを内包する祖先要素であるため、
+//! [`crate::recipe::SlotRecipe`] へ子孫セレクタ機構を追加せずに実現できる、[`crate::radio_group`] と同型）
+//! 経由で星の寸法を切り替える。`palette`（[`ColorPalette`]）は既存の
+//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式）
+//! を `root` へ登録し、点灯時の星の塗り色を `var(--fandhe-palette,
 //! ...)` 経由で切り替える。`base`/`state` 規則の `var()` にはいずれも Md
 //! サイズ・Accent パレット相当のフォールバック値を書き、styled `root` を
 //! 経由しない headless 直接利用マークアップでも現行外観を維持する
@@ -52,10 +51,10 @@
 //!
 //! # スタイル調整（イシュー #1496）
 //!
-//! 参照サイト（chakra-ui `rating` / ark-ui `rating-group`）基準との視覚差分を
+//! 参照サイト（chakra-ui `rating` / ark-ui `rating-group`）基準で、
 //! `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` /
 //! `docs/design/pre-styled-ui-interaction-visual-language.md` の共通ビジュアル
-//! 言語へ合わせて是正した。
+//! 言語に合わせる。
 //!
 //! - **フォーカスリング**: `item` は `clip-path: polygon(...)` の星形であり、
 //!   CSS 仕様上 `clip-path` は `outline` を含む要素描画全体をクリップするため、
@@ -63,7 +62,7 @@
 //!   取られて視認できない。roving focus（wasm-full 配線）でどの `item` に
 //!   フォーカスがあっても `:focus-within` は祖先 `control` で成立するため、
 //!   `control` へ [`crate::recipe::focus_ring_declarations`]（`palette` 軸を
-//!   公開する部品のため `FocusRingColor::Palette`）を登録した。
+//!   公開する部品のため `FocusRingColor::Palette`）を登録する。
 //! - **per-star の CSS `:hover` は意図的に追加しない**: rating の hover
 //!   フィードバックの正体は「hover した星番号までを塗るプレビュー」であり、
 //!   headless 層の `display_value = hover.or(value)` 契約 +
@@ -73,14 +72,13 @@
 //!   （[`crate::recipe::hover_surface_declarations`]）を追加すると
 //!   `data-readonly`（平均評価表示等の常用形）へ hover が漏れる問題もあり
 //!   採用しない。代わりに `item` へ
-//!   [`crate::recipe::transition_declarations`]（`background`）を追加し、
+//!   [`crate::recipe::transition_declarations`]（`background`）を登録し、
 //!   JS 駆動プレビューの塗り替わりを滑らかにする。
 //! - **`data-disabled`**: `item` の規則を [`crate::recipe::disabled_declarations`]
-//!   （canonical 順: opacity → cursor）へ揃えた（値そのものは既存 ad-hoc
-//!   実装と同値）。
-//! - **label の型階層**: `font-size` を size 連動 custom property
-//!   （`--fandhe-rating-group-font-size`）へ変更し、`font-weight: medium` /
-//!   `line-height: normal` を追加した（`radio_group`/`checkbox_group` と
+//!   （canonical 順: opacity → cursor）とする。
+//! - **label の型階層**: `font-size` は size 連動 custom property
+//!   （`--fandhe-rating-group-font-size`）、`font-weight: medium` /
+//!   `line-height: normal`（`radio_group`/`checkbox_group` と
 //!   同型の 2 段階型階層）。
 //! - **未塗り星の表現は現状維持**: ark-ui のアウトライン（輪郭線のみ）星は
 //!   `clip-path` 塗りつぶし方式では表現できず、chakra-ui の「未塗り = 淡い
