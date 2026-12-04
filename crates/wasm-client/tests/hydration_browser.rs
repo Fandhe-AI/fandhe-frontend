@@ -1,9 +1,9 @@
-//! `hydrate()` / `mount_csr()` の実ブラウザ正式実証テスト（TASK-6.3、#64〜#68）。
+//! `hydrate()` / `mount_csr()` の実ブラウザ正式実証テスト（TASK-6.3）。
 //!
-//! `hydrate_smoke.rs`（TASK-6.2c、#49）は CI の `browser-test` ジョブを green に
-//! 保つための最小限のスモークテストであり、REQ-6 受け入れ基準 4（実ブラウザでの
-//! クリックイベント発火・状態復元）の**正式な実証**は本ファイルが引き継ぐ
-//! （`docs/spec/05-tasks.md` TASK-6.3、`docs/guides/browser-testing.md` 第 7 節）。
+//! `hydrate_smoke.rs`（TASK-6.2c）は CI の `browser-test` ジョブを green に保つ最小限の
+//! スモークテストであり、REQ-6 受け入れ基準 4（実ブラウザでのクリックイベント発火・
+//! 状態復元）の**正式な実証**は本ファイルが引き継ぐ（`docs/spec/05-tasks.md` TASK-6.3、
+//! `docs/guides/browser-testing.md` 第 7 節）。
 //!
 //! 本ファイルが実ブラウザで実証する 5 観点（`docs/api/hydration-api.md` 第 3 節・
 //! 第 6 節の不変条件に対応）:
@@ -16,7 +16,7 @@
 //! 5. 実ブラウザでの既定エスケープ証跡（REQ-1 連動） — [`xss_payload_item_does_not_produce_script_element_in_real_dom`]
 //!
 //! 状態注入フォーマット（`data-hydrate-*` エンコード）による状態復元の製品化は
-//! TASK-11.4 系（#81〜#84）のスコープであり、本ファイルの検証範囲は「サーバー
+//! TASK-11.4 系のスコープであり、本ファイルの検証範囲は「サーバー
 //! 出力済み DOM 上の状態（テキスト・属性・class）が `hydrate()` で破壊されず
 //! 引き継がれること」に限定する（`docs/api/hydration-api.md` 第 5 節スコープ外表）。
 
@@ -170,7 +170,7 @@ fn hydrate_preserves_pre_existing_liked_state() {
     // 取得した button 参照は detached ノードとなり、クラス状態を読んでも
     // 生きた DOM の状態を反映しない（偽陽性の温床）。再構築の有無に関わらず
     // 「今の生きた DOM」を検証するため、hydrate() 後に #like-btn を再クエリする
-    // （Bugbot 指摘: stale DOM 参照によるアサーション回避の防止）。
+    // （stale DOM 参照によるアサーション回避の防止）。
     let button_after = root
         .query_selector("#like-btn")
         .expect("query_selector must not fail for a valid selector")
@@ -182,7 +182,7 @@ fn hydrate_preserves_pre_existing_liked_state() {
     );
 }
 
-/// 観点 4b（PR #236 Bugbot 指摘の回帰確認を兼ねる）: クリックで変化した状態が
+/// 観点 4b（旧リスナー孤立の回帰確認を兼ねる）: クリックで変化した状態が
 /// 同一 root への再 `hydrate()` 後も保持され、再クリックでリスナーが二重発火
 /// しない（1 クリック＝1 トグル）こと。
 #[wasm_bindgen_test]
@@ -204,7 +204,7 @@ fn re_hydrate_preserves_click_state_and_fires_exactly_once() {
     // hydrate() が DOM を再構築していれば、1 回目の hydrate() 前に取得した
     // button 参照は detached になる。再構築有無を問わず「生きた DOM」に対して
     // クリック・アサーションを行うため、各 hydrate() 呼び出し後に #like-btn を
-    // 再クエリする（Bugbot 指摘: stale DOM 参照による偽陽性の防止。以降の
+    // 再クエリする（stale DOM 参照による偽陽性の防止。以降の
     // dispatch_event / class_list 参照はすべて button_after_first を使う）。
     let button_after_first = root
         .query_selector("#like-btn")

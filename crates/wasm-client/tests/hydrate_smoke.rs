@@ -1,11 +1,11 @@
-//! `hydrate()` の実ブラウザ最小スモークテスト（TASK-6.2c、#49）。
+//! `hydrate()` の実ブラウザ最小スモークテスト（TASK-6.2c）。
 //!
 //! `.github/workflows/ci.yml` の `browser-test` ジョブは `wasm-client/Cargo.toml`
 //! の存在ガードにより、本クレート新設と同時に
 //! `wasm-pack test --headless --chrome crates/wasm-client` を自動実行する状態になる
 //! （`docs/api/hydration-api.md` 第 7 節）。本ファイルはそのジョブを green に保つ
 //! ための最小限のスモークテストであり、REQ-6 受け入れ基準の**正式な実証**
-//! （クリック発火・状態復元を含む網羅的なブラウザ E2E）は TASK-6.3b（#66）の
+//! （クリック発火・状態復元を含む網羅的なブラウザ E2E）は TASK-6.3b の
 //! `hydration_browser.rs` へ引き継ぐ（本ファイルはその前段の green 保証措置）。
 //!
 //! 検証する不変条件（`docs/api/hydration-api.md` 第 6 節）:
@@ -15,9 +15,8 @@
 //!   `class_list`（`liked` クラス）のみを更新する（不変条件 3）。
 //! - 同一 root_id への再 `hydrate()` 呼び出しでも旧 DOM リスナーが孤立
 //!   （`registry::replace_handles` が `remove_event_listener_with_callback`
-//!   を呼ばずに `Closure` だけ破棄）しないこと（PR #236 Bugbot 指摘・
-//!   High severity の回帰テスト）。孤立した場合、ドロップ済み `Closure` が
-//!   紐付いたままの旧リスナーがクリック時に wasm-bindgen の
+//!   を呼ばずに `Closure` だけ破棄）しないこと。孤立すると、ドロップ済み
+//!   `Closure` が紐付いたままの旧リスナーがクリック時に wasm-bindgen の
 //!   "closure invoked recursively or after being dropped" で異常終了する。
 
 #![cfg(target_arch = "wasm32")]
@@ -119,7 +118,7 @@ fn hydrate_wires_click_listener_without_rebuilding_existing_dom() {
     );
 }
 
-/// PR #236 Bugbot 指摘（High severity）の回帰テスト:
+/// 回帰テスト:
 /// 同一 root_id へ `hydrate()` を再度呼んでも、旧クリックリスナーが
 /// DOM に孤立して残らないこと（`registry::replace_handles` が旧ハンドルの
 /// `remove_event_listener_with_callback` を呼ばずに `Closure` を破棄すると、

@@ -1,6 +1,5 @@
 // `wasm-client/tests/three_mode_integration.rs` から `include!` マクロ経由で
-// 読み込むテスト専用ヘルパー。`server/tests/support/temp_dir.rs`（イシュー
-// #45・#50）の複製。
+// 読み込むテスト専用ヘルパー。`server/tests/support/temp_dir.rs` の複製。
 //
 // integration test は各ファイルが独立バイナリとしてコンパイルされ、かつ
 // 別クレート（`fandhe-frontend-server`）の test-only コードは参照できないため、この
@@ -16,16 +15,12 @@
 // の unit test からは参照されない）ため、`env!("CARGO_TARGET_TMPDIR")`
 // （cargo が統合テストバイナリの**コンパイル時のみ**設定、Cargo Book）を
 // 直接使ってよい。`std::env::temp_dir()`（= `/tmp`）へは一切フォールバック
-// しない（self-hosted runner の tmpfs を恒常的に消費していたイシュー #637
-// の事実誤認の再発防止、#658）。
+// しない（self-hosted runner の tmpfs を恒常的に消費するため）。
 //
-// 呼び出し文脈:
-// - `include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/temp_dir.rs"))`
-//   の形で各テストファイルへ本体をインライン展開して使う（別クレート化・
-//   `pub` 公開はしない。テスト専用コードを本クレートの公開 API 面に
-//   漏らさないため）。
-//
-// 通常の doc コメント（`//!`）ではなく `//` を使うのは、`include!` は
+// `include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/temp_dir.rs"))`
+// の形で各テストファイルへ本体をインライン展開して使う（別クレート化・
+// `pub` 公開はしない。テスト専用コードを本クレートの公開 API 面に
+// 漏らさないため）。`//!` ではなく `//` を使うのは、`include!` は
 // ファイル中腹に展開されるため `//!`（内部属性扱い）が
 // `E0753: expected outer doc comment` になるため。
 
