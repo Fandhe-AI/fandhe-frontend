@@ -1,6 +1,6 @@
-//! Tooltip の `openDelay`/`closeDelay`/`interactive`（イシュー #587、親 #584）。
+//! Tooltip の `openDelay`/`closeDelay`/`interactive`（イシュー #587）。
 //!
-//! `fandhe-frontend-headless-ui` の Tooltip（#564、`crates/headless-ui/src/tooltip.rs`）は
+//! `fandhe-frontend-headless-ui` の Tooltip（`crates/headless-ui/src/tooltip.rs`）は
 //! anatomy・開閉状態機械までを提供し、表示・非表示の遅延タイマーと
 //! `interactive`（content 内へのポインタ移動時の維持）を「タイマー・
 //! ポインタ座標などのクライアントサイド実行時挙動であり wasm 層の後続
@@ -58,9 +58,8 @@
 //! から遷移を決定する（`transition` 内 `stay_open` 判定）。片方のチャネル
 //! 由来の離脱イベントだけを見て即座に非表示化すると、Tab 操作後もポインタ
 //! がホバーしたままの状態・ポインタ離脱後もフォーカスが残ったままの状態の
-//! いずれでも tooltip が消えてしまう不具合になる（イシュー #587 の
-//! Cursor Bugbot 指摘・回帰は `tests/tooltip_delay_browser.rs::
-//! blur_does_not_close_while_pointer_still_hovers_trigger`/
+//! いずれでも tooltip が消えてしまう不具合になる（回帰は
+//! `tests/tooltip_delay_browser.rs::blur_does_not_close_while_pointer_still_hovers_trigger`/
 //! `pointer_leave_does_not_close_while_trigger_still_focused` 参照）。
 //!
 //! # セキュリティ不変条件
@@ -163,8 +162,8 @@ pub enum DelayPhase {
 ///
 /// `phase` のみでは「ポインタとフォーカスのどちらが表示継続を要求して
 /// いるか」を区別できず、一方の離脱イベントだけで非表示にしてしまう
-/// （モジュール冒頭 doc「フォーカスと遅延の使い分け」節参照、イシュー #587
-/// の Cursor Bugbot 指摘）。`pointer_over_trigger`/`pointer_over_content`/
+/// （モジュール冒頭 doc「フォーカスと遅延の使い分け」節参照）。
+/// `pointer_over_trigger`/`pointer_over_content`/
 /// `focused` を独立に追跡し、[`transition`] がいずれかの離脱イベントを
 /// 受けた際に「もう一方のチャネルがまだ表示継続を要求していないか」を
 /// 判定できるようにする。
@@ -262,22 +261,20 @@ pub enum DelayEffect {
 /// （タイマー開始・`RequestClose` のいずれも発行しない）。これにより
 /// 「フォーカスされたトリガーは、ポインタが離脱しても説明を表示し続ける」
 /// という WAI-ARIA tooltip パターンの要求を満たす（モジュール冒頭 doc
-/// 「フォーカスと遅延の使い分け」節参照、イシュー #587 の Cursor Bugbot
-/// 指摘の回帰）。この契約は `Open` フェーズだけでなく `OpenPending`
+/// 「フォーカスと遅延の使い分け」節参照）。この契約は `Open` フェーズだけでなく `OpenPending`
 /// フェーズの `PointerLeaveTrigger`/`BlurTrigger`/`PointerLeaveContent`
 /// にも同様に適用する（`openDelay` 満了待ち中の早期離脱でも、もう一方の
 /// チャネルが表示継続を要求していれば pending open を取消さず
-/// `OpenPending` に留まる。`PointerLeaveContent` arm は PR #619 の
-/// Cursor Bugbot 再指摘で追加: 欠落時は catch-all no-op に落ち、
-/// `pointer_over_content` は更新されるのに open タイマーはキャンセル
-/// されないままだった）。
+/// `OpenPending` に留まる。`PointerLeaveContent` arm が欠落すると
+/// catch-all no-op に落ち、`pointer_over_content` は更新されるのに
+/// open タイマーはキャンセルされないままになる）。
 ///
 /// また `closeDelay == 0` かつ `interactive` のときも、`Open` からの
 /// `PointerLeaveTrigger`/`PointerLeaveContent` は直接 `Closed` へは
-/// 遷移せず `ClosePending` + `StartCloseTimer(0)` を経由する（PR #619
-/// の Cursor Bugbot 再指摘: 直接 `Closed` へ遷移すると「トリガー離脱 →
-/// content 進入」の通常シーケンスで content 進入を待たずに閉じてしまい、
-/// `interactive` の意味が失われていた。`StartCloseTimer(0)` は 0ms の
+/// 遷移せず `ClosePending` + `StartCloseTimer(0)` を経由する（直接
+/// `Closed` へ遷移すると「トリガー離脱 → content 進入」の通常シーケンスで
+/// content 進入を待たずに閉じてしまい、`interactive` の意味が失われる。
+/// `StartCloseTimer(0)` は 0ms の
 /// `set_timeout` を予約するだけで同期的即時発火ではないため、直後に
 /// 届く `PointerEnterContent` がキャンセルする猶予が残る）。
 /// `interactive == false` のときは content へ移動する余地がないため、
@@ -330,10 +327,9 @@ pub fn transition(
         // --- OpenPending: 満了待ち。早期離脱でタイマー取消・フォーカスは
         // 即時 open へ昇格。ただし `stay_open`（もう一方のチャネルがまだ
         // 表示継続を要求している）が真のときは pending open を取消さず
-        // 留まる（`Open` フェーズと同じ multi-channel 契約、イシュー #587
-        // Cursor Bugbot 指摘の回帰: `openDelay` 中の focusout や、
-        // interactive content がまだホバーされている状態でのトリガー離脱で
-        // pending open を誤ってキャンセルしない）---
+        // 留まる（`Open` フェーズと同じ multi-channel 契約: `openDelay` 中の
+        // focusout や、interactive content がまだホバーされている状態での
+        // トリガー離脱で pending open を誤ってキャンセルしない）---
         (OpenPending, PointerLeaveTrigger) => {
             if stay_open {
                 (OpenPending, NoEffect)
@@ -351,11 +347,11 @@ pub fn transition(
             }
         }
         // `interactive` な content が `openDelay` 満了待ち中に既に描画・
-        // ホバーされている状態からの content 離脱（イシュー #587 Cursor
-        // Bugbot 指摘: 本 arm が欠落していると catch-all（no-op）に落ち、
-        // `pointer_over_content` は false 更新されるのに open タイマーは
-        // キャンセルされず、他チャネルもすべて clear のまま
-        // `OpenTimerFired` が発火して無操作なのに tooltip が開いてしまう）。
+        // ホバーされている状態からの content 離脱（本 arm が欠落すると
+        // catch-all（no-op）に落ち、`pointer_over_content` は false 更新
+        // されるのに open タイマーはキャンセルされず、他チャネルもすべて
+        // clear のまま `OpenTimerFired` が発火して無操作なのに tooltip が
+        // 開いてしまう）。
         // `PointerLeaveTrigger`/`BlurTrigger` と同じ `stay_open` 判定に従う。
         (OpenPending, PointerLeaveContent) if config.interactive => {
             if stay_open {
@@ -381,10 +377,9 @@ pub fn transition(
                 // を経由させる（`StartCloseTimer(0)` は 0ms の
                 // `set_timeout` を予約するのみで即時発火ではないため、
                 // 直後に届く `PointerEnterContent` がタイマーをキャンセル
-                // する猶予が残る。イシュー #587 Cursor Bugbot 指摘: 直接
-                // `Closed` へ遷移すると「トリガー離脱 → content 進入」の
-                // 通常シーケンスが content 進入を待たずに閉じてしまい
-                // `interactive` を破壊していた）。
+                // する猶予が残る。直接 `Closed` へ遷移すると「トリガー離脱 →
+                // content 進入」の通常シーケンスが content 進入を待たずに
+                // 閉じてしまい `interactive` を破壊する）。
                 (ClosePending, StartCloseTimer(config.close_delay_ms))
             }
         }
@@ -494,8 +489,8 @@ mod wiring {
     /// 保留中タイマー 1 件分の `(handle, closure)`。
     ///
     /// `handle` のみを保持して `Closure` を `forget()` すると、キャンセル・
-    /// 発火のたびに Rust 側の `Closure` が回収されず恒久的にリークする
-    /// （イシュー #587 の Cursor Bugbot 指摘）。`Closure` を本構造体へ
+    /// 発火のたびに Rust 側の `Closure` が回収されず恒久的にリークする。
+    /// `Closure` を本構造体へ
     /// 保持し、[`apply_event`] の保留中タイマー解除処理・
     /// [`TooltipDelayController::remove_tooltip`]・[`Drop`] のいずれかで
     /// `Some(PendingTimer)` を `take()` して破棄することで解放する。
@@ -849,8 +844,7 @@ mod wiring {
                 // 本エントリ（[`MountedTooltip::timer`]）の生存期間に束縛
                 // する（キャンセル時・発火時・`remove_tooltip`/`Drop` の
                 // いずれかで確実に破棄され、`forget()` によるホバーごとの
-                // 恒久リークを避ける。[`PendingTimer`] doc 参照、
-                // イシュー #587 の Cursor Bugbot 指摘）。
+                // 恒久リークを避ける。[`PendingTimer`] doc 参照）。
                 // `set_timeout` が失敗し `handle` が `None` の場合は
                 // `Closure` を保持し続けても発火しないため、素直に drop する
                 // （タイマーが張られなかった以上、保留中タイマーは存在しない）。
@@ -1190,8 +1184,7 @@ mod tests {
         assert_eq!(effect, DelayEffect::RequestClose);
     }
 
-    // --- transition: ポインタ/フォーカス競合の解決（stay_open、イシュー #587
-    // Cursor Bugbot 指摘・回帰）---
+    // --- transition: ポインタ/フォーカス競合の解決（stay_open）---
 
     #[test]
     fn open_blur_trigger_stays_open_while_pointer_still_hovers_trigger() {
@@ -1271,8 +1264,7 @@ mod tests {
     #[test]
     fn open_pending_blur_trigger_stays_pending_while_pointer_still_hovers_trigger() {
         // `openDelay` 待ち中にフォーカスが外れても、ポインタが trigger
-        // 上にまだある間は pending open を取消してはならない
-        // （イシュー #587 Cursor Bugbot 指摘・回帰）。
+        // 上にまだある間は pending open を取消してはならない。
         let cfg = config(400, 150, false);
         let hovering_and_focused = state_with(DelayPhase::OpenPending, true, false, true);
         let (next, effect) = transition(hovering_and_focused, DelayEvent::BlurTrigger, &cfg);
@@ -1292,7 +1284,7 @@ mod tests {
     fn open_pending_pointer_leave_trigger_stays_pending_while_trigger_still_focused() {
         // `openDelay` 待ち中にポインタが trigger から離脱しても、
         // フォーカスがまだ trigger にある限り pending open を取消しては
-        // ならない（イシュー #587 Cursor Bugbot 指摘・回帰）。
+        // ならない。
         let cfg = config(400, 150, false);
         let hovering_and_focused = state_with(DelayPhase::OpenPending, true, false, true);
         let (next, effect) =
@@ -1337,7 +1329,7 @@ mod tests {
     fn open_pending_pointer_leave_trigger_stays_pending_while_interactive_content_hovered() {
         // interactive=true で `openDelay` 待ち中に content がまだホバー
         // されていれば、トリガー離脱で pending open を取消してはならない
-        // （Bugbot 指摘のもう一方のシナリオ: interactive content hover）。
+        // （別シナリオ: interactive content hover）。
         let cfg = config(400, 150, true);
         let hovering_content = state_with(DelayPhase::OpenPending, true, true, false);
         let (next, effect) = transition(hovering_content, DelayEvent::PointerLeaveTrigger, &cfg);
@@ -1351,7 +1343,6 @@ mod tests {
 
     #[test]
     fn open_pending_pointer_leave_content_cancels_when_no_other_channel_stays_open() {
-        // イシュー #587 Cursor Bugbot 指摘（PR #619 レビュー）:
         // interactive content が `openDelay` 満了待ち中にホバーされていた
         // 状態から content を離脱すると、他の入力チャネル（トリガー
         // ホバー・フォーカス）が clear のままなら pending open を
@@ -1396,7 +1387,6 @@ mod tests {
 
     #[test]
     fn open_pointer_leave_trigger_zero_delay_interactive_goes_through_close_pending() {
-        // イシュー #587 Cursor Bugbot 指摘（PR #619 レビュー）:
         // `interactive=true` かつ `closeDelay == 0` でも、トリガー離脱は
         // 直接 `Closed` へ遷移してはならない。`ClosePending` +
         // `StartCloseTimer(0)` を経由させることで、直後に届く
