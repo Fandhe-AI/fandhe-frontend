@@ -1,4 +1,4 @@
-//! Stat の Motion+ 由来 variant（opt-in、イシュー #2539、親 #2528）。
+//! Stat の Motion+ 由来 variant（opt-in）。
 //!
 //! `docs/design/motion-reference-adoption-policy.md` §9「ライセンス・転記
 //! 制限」に従い、Motion+（購入者限定資料）の AnimateNumber 意匠から着想
@@ -15,15 +15,15 @@
 //!
 //! 数値整形（桁区切り・単位・通貨）は本モジュールの責務外
 //! （`.claude/rules/coding-rust.md` UI 部品の責務境界、§3.23 の一般化）。
-//! 著者は整形済みの最終値をそのまま `count_up_value_text` の子テキストへ
-//! 渡すだけでよく、書式の保存・数値部分の補間は `fandhe-frontend-
-//! animation::count_up::NumberText` が担う。
+//! 著者は整形済みの最終値を `count_up_value_text` の子テキストへ渡すだけ
+//! でよく、書式の保存・数値部分の補間は
+//! `fandhe-frontend-animation::count_up::NumberText` が担う。
 //!
 //! # `to_css()` 本体を変更しない理由
 //!
 //! [`crate::motion`] モジュール doc「`motion` feature 配下に置く理由」節と
 //! 同じ契約: [`crate::theme::Theme::to_css`] 本体・走査ループは一切変更
-//! せず、[`Theme::to_css_with_stat_motion`] を別 impl ブロックとして追加
+//! せず、[`crate::theme::Theme::to_css_with_stat_motion`] を別 impl ブロックとして追加
 //! し、`to_css()` の出力へ [`STAT_MOTION_CSS`] を追記するだけの opt-in
 //! メソッドにする（pure append）。
 //!
@@ -81,9 +81,9 @@ pub const COUNT_UP_TRIGGER_IN_VIEW: &str = "in-view";
 /// 任意で [`crate::stat::value_unit`]/[`crate::stat::up_indicator`]/
 /// [`crate::stat::down_indicator`] の兄弟）をそのまま受け取れる。配線側
 /// （`fandhe-frontend-wasm-full::count_up`）は**直接の子のうち最初の数字を
-/// 含むテキストノード**だけを読み書きし、兄弟の子要素は保持する（PR
-/// #2580 codex-review P1 是正）。数値を `<span>` 等でさらに包むと対象外
-/// （変更されない、fail-safe）になる。
+/// 含むテキストノード**だけを読み書きし、兄弟の子要素は保持する。
+/// 数値を `<span>` 等でさらに包むと対象外（変更されない、fail-safe）に
+/// なる。
 #[must_use]
 pub fn count_up_value_text<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let mut merged: Vec<(&str, &str)> = vec![(COUNT_UP_ATTR, "")];
@@ -91,7 +91,7 @@ pub fn count_up_value_text<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Nod
     crate::stat::value_text(merged, children)
 }
 
-/// [`Theme::to_css_with_stat_motion`] が追記する CSS。`value-text` パーツへ
+/// [`crate::theme::Theme::to_css_with_stat_motion`] が追記する CSS。`value-text` パーツへ
 /// `font-variant-numeric: tabular-nums` を適用し、カウントアップ中の桁数
 /// 変化（例 `9` → `10`）による横幅ジッタを防ぐ。
 pub const STAT_MOTION_CSS: &str = concat!(

@@ -1,10 +1,9 @@
-//! recipe / theme が生成する静的 CSS の配布ヘルパ（イシュー #605、親 #603）。
+//! recipe / theme が生成する静的 CSS の配布ヘルパ。
 //!
 //! [`crate::recipe::SlotRecipe::css`]・[`crate::theme::Theme::to_css`]・各 styled
 //! 部品の `css()`/`stylesheet()` は決定的な CSS 文字列を返すのみで、その先の
 //! 配布（静的 `.css` ファイル書き出し・SSR での `<style>` 要素埋め込み）は
-//! 呼び出し側任せだった（`crate` 冒頭の不変条件 2 の従来記述、`examples/headless-pre-styled-ui`
-//! の手書き `static/ui.css` コピーが実例）。本モジュールはこの 2 経路を提供する。
+//! 呼び出し側に委ねられる。本モジュールはこの 2 経路を提供する。
 //!
 //! # セキュリティ上の設計（本クレート不変条件 2 の唯一の例外）
 //!
