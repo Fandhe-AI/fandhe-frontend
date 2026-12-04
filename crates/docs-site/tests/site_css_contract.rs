@@ -1,8 +1,7 @@
 //! `crates/docs-site/src/layout.rs` / `nav.rs` が生成する HTML の `class`
 //! 属性値と、サイト骨格 CSS（`crate::site_theme::stylesheet()` がビルド時
 //! 生成する `assets/site.css`）のクラス名契約が乖離していないことを検証する
-//! 回帰テスト（イシュー #488、CSS 供給方式のビルド時生成への切替はイシュー
-//! #905、双方向 fail-closed 契約への作り替えはイシュー #906）。
+//! 回帰テスト（双方向 fail-closed 契約）。
 //!
 //! # 背景
 //!
@@ -11,77 +10,63 @@
 //! 独自に組み立てる並列実装であり、両者が実際に一致しているかは
 //! コンパイラでは検証されない（CSS 文字列は Rust の型システム外）。過去に
 //! `site.css` 側だけが `site-*` プレフィックスの想定クラス名で書かれ、
-//! `layout.rs` の実出力（`docs-*` プレフィックス）と食い違ったまま放置され、
+//! `layout.rs` の実出力（`docs-*` プレフィックス）と食い違ったまま
 //! 本番 docs サイトで CSS がほぼ効かない不具合が発生した。
 //!
-//! # 3 層構成（イシュー #906 の作り替え）
+//! # 3 層構成
 //!
 //! 本ファイルは 3 層に分かれる。層ごとの検証軸を混同しないこと。
 //!
 //! - **層 1（[`STRUCTURE_CLASS_CONTRACT`] 以下）**: `layout.rs`/`nav.rs` が
-//!   出す新骨格 class（3 カラム・ヘッダー・目次カラム、イシュー #907〜#920）
+//!   出す骨格 class（3 カラム・ヘッダー・目次カラム）
 //!   の明示的な期待表を single source of truth とし、(a) HTML に出ること・
 //!   (b) 生成 `site.css` にセレクタとして出ること・(c) 表に無い `docs-*`
-//!   class が HTML に現れたら失敗すること、の 3 方向を検証する。旧実装
-//!   （`assert_all_classes_covered`）は (a)(b) 方向のみで、`layout.rs` が
-//!   class の出力自体をやめても検知できない片方向契約だった。(c) を追加
-//!   することで「class が消えても PASS する」という抜け穴を塞ぐ。
-//! - **層 2（既存の部分集合網羅テスト群）**: 旧実装の `assert_all_classes_covered`
-//!   系テストをそのまま維持する。層 1 とは独立に、個々の関数単位（`sidebar`
-//!   単体・`prev_next_nav` 単体等）で「HTML の class ⊆ CSS のセレクタ」を
-//!   確認する網羅ガードとして併存させる（弱体化させない。
+//!   class が HTML に現れたら失敗すること、の 3 方向を検証する。(a)(b) 方向
+//!   のみだと `layout.rs` が class の出力自体をやめても検知できないため、
+//!   (c) を加えて「class が消えても PASS する」抜け穴を塞ぐ。
+//! - **層 2（既存の部分集合網羅テスト群）**: 層 1 とは独立に、個々の関数単位
+//!   （`sidebar` 単体・`prev_next_nav` 単体等）で「HTML の class ⊆ CSS の
+//!   セレクタ」を確認する網羅ガードとして併存させる（弱体化させない。
 //!   `.claude/rules/coding-rust.md` 「XSS 回帰テストを削除・弱体化しない」に
 //!   準ずる方針をテスト全般に適用）。
 //! - **層 3（[`extract_block`] 以下）**: 生成 `site.css` のダークモード
 //!   custom property 契約（設計文書 `docs/design/docs-site-three-column-redesign.md`
-//!   §5 第 3 項、`crates/pre-styled-ui/tests/theme_css.rs` の #732 型契約の
+//!   §5 第 3 項、`crates/pre-styled-ui/tests/theme_css.rs` の契約の
 //!   docs-site 側ミラー）。`@media (prefers-color-scheme: dark)` ブロックと
 //!   `:root[data-theme="dark"]` ブロックが同一のトークン名集合を宣言する
 //!   ことを検証する。
 //!
-//! イシュー #944（Phase 3-4）: #941〜#943 の部品ページ化は新しい `docs-*`
-//! 骨格 class を 1 つも追加していない（`component_page.rs` は class 属性を
-//! 持たない `section`/`table`/`ul`/`code` のみを生成し、唯一の class は
-//! showcase 由来の `pre-styled-showcase`。これは #715 の分離 CSS 契約に従い
+//! 部品ページ化（`component_page.rs`）は新しい `docs-*` 骨格 class を追加しない
+//! （class 属性を持たない `section`/`table`/`ul`/`code` のみを生成し、唯一の class は
+//! showcase 由来の `pre-styled-showcase`。これは分離 CSS 契約に従い
 //! `assets/pre-styled-ui.css` 側の管轄で、サイト骨格 CSS の契約対象外）。
-//! そのため層 1 の表への追加登録は 0 件だが、「今後 component_page.rs が
-//! 独自 class を持ち込んだら落ちる」ことを
-//! [`component_page_render_introduces_no_class_outside_the_contract`] が
-//! 機械的に保証する。
+//! 今後 component_page.rs が独自 class を持ち込んだら
+//! [`component_page_render_introduces_no_class_outside_the_contract`] が落ちる。
 //!
-//! イシュー #958（検索 UI）: `docs-search`/`docs-search-input`/
-//! `docs-search-results` の 3 件は SSG が無条件出力するため層 1 本体
-//! （[`STRUCTURE_CLASS_CONTRACT`]）へ追加するが、`docs-search-result*`/
-//! `docs-search-empty` の 4 件は `crate::script::SITE_JS` が実行時に
-//! `document.createElement` で生成するため層 1 本体の (a) 方向（HTML に
+//! 検索 UI: `docs-search`/`docs-search-input`/`docs-search-results` の 3 件は
+//! SSG が無条件出力するため層 1 本体（[`STRUCTURE_CLASS_CONTRACT`]）へ追加するが、
+//! `docs-search-result*`/`docs-search-empty` の 4 件は `crate::script::SITE_JS` が
+//! 実行時に `document.createElement` で生成するため層 1 本体の (a) 方向（HTML に
 //! 常に出現する）とは両立しない。[`SEARCH_JS_ONLY_CLASSES`] へ分離し、
 //! (b) セレクタ存在・(a′) `SITE_JS` へのリテラル出現・(c′) HTML 非出現の
 //! 3 方向で fail-closed を維持する（詳細は `SEARCH_JS_ONLY_CLASSES` の
 //! doc コメント、設計文書 `docs/design/docs-site-search-design.md` §4-1
 //! 「#958 実装結果」参照）。
 //!
-//! Markdown レンダラ（`markdown.rs`）が動的に生成する `language-<lang>`
-//! クラス（コードブロックの言語トークン依存で無数の値を取りうる）は本テスト
-//! のスコープ外とする（`.docs-content pre code` の要素セレクタでスタイルが
-//! 適用されるため、契約ドリフトの対象にならない）。
-//!
-//! 同様に `markdown.rs` が admonition（`> [!NOTE]` 等）から生成する
-//! `fd-callout--*` class はサイト骨格 CSS の契約対象外（サイト骨格 CSS
-//! は変更しない不変条件、イシュー #715）。代わりに `crate::admonition::stylesheet()`
-//! が生成する `assets/admonition.css` 側が契約を持つため、
-//! `admonition_markdown_output_classes_are_covered_by_generated_admonition_css`
-//! が両者の乖離を検知する。層 1 (c) 方向の判定（[`classes_outside_contract`]）
-//! は `docs-` 接頭辞トークンのみを対象にすることで、`language-*`/`fd-callout--*`
-//! のような別契約管轄のクラスを誤って層 1 の違反として扱わない。
-//!
-//! 同様に `crate::highlight`（イシュー #1078）がフェンスコードブロック本文
-//! （Rust/TOML/HTML）へ挿入する `token-*` class（`docs-` 接頭辞なし）も
-//! `language-*`/`fd-callout--*` と同じ理由で層 1 の契約対象外である。
-//! `token-*` は生成 CSS 側（`crate::site_theme::highlight_css`）に恒常的な
-//! 固定セレクタ集合を持つため（`crate::highlight::TokenKind::ALL` を回した
-//! 網羅性は `crates/docs-site/tests/highlight.rs` が独立に検証する）、
-//! フルページフィクスチャ HTML への出現を要求する層 1 (a) 方向とは相性が
-//! 悪い（フィクスチャがコードブロックを含まないため）。
+//! 次のクラスは層 1 の契約対象外である（層 1 (c) 方向の判定
+//! [`classes_outside_contract`] は `docs-` 接頭辞トークンのみを対象にする）:
+//! - `language-<lang>`（Markdown レンダラが動的に生成。コードブロックの言語
+//!   トークン依存で無数の値を取りうる。`.docs-content pre code` の要素セレクタで
+//!   スタイルが適用されるため、契約ドリフトの対象にならない）。
+//! - `fd-callout--*`（admonition 由来。サイト骨格 CSS は変更しない不変条件で、
+//!   `crate::admonition::stylesheet()` が生成する `assets/admonition.css` 側が
+//!   契約を持つ。`admonition_markdown_output_classes_are_covered_by_generated_admonition_css`
+//!   が両者の乖離を検知する）。
+//! - `token-*`（`crate::highlight` がフェンスコードブロック本文へ挿入する `docs-` 接頭辞
+//!   なしの class。生成 CSS 側〔`crate::site_theme::highlight_css`〕に恒常的な固定
+//!   セレクタ集合を持ち、網羅性は `crates/docs-site/tests/highlight.rs` が
+//!   `crate::highlight::TokenKind::ALL` で独立に検証する。フィクスチャ HTML への
+//!   出現を要求する層 1 (a) 方向とは相性が悪い）。
 
 use std::collections::HashSet;
 
@@ -1049,7 +1034,7 @@ fn header_nav_is_left_aligned_and_actions_keep_margin_auto() {
     // nav は左寄せ（backend `.docs-header-nav { margin-left: 1.25rem; }` 同値）。
     // 宣言の存在だけでなく `.docs-header-nav` ルールブロックへの帰属まで検査する
     // （CSS 全体からの substring 検索では、別セレクタへ 1.25rem が移った上で
-    // nav に margin-left: auto が復活しても素通りしてしまう。Bugbot 指摘の是正）。
+    // nav に margin-left: auto が復活しても素通りしてしまう）。
     // 単独セレクタ `.docs-header-nav {` のブロックは基底（display: none）と
     // >= 768px メディアクエリ内（左寄せ margin）の 2 箇所であり、
     // `nav.docs-header-nav .docs-header-dropdown` 等の子孫セレクタは
@@ -1117,8 +1102,7 @@ fn header_nav_is_left_aligned_and_actions_keep_margin_auto() {
 /// 層 1 (c) 方向の主眼テスト: フルページフィクスチャの HTML に、
 /// [`STRUCTURE_CLASS_CONTRACT`]（+ TOC 条件付き class）に無い `docs-*`
 /// class が 1 件でも現れたら失敗する。`layout.rs`/`nav.rs` が無断で新しい
-/// class を追加し、対応する表の更新を忘れた場合にこのテストが検知する
-/// （旧実装が持たなかった検証方向）。
+/// class を追加し、対応する表の更新を忘れた場合にこのテストが検知する。
 ///
 /// 併せて `docs-` 以外の残余トークンが [`NON_DOCS_PREFIXED_CLASSES`] と
 /// 完全一致することも確認する（未知の非 `docs-` プレフィックス class の
@@ -1203,27 +1187,25 @@ fn contract_violation_is_detected_for_unknown_docs_class() {
     assert_eq!(violations, vec!["docs-unknown-thing".to_string()]);
 }
 
-/// イシュー #944: 層 1 (c) 方向（契約表に無い `docs-` class が現れたら失敗）を
-/// 部品ページ描画経路（`component_page::generated_content`、#942/#943）へも
-/// 適用する。既存の (c) 方向テストは `layout.rs`/`nav.rs` の合成フィクスチャ
-/// のみを対象としており、`showcase.rs`/`component_page.rs` が独自の
-/// `docs-*` class を持ち込んでも検知できなかった。
+/// 層 1 (c) 方向（契約表に無い `docs-` class が現れたら失敗）を部品ページ描画経路
+/// （`component_page::generated_content`）へも適用する。既存の (c) 方向テストは
+/// `layout.rs`/`nav.rs` の合成フィクスチャのみが対象で、`showcase.rs`/`component_page.rs` が
+/// 独自の `docs-*` class を持ち込んでも検知できなかった。
 ///
 /// あわせて docs-site 自身が付与する非 `docs-` ラッパ class
 /// （`pre-styled-showcase` / `showcase-*`）が部品ページ専用 CSS
 /// （`showcase::stylesheet()`）にセレクタとして実在することを確認する
-/// （#715 の分離 CSS 契約: サイト骨格 CSS 側には持ち込まない）。
+/// （分離 CSS 契約: サイト骨格 CSS 側には持ち込まない）。
 /// pre-styled-ui の recipe が出す `fd-*` class は本テストの対象外
 /// （所管は `crates/pre-styled-ui/tests/`。既定 variant が宣言を持たない
 /// ケース（例: `fd-chart--lines-solid`）が正当に存在するため）。
-/// 部品ページの Demo ラッパ class 契約表（イシュー #1021/#1022、設計 §5/§9 A05）。
+/// 部品ページの Demo ラッパ class 契約表（設計 §5/§9 A05）。
 /// `component_page::THEMES_SHOWCASE_CLASS` / `PRIMITIVES_SHOWCASE_CLASS` を
 /// ハードコード文字列でなく名前付き定数から参照することで、本ファイルと
-/// `component_page.rs` の二重管理を避ける。`primitives-showcase` はイシュー
-/// #1022 で `crate::primitive_showcase` が Demo を供給するようになったため
-/// 実 HTML に出現し、対応 CSS セレクタは `primitive_showcase::stylesheet()`
-/// （`assets/primitives-showcase.css`、Themes 側の `pre-styled-ui.css` とは
-/// 独立）が持つ。
+/// `component_page.rs` の二重管理を避ける。`primitives-showcase` は
+/// `crate::primitive_showcase` が Demo を供給するため実 HTML に出現し、対応 CSS
+/// セレクタは `primitive_showcase::stylesheet()`（`assets/primitives-showcase.css`、
+/// Themes 側の `pre-styled-ui.css` とは独立）が持つ。
 fn component_page_wrapper_classes() -> [&'static str; 2] {
     use fandhe_frontend_docs_site::component_page::{
         PRIMITIVES_SHOWCASE_CLASS, THEMES_SHOWCASE_CLASS,

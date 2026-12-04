@@ -209,8 +209,8 @@ fn build_reflects_base_path_in_redirect_href_not_the_bare_target() {
     // 素の `to`（`base_path` 抜き）がどこにも現れないことの回帰防止。
     // `redirect_page` は `content` 属性値を非クォートの
     // `format!("0; url={to_href}")` で埋め込む（`redirect.rs` 参照）ため、
-    // クォート付き `url="/` 形は実装上決して現れず、それを探す旧 assert は
-    // 常に true で回帰を検知できなかった（Cursor Bugbot 指摘）。
+    // クォート付き `url="/` 形は実装上決して現れず、それを探す assert は
+    // 常に true で回帰を検知できない。
     // `base_path` 抜きの裸の `to`（`url=/"`）がちょうど閉じクォートへ
     // 直結する形が現れないことを直接固定する
     // （`redirect.rs::redirect_page_reflects_base_path_in_href` と同一パターン）。
@@ -234,40 +234,11 @@ fn build_succeeds_with_zero_redirects_when_manifest_is_absent() {
 
 // ---- 実マニフェスト ----
 
-/// イシュー #1016 時点で `site/redirects.toml` は 1 件のみを宣言していた
-/// （§2.4「未提供 URL への予防的移転案内」）。イシュー #1017 で既存 107
-/// 部品ページの `/components/<kebab>/` → `/themes/<kebab>/` 移行分を追記し
-/// 108 件（予防的移転案内 1 + 部品ページ移行 107）。イシュー #1018 で
-/// `/components/pre-styled-ui/`（索引ページの旧 URL）→ `/themes/` の
-/// リダイレクトを追加し、109 件になった。イシュー #1683 で Collapsible の
-/// Themes ページ新設に伴い `/components/collapsible/` を追加し、110 件に
-/// なった。イシュー #1685 で Field の Themes ページ新設に伴い
-/// `/components/field/` を追加し、111 件になった。イシュー #1687 で
-/// Fieldset の Themes ページ新設に伴い `/components/fieldset/` を追加し、
-/// 112 件になった。イシュー #2063 で Input Group の Themes ページ新設に
-/// 伴い `/components/input-group/` を追加し、113 件になった。イシュー
-/// #2066 で Item の Themes ページ新設に伴い `/components/item/` を追加し、
-/// 114 件になった。イシュー #2060 で Button Group の Themes ページ新設に
-/// 伴い `/components/button-group/` を追加し、115 件になった。イシュー
-/// #2070 で Command の Themes ページ新設に伴い `/components/command/` を
-/// 追加し、116 件になった。イシュー #2080 で Radial Chart の Themes ページ
-/// 新設に伴い `/components/radial-chart/` を追加し、117 件になった。
-/// イシュー #2106 で Message の Themes ページ新設に伴い
-/// `/components/message/` を追加し、118 件になった。イシュー #2075 で
-/// Sidebar の Themes ページ新設に伴い `/components/sidebar/` を追加し、
-/// 119 件になった。イシュー #2109 で Bubble の Themes ページ新設に伴い
-/// `/components/bubble/` を追加し、120 件になった。イシュー #2112 で
-/// Attachment の Themes ページ新設に伴い `/components/attachment/` を
-/// 追加し、121 件になった。イシュー #2115 で Marker の Themes ページ
-/// 新設に伴い `/components/marker/` を追加し、122 件になった。イシュー
-/// #2119 で Questionnaire の Themes ページ新設に伴い
-/// `/components/questionnaire/` を追加し、123 件になった。イシュー #2123
-/// で Message Scroller の Themes ページ新設に伴い
-/// `/components/message-scroller/` を追加し、124 件になった。イシュー
-/// #2127 で Data Table の Themes ページ新設に伴い
-/// `/components/data-table/` を追加し、現在は 125 件。本値の更新が
-/// 要る変更は fail-closed に検知する（黙って増減しても気付けるように
-/// する意図。`tests/site_build.rs` のページ数固定と同型）。
+/// `site/redirects.toml` の宣言は現在 125 件（予防的移転案内 1 +
+/// 旧 `/components/<kebab>/` → `/themes/<kebab>/` の部品ページ移行 +
+/// 索引ページの旧 URL `/components/pre-styled-ui/` → `/themes/`）。
+/// 本値の更新が要る変更は fail-closed に検知する（黙って増減しても
+/// 気付けるようにする意図。`tests/site_build.rs` のページ数固定と同型）。
 #[test]
 fn real_redirects_manifest_parses_and_validates_against_the_real_nav() {
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -1,34 +1,12 @@
 //! `site/nav.toml`（実マニフェスト）と既存 docs 資産のドリフト検知テスト。
 //!
-//! イシュー #473 の受け入れ条件（登録ページの網羅・サブセット外構文の
-//! 残存によるレンダリング崩れ無し・内容不変更）のうち、機械的に検証できる
-//! 部分（パース成功・ページ登録数と path・source 実在・ブロックレベルの
-//! レンダリング健全性）を本テストで担保する。ジェネレータ本体（`main.rs`、
-//! イシュー #470）は本テスト実行時点で fail-closed スタブのままのため、
-//! `dist/` を実際に生成しての目視確認は #476（受入検証）へ引き継ぐ。
+//! 登録ページの網羅・サブセット外構文の残存によるレンダリング崩れ無し・
+//! 内容不変更のうち、機械的に検証できる部分（パース成功・ページ登録数と
+//! path・source 実在・ブロックレベルのレンダリング健全性）を本テストで
+//! 担保する。
 //!
-//! # ページ数について（イシュー本文との数値差異）
-//!
-//! イシュー #473 本文は受け入れ条件を「全 11 ページ（トップ + quickstart +
-//! guides 4 + api 6）」と記載するが、`1 + 1 + 4 + 6 = 12` であり列挙内容と
-//! 総数表記が矛盾している（イシュー本文側の算術上の誤記と判断）。本テストは
-//! 列挙されたページ集合（トップ 1 + quickstart 1 + guides 4 + api 6 =
-//! 実質 12 ページ）を正としてすべて登録する。
-//!
-//! イシュー #504（examples 導線）で Examples セクション（概説ページ 1 +
-//! サンプル README 4 = 5 ページ）が追加され、登録ページ総数は 17 ページ・
-//! セクション数は 4（Getting Started / Guides / Examples / API Reference）
-//! となった。イシュー #548 で API Reference セクションへ
-//! `docs/api/pre-styled-recipe-api.md` が追加され、登録ページ総数は
-//! 18 ページとなった。イシュー #552 で Examples セクションへ
-//! `examples/headless-pre-styled-ui/README.md` が、API Reference セクションへ
-//! `docs/api/headless-ui-api.md` / `docs/api/pre-styled-ui-api.md` が追加され、
-//! 登録ページ総数は 21 ページとなった。
-//!
-//! `site/index.md`（イシュー #472）は本テスト実行時点で未マージのことが
-//! あるため、存在すれば厳格検証（他ページと同様に `render_markdown` の
-//! 健全性を確認）し、存在しなければ「他 11 ページの検証」のみに縮退する。
-//! #472 マージ後は自動的に全ページの厳格検証になる。
+//! `site/index.md` は存在すれば厳格検証（他ページと同様に `render_markdown` の
+//! 健全性を確認）し、存在しなければ他ページの検証のみに縮退する。
 
 use std::path::{Path, PathBuf};
 
@@ -61,18 +39,16 @@ fn site_nav_parses_successfully() {
     assert_eq!(nav.site.base_path, "/fandhe-frontend");
 }
 
-/// イシュー #1021: Primitives（`fandhe-frontend-headless-ui`）セクションが
-/// Examples の後・Themes の前へ加わり、セクション数は 5 → 6 になった
-/// （ヘッダー上の並びは設計 §2「Primitives → Themes」）。
+/// Primitives（`fandhe-frontend-headless-ui`）セクションは
+/// Examples の後・Themes の前に並ぶ（設計 §2「Primitives → Themes」）。
 #[test]
 fn site_nav_registers_eight_sections_with_expected_titles() {
     let nav = load_nav();
     let titles: Vec<&str> = nav.sections.iter().map(|s| s.title.as_str()).collect();
-    // イシュー #2088: Blocks セクション（shadcn/ui Blocks 相当の既存部品
-    // 合成例）が Themes の直後・API Reference の直前へ加わり、
-    // セクション数は 6 → 7 になった。イシュー #2607: Wireframes セクション
-    // （`fandhe-frontend-wireframe-ui` の部品ページ）が Blocks の直後・
-    // API Reference の直前へ加わり、セクション数は 7 → 8 になった。
+    // Blocks セクション（shadcn/ui Blocks 相当の既存部品合成例）は Themes の直後・
+    // API Reference の直前、Wireframes セクション
+    // （`fandhe-frontend-wireframe-ui` の部品ページ）は Blocks の直後・
+    // API Reference の直前に並ぶ（計 8 セクション）。
     assert_eq!(
         titles,
         vec![
@@ -122,74 +98,30 @@ fn site_nav_declares_index_path_for_every_section() {
     );
 }
 
-/// 受け入れ条件 1: 既存の利用者向けドキュメント（トップ + quickstart +
-/// guides 4 本 + api 6 本 = 12 ページ）と、イシュー #504 で追加された
-/// Examples セクション（概説ページ 1 + サンプル README 4 = 5 ページ）、
-/// イシュー #548 で追加された `docs/api/pre-styled-recipe-api.md`（1 ページ）、
-/// イシュー #552 で追加された `examples/headless-pre-styled-ui/README.md`・
-/// `docs/api/headless-ui-api.md`・`docs/api/pre-styled-ui-api.md`（3 ページ）、
-/// pre-styled-ui ショーケース統合で追加された
-/// `site/components-pre-styled-ui.md`（1 ページ、索引ページ）が
-/// サイト生成対象として登録されている（イシュー本文の「全 11 ページ」表記と
-/// 列挙内容の数値差異はモジュール冒頭のコメント参照）。
+/// 受け入れ条件 1: 利用者向けドキュメントがサイト生成対象として登録されている
+/// （トップ・Getting Started・Guides・Examples〔概説 + サンプル README〕・
+/// API Reference〔`docs/api/*.md`〕・Themes 索引 `site/themes.md`・
+/// `site/themes/<kebab>.md` の部品ページ・Guides / API Reference の
+/// セクショントップページ `site/guides.md` / `site/api.md`）。
 ///
-/// イシュー #943 で `site/components/*.md` 99 部品ページが 6 カテゴリの
-/// `[[section.group]]` 配下へ登録され、登録ページ総数は 22 + 99 = 121 と
-/// なった（台帳との三方突合・充足率計測は #944 の責務、本テストは既存
-/// 22 件の宣言内容の不変を厳格検証しつつ、部品ページ側は件数・代表エントリの
-/// spot-check に留める）。イシュー #991 で Toolbar（`site/components/toolbar.md`）
-/// が加わり、部品ページは 99 → 100、登録ページ総数は 121 → 122 になった。
-/// イシュー #992 で Menubar（`site/components/menubar.md`）が加わり、
-/// 部品ページは 100 → 101、登録ページ総数は 122 → 123 になった。
-/// イシュー #993 で Navigation Menu（`site/components/navigation-menu.md`）
-/// が加わり、部品ページは 101 → 102、登録ページ総数は 123 → 124 になった。
-/// イシュー #994 で Callout（`site/components/callout.md`）が加わり、
-/// 部品ページは 102 → 103、登録ページ総数は 124 → 125 になった。イシュー
-/// #995 で Quote / Strong の 2 ページが加わり、部品ページは 103 → 105、
-/// 登録ページ総数は 125 → 127 になった。イシュー #996 で Tab Nav
-/// （`site/components/tab-nav.md`）が加わり、部品ページは 105 → 106、
-/// 登録ページ総数は 127 → 128 になった。イシュー #997 で Checkbox Group
-/// （`site/components/checkbox-group.md`）が加わり、部品ページは
-/// 106 → 107、登録ページ総数は 128 → 129 になった。イシュー #1009 で
-/// Guides / API Reference のセクショントップページ（`site/guides.md` /
-/// `site/api.md`）2 ページが加わり、登録ページ総数は 129 → 131 になった
-/// （部品ページ 107 は不変）。イシュー #1017 で既存 107 部品ページの
-/// `source`/`path` を `site/components/<kebab>.md` / `/components/<kebab>/`
-/// から `site/themes/<kebab>.md` / `/themes/<kebab>/` へ移行した
-/// （登録ページ総数 131 は不変。`/components/` 配下は索引ページ 1 件のみ
-/// 残る）。イシュー #1018 で索引ページ自体を
-/// `site/components-pre-styled-ui.md` / `/components/pre-styled-ui/` から
-/// `site/themes.md` / `/themes/` へ移設した（登録ページ総数 131 は不変。
-/// `/components/` 配下の本体ページは 0 件になり、`/themes/` 配下は
-/// 部品 107 + 索引 1 = 108 件になる）。イシュー #1683 で Collapsible
-/// （`site/themes/collapsible.md`）が加わり、部品ページは 107 → 108、
-/// 登録ページ総数は 197 → 198 になった。イシュー #1685 で Field
-/// （`site/themes/field.md`）が加わり、部品ページは 108 → 109、
-/// 登録ページ総数は 198 → 199 になった。イシュー #1687 で Fieldset
-/// （`site/themes/fieldset.md`）が加わり、部品ページは 109 → 110、
-/// 登録ページ総数は 199 → 200 になった。イシュー #2059 で Button Group・
-/// イシュー #2062 で Input Group（いずれも Primitives）がそれぞれ加わり、
-/// 登録ページ総数は 200 → 202 になった。
+/// 部品ページ側は件数・代表エントリの spot-check に留め、台帳との三方突合・
+/// 充足率計測は別テストの責務とする。部品ページの `source`/`path` は
+/// `site/themes/<kebab>.md` / `/themes/<kebab>/`、索引ページは
+/// `site/themes.md` / `/themes/` で、`/components/` 配下の本体ページは 0 件。
 #[test]
 fn site_nav_registers_all_pages_with_expected_paths() {
     let nav = load_nav();
-    // `nav.all_pages()`（イシュー #939 の唯一の正規走査経路）で数える。
+    // `nav.all_pages()`（唯一の正規走査経路）で数える。
     let pages: Vec<(&str, &str)> = nav
         .all_pages()
         .map(|p| (p.source.as_str(), p.path.as_str()))
         .collect();
 
-    // イシュー #2732: Blocks セクションは親トラッキング #2730（301 block の
-    // 大量追加を予定）により今後 block ごとに本テストを書き換える運用が
-    // 破綻するため、Blocks 分のページ数は `blocks::all_blocks()`（唯一の正）から
-    // 導出する。Blocks 以外の合計ページ数は 285 で固定する（イシュー #3290 で
-    // Examples に vercel-ssg が加わり 280 → 281。イシュー #3291 で Guides に
-    // デプロイガイドが加わり 281 → 282。イシュー #3341 で Examples に
-    // vercel-ssr が加わり 282 → 283。イシュー #3726 で Guides に外部リポジトリ
-    // 利用ガイドが加わり 283 → 284。イシュー #3822 で Guides に SSR 組み込みガイドが加わり 284 → 285）。内訳
-    // （Getting Started / Guides / Examples / Primitives / Themes /
-    // Wireframes / API Reference）の増減履歴はコミット履歴を参照する
-    // （逐次カウント記録によるコメント肥大化を避けるため要約した）。
+    // Blocks セクションは block ごとに本テストを書き換える運用が破綻するため、
+    // Blocks 分のページ数は `blocks::all_blocks()`（唯一の正）から導出する。
+    // Blocks 以外の合計ページ数は 285 で固定する（内訳
+    // 〔Getting Started / Guides / Examples / Primitives / Themes /
+    // Wireframes / API Reference〕の増減履歴はコミット履歴を参照する）。
     let expected_blocks_page_count = blocks::all_blocks().len() + 1; // + 索引ページ
     let non_blocks_page_count = pages.len() - expected_blocks_page_count;
     assert_eq!(
@@ -200,59 +132,8 @@ fn site_nav_registers_all_pages_with_expected_paths() {
         pages.len()
     );
 
-    // イシュー #2607: `/wireframes/` 配下は索引ページ（`/wireframes/` 自身）
-    // 1 件のみだった（同イシュー時点では個別部品ページを同梱しない、設計
-    // 文書 §12 D2）。イシュー #2617 で最初の部品ページ（Annotation）が
-    // 加わり 2 件になった。イシュー #2611 で Grid が加わり 3 件になった。
-    // イシュー #2612 で Divider が加わり 4 件になった。イシュー #2610 で
-    // Stack が加わり 5 件になった。イシュー #2618 で Link が加わり 6 件に
-    // なった。イシュー #2616 で Rich text が加わり 7 件になった。
-    // イシュー #2615 で Paragraph が加わり 8 件になった。
-    // イシュー #2621 で Button が加わり 9 件になった。イシュー #2624 で
-    // Select が加わり 10 件になった。イシュー #2626 で Radio が加わり
-    // 11 件になった。イシュー #2627 で Switch が加わり 12 件になった。
-    // イシュー #2625 で Checkbox が加わり 13 件になった。イシュー #2623 で
-    // Textarea が加わり 14 件になった。イシュー #2628 で Slider が加わり
-    // 15 件になった。イシュー #2609 で Frame が加わり 16 件になった。
-    // イシュー #2619 で Tag が加わり 17 件になった。イシュー #2622 で
-    // Input が加わり 18 件になった。イシュー #2630 で Question が加わり
-    // 19 件になった。イシュー #2631 で Ratings が加わり 20 件になった。
-    // イシュー #2632 で Calendar が加わり 21 件になった。イシュー #2633 で
-    // File drop が加わり 22 件になった。イシュー #2614 で Text が加わり
-    // 23 件になった（Phase 2「テキスト・注釈」の全部品が出揃った）。イシュー
-    // #2638 で Tabs が加わり 24 件になった。イシュー #2634 で Stepper が
-    // 加わり 25 件になった。イシュー #2636 で Nav item が加わり 26 件に
-    // なった。イシュー #2641 で Accordion が加わり 27 件になった。イシュー
-    // #2640 で Pagination が加わり 28 件になった。イシュー #2642 で Cursor
-    // が加わり 29 件になった。イシュー #2644 で Tooltip（Phase 6
-    // 「Overlay・Feedback」の最初の部品）が加わり 30 件になった。イシュー
-    // #2637 で Menu（Phase 5「Navigation」の 6 番目の部品）が加わり 31 件に
-    // なった。イシュー #2647 で Toast（Phase 6 の 2 番目の部品）が加わり
-    // 32 件になった。イシュー #2646 で Alert（Phase 6 の 3 番目の部品）が
-    // 加わり 33 件になった。イシュー #2648 で Progress（Phase 6 の 4 番目の
-    // 部品）が加わり 34 件になった。イシュー #2649 で Spinner（Phase 6 の
-    // 5 番目の部品）が加わり 35 件になった。イシュー #2645 で Modal
-    // （Phase 6 の 6 番目の部品）が加わり 36 件になった。イシュー #2651 で
-    // Avatar（Phase 7「Data display」の最初の部品）が加わり 37 件になった。
-    // イシュー #2639 で Breadcrumbs（Phase 5「Navigation」の 7 番目の部品）
-    // が加わり 38 件になった。イシュー #2655 で Counter（Phase 7「Data
-    // display」の 2 番目の部品）が加わり 39 件になった。イシュー #2654 で
-    // Emoji（Phase 7「Data display」の 3 番目の部品）が加わり 40 件になった。
-    // イシュー #2656 で Stat（Phase 7「Data display」の 4 番目の部品）が
-    // 加わり 41 件になった。イシュー #2663 で Chart（Phase 8「Media・
-    // データ表示」の最初の部品）が加わり 42 件になった。イシュー #2660 で
-    // Image（Phase 8 の 2 番目の部品）が加わり 43 件になった。イシュー
-    // #2658 で Card basic（Phase 7「Data display」の 5 番目の部品）が
-    // 加わり 44 件になった。イシュー
-    // #2664 で Map（Phase 8 の 3 番目の部品）が加わり 45 件になった。イシュー
-    // #2661 で Media（Phase 8「Media・データ表示」の 4 番目の部品）が
-    // 加わり 46 件になった。イシュー #2657 で List（Phase 7「Data display」
-    // の 6 番目の部品）が加わり 47 件になった。イシュー #2662 で
-    // Table（Phase 8 の 5 番目の部品）が加わり 48 件になった。イシュー
-    // #2652 で Icon（Phase 7「Data display」の 7 番目の部品）が加わり
-    // 49 件になった。イシュー #2653 で Brand（Phase 7「Data display」の
-    // 8 番目の部品、これで Phase 7 が全部品出揃った）が加わり 50 件になった。
-    // Phase 1・3・4 以降（#2608〜#2665）の残りの各部品イシューが増分する。
+    // `/wireframes/` 配下は索引ページ（`/wireframes/` 自身）1 件 + 個別部品ページ
+    // 49 件の計 50 件。部品が増えたら件数と下のメッセージの列挙を更新する。
     let wireframes_pages: Vec<&(&str, &str)> = pages
         .iter()
         .filter(|(_, path)| path.starts_with("/wireframes/"))
@@ -267,11 +148,8 @@ fn site_nav_registers_all_pages_with_expected_paths() {
         "nav.toml is missing the Wireframes index page"
     );
 
-    // イシュー #2732: `/blocks/` 配下のページ件数は `blocks::all_blocks()`（唯一の
-    // 正）から導出する。親トラッキング #2730 で 301 件の block が今後
-    // 大量追加される予定であり、block 1 件の追加ごとに本テストを書き換える
-    // 運用は破綻するため、件数はレジストリから導出し、個別 block ごとの
-    // 存在検証は `crates/docs-site/tests/blocks_nav.rs` の三方突合
+    // `/blocks/` 配下のページ件数は `blocks::all_blocks()`（唯一の正）から導出し、
+    // 個別 block ごとの存在検証は `crates/docs-site/tests/blocks_nav.rs` の三方突合
     // （nav.toml ⇔ `blocks::all_blocks()` ⇔ `site/blocks/*.md`）へ委譲する。
     let blocks_pages: Vec<&(&str, &str)> = pages
         .iter()
@@ -289,18 +167,7 @@ fn site_nav_registers_all_pages_with_expected_paths() {
         "nav.toml is missing the Blocks index page"
     );
 
-    // イシュー #1021: `/primitives/` 配下は部品ページ 63 件 + 索引ページ
-    // （`/primitives/` 自身）1 件の 64 件。イシュー #2059 で Button Group・
-    // イシュー #2062 で Input Group がそれぞれ加わり 64 → 66 件になった。
-    // イシュー #2065 で Item が加わり 66 → 67 件になった。イシュー #2068
-    // で Command が加わり 67 → 68 件になった。イシュー #2072 で Sidebar
-    // が加わり 68 → 69 件になった。イシュー #2105 で Message が加わり
-    // 69 → 70 件になった。イシュー #2108 で Bubble が加わり 70 → 71 件に
-    // なった。イシュー #2111 で Attachment が加わり 71 → 72 件になった。
-    // イシュー #2114 で Marker が加わり 72 → 73 件になった。イシュー
-    // #2117 で Questionnaire が加わり 73 → 74 件になった。イシュー #2121
-    // で Message Scroller が加わり 74 → 75 件になった。イシュー #2125 で
-    // Data Table が加わり 75 → 76 件になった。
+    // `/primitives/` 配下は部品ページ 75 件 + 索引ページ（`/primitives/` 自身）1 件の 76 件。
     let primitives_pages: Vec<&(&str, &str)> = pages
         .iter()
         .filter(|(_, path)| path.starts_with("/primitives/"))
@@ -334,7 +201,7 @@ fn site_nav_registers_all_pages_with_expected_paths() {
         );
     }
 
-    // イシュー #1018 で索引ページ自体も `/themes/` へ移設したため、
+    // 索引ページ自体も `/themes/` へ移設済みで、
     // `/components/` 配下に残る本体ページは 0 件（旧 URL はすべて
     // site/redirects.toml でリダイレクト）。
     let component_index_pages: Vec<&(&str, &str)> = pages
@@ -347,18 +214,7 @@ fn site_nav_registers_all_pages_with_expected_paths() {
         "expected 0 /components/ pages (all migrated to /themes/), got {component_index_pages:?}"
     );
 
-    // `/themes/` 配下は部品ページ 118 件 + 索引ページ（`/themes/` 自身）1 件
-    // の 119 件（イシュー #1018。イシュー #1683 で部品ページが 107 → 108、
-    // イシュー #1685 で 108 → 109、イシュー #1687 で 109 → 110、
-    // イシュー #2063 で 110 → 111、イシュー #2066 で 111 → 112、
-    // イシュー #2060 で 112 → 113、イシュー #2070 で 113 → 114、
-    // イシュー #2080 で 114 → 115、イシュー #2106 で 115 → 116、
-    // イシュー #2075 で Sidebar が加わり 116 → 117、イシュー #2109 で
-    // Bubble が加わり 117 → 118、イシュー #2112 で Attachment が加わり
-    // 118 → 119、イシュー #2115 で Marker が加わり 119 → 120、イシュー
-    // #2119 で Questionnaire が加わり 120 → 121、イシュー #2123 で
-    // Message Scroller が加わり 121 → 122、イシュー #2127 で
-    // Data Table が加わり 122 → 123）。
+    // `/themes/` 配下は部品ページ 123 件 + 索引ページ（`/themes/` 自身）1 件の 124 件。
     let themes_pages: Vec<&(&str, &str)> = pages
         .iter()
         .filter(|(_, path)| path.starts_with("/themes/"))
@@ -379,7 +235,7 @@ fn site_nav_registers_all_pages_with_expected_paths() {
     );
 
     // 代表 3 件で (source, path) の一致を spot-check する（台帳・レジストリ
-    // との三方突合は #944 の責務）。
+    // との三方突合は別テストの責務）。
     for expected_pair in [
         ("site/themes/button.md", "/themes/button/"),
         // Demo なしスタブ（showcase レジストリ未登録の 11 件の 1 つ）。
@@ -444,13 +300,8 @@ fn site_nav_registers_all_pages_with_expected_paths() {
             "/api/pre-styled-recipe-api/",
         ),
     ];
-    // "site/index.md" は #472（未マージのことがある）依存のため、期待値の
-    // 先頭は上のリストに含めつつ後段の実在チェックでは条件付きにする。
-    // ここでは path/source の宣言内容そのもの（22 件）を厳格検証する
-    // （イシュー #943 で部品ページ 99 件が加わり `pages.len()` は 121 に
-    // なったため、`expected` は既存 22 件のみを列挙する部分集合として
-    // 個別に `contains` で照合する。総数チェックは冒頭の 121/100/99 の
-    // 各アサーションが担う）。
+    // `expected` は path/source の宣言内容そのものを厳格検証する部分集合で、
+    // 個別に `contains` で照合する（総数チェックは冒頭の各アサーションが担う）。
     for expected_pair in &expected {
         assert!(
             pages.contains(expected_pair),
@@ -464,10 +315,9 @@ fn site_nav_has_no_duplicate_paths_or_sources() {
     let nav = load_nav();
     let mut seen_paths = std::collections::BTreeSet::new();
     let mut seen_sources = std::collections::BTreeSet::new();
-    // `nav.all_pages()`（イシュー #939 の唯一の正規走査経路）で走査する。
+    // `nav.all_pages()`（唯一の正規走査経路）で走査する。
     // `section.pages` を直接走査すると `[[section.group]]` 配下のページが
-    // 対象から漏れ、#943 でグループが登録された際に重複検知が沈黙する
-    // （Bugbot 指摘、PR #968）。
+    // 対象から漏れ、グループ配下のページで重複検知が沈黙する。
     for page in nav.all_pages() {
         assert!(
             seen_paths.insert(page.path.clone()),
@@ -488,10 +338,9 @@ fn site_nav_has_no_duplicate_paths_or_sources() {
 fn site_nav_sources_other_than_site_index_exist() {
     let root = repo_root();
     let nav = load_nav();
-    // `nav.all_pages()`（イシュー #939 の唯一の正規走査経路）で走査する。
+    // `nav.all_pages()`（唯一の正規走査経路）で走査する。
     // `section.pages` を直接走査すると `[[section.group]]` 配下のページが
-    // 対象から漏れ、#943 でグループが登録された際に実在確認が沈黙する
-    // （Bugbot 指摘、PR #968）。
+    // 対象から漏れ、グループ配下のページで実在確認が沈黙する。
     for page in nav.all_pages() {
         if page.source == "site/index.md" {
             continue;
@@ -533,11 +382,9 @@ fn site_nav_validate_sources_covers_all_pages_once_site_index_exists() {
 fn every_existing_source_renders_without_fence_leakage_and_starts_with_a_heading() {
     let root = repo_root();
     let nav = load_nav();
-    // `nav.all_pages()`（イシュー #939 の唯一の正規走査経路）で走査する。
+    // `nav.all_pages()`（唯一の正規走査経路）で走査する。
     // `section.pages` を直接走査すると `[[section.group]]` 配下のページ
-    // （イシュー #943 で追加された 99 部品ページ）が対象から漏れ、
-    // レンダリング健全性検証が沈黙する（他 3 テストと同型の Bugbot 指摘、
-    // PR #968 参照）。
+    // （部品ページ）が対象から漏れ、レンダリング健全性検証が沈黙する。
     for page in nav.all_pages() {
         let full_path = root.join(&page.source);
         if !full_path.is_file() {

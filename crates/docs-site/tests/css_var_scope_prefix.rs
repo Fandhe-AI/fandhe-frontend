@@ -1,40 +1,35 @@
 //! CSS 変数プレフィックスが `data-scope` と一致することを全部品横断で
-//! 契約テスト化する（イシュー #1061）。
+//! 契約テスト化する。
 //!
 //! # 背景
 //!
 //! `crates/docs-site/src/component_page.rs::collect_css_vars_for_scope` は
 //! `--fandhe-<data-scope>-` を前方一致で走査して `/themes/<kebab>/` の
 //! 「CSS Variables」表を機械導出する。部品側の CSS custom property 名が
-//! 自身の `data-scope` と食い違うと、この表が黙って空になる
-//! （`image-cropper` が `--fandhe-cropper-*` を使っていた実例、イシュー
-//! #1061）。本テストは [`showcase::stylesheet`] が返す全部品集約 CSS
-//! （`crate::showcase::stylesheet` を経由し、リポジトリ内すべての
-//! pre-styled-ui 部品の recipe CSS を 1 本の文字列へ集約したもの）を
+//! 自身の `data-scope` と食い違うと、この表が黙って空になる。
+//! 本テストは [`showcase::stylesheet`] が返す全部品集約 CSS（リポジトリ内
+//! すべての pre-styled-ui 部品の recipe CSS を 1 本の文字列へ集約したもの）を
 //! 走査し、`[data-scope="X"]` を含むルール内で使われる `--fandhe-*` が
 //! `--fandhe-X-*`（または完全一致 `--fandhe-X`）であることを固定する。
 //!
 //! # 免除面（2 つの literal 完全一致表のみ、カテゴリ免除は行わない）
 //!
 //! - [`SHARED_VARS`]: 複数部品が共有するテーマ非依存の custom property
-//!   （colorPalette 系・positioning 系・未登録の共有色トークン 1 件）。
-//!   `--fandhe-color-focus-ring` はイシュー #1424 で `Theme::default()` の
-//!   実トークン（`colors` グループ）へ昇格したため、`theme_token_names()`
-//!   側で拾われるようになり本表からは削除した（stale エントリ化を
-//!   `shared_vars_table_has_no_stale_entries` が検知したための是正）。
+//!   （colorPalette 系・positioning 系など）。
+//!   テーマトークンへ昇格した変数は `theme_token_names()` が拾うため本表に
+//!   載せない（stale エントリは `shared_vars_table_has_no_stale_entries` が検知する）。
 //! - [`KNOWN_DEVIATIONS`]: `(data-scope, 変数名)` の既知の未是正逸脱。
 //!   現在は `angle-slider` の `--fandhe-angle` の 1 件のみ。
 //!   `crates/pre-styled-ui/src/angle_slider.rs` が動的インライン値として
 //!   使う 1 点のみの custom property であり、是正には golden CSS・
 //!   モジュール doc・`docs/api` への波及を伴う別個の破壊的変更が必要な
-//!   ため本イシュー（#1061）のスコープ外とし、ここへ明示登録して契約から
-//!   除外する（後続イシュー起票を提案、PR 本文参照）。
+//!   ため本契約のスコープ外とし、ここへ明示登録して契約から除外する。
 //!
 //! いずれも**変数名の literal 完全一致リスト**であり、「動的インライン値
 //! は対象外」のようなカテゴリ述語にはしない（カテゴリ免除にすると
 //! `--fandhe-cropper-*` もリネーム前後で PASS してしまい、本契約が
-//! 本イシューの修正に対して無意味〔vacuous〕になるため）。両表とも
-//! stale エントリ（CSS から消えた免除）を検知し、是正後の掃除漏れを防ぐ。
+//! 無意味〔vacuous〕になるため）。両表とも stale エントリ（CSS から
+//! 消えた免除）を検知し、掃除漏れを防ぐ。
 //!
 //! # `@keyframes` ブロックの扱い
 //!
@@ -43,9 +38,8 @@
 //! ように `var(--fandhe-marquee-gap, 1rem)` 等スコープ変数を参照する。
 //! 単純にスキップすると網羅の穴になるため、keyframe ブロック内の
 //! `--fandhe-*` は「テーマトークン ∪ [`SHARED_VARS`] ∪ 収集済み全 scope の
-//! いずれかに前方一致」という scope 単位より弱い契約で検証する（この
-//! 弱さは keyframe セレクタ自体が scope 情報を持たないという構造的制約に
-//! よるものであり、恒久的な設計判断としてここに明記する）。
+//! いずれかに前方一致」という scope 単位より弱い契約で検証する（keyframe
+//! セレクタ自体が scope 情報を持たないという構造的制約による恒久的な設計判断）。
 
 use std::collections::BTreeSet;
 
@@ -57,97 +51,53 @@ use fandhe_frontend_pre_styled_ui::theme::Theme;
 ///
 /// - `--fandhe-palette` / `-emphasized` / `-fg`: colorPalette 系
 ///   （`crates/pre-styled-ui/src/recipe.rs`）。
+/// - `--fandhe-palette-subtle` / `-muted` / `-fg-subtle`: `mark.rs`/`blockquote.rs` など
+///   `crate::recipe::palette_scale_declarations`（6 役割）を使う部品が参照する colorPalette 系。
+///   実値は各 scope の `color-palette-*` variant 側が定義する。
 /// - `--fandhe-x` / `-y` / `-arrow-x` / `-arrow-y` / `-reference-width`:
-///   positioning 系（wasm-full が実行時に設定、イシュー #663。
-///   `menu.rs`/`popover.rs`/`select.rs`/`combobox.rs`/`tooltip.rs`/
-///   `hover_card.rs`/`toggle_tip.rs`/`floating_panel.rs`）。
-/// - `--fandhe-z-index-toast`（旧免除、イシュー #1423 で解消）: `toast.rs` が
-///   参照するレイヤ z-index は #1423 で `Theme::to_css`（z-indices グループ）
-///   が正式に宣言するテーマトークンとなったため、本表からは削除済み
-///   （`theme_token_names()` が自動的にテーマトークンとして認識する）。
-/// - `--fandhe-color-accent-subtle` / `--fandhe-color-focus-ring`（旧免除、
-///   イシュー #1422 で解消）: `menubar.rs`/`navigation-menu.rs`/
-///   `tree-view.rs`/`toolbar.rs`/`date-input.rs` の 5 部品が参照するレイヤ
-///   色トークンは #1422 で `Theme::default()` の既定パレットへ正式追加
-///   されテーマトークンとなったため、本表からは削除済み（`analyze()` は
-///   `theme_tokens.contains(&name)` を `SHARED_VARS` 判定より先に見るため、
-///   このリストへ載せたままだと `shared_var_hits` が更新されず
-///   `shared_vars_table_has_no_stale_entries` が stale 検知で FAIL する。
-///   `docs/design/color-token-system.md` §1 参照）。
-/// - `--fandhe-hover-bg`: hover 時の背景色を variant ごとに間接参照させる
-///   ための共通 custom property（イシュー #1425、`crate::recipe::
-///   hover_surface_declarations`/`hover_bg_solid`/`hover_bg_muted`）。
-///   `--fandhe-palette` と同じ「複数部品が同じ名前を変数として共有し、
-///   実値は各 scope の variant 側が定義する」設計であり、`button.rs`（参照
-///   実装）とそれを流用する `download_trigger.rs` の双方が参照するため
-///   scope 固有名ではなく共有トークン扱いとする。
-/// - `--fandhe-hover-text-decoration`: hover 時の下線表示を variant ごとに
-///   間接参照させるための共通 custom property（イシュー #2009、
-///   `ButtonVariant::Link` 新設に伴う追加）。`--fandhe-hover-bg` と同じ
-///   「複数部品が同じ名前を変数として共有し、実値は各 scope の variant 側が
-///   定義する」設計であり、`button.rs`（`Link` variant が `underline` を
-///   定義、他 6 variant は未定義のままフォールバック `none` に委ねる）と
-///   それを流用する `download_trigger.rs` の双方が参照するため scope 固有名
-///   ではなく共有トークン扱いとする。
-/// - `--fandhe-palette-subtle` / `-muted` / `-fg-subtle`: イシュー #1679 で
-///   `mark.rs`/`blockquote.rs` が `crate::recipe::palette_declarations`
-///   （3 役割）から `crate::recipe::palette_scale_declarations`（6 役割）へ
-///   移行したことで新たに参照する共有 custom property。`--fandhe-palette`
-///   と同じ colorPalette 系の共有トークンであり、実値は各 scope の
-///   `color-palette-*` variant 側が定義する。
-/// - `--fandhe-calendar-day-size`: イシュー #1472 で `date-picker` の
-///   `root` size variant が新たに定義する。本来の所有 scope は `calendar`
-///   （`calendar::root` の size variant が既定値を定義し、`day-trigger` の
-///   寸法として消費する）だが、`date_picker::content` は `calendar::root`
-///   を経由せず `calendar::table` を直接合成するため、この custom
-///   property が入れ子のグリッドへ CSS 継承で届くよう `date-picker` 側の
-///   `root` からも同名で上書き定義する意図的な cross-scope 設計（詳細は
-///   `crate::date_picker` モジュール rustdoc「スタイル調整」節参照）。
-///   `--fandhe-hover-bg`/`--fandhe-palette` と同じ「複数部品が同じ名前を
-///   変数として共有し、実値は各 scope 側が定義する」設計の一種だが、
-///   所有 scope（`calendar`）自身は前方一致規約を満たしているため、この
-///   免除は「他 scope から上書き定義される」ケースにのみ適用される。
+///   positioning 系（wasm-full が実行時に設定。`menu.rs`/`popover.rs`/`select.rs`/
+///   `combobox.rs`/`tooltip.rs`/`hover_card.rs`/`toggle_tip.rs`/`floating_panel.rs`）。
+/// - `--fandhe-hover-bg`: hover 背景色を variant ごとに間接参照させる共通 custom property
+///   （`crate::recipe::hover_surface_declarations`/`hover_bg_solid`/`hover_bg_muted`）。
+///   `button.rs` とそれを流用する `download_trigger.rs` の双方が参照するため共有扱い。
+/// - `--fandhe-hover-text-decoration`: hover 時の下線表示の共通 custom property。
+///   `button.rs`（`Link` variant が `underline` を定義、他 6 variant は未定義で
+///   フォールバック `none`）と `download_trigger.rs` の双方が参照する。
+/// - `--fandhe-calendar-day-size`: 所有 scope は `calendar`（`calendar::root` の size variant が
+///   既定値を定義し、`day-trigger` の寸法として消費する）。`date_picker::content` は
+///   `calendar::root` を経由せず `calendar::table` を直接合成するため、CSS 継承で
+///   届くよう `date-picker` の `root` も同名で上書き定義する意図的な cross-scope 設計
+///   （`crate::date_picker` モジュール rustdoc「スタイル調整」節）。
+///   所有 scope（`calendar`）自身は前方一致規約を満たしているため、免除は
+///   「他 scope から上書き定義される」ケースにのみ適用される。
 /// - `--fandhe-chart-inactive-opacity` / `--fandhe-chart-active-scale`:
-///   イシュー #2131 で `crate::charts::tooltip`（scope `"chart"`）が
-///   減光・拡張 CSS の起点として導入した hover 強調トークン。所有 scope
-///   は `chart` だが、8 個の chart 部品 scope（`bar-chart`/`scatter-chart`/
-///   `radar-chart`/`line-chart`/`area-chart`/`pie-chart`/`donut-chart`/
-///   `radial-chart`）それぞれの `root`/`frame` slot が同名で宣言し、各
-///   scope の視覚要素（`bar`/`point`/`segment`）が同名で消費する
-///   （`--fandhe-hover-bg`/`--fandhe-palette` と同じ「複数部品が同じ名前を
-///   変数として共有し、実値は各 scope 側が定義する」設計。custom property
-///   は CSS の継承で `chart::tooltip::frame`〔祖先〕から各 chart 部品の
-///   視覚要素〔子孫〕へ scope をまたいで届く必要があるため、`chart-*`
-///   prefix へ統一せず各 scope 側で同名定義する方式を採る）。
-/// - `--fandhe-content-height`: イシュー #2192 で `crate::recipe::
-///   SlotRecipe::content_height_transition`（`recipe::CONTENT_HEIGHT_VAR`）
-///   preset が `collapsible::content`・`accordion::item-content`・
-///   `bubble::collapse-content`（#2282 で追加）の 3 scope から参照する。
-///   実値は `fandhe-frontend-wasm-full` が実測して CSSOM
-///   `set_property` で書き込む実行時専用の変数であり、単一の所有 scope を
-///   持たない設計（`--fandhe-hover-bg`/`--fandhe-palette` と同じ「複数部品が
-///   同じ名前を変数として共有し、実値は部品側ではなく別の主体が供給する」
-///   パターン。ドリフト検知は `crates/pre-styled-ui/tests/
-///   content_height_var_drift.rs` が別途担う）。
-/// - `--fandhe-separator-thickness`: イシュー #2185 で `field::separator`
-///   （`field.rs` の `separator-line` slot、`hr`）が採用した区切り線描画
-///   （`border-top-*`、chakra-ui 方式）が、所有 scope `separator`
-///   （`crate::separator`、#2053）の同名 custom property をそのまま参照
-///   する意図的な cross-scope 設計。理由は `field.rs` モジュール doc
-///   「採用したもの（イシュー #2185）」節参照: 区切り線の太さ制御を一貫
-///   させるため `separator` の上書き契約を共有する。所有 scope
-///   （`separator`）自身は前方一致規約を満たしているため、この免除は
-///   「他 scope（`field`）から参照される」ケースにのみ適用される
-///   （`--fandhe-calendar-day-size` と同型）。
+///   `crate::charts::tooltip`（scope `"chart"`）の hover 強調トークン。8 個の chart 部品 scope
+///   （`bar-chart`/`scatter-chart`/`radar-chart`/`line-chart`/`area-chart`/`pie-chart`/
+///   `donut-chart`/`radial-chart`）の `root`/`frame` slot が同名で宣言し、視覚要素
+///   （`bar`/`point`/`segment`）が消費する（`--fandhe-hover-bg`/`--fandhe-palette` と同じ
+///   「複数部品が同じ名前を変数として共有し、実値は各 scope 側が定義する」設計）。
+///   custom property は CSS の継承で `chart::tooltip::frame`（祖先）から各 chart 部品の
+///   視覚要素（子孫）へ scope をまたいで届く必要があるため、`chart-*` prefix へ統一せず
+///   各 scope 側で同名定義する。
+/// - `--fandhe-content-height`: `recipe::CONTENT_HEIGHT_VAR`
+///   （`SlotRecipe::content_height_transition`）を `collapsible::content`・
+///   `accordion::item-content`・`bubble::collapse-content` が参照する。実値は
+///   `fandhe-frontend-wasm-full` が実測して CSSOM `set_property` で書く実行時専用の変数で、
+///   単一の所有 scope を持たない（ドリフト検知は
+///   `crates/pre-styled-ui/tests/content_height_var_drift.rs`）。
+/// - `--fandhe-separator-thickness`: `field::separator`（`field.rs` の `separator-line` slot、
+///   `hr`）が所有 scope `separator`（`crate::separator`）の同名 custom property を
+///   そのまま参照する意図的な cross-scope 設計（`field.rs` モジュール doc
+///   「採用したもの（イシュー #2185、上記「見送ったもの」からの是正）」節）。
+///   区切り線の太さ制御を一貫させるため `separator` の上書き契約を共有する。
+///   所有 scope（`separator`）自身は前方一致規約を満たしているため、免除は
+///   「他 scope（`field`）から参照される」ケースにのみ適用される。
 const SHARED_VARS: &[&str] = &[
     "--fandhe-palette",
     "--fandhe-palette-emphasized",
     "--fandhe-palette-fg",
-    // イシュー #1678/#1680: `palette_scale_declarations`（6 役割版）が
-    // 新設した 3 変数。Forms カテゴリの 13 部品（イシュー #1680）が
-    // `palette_declarations` から切り替えたことで新たに出現した
-    // （先行の #1679/PR #1711 で Typography/Utilities 分の 2 部品が
-    // 同じ切り替えを行い、この 3 変数を要求している）。
+    // `palette_scale_declarations`（6 役割版）が定義する 3 変数で、
+    // これを使う部品が共有する。
     "--fandhe-palette-subtle",
     "--fandhe-palette-muted",
     "--fandhe-palette-fg-subtle",
