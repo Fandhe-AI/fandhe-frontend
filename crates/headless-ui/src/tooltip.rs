@@ -1,9 +1,9 @@
-//! Tooltip（吹き出しヒント）headless コンポーネント（イシュー #533、親 #530）。
+//! Tooltip（吹き出しヒント）headless コンポーネント。
 //!
 //! ark-ui の Tooltip
 //!（`.claude/skills/ark-ui/references/components/overlays/tooltip.md`）を
 //! 参考に、Root / Trigger / Positioner / Content / Arrow / ArrowTip の
-//! 6 anatomy パーツと、Phase 1（#524）の [`crate::state::Disclosure`] を
+//! 6 anatomy パーツと、Phase 1 の [`crate::state::Disclosure`] を
 //! 埋め込んだ開閉状態機械 [`Tooltip`] を提供する。
 //!
 //! # 呼び出し文脈
@@ -14,7 +14,7 @@
 //! （[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! （#546〜）が本モジュールを呼んでスタイル済み Tooltip を組み立てる想定である。
+//! が本モジュールを呼んでスタイル済み Tooltip を組み立てる想定である。
 //!
 //! # WAI-ARIA tooltip パターンと [`crate::collapsible`] との違い
 //!
@@ -35,9 +35,8 @@
 //! 層側の実装課題として別途検討する）。
 //!
 //! フローティング位置計算（Floating UI 相当の placement / `sameWidth` /
-//! CSS 変数出力）は本イシュー（#533）時点ではスコープ外だったが、イシュー
-//! #590（親 #588）で [`crate::positioning`] として実装済みである。
-//! [`positioner`]/[`arrow`]/[`arrow_tip`] は引き続き `attrs` 経由で
+//! CSS 変数出力）は [`crate::positioning`] として実装済みである。
+//! [`positioner`]/[`arrow`]/[`arrow_tip`] は `attrs` 経由で
 //! `style`/`data-side`/`data-align` を受け取る薄いラッパーのままであり、
 //! 計算自体は `fandhe-frontend-wasm-full`（`position` モジュール）が
 //! [`crate::positioning::compute_position`] を呼び出して行う（本モジュール
@@ -109,20 +108,19 @@ pub fn trigger<'a>(
 }
 
 /// Positioner パーツ（`div`）。位置計算自体は本関数の責務ではなく
-/// [`crate::positioning::compute_position`]（#590）が担う。本関数は
+/// [`crate::positioning::compute_position`] が担う。本関数は
 /// `data-scope`/`data-part` に加え、呼び出し側が `attrs` 経由で渡す
 /// `style`（`--fandhe-*` CSS 変数）・`data-side`/`data-align` をそのまま
 /// 透過させる薄いラッパーである（モジュール doc §スコープ外参照）。
 ///
 /// `state` から `data-state` を出力する（[`popover::positioner`](crate::popover::positioner)/
-/// [`menu::positioner`](crate::menu::positioner)/[`select::positioner`](crate::select::positioner) と同型。イシュー #622 レビュー
-/// 指摘: 従来 `data-state` を出力していなかったため、`fandhe-frontend-wasm-full`
+/// [`menu::positioner`](crate::menu::positioner)/[`select::positioner`](crate::select::positioner) と同型。`fandhe-frontend-wasm-full`
 /// の `reposition_all` が使う `[data-part="positioner"][data-state="open"]`
-/// セレクタに tooltip の positioner がマッチせず、開いている tooltip が
-/// 再計算対象から漏れていた）。closed のとき `hidden` 存在属性を付与し、
+/// セレクタに tooltip の positioner をマッチさせ、開いている tooltip を
+/// 再計算対象に含めるため）。closed のとき `hidden` 存在属性を付与し、
 /// arrow/arrow_tip が positioner 内にネストされる anatomy 構造上、
 /// closed 時にポインタ層を SSR/no-JS マークアップへ表示させない
-/// （[`popover::positioner`](crate::popover::positioner) と同じ判断、イシュー #532 レビュー指摘参照）。
+/// （[`popover::positioner`](crate::popover::positioner) と同じ判断）。
 #[must_use]
 pub fn positioner<'a>(
     state: OpenState,
@@ -411,7 +409,7 @@ mod tests {
         // arrow/arrow_tip が positioner 内にネストされる anatomy 構造上、
         // positioner 自体を hidden にしないと closed でも SSR/no-JS
         // マークアップにポインタ層が表示され続ける
-        // （[`popover::positioner`] と同じ判断、イシュー #532 レビュー指摘参照）。
+        // （[`popover::positioner`] と同じ判断）。
         let closed = render(&positioner(OpenState::Closed, vec![], vec![]));
         assert!(closed.contains(r#"hidden="""#));
 

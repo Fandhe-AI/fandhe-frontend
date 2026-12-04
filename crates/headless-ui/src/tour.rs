@@ -1,6 +1,6 @@
-//! Tour（オンボーディング向けステップガイド、イシュー #841、
-//! `docs/design/component-coverage-map.md` の「保留」解除。保留の根拠は
-//! `docs/policy/intentional-non-adoption.md` §7「装飾系」、#735）。
+//! Tour（オンボーディング向けステップガイド）。
+//! `docs/design/component-coverage-map.md` の「保留」は解除済み（保留の根拠は
+//! `docs/policy/intentional-non-adoption.md` §7「装飾系」）。
 //!
 //! ark-ui の Tour
 //!（`.claude/skills/ark-ui/references/components/overlays/tour.md`）を参考に、
@@ -14,30 +14,29 @@
 //! # 参照突合（イシュー #1666、ark-ui `tour.anatomy.ts`/`tour.connect.ts`・
 //! zag.js `tour.machine.ts` との突合）
 //!
-//! **是正した点**:
+//! **備える点**:
 //!
-//! - [`Tour::control`] パーツを追加した。ark-ui 実装（`tour.anatomy.ts` の
+//! - [`Tour::control`] パーツ。ark-ui 実装（`tour.anatomy.ts` の
 //!   `extendWith('control')`）の実 DOM 値は `data-part="control"` であり、
 //!   docs の Anatomy 図が示す「Actions」ラベルはこの DOM パーツに対応する
 //!   （`Tour.Actions`（`tour-actions.tsx`）自体は DOM を描画しない
 //!   render-prop コンポーネント）。
-//! - [`Tour::content`] に `tabindex="-1"` を固定付与した（`crate::dialog`/
+//! - [`Tour::content`] は `tabindex="-1"` を固定付与する（`crate::dialog`/
 //!   `crate::popover` の content と同型、フォーカス移動の受け皿）。
-//! - [`Tour::content`] が `Active` 時のみ現在ステップの [`TourStep::id`] を
-//!   `data-step` として出力するようにした（zag `content.connect.ts` の
+//! - [`Tour::content`] は `Active` 時のみ現在ステップの [`TourStep::id`] を
+//!   `data-step` として出力する（zag `content.connect.ts` の
 //!   `data-step` に対応）。
-//! - [`Tour::action_trigger`] を [`TourTriggerKind`] 引数付きへ変更し、
-//!   `data-type` を出力するようにした（zag の action-trigger `data-type`
-//!   語彙に対応。`Complete` は本状態機械固有の値として追加）。`Prev` は
+//! - [`Tour::action_trigger`] は [`TourTriggerKind`] 引数を取り、
+//!   `data-type` を出力する（zag の action-trigger `data-type`
+//!   語彙に対応。`Complete` は本状態機械固有の値）。`Prev` は
 //!   `current_index() == Some(0)`（または非 `Active`）のとき dispatch が
 //!   no-op になる境界と一致させ `disabled`/`data-disabled` を付与する。
 //!   `Next`/`Skip`/`Complete`/`Custom` は disabled にしない（本状態機械では
 //!   最終 step の `"next"` が `Completed` へ遷移する有効な操作であり、zag の
 //!   `!hasNextStep` 判定とは意図的に非同値）。
-//! - 各パーツが呼び出し側 `attrs` から予約キー（自身が固定出力する属性名）
-//!   のなりすまし・重複出力を `drop_reserved` で除去するようにした
-//!   （`crate::toast`/`crate::splitter` と同型のパターン、イシュー #1643/
-//!   #1664 の Review 指摘を踏襲した先取り是正）。
+//! - 各パーツは呼び出し側 `attrs` から予約キー（自身が固定出力する属性名）
+//!   のなりすまし・重複出力を `drop_reserved` で除去する
+//!   （`crate::toast`/`crate::splitter` と同型のパターン）。
 //!
 //! **意図的に非追随とした点**（`.claude/rules/out-of-scope-tracking.md`
 //! 対応、後続 Issue 起票は PR 本文で提案）:
@@ -59,13 +58,13 @@
 //!   `data-nested`/`data-has-nested`・inline style・`dir`:
 //!   本モジュール冒頭「out-of-scope」節のスコープ外事項、および
 //!   `positioning::placement_attrs` を positioner のみへ出力する既存設計
-//!   （popover #1642 と同判断）を維持する。`action-trigger` の `data-type`
+//!   （popover と同判断）を維持する。`action-trigger` の `data-type`
 //!   は「アクション種別」の意味で採用し、ステップ種別の意味では出さない。
 //! - `status` 語彙（zag の `dismissed` と `skipped` の区別）: `data-status`
 //!   語彙・hydration 語彙の変更は Themes 側 CSS へ波及するため変更しない。
 //!   Escape・close-trigger はいずれも `"skip"` dispatch へ写像する。
 //! - `arrow` の `hidden`（tooltip 配置計測結果に依存する DOM ローカル状態）・
-//!   `close-trigger` の既定 `aria-label` 固定付与: 既存規約（popover #1642
+//!   `close-trigger` の既定 `aria-label` 固定付与: 既存規約（popover
 //!   と同判断）を維持する。
 //!
 //! # キーボード操作（イシュー #1666）
@@ -97,7 +96,7 @@
 //! Tour は open/closed の 2 値に加え、`skipped`/`completed` という終端状態を
 //! 持つ。[`crate::steps::Steps`]/[`crate::toast::Toaster`] と同じ判断で
 //! [`crate::state::Disclosure`]/[`crate::state::SingleSelect`] のいずれの
-//! 既存語彙にも収まらないため、本モジュールも Phase 1（#524）が確立した
+//! 既存語彙にも収まらないため、本モジュールも Phase 1 が確立した
 //! dispatch 契約（未知アクション no-op）・fail-closed hydration という
 //! **統合様式**にのみ準拠し、
 //! [`fandhe_frontend_interactive::Component`]/[`fandhe_frontend_interactive::Hydrate`]
@@ -202,7 +201,7 @@ const OVERLAY_PART_RESERVED: &[&str] = &["data-state", "hidden"];
 /// 応じた矢印非表示・control 非表示制御は呼び出し側の責務）ため、
 /// [`OVERLAY_PART_RESERVED`] とは別に `data-state` のみを予約する
 /// （呼び出し側が `attrs` 経由で渡した `hidden` を誤って除去しない
-/// ため、レビュー指摘 イシュー #1666）。
+/// ため）。
 const ARROW_CONTROL_RESERVED: &[&str] = &["data-state"];
 /// [`Tour::spotlight`] が固定付与する予約キー。
 const SPOTLIGHT_RESERVED: &[&str] = &["data-state", "hidden", "data-target"];
@@ -234,8 +233,8 @@ const ACTION_TRIGGER_RESERVED: &[&str] = &["type", "data-type", "disabled", "dat
 /// 重複出力（SSR は両方出力して先勝ち、wasm-client の `set_attribute` は
 /// 後勝ちになる描画経路間の不一致）や状態属性のなりすましを許してしまう
 /// （`crate::toast::drop_reserved`/`crate::splitter::drop_reserved` と同型の
-/// パターン。クレート API 表面を増やさないため再利用せずここへ複製する、
-/// イシュー #1666）。`aria-label` は意図的に予約せず素通しする
+/// パターン。クレート API 表面を増やさないため再利用せずここへ複製する）。
+/// `aria-label` は意図的に予約せず素通しする
 /// （`fandhe-frontend-pre-styled-ui` の close-trigger アイコン専用契約が
 /// 依存する）。
 fn drop_reserved<'a>(
@@ -257,8 +256,8 @@ fn drop_reserved<'a>(
 pub struct TourStep {
     /// ステップ識別子（[`Tour::content`]/[`Tour::title`] の `id` 連結に
     /// 呼び出し側が使う想定に加え、`Active` 時は [`Tour::content`] 自身が
-    /// `data-step` としても出力する。イシュー #1666 で zag
-    /// `content.connect.ts` の `data-step` に合わせて出力対象へ加えた）。
+    /// `data-step` としても出力する。zag
+    /// `content.connect.ts` の `data-step` に合わせる）。
     pub id: String,
     /// 対象要素の CSS セレクタ（実解決は `fandhe-frontend-wasm-full` の
     /// 後続イシュー、本モジュールは `data-target` 出力のみ）。
@@ -502,7 +501,7 @@ impl Tour {
     /// Control パーツ（`div`。ark-ui `data-part="control"` 相当。docs の
     /// Anatomy 図の「Actions」ラベルに対応する実 DOM パーツで、
     /// [`Tour::action_trigger`]/[`Tour::close_trigger`] を並べるコンテナと
-    /// して呼び出し側が使う想定。イシュー #1666 で追加）。
+    /// して呼び出し側が使う想定）。
     #[must_use]
     pub fn control<'a>(&self, attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
         let mut merged: Vec<(&'a str, &'a str)> = vec![data_state(self.data_state_value())];
@@ -515,7 +514,7 @@ impl Tour {
     /// `Some` のときのみ `aria-labelledby`/`aria-describedby` を出力する
     /// （[`crate::dialog::content`] と同型の契約）。`tabindex="-1"` を固定
     /// 付与し、`Active` 時のみ現在ステップの [`TourStep::id`] を
-    /// `data-step` として出力する（イシュー #1666、zag
+    /// `data-step` として出力する（zag
     /// `content.connect.ts` 準拠）。
     #[must_use]
     pub fn content<'a>(
@@ -601,7 +600,7 @@ impl Tour {
 
     /// ActionTrigger パーツ（`button type="button"`）。`kind`
     /// （[`TourTriggerKind`]）に応じて `data-type` を出力する（ark-ui/zag の
-    /// action-trigger `data-type` 語彙に対応、イシュー #1666。`Complete` は
+    /// action-trigger `data-type` 語彙に対応。`Complete` は
     /// 本状態機械固有の値）。`kind` が [`TourTriggerKind::Prev`] かつ
     /// dispatch が no-op になる境界（`current_index() == Some(0)` または
     /// 非 `Active`）のときは `disabled`/`data-disabled` を自動付与する。
@@ -609,9 +608,9 @@ impl Tour {
     /// 呼び出し側が `attrs` 経由で `disabled` を渡した場合はそれを
     /// 保持する（境界判定との OR。`crate::pre_styled_ui` 側の tour
     /// ラッパ・docs `site/themes/tour.md` が明記する「呼び出し側の
-    /// `disabled` 指定がそのまま実効する」契約に対し、
-    /// `drop_reserved` が `disabled`/`data-disabled` を無条件除去して
-    /// 反故にしていたレビュー指摘の是正、イシュー #1666）。
+    /// `disabled` 指定がそのまま実効する」契約のため、先に `attrs` の `disabled` を
+    /// `caller_disabled` として検出して `disabled`/`data-disabled` を出力し、
+    /// `attrs` 側の同名キーはその後 `drop_reserved` で除去する）。
     #[must_use]
     pub fn action_trigger<'a>(
         &self,
@@ -636,7 +635,7 @@ impl Tour {
 
 /// [`Tour::action_trigger`] の `data-type` を決める語彙。ark-ui/zag の
 /// action-trigger `data-type`（`"next"`/`"prev"`/`"skip"`/`"custom"`）に
-/// `Complete` を加える（イシュー #1666。zag の `"close"` は本状態機械では
+/// `Complete` を加える（zag の `"close"` は本状態機械では
 /// [`Tour::close_trigger`] が担うため語彙に含めない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TourTriggerKind {
@@ -1099,8 +1098,7 @@ mod tests {
         assert!(!html.contains("data-target"));
     }
 
-    /// イシュー #841 PR #870 Bugbot レビュー Medium severity 指摘
-    /// 「Spotlight shown without target」対応の回帰テスト。`target: None`
+    /// 回帰テスト: `target: None`
     /// のステップ（showcase の最終ステップ等で実際に使われる）では
     /// `Active` であっても spotlight に `hidden` が付与され、意味のない
     /// デフォルト矩形のカットアウトが描画されないことを確認する。
@@ -1254,7 +1252,6 @@ mod tests {
         assert!(!html.contains("disabled"));
     }
 
-    /// レビュー指摘（イシュー #1666、codex-review P1 / Bugbot Medium）の
     /// 回帰テスト: `Next`/`Skip`/`Complete`/`Custom` は境界判定の対象外
     /// だが、呼び出し側が `attrs` 経由で `disabled` を渡した場合は
     /// `disabled`/`data-disabled` が実効しなければならない
@@ -1275,7 +1272,6 @@ mod tests {
         }
     }
 
-    /// レビュー指摘（イシュー #1666、codex-review P1 / Bugbot Low）の
     /// 回帰テスト: `arrow`/`arrow_tip`/`control` は自身で `hidden` を
     /// 出力しないため、呼び出し側が `attrs` 経由で渡した `hidden` を
     /// [`drop_reserved`] が誤って除去してはならない。

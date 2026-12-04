@@ -1,5 +1,4 @@
-//! Timer（カウントダウン/カウントアップ表示）headless コンポーネント
-//! （イシュー #836、親トラッキング #520）。
+//! Timer（カウントダウン/カウントアップ表示）headless コンポーネント。
 //!
 //! ark-ui の Timer
 //!（`.claude/skills/ark-ui/references/components/date-time/timer.md`）を
@@ -24,7 +23,7 @@
 //! 行われ、同一 tick 列を dispatch すれば常に同一の状態列（`phase`・
 //! `elapsed_ms`・`data-state`・表示値）に到達する（決定性）。実時間の計測・
 //! `setInterval` 予約はクライアント配線層（`fandhe-frontend-wasm-full` の
-//! `headless_timer` モジュール、イシュー #836 後続スコープ内）の責務であり、
+//! `headless_timer` モジュール）の責務であり、
 //! 本モジュールはその純粋な状態遷移のみを担う。
 //!
 //! # 設定値（countdown/start_ms/target_ms/interval_ms）を状態機械へ持たせる理由
@@ -57,12 +56,10 @@
 //!
 //! # ARIA について（イシュー #1632 是正）
 //!
-//! 当初「ark-ui / Zag.js の Timer は専用の WAI-ARIA パターンを持たない」と
-//! 記述していたが、一次ソース（zag.js `packages/machines/timer/src/timer.connect.ts`）
-//! を再確認した結果、[`area`] に `role="timer"`・`aria-atomic="true"`・
-//! `aria-label`（既定書式、[`Timer::area_label`]）が、[`separator`] に
-//! `aria-hidden="true"` がそれぞれ付与されることが判明したため是正した
-//! （`mod@clipboard` の判断は他パーツについて変わらず有効）。
+//! 一次ソース（zag.js `packages/machines/timer/src/timer.connect.ts`）に従い、
+//! [`area`] に `role="timer"`・`aria-atomic="true"`・`aria-label`（既定書式、
+//! [`Timer::area_label`]）が、[`separator`] に `aria-hidden="true"` が
+//! それぞれ付与される（`mod@clipboard` の判断は他パーツについて変わらず有効）。
 //!
 //! # is_hidden_in / action_trigger の可視性（イシュー #1632）
 //!
@@ -72,9 +69,7 @@
 //! [`TimerControl::Restart`]（常に可視）は一次ソース
 //! （zag.js `packages/machines/timer/src/timer.connect.ts` の
 //! `validActions` 集合・`restart: () => false`）に実在する 5 番目の
-//! アクションであり、本実装の独自拡張ではない。是正前の実装は Restart を
-//! 欠いていたため、本是正（イシュー #1632）で zag.js の 5 値に合わせて
-//! 追加した。
+//! アクションであり、本実装の独自拡張ではない。
 //!
 //! # セキュリティ不変条件
 //!
@@ -139,11 +134,9 @@ impl TimerUnit {
 /// 変換元、`fandhe-frontend-wasm-full` の `headless_timer` モジュールが
 /// この 5 値の完全一致のみを `"timer:*"` アクションへ変換する契約）。
 ///
-/// zag.js（`timer.connect.ts` の `validActions`）は 5 値
-/// （start/pause/resume/reset/restart）を持つ（イシュー #1632 で一次ソースを
-/// 再確認して判明）。是正前の本実装は 4 値のみで [`Restart`](Self::Restart)
-/// を欠いていたため、本是正で zag.js に合わせて追加した（zag.js 側の独自
-/// 拡張ではない）。
+/// zag.js（`timer.connect.ts` の `validActions`）の 5 値
+/// （start/pause/resume/reset/restart）に一致する（[`Restart`](Self::Restart)
+/// は zag.js 側に実在し、本実装の独自拡張ではない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimerControl {
     /// 開始（Idle → Running）。

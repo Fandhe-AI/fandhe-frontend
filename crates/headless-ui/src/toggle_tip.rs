@@ -1,9 +1,8 @@
-//! ToggleTip（クリック開閉の小型ヒント）headless コンポーネント（イシュー
-//! #761、親トラッキング #520）。
+//! ToggleTip（クリック開閉の小型ヒント）headless コンポーネント。
 //!
 //! chakra-ui の ToggleTip
 //!（`overlays/toggle-tip.md`）を参考に、Root / Trigger / Positioner /
-//! Content / Arrow / ArrowTip の 6 anatomy パーツと、Phase 1（#524）の
+//! Content / Arrow / ArrowTip の 6 anatomy パーツと、Phase 1 の
 //! [`crate::state::Disclosure`] を埋め込んだ開閉状態機械 [`ToggleTip`] を
 //! 提供する。
 //!
@@ -55,7 +54,7 @@
 //! の `overlay` モジュールへの `"toggle-tip"` scope 登録は別イシュー提案）。
 //!
 //! フローティング位置計算（Floating UI 相当の placement / CSS 変数出力）は
-//! イシュー #590（親 #588）で [`crate::positioning`] として実装済みである。
+//! [`crate::positioning`] として実装済みである。
 //! [`positioner`]/[`arrow`]/[`arrow_tip`] は [`crate::tooltip`] と同じく
 //! `attrs` 経由で `style`/`data-side`/`data-align` を受け取る薄いラッパーの
 //! ままであり、計算自体は `fandhe-frontend-wasm-full`（`position` モジュール）
@@ -139,7 +138,7 @@ pub fn trigger<'a>(
 /// `state` から `data-state` を出力し、`fandhe-frontend-wasm-full` の
 /// `reposition_all` が使う `[data-part="positioner"][data-state="open"]`
 /// セレクタへ追加実装なしでマッチする（scope 非依存セレクタ、
-/// [`crate::tooltip::positioner`] のレビュー指摘と同じ判断）。closed の
+/// [`crate::tooltip::positioner`] と同じ判断）。closed の
 /// とき `hidden` 存在属性を付与し、arrow/arrow_tip が positioner 内に
 /// ネストされる anatomy 構造上、closed 時にポインタ層を SSR/no-JS
 /// マークアップへ表示させない（[`crate::popover::positioner`] と同じ判断）。

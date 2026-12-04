@@ -1,9 +1,8 @@
 //! Toolbar（ボタン・セパレータ・ToggleGroup の横方向グループ化）headless
-//! コンポーネント（イシュー #991、親 #932 Phase 8、祖父トラッキング #924）。
+//! コンポーネント。
 //!
-//! `docs/design/component-coverage-map.md` §5 Part D・§9 で「実装対象・
-//! 対応 mod なし」と確定していた Radix Primitives `Toolbar` 相当を埋める。
-//! Root / Button / Link / Separator / ToggleGroup / ToggleItem の 6 anatomy
+//! `docs/design/component-coverage-map.md` §5 Part D・§9 の Radix
+//! Primitives `Toolbar` 相当。Root / Button / Link / Separator / ToggleGroup / ToggleItem の 6 anatomy
 //! パーツと、roving tabindex（左右矢印でのフォーカス移動）の**状態機械と
 //! 属性出力のみ**を提供する [`Toolbar`] を提供する。実 DOM のキー配線は
 //! [`crate::carousel::Carousel`] と同様に `fandhe-frontend-wasm-full` の
@@ -12,19 +11,17 @@
 //! # 参照突合（イシュー #1657）
 //!
 //! Radix Primitives `Toolbar`（一次情報: `docs/components/toolbar.mdx`、
-//! `packages/react/toolbar/src/toolbar.tsx`）と突合し、以下を是正した。
+//! `packages/react/toolbar/src/toolbar.tsx`）と突合し、以下を備える。
 //!
-//! - **`data-orientation` の欠落**: [`button`]/[`link()`]/
-//!   [`toggle_group`]/[`toggle_item`] に `data-orientation` を追加し
-//!   （[`separator`] は既存の直交 `aria-orientation` と同値の
-//!   `data-orientation` を追加）、Radix の `data-*` 表と一致させた
-//!   （自由関数の先頭引数へ `orientation: Orientation` を追加する破壊的
-//!   変更）。`link` への追加は Radix の `data-*` 表には載らないが、実 DOM
-//!   （RovingFocusGroup.Item 経由）では出力される値であり、`button`/
-//!   `toggle_item` との対称性を優先した superset とする。
-//! - **予約キーなりすまし除去の追加**: `drop_reserved` を新設し、旧
-//!   `drop_tabindex_attr`（`tabindex` のみ除去）が担っていた役割を
-//!   吸収した上で `role`/`aria-*`/`data-*`/`type` も対象に拡張した
+//! - **`data-orientation`**: [`button`]/[`link()`]/[`toggle_group`]/
+//!   [`toggle_item`] が `data-orientation` を持ち（[`separator`] は直交する
+//!   `aria-orientation` と同値の `data-orientation` を持つ）、Radix の
+//!   `data-*` 表と一致する（自由関数の先頭引数は `orientation:
+//!   Orientation`）。`link` の `data-orientation` は Radix の `data-*` 表には
+//!   載らないが、実 DOM（RovingFocusGroup.Item 経由）では出力される値であり、
+//!   `button`/`toggle_item` との対称性を優先した superset とする。
+//! - **予約キーなりすまし除去**: `drop_reserved` が `tabindex` に加え
+//!   `role`/`aria-*`/`data-*`/`type` も対象とする
 //!   （「セキュリティ不変条件」節参照）。
 //!
 //! 一方で以下は Radix と意図的に合わせない（`.claude/rules/coding-rust.md`
@@ -38,7 +35,7 @@
 //! - `dir`（本リポジトリ横断で RTL 未採用）・`asChild`・`loop` 既定値
 //!   `true`（本実装は `loop_focus` を呼び出し側が明示）は非採用。
 //! - 矢印キー・Home/End の実 DOM 配線（`fandhe-frontend-wasm-full`）は
-//!   本イシューの対象外のまま（下記「スコープ外」節に追記）。
+//!   本モジュールの対象外（下記「スコープ外」節）。
 //!
 //! # 呼び出し文脈
 //!
@@ -72,7 +69,7 @@
 //! [`crate::carousel::Carousel`] の `normalize_index` と同型の fail-closed
 //! 正規化を行う（`normalize_focus`）。disabled 項目もフォーカス順序から
 //! 除外しない（WAI-ARIA APG の toolbar パターン推奨に従う意図的な設計
-//! 判断。skip-disabled モードは本イシューのスコープ外、後述「スコープ外」
+//! 判断。skip-disabled モードは本モジュールのスコープ外、後述「スコープ外」
 //! 節）。
 //!
 //! # セキュリティ不変条件
@@ -84,7 +81,7 @@
 //! - 動的値（`label`/`value`/`href`/呼び出し側 `attrs`/`children`）は
 //!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する
 //!   （REQ-1）。`raw_html()` は使用せず、HTML 文字列を直接組み立てない。
-//! - **呼び出し側による予約キーのなりすまし除去（イシュー #1657）**:
+//! - **呼び出し側による予約キーのなりすまし除去**:
 //!   `drop_reserved` がパート別の `*_RESERVED` 定数（ASCII 大文字小文字
 //!   無視の完全一致）を使い、呼び出し側 `attrs` から `role`/`aria-*`/
 //!   `data-*`/`type`/`tabindex` 等、本モジュールが固定付与する属性名を
@@ -115,8 +112,7 @@
 //!
 //! - 矢印キー・Home/End の実 DOM 配線とフォーカス移動
 //!   （`fandhe-frontend-wasm-full` の責務）。**現状 `fandhe-frontend-wasm-full`
-//!   に本モジュールの keydown 配線は存在しない**（イシュー #1657 時点で
-//!   確認済み。既存の追跡 Issue はなく、別 Issue（roving tabindex のキー
+//!   に本モジュールの keydown 配線は存在しない**（既存の追跡 Issue はなく、別 Issue（roving tabindex のキー
 //!   配線・orientation 別・loop 対応）の起票を要する）。Tab / Shift+Tab・
 //!   Space / Enter はネイティブ `button`/`a` 要素の挙動で成立するが、
 //!   矢印キー・Home / End は本モジュールが提供する状態遷移 API
@@ -148,7 +144,7 @@ pub use crate::toggle_group::{MultiToggleGroup, ToggleGroup};
 /// Toolbar の anatomy（`data-scope="toolbar"`）。
 const ANATOMY: Anatomy = anatomy("toolbar");
 
-/// [`root`] が固定付与する予約キー（イシュー #1657、`crate::nav_list` と
+/// [`root`] が固定付与する予約キー（`crate::nav_list` と
 /// 同型）。
 const ROOT_RESERVED: &[&str] = &["role", "aria-orientation", "data-orientation", "aria-label"];
 
@@ -188,7 +184,7 @@ const TOGGLE_ITEM_RESERVED: &[&str] = &[
 /// 除去する（ASCII 大文字小文字無視の完全一致）。`fandhe_frontend_core::el`
 /// は属性の重複除去をしないため、これを経由しない呼び出しは同名属性の
 /// 重複出力・状態属性のなりすましを許してしまう（[`crate::nav_list::drop_reserved`]
-/// と同型、イシュー #1657）。
+/// と同型）。
 fn drop_reserved<'a>(
     attrs: Vec<(&'a str, &'a str)>,
     reserved: &'static [&'static str],
@@ -335,7 +331,7 @@ pub fn separator<'a>(
 
 /// ToggleGroup パーツ（`div`）。`role="group"` のみを付与する
 /// （`role="group"` には `aria-orientation` が許可されていないため付与
-/// しない。[`crate::toggle_group::root`] の PR #791 Bugbot 指摘と同じ
+/// しない。[`crate::toggle_group::root`] と同じ
 /// 判断）。
 #[must_use]
 pub fn toggle_group<'a>(

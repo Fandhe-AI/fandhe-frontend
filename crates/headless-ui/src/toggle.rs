@@ -1,5 +1,4 @@
-//! Toggle（押下状態を持つ 2 状態ボタン）headless コンポーネント
-//! （イシュー #746、Phase 3「headless + styled」一括方式）。
+//! Toggle（押下状態を持つ 2 状態ボタン）headless コンポーネント。
 //!
 //! ark-ui の Toggle
 //!（`.claude/skills/ark-ui/references/components/disclosure/toggle.md`）を
@@ -23,8 +22,7 @@
 //!   （`"true"`/`"false"`）と `data-pressed`（存在属性）を併記する。
 //!
 //! 内部の状態機械は両者とも同型（checked/unchecked の 2 値）であるため、
-//! [`state::Checkable`](crate::state::Checkable) を再利用し状態機械の分裂を防ぐ（イシュー #595 の
-//! 共通化方針を踏襲）。ただし公開 HTML の `data-state` 語彙は分離するため、
+//! [`state::Checkable`](crate::state::Checkable) を再利用し状態機械の分裂を防ぐ。ただし公開 HTML の `data-state` 語彙は分離するため、
 //! [`Toggle`] は [`crate::state::checked_data_state`] を直接使わず
 //! [`crate::state::pressed_data_state`] へ変換して出力する。
 //!
@@ -32,7 +30,7 @@
 //! [`fandhe_frontend_interactive::Hydrate`] 実装は [`Checkable`] へ全委譲する
 //! ため、`data-hydrate-checked` 属性の値語彙は `Checkable` 由来の
 //! `"checked"`/`"unchecked"` のままである（表示語彙の `"on"`/`"off"` とは
-//! 異なる）。これは状態機械分裂の防止（イシュー #595）を優先した設計判断で
+//! 異なる）。これは状態機械分裂の防止を優先した設計判断で
 //! あり、公開 HTML（`data-state`/`aria-pressed`/`data-pressed`）とハイドレー
 //! ション属性（`data-hydrate-checked`）の語彙が異なる点に注意する
 //! （[`Switch`](crate::switch::Switch) の hydration も同一のワイヤ値を使う）。
@@ -42,7 +40,7 @@
 //! SSR は本モジュールの自由関数（[`root`]/[`indicator`]、純粋関数で完結）を
 //! 直接呼んで組み立てる。CSR/hydration は [`Toggle`] を経由し、dispatch
 //! （`"check"`/`"uncheck"`/`"toggle"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（イシュー #746）が本モジュールを呼んで
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
 //! スタイル済み Toggle を組み立てる想定である。
 //!
 //! # out-of-scope（本イシュー #746 のスコープ外）
@@ -53,7 +51,7 @@
 //! - **`indicator` の表示切り替え**: [`indicator`] は on/off に応じた
 //!   表示/非表示の切り替えを行わない。`data-state`/`data-pressed`/
 //!   `data-disabled` は反映する（ark-ui `toggle.connect.ts` の Indicator が
-//!   これら 3 属性を持つことに突合、イシュー #1629）が、実際の表示/非表示
+//!   これら 3 属性を持つことに突合）が、実際の表示/非表示
 //!   切り替えは `fandhe-frontend-pre-styled-ui` の CSS
 //!   （`[data-state="off"]` セレクタ）の責務とする（Collapsible の
 //!   `indicator` と同じ最小主義）。
@@ -115,8 +113,8 @@ pub fn root<'a>(
 }
 
 /// Indicator パーツ（`span`）。`data-state`/`data-pressed`/`data-disabled`
-/// を反映する（ark-ui `toggle.connect.ts` の Indicator と突合、イシュー
-/// #1629）。表示/非表示切り替え自体は行わない装飾用パーツであり、on/off に
+/// を反映する（ark-ui `toggle.connect.ts` の Indicator と突合）。
+/// 表示/非表示切り替え自体は行わない装飾用パーツであり、on/off に
 /// 応じた表示制御は styled 層 CSS の責務（モジュール doc 参照）。
 #[must_use]
 pub fn indicator<'a>(

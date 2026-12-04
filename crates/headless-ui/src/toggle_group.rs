@@ -1,12 +1,11 @@
-//! ToggleGroup（複数トグルボタンのグループ）headless コンポーネント
-//! （イシュー #746、Phase 3「headless + styled」一括方式）。
+//! ToggleGroup（複数トグルボタンのグループ）headless コンポーネント。
 //!
 //! ark-ui の Toggle Group
 //!（`.claude/skills/ark-ui/references/components/disclosure/toggle-group.md`）を
-//! 参考に、Root / Item の 2 anatomy パーツと、Phase 1（#524）の
+//! 参考に、Root / Item の 2 anatomy パーツと、Phase 1 の
 //! [`crate::state::SingleSelect`] を埋め込んだ「高々 1 項目が押下される」
 //! 状態機械 [`ToggleGroup`]、および [`crate::state::MultiSelect`]
-//! （イシュー #594）を埋め込んだ「複数項目が同時に押下される」状態機械
+//! を埋め込んだ「複数項目が同時に押下される」状態機械
 //! [`MultiToggleGroup`] を提供する（構成は [`crate::accordion::Accordion`]/
 //! [`crate::accordion::MultiAccordion`] のひな型を踏襲する）。
 //!
@@ -18,7 +17,7 @@
 //! [`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を使い分ける。両者とも
 //! dispatch は `"toggle"` のみを受理する（deselectable 既定 true。§out-of-scope
-//! 参照）。`fandhe-frontend-pre-styled-ui`（イシュー #746）が本モジュールを
+//! 参照）。`fandhe-frontend-pre-styled-ui` が本モジュールを
 //! 呼んでスタイル済み ToggleGroup を組み立てる想定である。
 //!
 //! # `item` の意味論（[`crate::toggle::Toggle`] との関係）
@@ -35,33 +34,32 @@
 //!
 //! ark-ui（Zag `toggle-group`）/ Radix Primitives Toggle Group の
 //! Anatomy・Data Attributes・Keyboard Interactions 表と突合し、以下を
-//! 是正した:
+//! 備える:
 //!
-//! - [`ToggleGroupProps`]（`disabled`/`orientation`/`roving_focus`）を新設。
+//! - [`ToggleGroupProps`]（`disabled`/`orientation`/`roving_focus`）。
 //!   [`root`]/[`item`] が共通で参照するグループ状態束であり、`disabled` は
 //!   root の `data-disabled` に加えて全 item への伝播（`props.disabled ||
 //!   item 個別の disabled`）を担う（ark-ui/Radix とも Root disabled は
 //!   全 item を無効化する契約のため）。
-//! - [`item`] へ `data-orientation`（`props.orientation` が `Some` のときの
-//!   み root と同値）を追加した（ark-ui/Radix とも Item に
-//!   `data-orientation` を持つが、既存実装は root のみへ付与していた）。
+//! - [`item`] の `data-orientation`（`props.orientation` が `Some` のときの
+//!   み root と同値。ark-ui/Radix とも Item に `data-orientation` を持つ）。
 //! - [`ToggleGroupProps::roving_focus`]（既定 **false**）と [`item`] の
 //!   `focused` 引数により、opt-in で roving tabindex（`tabindex="0"`/
-//!   `"-1"`）を SSR 側から出力できるようにした（[`crate::toolbar::root`]
+//!   `"-1"`）を SSR 側から出力できる（[`crate::toolbar::root`]
 //!   の `roving_tabindex` と同型のヘルパを本モジュール内に複製する。
 //!   共通化は out-of-scope として記録、モジュール末尾「意図的に合わせな
 //!   かった点」参照）。既定を ark/Radix の `true` ではなく **false** にした
 //!   のは、既存呼び出し（styled 層・docs-site showcase・golden テスト）の
 //!   出力バイト一致を優先し、no-JS SSR で全 item を Tab 到達可能に保つ
 //!   ため（意図的差分）。矢印キーによる実際のフォーカス移動 DOM 配線は
-//!   従来どおり `fandhe-frontend-wasm-full` の `keynav` モジュール
-//!   （イシュー #1075）が担い、`roving_focus` はその配線が book-keeping
-//!   する `tabindex` の SSR 初期値を与えるのみである。
-//! - `drop_reserved`（[`crate::radio_group`] の同名ヘルパと同型）を追加
-//!   し、呼び出し側 `attrs` からの `tabindex`/`data-value`/`aria-pressed`/
+//!   `fandhe-frontend-wasm-full` の `keynav` モジュールが担い、
+//!   `roving_focus` はその配線が book-keeping する `tabindex` の SSR
+//!   初期値を与えるのみである。
+//! - `drop_reserved`（[`crate::radio_group`] の同名ヘルパと同型）が、
+//!   呼び出し側 `attrs` からの `tabindex`/`data-value`/`aria-pressed`/
 //!   `data-orientation` 等の偽装を fail-closed に除去する。
 //!
-//! 意図的に合わせなかった点（差分メモ、Issue コメントへ転記）:
+//! 意図的に合わせなかった点（差分メモ）:
 //!
 //! - **root の `data-orientation` は `Option`（ark 既定 `horizontal` の
 //!   常時出力へは合わせない）**: `None`（欠落）のとき
@@ -95,7 +93,7 @@
 //!   `data-state`/`data-pressed`/`data-disabled`/`data-value`/
 //!   `data-orientation`/`disabled`/`tabindex`（item）を偽装することを
 //!   ASCII 大文字小文字無視で fail-closed に防ぐ（[`crate::anatomy::Anatomy::part`]
-//!   の `data-scope`/`data-part` 除去と同型の防御、イシュー #1630 で追加）。
+//!   の `data-scope`/`data-part` 除去と同型の防御）。
 //! - [`ToggleGroup::decode_action`]/[`MultiToggleGroup::decode_action`] は
 //!   クライアント由来の文字列アクション名を `"toggle"` のみに絞る
 //!   （fail-closed）。
@@ -109,11 +107,11 @@
 //!
 //! - **roving focus の実 DOM 配線（矢印キーによるフォーカス移動）**: SSR
 //!   静的マークアップに寄与しない CSR 挙動層（`fandhe-frontend-wasm-full`
-//!   の `keynav` モジュール）の責務のため未提供（Tabs（#528/#582）・
-//!   RadioGroup（#536）と同じ判断）。`crates/wasm-full/src/keynav.rs`
-//!   （イシュー #1075）で実装済み（`toggle_group_next_index` は
+//!   の `keynav` モジュール）の責務のため未提供（Tabs・
+//!   RadioGroup と同じ判断）。`crates/wasm-full/src/keynav.rs`
+//!   で実装済み（`toggle_group_next_index` は
 //!   `radio_next_index` を共有する）。[`ToggleGroupProps::roving_focus`]/
-//!   [`item`] の `focused` 引数（イシュー #1630）は SSR 側の `tabindex`
+//!   [`item`] の `focused` 引数は SSR 側の `tabindex`
 //!   初期値の book-keeping のみを提供し、キー入力のハンドリング自体は
 //!   引き続き `keynav` の責務である。
 //! - **single モードの deselectable=false（ark-ui オプション）**: 常時
@@ -211,8 +209,7 @@ fn roving_tabindex(focused: bool) -> (&'static str, &'static str) {
 /// 方針）。`props.orientation` が `Some` のときのみ `data-orientation` を
 /// 付与する。`role="group"` には WAI-ARIA 上 `aria-orientation` は許可され
 /// ていない（`radiogroup`/`toolbar` 等とは異なる）ため、CSS 用途の
-/// `data-orientation` のみを出力し `aria-orientation` は付与しない
-/// （イシュー #746 PR #791 Bugbot 指摘対応）。
+/// `data-orientation` のみを出力し `aria-orientation` は付与しない。
 #[must_use]
 pub fn root<'a>(
     props: &ToggleGroupProps,
@@ -495,7 +492,7 @@ mod tests {
         let html = render(&root(&props, None, vec![], vec![]));
         assert!(html.contains(r#"data-orientation="horizontal""#));
         // role="group" には aria-orientation は許可されていない
-        // （aria-allowed-attr 違反、イシュー #746 PR #791 Bugbot 指摘対応）。
+        // （aria-allowed-attr 違反）。
         assert!(!html.contains("aria-orientation"));
     }
 
