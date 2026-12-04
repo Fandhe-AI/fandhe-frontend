@@ -27,9 +27,9 @@
 //!   （clipboard 部品は wasm 配線前提で無 JS サイトでは動かない）。
 //! - CTA は `<a>` を出す `link::root`。`<a>` 内に `<button>` は置けない。
 //!   ボタン風の見た目は `data-docs-hero-cta` 属性で `.docs-hero-actions` 配下から当てる。
-//! - badge のバージョンは CLI の `Cargo.toml` から取り出し（[`cli_version`]）、
+//! - badge のバージョンは CLI の `Cargo.toml` から取り出し（`cli_version`）、
 //!   CLI のバンプへ自動追随させる。取れなければ badge を出さない。
-//! - 特徴グリッドの文言は [`FEATURES`] が唯一の正で、`site/index.md` には
+//! - 特徴グリッドの文言は `FEATURES` が唯一の正で、`site/index.md` には
 //!   持たない（二重管理は単体テストが検知する）。カードは `card::root` の
 //!   中に icon・h3 見出し（`link::root` を内包）・説明文を置く。`link_overlay` の
 //!   recipe は `site.css` に積まない規則のため、全面クリックは
