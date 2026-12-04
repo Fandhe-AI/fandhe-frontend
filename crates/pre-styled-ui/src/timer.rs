@@ -1,6 +1,6 @@
 //! styled Timer（headless ラッパー、イシュー #836、親トラッキング #520）。
 //!
-//! `fandhe_frontend_headless_ui::timer`（イシュー #836）の Root / Area /
+//! `fandhe_frontend_headless_ui::timer` の Root / Area /
 //! Item / ItemValue / ItemLabel / Separator / Control / ActionTrigger
 //! 8 anatomy パーツと [`fandhe_frontend_headless_ui::timer::Timer`] 状態機械を
 //! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
@@ -20,48 +20,45 @@
 //!
 //! 参照サイト（ark-ui の Timer のみ。chakra-ui v3 / Radix Themes / Radix
 //! Primitives に Timer は存在しない、
-//! `docs/design/reference-screenshots/ark-timer-1..3.png`）と比較し、以下を
-//! 是正した。
+//! `docs/design/reference-screenshots/ark-timer-1..3.png`）と比較し、以下に
+//! 合わせた。
 //!
-//! - **値のタイポ**: 生リテラル（`font-size: 1.5rem` / `font-weight: 600` /
-//!   `line-height: 1.2`）をトークン（`--fandhe-font-font-size-2xl` /
-//!   `-font-weight-semibold` / `-line-height-tight`）へ載せ替えた。利用者が
-//!   `item-value` の寸法を上書きできるよう `--fandhe-timer-value-font-size`
-//!   custom property を介す（[`crate::stat`] の
-//!   `--fandhe-stat-value-font-size` と同型）。`separator` も同じ変数を
-//!   参照し常に値と揃う。
+//! - **値のタイポ**: `font-size` / `font-weight` / `line-height` はトークン
+//!   （`--fandhe-font-font-size-2xl`（1.5rem）/ `-font-weight-semibold` /
+//!   `-line-height-tight`）を使う。利用者が `item-value` の寸法を上書き
+//!   できるよう `--fandhe-timer-value-font-size` custom property を介す
+//!   （[`crate::stat`] の `--fandhe-stat-value-font-size` と同型）。
+//!   `separator` も同じ変数を参照し常に値と揃う。
 //! - **ラベル**: 参照サイトは小文字表記（"minutes" / "seconds"）のため
-//!   `text-transform: uppercase` を撤去し、フォントサイズもトークン化した。
-//! - **separator の位置**: 旧 `align-self: center`（`item` 全体＝値+ラベルの
-//!   縦積みの中央）は値とラベルの間に落ちて数字の行とずれていた。
-//!   `align-self: flex-start` へ変更し、値と同じ font-size/line-height で
+//!   `text-transform` は付けず、フォントサイズもトークン化する。
+//! - **separator の位置**: `align-self: center`（`item` 全体＝値+ラベルの
+//!   縦積みの中央）だと値とラベルの間に落ちて数字の行とずれるため、
+//!   `align-self: flex-start` とし、値と同じ font-size/line-height で
 //!   数字の行に揃える。
-//! - **間隔**: `area` の `gap` を `space-2` から `space-4`（参照サイトの
-//!   広めの項目間隔）へ、`control` の `margin-top` も `space-2` から
-//!   `space-4` へ。
+//! - **間隔**: `area` の `gap` と `control` の `margin-top` は `space-4`
+//!   （参照サイトの広めの項目間隔）。
 //! - **action-trigger**: 参照サイトの outline 風ボタン（枠線・角丸・余白・
 //!   hover 面変化）に合わせ、共通ビジュアル言語
 //!   （[`crate::recipe`] の `hover_bg_muted`/`hover_surface_declarations`/
 //!   `disabled_declarations`/`focus_ring_declarations`/
 //!   `transition_declarations`）とスケールトークン
 //!   （`docs/design/pre-styled-ui-scale-tokens.md` の `control-height-sm`/
-//!   `control-padding-x-sm`）へ載せ替えた。旧 `outline` 直書き 2 宣言も
+//!   `control-padding-x-sm`）を使う。フォーカスは
 //!   `focus_ring_declarations(FocusRingColor::Token,
-//!   FocusRingOffset::Outside)` へ canonical 化した。
+//!   FocusRingOffset::Outside)`。
 //!
 //! ## dead CSS の是正（発見した実不具合）
 //!
-//! 旧 `.state("item-value", StateCondition::AttrEq("data-state",
-//! "completed"), ...)` は一度もマッチしなかった。headless
-//! `crates/headless-ui/src/timer.rs` は `data-state` を **`root` にのみ**
-//! 出力し、`item`/`item-value`/`item-label` は `data-type` しか持たない。
+//! `item-value` へ `StateCondition::AttrEq("data-state", "completed")` を
+//! 書いてもマッチしない。headless `crates/headless-ui/src/timer.rs` は
+//! `data-state` を **`root` にのみ**出力し、`item`/`item-value`/`item-label`
+//! は `data-type` しか持たない。
 //! wasm 配線 `crates/wasm-full/src/headless_timer.rs` も `root` の
 //! `data-state`/`data-elapsed` のみを書き換え、`item-value` は本文更新
-//! （`set_text_content`）のみで属性は動かさない。`SlotRecipe` は子孫
-//! セレクタ機構を持たない（`crate::recipe` rustdoc、#708 で「追加しない」と
-//! 確定）ため、`item-value` 側に `data-state` 条件を書いても構造的に
-//! マッチし得ない。本イシューで `root[data-state]` → custom property
-//! （`--fandhe-timer-value-color`）間接参照へ是正した（下記「`data-state` に
+//! （`set_text_content`）のみで属性は動かさない。`SlotRecipe` は
+//! 子孫セレクタ機構を持たない（`crate::recipe` rustdoc、#708 で「追加しない」
+//! と確定）ため、`root[data-state]` → custom property
+//! （`--fandhe-timer-value-color`）の間接参照で表現する（下記「`data-state` に
 //! 応じた見た目の切り替え」節）。
 //!
 //! # `data-state` に応じた見た目の切り替え
@@ -108,7 +105,7 @@
 //! - `setInterval` による実 tick 駆動・`navigator` 系 API 利用は
 //!   `fandhe-frontend-wasm-full`（`headless_timer` モジュール）のスコープ。
 //! - headless `timer::action_trigger` への `data-disabled` 出力追加
-//!   （例: idle 時の Pause を無効化する状態連動）。本 PR では CSS 規則のみ
+//!   （例: idle 時の Pause を無効化する状態連動）。CSS 規則のみ
 //!   用意し、属性付与は呼び出し側に委ねる（上記「意図的に参考サイトへ
 //!   合わせない点」4 参照）。
 

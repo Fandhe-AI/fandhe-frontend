@@ -1,6 +1,6 @@
 //! styled Toast（headless ラッパー、イシュー #760、親トラッキング #520）。
 //!
-//! `fandhe_frontend_headless_ui::toast`（イシュー #760）の group / root /
+//! `fandhe_frontend_headless_ui::toast` の group / root /
 //! title / description / action-trigger / close-trigger の 6 anatomy パーツと
 //! [`Toaster`](fandhe_frontend_headless_ui::toast::Toaster) 状態機械を薄く
 //! 再利用し、[`stylesheet`] で placement variant（`group` slot）・status
@@ -17,14 +17,12 @@
 //! と同じ理由）。`Toaster` は `.group(label, attrs, children)` という inherent
 //! メソッドを持つが、これは headless 自由関数 `group` へそのまま委譲するのみで
 //! `placement`/`status` variant クラスを一切付与しない未スタイルの実体である。
-//! 本モジュールが `Toaster` を丸ごと再エクスポートすると、呼び出し側が
-//! （styled 層のつもりで）`toaster.group(...)` を呼んでしまい、variant が
-//! 付与されず見た目が静かに崩れる事故を誘発する。`Toaster` による状態管理・
-//! hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::toast::Toaster` を直接 import し、実際の
-//! 描画は本モジュールの styled [`group`]/[`root`]（および再エクスポート済みの
-//! [`title`]/[`description`]/[`action_trigger`]/[`close_trigger`]）を組み合わせて
-//! 構築すること。
+//! 丸ごと再エクスポートすると、呼び出し側が（styled 層のつもりで）
+//! `toaster.group(...)` を呼んでしまい、variant が付与されず見た目が静かに
+//! 崩れる。状態管理・hydration が必要な呼び出し側は
+//! `fandhe_frontend_headless_ui::toast::Toaster` を直接 import し、描画は
+//! 本モジュールの styled [`group`]/[`root`]（および再エクスポート済みの
+//! [`title`]/[`description`]/[`action_trigger`]/[`close_trigger`]）で構築すること。
 //!
 //! # `placement`/`status` variant（2 軸・2 スロット）
 //!
@@ -32,22 +30,21 @@
 //! （`size`/`color-palette`、いずれも `root` 1 スロット）と異なり、Toast は
 //! 2 つの variant 軸がそれぞれ**別の slot**（`placement` → `group`、`status`
 //! → `root`）へ付与される。[`crate::recipe::SlotRecipe::variant_classes`]
-//! （選択されなかった axis を defaultVariant で補完する多軸一括 API）を単純に
+//! （選択されなかった axis を defaultVariant で補完する多軸一括 API）を
 //! 両スロットへ適用すると、`group` に `status` 由来の（対応する CSS 規則が
 //! 存在しない）クラス、`root` に `placement` 由来のクラスが無意味に付与されて
-//! しまう。本モジュールはそれを避けるため、スロットごとに
-//! [`crate::recipe::SlotRecipe::variant_class`]（単一 variant 値からクラス名
-//! 1 個のみを得る API）を個別に呼び、各 slot が自身の軸のクラスのみを持つ
-//! ようにする。
+//! しまう。そのためスロットごとに [`crate::recipe::SlotRecipe::variant_class`]
+//! （単一 variant 値からクラス名 1 個のみを得る API）を個別に呼び、各 slot が
+//! 自身の軸のクラスのみを持つようにする。
 //!
 //! # status 配色（イシュー #1544、参考 3 サイト突合）
 //!
 //! [`fandhe_frontend_headless_ui::toast::ToastStatus`] は
 //! [`crate::alert::AlertStatus`] と同じ値語彙（`info`/`success`/`warning`/
-//! `error`）を持つが、本モジュールは [`crate::alert`] の
-//! （`--fandhe-palette` 1 本＋白背景＋文字色のみの）`status_declarations` を
-//! 踏襲しない。代わりに [`crate::recipe::palette_scale_declarations`]
-//! （6 役割束ね、イシュー #1678）を [`crate::recipe::ColorPalette`] へ適用し、
+//! `error`）を持つが、[`crate::alert`] の（`--fandhe-palette` 1 本＋白背景＋
+//! 文字色のみの）`status_declarations` は踏襲しない。代わりに
+//! [`crate::recipe::palette_scale_declarations`]（6 役割束ね）を
+//! [`crate::recipe::ColorPalette`] へ適用し、
 //! `background: var(--fandhe-palette-subtle)` / `border-color:
 //! var(--fandhe-palette-muted)` / `color: var(--fandhe-palette-fg-subtle)`
 //! の**淡色面（tint）**方式で `root` slot を配色する。chakra-ui v3 の
@@ -55,121 +52,109 @@
 //! 意図的に採らない: `warning` の solid 面上コントラスト文字色は本文
 //! 4.5:1 を満たさない（`docs-ci` 実測、[`crate::theme`] の
 //! `BODY_TEXT_PAIRS` は `<p>-fg-subtle`/`<p>-subtle` の組を light/dark
-//! とも 4.5:1 以上に固定済み）。6 役割を丸ごと束ねるのは、2/2（#1545）の
-//! action-trigger/close-trigger の hover 配色が同じ `--fandhe-palette-*`
-//! 変数群から続けて参照できるようにするためで、`alert` とは
-//! `info`/`success`/`warning`/`error` の値語彙のみ対応させ、宣言の中身は
-//! 共有しない（`alert` 側も #1553 で `palette_scale_declarations` へ
-//! 移行済みだが、`toast` とは別々に `SlotRecipe::variant` 登録するため実装は
-//! 独立している）。
+//! とも 4.5:1 以上に固定済み）。6 役割を丸ごと束ねるのは、action-trigger/
+//! close-trigger の hover 配色（#1545）が同じ `--fandhe-palette-*`
+//! 変数群から続けて参照できるようにするためで、`alert` とは値語彙のみ
+//! 対応させ、宣言の中身は共有しない（それぞれ別々に `SlotRecipe::variant`
+//! 登録するため実装は独立している）。
 //!
-//! # RTL 対応（`placement` の `start`/`end`、Bugbot 指摘・PR #805 レビュー）
+//! # RTL 対応（`placement` の `start`/`end`）
 //!
 //! [`ToastPlacement`] の `*-start`/`*-end`（[`fandhe_frontend_headless_ui::toast::ToastPlacement`]
-//! rustdoc・`docs/api/headless-ui-api.md` が示すとおり論理方向名。ドキュメントは
-//! LTR を前提に left/right と説明するが、名前自体は書字方向に中立）に対応する
-//! `recipe` の CSS は、物理方向の `left`/`right` ではなく論理プロパティ
-//! `inset-inline-start`/`inset-inline-end` を使う（`.pre-styled-showcase` 領域
-//! での RTL 検証は本イシューのスコープ外だが、CSS 自体は `dir="rtl"` 文書で
-//! `start`/`end` が意味論どおり反転するよう記述する）。`align-items` の
-//! `flex-start`/`flex-end` は元々 flexbox 仕様上 cross 軸が書字方向依存で
-//! 解決されるため変更不要（[`crate::drawer`] の同型注記参照）。中央寄せの
-//! `Top`/`Bottom` は書字方向に依存しないため、`inset-inline-start: 50%` +
-//! `translateX(-50%)` の組み合わせにすると RTL で中心からずれる（
-//! `inset-inline-start` は RTL で `right` へ解決されるが `translateX` は
-//! 常に物理座標系で動くため、両者を混在させると中央寄せが破綻する）。そのため
-//! `Top`/`Bottom` のみ従来どおり物理プロパティ `left: 50%` を維持する。
+//! rustdoc・`docs/api/headless-ui-api.md` が示すとおり論理方向名で、書字方向に
+//! 中立）に対応する `recipe` の CSS は、物理方向の `left`/`right` ではなく論理
+//! プロパティ `inset-inline-start`/`inset-inline-end` を使う（`dir="rtl"` 文書で
+//! `start`/`end` が意味論どおり反転する。`.pre-styled-showcase` 領域での RTL
+//! 検証はスコープ外）。`align-items` の `flex-start`/`flex-end` は flexbox
+//! 仕様上 cross 軸が書字方向依存で解決されるため変更不要（[`crate::drawer`]
+//! の同型注記参照）。中央寄せの `Top`/`Bottom` は書字方向に依存しないため
+//! 物理プロパティ `left: 50%` を維持する: `inset-inline-start: 50%` +
+//! `translateX(-50%)` の組み合わせは、`inset-inline-start` が RTL で `right`
+//! へ解決される一方 `translateX` は常に物理座標系で動くため、RTL で中心から
+//! ずれる。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - タイマーによる自動 dismiss の実配線・`ActionTrigger` の動作配線・
 //!   promise/loading 対応は `fandhe-frontend-wasm-full` の後続イシューのスコープ
 //!   （[`fandhe_frontend_headless_ui::toast`] モジュール doc 参照）。
-//! - `examples/headless-pre-styled-ui` showcase への追随は、本イシューによる
-//!   headless-ui/pre-styled-ui のバージョン公開後の別 PR で行う（`.claude/rules/ci.md`
+//! - `fandhe-frontend-wasm-full` 側の dispatch 配線は変わらず別イシュー
+//!   のスコープ。
+//! - `examples/headless-pre-styled-ui` showcase への追随は、headless-ui/
+//!   pre-styled-ui のバージョン公開後の別 PR で行う（`.claude/rules/ci.md`
 //!   の crates.io バージョン依存前提を参照。#677 の先行例と同じ運用）。
 //! - JS 連動のスタック重ね表示（ark-ui の `--x`/`--y`/`--scale` 等）・
 //!   スワイプ dismiss・indicator slot は anatomy 変更・JS 前提のため
-//!   本イシュー（#1545）でも実装しない。
-//! - `fandhe-frontend-wasm-full` 側の dispatch 配線は変わらず別イシュー
-//!   のスコープ。
+//!   実装しない（#1545）。
 //!
 //! # イシュー #1545（action-trigger/close-trigger のスタイル・スタック配置・enter 遷移）
 //!
-//! 親 issue #1543 の 2/2。1/2（#1544）が `root` slot の枠・status 別淡色面
-//! 配色を完了させたのに続き、本イシューは以下を実装する。
+//! 親 issue #1543 の 2/2（1/2 の #1544 は `root` slot の枠・status 別淡色面配色）。
 //!
-//! - **`close-trigger` のアイコン専用契約への破壊的変更**: `crate::dialog`
-//!   （イシュー #1693/PR #1795）と同型で、フロー配置（`align-self: flex-end`
-//!   のみ）から `root` 右上への `position: absolute` ゴーストアイコンボタン
-//!   化へ変更する。`box-sizing: border-box` + 固定正方
-//!   （`--fandhe-space-8`）+ `overflow: hidden` により、誤ってテキスト
-//!   children を渡しても正方形の枠内で切り詰められる。これは 0.x の
-//!   破壊的変更（既存利用者がテキストを渡していた場合の描画が変わる）
-//!   のためマイナーバンプ（0.64.0）で公開する。呼び出し側は
+//! - **`close-trigger` のアイコン専用契約**: `crate::dialog` と同型で、
+//!   `root` 右上への `position: absolute` ゴーストアイコンボタンとする。
+//!   `box-sizing: border-box` + 固定正方（`--fandhe-space-8`）+
+//!   `overflow: hidden` により、誤ってテキスト children を渡しても正方形の
+//!   枠内で切り詰められる。0.x の破壊的変更（テキストを渡していた既存利用者の
+//!   描画が変わる）のためマイナーバンプ（0.64.0）で公開する。呼び出し側は
 //!   `close_trigger(vec![("aria-label", "Close")], vec![text("×")])` の
 //!   ようにアイコン + `aria-label` の組み合わせで渡すこと。
-//! - **`action-trigger` の新規スタイル**: outline 小ボタン（`--fandhe-palette-muted`
-//!   をフォールバック付きで枠線に使う。1/2 が 6 役割淡色面を `root` へ
-//!   束ねたのは、この参照が同じ変数群から続けて行えるようにするため）。
+//! - **`action-trigger`**: outline 小ボタン（`--fandhe-palette-muted`
+//!   をフォールバック付きで枠線に使う）。
 //! - **hover/focus/disabled/transition**: 両トリガーとも `crate::recipe`
 //!   の共通ビジュアル言語（イシュー #1425/#1424）ヘルパを使う。
 //!   - hover: `--fandhe-hover-bg: var(--fandhe-palette-muted, var(--fandhe-color-bg-muted))`
 //!     を base で定義し `hover_surface_declarations()` を `StateCondition::Hover`
-//!     へ登録（status 未付与の neutral root では `--fandhe-palette-muted`
-//!     未定義のため `--fandhe-color-bg-muted` へフォールバックする）。
+//!     へ登録（status 未付与の neutral root では `--fandhe-palette-muted` が
+//!     未定義のため `--fandhe-color-bg-muted` へフォールバック）。
 //!   - focus: `focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Outside)`
-//!     （toast は `ColorPalette` 軸を公開しないため `Token` を選ぶ）。
+//!     （toast は `ColorPalette` 軸を公開しないため `Token`）。
 //!   - disabled: `action-trigger` のみ（`close-trigger` は disabled 概念を
 //!     持たない、`crate::popover` と同判断）。headless
 //!     `fandhe_frontend_headless_ui::toast::action_trigger` はネイティブ
-//!     `<button disabled>` のみを発行し `data-disabled` は発行しないことが
-//!     #1643 の参照突合（Zag.js `getActionTriggerProps`）で確定した（今後も
-//!     発行しない）ため、`StateCondition::Attr("disabled")` が実効
-//!     経路であり、`StateCondition::Attr("data-disabled")` は語彙統一の
-//!     前進として登録するのみの無害な死んだ規則（`crate::steps` の
-//!     `prev-trigger`/`next-trigger` と同型パターン）。
+//!     `<button disabled>` のみを発行し `data-disabled` は発行しない
+//!     （#1643 の参照突合、Zag.js `getActionTriggerProps`。今後も発行しない）
+//!     ため、`StateCondition::Attr("disabled")` が実効経路であり、
+//!     `StateCondition::Attr("data-disabled")` は語彙統一のために登録するのみの
+//!     無害な死んだ規則（`crate::steps` の `prev-trigger`/`next-trigger` と
+//!     同型パターン）。
 //!   - transition: 両トリガー base に `transition_declarations(..., MotionDuration::Fast)`。
-//!     `prefers-reduced-motion` は duration トークンが 0ms 化される
-//!     `Theme::to_css` の一括対応で自動充足する（per-recipe `@media` は
-//!     書かない方針、`docs/design/pre-styled-ui-interaction-visual-language.md`）。
+//!     `prefers-reduced-motion` は `Theme::to_css` の duration 一括 0ms 化で
+//!     充足する（per-recipe `@media` は書かない方針、
+//!     `docs/design/pre-styled-ui-interaction-visual-language.md`）。
 //! - **`group`/`root` のスタック配置**: `group` base に `box-sizing:
-//!   border-box`/`max-width: 100vw` を追加。`root` の `min-width: min(18rem,
-//!   100%)` を `width: 24rem` へ置換し、スタック内の全通知幅を
-//!   揃える（1/2 が「固定幅化は本イシューへ委ねる」と明記していた項目）。
-//!   `100%` 側の`min()`は撤去した（PR #1818 Bugbot 指摘: `group` が
-//!   `position: fixed` で shrink-to-fit の不定幅であるため `100%` は
-//!   循環参照で解決不能・無視される。狭幅ビューポートでの縮小は
-//!   `max-width: calc(100vw - var(--fandhe-space-8))` に委ねる）。
+//!   border-box`/`max-width: 100vw`。`root` は `width: 24rem` でスタック内の
+//!   全通知幅を揃える（`min-width: min(18rem, 100%)` は通知ごとに幅が揺れる
+//!   ため使わない）。`min(…, 100%)` は使わない: `group` が
+//!   `position: fixed` で shrink-to-fit の不定幅であるため `100%` は循環
+//!   参照で解決不能・無視される。狭幅ビューポートでの縮小は
+//!   `max-width: calc(100vw - var(--fandhe-space-8))` に委ねる。
 //!   `root` へ `position: relative`（`close-trigger` の絶対配置基準）と
 //!   `padding-inline-end: var(--fandhe-space-10)`（`close-trigger` との
-//!   重なり回避）も追加する。キュー上限は `Toaster::new(max, …)` が担うため
-//!   `max-height`/`overflow` は意図的に付けない（合わせない点として明記）。
+//!   重なり回避）も付ける。キュー上限は `Toaster::new(max, …)` が担うため
+//!   `max-height`/`overflow` は意図的に付けない（参照サイトに合わせない点）。
 //! - **enter 遷移**: `root` base に `@keyframes fd-toast-enter`
 //!   （opacity 0→1 + `translate` を `--fandhe-toast-enter-translate`
-//!   経由でスライドイン）を `animation` として追加する。`placement`
+//!   経由でスライドイン）を `animation` として付ける。`placement`
 //!   variant（`group` slot、`root` は継承で参照）が `top-*` 系は
 //!   `0 calc(-1 * var(--fandhe-space-2))`、`bottom-*` 系は
-//!   `0 var(--fandhe-space-2)` を定義する。headless root は `data-state="open"`
-//!   を固定発行する（#1643 で確定。`"closed"` は発行しない）。mount 時に
-//!   常に `data-state="open"` で描画されるため、`data-state` 条件なしの
-//!   base animation でも mount 時のスライドインは機能する。
+//!   `0 var(--fandhe-space-2)` を定義する。headless root は mount 時に常に
+//!   `data-state="open"` で描画する（`"closed"` は発行しない、#1643）ため、
+//!   `data-state` 条件なしの base animation でも機能する。
 //! - **exit 遷移は実装しない（スコープ外）**: headless root は unmount 時に
 //!   DOM から即時除去され、`data-state="closed"` のような遷移用の中間状態は
 //!   発行しない（`data-state` は `"open"` 固定、`fandhe_frontend_headless_ui::toast`
-//!   rustdoc「参照突合」節参照）。`crate::dialog`（#1795）/`crate::drawer`
-//!   （#1695）の codex-review 確定判断「機能しない transition を謳わない」を
-//!   継承し、headless 側が `data-state="closed"`（exit 遷移用）を発行する
-//!   語彙拡張は `fandhe-frontend-wasm-full` の dismiss 配線（タイマー・退出
-//!   アニメーション）実装後の課題として引き続き保留する（#1643 で判断領域を
-//!   確定済み、拡張自体はスコープ外のまま）。
+//!   rustdoc「参照突合」節参照）。`crate::dialog`/`crate::drawer` の確定判断
+//!   「機能しない transition を謳わない」を継承し、headless 側が
+//!   `data-state="closed"`（exit 遷移用）を発行する語彙拡張は
+//!   `fandhe-frontend-wasm-full` の dismiss 配線（タイマー・退出
+//!   アニメーション）実装後の課題として保留する。
 //!
 //! # イシュー #2040（shadcn/ui 突合、`docs/design/shadcn-reference-adoption-policy.md` §8）
 //!
-//! 2026-09-07 の改訂で shadcn/ui（Base UI 系実装）が chakra-ui / Radix
-//! Themes と並ぶ主基準の 1 つへ格上げされたことを受け、
-//! `https://ui.shadcn.com/docs/components/base/toast` を実機操作して既存
-//! 実装（placement 6 語彙・status 4 語彙・action-trigger/close-trigger の
+//! shadcn/ui（Base UI 系実装）は chakra-ui / Radix Themes と並ぶ主基準の
+//! 1 つであり、`https://ui.shadcn.com/docs/components/base/toast` を実機操作して
+//! 既存実装（placement 6 語彙・status 4 語彙・action-trigger/close-trigger の
 //! スタイル・enter 遷移）と突合した。結論は「純追加できる正当なバリアント
 //! ／状態は見つからず、CSS・golden（`tests/toast_css.rs`）は無変更」
 //! であり、Examples への合成パターン追加（`fandhe-frontend-docs-site` 側、CSS
@@ -178,27 +163,24 @@
 //! - **status の値語彙**: shadcn 側は success/info/warning/error に加え
 //!   `loading` を持つが、`loading` は
 //!   [`fandhe_frontend_headless_ui::toast::ToastStatus`] 側の enum 拡張が
-//!   必要でありモジュール外（headless-ui）の変更を要するため本イシューの
-//!   対象外。promise（loading → success/error への同一 id 書き換え）配線
-//!   自体も #1545 時点で「`fandhe-frontend-wasm-full` 側の後続課題」と
-//!   確定済みであり、本イシューはその判断を覆さない。
+//!   必要でありモジュール外（headless-ui）の変更を要するため対象外。
+//!   promise（loading → success/error への同一 id 書き換え）配線自体も
+//!   `fandhe-frontend-wasm-full` 側の後続課題（#1545）。
 //! - **状態配色（参照競合の判定）**: shadcn は白背景 + 色付き丸アイコンで
 //!   状態を伝える無彩色方式だが、`root` slot の配色は chakra-ui/Radix
-//!   Themes 側の値（#1544 で確定した `--fandhe-color-<role>-subtle`/
-//!   `-muted`/`-fg-subtle` の淡色面 tint）を維持する。理由: 本リポジトリの
-//!   status 系部品（`crate::alert` 等）は横断的なアイコンスロットをまだ
-//!   持たず、toast だけ無彩色+アイコン方式へ切り替えると状態を伝える
-//!   視覚的手がかりが失われる（アイコン規約自体は横断課題、下記参照）。
+//!   Themes 側の値（#1544 の `--fandhe-color-<role>-subtle`/
+//!   `-muted`/`-fg-subtle` の淡色面 tint）を維持する。理由: status 系部品
+//!   （`crate::alert` 等）は横断的なアイコンスロットをまだ持たず、toast だけ
+//!   無彩色+アイコン方式にすると状態を伝える視覚的手がかりが失われる
+//!   （アイコン規約自体は横断課題、下記参照）。
 //! - **action-trigger の配置（参照競合の判定）**: shadcn は action ボタンを
 //!   title と同じ行・close ボタンと横並びに配置するが、`group`/`root`
-//!   スタック配置は chakra-ui/Radix Themes 側の値（#1545 で確定した縦積み・
+//!   スタック配置は chakra-ui/Radix Themes 側の値（#1545 の縦積み・
 //!   title 下段配置）を維持する。理由: 行内配置化は `root` を grid 化する
-//!   等の非純粋なリファクタになり、#1544/#1545 で確定済みの縦積みパネル
-//!   一式（フォーカスリング・disabled・transition を含む）を視覚差のみの
-//!   実益で無関係に壊すリスクが高い。
+//!   等の非純粋なリファクタになり、縦積みパネル一式（フォーカスリング・
+//!   disabled・transition を含む）を視覚差のみの実益で壊すリスクが高い。
 //! - **cancel ボタン**: shadcn 側にも action 1 個のみの API しかなく、
-//!   専用の cancel ボタンは存在しないことを実機確認した（起票時点の
-//!   「known gap 候補」は誤りと判明）。対応不要。
+//!   専用の cancel ボタンは存在しない（実機確認）。対応不要。
 //! - **role（`dialog`/`alertdialog` vs `status`）**: shadcn は
 //!   error のみ `role="alertdialog"`、他は `role="dialog"` を発行するが、
 //!   本リポジトリの headless 実装は `role="status"` 固定 +
@@ -206,7 +188,7 @@
 //!   既に表現しており、方式が異なるだけで機能的に等価なため変更不要。
 //! - **合成パターン（Examples への追加のみ）**: `title` は元々省略可能で
 //!   description のみの構成も既存 anatomy のみで再現できるため、
-//!   `fandhe-frontend-docs-site` 側の Examples に純追加した（本モジュールの
+//!   `fandhe-frontend-docs-site` 側の Examples に追加した（本モジュールの
 //!   公開 API・CSS に変更なし）。
 //!
 //! 横断課題として切り出した事項（本イシューでは対応しない）:
@@ -216,11 +198,10 @@
 //!
 //! # イシュー #3142（右端のアクション列レイアウト、opt-in 純追加）
 //!
-//! 上記 #2040 節が「`action-trigger` の行内配置オプション導入可否は別課題」
-//! として残していた事項のうち、Blocks 取り込みで判明した次の 2 レイアウト
-//! （本文の右側に区切り線付きの全高アクション列を置く形、およびその列を
-//! 上下 2 分割する形）を opt-in の純追加として実装する。既定の出力・既定値・
-//! 既存関数のシグネチャは変えない。
+//! 上記 #2040 節が別課題として残していた `action-trigger` の行内配置のうち、
+//! 次の 2 レイアウト（本文の右側に区切り線付きの全高アクション列を置く形、
+//! およびその列を上下 2 分割する形）を opt-in の純追加として提供する。既定の
+//! 出力・既定値・既存関数のシグネチャは変えない。
 //!
 //! - **実現方法**: [`crate::drawer`] の `header`（pre-styled-only レイアウト
 //!   パート）・[`crate::alert`] の `action`（pre-styled-only パート）の前例に
@@ -239,7 +220,7 @@
 //!   アクセント化・3 個以上の分割の最適化（等分されるだけ）・placement から
 //!   属性を自動付与するヘルパ（YAGNI）・既存 Blocks の書き換え。
 //! - **参照ファイル未照合**: `_/blocks-intake/` 配下の対応表（R1112/R1113）は
-//!   本 worktree・メイン worktree のいずれにも存在せず照合できなかった。
+//!   本 worktree・メイン worktree のいずれにも存在せず照合できず、
 //!   イシュー本文の記述に限って要件を解釈した。
 
 use crate::class_attr::drop_class_attr;
@@ -340,11 +321,10 @@ const ENTER_KEYFRAMES_NAME: &str = enter_keyframes_name_lit!();
 
 /// `status` に対応する [`ColorPalette`] から、`root` slot への宣言列を
 /// 組み立てる（イシュー #1544）。[`palette_scale_declarations`]（6 役割
-/// 束ね、イシュー #1678）を土台に、淡色面（tint）方式の 3 面宣言
+/// 束ね）を土台に、淡色面（tint）方式の 3 面宣言
 /// （background/border-color/color）を追加する。`ColorPalette` の網羅
-/// match は呼び出し側（[`recipe`]）に閉じるため、旧実装が持っていた
-/// 文字列 match の fail-closed 既定分岐（未知文字列を danger 扱いする
-/// 必要）は型で不要になった。
+/// match は呼び出し側（[`recipe`]）に閉じるため、文字列 match の
+/// fail-closed 既定分岐（未知文字列を danger 扱いする必要）は型で不要。
 fn status_declarations(palette: ColorPalette) -> Vec<crate::css::Declaration> {
     let mut decls = palette_scale_declarations(palette);
     decls.extend([
@@ -362,7 +342,7 @@ fn recipe() -> SlotRecipe {
             "group",
             vec![
                 decl("position", "fixed"),
-                // NOTE(#1423 codex-review P1): `Theme::default()` は
+                // NOTE: `Theme::default()` は
                 // `--fandhe-z-index-toast` を正式トークンとして宣言するが、
                 // `Theme::empty()` から必要トークンのみ構築する既存利用者・
                 // `toast::stylesheet()` を単独利用する利用者（テーマ CSS を
@@ -391,20 +371,17 @@ fn recipe() -> SlotRecipe {
                 decl("gap", "var(--fandhe-space-1)"),
                 // border-box 化により、直後の width/max-width が
                 // border・padding を含めた外寸を基準に評価されるように
-                // する（codex-review P1 / Bugbot 指摘: content-box のままだと
-                // max-width が content box にのみ適用され、border・padding
-                // 分だけ実際の外寸が calc の想定より広がってしまう）。
+                // する（content-box のままだと max-width が content box にのみ
+                // 適用され、border・padding 分だけ実際の外寸が calc の想定より
+                // 広がってしまう）。
                 decl("box-sizing", "border-box"),
                 // イシュー #1545: close-trigger（下記 base）の絶対配置基準。
                 // `crate::dialog`/`crate::drawer` の content と同型。
                 decl("position", "relative"),
-                // イシュー #1545: 1/2（#1544）が「固定幅化は group 側の
-                // スタック配置と密結合のため 2/2 へ委ねる」と明記していた
-                // 項目。スタック内の全通知幅を揃える（chakra sm = 24rem、
-                // Radix 390px 相当）。旧 `min-width: min(18rem, 100%)` は
-                // 通知ごとに幅が揺れていた。
+                // イシュー #1545: スタック内の全通知幅を揃える（chakra sm =
+                // 24rem、Radix 390px 相当）。
                 //
-                // PR #1818 Bugbot 指摘（Medium）: `group`（`position: fixed`）
+                // `group`（`position: fixed`）
                 // は `placement` variant で top/bottom いずれか一方と
                 // left/right/inset-inline-* いずれか一方しか固定しないため、
                 // 生成される containing block の幅は shrink-to-fit（内容依存の
@@ -565,8 +542,7 @@ fn recipe() -> SlotRecipe {
         // variant 未付与（neutral root）でも `--fandhe-color-border` へ
         // 確実にフォールバックする。
         //
-        // `flex-shrink: 1`/`min-width: 0`/`max-width: 40%` は PR #3583
-        // codex-review P1・Bugbot 指摘対応:
+        // `flex-shrink: 1`/`min-width: 0`/`max-width: 40%` について:
         // `actions` パートは本モジュールが公開する唯一の呼び出し規約
         // （`root`/`action_trigger` へ [`ACTIONS_COLUMN_ATTR`] を付ける。
         // `actions` パート自身へは付けない、`actions()` 公開 API の rustdoc・
@@ -599,9 +575,8 @@ fn recipe() -> SlotRecipe {
                 decl("align-items", "flex-start"),
                 // キュー（`entries`）は最古が先頭（追加順）。base の
                 // `column` のままだと top 系で最古が画面端（上端）に固定
-                // され、新着が下へ積み増される逆順になる（Bugbot 指摘・
-                // PR #805 レビュー）。`column-reverse` で表示順を反転し、
-                // 最新の toast が画面端（上端）に来るようにする（bottom 系
+                // され、新着が下へ積み増される逆順になる。`column-reverse` で
+                // 表示順を反転し、最新の toast が画面端（上端）に来るようにする（bottom 系
                 // は base の `column` のままで正しい。上から順に「新しい
                 // ほど下」で追加順と一致する）。
                 decl("flex-direction", "column-reverse"),
@@ -739,13 +714,13 @@ fn recipe() -> SlotRecipe {
         // 避ける）。
         //
         // `action-trigger` のみ `StateCondition::HoverExceptAttr("disabled")`
-        // を使う（PR #1818 codex-review P1 / Bugbot 指摘対応）: headless
+        // を使う: headless
         // `action_trigger` はネイティブ `<button disabled>` のみを発行し
         // `data-disabled` は発行しない（上記モジュール doc「disabled」節・
         // 545 行目付近の disabled 登録と同じ前提）ため、`Hover` 単体が
         // 伴う `:not([data-disabled])` だけでは `[disabled]` 要素を除外
         // できず、disabled な action-trigger にポインタを重ねると hover
-        // 背景が変化してしまっていた。`HoverExceptAttr("disabled")` は
+        // 背景が変化してしまう。`HoverExceptAttr("disabled")` は
         // `:hover:not([data-disabled]):not([disabled])` を生成し、直前で
         // 登録した `disabled_declarations()`（`[disabled]`/`[data-disabled]`
         // 両方）と矛盾なく disabled 状態の見た目を安定させる。
@@ -780,7 +755,7 @@ fn recipe() -> SlotRecipe {
         // の縮小を実際にボタンへ反映させるため（flex item は既定で
         // 内容幅未満に縮まない）。`white-space`/`overflow-wrap` は長い
         // アクション文言・文字拡大時に折り返し、列幅を超えて溢れるのを
-        // 防ぐ（Bugbot 指摘対応）。
+        // 防ぐ。
         .state(
             "action-trigger",
             StateCondition::Attr(ACTIONS_COLUMN_ATTR),
@@ -819,7 +794,7 @@ fn recipe() -> SlotRecipe {
         // 最後のセルの下端を `root` の内側角丸（root border 1px を差し引いた
         // 値）へ合わせる。先頭セルの上端と同じ式にすることで、セルが 1 つ
         // （先頭かつ末尾）で高さいっぱいのときも hover 背景が root の角丸から
-        // はみ出さない（PR #3583 Bugbot 指摘対応）。列レイアウト未使用の
+        // はみ出さない。列レイアウト未使用の
         // 既定 action-trigger は巻き込まない。
         .state(
             "action-trigger",
@@ -1002,8 +977,8 @@ mod tests {
         assert!(css.contains("background: var(--fandhe-palette-subtle);"));
         assert!(css.contains("border-color: var(--fandhe-palette-muted);"));
         assert!(css.contains("color: var(--fandhe-palette-fg-subtle);"));
-        // 旧実装の 1 本のみの淡色バインディングは出力に残らない
-        // （淡色面方式への完全移行を固定、イシュー #1544）。
+        // `color: var(--fandhe-palette)` 1 本のみの淡色バインディングは出力に
+        // 残らない（淡色面方式であることを固定、イシュー #1544）。
         assert!(!css.contains("color: var(--fandhe-palette);"));
     }
 
@@ -1015,12 +990,11 @@ mod tests {
         assert!(css.contains("border-radius: var(--fandhe-radius-md);"));
         assert!(css.contains("padding: var(--fandhe-space-4);"));
         assert!(css.contains("max-width: calc(100vw - var(--fandhe-space-8));"));
-        // box-sizing: border-box 化（codex-review P1 / Bugbot 指摘、#1544）:
+        // box-sizing: border-box（#1544）:
         // border-box なしでは max-width が content box にのみ適用され
         // border・padding 分だけ外寸が広がる。
         assert!(css.contains("box-sizing: border-box;"));
-        // イシュー #1545: width 固定化（旧 min-width の揺れを解消し、
-        // スタック内の全通知幅を揃える）。
+        // イシュー #1545: width 固定（スタック内の全通知幅を揃える）。
         assert!(css.contains("width: 24rem;"));
         assert!(css.contains("color: var(--fandhe-color-fg);"));
         assert!(css.contains("position: relative;"));
@@ -1093,7 +1067,7 @@ mod tests {
         assert!(css.contains("cursor: not-allowed;"));
     }
 
-    // PR #1818 codex-review P1 / Bugbot 指摘（イシュー #1545）: disabled な
+    // イシュー #1545: disabled な
     // action-trigger（headless がネイティブ `[disabled]` のみを発行する
     // 経路）にポインタを重ねても hover 背景が変化しないことを固定する。
     // `StateCondition::Hover` 単体が伴う `:not([data-disabled])` だけでは
@@ -1363,7 +1337,7 @@ mod tests {
 
     /// 列の先頭セル上端と末尾セル下端が同じ内側角丸の式を使うことを固定する
     /// （セルが 1 つのとき上下が揃わず hover 背景が root の角丸からはみ出す
-    /// 回帰の防止、PR #3583 Bugbot 指摘）。
+    /// 回帰の防止）。
     #[test]
     fn actions_column_first_and_last_cells_share_inner_radius() {
         let css = stylesheet();

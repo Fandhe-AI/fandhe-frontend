@@ -38,12 +38,9 @@
 //! 追加しない）。`variant`（塗り方）軸も同じ規約に従う: 塗り方ごとの
 //! 具体色（background/color/border）は `--fandhe-timeline-indicator-bg`
 //! 等の custom property として root へ登録し、`indicator` の base 宣言が
-//! `var()` で参照する（かつて `variant(TimelineVariant, "indicator", ...)`
-//! として `indicator` slot 自身へのコンパウンドセレクタで登録していたが、
-//! `indicator` パーツは `class` を一切出力しないためこのセレクタは実
-//! レンダリング結果に決して一致せず、4 種類の塗り方がすべて無効化する
-//! 死んだ CSS だった。イシュー #769 レビュー指摘で発覚し custom property
-//! 経由へ修正した）。
+//! `var()` で参照する（`indicator` パーツは `class` を一切出力しないため、
+//! `indicator` slot 自身へのコンパウンドセレクタは実レンダリング結果に
+//! 決して一致せず、塗り方がすべて無効化する死んだ CSS になる）。
 //!
 //! # `showLastSeparator` 相当は実装しない（契約として呼び出し側責務）
 //!
@@ -54,59 +51,52 @@
 //! separator 非表示は「呼び出し側が最終 item を組み立てる際に [`separator`]
 //! パーツを含めない」構成責務とする。
 //!
-//! # `xl` size は採用しない
+//! # `xl` size を採用する
 //!
-//! chakra-ui の `size` は `xl` を含むが、本リポジトリは `size` variant を
-//! [`crate::recipe::Size`]（Sm/Md/Lg）へ統一する方針であり、Timeline も
-//! この最小サブセットに従う。
+//! chakra-ui の `size` は `xl` を含み、Timeline も [`crate::recipe::Size`]
+//! の Xs〜Xl 5 段（`Size::Xl` を含む）に従う。
 //!
 //! # イシュー #1575: インジケータ・コネクタのスタイル調整（親 #1574 の 1/2）
 //!
 //! 親イシュー #1574「timeline のスタイルを参考サイト基準へ調整」の 7 軸
 //! チェックリストのうち、`connector`/`separator`/`indicator` の 3 パーツと
-//! それらへ custom property を供給する `root` の variant 規則を対象に
-//! 是正した（`content`/`title`/`description`/`item` は姉妹イシュー #1576 の
-//! 担当範囲であり本イシューでは一切触れていない）。
+//! それらへ custom property を供給する `root` の variant 規則が対象。
+//! `content`/`title`/`description`/`item` は姉妹イシュー #1576 の担当範囲
+//! （下記節）。
 //!
 //! - **サイズ**: `--fandhe-timeline-indicator-size`/`--fandhe-timeline-
 //!   separator-width` の寸法段階・線幅の等差進行はイシュー #1681 決定を
-//!   優先し変更しない。indicator の文字サイズを表す
-//!   `--fandhe-timeline-indicator-font-size` custom property を新設し、
-//!   `root` の size variant へ段階付与した（chakra-ui の 2xs/xs/xs/sm を、
-//!   本リポジトリに `2xs` トークンがなく indicator 寸法が chakra より 1 段
-//!   大きい配置であることを踏まえて Xs〜Xl の 5 段へ写像）。
-//! - **バリアント**: Subtle の背景・文字色を `--fandhe-palette-subtle`/
+//!   優先する。indicator の文字サイズは `--fandhe-timeline-indicator-font-size`
+//!   custom property を `root` の size variant が段階付与する（chakra-ui の
+//!   2xs/xs/xs/sm を、本リポジトリに `2xs` トークンがなく indicator 寸法が
+//!   chakra より 1 段大きい配置であることを踏まえて Xs〜Xl の 5 段へ写像）。
+//! - **バリアント**: Subtle の背景・文字色は `--fandhe-palette-subtle`/
 //!   `--fandhe-palette-fg-subtle`（`palette_scale_declarations` が定義する
-//!   コントラスト検証済みペア）へ、Outline の枠色を
-//!   `--fandhe-palette-muted` へ、参照サイト（chakra-ui `timeline`
-//!   recipe）に合わせて是正した。枠線の太さは size 連動の
-//!   `--fandhe-timeline-separator-width` トークンへ統一する。
-//! - **色**: `separator` の既定色を palette 非連動の `--fandhe-color-border`
-//!   （境界色）へ変更し、`data-state="complete"` のときのみ palette 色へ
-//!   切り替える（下記「`data-state` 契約」節参照）。`indicator` も同様に
-//!   既定（`data-state` 未付与＝未着手）を `--fandhe-color-bg` 塗り +
-//!   `--fandhe-color-border` 枠 + `--fandhe-color-fg-muted` 文字の
-//!   ニュートラル表示へ変更し（PR #1846 codex-review P1 是正。旧実装は
-//!   既定から variant の塗りを使っており未着手と `complete` が同一表示
-//!   だった）、variant が供給する `--fandhe-timeline-indicator-bg`/
-//!   `-fg`/`-border` custom property は `data-state="complete"`/
-//!   `"current"` の追加規則でのみ消費するよう変更した。
-//! - **状態（`data-*`）**: `indicator`/`separator` それぞれへ
-//!   `data-state="complete"`/`"current"` に応じた追加宣言を [`SlotRecipe::state`]
-//!   で登録した。詳細は下記「`data-state` 契約」節参照。
+//!   コントラスト検証済みペア）、Outline の枠色は `--fandhe-palette-muted`
+//!   で、参照サイト（chakra-ui `timeline` recipe）に合わせる。枠線の太さは
+//!   size 連動の `--fandhe-timeline-separator-width` トークンへ統一する。
+//! - **色・状態**: `separator` の既定色は palette 非連動の
+//!   `--fandhe-color-border`（境界色）で、`data-state="complete"` のときのみ
+//!   palette 色へ切り替える。`indicator` の既定（`data-state` 未付与＝未着手）
+//!   は `--fandhe-color-bg` 塗り + `--fandhe-color-border` 枠 +
+//!   `--fandhe-color-fg-muted` 文字のニュートラル表示とし（既定から variant
+//!   の塗りを使うと未着手と `complete` が同一表示になるため）、variant が
+//!   供給する `--fandhe-timeline-indicator-bg`/`-fg`/`-border` は
+//!   `data-state="complete"`/`"current"` の追加規則（[`SlotRecipe::state`]）
+//!   でのみ消費する。詳細は下記「`data-state` 契約」節参照。
 //! - **余白**: `connector` へ `row-gap`、`separator` へ `margin-bottom` を
 //!   `--fandhe-space-1`（0.25rem）で付与し、indicator と線の間に gutter を
-//!   設けた（chakra-ui の `--timeline-gutter: 4px` 相当。chakra の
+//!   設ける（chakra-ui の `--timeline-gutter: 4px` 相当。chakra の
 //!   `outline: 2px solid bg` 方式は bg 以外の面に置くと可視リングになる
-//!   ため採らず、`row-gap`/`margin-bottom` による素直な空白表現とした）。
+//!   ため採らない）。
 //! - **トランジション**: [`crate::recipe::transition_declarations`]
 //!   （`MotionDuration::Fast`）を `indicator`（background/border-color/
-//!   color/box-shadow）・`separator`（background）へ追加した。
+//!   color/box-shadow）・`separator`（background）へ追加する。
 //! - **フォーカス/hover/disabled**: 3 パーツとも非インタラクティブな
 //!   `<div>` のため付与しない（`docs/design/
 //!   pre-styled-ui-interaction-visual-language.md` の「インタラクティブ
 //!   slot のみ」規約）。
-//! - **ダーク**: 新規宣言もすべて `--fandhe-*` トークン経由（生の色
+//! - **ダーク**: 宣言はすべて `--fandhe-*` トークン経由（生の色
 //!   リテラルなし）。使用ペアは `theme.rs` の `BODY_TEXT_PAIRS`/
 //!   `LARGE_TEXT_UI_PAIRS` で検証済みのもののみ使用する。
 //!
@@ -146,29 +136,23 @@
 //! 親イシュー #1574「timeline のスタイルを参考サイト基準へ調整」の後半。
 //! 担当範囲は `item` の列間隔・`content`/`title`/`description` の型階層と
 //! 余白のみで、`connector`/`separator`/`indicator` と root の `variant`
-//! （塗り方）規則は姉妹イシュー #1575 の担当のため変更していない。
-//! chakra-ui v3 の `timeline` slot recipe を基準に以下を是正した:
+//! （塗り方）規則は姉妹イシュー #1575 の担当。
+//! chakra-ui v3 の `timeline` slot recipe を基準に以下とする:
 //!
-//! - `item`: `gap` を `--fandhe-space-4`（1rem）へ拡大し indicator と
-//!   content の間隔を chakra 基準に合わせた。
-//! - `content`: `display: flex; flex-direction: column; gap: space-2;
-//!   min-width: 0` を追加し title/description を縦積みにした。
-//!   `padding-bottom` は `space-4` → `space-6`（1.5rem）へ拡大。
+//! - `item`: `gap` は `--fandhe-space-4`（1rem）。
+//! - `content`: 縦積みの flex（`gap: space-2; min-width: 0`）で、
+//!   `padding-bottom` は `space-6`（1.5rem）。
 //! - `title`: `display: flex; flex-wrap: wrap; align-items: center;
-//!   gap: space-1-5` を追加し、`font-weight` を `semibold` → `medium`へ、
-//!   `font-size`/`margin-top` を size 連動の custom property
-//!   （`--fandhe-timeline-title-font-size`/`--fandhe-timeline-title-margin-top`）
-//!   化した（値は root の size variant、下記 §7 参照）。
-//! - `description`: `font-size` を `sm` → `xs` へ縮小（size 非連動、chakra
-//!   同様）。
+//!   gap: space-1-5`、`font-weight` は `medium`、`font-size`/`margin-top` は size
+//!   連動の custom property（`--fandhe-timeline-title-font-size`/
+//!   `--fandhe-timeline-title-margin-top`）で、値は root の size variant
+//!   （Xs〜Xl 5 段）が供給する。
+//! - `description`: `font-size` は `xs`（size 非連動、chakra 同様）。
 //!
-//! 7 軸チェックリストの消化: サイズ（title の font-size/margin-top を Xs〜Xl
-//! 5 段の root custom property へ登録）・バリアント（content 側は variant
-//! 非依存のため追加なし）・色（新規宣言はすべて `--fandhe-*` トークン経由）・
-//! 状態（content 系パーツは `data-*` を持たず不変）・ダーク（`fg`/`fg-muted`
-//! トークン経由で成立、`BODY_TEXT_PAIRS` 検証済み）・フォーカス/hover/
-//! disabled/トランジション（`content`/`title`/`description` は非
-//! インタラクティブなため付与しない）・余白（`space-*` スケール段のみ）。
+//! 宣言はすべて `--fandhe-*` トークン経由で、ダークは `fg`/`fg-muted` で
+//! 成立する（`BODY_TEXT_PAIRS` 検証済み）。content 系パーツは variant・
+//! `data-*` を持たず、非インタラクティブなためフォーカス/hover/disabled/
+//! トランジションも付与しない。余白は `space-*` スケール段のみを使う。
 //!
 //! 意図的に chakra-ui へ合わせなかった点:
 //!
@@ -177,17 +161,15 @@
 //!    doc の `showLastSeparator` 節と同じ判断で、`padding-bottom` は全 item
 //!    一様のまま維持し末尾余白の調整は呼び出し側責務とする。
 //! 2. `2xs` テキストスタイルは本リポジトリに存在しないため、chakra sm
-//!    （`textStyle: xs`）は本リポジトリの `xs` へ写像した。
+//!    （`textStyle: xs`）は本リポジトリの `xs` へ写像する。
 //! 3. title の `min-height: indicator-size` による自動中央寄せは採らず、
 //!    chakra 同様 margin-top 方式（description の押し下げ量を最小化）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
-//! - `xl` size（chakra-ui 準拠の最小サブセット外、との記述は #1678/#1681
-//!   で `Size::Xl` 採用により現在は解消済み。history として残す）。
 //! - `showLastSeparator` の recipe 側自動制御（上記節参照、呼び出し側責務）。
 //! - 交互（alternating）レイアウト補助。
-//! - **横向き（horizontal）orientation**（イシュー #1575 で追加判断）:
+//! - **横向き（horizontal）orientation**（イシュー #1575）:
 //!   chakra-ui の `timeline` recipe は orientation 軸を持たず "a vertical
 //!   list component" と定義しており、ark-ui/Radix Themes/Radix Primitives
 //!   に Timeline 自体が存在しない（`docs/design/component-coverage-map.md`）
@@ -313,8 +295,7 @@ fn recipe() -> SlotRecipe {
                 // イシュー #1575: 次 item の indicator との gutter。
                 decl("margin-bottom", "var(--fandhe-space-1)"),
                 // イシュー #1575: 既定は境界色（chakra-ui `borderColor:
-                // border`）。旧実装は常に palette 色だったため、経過を
-                // 表さない区間まで accent 色が付いていた。
+                // border`）。経過を表さない区間に palette 色を付けない。
                 decl("background", "var(--fandhe-color-border)"),
             ],
         )
@@ -343,20 +324,18 @@ fn recipe() -> SlotRecipe {
                 // box-sizing: border-box を明示し、Outline variant が付与する
                 // border 分だけ width/height（グリッドトラック
                 // --fandhe-timeline-indicator-size 由来）からはみ出す
-                // サイズドリフトを防ぐ（PR #812 Cursor Bugbot 指摘対応）。
+                // サイズドリフトを防ぐ。
                 decl("box-sizing", "border-box"),
                 decl("width", "var(--fandhe-timeline-indicator-size, 1.5rem)"),
                 decl("height", "var(--fandhe-timeline-indicator-size, 1.5rem)"),
                 decl("border-radius", "var(--fandhe-radius-full, 9999px)"),
-                // PR #1846 codex-review P1 是正: 既定（`data-state` 未付与
-                // ＝未着手）は variant の塗りを使わずニュートラル表示
-                // （`bg` 塗り + 境界色枠 + 淡色文字）にする。variant が
-                // 供給する `--fandhe-timeline-indicator-bg`/`-fg`/`-border`
-                // custom property は下記 `complete`/`current` state
-                // （[`StateCondition::AttrEq`]）でのみ消費し、未着手と
-                // 完了済みが同一表示になっていた不整合を解消する
-                // （steps.rs の incomplete/current/complete 3 段階表現と
-                // 同型の設計）。
+                // 既定（`data-state` 未付与＝未着手）は variant の塗りを使わず
+                // ニュートラル表示（`bg` 塗り + 境界色枠 + 淡色文字）にする。
+                // variant が供給する `--fandhe-timeline-indicator-bg`/`-fg`/
+                // `-border` custom property は下記 `complete`/`current` state
+                // （[`StateCondition::AttrEq`]）でのみ消費し、未着手と完了済みを
+                // 同一表示にしない（steps.rs の incomplete/current/complete
+                // 3 段階表現と同型の設計）。
                 decl("background", "var(--fandhe-color-bg)"),
                 decl("color", "var(--fandhe-color-fg-muted)"),
                 decl(
@@ -384,7 +363,7 @@ fn recipe() -> SlotRecipe {
                 MotionDuration::Fast,
             ),
         )
-        // PR #1846 codex-review P1 是正: `complete` は variant が
+        // `complete` は variant が
         // 供給する `--fandhe-timeline-indicator-bg`/`-fg`/`-border` を
         // 適用し塗りつぶす（未着手のニュートラル表示との差別化。
         // 呼び出し側が付与する `data-state` 契約はモジュール doc
@@ -496,10 +475,8 @@ fn recipe() -> SlotRecipe {
             "root",
             vec![
                 // イシュー #1575: 参照サイト（chakra-ui）は subtle を
-                // `colorPalette.muted` 塗りとしており、旧実装の
-                // `--fandhe-color-bg-subtle`（palette 非連動のニュートラル
-                // 背景）は乖離していた。`palette_scale_declarations` が
-                // 定義するコントラスト検証済みペアへ是正する。
+                // `colorPalette.muted` 塗りとするため、`palette_scale_declarations`
+                // が定義するコントラスト検証済みペアを使う。
                 decl(
                     "--fandhe-timeline-indicator-bg",
                     "var(--fandhe-palette-subtle, var(--fandhe-color-accent-subtle))",
@@ -520,11 +497,10 @@ fn recipe() -> SlotRecipe {
                     "--fandhe-timeline-indicator-fg",
                     "var(--fandhe-palette, var(--fandhe-color-accent))",
                 ),
-                // イシュー #1575: 参照サイトは `1px colorPalette.muted` 枠
-                // （旧実装は常時 palette 濃色の 2px 固定）。線幅は size
-                // 連動の separator-width トークンへ統一し、色は
+                // イシュー #1575: 参照サイトは `1px colorPalette.muted` 枠。
+                // 線幅は size 連動の separator-width トークンに統一し、色は
                 // `--fandhe-palette-muted`（`palette_scale_declarations` が
-                // 定義）へ是正する。
+                // 定義）を使う。
                 decl(
                     "--fandhe-timeline-indicator-border",
                     "var(--fandhe-timeline-separator-width, 2px) solid var(--fandhe-palette-muted, var(--fandhe-color-accent-muted))",
@@ -940,7 +916,7 @@ mod tests {
         assert_eq!(css(), css());
     }
 
-    /// レビュー指摘（イシュー #769）の回帰テスト: `variant`（塗り方）軸の
+    /// 回帰テスト（イシュー #769）: `variant`（塗り方）軸の
     /// セレクタは実際にクラスが付与される `root` パーツを対象にしなければ
     /// ならない。`indicator` は `class` を出力しないため、
     /// `[data-part="indicator"]` を対象にしたセレクタは実レンダリング結果に

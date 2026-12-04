@@ -1,6 +1,6 @@
 //! styled Toggle（headless ラッパー、イシュー #746、親 #520/#545）。
 //!
-//! `fandhe_frontend_headless_ui::toggle`（イシュー #746）の Indicator
+//! `fandhe_frontend_headless_ui::toggle` の Indicator
 //! anatomy パーツをそのまま再エクスポートし、[`stylesheet`] で既定 CSS を
 //! 追加提供する。薄い委譲の根拠は [`crate::switch`]/[`crate::radio_group`]
 //! の rustdoc と同じ方針に従う。
@@ -50,8 +50,8 @@
 //! `--fandhe-toggle-padding-x`/`-padding-y`/`-font-size` の root スコープ
 //! custom property（CSS の通常のプロパティ継承・`root` 自身への直接適用で
 //! 寸法を切り替える）。`palette`（[`ColorPalette`]）は既存の
-//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式、
-//! #606）を `root` へ登録し、on 時の背景色を `var(--fandhe-palette, ...)`
+//! [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token 方式）
+//! を `root` へ登録し、on 時の背景色を `var(--fandhe-palette, ...)`
 //! 経由で切り替える。`base`/`state` 規則の `var()` にはいずれも Md サイズ・
 //! Accent パレット相当のフォールバック値を書き、styled `root` を経由しない
 //! headless 直接利用マークアップでも現行外観を維持する（fail-safe、
@@ -59,35 +59,30 @@
 //!
 //! # `root` の状態表現の是正（イシュー #1512、親 #1443/#1420）
 //!
-//! Phase 2（Themes / Forms のスタイル調整）の一環として、参照サイト
-//! （Radix Primitives / ark-ui。chakra-ui / Radix Themes は toggle の
+//! 参照サイト（Radix Primitives / ark-ui。chakra-ui / Radix Themes は toggle の
 //! スクリーンショット参照対象に含まれないため該当外）と、Phase 0 で
 //! 確定した共通ビジュアル言語（イシュー #1424/#1425 の [`crate::recipe`]
-//! ヘルパ・トークン）を基準に `root` を是正した。先例は switch（#1508、
-//! hover 新設・focus ring ヘルパ化・transition のトークン化・disabled の
+//! ヘルパ・トークン）を基準に `root` を構成する。先例は switch（#1508、
+//! hover・focus ring ヘルパ・transition のトークン化・disabled の
 //! canonical 化が同型）。
 //!
 //! - **hover**: `root` に `@media (hover: hover)` 経由の hover 面変化を
-//!   新設（従来は皆無だった）。off 面は base 背景 `--fandhe-color-bg`
-//!   より 1 段濃い [`crate::recipe::hover_bg_muted`]
-//!   （`--fandhe-color-bg-muted`）。on 面は
+//!   付ける。off 面は base 背景 `--fandhe-color-bg` より 1 段濃い
+//!   [`crate::recipe::hover_bg_muted`]（`--fandhe-color-bg-muted`）。on 面は
 //!   [`crate::recipe::hover_bg_solid_with_fallback`]（palette emphasized
 //!   段、未選択時は `--fandhe-color-accent-emphasized` へフォールバック）。
 //!   実適用は switch/checkbox/slider と同型の 1 本のみ
 //!   （[`crate::recipe::hover_surface_declarations`]、`--fandhe-hover-bg`
 //!   の間接参照経由で off/on 双方に追従）
-//! - **フォーカス**: `:focus-visible` の `outline`/`outline-offset` 直書き
-//!   → [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Palette`。
-//!   toggle は `ColorPalette` 対応部品のため palette 連動形。フォールバック
-//!   値は旧実装と同一のため見た目は不変）
-//! - **disabled**: `cursor`/`opacity` 直書きを canonical ヘルパ
-//!   [`crate::recipe::disabled_declarations`] へ置換（値は不変、宣言順が
-//!   `opacity` → `cursor` へ変わる）
-//! - **トランジション**: `transition: background 0.15s, border-color 0.15s,
-//!   color 0.15s` の shorthand 直書き →
-//!   [`crate::recipe::transition_declarations`]（`MotionDuration::Fast`、
-//!   150ms で従来と同値。longhand 3 宣言化により easing がトークン化され、
-//!   `prefers-reduced-motion` 対応（[`crate::theme`] の duration 一括
+//! - **フォーカス**: [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Palette`。toggle は `ColorPalette` 対応部品のため
+//!   palette 連動形）
+//! - **disabled**: canonical ヘルパ [`crate::recipe::disabled_declarations`]
+//!   （宣言順は `opacity` → `cursor`）
+//! - **トランジション**: [`crate::recipe::transition_declarations`]
+//!   （`MotionDuration::Fast`、150ms。`transition: background 0.15s,
+//!   border-color 0.15s, color 0.15s` と同値で、longhand 3 宣言により easing が
+//!   トークン化され、 `prefers-reduced-motion` 対応（[`crate::theme`] の duration 一括
 //!   0ms 化）に載る）
 //!
 //! ## 意図的に参照サイトへ合わせなかった点
@@ -97,11 +92,10 @@
 //!   リポジトリ横断の [`Size`] 5 段構成（イシュー #1678 の共通 Size 軸
 //!   決定）と `palette` 軸（[`ColorPalette`]、他部品との一貫性）はそのまま
 //!   維持する
-//! - **variant 軸は新設しない**: 参照サイトの表現は単一の bordered ghost
-//!   風のみであり、solid/outline 等の variant 軸は追加しない（本イシューは
-//!   既存 variant 構成を変えない是正のみを担う）。**この判断はイシュー
-//!   #2023（shadcn/ui 突合）により部分的に覆った。詳細は下記「shadcn/ui
-//!   突合（イシュー #2023）」節を参照。**
+//! - **variant 軸**: 参照サイトの表現は単一の bordered ghost 風のみで
+//!   solid/outline 等の variant 軸は持たないが、イシュー #2023（shadcn/ui
+//!   突合）で `variant` 軸を追加した。詳細は下記「shadcn/ui 突合
+//!   （イシュー #2023）」節を参照。
 //! - **影は追加しない**: 参照サイトの微妙な影は枠線 + hover で十分表現
 //!   されており、`border`/`box-shadow` の追加は見送る（button の是正でも
 //!   base への影追加は行っていない先例に倣う）
@@ -115,16 +109,14 @@
 //! 共同主基準、イシュー #2153）の一環で shadcn/ui の Toggle
 //! （<https://ui.shadcn.com/docs/components/base/toggle>）と突合した。
 //!
-//! - **`variant` 軸を新設**: shadcn/ui は `variant: "default" | "outline"`
+//! - **`variant` 軸**: shadcn/ui は `variant: "default" | "outline"`
 //!   の 2 値を持つ（`"default"` は背景・輪郭なしの最小装飾、`"outline"` は
 //!   輪郭あり。on 時の塗り色はいずれも共通）。[`ToggleVariant`] として
-//!   `Outline`（既定、旧来の唯一の見た目を維持）・`Ghost`（新設、shadcn の
-//!   `"default"` 相当）の 2 値を追加した。**shadcn の名称
+//!   `Outline`（既定、旧来の唯一の見た目を維持）・`Ghost`（shadcn の
+//!   `"default"` 相当）の 2 値を持つ。**shadcn の名称
 //!   （`"default"`/`"outline"`）はそのまま持ち込まず、本リポジトリの既存
 //!   語彙（[`crate::button::ButtonVariant::Ghost`]、背景・輪郭なしの意味で
-//!   完全一致）に合わせて `Ghost` と命名する**（#1512 時点の「variant 軸は
-//!   新設しない」判断を、参照軸に shadcn-ui が加わったことにより部分的に
-//!   覆う変更）。
+//!   完全一致）に合わせて `Ghost` と命名する**。
 //! - **純追加によるバイト互換**: `Ghost` は `border-color`/`background` の
 //!   2 宣言を上書きする variant 規則としてのみ追加し、既存 `base`/`state`
 //!   規則（`Outline` 相当の現行外観）は一切変更しない。on 状態・hover 面
@@ -226,11 +218,9 @@ fn recipe() -> SlotRecipe {
                     "var(--fandhe-toggle-font-size, var(--fandhe-font-font-size-sm))",
                 ),
                 decl("cursor", "pointer"),
-                // イシュー #1512: `transition: ... 0.15s` の shorthand 直書き
-                // を canonical ヘルパへ置換（switch #1508 / checkbox #1734 /
-                // slider #1777 と同型。150ms で従来と同値、longhand 3 宣言化
-                // により easing がトークン化され `prefers-reduced-motion`
-                // 対応に載る）。
+                // canonical ヘルパ（switch / checkbox / slider と同型。150ms、
+                // longhand 3 宣言化により easing がトークン化され
+                // `prefers-reduced-motion` 対応に載る）。
                 // off 面（base）の hover 色。base 背景 `--fandhe-color-bg`
                 // より 1 段濃い `--fandhe-color-bg-muted` を使う
                 // （`hover_bg_muted()`）。on 時は下記 state 規則が同名
@@ -284,10 +274,9 @@ fn recipe() -> SlotRecipe {
         .state(
             "root",
             StateCondition::FocusVisible,
-            // イシュー #1512: outline 直書きを canonical ヘルパへ置換
-            // （`FocusRingColor::Palette`。palette 軸を持つ部品のため
-            // switch #1508 と同型。フォールバック値は旧実装と同一のため
-            // 新トークン未定義の既存カスタムテーマでも見た目は不変）。
+            // canonical ヘルパ（`FocusRingColor::Palette`。palette 軸を持つ
+            // 部品のため switch と同型。フォールバック値により新トークン
+            // 未定義の既存カスタムテーマでも見た目は不変）。
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
         .base("indicator", vec![decl("display", "inline-flex")])

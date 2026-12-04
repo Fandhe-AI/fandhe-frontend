@@ -1,7 +1,7 @@
 //! styled Textarea（イシュー #737、親 #736、祖父トラッキング #726）。
 //!
 //! [`crate::input`](mod@crate::input) と同型の薄い委譲層。
-//! `fandhe_frontend_headless_ui::field::textarea`（#538/#602）が出力する
+//! `fandhe_frontend_headless_ui::field::textarea` が出力する
 //! `data-scope="field"` `data-part="textarea"` へ `variant`/`size` variant
 //! クラスと既定 CSS を重ねる。設計方針・状態機械を持たない理由・`field`
 //! scope を共有する理由は [`crate::input`](mod@crate::input) rustdoc を参照（本モジュールは
@@ -22,23 +22,22 @@
 //! chakra-ui v3 Textarea / Radix Themes text-area と視覚比較し、Phase 0
 //! で確定した共通基盤（[`crate::recipe::focus_ring_declarations`]・
 //! [`crate::recipe::disabled_declarations`]・
-//! [`crate::recipe::transition_declarations`]・#1678 の
-//! `--fandhe-size-control-padding-x/font-size-*` トークン）へ移行した。
-//! [`crate::input`](mod@crate::input)（イシュー #1482）の差分を踏襲するが、以下の点で
-//! textarea 固有の事情により差分がある。
+//! [`crate::recipe::transition_declarations`]・
+//! `--fandhe-size-control-padding-x/font-size-*` トークン）を使う。
+//! [`crate::input`](mod@crate::input) の差分を踏襲するが、以下は
+//! textarea 固有の事情による差分である。
 //!
 //! - **固定 `height` を採らない（意図的差分）**: [`crate::input`](mod@crate::input) は
-//!   chakra v3 Input の固定高（h-8〜h-12）に合わせ `height` +
-//!   水平 padding のみで表現するが、`textarea` は複数行部品であり
-//!   `rows` 属性・内容量に応じて高さが伸縮するのが自然な挙動である。
-//!   chakra v3 Textarea・Radix Themes text-area のいずれも固定高を
-//!   宣言せず、縦 padding は入力欄と同じ理由で高さ計算に含める。本
-//!   モジュールも `--fandhe-size-control-height-*` トークンは使わず、
-//!   既存の縦 padding（rem 固定値、参照サイト比較で概ね妥当と判断し
-//!   維持）+ `--fandhe-size-control-padding-x-*`（水平のみ）+
+//!   chakra v3 Input の固定高（h-8〜h-12）に合わせ `height` + 水平 padding
+//!   のみで表現するが、`textarea` は複数行部品で `rows` 属性・内容量により
+//!   高さが伸縮するのが自然な挙動である。 chakra v3 Textarea・Radix Themes
+//!   text-area も固定高を宣言せず、縦 padding は入力欄と同じ理由で高さ計算に
+//!   含める。`--fandhe-size-control-height-*` は使わず、既存の縦 padding
+//!   （rem 固定値、参照サイト比較で概ね妥当と判断し維持）+
+//!   `--fandhe-size-control-padding-x-*`（水平のみ）+
 //!   `--fandhe-size-control-font-size-*` で表現する。
 //! - **フォーカス・トランジション・disabled・角丸**: [`crate::input`](mod@crate::input) と
-//!   同型（canonical ヘルパへの移行）。
+//!   同型（canonical ヘルパを使う）。
 //! - **hover（意図的非採用）**: hover 背景は付与しない。
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` の判定基準
 //!   （hover はインタラクティブ slot = `cursor: pointer` を持つ slot のみ）
@@ -46,16 +45,16 @@
 //!   Textarea・Radix Themes text-area も hover 背景変化を持たない。
 //! - **readonly（意図的非採用）**: `data-readonly` への視覚宣言は追加しない。
 //!   ネイティブ `<textarea readonly>` は選択・キャレット操作可能なため
-//!   [`crate::input`](mod@crate::input) と同じ判断（参照サイトも readonly の独自装飾を
-//!   持たない）。
+//!   [`crate::input`](mod@crate::input) と同じ判断（参照サイトも readonly の
+//!   独自装飾を持たない）。
 //! - **size / variant の網羅性**: 既存の xs〜xl 5 段・outline/subtle/
 //!   flushed 3 variant を維持し、参照サイト名（chakra の solid/surface/
 //!   ghost、Radix の classic/soft 等）は持ち込まない（本リポジトリ既存
 //!   語彙優先）。
 //! - **placeholder 色（意図的非採用）**: [`crate::recipe::SlotRecipe`] の
 //!   [`crate::recipe::StateCondition`] に `::placeholder` 経路がなく、
-//!   本イシューの対応範囲では生セレクタ経路を新設しない既存設計を維持
-//!   する（recipe 基盤の拡張は本イシューのスコープ外）。
+//!   生セレクタ経路を新設しない既存設計を維持する（recipe 基盤の拡張は
+//!   スコープ外）。
 //!
 //! # shadcn/ui 突合（イシュー #2022）
 //!
@@ -64,11 +63,9 @@
 //! 対応済みと判定した（既存 variant の CSS 出力はバイト同一を維持する
 //! 純追加が原則、同ポリシー §3）。
 //!
-//! - **自動高さ調整（対応済み・新規対応不要）**: shadcn は
-//!   `field-sizing: content` で内容量に応じた自動高さを実装するが、本
-//!   モジュールは #1511 で導入済みの `[data-autoresize]` 状態規則
-//!   （`field-sizing: content` + `resize: none`、モジュール冒頭
-//!   「`autoresize` フック」節参照）が同等の挙動を既にカバーしている。
+//! - **自動高さ調整（対応済み・新規対応不要）**: shadcn の
+//!   `field-sizing: content` による自動高さは、`[data-autoresize]` 状態規則
+//!   （モジュール冒頭「`autoresize` フック」節参照）が既にカバーしている。
 //! - **disabled の背景色変化（意図的非採用）**: shadcn は disabled を
 //!   `bg-muted`（背景色変化）で表現するが、本フレームワークは Phase 0 で
 //!   確定した disabled 視覚言語（`opacity` ベース、
@@ -85,12 +82,10 @@
 //! - **size / variant の網羅性（差分なし）**: 既存 xs〜xl の 5 段・
 //!   outline/subtle/flushed 3 variant が shadcn の単一 variant・単一 size
 //!   を包含済み。
-//! - **label + helper text の合成（docs サイトへ追加）**: shadcn は
-//!   ラベル + 説明文 + textarea の合成パターンを提示するが、本モジュールは
-//!   [`crate::input`](mod@crate::input) と同じくラベル・補助テキストの型階層を持たず
-//!   `field`（`/themes/field/`）が担う。この組み合わせ例を
-//!   docs サイトの部品ページ（`/themes/textarea/`）の Examples 節へ追加
-//!   した（コード側 API は変更なし）。
+//! - **label + helper text の合成（docs サイトで例示）**: ラベル・補助
+//!   テキストの型階層は [`crate::input`](mod@crate::input) と同じく持たず
+//!   `field`（`/themes/field/`）が担う。組み合わせ例は docs サイトの
+//!   部品ページ（`/themes/textarea/`）の Examples 節にある。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
