@@ -1,5 +1,4 @@
-//! marquee の JS 駆動拡張（ticker）の DOM 配線層（イシュー #2540、親
-//! #2528/#2530/#2476）。
+//! marquee の JS 駆動拡張（ticker）の DOM 配線層（イシュー #2540）。
 //!
 //! # 責務境界
 //!
@@ -177,8 +176,8 @@ mod wiring {
     /// （`position::PositionController` と同じ「`forget()` せず保持して
     /// 明示的に破棄できる」設計）。`active` が空になった時点で drop され、
     /// 購読クロージャが握る `active` への強参照ごと解放される
-    /// （PR #2582 codex-review P1 指摘: SPA のマウント/破棄の繰り返しで
-    /// 切断済み `Element`/`Ticker` が window リスナー経由で蓄積していた）。
+    /// （SPA のマウント/破棄の繰り返しで切断済み `Element`/`Ticker` が
+    /// window リスナー経由で蓄積するのを防ぐ）。
     struct WindowSubscription {
         window: Window,
         scroll_closure: Closure<dyn FnMut()>,
@@ -207,16 +206,16 @@ mod wiring {
 
     /// 配線ルート（`wire_ticker*` の `root`）へのイベントリスナー **1 件**を
     /// 所有し、`Drop` で登録時と同じ capture フラグで解除する
-    /// （[`WindowSubscription`] と同型。PR #2582 codex-review P1 指摘:
-    /// `forget()` した Closure が root と `active` を強参照し続け、root を
-    /// 取り外しても配下 DOM ごと保持されていた）。
+    /// （[`WindowSubscription`] と同型。`forget()` した Closure が root と
+    /// `active` を強参照し続けると、root を取り外しても配下 DOM ごと保持
+    /// されるため）。
     ///
     /// 生成経路は [`subscribe`] のみ: `add_event_listener` が**成功した後**
     /// に限り Closure を本構造体へ移すため、後続の登録が失敗して早期 return
     /// しても、既に DOM へ attach 済みのリスナーは Closure が解放される前に
-    /// `Drop` で解除される（Cursor Bugbot 指摘: 4 件を 1 構造体へまとめて
-    /// 最後に構築する形では、途中失敗時に attach 済み Closure が drop され
-    /// 「生きたリスナーが解放済み Closure を指す」use-after-free になる）。
+    /// `Drop` で解除される（4 件を 1 構造体へまとめて最後に構築する形では、
+    /// 途中失敗時に attach 済み Closure が drop され「生きたリスナーが
+    /// 解放済み Closure を指す」use-after-free になる）。
     struct ElementSubscription {
         element: Element,
         event: &'static str,
@@ -286,7 +285,7 @@ mod wiring {
     /// `stop()` 済みの `Ticker` は rAF が回らず `set_on_disconnect` の
     /// 切断フックが二度と発火しないため、`active` に残すと root を
     /// 取り外しても（scroll/resize が起きないキーボード操作のみの SPA
-    /// 遷移では）永久に保持される（Cursor Bugbot 指摘）。reduce → 非
+    /// 遷移では）永久に保持される。reduce → 非
     /// reduce の復帰は再配線が必要という既存契約のもとでは停止後の
     /// ticker・購読に用途がないため、切断を待たず解放する。解放は
     /// `change` リスナー自身（購読一式に含まれる）の実行中に drop しない
@@ -409,13 +408,12 @@ mod wiring {
     /// `root` 配下・[`super::TICKER_SELECTOR`] に一致する祖先（自身含む）を
     /// **すべて**返す（入れ子 ticker、イシュー #2540）。
     ///
-    /// 旧実装は `target.closest(TICKER_SELECTOR)` で最も近い 1 件だけを
-    /// 返していたため、入れ子の ticker（ticker 内に別の ticker を合成した
-    /// 構成）でリンクへフォーカス/ホバーすると内側の ticker だけが停止し、
-    /// 外側は動き続けていた（既存 CSS の `:focus-within`/`:hover` は
-    /// 祖先すべてに独立して一致するため両方止まるのに対し、JS 駆動は
-    /// `animation: none` でその CSS 規則自体が効かなくなる。PR #2582
-    /// codex-review P1 指摘）。`closest` を「直前に一致した要素の親」から
+    /// `target.closest(TICKER_SELECTOR)` だけでは最も近い 1 件しか返らず、
+    /// 入れ子の ticker（ticker 内に別の ticker を合成した構成）でリンクへ
+    /// フォーカス/ホバーすると内側の ticker だけが停止し、外側は動き続ける
+    /// （既存 CSS の `:focus-within`/`:hover` は祖先すべてに独立して一致
+    /// するため両方止まるのに対し、JS 駆動は `animation: none` でその CSS
+    /// 規則自体が効かなくなる）。`closest` を「直前に一致した要素の親」から
     /// 繰り返し呼ぶことで、`target` から `scan_root` までの祖先チェーン上の
     /// 一致要素を内側から外側の順にすべて集める。
     fn resolve_ticker_targets(scan_root: &Element, target: &Element) -> Vec<Element> {
@@ -440,9 +438,9 @@ mod wiring {
     /// `relatedTarget`（移動先要素）が `boundary`（含む）配下に留まって
     /// いるか。`pointerout`/`focusout` で「特定の ticker から本当に出た
     /// のか、その ticker 内部の別要素へ移っただけか」を判定する
-    /// （`gesture.rs::related_within` と同型、PR #2582 codex-review P1
-    /// 指摘: 入れ子 ticker では祖先ごとに判定が異なり得るため、
-    /// `resolve_ticker_targets` が返す各要素へ個別に適用する）。
+    /// （`gesture.rs::related_within` と同型。入れ子 ticker では祖先ごとに
+    /// 判定が異なり得るため、`resolve_ticker_targets` が返す各要素へ個別に
+    /// 適用する）。
     fn related_target_element(event: &Event) -> Option<Element> {
         if let Some(mouse) = event.dyn_ref::<MouseEvent>() {
             return mouse.related_target()?.dyn_into::<Element>().ok();
@@ -491,8 +489,7 @@ mod wiring {
     /// JS 駆動時（`[data-fandhe-ticker-active]`）は CSS 側の
     /// `root:focus-within` 一時停止規則が `animation: none` 化で効かなく
     /// なるため、キーボードフォーカスも [`Ticker::set_focused`] 経由で
-    /// 同じ一時停止契約（WCAG 2.2.2）を満たす（codex-review・Cursor
-    /// Bugbot 指摘、イシュー #2540）。入れ子 ticker では祖先すべてへ
+    /// 同じ一時停止契約（WCAG 2.2.2）を満たす。入れ子 ticker では祖先すべてへ
     /// 適用する（[`resolve_ticker_targets`] 参照）。
     fn handle_focus_visibility(
         root: &Element,
@@ -539,8 +536,7 @@ mod wiring {
         // `querySelectorAll` は呼び出し元の要素自身を含まないため、配線
         // ルート自身が opt-in 要素（`[data-fandhe-ticker]`）の場合も対象に
         // 含める（`headless_select::instance_boundary` と同じ `matches`
-        // 先行判定。Cursor Bugbot 指摘: ルート自身が ticker だと配線されず
-        // 起動しなかった）。
+        // 先行判定。無いとルート自身が ticker の場合に配線されない）。
         let mut ticker_roots: Vec<Element> = Vec::new();
         if root.matches(TICKER_SELECTOR).unwrap_or(false) {
             ticker_roots.push(root.clone());
@@ -565,8 +561,8 @@ mod wiring {
             // content を 2 コピー出力するため、入れ子 ticker は最初から
             // 2 回現れる。2 コピー目以降の内側は起動せず、`ensure_copies`
             // の追加複製と同じ静的化を適用して「駆動される内側は元の 1 個
-            // だけ」に揃える（Cursor Bugbot 指摘: SSR コピー内の内側が
-            // 独立 rAF で駆動され位相がずれていた）。
+            // だけ」に揃える（SSR コピー内の内側が独立 rAF で駆動されると位相が
+            // ずれるため）。
             if is_in_secondary_copy(&ticker_root) {
                 neutralize_nested_tickers(&ticker_root);
                 continue;
@@ -695,8 +691,7 @@ mod wiring {
             // 決めるため（モジュール doc「4. `prefers-reduced-motion:
             // reduce` 時は配線自体を行わない」節）、起動後に reduce へ
             // 切り替わっても `AnimationLoop` は動き続け `transform` 駆動を
-            // 止めない不具合があった（PR #2582 codex-review P1 指摘）。
-            // `change` イベントで reduce 確定時に全 ticker を停止し
+            // 止めないため、`change` イベントで reduce 確定時に全 ticker を停止し
             // `TICKER_ACTIVE_ATTR` を外すことで、CSS 側の既定
             // `@media (prefers-reduced-motion: reduce)` 縮退
             // （`marquee.rs`/`marquee_motion.rs`）へ委ねる。reduce → 非

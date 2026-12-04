@@ -64,17 +64,15 @@ pub(crate) fn is_supported(document: &Document) -> bool {
 }
 
 /// `apply`（DOM 差し替え等の副作用のみを行うクロージャ）を
-/// `document.startViewTransition()` でラップして呼び出す（イシュー #404、
-/// #2400 で `nav.rs` から移設し [`crate::Runtime::apply_with_view_transition`]
-/// と共有）。
+/// `document.startViewTransition()` でラップして呼び出す（イシュー #404。
+/// [`crate::Runtime::apply_with_view_transition`] と共有）。
 ///
 /// `apply` の引数（`bool`）は「実際に UA の View Transition の update
 /// コールバックとして呼ばれたか」（`true`）を表す。機能検出
 /// （[`is_supported`]）を通過していても `document.startViewTransition()`
-/// 呼び出し自体が throw し得る（Bugbot 指摘、イシュー #2578）ため、
-/// 呼び出し元は「事前の機能検出」ではなくこの実行時の値で実 VT の有無を
-/// 判定すること。非対応ブラウザ・呼び出し throw の両フォールバック経路
-/// では `false` が渡る。
+/// 呼び出し自体が throw し得るため、呼び出し元は「事前の機能検出」では
+/// なくこの実行時の値で実 VT の有無を判定すること。非対応ブラウザ・
+/// 呼び出し throw の両フォールバック経路では `false` が渡る。
 ///
 /// `document` が `startViewTransition` を関数として持たない場合
 /// （非対応ブラウザ、機能検出）、または呼び出し自体が throw した場合は
@@ -96,14 +94,13 @@ pub(crate) fn is_supported(document: &Document) -> bool {
 /// 設定/除去を一元管理する。`Some` なら該当プリセットの属性値を設定し、
 /// `None` なら既存の属性を除去する。この除去は呼び出し元ごとの対処
 /// ではなく本共有関数が無条件で行うため、[`crate::nav`] の router 遷移
-/// （常に `None` で呼ぶ）も含め全呼び出し元が「前回の named プリセットが
-/// 残留する」不具合の恩恵を受ける（`Runtime::apply_with_view_transition`
-/// 側で個別に `remove_attribute` していた旧実装は本関数への一元化に伴い
-/// 削除。属性の設定/除去は `document.startViewTransition()` 呼び出し
-/// **前**に同期的に完了させる必要がある。UA が old/new スナップショット
-/// 間の疑似要素へ CSS を適用する際、`documentElement` の現在の属性値を
-/// 参照するため、遷移開始前に確定していなければプリセット CSS が
-/// 一致しない）。`ViewTransitionPreset` は `view-transition-preset`
+/// （常に `None` で呼ぶ）も含め全呼び出し元で「前回の named プリセットが
+/// 残留する」不具合が起きない（属性の設定/除去は
+/// `document.startViewTransition()` 呼び出し **前**に同期的に完了させる
+/// 必要がある。UA が old/new スナップショット間の疑似要素へ CSS を適用する
+/// 際、`documentElement` の現在の属性値を参照するため、遷移開始前に確定
+/// していなければプリセット CSS が一致しない）。
+/// `ViewTransitionPreset` は `view-transition-preset`
 /// feature の有無に関わらず常時コンパイルされる型のため（`wiring` サブ
 /// モジュールのみが feature ゲート対象）、本関数もその feature に依存
 /// しない。
@@ -149,12 +146,11 @@ pub(crate) fn with_view_transition<F>(
         // 呼び出し自体が throw し、update コールバックが未実行のまま
         // 終わった場合の同期フォールバック（警告ログのみ、内部状態は
         // 含めない不変条件 6）。`start_view_transition_prop` の機能検出は
-        // 通過していても呼び出し自体が throw し得るため（Bugbot 指摘、
-        // イシュー #2578）、呼び出し元へは「実 VT なし」（`false`）を
-        // 伝える。呼び出し元（`crate::Runtime::apply_with_view_transition`
-        // 等）はこれを見て、事前に固定した「UA 委譲」判定ではなく実際の
-        // 経路に合わせて共有レイアウト遷移の JS フォールバックへ切り替え
-        // られる。
+        // 通過していても呼び出し自体が throw し得るため、呼び出し元へは
+        // 「実 VT なし」（`false`）を伝える。呼び出し元
+        // （`crate::Runtime::apply_with_view_transition` 等）はこれを見て、
+        // 事前に固定した「UA 委譲」判定ではなく実際の経路に合わせて共有
+        // レイアウト遷移の JS フォールバックへ切り替えられる。
         web_sys::console::warn_1(
             &"fandhe-frontend-wasm-full: document.startViewTransition threw, view transition skipped"
                 .into(),

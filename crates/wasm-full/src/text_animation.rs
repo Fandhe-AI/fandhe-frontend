@@ -8,7 +8,7 @@
 //! `AnimationLoop` を毎フレーム駆動する処理は
 //! `fandhe-frontend-animation::text_animation`（[`fandhe_frontend_animation::
 //! text_animation::play_typewriter`]/[`fandhe_frontend_animation::
-//! text_animation::play_scramble`]、#2532）の責務であり、本モジュールは
+//! text_animation::play_scramble`]）の責務であり、本モジュールは
 //! 以下のみを担う（`hold_to_confirm.rs`/`magnetic.rs` と同型の 3 層構成）:
 //!
 //! 1. `[data-fandhe-typewriter],[data-fandhe-scramble]` 要素の収集（opt-in
@@ -24,19 +24,17 @@
 //! # 参考: `fandhe-frontend-animation::text_animation` との再生時間契約
 //!
 //! `play_typewriter`/`play_scramble` は呼び出し時点から常に `elapsed_s =
-//! 0.0` で再生する（ページのナビゲーション経過時間に依存しない、
-//! codex-review P1・cursor Bugbot 是正: ナビゲーション経過時間を初期値に
-//! 使うと、duration 超過後の遅延マウント/ハイドレーションで最初のフレーム
-//! から完了扱いになり一切再生されない、または duration 未満でも SSR の
-//! 全文表示を途中までの文字列へ即座に巻き戻してしまう問題があった）。
-//! この結果、本モジュールが配線を呼ぶ時点で `.fd-text-reveal__display`
-//! が既に SSR の全文を表示済みでも、常に空文字から改めて再生される
-//! （遅延ハイドレーション時に一瞬全文が消えて打ち直されるちらつきが
-//! 起きる既知の簡略化——upgrade path: 「SSR からどれだけ時間が経過したか」
-//! を著者側マークアップへタイムスタンプとして埋め込む等の設計が要るが、
-//! 依存追加なしで実装できる範囲では duration 超過時の無反応・巻き戻りと
-//! いう P1 バグの方が実害が大きいため、本 PR ではこのちらつきの解消は
-//! 見送る）。
+//! 0.0` で再生する（ページのナビゲーション経過時間に依存しない。
+//! ナビゲーション経過時間を初期値に使うと、duration 超過後の遅延マウント/
+//! ハイドレーションで最初のフレームから完了扱いになり一切再生されない、
+//! または duration 未満でも SSR の全文表示を途中までの文字列へ即座に
+//! 巻き戻してしまう）。この結果、本モジュールが配線を呼ぶ時点で
+//! `.fd-text-reveal__display` が既に SSR の全文を表示済みでも、常に空文字
+//! から改めて再生される（遅延ハイドレーション時に一瞬全文が消えて打ち
+//! 直されるちらつきが起きる既知の簡略化。upgrade path: 「SSR からどれだけ
+//! 時間が経過したか」を著者側マークアップへタイムスタンプとして埋め込む
+//! 等の設計が要るが、依存追加なしで実装できる範囲では duration 超過時の
+//! 無反応・巻き戻りの方が実害が大きいため、このちらつきの解消は見送る）。
 //!
 //! # `AnimationLoop` の所有権（A08 対策）
 //!

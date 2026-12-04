@@ -3,7 +3,7 @@
 //!
 //! # 背景・責務境界
 //!
-//! `fandhe-frontend-headless-ui` の `tabs`（#601）は `indicator`
+//! `fandhe-frontend-headless-ui` の `tabs` は `indicator`
 //! パーツを `TabsProps::indicator` で opt-in 出力できるが、SSR 時点では
 //! `style="--left: 0px; --top: 0px; --width: 0px; --height: 0px"` という
 //! 決定的な初期値のみを出力し、選択タブの実位置・実寸法の反映（Zag.js の
@@ -14,8 +14,7 @@
 //! headless-ui へ持ち込まず wasm-full/pre-styled-ui の責務とする対象の
 //! ため、headless-ui 側の変更は一切伴わない（差分ゼロ）。
 //!
-//! 本モジュールは `crate::content_height`（#2191）と同じ 2 層構成を
-//! 踏襲する:
+//! 本モジュールは `crate::content_height` と同じ 2 層構成を踏襲する:
 //!
 //! - 純粋層（[`format_px`]/[`indicator_rect`]/[`Rect`]）は web-sys に
 //!   依存せず、native の `cargo test` で検証できる。
@@ -29,10 +28,10 @@
 //! [`INDICATOR_HEIGHT_VAR`]（`--left`/`--top`/`--width`/`--height`）は
 //! headless-ui の `INDICATOR_STYLE_INITIAL` が既に公開済みの契約であり、
 //! `site/primitives/tabs.md` も利用者 CSS 例として `var(--left)` 等を
-//! 掲載済みである。navigation-menu（#2187）が採った名前空間付き座標変数
+//! 掲載済みである。navigation-menu が採った名前空間付き座標変数
 //! （`--fandhe-navigation-menu-indicator-x` 等）とは意図的に異なる判断
 //! であり、理由は nav-menu の headless indicator が `--left` 系の初期値を
-//! 持たず契約を新設する必要があったのに対し、tabs は #601 で Zag 同名の
+//! 持たず契約を新設する必要があったのに対し、tabs は Zag 同名の
 //! 契約が headless 側に既に存在するためである
 //! （`crates/pre-styled-ui/src/tabs.rs`・`navigation_menu.rs` の
 //! モジュール doc にも同旨を記録する）。
@@ -50,9 +49,7 @@
 //! `wiring::sync_tabs_indicator_in_list` は以下の順で処理する:
 //!
 //! 1. `list` 内に `indicator` パーツが無ければ何もせず return する
-//!    （`indicator: false` の tabs では完全な no-op。既存の
-//!    `crates/wasm-full/tests/keynav_browser.rs::build_tabs_dom` を含め
-//!    無変更のまま green を維持する）。
+//!    （`indicator: false` の tabs では完全な no-op）。
 //! 2. `list` 内の `[data-part="trigger"][data-state="active"]` を探す
 //!    （最初の 1 件）。無ければ indicator へ `data-state="inactive"` と
 //!    `hidden` を設定し、4 変数は SSR 初期値のまま触らない。
@@ -82,8 +79,7 @@
 //! - `wiring::sync_tabs_indicator` は
 //!   `crate::headless::wire_headless_component` の配線時先行同期・
 //!   `on_update` 直後同期の 2 箇所からも呼ばれる（再描画で indicator
-//!   要素が作り直され初期値 `0px` に戻る経路への対処、
-//!   `crate::content_height` と同じ統合パターン）。
+//!   要素が作り直され初期値 `0px` に戻る経路への対処）。
 //!
 //! # 禁止事項（ステートレス同期関数のみに留める）
 //!
