@@ -1,22 +1,17 @@
 //! Tabs / Accordion / Menu / Select / RadioGroup / Listbox / Menubar /
-//! TreeView / Calendar のキーボード操作（イシュー #582・#583・#1070、親
-//! #581。Menubar はイシュー #1073、Combobox はイシュー #1071、TreeView は
-//! イシュー #1072、Calendar はイシュー #1074。Splitter の矢印キーリサイズは
-//! #1074 と同イシューだが方向を符号化する dispatch チャネルを要するため
-//! 独立モジュール [`crate::splitter`] が担う。§Calendar 参照）。
+//! TreeView / Calendar のキーボード操作。Splitter の矢印キーリサイズは方向を
+//! 符号化する dispatch チャネルを要するため独立モジュール [`crate::splitter`]
+//! が担う（§Calendar 参照）。
 //!
-//! PR #560（Tabs）/#561（Accordion）は `fandhe-frontend-headless-ui` 側の SSR
-//! 静的マークアップ（roving tabindex・`data-state`/`aria-selected`/`hidden`）
-//! のみを実装し、Arrow/Home/End によるフォーカス移動・`activationMode`
-//! （`crates/headless-ui/src/tabs.rs` の `ActivationMode`、イシュー #582）・
-//! `loopFocus` の実挙動を本クレート（`fandhe-frontend-wasm-full`）へ委ねていた。
-//! 同様に PR #566（Menu）/#568（Select）/#558（RadioGroup）も、Arrow 移動・
-//! Home/End・Enter/Space 決定・highlight 追随の実挙動を本クレートへ申し送って
-//! いた（各モジュール冒頭 doc の out-of-scope 節）。Select の highlight SSR
-//! 表現（`data-highlighted`/`aria-activedescendant`/item `id`）は PR #617 で
-//! 整備済みであり、本イシュー（#583）はその前提の上で Menu/Select/RadioGroup の
-//! キーボード操作配線を実装する。本モジュールはその実装であり、`events` と
-//! 同じ「純粋ロジック層（native `cargo test` 可）+
+//! `fandhe-frontend-headless-ui` 側は SSR 静的マークアップ（roving
+//! tabindex・`data-state`/`aria-selected`/`hidden`、Select の highlight 表現
+//! `data-highlighted`/`aria-activedescendant`/item `id`）のみを
+//! 実装する。Arrow/Home/End によるフォーカス移動・`activationMode`
+//! （`crates/headless-ui/src/tabs.rs` の `ActivationMode`）・`loopFocus` の
+//! 実挙動と、Menu/Select/RadioGroup の Arrow 移動・Home/End・Enter/Space
+//! 決定・highlight 追随の実挙動は本クレート（`fandhe-frontend-wasm-full`）が
+//! 担う（各モジュール冒頭 doc の out-of-scope 節）。本モジュールは `events`
+//! と同じ「純粋ロジック層（native `cargo test` 可）+
 //! `#[cfg(target_arch = "wasm32")]` 配線層」の 2 層構成を踏襲する。
 //!
 //! # 設計: DOM 属性を単一情報源とするステートレス配線
@@ -35,11 +30,9 @@
 //!   （`events::wire_events`）へ委譲する。マウスクリックとキーボード決定の
 //!   経路を完全に一致させ、アプリ状態（開閉・選択値）へ波及する分岐処理を
 //!   二重実装しない。
-//! - `Closure::forget` はマウント時に keydown/click/change の 3 回のみ
-//!   （`wire_keynav`。RadioGroup のネイティブ `<input type="radio">` の
-//!   `change` 委譲を追加したため Tabs/Accordion 時代の 2 回から 1 回増える）。
-//!   `events::wire_events` と合わせても定数個であり、無制限リークを構造的に
-//!   回避する（A04 対策、events.rs と同方針）。
+//! - `Closure::forget` はマウント時に最大 4 回のみ（`wire_keynav` の keydown・
+//!   click の capture と bubble・change）。`events::wire_events` と合わせても
+//!   定数個であり、無制限リークを構造的に回避する（A04 対策、events.rs と同方針）。
 //! - 純粋層（[`tabs_next_index`]/[`accordion_next_index`]/
 //!   [`highlight_next_index`]/[`radio_next_index`]）は web-sys に依存しない
 //!   `&str`/`&[bool]` ベースの関数として切り出し、native の `cargo test`
@@ -66,36 +59,30 @@
 //!   `events` と同じ封じ込め）は安全側 no-op。
 //! - 活性化（`activate_tab`）の直後、`crate::tabs_indicator::
 //!   sync_tabs_indicator_in_list` を呼んで `indicator` パーツの位置・
-//!   寸法を実測同期する（イシュー #2211）。manual activation の keydown
+//!   寸法を実測同期する。manual activation の keydown
 //!   （活性化を行わない分岐）では呼ばれない。詳細は
 //!   `crate::tabs_indicator` モジュール doc を参照。
 //!
 //! # Accordion のキーボード仕様（WAI-ARIA APG Accordion パターン準拠）
 //!
-//! - **orientation 対応（イシュー #1636）**: accordion root の
+//! - **orientation 対応**: accordion root の
 //!   `data-orientation`（`crates/headless-ui/src/accordion.rs::AccordionProps`）
 //!   を [`accordion_orientation_from_attr`] で読み取り、vertical（既定）は
 //!   ArrowDown/ArrowUp、horizontal は ArrowRight/ArrowLeft で次/前の非
 //!   disabled item-trigger へフォーカス移動する（ark-ui/Radix 準拠）。
 //!   Home/End は orientation 非依存で先頭/末尾へ。**循環はしない**（APG では
-//!   循環はオプションであり、決定的挙動として本実装は非循環を選ぶ、#582 の
-//!   決定を維持）。[`accordion_next_index`]（vertical 固定）は既存呼び出し側
-//!   の破壊的変更を避けるため維持し、[`accordion_next_index_oriented`] が
-//!   orientation 対応版として新設された。
+//!   循環はオプションであり、決定的挙動として本実装は非循環を選ぶ）。
+//!   [`accordion_next_index`]（vertical 固定）は既存呼び出し側の破壊的変更を
+//!   避けるため維持し、[`accordion_next_index_oriented`] が orientation 対応版。
 //! - 開閉（Enter/Space）はネイティブ `<button>` の click 挙動を経由し、
-//!   `crate::headless::MAPPING_TABLE` の `("accordion", "item-trigger")` 行
-//!   （イシュー #1127 で追加）が `("toggle", data-value)` へ写像したうえで
+//!   `crate::headless::MAPPING_TABLE` の `("accordion", "item-trigger")` 行が
+//!   `("toggle", data-value)` へ写像したうえで
 //!   `fandhe_frontend_interactive::dispatch`/`Accordion`/`MultiAccordion`
 //!   状態機械へ到達する。本モジュール（keynav）自身はこの委譲先の click
 //!   イベント発火のみに関与し、フォーカス移動のみを配線する。roving
 //!   tabindex も accordion には適用しない（全 trigger が tabbable という
 //!   APG 仕様のまま、`crates/headless-ui/src/accordion.rs` の SSR 出力を
 //!   変更しない）。
-//!   **経緯（#1127 以前の欠落）**: #1127 で `MAPPING_TABLE` へ行を追加する
-//!   まで `("accordion", "item-trigger")` は表に存在せず、ネイティブ
-//!   `<button>` の click イベント自体は発火していたが `crate::headless`
-//!   側の dispatch 配線が no-op のままだった（マウスクリック・キーボード
-//!   Enter/Space のいずれも開閉に反映されない状態）。
 //!
 //! # Menu / Select のキーボード仕様（WAI-ARIA APG Menu Button / Listbox 準拠）
 //!
@@ -112,9 +99,8 @@
 //!   を合成して開く（`prevent_default`）。Enter/Space もネイティブ
 //!   `<button>` の既定 click 発火に任せず明示的に合成する。ネイティブ発火に
 //!   任せると本ハンドラが戻った後で非同期に click が発火し、初期 highlight を
-//!   設定する機会がないまま open してしまうため（Bugbot 指摘、イシュー
-//!   #583）。開いた直後、可能であれば初期 highlight（先頭または末尾の非
-//!   disabled 項目）を設定する。
+//!   設定する機会がないまま open してしまうため。開いた直後、可能であれば
+//!   初期 highlight（先頭または末尾の非 disabled 項目）を設定する。
 //! - **open のとき**: ArrowDown/ArrowUp/Home/End で [`highlight_next_index`]
 //!   により次の highlight 対象を求め、`data-highlighted` の付け替えと
 //!   content の `aria-activedescendant` を highlight 対象の `id` へ更新する
@@ -126,29 +112,27 @@
 //!   Enter/Space は highlight 中の項目へ `click()` を合成し、選択・開閉制御
 //!   （`closeOnSelect` 等）は click 経路の dispatch と再描画へ委譲する。
 //!   highlight 対象が disabled・不在なら no-op（fail-closed）。
-//! - Select の `content` は `overflow-y: auto` + `max-height`（イシュー
-//!   #2019）を持つため、上記 highlight 更新のたび
-//!   `wiring::scroll_item_into_view_if_needed` が可視領域への追随を
-//!   行う。ArrowDown/ArrowUp・Home/End・typeahead・open 直後の初期
-//!   highlight のいずれの経路も長いリストで highlight 項目が可視領域内に
-//!   保たれることを browser テストで固定している（イシュー #2206）。
+//! - Select の `content` は `overflow-y: auto` + `max-height` を持つため、
+//!   上記 highlight 更新のたび `wiring::scroll_item_into_view_if_needed` が
+//!   可視領域への追随を行う。ArrowDown/ArrowUp・Home/End・typeahead・
+//!   open 直後の初期 highlight のいずれの経路も長いリストで highlight 項目が
+//!   可視領域内に保たれることを browser テストで固定している。
 //! - content の解決は trigger の `aria-controls` を優先し、欠落時は
 //!   `closest("[data-part=\"root\"]")` 配下の content パーツへフォール
 //!   バックする。
 //! - Escape による**閉鎖**（`hidden`/`data-state` の更新）は `overlay`
-//!   モジュール（イシュー #585/#610、#580 統合層）の既存責務のため本
-//!   モジュールでは扱わない。ただし highlight（`data-highlighted`/
-//!   `aria-activedescendant`）は本モジュール自身が書き込む状態であり
-//!   overlay 側は関知しないため、open のまま Escape を受けた時点で
-//!   `set_highlight` の逆操作（highlight のクリア）のみを行う
-//!   （実装は `handle_menu_or_select_trigger_keydown` の `"Escape"` 腕・
-//!   `clear_highlight`）。これにより、閉鎖経路（クリックによる再オープン・
-//!   将来の #580 統合層による Escape/outside click 閉鎖のいずれも）を問わず
-//!   reopen 後の最初の Arrow キーが古い highlight から続くのを防ぐ
-//!   （Bugbot 指摘、イシュー #583）。**outside click（overlay の
-//!   document 単位 pointerdown 委譲）による閉鎖時の highlight 後始末は、
-//!   本モジュールが root スコープの委譲リスナーしか持たず outside click を
-//!   観測できないため対象外**（#580 統合層側で対応する）。
+//!   モジュール（#580 統合層）の既存責務のため本モジュールでは扱わない。
+//!   ただし highlight（`data-highlighted`/`aria-activedescendant`）は
+//!   本モジュール自身が書き込む状態であり overlay 側は関知しないため、open
+//!   のまま Escape を受けた時点で `set_highlight` の逆操作（highlight の
+//!   クリア）のみを行う（実装は `handle_menu_or_select_trigger_keydown` の
+//!   `"Escape"` 腕・`clear_highlight`）。これにより、閉鎖経路
+//!   （クリックによる再オープン・#580 統合層による Escape/outside click
+//!   閉鎖のいずれも）を問わず reopen 後の最初の Arrow キーが古い highlight
+//!   から続くのを防ぐ。**outside click（overlay の document 単位 pointerdown
+//!   委譲）による閉鎖時の highlight 後始末は、本モジュールが root スコープの
+//!   委譲リスナーしか持たず outside click を観測できないため対象外**（#580
+//!   統合層側で対応する）。
 //!
 //! ## サブメニュー（`trigger-item`）の ArrowRight/ArrowLeft 開閉ナビゲーション
 //! （イシュー #662）
@@ -156,25 +140,23 @@
 //! `trigger-item`（`crates/headless-ui/src/menu.rs::trigger_item`。
 //! `role="menuitem"`・`aria-haspopup="menu"`・`aria-expanded`/`data-state` の
 //! sub_state・`aria-controls` を持つ、サブメニューを開く menu item）に対する
-//! ArrowRight（展開）/ArrowLeft（閉鎖 + 親への復帰）を実装する。#583（keynav
-//! 初期実装）・#641（typeahead）ではいずれもスコープ外として申し送られていた
-//! 残要素（モジュール doc 旧版・`crates/wasm-full` 変更履歴参照）。
+//! ArrowRight（展開）/ArrowLeft（閉鎖 + 親への復帰）を実装する。
 //!
 //! - **アクティブ content の解決**（`wiring::resolve_active_content`）:
 //!   「highlight 中の項目が `trigger-item` ∧ そのサブメニュー content が
 //!   解決でき（`wiring::resolve_submenu_content`、`aria-controls` →
-//!   `trigger-item` 子孫方向 `[data-part="content"]` → `trigger-item` 兄弟
-//!   方向 `[data-part="content"]` の 3 段フォールバック。`headless-ui` の
+//!   `trigger-item` 子孫方向 `[data-part="content"]` → `trigger-item`
+//!   兄弟方向 `[data-part="content"]` の 3 段フォールバック。`headless-ui` の
 //!   「子 `positioner`/`content` は `trigger-item` の兄弟として親 content
 //!   直下に並ぶ」契約に対応するのは兄弟方向であり、子孫方向は旧実装からの
-//!   後方互換）∧ root 内 ∧ open（`hidden` なし）」の間、階層を降下して
-//!   アクティブ content を求める。
-//!   ArrowDown/Up/Home/End・Enter/Space・typeahead・Escape の各既存キー
-//!   処理は、このアクティブ content を対象にする（トップレベル Menu/Select
-//!   ではアクティブ content は常に trigger 直下の content と一致し、
-//!   単層時の挙動は #583/#641 時点と完全に不変）。降下回数は
-//!   [`MAX_SUBMENU_DEPTH`] で上限を設け、改ざん DOM の `aria-controls`
-//!   循環参照による無限ループを構造的に遮断する（A04 対策）。
+//!   後方互換）∧ root 内 ∧ open（`hidden` なし）」の間、階層を
+//!   降下してアクティブ content を
+//!   求める。ArrowDown/Up/Home/End・Enter/Space・typeahead・Escape の
+//!   各既存キー処理は、このアクティブ content を対象にする（トップレベル
+//!   Menu/Select ではアクティブ content は常に trigger 直下の content と
+//!   一致し、単層時の挙動は完全に不変）。降下回数は [`MAX_SUBMENU_DEPTH`] で
+//!   上限を設け、改ざん DOM の `aria-controls` 循環参照による無限ループを
+//!   構造的に遮断する（A04 対策）。
 //! - **開閉は click 合成で dispatch 経路へ委譲**（本モジュールの既存原則を
 //!   継承）: keynav は `hidden`/`data-state`/`aria-expanded` を一切書かない。
 //!   ArrowRight はアクティブ content の highlight 中項目（非 disabled・
@@ -190,12 +172,13 @@
 //!   ArrowLeft は親 trigger-item へ `click()` を合成して閉鎖し、アクティブ
 //!   content の highlight をクリアした上で親 trigger-item へ highlight を
 //!   復帰させる（親 content の `aria-activedescendant` も追随）。
-//! - **fail-closed な no-op 条件**: highlight 中項目が `trigger-item` でない・
-//!   disabled・サブメニュー解決失敗のときの ArrowRight、チェーン深さ 0
-//!   （サブメニュー内でない）のときの ArrowLeft はいずれも `prevent_default`
-//!   せず no-op とし、ページの既定キー動作を奪わない（受け入れ条件 2）。
-//!   Select（`data-scope="select"`）は `trigger-item` が存在せずセレクタ
-//!   不一致となるため、これらの腕は自然に no-op のまま働かない。
+//! - **fail-closed な no-op 条件**: highlight 中項目が `trigger-item`
+//!   でない・disabled・サブメニュー解決失敗のときの ArrowRight、チェーン深さ
+//!   0 （サブメニュー内でない）のときの ArrowLeft はいずれも
+//!   `prevent_default` せず no-op とし、ページの既定キー動作を奪わない
+//!   （受け入れ条件 2）。Select（`data-scope="select"`）は `trigger-item` が
+//!   存在せずセレクタ不一致となるため、これらの腕は自然に no-op
+//!   のまま働かない。
 //! - typeahead バッファ（`wiring::TypeaheadState`）はアクティブ content
 //!   基準で有効性判定し、ArrowRight/ArrowLeft はいずれもバッファをリセット
 //!   する（展開/閉鎖後の再入力は新規バッファから始まる）。
@@ -288,8 +271,7 @@
 //!   （[`combobox_key_action`] doc 参照）。
 //! - **Enter は open のときのみ** claim する。closed の Enter を奪うと
 //!   フォーム内 Combobox の既定 submit 挙動を壊すため no-op のままにする。
-//! - **`data-readonly` は fail-closed で no-op**（イシュー #1605
-//!   codex-review P1 是正）: `ComboboxProps::readonly`
+//! - **`data-readonly` は fail-closed で no-op**: `ComboboxProps::readonly`
 //!   （`crates/headless-ui/src/combobox.rs`）が root/control/input/trigger/
 //!   clear-trigger の全パーツへ一律付与する `data-readonly` を
 //!   `wiring::is_combobox_readonly` が `input` 自身から確認し、readonly
@@ -312,10 +294,10 @@
 //!   （`tabindex="-1"` 固定でフォーカスを受けない専用トリガー、
 //!   `combobox::trigger` doc 参照）への `HtmlElement::click()` 合成 →
 //!   `crate::headless` の静的マッピング表（`combobox`/`trigger` →
-//!   `"toggle"`、本イシューで追加）→ `dispatch("toggle")` → 再描画で
+//!   `"toggle"`）→ `dispatch("toggle")` → 再描画で
 //!   `combobox::input`/`combobox::trigger` が `state` から `aria-expanded`
-//!   を再出力する経路へ委譲する（Menu/Select の trigger 開閉と同型、#662
-//!   `menu`/`trigger-item` 整備と同種の対応）。確定（Enter）は highlight 中の
+//!   を再出力する経路へ委譲する（Menu/Select の trigger 開閉と同型）。
+//!   確定（Enter）は highlight 中の
 //!   `combobox`/`item` への `click()` 合成 → `crate::headless` の
 //!   `combobox`/`item` → `"select"`（`data-value` 必須）→
 //!   `ComboboxAction::Select` へ委譲する（ark-ui の `closeOnSelect` 既定に
@@ -337,12 +319,13 @@
 //! （`handle_listbox_keydown`、`listbox::content()`/`listbox::item()`
 //! の静的出力と 1:1 で一致）。
 //!
-//! - `data-orientation`/`data-loop-focus` は `listbox::content()`/
-//!   `listbox::root()` のいずれも出力しない**呼び出し側オプトイン**属性
-//!   （headless-ui の SSR 出力契約）。欠落時は `Orientation::Vertical`
-//!   （既定・APG Listbox 準拠、ArrowDown/ArrowUp）/ 非循環
-//!   （[`menu_loop_focus_from_attr`] と loopFocus 既定を共有し、
-//!   `"true"` 明示時のみ循環）へ決定的にフォールバックする
+//! - `data-orientation` は `listbox::content()`/`listbox::root()` が
+//!   `ListboxProps` から出力し、`data-loop-focus` は
+//!   出力しない**呼び出し側オプトイン**属性（headless-ui の SSR 出力契約）。
+//!   欠落時は `Orientation::Vertical` （既定・APG Listbox
+//!   準拠、ArrowDown/ArrowUp）/ 非循環（[`menu_loop_focus_from_attr`] と
+//!   loopFocus 既定を共有し、`"true"` 明示時のみ循環）へ決定的に
+//!   フォールバックする
 //!   （[`listbox_next_index`]）。`data-orientation="horizontal"` のときのみ
 //!   ArrowRight/ArrowLeft を受理する。
 //! - Home/End で先頭/末尾の非 disabled 項目へ移動する（orientation に
@@ -352,7 +335,7 @@
 //! - Enter/Space（typeahead バッファ非活性時）は highlight 中の非 disabled
 //!   項目へ `click()` を合成し、既存の click → dispatch 経路へ委譲する
 //!   （Menu/Select と同じ設計）。ただし `crate::headless::MAPPING_TABLE`
-//!   は本イシュー時点で `listbox`/`item` 行を持たず、この合成 click は
+//!   は現時点で `listbox`/`item` 行を持たず、この合成 click は
 //!   選択状態を書き換える経路には未接続（`aria-multiselectable` の有無で
 //!   静的表を分岐できないため設計判断が必要、別イシュー）。
 //! - **Escape は Menu/Select と意図的に非対称**: typeahead バッファの
@@ -367,7 +350,7 @@
 //!   `--fandhe-listbox-content-max-height` を持つため、highlight 更新のたび
 //!   `wiring::scroll_item_into_view_if_needed` が可視領域への追随を行う
 //!   （ArrowDown/ArrowUp・Home/End・typeahead 各経路とも browser テストで
-//!   固定、イシュー #2206）。
+//!   固定）。
 //!
 //! # Menubar のキーボード仕様（WAI-ARIA APG Menubar パターン準拠、イシュー #1073）
 //!
@@ -420,8 +403,7 @@
 //! `wiring::handle_menubar_trigger_keydown` は orientation が vertical の
 //! ときに限り `extra_open_key = Some("ArrowRight")` を
 //! `wiring::handle_menu_or_select_trigger_keydown` へ渡し、open 系キー
-//! 集合へ 1 キーだけ追加する（Bugbot 指摘 "Vertical menubar arrow open
-//! broken"、イシュー #1073。垂直では ArrowRight はトリガー間移動
+//! 集合へ 1 キーだけ追加する（垂直では ArrowRight はトリガー間移動
 //! （[`tabs_next_index`]）の対象外のため、closed 時は常に open 系キー側へ
 //! フォールスルーする）。Menu/Select 呼び出し側は `None` を渡し既存挙動を
 //! 変えない。open 時は
@@ -436,8 +418,7 @@
 //!
 //! `wiring::handle_menu_or_select_trigger_keydown` の入口で trigger の
 //! `data-readonly` を確認し、readonly なら開閉・選択いずれの keydown も
-//! no-op にする（combobox #1605 の codex-review P1 是正〔readonly 中の
-//! キー操作抜け穴〕と同型。click 経路は `headless.rs::action_for_part` の
+//! no-op にする（combobox と同型。click 経路は `headless.rs::action_for_part` の
 //! `PartRef::readonly` が既に scope 汎用で fail-closed 化している）。加えて
 //! `wiring::ScopeSelectors::prefer_selected_item`（Select scope のみ
 //! `true`）が立っているとき、open 直後の初期 highlight は
@@ -567,7 +548,7 @@
 //!   fail-closed 条件も異なるため別ハンドラとする）。
 //! - 押下（Enter/Space/クリック）は claim せずネイティブ `<button>` の
 //!   click 発火に委ね、`MAPPING_TABLE` の `toggle-group`/`item` →
-//!   `"toggle"` 行（本イシューで追加）が dispatch へ接続する。
+//!   `"toggle"` 行が dispatch へ接続する。
 //!
 //! ## 既知のギャップ（本イシューでは対応しない、スコープ外）
 //!
@@ -612,7 +593,7 @@
 //! 展開・折りたたみ・確定は `wiring::synthesize_tree_click` が
 //! `branch-control`（無ければ treeitem 自身）へ `click()` を合成し、既存の
 //! click → `crate::headless::MAPPING_TABLE`（`tree-view`/`branch` →
-//! `"toggle"`、`tree-view`/`item` → `"select"`。本イシューで新設）→
+//! `"toggle"`、`tree-view`/`item` → `"select"`）→
 //! dispatch → 再描画の経路へ委譲する。本モジュール自身は
 //! `aria-expanded`/`hidden`/`data-state`/`aria-selected` を一切書かない。
 //!
@@ -733,7 +714,7 @@
 //! `crate` クレート doc §scope feature 参照）で個別に `#[cfg]` ゲート
 //! されている。`wiring::wire_readonly_click_guard`（readonly RadioGroup
 //! の click capture 保護）はこれらいずれの feature にも依存しない常時
-//! 配線のまま（イシュー #2333 で本関数から分離済み）であり、後退させて
+//! 配線のままであり、後退させて
 //! はならない。新規 arm を追加する際は
 //! `crates/wasm-full/tests/feature_gating_contract.rs` が対応を機械検知
 //! する。
@@ -849,21 +830,19 @@ pub(crate) fn last_non_disabled(disabled: &[bool]) -> Option<usize> {
     disabled.iter().rposition(|&d| !d)
 }
 
-/// Select を開いた直後の初期 highlight インデックスを決める純粋関数
-/// （イシュー #1619 参照突合）。ark-ui/Radix は Space/Enter で開いたとき
-/// 既存の選択済み項目へ highlight を合わせる（`getInitialFocusItem`
-/// 相当）。`selected` 中の非 disabled な項目を優先し、無ければ
-/// [`first_non_disabled`]/[`last_non_disabled`]（`from_end`）へフォール
-/// バックする（選択済み項目が disabled・そもそも選択なしの場合の安全側
-/// 動作）。`selected`/`disabled` は同じ項目集合に対する同じ長さの列である
-/// ことを呼び出し側が保証する（長さ不一致時は該当インデックスを対象外
-/// 扱いにする fail-closed）。
+/// Select を開いた直後の初期 highlight インデックスを決める純粋関数。
+/// ark-ui/Radix は Space/Enter で開いたとき既存の選択済み項目へ highlight を
+/// 合わせる（`getInitialFocusItem` 相当）。`selected` 中の非 disabled な項目を
+/// 優先し、無ければ [`first_non_disabled`]/[`last_non_disabled`]（`from_end`）へ
+/// フォールバックする（選択済み項目が disabled・そもそも選択なしの場合の安全側
+/// 動作）。`selected`/`disabled` は同じ項目集合に対する同じ長さの列であることを
+/// 呼び出し側が保証する（長さ不一致時は該当インデックスを対象外扱いにする
+/// fail-closed）。
 ///
 /// `pub(crate)`: 配線層（[`wiring::handle_menu_or_select_trigger_keydown`]）
 /// の `select` scope（[`wiring::ScopeSelectors::prefer_selected_item`]）が
 /// open 直後のフォールバック計算に使う。Menu scope は選択概念が無いため
-/// 呼ばない（従来どおり [`first_non_disabled`]/[`last_non_disabled`] を
-/// 直接使う）。
+/// 呼ばず [`first_non_disabled`]/[`last_non_disabled`] を直接使う。
 // イシュー #2327: native ビルド（`wiring` mod 自体が wasm32 限定のため
 // 常に未到達）と、wasm32 で menu/select/menubar いずれの scope feature も
 // off の構成（`wiring::handle_menu_or_select_trigger_keydown` の select
@@ -873,7 +852,7 @@ pub(crate) fn last_non_disabled(disabled: &[bool]) -> Option<usize> {
 // 構成で `#[allow(dead_code)]` が二重付与され `clippy::duplicated_attributes`
 // が発生するため）。個別 feature の組み合わせに対する正確性は
 // `.github/workflows/ci.yml` の `clippy-wasm32` ジョブが持つ部分 feature
-// 組み合わせ clippy ステップ（イシュー #2327 レビュー是正）で機械検証する。
+// 組み合わせ clippy ステップで機械検証する。
 #[cfg_attr(
     any(
         not(target_arch = "wasm32"),
@@ -976,8 +955,8 @@ pub fn tabs_next_index(
 /// 循環をオプションとする中で本実装は非循環を選ぶ）。
 ///
 /// 内部実装は [`accordion_next_index_oriented`]（`Orientation::Vertical`
-/// 固定呼び出し）へ委譲する（イシュー #1636 レビュー是正: Home/End・
-/// modifier 判定ロジックの重複を解消。`pub fn` として外部 crate からも
+/// 固定呼び出し）へ委譲する（Home/End・modifier 判定ロジックの重複を避ける
+/// ため。`pub fn` として外部 crate からも
 /// 参照可能なため既存呼び出し側のシグネチャ・挙動は変更しない）。
 #[must_use]
 pub fn accordion_next_index(
@@ -1129,36 +1108,29 @@ pub fn radio_next_index(
 }
 
 /// Listbox（常時展開のリスト選択、`crates/headless-ui/src/listbox.rs`）の
-/// keydown に対する「次に highlight すべきインデックス」を計算する純粋関数
-/// （web-sys 非依存、native `cargo test` 可、イシュー #1070）。
+/// keydown に対する次の highlight インデックスを計算する純粋関数
+/// （web-sys 非依存、native `cargo test` 可）。
 ///
-/// [`highlight_next_index`]（Menu/Select、ArrowDown/ArrowUp 固定）と同じく
-/// `data-highlighted` の現在位置（`current`、`None` は未 highlight）を
-/// 起点にするが、[`radio_next_index`] と同じく **軸（orientation）を持つ**
-/// 点が異なる。Listbox は ark-ui / WAI-ARIA APG Listbox パターンに従い
-/// 既定を **Vertical**（ArrowDown/ArrowUp）とし、`Horizontal` のときのみ
-/// ArrowRight/ArrowLeft を受理する（他軸のキーは no-op）。`headless-ui` の
-/// `listbox::content()`/`listbox::root()`（`crates/headless-ui/src/listbox.rs`）
-/// は `data-orientation` を出力しないため、呼び出し側（配線層）が
-/// `data-orientation` 属性の欠落時に `Orientation::Vertical` を渡す
-/// （Menu/Select 相当の「呼び出し側オプトイン」契約、`Orientation::from_attr_optional`
-/// の生の `None` をそのまま渡さない）。Home/End は orientation に関わらず
+/// [`highlight_next_index`] と同じく `current`（`None` は未 highlight）を
+/// 起点にするが、[`radio_next_index`] と同じく **軸（orientation）を持つ**。
+/// 既定は **Vertical**（ArrowDown/ArrowUp、ark-ui / APG Listbox 準拠）で、
+/// `Horizontal` のときのみ ArrowRight/ArrowLeft を受理する（他軸のキーは
+/// no-op）。`data-orientation` が欠落した DOM では呼び出し側（配線層）が
+/// `Orientation::Vertical` を渡す（`Orientation::from_attr_optional` の
+/// 生の `None` をそのまま渡さない）。Home/End は orientation に関わらず
 /// 先頭/末尾の非 disabled 項目へ移動する。`current` が範囲外のときは
 /// 「highlight なし」へフォールバックする（fail-closed、panic しない）。
 ///
-/// `highlight_next_index` を再利用せず専用関数として新設する理由:
-/// `highlight_next_index` は ArrowDown/ArrowUp 固定であり orientation を
-/// 持たない。`radio_next_index`/`menu_loop_focus_from_attr` が既存関数と
-/// 重複しながら別関数として存在するのと同じ判断で、キー受理集合が部品ごとに
-/// 異なる契約であり条件分岐を 1 関数へ詰め込むと部品間の契約差が読めなく
-/// なるため専用化する。
+/// 専用関数にする理由: `highlight_next_index` は ArrowDown/ArrowUp 固定で
+/// orientation を持たず、キー受理集合が部品ごとに異なる契約であり、条件分岐を
+/// 1 関数へ詰め込むと部品間の契約差が読めなくなるため（`radio_next_index`/
+/// `menu_loop_focus_from_attr` が既存関数と重複しながら別関数なのと同じ判断）。
 ///
-/// `loop_focus` の解釈は既存の [`menu_loop_focus_from_attr`] をそのまま
-/// 再利用する想定（Listbox は Menu/Select と loopFocus 既定を共有し、
-/// `"true"` のときのみ循環する）。修飾キー（Ctrl/Alt/Meta）付きは
-/// `"extended"` selection mode（Shift+Arrow・Ctrl+A 等の範囲・追加選択、
-/// `crates/headless-ui/src/listbox.rs` が out-of-scope 宣言済み）と衝突
-/// しないよう一律 `None`（no-op）とする。
+/// `loop_focus` は [`menu_loop_focus_from_attr`] を再利用する想定（`"true"`
+/// のときのみ循環。Menu/Select と既定を共有）。修飾キー（Ctrl/Alt/Meta）
+/// 付きは `"extended"` selection mode（Shift+Arrow・Ctrl+A 等の範囲・
+/// 追加選択、`crates/headless-ui/src/listbox.rs` が out-of-scope 宣言済み）と
+/// 衝突しないよう一律 `None`（no-op）とする。
 #[must_use]
 pub fn listbox_next_index(
     current: Option<usize>,
@@ -1283,7 +1255,7 @@ pub fn typeahead_next_index(
     // `to_lowercase()` は 'ß' 等、1 文字が複数文字へ展開されうる文字を
     // 含むため、展開後の文字列（`query`）の文字数で判定すると単一打鍵を
     // 誤って「複数文字の異なる入力」または逆に「同一文字の繰り返し」と
-    // 誤認する（Bugbot 指摘: Casefold breaks repeat matching）。
+    // 誤認する。
     let is_repeat_of_single_char = {
         let mut chars = buffer.chars();
         let first = chars.next();
@@ -1876,11 +1848,10 @@ pub fn splitter_key_action(
 /// 行うべき処理。
 ///
 /// 3 値に分かれる理由は、抑止対象が「HTML interactive content」
-/// （Bugbot 指摘: 抑止をスキップすると label activation behavior で
-/// 意図せず選択が変わる）と「ARIA 独自ウィジェット」（codex-review
-/// 指摘: `stop_propagation` すると子要素自身のクリックハンドラへ
-/// イベントが届かなくなる）とで、必要な対処が異なるため
-/// （[`crate::events::InteractiveBoundaryClass`] doc の HTML label
+/// （抑止をスキップすると label activation behavior で意図せず選択が
+/// 変わる）と「ARIA 独自ウィジェット」（`stop_propagation` すると子要素
+/// 自身のクリックハンドラへイベントが届かなくなる）とで、必要な対処が
+/// 異なるため（[`crate::events::InteractiveBoundaryClass`] doc の HTML label
 /// activation behavior 仕様の解説を参照）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RadioGroupReadonlyClickOutcome {
@@ -1900,18 +1871,16 @@ pub enum RadioGroupReadonlyClickOutcome {
 }
 
 /// 経路上に現れた境界分類の列から、readonly クリック抑止判定に使う
-/// 「代表境界」を純粋関数として決定する（イシュー #1616 codex-review
-/// P1 再指摘の是正）。web-sys 非依存のため native `cargo test` で
-/// 検証できる。
+/// 「代表境界」を純粋関数として決定する。web-sys 非依存のため native
+/// `cargo test` で検証できる。
 ///
 /// **HTML を最優先で採用する**: `target` から `item` までの経路上に
 /// `Html`（`<a href>` 等の HTML interactive content）が 1 つでも
 /// 含まれていれば、それより内側（`target` に近い側）に `Aria` 境界が
-/// あっても `Html` を採用する（是正前は「最初に見つかった境界で
-/// 確定し以降は上書きしない」実装だったため、readonly item 内の
-/// `<a href>` の中に `role="button"` の `<span>` を入れ子にすると、
-/// 内側の `Aria` が先に確定してしまい `<a href>` のネイティブ遷移まで
-/// `preventDefault` で止めてしまっていた）。`Html` が無ければ `Aria`
+/// あっても `Html` を採用する（最初に見つかった境界で確定する方式だと、
+/// readonly item 内の `<a href>` の中に `role="button"` の `<span>` を入れ子に
+/// したとき内側の `Aria` が先に確定し、`<a href>` のネイティブ遷移まで
+/// `preventDefault` で止めてしまうため）。`Html` が無ければ `Aria`
 /// が 1 つでもあればそれを採用する。どちらも経路上に無ければ
 /// `None`（境界なし、パーツ自身または装飾的な子孫へのクリック）。
 pub fn resolve_readonly_boundary(
@@ -1928,10 +1897,9 @@ pub fn resolve_readonly_boundary(
 
 /// `item` の `data-readonly` 有無と [`resolve_readonly_boundary`] が返す
 /// 代表境界の組み合わせから [`RadioGroupReadonlyClickOutcome`] を決定する
-/// 純粋関数（イシュー #1616 codex-review P1 再指摘の是正）。DOM 走査
-/// （`wiring::radio_group_readonly_click_outcome`）とロジックの決定を
-/// 分離し、native `cargo test` で境界の組み合わせを網羅検証できるように
-/// する。
+/// 純粋関数。DOM 走査（`wiring::radio_group_readonly_click_outcome`）と
+/// ロジックの決定を分離し、native `cargo test` で境界の組み合わせを網羅検証
+/// できるようにする。
 ///
 /// readonly でなければ常に `NoSuppression`（境界の有無に関わらず、非
 /// readonly item への操作は従来どおり選択を許す）。readonly で代表境界が
@@ -1958,8 +1926,8 @@ pub fn readonly_click_outcome(
 }
 
 /// `wiring::scroll_item_into_view_if_needed` のスクロール量計算を web-sys
-/// 非依存の純粋関数として切り出したもの（codex-review P1 是正、イシュー
-/// #2186）。`band_top`/`band_bottom` は実際にスクロール追随させたい可視領域
+/// 非依存の純粋関数として切り出したもの。`band_top`/`band_bottom` は
+/// 実際にスクロール追随させたい可視領域
 /// （Select の sticky `scroll-up-button`/`scroll-down-button` がある場合は
 /// その高さ分を差し引いた領域、無い場合はスクロールコンテナの矩形その
 /// もの）を表し、呼び出し元がボタンの有無を吸収してから渡す。
@@ -3408,7 +3376,7 @@ mod tests {
         // 繰り返しか」を判定すると、2 回の同一キー打鍵（buffer 上は
         // 2 文字）が「異なる文字を含む複数文字バッファ」と誤認され、
         // 本来は current をスキップして次の一致へ循環すべきところが
-        // マッチ不能になる（Bugbot 指摘: Casefold breaks repeat matching）。
+        // マッチ不能になる。
         let labels = ["İstanbul", "İzmir"];
         assert_eq!(
             typeahead_next_index(Some(0), "İİ", &labels, &[false, false]),
@@ -3595,7 +3563,7 @@ mod tests {
 
     #[test]
     fn navigation_menu_trigger_key_action_vertical_uses_arrow_left_to_open_from_end() {
-        // PR #1098 レビュー指摘（Bugbot）: vertical の前方向キー ArrowLeft が
+        // vertical の前方向キー ArrowLeft が
         // horizontal の ArrowUp と同じ「末尾リンクから開く/フォーカスする」
         // 挙動を持つことを固定する（モジュール doc §NavigationMenu・本関数
         // rustdoc 判定表参照）。
@@ -4235,9 +4203,8 @@ mod tests {
         );
     }
 
-    // --- RadioGroup readonly クリック抑止（イシュー #1616 codex-review
-    //     P1 再指摘の是正）: resolve_readonly_boundary/readonly_click_outcome
-    //     ---
+    // --- RadioGroup readonly クリック抑止:
+    //     resolve_readonly_boundary/readonly_click_outcome ---
 
     #[test]
     fn resolve_readonly_boundary_prefers_html_even_when_aria_is_closer() {
@@ -4352,9 +4319,7 @@ pub(crate) mod wiring {
     /// `[data-scope="menu"][data-part="checkbox-item"]`/
     /// `[data-scope="menu"][data-part="radio-item"]` セレクタ（いずれも
     /// highlight 対象、モジュール doc §Menu/Select 参照）。checkbox-item/
-    /// radio-item はイシュー #2205 で追加した（従来は highlight・
-    /// typeahead・Enter/Space の click 合成いずれの対象にもならず、#1651 の
-    /// 既知ギャップだった）。
+    /// radio-item も highlight・typeahead・Enter/Space の click 合成の対象に含む。
     #[cfg_attr(not(any(feature = "menu")), allow(dead_code))]
     const MENU_ITEM_SELECTOR: &str =
         "[data-scope=\"menu\"][data-part=\"item\"], [data-scope=\"menu\"][data-part=\"trigger-item\"], [data-scope=\"menu\"][data-part=\"checkbox-item\"], [data-scope=\"menu\"][data-part=\"radio-item\"]";
@@ -4960,27 +4925,25 @@ pub(crate) mod wiring {
     /// `tree`（キーボード操作対象の TreeView インスタンス自身、`closest`
     /// で解決済みの `[data-scope="tree-view"][data-part="tree"]`）配下から
     /// `value` と `data-value` が一致する最初の treeitem（document 順）を
-    /// 再解決し、roving tabindex とフォーカスを復元する（イシュー #1072、
-    /// §設計判断 3.6「再描画耐性」参照）。
+    /// 再解決し、roving tabindex とフォーカスを復元する（§設計判断 3.6
+    /// 「再描画耐性」参照）。
     ///
-    /// click 合成 → アプリの `on_update`（`TreeView::render_nodes` 再描画）に
-    /// より対象 treeitem を含む subtree が丸ごと差し替わりうるため、click
-    /// 直前に保持していた `Element` 参照をそのまま使わず、`tree`
-    /// （click を跨いでも安定なマウント境界）から改めて再収集する。
+    /// click 合成 → アプリの `on_update`（`TreeView::render_nodes` 再描画）
+    /// により対象 treeitem を含む subtree が丸ごと差し替わりうるため、click
+    /// 直前に保持していた `Element` 参照を使わず、`tree` （click を跨いでも
+    /// 安定なマウント境界）から改めて再収集する。
     ///
-    /// **スコープ限定が必須の理由**（Bugbot 指摘、PR #1100）: `root`
-    /// （[`wire_keynav`] がマウントされた最上位要素）を探索起点にすると、
-    /// 同一ページに同じ `value` を共有する複数の TreeView インスタンスが
-    /// 存在する場合に別インスタンスの treeitem を誤って再解決してしまう
-    /// （[`collect_tree_items`] と同じ「最近接 `tree` 祖先が一致」絞り込みが
-    /// 無いため）。呼び出し元（[`handle_tree_view_keydown`]）が既に
-    /// `closest` で解決済みの `tree` を渡すことで、[`collect_tree_items`]
-    /// と同じスコープへ限定する。
+    /// **スコープ限定が必須の理由**: `root` （[`wire_keynav`] が
+    /// マウントされた最上位要素）を探索起点にすると、同一ページに同じ `value`
+    /// を共有する複数の TreeView インスタンスが存在する場合に別インスタンスの
+    /// treeitem を誤って再解決してしまう（[`collect_tree_items`] と同じ
+    /// 「最近接 `tree` 祖先が一致」絞り込みが無いため）。呼び出し元
+    /// （[`handle_tree_view_keydown`]）が `closest` で解決済みの `tree` を
+    /// 渡すことで同じスコープへ限定する。
     ///
-    /// **roving tabindex の付け替えは [`focus_tree_item`] に委譲する**
-    /// （同一関数を経由することで、他の `tabindex="0"` 保持者のクリア漏れが
-    /// 構造的に発生しない。旧実装は対象への `tabindex="0"` 設定のみで、
-    /// アクティブな tree がタブストップを 2 つ持ちうる不具合があった）。
+    /// **roving tabindex の付け替えは [`focus_tree_item`] に委譲する**（同一
+    /// 関数を経由することで、他の `tabindex="0"` 保持者のクリア漏れが構造的に
+    /// 発生しない）。
     ///
     /// **セキュリティ上の必須事項**（`.claude/rules/security.md` A03）:
     /// `value` から組み立てたセレクタ文字列（例: `[data-value="..."]`）は
@@ -5002,8 +4965,7 @@ pub(crate) mod wiring {
     /// マウスクリックされた treeitem（`branch`/`item`）から、click の
     /// capture フェーズ時点（＝ [`crate::headless::wire_headless_component`]
     /// の dispatch/`on_update` 再描画がまだ発生していない時点）で
-    /// `(tree, data-value)` を確定させる（イシュー #1072、Bugbot 指摘
-    /// PR #1100「Tabindex lost after mouse re-render」の是正）。
+    /// `(tree, data-value)` を確定させる。
     ///
     /// **なぜ capture フェーズで捕捉するか**: [`wire_keynav`] は 1 つの
     /// `root` に対し複数モジュールが個別に `click` リスナーを登録する
@@ -5242,9 +5204,8 @@ pub(crate) mod wiring {
     }
 
     /// trigger が読み取り専用（`data-readonly`）かどうかを判定する
-    /// （イシュー #1619 参照突合。combobox #1605 の codex-review P1
-    /// 是正〔readonly 中のキー操作抜け穴〕と同型。readonly な Select/Menu
-    /// は開閉・選択のいずれの keydown も no-op にする）。
+    /// （readonly な Select/Menu は開閉・選択のいずれの keydown も no-op に
+    /// する。combobox と同型）。
     #[cfg_attr(
         not(any(feature = "menu", feature = "select", feature = "menubar")),
         allow(dead_code)
@@ -5254,8 +5215,8 @@ pub(crate) mod wiring {
     }
 
     /// RadioGroup のネイティブ `<input type="radio">` 1 個が readonly かどうか
-    /// を判定する（イシュー #1616 P1 是正）。`crates/headless-ui/src/
-    /// radio_group.rs` の契約どおり `item-hidden-input` 自身は
+    /// を判定する。`crates/headless-ui/src/radio_group.rs` の契約どおり
+    /// `item-hidden-input` 自身は
     /// `data-readonly` を持たず、祖先の `item`（[`RADIO_GROUP_ITEM_SELECTOR`]）
     /// が反映するため、`closest` で `item` まで遡って判定する（`item` が
     /// 見つからない構成は安全側 no-op で `false` とする）。
@@ -5267,10 +5228,9 @@ pub(crate) mod wiring {
 
     /// クリックイベントの `target` から祖先方向へ `item`
     /// （[`RADIO_GROUP_ITEM_SELECTOR`]）まで辿り、RadioGroup readonly の
-    /// クリック抑止として何を行うべきかを判定する（イシュー #1616
-    /// codex-review P1 再指摘・Bugbot 指摘の是正、`crate::events::
-    /// classify_interactive_boundary` の 3 分類と [`super::
-    /// resolve_readonly_boundary`]/[`super::readonly_click_outcome`]
+    /// クリック抑止として何を行うべきかを判定する。
+    /// `crate::events::classify_interactive_boundary` の 3 分類と
+    /// [`super::resolve_readonly_boundary`]/[`super::readonly_click_outcome`]
     /// （web-sys 非依存の純粋層、モジュール外側に定義。native `cargo test`
     /// で判定ロジックを検証できるようにする分離）を用いる。
     ///
@@ -5280,14 +5240,11 @@ pub(crate) mod wiring {
     ///    `data-scope="radio-group"`）は読み飛ばして探索を継続する。
     /// 2. それ以外の要素は [`crate::events::classify_interactive_boundary`]
     ///    で分類し、`Ordinary` でないものを経路上の境界候補としてすべて
-    ///    記録する（是正前は「最も `target` に近い最初の非 `Ordinary`」
-    ///    だけを見て以降を上書きしなかったため、経路の外側に HTML
-    ///    interactive content があっても確認していなかった。`item` までの
-    ///    祖先探索自体は最後まで継続する）。
-    /// 3. `item` に到達したら、記録した境界候補を [`super::
-    ///    resolve_readonly_boundary`] へ渡して代表境界を決め、[`super::
-    ///    readonly_click_outcome`] で `item` の `data-readonly` と組み合わせて
-    ///    [`RadioGroupReadonlyClickOutcome`] を決定する。
+    ///    記録する（`item` までの祖先探索自体は最後まで継続する）。
+    /// 3. `item` に到達したら、記録した境界候補を
+    ///    [`super::resolve_readonly_boundary`] へ渡して代表境界を決め、
+    ///    [`super::readonly_click_outcome`] で `item` の `data-readonly` と
+    ///    組み合わせて [`RadioGroupReadonlyClickOutcome`] を決定する。
     /// 4. `item` に到達できなければ `NoSuppression`（RadioGroup 管轄外の
     ///    クリック）。
     fn radio_group_readonly_click_outcome(target: &Element) -> RadioGroupReadonlyClickOutcome {
@@ -5357,9 +5314,9 @@ pub(crate) mod wiring {
     }
 
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した。
-    /// `pub(crate) use` により既存の呼び出し元パスは変更不要）。
+    /// する（REQ-11 gzip バンドルサイズ抑制のため実装は `crate::dom` に一本化
+    /// している。`pub(crate) use` により呼び出し元は本モジュールのパスで参照
+    /// できる）。
     pub(crate) use crate::dom::set_dom_attribute;
 
     /// roving tabindex（`tabindex="0"`/`"-1"`）をフォーカス対象
@@ -5409,7 +5366,6 @@ pub(crate) mod wiring {
             );
             if is_active {
                 let _ = content.remove_attribute("hidden");
-                // レビュー指摘是正（イシュー #2211、codex-review P1）:
                 // 表示対象の `content` 配下にネストした tabs がある場合、
                 // マウント時点ではその内部 trigger が `hidden` な祖先の下に
                 // あり矩形が 0 のため `sync_tabs_indicator`/
@@ -5657,9 +5613,9 @@ pub(crate) mod wiring {
         owner.query_selector(scope.content).ok().flatten()
     }
 
-    /// サブメニュー（`trigger_item`）が制御する子 Menu content を解決する
-    /// （イシュー #662、Bugbot 指摘・PR #674 追補）。`crates/headless-ui/src/menu.rs`
-    /// モジュール doc の「親 `Menu` インスタンスの `content` 内に子 `Menu`
+    /// サブメニュー（`trigger_item`）が制御する子 Menu content を解決する。
+    /// `crates/headless-ui/src/menu.rs` モジュール doc の「親 `Menu`
+    /// インスタンスの `content` 内に子 `Menu`
     /// インスタンス由来の `trigger_item`/`positioner`/`content` を入れ子で
     /// 配置する」契約では、子の `positioner`/`content` は `trigger_item` の
     /// **兄弟**として親 content 直下に並ぶ配置が正当である（`trigger_item`
@@ -5668,10 +5624,11 @@ pub(crate) mod wiring {
     /// 1. `aria-controls` による `document.get_element_by_id` 解決（最優先、
     ///    改ざん時のなりすまし対策は 2. の `root.contains` 封じ込めで担保）
     /// 2. `trigger_item` の子孫方向へ `MENU_CONTENT_SELECTOR` で解決
-    ///    （旧実装からの後方互換フォールバック。子 content を `trigger_item`
+    ///    （後方互換フォールバック。子 content を `trigger_item`
     ///    自身の子孫へ配置する構成も引き続き許容する）
-    /// 3. `trigger_item` の兄弟方向フォールバック（[`resolve_submenu_content_via_sibling`]、
-    ///    新規）。1./2. がいずれも解決できない場合のみ試みる
+    /// 3. `trigger_item` の兄弟方向フォールバック
+    ///    （[`resolve_submenu_content_via_sibling`]）。1./2. がいずれも解決
+    ///    できない場合のみ試みる
     ///
     /// 解決結果は経路によらず必ず `root.contains` で封じ込め検査し、`root`
     /// 外を指す改ざん `aria-controls` は不採用として `None` を返す
@@ -5706,8 +5663,7 @@ pub(crate) mod wiring {
         }
     }
 
-    /// [`resolve_submenu_content`] の第 3 フォールバック（兄弟方向、イシュー
-    /// #662 Bugbot 指摘・PR #674 追補）。`trigger_item` の
+    /// [`resolve_submenu_content`] の第 3 フォールバック（兄弟方向）。`trigger_item` の
     /// `next_element_sibling` チェーンを出現順に走査し、次の
     /// `[data-scope="menu"][data-part="trigger-item"]`（[`TRIGGER_ITEM_SELECTOR`]）
     /// に到達する**前**に現れる最初の子 Menu content を返す。
@@ -5774,7 +5730,7 @@ pub(crate) mod wiring {
     /// 混入してしまう。各項目から `closest(content_selector)` で最も近い
     /// content 祖先を求め、それが `content` 自身と一致する項目のみを残すことで、
     /// 親の Arrow/Home/End・Enter/Space 操作がスコープ外のサブメニュー項目を
-    /// 移動・アクティブ化するのを防ぐ（Bugbot 指摘、イシュー #583）。
+    /// 移動・アクティブ化するのを防ぐ。
     /// `content_selector` は呼び出し元（Menu/Select 共通実装）から渡される
     /// スコープ固有セレクタで、`MENU_CONTENT_SELECTOR` 固定にすると Select
     /// （`data-scope="select"`）側の項目がすべて誤って除外されてしまう。
@@ -5862,35 +5818,29 @@ pub(crate) mod wiring {
     /// （フォーカスを保持する要素）であり、Menu/Select では content 自身、
     /// Combobox では input（`crates/headless-ui/src/combobox.rs` の
     /// 「`aria-activedescendant` は input 側に配線する」契約、モジュール
-    /// doc §Combobox 参照）と対象が異なるため引数として分離する
-    /// （イシュー #1071 で [`set_highlight`] から抽出）。
+    /// doc §Combobox 参照）と対象が異なるため引数として分離する。
     ///
     /// 新規 highlight 項目はスクロール可能な祖先（Select の `content`。
-    /// `overflow-y: auto` + `max-height`、イシュー #2019）内へ追随させる
-    /// （codex-review P1 是正、PR #2165）。既に可視領域内であれば no-op
-    /// であり、Menu/Listbox/Combobox 等スクロール領域を持たない呼び出し
-    /// 元でも副作用がない。
+    /// `overflow-y: auto` + `max-height`）内へ追随させる。既に可視領域内で
+    /// あれば no-op であり、Menu/Listbox/Combobox 等スクロール領域を持たない
+    /// 呼び出し元でも副作用がない。
     ///
-    /// [`scroll_item_into_view_if_needed`] は `Element::scroll_into_view_
-    /// with_scroll_into_view_options`（`nearest`）を使わず、item の最も
-    /// 近いスクロール可能な祖先 1 要素の `scrollTop` のみを手動調整する
-    /// （Cursor Bugbot 是正、イシュー #2019/PR #2165）。CSSOM View 仕様上
-    /// `scrollIntoView` の `nearest` は「対象を含む可視領域内に収まって
-    /// いない全ての祖先スクロールコンテナ（document を含む）」へ適用
-    /// されるため、画面端に一部はみ出た Select/Menu/Combobox のオーバー
-    /// レイがあると、item を含む `content` だけでなくページ自体（document
+    /// [`scroll_item_into_view_if_needed`] は
+    /// `Element::scroll_into_view_with_scroll_into_view_options`（`nearest`）
+    /// を使わず、item の最も近いスクロール可能な祖先 1 要素の `scrollTop`
+    /// のみを手動調整する。CSSOM View 仕様上 `nearest` は「対象を
+    /// 含む可視領域内に収まっていない全ての祖先スクロールコンテナ（document
+    /// を含む）」へ適用されるため、画面端に一部はみ出た Select/Menu/Combobox
+    /// のオーバーレイがあると `content` だけでなくページ自体（document
     /// scrollingElement）もパンされ得る。`position: fixed` の positioner
-    /// （`data-positioned`）を使う実装では、この意図しないページ
-    /// スクロールでオーバーレイがビューポート座標系のまま残り、トリガー
-    /// だけが動いてアンカーからずれてしまう。この手動実装は見つかった
-    /// スクロール可能な祖先 1 要素だけを対象にし、それ以外の祖先
-    /// （document を含む）の scroll 位置には一切触れない。
+    /// （`data-positioned`）ではこの意図しないページスクロールで
+    /// オーバーレイがビューポート座標系のまま残り、トリガーだけが
+    /// 動いてアンカーからずれる。手動実装は見つかった祖先 1 要素だけを
+    /// 対象にし、document を含む他の祖先の scroll 位置には一切触れない。
     ///
-    /// select/listbox の長いリストで、ArrowDown/ArrowUp・Home/End・
-    /// typeahead・open 直後の初期 highlight のいずれの経路でも highlight
-    /// 項目が可視領域内に保たれることを browser テストで固定した
-    /// （イシュー #2206。追随機構自体は PR #2165 で実装済み、本イシューは
-    /// 検証強化と [`scroll_top_after_delta`] による丸め是正が主眼）。
+    /// select/listbox の長いリストで、ArrowDown/ArrowUp・Home/End・typeahead・
+    /// open 直後の初期 highlight のいずれの経路でも highlight 項目が可視領域内に
+    /// 保たれることは browser テストで固定している。
     #[cfg_attr(
         not(any(
             feature = "menu",
@@ -5934,19 +5884,19 @@ pub(crate) mod wiring {
     /// 相当。対象が既に可視領域内なら delta が 0 のため no-op で無用な
     /// レイアウト振動を避ける）。スクロール可能な祖先が見つからない
     /// 場合は何もしない（`document` へフォールバックしてページを
-    /// パンしない。Cursor Bugbot 是正、イシュー #2019/PR #2165）。
+    /// パンしない）。
     ///
     /// `boundary_selector` は [`nearest_scrollable_ancestor`] の探索境界
     /// （呼び出し元の anatomy に応じた「content 相当」パーツのセレクタ）
-    /// をそのまま受け渡す引数（`crate::command::wiring` からの再利用に
-    /// あたり `pub(crate)` 化し、Menu/Select 固有の `[data-part="content"]`
-    /// 決め打ちを剥がした、codex-review P1 是正・イシュー #2069）。
+    /// をそのまま受け渡す引数（`crate::command::wiring` からも再利用するため
+    /// `pub(crate)` とし、Menu/Select 固有の `[data-part="content"]` 決め打ちに
+    /// しない）。
     ///
     /// `container.scroll_top()`（整数）へ [`scroll_delta_for_band`] の
     /// 差分（小数を含み得る）を適用する際は [`scroll_top_after_delta`]
     /// を経由する。素朴な `as i32` は 0 方向へ切り捨てるため、fractional
     /// DPR やレム由来の小数高さでは delta が 1px 未満不足し項目の端が
-    /// わずかにはみ出たまま残り得た（イシュー #2206 で是正）。
+    /// わずかにはみ出たまま残り得る。
     pub(crate) fn scroll_item_into_view_if_needed(item: &Element, boundary_selector: &str) {
         let Some(container) = nearest_scrollable_ancestor(item, boundary_selector) else {
             return;
@@ -5966,27 +5916,25 @@ pub(crate) mod wiring {
     }
 
     /// `container`（スクロール可能な祖先）の可視領域から、sticky で固定
-    /// された Select の `scroll-up-button`/`scroll-down-button`（イシュー
-    /// #2186）が占める帯を差し引いた実効領域を返す（codex-review P1
-    /// 是正: `position: sticky` のボタンは `content` の矩形基準の従来
-    /// 補正では検出できず、矢印キーで進めた項目が上下端でボタンの下に
-    /// 隠れ得た）。
+    /// された Select の `scroll-up-button`/`scroll-down-button` が占める帯を
+    /// 差し引いた実効領域を返す（`position: sticky` のボタンは `content` の
+    /// 矩形基準の補正では検出できず、矢印キーで進めた項目が上下端でボタンの
+    /// 下に隠れ得るため）。
     ///
     /// `container` 配下に該当パーツが無い呼び出し元（Menu/Combobox/
     /// Command 等、スクロールボタンを持たない anatomy）では
-    /// `container.get_bounding_client_rect()` をそのまま返し、従来の
-    /// 挙動を変えない。ボタンが描画されていても高さ 0（display:none 等）
-    /// の場合はそのボタンによる補正を行わない。
+    /// `container.get_bounding_client_rect()` をそのまま返す。ボタンが
+    /// 描画されていても高さ 0（display:none 等）の場合はそのボタンによる補正を
+    /// 行わない。
     ///
     /// `container.query_selector` は全子孫を探索するため、`container`
     /// （スクロール可能な親 Menu/Select の content）の内側に別の Select が
     /// 開いている構成では、内側 Select の scroll-up/down-button まで誤って
-    /// 掴んでしまい、親の可視領域を不要に狭めてしまう（codex-review P1
-    /// 指摘、イシュー #2186）。[`sync_item_text_highlighted`] の
-    /// 「最も近い `[data-part="item"]` 祖先が自身と一致するものだけを
-    /// 採用する」所有スコープ検証と同型に、見つかったボタンの最も近い
-    /// `[data-part="content"]` 祖先が `container` 自身と一致するものだけを
-    /// 採用する。
+    /// 掴んでしまい、親の可視領域を不要に狭めてしまう。
+    /// [`sync_item_text_highlighted`] の「最も近い `[data-part="item"]` 祖先が
+    /// 自身と一致するものだけを採用する」所有スコープ検証と同型に、見つかった
+    /// ボタンの最も近い `[data-part="content"]` 祖先が `container` 自身と
+    /// 一致するものだけを採用する。
     fn effective_scroll_band(container: &Element) -> (f64, f64) {
         let container_rect = container.get_bounding_client_rect();
         let mut top = container_rect.top();
@@ -6015,14 +5963,14 @@ pub(crate) mod wiring {
     /// `container` 配下から `selector`（scroll-up-button/scroll-down-button
     /// の data-part セレクタ）に一致する要素を探し、その最も近い
     /// `[data-part="content"]` 祖先が `container` 自身と一致するものだけを
-    /// 返す（[`effective_scroll_band`] 専用ヘルパー、codex-review P1 是正、
-    /// イシュー #2186）。`container.query_selector` の単発呼び出しは最初に
-    /// 見つかった 1 件を無条件に採用するため、`container` 内側に別の
-    /// Select が開いている構成では内側 Select のボタンを誤って親のものと
-    /// して扱ってしまう。[`sync_item_text_highlighted`] の所有スコープ
-    /// 検証と同型に、`query_selector_all` で全候補を走査し、
-    /// `closest(candidate, "[data-part=\"content\"]")` が `container` と
-    /// 同一ノードである最初の 1 件のみを採用する。
+    /// 返す（[`effective_scroll_band`]
+    /// 専用ヘルパー）。`container.query_selector` の単発呼び出しは最初に
+    /// 見つかった 1 件を無条件に採用するため、`container` 内側に別の Select
+    /// が開いている構成では内側 Select のボタンを
+    /// 誤って親のものとして扱ってしまう。[`sync_item_text_highlighted`] の
+    /// 所有スコープ検証と同型に、`query_selector_all` で全候補を
+    /// 走査し、`closest(candidate, "[data-part=\"content\"]")` が `container`
+    /// と同一ノードである最初の 1 件のみを採用する。
     fn owned_scroll_button(container: &Element, selector: &str) -> Option<Element> {
         let node_list = container.query_selector_all(selector).ok()?;
         for i in 0..node_list.length() {
@@ -6042,24 +5990,22 @@ pub(crate) mod wiring {
     /// `item` から `parent_element()` を辿り、`overflow-y` が
     /// `auto`/`scroll` かつ実際にオーバーフローしている
     /// （`scrollHeight > clientHeight`）最初の祖先要素を返す
-    /// （[`scroll_item_into_view_if_needed`] 専用のヘルパー、Cursor
-    /// Bugbot 是正、イシュー #2019/PR #2165）。
+    /// （[`scroll_item_into_view_if_needed`] 専用のヘルパー）。
     ///
     /// 探索範囲は `item` の最も近い `boundary_selector` 祖先（Menu/Select/
-    /// Combobox は `[data-part="content"]`、Command は `[data-scope="command"]
-    /// [data-part="list"]`。呼び出し元 anatomy に応じて渡す、`crates/
-    /// headless-ui/src/{menu,select,combobox,command}.rs` 参照）**配下**に
-    /// 限定する（codex-review P1 是正、イシュー #2019/PR #2165）。単純な
-    /// `overflow-y` computed style 判定のみだと、`boundary_selector` に到達
-    /// してもスクロール不可（overflow していない）であれば探索を続けて
-    /// しまい、ページ側の祖先（例えば `body` へアプリ側が `overflow-y:
-    /// auto` を設定している構成）まで遡って document をパンし得る。
-    /// `boundary_selector` を境界として、それより外側の祖先は最初から
-    /// 候補にしない。`item` が境界配下にない（anatomy 契約が崩れている等）
-    /// 場合や、境界配下にスクロール可能な祖先が無い場合はいずれも `None`
-    /// を返し、呼び出し元はページ全体のスクロールへフォールバックしない
-    /// （意図的な fail-safe。ページをパンする副作用より「スクロール追随
-    /// しない」方が安全なため）。
+    /// Combobox は `[data-part="content"]`、Command は
+    /// `[data-scope="command"] [data-part="list"]`。呼び出し元 anatomy に
+    /// 応じて渡す、`crates/headless-ui/src/{menu,select,combobox,command}.rs`
+    /// 参照）**配下**に限定する。単純な `overflow-y` computed style
+    /// 判定のみだと、`boundary_selector` に到達してもスクロール不可（overflow
+    /// していない）であれば探索を続けてしまい、ページ側の祖先（例えば `body`
+    /// へアプリ側が `overflow-y: auto` を設定している構成）まで遡って
+    /// document をパンし得る。`boundary_selector` を境界として、
+    /// それより外側の祖先は最初から候補にしない。`item` が境界配下にない
+    /// （anatomy 契約が崩れている等）場合や、境界配下にスクロール可能な祖先が
+    /// 無い場合はいずれも `None` を返し、呼び出し元はページ全体のスクロールへ
+    /// フォールバックしない（意図的な fail-safe。ページをパンする副作用より
+    /// 「スクロール追随しない」方が安全なため）。
     pub(crate) fn nearest_scrollable_ancestor(
         item: &Element,
         boundary_selector: &str,
@@ -6087,28 +6033,27 @@ pub(crate) mod wiring {
         None
     }
 
-    /// `item` の直下 `[data-part="item-text"]` 子（Select の item-text、
-    /// `crates/headless-ui/src/select.rs` の [`item_text`](
-    /// crate::select::item_text) 参照）が存在する場合のみ、`item` 自身と
-    /// 同じ `data-highlighted` 状態を同期する（codex-review P1 是正、
-    /// イシュー #1619）。`item` に `data-highlighted` を付け外しする
-    /// [`set_highlight_on_host`]/[`clear_highlight_on_host`] が親 item の
-    /// 属性しか更新せず、子 item-text 側の表示契約（`data-highlighted` を
-    /// 参照する CSS）が SSR 初期状態のまま追随しない不整合を防ぐ。
-    /// item-text を持たない構成（Menu item 等）では no-op。
+    /// `item` の直下 `[data-part="item-text"]` 子（Select の
+    /// item-text、`crates/headless-ui/src/select.rs` の [`item_text`](
+    /// crate::select::item_text) 参照）が存在する場合のみ、`item` 自身と同じ
+    /// `data-highlighted` 状態を同期する。`item` に `data-highlighted` を
+    /// 付け外しする [`set_highlight_on_host`]/[`clear_highlight_on_host`] が
+    /// 親 item の属性しか更新せず、子 item-text 側の表示契約
+    /// （`data-highlighted` を参照する CSS）が SSR
+    /// 初期状態のまま追随しない不整合を防ぐ。item-text を持たない構成（Menu
+    /// item 等）では no-op。
     ///
     /// `item.query_selector` を直接使うと、`item` がネストした別 item・別
     /// インスタンス（例: item 内に別 Select が入れ子になった構成）を子孫に
     /// 含み、かつ `item` 自身が item-text を持たない場合、内側の別 item の
-    /// item-text を誤って掴んで更新してしまう（codex-review/Cursor Bugbot
-    /// 再指摘、イシュー #1619。`crates/wasm-full/src/headless_select.rs::
-    /// own_scope_child` と同型の「最も近い item 祖先が自身と一致する」
-    /// 判定）。見つかった item-text の最も近い
-    /// `[data-part="item"]`/`[data-part="checkbox-item"]`/
+    /// item-text を誤って掴んで更新してしまう
+    /// （`crates/wasm-full/src/headless_select.rs::own_scope_child` と同型の
+    /// 「最も近い item 祖先が自身と一致する」判定）。見つかった item-text の
+    /// 最も近い `[data-part="item"]`/`[data-part="checkbox-item"]`/
     /// `[data-part="radio-item"]` 祖先が `item` 自身と一致するものだけへ
-    /// 絞り込む（checkbox-item/radio-item の追加はイシュー #2205。これを
-    /// 拡張しないと checkbox-item/radio-item 配下の item-text へ
-    /// `data-highlighted` が同期されず、highlight 表示のみ半端に欠落する）。
+    /// 絞り込む（checkbox-item/radio-item も対象に含めないと、それらの配下の
+    /// item-text へ `data-highlighted` が同期されず highlight 表示のみ
+    /// 半端に欠落する）。
     #[cfg_attr(
         not(any(
             feature = "menu",
@@ -6166,7 +6111,7 @@ pub(crate) mod wiring {
 
     /// `top_content` から [`resolve_active_content`] と同型の降下を行いながら、
     /// 通過するすべての階層（トップ content から最深のアクティブ content まで）
-    /// の highlight を [`clear_highlight`] で消す（イシュー #662、Bugbot 指摘）。
+    /// の highlight を [`clear_highlight`] で消す。
     ///
     /// Escape は `active_content`（最深階層）のみを対象にすると、サブメニューが
     /// 開いている状態でその親 `trigger-item` の `data-highlighted` と親 content の
@@ -6211,8 +6156,8 @@ pub(crate) mod wiring {
     /// `aria-activedescendant` も除去する（[`set_highlight`] の逆操作）。
     ///
     /// Escape キーで highlight をクリアするために使う（モジュール doc
-    /// §Menu/Select「Escape によるクローズ」節参照、Bugbot 指摘、イシュー
-    /// #583）。**Menu/Select の実際の close（`hidden`/`data-state` の更新）は
+    /// §Menu/Select の Escape の項参照）。**Menu/Select の実際の close
+    /// （`hidden`/`data-state` の更新）は
     /// 依然として [`overlay`](crate::overlay) モジュール（#580 統合層）の責務であり、
     /// 本関数はキーボード配線層自身が書き込んだ highlight 表現の後始末のみを
     /// 行う（クローズそのものではない）**。呼び出し時点で content がまだ
@@ -6259,7 +6204,7 @@ pub(crate) mod wiring {
     /// ため、素朴に `text_content()` を使うとサブメニューが `hidden` でも
     /// 子孫アイテムのテキストまで拾ってしまい、親レベルの typeahead が
     /// `trigger-item` 自身のラベルではなく入れ子アイテムのテキストに誤マッチ
-    /// してしまう（Bugbot 指摘、イシュー #662 PR #674）。
+    /// してしまう。
     /// `strip_nested_submenu_content` で（DOM への書き戻しを伴わない）
     /// クローン上からサブメニュー content を除去してから `text_content()`
     /// を読むことでこれを防ぐ（サブメニュー content が `trigger-item` の
@@ -6436,8 +6381,7 @@ pub(crate) mod wiring {
         /// 起きた場合、`content` を再解決後の要素へ同期する。これを怠ると
         /// 次の打鍵で [`is_active_for`](Self::is_active_for) が古い
         /// （破棄された）content と比較してしまい、タイムアウト内でも
-        /// バッファが無効と誤判定されて新規クエリとして扱われてしまう
-        /// （Bugbot 指摘: Stale content breaks typeahead buffer）。
+        /// バッファが無効と誤判定されて新規クエリとして扱われてしまう。
         /// バッファ・タイムスタンプは変更しない。
         #[cfg_attr(
             not(any(feature = "menu", feature = "select", feature = "menubar")),
@@ -6451,9 +6395,8 @@ pub(crate) mod wiring {
     /// アクティブ content の highlight 中項目に対して Enter/Space の決定操作を
     /// 行う。項目が非 disabled・サブメニューが解決できる `trigger-item` の
     /// 場合は [`open_submenu_and_focus_first_item`] へ委譲してサブメニューを
-    /// 展開したうえで新規 content の先頭項目へハイライトを移す（Bugbot 指摘
-    /// "Enter opens submenu without entering"、イシュー #662）。それ以外は
-    /// 従来通り highlight 中の項目へ `click()` のみを合成する。highlight
+    /// 展開したうえで新規 content の先頭項目へハイライトを移す。それ以外は
+    /// highlight 中の項目へ `click()` のみを合成する。highlight
     /// 不在・disabled は no-op（fail-closed）。
     #[cfg_attr(
         not(any(feature = "menu", feature = "select", feature = "menubar")),
@@ -6486,24 +6429,22 @@ pub(crate) mod wiring {
     /// 再レンダー後に (1) `trigger_item` 自身の親チェーン highlight
     /// （`data-highlighted`/`aria-activedescendant`）を再付与し、(2) 展開した
     /// サブメニューの先頭非 disabled 項目へ highlight を設定する
-    /// （ArrowRight・Enter/Space の submenu 展開経路から共通で呼ばれる、
-    /// イシュー #662）。
+    /// （ArrowRight・Enter/Space の submenu 展開経路から共通で呼ばれる）。
     ///
-    /// click() による再描画で `trigger_item` 自身を含む DOM ノードが差し替え
-    /// られる可能性があるため、`id` を持つ場合は click 前に控えた `id` を使い
-    /// `document.get_element_by_id` で"今の" trigger-item 要素を再解決してから
-    /// 処理する（`ArrowLeft` の親 highlight 復帰と同型のパターン、モジュール
-    /// doc 参照）。`resolve_active_content` は open chain 再構築にこの親
-    /// highlight を必要とするため、これを怠ると `trigger_item` が置換された
-    /// 場合に `ArrowLeft` で閉じられなくなり、以降のキー操作がトップレベル
-    /// content にルーティングされたままサブメニューが開いた状態になる
-    /// （Bugbot 指摘 "ArrowRight drops parent chain highlight"）。`headless-ui`
-    /// は `trigger_item` の `id` を必須にしておらず、`id` が無い場合は click
+    /// click() による再描画で `trigger_item` 自身を含む DOM ノードが
+    /// 差し替えられる可能性があるため、`id` を持つ場合は click 前に控えた
+    /// `id` を使い `document.get_element_by_id` で"今の" trigger-item 要素を
+    /// 再解決してから処理する（`ArrowLeft` の親 highlight 復帰と同型の
+    /// パターン、モジュール doc 参照）。`resolve_active_content` は open
+    /// chain 再構築にこの親 highlight を必要とするため、これを怠ると
+    /// `trigger_item` が置換された場合に `ArrowLeft` で閉じられなくなり、
+    /// 以降のキー操作がトップレベル content に
+    /// ルーティングされたままサブメニューが開いた状態になる。`headless-ui` は
+    /// `trigger_item` の `id` を必須にしておらず、`id` が無い場合は click
     /// 前に保持していた `trigger_item` をそのまま使う（`id` 欠落を理由に
-    /// highlight 移動自体を no-op にすると、サブメニューは開くのにハイライト
-    /// が入らない不具合が再発する。Bugbot 指摘 "Missing id skips submenu
-    /// entry"）。`id` 再解決の失敗・依然 closed はいずれも no-op
-    /// （fail-closed）。
+    /// highlight 移動自体を no-op にすると、サブメニューは開くのに
+    /// ハイライトが入らない状態になる）。`id` 再解決の失敗・依然 closed
+    /// はいずれも no-op （fail-closed）。
     #[cfg_attr(
         not(any(feature = "menu", feature = "select", feature = "menubar")),
         allow(dead_code)
@@ -6526,12 +6467,9 @@ pub(crate) mod wiring {
         // （ArrowLeft の親 highlight 復帰と同型のパターン、モジュール doc
         // 参照）。`headless-ui` は `trigger_item` の `id` を必須にしておらず
         // （anatomy 上 optional）、`id` が無い場合は再解決の手段が無いため、
-        // click() 前に保持していた `trigger_item` をそのまま以降の解決に使う
-        // （旧 ArrowRight 経路で `resolve_submenu_content` を元ノードへ直接
-        // 適用していたのと同じ fallback）。ここで即 return してしまうと
-        // サブメニューは開くのに highlight 移動が一切行われない不具合が
-        // 再発する（Bugbot 指摘 "Missing id skips submenu entry"、イシュー
-        // #662）。`id` 再解決に失敗した場合（要素が消失した等）のみ
+        // click() 前に保持していた `trigger_item` をそのまま以降の解決に使う。
+        // ここで即 return してしまうとサブメニューは開くのに highlight 移動が
+        // 一切行われない。`id` 再解決に失敗した場合（要素が消失した等）のみ
         // no-op（fail-closed）とする。
         let resolved_trigger_item = match trigger_id.as_deref() {
             Some(id) => {
@@ -6617,26 +6555,24 @@ pub(crate) mod wiring {
     /// Menu/Select/Menubar trigger 上の keydown を処理する（モジュール doc
     /// §Menu/Select・§Menubar 参照）。`scope`（[`ScopeSelectors`]）で
     /// Menu/Select/Menubar のいずれのスコープかを切り替える薄い共通実装。
-    /// 戻り値は [`KeyOutcome`]（イシュー #1073）。Menu/Select 呼び出し側は
-    /// 無視するため挙動は不変。
+    /// 戻り値は [`KeyOutcome`]。Menu/Select 呼び出し側は無視する。
     ///
-    /// - content が closed のとき: ArrowDown/ArrowUp/Enter/Space で trigger へ
-    ///   `click()` を合成して開く（`prevent_default`）。Enter/Space も
+    /// - content が closed のとき: ArrowDown/ArrowUp/Enter/Space で trigger
+    ///   へ `click()` を合成して開く（`prevent_default`）。Enter/Space も
     ///   ArrowDown と同じく `prevent_default` した上で明示的に `click()` を
     ///   合成する（ネイティブ `<button>` の既定 click 発火に任せない）。
     ///   ネイティブ発火に任せると、本ハンドラが戻った後で非同期に click が
     ///   発火し初期 highlight を設定する機会がないまま open してしまい、
-    ///   直後の Enter/Space が highlight 不在で no-op になる（Bugbot 指摘、
-    ///   イシュー #583）。開いた直後、可能であれば content/items を再解決して
-    ///   初期 highlight（ArrowDown・Enter・Space なら先頭、ArrowUp なら末尾の
-    ///   非 disabled 項目）を設定する（再描画後の DOM 差し替えで解決に
-    ///   失敗しても no-op、fail-closed）。`extra_open_key` が `Some` の場合、
-    ///   その 1 キーも同じ open 系キー集合へ加える（先頭から開始、
-    ///   [`handle_menubar_trigger_keydown`] が垂直 Menubar の
-    ///   ArrowRight を渡す用途専用。イシュー #1073、Bugbot 指摘
-    ///   "Vertical menubar arrow open broken"。WAI-ARIA APG Menubar
-    ///   パターンは垂直方向で Right Arrow をサブメニュー展開キーとする一方、
-    ///   Menu/Select 呼び出し側は `None` を渡し既存挙動を変えない）。
+    ///   直後の Enter/Space が highlight 不在で no-op になる。開いた直後、
+    ///   可能であれば content/items を再解決して初期
+    ///   highlight（ArrowDown・Enter・Space なら先頭、ArrowUp なら末尾の非
+    ///   disabled 項目）を設定する（再描画後の DOM 差し替えで解決に失敗しても
+    ///   no-op、fail-closed）。`extra_open_key` が `Some` の場合、その 1
+    ///   キーも同じ open 系キー集合へ加える
+    ///   （先頭から開始、[`handle_menubar_trigger_keydown`] が垂直 Menubar の
+    ///   ArrowRight を渡す用途専用。WAI-ARIA APG Menubar パターンは垂直方向で
+    ///   Right Arrow をサブメニュー展開キーとする一方、Menu/Select
+    ///   呼び出し側は `None` を渡す）。
     /// - content が open のとき: ArrowDown/ArrowUp/Home/End で
     ///   [`highlight_next_index`] へ委譲し `data-highlighted`/
     ///   `aria-activedescendant` を更新する。Enter/Space（バッファ無効時）は
@@ -6645,8 +6581,8 @@ pub(crate) mod wiring {
     ///   ため、ハンドリング対象キーは常に `prevent_default` する。項目集合は
     ///   [`filter_own_scope_items`] でこの content 直下（ネストしたサブメニュー
     ///   content を除く）にスコープする。
-    /// - typeahead（イシュー #641、[`is_typeahead_key`]/[`typeahead_next_index`]
-    ///   参照）: closed 時は printable 文字キーで open + マッチ項目の初期
+    /// - typeahead（[`is_typeahead_key`]/[`typeahead_next_index`] 参照）:
+    ///   closed 時は printable 文字キーで open + マッチ項目の初期
     ///   highlight、open 時はマッチ項目への highlight 移動を行う。バッファは
     ///   `typeahead`（[`TypeaheadState`]、[`wire_keynav`] が所有）に保持し、
     ///   Space はバッファが有効なときのみ typeahead 対象（無効時は従来通り
@@ -6664,41 +6600,36 @@ pub(crate) mod wiring {
         extra_open_key: Option<&str>,
     ) -> KeyOutcome {
         // readonly な trigger は開閉・選択いずれの keydown も no-op にする
-        // （イシュー #1619 参照突合。combobox #1605 の codex-review P1 是正
-        // 〔readonly 中のキー操作抜け穴〕と同型。click 経路は
-        // `headless.rs::action_for_part` の `PartRef::readonly` が既に
-        // scope 汎用で fail-closed 化しているため、keydown 側もここで塞ぐ）。
-        // 状態遷移は no-op にする一方、ネイティブ既定動作（ページスクロール）
-        // まで漏らしてはならない（Bugbot 指摘 "Readonly select keys still
-        // scroll"、イシュー #1619）。
+        // （click 経路は `headless.rs::action_for_part` の
+        // `PartRef::readonly` が既に scope 汎用で fail-closed
+        // 化しているため、keydown 側もここで塞ぐ）。状態遷移は no-op
+        // にする一方、ネイティブ既定動作（ページスクロール）まで
+        // 漏らしてはならない。
         //
-        // ただし non-readonly 時の本関数の実挙動は「常に `prevent_default`
-        // する」キーと「open のときのみ `prevent_default` する」キーが
-        // 混在する（下記 open 分岐・closed 分岐参照）。ArrowDown/ArrowUp/
-        // Space は closed・open いずれでも本関数が消費する（closed では
-        // `should_open` 分岐で click 前に、open では下記の Arrow/Home/End
-        // 腕で）ため readonly でも常に `prevent_default` してよい。一方
-        // Home/End は **closed のときは non-readonly でも未処理**（`should_open`
-        // 判定に含まれず、ページ既定動作＝ページ先頭/末尾スクロールへ委譲
-        // する契約）であり、open のときのみ本関数が消費する。readonly
-        // 化により closed 時の Home/End まで一律 `prevent_default` すると、
-        // non-readonly の closed trigger では効くページレベル Home/End が
-        // readonly では効かなくなってしまう（Bugbot 指摘 "Readonly Home
-        // and End still captured"、イシュー #1619）。そのため Home/End は
-        // `is_open`（readonly でも `resolve_menu_select_content` は静的
-        // 属性の読み取りのみで副作用が無いため、通常経路と同じ判定式を
-        // ここでも独立に評価してよい）を条件に加える。Enter は元々
-        // ページスクロールを起こさないため対象外（no-op のまま）。
-        // 修飾キー（Ctrl/Alt/Meta）判定は readonly 分岐より前に行う
-        // （codex-review P1 是正、イシュー #1619）。readonly 分岐が本判定
-        // より前にあると、Ctrl+ArrowDown/Alt+Space・Ctrl+Home/End のような
-        // ブラウザ既定のショートカット（単語移動・ページ内既定操作等）まで
-        // readonly という理由だけで一律 `prevent_default` してしまい、
-        // non-readonly なら通っていたはずの既定動作を阻害する。readonly・
-        // non-readonly のどちらの分岐も修飾キー付き操作には関与しない
-        // （`KeyOutcome::Handled` を返すだけで prevent_default しない）
-        // という結果は同じだが、判定の位置を揃えることで両分岐の意味論を
-        // 一致させる。
+        // non-readonly 時の本関数は「常に `prevent_default` する」キーと
+        // 「open のときのみ `prevent_default` する」キーが混在する（下記 open
+        // 分岐・closed 分岐参照）。ArrowDown/ArrowUp/Space は closed・open
+        // いずれでも本関数が消費する（closed では `should_open` 分岐で click
+        // 前に、open では下記の Arrow/Home/End 腕で）ため readonly でも常に
+        // `prevent_default` してよい。一方 Home/End は **closed のときは
+        // non-readonly でも未処理**（`should_open` 判定に含まれず、
+        // ページ既定動作＝ページ先頭/末尾スクロールへ委譲する契約）
+        // であり、open のときのみ本関数が消費する。readonly 化により closed
+        // 時の Home/End まで一律 `prevent_default` すると、non-readonly の
+        // closed trigger では効くページレベル Home/End が readonly では
+        // 効かなくなってしまう。そのため Home/End は `is_open`（readonly でも
+        // `resolve_menu_select_content` は静的属性の読み取りのみで副作用が
+        // 無いため、通常経路と同じ判定式をここでも独立に評価してよい）を
+        // 条件に加える。Enter は元々ページスクロールを起こさないため対象外
+        // （no-op のまま）。修飾キー（Ctrl/Alt/Meta）判定は readonly
+        // 分岐より前に行う。readonly 分岐が
+        // 先にあると、Ctrl+ArrowDown/Alt+Space・Ctrl+Home/End
+        // のようなブラウザ既定のショートカットまで readonly という理由だけで
+        // 一律 `prevent_default` してしまい、non-readonly
+        // なら通っていた既定動作を阻害する。readonly・non-readonly のどちらの
+        // 分岐も修飾キー付き操作には関与しない（`KeyOutcome::Handled` を
+        // 返すだけで `prevent_default` しない）という結果は同じだが、判定の
+        // 位置を揃えることで両分岐の意味論を一致させる。
         let modifiers = modifiers_of(event);
         if modifiers.any() {
             return KeyOutcome::Handled;
@@ -6829,7 +6760,7 @@ pub(crate) mod wiring {
                 // 非ループ既定動作で端に到達し highlight_next_index が None を
                 // 返す場合でも、開いている間はこれらのキーを常にキャンセルする
                 // （モジュール doc の契約）。preventDefault を怠るとページ
-                // スクロールが素通りしてしまう（Bugbot 指摘、イシュー #583）。
+                // スクロールが素通りしてしまう。
                 event.prevent_default();
                 let items = filter_own_scope_items(
                     collect_parts(&active_content, scope.item),
@@ -6848,24 +6779,22 @@ pub(crate) mod wiring {
                 }
                 // Arrow/Home/End によるナビゲーションは typeahead バッファを
                 // 継続利用する状態から外れる操作のため、ここでバッファを
-                // リセットする（Bugbot 指摘、イシュー #641）。リセットを
-                // 怠ると `TYPEAHEAD_TIMEOUT_MS` 以内にナビゲーション後の
-                // 文字入力が古いバッファへ追記され、誤ったクエリで検索が
-                // 行われてしまう。
+                // リセットする。リセットを怠ると `TYPEAHEAD_TIMEOUT_MS`
+                // 以内にナビゲーション後の文字入力が古いバッファへ追記され、
+                // 誤ったクエリで検索が行われてしまう。
                 typeahead.reset();
             }
             "Enter" => {
                 event.prevent_default();
                 activate_or_open_submenu(root, &active_content, scope);
                 // 選択確定後は typeahead バッファを継続する意味が無いため
-                // リセットする（Bugbot 指摘、イシュー #641）。
+                // リセットする。
                 typeahead.reset();
             }
             " " if !buffer_active => {
                 event.prevent_default();
                 activate_or_open_submenu(root, &active_content, scope);
-                // Enter と同様、選択確定後はバッファをリセットする
-                // （Bugbot 指摘、イシュー #641）。
+                // Enter と同様、選択確定後はバッファをリセットする。
                 typeahead.reset();
             }
             "ArrowRight" if submenu_nav("ArrowRight", modifiers) == Some(SubmenuNav::Open) => {
@@ -6904,9 +6833,7 @@ pub(crate) mod wiring {
                 // `hidden`/`data-state`/`aria-expanded` を一切書かない
                 // （モジュール doc §設計）。click 後の親チェーン highlight
                 // 再付与・子メニュー先頭項目への highlight 設定は
-                // [`open_submenu_and_focus_first_item`] に委譲する（Bugbot
-                // 指摘 "ArrowRight drops parent chain highlight"、イシュー
-                // #662）。
+                // [`open_submenu_and_focus_first_item`] に委譲する。
                 open_submenu_and_focus_first_item(root, trigger_item, scope);
                 typeahead.reset();
             }
@@ -6934,26 +6861,23 @@ pub(crate) mod wiring {
                 // click() 後、親 content・親 trigger-item を再解決して
                 // highlight を復帰させる。ArrowRight は再描画後に
                 // `aria-controls` の id で子 content を再検索するのに対し、
-                // ここで `closest`/`is_same_node` を click 前の `parent_trigger`
-                // 要素へ適用すると、click → dispatch で親 content 側のノードが
-                // 差し替わった場合に静かに失敗し親項目が再ハイライトされない
-                // （Bugbot 指摘、イシュー #662）。そのため click 前に
-                // `parent_trigger` の `id` 属性を控え、`id` がある場合は click
-                // 後に `document.get_element_by_id` で改めて“今の” trigger-item
+                // ここで `closest`/`is_same_node` を click 前の
+                // `parent_trigger` 要素へ適用すると、click → dispatch で親
+                // content 側のノードが差し替わった場合に静かに失敗し親項目が
+                // 再ハイライトされない。そのため click 前に `parent_trigger`
+                // の `id` 属性を控え、`id` がある場合は click 後に
+                // `document.get_element_by_id` で改めて "今の" trigger-item
                 // 要素を取得し、復帰先項目も `id` の一致で照合する
-                // （ArrowRight の id ベース再解決と同型のパターン）。
-                // `headless-ui` は `trigger_item` の `id` を必須にしておらず
-                // （anatomy 上 optional）、`id` が無い場合は再解決の手段が
-                // 無いため、click() 前に保持していた `parent_trigger` を
-                // そのまま解決に使い、復帰先項目の照合も `is_same_node` で
-                // 行う（`open_submenu_and_focus_first_item` の ArrowRight/
-                // Enter 側で採用した fallback と同型）。ここで `id` 欠落を
-                // 理由に highlight 復帰自体を no-op にすると、id なし
-                // trigger-item を ArrowLeft で閉じた際に親項目が再ハイライト
-                // されない不整合が残る（Bugbot 指摘 "ArrowLeft still requires
-                // trigger id"、イシュー #662）。`id` 再解決（`id` がある場合
-                // のみ）の失敗・親 content 未検出はいずれも no-op
-                // （fail-closed）。
+                // （ArrowRight の id ベース再解決と同型の
+                // パターン）。`headless-ui` は `trigger_item` の `id` を
+                // 必須にしておらず（anatomy 上 optional）、`id` が無い場合は
+                // 再解決の手段が無いため、click() 前に保持していた
+                // `parent_trigger` をそのまま解決に使い、復帰先項目の照合も
+                // `is_same_node` で行う。ここで `id` 欠落を理由に highlight
+                // 復帰自体を no-op にすると、id なし trigger-item を
+                // ArrowLeft で閉じた際に親項目が再ハイライトされない。`id`
+                // 再解決（`id` がある場合のみ）の失敗・親 content
+                // 未検出はいずれも no-op （fail-closed）。
                 let parent_trigger_id = parent_trigger.get_attribute("id");
                 let resolved_parent_trigger = match parent_trigger_id.as_deref() {
                     Some(id) => parent_trigger
@@ -6990,21 +6914,19 @@ pub(crate) mod wiring {
                 // `aria-activedescendant`）は本モジュール自身が書き込む状態
                 // であり、overlay 側は関知しないため、ここで放置すると
                 // Escape → 再度マウス等で reopen → 最初の Arrow キーが古い
-                // highlight から続いてしまう（Bugbot 指摘、イシュー #583）。
-                // サブメニューが開いている場合、`active_content`（最深階層）
-                // だけをクリアすると親 `trigger-item` の `data-highlighted` と
-                // 親 content の `aria-activedescendant` が残留し、同じ #583 の
-                // reopen 契約を破る（Bugbot 指摘、イシュー #662）。そのため
-                // トップ content から `active_content` までのチェーン全体を
-                // [`clear_active_chain_highlights`] で一括クリアする。
+                // highlight から続いてしまう。サブメニューが開いている場合、
+                // `active_content`（最深階層）だけをクリアすると親
+                // `trigger-item` の `data-highlighted` と親 content の
+                // `aria-activedescendant` が残留し、同じ reopen 契約を破る。
+                // そのためトップ content から `active_content` までのチェーン
+                // 全体を [`clear_active_chain_highlights`] で一括クリアする。
                 // `prevent_default`/`stop_propagation` は呼ばない
                 // （overlay.rs の document keydown リスナーが同じ Escape を
                 // 引き続き観測して実際の close 判定を行える必要がある。
                 // Menubar も同様に閉鎖自体は `overlay` の責務であり、本
                 // モジュールは highlight の後始末のみを担う。§ギャップ 3
                 // 参照）。typeahead バッファも合わせてリセットする
-                // （イシュー #641、Escape 後の再入力は新規バッファから
-                // 始まるべきため）。
+                // （Escape 後の再入力は新規バッファから始まるべきため）。
                 clear_active_chain_highlights(root, &content, scope);
                 typeahead.reset();
             }
@@ -7068,8 +6990,7 @@ pub(crate) mod wiring {
         if was_open {
             // 離脱元 Menu の highlight（`data-highlighted`/
             // `aria-activedescendant`、サブメニューが開いていればその
-            // チェーン全体）を click() で新 Menu を開く前に消しておく
-            // （Bugbot 指摘 "Stale highlight after menu switch"）。
+            // チェーン全体）を click() で新 Menu を開く前に消しておく。
             // `Menubar::update` の `Toggle(i)` は単一 open のため click()
             // 自体が旧 content を hidden 化するが、hidden 化は
             // `data-highlighted`/`aria-activedescendant` を消さないため、
@@ -7194,9 +7115,7 @@ pub(crate) mod wiring {
         // ため `None` のままでよい）。closed 時の
         // [`handle_menu_or_select_trigger_keydown`] へ渡し、垂直 closed
         // 時に ArrowRight が `has_horizontal_move`（このスコープでは
-        // 水平移動非対応のため常に `None`）にも拾われず取りこぼされていた
-        // 不具合を防ぐ（Bugbot 指摘 "Vertical menubar arrow open broken"、
-        // イシュー #1073）。
+        // 水平移動非対応のため常に `None`）にも拾われず取りこぼされるのを防ぐ。
         let menubar_extra_open_key =
             (nav.orientation == Orientation::Vertical).then_some("ArrowRight");
 
@@ -7246,12 +7165,10 @@ pub(crate) mod wiring {
     }
 
     /// Combobox root（`[data-part="root"]`）を任意の子孫要素（`input`・
-    /// 生きた `content` 等）から解決する薄いヘルパ（イシュー #1071）。
-    /// `input` 起点に限定していた旧実装は、click 駆動の再描画で
-    /// `combobox_root`/`input` 自体が detached になるケース（Bugbot 指摘
-    /// "Stale root blocks open highlight"）で `query_selector` が生きた
-    /// DOM を見つけられない不具合があった。呼び出し元は必ず**生きている
-    /// ことが保証された**要素（例: [`resolve_menu_select_content`] が
+    /// 生きた `content` 等）から解決する薄いヘルパ。click 駆動の再描画で
+    /// `combobox_root`/`input` 自体が detached になると `input` 起点の
+    /// `query_selector` は生きた DOM を見つけられないため、呼び出し元は必ず
+    /// **生きていることが保証された**要素（例: [`resolve_menu_select_content`] が
     /// `document.get_element_by_id` 経由で解決した content）を渡すこと
     /// （モジュール doc §Combobox 参照）。
     #[cfg_attr(not(any(feature = "combobox")), allow(dead_code))]
@@ -7277,19 +7194,16 @@ pub(crate) mod wiring {
         }
     }
 
-    /// `input` に `data-readonly` が付与されているかどうかを返す（イシュー
-    /// #1605 codex-review P1 是正: `ComboboxProps::readonly` を追加したのに
-    /// `handle_combobox_input_keydown` が `data-readonly` を確認しておらず、
-    /// readonly でも Arrow/Enter で listbox の開閉・選択・クリアが実行
-    /// できてしまっていた）。`ComboboxProps`
+    /// `input` に `data-readonly` が付与されているかどうかを
+    /// 返す。`ComboboxProps`
     /// （`crates/headless-ui/src/combobox.rs::state_attrs`）は
-    /// root/control/input/trigger/clear-trigger の全パーツへ
-    /// `data-readonly` を一律付与する契約のため、実 DOM フォーカスを保持
-    /// する `input` 自身の属性判定のみで足りる（`crate::angle_slider` の
-    /// 祖先探索付き `has_noninteractive_ancestor` と異なり、Combobox は
-    /// キーボード操作の起点が常に `input` 自身であり、祖先方向の別要素へ
-    /// フォーカスが移ることがない設計のため。REQ-11 bundle size 予算の
-    /// 都合で不要な祖先探索コードは持たない、zag.js の
+    /// root/control/input/trigger/clear-trigger の全パーツへ `data-readonly`
+    /// を一律付与する契約のため、実 DOM フォーカスを保持する `input` 自身の
+    /// 属性判定のみで足りる（`crate::angle_slider` の祖先探索付き
+    /// `has_noninteractive_ancestor` と異なり、Combobox はキーボード操作の
+    /// 起点が常に `input` 自身であり、祖先方向の別要素へフォーカスが
+    /// 移ることがない設計のため。REQ-11 bundle size 予算の都合で
+    /// 不要な祖先探索コードは持たない、zag.js の
     /// `interactive = !(disabled || readOnly)` 判定と同じ帰結）。
     #[cfg_attr(not(any(feature = "combobox")), allow(dead_code))]
     fn is_combobox_readonly(input: &Element) -> bool {
@@ -7297,7 +7211,7 @@ pub(crate) mod wiring {
     }
 
     /// Combobox の `input`（`role="combobox"`）上の keydown を処理する
-    /// （イシュー #1071、モジュール doc §Combobox 参照）。
+    /// （モジュール doc §Combobox 参照）。
     ///
     /// [`handle_menu_or_select_trigger_keydown`] を流用しない理由・typeahead
     /// を実装しない理由はモジュール doc §Combobox に記載。純粋層
@@ -7308,8 +7222,7 @@ pub(crate) mod wiring {
         if !root.contains(Some(input)) {
             return;
         }
-        // readonly は fail-closed で no-op（[`is_combobox_readonly`] doc
-        // 参照、イシュー #1605 codex-review P1 是正）。
+        // readonly は fail-closed で no-op（[`is_combobox_readonly`] doc 参照）。
         if is_combobox_readonly(input) {
             return;
         }
@@ -7340,9 +7253,8 @@ pub(crate) mod wiring {
                 }
                 // click 駆動の再描画で Combobox ツリー全体が置き換わると、
                 // click 前に解決していた `combobox_root` は detached になり
-                // `combobox_root.query_selector` は生きた DOM を見つけられない
-                // （Bugbot 指摘 "Stale root blocks open highlight"、イシュー
-                // #1071）。detached な `combobox_root` からの再クエリではなく、
+                // `combobox_root.query_selector` は生きた DOM を見つけられない。
+                // detached な `combobox_root` からの再クエリではなく、
                 // click 前の `input` が保持する `aria-controls` を
                 // `document.get_element_by_id` で解決する
                 // [`resolve_menu_select_content`]（属性の読み取りは要素が
@@ -7406,9 +7318,8 @@ pub(crate) mod wiring {
             }
             ComboboxKeyAction::Confirm => {
                 // listbox が開いている間の Enter は、Menu/Select と同様に
-                // 常に既定動作（フォーム submit 等）をキャンセルする
-                // （Bugbot 指摘 "Open Enter skips preventDefault"、イシュー
-                // #1071）。ハイライト無し／disabled で確定処理自体を
+                // 常に既定動作（フォーム submit 等）をキャンセルする。
+                // ハイライト無し／disabled で確定処理自体を
                 // no-op にする場合でも、フォーカスはテキスト `input` に
                 // 残ったままなので `prevent_default` を先に呼び、早期
                 // return より前に確実に実行する。
@@ -7429,12 +7340,10 @@ pub(crate) mod wiring {
                 // highlight を先にクリアする。クリアしないと collapsed
                 // 後の Combobox が `aria-activedescendant` で hidden な
                 // option を指し続け、ARIA の collapsed-combobox ルール
-                // 違反として次に open するまで支援技術を混乱させる
-                // （Bugbot 指摘 "Confirm leaves activedescendant set"、
-                // イシュー #1071）。
+                // 違反として次に open するまで支援技術を混乱させる。
                 clear_highlight_on_host(&items, input);
                 // 開閉と同様、確定も click → `crate::headless`（`combobox`/
-                // `item` → `"select"`、本イシューで追加）→ dispatch 経路へ
+                // `item` → `"select"`）→ dispatch 経路へ
                 // 委譲する（モジュール doc §Combobox 参照）。
                 if let Ok(html_item) = items[highlighted_index].clone().dyn_into::<HtmlElement>() {
                     html_item.click();
@@ -7515,20 +7424,17 @@ pub(crate) mod wiring {
         let Some(current) = index_of(&inputs, input) else {
             return;
         };
-        // readonly（イシュー #1616 P1 是正・codex-review 追加指摘、PR #1886
-        // レビューの Bugbot 指摘で再修正）:
-        // フォーカス移動先の選定（`radio_next_index`）は disabled と同じ
-        // 「skip 対象」の枠組みで readonly も除外し、非 readonly の次項目
-        // まで読み飛ばす（[`step_non_disabled`] 参照）。ただし
-        // `step_non_disabled` は起点（`current`）自身の skip 判定を行わず
-        // 必ず 1 歩以上進めてから判定するため、**現在フォーカス中の項目が
-        // readonly の場合**はこの skip 配列だけでは「一切移動させない」を
-        // 表現できない（readonly 項目から見て次の非 readonly 項目が存在
-        // すれば、そこへ移動できてしまう）。ネイティブ radio は「フォーカス
-        // 移動」と「選択変更」が不可分なため、選択を変えない以上フォーカス
-        // も動かさない契約（`RadioGroupProps::readonly` のモジュール doc
-        // 参照）を守るには、current が readonly の場合を別途 early return
-        // で弾く必要がある。
+        // readonly: フォーカス移動先の選定（`radio_next_index`）は disabled と同じ
+        // 「skip 対象」の枠組みで readonly も除外し、非 readonly の次項目まで
+        // 読み飛ばす（[`step_non_disabled`] 参照）。ただし `step_non_disabled` は
+        // 起点（`current`）自身の skip 判定を行わず必ず 1 歩以上進めてから判定
+        // するため、**現在フォーカス中の項目が readonly の場合**はこの skip
+        // 配列だけでは「一切移動させない」を表現できない（readonly 項目から見て
+        // 次の非 readonly 項目が存在すれば、そこへ移動できてしまう）。ネイティブ
+        // radio は「フォーカス移動」と「選択変更」が不可分なため、選択を変えない
+        // 以上フォーカスも動かさない契約（`RadioGroupProps::readonly` のモジュール
+        // doc 参照）を守るには、current が readonly の場合を別途 early return で
+        // 弾く必要がある。
         if item_readonly(input) {
             // 既定動作（ネイティブ radio グループのフォーカス移動）の抑止
             // だけは行い、フォーカス・選択は一切変更しない。
@@ -7560,7 +7466,7 @@ pub(crate) mod wiring {
         // 移動させてしまう。orientation により radio_next_index が None を
         // 返す（却下される）場合も、このハンドラが対象とする Home/End/矢印
         // キーである限り常に prevent_default し、その既定動作を抑止する
-        // （Bugbot 指摘、イシュー #583。修飾キー付きは対象外のまま）。
+        // （修飾キー付きは対象外のまま）。
         let is_handled_key = matches!(
             key.as_str(),
             "Home" | "End" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"
@@ -7606,20 +7512,19 @@ pub(crate) mod wiring {
     }
 
     /// Listbox（`crates/headless-ui/src/listbox.rs`）の content 上の keydown を
-    /// 処理する（イシュー #1070）。Menu/Select（[`handle_menu_or_select_trigger_keydown`]）
+    /// 処理する。Menu/Select（[`handle_menu_or_select_trigger_keydown`]）
     /// と異なり Listbox は常時展開で開閉状態を持たず、`content` 自身が
     /// keydown ターゲット兼実 DOM フォーカス保持者であるため trigger の解決・
     /// closed/open 分岐が不要な分薄い。
     ///
-    /// - `data-orientation` はイシュー #1611（`ListboxProps` 新設）以降
-    ///   `listbox::content()`/`listbox::root()` が常時出力する（従来は
-    ///   呼び出し側オプトイン属性だった）。属性が欠落した DOM（旧マーク
-    ///   アップ・手書き HTML 等）に対しても引き続き `Orientation::Vertical`
-    ///   （既定・APG Listbox 準拠）へ決定的にフォールバックする。
-    ///   `data-loop-focus` は引き続き `listbox::content()`/`listbox::root()`
-    ///   のいずれも出力しない呼び出し側オプトイン属性であり、欠落時は
-    ///   非循環（[`menu_loop_focus_from_attr`] と loopFocus 既定を共有）へ
-    ///   決定的にフォールバックする。
+    /// - `data-orientation` は `listbox::content()`/`listbox::root()` が
+    ///   常時出力する。属性が欠落した DOM（旧マークアップ・手書き HTML 等）に
+    ///   対しても `Orientation::Vertical` （既定・APG Listbox 準拠）へ
+    ///   決定的にフォールバックする。`data-loop-focus` は
+    ///   `listbox::content()`/`listbox::root()` のいずれも
+    ///   出力しない呼び出し側オプトイン属性であり、欠落時は非循環
+    ///   （[`menu_loop_focus_from_attr`] と loopFocus 既定を共有）へ決定的に
+    ///   フォールバックする。
     /// - Arrow/Home/End: [`listbox_next_index`] で次の highlight 対象を求め、
     ///   `Some` のときのみ `prevent_default` + typeahead バッファリセット +
     ///   [`set_highlight`]。`None`（端で非循環・未知キー・修飾キー付き）は
@@ -7788,7 +7693,7 @@ pub(crate) mod wiring {
     }
 
     /// `nav_root` に**直接所属する** `trigger`（トップレベルのメニュー
-    /// バー項目）だけを集める（PR #1098 レビュー指摘、イシュー #1075）。
+    /// バー項目）だけを集める。
     /// [`navigation_menu_links`] と同趣旨・同型の所有関係フィルタ: (1)
     /// いずれかの `content` 配下に入れ子で置かれた `trigger`（mega menu 等
     /// が content 内に別の NavigationMenu を埋め込むケース）を
@@ -7811,7 +7716,7 @@ pub(crate) mod wiring {
     }
 
     /// `trigger.click()` 合成の**後**に `nav_root`/`trigger` を再解決する
-    /// （Bugbot 指摘 "Stale root blocks open focus"、イシュー #1075）。
+    /// （Stale root: click 前に解決した参照が古くなる問題）。
     /// click() による再レンダーで `trigger` 自身やその祖先 `nav_root` が
     /// 新しい DOM ノードへ差し替えられると、click 前に保持した参照は
     /// `contains` 判定に失敗し、`OpenToLink` のリンクフォーカスや
@@ -7822,8 +7727,7 @@ pub(crate) mod wiring {
     /// 再導出する。`get_element_by_id` は `id` 重複・改ざんされた DOM でも
     /// 任意の要素を返しうるため、`root.contains` かつ
     /// `NAVIGATION_MENU_TRIGGER_SELECTOR` への一致を両方検証してから
-    /// 採用する（Bugbot 指摘 "Reresolve focus skips root check"、PR #1098
-    /// レビュー。`fresh_nav_root` 側の
+    /// 採用する（`fresh_nav_root` 側の
     /// `.filter(|candidate| root.contains(Some(candidate)))` と同型の
     /// A01 対策）。検証に失敗した場合は `id` の解決結果を採用せず click 前の
     /// `stale_trigger` を使う（focus() が mount root 外へ逃げるのを防ぐ、
@@ -7912,8 +7816,7 @@ pub(crate) mod wiring {
                 // click() による再描画で nav_root/trigger/content が差し
                 // 替えられうるため、click 前の（stale な）参照ではなく
                 // 再解決した nav_root/trigger を使って content を解決する
-                // （Bugbot 指摘 "Stale root blocks open focus"、イシュー
-                // #1075。`navigation_menu_reresolve_after_click` 参照）。
+                // （`navigation_menu_reresolve_after_click` 参照）。
                 let (nav_root, trigger) =
                     navigation_menu_reresolve_after_click(root, &nav_root, trigger);
                 if let Some(content) = navigation_menu_content_for_trigger(&nav_root, &trigger) {
@@ -7956,9 +7859,7 @@ pub(crate) mod wiring {
                     html_trigger.click();
                 }
                 // click() 後の trigger が同じ再レンダーで detach されうる
-                // ため、focus() は再解決した"今の" trigger に対して行う
-                // （Bugbot 指摘 "Stale root blocks open focus"、イシュー
-                // #1075）。
+                // ため、focus() は再解決した"今の" trigger に対して行う。
                 let (_, trigger) = navigation_menu_reresolve_after_click(root, &nav_root, trigger);
                 if let Ok(html_trigger) = trigger.dyn_into::<HtmlElement>() {
                     let _ = html_trigger.focus();
@@ -7995,9 +7896,7 @@ pub(crate) mod wiring {
                 }
                 // click() 後の trigger が同じ再レンダーで detach されうる
                 // ため、focus() は再解決した"今の" trigger に対して行う
-                // （Bugbot 指摘 "Stale root blocks open focus"、イシュー
-                // #1075。`handle_navigation_menu_trigger_keydown` の
-                // `Close` 分岐と同型）。
+                // （`handle_navigation_menu_trigger_keydown` の `Close` 分岐と同型）。
                 let (_, trigger) = navigation_menu_reresolve_after_click(root, &nav_root, &trigger);
                 if let Ok(html_trigger) = trigger.dyn_into::<HtmlElement>() {
                     let _ = html_trigger.focus();
@@ -8039,12 +7938,12 @@ pub(crate) mod wiring {
             return;
         }
         // ネストした ToggleGroup の item を誤って拾わないよう、その要素の
-        // closest root が本 handler が解決した group_root 自身と一致する
-        // ものだけを候補に残す（NavigationMenu trigger・Calendar
-        // day-trigger と同型の closest-root 所有権フィルタ、Bugbot 指摘、
-        // イシュー #1075）。`collect_parts` は `query_selector_all` で
-        // group_root 配下の subtree 全体を対象にするため、フィルタなしでは
-        // 内側グループの item が外側グループの矢印キー/Home/End の対象に
+        // closest root が本 handler が解決した group_root 自身と
+        // 一致するものだけを候補に残す（NavigationMenu trigger・Calendar
+        // day-trigger と同型の closest-root 所有権フィルタ）。`collect_parts`
+        // は `query_selector_all` で group_root 配下の subtree 全体を
+        // 対象にするため、フィルタなしでは内側グループの item が
+        // 外側グループの矢印キー/Home/End の対象に
         // 混入し、`set_roving_tabindex` が内側グループの `tabindex` を
         // 誤って書き換えてしまう（A01 対策）。
         let items: Vec<Element> = collect_parts(&group_root, TOGGLE_GROUP_ITEM_SELECTOR)
@@ -8185,14 +8084,14 @@ pub(crate) mod wiring {
     }
 
     /// ルート要素へ `keydown` / `click` / `change` の委譲リスナーをマウント時に
-    /// 1 回だけ登録する（`Closure::forget` は 3 回のみ、モジュール doc
+    /// 1 回だけ登録する（`Closure::forget` は最大 4 回のみ、モジュール doc
     /// §設計参照。[`events::wire_events`] と合わせても定数個）。
     ///
     /// - `keydown`: イベントターゲットが Tabs trigger / Accordion
     ///   item-trigger / Menu trigger / Select trigger / RadioGroup ネイティブ
-    ///   `<input type="radio">` / Menubar trigger / Combobox `input`
-    ///   （イシュー #1071）/ Listbox content（イシュー #1070）/ TreeView
-    ///   treeitem（`branch`/`item`、イシュー #1072）のいずれかに一致する
+    ///   `<input type="radio">` / Menubar trigger / Combobox `input` /
+    ///   Listbox content / TreeView treeitem（`branch`/`item`）のいずれかに
+    ///   一致する
     ///   場合のみ処理する（[`handle_tabs_keydown`]/
     ///   [`handle_accordion_keydown`]/[`handle_menu_or_select_trigger_keydown`]/
     ///   [`handle_radio_keydown`]/[`handle_menubar_trigger_keydown`]/
@@ -8203,8 +8102,8 @@ pub(crate) mod wiring {
     ///   [`handle_trigger_click`] を呼び、マウスクリック・manual
     ///   activationMode 下の Enter/Space の双方をカバーする（Menu/Select の
     ///   決定はキーボード側で highlight 中項目へ `click()` を合成する設計の
-    ///   ため、本リスナーでの追加処理は不要）。加えて TreeView（イシュー
-    ///   #1072、Bugbot 指摘 PR #1100 是正）の roving tabindex 復元を行う:
+    ///   ため、本リスナーでの追加処理は不要）。加えて TreeView の roving tabindex
+    ///   復元を行う:
     ///   下記の `click`（capture フェーズ）リスナーが再描画前に記録した
     ///   `(tree, data-value)` を消費し [`restore_tree_focus_by_value`] を
     ///   呼ぶ（[`tree_click_restore_target`] doc 参照）。
@@ -8216,7 +8115,7 @@ pub(crate) mod wiring {
     ///   `wire_headless_component` 呼び出し側）が bubble フェーズへ別途
     ///   登録するため、bubble フェーズの本モジュール自身の登録順に関わらず
     ///   再描画前の DOM を確実に観測できる唯一のタイミングとして使う
-    ///   （`Closure::forget` は本関数全体で 4 回、`keydown`／`click`
+    ///   （`Closure::forget` は本関数全体で最大 4 回、`keydown`／`click`
     ///   capture／`click` bubble／`change` の 1 リスナーずつ）。
     /// - `change`: RadioGroup のネイティブ `<input type="radio">` の
     ///   `change`（マウスクリック・ネイティブ Space 決定）を
@@ -8229,7 +8128,7 @@ pub(crate) mod wiring {
     ///
     /// `add_event_listener_with_callback` が失敗した場合に `Err` を返す。
     pub fn wire_keynav(root: Element) -> Result<(), JsValue> {
-        // マウント時に 1 回だけ TreeView（イシュー #1072）の roving tabindex
+        // マウント時に 1 回だけ TreeView の roving tabindex
         // 初期値を設定する（既存 8 部品はいずれも SSR がフォーカスホストを
         // 供給する契約だが、TreeView の treeitem は `tabindex` を一切
         // 出力しないため、本関数が唯一の初期値供給源になる。§設計判断 3.3
@@ -8365,8 +8264,7 @@ pub(crate) mod wiring {
         root.add_event_listener_with_callback("keydown", keydown_closure.as_ref().unchecked_ref())?;
         keydown_closure.forget();
 
-        // TreeView（イシュー #1072、Bugbot 指摘 PR #1100「Tabindex lost after
-        // mouse re-render」の是正）: マウスクリック起因の headless dispatch
+        // TreeView: マウスクリック起因の headless dispatch
         // 再描画は本モジュールの bubble リスナー（下記 `click_closure`）が
         // 発火する前に完了している場合があり、その時点では treeitem の DOM
         // 祖先チェーンが既に途切れているため `tree`／`data-value` を再解決
@@ -8375,13 +8273,11 @@ pub(crate) mod wiring {
         // フェーズ側で消費して roving tabindex とフォーカスを復元する
         // （[`tree_click_restore_target`] doc 参照）。
         //
-        // この capture リスナーは TreeView 復元専用（readonly RadioGroup の
-        // click 保護は同リスナー内に重複実装として同居していたが、その
-        // 保護自体は `keynav::wire_readonly_click_guard`（イシュー #2333 で
-        // 分離済み・`keynav` feature に関わらず常時配線）が正本であり、
-        // ここでの重複は defense-in-depth に過ぎない）ため、`tree-view`
-        // feature で丸ごと gate する（イシュー #2327）。`tree-view` を
-        // off にしても readonly RadioGroup の保護は
+        // この capture リスナーは TreeView 復元専用で、readonly RadioGroup の
+        // click 保護の正本は `keynav::wire_readonly_click_guard`（`keynav`
+        // feature に関わらず常時配線）であり、本リスナー内の同判定は
+        // defense-in-depth に過ぎないため、`tree-view` feature で丸ごと gate
+        // する。`tree-view` を off にしても readonly RadioGroup の保護は
         // `wire_readonly_click_guard` により失われない。
         #[cfg(feature = "tree-view")]
         let tree_click_pending: std::rc::Rc<std::cell::RefCell<Option<(Element, String)>>> =
@@ -8415,9 +8311,8 @@ pub(crate) mod wiring {
                 *capture_pending.borrow_mut() = None;
                 return;
             }
-            // RadioGroup readonly（イシュー #1616 P1 是正・Bugbot/codex-review
-            // 再指摘）: この capture リスナーは `root` へ登録された他の全
-            // click リスナー（`events::wire_events` の bubble リスナーを
+            // RadioGroup readonly: この capture リスナーは `root` へ登録された他の
+            // 全 click リスナー（`events::wire_events` の bubble リスナーを
             // 含む。`Self::wire`〔`lib.rs`〕は `wire_events` → `wire_keynav`
             // の順で同一 `root` へ登録するため、bubble フェーズだけでは
             // `wire_events` 側が先に走り headless dispatch で選択状態を
@@ -8431,13 +8326,12 @@ pub(crate) mod wiring {
             // ネイティブ `<input type="radio">` の checked 確定
             // （pre-click activation steps）も抑止する。
             // `PreventDefaultOnly`（`role="checkbox"` 等の ARIA 独自
-            // ウィジェットの境界を経由した readonly item、codex-review
-            // 指摘）は `prevent_default` のみを行い `stop_propagation`
-            // しない（ウィジェット自身のクリックハンドラへイベントが
-            // 到達できなくなるのを防ぐため、後続の TreeView 復元処理へ
-            // フォールスルーする）。`NoSuppression`（`<a href>` 等の HTML
-            // interactive content を経由、または readonly でない item、
-            // Bugbot 指摘）は一切干渉しない。
+            // ウィジェットの境界を経由した readonly item）は `prevent_default`
+            // のみを行い `stop_propagation` しない（ウィジェット自身の
+            // クリックハンドラへイベントが到達できなくなるのを防ぐため、後続の
+            // TreeView 復元処理へフォールスルーする）。`NoSuppression`（`<a href>`
+            // 等の HTML interactive content を経由、または readonly でない item）は
+            // 一切干渉しない。
             match radio_group_readonly_click_outcome(&target_element) {
                 RadioGroupReadonlyClickOutcome::FullSuppression => {
                     event.stop_propagation();
@@ -8495,7 +8389,7 @@ pub(crate) mod wiring {
             // 要素まで遡る必要がある」ケースである。`events::wire_events` と
             // 同方針で `Node::parent_element()` により直近の親要素へ遡ってから
             // `closest` を呼び、テキストラベルクリックでも trigger 祖先探索を
-            // 取りこぼさないようにする（Cursor Bugbot 指摘、PR #612）。
+            // 取りこぼさないようにする。
             let target_element: Element = match target.dyn_ref::<Element>() {
                 Some(element) => element.clone(),
                 None => {
@@ -8511,7 +8405,7 @@ pub(crate) mod wiring {
             if !click_root.contains(Some(&target_element)) {
                 return;
             }
-            // RadioGroup readonly（イシュー #1616 P1 是正、defense-in-depth）:
+            // RadioGroup readonly（defense-in-depth）:
             // 本来の防御は上記 capture フェーズリスナー（`click_capture_closure`）
             // が `stop_propagation` で担う（`events::wire_events` の bubble
             // リスナーより必ず先に発火し、`FullSuppression` 検出時は本
@@ -8526,14 +8420,12 @@ pub(crate) mod wiring {
             // へ直接適用し、`FullSuppression`/`PreventDefaultOnly` の
             // いずれも `preventDefault` する（本リスナーは
             // `stop_propagation` を呼ばないため `PreventDefaultOnly` との
-            // 区別は不要、`NoSuppression` のみ後続の Tabs trigger 判定へ
-            // 進む。イシュー #1616 codex-review P1/Bugbot 是正、両箇所の
-            // 判定統一）。
+            // 区別は不要、`NoSuppression` のみ後続の Tabs trigger 判定へ進む）。
             match radio_group_readonly_click_outcome(&target_element) {
                 RadioGroupReadonlyClickOutcome::FullSuppression
                 | RadioGroupReadonlyClickOutcome::PreventDefaultOnly => {
                     event.prevent_default();
-                    // `tabs` feature が off の構成（イシュー #2327）では
+                    // `tabs` feature が off の構成では
                     // この match が閉包本体の末尾式になり `return` を
                     // clippy が「不要」と誤検知する（`tabs` on 時は後続の
                     // Tabs trigger 判定へフォールスルーしないための必須の
@@ -8599,9 +8491,8 @@ pub(crate) mod wiring {
         Ok(())
     }
 
-    /// readonly な RadioGroup に対する click capture 保護（イシュー #1616
-    /// 是正）だけを、`keynav` feature の有効/無効に関わらず常時登録する
-    /// 専用配線（イシュー #2326 codex-review P1 是正）。
+    /// readonly な RadioGroup に対する click capture 保護だけを、`keynav`
+    /// feature の有効/無効に関わらず常時登録する専用配線。
     ///
     /// [`wire_keynav`] は `keynav` feature でゲートされるが、同関数内の
     /// capture フェーズ click リスナーは TreeView roving tabindex 復元
@@ -8649,8 +8540,7 @@ pub(crate) mod wiring {
             if !guard_root.contains(Some(&target_element)) {
                 return;
             }
-            // RadioGroup readonly（イシュー #1616 是正・イシュー #2326
-            // codex-review P1 是正で `wire_keynav` から独立登録に変更）:
+            // RadioGroup readonly: `wire_keynav` から独立に登録される。
             // `radio_group_readonly_click_outcome` の判定・分岐は
             // `wire_keynav` の capture リスナーと同一（同関数 doc 参照）。
             match radio_group_readonly_click_outcome(&target_element) {
