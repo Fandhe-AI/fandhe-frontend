@@ -34,42 +34,34 @@
 //!
 //! # 参照サイト（chakra-ui SkipNav）との差分と意図的非採用（イシュー #1586）
 //!
-//! 107 部品スタイル調整（親 #1420）の 1 件として、以下の是正・非採用判断を
-//! 行った:
-//!
-//! - **是正**: 未定義トークン `--fandhe-space-md`/`--fandhe-space-sm`
-//!   （[`crate::theme`] の `DEFAULT_SPACES` に存在せず、フォールバック値
-//!   でしか動作していなかった）を実在する `--fandhe-space-6`/
-//!   `--fandhe-space-4` へ差し替え、`z-index` の生リテラル `1200`（popover
-//!   段と同値で dialog/drawer に隠れていた）を正式トークン
-//!   `--fandhe-z-index-skip-nav`（[`crate::theme`] の `DEFAULT_Z_INDICES`
-//!   で `1500` と定義済み）へ差し替えた。フォーカスリングは `box-shadow`
-//!   から前述の canonical `outline` 形へ、文字は無指定（ブラウザ既定の
-//!   下線付き `<a>`）から `font-size: sm` + `font-weight: semibold` +
-//!   下線なしへ、面には `--fandhe-shadow-md` の elevation を追加した。
-//! - **hover を追加**: `docs/design/pre-styled-ui-interaction-visual-language.md`
-//!   の共通ビジュアル言語に従い、`<a>` を担う `link` slot へ
-//!   `hover_surface_declarations()` を追加した。参照サイトに hover 実装は
-//!   ないが、本リポジトリの共通言語（インタラクティブ slot は hover 対象）
-//!   を優先する。`Hover` は `@media (hover: hover)` 配下へ集約されるため
-//!   タッチ端末では発火せず、非表示時（clip 済み 1px 要素）は物理的に
-//!   hover し得ないため無害。
+//! - **トークン**: `--fandhe-space-6`/`--fandhe-space-4`（`--fandhe-space-md`/
+//!   `--fandhe-space-sm` は [`crate::theme`] の `DEFAULT_SPACES` に存在しない
+//!   未定義トークンのため使わない）、`z-index` は生リテラル `1200`（popover
+//!   段と同値で dialog/drawer に隠れる）ではなく `--fandhe-z-index-skip-nav`
+//!   （[`crate::theme`] の `DEFAULT_Z_INDICES` で `1500`）を使う。
+//!   フォーカスリングは canonical `outline` 形、文字は `font-size: sm` +
+//!   `font-weight: semibold` + 下線なし、面には `--fandhe-shadow-md` の
+//!   elevation を付ける。
+//! - **hover あり**: `docs/design/pre-styled-ui-interaction-visual-language.md`
+//!   の共通ビジュアル言語（インタラクティブ slot は hover 対象）に従い、
+//!   `<a>` を担う `link` slot に `hover_surface_declarations()` を付ける。
+//!   参照サイトに hover 実装はない。`Hover` は `@media (hover: hover)` 配下へ
+//!   集約されるためタッチ端末では発火せず、非表示時（clip 済み 1px 要素）は
+//!   物理的に hover し得ないため無害。
 //! - **size / variant / ColorPalette 軸を持たない**: 参照サイトも 1 種類の
 //!   表示のみで、`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
 //!   §4 の保有判定 (d)「構造・可視性のみの Utilities は size を持たない」
 //!   に該当する。palette 軸もないため [`crate::recipe::FocusRingColor::Token`]
 //!   を使う。
 //! - **transition は不採用**: 表示切替が `clip`/`position` の可視性トグル
-//!   であり、`background` だけを遷移させると過渡的に未塗装の背景の上へ
-//!   文字が乗り本文と重なって可読性を損なう。参照サイトにも transition は
-//!   ない。
+//!   であり、`background` だけを遷移させると過渡的に未塗装の背景の上へ文字が
+//!   乗り可読性を損なう。参照サイトにも transition はない。
 //! - **角丸は `--fandhe-radius-md` を維持**: chakra 参照の `l2`（0.25rem 相当）
 //!   との差 0.125rem は、本テーマの button/card 系が `md` に収斂している
 //!   整合を優先し意図的に合わせない。
-//! - **背景トークンは `--fandhe-color-bg` を維持**: chakra 参照の
-//!   `bg.panel` 相当の専用パネル背景トークンは本テーマに未定義であり、
-//!   `bg`（light/dark 双方でコントラスト契約済み）で代替する。専用トークン
-//!   新設の是非は別途の評価事項とする。
+//! - **背景トークンは `--fandhe-color-bg` を維持**: chakra 参照の `bg.panel`
+//!   相当の専用トークンは本テーマに未定義であり、`bg`（light/dark 双方で
+//!   コントラスト契約済み）で代替する。専用トークン新設の是非は別途の評価事項。
 //!
 //! # セキュリティ不変条件
 //!

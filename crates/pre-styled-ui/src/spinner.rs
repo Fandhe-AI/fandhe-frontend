@@ -6,7 +6,7 @@
 //! [`spinner_decorative`]（`role`/`aria-label` を持たない装飾用途）を
 //! 埋め込む（呼び出し文脈。ボタン自身の `aria-busy` が既に読み上げ状態を
 //! 伝えるため、入れ子のライブリージョンを重ねない）。単体利用向けの
-//! [`spinner`] は引き続き `role="status"` + `aria-label` を持つ。回転
+//! [`spinner`] は `role="status"` + `aria-label` を持つ。回転
 //! アニメーションは recipe の `animation-*` longhand 宣言（
 //! `SPIN_KEYFRAMES_NAME` を参照する値のみ）と、[`css`] が追記する
 //! `@keyframes`/`@media (prefers-reduced-motion: reduce)` ブロックの組み
@@ -17,42 +17,38 @@
 //! # 参照サイトとの差分（イシュー #1567）
 //!
 //! chakra-ui の `Spinner`（recipe `spinner.ts`）・Radix Themes の
-//! `Spinner`（`spinner.css`）を基準に、以下の点を是正した（Ark UI /
-//! Radix Primitives には Spinner が存在しない、
-//! `docs/design/component-coverage-map.md` 586 行目）。
+//! `Spinner`（`spinner.css`）を基準にする（Ark UI / Radix Primitives には
+//! Spinner が存在しない、`docs/design/component-coverage-map.md` の spinner 行）。
 //!
-//! - **弧の形状とトラック**: 旧実装は全周に薄灰リング（トラック）を描き
-//!   `border-top-color` の 1 辺のみを palette 色にしていたため 1/4 弧に
-//!   留まり「読み込み中」の印象が弱かった。chakra-ui はトラックを持たず
-//!   上・右の半円弧のみを描く。本実装も `border-color` を
+//! - **弧の形状とトラック**: 全周に薄灰リング（トラック）を描き 1 辺のみを
+//!   palette 色にすると 1/4 弧に留まり「読み込み中」の印象が弱い。chakra-ui
+//!   はトラックを持たず上・右の半円弧のみを描く。本実装も `border-color` を
 //!   `var(--fandhe-spinner-track-color, transparent)`（既定透明）とし、
 //!   `border-top-color`/`border-inline-end-color` の 2 辺を
-//!   `var(--fandhe-palette)` にすることで半円弧を表現した。トラックを
-//!   表示したい呼び出し側は `--fandhe-spinner-track-color` を上書きできる
+//!   `var(--fandhe-palette)` にして半円弧を表現する。トラックを表示したい
+//!   呼び出し側は `--fandhe-spinner-track-color` を上書きできる
 //!   （chakra-ui `--spinner-track-color` 相当）。
-//! - **size スケール**: 旧実装（xs=0.5rem/sm=1rem/md=1.5rem/lg=2rem/
-//!   xl=2.5rem）は chakra-ui の 5 段（xs=0.75rem/sm=1rem/md=1.25rem/
-//!   lg=2rem/xl=2.5rem。md は Radix Themes size 3=20px とも一致）へ
-//!   統一した。
+//! - **size スケール**: chakra-ui の 5 段（xs=0.75rem/sm=1rem/md=1.25rem/
+//!   lg=2rem/xl=2.5rem。md は Radix Themes size 3=20px とも一致）。
 //! - **`box-sizing: border-box` の明示**: chakra-ui サイトのグローバル
 //!   リセットは `border-box` を敷いているため size が外寸で成立するが、
 //!   本ライブラリの利用者にはそのリセットがない。これが無いと xs
 //!   （0.75rem + 2px×2 = 16px 外寸）と sm（1rem = 16px）が同寸になり
-//!   2 段が視覚的に区別できないため明示した。
+//!   2 段が視覚的に区別できないため明示する。
 //! - **`flex-shrink: 0`**: ボタン内などの flex コンテナで潰れないよう
-//!   明示した（[`crate::skeleton`](mod@crate::skeleton) の前例と同型）。
-//! - **線幅・回転速度のカスタマイズ**: `border` shorthand を `border-width`
-//!   （既定 `var(--fandhe-spinner-thickness, 2px)`）/`border-style`/
-//!   `border-color` の 3 longhand へ分解し、`animation` shorthand も
-//!   `animation-duration`（既定 `var(--fandhe-spinner-duration, 0.6s)`）
-//!   等の longhand へ分解した（chakra-ui `borderWidth`/`animationDuration`
-//!   プロップ相当のカスタマイズ手段を custom property で提供する）。
-//!   既定 0.6s は chakra-ui 500ms・Radix Themes 800ms の帯内のため据え置く。
+//!   明示する（[`crate::skeleton`](mod@crate::skeleton) の前例と同型）。
+//! - **線幅・回転速度のカスタマイズ**: `border-width`（既定
+//!   `var(--fandhe-spinner-thickness, 2px)`）/`border-style`/`border-color` の
+//!   3 longhand と、`animation-duration`（既定
+//!   `var(--fandhe-spinner-duration, 0.6s)`）等の `animation-*` longhand を
+//!   使う（chakra-ui `borderWidth`/`animationDuration` プロップ相当を
+//!   custom property で提供する）。既定 0.6s は chakra-ui 500ms・Radix
+//!   Themes 800ms の帯内。
 //! - **`prefers-reduced-motion: reduce` での停止**: [`crate::skeleton`](mod@crate::skeleton)
-//!   （イシュー #1566）と同じ理由で新設した（両参照サイトともこの対応は
+//!   （イシュー #1566）と同じ理由で持つ（両参照サイトともこの対応は
 //!   持たないが、`docs/design/pre-styled-ui-interaction-visual-language.md`
-//!   §6 が個別対応を認めている）。「停止ではなく減速」という代替案も
-//!   検討したが、既存前例（skeleton・progress）と同じ「停止」を採用した。
+//!   §6 が個別対応を認めている）。「停止ではなく減速」という代替案ではなく、
+//!   既存前例（skeleton・progress）と同じ「停止」を採用する。
 //!
 //! 以下は参照サイトに存在する要素だが、意図的に合わせていない（理由付き）。
 //!
@@ -75,7 +71,7 @@
 //!   角丸は `--fandhe-radius-full` を維持する。
 //! - **コントラスト**: 弧は非テキスト UI 部品として WCAG 1.4.11 の 3:1 が
 //!   基準。palette トークンはライト/ダーク両値を [`crate::theme`] が持ち、
-//!   トラックを透明化したことで弧色のみが背景と対比する。
+//!   トラックが透明のため弧色のみが背景と対比する。
 //!
 //! # イシュー #2051 の shadcn/ui 突合
 //!
@@ -89,8 +85,7 @@
 //!   `size-*` ユーティリティ（docs 例は size-3/4/6/8 = 0.75/1/1.5/2rem の
 //!   4 段）を呼び出し側が直接指定する。本実装の [`Size`] 5 段
 //!   （xs=0.75rem/sm=1rem/md=1.25rem/lg=2rem/xl=2.5rem、イシュー #1678 で
-//!   軸自体が確定済み）はこの 4 段を包含する上位集合であり、追加の余地が
-//!   ない。
+//!   軸自体が確定済み）はこの 4 段を包含する上位集合である。
 //! - **状態（`data-*`）**: shadcn 側は `data-slot` のみを持ち、本実装の
 //!   `data-attr-vocabulary` が対象とする状態語彙は元々ゼロ（表示専用部品）
 //!   のため、対応する欠落もない。
@@ -98,20 +93,20 @@
 //!   本実装は既存の [`ColorPalette`] 軸（イシュー #606）を維持しつつ、
 //!   `style="--fandhe-palette: currentColor"` を呼び出し側が指定すれば
 //!   同じ追随を既存 API のまま再現できる（新規 API 不要、`site/themes/
-//!   spinner.md` に案内を追記）。
+//!   spinner.md` に案内あり）。
 //! - **合成パターン**: shadcn の docs（Button 先頭/末尾配置・Badge・Empty
-//!   state・Input Group・Item の 5 例）のうち、Button 先頭配置は既存の
-//!   [`crate::button::button`]（`ButtonProps::loading`）が既に再現していた。
-//!   Button 末尾配置・Badge・Empty state の 3 例を docs サイトの Examples
-//!   （`crates/docs-site/src/component_specs_nav_data.rs`）へ本クレートの
-//!   API のみで再現して追加し、ショーケース（`crates/docs-site/src/
-//!   showcase.rs`）の Demo へも合成行を 1 行追加した。Button 末尾配置は
-//!   従来 `pub(crate)` 限定だった [`spinner_decorative`] を公開 API 化する
-//!   ことで再現できた（下記詳細）。Item 合成は本クレートに `item` 部品が
-//!   存在しないため対象外とし、Issue 化はしない（[`crate::skeleton`](mod@crate::skeleton)
-//!   イシュー #2050 の shimmer 判断と同型）。Input Group 合成は
-//!   [`crate::input_group`] + [`crate::input`](mod@crate::input) で再現可能だが、Examples
-//!   へは追加していない。
+//!   state・Input Group・Item の 5 例）のうち、Button 先頭配置は
+//!   [`crate::button::button`]（`ButtonProps::loading`）が再現する。
+//!   Button 末尾配置・Badge・Empty state の 3 例は docs サイトの Examples
+//!   （`crates/docs-site/src/component_specs_nav_data.rs`）が本クレートの
+//!   API のみで再現し、ショーケース（`crates/docs-site/src/showcase.rs`）の
+//!   Demo にも合成行がある。Button 末尾配置は公開 API の
+//!   [`spinner_decorative`] で再現する（下記詳細）。Item 合成は本クレートに
+//!   `item` 部品が存在しないため対象外とし、Issue 化はしない
+//!   （[`crate::skeleton`](mod@crate::skeleton) イシュー #2050 の shimmer
+//!   判断と同型）。Input Group 合成は [`crate::input_group`] +
+//!   [`crate::input`](mod@crate::input) で再現可能だが、Examples には
+//!   含めていない。
 //!
 //! 参照競合の判定（既存 golden・視覚言語を優先し、shadcn の値へは寄せない）:
 //!
@@ -336,20 +331,17 @@ pub fn spinner(props: &SpinnerProps<'_>) -> Node {
 /// 引数。省略して `size` のみ選択すると `variant_classes` が
 /// `color-palette` 軸の既定値（`ColorPalette::Accent`）を補完してしまい、
 /// 非 accent palette のボタンでもスピナーの `--fandhe-palette` が accent
-/// 固定になり親ボタンの palette を上書きする（Medium severity のバグ
-/// 指摘の是正、PR #628 レビュー）。
+/// 固定になり親ボタンの palette を上書きする。
 ///
 /// # 公開 API 化（イシュー #2051）
 ///
-/// 当初 `pub(crate)` 限定だったが、[`crate::button::button`] の
-/// `loading: true` は Spinner を子ノード**先頭**へ固定配置するため、
-/// shadcn/ui Spinner が示す「ボタン末尾配置」「Badge 内合成」「Empty
-/// state 内合成」等の周囲テキストが既に読み込み状態を伝えている文脈では
-/// 呼び出し側が本関数を直接呼んで組み込む必要がある（モジュール冒頭
+/// [`crate::button::button`] の `loading: true` は Spinner を子ノード**先頭**
+/// へ固定配置するため、shadcn/ui Spinner が示す「ボタン末尾配置」「Badge 内
+/// 合成」「Empty state 内合成」等の周囲テキストが既に読み込み状態を伝えて
+/// いる文脈では、呼び出し側が本関数を直接呼んで組み込む（モジュール冒頭
 /// 「イシュー #2051 の shadcn/ui 突合」節参照）。[`spinner`]（`role`/
 /// `aria-label` 付き）をこうした文脈で使うと入れ子のライブリージョンや
-/// 冗長なアクセシブルネームを生むため、装飾用途が必要な呼び出し側は本関数を
-/// 使う。
+/// 冗長なアクセシブルネームを生むため、装飾用途は本関数を使う。
 ///
 /// # Examples
 ///
@@ -519,7 +511,7 @@ mod tests {
         assert!(html.contains("fd-spinner--size-sm"));
     }
 
-    /// Bugbot 指摘（PR #628）の回帰テスト: 非 accent palette のボタンに
+    /// 回帰テスト: 非 accent palette のボタンに
     /// 埋め込まれる装飾用途 Spinner が、その palette 軸を正しく反映する
     /// クラス（例: `fd-spinner--color-palette-danger`）を持ち、既定の
     /// `color-palette-accent` へ補完されないこと。

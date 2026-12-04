@@ -19,22 +19,20 @@
 //! （[`Slider::percent`](fandhe_frontend_headless_ui::slider::Slider::percent)
 //! から導出する `--fandhe-slider-percent` CSS custom property、モジュール
 //! doc「動的値は 1 点のみ」参照）は本モジュールの styled [`range`] が
-//! 一元的に組み立てる。headless 自由関数 `range` を呼び出し側が直接使うと
-//! この唯一の経路を経由せず塗りつぶしが描画されない事故を誘発するため、
-//! 意図的に非公開のまま [`range`] 内部からのみ委譲する。
+//! 一元的に組み立てる。headless 自由関数 `range` を直接使うとこの経路を
+//! 経由せず塗りつぶしが描画されない事故を誘発するため、意図的に非公開の
+//! まま [`range`] 内部からのみ委譲する。
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::slider::Slider`] も**あえて**
 //! 再エクスポートしない（[`crate::switch`] の `Switch` 非再エクスポートと
-//! 同じ理由）。`Slider` は `.root(disabled, attrs, children)` 等の inherent
-//! メソッドを持つが、これは headless 自由関数へそのまま委譲するのみで
-//! `size`/`palette` variant クラス・`--fandhe-slider-percent` を一切付与
-//! しない未スタイルの実体である。本モジュールが `Slider` を丸ごと再
-//! エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `slider_instance.root(...)`/`slider_instance.range(...)` を呼んでしまい、
-//! 見た目が静かに崩れる事故を誘発する。`Slider` による状態管理・hydration
-//! が必要な呼び出し側は `fandhe_frontend_headless_ui::slider::Slider` を
-//! 直接 import し、実際の描画は本モジュールの styled [`root`]/[`range`]
-//! （および再エクスポート済みのパーツ関数）を組み合わせて構築すること。
+//! 同じ理由）。`Slider` の `.root(disabled, attrs, children)` 等の inherent
+//! メソッドは headless 自由関数へそのまま委譲するのみで、`size`/`palette`
+//! variant クラス・`--fandhe-slider-percent` を付与しない未スタイルの実体
+//! であり、呼び出し側が（styled 層のつもりで）`slider_instance.root(...)`/
+//! `slider_instance.range(...)` を呼ぶと見た目が静かに崩れる。状態管理・
+//! hydration が必要な呼び出し側は `fandhe_frontend_headless_ui::slider::Slider`
+//! を直接 import し、描画は本モジュールの styled [`root`]/[`range`]（および
+//! 再エクスポート済みのパーツ関数）で構築すること。
 //!
 //! # 動的な値は `--fandhe-slider-percent` の 1 点のみ（chakra-ui/Zag.js 方式）
 //!
@@ -44,9 +42,9 @@
 //! [`crate::number_input`]/[`crate::switch`] とは異なり、本コンポーネントは
 //! `crate::css::drop_style_attr` 相当のヘルパを本モジュール内に個別実装
 //! し（`drop_style_attr`、`crates/headless-ui/src/progress.rs` の同名
-//! ヘルパと同型の判断）、呼び出し側 `attrs` に含まれる `style`（大文字小文字
-//! を無視）を除去してからフレームワーク側の `style` を優先する（重複属性
-//! による無効な HTML 出力・後勝ちの非決定的な描画を防ぐ、fail-closed）。
+//! ヘルパと同型の判断）、呼び出し側 `attrs` の `style`（大文字小文字を
+//! 無視）を除去してからフレームワーク側の `style` を優先する（重複属性に
+//! よる無効な HTML 出力・後勝ちの非決定的な描画を防ぐ、fail-closed）。
 //!
 //! # `size`/`palette` variant
 //!
@@ -77,31 +75,28 @@
 //!
 //! # イシュー #1505: トラック・レンジ・サムのスタイル調整（親 #1504 の 1/2）
 //!
-//! 参考サイト（chakra-ui/Radix Themes/Radix Primitives/ark-ui）視覚比較に
-//! 基づき、`root`/`thumb` の disabled を共通ビジュアル言語
-//! （[`crate::recipe::disabled_declarations`]、イシュー #1425）へ、
-//! `thumb` の `:focus-visible` を共通フォーカスリングトークン
-//! （[`crate::recipe::focus_ring_declarations`]、イシュー #1424）へ置換し、
-//! `track`/`range`/`thumb` の角丸を `var(--fandhe-radius-full, 999px)`
-//! トークンへ統一した（フォールバックは codex-review 指摘、PR #1777 で
-//! 追加。`timeline` の `var(--fandhe-radius-full, 9999px)` と同型）。`thumb` へは参考サイト共通の「白面 + 影」表現
-//! （`box-shadow: var(--fandhe-shadow-sm)`）と hover/transition
-//! フィードバック（[`crate::recipe::hover_bg_muted`]/
-//! [`crate::recipe::transition_declarations`]）を追加した。`thumb` は常時
-//! 「白面 + palette ボーダー」の outline 表現（checked/unchecked のような
-//! 二値状態を持たない）であるため、solid 面向けの `hover_bg_solid` ではなく
-//! `hover_bg_muted` を選んだ（`recipe` 内コメント参照）。
+//! 参考サイト（chakra-ui/Radix Themes/Radix Primitives/ark-ui）の視覚比較に
+//! 基づく。`root`/`thumb` の disabled は共通ビジュアル言語
+//! （[`crate::recipe::disabled_declarations`]、イシュー #1425）、`thumb` の
+//! `:focus-visible` は共通フォーカスリングトークン
+//! （[`crate::recipe::focus_ring_declarations`]、イシュー #1424）を使い、
+//! 角丸は `var(--fandhe-radius-full, 999px)`（`timeline` の
+//! `var(--fandhe-radius-full, 9999px)` と同型）に揃える。`thumb` には
+//! 「白面 + 影」（`box-shadow: var(--fandhe-shadow-sm)`）と hover/transition
+//! （[`crate::recipe::hover_bg_muted`]/[`crate::recipe::transition_declarations`]）
+//! を付ける。`thumb` は常時「白面 + palette ボーダー」の outline 表現
+//! （二値状態を持たない）であるため、solid 面向けの `hover_bg_solid` ではなく
+//! `hover_bg_muted` を選ぶ（`recipe` 内コメント参照）。
 //! `--fandhe-slider-percent` 由来の位置プロパティ（`transform`/`left`/`top`）
 //! には transition を掛けない（ドラッグ追従の即時性維持、angle-slider
-//! （イシュー #1445/PR #1728）と同型の判断）。
+//! （イシュー #1445）と同型の判断）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - headless 層と同じく range slider（複数 thumb）・pointer ドラッグ/
 //!   キーボード操作の DOM 配線はスコープ外（`fandhe_frontend_headless_ui::slider`
 //!   モジュール doc 参照）。Marker/MarkerGroup は下記「イシュー #2020」節の
-//!   とおり本イシューでスタイル対応済みであり、この行の対象外（#1505/#1506
-//!   完了時点ではスコープ外だった名残の記述を #2020 で更新）。
+//!   とおりスタイル対応済みで、この行の対象外。
 //! - `examples/headless-pre-styled-ui`（crates.io バージョン依存）への
 //!   Slider 追加は、未公開の新バージョンを参照できないため本イシューの
 //!   スコープ外とする（[`crate::number_input`] 冒頭 rustdoc の先例どおり
@@ -113,50 +108,40 @@
 //! # イシュー #1506: マーカー・ラベル・値テキストと orientation 2 方向
 //! （親 #1504 の 2/2）
 //!
-//! 参考サイト（chakra-ui/Radix Themes/Radix Primitives/ark-ui）視覚比較に
-//! 基づき、#1505 が残した残りの担当範囲（マーカー・ラベル・値テキストの
-//! 型階層、vertical 方向の実バグ）を是正した。
+//! 参考サイト（chakra-ui/Radix Themes/Radix Primitives/ark-ui）の視覚比較に
+//! 基づく、マーカー・ラベル・値テキストの型階層と vertical 方向の状態規則。
 //!
 //! ## ラベル・値テキストの型階層
 //!
 //! - `label`: angle-slider（#1446、ark-ui 基準）の uppercase +
 //!   letter-spacing は採らない（参照サイトの linear slider にはない表現の
-//!   ため）。「通常ケース・medium ウェイト・前景色」の型階層のみを追加
-//!   （`font-weight`/`color`/`line-height`）。
-//! - `value-text`: #1505 完了時点で base 宣言が皆無で CSS ブロック自体が
-//!   出力されない状態だった（angle-slider の #1446 是正前と同一）。
-//!   `font-size`/`color`（`fg-muted`、`theme.rs` のコントラスト検証ペア
-//!   `("fg-muted", "bg")` 登録済み）/`line-height`/
+//!   ため）。「通常ケース・medium ウェイト・前景色」（`font-weight`/
+//!   `color`/`line-height`）のみ持つ。
+//! - `value-text`: `font-size`/`color`（`fg-muted`、`theme.rs` のコントラスト
+//!   検証ペア `("fg-muted", "bg")` 登録済み）/`line-height`/
 //!   `font-variant-numeric: tabular-nums`（値変動時に幅がぶれない）を
-//!   base として新設した。size 連動（root スコープ custom property）は
-//!   行わない。参照サイトの linear slider はラベル・値テキストをスライダー
-//!   size に関わらず一定の text-sm で表示するため（angle-slider の
-//!   大型ダイヤル読み出しとは役割が異なる）。
+//!   base とする。size 連動は行わない（参照サイトの linear slider は
+//!   スライダー size に関わらず一定の text-sm で表示するため）。
 //! - `label`/`value-text` は非インタラクティブなテキストのため hover/
 //!   transition は追加しない（angle-slider #1446 と同じ判断）。
 //!
 //! ## マーカー: #1505/#1506 完了時点は意図的非採用（#2020 で解消）
 //!
 //! #1505/#1506 完了時点では headless anatomy（`crates/headless-ui/src/slider.rs`）
-//! に Marker/MarkerGroup パーツが存在せず、意図的非採用としていた。その後
-//! イシュー #1904（PR #1875、親 #1621）で headless 側に `marker_group`/
-//! `marker` anatomy パーツが追加済みであり、本モジュールはイシュー #2020 で
-//! これへ追随し styled [`marker_group`]/[`marker`] を新設した（詳細は下記
-//! 「イシュー #2020」節参照）。この節の記述は当時の判断の記録として残す。
+//! に Marker/MarkerGroup パーツが存在せず、意図的非採用としていた。headless
+//! 側にはイシュー #1904 で `marker_group`/`marker` が追加済みで、本モジュール
+//! は styled [`marker_group`]/[`marker`] を提供する（下記「イシュー #2020」節）。
 //!
-//! ## vertical 状態規則の再設計（実バグ修正）
+//! ## vertical 状態規則
 //!
-//! #1505 完了時点の `thumb` vertical 状態規則は `top` アンカー
-//! （`top: var(--fandhe-slider-percent, 0%)`）で、`range`（`bottom: 0;
-//! height: var(--fandhe-slider-percent)`、下から上へ伸長）と増加方向が
-//! **逆転**していた（percent=100 のとき range は全高を塗るが thumb は
-//! 最下端へ移動する不具合）。`thumb` を `bottom` アンカーへ変更し、
-//! `transform` の Y 成分を `-50%`（top アンカー用）から `+50%`（bottom
-//! アンカー用）へ反転してつまみ中心を位置点に載せることで、range と
-//! 増加方向を一致させた。`--fandhe-slider-percent` 1 点伝搬（headless 側の
-//! 値は 1 系統のまま）という既存契約は不変で、CSS の参照プロパティのみを
-//! 切り替えている。`control`/`track`/`range` の既存 vertical 規則と root の
-//! column レイアウトは参照サイトと整合しており変更していない。
+//! `thumb` の vertical 状態規則は `bottom` アンカーで、`transform` の Y 成分
+//! は `+50%`（つまみ中心を位置点に載せる）である。`range`（`bottom: 0;
+//! height: var(--fandhe-slider-percent)`、下から上へ伸長）と増加方向を
+//! 一致させるためで、`top` アンカーだと percent=100 のとき range は全高を
+//! 塗るが thumb は最下端へ移動して逆転する。`--fandhe-slider-percent` 1 点
+//! 伝搬（headless 側の値は 1 系統のまま）という契約は不変で、CSS の参照
+//! プロパティのみを切り替える。`control`/`track`/`range` の vertical 規則と
+//! root の column レイアウトは参照サイトと整合している。
 //!
 //! # イシュー #2020: shadcn/ui 突合
 //!
@@ -165,18 +150,14 @@
 //! ションで、disabled・vertical・size 等の単一値バリアントは撮影されて
 //! いない。複数 thumb は headless-ui が `#741` 以来一貫してスコープ外と
 //! している構造的制約（anatomy に thumb 複数化・`data-index` 等の機構が
-//! ない）であり、Themes 層だけでは対応不可能なため本イシューでも意図的
-//! 非採用のまま据え置く（対応する場合は headless-ui 側の新規イシューから
-//! 着手する必要がある）。
+//! ない）であり、Themes 層だけでは対応不可能なため意図的非採用とする
+//! （対応する場合は headless-ui 側の新規イシューから着手する必要がある）。
 //!
-//! 一方、突合作業中に「マーク・値表示の有無」という既存ギャップ（shadcn/ui
-//! 自体はマークを持たないが、参考 4 サイトの chakra-ui/Radix Themes/Radix
-//! Primitives/ark-ui は Marker 相当を持つ）が判明した。headless anatomy
-//! （`fandhe_frontend_headless_ui::slider::marker_group`/`marker`）は
-//! イシュー #1904（PR #1875、親 #1621）で既に追加済みだったが、本モジュール
-//! の styled 層は追随しておらず未スタイルのままだった。上記「マーカー」節の
-//! とおり、本イシューでこの Themes 側追随ギャップを解消し、styled
-//! [`marker_group`]/[`marker`] を新設した。
+//! shadcn/ui 自体はマークを持たないが、参考 4 サイトの chakra-ui/Radix
+//! Themes/Radix Primitives/ark-ui は Marker 相当を持ち、headless anatomy
+//! （`fandhe_frontend_headless_ui::slider::marker_group`/`marker`）にも
+//! ある。styled [`marker_group`]/[`marker`] は上記「マーカー」節のとおり
+//! 本イシューで提供する。
 //!
 //! ## マーカーのスタイル方針
 //!
@@ -184,22 +165,19 @@
 //!   オーバーレイコンテナ（`inset: 0` 相当）。`pointer-events: none` を
 //!   付与し、`track`/`thumb` のクリック・ドラッグ判定を奪わない。
 //! - `marker`: [`range`]/[`thumb_styled`] と同型の「動的値は 1 属性の
-//!   `style` のみ」方針を踏襲し、`--fandhe-slider-marker-percent` custom
+//!   `style` のみ」方針で、`--fandhe-slider-marker-percent` custom
 //!   property で位置を伝搬する（[`marker`] 関数のみが計算・付与する）。
 //!   horizontal は `left` + `translateX(-50%)`、vertical
 //!   （`data-orientation="vertical"`）は `thumb` と同じ `bottom` アンカー
 //!   方式に切り替える。`data-state`（`under-value`/`over-value`/
 //!   `at-value`）で色を作り分け、`under-value`/`at-value` は `range` と
-//!   揃えた palette 色、`over-value` は `--fandhe-color-fg-muted`（イシュー
-//!   #2020 PR #2167 レビュー指摘 P1: 旧実装は `track` と同一トークン
-//!   `--fandhe-color-border` を使い track 上で完全に同化していたため、実
-//!   コントラストのあるトークンへ変更した）とする。marker 自体も track と
-//!   同じ丈だと range/track に重なる部分が同化するため、track 高より一回り
-//!   高くして上下へ突出させ、加えて `--fandhe-color-bg`（ページ背景色）1px
-//!   の `box-shadow` リングで track/range いずれの背景色に対しても輪郭が
-//!   見えるようにしている（同レビュー指摘）。既存デザイントークン
-//!   （`--fandhe-color-*`/`--fandhe-radius-full`）のみを再利用し、新規
-//!   トークンは追加しない。
+//!   揃えた palette 色、`over-value` は `--fandhe-color-fg-muted`（`track`
+//!   と同一トークン `--fandhe-color-border` だと track 上で完全に同化する
+//!   ため）。marker は track 高より一回り高くして上下へ突出させ、
+//!   `--fandhe-color-bg`（ページ背景色）1px の `box-shadow` リングで
+//!   track/range いずれの背景色に対しても輪郭が見えるようにする。
+//!   既存デザイントークン（`--fandhe-color-*`/`--fandhe-radius-full`）のみを
+//!   再利用し、新規トークンは追加しない。
 //! - angle-slider（[`crate::angle_slider`]）は円形スライダー固有の理由
 //!   （目盛りを `control` の多層 `background` グラデーションで CSS-only
 //!   再現しているため DOM マーカーが不要）でマーカーを意図的に非スタイル
@@ -361,7 +339,7 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("width", "auto"),
                 decl("height", "var(--fandhe-slider-track-length, 12rem)"),
-                // イシュー #2216 codex-review 指摘 P1: `root` は
+                // イシュー #2216: `root` は
                 // `flex-direction: column`（`align-items` 既定値 `normal`
                 // は auto 幅の子を stretch する）であり、この `control` の
                 // `width: auto` は `label`（テキスト幅）まで幅を広げられる。
@@ -384,14 +362,12 @@ fn recipe() -> SlotRecipe {
                 decl("position", "relative"),
                 decl("width", "100%"),
                 decl("height", "var(--fandhe-slider-track-height, 0.375rem)"),
-                // イシュー #1505: 角丸をトークン化（`999px` リテラル →
-                // `var(--fandhe-radius-full, 999px)`。angle-slider #1728 と
-                // 同型の是正、参照 4 サイト（chakra-ui/Radix Themes/Radix
-                // Primitives/ark-ui）いずれも完全な pill 形状のため計算結果は
-                // 不変）。フォールバックは `--fandhe-radius-full` 未定義の
-                // 既存カスタムテーマ（`Theme::empty()` ベース）で角丸が
-                // 初期値 `0` へ落ちる互換性破壊を防ぐための codex-review
-                // 指摘（PR #1777、threadId: PRRT_kwDOTarxgc6eICfZ）対応。
+                // イシュー #1505: 角丸は `var(--fandhe-radius-full, 999px)`
+                // （参照 4 サイト（chakra-ui/Radix Themes/Radix
+                // Primitives/ark-ui）いずれも完全な pill 形状）。フォール
+                // バックは `--fandhe-radius-full` 未定義の既存カスタムテーマ
+                // （`Theme::empty()` ベース）で角丸が初期値 `0` へ落ちる
+                // 互換性破壊を防ぐ。
                 decl("border-radius", "var(--fandhe-radius-full, 999px)"),
                 // トラック色は既存の `var(--fandhe-color-border)` を維持する
                 // （参照 4 サイトいずれも「淡いニュートラル面」であり、
@@ -517,13 +493,12 @@ fn recipe() -> SlotRecipe {
         .state(
             "thumb",
             StateCondition::FocusVisible,
-            // イシュー #1505: `outline`/`outline-offset` 直書きを
-            // `focus_ring_declarations`（イシュー #1424 共通トークン
-            // `--fandhe-focus-ring-*`・`--fandhe-color-focus-ring` 経由）へ
-            // 置換。`FocusRingColor::Palette` は選択中の palette へリング色
-            // を連動させる（angle-slider #1728 と同型）。フォールバック値は
-            // 旧実装と同じ `2px`/`var(--fandhe-color-accent)` のため、
-            // 新トークン未定義の既存カスタムテーマでも見た目は不変。
+            // イシュー #1505: `focus_ring_declarations`（イシュー #1424
+            // 共通トークン `--fandhe-focus-ring-*`・
+            // `--fandhe-color-focus-ring` 経由）。`FocusRingColor::Palette` は
+            // 選択中の palette へリング色を連動させる（angle-slider と同型）。
+            // フォールバック値は `2px`/`var(--fandhe-color-accent)` のため、
+            // トークン未定義の既存カスタムテーマでも見た目は不変。
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
         // イシュー #2020: `marker-group`/`marker` の styled 化（headless
@@ -547,11 +522,10 @@ fn recipe() -> SlotRecipe {
                 decl("left", "var(--fandhe-slider-marker-percent, 0%)"),
                 decl("transform", "translate(-50%, -50%)"),
                 decl("width", "2px"),
-                // イシュー #2020 PR #2167 レビュー指摘 P1（codex/Bugbot）:
-                // トラック高と同じ丈だと under/at-value（range と同色）・
-                // over-value（旧: track と同色）のいずれも背景へ同化して
-                // 視認できない。track 高より一回り高くしてトラック上下へ
-                // 突出させ、track/range に重ならない部分（`control` の空白
+                // イシュー #2020: トラック高と同じ丈だと under/at-value
+                // （range と同色）は背景へ同化して視認できない（over-value も
+                // track と同色にすると同様）。track 高より一回り高くしてトラック
+                // 上下へ突出させ、track/range に重ならない部分（`control` の空白
                 // 領域）で常に輪郭が見えるようにする。
                 decl(
                     "height",
@@ -596,9 +570,8 @@ fn recipe() -> SlotRecipe {
             // `disabled_declarations()` が既に全体へ視覚適用済みのため個別
             // 追加しない、上記コメント参照）と同じ判断で、marker の
             // disabled 専用宣言は追加しない。
-            // イシュー #2020 PR #2167 レビュー指摘 P1: 旧 `--fandhe-color-border`
-            // は `track` の背景そのものと同色（同一トークン参照）のため
-            // over-value のマーカーが track 上で完全に同化していた。
+            // `--fandhe-color-border` は `track` の背景そのものと同色（同一
+            // トークン参照）で over-value のマーカーが同化するため使わない。
             // `--fandhe-color-fg-muted` はライト/ダーク双方で `border` より
             // 明確に濃く（例: light `#4a4a4a` vs `border` の `#d9d9d9`）、
             // track 背景との実コントラストを確保する。
@@ -854,7 +827,7 @@ mod tests {
 
     #[test]
     fn stylesheet_links_marker_to_over_value_state() {
-        // イシュー #2020 PR #2167 レビュー指摘 P1: 未到達（over-value）の
+        // イシュー #2020: 未到達（over-value）の
         // マーカーは track 背景（`--fandhe-color-border`）そのものではなく、
         // 実コントラストが確保された `--fandhe-color-fg-muted` で塗る契約を
         // 固定する（track と同色だと同化して視認できないため）。
@@ -867,7 +840,7 @@ mod tests {
 
     #[test]
     fn stylesheet_marker_protrudes_past_track_height_and_has_bg_ring() {
-        // イシュー #2020 PR #2167 レビュー指摘 P1: track と同じ高さの
+        // イシュー #2020: track と同じ高さの
         // マーカーは range/track に完全に重なり視認できないため、track より
         // 高くして突出させ、かつページ背景色のリング（box-shadow）で
         // track/range いずれの色に対しても輪郭が見えるようにする契約を
@@ -901,13 +874,11 @@ mod tests {
     #[test]
     fn stylesheet_uses_radius_full_token_for_track_range_thumb() {
         let css = stylesheet();
-        // イシュー #1505: `999px` リテラルをトークン化した契約を固定する
-        // （angle-slider #1728 と同型）。フォールバックは codex-review 指摘
-        // （PR #1777）を受け `var(--fandhe-radius-full, 999px)` の形（`timeline`
-        // の `var(--fandhe-radius-full, 9999px)` と同型）とし、`999px` の
-        // 生リテラル自体はフォールバック値としてのみ残す。イシュー #2020 で
-        // `marker` にも同トークンを追加したため、対象は track/range/thumb/
-        // marker の 4 箇所（旧 3 箇所から更新）。
+        // イシュー #1505: 角丸がトークン化されている契約を固定する。
+        // フォールバックは `var(--fandhe-radius-full, 999px)` の形
+        // （`timeline` の `var(--fandhe-radius-full, 9999px)` と同型）で、
+        // `999px` の生リテラルはフォールバック値としてのみ残る。対象は
+        // track/range/thumb/marker の 4 箇所。
         assert_eq!(
             css.matches("border-radius: var(--fandhe-radius-full, 999px);")
                 .count(),
@@ -917,8 +888,7 @@ mod tests {
 
     #[test]
     fn radius_full_fallback_keeps_pill_shape_on_theme_without_radius_full_token() {
-        // イシュー #1505 codex-review 指摘（PR #1777, threadId: PRRT_kwDOTarxgc6eICfZ）:
-        // `var(--fandhe-radius-full)` をフォールバックなしで参照すると、
+        // イシュー #1505: `var(--fandhe-radius-full)` をフォールバックなしで参照すると、
         // `--fandhe-radius-full` を定義しない `Theme::empty()` ベースの
         // 既存カスタムテーマでは宣言全体が computed-value time に無効化され、
         // `track`/`range`/`thumb` の角丸が初期値の `0` に落ちる

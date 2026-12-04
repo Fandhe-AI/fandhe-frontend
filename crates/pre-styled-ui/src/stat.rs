@@ -34,12 +34,9 @@
 //! クラスは `root` パーツのみへ付与し（[`root`] 参照）、`value-text` の
 //! `font-size` への伝搬は root スコープの CSS custom property
 //! （`--fandhe-stat-value-font-size`）の通常の CSS 継承で行う
-//! （[`crate::timeline`]/[`crate::switch`] と同型のパターン。かつて
-//! `variant(Size, "value-text", ...)` として `value-text` slot 自身への
-//! コンパウンドセレクタで登録していたが、`value-text` パーツは `class` を
-//! 一切出力しないためこのセレクタは実レンダリング結果に決して一致せず、
-//! Sm/Lg の font-size 変更が無効化する死んだ CSS だった。イシュー #769
-//! レビュー指摘で発覚し custom property 経由へ修正した）。
+//! （[`crate::timeline`]/[`crate::switch`] と同型のパターン。`value-text`
+//! パーツは `class` を一切出力しないため、`value-text` slot 自身への
+//! コンパウンドセレクタは実レンダリング結果に一致せず無効になる）。
 //!
 //! # increase/decrease indicator の矢印表現（外部リソース非参照）
 //!
@@ -63,18 +60,17 @@
 //! # 参考サイト基準への調整（イシュー #1568）
 //!
 //! chakra-ui v3 の Stat slot recipe（`packages/react/src/theme/recipes/
-//! stat.ts`）と比較し、以下を是正した:
+//! stat.ts`）と比較した、以下の調整を持つ:
 //!
-//! - **size**: `Sm` の value-text font-size を `lg` から `xl` へ改め、
-//!   `Xs`=`lg`→`Sm`=`xl`→`Md`=`2xl`→`Lg`=`3xl`→`Xl`=`4xl` の等差 1 段進行に
-//!   した（旧`Xs`=`xs`は label の `sm` より値が小さくなる逆転だったため）。
+//! - **size**: `value-text` の font-size は `Xs`=`lg`→`Sm`=`xl`→`Md`=`2xl`→
+//!   `Lg`=`3xl`→`Xl`=`4xl` の等差 1 段進行（`Xs`=`xs` だと label の `sm` より
+//!   値が小さくなる逆転になるため、`Sm` は `lg` ではなく `xl`）。
 //! - **タイポグラフィ細部**: `value-text` に `line-height:
 //!   var(--fandhe-font-line-height-tight)` と `letter-spacing: -0.025em`
-//!   （chakra recipe の `letterSpacing: tight` 実測値）を追加。`value-unit`/
-//!   `help-text` の font-size を `sm` から `xs` へ改め、`value-unit` に
-//!   `font-weight: normal` / `letter-spacing: normal`（chakra の
-//!   `letterSpacing: initial` 相当、親 `value-text` の semibold/tight を
-//!   打ち消す）を追加。
+//!   （chakra recipe の `letterSpacing: tight` 実測値）。`value-unit`/
+//!   `help-text` の font-size は `xs`、`value-unit` は `font-weight: normal` /
+//!   `letter-spacing: normal`（chakra の `letterSpacing: initial` 相当、親
+//!   `value-text` の semibold/tight を打ち消す）。
 //! - **余白**: `root` に `margin: 0`（`<dl>` の UA 既定 `margin-block: 1em`
 //!   を打ち消す、[`crate::heading`](mod@crate::heading) の marginless 方針と同型）、`label` を
 //!   `display: flex; gap: var(--fandhe-space-1)`、`help-text` を
@@ -83,8 +79,7 @@
 //!   `down-indicator` には `flex-shrink: 0` のみを付け margin は持たせない
 //!   （間隔は常に親側の `gap` が一括負担する。indicator 自身に
 //!   `margin-inline-end` を持たせると `value-text`/`label` の `gap` と
-//!   二重適用され過剰余白になるため、イシュー #1568 codex-review 指摘を
-//!   受けて是正した）。
+//!   二重適用され過剰余白になるため）。
 //!
 //! # letter-spacing リテラルと [`crate::heading`](mod@crate::heading) との整合トレードオフ
 //!
@@ -97,8 +92,8 @@
 //! # 意図的に合わせない点
 //!
 //! - **variant / colorPalette**: chakra recipe も `size` のみで
-//!   `colorPalette` は既定 gray のまま意味のある色差を持たない。Card
-//!   （[`crate::card`]）と同型の中立部品判断を継続する。
+//!   `colorPalette` は既定 gray のまま色差を持たない（上記「variant: `size`
+//!   のみ」節参照）。
 //! - **`data-type="up"/"down"` の非導入**: chakra は indicator に
 //!   `data-type` を付与するが、本実装は既に `up-indicator`/
 //!   `down-indicator` の別パーツで方向を表現済みであり、`data-type` を
@@ -114,10 +109,9 @@
 //!   使うが、本テーマの `success-fg`/`danger-fg` は solid 面上の白文字
 //!   （`#ffffff`）であり `fg.success` の類似物ではないため、塗り三角には
 //!   `--fandhe-color-success-emphasized`/`--fandhe-color-danger-emphasized`
-//!   （背景として塗れる面トークン）を引き続き使う。
+//!   （背景として塗れる面トークン）を使う。
 //! - **indicator 形状**: chakra は 1em の svg 矢印だが、塗り三角（0.75em）
-//!   は線画矢印より視覚重量が大きいため、1em へ拡大せず既存の 0.75em を
-//!   維持する。
+//!   は線画矢印より視覚重量が大きいため、1em へ拡大せず 0.75em を維持する。
 //! - **`space-1.5` 相当の余白トークン**: chakra の `label` は
 //!   `gap: 1.5`（0.375rem 相当）だが本テーマにその段のトークンが存在しない
 //!   ため、最近傍の `var(--fandhe-space-1)` で代替する。
@@ -125,7 +119,7 @@
 //! # delta パートと tone 軸（イシュー #3138）
 //!
 //! up/down-indicator（矢印付き・色が方向に固定）では表現できない「矢印なし・
-//! 意味だけを色で示す増減率」を [`delta`] パートで追加する。chakra-ui の
+//! 意味だけを色で示す増減率」を [`delta`] パートで持つ。chakra-ui の
 //! `colorPalette` 軸相当だが、本モジュールは Card と同じく中立部品判断を
 //! 継続し root へ `color-palette` 軸は追加しない。代わりに `delta` パート
 //! 単独に [`StatDeltaTone`]（`tone` 軸）を付与する。[`mod@crate::text`] への
@@ -135,11 +129,10 @@
 //!
 //! `tone` 軸は `root` の `size` 軸とは独立しており、`default_variant` を
 //! 一切登録しない（[`Shape`](crate::recipe::Shape) と同型の判断）。このため
-//! `tone` を指定しない・登録しない呼び出しが存在しても `root` の class 出力
-//! には一切影響しない（`composed_stat_snapshot` 固定テストが担保）。
-//! `data-tone` 属性方式は採らず class 方式のみとする（`data-*` 語彙拡張
-//! コストを避けるため、モジュール doc「`data-type="up"/"down"` の非導入」と
-//! 同じ判断）。
+//! `tone` の有無は `root` の class 出力に一切影響しない
+//! （`composed_stat_snapshot` 固定テストが担保）。`data-tone` 属性方式は
+//! 採らず class 方式のみとする（`data-*` 語彙拡張コストを避けるため、
+//! モジュール doc「`data-type="up"/"down"` の非導入」と同じ判断）。
 //!
 //! 配置は `delta` の base に `margin-inline-start: auto` を持たせることで
 //! 実現する。`label`（`display: flex`）・`value-text`（`display: flex`）の
@@ -303,7 +296,7 @@ fn recipe() -> SlotRecipe {
                 // indicator（up/down-indicator）と後続テキストの間隔を
                 // ここで一括負担する（indicator 自身に margin を持たせると
                 // value-text/label 側の gap と二重適用され過剰余白になる
-                // ため。イシュー #1568 codex-review 指摘）。
+                // ため。イシュー #1568）。
                 decl("gap", "var(--fandhe-space-1)"),
                 decl("font-size", "var(--fandhe-font-font-size-xs)"),
                 decl("color", "var(--fandhe-color-fg-muted)"),
@@ -319,8 +312,8 @@ fn recipe() -> SlotRecipe {
                 decl("width", "0.75em"),
                 decl("height", "0.75em"),
                 // margin は持たない: 間隔は親（value-text/label の gap、
-                // help-text の gap）が一括負担する（イシュー #1568
-                // codex-review 指摘。二重適用による過剰余白の是正）。
+                // help-text の gap）が一括負担する（イシュー #1568。
+                // 二重適用による過剰余白を避けるため）。
                 decl("clip-path", "polygon(50% 0%, 100% 100%, 0% 100%)"),
                 decl("background", "var(--fandhe-color-success-emphasized)"),
             ],
@@ -356,9 +349,8 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // イシュー #1568: chakra recipe（sm=xl/md=2xl/lg=3xl）に合わせ、
-        // Xs=lg→Sm=xl→Md=2xl→Lg=3xl→Xl=4xl の等差 1 段進行にした（旧 Xs=xs
-        // は label の sm より値が小さくなる逆転だったため是正、イシュー
-        // #1681 の非等差外挿は本イシューで解消）。
+        // Xs=lg→Sm=xl→Md=2xl→Lg=3xl→Xl=4xl の等差 1 段進行とする（Xs=xs
+        // では label の sm より値が小さくなる逆転になるため）。
         .size_variants(
             "root",
             &[
@@ -679,11 +671,10 @@ mod tests {
         assert!(out.contains("var(--fandhe-color-danger-emphasized)"));
     }
 
-    /// レビュー指摘（イシュー #769）の回帰テスト: `size` variant のセレクタは
-    /// 実際にクラスが付与される `root` パーツを対象にしなければならない。
-    /// `value-text` は `class` を出力しないため、`[data-part="value-text"]`
-    /// を対象にしたセレクタは実レンダリング結果に一致しない死んだ CSS になる
-    /// （かつての不具合、修正前は本テストが red だった）。
+    /// 回帰テスト: `size` variant のセレクタは実際にクラスが付与される
+    /// `root` パーツを対象にしなければならない。`value-text` は `class` を
+    /// 出力しないため、`[data-part="value-text"]` を対象にしたセレクタは
+    /// 実レンダリング結果に一致しない死んだ CSS になる。
     #[test]
     fn size_variant_selector_targets_root_not_value_text() {
         let out = css();
@@ -722,7 +713,7 @@ mod tests {
     }
 
     /// indicator は `flex-shrink: 0` のみを持ち、margin を持たないことを
-    /// 固定する（イシュー #1568 codex-review 指摘の是正。間隔は親（
+    /// 固定する（イシュー #1568。間隔は親（
     /// value-text/label/help-text）の `gap` が一括負担するため、indicator
     /// 自身に `margin-inline-end` を持たせると二重適用になる）。
     #[test]
@@ -740,7 +731,7 @@ mod tests {
     }
 
     /// help-text が indicator との間隔を `gap` で一括負担することを固定する
-    /// （イシュー #1568 codex-review 指摘の是正）。
+    /// （イシュー #1568）。
     #[test]
     fn help_text_has_gap_for_indicator_spacing() {
         let out = css();
