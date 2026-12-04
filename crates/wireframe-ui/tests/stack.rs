@@ -139,7 +139,7 @@ fn stack_css_declares_the_eight_selectors_with_fw_wire_prefix_only() {
 
 #[test]
 fn gap_class_does_not_share_the_size_scoped_custom_property_class() {
-    // コードレビュー指摘（イシュー #2610）の回帰: gap は Stack 専用の
+    // 回帰: gap は Stack 専用の
     // `fw-wire-stack-gap-*` class のみで表現し、`crate::size::css` が
     // 生成する共有 `fw-wire-size-*`（`--fw-wire-font-size`/
     // `--fw-wire-control-size` を同時定義する）を経由しない。

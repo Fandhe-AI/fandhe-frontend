@@ -154,7 +154,7 @@ fn frame_css_declares_the_seven_selectors_with_fw_wire_prefix_only_and_no_font_s
 
 #[test]
 fn padding_class_does_not_share_the_size_scoped_custom_property_class() {
-    // コードレビュー指摘（イシュー #2609、PR #2679）の回帰: padding は
+    // 回帰: padding は
     // Frame 専用の `fw-wire-frame-padding-*` class のみで表現し、
     // `crate::size::css` が生成する共有 `fw-wire-size-*`
     // （`--fw-wire-font-size`/`--fw-wire-control-size` を同時定義する）を
@@ -175,7 +175,7 @@ fn padding_class_does_not_share_the_size_scoped_custom_property_class() {
 
 #[test]
 fn frame_padding_css_is_derived_from_size_scale_control_size_not_duplicated() {
-    // コードレビュー指摘（P1、イシュー #2609/PR #2679）の回帰: Frame の
+    // 回帰: Frame の
     // padding 値は `size::SCALE` を唯一の正として動的に導出しなければ
     // ならない（直接リテラルを列挙してはならない）。`size::css()`
     // （公開 API、`--fw-wire-control-size` の出力元）から段階ごとの

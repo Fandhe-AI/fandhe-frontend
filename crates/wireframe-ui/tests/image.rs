@@ -184,9 +184,9 @@ fn image_css_places_linear_gradient_only_in_placeholder_rule() {
 /// `.fw-wire-image.fw-wire-image-placeholder` より後段に定義されるため、
 /// `background` shorthand を使うと後者が設定した `background-image`
 /// （バツ印のグラデーション）を `none` へリセットしてしまう
-/// （`Primary(true)` かつ `content: None` の組み合わせでバツ印が消える不具合、
-/// codex-review/Bugbot 双方の指摘）。`primary` ルールは `background-color`
-/// のみを上書きし、`background-image` を保持する契約を固定する。
+/// （`Primary(true)` かつ `content: None` の組み合わせでバツ印が消える不具合）。
+/// `primary` ルールは `background-color` のみを上書きし、
+/// `background-image` を保持する契約を固定する。
 #[test]
 fn primary_rule_does_not_reset_placeholder_background_image() {
     let css = fandhe_frontend_wireframe_ui::image::IMAGE_CSS;
@@ -218,8 +218,7 @@ fn primary_rule_does_not_reset_placeholder_background_image() {
 /// その値へ合わせる契約を固定する。`content: Some(node)`（アイコン等の
 /// スロット差し替え）で渡された子要素が `currentColor` を使う実装の場合、
 /// `color` が未設定のままだと継承された `--fw-wire-ink` 相当の色が
-/// `Primary(true)` の近黒背景へそのまま重なり実質的に不可視になる
-/// （Cursor Bugbot 指摘、PR #2719）。
+/// `Primary(true)` の近黒背景へそのまま重なり実質的に不可視になる。
 #[test]
 fn primary_rule_sets_color_to_x_color_variable_for_slotted_content_visibility() {
     let css = fandhe_frontend_wireframe_ui::image::IMAGE_CSS;
