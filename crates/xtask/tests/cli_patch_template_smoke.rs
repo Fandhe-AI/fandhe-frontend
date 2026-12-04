@@ -1,4 +1,4 @@
-//! `xtask patch-template-smoke` の CLI 契約に対する回帰テスト（イシュー #885）。
+//! `xtask patch-template-smoke` の CLI 契約に対する回帰テスト。
 //!
 //! `.github/workflows/ci.yml` の `template-app-wasm-smoke` ジョブは本テストが
 //! 固定する契約（終了コード・1 行サマリ書式・`[patch.crates-io]` 注入・
@@ -43,7 +43,7 @@ fn curl_available() -> bool {
 }
 
 /// テストごとに衝突しない一時ディレクトリを `<target>/tmp` 配下に作る
-/// （`cli_check_version_bump.rs::scratch_root` と同一方針。イシュー #637）。
+/// （`cli_check_version_bump.rs::scratch_root` と同一方針）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
         .map(PathBuf::from)
@@ -371,9 +371,9 @@ fn unresolvable_dep_gets_patch_crates_io_fallback_and_lock_removed() {
     );
 }
 
-/// イシュー #885 の Cursor Bugbot 指摘（"Partial patch causes source
-/// conflicts"）に対する回帰テスト。`fandhe-frontend-core` は crates.io で
-/// 解決可能だが、同じマニフェスト内の `fandhe-frontend-app` は未公開
+/// 部分パッチ（"Partial patch causes source conflicts"）に対する回帰テスト。
+/// `fandhe-frontend-core` は crates.io で解決可能だが、同じマニフェスト内の
+/// `fandhe-frontend-app` は未公開
 /// バージョンのため path override が必要になる。`fandhe-frontend-app` は
 /// リポジトリ側で `fandhe-frontend-core` への path 依存を持つため
 /// （`crates/app/Cargo.toml` と同型）、`fandhe-frontend-core` も

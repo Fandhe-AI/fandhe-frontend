@@ -1,5 +1,5 @@
 //! `.github/required-status-checks.json`（ruleset `main-protection` の
-//! `required_status_checks` の正のマニフェスト、イシュー #2325）が
+//! `required_status_checks` の正のマニフェスト）が
 //! `.github/workflows/*.yml` の実態と一致していることをオフラインに
 //! fail-closed で検知する契約テスト。
 //!
@@ -9,9 +9,7 @@
 //! check-run/commit status のうち ruleset `main-protection` の
 //! `required_status_checks` に含まれない context が 1 件でもあれば辞退
 //! する。これを満たすため ruleset は「PR で報告される全 context」を
-//! 個別列挙しているが、`.claude/rules/ci.md` は当初「`ci-complete` 等
-//! 3 件へ集約」という古い記述を残しており、実態と乖離していた
-//! （イシュー #2325）。本テストはワークフロー YAML とマニフェストの
+//! 個別列挙している。本テストはワークフロー YAML とマニフェストの
 //! ドリフトを `cargo test -p xtask` の時点で検知する第 1 層
 //! （マニフェスト ⇔ live ruleset の第 2 層は
 //! `xtask check-ruleset-sync`、`crates/xtask/tests/cli_check_ruleset_sync.rs`
@@ -160,10 +158,9 @@ fn strip_comment(line: &str) -> String {
 }
 
 /// `jobs:` 直下（インデント 2）のジョブ id 行かどうかを判定する
-/// （元は `workflow_ci_complete_needs.rs::job_name_at_indent2` と同一
-/// ロジックの意図的な複製だったが、イシュー #2325 codex-review 指摘を
-/// 受けてクォート付きキーの受理・未知表記の明示拒否〔panic〕を本関数側
-/// にのみ追加したため、現在はロジックが分岐している）。
+/// （`workflow_ci_complete_needs.rs::job_name_at_indent2` と同型だが、
+/// クォート付きキーの受理・未知表記の明示拒否〔panic〕を本関数側
+/// にのみ持つため、ロジックは分岐している）。
 fn job_id_at_indent2(stripped_line: &str) -> Option<String> {
     let trimmed_end = stripped_line.trim_end();
     if !trimmed_end.starts_with("  ") {
@@ -183,7 +180,7 @@ fn job_id_at_indent2(stripped_line: &str) -> Option<String> {
     // やインラインスカラー値付きキー等——は `strip_suffix(':')` が
     // `None` を返すが、それを黙って「ジョブ id 行ではない」として
     // 検知対象から除外すると required check 登録漏れを見逃す
-    // fail-open になる（イシュー #2325 codex-review 指摘）。CI 規約
+    // fail-open になる。CI 規約
     // （.claude/rules/ci.md）の反転判定原則に従い、未対応表記は
     // 明示的にパニックで拒否する。
     let name = match rest.strip_suffix(':') {
@@ -202,10 +199,9 @@ fn job_id_at_indent2(stripped_line: &str) -> Option<String> {
         return None;
     }
     // YAML の block mapping キーはクォート付き（`"job-id":`）も許容される
-    // ため、英数字・`_`・`-` の判定前にクォートを剥がす（イシュー #2325
-    // codex-review 指摘: クォート付きジョブ id を追加しても本関数が黙って
-    // 無視し、`all_workflow_files_are_classified` 等の検知が素通りして
-    // いた）。
+    // ため、英数字・`_`・`-` の判定前にクォートを剥がす（クォート付き
+    // ジョブ id を本関数が黙って無視すると、
+    // `all_workflow_files_are_classified` 等の検知が素通りする）。
     let unquoted = strip_matching_quotes(name);
     if unquoted.is_empty() {
         return None;
@@ -346,7 +342,7 @@ fn derive_expected_checks() -> (Vec<String>, Vec<(String, i64)>) {
             // いずれの拡張子もワークフローとして受理する。`yml` のみに
             // 限定すると `.yaml` で追加されたワークフローが分類表の検証
             // 対象から漏れ、未分類ファイル検知（`all_workflow_files_are_classified`）
-            // を素通りしてしまう（イシュー #2325 codex-review 指摘）。
+            // を素通りしてしまう。
             matches!(
                 p.extension().and_then(|s| s.to_str()),
                 Some("yml") | Some("yaml")
@@ -409,8 +405,7 @@ fn parse_manifest_contexts(body: &str) -> (bool, Vec<(String, i64)>) {
     // `python -m json.tool`（既定 ensure_ascii=True）や `jq`（既定でも
     // ASCII エスケープ）で整形し直すと非 ASCII context（日本語の context
     // 名を含む、本マニフェストには実在する）が `\uXXXX` へ変換され、
-    // 「実体は同一なのに全件不一致」という誤解を招く FAIL になる
-    // （デバッグ時に自分自身がこの誤りを踏んだ、イシュー #2325）。
+    // 「実体は同一なのに全件不一致」という誤解を招く FAIL になる。
     // 早期に区別できるメッセージで打ち切る。
     assert!(
         !body.contains("\\u") && !body.contains("\\\""),

@@ -2,8 +2,8 @@
 //! 固定バージョン・SHA256 チェックサムと、`Cargo.lock` が解決した
 //! `wasm-bindgen` クレートのバージョンとの同期ドリフトを検出する回帰テスト。
 //!
-//! TASK-10.3c（issue #117、`docs/design/docker-wasm-build-stage.md` §6 検証観点 2）の
-//! ギャップ補完として追加した。`dist-server/build.rs::expected_wasm_bindgen_version`
+//! TASK-10.3c（`docs/design/docker-wasm-build-stage.md` §6 検証観点 2）の
+//! ギャップ補完。`dist-server/build.rs::expected_wasm_bindgen_version`
 //! は Cargo.lock 解決済みバージョンとの完全一致をフェイルクローズで要求するため、
 //! `Dockerfile`・`ci.yml` の固定値がドリフトすると Docker ビルド・CI が
 //! **実行時**（イメージビルド・ワークフロー実行）まで待たないと失敗が判明しない。
@@ -14,13 +14,13 @@
 //! 依存追加のユーザー承認を得られない自動運転では「追加しない」側に倒す）。
 //! そのため抽出は行ベースの文字列一致に留める。
 //!
-//! イシュー #1274（`Fandhe-AI/actions/wasm-tool-install` composite action への
-//! 置換）以降、pin の宣言形式は Dockerfile（shell 代入 `KEY="value"`）と
+//! pin の宣言形式は Dockerfile（shell 代入 `KEY="value"`）と
 //! ci.yml（ワークフローレベル `env:` ブロックの YAML mapping `KEY: "value"`）
-//! で異なる。`extract_quoted_assignment` は両形式を受理する（`: "` / `="` の
+//! で異なる（ci.yml は `Fandhe-AI/actions/wasm-tool-install` composite action
+//! を使う）。`extract_quoted_assignment` は両形式を受理する（`: "` / `="` の
 //! いずれかを鍵の直後の区切りとして許容）。
 //!
-//! 4 テストの役割分担（イシュー #1218 で 3 本目、イシュー #1274 で 4 本目を追加）:
+//! 5 テストの役割分担:
 //! 1. `dockerfile_and_ci_pin_wasm_bindgen_version_in_sync_with_cargo_lock`:
 //!    `WASM_BINDGEN_VERSION` の全出現（Dockerfile の x86_64/aarch64 両分岐 +
 //!    ci.yml の env ブロック）と Cargo.lock 解決バージョンの突合。
@@ -29,10 +29,8 @@
 //!    x86_64 のみ）の SHA256 の突合。
 //! 3. `dockerfile_pins_known_wasm_bindgen_sha256_for_aarch64_archive`:
 //!    Dockerfile の aarch64 分岐 SHA256 は ci.yml に対応値が存在せず
-//!    他ファイルとの突合ができないため、既知の正値（PR #1214 の aarch64
-//!    実機 `sha256sum -c` 通過実績）とのハードコード突合で検知する
-//!    （イシュー #1216 評価 §5 の解消方式、イシュー #1218 で解消）。
-//! 4. `ci_yml_wasm_tool_install_steps_reference_env_pins_only`（イシュー #1274）:
+//!    他ファイルとの突合ができないため、既知の正値とのハードコード突合で検知する。
+//! 4. `ci_yml_wasm_tool_install_steps_reference_env_pins_only`:
 //!    ci.yml の pin は env ブロックへ単一宣言点化されたため、
 //!    `Fandhe-AI/actions/wasm-tool-install` 呼び出しステップが `with:` へ
 //!    リテラル版数/SHA256 を直書きしていないこと（= env コンテキスト参照の
@@ -43,18 +41,16 @@
 //!    取り違え（両方とも「env 参照である」ことだけを見る判定では検知でき
 //!    ない）も検知する。呼び出し自体が 1 件も存在しない場合（全ステップの
 //!    誤削除）も fail-closed に検知する。
-//! 5. `wasm_subworkspace_locks_resolve_wasm_bindgen_in_sync_with_cargo_lock`
-//!    （イシュー #1965）: ルートワークスペースから意図的に切り離された
+//! 5. `wasm_subworkspace_locks_resolve_wasm_bindgen_in_sync_with_cargo_lock`:
+//!    ルートワークスペースから意図的に切り離された
 //!    wasm サブワークスペース（`templates/app/wasm/`・
 //!    `examples/interactive-view-transitions/wasm/`）と、それらの
 //!    `crates/cli/` 同梱コピー（`include_str!` 用）が持つ独自
 //!    `Cargo.lock` の `wasm-bindgen` 解決バージョンを、ルート
 //!    `Cargo.lock`（テスト 1 が Dockerfile/ci.yml と突合済みの真値）と
-//!    突合する。PR #1891（0.2.128 更新）で examples 側 2 lock が
-//!    0.2.126 のまま取り残され、正本と同梱コピーが「揃って古い」ため
+//!    突合する。正本と同梱コピーが「揃って古い」場合は
 //!    `crates/cli/tests/example_publish_copy_drift.rs`（バイト一致検知）
-//!    もすり抜けた実績（イシュー #1964・PR #1981 で是正済み）を踏まえ、
-//!    このギャップを埋める。加えて、抽出関数
+//!    もすり抜けるため、このギャップを埋める。加えて、抽出関数
 //!    `extract_wasm_bindgen_version_from_lock` 単体に対する否定ケース
 //!    （前方一致パッケージの除外・フォーマット崩れの fail-closed 検知）
 //!    を単体テストとして持つ。
@@ -83,8 +79,7 @@ fn read_workspace_file(relative_path: &str) -> String {
 /// 別パッケージのブロックを誤って拾わないよう、`name = "wasm-bindgen"` を
 /// 完全一致（引用符込み）で探し、直後の `version = "..."` 行を読む。
 /// `label` はパニックメッセージにどの lock を走査したかを示す表示名
-/// （イシュー #1965 でルート `Cargo.lock` 専用の `cargo_lock_wasm_bindgen_version`
-/// から抽出し、wasm サブワークスペース lock にも再利用できるようにした）。
+/// （ルート `Cargo.lock` と wasm サブワークスペース lock で共用する）。
 fn extract_wasm_bindgen_version_from_lock(contents: &str, label: &str) -> String {
     let lines: Vec<&str> = contents.lines().collect();
     let name_line_index = lines
@@ -132,8 +127,8 @@ fn cargo_lock_wasm_bindgen_version() -> String {
 /// コピー（`fw new`/`fw new --example` の `include_str!` 用）の両方を
 /// 列挙する。同梱コピー同士の一致は `crates/cli/tests/template_publish_copy_drift.rs`・
 /// `crates/cli/tests/example_publish_copy_drift.rs` が担うが、「正本と
-/// 同梱コピーが揃って古い」状態（PR #1891 の取り残し、イシュー #1964 で
-/// 是正）はそれらのバイト一致検知ではすり抜けるため、ここで検知する。
+/// 同梱コピーが揃って古い」状態はそれらのバイト一致検知ではすり抜けるため、
+/// ここで検知する。
 ///
 /// 新しい wasm サブワークスペースを追加したときは本定数へ追記すること。
 const WASM_SUBWORKSPACE_LOCKS: &[&str] = &[
@@ -159,8 +154,8 @@ fn extract_quoted_assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 
 /// `key: "value"`（YAML mapping 形式）の代入から値を取り出す。
 ///
-/// イシュー #1274 で ci.yml の pin 宣言をワークフローレベル `env:` ブロック
-/// （YAML mapping）へ集約したため、Dockerfile の shell 代入形式
+/// ci.yml の pin 宣言はワークフローレベル `env:` ブロック
+/// （YAML mapping）へ集約されており、Dockerfile の shell 代入形式
 /// （`extract_quoted_assignment`）とは区切り文字（`=` vs `: `）が異なる。
 /// 外部 YAML パーサは追加しない方針（REQ-3）のため、行頭一致 + 引用符内
 /// 走査という同型の行ベース抽出に留める。
@@ -175,7 +170,7 @@ fn extract_yaml_quoted_assignment<'a>(line: &'a str, key: &str) -> Option<&'a st
 ///
 /// `Dockerfile`（x86_64/aarch64 の 2 分岐、shell 代入形式 `KEY="value"`）と
 /// `ci.yml`（ワークフローレベル env ブロック、YAML mapping 形式
-/// `KEY: "value"`）の両形式を受理する（イシュー #1274）。
+/// `KEY: "value"`）の両形式を受理する。
 fn extract_wasm_bindgen_versions(contents: &str) -> Vec<String> {
     contents
         .lines()
@@ -187,7 +182,7 @@ fn extract_wasm_bindgen_versions(contents: &str) -> Vec<String> {
         .collect()
 }
 
-/// `WASM_BINDGEN_SHA256` 宣言の全出現を抽出する（両形式対応、イシュー #1274）。
+/// `WASM_BINDGEN_SHA256` 宣言の全出現を抽出する（両形式対応）。
 fn extract_wasm_bindgen_sha256s(contents: &str) -> Vec<String> {
     contents
         .lines()
@@ -318,8 +313,8 @@ fn dockerfile_and_ci_pin_matching_wasm_bindgen_sha256_for_x86_64_archive() {
 ///
 /// aarch64 archive の SHA256 は ci.yml（GitHub-hosted runner は x86_64 のみ）
 /// に対応する値が存在しないため、`dockerfile_and_ci_pin_matching_wasm_bindgen_sha256_for_x86_64_archive`
-/// のような他ファイルとの突合ができない（イシュー #1216 評価
-/// `docs/ci/aarch64-docker-wasm-rebuild-ci-evaluation.md` §1.1・§3 論点 3 で
+/// のような他ファイルとの突合ができない
+/// （`docs/ci/aarch64-docker-wasm-rebuild-ci-evaluation.md` §1.1・§3 論点 3 で
 /// 特定した既知ギャップ）。本テストは既知値のハードコード突合でこの
 /// ギャップを埋める（同文書 §5 の解消方式）。
 ///
@@ -338,14 +333,9 @@ fn dockerfile_and_ci_pin_matching_wasm_bindgen_sha256_for_x86_64_archive() {
 /// 本テストが必ず fail し、古い aarch64 SHA256 の残置がすり抜けない
 /// （既知ペアの更新を強制する fail-closed 設計）。
 ///
-/// 現行既知値（0.2.128）の出所: upstream で wasm-bindgen 0.2.128（web-sys
-/// 0.3.105 / wasm-bindgen-futures 0.4.78 が `wasm-bindgen = "=0.2.128"` を
-/// 厳密要求するようになったための追随バンプ）が公開されたため、GitHub
-/// Releases から aarch64 archive を取得し `shasum -a 256` で算出した値
-/// （aarch64 実機での `sha256sum -c` 通過検証は本バンプでは実施していない）。
-/// これ以前の値（0.2.127）の出所はイシュー #1305（web-sys 0.3.104 が
-/// wasm-bindgen =0.2.127 を厳密要求するようになったための追随バンプ）で
-/// GitHub Releases から aarch64 archive を取得し `sha256sum` で算出した値。
+/// 現行既知値（0.2.128）は、GitHub Releases から aarch64 archive を取得し
+/// `shasum -a 256` で算出した値（aarch64 実機での `sha256sum -c` 通過検証は
+/// 実施していない）。
 #[test]
 fn dockerfile_pins_known_wasm_bindgen_sha256_for_aarch64_archive() {
     const KNOWN_VERSION: &str = "0.2.128";
@@ -397,7 +387,7 @@ fn dockerfile_pins_known_wasm_bindgen_sha256_for_aarch64_archive() {
 /// ci.yml の `Fandhe-AI/actions/wasm-tool-install` 呼び出しステップが、
 /// pin 値を `with:` へリテラル直書きせず、ワークフロー冒頭の env ブロック
 /// （`${{ env.WASM_BINDGEN_VERSION }}` 等）への参照のみで注入していることを
-/// 検証する（イシュー #1274）。
+/// 検証する。
 ///
 /// 背景: pin の正を env ブロックへ単一宣言点化した設計は、新規ステップが
 /// リテラル版数/SHA256 を直書きすると同期検知（本ファイル冒頭 2 テスト）の
@@ -510,12 +500,11 @@ fn ci_yml_wasm_tool_install_steps_reference_env_pins_only() {
 /// wasm サブワークスペース 4 lock（正本 2 件・`crates/cli/` 同梱コピー 2 件）
 /// が解決する `wasm-bindgen` バージョンが、ルート `Cargo.lock` の解決
 /// バージョン（テスト 1 が Dockerfile/ci.yml と突合済みの真値）と一致する
-/// ことを検証する（イシュー #1965）。
+/// ことを検証する。
 ///
-/// PR #1891（0.2.128 更新）で examples 側 2 lock が 0.2.126 のまま取り残され
-/// た際、正本と `crates/cli/` 同梱コピーが「揃って古い」状態だったため
+/// 正本と `crates/cli/` 同梱コピーが「揃って古い」状態は
 /// `crates/cli/tests/example_publish_copy_drift.rs`（バイト一致検知）も
-/// すり抜けた（イシュー #1964・PR #1981 で是正済み）。本テストはこの
+/// すり抜ける。本テストはこの
 /// ギャップ（正本と同梱コピーが揃って上流ドリフトから取り残される状態）
 /// を `cargo test` 時点で fail-closed に検知する。
 #[test]
@@ -558,7 +547,7 @@ fn wasm_subworkspace_locks_resolve_wasm_bindgen_in_sync_with_cargo_lock() {
 /// `extract_wasm_bindgen_version_from_lock` が、前方一致する別パッケージ
 /// （`wasm-bindgen-backend` 等）のブロックを誤って拾わず、`name = "wasm-bindgen"`
 /// に完全一致するブロック直後の `version` のみを正しく読み取ることを検証
-/// する（受け入れ基準 2 のテスト内恒久化、イシュー #1965）。
+/// する（受け入れ基準 2 のテスト内恒久化）。
 #[test]
 fn extract_wasm_bindgen_version_from_lock_reads_exact_package_block() {
     let synthetic_lock = "\
@@ -588,7 +577,7 @@ version = \"8.8.8\"
 /// `extract_wasm_bindgen_version_from_lock` は、`name = "wasm-bindgen"` の
 /// 直後が `version` 行でない（Cargo.lock のフォーマットが崩れた）場合に
 /// fail-closed に panic することを検証する（受け入れ基準 2 のテスト内
-/// 恒久化、イシュー #1965）。
+/// 恒久化）。
 #[test]
 #[should_panic(expected = "version 行になっていない")]
 fn extract_wasm_bindgen_version_from_lock_rejects_block_without_version() {

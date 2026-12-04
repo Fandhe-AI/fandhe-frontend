@@ -1,8 +1,7 @@
 //! `.claude/rules/ci.md` の Runner 方針（ホステッドランナー既定・
-//! `runs-on: self-hosted` 禁止。トラッキング #1220、2026-08-07 方針転換／
-//! さらに `runs-on` は `ubuntu-latest` 単一に限定。ユーザー指示 2026-08-10）を
-//! `.github/workflows/*.yml` に対して fail-closed に機械強制する契約テスト
-//! （イシュー #1239）。
+//! `runs-on: self-hosted` 禁止。さらに `runs-on` は `ubuntu-latest`
+//! 単一に限定）を
+//! `.github/workflows/*.yml` に対して fail-closed に機械強制する契約テスト。
 //!
 //! ## 契約の意味論（その 2: `runs-on` は `ubuntu-latest` のみ）
 //!
@@ -10,7 +9,7 @@
 //! （クォート有無は不問）と完全一致することを契約とする。キーと `:` の
 //! 間の空白（`runs-on : windows-latest`。YAML では合法）も正規化して
 //! 検査する（正規化を怠ると空白 1 つで検知を回避できる fail-open に
-//! なる。PR #1301 の codex レビュー P0 指摘）。
+//! なる）。
 //! `windows-latest` / `macos-latest` / `ubuntu-24.04-arm` 等の他 OS・他
 //! イメージはもちろん、`${{ matrix.os }}` のような非リテラル指定、
 //! block sequence / `labels:` mapping 形もすべて不一致＝ FAIL とする
@@ -23,7 +22,7 @@
 //! 持たないため、本テストの走査対象に現れない。`.claude/rules/ci.md` が
 //! 唯一の例外として承認している `ai-review.yml`（旧 `codex-review.yml`）の
 //! codex 実行ジョブ（runner は呼び出し先の `runner` 入力既定値で決まる）は、
-//! この射程外で成立している。今回の `ubuntu-latest` 単一化は OS・イメージ
+//! この射程外で成立している。`ubuntu-latest` 単一化は OS・イメージ
 //! 選択に関する規則であり、既承認の codex 例外を撤回するものではない。
 //!
 //! ## 契約の意味論（その 1: `self-hosted` 禁止）
@@ -145,8 +144,7 @@ fn find_self_hosted_violations(content: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// 方針上唯一許容される runner ラベル（`.claude/rules/ci.md` Runner 方針、
-/// ユーザー指示 2026-08-10）。
+/// 方針上唯一許容される runner ラベル（`.claude/rules/ci.md` Runner 方針）。
 const ALLOWED_RUNNER: &str = "ubuntu-latest";
 
 /// 先頭のクォート（`"` / `'`）で囲まれたトークンを剥がし、(中身, 残り) を
@@ -196,55 +194,45 @@ fn is_allowed_runs_on_line(line: &str) -> bool {
     }
 }
 
-/// ファイル内容から、非コメント部分に `runs-on` を含みながら唯一の許容形
-/// （`runs-on: ubuntu-latest`）に一致しない行を検出する。
+/// ファイル内容から、非コメント部分に `runs-on`
+/// を含みながら唯一の許容形（`runs-on: ubuntu-latest`）
+/// に一致しない行を検出する。
 ///
 /// 戻り値は (1-indexed 行番号, 元の行内容) のリスト。
 ///
 /// ## 判定を反転させている理由（fail-closed）
 ///
-/// 当初は「`runs-on:` 行を認識して値を検査する」形（許容形の列挙）だった
-/// が、YAML には同じキーを表す表記が多数あり（キーと `:` の間の空白、
-/// キーのクォート、flow mapping `{runs-on: windows-latest}`、アンカー・
-/// エイリアス、tag 指定等）、認識器が知らない表記はすべて「`runs-on` 行
-/// ではない」として素通りする fail-open になっていた（PR #1301 の codex
-/// レビューで空白形・クォート形の 2 通りが実際に指摘された）。
-///
-/// そこで判定を反転し、「非コメント内容に `runs-on` の文字列が現れる行は、
-/// 上記 `is_allowed_runs_on_line` の正規形に一致しない限りすべて違反」と
-/// する。未知の表記は自動的に違反側へ倒れるため、表記揺れごとに検知器を
-/// 追随させる保守（追随漏れ＝サイレント PASS）が不要になる。これは同
-/// ファイルの `self-hosted` 禁止契約が「コメント除去後の全文走査」という
-/// 広い範囲を意図的に取っているのと同じ設計方針である。
-///
-/// 副作用として、`run:` スクリプト内の文字列リテラル等で `runs-on` と
-/// 書いた行も違反になるが、方針上そのような記述は不要であり、歴史的経緯の
-/// 言及はコメントへ書けば足りるため、この厳格性は意図的である。
+/// 「`runs-on:` 行を認識して値を検査する」形（許容形の列挙）では、YAML
+/// には同じキーを表す表記が多数あり（キーと `:` の間の空白、キーのクォート、
+/// flow mapping `{runs-on: windows-latest}`、アンカー・エイリアス、tag
+/// 指定等）、認識器が知らない表記はすべて「`runs-on`
+/// 行ではない」として素通りする fail-open になる。そこで「非コメント内容に
+/// `runs-on` の文字列が現れる行は、上記 `is_allowed_runs_on_line`
+/// の正規形に一致しない限りすべて違反」とし、
+/// 未知の表記を自動的に違反側へ倒す。同ファイルの `self-hosted`
+/// 禁止契約が全文走査を取るのと同じ設計方針である。副作用として `run:`
+/// スクリプト内の文字列リテラル等で `runs-on` と書いた行も違反になるが、
+/// そのような記述は不要で、歴史的経緯の言及はコメントへ書けば足りるため、
+/// この厳格性は意図的である。
 ///
 /// ## 検知プローブ（エスケープ・行継続の正規化）
 ///
-/// 生の行に対する部分文字列一致だけでは、YAML の double-quoted scalar が
-/// 持つ表現力で `runs-on` を綴り替えて素通りできる（PR #1301 の codex
-/// レビュー 3 件目の P0 指摘）。
-///
-/// - エスケープ: `"runs-on": windows-latest` は YAML パーサには
-///   `runs-on` キーとして解釈される
-/// - 行継続: double-quoted scalar 内の行末 `\` は改行を打ち消すため、
-///   `"runs-\` + 次行 `on": windows-latest` も同じキーになる
-///
-/// そこで検知側は各行について「行継続を連結し、エスケープをデコードした
-/// プローブ文字列」を作り、そこに `runs-on` が現れるかで判定する
-/// （`detection_probe`）。デコードは一致を増やす方向にしか働かない
-/// ため、この正規化で見逃しが増えることはない。
-///
+/// 生の行への部分文字列一致だけでは、double-quoted scalar の表現力で
+/// `runs-on` を綴り替えて素通りできる。
+/// エスケープ（`"runs-on": windows-latest`）も、
+/// 行末 `\` の行継続（`"runs-\` + 次行 `on": windows-latest`）も、
+/// YAML では `runs-on` キーになる。
+/// そこで検知側は各行について、行継続を連結しエスケープをデコードした
+/// プローブ文字列（`detection_probe`）に `runs-on` が現れるかで判定する
+/// （デコードは一致を増やす方向にしか働かず、見逃しは増えない）。
 /// 一方、**許容判定（`is_allowed_runs_on_line`）は生の行に対して行う**。
-/// つまりエスケープや行継続で綴られたキーは、たとえ値が `ubuntu-latest`
-/// でも許容形と一致せず違反になる。runner 指定は素直な平文で書けば足りる
-/// ため、この非対称性は意図的な fail-closed 設計である。
+/// エスケープや行継続で綴られたキーは、値が `ubuntu-latest` でも違反になる。
+/// runner 指定は素直な平文で書けば足りるため、この非対称性は意図的な
+/// fail-closed 設計である。
 ///
-/// 外部 YAML パーサの採用は見送る（xtask 外部依存ゼロ方針・REQ-3）。
-/// 本判定はパーサ同等の網羅性を「許容形の限定 + 反転判定 + 正規化済み
-/// プローブ」で代替する。
+/// 外部 YAML パーサの採用は見送る（xtask 外部依存ゼロ方針・REQ-3）。本判定は
+/// パーサ同等の網羅性を「許容形の限定 + 反転判定 + 正規化済みプローブ」で
+/// 代替する。
 fn find_non_ubuntu_runs_on(content: &str) -> Vec<(usize, String)> {
     let stripped: Vec<String> = content.lines().map(strip_comment).collect();
 
@@ -506,7 +494,7 @@ fn detects_quoted_self_hosted() {
 
 #[test]
 fn does_not_flag_full_line_comment() {
-    // 旧 fw-new-windows-verify.yml（イシュー #413、2026-08-10 に削除）が持って
+    // 旧 fw-new-windows-verify.yml（削除済み）が持って
     // いた引用コメントと同型のパターン。歴史的経緯の記述は引き続き許容される。
     let content = "# （`runs-on: [self-hosted, Windows]`。Windows ラベルの self-hosted runner が\n";
     let violations = find_self_hosted_violations(content);
@@ -554,8 +542,7 @@ fn detects_block_sequence_runner() {
 #[test]
 fn detects_runner_with_whitespace_before_colon() {
     // YAML はキーと `:` の間の空白を許す。空白 1 つで検知を回避できると
-    // fail-open になるため、この表記でも違反として検出する
-    // （PR #1301 の codex レビュー P0 指摘の回帰テスト）。
+    // fail-open になるため、この表記でも違反として検出する。
     let content = "jobs:\n  a:\n    runs-on : windows-latest\n  b:\n    runs-on\t: macos-latest\n";
     let violations = find_non_ubuntu_runs_on(content);
     assert_eq!(violations.len(), 2);
@@ -572,8 +559,7 @@ fn accepts_ubuntu_latest_with_whitespace_before_colon() {
 #[test]
 fn detects_quoted_runs_on_key() {
     // `"runs-on": windows-latest` / `'runs-on': macos-latest` は GitHub Actions
-    // が同一キーとして解釈する有効な YAML であり、検知を回避できてはならない
-    // （PR #1301 の codex レビュー P0 指摘 2 件目の回帰テスト）。
+    // が同一キーとして解釈する有効な YAML であり、検知を回避できてはならない。
     let content =
         "jobs:\n  a:\n    \"runs-on\": windows-latest\n  b:\n    'runs-on': macos-latest\n";
     let violations = find_non_ubuntu_runs_on(content);
@@ -592,8 +578,7 @@ fn accepts_quoted_runs_on_key_with_allowed_runner() {
 #[test]
 fn detects_unicode_escaped_runs_on_key() {
     // `"runs\u002don"` は YAML パーサに `runs-on` として解釈される。
-    // 生文字列への一致だけでは素通りするため、デコード後に判定する
-    // （PR #1301 の codex レビュー P0 指摘 3 件目の回帰テスト）。
+    // 生文字列への一致だけでは素通りするため、デコード後に判定する。
     let content = "jobs:\n  a:\n    \"runs\\u002don\": windows-latest\n";
     let violations = find_non_ubuntu_runs_on(content);
     assert_eq!(violations.len(), 1);
@@ -624,8 +609,7 @@ fn detects_line_continuation_split_runs_on_key() {
 fn detects_runs_on_key_split_across_many_line_continuations() {
     // 行継続を 1 文字ごとに挟んで `runs-on` を十数行へ分割しても、連結に
     // 固定上限を設けないため完全なキーがプローブへ組み上がり検知される
-    // （旧実装は 8 回で打ち切っており、9 回超の分割が fail-open だった。
-    // codex-review / Bugbot 指摘の回帰ケース）。
+    // （8 回で打ち切る実装では、9 回超の分割が fail-open になる）。
     // 1 文字ごとに「行継続 + 空の継続行」を挟む（7 文字 × 2 = 14 連結）。
     let split_key: String = "runs-on"
         .chars()

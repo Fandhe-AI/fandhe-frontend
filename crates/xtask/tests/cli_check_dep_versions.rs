@@ -1,4 +1,4 @@
-//! `xtask check-dep-versions` の CLI 契約に対する回帰テスト（イシュー #657）。
+//! `xtask check-dep-versions` の CLI 契約に対する回帰テスト。
 //!
 //! `.github/workflows/ci.yml` の `dep-version-check` ジョブは本テストが固定
 //! する契約（終了コード・1 行サマリ書式・`--fix` の適用範囲）に依拠する。

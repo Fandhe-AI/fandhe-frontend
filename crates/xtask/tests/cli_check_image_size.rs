@@ -1,4 +1,4 @@
-//! `xtask check-image-size` の CLI 契約に対する回帰テスト（TASK-9.3b, イシュー #103,
+//! `xtask check-image-size` の CLI 契約に対する回帰テスト（TASK-9.3b,
 //! REQ-9 受け入れ基準）。
 //!
 //! `.github/workflows/image-size.yml` は本テストが固定する契約
@@ -17,7 +17,7 @@
 //!   （`grep '^image-size:'` で抽出可能）
 //!
 //! 実イメージの PASS 経路（docker build 済みイメージに対する計測）は
-//! `Dockerfile`（TASK-9.3a／イシュー #102）と docker デーモンの両方に依存するため
+//! `Dockerfile`（TASK-9.3a）と docker デーモンの両方に依存するため
 //! 本テストではカバーしない。ここでは docker の有無によらず決定的に検証できる
 //! 引数契約・fail-closed 経路のみを固定する（`check_image_size::judge` の
 //! 境界値・パース異常系は `xtask/src/check_image_size.rs` の単体テストで検証済み）。

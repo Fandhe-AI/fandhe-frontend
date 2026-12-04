@@ -1,7 +1,7 @@
 //! `xtask list-build-scripts` の CLI 契約に対する回帰テスト（TASK-3.2a / TASK-3.2b）。
 //!
 //! `xtask/tests/cli_check_deps.rs` と同型の構成。`.github/workflows/deps-check.yml`
-//! （TASK-3.2b・イシュー #21）は本テストが固定する契約（終了コード・1 行サマリ書式）
+//! （TASK-3.2b）は本テストが固定する契約（終了コード・1 行サマリ書式）
 //! に依拠して build.rs 監査ログを Step Summary へ転記する。すなわち本ファイルは
 //! ワークフローの実質的な単体保証であり、ここで固定した契約を崩す変更は CI
 //! ワークフローの破壊に直結する。

@@ -1,6 +1,5 @@
-//! イシュー #2329「dist-server 配布物の feature 集合を最小インタラクティブ
-//! 構成へ縮小し bundle_size.rs の計測を同一構成へ更新する」の fail-closed
-//! ドリフト検知テスト。
+//! dist-server 配布物の feature 集合（最小インタラクティブ構成）と
+//! bundle_size.rs の計測構成を同一に保つ fail-closed ドリフト検知テスト。
 //!
 //! `crates/dist-server/build.rs`（ネスト `cargo build -p
 //! fandhe-frontend-wasm-full` の feature 引数）と

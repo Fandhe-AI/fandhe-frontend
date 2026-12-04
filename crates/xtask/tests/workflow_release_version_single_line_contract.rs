@@ -1,4 +1,4 @@
-//! イシュー #3926「`release.yml` の `version` 入力で複数行を拒否する」の契約テスト。
+//! 「`release.yml` の `version` 入力で複数行を拒否する」の契約テスト。
 //!
 //! 旧検証は `echo | grep -Eq` の行単位判定で、semver の行を含む複数行の値
 //! （例: `0.1.0\n::notice::x`）を通し、失敗時は生の入力を `::error::` 行へ展開した。
@@ -8,17 +8,18 @@
 //! あわせて、空白を除いた全文に `FORBIDDEN_TERMS` が 1 件も無いことを確認する。
 //! (2) 検証ステップ全文（コメント込み。ステップ env の `RELEASE_VERSION` 定義を含む）が生テキストに
 //! ちょうど 1 回ある。
-//! (2b) イシュー #3940: `RELEASE_VERSION` の定義行（`env` の `RELEASE_VERSION: ...`）が、使う 5 ステップ
-//! （verify の形式検証・Cargo.toml 一致・既公開検証・`cargo package --list` と、publish の公開と事後照合のステップ
-//! 〔codex round 8・round 10 の P1〕）の `env:` 直下にだけ、この順で 1 件ずつ
-//! あること。行リストの照合は「定義を隣接ステップ間で移しても行の並びが変わらない」変異（形式検証の定義を
+//! (2b) `RELEASE_VERSION` の定義行（`env` の `RELEASE_VERSION: ...`）が、使う 5 ステップ
+//! （verify の形式検証・Cargo.toml 一致・既公開検証・`cargo package --list` と、
+//! publish の公開と事後照合のステップ）の
+//! `env:` 直下にだけ、この順で 1 件ずつあること。
+//! 行リストの照合は「定義を隣接ステップ間で移しても行の並びが変わらない」変異（形式検証の定義を
 //! 先頭の承認 SHA 検証ステップへ移す、`env` から同じステップの `run` 本文の先頭へ移す等）を見逃すため、
 //! 定義行ごとに帰属ステップ名・直前のインデント 8 のキーが `env:` であること・生の行が字下げ 10 であることを
 //! 照合する。ジョブ env・ワークフロー直下 env の定義は字下げが合わず fail-closed で拒否される。
 //! (3) 検証スクリプトの実ファイル（`tools/ci/release-verify.sh version-format`）を bash で実行して挙動を確認する
 //! （(2) の検証ステップ全文は、実ファイルのスクリプトを `run: |` の本文へ展開した形で照合する）。変異テストは、
 //! 本文を変えたテスト側の文字列を同じ検査へ渡して挙動の検査が落ちることを確かめる。
-//! (4) イシュー #3937・#3955: 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
+//! (4) 既公開版の照合（`GREP_EXIT=0` の行から、`fi` の次の行 = 継続時の `echo` まで）を
 //! release.yml から抜き出して bash で実行し、sparse index のフィクスチャ本文に対する停止・継続を確認する
 //! （実ネットワークには出ない）。`grep -qF` の終了コードは 0 = 一致（停止）、1 = 不一致（継続）、
 //! 2 以上 = 環境エラー（読めない・存在しない本文ファイル等。停止）で、(a) 実物の grep に存在しないパスを
@@ -30,19 +31,22 @@
 //!
 //! **リストは意図的に完全一致**であり、release.yml の該当行（コメント含む）を変えたら
 //! 本ファイルを更新する。`RELEASE_MODE` は 4 ジョブ（package・build・verify・publish）とも承認 SHA 検証ステップの env にだけ定義し、
-//! ジョブ env には置かない（イシュー #3956。使うステップが無い）。
-//! package・build ジョブは `RELEASE_VERSION` を持たない（イシュー #3939・#3943。使うステップが無い）。
+//! ジョブ env には置かない（使うステップが無い）。
+//! package・build ジョブは `RELEASE_VERSION` を持たない（使うステップが無い）。
 //! publish ジョブは公開と事後照合のステップ（最後のステップ）の env にだけ持ち、`cargo publish` の直後に
-//! トークンを `unset` した後ろで、sparse index から当該版の行を選ぶ jq の引数としてだけ使う（codex round 8 の
-//! P1）。codex round 10 の P1 で公開と事後照合を 1 つのステップにまとめたため、イシュー #3939 の「トークンを
-//! 扱うステップは版を持たない」は成り立たなくなり、「版の使用は `unset` より後ろの jq の引数 1 行だけ」
-//! （`workflow_release_expected_sha_contract.rs` の `check_published_digest` が固定）へ置き換えた。値は同じ run の verify が
+//! トークンを `unset` した後ろで、sparse index から当該版の行を選ぶ jq の引数としてだけ使う。
+//! 公開と事後照合を 1 つのステップにまとめたため、
+//! このステップはトークンと版の両方を持ち、「版の使用は
+//! `unset` より後ろの jq の引数 1 行だけ」
+//! （`workflow_release_expected_sha_contract.rs` の `check_published_digest` が固定）
+//! とする。値は同じ run の verify が
 //! 形式検証済みで、publish は verify の成功を前提にする。ジョブ env・ほかのステップ env への
 //! 再追加や `run` での参照は、`EXPECTED_INPUTS_LINES` / `EXPECTED_RELEASE_VERSION_LINES` /
 //! `EXPECTED_RELEASE_MODE_LINES` の更新を伴わない限り拒否される（検証ステップの追加もここで見直す）。
-//! verify ジョブでは `RELEASE_VERSION` をジョブ env に置かず、使う 4 ステップのステップ env にだけ定義する
-//! （イシュー #3940）。形式検証より前の 3 ステップ（承認 SHA 検証・Checkout・Setup Rust toolchain）へは
-//! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。イシュー #3943 の
+//! verify ジョブでは `RELEASE_VERSION` をジョブ env に置かず、使う 4
+//! ステップのステップ env にだけ定義する。
+//! 形式検証より前の 3 ステップ（承認 SHA 検証・Checkout・Setup Rust toolchain）へは
+//! 未検証の値が渡らず、その 3 ステップの env へ定義を足す変更は (1)(2b) で拒否される。
 //! ダイジェスト照合と展開・検証ビルドの 2 ステップは build ジョブにあり、`RELEASE_VERSION` を持たない。
 //! 検知の対象外: 検証より前の既存ステップへ、上の語を含まない処理（`env` の一括出力等）を足す変更。
 //! （前段のステップは全文照合しない。`RELEASE_VERSION` の名前を使わない経路は閉世界の行照合の範囲外。）
@@ -63,28 +67,28 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// `inputs`（大文字小文字不問）を含む行の期待リスト（trim 済み、ファイル順）。
 ///
 /// `RELEASE_MODE` の定義行は承認 SHA 検証ステップの env（package・build・verify・publish 各 1 件）にだけある。
-/// ジョブ env には置かない（使うステップが無い、イシュー #3956）。
+/// ジョブ env には置かない（使うステップが無い）。
 const EXPECTED_INPUTS_LINES: [&str; 24] = [
     r###"inputs:"###,
     r###"group: release-${{ inputs.crate }}"###,
-    // package ジョブ（イシュー #3943。ダイジェストを確定する。`RELEASE_VERSION` は持たない）。
+    // package ジョブ（ダイジェストを確定する。`RELEASE_VERSION` は持たない）。
     r###"name: "package: cargo package --no-verify (${{ inputs.crate }})""###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
-    // package ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
+    // package ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い）。
     MODE_DEFINITION_LINE,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
-    // build ジョブ（codex round 8 の P1。照合済みパッケージの検証ビルド。`RELEASE_VERSION` は持たない）。
+    // build ジョブ（照合済みパッケージの検証ビルド。`RELEASE_VERSION` は持たない）。
     r###"name: "build: 照合済みパッケージの検証ビルド (${{ inputs.crate }})""###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
-    // build ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
+    // build ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い）。
     MODE_DEFINITION_LINE,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
     r###"name: "verify: guards + cargo publish --dry-run (${{ inputs.crate }})""###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
-    // verify ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
+    // verify ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い）。
     MODE_DEFINITION_LINE,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
-    // 形式検証・Cargo.toml 一致・既公開検証の各ステップ env の定義（ジョブ env には無い、#3940）。
+    // 形式検証・Cargo.toml 一致・既公開検証の各ステップ env の定義（ジョブ env には無い）。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
@@ -93,14 +97,14 @@ const EXPECTED_INPUTS_LINES: [&str; 24] = [
     r###"name: "publish: cargo publish (${{ inputs.crate }})（環境 crates-io-release）""###,
     r###"if: ${{ inputs.mode == 'publish' }}"###,
     r###"RELEASE_CRATE: ${{ inputs.crate }}"###,
-    // publish ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い、#3956）。
+    // publish ジョブの承認 SHA 検証ステップ env の定義（ジョブ env には無い）。
     MODE_DEFINITION_LINE,
     r###"RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}"###,
-    // publish の公開と事後照合のステップ env の定義（codex round 8・round 10 の P1）。
+    // publish の公開と事後照合のステップ env の定義。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
 ];
 
-/// `RELEASE_MODE` の定義行（trim 済み）。承認 SHA 検証ステップの env にだけある（#3956）。
+/// `RELEASE_MODE` の定義行（trim 済み）。承認 SHA 検証ステップの env にだけある。
 /// `EXPECTED_INPUTS_LINES` と `EXPECTED_RELEASE_MODE_LINES` で共有する。
 const MODE_DEFINITION_LINE: &str = r###"RELEASE_MODE: ${{ inputs.mode }}"###;
 
@@ -108,7 +112,7 @@ const MODE_DEFINITION_LINE: &str = r###"RELEASE_MODE: ${{ inputs.mode }}"###;
 /// 承認 SHA 検証ステップだけで、定義（そのステップの env）と参照（`run`）が package・build・verify・publish に
 /// 1 組ずつある。
 /// `inputs` を使わない形（`RELEASE_MODE: "publish"` 等）でジョブ env へ戻す変異は `inputs` の行リストを
-/// 通り抜けるため、この名前の行そのものを閉世界で照合する（イシュー #3956）。
+/// 通り抜けるため、この名前の行そのものを閉世界で照合する。
 /// ステップ env の式・字下げ・`env:` 直下であることは `workflow_release_expected_sha_contract.rs` が固定する。
 const EXPECTED_RELEASE_MODE_LINES: [&str; 8] = [
     MODE_DEFINITION_LINE,
@@ -136,9 +140,10 @@ const FORBIDDEN_TERMS: [&str; 8] = [
 ];
 
 /// `RELEASE_VERSION` を含む行の期待リスト。verify ジョブの 4 ステップの env 定義・検証・検証後の使用と、
-/// publish ジョブの公開と事後照合のステップ（codex round 8・round 10 の P1）の env 定義・jq の引数の 2 行を含む。
-/// publish のほかのステップは持たない。公開と事後照合のステップはトークンも持つ（round 10 でまとめたため。
-/// イシュー #3939 の「トークンを扱うステップは版を持たない」の代わりに、版の使用はトークンの `unset` より後ろの
+/// publish ジョブの公開と事後照合のステップの env 定義・jq の引数の 2 行を含む。
+/// publish のほかのステップは持たない。
+/// 公開と事後照合のステップはトークンも持つ（公開と事後照合を 1 つのステップに
+/// まとめたため。版の使用はトークンの `unset` より後ろの
 /// jq の引数 1 行だけに限る）。
 /// 順序により、検証ステップより前でこの名前を含む行が増えた場合も拒否される。
 const EXPECTED_RELEASE_VERSION_LINES: [&str; 13] = [
@@ -153,7 +158,7 @@ const EXPECTED_RELEASE_VERSION_LINES: [&str; 13] = [
     r###"echo "crate '${RELEASE_CRATE}' has published versions, but '${RELEASE_VERSION}' is not among them; continuing.""###,
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"echo "## cargo package --list: ${RELEASE_CRATE} ${RELEASE_VERSION}""###,
-    // publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
+    // publish の公開と事後照合のステップ。
     r###"RELEASE_VERSION: ${{ inputs.version }}"###,
     r###"if ! published_cksum="$(jq -rs --arg v "${RELEASE_VERSION}" '[.[] | select(.vers == $v)] | if length == 0 then "" elif length == 1 and (.[0].cksum | type) == "string" and (.[0].cksum | length) == 64 and (.[0].cksum | explode | all(.[]; (. >= 48 and . <= 57) or (. >= 97 and . <= 102))) then .[0].cksum else "invalid" end' "${INDEX_BODY_FILE}")"; then"###,
 ];
@@ -231,7 +236,7 @@ const STEP_FORMAT: &str = "      - name: \"guard: 入力バージョン形式の
 const STEP_CARGO: &str = "      - name: \"guard: Cargo.toml バージョン一致の検証\"\n";
 const STEP_PUBLISHED: &str = "      - name: \"guard: crates.io 既公開バージョンの検証\"\n";
 const STEP_PACKAGE: &str = "      - name: \"verify: cargo package --list\"\n";
-/// publish の公開と事後照合のステップ（codex round 8・round 10 の P1）。
+/// publish の公開と事後照合のステップ。
 const STEP_POSTCHECK: &str =
     "      - name: \"publish: cargo publish と公開物のダイジェストの事後照合\"\n";
 /// 定義行を持つ 5 ステップの見出し行（使う順。改行付き）。契約検査と変異テストで共有する。
@@ -243,7 +248,7 @@ const DEFINING_STEPS: [&str; 5] = [
     STEP_POSTCHECK,
 ];
 
-/// `RELEASE_VERSION` の定義行（trim 後が `RELEASE_VERSION` で始まる行）の帰属を検査する（イシュー #3940）。
+/// `RELEASE_VERSION` の定義行（trim 後が `RELEASE_VERSION` で始まる行）の帰属を検査する。
 /// 行リストの照合は、定義を隣接ステップ間で移す・`env` から同じステップの `run` 本文へ移す変異で
 /// 行の並びが変わらず見逃すため、定義行ごとに次を求める（認識できない形はすべて Err、fail-closed）。
 /// (1) 生の行が `DEFINITION_LINE`（字下げ 10・式まで完全一致）、(2) 直前の生の行が `        env:`
@@ -333,7 +338,7 @@ fn check_contract(src: &str) -> Result<(), String> {
         "needs",
         lines_where(src, |l| lower(l).contains("needs")),
         &[
-            // イシュー #3943・codex round 8 の P1: build は package ジョブが確定したダイジェストを受け取る
+            // build は package ジョブが確定したダイジェストを受け取る
             // （verify は package の値を使わず、`needs` を持たない）。
             "needs: package",
             // build の照合・展開ステップが package の出力を受ける 1 行。
@@ -543,7 +548,7 @@ fn release_version_list_check(src: &str) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// イシュー #3940: `RELEASE_VERSION` の定義を使う 4 ステップの env だけに置く
+// `RELEASE_VERSION` の定義を使う 4 ステップの env だけに置く
 // ---------------------------------------------------------------------------
 
 const STEP_SHA: &str = "      - name: \"guard: 承認 SHA（expected_sha）の検証\"\n";
@@ -552,7 +557,7 @@ const STEP_SETUP: &str = "      - name: Setup Rust toolchain\n";
 /// 形式検証より前で、未検証の値を見せてはならない 3 ステップ。
 const EARLIER_STEPS: [&str; 3] = [STEP_SHA, STEP_CHECKOUT, STEP_SETUP];
 
-/// release.yml のジョブの並び（イシュー #3943 で package を、codex round 8 の P1 で build を verify の前に追加）。
+/// release.yml のジョブの並び（package・build を verify の前に置く）。
 const JOB_ORDER: [&str; 4] = ["package", "build", "verify", "publish"];
 
 /// ジョブ `job` の範囲（見出し行 `\n  <job>:\n` の改行の位置から、次のジョブ見出しの改行の位置
@@ -804,9 +809,9 @@ fn mutation_adding_definition_to_workflow_top_level_env_is_rejected() {
 
 #[test]
 fn mutation_moving_format_definition_to_sha_step_is_rejected_by_owners_and_full_text() {
-    // (f) 形式検証ステップの定義を先頭の承認 SHA 検証ステップの env へ移す（#3926 のレビューで制約として
-    // 受け入れていた変異）。移した定義は `RELEASE_VERSION` を含む次の行（形式検証の `if [[ ...`）の直前に
-    // 並ぶため、2 つの行リストは元と同一で、行の照合だけでは検知できない。帰属照合と検証ステップ全文の
+    // (f) 形式検証ステップの定義を先頭の承認 SHA 検証ステップの env へ移す変異。移した定義は
+    // `RELEASE_VERSION` を含む次の行（形式検証の `if [[ ...`）の直前に並ぶため、2
+    // つの行リストは元と同一で、行の照合だけでは検知できない。帰属照合と検証ステップ全文の
     // 照合が、それぞれ独立に拒否する。
     let src = read_release_workflow();
     let removed = remove_definition(&src, STEP_FORMAT);
@@ -944,7 +949,7 @@ fn mutation_deleting_definition_and_duplicating_it_in_another_step_is_rejected()
 
 #[test]
 fn mutation_adding_release_version_to_package_job_is_rejected() {
-    // package ジョブ（イシュー #3943）と build ジョブ（codex round 8 の P1）は `RELEASE_VERSION` を使わない。
+    // package ジョブと build ジョブは `RELEASE_VERSION` を使わない。
     // ジョブ env・cargo を呼ぶステップ env へ足す変異を、`inputs` 経由・非経由の両方で拒否する。
     let src = read_release_workflow();
     for (job, head, label) in [
@@ -1026,7 +1031,7 @@ fn mutation_restoring_release_version_to_publish_job_env_is_rejected() {
 
 #[test]
 fn mutation_restoring_release_version_to_publish_step_env_is_rejected() {
-    // 公開と事後照合のステップ（codex round 10 の P1 でまとめたステップ）は版を env の 1 行で持つ。
+    // 公開と事後照合のステップ（公開と事後照合を 1 つにまとめたステップ）は版を env の 1 行で持つ。
     // (1) publish のほかのステップ（認証より前のダイジェスト照合）の env へ足す変異、(2) 公開と事後照合の
     // ステップの env へ 2 行目を足す変異（式・リテラル）を拒否する。
     let digest_head = "        env:\n          EXPECTED_CRATE_SHA256: ${{ needs.package.outputs.crate_sha256 }}\n          CARGO_TARGET_DIR: ${{ runner.temp }}/fandhe-frontend-release-target\n";
@@ -1081,8 +1086,7 @@ fn mutation_using_version_in_publish_requires_list_update() {
 #[test]
 fn mutation_removing_publish_needs_is_rejected() {
     assert_rejected("    needs: [package, build, verify]\n", "");
-    // build・verify の成功を前提にしない形・ダイジェストの出所を verify へ戻す形も拒否する
-    // （イシュー #3943・codex round 8 の P1）。
+    // build・verify の成功を前提にしない形・ダイジェストの出所を verify へ戻す形も拒否する。
     assert_rejected(
         "    needs: [package, build, verify]\n",
         "    needs: package\n",
@@ -1167,7 +1171,7 @@ fn mutation_guard_step_deviations_are_rejected() {
 }
 
 // ---------------------------------------------------------------------------
-// イシュー #3937: 既公開版の照合（固定文字列）の挙動検査
+// 既公開版の照合（固定文字列）の挙動検査
 // ---------------------------------------------------------------------------
 
 /// 既公開版チェックの開始行（grep の終了コードを入れる変数の初期化。trim 後に前方一致）。
@@ -1248,7 +1252,7 @@ fn run_published_check(
     Ok((code, format!("{stdout}{stderr}")))
 }
 
-/// 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`、#637）。プロセス内で一意なパスを返す
+/// 配置は Cargo の一時領域に固定する（`.claude/rules/ci.md`）。プロセス内で一意なパスを返す
 /// （ファイルは作らない）。
 fn unique_index_path() -> Result<PathBuf, String> {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
@@ -1708,7 +1712,7 @@ fn restore_mode_to_job_env(job: &str, line: &str) -> String {
 #[test]
 fn current_workflow_has_release_mode_only_in_sha_guard_steps() {
     // 現行 release.yml: `RELEASE_MODE` は 4 ジョブの承認 SHA 検証ステップ（定義と参照の 2 件ずつ）にだけあり、
-    // ジョブ env には無い（イシュー #3956）。
+    // ジョブ env には無い。
     let src = read_release_workflow();
     assert_eq!(
         src.matches("RELEASE_MODE").count(),
