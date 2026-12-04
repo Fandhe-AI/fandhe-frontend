@@ -233,7 +233,7 @@ fn payment_method_field() -> Node {
 }
 
 /// footer 共通部分（キャンセル → 送信の 2 ボタン。DOM 順を読み上げ順・
-/// 視覚順と一致させる、モジュール doc「送信ボタンの順序」節相当）。
+/// 視覚順と一致させる）。
 fn footer_buttons() -> Vec<Node> {
     vec![
         button::button(
