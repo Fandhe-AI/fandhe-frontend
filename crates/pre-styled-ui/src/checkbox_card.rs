@@ -1,4 +1,4 @@
-//! styled CheckboxCard（イシュー #747、親 #520/#545、Phase 3 親 #736）。
+//! styled CheckboxCard（親 #520/#545、Phase 3 親 #736）。
 //!
 //! chakra-ui `forms/checkbox-card` 相当のカード型選択 UI。ark-ui には
 //! checkbox-card 相当の anatomy は存在せず、chakra-ui が headless の
@@ -8,7 +8,7 @@
 //!
 //! # anatomy は pre-styled 層で新規定義する（[`crate::card`] 先例準拠）
 //!
-//! `fandhe_frontend_headless_ui::checkbox`（イシュー #535/#595）の 5 anatomy
+//! `fandhe_frontend_headless_ui::checkbox` の 5 anatomy
 //! パーツ（`root`/`control`/`indicator`/`label`/`hidden-input`）は
 //! `data-scope="checkbox"` に固定されており、カード型の 9 パーツ構成へ
 //! そのまま拡張できない。[`crate::card`] が pre-styled 層で独自 anatomy
@@ -68,13 +68,12 @@
 //! `crate::recipe::focus_ring_declarations`
 //! （[`crate::recipe::FocusRingColor::Palette`] /
 //! [`crate::recipe::FocusRingOffset::Outside`]）が組み立てる canonical 形
-//! （`outline`/`outline-offset` の 2 宣言、トークン参照）へ統一し、以前の
-//! `:focus-within` 直書きは廃止した
+//! （`outline`/`outline-offset` の 2 宣言、トークン参照）で、`:focus-within` の
+//! 直書きはしない
 //! （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` 参照）。
 //! `data-focus-visible`（wasm 配線によるキーボード操作専用リング）は
 //! `crates/wasm-full/src/focus_visible.rs` の `(scope, part)` マッピングに
-//! `"checkbox-card"` が未登録のため本イシューでは実装しない（フォローアップ、
-//! PR 本文参照）。
+//! `"checkbox-card"` が未登録のため実装しない（フォローアップ）。
 //!
 //! # スタイル調整（イシュー #1457、`root` slot のみ）
 //!
@@ -82,25 +81,23 @@
 //! 見た目調整）の 1/2 分割で、担当範囲は `root`（カード枠）の状態表現に限る。
 //! `indicator`/`indicator-check`/`label`/`description`/`addon`/`content`/
 //! `control`/`hidden-input` および size バリアントは兄弟イシュー #1458（2/2）
-//! の担当であり、本イシューでは変更しない。
+//! の担当範囲。
 //!
-//! 本イシューで `root` へ適用した変更:
+//! `root` の状態表現:
 //! - hover: `crate::recipe::hover_bg_muted` を base へ、
 //!   `crate::recipe::hover_surface_declarations` を
 //!   [`StateCondition::Hover`] へ登録し、参照サイトと同様のカード面変化を
 //!   反映する。
-//! - disabled: `crate::recipe::disabled_declarations` へ置換（値は不変、
-//!   宣言順のみ変わる）。
+//! - disabled: `crate::recipe::disabled_declarations`。
 //! - transition: `crate::recipe::transition_declarations`
 //!   （`background, border-color, box-shadow` /
-//!   [`crate::recipe::MotionDuration::Fast`]）へ置換し、reduced-motion は
+//!   [`crate::recipe::MotionDuration::Fast`]）。reduced-motion は
 //!   `crate::theme::Theme::to_css` の一括上書きに委ねる。
 //! - `data-invalid`: `border-color` を `var(--fandhe-color-danger)` へ切り替える
-//!   状態を新規登録する（`box-shadow` は palette 色のまま残し、枠線のみで
+//!   状態を登録する（`box-shadow` は palette 色のまま残し、枠線のみで
 //!   invalid を表現する方針は [`crate::checkbox`] の `control` と同型）。
 //!
-//! 意図的に参照サイトへ合わせない点（親 #1456 の比較チェックリスト・イシュー
-//! 本文参照）:
+//! 意図的に参照サイトへ合わせない点（親 #1456 の比較チェックリスト参照）:
 //! - **variant 軸**（chakra `surface/subtle/outline/solid`、Radix
 //!   `surface/classic`）は追加しない。`root()` のシグネチャ変更（破壊的
 //!   変更）を伴い、`checkbox`/`radio-card`/`checkbox-group` 等 Forms 家族の
@@ -124,54 +121,54 @@
 //! # スタイル調整（イシュー #1458、内部レイアウト slot と size 軸）
 //!
 //! 親 #1456（chakra-ui `checkbox-card` / Radix Themes `checkbox-cards` 基準
-//! への視覚調整）の 2/2 分割。1/2（イシュー #1457・PR #1736）が `root` slot の
+//! への視覚調整）の 2/2 分割。1/2（イシュー #1457）が `root` slot の
 //! base/state（hover / disabled / transition / focus-ring / `data-invalid`）を
-//! 担当するのに対し、本イシューは内部レイアウト slot（`control`/`content`/
+//! 担当するのに対し、2/2 は内部レイアウト slot（`control`/`content`/
 //! `label`/`description`/`addon`/`indicator`/`indicator-check`）と size
 //! バリアント（`root` へ登録する `--fandhe-checkbox-card-*` custom property
-//! 群）を担当する。**`root` の base/state 宣言は一切変更しない**（slot 境界の
+//! 群）を担当する。**`root` の base/state 宣言は変更しない**（slot 境界の
 //! 競合を避けるため）。
 //!
-//! - **size 軸を `size_variants` へ移行**: 5 段の `.variant(Size::*, "root",
-//!   ...)` を個別に手書きする代わりに [`crate::recipe::SlotRecipe::size_variants`]
+//! - **size 軸は `size_variants`**: 5 段の `.variant(Size::*, "root",
+//!   ...)` を個別に手書きせず [`crate::recipe::SlotRecipe::size_variants`]
 //!   （イシュー #1424 の共通生成手段、[`crate::checkbox`] #1455 と同型）を使い、
 //!   既定 `md` の設定漏れを構造的に防ぐ。
-//! - **padding を spacing トークンへ**: 生 rem リテラルだった `xs`〜`xl` の
-//!   `--fandhe-checkbox-card-padding` を chakra md（16px）を基準に 4px 格子・
+//! - **padding は spacing トークン**: `xs`〜`xl` の
+//!   `--fandhe-checkbox-card-padding` は chakra md（16px）を基準に 4px 格子・
 //!   spacing トークン（`--fandhe-space-2`/`-3`/`-4`/`-5`/`-6`）で単調増加させる。
-//! - **control-size を [`crate::checkbox`] と統一**: indicator 寸法（`0.75rem`〜
+//! - **control-size は [`crate::checkbox`] と統一**: indicator 寸法（`0.75rem`〜
 //!   `1.5rem`）を checkbox 家族で共通化する（chakra のカード indicator が
 //!   通常 checkbox より 1 段大きい点は意図的に合わせない）。
-//! - **`control` の `gap` を size 連動に**: `--fandhe-checkbox-card-gap`
-//!   （新設）を `control` の `gap: var(--fandhe-checkbox-card-gap,
+//! - **`control` の `gap` は size 連動**: `--fandhe-checkbox-card-gap` を
+//!   `control` の `gap: var(--fandhe-checkbox-card-gap,
 //!   var(--fandhe-space-2))` へ登録し、xs〜xl で spacing トークンの単調増加
 //!   （`--fandhe-space-1`/`-1-5`/`-2-5`/`-3`/`-4`）を割り当てる。
-//! - **`label` に型階層を追加**: `font-weight: medium`・`color: fg` に加え、
+//! - **`label` の型階層**: `font-weight: medium`・`color: fg` に加え、
 //!   `line-height: normal`（複数行ラベルの行送り）と `user-select: none`
-//!   （[`crate::checkbox`] の `label` と同語彙）を追加する。
-//! - **`description` を size 連動フォントサイズに**: `--fandhe-checkbox-card-
-//!   description-font-size`（新設、label より常に 1 段下）+ `line-height:
-//!   normal` を追加する。色は opacity ではなくトークン `fg-muted` を維持する
+//!   （[`crate::checkbox`] の `label` と同語彙）。
+//! - **`description` は size 連動フォントサイズ**:
+//!   `--fandhe-checkbox-card-description-font-size`（label より常に 1 段下）+
+//!   `line-height: normal`。色は opacity ではなくトークン `fg-muted` を使う
 //!   （ダーク追従のため、chakra の `opacity: 0.64` に対する意図的差分）。
-//! - **`addon` を description と同じ型階層に**: `align-items: center` +
+//! - **`addon` は description と同じ型階層**: `align-items: center` +
 //!   `gap` + `font-size`/`color`（description と同じ custom property・
-//!   トークン）を追加する。chakra の下部フッター帯（`border-top` 付き）は
+//!   トークン）。chakra の下部フッター帯（`border-top` 付き）は
 //!   本クレートの anatomy（content 内の縦積み子）には転用しない意図的差分
-//!   （帯にする場合は独立 slot の新設を要し、本イシューのスコープ外）。
-//! - **`indicator` の transition を motion トークンへ**: 直書きの
-//!   `transition: background 0.15s, border-color 0.15s` を
-//!   [`crate::recipe::transition_declarations`]（[`crate::recipe::MotionDuration::Fast`]）へ
-//!   置換する（イシュー #1425 写像表）。
-//! - **`indicator` へ invalid 表現を追加**: [`crate::checkbox::control`] と
-//!   同型の `[data-invalid] { border-color: danger }` を追加する（`root` 側の
+//!   （帯にする場合は独立 slot の新設を要し、スコープ外）。
+//! - **`indicator` の transition は motion トークン**:
+//!   [`crate::recipe::transition_declarations`]（[`crate::recipe::MotionDuration::Fast`]）
+//!   を使う（イシュー #1425 写像表。直書きの
+//!   `transition: background 0.15s, border-color 0.15s` 相当）。
+//! - **`indicator` の invalid 表現**: [`crate::checkbox::control`] と
+//!   同型の `[data-invalid] { border-color: danger }`（`root` 側の
 //!   invalid 表現は 1/2 の担当）。
 //! - **意図的に合わせなかった点**: (1) indicator の左右位置は chakra/Radix
-//!   ともに右端だがローカルは左のまま維持する（CSS `order` は使わず DOM 順で
+//!   ともに右端だがローカルは左（CSS `order` は使わず DOM 順で
 //!   決める設計方針のため、`showcase` の子順変更のみで視覚確認する）。
 //!   (2) disabled 時の二重減光（chakra は label/description/addon にも
-//!   `opacity: 0.5`）は追加しない（`root` の `opacity: 0.5` が子孫へ CSS
-//!   継承で波及済みのため）。(3) indicator は非インタラクティブ slot のため
-//!   hover を追加しない（#1425 判定基準）。
+//!   `opacity: 0.5`）は持たない（`root` の `opacity: 0.5` が子孫へ CSS
+//!   継承で波及するため）。(3) indicator は非インタラクティブ slot のため
+//!   hover を持たない（#1425 判定基準）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -417,10 +414,9 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // `base` は同一 slot への複数回登録が許され出力順で連結されるため、
-        // 上記 base ブロックを書き換えずに純追加する（イシュー #1425 写像表、
-        // `crate::checkbox::control` と同型のパターン）。直書きの
-        // `transition: background 0.15s, border-color 0.15s` を motion
-        // トークン経由（`MotionDuration::Fast`）へ置換する（イシュー #1458）。
+        // 上記 base ブロックへ純追加する（イシュー #1425 写像表、
+        // `crate::checkbox::control` と同型のパターン）。transition は
+        // motion トークン経由（`MotionDuration::Fast`）。
         .base(
             "indicator",
             transition_declarations("background, border-color", MotionDuration::Fast),

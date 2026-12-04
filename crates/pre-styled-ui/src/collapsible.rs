@@ -1,7 +1,7 @@
-//! styled Collapsible（headless ラッパー、イシュー #1682、親 #1670/#520/#546）。
+//! styled Collapsible（headless ラッパー、親 #1670/#520/#546）。
 //!
-//! `fandhe_frontend_headless_ui::collapsible`（イシュー #529、参考サイト突合は
-//! #1637）の Root / Trigger / Indicator / Content 4 anatomy パーツと
+//! `fandhe_frontend_headless_ui::collapsible` の Root / Trigger / Indicator / Content 4
+//! anatomy パーツと
 //! [`fandhe_frontend_headless_ui::collapsible::Collapsible`] 状態機械をそのまま
 //! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
 //! 根拠・スコープ外事項は [`crate::toggle_tip`]/[`crate::accordion`] の
@@ -41,12 +41,11 @@
 //! headless 層（`crates/headless-ui/src/collapsible.rs`）は closed のとき
 //! `content` へ `hidden` 存在属性を付与する。base 規則で `display` を宣言
 //! すると UA 既定 `[hidden] { display: none }` を上書きして閉じなくなる
-//! （PR #575 Bugbot 指摘・dialog で発生した不具合と同種）。
+//! （dialog で発生した不具合と同種）。
 //! [`crate::toggle_tip`] の `positioner` と同じ構造的回避を採る。
-//! [`crate::recipe::SlotRecipe::content_height_transition`]（イシュー
-//! #2192）が登録する 2 個目の base ブロックも同じ制約に従い、
-//! `transition-property` の列挙に `display` を含むのみで `display`
-//! そのものは宣言しない（`content_base_does_not_declare_display` テスト
+//! [`crate::recipe::SlotRecipe::content_height_transition`] が登録する 2 個目の base
+//! ブロックも同じ制約に従い、`transition-property` の列挙に `display` を含むのみで
+//! `display` そのものは宣言しない（`content_base_does_not_declare_display` テスト
 //! 参照）。
 //!
 //! # `indicator` の `display: inline-block`
@@ -60,11 +59,9 @@
 //!
 //! # shadcn/ui（Base UI）突合（イシュー #2029）
 //!
-//! shadcn/ui（補完参照〔イシュー #2029 時点の位置づけ。2026-09-07 のユーザー
-//! 判断〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〕）の
-//! Collapsible（<https://ui.shadcn.com/docs/components/base/collapsible>、
+//! shadcn/ui（突合時点では補完参照。現在は主基準の 1 つ
+//! 〔`docs/design/shadcn-reference-adoption-policy.md` §8〕だが、本節の判断内容は
+//! 変わらない）の Collapsible（<https://ui.shadcn.com/docs/components/base/collapsible>、
 //! Base UI ベース）と突合した。掲載 Example は Basic（chevron 付きトリガーと
 //! カード）・Settings Panel（複数フォームフィールドの開閉）・File Tree
 //! （chevron と Folder/File アイコンでネストした複数 Collapsible）の 3 件のみで、
@@ -82,29 +79,26 @@
 //!   さらに [`root`] を子として渡すだけで再現できる、既存 API のみの合成
 //!   パターン。
 //! - **Settings Panel**（複数フォームフィールドの開閉）: `content` の
-//!   `children` に任意のノードを渡せる既存の自由合成で対応済み。
+//!   `children` に任意のノードを渡せる既存の自由合成で対応できる。
 //!
 //! 上記はいずれも [`root`]/[`trigger`]/[`indicator`]/[`content`] の既存
-//! API で表現可能なため、`recipe()`/公開シグネチャ/CSS 出力は一切変更
-//! しない。「アイコン付きトリガー」「ネスト合成」の合成パターンは docs
-//! サイトの Examples 節新設（`crates/docs-site/src/component_specs_overlay.rs`
-//! の `ex_collapsible_nested_tree`）で可視化した（本モジュールのコード
-//! 自体は不変）。
+//! API で表現可能なため、`recipe()`/公開シグネチャ/CSS 出力は一切変更しない。
+//! 合成パターンは docs サイトの Examples 節
+//! （`crates/docs-site/src/component_specs_overlay.rs` の
+//! `ex_collapsible_nested_tree`）で可視化している。
 //!
 //! # 高さアニメーション（案 C で採用済み、イシュー #2192）
 //!
-//! 当初（イシュー #1682）は上記 `hidden` 属性への UA 既定 `[hidden] {
-//! display: none }` を上書きできないため非採用としていたが、
-//! `docs/design/collapsible-height-animation.md`（#2190、案 C）で `hidden`
+//! `hidden` 属性は UA 既定 `[hidden] { display: none }` を上書きできないため、
+//! `docs/design/collapsible-height-animation.md`（案 C）に従い `hidden`
 //! 契約を維持したまま `@starting-style` + `transition-behavior:
 //! allow-discrete`（[`crate::recipe::SlotRecipe::content_height_transition`]）
 //! と `fandhe-frontend-wasm-full` の実測高さ CSS 変数
-//! （`--fandhe-content-height`）を組み合わせる方式が承認され、`content`
-//! slot へ本モジュールが適用した（下記 `recipe()` 参照）。JS 有効時は
+//! （`--fandhe-content-height`）を組み合わせ、`content` slot へ適用する
+//! （下記 `recipe()` 参照）。JS 有効時は
 //! `content` の開閉が高さトランジションになり、JS 無効時（変数未設定）は
-//! `auto` フォールバックで従来どおり `hidden` による即時切り替えのまま
-//! 動作する（`content_base_does_not_declare_display` の不変条件は維持、
-//! `display` は `transition-property` に列挙するのみで宣言しない）。
+//! `auto` フォールバックで `hidden` による即時切り替えのまま
+//! 動作する。
 //! 初回オープン・`set_inner_html` 丸ごと再描画モデルでは遷移が即時表示へ
 //! 劣化する既知の限界は `crates/wasm-full/src/content_height.rs` rustdoc・
 //! `docs/design/wasm-full-architecture.md` §28.6 を参照。
@@ -115,10 +109,9 @@
 //!   Radix Primitives/ark-ui/shadcn-ui）いずれも持たないため提供しない。
 //! - Themes ページ（`site/themes/collapsible.md`）・`site/nav.toml` 登録・
 //!   `docs/design/component-coverage-map.md` 更新は兄弟イシュー #1683
-//!   （Demo・原稿の初出）の担当範囲を踏襲し、本イシューでは触らない。原稿の
+//!   （Demo・原稿の初出）の担当範囲で、本モジュールでは扱わない。原稿の
 //!   Features 文言（`component_specs_overlay.rs` の `COLLAPSIBLE.features`）
-//!   と Examples 節（`ex_collapsible_nested_tree`）は本イシューの突合結果を
-//!   反映するため更新する。
+//!   と Examples 節（`ex_collapsible_nested_tree`）は突合結果を反映する。
 
 use crate::css::decl;
 use crate::recipe::{

@@ -1,9 +1,9 @@
-//! styled Checkbox（headless ラッパー第 5 弾、イシュー #730、親 #520/#545、
+//! styled Checkbox（headless ラッパー、親 #520/#545、
 //! `size`/`palette` variant・`data-focus-visible` フォーカスリングは
 //! [`switch`](crate::switch)/[`radio_group`](crate::radio_group)
-//! （#708/#709）と同型で最初から実装する）。
+//! （#708/#709）と同型）。
 //!
-//! `fandhe_frontend_headless_ui::checkbox`（イシュー #535/#595）の root /
+//! `fandhe_frontend_headless_ui::checkbox` の root /
 //! control / indicator / label / hidden-input 5 anatomy パーツへ
 //! [`stylesheet`] で既定 CSS を対応付ける薄い委譲層である。設計方針の根拠は
 //! [`crate::switch`] rustdoc「複合部品の variant 統一方針」節（#708）と同じ。
@@ -20,14 +20,11 @@
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::checkbox::Checkbox`] は**あえて**
 //! 再エクスポートしない（[`crate::switch`] の `Switch` 非再エクスポートと
-//! 同じ理由、PR #695 Bugbot 指摘の前例）。`Checkbox` は
-//! `.root(flags, attrs, children)` という inherent メソッドを持つが、これは
+//! 同じ理由）。`Checkbox` の inherent メソッド `.root(flags, attrs, children)` は
 //! headless 自由関数 `root` へそのまま委譲するのみで `size`/`palette`
-//! variant クラスを一切付与しない未スタイルの実体である。本モジュールが
-//! `Checkbox` を丸ごと再エクスポートすると、呼び出し側が（styled 層のつもり
-//! で）`checkbox_instance.root(...)` を呼んでしまい、`size`/`palette` が
-//! 付与されず見た目が静かに崩れる事故を誘発する。`Checkbox` による状態
-//! 管理・hydration が必要な呼び出し側は
+//! variant クラスを付与しないため、丸ごと再エクスポートすると呼び出し側が
+//! （styled 層のつもりで）`checkbox_instance.root(...)` を呼び、見た目が静かに
+//! 崩れる。`Checkbox` による状態管理・hydration が必要な呼び出し側は
 //! `fandhe_frontend_headless_ui::checkbox::Checkbox` を直接 import し、実際の
 //! 描画は本モジュールの styled [`root`]（および再エクスポート済みのパーツ
 //! 関数）を組み合わせて構築すること。
@@ -80,9 +77,9 @@
 //! # スタイル調整（イシュー #1454、root/control/indicator パートのみ）
 //!
 //! 親 #1453（chakra-ui / Radix Themes / Radix Primitives / ark-ui 基準への
-//! 調整）のうち root/control/indicator の状態表現とフォーカスリングを担当
-//! する。分割 2/2（size バリアント・ラベル/説明の型階層、#1455）とはファイル
-//! を共有するため、以下は本イシューが確定した意図的差分である:
+//! 調整）の分割 1/2 として root/control/indicator の状態表現とフォーカスリングを
+//! 担当する。分割 2/2（size バリアント・ラベル/説明の型階層、#1455）とはファイル
+//! を共有するため、以下は意図的差分である:
 //!
 //! - **variant 軸（chakra の `solid/subtle/outline`、Radix Themes の
 //!   `classic/surface/soft` 相当）は追加しない**。追加は `root()` の
@@ -118,32 +115,31 @@
 //!
 //! 親 #1453（chakra-ui / Radix Themes / Radix Primitives / ark-ui 基準への
 //! 調整）の分割 2/2。1/2（イシュー #1454）が root/control/indicator の
-//! 状態表現・フォーカスリング・hover を担当するのに対し、本イシューは
-//! **size バリアントの寸法段階設計とラベル・説明テキストの型階層**を担当する
-//! （担当領域を分けているため互いの変更範囲には触れない）。
+//! 状態表現・フォーカスリング・hover を担当するのに対し、2/2 は
+//! **size バリアントの寸法段階設計とラベル・説明テキストの型階層**を担当する。
 //!
 //! - **size variant の一括登録**: 5 段の `.variant(Size::*, "root", ...)` を
 //!   個別に手書きする代わりに [`SlotRecipe::size_variants`]
 //!   （イシュー #1424 の共通生成手段）を使う。既定 `md` の設定漏れを
 //!   構造的に防ぐ（規約は
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4）。
-//! - **control 寸法を 4px 格子へ**: `xs`/`sm` のみ `0.75rem`（12px）/
-//!   `0.875rem`（14px）へ変更する（chakra `boxSize: 3`/`3.5`、Radix Themes
-//!   `size1`/`size2` 相当と一致）。`md`/`lg`/`xl` は既存の外観を変えない。
+//! - **control 寸法は 4px 格子**: `xs`/`sm` は `0.75rem`（12px）/
+//!   `0.875rem`（14px）（chakra `boxSize: 3`/`3.5`、Radix Themes
+//!   `size1`/`size2` 相当と一致）。`md`/`lg`/`xl` は既存の外観を保つ。
 //!   チェックマークの `check-width`/`check-height`/`dash-width` は
 //!   control に対する光学的な比率値であり、`indicator` の
 //!   `margin-bottom: 0.1rem` と同じ「spacing スケール外の意図的な例外」
 //!   として現状値のまま維持する。
-//! - **root の `gap` を size 連動に**: `--fandhe-checkbox-gap` の root
-//!   スコープ custom property を新設し、`root` base の `gap` 宣言を
-//!   `var(--fandhe-checkbox-gap, var(--fandhe-space-2))` へ変更する
-//!   （フォールバックは既存の Md 相当値、headless 直接利用時の fail-safe）。
+//! - **root の `gap` は size 連動**: `--fandhe-checkbox-gap` の root
+//!   スコープ custom property を持ち、`root` base の `gap` 宣言は
+//!   `var(--fandhe-checkbox-gap, var(--fandhe-space-2))`
+//!   （フォールバックは Md 相当値、headless 直接利用時の fail-safe）。
 //!   xs〜xl で `--fandhe-space-1`/`-1-5`/`-2`/`-2-5`/`-3` の単調増加（すべて
-//!   spacing トークン経由、生の px/rem リテラルを新設しない）。
+//!   spacing トークン経由、生の px/rem リテラルを持たない）。
 //! - **label の型階層**: [`crate::checkbox_card`] の `label` と同じ語彙
 //!   （`font-weight: medium`・`color: fg`）に加え、`line-height: normal`
 //!   （複数行ラベルの行送り）と `user-select: none`（chakra の label と同じ、
-//!   クリックでトグルするラベルの誤選択防止）を追加する。
+//!   クリックでトグルするラベルの誤選択防止）を持つ。
 //!
 //! ## 意図的に合わせない点
 //!
@@ -152,19 +148,18 @@
 //!   headless 層の責務。参照元 chakra-ui も専用パートを持たず、
 //!   `checkbox-with-description` 例は利用者側で `Box textStyle=sm
 //!   color=fg.muted` を label 横に合成している。pre-styled-ui 側だけで
-//!   `data-part="description"` を新設すると Primitives/Themes 間の anatomy
+//!   `data-part="description"` を持つと Primitives/Themes 間の anatomy
 //!   ドリフト検知（`crates/docs-site/tests/wrap_state.rs` 等）と公開 API
-//!   追加を伴うため見送る。説明文が必要な呼び出し側は、label が
+//!   追加を伴う。説明文が必要な呼び出し側は、label が
 //!   `font-weight: medium` + `color: fg`、説明側を `fg-muted` + 1 段小さい
-//!   サイズで自前合成することで、本イシューが狙う「2 段階の型階層」を
-//!   自然に得られる。
+//!   サイズで自前合成すれば「2 段階の型階層」を得られる。
 //! - **root の `align-items: center` は維持**: 単一行ラベルの既定外観を
 //!   崩さないため。説明文を伴う複数行レイアウトは呼び出し側が
 //!   `align-items: flex-start` を明示的に上書きする前提とする。
 //! - **label へ hover/transition は追加しない**: 非インタラクティブな
 //!   テキストであり、disabled 時の見た目は `root` の
 //!   `data-disabled` 規則（opacity）が波及済みで足りる。`data-invalid` の
-//!   文字色 state のみ #2159 で追加した（下記「shadcn/ui との突合
+//!   文字色 state のみ持つ（下記「shadcn/ui との突合
 //!   （イシュー #2011）」節参照）。
 //! - **variant 軸（solid/subtle/outline 等）は追加しない**: 1/2 と同じ判断
 //!   （`root()` シグネチャ変更は破壊的、Forms 家族横断の判断が必要。
@@ -177,16 +172,13 @@
 //! # shadcn/ui との突合（イシュー #2011）
 //!
 //! [shadcn/ui Checkbox](https://ui.shadcn.com/docs/components/base/checkbox)
-//! を補完参照（#2135 で確定した適用原則。既存の視覚言語を shadcn 風へ
-//! 置き換えることは目的としない。2026-09-07 のユーザー判断〔イシュー #2153、
-//! `docs/design/shadcn-reference-adoption-policy.md` §8〕で shadcn/ui は
-//! chakra-ui / Radix Themes と並ぶ主基準の 1 つへ改訂されたが、本節の
-//! 判断内容は改訂後も不変）として突合した結果、`recipe()`/CSS 出力に
-//! 実体変更は不要と判断した（当時の記録として残す）。以下、確認した
-//! 4 項目を記録する。**追補（イシュー #2159）**: 4 項目のうち
+//! を突合した（突合時点では補完参照で、既存の視覚言語を shadcn 風へ置き換えることは
+//! 目的としない。現在は主基準の 1 つ〔`docs/design/shadcn-reference-adoption-policy.md`
+//! §8〕だが、本節の判断内容は変わらない）。結果、
+//! `recipe()`/CSS 出力に実体変更は不要と判断した。確認した 4 項目のうち
 //! `aria-invalid`（`data-invalid`）時の視覚のみ、[`crate::field`] の判断
-//! 変更（#2147）を受けて後日 `recipe()` へ 1 state 規則を追加した。詳細は
-//! 当該項目を参照。
+//! （#2147）に合わせて `recipe()` に 1 state 規則を持つ（イシュー #2159。
+//! 詳細は当該項目）。
 //!
 //! - **indeterminate の視覚表現**: shadcn の Examples に indeterminate 単独の
 //!   デモはないが、本モジュールは `control`/`indicator` の双方に
@@ -198,20 +190,14 @@
 //!   いる（責務境界: 単体の checkbox は本モジュール、カード合成は
 //!   `checkbox_card` が担当する既存分業）。本モジュールへ card 相当の機能
 //!   を持ち込まない。
-//! - **`aria-invalid`（`data-invalid`）時の視覚**: 当初（#2011 時点）は
-//!   `control` の `border-color` のみを danger 化し、[`crate::field`]
-//!   rustdoc の当時の判断（「`data-invalid`/`data-readonly` によるラベル色
-//!   変更は chakra-ui v3 も持たない」）を踏襲してラベル文字色は変更しない
-//!   としていた。その後 [`crate::field`] は #2147 で shadcn の
-//!   `data-[invalid=true]:text-destructive` 準拠へ判断を改め
-//!   `label[data-invalid]` の文字色を danger 化した。本モジュールの唯一の
-//!   根拠が「field の判断を踏襲」だったため、#2159 で field と同一根拠へ
-//!   揃え直し `label[data-invalid]`（上記 `recipe()` 参照）の文字色を
-//!   `--fandhe-color-danger` へ切り替える。`control` の border-color danger
-//!   化と併存する追加的な冗長伝達であり、色のみに依存しない（WCAG
-//!   1.4.1）。単体の checkbox は `error-text` パートを持たないため、
-//!   テキストによる伝達は外側の `field`/`fieldset`/`checkbox_group` 合成側
-//!   が担う前提とする。
+//! - **`aria-invalid`（`data-invalid`）時の視覚**: `control` の
+//!   `border-color` と `label[data-invalid]`（上記 `recipe()` 参照）の文字色を
+//!   `--fandhe-color-danger` にする。[`crate::field`] が #2147 で shadcn の
+//!   `data-[invalid=true]:text-destructive` 準拠へ判断を改めており、本モジュール
+//!   も [`crate::field`] と同じ根拠に揃える。両者は併存する追加的な冗長伝達であり、色のみに依存
+//!   しない（WCAG 1.4.1）。単体の checkbox は `error-text` パートを持たないため、
+//!   テキストによる伝達は外側の `field`/`fieldset`/`checkbox_group` 合成側が
+//!   担う前提とする。
 //! - **label + description の縦組み合成**: 上記「意図的に合わせない点」節
 //!   （#1455）で決定済みのとおり `description` 専用パートは追加しない。
 //!   shadcn の Examples も同様に呼び出し側合成（`label` の後ろへ通常の
@@ -246,16 +232,15 @@ use fandhe_frontend_headless_ui::fandhe_frontend_core::Node;
 const SLOTS: &[&str] = &["root", "control", "indicator", "label", "hidden-input"];
 
 // checked/indeterminate 時の `control` hover 面は [`crate::recipe::hover_bg_solid_with_fallback`]
-// を使う（イシュー #1741 で `checkbox_group.rs` と共通化、旧実装はモジュール
-// ローカルの複製だった）。[`crate::recipe::hover_bg_solid`] は
+// を使う（`checkbox_group.rs` と共通）。[`crate::recipe::hover_bg_solid`] は
 // `var(--fandhe-palette-emphasized)` を直値で参照するのみで、styled
 // `root`（[`crate::recipe::palette_declarations`]）を経由しない headless
 // 直接利用マークアップでは `--fandhe-palette-emphasized` が未定義となり
 // `background: var(--fandhe-hover-bg)` が computed-value time に無効化
-// されて hover 面が透明へ戻る回帰を生む（レビュー指摘）ため、
+// されて hover 面が透明へ戻るため、
 // `hover_bg_solid_with_fallback` は `--fandhe-color-accent-emphasized`
 // （rest state の fill トークン `--fandhe-color-accent` ではなく、
-// [`crate::link`] の hover 規則と同型、PR #1734 Cursor Bugbot 指摘の是正）
+// [`crate::link`] の hover 規則と同型）
 // へのフォールバックを連鎖に持つ。中間項の `--fandhe-palette`（emphasized
 // ではなく base の fill トークン）を連鎖に含めないのは、styled root 利用時は
 // `palette_scale_declarations` が `--fandhe-palette-emphasized`/
@@ -294,7 +279,8 @@ fn recipe() -> SlotRecipe {
                 decl("background", "var(--fandhe-color-bg)"),
                 decl("flex-shrink", "0"),
                 // unchecked 時の hover 面（イシュー #1425、モジュール rustdoc
-                // 「hover の間接参照設計」節参照）。checked/indeterminate 時は
+                // 「スタイル調整（イシュー #1454、root/control/indicator パートのみ）」
+                // 節の hover 項参照）。checked/indeterminate 時は
                 // 下記 state 規則が同名カスタムプロパティを上書きし、hover
                 // セレクタ側は `hover_surface_declarations()` 1 本のみで両方の
                 // 面色に追従する。
@@ -329,7 +315,7 @@ fn recipe() -> SlotRecipe {
                 // `--fandhe-palette-emphasized` への参照であり、そのままでは
                 // headless 直接利用（styled root 非経由）で未定義変数参照と
                 // なり computed-value time に無効化されて hover 面が消える
-                // 回帰を招く（レビュー指摘）。直前の border-color/background と
+                // ため。直前の border-color/background と
                 // 同じフォールバック連鎖を `--fandhe-hover-bg` にも適用し
                 // fail-safe を維持する（`hover_bg_solid_with_fallback`）。
                 hover_bg_solid_with_fallback(),
@@ -377,7 +363,8 @@ fn recipe() -> SlotRecipe {
         )
         // hover の実適用は 1 本のみ（`--fandhe-hover-bg` の間接参照経由で
         // unchecked/checked/indeterminate いずれの面色にも追従する。
-        // モジュール rustdoc「hover の間接参照設計」節参照）。
+        // モジュール rustdoc「スタイル調整（イシュー #1454、root/control/indicator
+        // パートのみ）」節の hover 項参照）。
         .state(
             "control",
             StateCondition::Hover,

@@ -1,5 +1,4 @@
-//! Code（イシュー #768、#1432 で参照サイト基準へ調整）: 単一 recipe styled
-//! 部品。インラインコード片表示のための `<code>` を `variant`/`size`/
+//! Code: 単一 recipe styled 部品。インラインコード片表示のための `<code>` を `variant`/`size`/
 //! `colorPalette` の 3 軸で組み立てる（[`crate::mark`](mod@crate::mark) と同型の単一 recipe
 //! パターン）。
 //!
@@ -16,20 +15,15 @@
 //! （`Code`、`1`〜`9` size + `classic/solid/soft/surface/outline/ghost`
 //! variant + accent 色連動）とスクリーンショット比較した結果を記録する。
 //!
-//! - **サイズ**: 軸を新設した（旧実装は固定 1 段）。共通 [`Size`]（Xs〜Xl
-//!   の 5 段）を使う。Radix の `1`〜`9` 9 段は本リポジトリの共通語彙
-//!   （5 段）へ丸め、9 段の精密さは意図的に採用しない（badge/tag と同じ
-//!   進行則を再利用し部品間の一貫性を優先するため）。
-//! - **バリアント**: `Solid`/`Subtle`（既定）/`Outline` の最小 3 値
-//!   （badge/tag と同一語彙のサブセット）を新設した。chakra の `surface`/
-//!   `plain`、Radix の `classic`/`ghost` は badge（#768）以来の最小
-//!   サブセット方針により見送る。
-//! - **色**: [`ColorPalette`] 軸（6 値）を新設した。`Subtle` は
-//!   `--fandhe-palette-subtle` 背景 + `--fandhe-palette-fg-subtle` 文字
-//!   （#1711 が Phase 1 部品側の宿題として残した「subtle 系配色の 6 役割
-//!   移行」を本 issue で消化する）。既定 palette は chakra Code の既定
-//!   colorPalette（`gray`）に合わせ [`ColorPalette::Neutral`] とし、
-//!   旧実装の中立灰色系の見た目からの乖離を避ける。
+//! - **サイズ**: 共通 [`Size`]（Xs〜Xl の 5 段）を使う。Radix の `1`〜`9` 9 段は本リポジトリの
+//!   共通語彙（5 段）へ丸め、9 段の精密さは意図的に採用しない（badge/tag と同じ進行則を
+//!   再利用し部品間の一貫性を優先するため）。
+//! - **バリアント**: `Solid`/`Subtle`（既定）/`Outline` の最小 3 値（badge/tag と同一語彙の
+//!   サブセット）。chakra の `surface`/`plain`、Radix の `classic`/`ghost` は badge 以来の
+//!   最小サブセット方針により見送る。
+//! - **色**: [`ColorPalette`] 軸（6 値）。`Subtle` は `--fandhe-palette-subtle` 背景 +
+//!   `--fandhe-palette-fg-subtle` 文字。既定 palette は chakra Code の既定 colorPalette
+//!   （`gray`）に合わせ [`ColorPalette::Neutral`] とし、中立灰色系の見た目を保つ。
 //! - **状態（hover/disabled/transition）・フォーカスリング**: 適用しない
 //!   （意図的）。code は非インタラクティブな表示専用部品であり、
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md`
@@ -39,8 +33,8 @@
 //!   当たらない。
 //! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみ（生色リテラル
 //!   なし）のため `write_dark_declarations` の一元機構に自動追従する。
-//! - **余白・角丸**: padding/font-size を badge/tag と同一の size 進行則
-//!   （#1681）へ載せ替えた。角丸は既存の `--fandhe-radius-sm` を維持。
+//! - **余白・角丸**: padding/font-size は badge/tag と同一の size 進行則（#1681）。角丸は
+//!   既存の `--fandhe-radius-sm`。
 //!
 //! ## イシュー #2056 の shadcn/ui 突合
 //!
@@ -115,7 +109,7 @@ impl Default for CodeProps {
 
 /// Code の recipe（scope `"code"`、slot `"root"` のみ、variant 3 軸）。
 ///
-/// `font-family` は旧実装から維持する固定 mono フォントスタック文字列
+/// `font-family` は固定の mono フォントスタック文字列
 /// （[`crate::theme`] に mono フォントトークンが存在しないため）。
 ///
 /// size 進行則は badge/tag（#1681）と同一の padding/font-size 刻みを流用
