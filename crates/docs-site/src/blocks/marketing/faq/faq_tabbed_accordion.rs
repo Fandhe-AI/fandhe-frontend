@@ -1,103 +1,69 @@
-//! `faq-tabbed-accordion` block（イシュー #2848。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R0470 を主参照とする合成例）。
-//! カテゴリ切替の tabs の下に、選択中カテゴリの FAQ を accordion で並べる
-//! 構成。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （[`super::faq_accordion_centered`] と同じライセンス上の転記制限、
-//! 対応表 ID のみを記す）。
+//! `faq-tabbed-accordion` block（対応表 ID R0470 を主参照とする合成例）。
+//! カテゴリ切替の tabs の下に、選択中カテゴリの FAQ を accordion で並べる構成。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （[`super::faq_accordion_centered`] と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `accordion` の 4 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `heading` / `text` / `badge` / `accordion` の 4 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `tabs` は次節のとおり実物を一切呼ばないため `parts` には含めない。
+//! `tabs` は次節のとおり実物を呼ばないため `parts` に含めない。
 //!
-//! # 実物の `tabs::tabs` を使わない（PR #3268 レビュー是正）
+//! # 実物の `tabs::tabs` を使わない
 //!
-//! 当初は実物の `tabs::tabs` を 1 インスタンスだけ使い、先頭カテゴリのみ
-//! 選択・非 disabled、残り 2 件を `disabled: true` にしていた。しかし
-//! 無 JS の docs サイトではこの構成でも「機能」「サポート」カテゴリの
-//! FAQ が `hidden` パネルの中に閉じ込められ、案内文が指す操作を実行する
-//! 経路が存在しなかった（Codex P1 3 件・Bugbot Medium 1 件、いずれも同一
-//! 原因）。[`super::super::feature::feature_tabs_panel`]・
-//! [`super::super::feature::feature_vertical_tabs`] が同種の指摘を受けて
-//! 採った方針（実物の `tabs::tabs` を使わず、非対話の視覚的タブ列 +
-//! 全カテゴリ本文を常時可視にする静的表示へ切り替える）を本 block にも
-//! 適用する:
+//! 無 JS の docs サイトで実物の `tabs::tabs` を使うと、非選択カテゴリの FAQ が `hidden` パネルに閉じ込められ、
+//! 案内文が指す操作の経路が無い。[`super::super::feature::feature_tabs_panel`]・
+//! [`super::super::feature::feature_vertical_tabs`] と同じく、非対話の視覚的タブ列 + 全カテゴリ本文を
+//! 常時可視にする静的表示とする:
 //!
-//! - [`static_tab_list`] が `role`/`tabindex`/`<button>` を一切持たない
-//!   非対話な `div` 列でカテゴリラベルを装飾として示す（`aria-hidden`
-//!   でラベルを支援技術のツリーから除外し、各カテゴリの内容は下記の
-//!   キャプション付き accordion で重複なく提供する）
-//! - [`header`] の案内文は「カテゴリを選んでください」のような操作指示
-//!   ではなく、全カテゴリを下に並べる静的構成に合わせた文言にする
-//!   （2 回目のレビューで是正: 操作不能な [`static_tab_list`] への操作を
-//!   促す文言のまま残っていた）
-//! - 先頭カテゴリ（`billing`）の accordion は [`category_current`] が
-//!   [`category_preview`] と対になる可視キャプション付きで [`header`]
-//!   直下に描画する（同じく 2 回目のレビューで是正: 先頭カテゴリだけ
-//!   キャプションを持たず、カテゴリ名が `aria-hidden` な
-//!   [`static_tab_list`] にしか存在しない状態だった）
-//! - 残り 2 カテゴリは [`category_preview`] が
-//!   「「{label}」タブを選択した場合のプレビュー」キャプション付きで
-//!   accordion を並記する。これにより 3 カテゴリ全ての FAQ とカテゴリ名が
-//!   常に可視・到達可能な静的 HTML になる
+//! - [`static_tab_list`] が `role`/`tabindex`/`<button>` を一切持たない `div` 列。`aria-hidden` で支援技術から外し、
+//!   各カテゴリの内容は下記のキャプション付き accordion で重複なく提供する
+//! - [`header`] の案内文は操作指示（「カテゴリを選んでください」等）にせず、全カテゴリを並べる静的構成に合う文言にする
+//! - 先頭カテゴリ（`billing`）: [`category_current`] が [`category_preview`] と対になる可視キャプション付きで
+//!   [`header`] 直下に描画する
+//! - 残り 2 カテゴリ: [`category_preview`] が「「{label}」タブを選択した場合のプレビュー」キャプション付きで並記する
 //!
 //! # アコーディオンは全件 open + disabled（原案との差分）
 //!
-//! [`super::faq_accordion_centered`]・
-//! [`super::super::changelog::changelog_accordion`]・
-//! [`super::super::careers::careers_split_accordion`]・
-//! [`super::super::feature::feature_accordion_image`] と同じ判断で、各
-//! カテゴリの FAQ 全件を [`OpenState::Open`] + `AccordionProps { disabled:
-//! true, .. }` で固定描画する。イシューの「全閉」表示は、無 JS の docs
-//! サイトでは「押しても開かないボタン」を残すことになり指摘対象になるため
-//! 採らない。差分は `site/blocks/faq-tabbed-accordion.md` の「原案差分
-//! メモ」節にも記す。
+//! [`super::faq_accordion_centered`]・[`super::super::changelog::changelog_accordion`]・
+//! [`super::super::careers::careers_split_accordion`]・[`super::super::feature::feature_accordion_image`]
+//! と同じ判断で、各カテゴリの FAQ 全件を [`OpenState::Open`] +
+//! `AccordionProps { disabled: true, .. }` で固定描画する。原案の「全閉」は無 JS では
+//! 「押しても開かないボタン」になるため採らない。差分は `site/blocks/faq-tabbed-accordion.md` の
+//! 「原案差分メモ」節にも記す。
 //!
-//! # 見出し階層（`H4`/`h5`、3 回目のレビュー是正）
+//! # 見出し階層（`H4`/`h5`）
 //!
-//! カテゴリキャプション（[`category_caption`]）は [`HeadingLevel::H4`]、
-//! 各質問トリガーは `<h5>`（[`super::faq_split_accordion`] と同じ
-//! WAI-ARIA APG のアコーディオンパターン準拠）とする。当初は両方とも
-//! `h4` で並列に描画しており、支援技術の見出し一覧でカテゴリ配下に質問が
-//! ネストされず同列に見えていた（Codex P2 2 件 + Bugbot Medium 1 件）。
+//! カテゴリキャプション（[`category_caption`]）は [`HeadingLevel::H4`]、各質問トリガーは `<h5>`
+//! （[`super::faq_split_accordion`] と同じ WAI-ARIA APG のアコーディオンパターン準拠）。両方 `h4` だと見出し一覧で質問が
+//! カテゴリ配下にネストされず同列に見える。
 //!
-//! # キャプションの色指定（3 回目のレビュー是正）
+//! # キャプションの色指定
 //!
-//! [`category_caption`] は `heading()` へ直接 `class` を渡していたが、
-//! `heading()` は呼び出し側 `class` を `drop_class_attr` で除去するため
-//! `LAYOUT_CSS` のミュート色ルールが適用されなかった（Codex P2 1 件 +
-//! Bugbot Medium 1 件）。ミュート色用の class は `heading()` を包む `div`
-//! へ付け、子孫セレクタ経由（継承）で適用するよう是正した。
+//! `heading()` は `class` を `drop_class_attr` で除去するため、`LAYOUT_CSS` のミュート色ルールの class は
+//! `heading()` を包む `div` に付け、子孫セレクタ経由（継承）で適用する。
 //!
 //! # id の一意性
 //!
-//! accordion の id は
-//! `blocks-faq-tabbed-accordion-{category}-{index}-{trigger|content}`
-//! とし、全カテゴリ・全件を通じて重複しない（`crates/docs-site/
-//! tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` が全 block 横断で検証する）。静的タブ列の id は
-//! `blocks-faq-tabbed-accordion-tablist` を用いる。
+//! accordion の id は `blocks-faq-tabbed-accordion-{category}-{index}-{trigger|content}` で全件重複しない
+//! （`crates/docs-site/tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
+//! duplicate_ids` が検証）。静的タブ列の id は `blocks-faq-tabbed-accordion-tablist`。
 //!
 //! # 狭幅での横スクロール
 //!
-//! [`static_tab_list`] を包む `.blocks-faq-tabbed-accordion-tablist` に
-//! `overflow-x: auto` を当て、ラベルは `flex-shrink: 0` + `white-space:
-//! nowrap` でページ全体ではなくタブ列だけが横スクロールするようにする。
+//! `.blocks-faq-tabbed-accordion-tablist` に `overflow-x: auto`、ラベルに `flex-shrink: 0` +
+//! `white-space: nowrap` を当て、ページ全体でなくタブ列だけが横スクロールする。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。架空の日本語 Q&A のみを扱い、実在の企業名・個人情報は含まない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。
+//! 架空の日本語 Q&A のみを扱い、実在の企業名・個人情報は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -515,8 +481,7 @@ mod tests {
     /// 先頭カテゴリ（「料金・契約」）の名称が `aria-hidden` な
     /// [`super::static_tab_list`] だけでなく、可視の
     /// [`super::category_current`] キャプションとしても支援技術から
-    /// 読める位置に存在すること（PR #3268 2 回目のレビュー是正、Codex P1
-    /// + Bugbot Medium の回帰固定）。
+    /// 読める位置に存在すること。
     #[test]
     fn demo_first_category_label_is_visible_outside_aria_hidden_tab_list() {
         let html = render(&demo());
@@ -565,7 +530,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
@@ -577,8 +542,7 @@ mod tests {
     }
 
     /// カテゴリ見出し（`<h4`）と質問トリガー見出し（`<h5`）が階層を
-    /// なすこと（PR #3268 3 回目のレビュー是正、Codex P2 2 件 + Bugbot
-    /// Medium 1 件の回帰固定。モジュール doc「見出し階層」節参照）。
+    /// なすこと（モジュール doc「見出し階層」節参照）。
     #[test]
     fn category_and_question_headings_form_a_hierarchy() {
         let html = render(&demo());
@@ -594,8 +558,7 @@ mod tests {
     }
 
     /// カテゴリキャプションのミュート色 class が `heading()` ではなく
-    /// 包む `div` に付くこと（PR #3268 3 回目のレビュー是正、Codex P2 1
-    /// 件 + Bugbot Medium 1 件の回帰固定。`heading()` は `drop_class_attr`
+    /// 包む `div` に付くこと（`heading()` は `drop_class_attr`
     /// で呼び出し側 class を除去するため、`heading` 要素自体に class が
     /// 付いていないことも確認する）。
     #[test]

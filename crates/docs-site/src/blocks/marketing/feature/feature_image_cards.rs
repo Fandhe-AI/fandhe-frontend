@@ -1,95 +1,68 @@
-//! `feature-image-cards` block（イシュー #2765。親トラッキング #2730/#2738
-//! 「Blocks 目的別パーツ拡充ツリー、Phase 1 マーケティング A」配下）。
-//! セクション見出し・説明文の下に、画像 → 短い見出し → 説明を縦に積んだ
-//! カードを並べる feature セクションの合成例（`marketing/feature` の
-//! 4 件目、`feature-alternating-rows` に続く）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（対応表 ID は R0476（基準形）・
-//! R1153（中央寄せ見出し）・R1160（正方形画像 4 列）のみを記す）。
+//! `feature-image-cards` block。セクション見出し・説明文の下に、画像 → 短い見出し → 説明を縦に積んだカードを並べる
+//! feature セクションの合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （対応表 ID は R0476（基準形）・R1153（中央寄せ見出し）・R1160（正方形画像 4 列）のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `card` / `image` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新規 UI 部品は追加しない。
+//! `badge` / `heading` / `text` / `card` / `image` の 5 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新規 UI 部品は追加しない。
 //!
 //! # 3 参照を 2 インスタンスへ統合する
 //!
-//! イシューが挙げる 3 件の参照（R0476: 画像 + 見出し + 説明の 3 列カード、
-//! R1153: 中央寄せ見出し + 画像付き 2 列、R1160: 正方形画像の 4 列カード）
-//! を、`blog-grid-image` と同じく **2 インスタンスを縦に並べる**構成へ統合
-//! する。
+//! 3 件の参照（R0476: 画像 + 見出し + 説明の 3 列カード、R1153: 中央寄せ見出し + 画像付き 2 列、
+//! R1160: 正方形画像の 4 列カード）を、`blog-grid-image` と同じく **2 インスタンスを縦に並べる**構成へ統合する。
 //!
-//! - **インスタンス A**（R0476 を基準形とし R1153 の中央寄せ見出しを統合）:
-//!   中央寄せの eyebrow badge + 見出し + リード文の下へ、4:3
-//!   （[`AspectRatio::Landscape`]）画像カードを 3 枚並べる。
-//! - **インスタンス B**（R1160）: 左寄せの導入部の下へ、正方形
-//!   （[`AspectRatio::Square`]）画像カードを 4 枚並べる。
+//! - **インスタンス A**（R0476 を基準形とし R1153 の中央寄せ見出しを統合）: 中央寄せの eyebrow badge + 見出し +
+//!   リード文の下へ、4:3（[`AspectRatio::Landscape`]）画像カードを 3 枚。
+//! - **インスタンス B**（R1160）: 左寄せの導入部の下へ、正方形（[`AspectRatio::Square`]）画像カードを 4 枚。
 //!
-//! R1153 が持つ「lg で 2 列固定」と「背景色つきの帯」は Demo に持ち込まない
-//! （md 幅でインスタンス A も 2 列表示になるため、2 列の見え方自体は Demo
-//! で確認できる。差分は「原案差分メモ」節で説明する）。
+//! R1153 の「lg で 2 列固定」と「背景色つきの帯」は持ち込まない（md 幅ではインスタンス A も 2 列表示になる。
+//! 差分は「原案差分メモ」節で説明する）。
 //!
 //! # レスポンシブ列数
 //!
-//! md 未満は両インスタンスとも 1 列。md（48rem）以上でインスタンス A は
-//! 2 列、lg（64rem）以上で 3 列になる。インスタンス B は md 以上で常に
-//! 2 列、lg 以上で `[data-blocks-feature-image-cards-grid][data-columns="4"]`
-//! により 4 列へ切り替わる。`content-split-image`/`feature-alternating-rows`
-//! と同じ判断で、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`] の
-//! Md（768px）/Lg（1024px）のリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! ため）。
+//! md 未満は両インスタンスとも 1 列。md（48rem）以上でインスタンス A は 2 列、lg（64rem）以上で 3 列。
+//! インスタンス B は md 以上で 2 列、lg 以上で `[data-blocks-feature-image-cards-grid][data-columns="4"]` により 4 列。
+//! `content-split-image`/`feature-alternating-rows` と同じく、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`] の
+//! Md（768px）/Lg（1024px）のリテラルを [`LAYOUT_CSS`] へ直書きする（`@media` 内ではテーマの breakpoint トークンが解決できない）。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3` にする。カード見出しはそれより 1 段下げて
-//! `HeadingLevel::H4` にする（[`card::title`] は `<h3>` 固定のため使わない、
-//! `blog_grid_image` と同じ判断）。
+//! ページ側が `## Demo` で `h2` を出すため、セクション見出しは `HeadingLevel::H3`、カード見出しは 1 段下げて
+//! `HeadingLevel::H4`（[`card::title`] は `<h3>` 固定のため使わない、`blog_grid_image` と同じ判断）。
 //!
 //! # alt を空文字列にする理由
 //!
-//! カードの見出しとテキストで内容が伝わるため、画像の `alt` は
-//! `feature_alternating_rows` の前例に合わせて `alt=""`（装飾扱い）にする。
-//! 記事サムネイルのように画像自体が識別情報を持つ `blog_grid_image` とは
-//! 性質が異なるため、同じ汎用 alt を並べる状態の懸念には当たらない。
+//! カードの見出しとテキストで内容が伝わるため、画像の `alt` は `feature_alternating_rows` に合わせて
+//! `alt=""`（装飾扱い）にする。画像自体が識別情報を持つ `blog_grid_image` とは性質が異なり、同じ汎用 alt が並ぶ懸念に当たらない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge` / `heading::heading` / `styled_text::text` /
-//! `card::root` / `image::image` はいずれも `drop_class_attr` により呼び
-//! 出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-feature-image-cards-*` 属性で渡す。
-//! `card::cover` / `card::body` は variant を持たず `attrs` をそのまま
-//! 連結するパーツのため、従来どおり `class` が効く。レイアウト root の
-//! class（`blocks-feature-image-cards-layout`）は [`Block::demo_class`]
-//! （`blocks-feature-image-cards`）とは意図的に別名にする
-//! （`content-split-image`/`feature-alternating-rows` と同じ Bugbot 教訓の
-//! 回避）。
+//! `badge::badge` / `heading::heading` / `styled_text::text` / `card::root` / `image::image` は `drop_class_attr` で
+//! `attrs` の `class` を黙って除去するため、スタイルフックは `data-blocks-feature-image-cards-*` 属性で渡す。
+//! `card::cover` / `card::body` は variant を持たず `attrs` をそのまま連結するため `class` が効く。レイアウト root の
+//! class（`blocks-feature-image-cards-layout`）は [`Block::demo_class`]（`blocks-feature-image-cards`）と意図的に別名にする
+//! （`content-split-image`/`feature-alternating-rows` と同じ判断）。
 //!
 //! # 詳細度の罠（`image`/`text` recipe への勝ち方）
 //!
-//! `image::image`・`styled_text::text` の recipe（詳細度 (0,2,0)）に確実に
-//! 勝つため、上書きは `[data-scope="image"][data-part="root"][data-blocks-
-//! feature-image-cards-image]` / `[data-scope="text"][data-part="root"]
-//! [data-blocks-feature-image-cards-*]` の 3 セレクタ構成（詳細度 (0,3,0)）
-//! で行う（`feature_alternating_rows` と同型の判断）。
+//! `image::image`・`styled_text::text` の recipe（詳細度 (0,2,0)）に勝つため、上書きは
+//! `[data-scope="image"][data-part="root"][data-blocks-feature-image-cards-image]` /
+//! `[data-scope="text"][data-part="root"][data-blocks-feature-image-cards-*]` の 3 セレクタ構成（詳細度 (0,3,0)）で行う
+//! （`feature_alternating_rows` と同型）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets`] の各定数（いずれも
-//! ビルド時生成のプレースホルダー SVG）をカードごとに使い分け、`alt=""`
-//! で出力する。`id` 属性は一切使わない（重複 id 検知テスト対策）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。文言はすべて架空のもの
+//! （実企業名・実クレデンシャル・PII を含まない）。画像は [`crate::blocks::dummy_assets`] の各定数
+//! （ビルド時生成のプレースホルダー SVG）をカードごとに使い分け、`alt=""` で出力する。
+//! `id` 属性は一切使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -439,8 +412,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`feature_alternating_rows` と同じ回帰）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節参照）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
