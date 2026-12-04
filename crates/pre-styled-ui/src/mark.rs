@@ -1,42 +1,32 @@
-//! Mark（イシュー #771）: 単一 recipe styled 部品。テキストハイライト
+//! Mark: 単一 recipe styled 部品。テキストハイライト
 //! （`<mark>`）を `variant`/`colorPalette` の 2 軸で組み立てる
 //! （[`crate::badge`](mod@crate::badge) と同型の単一 recipe パターン）。
 //!
-//! # イシュー #1439 の参照サイト比較（7 軸チェック）
+//! # 参照サイトとの比較（7 軸チェック）
 //!
-//! chakra-ui（`typography/mark.md`）とスクリーンショット比較した結果を
-//! 記録する（Radix Themes に Mark 相当なし、ark-ui は headless utility の
-//! みで独自スタイルを持たない）。
+//! chakra-ui（`typography/mark.md`）との比較結果（Radix Themes に Mark 相当なし、
+//! ark-ui は headless utility のみで独自スタイルを持たない）。
 //!
-//! - **サイズ**: 軸を新設しない。
+//! - **サイズ**: 軸を持たない。
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4(c)
 //!   の保有判定基準により、mark は size 軸を持たない Typography 周辺部品
 //!   と確定済み。
 //! - **バリアント**: `subtle`（既定）/`solid`/`text`/`plain` の 4 値は
-//!   chakra と一致しており追加なし。
-//! - **subtle（既定）の是正**: 旧実装は `background:
-//!   var(--fandhe-color-bg-subtle)`（中立背景固定）+
-//!   `color: var(--fandhe-palette)`（色付き文字）だったが、chakra は
-//!   `bg: colorPalette.subtle`（palette 連動の淡色背景）+
-//!   `color: inherit`（文字色は本文を継承）と定義している。本 issue で
-//!   `background: var(--fandhe-palette-subtle)` + `color: inherit` へ
-//!   是正した。[`crate::code`](mod@crate::code)（#1432）の subtle は
+//!   chakra と一致する。
+//! - **subtle（既定）**: chakra は `bg: colorPalette.subtle`（palette 連動の淡色背景）+
+//!   `color: inherit`（文字色は本文を継承）と定義しており、
+//!   `background: var(--fandhe-palette-subtle)` + `color: inherit` とする。
+//!   [`crate::code`](mod@crate::code) の subtle は
 //!   `--fandhe-palette-fg-subtle`（色付き文字）を採るが、これは chakra
 //!   側で Code と Mark の subtle 定義そのものが異なる（Code は色付き fg・
 //!   Mark は inherit）ことの反映であり、両部品間の不整合ではない。
-//! - **text の是正**: 旧実装は `background: transparent` +
-//!   `color: var(--fandhe-palette)`（色付き文字）だったが、chakra の
-//!   Mark text は `fontWeight: medium` のみを持ち色は inherit のため、
-//!   `background: transparent` + `color: inherit` +
-//!   `font-weight: var(--fandhe-font-font-weight-medium)` へ是正した。
-//! - **solid/plain**: chakra と一致しており変更なし。
-//! - **既定 palette の是正**: 旧既定 [`ColorPalette::Accent`] は chakra の
-//!   既定 colorPalette（`gray`）と乖離していたため、[`ColorPalette::Neutral`]
-//!   へ是正した（[`crate::code`](mod@crate::code) #1432・kbd #1721 と同一判断。#1711 が
-//!   Phase 1 部品側の宿題として残した「subtle 系配色の 6 役割移行」を
-//!   本 issue で消化する）。
-//! - **`data-*` 状態**: `data-scope`/`data-part` のみを持つ静的部品であり
-//!   変更なし。
+//! - **text**: chakra の Mark text は `fontWeight: medium` のみを持ち色は
+//!   inherit のため、`background: transparent` + `color: inherit` +
+//!   `font-weight: var(--fandhe-font-font-weight-medium)` とする。
+//! - **solid/plain**: chakra と一致する。
+//! - **既定 palette**: chakra の既定 colorPalette は `gray` のため、既定は
+//!   [`ColorPalette::Neutral`]（[`crate::code`](mod@crate::code)・kbd と同一判断）。
+//! - **`data-*` 状態**: `data-scope`/`data-part` のみを持つ静的部品。
 //! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみ（生色リテラル
 //!   なし）のため `write_dark_declarations` の一元機構に自動追従する。
 //! - **状態（hover/disabled/transition）・フォーカスリング**: 適用しない

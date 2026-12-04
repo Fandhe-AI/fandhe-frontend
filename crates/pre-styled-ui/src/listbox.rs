@@ -1,6 +1,6 @@
-//! styled Listbox（headless ラッパー、イシュー #750、親 #520/#546/#748）。
+//! styled Listbox（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::listbox`（イシュー #750/#1611）の Label /
+//! `fandhe_frontend_headless_ui::listbox` の Label /
 //! Content / ItemGroup / ItemGroupLabel / Item / ItemText / ItemIndicator /
 //! ValueText 8 anatomy パーツと [`ListboxProps`] をそのまま再エクスポート
 //! し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ
@@ -38,7 +38,7 @@
 //! # ハイライト表示（SSR 静的表現）
 //!
 //! `item` の `data-highlighted`（[`crate::select`] と同じ virtual focus
-//! パターン、イシュー #581/#599）は選択済み `item[data-state="open"]` とは
+//! パターン）は選択済み `item[data-state="open"]` とは
 //! 背景色を変えて視覚的に区別する。`content` 自身が DOM フォーカスを受ける
 //! （headless module doc 参照）ため `:focus-visible` は `content` slot へ
 //! 登録する（[`crate::select`] の `trigger` に相当）。
@@ -55,22 +55,20 @@
 //! 参考サイト（chakra-ui / ark-ui の listbox）基準・Phase 0 共通ビジュアル
 //! 言語（`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
 //! 〔#1424〕・`docs/design/pre-styled-ui-interaction-visual-language.md`
-//! 〔#1425〕）へ揃えるための是正。combobox の先行是正（イシュー #1468、
-//! `crate::combobox` rustdoc「スタイル調整（#1468）」節）と同型のパターンを
-//! 踏襲する。
+//! 〔#1425〕）へ揃える。combobox（`crate::combobox` rustdoc「スタイル調整（#1468）」節）
+//! と同型のパターンを踏襲する。
 //!
-//! - **角丸**: `content`/`item` の生リテラル `border-radius` を
+//! - **角丸**: `content`/`item` の `border-radius` は
 //!   `var(--fandhe-radius-md, 0.375rem)`/`var(--fandhe-radius-sm, 0.25rem)`
-//!   トークンへ置換（旧リテラル値をフォールバックとして残し、
-//!   `Theme::empty()` ベースのカスタムテーマや `listbox::stylesheet()`
-//!   単独利用時にトークン未定義でも既存表示を維持する）。
-//! - **disabled**: `root`/`item` の手書き宣言（宣言順が不一致だった）を
-//!   [`crate::recipe::disabled_declarations`] へ統一。
-//! - **hover**: `item` は `cursor: pointer` を持つ操作可能 slot だが hover
-//!   状態が未登録だったため、[`crate::recipe::hover_bg_muted`]（base）+
-//!   `StateCondition::HoverExceptAttr("data-highlighted")` +
-//!   [`crate::recipe::hover_surface_declarations`]（state）を追加する。
-//!   素の `Hover` ではなく `HoverExceptAttr` を使う理由は combobox item と
+//!   トークン（リテラル値をフォールバックに持ち、`Theme::empty()` ベースの
+//!   カスタムテーマや `listbox::stylesheet()` 単独利用時にトークン未定義でも
+//!   表示を維持する）。
+//! - **disabled**: `root`/`item` は [`crate::recipe::disabled_declarations`] を使う。
+//! - **hover**: `item` は `cursor: pointer` を持つ操作可能 slot であり、
+//!   [`crate::recipe::hover_bg_muted`]（base）を登録し、hover 状態の規則
+//!   （[`crate::recipe::hover_surface_declarations`]）は [`stylesheet`] が raw CSS
+//!   として追記する（下記「スタイル調整（PR #1762 レビュー対応）」節）。
+//!   素の `:hover` ではなく `:not([data-highlighted])` を付ける理由は combobox item と
 //!   同一（[`crate::combobox`] rustdoc 参照）: headless
 //!   （`crates/headless-ui/src/listbox.rs::item`）は `data-highlighted` を
 //!   常に空文字値の存在属性として出すため、highlight 中の item にポインタが
@@ -78,14 +76,13 @@
 //!   specificity で上書きし、`accent-fg` 文字色だけが取り残されてコントラ
 //!   ストが崩れる問題を避ける。選択済み `data-state="open"`（bg-muted）と
 //!   hover 色（bg-muted）は同値のため衝突しない（combobox と同じ受容判断）。
-//! - **focus ring**: `content:focus-visible` の旧形直書きを
+//! - **focus ring**: `content:focus-visible` は
 //!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`
 //!   — `color-palette` 軸を持たないため。`FocusRingOffset::Inset` —
-//!   `content` は境界を持つ面であり枠内側にリングを描く既存判断を維持）へ
-//!   置換。
-//! - **transition**: `item` へ `background, color` の
-//!   [`crate::recipe::transition_declarations`]（`MotionDuration::Fast`）を
-//!   純追加。`prefers-reduced-motion` は `Theme::to_css` 側のトークン一括
+//!   `content` は境界を持つ面であり枠内側にリングを描く既存判断を維持）。
+//! - **transition**: `item` は `background, color` の
+//!   [`crate::recipe::transition_declarations`]（`MotionDuration::Fast`）。
+//!   `prefers-reduced-motion` は `Theme::to_css` 側のトークン一括
 //!   上書きで自動的に尊重されるため、本モジュール側で `@media` を追加する
 //!   必要はない。
 //! - **意図的に合わせない点**: (1) 影 — 本部品は常時展開リスト（ポップアップ
@@ -97,15 +94,14 @@
 //!
 //! # スタイル調整（PR #1762 レビュー対応）
 //!
-//! 上記「hover」節の初版実装（`StateCondition::HoverExceptAttr`）は item
-//! 自身の `[data-disabled]` のみを検査するため、`root(..., disabled =
+//! item hover を `SlotRecipe::state`（`StateCondition::HoverExceptAttr`）で
+//! 登録すると、item 自身の `[data-disabled]` のみを検査する。`root(..., disabled =
 //! true, ...)` で root 全体を disabled にしても（headless 層は disabled を
 //! 子 item へ伝播しない、`crates/headless-ui/src/listbox.rs` 参照）個々の
 //! item が disabled でなければ hover 背景が変化し、操作不能な UI が操作
-//! 可能に見えるフィードバックを出していた（codex-review P1 指摘）。
-//! [`stylesheet`] が item hover 規則を raw CSS として追記する形へ変更し、
-//! 祖先 `root` に `[data-disabled]` が無いことをセレクタへ明示することで
-//! 是正した（詳細は [`stylesheet`] rustdoc 参照）。
+//! 可能に見えるフィードバックを出してしまう。そのため [`stylesheet`] が
+//! item hover 規則を raw CSS として追記し、祖先 `root` に `[data-disabled]` が
+//! 無いことをセレクタへ明示する（詳細は [`stylesheet`] rustdoc 参照）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::{decl, serialize_rule};
@@ -342,23 +338,21 @@ fn recipe() -> SlotRecipe {
 /// にのみ従う）。[`SlotRecipe::state`] が生成するセレクタは常に
 /// `[data-scope="listbox"][data-part="<slot>"]` を先頭に固定した自パーツ
 /// 属性条件のみで、祖先パーツの属性を検査するセレクタを組めない。その
-/// ため旧実装の `StateCondition::HoverExceptAttr("data-highlighted")`
+/// ため `StateCondition::HoverExceptAttr("data-highlighted")`
 /// （`:hover:not([data-disabled]):not([data-highlighted])`）は item 自身の
-/// `data-disabled` しか見ておらず、root 全体が disabled でも個々の item が
-/// disabled でなければ hover 背景が変化し、操作不能な UI が操作可能に見える
-/// フィードバックを出していた（`checkbox_group` が同種の CSS のみでの
-/// disabled 偽装（`root[data-disabled]` からの伝播）を意図的に見送った
-/// 判断、`crate::checkbox_group` module doc「`root` の `data-disabled` から
+/// `data-disabled` しか見ず、root 全体が disabled でも個々の item が
+/// disabled でなければ hover 背景が変化してしまう（`checkbox_group` が同種の
+/// CSS のみでの disabled 偽装（`root[data-disabled]` からの伝播）を意図的に
+/// 見送った判断、`crate::checkbox_group` module doc「`root` の `data-disabled` から
 /// `item`/`item-control` への CSS 伝播は行わない」節と対称の問題）。
 ///
 /// 本関数は [`SlotRecipe::css`] の出力へ、祖先 `root` の `[data-disabled]`
 /// 不在を前提に含む item hover 規則を [`marquee::css`](crate::marquee::css) と同型の raw CSS
 /// 追記パターンで追加する（[`crate::marquee`](mod@crate::marquee) の `content` pause 規則
-/// 参照）。`checkbox_group` のケース（`pointer-events`/`cursor` 等で
-/// キーボード操作の実効性まで偽装しようとして撤回）と異なり、本追記は
-/// 装飾専用の hover 背景色 1 プロパティのみを対象とし、tabbability・
-/// クリック到達性・ツールチップ表示のいずれにも影響しないため、
-/// CSS のみでの是正が成立する。
+/// 参照）。`checkbox_group` のように `pointer-events`/`cursor` 等でキーボード
+/// 操作の実効性まで偽装せず、本追記は装飾専用の hover 背景色 1 プロパティのみを
+/// 対象とし、tabbability・クリック到達性・ツールチップ表示のいずれにも
+/// 影響しないため、CSS のみでの是正が成立する。
 #[must_use]
 pub fn stylesheet() -> String {
     let mut out = recipe().css();
@@ -386,12 +380,9 @@ pub fn stylesheet() -> String {
 /// `props`（[`ListboxProps`]）は headless 側へそのまま転送し、`root` 自身
 /// および子パーツ（`content`/`item` 等、いずれも headless から選択的
 /// 再エクスポート済み）へ `&ListboxProps` を明示的に渡すのは呼び出し側の
-/// 責務である（イシュー #1611 是正: 従来は `disabled: bool` のみを
-/// 受け取っていたが、`ListboxProps` 新設に伴い headless
-/// `listbox::root`/`content`/`item` 等すべてが `&ListboxProps` を受け取る
-/// 形へ統一したため、styled root もそれに合わせて `&ListboxProps` を
-/// 受け取る形へ統一する。[`crate::color_picker::root`] の
-/// `&ColorPickerProps` 転送と同型のパターン）。
+/// 責務である（`ListboxProps` を受け取る形は headless
+/// `listbox::root`/`content`/`item` 等すべてと統一。
+/// [`crate::color_picker::root`] の `&ColorPickerProps` 転送と同型のパターン）。
 ///
 /// # Examples
 ///

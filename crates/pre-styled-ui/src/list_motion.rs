@@ -1,14 +1,13 @@
-//! `list` の並べ替え・追加・削除の opt-in 遷移 CSS（イシュー #2544、親
-//! #2530 Phase 7、祖父トラッキング #2476）。
+//! `list` の並べ替え・追加・削除の opt-in 遷移 CSS。
 //!
 //! 並べ替え（Move）は `fandhe-frontend-wasm-full` の `layout-animation`
-//! feature（FLIP、イシュー #2518）が既に配線済みであり、本モジュールに
-//! 追加実装はない。本モジュールが担うのは、追加行（enter）・削除行
-//! （exit、`data-state="exiting"`）の `@keyframes` アニメーション CSS
-//! のみである。追加行の配線は `fandhe-frontend-wasm-full` の `presence`
-//! feature（`list_presence.rs`）、stagger 遅延の配線は既存 `stagger`
-//! feature（`stagger_index.rs`）が担う——本モジュールは CSS を持つのみ
-//! （3 層構成、`docs/design/motion-reference-adoption-policy.md` §6）。
+//! feature（FLIP）が配線済みであり、本モジュールに追加実装はない。本モジュールが
+//! 担うのは、追加行（enter）・削除行（exit、`data-state="exiting"`）の
+//! `@keyframes` アニメーション CSS のみである。追加行の配線は
+//! `fandhe-frontend-wasm-full` の `presence` feature（`list_presence.rs`）、
+//! stagger 遅延の配線は既存 `stagger` feature（`stagger_index.rs`）が担い、
+//! 本モジュールは CSS を持つのみ（3 層構成、
+//! `docs/design/motion-reference-adoption-policy.md` §6）。
 //!
 //! # `motion` feature 配下に置く理由
 //!
@@ -21,9 +20,8 @@
 //!
 //! # `transition` ではなく `@keyframes` アニメーションを使う理由
 //!
-//! 1. stagger（[`crate::recipe::stagger_delay_declaration`]、イシュー
-//!    #2384/#2397）は `animation-delay` ベースであり、`transition` では
-//!    stagger と結合できない。
+//! 1. stagger（[`crate::recipe::stagger_delay_declaration`]）は
+//!    `animation-delay` ベースであり、`transition` では stagger と結合できない。
 //! 2. `fandhe-frontend-wasm-full` の FLIP（`layout_flip.rs`）は
 //!    `transform` を毎フレーム inline `!important` で書き込む。行に
 //!    `transition: transform` があると各フレームの書き込みが transition
@@ -37,13 +35,12 @@
 //!
 //! # `crate::recipe::SlotRecipe::presence_transition` を使わない理由
 //!
-//! [`crate::recipe::SlotRecipe::presence_transition`]（イシュー #2497）は
-//! `[hidden]` 状態遷移前提の transition ベース preset であり、list の行
-//! は `hidden` 属性を経由しない（`Insert`/`Remove` そのものが状態変化の
-//! 表現）。加えて上記「`transition` ではなく `@keyframes`」節の 2 理由
-//! （stagger との結合・FLIP 非干渉）にも合わない。本モジュールは
-//! `presence_transition` を list へ読み替えて適用せず、独立の
-//! `@keyframes` CSS を新設する。
+//! [`crate::recipe::SlotRecipe::presence_transition`] は `[hidden]` 状態遷移前提の
+//! transition ベース preset であり、list の行は `hidden` 属性を経由しない
+//! （`Insert`/`Remove` そのものが状態変化の表現）。加えて上記
+//! 「`transition` ではなく `@keyframes`」節の 2 理由（stagger との結合・FLIP 非干渉）
+//! にも合わない。本モジュールは `presence_transition` を list へ読み替えて適用せず、
+//! 独立の `@keyframes` CSS を新設する。
 //!
 //! # `prefers-reduced-motion: reduce`
 //!
@@ -55,7 +52,7 @@
 //! ため `animation-fill-mode: both`（enter）/`forwards`（exit）により
 //! `0ms` でも最終状態で静止する。
 //!
-//! # 既知の挙動（意図的、本イシューのスコープ外）
+//! # 既知の挙動（意図的）
 //!
 //! - SSR 初回描画時、行に既に [`PRESENCE_AUTO_ATTR`] が付いていると enter
 //!   アニメーションが初回表示でも 1 回再生される（CSS `animation` は
@@ -127,19 +124,14 @@ pub fn enter_css() -> String {
 /// レイアウトへ影響させないための保険（`insert_exit_ghost` が inline で
 /// も設定する値だが、CSS が未読み込みの場合にも同じ値へ倒す）。
 ///
-/// セレクタは [`PRESENCE_AUTO_ATTR`] を持つ `list::root` の子である
-/// ことまで含めて明記する（属性セレクタ 4 個 = 詳細度 `(0,4,0)`）。
 /// ゴーストは削除前後で `list::item` のまま残る（`play_exit_after` が
 /// `data-key` 等の一部属性のみ剥がし `data-scope`/`data-part` は残す）ため、
-/// [`enter_css`] のセレクタ（詳細度 `(0,5,0)`）にも一致してしまう。CSS の
-/// 詳細度はソース順に優先しないため、ここを [`enter_css`] 未満のまま
-/// にすると `data-state="exiting"` の行に enter の `animation-name` が
-/// 勝ってしまい退場アニメーションが再生されない。属性セレクタをもう 1 個
-/// （`data-state="exiting"`）追加した本セレクタは詳細度 `(0,4,0)` に
-/// とどまり [`enter_css`] の `(0,5,0)` に劣後するため、[`PRESENCE_AUTO_ATTR`]
-/// の重複指定でさらに 1 個積み増し `(0,5,0)` へ揃えたうえで、退場側にのみ
-/// 存在する `data-state="exiting"` 分をもう 1 個積んだ `(0,6,0)` として
-/// 常に enter を上回るようにする。
+/// [`enter_css`] のセレクタ（詳細度 `(0,5,0)`）にも一致する。CSS の詳細度は
+/// ソース順に優先しないので、退場側にのみ存在する `data-state="exiting"` を
+/// 加えた本セレクタ（詳細度 `(0,6,0)`）で常に enter を上回らせ、退場
+/// アニメーションが enter の `animation-name` に上書きされないようにする。
+/// 本セレクタも [`enter_css`] と同じく [`PRESENCE_AUTO_ATTR`] を持つ
+/// `list::root` 直下の `list::item` に限る。
 pub fn exit_css() -> String {
     format!(
         concat!(
@@ -224,8 +216,8 @@ mod tests {
 
     #[test]
     fn exit_selector_has_higher_specificity_than_enter_selector() {
-        // codex-review/Bugbot 指摘是正の回帰: exit セレクタの属性セレクタ
-        // 個数が enter セレクタ以上であることを機械的に固定する
+        // exit セレクタの属性セレクタ個数が enter セレクタ以上であることを
+        // 機械的に固定する
         // （詳細度が enter 未満に戻ると退場アニメーションが再び enter に
         // 上書きされる）。
         let enter_attr_count = enter_css()

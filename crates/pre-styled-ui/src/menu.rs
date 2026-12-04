@@ -1,14 +1,12 @@
-//! styled Menu（headless ラッパー第 1 弾、イシュー #551、親 #520/#545。
-//! `size` variant 展開はイシュー #729、親 #708）。
+//! styled Menu（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::menu`（イシュー #540）の Root / Trigger /
-//! Indicator / Positioner / Content / Arrow / ArrowTip / Item / ItemGroup /
-//! ItemGroupLabel / Separator 11 anatomy パーツを再エクスポートし、
-//! [`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外
+//! `fandhe_frontend_headless_ui::menu` の anatomy パーツ関数（`root` を除く。
+//! 一覧は下の `pub use`）を再エクスポートし、[`root`] は本モジュールで
+//! 定義する。[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外
 //! 事項は [`crate::dialog`] の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`Menu` 型・headless
-//! `root` を再エクスポートしない理由、イシュー #729）
+//! `root` を再エクスポートしない理由）
 //!
 //! `size` variant クラス付与のため styled [`root`]（[`crate::dialog::root`]
 //! と同型）を本モジュールで新設する。headless 自由関数 `root` と名前が
@@ -23,17 +21,16 @@
 //! # data-state とスタイルの連動（イシュー #551 受け入れ条件）
 //!
 //! `trigger` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを
-//! `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]、イシュー
-//! #643。`serialize_rule` を直接呼ぶ手書きセレクタ機構は廃止した）。`content`
-//! の開閉は、イシュー #2390 で `data-state` state から
+//! `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]）。`content`
+//! の開閉は `data-state` state ではなく
 //! [`crate::recipe::SlotRecipe::presence_transition`]（`[hidden]` 属性
-//! state + `@starting-style`）へ移行した（下記「content の開閉トランジ
+//! state + `@starting-style`）で表現する（下記「content の開閉トランジ
 //! ション（イシュー #2390）」節参照）。
 //!
 //! # キーボード操作系属性の反映（イシュー #643）
 //!
 //! `item` は headless 層（`crates/headless-ui/src/menu.rs`）の virtual focus
-//! パターン（イシュー #581）でハイライトされる。実 DOM フォーカスは
+//! パターンでハイライトされる。実 DOM フォーカスは
 //! `trigger` に留まり続け、選択中の項目には `data-highlighted` 属性が
 //! 付与される契約のため、`item` の highlight 表示は
 //! [`crate::recipe::StateCondition::Attr`]`("data-highlighted")` で反映し、
@@ -43,13 +40,14 @@
 //!
 //! # `--fandhe-reference-width` の消費（イシュー #643）
 //!
-//! `crates/wasm-full/src/position.rs::reposition_one`（イシュー #588）が
+//! `crates/wasm-full/src/position.rs::reposition_one` が
 //! `positioner` の `style` 属性へ書き込む `--fandhe-reference-width`
 //! （`trigger` の実測幅、CSS カスタムプロパティ継承で子孫の `content` から
 //! 参照可能）を `content` の `min-width` が `var(--fandhe-reference-width,
 //! 10rem)` として消費し、chakra-ui の `sameWidth` 相当（listbox 幅がトリガー
 //! 幅へ追随する見た目）を実現する。wasm 未稼働の SSR 静的表示では変数が
-//! 未定義のため `10rem`（従来の固定値）へフォールバックする。
+//! 未定義のため `10rem` へフォールバックする。
+//!
 //! # 位置ジオメトリ（`--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`）の消費（イシュー #663）
 //!
 //! SSR 静的フォールバック（`positioner` の `position: absolute; top: 100%;
@@ -96,8 +94,8 @@
 //! 出るかで決まる（`arrow`/`arrow-tip` は `border-left`/`border-top` 固定
 //! + `translate(-50%, -50%)` で辺上に中心配置する前提）:
 //!
-//! **ネストしたサブメニューへの継承漏れ対策（Bugbot 指摘、イシュー
-//! #2210）**: `--fandhe-menu-arrow-rotate` は継承される CSS custom
+//! **ネストしたサブメニューへの継承漏れ対策**:
+//! `--fandhe-menu-arrow-rotate` は継承される CSS custom
 //! property のため、`data-side` state（`top`/`left`/`right`）だけが
 //! この変数を定義し既定（bottom 相当・`data-side` 未指定）の
 //! `positioner` が何も定義しないと、祖先 `positioner`（例: 画面端で
@@ -108,7 +106,7 @@
 //! `--fandhe-menu-arrow-rotate: 45deg;` を明示的に再定義し、既定側の
 //! 継承を子孫ごとにローカルへ断ち切る。`data-side` state（詳細度 3）
 //! は base 規則より詳細度が高いため、top/left/right への切り替えは
-//! 従来どおり上書きされる。
+//! 上書きされる。
 //!
 //! | `data-side` | floating の位置 | 先端の向き | rotate |
 //! |---|---|---|---|
@@ -117,7 +115,7 @@
 //! | left | anchor の左 | 右 | `135deg` |
 //! | right | anchor の右 | 左 | `315deg` |
 //!
-//! # positioner のオーバーレイ配置（PR #575 Bugbot 指摘対応）
+//! # positioner のオーバーレイ配置
 //!
 //! `positioner` に `position: absolute` を設定し、開いた menu が通常のフローに
 //! 残らずオーバーレイ表示になるようにする（[`crate::dialog`] の `positioner`・
@@ -125,7 +123,7 @@
 //! headless 側 `root`（`crates/headless-ui/src/menu.rs`）の子として並置される
 //! 兄弟要素であり、`trigger` は `positioner` の祖先になれない。そのため
 //! containing block を提供する `position: relative` は共通の祖先である `root`
-//! に付与する（PR #575 Bugbot 指摘 1 対応、`trigger` への誤付与を修正）。
+//! に付与する（`trigger` へは付与しない）。
 
 //!
 //! # 担当パートの是正（イシュー #1525、親 #1524 の 1/3 分割。`trigger` /
@@ -133,45 +131,35 @@
 //!
 //! 親イシュー #1524 の 7 軸チェックリスト（サイズ / バリアント / 色 / 状態 /
 //! ダーク / フォーカス / 余白・角丸・影 + hover / disabled / トランジション）
-//! に対し、本イシューが担当するパートで実施した是正・意図的に合わせなかった
-//! 点を記録する（`item`/`item-group`/`item-group-label`/`separator`/
-//! `indicator` は 2/3（#1526）、`checkbox_item`/`radio_item`/
-//! `trigger_item`（サブメニュー）系は 3/3（#1527）の担当のため一切
-//! 触れていない）。
+//! に対し、本節のパートで実施した是正・意図的に合わせなかった点を記録する
+//! （`item`/`item-group`/`item-group-label`/`separator`/`indicator` は
+//! 2/3（#1526）、`checkbox_item`/`radio_item`/`trigger_item`（サブメニュー）
+//! 系は 3/3（#1527）の担当）。
 //!
-//! - **`trigger`**: `border-radius` の生リテラル（`0.375rem`）を
-//!   `var(--fandhe-radius-md)` へトークン化（値は同一、外観不変。
-//!   select 1/2 #1774 と同じ判断）。[`crate::recipe::hover_bg_muted`] +
-//!   [`crate::recipe::StateCondition::Hover`] +
-//!   [`crate::recipe::hover_surface_declarations`] で hover 背景、
-//!   [`crate::recipe::disabled_declarations`] +
-//!   `StateCondition::Attr("data-disabled")` で
-//!   headless（`crates/headless-ui/src/menu.rs`）が `disabled` 属性と対で
-//!   付与する `data-disabled` の視覚反映、
-//!   [`crate::recipe::transition_declarations`] で `border-color,
-//!   background, color` の遷移を追加した。`:focus-visible` の直書き
-//!   outline 2 宣言は [`crate::recipe::focus_ring_declarations`]
-//!   （`FocusRingColor::Token`。menu は `ColorPalette` 軸を持たないため、
-//!   select 1/2・combobox 1/2・date-picker 1/3 と同じ選択）へ置換した。
-//!   `data-state="open"` の border-color 切り替えは実装済みのため維持した。
-//! - **`content`**: `border-radius`（生 `0.375rem` →
-//!   `var(--fandhe-radius-md)`）・`box-shadow`（生
-//!   `0 4px 6px rgba(0, 0, 0, 0.15)` → `var(--fandhe-shadow-md)`）を
-//!   トークン化した（select 2/2 #1775 と同型）。ダーク側の見た目差は
-//!   `Theme` 側のトークン再定義経由で自動成立するため個別対応は不要。
-//!   `data-state="closed"` の `visibility: hidden` 切り替えは、イシュー
-//!   #2390 で `presence_transition`（下記「content の開閉トランジション
-//!   （イシュー #2390）」節参照）へ移行したため削除した。
-//! - **content の開閉トランジション（イシュー #2390）**: 当初（本イシュー
-//!   #1525 時点）は headless 層（`crates/headless-ui/src/menu.rs`）が
-//!   `positioner`/`content` の closed 時に `hidden` 存在属性を同一フレーム
-//!   で即時付与・除去する契約のため遷移前フレームが描画されずトランジ
-//!   ションが発火しない、として追加を見送っていた（dialog イシュー
-//!   #1693/PR #1795 codex-review P1 指摘と同じ理由）。イシュー #2390 で
-//!   [`crate::recipe::SlotRecipe::presence_transition`]（`transition-
-//!   behavior: allow-discrete` を `display` にも付与する構造的解決、
-//!   popover/hover-card がイシュー #2388 で先行適用済み）を `content` へ
-//!   適用し、enter（開く演出）を実装した。**閉じる演出（exit）は本
+//! - **`trigger`**: `border-radius` は `var(--fandhe-radius-md)`（`0.375rem` と同値、
+//!   select 1/2 #1774 と同じ判断）。hover 背景
+//!   （[`crate::recipe::hover_bg_muted`]・[`crate::recipe::StateCondition::Hover`]・
+//!   [`crate::recipe::hover_surface_declarations`]）、headless
+//!   （`crates/headless-ui/src/menu.rs`）が `disabled` 属性と対で付与する
+//!   `data-disabled` の視覚反映（[`crate::recipe::disabled_declarations`]）、
+//!   `border-color, background, color` の遷移
+//!   （[`crate::recipe::transition_declarations`]）を与える。`:focus-visible` は
+//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`。
+//!   menu は `ColorPalette` 軸を持たないため、select 1/2・combobox 1/2・
+//!   date-picker 1/3 と同じ選択）。`data-state="open"` では border-color を
+//!   切り替える。
+//! - **`content`**: `border-radius` は `var(--fandhe-radius-md)`・
+//!   `box-shadow` は `var(--fandhe-shadow-md)`（`0 4px 6px` 系、select 2/2 #1775 と同型）。
+//!   ダーク側の見た目差は `Theme` 側のトークン再定義経由で自動成立する
+//!   ため個別対応は不要。
+//! - **content の開閉トランジション（イシュー #2390）**: headless 層
+//!   （`crates/headless-ui/src/menu.rs`）は `positioner`/`content` の closed
+//!   時に `hidden` 存在属性を同一フレームで即時付与・除去する契約のため、
+//!   単純な transition では遷移前フレームが描画されず発火しない（dialog の
+//!   先行例と同じ理由）。そこで [`crate::recipe::SlotRecipe::presence_transition`]
+//!   （`transition-behavior: allow-discrete` を `display` にも付与する構造的
+//!   解決、popover/hover-card がイシュー #2388 で先行適用）を `content` へ
+//!   適用し、enter（開く演出）を実装する。**閉じる演出（exit）は本
 //!   リポジトリの menu 構成では成立しない**: `positioner` 自身は
 //!   `presence_transition` の対象外（下記「`positioner` の位置ジオメトリ
 //!   は変更しない」節参照）のため UA 既定 `display: none` が即座に
@@ -183,65 +171,50 @@
 //!   `left`/`margin-top`/`data-positioned` 切り替えと
 //!   `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`/
 //!   `--fandhe-reference-width` は wasm positioning 契約（イシュー
-//!   #663/#588）に紐づくため触れていない。`z-index: 10` もトークンが
+//!   #663/#588）に紐づくため触れない。`z-index: 10` もトークンが
 //!   theme に存在しないため現状維持。
 //! - **`arrow`/`arrow-tip` の座標・寸法は変更しない**: 位置ジオメトリと
 //!   同じ配置契約（イシュー #663）に紐づく幾何値（`0.5rem` 等）であり、
 //!   色（`background`/`border-color`）は既にトークン参照済みのため是正
-//!   対象がない（`arrow-tip` の回転角のみイシュー #2210 で `data-side`
-//!   連動化した。上記「arrow / arrow-tip の `data-side` 連動」節参照）。
-//! - **`size` variant 軸**: 既存の Xs〜Xl 5 段（イシュー #729/#1681）を
-//!   変更なしで維持。
+//!   対象がない（`arrow-tip` の回転角のみ `data-side` 連動。上記
+//!   「arrow / arrow-tip の `data-side` 連動」節参照）。
+//! - **`size` variant 軸**: Xs〜Xl 5 段（イシュー #729/#1681）。
 //! - **`color-palette`/variant 軸**: menu は元々これらの軸を持たない
-//!   （2/3 #1526 の item highlight 配色が対象領域になり得るため、本
-//!   イシューでは追加しない）。
+//!   （2/3 #1526 の item highlight 配色が対象領域になり得るため、本節
+//!   では追加しない）。
 //!
 //! # 担当パートの是正（イシュー #1526、親 #1524 の 2/3 分割。`item` /
 //! `item-group` / `item-group-label` / `separator` / `indicator` を担当。
 //! `checkbox_item`/`radio_item`/`trigger_item`（サブメニュー）系は 3/3
 //! （#1527）の担当のため触れていない）
 //!
-//! **スコープ解釈の注記（#2033 時点の訂正）**: 本イシュー（#1526）着手時点
-//! ではイシュータイトルの「item-text / item-indicator」は headless
-//! `menu` anatomy（本モジュール冒頭 rustdoc・`ANATOMY.part(...)` 一覧参照）
-//! に存在しないと判断していたが、これは #1651（本イシューより後）が
-//! 当該 2 パートを追加する**前**の時点の判断であり、現在は誤りである。
-//! `crates/headless-ui/src/menu.rs` は #1651 で `item-text`/
-//! `item-indicator` を追加済みであり、pre-styled 側の再エクスポート・
-//! `SLOTS`・CSS 着装漏れはイシュー #2033（shadcn/ui 突合）で是正した
-//! （本モジュール rustdoc「担当パートの是正（イシュー #2033）」節参照）。
-//! 1/3（#1525）が本モジュール rustdoc に記録した分担（`item`/`item-group`/
-//! `item-group-label`/`separator`/`indicator` = 2/3 本イシュー）自体は
-//! 変更なく踏襲する。
+//! **スコープ解釈の注記**: イシュータイトルの「item-text / item-indicator」は
+//! headless `menu` anatomy に存在し、pre-styled 側の再エクスポート・
+//! `SLOTS`・CSS 着装は「担当パートの是正（イシュー #2033）」節が扱う。
 //!
-//! - **`item`**: select 2/2（#1502）・combobox 2/2 と同型で是正した。
+//! - **`item`**: select 2/2（#1502）・combobox 2/2 と同型。
 //!   `display: flex` / `align-items: center` /
-//!   `gap: var(--fandhe-space-2)` を追加してレイアウトを整え、
-//!   `border-radius` の生リテラル（`0.25rem`）を
-//!   `var(--fandhe-radius-sm)` へトークン化（値は同一、外観不変）。
-//!   [`crate::recipe::hover_bg_muted`]、
-//!   [`crate::recipe::StateCondition::HoverExceptAttr`]`("data-highlighted")`、
-//!   [`crate::recipe::hover_surface_declarations`] で hover 背景を追加
-//!   した（`Hover`（無条件）ではなく `HoverExceptAttr` を使う理由は
-//!   select 2/2・combobox 2/2〔PR #1745 codex-review P1 指摘対応〕と同じ:
+//!   `gap: var(--fandhe-space-2)` のレイアウトと、
+//!   `border-radius: var(--fandhe-radius-sm)`（`0.25rem` と同値）。
+//!   hover 背景は [`crate::recipe::hover_bg_muted`]・
+//!   [`crate::recipe::StateCondition::HoverExceptAttr`]`("data-highlighted")`・
+//!   [`crate::recipe::hover_surface_declarations`]（`Hover`（無条件）ではなく
+//!   `HoverExceptAttr` を使う理由は select 2/2・combobox 2/2 と同じ:
 //!   素の `:hover:not([data-disabled])` は selector specificity
 //!   （0,4,0）が `[data-highlighted]`（0,3,0）より高く、highlight 中の
 //!   item にポインタが重なると muted 背景が accent 背景〔virtual focus
 //!   の視覚状態〕を上書きしてコントラストが崩れるため）。
-//!   [`crate::recipe::disabled_declarations`]、
-//!   `StateCondition::Attr("data-disabled")` で headless
-//!   （`crates/headless-ui/src/menu.rs::item`）が `disabled` 引数と対で
-//!   付与する `data-disabled` を反映し、
-//!   [`crate::recipe::transition_declarations`] で `background, color` の
-//!   遷移を追加した。既存の `data-highlighted`（accent 背景 +
-//!   accent-fg）は維持した。
-//! - **`indicator`**: select 1/2（#1501）と同型。base 追加:
+//!   headless（`crates/headless-ui/src/menu.rs::item`）が `disabled` 引数と
+//!   対で付与する `data-disabled` を反映し（`StateCondition::Attr`）、
+//!   `background, color` の遷移を与える。`data-highlighted` は accent 背景 +
+//!   accent-fg。
+//! - **`indicator`**: select 1/2（#1501）と同型。base:
 //!   `display: inline-block`（`transform: rotate()` を効かせるため）+
 //!   `color: var(--fandhe-color-fg-muted)`。2 回目の base 登録で
-//!   `transition_declarations("transform", MotionDuration::Fast)` を
-//!   純追加した。headless `indicator`（`crates/headless-ui/src/menu.rs`）
+//!   `transition_declarations("transform", MotionDuration::Fast)`。
+//!   headless `indicator`（`crates/headless-ui/src/menu.rs`）
 //!   が反映する `data-state="open"` で `transform: rotate(180deg)` へ
-//!   切り替える state を追加した。
+//!   切り替える。
 //! - **`item-group` / `item-group-label` / `separator` は現状維持
 //!   （意図的な非対応）**:
 //!   - `item-group`: 参照サイトでも構造コンテナのみで独自視覚なし。
@@ -251,34 +224,27 @@
 //!     `font-size-xs` / padding）と既に同一のため是正不要。
 //!   - `separator`: 既にトークン経由（`border-muted` / `space-2`）で
 //!     参照サイトと同等のため是正不要。
-//! - **`color-palette`/variant 軸は追加しない（意図的非採用）**: 1/3
-//!   の rustdoc が「2/3 の item highlight 配色が対象領域になり得る」と
-//!   申し送っていたが、select 2/2・combobox 2/2 と同じく accent トークン
-//!   直による highlight を維持し palette 軸は追加しない（同型部品間の
-//!   一貫性優先。ダーク側はトークン再定義経由で自動成立する）。
+//! - **`color-palette`/variant 軸は追加しない（意図的非採用）**:
+//!   select 2/2・combobox 2/2 と同じく accent トークン直による highlight を
+//!   維持し palette 軸は追加しない（同型部品間の一貫性優先。ダーク側は
+//!   トークン再定義経由で自動成立する）。
 //!
 //! # 担当パートの是正（イシュー #1527、親 #1524 の 3/3 分割）
 //!
 //! **スコープ解釈の注記**: イシュータイトルの「option-item」は headless
-//! `menu` anatomy（`ANATOMY.part(...)` 一覧参照）に存在しないパート名
-//! である。2/3（#1526）が rustdoc に残した同型のスコープ解釈（「item-text
-//! / item-indicator は anatomy に存在しない」）に倣い、「option-item =
-//! checkbox-item / radio-item（ark-ui 旧世代の Option Item 呼称由来と
-//! みられる）」と読み替え、1/3・2/3 の rustdoc が申し送った分担
+//! `menu` anatomy（`ANATOMY.part(...)` 一覧参照）に存在しないパート名であり、
+//! 「option-item = checkbox-item / radio-item（ark-ui 旧世代の Option Item
+//! 呼称由来とみられる）」と読み替え、1/3・2/3 が申し送った分担
 //! （`checkbox_item`/`radio_item`/`trigger_item` 系 = 3/3）に従う。
 //!
-//! 本イシュー着手時点で `SLOTS` に `trigger-item`/`context-trigger`/
-//! `checkbox-item`/`radio-item-group`/`radio-item` の 5 パートが未登録
-//! （headless `ANATOMY.part(...)` には存在するが CSS が一切当たっていな
-//! い状態）だったため、以下のとおり是正した。
+//! `SLOTS` に `trigger-item`/`context-trigger`/
+//! `checkbox-item`/`radio-item-group`/`radio-item` の 5 パートを登録し、
+//! headless `ANATOMY.part(...)` に対応する CSS を当てる。
 //!
-//! - **`checkbox-item` / `radio-item`**: `item`（2/3 是正）と同型の
-//!   レイアウト（`display: flex` / `align-items: center` /
-//!   `gap: var(--fandhe-space-2)` / `border-radius: var(--fandhe-radius-sm)`
-//!   / [`crate::recipe::hover_bg_muted`] / transition）。padding は size
+//! - **`checkbox-item` / `radio-item`**: `item`（2/3）と同型の
+//!   レイアウト・hover・transition。padding は size
 //!   variant の root スコープ変数 `--fandhe-menu-item-padding` を `item`
-//!   と共有するため、variant 定義自体の追加は不要（size は自動適用され
-//!   る）。headless（`crates/headless-ui/src/menu.rs::checkbox_item` /
+//!   と共有するため、variant 定義自体の追加は不要。headless（`crates/headless-ui/src/menu.rs::checkbox_item` /
 //!   `radio_item`）が反映する `data-state="checked"` を select/listbox の
 //!   選択済み表示（`crate::select`/`crate::listbox` 参照）と同一強度の
 //!   `--fandhe-color-bg-muted` で表現し、highlight（accent 背景、`item`
@@ -293,15 +259,14 @@
 //!   `sub-trigger` の open 表示（`--fandhe-color-accent-subtle`）と同型で
 //!   表現する。登録順は open → highlighted → disabled → hover（menubar と
 //!   同じく highlight が open を後勝ちで上書きする順序）。
-//! - **`context-trigger`**: 1/3（#1525）が是正した `trigger` と同型
-//!   （cursor / bg / fg / border / `border-radius: var(--fandhe-radius-md)`
-//!   / padding / hover / transition / open 時の border-color /
-//!   `:focus-visible` リング / hover）。**disabled 規則は登録しない**:
+//! - **`context-trigger`**: 1/3（#1525）の `trigger` と同型
+//!   （cursor・bg・fg・border・padding・`border-radius: var(--fandhe-radius-md)`・
+//!   hover・transition・open 時の border-color・`:focus-visible` リング）。**disabled 規則は登録しない**:
 //!   headless `context_trigger`（`crates/headless-ui/src/menu.rs`）は
 //!   disabled 引数を持たず `data-disabled` が決して付与されないため、
 //!   vacuous な規則を置かない。
 //! - **`radio-item-group`**: 規則なし（意図的な非対応）。`item-group`
-//!   （2/3 是正で「参照サイトでも構造コンテナのみで独自視覚なし」と判断
+//!   （2/3 で「参照サイトでも構造コンテナのみで独自視覚なし」と判断
 //!   済み）と同じ判断を踏襲する。`role="group"` の構造コンテナであり
 //!   独自の視覚状態を持たない。
 //!
@@ -319,32 +284,25 @@
 //! サブメニュー配置は既存 CSS で成立する。(3) SSR 静的フォールバックでは
 //! 既存の `top: 100%; left: 0` が適用され表示は壊れない（fail-closed）。
 //! `content` への `position: relative` 追加（menubar PR #1000 型）も、
-//! arrow の配置基準（`--fandhe-arrow-x/y` の解決先）へ影響し得るため本
-//! イシューでは行わない。
+//! arrow の配置基準（`--fandhe-arrow-x/y` の解決先）へ影響し得るため
+//! 行わない。
+//!
 //! # 担当パートの是正（イシュー #2033、shadcn/ui 突合。`item-text` /
 //! `item-indicator` の CSS 着装漏れ・`item` のグループ化/ショートカット/
 //! inset/destructive 合成パターンの補完を担当）
 //!
-//! ルート #2001 起票時点では shadcn/ui を「補完参照」と位置づけていた
-//! （`docs/design/shadcn-reference-adoption-policy.md` §7「（改訂前）」）
-//! が、2026-09-07 のユーザー判断（イシュー #2153）により同文書は改訂され
-//! （§8）、現在は shadcn/ui を chakra-ui / Radix Themes と並ぶ「主基準の
-//! 1 つ」（3 者共同、pre-styled-ui の視覚言語に限る）と位置づけている
-//! （§2「決定事項」）。本節の補完（`item-text`/`item-indicator` の CSS
-//! 着装漏れ是正・`data-danger`/`data-inset` 状態追加）はこの主基準化後の
-//! 位置づけの下でも、既存 variant の CSS 出力を変えない純追加（§2「golden
-//! への影響方針」）として正当化される。
+//! shadcn/ui は chakra-ui / Radix Themes と並ぶ「主基準の 1 つ」
+//! （`docs/design/shadcn-reference-adoption-policy.md` §2「決定事項」）。
+//! 本節の補完は既存 variant の CSS 出力を変えない純追加（同 §2「golden
+//! への影響方針」）である。
 //!
-//! - **`item-text`/`item-indicator` の CSS 未着装（構造的な見落とし、
-//!   shadcn 突合以前から存在）**: `crates/headless-ui/src/menu.rs` は
-//!   #1651 で当該 2 パートを anatomy へ追加済みだったが、本モジュールの
-//!   `pub use` 再エクスポート一覧・`SLOTS`・`recipe` のいずれにも
-//!   反映されておらず、`fandhe-frontend-pre-styled-ui` のみに依存する
-//!   呼び出し側から到達不能だった（2/3 #1526 の rustdoc「スコープ解釈の
-//!   注記」は #1651 以前の時点の誤認であり、現在は訂正が必要）。本イシュー
-//!   で再エクスポート・`SLOTS` 追加・`item-text` への `flex: 1; min-width:
+//! - **`item-text`/`item-indicator` の再エクスポート・`SLOTS`・CSS**:
+//!   `crates/headless-ui/src/menu.rs` の anatomy に追加済みの当該 2 パートを、
+//!   `pub use` 再エクスポート・`SLOTS`・`recipe` に反映し、
+//!   `fandhe-frontend-pre-styled-ui` のみに依存する呼び出し側から到達できる
+//!   ようにする。`item-text` は `flex: 1; min-width:
 //!   0;`（[`crate::listbox`] の `item-text` と同型、ショートカット表示
-//!   `kbd` 合成を項目右端へ押し出す用途）を追加した。
+//!   `kbd` 合成を項目右端へ押し出す用途）。
 //! - **`item-indicator` に `.base` を追加しない（意図的、
 //!   select/combobox の既知の教訓を踏襲）**: headless
 //!   （`crates/headless-ui/src/menu.rs::item_indicator`）は unchecked 時に
@@ -368,24 +326,22 @@
 //!   呼び出し側が `attrs` へ `("data-danger", "")` を渡せばそのまま
 //!   出力される（headless 側の変更は不要）。反映するのは
 //!   `--fandhe-color-danger-fg-subtle` の文字色のみ（[`crate::theme`] の
-//!   コントラストペアに登録済みのトークンを流用し、新規コントラスト検証の
-//!   追加は不要）。**highlighted と重なる場合の背景色変更**はイシュー
-//!   #2203 で [`crate::recipe::StateCondition::AttrAll`]（値なし存在属性
-//!   同士の AND を表現する新 variant）を追加して実装済み: `item` へ
+//!   コントラストペアに登録済みのトークンを流用）。**highlighted と重なる
+//!   場合の背景色変更**は [`crate::recipe::StateCondition::AttrAll`]
+//!   （値なし存在属性同士の AND、イシュー #2203）で実装する: `item` の
 //!   `[data-danger][data-highlighted]` 専用規則
 //!   （`--fandhe-color-danger-subtle` 背景 + `--fandhe-color-danger-fg-subtle`
-//!   文字色、いずれも [`crate::theme`] のコントラストペアに登録済みの
-//!   トークンを流用）を追加した。この合成規則の specificity は属性
+//!   文字色、いずれも [`crate::theme`] のコントラストペアに登録済み）。
+//!   この合成規則の specificity は属性
 //!   セレクタ 2 個分 (0,4,0) で単体規則（各 (0,3,0)）より必ず高いため、
 //!   両属性が同時に立つ場合は登録順に関わらずこの規則が勝つ。**素の
 //!   ポインタ hover（`data-highlighted` が付かない状態）時の赤系背景化**
-//!   は引き続き意図的に対応しない: 既存の `item` hover 規則
+//!   は意図的に対応しない: 既存の `item` hover 規則
 //!   （`StateCondition::HoverExceptAttr("data-highlighted")`）を書き換える
 //!   と既存 golden のバイト出力が変わり「純追加」の原則に反するため見送る。
 //!   `data-danger` の state 規則は `data-highlighted` の state 規則より
-//!   **前**に登録したまま据え置く（golden バイト安定のための順序維持であり、
-//!   合成規則追加により両者の勝敗自体は specificity で決まるため登録順は
-//!   もはや非本質）。`checkbox-item`/`radio-item`/`trigger-item` への対応
+//!   **前**に登録する（golden バイト安定のための順序維持。両者の勝敗は
+//!   specificity で決まる）。`checkbox-item`/`radio-item`/`trigger-item` への対応
 //!   も行わない（shadcn の destructive item は素の item 用途が中心のため
 //!   過剰実装を避ける）。
 //! - **inset 項目 `data-inset`（値なし存在属性）**: アイコン/インジケータを
@@ -403,10 +359,10 @@
 //!   コンポーネント全体へ選ぶ列挙値）を指す判断であり、`data-danger`/
 //!   `data-inset` は呼び出し側が個別の `item` インスタンスへ都度付与する
 //!   pre-styled-only の状態属性（[`crate::recipe::StateCondition::Attr`]
-//!   経由）であるため、この既存の非採用判断とは対象が別であり矛盾しない。
+//!   経由）であるため、この非採用判断とは対象が別であり矛盾しない。
 //! - **`item-group`/`item-group-label`/`separator`/`checkbox-item`/
 //!   `radio-item`/`trigger-item`/`context-trigger` は現状維持（意図的な
-//!   非対応）**: shadcn 突合の結果、2/3（#1526）・3/3（#1527）が既に施した
+//!   非対応）**: shadcn 突合の結果、2/3（#1526）・3/3（#1527）の
 //!   是正（グループ・ラベル・checked 表示・highlight・サブメニュー表示等）
 //!   が shadcn dropdown-menu/context-menu と同等の構造・状態表現を
 //!   カバーしており、追加の是正は不要と判断した。
@@ -417,10 +373,9 @@
 //!   並べる合成パターンで実現する（Demo は
 //!   `crates/docs-site/src/showcase.rs::menu_section` 参照）。
 //! - **`crates/docs-site/src/component_specs_overlay.rs::MENU` の
-//!   `examples` を埋めた**: グループ+ラベル・checkbox/radio 項目・
-//!   サブメニュー・ショートカット・inset・destructive の 6 パターンを
-//!   ノード木 API のコード例として追加した（`format!` によるマークアップ
-//!   直接組み立てはしない、REQ-1 遵守）。
+//!   `examples`**: グループ+ラベル・checkbox/radio 項目・サブメニュー・ショートカット・
+//!   inset・destructive の 6 パターンのノード木 API コード例（`format!` による
+//!   マークアップ直接組み立てはしない、REQ-1 遵守）。
 //!
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -509,7 +464,7 @@ fn recipe() -> SlotRecipe {
                 decl("left", "0"),
                 decl("z-index", "10"),
                 decl("margin-top", "var(--fandhe-space-1)"),
-                // イシュー #2210 Bugbot 指摘: `--fandhe-menu-arrow-rotate`
+                // イシュー #2210: `--fandhe-menu-arrow-rotate`
                 // は CSS custom property であり継承される。data-side が
                 // 既定（未指定 = bottom 相当）の positioner にこの base
                 // 規則で明示的にフォールバック値（45deg）を再定義して
@@ -517,8 +472,7 @@ fn recipe() -> SlotRecipe {
                 // が top/left/right の値を持つ場合にそれを継承してしまい
                 // arrow-tip の向きを誤る。`positioner[data-side=...]`
                 // state（詳細度 3）はこの base 規則（詳細度 2）より
-                // 常に優先されるため、既定以外の分岐は従来どおり上書き
-                // される。
+                // 常に優先されるため、既定以外の分岐は上書きされる。
                 decl("--fandhe-menu-arrow-rotate", "45deg"),
             ],
         )
@@ -773,8 +727,7 @@ fn recipe() -> SlotRecipe {
         )
         // イシュー #1526: item の hover 実適用。`StateCondition::Hover` では
         // なく `StateCondition::HoverExceptAttr("data-highlighted")` を使う
-        // 理由は select 2/2（#1502）・combobox 2/2（PR #1745 codex-review
-        // P1 指摘）と同じ: 素の `Hover` は selector specificity
+        // 理由は select 2/2（#1502）・combobox 2/2 と同じ: 素の `Hover` は selector specificity
         // （0,4,0）が `[data-highlighted]`（0,3,0）より高く、highlight 中の
         // item にポインタが重なると muted 背景が accent 背景（virtual
         // focus の視覚状態）を上書きしてコントラストが崩れるため、
@@ -1146,7 +1099,7 @@ mod tests {
 
     #[test]
     fn positioner_is_absolutely_positioned_for_overlay() {
-        // PR #575 Bugbot 指摘対応: positioner がオーバーレイ配置になっている
+        // positioner がオーバーレイ配置になっている
         // ことを固定する（通常のフローに残ったままにならない）。
         let css = stylesheet();
         assert!(css.contains(r#"[data-scope="menu"][data-part="positioner"]"#));
@@ -1155,7 +1108,7 @@ mod tests {
 
     #[test]
     fn root_provides_containing_block_for_positioner() {
-        // PR #575 Bugbot 指摘 1 対応: `trigger` と `positioner` は headless
+        // `trigger` と `positioner` は headless
         // `root` の下の兄弟要素であり、`trigger` は `positioner` の祖先には
         // なれない。そのため `position: relative` は共通祖先である `root`
         // に付与されていることを固定する（`trigger` への誤付与への回帰防止）。
@@ -1395,7 +1348,7 @@ mod tests {
     #[test]
     fn positioner_base_rule_resets_arrow_rotate_to_prevent_inherited_side_leaking_into_nested_menus(
     ) {
-        // イシュー #2210 Bugbot 指摘の回帰固定: `--fandhe-menu-arrow-rotate`
+        // 回帰固定: `--fandhe-menu-arrow-rotate`
         // は CSS custom property のため継承される。`positioner` の base
         // 規則（`data-side` 未指定 = 既定 bottom 相当）が明示的に
         // フォールバック値（45deg）を再定義していないと、ネストした
