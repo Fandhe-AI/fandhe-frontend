@@ -1,20 +1,17 @@
 //! Clipboard（Interactive）/ Skip Nav（Utilities）の Themes 部品ページ原稿
-//! （イシュー #1155。#1154〔link / link-overlay / nav-list〕の兄弟イシュー・
-//! 同型構成）。
+//! （登録方式は `navigation` モジュールと同型。ただし `demo` を持つ）。
 //!
 //! # 背景・呼び出し文脈
 //!
 //! `/themes/clipboard/` と `/themes/skip-nav/` は
 //! `crate::showcase::COMPONENT_PAGES` に未登録（Demo 節を
-//! `showcase.rs` から供給されない）2 部品である。[`crate::component_page_specs_948`]
-//! モジュール doc はかつて「この 2 ページへ `ComponentPageSpec` を登録して
-//! もデッドコードになる」と記していたが、これは #979 が
+//! `showcase.rs` から供給されない）2 部品である。本モジュールは
 //! [`crate::component_page::ComponentPageSpec::demo`]（Demo フォールバック
-//! 供給口）を導入する**前**の記述であり、angle-slider / image-cropper /
-//! pin-input / signature-pad の 4 部品（[`crate::component_specs::forms`]
-//! 参照）が同機構で既に充填済みである。本モジュールはこの機構の最後の
-//! 未適用 2 件を埋める（`showcase.rs` 自体は Demo 節目的では変更しない、
-//! #945 の受け入れ条件を踏襲）。
+//! 供給口）経由で Demo 節を供給するため、`showcase.rs` に無い 2 部品でも
+//! `ComponentPageSpec` の登録で Demo 節を含め到達できる。angle-slider /
+//! image-cropper / pin-input / signature-pad の 4 部品
+//! （[`crate::component_specs::forms`] 参照）も同機構で供給している
+//! （`showcase.rs` 自体は Demo 節目的では変更しない）。
 //!
 //! [`crate::component_page::generated_content`] が `page_path` から
 //! [`SPECS`] を線形探索し、Features / API Reference の引数表 / Examples /

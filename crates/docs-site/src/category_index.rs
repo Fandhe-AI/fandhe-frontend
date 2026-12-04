@@ -1,16 +1,12 @@
-//! Blocks・Wireframes 索引（`/blocks/`・`/wireframes/`）のカテゴリ別カード
-//! （イシュー #3618）。
+//! Blocks・Wireframes 索引（`/blocks/`・`/wireframes/`）のカテゴリ別カード。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! 2 つの索引ページはこれまで「区分 h2 → カテゴリ h3 → リンクの箇条書き」
-//! （Blocks、約 330 件）と手書きのリンク集（Wireframes、49 件）で、右目次が
-//! 長く、Wireframes はレジストリとの二重管理だった。本モジュールは
-//! [`crate::page_sections`]（汎用生成節フック、#3598）へ登録する生成関数
+//! [`crate::page_sections`]（汎用生成節フック）へ登録する生成関数
 //! （[`render_blocks`] / [`render_wireframes`]）と専用 CSS（[`stylesheet`]）を
 //! 提供し、レジストリ（[`crate::blocks::all_blocks`] / [`crate::wireframes::WIREFRAMES`]）
 //! からカテゴリ別カードを差し込む。block・部品・カテゴリを追加しても索引原稿の
-//! 手編集は不要（#2733 の「レジストリから生成する」方針を維持）。
+//! 手編集は不要（レジストリから生成する）。
 //!
 //! # 構造（Blocks・Wireframes 共通）
 //!
@@ -49,7 +45,7 @@
 //! （`raw_html()` 不使用、REQ-1）。href は [`crate::layout::asset_href`] による
 //! サイト内の絶対パスだけで、入力はコンパイル時定数のレジストリ（外部入力を
 //! 含まない）。JS・`on*=` 属性は出さない。`id` はカテゴリカードの `li` にだけ
-//! `nav::group_anchor_id(group.title)` を付ける（ヘッダー popup のリンク先、#3670）。
+//! `nav::group_anchor_id(group.title)` を付ける（ヘッダー popup のリンク先）。
 
 use fandhe_frontend_core::{a, div, h2, li, text, ul, Node};
 use fandhe_frontend_pre_styled_ui::badge::{self, BadgeProps, BadgeVariant};

@@ -1,22 +1,17 @@
-//! 部品ページ雛形レンダラ（イシュー #942、親 #927、設計
-//! `docs/design/docs-site-component-pages.md` §7）。
+//! 部品ページ雛形レンダラ（設計 `docs/design/docs-site-component-pages.md` §7）。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! `crate::build::build_site` は `page.path` ごとに Rust 生成コンテンツを
-//! 1 回だけ照会する（`showcase::generated_content` 直呼びだった箇所を本
-//! モジュールの [`generated_content`] へ置き換える）。本モジュールは
-//! [`crate::showcase`]（イシュー #941 で `path -> 部品デモ` レジストリへ
-//! 分解済み）の出力を「Demo」節として受け取り、Radix / Ark UI 流の
-//! 読み物構造（Demo → Features → Anatomy → API Reference → Examples →
-//! Accessibility の 6 節、H2 固定）へ組み立て直す。
+//! 1 回だけ [`generated_content`] で照会する。本モジュールは
+//! [`crate::showcase`]（`path -> 部品デモ` レジストリ）の出力を「Demo」節として
+//! 受け取り、Radix / Ark UI 流の読み物構造（Demo → Features → Anatomy →
+//! API Reference → Examples → Accessibility の 6 節、H2 固定）へ組み立て直す。
 //!
-//! - [`showcase::PAGE_PATH`]（`/themes/` 索引ページ）は
-//!   イシュー #943 で索引（凡例 + カテゴリ別リンク集）へ改組済みであり、
-//!   Rust 生成コンテンツを持たない（[`showcase::generated_content`] が
-//!   `None` を返すため、本モジュールも同ページに対しては `None` を返す）。
-//! - `showcase::COMPONENT_PAGES` レジストリの部品ページ（`/themes/<kebab>/`。
-//!   イシュー #1017 で `/components/<kebab>/` から移行）
+//! - [`showcase::PAGE_PATH`]（`/themes/` 索引ページ）は索引（凡例 + カテゴリ別
+//!   リンク集）であり、Rust 生成コンテンツを持たない（[`showcase::generated_content`]
+//!   が `None` を返すため、本モジュールも同ページに対しては `None` を返す）。
+//! - `showcase::COMPONENT_PAGES` レジストリの部品ページ（`/themes/<kebab>/`）
 //!   のみ、本モジュールの 6 節合成を適用する。
 //!
 //! # Anatomy の機械導出（受け入れ条件 2）
@@ -27,10 +22,9 @@
 //! を走査して得た `data-scope`/`data-part` の出現のみであり、デモが
 //! 描画しなかったパーツ（例: popover デモの `anchor`/`arrow`/`arrow-tip`/
 //! `indicator`）は導出結果に含まれない（**デモが実際に描画したパーツの部分集合**である
-//! ことを `tests/component_pages.rs` が固定する）。将来 Anatomy の完全
-//! 列挙が必要になった場合、headless-ui へパーツ列挙 API を追加する案は
-//! 公開クレートのバンプとイシュー #693 方針（headless-ui への直接依存を
-//! 持たない）への抵触を伴うため本 PR では見送る。
+//! ことを `tests/component_pages.rs` が固定する）。Anatomy の完全列挙のために
+//! headless-ui へパーツ列挙 API を追加する案は、公開クレートのバンプと
+//! 「headless-ui への直接依存を持たない」方針への抵触を伴うため見送る。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -48,28 +42,26 @@
 //! パス（[`showcase::component_page_paths`] 未登録）は本モジュールの対象外
 //! として `None` を返す。
 //!
-//! # 層（Themes / Primitives）による差分（イシュー #1021）
+//! # 層（Themes / Primitives）による差分
 //!
 //! `docs/design/docs-site-primitives-themes-split.md` §5 のとおり、本モジュールは
 //! `/themes/`（`fandhe-frontend-pre-styled-ui`）と `/primitives/`
-//! （`fandhe-frontend-headless-ui`）の 2 層を [`Layer`] で区別し、以下 3 点のみで
+//! （`fandhe-frontend-headless-ui`）の 2 層を [`Layer`] で区別し、以下 4 点のみで
 //! 分岐する（Anatomy・`data-*` 属性表の走査は層非依存で共通のまま流用する）。
 //!
 //! | 箇所 | Themes | Primitives |
 //! |---|---|---|
 //! | CSS 変数表（`API Reference` 節） | 抽出する | **恒常的に省略**（headless-ui に CSS の概念が無い） |
 //! | Demo ラッパ class | [`THEMES_SHOWCASE_CLASS`] | [`PRIMITIVES_SHOWCASE_CLASS`] |
-//! | Demo 供給元 | [`showcase::generated_content`]（`/themes/` 専用の `COMPONENT_PAGES`） | [`crate::primitive_showcase::generated_content`]（headless-ui 専用、イシュー #1022） |
+//! | Demo 供給元 | [`showcase::generated_content`]（`/themes/` 専用の `COMPONENT_PAGES`） | [`crate::primitive_showcase::generated_content`]（headless-ui 専用） |
 //! | 原稿レジストリ | [`component_specs`] 系 `SPEC_TABLES` | [`crate::primitive_specs::SPEC_TABLES`] |
 //!
-//! イシュー #1022 により [`crate::primitive_showcase`] が Primitives 64 部品の
-//! Demo を供給するようになったため、`/primitives/<kebab>/` は Rust 生成
-//! コンテンツを持つ（Anatomy・`data-*` 属性表もこの Demo 木から機械導出
-//! される）。[`crate::primitive_specs::SPEC_TABLES`] は Phase 5（#1024〜#1029）
-//! 完了により、6 カテゴリ別サブモジュールが 64 部品分の原稿（Features /
-//! API Reference 引数表 / Examples / Accessibility の 4 節）を充填済みで
-//! ある（カテゴリと担当 issue の対応は [`crate::primitive_specs`] の
-//! モジュール doc 参照）。
+//! [`crate::primitive_showcase`] が Primitives 75 部品の Demo を供給するため、
+//! `/primitives/<kebab>/` は Rust 生成コンテンツを持つ（Anatomy・`data-*`
+//! 属性表もこの Demo 木から機械導出される）。[`crate::primitive_specs::SPEC_TABLES`]
+//! は 6 カテゴリ別サブモジュールが 75 部品分の原稿（Features / API Reference
+//! 引数表 / Examples / Accessibility の 4 節）を持つ（カテゴリと担当の対応は
+//! [`crate::primitive_specs`] のモジュール doc 参照）。
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -86,7 +78,7 @@ use crate::showcase;
 pub const THEMES_SHOWCASE_CLASS: &str = "pre-styled-showcase";
 
 /// Demo ラッパ class（Primitives 層）。イシュー #1022 で
-/// [`crate::primitive_showcase`] が Primitives 64 部品の Demo を供給して
+/// [`crate::primitive_showcase`] が Primitives 75 部品の Demo を供給して
 /// 以降、実 HTML に出現する。対応 CSS セレクタ（`assets/primitives-showcase.css`）
 /// の実在は `tests/site_css_contract.rs` の契約リストが fail-closed に
 /// 固定する（設計 §5 / §9 A05）。
@@ -1195,7 +1187,7 @@ fn showcase_css_cache() -> &'static Option<String> {
 /// ように scope 名が接頭辞包含関係にあるペアが実在し、単純な前方一致
 /// （`name.starts_with("--fandhe-{scope}-")`）では短い方の scope ページ
 /// （例: `/themes/image/`）が長い方の scope（`image-cropper`）の変数を
-/// 誤って列挙してしまう（イシュー #1061、Bugbot 指摘のクロスページ漏れ）。
+/// 誤って列挙してしまう。
 fn collect_css_vars_for_scope(scope: &str) -> Vec<CssVarRow> {
     let Some(css) = showcase_css_cache().as_deref() else {
         return Vec::new();
@@ -1331,10 +1323,8 @@ mod tests {
     /// `SPEC_TABLES` を構成する各カテゴリ別テーブル間で `path` が重複して
     /// いないこと。`spec_for` は `.find(...)` の first-wins で解決するため、
     /// 重複登録があってもコンパイル・実行時エラーにはならず、後発テーブル側
-    /// の（しばしばより充実した）spec が黙って無効化されデッドコード化する
-    /// （イシュー #948 PR #982 レビュー指摘: `component_page_specs_948::SPECS`
-    /// が `component_specs::forms::SPECS` と 5 パスを二重登録していた事故の
-    /// 再発を防ぐ）。テーブル内部の重複は各テーブル自身の契約テスト
+    /// の（しばしばより充実した）spec が黙って無効化されデッドコード化する。
+    /// テーブル内部の重複は各テーブル自身の契約テスト
     /// （例: `component_page_specs_948.rs` の `specs_has_no_duplicate_paths`）
     /// が別途検知するため、本テストはテーブル**間**の重複のみを対象にする。
     #[test]

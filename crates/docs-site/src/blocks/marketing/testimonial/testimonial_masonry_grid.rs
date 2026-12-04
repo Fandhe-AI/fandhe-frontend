@@ -1,8 +1,6 @@
-//! `testimonial-masonry-grid` block（親 #2886「高さ不揃いの推薦文グリッド」
-//! 配下、大規模な親 issue を 2 分割）。前半（#2887・PR #3314）が骨格
-//! （CSS multi-column による真の masonry 配置・8 枚・先頭末尾 featured）を
-//! 仕上げ、後半（本 #2888）が集約元 3 件（R0361/R1365/R1366）の並記と
-//! 原稿の差分メモを追加した。
+//! `testimonial-masonry-grid` block（高さ不揃いの推薦文グリッド）。
+//! CSS multi-column による真の masonry 配置・8 枚・先頭末尾 featured の骨格に、
+//! 集約元 3 件（R0361/R1365/R1366）の並記と原稿の差分メモを加えた構成。
 //!
 //! # 使用部品
 //!
@@ -12,97 +10,75 @@
 //!
 //! # 静的表示（無 JS、初期状態で固定）
 //!
-//! docs サイトは JS ハイドレーションを一切行わないため、本 Demo は状態
-//! 機械を持たない。推薦文・氏名・役職・社名はすべて架空の固定値である。
+//! docs サイトは JS ハイドレーションを行わないため状態機械を持たない。
+//! 推薦文・氏名・役職・社名はすべて架空の固定値である。
 //!
 //! # レイアウトとブレークポイント
 //!
-//! 既定（狭い幅）は 1 列縦積み、`>= 40rem` で 2 列、`>= 64rem` で 3 列、
-//! `>= 80rem` で 4 列へ切り替える（mobile-first の `min-width` メディア
-//! クエリ。値は [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]/
-//! `Lg`/`Xl` と一致するリテラル値、`content_with_testimonial` と同じ判断）。
-//! CSS multi-column（`column-count`）で実現する（イシュー #2887 のレビュー
-//! で 3 回指摘された根本原因: CSS Grid の `grid-auto-flow: row dense` は
-//! 空きセルへの再配置のみを行い、各行の高さは行内の最大カードに揃って
-//! しまうため、通常カードも既定でその行の高さまで伸び、高さ不揃いで
-//! 敷き詰める表示契約を満たせなかった。multi-column は各列を独立した
-//! 縦積みとして扱い、列内の各カードは自身の内容量ぶんの高さしか占有
-//! しないため、列ごとに高さが異なる真の masonry 配置になる）。カードは
-//! `break-inside: avoid`（1 枚のカードが列境界で分割されない）と
-//! `margin-bottom`（multi-column コンテキストでは `gap` が列間隔にしか
-//! 効かず行間隔を作れないため、縦方向の間隔はカード自身の下マージンで
-//! 付ける）を持つ。
+//! 既定（狭い幅）は 1 列、`>= 40rem` で 2 列、`>= 64rem` で 3 列、`>= 80rem` で
+//! 4 列（mobile-first の `min-width` メディアクエリ。値は
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]/`Lg`/`Xl` と一致する
+//! リテラル値、`content_with_testimonial` と同じ判断）。CSS multi-column
+//! （`column-count`）で実現する。CSS Grid の `grid-auto-flow: row dense` は
+//! 各行の高さが最大カードに揃うため masonry にならない。カードは
+//! `break-inside: avoid`（列境界で分割されない）と `margin-bottom`
+//! （multi-column では `gap` が列間隔にしか効かないため縦間隔は下マージン）を持つ。
 //!
-//! # 3 案の並記（R0361/R1365/R1366、イシュー #2888）
+//! # 3 案の並記（R0361/R1365/R1366）
 //!
-//! 集約元 3 件を [`variant_a`]/[`variant_b`]/[`variant_c`] として縦に
-//! 並記する（`pricing_tiers_extra_row` の補足行 3 案並記と同じパターン）。
-//! 各案の先頭に [`state_label`] で種別を示す。
+//! [`variant_a`]/[`variant_b`]/[`variant_c`] を縦に並記し（`pricing_tiers_extra_row`
+//! と同じパターン）、各案の先頭に [`state_label`] で種別を示す。
 //!
-//! - **案 A**（[`variant_a`]、R0361・主参照）: 前半 #2887 の実装そのまま。
-//!   8 枚を multi-column に敷き詰め、先頭・末尾を featured にする。
-//! - **案 B**（[`variant_b`]、R1365）: featured カード 1 枚を
-//!   multi-column 容器の**外**（直前）に全幅で置き、その下の
-//!   multi-column に通常カード 10 枚を敷き詰める。featured を全幅にする
-//!   には CSS Grid の 2×2 span や `column-span: all` が候補になるが、
-//!   前者は行の高さが揃ってしまい masonry にならず（前半 #2887 と同じ
-//!   理由）、後者は inline-block のカードには効かない。そのため featured
-//!   を multi-column 容器の外に置く最も単純な方法を採る。
-//! - **案 C**（[`variant_c`]、R1366）: featured なしの multi-column 9 枚。
-//!   `>= 80rem` でも最大 3 列に留め（[`LAYOUT_CSS`] の案 C 専用オーバーライド
-//!   セレクタ参照）、3 列 × 3 段で読める密度にする。
+//! - **案 A**（R0361・主参照）: 8 枚を敷き詰め、先頭・末尾を featured にする。
+//! - **案 B**（R1365）: featured 1 枚を multi-column 容器の**外**（直前）に全幅で置き、
+//!   その下に通常カード 10 枚を敷き詰める。CSS Grid の 2×2 span は行の高さが揃って
+//!   masonry にならず、`column-span: all` は inline-block のカードには効かない。
+//! - **案 C**（R1366）: featured なしの 9 枚。`>= 80rem` でも最大 3 列に留め
+//!   （[`LAYOUT_CSS`] の案 C 専用オーバーライドセレクタ参照）、3 列 × 3 段の密度にする。
 //!
 //! 参照元（R0361/R1365/R1366）の文言・配色・装飾は持ち込まない。文言は
 //! すべて架空（実在の企業名・PII を含まない）。
 //!
 //! # DOM 順と視覚順（multi-column の充填順）
 //!
-//! multi-column は既定（`column-fill: balance`）で列間の総高さを均等化
-//! するよう配置するため、視覚上の充填順は厳密に「1 列目を上から詰め
-//! きってから 2 列目」という単純な順にはならない場合がある（ブラウザの
-//! バランス調整アルゴリズムに依存）。DOM 順（＝読み上げ順）は
-//! [`QUOTES`] の宣言順のまま変わらない。静的な Demo であるため許容する。
+//! 既定の `column-fill: balance` は列間の総高さを均等化するため、視覚上の
+//! 充填順は厳密に「1 列目を詰めきってから 2 列目」にならない場合がある。
+//! DOM 順（＝読み上げ順）は [`QUOTES`] の宣言順のまま。静的な Demo であるため許容する。
 //!
 //! # アバターは架空・共通ダミー素材を再利用
 //!
 //! 人名・役職・社名は [`crate::blocks::dummy_assets`] の
-//! `PERSON_NAMES`/`JOB_TITLES`/`COMPANY_NAMES` を index で引く
-//! （`content_with_testimonial` と同型）。アバター画像は
+//! `PERSON_NAMES`/`JOB_TITLES`/`COMPANY_NAMES` を index で引く。アバター画像は
 //! `dummy_assets::AVATAR_SRC` を `alt=""`（装飾扱い。直後の氏名テキストと
 //! 情報が重複するため）で出力する。
 //!
 //! # 装飾アイコン・チェックの a11y 判断
 //!
 //! 引用符の装飾アイコン（[`quote_icon`]）は `label: None` により
-//! `aria-hidden="true"` になる（`pricing_tiers_extra_row::check_icon` と
-//! 同型の判断）。
+//! `aria-hidden="true"` になる（`pricing_tiers_extra_row::check_icon` と同型）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `heading::heading` / `text::text` / `card::root` / `icon::icon` /
-//! `avatar::root` / `blockquote::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-testimonial-masonry-grid-*` 属性で
-//! 渡す。素の `div`・`card::body`・`blockquote::caption`（`drop_class_attr`
-//! を経由しない）には `.blocks-testimonial-masonry-grid-*` クラスを使う。
-//! ルート class（`blocks-testimonial-masonry-grid-layout`）は
-//! [`Block::demo_class`]（`blocks-testimonial-masonry-grid`）とは意図的に
-//! 別名にする（`blog_list_image` 等と同じ Bugbot 教訓の回避）。
+//! `avatar::root` / `blockquote::root` は `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を黙って除去するため、スタイルフックは
+//! `data-blocks-testimonial-masonry-grid-*` 属性で渡す。素の `div`・
+//! `card::body`・`blockquote::caption`（`drop_class_attr` を経由しない）には
+//! `.blocks-testimonial-masonry-grid-*` クラスを使う。ルート class
+//! （`blocks-testimonial-masonry-grid-layout`）は [`Block::demo_class`]
+//! （`blocks-testimonial-masonry-grid`）とは意図的に別名にする。
 //!
 //! # 詳細度の罠（`blockquote` recipe への勝ち方）
 //!
-//! `blockquote::caption` recipe（詳細度 (0,2,0)）に確実に勝つため、
-//! caption 行の flex 化は `[data-scope="blockquote"][data-part="caption"]
-//! .blocks-testimonial-masonry-grid-meta` の 3 セレクタ構成（詳細度
-//! (0,3,0)）で行う（`testimonials_stack`/`content_with_testimonial` と
-//! 同型の判断）。
+//! `blockquote::caption` recipe（詳細度 (0,2,0)）に勝つため、caption 行の
+//! flex 化は `[data-scope="blockquote"][data-part="caption"]
+//! .blocks-testimonial-masonry-grid-meta` の 3 セレクタ構成（詳細度 (0,3,0)）で行う。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
 //! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。人名・役職・社名・推薦文はすべて架空のもの（実在の企業名・
-//! PII を含まない）。
+//! である。人名・役職・社名・推薦文はすべて架空（実在の企業名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -611,7 +587,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
