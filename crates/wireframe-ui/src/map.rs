@@ -1,5 +1,4 @@
-//! 地図タイルの配置イメージ部品（`Map`、イシュー #2664、Phase 8
-//! 「Media・データ表示」配下、[`chart`](crate::chart) に続く部品）。
+//! 地図タイルの配置イメージ部品（`Map`、Phase 8 「Media・データ表示」配下）。
 //!
 //! 街路・区画・幹線道路の線画とズーム段階、任意のマーカーだけを示す、
 //! 非インタラクティブなローファイ・モノクロのプレースホルダー。実地図
@@ -21,8 +20,8 @@
 //!
 //! `docs/design/wireframe-ui-architecture.md` §2/§7 により、blocks.pm の
 //! Figma プロパティ（Zoom の段階値等）は保留中の参照取り込み（#2602）が
-//! 解消するまで書き写さない（実装計画時点の判断、視覚的な参照は
-//! <https://www.blocks.pm/> への外部リンクに限る）。API は同文書 §4/§6 の
+//! 解消するまで書き写さない（視覚的な参照は <https://www.blocks.pm/> への
+//! 外部リンクに限る）。API は同文書 §4/§6 の
 //! 汎用変換規約と、クレート内の既存パターン（[`alert::Severity`]・
 //! [`tooltip::TooltipSide`]・[`progress::ProgressShape`] と同型の部品
 //! ローカル列挙型、[`link`](crate::link)/[`file_drop`](crate::file_drop)/
@@ -203,13 +202,11 @@ pub const MAP_CSS: &str = "\
 ///
 /// root class の順序は `fw-wire-map <zoom> <size>`。
 ///
-/// anatomy:
-/// - `div.fw-wire-map.<zoom>.<size>`
-///   - `div.fw-wire-map-tile`（街路の線画）
-///   - `div.fw-wire-map-area`（公園・水面に見立てた区画）
-///   - `div.fw-wire-map-road-h`（横方向の幹線道路）
-///   - `div.fw-wire-map-road-v`（縦方向の幹線道路）
-///   - （`marker` が `Some` のとき）`div.fw-wire-map-marker` > マーカー
+/// ルートは `div.fw-wire-map.<zoom>.<size>` で、子は
+/// `div.fw-wire-map-tile`（街路の線画）・`div.fw-wire-map-area`（公園・水面に
+/// 見立てた区画）・`div.fw-wire-map-road-h`（横方向の幹線道路）・
+/// `div.fw-wire-map-road-v`（縦方向の幹線道路）で、`marker` が `Some` の
+/// ときだけ `div.fw-wire-map-marker` > マーカーを加える。
 ///
 /// `role`/`aria-*`/`tabindex`/`style`/`on*`・`<img>`/`<iframe>`/`<a>`/
 /// `href`/`<svg>`/`<canvas>`/`data-*` は一切出力しない（`marker` スロット

@@ -1,22 +1,22 @@
-//! 複数行本文部品（`Paragraph`、イシュー #2615、Phase 2「テキスト・注釈」）。
+//! 複数行本文部品（`Paragraph`、Phase 2「テキスト・注釈」）。
 //!
 //! 画面設計図中の本文プレースホルダーを表す、非インタラクティブなローファイ
-//! 部品。単一行の見出し/ラベル相当（Phase 2 の `text`、イシュー #2614）とは
+//! 部品。単一行の見出し/ラベル相当（Phase 2 の `text`）とは
 //! 異なり、複数行にわたるブロック本文を表現する。
 //!
 //! # 呼び出し文脈
 //!
 //! `fandhe-frontend-docs-site` の `wireframes::paragraph` showcase
 //! （`/wireframes/paragraph/`）から呼ばれる。`fandhe_frontend_core::text`
-//! のみでテキストを流し込むため、既定エスケープ（REQ-1）は本モジュールが
-//! 独自に保証する必要はなく core 側の契約に委譲される。
+//! のみでテキストを流し込むため、既定エスケープ（REQ-1）は core 側の契約に
+//! 委譲される。
 //!
 //! # API 設計の由来
 //!
 //! blocks.pm の Paragraph 部品の Figma プロパティ構成をそのまま転写した
 //! ものではなく、`docs/design/wireframe-ui-architecture.md` §6 の
 //! Text/Paragraph 系共通規約（`Size` + `Bold`(bool) + `Text`(文字列) の
-//! 3 点セット）から独立設計した（イシュー #2615 実装計画 §2.1）。
+//! 3 点セット）から独立設計した。
 //! [`crate::annotation`] が `Bold` を使わず `Primary` で強調を表すのとは
 //! 対になる判断で、Paragraph は表示状態軸を持たず `Bold` のみで強調を
 //! 表す（`site/wireframes/paragraph.md` の「原案差分メモ」節も参照）。
@@ -58,7 +58,7 @@ pub const PARAGRAPH_CSS: &str = "\
 ///   含む素のテキストノードのまま）。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として付与し、
 ///   フォントサイズは [`crate::size::css`] が定義する `--fw-wire-font-size`
-///   を `var()` で参照する（本モジュールは値を書き写さない）。
+///   を `var()` で参照する（値を書き写さない）。
 /// - `bold`: `true` のとき class `fw-wire-bold` を付与し太字にする。
 ///   `Primary` は使わない（Text/Paragraph 系は `Bold` 軸のみで強調を表す）。
 ///

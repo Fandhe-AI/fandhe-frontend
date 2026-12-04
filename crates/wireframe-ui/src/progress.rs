@@ -1,5 +1,4 @@
-//! 進捗表示部品（`Progress`、イシュー #2648、Phase 6「Overlay・Feedback」の
-//! 2 番目の部品）。
+//! 進捗表示部品（`Progress`、Phase 6「Overlay・Feedback」配下）。
 //!
 //! バー形・円形の 2 通りで進捗率（%）の配置イメージだけを示す、
 //! 非インタラクティブなローファイ・プレースホルダー。`<progress>` 要素・
@@ -11,7 +10,7 @@
 //! `fandhe-frontend-docs-site` の `wireframes::progress` showcase
 //! （`/wireframes/progress/`）から呼ばれる。テキスト引数を持たないため
 //! （進捗は `u8`）、既定エスケープ（REQ-1）の対象となる動的文字列は
-//! 本モジュールに存在しない（構造的に充足、`crates/wireframe-ui/tests/progress.rs`
+//! 存在しない（構造的に充足、`crates/wireframe-ui/tests/progress.rs`
 //! 冒頭コメント・`site/wireframes/progress.md` の「原案差分メモ」節も参照）。
 //!
 //! # API 設計の由来
@@ -19,8 +18,8 @@
 //! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約から独立
 //! 設計した（`site/wireframes/progress.md` の「原案差分メモ」節も参照）。
 //! blocks.pm の外観・anatomy・プロパティ構成の実装への転用は書面許諾が
-//! 得られるまで保留されている（同文書 §2、イシュー #2602）ため、本部品の
-//! 引数構成は blocks.pm の Figma プロパティを参照・書き写さず、一般的な
+//! 得られるまで保留されている（同文書 §2、イシュー #2602）ため、引数構成は
+//! blocks.pm の Figma プロパティを参照・書き写さず、一般的な
 //! UI キットの線形/円形進捗表示パターンから独自に設計した。
 //!
 //! 進捗は [`slider`](crate::slider) と同じ規則で `value: u8`（0〜255）を
@@ -215,17 +214,15 @@ pub const PROGRESS_CSS: &str = "\
 /// - `shape`: [`ProgressShape`] バー形（既定）/円形。ルート class
 ///   `fw-wire-progress-bar`/`fw-wire-progress-circle` として付与する。
 /// - `size`: [`Size`] 5 段。太さ・直径は [`crate::size::css`] が定義する
-///   `--fw-wire-control-size` を `var()` で参照する（本モジュールは値を
-///   書き写さない）。
+///   `--fw-wire-control-size` を `var()` で参照する（値を書き写さない）。
 ///
 /// root class の順序は `fw-wire-progress <shape> <size> <value>`。
 ///
-/// anatomy:
-/// - Bar: `div.fw-wire-progress.fw-wire-progress-bar` の中に
-///   `div.fw-wire-progress-track`、その中に `div.fw-wire-progress-fill`
-/// - Circle: `div.fw-wire-progress.fw-wire-progress-circle` の中に
-///   `div.fw-wire-progress-track`、その中に `div.fw-wire-progress-hole`
-///   （リングの内側をくり抜く部分）
+/// 構造は `div.fw-wire-progress.fw-wire-progress-bar` または
+/// `div.fw-wire-progress.fw-wire-progress-circle` の中に
+/// `div.fw-wire-progress-track`、その中に Bar は
+/// `div.fw-wire-progress-fill`、Circle は `div.fw-wire-progress-hole`
+/// （リングの内側をくり抜く部分）。
 ///
 /// `role`/`aria-*`/`tabindex`/`style`/`on*`・`<progress>`・`data-*` は
 /// 一切出力しない（`docs/design/wireframe-ui-architecture.md` §5/§7）。

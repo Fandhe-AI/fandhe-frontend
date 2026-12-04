@@ -1,6 +1,5 @@
-//! メディアプレースホルダー部品（`Media`、イシュー #2661、Phase 8
-//! 「Media・データ表示」の 4 番目の部品（`chart`・`image`・`map` に
-//! 続く）。blocks.pm 上の表示名は Placeholder）。
+//! メディアプレースホルダー部品（`Media`、Phase 8 「Media・データ表示」配下。
+//! blocks.pm 上の表示名は Placeholder）。
 //!
 //! 動画／メディア埋め込み領域の配置イメージを示す、16:9 固定・非
 //! インタラクティブなローファイ・プレースホルダー。実際のメディア再生は
@@ -65,14 +64,13 @@ const DISC_CLASS: &str = "fw-wire-media-disc";
 /// 直接は読まない。これは `content` に `icon::image(size)` のような
 /// 別 [`Size`] のアイコンを渡した場合の対策である: アイコン自身の
 /// `fw-wire-size-<段階>` class は `--fw-wire-control-size` を
-/// **アイコン要素自身の上で** 再定義するため、もしグリフ側が
+/// **アイコン要素自身の上で** 再定義するため、グリフ側が
 /// `--fw-wire-control-size` を直接参照すると、CSS カスタムプロパティの
 /// 解決規則（同一要素上の宣言が祖先からの継承値より優先される）により
 /// `content` 側の `Size` がルートの `size` 引数を上書きしてしまう
-/// （codex-review PR #2718 指摘対応、rustdoc「size は中央のディスク・
-/// グリフの大きさに効く」契約を守るための配線）。`--fw-wire-media-control-size`
-/// はルート要素上でのみ確定するため、子要素側の `--fw-wire-control-size`
-/// 再定義の影響を受けない。
+/// （rustdoc「size は中央のディスク・グリフの大きさに効く」契約を守る
+/// ための配線）。`--fw-wire-media-control-size` はルート要素上でのみ
+/// 確定するため、子要素側の再定義の影響を受けない。
 pub const MEDIA_CSS: &str = "\
 .fw-wire-media {
   display: flex;
@@ -114,11 +112,9 @@ pub const MEDIA_CSS: &str = "\
 ///   メディア枠を表す）。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として
 ///   付与し、中央のディスク・グリフの大きさにのみ効く（枠自体は親の幅
-///   いっぱいに広がる）。`content` に渡した `Node`（例:
-///   [`crate::icon::image`]）が別の [`Size`] を持っていても、ディスク・
-///   グリフの大きさはこの `size` 引数の値のみに従う（[`MEDIA_CSS`] の
-///   専用変数 `--fw-wire-media-control-size` による配線、同定数の
-///   rustdoc 参照）。
+///   いっぱいに広がる）。`content` に渡した `Node` が別の [`Size`] を
+///   持っていても、大きさはこの `size` 引数の値のみに従う（[`MEDIA_CSS`] の
+///   専用変数 `--fw-wire-media-control-size` による配線）。
 ///
 /// ルート要素は `div`。本部品自身が組み立てるマークアップ（ルート `div`・
 /// ディスクパート・`content: None` 時の既定グリフ）は `role`/`aria-*`

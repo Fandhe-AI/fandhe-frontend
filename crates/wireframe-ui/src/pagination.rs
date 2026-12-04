@@ -1,5 +1,4 @@
-//! ページネーション部品（`Pagination`、イシュー #2640、Phase 5
-//! 「Navigation」）。
+//! ページネーション部品（`Pagination`、Phase 5 「Navigation」）。
 //!
 //! 「前へ/次へ・ページ番号の並び・省略記号（…）・現在ページの強調」という
 //! 配置イメージだけを示す、非インタラクティブなローファイ・プレースホル
@@ -11,8 +10,7 @@
 //! `fandhe-frontend-docs-site` の `wireframes::pagination` showcase
 //! （`/wireframes/pagination/`）から呼ばれる。ページラベルは
 //! [`fandhe_frontend_core::text`] のみで流し込むため、既定エスケープ
-//! （REQ-1）は本モジュールが独自に保証する必要はなく core 側の契約に
-//! 委譲される。
+//! （REQ-1）は core 側の契約に委譲される。
 //!
 //! # API 設計の由来
 //!
@@ -153,8 +151,7 @@ pub const PAGINATION_CSS: &str = "\
 ///
 /// - `pages`: ページ項目列。`Some(label)` はページ番号セル、`None` は
 ///   省略記号（…）のギャップセルを表す。要素数の上限はなく、空スライス
-///   でも panic しない（コントロールのみ、または何も持たないルートを
-///   出力する）。
+///   でも panic しない（コントロールのみ、または項目なしのルートを出力する）。
 /// - `active`: 現在ページの添字（`pages` への添字）。`None`・範囲外
 ///   （`pages.len()` 以上）・ギャップ（`None` 要素）を指す添字のときは、
 ///   どのセルにも選択インジケータ（`data-active`）を付けない
@@ -165,8 +162,8 @@ pub const PAGINATION_CSS: &str = "\
 ///   アイコン 2 個ずつ）を出力する。
 /// - `size`: [`Size`] 5 段。ルート class `fw-wire-size-<段階>` として
 ///   付与し、フォントサイズ・アイコンサイズは [`crate::size::css`] が
-///   定義する `--fw-wire-font-size` を `em` 基準で参照する（本モジュール
-///   は値を書き写さない）。
+///   定義する `--fw-wire-font-size` を `em` 基準で参照する
+///   （値を書き写さない）。
 ///
 /// 出力順は 先頭 → 前 → ページ項目列（順序どおり）→ 次 → 末尾。テキスト
 /// は [`fandhe_frontend_core::text`] のみで流し込み（REQ-1 既定

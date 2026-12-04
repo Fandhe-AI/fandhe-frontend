@@ -1,4 +1,4 @@
-//! 星評価部品（`Ratings`、イシュー #2631、Phase 4「Forms B」）。
+//! 星評価部品（`Ratings`、Phase 4「Forms B」）。
 //!
 //! 星 [`STAR_COUNT`] 個のうち塗った個数だけを視覚的に示す、非インタラクティブな
 //! ローファイ・プレースホルダー。実際に評価を選択できる `<input type="radio">`
@@ -10,7 +10,7 @@
 //! `fandhe-frontend-docs-site` の `wireframes::ratings` showcase
 //! （`/wireframes/ratings/`）から呼ばれる。`&str` 引数を持たない（評価は
 //! `u8`、サイズは [`Size`]）ため、既定エスケープ（REQ-1）の対象となる動的
-//! 文字列は本モジュールに存在しない（構造的に充足、
+//! 文字列は存在しない（構造的に充足、
 //! `crates/wireframe-ui/tests/ratings.rs` 冒頭コメント・
 //! `site/wireframes/ratings.md` の「原案差分メモ」節も参照）。
 //!
@@ -40,7 +40,7 @@
 //! `data-*` へ出さない」判断と同じ）。星の `<svg>` 自体は `aria-hidden`/
 //! `focusable="false"` を持つ（[`crate::icon`] の出力契約）。ルートへ
 //! `role="img"`/`aria-label` を付けることもしない（`icon` 部品
-//! （イシュー #2652）との継ぎ目を侵さない）。実際に操作可能な評価入力
+//! との継ぎ目を侵さない）。実際に操作可能な評価入力
 //! が必要な利用者には Themes（`/themes/rating-group/`）/
 //! Primitives（`/primitives/rating-group/`）を案内する
 //! （`site/wireframes/ratings.md` 参照）。

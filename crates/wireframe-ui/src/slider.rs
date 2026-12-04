@@ -1,4 +1,4 @@
-//! スライダー部品（`Slider`、イシュー #2628、Phase 3「Forms A」）。
+//! スライダー部品（`Slider`、Phase 3「Forms A」）。
 //!
 //! トラック + 円形ハンドルで進捗（Progress %）の配置イメージだけを示す、
 //! 非インタラクティブなローファイ・プレースホルダー。`<input type="range">`・
@@ -10,7 +10,7 @@
 //! `fandhe-frontend-docs-site` の `wireframes::slider` showcase
 //! （`/wireframes/slider/`）から呼ばれる。テキスト引数を持たないため
 //! （進捗は `u8`）、既定エスケープ（REQ-1）の対象となる動的文字列は
-//! 本モジュールに存在しない（構造的に充足、`crates/wireframe-ui/tests/slider.rs`
+//! 存在しない（構造的に充足、`crates/wireframe-ui/tests/slider.rs`
 //! 冒頭コメント・`site/wireframes/slider.md` の「原案差分メモ」節も参照）。
 //!
 //! # API 設計の由来
@@ -18,9 +18,9 @@
 //! `docs/design/wireframe-ui-architecture.md` §6 の汎用変換規約から独立
 //! 設計した（`site/wireframes/slider.md` の「原案差分メモ」節も参照）。
 //! blocks.pm の外観・anatomy・プロパティ構成の実装への転用は書面許諾が
-//! 得られるまで保留されている（同文書 §2、イシュー #2602）ため、本部品の
-//! 引数構成は blocks.pm の Figma プロパティ（Progress(%) のみ）を参照・
-//! 書き写さず、[`crate::props::Orientation`] を消費する既存部品（`divider`/
+//! 得られるまで保留されている（同文書 §2、イシュー #2602）ため、引数構成は
+//! blocks.pm の Figma プロパティ（Progress(%) のみ）を参照・書き写さず、
+//! [`crate::props::Orientation`] を消費する既存部品（`divider`/
 //! `stack`）と同型の汎用パターンから独立に起こした。
 //!
 //! 進捗は `value: u8`（0〜100）で受け取るが、CSS へ動的な値をそのまま
@@ -222,7 +222,7 @@ pub const SLIDER_CSS: &str = "\
 ///   `fw-wire-horizontal`/`fw-wire-vertical` として付与する。
 /// - `size`: [`Size`] 5 段。ハンドル直径・トラック太さは
 ///   [`crate::size::css`] が定義する `--fw-wire-control-size` を `var()`
-///   で参照する（本モジュールは値を書き写さない）。
+///   で参照する（値を書き写さない）。
 /// - `active`: `true` のとき `data-active=""` を付与する（ハンドルへ
 ///   フォーカス風のリングを表示する。実際のフォーカス管理を実装する
 ///   ものではない）。
