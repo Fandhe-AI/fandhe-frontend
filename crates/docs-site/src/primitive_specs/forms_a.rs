@@ -1,93 +1,75 @@
-//! Primitives（`fandhe-frontend-headless-ui`）Forms A（入力系 11 部品）の
-//! 原稿レジストリ（イシュー #1024、親 #1030、ルート #1035 Phase 5）。
+//! Primitives（`fandhe-frontend-headless-ui`）Forms A（入力系 13 部品）の
+//! 原稿レジストリ（親 #1030、ルート #1035 Phase 5）。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! `crate::component_page::spec_for` が `Layer::Primitives` のときに探索
-//! する [`crate::primitive_specs::SPEC_TABLES`] の 1 要素として本モジュールの
-//! [`SPECS`] を返す。対象 12 部品（angle-slider / checkbox / checkbox-group /
-//! color-picker / combobox / editable / field / fieldset / file-upload /
-//! image-cropper / input-group / listbox。イシュー #2062 で input-group を
-//! 追加、旧 11 部品）の Demo（Anatomy・`data-*` 属性表の機械導出元）
-//! はすでに `crate::primitive_showcase::forms_a`（イシュー #1022）が供給
-//! 済みであり、本モジュールは Features / API Reference 引数表 / Examples /
-//! Accessibility の 4 節のみを埋める（[`crate::component_page::ComponentPageSpec`]
-//! 参照）。CSS 変数表は Primitives 層で恒常的に省略される
-//! （headless-ui に CSS の概念が無い、`docs/design/docs-site-primitives-themes-split.md`
-//! §5）。
+//! `crate::component_page::spec_for` が `Layer::Primitives` のときに探索する
+//! [`crate::primitive_specs::SPEC_TABLES`] の 1 要素として本モジュールの [`SPECS`] を返す。
+//! 対象 13 部品（angle-slider / checkbox / checkbox-group / color-picker / combobox / command / editable /
+//! field / fieldset / file-upload / image-cropper / input-group / listbox）の Demo（Anatomy・
+//! `data-*` 属性表の機械導出元）は `crate::primitive_showcase::forms_a` が供給済みであり、
+//! 本モジュールは Features / API Reference 引数表 / Examples / Accessibility の 4 節のみを埋める
+//! （[`crate::component_page::ComponentPageSpec`] 参照）。CSS 変数表は Primitives 層で恒常的に
+//! 省略される（headless-ui に CSS の概念が無い、`docs/design/docs-site-primitives-themes-split.md` §5）。
 //!
 //! # 一次情報・非捏造の方針
 //!
-//! `features`/`arguments`/`keyboard`/`aria` の各行は `crates/headless-ui/src/`
-//! の実ソースを一次情報とし、各定数の doc コメントに `file:line` 形式で
-//! 根拠を付す。根拠を示せない行は掲載しない
-//! （`.claude/rules/out-of-scope-tracking.md` の「推測で補完しない」方針、
+//! `features`/`arguments`/`keyboard`/`aria` の各行は `crates/headless-ui/src/` の実ソースを
+//! 一次情報とし、各定数の doc コメントに `file:line` 形式で根拠を付す。根拠を示せない行は
+//! 掲載しない（`.claude/rules/out-of-scope-tracking.md` の「推測で補完しない」方針、
 //! `docs/design/docs-site-component-pages.md` §10 と同じ判断軸）。
 //!
 //! # Phase 5 の house style（D1〜D5、#1025〜#1029 が踏襲する規約）
 //!
 //! - **D1（`ArgRow` にパーツ列を足さず `name` セルへ所有者を埋め込む）**:
-//!   [`crate::component_page::ArgRow`] は `{ name, kind, default, description }`
-//!   の 4 列固定（共有ファイル `component_page.rs` へフィールドを足さない）。
-//!   Primitives の 1 部品は複数の自由関数 + Props 構造体で構成されるため、
-//!   関数引数は `関数名(引数名)`、Props フィールドは `props.<field>`、
-//!   列挙型の別コンストラクタは `型::variant` と表記する。`attrs`/`children`
-//!   のような全パーツ共通の定型引数は代表 1 行に集約し、その旨を
-//!   `description` に明記する。全公開関数の全引数を網羅する必要はない
-//!   （目安 6〜12 行）。
-//! - **D2（`demo: None` を固定する）**: [`crate::component_page::generated_content`]
-//!   は `Layer::Primitives` のとき [`crate::primitive_showcase`] を先に
-//!   照会し、`None` のときだけ [`crate::component_page::ComponentPageSpec::demo`]
-//!   へフォールバックする（`component_page.rs` 参照）。Forms A は 11 件
-//!   すべて `primitive_showcase::forms_a` に登録済みのため、ここで `Some`
-//!   を書くと到達不能なデッドコードになる（PR #982 の二重登録事故と同じ形。
-//!   `crate::component_specs::forms` モジュール doc 参照）。
-//! - **D3（Accessibility は `aria` が主・`keyboard` は限定）**: 本 docs
-//!   サイトは `crate::script`（テーマトグル + 目次スクロールスパイ）以外の
-//!   JS を出力せず、headless-ui 自体も「キーボードナビゲーション・
-//!   typeahead の実 DOM 配線は wasm 層の将来イシュー」と out-of-scope を
-//!   明言している（例: `crates/headless-ui/src/listbox.rs` の
-//!   スコープ外節）。したがってネイティブ要素（`<input>`/`<button>`/
-//!   `<fieldset>` 等）のブラウザ標準操作に限って `keyboard` を記載し、
-//!   JS 状態機械前提のキー操作（矢印キーでの候補移動等）は「できる」と
-//!   書かない。`aria` は実装が実際に SSR 出力する `aria-*`/`role` のみを
-//!   書く。
-//! - **D4（Examples は headless-ui API のみ・`hui` 再エクスポート経由）**:
-//!   import は `crate::primitive_showcase::forms_a` と同型にし、
-//!   `use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;`
-//!   経由でのみ headless-ui のパート関数を呼ぶ（`fandhe_frontend_pre_styled_ui::`
-//!   を直接 import しない。イシュー #693 方針、`crates/docs-site` は
-//!   headless-ui へ直接依存を追加しない）。Examples レンダラは `h2`/`h3` を
-//!   出さず（`crate::component_page::examples_section` が `h3` を供給
-//!   済み、右カラム目次汚染の過去事故 #980 と同型の回避）、`docs-` 接頭辞の
-//!   class も持ち込まない。可読性のための枠は
-//!   `primitives-demo-frame`/`primitives-demo-note`（[`crate::primitive_showcase`]
-//!   の `stylesheet()` に実セレクタがあり、Primitives ページに
-//!   `assets/primitives-showcase.css` が配線されているため契約テストを
-//!   通る）に限定する。
+//!   [`crate::component_page::ArgRow`] は `{ name, kind, default, description }` の 4 列固定
+//!   （共有ファイル `component_page.rs` へフィールドを足さない）。関数引数は `関数名(引数名)`、
+//!   Props フィールドは `props.<field>`、列挙型の別コンストラクタは `型::variant` と表記する
+//!   （Primitives の 1 部品は複数の自由関数 + Props 構造体で構成されるため）。
+//!   `attrs`/`children` のような全パーツ共通の定型引数は代表 1 行に集約し、その旨を
+//!   `description` に明記する。全公開関数の全引数を網羅する必要はない（目安 6〜12 行）。
+//! - **D2（`demo: None` を固定する）**: [`crate::component_page::generated_content`] は
+//!   `Layer::Primitives` のとき [`crate::primitive_showcase`] を先に照会し、`None` のときだけ
+//!   [`crate::component_page::ComponentPageSpec::demo`] へフォールバックする。Forms A は 13 件
+//!   すべて `primitive_showcase::forms_a` に登録済みのため、ここで `Some` を書くと到達不能な
+//!   デッドコードになる（`crate::component_specs::forms` モジュール doc 参照）。
+//! - **D3（Accessibility は `aria` が主・`keyboard` は限定）**: 本 docs サイトは `crate::script`
+//!   （テーマトグル + 目次スクロールスパイ）以外の JS を出力せず、headless-ui 自体も
+//!   「キーボードナビゲーション・typeahead の実 DOM 配線は wasm 層の将来イシュー」と out-of-scope を
+//!   明言している（例: `crates/headless-ui/src/listbox.rs` のスコープ外節）。したがってネイティブ要素
+//!   （`<input>`/`<button>`/`<fieldset>` 等）のブラウザ標準操作に限って `keyboard` を記載し、
+//!   JS 状態機械前提のキー操作（矢印キーでの候補移動等）は「できる」と書かない。`aria` は実装が
+//!   実際に SSR 出力する `aria-*`/`role` のみを書く。
+//! - **D4（Examples は headless-ui API のみ・`hui` 再エクスポート経由）**: import は
+//!   `crate::primitive_showcase::forms_a` と同型にし、
+//!   `use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;` 経由でのみ
+//!   headless-ui のパート関数を呼ぶ（`fandhe_frontend_pre_styled_ui::` を直接 import しない。
+//!   イシュー #693 方針、`crates/docs-site` は headless-ui へ直接依存を追加しない）。Examples
+//!   レンダラは `h2`/`h3` を出さず（`crate::component_page::examples_section` が `h3` を供給済みで、
+//!   右カラム目次を汚さないため）、`docs-` 接頭辞の class も持ち込まない。可読性のための枠は
+//!   `primitives-demo-frame`/`primitives-demo-note`（[`crate::primitive_showcase`] の
+//!   `stylesheet()` に実セレクタがあり、Primitives ページに `assets/primitives-showcase.css` が
+//!   配線されているため契約テストを通る）に限定する。
 //! - **D5（`KNOWN_UNCOVERED` パーツをページ上で確認できる前提にしない）**:
-//!   `combobox`/`item-group-label`、`field`/`select`・`field`/`textarea`、
-//!   `color_picker` の 9 スライダーパートは `tests/primitive_showcase.rs`
-//!   の `KNOWN_UNCOVERED` により Anatomy 表へ意図的に出ない
-//!   （`primitive_showcase::forms_a` を編集して「直す」ことはしない）。
+//!   `combobox`/`item-group-label`、`field`/`select`・`field`/`textarea`、`color_picker` の
+//!   9 スライダーパートは `tests/primitive_showcase.rs` の `KNOWN_UNCOVERED` により Anatomy 表へ
+//!   意図的に出ない（`primitive_showcase::forms_a` を編集して「直す」ことはしない）。
 //!   実装に存在するため API Reference 引数表・Features での言及自体は可。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25）
 //!
-//! UI コンポーネント層が担うのは anatomy・アクセシビリティ・表示状態
-//! （`data-*`）まで。バリデーション・送信処理・データ整形・永続化を
-//! 部品が担うかのような Features/Examples の記述はしない（`combobox` の
-//! 候補データ取得、`file_upload`/`image_cropper` の実ファイル保存・画像
-//! 処理はいずれも利用者側の責務）。
+//! UI コンポーネント層が担うのは anatomy・アクセシビリティ・表示状態（`data-*`）まで。
+//! バリデーション・送信処理・データ整形・永続化を部品が担うかのような Features/Examples の記述は
+//! しない（`combobox` の候補データ取得、`file_upload`/`image_cropper` の実ファイル保存・画像処理は
+//! いずれも利用者側の責務）。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! すべてのデータは `&'static str` リテラルであり、[`crate::component_page`]
-//! 側で `fandhe_frontend_core::text()` 経由（既定エスケープ）にのみ出力
-//! される。本モジュールは `raw_html()` および HTML 文字列の直接組み立て
-//! （`format!("<td>{}</td>", …)`）を一切使わない。Examples レンダラも
-//! ノード木 API（[`fandhe_frontend_core::el`]/[`fandhe_frontend_core::text`]
-//! と headless-ui のパート関数）のみで組み立てる。
+//! すべてのデータは `&'static str` リテラルであり、[`crate::component_page`] 側で
+//! `fandhe_frontend_core::text()` 経由（既定エスケープ）にのみ出力される。本モジュールは
+//! `raw_html()` および HTML 文字列の直接組み立て（`format!("<td>{}</td>", …)`）を一切使わない。
+//! Examples レンダラもノード木 API（[`fandhe_frontend_core::el`]/[`fandhe_frontend_core::text`] と
+//! headless-ui のパート関数）のみで組み立てる。
 
 use fandhe_frontend_core::{div, p, text, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -112,7 +94,7 @@ use hui::{angle_slider, checkbox, OpenState};
 
 use crate::component_page::{ArgRow, AriaRow, ComponentPageSpec, ExampleEntry, KeyRow};
 
-/// Forms A 11 ページの `path -> ComponentPageSpec` テーブル（path 昇順）。
+/// Forms A 13 ページの `path -> ComponentPageSpec` テーブル（path 昇順）。
 /// [`crate::primitive_specs::SPEC_TABLES`] が集約する。
 pub const SPECS: &[(&str, ComponentPageSpec)] = &[
     ("/primitives/angle-slider/", ANGLE_SLIDER),

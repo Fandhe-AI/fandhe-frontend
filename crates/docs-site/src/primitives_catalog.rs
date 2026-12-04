@@ -3,20 +3,9 @@
 //!
 //! # 役割・呼び出し文脈
 //!
-//! `/primitives/<kebab>/` 75 ページ（イシュー #2125 で `data_table`
-//! を追加、旧 74。イシュー #2121 で `message_scroller`
-//! を追加、旧 73。イシュー #2117 で `questionnaire`
-//! を追加、旧 72。イシュー #2114 で `marker` を
-//! 追加、旧 71。イシュー #2111 で `attachment` を
-//! 追加、旧 70。#2108 で `bubble` を追加、
-//! 旧 69。イシュー #2105 で `message` を追加、
-//! 旧 68。#2072 で `sidebar` を追加、旧 67。#2068 で `command` を追加、
-//! 旧 66。#2065 で `item` を追加、
-//! 旧 65。#2062 で `input_group`・#2059 で
-//! `button_group` を追加、旧 63）の「どの部品が・どの
-//! URL に・どの表示名
-//! で・どのカテゴリに属するか」の唯一の正。#1021（nav 登録・ページ生成）と
-//! #1024〜#1029（原稿充填）が本モジュールを一次情報として参照する。
+//! `/primitives/<kebab>/` 75 ページの「どの部品が・どの URL に・どの表示名で・どのカテゴリに
+//! 属するか」の唯一の正。#1021（nav 登録・ページ生成）と #1024〜#1029（原稿充填）が本モジュールを
+//! 一次情報として参照する。
 //!
 //! # 本モジュールが `std::fs` を持たない理由
 //!
@@ -29,24 +18,11 @@
 //!
 //! # 判別規約（設計 §6 の要旨）
 //!
-//! `crates/headless-ui/src/*.rs` のうち本文に `anatomy(` を含むもの
-//! （`anatomy.rs` 自身を除く）が部品 75 件（イシュー #2125 で
-//! `data_table` が加わり 74 → 75。イシュー #2121 で
-//! `message_scroller` が加わり 73 → 74。イシュー #2117 で
-//! `questionnaire` が加わり 72 → 73。イシュー #2114 で `marker`
-//! が加わり 71 → 72。イシュー #2111 で
-//! `attachment` が加わり 70 → 71。#2108 で `bubble`
-//! が加わり 69 → 70。イシュー #2105 で `message`
-//! が加わり 68 → 69。#2072 で `sidebar`
-//! が加わり 67 → 68。#2068 で `command`
-//! が加わり 66 → 67。#2065 で `item` が加わり 65 → 66。#2062 で
-//! `input_group`・#2059 で `button_group` が加わり 63 → 65）、基盤モジュール
-//! （[`FOUNDATION_MODULES`]）が 10 件（#3815 で `autocomplete` が加わり 9 → 10）、`lib.rs` を加えて 86 件が
-//! `crates/headless-ui/src/*.rs` の総数（実測:
-//! `ls crates/headless-ui/src/*.rs | wc -l` => 86、
-//! `grep -l 'anatomy(' crates/headless-ui/src/*.rs | grep -v '/anatomy.rs' | wc -l`
-//! => 74）。この判別規約とコードの突合は `tests/primitives_catalog.rs` の
-//! 責務。
+//! `crates/headless-ui/src/*.rs` のうち本文に `anatomy(` を含むもの（`anatomy.rs` 自身を除く）が
+//! 部品 75 件、基盤モジュール（[`FOUNDATION_MODULES`]）が 10 件、`lib.rs` を加えて 86 件が
+//! `crates/headless-ui/src/*.rs` の総数（実測: `ls crates/headless-ui/src/*.rs | wc -l` => 86、
+//! `grep -l 'anatomy(' crates/headless-ui/src/*.rs | grep -v '/anatomy.rs' | wc -l` => 75）。
+//! この判別規約とコードの突合は `tests/primitives_catalog.rs` の責務。
 
 use std::collections::BTreeSet;
 
@@ -761,51 +737,14 @@ pub const FOUNDATION_MODULES: &[&str] = &[
 /// との突合時は明示的に除外する。
 pub const CRATE_ROOT_MODULE: &str = "lib";
 
-/// Themes 側（`site/themes/<kebab>.md`）に対応ページを持たない
-/// Primitives。現在 0 件（本台帳は現在空である）。`button_group` は #2059 時点では
-/// headless-ui 層のみを実装しており暫定的にこの台帳へ載っていたが、イシュー
-/// #2060 で Themes 層（`crates/pre-styled-ui/src/button_group.rs`・
-/// `site/themes/button-group.md`）を実装済みのため除外した（`collapsible`/
-/// `field`/`fieldset`/`input_group` と同じ経緯）。`input_group` はイシュー
-/// #2062 が headless-ui 層を新設した時点では暫定的にこの台帳へ載っていたが、
-/// イシュー #2063 で Themes 層（`crates/pre-styled-ui/src/input_group.rs`・
-/// `site/themes/input-group.md`）を実装済みのため除外した（`collapsible`/
-/// `field`/`fieldset` と同じ経緯）。`item` も同様にイシュー #2065 が
-/// headless-ui 層を新設した時点では暫定的にこの台帳へ載っていたが、
-/// イシュー #2066 で Themes 層（`crates/pre-styled-ui/src/item.rs`・
-/// `site/themes/item.md`）を実装済みのため除外した。`command` も同様に
-/// イシュー #2068 が headless-ui 層を新設した時点では暫定的にこの台帳へ
-/// 載っていたが、イシュー #2070 で Themes 層（`crates/pre-styled-ui/src/command.rs`・
-/// `site/themes/command.md`）を実装済みのため除外した。`message` も同様に
-/// イシュー #2105 が headless-ui 層を新設した時点では暫定的にこの台帳へ
-/// 載っていたが、イシュー #2106 で Themes 層（`crates/pre-styled-ui/src/message.rs`・
-/// `site/themes/message.md`）を実装済みのため除外した。`sidebar` も同様に
-/// イシュー #2072 で headless-ui 層のみ先行実装され暫定的にこの台帳へ
-/// 載っていたが、イシュー #2075 で Themes 層（`crates/pre-styled-ui/src/sidebar.rs`・
-/// `site/themes/sidebar.md`）を実装済みのため除外した。`bubble` も同様に
-/// イシュー #2108 で headless-ui 層のみ先行実装され暫定的にこの台帳へ
-/// 載っていたが、イシュー #2109 で Themes 層（`crates/pre-styled-ui/src/bubble.rs`・
-/// `site/themes/bubble.md`）を実装済みのため除外した。`attachment` も
-/// 同様にイシュー #2111 で headless-ui 層のみ先行実装され暫定的にこの
-/// 台帳へ載っていたが、イシュー #2112 で Themes 層
-/// （`crates/pre-styled-ui/src/attachment.rs`・`site/themes/attachment.md`）
-/// を実装済みのため除外した。`marker` も同様にイシュー #2114 で headless-ui
-/// 層のみ先行実装され暫定的にこの台帳へ載っていたが、イシュー #2115 で
-/// Themes 層（`crates/pre-styled-ui/src/marker.rs`・
-/// `site/themes/marker.md`）を実装済みのため除外した。`questionnaire` も
-/// 同様にイシュー #2117 で headless-ui 層のみ先行実装され暫定的にこの台帳へ
-/// 載っていたが、イシュー #2119 で Themes 層（`crates/pre-styled-ui/src/
-/// questionnaire.rs`・`site/themes/questionnaire.md`）を実装済みのため
-/// 除外した。`message_scroller` も同様にイシュー #2121 で headless-ui 層
-/// のみ先行実装され暫定的にこの台帳へ載っていたが、イシュー #2123 で
-/// Themes 層（`crates/pre-styled-ui/src/message_scroller.rs`・
-/// `site/themes/message-scroller.md`）を実装済みのため除外した。
-/// `primitives_titles_match_themes_page_titles_where_both_exist` 相当の
-/// 突合ロジックが例外として除外する用途に限定する（partition 検証からは
-/// 除外しない。設計 §9 A05「特定モジュールを検査から外す汎用の除外リストを
-/// 作らない」の限定用途の 1 つ）。`message_scroller` はイシュー #2123 で、
-/// `data_table` はイシュー #2127 で、それぞれ Themes 層を実装済みのため
-/// 除外済みであり、現在は空である。
+/// Themes 側（`site/themes/<kebab>.md`）に対応ページを持たない Primitives。現在 0 件（本台帳は
+/// 現在空である）。headless-ui 層だけ先行実装した部品は、Themes 層（`crates/pre-styled-ui/src/<mod>.rs`・
+/// `site/themes/<kebab>.md`）の実装後にここから除外する（`collapsible`/`field`/`fieldset`・
+/// `button_group`・`input_group`・`item`・`command`・`message`・`sidebar`・`bubble`・`attachment`・
+/// `marker`・`questionnaire`・`message_scroller`・`data_table` は除外済み）。
+/// `primitives_titles_match_themes_page_titles_where_both_exist` 相当の突合ロジックが例外として
+/// 除外する用途に限定する（partition 検証からは除外しない。設計 §9 A05「特定モジュールを検査から
+/// 外す汎用の除外リストを作らない」の限定用途の 1 つ）。
 pub const PRIMITIVES_WITHOUT_THEMES_PAGE: &[&str] = &[];
 
 /// 台帳の全件を宣言順に返す。
@@ -994,28 +933,7 @@ mod tests {
     }
 
     /// 台帳が 75 件・6 カテゴリで、件数配分（13/12/10/10/13/17）と
-    /// カテゴリ出現順が設計 §7 の表順であること（イシュー #2125 で
-    /// `data_table` が Data Display / Utilities へ追加され同カテゴリは
-    /// 16 → 17、イシュー #2121 で
-    /// `message_scroller` が Data Display / Utilities へ追加され同カテゴリ
-    /// は 15 → 16、イシュー #2117 で
-    /// `questionnaire` が Forms B へ追加され同カテゴリは 11 → 12、
-    /// イシュー #2114 で
-    /// `marker` が Data Display / Utilities へ追加され同カテゴリは
-    /// 14 → 15、イシュー #2111 で `attachment` が
-    /// Data Display / Utilities へ追加され同カテゴリは 13 → 14、イシュー
-    /// #2108 で
-    /// `bubble` が Data Display / Utilities へ追加され同カテゴリは
-    /// 12 → 13、イシュー #2105 で
-    /// `message` が Data Display / Utilities へ追加され同カテゴリは
-    /// 11 → 12、イシュー #2072 で
-    /// `sidebar` が Navigation へ追加され同カテゴリは 12 → 13、イシュー
-    /// #2065 で `item`
-    /// が Data Display / Utilities へ追加され同カテゴリは 10 → 11、イシュー
-    /// #2062 で `input_group` が Forms A へ追加され Forms A は 11 → 12、
-    /// イシュー #2059 で `button_group` が Navigation へ追加され
-    /// Navigation は 11 → 12、イシュー #2068 で `command` が Forms A へ
-    /// 追加され Forms A は 12 → 13）。
+    /// カテゴリ出現順が設計 §7 の表順であること。
     #[test]
     fn catalog_has_75_entries_in_six_categories_in_spec_order() {
         assert_eq!(PRIMITIVES.len(), 75);

@@ -3,56 +3,45 @@
 //! # 背景・呼び出し文脈
 //!
 //! GitHub Pages は静的配信のみでサーバーサイドリダイレクトを持たないため、
-//! `/components/<kebab>/` → `/themes/<kebab>/` のような URL 移行（#1017 で
-//! 実施済み）を行うと旧 URL は 404 になる。本モジュールは `site/redirects.toml`
-//! （[`MANIFEST_REL_PATH`]）の宣言を読み、`meta refresh` + `rel=canonical` の
-//! 案内ページを生成することで旧 URL を 404 にしない。
+//! `/components/<kebab>/` → `/themes/<kebab>/` のような URL 移行を行うと旧 URL は 404 になる。
+//! 本モジュールは `site/redirects.toml`（[`MANIFEST_REL_PATH`]）の宣言を読み、
+//! `meta refresh` + `rel=canonical` の案内ページを生成することで旧 URL を 404 にしない。
 //!
-//! [`crate::build::build_site`] が [`parse_redirects`] → [`validate_against_nav`]
-//! → [`redirect_page`] の順で呼び、生成した `(from, Node)` を
-//! `fandhe_frontend_server::ssg::generate_pages` へ本体ページより先に渡す
-//! （`build.rs` モジュール doc §5 参照）。
+//! [`crate::build::build_site`] が [`parse_redirects`] → [`validate_against_nav`] → [`redirect_page`] の
+//! 順で呼び、生成した `(from, Node)` を `fandhe_frontend_server::ssg::generate_pages` へ本体ページより
+//! 先に渡す（`build.rs` モジュール doc §5 参照）。
 //!
 //! # `nav.toml` 内 `[[redirect]]` ではなく別ファイルにした理由
 //!
-//! `docs/design/docs-site-primitives-themes-split.md` §4 は「`site/redirects.toml`
-//! の新設、または `nav.toml` 内の専用トップレベルテーブル」のどちらでもよいと
-//! している。本実装は別ファイル方式を採る。理由は以下の 3 点:
+//! `docs/design/docs-site-primitives-themes-split.md` §4 は「`site/redirects.toml` の新設、または
+//! `nav.toml` 内の専用トップレベルテーブル」のどちらでもよいとしている。本実装は別ファイル方式を
+//! 採る。理由は以下の 3 点:
 //!
-//! 1. リダイレクトを [`crate::nav::Nav`] の構造から完全に分離できる。
-//!    `nav.toml` に足すと [`crate::nav::parse_nav`] が redirect を知ることに
-//!    なり、`search_index` の収集経路・`linkcheck` の解決先集合・
-//!    `tests/site_nav.rs` のページ数期待値のいずれにも「redirect を除く」
-//!    という除外述語を新たに持ち込む必要が生じる。別ファイルならこれらの
-//!    契約は**除外述語ゼロのまま**成立する（[`Nav`] は
-//!    1 行も変わらない）。
-//! 2. `nav.toml` は #943 以降ページ部分が機械生成対象であり、#1017 が
-//!    107 件（部品ページ移行分）を追記済み。別ファイルなら nav 生成ロジック
-//!    と衝突しない。
-//! 3. パーサのエラー型（[`RedirectError`]）を [`crate::nav::NavError`] と
-//!    独立させられる。
+//! 1. リダイレクトを [`crate::nav::Nav`] の構造から完全に分離できる。`nav.toml` に足すと
+//!    [`crate::nav::parse_nav`] が redirect を知ることになり、`search_index` の収集経路・`linkcheck` の
+//!    解決先集合・`tests/site_nav.rs` のページ数期待値のいずれにも「redirect を除く」という除外述語を
+//!    新たに持ち込む必要が生じる。別ファイルならこれらの契約は**除外述語ゼロのまま**成立する
+//!    （[`Nav`] は 1 行も変わらない）。
+//! 2. `nav.toml` はページ部分が機械生成対象であり、部品ページ移行分の 107 件が追記済み。
+//!    別ファイルなら nav 生成ロジックと衝突しない。
+//! 3. パーサのエラー型（[`RedirectError`]）を [`crate::nav::NavError`] と独立させられる。
 //!
 //! # 4 契約への例外が「除外述語ゼロ」で成立する構造
 //!
-//! リダイレクトページは [`crate::build::build_site`] 内で `pages` にも
-//! `search_index_entries` にも積まれない（生成場所が構造的に分かれている
-//! ため、`nav.all_pages()` を走査する既存ループが redirect を意識する必要が
-//! ない）。したがって:
+//! リダイレクトページは [`crate::build::build_site`] 内で `pages` にも `search_index_entries` にも
+//! 積まれない（生成場所が構造的に分かれているため、`nav.all_pages()` を走査する既存ループが redirect を
+//! 意識する必要がない）。したがって:
 //!
-//! - `search-index.json` … redirect の `from` は収集ループを一切通らないため
-//!   最初から載らない
-//! - `linkcheck::check_links` の既知ターゲット表 … 同様に最初から載らない
-//!   （「サイト内リンクの解決先として `from` を扱わない」という設計文書 §4
-//!   の規定を、除外フラグではなく生成経路の分離で満たす）
-//! - `tests/site_nav.rs` のページ数期待値 … [`crate::nav::Nav::all_pages`]
-//!   にリダイレクトは現れないため無変更
-//! - `tests/no_js_contract.rs` の全ページ sweep … これだけは dist 配下の
-//!   `*.html` を無差別に再帰列挙するため唯一の分岐点になるが、[`output_path`]
-//!   を経由した機械導出（手書き除外リストではない）で対処する。加えて、
-//!   `from` が実ページ path と衝突する宣言は [`validate_against_nav`] が
-//!   ビルド失敗にするため、「実ページを redirects.toml 経由で sweep から
-//!   除外する」ことは構造的に不可能。詳細は `tests/no_js_contract.rs` の
-//!   doc コメントを参照。
+//! - `search-index.json` … redirect の `from` は収集ループを一切通らないため最初から載らない
+//! - `linkcheck::check_links` の既知ターゲット表 … 同様に最初から載らない（「サイト内リンクの解決先
+//!   として `from` を扱わない」という設計文書 §4 の規定を、除外フラグではなく生成経路の分離で満たす）
+//! - `tests/site_nav.rs` のページ数期待値 … [`crate::nav::Nav::all_pages`] にリダイレクトは現れないため
+//!   無変更
+//! - `tests/no_js_contract.rs` の全ページ sweep … dist 配下の `*.html` を無差別に再帰列挙するため
+//!   唯一の分岐点になるが、[`output_path`] を経由した機械導出（手書き除外リストではない）で対処する。
+//!   加えて、`from` が実ページ path と衝突する宣言は [`validate_against_nav`] がビルド失敗にするため、
+//!   「実ページを redirects.toml 経由で sweep から除外する」ことは構造的に不可能。詳細は
+//!   `tests/no_js_contract.rs` の doc コメントを参照。
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -440,30 +429,22 @@ pub fn output_path(from: &str) -> String {
 /// 旧 URL 互換の案内ページ（`meta refresh` + `rel=canonical` + `noindex` +
 /// 静的フォールバックリンク）を組み立てる。
 ///
-/// `to_href` は呼び出し元（[`crate::build::build_site`]）が必ず
-/// [`layout::asset_href`] で組み立てた値を渡すこと（`base_path` を反映した
-/// 単一実装点。素の `to` を渡すと GitHub Pages プロジェクトサイト
-/// （`base_path` 非空）で壊れる）。
+/// `to_href` は呼び出し元（[`crate::build::build_site`]）が必ず [`layout::asset_href`] で組み立てた値を
+/// 渡すこと（`base_path` を反映した単一実装点。素の `to` は `base_path` 非空の GitHub Pages で壊れる）。
 ///
 /// # セキュリティ上の不変条件（多層防御）
 ///
-/// - 組み立ては `fandhe_frontend_core` のノード木 API（[`el`]/[`text`]）
-///   のみで行い、HTML 文字列の直接組み立て（`format!("<meta ...>")`）は
-///   しない。`content` 属性値の `format!("0; url={to_href}")` は
-///   **マークアップの組み立てではなく属性値の組み立て**であり、
-///   [`fandhe_frontend_core::render`] の既定エスケープ（属性値は
-///   `"` 等を実体参照へ変換する）を通るため REQ-1 の対象範囲内で許容される。
+/// - 組み立ては `fandhe_frontend_core` のノード木 API（[`el`]/[`text`]）のみで行い、HTML 文字列の
+///   直接組み立て（`format!("<meta ...>")`）はしない。`content` 属性値の `format!("0; url={to_href}")` は
+///   属性値の組み立てであり、[`fandhe_frontend_core::render`] の既定エスケープ（属性値は `"` 等を
+///   実体参照へ変換する）を通るため REQ-1 の対象範囲内で許容される。
 /// - `<meta http-equiv="refresh" content="...">` の `content` 属性は
-///   `fandhe_frontend_core::url::is_url_attr` の対象外であり、`is_safe_url`
-///   の検証を通らない。さらに `is_safe_url` はスキーム無しの値
-///   （`//evil.example` を含む）を一律 `true` にする実装のため、**この
-///   `redirect_page` を呼ぶ側（[`parse_redirects`]/[`validate_against_nav`]
-///   の allowlist・実在検証）が refresh 先の唯一の防壁である**。
-///   `fandhe_frontend_core` の URL 検証を当てにしない設計判断を doc として
-///   明示する。
-/// - meta CSP（`crate::csp`、#3678）は**付けない**。本ページは script も
-///   stylesheet も持たない最小ページで、`meta refresh` と組み合わせた CSP は
-///   遷移を阻害し得るため、通常ページ（`crate::layout`）だけが出す。
+///   `fandhe_frontend_core::url::is_url_attr` の対象外で `is_safe_url` の検証を通らず、`is_safe_url` は
+///   スキーム無しの値（`//evil.example` を含む）を一律 `true` にする。**この `redirect_page` を呼ぶ側
+///   （[`parse_redirects`]/[`validate_against_nav`] の allowlist・実在検証）が refresh 先の唯一の
+///   防壁である**。`fandhe_frontend_core` の URL 検証には頼らない。
+/// - meta CSP（`crate::csp`、#3678）は**付けない**。本ページは script も stylesheet も持たない最小ページで、
+///   `meta refresh` と組み合わせた CSP は遷移を阻害し得るため、通常ページ（`crate::layout`）だけが出す。
 fn redirect_document(site_title: &str, to_href: &str, lang: &str) -> Node {
     // 案内文言は `lang` の先頭サブタグで選ぶ（`crate::chrome_text`）。
     let t = crate::chrome_text::ChromeText::for_lang(lang);

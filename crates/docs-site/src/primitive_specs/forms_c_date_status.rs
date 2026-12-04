@@ -1,60 +1,52 @@
 //! Primitives（`fandhe-frontend-headless-ui`）部品ページ原稿 — Forms C・
-//! 日付・状態表示（10 件、イシュー #1026、親 #1030、ルート #1035 Phase 5）。
+//! 日付・状態表示（10 件、イシュー #1026、親 #1030）。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! [`crate::primitive_specs::SPEC_TABLES`] へ集約される 1 テーブル。
-//! `crate::component_page::spec_for` が `Layer::Primitives` のとき本
-//! テーブルを線形探索し、path が一致すれば [`ComponentPageSpec`] を返す
-//! （[`crate::component_page::generated_content`] 経由）。Demo 節・Anatomy
-//! 表・`data-*` 属性表は本ファイルの責務外であり、
-//! `crate::primitive_showcase::forms_c_date_status`（イシュー #1022）の
-//! Demo ノード木から機械導出される。本ファイルは Features / API Reference
-//! 引数表 / Examples / Accessibility の 4 節のみを供給する。
+//! `crate::component_page::spec_for` が `Layer::Primitives` のとき本テーブルを線形探索し、
+//! path が一致すれば [`ComponentPageSpec`] を返す（[`crate::component_page::generated_content`] 経由）。
+//! Demo 節・Anatomy 表・`data-*` 属性表は本ファイルの責務外であり、
+//! `crate::primitive_showcase::forms_c_date_status` の Demo ノード木から機械導出される。
+//! 本ファイルは Features / API Reference 引数表 / Examples / Accessibility の 4 節のみを供給する。
 //!
 //! # 対象 10 部品
 //!
 //! `calendar` `date_input` `date_picker` `download_trigger` `toggle`
 //! `toggle_group` `clipboard` `timer` `progress` `qr_code`
-//! （`crate::primitives_catalog::PrimitiveCategory::FormsCDateStatus` と
-//! 完全一致することを `tests/primitive_specs_1026.rs` が固定する）。
+//! （`crate::primitives_catalog::PrimitiveCategory::FormsCDateStatus` と完全一致することを
+//! `tests/primitive_specs_1026.rs` が固定する）。
 //!
 //! # 一次情報・非捏造の方針
 //!
-//! - Features / Arguments / Accessibility はすべて対応する
-//!   `crates/headless-ui/src/<module>.rs` のモジュール doc・関数シグネチャ・
-//!   実際に出力される `aria-*`/`role` 属性からのみ採る。ark-ui/Radix 等
-//!   参照ライブラリの props 名を発明しない（`component_specs/forms.rs` と
-//!   同じ方針）。各定数の直前コメントに一次情報の行範囲を付す。
-//! - Keyboard: 本 docs サイトは `crate::script`（テーマトグル・目次
-//!   スクロールスパイ・検索 UI）以外の JS を出力せず、headless-ui も状態
-//!   機械のみで JS を配線しない。JS 前提のキー操作（矢印キーでの日付移動・
-//!   roving focus 等）は「対応済み」と書かない。ネイティブ要素
-//!   （`<button>`/`<a>`/`tabindex="0"` を持つ `<div>`）由来のブラウザ標準
-//!   操作のみを記載する（`component_specs/forms.rs` の既存方針を Primitives
-//!   層へそのまま適用）。
-//! - 責務境界（`docs/policy/intentional-non-adoption.md` §3.25）: 検証・
-//!   送信処理・データ整形・永続化・実クリップボード書き込み・実計時駆動は
-//!   利用者側の責務であり、本ファイルはこれらを部品の機能として記述しない。
+//! - Features / Arguments / Accessibility はすべて対応する `crates/headless-ui/src/<module>.rs` の
+//!   モジュール doc・関数シグネチャ・実際に出力される `aria-*`/`role` 属性からのみ採る。
+//!   ark-ui/Radix 等参照ライブラリの props 名を発明しない（`component_specs/forms.rs` と同じ方針）。
+//!   各定数の直前コメントに一次情報の行範囲を付す。
+//! - Keyboard: 本 docs サイトは `crate::script`（テーマトグル・目次スクロールスパイ・検索 UI）以外の
+//!   JS を出力せず、headless-ui も状態機械のみで JS を配線しない。JS 前提のキー操作
+//!   （矢印キーでの日付移動・roving focus 等）は「対応済み」と書かない。ネイティブ要素
+//!   （`<button>`/`<a>`/`tabindex="0"` を持つ `<div>`）由来のブラウザ標準操作のみを記載する
+//!   （`component_specs/forms.rs` の既存方針を Primitives 層へそのまま適用）。
+//! - 責務境界（`docs/policy/intentional-non-adoption.md` §3.25）: 検証・送信処理・データ整形・
+//!   永続化・実クリップボード書き込み・実計時駆動は利用者側の責務であり、本ファイルは
+//!   これらを部品の機能として記述しない。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! 本ファイルはノード木 API（[`fandhe_frontend_core`]）と headless-ui
-//! パーツ関数のみで Examples を組み立て、`raw_html()` を使わない。
-//! `format!("<td>{}</td>", …)` のような HTML 文字列直接組み立ても行わない
-//! （`tests/primitive_specs_1026.rs::primitive_specs_source_does_not_use_raw_html`
-//! が本ファイルを含む `primitive_specs/` 配下を機械走査してこれを固定する）。
+//! 本ファイルはノード木 API（[`fandhe_frontend_core`]）と headless-ui パーツ関数のみで Examples を
+//! 組み立て、`raw_html()` を使わない。`format!("<td>{}</td>", …)` のような HTML 文字列直接組み立ても
+//! 行わない（`tests/primitive_specs_1026.rs::primitive_specs_source_does_not_use_raw_html` が
+//! 本ファイルを含む `primitive_specs/` 配下を機械走査してこれを固定する）。
 //!
 //! # headless-ui への到達経路（イシュー #693/#685 再エクスポート）
 //!
-//! `crates/docs-site/Cargo.toml` は `fandhe-frontend-headless-ui` へ直接
-//! 依存しない（イシュー #1022 の受け入れ条件を踏襲）。本ファイルは
-//! `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（再
-//! エクスポート）を経由してのみ headless-ui 型へ到達し、
-//! `fandhe_frontend_pre_styled_ui::` 直下のスタイル済み部品関数
-//! （`button`/`calendar` 等の pre-styled-ui 公開関数）は一切呼ばない
-//! （`tests/primitive_specs_1026.rs::forms_c_examples_do_not_call_pre_styled_ui_component_fns`
-//! が機械確認する）。
+//! `crates/docs-site/Cargo.toml` は `fandhe-frontend-headless-ui` へ直接依存しない。
+//! 本ファイルは `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（再エクスポート）を
+//! 経由してのみ headless-ui 型へ到達し、`fandhe_frontend_pre_styled_ui::` 直下のスタイル済み
+//! 部品関数（`button`/`calendar` 等の pre-styled-ui 公開関数）は一切呼ばない
+//! （`tests/primitive_specs_1026.rs::forms_c_examples_do_not_call_pre_styled_ui_component_fns` が
+//! 機械確認する）。
 
 use fandhe_frontend_core::{div, p, text, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -885,8 +877,7 @@ fn progress_indeterminate_example() -> Node {
 ///
 /// `fandhe-progress-indeterminate` アニメーション名を使う `range` の
 /// `animation` プロパティに対応する `@keyframes` を末尾に同梱する
-/// （codex-review 指摘、PR #1903。定義なしでは不定進捗のアニメーションが
-/// 機能しない）。
+/// （定義なしでは不定進捗のアニメーションが機能しない）。
 const PROGRESS_CUSTOM_CSS_SNIPPET: &str = "\
 [data-scope=\"progress\"][data-part=\"track\"] {\n  \
   height: 8px;\n  background: #e5e7eb;\n  border-radius: 4px;\n\
@@ -918,8 +909,7 @@ fn ex_progress_custom_css() -> Node {
     let progress = Progress::new(0.0, 100.0, Some(65.0), Orientation::Horizontal);
     let width_style = format!("width: {}%", progress.percent().unwrap_or(0.0));
     // label（装飾用パーツ、意味論的な関連付けは呼び出し側の責務）へ id を
-    // 付与し、root の aria-labelledby から参照する（codex-review 指摘、
-    // PR #1903。root の attrs が空・label が装飾用 span のままだと
+    // 付与し、root の aria-labelledby から参照する（root の attrs が空・label が装飾用 span のままだと
     // 「Upload progress」が progressbar のアクセシブル名に関連付かない）。
     let markup = progress.root(
         None,

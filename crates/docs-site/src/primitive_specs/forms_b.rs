@@ -1,84 +1,70 @@
-//! Primitives（`fandhe-frontend-headless-ui`）Forms B カテゴリ（入力系 12
-//! 部品。イシュー #2117 で `questionnaire` を追加、旧 11）原稿データ
-//! （イシュー #1025、親 #1030、トラッキング #1035）。
+//! Primitives（`fandhe-frontend-headless-ui`）Forms B カテゴリ（入力系 12 部品）
+//! 原稿データ（親 #1030、トラッキング #1035）。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! [`crate::primitive_specs::SPEC_TABLES`] が集約する `path ->
-//! ComponentPageSpec` テーブルの 1 本。`crate::component_page::spec_for` が
-//! `Layer::Primitives` のときにこのテーブルを線形探索し、Features / API
-//! Reference の Arguments 表 / Examples / Accessibility の 4 節を合成する
-//! （Demo・Anatomy・`data-*` 属性表は
-//! `crate::primitive_showcase::forms_b` とその機械導出経路が別途供給する。
-//! 本ファイルの `demo` フィールドは 11 件すべて `None` であり、
-//! `component_page::generated_content` は `primitive_showcase` 側の Demo を
-//! 常に優先照会するため、`Some(...)` を置いても到達しないデッドコードに
-//! なる）。
+//! [`crate::primitive_specs::SPEC_TABLES`] が集約する `path -> ComponentPageSpec` テーブルの 1 本。
+//! `crate::component_page::spec_for` が `Layer::Primitives` のときにこのテーブルを線形探索し、
+//! Features / API Reference の Arguments 表 / Examples / Accessibility の 4 節を合成する
+//! （Demo・Anatomy・`data-*` 属性表は `crate::primitive_showcase::forms_b` とその機械導出経路が
+//! 別途供給する）。本ファイルの `demo` フィールドは 12 件すべて `None` であり、
+//! `component_page::generated_content` は `primitive_showcase` 側の Demo を常に優先照会するため、
+//! `Some(...)` を置いても到達しないデッドコードになる。
 //!
 //! # 一次情報・非捏造の方針
 //!
 //! 各定数の doc コメントに一次情報の `file:line` を付す。原稿データは
-//! `crates/headless-ui/src/{number_input,password_input,pin_input,
-//! radio_group,rating_group,segment_group,select,signature_pad,slider,
-//! switch,tags_input}.rs` のパート関数シグネチャ・rustdoc・
-//! `# セキュリティ不変条件` 節のみから採り、ソースで確認できない挙動
+//! `crates/headless-ui/src/{number_input,password_input,pin_input,questionnaire,radio_group,
+//! rating_group,segment_group,select,signature_pad,slider,switch,tags_input}.rs` のパート関数シグネチャ・
+//! rustdoc・`# セキュリティ不変条件` 節のみから採り、ソースで確認できない挙動
 //! （矢印キーによるフォーカス移動等の JS 状態機械前提の操作）は記載しない。
 //!
-//! # Arguments 表の記法規約（本イシューで新規に定める。他カテゴリへの波及）
+//! # Arguments 表の記法規約（他カテゴリへの波及）
 //!
-//! 行名は `<関数名>(<引数名>)` 形式（例: `root(checked)`）とする。全パート
-//! 関数が末尾に共通で取る `attrs: Vec<(&str, &str)>` / `children: Vec<Node>`
-//! は毎行繰り返さず本 doc で一度だけ説明し、`ArgRow` には出さない。
-//! **複数の兄弟パート関数が同一引数名・同一意味を持つ場合**（例:
+//! 行名は `<関数名>(<引数名>)` 形式（例: `root(checked)`）とする。全パート関数が末尾に共通で取る
+//! `attrs: Vec<(&str, &str)>` / `children: Vec<Node>` は毎行繰り返さず本 doc で一度だけ説明し、
+//! `ArgRow` には出さない。**複数の兄弟パート関数が同一引数名・同一意味を持つ場合**（例:
 //! `root`/`label`/`control` がいずれも `disabled: bool` を同じ意味で持つ）は
-//! `<fn1>/<fn2>/…(<引数名>)` の連結形でまとめ、行数の水増しを避ける
-//! （個別の意味を持つ引数は連結しない）。`default` 列は当該引数の型が
-//! `Default` を実装している場合のみ記載し、単なる位置引数（既定値の概念が
-//! ない）は空文字列のままとする。この記法は Forms A・Forms C・日付・状態
-//! 表示・Overlay/Disclosure・Navigation・Data Display の兄弟カテゴリ
-//! （#1024/#1026〜#1029）も揃えることを想定する。
+//! `<fn1>/<fn2>/…(<引数名>)` の連結形でまとめ、行数の水増しを避ける（個別の意味を持つ引数は
+//! 連結しない）。`default` 列は当該引数の型が `Default` を実装している場合のみ記載し、単なる
+//! 位置引数（既定値の概念がない）は空文字列のままとする。この記法は Forms A・Forms C・日付・
+//! 状態表示・Overlay/Disclosure・Navigation・Data Display の兄弟カテゴリ（#1024/#1026〜#1029）
+//! も揃えることを想定する。
 //!
 //! # `keyboard`（Accessibility 節）を原則空にする理由
 //!
-//! `crate::component_specs::forms`（Themes 層、`crates/docs-site/src/
-//! component_specs/forms.rs` doc 参照）と同じ既定方針を継承する。本 docs
-//! サイトは `crate::script`（テーマトグル + 目次スクロールスパイ）以外の
-//! JS を出力せず、Primitives の Demo も静的初期状態のみを描画する
-//! （`crate::primitive_showcase` 執筆規約）。矢印キーによる候補移動等、
-//! JS 状態機械前提のキー操作は「対応済み」と書かない。**例外**は該当パート
-//! 関数が native なフォーム要素（`<input type="checkbox">`/
-//! `<input type="radio">` 等）を出力していることが file:line で確認できる
-//! 場合に限る（switch の `hidden_input`・radio_group/segment_group の
-//! `item_hidden_input` のみが該当する。number_input の `input` は
-//! `type="text"`（`role="spinbutton"` の ARIA spinbutton パターン）であり
-//! ネイティブ `<input type="number">` ではないため、上下キー操作を
-//! 「ブラウザ標準」とは書かない。slider の `hidden_input` も `type="hidden"`
-//! でありフォーカス・キー操作の対象にならないため同様に書かない）。
+//! `crate::component_specs::forms`（Themes 層、`crates/docs-site/src/component_specs/forms.rs`
+//! doc 参照）と同じ既定方針を継承する。本 docs サイトは `crate::script`（テーマトグル + 目次
+//! スクロールスパイ）以外の JS を出力せず、Primitives の Demo も静的初期状態のみを描画する
+//! （`crate::primitive_showcase` 執筆規約）。矢印キーによる候補移動等、JS 状態機械前提の
+//! キー操作は「対応済み」と書かない。**例外**は該当パート関数が native なフォーム要素
+//! （`<input type="checkbox">`/`<input type="radio">` 等）を出力していることが file:line で
+//! 確認できる場合に限る（switch の `hidden_input`・radio_group/segment_group の
+//! `item_hidden_input` のみが該当する。number_input の `input` は `type="text"`
+//! （`role="spinbutton"` の ARIA spinbutton パターン）でありネイティブ `<input type="number">`
+//! ではないため、上下キー操作を「ブラウザ標準」とは書かない。slider の `hidden_input` も
+//! `type="hidden"` でありフォーカス・キー操作の対象にならないため同様に書かない）。
 //!
 //! # Examples の import 制約（判断 C）
 //!
 //! 本ファイルの Examples レンダラは [`fandhe_frontend_core`] と
-//! `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（`hui`
-//! エイリアス）のみを import する。`fandhe_frontend_pre_styled_ui::{button,
-//! input, ...}` 等の styled 部品モジュールは import しない
-//! （`grep -n 'fandhe_frontend_pre_styled_ui::' crates/docs-site/src/
-//! primitive_specs/forms_b.rs | grep -v fandhe_frontend_headless_ui` が
+//! `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（`hui` エイリアス）のみを
+//! import する。`fandhe_frontend_pre_styled_ui::{button, input, ...}` 等の styled 部品
+//! モジュールは import しない（`grep -n 'fandhe_frontend_pre_styled_ui::'
+//! crates/docs-site/src/primitive_specs/forms_b.rs | grep -v fandhe_frontend_headless_ui` が
 //! 何も出力しないことで機械検証できる）。視覚的な統一のため Examples 本体を
-//! `div(vec![("class", "primitives-demo-frame")], …)` で包むことのみ許容し
-//! （同 class は `crate::primitive_showcase::mod` の `LAYOUT_CSS` に実在する
-//! ため `tests/site_css_contract.rs` の class 契約を通る）、それ以外の新規
-//! class は追加しない。見出しタグ（`h2`/`h3`）は Examples 本体に含めない
-//! （`component_page::examples_section` が `h3` を付与する。右カラム目次の
-//! 汚染を避ける、過去事故 #980）。
+//! `div(vec![("class", "primitives-demo-frame")], …)` で包むことのみ許容し（同 class は
+//! `crate::primitive_showcase::mod` の `LAYOUT_CSS` に実在するため `tests/site_css_contract.rs` の
+//! class 契約を通る）、それ以外の新規 class は追加しない。見出しタグ（`h2`/`h3`）は Examples
+//! 本体に含めない（`component_page::examples_section` が `h3` を付与する。右カラム目次の汚染を
+//! 避ける）。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! 本ファイルはノード木 API（[`fandhe_frontend_core::el`]/
-//! [`fandhe_frontend_core::text`] とそのタグヘルパー、および headless-ui の
-//! パート関数）のみで組み立てる。`raw_html()` および HTML 文字列の直接
-//! 組み立て（`format!("<td>{}</td>", …)`）は使わない。全データは
-//! `&'static str` リテラルであり、`component_page.rs` 側が [`text`] 経由
-//! （既定エスケープ）でのみ出力する。
+//! 本ファイルはノード木 API（[`fandhe_frontend_core::el`]/[`fandhe_frontend_core::text`] とその
+//! タグヘルパー、および headless-ui のパート関数）のみで組み立てる。`raw_html()` および HTML 文字列の
+//! 直接組み立て（`format!("<td>{}</td>", …)`）は使わない。全データは `&'static str` リテラルであり、
+//! `component_page.rs` 側が [`text`] 経由（既定エスケープ）でのみ出力する。
 
 use fandhe_frontend_core::{code, div, p, pre, text, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -459,7 +445,7 @@ const RATING_GROUP: ComponentPageSpec = ComponentPageSpec {
     // しない（`crates/headless-ui/src/rating_group.rs` 「## キーボード操作
     // （現状の対応範囲）」参照）。本ファイル冒頭の「`keyboard` を原則空に
     // する理由」の例外リストに rating_group は含まれないため、「対応済み」
-    // の案内を出さず空のままとする（イシュー #1617 codex-review 指摘）。
+    // の案内を出さず空のままとする。
     keyboard: &[],
     aria: &[
         AriaRow { attribute: "role=\"radiogroup\" (control)", description: "固定付与。" },
@@ -1302,7 +1288,7 @@ fn ex_pin_input_custom_css() -> Node {
 /// 静的に示す。ネイティブ `name` 属性は同じ部品ページの Demo セクション
 /// （`primitive_showcase::forms_b::questionnaire_section`）が `"like-rust"`
 /// を使うため、同一ページ上での意図しないグループ共有（一方選択で他方が
-/// クリアされる、Cursor Bugbot 指摘 PR #2279）を避けて `"like-rust-example"`
+/// クリアされる）を避けて `"like-rust-example"`
 /// を使う。
 fn ex_questionnaire_single_choice() -> Node {
     let q = Questionnaire::new(3, 1, Orientation::Horizontal);
@@ -1541,7 +1527,7 @@ const RADIO_GROUP_CUSTOM_CSS_SNIPPET: &str = r#"[data-scope="radio-group"][data-
 /// forms_b.rs::radio_group_section` が出力する "Plan" グループ）も
 /// `name="plan"` を使っており、同一 DOM 上に同名グループの radio が
 /// 複数存在するとブラウザがネイティブ排他選択（同じ `name` を 1 グループ
-/// として扱う）を跨いで干渉してしまう（codex-review P1 指摘、PR #1886）。
+/// として扱う）を跨いで干渉してしまう。
 /// 本例は Demo 節と独立した固有名を使う。
 const RADIO_GROUP_CUSTOM_CSS_EXAMPLE_NAME: &str = "plan-custom-css";
 
@@ -1726,8 +1712,7 @@ const SEGMENT_GROUP_CUSTOM_CSS_SNIPPET: &str = r#"[data-scope="segment-group"][d
 /// "view-invalid"/"view-readonly"/"view-vertical" グループ）とも、
 /// [`ex_segment_group_vertical`] の "range" グループとも重複しない固有名を
 /// 使う（同一 DOM 上に同名グループの radio が複数存在するとブラウザの
-/// ネイティブ排他選択が干渉する、`radio_group` の同種コメント・#1886
-/// codex-review P1 指摘と同じ理由、イシュー #1618）。
+/// ネイティブ排他選択が干渉する、`radio_group` の同種コメントと同じ理由）。
 const SEGMENT_GROUP_CUSTOM_CSS_EXAMPLE_NAME: &str = "view-custom-css";
 
 fn ex_segment_group_custom_css() -> Node {
