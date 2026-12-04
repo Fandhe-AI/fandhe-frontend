@@ -1,12 +1,12 @@
-//! Select（リストボックス選択）headless コンポーネント（イシュー #541、親 #539）。
+//! Select（リストボックス選択）headless コンポーネント。
 //!
 //! ark-ui の Select
 //!（`.claude/skills/ark-ui/references/components/collections/select.md`）を
 //! 参考に、Root / Label / Control / Trigger / ValueText / ClearTrigger /
 //! Indicator / Positioner / Content / ItemGroup / ItemGroupLabel / Item /
 //! ItemText / ItemIndicator / HiddenSelect / Separator / ScrollUpButton /
-//! ScrollDownButton の 18 anatomy パーツ（後 3 者はイシュー #2186 で追加）と、
-//! Phase 1（#524）の [`crate::state::Disclosure`]（listbox の開閉）+
+//! ScrollDownButton の 18 anatomy パーツと、
+//! [`crate::state::Disclosure`]（listbox の開閉）+
 //! [`crate::state::SingleSelect`]（選択値）を合成した状態機械 [`Select`] を
 //! 提供する。
 //!
@@ -20,7 +20,7 @@
 //! 組み立てる。CSR/hydration は [`Select`]（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"open"`/`"close"`/`"toggle"`/`"select"`/`"deselect"`）で listbox 開閉と
-//! 選択値の状態遷移をする。`fandhe-frontend-pre-styled-ui`（#546〜）が本
+//! 選択値の状態遷移をする。`fandhe-frontend-pre-styled-ui` が本
 //! モジュールを呼んでスタイル済み Select を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
@@ -58,32 +58,30 @@
 //!   の既存スコープをそのまま継承）。
 //! - **highlight 移動・typeahead・キーボードナビゲーション**: [`item`] の
 //!   `highlighted` 引数・[`content`] の `activedescendant` 引数は
-//!   `data-highlighted`/`aria-activedescendant` の SSR 静的表現（イシュー
-//!   #599）を提供するのみであり、ハイライト位置の移動・typeahead・
-//!   キーボード操作自体は引き続き CSR 挙動層（wasm 層の Phase 1
-//!   キーボードナビゲーション実装）のスコープである。
+//!   `data-highlighted`/`aria-activedescendant` の SSR 静的表現を提供する
+//!   のみであり、ハイライト位置の移動・typeahead・キーボード操作自体は
+//!   CSR 挙動層（wasm 層の Phase 1 キーボードナビゲーション実装）のスコープ。
 //! - **trigger の combobox 化**（`role="combobox"` + trigger 側
 //!   `aria-activedescendant` の select-only combobox パターン）: 現行の
 //!   anatomy（`trigger` は素の `button`、`aria-haspopup="listbox"` のみ）の
-//!   変更を伴うため別イシューのスコープとする（#599 では [`content`]
+//!   変更を伴うため別イシューのスコープとする（[`content`]
 //!   （`role="listbox"`）側にのみ `aria-activedescendant` を配線する）。
 //! - **`closeOnSelect` 以外の close 制御・lazyMount・portal**: クライアント
 //!   ランタイム側のイベント処理・DOM 操作であり、wasm 層の将来イシューの
 //!   スコープ。
 //!
 //! 位置決めロジック（Floating UI 相当の placement / `sameWidth` / CSS 変数
-//! 出力）は本イシュー（#541）時点ではスコープ外だったが、イシュー #590
-//! （親 #588）で [`crate::positioning`] として実装済みである。詳細は
-//! [`positioner`] の doc を参照（Select は arrow を持たないため
-//! `data-side`/`data-align` のみを出力する、ADR §4.2）。
+//! 出力）は [`crate::positioning`] が担う。詳細は [`positioner`] の doc を
+//! 参照（Select は arrow を持たないため `data-side`/`data-align` のみを
+//! 出力する、ADR §4.2）。
 //!
 //! # 参照突合（イシュー #1619）
 //!
 //! ark-ui Select（zag.js）/ Radix Primitives Select の Data Attributes・
-//! Keyboard Support 表と突合し、以下を是正した（同 Phase の combobox #1605・
-//! listbox #1611・radio-group #1616 と同型のパターン）。
+//! Keyboard Support 表と突合した結果、以下を採用している（combobox・
+//! listbox・radio-group と同型のパターン）。
 //!
-//! - **[`SelectProps`]（新設）**: `disabled`/`readonly`/`invalid`/`required`
+//! - **[`SelectProps`]**: `disabled`/`readonly`/`invalid`/`required`
 //!   の状態束を root/label/control/trigger/value-text/clear-trigger/
 //!   indicator/item-group へ一律付与する（[`crate::combobox::ComboboxProps`]
 //!   と同型）。呼び出し側 `attrs` に同名キーが混入していても
@@ -111,23 +109,23 @@
 //!   非採用、[`crate::field::select`] と同じ結論）。
 //! - **readonly 中のキーボード操作抑止**: `fandhe-frontend-wasm-full` の
 //!   `keynav` モジュールが trigger の `data-readonly` を確認して no-op に
-//!   する（combobox #1605 の codex-review P1 是正と同型）。
+//!   する（combobox と同型）。
 //!
-//! **意図的非追随**: anatomy 15 パーツは ark-ui と完全一致のため追加・削除
-//! なし。Radix 固有の Portal/Viewport（レイアウト計測の関心、
+//! **意図的非追随**: 本モジュールの 18 パーツのうち Separator/
+//! ScrollUpButton/ScrollDownButton を除く 15 パーツは ark-ui の anatomy と
+//! 完全一致のため追加・削除なし。Radix 固有の
+//! Portal/Viewport（レイアウト計測の関心、
 //! `docs/policy/intentional-non-adoption.md` §3.25 規則 2）・Arrow（Select は
 //! arrow を持たない、ADR §4.2）・Icon/Value（Indicator/ValueText と同義）は
 //! 追加しない。`data-focus`（DOM ローカル focus、§3.25 規則 2）・
 //! `data-placement`/`data-side`（[`crate::positioning`] 経由で既に提供）・
 //! `data-activedescendant`（`aria-activedescendant` と重複）も追加しない。
 //!
-//! **ScrollUpButton/ScrollDownButton/Separator の追加（イシュー #2186）**:
-//! 当初は Radix 固有のレイアウト計測の関心（ScrollButton の可視性判定は
-//! Viewport 寸法の実測を要する）として非追随としていたが、§3.25 規則 2 は
-//! 「非採用」ではなく「配置」の規則である（headless には anatomy・a11y の
-//! みを置き、計測・装飾・実スクロールは pre-styled-ui/wasm-full の責務と
-//! する）と読み直し、この読みに沿って [`separator`]/[`scroll_up_button`]/
-//! [`scroll_down_button`] の 3 パーツを追加した。3 パーツとも `style`/
+//! **ScrollUpButton/ScrollDownButton/Separator**: §3.25 規則 2 は「非採用」
+//! ではなく「配置」の規則である（headless には anatomy・a11y のみを置き、
+//! 計測・装飾・実スクロールは pre-styled-ui/wasm-full の責務とする）ため、
+//! [`separator`]/[`scroll_up_button`]/[`scroll_down_button`] の 3 パーツを
+//! 持つ。3 パーツとも `style`/
 //! `hidden`/寸法系属性を一切出力しない静的な構造・ARIA のみであり、
 //! 可視性判定（`canScrollUp`/`canScrollDown` 相当）・押下時の実スクロールは
 //! 本モジュールの責務外で `fandhe-frontend-wasm-full` の後続配線に委ねる。
@@ -258,11 +256,10 @@ const ITEM_TEXT_RESERVED: &[&str] = &["data-state", "data-disabled", "data-highl
 /// [`item_indicator`] が固定付与するキー一覧。
 const ITEM_INDICATOR_RESERVED: &[&str] = &["aria-hidden", "data-state", "hidden"];
 
-/// [`separator`] が固定付与するキー一覧（イシュー #2186。`aria-orientation`
-/// は Bugbot 指摘〔`role="separator"` の `aria-required-children` 違反〕を
-/// 受けて廃止した。`role` は固定付与しなくなったが、呼び出し側が
-/// `role="separator"` を再持ち込みして違反を再導入できないよう、
-/// 引き続き reserved に残し `drop_reserved` で除去する）。
+/// [`separator`] が固定付与するキー一覧（`aria-orientation` は
+/// `role="separator"` の `aria-required-children` 違反になるため出力しない。
+/// `role` も固定付与しないが、呼び出し側が `role="separator"` を持ち込んで
+/// 違反を作れないよう reserved に残し `drop_reserved` で除去する）。
 const SEPARATOR_RESERVED: &[&str] = &["role", "aria-hidden"];
 
 /// [`scroll_up_button`]/[`scroll_down_button`] が固定付与するキー一覧
@@ -431,12 +428,9 @@ pub fn value_text<'a>(
 /// （disabled/invalid/readonly の 3 状態束、`state_attrs` rustdoc・root/
 /// trigger 等と同一の一覧）を反映し、`props.disabled` のときのみネイティブ
 /// `disabled` 存在属性も追加する（無効な select はクリアもできない安全側の
-/// 判断、[`crate::combobox::clear_trigger`] と同型、イシュー #1619 参照
-/// 突合）。従来は `data-invalid`/`data-disabled` のみを個別に組み立てており
-/// `data-readonly` が欠落していた（Bugbot 指摘、イシュー #1619。
-/// `SelectProps` rustdoc・`site/primitives/select.md` は clear-trigger も
-/// root/trigger と同じ disabled/invalid/readonly 束を持つと記述しており、
-/// 実装との不一致を是正した）。
+/// 判断、[`crate::combobox::clear_trigger`] と同型）。clear-trigger も
+/// root/trigger と同じ disabled/invalid/readonly 束を持つ
+/// （`SelectProps` rustdoc・`site/primitives/select.md`）。
 #[must_use]
 pub fn clear_trigger<'a>(
     props: &SelectProps,
@@ -584,24 +578,21 @@ pub fn item_group_label<'a>(
 /// `role="option"` を固定付与する。`data-state` は選択有無を
 /// [`crate::state::OpenState`] の既存語彙（`"open"`/`"closed"`）で表現する
 /// （モジュール doc §out-of-scope 参照。ark-ui の `checked`/`unchecked` は
-/// 採用しない）。選択時のみ `data-selected` 存在属性を追加する（ark 互換の
-/// 属性セレクタ、イシュー #1619 参照突合）。`value` は `data-value` として
-/// 動的値のまま出力し、`render()` の既定エスケープを必ず経由する。
+/// 採用しない）。選択時のみ `data-selected` 存在属性を追加する（ark 互換）。
+/// `value` は `data-value` として動的値のまま出力し、`render()` の既定
+/// エスケープを必ず経由する。
 ///
 /// 有効な disabled は `props.disabled || disabled`（zag の `getItemState`
 /// と同じ「root disabled が子 item へ伝播する」契約、
 /// [`crate::listbox::item`] と同型）で判定し、`true` のとき
-/// `aria-disabled="true"` と `data-disabled` を対で付与する（本パーツは
-/// `div[role="option"]` でありネイティブの `disabled` 属性を持たないため、
-/// 支援技術へは ARIA 経由でのみ伝達できる。[`crate::menu::item`] と同じ
-/// 判断）。
+/// `aria-disabled="true"` と `data-disabled` を対で付与する（ネイティブの
+/// `disabled` を持たない `div[role="option"]` のため、支援技術へは ARIA
+/// 経由でのみ伝達できる。[`crate::menu::item`] と同じ判断）。
 ///
-/// `highlighted`（キーボードナビゲーション等によるフォーカス位置）は
-/// クライアントランタイムの領域だが、SSR でも `data-highlighted` を出力
-/// できるよう `bool` 引数として受ける（状態機械には持たせない。
-/// [`crate::menu::item`] と同じ契約、イシュー #599）。`id` が `Some` の
-/// とき、[`content`] の `activedescendant` 引数の参照先として使う識別子
-/// になる（`aria-activedescendant` は対象要素の `id` を参照する属性のため）。
+/// `highlighted` は SSR でも `data-highlighted` を出力できるよう `bool`
+/// 引数として受ける（状態機械には持たせない。[`crate::menu::item`] と同じ
+/// 契約）。`id` が `Some` のとき、[`content`] の `activedescendant` 引数の
+/// 参照先になる（`aria-activedescendant` は対象要素の `id` を参照するため）。
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn item<'a>(
@@ -701,7 +692,7 @@ pub fn item_indicator<'a>(
 /// `aria-required-children` 制約があり、`role="separator"` を子として
 /// 出力すると listbox 以外の要素として読み上げられる違反になる。
 /// [`scroll_up_button`]/[`scroll_down_button`] と同様に装飾要素として
-/// `aria-hidden` で支援技術から隠す方針へ統一した、Bugbot 指摘対応）。
+/// `aria-hidden` で支援技術から隠す）。
 /// `hr` ではなく `div` を採用する理由は [`content`] 配下に置く先例
 /// [`crate::command::separator`] に揃えるため（同モジュール doc「`empty`/
 /// `separator` の配置制約」節参照。`fandhe-frontend-pre-styled-ui` の recipe
@@ -754,15 +745,13 @@ pub fn scroll_down_button<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node
 ///
 /// `selected` が `None`（未選択・deselect 後・placeholder 表示中）のときは
 /// `value=""` の非表示 placeholder option（`selected` かつ `disabled` 存在
-/// 属性つき）を先頭へ挿入する。HTML の `<select>` 仕様上、選択済み option が
-/// 一つもない場合ブラウザは自動的に先頭の有効 option を選択済み扱いにして
-/// フォーム送信してしまうため、これを行わないと未選択状態にもかかわらず
-/// 先頭の実 option 値が送信され、呼び出し側（`fandhe-frontend-pre-styled-ui`
-/// 等）が前提とする「未選択なら空値」というフォーム連携契約が壊れる。
+/// 属性つき）を先頭へ挿入する。選択済み option が無いとブラウザは先頭の
+/// 有効 option を選択済み扱いで送信するため、これが無いと「未選択なら空値」
+/// というフォーム連携契約（`fandhe-frontend-pre-styled-ui` 等が前提）が崩れる。
 ///
 /// `disabled: bool` 引数を `&SelectProps` へ置換し、`props.disabled`/
 /// `props.required` をそれぞれネイティブ `disabled`/`required` 存在属性へ
-/// 反映する（イシュー #1619 参照突合。`readonly` は `<select readonly>` が
+/// 反映する（`readonly` は `<select readonly>` が
 /// 無効な HTML のため非採用、[`crate::field::select`] と同じ結論）。
 #[must_use]
 pub fn hidden_select<'a>(
@@ -1469,11 +1458,9 @@ mod tests {
         assert!(html.contains(r#"data-invalid="""#));
     }
 
-    /// Bugbot 指摘（イシュー #1619）: `clear_trigger` は disabled/invalid の
-    /// みを個別に組み立てており `data-readonly` が欠落していた。
+    /// `clear_trigger` が `data-readonly` を出力することの回帰検知。
     /// `SelectProps` rustdoc・`site/primitives/select.md` の記述（clear-trigger
-    /// は root/trigger と同じ disabled/invalid/readonly 束を持つ）との
-    /// 不一致を回帰検知する。
+    /// は root/trigger と同じ disabled/invalid/readonly 束を持つ）に従う。
     #[test]
     fn clear_trigger_readonly_outputs_data_readonly() {
         let props = SelectProps {
@@ -1689,9 +1676,8 @@ mod tests {
     #[test]
     fn item_disabled_true_adds_aria_disabled() {
         // `div[role="option"]` はネイティブの `disabled` を持たないため、
-        // 支援技術へは `aria-disabled` 経由でのみ伝達できる（Bugbot 指摘:
-        // crates/headless-ui/src/select.rs#L277-L294、`menu::item` と同じ
-        // 契約）。
+        // 支援技術へは `aria-disabled` 経由でのみ伝達できる
+        // （`menu::item` と同じ契約）。
         let html = render(&item(
             OpenState::Closed,
             &SelectProps::default(),
@@ -1897,7 +1883,7 @@ mod tests {
         // 未選択（selected == None）のとき、ブラウザの暗黙選択（先頭 option
         // の自動選択）に頼らず、選択済み placeholder option を明示挿入する
         // ことで先頭の実 option 値が誤ってフォーム送信されないことを保証する
-        // 回帰テスト（Bugbot 指摘: crates/headless-ui/src/select.rs#L356-L366）。
+        // 回帰テスト。
         let html = render(&hidden_select(
             None,
             Some("framework"),

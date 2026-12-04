@@ -1,12 +1,12 @@
 //! Steps（段階ナビゲーション、ウィザード）headless コンポーネント
-//! （イシュー #752、`docs/api/headless-ui-api.md` §4b.3 の保留解除）。
+//! （`docs/api/headless-ui-api.md` §4b.3）。
 //!
 //! ark-ui の Steps
 //!（`.claude/skills/ark-ui/references/components/collections/steps.md`）を
 //! 参考に、Root / List / Item / Trigger / Indicator / Separator / Content /
 //! CompletedContent / PrevTrigger / NextTrigger / Progress の 11 anatomy
-//! パーツ（Progress はイシュー #1665 で新設、§参照突合参照）と、
-//! Phase 1（#524）の [`fandhe_frontend_interactive::Component`]/
+//! パーツ（Progress は §参照突合参照）と、
+//! [`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 抽象へ直接乗る段階状態機械
 //! [`Steps`] を提供する。
 //!
@@ -42,28 +42,28 @@
 //! [`Steps::prev_trigger`]/[`Steps::next_trigger`]/[`Steps::progress`]）を
 //! 呼んで組み立てる。CSR/hydration は [`Steps`] を経由し、dispatch
 //! （`"next"`/`"prev"`/`"goto"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! （#546〜）が本モジュールを呼んでスタイル済み Steps を組み立てる想定である。
+//! が本モジュールを呼んでスタイル済み Steps を組み立てる想定である。
 //!
 //! # 参照突合（イシュー #1665）
 //!
 //! ark-ui の Steps・Zag.js の `steps` machine（`steps.connect.ts`/
 //! `steps.anatomy.ts`）・chakra-ui の Steps を参照して is/isn't を洗い出した。
 //!
-//! **是正した差分（本イシューで加算、いずれもシグネチャ非破壊）**:
+//! **参照に揃えた差分（いずれもシグネチャ非破壊）**:
 //!
 //! - [`Steps::prev_trigger`]/[`Steps::next_trigger`]: 境界時に native
 //!   `disabled` に加えて `data-disabled` を出力する（本リポジトリの
-//!   disabled 語彙統一。`fandhe-frontend-pre-styled-ui` 側は既に
-//!   `[data-disabled]` セレクタを登録済みで、本変更により活性化する）。
+//!   disabled 語彙統一。`fandhe-frontend-pre-styled-ui` 側は
+//!   `[data-disabled]` セレクタを登録済み）。
 //! - [`Steps::trigger`]/[`Steps::content`]/[`Steps::completed_content`]:
-//!   `data-orientation` を追加（Zag.js が trigger/content に出力する属性。
-//!   completed_content は content と対称にするための加算）。
-//! - [`Steps::progress`] パーツを新設（Zag.js anatomy 10 パーツ中、本実装
-//!   に唯一欠けていたパート。`role="progressbar"` は a11y 意味論であり
-//!   §3.25 規則 2 の装飾・レイアウト計測には該当しない）。
-//! - 全パーツへ `drop_reserved`（`crate::toolbar::drop_reserved`・
-//!   `crate::nav_list::drop_reserved` と同型）を導入し、呼び出し側
-//!   `attrs` が固定付与属性へなりすませないようにした（A05 対策）。
+//!   `data-orientation` を出力（Zag.js が trigger/content に出力する属性。
+//!   completed_content は content と対称）。
+//! - [`Steps::progress`] パーツ（Zag.js anatomy 10 パーツのうちの 1 つ。
+//!   `role="progressbar"` は a11y 意味論であり §3.25 規則 2 の装飾・
+//!   レイアウト計測には該当しない）。
+//! - 全パーツで `drop_reserved`（`crate::toolbar::drop_reserved`・
+//!   `crate::nav_list::drop_reserved` と同型）により、呼び出し側
+//!   `attrs` が固定付与属性へなりすませないようにする（A05 対策）。
 //!
 //! **意図的に合わせなかった差分（回帰ガードは `tests/steps_reference_parity.rs`）**:
 //!
@@ -123,12 +123,11 @@
 //! - キーボード操作・roving focus・クリックの実配線は `fandhe-frontend-wasm-full`
 //!   の keynav 層の責務（本モジュールは属性・状態機械のみを提供する）。
 //! - `fandhe-frontend-wasm-full` への `"steps"` scope 追加（trigger click →
-//!   `goto`、prev/next click → `prev`/`next` の dispatch 配線）はイシュー
-//!   #1665 でも見送り、後続イシュー候補とした（§参照突合参照）。
+//!   `goto`、prev/next click → `prev`/`next` の dispatch 配線）は見送り、
+//!   後続イシュー候補（§参照突合参照）。
 //! - tabs 意味論（`role="tablist"/"tab"/"tabpanel"` + id 配管）と chakra-ui
 //!   `Steps.Title`/`Description`/`Status`/`Number` 相当は、破壊的シグネチャ
-//!   変更・Themes 層の関心のいずれかを理由にイシュー #1665 でも非採用と
-//!   した（§参照突合参照）。
+//!   変更・Themes 層の関心のいずれかを理由に非採用（§参照突合参照）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_current, aria_hidden, role, AriaCurrent};
@@ -365,8 +364,7 @@ impl Steps {
     }
 
     /// Item パーツ（`li`、`index` は `0..count`）。`data-orientation` も
-    /// 併せて付与する（イシュー #752 pre-styled-ui レビュー指摘対応。
-    /// `list`/`root` の `data-orientation` だけでは pre-styled-ui 側の
+    /// 併せて付与する（`list`/`root` の `data-orientation` だけでは pre-styled-ui 側の
     /// `SlotRecipe`（`[data-part="item"]` 自身の属性のみを条件化できる）
     /// から垂直方向レイアウトを判定できないため、`separator` と同様に
     /// item 自身へも複製する）。
@@ -575,7 +573,7 @@ impl Steps {
         // `step`/`count` は usize のためオーバーフローの恐れがある乗算を
         // u128 へ拡張してから行う（`step > usize::MAX / 100` で usize の
         // まま乗算すると debug では panic、release では折り返して誤った
-        // 割合になる。イシュー #1665 PR #1941 codex-review P1 指摘）。
+        // 割合になる）。
         // `count >= 1` は `normalize` が保証するためゼロ除算は起きない。
         let percent = (self.step as u128 * 100 / self.count as u128) as usize;
         let now = percent.to_string();
@@ -980,7 +978,7 @@ mod tests {
 
     #[test]
     fn progress_percent_does_not_overflow_for_large_count_and_step() {
-        // イシュー #1665 PR #1941 codex-review P1 回帰: `step > usize::MAX / 100`
+        // 回帰: `step > usize::MAX / 100`
         // では `step * 100` が usize のまま計算するとオーバーフローする
         // （debug では panic、release では折り返して誤った割合になる）。
         // u128 へ拡張した計算が全入力域で正しい割合を返すことを確認する。

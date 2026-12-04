@@ -1,5 +1,4 @@
-//! Slider（単一値・連続量スライダー）headless コンポーネント（イシュー #741、
-//! 親 #736、祖父 #726）。
+//! Slider（単一値・連続量スライダー）headless コンポーネント。
 //!
 //! ark-ui の Slider
 //!（`.claude/skills/ark-ui/references/components/form/slider.md`）を参考に、
@@ -22,19 +21,16 @@
 //!
 //! 一次情報は ark-ui docs（Slider ページ）と zag.js
 //! `packages/machines/slider/src/*.ts`、Radix Primitives Slider（一次記録
-//! `docs/design/radix-primitives-inventory.md`。姉妹部品 angle-slider の
-//! 参照突合はイシュー #1601/PR #1875）。差分の是正・意図的な非追随は以下の
-//! とおり（詳細は PR 本文の差分表を参照）:
+//! `docs/design/radix-primitives-inventory.md`）。姉妹部品 angle-slider
+//! （#1601）と同型の差分の採用・意図的な非追随は以下のとおり:
 //!
-//! - **是正**: [`SliderProps`] を新設し `data-invalid`/`data-readonly` を
-//!   root/label/control/track/range/thumb へ追加（`disabled` の描画時引数を
-//!   `SliderProps` へ統合、破壊的変更）。MarkerGroup/Marker パーツ
-//!   （[`marker_group`]/[`marker`]）を、姉妹部品 angle-slider（#1601）と
-//!   同型のパリティで追加した（PR #1875 本文が「Slider 側にパリティ
-//!   ギャップが生じた」と明記していた受け皿）。`SliderAction::IncrementLarge`/
-//!   `DecrementLarge`（`"increment_large"`/`"decrement_large"`、zag の
-//!   PageUp/PageDown・Shift+Arrow 相当の広域ステップ）を状態機械 dispatch
-//!   契約として追加した。
+//! - **採用**: [`SliderProps`] が `data-invalid`/`data-readonly` を
+//!   root/label/control/track/range/thumb へ出力する（`disabled` の描画時
+//!   引数も `SliderProps` に統合）。MarkerGroup/Marker パーツ
+//!   （[`marker_group`]/[`marker`]）を angle-slider と同型のパリティで持つ。
+//!   `SliderAction::IncrementLarge`/`DecrementLarge`（`"increment_large"`/
+//!   `"decrement_large"`、zag の PageUp/PageDown・Shift+Arrow 相当の広域
+//!   ステップ）を状態機械 dispatch 契約に含める。
 //! - **意図的に追随しない**（理由付き）:
 //!   - `data-focus`/`data-dragging`（zag 各パーツの実行時一時状態）:
 //!     pointer ドラッグ配線がスコープ外のため出力元が存在しない
@@ -49,9 +45,9 @@
 //!     設計案・採否は `docs/design/slider-range-thumbs-evaluation.md` を正と
 //!     する。#741 の「将来拡張」はスコープ先送りであり意図的非採用ではない。
 //!   - `fandhe-frontend-wasm-full` の DOM keydown 配線（Arrow/Home/End/
-//!     PageUp/PageDown）: 本イシューでは見送り、状態機械 dispatch 契約の
-//!     完成のみに留めた（angle-slider #1601 と同型の判断。REQ-11 バンドル
-//!     サイズ予算の逼迫が理由。PR 本文でフォローアップ Issue 化を提案）。
+//!     PageUp/PageDown）: 見送り、状態機械 dispatch 契約のみ提供する
+//!     （angle-slider と同型の判断。REQ-11 バンドルサイズ予算の逼迫が
+//!     理由。フォローアップ Issue 化を提案）。
 //!
 //! # 呼び出し文脈
 //!
@@ -79,7 +75,7 @@
 //!   `max`/`min` であっても、`value` が境界以上/以下のときはスナップを
 //!   経由せず境界値そのものを返す（`snap_to_step_and_clamp`。単純な
 //!   スナップ + clamp では最も近いグリッド点が境界未満/超過へ丸まり
-//!   契約が破れることがあった、イシュー #741 PR #787 レビュー指摘）。
+//!   契約が破れるため）。
 //!   `Increment`/`Decrement` も同じ関数を経由するため、off-grid な境界に
 //!   着地した後の増減操作は `min` 起点の step グリッドへ再整列される。
 //!
@@ -179,9 +175,9 @@ fn snap_to_step(value: f64, min: f64, step: f64) -> f64 {
 /// `max`（`min`）が `min` 起点の `step` グリッドに乗っていない場合、
 /// 最も近いグリッド点が `max`（`min`）未満（より大きい）へ丸まることが
 /// あり、[`snap_to_step`] + 単純な `clamp` だけでは「`max`/`min` は常に
-/// 到達可能」というモジュール doc の契約が破れる（イシュー #741 PR #787
-/// レビュー指摘、Bugbot High severity）。本関数は `value` が境界以上/以下
-/// のときスナップを経由せず境界値そのものを返すことでこれを保証する。
+/// 到達可能」というモジュール doc の契約が破れる。本関数は `value` が
+/// 境界以上/以下のときスナップを経由せず境界値そのものを返すことで
+/// これを保証する。
 fn snap_to_step_and_clamp(value: f64, min: f64, max: f64, step: f64) -> f64 {
     if value >= max {
         max
@@ -429,8 +425,8 @@ const MARKER_RESERVED: &[&str] = &[
 /// は `normalize` と同じ方針で fail-closed に正規化してから使う
 /// （`min`/`max` が非有限または `min >= max` なら既定 `(0.0, 100.0)` へ、
 /// `value`/`current` が非有限なら `min` へフォールバックする。呼び出し側の
-/// 不正な入力で `f64::clamp` が panic するのを防ぐ、イシュー #1621 PR #1904
-/// レビュー指摘）。`value` は正規化後の `[min, max]` へ clamp してから
+/// 不正な入力で `f64::clamp` が panic するのを防ぐ）。`value` は正規化後の
+/// `[min, max]` へ clamp してから
 /// `data-value` に出力し、正規化後の `current`（[`Slider`] の現在値）との
 /// 大小関係で `data-state` を `"under-value"`/`"over-value"`/`"at-value"`
 /// の 3 値リテラルへ固定する（ark-ui Marker の `data-state` と同じ語彙、
@@ -438,8 +434,8 @@ const MARKER_RESERVED: &[&str] = &[
 /// （[`track`]/[`thumb`] 等）と同じ `data-orientation` を出力し、
 /// `fandhe-frontend-pre-styled-ui` の marker 縦向きレイアウト規則（モジュール
 /// doc「イシュー #2020」節参照）が本属性の有無で分岐できるようにする
-/// （イシュー #2020 PR #2167 レビュー指摘 P1: 従来欠落していたため vertical
-/// slider でも marker が横向きレイアウトのまま配置されていた）。
+/// （欠落すると vertical slider でも marker が横向きレイアウトのまま
+/// 配置される）。
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn marker<'a>(
@@ -741,8 +737,7 @@ impl Component for Slider {
                 // `next` を単純 clamp するだけでなく `snap_to_step_and_clamp`
                 // へ通す。`SetToMax` 等で off-grid な値に着地した後でも、
                 // 以後の Increment/Decrement が `min` 起点の step グリッドへ
-                // 再整列されることを保証する（イシュー #741 PR #787 レビュー
-                // 指摘、Bugbot Medium severity: 再整列しないと off-grid の
+                // 再整列されることを保証する（再整列しないと off-grid の
                 // まま値がグリッドへ復帰できず、以後ずっとグリッド外に
                 // 取り残される）。
                 let next = round_to_step_precision(self.value + self.step, self.step);
@@ -851,8 +846,7 @@ impl Hydrate for Slider {
     /// [`HydrateError::InvalidValue`]（panic しない）。基本検証を通過した
     /// 値はさらに `snap_to_step_and_clamp` へ通してから復元する（モジュール
     /// doc「セキュリティ不変条件」参照。多層防御。`max`/`min` ちょうどの値は
-    /// スナップで失われず境界そのものとして復元される、イシュー #741
-    /// PR #787 レビュー指摘）。
+    /// スナップで失われず境界そのものとして復元される）。
     fn from_hydration_attrs(attrs: &[(String, String)]) -> Result<Self, HydrateError> {
         let find = |field: &str| -> Result<&str, HydrateError> {
             let name = format!("{HYDRATE_ATTR_PREFIX}{field}");
@@ -1180,8 +1174,7 @@ mod tests {
 
     #[test]
     fn marker_outputs_data_orientation_matching_slider() {
-        // イシュー #2020 PR #2167 レビュー指摘 P1（codex/Bugbot）: marker が
-        // `data-orientation` を出力しないと、vertical slider でも
+        // marker が `data-orientation` を出力しないと、vertical slider でも
         // `fandhe-frontend-pre-styled-ui` 側の
         // `[data-orientation="vertical"]` 規則が当たらず横向きレイアウトの
         // まま配置されてしまう。他パーツ（track/thumb 等）と同じ
@@ -1213,7 +1206,7 @@ mod tests {
 
     #[test]
     fn marker_caller_supplied_data_orientation_is_dropped() {
-        // イシュー #2020 PR #2167 レビュー指摘: `data-orientation` は
+        // `data-orientation` は
         // `MARKER_RESERVED` 経由で呼び出し側 `attrs` からの偽装を拒否し、
         // `Slider`/引数の `orientation` のみが正となる（`data-value`/
         // `data-state`/`data-disabled` と同型の fail-closed 方針）。
@@ -1233,7 +1226,7 @@ mod tests {
 
     #[test]
     fn slider_marker_method_propagates_state_orientation() {
-        // イシュー #2020 PR #2167 レビュー指摘: `Slider::marker` 利便
+        // `Slider::marker` 利便
         // メソッド経由でも `self.orientation()` が `data-orientation` へ
         // 伝搬することを固定する（自由関数 [`marker`] 単体のテストだけでは
         // `Slider::marker` の配線漏れを検知できないため）。
@@ -1320,7 +1313,7 @@ mod tests {
         assert!(!html.contains("attacker"));
     }
 
-    // --- marker の fail-closed 正規化（イシュー #1621 PR #1904 レビュー指摘） ---
+    // --- marker の fail-closed 正規化 ---
 
     #[test]
     fn marker_min_greater_than_max_does_not_panic_and_falls_back_to_default_range() {
@@ -1468,12 +1461,12 @@ mod tests {
         assert_eq!(s.value(), 30.0);
     }
 
-    /// イシュー #741 PR #787 レビュー指摘（Bugbot High severity）の回帰:
+    /// 回帰:
     /// `max`（94.0）が `min` 起点の `step`（10.0）グリッドに乗っておらず、
     /// かつ最も近いグリッド点（90.0）が `max` 未満へ丸まる場合でも、
     /// `value == max` を渡すと「max は常に到達可能」の契約どおり `max` その
-    /// ものが保持される（旧実装は `snap_to_step` の丸め結果を素直に
-    /// clamp するだけで `90.0` に落ちていた）。
+    /// ものが保持される（`snap_to_step` の丸め結果を素直に clamp する
+    /// だけだと `90.0` に落ちる）。
     #[test]
     fn new_preserves_off_grid_max_when_value_equals_max() {
         let s = Slider::new(0.0, 94.0, 10.0, 94.0, Orientation::Horizontal);
@@ -1490,8 +1483,7 @@ mod tests {
     }
 
     /// 同上の回帰を hydration 経路（`from_hydration_attrs`）でも固定する
-    /// （レビュー指摘が名指しした「hydration round-trip で max を失う」
-    /// ケース）。
+    /// （hydration round-trip で max を失うケース）。
     #[test]
     fn from_hydration_attrs_preserves_off_grid_max_value() {
         let s = Slider::from_hydration_attrs(&[
@@ -1508,11 +1500,11 @@ mod tests {
         assert_eq!(s.value(), 94.0);
     }
 
-    /// イシュー #741 PR #787 レビュー指摘（Bugbot Medium severity）の回帰:
+    /// 回帰:
     /// `SetToMax`（"end"）で off-grid な `max` に着地した後、`Decrement`
     /// は `value - step` をそのまま採らず `min` 起点の step グリッドへ
-    /// 再整列する（80.0/70.0/... の系列。旧実装は `94.0 -> 84.0 -> 74.0`
-    /// と off-grid のまま推移し続けた）。
+    /// 再整列する（80.0/70.0/... の系列。再整列しないと `94.0 -> 84.0 ->
+    /// 74.0` と off-grid のまま推移し続ける）。
     #[test]
     fn dispatch_decrement_re_snaps_to_step_grid_after_off_grid_max() {
         let mut s = Slider::new(0.0, 94.0, 10.0, 0.0, Orientation::Horizontal);
@@ -1610,7 +1602,7 @@ mod tests {
         assert_eq!(s.value(), 5.0);
     }
 
-    /// イシュー #544 PR #570 レビュー指摘と同型の回帰: `decode_action` を
+    /// 回帰: `decode_action` を
     /// 経由せず `SliderAction::SetValue` を直接構築して `update()` を呼んでも、
     /// 非有限値が `value` へ混入しない。
     #[test]

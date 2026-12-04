@@ -1,9 +1,7 @@
-//! Sidebar（shadcn/ui `Sidebar` 相当）headless コンポーネント（イシュー
-//! #2072、親 #2071「sidebar を Primitives / Themes へ追加する」、Phase 4、
-//! 祖父トラッキング参照軸 #2001）。
+//! Sidebar（shadcn/ui `Sidebar` 相当）headless コンポーネント。
 //!
 //! `docs/design/shadcn-inventory.md`・`docs/design/component-coverage-map.md`
-//! のとおり、shadcn/ui 固有部品かつ Blocks（#2007、dashboard-01 /
+//! のとおり、shadcn/ui 固有部品かつ Blocks（dashboard-01 /
 //! sidebar-07 / sidebar-03）の前提部品であり、他 3 参照軸（ark-ui /
 //! chakra-ui / Radix）には対応物がない（[`crate::command`](mod@crate::command)/
 //! [`crate::item`](mod@crate::item) と同型の位置付け）。アプリシェル用サイドバーの
@@ -75,7 +73,7 @@
 //! `fandhe-frontend-pre-styled-ui`（後続イシュー #2073）が本モジュールを
 //! 呼んでスタイル済み Sidebar を組み立てる想定。`fandhe-frontend-wasm-full`
 //! の Cmd/Ctrl+B・モバイル drawer 切替・`menu-button` の tooltip hover 配線
-//! は後続イシュー #2074 の責務（本イシューのスコープ外）。
+//! は後続イシュー #2074 の責務（本モジュールのスコープ外）。
 //!
 //! # セキュリティ不変条件
 //!

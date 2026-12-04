@@ -1,4 +1,4 @@
-//! Switch（オン/オフ切り替え）headless コンポーネント（イシュー #537、親 #534）。
+//! Switch（オン/オフ切り替え）headless コンポーネント。
 //!
 //! ark-ui の Switch
 //!（`.claude/skills/ark-ui/references/components/form/switch.md`）を
@@ -13,17 +13,15 @@
 //! `"checked"`/`"unchecked"` を使うため、[`Disclosure`](crate::state::Disclosure)
 //! ではなく [`crate::state::Checkable`] を埋め込む（[`crate::collapsible::Collapsible`]
 //! が `Disclosure` を埋め込むのと同型の様式）。`"checked"/"unchecked"`
-//! 状態機械は当初本モジュール内に個別実装していたが、`radio_group`/
-//! `checkbox` との値語彙・dispatch 契約の分散を解消するため、イシュー
-//! #595 で [`crate::state::Checkable`] へ共通化昇格した（本モジュールの
-//! 公開 API・HTML 出力・hydration 属性は昇格前と完全互換）。
+//! 状態機械は `radio_group`/`checkbox` と値語彙・dispatch 契約を揃えるため
+//! [`crate::state::Checkable`] に共通化している。
 //!
 //! # 呼び出し文脈
 //!
 //! SSR は本モジュールの自由関数（[`root`]/[`control`]/[`thumb`]/[`label`]/
 //! [`hidden_input`]、純粋関数で完結）を直接呼んで組み立てる。CSR/hydration は
 //! [`Switch`] を経由し、dispatch（`"check"`/`"uncheck"`/`"toggle"`）で状態
-//! 遷移する。`fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んで
+//! 遷移する。`fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
 //! スタイル済み Switch を組み立てる想定である。
 //!
 //! # フォーカスリング契約（`data-focus-visible`、イシュー #709）
@@ -56,8 +54,8 @@
 //! - **`data-hover`/`data-active`/`data-focus`**: ark-ui は Root/Control/
 //!   Thumb/Label の全パーツへポインタ・フォーカスの DOM ローカル状態を
 //!   `data-*` として出力するが、本実装はこれらを出力しない
-//!   （`crates/headless-ui/src/checkbox.rs` #1602/#1874、
-//!   `crates/headless-ui/src/radio_group.rs` #1886 と同じ判断軸）。CSS
+//!   （`crates/headless-ui/src/checkbox.rs`・
+//!   `crates/headless-ui/src/radio_group.rs` と同じ判断軸）。CSS
 //!   擬似クラス（`:hover`/`:active`/`:focus`）または `data-focus-visible`
 //!   （wasm-full 配線）で代替する。
 //! - **Enter キーでのトグル**: ark-ui / Radix はネイティブ実装（Radix は
@@ -66,7 +64,7 @@
 //!   `<input type="checkbox" role="switch">` をそのまま使うため Enter では
 //!   反応しない（ブラウザ既定のチェックボックス操作）。WAI-ARIA APG の
 //!   Switch パターンでは Enter は Optional 扱いであり、wasm-full 側での
-//!   keydown 配線は別 issue 候補（本 issue のスコープ外）。
+//!   keydown 配線は別 issue 候補（本モジュールのスコープ外）。
 //! - **`readonly` 時の native トグル抑止**: `data-readonly` は表示用の
 //!   状態掲示にとどまり、native checkbox のクリック・Space 操作を止める
 //!   配線（`fandhe-frontend-wasm-full` の change 抑止）は持たない
@@ -112,8 +110,7 @@
 //!   `name`/`value`/`disabled`/`required`）は呼び出し側 `attrs` に同名キー
 //!   （ASCII 大文字小文字無視）が含まれていても fail-closed で除去し、
 //!   フレームワーク値を優先する（`crates/headless-ui/src/checkbox.rs` の
-//!   `STATE_RESERVED`/`drop_reserved` と同型の防御。イシュー #1622 で
-//!   Switch にも導入した）。
+//!   `STATE_RESERVED`/`drop_reserved` と同型の防御）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::aria_hidden;
