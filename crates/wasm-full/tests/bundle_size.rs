@@ -1,20 +1,20 @@
 //! REQ-11（`docs/spec/04-requirements.md`）の受け入れ基準「最小インタラクティブ
 //! コンポーネントの WASM バンドルサイズ（gzip 後）が 200KB 以内であること」
 //! （PoC-5 実績: WASM 完全方式 gzip 合計 27,703 B ≒ 27.1KB）を CI で継続計測する
-//! テスト（TASK-11.6、イシュー #89）。
+//! テスト（TASK-11.6）。
 //!
 //! # 計測経路と製品ビルドとの契約
 //!
-//! `dist-server/build.rs`（TASK-10.2b・イシュー #110）が本番配布物として実行する
+//! `dist-server/build.rs`（TASK-10.2b）が本番配布物として実行する
 //! のと同一のコマンド列
 //! （`cargo build -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown
 //! --release --no-default-features --features <[`wasm_dist_features::WASM_DIST_FEATURES`]>`
 //! → `wasm-bindgen --target web --no-typescript --remove-name-section
-//! --remove-producers-section --out-dir <dir>` → 有効時は `wasm-opt -Os`、
-//! イシュー #1971）を、本テストは `wasm-full` クレート自身の native 統合
+//! --remove-producers-section --out-dir <dir>` → 有効時は `wasm-opt -Os`）を、
+//! 本テストは `wasm-full` クレート自身の native 統合
 //! テストとして再現する。feature 集合は `dist-server` が配布する
-//! 「最小インタラクティブ構成」（イシュー #2329、
-//! `wasm_dist_features` モジュール冒頭コメント参照）と単一定義を共有する
+//! 「最小インタラクティブ構成」（`wasm_dist_features` モジュール冒頭コメント
+//! 参照）と単一定義を共有する
 //! （`#[path]` によるソースレベル共有。手書き複製によるドリフトは
 //! `crates/xtask/tests/wasm_dist_features_contract.rs` が fail-closed に
 //! 禁止する）。クレート自身の `default` feature（`crates/wasm-full/
@@ -28,8 +28,8 @@
 //! `dist-server/build.rs::detect_wasm_opt` と同一の soft-skip 判定
 //! （PATH 上に見つかった場合のみ適用）を独立実装として複製しており、
 //! `dist-server` 側の後処理契約を変更する場合は本ファイルも合わせて
-//! 更新すること（そうしないと本テストが未適用構成を測り続け、実配布物と
-//! 乖離した数値を「REQ-11 準拠」として報告してしまう）。
+//! 更新すること（そうしないと実配布物と乖離した数値を「REQ-11 準拠」として
+//! 報告してしまう）。
 //!
 //! # 計測定義（PoC-5 と同一、`docs/spec/03-poc/wasm-runtime-split/README.md`
 //! 「2. バンドルサイズの実測」節参照）
@@ -41,9 +41,8 @@
 //! 過小評価しないようにする PoC-5 の方針を踏襲する）。
 //!
 //! アプリ側グルー JS は製品側に未整備（イシュー #156、LOC 検証は別スコープ）
-//! のため、現時点の計測対象には含めない。グルー JS が製品に追加された時点で
-//! 本テストの計測対象へ含めることを検討する（`.claude/rules/
-//! out-of-scope-tracking.md` の追跡対象）。
+//! のため、現時点の計測対象には含めない。製品に追加された時点で計測対象へ含めることを
+//! 検討する（`.claude/rules/out-of-scope-tracking.md` の追跡対象）。
 //!
 //! # fail-closed 方針（`xtask/src/check_deps.rs` 等と同一の運用原則）
 //!
@@ -52,8 +51,8 @@
 //! 緩和用の環境変数・CLI 引数は設けない。wasm32 ターゲット・
 //! `wasm-bindgen-cli`・`gzip` の不在やビルド失敗は、しきい値超過と同様に
 //! テスト失敗として扱う（`unwrap`/`expect`/`assert!` によるフェイルクローズ。
-//! `.claude/rules/coding-rust.md` が定めるとおりテストコードでの `unwrap`/
-//! `expect` は許容される）。
+//! `.claude/rules/coding-rust.md` が定めるとおりテストコードでの `unwrap`/`expect`
+//! は許容される）。
 //!
 //! # 判定契約（PASS / PASS+警告 / FAIL の三値、イシュー #1968）
 //!
@@ -292,7 +291,7 @@ mod wasm_build_enabled_tests {
 /// `cargo test` プロセスの環境（例: CI の `RUSTFLAGS='-F unsafe_code'`）が
 /// ネストビルドへそのまま伝播し、ここで計測する `.wasm`/glue 成果物が
 /// `dist-server/build.rs`（REQ-11 サイズ計測の配布基準）が実際に生成する
-/// ものと異なりうる（Cursor Bugbot 指摘、PR #248）。
+/// ものと異なりうる。
 fn build_wasm_full_release(workspace_root: &Path) -> PathBuf {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let target_dir = workspace_root.join("target").join("bundle-size-check");
@@ -409,7 +408,7 @@ fn installed_wasm_bindgen_cli_version() -> String {
 /// `wasm-bindgen-cli` バージョンが一致することを検証する。
 ///
 /// `dist-server/build.rs::run_wasm_stage` の同種チェックを再現し fail-closed
-/// にする（Cursor Bugbot 指摘、PR #248）: バージョン不一致のまま
+/// にする: バージョン不一致のまま
 /// `wasm-bindgen` を実行すると、実際の製品ビルド（`dist-server/build.rs`）は
 /// ここで拒否するにもかかわらず、本テストはビルドを継続して 200KB ゲートを
 /// 通過させてしまいうる（＝計測対象と配布物が乖離した状態を見逃す）。
@@ -512,8 +511,7 @@ fn detect_wasm_opt() -> Result<Option<String>, String> {
 /// 同一のフラグ構成（`--strip-producers` で `wasm-opt` 自身による
 /// producers custom section の書き戻しを防ぐ。片方だけ更新すると
 /// 実配布物の構成と計測対象がずれるため、フラグを変更する場合は
-/// `dist-server/build.rs::run_wasm_opt` と揃えて更新すること。イシュー
-/// #1971 PR #1980 レビュー指摘）を、本テスト専用の
+/// `dist-server/build.rs::run_wasm_opt` と揃えて更新すること）を、本テスト専用の
 /// `target/bundle-size-check/wasm-opt-tmp/` を使って再現する。
 ///
 /// 呼び出し元（[`wasm_full_bundle_gzip_size_within_req11_limit`]）は

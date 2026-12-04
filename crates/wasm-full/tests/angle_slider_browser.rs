@@ -1,5 +1,5 @@
-//! `Runtime::wire_angle_slider` の dispatch 後再描画接続（イシュー #1956/
-//! #1957）の実ブラウザ回帰テスト（`wasm-pack test --headless --chrome`）。
+//! `Runtime::wire_angle_slider` の dispatch 後再描画接続の実ブラウザ回帰
+//! テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/angle_slider.rs` の native `#[cfg(test)] mod
 //! tests` は `angle_from_offset`/`action_for_key` 等の純粋ロジック層のみを
@@ -12,11 +12,9 @@
 //! 2. keydown（[`thumb_arrow_right_keydown_dispatches_and_rerenders_dom`]）
 //! 3. disabled 時の no-op（[`disabled_pointerdown_and_keydown_are_no_op`]）
 //! 4. 構造フォールバックを挟んだポインタドラッグの継続
-//!    （[`pointer_drag_continues_across_structural_fallback`]、
-//!    イシュー #1956 codex-review P1 是正）
+//!    （[`pointer_drag_continues_across_structural_fallback`]）
 //! 5. ハイドレーションの通常復元経路と DOM 同一性の維持
-//!    （[`hydrate_restores_host_from_attrs_and_preserves_dom_identity`]、
-//!    イシュー #1956 codex-review P2 是正）
+//!    （[`hydrate_restores_host_from_attrs_and_preserves_dom_identity`]）
 //! 6. pointerup を取り逃した stale なドラッグ追跡の自己解除
 //!    （[`stale_drag_tracking_is_released_when_no_button_is_held`]）
 //! 7. 掴んでいた Control が消えた場合の retarget 防止
@@ -33,45 +31,37 @@
 //!
 //! # 束縛点設計（イシュー #1956 の根本原因と是正）
 //!
-//! 修正前は `angle_slider::wire_angle_slider_events` へ渡す `on_action` が
-//! `dispatch` のみで [`fandhe_frontend_wasm_full::Runtime::apply_update_for_dirty`]
-//! を一切呼ばず、pointer/keydown 操作で状態は更新されても DOM 再描画が
-//! 一切走らないバグだった（`Runtime::wire_angle_slider` へ修正済み）。
+//! `angle_slider::wire_angle_slider_events` へ渡す `on_action` が `dispatch`
+//! のみで [`fandhe_frontend_wasm_full::Runtime::apply_update_for_dirty`] を
+//! 呼ばないと、pointer/keydown 操作で状態は更新されても DOM 再描画が一切
+//! 走らない（`Runtime::wire_angle_slider` が呼ぶ）。
 //!
-//! 加えて、修正直後の初版テスト（イシュー #1956 実装 PR 初稿）は
-//! `Runtime::apply_update_for_dirty` が呼ばれるようにはなったものの、
 //! [`fandhe_frontend_headless_ui::angle_slider::thumb`] が出力する
 //! `aria-valuenow`/`aria-valuetext` は**静的属性**（束縛点マーカーを持たない）
-//! であるにもかかわらず、テストホストが `dirty_fields()` へ
-//! アプリ側派生フィールド（`angle_label`）しか積んでいなかったため、
-//! 束縛点対応表にも keyed list にも該当しない・かつ「未解決 dirty field」
-//! としても検知されない（`angle_label` 自体は束縛点を持つため
-//! `unresolved_field` が立たない）という盲点があり、`aria-valuenow` が
-//! 実際には更新されないまま green を主張していた（レビュー指摘）。
+//! のため、テストホストが `dirty_fields()` へアプリ側派生フィールド
+//! （`angle_label`）しか積まないと、束縛点対応表にも keyed list にも該当せず
+//! 「未解決 dirty field」としても検知されない（`angle_label` 自体は束縛点を
+//! 持つため `unresolved_field` が立たない）。`aria-valuenow` が更新されない
+//! まま green になる盲点である。
 //!
-//! 是正: `fandhe_frontend_core::bind_attr_tokens` で `thumb()` の呼び出し側
+//! したがって `fandhe_frontend_core::bind_attr_tokens` で `thumb()` の呼び出し側
 //! `attrs` へ `data-bind-attr="aria-valuenow:angle_now aria-valuetext:angle_text"`
 //! を付与し、`AngleSliderHost` が [`fandhe_frontend_wasm_client::BindingSource`]
 //! で `angle_now`/`angle_text` を解決し、`update()` で角度が変化した際に
 //! 両フィールドを `dirty_fields()` へ積む。これは `Runtime::wire_angle_slider`
 //! rustdoc「AngleSlider の `aria-valuenow` 等は束縛点で解決される想定」が
-//! 実際に成立するための、アプリ側が担うべき配線（`Self::wire` の既存
-//! 束縛点更新経路のみを使い、`fandhe-frontend-wasm-full`/
-//! `fandhe-frontend-headless-ui` 側の変更は不要）である。
+//! 成立するための、アプリ側が担うべき配線（`Self::wire` の既存束縛点更新
+//! 経路のみを使い、`fandhe-frontend-wasm-full`/`fandhe-frontend-headless-ui`
+//! 側の変更は不要）である。
 //!
 //! # ハイドレーション復元（イシュー #1956 codex-review P2 是正）
 //!
 //! `fandhe_frontend_wasm_full::Runtime::hydrate` は
 //! `hydration::restore_state` → `C::from_hydration_attrs` を**通常の復元時
 //! にも必ず**呼び、`Err` のときだけ引数のホストで CSR 再描画
-//! （`dom::mount_initial`）へフォールバックする。旧版の
-//! [`AngleSliderHost`] は `from_hydration_attrs` が常に `Err` を返して
-//! いたため、本ファイルの全ケースが「SSR 出力の DOM を捨てて丸ごと
-//! 作り直す」フォールバック経路を通っており、`Hydrate` 実装としても
-//! 「復元失敗時のみこの経路を使う」という説明コメントが実装と逆だった
-//! （レビュー指摘）。
+//! （`dom::mount_initial`）へフォールバックする。
 //!
-//! 是正: [`AngleSliderHost`] は `AngleSlider` の
+//! [`AngleSliderHost`] は `AngleSlider` の
 //! `data-hydrate-value`/`data-hydrate-step` に加えて、ホスト自身の状態
 //! （`root_id` / [`AngleSliderProps::disabled`] / `structural_fallback`）を
 //! [`HOST_ATTR_ROOT_ID`]/[`HOST_ATTR_DISABLED`]/[`HOST_ATTR_STRUCTURAL`]
@@ -90,11 +80,11 @@
 //! `root` 配下を丸ごと差し替える。pointerdown の dispatch がこれを誘発
 //! すると、直前に `setPointerCapture` を設定した Control 要素が detach され
 //! ブラウザ側の capture も失われるため、`has_pointer_capture` のみで
-//! 継続判定していた旧実装ではドラッグが最初の座標更新で止まっていた。
+//! 継続判定するとドラッグが最初の座標更新で止まる。
 //! [`STRUCTURAL_ONLY_FIELD`] を積む
 //! [`AngleSliderHost::with_structural_fallback`] がこの状況を最小構成で
-//! 再現し、[`pointer_drag_continues_across_structural_fallback`] が是正
-//! （`angle_slider.rs` の `wiring::DragState`）を回帰テストとして固定する。
+//! 再現し、[`pointer_drag_continues_across_structural_fallback`] が
+//! `angle_slider.rs` の `wiring::DragState` の挙動を回帰テストとして固定する。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -398,9 +388,7 @@ impl Hydrate for AngleSliderHost {
     /// `C::from_hydration_attrs`）。`Err` を返すと `Runtime::hydrate` は
     /// 引数のホストで CSR 再描画（`dom::mount_initial`）へフォールバックし、
     /// SSR 出力の DOM が丸ごと捨てられるため、テストホストとして
-    /// 「属性からホストを復元する」実装を持つ（イシュー #1956
-    /// codex-review P2 是正。旧実装は常に `Err` を返しており、本ファイルの
-    /// 全ケースが CSR 再描画経路を通っていた）。
+    /// 「属性からホストを復元する」実装を持つ。
     ///
     /// 改ざん・欠落した属性はクライアント入力として扱い、`panic!` せず
     /// [`HydrateError`] を返す（`AngleSlider::from_hydration_attrs` と同じ
@@ -658,13 +646,11 @@ fn disabled_pointerdown_and_keydown_are_no_op() {
 
 /// pointerdown 中の dispatch が `Runtime::apply_update_for_dirty` の構造
 /// フォールバック（`Runtime::rerender_subtree`）を誘発して Control 要素が
-/// detach されても、続く pointermove が値を更新し続けることを検証する
-/// （イシュー #1956 codex-review P1 是正の受け入れ条件）。
+/// detach されても、続く pointermove が値を更新し続けることを検証する。
 ///
-/// 修正前は `angle_slider.rs` の `handle_pointermove` が
-/// `Element::has_pointer_capture` のみでドラッグ継続を判定していたため、
+/// `Element::has_pointer_capture` のみでドラッグ継続を判定すると、
 /// 差し替えられた新しい Control は capture を持たず全 pointermove が
-/// 拒否され、ドラッグが最初の座標更新で止まっていた。是正後は配線側の
+/// 拒否され、ドラッグが最初の座標更新で止まる。配線側の
 /// `wiring::DragState`（`pointerId` + `root` 配下 Control 群の添字）が
 /// 継続を判定し、dispatch 後に新しい Control へ capture を掛け直す。
 ///
@@ -769,14 +755,11 @@ fn pointer_drag_continues_across_structural_fallback() {
 }
 
 /// `Runtime::hydrate` の**通常の復元経路**（`Hydrate::from_hydration_attrs`
-/// が `Ok` を返すケース）を検証する（イシュー #1956 codex-review P2 是正の
-/// 受け入れ条件）。
+/// が `Ok` を返すケース）を検証する。
 ///
 /// `Runtime::hydrate` は復元失敗時だけでなく通常時も
-/// `from_hydration_attrs` を呼ぶため、テストホストが常に `Err` を返して
-/// いた旧実装では本ファイルの全ケースが CSR 再描画
-/// （`dom::mount_initial`）へのフォールバックを通っていた
-/// （モジュール冒頭 doc「ハイドレーション復元」節参照）。
+/// `from_hydration_attrs` を呼ぶ（モジュール冒頭 doc
+/// 「ハイドレーション復元」節参照）。
 ///
 /// 本ケースは
 ///
@@ -1038,13 +1021,13 @@ const TWO_SLIDER_ROOT_ID: &str = "two-slider-wrapper-root";
 
 /// ドラッグ中の Control が消えたとき、**残っている別の Control へ対象が
 /// 移らず**ドラッグが終了することを検証する（`angle_slider.rs` の
-/// `PartKey`/`resolve_part` doc、イシュー #1956 codex-review P1 是正）。
+/// `PartKey`/`resolve_part` doc）。
 ///
-/// 初版の是正は「`root` 配下 Control 群の文書順の添字」だけでドラッグ対象を
-/// 再解決していたため、`[A, B]` の A をドラッグ中に A が消えると添字 `0` が
-/// B を指し、B の中心座標で角度を計算して capture まで B へ移してしまう
-/// （レビュー指摘）。是正後は再描画をまたいで安定する識別子（`PartKey`:
-/// 対象自身の `id` → Root の `id` → 同種パーツが 1 個だけの場合の暗黙識別）
+/// 「`root` 配下 Control 群の文書順の添字」だけでドラッグ対象を
+/// 再解決すると、`[A, B]` の A をドラッグ中に A が消えたとき添字 `0` が
+/// B を指し、B の中心座標で角度を計算して capture まで B へ移してしまう。
+/// 再描画をまたいで安定する識別子（`PartKey`:
+/// 対象自身の `id` → Root の `id`）
 /// で再解決し、解決できなければドラッグを終了する。
 ///
 /// 本ケースは 2 つのスライダーを持つ [`TwoSliderHost`] で、1 つ目の Control を
@@ -1142,14 +1125,12 @@ fn drag_does_not_retarget_to_another_control() {
 
 /// keydown の dispatch が構造フォールバックを誘発して Thumb ごと差し替えた
 /// 場合でも、再描画後の Thumb へフォーカスが戻り**連続したキー操作が
-/// 継続する**ことを検証する（`angle_slider.rs` の `restore_thumb_focus`、
-/// イシュー #1956 codex-review P1 是正）。
+/// 継続する**ことを検証する（`angle_slider.rs` の `restore_thumb_focus`）。
 ///
-/// 本 PR で keydown 配線も `Runtime::wire` の閉包を呼ぶようになったため、
 /// 束縛点で解決できない dirty field を積むホストでは矢印キー 1 回で
 /// `Runtime::rerender_subtree` が走り、`remove_child` でフォーカス中の
 /// Thumb ごと削除される。フォーカスが `body` へ移ると以降のキー入力が
-/// Thumb に届かず、最初の 1 回で操作が途切れる（レビュー指摘）。
+/// Thumb に届かず、最初の 1 回で操作が途切れる。
 #[wasm_bindgen_test]
 fn thumb_focus_is_restored_after_structural_fallback_on_keydown() {
     let (root_el, runtime) = mount(AngleSliderHost::with_structural_fallback(
@@ -1220,7 +1201,7 @@ fn thumb_focus_is_restored_after_structural_fallback_on_keydown() {
 ///
 /// 「同種パーツが `root` 配下に 1 個」という条件は入れ替えの前後どちらでも
 /// 成立するため、要素数だけを根拠に再描画前後を同一視すると入れ替わった別の
-/// スライダーを元の対象として返してしまう（レビュー指摘）。本ホストはその
+/// スライダーを元の対象として返してしまう。本ホストはその
 /// 状況を最小構成で再現する。
 ///
 /// AngleSlider Root へ `id` を付けないのが要点（ラッパー `div` の `id` は
@@ -1292,16 +1273,13 @@ impl BindingSource for SwapSliderHost {
 
 /// `id` による安定識別子を持たない構成では、再描画で**入れ替わった別の
 /// スライダー**を元のドラッグ対象として扱わないことを検証する
-/// （`angle_slider.rs` の `PartKey`/`part_key` doc、イシュー #1956
-/// codex-review P1 是正）。
+/// （`angle_slider.rs` の `PartKey`/`part_key` doc）。
 ///
-/// 直前の是正は `PartKey::Sole`（`root` 配下に同種パーツが 1 個だけの場合の
-/// 暗黙識別）を持っていたが、これは要素数しか確認しないため、`id` の無い
-/// スライダー A が消えて B だけが表示された場合も個数 1 が成立し B を元の
-/// 対象として返してしまった（capture・座標計算・フォーカスが B へ移る、
-/// レビュー指摘）。是正後は `id` による安定識別子を必須とし、識別できない
-/// 対象は最初から追跡しない（本 PR 以前と同じ「再描画を挟むと操作が
-/// 途切れる」挙動へフォールバックする）。
+/// 要素数しか確認しない暗黙識別（`root` 配下に同種パーツが 1 個だけの場合）
+/// では、`id` の無いスライダー A が消えて B だけが表示された場合も個数 1 が
+/// 成立し B を元の対象として返してしまう（capture・座標計算・フォーカスが
+/// B へ移る）。`id` による安定識別子を必須とし、識別できない対象は最初から
+/// 追跡しない（再描画を挟むと操作が途切れる挙動へフォールバックする）。
 ///
 /// 入れ替え後のスライダー（初期値 200 度）の値が動かないことを、別対象への
 /// エイリアスが起きていないことの直接の証拠として確認する。

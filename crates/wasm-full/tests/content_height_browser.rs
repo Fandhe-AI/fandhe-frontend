@@ -1,5 +1,4 @@
-//! `fandhe_frontend_wasm_full::content_height`（イシュー #2191、親
-//! トラッキング #2189。bubble の `collapse-content` 対象追加は #2282）の
+//! `fandhe_frontend_wasm_full::content_height`（イシュー #2191）の
 //! 実ブラウザ回帰テスト。
 //!
 //! `crates/wasm-full/tests/content_height.rs`（native）は純粋層

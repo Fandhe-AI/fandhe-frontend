@@ -85,8 +85,8 @@ fn dispatch_key(target: &Element, kind: &str, key: &str) {
 
 /// `element` の `name` カスタムプロパティを `f64` として読む（未設定は
 /// `None`）。`fandhe_frontend_animation::drag::write_dom` は px 単位付きで
-/// 書き込む（`DomTarget::style_property(..., "px")`、codex-review/Bugbot
-/// 是正）ため、末尾の `"px"` を剥がしてから数値へパースする。
+/// 書き込む（`DomTarget::style_property(..., "px")`）ため、
+/// 末尾の `"px"` を剥がしてから数値へパースする。
 fn custom_property_px(element: &Element, name: &str) -> Option<f64> {
     let value = element
         .dyn_ref::<HtmlElement>()
@@ -218,8 +218,7 @@ fn arrow_key_on_editable_target_is_ignored() {
     );
 }
 
-/// Bugbot 是正の回帰（「Arrow keys captured from descendants」、PR #2565
-/// 第 4 ラウンド）: opt-in 要素の子孫にある `<button>` へフォーカスが
+/// 回帰: opt-in 要素の子孫にある `<button>` へフォーカスが
 /// あるときの矢印キーは、`input`/`textarea`/`select`/`contenteditable`
 /// のいずれでもないにもかかわらず nudge を発火しない（子孫ウィジェット
 /// 自身の矢印キー操作を奪わない）。
@@ -260,8 +259,7 @@ fn pointer_event_with_buttons(
     init.set_client_y(client_y.round() as i32);
     init.set_buttons(buttons);
     // `handle_pointerdown` の「メインボタン（0）かつ最初の接触点のみ
-    // ドラッグを開始する」ガード（Bugbot 是正「Non-primary buttons
-    // start drags」、PR #2565 第 4 ラウンド）への対応。`PointerEventInit`
+    // ドラッグを開始する」ガードへの対応。`PointerEventInit`
     // の既定値は `button = 0`・`isPrimary = false`（W3C Pointer Events
     // 仕様）であり、`is_primary` を明示しないと本ヘルパで組み立てた
     // 合成イベントはすべてガードで無視されてしまう。実ブラウザの
@@ -274,7 +272,7 @@ fn pointer_event_with_buttons(
         .expect("PointerEvent must cast to Event")
 }
 
-/// codex-review P1 是正の回帰: 同一要素へ 2 本目のポインタが
+/// 回帰: 同一要素へ 2 本目のポインタが
 /// `pointerdown` しても起点は上書きされず、最初のポインタのみが
 /// ドラッグを所有する（2 本目の `pointerdown` は無視される）。
 #[wasm_bindgen_test]
@@ -320,7 +318,7 @@ fn second_pointerdown_on_same_element_is_ignored() {
     );
 }
 
-/// Bugbot 指摘の是正回帰: `set_pointer_capture` 失敗等で `pointerup`/
+/// 回帰: `set_pointer_capture` 失敗等で `pointerup`/
 /// `pointercancel` が `root` に届かない場合でも、`buttons() == 0` の
 /// `pointermove` 1 件で追跡が自己解除される（幽霊ドラッグにならない）。
 #[wasm_bindgen_test]
@@ -347,8 +345,7 @@ fn pointermove_with_no_buttons_pressed_self_heals_stale_tracking() {
     );
 }
 
-/// Cursor Bugbot 指摘「Stale drag can lock element」是正の回帰
-/// （PR #2565）: `root` の外（`document` 自身）で発生した `pointerup` は
+/// 回帰: `root` の外（`document` 自身）で発生した `pointerup` は
 /// `root` の capture リスナーには到達しないが、`wire_drag_gesture` が
 /// `window` にも追加登録した capture リスナーが解放する。解放後は同じ
 /// `pointer_id` で新規ドラッグを開始できる。
@@ -386,7 +383,7 @@ fn pointerup_outside_root_is_caught_by_window_listener() {
     );
 }
 
-/// Cursor Bugbot 指摘の是正回帰（第 2 の防御層）: `root`・`window` の
+/// 回帰（第 2 の防御層）: `root`・`window` の
 /// いずれにも release イベントが一切到達しなかった極端なケース（capture
 /// 完全失陥等）でも、同一 `pointer_id` の再 `pointerdown`（UA は release
 /// 済みの `pointer_id` しか再利用しないため、これ自体が stale の証拠）で
@@ -423,8 +420,7 @@ fn pointerdown_with_stale_same_pointer_id_self_heals() {
     );
 }
 
-/// codex-review P1・Cursor Bugbot 是正の回帰「Keyboard nudge desyncs
-/// pointer drag」（PR #2565）: pointer ドラッグ進行中に矢印キーで nudge
+/// 回帰: pointer ドラッグ進行中に矢印キーで nudge
 /// すると、`handle_keydown` が配線層（`active` マップ・
 /// `DRAGGING_STATE_ATTR`）を先に正規解放してから nudge を適用するため、
 /// 中断後の pointerup も新規 pointerdown も正常に機能する。
@@ -487,8 +483,7 @@ fn keyboard_nudge_interrupts_pointer_drag_without_desync() {
 }
 
 /// `button`（0 以外）・`is_primary`（`false`）を明示できる
-/// `pointer_event_with_buttons` 拡張版。Bugbot 是正「Non-primary buttons
-/// start drags」の回帰テスト専用ヘルパ。
+/// `pointer_event_with_buttons` 拡張版。回帰テスト専用ヘルパ。
 fn pointer_event_with_button_and_primary(
     kind: &str,
     pointer_id: i32,
@@ -512,7 +507,7 @@ fn pointer_event_with_button_and_primary(
         .expect("PointerEvent must cast to Event")
 }
 
-/// Bugbot Medium 是正の回帰（PR #2565 第 4 ラウンド）: 右クリック
+/// 回帰: 右クリック
 /// （`button() == 2`）の `pointerdown` はドラッグを開始しない
 /// （`data-fandhe-dragging` が付かない・pointer capture を握らない）。
 #[wasm_bindgen_test]
@@ -543,7 +538,7 @@ fn non_primary_button_pointerdown_does_not_start_drag() {
     );
 }
 
-/// Bugbot Medium 是正の回帰: `is_primary() == false`（2 本目以降の
+/// 回帰: `is_primary() == false`（2 本目以降の
 /// タッチ接触等）の `pointerdown` もドラッグを開始しない。
 #[wasm_bindgen_test]
 fn non_primary_pointer_pointerdown_does_not_start_drag() {

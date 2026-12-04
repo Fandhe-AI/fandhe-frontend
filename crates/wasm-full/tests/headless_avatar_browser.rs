@@ -1,5 +1,5 @@
-//! `fandhe_frontend_wasm_full::headless_avatar`（イシュー #591、親 #520/#542/#543）
-//! の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::headless_avatar` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/headless_avatar.rs`（native）は hydration ラウンド
 //! トリップ・イベント判定 → dispatch の統合経路までを検証済みである。本

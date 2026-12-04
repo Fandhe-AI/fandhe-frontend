@@ -324,7 +324,7 @@ fn select_full_cycle_open_select_and_clear_in_real_dom() {
     assert_eq!(component.borrow().selected(), None);
 }
 
-/// イシュー #1605 codex-review P1 是正の回帰: `ComboboxProps::readonly` が
+/// 回帰: `ComboboxProps::readonly` が
 /// `true` のとき、`trigger`（listbox 開閉トグル）・`item`（選択確定）・
 /// `clear-trigger`（クリア）のいずれのクリックも実 DOM で no-op であること
 /// を証明する（`crate::headless::PartRef::readonly` が `data-readonly` を
@@ -530,10 +530,9 @@ fn select_item_without_data_value_is_noop_in_real_dom() {
 }
 
 // --- ネストした headless root 間のクロスディスパッチ防止回帰
-// （イシュー #580 PR #611 Bugbot 指摘: Dialog 内に Select をネストして双方を
-// wire_headless_component すると、内側 Select の trigger/item クリックが
-// bubble して外側 Dialog の共有語彙（"toggle"）へ誤って二重ディスパッチ
-// されていた） ---
+// （Dialog 内に Select をネストして双方を wire_headless_component すると、
+// 内側 Select の trigger/item クリックが bubble して外側 Dialog の共有語彙
+// （"toggle"）へ誤って二重ディスパッチされる） ---
 
 #[wasm_bindgen_test]
 fn nested_select_inside_dialog_click_does_not_cross_dispatch_to_outer_dialog() {
@@ -816,12 +815,12 @@ fn select_item_click_updates_value_text_label() {
     assert!(value_text_el.has_attribute("data-bind-text"));
 }
 
-/// Bugbot 指摘（イシュー #1619）: `sync_select_value_text` は value-text/
-/// trigger のみを更新し、item 自身の `aria-selected`/`data-selected` は
-/// SSR 初期状態のまま取り残されていた。`crate::keynav` の初期 highlight
-/// 判定（`selected_flags`、`aria-selected="true"` を読む）はこの属性を
-/// 直接参照するため、選択変更後に再オープンすると古い選択項目が
-/// ハイライトされ、続く Enter で以前の値へ巻き戻る可能性があった。
+/// `sync_select_value_text` が value-text/trigger のみを更新し、item 自身の
+/// `aria-selected`/`data-selected` を SSR 初期状態のまま取り残すと、
+/// `crate::keynav` の初期 highlight 判定（`selected_flags`、
+/// `aria-selected="true"` を読む）はこの属性を直接参照するため、選択変更後
+/// に再オープンすると古い選択項目がハイライトされ、続く Enter で以前の値へ
+/// 巻き戻る可能性がある。
 #[wasm_bindgen_test]
 fn select_item_click_updates_item_aria_selected_and_data_selected() {
     let window = web_sys::window().expect("window must exist");
@@ -961,12 +960,11 @@ fn select_clear_trigger_restores_placeholder_value_text() {
     );
 }
 
-/// codex-review P1 是正（イシュー #1619）: `sync_select_value_text` は
-/// value-text だけでなく trigger の `data-placeholder-shown` も select/
-/// deselect のたびに同じ判定で同期する（`crates/headless-ui/src/
-/// select.rs::trigger` の `placeholder_shown` 引数と同じ語彙、ark-ui/Radix
-/// 準拠）。従来は trigger 側が SSR 初期状態のまま取り残され、選択確定後も
-/// プレースホルダー用 CSS が誤適用され続けていた。
+/// `sync_select_value_text` は value-text だけでなく trigger の
+/// `data-placeholder-shown` も select/deselect のたびに同じ判定で同期する
+/// （`crates/headless-ui/src/select.rs::trigger` の `placeholder_shown` 引数と
+/// 同じ語彙、ark-ui/Radix 準拠）。trigger 側が SSR 初期状態のまま取り残されると、選択確定後も
+/// プレースホルダー用 CSS が誤適用され続ける。
 #[wasm_bindgen_test]
 fn select_item_click_updates_trigger_placeholder_shown() {
     let window = web_sys::window().expect("window must exist");
@@ -1029,12 +1027,9 @@ fn select_stale_selected_value_without_matching_item_is_noop_for_value_text() {
     // 改ざん・欠損入力（選択値に対応する item が root 配下に存在しない）は
     // 同期を行わない no-op とする（fail-closed）。
     //
-    // PR #649 review comment 3634998607（Bugbot 指摘）: 本テストは当初
-    // 「SSR 初期状態（placeholder 表示済み）に対してステイルな選択値を渡す」
-    // 構成だったため、`sync_select_value_text` がプレースホルダー表示を
-    // 誤って再構築してしまうバグ（deselect 時の描画と区別できていなかった）
-    // があっても、value-text の見た目は変化せず検知できなかった（no-op と
-    // 「プレースホルダーへ書き戻す誤動作」が偶然同じ結果になっていたため）。
+    // SSR 初期状態（placeholder 表示済み）にステイルな選択値を渡す構成では、
+    // no-op と「プレースホルダーへ書き戻す誤動作」が同じ結果になり、
+    // `sync_select_value_text` の誤ったプレースホルダー再構築を検知できない。
     // 先に正当な選択（"vue"）を確定させてラベル表示状態を作った上で
     // ステイルな選択値へ遷移させ、「ラベル表示が保持され、
     // `data-placeholder-shown` が付与されないこと」を検証することで、
@@ -1149,9 +1144,9 @@ fn select_value_text_xss_label_click_does_not_produce_script_element() {
 }
 
 // --- サブメニュー（`trigger-item`）の実 headless wiring 回帰
-// （イシュー #662 PR #674 Bugbot 指摘: `menu`/`trigger-item` のマッピング行が
-// 欠落しており `keynav.rs` の ArrowRight/ArrowLeft が合成する `click()` も
-// マウスでの実クリックも no-op になっていた） ---
+// （`menu`/`trigger-item` のマッピング行が欠落していると `keynav.rs` の
+// ArrowRight/ArrowLeft が合成する `click()` もマウスでの実クリックも
+// no-op になる） ---
 
 /// `trigger-item` への実クリックが `menu_trigger_click_toggles_open_closed`
 /// と同じ `"toggle"` を経由して**子 `Menu` インスタンス自身**を開閉し、かつ
@@ -1168,12 +1163,11 @@ fn select_value_text_xss_label_click_does_not_produce_script_element() {
 /// `child_content`（さらにその子 `child_item`）は `trigger_item` の
 /// **子孫**として配置する（`keynav.rs::wiring::resolve_submenu_content` の
 /// フォールバック経路が「`aria-controls` 欠落時は子孫
-/// `[data-part="content"]` を辿る」ことを前提にしている実際の DOM 構成、
-/// イシュー #662 PR #674 Bugbot 指摘）。修正前はこの入れ子配置において
-/// `child_item` クリックが `action_from_parts` の祖先探索で `content` を
-/// 素通りし、外側の `trigger_item`（`menu`/`trigger-item` → `"toggle"`）に
-/// 誤って解決されていた（`wire_headless_events` が `stop_propagation` する
-/// ため、アイテム自身のクリック処理は握り潰される）。
+/// `[data-part="content"]` を辿る」ことを前提にしている実際の DOM 構成）。
+/// この入れ子配置で `child_item` クリックが `action_from_parts` の祖先探索
+/// で `content` を素通りすると、外側の `trigger_item`（`menu`/`trigger-item`
+/// → `"toggle"`）に誤って解決される（`wire_headless_events` が
+/// `stop_propagation` するため、アイテム自身のクリック処理は握り潰される）。
 #[wasm_bindgen_test]
 fn submenu_trigger_item_click_toggles_child_menu_and_does_not_cross_dispatch_to_parent() {
     let window = web_sys::window().expect("window must exist");
@@ -1422,7 +1416,7 @@ fn menu_checkbox_item_click_does_not_cross_dispatch_to_outer_menu() {
     );
 }
 
-/// codex-review（PR #2321 P1 指摘）の是正回帰: checkbox-item 専用の
+/// 回帰: checkbox-item 専用の
 /// `MenuCheckboxItem` インスタンスを一切配線せず、外側 `Menu`（Disclosure）
 /// の root だけを `wire_headless_component` した既存アプリの再現。
 /// checkbox-item の checked 状態は（本テストのように）アプリ独自の
@@ -1594,9 +1588,8 @@ fn menubar_checkbox_item_and_radio_item_click_in_real_dom() {
         .expect("checkbox-item wire_headless_component must not fail");
     // `MenuRadioItemGroup` の専用インスタンス root は radio-item-group 自身
     // （個々の radio-item ではない、`menu_radio_item_group_click_selects_exclusively_in_real_dom`
-    // と同じ判断。codex-review PR #2321 P1 指摘の是正により、専用インス
-    // タンス root 以外での解決は fail-closed になったため、grid_item 単体
-    // を root にすると resolve しなくなる）。
+    // と同じ判断。専用インスタンス root 以外での解決は fail-closed のため、
+    // grid_item 単体を root にすると resolve しなくなる）。
     wire_headless_component(radio_item_group.clone(), radio_component.clone(), |_, _| {})
         .expect("radio-item-group wire_headless_component must not fail");
 

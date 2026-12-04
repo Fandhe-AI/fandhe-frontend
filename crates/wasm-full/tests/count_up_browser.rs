@@ -129,7 +129,7 @@ async fn external_text_update_reinterpolates_to_new_value() {
     );
 }
 
-/// PR #2580 codex-review P1 指摘の回帰テスト: `stat::value_text` の公開
+/// 回帰テスト: `stat::value_text` の公開
 /// 契約どおり数値テキストの兄弟に単位 `<span>`・矢印 `<span aria-hidden>`
 /// が並ぶ構成で、配線・補間・外部更新後の再補間のいずれも子要素を削除
 /// せず、数値テキストノードだけを書き換えること（単位テキストは書式の
@@ -194,7 +194,7 @@ async fn non_numeric_text_is_left_unchanged() {
     );
 }
 
-/// PR #2580 codex-review P1 指摘の回帰テスト: 進行中の補間中に非数値
+/// 回帰テスト: 進行中の補間中に非数値
 /// （"N/A" 等）へ外部更新された場合、補間が停止し古い数値で上書きし
 /// 続けないこと。
 #[wasm_bindgen_test]
@@ -271,7 +271,7 @@ fn build_off_screen_dom(
     (container, html_dd)
 }
 
-/// PR #2580 codex-review P1 再指摘の回帰テスト: in-view 待機中（画面外）に
+/// 回帰テスト: in-view 待機中（画面外）に
 /// 外部更新で目標値が変わった場合、待機中はその新しい書式の開始値 (0) を
 /// 表示し続け、旧目標値の最終表示を残さないこと。残していると、後で画面内
 /// へ進入した際 `start_count_up` が 0 起点で書き始めるため、最終値 → 0 の
@@ -320,7 +320,7 @@ async fn in_view_pending_update_shows_new_start_value_not_stale_final() {
     );
 }
 
-/// PR #2580 codex-review P1 指摘の回帰テスト: 兄弟の単位 `<span>` の
+/// 回帰テスト: 兄弟の単位 `<span>` の
 /// テキスト変更は数値の目標値更新として扱わないこと（in-view 待機中に
 /// 更新しても表示中の "0" が新目標として pending へ保存されず、進入後に
 /// 本来の目標値へ到達する）。数値テキストノード自体の更新は従来どおり
@@ -371,7 +371,7 @@ async fn sibling_unit_text_update_does_not_change_pending_target() {
     assert_eq!(dd.text_content().unwrap(), "2000pt");
 }
 
-/// PR #2580 codex-review P1 再指摘の回帰テスト: 配線直後の**同一同期処理**
+/// 回帰テスト: 配線直後の**同一同期処理**
 /// で要素の `textContent` を差し替えた場合（旧数値ノードへの自己書き込み
 /// `characterData` 1 件 + 旧ノードを外す `childList` 1 件が 1 バッチで
 /// 届く）でも、差し替えを外部更新として検知し新しい目標値へ到達すること。
@@ -397,7 +397,7 @@ async fn same_task_text_content_replacement_after_wiring_is_tracked() {
     );
 }
 
-/// PR #2580 codex-review P1 再指摘・Bugbot Medium 指摘の回帰テスト: 数値
+/// 回帰テスト: 数値
 /// テキストノードの `data` を数字を含まない文字列（"N/A"）へ変更した
 /// （`characterData`、ノードは差し替わらない）場合も外部更新として扱い、
 /// 補間を停止すること。その後 `data` を数値へ戻すと追随すること。
@@ -435,7 +435,7 @@ async fn number_text_node_data_set_to_non_numeric_stops_interpolation() {
     );
 }
 
-/// PR #2580 codex-review P1 再指摘の回帰テスト: 兄弟要素（単位 span）の
+/// 回帰テスト: 兄弟要素（単位 span）の
 /// 追加・削除だけの `childList` 変更は数値の目標値更新として扱わないこと
 /// （in-view 待機中に行っても表示中の "0" が新目標として保存されず、進入
 /// 後に本来の目標値へ到達する）。

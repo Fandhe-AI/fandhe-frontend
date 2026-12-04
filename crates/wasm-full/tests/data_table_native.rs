@@ -56,9 +56,9 @@ fn column_toggle_item_uses_menu_scope_and_data_value() {
     assert!(html.contains(r#"data-value="email""#));
     // 表示中の列は checked（`checked = !column.hidden`）。
     assert!(html.contains(r#"data-state="checked""#));
-    // 列表示切替専用マーカー（codex-review P1 指摘: 列 id が偶然一致する
-    // だけの無関係な menu checkbox-item と区別するために wasm-full が
-    // 見る属性）が headless-ui 側の出力に実在することを固定する。
+    // 列表示切替専用マーカー（列 id が偶然一致するだけの無関係な menu
+    // checkbox-item と区別するために wasm-full が見る属性）が headless-ui
+    // 側の出力に実在することを固定する。
     assert!(html.contains(&format!(r#"{COLUMN_TOGGLE_ITEM_MARKER}="""#)));
     assert!(html.contains(r#"aria-checked="true""#));
 }
@@ -149,8 +149,8 @@ fn action_names_are_namespaced_like_other_wasm_full_notifications() {
 fn column_toggle_marker_literal_matches_headless_ui_constant() {
     // wasm-full の `COLUMN_TOGGLE_MARKER`（属性名リテラル）は headless-ui
     // 側の `COLUMN_TOGGLE_ITEM_MARKER` と同一でなければならない（往復
-    // ドリフト検知。codex-review P1 指摘の主防御であるため、他の
-    // `PART_*`/`MENU_*` 定数と同じ厳密さで固定する）。
+    // ドリフト検知。無関係な menu `checkbox-item` を列表示切替と誤認させない
+    // 主防御であるため、他の `PART_*`/`MENU_*` 定数と同じ厳密さで固定する）。
     assert_eq!(COLUMN_TOGGLE_MARKER, COLUMN_TOGGLE_ITEM_MARKER);
 }
 
@@ -160,7 +160,7 @@ fn unrelated_checkbox_item_does_not_carry_column_toggle_marker() {
     // scope/part を持つだけの無関係な checkbox-item（例: 通知方法選択
     // メニュー）は `COLUMN_TOGGLE_MARKER` を持たない。wasm-full の
     // `handle_toggle_column` がこの差でのみ対象を識別できることを固定
-    // する（codex-review P1 指摘の再発防止）。
+    // する。
     let html = render(&menu::checkbox_item(
         false,
         "email",

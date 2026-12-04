@@ -81,8 +81,8 @@ fn keydown_event_with(key: &str, ctrl: bool, meta: bool, alt: bool) -> Event {
         .expect("KeyboardEvent must cast to Event")
 }
 
-/// [`keydown_event_with`] に `repeat: true` を加えたもの（Cursor Bugbot 是正
-/// の回帰テストで使う、押しっぱなしによるキーリピート keydown の模擬）。
+/// [`keydown_event_with`] に `repeat: true` を加えたもの（押しっぱなしに
+/// よるキーリピート keydown の模擬）。
 fn keydown_event_with_repeat(key: &str, ctrl: bool, meta: bool, alt: bool) -> Event {
     let init = KeyboardEventInit::new();
     init.set_bubbles(true);
@@ -98,10 +98,9 @@ fn keydown_event_with_repeat(key: &str, ctrl: bool, meta: bool, alt: bool) -> Ev
         .expect("KeyboardEvent must cast to Event")
 }
 
-/// Shift 押下のみを付けた合成 `"keydown"` イベント（codex-review P1 是正の
-/// 回帰テストで使う。検索欄でのテキスト範囲選択操作、例えば
-/// Shift+Home/Shift+End/Shift+ArrowDown が候補選択へ奪われないことを
-/// 検証する）。純粋層（[`command::command_key_action`] 相当）は `Modifiers`
+/// Shift 押下のみを付けた合成 `"keydown"` イベント（検索欄でのテキスト範囲
+/// 選択操作、例えば Shift+Home/Shift+End/Shift+ArrowDown が候補選択へ
+/// 奪われないことを検証する）。純粋層（[`command::command_key_action`] 相当）は `Modifiers`
 /// （Ctrl/Alt/Meta のみ）しか知らないため Shift 単体は native テストでは
 /// 検証できず、本ブラウザテストでのみ固定できる。
 fn keydown_event_with_shift(key: &str) -> Event {
@@ -141,8 +140,8 @@ fn input_event() -> Event {
 }
 
 /// IME 変換中（`isComposing: true`）の `"input"` イベント。
-/// `crate::events::wiring::wire_events` の入力 dispatch ガード（codex-review
-/// P1 是正、イシュー #2069）の回帰テストで使う。
+/// `crate::events::wiring::wire_events` の入力 dispatch ガードの回帰テストで
+/// 使う。
 fn composing_input_event() -> Event {
     let init = web_sys::InputEventInit::new();
     init.set_bubbles(true);
@@ -153,8 +152,8 @@ fn composing_input_event() -> Event {
         .expect("InputEvent must cast to Event")
 }
 
-/// IME 変換確定（`"compositionend"`）イベント。`handle_compositionend`
-/// （codex-review P1 是正、イシュー #2069）の回帰テストで使う。
+/// IME 変換確定（`"compositionend"`）イベント。`handle_compositionend` の
+/// 回帰テストで使う。
 fn compositionend_event() -> Event {
     let init = EventInit::new();
     init.set_bubbles(true);
@@ -269,16 +268,13 @@ type ActionLog = Rc<RefCell<Vec<(String, String)>>>;
 /// 1. dispatch 依頼された `ActionRef` を [`ActionLog`] へ記録する
 ///    （dispatch されなかった＝no-op を主張するテスト
 ///    （`clicking_disabled_item_is_noop`/`escape_without_open_dialog_is_noop`）
-///    が実際に空ログのままであることを検証できるようにする。以前は
-///    `log` 変数が一切書き込まれずに宣言だけされており、これらのテストは
-///    常に空のまま無条件通過していた、Bugbot Medium 是正）。
+///    が実際に空ログのままであることを検証できるようにする）。
 /// 2. dispatch 後、`dialog` パーツの `hidden` を `state.is_open()` へ反映
 ///    する（`number_input_browser.rs::wire_with_dom_reflection` と同型の
 ///    最小限の DOM 反映。`crate::command::wiring::handle_document_keydown`
 ///    は dispatch 後に生きた DOM の `dialog` を再解決して `hidden` の有無
 ///    で input へ `focus()` するかを判定するため、この反映が無いと
-///    Cmd/Ctrl+K 後の focus 検証が実利用者の再描画を経ない分だけ成立しない、
-///    Bugbot Medium 是正）。
+///    Cmd/Ctrl+K 後の focus 検証が実利用者の再描画を経ない分だけ成立しない）。
 fn wire(root: Element, command: Command) -> (Rc<RefCell<Command>>, ActionLog) {
     let component = Rc::new(RefCell::new(command));
     let log: ActionLog = Rc::new(RefCell::new(Vec::new()));
@@ -483,16 +479,16 @@ fn build_command_into_with_ids(
     (container, input, item_elements)
 }
 
-/// codex-review P1・Bugbot High 是正の回帰テスト: 絞り込みの dispatch
+/// 回帰テスト: 絞り込みの dispatch
 /// （[`fandhe_frontend_wasm_full::command::ACTION_INPUT`]）が構造フォール
 /// バック（`[data-part="root"]` を含むコンテナ丸ごとの差し替え）を誘発
 /// しても、`hidden` 反映が失われず**生きた（新しい）DOM**へ正しく届くこと
 /// を検証する（`crates/wasm-full/src/command.rs` モジュール冒頭 doc
 /// 「DOM 同期契約」節、`keynav_browser.rs::
 /// combobox_closed_arrow_down_opens_after_full_subtree_replacement_still_sets_highlight`
-/// と同型のシナリオ）。修正前の実装（dispatch 前に解決した要素へ直接
-/// 書き込む）ではこのテストは古い（detach 済みの）item へ `hidden` を
-/// 書いてしまい、生きた DOM 側の `search` item が可視のまま残って失敗する。
+/// と同型のシナリオ）。dispatch 前に解決した要素へ直接書き込む実装では
+/// 古い（detach 済みの）item へ `hidden` を書いてしまい、生きた DOM 側の
+/// `search` item が可視のまま残って失敗する。
 #[wasm_bindgen_test]
 fn typing_query_after_full_subtree_replacement_still_reflects_filter() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -582,14 +578,13 @@ fn typing_query_after_full_subtree_replacement_still_reflects_filter() {
     );
 }
 
-/// codex-review P1（選択 dispatch 後にも絞り込み状態を再反映する）・
-/// Bugbot High（command.rs#L1084-L1096）是正の回帰テスト: 絞り込み後に
+/// 回帰テスト（選択 dispatch 後にも絞り込み状態を再反映する）: 絞り込み後に
 /// `ArrowDown` を押すと（可視候補が複数あり選択位置が実際に動くため）
 /// [`fandhe_frontend_wasm_full::command::ACTION_SELECT`] が dispatch され、
 /// それが構造フォールバック（コンテナ丸ごとの差し替え）を誘発する。この
 /// 再描画はフィルタ関心（DOM-only）を知らないため `search` item は可視の
 /// まま出力される。`handle_keydown` の `MoveSelection` 分岐が dispatch 後に
-/// `reflect_filter` で再同期しない修正前の実装では、この再描画後も
+/// `reflect_filter` で再同期しない実装では、この再描画後も
 /// `search` が可視のままになり、続くキー操作で非一致候補を選択・実行
 /// できてしまう（本テストの意図）。
 #[wasm_bindgen_test]
@@ -717,13 +712,12 @@ fn arrow_key_after_dispatch_re_syncs_filter_across_full_subtree_replacement() {
     );
 }
 
-/// codex-review P1（選択 dispatch 後にも絞り込み状態を再反映する）・
-/// Bugbot High（command.rs#L1185-L1201）是正の回帰テスト: 絞り込み後に
+/// 回帰テスト（選択 dispatch 後にも絞り込み状態を再反映する）: 絞り込み後に
 /// 可視候補（絞り込み前と別の item）をクリックすると
 /// [`fandhe_frontend_wasm_full::command::ACTION_SELECT`]/
 /// [`fandhe_frontend_wasm_full::command::ACTION_EXECUTE`] が dispatch され、
 /// それが構造フォールバック再描画を誘発する。`handle_click` が dispatch 後に
-/// `reflect_filter` で再同期しない修正前の実装では、この再描画後も
+/// `reflect_filter` で再同期しない実装では、この再描画後も
 /// 非一致候補が可視のまま残る（`arrow_key_after_dispatch_...` と同型の
 /// シナリオ、契機がクリックである点のみ異なる）。
 #[wasm_bindgen_test]
@@ -823,16 +817,15 @@ fn clicking_item_after_filter_re_syncs_filter_across_full_subtree_replacement() 
     );
 }
 
-/// codex-review P1（選択維持時も `aria-activedescendant` を同期する）・
-/// Bugbot Medium（command.rs#L667-L670）是正の回帰テスト: 絞り込みを
+/// 回帰テスト（選択維持時も `aria-activedescendant` を同期する）: 絞り込みを
 /// 2 段階で進め、2 段階目で選択中候補が可視のまま維持される
 /// （[`SelectionPlan::Keep`]）状況を作る。構造フォールバック再描画（呼び
 /// 出し側は `Command::input` へ `activedescendant: None` を渡す構成、
 /// 実アプリで選択中 item の id を把握せず再描画するケースを模す）を経ても、
 /// `input` の `aria-activedescendant` が選択中 item の id を指したまま
-/// 復元されることを検証する。修正前の `SelectionPlan::Keep => {}` は
-/// 完全な no-op であり、再描画後の新しい `input` に
-/// `aria-activedescendant` が一切設定されないままになっていた。
+/// 復元されることを検証する。`SelectionPlan::Keep => {}` が完全な no-op
+/// だと、再描画後の新しい `input` に `aria-activedescendant` が一切
+/// 設定されないままになる。
 #[wasm_bindgen_test]
 fn typing_further_while_selection_unchanged_restores_aria_activedescendant_after_replacement() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1170,7 +1163,7 @@ fn arrow_key_with_modifier_or_during_ime_composition_is_noop() {
 
 /// Shift 付きの ArrowDown/Home/End は no-op（`prevent_default()` されず、
 /// 選択状態も変化せず、`on_action` へも何も dispatch されない）ことを
-/// 検証する（codex-review P1 是正、イシュー #2069）。`Modifiers`
+/// 検証する。`Modifiers`
 /// （Ctrl/Alt/Meta のみ）を経由する既存の
 /// `arrow_key_with_modifier_or_during_ime_composition_is_noop` では
 /// Shift 単体を再現できないため独立したテストとして追加する。省略すると
@@ -1298,13 +1291,12 @@ fn clicking_item_selects_then_executes() {
 
 /// `event.target()` が item ラベルのテキストノード（`fandhe_frontend_core::
 /// text` で描画される、`vec![text(*label)]` の子ノード）であっても
-/// `select`/`command:execute` が dispatch されることを検証する（Cursor
-/// Bugbot High 是正、イシュー #2069）。従来は `target` の `Element` への
-/// キャストのみを試み、失敗時に即 return していたため、item のラベル
-/// 文字列を直接クリックすると `closest(ITEM_SELECTOR)` に到達できず、
-/// 通常のクリック操作でコマンドが一切実行されなかった
+/// `select`/`command:execute` が dispatch されることを検証する。
+/// `target` の `Element` へのキャストのみを試み、失敗時に即 return すると、
+/// item のラベル文字列を直接クリックしても `closest(ITEM_SELECTOR)` に
+/// 到達できず、通常のクリック操作でコマンドが一切実行されない
 /// （`handle_mousedown` 側は同じ状況で `parent_element` へフォールバック
-/// しており、`handle_click` 側のみ取りこぼしていた不整合、
+/// しており、`handle_click` 側のみ取りこぼす不整合、
 /// `mousedown_on_text_node_target_prevents_default` と対）。
 #[wasm_bindgen_test]
 fn clicking_item_text_label_selects_then_executes() {
@@ -1372,10 +1364,9 @@ fn clicking_disabled_item_is_noop() {
 
 /// item 内に配置された独立インタラクティブ要素（`button`）をクリックしても
 /// 祖先 item を解決した `select`/`command:execute` が dispatch されないこと
-/// を検証する（Cursor Bugbot Medium 是正、イシュー #2069）。従来は
-/// `handle_mousedown` が既定動作を尊重する一方 `handle_click` のみが
-/// `INDEPENDENT_INTERACTIVE_SELECTOR` を見ずに祖先 item まで遡って
-/// dispatch し `stop_propagation()` まで行っていた
+/// を検証する。`handle_mousedown` が既定動作を尊重する一方 `handle_click`
+/// のみが `INDEPENDENT_INTERACTIVE_SELECTOR` を見ずに祖先 item まで遡って
+/// dispatch し `stop_propagation()` まで行うのは不整合になる
 /// （`mousedown_on_independent_select_inside_dialog_is_not_prevented` と
 /// 対で click 経路を固定する）。item 本体（テキストラベル部分）への
 /// クリックは従来どおり 2 アクション dispatch されることも併せて確認する。
@@ -1426,12 +1417,11 @@ fn clicking_independent_control_inside_item_does_not_dispatch() {
 
 /// Command を Tabs content や ScrollArea viewport 等、`tabindex="0"` を
 /// 固定で持つ外側パネルの内側へ合成配置した場合でも、通常の item クリック
-/// が `select`/`command:execute` を dispatch し続けることを検証する
-/// （codex-review P1 是正、イシュー #2069）。`INDEPENDENT_INTERACTIVE_
-/// SELECTOR` の除外判定は `Element::closest` が祖先方向へ無制限に探索
-/// する性質上、`root` の外側にある外側パネルの `tabindex="0"` まで誤って
-/// 一致させてしまい、通常の item クリックまで無効化する不具合があった。
-/// 一致した要素が `root` 配下に実在する場合のみ除外対象とする修正の回帰
+/// が `select`/`command:execute` を dispatch し続けることを検証する。
+/// `INDEPENDENT_INTERACTIVE_SELECTOR` の除外判定は `Element::closest` が
+/// 祖先方向へ無制限に探索する性質上、`root` の外側にある外側パネルの
+/// `tabindex="0"` まで誤って一致させてしまい、通常の item クリックまで無効化し得る。
+/// 一致した要素が `root` 配下に実在する場合のみ除外対象とすることの回帰
 /// テスト。
 #[wasm_bindgen_test]
 fn clicking_item_inside_ancestor_tabindex_panel_still_dispatches() {
@@ -1530,14 +1520,14 @@ fn escape_without_open_dialog_is_noop() {
     assert!(log.borrow().is_empty());
 }
 
-/// codex-review P1 是正の回帰テスト: `dialog` パーツに
+/// 回帰テスト: `dialog` パーツに
 /// `data-close-on-escape="false"`（`crate::overlay::close_on_escape_for`
 /// の opt-out 属性）が付いている場合、open な dialog 内の Escape でも
 /// [`fandhe_frontend_wasm_full::command::ACTION_CLOSE`] を dispatch しない
 /// こと、および `keydown_event` の既定動作を妨げない（`prevent_default()`
 /// を呼ばない）ことを検証する（`crates/wasm-full/src/command.rs` モジュール
-/// 冒頭 doc「`OverlayKind::Command` と Escape の収束」節）。修正前の実装は
-/// この属性を無視して無条件に dispatch していた。
+/// 冒頭 doc「`OverlayKind::Command` と Escape の収束」節）。この属性を
+/// 無視して無条件に dispatch してはならない。
 #[wasm_bindgen_test]
 fn escape_with_data_close_on_escape_false_is_noop() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1659,13 +1649,13 @@ fn ctrl_alt_k_and_ctrl_meta_k_do_not_toggle() {
     assert!(!component.borrow().is_open(), "Ctrl+Meta+K は no-op");
 }
 
-/// Cursor Bugbot 是正の回帰テスト（イシュー #2069）: Cmd/Ctrl+K の
+/// 回帰テスト: Cmd/Ctrl+K の
 /// 押しっぱなしによるキーリピート（`repeat: true`）の keydown でも
 /// `prevent_default()` が呼ばれる（＝ `window.dispatch_event` の戻り値が
-/// `false`）ことを検証する。修正前はキーリピート guard が
-/// `prevent_default()` より前に return していたため、2 回目以降の
+/// `false`）ことを検証する。キーリピート guard が
+/// `prevent_default()` より前に return すると、2 回目以降の
 /// keydown でブラウザ既定のショートカット（Chrome の検索/アドレスバー等）
-/// を止められなかった。dispatch（toggle の再発火）自体は repeat 中は
+/// を止められない。dispatch（toggle の再発火）自体は repeat 中は
 /// 引き続き無視されることも合わせて確認する（チラつき防止の既存契約を
 /// 弱めない）。
 #[wasm_bindgen_test]
@@ -1769,15 +1759,15 @@ fn input_with_data_action_input_does_not_double_dispatch_but_still_reflects_filt
     );
 }
 
-/// codex-review P1 是正の回帰テスト（イシュー #2069）: `data-action-input`
+/// 回帰テスト: `data-action-input`
 /// を持つ input の `"input"` dispatch は本モジュール（`wire_command_events`）
 /// より先に `crate::events::wire_events` が担う。IME 変換中
 /// （`isComposing: true`）は `wire_events` 側の dispatch 自体を延期しないと、
 /// `wire_command_events` 側で `is_composing()` を確認する前に状態更新・
 /// 再描画（構造フォールバック含む）が起きて変換対象の input 要素ごと
-/// 差し替わり、変換が中断され得る。修正前は `wire_events` の `"input"`
-/// リスナーが IME 判定を持たず、`seen` に dispatch が記録され絞り込みも
-/// 反映されてしまっていた。
+/// 差し替わり、変換が中断され得る。`wire_events` の `"input"`
+/// リスナーが IME 判定を持たないと、`seen` に dispatch が記録され絞り込みも
+/// 反映されてしまう。
 #[wasm_bindgen_test]
 fn composing_input_with_data_action_input_is_not_dispatched_by_wire_events() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1814,7 +1804,7 @@ fn composing_input_with_data_action_input_is_not_dispatched_by_wire_events() {
     );
 }
 
-/// codex-review P1 是正の回帰テスト（イシュー #2069）: 上記
+/// 回帰テスト: 上記
 /// `composing_input_with_data_action_input_is_not_dispatched_by_wire_events`
 /// が示すとおり `crate::events::wire_events` は変換中の "input" dispatch を
 /// 延期するが、確定後にブラウザが必ず追加の "input" を発火するとは限らない
@@ -1943,9 +1933,8 @@ fn xss_payload_in_item_label_and_value_does_not_create_script_element() {
     // する。`document` 全体を対象にすると wasm-bindgen-test ハーネス自身が
     // ページに埋め込む `<script>`（テストバンドル読み込み用）や他テストの
     // 残置要素まで拾ってしまい、本コンポーネントの既定エスケープが正しく
-    // 機能していても常に失敗する（他 `*_browser.rs` の同種 XSS 回帰テストは
-    // いずれも `root`/`container` 限定、本テストのみ `document` 限定だった
-    // ことが原因の flaky FAIL、Bugbot/CI 指摘是正）。
+    // 機能していても常に失敗する（他の同種 XSS 回帰テストはいずれも
+    // `root`/`container` 限定で、`document` 限定だと flaky に失敗する）。
     assert!(
         root.query_selector("script").unwrap().is_none(),
         "既定エスケープにより <script> 要素は生成されない"
@@ -1981,14 +1970,14 @@ fn xss_payload_in_item_label_and_value_does_not_create_script_element() {
     let _ = items;
 }
 
-// --- (i) 無効化された Command での開閉ショートカット（codex-review P1、イシュー #2069） ---
+// --- (i) 無効化された Command での開閉ショートカット ---
 
 /// Command root に `data-disabled` を付けたとき、`document` 上の
 /// Cmd/Ctrl+K が [`fandhe_frontend_headless_ui::command::CommandAction::
 /// Toggle`] を dispatch せず、`input` へのフォーカス移動も起きないことを
-/// 検証する（codex-review P1 是正: 従来は dialog の存在だけで toggle が
-/// dispatch され、`handle_keydown`/`handle_input`/`handle_click` が採用する
-/// `has_disabled_ancestor` の無効化契約と不整合だった）。
+/// 検証する（dialog の存在だけで toggle が dispatch されると、
+/// `handle_keydown`/`handle_input`/`handle_click` が採用する
+/// `has_disabled_ancestor` の無効化契約と不整合になる）。
 #[wasm_bindgen_test]
 fn disabled_root_ignores_toggle_shortcut_and_does_not_focus_input() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -2016,15 +2005,15 @@ fn disabled_root_ignores_toggle_shortcut_and_does_not_focus_input() {
     );
 }
 
-// --- (j) 選択項目のスクロール追随（codex-review P1、イシュー #2069） ---
+// --- (j) 選択項目のスクロール追随 ---
 
 /// `list` パーツに `overflow-y: auto` + 固定 `height`（アプリ側のスクロール
 /// 可能な候補リスト構成、`keynav_browser.rs::
 /// select_open_arrow_down_scrolls_highlighted_item_into_view_when_content_overflows`
 /// と同型の可視領域制約）を与え、末尾項目（初期スクロール位置では不可視）
 /// まで ArrowDown で選択を移動させると `list.scroll_top` が 0 から動く
-/// （スクロール追随が発生したことの直接証拠）ことを検証する（codex-review
-/// P1 是正: `crate::keynav::wiring::scroll_item_into_view_if_needed` を
+/// （スクロール追随が発生したことの直接証拠）ことを検証する
+/// （`crate::keynav::wiring::scroll_item_into_view_if_needed` を
 /// Command の `sync_selection`/`write_selection_plan` から再利用した回帰
 /// 固定）。
 #[wasm_bindgen_test]
@@ -2070,17 +2059,17 @@ fn arrow_down_scrolls_selected_item_into_view_when_list_overflows() {
     );
 }
 
-// --- (k) group 祖先の data-disabled（codex-review P1、イシュー #2069） ---
+// --- (k) group 祖先の data-disabled ---
 
-/// codex-review P1 是正の回帰テスト: `group`（`role="group"`）に
+/// 回帰テスト: `group`（`role="group"`）に
 /// `data-disabled` を付けた構成で、矢印キーの自動選択候補判定
 /// （`selection_sync_plan`）が item 自身の属性だけを見る
 /// `keynav::wiring::disabled_flags` ではなく、祖先込みで判定する
 /// `item_disabled_flags`（内部で `has_disabled_ancestor` を使う）を使う
-/// ことを検証する。修正前は group 配下の item 自身に `data-disabled` が
-/// 無いため誤って選択候補になっていた（Enter 実行・クリックは
+/// ことを検証する。item 自身だけを見ると group 配下の item に
+/// `data-disabled` が無いため誤って選択候補になる（Enter 実行・クリックは
 /// `has_disabled_ancestor` で祖先無効化を確認するため、矢印キー選択だけ
-/// 契約が不一致だった）。
+/// 契約が不一致になる）。
 #[wasm_bindgen_test]
 fn arrow_down_skips_item_disabled_via_group_ancestor() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -2161,17 +2150,16 @@ fn arrow_down_skips_item_disabled_via_group_ancestor() {
     );
 }
 
-// --- (l) 配線 root 自体の data-disabled と detach（codex-review P1、
-//     イシュー #2069） ---
+// --- (l) 配線 root 自体の data-disabled と detach ---
 
-/// codex-review P1 是正の回帰テスト: `data-action-input` を持つ input の
+/// 回帰テスト: `data-action-input` を持つ input の
 /// 先行 dispatch（`crate::events::wire_events`）が構造フォールバックで
 /// 配線 root の子だけを差し替えた後、古い（detach 済みの） input 要素上で
 /// 発火した `"input"` イベントに対し、`handle_input` 冒頭の disabled 判定
 /// （`has_disabled_ancestor(root, target_element)`）は detach 済みの
 /// `target_element` から `root` へ祖先を辿れず `root` 自身の
-/// `data-disabled` を見逃してしまう（修正前の実装）。`root` 自身の属性を
-/// 直接確認する経路を追加したことで、detach 後もこの状況が
+/// `data-disabled` を見逃し得る。`root` 自身の属性を
+/// 直接確認する経路により、detach 後もこの状況が
 /// no-op になることを検証する。
 #[wasm_bindgen_test]
 fn data_action_input_dispatch_is_noop_when_wiring_root_disabled_survives_child_detach() {
@@ -2268,8 +2256,7 @@ fn data_action_input_dispatch_is_noop_when_wiring_root_disabled_survives_child_d
     );
 }
 
-// --- (m) IME 確定（compositionend）時の補完 dispatch（codex-review P1、
-// イシュー #2069） ---
+// --- (m) IME 確定（compositionend）時の補完 dispatch ---
 
 /// `handle_input` は変換中（`isComposing`）の "input" を延期し、確定後に
 /// 追加で発火する "input" で反映される前提を置いていたが、この前提は
@@ -2354,8 +2341,7 @@ fn trailing_input_event_after_compositionend_with_same_value_does_not_double_dis
     );
 }
 
-// --- (n) command:execute の実行フックが移したフォーカスの尊重
-// （codex-review P1、イシュー #2069） ---
+// --- (n) command:execute の実行フックが移したフォーカスの尊重 ---
 
 /// `command:execute`（[`fandhe_frontend_wasm_full::command::ACTION_EXECUTE`]）
 /// のアプリ側実行フックが、実行先の別要素（エディタ相当、Command の外側に
@@ -2404,8 +2390,7 @@ fn command_execute_focus_move_to_connected_element_is_respected() {
     );
 }
 
-// --- (o) item 以外の mousedown も input のフォーカスを維持する
-// （Cursor Bugbot Medium、イシュー #2069） ---
+// --- (o) item 以外の mousedown も input のフォーカスを維持する ---
 
 /// item 以外（`list`/`dialog`/`empty` 等）の mousedown でブラウザ既定動作
 /// （フォーカス移動）が起きると、`input` から blur し、以降
@@ -2459,11 +2444,10 @@ fn mousedown_on_input_itself_is_not_prevented() {
 
 /// `event.target()` がテキストノード（`fandhe_frontend_core::text` で
 /// 描画される空メッセージ等）であっても `prevent_default()` が呼ばれる
-/// ことを検証する（Cursor Bugbot Medium 是正、イシュー #2069）。従来は
-/// `target` の `Element` へのキャストのみを試み、失敗時に即 return して
-/// いたため、テキストノード直接クリックで `input` から blur し、以降の
-/// 矢印キー・入力・Escape が `input` を再クリックするまで無反応になって
-/// いた。
+/// ことを検証する。`target` の `Element` へのキャストのみを試み、失敗時に
+/// 即 return すると、テキストノード直接クリックで `input` から blur し、
+/// 以降の矢印キー・入力・Escape が `input` を再クリックするまで無反応に
+/// なる。
 #[wasm_bindgen_test]
 fn mousedown_on_text_node_target_prevents_default() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -2504,7 +2488,7 @@ fn mousedown_on_text_node_target_prevents_default() {
 /// `select` のような、Command のパーツではない独立したインタラクティブ
 /// 要素が併設され得る。この `select` への mousedown は `prevent_default()`
 /// されず、ブラウザ既定のフォーカス移動・選択操作が妨げられないことを
-/// 検証する（codex-review P1 是正、イシュー #2069）。
+/// 検証する。
 #[wasm_bindgen_test]
 fn mousedown_on_independent_select_inside_dialog_is_not_prevented() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -2581,7 +2565,7 @@ fn mousedown_on_descendant_of_independent_interactive_element_is_not_prevented()
 /// Command を Tabs content や ScrollArea viewport 等、`tabindex="0"` を
 /// 固定で持つ外側パネルの内側へ合成配置した場合でも、通常の item への
 /// mousedown が `input` のフォーカス維持のため引き続き `prevent_default()`
-/// されることを検証する（codex-review P1 是正、イシュー #2069）。
+/// されることを検証する。
 /// `INDEPENDENT_INTERACTIVE_SELECTOR` の除外判定は `Element::closest` が
 /// 祖先方向へ無制限に探索する性質上、`root` の外側にある外側パネルの
 /// `tabindex="0"` まで誤って一致させてしまい、item への mousedown まで
@@ -2638,7 +2622,7 @@ fn mousedown_on_item_inside_ancestor_tabindex_panel_prevents_default() {
 /// は `wire()` の `root` 引数へ Command 自身の `ROOT_SELECTOR` 要素を渡して
 /// いたため、`tabindex="0"` パネルは元々その `root` の外側（`root.contains`
 /// が false）であり、独立コントロール除外判定の祖先探索範囲を `root` で
-/// 判定していた旧実装でも誤検知を再現できていなかった（実運用の
+/// 判定する実装でも誤検知を再現できない（実運用の
 /// `Runtime::wire_command` は Command 自身の root ではなく、Tabs content/
 /// ScrollArea viewport を含むアプリ全体の Runtime mount root を
 /// `wire_command_events` へ渡すため、パネルは `root` の**内側**に位置し
@@ -2646,8 +2630,7 @@ fn mousedown_on_item_inside_ancestor_tabindex_panel_prevents_default() {
 /// `root` を「パネルの外側にあるアプリ全体の Runtime root」に変え、
 /// Command の `ROOT_SELECTOR` 要素より広い `wired_root` を再現したうえで
 /// item クリックが引き続き `select`/`command:execute` を dispatch する
-/// ことを検証する（codex-review P1 再是正・Cursor Bugbot High 是正の
-/// 直接回帰テスト、イシュー #2069）。
+/// ことを検証する。
 #[wasm_bindgen_test]
 fn clicking_item_inside_ancestor_tabindex_panel_still_dispatches_when_wired_root_is_wider() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -2717,8 +2700,7 @@ fn clicking_item_inside_ancestor_tabindex_panel_still_dispatches_when_wired_root
 /// [`clicking_item_inside_ancestor_tabindex_panel_still_dispatches_when_wired_root_is_wider`]
 /// の mousedown 版。`wired_root` がパネルより広い実運用構成でも、item への
 /// mousedown が引き続き `prevent_default()` される（`input` のフォーカス
-/// 維持が妨げられない）ことを検証する（codex-review P1 再是正の直接回帰
-/// テスト、イシュー #2069）。
+/// 維持が妨げられない）ことを検証する。
 #[wasm_bindgen_test]
 fn mousedown_on_item_inside_ancestor_tabindex_panel_prevents_default_when_wired_root_is_wider() {
     let document = web_sys::window().unwrap().document().unwrap();

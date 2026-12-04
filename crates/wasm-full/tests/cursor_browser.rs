@@ -104,9 +104,9 @@ fn wiring_does_not_mark_root_active_until_position_known() {
     wire_cursor_with_env(root.clone(), false, false).expect("wire_cursor_with_env must not fail");
 
     // 有効な座標がまだ無い配線直後は CURSOR_ACTIVE_ATTR を付与しない
-    // （ネイティブカーソルは隠さない）。PR #2583 レビュー指摘 P1: 無条件
-    // 付与すると、ネイティブカーソルだけが先に隠れカスタムカーソルは
-    // hidden のままという「両方消える」窓が生じていた。
+    // （ネイティブカーソルは隠さない）。無条件付与すると、ネイティブ
+    // カーソルだけが先に隠れカスタムカーソルは hidden のままという
+    // 「両方消える」窓が生じる。
     assert_eq!(attr(&root, CURSOR_ACTIVE_ATTR), None);
     assert_eq!(attr(&cursor_el, CURSOR_STATE_ATTR), Some("hidden".into()));
 }
@@ -159,8 +159,7 @@ fn pointermove_into_non_target_area_transitions_hidden_to_idle() {
 
     // opt-in 対象を持たない root 自身への初回移動（`hover_target` は
     // `None` のまま変化しないため、`is_same` の判定だけでは
-    // `"hidden"` → `"idle"` へ遷移しない不具合の回帰テスト
-    // （イシュー #2542 レビュー指摘）。
+    // `"hidden"` → `"idle"` へ遷移しない不具合の回帰テスト。
     dispatch_pointer_event(&root, "pointermove", "mouse", 5, 5);
 
     assert_eq!(attr(&cursor_el, CURSOR_STATE_ATTR), Some("idle".into()));
@@ -183,7 +182,7 @@ fn pointerout_true_leave_hides_cursor() {
     assert_eq!(attr(&cursor_el, CURSOR_STATE_ATTR), Some("hidden".into()));
 }
 
-/// codex-review 指摘の回帰（PR #2583、discussion_r4020369847）: 真の離脱で
+/// 回帰: 真の離脱で
 /// カーソルを `hidden` にする際、`root` の [`CURSOR_ACTIVE_ATTR`] が残留
 /// すると `cursor: none !important` が効いたままネイティブカーソルも
 /// 表示されない。離脱で外れ、再入場（有効な座標を得た pointermove）で
@@ -215,7 +214,7 @@ fn pointerout_true_leave_clears_root_active_attr_and_reentry_restores_it() {
     );
 }
 
-/// Cursor Bugbot 指摘の回帰（PR #2583 レビュー）: 構造再描画でホバー中の
+/// 回帰: 構造再描画でホバー中の
 /// 対象ノードが除去されると、ブラウザは `relatedTarget` を確定できない
 /// まま `pointerout` を発火させることがある。座標が `root` の矩形内に
 /// 留まっている限り、これを「真の離脱」と誤判定して `last_pointer` を
@@ -345,7 +344,7 @@ async fn sleep_ms(ms: i32) {
         .expect("timeout promise must resolve");
 }
 
-/// イシュー #2583 レビュー指摘の回帰: `Runtime::apply_subtree_swap`
+/// 回帰: `Runtime::apply_subtree_swap`
 /// （`root` 自身は差し替えず子だけを丸ごと入れ替える構造フォールバック
 /// 再描画）を模して、配線済みの `cursor_el`/`target` を `root` から
 /// 取り除き新しい要素へ差し替える。`MutationObserver` 経由で
@@ -419,8 +418,7 @@ async fn cursor_element_is_resynced_after_structural_rerender() {
 }
 
 /// 再描画でカーソル要素自体が消えた場合、[`CURSOR_ACTIVE_ATTR`] が
-/// 外れてネイティブカーソルが復元されることの回帰
-/// （イシュー #2583 レビュー指摘）。
+/// 外れてネイティブカーソルが復元されることの回帰。
 #[wasm_bindgen_test]
 async fn cursor_active_attr_is_removed_when_cursor_element_disappears() {
     let document = web_sys::window().unwrap().document().unwrap();

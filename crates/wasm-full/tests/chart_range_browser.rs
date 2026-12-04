@@ -629,8 +629,8 @@ fn keydown_event(key: &str) -> KeyboardEvent {
 
 /// line-chart 相当の `series-line`（`data-series` のみ・`data-index` を
 /// 持たない）1 本 + 凡例 trigger 1 件を `container_id` 配下へ構築する
-/// （イシュー #2134 codex-review 指摘: `[data-index]` のみを対象にして
-/// いた `sync_chart` がこれらの要素を取りこぼしていた回帰の検証用）。
+/// （`[data-index]` のみを対象にすると `sync_chart` がこれらの要素を
+/// 取りこぼす回帰の検証用）。
 fn series_only_markup(container_id: &str) {
     let series_line = el(
         "path",
@@ -708,10 +708,9 @@ fn series_only_marks_without_data_index_sync_with_legend_toggle() {
 /// bar 1 件（`data-index="0" data-series="b"`）が SSR 時点で既に
 /// `data-hidden`（`BarChartProps::hidden_series` 相当）を持ち、`toggle-group`
 /// による期間切替コントロールのみが配線され、凡例 trigger は一切存在
-/// しない構成を `container_id` 配下へ構築する（イシュー #2134
-/// codex-review 指摘: 凡例なしで期間コントロールだけを配線すると、
-/// マウント直後の `sync_all` が SSR の非表示設定を「凡例なし＝全件表示」
-/// へ誤って解除してしまっていた回帰の検証用）。
+/// しない構成を `container_id` 配下へ構築する（凡例なしで期間コントロール
+/// だけを配線すると、マウント直後の `sync_all` が SSR の非表示設定を
+/// 「凡例なし＝全件表示」へ誤って解除してしまう回帰の検証用）。
 fn declared_hidden_without_legend_markup(container_id: &str) {
     fn bar(series: &'static str, hidden: bool) -> fandhe_frontend_core::Node {
         let mut attrs = vec![
@@ -827,11 +826,10 @@ fn disabled_range_item_click_is_rejected() {
 
 /// hit-area 3 件（`data-index` 0/1/2）+ readonly な期間切替 select
 /// （`data-value="30d"` の item が `data-range-from="1"`/`data-range-to="3"`
-/// を持つ）を `container_id` 配下へ構築する（イシュー #2134 codex-review
-/// 指摘: `SelectProps::readonly` による `data-readonly` は
-/// `headless_ui::select::item` 自身ではなく `root`/`trigger` へ付与される
-/// 設計〔`SelectProps::readonly` rustdoc 参照〕であるため、`item` 自身では
-/// なく `root` へ `data-readonly` を付与する）。
+/// を持つ）を `container_id` 配下へ構築する（`SelectProps::readonly` による
+/// `data-readonly` は `headless_ui::select::item` 自身ではなく
+/// `root`/`trigger` へ付与される設計〔`SelectProps::readonly` rustdoc
+/// 参照〕であるため、`item` 自身ではなく `root` へ `data-readonly` を付与する）。
 fn readonly_select_range_markup(container_id: &str) {
     fn hit_area(index: &'static str) -> fandhe_frontend_core::Node {
         el(
@@ -893,9 +891,9 @@ fn readonly_select_range_markup(container_id: &str) {
         .set_inner_html(&html);
 }
 
-/// イシュー #2134 codex-review 指摘: 従来は `data-disabled` のみを確認
-/// しており、`SelectProps::readonly` による `data-readonly`（`root` へ
-/// 付与、`item` 自身には付かない）を無視していた。readonly な select の
+/// `data-disabled` だけでなく `SelectProps::readonly` による
+/// `data-readonly`（`root` へ付与、`item` 自身には付かない）も判定する。
+/// readonly な select の
 /// 表示中 item をクリックしても、既存 headless dispatch
 /// （`crate::headless::instance_is_readonly` と同じ「最も近い同 scope の
 /// root」契約）と同様に `data-range` を書き換えないことを固定する。
@@ -931,9 +929,9 @@ fn readonly_select_range_item_click_is_rejected() {
 
 /// hit-area 3 件（`data-index` 0/1/2）+ 期間切替 toggle-group（`data-value`
 /// `"invalid"` の item が `data-range-from="not-a-number"`
-/// `data-range-to="2"` を持つ）を `container_id` 配下へ構築する（イシュー
-/// #2134 codex-review 指摘: 存在する境界属性がパース不能な場合の
-/// fail-closed 挙動の検証用。属性欠落〔既定値適用〕とは区別する）。
+/// `data-range-to="2"` を持つ）を `container_id` 配下へ構築する（存在する
+/// 境界属性がパース不能な場合の fail-closed 挙動の検証用。
+/// 属性欠落〔既定値適用〕とは区別する）。
 fn invalid_range_bound_markup(container_id: &str) {
     fn hit_area(index: &'static str) -> fandhe_frontend_core::Node {
         el(
@@ -1056,8 +1054,7 @@ fn keyboard_home_skips_hidden_hit_areas_after_range_change() {
 
     // カテゴリ 2（hit2）から "Home" を押す。非表示 hit-area を除外して
     // いなければ全 hit-area 中の先頭（カテゴリ 0、非表示）へ移動して
-    // しまう（イシュー #2134 codex-review 指摘）。修正後は可視集合の
-    // 先頭（カテゴリ 1）へ移動する。
+    // しまう。可視集合の先頭（カテゴリ 1）へ移動する。
     let event = keydown_event("Home");
     hit2.dispatch_event(event.as_ref())
         .expect("dispatch_event must not fail");
@@ -1077,11 +1074,10 @@ fn keyboard_home_skips_hidden_hit_areas_after_range_change() {
 
 /// [`full_chart_markup`] の `svg[data-part="root"]`（hit-area 3 件）
 /// から hit-area 3 件と tooltip-layer 一式を取り除いた最小マークアップを
-/// `container_id` 配下へ構築する（`show_tooltip: false` 構成の再現、
-/// イシュー #2134 codex-review 指摘: `total_categories` が hit-area の
-/// みを数えていたため、hit-area が出力されない `show_tooltip: false`
-/// 構成では常に `0` になり `data-range-to` 省略時の既定値（カテゴリ数）
-/// が壊れていた）。bar 6 件（`data-index` 0/1/2 × `data-series` a/b）の
+/// `container_id` 配下へ構築する（`show_tooltip: false` 構成の再現。
+/// `total_categories` が hit-area のみを数えると、hit-area が出力されない
+/// `show_tooltip: false` 構成では常に `0` になり `data-range-to` 省略時の
+/// 既定値（カテゴリ数）が壊れる）。bar 6 件（`data-index` 0/1/2 × `data-series` a/b）の
 /// み残し、toggle-group item は `data-range-from="1"` のみを持ち
 /// `data-range-to` を省略する（既定値 = 総カテゴリ数 = 3 を要求する
 /// テストケース）。
@@ -1169,9 +1165,9 @@ fn total_categories_without_tooltip_uses_indexed_elements_not_hit_area() {
     );
 
     // `data-range-to` 省略時の既定値は総カテゴリ数（3）でなければならない。
-    // hit-area が 1 件も無いため、修正前は `total_categories` が `0` を
-    // 返し `to(0) <= from(1)` で範囲自体が無効化され、カテゴリ 0 が
-    // 非表示にならなかった（イシュー #2134 codex-review 指摘）。
+    // hit-area が 1 件も無いため、`total_categories` が `0` を返すと
+    // `to(0) <= from(1)` で範囲自体が無効化され、カテゴリ 0 が
+    // 非表示にならない。
     let bar_a0 = indexed(
         &container,
         "[data-scope=\"bar-chart\"][data-part=\"bar\"]",
@@ -1320,10 +1316,9 @@ fn div_root_chart_tooltip_layer_is_found_as_svg_sibling_not_root_sibling() {
     assert!(point0.has_attribute("data-hidden"));
 
     // tooltip-layer は div root の子（svg の直後の兄弟）であり、
-    // `chart_root.next_element_sibling()`（旧実装）では発見できない。
-    // 修正後は `tooltip_layer_of` が svg を経由して解決し、範囲外
-    // カテゴリの tooltip 本体へ `hidden` を強制できる（イシュー #2134
-    // codex-review 指摘）。
+    // `chart_root.next_element_sibling()` では発見できない。
+    // `tooltip_layer_of` が svg を経由して解決し、範囲外
+    // カテゴリの tooltip 本体へ `hidden` を強制できる。
     let tooltip0 = indexed(
         &container,
         "[data-scope=\"chart\"][data-part=\"tooltip\"]",
@@ -1343,7 +1338,7 @@ fn range_item_click_reaches_handler_despite_headless_stop_propagation() {
     let _guard = RemoveOnDrop(container.clone());
     full_chart_markup("chart-range-test-capture");
     // capture フェーズのリスナーを外側 `container` へ登録する
-    // （イシュー #2134 codex-review 指摘の再現条件: 同一 click に対して
+    // （同一 click に対して
     // headless の bubble リスナーが `stop_propagation()` を呼んでも、
     // capture フェーズは必ず先に完了するため `handle_click` に届く）。
     wire_chart_range_events(container.clone()).expect("wiring must not fail");

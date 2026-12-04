@@ -1,5 +1,5 @@
-//! Dialog フォーカストラップ（`fandhe_frontend_wasm_full::focus_trap`、イシュー #586、
-//! 親 #584）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! Dialog フォーカストラップ（`fandhe_frontend_wasm_full::focus_trap`、イシュー #586）の
+//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/focus_trap.rs` の native 単体テスト（`#[cfg(test)]`）は
 //! DOM 非依存の純粋ロジック層（`should_trap`/`is_tabbable`/`initial_focus_index`/
@@ -19,10 +19,9 @@
 //! (b) `data-autofocus` 付き要素が優先される
 //! (c) tabbable ゼロの content では content 自身へ `tabindex="-1"` 付与のうえ
 //!     フォーカス。かつ、その状態での Tab は `prevent_default()` されフォーカスが
-//!     content 自身に留まる（イシュー #586 レビュー指摘・High の回帰）
+//!     content 自身に留まる
 //! (c') 裸の `[data-autofocus]`（`tabindex` 無しの非フォーカス可能要素）は
 //!      tabbable 候補から除外され、Tab 循環が固着せず後続要素へ進む
-//!      （イシュー #586 レビュー指摘・Medium の回帰）
 //! (d) 末尾要素フォーカス中の合成 Tab で先頭へ循環、先頭での Shift+Tab で
 //!     末尾へ循環（`default_prevented` も検証）
 //! (e) `pop_trap` で trigger（スナップショット済み active element）へフォーカス
@@ -144,7 +143,7 @@ fn mount_modal_dialog(
 
 /// 裸の `[data-autofocus]` を持つネイティブに非フォーカス可能な `<div>` を、
 /// tabbable な `<button>` 群の間に挟んだ Dialog content を組み立てる
-/// （イシュー #586 レビュー指摘（Medium）の回帰テスト専用フィクスチャ、
+/// （回帰テスト専用フィクスチャ、
 /// [`push_trap_ignores_bare_data_autofocus_div_and_cycle_keeps_working`] 参照）。
 fn mount_modal_dialog_with_non_focusable_autofocus_div(
     document: &Document,
@@ -299,7 +298,7 @@ fn push_trap_prefers_data_autofocus() {
     controller.pop_trap(index);
 }
 
-/// イシュー #586 レビュー指摘（Medium）の回帰テスト: 裸の
+/// 回帰テスト: 裸の
 /// `[data-autofocus]`（`tabindex` 無し、ネイティブに非フォーカス可能な
 /// `<div>`）は tabbable 候補から除外され、Tab 循環が固着せず後続の
 /// `<button>` へ正しく到達すること。
@@ -364,7 +363,7 @@ fn push_trap_focuses_content_itself_when_no_tabbable_children() {
     controller.pop_trap(index);
 }
 
-/// イシュー #586 レビュー指摘（High）の回帰テスト: tabbable な子が無い
+/// 回帰テスト: tabbable な子が無い
 /// 「空ダイアログ」で Tab を押しても、`content` 自身へフォーカスが固定され
 /// たまま `prevent_default()` されること（既定動作でフォーカスが
 /// `aria-modal` content の外へ漏れないこと）。

@@ -1,5 +1,5 @@
-//! `fandhe_frontend_wasm_full::headless_select`（イシュー #642/#1619）の
-//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::headless_select` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/headless_select.rs` 相当の native ユニットテストは
 //! `crates/wasm-full/src/headless_select.rs` 内の `#[cfg(test)]` モジュールが
@@ -7,8 +7,7 @@
 //! が実 DOM 上で item-text/item-indicator の `data-state`/`hidden` を
 //! 正しく反映し、かつインスタンス境界（`[data-scope="select"]
 //! [data-part="root"]`）を越えてネストした別 Select インスタンスの item を
-//! 誤って書き換えないことを検証する（codex-review P1 是正・Cursor 指摘、
-//! PR #1899）。
+//! 誤って書き換えないことを検証する。
 //!
 //! # 検証内容
 //!
@@ -25,7 +24,7 @@
 //!    内側 root を包むラッパー要素を `root` 引数に渡した場合、内側
 //!    インスタンスのみが同期され、外側インスタンスの value-text/item へ
 //!    一切波及しないこと（`closest(ROOT_SELECTOR)` が外側 root を誤って
-//!    返してしまう回帰の防止、codex-review P1 再指摘、イシュー #1619）。
+//!    返してしまう回帰の防止）。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -133,10 +132,9 @@ fn item_indicator_el(item: &Element) -> Element {
 }
 
 /// 検証 1: 選択変更後、item-text/item-indicator の `data-state`/`hidden` が
-/// 選択状態と一致する（codex-review P1 是正・Cursor Medium 指摘、イシュー
-/// #1619）。従来は親 item の `aria-selected`/`data-selected` のみ更新され、
-/// item-text/item-indicator は SSR 初期値 (`"closed"`/`hidden` 付与) の
-/// まま取り残されていた。
+/// 選択状態と一致する（親 item の `aria-selected`/`data-selected` だけでなく、
+/// item-text/item-indicator も SSR 初期値 (`"closed"`/`hidden` 付与) の
+/// まま取り残さない）。
 #[wasm_bindgen_test]
 fn sync_select_value_text_updates_item_text_and_indicator_data_state() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -211,10 +209,9 @@ fn sync_select_value_text_updates_item_text_and_indicator_data_state() {
 
 /// 検証 2: `root` 配下にネストした別 Select インスタンス（同じ
 /// `data-scope="select"`）が存在しても、外側インスタンスの同期は内側
-/// インスタンスの item へ波及しない（codex-review P1 是正、イシュー
-/// #1619。従来は `query_selector_all` が `root` 配下の全 Select item を
-/// 無差別に収集していたため、ネストした別インスタンスの item まで
-/// 書き換えてしまっていた）。
+/// インスタンスの item へ波及しない（`query_selector_all` で `root` 配下の
+/// 全 Select item を無差別に収集すると、ネストした別インスタンスの item
+/// まで書き換えてしまう）。
 #[wasm_bindgen_test]
 fn sync_select_value_text_does_not_leak_into_nested_select_instance() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -341,10 +338,9 @@ fn sync_select_value_text_does_not_leak_into_nested_select_instance() {
 /// 検証 3: `root` 配下にネストした別 Select インスタンス（trigger あり）が
 /// 存在し、外側インスタンス自身は trigger を省略する構成でも、外側の
 /// `data-placeholder-shown` 同期が内側インスタンスの trigger へ波及しない
-/// （codex-review P1 再指摘、イシュー #1619、PR #1899）。従来の
-/// `root.query_selector(TRIGGER_SELECTOR)` は素の文書順探索のため、外側が
+/// （`root.query_selector(TRIGGER_SELECTOR)` は素の文書順探索のため、外側が
 /// trigger を持たない場合に内側 Select の trigger を誤って掴んで書き換えて
-/// しまっていた。
+/// しまう）。
 #[wasm_bindgen_test]
 fn sync_select_value_text_does_not_leak_trigger_into_nested_select_instance() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -484,9 +480,8 @@ fn sync_select_value_text_does_not_leak_trigger_into_nested_select_instance() {
 }
 
 /// 検証 4: `root` 引数に anatomy root ではなく、それを包む素の `<div>`
-/// ラッパーを渡しても同期できる（`instance_boundary` の子孫探索経路、
-/// codex-review 由来の既存要件）。ネストが無い単純なラッパー配下ケースの
-/// 回帰確認（イシュー #1619、PR #1899 P1 是正の前提条件）。
+/// ラッパーを渡しても同期できる（`instance_boundary` の子孫探索経路）。
+/// ネストが無い単純なラッパー配下ケースの回帰確認。
 #[wasm_bindgen_test]
 fn sync_select_value_text_wires_through_plain_wrapper_without_nesting() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -519,9 +514,8 @@ fn sync_select_value_text_wires_through_plain_wrapper_without_nesting() {
 /// 検証 5: 「外側 Select root > ラッパー > 内側 Select root」の構成で、
 /// 内側 root を包むラッパー要素を `root` 引数として渡すと、内側インスタンス
 /// のみが同期され、外側インスタンスの value-text/item へは一切波及しない
-/// （codex-review P1 是正、イシュー #1619）。従来は `closest(ROOT_SELECTOR)`
-/// が外側 root を返してしまい、`own_scope_elements` が内側の value-text と
-/// item を全件除外して同期が停止する回帰があった。
+/// （`closest(ROOT_SELECTOR)` が外側 root を返すと、`own_scope_elements` が
+/// 内側の value-text と item を全件除外して同期が停止する）。
 #[wasm_bindgen_test]
 fn sync_select_value_text_resolves_boundary_to_inner_root_when_wrapper_nested_inside_outer_root() {
     let document = web_sys::window().unwrap().document().unwrap();

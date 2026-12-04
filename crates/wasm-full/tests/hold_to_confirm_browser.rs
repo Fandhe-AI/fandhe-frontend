@@ -1,6 +1,5 @@
 //! `fandhe_frontend_wasm_full::hold_to_confirm::wire_hold_to_confirm`
-//! （イシュー #2538）の実ブラウザ統合テスト（`wasm-pack test --headless
-//! --chrome`）。
+//! の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/src/hold_to_confirm.rs` の native テストは純粋関数
 //! （`hold_progress`/`parse_hold_duration_ms`）のみを検証済みである。
@@ -165,9 +164,8 @@ async fn holding_past_duration_confirms_and_dispatches_click_once() {
     assert_eq!(clicks.get(), 1, "確定時の合成 click は 1 回のみのはず");
 
     // 確定表示の自動リセット後、`data-state` の除去だけでなく進行度
-    // （塗りつぶし）も 0 へ戻ることを確認する（是正済みバグの回帰
-    // テスト: 以前は data-state だけ消えて塗りつぶしが 100% のまま
-    // 残留していた）。
+    // （塗りつぶし）も 0 へ戻ることを確認する（data-state だけ消えて
+    // 塗りつぶしが 100% のまま残留する不具合の回帰テスト）。
     sleep_ms(DEFAULT_CONFIRMED_RESET_TIMEOUT_MS + 200).await;
     assert_eq!(
         button.get_attribute("data-state"),
@@ -247,7 +245,7 @@ async fn holding_enter_key_confirms() {
     assert_eq!(clicks.get(), 1);
 }
 
-/// codex-review P1 指摘の回帰テスト: タッチ/ペンの暗黙 pointer capture 下
+/// 回帰テスト: タッチ/ペンの暗黙 pointer capture 下
 /// では要素外への物理移動でも `pointerleave` は発火しない
 /// （`hold_to_confirm.rs::handle_pointermove` rustdoc 参照）。本テストは
 /// 実際の暗黙 capture までは再現しないが、`pointerleave` を一切発火させず
@@ -292,11 +290,11 @@ async fn moving_pointer_outside_element_cancels_hold_via_hit_test() {
     );
 }
 
-/// codex-review P1 指摘の回帰テスト: 保持中に別の指（別 `pointer_id`）が
+/// 回帰テスト: 保持中に別の指（別 `pointer_id`）が
 /// 同じ要素へ重ねて `pointerdown` しても、追跡対象のポインタは最初の
 /// 指のまま変わらないことを確認する（`wiring::wire_candidate` の
 /// pointerdown ハンドラ `if pointerdown_session.active.get() { return; }`
-/// 是正の直接検証）。
+/// の直接検証）。
 ///
 /// 是正前は 2 本目の `pointerdown` が `pointer_id` を新しい指へ無条件に
 /// 上書きしていたため、その後の 1 本目の指の `pointermove`（要素外への
@@ -352,10 +350,10 @@ async fn additional_pointerdown_during_active_hold_does_not_hijack_tracked_point
     );
 }
 
-/// codex-review P1 指摘の回帰テスト: ウィンドウ全体がフォーカスを失う
+/// 回帰テスト: ウィンドウ全体がフォーカスを失う
 /// （Alt+Tab 等）と保持が中断されることを確認する
 /// （`wiring::wire_global_interruption_guards` の `window` `blur`
-/// リスナー是正の直接検証）。要素の `blur` は発火させず `window` へ直接
+/// リスナーの直接検証）。要素の `blur` は発火させず `window` へ直接
 /// `blur` イベントを dispatch することで、要素単位の `blur` リスナー
 /// （Tab 移動用）とは別経路であることを明示する。
 #[wasm_bindgen_test]
@@ -389,7 +387,7 @@ async fn window_blur_cancels_active_hold() {
     );
 }
 
-/// codex-review P1 指摘の回帰テスト: `document.visibilitychange`
+/// 回帰テスト: `document.visibilitychange`
 /// （タブ切替・最小化）でも保持が中断されることを確認する。実ブラウザの
 /// `document.hidden` を書き換えることはできないため、
 /// `visibilitychange` イベント自体の dispatch のみでリスナーが全
@@ -427,10 +425,10 @@ async fn document_visibilitychange_cancels_active_hold() {
     );
 }
 
-/// codex-review P2 指摘の回帰テスト: 保持を開始したポインタと異なる
+/// 回帰テスト: 保持を開始したポインタと異なる
 /// `pointer_id` の `pointerup` は保持を中断しないことを確認する
 /// （`wiring::wire_candidate` の pointerup/pointercancel/pointerleave
-/// ハンドラへ追加した `pointer_id` 一致ガードの直接検証）。マルチタッチ
+/// ハンドラの `pointer_id` 一致ガードの直接検証）。マルチタッチ
 /// で 2 本目の指が保持中の要素上で pointerup した場合の誤中断を防ぐ。
 #[wasm_bindgen_test]
 async fn pointerup_from_untracked_pointer_id_does_not_cancel_hold() {
@@ -462,9 +460,9 @@ async fn pointerup_from_untracked_pointer_id_does_not_cancel_hold() {
     assert_eq!(clicks.get(), 1);
 }
 
-/// codex-review P2 指摘の回帰テスト: 保持を開始したキーと異なるキーの
+/// 回帰テスト: 保持を開始したキーと異なるキーの
 /// `keyup` は保持を中断しないことを確認する（`wiring::wire_candidate`
-/// の keyup ハンドラへ追加した `active_key` 一致ガードの直接検証）。
+/// の keyup ハンドラの `active_key` 一致ガードの直接検証）。
 #[wasm_bindgen_test]
 async fn keyup_from_different_key_does_not_cancel_hold() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -494,9 +492,9 @@ async fn keyup_from_different_key_does_not_cancel_hold() {
     assert_eq!(clicks.get(), 1);
 }
 
-/// codex-review P2 指摘の回帰テスト（対称ケース）: 保持を開始したキーと
+/// 回帰テスト（対称ケース）: 保持を開始したキーと
 /// 同じキーの `keyup` は保持を中断することを確認する（`active_key`
-/// ガードが一致時には従来どおり機能することの直接検証）。
+/// ガードが一致時にも機能することの直接検証）。
 #[wasm_bindgen_test]
 async fn keyup_from_same_key_cancels_hold() {
     let document = web_sys::window().unwrap().document().unwrap();

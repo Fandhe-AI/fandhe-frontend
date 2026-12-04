@@ -4,8 +4,8 @@
 //!
 //! `wasm-full/tests/runtime_browser.rs` は `interactive::AppState`
 //! （束縛点・keyed list のみで完結するカウンター/フォーム/動的リスト）を
-//! 対象に既存の更新経路を検証済みである。本ファイルは #1120 が追加した
-//! 2 つの新経路をそれぞれ実 DOM 上で検証する:
+//! 対象に既存の更新経路を検証済みである。本ファイルは次の
+//! 2 つの経路をそれぞれ実 DOM 上で検証する:
 //!
 //! 1. **構造フォールバック**（`docs/design/wasm-full-architecture.md` §21.1）:
 //!    束縛点にも keyed list にも対応しない dirty field（画面遷移相当）が
