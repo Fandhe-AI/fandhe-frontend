@@ -1,23 +1,22 @@
-//! イベント委譲によるクリック/入力処理（TASK-11.2b、イシュー #75）。
+//! イベント委譲によるクリック/入力処理。
 //!
 //! `fandhe-frontend-wasm-full` は REQ-11（WASM 完全方式）の既定実装であり、クライアントの
 //! イベント処理・DOM 更新を JS グルーへ漏らさず safe Rust の範囲に閉じ込める
 //! ことが目的である。本モジュールはその「イベント処理」区画を担当し、
-//! DOM 更新（TASK-11.2c、#76）とは責務を分離する。`mount()`/`hydrate()` の
-//! 既定実装化（TASK-11.2d、#77）は `wasm-full/src/lib.rs` の `Runtime` が
-//! `wire_events` を呼び出す形で統合する（本モジュール自体は `Runtime` に
-//! 依存しない）。
+//! DOM 更新とは責務を分離する。`mount()`/`hydrate()` の既定実装化は
+//! `wasm-full/src/lib.rs` の `Runtime` が `wire_events` を呼び出す形で統合する
+//! （本モジュール自体は `Runtime` に依存しない）。
 //!
 //! # 設計（PoC-5 `wasm-runtime-split/wasm-full/src/lib.rs` の一般化）
 //!
-//! - ルート要素へ `click` / `input` / `change` リスナーを **マウント時に 1 回だけ**
-//!   委譲登録する（`wire_events`）。再描画で子要素が入れ替わってもルートの
-//!   リスナーは保持されるため、再描画のたびにリスナーを張り直す必要がない。
+//! - ルート要素へ `click` / `input` / `change` / `compositionend` リスナーを
+//!   **マウント時に 1 回だけ**委譲登録する（`wire_events`）。再描画で子要素が
+//!   入れ替わってもルートのリスナーは保持されるため、再描画のたびにリスナーを
+//!   張り直す必要がない。
 //! - リスナー登録は [`wasm_bindgen::closure::Closure::forget`] を click / input /
-//!   change の 3 回に限定する（イシュー #1120 で change リスナーを追加、旧 2 回
-//!   から改訂）。`forget` は safe API であり `unsafe` ブロックを要しないが、
-//!   登録回数を定数個に抑えることで無制限リーク（メモリ枯渇 DoS）を構造的に
-//!   回避する（A04: 安全でない設計への対策）。
+//!   change / compositionend の 4 回に限定する。`forget` は safe API であり
+//!   `unsafe` ブロックを要しないが、登録回数を定数個に抑えることで無制限リーク
+//!   （メモリ枯渇 DoS）を構造的に回避する（A04: 安全でない設計への対策）。
 //! - 属性からのアクション判定ロジック（[`action_from_click`] / [`action_from_input`]）
 //!   は web-sys に依存しない純粋関数として切り出し、native の `cargo test` で
 //!   検証できるようにする（配線層のみ `#[cfg(target_arch = "wasm32")]` でゲート
@@ -28,20 +27,22 @@
 //! - [`ActionRef`] の `action` / `payload` は `fandhe_frontend_interactive::dispatch` の
 //!   `name` / `payload` 引数仕様と一致する（`data-action` / `data-payload` 属性、
 //!   `interactive/src/lib.rs` の `render_with_root_attrs` が出力する DOM 契約）。
-//! - `wire_events` は状態更新（`dispatch`）・再描画（DOM 更新、#76 のスコープ）を
+//! - `wire_events` は状態更新（`dispatch`）・再描画（DOM 更新）を
 //!   直接呼ばず、すべて `on_action` コールバックへ委譲する。これにより本モジュールは
 //!   `fandhe-frontend-interactive` の具象状態にも DOM 更新実装にも結合しない。
-//! - 再描画出力は呼び出し側（#76/#77）が `fandhe_frontend_core::render()`（既定エスケープ）を
+//! - 再描画出力は呼び出し側が `fandhe_frontend_core::render()`（既定エスケープ）を
 //!   経由させる前提であり、本モジュールは HTML 文字列を一切組み立てない
 //!   （REQ-1 不変条件、`.claude/rules/coding-rust.md`）。
 //!
-//! # keydown 属性契約（イシュー #3753、親 #3752）
+//! # keydown 属性契約
 //!
 //! `data-action-keydown`（action 名）・`data-keys`（対象キー）・
-//! `data-keydown-prevent-default`・`data-keydown-ignore-repeat`（いずれも opt-in）の解釈、キー絞り込み、IME 変換中の除外、
-//! payload（`data-payload` 優先、無ければキーの正規トークン、#3764）は web-sys 非依存の純粋関数（[`action_from_keydown`] ほか）として本モジュールに置く。
-//! リスナー登録・祖先探索・`preventDefault()` の実呼び出し・部品専用配線との優先順位・
-//! feature は #3754 の配線層で扱う。
+//! `data-keydown-prevent-default`・`data-keydown-ignore-repeat`（いずれも opt-in）の
+//! 解釈、キー絞り込み、IME 変換中の除外、 payload（`data-payload` 優先、
+//! 無ければキーの正規トークン）は web-sys 非依存の純粋関数
+//! （[`action_from_keydown`] ほか）として本モジュールに置く。
+//! リスナー登録・祖先探索・`preventDefault()` の実呼び出し・部品専用配線との
+//! 優先順位・feature は配線層（`wiring::wire_keydown`）で扱う。
 
 /// クリック/入力イベントから判定した「dispatch すべきアクション」への参照。
 ///
@@ -88,24 +89,21 @@ pub fn action_from_click<T: AttrSource>(target: &T) -> Option<ActionRef> {
 /// `render_with_root_attrs` が出力するフォーム入力欄の id 契約に合わせる）。
 /// 他 id の input イベントはフレームワーク管轄外として `None` を返す。
 ///
-/// イシュー #345 より前は `should_repaint: false` を返し、`set_inner_html`
-/// 全置換によるフォーカス・キャレット破壊を避けるため input イベント後の
-/// 再描画自体をスキップしていた（PoC-5 由来の対症療法）。#345 でイベント後
-/// 更新が束縛点更新（`set_text_content`/`set_attribute`、変更フィールド数に
-/// 比例する冪等な最小更新）へ置き換わったため、この特別扱いは不要になり
-/// `should_repaint` フィールド自体を撤去した（`docs/design/dom-binding-update-design.md`
-/// #345 実装確定節 §6.1）。キャレット位置の保持は `wasm-client::binding_dom`
-/// の value プロパティ等値ガード（現在値と等しければ `set_value` を呼ばない）
-/// が担う。
+/// input イベント後の更新は束縛点更新（`set_text_content`/`set_attribute`、
+/// 変更フィールド数に比例する冪等な最小更新）で行うため、フォーカス・
+/// キャレット破壊を避けるための再描画スキップは持たない
+/// （`docs/design/dom-binding-update-design.md` #345 実装確定節 §6.1）。
+/// キャレット位置の保持は `wasm-client::binding_dom` の value プロパティ
+/// 等値ガード（現在値と等しければ `set_value` を呼ばない）が担う。
 ///
-/// # レガシー経路（イシュー #1120）
+/// # レガシー経路
 ///
 /// `id` ハードコードは PoC-5 由来のデモ専用経路であり、`<select>`/`<textarea>`
 /// への一般化ができない・利用者アプリが `draft-input` という id を偶然
-/// 共有しない限り再利用できないという課題があった（イシュー #1120 の
-/// フィードバック 2）。新規アプリは [`ACTION_INPUT_ATTR`]（`data-action-input`
-/// 属性契約）を使う [`action_from_form_control`] を使用すべきであり、本関数は
-/// 既存の `interactive::AppState` デモ・ブラウザテスト・
+/// 共有しない限り再利用できないという課題がある。新規アプリは
+/// [`ACTION_INPUT_ATTR`]（`data-action-input` 属性契約）を使う
+/// [`action_from_form_control`] を使用すべきであり、本関数は既存の
+/// `interactive::AppState` デモ・ブラウザテスト・
 /// `docs/api/interactive-api.md` の id 契約との後方互換のためにのみ残す
 /// （`wiring::wire_events` が `data-action-input` 属性がない場合のみ本関数へ
 /// フォールバックする）。
@@ -120,7 +118,7 @@ pub fn action_from_input(id: &str, value: &str) -> Option<ActionRef> {
 }
 
 /// input イベント配線で `data-action-input` 属性値をアクション名として使う
-/// ことを示す属性契約（イシュー #1120）。
+/// ことを示す属性契約。
 ///
 /// [`action_from_input`]（`id="draft-input"` ハードコード）の一般化。値
 /// フォーム要素（`<input>`/`<textarea>`/`<select>`）に `data-action-input`
@@ -128,18 +126,15 @@ pub fn action_from_input(id: &str, value: &str) -> Option<ActionRef> {
 pub const ACTION_INPUT_ATTR: &str = "data-action-input";
 
 /// change イベント配線で `data-action-change` 属性値をアクション名として
-/// 使うことを示す属性契約（イシュー #1120）。
+/// 使うことを示す属性契約。
 ///
 /// `<select>`/`<input type="checkbox">`/`<input type="radio">`/`<input
 /// type="date">` 等、input イベントではなく change イベントで確定する
-/// フォーム要素を dispatch へ配線するための契約（イシュー #1120 の
-/// フィードバック 2「select / date / radio / checkbox の change を dispatch
-/// に載せる公式経路がない」の解消）。
+/// フォーム要素を dispatch へ配線するための契約。
 pub const ACTION_CHANGE_ATTR: &str = "data-action-change";
 
 /// フォーム要素（`input`/`change` の対象）から `attr` 属性値をアクション名、
-/// `value` を payload として [`ActionRef`] を組み立てる純粋関数
-/// （イシュー #1120）。
+/// `value` を payload として [`ActionRef`] を組み立てる純粋関数。
 ///
 /// `attr` は [`ACTION_INPUT_ATTR`] または [`ACTION_CHANGE_ATTR`] を渡す想定。
 /// 属性が付いていない要素（フレームワーク管轄外の input/change）は `None`
@@ -159,12 +154,11 @@ pub fn action_from_form_control<T: AttrSource>(
     })
 }
 
-/// クリック伝播境界における要素の分類（イシュー #1616 Bugbot/codex-review
-/// 再指摘の是正で汎用化。`crates/wasm-full/src/keynav.rs` の RadioGroup
-/// readonly クリック抑止・本モジュールの `wiring::wire_events` `data-action`
-/// 解決の双方から共有する純粋ロジック。web-sys 非依存のため native
-/// `cargo test` で検証できる（配線層のみが `web_sys::Element` からこの型を
-/// 組み立てる））。
+/// クリック伝播境界における要素の分類。`crates/wasm-full/src/keynav.rs` の
+/// RadioGroup readonly クリック抑止・本モジュールの `wiring::wire_events`
+/// `data-action` 解決の双方から共有する純粋ロジック。web-sys 非依存のため
+/// native `cargo test` で検証できる（配線層のみが `web_sys::Element` から
+/// この型を組み立てる）。
 ///
 /// # 背景（HTML の label activation behavior）
 ///
@@ -187,7 +181,7 @@ pub enum InteractiveBoundaryClass {
     /// (A) HTML interactive content。label の activation behavior
     /// 自体が発火しないため、呼び出し側は `preventDefault`/
     /// `stop_propagation` のいずれも行わず、ネイティブ動作・子要素の
-    /// イベントハンドラを一切妨げてはならない（Bugbot 指摘: この分類を
+    /// イベントハンドラを一切妨げてはならない（この分類を
     /// スキップして一律に抑止すると、`<a href>` のようなネイティブ要素の
     /// クリックまで祖先パーツの選択操作として抑止してしまう）。
     Html,
@@ -197,11 +191,10 @@ pub enum InteractiveBoundaryClass {
     /// interactive content のため label の activation behavior 自体は
     /// 止まらず、呼び出し側が `preventDefault` で明示的に阻止する必要が
     /// ある。ただし要素自身のイベントハンドラへイベントを届ける必要が
-    /// あるため `stop_propagation` は行ってはならない（codex-review
-    /// 指摘: capture フェーズで `stop_propagation` すると、
-    /// `role="checkbox"` 等の子要素自身の click ハンドラへイベントが
-    /// 到達できなくなる）。**`data-scope` が異なることだけを理由には
-    /// 境界としない**（イシュー #1616 codex-review P1 再指摘: 装飾用の
+    /// あるため `stop_propagation` は行ってはならない（capture フェーズで
+    /// `stop_propagation` すると、 `role="checkbox"` 等の子要素自身の click
+    /// ハンドラへイベントが到達できなくなる）。**`data-scope` が異なる
+    /// ことだけを理由には境界としない**（装飾用の
     /// 別 scope 子孫、例えば `pre-styled-ui::button::close_button` 内の
     /// `data-scope="icon"` の `<svg>` は対話ロール・`tabindex`・
     /// `contenteditable` のいずれも持たないため `Ordinary` のまま）。
@@ -219,11 +212,7 @@ pub enum InteractiveBoundaryClass {
 ///
 /// `a`（`has_href` 条件）・`input`（`type=hidden` 除外）・`audio`/`video`
 /// （`controls` 条件）・`img`/`object`（`usemap` 条件）は別途
-/// [`classify_interactive_boundary`] 内で個別に判定する（イシュー #1616
-/// codex-review P1 再指摘の是正: 旧実装は `a[href]`/`button`/`input`/
-/// `select`/`textarea`/`summary`/`details` のみを対象にしており、
-/// `audio[controls]`/`video[controls]`/`img[usemap]`/`object[usemap]`/
-/// `embed`/`iframe`/`label` が interactive content 一覧から漏れていた）。
+/// [`classify_interactive_boundary`] 内で個別に判定する。
 /// `label` は「別コンポーネントの `<label>`」を Html 境界として扱うための
 /// 追加（radio-group の `item` 自身が `<label>` として実装されるため、
 /// 呼び出し側は item 自身・item 内の自パーツを本関数へ渡す前に除外する
@@ -239,7 +228,7 @@ const HTML_UNCONDITIONAL_INTERACTIVE_TAGS: &[&str] = &[
 /// `button`/`link` は native HTML 要素ではなく ARIA ロールとしての付与
 /// （`role="button"`/`role="link"`）を想定しており、HTML interactive
 /// content の判定（[`HTML_UNCONDITIONAL_INTERACTIVE_TAGS`] 等）とは独立に
-/// 扱う（Bugbot 指摘: `role="button"`/`role="link"` は native
+/// 扱う（`role="button"`/`role="link"` は native
 /// `<button>`/`<a href>` と異なり label activation behavior を止める
 /// HTML 仕様上の根拠が無いため、`preventDefault` を要する (B) 分類に置く）。
 const ARIA_INTERACTIVE_ROLES: &[&str] = &[
@@ -265,8 +254,7 @@ const ARIA_INTERACTIVE_ROLES: &[&str] = &[
 /// WAI-ARIA のロール解決規則
 /// (<https://www.w3.org/TR/wai-aria-1.2/#host_general_role>) における
 /// 「認識できる非 abstract ロール」のうち、[`ARIA_INTERACTIVE_ROLES`] に
-/// 含まれない代表的な非対話ロール一覧（イシュー #1616 codex-review P1
-/// 再指摘・Bugbot Medium 指摘の是正）。`role` 属性はスペース区切りの
+/// 含まれない代表的な非対話ロール一覧。`role` 属性はスペース区切りの
 /// フォールバック候補列であり、UA は左から順に「認識できる」トークンを
 /// 探し、そのトークンだけで対話性を確定する（未知トークンは読み飛ばして
 /// 次の候補を見る）。本一覧に載っているトークンで確定した場合は
@@ -332,12 +320,9 @@ const ARIA_KNOWN_NON_INTERACTIVE_ROLES: &[&str] = &[
 
 /// `role` 属性値を WAI-ARIA のロール解決規則
 /// (<https://www.w3.org/TR/wai-aria-1.2/#host_general_role>) に従って
-/// 解決する（イシュー #1616 codex-review P1 再指摘・Bugbot Medium 指摘の
-/// 是正: 旧実装は `role` 属性値全体を単一トークンとして
-/// `ARIA_INTERACTIVE_ROLES.contains` していたため、複数ロールのフォール
-/// バック列（`role="switch checkbox"`）や大文字小文字混在
-/// （`role="Button"`）、前後の空白（`role=" button "`）を正しく解釈
-/// できなかった）。
+/// 解決する。複数ロールのフォールバック列（`role="switch checkbox"`）・
+/// 大文字小文字混在（`role="Button"`）・前後の空白（`role=" button "`）を
+/// 解釈できるよう、`role` 属性値全体を単一トークンとしては扱わない。
 ///
 /// ASCII 空白区切りでトークン化し、各トークンを ASCII 小文字化した上で
 /// 左から順に走査する。最初に [`ARIA_INTERACTIVE_ROLES`] に一致した
@@ -358,8 +343,7 @@ fn resolve_role_interactive(role: &str) -> Option<bool> {
     None
 }
 
-/// [`classify_interactive_boundary`] への入力を束ねる構造体（イシュー
-/// #1616 codex-review P1 再指摘の是正で導入）。wasm32 側の配線層
+/// [`classify_interactive_boundary`] への入力を束ねる構造体。wasm32 側の配線層
 /// （`events::wiring`/`keynav::wiring`）が `web_sys::Element` から属性を
 /// 一度だけ抽出して組み立て、native の `cargo test` からは手組みの値で
 /// 直接構築できる（web-sys 非依存を維持するための橋渡し）。
@@ -399,7 +383,7 @@ pub struct BoundaryProbe<'a> {
     /// `data-scope` 属性値（無ければ `None`）。
     ///
     /// **`element_scope`/`holder_scope` は単独では境界条件にならない**
-    /// （イシュー #1616 codex-review P1 再指摘の是正: 別 `data-scope`
+    /// （別 `data-scope`
     /// であること自体を無条件に境界とすると、`pre-styled-ui::
     /// button::close_button` 内の装飾用アイコン（`data-scope="icon"` の
     /// `<svg>`）のような、対話性を持たない装飾パーツまで境界化して
@@ -527,8 +511,7 @@ pub fn classify_interactive_boundary(probe: &BoundaryProbe<'_>) -> InteractiveBo
 }
 
 /// readonly が「値を変更する操作」を抑止する対象パーツの allowlist
-/// （`(data-scope, data-part)` の組、イシュー #1616 codex-review P1 再指摘
-/// の是正、PR #1886）。
+/// （`(data-scope, data-part)` の組）。
 ///
 /// `wiring::holder_instance_is_readonly` は `data-readonly` を持つ祖先の
 /// 有無だけで dispatch 抑止を決めると、readonly を「値変更操作の抑止」
@@ -559,30 +542,30 @@ pub fn is_readonly_value_changing_part(scope: &str, part: &str) -> bool {
     READONLY_VALUE_CHANGING_PARTS.contains(&(scope, part))
 }
 // ---------------------------------------------------------------------
-// 汎用 keydown 属性契約（イシュー #3753、親 #3752）。純粋ロジック層のみ。
+// 汎用 keydown 属性契約。純粋ロジック層のみ。
 // ---------------------------------------------------------------------
 
-/// keydown 配線で action 名として読む属性（`data-action-keydown`、イシュー #3753）。
+/// keydown 配線で action 名として読む属性（`data-action-keydown`）。
 ///
 /// アプリ固有のキー操作（処理中の Esc で停止する等）を `Component` の action へ
 /// 宣言的に渡す口。値が空文字列の場合は誤発火を避けるため不正値として扱う
 /// （[`action_from_click`] が空文字列の `data-action` を受け付けるのとは異なる）。
 pub const ACTION_KEYDOWN_ATTR: &str = "data-action-keydown";
 
-/// 対象キーの絞り込み属性（`data-keys`、イシュー #3753）。
+/// 対象キーの絞り込み属性（`data-keys`）。
 ///
 /// 値は ASCII 空白区切りのトークン列で、各トークンは `[修飾キー+]*キー名`
 /// （WAI-ARIA `aria-keyshortcuts` の書式に寄せる）。必須であり、無ければ
 /// action にしない（全キー対象のワイルドカードは提供しない）。文法は [`parse_keys`] を参照。
 pub const KEYS_ATTR: &str = "data-keys";
 
-/// `preventDefault()` の opt-in 属性（`data-keydown-prevent-default`、イシュー #3753）。
+/// `preventDefault()` の opt-in 属性（`data-keydown-prevent-default`）。
 ///
 /// 値が空文字列または `"true"` のときだけ有効（[`prevent_default_from_attr`]）。
-/// 適用対象は照合に成功した keydown のみ。実際の呼び出しは #3754 の配線層が担う。
+/// 適用対象は照合に成功した keydown のみ。実際の呼び出しは配線層が担う。
 pub const KEYDOWN_PREVENT_DEFAULT_ATTR: &str = "data-keydown-prevent-default";
 
-/// 自動リピート抑止の opt-in 属性（`data-keydown-ignore-repeat`、イシュー #3763）。
+/// 自動リピート抑止の opt-in 属性（`data-keydown-ignore-repeat`）。
 ///
 /// 値が空文字列または `"true"` のときだけ有効（[`ignore_repeat_from_attr`]）。
 /// 押しっぱなしで発生する `KeyboardEvent.repeat == true` の 2 回目以降の keydown だけを
@@ -613,7 +596,7 @@ pub struct KeyModifiers {
     pub meta: bool,
 }
 
-/// keydown イベントから配線層（#3754）が取り出す、照合に必要な値一式。
+/// keydown イベントから配線層が取り出す、照合に必要な値一式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeydownInput<'a> {
     /// `KeyboardEvent.key`。
@@ -740,7 +723,7 @@ pub fn is_composing_keydown(is_composing: bool, key_code: u32) -> bool {
 
 /// 押されたキーを `data-keys` と同じ文法の正規トークン文字列にする（payload 用）。
 ///
-/// 対象要素に `data-payload` が無いときの payload フォールバック値（イシュー #3764）。
+/// 対象要素に `data-payload` が無いときの payload フォールバック値。
 ///
 /// 修飾キーは `Control+Alt+Shift+Meta` の固定順、`" "` は `Space`、`"+"` は `Plus`。
 /// 照合成功後にだけ作るため、常に文法上妥当な文字列になる。
@@ -787,7 +770,7 @@ pub fn ignore_repeat_from_attr(value: Option<&str>) -> bool {
 pub struct KeydownAction {
     /// dispatch へ渡す action 名と payload（`data-payload`、無ければ押されたキーの正規トークン）。
     pub action_ref: ActionRef,
-    /// 配線層（#3754）が `preventDefault()` を呼ぶべきか。照合成功時にだけ意味を持つ。
+    /// 配線層が `preventDefault()` を呼ぶべきか。照合成功時にだけ意味を持つ。
     pub prevent_default: bool,
     /// 自動リピートのため dispatch を抑止すべきか（`data-keydown-ignore-repeat` の opt-in かつ
     /// `repeat == true`）。`true` でも `prevent_default` は有効なままで、配線層は
@@ -797,7 +780,7 @@ pub struct KeydownAction {
 
 /// keydown の対象要素の属性から dispatch すべき action を判定する純粋関数。
 ///
-/// #3754 の配線層が `closest("[data-action-keydown]")` で見つけた要素を渡す。判定順:
+/// 配線層が `closest("[data-action-keydown]")` で見つけた要素を渡す。判定順:
 /// IME 変換中は `None` → action 名が無い/空なら `None` → `data-keys` が無い/不正なら
 /// `None` → どのトークンにも一致しなければ `None` → 一致で `Some`。修飾キーは完全一致。
 /// payload は要素の `data-payload` を優先し、無ければキーの正規トークンとする（click と値をそろえる）。
@@ -827,7 +810,7 @@ pub fn action_from_keydown<T: AttrSource>(
         action_ref: ActionRef {
             action,
             // click 経路（`action_from_click`）と同じ `data-payload` を優先し、属性が無いときだけ
-            // キーの正規トークンへフォールバックする（イシュー #3764、設計記録 §40.6）。
+            // キーの正規トークンへフォールバックする（設計記録 §40.6）。
             // 空属性も「属性あり」として空文字列をそのまま使う。
             payload: target
                 .attr("data-payload")
@@ -945,8 +928,7 @@ mod wiring {
         }
     }
 
-    /// input/change イベントターゲットからフォーム値を文字列として抽出する
-    /// （イシュー #1120）。
+    /// input/change イベントターゲットからフォーム値を文字列として抽出する。
     ///
     /// `HtmlInputElement`（`type="checkbox"`/`type="radio"` は `checked` を
     /// `"true"`/`"false"` に文字列化、それ以外は `value`）→
@@ -971,25 +953,24 @@ mod wiring {
         None
     }
 
-    /// `target`（クリックイベントの解決起点）から `holder`（`closest(
-    /// "[data-action]")` で解決した要素、`target` 自身を含む）まで祖先方向へ
+    /// `target`（クリックイベントの解決起点）から `holder`（`closest("[data-action]")`
+    /// で解決した要素、`target` 自身を含む）まで祖先方向へ
     /// 辿り、途中に「`holder` の `data-action` とは無関係な独立対話要素」
     /// （[`classify_interactive_boundary`] が `Html`/`Aria` と判定する要素）
-    /// が挟まっているかどうかを判定する（イシュー #1616 codex-review P1
-    /// 再指摘: `item[data-readonly][data-action="select"]` 内のリンクを
-    /// クリックすると、リンク自体は独立要素として readonly 抑止をすり抜ける
-    /// 一方で、`closest("[data-action]")` が親 `item` を拾ってしまい
-    /// readonly を確認せず `select` を dispatch していた）。
+    /// が挟まっているかどうかを判定する（`item[data-readonly][data-action="select"]`
+    /// 内のリンクをクリックすると、リンク自体は独立要素として readonly 抑止を
+    /// すり抜ける一方、`closest("[data-action]")` が親 `item` を拾ってしまい
+    /// readonly を確認せず `select` を dispatch するため）。
     ///
     /// `holder` 自身に到達する前に境界要素へ遭遇した場合は `true`
     /// （呼び出し側は dispatch を行わない）。境界に遭遇せず `holder` へ
     /// 到達できた場合は `false`。境界判定は
     /// [`classify_interactive_boundary`] に委譲しており、`data-scope` が
-    /// `holder` と異なることだけを理由には境界としない（イシュー #1616
-    /// codex-review P1 再指摘の是正: `pre-styled-ui::button::close_button`
-    /// のような `data-action` 付き要素が、装飾用の別 `data-scope` 子孫
-    /// （`data-scope="icon"` の `<svg>` 等）を内包していても、その子孫を
-    /// クリックしたときに dispatch が止まってはならない）。
+    /// `holder` と異なることだけを理由には境界としない
+    /// （`pre-styled-ui::button::close_button` のような `data-action` 付き要素が、
+    /// 装飾用の別 `data-scope` 子孫（`data-scope="icon"` の `<svg>` 等）を
+    /// 内包していても、その子孫をクリックしたときに dispatch が止まっては
+    /// ならない）。
     ///
     /// # 例外: holder 自身が持つ labelable control
     ///
@@ -1049,31 +1030,28 @@ mod wiring {
 
     /// `holder`（`closest("[data-action]")` で解決した要素）自身が
     /// readonly な headless-ui インスタンスの「値を変更する操作パーツ」で
-    /// あるかどうかを DOM 上で判定する（イシュー #1616 codex-review P1
-    /// 再指摘の是正。さらに PR #1886 codex-review P1 再指摘で
-    /// [`is_readonly_value_changing_part`] allowlist ゲートを追加）。
+    /// あるかどうかを DOM 上で判定する（[`is_readonly_value_changing_part`]
+    /// allowlist ゲートを持つ）。
     ///
     /// `crates/wasm-full/src/headless.rs::instance_is_readonly` と同じ
     /// 判定方針を DOM 直接走査で再現するが、**探索の起点は `holder` 自身に
     /// 限定し、`holder` に `data-scope` が無い場合は祖先を遡って探しに
-    /// 行かない**（イシュー #1616 codex-review P1 再指摘: readonly item
-    /// 内に独立した `button[data-action="show_help"]` を置くと、
-    /// `closest("[data-action]")` は `button` 自身を `holder` として解決
-    /// する。ここで祖先方向へ `data-scope` を探しに行ってしまうと、無関係の
+    /// 行かない**（readonly item 内に独立した `button[data-action="show_help"]`
+    /// を置くと、 `closest("[data-action]")` は `button` 自身を `holder` として
+    /// 解決する。ここで祖先方向へ `data-scope` を探しに行ってしまうと、無関係の
     /// `button` が祖先 `item` の readonly を継承してしまい、`show_help` の
     /// ような独立した子操作まで抑止してしまう。`button` はそのコンポーネント
     /// 自身の選択操作パーツではないため、readonly 判定の対象外とする）。
     ///
     /// **`holder` 自身の `(data-scope, data-part)` が
     /// [`READONLY_VALUE_CHANGING_PARTS`] allowlist に含まれない場合は、
-    /// `data-readonly` の有無にかかわらず一切抑止しない**（PR #1886
-    /// codex-review P1 再指摘: `data-readonly` の有無だけで判定すると、
-    /// readonly を「値変更操作の抑止」ではなく「そのインスタンス配下の
-    /// 全 `data-action` クリックの抑止」へ拡大解釈してしまい、
-    /// `crates/headless-ui/src/password_input.rs` の `visibility_trigger`
-    /// （`data-readonly` を出力するが表示切替は値を変更しないため readonly
-    /// でも操作可能という既存の公開契約）を壊し得る。allowlist ゲートは
-    /// このすり替えを構造的に防ぐ）。
+    /// `data-readonly` の有無にかかわらず一切抑止しない**（`data-readonly` の
+    /// 有無だけで判定すると、 readonly を「値変更操作の抑止」ではなく
+    /// 「そのインスタンス配下の全 `data-action` クリックの抑止」へ
+    /// 拡大解釈してしまい、 `crates/headless-ui/src/password_input.rs` の
+    /// `visibility_trigger`（`data-readonly` を出力するが表示切替は値を
+    /// 変更しないため readonly でも操作可能という既存の公開契約）を壊し得る。
+    /// allowlist ゲートはこのすり替えを構造的に防ぐ）。
     ///
     /// 判定手順:
     /// 1. `holder` 自身に `data-scope`/`data-part` が無い、または
@@ -1086,8 +1064,7 @@ mod wiring {
     ///    `data-readonly` の有無を確認し、`data-part="root"` に到達したら
     ///    打ち切る（異なる `data-scope` の要素は無関係な別コンポーネント
     ///    としてスキップして継続し、`root` を越えて別インスタンスの
-    ///    readonly が越境伝播しないようにする、PR #1879 codex-review P1
-    ///    再指摘と同じ設計）。これは `holder` がコンポーネント自身の
+    ///    readonly が越境伝播しないようにする）。これは `holder` がコンポーネント自身の
     ///    選択操作パーツ（例: `[data-scope="radio-group"][data-part="item"]`）
     ///    である場合に、同一インスタンスの readonly を正しく反映するための
     ///    経路である。
@@ -1127,8 +1104,8 @@ mod wiring {
     }
 
     /// input イベントの `target` が属性契約 [`ACTION_INPUT_ATTR`] を持つ
-    /// 祖先要素に一致する場合のみ [`ActionRef`] を組み立てる（イシュー
-    /// #1120）。一致しない・`root` の子孫でない・フォーム値が抽出できない
+    /// 祖先要素に一致する場合のみ [`ActionRef`] を組み立てる。一致しない・
+    /// `root` の子孫でない・フォーム値が抽出できない
     /// ・属性値が付いていないのいずれかであれば `None`（呼び出し側は
     /// レガシー経路へフォールバックする、`wire_events` doc 参照）。
     ///
@@ -1154,12 +1131,11 @@ mod wiring {
     ///
     /// - `click`: `event.target()` から `closest("[data-action]")` で祖先方向に
     ///   `data-action` 属性を持つ要素を探索する（ボタン内の子要素クリックを
-    ///   取りこぼさないための対策。PoC 版は `target()` 直接参照のため子要素
-    ///   クリックを取りこぼしていた）。`event.target()` がテキストノード
+    ///   取りこぼさないための対策）。`event.target()` がテキストノード
     ///   （`fandhe_frontend_core::text` が生成するボタン文言等）の場合は `Element` への
     ///   キャストが失敗するため、`Node::parent_element()` で直近の親要素まで
-    ///   遡ってから `closest` を呼ぶ（テキストノードクリックの取りこぼし対策、
-    ///   PR #200 Cursor Bugbot 指摘）。`Element::closest` は呼び出し要素自身
+    ///   遡ってから `closest` を呼ぶ（テキストノードクリックの取りこぼし対策）。
+    ///   `Element::closest` は呼び出し要素自身
     ///   から祖先方向へ辿るのみで文書全体は走査しないが、`root` より外側の
     ///   祖先に `data-action` 要素があれば理論上そこまで一致し得るため、本関数は
     ///   `contains` で「ヒットした要素が root の子孫（root 自身を含む）であること」
@@ -1170,15 +1146,12 @@ mod wiring {
     ///   [`action_from_form_control`] へ渡す。一致しない場合は
     ///   `event.target()` を `HtmlInputElement` へキャストできた場合のみ
     ///   レガシー経路 [`action_from_input`]（`id="draft-input"` ハードコード）
-    ///   へフォールバックする（イシュー #1120。既存デモ・回帰テストの
-    ///   非退行）。
+    ///   へフォールバックする（既存デモ・回帰テストの非退行）。
     /// - `change`: `event.target()` から `closest("[data-action-change]")` で
     ///   属性契約 [`ACTION_CHANGE_ATTR`] 一致を試みる（`<select>`/checkbox/
-    ///   radio/date 等、input イベントでは確定しないフォーム要素向け。
-    ///   イシュー #1120 で新規追加）。
-    /// - `compositionend`: IME 変換確定時の補完 dispatch（イシュー #2069
-    ///   codex-review P1 是正、[`dispatch_input_action`] doc「IME 確定時の
-    ///   補完 dispatch」節参照）。`input` リスナーは変換中
+    ///   radio/date 等、input イベントでは確定しないフォーム要素向け）。
+    /// - `compositionend`: IME 変換確定時の補完 dispatch（[`dispatch_input_action`]
+    ///   doc「IME 確定時の補完 dispatch」節参照）。`input` リスナーは変換中
     ///   （`InputEvent::is_composing()` が真）の "input" を dispatch せず
     ///   延期するが、確定後に必ず新しい "input" が発火するとは限らない
     ///   （Chrome は Enter で変換候補を確定する操作等で、確定直後の
@@ -1191,18 +1164,16 @@ mod wiring {
     /// 呼び出し側の責務。本関数は関知しない）。
     ///
     /// `Closure::forget` は click / input / change / compositionend の
-    /// 4 回のみに限定する（イシュー #1120 で change 分、イシュー #2069 で
-    /// compositionend 分を追加）。マウントはアプリ生存期間に 1 度だけの
+    /// 4 回のみに限定する。マウントはアプリ生存期間に 1 度だけの
     /// 前提であり、リーク数は定数個に収まる（`forget` は safe API であり
     /// `unsafe` を要しない）。
-    /// `input`/`compositionend` 双方から共有する dispatch 本体（イシュー
-    /// #2069 codex-review P1 是正）。
+    /// `input`/`compositionend` 双方から共有する dispatch 本体。
     ///
     /// # IME 確定時の補完 dispatch
     ///
     /// 変換中（`isComposing`）の "input" を延期する既存の安全網（[`wire_events`]
     /// doc 参照）は、ブラウザが変換確定（`compositionend`）直後に必ず
-    /// 新しい "input" を発火するという前提に依存していたが、この前提は
+    /// 新しい "input" を発火するという前提に依存するが、この前提は
     /// 実ブラウザで常に成立するとは限らない（Chrome の一部確定操作で
     /// 確定後の "input" が発火されない既知挙動）。本関数を `input`
     /// クロージャと `compositionend` クロージャの双方から呼ぶことで、
@@ -1244,20 +1215,19 @@ mod wiring {
         let change_root = root.clone();
         let compositionend_root = root.clone();
         // `closest` へ渡すセレクタ文字列はマウント時に 1 回だけ組み立てる
-        // （毎イベントで `format!` を呼ぶアロケーションを避けるため、
-        // イシュー #1120）。
+        // （毎イベントで `format!` を呼ぶアロケーションを避けるため）。
         let input_selector = format!("[{ACTION_INPUT_ATTR}]");
         let compositionend_selector = input_selector.clone();
         let input_guard = super::new_composed_guard();
         let compositionend_guard = input_guard.clone();
         // IME 確定（`compositionend`）で dispatch 済みの (対象 input 要素,
-        // 値) の組（イシュー #2069 codex-review P1 是正）。直後にブラウザが
+        // 値) の組。直後にブラウザが
         // 追加で "input" を発火する場合（Safari/Firefox 等）に、同一入力欄
         // への同一値の再 dispatch（二重 dispatch）を防ぐための 1 ショット
         // ガード。`root` 全体で共有されるため、値だけで一致判定すると
         // 「入力欄 A で確定した値と同じ文字列を、別の入力欄 B へ貼り付けた」
-        // ケースで B の正当な "input" まで誤って抑制してしまう
-        // （実際に指摘された不具合）。対象要素（`EventTarget`）を値と併せて
+        // ケースで B の正当な "input" まで誤って抑制してしまう。
+        // 対象要素（`EventTarget`）を値と併せて
         // 保持し、`input` 側では `js_sys::Object::is`（参照同一性、
         // `Object.is` 相当）で対象要素が一致する場合に限りスキップする。
         // `compositionend` 側で `Some((要素, 値))` を書き込み、`input` 側で
@@ -1279,8 +1249,7 @@ mod wiring {
             // 管轄外のクリック」ではなく「祖先探索の起点を要素まで遡る必要が
             // ある」ケースである。`Node::parent_element()` で直近の親要素へ
             // 遡ってから `closest` を呼ぶことで、テキストノードクリックでも
-            // `data-action` 祖先探索を取りこぼさないようにする（Cursor Bugbot
-            // 指摘、PR #200 review 4719004004）。
+            // `data-action` 祖先探索を取りこぼさないようにする。
             let target_element: Element = match target.dyn_ref::<Element>() {
                 Some(element) => element.clone(),
                 None => {
@@ -1305,7 +1274,7 @@ mod wiring {
             if !click_root.contains(Some(&matched)) {
                 return;
             }
-            // イシュー #1616 codex-review P1 再指摘: `target_element` から
+            // `target_element` から
             // `matched`（`data-action` 解決結果）までの間に独立対話要素の
             // 境界があれば、その境界より外側の `data-action` は解決しない
             // （[`foreign_action_boundary_between`] doc 参照）。
@@ -1327,8 +1296,7 @@ mod wiring {
         click_closure.forget();
 
         let input_closure = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
-            // IME 変換中は dispatch を延期する（イシュー #2069 codex-review
-            // P1 是正）。本リスナーは `root` へ登録された唯一の "input"
+            // IME 変換中は dispatch を延期する。本リスナーは `root` へ登録された唯一の "input"
             // ハンドラであり、`data-action-input` を持つ input
             // （`crate::command::wiring::handle_input` 等、下流の各配線が
             // 個別に IME 判定を行う消費者）に対しても、その消費者側の
@@ -1340,9 +1308,9 @@ mod wiring {
             // （`crate::command` モジュール冒頭 doc「セキュリティ不変
             // 条件」節、`command::wiring::handle_input` の同型ガードと
             // 対）。変換確定（compositionend）時の確定値反映は下記
-            // `compositionend_closure` が別途担う（イシュー #2069
-            // codex-review P1 是正: ブラウザが確定後に必ず追加の "input" を
-            // 発火するとは限らないため、この no-op のみに依存しない）。
+            // `compositionend_closure` が別途担う（ブラウザが確定後に必ず
+            // 追加の "input" を発火するとは限らないため、この no-op のみに
+            // 依存しない）。
             if event
                 .dyn_ref::<InputEvent>()
                 .is_some_and(InputEvent::is_composing)
@@ -1352,7 +1320,7 @@ mod wiring {
             let Some(target) = event.target() else {
                 return;
             };
-            // 二重 dispatch 回避（イシュー #2069 codex-review P1 是正）:
+            // 二重 dispatch 回避:
             // 直前の `compositionend` で既に確定値を dispatch 済みの場合、
             // ブラウザがその直後に追加で発火する非 composing な "input"
             // （**同一入力欄**かつ現在値が確定値と同一）はスキップする。
@@ -1376,8 +1344,7 @@ mod wiring {
         input_closure.forget();
 
         let compositionend_closure = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
-            // IME 確定時の補完 dispatch（イシュー #2069 codex-review P1
-            // 是正、[`dispatch_input_action`] doc「IME 確定時の補完
+            // IME 確定時の補完 dispatch（[`dispatch_input_action`] doc「IME 確定時の補完
             // dispatch」節参照）。`compositionend` は `isComposing` 判定を
             // 要さず常に「変換確定済み」を意味するため、そのまま
             // `dispatch_input_action` を呼んでよい。
@@ -1398,8 +1365,7 @@ mod wiring {
                     target.clone(),
                     value.clone(),
                 );
-                // ガードを直後の 1 マクロタスクに限定する（イシュー #2069
-                // codex-review P1 再指摘 是正）。対応する追加 "input" が
+                // ガードを直後の 1 マクロタスクに限定する。対応する追加 "input" が
                 // 発火しない場合、このガードが `take()` されずに無期限へ
                 // 残留し、無関係な後続の同一入力欄・同一値の独立した
                 // 入力（貼り付け等）まで誤って二重 dispatch 抑止してしまう
@@ -1460,7 +1426,7 @@ mod wiring {
         Ok(())
     }
 
-    /// 汎用 keydown 配線（イシュー #3754）。root に keydown の委譲リスナーを 1 つだけ登録する。
+    /// 汎用 keydown 配線。root に keydown の委譲リスナーを 1 つだけ登録する。
     ///
     /// `Runtime::wire_keydown` が `Self::wire` の閉包（dispatch -> dirty 検査 -> 差分更新）を
     /// `on_action` として渡して呼ぶ。属性解釈・キー照合・IME 除外は純粋ロジック層
@@ -1484,8 +1450,8 @@ mod wiring {
     /// 不変条件）、冒頭で `default_prevented()` が真なら何もしない。部品専用配線が処理して
     /// `preventDefault` したキーは部品側が優先され、処理しなかったキーを本配線が受け取る。
     ///
-    /// この規則がカバーしないケースは、document/window の部品との排他方式 2b（イシュー #3768、
-    /// 設計記録 §41.5）で扱う。overlay の `Escape`（document）・sidebar の Cmd/Ctrl+B と `Escape`
+    /// この規則がカバーしないケースは、document/window の部品との排他方式 2b
+    /// （設計記録 §41.5）で扱う。overlay の `Escape`（document）・sidebar の Cmd/Ctrl+B と `Escape`
     /// （document）・command の Ctrl/Cmd+K（window）は root の bubble より後に動くため
     /// `defaultPrevented` では排他にできない。そこで各部品が [`crate::keydown_claim`] へ
     /// 「この keydown を消費するか」の述語を登録し、本配線は照合成功後・`preventDefault` と
@@ -1706,7 +1672,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // イシュー #1120: `data-action-input`/`data-action-change` 属性契約
+    // `data-action-input`/`data-action-change` 属性契約
     // （`action_from_form_control`）の native テスト。
     // -----------------------------------------------------------------
 
@@ -1740,7 +1706,7 @@ mod tests {
     /// REQ-1（既定エスケープ）の経路一貫性回帰テスト（属性契約経路版）:
     /// `data-action-input`/`data-action-change` 経由でも XSS ペイロードが
     /// エスケープされること（`event_to_dispatch_to_render_roundtrip_escapes_script_payload`
-    /// と同型、イシュー #1120）。
+    /// と同型）。
     #[test]
     fn form_control_to_dispatch_to_render_roundtrip_escapes_script_payload() {
         use fandhe_frontend_interactive::{dispatch, AppState, Component};
@@ -1763,9 +1729,8 @@ mod tests {
         assert!(html.contains("&lt;script&gt;alert"));
     }
 
-    // --- classify_interactive_boundary（イシュー #1616 Bugbot/codex-review
-    // 再指摘。RadioGroup readonly クリック抑止と wire_events の
-    // data-action 解決の双方から共有する分類ロジックの表テスト） ---
+    // --- classify_interactive_boundary（RadioGroup readonly クリック抑止と
+    // wire_events の data-action 解決の双方から共有する分類ロジックの表テスト） ---
 
     #[test]
     fn classify_anchor_with_href_is_html() {
@@ -1800,8 +1765,7 @@ mod tests {
     fn classify_audio_video_with_controls_is_html() {
         // HTML 標準の interactive content
         // (https://html.spec.whatwg.org/multipage/dom.html#interactive-content)
-        // には `audio[controls]`/`video[controls]` が含まれる（イシュー
-        // #1616 codex-review P1 再指摘の是正）。
+        // には `audio[controls]`/`video[controls]` が含まれる。
         for tag in ["audio", "video"] {
             assert_eq!(
                 classify_interactive_boundary(&BoundaryProbe::new(tag).controls(true)),
@@ -1854,7 +1818,7 @@ mod tests {
     #[test]
     fn classify_input_hidden_is_ordinary() {
         // `input[type=hidden]` は HTML 標準の interactive content 一覧から
-        // 明示的に除外される（イシュー #1616 codex-review P1 再指摘）。
+        // 明示的に除外される。
         assert_eq!(
             classify_interactive_boundary(&BoundaryProbe::new("input").input_type("hidden")),
             InteractiveBoundaryClass::Ordinary
@@ -1879,8 +1843,7 @@ mod tests {
 
     #[test]
     fn classify_label_of_other_component_is_html() {
-        // `label` は HTML 標準の interactive content に含まれる
-        // （イシュー #1616 codex-review P1 再指摘）。radio-group の `item`
+        // `label` は HTML 標準の interactive content に含まれる。radio-group の `item`
         // 自身（同じく `<label>`）は呼び出し側が自パーツ判定で本関数へ
         // 渡す前に除外する契約であり、本テストは「別コンポーネントの
         // label」が Html 境界になることを固定する。
@@ -1892,10 +1855,9 @@ mod tests {
 
     #[test]
     fn classify_aria_button_and_link_roles_are_aria_not_html() {
-        // Bugbot 指摘: role="button"/"link" は native <button>/<a href> と
+        // role="button"/"link" は native <button>/<a href> と
         // 異なり label activation behavior を止める HTML 仕様上の根拠が
-        // 無いため、独立要素として preventDefault を要する Aria 分類に置く
-        // （旧実装は誤って抑止を完全スキップしていた）。
+        // 無いため、独立要素として preventDefault を要する Aria 分類に置く。
         for role in ["button", "link"] {
             assert_eq!(
                 classify_interactive_boundary(&BoundaryProbe::new("span").role(role)),
@@ -1906,10 +1868,9 @@ mod tests {
 
     #[test]
     fn classify_aria_widget_roles_are_aria() {
-        // codex-review 指摘: role="checkbox"/"switch" 等の独自ウィジェットは
-        // 旧実装では分類対象外（Ordinary 扱い）だったため、祖先の
-        // stop_propagation が子要素自身のクリックハンドラへの到達を阻んで
-        // いた。
+        // role="checkbox"/"switch" 等の独自ウィジェットは Aria に分類する
+        // （Ordinary 扱いだと、祖先の stop_propagation が子要素自身の
+        // クリックハンドラへの到達を阻むため）。
         for role in ["checkbox", "switch", "tab", "menuitem", "option"] {
             assert_eq!(
                 classify_interactive_boundary(&BoundaryProbe::new("span").role(role)),
@@ -1931,8 +1892,7 @@ mod tests {
         // WAI-ARIA のロール解決規則
         // (https://www.w3.org/TR/wai-aria-1.2/#host_general_role)。
         // 空白区切りの複数トークンは左から順に走査し、最初に認識できる
-        // 非 abstract ロールで確定する（イシュー #1616 codex-review P1
-        // 再指摘・Bugbot Medium 指摘の是正）。
+        // 非 abstract ロールで確定する。
         assert_eq!(
             classify_interactive_boundary(&BoundaryProbe::new("span").role("switch checkbox")),
             InteractiveBoundaryClass::Aria,
@@ -2008,7 +1968,7 @@ mod tests {
 
     #[test]
     fn classify_foreign_data_scope_alone_is_not_boundary() {
-        // イシュー #1616 codex-review P1 再指摘: 別 `data-scope` である
+        // 別 `data-scope` である
         // ことだけを理由に境界化すると、対話性のない別コンポーネントの
         // 装飾パーツ（例: 別 scope の `<div>`）まで境界にしてしまう。
         // ARIA ロール・`tabindex`・`contenteditable` のいずれも無ければ
@@ -2040,8 +2000,7 @@ mod tests {
         // `pre-styled-ui::button::close_button`（`data-action` 付き）内の
         // 装飾用アイコン（`data-scope="icon"` の `<svg>`）は、別 `data-scope`
         // であっても対話ロール・`tabindex`・`contenteditable` を持たない
-        // ため境界にならず、クリックが `data-action` へ dispatch される
-        // （イシュー #1616 codex-review P1 再指摘の回帰固定）。
+        // ため境界にならず、クリックが `data-action` へ dispatch される。
         assert_eq!(
             classify_interactive_boundary(
                 &BoundaryProbe::new("svg")
@@ -2094,8 +2053,8 @@ mod tests {
         );
     }
 
-    // --- is_readonly_value_changing_part（PR #1886 codex-review P1
-    // 再指摘の是正: readonly 抑止を値変更パーツの allowlist へ限定） ---
+    // --- is_readonly_value_changing_part（readonly 抑止を値変更パーツの
+    // allowlist へ限定） ---
 
     #[test]
     fn radio_group_item_parts_are_readonly_value_changing() {
@@ -2134,7 +2093,7 @@ mod tests {
         assert!(!is_readonly_value_changing_part("unknown-scope", "item"));
     }
 
-    // 汎用 keydown 属性契約（イシュー #3753）。網羅ケースは tests/keydown_native.rs。
+    // 汎用 keydown 属性契約。網羅ケースは tests/keydown_native.rs。
     #[test]
     fn parse_keys_maps_aliases_and_modifiers() {
         let v = parse_keys("Control+Shift+Space Plus").expect("valid");

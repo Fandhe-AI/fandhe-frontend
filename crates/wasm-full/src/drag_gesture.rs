@@ -1,6 +1,6 @@
-//! pointer capture ベースの汎用ドラッグ DOM 配線（イシュー #2535、親 #2530）。
+//! pointer capture ベースの汎用ドラッグ DOM 配線。
 //!
-//! carousel（#2541）・list の並べ替え（#2544）の基盤となる、
+//! carousel・list の並べ替えの基盤となる、
 //! `fandhe-frontend-animation` の [`fandhe_frontend_animation::drag::DragController`]
 //! （軸制約・範囲クランプ・離脱速度推定 + spring 復帰の演算・DOM 書き込み）を
 //! pointer/keyboard イベントへ配線する。3 層構成
@@ -11,12 +11,11 @@
 //! # 命名衝突の回避（[`crate::headless_file_upload::wire_drag_and_drop`] との区別）
 //!
 //! `headless_file_upload.rs` の `wire_drag_and_drop`（HTML5 `DragEvent`
-//! ベースのファイルドロップ、イシュー #1609）と本モジュールは全くの別物
-//! （後者は Pointer Events ベースの汎用ドラッグ）である。読者の混同を防ぐ
-//! ため、feature 名は `drag-gesture`、モジュール名は `drag_gesture`、
-//! `data-*` 属性はすべて `data-fandhe-drag*` プレフィックスで統一し、
-//! HTML5 Drag and Drop API 側の語彙（`data-fandhe-drag-and-drop-*` 等）とは
-//! 意図的に重ねない。
+//! ベースのファイルドロップ）と本モジュール（Pointer Events ベースの
+//! 汎用ドラッグ）は全くの別物である。読者の混同を防ぐため、feature 名は
+//! `drag-gesture`、モジュール名は `drag_gesture`、`data-*` 属性は
+//! すべて `data-fandhe-drag*` プレフィックスで統一し、 HTML5 Drag and Drop
+//! API 側の語彙（`data-fandhe-drag-and-drop-*` 等）とは意図的に重ねない。
 //!
 //! # `data-*` 属性契約（Issue 記載パターンとの意図的な差分）
 //!
@@ -157,8 +156,7 @@ mod wiring {
     /// [`controller_for`] と同じ解決を行うが、既存エントリを再利用した
     /// か（`true`）新規 attach したか（`false`）を追加で返す
     /// （[`resync_one_drag_element`] が新規/既存を区別して再同期範囲を
-    /// 変えるために使う。codex-review/Bugbot 是正、PR #2565 第 3
-    /// ラウンド）。
+    /// 変えるために使う）。
     fn controller_for_tracking_reuse(
         element: &Element,
     ) -> Option<(Rc<RefCell<DragController>>, bool)> {
@@ -239,7 +237,7 @@ mod wiring {
     /// 実測・[`DragController::on_pointer_down`] 呼び出し・
     /// [`DRAGGING_STATE_ATTR`] 付与・pointer_id 追跡登録を行う。
     ///
-    /// # 要素あたり 1 pointer に限定する（codex-review P1 是正）
+    /// # 要素あたり 1 pointer に限定する
     ///
     /// [`DragController`] は要素ごとに起点（`DragStart`）を 1 個しか
     /// 保持しないため、同一要素へ 2 本目のポインタ（2 本指操作等）が
@@ -249,31 +247,28 @@ mod wiring {
     /// 同じ要素を追跡するエントリがあれば、この `pointerdown` は無視する
     /// （最初に押した 1 本だけがその要素のドラッグを所有する）。
     ///
-    /// # 同一 `pointer_id` の stale エントリを自己解除する（Cursor Bugbot
-    /// 是正「Stale drag can lock element」、PR #2565）
+    /// # 同一 `pointer_id` の stale エントリを自己解除する
     ///
     /// UA は `pointerup`/`pointercancel` を送るまで同じ `pointer_id` を
     /// 再利用しない（ある `pointer_id` の `pointerdown` は、その ID が
     /// 既に離されている場合にのみ発生する）。したがって `active` に同じ
     /// `pointer_id` のエントリが残っていれば、それは前回セッションの
     /// 解放漏れ（[`handle_pointermove`] の `buttons() == 0` 自己修復・
-    /// 下記 [`wire_drag_gesture`] の `window` 側 release リスナーの
-    /// いずれも取りこぼした場合）による stale な残留であると確定できる。
-    /// 新規ポインタ操作を拒否する前に、まずこの pointer_id を
-    /// [`release_drag`] で解放してから通常の判定へ進む。これにより、
-    /// 何らかの理由で解放を取りこぼしたドラッグが同じ `pointer_id` を
-    /// 永久にロックし続けることはない。
+    /// 下記 [`wire_drag_gesture`] の `window` 側 release リスナーのいずれも
+    /// 取りこぼした場合）による stale な
+    /// 残留であると確定できる。新規ポインタ操作を拒否する前に、まずこの
+    /// pointer_id を [`release_drag`] で解放してから通常の判定へ進む。
+    /// これにより、解放を取りこぼしたドラッグが同じ `pointer_id` を永久に
+    /// ロックし続けることはない。
     fn handle_pointerdown(root: &Element, event: &Event, active: &ActiveDrags) {
         let Some(pointer_event) = event.dyn_ref::<PointerEvent>() else {
             return;
         };
-        // Bugbot Medium 是正「Non-primary buttons start drags」
-        // （PR #2565 第 4 ラウンド）: `button() == 0`（メインボタン。
-        // タッチ/ペンの接触も 0）かつ `is_primary()`（最初の接触点）の
-        // みドラッグを開始する。右クリック（button 2）・中クリック
-        // （button 1）等でコンテキストメニュー・ページ操作と競合しつつ
-        // pointer capture を握り続ける不具合（Motion の `drag` も同じ
-        // 慣例で非メインボタンを無視する）の是正。
+        // `button() == 0`（メインボタン。タッチ/ペンの接触も 0）かつ
+        // `is_primary()`（最初の接触点）のみドラッグを開始する。右クリック
+        // （button 2）・中クリック（button 1）等でコンテキストメニュー・
+        // ページ操作と競合しつつ pointer capture を握り続けないため
+        // （Motion の `drag` も同じ慣例で非メインボタンを無視する）。
         if pointer_event.button() != 0 || !pointer_event.is_primary() {
             return;
         }
@@ -317,8 +312,7 @@ mod wiring {
     /// （`handle_pointerup_or_cancel`・下記 stale ガード・[`handle_keydown`]
     /// の中断経路の共通処理）。追跡が無ければ no-op。
     ///
-    /// # pointer capture を明示解放する（codex-review/Cursor Bugbot 是正
-    /// 「Keyboard nudge desyncs pointer drag」、PR #2565）
+    /// # pointer capture を明示解放する
     ///
     /// 実際の `pointerup`/`pointercancel` イベント発火時は UA が自動で
     /// capture を解放するため、この明示呼び出しは本来冗長である
@@ -331,8 +325,7 @@ mod wiring {
     /// 配送される異常な配送経路が残る。
     ///
     /// `time_ms` は呼び出し元イベントの `time_stamp()` を
-    /// [`DragController::on_release`] へそのまま伝播する（Bugbot 指摘
-    /// 「Stale velocity after paused drag」是正、PR #2565 第 2 ラウンド）。
+    /// [`DragController::on_release`] へそのまま伝播する。
     fn release_drag(pointer_id: i32, active: &ActiveDrags, time_ms: f64) {
         let Some((drag_element, controller)) = active.borrow_mut().remove(&pointer_id) else {
             return;
@@ -355,19 +348,16 @@ mod wiring {
     /// エントリが残留する（`DRAGGING_STATE_ATTR` が外れない「幽霊ドラッグ」）。
     /// `pointermove` は capture 中でなくとも要素外の移動で発火しうるため、
     /// `buttons() == 0`（どのボタンも押されていない）を都度確認し、
-    /// 該当すれば `release_drag` で追跡を自己修復する（Bugbot 指摘の是正）。
+    /// 該当すれば `release_drag` で追跡を自己修復する。
     ///
-    /// # このガードだけでは不十分（Cursor Bugbot 再指摘「Stale drag can
-    /// lock element」是正、PR #2565）
+    /// # このガードだけでは不十分
     ///
     /// 本ガードは `root` へ配線したリスナー上で動くため、`root` に発火
     /// する後続の `pointermove` が無ければ実行されない。ポインタが
-    /// `root` の外へ完全に離脱したまま二度と `root` 内へ戻らずに離される
-    /// （capture 失敗時に典型的なケース）と、`pointermove` 自体が
-    /// `root` へ到達しないため本ガードも発火せず、`active` エントリが
-    /// 永久に残留し得る（同じ `pointer_id` を使う次のドラッグ開始が
-    /// [`handle_pointerdown`] の stale 自己解除で救済されるが、
-    /// `DRAGGING_STATE_ATTR` は救済されるまで残置される）。これを塞ぐ
+    /// `root` の外へ離脱したまま二度と戻らずに離される（capture 失敗時に
+    /// 典型的）と、`active` エントリが残留し得る（同じ `pointer_id` の
+    /// 次のドラッグ開始は [`handle_pointerdown`] の stale 自己解除で救済
+    /// されるが、`DRAGGING_STATE_ATTR` は救済まで残置される）。これを塞ぐ
     /// 第 2 の防御として [`wire_drag_gesture`] は `pointerup`/
     /// `pointercancel` を `root` に加えて `window` へも capture フェーズで
     /// 登録し、要素の位置に関わらず解放を捕捉する。
@@ -408,8 +398,7 @@ mod wiring {
     /// [`DragController::nudge`] を呼ぶ。編集可能要素上（`gesture.rs` と
     /// 同じ理由）は発火しない。
     ///
-    /// # フォーカス対象を要素自身に限定する（Bugbot 是正「Arrow keys
-    /// captured from descendants」、PR #2565 第 4 ラウンド）
+    /// # フォーカス対象を要素自身に限定する
     ///
     /// `closest_opted_in`（祖先方向へ探索）を使うと、opt-in 要素の子孫に
     /// ある button・link・radio・listbox 等の任意のフォーカス可能な
@@ -420,28 +409,23 @@ mod wiring {
     /// である場合のみに限定し、子孫のフォーカス可能ウィジェットへは
     /// 一切介入しない。
     ///
-    /// # 進行中の pointer ドラッグを配線層の状態ごと中断する（codex-review
-    /// P1・Cursor Bugbot 是正「Keyboard nudge desyncs pointer drag」、
-    /// PR #2565）
+    /// # 進行中の pointer ドラッグを配線層の状態ごと中断する
     ///
     /// [`DragController::nudge`] はコントローラ内部の `start`（ドラッグ
     /// 起点）を無条件に `None` へ戻すため、同一要素を追跡中の pointer
-    /// ドラッグがあると、以降その `pointer_id` の `pointermove` は
-    /// [`DragController::on_pointer_move`] 側の `start.is_none()` ガードで
-    /// 無視され、続く `pointerup`/`pointercancel` も
-    /// [`DragController::on_release`] 側の同ガードで無視されるように
-    /// なる。しかし [`handle_pointerup_or_cancel`] は常に呼ばれる
-    /// [`release_drag`] 経由で `active` マップのエントリ・
-    /// [`DRAGGING_STATE_ATTR`]・pointer capture を無条件に外そうとする
-    /// ため、コントローラ側だけが nudge で `None` に戻り、配線層
-    /// （`active`・属性・capture）は取り残されて不整合になる（`active` に
-    /// 残った `pointer_id` は [`handle_pointerdown`] の `already_tracked`
-    /// 判定により、別ポインタでの同要素への新規ドラッグ開始も拒否され
-    /// 続ける）。nudge を適用する前に `active` から同一要素を追跡する
-    /// エントリを探し、見つかれば [`release_drag`] で先に正規の解放
-    /// （`on_release` の spring 計算・属性除去・capture 解放）を済ませて
-    /// から nudge を適用することで、コントローラ・配線層の両方を同じ
-    /// タイミングで一致させる。
+    /// ドラッグがあると、以降の `pointermove` は
+    /// [`DragController::on_pointer_move`] 側、続く `pointerup`/
+    /// `pointercancel` は [`DragController::on_release`] 側の
+    /// `start.is_none()` ガードで無視される。しかし
+    /// [`handle_pointerup_or_cancel`] は常に [`release_drag`] 経由で
+    /// `active` のエントリ・[`DRAGGING_STATE_ATTR`]・pointer capture を
+    /// 外そうとするため、配線層だけが取り残されて不整合になる（`active`
+    /// に残った `pointer_id` は [`handle_pointerdown`] の `already_tracked`
+    /// 判定により、別ポインタでの同要素への新規ドラッグ開始も拒否し続ける）。
+    /// nudge を適用する前に `active` から同一要素を追跡するエントリを探し、
+    /// 見つかれば [`release_drag`] で先に正規の解放（`on_release` の
+    /// spring 計算・属性除去・capture 解放）を済ませてから nudge を
+    /// 適用する。
     fn handle_keydown(root: &Element, event: &Event, active: &ActiveDrags) {
         let Some(keyboard_event) = event.dyn_ref::<KeyboardEvent>() else {
             return;
@@ -487,63 +471,50 @@ mod wiring {
     /// 同期対象に含める」パターンと同型。`query_selector_all` は子孫のみを
     /// 列挙し root 自身を含まないため個別に確認する）。
     ///
-    /// # 接触前に `touch-action: none` を確定させる（codex-review P1 是正）
+    /// # 接触前に `touch-action: none` を確定させる
     ///
-    /// [`controller_for`] は従来 `pointerdown` ハンドラから初めて呼ばれ、
-    /// `DragController::attach` の `touch-action: none` 設定もそこで
-    /// 初めて行われていた。しかしタッチのスクロール可否は UA が最初の
-    /// タッチ接触を処理する時点で確定するため、`pointerdown` イベント
-    /// ハンドラ内（＝その接触が既に処理された後）で設定するのでは遅く、
-    /// 最初のタッチドラッグがスクロールに奪われて `pointercancel` になる
+    /// タッチのスクロール可否は UA が最初のタッチ接触を処理する時点で
+    /// 確定するため、`pointerdown` ハンドラ内で `DragController::attach`
+    /// が `touch-action: none` を設定するのでは遅く、最初のタッチドラッグが
+    /// スクロールに奪われて `pointercancel` になる
     /// （モジュール doc「`touch-action: none`」節）。SSR 出力に静的付与
-    /// された opt-in 要素はマウント/ハイドレート時点で DOM に存在する
-    /// ため、配線直後にここで先行 attach しておけば実際の接触より確実に
-    /// 早く `touch-action: none` が反映される。
+    /// された opt-in 要素はマウント/ハイドレート時点で DOM に存在するため、
+    /// 配線直後にここで先行 attach する。
     ///
-    /// # 再描画後にも再実行が必要（codex-review P1 是正、PR #2565）
+    /// # 再描画後にも再実行が必要
     ///
-    /// [`crate::lib::Runtime::mount`]/[`Runtime::hydrate`] からの初回配線
-    /// 直後だけでなく、[`crate::lib::Runtime::apply_subtree_swap`]（構造
-    /// フォールバック再描画・View Transitions 更新の両方が経由する唯一の
-    /// DOM 差し替え実装）が `root` の子ノードを丸ごと新規ノードへ置き換え
-    /// た**直後にも**呼び直す必要がある。イベント委譲用の 5 リスナーは
-    /// `root` 自身が差し替えられないため再登録不要（`apply_subtree_swap`
-    /// の doc コメント参照）だが、`touch-action: none` は要素ごとの
-    /// インラインスタイル（[`DragController::attach`]）であり、新規
-    /// ノードは属性・スタイルを引き継がない。呼び直しを欠くと、再描画後に
-    /// 新規生成された opt-in 要素は最初の `pointerdown` ハンドラ内で初めて
-    /// `touch-action: none` が設定されることになり、タッチデバイスでは
-    /// その設定が UA のスクロール判定より後になるため初回タッチドラッグが
-    /// `pointercancel` で中断する（本節冒頭の理由と同型）。[`controller_for`]
-    /// が `retain(is_connected)` で切断済みエントリを間引き `is_same_node`
-    /// で重複登録を避けるため、本関数は何度呼んでも安全（冪等）。
+    /// 初回配線（[`crate::lib::Runtime::mount`]/[`Runtime::hydrate`]）に
+    /// 加え、[`crate::lib::Runtime::apply_subtree_swap`]（構造フォール
+    /// バック再描画・View Transitions 更新の両方が経由する唯一の DOM
+    /// 差し替え実装）が `root` の子ノードを新規ノードへ置き換えた**直後
+    /// にも**呼び直す。イベント委譲用の 5 リスナーは `root` 自身が
+    /// 差し替えられないため再登録不要だが、`touch-action: none` は要素ごと
+    /// のインラインスタイル（[`DragController::attach`]）で新規ノードは
+    /// 引き継がない。[`controller_for`] が切断済みエントリを間引き
+    /// `is_same_node` で重複登録を避けるため、何度呼んでも冪等。
     ///
     /// # 既存コントローラでもドラッグ用スタイル・軸を復元する
-    /// （codex-review P1 是正、PR #2565 第 2・第 3 ラウンド）
     ///
     /// keyed list の既存行更新は `fandhe_frontend_wasm_client::keyed_dom`
     /// の `sync_attrs` を経由し、新しい view に無い `style` 属性を削除・
-    /// 上書きする。この経路で `DragController::attach` が設定した
-    /// `touch-action: none` や移動済みの CSS カスタムプロパティが失われ
-    /// ても、`controller_for` は既存エントリを見つけるだけで DOM への
-    /// 再書き込みは行わない。同じ Update 経路は [`DRAG_AXIS_ATTR`]
-    /// （`x`/`y`）の値変更も伴い得るが、軸は `controller_for` が新規
-    /// attach 時にしか読まないため、既存コントローラは古い軸を保持し
-    /// 続ける（第 3 ラウンド codex-review P1 指摘）。[`resync_one_drag_element`]
-    /// が両方をまとめて再同期する。
+    /// 上書きする。これで `touch-action: none` や移動済みの CSS カスタム
+    /// プロパティが失われても、`controller_for` は既存エントリを見つける
+    /// だけで DOM へ再書き込みしない。同じ経路は [`DRAG_AXIS_ATTR`]
+    /// （`x`/`y`）の値変更も伴い得るが、軸は新規 attach 時にしか読まれない
+    /// ため既存コントローラは古い軸を保持し続ける。
+    /// [`resync_one_drag_element`] が両方をまとめて再同期する。
     ///
-    /// # 新規要素には呼ばない（Bugbot 是正、PR #2565 第 3 ラウンド）
+    /// # 新規要素には呼ばない
     ///
     /// [`DragController::resync_dom`] は保持位置（既定 `(0, 0)`）を CSS
-    /// カスタムプロパティへ明示的に書き込むため、新規 attach された
-    /// 要素にまで無条件に呼ぶと「一度もドラッグされていない要素は
-    /// カスタムプロパティが未設定（`None`）」という既存契約
+    /// カスタムプロパティへ書き込むため、新規 attach された要素にまで
+    /// 呼ぶと「一度もドラッグされていない要素はカスタムプロパティが未設定
+    /// （`None`）」という既存契約
     /// （`drag_gesture_browser.rs::arrow_key_on_editable_target_is_ignored`
-    /// 等が前提とする）を破り、`0px` を明示的に書き込んでしまう
-    /// リグレッションを生む。`resync_dom`（および軸の復元）は
-    /// [`controller_for_tracking_reuse`] が「既存エントリを再利用した」
-    /// と報告した場合にのみ呼ぶ（新規 attach は `DragController::attach`
-    /// 自身が touch-action・軸を正しく設定済みのため不要）。
+    /// 等が前提とする）を破り `0px` を書き込む。`resync_dom`（および軸の
+    /// 復元）は [`controller_for_tracking_reuse`] が既存エントリの再利用を
+    /// 報告した場合にのみ呼ぶ（新規 attach は `DragController::attach`
+    /// 自身が touch-action・軸を設定済み）。
     pub(crate) fn resync_drag_gesture_attachments(root: &Element) {
         if root.has_attribute(DRAG_ATTR) {
             resync_one_drag_element(root);
@@ -567,8 +538,7 @@ mod wiring {
     /// のみ [`DRAG_AXIS_ATTR`] の現在値を [`DragController::set_axis`]
     /// で反映してから [`DragController::resync_dom`] を呼ぶ。
     ///
-    /// # ドラッグ中の `data-fandhe-dragging` も復元する（codex-review P1
-    /// 是正、PR #2565 第 4 ラウンド）
+    /// # ドラッグ中の `data-fandhe-dragging` も復元する
     ///
     /// ドラッグ中に keyed list の同じ行が `KeyedOp::Update` されると、
     /// `fandhe_frontend_wasm_client::keyed_dom` の `sync_attrs` が
@@ -599,25 +569,21 @@ mod wiring {
     /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
     /// から呼ばれる）。`gesture.rs::wire_gesture` と同じく登録回数を
     /// 定数個に抑える方針（A04 対策）で全リスナーを capture フェーズで
-    /// 登録する（子孫の `stopPropagation()` に対する頑健性、同モジュール
-    /// と同じ理由）。登録後に [`resync_drag_gesture_attachments`] で
-    /// 既存の opt-in 要素へ `touch-action: none` を先行反映する。
+    /// 登録する（子孫の `stopPropagation()` に対する頑健性）。登録後に
+    /// [`resync_drag_gesture_attachments`] で既存の opt-in 要素へ
+    /// `touch-action: none` を先行反映する。
     ///
-    /// # `pointerup`/`pointercancel` は `window` にも登録する（Cursor
-    /// Bugbot 是正「Stale drag can lock element」、PR #2565）
+    /// # `pointerup`/`pointercancel` は `window` にも登録する
     ///
-    /// `root` 単独では、ポインタが `root` の外へ出たまま離される
-    /// ケース（[`handle_pointermove`] doc 参照）を取りこぼす。`pointerup`/
-    /// `pointercancel` の解放ハンドラを `window` の capture フェーズへも
-    /// 追加登録することで、ターゲット要素の位置に関わらず解放を確実に
-    /// 捕捉する。`window` は `root` の祖先であるため、`root` 内で発生した
-    /// イベントは両リスナーから 2 回呼ばれるが、[`release_drag`] は
-    /// `active` から見つからない `pointer_id` を no-op とするため冪等
-    /// （2 回目は何もしない）。`Runtime::mount`/`Runtime::hydrate` は
-    /// `root` ごとに 1 回だけ本関数を呼ぶため、`window` への登録回数も
-    /// 有界（A04 方針に反しない）。`window()` が取得できない非ブラウザ
-    /// 環境（native テスト等）では `root` 側のみで動作し続ける
-    /// fail-safe（`let _ =` で結果を握り潰し、致命的エラーにしない）。
+    /// `root` 単独では、ポインタが `root` の外へ出たまま離されるケース
+    /// （[`handle_pointermove`] doc 参照）を取りこぼすため、解放ハンドラを
+    /// `window` の capture フェーズへも追加登録する。`root` 内のイベントは
+    /// 両リスナーから 2 回呼ばれるが、[`release_drag`] は `active` に無い
+    /// `pointer_id` を no-op とするため冪等。
+    /// `Runtime::mount`/`Runtime::hydrate` は `root` ごとに 1 回だけ本関数を
+    /// 呼ぶため、`window` への登録回数も有界（A04 方針に反しない）。`window()` が取得できない
+    /// 非ブラウザ環境（native テスト等）では `root` 側のみで動作する
+    /// fail-safe（`let _ =` で結果を握り潰す）。
     ///
     /// # Errors
     ///
@@ -705,7 +671,7 @@ pub use wiring::wire_drag_gesture;
 /// [`wiring::resync_drag_gesture_attachments`] を `crate::lib::Runtime` から
 /// 呼べるよう再エクスポートする（[`crate::lib::Runtime::apply_subtree_swap`]
 /// が構造フォールバック再描画・View Transitions 更新後に呼び直す唯一の
-/// 経路、codex-review P1 是正・PR #2565）。`wiring` モジュール自体は非公開
+/// 経路）。`wiring` モジュール自体は非公開
 /// のため、`wire_drag_gesture` と同型の再エクスポートで crate 内へ公開する。
 #[cfg(target_arch = "wasm32")]
 pub(crate) use wiring::resync_drag_gesture_attachments;
