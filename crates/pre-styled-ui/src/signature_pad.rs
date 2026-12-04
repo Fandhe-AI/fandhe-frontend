@@ -1,97 +1,80 @@
-//! styled SignaturePad（headless ラッパー、イシュー #843、親 #520/#735）。
+//! styled SignaturePad（headless ラッパー、親 #520/#735）。
 //!
-//! `fandhe_frontend_headless_ui::signature_pad`（イシュー #843）の Root /
-//! Label / Control / Segment / SegmentPath / Guide / ClearTrigger /
-//! HiddenInput 8 anatomy パーツのうち、`class` を付与する必要がない
-//! パーツ（Label/SegmentPath/Guide/HiddenInput）はそのまま再エクスポートし、
-//! [`stylesheet`] で既定 CSS（寸法・枠線・ボタン外観）を追加提供する。
-//! 薄い委譲の根拠・スコープ外事項は `crates/pre-styled-ui/src/qr_code.rs`
-//! の rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::signature_pad` の Root / Label / Control / Segment / SegmentPath /
+//! Guide / ClearTrigger / HiddenInput 8 anatomy パーツのうち、`class` を付与する必要がない
+//! パーツ（Label/SegmentPath/Guide/HiddenInput）はそのまま再エクスポートし、 [`stylesheet`] で既定
+//! CSS（寸法・枠線・ボタン外観）を追加提供する。薄い委譲の根拠・スコープ外事項は
+//! `crates/pre-styled-ui/src/qr_code.rs` の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、[`crate::qr_code`]
 //! と同型）
 //!
-//! `root`/`control`/`segment`/`clear_trigger` は本モジュールで再定義する
-//! （headless 自由関数と名前衝突するため）。`pub use ...::*` ではなく必要な
-//! 識別子（[`label`]/[`segment_path`]/[`guide`]/[`hidden_input`]/
-//! [`stroke_path_d`]/[`stroke_to_payload`]/[`parse_stroke_payload`]/
-//! [`Point`]/[`Stroke`]/[`StrokeError`]/[`SignaturePad`]/
-//! [`SignaturePadAction`]/[`MAX_POINTS_PER_STROKE`]/[`MAX_STROKES`]）のみを
-//! 選択的に再エクスポートする。
+//! `root`/`control`/`segment`/`clear_trigger` は本モジュールで再定義する（headless
+//! 自由関数と名前衝突するため）。`pub use ...::*` ではなく必要な識別子
+//! （[`label`]/[`segment_path`]/[`guide`]/
+//! [`hidden_input`]/[`stroke_path_d`]/[`stroke_to_payload`]/[`parse_stroke_payload`]/[`Point`]/
+//! [`Stroke`]/[`StrokeError`]/[`SignaturePad`]/[`SignaturePadAction`]/[`MAX_POINTS_PER_STROKE`]/
+//! [`MAX_STROKES`]）のみを選択的に再エクスポートする。
 //!
 //! # スタイル調整（イシュー #1503）
 //!
-//! 参考サイト（ark-ui signature-pad。chakra-ui / Radix に同等部品なし）と
-//! 比較し、以下を是正した。
+//! 参考サイト（ark-ui signature-pad。chakra-ui / Radix に同等部品なし）と比較した結果:
 //!
-//! - `control` を寸法・枠線のみの空欄から、淡い面（
-//!   `var(--fandhe-color-bg-muted)`）・大きめ角丸（`--fandhe-radius-lg`）・
-//!   空でも潰れない最小寸法（`min-width`/`min-height`）を持つ「署名欄」の
-//!   見た目へ実体化した。`cursor: crosshair` と `touch-action: none` は
-//!   描画面の操作性のための追加（装飾ではなく操作契約）
-//! - `label`/`root`/`guide`/`clear-trigger` のリテラル値
-//!   （`0.375rem`/`0.25rem`/`0.5rem`/`0.75rem`/`1.5rem` 等）をトークン
-//!   スケール（`--fandhe-radius-*`/`--fandhe-space-*`）参照へ置き換えた
-//! - `label` に型階層（`font-size`/`font-weight`/`line-height`）を新設した
+//! - `control` は淡い面（`var(--fandhe-color-bg-muted)`）・大きめ角丸
+//!   （`--fandhe-radius-lg`）・空でも潰れない最小寸法（`min-width`/`min-height`）
+//!   を持つ「署名欄」の見た目とする。`cursor: crosshair` と `touch-action: none`
+//!   は描画面の操作性のためのもの（装飾ではなく操作契約）
+//! - `label`/`root`/`guide`/`clear-trigger` はリテラル値（`0.375rem`/`0.25rem`/`0.5rem`/`0.75rem`/
+//!   `1.5rem` 等）ではなくトークンスケール（`--fandhe-radius-*`/`--fandhe-space-*`）参照とする
+//! - `label` に型階層（`font-size`/`font-weight`/`line-height`）を持たせる
 //!   （rating-group/radio-group と同型）
-//! - `clear-trigger` に hover 背景・`:focus-visible` リング・
-//!   `data-disabled` の視覚反映・transition を追加した（Phase 0 共通
-//!   ビジュアル言語、`crate::recipe` のヘルパ経由）
-//! - `root`/`control` にも `data-disabled` の視覚反映（`cursor`。`opacity`
-//!   は `root` にのみ適用し、子孫（`control`/`clear-trigger`）は `cursor`
-//!   のみへ縮小する。両方に `opacity: 0.5` を重ねると子孫が祖先の減光と
-//!   乗算され `0.25` へ二重減光してしまうため（`password_input`/
-//!   `date_input` #1469 と同型の判断、イシュー #1503 PR #1776 Bugbot
-//!   レビュー Medium severity 指摘対応）を追加した
+//! - `clear-trigger` に hover 背景・`:focus-visible` リング・ `data-disabled`
+//!   の視覚反映・transition を持たせる（Phase 0 共通ビジュアル言語、`crate::recipe`
+//!   のヘルパ経由）
+//! - `root`/`control` にも `data-disabled` の視覚反映（`cursor`。`opacity` は `root`
+//!   にのみ適用し、子孫（`control`/`clear-trigger`）は `cursor` のみへ縮小する。
+//!   両方に `opacity: 0.5` を重ねると子孫が祖先の減光と乗算され `0.25`
+//!   へ二重減光してしまうため（`password_input`/`date_input` と同型の判断））
 //! - `control` に `data-readonly` の視覚反映（`touch-action: auto`・
-//!   `cursor: default`）を追加した。read-only な署名欄は描画操作を
-//!   開始できないため、`base` の `touch-action: none`／`cursor:
-//!   crosshair`（描画面としての操作契約）をそのまま適用するとモバイルで
-//!   ブラウザ標準のパン・スクロールができない領域になり、かつ
-//!   `crosshair` が「描画可能」という誤った状態表示になる（イシュー
-//!   #1503 PR #1776 codex-review P1 指摘対応）
-//! - `control` の `data-disabled` 規則にも `touch-action: auto` を追加
-//!   した。disabled と read-only は独立した属性であり、disabled 単独
-//!   （read-only ではない）の control でも `base` の `touch-action:
-//!   none` が残ったままだとモバイルでこの領域からページをパン・
-//!   スクロールできなくなるため（イシュー #1503 PR #1776 codex-review
-//!   P1 再指摘対応）
-//! - `control` に `:focus-visible` リングを追加した（イシュー #1620
-//!   codex-review/Bugbot 指摘対応）。headless `control` は非 `disabled`
-//!   時に `tabindex="0"` を持ちタブ順に入る（
-//!   `crates/headless-ui/src/signature_pad.rs::control` 参照。ark-ui
+//!   `cursor: default`）を持たせる。read-only な署名欄は描画操作を開始できないため、
+//!   `base` の `touch-action: none`／`cursor: crosshair`（描画面としての操作契約）
+//!   をそのまま適用するとモバイルでブラウザ標準のパン・スクロールができない領域にな
+//!   り、かつ `crosshair` が「描画可能」という誤った状態表示になる
+//! - `control` の `data-disabled` 規則にも `touch-action: auto` を持たせる。disabled
+//!   と read-only は独立した属性であり、disabled 単独（read-only ではない）の control
+//!   でも `base` の `touch-action: none` が残ったままだとモバイルでこの領域からページ
+//!   をパン・スクロールできなくなるため
+//! - `control` に `:focus-visible` リングを持たせる。headless `control` は非
+//!   `disabled` 時に `tabindex="0"` を持ちタブ順に入る
+//!   （`crates/headless-ui/src/signature_pad.rs::control` 参照。ark-ui
 //!   `signature-pad.connect.ts` の `getControlProps` に合わせた挙動）ため、
-//!   キーボード利用者がフォーカス位置を視認できるよう `clear-trigger` と
-//!   同じ `focus_ring_declarations()` を適用する。旧 rustdoc は headless
-//!   `control` を「`tabindex` なし」と記述していたが、イシュー #1620 で
-//!   誤りと判明し本節を訂正した
+//!   キーボード利用者がフォーカス位置を視認できるよう `clear-trigger` と同じ
+//!   `focus_ring_declarations()` を適用する
 //!
 //! 意図的に参考サイトへ合わせない点（理由付き）:
 //!
-//! - **size / variant 軸は追加しない**: ark-ui にも size/variant 軸はなく、
-//!   寸法は headless `segment` の `width`/`height` 引数が既に呼び出し側
-//!   制御の主経路であるため（既存設計判断、変更なし）
-//! - **`control` へ `:hover` は付けない**: 描画面は「押すと描ける」面で
-//!   あり、hover 背景変化の対象（ボタン・リンク類）ではない。ark も pad
-//!   面に hover 変化を持たない
-//! - **`data-empty` の視覚差は付けない**: guide（破線）は ark 同様に常時
-//!   表示で足り、空状態の表示切替は利用者判断（headless の `data-empty`
-//!   は既に出力されており利用者 CSS で拡張可能）
+//! - **size / variant 軸は追加しない**: ark-ui にも size/variant 軸はなく、寸法は
+//!   headless `segment` の `width`/`height` 引数が既に呼び出し側制御の主経路であるため
+//! - **`control` へ `:hover` は付けない**: 描画面は「押すと描ける」面であり、hover 背景変化の対象
+//!   （ボタン・リンク類）ではない。ark も pad 面に hover 変化を持たない
+//! - **`data-empty` の視覚差は付けない**: guide（破線）は ark 同様に常時表示で足り、
+//!   空状態の表示切替は利用者判断（headless の `data-empty` は既に出力されており利用
+//!   者 CSS で拡張可能）
 //!
 //! # セキュリティ不変条件
 //!
 //! 本モジュールは headless 層の再エクスポートと静的 CSS 生成のみで構成され、
-//! `raw_html()` を使用しない。CSS 宣言値はすべてコンパイル時静的リテラルで
-//! あり、動的値へ CSS 値として流し込む経路を持たない（動的値は headless 層
-//! 経由で `fandhe_frontend_core::render` の既定エスケープを必ず通る、
-//! REQ-1）。styled `root`/`control`/`segment`/`clear_trigger` は
-//! `drop_class_attr` により呼び出し側の `class` を除去してから合成する
-//! ため、`class` 属性は常に単一（[`crate::qr_code::root`] と同型）。
+//! `raw_html()` を使用しない。CSS 宣言値はすべてコンパイル時静的リテラルであり、
+//! 動的値へ CSS 値として流し込む経路を持たない（動的値は headless 層経由で
+//! `fandhe_frontend_core::render` の既定エスケープを必ず通る、 REQ-1）。styled
+//! `root`/`control`/`segment`/`clear_trigger` は `drop_class_attr` により呼び出し側の
+//! `class` を除去してから合成するため、`class` 属性は常に単一
+//! （[`crate::qr_code::root`] と同型）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
-//! headless 層と同じくスコープ外（`crates/headless-ui/src/signature_pad.rs`
-//! doc 参照）: 画像エクスポート・筆圧シミュレーション・可変線幅・
+//! headless 層と同じくスコープ外（`crates/headless-ui/src/signature_pad.rs` doc
+//! 参照）: 画像エクスポート・筆圧シミュレーション・可変線幅・
 //! `examples/headless-pre-styled-ui` への追随（crates.io 公開後に別途）。
 
 use crate::class_attr::drop_class_attr;
@@ -169,9 +152,8 @@ fn recipe() -> SlotRecipe {
         // headless `control` は非 `disabled` 時 `tabindex="0"` を持ち
         // タブ順に入る（`crates/headless-ui/src/signature_pad.rs::control`
         // 参照）ため、キーボード利用者がフォーカス位置を視認できるよう
-        // `clear-trigger` と同じフォーカスリングを適用する（イシュー
-        // #1620 codex-review/Bugbot 指摘対応、本モジュール冒頭 rustdoc
-        // 「スタイル調整」節参照）。
+        // `clear-trigger` と同じフォーカスリングを適用する（本モジュール
+        // 冒頭 rustdoc「スタイル調整」節参照）。
         .state(
             "control",
             StateCondition::FocusVisible,
@@ -232,14 +214,13 @@ fn recipe() -> SlotRecipe {
             StateCondition::FocusVisible,
             focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Outside),
         )
-        // `clear-trigger`/`control` はいずれも `root` の子孫であり、`root`
-        // の `[data-disabled]` へ `disabled_declarations()`（`opacity: 0.5`）
-        // が付くと、同じ opacity を子孫へも重ねて `0.25` へ二重減光する
-        // （`password_input`/`date_input` #1469 と同型の既存不整合、
-        // イシュー #1503 PR #1776 Bugbot レビュー Medium severity 指摘
-        // 対応）。他のフォームコントロールの慣例（`opacity` は `root`
-        // のみに適用し、子孫は `cursor: not-allowed` のみを持つ）に合わせ、
-        // `clear-trigger`/`control` は `cursor` のみへ縮小する。
+        // `clear-trigger`/`control` はいずれも `root` の子孫であり、`root` の
+        // `[data-disabled]` へ `disabled_declarations()`（`opacity: 0.5`）が付くと、
+        // 同じ opacity を子孫へも重ねて `0.25` へ二重減光する
+        // （`password_input`/`date_input` #1469 と同型）。他のフォームコントロールの
+        // 慣例（`opacity` は `root` のみに適用し、子孫は `cursor: not-allowed`
+        // のみを持つ）に合わせ、 `clear-trigger`/`control` は `cursor`
+        // のみへ縮小する。
         .state(
             "clear-trigger",
             StateCondition::Attr("data-disabled"),
@@ -248,9 +229,8 @@ fn recipe() -> SlotRecipe {
         // read-only な署名欄は描画操作を開始できないため、`base` の
         // `touch-action: none`（描画中のブラウザ標準パン・スクロール抑止、
         // 本モジュール冒頭 rustdoc「スタイル調整」節参照）を維持すると
-        // モバイルでスクロール操作自体ができない領域になってしまう
-        // （イシュー #1503 PR #1776 codex-review P1 指摘対応）。`data-
-        // readonly` では `touch-action: auto`（ブラウザ標準操作を復元）・
+        // モバイルでスクロール操作自体ができない領域になってしまう。
+        // `data-readonly` では `touch-action: auto`（ブラウザ標準操作を復元）・
         // `cursor: default`（`crosshair` は「描画可能」という誤った状態
         // 表示になるため非描画用カーソルへ上書き）へ差し替える。
         .state(
@@ -260,20 +240,18 @@ fn recipe() -> SlotRecipe {
         )
         // `data-readonly` 規則より後に登録する（同じ詳細度 `[data-*]`
         // 同士のため、`state()` の「登録順」契約〔`crate::recipe` の
-        // `SlotRecipe::css` rustdoc「LastChild」節と同型〕により後勝ちで
+        // `SlotRecipe::css` rustdoc の `LastChild` の出力順の説明と同型〕により後勝ちで
         // 上書きさせる）。disabled かつ readonly の両方が真な control
         // （headless 側は独立した 2 属性として出しうる、
         // `crates/headless-ui/src/signature_pad.rs::control` 参照）で
         // `cursor: default` に上書きされ、disabled の視覚契約
         // （`not-allowed`）が失われる不具合を防ぐ（date_input #1469 と
-        // 同型の判断、イシュー #1503 PR #1776 codex-review P1 / Bugbot
-        // 指摘対応）。disabled と read-only は独立した属性であり
+        // 同型の判断）。disabled と read-only は独立した属性であり
         // （`crates/headless-ui/src/signature_pad.rs::control`）、
         // disabled 単独（read-only ではない）の control でも `base` の
         // `touch-action: none` が残ったままだとモバイルでこの領域から
         // ページをパン・スクロールできなくなるため、`touch-action:
-        // auto` も readonly 規則と同様にここへ含める（イシュー #1503
-        // PR #1776 codex-review P1 再指摘対応）。
+        // auto` も readonly 規則と同様にここへ含める。
         .state(
             "control",
             StateCondition::Attr("data-disabled"),
@@ -365,8 +343,8 @@ mod tests {
         assert!(a.contains(r#"[data-scope="signature-pad"][data-part="segment-path"]"#));
     }
 
-    /// イシュー #1503 で追加した hover / focus-visible / disabled の
-    /// state 規則を検証する（Phase 0 共通ビジュアル言語ヘルパの適用結果）。
+    /// hover / focus-visible / disabled の state 規則を検証する（Phase 0
+    /// 共通ビジュアル言語ヘルパの適用結果）。
     #[test]
     fn stylesheet_contains_interaction_visual_language_rules() {
         let css = stylesheet();
@@ -382,8 +360,7 @@ mod tests {
         assert!(css.contains("--fandhe-hover-bg"));
     }
 
-    /// イシュー #1503 PR #1776 codex-review P1 指摘対応: `data-readonly` の
-    /// `control` は `touch-action: auto`／`cursor: default` へ上書きされ、
+    /// `data-readonly` の `control` は `touch-action: auto`／`cursor: default` へ上書きされ、
     /// `base` の `touch-action: none`／`cursor: crosshair`（描画面の操作
     /// 契約）が read-only 時に残らないことを検証する。
     #[test]
@@ -401,8 +378,7 @@ mod tests {
         assert!(readonly_rule.contains("cursor: default;"));
     }
 
-    /// イシュー #1503 PR #1776 codex-review P1 再指摘対応: disabled と
-    /// read-only は独立した属性であり、disabled 単独（read-only では
+    /// disabled と read-only は独立した属性であり、disabled 単独（read-only では
     /// ない）の `control` でも `base` の `touch-action: none`
     /// （モバイルのパン・スクロール抑止、描画中のみ有効な操作契約）が
     /// 残ったままにならないことを検証する（`control[data-disabled]`
@@ -422,8 +398,7 @@ mod tests {
         assert!(disabled_rule.contains("cursor: not-allowed;"));
     }
 
-    /// イシュー #1503 PR #1776 Cursor Bugbot レビュー Medium severity 指摘
-    /// 対応: `disabled_declarations()`（`opacity: 0.5` 込み）は `root` の
+    /// `disabled_declarations()`（`opacity: 0.5` 込み）は `root` の
     /// `[data-disabled]` にのみ適用され、子孫 `control`/`clear-trigger` の
     /// `[data-disabled]` 規則は `opacity` を持たない（二重減光の回避）。
     #[test]
@@ -457,12 +432,11 @@ mod tests {
         assert!(css[root_rule_start..root_rule_end].contains("opacity: 0.5;"));
     }
 
-    /// イシュー #1503 PR #1776 codex-review P1 / Cursor Bugbot 重複指摘
-    /// 対応: `control` が disabled かつ read-only の両方を持つとき、
+    /// `control` が disabled かつ read-only の両方を持つとき、
     /// `data-readonly` 規則（`cursor: default`）ではなく `data-disabled`
     /// 規則（`cursor: not-allowed`）が最終的な表示カーソルとして勝つこと
     /// を検証する（date_input #1469 と同型の「登録順」契約、
-    /// `crate::recipe::SlotRecipe::css` rustdoc「LastChild」節参照）。
+    /// `crate::recipe::SlotRecipe::css` rustdoc の `LastChild` の出力順の説明参照）。
     #[test]
     fn stylesheet_disabled_cursor_wins_over_readonly_cursor_when_both_present() {
         let css = stylesheet();
@@ -481,8 +455,8 @@ mod tests {
         assert!(disabled_block[..block_end].contains("cursor: not-allowed;"));
     }
 
-    /// イシュー #1503 で `control` を空でも潰れない署名欄の見た目へ
-    /// 実体化したことを検証する（トークン化・最小寸法・操作性宣言）。
+    /// `control` が空でも潰れない署名欄の見た目であることを検証する
+    /// （トークン化・最小寸法・操作性宣言）。
     #[test]
     fn stylesheet_control_has_visible_pad_declarations() {
         let css = stylesheet();
