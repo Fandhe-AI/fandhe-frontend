@@ -1,7 +1,7 @@
 //! 本文タイポグラフィ（`.docs-content` 配下、`crate::site_theme::typography_css`
 //! が組み立てる）と、そのミラー元である `fandhe_frontend_pre_styled_ui` の
 //! 各部品 recipe（`css()`/`stylesheet()` が返す静的 CSS）との乖離を検知する
-//! 回帰テスト（イシュー #911）。
+//! 回帰テスト。
 //!
 //! # 検証方針
 //!

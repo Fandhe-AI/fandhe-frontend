@@ -60,7 +60,7 @@ fn real_site_build_emits_component_pages_and_dedicated_css() {
     assert!(css.contains(".fd-avatar--size-md"));
     // site.css の `.docs-content h3` が Accordion anatomy の h3 へ漏れるのを
     // 遮断する見出しリセットが専用 CSS 側に含まれる（site.css は変更しない
-    // 分離契約のまま部品ページ側で上書きする。Bugbot 指摘の回帰防止）。
+    // 分離契約のまま部品ページ側で上書きする）。
     assert!(css.contains(r#".pre-styled-showcase [data-scope="accordion"] h3"#));
     assert!(!css.contains('<'));
 
@@ -109,15 +109,15 @@ fn real_site_build_emits_component_pages_and_dedicated_css() {
     );
 }
 
-/// イシュー #945 の Bugbot 指摘（PR #979）の回帰テスト。
+/// Demo フォールバック部品の CSS 網羅の回帰テスト。
 ///
 /// `component_specs::forms` の Demo フォールバック 4 部品（Angle Slider /
 /// Image Cropper / Pin Input / Signature Pad、`showcase.rs` に節を持たない）
 /// は、実 styled 部品マークアップ（`data-scope="..."`）をページへ埋め込む
-/// 一方、`showcase::stylesheet()` に対応する `push_css` 呼び出しが欠けて
-/// いたため無 CSS のまま出荷されていた。Toggle / Toggle Group はイシュー
-/// #980 で `showcase.rs` の `COMPONENT_PAGES` 正経路へ移設済みだが、CSS 網羅
-/// の回帰ガードとしての価値は変わらないため引き続き本テストの対象に含める。
+/// ため、`showcase::stylesheet()` に対応する `push_css` 呼び出しが欠けると
+/// 無 CSS のまま出荷される。Toggle / Toggle Group は `showcase.rs` の
+/// `COMPONENT_PAGES` 正経路にあるが、CSS 網羅の回帰ガードとして本テストの
+/// 対象に含める。
 /// 本テストは各ページの HTML に出現する `data-scope="..."` 値が、全部品
 /// ページ共有の専用 CSS（`assets/pre-styled-ui.css`）に対応する
 /// `[data-scope="..."]` セレクタとして存在することを固定する
@@ -238,11 +238,10 @@ fn toggle_pages_toc_has_no_duplicate_headings() {
     }
 }
 
-/// イシュー #1154 の回帰テスト（Bugbot 指摘 "Demo link hover underlines
-/// Plain"）: `site.css` の `.docs-content a:hover`（詳細度 (0,2,1)）が
+/// `site.css` の `.docs-content a:hover`（詳細度 (0,2,1)）が
 /// Link recipe の `root`／Nav List recipe の `link`（いずれも詳細度
-/// (0,2,0)）より優先されてしまい、Plain Link・Nav List のデモがホバー時に
-/// 一律下線付きになっていた。`showcase::SHOWCASE_LAYOUT_CSS` に追加した
+/// (0,2,0)）より優先されると、Plain Link・Nav List のデモがホバー時に
+/// 一律下線付きになる。`showcase::SHOWCASE_LAYOUT_CSS` に追加した
 /// 中和ルール（詳細度 (0,4,0)、`showcase.rs` rustdoc「Link / Nav List
 /// デモの hover 下線漏れ」節参照）がビルド後の CSS に実在することを固定
 /// する。

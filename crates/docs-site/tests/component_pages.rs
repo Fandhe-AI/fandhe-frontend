@@ -585,43 +585,9 @@ fn scope_resolution_buckets_match_expected_counts() {
             bucket2_fallback += 1;
         }
     }
-    // イシュー #994 で Callout（path 由来の kebab callout が data-scope と
-    // 一致）が加わり 89 -> 90、イシュー #995 で Quote / Strong の 2 部品
-    // ページが加わり（いずれも path 由来の kebab quote/strong が
-    // data-scope とそのまま一致する）90 -> 92、イシュー #996 で Tab Nav が
-    // 加わり 92 -> 93、イシュー #997 で Checkbox Group（path 由来の kebab
-    // checkbox-group が data-scope="checkbox-group" と一致）が加わり
-    // 93 -> 94、イシュー #1154 で Link / Link Overlay / Nav List の 3 部品
-    // （いずれも path 由来の kebab link/link-overlay/nav-list が
-    // data-scope とそのまま一致する）が加わり 94 -> 97、イシュー #1683 で
-    // Collapsible（path 由来の kebab collapsible が data-scope="collapsible"
-    // と一致）が加わり 97 -> 98、イシュー #1685 で Field（path 由来の
-    // kebab field が data-scope="field" と一致）が加わり 98 -> 99、
-    // イシュー #1687 で Fieldset（path 由来の kebab fieldset が
-    // data-scope="fieldset" と一致）が加わり 99 -> 100、イシュー #2063 で
-    // Input Group（path 由来の kebab input-group が
-    // data-scope="input-group" と一致）が加わり 100 -> 101、イシュー #2066
-    // で Item（path 由来の kebab item が data-scope="item" と一致）が
-    // 加わり 101 -> 102、イシュー #2060 で Button Group（path 由来の kebab
-    // button-group が data-scope="button-group" と一致）が加わり
-    // 102 -> 103、イシュー #2070 で Command（path 由来の kebab
-    // command が data-scope="command" と一致）が加わり 103 -> 104、イシュー
-    // #2080 で Radial Chart（path 由来の kebab radial-chart が
-    // data-scope="radial-chart" と一致）が加わり 104 -> 105、イシュー
-    // #2106 で Message（path 由来の kebab message が data-scope="message"
-    // と一致）が加わり 105 -> 106、イシュー #2075 で Sidebar（path 由来の
-    // kebab sidebar が data-scope="sidebar" と一致）が加わり 106 -> 107、
-    // イシュー #2109 で Bubble（path 由来の kebab bubble が
-    // data-scope="bubble" と一致）が加わり 107 -> 108、イシュー #2112 で
-    // Attachment（path 由来の kebab attachment が data-scope="attachment"
-    // と一致）が加わり 108 -> 109、イシュー #2115 で Marker（path 由来の
-    // kebab marker が data-scope="marker" と一致）が加わり 109 -> 110、
-    // イシュー #2119 で Questionnaire（path 由来の kebab questionnaire が
-    // data-scope="questionnaire" と一致）が加わり 110 -> 111、イシュー
-    // #2123 で Message Scroller（path 由来の kebab message-scroller が
-    // data-scope="message-scroller" と一致）が加わり 111 -> 112、イシュー
-    // #2127 で Data Table（path 由来の kebab data-table が
-    // data-scope="data-table" と一致）が加わり 112 -> 113 へ増える。
+    // path 由来の kebab が data-scope とそのまま一致する部品ページ数（113）。
+    // 一致する部品ページを追加したときは、この件数を 1 つ増やす
+    // （一致しないものは `bucket2_fallback`）。
     assert_eq!(bucket1_path_match, 113);
     assert_eq!(bucket2_fallback, 4);
     assert_eq!(bucket3_none, 0);
@@ -695,7 +661,7 @@ fn component_specs_source_does_not_use_raw_html() {
 /// `tests/primitive_specs_1026.rs::primitive_specs_source_does_not_use_raw_html`
 /// が `primitive_specs/` 配下の全 `.rs`（Forms B の `forms_b.rs` を含む）を
 /// 再帰的に検査済みであり、本ファイルへ重複するテストを追加しない
-/// （Cursor Bugbot 指摘、イシュー #1025 PR #1050 レビュー、二重の正本化を防ぐ）。
+/// （二重の正本化を防ぐ）。
 ///
 /// `path` のコード行（`//`/`//!`/`///` コメント行を除く）に `raw_html` が
 /// 出現しないことを検証する（REQ-1 の機械的ガード。ドキュメンテーション

@@ -1,4 +1,4 @@
-//! combobox / listbox の ARIA 関連付け契約（イシュー #1067）を、実出荷
+//! combobox / listbox の ARIA 関連付け契約を、実出荷
 //! マークアップ（Primitives 全 64 ページ + Themes 全 107 ページの生成
 //! HTML）へ適用する回帰テスト。
 //!
@@ -17,12 +17,10 @@
 //! 本ファイル）で重複する。**規則を変更するときは 3 箇所すべてを更新
 //! すること。**
 //!
-//! イシュー #1067 計画時点の実測（リポジトリ内 combobox/listbox 呼び出し
-//! 全数調査）では、Primitives/Themes の全呼び出しが本契約に準拠している
+//! 導入時点（計画時）の実測（リポジトリ内 combobox/listbox 呼び出し全数調査）では、
+//! Primitives/Themes の全呼び出しが本契約に準拠している
 //! （`docs/internal/headless-ui-implementation-notes.md` 参照）。本テストは
-//! 既存欠陥の摘発ではなく**回帰防止**が目的であり、mutation テスト（一時的に
-//! `Some`→`None` へ書き換えて赤くなることを確認する手順、イシュー #1067
-//! 計画 §6）で検知力を確認済み（コミットには含めない一時検証）。
+//! 既存欠陥の摘発ではなく**回帰防止**が目的である。
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_docs_site::{component_page, primitives_catalog, showcase};

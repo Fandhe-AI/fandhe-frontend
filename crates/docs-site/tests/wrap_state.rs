@@ -1,11 +1,11 @@
-//! イシュー #1064: Primitives（`fandhe-frontend-headless-ui`、67 部品）と
-//! Themes（`fandhe-frontend-pre-styled-ui`、116 部品）の**層をまたぐラップ状態**
+//! Primitives（`fandhe-frontend-headless-ui`）と Themes
+//! （`fandhe-frontend-pre-styled-ui`）の**層をまたぐラップ状態**
 //! を機械可視化する契約テスト。
 //!
 //! # 背景・既存テストとの分担
 //!
 //! `tests/primitives_catalog.rs` は headless-ui ソース ↔ 台帳のドリフトを
-//! レイヤー内で検知するのみで、「Themes 116 部品のどれが headless をラップし、
+//! レイヤー内で検知するのみで、「Themes のどの部品が headless をラップし、
 //! どれが独自実装か」という層をまたぐ対応関係は検証しない
 //! （`primitives_titles_match_themes_page_titles_where_both_exist` は同名
 //! ページが両方に存在する場合の title 一致のみを見る）。本ファイルはその
@@ -16,11 +16,11 @@
 //!
 //! # 4 バケット分割（Themes 123 部品）
 //!
-//! - [`WRAPPED_SAME_NAME`]（69）: 同名の Primitives 部品が存在し、かつ同名
+//! - [`WRAPPED_SAME_NAME`]（75）: 同名の Primitives 部品が存在し、かつ同名
 //!   headless モジュールへコード委譲している
-//! - [`WRAPPED_CROSS_NAME`]（5）: 同名 Primitives 部品は無いが、別名の
+//! - [`WRAPPED_CROSS_NAME`]（4）: 同名 Primitives 部品は無いが、別名の
 //!   headless 部品へコード委譲している
-//! - [`DOC_REFERENCE_ONLY`]（3）: headless 部品への参照が rustdoc のみ
+//! - [`DOC_REFERENCE_ONLY`]（5）: headless 部品への参照が rustdoc のみ
 //!   （コード委譲なし）。**このバケットはドリフトしやすい**: rustdoc に
 //!   1 文足すだけで C（rustdoc 言及）と D（無関係）の境界が動く。テストが
 //!   落ちたら「実装が変わった」のではなく「台帳更新イベント」であることが
@@ -33,7 +33,7 @@
 //!
 //! # なぜ `crates/pre-styled-ui` へ直接依存せずソース走査するか
 //!
-//! `tests/primitives_catalog.rs`（イシュー #1020/#693）と同じ理由。
+//! `tests/primitives_catalog.rs` と同じ理由。
 //! `crates/docs-site` の lib 本体は headless-ui/pre-styled-ui の実装詳細へ
 //! 実行時依存しない方針であり、層をまたぐ突合はテスト専用の走査で行う。
 
@@ -55,8 +55,7 @@ fn repo_root() -> PathBuf {
 }
 
 /// 統合テストのスクラッチ基点。`CARGO_TARGET_TMPDIR` は cargo が統合テスト
-/// バイナリの**コンパイル時のみ**設定する（イシュー #637 の事実誤認の
-/// 再発防止）ため `env!` で確定し、`/tmp` へは一切フォールバックしない
+/// バイナリの**コンパイル時のみ**設定するため `env!` で確定し、`/tmp` へは一切フォールバックしない
 /// （`tests/primitives_catalog.rs` と同一パターン）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
@@ -157,12 +156,11 @@ fn extract_headless_refs(line: &str) -> Vec<String> {
 /// 判別規約の改訂を先に検討させる）。
 ///
 /// `#[cfg(test)]` に続くモジュールブロック内の行は `code_refs` の走査対象
-/// から除外する（イシュー #1064 の Bugbot 指摘、PR #1096）。素朴な
-/// 「非コメント行はすべて証跡」判定だと、テストコードにしか
+/// から除外する。素朴な「非コメント行はすべて証跡」判定だと、テストコードにしか
 /// `fandhe_frontend_headless_ui::<ident>` を持たない部品（`radio_card.rs` が
-/// 該当）を「本番コードが委譲している」と誤分類してしまう
-/// （`wrap_state_partition_matches_the_declared_ledger` が参照する 4 バケット
-/// 台帳の正当性を損なう）。除外範囲は波括弧の深さを追跡して境界を決定し、
+/// 該当）を「本番コードが委譲している」と誤分類し、
+/// `wrap_state_partition_matches_the_declared_ledger` が参照する 4 バケット
+/// 台帳の正当性を損なう。除外範囲は波括弧の深さを追跡して境界を決定し、
 /// 「`mod tests` という文字列以降を全部無視」のような文字列一致に頼る脆い
 /// 実装は避ける（同名の別モジュール混入・複数 `mod` 併存に耐えるため）。
 fn scan_file(path: &Path, rel_path: &Path) -> FileScan {
@@ -419,18 +417,7 @@ fn resolve_page<'a>(scan: &'a PreStyledScan, page_kebab: &str) -> &'a FileScan {
 // ---------------------------------------------------------------------
 
 /// バケット A: 同名 Primitives 部品が存在し、同名 headless モジュールへ
-/// コード委譲している Themes ページ（kebab、ソート済み、70 件。
-/// イシュー #1685 で `field`・イシュー #1687 で `fieldset`・イシュー #2063
-/// で `input-group`・イシュー #2066 で `item`・イシュー #2060 で
-/// `button-group`・イシュー #2070 で `command`・イシュー #2106 で
-/// `message`（`/themes/message/` ページ登録）・イシュー #2075 で
-/// `sidebar`（`/themes/sidebar/` ページ登録、`THEMES_RECIPE_WITHOUT_PAGE`
-/// から本バケットへ移った）・イシュー #2109 で `bubble`
-/// （`/themes/bubble/` ページ登録、`HEADLESS_UNWRAPPED` から本バケットへ
-/// 移った）・イシュー #2112 で `attachment`・イシュー #2115 で `marker`・
-/// イシュー #2119 で `questionnaire`
-/// （いずれも `/themes/<kebab>/` ページ登録、`HEADLESS_UNWRAPPED` から
-/// 本バケットへ移った）を追加）。
+/// コード委譲している Themes ページ（kebab、ソート済み、75 件）。
 const WRAPPED_SAME_NAME: &[&str] = &[
     "accordion",
     "action-bar",
@@ -512,12 +499,10 @@ const WRAPPED_SAME_NAME: &[&str] = &[
 /// バケット B: 同名 Primitives 部品は無いが、別名の headless 部品へ
 /// コード委譲している Themes ページ（`(page_kebab, headless_module)`、4 件）。
 ///
-/// `radio-card` は当初ここに分類されていたが、`fandhe_frontend_headless_ui::
-/// radio_group` への参照がコード上は `#[cfg(test)] mod tests` 内にしか
-/// 存在せず（本番コードは委譲していない）、`scan_file` が
-/// `#[cfg(test)]` ブロックを走査対象から除外するよう是正されたことに伴い
-/// [`DOC_REFERENCE_ONLY`] へ移動した（イシュー #1064 の Bugbot 指摘、
-/// PR #1096）。
+/// `radio-card` は `fandhe_frontend_headless_ui::radio_group` への参照がコード上は
+/// `#[cfg(test)] mod tests` 内にしか存在せず（本番コードは委譲していない）、
+/// `scan_file` が `#[cfg(test)]` ブロックを走査対象から除外するため
+/// [`DOC_REFERENCE_ONLY`] に分類する。
 const WRAPPED_CROSS_NAME: &[(&str, &str)] = &[
     ("checkbox-card", "checkbox"),
     ("input", "field"),
@@ -526,17 +511,15 @@ const WRAPPED_CROSS_NAME: &[(&str, &str)] = &[
 ];
 
 /// バケット C: headless 部品への参照が rustdoc のみ（コード委譲なし）の
-/// Themes ページ（`(page_kebab, headless_module)`、5 件。イシュー #2045 で
-/// badge が加わり 4 → 5）。**このバケットは
+/// Themes ページ（`(page_kebab, headless_module)`、5 件）。**このバケットは
 /// ドリフトしやすい**（モジュール冒頭コメントを参照）。
 const DOC_REFERENCE_ONLY: &[(&str, &str)] = &[
-    // イシュー #2045: badge の `link()` コンストラクタ rustdoc が
+    // badge の `link()` コンストラクタ rustdoc が
     // `fandhe_frontend_headless_ui::link::root`（reverse tabnabbing 対策の
-    // 参照先）を言及するようになったことに伴い、バケット D
-    // （PRE_STYLED_ONLY）からバケット C へ移動した。badge のコード自体は
-    // headless `link` モジュールへ委譲していない（`ANATOMY.part` への
-    // 直接呼び出し）ため、コード委譲なし・rustdoc 言及ありの本バケットの
-    // 定義に一致する（台帳更新イベント、本ファイル冒頭 rustdoc 参照）。
+    // 参照先）を言及する。badge のコード自体は headless `link` モジュールへ
+    // 委譲していない（`ANATOMY.part` への直接呼び出し）ため、コード委譲なし・
+    // rustdoc 言及ありの本バケットの定義に一致する（台帳更新イベント、
+    // 本ファイル冒頭 rustdoc 参照）。
     ("badge", "link"),
     ("button", "number_input"),
     ("image", "avatar"),
@@ -545,11 +528,8 @@ const DOC_REFERENCE_ONLY: &[(&str, &str)] = &[
 ];
 
 /// バケット D: headless 部品への参照がコード・rustdoc いずれにも無い
-/// Themes ページ（kebab、ソート済み、39 件。イシュー #1064 本文の受け入れ
-/// 条件 2 が求める一覧。イシュー #2045 で badge がバケット C へ移動し
-/// 39 → 38。イシュー #2080 で `/themes/radial-chart/` を登録し、headless
-/// 側に対応 anatomy が無い（pie-chart/donut-chart と同判断）ため本バケット
-/// へ 38 → 39 で追加した）。
+/// Themes ページ（kebab、ソート済み、39 件）。`radial-chart` は headless 側に
+/// 対応 anatomy が無い（pie-chart/donut-chart と同判断）ため本バケットに属する。
 const PRE_STYLED_ONLY: &[&str] = &[
     "alert",
     "area-chart",
@@ -593,109 +573,45 @@ const PRE_STYLED_ONLY: &[&str] = &[
 ];
 
 /// §3.4（受け入れ条件 3）: pre-styled-ui のどこからもコード委譲されていない
-/// headless 部品（module 名）。現在 1 件（`command`）。イシュー #1686 で
-/// `fieldset.rs`（headless `fieldset::root` へコード委譲する同名モジュール）
-/// を追加し、イシュー #1687 で `/themes/fieldset/` ページ登録も完了した
-/// ため、`fieldset` は [`WRAPPED_SAME_NAME`] へ分類される。`button_group` も
-/// イシュー #2059（headless-ui 層のみ新設）時点では暫定的に本台帳へ
-/// 載っていたが、イシュー #2060 で pre-styled-ui 側（`crates/pre-styled-ui/
-/// src/button_group.rs`・`/themes/button-group/`）を新設し
-/// `WRAPPED_SAME_NAME` へ分類されたため除外した（`input_group` も同様に
-/// イシュー #2062/#2063 の経緯で除外済み）。`item`（イシュー #2065）も
-/// 同様にイシュー #2062 と同型の経緯を辿り、イシュー #2066 で
-/// pre-styled-ui 側（`crates/pre-styled-ui/src/item.rs`・`/themes/item/`）
-/// を新設し `WRAPPED_SAME_NAME` へ分類されたため本リストから除外した。
-/// イシュー #2068 で headless-ui 層のみを実装した `command` が新設され、
-/// 一時的に本リストへ加わっていたが、イシュー #2070 で pre-styled-ui 側
-/// （`crates/pre-styled-ui/src/command.rs`・`/themes/command/`）を新設し
-/// `WRAPPED_SAME_NAME` へ分類されたため本リストから除外した。イシュー
-/// #2072 で一時的に headless-ui 層のみを実装した `sidebar` が新設され
-/// 本リストへ加わっていたが、イシュー #2073 で pre-styled-ui 側
-/// （`crates/pre-styled-ui/src/sidebar.rs`）を新設し `sidebar` recipe が
-/// `fandhe_frontend_headless_ui::sidebar` をコード委譲するようになったため
-/// 本リストから除外した（`/themes/sidebar/` ページ自体は当時まだ未登録
-/// だったため、一時的に [`THEMES_RECIPE_WITHOUT_PAGE`] が橋渡しの暫定
-/// 台帳を担っていたが、イシュー #2075 でページを登録し
-/// [`WRAPPED_SAME_NAME`] へ移したため本台帳は現在空である。
+/// headless 部品（module 名）。現在は空である。
+///
+/// headless-ui 層だけを先に実装した部品は一時的に本リストへ載せ、pre-styled-ui 側
+/// （`crates/pre-styled-ui/src/<module>.rs`・`/themes/<kebab>/`）を新設して
+/// [`WRAPPED_SAME_NAME`] へ分類した時点で除外する。
 /// `PRIMITIVES_WITHOUT_THEMES_PAGE` と同期する契約は
-/// `unwrapped_ledger_is_consistent_with_primitives_without_themes_page`
-/// が検証する）。イシュー #2105 で同様に headless-ui 層のみを実装した
-/// `message` が一時的に本リストへ加わっていたが、イシュー #2106 で
-/// pre-styled-ui 側（`crates/pre-styled-ui/src/message.rs`・
-/// `/themes/message/`）を新設し `WRAPPED_SAME_NAME` へ分類されたため本
-/// リストから除外した。イシュー #2108 で同様に headless-ui 層のみを実装
-/// した `bubble` が一時的に本リストへ加わっていたが、イシュー #2109 で
-/// pre-styled-ui 側（`crates/pre-styled-ui/src/bubble.rs`・
-/// `/themes/bubble/`）を新設し `WRAPPED_SAME_NAME` へ分類されたため本
-/// リストから除外した。イシュー #2111 で同様に headless-ui 層のみを実装
-/// した `attachment` が一時的に本リストへ加わっていたが、イシュー #2112 で
-/// pre-styled-ui 側（`crates/pre-styled-ui/src/attachment.rs`・
-/// `/themes/attachment/`）を新設し `WRAPPED_SAME_NAME` へ分類されたため本
-/// リストから除外した。イシュー #2114 で同様に headless-ui 層のみを実装
-/// した `marker` が一時的に本リストへ加わっていたが、イシュー #2115 で
-/// pre-styled-ui 側（`crates/pre-styled-ui/src/marker.rs`・
-/// `/themes/marker/`）を新設し `WRAPPED_SAME_NAME` へ分類されたため本
-/// リストから除外した。イシュー #2117 で同様に headless-ui 層のみを実装
-/// した `questionnaire` が一時的に本リストへ加わっていたが、イシュー
-/// #2119 で pre-styled-ui 側（`crates/pre-styled-ui/src/questionnaire.rs`・
-/// `/themes/questionnaire/`）を新設し `WRAPPED_SAME_NAME` へ分類された
-/// ため本リストから除外した。イシュー #2121 で同様に headless-ui 層の
-/// みを実装した `message_scroller` が一時的に本リストへ加わっていたが、
-/// イシュー #2123 で pre-styled-ui 側（`crates/pre-styled-ui/src/
-/// message_scroller.rs`・`/themes/message-scroller/`）を新設し
-/// `WRAPPED_SAME_NAME` へ分類されたため本リストから除外した。イシュー
-/// #2125 で同様に headless-ui 層のみを実装した `data_table` が一時的に
-/// 本リストへ加わっていたが、イシュー #2127 で pre-styled-ui 側
-/// （`crates/pre-styled-ui/src/data_table.rs`・`/themes/data-table/`）を
-/// 新設し `WRAPPED_SAME_NAME` へ分類されたため本リストから除外した。
-/// 現在は空である。
+/// `unwrapped_ledger_is_consistent_with_primitives_without_themes_page` が検証する。
 const HEADLESS_UNWRAPPED: &[&str] = &[];
 
 /// §3.4: pre-styled-ui recipe を実装済みだが `/themes/<kebab>/` ページを
-/// まだ持たない部品（イシュー #2073 で `sidebar` を一時的に載せた暫定
-/// 台帳。イシュー #2075 で `sidebar` の Themes ページを登録し
-/// `WRAPPED_SAME_NAME` へ移したため、本台帳は現在空である）。
+/// まだ持たない部品の暫定台帳（現在は空）。
 /// `HEADLESS_UNWRAPPED`（コード委譲の有無）と
 /// `PRIMITIVES_WITHOUT_THEMES_PAGE`（ページ登録の有無）の 2 台帳の間で
-/// 「コード委譲はあるがページはまだ無い」状態を表現するために追加した
-/// （`unwrapped_ledger_is_consistent_with_primitives_without_themes_page`
-/// 参照）。
+/// 「コード委譲はあるがページはまだ無い」状態を表現する
+/// （`unwrapped_ledger_is_consistent_with_primitives_without_themes_page` 参照）。
 const THEMES_RECIPE_WITHOUT_PAGE: &[&str] = &[];
 
 /// headless `field` へコード委譲する全モジュール（同名ラッパー `field` を
-/// 含む、4 件）。イシュー #1684 で `field.rs`（headless `field::root` へ
-/// コード委譲する同名モジュール）を追加し、イシュー #1685 で
-/// `/themes/field/` ページを新設した（`field` 自身は [`WRAPPED_SAME_NAME`]
-/// に分類される。本定数は「headless `field` scope を共有する参照元」の
-/// 集合として引き続き 4 件のまま維持する）。
+/// 含む、4 件）。`field` 自身は [`WRAPPED_SAME_NAME`] に分類されるが、本定数は
+/// 「headless `field` scope を共有する参照元」の集合として 4 件のまま維持する。
 const FIELD_CROSS_WRAPPERS: &[&str] = &["field", "input", "native_select", "textarea"];
 
-/// §3.6: トップレベルのうち Themes ページに対応しないモジュール（7 件。
-/// イシュー #1685 で `field`、イシュー #1687 で `fieldset` がそれぞれ
-/// Themes ページ登録済みとなり本台帳から除外された。イシュー #2079 で
-/// `radial_chart` を新設した時点では `/themes/radial-chart/` 未登録のため
-/// 一時的に本台帳へ加えていたが、イシュー #2080 で `/themes/radial-chart/`
-/// を登録したため除外した（headless 側に対応 anatomy が無いため
-/// [`WRAPPED_SAME_NAME`] ではなく [`PRE_STYLED_ONLY`] へ分類する）。イシュー
-/// #2531 で `border_beam`（`motion` feature 配下の opt-in 装飾、単体部品
-/// ではなく card 等へ任意付与するため `/themes/border-beam/` のような
-/// 専用ページを持たない。`crate::border_beam` モジュール doc 参照）を
-/// `motion` と同じ理由で追加した。イシュー #2538 で `button_motion`
-/// （`motion` feature 配下の opt-in 追加装飾。既存 `button` 部品への
-/// variant 拡張であり、独立した `/themes/button-motion/` ページは持たない
-/// ——専用ページを持たず既存部品への追加装飾を担う点が `border_beam`/
-/// `motion` と同型）を同じ理由で追加した。イシュー #2545 で
-/// `forms_motion`（`motion` feature 配下の opt-in フォームアニメーション、
-/// field/input の既存 anatomy へ参照するだけの追加 CSS で単体部品では
-/// ないため専用ページを持たない。`crate::forms_motion` モジュール doc
-/// 参照）を同じ理由で追加した。イシュー #2541 で `carousel_motion`
-/// （`motion` feature 配下の opt-in 追加装飾。既存 `carousel` 部品への
-/// coverflow/ドラッグ + spring スナップ拡張であり、独立した
-/// `/themes/carousel-motion/` ページは持たない——`button_motion`/
-/// `border_beam` と同型）を同じ理由で追加した。イシュー #2539 で `stat_motion`（`motion`
-/// feature 配下の stat 数値カウントアップ opt-in。既存 `stat` 部品への
-/// 追加装飾であり独立した `/themes/stat-motion/` ページは持たない、
-/// `crate::stat_motion` モジュール doc 参照）を同じ理由で追加した。
+/// §3.6: トップレベルのうち Themes ページに対応しないモジュール（18 件）。
+///
+/// - `motion` feature 配下の opt-in 追加装飾は、単体部品ではなく既存部品への追加 CSS・
+///   variant 拡張であり、専用の Themes ページを持たない（各モジュール doc 参照）。
+///   - `motion`: 同じ理由で専用ページを持たない。
+///   - `border_beam`: card 等へ任意付与する装飾（`crate::border_beam` モジュール doc 参照）。
+///   - `button_motion`: 既存 `button` の variant 拡張。
+///   - `forms_motion`: field/input の既存 anatomy を参照する追加 CSS
+///     （`crate::forms_motion` モジュール doc 参照）。
+///   - `carousel_motion`: 既存 `carousel` の coverflow・ドラッグ + spring スナップ拡張。
+///   - `stat_motion`: 既存 `stat` の数値カウントアップ（`crate::stat_motion` モジュール doc 参照）。
+/// - その他（`lib`・`css`・`class_attr`・`recipe`・`stylesheet`・`theme`・`view_transition`・
+///   `cursor`・`list_motion`・`marquee_motion`・`text_reveal`・`toast_motion`）も同じく
+///   Themes ページを持たない。
+///
+/// `radial_chart` は `/themes/radial-chart/` を持ち、headless 側に対応 anatomy が無いため
+/// [`WRAPPED_SAME_NAME`] ではなく [`PRE_STYLED_ONLY`] に分類する。
 const NON_PAGE_TOP_LEVEL: &[&str] = &[
     "border_beam",
     "button_motion",
@@ -720,8 +636,8 @@ const NON_PAGE_TOP_LEVEL: &[&str] = &[
 /// §3.6: `charts/` のうち Themes ページに対応しないモジュール（9 件。
 /// `mod` は charts 索引ページとして別枠で扱うため含まない。`tooltip` は
 /// トップレベルの同名ページに解決が奪われるためここに含む。`curve` は
-/// イシュー #2081 で新設した曲線補間ジオメトリの純関数モジュールで、
-/// SVG ノード木を組み立てず単体の Themes ページを持たない）。
+/// 曲線補間ジオメトリの純関数モジュールで、SVG ノード木を組み立てず
+/// 単体の Themes ページを持たない）。
 const NON_PAGE_CHARTS: &[&str] = &[
     "axis", "curve", "data", "grid", "legend", "pie", "scale", "svg", "tooltip",
 ];
@@ -734,8 +650,7 @@ fn primitive_module_names() -> BTreeSet<&'static str> {
 // テスト本体
 // ---------------------------------------------------------------------
 
-/// §3.5: nav 登録済み Themes ページ 123 件（イシュー #2127 で
-/// `data-table` 追加、旧 122）すべてが `resolve_page` で panic せず
+/// §3.5: nav 登録済み Themes ページ 123 件すべてが `resolve_page` で panic せず
 /// 解決できること。
 #[test]
 fn every_themes_page_resolves_to_exactly_one_pre_styled_module() {
@@ -1323,7 +1238,7 @@ fn scanner_accepts_flat_and_declared_nested_fixture() {
     assert!(scan.top_level["input"].comment_refs.contains("field"));
 }
 
-/// イシュー #1064 の Bugbot 指摘（PR #1096）に対する回帰テスト:
+/// 回帰テスト:
 /// `#[cfg(test)] mod tests { ... }` 内にしか `fandhe_frontend_headless_ui::
 /// <ident>` の参照を持たないファイルは、`code_refs` に当該 ident を含んで
 /// はならない（本番コードが委譲しているとの誤判定を防ぐ）。`radio_card.rs`

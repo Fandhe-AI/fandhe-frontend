@@ -817,9 +817,9 @@ fn link_text_can_contain_code_and_emphasis() {
 
 #[test]
 fn emphasis_closing_marker_inside_inline_code_is_not_treated_as_closer() {
-    // レビュー指摘イシュー #467: find_closing_run はコードスパンの中身を
+    // find_closing_run はコードスパンの中身を
     // 読み飛ばさずに走査すると、コード内の `*` を外側の強調の閉じ
-    // マーカーと誤認識し、`` `b*c` `` の途中で強調が閉じてしまっていた。
+    // マーカーと誤認識し、`` `b*c` `` の途中で強調が閉じてしまう。
     // コードスパンを丸ごと読み飛ばすことで、外側の強調は末尾の `*` まで
     // 正しく開いたままになる。
     assert_eq!(
@@ -838,9 +838,9 @@ fn strong_closing_marker_inside_inline_code_is_not_treated_as_closer() {
 
 #[test]
 fn link_label_closing_bracket_inside_inline_code_is_not_treated_as_closer() {
-    // レビュー指摘イシュー #467: find_char がコードスパンの中身を読み飛ば
+    // find_char がコードスパンの中身を読み飛ば
     // さずに走査すると、コード内の `]` をリンクラベルの閉じ括弧と誤認識
-    // し、`` `a]b` `` の途中でラベルが閉じてしまっていた。
+    // し、`` `a]b` `` の途中でラベルが閉じてしまう。
     assert_eq!(
         render_all("[`a]b`](/x)"),
         "<p><a href=\"/x\"><code>a]b</code></a></p>"
@@ -1019,7 +1019,7 @@ fn safe_protocol_relative_link_is_allowed() {
 
 // ---------------------------------------------------------------------
 // インライン閉じマーカー探索の走査幅上限
-// （アルゴリズム的計算量 DoS 対策、レビュー指摘イシュー #467）
+// （アルゴリズム的計算量 DoS 対策）
 // ---------------------------------------------------------------------
 //
 // find_closing_run / find_char は開始位置ごとに閉じマーカーを前方走査する
@@ -1087,11 +1087,11 @@ fn emphasis_marker_run_longer_than_scan_window_does_not_panic_or_hang() {
 
 #[test]
 fn oversized_unclosed_backtick_run_completes_within_bounded_time() {
-    // レビュー指摘イシュー #467: try_inline_code は開始バッククォート連続
-    // の本数カウントに走査幅上限がなかったため、closing-marker 側の探索
-    // （find_closing_run）に上限があるにも関わらず、長いバッククォート
+    // try_inline_code は開始バッククォート連続
+    // の本数カウントに走査幅上限がないと、closing-marker 側の探索
+    // （find_closing_run）に上限があっても、長いバッククォート
     // 連続一つに対して開始位置ごとに O(n) の再カウントが発生し全体で
-    // O(n^2) になっていた（本テストの回帰対象）。上限を適用した後は
+    // O(n^2) になる（本テストの回帰対象）。上限を適用した後は
     // 他の閉じマーカー走査幅上限テストと同様に線形時間で完了する。
     // 先頭を `a` にして行頭バッククォート連続によるフェンスコードブロック
     // 判定（`fence_open`、ブロックレベル）を回避し、インライン経路
@@ -1109,8 +1109,7 @@ fn oversized_unclosed_backtick_run_completes_within_bounded_time() {
 
 // ---------------------------------------------------------------------
 // 3 連続 `*` による strong+em のネスト
-// （レビュー指摘イシュー #467: `***bold***` が常にリテラルへ
-// フォールバックしていた不具合の回帰）
+// （`***bold***` がリテラルへフォールバックしない回帰固定）
 // ---------------------------------------------------------------------
 
 #[test]

@@ -221,29 +221,8 @@ fn module_counts_are_consistent_with_the_source_tree() {
     );
 }
 
-/// 受け入れ条件 4: 6 グループ 13/12/10/10/13/17 = 75（イシュー #2125 で
-/// Data Display / Utilities に `data_table` を追加、旧 13/12/10/10/13/16 = 74。
-/// イシュー #2121 で
-/// Data Display / Utilities に `message_scroller` を追加、旧
-/// 13/12/10/10/13/15 = 73。イシュー #2117 で
-/// Forms B に `questionnaire` を追加、旧 13/11/10/10/13/15 = 72。
-/// イシュー #2114 で
-/// Data Display / Utilities に `marker` を追加、旧 13/11/10/10/13/14 =
-/// 71。イシュー #2111 で
-/// Data Display / Utilities に `attachment` を追加、旧 13/11/10/10/13/13 =
-/// 70。イシュー #2108 で
-/// Data Display / Utilities に `bubble` を追加、旧 13/11/10/10/13/12 =
-/// 69。イシュー #2105 で
-/// Data Display / Utilities に `message` を追加、旧 13/11/10/10/13/11 =
-/// 68。#2072 で Navigation に `sidebar` を追加、旧 13/11/10/10/12/11 = 67。
-/// #2065 で Data Display / Utilities に `item` を追加、
-/// 旧 12/11/10/10/12/10 = 65。
-/// #2062 で Forms A に `input_group` を、#2059 で Navigation に
-/// `button_group` を追加、旧 11/11/10/10/11/10 = 63。イシュー #2068 で
-/// Forms A に `command` を追加、旧 12/11/10/10/12/11 = 66）、カテゴリ出現
-/// 順・グループ内順序が設計 §7 逐語（+
-/// #2059/#2062/#2065/#2068/#2072/#2105/#2108/#2111/#2114 追記）で
-/// あること。
+/// 受け入れ条件 4: 6 グループ 13/12/10/10/13/17 = 75 で、カテゴリ出現
+/// 順・グループ内順序が設計 §7 逐語であること。
 #[test]
 fn category_counts_and_order_follow_the_design_spec() {
     // 設計 §7 の表を逐語で再掲する（グループ内順序も含む）。並びを

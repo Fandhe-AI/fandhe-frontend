@@ -1,9 +1,9 @@
-//! Primitives Forms A（入力系 11 部品、イシュー #1024）原稿レジストリ
+//! Primitives Forms A（入力系 11 部品）原稿レジストリ
 //! （[`fandhe_frontend_docs_site::primitive_specs::forms_a`]）専用の回帰
 //! テスト。
 //!
 //! `tests/component_pages.rs`・`tests/primitive_showcase.rs` 等の共有テスト
-//! ファイルは編集せず（6 並列実装の衝突源を避けるため、実装計画 §4 参照）、
+//! ファイルは編集せず（並列実装の衝突源を避けるため）、
 //! 本ファイル単独で以下を固定する:
 //!
 //! - T1: Forms A 11 path すべてで 6 節がこの順で出る（受け入れ条件「4 節が
@@ -16,7 +16,7 @@
 //!   `component_specs/` のみを対象とするため、Primitives 側の穴を塞ぐ）。
 //! - T5: Examples レンダラが `fandhe_frontend_pre_styled_ui::` を
 //!   `fandhe_frontend_headless_ui` 再エクスポート経由でのみ使う。
-//! - T6: 11 件すべて `demo.is_none()`（D2、#982 の二重登録事故の再発防止）。
+//! - T6: 11 件すべて `demo.is_none()`（D2、二重登録の再発防止）。
 //! - T7: `site/primitives/*.md` に `## ` 見出しが無い（既存ガードは
 //!   `site/themes` のみが対象）。
 //! - T8: `Layer::Primitives` での XSS 回帰（既存 `features_and_table_cells_escape_xss_payloads`

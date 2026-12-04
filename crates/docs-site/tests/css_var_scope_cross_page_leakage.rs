@@ -1,29 +1,23 @@
 //! `data-scope` 名が接頭辞包含関係にある scope ペア（例:
 //! `image`/`image-cropper`）について、短い方の scope の部品ページに長い方
 //! の scope の CSS 変数が誤って列挙されない（クロスページ漏れしない）こと
-//! を全 scope 横断で契約テスト化する（イシュー #1061、PR #1088 への
-//! Bugbot Medium 指摘）。
+//! を全 scope 横断で契約テスト化する。
 //!
 //! # 背景
 //!
 //! `crates/docs-site/src/component_page.rs::collect_css_vars_for_scope` は
 //! `showcase::stylesheet()` が返す全部品集約 CSS を `var(--fandhe-{scope}-*)`
 //! で走査して `/themes/<kebab>/` の「CSS Variables」表を機械導出する。
-//! かつての実装は単純な前方一致（`name.starts_with("--fandhe-{scope}-")`）
-//! だったため、`image` と `image-cropper` のように scope 名が接頭辞包含
-//! 関係にあるペアでは、短い方の scope（`image`）のページに長い方の scope
-//! （`image-cropper`）の変数が誤って列挙されていた
-//! （`crates/docs-site/tests/css_var_scope_prefix.rs` の契約はルール内の
-//! scope 整合〔ある変数がそのルールの `data-scope` 由来のものであるか〕
-//! しか見ておらず、この「ページ単位でどの scope 名の表に出るか」という
-//! クロスページ漏れは検知できない）。
+//! 単純な前方一致（`name.starts_with("--fandhe-{scope}-")`）では、`image` と
+//! `image-cropper` のように scope 名が接頭辞包含関係にあるペアで、短い方
+//! （`image`）のページに長い方の変数が誤って列挙される。
+//! `crates/docs-site/tests/css_var_scope_prefix.rs` の契約はルール内の
+//! scope 整合しか見ておらず、このクロスページ漏れは検知できない。
 //!
-//! 本テストは特定 2 部品のペアをハードコードするのではなく、集約 CSS 中に
+//! 本テストは特定 2 部品のペアをハードコードせず、集約 CSS 中に
 //! 実在する全 `data-scope` を機械収集し、接頭辞包含関係にあるペアを
 //! 総当たりで検出したうえで、短い方の scope ページの生成 HTML に長い方の
-//! scope 専有の CSS 変数名が出現しないことを確認する（一般化した回帰
-//! 検知、計画 §4「他に同様の接頭辞包含関係にある scope ペアが存在しないか
-//! 洗い出し」）。
+//! scope 専有の CSS 変数名が出現しないことを確認する。
 
 use std::collections::BTreeSet;
 

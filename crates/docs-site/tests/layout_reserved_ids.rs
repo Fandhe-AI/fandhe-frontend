@@ -1,17 +1,16 @@
-//! `crate::layout::RESERVED_LAYOUT_IDS`（イシュー #950 のセキュリティ監査
-//! Low 指摘是正、本ファイルが対応する回帰テスト）の双方向乖離検知。
+//! `crate::layout::RESERVED_LAYOUT_IDS` の双方向乖離検知。
 //!
 //! # 背景
 //!
 //! `layout::with_heading_anchors` は本文見出しから自動生成する slug が
 //! レイアウト自身の固定 `id`（`label[for]`/`aria-controls` の関連付け先）と
-//! 衝突しないよう、走査前にそれらを予約する。しかし `TOC_HEADING_ID`
-//! （右目次見出し、イシュー #950）のみを予約する実装だったため、
-//! `docs-search-input`/`docs-search-results`/`docs-nav-drawer-toggle`（旧 `docs-sidebar-toggle`）の 3 件は
-//! 予約対象外のまま放置されており、`site/**.md` に「Docs search input」の
-//! ような見出しがあると `id` 重複（HTML 仕様違反、関連付け破壊）が
-//! 発生し得た。`layout::RESERVED_LAYOUT_IDS` は今後この 4 件（および将来
-//! 追加される固定 `id`）を単一の情報源として管理する契約であり、本ファイルは
+//! 衝突しないよう、走査前にそれらを予約する。予約対象は `TOC_HEADING_ID`
+//! （右目次見出し）・`docs-search-input`/`docs-search-results`/
+//! `docs-search-dialog`/`docs-nav-drawer-toggle` の 5 件（SkipNav は次節）。
+//! 予約しないと、`site/**.md` に「Docs search input」のような見出しがあるとき
+//! `id` が重複する（HTML 仕様違反・関連付けの破壊）。
+//! `layout::RESERVED_LAYOUT_IDS` はこの 5 件と SkipNav の `id`（および将来追加される固定 `id`）を
+//! 単一の情報源として管理する契約であり、本ファイルは
 //! `crates/docs-site/tests/site_css_contract.rs` の層 1（class 名の双方向
 //! fail-closed 契約）と同型のやり方で `id` 版の双方向契約を固定する。
 //!
@@ -20,12 +19,12 @@
 //! `docs_page`/`docs_page_with_assets` は `layout.rs` が定義する固定 `id` 群とは
 //! 別に `fandhe_frontend_pre_styled_ui::skip_nav::DEFAULT_ID`
 //! （`"fandhe-skip-nav"`）も常時出力する。値の定義は
-//! `crates/headless-ui/src/skip_nav.rs` にあり別クレートの所有だが、
-//! **衝突回避の観点では値の所有者が誰かは無関係**（本ページが実際に出力する
+//! `crates/headless-ui/src/skip_nav.rs`（別クレートの所有）にあるが、
+//! **衝突回避の観点では値の所有者は無関係**（本ページが実際に出力する
 //! 固定 `id` である以上、本文見出しの slug と衝突し得る）ため
-//! [`RESERVED_LAYOUT_IDS`] へ含めている。予約しない場合、本文見出しが
-//! `"fandhe-skip-nav"` へ slug 化されると SkipNav リンクの `href="#..."` が
-//! 本文冒頭ではなくその見出しへ飛ぶ回帰が起こる。
+//! [`RESERVED_LAYOUT_IDS`] へ含めている。予約しないと、本文見出しが
+//! `"fandhe-skip-nav"` へ slug 化されたとき SkipNav リンクの `href="#..."` が
+//! 本文冒頭ではなくその見出しへ飛ぶ。
 //!
 //! (b) 方向の検証では `SKIP_NAV_ID` を許容集合へ個別追加しない。追加すると
 //! [`RESERVED_LAYOUT_IDS`] から SkipNav の `id` が外れて予約の穴が再発しても

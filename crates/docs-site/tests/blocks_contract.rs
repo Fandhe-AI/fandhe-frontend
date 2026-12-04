@@ -16,11 +16,10 @@
 //! - `blocks::stylesheet()` が `.blocks-demo` の `overflow-x` 宣言を含む
 //! - `login-01` の `data-blocks-login-01-card`/`-field`/`-submit` 属性が
 //!   生成 HTML に実際に出力され、`blocks::stylesheet()` にも対応する
-//!   `[data-blocks-login-01-*]` セレクタが存在する（イシュー #2088 PR #2277
-//!   codex-review P1 / Cursor Bugbot 指摘の是正: `card::root`/`field::root`/
+//!   `[data-blocks-login-01-*]` セレクタが存在する（`card::root`/`field::root`/
 //!   `button::button` は `drop_class_attr` で呼び出し側 `class` を除去する
 //!   ため、これら 3 パーツの CSS フックは `class` ではなく `data-*` 属性で
-//!   渡す契約に変更した）
+//!   渡す契約）
 
 use std::path::{Path, PathBuf};
 
@@ -69,12 +68,9 @@ fn strip_pager(html: String) -> String {
 
 /// 実サイトビルドの生成物ディレクトリを返す（読み取り専用）。
 ///
-/// 従来は本ファイル内でテストごとに `build_site` を再実行していた
-/// （13 テストで 13 回の実サイトフルビルド、イシュー #2299）が、いずれの
-/// テストも生成物を読み取るだけで書き込み・削除は行わないため、
-/// `tests/support/shared_site.rs` の共有ビルド（テストバイナリ内で 1 回だけ
-/// 実行）へ切り替えた。返す `&Path` は共有ビルドの出力を指すため、呼び出し
-/// 元で書き込み・削除しないこと。
+/// いずれのテストも生成物を読み取るだけなので、`tests/support/shared_site.rs`
+/// の共有ビルド（テストバイナリ内で 1 回だけ実行）を使う。返す `&Path` は
+/// 共有ビルドの出力を指すため、呼び出し元で書き込み・削除しないこと。
 fn build_real_site() -> &'static Path {
     shared_site::real_site().out_dir.as_path()
 }
@@ -97,9 +93,8 @@ fn login_01_page_wires_demo_class_and_both_stylesheets_index_page_does_not() {
         login_html.contains(r#"href="/fandhe-frontend/assets/blocks.css""#),
         "login-01 page should link the Blocks-specific stylesheet"
     );
-    // codex-review P1 是正（イシュー #2088 PR #2277 指摘）: card::root/
-    // field::root/button::button は drop_class_attr で呼び出し側 class を
-    // 除去するため、blocks.css のレイアウト規則は class ではなく data-*
+    // card::root/field::root/button::button は drop_class_attr で呼び出し側
+    // class を除去するため、blocks.css のレイアウト規則は class ではなく data-*
     // 属性へ張り替えた（login_01.rs の実装コメント参照）。生成 HTML に
     // その属性が実際に出力され、blocks.css 側にも対応するセレクタが
     // 存在することの両方を固定し、「CSS フックが黙って効かない」再発を防ぐ。
@@ -182,7 +177,7 @@ fn login_01_composes_expected_parts() {
 /// login-04 の Demo 固有 CSS フック（card/body/form/field/submit/separator/
 /// providers/provider/image/img/stack）が実際に生成 HTML へ出力され、
 /// `blocks::stylesheet()` にも対応するセレクタが存在することを固定する
-/// （login-01 のイシュー #2088 codex-review 是正と同型: `card::root`/
+/// （login-01 と同型: `card::root`/
 /// `field::root`/`button::button`/`image::image` は `drop_class_attr` で
 /// 呼び出し側 `class` を除去するため、CSS フックは `class` ではなく
 /// `data-*` 属性で渡す契約になっている、`crates/docs-site/src/blocks/
@@ -332,7 +327,7 @@ fn block_pages_never_contain_a_form_element_or_data_uri() {
 
 /// dashboard-01 の Demo 固有 CSS フック（sidebar/inset/stats 等）が実際に
 /// 生成 HTML へ出力され、`blocks::stylesheet()` にも対応するセレクタが
-/// 存在することを固定する（login-01 のイシュー #2088 codex-review 是正と
+/// 存在することを固定する（login-01 と
 /// 同型: `sidebar` の全パーツ・`card::root`・`stat::root` 等は
 /// `drop_class_attr` で呼び出し側 `class` を除去するため、CSS フックは
 /// `class` ではなく `data-*` 属性で渡す契約になっている、
@@ -386,8 +381,8 @@ fn dashboard_01_page_wires_demo_class_and_css_hooks() {
 
 /// sidebar-07 の Demo 固有 CSS フック（stack/header/nav-trigger/label/
 /// chevron 等）が実際に生成 HTML へ出力され、`blocks::stylesheet()` にも
-/// 対応するセレクタが存在することを固定する（login-01/dashboard-01 の
-/// イシュー #2088 codex-review 是正と同型: `sidebar` の全パーツ・
+/// 対応するセレクタが存在することを固定する（login-01/dashboard-01 と
+/// 同型: `sidebar` の全パーツ・
 /// `menu::root`・`avatar::root`・`breadcrumb::root`・`separator::separator`
 /// は `drop_class_attr` で呼び出し側 `class` を除去するため、CSS フックは
 /// `class` ではなく `data-*` 属性で渡す契約になっている、
@@ -456,7 +451,7 @@ fn sidebar_07_page_wires_demo_class_and_css_hooks() {
     // `data-blocks-sidebar-07-instance` は provider 要素自身に付与される
     // ため、対応する min-height/min-width 上書き規則は子孫コンビネータ
     // （属性セレクタ間の空白）ではなく同一要素への複合セレクタでなければ
-    // マッチしない（codex-review/Bugbot 指摘の回帰防止、イシュー #2090）。
+    // マッチしない。
     assert!(
         sheet_css.contains(
             "[data-blocks-sidebar-07-instance][data-scope=\"sidebar\"][data-part=\"provider\"]"
@@ -555,8 +550,7 @@ fn sidebar_03_page_wires_demo_class_and_css_hooks() {
     }
     // `data-blocks-sidebar-03-instance` は provider 要素自身に付与される
     // ため、対応する min-height/min-width 上書き規則は子孫コンビネータ
-    // ではなく同一要素への複合セレクタでなければマッチしない（sidebar-07
-    // の codex-review/Bugbot 指摘の回帰防止と同型、イシュー #2091）。
+    // ではなく同一要素への複合セレクタでなければマッチしない（sidebar-07 と同型）。
     assert!(
         sheet_css.contains(
             "[data-blocks-sidebar-03-instance][data-scope=\"sidebar\"][data-part=\"provider\"]"
@@ -607,8 +601,8 @@ fn sidebar_03_composes_expected_parts() {
 
 /// signup-05 の Demo 固有 CSS フック（stack/field/submit/providers/
 /// provider）が実際に生成 HTML へ出力され、`blocks::stylesheet()`
-/// にも対応するセレクタが存在することを固定する（login-01/sidebar-03 の
-/// codex-review 是正と同型: `field::root`/`button::button`/`heading::heading`/
+/// にも対応するセレクタが存在することを固定する（login-01/sidebar-03 と
+/// 同型: `field::root`/`button::button`/`heading::heading`/
 /// `icon::icon` は `drop_class_attr` で呼び出し側 `class` を除去するため、
 /// CSS フックは `class` ではなく `data-*` 属性で渡す契約になっている、
 /// `crates/docs-site/src/blocks/signup_05.rs` モジュール doc 参照）。
@@ -730,8 +724,7 @@ fn signup_05_composes_expected_parts() {
 /// 〔インライン TOC・aside TOC・検索入力〕の id を巻き込んで偽陽性にしない
 /// ため）。sidebar-07 は expanded/collapsed 2 インスタンス分の id を
 /// suffix で分けており、suffix 漏れによる id 衝突・宙ぶらりん参照を
-/// 検知する（dashboard-01 の codex-review P1/Bugbot 指摘と同型の回帰
-/// ガード）。
+/// 検知する。
 #[test]
 fn demo_output_has_no_dangling_aria_references_or_duplicate_ids() {
     fn extract_attr_values<'a>(html: &'a str, attr: &str) -> Vec<&'a str> {
@@ -1206,7 +1199,7 @@ fn testimonials_stack_composes_expected_parts() {
 
 /// `id="<id>"` を持つタグ全体（`<` から対応する `>` まで）を抜き出す。
 /// タグの属性文字列（`hidden`/`data-state` 等の有無）を検査するための
-/// 補助関数（PR #2568 codex-review 指摘の是正で追加）。
+/// 補助関数。
 fn extract_tag_by_id<'a>(html: &'a str, id: &str) -> &'a str {
     let needle = format!("id=\"{id}\"");
     let id_idx = html
@@ -1224,11 +1217,10 @@ fn extract_tag_by_id<'a>(html: &'a str, id: &str) -> &'a str {
 
 /// pricing-tiers-morph の合成部品（tabs/card/badge/button/border-beam）が
 /// 期待どおりの構成で実際に出力されていること、月額/年額の両 billing 状態
-/// が実際に**可視**な状態で SSR 出力へ存在すること（無 JS 併記の回帰、
-/// イシュー #2547 PR #2568 codex-review P1 指摘の是正: 単一 `tabs`
+/// が実際に**可視**な状態で SSR 出力へ存在すること（無 JS 併記: 単一 `tabs`
 /// インスタンスへの `hidden` 併記だけでは非選択側パネルを無 JS で閲覧
-/// できないため、`selected` が異なる 2 インスタンスを静的に併記する構成へ
-/// 変更した）、`<form>`/死リンクを持ち込んでいないことを固定する。
+/// できないため、`selected` が異なる 2 インスタンスを静的に併記する）、
+/// `<form>`/死リンクを持ち込んでいないことを固定する。
 #[test]
 fn pricing_tiers_morph_composes_expected_parts() {
     let out = build_real_site();
@@ -1354,11 +1346,8 @@ fn pricing_usage_slider_page_wires_demo_class_and_css_hooks() {
 
 /// `testimonials-stack` のレイアウト CSS が [`fandhe_frontend_pre_styled_ui::
 /// recipe::STAGGER_INDEX_VAR`] を実際に参照していることを固定する
-/// （イシュー #2548。当初はリテラル複製 + ソーステキスト突合の契約
-/// だったが、`pre-styled-ui` の `motion` feature が本クレートの
-/// `Cargo.toml` で既に有効なため、`crates/docs-site/src/blocks/
-/// testimonials_stack.rs` 側で定数を直接 import する設計へ是正した
-/// codex-review 指摘。値のドリフトはコンパイラが型レベルで防ぐため、
+/// （`crates/docs-site/src/blocks/testimonials_stack.rs` は定数を直接
+/// import する。値のドリフトはコンパイラが型レベルで防ぐため、
 /// 本テストはその参照が実際に生成 CSS へ反映されることのみを検証する）。
 #[test]
 fn testimonials_stack_stagger_var_matches_pre_styled_ui_recipe_source() {
@@ -1376,8 +1365,7 @@ fn testimonials_stack_stagger_var_matches_pre_styled_ui_recipe_source() {
 
 /// caption（出典欄）の `display: flex` がレシピの base slot セレクタ
 /// （`[data-scope="blockquote"][data-part="caption"]`、詳細度 (0,2,0)）に
-/// 詳細度で負けていないことを固定する（codex-review P2 / Cursor Bugbot
-/// 指摘の是正、イシュー #2548）。`.blocks-testimonials-stack-meta` 単独
+/// 詳細度で負けていないことを固定する。`.blocks-testimonials-stack-meta` 単独
 /// クラス（詳細度 (0,1,0)）では常に負けるため、生成 CSS 側が属性セレクタ
 /// を含む詳細度 (0,3,0) 以上のセレクタで宣言していることを検証する。
 #[test]
@@ -1473,7 +1461,7 @@ fn pricing_usage_slider_composes_expected_parts() {
 /// pricing-usage-slider の thumb（`role="slider"`）に、表示ラベル
 /// （`slider::label` の `span`）への `aria-labelledby` 関連付けが実際に
 /// 出力されていること、参照先の `id` が同ページ内に存在することを固定
-/// する（codex-review P1 指摘の回帰防止、イシュー #2547）。
+/// する。
 /// `aria-valuetext`（「50 千件」）は値の説明であり操作部の名前の代わりに
 /// ならないため、名前付けは `aria-labelledby` 側で担保する。
 #[test]
@@ -2176,8 +2164,7 @@ fn hero_marquee_strip_page_wires_demo_class_and_css_hooks() {
 
 /// hero-marquee-strip のキャプション・ロゴ上書きセレクタが `text`/`image`
 /// の base recipe（`[data-scope][data-part="root"]`、詳細度 (0,2,0)）に
-/// 競り勝つ詳細度で書かれていることを固定する（codex/Bugbot 指摘、
-/// イシュー #2787。単なる `data-*` フック単体（詳細度 (0,1,0)）へ後退
+/// 競り勝つ詳細度で書かれていることを固定する（単なる `data-*` フック単体（詳細度 (0,1,0)）へ後退
 /// すると margin-top/縮小サイズが recipe base に上書きされて消える）。
 #[test]
 fn hero_marquee_strip_caption_and_logo_selectors_outweigh_recipe_base() {
@@ -3710,9 +3697,8 @@ fn blog_split_header_grid_page_wires_demo_class_and_css_hooks() {
 /// 期待どおりの構成で実際に出力されていること（求人カード 4 件、各カードの
 /// 詳細リンクが固定リポジトリ URL へ遷移すること）、
 /// `<form>`・`href="#"`・`src="data:`・`id="` を持ち込んでいないことを
-/// 固定する（イシュー #2815。詳細への導線は当初 dead button だったが、
-/// codex レビュー指摘を受けて `blog_split_header_grid` と同型の
-/// `link::root` + 固定 URL へ置き換えた）。
+/// 固定する（詳細への導線は `blog_split_header_grid` と同型の
+/// `link::root` + 固定 URL）。
 #[test]
 fn careers_card_grid_composes_expected_parts() {
     let out = build_real_site();
@@ -3824,8 +3810,7 @@ fn blog_split_header_grid_composes_expected_parts() {
         4,
         "blog-split-header-grid should render exactly 4 article cards"
     );
-    // 「すべての記事を見る」は codex レビュー是正（イシュー #2814
-    // PR #3165）で dead button から実際に遷移する link へ置き換えた。
+    // 「すべての記事を見る」は実際に遷移する link である。
     // ページ全体にはヘッダーの GitHub リンク等 block 外にも REPO への
     // href が存在する（`docs-github-link`）ため、全体の href 出現数では
     // 断定せず、view-all の CSS フック属性を持つ要素そのものの開始タグに
@@ -4053,8 +4038,7 @@ fn careers_split_accordion_composes_expected_parts() {
     );
     // 求人見出しは無 JS では押しても状態が変わらないため、非操作の `h4`
     // として描画し `<button>`・`aria-expanded`・`aria-controls`・開閉
-    // インジケータを一切出力しない（P1 是正 2 回目、codex レビュー指摘、
-    // イシュー #2816）。
+    // インジケータを一切出力しない。
     assert_eq!(
         demo_html.matches("aria-expanded").count(),
         0,
@@ -4235,7 +4219,7 @@ fn changelog_accordion_composes_expected_parts() {
             "changelog-accordion page should contain {scope}"
         );
     }
-    // イシュー #2818 レビュー指摘の是正: 無 JS の docs サイトでは
+    // 無 JS の docs サイトでは
     // `item_trigger` の click/Enter/Space が no-op のため、閉じた項目
     // （`hidden` 属性で本文が到達不能）を残さない。全件を open + disabled
     // 固定にする（`changelog_accordion.rs` モジュール doc「静的表示」節）。
@@ -5632,8 +5616,7 @@ fn feature_accordion_image_page_wires_demo_class_and_css_hooks() {
             "feature-accordion-image page should output the {hook} CSS hook attribute"
         );
     }
-    // #2761 レビュー指摘の是正（全件 open + disabled）を #2762 の形 B 追加
-    // 後も維持する回帰固定。閉じた項目・反応しない `aria-expanded="false"`
+    // 形 B 追加後も全件 open + disabled を維持する回帰固定。閉じた項目・反応しない `aria-expanded="false"`
     // なアコーディオントリガーを再導入しない。
     let block = blocks::all_blocks()
         .into_iter()
@@ -5648,7 +5631,7 @@ fn feature_accordion_image_page_wires_demo_class_and_css_hooks() {
         !demo_html.contains(r#"aria-expanded="false""#),
         "feature-accordion-image demo should not reintroduce a closed accordion item"
     );
-    // イシュー #2762 レビュー指摘の是正回帰: 形 B のリード文が「選ぶと」の
+    // 形 B のリード文が「選ぶと」の
     // ような実現しない操作を案内しない（カテゴリ切替ボタンは全件
     // disabled で実際には切り替わらないため）。
     assert!(
@@ -5670,7 +5653,7 @@ fn feature_accordion_image_page_wires_demo_class_and_css_hooks() {
             "blocks.css should declare a rule for {needle}"
         );
     }
-    // イシュー #2762 レビュー指摘の是正回帰: カテゴリ切替ボタンは
+    // カテゴリ切替ボタンは
     // disabled 由来の減光（既定 `opacity: 0.5`）を中和しない。中和すると
     // 通常のボタンに見えるが実際には操作できず、視覚利用者とキーボード
     // 利用者とで伝わる情報が食い違う不整合を再導入してしまう。
@@ -5684,8 +5667,7 @@ fn feature_accordion_image_page_wires_demo_class_and_css_hooks() {
     // `[data-scope="image"][data-part="root"] { display: block }`
     // （詳細度 (0,2,0)）に必ず勝つ詳細度で書く必要がある。scope/part
     // 属性を併記しない `[data-blocks-feature-accordion-image-inline-image]`
-    // 単体（詳細度 (0,1,0)）では負けて desktop でも表示され続けてしまう
-    // （PR #3188 Bugbot 指摘の回帰防止）。
+    // 単体（詳細度 (0,1,0)）では負けて desktop でも表示され続けてしまう。
     assert!(
         sheet_css.contains(
             "[data-scope=\"image\"][data-part=\"root\"]\
@@ -7439,8 +7421,7 @@ fn feature_vertical_tabs_page_wires_demo_class_and_css_hooks() {
     // path`] 経由で `demo` 関数を直接呼んだ出力）には `role="tablist"`/
     // `role="tab"`/`<button>`/recipe セレクタ（`data-scope="tabs"`/
     // `data-part="list"|"trigger"|"content"`/`data-state`/
-    // `data-orientation`）のいずれも一切現れないこと（Bugbot Medium 是正・
-    // codex-review 指摘の回帰固定。ページ全体ではなく Demo 出力に限定する
+    // `data-orientation`）のいずれも一切現れないこと（ページ全体ではなく Demo 出力に限定する
     // のは、原稿の地の文がこれらの語を説明目的で引用しているため、生成
     // ページ全体を対象にすると誤検知するため）。
     // `feature_vertical_tabs::tests::no_tabs_instance_is_interactive` と
@@ -7549,12 +7530,11 @@ fn error_page_centered_page_wires_demo_class_and_css_hooks() {
     }
 }
 
-/// error-page-centered の合成部品（4 部品。当初の 5 部品から `button` を
-/// 撤去して `link` へ一本化した、イシュー #2837 PR #3212 codex レビュー
-/// 是正）が期待どおりの構成で実際に出力されていること、非対話制約を
+/// error-page-centered の合成部品（4 部品。`button` は使わず `link` に
+/// 一本化）が期待どおりの構成で実際に出力されていること、非対話制約を
 /// 固定する。ホームへ戻る導線・サポートへの導線はいずれも `<button>` では
 /// なく実際に遷移する `<a href>` であり、文言と遷移先が一致することも
-/// 併せて固定する（同レビューの P1 指摘の回帰防止。ホームへ戻る導線は
+/// 併せて固定する（ホームへ戻る導線は
 /// サイトホームへの相対パス `"../../"` であり、GitHub リポジトリ URL
 /// ではない）。
 #[test]
@@ -8428,8 +8408,7 @@ fn logo_cloud_split_composes_expected_parts() {
         "logo-cloud-split demo should render exactly 18 logo images (6 logos x 3 rows)"
     );
     // CTA は `button::button`（遷移先を持たない type="button"）ではなく
-    // `link::root` で組み立てる（イシュー #2795 codex レビュー是正、
-    // PR #3247。`blog_split_header_grid` の是正と同じ判断軸）。
+    // `link::root` で組み立てる（`blog_split_header_grid` と同じ判断軸）。
     for absent in [
         "<form",
         "src=\"data:",
@@ -9271,9 +9250,8 @@ fn team_photo_grid_page_wires_demo_class_and_css_hooks() {
 
 /// team-photo-grid の Demo が使用部品（heading/text/image/link/icon）を
 /// すべて実際に合成し、`<form>`・`src="data:"`・`href="#"`・`id="` を
-/// 出力しないことを固定する（イシュー #2881）。`button` 部品は使わない
-/// （見出しエリアの CTA は `link::root` へ置き換え済み、PR #3306 の
-/// codex レビュー是正）。
+/// 出力しないことを固定する。`button` 部品は使わない
+/// （見出しエリアの CTA は `link::root`）。
 #[test]
 fn team_photo_grid_composes_expected_parts() {
     let block = blocks::block_for_path("/blocks/team-photo-grid/")
@@ -9445,7 +9423,7 @@ fn app_shell_sidebar_header_page_wires_demo_class_and_css_hooks() {
         );
     }
     // provider の複合セレクタは子孫コンビネータではなく同一要素へ適用する
-    // （sidebar-07/sidebar-03 の codex-review/Bugbot 指摘の回帰防止と同型）。
+    // （sidebar-07/sidebar-03 と同型）。
     assert!(
         sheet_css.contains(
             "[data-blocks-app-shell-sidebar-header-instance][data-scope=\"sidebar\"][data-part=\"provider\"]"
@@ -9793,7 +9771,7 @@ fn app_shell_three_column_page_wires_demo_class_and_css_hooks() {
         );
     }
     // provider の複合セレクタは子孫コンビネータではなく同一要素へ適用する
-    // （sidebar-header の codex-review/Bugbot 指摘の回帰防止と同型）。
+    // （sidebar-header と同型）。
     assert!(
         sheet_css.contains(
             "[data-blocks-app-shell-three-column-instance][data-scope=\"sidebar\"][data-part=\"provider\"]"

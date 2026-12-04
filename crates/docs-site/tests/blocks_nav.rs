@@ -190,7 +190,7 @@ fn every_registered_block_has_a_manuscript_file() {
 }
 
 /// `site/blocks/*.md` 原稿ファイル集合と `blocks::all_blocks()`/`nav.toml` の
-/// 三方目を締める（イシュー #2088 codex-review P2 指摘）。
+/// 三方目を締める。
 /// `every_registered_block_has_a_manuscript_file` は「登録済み block に
 /// 対応する原稿ファイルが実在するか」の片方向しか検証しないため、
 /// `site/blocks/` に置かれたが `blocks::all_blocks()`/`nav.toml` のどちらにも

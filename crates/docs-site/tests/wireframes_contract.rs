@@ -1,13 +1,13 @@
-//! Wireframes（`/wireframes/`）ページの契約テスト（イシュー #2607）。
+//! Wireframes（`/wireframes/`）ページの契約テスト。
 //!
 //! `build_site` で実サイトをビルドし、生成物に対して以下を固定する。
 //! `crates/docs-site/tests/blocks_contract.rs` と同型のドリフト検知テストで
-//! あり、Phase 1〜8（#2608〜#2665）が部品を追加する際もそのまま継承される。
+//! あり、部品を追加する際もそのまま継承される。
 //!
 //! - `/wireframes/` 索引ページは Rust 生成コンテンツ（`class="wireframes-demo"`）
 //!   を持たず、`pre-styled-ui.css`・`blocks.css`・`wireframes.css` のいずれの
 //!   `<link>` も持たない
-//! - 登録済み部品ページ（現時点 0 件）が存在する場合は、節順序が
+//! - 登録済み部品ページが存在する場合は、節順序が
 //!   H1 → Demo → 引数表 → 原案差分メモ・`class="wireframes-demo"` と
 //!   `wireframes.css` の `<link>` を持つ・`pre-styled-ui.css` を持たない・
 //!   Demo 領域（`article.docs-content` 配下の `class="wireframes-demo"` 〜

@@ -65,8 +65,8 @@ fn anatomy_includes_footer_between_description_and_close_trigger() {
     );
 }
 
-/// Demo の content 部分木から `.showcase-row`（掲示用レイアウト class、
-/// footer 導入前の旧実装）が消えていること。`dialog::footer` は
+/// Demo の content 部分木から `.showcase-row`（掲示用レイアウト class の
+/// 旧実装）が消えていること。`dialog::footer` は
 /// `data-scope`/`data-part` のみを付与し `class="showcase-row"` を出力
 /// しないため、footer への置換が確実に行われたことの直接固定になる。
 #[test]

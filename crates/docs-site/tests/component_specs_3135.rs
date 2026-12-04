@@ -56,8 +56,7 @@ fn button_group_examples_section_includes_nested_mixed_entry() {
 }
 
 /// 入力欄が 3 つあり、それぞれ `aria-label` を持つこと（placeholder は
-/// アクセシブルな名前の代わりにならないため、PR #3569 codex レビュー指摘
-/// 対応を踏襲する）。
+/// アクセシブルな名前の代わりにならないため）。
 #[test]
 fn button_group_nested_mixed_example_inputs_have_aria_label() {
     let html = button_group_page_html();

@@ -220,26 +220,10 @@ fn build_site_succeeds_for_the_real_repository_site() {
         "nav 登録ページ数（+ メニュー集約ページ数）と生成ページ数が一致しない"
     );
 
-    // イシュー #1017 で既存 107 部品ページを `/components/<kebab>/` から
-    // `/themes/<kebab>/` へ移行し、イシュー #1018 で索引ページ自体も
-    // `/components/pre-styled-ui/` から `/themes/` へ移設した。
     // `/components/` 配下の本体ページ（`report.written`。リダイレクトページは
-    // `report.redirects` に別計上されるため対象外）は 0 件になり、移行先
-    // `/themes/` 配下に部品 118 件（イシュー #1683 で Collapsible が加わり
-    // 107 → 108、イシュー #1685 で Field が加わり 108 → 109、イシュー #1687
-    // で Fieldset が加わり 109 → 110、イシュー #2063 で Input Group が
-    // 加わり 110 → 111、イシュー #2066 で Item が加わり 111 → 112、
-    // イシュー #2060 で Button Group が加わり 112 → 113、イシュー #2070 で
-    // Command が加わり 113 → 114、イシュー #2080 で Radial Chart が加わり
-    // 114 → 115、イシュー #2106 で Message が加わり 115 → 116、
-    // イシュー #2075 で Sidebar が加わり 116 → 117、イシュー #2109 で
-    // Bubble が加わり 117 → 118、イシュー #2112 で Attachment が加わり
-    // 118 → 119、イシュー #2115 で Marker が加わり 119 → 120、イシュー
-    // #2119 で Questionnaire が加わり 120 → 121、イシュー #2123 で
-    // Message Scroller が加わり 121 → 122、イシュー #2127 で
-    // Data Table が加わり 122 → 123）+
-    // 索引 1 件 = 124 件が生成される。
-    // Phase 4 以降で部品が増減したら両方の値の更新が必要になる
+    // `report.redirects` に別計上されるため対象外）は 0 件で、移行先
+    // `/themes/` 配下に部品 123 件 + 索引 1 件 = 124 件が生成される。
+    // 部品が増減したら両方の値の更新が必要になる
     // （fail-closed。黙って減っても気付けるようにする意図）。
     let components_dir = out.join("components");
     let component_index_pages = report
@@ -289,35 +273,23 @@ fn build_site_succeeds_for_the_real_repository_site() {
         "/primitives/ 配下の生成ページ数（部品 75 件 + 索引 1 件）"
     );
 
-    // アセットは site.css / admonition.css / skip-nav.css / site.js /
+    // アセットは 22 件の固定分 + 検索インデックスのセクションファイル数
+    // + メニュー集約ページ用の検索インデックスファイル数（`[[menu]]` 数）。
+    // 固定分: site.css / admonition.css / skip-nav.css / site.js /
     // pre-styled-ui.css / primitives-showcase.css / search-index.json /
-    // assets/image-demo.svg の 8 件（部品ページが showcase CSS を要求する
-    // ため実サイトでは fixture（5 件）より多い。イシュー #1022 で
-    // primitives-showcase.css が加わり 6 → 7 になり、イシュー #1562 で
-    // Image 節 demo のビルド時生成 SVG（`showcase::image_demo_svg`）が
-    // 加わり 7 → 8 になった）。イシュー #2088 で Blocks 専用 CSS
-    // （`blocks.css`）が加わり 8 → 9 になった。イシュー #2617 で
-    // Wireframes 専用 CSS（`wireframes.css`）が初めて書き出され、
-    // 9 → 10 になった（Annotation 部品ページの登録により
-    // `crate::wireframes::WIREFRAMES` が空でなくなったため、
-    // 「使われているページだけ」書き出す既定契約に従って生成される）。
-    // イシュー #2737 で Blocks 共通デモ用ダミー素材ヘルパの画像 5 種
-    // （`blocks::dummy_assets::IMAGE_ASSETS`）が加わり 10 → 15 になった
-    // （`has_blocks_page` と同条件で無条件に書き出す設計、
-    // `crate::build::build_site` 参照）。イシュー #3173 で検索インデックスが
-    // マニフェスト + `site/nav.toml` の `[[section]]` 数分のセクション
-    // ファイルへ分割され、15 → 15 + セクション数になった。イシュー #3604 で favicon（`assets/favicon.svg`）が全ビルド無条件で加わり 16 + セクション数になった（件数は nav.toml
-    // から導出し、セクション追加時に本テストの手修正を要しない）。
-    // Primitives ページ専用の recipe 抜き `site-primitives.css`（イシュー
-    // #3599 のレビュー指摘）が加わり 1 件増えた（favicon との合算で 17 + セクション数）。イシュー #3616 で索引カード専用
-    // `section-index.css` が加わり 18 + セクション数になった。イシュー #3617 で
-    // Themes・Primitives 索引専用 `component-index.css` が加わり 19 + セクション数に、
-    // イシュー #3623 で 404.html が全ビルド無条件で加わり 20 + セクション数に、
-    // イシュー #3618 で Blocks・Wireframes 索引専用 `category-index.css` が加わり
-    // 21 + セクション数に、イシュー #3676 で theme-init.js が全ビルド無条件で加わり
-    // 22 + セクション数になった。イシュー #3700 で
-    // メニュー集約ページ用の検索インデックスファイルが `[[menu]]` 数分加わった
-    // （22 + セクション数 + メニュー数）。
+    // assets/image-demo.svg（`showcase::image_demo_svg` のビルド時生成 SVG）/
+    // blocks.css / wireframes.css（Annotation 部品ページの登録により
+    // `crate::wireframes::WIREFRAMES` が空でなくなるため、「使われている
+    // ページだけ」書き出す既定契約に従って生成される）/
+    // Blocks 共通デモ用ダミー素材ヘルパの画像 5 種
+    // （`blocks::dummy_assets::IMAGE_ASSETS`。`has_blocks_page` と同条件で無条件に
+    // 書き出す設計、`crate::build::build_site` 参照）/ favicon.svg /
+    // site-primitives.css（Primitives ページ専用の recipe 抜き CSS）/
+    // section-index.css（索引カード専用）/ component-index.css（Themes・
+    // Primitives 索引専用）/ 404.html / category-index.css（Blocks・
+    // Wireframes 索引専用）/ theme-init.js。favicon・404.html・theme-init.js は
+    // 全ビルド無条件で書き出される。件数は nav.toml から導出し、セクション追加時に
+    // 本テストの手修正を要しない。
     assert_eq!(
         report.assets.len(),
         22 + nav.sections.len() + nav.menus.len(),
@@ -327,7 +299,7 @@ fn build_site_succeeds_for_the_real_repository_site() {
 
     // イシュー #1016: リダイレクトページは `written`（本体ページ）にも
     // `assets` にも含めない独立フィールド（`BuildReport::redirects`）。
-    // `site/redirects.toml` の宣言件数（1 件、`tests/redirects.rs` が
+    // `site/redirects.toml` の宣言件数（125 件、`tests/redirects.rs` が
     // fail-closed に固定）と生成ページ数が一致することを固定する
     // （nav 登録数 = 本体ページ数の恒等契約と同型）。
     let redirects_toml = std::fs::read_to_string(

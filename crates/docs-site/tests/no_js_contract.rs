@@ -1,29 +1,28 @@
 //! JS 無効環境でも docs サイト全ページの閲覧・ナビゲーションが成立する
-//! ことを固定する契約テスト（イシュー #960）。
+//! ことを固定する契約テスト。
 //!
-//! #951（テーマトグル）・#958（検索 UI）で docs サイトが初めて JS
-//! （`assets/site.js`）を持ち込んだため、「JS を出力していないから JS
-//! 無効でも動く」という #922 以前の前提はもう成立しない。本ファイルは
+//! docs サイトは JS（`assets/site.js`）を持つため、「JS を出力していないから
+//! JS 無効でも動く」という前提は成立しない。本ファイルは
 //! 実サイトビルド（`site/nav.toml` 由来の全ページ）に対して、
 //!
 //! 1. `javascript:` スキームの href/src が存在しない
 //! 2. インラインイベントハンドラ属性（`on*=`）が存在しない
 //! 3. サイドバー・ヘッダーナビ・prev/next の各ブロックが、JS なしで踏める
-//!    静的 `<a href>` を少なくとも 1 本持つ（ヘッダーの `.docs-header-trigger`
-//!    はイシュー #1012 でセクショントップページへの遷移リンク `<a href>` へ
-//!    切り替わった。Assets のメガメニュー（`.docs-header-mega`、イシュー #3701）は
-//!    `:hover`/`:focus-within` により CSS のみで開閉し、カードも静的 `<a href>`。リンク解決性自体は `build_site` 内蔵の linkcheck
+//!    静的 `<a href>` を少なくとも 1 本持つ（ヘッダーの `.docs-header-trigger` は
+//!    セクショントップページへの遷移リンク `<a href>`。Assets のメガメニュー
+//!    〔`.docs-header-mega`〕は `:hover`/`:focus-within` により CSS のみで開閉し、
+//!    カードも静的 `<a href>`。リンク解決性自体は `build_site` 内蔵の linkcheck
 //!    が fail-closed で保証済みであり、ここでは「JS なしで辿れる形が
 //!    存在する」ことのみを固定する）
 //! 4. 検索ブロック（`div.docs-search`）・テーマトグル（`.docs-theme-toggle`）
 //!    が既定 `hidden`（JS 未実行時に操作できない UI を露出しない
 //!    プログレッシブエンハンスメント契約）
 //! 5. インライン `<script>` は 0 個で、外部 `<script src>` はテーマ初期化
-//!    （`assets/theme-init.js`。同期・`<head>` 内・stylesheet より前、イシュー #3676）
+//!    （`assets/theme-init.js`。同期・`<head>` 内・stylesheet より前）
 //!    と `assets/site.js`（`defer`）の 2 本のみ
 //! 6. CSS 側に JS 非依存の開閉経路（`.docs-nav-drawer-toggle:checked ~ .docs-nav-drawer`・
 //!    `.docs-header-group:hover`/`:focus-within` → `.docs-header-mega`）が存在する
-//! 7. meta CSP（`csp::CONTENT_SECURITY_POLICY`、イシュー #3678）が全本体ページの
+//! 7. meta CSP（`csp::CONTENT_SECURITY_POLICY`）が全本体ページの
 //!    `<head>` の charset・viewport 直後にちょうど 1 個あり、リダイレクト案内には無い。
 //!    インライン `<script>`・`<style>` が 0 個であること自体は 5 と
 //!    `no_generated_page_emits_inline_style_elements` が担う（複製しない）
@@ -34,16 +33,15 @@
 //! という観点で横断的に集約するのが役割であり、カスケード契約自体の
 //! 正は `site_css_contract.rs` 側にある（重複した場合はそちらを正とする）。
 //!
-//! # リダイレクトページ（イシュー #1016）の扱い
+//! # リダイレクトページの扱い
 //!
 //! `site/redirects.toml`（`crate::redirect`）が生成する旧 URL 互換の案内
 //! ページは、意図的にサイトクロームを持たない（`class` 属性・`<script>`・
 //! `<link rel="stylesheet">` を一切持たない、`crate::redirect` モジュール
-//! doc 参照）。上記 1〜6 の全てをそのまま適用すると必ず落ちるため、
-//! 「スキップ」ではなく「dist 配下の `*.html` をリダイレクト由来と本体
-//! ページ由来に分割し、両方に契約を課す」形にする:
+//! doc 参照）。上記 1〜6 をそのまま適用すると必ず落ちるため、dist 配下の
+//! `*.html` をリダイレクト由来と本体ページ由来に分割し、両方に契約を課す:
 //!
-//! - 本体ページ側は本ファイル冒頭の 1〜6 を従来どおり適用する。
+//! - 本体ページ側は本ファイル冒頭の 1〜6 を適用する。
 //! - リダイレクトページ側は [`redirect_pages_contain_no_script_and_a_static_fallback_link`]
 //!   がより強い契約（`<script>` を 1 個も含まない・`meta refresh`/
 //!   `rel=canonical`/`robots=noindex`/静的フォールバック `<a href>` を
@@ -53,11 +51,10 @@
 //! から**機械導出**し、手書きの除外リストは持たない（[`expected_redirect_files`]）。
 //! この分割が「任意のページを検査から外す抜け道」にならない根拠は、
 //! `from` が `nav.toml` の実ページ path と衝突する宣言は
-//! `redirect::validate_against_nav` がビルド失敗にすること（構造的に
-//! 実ページを redirects.toml 経由で sweep から外せない）である。加えて
+//! `redirect::validate_against_nav` がビルド失敗にすること。加えて
 //! [`build_real_site`] で「導出したリダイレクトファイルがすべて実在する
 //! こと」「集合が空でないこと」を assert し、分割が空振りして契約が
-//! 形骸化する事故（誤って全ページをリダイレクト側へ分類する等）を検知する。
+//! 形骸化する事故を検知する。
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -136,9 +133,7 @@ fn expected_redirect_files(repo_root: &Path, out_dir: &Path) -> BTreeSet<PathBuf
 /// が同じビルド結果を参照するためのヘルパー。
 ///
 /// 実サイトビルド自体はテストバイナリ内で 1 回だけ実行される
-/// （`tests/support/shared_site.rs` の共有ビルド、イシュー #2299。以前は
-/// 本関数の呼び出しごとに `build_site` を再実行していたため、本ファイル
-/// だけで 8 回の実サイトフルビルドが走っていた）。本関数はその共有ビルド
+/// （`tests/support/shared_site.rs` の共有ビルド）。本関数はその共有ビルド
 /// 結果に対する「本体/リダイレクトへの分割」という導出処理のみを毎回
 /// 行う（ディレクトリ走査のみで軽量）。
 fn build_real_site() -> (&'static Path, Vec<PathBuf>, Vec<PathBuf>) {

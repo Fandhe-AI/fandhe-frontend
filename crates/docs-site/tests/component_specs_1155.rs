@@ -117,7 +117,7 @@ fn read_component_page(out: &Path, page_rel: &str) -> String {
 }
 
 /// 実サイトビルドでの CSS 網羅検証（`tests/site_showcase.rs::forms_demo_fallback_pages_ship_scoped_css`
-/// と同型、#979 Bugbot 指摘の再発防止パターン）: `themes/clipboard/index.html`
+/// と同型）: `themes/clipboard/index.html`
 /// に出現する `data-scope="clipboard"` へ対応する CSS セレクタが
 /// `assets/pre-styled-ui.css` に実在すること（HTML → CSS の片方向網羅）。
 #[test]

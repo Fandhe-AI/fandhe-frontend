@@ -1,28 +1,13 @@
 //! イシュー #955（設計 `docs/design/docs-site-api-reference-split.md` §3-2）:
 //! API Reference セクションの API ページと Components セクションの部品ページ
-//! ( `/themes/<kebab>/`。イシュー #1017 で `/components/<kebab>/` から移行 )
-//! は相互リンクで結ばれている契約を機械固定する。
+//! ( `/themes/<kebab>/` ) は相互リンクで結ばれている契約を機械固定する。
 //!
 //! - API ページ → 部品ページ: `docs/api/headless-ui-api.md` /
 //!   `docs/api/pre-styled-ui-api.md` が `../../site/themes/<kebab>.md`
 //!   形式のリンクで指す先はすべて nav 登録済みの部品ページであること。
 //! - 部品ページ → API ページ: 全 123 部品ページが
 //!   `../../docs/api/pre-styled-ui-api.md` へのリンクを持ち、その集合は
-//!   `pre-styled-ui-api.md` 側が指す 123 件と完全一致すること（イシュー
-//!   #994 で Callout が加わり 102 → 103、イシュー #995 で Quote / Strong が
-//!   加わり 103 → 105、イシュー #996 で Tab Nav が加わり 105 → 106、
-//!   イシュー #997 で Checkbox Group が加わり 106 → 107、イシュー #1683 で
-//!   Collapsible が加わり 107 → 108、イシュー #1685 で Field が加わり
-//!   108 → 109、イシュー #1687 で Fieldset が加わり 109 → 110、
-//!   イシュー #2063 で Input Group が加わり 110 → 111、イシュー #2066 で
-//!   Item が加わり 111 → 112、イシュー #2060 で Button Group が加わり
-//!   112 → 113、イシュー #2070 で Command が加わり 113 → 114、イシュー
-//!   #2080 で Radial Chart が加わり 114 → 115、イシュー #2106 で Message
-//!   が加わり 115 → 116、イシュー #2075 で Sidebar が加わり 116 → 117、
-//!   イシュー #2109 で Bubble が加わり 117 → 118、イシュー #2112 で
-//!   Attachment が加わり 118 → 119、イシュー #2115 で Marker が加わり
-//!   119 → 120、イシュー #2119 で 120 → 121、イシュー #2123 で Message Scroller が加わり
-//!   121 → 122、イシュー #2127 で Data Table が加わり 122 → 123）。
+//!   `pre-styled-ui-api.md` 側が指す 123 件と完全一致すること。
 //! - headless-ui 裏付けを持つ部品ページ（nav 登録の部品ページ kebab と
 //!   `crates/headless-ui/src/<snake>.rs` mod 名の共通集合）は
 //!   `docs/api/headless-ui-api.md` と双方向にリンクしていること。
