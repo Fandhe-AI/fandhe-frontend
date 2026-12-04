@@ -1,4 +1,4 @@
-//! `xtask check-version-bump` の CLI 契約に対する回帰テスト（イシュー #638）。
+//! `xtask check-version-bump` の CLI 契約に対する回帰テスト。
 //!
 //! `.github/workflows/ci.yml` の `version-bump-guard` ジョブは本テストが
 //! 固定する契約（終了コード・1 行サマリ書式・免除宣言の扱い）に依拠する。
@@ -54,7 +54,7 @@ fn curl_available() -> bool {
 /// **コンパイル時のみ**（Cargo Book）であり、実行時の `std::env::var`
 /// 参照は常に失敗する。既定はコンパイル時に確定する
 /// `env!("CARGO_TARGET_TMPDIR")` を使い、`/tmp` へは一切フォールバック
-/// しない（イシュー #637 の事実誤認の再発防止、#658）。実行時 env による
+/// しない。実行時 env による
 /// 明示上書き（特殊なテスト実行環境向け）は引き続き許容する。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
@@ -345,7 +345,7 @@ fn source_change_with_bump_passes() {
 
 #[test]
 fn empty_200_response_is_environment_error_not_a_silent_pass() {
-    // イシュー #638 PR #647 レビュー指摘: HTTP 200 だが body が空/パース不能
+    // HTTP 200 だが body が空/パース不能
     // （sparse index の異常応答）の場合、`Published([])` として PASS 扱い
     // してしまうと fail-open になる。fail-closed（終了コード 1・
     // "environment error: " プレフィックス）であることを固定する。

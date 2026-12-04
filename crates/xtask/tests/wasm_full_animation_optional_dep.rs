@@ -1,16 +1,10 @@
-//! イシュー #2417「`fandhe-frontend-animation` crate 雛形を作成し CI・publish
-//! 運用へ組み込む」で新設した fail-closed 契約テスト。
+//! `crates/wasm-full/Cargo.toml` の `fandhe-frontend-animation`（`optional = true`）
+//! に関する fail-closed 契約テスト。
 //!
-//! #2417 時点では `crates/wasm-full/Cargo.toml` の `fandhe-frontend-animation`
-//! （`optional = true`）は `default`/`WASM_DIST_FEATURES` のいずれにも含まれず、
-//! `structure.toml` の `directories.frontend-animation` も
-//! `allowed_dependents = ["wasm-full"]` を宣言しない非対称な状態だった。
-//!
-//! イシュー #2398 で `animate` feature（既定 on、`dep:fandhe-frontend-animation`）・
-//! イシュー #2403/#2517 で `animation-driver` feature（既定 on、同じく
-//! `dep:fandhe-frontend-animation`）をそれぞれ独立に新設したことにより、
-//! 本依存は既定 feature の依存グラフに現れるようになった（`structure.toml`・
-//! 本ファイルとも両イシューで追随更新済み。いずれか片方の feature のみを
+//! `animate` feature（既定 on、`dep:fandhe-frontend-animation`）と
+//! `animation-driver` feature（既定 on、同じく `dep:fandhe-frontend-animation`）が
+//! それぞれ独立にこの依存を引くため、本依存は既定 feature の依存グラフに現れる
+//! （`structure.toml`・本ファイルとも追随更新済み。いずれか片方の feature のみを
 //! off にしても他方が on であれば依存グラフには引き続き現れる）。
 //!
 //! 本テストは `cargo tree` の実測で両方向を機械固定する:
@@ -18,8 +12,8 @@
 //! 1. `--no-default-features`（素の状態）では `fandhe-frontend-animation`/
 //!    `fandhe-animation` が依存グラフに現れないこと（`default-features = false`
 //!    利用者が完全に外せることの証明）
-//! 2. 引数なし（既定 feature）では現れること（#2398/#2403/#2517 で反転した
-//!    新しい不変条件）
+//! 2. 引数なし（既定 feature）では現れること（既定 feature では
+//!    依存が有効になる不変条件）
 //! 3. `--all-features` でも現れること（陽性対照。feature 名の変更・`dep:` 化に
 //!    対しても「optional 依存として存在する」こと自体は検証できる）
 //!

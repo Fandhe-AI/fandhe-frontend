@@ -1,4 +1,4 @@
-//! `xtask check-core-deps` の CLI 契約に対する回帰テスト（イシュー #154, REQ-3 受け入れ基準 1）。
+//! `xtask check-core-deps` の CLI 契約に対する回帰テスト（REQ-3 受け入れ基準 1）。
 //!
 //! `.github/workflows/deps-check.yml` は本テストが固定する契約
 //! （終了コード・1 行サマリ書式）に依拠して CI の PASS/FAIL を判定する。
@@ -62,7 +62,7 @@ fn check_core_deps_passes_for_real_workspace_and_reports_fandhe_frontend_core() 
         }),
         "fandhe-frontend-core の 1 行サマリ（result=PASS）が stdout に見つからない: {stdout}"
     );
-    // イシュー #2372: fandhe-animation を ZERO_DEP_CRATES へ追加した際の
+    // fandhe-animation を ZERO_DEP_CRATES へ追加した際の
     // 定数陳腐化を fail-closed に検知する（`crates/xtask/src/check_deps.rs` 参照）。
     assert!(
         stdout.lines().any(|line| {

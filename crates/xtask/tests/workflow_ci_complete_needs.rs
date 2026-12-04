@@ -1,22 +1,21 @@
 //! `.github/workflows/ci.yml` の `ci-complete` 集約ジョブ（`.claude/rules/ci.md`
 //! §「`ci-complete` 集約ジョブと ruleset 必須チェック」）が持つ 3 つの
-//! 不変条件を fail-closed に機械検知する契約テスト（イシュー #2324）。
+//! 不変条件を fail-closed に機械検知する契約テスト。
 //!
 //! ruleset `main-protection` は本ジョブへ集約せず PR HEAD へ報告される
-//! 全 context を個別列挙する（`.github/required-status-checks.json` が正、
-//! イシュー #2325）。`ci-complete` はその**第 2 の防御層**（ruleset への
+//! 全 context を個別列挙する（`.github/required-status-checks.json` が正）。
+//! `ci-complete` はその**第 2 の防御層**（ruleset への
 //! ジョブ登録漏れがあっても本ジョブの失敗経由で検知できる）という位置
-//! づけであり、本テストが検証する 3 つの不変条件（`needs:` の網羅性等）
-//! 自体はイシュー #2325 の前後で変わらない。
+//! づけである。
 //!
 //! ## 背景
 //!
 //! `ci-complete` は ci.yml の全ジョブを `needs:` に列挙し `if: always()`
 //! で結果を集約する。ジョブを追加して `needs:` へ入れ忘れると、その
 //! ジョブの失敗が必須チェックへ反映されないサイレントな fail-open になる。
-//! これまでこの整合性は ci.yml のコメント（「レビューで必ず確認する」）
-//! に頼る人手レビューのみで担保されていた。本テストはこれを
-//! `cargo test -p xtask` の時点で検知する。
+//! この整合性を ci.yml のコメント（「レビューで必ず確認する」）に頼る
+//! 人手レビューのみに任せず、本テストが `cargo test -p xtask` の時点で
+//! 検知する。
 //!
 //! ## 契約の 2 点
 //!
@@ -35,8 +34,7 @@
 //!    条件・失敗伝播の個別チェック等）を逐次追加する方式は、ステップ
 //!    先頭行の制御キー置換（`- name:` → `- if: false` 等）・ステップ名の
 //!    本文へ偽の `RESULTS` 束縛テキストを紛れ込ませる偽装のような迂回を
-//!    構造的に閉じられなかったため、ブロック全体を丸ごと固定する方式へ
-//!    切り替えた（イシュー #2324 の PR #2335 codex-review 再指摘）。
+//!    構造的に閉じられないため、ブロック全体を丸ごと固定する方式とする。
 //!    jq 呼び出し行が許容する `skipped` 結果は、本ファイル内の定数
 //!    [`SKIPPED_ALLOWLIST`] から [`expected_jq_call_line`] が組み立てる。
 //!    許容対象ジョブは実際にジョブレベル `if:` を持ち、逆に
@@ -183,7 +181,7 @@ fn strip_matching_quotes(s: &str) -> &str {
 }
 
 /// インデント `indent` の `<key>: <value>` 行を `(key, value)` として
-/// 抽出する（`key_at_indent4` の任意インデント版）。ジョブ本文の基準
+/// 抽出する（インデント 4 固定の走査の任意インデント版）。ジョブ本文の基準
 /// インデントはジョブごとに異なり得る（`block_base_indent` 参照）ため、
 /// `scan_job_if` はこちらを使う。
 fn key_at_indent(stripped_line: &str, indent: usize) -> Option<(String, String)> {
@@ -224,13 +222,13 @@ fn raw_key_at_indent(stripped_line: &str, indent: usize) -> Option<String> {
 /// ジョブ本文（`block_start..block_end`）内の非空行の最小インデント幅を
 /// 「そのジョブ本文直下キーの基準インデント」として返す。
 ///
-/// 従来は `key_at_indent4` によりジョブ本文のキーは常にインデント 4
-/// という前提で走査していたが、YAML 仕様上は
+/// ジョブ本文のキーを常にインデント 4 と決め打ちして走査すると、
+/// YAML 仕様上は
 /// 兄弟キー同士のインデントが揃っていれば値は自由（親より深ければ何桁でも
-/// 妥当）である。許容リスト外ジョブの本文全体をインデント 6（等）へ
-/// 揃えたうえで `if:` をそこに書くと、インデント 4 固定の走査では
+/// 妥当）であるため、許容リスト外ジョブの本文全体をインデント 6（等）へ
+/// 揃えたうえで `if:` をそこに書かれると、インデント 4 固定の走査では
 /// 「`if:` が存在しない」と読み飛ばしてしまい、条件付きジョブの検知が
-/// すり抜ける（イシュー #2324 の P1 指摘）。ジョブ直下キー（`needs:`
+/// すり抜ける。ジョブ直下キー（`needs:`
 /// 等）は他のどの行よりも浅いインデントで書かれる（それより深い行は
 /// ネストされた値・block sequence 要素）ため、非空行の最小インデントが
 /// 基準インデントに一致する。
@@ -242,7 +240,7 @@ fn block_base_indent(stripped: &[String], block_start: usize, block_end: usize) 
         // そのまま残す。`!line.is_empty()` だけではこの空白のみの行を
         // 除外できず、最小インデントが 1 のような小さい値に引き下がって
         // しまい、通常インデント 4 にある `if:` を `scan_job_if` が
-        // 見落とす（イシュー #2324 の PR #2335 codex-review 再指摘）。
+        // 見落とす。
         // `trim()` した結果が空の行は判定対象から除外する。
         .filter(|line| !line.trim().is_empty())
         .map(|line| line.len() - line.trim_start_matches(' ').len())
@@ -253,7 +251,7 @@ fn block_base_indent(stripped: &[String], block_start: usize, block_end: usize) 
 /// `if:` の状態を判定する。
 ///
 /// 基準インデントは `block_base_indent` でジョブごとに動的に決定する
-/// （固定インデント 4 決め打ちにしない。イシュー #2324 の P1 是正 2 点目。
+/// （固定インデント 4 決め打ちにしない。
 /// 上記 doc コメント参照）。ブロックが空（非空行が 1 行もない）場合のみ
 /// 実 ci.yml の慣例であるインデント 4 へフォールバックする。
 ///
@@ -285,9 +283,8 @@ fn scan_job_if(stripped: &[String], block_start: usize, block_end: usize) -> Job
 /// `scan_job_if` の「唯一の正規形（クォート無しキー）」と「`key` に
 /// 正規化できるが唯一の正規形とは一致しない表記（クォート付きキー等）」
 /// を区別する枠組みを、任意のキー名・任意の（呼び出し側が確定させた）
-/// インデントへ一般化したもの（イシュー #2324 の PR #2335 codex-review
-/// 再指摘 1 点目: 集約ステップの実行コンテキスト検証で `if:` /
-/// `continue-on-error:` の 2 キーを同じ枠組みで扱うために新設）。
+/// インデントへ一般化したもの（集約ステップの実行コンテキスト検証で
+/// `if:` / `continue-on-error:` の 2 キーを同じ枠組みで扱うために使う）。
 struct KeyScan {
     /// 見つかった最初の 1 件の `(行番号, value)`。
     canonical: Option<(usize, String)>,
@@ -384,12 +381,11 @@ struct Job {
 
 /// `ci-complete` ジョブブロック内の期待テンプレート 1 行分。
 ///
-/// イシュー #2324 の PR #2335 codex-review 再指摘（`RESULTS` の束縛・
-/// jq 呼び出し行・ステップの実行条件等を個別に検索するだけでは、
-/// ステップ先頭行の制御キー置換・ステップ名の本文への偽装といった
-/// 迂回を構造的に閉じられない）を受け、`ci-complete` ジョブブロックの
+/// `RESULTS` の束縛・jq 呼び出し行・ステップの実行条件等を個別に検索する
+/// だけでは、ステップ先頭行の制御キー置換・ステップ名の本文への偽装といった
+/// 迂回を構造的に閉じられないため、`ci-complete` ジョブブロックの
 /// **全行**を唯一の正規形テンプレートとして固定し、行単位の完全一致で
-/// 照合する方式へ切り替えた。可変なのは `needs:` の要素列（実際の
+/// 照合する。可変なのは `needs:` の要素列（実際の
 /// ジョブ集合に応じて増減する）のみで、それ以外の全行（`name:`・
 /// `if: always()`・`permissions: {}`・`runs-on:`・`steps:`・ステップ
 /// マーカー行・`env:`・`RESULTS` 束縛・`run: |`・jq 呼び出し行）は
@@ -645,10 +641,10 @@ fn check_ci_complete_needs_contract(contents: &str) -> Result<(), Vec<String>> {
     //
     // 個別の迂回経路（`RESULTS` 束縛・jq 呼び出し行の検索、ステップの
     // 実行条件・失敗伝播の個別チェック等）を逐次追加する方式は収束しない
-    // （イシュー #2324 の PR #2335 codex-review 再指摘: ステップ先頭行の
-    // 制御キー置換・ステップ名の本文への偽装がそれぞれ検知漏れになった）。
+    // （ステップ先頭行の制御キー置換・ステップ名の本文への偽装が
+    // それぞれ検知漏れになる）。
     // `ci-complete` ジョブブロックの全行を [`ci_complete_template`] という
-    // 唯一の正規形と行単位で完全一致検証する方式へ切り替えた
+    // 唯一の正規形と行単位で完全一致検証する
     // （[`check_ci_complete_body_exact_match`]）。可変なのは `needs:` の
     // 要素列のみで、それ以外の全行は 1 行でも異なれば違反になる。
     let (mut body_violations, needs_items) =
@@ -710,7 +706,7 @@ fn check_ci_complete_needs_contract(contents: &str) -> Result<(), Vec<String>> {
                 let scan = scan_job_if(&stripped, job.block_start, job.block_end);
                 // クォート付きキー等、`if` に正規化できるが唯一の正規形と
                 // 一致しない表記はそれ自体を違反として報告する（黙って
-                // 「if: が無い」と誤判定しない。イシュー #2324 の P1 是正）。
+                // 「if: が無い」と誤判定しない）。
                 for (i, raw) in &scan.non_canonical {
                     violations.push(format!(
                         "ci.yml:{}: `SKIPPED_ALLOWLIST` のジョブ `{name}` の `if:` 相当の\
@@ -737,9 +733,8 @@ fn check_ci_complete_needs_contract(contents: &str) -> Result<(), Vec<String>> {
         }
         let scan = scan_job_if(&stripped, job.block_start, job.block_end);
         // クォート付きキー等、認識できない `if:` 相当の表記はそれ自体を
-        // 違反として報告する（`key_at_indent4` が黙って読み飛ばし、
-        // 許容リスト外の条件付きジョブが検知漏れになる迂回を塞ぐ。
-        // イシュー #2324 の P1 是正）。
+        // 違反として報告する（インデント 4 固定の走査が黙って読み飛ばし、
+        // 許容リスト外の条件付きジョブが検知漏れになる迂回を塞ぐ）。
         for (i, raw) in &scan.non_canonical {
             violations.push(format!(
                 "ci.yml:{}: ジョブ `{}` の `if:` 相当のキーが唯一の正規形（クォート無し \
@@ -983,11 +978,10 @@ mod fixture_tests {
         assert_violations_contain(&contents, "version-bump-guard");
     }
 
-    /// イシュー #2324 の P1 是正 1 点目: 許容式へ無関係な `or true` 節を
-    /// 継ぎ足す改変（許容外ジョブの失敗・skip を丸ごと PASS 扱いにする
-    /// fail-open 化）は、元の判定式が部分文字列として残っているため
-    /// 旧実装（`\"skipped\"` 出現回数・部分文字列存在チェック）では検知
-    /// できなかった。式全体の完全一致検証で検知できることを固定する。
+    /// 許容式へ無関係な `or true` 節を継ぎ足す改変（許容外ジョブの失敗・
+    /// skip を丸ごと PASS 扱いにする fail-open 化）は、元の判定式が
+    /// 部分文字列として残っているため部分文字列の存在チェックでは検知
+    /// できない。式全体の完全一致検証で検知できることを固定する。
     #[test]
     fn fail_skipped_predicate_or_true_bypass_is_violation() {
         let contents = base_fixture().replace(
@@ -1006,11 +1000,11 @@ mod fixture_tests {
         assert_violations_contain(&contents, "job-b");
     }
 
-    /// イシュー #2324 の P1 是正 2 点目: 許容リスト外のジョブへクォート
-    /// 付きキー `"if"` を追加すると、`key_at_indent4` が `None` を返して
-    /// 黙って読み飛ばすため、旧実装では条件付きジョブとして検知されな
-    /// かった（`SKIPPED_ALLOWLIST` への追加漏れがすり抜ける）。非正規形
-    /// の `if` 相当キーそれ自体を違反として検知することを固定する。
+    /// 許容リスト外のジョブへクォート付きキー `"if"` を追加すると、
+    /// 正規形（クォート無しキー）だけを探す走査は黙って読み飛ばし、
+    /// 条件付きジョブとして検知されない（`SKIPPED_ALLOWLIST` への追加漏れが
+    /// すり抜ける）。非正規形の `if` 相当キーそれ自体を違反として検知する
+    /// ことを固定する。
     #[test]
     fn fail_conditional_job_quoted_if_key_is_violation() {
         let contents = base_fixture().replace(
@@ -1032,12 +1026,10 @@ mod fixture_tests {
         assert_violations_contain(&contents, "version-bump-guard");
     }
 
-    /// イシュー #2324 の PR #2335 codex-review 再指摘 1 点目: select 述語
-    /// 自体は変更せず、末尾の最終判定だけを `| length == 0` から
+    /// select 述語自体は変更せず、末尾の最終判定だけを `| length == 0` から
     /// `| length >= 0` へ緩めると、`map(select(...))` が非空（＝許容外の
     /// 失敗・skip が実在）でも集約ステップが PASS してしまう fail-open に
-    /// なる。旧実装は select 述語の内側だけを完全一致検証しており、この
-    /// 末尾緩和を検知できなかった。最終判定まで含めて検証することを
+    /// なる。select 述語の内側だけでなく最終判定まで含めて検証することを
     /// 固定する。
     #[test]
     fn fail_skipped_length_check_relaxed_is_violation() {
@@ -1045,22 +1037,19 @@ mod fixture_tests {
         assert_violations_contain(&contents, "完全一致");
     }
 
-    /// PR #2335 の自己レビュー追補: `length_check_ok` が「`| length == 0`
-    /// の直後が英数字でなければ受理」という緩い判定だったため、
     /// `| length == 0 or true'`（jq 上 `(length == 0) or true` と解釈され
-    /// 常に真になる）という迂回は、直後の文字が空白であり英数字でない
-    /// ため誤って PASS してしまっていた（select 述語内側への `or true`
-    /// 迂回と同型だが、プログラム末尾側で起きる変種）。jq プログラム
-    /// 全体（`jq -e '...'`）を単一の完全一致で照合する現行実装では
-    /// この迂回も自動的に検知されることを固定する。
+    /// 常に真になる）という迂回は、select 述語内側への `or true` 迂回と
+    /// 同型だが、プログラム末尾側で起きる変種である。jq プログラム
+    /// 全体（`jq -e '...'`）を単一の完全一致で照合するため、この迂回も
+    /// 検知されることを固定する。
     #[test]
     fn fail_skipped_length_check_or_true_appended_is_violation() {
         let contents = base_fixture().replace("| length == 0'", "| length == 0 or true'");
         assert_violations_contain(&contents, "完全一致");
     }
 
-    /// jq プログラム全体を検証する現行実装は `-e` フラグの有無も検証
-    /// 対象に含む。`-e` 無しの jq はフィルタ結果の真偽に関わらず構文的に
+    /// jq プログラム全体の検証は `-e` フラグの有無も対象に含む。`-e` 無しの jq
+    /// はフィルタ結果の真偽に関わらず構文的に
     /// 成功すれば終了コード 0 になり得るため、フラグを外す改変も集約を
     /// vacuous にする迂回として検知できることを固定する。
     #[test]
@@ -1069,12 +1058,12 @@ mod fixture_tests {
         assert_violations_contain(&contents, "jq -e '");
     }
 
-    /// 自己レビュー追補（P1-1 の入力配線側）: `RESULTS` の束縛（`env:`）は
+    /// `RESULTS` の束縛（`env:`）は
     /// 正規のまま残し、jq への入力だけ無関係な固定値へすり替える迂回
     /// （`echo "${RESULTS}" | jq ...` → `echo '{}' | jq ...`）は、`{}` を
     /// `to_entries` すると `[]` になり `length == 0` が常に真になるため
-    /// 集約が vacuous になる。現行実装（`ci-complete` ブロック全体の
-    /// 完全一致テンプレート）では、この改変は `run:` ブロックの唯一の
+    /// 集約が vacuous になる。`ci-complete` ブロック全体の
+    /// 完全一致テンプレートでは、この改変は `run:` ブロックの唯一の
     /// 内容行（jq 呼び出し行）が期待するリテラルと一致しないため検知
     /// される。
     #[test]
@@ -1084,12 +1073,12 @@ mod fixture_tests {
         assert_violations_contain(&contents, "完全一致しない");
     }
 
-    /// 自己レビュー追補（P1-1 の入力配線側、その 2）: `RESULTS` を
+    /// `RESULTS` を
     /// `toJSON(needs)` ではなく無関係な式（`toJSON(github)`）へ束縛し、
     /// 本来の `toJSON(needs)` は使われない別の環境変数（`UNUSED`）へ
-    /// 束縛し直す迂回は、`block_text.contains("toJSON(needs)")` という
-    /// 旧実装の部分文字列チェックでは（`UNUSED` 側に文字列が残るため）
-    /// 検知できなかった。`RESULTS: ${{ toJSON(needs) }}` という行全体の
+    /// 束縛し直す迂回は、`toJSON(needs)` の部分文字列チェックでは
+    /// （`UNUSED` 側に文字列が残るため）検知できない。
+    /// `RESULTS: ${{ toJSON(needs) }}` という行全体の
     /// 完全一致検証（`UNUSED` 側は無視する）で検知できることを固定する。
     #[test]
     fn fail_tojson_needs_bound_to_unused_env_var() {
@@ -1100,11 +1089,9 @@ mod fixture_tests {
         assert_violations_contain(&contents, "RESULTS: ${{ toJSON(needs) }}");
     }
 
-    /// イシュー #2324 の PR #2335 codex-review 再指摘 2 点目:
-    /// `key_at_indent4`（固定インデント 4）で
-    /// `scan_job_if` を実装していた旧実装は、許容リスト外ジョブの本文
+    /// 固定インデント 4 の走査では、許容リスト外ジョブの本文
     /// 全体を（YAML として妥当な）インデント 6 へ揃えたうえで同じ階層に
-    /// `if: success()` を書く迂回を検知できなかった（ジョブレベル `if:`
+    /// `if: success()` を書く迂回を検知できない（ジョブレベル `if:`
     /// が「存在しない」と誤って読み飛ばされ、`SKIPPED_ALLOWLIST` への
     /// 追加漏れがすり抜ける）。`block_base_indent` でジョブごとに実際の
     /// 基準インデントを動的検出することで検知できることを固定する。
@@ -1121,14 +1108,13 @@ mod fixture_tests {
         assert_violations_contain(&contents, "job-b");
     }
 
-    /// 自己レビュー追補（P1-2 続報。PR #2335 codex-review 再指摘 2 点目）:
     /// `strip_comment` はコメントのみの行・完全な空行を `String::new()`
     /// にするが、半角スペース 1 個だけの行（YAML 上は無意味な空行）は
-    /// そのまま残す。旧実装の `block_base_indent` は `!line.is_empty()`
-    /// だけで除外していたため、ジョブ本文にこの種の空白のみの行が
-    /// 1 行あるだけで最小インデントが 1 に引き下がり、通常インデント 4
-    /// にある `if: success()` を `scan_job_if` が見落としていた
-    /// （`SKIPPED_ALLOWLIST` 追加漏れが検知漏れになる）。`trim()` した
+    /// そのまま残す。`!line.is_empty()` だけで除外すると、ジョブ本文に
+    /// この種の空白のみの行が 1 行あるだけで最小インデントが 1 に
+    /// 引き下がり、通常インデント 4 にある `if: success()` を
+    /// `scan_job_if` が見落とす（`SKIPPED_ALLOWLIST` 追加漏れが検知漏れに
+    /// なる）。`trim()` した
     /// 結果が空の行を除外してから最小インデントを求めることで検知
     /// できることを固定する。
     #[test]
@@ -1155,14 +1141,13 @@ mod fixture_tests {
         assert_eq!(check_ci_complete_needs_contract(&contents), Ok(()));
     }
 
-    /// 自己レビュー追補（P1-1 続報。PR #2335 codex-review 再指摘 1 点目）:
-    /// `RESULTS` の束縛・jq 呼び出し行はブロック全体から個別に検索する
-    /// だけであり、両者が同一ステップ・同一 `run:` ブロックに属するかを
-    /// 見ていなかった。`run: |` ブロックの先頭へ `RESULTS='{}'` を追加
+    /// `RESULTS` の束縛・jq 呼び出し行をブロック全体から個別に検索する
+    /// だけでは、両者が同一ステップ・同一 `run:` ブロックに属するかを
+    /// 確認できない。`run: |` ブロックの先頭へ `RESULTS='{}'` を追加
     /// して jq への入力を無害化する（`{}` の `to_entries` は `[]` になり
     /// `length == 0` が常に真になる）迂回は、既存の jq 呼び出し行自体は
-    /// 変更されないため検知できなかった。現行実装（`ci-complete` ブロック
-    /// 全体の完全一致テンプレート）では、`run: |` の直後に本来の jq
+    /// 変更されないため個別検索では検知できない。`ci-complete` ブロック
+    /// 全体の完全一致テンプレートでは、`run: |` の直後に本来の jq
     /// 呼び出し行以外の行が挿入されると、その位置の期待リテラル
     /// （jq 呼び出し行）と一致しないため検知される。
     #[test]
@@ -1174,12 +1159,12 @@ mod fixture_tests {
         assert_violations_contain(&contents, "完全一致しない");
     }
 
-    /// 自己レビュー追補（P1-1 続報、その 2）: 集約ステップ自体へ
+    /// 集約ステップ自体へ
     /// `if: success()` を追加すると、依存ジョブが失敗した場合にこの
     /// ステップが実行されず（`ci-complete` ジョブの `if: always()` は
     /// ジョブ自体の実行条件であり、ステップ側の `if:` はさらにその内側
     /// で判定される）、集約チェックが走らないまま暗黙に緑化される。
-    /// 現行実装（完全一致テンプレート）は期待テンプレートに存在しない
+    /// 完全一致テンプレートは期待テンプレートに存在しない
     /// 行の追加そのものを違反として検知する（値が `always()` であっても
     /// 同様。次の `fail_step_marker_replaced_with_if_false_is_violation`
     /// 等と合わせ、ステップ本文は実 ci.yml の 5 行〔`- name:`/`env:`/
@@ -1193,10 +1178,10 @@ mod fixture_tests {
         assert_violations_contain(&contents, "if: success()");
     }
 
-    /// 自己レビュー追補（P1-1 続報、その 3）: 集約ステップへ
+    /// 集約ステップへ
     /// `continue-on-error: true` を追加すると、jq が非 0 終了しても
     /// ステップとしては成功扱いになり、依存ジョブの失敗が握り消される。
-    /// 現行実装では期待テンプレートに存在しない行として検知される。
+    /// 期待テンプレートに存在しない行として検知される。
     #[test]
     fn fail_step_continue_on_error_true_is_violation() {
         let contents = base_fixture().replace(
@@ -1206,13 +1191,11 @@ mod fixture_tests {
         assert_violations_contain(&contents, "continue-on-error");
     }
 
-    /// 前回（PR #2335 の前ラウンド）は「ステップレベル `if:` は不在または
-    /// `always()` のみ許容する」という緩和を導入していたが、`ci-complete`
-    /// ブロック全体を唯一の正規形と完全一致検証する現行方式へ切り替えた
-    /// ことでこの緩和は撤回した。実 ci.yml のステップは `if:` を一切
-    /// 持たないため、値が `always()` であっても期待テンプレートに存在
-    /// しない行の追加そのものが違反になることを固定する（前回追加した
-    /// `pass_step_if_always_is_ok` を反転させたもの）。
+    /// ステップレベル `if:` は `always()` であっても許容しない
+    /// （`ci-complete` ブロック全体を唯一の正規形と完全一致検証する）。
+    /// 実 ci.yml のステップは `if:` を一切持たないため、値が `always()` で
+    /// あっても期待テンプレートに存在しない行の追加そのものが違反に
+    /// なることを固定する。
     #[test]
     fn fail_step_level_if_always_also_rejected_by_exact_match() {
         let contents = base_fixture().replace(
@@ -1222,11 +1205,9 @@ mod fixture_tests {
         assert_violations_contain(&contents, "if: always()");
     }
 
-    /// P1 指摘（`PRRT_kwDOTarxgc6hOhZ7`、PR #2335 line 844 付近）:
-    /// `step_body_start = b.start + 1` により、ステップ項目マーカー
-    /// （`- ` と同じ行）の最初のキーが検証対象から外れ、`- name: ...` を
-    /// `- if: false` へ置換すると集約の実行条件が無条件で偽になっても
-    /// 検知できなかった。現行実装ではステップマーカー行自体（`- name:`
+    /// ステップ項目マーカー（`- ` と同じ行）の最初のキーを検証対象から
+    /// 外すと、`- name: ...` を `- if: false` へ置換して集約の実行条件を
+    /// 無条件で偽にしても検知できない。ステップマーカー行自体（`- name:`
     /// で始まる全文）が期待テンプレートのリテラルであり、他のキーへの
     /// 置換は行全体の不一致として構造的に検知される（先頭行を特別扱い
     /// しない：他の行と同じ完全一致検証に含まれる）。
@@ -1237,7 +1218,7 @@ mod fixture_tests {
         assert_violations_contain(&contents, "if: false");
     }
 
-    /// 同じ P1 指摘のもう 1 つの再現形（`- continue-on-error: true`）。
+    /// 同じ迂回のもう 1 つの形（`- continue-on-error: true`）。
     #[test]
     fn fail_step_marker_replaced_with_continue_on_error_is_violation() {
         let contents = base_fixture().replace(
@@ -1247,15 +1228,14 @@ mod fixture_tests {
         assert_violations_contain(&contents, "continue-on-error: true");
     }
 
-    /// P1 指摘（`PRRT_kwDOTarxgc6hOhaA`、PR #2335 line 748 付近）:
-    /// 旧実装は「期待する文字列 `RESULTS: ${{ toJSON(needs) }}` がブロック
-    /// 内に存在するか」だけを検索しており、それが実際に `env:` 配下の
-    /// 束縛であるかを構造的に確認していなかった。ステップを
+    /// 「期待する文字列 `RESULTS: ${{ toJSON(needs) }}` がブロック
+    /// 内に存在するか」だけを検索しても、それが実際に `env:` 配下の
+    /// 束縛であるかは構造的に確認できない。ステップを
     /// `- name: |`（複数行スカラー）にし、その本文へ偽の
     /// `RESULTS: ${{ toJSON(needs) }}` を紛れ込ませつつ、実際の `env:` は
     /// `RESULTS: '{}'`（jq への入力を無害化する固定値）へ差し替えると、
-    /// 旧実装の文字列検索は「見つかった」と誤判定して PASS していた。
-    /// 現行実装ではステップマーカー行・`env:` 直下の `RESULTS` 束縛が
+    /// 文字列検索は「見つかった」と誤判定して PASS してしまう。
+    /// ステップマーカー行・`env:` 直下の `RESULTS` 束縛が
     /// それぞれ固定位置のリテラルであるため、`- name: |` への変更自体が
     /// 直ちに（ステップマーカー行の）不一致として検知され、`env:` の
     /// 位置がずれていることを個別に確認する必要すらない。

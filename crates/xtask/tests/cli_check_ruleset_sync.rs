@@ -1,4 +1,4 @@
-//! `xtask check-ruleset-sync` の CLI 契約に対する回帰テスト（イシュー #2325）。
+//! `xtask check-ruleset-sync` の CLI 契約に対する回帰テスト。
 //!
 //! `.github/workflows/ci.yml` の `dep-version-check` ジョブは本テストが
 //! 固定する契約（終了コード・1 行サマリ書式）に依拠する。
@@ -46,7 +46,7 @@ fn curl_available() -> bool {
 }
 
 /// テストごとに衝突しない一時ディレクトリを `<target>/tmp` 配下に作る
-/// （`cli_check_version_bump.rs::scratch_root` と同一方針。イシュー #637/#658）。
+/// （`cli_check_version_bump.rs::scratch_root` と同一方針）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
         .map(PathBuf::from)

@@ -1,5 +1,5 @@
-//! `xtask check-loc` の CLI 契約に対する回帰テスト（TASK-8.2b・イシュー #62・
-//! REQ-8 受け入れ基準、および REQ-11 受け入れ基準 3・イシュー #156 の共用ゲート）。
+//! `xtask check-loc` の CLI 契約に対する回帰テスト（TASK-8.2b・
+//! REQ-8 受け入れ基準、および REQ-11 受け入れ基準 3 の共用ゲート）。
 //!
 //! `.github/workflows/ci.yml` の `loc-check` ジョブは本テストが固定する契約
 //! （終了コード・1 行サマリ書式）に依拠して CI の PASS/FAIL を判定する。
@@ -21,7 +21,7 @@
 //! （`static/view-transitions.js` / `static/wasm-full-init.js`）CLI 引数での
 //! 差し替えはできない。そのため対象ファイルの有無を切り替えるには、バイナリの
 //! `current_dir` をテスト専用の一時ディレクトリに設定し、そこに各フィクスチャを
-//! 配置する（TASK-8.2a／イシュー #61・イシュー #156 の成果物マージ有無に
+//! 配置する（TASK-8.2a・REQ-11 の成果物マージ有無に
 //! 依存せずに本 CLI 契約を検証するための構成）。
 
 use std::fs;
@@ -59,7 +59,7 @@ fn effective_lines(n: usize) -> String {
 /// 統合テストのスクラッチ基点。`CARGO_TARGET_TMPDIR` は cargo が統合テスト
 /// バイナリの**コンパイル時のみ**設定する（Cargo Book）ため `env!` で確定し、
 /// 実行時 env による明示上書きのみ許容する。`/tmp` へは一切フォールバック
-/// しない（イシュー #637 の事実誤認の再発防止、#658、`cli/tests/support/mod.rs`
+/// しない（`cli/tests/support/mod.rs`
 /// と同一パターン）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")

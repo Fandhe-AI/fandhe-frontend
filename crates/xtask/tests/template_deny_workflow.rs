@@ -26,7 +26,7 @@ fn workspace_root() -> PathBuf {
 /// 統合テストのスクラッチ基点。`CARGO_TARGET_TMPDIR` は cargo が統合テスト
 /// バイナリの**コンパイル時のみ**設定する（Cargo Book）ため `env!` で確定し、
 /// 実行時 env による明示上書きのみ許容する。`/tmp` へは一切フォールバック
-/// しない（イシュー #637 の事実誤認の再発防止、#658、`cli/tests/support/mod.rs`
+/// しない（`cli/tests/support/mod.rs`
 /// と同一パターン）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
@@ -64,7 +64,7 @@ fn read_cargo_deny_advisories_doc() -> String {
 
 /// `pattern` に続くバージョン文字列（`X.Y.Z` 形式）を抽出する。
 ///
-/// イシュー #314: cargo-deny の pin の正は `tools/ci/ensure-gate-tools.sh` の
+/// cargo-deny の pin の正は `tools/ci/ensure-gate-tools.sh` の
 /// `CARGO_DENY_VERSION` のみとし、テンプレート・docs の pin 値がそこから
 /// ドリフトしていないことを本ファイルのテストで強制する（手動同期に頼らない）。
 /// 外部 YAML/TOML パーサは追加しない方針（REQ-3）のため、行ベースの単純な
@@ -217,9 +217,9 @@ fn template_deny_workflow_pins_action_refs_to_full_sha() {
 ///
 /// `non_comment_lines` はコメント行を除くだけで `name:` のような他フィールドを
 /// 含んだままにするため、`name: cargo deny check bans/licenses/sources` の
-/// ように *説明のためだけの文字列* を `run:` の実コマンドと誤認識しうる
-/// （Bugbot 指摘: name: 行の文言だけでテストが通り、run: を空にする骨抜きを
-/// 検知できない）。ここでは `run:` キー（インライン形式・`|`/`>` ブロック
+/// ように *説明のためだけの文字列* を `run:` の実コマンドと誤認識しうる。
+/// name: 行の文言だけでテストが通り、run: を空にする骨抜きを
+/// 検知できなくなる。ここでは `run:` キー（インライン形式・`|`/`>` ブロック
 /// スカラー形式の両方）のみを対象にし、インデントで一致するブロック内容を
 /// 追跡することで、実行コマンド以外の行を混入させない。
 fn run_command_contents(contents: &str) -> String {
@@ -299,7 +299,7 @@ fn template_deny_workflow_has_no_fail_open_escape_hatch() {
     );
 }
 
-/// イシュー #314: cargo-deny の導入はテンプレート単体でも
+/// cargo-deny の導入はテンプレート単体でも
 /// `tools/ci/ensure-gate-tools.sh`（本リポジトリ自身の CI）と同一の
 /// 「バージョン固定 + SHA256 検証済みプリビルトバイナリ」パターンに統一する
 /// （`cargo install` によるソースからの任意最新版コンパイルは行わない）。
@@ -335,7 +335,7 @@ fn template_deny_workflow_installs_cargo_deny_with_pinned_prebuilt_binary() {
     );
 }
 
-/// イシュー #314: cargo-deny の pin 値の正は
+/// cargo-deny の pin 値の正は
 /// `tools/ci/ensure-gate-tools.sh` の `CARGO_DENY_VERSION` /
 /// `CARGO_DENY_SHA256` のみとする。テンプレート・docs 側の pin 値が
 /// そこから乖離（ドリフト）していないことを `cargo test -p xtask` / CI で

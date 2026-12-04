@@ -1,4 +1,4 @@
-//! `xtask check-vercel-output` の CLI 契約に対する回帰テスト（イシュー #3292）。
+//! `xtask check-vercel-output` の CLI 契約に対する回帰テスト。
 //!
 //! `.github/workflows/ci.yml` の `test` ジョブは本テストが固定する契約
 //! （終了コード・1 行サマリ書式・総括行書式）に依拠して CI の PASS/FAIL を
@@ -19,9 +19,9 @@
 //! 引数での差し替えはできないため、フィクスチャツリーを一時ディレクトリへ
 //! 直接組み立てて検証する（`cli_check_loc.rs` と同じ構成）。
 //!
-//! `--expect-basic-auth-middleware`（値を取らない真偽フラグ、イシュー #3344）
+//! `--expect-basic-auth-middleware`（値を取らない真偽フラグ）
 //! を渡すと、既定の「`functions/` 非存在」検証の代わりに、`examples/vercel-ssg`
-//! の opt-in Basic 認証 Routing Middleware（#3343）が生成する
+//! の opt-in Basic 認証 Routing Middleware が生成する
 //! `functions/_middleware.func/` 構造を検証するモードに切り替わる。
 
 use std::fs;
@@ -30,7 +30,7 @@ use std::process::{Command, Output};
 
 /// 統合テストのスクラッチ基点。`CARGO_TARGET_TMPDIR` は cargo が統合テスト
 /// バイナリの**コンパイル時のみ**設定する（Cargo Book）ため `env!` で確定する
-/// （イシュー #637/#658、`cli_check_loc.rs` と同一パターン）。
+/// （`cli_check_loc.rs` と同一パターン）。
 fn scratch_root() -> PathBuf {
     let root = std::env::var("CARGO_TARGET_TMPDIR")
         .map(PathBuf::from)
@@ -50,7 +50,7 @@ fn make_fixture_dir(test_name: &str) -> PathBuf {
     dir
 }
 
-/// #3290 の実生成物と同一内容の正常な Build Output API v3 ツリーを作る。
+/// `examples/vercel-ssg` の実生成物と同一内容の正常な Build Output API v3 ツリーを作る。
 fn write_valid_tree(root: &Path) {
     let output = root.join(".vercel/output");
     let static_dir = output.join("static");
@@ -92,7 +92,7 @@ fn write_valid_tree(root: &Path) {
     .unwrap();
 }
 
-/// [`write_valid_tree`] を有効時（Basic 認証ミドルウェア、イシュー #3343/#3344）
+/// [`write_valid_tree`] を有効時（Basic 認証ミドルウェア）
 /// の構成へ拡張する: `config.json` を先頭にミドルウェアルートを持つ内容
 /// （`examples/vercel-ssg` の `CONFIG_JSON_WITH_BASIC_AUTH` と同内容）へ
 /// 上書きし、`functions/_middleware.func/.vc-config.json`（`MIDDLEWARE_VC_CONFIG_JSON`
@@ -283,7 +283,7 @@ fn unknown_route_key_typo_fails() {
     let dir = make_fixture_dir("typo-key");
     write_valid_tree(&dir);
     let output_dir = dir.join(".vercel/output");
-    // 本イシューの動機となった打ち間違い（`status` → `stauts`）を再現する。
+    // 典型的な打ち間違い（`status` → `stauts`）を再現する。
     fs::write(
         output_dir.join("config.json"),
         r#"{"version": 3, "routes": [{"handle": "filesystem"}, {"src": "/(.*)", "stauts": 404, "dest": "/404.html"}]}"#,
@@ -357,7 +357,7 @@ fn missing_404_fallback_route_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1）の回帰テスト: `src` が `/(.*)`（全パス
+/// 回帰テスト: `src` が `/(.*)`（全パス
 /// 捕捉）でない部分一致ルートは `status`/`dest` が一致していても FAIL
 /// する（`/foo` 配下にしか適用されないフォールバックは受け入れ基準 2 の
 /// 「ファイルシステム未一致はすべて 404」を満たさない）。
@@ -380,7 +380,7 @@ fn fallback_with_partial_match_src_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1、4 回目）の回帰テスト: `{"handle": ...}`
+/// 回帰テスト: `{"handle": ...}`
 /// ハンドラルートが `src`/`status`/`dest` を併記していても、それは
 /// ビルトインのステージ切替ハンドラであって実リクエストにマッチする
 /// source route ではないため、404 フォールバックの候補として PASS させて
@@ -405,7 +405,7 @@ fn handler_route_disguised_as_fallback_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1）の回帰テスト: `dest` が `$` 置換参照を
+/// 回帰テスト: `dest` が `$` 置換参照を
 /// 含んでいても、先頭 `/../../` のような明白な親ディレクトリ脱出は境界
 /// 検証（`is_safe_relative_dest` 相当）で検知する（`$` を含むと即
 /// `continue` して境界検証自体を素通りする実装は本テストで FAIL する）。
@@ -428,7 +428,7 @@ fn dest_with_replacement_ref_and_parent_traversal_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1）の回帰テスト: `$` 置換参照を含む
+/// 回帰テスト: `$` 置換参照を含む
 /// `dest` でも、置換参照を含まないリテラルな空パス要素（`/foo//$1` の
 /// 2 番目のセグメント）は明示的に拒否する（置換参照を含む dest 全体を
 /// 素通りさせると `is_safe_relative_dest` が非置換 dest に課す境界検証
@@ -472,7 +472,7 @@ fn dest_with_replacement_ref_and_leading_empty_segment_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1、4 回目）の回帰テスト: `$` を含むが
+/// 回帰テスト: `$` を含むが
 /// 数字が後続しない `dest`（有効な後方参照 `$1` 等ではない）は置換参照
 /// として扱わず、通常のリテラル `dest` として実ファイル存在チェックの
 /// 対象にする。`dest.contains('$')` のみで置換参照と判定する実装は、
@@ -538,7 +538,7 @@ fn dest_with_parent_traversal_fails_and_does_not_escape_static() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1、1 回目）の回帰テスト: 404 フォール
+/// 回帰テスト: 404 フォール
 /// バックのルート自体に `"continue": true` が付いていると、そのルートで
 /// 応答が確定せず後続ルートへ処理が続くため、`status`/`dest` が一致して
 /// いても FAIL する。
@@ -561,7 +561,7 @@ fn fallback_route_with_continue_true_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1、2 回目）の回帰テスト: `filesystem` より
+/// 回帰テスト: `filesystem` より
 /// 前に終端する（`continue: true` を持たない）キャッチオールルートが
 /// あると、`filesystem` ステージにも 404 フォールバックにも到達しない
 /// ため FAIL する。
@@ -584,7 +584,7 @@ fn terminating_route_before_filesystem_fails() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// PR #3322 レビュー指摘（Codex P1、3 回目）の回帰テスト: `config.json` の
+/// 回帰テスト: `config.json` の
 /// トップレベルに重複キー（有効な `routes` の後に不正な `routes`）が
 /// あると、`json::parse` が拒否して `config_json_parse` で FAIL する
 /// （`Json::get` の「最初の一致キーを返す」実装だけに頼って最初の値のみ
@@ -670,7 +670,7 @@ fn unknown_argument_is_usage_error() {
     assert_eq!(result.status.code(), Some(2));
 }
 
-// --- イシュー #3344: `--expect-basic-auth-middleware` ---
+// --- `--expect-basic-auth-middleware` ---
 
 #[test]
 fn middleware_mode_valid_tree_passes_with_exit_code_zero() {

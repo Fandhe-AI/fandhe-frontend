@@ -18,7 +18,8 @@
 //! 変更が必要なときは、本テストの期待値を同じ PR で見直す（内容の固定は意図的な摩擦）。
 //!
 //! 配置の検査は release.yml の「guard: Cargo と rustup の設定の検査」（package・build・verify・publish ジョブ）が
-//! 呼ぶ共通スクリプト `tools/ci/release-config-guard.sh` と同じ条件にそろえる（codex round 7 の P1）。ガードは `.cargo`・`crates` が通常のディレクトリ、
+//! 呼ぶ共通スクリプト `tools/ci/release-config-guard.sh` と同じ条件にそろえる。
+//! ガードは `.cargo`・`crates` が通常のディレクトリ、
 //! `.cargo/config.toml`・`rust-toolchain.toml` が通常のファイルで、いずれもシンボリックリンクでないこと、
 //! 旧形式の `.cargo/config`・`rust-toolchain` が（リンク切れのシンボリックリンクを含めて）存在しないこと、
 //! `crates/` 配下をリンクをたどらずに（`find -P`）走査して該当する名前が無いことを求める。
@@ -28,11 +29,11 @@
 //!
 //! 内容の変異テストは文字列の上で行い、実ファイルは変更しない。配置の変異テストは
 //! `CARGO_TARGET_TMPDIR` 配下の一時ディレクトリへシンボリックリンク等を作って行う（Unix のみ）。
-//! 改行の固定（codex round 12 の P2）: 固定値の照合（`workflow_pinned_digests_match_real_files`）と
+//! 改行の固定: 固定値の照合（`workflow_pinned_digests_match_real_files`）と
 //! 公開ジョブの検査は、作業ツリーの生バイトの sha256 を見る。`core.autocrlf=true` のチェックアウトでは
 //! 2 ファイルが CRLF になってダイジェストが変わるため、リポジトリ直下の `.gitattributes` で両パスに
 //! `text eol=lf` を指定する。生バイトの行を照合する `release.yml`（`\r` を拒否する）と共通スクリプトにも同じ指定をする。`.gitattributes` 自身も同じ指定で LF に固定する（生バイトを完全一致で
-//! 照合するため。Cursor Bugbot の指摘）。`.gitattributes` の内容をこの 10 行と完全一致で固定し、git が実際に
+//! 照合するため）。`.gitattributes` の内容をこの 10 行と完全一致で固定し、git が実際に
 //! 10 ファイルを `text: set`・`eol: lf` と解決すること・インデックスと作業ツリーの内容が LF であることを
 //! `git check-attr`・`git ls-files --eol` で確かめる。git を起動できなければスキップせず失敗とする
 //! （bash を使う release 系の契約テストと同じ扱い）。
@@ -247,7 +248,7 @@ fn collect_paths(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Str
 /// 検証ビルド）と、verify ジョブの `cargo publish --dry-run`（内部で .crate を作り直して展開・ビルドする）だけで、
 /// package・publish ジョブは `--no-verify` のため展開・ビルドをしない。この検査が実際に守るのは build の検証
 /// ビルドと verify の dry-run で、各ジョブの設定ガード（`find -P crates`）は同じ条件を実行時にも確かめる
-/// 多層防御である（イシュー #3943。codex round 13 の P2 で担当ジョブの記述を実装に合わせた）。
+/// 多層防御である。
 ///
 /// パッケージ内に置かれた toolchain / cargo 設定（`rust-toolchain`・`rust-toolchain.toml`・
 /// `.cargo` ディレクトリ）が 1 つでもあれば理由付きで拒否する純関数。
@@ -296,7 +297,7 @@ fn mutation_package_local_config_is_rejected_with_reason() {
     assert!(check_no_package_local_config(&ok).is_ok());
 }
 
-// ---- 配置の変異テスト（シンボリックリンク・リンク切れのリンク。codex round 7 の P1） ----
+// ---- 配置の変異テスト（シンボリックリンク・リンク切れのリンク） ----
 
 /// 変異テスト用の一時リポジトリ。自分で作成したディレクトリを、panic した場合も含めて drop 時に削除する
 /// ガード（xtask のテストの一時フィクスチャの規則: `CARGO_TARGET_TMPDIR` + `create_new` + `Drop` での後始末。
@@ -332,7 +333,8 @@ fn write_new(path: &Path, contents: &str) {
         .unwrap_or_else(|e| panic!("書き込めない: {e}"));
 }
 
-/// 変異テスト用の一時リポジトリ（`CARGO_TARGET_TMPDIR` 配下、#637）。プロセス ID・連番・時刻で一意な名前の
+/// 変異テスト用の一時リポジトリ（`CARGO_TARGET_TMPDIR` 配下）。プロセス
+/// ID・連番・時刻で一意な名前の
 /// 空ディレクトリを `create_dir` で作り（既存なら消さずに失敗する）、ガードを通る最小の配置
 /// （`.cargo/config.toml`・`rust-toolchain.toml`・`crates/foo/src/lib.rs`）を作る。ディレクトリは 1 段ずつ
 /// `create_dir`、ファイルは `create_new` で作り、既存のものを上書きしない。
@@ -508,7 +510,7 @@ fn dangling_legacy_symlink_is_invisible_to_exists_but_rejected() {
     );
 }
 
-// ---- release.yml の設定検査ステップの固定値（イシュー #3943） ----
+// ---- release.yml の設定検査ステップの固定値 ----
 //
 // publish ジョブ（`id-token: write`）は、認証の前に rustup と cargo を実行し、これらが上記 2 ファイルを読む。
 // 公開ジョブの中でも検査できるよう、release.yml の「guard: Cargo と rustup の設定の検査」ステップが呼ぶ
@@ -748,10 +750,10 @@ fn release_yml_has_no_pinned_digests() {
     }
 }
 
-/// リポジトリ直下の `.gitattributes` の期待内容（codex round 12 の P2）。固定値の照合が生バイトを見る
+/// リポジトリ直下の `.gitattributes` の期待内容。固定値の照合が生バイトを見る
 /// 2 ファイルと、生バイトを完全一致で照合する `.gitattributes` 自身にだけ `text eol=lf` を指定し、他のパスには
 /// 広げない（`.gitattributes` 自身を外すと、`core.autocrlf=true` のチェックアウトで本ファイルが CRLF になり
-/// `check_gitattributes` が失敗する。Cursor Bugbot の指摘）。後ろの行が前の行の属性を上書きできるため、
+/// `check_gitattributes` が失敗する）。後ろの行が前の行の属性を上書きできるため、
 /// 行の追加も含めて完全一致で固定する（このファイルを変えるときは本テストを同じ PR で見直す）。
 const EXPECTED_GITATTRIBUTES: &str = "/.cargo/config.toml text eol=lf
 /.gitattributes text eol=lf
@@ -852,7 +854,7 @@ fn gitattributes_pins_lf_for_digest_pinned_files() {
 
 #[test]
 fn mutation_gitattributes_changes_are_rejected_with_reason() {
-    // 理由（codex round 12 の P2）: 指定が欠ける・`eol=crlf` や `-text` に変わる・後ろの行で上書きされると、
+    // 理由: 指定が欠ける・`eol=crlf` や `-text` に変わる・後ろの行で上書きされると、
     // `core.autocrlf=true` のチェックアウトで 2 ファイルが CRLF になり、固定値の照合と公開ジョブの検査が
     // 失敗する（逆に固定値を CRLF の内容へ合わせると、LF のチェックアウトで失敗する）。
     let reason = ".gitattributes が期待内容";

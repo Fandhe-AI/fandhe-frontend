@@ -1,6 +1,5 @@
-//! イシュー #2330「wasm-full feature 一覧・移行手順・dist-server 最小
-//! 構成の定義を利用者向けドキュメントと examples へ反映する」の
-//! fail-closed ドリフト検知テスト。
+//! wasm-full feature 一覧・移行手順・dist-server 最小構成の定義を記した
+//! 利用者向けドキュメントの fail-closed ドリフト検知テスト。
 //!
 //! `docs/guides/wasm-full-features.md` は
 //! `crates/wasm-full/src/lib.rs` クレート doc（一次情報）を利用者向けに

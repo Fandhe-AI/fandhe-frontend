@@ -1,7 +1,7 @@
 //! ルート `Cargo.toml` の `[profile.*]` package 上書きが「dev のみに置く」
-//! 契約（イシュー #2308）を維持していることを fail-closed に固定する回帰テスト。
+//! 契約を維持していることを fail-closed に固定する回帰テスト。
 //!
-//! 背景（イシュー #2307 の分析結果）: `wasm-pack test` は 1 回の呼び出しで
+//! 背景: `wasm-pack test` は 1 回の呼び出しで
 //! `cargo build --tests`（dev プロファイル）→ `cargo test`（test プロファイル）
 //! の 2 段で cargo を起動する。dev/test の package 上書き対象クレート集合が
 //! 一致しないと、依存先の cdylib+rlib クレート（wasm-client / wasm-full 等、
@@ -17,7 +17,7 @@
 //!    `profile.test.package.x.opt-level = 1`）も同様に禁止する。
 //! 2. **維持契約**: docs-site とその描画チェーン 7 クレートへの
 //!    `[profile.dev.package.<crate>] opt-level = 1` 上書きが存在すること
-//!    （イシュー #2299 の `test-docs-site` ジョブ短縮効果が黙って失われて
+//!    （`test-docs-site` ジョブ短縮効果が黙って失われて
 //!    いないことの機械的裏付け）。
 //!
 //! xtask は外部依存ゼロ方針（REQ-3、`crates/xtask/Cargo.toml` 参照）のため
@@ -28,7 +28,7 @@
 
 use std::path::PathBuf;
 
-/// 短縮効果を維持すべき 7 クレート（イシュー #2299 が opt-level 1 化した
+/// 短縮効果を維持すべき 7 クレート（opt-level 1 化した
 /// docs-site とその描画チェーン）。
 const DEV_OVERRIDE_CRATES: &[&str] = &[
     "fandhe-frontend-docs-site",
