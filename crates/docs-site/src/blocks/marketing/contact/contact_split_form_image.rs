@@ -1,107 +1,61 @@
-//! `contact-split-form-image` block（イシュー #2831。親トラッキング #2807
-//! 「Blocks マーケティング B」、ルート #2730「Blocks 目的別パーツ拡充
-//! ツリー」配下）。左カラムに問い合わせフォーム、右カラムに画像を置いた
-//! 2 カラムのお問い合わせ用ブロック。
+//! `contact-split-form-image` block。左カラムに問い合わせフォーム、右カラムに画像を置いた
+//! 2 カラムのお問い合わせ用ブロック。主参照は対応表 ID R0065（フォーム + 画像の基本形）、
+//! 集約元は R0859（予算 radio の fieldset、画像は右半分の全高）。取得手段・ファイル名・出典名・
+//! 内部識別子は記載しない（`contact_dialog_form`/`contact_image_info` と同じライセンス上の
+//! 転記制限）。取り込むのは領域の配置と部品構成のみで、文言・配色・装飾・アイコンは独自に書く。
+//! 参照との差分は `site/blocks/contact-split-form-image.md` 末尾「原案差分メモ」に記す。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `field` / `input` / `textarea` / `radio-group` /
-//! `fieldset` / `separator` / `button` / `image` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `heading` / `text` / `field` / `input` / `textarea` / `radio-group` / `fieldset` /
+//! `separator` / `button` / `image` の 10 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。送信ボタンは [`fandhe_frontend_pre_styled_ui::button::button`]
-//! の既定 `type="button"` のまま用いる（暗黙 submit も起きない）。予算の
-//! radio group は先頭 1 件が選択済みの**静的な初期状態**のみを描く
-//! （`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層は
-//! アプリケーションロジックを内包しない）。文言はすべて独自に書いた架空の
-//! ものであり、実企業名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例。送信ボタンは [`fandhe_frontend_pre_styled_ui::button::button`]
+//! の既定 `type="button"` のまま（暗黙 submit も起きない）。予算 radio group は先頭 1 件が選択済みの
+//! 静的な初期状態のみ描く（`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層はアプリケーションロジックを内包しない）。文言は独自の架空のもので、
+//! 実企業名・実クレデンシャル・PII を含まない。
 //!
-//! # 予算 radio group をネイティブ disabled にする理由（レビュー是正）
+//! # 予算 radio group をネイティブ disabled にする理由
 //!
-//! [`radio_group::item_hidden_input`] は有効なネイティブ
-//! `<input type="radio">` であり、`disabled` を渡さない構成では docs
-//! サイトが JS ハイドレーションを行わなくてもラベルクリック・キーボード
-//! 操作でブラウザが `checked` をネイティブに切り替えてしまう。一方
-//! `item`/`item_control`/`item_text` の見た目（`data-state="checked"`）は
-//! SSR 時の `checked` 引数から固定生成されるため追従せず、実際に選択・
-//! 送信される値と支援技術が認識する状態・カスタム radio の視覚表示が
-//! 食い違う（静的な初期状態のみという上記契約にも反する）。
-//! `changelog_accordion`（`crates/docs-site/src/blocks/marketing/changelog/
-//! changelog_accordion.rs`）が `item_trigger` の同種の問題を
-//! `AccordionProps { disabled: true, .. }` で解決した判断を踏襲し、
-//! [`RadioGroupProps`] の `disabled: true` を [`root`]・全 [`budget_item`]
-//! （`item`/`item_control`/`item_hidden_input`）へ共有する。ネイティブ
-//! `disabled` 属性でフォーカス・操作を不能にし、状態が二度と変化しない
-//! ことを構造的に保証する（クライアント側の状態配線を追加する代替案は
-//! 採らない。無 JS の静的合成例という block 全体の設計方針に反するため）。
-//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は
-//! [`LAYOUT_CSS`] で中和し、通常の radio group と同じ見た目に保つ
-//! （`changelog_accordion` と同型の中和パターン）。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0065（フォーム + 画像の基本形）、集約元は R0859
-//! （予算 radio の fieldset、画像は右半分の全高）。取得手段・ファイル名・
-//! 出典名・内部識別子は記載しない（`contact_dialog_form`/`contact_image_info`
-//! と同じライセンス上の転記制限、対応表 ID のみを記す）。取り込むのは
-//! 領域の配置と部品構成という構造のみで、文言・配色・装飾・アイコンは
-//! 独自に書く。参照との差分は末尾「原案差分メモ」（`site/blocks/
-//! contact-split-form-image.md`）へ記載する。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは `HeadingLevel::H3`
-//! を使う（既存 block と同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `heading`/`text`/`image`/`button`/`field::root`/`fieldset::root`/
-//! `radio_group::root`/`separator`/`textarea` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-contact-split-form-image-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`
-//! には `class` がそのまま効くため、レイアウトは
-//! `.blocks-contact-split-form-image-*` クラスセレクタを使う。レイアウト
-//! root の class（`blocks-contact-split-form-image-layout`）は
-//! [`Block::demo_class`]（`blocks-contact-split-form-image`）と意図的に
-//! 別名にする（既存 block と同じ Bugbot 教訓の回避）。
+//! [`radio_group::item_hidden_input`] は有効なネイティブ `<input type="radio">` で、`disabled` を
+//! 渡さないと JS ハイドレーション無しでもラベルクリック・キーボード操作で `checked` が切り替わる。
+//! 一方 `item`/`item_control`/`item_text` の見た目（`data-state="checked"`）は SSR 時の `checked` 引数で
+//! 固定されるため追従せず、送信される値・支援技術の状態・視覚表示が食い違い、静的な初期状態のみという契約にも反する。そこで
+//! [`RadioGroupProps`] の `disabled: true` を [`root`]・全 [`budget_item`]（`item`/`item_control`/
+//! `item_hidden_input`）へ共有し、状態が変化しないことを構造的に保証する（`changelog_accordion`
+//! （`crates/docs-site/src/blocks/marketing/changelog/changelog_accordion.rs`）の `AccordionProps { disabled: true, .. }` と同じ判断。ネイティブ `disabled` 属性でフォーカス・操作を不能にする。
+//! クライアント側の状態配線を足す代替案は無 JS の静的合成例という設計に反するため採らない）。`disabled_declarations()`（既定は `opacity: 0.5` と
+//! `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和し、通常の radio group と同じ見た目に保つ。
 //!
 //! # id / ARIA の方針
 //!
-//! id はすべて `blocks-contact-split-form-image-` を prefix に持つ
-//! リテラル文字列で固定する（`format!` は使わない。`fieldset::legend` の
-//! id 導出（`"{id}-legend"`）と一致する値をリテラルで直書きする、
-//! `crate::blocks` モジュール doc「宙に浮いた ARIA 参照・id 重複を避ける」
-//! 契約に従う静的な突合）。`has_helper_text: true` にした欄（電話番号・
-//! お問い合わせ内容）には必ず [`field::helper_text`] を対で描く。予算
-//! [`fieldset::root`] の `id` は `blocks-contact-split-form-image-budget`、
-//! [`radio_group::root`] の `labelled_by` はその legend id
-//! （`blocks-contact-split-form-image-budget-legend`）と一致させる。
-//! [`radio_group::item_hidden_input`] の `name` はすべて
-//! `blocks-contact-split-form-image-budget` に統一し、先頭の選択肢のみ
-//! `checked` にする。
+//! id はすべて `blocks-contact-split-form-image-` を prefix に持つリテラル文字列で固定する
+//! （`format!` は使わない。`fieldset::legend` の id 導出 `"{id}-legend"` と一致する値を直書きする、
+//! 「宙に浮いた ARIA 参照・id 重複を避ける」契約に従う静的な突合）。`has_helper_text: true` の欄
+//! （電話番号・お問い合わせ内容）には必ず [`field::helper_text`] を対で描く。予算 [`fieldset::root`] の
+//! `id` は `blocks-contact-split-form-image-budget`、[`radio_group::root`] の `labelled_by` はその
+//! legend id（`blocks-contact-split-form-image-budget-legend`）と一致させる。[`radio_group::item_hidden_input`] の `name` は
+//! すべて `blocks-contact-split-form-image-budget` に統一し、先頭の選択肢のみ `checked` にする。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
-//! 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。狭幅（既定）は画像を隠しフォームを 1 列にし、`48rem` 以上で
-//! 2 カラム grid・画像表示・名前欄 2 列・予算 radio 2×2・送信ボタン右寄せに
-//! 切り替える。
+//! `@media` 内ではテーマ token を解決できない（CSS custom property は宣言側でのみ有効）ため、
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px = 48rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。狭幅は
+//! 画像を隠しフォームを 1 列にし、`48rem` 以上で 2 カラム grid・画像表示・名前欄 2 列・予算 radio 2×2・
+//! 送信ボタン右寄せに切り替える。
+//!
+//! # その他の方針
+//!
+//! 見出し: ページ側が `h2` を出すため `HeadingLevel::H3`。styled 側 `text` は `styled_text` で取り込む。
+//! CSS フック: `drop_class_attr` が `heading`/`text`/`image`/`button`/`field::root`/`fieldset::root`/
+//! `radio_group::root`/`separator`/`textarea` の `class` を除去するため、これらへは
+//! `data-blocks-contact-split-form-image-*` 属性を渡し、[`LAYOUT_CSS`] も属性セレクタにする。
+//! 素の `div` は `.blocks-contact-split-form-image-*` クラス。root class
+//! `blocks-contact-split-form-image-layout` は [`Block::demo_class`] と別名にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -486,40 +440,26 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `contact_split_form_image` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節、`contact_image_info`/
-/// `contact_dialog_form` と同型で本ファイル内 private 定数として
-/// `super::stylesheet` 経由の `push_css` で連結される）。
+/// `contact_split_form_image` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節、
+/// `contact_image_info`/`contact_dialog_form` と同型で本ファイル内 private 定数として
+/// `super::stylesheet` 経由の `push_css` で連結される）。セレクタは `.blocks-contact-split-form-image-*` と
+/// `[data-blocks-contact-split-form-image-*]` のみを用い、他 block や部品の素のセレクタへ影響させない。
+/// 狭幅（既定）は画像を隠して 1 列、`48rem` 以上で 2 カラム grid・名前欄 2 列・予算 radio 2×2・送信ボタン右寄せに切り替える
+/// （モジュール doc「ブレークポイントをリテラルで直書きする理由」節）。
 ///
-/// セレクタは `.blocks-contact-split-form-image-*` と
-/// `[data-blocks-contact-split-form-image-*]` のみを用い、他 block や部品の
-/// 素のセレクタへ影響させない（既存 block と同じ名前空間分離）。狭幅
-/// （既定）は画像を隠して 1 列、`48rem` 以上で 2 カラム grid・名前欄 2 列・
-/// 予算 radio 2×2・送信ボタン右寄せに切り替える（モジュール doc
-/// 「ブレークポイントをリテラルで直書きする理由」節）。
+/// 予算 radio group の grid 化フックは単独の属性セレクタ（詳細度 (0,1,0)）ではなく
+/// `[data-scope="radio-group"][data-part="root"][data-blocks-contact-split-form-image-budget-group]`
+/// （詳細度 (0,3,0)）を使う。`radio_group::stylesheet` の `root` base 規則（詳細度 (0,2,0)）が
+/// `display: flex` を宣言しており、`@media` 内外は詳細度比較に影響しないため単独では `display: grid` が
+/// 負ける（`contact_dialog_form` の
+/// `[data-scope="field"][data-part="textarea"][data-blocks-contact-dialog-form-message]` と同型）。
 ///
-/// 予算 radio group の grid 化フックは `[data-blocks-contact-split-form-
-/// image-budget-group]` 単独（属性セレクタ 1 個、詳細度 (0,1,0)）ではなく
-/// `[data-scope="radio-group"][data-part="root"][data-blocks-contact-split-
-/// form-image-budget-group]`（属性セレクタ 3 個、詳細度 (0,3,0)）を使う
-/// （レビュー是正、`contact_dialog_form` の `[data-scope="field"][data-
-/// part="textarea"][data-blocks-contact-dialog-form-message]` と同型の
-/// 前例）。`radio_group::stylesheet` の `root` base 規則が
-/// `[data-scope="radio-group"][data-part="root"]`（属性セレクタ 2 個、
-/// 詳細度 (0,2,0)）で `display: flex` を宣言しており、単独属性セレクタ
-/// では `@media` 内で上書きしても詳細度で負けて `display: grid` が
-/// 適用されない（`@media` 内外は詳細度比較に影響しない）。
-///
-/// 予算 radio group はネイティブ操作不能にするため `disabled: true`
-/// （モジュール doc「予算 radio group をネイティブ disabled にする理由」
-/// 節）で描くが、これに伴い `item` slot が `disabled_declarations()`
-/// （`opacity: 0.5` + `cursor: not-allowed`）を受けるため、
-/// `.blocks-contact-split-form-image-form [data-scope="radio-group"]
-/// [data-part="item"][data-disabled]`（クラス祖先 + 属性セレクタ 3 個、
-/// 詳細度 (0,4,0) で `[data-scope="radio-group"][data-part="item"]
-/// [data-disabled]`〔属性セレクタ 3 個、詳細度 (0,3,0)〕を上回る）で
-/// `opacity: 1`/`cursor: default` へ中和する（`changelog_accordion` の
-/// `item-trigger[data-disabled]` 中和と同型）。
+/// 予算 radio group は `disabled: true`（モジュール doc「予算 radio group をネイティブ disabled に
+/// する理由」節）で描くため `item` slot が `disabled_declarations()`（`opacity: 0.5` +
+/// `cursor: not-allowed`）を受ける。`.blocks-contact-split-form-image-form [data-scope="radio-group"]
+/// [data-part="item"][data-disabled]`（詳細度 (0,4,0)。`[data-scope="radio-group"][data-part="item"]
+/// [data-disabled]` の (0,3,0) を上回る）で `opacity: 1`/`cursor: default` へ中和する
+/// （`changelog_accordion` の `item-trigger[data-disabled]` 中和と同型）。
 const LAYOUT_CSS: &str = "\
 .blocks-contact-split-form-image-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  align-items: stretch;\n}\n\
 .blocks-contact-split-form-image-form {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  min-width: 0;\n}\n\
@@ -687,8 +627,7 @@ mod tests {
 
     /// 予算 radio group はネイティブ `disabled` により操作不能であること、
     /// つまり `checked`/視覚表示が永続的に食い違わないことを固定する
-    /// （codex-review P1 是正、モジュール doc「予算 radio group をネイティブ
-    /// disabled にする理由」節）。
+    /// （モジュール doc「予算 radio group をネイティブ disabled にする理由」節）。
     #[test]
     fn budget_radio_group_is_natively_disabled() {
         let html = demo_html();
@@ -709,8 +648,7 @@ mod tests {
     }
 
     /// [`LAYOUT_CSS`] が予算 radio group の disabled 化に伴う視覚中和規則
-    /// （`opacity: 1`/`cursor: default`）を持つことを固定する（codex-review
-    /// P1 是正に伴う追加）。
+    /// （`opacity: 1`/`cursor: default`）を持つことを固定する。
     #[test]
     fn layout_css_neutralizes_disabled_budget_item_opacity() {
         assert!(LAYOUT_CSS.contains(
@@ -720,9 +658,9 @@ mod tests {
 
     /// 予算 radio group の grid 化フックが `[data-scope="radio-group"]
     /// [data-part="root"]` を含む高詳細度セレクタであることを固定する
-    /// （Bugbot 指摘是正: 単独属性セレクタでは `radio_group::stylesheet` の
-    /// `root` base 規則〔`display: flex`、詳細度 (0,2,0)〕に詳細度で負けて
-    /// `48rem` 以上でも `display: grid` が適用されなかった）。
+    /// （単独属性セレクタでは `radio_group::stylesheet` の `root` base 規則
+    /// 〔`display: flex`、詳細度 (0,2,0)〕に詳細度で負けて `48rem` 以上でも
+    /// `display: grid` が適用されない）。
     #[test]
     fn budget_grid_hook_outranks_radio_group_root_recipe_specificity() {
         assert!(LAYOUT_CSS.contains(
@@ -744,7 +682,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = demo_html();

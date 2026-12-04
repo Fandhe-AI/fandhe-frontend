@@ -1,112 +1,59 @@
-//! `content-article-toc` block（イシュー #2752。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、`crate::blocks::marketing::content`
-//! カテゴリ）。
+//! `content-article-toc` block（`crate::blocks::marketing::content` カテゴリ）。
 //!
 //! # 使用部品
 //!
-//! `badge`（メタ行のカテゴリラベル）+ `heading`（記事見出し）+ `text`
-//! （リード文・日付・読了時間・著者情報）+ `image`（カバー画像）+
-//! `avatar`（著者アバター）+ `nav_list`（ページ内目次）+ `separator`
-//! （本文末尾の区切り）を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge`（メタ行のカテゴリラベル）+ `heading`（記事見出し）+ `text`（リード文・日付・読了時間・
+//! 著者情報）+ `image`（カバー画像）+ `avatar`（著者アバター）+ `nav_list`（ページ内目次）+
+//! `separator`（本文末尾の区切り）（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウト（上段: 記事ヘッダー / 下段: 本文 + 目次の 2 列）
 //!
-//! 上段は 2 通りのインスタンスを併記する。
+//! 上段は 2 インスタンスを併記する。
 //!
-//! - **インスタンス A**（[`article_header_stacked`]）: メタ行 → 見出し →
-//!   リード文 → 著者行 → カバー画像の順に縦積みする基準形。
-//! - **インスタンス B**（[`article_header_split`]）: 見出し群と画像を
-//!   `>= 64rem`（[`LAYOUT_CSS`] の `@media (min-width: 64rem)`）で横並び
-//!   にする形。`< 64rem` では縦積みへ折り返す。
+//! - **インスタンス A**（[`article_header_stacked`]）: メタ行 → 見出し → リード文 → 著者行 → カバー画像の縦積み基準形。
+//! - **インスタンス B**（[`article_header_split`]）: 見出し群と画像を `>= 64rem`
+//!   （[`LAYOUT_CSS`] の `@media (min-width: 64rem)`）で横並びにし、`< 64rem` では縦積み。
 //!
-//! 下段（[`article_body`]）はどちらのインスタンスも共通で、本文を
-//! `>= 64rem` で 2 列（本文 + 目次）、`< 64rem` で 1 列（目次は非表示）に
-//! する [`LAYOUT_CSS`] の `.blocks-content-article-toc-layout` グリッドへ
-//! 収める。
-//!
-//! 中央揃えの見出し単独形（集約元の 3 件目）は Demo へ並記しない。
-//! ヘッダーへ `text-align: center` + `justify-items: center` を当てる
-//! だけで本文＋目次の構造はそのまま再利用できるため、CSS 差分の説明の
-//! みを `site/blocks/content-article-toc.md` の「原案差分メモ」へ記す。
+//! 下段（[`article_body`]）は共通で、`>= 64rem` で 2 列（本文 + 目次）、`< 64rem` で 1 列（目次は非表示）
+//! にする `.blocks-content-article-toc-layout` グリッドへ収める。中央揃えの見出し単独形（集約元の 3 件目）は並記しない
+//! （ヘッダーへ `text-align: center` + `justify-items: center` を当てるだけで再利用できるため、CSS 差分の
+//! 説明のみ `site/blocks/content-article-toc.md` の「原案差分メモ」へ記す）。
 //!
 //! # `64rem` の根拠
 //!
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px =
-//! 64rem）と同じ値。`@media` の条件式には CSS 変数（`--fandhe-*` トークン）
-//! を使えないためリテラルで書く（`blog_featured_with_list` の先例と同じ
-//! 判断）。
-//!
-//! # `position: sticky` を使わない理由
-//!
-//! `.blocks-demo`（`crate::blocks::LAYOUT_CSS`）は `overflow-x: auto` を
-//! 持ち、CSS Overflow 仕様上 `overflow-y` 省略時は同じ値へ強制されるため
-//! Demo 枠自体がスクロールコンテナになる。目次に `position: sticky` を
-//! 付けても Demo 枠内では有効な祖先スクロールコンテナに対して機能する
-//! 保証がなく、`footer_sticky_reveal` のように Demo 枠自体を専用の
-//! スクロールコンテナへ作り替える構成でもないため、本 block では
-//! `sticky` を使わない（実アプリでは目次に `sticky` を付けられる旨を
-//! 原稿の「原案差分メモ」へ注記する）。
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px = 64rem）と同じ値。`@media` の条件式には CSS 変数を使えないためリテラルで書く
+//! （`blog_featured_with_list` と同じ判断）。
 //!
 //! # ページ内目次リンクのために意図的に `id` を出力する
 //!
-//! 直近の block には `id` 属性を出力しない慣習があるが、本 block は
-//! 目次（[`nav_list`]）からのページ内リンク先を示すために**意図的に**
-//! `id` を出力する。本文見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::heading`] の `attrs` へ
-//! `("id", …)` を渡して付与し、`id` は `class` とは異なり
-//! `crate::class_attr::drop_class_attr`（`heading::heading` が経由する）
-//! の除去対象ではないため素通りする。`id` は
-//! `blocks-content-article-toc-<a|b>-<slug>` の形の `'static` 定数
-//! テーブル（[`SECTIONS_A`]/[`SECTIONS_B`]）から生成し、block 名の接頭辞に
-//! よりインスタンス間・`crate::layout::RESERVED_LAYOUT_IDS`・Markdown 見出し
-//! の自動採番 slug のいずれとも衝突しない。
+//! 他の block は `id` を出力しない慣習だが、本 block は目次（[`nav_list`]）からのページ内リンク先を示す
+//! ために**意図的に**出力する。本文見出しは `heading::heading` の `attrs` へ `("id", …)` を渡す
+//! （`id` は `drop_class_attr` の除去対象ではない）。`id` は `blocks-content-article-toc-<a|b>-<slug>` の形の
+//! `'static` 定数テーブル（[`SECTIONS_A`]/[`SECTIONS_B`]）から作り、block 名の接頭辞によりインスタンス間・
+//! `crate::layout::RESERVED_LAYOUT_IDS`・Markdown 見出しの自動採番 slug と衝突しない。
+//! `heading::heading` は `data-scope="heading"` を出すため [`crate::layout::with_heading_anchors`] からは
+//! 不可視だが、`crates/docs-site/src/linkcheck.rs` の `#fragment` 検証は `fandhe_frontend_core::find_attr_values` でレンダリング後の HTML 全体から
+//! `id` を集めるため通常どおり検出される（両者はスコープが異なる独立した仕組み）。
 //!
-//! `heading::heading` は `data-scope="heading"` を出力するため
-//! [`crate::layout::with_heading_anchors`]（`data-scope` を持つ部分木を
-//! 走査対象外とする）からは不可視だが、`crates/docs-site/src/linkcheck.rs`
-//! の `#fragment` 検証は `fandhe_frontend_core::find_attr_values` で
-//! レンダリング後の HTML 全体から `id` 属性を収集するため、本 block の
-//! `id` は linkcheck 上は通常どおり検出される（両者はスコープが異なる
-//! 独立した仕組みである）。
+//! # その他の方針
 //!
-//! # `nav_list::heading`（固定 `h2`）を使わない理由
-//!
-//! `nav_list::heading` は headless 側で `h2` 固定であり、`## Demo` の
-//! セクション見出し（`h2`）と同じアウトライン階層になってしまう
-//! （`footer_sticky_reveal`/`footer_newsletter` と同じ判断軸）。目次の
-//! ラベルは [`fandhe_frontend_pre_styled_ui::text::text`]（`Sm`/`Muted`）で
-//! 表す。
-//!
-//! # 目次リンクに `current`/`aria-current` を付けない理由
-//!
-//! [`nav_list::link`] の `current` 引数はスクロール位置に応じた「現在位置」
-//! のハイライト（scroll spy、JS 前提）用であり、静的な SSR 表示では
-//! 現在位置という概念自体が存在しない。誤った意味論を避けるため全項目
-//! `current: false` で出力する。
-//!
-//! # 見出しレベル
-//!
-//! 記事タイトルは `H3`、本文小見出しは `H4` とする（ページ側の `h1` と
-//! `## Demo` の `h2` に続く階層として、本文中に `h1`/`h2` を持ち込まない
-//! 既存 block と同じ判断）。
-//!
-//! # カバー画像の角丸セレクタに詳細度が必要な理由
-//!
-//! [`cover`] が出力する `<img>` は `image::image` 経由で
-//! `data-scope="image" data-part="root"` も同時に持つ。`image` 部品の
-//! `ImageShape` recipe は既定 `Square` で
-//! `[data-scope="image"][data-part="root"].fd-image--shape-square`
-//! （詳細度 `(0,3,0)`）に `border-radius: var(--fandhe-radius-none)` を
-//! 割り当てるため、単純な `[data-blocks-content-article-toc-cover]`
-//! （詳細度 `(0,1,0)`）で角丸を上書きしようとしても常に負ける
-//! （Bugbot 指摘、イシュー #2752 PR #3175）。[`LAYOUT_CSS`] は角丸だけを
-//! `.blocks-content-article-toc-header
-//! [data-scope="image"][data-part="root"][data-blocks-content-article-toc-cover]`
-//! （詳細度 `(0,4,0)`）へ分離し、recipe 側の詳細度を確実に上回ることで
-//! ソース順（`pre-styled-ui.css`/`blocks.css` の読み込み順）に依存せず
-//! 角丸を反映する。`width: 100%` は recipe と競合しないため従来どおり
-//! `[data-blocks-content-article-toc-cover]` 単体に残す。
+//! `position: sticky` を使わない: `.blocks-demo` は `overflow-x: auto` を持ち、`overflow-y` 省略時は同じ値に
+//! 強制されて Demo 枠自体がスクロールコンテナになる。目次に `sticky` を付けても有効な祖先スクロール
+//! コンテナに対して機能する保証がなく、`footer_sticky_reveal` のように Demo 枠を専用スクロール
+//! コンテナへ作り替える構成でもないため使わない（実アプリでは付けられる旨を原稿「原案差分メモ」へ注記）。
+//! `nav_list::heading`（固定 `h2`）を使わない: `## Demo` の `h2` と同じ階層になるため、目次ラベルは
+//! `text`（`Sm`/`Muted`）で表す（`footer_sticky_reveal`/`footer_newsletter` と同じ判断軸）。
+//! 目次リンクに `current`/`aria-current` を付けない: `nav_list::link` の `current` はスクロール位置に応じた
+//! scroll spy（JS 前提）用で、静的な SSR 表示には現在位置が無いため全項目 `current: false`。
+//! 見出しレベル: 記事タイトルは `H3`、本文小見出しは `H4`（本文中に `h1`/`h2` を持ち込まない）。
+//! カバー画像の角丸: [`cover`] の `<img>` は `image::image` 経由で `data-scope="image" data-part="root"` を
+//! 持ち、`ImageShape` 既定 `Square` の `[data-scope="image"][data-part="root"].fd-image--shape-square`
+//! （`(0,3,0)`）が `border-radius: var(--fandhe-radius-none)` を割り当てる。単独の
+//! `[data-blocks-content-article-toc-cover]`（`(0,1,0)`）では負けるため、[`LAYOUT_CSS`] は角丸だけを
+//! `.blocks-content-article-toc-header [data-scope="image"][data-part="root"]
+//! [data-blocks-content-article-toc-cover]`（`(0,4,0)`）へ分離し、ソース順に依存せず反映する。
+//! `width: 100%` は recipe と競合しないため単体セレクタに残す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
