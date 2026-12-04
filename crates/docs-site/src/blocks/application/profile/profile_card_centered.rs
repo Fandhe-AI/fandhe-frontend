@@ -1,50 +1,21 @@
-//! `profile-card-centered` block（イシュー #2936。親トラッキング #2892
-//! 「Blocks 目的別パーツ拡充」配下）。中央寄せのプロフィールカードの合成例。
-//! 対応表 ID R0217
-//! （主参照・代表構成）・R0224（集約元・全幅ボタン + リンク縦並びの最小
-//! 版）を構造の参照元とする。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記す（`list-title-meta`〔イシュー #2925〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `card` / `avatar` / `badge` / `heading` / `text` / `button` / `link` /
-//! `icon` の 8 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `profile-card-centered` block。中央寄せのプロフィールカードの合成例。対応表 ID R0217（主参照・代表構成）・R0224（全幅ボタン + リンク縦並びの最小版）を構造の参照元とする。
+//! 部品は `card`/`avatar`/`badge`/`heading`/`text`/`button`/`link`/`icon` の 8 種のみ（[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証。新しい UI 部品は足さない）。
+//! フォーム・状態機械は持たず、ボタンは既定 `type="button"`。氏名・肩書・所在地・自己紹介はすべて架空。
 //!
 //! # 認証済みを可視テキスト付き badge で表す理由
 //!
-//! `avatar::badge` は色ドットのみで文字情報を持たないため、色だけで状態を
-//! 伝えないという `list_title_meta::deploy_status` と同型の判断により
-//! 不採用とし、可視テキスト「認証済み」を持つ [`badge::badge`] を氏名の
-//! 隣に置く。
+//! `avatar::badge` は色ドットのみで文字情報を持たず、色だけで状態を伝えない（`list_title_meta::deploy_status` と同型）ため不採用とし、可視テキスト「認証済み」の [`badge::badge`] を氏名の隣に置く。
 //!
 //! # SNS リンク先が全件 [`REPO`] である理由
 //!
-//! 架空人物には実在の SNS アカウントが存在しないため、全リンク先を
-//! リポジトリへ統一する（`team_avatar_grid::social_link` と同じ判断）。
+//! 架空人物には実在の SNS アカウントが存在しないため、全リンク先をリポジトリへ統一する（`team_avatar_grid::social_link` と同じ判断）。
 //!
 //! # アイコン単独リンク（[`social_links`]）と可視テキスト付きリンク
 //! （[`minimal_card`] のリンク一覧）でのアクセシブル名の作り分け
 //!
-//! アイコンのみで可視テキストを持たない [`social_link`] は、アイコン
-//! 自体に [`REPO_LABEL`] を `label` として与え `role="img"` +
-//! `aria-label` で遷移先と食い違わない名前を出す。一方
-//! [`minimal_card`] のリンク一覧は隣に可視テキストを持つため、アイコンは
-//! 装飾（`label: None`）とし、可視テキスト自体を遷移先（GitHub
-//! リポジトリ）と一致する文言（「連絡する（GitHub）」「Webサイト
-//! （GitHub）」）にする（イシュー #2936 codex レビュー P1 対応）。アイコン
-//! にも `label` を与えて可視テキストと連結させると、アクセシブルネームが
-//! 冗長・不整合になる（PR #3388 Bugbot 指摘）ため行わない。
-//!
-//! # `<form>` を持たない・状態は静的固定
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは
-//! `fandhe_frontend_pre_styled_ui::button::button` の既定 `type="button"`
-//! のまま用いる。氏名・肩書・所在地・自己紹介はすべて架空のもの（実在の
-//! 人物・企業・ブランドとは無関係）。
+//! アイコンのみの [`social_link`] は、アイコン自体に [`REPO_LABEL`] を `label` として与え `role="img"` + `aria-label` で遷移先と食い違わない名前を出す。
+//! [`minimal_card`] のリンク一覧は隣に可視テキストを持つため、アイコンは装飾（`label: None`）とし、可視テキスト自体を遷移先（GitHub リポジトリ）と一致する文言（「連絡する（GitHub）」「Webサイト（GitHub）」）にする。
+//! アイコンにも `label` を与えて可視テキストと連結させるとアクセシブルネームが冗長・不整合になるため行わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

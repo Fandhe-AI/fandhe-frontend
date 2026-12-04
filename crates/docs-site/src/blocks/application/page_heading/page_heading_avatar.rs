@@ -1,87 +1,23 @@
-//! `page-heading-avatar` block（イシュー #2931。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、phase:3）。「左に円形アバター
-//! （または企業ロゴ）、右に名前と補足行、右端に操作ボタン列」を持つ
-//! ページ見出しの合成例。Application / Page Heading カテゴリ 2 件目の
-//! block（1 件目は `page_heading_actions.rs`、イシュー #2930）。
+//! `page-heading-avatar` block。「左に円形アバター（または企業ロゴ）、右に名前と補足行、右端に操作ボタン列」を持つページ見出しの合成例。
 //!
 //! # 使用部品
 //!
-//! `avatar` / `image` / `heading` / `link` / `button` / `menu` の
-//! 6 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい
-//! UI 部品は追加しない。メタ行は `fandhe_frontend_pre_styled_ui::text::text`
-//! を使わず `el("p", ...)` で直接組み立てる（下記「メタ行を素の `<p>` で
-//! 組み立てる理由」参照）。
-//!
-//! # 3 インスタンスで派生形を表現する（無 JS のため静的併記）
-//!
-//! 対応表の主参照 R1130（代表構成）を軸に、集約元 R0594（アバター +
-//! メール + 操作列）・R1134（企業ロゴ + 請求書番号）を次の 3 インスタンス
-//! として併記する。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で
-//! 本 worktree に存在しないため、対応表 ID のみを記す
-//! （`list-title-meta`〔イシュー #2925〕・`card-form-footer`〔イシュー
-//! #2899〕と同じ扱い）。
-//!
-//! - **profile**（R1130・主参照）: 円形アバター + 氏名 + 役職・所属チーム
-//!   （中黒区切り） + 「メッセージ」「プロフィールを編集」ボタン + 三点
-//!   メニュー。
-//! - **invite**（R0594）: 同じアバター骨格 + メールアドレス（プレーン
-//!   テキスト） + 応募関連リンク + 応募日 + 「却下」「面接に進める」
-//!   ボタン + 三点メニュー。
-//! - **invoice**（R1134）: media を企業ロゴ画像へ差し替え + 社名 + 請求書
-//!   番号 + 発行日 + 「PDF をダウンロード」「支払いを記録」ボタン + 三点
-//!   メニュー。
+//! `avatar`/`image`/`heading`/`link`/`button`/`menu` の 6 部品のみ（[`BLOCK`] の `parts` と一致させる契約。新しい UI 部品は足さず、中黒区切りは装飾のため [`visually_hidden`] も使わない）。3 インスタンスを無 JS で静的併記する。
+//! profile（主参照 R1130: 円形アバター + 氏名 + 役職・所属チーム + 「メッセージ」「プロフィールを編集」+ 三点メニュー）、
+//! invite（R0594: 同骨格 + メール〔プレーンテキスト。`mailto:` にしない〕 + 応募関連リンク + 応募日 + 「却下」「面接に進める」）、invoice（R1134: 企業ロゴ + 社名 + 請求書番号 + 発行日 + 「PDF をダウンロード」「支払いを記録」）。
 //!
 //! # 狭幅では操作列を折り返す（非表示にはしない）
 //!
-//! `header` は `flex-wrap: wrap` の単純な折り返しレイアウトであり、名前・
-//! メタ行と操作列（ボタン 2 個 + 三点メニュー）を幅に応じて複数行へ折り返す。
-//! `list_title_meta.rs` の `@container` 方式のように狭幅でボタンを非表示に
-//! する設計は、無 JS の docs サイトでは三点メニューが実際には開かず操作に
-//! 到達できなくなるため採らない（イシュー #2931 の codex レビュー指摘）。
-//! ボタンは常にすべて到達可能なまま折り返すだけとする。
+//! `header` は `flex-wrap: wrap` で折り返す。`list_title_meta.rs` の `@container` で狭幅にボタンを隠す方式は、無 JS では三点メニューが開かず操作に到達できなくなるため採らない。
 //!
 //! # メタ行を素の `<p>` で組み立てる理由
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` は呼び出し側が渡した
-//! `class` 属性を `drop_class_attr` で無条件に除去するため、
-//! `blocks-page-heading-avatar-meta` クラスを渡しても [`LAYOUT_CSS`] の
-//! flex/wrap/gap 規則が一切適用されない（イシュー #2931 の Bugbot 指摘）。
-//! `list_title_meta.rs::meta_line` と同型に、Text 部品を使わず
-//! `el("p", ...)` で直接組み立てることでこの問題を避ける。
-//!
-//! # メールをリンク化しない理由
-//!
-//! `contact_info_columns.rs` は `mailto:` リンクの前例を持つが、本 block は
-//! 補足行をプレーンテキストのまま扱う（イシュー本文「補足行のリンク・
-//! 日時は本文テキストの一部として扱う」要件を、他 block に前例のない
-//! `mailto:` リンク化ではなく最小の解釈で満たす）。
+//! `text::text` は `class` を `drop_class_attr` で除去するため、`blocks-page-heading-avatar-meta` に付けた [`LAYOUT_CSS`] の flex/wrap/gap 規則が効かない。`list_title_meta.rs::meta_line` と同型に `el("p", ...)` で組む。
 //!
 //! # 三点メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`card_heading_toolbar.rs::overflow_menu` と同型）。3 インス
-//! タンスの `content` id はインスタンスごとに一意にする（id 重複・宙ぶらり
-//! `aria-controls`/`aria-labelledby` 参照の回避、`blocks_contract.rs` 参照）。
-//! ボタン・メニュートリガーはいずれも enabled のまま用いる（`disabled` に
-//! 固定しない）。同じ heading 家族の `card_heading_toolbar.rs` と同型の
-//! 判断であり、無 JS のため実際には開閉・遷移は起きない旨を
-//! `site/blocks/page-heading-avatar.md` に明記する。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
-//!
-//! # ダミー素材について
-//!
-//! アバター画像・ロゴ画像は `crate::blocks::dummy_assets::AVATAR_SRC`/
-//! `LOGO_SRC`（モノトーン抽象図形の SVG、`build.rs` がビルド時に書き出す）
-//! を使う。氏名・役職は `dummy_assets::PERSON_NAMES`/`JOB_TITLES`、社名は
-//! `dummy_assets::COMPANY_NAMES` の架空セットを使う。メールアドレス・
-//! 請求書番号・日付はすべて独自に書いた架空の文言であり、実在の人物・
-//! 企業・クレデンシャルとは無関係。
+//! 開閉状態機械は wasm-full の責務で、無 JS では `OpenState::Closed` の静的表示のみ（`card_heading_toolbar.rs::overflow_menu` と同型）。3 インスタンスの `content` id は一意にする。
+//! ボタン・トリガーは enabled のまま（`disabled` に固定しない）で、開閉・遷移は起きない旨を `site/blocks/page-heading-avatar.md` に明記する。フォームは出さず既定 `type="button"`。画像は `dummy_assets` の同梱 SVG（外部 URL・`data:` URI は使わない）、文言は架空で PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -513,15 +449,15 @@ mod tests {
     fn layout_css_is_safe_and_reflows_actions_without_hiding_them() {
         assert!(!LAYOUT_CSS.contains('<'));
         assert!(LAYOUT_CSS.contains("flex-wrap: wrap;"));
-        // 狭幅でも操作ボタンへ到達できることの回帰ガード（イシュー #2931
-        // codex レビュー指摘）: 非表示ルールを再導入しない。
+        // 狭幅でも操作ボタンへ到達できることの回帰ガード:
+        // 非表示ルールを再導入しない。
         assert!(!LAYOUT_CSS.contains("display: none"));
     }
 
     #[test]
     fn meta_line_class_is_not_stripped() {
         // `styled_text::text` の `drop_class_attr` に巻き込まれないことの
-        // 回帰ガード（イシュー #2931 Bugbot 指摘）。
+        // 回帰ガード。
         let html = demo_html();
         assert!(html.contains("class=\"blocks-page-heading-avatar-meta\""));
     }
@@ -547,16 +483,14 @@ mod tests {
 
     #[test]
     fn application_link_label_does_not_overclaim_destination() {
-        // ラベルと遷移先の意味不一致の回帰ガード（イシュー #2931 codex
-        // レビュー指摘・再指摘・再々指摘）。「応募内容を見る」「応募一覧を
+        // ラベルと遷移先の意味不一致の回帰ガード。「応募内容を見る」「応募一覧を
         // 見る」「詳細を見る」はいずれも実在しない特定ページ（応募内容の
         // 詳細）を指すと誤認させるラベルだった（実際の遷移先は求人応募と
         // 無関係な GitHub リポジトリトップページ）。`contact_split_info.rs`
         // と同型の方針で、可視テキストを遷移先がわかる「GitHub で見る」へ
         // 変更し、`external: true` で新規タブ遷移であることも明示する。
         // `aria-label` で「応募者情報のリンク先」を上書きすると可視テキスト
-        // より遷移先を過大に主張するアクセシブルネームになる回帰があった
-        // （イシュー #2931 codex/Bugbot 再々指摘）ため、`aria-label` を
+        // より遷移先を過大に主張するアクセシブルネームになるため、`aria-label` を
         // 付与せず可視テキストをそのままアクセシブルネームにする。
         let html = demo_html();
         assert!(html.contains("href=\"https://github.com/Fandhe-AI/fandhe-frontend\""));
@@ -570,8 +504,7 @@ mod tests {
     #[test]
     fn logo_selector_specificity_beats_image_recipe_base() {
         // `[data-scope="image"][data-part="root"]`（詳細度 (0,2,0)）の
-        // `height: auto`/`max-width: 100%` に負けないことの回帰ガード
-        // （イシュー #2931 Bugbot 指摘）。
+        // `height: auto`/`max-width: 100%` に負けないことの回帰ガード。
         assert!(
             LAYOUT_CSS.contains("img[data-scope=\"image\"][data-blocks-page-heading-avatar-logo]")
         );

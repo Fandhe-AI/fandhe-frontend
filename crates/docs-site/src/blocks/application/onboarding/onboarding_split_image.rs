@@ -1,72 +1,23 @@
-//! `onboarding-split-image` block（イシュー #2980。親トラッキング #2951
-//! 「Blocks 目的別パーツ拡充」配下、区分は application、カテゴリは
-//! Onboarding、`onboarding_checklist`〔#2979〕・`onboarding_centered_steps`
-//! 〔#2978〕に続く 3 件目、`docs/design/docs-site-blocks-section.md` §18
-//! 参照）。左カラムにロゴ・進捗・見出し・選択カード群・次へボタン、
-//! 右カラムに装飾画像を置く分割オンボーディング。狭幅では右カラムを隠し
-//! 左カラムのみを表示する。
+//! `onboarding-split-image` block（application / Onboarding、`docs/design/docs-site-blocks-section.md` §18）。左カラムにロゴ・進捗・見出し・選択カード群・次へ、右カラムに装飾画像（狭幅では隠す）。
 //!
 //! # 使用部品
 //!
-//! `steps` / `radio-card` / `checkbox-card` / `image` / `button` /
-//! `heading` / `native-select` / `field` の 8 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `steps`/`radio-card`/`checkbox-card`/`image`/`button`/`heading`/`native-select`/`field` の 8 部品を [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は足さない。
 //!
 //! # 1 つの Demo に 4 つの形を縦に並べる
 //!
-//! Issue のレイアウト仕様（対応表 R0174 を代表参照とし、R0175〔チェック
-//! ボックスカード版〕・R0176〔見出し付きラジオカード 4 件〕・R0177〔曜日
-//! チェックボックスカード〕を差分として集約する）に従い、[`demo`] は
-//! ルート `div.blocks-onboarding-split-image-stack`（[`Block::demo_class`]
-//! とは意図的に別名、既存 block と同じ Bugbot 教訓の回避）の中に「形ラベル
-//! と形の本体」の組を 4 つ縦に並べる。各形は
-//! `data-blocks-onboarding-split-image-variant="<key>"`（`role`/
-//! `interests`/`plan`/`schedule`）を持つ。DOM 順は「左カラム（フォーム）→
-//! 右カラム（画像パネル）」で固定し、画像パネルは非インタラクティブな
-//! 表示専用要素（フォーカス可能な子を持たない）なため Tab 順は視覚順と
-//! 一致する。
+//! R0174（代表）を軸に R0175〔チェックボックスカード版〕・R0176〔見出し付きラジオカード 4 件〕・R0177〔曜日チェックボックスカード〕を差分として集約し、[`demo`] は
+//! `div.blocks-onboarding-split-image-stack`（[`Block::demo_class`] とは意図的に別名）へ「形ラベル + 形の本体」を 4 つ並べる。各形は `data-blocks-onboarding-split-image-variant="<key>"`（`role`/`interests`/`plan`/`schedule`）を持つ。
+//! DOM 順は左カラム → 右カラムで固定し、画像パネルはフォーカス可能な子を持たないため Tab 順は視覚順と一致する。`drop_class_attr` で `class` が落ちる部品（`steps::root` 等）へのフックは `data-blocks-onboarding-split-image-*`、素の `div` は `class`。
 //!
 //! # 参照元と原案からの差分
 //!
-//! Issue #2980 のレイアウト仕様（ロゴ + 進捗 + 見出し + 選択カード群 +
-//! 次へボタンの左カラム、装飾画像の右カラム、狭幅で画像非表示）から構成
-//! した。具体的な参照ファイル・取得手段・内部識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。原案からの意図的な差分:
-//!
-//! - R0175〜R0177 を個別 block にせず、本 block 内の形として併記する
-//!   （対応表の重複登録を避けるための集約判断、計画立案時点の方針）。
-//! - 選択カードはすべて `disabled: true` の静的表示固定（無 JS のため
-//!   クリックしても選択状態が変わらない構成、`card_form_footer::
-//!   payment_item` と同じ判断）。
-//! - `<form>` は出力せず、次へボタンは `button::button` の既定
-//!   `type="button"` のまま用いる。
+//! Issue のレイアウト仕様から構成し、参照ファイル・取得手段・内部識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。差分: R0175〜R0177 は個別 block にせず形として併記する。
+//! 選択カードはすべて `disabled: true` の静的表示（`card_form_footer::payment_item` と同じ判断）。`<form>` は出さず、次へボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # `id`/`name` の一意性
 //!
-//! ラジオカードの `name`・チェックボックスカードの `hidden_input` `name`・
-//! `native_select` の `id` はいずれも形キー（`role`/`interests`/`plan`/
-//! `schedule`）を接頭辞にして、4 形間で重複させない
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` が
-//! 固定する不変条件）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `steps::root`/`radio_card::root`/`checkbox_card::root`/`image::image`/
-//! `button::button`/`heading::heading`/`native_select::native_select` は
-//! いずれも `drop_class_attr`（または同型の固定属性マージ）により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-onboarding-split-image-*` 属性で渡し、[`LAYOUT_CSS`]
-//! 側も同じ属性セレクタで対応する。素の `div` には `class` がそのまま効く
-//! ため、それらは `.blocks-onboarding-split-image-*` クラスセレクタを使う。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節・`docs/policy/intentional-non-adoption.md` §3.25 に従い、
-//! 本 Demo はフォーム・状態機械・送信処理を持たない静的な合成例である。
-//! 文言はすべて独自の架空ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! ラジオカードの `name`・チェックボックスカードの `hidden_input` `name`・`native_select` の `id` は形キーを接頭辞にし、4 形間で重複させない。文言は独自の架空で、実在の企業・クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -806,7 +757,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れる
-    /// こと（既存 block と同じ Bugbot 教訓の固定）。
+    /// こと。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

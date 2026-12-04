@@ -1,112 +1,23 @@
-//! `notification-tray` block（イシュー #2976。親トラッキング #2951
-//! 「Blocks アプリケーション B」配下、対応表 ID R0164 を主参照とする合成
-//! 例。集約元は R0163（空）・R0165（絞り込み付き・空）・R0166（絞り込み
-//! 付き・通知あり）・R0167（読み込み中）の 4 件。`_/blocks-intake/`
-//! （対応表 ID から参照ファイルを引くローカル専用ディレクトリ）は本
-//! イシュー着手時点で本 worktree に存在しないため、`profile-detail-datalist`
-//! （イシュー #2937）・`list-title-meta`（イシュー #2925）と同じ扱いで
-//! Issue 本文のレイアウト仕様の文章のみから合成し、参照画像との突合は
-//! 行っていない（本コメント・原稿ともに対応表 ID のみを記す）。
-//!
-//! # 構成（ベルアイコンから開く通知ポップオーバー、3 状態並記）
-//!
-//! ベルのアイコンボタンを起点に開く `popover` パネルへ、ヘッダー
-//! （表題・既読化ボタン・絞り込みメニュー）+ 本体（空 / 読み込み中 /
-//! 通知一覧のいずれか）+ 末尾の全件表示導線をまとめる。docs サイトは
-//! JS ハイドレーションを行わないため、空状態（A）・読み込み中（B）・
-//! 通知あり（C）の 3 版を横並び（狭幅では縦積み）に並記し、いずれも
-//! パネルを開いた状態のまま固定描画する（[`super::super::auth::
-//! auth_dropdown_panel`] と同じ判断）。
-//!
-//! | 版 | 状態 | 集約元 | 内容 |
-//! |---|---|---|---|
-//! | A | 空 | R0163 + R0165 | ヘッダー + [`empty_state`] + 全件表示導線 |
-//! | B | 読み込み中 | R0167 | ヘッダー + [`skeleton`] 行 ×3 + 全件表示導線 |
-//! | C | 通知あり | R0164 + R0166 | ヘッダー + 通知 4 件（2 件未読）+ 全件表示導線 |
-//!
-//! 絞り込みメニューは A/B/C 全てのヘッダーに置く（R0164 が絞り込みを
-//! 持たない構成である差分は原稿「原案差分メモ」節で扱い、実装側は 3 版
-//! 共通のヘッダー関数を使い分岐を増やさない）。
-//!
-//! # 使用部品
-//!
-//! `popover` / `button` / `avatar` / `menu` / `empty-state` / `skeleton` /
-//! `icon` / `visually-hidden` の 8 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `notification-tray` block（対応表 ID R0164 主参照。集約元 R0163・R0165・R0166・R0167）。Issue 本文のレイアウト仕様のみから合成。
+//! ベルのアイコンボタンから開く `popover` パネル（ヘッダー + 本体 + 全件表示導線）。無 JS のため空 A（[`empty_state`]）・読み込み中 B（[`skeleton`] ×3）・
+//! 通知あり C（4 件、2 件未読）を `OpenState::Open` 固定で並記する（[`super::super::auth::auth_dropdown_panel`] と同じ判断）。
+//! 絞り込みメニューは 3 版共通のヘッダーに置く（R0164 の差分は原稿「原案差分メモ」節）。未読件数は件数バッジでなく C のベルへ [`visually_hidden`] で「未読 2 件」を補い、
+//! 未読印は素の `<span …-unread-dot>`（`avatar::badge` は用途違いで不採用）。部品 8 種は [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! CSS フックは `drop_class_attr` する部品のため `data-blocks-notification-tray-*`。人名は `dummy_assets::PERSON_NAMES`、アバターは同梱 SVG（外部 URL・`data:` URI は使わない）。実在の人物・企業・PII は含まない。
 //!
 //! # トリガー・操作ボタンを `disabled: true` にする理由
 //!
-//! [`super::super::auth::auth_dropdown_panel`] と同じ判断: 無 JS で押しても
-//! 何も起きないため、ベルトリガー・絞り込みメニュートリガーに加え、
-//! 「すべて既読にする」・「すべての通知を見る」の 2 ボタンも
-//! `disabled: true`（ネイティブ `disabled` 属性 + `aria-disabled="true"`）
-//! にし、[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで中和して通常
-//! 状態と同じ見た目に保つ。パネル自体は `OpenState::Open` 固定のため、
-//! 無効化してもコンテンツは常時可視のまま到達できる。
-//!
-//! # popover の positioner を静的配置にする理由
-//!
-//! pre-styled `positioner` recipe は `position: absolute; top: 100%`
-//! （オーバーレイ配置）を持つが、本 block は 3 版を並記するグリッドの
-//! 1 セルとしてパネルを表示したいため、[`LAYOUT_CSS`] で
-//! `[data-blocks-notification-tray-positioner]` へ `position: static` を
-//! 上書きし、通常のドキュメントフローへ戻す（`menu` 側の positioner は
-//! 触らない。絞り込みメニューは閉状態固定のため通常はオーバーレイ配置の
-//! ままで問題ない）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `popover::root`/`positioner`/`content`（[`fandhe_frontend_headless_ui::
-//! popover`] 経由）・`menu::content`/`positioner`/`item` は呼び出し側
-//! `attrs` をそのまま連結するため `class` を使う一方、
-//! `button::button`/`avatar::root`/`menu::root`/`empty_state::root`/
-//! `skeleton::skeleton` はいずれも `drop_class_attr` で呼び出し側 `class`
-//! を除去してから内部 variant クラスと合成するため、CSS フックは
-//! `data-blocks-notification-tray-*` で渡す（[`super::super::profile::
-//! profile_detail_datalist`] と同型の判断）。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォームを
-//! 出力しない静的な合成例である。既読化ボタン・全件表示ボタンはいずれも
-//! `button::button` の既定 `type="button"` のまま用い、モジュール doc
-//! 「トリガー・操作ボタンを `disabled: true` にする理由」節のとおり
-//! `disabled: true` で無効化する。
+//! 無 JS では押しても何も起きないため、ベル・絞り込みトリガーと「すべて既読にする」「すべての通知を見る」を
+//! `disabled: true` にし、[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで通常状態の見た目へ中和する。
+//! `<form>` は出力せず、ボタンは既定の `type="button"`。popover の positioner は `position: static` へ上書きして 3 版を並べる（menu 側は触らない）。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! ベル・フィルタの 2 種を [`super::super::profile::profile_detail_datalist::
-//! geo_icon`] と同型の `icon::icon` + `el("path", ...)` の線画のみで構成
-//! する。いずれも装飾用途（`IconProps::default()` の `label: None` →
-//! `aria-hidden`）とし、アクセシブルネームはベルトリガーに併記する
-//! [`visually_hidden::root`] のテキスト、絞り込みトリガーには
-//! `aria-label` を付与して担う。
-//!
-//! # 未読件数の補足・未読印
-//!
-//! ベルトリガーには常時 [`visually_hidden::root`] で「通知を開く」を、
-//! 通知あり版（C）のみ追加で「未読 2 件」を補足する（未読件数の視覚表現
-//! はアイコン横の件数バッジではなく、[`visually_hidden`] によるスクリーン
-//! リーダー向け補足のみとする）。個別の未読通知には素の `<span
-//! class="blocks-notification-tray-unread-dot">` を添える（`avatar::badge`
-//! は「アバターに重ねるバッジ」用で用途が異なるため不採用。新規 UI 部品は
-//! 追加しない）。
+//! ベル・フィルタは `icon::icon` + `el("path", ...)` の線画で装飾扱い（`aria-hidden`）。名前はベルが [`visually_hidden::root`]、絞り込みが `aria-label`。
 //!
 //! # id と ARIA の一意性
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-notification-tray-{trigger,content,title,menu-trigger,menu}-
-//! {empty,loading,list}` の形で版ごとに一意にする
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` 参照）。
-//!
-//! # ダミー素材について
-//!
-//! 人名は `crate::blocks::dummy_assets::PERSON_NAMES`、本文・日時は
-//! 独自の架空文言、アバター画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・`data:` URI は
-//! 使わない）。実在の人物・企業・PII は含まない。
+//! `id`/`aria-controls`/`aria-labelledby` は版ごとの suffix（`-empty`/`-loading`/`-list`）で一意にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -653,8 +564,8 @@ mod tests {
 
     #[test]
     fn container_query_target_is_not_the_container_itself() {
-        // codex(P1)/cursor(Medium) 是正: container-type/name を持つ要素
-        // （`-stack`）と @container セレクタの対象（`-row`）を分離する。
+        // container-type/name を持つ要素（`-stack`）と @container セレクタの
+        // 対象（`-row`）を分離する。
         assert!(LAYOUT_CSS.contains(
             ".blocks-notification-tray-stack {\n  container-type: inline-size;\n  container-name: blocks-notification-tray;\n}\n"
         ));
@@ -665,8 +576,8 @@ mod tests {
 
     #[test]
     fn mark_all_read_and_view_all_buttons_are_disabled() {
-        // codex(P2) 是正: 動作しない静的 Demo ボタンは他のトリガーと同様
-        // disabled にし、[data-disabled] で見た目を中和する。
+        // 動作しない静的 Demo ボタンは他のトリガーと同様 disabled にし、
+        // [data-disabled] で見た目を中和する。
         let html = demo_html();
         assert_eq!(
             html.matches("data-blocks-notification-tray-mark-all-read")
@@ -688,8 +599,7 @@ mod tests {
 
     #[test]
     fn notification_body_includes_actor_name() {
-        // cursor(Medium) 是正: 本文が「が〜」始まりで主語を欠いていたため、
-        // 先頭に `<strong>` でアクター名を併記する。
+        // 本文が「が〜」始まりで主語を欠くため、先頭に `<strong>` でアクター名を併記する。
         let html = demo_html();
         assert!(html.contains("<strong>"));
         assert!(html.contains("があなたをレビュアーに指定しました"));
@@ -697,18 +607,16 @@ mod tests {
 
     #[test]
     fn empty_state_uses_content_slot() {
-        // cursor(Medium) 是正: title/description は `content` スロット直下へ
-        // 置く（indicator は root 直下のまま）。
+        // title/description は `content` スロット直下へ置く（indicator は root 直下のまま）。
         let html = demo_html();
         assert!(html.contains("data-scope=\"empty-state\" data-part=\"content\""));
     }
 
     #[test]
     fn popover_title_heading_style_is_reset() {
-        // cursor(Low) 是正: `.docs-content h2` の見出し装飾がパネル内へ
-        // 漏れないよう `demo_class` スコープで中和する。
-        // codex(P2) 是正: `margin: 2.25rem 0 0.85rem`（site_theme.rs）も
-        // 中和対象に含め、パネル内見出し上部の不要な余白を消す。
+        // `.docs-content h2` の見出し装飾がパネル内へ漏れないよう `demo_class` スコープで
+        // 中和する。`margin: 2.25rem 0 0.85rem`（site_theme.rs）も対象に含め、
+        // パネル内見出し上部の不要な余白を消す。
         assert!(LAYOUT_CSS.contains(
             ".blocks-notification-tray [data-scope=\"popover\"] h2 {\n  margin: 0;\n  border-top: none;\n  padding-top: 0;\n  letter-spacing: normal;\n}"
         ));
@@ -716,8 +624,7 @@ mod tests {
 
     #[test]
     fn loading_version_announces_status_to_assistive_tech() {
-        // codex(P2) 是正: skeleton root は pre-styled-ui 側の不変条件で常時
-        // aria-hidden のため、読み込み中の行の親へ role="status" +
+        // skeleton root は pre-styled-ui 側の不変条件で常時 aria-hidden のため、読み込み中の行の親へ role="status" +
         // visually-hidden テキストを付与して支援技術に伝える。
         let html = demo_html();
         assert!(html.contains("role=\"status\""));
@@ -726,7 +633,7 @@ mod tests {
 
     #[test]
     fn unread_notifications_announce_unread_state() {
-        // codex(P2) 是正: 未読印（空 span + aria-hidden）だけでは
+        // 未読印（空 span + aria-hidden）だけでは
         // スクリーンリーダーに未読状態が伝わらないため、visually-hidden で
         // 「未読」を補足する（未読 2 件分）。
         let html = demo_html();
@@ -744,7 +651,7 @@ mod tests {
 
     #[test]
     fn caption_and_meta_use_correct_font_size_token() {
-        // cursor(Low) 是正: 存在しない `--fandhe-font-size-sm` ではなく
+        // 存在しない `--fandhe-font-size-sm` ではなく
         // `--fandhe-font-font-size-sm` を参照する。
         assert!(!LAYOUT_CSS.contains("var(--fandhe-font-size-sm)"));
         assert_eq!(

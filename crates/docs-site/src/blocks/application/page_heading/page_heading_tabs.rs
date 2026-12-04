@@ -1,78 +1,23 @@
-//! `page-heading-tabs` block（イシュー #2934。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下）。「タブ付きのページ見出し」の合成例。
+//! `page-heading-tabs` block。「タブ付きのページ見出し」の合成例。部品は `heading`/`tab_nav`/`button`/`native_select`/`segment_group`/`menu` の 6 種のみ（[`BLOCK`] の `parts` と一致させる契約。新しい UI 部品は足さない）。
+//! `tabs::tabs` は非選択パネルが `hidden` で無 JS では到達できず、切替先の本文も含まないため、無 JS で機能するリンク集合の `tab_nav::root`/`tab_nav::link` を使う（`role="tab"` は出さない）。
+//! `href` はフラグメントのみ（外部 URL・`data:` URI は使わない）。`section_markers` が `section_tabs` と同じ `(id, label, current)` から `id` 付き小見出しを出し、linkcheck の同一ページ内アンカー実在検査を満たす（`content_article_toc.rs` と同型）。
+//! 4 インスタンスを縦積みする（無 JS のため静的併記）: **below**（見出し + 操作ボタン 2 個を上段、セクションタブを下段）・**inline**（見出し・タブ・操作ボタン 1 個を 1 行、狭幅は縦積み）・
+//! **above**（タブを上段、見出し + 並び替えメニュー・表示切替・新規作成を下段）・**filter**（見出し + 期間フィルタ。`tab_nav` は常時表示、`40rem` 未満は `native_select` を補助表示）。フォームは持たず、ボタンは既定 `type="button"`。
 //!
-//! # 使用部品
+//! # `aria-current` を付与しない
 //!
-//! `heading` / `tab_nav` / `button` / `native_select` / `segment_group` /
-//! `menu` の 6 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # `tabs` は使わず `tab_nav` のみを使う
-//!
-//! `tabs::tabs` は非選択パネルが `hidden` になり、無 JS の docs サイトでは
-//! そこへ到達する経路がない（`feature_tabs_panel` 等 3 block で過去に
-//! 是正された前例）。本 block は「ページ見出し」であり切替先の本文を含ま
-//! ない Demo であるため、リンク集合として無 JS で正しく機能する
-//! `tab_nav::root`/`tab_nav::link` を使う。`role="tab"` は一切出力しない。
-//! `aria-current="page"` は付与しない（次節「`aria-current` を付与しない」
-//! 参照）。
-//!
-//! # `aria-current` を付与しない（イシュー #2934 codex レビュー P2 是正）
-//!
-//! `tab_nav::link` は `current: true` で `aria-current="page"` を固定出力
-//! する API だが、本 Demo は無 JS の静的 SSR ページ内フラグメントリンクで
-//! あり、利用者がリンクをクリックして別セクションへ移動しても
-//! （ブラウザ側のフラグメント遷移のみで）サーバー再レンダーは起きないため
-//! `aria-current` を追随更新する手段がない。固定表示のまま放置すると
-//! 移動後も古いリンクを「現在位置」と支援技術へ誤って伝え続けるため、
-//! `section_tabs` はすべてのリンクへ `current: false` を渡し
-//! `aria-current` を一切出力しない（同期不能な状態表示は撤去する判断）。
-//!
-//! # 4 インスタンスで配置パターンを表現する（無 JS のため静的併記）
-//!
-//! 1 block・4 インスタンス縦積みの構成。
-//!
-//! - **below**: 見出し + 操作ボタン 2 個を上段、セクションタブを下段。
-//! - **inline**: 見出し・タブ・操作ボタン 1 個を 1 行に横並び（狭幅は縦積み）。
-//! - **above**: セクションタブを上段、見出し + 操作行（並び替えメニュー・
-//!   表示切替・新規作成ボタン）を下段。
-//! - **filter**: 見出し + 期間フィルタ（`tab_nav` は常時表示、`40rem` 未満は
-//!   `native_select` を補助表示として併記する）。
+//! `tab_nav::link` は `current: true` で `aria-current="page"` を固定出力するが、本 Demo は無 JS のフラグメントリンクで再レンダーが起きず追随更新できない。
+//! 固定のままでは移動後も古いリンクを「現在位置」と伝え続けるため、`section_tabs` は全リンクへ `current: false` を渡して `aria-current` を出力しない。
 //!
 //! # 狭幅対応
 //!
-//! `below`/`inline`/`above`/`filter` はいずれもタブ列を横スクロール
-//! コンテナ（`overflow-x: auto`）にし、狭幅でも `display: none` で隠さず
-//! 常時表示のまま保つ（`tab_nav::link` が無 JS で機能する唯一の遷移手段の
-//! ため、狭幅で到達不能にしない。イシュー #2934 codex レビュー P1 是正）。
-//! `filter` の `native_select` は `40rem` 未満のみの補助表示（操作しても
-//! 反映されない `disabled: true` のため、あくまで tab_nav の補足）。
+//! 4 インスタンスともタブ列は横スクロール（`overflow-x: auto`）にし、`display: none` で隠さず常時表示する（`tab_nav::link` が無 JS で機能する唯一の遷移手段のため）。
+//! `filter` の `native_select` は `40rem` 未満のみの補助表示で、`disabled: true` のため反映されず `tab_nav` の補足にとどまる。
 //!
 //! # メニュー・SegmentGroup は無 JS のため静的固定
 //!
-//! 並び替えメニューは閉じた状態で固定する（`page_heading_actions.rs`
-//! の `overflow_menu` と同型）。表示切替の `segment_group` はネイティブ
-//! 切替を構造的に禁止するため item 系パーツ全体へ `disabled: true` を渡す
-//! （`form_layout_property_panel.rs::layout_section` と同型。無 JS では
-//! indicator が追随せず表示と状態がずれるため）。
-//!
-//! # `tab_nav::link` のフラグメントリンク先を実在させる
-//!
-//! `site` の linkcheck（`crates/docs-site/src/linkcheck.rs`）は同一ページ内
-//! アンカー（`href="#foo"`）の参照先 `id` がページ内に実在することを
-//! fail-closed に検証する。`section_markers` が `section_tabs` と同じ
-//! `(id, label, current)` の組から `id` 付きの小見出しを出力し、各タブの
-//! リンク先を実在させる（`content_article_toc.rs::article_body` と同型の
-//! 「目次リンク先に見出し `id` を実在させる」規約）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない。`tab_nav::link` の `href` はフラグメント（`#overview` 等）の
-//! みで、実在しない外部 URL・`data:` URI は使わない。文言はすべて独自の
-//! 架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 並び替えメニューは閉じた状態で固定する（`page_heading_actions.rs` の `overflow_menu` と同型）。
+//! 表示切替の `segment_group` は item 系パーツ全体へ `disabled: true` を渡す（`form_layout_property_panel.rs::layout_section` と同型。無 JS では indicator が追随せず表示と状態がずれるため）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -473,14 +418,14 @@ pub const BLOCK: Block = Block {
 /// セレクタは `.blocks-page-heading-tabs-*` と
 /// `[data-blocks-page-heading-tabs-*]` のみを用いる。ルート class は
 /// `demo_class`（`blocks-page-heading-tabs`）と別名の `-layout` にする
-/// （`card_heading_toolbar.rs` 等と同じ Bugbot 教訓の回避）。
+/// （`card_heading_toolbar.rs` 等と同じ）。
 ///
 /// `view_switch` の `segment_group` は無 JS のため item 系パーツ全体を
 /// `disabled: true` にしているが、既定の `[data-disabled]` スタイルは
 /// opacity を落とすため無効化した表示切替だけが周囲より薄く見えてしまう
 /// （`form_layout_property_panel.rs` と同じ既知パターン）。`item`/
 /// `item-control`/`item-text` の `[data-disabled]` へ opacity を 1 に
-/// 戻す中和 CSS を重ねる（イシュー #2934 レビュー指摘の是正）。
+/// 戻す中和 CSS を重ねる。
 const LAYOUT_CSS: &str = "\
 .blocks-page-heading-tabs-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-page-heading-tabs-panel] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  padding: var(--fandhe-space-4);\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n}\n\
@@ -519,7 +464,7 @@ mod tests {
     }
 
     /// `tabs::tabs`（`role="tab"`/`data-scope="tabs"`）を一切使わないこと
-    /// （モジュール doc「`tabs` は使わず `tab_nav` のみを使う」節参照）。
+    /// （モジュール doc 参照）。
     #[test]
     fn demo_never_uses_tabs_role() {
         let html = render(&demo());
@@ -540,7 +485,7 @@ mod tests {
     /// `tab_nav` へ `aria-current="page"` を一切付与しないこと（無 JS の
     /// 静的 SSR フラグメントリンクは移動後に追随更新できないため、同期
     /// 不能な状態表示を撤去する。モジュール doc「`aria-current` を付与
-    /// しない」節参照、イシュー #2934 codex レビュー P2 是正）。
+    /// しない」節参照）。
     #[test]
     fn demo_never_marks_aria_current() {
         let html = render(&demo());

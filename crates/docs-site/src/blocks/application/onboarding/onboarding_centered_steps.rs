@@ -1,112 +1,23 @@
-//! `onboarding-centered-steps` block（イシュー #2978。親トラッキング #2951
-//! 「Blocks 目的別パーツ拡充」配下）。対応表 ID R0170 を主参照とし、R0171
-//! （興味関心 checkbox card 群）・R0172（テーマ選択 radio card）・R0179
-//! （写真アップロード）・R0180（アプリ案内カード）・R0181（招待リンク +
-//! メール招待行）・R0182（利用目的 radio card）・R0183（3 つの選択欄）を
-//! 集約した合成例。上部にロゴ + 進捗ステップ、中央カラムに見出し・説明 +
-//! ステップ固有の入力、下部に「戻る / 次へ」を持つ中央寄せオンボーディング
-//! フローで、骨格は共通のまま各ステップの中身だけを差し替える。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`page_heading_avatar.rs`〔イシュー #2931〕・`list_title_meta.rs`〔イシュー
-//! #2925〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `steps` / `field` / `input` / `native-select` / `checkbox-card` /
-//! `radio-card` / `card` / `avatar` / `file-upload` / `checkbox` / `button` /
-//! `heading` の 12 部品のみを合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 4 インスタンスで各ステップを併記する（無 JS のため静的併記）
-//!
-//! `Steps::new(4, step_index, Orientation::Horizontal)` を変えた 4
-//! インスタンスを縦に並べ、各インスタンスは現在ステップの内容のみを描画
-//! する（[`fandhe_frontend_headless_ui::steps::Steps::content`] が非現在
-//! index を `hidden` にする契約のため、そもそも非表示パネルを作らない）。
-//!
-//! - **profile**（step 0・主参照 R0170/R0179）: 表示名 + 役職の `field`/
-//!   `input`/`native-select` と、写真アップロード（`file-upload` +
-//!   `avatar` プレビュー）。
-//! - **interests**（step 1・R0171）: 興味関心を選ぶ `checkbox-card` 6 件
-//!   （2 件を選択済みで固定）。
-//! - **preferences**（step 2・R0172/R0182/R0183）: テーマ選択・利用目的の
-//!   `radio-card` 2 群と、チーム規模・業種・タイムゾーンの `native-select`
-//!   3 件。
-//! - **invite**（step 3・R0181/R0180）: 招待リンク（読み取り専用 `input` +
-//!   コピー `button`）・メール招待欄 2 行・招待メール CC の `checkbox`・
-//!   モバイルアプリ案内の `card` 2 件。
+//! `onboarding-centered-steps` block（R0170 主参照。集約 R0171・R0172・R0179〜R0183）。`Steps::new(4, step_index, Orientation::Horizontal)` を変えた 4 インスタンスを縦に並べ、現在ステップだけ描画する。
+//! profile（R0170/R0179）・interests（R0171）・preferences（R0172/R0182/R0183）・invite（R0181/R0180）。部品 12 種は [`BLOCK`] の `parts` と一致させる契約。
 //!
 //! # steps 上部ナビを `trigger` ボタンにしない理由
 //!
-//! `steps::trigger` は実 `<button>` であり、無 JS の docs サイトでは押しても
-//! 何も起きない dead control になる（`empty_state_setup_steps.rs`・
-//! `error_page_centered.rs` PR #3212 codex レビューと同型の判断）。番号・
-//! ラベルは `item` 直下へ [`step_indicator_and_label`] で静的に組み立て、
-//! 現在ステップにのみ `aria-current="step"` を明示付与する
-//! （`empty_state_setup_steps::step` と同型）。
+//! 実 `<button>` は無 JS で dead control になる。番号・ラベルは [`step_indicator_and_label`] で静的に組み、現在のみ `aria-current="step"`。
 //!
 //! # `prev_trigger`/`next_trigger` を常にネイティブ disabled にする理由
 //!
-//! [`fandhe_frontend_headless_ui::steps::Steps::prev_trigger`]/
-//! `next_trigger` は実 `<button>` で、`step == 0`/`step == count` の境界
-//! でのみ自動的に `disabled` を付与する仕様のため、中間ステップでは押しても
-//! 何も起きない dead control になる。`gallery_carousel.rs` が
-//! `carousel::prev_trigger`/`next_trigger` を全インスタンスで常に
-//! `disabled: true` にした判断（`disabled`/`data-disabled` は
-//! `PREV_NEXT_RESERVED` の予約対象外であり、呼び出し側が `attrs` 経由で
-//! 追加の無効化理由を上書きできる設計）を踏襲し、[`nav_actions`] は全
-//! インスタンスで両ボタンへ明示 `("disabled", ""), data-disabled` を渡す。
-//! `gallery_carousel` と同型に disabled の減光（`opacity: 0.5`）は中和しない
-//! （操作不能であることを視覚的にも伝える）。
+//! 境界でのみ自動 `disabled` になり中間では dead control になる。`disabled`/`data-disabled` は `PREV_NEXT_RESERVED` 予約外で `attrs` から上書きでき、[`nav_actions`] が常に渡す。減光は中和しない。
 //!
 //! # checkbox-card / radio-card / checkbox をネイティブ disabled にする理由
 //!
-//! `checkbox_card::hidden_input`/`radio_card::item_hidden_input`/
-//! `checkbox::hidden_input` はいずれも有効なネイティブ `<input>` であり、
-//! `disabled` を渡さない構成では docs サイトが JS ハイドレーションを
-//! 行わなくてもラベルクリック・キーボード操作でブラウザが `checked` を
-//! ネイティブに切り替えてしまう一方、`indicator`/`item-indicator` の見た目は
-//! SSR 時の `checked` 引数から固定生成されるため追従しない
-//! （`form_layout_stacked.rs`/`pricing_single_split.rs` と同型の判断）。
-//! すべて `disabled: true` を共有し、[`LAYOUT_CSS`] で
-//! `opacity: 1`/`cursor: default` に中和する。`radio_card::root` は
-//! `disabled` から `aria-disabled` を自動付与しないため
-//! [`preference_radio_group`] で明示付与する（`pricing_single_split.rs`
-//! と同型）。
-//!
-//! # file-upload をネイティブ disabled にする理由
-//!
-//! `file_upload::hidden_input` は通常クリック不可視のまま `trigger`/
-//! `dropzone` から `click()` 転送する JS 配線（`fandhe-frontend-wasm-full`）
-//! を前提とするが、docs サイトは JS ハイドレーションを行わない。
-//! `form_layout_stacked.rs` と同型に `FileUploadProps { disabled: true, .. }`
-//! を渡し、`hidden_input` へ `hidden` 存在属性を付与し、`trigger` をネイティブ
-//! disabled にする。file-upload は checkbox 系と異なり disabled の減光を
-//! 中和しない（`form_layout_stacked.rs` と同じ判断: 中和すると「操作可能に
-//! 見えるが実は無反応」という不整合に逆戻りするため）。
+//! 無 JS でもブラウザが `checked` を切り替えるが `indicator` は SSR 固定のため `disabled: true` を共有し、[`LAYOUT_CSS`] で `opacity: 1`/`cursor: default` に中和する。
+//! `radio_card::root` は `aria-disabled` を自動付与しないため [`preference_radio_group`] で明示する。file-upload は `hidden_input` が JS 配線（`click()` 転送）前提のため `disabled: true` で
+//! `hidden_input` に `hidden` を付け `trigger` をネイティブ disabled にし、減光は中和しない（操作可能に見えて無反応の不整合に戻るため）。
 //!
 //! # `<form>` を持たない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは `button::button`/
-//! `file_upload::trigger` の既定 `type="button"` のまま送信先を持たず、
-//! 実際の送信処理・バリデーションは利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。招待リンクの
-//! 「コピー」ボタン（[`invite_step`]）とアプリ案内カードの「詳しく見る」
-//! ボタン（[`app_card`]）は JS 配線・遷移先を持たないため、押しても何も
-//! 起きない要素を操作可能に見せないよう `ButtonProps { disabled: true, .. }`
-//! を固定する（`list_people.rs` と同型の判断。減光は中和しない）。
-//!
-//! # ダミー素材について
-//!
-//! ロゴ・アバターは `crate::blocks::dummy_assets::LOGO_SRC`/`AVATAR_SRC`
-//! （モノトーン抽象図形の SVG）、社名は `dummy_assets::COMPANY_NAMES` を
-//! 使う。招待リンク・メールアドレスは `example.com` 配下の架空値
-//! （`href="#"` は使わない。招待リンクはリンク化せず `input` の `value` に
-//! 留める）。文言はすべて独自の日本語で、実在の人物・企業・クレデンシャル・
-//! ストア名とは無関係。
+//! ボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。「コピー」「詳しく見る」は `disabled: true`。招待リンクは `href="#"` でなく `input` の `value`。ダミーは `dummy_assets`・`example.com`（実在の人物・企業・PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -1036,8 +947,7 @@ mod tests {
         let html = demo_html();
         // 各インスタンスは現在ステップのみを描画するため、非表示
         // (`hidden`/`data-state="closed"`) な steps content パネルは
-        // 存在しない（現在ステップのみを描画する設計、モジュール doc
-        // 「4 インスタンスで各ステップを併記する」節参照）。
+        // 存在しない（現在ステップのみを描画する設計、モジュール doc 参照）。
         assert!(!html.contains(r#"data-part="content" data-state="closed""#));
         assert_eq!(html.matches("aria-current=\"step\"").count(), 4);
     }

@@ -1,74 +1,23 @@
-//! `page-heading-actions` block（イシュー #2930。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、phase:3）。「左に見出し・右に操作
-//! ボタン」を持つページ見出しの合成例。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `button` / `button_group` / `menu` /
-//! `breadcrumb` / `link` / `input_group` / `input` / `icon` / `avatar` の
-//! 12 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい
-//! UI 部品は追加しない。
-//!
-//! # 5 インスタンスで派生形を表現する（無 JS のため静的併記）
-//!
-//! 1 block・5 インスタンス縦積みの構成で、集約元の差分を次のとおり表す。
-//!
-//! - **A（基本形）**: 見出し・バッジ・説明 + 副操作ボタン・主操作ボタン・
-//!   三点メニュー。
+//! `page-heading-actions` block。「左に見出し・右に操作ボタン」を持つページ見出しの合成例。部品 12 種（`heading`/`text`/`badge`/
+//! `button`/`button_group`/`menu`/`breadcrumb`/`link`/`input_group`/`input`/`icon`/`avatar`）のみで [`BLOCK`] の `parts` と一致させる契約。
+//! 5 インスタンスを縦積みする（無 JS のため静的併記）:
+//! - **A（基本形）**: 見出し・バッジ・説明 + 副操作ボタン・主操作ボタン・三点メニュー。
 //! - **B（区画見出し）**: 下罫線付き。装飾アイコンのみのボタン列。
-//! - **C（パンくず + ボタン群）**: 上段にパンくず、右に `button_group`（
-//!   アイコンのみの設定ボタン + テキストボタン 2 個）+ 三点メニュー。
-//! - **D（検索入力グループ）**: 右の操作列を「検索アイコン付き入力 +
-//!   並べ替えボタン」の `input_group` へ差し替え。
-//! - **E（戻るリンク + アカウントメニュー）**: 上段に戻るリンク、右に
-//!   アバターを内包するアカウントメニュー。
+//! - **C（パンくず + ボタン群）**: 上段にパンくず、右に `button_group`（アイコンのみの設定ボタン + テキストボタン 2 個）+ 三点メニュー。
+//! - **D（検索入力グループ）**: 右の操作列を「検索アイコン付き入力 + 並べ替えボタン」の `input_group` へ差し替え。
+//! - **E（戻るリンク + アカウントメニュー）**: 上段に戻るリンク、右にアバターを内包するアカウントメニュー。
 //!
-//! # 狭幅ではボタン列を縦積みにし、一部操作をメニューへ集約する
-//!
-//! `header` は既定で縦積み（`flex-direction: column`）、`40rem` 以上で
-//! 左右配置（`row` + `space-between`）へ切り替える（他の block と同じ
-//! リテラル値。テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できない）。A・C の副操作ボタンには
-//! `data-blocks-page-heading-actions-collapsible` を付与し、`40rem` 未満
-//! では非表示にする（無 JS のため静的な集約）。同じ操作は各インスタンスの
-//! 三点メニューにも常に項目として含めており、狭幅では三点メニュー経由で
-//! 到達できる体裁を保つ。D の検索 `input_group` は狭幅で全幅、`40rem`
-//! 以上で `18rem` に収める。
+//! `header` は既定で縦積み、`40rem` 以上で `row` + `space-between`（`@media` 内ではテーマの breakpoint トークンを解決できないためリテラル値）。
+//! A・C の副操作ボタン（`data-blocks-page-heading-actions-collapsible`）は `40rem` 未満で非表示にし、同じ操作は三点メニューにも常に含める。D の検索 `input_group` は狭幅で全幅、`40rem` 以上で `18rem`。
 //!
 //! # メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`card_heading_toolbar.rs::overflow_menu`・
-//! `dashboard_01.rs::user_menu` と同型の構成: `root` は `trigger` と
-//! `positioner`（`content` を内包）を子に持つ）。三点メニュー 4 件の
-//! `content` id はインスタンスごとに一意にする（id 重複・宙ぶらりん
-//! `aria-controls` 参照の回避、`blocks_contract.rs` の汎用チェック参照）。
+//! 開閉状態機械・ポップアップ表示は wasm-full の責務で、無 JS の docs サイトは `OpenState::Closed` の静的表示のみ（`card_heading_toolbar.rs::overflow_menu`・`dashboard_01.rs::user_menu` と同型）。三点メニュー 4 件の `content` id はインスタンスごとに一意にする。
 //!
 //! # アイコンは自作の単純幾何図形
 //!
-//! `sidebar_03.rs::geo_icon` と同型で、`icon::icon` へ独自の `<path d="...">`
-//! を渡すのみ（実在ブランドのアイコンセットは使わない）。アイコンのみの
-//! ボタンは可視ラベルを持たないため `aria-label` でアクセシブル名を確保
-//! する（`field`/`visually_hidden` を使用部品に含めないため。
-//! `dashboard_01.rs::user_menu` と同じ回避方法）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。リンクは `href="#"` を使わず、
-//! `/blocks/` 索引・パンくずの上位ページなど実在の相対パスのみを指す。
-//! 文言はすべて独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! `sidebar_03.rs::geo_icon` と同型で、`icon::icon` へ独自の `<path d="...">` を渡す（実在ブランドのアイコンセットは使わない）。アイコンのみのボタンは `aria-label` で名前を確保する（`field`/`visually_hidden` は使用部品外。`dashboard_01.rs::user_menu` と同じ）。
+//! フォームは持たず、ボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。リンクは `href="#"` を使わず実在の相対パスのみ。`text` は `styled_text` で取り込む。文言は独自の架空で PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -613,26 +562,17 @@ pub const BLOCK: Block = Block {
 ///
 /// # ルート class を `demo_class` と別名にする理由
 ///
-/// [`Block::demo_class`] は `blocks-page-heading-actions` だが、`demo()`
-/// が返すルート `div` の class は `blocks-page-heading-actions-layout`
-/// という別名にする（`card_heading_toolbar` 等と同じ Bugbot 教訓の回避）。
+/// [`Block::demo_class`] は `blocks-page-heading-actions`、`demo()` のルート
+/// `div` は `blocks-page-heading-actions-layout` と別名にする（`card_heading_toolbar` 等と同じ）。
 ///
 /// # `data-blocks-page-heading-actions-primary-action` に `!important` を使う理由
 ///
-/// C の `button_group` は `40rem` 未満で先頭 2 個の子（アイコンのみの
-/// 「詳細設定」・「請求書をダウンロード」、いずれも
-/// `data-blocks-page-heading-actions-collapsible`）を `display: none` で
-/// 隠すが、`button_group`（`crate::button_group` の角丸連結規則）は
-/// `:not(:first-child)`/`:not(:last-child)` という DOM 上の位置で判定する
-/// 構造的擬似クラスを使う。`display: none` は要素を DOM から取り除かない
-/// ため、最後に残る「プランを変更」は `display: none` の兄弟が存在する
-/// 限り常に `:not(:first-child)` に一致し続け、単独表示なのに左端の角丸
-/// だけが 0 のまま（接続端スタイル）になる（bugbot 指摘）。無 JS のため
-/// この不一致を検知する手段は CSS のみで、`button_group` 側の規則は
-/// 複数の属性セレクタ + 擬似クラスで特異度が高く（`:has()` で緩衝しても
-/// 上回れない）、`!important` なしでは上書きできない。影響範囲を
-/// `data-blocks-page-heading-actions-primary-action` を持つ要素 1 個の
-/// 角丸・境界幅 3 プロパティのみに限定して局所化する。
+/// C の `button_group` は `40rem` 未満で先頭 2 個の子（`-collapsible`）を `display: none`
+/// で隠すが、`button_group` の角丸連結規則は DOM 上の位置を見る
+/// `:not(:first-child)`/`:not(:last-child)` を使う。`display: none` は DOM から取り除かないため、
+/// 残る「プランを変更」は単独表示でも左端の角丸だけが 0 のまま（接続端スタイル）になる。
+/// `button_group` 側の規則は特異度が高く `!important` なしでは上書きできないため、
+/// 影響を当該要素 1 個の角丸・境界幅 3 プロパティのみに局所化して使う。
 const LAYOUT_CSS: &str = "\
 .blocks-page-heading-actions-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-page-heading-actions-instance] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n}\n\

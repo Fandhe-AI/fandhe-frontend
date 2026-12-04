@@ -1,94 +1,22 @@
-//! `onboarding-checklist` block（イシュー #2979。Application / Onboarding
-//! カテゴリ）。見出し + 達成率バーの下に開始タスクの
-//! チェックリストを合成する。主参照 R0173（代表構成のみ、集約差分なし）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist.rs`〔イシュー #2937〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `progress` / `steps` / `checkbox` / `button` / `heading` / `text` /
-//! `visually-hidden` の 7 部品を合成する（[`BLOCK`] の `parts` に一致
-//! させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs`
-//! が検証する）。新しい UI 部品は追加しない。
-//!
-//! # 構成
-//!
-//! 見出し + 達成率テキスト + `progress::root`（横棒）の下に、
-//! `steps::root(Orientation::Vertical)` で 5 タスクの縦積みチェックリストを
-//! 組む。完了タスクはチェック済み checkbox + 取り消し線ラベルのみを持ち、
-//! 未完了タスクはさらに説明文 + 実行ボタンを持つ。**先頭の未完了タスクだけ**
-//! `steps::content` が `open` 状態で表示され（他は `hidden`）、「次にやる
-//! こと」だけが展開された静的表示になる。
-//!
-//! # `steps::trigger`/`indicator`/`separator` を置かない理由
-//!
-//! - **`trigger`**: 実 `<button>` であり、無 JS の docs サイトでは押しても
-//!   何も起きない dead control になる（`empty_state_setup_steps.rs` と
-//!   同型の判断）。タスクの完了印は checkbox（チェック状態）が担うため
-//!   trigger は不要。
-//! - **`indicator`**: 円形の順序マーカーだが、本 Demo の「印」は checkbox
-//!   が担うため二重表現になる。
-//! - **`separator`**: 各 item は「checkbox + 本文」の縦積みブロックであり、
-//!   item 間の接続線は意味を持たない。
+//! `onboarding-checklist` block（Application / Onboarding）。見出し + 達成率バーの下に開始タスクのチェックリストを合成する。
+//! 主参照 R0173（集約差分なし）。部品 7 種（`progress`/`steps`/`checkbox`/`button`/`heading`/`text`/`visually-hidden`）は
+//! [`BLOCK`] の `parts` と一致させる契約。`steps::root(Orientation::Vertical)` で 5 タスクを縦積みし、完了タスクは
+//! チェック済み checkbox + 取り消し線ラベルのみ、未完了タスクは説明文 + 実行ボタンも持つ。
+//! `steps::trigger`（無 JS で dead control。完了印は checkbox が担う）・`indicator`（checkbox と二重表現）・
+//! `separator`（item 間の接続線に意味がない）は置かない。`progress`/`steps`/`checkbox`/`button` は `drop_class_attr` のため
+//! CSS フックは `data-blocks-onboarding-checklist-*`、素の `<div>` ラッパーは `class`。`<form>` は出さず、実行ボタンは `type="button"`。
+//! 実行ボタンの可視テキストは全て「開始する」のため、`visually_hidden::root` でタスク名を補って区別する。
+//! `@container`（`.blocks-onboarding-checklist-stack` が `container-type: inline-size`）で、`32rem` 未満のとき `-task-body` を列方向にする。
 //!
 //! # checkbox をネイティブ `disabled` にする理由
 //!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では docs サイトが JS ハイドレーションを行わなくても
-//! ラベルクリックでブラウザが `checked` をネイティブに切り替えてしまう。
-//! 一方 `control`/`indicator` の見た目（`data-state`）は SSR 時の `checked`
-//! 引数から固定生成されるため追従せず、静的な初期状態のみという block
-//! 全体の設計方針に反する（`form_layout_stacked.rs` と同型の判断）。
-//! 全 checkbox へ `disabled: true` を共有し、ネイティブ `disabled` 属性で
-//! フォーカス・操作を不能にして状態が二度と変化しないことを構造的に保証
-//! する。`disabled_declarations()`（既定 `opacity: 0.5` + `cursor:
-//! not-allowed`）は [`LAYOUT_CSS`] で中和し、通常の checkbox と同じ見た目
-//! に保つ。
+//! 有効な隠し `<input>` は無 JS でもラベルクリックで `checked` が切り替わるが、`control`/`indicator` の `data-state` は SSR 時の
+//! `checked` で固定され追従しない。全 checkbox へ `disabled: true` を共有して状態の不変を保証し、`disabled_declarations()`（`opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和する。
 //!
 //! # 「先頭の未完了タスクだけ展開」を部品の意味論で表現
 //!
-//! `Steps::new(TASKS.len(), DONE, Orientation::Vertical)` の `step` を
-//! 最初の未完了タスクの index（[`DONE`]）に固定する。`steps::content` は
-//! current な index（`== step`）のときのみ `data-state="open"` で表示し、
-//! それ以外は `data-state="closed"` + `hidden` 属性で隠す（`steps.rs` の
-//! 既定契約）。完了タスク（`index < DONE`）には `content` 自体を持たせ
-//! ない（説明・実行ボタンは未完了タスクのみが持つため）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `progress::root`/`steps::root`/`checkbox::root`/`button::button` は
-//! いずれも `drop_class_attr` で呼び出し側 `class` を除去してから内部
-//! variant クラスと合成するため、これらへの CSS フックは `data-*` 属性で
-//! 渡す（`data-blocks-onboarding-checklist-*`）。レイアウト用ラッパー
-//! （見出し行・タスク本文行）は素の `<div>` のため
-//! `class="blocks-onboarding-checklist-*"` を使う
-//! （`profile_detail_datalist` と同型の判断）。
-//!
-//! # 狭い幅では実行ボタンを説明の下へ回す（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist`/
-//! `empty_state_setup_steps` と同型のパターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-onboarding-checklist-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `32rem` 未満のとき
-//! `.blocks-onboarding-checklist-task-body` を列方向へ切り替える。
-//!
-//! # 実行ボタンのアクセシブルネームを区別する（`visually-hidden`）
-//!
-//! 各実行ボタンの可視テキストはすべて「開始する」で同一のため、ボタン内へ
-//! `visually_hidden::root` でタスク名を不可視テキストとして補い、支援
-//! 技術がボタンを個別に区別できるようにする。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。実行ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! タスク名・説明はすべて架空の文言であり、実在の人物・企業・PII は含まない。
+//! `Steps::new(TASKS.len(), DONE, Orientation::Vertical)` の `step` を最初の未完了タスクの index（[`DONE`]）に固定する。
+//! `steps::content` は `== step` のときだけ `open`、他は `closed` + `hidden`（`steps.rs` の既定契約）。完了タスク（`index < DONE`）は `content` を持たない。ダミーは外部 URL・`data:` URI を使わず、文言は独自の架空で実在の人物・企業・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -328,27 +256,15 @@ pub const BLOCK: Block = Block {
 /// `onboarding_checklist` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
-/// - vertical な `steps::root` の既定（list 左・content 右の横並び、
-///   `steps.rs` モジュール doc「`body`」節参照）を、詳細度 0,4,0 の
-///   追加属性セレクタで通常の縦積みへ打ち消す（モジュール冒頭
-///   「先頭の未完了タスクだけ展開」節参照）。`steps::root` の vertical
-///   state は `align-items: flex-start`（`steps.rs` 既定）のままのため、
-///   `flex-direction: column` だけを打ち消すと交差軸（幅）方向で子
-///   （`list`）が shrink-wrap し、`steps::list` 自身の `align-items:
-///   stretch`（`steps.rs` 既定）もその狭い幅までしか作用しない。ここで
-///   `align-items: stretch` も併せて打ち消し、`list` がチェックリスト全体の
-///   幅まで伸びるようにする（Codex #2979 指摘の是正）。
-/// - 完了タスクの取り消し線・checkbox の disabled 中和は
-///   モジュール冒頭「checkbox をネイティブ `disabled` にする理由」節参照。
-///   取り消し線セレクタは本 block の `[data-blocks-onboarding-checklist-steps]`
-///   祖先スコープ必須（`assets/blocks.css` が全 block ページで読み込まれる
-///   ため、祖先スコープを欠くと他ページの完了 `steps` アイテムへ漏れて
-///   適用される。Cursor Bugbot #2979 指摘の是正）。
-/// - `.blocks-onboarding-checklist-task-body` の `justify-content:
-///   space-between` は `align-self: stretch` を伴わせる（親 `steps::item` が
-///   `align-items: flex-start`〔column 軸〕のため、指定しないとコンテンツ
-///   ボックスが shrink-wrap して余白が生まれず space-between が効かない。
-///   Cursor Bugbot #2979 指摘の是正）。
+/// - vertical な `steps::root` の既定（list 左・content 右の横並び、`steps.rs` モジュール doc「`body`」節参照）を、
+///   詳細度 0,4,0 の追加属性セレクタで縦積みへ打ち消す（モジュール冒頭「先頭の未完了タスクだけ展開」節参照）。
+///   vertical state は `align-items: flex-start` のままだと `list` が交差軸（幅）方向で shrink-wrap するため、
+///   `flex-direction: column` に加えて `align-items: stretch` も打ち消し、`list` をチェックリスト全体の幅まで伸ばす。
+/// - 完了タスクの取り消し線・checkbox の disabled 中和はモジュール冒頭「checkbox をネイティブ `disabled` にする理由」節参照。
+///   取り消し線セレクタは `[data-blocks-onboarding-checklist-steps]` の祖先スコープ必須（`assets/blocks.css` は全 block ページで
+///   読み込まれるため、欠くと他ページの完了 `steps` アイテムへ漏れる）。
+/// - `.blocks-onboarding-checklist-task-body` の `justify-content: space-between` は `align-self: stretch` を伴わせる
+///   （親 `steps::item` が `align-items: flex-start`〔column 軸〕のため、無いとコンテンツが shrink-wrap して効かない）。
 const LAYOUT_CSS: &str = "\
 .blocks-onboarding-checklist-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-onboarding-checklist;\n}\n\
 .blocks-onboarding-checklist-header {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-2);\n}\n\
@@ -418,8 +334,8 @@ mod tests {
     }
 
     /// 静的デモの実行ボタンは無 JS では押しても何も起きないため、
-    /// ネイティブ `disabled` で操作不能であることを構造的に表現する
-    /// （Codex #2979 指摘の是正）。全 3 個の実行ボタンが対象。
+    /// ネイティブ `disabled` で操作不能であることを構造的に表現する。
+    /// 全 3 個の実行ボタンが対象。
     #[test]
     fn start_buttons_are_disabled() {
         let html = demo_html();
@@ -447,7 +363,7 @@ mod tests {
 
     /// `steps::root` vertical state の既定 `align-items: flex-start` を
     /// 打ち消さないと、`list` が交差軸（幅）方向で shrink-wrap し
-    /// チェックリスト全体の幅を確保できない（Codex #2979 指摘の是正）。
+    /// チェックリスト全体の幅を確保できない。
     #[test]
     fn root_stretches_list_to_full_width() {
         assert!(LAYOUT_CSS.contains(
