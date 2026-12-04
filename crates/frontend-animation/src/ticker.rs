@@ -1,5 +1,5 @@
-//! marquee の JS 駆動拡張（ticker、イシュー #2540）: 実測に基づく複製数
-//! 決定・rAF による offset 前進・hover/scroll 速度連動の計算・DOM 適用。
+//! marquee の JS 駆動拡張（ticker）: 実測に基づく複製数決定・rAF による
+//! offset 前進・hover/scroll 速度連動の計算・DOM 適用。
 //!
 //! # 責務境界
 //!
@@ -20,12 +20,10 @@
 //!   実装しない）。
 //! - 動的に追加された ticker 要素は wire 時の `querySelectorAll` の対象外
 //!   （`svg_path`/`in_view` と同じ制約）。
-//! - 入れ子 ticker（ticker の content 内に別の ticker）では、外側の追加
-//!   複製に含まれる内側 ticker のクローンは**駆動しない**（静的、offset
-//!   0px 固定）。元の内側 ticker だけが JS 駆動される。クローンごとに
-//!   独立駆動すると位相がずれ、外側の継ぎ目が崩れるうえ rAF ループが
-//!   複製数倍に増えるため、「クローンは重複駆動しない」ことを保証する
-//!   側に倒す（PR #2582 codex-review P1・Cursor Bugbot 指摘）。
+//! - 入れ子 ticker では、外側の追加複製に含まれる内側 ticker のクローンは
+//!   **駆動しない**（静的、offset 0px 固定）。元の内側 ticker だけが JS 駆動
+//!   される。クローンごとに独立駆動すると位相がずれて外側の継ぎ目が崩れ、
+//!   rAF ループも複製数倍に増えるため、クローンを重複駆動しない側に倒す。
 
 /// [`Ticker`] が DOM の CSS カスタムプロパティへ毎フレーム書き込む変数名。
 /// `fandhe-frontend-pre-styled-ui::marquee_motion::TICKER_OFFSET_VAR` /
@@ -127,8 +125,7 @@ pub fn effective_speed(
     // `hover_factor` は「ポインタ hover 中の速度」を著者が調整するための
     // opt-in 属性であり、focus をポインタ hover と同一視して
     // `hover_factor` を適用すると `hover_factor` を 0 以外へ設定した途端に
-    // キーボード操作者だけ完全停止契約（WCAG 2.2.2）を失う（PR #2582
-    // codex-review P1 指摘）。
+    // キーボード操作者だけ完全停止契約（WCAG 2.2.2）を失う。
     if focused {
         return 0.0;
     }
@@ -140,8 +137,7 @@ pub fn effective_speed(
     // hover_factor は base_speed + scroll_boost を加算した合計へ適用する。
     // base_speed にのみ適用すると `hover_factor = 0.0`（既定・完全停止契約）
     // でも scroll_boost 分だけ動き続けてしまい、「hover 中は完全停止」の
-    // 契約が scroll 連動時に破れていた（PR #2582 codex-review P1・Cursor
-    // Bugbot 指摘）。
+    // 契約が scroll 連動時に破れる。
     let total = base_speed + scroll_boost;
     let total = if hovered {
         total * hover_factor.clamp(0.0, 1.0)
@@ -177,8 +173,7 @@ pub fn advance_offset(
     // すると値域は `[-cycle_len, 0)` になり `0` を含まない。offset=0・
     // dt_ms=0（起動前 hover/focus 停止中や speed=0）でも `next=0` が
     // 毎回 `-cycle_len`（主コピー 1 個分ずれた位置）へ丸められ、移動量が
-    // ゼロなのに主コピーが画面外へ移動してしまっていた（PR #2582
-    // codex-review P1 指摘）。`r == 0` のときだけ `0` を残すことで、
+    // ゼロなのに主コピーが画面外へ移動してしまう。`r == 0` のときだけ `0` を残すことで、
     // モジュール doc の値域契約 `(-cycle_len, 0]` を満たす。
     let r = next.rem_euclid(cycle_len);
     if r == 0.0 {
@@ -328,7 +323,7 @@ mod dom {
     /// 画面上の寸法を返すが、本モジュールが書き込む offset は content の
     /// `transform: translate()` のローカル px（transform 適用前の座標系）
     /// であり、両者を混ぜると祖先 scale 時に周期が実際のコピー間隔と
-    /// ずれて空白・ジャンプが生じる（PR #2582 codex-review P1 指摘）。
+    /// ずれて空白・ジャンプが生じる。
     /// `offsetWidth`/`offsetHeight` は transform 非反映のレイアウト値の
     /// ため座標系が揃う。`HtmlElement` でない要素（SVG 等）のみ
     /// `getBoundingClientRect()` へフォールバックする。
@@ -355,8 +350,8 @@ mod dom {
     /// `element` の複製間 gap（px）を `getComputedStyle` から読む。
     /// `gap` shorthand（`row-gap column-gap` の 2 値になり得る）を自前で
     /// パースせず、軸に対応する longhand（`Horizontal` → `column-gap`、
-    /// `Vertical` → `row-gap`）の computed value を直接読む（Cursor Bugbot
-    /// 指摘: 2 値のとき gap が 0 扱いになり継ぎ目が見えていた）。
+    /// `Vertical` → `row-gap`）の computed value を直接読む（2 値のとき gap が 0 扱いになり
+    /// 継ぎ目が見えてしまうため）。
     /// `normal`・取得・パース失敗は `0.0` へ fail-safe する。
     #[must_use]
     pub fn read_gap_px(element: &HtmlElement, axis: Axis) -> f64 {
@@ -401,15 +396,15 @@ mod dom {
             // `cloneNode(true)` は radio の checked 状態も複製する。`inert`/
             // `aria-hidden` は radio button group からの除外条件ではないため、
             // そのまま挿入すると元の可視 radio の選択が解除され操作不能な
-            // 複製へ選択が移る（PR #2582 codex-review P1 指摘）。
+            // 複製へ選択が移る。
             // `presence::isolate_radio_groups` と同じく挿入**前**に `name` を
             // 除去してグループ membership を断つ。
             crate::presence::isolate_radio_groups(&clone_element);
             // 同じく `inert`/`aria-hidden` は送信・制約検証（`required` 等）の
             // 除外条件ではないため、フォーム内 ticker の追加複製は同名の
-            // 送信値を複製数分増やし、required 未入力の複製が送信を阻む
-            // （PR #2582 codex-review P1 指摘）。`presence::disable_form_controls`
-            // で複製内のフォーム部品を `disabled` にし、送信・検証から除外する。
+            // 送信値を複製数分増やし、required 未入力の複製が送信を阻む。
+            // `presence::disable_form_controls` で複製内のフォーム部品を
+            // `disabled` にし、送信・検証から除外する。
             crate::presence::disable_form_controls(&clone_element);
             neutralize_nested_tickers(&clone_element);
             if root.append_child(&clone_element as &Node).is_err() {
@@ -432,9 +427,8 @@ mod dom {
     ///
     /// `wasm-full::ticker::wire_ticker*` は SSR 由来の 2 コピー目に含まれる
     /// 入れ子 ticker を本関数で起動対象から外し
-    /// [`neutralize_nested_tickers`] で静的化する（Cursor Bugbot 指摘:
-    /// SSR コピー内の内側 ticker が独立 rAF で駆動され、元の内側・追加
-    /// 複製の静的な内側と位相がずれていた）。
+    /// [`neutralize_nested_tickers`] で静的化する（SSR コピー内の内側 ticker が
+    /// 独立 rAF で駆動されると、元の内側・追加複製の静的な内側と位相がずれる）。
     #[must_use]
     pub fn is_in_secondary_copy(element: &Element) -> bool {
         const CONTENT_SELECTOR: &str = "[data-part=\"content\"]";
@@ -480,9 +474,8 @@ mod dom {
     /// 外側 ticker の追加複製は wire 時の走査（`wasm-full::ticker`）の
     /// 後に生成されるため、複製内の内側 ticker は `Ticker` を持たない。
     /// 放置すると「元の内側は JS 駆動・複製内は CSS 駆動（または複製時点の
-    /// offset で静止）」と位相がばらばらになり、外側の継ぎ目が崩れる
-    /// （PR #2582 codex-review P1・Cursor Bugbot 指摘）。複製ごとに
-    /// `Ticker` を起動する案は rAF ループが複製数倍に増え、かつ位相同期を
+    /// offset で静止）」と位相がばらばらになり、外側の継ぎ目が崩れる。
+    /// 複製ごとに `Ticker` を起動する案は rAF ループが複製数倍に増え、かつ位相同期を
     /// 別途要するため採らず、「複製内の入れ子 ticker は駆動しない」設計に
     /// 固定する（モジュール doc「ponytail 割り切り」節）。
     pub fn neutralize_nested_tickers(clone: &Element) {
@@ -558,7 +551,7 @@ mod dom {
             // offset は `root`（CSS 側 `[data-fandhe-ticker-active] [data-part="content"]`
             // の共通祖先）へ書き込む。CSS カスタムプロパティは継承プロパティであり、
             // `content`（複製の 1 個目）へ書き込むと他の兄弟複製へ伝播せず、2 個目
-            // 以降が静止したままになる不具合があった（イシュー #2540 レビュー指摘）。
+            // 以降が静止したままになる。
             let (Some(content_html), Some(root_html)) = (
                 content.dyn_ref::<HtmlElement>().cloned(),
                 root.dyn_ref::<HtmlElement>().cloned(),
@@ -580,9 +573,8 @@ mod dom {
             // `ensure_copies` の追加複製）は clone 時点の内側をスナップショット
             // して静的化されるため、生きている内側だけが後から複製を増やすと
             // 外側のコピー間で content 長が食い違い、先頭 content 基準の外側の
-            // 周期計測と実際のコピー間隔がずれて継ぎ目に空白・重なりが出る
-            // （Cursor Bugbot 指摘）。内側の周期を固定すれば外側の周期計測も
-            // 安定する。内側が viewport（外側の content 幅）を覆い切れない
+            // 周期計測と実際のコピー間隔がずれて継ぎ目に空白・重なりが出る。
+            // 内側の周期を固定すれば外側の周期計測も安定する。内側が viewport（外側の content 幅）を覆い切れない
             // 場合は SSR の 2 コピーで見切れる余地が残るが、これは「複製内の
             // 入れ子 ticker は駆動しない」設計と同じ割り切り（モジュール doc
             // 「ponytail 割り切り」節）。
@@ -602,7 +594,7 @@ mod dom {
             // 利用者が起動前から既に root をポインタ hover・キーボード
             // フォーカス中である場合がある。常に `false` から開始すると、
             // 起動直後の 1 フレームだけ「実際は hover/focus 中なのに動き出す」
-            // 停止契約違反が発生する（PR #2582 codex-review P1 指摘）。
+            // 停止契約違反が発生する。
             // `matches()` 失敗（対応ブラウザ差異等）は `false` へ fail-safe。
             //
             // ただし `:hover` の初期読み取りは実ポインタ hover を実行できる
@@ -611,8 +603,7 @@ mod dom {
             // （多くのモバイルブラウザの既知挙動）、`pointerover`/`pointerout`
             // 委譲はタッチ由来のポインタを無視するため（`is_touch_pointer`）
             // hydrate 時に `:hover` を true として読むと以後 hover が解除
-            // されず ticker が停止したままになる（Cursor Bugbot 指摘、
-            // イシュー #2540）。
+            // されず ticker が停止したままになる。
             let hovered = Rc::new(Cell::new(
                 supports_real_hover() && root.matches(":hover").unwrap_or(false),
             ));
@@ -629,7 +620,7 @@ mod dom {
             // すると、非アクティブなタブ配下等 `display:none` の下で起動して
             // 実測値 0 のまま複製 2 個に決まった ticker が、後から表示切替
             // されても `resize` イベントは発火しないため複製数が更新されず
-            // 不足したまま残る（PR #2582 codex-review P1 指摘）。既に毎フレーム
+            // 不足したまま残る。既に毎フレーム
             // `measure_len` している値（下の rAF ループ）を使い、前フレームの
             // viewport 長と比較して変化を検知する（新規 API・購読を追加せず
             // 既存の実測ループへ相乗りする方針）。
@@ -638,7 +629,7 @@ mod dom {
             // 複製数再計算の契機にする。固定サイズの root 内でもフォント
             // 読み込み・内容変更で content が短くなる（＝周期が縮む）と、
             // viewport 長は変化しないため上の判定だけでは複製不足を見逃し、
-            // 空白を伴って循環し続ける（PR #2582 codex-review P1 指摘）。
+            // 空白を伴って循環し続ける。
             let last_content_len = Rc::new(Cell::new(content_len));
 
             let step_root = root.clone();
@@ -663,8 +654,7 @@ mod dom {
                 // 無期限に走り続けて CPU を消費し続ける。`wire_ticker` は
                 // window にリスナーを `forget()` するため呼び出し元が
                 // `Ticker` を明示的に stop できず、マウント/破棄を繰り返す
-                // ほどループが累積するリークになっていた（PR #2582
-                // codex-review P1 指摘）。`false` を返して `AnimationLoop` を
+                // ほどループが累積するリークになる。`false` を返して `AnimationLoop` を
                 // 自己停止させる（`crate::raf_driver::AnimationLoop::start`
                 // doc「`step` が `false` を返したら自動停止」契約）。
                 if !step_root.is_connected() {
@@ -722,16 +712,14 @@ mod dom {
                 // 1 フレーム内で届いた scroll イベントの合計移動距離
                 // （`push_scroll_delta` が蓄積）を、このフレームの実経過時間
                 // （`dt_ms`）で割って今フレーム分の速度成分を得る。イベント
-                // ごとの瞬間速度（delta/イベント間隔）を単純合算する旧実装は
-                // 同一フレーム内の細切れイベント数に比例して速度が過大評価
-                // される不具合があった（Cursor Bugbot 指摘、イシュー #2540）。
+                // ごとの瞬間速度（delta/イベント間隔）を単純合算すると、同一フレーム内の細切れ
+                // イベント数に比例して速度が過大評価される。
                 let frame_distance = step_scroll_distance.replace(0.0);
                 // フレーム内にスクロールがあれば今フレームの実測速度をそのまま
                 // 採用し、無ければ前回値を減衰させる。「減衰した前回値へ今
                 // フレーム分を毎回加算」する実装は、継続スクロール中は
                 // 定常状態で `frame_scroll_velocity / (1 - decay)`（decay=0.9
-                // なら実測の 10 倍、約 1000px/s）へ発散的に収束する不具合が
-                // あった（PR #2582 codex-review P1 指摘）。
+                // なら実測の 10 倍、約 1000px/s）へ発散的に収束してしまう。
                 let scroll_velocity_now = if frame_distance != 0.0 && dt_ms > 0.0 {
                     frame_distance / (dt_ms / 1000.0)
                 } else {
@@ -742,11 +730,9 @@ mod dom {
                 // hover（ポインタ）・keyboard focus は一時停止条件（WCAG
                 // 2.2.2）だが同列ではない: focus は `hover_factor` に関わらず
                 // 常に完全停止（`effective_speed` 側で強制）、hover のみ
-                // `hover_factor` で速度調整可能（PR #2582 codex-review P1
-                // 指摘）。JS 駆動時は `animation: none` へ切り替わり既存 CSS
+                // `hover_factor` で速度調整可能。JS 駆動時は `animation: none` へ切り替わり既存 CSS
                 // の `:focus-within` 一時停止が効かなくなるため、`wire_ticker`
-                // 側で `focusin`/`focusout` も配線する（`set_focused` 参照。
-                // Cursor Bugbot・codex-review 指摘）。
+                // 側で `focusin`/`focusout` も配線する（`set_focused` 参照）。
                 let speed = super::effective_speed(
                     config.speed_px_s,
                     step_hovered.get(),
@@ -881,8 +867,7 @@ mod tests {
     #[test]
     fn effective_speed_hover_stop_applies_to_scroll_boost_too() {
         // hover 中は既定 hover_factor=0.0 で「完全停止」契約。scroll_boost が
-        // 加算後に無視され動き続ける回帰を防ぐ（PR #2582 codex-review P1・
-        // Cursor Bugbot 指摘）。
+        // 加算後に無視され動き続ける回帰を防ぐ。
         assert_eq!(effective_speed(80.0, true, false, 0.0, 100.0, 0.2), 0.0);
     }
 
@@ -895,7 +880,7 @@ mod tests {
     #[test]
     fn effective_speed_focused_always_fully_stops_regardless_of_hover_factor() {
         // キーボードフォーカス中は hover_factor をどう設定しても常に
-        // 完全停止する（PR #2582 codex-review P1 指摘）。
+        // 完全停止する。
         assert_eq!(effective_speed(80.0, false, true, 1.0, 0.0, 0.0), 0.0);
         assert_eq!(effective_speed(80.0, true, true, 1.0, 100.0, 0.2), 0.0);
     }
@@ -941,8 +926,7 @@ mod tests {
     #[test]
     fn advance_offset_stays_at_zero_when_no_movement() {
         // offset=0・dt_ms=0（起動前 hover/focus 停止中や speed=0 相当）は
-        // 移動量ゼロのため `0` のまま（`(-cycle_len, 0]` 契約、PR #2582
-        // codex-review P1 指摘）。旧実装は常に `-cycle_len` へ丸めていた。
+        // 移動量ゼロのため `0` のまま（`(-cycle_len, 0]` 契約）。常に `-cycle_len` へ丸めてはならない。
         assert_eq!(advance_offset(0.0, 0.0, 1.0, 0.0, 200.0), 0.0);
         assert_eq!(advance_offset(0.0, 100.0, 1.0, 0.0, 200.0), 0.0);
     }
@@ -971,14 +955,13 @@ mod tests {
 
     #[test]
     fn required_copies_increases_when_content_shrinks_at_fixed_viewport() {
-        // PR #2582 codex-review P1 指摘の再現数値: viewport=500（root の
+        // 再現数値: viewport=500（root の
         // 表示領域長は固定サイズ・不変）のまま、フォント読み込み・内容
         // 変更で content の周期が 300px → 100px へ縮んだ場合、必要な
         // 複製数は 3 個（ceil(500/300)+1）では表示領域を覆えず、6 個
         // （ceil(500/100)+1）へ増やす必要がある。`Ticker::start` の rAF
-        // ループは本テストの純粋な計算結果を、viewport 長だけでなく
-        // content 長の変化でも再取得するよう修正した（`step_last_content_len`
-        // 比較、モジュール `Ticker::start` 参照）。
+        // ループは viewport 長だけでなく content 長の変化でも複製数を
+        // 再計算する（`step_last_content_len` 比較、`Ticker::start` 参照）。
         assert_eq!(required_copies(500.0, 300.0), 3);
         assert_eq!(required_copies(500.0, 100.0), 6);
     }

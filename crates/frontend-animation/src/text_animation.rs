@@ -1,33 +1,28 @@
-//! typewriter / scramble のフレーム計算・DOM 書き込み（イシュー #2532、
-//! 親 button の Motion+ 由来 variant 群と同じ `docs/design/
-//! motion-reference-adoption-policy.md` §4「C 群: フレームループ必須」）。
+//! typewriter / scramble のフレーム計算・DOM 書き込み
+//! （`docs/design/motion-reference-adoption-policy.md` §4「C 群: フレームループ必須」）。
 //!
 //! # 責務境界
 //!
 //! 目標テキストから現在フレームの表示文字列を計算する純粋関数
 //! （[`typewriter_frame`]/[`scramble_frame`]）と、それを rAF ループで
 //! `Element::set_text_content` へ書き込む薄いヘルパ（[`play_typewriter`]/
-//! [`play_scramble`]）のみを本モジュールが担う。opt-in 属性の判定・
-//! 候補要素の走査・`prefers-reduced-motion` 検出は
-//! `fandhe-frontend-wasm-full::text_animation`（3 層構成、`hold_to_confirm.rs`/
-//! `magnetic.rs` と同型）の責務であり、本モジュールは持たない。
+//! [`play_scramble`]）のみを担う。opt-in 属性の判定・候補要素の走査・
+//! `prefers-reduced-motion` 検出は `fandhe-frontend-wasm-full::text_animation`
+//! （3 層構成、`hold_to_confirm.rs`/`magnetic.rs` と同型）の責務。
 //!
 //! # split-text reveal（`chars`/`words`）との違い
 //!
 //! reveal（`fandhe_frontend_pre_styled_ui::text_reveal::chars`/`words`）は
 //! SSR + CSS `@keyframes` のみで完結する A 群であり、本モジュール（C 群）の
-//! 対象外（`fandhe_frontend_pre_styled_ui::text_reveal` モジュール doc
-//! 参照）。
+//! 対象外（`fandhe_frontend_pre_styled_ui::text_reveal` モジュール doc 参照）。
 //!
 //! # PRNG（scramble のみ）
 //!
-//! `fandhe_animation::confetti::SplitMix64` は private のため再利用できず
-//! （`fandhe-animation` 側の公開化は crate バンプと 4 段公開順序を招くため
-//! 見送り、実装計画 §7）、本モジュール専用に同型の splitmix64 実装を持つ
-//! （`rand` crate は追加しない、`fandhe-animation`/本クレートの外部依存ゼロ・
-//! 最小依存方針、REQ-3）。認証・トークン生成等セキュリティ上の予測不能性を
-//! 要する用途への転用は想定しない（`fandhe_animation::confetti` モジュール
-//! doc と同じ注記）。
+//! `fandhe_animation::confetti::SplitMix64` は private で再利用できず
+//! （公開化は crate バンプと 4 段公開順序を招くため見送り、実装計画 §7）、
+//! 同型の splitmix64 を本モジュール専用に持つ（`rand` crate は追加しない、
+//! 外部依存ゼロ・最小依存方針、REQ-3）。認証・トークン生成等の予測不能性を
+//! 要する用途への転用は想定しない（`fandhe_animation::confetti` doc と同じ）。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
@@ -159,12 +154,11 @@ mod wiring {
     ///
     /// 再生時間は本関数の**呼び出し時点**から計測する（`elapsed_s` は
     /// 常に `0.0` から開始）。`window.performance.now()` 等ページの
-    /// ナビゲーション経過時間を初期値に使わない（codex-review P1・cursor
-    /// Bugbot 是正: ナビゲーション経過時間を使うと、ページ表示から
+    /// ナビゲーション経過時間を初期値に使わない（使うと、ページ表示から
     /// `duration_ms` 以上経過してから本関数が呼ばれた場合に最初のフレーム
     /// で `progress >= 1.0` となり一切再生されない、または `duration_ms`
     /// 未満の経過でも SSR が静的描画済みの全文をいきなり途中までの文字列へ
-    /// 巻き戻してしまう問題があった）。SSR 表示済みの全文を再生するか
+    /// 巻き戻してしまう）。SSR 表示済みの全文を再生するか
     /// （＝本関数を呼ぶか）どうかの判断は配線層（`fandhe_frontend_
     /// wasm_full::text_animation`）の責務とする。
     #[must_use]
