@@ -18,7 +18,7 @@
 //! （`recipe.rs` rustdoc「`fandhe-animation` の `Stagger` との対応」節
 //! 参照）であり、本モジュールは書き換えない。
 //!
-//! # 対象リストの明示的オプトイン（イシュー #2397 codex-review P1 是正）
+//! # 対象リストの明示的オプトイン
 //!
 //! 上記の責務境界を DOM 上でも守るため、[`wiring::sync_stagger_index`] は
 //! [`STAGGER_AUTO_FIRST_ATTR`] を持つ keyed list にのみ適用する。この属性
@@ -52,7 +52,7 @@ pub const STAGGER_INDEX_VAR: &str = "--fandhe-motion-stagger-index";
 
 /// keyed list の親要素に付け、[`wiring::sync_stagger_index`] による
 /// `First` 起点（DOM 順位置）自動同期の対象であることを明示する
-/// オプトイン属性名（イシュー #2397 codex-review P1 是正）。
+/// オプトイン属性名。
 ///
 /// `Center`/`Last` 起点で `index` をアプリ側が計算・管理するリストは
 /// この属性を付けない（付けなければ本モジュールは一切書き込まない）。
@@ -63,8 +63,7 @@ pub const STAGGER_AUTO_FIRST_ATTR: &str = "data-fandhe-stagger-auto-first";
 /// リテラルの属性名。「既存行の delay 更新方針」（下記
 /// [`wiring::sync_stagger_index`] doc）の巻き戻り防止凍結を、退場ゴースト
 /// 演出（`pre-styled-ui::list_motion` の `animation-fill-mode: both` 前提）
-/// が実際に存在するリストへ限定するために使う（codex-review P1 是正、
-/// イシュー #2544）。
+/// が実際に存在するリストへ限定するために使う。
 ///
 /// `list_presence` モジュールを直接参照しない（モジュール参照ではなく
 /// リテラル複製にする）理由: `list_presence` は feature `"presence"`
@@ -101,18 +100,18 @@ mod wiring {
     /// 呼ばれる（`Insert`/`Move` を含むあらゆる構造変化コミット後に呼ぶ）。
     /// 全行を DOM 順に走査するが、書き込むのは
     /// [`STAGGER_INDEX_VAR`] を**まだ持たない行のみ**（下記「既存行の
-    /// delay を凍結する理由」参照）。`content_height::sync_content_height`
+    /// delay 更新方針」参照）。`content_height::sync_content_height`
     /// と異なり「毎回無条件で全行上書き」ではない点に注意。
     ///
     /// `data-key` を持たない要素（`list_presence::play_exit_after` が
     /// 挿入した退場ゴースト。`data-key` は `strip_selector` で必ず剥がされる）
-    /// は走査で無視し index を消費しない（codex-review/Bugbot 指摘是正）。
-    /// keyed DOM の末尾挿入ロジック（`keyed_dom.rs`）も同じく `data-key`
-    /// 無し要素を「現在の keyed 行」として扱わない既存契約であり、両者を
-    /// 揃えないと presence + stagger 併用時にゴースト存続中の末尾追加行の
-    /// index がずれ、ゴースト除去後も誤った値が残留する。
+    /// は走査で無視し index を消費しない。keyed DOM の末尾挿入ロジック
+    /// （`keyed_dom.rs`）も同じく `data-key` 無し要素を「現在の keyed 行」
+    /// として扱わない既存契約であり、両者を揃えないと presence + stagger
+    /// 併用時にゴースト存続中の末尾追加行の index がずれ、ゴースト除去後も
+    /// 誤った値が残留する。
     ///
-    /// # 既存行の delay 更新方針（codex-review 指摘是正、イシュー #2544）
+    /// # 既存行の delay 更新方針
     ///
     /// [`PRESENCE_AUTO_ATTR`] を併せ持つリスト（`list_presence` の退場
     /// ゴースト演出対象。`pre-styled-ui::list_motion::enter_css` の
@@ -134,11 +133,10 @@ mod wiring {
     ///
     /// [`PRESENCE_AUTO_ATTR`] を持たないリスト（stagger 単独利用。
     /// `enter_css` の `fill-mode: both` 巻き戻り対象になり得ない）は、
-    /// 凍結せず常に DOM 順位置へ無条件上書きする（codex-review P1
-    /// 是正、イシュー #2544 fix ラウンド）: 以前は全リストへ一律で凍結
-    /// を適用しており、既存行を逆順に並べ替えると一部の行が凍結された
-    /// まま index が更新されなくなり、`STAGGER_AUTO_FIRST_ATTR` の
-    /// 「DOM 順位置へ自動同期する」契約が崩れていた。
+    /// 凍結せず常に DOM 順位置へ無条件上書きする。全リストへ一律で
+    /// 凍結すると、既存行を逆順に並べ替えたとき一部の行が凍結された
+    /// まま index が更新されず、`STAGGER_AUTO_FIRST_ATTR` の
+    /// 「DOM 順位置へ自動同期する」契約が崩れるため。
     pub fn sync_stagger_index(list_element: &Element) {
         if !list_element.has_attribute(STAGGER_AUTO_FIRST_ATTR) {
             return;
