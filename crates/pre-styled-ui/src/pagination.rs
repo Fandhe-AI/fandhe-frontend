@@ -1,7 +1,6 @@
-//! styled Pagination（headless ラッパー、イシュー #751、親 #520/#546。
-//! headless 側の保留解除は #716 → #751）。
+//! styled Pagination（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::pagination`（#751）の Item / Ellipsis /
+//! `fandhe_frontend_headless_ui::pagination` の Item / Ellipsis /
 //! PrevTrigger / NextTrigger anatomy パーツ・[`Pagination`] 状態機械・
 //! [`ItemMode`]/[`PageEntry`]/[`PaginationAction`] をそのまま再エクスポート
 //! し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・variant
@@ -56,29 +55,25 @@
 //! styled `root` は `drop_class_attr` により呼び出し側の `class` を除去
 //! してから合成するため、`class` 属性は常に単一。
 //!
-//! # `item`/`ellipsis` のスタイル是正（イシュー #1532、親 #1531 の 1/2 分割）
+//! # `item`/`ellipsis` のスタイル是正
 //!
-//! 参考サイト（chakra-ui / Ark UI）基準へのスタイル是正 #1531 のうち、
-//! イシュー #1532 では **項目ボタン `item`（current / hover / focus /
-//! disabled の各状態）と省略記号 `ellipsis`** を担当した。前後トリガー
-//! （`prev-trigger`/`next-trigger`）と size バリアントは 2/2（#1533）で
-//! 是正済み（下記節参照）。
+//! 参考サイト（chakra-ui / Ark UI）基準のスタイル是正のうち、**項目ボタン
+//! `item`（current / hover / focus / disabled の各状態）と省略記号
+//! `ellipsis`** の分。前後トリガーと size バリアントは下記「`prev-trigger`/
+//! `next-trigger` のスタイル是正」節。
 //!
-//! - **hover**: `item` base へ [`hover_bg_muted`] を追加し `--fandhe-hover-bg`
-//!   を未選択面の色（`--fandhe-color-bg-muted`）へ定義、`data-selected` 規則
-//!   へ [`hover_bg_solid_with_fallback`] を追加して current ページ hover 時
-//!   のみ emphasized 段へ上書きする。hover の実適用は
+//! - **hover**: `item` base の [`hover_bg_muted`] が `--fandhe-hover-bg` を
+//!   未選択面の色（`--fandhe-color-bg-muted`）へ定義し、`data-selected` 規則の
+//!   [`hover_bg_solid_with_fallback`] が current ページ hover 時のみ
+//!   emphasized 段へ上書きする。実適用は
 //!   `.state("item", StateCondition::Hover, hover_surface_declarations())`
 //!   1 本のみで足りる（custom property 間接参照で variant × state の複合
 //!   条件を回避する既存パターン、[`crate::toggle`] の `root` と同型）。
-//! - **focus**: `item` の直書き `outline` を [`focus_ring_declarations`]
-//!   （`FocusRingColor::Palette`、`FocusRingOffset::Outside`）へ置換。
-//! - **disabled**: `item` の `[data-disabled]` を [`disabled_declarations`]
-//!   へ置換（値は同一、宣言順のみ `opacity` → `cursor` に変わる）。
-//! - **transition**: `item` base の shorthand `transition: ... 0.15s` を
-//!   [`transition_declarations`]（`MotionDuration::Fast`）へ置換。
-//! - **色**: `ellipsis` の `opacity: 0.6` 直書きを廃し
-//!   `color: var(--fandhe-color-fg-muted)` トークンへ統一。あわせて
+//! - **focus / disabled / transition**: [`focus_ring_declarations`]
+//!   （`FocusRingColor::Palette`、`FocusRingOffset::Outside`）・
+//!   [`disabled_declarations`]・[`transition_declarations`]
+//!   （`MotionDuration::Fast`）。
+//! - **色**: `ellipsis` は `color: var(--fandhe-color-fg-muted)` トークンで、
 //!   `item` と同じ font-size 継承経路（`--fandhe-pagination-item-font-size`）
 //!   に載せる。
 //!
@@ -87,15 +82,15 @@
 //! - 色系 variant（solid/outline 等）は追加しない。`palette` 軸で既に色の
 //!   切り替えが可能であり、同型部品（[`crate::toggle_group`]）との一貫性
 //!   を優先する。variant 軸自体はレイアウト（下記 attached variant）に
-//!   限定する（イシュー #3136 で方針を明確化）。
+//!   限定する。
 //! - 影（box-shadow）は追加しない。枠線 + hover 背景色のみで状態表現する
 //!   既存方針を維持する（[`crate::toggle`] と同じ判断）。
 //!
-//! # attached variant（連結表示、イシュー #3136）
+//! # attached variant（連結表示）
 //!
 //! Blocks 取り込みの対応表（ID R1136）で「既存部品で表現不可」と判定された
 //! 「ページボタンを隙間なく横一列に連結する見た目」を
-//! [`PaginationVariant::Attached`] として opt-in 追加した。
+//! [`PaginationVariant::Attached`] として opt-in 提供する。
 //!
 //! ## 案 A（本モジュールの variant）を採用した理由
 //!
@@ -122,42 +117,37 @@
 //! 論理プロパティ（`margin-inline-start`/`border-start-start-radius` 等）を
 //! 使うため RTL でも自然に反転する。位置擬似クラス（`:not(:first-child)`/
 //! `:not(:last-child)`）は子結合子セレクタの直接の子側に付ける
-//! （`button_group` の rustdoc にある既知の罠と同じ注意点）。
-//! ellipsis は attached 時のみ枠付きセルにし、連結帯の途切れを防ぐ。
+//! （`button_group` の rustdoc の既知の罠と同じ）。ellipsis は attached 時
+//! のみ枠付きセルにし、連結帯の途切れを防ぐ。
 //!
-//! # `prev-trigger`/`next-trigger` のスタイル是正（イシュー #1533、親 #1531 の 2/2 分割）
+//! # `prev-trigger`/`next-trigger` のスタイル是正
 //!
-//! #1532 が手つかずのまま残した前後トリガーを、`item` と同じ 7 軸基準へ
-//! 是正した（先例: [`crate::carousel`] の `prev-trigger`/`next-trigger`
-//! パターン）。
+//! 前後トリガーを `item` と同じ 7 軸基準で是正する（先例: [`crate::carousel`]
+//! の `prev-trigger`/`next-trigger` パターン）。
 //!
-//! - **hover**: `item`（#1532）と同じ未選択面 hover 色。base へ
+//! - **hover**: `item` と同じ未選択面 hover 色。base へ
 //!   [`hover_bg_muted`] を追加し `data-disabled` 時を除いて
 //!   `.state(..., StateCondition::Hover, hover_surface_declarations())`
 //!   1 本を登録する（current ページ相当の状態はトリガーに存在しないため
 //!   `item` の emphasized 段上書きは不要）。
-//! - **focus**: 直書き `outline: 2px solid var(--fandhe-color-accent)` を
+//! - **focus / disabled / transition**: 直書き
+//!   `outline: 2px solid var(--fandhe-color-accent)` を
 //!   [`focus_ring_declarations`]（`FocusRingColor::Palette`、
-//!   `FocusRingOffset::Outside`）へ置換。`Palette` を選ぶ根拠は `item` と
-//!   同じ: pagination root は palette 軸クラスで `--fandhe-palette` を
-//!   定義するため、部品内のフォーカスリング色を統一する
+//!   `FocusRingOffset::Outside`）へ置換・
+//!   [`disabled_declarations`]・`item` と同型の第 2 base ブロックの
+//!   [`transition_declarations`]（`MotionDuration::Fast`）。`Palette` を選ぶ
+//!   根拠は `item` と同じ: pagination root は palette 軸クラスで
+//!   `--fandhe-palette` を定義するため、部品内のフォーカスリング色を統一する
 //!   （[`crate::carousel`] の `Token` は root に palette 軸を持たない点で
 //!   前提が異なる）。
-//! - **disabled**: 直書き `cursor: not-allowed` + `opacity: 0.5` を
-//!   [`disabled_declarations`] へ置換（値は同一、宣言順のみ変わる）。
-//! - **transition**: `item`（#1532）と同型の第 2 base ブロックとして
-//!   [`transition_declarations`]（`MotionDuration::Fast`）を追加する
-//!   （trigger だけ状態遷移が瞬時に切り替わる不整合の解消）。
-//! - **余白**: `padding-inline: var(--fandhe-space-2)` を追加する
-//!   （docs-site Demo の "Prev"/"Next" テキストラベル運用でテキストが
-//!   枠線に接する余白軸の欠落を解消。アイコン運用時は `min-width` により
-//!   概ね正方形が保たれるため見た目への影響は小さい）。
+//! - **余白**: `padding-inline: var(--fandhe-space-2)`（docs-site Demo の
+//!   "Prev"/"Next" テキストラベル運用でテキストが枠線に接しないため。
+//!   アイコン運用時は `min-width` により概ね正方形が保たれる）。
 //! - **size バリアント**: Xs〜Xl の 5 段（chakra の `xs/sm/md/lg/xl` 相当）
-//!   は #1681/#1714 で既に登録済み。トリガー・`ellipsis` への反映は
-//!   root スコープの custom property（`--fandhe-pagination-item-size`/
-//!   `-item-font-size`）の継承で既に成立しているため、本イシューでは
-//!   単体テストのカバレッジ拡充（Xs〜Xl 全段）のみ行い、`recipe()` への
-//!   追加変更は行わない。
+//!   は登録済み。トリガー・`ellipsis` への反映は root スコープの custom
+//!   property（`--fandhe-pagination-item-size`/`-item-font-size`）の継承で
+//!   成立しているため、`recipe()` への追加変更は行わない（単体テストは
+//!   Xs〜Xl 全段を検査する）。
 //!
 //! ## 意図的非対応
 //!
@@ -170,35 +160,33 @@
 //!
 //! shadcn/ui（Base UI 版 Pagination）のスクリーンショット 3 枚
 //! （`docs/design/reference-screenshots/shadcn-pagination-{1,2,3}.png`）と
-//! ローカル `themes-pagination.png` を突合し、#1420（chakra-ui / Radix
-//! Themes 基準）の調整では拾えなかった欠落バリアント・状態・合成パターンの
-//! 有無を確認した。純追加原則（既存 variant の CSS 出力はバイト同一を
-//! 維持）に従い、`recipe` の変更は不要と判断した。
+//! ローカル `themes-pagination.png` を突合し、chakra-ui / Radix Themes 基準の
+//! 調整では拾えなかった欠落バリアント・状態・合成パターンの有無を確認した。
+//! 純追加原則（既存 variant の CSS 出力はバイト同一を維持）に従い、`recipe`
+//! の変更は不要と判断した。
 //!
 //! - **prev/next のアイコン+テキスト表示**: shadcn は「‹ Previous」
 //!   「Next ›」の表示を持つ。[`prev_trigger`]/[`next_trigger`] は
-//!   children を固定しない設計（上記「意図的非対応」節に既記載）なので、
-//!   呼び出し側が単一テキストノード（例:
-//!   `text("\u{2039} Previous")`）を渡すだけで再現できる（コード変更不要、
-//!   docs サイト Examples「Prev/Next with label」で実演）。複数 children
-//!   （アイコン部品 + テキスト）による横並びは意図的に採用せず、
-//!   `prev-trigger`/`next-trigger` へ `gap` を追加する recipe 変更を発生
-//!   させない。
-//! - **ellipsis**: shadcn は枠なし・muted 色。ローカルも #1532 是正済みで
-//!   既に枠なし・`--fandhe-color-fg-muted` トークン経由。差分なし。
-//! - **size 段階**: shadcn 側スクリーンショットは単一サイズのみ。ローカル
-//!   は既に Xs〜Xl の 5 段（chakra 基準）を持ち、追加で欲しい段階はない。
+//!   children を固定しない設計（上記「意図的非対応」節）なので、
+//!   呼び出し側が単一テキストノード（例: `text("\u{2039} Previous")`）を
+//!   渡すだけで再現できる（docs サイト Examples「Prev/Next with label」で
+//!   実演）。複数 children（アイコン部品 + テキスト）による横並びは意図的に
+//!   採用せず、`prev-trigger`/`next-trigger` へ `gap` を追加する recipe 変更を発生させない。
+//! - **ellipsis**: shadcn は枠なし・muted 色。ローカルも既に枠なし・
+//!   `--fandhe-color-fg-muted` トークン経由。差分なし。
+//! - **size 段階**: shadcn 側は単一サイズのみ。ローカルは既に Xs〜Xl の
+//!   5 段（chakra 基準）を持ち、追加で欲しい段階はない。
 //! - **参照競合の判定**: pagination の current ページ表現は chakra/Radix
 //!   軸の値（`data-selected` の solid fill・白文字）を採る。理由:
 //!   shadcn はごく薄い outline（枠線のみ、背景はほぼ base と同色）だが、
-//!   #1532/#1420 で chakra/Radix 基準として明示的に採用した設計であり、
-//!   golden の色味の差だけで書き換える調整は行わない方針（純追加原則）の
-//!   対象であるため、意図的に非追随とする。
+//!   chakra/Radix 基準として明示的に採用した設計であり、golden の色味の差
+//!   だけで書き換える調整は行わない方針（純追加原則）の対象であるため、
+//!   意図的に非追随とする。
 //! - **合成パターン（データテーブル用フッター）**: shadcn の 3 枚目は
 //!   「Rows per page」ラベル + Select + Prev/Next のみ（ページ項目なし）
-//!   という構成。[`crate::native_select`](mod@crate::native_select) が既に存在するため、既存部品の
-//!   組み合わせで再現可能（コード変更不要、docs サイト Examples
-//!   「Rows per page + Select」で実演）。
+//!   という構成。[`crate::native_select`](mod@crate::native_select) との
+//!   組み合わせで再現可能（docs サイト Examples「Rows per page + Select」で
+//!   実演）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -206,8 +194,7 @@
 //!   （`crates/headless-ui/src/pagination.rs`）と同じくスコープ外
 //!   （wasm keynav 層の責務）。
 //! - `examples/headless-pre-styled-ui` への Pagination 追加は headless-ui
-//!   0.8.0 / pre-styled-ui の crates.io 公開後の追随 PR とする（過去例:
-//!   #677/#704 の追随コミットと同型）。
+//!   0.8.0 / pre-styled-ui の crates.io 公開後の追随 PR とする。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::{decl, serialize_rule};
@@ -313,10 +300,8 @@ fn recipe() -> SlotRecipe {
         )
         .base(
             "item",
-            // イシュー #1532: `transition: background 0.15s, ...` の
-            // shorthand 直書きを canonical ヘルパへ置換（toggle #1785 等と
-            // 同型。150ms で従来と同値、longhand 3 宣言化により easing が
-            // トークン化され `prefers-reduced-motion` 対応に載る）。
+            // canonical ヘルパによる transition（150ms。longhand 3 宣言のため
+            // easing がトークン化され `prefers-reduced-motion` 対応に載る）。
             transition_declarations("background, border-color, color", MotionDuration::Fast),
         )
         .base(
@@ -364,8 +349,7 @@ fn recipe() -> SlotRecipe {
                 ),
                 decl("text-decoration", "none"),
                 decl("cursor", "pointer"),
-                // イシュー #1533: item（#1532）と同じ未選択面 hover 色
-                // （`item` に hover が無かった旧実装との不整合を解消）。
+                // item と同じ未選択面 hover 色。
                 hover_bg_muted(),
             ],
         )
@@ -469,11 +453,10 @@ fn recipe() -> SlotRecipe {
         .state(
             "item",
             StateCondition::FocusVisible,
-            // イシュー #1532: outline 直書きを共通フォーカスリングトークン
-            // 経由の canonical ヘルパへ置換（`FocusRingColor::Palette`。
-            // pagination は root に palette 軸を持つため toggle_group の
-            // item と同じ選定。フォールバック値は旧実装と同一のため新
-            // トークン未定義の既存カスタムテーマでも見た目は不変）。
+            // 共通フォーカスリングトークン経由の canonical ヘルパ
+            // （`FocusRingColor::Palette`。pagination は root に palette 軸を
+            // 持つため toggle_group の item と同じ選定。フォールバック値は
+            // 新トークン未定義の既存カスタムテーマでも見た目が不変な値）。
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
         .state(
@@ -905,7 +888,7 @@ mod tests {
     // --fandhe-pagination-item-font-size は item/prev-trigger/next-trigger
     // すべてに反映される」を base スタイルの実体で保証する回帰テスト
     // （Size::Sm/Lg 指定時に Prev/Next ラベルのテキストサイズが変わらない
-    // 見た目不整合の再発防止、Cursor Bugbot 指摘対応）。
+    // 見た目不整合の再発防止）。
     #[test]
     fn prev_and_next_trigger_inherit_item_font_size_variable() {
         let css = stylesheet();

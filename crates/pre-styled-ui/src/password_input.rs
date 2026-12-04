@@ -1,6 +1,6 @@
-//! styled PasswordInput（headless ラッパー、イシュー #740、親 #520/#736）。
+//! styled PasswordInput（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::password_input`（イシュー #740）の Label /
+//! `fandhe_frontend_headless_ui::password_input` の Label /
 //! Control / Input / VisibilityTrigger / Indicator 5 anatomy パーツ
 //! （headless 側は Root を含む 6 パーツ）をそのまま再エクスポートし、
 //! [`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠は
@@ -16,7 +16,7 @@
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::password_input::PasswordInput`] は
 //! **あえて**再エクスポートしない（[`crate::switch`] の `Switch` 非再
-//! エクスポートと同じ理由、イシュー #708 の判断を踏襲）。`PasswordInput` は
+//! エクスポートと同じ理由）。`PasswordInput` は
 //! `.root(props, attrs, children)` 等の inherent メソッドを持つが、これは
 //! headless 自由関数 `root` へそのまま委譲するのみで `size`/`palette`
 //! variant クラスを一切付与しない未スタイルの実体である。本モジュールが
@@ -28,7 +28,7 @@
 //! import し、実際の描画は本モジュールの styled [`root`]（および再
 //! エクスポート済みのパーツ関数）を組み合わせて構築すること。
 //!
-//! 型付き autocomplete（`webauthn` 付与、#3815/#3817）は headless の
+//! 型付き autocomplete（`webauthn` 付与）は headless の
 //! `input_with_autocomplete` と `AutocompleteToken`/`AutocompleteField` を
 //! 透過再エクスポートする。任意 `&str` を受ける経路は持たない。
 //!
@@ -39,8 +39,7 @@
 //! `control`/`visibility-trigger` への状態連動規則もこの語彙に合わせて
 //! `data-state="visible"` を条件とする。
 //!
-//! # `control` の `focus-within` リング（イシュー #740、`crate::radio_group`
-//! と同じ判断）
+//! # `control` の `focus-within` リング（`crate::radio_group` と同じ判断）
 //!
 //! [`crate::recipe::StateCondition::FocusWithin`] を `control` へ登録する。
 //! `input`（実フォーカスを受けるネイティブ `<input>`）は `control` の子孫
@@ -55,7 +54,7 @@
 //! スコープ custom property（CSS の通常のプロパティ継承により `control`/
 //! `input` へ伝わる）経由で寸法を切り替える。`palette`（[`ColorPalette`]）は
 //! 既存の [`crate::recipe::palette_scale_declarations`]（chakra-ui virtual token
-//! 方式、#606）を `root` へ登録し、表示中の `visibility-trigger` の色・
+//! 方式）を `root` へ登録し、表示中の `visibility-trigger` の色・
 //! `control` のフォーカスリング色を `var(--fandhe-palette, ...)` 経由で
 //! 切り替える。`base`/`state` 規則の `var()` にはいずれも Md サイズ・Accent
 //! パレット相当のフォールバック値を書き、styled `root` を経由しない headless
@@ -65,24 +64,22 @@
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - クライアント側の click → dispatch 配線（`fandhe-frontend-wasm-full`）。
-//! - `examples/headless-pre-styled-ui` への PasswordInput 追加（#608/#609 と
-//!   同じ後続分離、crates.io 版依存のため公開後にしか追随できない）。
+//! - `examples/headless-pre-styled-ui` への PasswordInput 追加（crates.io 版
+//!   依存のため公開後にしか追随できない）。
 //!
-//! # スタイル調整 (1/2): 入力枠と可視切り替えトリガー（イシュー #1487、親
-//! #1486、`docs/design/pre-styled-ui-interaction-visual-language.md`）
+//! # スタイル調整 (1/2): 入力枠と可視切り替えトリガー
 //!
-//! Phase 2 で確立済みの共通ビジュアル言語ヘルパ（[`crate::recipe`]）へ
-//! `control`/`visibility-trigger` を追随させた。兄弟イシュー #1488（2/2）が
-//! `indicator`（強度インジケータ）と `Size` variant 群を担当するため、本
-//! イシューはそれらに一切触れない。
+//! 共通ビジュアル言語ヘルパ（[`crate::recipe`]、
+//! `docs/design/pre-styled-ui-interaction-visual-language.md`）へ
+//! `control`/`visibility-trigger` を追随させる。`indicator`（強度インジケータ）と
+//! `Size` variant 群は下記 (2/2) 節の担当。
 //!
-//! - **色**: `control` の `border-radius` を生リテラル `0.375rem` から
-//!   `var(--fandhe-radius-md)` トークン参照へ置換した（combobox #1744 と
-//!   同形）。
-//! - **フォーカス**: `control` の `:focus-within` リングを手書きの
-//!   `outline: 2px solid var(--fandhe-palette, ...)` から
+//! - **色**: `control` の `border-radius` は生リテラル `0.375rem` ではなく
+//!   `var(--fandhe-radius-md)` トークン参照（combobox と同形）。
+//! - **フォーカス**: `control` の `:focus-within` リングは手書きの
+//!   `outline: 2px solid var(--fandhe-palette, ...)` ではなく
 //!   [`crate::recipe::focus_ring_declarations`]`(FocusRingColor::Palette,
-//!   FocusRingOffset::Outside)` の canonical 形へ置換した。`palette`
+//!   FocusRingOffset::Outside)` の canonical 形。`palette`
 //!   軸を公開する部品のため `Palette` を選ぶ（[`crate::radio_group`] と
 //!   同じ判断）。`input`（実フォーカスを受けるネイティブ `<input>`）の
 //!   `outline: none` はあえて維持する（祖先 `control` の canonical リング
@@ -90,84 +87,76 @@
 //!   pre-styled-ui-focus-ring-and-size-conventions.md` §3 参照）。
 //! - **hover**: `visibility-trigger`（クリック操作を担うゴーストアイコン
 //!   ボタン）へ [`crate::recipe::hover_bg_muted`] +
-//!   `.state(visibility-trigger, StateCondition::Hover,
-//!   hover_surface_declarations())` を追加した。参照 3 サイト（chakra-ui /
+//!   `.state(visibility-trigger, StateCondition::Hover, hover_surface_declarations())`
+//!   を持たせる。参照 3 サイト（chakra-ui /
 //!   ark-ui / Radix）とも toggle をゴーストアイコンボタンとして hover
 //!   背景を持つため。**`control` 自体へは hover を付けない**（テキスト
 //!   入力面であり参照サイトもこの面自体への hover 表現を持たない、
 //!   combobox 1/2 と同一判断）。
-//! - **disabled**: `control`/`visibility-trigger` の `[data-disabled]` を
-//!   生の `cursor: not-allowed; opacity: 0.5` から
-//!   [`crate::recipe::disabled_declarations`] 経由へ置換した（`control`
-//!   のみ）。`visibility-trigger` は `control` の子孫であり、自身にも
+//! - **disabled**: `control` のみ [`crate::recipe::disabled_declarations`]
+//!   経由。`visibility-trigger` は `control` の子孫であり、自身にも
 //!   `opacity: 0.5` を持つと `control` の減光と乗算され `0.25` へ二重
-//!   減光する既存不整合があったため、`visibility-trigger` 側は
-//!   `cursor: not-allowed` のみへ変更し `opacity` を持たせない
-//!   （date-input #1469 と同型の判断）。`input` の `[data-disabled]` へは
+//!   減光するため、`cursor: not-allowed` のみで `opacity` を持たせない
+//!   （date-input と同型の判断）。`input` の `[data-disabled]` へは
 //!   `disabled_declarations()` を付けない（同じ二重減光回避、祖先
 //!   `control` の opacity 継承のみに委ねる）。
-//! - **トランジション**: `control` の生 `transition: border-color 0.15s`
-//!   を除去し、別 `.base` 呼び出しで
+//! - **トランジション**: `control` は別 `.base` 呼び出しの
 //!   `transition_declarations("border-color, background",
-//!   MotionDuration::Fast)` を純追加した。`visibility-trigger` にも
+//!   MotionDuration::Fast)`、`visibility-trigger` は
 //!   `transition_declarations("background, color", MotionDuration::Fast)`
-//!   を新規追加した（combobox 1/2 のパターン）。
+//!   （combobox 1/2 のパターン）。
 //!
-//! 意図的に合わせなかった点（親 #1486 チェックリストの担当範囲外）:
+//! 意図的に合わせなかった点:
 //!
 //! - **variant 軸**（chakra `outline`/`subtle`/`flushed` 相当）は追加しない
 //!   （`root()` シグネチャ変更を伴う破壊的変更のため、Forms 家族横断の軸
 //!   語彙判断を部品単独で先行しない）。
-//! - **size / palette スケール**は触らない（size は #1488 の担当。palette
-//!   は既存の virtual token 方式で参照サイト水準）。
+//! - **size / palette スケール**は本節では触らない（size は下記 (2/2) 節。
+//!   palette は既存の virtual token 方式で参照サイト水準）。
 //!
-//! # スタイル調整 (2/2): indicator と Size variant 群（イシュー #1488、親
-//! #1486）
+//! # スタイル調整 (2/2): indicator と Size variant 群
 //!
-//! 1/2（#1487）が `control`/`visibility-trigger` を担当済みのため、本
-//! イシューは `indicator`（可視状態インジケータ）と `Size` variant 群
-//! （root スコープ custom property 定義）のみを担当する。
+//! `indicator`（可視状態インジケータ）と `Size` variant 群（root スコープ
+//! custom property 定義）のみを担当する。`control`/`visibility-trigger` は
+//! 上記 (1/2) 節。
 //!
-//! - **`strength-*`（強度メーター）は実装しない**: イシュータイトルの
-//!   「強度インジケータ」について、現行の anatomy（headless-ui /
-//!   pre-styled-ui とも）に強度メーター（chakra-ui の
-//!   `PasswordStrengthMeter` 相当）のパートは存在しない。存在するのは
-//!   可視状態インジケータの `indicator` パート（`aria-hidden="true"`
-//!   固定の装飾用 span、`data-state="visible"/"hidden"` を持つ）のみで
-//!   ある。強度メーター相当のパート新設は headless-ui の anatomy 変更で
-//!   あり本イシューの対象ファイル（本モジュール + golden テスト）の
-//!   範囲外のため、既存 open イシュー #1614（headless-ui password-input
-//!   の anatomy / `data-*` 突合）へ判断を委ねる（新規イシュー起票は
-//!   しない）。本イシューでは既存 `indicator` パートのスタイル是正 +
-//!   Size variant のトークンスケール移行に限定する。
+//! - **`strength-*`（強度メーター）は実装しない**: 「強度インジケータ」に
+//!   ついて、現行の anatomy（headless-ui / pre-styled-ui とも）に強度メーター
+//!   （chakra-ui の `PasswordStrengthMeter` 相当）のパートは存在しない。
+//!   存在するのは可視状態インジケータの `indicator` パート
+//!   （`aria-hidden="true"` 固定の装飾用 span、`data-state="visible"/"hidden"`
+//!   を持つ）のみである。強度メーター相当のパート新設は headless-ui の
+//!   anatomy 変更であり本モジュール + golden テストの範囲外のため、既存
+//!   open イシュー #1614（headless-ui password-input の anatomy / `data-*`
+//!   突合）へ判断を委ねる（新規イシュー起票はしない）。本モジュールは
+//!   既存 `indicator` パートのスタイルと Size variant のトークンスケールに
+//!   限定する。
 //! - **サイズ（Size variant 群）**: root スコープ custom property
-//!   （`--fandhe-password-input-height`/`-padding-x`/`-font-size`）の値を、
-//!   部品ローカルの生 rem リテラルから、イシュー #1678 で確立済みの共通
-//!   size トークン（`--fandhe-size-control-height/padding-x/font-size-*`、
-//!   `crate::theme::DEFAULT_SIZES`）参照へ置換した。input（#1482）・
-//!   native-select（#1763）と同一のフォールバック付き参照形
-//!   （`var(--fandhe-size-control-height-xs, 2rem)` 等）を用いる。
-//!   xs の高さが 1.5rem → 2rem、xl が 3.5rem → 3rem 等、寸法が共通
-//!   スケールへ揃う視覚変更を意図的に行う（input #1482 と同一判断）。
-//!   root スコープ custom property へ書き込み CSS の通常のプロパティ
-//!   継承で `control`/`input` へ伝える機構自体は password-input 固有の
-//!   正当な設計のため維持し、値のみを置換した。base 規則側のフォール
-//!   バックも `var(--fandhe-password-input-height, var(--fandhe-size-control-height-md,
-//!   2.5rem))` の形へ、共通トークン→固定値の 2 段チェーンとして整合
-//!   させた（styled `root` を経由しない headless 直接利用時の fail-safe
-//!   を md 相当で維持する）。
-//! - **状態（data-*）**: `indicator` に
+//!   （`--fandhe-password-input-height`/`-padding-x`/`-font-size`）の値は、
+//!   共通 size トークン（`--fandhe-size-control-height/padding-x/font-size-*`、
+//!   `crate::theme::DEFAULT_SIZES`）参照で、input・native-select と同一の
+//!   フォールバック付き参照形（`var(--fandhe-size-control-height-xs, 2rem)`
+//!   等）を用いる。xs の高さが 1.5rem → 2rem、xl が 3.5rem → 3rem 等、
+//!   寸法が共通スケールへ揃う視覚変更を意図的に行う（input と同一判断）。
+//!   root スコープ custom property へ書き込み CSS の通常のプロパティ継承で
+//!   `control`/`input` へ伝える機構自体は password-input 固有の正当な設計
+//!   のため維持する。base 規則側のフォールバックも
+//!   `var(--fandhe-password-input-height, var(--fandhe-size-control-height-md,
+//!   2.5rem))` の形の、共通トークン→固定値の 2 段チェーンとする
+//!   （styled `root` を経由しない headless 直接利用時の fail-safe を md 相当
+//!   で維持する）。
+//! - **状態（data-*）**: `indicator` の
 //!   `.state("indicator", StateCondition::AttrEq("data-state", "visible"), ...)`
-//!   を追加し、`visibility-trigger` の同名規則とそろえた。
-//! - **トランジション**: 別 `.base` 呼び出しで
-//!   `transition_declarations("color", MotionDuration::Fast)` を純追加
-//!   した（combobox #1744 パターン踏襲）。
+//!   は `visibility-trigger` の同名規則とそろえる。
+//! - **トランジション**: 別 `.base` 呼び出しの
+//!   `transition_declarations("color", MotionDuration::Fast)`
+//!   （combobox と同パターン）。
 //! - **hover / フォーカス / disabled**: `indicator` は非インタラクティブ
 //!   （`aria-hidden` 固定の装飾 span）のため付与しない。disabled は
 //!   祖先 `control` の opacity 0.5 継承のみに委ね、二重減光を作らない
-//!   （1/2 の `visibility-trigger` と同じ判断）。
-//! - **variant 軸**: 1/2 と同じ理由（Forms 家族横断の語彙判断を部品
-//!   単独で先行しない）で見送りを継承する。
+//!   （(1/2) の `visibility-trigger` と同じ判断）。
+//! - **variant 軸**: (1/2) と同じ理由（Forms 家族横断の語彙判断を部品
+//!   単独で先行しない）で見送る。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
