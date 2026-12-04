@@ -1,7 +1,6 @@
-//! styled Item（shadcn/ui `Item` 相当。イシュー #2066、親 #2064、祖父
-//! トラッキング参照軸 #2001。headless 側 anatomy は #2065）。
+//! styled Item（shadcn/ui `Item` 相当。イシュー #2066）。
 //!
-//! `fandhe_frontend_headless_ui::item`（#2065）が出力する
+//! `fandhe_frontend_headless_ui::item` が出力する
 //! `data-scope="item"` の 10 slot（`root`/`media`/`content`/`title`/
 //! `description`/`actions`/`header`/`footer`/`group`/`separator`）へ、
 //! shadcn/ui `Item` の意匠（media + title/description + actions からなる
@@ -16,9 +15,8 @@
 //!
 //! # 状態機械を持たない理由
 //!
-//! headless [`fandhe_frontend_headless_ui::item`] 自身が状態機械を持たない
-//! 静的な自由関数群であるため、本モジュールもその設計をそのまま継承する
-//! （[`crate::input_group`] モジュール doc と同型の判断）。
+//! headless [`fandhe_frontend_headless_ui::item`] が状態機械を持たない静的な
+//! 自由関数群のため、本モジュールも持たない（[`crate::input_group`] と同型）。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
@@ -31,19 +29,17 @@
 //!
 //! headless `item::root` は `data-variant`（`default`/`outline`/`muted`）と
 //! `data-size`（`default`/`sm`）を、`item::media` は `data-variant`
-//! （`default`/`icon`/`image`）を固定出力済み（`crates/headless-ui/src/item.rs`）。
+//! （`default`/`icon`/`image`）を固定出力する（`crates/headless-ui/src/item.rs`）。
 //! 本モジュールはこれらを [`StateCondition::AttrEq`] で**参照するのみ**とし、
 //! class ベースの [`SlotRecipe::variant`]/[`SlotRecipe::size_variants`] を
 //! 持たない（`docs/design/pre-styled-ui-data-attr-vocabulary.md` §2.2
-//! 「役割 B: 参照のみ」）。したがって 10 パーツすべて見た目クラスを付与
-//! しない同名再定義であり、[`crate::input_group`] と同じパターンを踏襲する。
+//! 「役割 B: 参照のみ」）ため、10 パーツすべて見た目クラスを付与しない
+//! （[`crate::input_group`] と同じパターン）。
 //!
 //! `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4 (b) は
-//! container 部品に 5 段 `Size` 軸を求めるが、item の size は headless層が
+//! container 部品に 5 段 `Size` 軸を求めるが、item の size は headless 層が
 //! shadcn 語彙（`default`/`sm` の 2 値）として `data-size` に固定済みのため、
-//! 本モジュール側に並行する class ベース [`crate::recipe::Size`] 軸を新設
-//! しない（二重符号化の回避）。
-//!
+//! class ベース [`crate::recipe::Size`] 軸を並行して新設しない（二重符号化の回避）。
 //! `docs/design/pre-styled-ui-data-attr-vocabulary.md` の規約 B-2（同名属性は
 //! 同一意味論でのみ再利用、[`crate::menu`] rustdoc 参照）は
 //! **pre-styled-only 語彙**に対する規約であり、`data-variant`/`data-size` は
@@ -53,11 +49,9 @@
 //! その 2）
 //!
 //! [`SlotRecipe`] は `[href]:hover` の複合条件を表現できないため、
-//! [`crate::badge::link`] と同じ [`StateCondition::Attr`]`("href")` パターンを
-//! 踏襲する: `root` base で `--fandhe-item-bg`/`--fandhe-item-hover-bg` の
-//! 2 個の custom property を定義し、`hover` 規則は
-//! `background: var(--fandhe-item-hover-bg, var(--fandhe-item-bg))` の
-//! ように fallback 付きで参照する。
+//! [`crate::badge::link`] と同じ [`StateCondition::Attr`]`("href")` パターンで、
+//! `root` base に `--fandhe-item-bg`/`--fandhe-item-hover-bg` の 2 個の custom
+//! property を定義し、`hover` 規則は fallback 付きで参照する。
 //!
 //! **落とし穴（golden・unit テストで固定する不変条件）**: hover 規則を
 //! `var(--fandhe-item-hover-bg)` 単独（fallback なし）にすると、`href` を
@@ -69,28 +63,25 @@
 //! # slot 別の意匠
 //!
 //! - `root`: flex 行コンテナ。`data-size="sm"` で padding/gap を縮小。
-//!   `data-variant="outline"` は枠線色、`data-variant="muted"` は背景色を
-//!   custom property 経由で切り替える。`[href]` は `cursor: pointer` +
-//!   下線解除 + hover 背景 + `:focus-visible` リングを追加する。
-//! - `media`: アイコン・画像・アバターの入れ物。`data-variant="icon"`/
-//!   `"image"` で固定サイズ・背景・角丸を切り替える。`image` variant は
-//!   子 `img` へ `object-fit: cover` を当てる raw CSS 追記を持つ（下記
+//!   `data-variant="outline"` は枠線色、`"muted"` は背景色を custom property 経由で
+//!   切り替える。`[href]` は `cursor: pointer` + 下線解除 + hover 背景 +
+//!   `:focus-visible` リングを追加する。
+//! - `media`: `data-variant="icon"`/`"image"` で固定サイズ・背景・角丸を切り替える。
+//!   `image` は子 `img` へ `object-fit: cover` を当てる raw CSS 追記を持つ（下記
 //!   「raw CSS 追記の理由」節）。
 //! - `content`/`title`/`description`/`actions`/`header`/`footer`: レイアウト
 //!   専用の base 宣言のみ（状態規則を持たない）。
-//! - `group`: 複数 `root` の縦並びコンテナ（gap なし。区切りは
-//!   `separator` が担う）。
+//! - `group`: 複数 `root` の縦並びコンテナ（gap なし。区切りは `separator` が担う）。
 //! - `separator`: [`crate::separator`](mod@crate::separator) と同型の水平固定線。
 //!
 //! # raw CSS 追記の理由（[`SlotRecipe`] が子結合子を表現できないため）
 //!
 //! [`SlotRecipe`] はコンポーネント自身の slot にしか宣言を登録できず、
-//! 子孫（`media` 配下の `img`）を対象にした宣言を組めない。[`crate::input_group`]
-//! と同型のパターンで、[`stylesheet`] は `recipe().css()` の出力へ
-//! [`crate::css::serialize_rule`] を使った素の子結合子（`>`）セレクタを
-//! 追記する。対象は `media[data-variant="image"] > img` の 1 セレクタのみ
-//! （`serialize_rule` は selector 文字列を検証しないため静的リテラルのみを
-//! 使う）。
+//! 子孫（`media` 配下の `img`）を対象にできない。[`crate::input_group`] と同型で、
+//! [`stylesheet`] は `recipe().css()` の出力へ [`crate::css::serialize_rule`] による
+//! 素の子結合子（`>`）セレクタを追記する。対象は
+//! `media[data-variant="image"] > img` の 1 セレクタのみ（`serialize_rule` は
+//! selector 文字列を検証しないため静的リテラルのみを使う）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -99,8 +90,8 @@
 //!   経由する。`raw_html()` は使用しない。`href` のスキーム検証・
 //!   `external` の `target`/`rel` 不可分付与は headless 層に委ねる
 //!   （本モジュールは `href` を再合成・再マージしない）。
-//! - 呼び出し側 `class` は `drop_class_attr` で除去してから headless
-//!   関数へ委譲する（10 パーツすべて）。
+//! - 呼び出し側 `class` は 10 パーツすべて `drop_class_attr` で除去してから
+//!   headless 関数へ委譲する。
 //! - [`stylesheet`] が組み立てる CSS 宣言・selector 断片はすべて
 //!   コンパイル時静的リテラルであり、[`crate::css::decl`]/
 //!   [`crate::css::serialize_rule`] の検証を通る値のみを使う。
@@ -108,7 +99,7 @@
 //! # スコープ外
 //!
 //! - `asChild` 相当機能（`docs/policy/intentional-non-adoption.md` §3.25
-//!   Slot 行は保留継続、headless #2065 の判断を踏襲）。
+//!   Slot 行は保留継続、headless 側の判断を踏襲）。
 //! - [`SlotRecipe`] への `[href]:hover` 複合条件 variant 追加（custom
 //!   property 間接参照で代替できたため見送り）。
 //! - wasm-full 配線・`examples/headless-pre-styled-ui` への item 追加。

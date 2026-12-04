@@ -1,17 +1,14 @@
-//! styled Input（イシュー #737、親 #736、祖父トラッキング #726）。
+//! styled Input（イシュー #737）。
 //!
-//! `fandhe_frontend_headless_ui::field::input`（#538/#602）が出力する
+//! `fandhe_frontend_headless_ui::field::input` が出力する
 //! `data-scope="field"` `data-part="input"` の 1 パーツへ、`variant`/`size`
 //! variant クラスと既定 CSS を重ねる薄い委譲層である。
 //!
 //! # 状態機械を持たない理由
 //!
-//! ark-ui/chakra-ui の `Input` はブラウザネイティブの `<input>` 挙動
-//! （フォーカス・入力・フォーム送信）をそのまま尊重する部品であり、
-//! headless [`fandhe_frontend_headless_ui::field`] 自身も「props から決定的に
-//! マークアップを組み立てる純粋関数群」（状態機械なし、`field.rs` モジュール
-//! doc 参照）として実装されている。本モジュールもその設計をそのまま継承し、
-//! [`crate::checkbox`]/[`crate::switch`] のような開閉・選択状態を持たない。
+//! ネイティブ `<input>` 挙動をそのまま尊重する部品であり、headless
+//! [`fandhe_frontend_headless_ui::field`] も状態機械を持たない（`field.rs`
+//! モジュール doc 参照）。[`crate::checkbox`]/[`crate::switch`] のような開閉・選択状態も持たない。
 //!
 //! # `field` scope を共有する理由（recipe scope の設計判断）
 //!
@@ -25,8 +22,7 @@
 //!
 //! アクセシビリティ配線（`id`・ネイティブ `disabled`/`required`/`readonly`・
 //! `aria-invalid`・`aria-describedby`・`data-*` フラグ）は headless
-//! `field::input` へすべて委譲し、本モジュールは見た目（variant クラス・
-//! 既定 CSS）の登録のみを担う。二重実装によるドリフトを作らない。
+//! `field::input` へすべて委譲し、本モジュールは見た目の登録のみを担う。
 //!
 //! `color-palette` 軸は提供しない（`crate::lib` 「複合部品の variant
 //! 統一方針」§3 参照: palette は選択・チェック状態を示す部品向けで、フォーム
@@ -34,13 +30,12 @@
 //!
 //! # 参考サイト基準への調整（イシュー #1482）
 //!
-//! chakra-ui v3 Input / Radix Themes text-field と視覚比較し、Phase 0
-//! で確定した共通基盤（[`crate::recipe::focus_ring_declarations`]・
+//! chakra-ui v3 Input / Radix Themes text-field と視覚比較し、共通基盤
+//! （[`crate::recipe::focus_ring_declarations`]・
 //! [`crate::recipe::disabled_declarations`]・
-//! [`crate::recipe::transition_declarations`]・#1678 の
-//! `--fandhe-size-control-height/padding-x/font-size-*` トークン）へ
-//! 移行した。date-input #1469（[`crate::date_input`]）・button #1447
-//! （[`crate::button`](mod@crate::button)）と同型。
+//! [`crate::recipe::transition_declarations`]・
+//! `--fandhe-size-control-height/padding-x/font-size-*` トークン）を使う。
+//! [`crate::date_input`]・[`crate::button`](mod@crate::button) と同型。
 //!
 //! - **hover（意図的非採用）**: hover 背景は付与しない。
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` の判定基準
@@ -56,10 +51,8 @@
 //!
 //! # shadcn/ui 突合（イシュー #2015）
 //!
-//! shadcn/ui（補完参照〔イシュー #2015 時点の位置づけ。2026-09-07 のユーザー
-//! 判断〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〕）と
+//! shadcn/ui（chakra-ui / Radix Themes と並ぶ主基準の 1 つ。
+//! `docs/design/shadcn-reference-adoption-policy.md` §8）と
 //! 突合し、以下はいずれも意図的に非採用と判定した。
 //!
 //! - **file input のボタン装飾（意図的非採用）**: shadcn は
@@ -73,39 +66,37 @@
 //!   ネイティブ file ボタンのクリッピングは確認されなかったため、CSS の
 //!   追加調整も行わない。
 //! - **`aria-invalid` の box-shadow リング（意図的非採用）**: 本フレーム
-//!   ワークのフォーカスリング規約（#1424、
+//!   ワークのフォーカスリング規約（
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）は
 //!   実装手段を `outline` へ統一し、新規に `box-shadow` によるリングを
 //!   追加しない方針を確定済み（`forced-colors: active` で `outline` は
 //!   強制描画されるが `box-shadow` は消える高コントラスト要件が根拠）。
 //!   既存の `data-invalid` → `border-color` のみを維持する。
 //! - **button 併記（Input Group、意図的非対応）**: shadcn の Input+Button
-//!   横並びパターンは Phase 4 `#2061`（`input-group` 新設、未実装）の
-//!   管轄であり、本部品単体では既存部品の組み合わせによる再現手段がない。
-//!   `#2061` 完了後に再評価する。
-//! - **size 段階（差分なし）**: 既存 xs〜xl の 5 段（#1678）が shadcn の
+//!   横並びは [`crate::input_group`](mod@crate::input_group) が担い、本部品
+//!   単体では持たない。
+//! - **size 段階（差分なし）**: 既存 xs〜xl の 5 段が shadcn の
 //!   `h-9` + `sm` の 2 段を包含済み。
 //!
 //! # shape 軸（イシュー #3120）
 //!
-//! 部品横断の `shape` 軸（[`crate::recipe::Shape`]、出所 #3117）を
-//! 純追加した。`Pill`（`border-radius: var(--fandhe-radius-full)`）・
+//! 部品横断の `shape` 軸（[`crate::recipe::Shape`]）を持つ。
+//! `Pill`（`border-radius: var(--fandhe-radius-full)`）・
 //! `Circle`（`50%` + `aspect-ratio: 1 / 1` + size ごとの compound variant
-//! による `width` 固定）の 2 段を持ち、既定 `None`（[`InputProps::shape`]）
-//! は class を出さない（`recipe()` が `default_variant(Shape::...)` を
-//! 登録していないため、`input()` 側も `Some(shape)` のときのみ selection
-//! へ加える。両方の意図的な不在により既存 HTML はバイト不変）。
+//! による `width` 固定）の 2 段で、既定 `None`（[`InputProps::shape`]）は
+//! class を出さない（`recipe()` が `default_variant` を登録せず、`input()` も
+//! `Some(shape)` のときだけ selection へ加えるため既存 HTML はバイト不変）。
 //! `InputVariant::Flushed` と併用した場合は宣言登録順により shape の
-//! `border-radius` が後勝ちする。`Circle` は `Shape::Circle` × `Size` の
-//! compound variant（5 段）で `width` を選択中 size の確定 `height` と
-//! 同値に固定し、ネイティブ `<input>` の固有幅に起因する楕円化を防ぐ
-//! （codex レビュー是正、button `icon_button`/`close_button` と同型の解法）。
+//! `border-radius` が後勝ちする。`Circle` は `Size` ごとの compound variant
+//! （5 段）で `width` を選択中 size の確定 `height` と同値に固定し、
+//! ネイティブ `<input>` の固有幅に起因する楕円化を防ぐ
+//! （button `icon_button`/`close_button` と同型）。
 //!
 //! # `SubtleFlushed` variant（イシュー #3122）
 //!
-//! Blocks 取り込み対応表 R1043（淡色背景＋下線のみの入力欄）向けに
-//! `InputVariant::SubtleFlushed` を純追加した。`Subtle` の背景宣言と
-//! `Flushed` の下線宣言をそのまま合成するのみで、新規トークンは作らない
+//! Blocks 取り込み対応表 R1043（淡色背景＋下線のみの入力欄）向けの
+//! `InputVariant::SubtleFlushed`。`Subtle` の背景宣言と `Flushed` の
+//! 下線宣言をそのまま合成するのみで、新規トークンは作らない
 //! （既存 3 値・既存出力はバイト不変）。
 
 use crate::class_attr::drop_class_attr;
@@ -170,14 +161,14 @@ pub struct InputProps {
     pub variant: InputVariant,
     /// サイズ variant（既定 `Md`）。
     pub size: Size,
-    /// 共通 shape 軸（イシュー #3117、input 登録は #3120）。`None`
+    /// 共通 shape 軸。`None`
     /// （既定）は現行の角丸（`--fandhe-radius-md`）のまま class を追加
     /// 出力しない。`Some(Shape::Pill)` は両端を最大まで丸める（検索入力
     /// 等の pill 形状）。`Some(Shape::Circle)` は真円（`aspect-ratio: 1 / 1`
     /// + `text-align: center` に加え、size ごとの compound variant で
     ///   `width` を選択中 `Size` の確定 `height` と同値へ固定し真円を保証する。
     ///   ネイティブ `<input>` は固有幅を持つため `aspect-ratio` 単体では真円に
-    ///   ならない、codex レビュー是正）。`Flushed` と併用した場合は
+    ///   ならない）。`Flushed` と併用した場合は
     ///   `border-radius` 宣言の登録順（Flushed → shape）により shape が
     ///   後勝ちする。
     pub shape: Option<Shape>,
@@ -366,8 +357,7 @@ fn recipe() -> SlotRecipe {
                 decl("text-align", "center"),
             ],
         )
-        // Circle × size の compound variant（codex レビュー是正、イシュー
-        // #3120）。ネイティブ `<input>` は `size` 属性由来の固有幅を持つため
+        // Circle × size の compound variant。ネイティブ `<input>` は `size` 属性由来の固有幅を持つため
         // `aspect-ratio: 1 / 1` 単体では真円を保証できない（`width: auto` は
         // 幅が「未確定」にならず、`aspect-ratio` が採用されない）。各 size
         // の確定 `height` と同値を `width` へ明示することで正方形を確定させ
@@ -707,7 +697,7 @@ mod tests {
         assert!(out.contains("border-radius: var(--fandhe-radius-full);"));
     }
 
-    /// codex レビュー是正（イシュー #3120）: `Shape::Circle` は size ごとの
+    /// `Shape::Circle` は size ごとの
     /// compound variant で `width` を確定 `height` と同値に固定し、
     /// ネイティブ `<input>` の固有幅由来の楕円化を防ぐ。
     #[test]
@@ -770,10 +760,9 @@ mod tests {
     #[test]
     fn invalid_input_describedby_target_id_is_rendered_by_error_text() {
         // showcase.rs（docs-site）の invalid デモが `field::input` の
-        // `aria-describedby` 参照先へ `field::error_text` を併設する構成
-        // （PR #783 Bugbot 指摘の再発防止）。再エクスポートした `error_text`
-        // が `input` と同じ `FieldProps` から一貫した id を導出することを
-        // 固定する。
+        // `aria-describedby` 参照先へ `field::error_text` を併設する構成。
+        // 再エクスポートした `error_text` が `input` と同じ `FieldProps` から
+        // 一貫した id を導出することを固定する。
         let mut field = default_field("f");
         field.invalid = true;
         let input_html = render(&input(&InputProps::default(), &field, vec![]));

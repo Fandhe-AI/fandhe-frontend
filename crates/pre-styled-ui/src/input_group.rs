@@ -1,33 +1,29 @@
-//! styled Input Group（イシュー #2063、親 #2061、祖父トラッキング #520。
-//! headless 側 anatomy は #2062）。
+//! styled Input Group（イシュー #2063）。
 //!
-//! `fandhe_frontend_headless_ui::input_group`（#2062）が出力する
+//! `fandhe_frontend_headless_ui::input_group` が出力する
 //! `data-scope="input-group"` の `root`/`addon`/`text`/`button` 4 slot へ、
 //! shadcn/ui の Input Group（参照スクリーンショット
 //! `docs/design/reference-screenshots/shadcn-input-group-{1,2,3}.png`）
-//! の意匠（単一の枠線付きコンテナに枠線なし・透明背景の input/textarea を
-//! 内包し、淡色 addon をその前後に配置する）を重ねる薄い委譲層である。
+//! の意匠（枠線付きコンテナに枠線なし・透明背景の input/textarea を内包し、
+//! 淡色 addon を前後に配置する）を重ねる薄い委譲層である。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由）
 //!
-//! 本モジュールは 4 パーツ（[`root`]/[`addon`]/[`text`]/[`button`]）を
-//! すべて同名再定義する（見た目クラスは付与しないが、呼び出し側 `class` の
-//! 除去は本モジュールの責務のため）。[`InputGroupAlign`]/[`InputGroupProps`]
-//! のみを選択的に再エクスポートする。
+//! 4 パーツ（[`root`]/[`addon`]/[`text`]/[`button`]）をすべて同名再定義する
+//! （見た目クラスは付与しないが、呼び出し側 `class` の除去は本モジュールの
+//! 責務のため）。[`InputGroupAlign`]/[`InputGroupProps`] のみを選択的に再エクスポートする。
 //!
 //! # 状態機械を持たない理由
 //!
-//! headless [`fandhe_frontend_headless_ui::input_group`] 自身が「props から
-//! 決定的にマークアップを組み立てる純粋関数群」（状態機械なし、headless 側
-//! モジュール doc 参照）として実装されているため、本モジュールもその設計を
-//! そのまま継承する（[`crate::fieldset`] モジュール doc と同型の判断）。
+//! headless [`fandhe_frontend_headless_ui::input_group`] が状態機械を持たない
+//! ため、本モジュールも持たない（[`crate::fieldset`] モジュール doc と同型）。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
 //! バリデーション処理・addon クリックで input へフォーカスを移す JS 配線
 //! （`fandhe-frontend-wasm-full` 側の関心）は実装しない。headless が出力する
-//! `data-*` を CSS セレクタとして参照するだけで見た目を切り替える。本モジュール
-//! 自身は独自の `data-*` を一切出力しない。
+//! `data-*` を CSS セレクタとして参照するだけで、本モジュール自身は独自の
+//! `data-*` を一切出力しない。
 //!
 //! # variant 軸: 持たない
 //!
@@ -36,7 +32,7 @@
 //! 「子の寸法に従属するレイアウト部品」に該当。高さ・文字サイズは内側の
 //! [`crate::input`](mod@crate::input)/[`crate::textarea`](mod@crate::textarea) の `size` に従属する）。このため
 //! [`crate::visually_hidden`] と同型に、4 パーツとも見た目クラスを一切
-//! 付与しない（呼び出し側 `class` は `drop_class_attr` で除去のみ行う）。
+//! 付与しない。
 //!
 //! # レイアウト設計（`flex-wrap` + `order` + `flex: 1 1 0%`）
 //!
@@ -47,97 +43,85 @@
 //! 内側コントロール（headless `field::input`/`field::textarea`。下記
 //! 「raw CSS 追記の理由」節）は `flex: 1 1 0%` とし、`flex-basis` を
 //! **必ず `0%`**（`auto` にしない）にする: [`crate::input`](mod@crate::input)/
-//! [`crate::textarea`](mod@crate::textarea) の base は `width: 100%` を持つため、`flex-grow`
-//! の basis が `auto`（＝`width` を尊重）に解決されると input だけで
-//! 1 行を占有し、inline addon が別行へ折り返されてしまう。
+//! [`crate::textarea`](mod@crate::textarea) の base は `width: 100%` のため、basis が `auto`
+//! だと input だけで 1 行を占有し、inline addon が別行へ折り返される。
 //!
 //! # `:focus-within` リングを受容する理由（参照サイトとの意図的な差分）
 //!
 //! shadcn は `:has(control:focus-visible)` で input 自体のフォーカスに
 //! リング表示を限定するが、[`crate::recipe::SlotRecipe`]/raw CSS のいずれも
-//! `:has()` の先例を持たないため、本モジュールは [`root`] へ単純な
-//! `StateCondition::FocusWithin` を使う。結果として [`addon`] 内の
-//! [`button`] へフォーカスした場合も外周リングが点灯するが、[`button`] 自身
-//! にも `FocusVisible` で inset リングを付けて外側リングと重ならないように
-//! するため、キーボード操作上の弊害はない（意図的に受容、将来 `:has()` の
-//! 先例が生まれた場合の再検討点）。
+//! `:has()` の先例を持たないため、[`root`] へ単純な
+//! `StateCondition::FocusWithin` を使う。[`addon`] 内の [`button`] へ
+//! フォーカスしても外周リングが点灯するが、[`button`] 自身の `FocusVisible`
+//! inset リングと重ならないため弊害はない（意図的に受容。`:has()` の先例が
+//! 生まれた場合の再検討点）。
 //!
 //! # `root` に `disabled_declarations()` を付与しない理由
 //!
 //! 内側の [`crate::input`](mod@crate::input)/[`crate::textarea`](mod@crate::textarea) が `data-disabled` で自前の
-//! `opacity: 0.5` を持つため、`root` にも同じ宣言を重ねると二重に薄くなる
-//! （[`crate::fieldset`] の `root` と同じ判断）。`root` の `[data-disabled]`
-//! は `cursor: not-allowed` のみ。
+//! `opacity: 0.5` を持つため、`root` にも重ねると二重に薄くなる
+//! （[`crate::fieldset`] と同じ判断）。`root` の `[data-disabled]` は
+//! `cursor: not-allowed` のみ。
 //!
 //! # `button` の disabled で opacity を持たない理由
 //!
-//! [`button`] は現状すべての呼び出し箇所（`crates/docs-site` の showcase・
-//! primitive-showcase・原稿）で [`addon`] の子として配置される
-//! （shadcn/ui の `InputGroupButton` が常に `InputGroupAddon` の子である
-//! 構成に倣う）。[`addon`] が `[data-disabled]` で自前の `opacity: 0.5` を
-//! 持つため、内側の [`button`] にも同じ `opacity: 0.5` を重ねると
-//! `0.5 * 0.5 = 0.25` まで減光されてしまい（addon 内の他パーツ、例えば
-//! [`text`] は 0.5 のままで濃さが揃わない）、上記「`root` に
-//! `disabled_declarations()` を付与しない理由」と同型の二重適用になる。
-//! このため [`button`] の `[data-disabled]` は `cursor: not-allowed` のみ
-//! を持ち、減光は外側 [`addon`] の `opacity: 0.5` に一本化する。
+//! [`button`] は [`addon`] の子として配置され（shadcn/ui の `InputGroupButton` に
+//! 倣う）、[`addon`] が `[data-disabled]` で自前の `opacity: 0.5` を持つ。
+//! [`button`] にも重ねると `0.5 * 0.5 = 0.25` まで減光され（[`text`] は 0.5 の
+//! まま）、上記「`root` に `disabled_declarations()` を付与しない理由」と同型の
+//! 二重適用になる。このため [`button`] の `[data-disabled]` は
+//! `cursor: not-allowed` のみとし、減光は外側 [`addon`] に一本化する。
 //!
 //! # raw CSS 追記の理由（[`crate::recipe::SlotRecipe`] が子結合子を
 //! 表現できないため）
 //!
 //! [`SlotRecipe`] はコンポーネント自身の slot にしか宣言を登録できず、
-//! 子孫（内側の [`crate::input`](mod@crate::input)/[`crate::textarea`](mod@crate::textarea)）を対象にした宣言を
-//! 組めない。このため [`stylesheet`] は [`crate::toggle_group::stylesheet`]/
-//! [`crate::number_input::stylesheet`] と同型のパターンで、`recipe().css()`
-//! の出力へ [`crate::css::serialize_rule`] を使った素の子結合子（`>`）
+//! 子孫（内側の [`crate::input`](mod@crate::input)/[`crate::textarea`](mod@crate::textarea)）を対象にできない。
+//! このため [`stylesheet`] は [`crate::toggle_group::stylesheet`]/
+//! [`crate::number_input::stylesheet`] と同型で、`recipe().css()`
+//! の出力へ [`crate::css::serialize_rule`] による素の子結合子（`>`）
 //! セレクタを追記する。対象は 2 セレクタ（`root > field::input`/
-//! `root > field::textarea`）で、内側コントロールの枠線・角丸・背景を
-//! リセットし（`root` 側 1 本の枠線に統一する）、`:focus-visible` の
-//! `outline` も無効化する（リングは `root` の `:focus-within` が担う）。
+//! `root > field::textarea`）で、枠線・角丸・背景をリセットして `root` 側
+//! 1 本の枠線に統一し、`:focus-visible` の `outline` も無効化する
+//! （リングは `root` の `:focus-within` が担う）。
 //!
 //! 追記した `border: 0` は `[data-scope="field"][data-part="input"]`
-//! （[`crate::input`](mod@crate::input) の `variant` クラス経由の宣言、特異度
+//! （[`crate::input`](mod@crate::input) の `variant` クラス経由、特異度
 //! クラス 1 + 属性 2 = (0,3,0)）より高い特異度（`root`/`input` 双方の
-//! `data-scope`/`data-part` 属性 4 個 = (0,4,0)）で確実に上書きする。
-//! `:focus-visible` の `outline: none` も同様に、[`crate::input`](mod@crate::input) 自身の
-//! `:focus-visible` 規則（属性 2 + 擬似 1 = (0,3,0)）より高い特異度
-//! （属性 4 + 擬似 1 = (0,5,0)）で上書きする。
+//! `data-scope`/`data-part` 属性 4 個 = (0,4,0)）で上書きする。
+//! `:focus-visible` の `outline: none` も [`crate::input`](mod@crate::input) 自身の
+//! 規則（属性 2 + 擬似 1 = (0,3,0)）より高い特異度（属性 4 + 擬似 1 =
+//! (0,5,0)）で上書きする。
 //!
 //! 内側 input/textarea の `[data-invalid]` に対する `border-color` 上書き
-//! は追記しない: 上記 `border: 0`（特異度 (0,4,0)）が [`crate::input`](mod@crate::input)/
+//! は追記しない: 上記 `border: 0`（(0,4,0)）が [`crate::input`](mod@crate::input)/
 //! [`crate::textarea`](mod@crate::textarea) の `[data-invalid] { border-color: ... }`
-//! （特異度 (0,3,0)）に常に勝つため、内側コントロールの枠線は幅 0 のまま
-//! であり `border-color` の上書きは dead CSS になる（本リポジトリは dead
-//! な `[data-invalid]` セレクタを golden で否定する先例を持つ、
-//! [`crate::fieldset`] 参照）。invalid の枠線表現は `root` 側 1 本に統一
-//! される。
+//! （(0,3,0)）に常に勝ち枠線は幅 0 のままのため、`border-color` の上書きは
+//! dead CSS になる（dead な
+//! `[data-invalid]` セレクタを golden で否定する先例は [`crate::fieldset`]
+//! 参照）。invalid の枠線表現は `root` 側 1 本に統一される。
 //!
 //! # native_select / select を内包する追加リセット（イシュー #3123）
 //!
 //! 上記 2 セレクタに加え、[`crate::native_select`](mod@crate::native_select)
 //! （`root > field::select`）と [`crate::select`](mod@crate::select)
 //! （`root > select::root > select::control > select::trigger`）を対象にした
-//! 追加リセットを持つ。Blocks 取り込み対応表 R1035/R1036 が要求する「入力欄の
+//! 追加リセットを持つ。Blocks 取り込み対応表 R1035/R1036 の「入力欄の
 //! 前後へ通貨・国選択をインライン配置し外枠を 1 本にする」レイアウトのため
-//! で、input/textarea と異なり `flex: 1 1 0%` は与えない（内容幅のまま
-//! インライン配置する。input と対等に幅を分け合うと select だけで 1 行を
-//! 占有しかねないため）。native_select 側は `flex: 0 1 auto; width: auto`
+//! で、input/textarea と異なり `flex: 1 1 0%` は与えない（input と対等に
+//! 幅を分け合うと select だけで 1 行を占有しかねないため、内容幅のまま）。native_select 側は `flex: 0 1 auto; width: auto`
 //! で base の `width: 100%` を打ち消す。select 側は `root` に
 //! `flex: 0 1 auto` を与えたうえで、枠線・背景のリセットは直下の
 //! `control > trigger` へ子結合子（`>`）のみで限定して行う（子孫結合子
-//! （半角スペース）で `trigger` を広く拾うと、Input Group 直下 Select の
-//! `content` 内へさらに別の Select がネストされた場合、その内側 Select の
-//! `trigger` にまでリセットが波及してしまうため。PR #3558 Codex レビュー
-//! 指摘の回帰防止）。
+//! （半角スペース）だと `content` 内にネストした別の Select の
+//! `trigger` にまでリセットが波及してしまうため）。
 //!
 //! 受容する既知の上限（将来 opt-in を検討する余地はあるが現時点は対象外）:
 //! - select だけを addon と並べる構成では内容幅のまま root 右側に余白が残る
 //! - group 内の select `trigger` は特異度で hover 背景変化を失う
-//!   （input/button と同じく group 内では hover 背景を持たない扱いとして
-//!   受容する）
+//!   （input/button と同じく group 内では hover 背景を持たない扱い）
 //! - `positioner`（dropdown 展開中）へのフォーカスでも `root` の
-//!   `:focus-within` リングが点灯し続けるが、同リングは addon 内 `button`
-//!   でも同様に受容済みであり同型の扱いとする
+//!   `:focus-within` リングが点灯し続ける（addon 内 `button` と同型の受容）
 //!
 //! # セキュリティ不変条件
 //!
@@ -380,7 +364,7 @@ pub fn stylesheet() -> String {
     // トを当てる（同節参照）。子結合子（`>`）のみで繋ぐのは、子孫結合子
     // （` `）だと Input Group 直下 Select の `content`（ポータル先ではなく
     // インライン描画時）内にネストした別の Select の `trigger` にまで
-    // リセットが波及してしまうため（イシュー #3123 PR #3558 レビュー指摘）。
+    // リセットが波及してしまうため。
     const SELECT_ROOT: &str = r#"[data-scope="select"][data-part="root"]"#;
     const SELECT_CONTROL: &str = r#"[data-scope="select"][data-part="control"]"#;
     const SELECT_TRIGGER: &str = r#"[data-scope="select"][data-part="trigger"]"#;

@@ -2,8 +2,7 @@
 //! `docs/policy/intentional-non-adoption.md` §7・
 //! `docs/design/component-coverage-map.md` の保留解除）。
 //!
-//! `fandhe_frontend_headless_ui::json_tree_view`（イシュー #829、
-//! anatomy 突合はイシュー #1661）の [`JsonValue`]・[`TreeView`]・
+//! `fandhe_frontend_headless_ui::json_tree_view` の [`JsonValue`]・[`TreeView`]・
 //! [`render_json`]・[`expanded_to_depth`]・`key`/`colon`/`value` の
 //! 3 anatomy パーツをそのまま再エクスポートし（`pub use ...::*`、
 //! [`crate::tree_view`] と同型の薄い委譲）、[`stylesheet`] で型別配色の
@@ -12,27 +11,23 @@
 //!
 //! # tree_view（#753）styled recipe との関係
 //!
-//! JsonTreeView の構造部（root/tree/branch/branch-control/branch-indicator/
+//! 構造部（root/tree/branch/branch-control/branch-indicator/
 //! branch-content/branch-indent-guide/item/item-indicator、
 //! `data-scope="tree-view"`）は headless 層が [`fandhe_frontend_headless_ui::tree_view`]
-//! の既存パーツ関数をそのまま呼ぶため、[`crate::tree_view::stylesheet`]
-//! （インデント・開閉・選択・focus-visible の CSS）がそのまま適用される。
-//! 本モジュールの [`stylesheet`] は JSON 固有パーツのうち `key`/`value`
-//! （`data-scope="json-tree-view"`）の型別配色のみを追加する（`colon` は
-//! 意図的未スタイル、下記「意図的非採用」節参照）。呼び出し側は
-//! 両方の `stylesheet()` を併用する必要がある（`docs-site` showcase の
-//! 呼び出し例を参照）。
+//! の既存パーツ関数を呼ぶため、[`crate::tree_view::stylesheet`] がそのまま適用される。
+//! 本モジュールの [`stylesheet`] は `key`/`value`（`data-scope="json-tree-view"`）
+//! の型別配色のみを追加する（`colon` は意図的未スタイル、下記「意図的非採用」節
+//! 参照）。呼び出し側は両方の `stylesheet()` を併用する必要がある（`docs-site`
+//! showcase の呼び出し例を参照）。
 //!
 //! # `size`/`color-palette` variant を提供しない
 //!
-//! [`crate::tree_view`] はイシュー #1578 で構造部（`tree`/`branch-control`/
-//! `item` 等）に `size` variant を持つに至ったが、その寸法（行密度・
-//! `tree`/`branch-control`/`item` の `font-size`）は root スコープの CSS
-//! custom property 経由で JsonTreeView が使う構造部にもそのまま継承される
-//! ため、本モジュールが独自の `size` 軸を持つ必要はない。`key`/`value`
-//! （本モジュール固有の 2 パーツ）自体に寸法スケールを適用する基準もない。
-//! `color-palette` は選択状態のアクセント色ではなく型別配色（下記節）が
-//! 責務を担うため、本モジュールでは意図的に持たない。
+//! [`crate::tree_view`] は構造部（`tree`/`branch-control`/
+//! `item` 等）に `size` variant を持ち、その寸法（行密度・`font-size`）は
+//! root スコープの CSS custom property 経由で JsonTreeView の構造部にも継承
+//! されるため、独自の `size` 軸は不要。`key`/`value` 自体に寸法スケールを
+//! 適用する基準もない。`color-palette` は型別配色（下記節）が責務を担うため
+//! 意図的に持たない。
 //!
 //! # 型別配色（受け入れ条件）
 //!
@@ -49,29 +44,24 @@
 //! 参照元は ark-ui（`chakra-ui/ark` リポジトリの
 //! `website/src/components/ui/primitives/json-tree-view.tsx` sva recipe /
 //! `.storybook/modules/json-tree-view.module.css`。chakra-ui・Radix には
-//! 対応部品が存在しない）。実測・是正した点:
+//! 対応部品が存在しない）。調整点:
 //!
-//! 1. **コントラスト不適合の是正**: 旧配色（`--fandhe-color-info`/`-warning`）は
+//! 1. **コントラスト**: `--fandhe-color-info`/`-warning` は
 //!    `theme.rs` の `DEFAULT_COLORS` 実測でライトテーマ時 `info`/`bg` =
 //!    4.03:1・`warning`/`bg` = 3.64:1 となり、本文相当の 4.5:1 を満たさない
 //!    （`theme.rs` の契約テストにも「大字・UI 部品 3:1」ペアとしてのみ登録
 //!    されており、`font-size-sm` の地の文字色としては不適切）。`<palette>-fg-subtle`
 //!    （ark の `fg.<palette>` 相当のテキスト用トークン）はライト 9.4〜10.1:1・
-//!    ダーク 11.0〜13.3:1 を満たすため、`string`/`number`/`boolean` の 3 色を
-//!    `success-fg-subtle`/`info-fg-subtle`/`warning-fg-subtle` へ置換した。
+//!    ダーク 11.0〜13.3:1 を満たすため、`string`/`number`/`boolean` の 3 色は
+//!    `success-fg-subtle`/`info-fg-subtle`/`warning-fg-subtle` を使う。
 //! 2. **monospace フォント**: 参照は `tree`/`key`/`value` 全体が `fontFamily: mono`。
-//!    `tree` 側のフォントは [`crate::tree_view`]（#1578）の所掌のため、本
+//!    `tree` 側のフォントは [`crate::tree_view`] の所掌のため、本
 //!    モジュールは `key`/`value` の 2 パーツにのみ `font-family:
-//!    var(--fandhe-font-font-mono)` を追加した（JSON 表示固有の関心）。
-//! 3. **`key` の太さ**: 参照は `[data-kind="key"]` に `fontWeight: medium`。
-//!    `key` パーツに `font-weight: medium` を追加した。
-//! 4. **`boolean`/`null` の強調**: 参照は `boolean` → `fontWeight: semibold`、
-//!    `null`/`undefined` → `fontWeight: semibold` + `fontStyle: italic`。
-//!    それぞれ追加した。
-//! 5. **`object`/`array`（折りたたみ時の要約表示）の斜体**: 参照の
-//!    `preview-text`（Object/Array 要約）→ `fontStyle: italic` に倣い、
-//!    `data-kind="object"`/`"array"` に `font-style: italic` を追加した
-//!    （色は既定の `fg-muted` を維持）。
+//!    var(--fandhe-font-font-mono)` を追加する（JSON 表示固有の関心）。
+//! 3. **太さ・斜体**: 参照は `key` → `fontWeight: medium`、`boolean` →
+//!    `semibold`、`null`/`undefined` → `semibold` + `italic`、`preview-text`
+//!    （Object/Array の折りたたみ要約）→ `italic`。これに倣い上記「型別配色」節の
+//!    とおり追加する（`object`/`array` の色は既定の `fg-muted` を維持）。
 //!
 //! # 意図的非採用（参考サイト基準からの差分）
 //!
@@ -80,19 +70,18 @@
 //!   `success-fg-subtle` を採用しているため、`key` まで緑にすると同一画面内
 //!   で意味の異なる 2 箇所が同色になり判読性を損なう。当リポジトリでは
 //!   `key` の既定文字色（fg）を維持する。
-//! - **colon（`:`）パーツの装飾を追加しない**: headless #1661 で `colon`
-//!   anatomy パーツ（`data-part="colon"`、固定テキスト `": "`）が追加済み
-//!   （`SLOTS`/`recipe()` へは含めていない）。追加時点で装飾（色・
+//! - **colon（`:`）パーツの装飾を追加しない**: headless 側に `colon`
+//!   anatomy パーツ（`data-part="colon"`、固定テキスト `": "`）がある
+//!   （`SLOTS`/`recipe()` へは含めていない）。装飾（色・
 //!   フォント等）を与える受け入れ条件が定まっていないため、意図的に
 //!   未スタイルのまま据え置く（`key`/`value` の既定色をそのまま継承する
 //!   ブラウザ既定表示となる）。装飾が必要になった時点で本モジュールの
 //!   後続判断として `SLOTS`/`recipe()` へ追加する。
 //! - **`tree`/`branch-control`/`item` の hover・フォーカスリング・
-//!   トランジション・`font-size`**: [`crate::tree_view`] スコープの所掌であり
-//!   （イシュー #1578 で是正済み）、`json-tree-view` スコープには持ち込まない
+//!   トランジション・`font-size`**: [`crate::tree_view`] スコープの所掌であり、
+//!   `json-tree-view` スコープには持ち込まない
 //!   （span への hover は行 hover と競合するため）。
-//! - **`size`/`color-palette` variant**: 上記のとおり不採用を維持する
-//!   （方針は変更なし）。
+//! - **`size`/`color-palette` variant**: 上記のとおり不採用を維持する。
 
 use crate::css::decl;
 use crate::recipe::{SlotRecipe, StateCondition};

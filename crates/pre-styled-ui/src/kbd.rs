@@ -1,4 +1,4 @@
-//! Kbd（イシュー #768、#1436 で参照サイト基準へ調整）: 単一 recipe styled
+//! Kbd（イシュー #768）: 単一 recipe styled
 //! 部品。キーボード入力・ショートカット表示のための `<kbd>` を
 //! `variant`/`size`/`colorPalette` の 3 軸で組み立てる（[`crate::code`](mod@crate::code) と
 //! 同型の単一 recipe パターン）。`class` は
@@ -12,26 +12,22 @@
 //! Radix Themes（`Kbd`、`1`〜`9` size のみ・variant なし・中立色固定）と
 //! スクリーンショット比較した結果を記録する。
 //!
-//! - **サイズ**: 軸を新設した（旧実装は固定 1 段）。共通 [`Size`]（Xs〜Xl
-//!   の 5 段）を使い、badge/tag/code と同一の padding/font-size 進行則
-//!   （#1681）に載せる。既定は `Md`（chakra Kbd の既定 `md` と一致）。
-//!   Radix の `1`〜`9` 9 段は本リポジトリの共通語彙（5 段）へ丸め、9 段の
-//!   精密さは意図的に採用しない（badge/tag/code と同じ判断）。
-//! - **バリアント**: `Raised`（既定）/`Subtle`/`Outline` の 3 値を新設した。
-//!   `Raised` は現行の意匠（枠線 + `border-bottom-width: 2px` によるキー
-//!   押下風の立体表現 + 淡色背景）を継承し、chakra の既定 `raised` に
-//!   相当する。`Subtle`/`Outline` は既存語彙（badge/tag/code）と同型
-//!   （立体表現なしの淡色背景／背景なし + 枠線）。`Raised` は既存 3 値
-//!   語彙に対応物がない kbd 固有の物理的意匠の名前だが、#768 時点の
-//!   rustdoc が将来軸として既に予約していた語であり、参照サイト名を
-//!   そのまま持ち込む判断ではないためこの語を採用する。chakra の `plain`
-//!   は最小サブセット方針（badge #768 以来、code #1432 でも見送った
-//!   先例）により見送る。
-//! - **色**: [`ColorPalette`] 軸（6 値）を新設した。既定 palette は chakra
+//! - **サイズ**: 共通 [`Size`]（Xs〜Xl の 5 段）を使い、badge/tag/code と
+//!   同一の padding/font-size 進行則（#1681）に載せる。既定は `Md`
+//!   （chakra Kbd の既定 `md` と一致）。Radix の `1`〜`9` 9 段は本
+//!   リポジトリの共通語彙（5 段）へ丸め、9 段の精密さは意図的に採用しない
+//!   （badge/tag/code と同じ判断）。
+//! - **バリアント**: `Raised`（既定）/`Subtle`/`Outline` の 3 値。
+//!   `Raised` は枠線と `border-bottom-width: 2px` によるキー押下風の立体表現、
+//!   淡色背景を持ち、chakra の既定 `raised` に相当する。`Subtle`/`Outline` は
+//!   既存語彙（badge/tag/code）と同型（立体表現なしの淡色背景／背景なし +
+//!   枠線）。`Raised` は既存 3 値語彙に対応物がない kbd 固有の意匠名だが、
+//!   #768 時点の rustdoc が将来軸として予約していた語で、参照サイト名を
+//!   持ち込む判断ではないため採用する。chakra の `plain` は最小サブセット
+//!   方針（badge #768 以来、code #1432 でも見送った先例）により見送る。
+//! - **色**: [`ColorPalette`] 軸（6 値）。既定 palette は chakra
 //!   Kbd の既定 colorPalette（`gray`）に合わせ [`ColorPalette::Neutral`]
-//!   とし、旧実装の中立灰色系の見た目からの乖離を避ける（#1711 が
-//!   Phase 1 部品側の宿題として残した「subtle 系配色の 6 役割移行」を
-//!   本 issue で消化する）。
+//!   とし、中立灰色系の見た目から乖離させない。
 //! - **状態（hover/disabled/transition）・フォーカスリング**: 適用しない
 //!   （意図的）。kbd は非インタラクティブな表示専用部品であり、
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md`
@@ -41,10 +37,8 @@
 //!   当たらない（code #1717 と同一判断）。
 //! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみ（生色リテラル
 //!   なし）のため `write_dark_declarations` の一元機構に自動追従する。
-//! - **余白・角丸・影**: padding/font-size を badge/tag/code と同一の size
-//!   進行則（#1681）へ載せ替えた。角丸は既存の `--fandhe-radius-sm` を
-//!   維持。`Raised` の立体表現（`border-bottom-width: 2px`）は影の代替
-//!   として維持する（参照サイトのキー押下風意匠を尊重）。
+//! - **余白・角丸・影**: padding/font-size は size 進行則（#1681）、角丸は
+//!   `--fandhe-radius-sm`。`Raised` の `border-bottom-width: 2px` は影の代替。
 //! - **`data-*`**: 状態を持たない静的部品のため増減なし。
 //!
 //! # イシュー #2048 の shadcn/ui 突合（7 軸）
@@ -59,30 +53,27 @@
 //! - **状態（`data-*`）**: shadcn は `pointer-events-none select-none` を
 //!   root へ静的に宣言するのみで、interactive な `data-*` 状態は持たない。
 //!   本側もこれに追随した `user-select`/`pointer-events` の root base 追加は
-//!   **意図的に見送る**（純追加原則により既存 golden をバイト同一に保つ
-//!   ため。新規部品でなく既存 `root` slot の base 宣言変更になり
-//!   `docs/design/shadcn-reference-adoption-policy.md` §8 の純追加原則に
-//!   反するため）。
-//! - **group（[`group`]、shadcn `KbdGroup` 相当）**: 複数の `kbd` を横並びで
-//!   組み合わせ表示するための pre-styled-only パートを新設した
-//!   （[`crate::avatar::group`]/[`crate::dialog::footer`] と同型の
-//!   headless anatomy 非存在パート）。`display: inline-flex` +
+//!   **意図的に見送る**（既存 `root` slot の base 宣言変更になり、
+//!   `docs/design/shadcn-reference-adoption-policy.md` §8 の純追加原則に反して
+//!   既存 golden のバイト同一が崩れるため）。
+//! - **group（[`group`]、shadcn `KbdGroup` 相当）**: 複数の `kbd` を横並びに
+//!   する pre-styled-only パート（[`crate::avatar::group`]/
+//!   [`crate::dialog::footer`] と同型）。`display: inline-flex` +
 //!   `align-items: center` + `gap: var(--fandhe-space-1)`。
 //! - **フォント**: shadcn は `font-sans`（sans-serif）だが、本側は
-//!   chakra-ui / Radix Themes 基準（#1436）で mono フォントスタックを既に
-//!   採用済み。**参照競合**: mono を維持する（純追加原則により既存 golden
-//!   をバイト同一に保つため）。
+//!   chakra-ui / Radix Themes 基準（#1436）の mono フォントスタック。
+//!   **参照競合**: mono を維持する（純追加原則により既存 golden をバイト
+//!   同一に保つため）。
 //! - **寸法**: shadcn は `h-5 min-w-5` の固定ボックスだが、本側は
 //!   badge/tag/code と同一の padding + font-size 5 段進行則（#1681）を
 //!   維持する。**参照競合**: chakra-ui の値（進行則）を採る（size 軸語彙
 //!   #1678 との整合を優先）。
-//! - **アイコン（`[&_svg]:size-3`）**: 子孫セレクタは #708 で不採用済みの
+//! - **アイコン（`[&_svg]:size-3`）**: 子孫セレクタは #708 で不採用の
 //!   ため合わせない。
 //! - **tooltip 内での条件付き配色（`[[data-slot=tooltip-content]_&]`）**:
 //!   子孫セレクタ非採用（#708）により見送り。呼び出し側が
-//!   `KbdVariant`/`ColorPalette` で明示的に選ぶ設計を維持する
-//!   （合成デモは `crates/docs-site` の tooltip ページ
-//!   `ex_tooltip_with_kbd` で既に用意済み）。
+//!   `KbdVariant`/`ColorPalette` で明示的に選ぶ（デモは `crates/docs-site` の
+//!   tooltip ページ `ex_tooltip_with_kbd`）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -146,7 +137,7 @@ impl Default for KbdProps {
 
 /// Kbd の recipe（scope `"kbd"`、slot `"root"` のみ、variant 3 軸）。
 ///
-/// `font-family` は旧実装から維持する固定 mono フォントスタック文字列
+/// `font-family` は固定 mono フォントスタック文字列
 /// （[`crate::theme`] に mono フォントトークンが存在しないため）。
 ///
 /// size 進行則は badge/tag/code（#1681）と同一の padding/font-size 刻みを
