@@ -1,4 +1,4 @@
-//! marquee の Ticker 相当拡張（opt-in、イシュー #2540、親 #2528）。
+//! marquee の Ticker 相当拡張（opt-in）。
 //!
 //! `docs/design/motion-reference-adoption-policy.md` §9（参照は可・転写は
 //! 禁止）に従い、Motion+ の `examples/ticker` から着想した機能軸（縦方向・
@@ -184,8 +184,7 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     // 領域（viewport）として複製数を決めるため、height が複製数に連動
     // すると「複製が増える → root が高くなる → viewport が増えたと
     // 誤検知 → さらに複製が増える」という自己拡大ループになり
-    // `MAX_COPIES` まで膨張する（PR #2582 codex-review P1・Cursor Bugbot
-    // 指摘）。`--fandhe-marquee-height`（著者上書き可能、既定 200px）で
+    // `MAX_COPIES` まで膨張する。`--fandhe-marquee-height`（著者上書き可能、既定 200px）で
     // 表示領域高を複製数から独立させ、`overflow: hidden`（`marquee.rs`
     // 既定）で超過分をクリップする。
     "  height: var(--fandhe-marquee-height, 200px);\n",
@@ -194,16 +193,14 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     // `content` パーツは `[`ticker`]` から `data-axis` を受け取らない（root
     // にのみ前置される、モジュール doc「他クレートとの契約」節）。よって
     // `[data-part="content"][data-axis="vertical"]` の直接属性セレクタは
-    // 生成 DOM と一致せず常に不一致だった（PR #2582 codex-review P1・Cursor
-    // Bugbot 指摘）。root 側の `data-axis` を起点にした子孫セレクタへ
-    // 修正する（下の `[data-fandhe-ticker-active]` ブロックと同型）。
+    // 生成 DOM と一致しないため、root 側の `data-axis` を起点にした
+    // セレクタにする（下の `[data-fandhe-ticker-active]` ブロックと同型）。
     //
-    // 子孫結合子（半角スペース）のままだと ticker 内に合成した他部品
+    // 子孫結合子（半角スペース）だと ticker 内に合成した他部品
     // （例: tabs の `[data-part="content"]`、`data-scope="tabs"`）にも
     // `data-scope` を問わず一致し、ticker の transform が二重に適用されて
-    // 表示が崩れる（PR #2582 codex-review P1 指摘）。直下の子結合子（`>`）
-    // + `[data-scope="marquee"]` へ限定し、marquee 自身の content パーツ
-    // のみを対象にする。
+    // 表示が崩れる。直下の子結合子（`>`）+ `[data-scope="marquee"]` へ
+    // 限定し、marquee 自身の content パーツのみを対象にする。
     "[data-scope=\"marquee\"][data-part=\"root\"][data-axis=\"vertical\"] > [data-scope=\"marquee\"][data-part=\"content\"] {\n",
     "  flex-direction: column;\n",
     "  min-width: auto;\n",
@@ -220,8 +217,7 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     "}\n",
     // 直下の子結合子（`>`）+ `[data-scope="marquee"]` へ限定する（上の
     // 縦方向ブロックと同じ理由。ticker 内に合成した tabs 等の
-    // `[data-part="content"]` への二重適用を防ぐ、PR #2582 codex-review
-    // P1 指摘）。
+    // `[data-part="content"]` への二重適用を防ぐ）。
     "\n[data-scope=\"marquee\"][data-part=\"root\"][data-fandhe-ticker-active] > [data-scope=\"marquee\"][data-part=\"content\"] {\n",
     "  animation: none;\n",
     "  transform: translateX(var(--fandhe-marquee-ticker-offset, 0px));\n",
@@ -230,9 +226,9 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     "  transform: translateY(var(--fandhe-marquee-ticker-offset, 0px));\n",
     "}\n",
     "\n@media (prefers-reduced-motion: reduce) {\n",
-    // 上の非 `@media` 縦方向ブロック（197 行）と同じ理由・同じセレクタ形へ
-    // 揃える（子結合子 + `[data-scope="marquee"]` 限定、PR #2582
-    // codex-review P1 指摘）。詳細度も揃えて確実に上書きする。
+    // 上の非 `@media` 縦方向ブロックと同じ理由・同じセレクタ形へ
+    // 揃える（子結合子 + `[data-scope="marquee"]` 限定）。詳細度も揃えて
+    // 確実に上書きする。
     "  [data-scope=\"marquee\"][data-part=\"root\"][data-axis=\"vertical\"] > [data-scope=\"marquee\"][data-part=\"content\"] {\n",
     "    animation: none;\n",
     "    min-height: 0;\n",
@@ -240,11 +236,10 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     // `marquee.rs` の reduced-motion ブロックは
     // `[data-scope][data-part="root"]` （属性セレクタ 2 個、`root` へ
     // `mask-image: none` を課す）を持つが、上の縦方向 `root` ルール
-    // （`@media` 外・属性セレクタ 3 個）の方が詳細度が高く、reduced-motion
-    // 環境でも常に上書き勝ちしてフェードが復活していた（PR #2582
-    // codex-review P1 指摘）。同じ詳細度（3 個）の上書きをこの `@media`
-    // ブロックの末尾（カスケード順で最後）へ追記し、静止状態でも両端が
-    // 隠れたままにならないようにする。
+    // （`@media` 外・属性セレクタ 3 個）の方が詳細度が高く、そのままでは
+    // reduced-motion 環境でも常に上書き勝ちしてフェードが残る。同じ詳細度
+    // （3 個）の上書きをこの `@media` ブロックの末尾（カスケード順で最後）へ
+    // 追記し、静止状態でも両端が隠れたままにならないようにする。
     "  [data-scope=\"marquee\"][data-part=\"root\"][data-axis=\"vertical\"] {\n",
     "    mask-image: none;\n",
     // 上の縦方向 `root` ルールの固定 `height`（`--fandhe-marquee-height`、
@@ -252,7 +247,7 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     // reduced-motion 環境では配線自体が行われず（`wasm-full::ticker`）
     // content は静止する。固定 height + `overflow: hidden`（`marquee.rs`
     // 既定）のままだと静止 content の超過分が読めないまま切り落とされる
-    // （Cursor Bugbot 指摘）ため、水平版と同じく auto height へ戻して
+    // ため、水平版と同じく auto height へ戻して
     // 全文を表示する（静止状態では複製が生成されないためループも起きない）。
     "    height: auto;\n",
     "  }\n",

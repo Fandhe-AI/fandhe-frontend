@@ -1,4 +1,4 @@
-//! Marquee（イシュー #831）: `docs/policy/intentional-non-adoption.md` §3.24
+//! Marquee: `docs/policy/intentional-non-adoption.md` §3.24
 //! で意図的非採用と確定していた自動流動テキストを、CSS のみ・
 //! `prefers-reduced-motion` 対応の決定的設計案で再導入する静的 styled 部品。
 //!
@@ -14,17 +14,15 @@
 //! 1. **明示性**: マークアップは `data-scope="marquee"` / `data-part` の
 //!    決定的ノード木、スタイルは静的 CSS のみ。JS・状態機械・実行時分岐は
 //!    一切持たない。
-//! 2. **決定性**: [`css`] はソースコード中の静的リテラルのみから同一入力 →
-//!    同一出力を生成する（golden CSS テストでバイト単位固定、
-//!    `tests/marquee_css.rs`）。アニメーション実行はブラウザの CSS ランタイム
-//!    に委ね、Rust 側出力は完全に決定的である（検証対象を CSS 出力文字列に
-//!    固定することで #735 時点の懸念を解消する）。
+//! 2. **決定性**: [`css`] は静的リテラルのみから同一入力 → 同一出力を
+//!    生成する（golden CSS テストでバイト単位固定、`tests/marquee_css.rs`）。
+//!    アニメーション実行はブラウザの CSS ランタイムに委ね、検証対象を CSS
+//!    出力文字列に固定する。
 //! 3. **機械検証可能性**: golden CSS・`render()` ユニットテスト・XSS 回帰
 //!    （`tests/xss_escape_styled.rs`）・`stylesheet.rs` の全部品網羅ドリフト
 //!    検知テストで機械検証する。
 //! 4. **コンテキスト消費**: 新規モジュール 1 個（公開関数 2 個 + Props +
-//!    enum 1 個）。[`crate::skeleton`](mod@crate::skeleton)/[`crate::spinner`](mod@crate::spinner) と同型パターンの
-//!    再利用で追加学習コストを最小化する。
+//!    enum 1 個）。[`crate::skeleton`](mod@crate::skeleton)/[`crate::spinner`](mod@crate::spinner) と同型パターンを再利用する。
 //! 5. **不変条件を弱めない**: 新規依存クレートゼロ・既定エスケープ（REQ-1）
 //!    迂回なし・`unsafe` なし・HTML/CSS への実行時入力の文字列結合なし。
 //!
@@ -47,27 +45,24 @@
 //! fail-closed 判断）。`aria-hidden` のみでは支援技術向けの意味論しか
 //! 遮断せず複製内のリンク等フォーカス可能な子孫がタブ順序に残ってしまう
 //! ため、キーボードフォーカスも遮断する `inert`（HTML 標準のグローバル
-//! 属性）を併用する（Cursor Bugbot 指摘、PR #864）。さらに
-//! `prefers-reduced-motion: reduce` 環境では 2 個目の `content` を
-//! `display: none` で完全に除去し、視覚的な二重表示も防ぐ（[`css`]
-//! 参照、同指摘）。
+//! 属性）を併用する。さらに `prefers-reduced-motion: reduce` 環境では
+//! 2 個目の `content` を `display: none` で完全に除去し、視覚的な二重表示も
+//! 防ぐ（[`css`] 参照）。
 //!
 //! # variant（`direction` のみ、root へのみクラス付与）
 //!
 //! [`MarqueeDirection`]（`Start`（既定）/`End`）は `root` パーツのみへ
 //! クラスを付与し、`content` への伝搬は CSS custom property
 //! （`--fandhe-marquee-direction`）の通常の CSS 継承で行う（複合部品の
-//! variant 統一方針、[`crate::timeline`] と同型のパターン。かつて
-//! `indicator`/`separator` に対してこの伝搬を直接セレクタで表現しようとして
-//! 死んだ CSS を生んだ教訓、PR #812 修正コミット 54126cb を踏まえ、本
-//! モジュールは最初から custom property 経由で設計する）。
+//! variant 統一方針、[`crate::timeline`] と同型のパターン。子孫セレクタで
+//! 直接伝搬を表現すると死んだ CSS になるため custom property 経由にする）。
 //!
 //! `color-palette`/`size` 軸は提供しない（[`crate::skeleton`](mod@crate::skeleton)/[`crate::card`]
 //! と同型の「中立・装飾部品」判断）。速度・間隔は CSS custom property の
 //! フォールバック（`--fandhe-marquee-duration, 20s` / `--fandhe-marquee-gap,
 //! 1rem`）として与え、呼び出し側が `style` 属性で上書きする契約とする。
 //! ark-ui の `speed`/`spacing`/`autoFill`/`loopCount` 相当は props へ持ち込ま
-//! ない（本イシューのスコープ外、下記節参照）。
+//! ない（スコープ外、下記節参照）。
 //!
 //! # a11y 契約: `decorative`/`label`
 //!
@@ -78,12 +73,11 @@
 //! も遮断する（複製 2 個目の `content` 側の `inert` 付与（上記「シームレス
 //! ループの実現方法」節参照）と同じ理由で、支援技術からは存在しないものと
 //! して扱われる主コピーに対してキーボードユーザーだけがアクセスできて
-//! しまう不整合を防ぐ、Cursor Bugbot 指摘・PR #864）。`inert` を `root`
-//! 自身へ付与しないのは、`inert` が HTML 標準上ヒットテストからも要素を
-//! 除外し、`root` に付与すると本モジュールが常時提供する
-//! `root:hover`/`root:focus-within` の一時停止 CSS（下記「常時一時停止」
-//! 節）が decorative モードで機能しなくなるため（Cursor Bugbot 指摘・
-//! PR #864、追補）。`false`（既定）の場合、[`MarqueeProps::label`] が `Some` なら
+//! しまう不整合を防ぐ）。`inert` を `root` 自身へ付与しないのは、`inert` が
+//! HTML 標準上ヒットテストからも要素を除外し、`root` に付与すると本モジュールが
+//! 常時提供する `root:hover`/`root:focus-within` の一時停止 CSS（下記「常時一時停止」
+//! 節）が decorative モードで機能しなくなるため。`false`（既定）の場合、
+//! [`MarqueeProps::label`] が `Some` なら
 //! `root` へ `aria-label` を付与する（[`crate::icon`](mod@crate::icon) の `label: Option<&str>`
 //! と同型の判断）。呼び出し側 `attrs` の `aria-hidden`/`aria-label` は
 //! 大文字小文字を無視して除去し props 由来の値へ一本化する
@@ -103,9 +97,8 @@
 //!
 //! [`css`] は `@media (prefers-reduced-motion: reduce)` 環境で `content` の
 //! アニメーションを停止する規則を追記する（[`crate::skeleton::css`] と
-//! 同型）。イシュー #1583 でこのブロックを拡張し、単なる停止に留まらず
-//! 「静止状態で内容を読める」ところまでを対応の完成形とした（詳細は
-//! 下記「イシュー #1583」節参照）。**`--fandhe-marquee-duration` は
+//! 同型）。単なる停止に留まらず「静止状態で内容を読める」ところまでを
+//! 対応とする（詳細は下記「イシュー #1583」節参照）。**`--fandhe-marquee-duration` は
 //! `Theme::to_css` が一括で `0ms` 化する `--fandhe-motion-duration-*`
 //! 系トークンではない**ため、この `@media` ブロックが marquee の
 //! アニメーションを止める唯一の経路である
@@ -126,32 +119,26 @@
 //!
 //! # イシュー #1582: アニメーションのスタイル調整（親 #1581 の 1/2）
 //!
-//! 親イシュー #1581（marquee のスタイルを参考サイト基準へ調整）の
-//! 担当分割 1/2。担当範囲は速度・方向・`gap`・両端フェードの
-//! アニメーション関連のみとし、姉妹イシュー #1583（2/2、
+//! 担当範囲は速度・方向・`gap`・両端フェードのアニメーション関連のみ。
 //! `prefers-reduced-motion` 対応・`item` の見た目・`root` の
-//! padding/border/background）が担当するパートには一切触れていない
-//! （同一ファイルの並行編集のため、上記「常時一時停止」節・
-//! `@media (prefers-reduced-motion: reduce)` ブロックは変更しない。
-//! #1583 で実施済み、下記「イシュー #1583」節参照）。
+//! padding/border/background は下記「イシュー #1583」節が担当する。
 //!
 //! ## 是正内容
 //!
-//! - `gap` のフォールバックを `1rem` から `var(--fandhe-space-4)`
+//! - `gap` のフォールバックは `var(--fandhe-space-4)`
 //!   （chakra-ui `Marquee` の `spacing` 既定値 `1rem` と同値。テーマ
-//!   トークン経由に揃えることでダークモード等の一括調整に追随する）
-//!   へ変更した。`root`/`content`/`@keyframes` の 3 箇所すべてで同じ
+//!   トークン経由に揃えることでダークモード等の一括調整に追随する）。
+//!   `root`/`content`/`@keyframes` の 3 箇所すべてで同じ
 //!   フォールバック式に揃える必要がある（不一致だとシームレスループの
 //!   継ぎ目に隙間・重なりが出る）。
 //! - 両端フェード（ark-ui/chakra-ui の `Edge` パーツ相当）を `root` への
 //!   `mask-image`（`--fandhe-marquee-fade` の CSS custom property 契約、
-//!   既定 `0px` = 無効）として **opt-in** で追加した。既存の「`Edge` は
-//!   呼び出し側 CSS で代替」という判断自体は変更しないが、本イシューで
-//!   代替手段の 1 つとして `mask-image` を部品側にも用意する。既定値が
-//!   `0px` のため呼び出し側が明示的に上書きしない限り既存の見た目は
-//!   変わらない。`mask-image` は `root` 全体へ掛かるため、`root` に
-//!   枠線・背景（2/2 が追加する可能性がある）を持たせる場合はそれらの
-//!   端もフェードする点に注意（境界の責務が 2/2 側に波及する）。
+//!   既定 `0px` = 無効）として **opt-in** で提供する。「`Edge` は
+//!   呼び出し側 CSS で代替」という判断自体は変えず、代替手段の 1 つとして
+//!   `mask-image` を部品側にも用意する。既定値が `0px` のため呼び出し側が
+//!   明示的に上書きしない限り見た目は変わらない。`mask-image` は `root`
+//!   全体へ掛かるため、`root` に枠線・背景を持たせる場合はそれらの
+//!   端もフェードする点に注意。
 //!   `-webkit-mask-image` は追加しない（[`crate::css::is_valid_property`]
 //!   が先頭小文字英字または `--` で始まる名前のみ許容し `-webkit-` 接頭辞は
 //!   拒否するため、`decl()` に渡しても宣言が黙って落ちる。unprefixed
@@ -161,41 +148,36 @@
 //! ## 意図的に合わせなかった点
 //!
 //! - ark-ui/chakra-ui の `speed`（px/s 指定）は要素幅に依存し純 CSS
-//!   （custom property のみ）では表現できないため、本モジュールは
-//!   従来どおり `--fandhe-marquee-duration`（秒指定）の contract を
-//!   維持する。
+//!   （custom property のみ）では表現できないため、
+//!   `--fandhe-marquee-duration`（秒指定）の contract を維持する。
 //! - `delay`/`loopCount`/`autoFill`/RTL 対応（`dir="rtl"` 環境で
-//!   `translateX(-100%)` 方向のシームレスループが崩れる）は本イシューの
-//!   スコープ外（上記「本イシューのスコープ外」節を参照。RTL 対応は
+//!   `translateX(-100%)` 方向のシームレスループが崩れる）はスコープ外
+//!   （上記「本イシューのスコープ外」節を参照。RTL 対応は
 //!   別イシュー化を提案する）。
 //! - `size`・`color-palette` 軸・状態（`data-*`）・フォーカスリング・
-//!   トランジションはいずれも本部品が元々持たない軸であり、参照サイトの
-//!   対応要素も装飾部品としての性質上該当なしと判断し、新設しない。
+//!   トランジションは本部品が持たない軸であり、装飾部品のため新設しない。
 //!
-//! ## `--fandhe-marquee-*` custom property 一覧（本イシュール時点）
+//! ## `--fandhe-marquee-*` custom property 一覧
 //!
-//! - `--fandhe-marquee-duration`（既定 `20s`）: 変更なし。
-//! - `--fandhe-marquee-direction`（`normal`/`reverse`）: 変更なし。
-//! - `--fandhe-marquee-gap`（既定 `var(--fandhe-space-4)`）: 本イシューで
-//!   フォールバックをテーマトークン経由へ変更。
-//! - `--fandhe-marquee-fade`（既定 `0px`）: 本イシューで新設。両端の
-//!   フェード幅（`mask-image` の `linear-gradient` 停止位置）を指定する。
+//! - `--fandhe-marquee-duration`（既定 `20s`）。
+//! - `--fandhe-marquee-direction`（`normal`/`reverse`）。
+//! - `--fandhe-marquee-gap`（既定 `var(--fandhe-space-4)`）。
+//! - `--fandhe-marquee-fade`（既定 `0px`）: 両端のフェード幅（`mask-image` の
+//!   `linear-gradient` 停止位置）。
 //!
 //! # イシュー #1583: reduced-motion 対応とコンテンツ枠（親 #1581 の 2/2）
 //!
-//! 親イシュー #1581 の担当分割 2/2。#1582（1/2）が担当したアニメーション
-//! （速度・方向・`gap`・両端フェード）の宣言は再変更しない。
+//! 上記「イシュー #1582」節が担当するアニメーション（速度・方向・`gap`・
+//! 両端フェード）の宣言は本節で変更しない。
 //!
-//! ## 是正内容（`prefers-reduced-motion: reduce`）
+//! ## `prefers-reduced-motion: reduce` の規則
 //!
-//! 是正前は `content` の `animation: none` と複製 2 個目の `display: none`
-//! のみだった。これだけでは可視の主コピーが `min-width: max-content` の
-//! まま `overflow: hidden` の `root` 内に残り、ビューポートより長い
-//! ティッカーは**末尾が切れて読めない**（WCAG 1.4.10 リフロー・2.2.2 の
-//! 趣旨に反する）。加えて #1582 で `root` に入った opt-in の
+//! `content` の `animation: none` と複製 2 個目の `display: none` のみでは、
+//! 可視の主コピーが `min-width: max-content` のまま `overflow: hidden` の
+//! `root` 内に残り、ビューポートより長いティッカーは**末尾が切れて読めない**
+//! （WCAG 1.4.10 リフロー・2.2.2 の趣旨に反する）。加えて opt-in の
 //! `mask-image` フェードは、静止時にも両端を隠したままになる。
-//!
-//! これを是正するため、`@media` ブロックへ次を追記した:
+//! そのため `@media` ブロックは次を含む:
 //!
 //! - `content` を `min-width: 0; flex: 1 1 auto; flex-wrap: wrap;` に
 //!   切り替え、静止時は折り返して全文を表示する。
@@ -205,11 +187,11 @@
 //!   item 間の折り返ししか作らないため、item 側の `flex: none` を
 //!   `@media` 内で上書きしないと単一 item は clip されたままになる）。
 //!   さらに `overflow-wrap: anywhere;`（互換フォールバックの
-//!   `word-break: break-word;`）を同じ `item` 規則へ追加した（PR #1857
-//!   codex-review P1 指摘）。`flex-wrap`/`min-width: 0` は空白区切りの
+//!   `word-break: break-word;`）を同じ `item` 規則へ追加する。
+//!   `flex-wrap`/`min-width: 0` は空白区切りの
 //!   通常文には折り返し機会を作るが、URL・識別子等の**空白を含まない
 //!   長文**には改行機会がなく、`root` の `overflow: hidden` により
-//!   静止時にも末尾がクリップされたままだったため。
+//!   静止時にも末尾がクリップされたままになるため。
 //! - `root` へ `mask-image: none;` を追記し、静止時は両端フェードを
 //!   解除する（フェードは動いているコンテンツの出入りを滑らかに見せる
 //!   演出であり、静止した文章の先頭・末尾を隠すだけになるため）。
@@ -223,15 +205,15 @@
 //!
 //! ## コンテンツ枠（`root` の padding フック）
 //!
-//! `root` の base 宣言へ `position: relative`・`box-sizing: border-box`・
-//! `padding: var(--fandhe-marquee-padding, 0)` を追加した。
-//! `--fandhe-marquee-padding` は既定 `0` のため、追加前の見た目は変わらない
-//! ([`crate::card`] の `--fandhe-card-padding` と同型の custom property
-//! hook）。`position: relative` は chakra-ui `root` slot recipe と同じで、
+//! `root` の base 宣言は `position: relative`・`box-sizing: border-box`・
+//! `padding: var(--fandhe-marquee-padding, 0)` を持つ。
+//! `--fandhe-marquee-padding` は既定 `0`（[`crate::card`] の
+//! `--fandhe-card-padding` と同型の custom property hook）。
+//! `position: relative` は chakra-ui `root` slot recipe と同じで、
 //! 利用者が絶対配置のラベル等を `root` 基準で置けるようにするための
 //! 土台のみで、視覚的な変化はない。
 //!
-//! `item` の base 宣言（`flex: none` のみ）は変更しない。chakra-ui
+//! `item` の base 宣言は `flex: none` のみとする。chakra-ui
 //! `marquee` slot recipe / ark-ui とも `item` に既定スタイルを持たず、
 //! `display: flex` 等を足すとインライン混在コンテンツ（テキスト +
 //! `<a>`/`<strong>`）の空白が匿名 flex item 化で潰れる利用者可視の変更に
@@ -241,22 +223,20 @@
 //! ## 意図的に合わせなかった点
 //!
 //! - `root` の `width: 100%`（chakra-ui は持つが、flex/grid の子として
-//!   置かれた既存利用箇所のレイアウトを変える可能性があるため見送り。
+//!   置かれた利用箇所のレイアウトを変える可能性があるため見送り。
 //!   ブロック要素の既定幅で同等）。
 //! - `root` の `border`/`background`/`border-radius`/`color`:
 //!   chakra-ui `root` recipe にも既定値がなく、参考スクリーンショットの
 //!   枠はデモ側の装飾（`Card` コンポーネント等）。[`crate::skeleton`](mod@crate::skeleton) と
 //!   同型の「中立・装飾部品」判断で色軸を持ち込まない。必要なら利用者が
-//!   `attrs` の `style` または外側のラッパで付与する（`root` に枠・背景を
-//!   付けた場合、`mask-image` はその端もフェードする点は #1582 の
-//!   rustdoc の注意書きのまま維持する）。
+//!   `attrs` の `style` または外側のラッパで付与する（`mask-image` がその端も
+//!   フェードする点は上記「イシュー #1582」節のとおり）。
 //! - `item` の枠・padding・flex 配置・`white-space`: 参照 2 サイトとも
 //!   item を無装飾で提供しているため合わせる（上記）。
 //! - `size`・`color-palette`・状態 `data-*`・ダークモード・フォーカス
 //!   リング・hover（`:hover`/`:focus-within` の一時停止は既存維持）・
-//!   disabled・トランジション（本節の `@media` 是正で対応済み）:
-//!   本部品はインタラクティブ slot を持たない表示専用部品のためいずれも
-//!   該当なし（#1582 と同じ結論、7 軸チェックリストの消化として記録する）。
+//!   disabled・トランジション: インタラクティブ slot を持たない表示専用
+//!   部品のため該当なし（上記「イシュー #1582」節と同じ結論）。
 //!
 //! ## 新規 custom property
 //!
@@ -418,15 +398,14 @@ fn recipe() -> SlotRecipe {
 /// 3. `prefers-reduced-motion: reduce` 環境で (a) アニメーションを停止し、
 ///    (b) 複製 2 個目の `content`（`aria-hidden="true"`）を `display: none`
 ///    で除去し、(c) 可視の主コピーを折り返して全文が読めるようにし、
-///    (d) 両端フェードを解除する `@media` ブロック（イシュー #1583 で
-///    (c)/(d) を追加。(a)/(b) は #831 由来。詳細はモジュール doc
+///    (d) 両端フェードを解除する `@media` ブロック（詳細はモジュール doc
 ///    「イシュー #1583」節参照）。(a)/(b) がなければ複製 2 本がそのまま
 ///    flex レイアウトへ残り、メッセージがビューポートより狭い場合に
-///    視認可能なユーザーへ内容が二重表示されてしまう（Cursor Bugbot 指摘、
-///    PR #864）。(c)/(d) がなければ、アニメーション停止後も可視コピーが
-///    `min-width: max-content` のまま `overflow: hidden` の `root` 内に
-///    残って末尾が切れ、かつ両端フェードが静止した文章の先頭・末尾を
-///    隠したままになる（WCAG 1.4.10・2.2.2 の趣旨に反する）。
+///    視認可能なユーザーへ内容が二重表示される。(c)/(d) がなければ、
+///    アニメーション停止後も可視コピーが `min-width: max-content` のまま
+///    `overflow: hidden` の `root` 内に残って末尾が切れ、かつ両端フェードが
+///    静止した文章の先頭・末尾を隠したままになる（WCAG 1.4.10・2.2.2 の
+///    趣旨に反する）。
 ///
 /// `root` の両端フェード（`mask-image`、イシュー #1582）・コンテンツ枠
 /// （`position`/`box-sizing`/`padding`、イシュー #1583）は recipe の
@@ -507,8 +486,8 @@ pub fn marquee<'a>(
         // 判定）からも要素を除外するため、`root` へ付与すると本モジュールが
         // 常時提供する `root:hover`/`root:focus-within` の一時停止 CSS
         // （下記「常時一時停止」節）が decorative モードで機能しなくなって
-        // しまう（Cursor Bugbot 指摘・PR #864、`decorative: true` でも
-        // WCAG 2.2.2 のホバー一時停止契約を維持する）。
+        // しまう（`decorative: true` でも WCAG 2.2.2 のホバー一時停止契約を
+        // 維持する）。
         merged.push(aria_hidden(true));
     } else if let Some(label) = props.label {
         merged.push(aria_label(label));
@@ -520,8 +499,7 @@ pub fn marquee<'a>(
     // 設けない）。加えて `inert` を付与し、複製内部にリンク等フォーカス
     // 可能な子孫を含む場合でもタブ移動対象から除外する（`aria-hidden` は
     // 支援技術向けの意味論のみでキーボードフォーカスを遮断しないため、
-    // 単独では複製内の子孫がタブ順序に残ってしまう不具合があった、
-    // Cursor Bugbot 指摘・PR #864）。
+    // 単独では複製内の子孫がタブ順序に残ってしまう）。
     //
     // `decorative: true` の場合はさらに可視の主コピー（`content_visible`）
     // にも `inert` を付与する（上記コメント参照。`root` ではなく `content`
@@ -595,8 +573,7 @@ mod tests {
         assert!(!html.contains("aria-label"));
         // 可視の主コピー（1 個目 content）・2 個目 content の 2 箇所で
         // inert="" が出現する（root 自身には付与しない。root:hover による
-        // 一時停止 CSS を decorative モードでも機能させるため、Cursor
-        // Bugbot 指摘・PR #864 追補）。
+        // 一時停止 CSS を decorative モードでも機能させるため）。
         assert_eq!(html.matches(r#"inert="""#).count(), 2);
         let root_open = html
             .split_once('>')
@@ -863,7 +840,7 @@ mod tests {
         );
     }
 
-    /// 受け入れ条件（イシュー #1857 codex-review P1 指摘）: `@media
+    /// 受け入れ条件（イシュー #1857）: `@media
     /// (prefers-reduced-motion: reduce)` ブロック内の `item` 規則が
     /// `overflow-wrap: anywhere`（および互換フォールバックの
     /// `word-break: break-word`）を宣言することを固定する。

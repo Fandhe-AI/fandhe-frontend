@@ -1,7 +1,6 @@
-//! styled Marker（shadcn/ui `Marker` 相当。イシュー #2115、親 #2113、
-//! 祖父トラッキング参照軸 #2001。headless 側 anatomy は #2114）。
+//! styled Marker（shadcn/ui `Marker` 相当）。
 //!
-//! `fandhe_frontend_headless_ui::marker`（#2114）が出力する
+//! `fandhe_frontend_headless_ui::marker` が出力する
 //! `data-scope="marker"` の 3 パーツ（`root`/`icon`/`content`）へ、会話
 //! スレッド内のインライン注記行の意匠（インライン注記 = `note` 形態、
 //! 行下の境界線 = `divider` 形態、中央ラベル + 左右の線 = `label`
@@ -25,8 +24,7 @@
 //! `docs/policy/intentional-non-adoption.md` §3.25）
 //!
 //! ストリーミング中判定・注記の自動分類・タイムスタンプ整形といった
-//! アプリケーションロジックは実装しない（規則 1）。headless が出力する
-//! `data-*` を CSS セレクタとして参照するだけで見た目を切り替える。
+//! アプリケーションロジックは実装しない（規則 1）。
 //!
 //! # `data-variant`/`data-tone`: headless の `data-*` を `AttrEq` で参照
 //! する（[`crate::attachment`] と同型の意図的差分）
@@ -37,29 +35,26 @@
 //! [`StateCondition::AttrEq`] で**参照するのみ**とし、class ベースの
 //! [`SlotRecipe::variant`]（`ColorPalette` 軸）を持たない
 //! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` §2.2「役割 B:
-//! 参照のみ」）。したがって 3 パーツすべて見た目クラスを付与しない同名
-//! 再定義であり、[`crate::bubble`]/[`crate::attachment`] と同じパターンを
-//! 踏襲する。
+//! 参照のみ」）。3 パーツすべて見た目クラスを付与しない同名再定義である。
 //!
 //! # 区切り線の描画方式（疑似要素を使わない）
 //!
 //! [`crate::recipe::SlotRecipe`]/[`StateCondition`] は疑似要素セレクタ
-//! （`::before`/`::after`）を表現できず（[`crate::splitter`]/
-//! [`crate::drawer`]/[`crate::link_overlay`] rustdoc に記録済み）、本
-//! モジュールでも疑似要素は使わない。
+//! （`::before`/`::after`）を表現できない（[`crate::splitter`]/
+//! [`crate::drawer`]/[`crate::link_overlay`] rustdoc 参照）ため使わない。
 //!
 //! - **`Divider` 形態**（shadcn `border` 相当）: DOM を増やさず、`root`
 //!   へ `border-bottom` を state 規則として付与する（headless モジュール
 //!   doc が `[data-variant]` 条件 CSS 経路を明示許容）。
 //! - **`Label` 形態**（shadcn `separator` 相当）: [`root`] が呼び出し側
 //!   `children` を [`crate::separator::separator`]（horizontal, `Solid`）
-//!   2 個で挟んでから headless `marker::root` へ委譲する（イシュー要件
-//!   「区切り線は separator のパートを再利用する」の実装）。挟み込む
+//!   2 個で挟んでから headless `marker::root` へ委譲する（区切り線は
+//!   separator のパートを再利用する）。挟み込む
 //!   separator には `aria-hidden="true"` を渡す（下記「アクセシビリティ」
-//!   節参照）。[`crate::recipe::SlotRecipe`] は子孫セレクタを持てないため
-//!   （`group`（`grid-template-columns: 1fr auto 1fr`、セル数固定）は
-//!   icon + content で子が 2 個になり 3 列 grid が崩れるため流用できない）、
-//!   separator が伸縮するための規則（`flex: 1 1 0%` 等）は [`stylesheet`]
+//!   節参照）。[`crate::recipe::SlotRecipe`] は子孫セレクタを持てず、
+//!   `group`（`grid-template-columns: 1fr auto 1fr`、セル数固定）は
+//!   icon + content で子が 2 個になり 3 列 grid が崩れるため流用できない。
+//!   そのため separator の伸縮規則（`flex: 1 1 0%` 等）は [`stylesheet`]
 //!   内で子孫セレクタの raw CSS として追記する。
 //! - **`Note` 形態**（既定）: 線なし。base のみ。
 //!
@@ -71,8 +66,7 @@
 //! border-width・border-style・margin 等の基本規則
 //! （[`crate::separator::css`]）は再宣言しない
 //! （[`crate::checkbox_group`] が `hidden-input` slot を持たず
-//! `crate::checkbox::stylesheet()` 併用を必須とするのと同型の判断。
-//! `crate::separator` の recipe を本モジュールへ複製すると、`separator`
+//! `crate::checkbox::stylesheet()` 併用を必須とするのと同型の判断。recipe を複製すると `separator`
 //! 側の変更とドリフトし二重管理になるため）。**`Label` 形態を利用する
 //! 呼び出し側は、本モジュールの [`stylesheet`] に加えて
 //! [`crate::separator::css`] も併せて読み込む必要がある**
@@ -103,9 +97,8 @@
 //!
 //! # `ColorPalette` 軸を持たない理由
 //!
-//! [`crate::bubble`]/[`crate::attachment`] と同じ判断（本イシューの
-//! スコープに含まれない）。必要になれば非破壊的に追加提案する
-//! （`.claude/rules/out-of-scope-tracking.md` 対応）。
+//! [`crate::bubble`]/[`crate::attachment`] と同じ判断。必要になれば
+//! 非破壊的に追加提案する（`.claude/rules/out-of-scope-tracking.md` 対応）。
 //!
 //! # アクセシビリティ
 //!
@@ -123,9 +116,8 @@
 //! # `prefers-reduced-motion` を書かない理由
 //!
 //! [`crate::theme::Theme::to_css`] が duration トークンを 0ms へ一括
-//! 上書きするため本モジュール側では書かない（[`crate::bubble`]/
-//! [`crate::attachment`] と同型）。hover / focus / disabled は静的表示
-//! 部品のため N/A。
+//! 上書きするため本モジュール側では書かない。hover / focus / disabled は
+//! 静的表示部品のため N/A。
 //!
 //! # セキュリティ不変条件
 //!
