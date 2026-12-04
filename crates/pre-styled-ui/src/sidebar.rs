@@ -208,8 +208,8 @@ const SLOTS: &[&str] = &[
 /// （`data-part`/`data-scope` を持たない、headless anatomy 外の
 /// pre-styled-ui 専用要素）を選択する CSS セレクタ。`menu-button` の
 /// 唯一の直下子であるため子結合子 1 段で一意に特定できる（イシュー
-/// #2073 レビュー対応、[`stylesheet`] 内コメント「長いラベルをガター
-/// の手前でクリップする」節参照）。
+/// #2073 レビュー対応、モジュール doc「icon 折りたたみ時のテキスト非表示・
+/// 長いラベルのクリップ」節参照）。
 const SIDEBAR_MENU_BUTTON_LABEL_SELECTOR: &str =
     r#"[data-scope="sidebar"][data-part="menu-button"] > span"#;
 
@@ -404,7 +404,8 @@ fn recipe() -> SlotRecipe {
     let menu_button_base = vec![
         // `display: flex` + `align-items: center` は [`menu_button`]（本
         // ファイル）が children を包む唯一の直下子（装飾用ラッパー
-        // `<span>`、下記「長いラベルをガターの手前でクリップする」節参照）
+        // `<span>`、モジュール doc「icon 折りたたみ時のテキスト非表示・長いラベル
+        // のクリップ」節参照）
         // を垂直中央に配置するためのもの。アイコン・ラベル間の `gap` は
         // ラッパー側（`SIDEBAR_MENU_BUTTON_LABEL_SELECTOR` 規則）が持つ
         // （子が 1 個のみのため `menu-button` 自身の `gap` は不要）。
