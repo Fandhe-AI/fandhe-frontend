@@ -1,75 +1,64 @@
-//! Highlight（イシュー #775）: 単一 recipe styled 静的部品。テキスト中の
-//! 一致語句を `<mark>` で強調する（ark-ui `utilities/highlight.md` /
-//! chakra-ui `typography/highlight.md` 相当）。skeleton（#764）/
-//! separator（#772）と同型の、headless 状態機械を要しない静的部品
+//! Highlight: 単一 recipe styled 静的部品。テキスト中の一致語句を `<mark>` で強調する
+//! （ark-ui `utilities/highlight.md` / chakra-ui `typography/highlight.md` 相当）。skeleton /
+//! separator と同型の、headless 状態機械を要しない静的部品
 //! （`docs/design/component-coverage-map.md` highlight 行、2 件）。
 //!
 //! # 一致判定は決定的な文字列検索のみ（ReDoS 対策・REQ-1 隣接）
 //!
-//! `query` はユーザー入力由来の**素朴な部分文字列**としてのみ扱い、正規表現
-//! としては解釈しない（本文中への埋め込みはすべて `fandhe_frontend_core::text`
-//! 経由で既定エスケープを通し、`query` 自体も一致箇所以外は決して HTML へ
-//! 混入しない）。走査は最悪計算量 O(text バイト長 × query 数 × query バイト長)
-//! の線形探索であり、入力依存で指数的に悪化する経路を持たない
-//! （`.claude/rules/security.md` A05 系）。
+//! `query` はユーザー入力由来の**素朴な部分文字列**としてのみ扱い、正規表現としては解釈しない
+//! （本文中への埋め込みはすべて `fandhe_frontend_core::text` 経由で既定エスケープを通し、`query`
+//! 自体も一致箇所以外は決して HTML へ混入しない）。走査は最悪計算量
+//! O(text バイト長 × query 数 × query バイト長) の線形探索であり、入力依存で指数的に悪化する
+//! 経路を持たない（`.claude/rules/security.md` A05 系）。
 //!
 //! アルゴリズムは以下のとおり決定的に固定する:
-//! 1. `query` から空文字列要素を除外する（無限ループ防止。空クエリはどの
-//!    位置にも「一致」してしまい走査が進まなくなるため）。
-//! 2. 現在の走査位置から各クエリを素朴な部分文字列検索で探し、開始位置が
-//!    最も小さい一致（最左一致）を採用する。同一開始位置に複数クエリが
-//!    一致する場合は**最長のクエリ**を優先し、なお同点なら `query` 配列の
-//!    先頭側を優先する（すべて入力順序のみに依存する決定的なタイブレーク）。
+//! 1. `query` から空文字列要素を除外する（無限ループ防止。空クエリはどの位置にも「一致」して
+//!    しまい走査が進まなくなるため）。
+//! 2. 現在の走査位置から各クエリを素朴な部分文字列検索で探し、開始位置が最も小さい一致
+//!    （最左一致）を採用する。同一開始位置に複数クエリが一致する場合は**最長のクエリ**を優先し、
+//!    なお同点なら `query` 配列の先頭側を優先する（すべて入力順序のみに依存する決定的な
+//!    タイブレーク）。
 //! 3. `match_all: false`（既定）は最初の 1 件を見つけた時点で走査を打ち切る。
 //!
 //! # `ignore_case` は ASCII 限定（Unicode ケースフォールディング非対応）
 //!
-//! 大文字小文字を無視する一致判定は [`str::eq_ignore_ascii_case`] による
-//! バイト単位比較のみで行う。Unicode 全体のケースフォールディング（例:
-//! ドイツ語 `ß`/`SS`）はバイト長が変化しうり、一致長がクエリのバイト長と
-//! 一致するという本モジュールの座標計算の前提を壊すため意図的に非対応と
-//! する。バイト単位比較でも、一致長を常にクエリのバイト長に固定し
-//! 非 ASCII バイトは完全一致のみ許容するため、UTF-8 の文字境界は自動的に
-//! 保たれる（マルチバイト文字の途中で分割された不正な部分列が一致として
-//! 採用されることはない）。
+//! 大文字小文字を無視する一致判定は [`str::eq_ignore_ascii_case`] によるバイト単位比較のみで行う。
+//! Unicode 全体のケースフォールディング（例: ドイツ語 `ß`/`SS`）はバイト長が変化しうり、一致長が
+//! クエリのバイト長と一致するという本モジュールの座標計算の前提を壊すため意図的に非対応とする。
+//! バイト単位比較でも、一致長を常にクエリのバイト長に固定し非 ASCII バイトは完全一致のみ許容する
+//! ため、UTF-8 の文字境界は自動的に保たれる（マルチバイト文字の途中で分割された不正な部分列が
+//! 一致として採用されることはない）。
 //!
-//! `mark` 内のテキストは走査で見つかった**原文**（大文字小文字を保持した
-//! まま）をそのまま `fandhe_frontend_core::text` へ渡す。`ignore_case` は
-//! 一致判定のみに影響し、出力される文字列を変形しない。
+//! `mark` 内のテキストは走査で見つかった**原文**（大文字小文字を保持したまま）をそのまま
+//! `fandhe_frontend_core::text` へ渡す。`ignore_case` は一致判定のみに影響し、出力される文字列を
+//! 変形しない。
 //!
 //! # イシュー #1435 の参照サイト比較（7 軸チェック）
 //!
-//! chakra-ui（`typography/highlight.md`）とスクリーンショット比較した結果を
-//! 記録する（Radix Themes に Highlight 相当なし、ark-ui は headless
-//! utility のみで独自スタイルを持たない）。chakra Highlight 自体は
-//! `styles` prop による自由な CSS-in-JS 指定でプリセット variant 体系を
-//! 持たないため、任意 CSS 注入面を持ち込まず既存語彙（[`crate::mark`](mod@crate::mark)、
-//! イシュー #1711 で 6 役割 palette 化済み）のプリセットへ写像する。
+//! chakra-ui（`typography/highlight.md`）とスクリーンショット比較した結果を記録する
+//! （Radix Themes に Highlight 相当なし、ark-ui は headless utility のみで独自スタイルを持たない）。
+//! chakra Highlight 自体は `styles` prop による自由な CSS-in-JS 指定でプリセット variant 体系を
+//! 持たないため、任意 CSS 注入面を持ち込まず既存語彙（[`crate::mark`](mod@crate::mark)、6 役割
+//! palette）のプリセットへ写像する。
 //!
-//! - **サイズ**: 軸を新設しない（現状維持）。
-//!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4(c)
-//!   が本部品を「size 軸を持たない Typography 周辺部品」と規約確定済み。
-//! - **バリアント**: [`HighlightVariant`]（`Subtle`〔既定〕/`Solid`/`Text`/
-//!   `Plain`）を新設した。[`crate::mark::MarkVariant`] と同一語彙であり、
-//!   chakra の淡色背景・濃色背景・文字装飾のみの 3 用例を既存語彙の
-//!   プリセットで写像する。
-//! - **色**: [`ColorPalette`] 軸（6 値、既定 `Accent`）を新設した。
-//!   [`crate::recipe::palette_scale_declarations`] 経由でトークン参照のみ
-//!   （生色リテラルなし）。
-//! - **`data-*` 状態**: 変更なし。headless 状態機械を持たない静的部品の
-//!   ため `data-scope`/`data-part` のみを維持する。
-//! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみのため
-//!   `write_dark_declarations` の一元機構に自動追従する。
-//! - **フォーカス / hover / disabled / transition**: 適用しない
-//!   （意図的）。非インタラクティブな表示専用部品であり、
-//!   `docs/design/pre-styled-ui-interaction-visual-language.md`
+//! - **サイズ**: 軸を持たない。`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
+//!   §4(c) が本部品を「size 軸を持たない Typography 周辺部品」と規約確定済み。
+//! - **バリアント**: [`HighlightVariant`]（`Subtle`〔既定〕/`Solid`/`Text`/`Plain`）。
+//!   [`crate::mark::MarkVariant`] と同一語彙であり、chakra の淡色背景・濃色背景・文字装飾のみの
+//!   3 用例を既存語彙のプリセットで写像する。
+//! - **色**: [`ColorPalette`] 軸（6 値、既定 `Accent`）。
+//!   [`crate::recipe::palette_scale_declarations`] 経由でトークン参照のみ（生色リテラルなし）。
+//! - **`data-*` 状態**: headless 状態機械を持たない静的部品のため `data-scope`/`data-part` のみ。
+//! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみのため `write_dark_declarations` の
+//!   一元機構に自動追従する。
+//! - **フォーカス / hover / disabled / transition**: 適用しない（意図的）。非インタラクティブな
+//!   表示専用部品であり、`docs/design/pre-styled-ui-interaction-visual-language.md`
 //!   （hover はインタラクティブ slot のみ）・
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
-//!   （フォーカスリングはフォーカス対象部品のみ）のいずれの適用対象にも
-//!   当たらない（[`crate::code`](mod@crate::code) #1432 と同一判断）。
-//! - **余白・角丸**: `padding-inline` を [`crate::mark`](mod@crate::mark) と同じ `0.25em`
-//!   （chakra `px: 0.5` 相当の視覚量）へ統一した。角丸は
-//!   `--fandhe-radius-sm` を維持する。
+//!   （フォーカスリングはフォーカス対象部品のみ）のいずれの適用対象にも当たらない
+//!   （[`crate::code`](mod@crate::code) と同一判断）。
+//! - **余白・角丸**: `padding-inline` は [`crate::mark`](mod@crate::mark) と同じ `0.25em`
+//!   （chakra `px: 0.5` 相当の視覚量）。角丸は `--fandhe-radius-sm`。
 
 use fandhe_frontend_headless_ui::fandhe_frontend_core::{text, Node};
 use fandhe_frontend_headless_ui::{anatomy, Anatomy};
@@ -92,7 +81,7 @@ pub enum HighlightVariant {
     Solid,
     /// 背景なし・文字色のみ。
     Text,
-    /// 装飾なし（旧実装相当の中立表示）。
+    /// 装飾なし（中立表示）。
     Plain,
 }
 

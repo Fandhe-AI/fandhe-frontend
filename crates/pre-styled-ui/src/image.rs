@@ -1,65 +1,52 @@
-//! Image（イシュー #770）: 単一 recipe styled 部品。写真等の静的コンテンツを
-//! 表示する `<img>` を組み立てる（chakra-ui `data-display/image` 相当）。
+//! Image: 単一 recipe styled 部品。写真等の静的コンテンツを表示する `<img>` を組み立てる
+//! （chakra-ui `data-display/image` 相当）。
 //!
-//! [`fandhe_frontend_headless_ui::avatar`] の `image` パーツが持つ
-//! `ImageStatus`（loading/loaded/error の状態機械、`src` 差し替え検知）とは
-//! 独立した部品である。avatar の `image` はイニシャル/アイコンフォールバック
-//! との切り替えという avatar 固有の関心事を担うのに対し、本モジュールは
-//! 単体画像の `object-fit`/`aspect-ratio` の見た目 variant のみを提供する
-//! 状態機械を持たない静的部品（`crate` 冒頭の「単純 styled 部品」群と同型）。
+//! [`fandhe_frontend_headless_ui::avatar`] の `image` パーツが持つ `ImageStatus`（loading/loaded/error
+//! の状態機械、`src` 差し替え検知）とは独立した部品である。avatar の `image` はイニシャル/アイコン
+//! フォールバックとの切り替えという avatar 固有の関心事を担うのに対し、本モジュールは単体画像の
+//! `object-fit`/`aspect-ratio` の見た目 variant のみを提供する状態機械を持たない静的部品
+//! （`crate` 冒頭の「単純 styled 部品」群と同型）。
 //!
-//! # `src` の安全性（イシュー #373 検証への依拠）
+//! # `src` の安全性
 //!
-//! `src` は `fandhe_frontend_core::render` の既定エスケープに加え、
-//! `fandhe_frontend_core::URL_ATTRS`（`src` を収載済み）経由の
-//! `is_safe_url` 検証を通過しないと属性ごと不出力になる（fail-closed、
-//! `docs/policy/attribute-output-policy.md` 参照）。本モジュールは検証
-//! ロジックを複製せず、この render 経由の一元的な検証にのみ依拠する
-//! （`.claude/rules/security.md` A05: 単一情報源の維持）。`javascript:` 等の
-//! 不許可スキームを渡しても `<img>` 自体は出力されるが `src` 属性のみが
-//! 欠落する（回帰テストで固定、`tests` モジュール参照）。
+//! `src` は `fandhe_frontend_core::render` の既定エスケープに加え、`fandhe_frontend_core::URL_ATTRS`
+//! （`src` を収載済み）経由の `is_safe_url` 検証を通過しないと属性ごと不出力になる（fail-closed、
+//! `docs/policy/attribute-output-policy.md` 参照）。本モジュールは検証ロジックを複製せず、この
+//! render 経由の一元的な検証にのみ依拠する（`.claude/rules/security.md` A05: 単一情報源の維持）。
+//! `javascript:` 等の不許可スキームを渡しても `<img>` 自体は出力されるが `src` 属性のみが欠落する
+//! （回帰テストで固定、`tests` モジュール参照）。
 //!
-//! 装飾用途ではない写真等のコンテンツを想定するため、[`ImageProps::alt`] を
-//! 必須引数とする（[`fandhe_frontend_headless_ui::avatar::image`] と同じ
-//! アクセシビリティ既定の判断）。中立的なコンテンツ表示部品のため
-//! colorPalette 軸は付与しない（[`crate::card`]・[`crate::skeleton`](mod@crate::skeleton) と
-//! 同型の判断）。
+//! 装飾用途ではない写真等のコンテンツを想定するため、[`ImageProps::alt`] を必須引数とする
+//! （[`fandhe_frontend_headless_ui::avatar::image`] と同じアクセシビリティ既定の判断）。中立的な
+//! コンテンツ表示部品のため colorPalette 軸は付与しない（[`crate::card`]・
+//! [`crate::skeleton`](mod@crate::skeleton) と同型の判断）。
 //!
 //! # イシュー #1562 の参照サイト比較
 //!
-//! chakra-ui `Image`（Radix Themes / Radix Primitives / ark-ui には Image
-//! 部品が存在しないため参照軸は chakra-ui のみ）と 7 軸で突合し、以下を
-//! 是正した:
+//! chakra-ui `Image`（Radix Themes / Radix Primitives / ark-ui には Image 部品が存在しないため
+//! 参照軸は chakra-ui のみ）と 7 軸で突合した結果:
 //!
-//! - **基本レイアウト**: chakra preflight の `img { display:block;
-//!   max-width:100%; height:auto }` に合わせ、base へ `height: auto` を
-//!   追加した（`max-width:100%` による横方向の縮小に追従して縦横比を保ち、
+//! - **基本レイアウト**: chakra preflight の `img { display:block; max-width:100%; height:auto }` に
+//!   合わせ、base へ `height: auto` を置く（`max-width:100%` による横方向の縮小に追従して縦横比を保ち、
 //!   `aspect-ratio` variant の実効に必要な前提でもある）。
-//! - **バリアント**: 公式デモが角丸矩形・真円の 2 通りの角丸表現を持つ
-//!   ため、[`ImageShape`] 軸（`Square`/`Rounded`/`Circle`）を新設した。
-//!   [`crate::avatar::AvatarShape`]・[`crate::color_swatch::SwatchShape`] と
-//!   同じ語彙（chakra 側に対応 prop は無く、これらの既存部品との統一を
-//!   優先した独自命名）。角丸段はイシュー #1423 §3.1
-//!   （「操作部品 md / pill full / 角無し none」）に合わせ
-//!   `--fandhe-radius-none`/`-md`/`-full` トークンを使う。
-//! - **aspect-ratio**: 公式デモに `aspectRatio={4/3}` の例があり、
-//!   chakra テーマの aspect-ratio トークンは square/landscape(4:3)/
-//!   portrait(3:4)/wide(16:9) の 4 段であるため、[`AspectRatio`] に
-//!   `Landscape`(4:3)/`Portrait`(3:4) を追加した（`Video` は既存の
-//!   `wide` 相当として名称を維持）。
+//! - **バリアント**: 公式デモが角丸矩形・真円の 2 通りの角丸表現を持つため、[`ImageShape`] 軸
+//!   （`Square`/`Rounded`/`Circle`）を持つ。[`crate::avatar::AvatarShape`]・
+//!   [`crate::color_swatch::SwatchShape`] と同じ語彙（chakra 側に対応 prop は無く、これらの既存部品
+//!   との統一を優先した独自命名）。角丸段は #1423 §3.1（「操作部品 md / pill full / 角無し none」）に
+//!   合わせ `--fandhe-radius-none`/`-md`/`-full` トークンを使う。
+//! - **aspect-ratio**: 公式デモに `aspectRatio={4/3}` の例があり、chakra テーマの aspect-ratio
+//!   トークンは square/landscape(4:3)/portrait(3:4)/wide(16:9) の 4 段であるため、[`AspectRatio`] は
+//!   `Landscape`(4:3)/`Portrait`(3:4) を持つ（`Video` は `wide` 相当として名称を維持）。
 //!
 //! 以下は参照サイトの構成を踏まえたうえで、意図的に合わせなかった:
 //!
-//! - **サイズ**: chakra `Image` は `size` prop を持たず、寸法は
-//!   `boxSize`/`w`/`h` という任意値の style prop（トークン化された段では
-//!   ない）で呼び出し側が決める。本部品も寸法軸を持たず、コンテンツの
-//!   実寸または呼び出し側の `attrs`（`style`/`width`/`height` 属性）に
-//!   委ねる。
-//! - **`align`（`object-position`）**: chakra の `align` prop 相当。
-//!   呼び出し側 `attrs` の `style` で表現可能なため軸を増設しない。
-//! - **色 / 状態 `data-*` / ダーク / フォーカス / hover・disabled・
-//!   transition**: `<img>` は色宣言・状態変化・フォーカスを持たない
-//!   静的コンテンツ表示のため、参照サイト側にも対応する挙動がない
+//! - **サイズ**: chakra `Image` は `size` prop を持たず、寸法は `boxSize`/`w`/`h` という任意値の
+//!   style prop（トークン化された段ではない）で呼び出し側が決める。本部品も寸法軸を持たず、
+//!   コンテンツの実寸または呼び出し側の `attrs`（`style`/`width`/`height` 属性）に委ねる。
+//! - **`align`（`object-position`）**: chakra の `align` prop 相当。呼び出し側 `attrs` の `style` で
+//!   表現可能なため軸を増設しない。
+//! - **色 / 状態 `data-*` / ダーク / フォーカス / hover・disabled・transition**: `<img>` は色宣言・
+//!   状態変化・フォーカスを持たない静的コンテンツ表示のため、参照サイト側にも対応する挙動がない
 //!   （[`crate::card`]・[`crate::skeleton`](mod@crate::skeleton) と同型の判断）。
 
 use crate::class_attr::drop_class_attr;

@@ -1,102 +1,84 @@
-//! styled Fieldset（イシュー #1686、親 #1672、祖父トラッキング #520）。
+//! styled Fieldset。
 //!
-//! `fandhe_frontend_headless_ui::fieldset`（#602）が出力する
-//! `data-scope="fieldset"` の anatomy へ、`root`/`legend`/`helper-text`/
-//! `error-text` の 4 slot に対する視覚表現（UA 既定の `<fieldset>`/
-//! `<legend>` 枠線・padding のリセット、`size` 軸による余白・文字サイズの
-//! 段階化）を重ねる薄い委譲層である。
+//! `fandhe_frontend_headless_ui::fieldset` が出力する `data-scope="fieldset"` の anatomy へ、
+//! `root`/`legend`/`helper-text`/`error-text` の 4 slot に対する視覚表現（UA 既定の
+//! `<fieldset>`/`<legend>` 枠線・padding のリセット、`size` 軸による余白・文字サイズの段階化）を
+//! 重ねる薄い委譲層である。
 //!
-//! # スコープ（本イシューで実装するもの／しないもの）
+//! # スコープ
 //!
-//! 本モジュールは pre-styled-ui クレート内で完結する recipe・golden・XSS・
-//! `data-*` 契約テストを提供する。`/themes/fieldset/` ページ登録
-//! （showcase Demo・`SPEC_TABLES` 原稿・`site/nav.toml`）は
-//! #1687（PR #1940）で実施済み。`crates/docs-site/tests/wrap_state.rs`
-//! の台帳では `WRAPPED_SAME_NAME` へ分類されており（`NON_PAGE_TOP_LEVEL`
-//! からは除外済み、同ファイル参照）、ページ登録済みの現状と整合している。
-//!
-//! chakra-ui v3 `Fieldset` が持つ `Content` サブパートは headless
-//! [`fandhe_frontend_headless_ui::fieldset`] の anatomy に存在しないため
-//! 実装しない（headless anatomy 変更はスコープ外、#1672 側で扱う）。
+//! pre-styled-ui クレート内で完結する recipe・golden・XSS・`data-*` 契約テストを提供する。
+//! `/themes/fieldset/` ページ登録済みで、`crates/docs-site/tests/wrap_state.rs` の台帳では
+//! `WRAPPED_SAME_NAME` へ分類される。chakra-ui v3 `Fieldset` の `Content` サブパートは headless
+//! [`fandhe_frontend_headless_ui::fieldset`] の anatomy に存在しないため実装しない
+//! （headless anatomy 変更はスコープ外、#1672 側で扱う）。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
 //! バリデーション処理（値の妥当性判定・送信処理）は実装しない。headless
-//! [`fandhe_frontend_headless_ui::fieldset`] が出力する `data-disabled`/
-//! `data-invalid` を CSS セレクタとして**参照するだけ**で見た目を切り替える
-//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` §3.1 規約 A・
-//! 役割 B）。本モジュール自身は独自の `data-*` を一切出力しない。
+//! [`fandhe_frontend_headless_ui::fieldset`] が出力する `data-disabled`/`data-invalid` を
+//! CSS セレクタとして**参照するだけ**で見た目を切り替える
+//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` §3.1 規約 A・役割 B）。
+//! 本モジュール自身は独自の `data-*` を一切出力しない。
 //!
 //! # 状態機械を持たない理由
 //!
-//! headless [`fandhe_frontend_headless_ui::fieldset`] 自身が「props から
-//! 決定的にマークアップを組み立てる純粋関数群」（状態機械なし）として
-//! 実装されているため、本モジュールもその設計をそのまま継承する
-//! （[`crate::field`] モジュール doc と同型の判断）。
+//! headless [`fandhe_frontend_headless_ui::fieldset`] 自身が「props から決定的にマークアップを
+//! 組み立てる純粋関数群」（状態機械なし）のため、本モジュールもその設計を継承する
+//! （[`crate::field`] と同型の判断）。
 //!
 //! # variant 軸: `size` のみ
 //!
-//! [`Size`] を `Sm`/`Md`/`Lg` の 3 段のみ登録する（chakra-ui v3
-//! `Fieldset.Root` の `size` prop が `sm|md|lg` の 3 段であるため。`Xs`/
-//! `Xl` は未登録とし、[`crate::field`] と揃える）。既定は
+//! [`Size`] を `Sm`/`Md`/`Lg` の 3 段のみ登録する（chakra-ui v3 `Fieldset.Root` の `size` prop が
+//! `sm|md|lg` の 3 段であるため。`Xs`/`Xl` は未登録とし、[`crate::field`] と揃える）。既定は
 //! [`SlotRecipe::size_variants`] が構造的に `Md` にする
 //! （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4）。
-//! `orientation` 軸は持たない（Fieldset は常に縦積みのグループコンテナで
-//! あり、ラベル/コントロールの横並びを扱う [`crate::field`] とは異なる）。
-//! `color-palette` 軸も持たない（フォーム系は非提供、[`crate::field`] と
-//! 同じ判断）。`data-variant`（[`LegendVariant`]、下記節）はこの `size`
-//! 軸とは別物で、class ベースの variant 軸ではなく headless 語彙への
-//! `AttrEq` 参照である。
+//! `orientation` 軸は持たない（Fieldset は常に縦積みのグループコンテナであり、ラベル/コントロールの
+//! 横並びを扱う [`crate::field`] とは異なる）。`color-palette` 軸も持たない（フォーム系は非提供、
+//! [`crate::field`] と同じ判断）。`data-variant`（[`LegendVariant`]、下記節）はこの `size` 軸とは別物で、
+//! class ベースの variant 軸ではなく headless 語彙への `AttrEq` 参照である。
 //!
 //! # shadcn/ui 突合（イシュー #2214）: legend variant
 //!
-//! shadcn/ui `field.tsx` `FieldLegend` は `variant`（`legend` = 大 /
-//! `label` = 小）の 2 段見出しを持つ。headless
-//! [`fandhe_frontend_headless_ui::fieldset::legend_with_variant`] が
-//! `data-variant`（[`LegendVariant`]）を語彙として出力し（役割 B、出力元は
-//! headless）、本モジュールは `[data-variant="label"]` の `AttrEq` 規則で
-//! フォントサイズを 1 段下へ切り替えるのみで、装飾自体は持ち込まない
-//! （`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
+//! shadcn/ui `field.tsx` `FieldLegend` は `variant`（`legend` = 大 / `label` = 小）の 2 段見出しを持つ。
+//! headless [`fandhe_frontend_headless_ui::fieldset::legend_with_variant`] が `data-variant`
+//! （[`LegendVariant`]）を語彙として出力し（役割 B、出力元は headless）、本モジュールは
+//! `[data-variant="label"]` の `AttrEq` 規則でフォントサイズを 1 段下へ切り替えるのみで、装飾自体は
+//! 持ち込まない（`docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
 //!
-//! 「1 段下」は `size` 軸ごとに固定する: `root` の size variant（下記
-//! `recipe()`）が `--fandhe-fieldset-legend-label-font-size` を
-//! sm→xs / md→sm / lg→md として設定し、`legend` slot の
-//! `[data-variant="label"]` 規則がそれを参照する。既存 3 ブロックへの
-//! 追記（純追加原則の例外）は、size 軸ごとに 2 段の対比を保証するために
-//! 必要と判断した（PR 本文に理由を明記）。`[data-variant="legend"]` の
-//! 規則は持たない（base の legend 宣言がそのまま既定の大見出しであり、
-//! `[data-invalid]` の dead セレクタ不在テストと同じ規律で不在を固定する）。
+//! 「1 段下」は `size` 軸ごとに固定する（size 軸ごとに 2 段の対比を保証するため、既存ブロックへの
+//! 追記は純追加原則の例外とする）: `root` の
+//! size variant（下記 `recipe()`）が `--fandhe-fieldset-legend-label-font-size` を
+//! sm→xs / md→sm / lg→md として設定し、`legend` slot の `[data-variant="label"]` 規則がそれを
+//! 参照する。`[data-variant="legend"]` の規則は持たない（base の legend 宣言がそのまま既定の
+//! 大見出しであり、`[data-invalid]` の dead セレクタ不在テストと同じ規律で不在を固定する）。
 //!
 //! # 意図的非採用（参考サイト比較、chakra-ui v3 Fieldset / ark-ui Fieldset）
 //!
-//! - **UA 既定の枠線・padding**: `<fieldset>`/`<legend>` は UA スタイル
-//!   シートで groove 枠線・padding を持つため、`root`/`legend` の base
-//!   宣言で明示的にリセットする（[`crate::field`] は `<div>` のため不要
-//!   だったが `<fieldset>`/`<legend>` は必須）。
-//! - **hover**: `root`/`legend` はインタラクティブ slot ではないため
-//!   付与しない。
-//! - **focus ring**: 実フォーカスは内側のコントロール（input 等）側にあり、
-//!   本モジュールは focus ring を所有しない。
+//! - **UA 既定の枠線・padding**: `<fieldset>`/`<legend>` は UA スタイルシートで groove 枠線・
+//!   padding を持つため、`root`/`legend` の base 宣言で明示的にリセットする
+//!   （[`crate::field`] は `<div>` のため不要だったが `<fieldset>`/`<legend>` は必須）。
+//! - **hover**: `root`/`legend` はインタラクティブ slot ではないため付与しない。
+//! - **focus ring**: 実フォーカスは内側のコントロール（input 等）側にあり、本モジュールは
+//!   focus ring を所有しない。
 //! - **transition**: 状態遷移に伴う視覚変化がないため付与しない。
-//! - **`root` への `disabled_declarations()`**: 付与しない。ネイティブ
-//!   `<fieldset disabled>` は子コントロールを HTML 仕様で無効化し、内側の
-//!   styled コントロールが自前で `opacity: 0.5` 等を持つため、`root` にも
-//!   付けると二重に薄くなる（chakra-ui v3 も `Root` に `opacity` を持たない）。
-//! - **`legend` への `data-invalid` 装飾**: chakra-ui v3 も持たない。invalid
-//!   は `error-text` の表示切替のみで伝える（`[data-invalid]` を参照する
-//!   dead CSS を作らない）。
-//! - **Radix 対応**: Radix Primitives / Radix Themes のいずれにも
-//!   `Fieldset` が存在しないため対応なし。
+//! - **`root` への `disabled_declarations()`**: 付与しない。ネイティブ `<fieldset disabled>` は
+//!   子コントロールを HTML 仕様で無効化し、内側の styled コントロールが自前で `opacity: 0.5` 等を
+//!   持つため、`root` にも付けると二重に薄くなる（chakra-ui v3 も `Root` に `opacity` を持たない）。
+//! - **`legend` への `data-invalid` 装飾**: chakra-ui v3 も持たない。invalid は `error-text` の
+//!   表示切替のみで伝える（`[data-invalid]` を参照する dead CSS を作らない）。
+//! - **Radix 対応**: Radix Primitives / Radix Themes のいずれにも `Fieldset` が存在しないため
+//!   対応なし。
 //!
 //! # セキュリティ不変条件
 //!
-//! - 全出力は `fandhe_frontend_core::el`/`fandhe_frontend_core::text`
-//!   （headless 層経由）を通り、`fandhe_frontend_core::render` の既定
-//!   エスケープ（REQ-1）を必ず経由する。`raw_html()` は使用しない。
-//! - 呼び出し側 `class` は `drop_class_attr` で除去してから recipe が
-//!   生成したクラスへ完全に置き換える（生文字列をクラス名合成へ混入させない）。
-//! - CSS 宣言はすべてコンパイル時静的リテラルであり、[`crate::css::decl`] の
-//!   `is_valid_value` 検証を通過する値のみを使う。
+//! - 全出力は `fandhe_frontend_core::el`/`fandhe_frontend_core::text`（headless 層経由）を通り、
+//!   `fandhe_frontend_core::render` の既定エスケープ（REQ-1）を必ず経由する。`raw_html()` は
+//!   使用しない。
+//! - 呼び出し側 `class` は `drop_class_attr` で除去してから recipe が生成したクラスへ完全に
+//!   置き換える（生文字列をクラス名合成へ混入させない）。
+//! - CSS 宣言はすべてコンパイル時静的リテラルであり、[`crate::css::decl`] の `is_valid_value`
+//!   検証を通過する値のみを使う。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -160,13 +142,12 @@ fn recipe() -> SlotRecipe {
                 decl("line-height", "var(--fandhe-font-line-height-normal)"),
                 // `legend` は `root` が付与する `.fd-fieldset--size-*` クラスを
                 // 自身は受け取らない再エクスポート要素（[`legend`] は headless
-                // 実装への薄いパススルーであり、呼び出し側が `root` の
-                // `children` へ渡した別要素のため、`root` と同一クラスを
-                // 持たない）。このため `size` 軸の文字サイズは `variant()`
-                // ベースのクラスセレクタでは legend に届かず（codex-review
-                // #1938 P1 指摘）、`root` 側の size variant（下記）が設定する
-                // CSS カスタムプロパティを継承して受け取る（`checkbox.rs` の
-                // `--fandhe-checkbox-label-font-size` と同型のパターン）。
+                // 実装への薄いパススルーで、呼び出し側が `root` の `children` へ
+                // 渡した別要素のため、`root` と同一クラスを持たない）。
+                // このため `size` 軸の文字サイズはクラスセレクタでは届かず、
+                // `root` 側の size variant（下記）が設定する CSS カスタム
+                // プロパティを継承して受け取る（`checkbox.rs` の
+                // `--fandhe-checkbox-label-font-size` と同型）。
                 // 既定値（フォールバック）は `size` 軸の既定 `Md` に合わせる。
                 decl(
                     "font-size",
@@ -175,9 +156,8 @@ fn recipe() -> SlotRecipe {
                 // HTML 標準では `<fieldset>` の flex/gap は legend を除く
                 // 匿名の内容ボックスにのみ適用され、legend とその後続
                 // コンテンツ（helper-text/error-text 等）の間隔は `gap` では
-                // 確保されない（codex-review #1938 P2 指摘）。`root` の
-                // `gap` と同じ量を `margin-block-end` として legend へ
-                // 明示的に与えることで、size に応じた縦方向の余白設計を
+                // 確保されない。`root` の `gap` と同じ量を `margin-block-end`
+                // として legend へ明示的に与え、size に応じた縦方向の余白を
                 // 実要素構造へ反映する。
                 decl(
                     "margin-block-end",

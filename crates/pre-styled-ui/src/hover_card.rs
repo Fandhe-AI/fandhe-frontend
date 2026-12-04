@@ -1,176 +1,126 @@
-//! styled HoverCard（headless ラッパー、イシュー #759、親トラッキング #520/#726）。
+//! styled HoverCard（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::hover_card`（イシュー #759）の Root /
-//! Trigger / Positioner / Content / Arrow / ArrowTip 6 anatomy パーツと
-//! [`fandhe_frontend_headless_ui::hover_card::HoverCard`] 状態機械をそのまま
-//! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
-//! 根拠・スコープ外事項は [`crate::tooltip`]/[`crate::popover`] の rustdoc と
-//! 同じ方針に従う（構造上最も近い先行例は [`crate::tooltip`]）。
+//! `fandhe_frontend_headless_ui::hover_card` の Root / Trigger / Positioner / Content / Arrow /
+//! ArrowTip 6 anatomy パーツと [`fandhe_frontend_headless_ui::hover_card::HoverCard`] 状態機械を
+//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・
+//! スコープ外事項は [`crate::tooltip`]/[`crate::popover`] の rustdoc と同じ方針に従う
+//! （構造上最も近い先行例は [`crate::tooltip`]）。
 //!
 //! # 開閉状態とスタイルの連動
 //!
-//! `content` の開閉に応じた見た目の切り替えは、イシュー #2388 で
-//! `data-state` state から [`crate::recipe::SlotRecipe::presence_transition`]
-//! （`[hidden]` 属性 state + `@starting-style` によるフェード/scale
-//! トランジション）へ移行した（下記「トランジション」節参照）。
-//! `data-state` 自体は headless 層が引き続き付与するが、`content` の
-//! CSS 到達点としては使わない。
+//! `content` の開閉に応じた見た目の切り替えは、[`crate::recipe::SlotRecipe::presence_transition`]
+//! （`[hidden]` 属性 state + `@starting-style` によるフェード/scale トランジション）で行う
+//! （下記「トランジション」節参照）。`data-state` 自体は headless 層が引き続き付与するが、
+//! `content` の CSS 到達点としては使わない。
 //!
 //! # キーボード操作系属性の反映
 //!
-//! `trigger` はフォーカス可能なリンク要素であり、キーボード操作時のみの
-//! フォーカスリング（`:focus-visible`）を
-//! [`crate::recipe::StateCondition::FocusVisible`] 経由で登録する
+//! `trigger` はフォーカス可能なリンク要素であり、キーボード操作時のみのフォーカスリング
+//! （`:focus-visible`）を [`crate::recipe::StateCondition::FocusVisible`] 経由で登録する
 //! （[`crate::tooltip`]/[`crate::popover`] と同じ判断）。
 //!
 //! # positioner のオーバーレイ配置
 //!
-//! headless 側 `root`（`crates/headless-ui/src/hover_card.rs`）の子として
-//! `trigger`/`positioner` が並置される兄弟関係のため、containing block を
-//! 提供する `position: relative` は共通祖先の `root` に付与する
-//! （[`crate::popover`]/[`crate::tooltip`] と同じ判断）。`positioner` は
-//! `position: absolute; top: 100%; left: 0;
-//! z-index: var(--fandhe-z-index-popover, 10)` の dropdown 型オーバーレイ
-//! とする（イシュー #1523 で `docs/design/pre-styled-ui-scale-tokens.md`
-//! §3.4 の `popover` 段トークンへ移行。[`crate::popover`] と同じ tier。
-//! tooltip の `z-index: 1100` より前面性が低い補助オーバーレイとして
-//! 扱う）。
-//! `positioner` は base 規則で `display` を宣言しないため、closed 時に
-//! headless 層が付与する `hidden` 存在属性は UA 既定
-//! `[hidden] { display: none }` がそのまま機能する（[`crate::tooltip`]/
-//! [`crate::popover`] と同じ構造的な回避、dialog で発生した PR #575 Bugbot
-//! 指摘（High）と同種の不具合を避ける）。
+//! headless 側 `root`（`crates/headless-ui/src/hover_card.rs`）の子として `trigger`/`positioner` が
+//! 並置される兄弟関係のため、containing block を提供する `position: relative` は共通祖先の `root`
+//! に付与する（[`crate::popover`]/[`crate::tooltip`] と同じ判断）。`positioner` は
+//! `position: absolute; top: 100%; left: 0; z-index: var(--fandhe-z-index-popover, 10)` の
+//! dropdown 型オーバーレイとする（`docs/design/pre-styled-ui-scale-tokens.md` §3.4 の `popover`
+//! 段トークン。[`crate::popover`] と同じ tier。tooltip の `z-index: 1100` より前面性が低い補助
+//! オーバーレイとして扱う）。`positioner` は base 規則で `display` を宣言しないため、closed 時に
+//! headless 層が付与する `hidden` 存在属性は UA 既定 `[hidden] { display: none }` がそのまま
+//! 機能する（[`crate::tooltip`]/[`crate::popover`] と同じ構造的な回避）。
 //!
 //! # `content` は `--fandhe-reference-width` を消費しない
 //!
-//! [`crate::tooltip`] と同じ判断: hover card の `content` はプレビュー内容へ
-//! 幅が追随すべきであり、`sameWidth` 相当は用途として不適切なため意図的に
-//! `--fandhe-reference-width` を消費しない（既存の CSS 変数規約自体には
-//! 反しない選択であることをここに明記する）。
+//! [`crate::tooltip`] と同じ判断: hover card の `content` はプレビュー内容へ幅が追随すべきであり、
+//! `sameWidth` 相当は用途として不適切なため意図的に `--fandhe-reference-width` を消費しない
+//! （既存の CSS 変数規約自体には反しない選択であることをここに明記する）。
 //!
 //! # イシュー #1523 の参照サイト比較（7 軸チェック）
 //!
-//! chakra-ui / Radix Themes / Radix Primitives / ark-ui と視覚比較した結果を
-//! 記録する。
+//! chakra-ui / Radix Themes / Radix Primitives / ark-ui と視覚比較した結果を記録する。
 //!
-//! - **サイズ / バリアント**: [`crate::popover`]/[`crate::tooltip`] と同じ
-//!   判断で単一スケールのまま据え置く（意図的に合わせない。下記スコープ外
-//!   節参照）。
-//! - **色**: `content` の `box-shadow` に残っていた唯一の生色リテラル
-//!   （`rgba(0, 0, 0, 0.15)`）は shadow トークン化（後述）で解消した。
-//! - **状態（`data-*`）**: headless 層（`crates/headless-ui/src/
-//!   hover_card.rs`）は `disabled` 概念を持たないため disabled 軸は
-//!   非該当（N/A）。`content` の開閉連動は、上記「開閉状態とスタイルの
-//!   連動」節のとおりイシュー #2388 で `[hidden]` 属性基準へ移行した。
-//! - **ダーク**: `content` の影が生リテラルでダーク非追従だった点を、
-//!   ダーク値内蔵の `var(--fandhe-shadow-md)` へ移行して解消した。他の
-//!   宣言はすべて色トークン参照のみで既にダーク追従済み。
-//! - **フォーカス**: `trigger` の `:focus-visible` を直書き 2 宣言から
-//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Token`、
-//!   palette 軸を持たないため）へ canonical 化した
+//! - **サイズ / バリアント**: [`crate::popover`]/[`crate::tooltip`] と同じ判断で単一スケールの
+//!   まま据え置く（意図的に合わせない。下記スコープ外節参照）。
+//! - **色**: `content` の `box-shadow` は shadow トークン（後述）で、生色リテラルを持たない。
+//! - **状態（`data-*`）**: headless 層（`crates/headless-ui/src/hover_card.rs`）は `disabled`
+//!   概念を持たないため disabled 軸は非該当（N/A）。`content` の開閉連動は上記「開閉状態と
+//!   スタイルの連動」節のとおり `[hidden]` 属性基準。
+//! - **ダーク**: `content` の影はダーク値内蔵の `var(--fandhe-shadow-md)`。他の宣言はすべて色
+//!   トークン参照のみでダーク追従済み。
+//! - **フォーカス**: `trigger` の `:focus-visible` は [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Token`、palette 軸を持たないため）の canonical 形
 //!   （[`crate::accordion`]/[`crate::link`] と同じ判断）。
-//! - **余白・角丸・影**: `content` の `border-radius`（生値 `0.375rem`）を
-//!   `docs/design/pre-styled-ui-scale-tokens.md` §3.1「面パネル = lg」の
-//!   分類に従い `var(--fandhe-radius-lg, 0.5rem)` へ、`box-shadow`
-//!   （生値）を同文書 §3.2「dropdown 型 overlay = md」に従い
-//!   `var(--fandhe-shadow-md, ...)` へ、`positioner` の `z-index`（生値
-//!   `10`）を同文書 §3.4 の `popover` 段トークンへそれぞれ移行した
-//!   （fallback は旧来値を維持し `stylesheet()` 単独利用者のテーマ CSS
-//!   未注入時にも壊れない、[`crate::toast`]/[`crate::date_picker`] と同じ
-//!   後方互換方針）。§5.3 の機械対応表は生値 `0.375rem` を `radius-md` へ
-//!   割り当てているが、§3.1 の部品カテゴリ別方針が hover-card を名指しで
-//!   「面パネル = lg」に分類しているため本モジュールでは §3.1 を優先した
-//!   （[`crate::accordion`] も同じ選択をした先例）。
-//! - **hover**: `trigger` に `:hover` 装飾がなかった点を新設した。
-//!   [`crate::link`] と同じ理由（面を持たないインラインテキストの slot）で
-//!   [`crate::recipe::hover_surface_declarations`] は使わず、`color` のみを
-//!   `var(--fandhe-color-accent-emphasized)` へ強調する（palette 軸を持た
-//!   ないため直接トークンを参照し、`crate::link` の palette 経由参照とは
-//!   異なる）。
-//! - **disabled**: 前述のとおり headless 層に disabled 概念がないため
-//!   適用しない（N/A）。
-//! - **トランジション**: `trigger` の `color` に
-//!   [`crate::recipe::transition_declarations`]（`MotionDuration::Fast`）を
-//!   新設した。`content` の開閉フェード演出は、`opacity`/`visibility` の
-//!   transition によるフェードを一度導入したが（イシュー #1523）、
-//!   headless 層が closed 時に即座に `content`/`positioner` へ `hidden`
-//!   存在属性を付与し UA 既定 `[hidden] { display: none }` が同時に
-//!   適用されるため、transition の開始点となる表示状態も終了を待つ非
-//!   表示化もないままではフェードが描画されない不具合があった
-//!   （codex-review/Bugbot 指摘、PR #1799）。イシュー #2388 で
-//!   [`crate::recipe::SlotRecipe::presence_transition`]（`transition-
-//!   behavior: allow-discrete` を `display` にも付与する構造的解決）を
-//!   `content` へ適用し、開く演出（enter）のフェードを実装した。旧
-//!   `visibility` 切替 state（PR #1799 で見送り後に採った代替）は
-//!   `presence_transition` の `[hidden]` state と冗長かつ衝突するため
-//!   削除した。`prefers-reduced-motion` は
-//!   [`crate::theme::Theme::to_css`] の duration 一括 0ms 化で `trigger`
-//!   の `color` transition・`content` の presence transition の両方に
-//!   ついて自動的に尊重される。**閉じる演出（exit）は視覚的に成立し
-//!   ない**: headless 層は閉じる際に `content` と祖先 `positioner` の
-//!   両方へ `hidden` を付与するが、`positioner` は本 preset の対象外
-//!   のため UA 既定 `display: none` が即座に適用され、子孫 `content` の
-//!   opacity/transform 遷移が描画される前に祖先ごと非表示になる
-//!   （`presence_transition` rustdoc「適用範囲」節・
-//!   `docs/design/collapsible-height-animation.md` §12.3 参照。codex
-//!   レビュー指摘、PR #2443）。
+//! - **余白・角丸・影**: `content` の `border-radius` は `docs/design/pre-styled-ui-scale-tokens.md`
+//!   §3.1「面パネル = lg」の分類に従い `var(--fandhe-radius-lg, 0.5rem)`、`box-shadow` は同文書
+//!   §3.2「dropdown 型 overlay = md」に従い `var(--fandhe-shadow-md, ...)`、`positioner` の
+//!   `z-index` は同文書 §3.4 の `popover` 段トークン。fallback は生値を維持し `stylesheet()` 単独
+//!   利用者のテーマ CSS 未注入時にも壊れない（[`crate::toast`]/[`crate::date_picker`] と同じ
+//!   後方互換方針）。§5.3 の機械対応表は生値 `0.375rem` を `radius-md` へ割り当てているが、§3.1 の
+//!   部品カテゴリ別方針が hover-card を名指しで「面パネル = lg」に分類しているため本モジュール
+//!   では §3.1 を優先した（[`crate::accordion`] も同じ選択をした先例）。
+//! - **hover**: `trigger` の `:hover` は [`crate::link`] と同じ理由（面を持たないインライン
+//!   テキストの slot）で [`crate::recipe::hover_surface_declarations`] を使わず、`color` のみを
+//!   `var(--fandhe-color-accent-emphasized)` へ強調する（palette 軸を持たないため直接トークンを
+//!   参照し、`crate::link` の palette 経由参照とは異なる）。
+//! - **disabled**: 前述のとおり headless 層に disabled 概念がないため適用しない（N/A）。
+//! - **トランジション**: `trigger` の `color` に [`crate::recipe::transition_declarations`]
+//!   （`MotionDuration::Fast`）を適用する。`content` の開く演出（enter）は
+//!   [`crate::recipe::SlotRecipe::presence_transition`]（`transition-behavior: allow-discrete`
+//!   を `display` にも付与する構造的解決）で、headless 層が closed 時に即座に付与する `hidden`
+//!   存在属性（UA 既定 `[hidden] { display: none }`）と両立させる。`visibility` 切替 state は
+//!   `presence_transition` の `[hidden]` state と冗長かつ衝突するため持たない。
+//!   `prefers-reduced-motion` は [`crate::theme::Theme::to_css`] の duration 一括 0ms 化で
+//!   `trigger` の `color` transition・`content` の presence transition の両方について自動的に
+//!   尊重される。**閉じる演出（exit）は視覚的に成立しない**: headless 層は閉じる際に `content` と
+//!   祖先 `positioner` の両方へ `hidden` を付与するが、`positioner` は本 preset の対象外のため
+//!   UA 既定 `display: none` が即座に適用され、子孫 `content` の opacity/transform 遷移が
+//!   描画される前に祖先ごと非表示になる（`presence_transition` rustdoc「適用範囲」節・
+//!   `docs/design/collapsible-height-animation.md` §12.3 参照）。
 //!
 //! # shadcn/ui 突合（イシュー #2032）
 //!
-//! shadcn/ui（補完参照〔イシュー #2032 時点の位置づけ。2026-09-07 のユーザー
-//! 判断〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〕）の
-//! Hover Card（<https://ui.shadcn.com/docs/components/base/hover-card>、
-//! Base UI ベース）と突合した。掲載 Example は Basic（Avatar + ユーザー名/
-//! 説明文の合成カード）・Sides（Left/Top/Bottom/Right の開く方向を切り替える
-//! デモ）・RTL の 3 件、加えて `delay`/`closeDelay` プロパティ（Trigger Delays
-//! 節）を持つ。ローカル保存済みスクショ（`docs/design/reference-screenshots/
-//! shadcn-hover-card-{1,2,3}.png`）は 1・2 が hover 前の閉状態（`Hover Here`
-//! のみ）、3 が `Sides` デモのトリガー行で、開いた状態の中身は写っていない
+//! shadcn/ui の Hover Card（<https://ui.shadcn.com/docs/components/base/hover-card>、Base UI
+//! ベース。位置づけは `docs/design/shadcn-reference-adoption-policy.md` §8 参照）と突合した。
+//! 掲載 Example は Basic（Avatar + ユーザー名/説明文の合成カード）・Sides（Left/Top/Bottom/Right
+//! の開く方向を切り替えるデモ）・RTL の 3 件、加えて `delay`/`closeDelay` プロパティ（Trigger
+//! Delays 節）を持つ。ローカル保存済みスクショ
+//! （`docs/design/reference-screenshots/shadcn-hover-card-{1,2,3}.png`）は 1・2 が hover 前の
+//! 閉状態（`Hover Here` のみ）、3 が `Sides` デモのトリガー行で、開いた状態の中身は写っていない
 //! 制約があり、公式ページの Example 構成に基づいて以下を判定した。
 //!
-//! - **合成パターン（Basic Example）**: avatar + テキストの組み合わせは
-//!   [`crate::avatar`] の `root`/`image`/`fallback` と [`content`] の自由な
-//!   `children: Vec<Node>` で表現でき、新規 anatomy パート・新規 CSS は
-//!   不要と確認した。docs サイトの Examples 節新設
-//!   （`crates/docs-site/src/component_specs_overlay.rs` の
-//!   `ex_hover_card_user_preview`）で可視化した（本モジュールの
-//!   `recipe()`/公開シグネチャ/CSS 出力は一切変更しない）。
-//! - **side/align（Sides デモ）**: `docs/design/component-coverage-map.md`
-//!   の hover-card 行（#1641 で突合済み）で確定済みの「`data-side`/
-//!   `data-align` は positioner へ透過するが、実座標追従は
-//!   `fandhe-frontend-wasm-full` 側の実行時レイヤに委ねる」という意図的
-//!   差分を継続する。shadcn の `Sides` デモも Radix Popper 相当の JS 実測
-//!   配置であり、本リポジトリが採る「JS 実行時に委譲・SSR では静的固定」
-//!   という設計判断と矛盾しない。是正不要。
-//! - **delay（Trigger Delays 節）**: [`HoverCardDelays`]（ark-ui 準拠
-//!   `open_ms: 600`/`close_ms: 300`）は既に headless 層の責務としてスコープ
-//!   外であり、値の違いは shadcn 側の Base UI 既定値との「トークン値差」に
-//!   相当する（`docs/design/shadcn-reference-adoption-policy.md` §3
-//!   「合わせない」対象）。是正不要。
+//! - **合成パターン（Basic Example）**: avatar + テキストの組み合わせは [`crate::avatar`] の
+//!   `root`/`image`/`fallback` と [`content`] の自由な `children: Vec<Node>` で表現でき、新規
+//!   anatomy パート・新規 CSS は不要。docs サイトの Examples 節
+//!   （`crates/docs-site/src/component_specs_overlay.rs` の `ex_hover_card_user_preview`）で可視化
+//!   する。
+//! - **side/align（Sides デモ）**: `docs/design/component-coverage-map.md` の hover-card 行で確定
+//!   済みの「`data-side`/`data-align` は positioner へ透過するが、実座標追従は
+//!   `fandhe-frontend-wasm-full` 側の実行時レイヤに委ねる」という意図的差分を継続する。shadcn の
+//!   `Sides` デモも Radix Popper 相当の JS 実測配置であり、本リポジトリが採る「JS 実行時に委譲・
+//!   SSR では静的固定」という設計判断と矛盾しない。是正不要。
+//! - **delay（Trigger Delays 節）**: [`HoverCardDelays`]（ark-ui 準拠 `open_ms: 600`/
+//!   `close_ms: 300`）は既に headless 層の責務としてスコープ外であり、値の違いは shadcn 側の
+//!   Base UI 既定値との「トークン値差」に相当する
+//!   （`docs/design/shadcn-reference-adoption-policy.md` §3「合わせない」対象）。是正不要。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
-//! - variant（size 等）ごとのクラス切り替えは他の styled 部品と同じく
-//!   スコープ外とする（イシュー #1523 でも見送りを継続）。
+//! - variant（size 等）ごとのクラス切り替えは他の styled 部品と同じくスコープ外とする。
 //! - `openDelay`/`closeDelay`/`interactive` は headless 層のドキュメント
-//!   （`crates/headless-ui/src/hover_card.rs`）で既にスコープ外と明記済みの
-//!   クライアントサイド実行時挙動であり、本モジュールもそれを継承する
-//!   （shadcn/ui の `delay`/`closeDelay`〔Trigger Delays 節〕も同種の実行時
-//!   プロパティであり、イシュー #2032 の突合でも追随しないことを確認した）。
-//! - `positioner` の開閉フェード演出・および `positioner` の即時
-//!   非表示化に起因する `content` の閉じる演出（exit）は本イシューの
-//!   スコープ外とする（`content` の開く演出〔enter〕は上記
-//!   「トランジション」節のとおりイシュー #2388 で `presence_transition`
-//!   により実装済み。positioner に `hidden` が付く部品構成の共通課題で
-//!   あり、`docs/design/collapsible-height-animation.md` §12.3 の再評価
-//!   トリガーに委ねる）。
-//! - `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は
-//!   [`crate::tooltip`]/[`crate::popover`] と同じ理由で本イシューの対象外
-//!   （shadcn/ui の `Sides` デモも同じ理由で対象外、上記突合節参照）。
-//! - `docs/design/component-coverage-map.md` の shadcn 列更新は姉妹イシュー
-//!   #2004（Phase 0）の担当範囲であり、本イシューでは触らない。
+//!   （`crates/headless-ui/src/hover_card.rs`）で既にスコープ外と明記済みのクライアントサイド
+//!   実行時挙動であり、本モジュールもそれを継承する（shadcn/ui の `delay`/`closeDelay`〔Trigger
+//!   Delays 節〕も同種の実行時プロパティで、追随しない）。
+//! - `positioner` の開閉フェード演出・および `positioner` の即時非表示化に起因する `content` の
+//!   閉じる演出（exit）はスコープ外とする（`content` の開く演出〔enter〕は上記「トランジション」節
+//!   のとおり `presence_transition` で実装済み。positioner に `hidden` が付く部品構成の共通課題で
+//!   あり、`docs/design/collapsible-height-animation.md` §12.3 の再評価トリガーに委ねる）。
+//! - `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は [`crate::tooltip`]/
+//!   [`crate::popover`] と同じ理由で対象外（shadcn/ui の `Sides` デモも同じ理由で対象外、上記突合節
+//!   参照）。
+//! - `docs/design/component-coverage-map.md` の shadcn 列更新は姉妹イシュー #2004（Phase 0）の
+//!   担当範囲であり、本イシューでは触らない。
 
 use crate::css::decl;
 use crate::recipe::{
@@ -396,12 +346,10 @@ mod tests {
 
     #[test]
     fn trigger_declares_color_transition() {
-        // イシュー #1523: trigger の色変化へ transition_declarations を
-        // 新設したことを固定する。content の開閉フェード transition は
-        // headless 層の `hidden` 属性ライフサイクルと競合し機能しないため
-        // PR #1799 の codex-review/Bugbot 指摘を受けて削除済み（モジュール
-        // doc の「トランジション」節参照）。ここでは opacity/visibility の
-        // transition-property が再導入されていないことも合わせて固定する。
+        // trigger の色変化へ transition_declarations を適用することを固定する。
+        // content の opacity/visibility の transition は headless 層の
+        // `hidden` 属性ライフサイクルと競合し機能しないため持たない
+        // （モジュール doc の「トランジション」節参照）。
         let css = stylesheet();
         assert!(css.contains("transition-property: color;"));
         assert!(css.contains("transition-duration: var(--fandhe-motion-duration-fast);"));

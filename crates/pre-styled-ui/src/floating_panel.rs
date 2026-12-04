@@ -1,163 +1,115 @@
-//! styled FloatingPanel（headless ラッパー、イシュー #827、親 #520/#545）。
+//! styled FloatingPanel（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::floating_panel`（イシュー #827）の Root /
-//! Trigger / Positioner / Content / Header / Title / Control / StageTrigger /
-//! CloseTrigger / Body 10 anatomy パーツと
-//! [`fandhe_frontend_headless_ui::floating_panel::FloatingPanel`] 状態機械を
-//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
-//! 委譲の根拠・スコープ外事項は [`crate::popover`]/[`crate::dialog`] の
-//! rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::floating_panel` の Root / Trigger / Positioner / Content /
+//! Header / Title / Control / StageTrigger / CloseTrigger / Body 10 anatomy パーツと
+//! [`fandhe_frontend_headless_ui::floating_panel::FloatingPanel`] 状態機械をそのまま再エクスポートし、
+//! [`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外事項は [`crate::popover`]/
+//! [`crate::dialog`] の rustdoc と同じ方針に従う。
 //!
 //! # data-state/data-stage とスタイルの連動
 //!
-//! `content` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを
-//! [`crate::popover`] と同じ方針で登録する。加えて `body` の
-//! `data-stage="minimized"` を折り畳み（`display: none`。ヘッダのみ表示）、
-//! `positioner` の `data-stage="maximized"` をビューポート全面表示
+//! `content` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを [`crate::popover`] と
+//! 同じ方針で登録する。加えて `body` の `data-stage="minimized"` を折り畳み（`display: none`。
+//! ヘッダのみ表示）、`positioner` の `data-stage="maximized"` をビューポート全面表示
 //! （`transform: none; inset: 0`）へ切り替える（[`crate::recipe::SlotRecipe::state`]）。
+//! headless 層は `body` が [`fandhe_frontend_headless_ui::floating_panel::Stage::Minimized`] の
+//! とき `hidden` 存在属性も持つため `display: none` と二重化するが無害（UA 既定
+//! `[hidden] { display: none }` と同じ結果）で、author CSS が `display` を上書きしても折り畳みが
+//! 保たれる多層防御として維持する。headless の `header`/`control` も `data-stage` を持つが、
+//! `control[data-stage="minimized"]` による stage-trigger の
+//! 表示切替は既定 CSS には組み込まない。
 //!
 //! # キーボード操作系属性の反映
 //!
-//! `trigger`/`stage-trigger`/`close-trigger` はフォーカス可能なボタン要素で
-//! あり、キーボード操作時のみのフォーカスリング（`:focus-visible`）を
-//! [`crate::recipe::StateCondition::FocusVisible`] 経由で登録する
-//! （[`crate::dialog`]/[`crate::popover`] と同じ判断）。
+//! `trigger`/`stage-trigger`/`close-trigger` はフォーカス可能なボタン要素であり、キーボード操作時
+//! のみのフォーカスリング（`:focus-visible`）を [`crate::recipe::StateCondition::FocusVisible`]
+//! 経由で登録する（[`crate::dialog`]/[`crate::popover`] と同じ判断）。
 //!
 //! # positioner の配置と z-index tier
 //!
-//! `positioner` はドラッグ移動によりビューポート絶対座標へ置かれるため
-//! `position: fixed; left: 0; top: 0` を基点とし、headless 側が出力する
-//! `--fandhe-x`/`--fandhe-y`（[`fandhe_frontend_headless_ui::floating_panel::FloatingPanel::position_style`]）
-//! を `transform: translate3d(...)` で反映する。z-index は
-//! [`crate::dialog`] のモーダル層（1000/1001）未満・[`crate::menu`]/
-//! [`crate::popover`] の dropdown 層（10）超の専用 tier（`900`）とする
-//! （FloatingPanel は非モーダルだがトリガー付近に留まる dropdown より
-//! 手前に来る想定のため、独自の中間層を割り当てる）。`positioner` は base
-//! 規則で `display` を宣言しないため、closed 時に headless 層が付与する
-//! `hidden` 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能
-//! する（[`crate::popover`] と同じ構造判断、dialog PR #575 の不具合を構造的
-//! に回避する）。
+//! `positioner` はドラッグ移動によりビューポート絶対座標へ置かれるため `position: fixed; left: 0;
+//! top: 0` を基点とし、headless 側が出力する `--fandhe-x`/`--fandhe-y`
+//! （[`fandhe_frontend_headless_ui::floating_panel::FloatingPanel::position_style`]）を
+//! `transform: translate3d(...)` で反映する。z-index は [`crate::dialog`] のモーダル層（1000/1001）
+//! 未満・[`crate::menu`]/[`crate::popover`] の dropdown 層（10）超の専用 tier（`900`）とする
+//! （FloatingPanel は非モーダルだがトリガー付近に留まる dropdown より手前に来る想定のため）。
+//! `positioner` は base 規則で `display` を宣言しないため、closed 時に headless 層が付与する
+//! `hidden` 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能する
+//! （[`crate::popover`] と同じ構造判断）。
 //!
-//! # headless 層の参照突合追随（イシュー #1640）
+//! # 参考サイト基準へのスタイル調整
 //!
-//! headless 層の `header`/`control` が `data-stage`（現在の stage）を持つ
-//! ようになった（zag `getHeaderProps`/`getControlProps` との突合是正）。
-//! 本クレートは薄い再エクスポートのため CSS 生成コード（[`stylesheet`]）は
-//! 変更不要だが、`control[data-stage="minimized"]` 経由で
-//! stage-trigger の表示切替を実装できる余地が増えた（利用者向けの選択肢
-//! であり、既定 CSS には現時点で組み込まない）。あわせて `body` が
-//! [`fandhe_frontend_headless_ui::floating_panel::Stage::Minimized`] のとき
-//! `hidden` 存在属性を持つようになった。上記「data-state/data-stage と
-//! スタイルの連動」節にある `body[data-stage="minimized"] { display: none }`
-//! は headless 層の `hidden` と二重化するが無害（UA 既定
-//! `[hidden] { display: none }` と同じ結果）であり、author CSS が `display`
-//! を上書きしても折り畳みが保たれる多層防御として維持する。
+//! chakra-ui FloatingPanel を基準に、7 軸（角丸・影のトークン化・hover・フォーカス・
+//! stage-trigger/close-trigger のボタン化・maximized 時の全画面表示）を揃える。構成が近い先例は
+//! [`crate::action_bar`]（z-index 900 の同 tier・トリガーのボタン化・hover/focus-ring）と
+//! [`crate::dialog`]（トークン化のフォールバック方針）で、両者のパターンを踏襲する。
 //!
-//! # 参考サイト基準へのスタイル調整（イシュー #1522）
-//!
-//! chakra-ui FloatingPanel（MCP `get_component_example` で一次確認）を基準
-//! に、7 軸チェックリスト（角丸・影のトークン化・hover・フォーカス・
-//! stage-trigger/close-trigger のボタン化・maximized 時の全画面表示）の
-//! 不足を是正した。直近の同種先例は [`crate::action_bar`]（#1516/PR #1790。
-//! z-index 900 の同 tier・トリガーのボタン化・hover/focus-ring 導入まで
-//! 構成が酷似）と [`crate::dialog`]（#1692/PR #1794。トークン化のフォール
-//! バック方針）であり、両者のパターンを踏襲する。
-//!
-//! - **角丸・影のトークン化**: `content` の `border-radius` を
-//!   `var(--fandhe-radius-lg)`（面パネルカテゴリ = `lg`、
-//!   `docs/design/pre-styled-ui-scale-tokens.md` §3.1）、`box-shadow` を
-//!   `var(--fandhe-shadow-md)`（overlay dropdown 型 = `md`、同 §3.2。
-//!   [`crate::combobox`]/[`crate::select`]/[`crate::toast`]/
-//!   [`crate::date_picker`]/[`crate::action_bar`] と同じ影に統一しダーク値
-//!   切り替えも獲得）へそれぞれ変更した。`trigger` の `border-radius` も
-//!   `var(--fandhe-radius-md, 0.375rem)` へトークン化する（計算値不変、
-//!   [`crate::dialog`] #1692 のフォールバック方針: 単独 `stylesheet()`
-//!   利用時の後方互換維持）。
+//! - **角丸・影のトークン化**: `content` の `border-radius` は `var(--fandhe-radius-lg)`
+//!   （面パネルカテゴリ = `lg`、`docs/design/pre-styled-ui-scale-tokens.md` §3.1）、`box-shadow` は
+//!   `var(--fandhe-shadow-md)`（overlay dropdown 型 = `md`、同 §3.2。[`crate::combobox`]/
+//!   [`crate::select`]/[`crate::toast`]/[`crate::date_picker`]/[`crate::action_bar`] と同じ影に
+//!   統一しダーク値切り替えも獲得）。`trigger` の `border-radius` も
+//!   `var(--fandhe-radius-md, 0.375rem)` とする（計算値不変、単独 `stylesheet()` 利用時の
+//!   後方互換維持のフォールバック）。
 //! - **trigger / stage-trigger / close-trigger の hover・トランジション**:
-//!   [`crate::recipe::hover_bg_muted`]/[`crate::recipe::
-//!   hover_surface_declarations`]（イシュー #1425 共通ビジュアル言語）を
-//!   登録した。`trigger` は headless 層の `disabled` 引数がネイティブ
-//!   `disabled` 存在属性のみを出力し `data-disabled` を発行しない
-//!   （下記「disabled 視覚を付けない根拠」参照）ため、
-//!   `StateCondition::HoverExceptAttr("disabled")`
-//!   （`:hover:not([data-disabled]):not([disabled])`）を用いて操作不能な
-//!   trigger への hover 背景適用を防ぐ（CI codex-review P1 指摘、イシュー
-//!   #1522）。`stage-trigger`/`close-trigger` は headless 層が disabled
-//!   引数自体を持たないため従来どおり `StateCondition::Hover`
-//!   （`:hover:not([data-disabled])`）のままとする。
-//!   stage-trigger/close-trigger は chakra-ui では `IconButton
-//!   variant="ghost" size="2xs"` として描かれる（MCP 確認済み）ため、面
-//!   （`padding`/`border-radius`/`display: inline-flex` による中央寄せ）
-//!   を追加してゴーストボタンの見た目に揃えた。
-//! - **フォーカスリングの canonical 化**: 3 trigger の手書き
-//!   `outline: 2px solid var(--fandhe-color-accent)` を
-//!   [`crate::recipe::focus_ring_declarations`]（イシュー #1424）へ移行
-//!   した。`palette` 軸を持たない部品のため
-//!   [`crate::recipe::FocusRingColor::Token`] を選ぶ。
-//! - **maximized 時の content 全画面拡張**: `positioner`
-//!   （`data-stage="maximized"`）は既に全面化していたが `content` が
-//!   追随せず全画面表示が視覚的に成立していなかったため、
-//!   `content[data-stage="maximized"]` へ `width: 100%; height: 100%` を
-//!   追加した。`content` は `border`（1px）+ `border-radius` を持つため、
-//!   `box-sizing: border-box` も併せて指定し、border 込みの外寸が
-//!   `positioner` の全面領域を縦横 2px 超過してビューポートオーバーフロー
-//!   を起こさないようにした（CI codex-review P1 / Cursor Bugbot 指摘、
-//!   イシュー #1522）。
+//!   [`crate::recipe::hover_bg_muted`]/[`crate::recipe::hover_surface_declarations`] を登録する。
+//!   `trigger` は headless 層の `disabled` 引数がネイティブ `disabled` 存在属性のみを出力し
+//!   `data-disabled` を発行しない（下記「disabled 視覚を付けない根拠」参照）ため、
+//!   `StateCondition::HoverExceptAttr("disabled")`（`:hover:not([data-disabled]):not([disabled])`）
+//!   で操作不能な trigger への hover 背景適用を防ぐ。`stage-trigger`/`close-trigger` は headless 層が
+//!   disabled 引数自体を持たないため `StateCondition::Hover`（`:hover:not([data-disabled])`）のまま
+//!   とする。両者は chakra-ui では `IconButton variant="ghost" size="2xs"` のため、面
+//!   （`padding`/`border-radius`/`display: inline-flex` による中央寄せ）を持たせる。
+//! - **フォーカスリングの canonical 化**: 3 trigger は [`crate::recipe::focus_ring_declarations`] を
+//!   使う。`palette` 軸を持たない部品のため [`crate::recipe::FocusRingColor::Token`] を選ぶ。
+//! - **maximized 時の content 全画面拡張**: `positioner`（`data-stage="maximized"`）の全面化に
+//!   `content` も追随させるため、`content[data-stage="maximized"]` へ `width: 100%; height: 100%`
+//!   を指定する。`content` は `border`（1px）+ `border-radius` を持つため `box-sizing: border-box`
+//!   も併せて指定し、border 込みの外寸が `positioner` の全面領域を縦横 2px 超過して
+//!   ビューポートオーバーフローを起こさないようにする。
 //!
 //! ## size / variant 軸を追加しない根拠
 //!
-//! chakra-ui FloatingPanel 自体が size/variant prop を持たない（MCP
-//! `get_component_example` で実例確認済み。`FloatingPanel.Trigger` は
-//! 呼び出し側が持ち込む `Button`/`IconButton` の size/variant に委ねる
-//! 設計）。本モジュールも同じ構成を踏襲し、`SlotRecipe::variant` 軸を
-//! 追加しない（`REEXPORT-GLOB-REVIEWED` 規約 B-2 とも整合）。
+//! chakra-ui FloatingPanel 自体が size/variant prop を持たない（`FloatingPanel.Trigger` は呼び出し側が
+//! 持ち込む `Button`/`IconButton` の size/variant に委ねる設計）。本モジュールも同じ構成を踏襲し、
+//! `SlotRecipe::variant` 軸を追加しない（`REEXPORT-GLOB-REVIEWED` 規約 B-2 とも整合）。
 //!
 //! ## disabled 視覚を付けない根拠（data-disabled 版）
 //!
-//! headless `floating_panel`（`crates/headless-ui/src/floating_panel.rs`）
-//! の `trigger`/`stage-trigger`/`close-trigger` はいずれも popover と異なり
-//! `data-disabled` を一切発行しない（[`crate::action_bar`] #1516 の
-//! 「disabled 視覚を付けない根拠」と同型）ため、`data-disabled` を狙った
-//! 専用の disabled 視覚は追加しない。ただし `trigger` は `disabled: bool`
-//! 引数を持ち `true` のときネイティブ `disabled` 存在属性のみを出力する
-//! （`stage-trigger`/`close-trigger` は disabled 引数自体を持たない）。この
-//! ネイティブ `disabled` を hover セレクタが除外できていないと、操作不能な
-//! trigger にも hover 背景が表示され誤った視覚フィードバックになる（CI
-//! codex-review P1 指摘、イシュー #1522）ため、上記「hover・トランジション」
-//!節のとおり `trigger` のみ `HoverExceptAttr("disabled")` で `:not([disabled])`
-//! を追加する。
+//! headless `floating_panel`（`crates/headless-ui/src/floating_panel.rs`）の
+//! `trigger`/`stage-trigger`/`close-trigger` はいずれも popover と異なり `data-disabled` を一切
+//! 発行しない（[`crate::action_bar`] の「disabled 視覚を付けない根拠」と同型）ため、
+//! `data-disabled` を狙った専用の disabled 視覚は追加しない。ただし `trigger` は `disabled: bool`
+//! 引数を持ち `true` のときネイティブ `disabled` 存在属性のみを出力する（`stage-trigger`/
+//! `close-trigger` は disabled 引数自体を持たない）。このネイティブ `disabled` を hover セレクタが
+//! 除外できていないと、操作不能な trigger にも hover 背景が表示され誤った視覚フィードバックに
+//! なるため、上記「hover・トランジション」節のとおり `trigger` のみ
+//! `HoverExceptAttr("disabled")` で `:not([disabled])` を追加する。
 //!
 //! ## 開閉（data-state）トランジションを追加しない根拠
 //!
-//! closed 時は headless 層が `hidden` 存在属性を UA 既定
-//! `[hidden] { display: none }` 経由で同期的に切り替えるため、opacity 等の
-//! transition は視覚的に成立しない（[`crate::action_bar`] PR #1790
-//! codex-review P1 指摘と同一構造）。hover 側の transition は機能するため
-//! 上記のとおり追加する。`prefers-reduced-motion` は
-//! `transition_declarations` が参照する `--fandhe-motion-duration-*`
-//! トークンを `Theme::to_css` が一括 0ms 化する共通経路で自動充足する。
+//! closed 時は headless 層が `hidden` 存在属性を UA 既定 `[hidden] { display: none }` 経由で
+//! 同期的に切り替えるため、opacity 等の transition は視覚的に成立しない（[`crate::action_bar`] と
+//! 同一構造）。hover 側の transition は機能するため上記のとおり追加する。`prefers-reduced-motion` は
+//! `transition_declarations` が参照する `--fandhe-motion-duration-*` トークンを `Theme::to_css` が
+//! 一括 0ms 化する共通経路で自動充足する。
 //!
 //! ## z-index のトークン化を見送る根拠
 //!
-//! 現行の生値 `900` を維持する。スケールトークン文書は floating-panel/
-//! action-bar を `sticky`（1100）へ割り当てる方針だが、同 tier の
-//! action-bar が PR #1790 で生値 900 を維持しており、片方だけ 1100 へ動か
-//! すと tier 内の重なり順が非対称になるため本 PR では見送る（Issue 化は
-//! ユーザー承認事項のため提案に留める）。
+//! 現行の生値 `900` を維持する。スケールトークン文書は floating-panel/action-bar を `sticky`
+//! （1100）へ割り当てる方針だが、同 tier の action-bar が生値 900 を維持しており、片方だけ 1100 へ
+//! 動かすと tier 内の重なり順が非対称になるため見送る（Issue 化はユーザー承認事項のため提案に留める）。
 //!
-//! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
+//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - ドラッグ移動・リサイズの実 DOM 配線: headless 層のドキュメント
-//!   （`crates/headless-ui/src/floating_panel.rs`）で既にスコープ外と明記
-//!   済みであり、本モジュールもそれを継承する（`--fandhe-x`/`--fandhe-y`
-//!   の消費のみを提供する）。
-//! - variant（size 等）ごとのクラス切り替えは他 headless ラッパーと同じく
-//!   スコープ外とする。
-//! - フォーカストラップ・Escape キー閉鎖・`lazyMount`・topmost 管理は
-//!   headless 層のスコープ外を継承する。
-//! - z-index のトークン化（`sticky` = 1100 への統一）: 上記「z-index の
-//!   トークン化を見送る根拠」参照。action-bar と揃えて再評価する場合は
-//!   両部品を同時に動かす必要があり、Issue 化を提案する。
+//!   （`crates/headless-ui/src/floating_panel.rs`）で既にスコープ外と明記済みであり、本モジュールも
+//!   それを継承する（`--fandhe-x`/`--fandhe-y` の消費のみを提供する）。
+//! - variant（size 等）ごとのクラス切り替えは他 headless ラッパーと同じくスコープ外とする。
+//! - フォーカストラップ・Escape キー閉鎖・`lazyMount`・topmost 管理は headless 層のスコープ外を
+//!   継承する。
+//! - z-index のトークン化（`sticky` = 1100 への統一）: 上記「z-index のトークン化を見送る根拠」
+//!   参照。action-bar と揃えて再評価する場合は両部品を同時に動かす必要があり、Issue 化を提案する。
 
 use crate::css::decl;
 use crate::recipe::{
@@ -168,13 +120,13 @@ use crate::recipe::{
 // REEXPORT-GLOB-REVIEWED: 本モジュールが定義する pub 項目は stylesheet() の
 // みで styled パーツ関数を再定義しない（規約 B-1）。variant 軸も提供せず
 // （規約 B-2）、CSS 到達は [data-scope]/[data-part] 属性セレクタのみに依存
-// する（規約 B-3、イシュー #1062 規約参照）。
+// する（規約 B-3）。
 pub use fandhe_frontend_headless_ui::floating_panel::*;
 // `root`/`trigger` 等の `state`/`stage` 引数・`FloatingPanel::new`・
 // `FloatingPanel` の `Component::Action`（dispatch 対象）はいずれも `state`
 // モジュール由来で上記 glob 再エクスポートでは到達しない。呼び出し側が
 // `fandhe-frontend-pre-styled-ui` のみに依存して呼び出せることを保証する
-// ための明示再エクスポート（`crate::popover` と同じ契約、イシュー #685）。
+// ための明示再エクスポート（`crate::popover` と同じ契約）。
 pub use fandhe_frontend_headless_ui::state::{DisclosureAction, OpenState};
 
 /// headless `floating_panel` anatomy の `data-part` 一覧
@@ -311,8 +263,8 @@ fn recipe() -> SlotRecipe {
         // minimized: body（本文）を折り畳み、ヘッダのみ表示する。
         // `data-stage` の出力元は headless-ui（`crates/headless-ui/src/
         // floating_panel.rs` の stage 定数群）。本モジュールは CSS セレクタ
-        // として参照するのみで、属性を出力しない（イシュー #1063、
-        // `docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 A）。
+        // として参照するのみで、属性を出力しない
+        // （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 A）。
         .state(
             "body",
             StateCondition::AttrEq("data-stage", "minimized"),
@@ -324,8 +276,8 @@ fn recipe() -> SlotRecipe {
             StateCondition::AttrEq("data-stage", "maximized"),
             vec![decl("transform", "none"), decl("inset", "0")],
         )
-        // maximized: positioner の全面化に content を追随させる（本イシュー
-        // #1522 で新規追加。上記モジュール doc「maximized 時の content
+        // maximized: positioner の全面化に content を追随させる（上記
+        // モジュール doc「maximized 時の content
         // 全画面拡張」節参照）。
         .state(
             "content",
@@ -335,20 +287,18 @@ fn recipe() -> SlotRecipe {
                 decl("height", "100%"),
                 // `content` は `border`（1px）と `border-radius` を持つため、既定の
                 // `content-box` のままだと width/height 100% の外寸が全面化された
-                // `positioner` から縦横 2px はみ出しビューポートを超過する
-                // （CI codex-review P1 / Cursor Bugbot 指摘、イシュー #1522）。
+                // `positioner` から縦横 2px はみ出しビューポートを超過する。
                 // `border-box` で border 込みの外寸を 100% に固定しはみ出しを防ぐ。
                 decl("box-sizing", "border-box"),
             ],
         )
-        // trigger/stage-trigger/close-trigger の hover（イシュー #1425
-        // 共通ビジュアル言語。`--fandhe-hover-bg` は上記 base の
-        // `hover_bg_muted()` が定義する）。
+        // trigger/stage-trigger/close-trigger の hover（共通ビジュアル言語。
+        // `--fandhe-hover-bg` は上記 base の `hover_bg_muted()` が定義する）。
         // `trigger` はネイティブ `disabled` 属性を native-disabled として
         // 持ちうる（headless 層 `trigger(disabled: bool, ...)`）ため、
         // `HoverExceptAttr("disabled")` で `:not([disabled])` を追加し
-        // disabled 状態への hover 背景適用を防ぐ（CI codex-review P1 指摘、
-        // イシュー #1522。上記モジュール doc「hover・トランジション」節・
+        // disabled 状態への hover 背景適用を防ぐ（上記モジュール doc
+        // 「hover・トランジション」節・
         // 「disabled 視覚を付けない根拠（data-disabled 版）」節参照）。
         .state(
             "trigger",
@@ -367,8 +317,8 @@ fn recipe() -> SlotRecipe {
             StateCondition::Hover,
             hover_surface_declarations(),
         )
-        // キーボード操作時のみのフォーカスリング（イシュー #1424 canonical
-        // ヘルパへ移行。`palette` 軸を持たないため `FocusRingColor::Token`）。
+        // キーボード操作時のみのフォーカスリング（canonical ヘルパ。
+        // `palette` 軸を持たないため `FocusRingColor::Token`）。
         .state(
             "trigger",
             StateCondition::FocusVisible,
@@ -475,8 +425,8 @@ mod tests {
         assert!(css.contains("@media (hover: hover)"));
         // `trigger` はネイティブ `disabled` 属性を持ちうる（headless 層
         // `trigger(disabled: bool, ...)`）ため、`:not([data-disabled])` に
-        // 加えて `:not([disabled])` も除外条件へ含まれる（CI codex-review
-        // P1 指摘、イシュー #1522。native-disabled 回帰テストは下記
+        // 加えて `:not([disabled])` も除外条件へ含まれる
+        // （native-disabled 回帰テストは下記
         // `trigger_hover_excludes_native_disabled_attribute` 参照）。
         assert!(css.contains(
             r#"[data-scope="floating-panel"][data-part="trigger"]:hover:not([data-disabled]):not([disabled])"#
@@ -494,8 +444,7 @@ mod tests {
     }
 
     /// native-disabled（headless 層 `trigger(disabled: true, ...)` が出力する
-    /// ネイティブ `disabled` 存在属性）回帰テスト（CI codex-review P1 指摘、
-    /// イシュー #1522）。`trigger` の hover セレクタが `:not([disabled])` を
+    /// ネイティブ `disabled` 存在属性）回帰テスト。`trigger` の hover セレクタが `:not([disabled])` を
     /// 含まないと、操作不能な trigger にも hover 背景が適用され、disabled
     /// 状態なのに操作可能であるかのような誤った視覚フィードバックになる。
     #[test]
@@ -538,7 +487,7 @@ mod tests {
         assert!(rule_body[..rule_end].contains("height: 100%;"));
         // `content` の `border`(1px)+`border-radius` により content-box のままだと
         // 全面化された `positioner` から縦横 2px はみ出すため、border-box で
-        // 外寸を固定する（イシュー #1522、CI codex-review P1 / Cursor Bugbot 指摘）。
+        // 外寸を固定する。
         assert!(rule_body[..rule_end].contains("box-sizing: border-box;"));
     }
 

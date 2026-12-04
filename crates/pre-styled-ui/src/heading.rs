@@ -1,27 +1,21 @@
-//! Heading（イシュー #771）: 単一 recipe styled 部品。h1〜h6 の見出し要素を
-//! variant として組み立てる。text/em/mark/blockquote/list と同じく、
-//! headless 状態機械を要しない静的部品（badge/skeleton と同型、
-//! `docs/design/component-coverage-map.md` heading 行）。
+//! Heading: 単一 recipe styled 部品。h1〜h6 の見出し要素を variant として組み立てる。
+//! text/em/mark/blockquote/list と同じく、headless 状態機械を要しない静的部品
+//! （badge/skeleton と同型、`docs/design/component-coverage-map.md` heading 行）。
 //!
 //! # 意味論レベルと視覚サイズの独立（chakra-ui の `as` prop 相当）
 //!
-//! [`HeadingLevel`]（レンダリングするタグ h1〜h6、文書構造上の意味論的階層）
-//! と [`HeadingSize`]（`font-size`/`line-height` の視覚サイズ）は独立した
-//! 軸である。文書構造上は h2 が正しくても見た目は大きく（あるいはその逆）
-//! したいケースを許すため、呼び出し側は両方を独立に選択できる。
-//! [`HeadingLevel`] は variant 軸ではなく、レンダリングするタグそのものを
-//! 選ぶ引数として渡す（`recipe::VariantValue` を実装しない。タグ選択は
-//! `crate::list::ListType` と同型の方式）。
+//! [`HeadingLevel`]（レンダリングするタグ h1〜h6、文書構造上の意味論的階層）と [`HeadingSize`]
+//! （`font-size`/`line-height` の視覚サイズ）は独立した軸である。文書構造上は h2 が正しくても
+//! 見た目は大きく（あるいはその逆）したいケースを許すため、呼び出し側は両方を独立に選択できる。
+//! [`HeadingLevel`] は variant 軸ではなく、レンダリングするタグそのものを選ぶ引数として渡す
+//! （`recipe::VariantValue` を実装しない。タグ選択は `crate::list::ListType` と同型の方式）。
 //!
 //! # サイズトークンの推移（#1434 縮約 → #2438 トークン拡充 → #2440 variant 追随）
 //!
-//! chakra-ui の Heading は `xs`〜`7xl` の 9 段階を持つが、[`crate::theme`]
-//! のテーマトークンは実装当時 `font-size-xs`〜`font-size-4xl` の 8 段階まで
-//! しか持たなかった（イシュー #1434）。イシュー #2438 でテーマ側に
-//! `font-size-5xl`/`6xl` が純追加され、イシュー #2440 で
-//! [`HeadingSize::Xl5`]/[`HeadingSize::Xl6`] を追加し `xs`〜`6xl` の
-//! 10 段階を網羅した。テーマトークンに存在しない chakra `7xl`
-//! （4.5rem 相当）は依然対象外。
+//! chakra-ui の Heading は `xs`〜`7xl` の 9 段階を持つ。[`crate::theme`] のテーマトークンは
+//! `font-size-xs`〜`font-size-6xl` を持ち、[`HeadingSize::Xl5`]/[`HeadingSize::Xl6`] を含む
+//! `xs`〜`6xl` の 10 段階を網羅する。テーマトークンに存在しない chakra `7xl`（4.5rem 相当）は
+//! 対象外。
 //!
 //! # colorPalette 軸を持たない理由
 //!
@@ -30,91 +24,70 @@
 //!
 //! ## 参考サイト基準との 7 軸比較（イシュー #1434）
 //!
-//! chakra-ui / Radix Themes の Heading 相当部品とサイズ・バリアント・色・
-//! 状態・ダーク・フォーカス・余白 / hover / disabled / transition の
-//! 7 軸で比較した結果（スクショは
+//! chakra-ui / Radix Themes の Heading 相当部品とサイズ・バリアント・色・状態・ダーク・
+//! フォーカス・余白 / hover / disabled / transition の 7 軸で比較した結果（スクショは
 //! `docs/design/reference-screenshots/{chakra,radixt}-heading-*.png`）:
 //!
-//! - **サイズ軸**: chakra は `xs`〜`7xl` の 9 段階、Radix Themes は
-//!   `1`〜`9` の 9 段階を持つ。旧実装は `sm`〜`xl4` の 7 段階までしか
-//!   なく、両サイトが持つ最小段（chakra `xs`）に対応する段が欠落していた。
-//!   [`crate::theme`] のテーマトークンは既に `font-size-xs` を持つため、
-//!   本イシューで [`HeadingSize::Xs`] を追加しテーマトークン全 8 段
-//!   （`xs`〜`4xl`）を網羅する形にした。上端（chakra `5xl`〜`7xl` /
-//!   Radix `size 8`〜`9` 相当）は当時テーマトークンが `4xl` までのため
-//!   非採用としたが、イシュー #2440 で [`HeadingSize::Xl5`]/
-//!   [`HeadingSize::Xl6`] を追加済み。chakra `7xl` のみトークン非対応の
-//!   ため引き続き対象外。
-//! - **バリアント軸**: 両サイト共に Heading へ `variant`（solid/subtle 等）
-//!   prop を持たない。当部品も軸を追加しない。
-//! - **色**: 両サイト共に前景色を継承する中立部品として実装されており、
-//!   `colorPalette` 相当の軸を持たない。当部品も一致（前節参照）。
-//! - **状態（data-*）**: heading は headless 状態機械を持たない静的部品
-//!   であり、両サイトの Heading も操作状態（`data-state` 等）を持たない。
-//!   一致。
-//! - **ダーク**: 色宣言を持たず本文色に自動追従するため、両サイトと同様
-//!   ライト / ダーク双方で自動的に一致する。
-//! - **フォーカス / hover / disabled / transition**: heading は非
-//!   インタラクティブな表示専用 slot であり、両サイトの Heading もこれら
-//!   の状態を持たない。本フレームワークでも hover / disabled / transition
-//!   はインタラクティブ slot のみに適用する方針
-//!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §3）
-//!   であり、フォーカスリングもフォーカス対象部品限定
-//!   （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）
-//!   のため付与しない（一致）。
-//! - **余白・letter-spacing**: `margin: 0`（余白は利用者責務）は chakra
-//!   の marginless 方針と一致。大サイズ（`xl3`/`xl4`）でのネガティブ
-//!   letter-spacing 強化（chakra 4xl+ 相当）は、収集済みスクリーンショット
-//!   の解像度・構図では参照サイトの正確なトラッキング値を実測で裏付け
-//!   できなかったため、根拠不十分な意匠変更を避け**本イシューでは見送る**
-//!   （安全側の判断）。一律 `-0.01em` の現状維持。再評価は実機での
-//!   フォント計測ツールを用いた比較が可能になった時点で行う。
+//! - **サイズ軸**: chakra は `xs`〜`7xl` の 9 段階、Radix Themes は `1`〜`9` の 9 段階を持つ。
+//!   [`crate::theme`] のテーマトークンが `font-size-xs` を持つため [`HeadingSize::Xs`] を置き、
+//!   テーマトークン全段（`xs`〜`6xl`）を網羅する。上端（chakra `5xl`〜`7xl` / Radix `size 8`〜`9`
+//!   相当）は [`HeadingSize::Xl5`]/[`HeadingSize::Xl6`] まで採用し、chakra `7xl` のみトークン
+//!   非対応のため対象外。
+//! - **バリアント軸**: 両サイト共に Heading へ `variant`（solid/subtle 等）prop を持たない。
+//!   当部品も軸を追加しない。
+//! - **色**: 両サイト共に前景色を継承する中立部品として実装されており、`colorPalette` 相当の軸を
+//!   持たない。当部品も一致（前節参照）。
+//! - **状態（data-*）**: heading は headless 状態機械を持たない静的部品であり、両サイトの
+//!   Heading も操作状態（`data-state` 等）を持たない。一致。
+//! - **ダーク**: 色宣言を持たず本文色に自動追従するため、両サイトと同様ライト / ダーク双方で
+//!   自動的に一致する。
+//! - **フォーカス / hover / disabled / transition**: heading は非インタラクティブな表示専用 slot
+//!   であり、両サイトの Heading もこれらの状態を持たない。本フレームワークでも hover / disabled /
+//!   transition はインタラクティブ slot のみに適用する方針
+//!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §3）であり、フォーカスリングも
+//!   フォーカス対象部品限定（`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）の
+//!   ため付与しない（一致）。
+//! - **余白・letter-spacing**: `margin: 0`（余白は利用者責務）は chakra の marginless 方針と一致。
+//!   大サイズ（`xl3`/`xl4`）でのネガティブ letter-spacing 強化（chakra 4xl+ 相当）は、収集済み
+//!   スクリーンショットの解像度・構図では参照サイトの正確なトラッキング値を実測で裏付けできなかった
+//!   ため、根拠不十分な意匠変更を避け**見送る**（安全側の判断）。一律 `-0.01em` を維持する。
+//!   再評価は実機でのフォント計測ツールを用いた比較が可能になった時点で行う。
 //!
 //! ## イシュー #2056 の shadcn/ui 突合（7 軸）
 //!
-//! `docs/design/reference-screenshots/shadcn-typography-{1,2,3}.png`
-//! （shadcn/ui Typography ページ）と突合した結果、chakra-ui / Radix Themes
-//! 基準の #1434 調整では拾えなかった 2 点を純追加で補完した。
+//! `docs/design/reference-screenshots/shadcn-typography-{1,2,3}.png`（shadcn/ui Typography
+//! ページ）と突合し、chakra-ui / Radix Themes 基準では拾えなかった 2 点を純追加で補完している。
 //!
-//! - **フォントウェイト軸の欠落**: shadcn の h1（`font-extrabold`
-//!   相当・800）に対応する軸が旧実装になかった（base は `semibold` 固定）。
+//! - **フォントウェイト軸**: shadcn の h1（`font-extrabold` 相当・800）に対応する軸として
 //!   [`crate::text`](mod@crate::text) の [`crate::text::TextWeight`] と同じ語彙
-//!   （`normal`/`medium`/`semibold`/`bold`）で [`HeadingWeight`] 軸を追加
-//!   した。参照競合の判定: heading の h1 ウェイトは既定では chakra-ui /
-//!   Radix Themes の値（`semibold` 既定）を採る。理由: 既定を変えると
-//!   既存 golden・既存呼び出し元の見た目が変わるため。shadcn の
-//!   extrabold（800）は `font-weight-extrabold` トークンが Phase 0
-//!   スケール（4 段）に存在せず新設は本イシューのスコープ外のため、
-//!   `HeadingWeight::Bold`（700）へ切り下げて `bold` variant として
-//!   opt-in できるようにした（再評価トリガー: 複数部品で 700 超の要求が
-//!   出た時点）。
-//! - **h2 の下罫線状態の欠落**（shadcn `border-b pb-2` 相当）:
-//!   [`crate::card`]（イシュー #2046）と同型の `data-bordered` opt-in
-//!   状態を root へ追加した。参照競合の判定: heading の h2 区切り線は
-//!   既定では chakra-ui / Radix Themes の値（区切り線なし）を採り、
-//!   `data-bordered` opt-in 時のみ shadcn-ui の値（`--fandhe-color-border`
-//!   の 1px 罫線 + `space-2` の下 padding）を採る。理由: 既定を維持しつつ
-//!   純追加で再現するため（card #2046 と同一判断）。付与者は常に呼び出し側
+//!   （`normal`/`medium`/`semibold`/`bold`）の [`HeadingWeight`] 軸を持つ。参照競合の判定:
+//!   heading の h1 ウェイトは既定では chakra-ui / Radix Themes の値（`semibold` 既定）を採る。
+//!   理由: 既定を変えると既存 golden・既存呼び出し元の見た目が変わるため。shadcn の
+//!   extrabold（800）は `font-weight-extrabold` トークンが Phase 0 スケール（4 段）に存在せず
+//!   新設はスコープ外のため、`HeadingWeight::Bold`（700）へ切り下げて `bold` variant として
+//!   opt-in できるようにした（再評価トリガー: 複数部品で 700 超の要求が出た時点）。
+//! - **h2 の下罫線状態**（shadcn `border-b pb-2` 相当）: [`crate::card`] と同型の
+//!   `data-bordered` opt-in 状態を root へ持つ。参照競合の判定: heading の h2 区切り線は既定では
+//!   chakra-ui / Radix Themes の値（区切り線なし）を採り、`data-bordered` opt-in 時のみ
+//!   shadcn-ui の値（`--fandhe-color-border` の 1px 罫線 + `space-2` の下 padding）を採る。
+//!   理由: 既定を維持しつつ純追加で再現するため（card と同一判断）。付与者は常に呼び出し側
 //!   （`heading()` の `attrs`）であり、heading 自身はこの属性を出力しない
 //!   （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 「役割 B 亜種」）。
 //!
 //! **意図的に合わせない点**:
 //!
-//! - **`tracking-tight`（-0.025em）**: 「参考サイト基準との 7 軸比較」節の
-//!   letter-spacing 判断（#1434）を継続し、`-0.01em` を維持する。参照競合
-//!   の判定: heading の letter-spacing は chakra-ui / Radix Themes の値を
-//!   採る。理由: 実機フォント計測なしの意匠変更を避けるため。
-//! - **`text-center`/`text-balance`/`scroll-m-20`**: レイアウトユーティリティ
-//!   は利用者責務（[`crate::text`](mod@crate::text) の align/trim/wrap 非採用と同じ判断）。
-//! - **`first:mt-0` 等の文書フロー余白**: `margin: 0` 方針を維持（余白は
-//!   利用者責務）。
-//! - **shadcn のプリセット名（h1〜h4 という名前の variant）**: 持ち込まず、
-//!   [`HeadingLevel`] × [`HeadingSize`] × [`HeadingWeight`] の合成で表現
-//!   する（`docs/design/shadcn-reference-adoption-policy.md` §8 の語彙
-//!   方針）。
+//! - **`tracking-tight`（-0.025em）**: 「参考サイト基準との 7 軸比較」節の letter-spacing 判断を
+//!   継続し、`-0.01em` を維持する。参照競合の判定: heading の letter-spacing は chakra-ui /
+//!   Radix Themes の値を採る。理由: 実機フォント計測なしの意匠変更を避けるため。
+//! - **`text-center`/`text-balance`/`scroll-m-20`**: レイアウトユーティリティは利用者責務
+//!   （[`crate::text`](mod@crate::text) の align/trim/wrap 非採用と同じ判断）。
+//! - **`first:mt-0` 等の文書フロー余白**: `margin: 0` 方針を維持（余白は利用者責務）。
+//! - **shadcn のプリセット名（h1〜h4 という名前の variant）**: 持ち込まず、[`HeadingLevel`] ×
+//!   [`HeadingSize`] × [`HeadingWeight`] の合成で表現する
+//!   （`docs/design/shadcn-reference-adoption-policy.md` §8 の語彙方針）。
 //!
-//! headless-ui 側（ARIA・キーボード操作）への切り出し事項はない（heading は
-//! 静的部品であり shadcn 側も操作状態を持たない）。
+//! headless-ui 側（ARIA・キーボード操作）への切り出し事項はない（heading は静的部品であり
+//! shadcn 側も操作状態を持たない）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
