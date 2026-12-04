@@ -1,17 +1,16 @@
-//! styled ToggleGroup（headless ラッパー、イシュー #746、親 #520/#545）。
+//! styled ToggleGroup（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::toggle_group`（イシュー #746）の Item
-//! anatomy パーツをそのまま再エクスポートし、[`stylesheet`] で既定 CSS を
-//! 追加提供する。薄い委譲の根拠は [`crate::radio_group`]/[`crate::toggle`]
-//! の rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::toggle_group` の Item anatomy パーツを
+//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
+//! 薄い委譲の根拠は [`crate::radio_group`]/[`crate::toggle`] の rustdoc
+//! と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由）
 //!
 //! 本モジュールは `size`/`palette` variant クラス付与のため styled `root`
-//! （[`crate::toggle::root`] と同型）を本モジュールで再定義する。headless
-//! 自由関数 `root` と名前衝突するため、`pub use ...::*` ではなく必要な
-//! 識別子（[`item`]/[`ToggleGroup`]/[`MultiToggleGroup`]）のみを選択的に
-//! 再エクスポートする。
+//! （[`crate::toggle::root`] と同型）を再定義する。headless 自由関数
+//! `root` と名前衝突するため、必要な識別子（[`item`]/[`ToggleGroup`]/
+//! [`MultiToggleGroup`]）のみを選択的に再エクスポートする。
 //!
 //! [`ToggleGroup`]/[`MultiToggleGroup`] 状態機械は inherent `root()` を
 //! 持たない（item 系メソッドのみ、`crates/headless-ui/src/toggle_group.rs`
@@ -20,9 +19,9 @@
 //!
 //! # 複合部品の variant 統一方針（root のみへクラス付与）
 //!
-//! `size`（[`Size`]）/`variant`（[`ToggleGroupVariant`]、イシュー #2024）/
-//! `palette`（[`ColorPalette`]）はいずれも [`root`] へのみクラスを付与
-//! する。`recipe` が root スコープへ登録する custom property
+//! `size`（[`Size`]）/`variant`（[`ToggleGroupVariant`]）/`palette`
+//! （[`ColorPalette`]）はいずれも [`root`] へのみクラスを付与する。
+//! `recipe` が root スコープへ登録する custom property
 //! （`--fandhe-toggle-group-item-padding-y`/`-item-padding-x`/
 //! `-item-font-size`/`-item-border-color`/`-item-background`）は CSS の
 //! 通常のプロパティ継承により `item` へ伝わるため、`item` 自身へ variant
@@ -33,9 +32,9 @@
 //! # `data-state`/`aria-pressed` 語彙について
 //!
 //! headless 層の `item` は [`crate::toggle::root`] と同じ `"on"`/`"off"`
-//! 語彙（`crate::state::pressed_data_state`）を使う
-//! （`crates/headless-ui/src/toggle_group.rs` 参照）。`recipe` の状態規則
-//! もこの語彙に合わせて `data-state="on"` を条件とする。
+//! 語彙（`crate::state::pressed_data_state`）を使い、`recipe` の状態規則も
+//! `data-state="on"` を条件とする（`crates/headless-ui/src/toggle_group.rs`
+//! 参照）。
 //!
 //! # フォーカスリング（hidden-input パターン非該当）
 //!
@@ -58,54 +57,44 @@
 //!
 //! Radix Primitives（`radixp-toggle-group-1`）/ ark-ui
 //! （`ark-toggle-group-1〜3`）のスクリーンショット比較を基に、
-//! [`crate::recipe`] の Phase 0 共通ビジュアル言語
-//! （[`crate::recipe::focus_ring_declarations`]/
+//! [`crate::recipe`] の Phase 0 共通ビジュアル言語（
+//! [`crate::recipe::focus_ring_declarations`]/
 //! [`crate::recipe::transition_declarations`]/
 //! [`crate::recipe::disabled_declarations`]/
-//! [`crate::recipe::hover_bg_muted`]）へ載せ替え、item が隣接ボーダーを
-//! 共有する連結セグメント状の外観（詳細は [`stylesheet`] rustdoc）を追加した。
+//! [`crate::recipe::hover_bg_muted`]）を使い、item が隣接ボーダーを共有する
+//! 連結セグメント状の外観（詳細は [`stylesheet`] rustdoc）にする。
 //!
 //! # shadcn/ui 突合（イシュー #2024）
 //!
 //! shadcn/ui（`https://ui.shadcn.com/docs/components/base/toggle-group`）の
 //! Toggle Group は `variant`（`"default"`/`"outline"`）と `spacing`（連結/
-//! 分離セグメント）の 2 軸を持つ。うち `variant` は
-//! [`crate::toggle::ToggleVariant`]（イシュー #2023 で新設済み）と同一の
-//! 「枠線の有無」軸であり、`spacing` は既存 [`stylesheet`] の連結セグメント
-//! 表現（常時有効、[`stylesheet`] rustdoc「raw CSS 追記の理由」節）と対応
-//! する。両軸は shadcn 側で直交しているが、API 破壊的変更を最小化する
-//! ため本イシューでは `variant` 軸（[`ToggleGroupVariant`]）のみを新設し、
-//! `spacing`（連結/分離の切替）は追加しない（`crate::listbox` #1483 と
-//! 同じ、複数軸のうち 1 軸に絞る判断）。命名は #2023 の
-//! [`crate::toggle::ToggleVariant`] にそのまま揃える
-//! （`docs/design/shadcn-reference-adoption-policy.md` §3
+//! 分離セグメント）の 2 軸を持つ。`variant` は [`crate::toggle::ToggleVariant`]
+//! と同一の「枠線の有無」軸、`spacing` は既存 [`stylesheet`] の連結セグメント
+//! 表現（常時有効、[`stylesheet`] rustdoc「raw CSS 追記の理由」節）と対応する。
+//! API 破壊的変更を最小化するため `variant` 軸（[`ToggleGroupVariant`]）のみを
+//! 持ち、`spacing`（連結/分離の切替）は追加しない（`crate::listbox` と同じ、
+//! 複数軸のうち 1 軸に絞る判断）。命名は [`crate::toggle::ToggleVariant`] に
+//! 揃える（`docs/design/shadcn-reference-adoption-policy.md` §3
 //! 「shadcn 固有の実装語彙をそのまま持ち込まない」を満たしつつ、本
 //! リポジトリ内の既存語彙との統一を優先する）。
 //!
-//! [`ToggleGroupVariant`] は [`root`]/[`root_with_props`] を通じて `root`
-//! パーツのみへクラス付与される（複合部品の variant 統一方針、上記節
-//! 参照）。border/background は `item` パーツが持つため、`root` の
-//! variant クラスから CSS カスタムプロパティ経由（[`stylesheet`] の
+//! border/background は `item` が持つため、`root` の variant クラスから CSS
+//! カスタムプロパティ（[`stylesheet`] の
 //! `--fandhe-toggle-group-item-border-color`/
-//! `--fandhe-toggle-group-item-background`）で `item` へ伝播させる
-//! （`size`/`palette` の custom property 伝播と同型、モジュール冒頭
-//! rustdoc「複合部品の variant 統一方針」節参照）。既定 `Outline`
-//! variant はフォールバック値が既存の base 宣言と同一のため computed
-//! style は不変だが、`var()` 化により golden の CSS 文字列は変わる
-//! （純追加ではあるが `stylesheet()` の既定 variant 出力バイトは変化する
-//! 仕様、PR 本文に明記）。
+//! `--fandhe-toggle-group-item-background`）経由で `item` へ伝播させる。
+//! 既定 `Outline` variant はフォールバック値が既存の base 宣言と同一のため
+//! computed style は不変だが、`var()` 化により `stylesheet()` の既定 variant
+//! 出力バイト（golden の CSS 文字列）は変化する。
 //!
 //! 是正しない点（意図的な判断）:
 //!
 //! - **pressed の palette solid 塗りを維持する**: 参照サイトの淡い soft
 //!   背景ではなく、[`crate::toggle`] と共有する既存の `data-state="on"`
 //!   表現語彙（[`ColorPalette`] 軸の存在意義）をそのまま使う。
-//! - **roving focus の実 DOM 配線 / loopFocus はスコープ外**: headless 層
-//!   （`crates/headless-ui/src/toggle_group.rs`）と同じく wasm keynav 層の
-//!   責務（下記「本イシューのスコープ外」節と同一事項）。SSR 側の
-//!   roving tabindex 初期値は [`fandhe_frontend_headless_ui::toggle_group::ToggleGroupProps::roving_focus`]
-//!   （既定 `false`）で opt-in できる（イシュー #1630、[`root_with_props`]
-//!   参照）。
+//! - **roving focus の実 DOM 配線 / loopFocus はスコープ外**:
+//!   下記「本イシューのスコープ外」節と同一事項。SSR 側の roving tabindex
+//!   初期値は [`fandhe_frontend_headless_ui::toggle_group::ToggleGroupProps::roving_focus`]
+//!   （既定 `false`）で opt-in できる（[`root_with_props`] 参照）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -369,11 +358,11 @@ fn recipe() -> SlotRecipe {
 /// # raw CSS 追記の理由（イシュー #1513、参照サイト基準の意匠是正）
 ///
 /// 参照サイト（Radix Primitives `radixp-toggle-group-1` / ark-ui
-/// `ark-toggle-group-1〜3` のスクリーンショット比較、`docs/design/
-/// reference-screenshots/`）はいずれも item 同士が隣接ボーダーを共有する
-/// 連結セグメント状の外観（中間 item は角丸なし・外端の item のみ角丸）を
-/// 持つ。この表現は以下 2 点により [`SlotRecipe`] の型化された条件
-/// （`base`/`state`/`variant`）だけでは組めない:
+/// `ark-toggle-group-1〜3`、`docs/design/reference-screenshots/`）はいずれも
+/// item 同士が隣接ボーダーを共有する連結セグメント状の外観（中間 item は
+/// 角丸なし・外端の item のみ角丸）を持つ。この表現は以下 2 点により
+/// [`SlotRecipe`] の型化された条件（`base`/`state`/`variant`）だけでは
+/// 組めない:
 ///
 /// 1. **構造擬似クラス**（`:first-child`/`:last-child`）と
 ///    orientation 別の適用面（横並びは左右端、`[data-orientation="vertical"]`
@@ -383,15 +372,14 @@ fn recipe() -> SlotRecipe {
 /// 2. **hover** は祖先 `root` の `[data-disabled]` 不在を前提に含む必要が
 ///    ある。headless 層の `item` は `ToggleGroupProps.disabled` を
 ///    `root`/`item` 双方で同じ `props` を渡した場合にのみ伝播する
-///    （イシュー #1630 の是正、`crates/headless-ui/src/toggle_group.rs`
-///    参照）ため、`item` 個別の `disabled` 引数のみを渡す・root と異なる
-///    `props` を渡す等で group 全体が disabled でも `item` 自身に
-///    `data-disabled` が付かない呼び出し方が構造的にあり得る。`item` 自身の
-///    `data-disabled` だけを見る宣言では、そうした呼び出しで個々の item に
-///    hover 背景が付いてしまう（[`crate::listbox::stylesheet`] が同じ理由で
-///    raw CSS 追記している先例と同型の問題・同型の対処。祖先 `root` の
-///    `[data-disabled]` 不在を hover 条件に含めることで、呼び出し側の
-///    `props` 渡し方に依らず一貫した抑止になる）。
+///    （`crates/headless-ui/src/toggle_group.rs` 参照）ため、`item` 個別の
+///    `disabled` 引数のみを渡す・root と異なる `props` を渡す等で group
+///    全体が disabled でも `item` 自身に `data-disabled` が付かない
+///    呼び出し方があり得る。`item` 自身の `data-disabled` だけを見る宣言
+///    では、そうした呼び出しで個々の item に hover 背景が付いてしまう
+///    （[`crate::listbox::stylesheet`] が同じ理由で raw CSS 追記している
+///    先例と同型。祖先 `root` の `[data-disabled]` 不在を hover 条件に
+///    含めることで、呼び出し側の `props` 渡し方に依らず一貫して抑止する）。
 ///
 /// いずれも [`marquee::css`](mod@crate::marquee) / [`crate::listbox::stylesheet`]
 /// と同型の raw CSS 追記パターンで、[`recipe().css()`](SlotRecipe::css) の
@@ -475,8 +463,8 @@ pub fn stylesheet() -> String {
             ],
         ),
         // vertical 単一 item も同様に :first-child/:last-child の競合で
-        // 始端側の角丸を失う（Cursor Bugbot 指摘）ため、二重擬似クラスで
-        // 特異度を引き上げ四隅とも角丸を保証する。
+        // 始端側の角丸を失うため、二重擬似クラスで特異度を引き上げ
+        // 四隅とも角丸を保証する。
         (
             format!(r#"{ROOT}[data-orientation="vertical"] > {ITEM}:first-child:last-child"#),
             vec![
@@ -726,10 +714,8 @@ mod tests {
 
     #[test]
     fn stylesheet_zeroes_inner_corners_of_horizontal_end_items() {
-        // codex-review P1 / Cursor Bugbot 指摘（イシュー #1513）: 横並びの
-        // first-child/last-child が外側角丸を再設定するだけで内側の角丸を
-        // 0 にしていなかったため、2 要素以上の group で内側の角が丸いまま
-        // 重なり合う pill に見えてしまっていた。
+        // 横並びの first-child/last-child は内側の角丸を 0 にする。0 にしない
+        // と 2 要素以上の group で内側の角が丸いまま重なり合う pill に見える。
         let css = stylesheet();
         let first_child_rule = extract_rule(
             &css,
@@ -748,11 +734,10 @@ mod tests {
 
     #[test]
     fn stylesheet_keeps_all_corners_rounded_for_a_single_item() {
-        // Cursor Bugbot 追加指摘（イシュー #1513）: :first-child/:last-child
-        // 双方が一致する単一 item では、上記の内側ゼロ化規則同士が競合し
-        // 同一特異度のソース順（後勝ち）に依存して始端側の角丸を失って
-        // しまう。二重擬似クラス（`:first-child:last-child`）による高特異度
-        // 規則で四隅とも角丸を保証する。
+        // :first-child/:last-child 双方が一致する単一 item では、上記の
+        // 内側ゼロ化規則同士が競合し同一特異度のソース順（後勝ち）に依存して
+        // 始端側の角丸を失う。二重擬似クラス（`:first-child:last-child`）に
+        // よる高特異度規則で四隅とも角丸を保証する。
         let css = stylesheet();
         assert!(css.contains(
             r#"[data-scope="toggle-group"][data-part="root"] > [data-scope="toggle-group"][data-part="item"]:first-child:last-child {"#

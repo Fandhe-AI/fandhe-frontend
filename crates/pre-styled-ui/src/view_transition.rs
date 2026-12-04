@@ -1,12 +1,12 @@
-//! named view transition CSS プリセット（opt-in、イシュー #2516・#2537）。
+//! named view transition CSS プリセット（opt-in）。
 //!
 //! `document.startViewTransition()` によるページ遷移の見た目を選べるように
-//! する、Motion+ Curtains 相当のプリセット集。#2516 で fade/slide/wipe の
-//! 基本形を実装し、#2537 で残り（iris/doors/shutter/blinds/strips/pixels）
-//! と mask-image による形状遷移（mask-wipe/mask-radial）を追加した。
-//! プリセット選択のトリガー（`data-fandhe-view-transition` 属性の
-//! set/remove）は `fandhe-frontend-wasm-full` 側が担い（`Runtime::
-//! apply_with_view_transition_named`）、本モジュールは CSS 本体のみを持つ。
+//! する、Motion+ Curtains 相当のプリセット集（fade/slide/wipe の基本形、
+//! iris/doors/shutter/blinds/strips/pixels、mask-image による形状遷移
+//! mask-wipe/mask-radial）。プリセット選択のトリガー
+//! （`data-fandhe-view-transition` 属性の set/remove）は
+//! `fandhe-frontend-wasm-full` 側が担い
+//! （`Runtime::apply_with_view_transition_named`）、本モジュールは CSS 本体のみを持つ。
 //! 両クレート間の契約は [`VIEW_TRANSITION_PRESET_ATTR`] という文字列
 //! リテラルの一致のみであり、直接の Cargo 依存は発生しない（`recipe::
 //! CONTENT_HEIGHT_VAR` ⇔ `wasm-full::content_height::CONTENT_HEIGHT_VAR`
@@ -17,8 +17,8 @@
 //! [`crate::motion`] モジュール doc の契約をそのまま踏襲する:
 //! [`crate::theme::Theme::to_css`] 本体は変更せず、その出力へ
 //! [`VIEW_TRANSITION_PRESETS_CSS`] を追記するだけの別 impl ブロック
-//! （[`crate::theme::Theme::to_css_with_view_transition_presets`]）として
-//! 追加する（不使用時は crate サイズ・`to_css` の処理量・CSS 出力の
+//! （[`crate::theme::Theme::to_css_with_view_transition_presets`]）とする
+//! （不使用時は crate サイズ・`to_css` の処理量・CSS 出力の
 //! いずれも増やさない、`docs/design/motion-reference-adoption-policy.md`
 //! §7 のゼロコスト方針）。
 //!
@@ -237,7 +237,7 @@ pub const VIEW_TRANSITION_PRESETS_CSS: &str = concat!(
     // おり、`animation` shorthand の上書きはそのアニメーション自体を除去
     // してしまう（静的プロパティの上書きではない）。fade（クロスフェード）
     // は同色領域で透けないよう plus-lighter 合成が必須のため、除去された
-    // 分を明示的な静的宣言で補う（イシュー #2516 レビュー指摘）。
+    // 分を明示的な静的宣言で補う。
     "\"]::view-transition-old(root) {\n",
     "  animation: fd-motion-fade-out var(--fandhe-motion-duration-slow, 300ms) both;\n",
     "  mix-blend-mode: plus-lighter;\n",
@@ -259,7 +259,7 @@ pub const VIEW_TRANSITION_PRESETS_CSS: &str = concat!(
     // slide/wipe は old/new を同時に重ねず片方のみが動く演出のため、
     // 既定のまま重ねると加算合成で洗い出された色になる。`normal` へ
     // 明示的に戻す（モジュール doc「対象範囲」節が触れない UA 既定
-    // 上書きの根拠、イシュー #2516 レビュー指摘）。
+    // 上書きの根拠）。
     "\"]::view-transition-old(root) {\n",
     "  animation: fd-view-transition-slide-out-to-left var(--fandhe-motion-duration-slow, 300ms) both;\n",
     "  mix-blend-mode: normal;\n",

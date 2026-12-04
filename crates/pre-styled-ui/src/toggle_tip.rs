@@ -1,7 +1,7 @@
-//! styled ToggleTip（headless ラッパー、イシュー #761、親 #520/#546）。
+//! styled ToggleTip（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::toggle_tip`（イシュー #761）の Root /
-//! Trigger / Positioner / Content / Arrow / ArrowTip 6 anatomy パーツと
+//! `fandhe_frontend_headless_ui::toggle_tip` の Root / Trigger / Positioner /
+//! Content / Arrow / ArrowTip 6 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::toggle_tip::ToggleTip`] 状態機械をそのまま
 //! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
 //! 根拠・スコープ外事項は [`crate::tooltip`]/[`crate::popover`] の rustdoc と
@@ -13,16 +13,15 @@
 //! 「見た目は Tooltip・挙動は Popover」の要件のうち、見た目の部分は本
 //! モジュールの `recipe` が担う。`content` の視覚系（背景色・文字色・
 //! フォントサイズ・角丸・パディング・最大幅）は [`crate::tooltip`] の
-//! `content` と同一の値を使う（イシュー #1548 が同時進行中のため、両者の
-//! 乖離を作らないよう `font-size` を含め値を揃え続ける）。
+//! `content` と同一の値を使う（両者の乖離を作らないよう `font-size` を含め
+//! 値を揃え続ける）。
 //!
 //! # data-state とスタイルの連動
 //!
 //! `content` の開閉 `data-state`（open/closed）に応じた見た目の切り替えを
 //! `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]、
-//! [`crate::tooltip`] と同型）。イシュー #1546 で `trigger` 側の
-//! `data-state="open"` にも見た目の切り替えを追加した（下記「イシュー
-//! #1546 の参照サイト比較」節参照）。
+//! [`crate::tooltip`] と同型）。`trigger` 側の `data-state="open"` にも
+//! 見た目の切り替えがある（下記「イシュー #1546 の参照サイト比較」節参照）。
 //!
 //! # キーボード操作系属性の反映
 //!
@@ -42,8 +41,8 @@
 //! （`position: absolute; bottom: 100%; left: 0`）を採る。`positioner` は
 //! base 規則で `display` を宣言しないため、closed 時に headless 層が付与する
 //! `hidden` 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能
-//! する（[`crate::tooltip`]/[`crate::popover`] と同じ構造的な回避、dialog で
-//! 発生した PR #575 Bugbot 指摘（High）と同種の不具合を避ける）。
+//! する（[`crate::tooltip`]/[`crate::popover`] と同じ構造的な回避。dialog で
+//! 起きた `display` 上書きによる hidden 無効化と同種の不具合を避ける）。
 //!
 //! # `content` は `--fandhe-reference-width` を消費しない
 //!
@@ -57,35 +56,33 @@
 //! と比較し、共通ビジュアル言語（`crate::recipe` の
 //! `focus_ring_declarations`/`disabled_declarations`/
 //! `hover_surface_declarations`/`transition_declarations`）とスケール
-//! トークン（`docs/design/pre-styled-ui-scale-tokens.md`）へ載せ替えた。
+//! トークン（`docs/design/pre-styled-ui-scale-tokens.md`）に載せる。
 //!
 //! - **サイズ / バリアント**: 合わせない。オーバーレイ配置系の
 //!   [`crate::popover`]/[`crate::hover_card`] と同じく size/variant 軸を
-//!   提供しない方針を維持する（下記スコープ外節参照）。
-//! - **色**: 生色リテラルなし。新設した `content` の影も
-//!   `var(--fandhe-shadow-sm)` トークン参照のみでフォールバックに生色を
-//!   持ち込まない。
+//!   提供しない方針（下記スコープ外節参照）。
+//! - **色**: 生色リテラルなし。`content` の影も `var(--fandhe-shadow-sm)`
+//!   トークン参照のみでフォールバックに生色を持ち込まない。
 //! - **`data-*` 状態**: headless 層が `trigger` へ出力する `data-state`
-//!   （open/closed）・`data-disabled` を初めて視覚へ反映する
+//!   （open/closed）・`data-disabled` を視覚へ反映する
 //!   （`trigger[data-state="open"]` の背景/文字色反転、
 //!   `trigger[data-disabled]` の `disabled_declarations()`）。
-//! - **ダーク**: 反転色（`--fandhe-color-fg`/`-bg`）で自動追従する既存挙動を
-//!   維持。新設の影もダーク値内蔵トークン経由。
-//! - **フォーカス**: `outline` 直書き 2 宣言を
-//!   `focus_ring_declarations(FocusRingColor::Token,
-//!   FocusRingOffset::Outside)` へ canonical 化した（palette 軸なし）。
-//! - **余白・角丸・影**: `positioner` の `z-index` を
-//!   `var(--fandhe-z-index-popover, 1100)`（旧来値 1100 を fallback に据える）
-//!   へ、`content` の `border-radius` を `var(--fandhe-radius-sm, 0.25rem)`
-//!   （tooltip と同じ「密なインライン部品 = sm」段）へトークン化し、
-//!   `content` に `box-shadow: var(--fandhe-shadow-sm)` を新設した。
-//! - **hover / disabled / トランジション**: `trigger` を参考サイト同様の
+//! - **ダーク**: 反転色（`--fandhe-color-fg`/`-bg`）で自動追従する。影も
+//!   ダーク値内蔵トークン経由。
+//! - **フォーカス**: `focus_ring_declarations(FocusRingColor::Token,
+//!   FocusRingOffset::Outside)`（palette 軸なし）。
+//! - **余白・角丸・影**: `positioner` の `z-index` は
+//!   `var(--fandhe-z-index-popover, 1100)`（fallback 1100）、`content` の
+//!   `border-radius` は `var(--fandhe-radius-sm, 0.25rem)` （tooltip と同じ
+//!   「密なインライン部品 = sm」段）、`content` に
+//!   `box-shadow: var(--fandhe-shadow-sm)`。
+//! - **hover / disabled / トランジション**: `trigger` は参考サイト同様の
 //!   ghost ボタン（`background: transparent`・`border: none`・
 //!   `color: var(--fandhe-color-fg-muted)`・`radius-sm`・
-//!   `padding: var(--fandhe-space-1)`）へ整え、`hover_bg_muted()` +
+//!   `padding: var(--fandhe-space-1)`）で、`hover_bg_muted()` +
 //!   `StateCondition::Hover` → `hover_surface_declarations()` と
 //!   `transition_declarations("background, color", MotionDuration::Fast)`
-//!   を新設した。`data-disabled` には `disabled_declarations()` を登録する。
+//!   を持つ。`data-disabled` には `disabled_declarations()` を登録する。
 //!
 //! ## 意図的に参考サイトへ合わせない点
 //!
@@ -96,10 +93,8 @@
 //! 3. `content` の開閉フェード演出（headless 層が closed 時に `hidden` を
 //!    即座に付与するライフサイクルのため描画されない既知の未解決事項、
 //!    [`crate::popover`]/[`crate::hover_card`] と同じ判断）。
-//! 4. `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は従来
-//!    どおり対象外。
-//! 5. `arrow`/`arrow-tip` への装飾追加（座標ジオメトリ依存のため対象外を
-//!    継続）。
+//! 4. `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は対象外。
+//! 5. `arrow`/`arrow-tip` への装飾追加（座標ジオメトリ依存のため対象外）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -109,12 +104,11 @@
 //!   （`crates/headless-ui/src/toggle_tip.rs`）で既にスコープ外と明記済みの
 //!   クライアントサイド実行時挙動であり、本モジュールもそれを継承する。
 //! - `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は
-//!   [`crate::tooltip`]/[`crate::menu`]/[`crate::popover`] と同じ理由で本
-//!   イシューの対象外。
-//! - `content`/`positioner` の開閉フェード演出（上記「意図的に参考サイトへ
-//!   合わせない点」3 参照）。
+//!   [`crate::tooltip`]/[`crate::menu`]/[`crate::popover`] と同じ理由で
+//!   対象外。`content`/`positioner` の開閉フェード演出は上記「意図的に
+//!   参考サイトへ合わせない点」3 参照。
 //! - showcase Demo の trigger をアイコン風に変える表示変更（利用者向け
-//!   説明に影響しないため今回は据え置き）。
+//!   説明に影響しないため据え置き）。
 
 use crate::css::decl;
 use crate::recipe::{

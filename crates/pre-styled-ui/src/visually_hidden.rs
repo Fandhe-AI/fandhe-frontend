@@ -1,6 +1,6 @@
-//! styled VisuallyHidden（headless ラッパー、イシュー #776、親 #766 Phase 6）。
+//! styled VisuallyHidden（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::visually_hidden`（イシュー #776）の唯一の
+//! `fandhe_frontend_headless_ui::visually_hidden` の唯一の
 //! anatomy パーツ `root` を薄く再利用し、[`css`] で clip 手法（chakra-ui の
 //! VisuallyHidden 相当）の既定 CSS を追加提供する。薄い委譲の根拠・スコープ外
 //! 事項は [`crate::separator`](mod@crate::separator)/[`crate::skeleton`](mod@crate::skeleton) の rustdoc と同じ方針に
@@ -25,8 +25,8 @@
 //! ark-ui / zag-js の `visuallyHiddenStyle` はいずれも `white-space: nowrap`
 //! に加えて `word-wrap: normal`（`overflow-wrap` の別名。本クレートでは
 //! [`crate::card`] の `overflow-wrap: break-word` と表記を揃えるため標準名
-//! `overflow-wrap` を使う）を宣言する。この部品はそれを欠いていたため追加
-//! した。実害の根拠: [`crate::card::root`] は `overflow-wrap: break-word` を
+//! `overflow-wrap` を使う）を宣言するため、本部品も `overflow-wrap: normal`
+//! を併記する。理由: [`crate::card::root`] は `overflow-wrap: break-word` を
 //! 宣言しており、Card 内に置かれた VisuallyHidden はこれを継承する。1px
 //! 四方に縮小された箱の中で `break-word` が有効なままだと、支援技術によっては
 //! 単語が 1 文字ずつ改行されているものとして扱われ、読み上げが単語単位で

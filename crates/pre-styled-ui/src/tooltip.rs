@@ -1,18 +1,18 @@
-//! styled Tooltip（headless ラッパー第 2 弾、イシュー #664、親 #520/#545）。
+//! styled Tooltip（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::tooltip`（イシュー #533）の Root / Trigger /
-//! Positioner / Content / Arrow / ArrowTip 6 anatomy パーツと
+//! `fandhe_frontend_headless_ui::tooltip` の Root / Trigger / Positioner /
+//! Content / Arrow / ArrowTip 6 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::tooltip::Tooltip`] 状態機械をそのまま
 //! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
 //! 根拠・スコープ外事項は [`crate::dialog`]/[`crate::popover`] の rustdoc と
 //! 同じ方針に従う。
 //!
-//! # data-state とスタイルの連動（イシュー #664 受け入れ条件）
+//! # data-state とスタイルの連動
 //!
-//! `content` の開閉に応じた見た目の切り替えは、イシュー #2388 で
-//! `data-state` state から [`crate::recipe::SlotRecipe::presence_transition`]
-//! （`[hidden]` 属性 state + `@starting-style`）へ移行した（下記
-//! 「意図的に参考サイトへ合わせない点」3 参照）。
+//! `content` の開閉に応じた見た目の切り替えは `data-state` state ではなく
+//! [`crate::recipe::SlotRecipe::presence_transition`]（`[hidden]` 属性
+//! state + `@starting-style`）で行う（下記「意図的に参考サイトへ合わせない
+//! 点」3 参照）。
 //!
 //! # キーボード操作系属性の反映
 //!
@@ -32,21 +32,21 @@
 //! `docs/design/pre-styled-ui-scale-tokens.md` §3.4 の割り当てに従い
 //! `var(--fandhe-z-index-tooltip, 1100)` を用いる（tooltip は他のオーバーレイ
 //! の上にも表示されうる補助的な説明であるため、`dialog` の `positioner`
-//! （1001）より前面に来る段。旧来値 1100 を fallback に据え、`stylesheet()`
-//! 単独利用者でテーマ CSS 未注入でも宣言が無効化されない後方互換方針、
-//! `hover_card`/`popover`/`toggle_tip` と同じ）。`positioner` は base 規則で
-//! `display` を宣言しないため、closed 時に headless 層が付与する `hidden`
-//! 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能する
-//! （[`crate::popover`] と同じ構造的な回避、dialog で発生した PR #575
-//! Bugbot 指摘（High）と同種の不具合を避ける）。
+//! （1001）より前面に来る段。1100 を fallback に据え、`stylesheet()`
+//! 単独利用者でテーマ CSS 未注入でも宣言が無効化されない、
+//! `hover_card`/`popover`/`toggle_tip` と同じ方針）。`positioner` は base
+//! 規則で `display` を宣言しないため、closed 時に headless 層が付与する
+//! `hidden` 存在属性は UA 既定 `[hidden] { display: none }` がそのまま機能
+//! する（[`crate::popover`] と同じ構造的な回避。dialog で起きた `display`
+//! 上書きによる hidden 無効化と同種の不具合を避ける）。
 //!
-//! # `content` は `--fandhe-reference-width` を消費しない（イシュー #664 受け入れ条件 2）
+//! # `content` は `--fandhe-reference-width` を消費しない
 //!
 //! [`crate::menu`]/[`crate::select`]/[`crate::popover`] の `content` は
 //! トリガー実測幅へ追随する `sameWidth` 相当のスタイルを持つが、tooltip の
 //! `content` は短いテキスト内容へ幅が追随すべきであり、`sameWidth` 相当は
 //! 用途として不適切なため意図的に `--fandhe-reference-width` を消費しない
-//! （既存の CSS 変数規約自体には反しない選択であることをここに明記する）。
+//! （既存の CSS 変数規約自体には反しない選択）。
 //!
 //! # イシュー #1548 の参照サイト比較（7 軸チェック）
 //!
@@ -55,117 +55,105 @@
 //! と比較し、共通ビジュアル言語（`crate::recipe` の
 //! `focus_ring_declarations`/`disabled_declarations`/
 //! `hover_surface_declarations`/`transition_declarations`）とスケール
-//! トークン（`docs/design/pre-styled-ui-scale-tokens.md`）へ載せ替えた。
+//! トークン（`docs/design/pre-styled-ui-scale-tokens.md`）に載せる。
 //!
 //! - **サイズ / バリアント**: 合わせない（下記スコープ外節参照）。
-//! - **色**: 生色リテラルなし。新設した `content` の影も
-//!   `var(--fandhe-shadow-sm)` トークン参照のみでフォールバックに生色を
-//!   持ち込まない。
+//! - **色**: 生色リテラルなし。`content` の影も `var(--fandhe-shadow-sm)`
+//!   トークン参照のみでフォールバックに生色を持ち込まない。
 //! - **`data-*` 状態**: headless 層が `trigger` へ出力する `data-disabled` を
-//!   初めて視覚へ反映する（`disabled_declarations()`）。`data-state="open"`
-//!   への専用視覚は追加しない（下記「意図的に参考サイトへ合わせない点」2 参照）。
-//! - **ダーク**: 反転色（`--fandhe-color-fg`/`-bg`）で自動追従する既存挙動を
-//!   維持。新設の影もダーク値内蔵トークン経由。
-//! - **フォーカス**: `outline` 直書き 2 宣言を
-//!   `focus_ring_declarations(FocusRingColor::Token,
-//!   FocusRingOffset::Outside)` へ canonical 化した（palette 軸なし）。
-//! - **余白・角丸・影**: `positioner` の `z-index` を
-//!   `var(--fandhe-z-index-tooltip, 1100)`（§3.4 で tooltip 専用に割り当て
-//!   られた段。旧来値 1100 を fallback に据える）へ、`content` の
-//!   `border-radius` を `var(--fandhe-radius-sm, 0.25rem)`
-//!   （§3.1「密なインライン部品 = sm」で tooltip 名指し）へトークン化し、
-//!   `content` に `box-shadow: var(--fandhe-shadow-sm)`（§3.2「tooltip = sm」）
-//!   を新設した。`content` のそれ以外の宣言（反転色・`font-size-sm`・
-//!   padding・`max-width: 20rem`）は [`crate::toggle_tip`] と同一値を維持する
-//!   （toggle-tip 側 rustdoc の「#1548 と乖離を作らない」契約に合わせる）。
-//! - **hover / disabled / トランジション**: `trigger` を参照 4 サイトと同様の
+//!   視覚へ反映する（`disabled_declarations()`）。`data-state="open"`
+//!   への専用視覚は持たない（下記「意図的に参考サイトへ合わせない点」2 参照）。
+//! - **ダーク**: 反転色（`--fandhe-color-fg`/`-bg`）で自動追従する。影も
+//!   ダーク値内蔵トークン経由。
+//! - **フォーカス**: `focus_ring_declarations(FocusRingColor::Token,
+//!   FocusRingOffset::Outside)`（palette 軸なし）。
+//! - **余白・角丸・影**: `positioner` の `z-index` は
+//!   `var(--fandhe-z-index-tooltip, 1100)`（§3.4 で tooltip 専用の段、
+//!   fallback 1100）、`content` の `border-radius` は
+//!   `var(--fandhe-radius-sm, 0.25rem)` （§3.1「密なインライン部品 = sm」で
+//!   tooltip 名指し）、`box-shadow` は `var(--fandhe-shadow-sm)`
+//!   （§3.2「tooltip = sm」）。それ以外の宣言（反転色・`font-size-sm`・
+//!   padding・`max-width: 20rem`）は [`crate::toggle_tip`] と同一値を維持
+//!   する（toggle-tip 側 rustdoc の「乖離を作らない」契約）。
+//! - **hover / disabled / トランジション**: `trigger` は参照 4 サイトと同様の
 //!   枠線付きボタン（[`crate::popover`] の `trigger` と同型。headless
-//!   `tooltip::trigger` は常に `button` 要素なので button 見た目が妥当）
-//!   へ整え、`hover_bg_muted()` + `StateCondition::Hover` →
+//!   `tooltip::trigger` は常に `button` 要素なので button 見た目が妥当）で、
+//!   `hover_bg_muted()` + `StateCondition::Hover` →
 //!   `hover_surface_declarations()` と
 //!   `transition_declarations("background, border-color",
-//!   MotionDuration::Fast)` を新設した。`data-disabled` には
+//!   MotionDuration::Fast)` を持つ。`data-disabled` には
 //!   `disabled_declarations()` を登録する。
 //!
 //! ## 意図的に参考サイトへ合わせない点
 //!
 //! 1. size / variant 軸の追加（上記「サイズ / バリアント」参照。「複合部品の
 //!    variant 統一方針 方針 3」= オーバーレイの配置・寸法がコンテンツ起因の
-//!    popover/tooltip には提供しない。[`crate::toggle_tip`]（#1819）も両部品
-//!    共通の一括検討が必要として見送り済み）。
+//!    popover/tooltip には提供しない。[`crate::toggle_tip`] も両部品
+//!    共通の一括検討が必要として見送り）。
 //! 2. `trigger[data-state="open"]` の専用視覚。tooltip の open は hover /
 //!    キーボードフォーカスと同時に成立するため、hover surface と
 //!    focus-visible リングが既に開状態の視覚を担い、二重強調になる
 //!    （クリック開閉の [`crate::toggle_tip`]/[`crate::popover`] とは前提が
-//!    異なる）。`content[data-state="closed"] { visibility: hidden }` の
-//!    旧連動は、イシュー #2388 の `presence_transition` 導入に伴い
-//!    冗長・衝突するため削除した（下記 3 参照）。
-//! 3. `content` の開く演出（enter）は、イシュー #2388 で
-//!    [`crate::recipe::SlotRecipe::presence_transition`] により実装済み。
-//!    旧来（[`crate::popover`]/[`crate::toggle_tip`] と同じ判断）は
-//!    headless 層が closed 時に `hidden` を即座に付与するライフサイクル
-//!    のため描画されない既知の未解決事項としていたが、
-//!    `presence_transition` は `transition-behavior: allow-discrete`
-//!    を `display` にも付与することでこれを構造的に解決している。
-//!    `prefers-reduced-motion` は `Theme::to_css` の duration 一括 0ms 化で
-//!    自動的に尊重される。**閉じる演出（exit）は視覚的に成立しない**:
-//!    headless 層は閉じる際に `content` と祖先 `positioner` の両方へ
-//!    `hidden` を付与するが、`positioner` は本 preset の対象外のため
-//!    UA 既定 `display: none` が即座に適用され、子孫 `content` の
-//!    opacity/transform 遷移が描画される前に祖先ごと非表示になる
-//!    （`presence_transition` rustdoc「適用範囲」節・
-//!    `docs/design/collapsible-height-animation.md` §12.3 参照。codex
-//!    レビュー指摘、PR #2443）。
+//!    異なる）。`presence_transition` と衝突するため
+//!    `content[data-state="closed"] { visibility: hidden }` も持たない
+//!    （下記 3 参照）。
+//! 3. `content` の開く演出（enter）は
+//!    [`crate::recipe::SlotRecipe::presence_transition`] で実装する。
+//!    headless 層が closed 時に `hidden` を即座に付与するライフサイクルの
+//!    ため通常は描画されないが、`presence_transition` は
+//!    `transition-behavior: allow-discrete` を `display` にも付与して
+//!    構造的に解決する。`prefers-reduced-motion` は `Theme::to_css` の
+//!    duration 一括 0ms 化で自動的に尊重される。**閉じる演出（exit）は
+//!    視覚的に成立しない**: headless 層は閉じる際に `content` と祖先
+//!    `positioner` の両方へ `hidden` を付与するが、`positioner` は本
+//!    preset の対象外のため UA 既定 `display: none` が即座に適用され、
+//!    子孫 `content` の opacity/transform 遷移が描画される前に祖先ごと
+//!    非表示になる（`presence_transition` rustdoc「適用範囲」節・
+//!    `docs/design/collapsible-height-animation.md` §12.3 参照）。
 //! 4. `content` の配色を chakra panel 色（非反転）へ寄せない（参照 4 サイト
 //!    とも反転色が標準であり現状維持が正）。
 //! 5. `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）は
-//!    #2041 時点では [`crate::menu`]/[`crate::popover`] と同じ理由で対象外
-//!    としていたが、イシュー #2210 で消費するよう実装した（下記
-//!    「arrow / arrow-tip の `data-side` 連動」節参照）。
+//!    下記「arrow / arrow-tip の `data-side` 連動」節で消費する。
 //!
-//! # イシュー #2041 の shadcn/ui 突合（Base UI ベース、2026-09-07 に
-//! pre-styled-ui 視覚言語の主基準の 1 つへ格上げ、
+//! # イシュー #2041 の shadcn/ui 突合（Base UI ベース、
+//! pre-styled-ui 視覚言語の主基準の 1 つ、
 //! `docs/design/shadcn-reference-adoption-policy.md` §8）
 //!
 //! `apps/v4/registry/bases/base/ui/tooltip.tsx`（shadcn/ui）を確認し、
-//! 起票時点の「既知のギャップ候補」3 点を検証した。
+//! 「既知のギャップ候補」3 点を検証した。
 //!
 //! - **`side` 4 方向**: `TooltipContent` が `side`（既定 `top`）・`align`・
 //!   `sideOffset`（既定 4px）を受け取る。**確定した欠落**として
 //!   [`crate::tour`] と同型の静的 `data-side` フォールバック（`bottom`/
-//!   `left`/`right`。`top`/無指定は既存 base のまま）を `recipe` へ
-//!   追加した。`sideOffset` 既定値（4px）は本リポジトリの
-//!   `var(--fandhe-space-1)`（4px 相当）と一致するため新規トークンは
-//!   起こさず既存の間隔トークンを流用する。**既知の制約**:
-//!   `data-side="left"`/`"right"` は `right: 100%`/`left: 100%` を使う
-//!   ため、`root`（containing block）の幅が `trigger` の実測幅と一致する
-//!   文脈（flex/inline-block 等で shrink-wrap される場合）でのみ trigger
-//!   に隣接する位置になる。`root` はブロック要素の親内で幅いっぱいに
-//!   広がる一般的な文脈では left/right がトリガーから離れた位置に出る
-//!   （`root` へ `width`/`display` を追加すると既存 tooltip 全件の
-//!   レイアウトに影響するため本イシューでは行わない）。**イシュー #2210
-//!   での解消状況**: `fandhe-frontend-wasm-full` のハイドレーション下では
+//!   `left`/`right`。`top`/無指定は既存 base のまま）を `recipe` に持つ。
+//!   `sideOffset` 既定値（4px）は `var(--fandhe-space-1)`（4px 相当）と一致
+//!   するため新規トークンは起こさず流用する。**既知の制約**:
+//!   `data-side="left"`/`"right"` は `right: 100%`/`left: 100%` を使うため、
+//!   `root`（containing block）の幅が `trigger` の実測幅と一致する文脈
+//!   （flex/inline-block 等で shrink-wrap される場合）でのみ trigger に
+//!   隣接する。ブロック要素の親内で幅いっぱいに広がる一般的な文脈では
+//!   トリガーから離れた位置に出る（`root` へ `width`/`display` を追加すると
+//!   既存 tooltip 全件のレイアウトに影響するため行わない）。
+//!   `fandhe-frontend-wasm-full` のハイドレーション下では
 //!   `positioner[data-positioned]` が `--fandhe-x`/`--fandhe-y` を消費して
-//!   trigger 実測座標へ追従するため解消済み（下記「arrow / arrow-tip の
+//!   trigger 実測座標へ追従するため解消する（下記「arrow / arrow-tip の
 //!   `data-side` 連動」節参照）。SSR / no-JS の静的フォールバックでは
-//!   引き続き `root` 幅への依存が残る（構造上の性質であり不具合ではない）。
+//!   `root` 幅への依存が残る（構造上の性質であり不具合ではない）。
 //! - **arrow**: `TooltipPrimitive.Arrow` は `size-2.5 rotate-45` の
-//!   ひし形を反転色（`content` と同じ）で描画する。#2041 時点では実座標
-//!   追従を意図的に対象外としており静的追加を先送りしていたが、イシュー
-//!   #2210 で `--fandhe-arrow-*` 消費（wasm 実測座標）と `data-side` 連動
-//!   回転（SSR 静的フォールバック）を実装した（下記「arrow / arrow-tip の
-//!   `data-side` 連動」節参照）。
+//!   ひし形を反転色（`content` と同じ）で描画する。`--fandhe-arrow-*`
+//!   消費（wasm 実測座標）と `data-side` 連動回転（SSR 静的フォールバック）
+//!   で対応する（下記「arrow / arrow-tip の `data-side` 連動」節参照）。
 //! - **kbd 併記**: `apps/v4/examples/base/kbd-tooltip.tsx` に `content` 内で
 //!   テキストと [`crate::kbd`](mod@crate::kbd) を組み合わせる合成パターンの実例がある。
 //!   **確定した欠落**として docs-site の Examples 節（
-//!   `crates/docs-site/src/component_specs_overlay.rs`）へ再現デモを
-//!   追加した（新しい variant/data-* の追加は伴わない、既存 API のみで
-//!   再現可能なため本モジュールへの変更は不要）。
+//!   `crates/docs-site/src/component_specs_overlay.rs`）に再現デモを置く
+//!   （新しい variant/data-* は伴わず、既存 API のみで再現可能なため本
+//!   モジュールへの変更は不要）。
 //! - **delay**: `TooltipProvider` の `delay`（既定 0）はクライアントサイド
 //!   タイマーの実行時挙動であり、[`crate::tooltip`] が委譲する headless
 //!   層（`crates/headless-ui/src/tooltip.rs`）のモジュール doc が既に
 //!   `openDelay`/`closeDelay` 等をスコープ外と明記している。shadcn/ui
-//!   突合でも同じ結論であることを確認した（**引き続き対象外**）。
+//!   突合でも同じ結論（**引き続き対象外**）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -174,19 +162,14 @@
 //! - `openDelay`/`closeDelay`/`interactive`/`closeOnEscape` は headless 層の
 //!   ドキュメント（`crates/headless-ui/src/tooltip.rs`）で既にスコープ外と
 //!   明記済みのクライアントサイド実行時挙動であり、本モジュールもそれを
-//!   継承する（イシュー #2041 の shadcn/ui `delay` 突合でも再確認済み）。
-//! - `positioner` の開閉フェード演出・および `positioner` の即時
-//!   非表示化に起因する `content` の閉じる演出（exit）は本イシューの
-//!   スコープ外とする（`content` の開く演出〔enter〕は上記「意図的に
-//!   参考サイトへ合わせない点」3 のとおりイシュー #2388 で実装済み。
-//!   positioner に `hidden` が付く部品構成の共通課題であり、
-//!   `docs/design/collapsible-height-animation.md` §12.3 の再評価トリガー
-//!   に委ねる）。
+//!   継承する（shadcn/ui `delay` 突合でも再確認済み）。
+//! - `positioner` の開閉フェード演出と、`positioner` の即時非表示化に起因する
+//!   `content` の閉じる演出（exit）。positioner に `hidden` が付く部品構成の
+//!   共通課題であり、 `docs/design/collapsible-height-animation.md` §12.3 の
+//!   再評価トリガーに委ねる（`content` の開く演出〔enter〕は上記
+//!   「意図的に参考サイトへ合わせない点」3 のとおり実装済み）。
 //! - showcase Demo への hover / disabled 状態の追加掲示（静的掲示のため
 //!   現行方針どおり据え置き）。
-//! - `--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`（座標ジオメトリ）・
-//!   `arrow`/`arrow-tip` への装飾追加はイシュー #2210 で対応済み（下記
-//!   「arrow / arrow-tip の `data-side` 連動」節参照）。
 //!
 //! # arrow / arrow-tip の `data-side` 連動（イシュー #2210）
 //!
@@ -229,9 +212,8 @@
 //! `--fandhe-tooltip-arrow-rotate` と同じく `--fandhe-tooltip-arrow-x`/
 //! `-y` も継承される CSS custom property であるため、`positioner` の
 //! base 規則（詳細度 2）は既定（top 相当）の静的座標
-//! （`50%`/`100%`、下辺中央）を明示的に再定義する（PR #2334
-//! codex-review 指摘、イシュー #2210）。これを怠ると、SSR/no-JS で
-//! `data-side="bottom"` 等の祖先 Tooltip にネストした既定（data-side
+//! （`50%`/`100%`、下辺中央）を明示的に再定義する。これを怠ると、SSR/no-JS
+//! で `data-side="bottom"` 等の祖先 Tooltip にネストした既定（data-side
 //! 未指定）の子 Tooltip が祖先の `--fandhe-tooltip-arrow-y: 0` 等を
 //! 継承してしまい、回転（`-rotate` は base 規則で既にリセット済み）と
 //! 座標が食い違って矢印が誤った辺に表示される。
@@ -265,8 +247,7 @@
 //! `position: fixed` な子孫の包含ブロックを作り直してしまう（CSS の
 //! 仕様）ため、`transform` を使うと nested overlay の座標が `wasm-full`
 //! の `reposition_one`（viewport 基準の座標をそのまま子へ設定する契約）
-//! と不整合を起こす（codex レビュー指摘、イシュー #2210 PR #2334。
-//! [`crate::popover`] と同型の判断）。
+//! と不整合を起こす（[`crate::popover`] と同型の判断）。
 
 use crate::css::decl;
 use crate::recipe::{
@@ -306,7 +287,7 @@ const SLOTS: &[&str] = &[
 fn recipe() -> SlotRecipe {
     SlotRecipe::new("tooltip", SLOTS)
         .base("root", vec![decl("position", "relative")])
-        // イシュー #1548: 参考 4 サイトはいずれも trigger を枠線付きボタンで
+        // 参考 4 サイトはいずれも trigger を枠線付きボタンで
         // 表現する（[`crate::popover`] の `trigger` と同型。headless
         // `tooltip::trigger` は常に `button` 要素なので button 見た目が妥当）。
         .base(
@@ -331,68 +312,54 @@ fn recipe() -> SlotRecipe {
                 decl("position", "absolute"),
                 decl("bottom", "100%"),
                 decl("left", "0"),
-                // イシュー #1548: §3.4 の割り当てで tooltip は tooltip 段
-                // （1700）。旧来値 1100 を fallback に据える。
+                // §3.4 の割り当てで tooltip は tooltip 段（1700）。1100 を
+                // fallback に据える。
                 decl("z-index", "var(--fandhe-z-index-tooltip, 1100)"),
                 decl("margin-bottom", "var(--fandhe-space-1)"),
-                // イシュー #2210 Bugbot 指摘（[`crate::menu`] と同型）:
-                // `--fandhe-tooltip-arrow-rotate` は継承される CSS custom
-                // property のため、data-side が既定（未指定 = top 相当）の
-                // positioner にもこの base 規則でフォールバック値
-                // （225deg、無指定時の先端下向きと一致）を明示的に再定義
-                // し、祖先からの意図しない継承を断つ。
+                // [`crate::menu`] と同型: `--fandhe-tooltip-arrow-rotate` は継承
+                // される CSS custom property のため、data-side が既定（未指定
+                // = top 相当）の positioner にもこの base 規則でフォールバック
+                // 値（225deg、無指定時の先端下向きと一致）を明示的に再定義し、
+                // 祖先からの意図しない継承を断つ。
                 // `positioner[data-side=...]` state（詳細度 3）はこの
                 // base 規則（詳細度 2）より常に優先される。
                 decl("--fandhe-tooltip-arrow-rotate", "225deg"),
-                // イシュー #2210 PR #2334 codex-review 指摘（P2）: 回転と
-                // 同様に `--fandhe-tooltip-arrow-x`/`-y` も継承される CSS
-                // custom property である。SSR/no-JS で `data-side="bottom"`
-                // 等の祖先 Tooltip の中に既定（未指定 = top 相当）の
-                // Tooltip をネストすると、回転は上記のフォールバックで
-                // リセットされるが座標 var() は継承値（例:
-                // `--fandhe-tooltip-arrow-y: 0`）をそのまま使ってしまい、
-                // 矢印が本来の下辺（`bottom: 100%` 配置なので arrow は
-                // content 下辺）ではなく上辺相当の座標に表示される不具合が
-                // あった。base 規則で既定（top 相当）の静的座標
-                // （下辺中央 = `left: 50%; top: 100%`。436〜441 行目の
-                // フォールバック値と同一）を明示的に再定義し、祖先からの
-                // 意図しない座標継承を断つ（静的配置契約を子の positioner
-                // 内で完結させる）。
+                // 回転と同様に `--fandhe-tooltip-arrow-x`/`-y` も継承される
+                // CSS custom property である。SSR/no-JS で `data-side="bottom"`
+                // 等の祖先 Tooltip の中に既定（未指定 = top 相当）の Tooltip を
+                // ネストすると、座標 var() が継承値（例:
+                // `--fandhe-tooltip-arrow-y: 0`）をそのまま使い、矢印が
+                // 本来の下辺（`bottom: 100%` 配置なので arrow は content 下辺）
+                // ではなく上辺相当の座標に表示される。base 規則で既定（top
+                // 相当）の静的座標（下辺中央 = `left: 50%; top: 100%`。
+                // arrow 規則のフォールバック値と同一）を明示的に再定義し、
+                // 祖先からの座標継承を断つ。
                 decl("--fandhe-tooltip-arrow-x", "50%"),
                 decl("--fandhe-tooltip-arrow-y", "100%"),
-                // codex-review 再指摘（イシュー #2210 PR #2334、cursor bot
-                // Medium）: 上記 2 件と同型の継承断ち切りを、wasm 実測座標
-                // （`--fandhe-arrow-x`/`-y`。`crates/wasm-full/src/
-                // position.rs::wiring::reposition_one` が open な
-                // positioner/arrow 自身へ inline style として都度上書きする
-                // 値）にも適用する。この 2 変数は `--fandhe-tooltip-arrow-*`
-                // と異なり base 規則での再定義を一切持たなかったため、開いた
-                // 祖先 Tooltip/Popover/Menu の `content` にネストした
-                // Tooltip/Popover が、自身がまだ `reposition_one` で
-                // 位置決めされていない間（初回ペイント・非表示時点等）に
-                // 祖先の `--fandhe-arrow-x`/`-y`（実 px 座標）をそのまま
-                // 継承してしまう可能性があった。`initial`
-                // （guaranteed-invalid value）を明示することで `var()` の
-                // フォールバック（`--fandhe-tooltip-arrow-x`/`-y` 経由の
-                // 静的座標）へ必ず戻す。inline style は常にこの stylesheet
-                // 規則より優先されるため、wasm が実際に位置決めした
-                // positioner/arrow 自身の挙動には影響しない。
+                // 上記と同型の継承断ち切りを wasm 実測座標（`--fandhe-arrow-x`/
+                // `-y`。`crates/wasm-full/src/position.rs::wiring::reposition_one`
+                // が open な positioner/arrow 自身へ inline style として都度
+                // 上書きする値）にも適用する。再定義が無いと、開いた祖先
+                // Tooltip/Popover/Menu の `content` にネストした
+                // Tooltip/Popover が、自身がまだ `reposition_one` で位置決め
+                // されていない間（初回ペイント・非表示時点等）に祖先の実 px
+                // 座標を継承しうる。`initial` （guaranteed-invalid value）を
+                // 明示することで `var()` のフォールバック
+                // （`--fandhe-tooltip-arrow-x`/`-y` 経由の静的座標）へ必ず戻す。
+                // inline style は常にこの規則より優先されるため、wasm が実際に
+                // 位置決めした positioner/arrow 自身の挙動には影響しない。
                 decl("--fandhe-arrow-x", "initial"),
                 decl("--fandhe-arrow-y", "initial"),
             ],
         )
-        // イシュー #2041: shadcn/ui の `TooltipContent` は `side`
-        // （既定 `top`/`bottom`/`left`/`right`）を受け取り表示位置を
-        // 切り替える。本リポジトリは実座標追従（floating-ui 相当）を
-        // 意図的に対象外としているため（モジュール冒頭 rustdoc「意図的に
-        // 参考サイトへ合わせない点」5 参照）、[`crate::tour`] と同じ静的
-        // `data-side` フォールバックのみを追加する。無指定時（=
-        // 実質 `top`）は既存の base 宣言（`bottom: 100%; left: 0;`）を
-        // そのまま使うため `data-side="top"` 用の追加規則は設けない。
-        // イシュー #2210: `data-side` state へ arrow 座標・回転の CSS
-        // カスタムプロパティ定義を追記する（既存の positioner ジオメトリ
-        // 宣言の後ろへの追記であり、既存宣言の並び替えは行わない）。値は
-        // anchor に面する辺へ arrow の先端を向ける幾何（モジュール rustdoc
+        // shadcn/ui の `TooltipContent` は `side`（既定
+        // `top`/`bottom`/`left`/`right`）を受け取り表示位置を切り替える。
+        // [`crate::tour`] と同じ静的 `data-side` フォールバックを持つ（実座標
+        // 追従は下記 `data-positioned` state）。無指定時（= 実質 `top`）は
+        // 既存の base 宣言（`bottom: 100%; left: 0;`）をそのまま使うため
+        // `data-side="top"` 用の追加規則は設けない。`data-side` state は
+        // arrow 座標・回転の CSS カスタムプロパティも定義する。値は anchor に
+        // 面する辺へ arrow の先端を向ける幾何（モジュール rustdoc
         // 「arrow / arrow-tip の data-side 連動」節参照）。
         .state(
             "positioner",
@@ -436,8 +403,8 @@ fn recipe() -> SlotRecipe {
                 decl("--fandhe-tooltip-arrow-y", "50%"),
             ],
         )
-        // イシュー #2210: wasm 層が `data-positioned` マーカーを付与したら
-        // 確定座標（viewport 座標系の `position: fixed`）へ切り替える。
+        // wasm 層が `data-positioned` マーカーを付与したら確定座標
+        // （viewport 座標系の `position: fixed`）へ切り替える。
         // `data-side`/`data-positioned` は同一 positioner 要素に同時に
         // 付与されうる同詳細度の state であり、states は登録順に出力される
         // ため、本 state は上記 3 件の `data-side` state より**後**に登録
@@ -445,8 +412,7 @@ fn recipe() -> SlotRecipe {
         // すべてリセットする（margin ショートハンドで margin-top/-right/
         // -bottom/-left の 4 longhand を一括上書き）。
         //
-        // codex レビュー指摘（イシュー #2210 PR #2334）: [`crate::menu`]
-        // は同じ確定座標を `transform: translate3d(...)` で消費するが、
+        // [`crate::menu`] は同じ確定座標を `transform: translate3d(...)` で消費するが、
         // tooltip の `content` は任意のネストした Tooltip/Menu/Popover を
         // 保持しうる。`transform` を持つ祖先は `position: fixed` な子孫の
         // 包含ブロックを作り直す（CSS の仕様）ため、tooltip 自身が開いた
@@ -474,18 +440,17 @@ fn recipe() -> SlotRecipe {
                 decl("background", "var(--fandhe-color-fg)"),
                 decl("color", "var(--fandhe-color-bg)"),
                 decl("font-size", "var(--fandhe-font-font-size-sm)"),
-                // イシュー #1548: §3.1「密なインライン部品 = sm」で tooltip
-                // 名指し。[`crate::toggle_tip`] の content と同一値を維持する。
+                // §3.1「密なインライン部品 = sm」で tooltip 名指し。
+                // [`crate::toggle_tip`] の content と同一値を維持する。
                 decl("border-radius", "var(--fandhe-radius-sm, 0.25rem)"),
-                // イシュー #1548: §3.2「tooltip = sm」。新設宣言のため
-                // fallback を持たない（トークン未定義時は宣言が無効化され
-                // 従来どおり影なしになる）。
+                // §3.2「tooltip = sm」。新設宣言のため fallback を持たない
+                // （トークン未定義時は宣言が無効化され影なしになる）。
                 decl("box-shadow", "var(--fandhe-shadow-sm)"),
                 decl("padding", "var(--fandhe-space-1) var(--fandhe-space-2)"),
                 decl("max-width", "20rem"),
             ],
         )
-        // イシュー #2210: `crates/wasm-full/src/position.rs::reposition_one`
+        // `crates/wasm-full/src/position.rs::reposition_one`
         // が positioner の `style` に加えて arrow 要素自身の `style` へも
         // 同じ値を複製するため、arrow の base 規則で直接 `--fandhe-arrow-*`
         // を参照できる。無指定時（SSR 既定の `data-side` 不在 = 実質
@@ -647,8 +612,7 @@ mod tests {
 
     #[test]
     fn positioner_data_positioned_rule_never_uses_transform() {
-        // codex レビュー指摘の回帰固定（イシュー #2210 PR #2334）: tooltip
-        // の `content` は任意のネストした Tooltip/Menu/Popover を保持し
+        // tooltip の `content` は任意のネストした Tooltip/Menu/Popover を保持し
         // うるため、`positioner[data-positioned]` に `transform` を持たせ
         // ない（`transform` を持つ祖先は `position: fixed` な子孫の包含
         // ブロックを作り直し、nested overlay の viewport 基準座標契約
@@ -729,7 +693,6 @@ mod tests {
 
     #[test]
     fn positioner_base_rule_resets_arrow_coordinate_vars_to_top_side_default() {
-        // イシュー #2210 PR #2334 codex-review 指摘（P2）の回帰固定:
         // `--fandhe-tooltip-arrow-x`/`-y` は `--fandhe-tooltip-arrow-rotate`
         // と同様に継承される CSS custom property である。SSR/no-JS で
         // `data-side="bottom"` 等の祖先 Tooltip にネストした既定
