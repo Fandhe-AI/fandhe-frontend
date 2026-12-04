@@ -2,32 +2,25 @@
 //!
 //! # 役割・呼び出し文脈
 //!
-//! docs サイトのビルドパイプライン（`crate::build::build_site`）は基本的に
-//! 「Markdown → Node 木」の変換のみを行うが、UI コンポーネントの実レンダリング
-//! 結果を掲載するショーケースページは Markdown では表現できない。本モジュールは
-//! そのための「Rust 生成コンテンツページ」の最小機構であり、
+//! コンポーネントの実レンダリング結果を載せるページは Markdown → Node 木の変換
+//! （`crate::build::build_site`）では表現できない。本モジュールは `build.rs` へ
+//! 次の 2 点だけを公開する。
 //!
 //! 1. [`generated_content`]: `site/nav.toml` の `page.path` をキーに、Markdown
 //!    本文の**後ろへ追記する** `Node` 木を返す（該当しないページは `None`。
-//!    Markdown ページ処理・linkcheck の既存パイプラインへは一切干渉しない）
-//! 2. [`stylesheet`]: ショーケースが参照する CSS（テーマトークン + 使用
-//!    recipe の全量 + ショーケース専用の配置スタイル）を
-//!    [`StyleSheet`] として組み立てる。`build_site` がビルド成果物
-//!    [`STYLESHEET_REL_PATH`] へ書き出し、ページ側は
-//!    `crate::layout::docs_page_with_assets` の追加 `<link>` で参照する
-//!
-//! の 2 点だけを `build.rs` へ公開する。サイト骨格スタイル
-//! （[`crate::site_theme`] によるビルド時生成、出力先 `assets/site.css`）
-//! とは分離ファイルに保ち、既存ページのカスケードへ
-//! 影響させない（イシュー #520 系のショーケース統合方針）。
+//!    Markdown ページ処理・linkcheck の既存パイプラインへは干渉しない）
+//! 2. [`stylesheet`]: テーマトークン + 使用 recipe の全量 + 配置スタイルを
+//!    [`StyleSheet`] として組み立てる。`build_site` が [`STYLESHEET_REL_PATH`]
+//!    へ書き出し、ページは `crate::layout::docs_page_with_assets` の追加
+//!    `<link>` で参照する。サイト骨格スタイル（[`crate::site_theme`]、
+//!    `assets/site.css`）とは分離し、既存ページのカスケードへ影響させない
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
 //! - マークアップはすべて `fandhe_frontend_core` / `fandhe_frontend_pre_styled_ui`
 //!   のノード木 API で組み立てる。`raw_html()`・HTML 文字列の直接組み立ては
 //!   使わない。headless 層の状態値（[`OpenState`] / [`Orientation`]）は
-//!   pre-styled-ui のルート再エクスポート（イシュー #685）経由で使用し、
-//!   headless-ui への直接依存は持たない（イシュー #693）
+//!   pre-styled-ui のルート再エクスポート経由で使い、headless-ui への直接依存は持たない
 //! - CSS は [`StyleSheet`]（検証済み CSS のみを保持し `<` を拒否する型、
 //!   `crates/pre-styled-ui/src/stylesheet.rs`）経由でのみ書き出す
 //!
@@ -35,31 +28,26 @@
 //!
 //! Tabs / Accordion / Dialog / Menu / Select / Popover / Tooltip 等の状態
 //! 機械を持つ部品は、SSR 静的マークアップ（選択中・開いた状態を
-//! `data-state="open"`/`"active"` 等で固定した掲示）のみを載せる。実際の
-//! クリック挙動（dispatch 状態遷移）は wasm 層の責務であり docs サイトの
-//! スコープ外（`examples/headless-pre-styled-ui` と同じ方針）。
+//! `data-state="open"`/`"active"` 等で固定した掲示）のみを載せる。クリック挙動は
+//! wasm 層の責務で docs サイトのスコープ外（`examples/headless-pre-styled-ui` と同方針）。
 //!
-//! Dialog/Menu/Select/Popover/Tooltip/Tour は開いた（Active）状態を固定して掲示するため、
-//! recipe CSS のオーバーレイ配置（`position: fixed`/`absolute` + `z-index`）
-//! をそのまま反映するとページ全体を覆う・後続セクションに重なってしまう。
+//! Dialog/Menu/Select/Popover/Tooltip/Tour は開いた状態を固定掲示するため、
+//! recipe CSS のオーバーレイ配置（`position: fixed`/`absolute` + `z-index`）を
+//! そのまま反映するとページ全体を覆う・後続セクションに重なる。
 //! `SHOWCASE_LAYOUT_CSS` がショーケース内に限定してこれを中和する
-//! （recipe CSS・サイト骨格 CSS（[`crate::site_theme`] によるビルド時
-//! 生成、出力先 `assets/site.css`）はいずれも変更しない）。
+//! （recipe CSS・サイト骨格 CSS はいずれも変更しない）。
 //!
 //! # ページ単位分解（イシュー #941・#943）
 //!
-//! [`generated_content`] は「1 ページ = pre-styled-ui の公開部品 1 件」
-//! （`docs/design/docs-site-component-pages.md` §3）を実現するため、
+//! 「1 ページ = pre-styled-ui の公開部品 1 件」
+//! （`docs/design/docs-site-component-pages.md` §3）のため、[`generated_content`] は
 //! `path -> 部品セクション` のレジストリ（`ComponentPage` / `COMPONENT_PAGES`）
-//! を持つ。`/themes/`（[`PAGE_PATH`]）は #943 で索引
-//! （凡例 + カテゴリ別リンク集）へ改組済みであり、Rust 生成コンテンツを
-//! 持たない（URL 自体は既存被リンク〔`docs/api/pre-styled-ui-api.md` 等〕
-//! 維持のため変更していない）。集約レンダリング（旧 `showcase_body`）は
-//! 全部品を横断する回帰テスト専用のテストヘルパーとしてのみ
-//! `#[cfg(test)]` 配下に残す。`site/nav.toml` への部品ページ登録・原稿
-//! スタブ作成は #943、Demo/Features/Anatomy/API Reference の雛形合成は
-//! #942 の責務であり、本モジュールは器（レジストリと照会 API）のみを
-//! 提供する。
+//! を持つ。`/themes/`（[`PAGE_PATH`]）は索引で Rust 生成コンテンツを持たない
+//! （URL は既存被リンク〔`docs/api/pre-styled-ui-api.md` 等〕を維持するため
+//! 変更していない）。集約レンダリング（旧 `showcase_body`）は回帰テスト専用として
+//! `#[cfg(test)]` 配下にのみ残す。`site/nav.toml` への部品ページ登録・原稿
+//! スタブ作成は #943、Demo/Features/Anatomy/API Reference の雛形合成は #942 の
+//! 責務であり、本モジュールは器（レジストリと照会 API）のみを提供する。
 
 use fandhe_frontend_core::{div, el, p, render, span, text, Node};
 use fandhe_frontend_pre_styled_ui::action_bar;
@@ -279,213 +267,148 @@ pub const STYLESHEET_REL_PATH: &str = "assets/pre-styled-ui.css";
 /// 出力先 `assets/site.css`）のクラスとは名前空間を分ける）。
 ///
 /// 末尾の見出しリセットは、showcase ページが `.docs-content` 内へ埋め込まれる
-/// ことによる `site.css` 見出しルール（`.docs-content h3` の margin・
-/// フォント指定）の Accordion anatomy `h3`（item trigger のラッパ）への漏れを
-/// 遮断する（Bugbot 指摘）。`site.css` 側は変更せず（`site_css_contract` を
-/// 壊さない）、`data-scope` 属性ベースの決定的セレクタで showcase 領域内に
-/// 限定して上書きする（`.pre-styled-showcase` + 属性 + 型 = (0,2,1) が
-/// `.docs-content h3` = (0,1,1) より優先される）。
+/// ことで `site.css` の見出しルール（`.docs-content h3` の margin・フォント
+/// 指定）が Accordion anatomy `h3`（item trigger のラッパ）へ漏れるのを
+/// 遮断する。`site.css` 側は変更せず（`site_css_contract` を壊さない）、
+/// `data-scope` 属性ベースのセレクタで showcase 領域内に限定して上書きする
+/// （`.pre-styled-showcase` + 属性 + 型 = (0,2,1) が `.docs-content h3` =
+/// (0,1,1) より優先される）。
 ///
-/// Dialog/Menu/Select/Popover/Tooltip の掲示（イシュー #691）に伴い、以下の
-/// オーバーレイ配置中和ルールを追加している（いずれも recipe CSS（
-/// `crates/pre-styled-ui/src/{dialog,menu,select,popover,tooltip}.rs`）・
-/// `site.css` は変更せず、showcase 領域内に限定した上書きのみで完結させる）:
+/// 以下の中和ルールはいずれも recipe CSS（`crates/pre-styled-ui/src/` 配下）・
+/// `site.css` を変更せず、showcase 領域内に限定した上書きだけで完結する。
 ///
 /// - `[data-scope="dialog"][data-part="backdrop"]`/`[data-scope="drawer"][data-part="backdrop"]`
-///   の非表示化: dialog/drawer の backdrop は `position: fixed; inset: 0` の
-///   ビューポート全体暗幕であり、開いた状態を固定掲示するとページ全体を
-///   覆ってしまうため掲示用にのみ隠す（実際の modal 表示では backdrop は
-///   必須であり、ここでの非表示化はショーケースの掲示都合に限定する）。
+///   の非表示化: `position: fixed; inset: 0` のビューポート全体暗幕であり、
+///   開いた状態を固定掲示するとページ全体を覆うため、掲示用にのみ隠す
+///   （実際の modal 表示では backdrop は必須）。
 /// - dialog/drawer/menu/menubar/select/combobox/popover/tooltip/hover-card/
 ///   toggle-tip/action-bar の `[data-part="positioner"]` を `position: static`
-///   へ中和: recipe CSS は dialog/drawer を `position: fixed; inset: 0`、
+///   へ中和: recipe は dialog/drawer を `position: fixed; inset: 0`、
 ///   menu/menubar/select/combobox/popover/hover-card を `position: absolute;
 ///   top: 100%`、tooltip/toggle-tip を `position: absolute; bottom: 100%`、
 ///   action-bar を `position: fixed; bottom: ...; left: 50%; transform:
-///   translateX(-50%)` としており、いずれも開いた content をページ内の別
-///   位置・別セクションに重ねてしまう。static 化してフロー内へインライン
-///   表示させることで、後続セクションと重ならずに掲示できる（dialog は
-///   さらに `padding`/`justify-content` も中和し、中央寄せのための余白・
-///   配置指定を解除する。drawer は recipe CSS が `padding`/`justify-content`
-///   を宣言しないため `position` のみで足りる。action-bar はさらに
-///   `transform` も中和し、水平方向のずらしを解除する。menubar は Menu の
-///   `open=Some(0)` 掲示（イシュー #992）で File Menu の `content` を開いた
-///   状態にレンダリングするため、他のオーバーレイ `positioner` と同様の
-///   中和が必要になる）。
-/// - `[data-scope="menubar"][data-part="root"]` の `align-items: flex-start`
-///   への上書き（イシュー #992、PR #1000 Bugbot 指摘 1 対応）: 上記の
-///   `positioner` 中和により、開いた File Menu の `content` は
-///   per-menu ラッパー（`menu` パーツ、`root` の flex item）の中で
-///   `trigger` の下へ通常フローで積み上がる。recipe CSS の `root` は
-///   `align-items: center`（トリガーのみの Menu を想定した既定値）を
-///   宣言しており、この既定のままだと「トリガー + 開いた content」で
-///   縦に長くなった File の flex item が高さの中央で揃えられてしまい、
-///   `content` を持たない Edit の flex item だけが上へ押し上げられて
-///   トリガー行から外れる（Edit が File パネルの横へずれ、水平な
-///   menubar に見えなくなる回帰）。`align-items: flex-start` へ限定
-///   上書きし、各 `menu` flex item の上端（= 各 `trigger` の位置）を
-///   揃えることでトリガー行を保つ（`content` の高さ差は下方向にのみ
-///   影響し、トリガー行のレイアウトには影響しない）。recipe CSS
-///   （`crates/pre-styled-ui/src/menubar.rs`）自体は変更しない
-///   （showcase 領域内に限定した上書きのみで完結させる、本節冒頭の方針
-///   と同型）。
-/// - dialog/drawer/popover の `title`（`h2`）見出しリセット: Accordion の `h3` と
-///   同じ理由（`site.css` の `.docs-content h2` が漏れる）で、showcase 領域
-///   内に限定して `border-top`/`padding-top`/`letter-spacing` を打ち消す
-///   （margin/font-size/font-weight は recipe が宣言済みで自然に勝つため
-///   宣言しない。recipe との二重管理を避ける最小リセット）。
-/// - Toast（イシュー #760）の `[data-part="group"]` を `position: static` へ
-///   中和: recipe CSS は `position: fixed`（ビューポート角への固定配置）を
-///   宣言しており、dialog/drawer の positioner と同じ理由でページ全体を覆う
-///   固定表示になってしまうため同型の中和を適用する（backdrop のような
-///   非表示化ではなく static 化のみで足りる。通知 1 件ずつを表す `root`
-///   slot は掲示位置に影響しないため対象外）。
+///   translateX(-50%)` としており、開いた content が別位置・別セクションに
+///   重なる。フロー内インライン表示にすれば後続セクションと重ならない。
+///   dialog は中央寄せ用の `padding`/`justify-content` も、action-bar は
+///   水平方向のずらしの `transform` も中和する。drawer は recipe が `padding`/`justify-content` を宣言しない
+///   ため `position` のみで足りる。menubar は File Menu の `content` を
+///   開いた状態で描画するため同様の中和が要る。
+/// - `[data-scope="menubar"][data-part="root"]` の `align-items: flex-start`:
+///   上記中和で開いた File Menu の `content` が per-menu ラッパー（`root` の
+///   flex item）内で `trigger` の下に積み上がる。recipe の `root` は
+///   `align-items: center`（トリガーのみの Menu を想定した既定値）のため
+///   File の item だけ縦に伸びて中央揃えになり、Edit がトリガー行から外れて
+///   水平な menubar に見えなくなる。各 `menu` item の上端（= `trigger`）を
+///   揃えて防ぐ（`content` の高さ差は下方向にのみ影響する）。
+/// - dialog/drawer/popover の `title`（`h2`）見出しリセット: Accordion の
+///   `h3` と同じ理由（`site.css` の `.docs-content h2` が漏れる）。
+///   `border-top`/`padding-top`/`letter-spacing` のみ打ち消す（margin/
+///   font-size/font-weight は recipe が宣言済みで勝つため宣言しない。
+///   recipe との二重管理を避ける最小リセット）。
+/// - Toast の `[data-part="group"]` を `position: static` へ中和: recipe は
+///   `position: fixed`（ビューポート角固定）で、dialog/drawer の positioner と
+///   同じ理由でページ全体を覆う。backdrop のような非表示化は不要で、
+///   `root` slot は掲示位置に影響しないため対象外。
 /// - `[data-scope="navigation-menu"][data-part="content"]` を
-///   `position: static` へ中和（イシュー #993、PR #1000 Menubar showcase
-///   の重なり回帰と同型の予防）: recipe CSS
-///   （`crates/pre-styled-ui/src/navigation_menu.rs`）は `content` を
-///   `position: absolute; top: 100%` としており、Products トリガーを開いた
-///   状態で固定掲示すると後続の About 項目・後続セクションへ重なって
-///   しまう。static 化してフロー内へインライン表示させることで、他の
-///   オーバーレイ系パーツと同様に後続セクションと重ならずに掲示できる。
-///   recipe CSS 側の `list` の `align-items: flex-start`（`center` ではなく）
-///   は、この中和後にも Products 項目だけが Content の高さぶん縦に伸びて
-///   About 項目が縦ずれする回帰を recipe 側の既定値そのもので防ぐ設計判断
-///   であり、本 showcase 側の中和ルールは追加しない
-///   （`crates/pre-styled-ui/src/navigation_menu.rs` rustdoc「レイアウト」
-///   節参照。menubar の `align-items: flex-start` 上書きが showcase 側の
-///   中和として必要だったのとは異なり、navigation-menu は recipe 自体が
-///   `flex-start` を既定にしているため showcase 側の追加中和は不要）。
+///   `position: static` へ中和（Menubar と同型の重なり予防）: recipe
+///   （`crates/pre-styled-ui/src/navigation_menu.rs`）は `position: absolute;
+///   top: 100%` で、開いた Products の content が About 項目・後続
+///   セクションへ重なる。recipe の `list` は `align-items: flex-start`
+///   （`center` ではなく）を既定にしており、中和後も Products だけが
+///   Content の高さぶん伸びて About が縦ずれする回帰を recipe 側で防いで
+///   いる。そのため menubar と異なり showcase 側に `align-items` の中和は
+///   追加しない（同 rustdoc「レイアウト」節参照）。
 /// - `[data-scope="navigation-menu"][data-part="indicator"]` の `top` を
-///   固定 px へ中和（イシュー #2187 修正ラウンド、Bugbot 指摘）: recipe CSS
-///   の `indicator` は `top: 100%`（root 基準）で開いている Trigger の直下に
-///   掲示する設計だが、直前の `content` static 中和により Products の
-///   `item` が Content の高さぶん縦に伸び、`root`（`list` のみを子に持ち
-///   その高さに一致）も連動して伸びるため、`top: 100%` が Trigger 直下では
-///   なく展開済み Content の下端に着地してしまう（production では `content`
-///   が `position: absolute` のままフローに寄与しないため、この中和は
-///   showcase 限定の副作用）。`content` 側の中和を撤回すると本 doc 冒頭の
-///   About 項目・後続セクションへの重なりが再発するため、代わりに
-///   `indicator` 自身の `top` を Trigger 行の実測高さへ固定する。値
-///   `28.75px` は本ビルドの `/themes/navigation-menu/` を headless
-///   Chromium で描画し、開いている Products Trigger の
-///   `getBoundingClientRect().bottom` と `root` の `.top` の差分を実測した
-///   もの（トークン合成では表現できない: `trigger` は `<button>` であり
-///   `font`/`line-height` を明示継承しないため padding トークンからの
-///   計算値は実測値と一致しない）。デモの静的性質上ズレても破綻しない
-///   （indicator 自体は装飾専用・`aria-hidden="true"`）が、ここで Trigger
-///   直下に揃えることで実配線時（wasm-full）の見た目に近い静的掲示にする。
-/// - `[data-scope="blockquote"][data-part="content"]`（素の `<blockquote>`
-///   要素）のリセット（イシュー #771 タイポグラフィ節掲示、Bugbot 指摘）:
-///   `site.css` の `.docs-content blockquote` が `padding`/`border-left`/
-///   `color`（muted）を素の `blockquote` 要素へ直接宣言しており、Blockquote
-///   recipe（`crates/pre-styled-ui/src/blockquote.rs`）の `content` slot は
-///   この要素そのものである。recipe 側は `content` slot へ `margin: 0` しか
-///   宣言せず `padding`/`border-left`/`color` を宣言しないため、`.docs-content
-///   blockquote`（詳細度 (0,1,1)）がそのまま適用され、`root`（`<figure>`）
-///   自身の padding・左ボーダーと二重になり、かつ引用文字色が意図せず
-///   muted 化する。Accordion `h3`/Dialog `h2` と同じ理由（`site.css` 側は
-///   変更せず、showcase 領域内に限定した `data-scope`/`data-part` 属性
-///   セレクタで打ち消す）で、`.pre-styled-showcase` + 属性 2 個 = (0,3,0) が
-///   `.docs-content blockquote` = (0,1,1) より優先されるようにリセットする。
-/// - Link Overlay デモの素の `h3`（イシュー #1154、Bugbot 指摘 1 回目 + 2 回目）:
-///   `link_overlay::root` は `overlay` 以外の子ノードを anatomy 化せず
-///   デモ側が素の `<h3>` を直接渡す構成であり、data-scope/data-part を
-///   持たないため Accordion `h3` と同じ経路で `.docs-content h3`
-///   （詳細度 (0,1,1)、`margin: 1.6rem 0 0.5rem` を含む）が漏れ込む。
-///   Accordion の `h3` はスタイル済みトリガーのラッパに過ぎず見出しとして
-///   視認されないため font-size/font-weight ごとフルリセットしてよいが、
-///   Link Overlay の `h3` はカードの可視見出しそのものであり、同じフル
-///   リセットを適用すると隣接する `p`（説明文）と区別が付かない見た目に
-///   なってしまう（2 回目の Bugbot 指摘）。したがってカード上端の余分な
-///   `margin-top`（`root` はカード状の位置決めコンテキストであり見出し前に
-///   1.6rem の空白は不要）のみを打ち消す（ショートハンド `margin: 0` は
-///   `.docs-content h3` の `margin-bottom: 0.5rem` まで潰してしまい、
-///   直後の `p`〔説明文〕と見出しが密着する新たな欠陥を生むため longhand
-///   の `margin-top` のみを宣言する。dialog/popover の `h2` リセットが
-///   `border-top`/`padding-top` のみを longhand で打ち消すのと同型）。
-///   見出しらしさを与える font-size/font-weight/line-height/letter-spacing
-///   は `.docs-content h3` のまま活かす最小リセットを
+///   固定 px へ中和: recipe の `indicator` は `top: 100%`（root 基準）で
+///   開いた Trigger の直下に出す設計だが、上記 `content` の static 化で
+///   Products の `item` が Content の高さぶん伸び、`root` も連動して伸びる
+///   ため、`top: 100%` が展開済み Content の下端に着地する（production では
+///   `content` が `position: absolute` でフローに寄与しないため、showcase
+///   限定の副作用）。`content` 側の中和を戻すと重なりが再発するので、
+///   `indicator` の `top` を Trigger 行の実測高さに固定する。値 `28.75px` は
+///   本ビルドの `/themes/navigation-menu/` を headless Chromium で描画し、
+///   開いている Products Trigger の `getBoundingClientRect().bottom` と
+///   `root` の `.top` の差分を実測したもの（トークン合成では表現できない:
+///   `trigger` は `<button>` で `font`/`line-height` を明示継承しないため、
+///   padding トークンからの計算値は実測値と一致しない）。indicator は装飾専用・
+///   `aria-hidden="true"` のためズレても破綻しないが、実配線時（wasm-full）の
+///   見た目に近づけるため Trigger 直下に揃える。
+/// - `[data-scope="blockquote"][data-part="content"]`（素の `<blockquote>`）の
+///   リセット: `site.css` の `.docs-content blockquote` が `padding`/
+///   `border-left`/`color`（muted）を直接宣言し、recipe
+///   （`crates/pre-styled-ui/src/blockquote.rs`）は `content` に `margin: 0`
+///   しか宣言しないため、`root`（`<figure>`）の padding・左ボーダーと
+///   二重になり引用文字色も muted 化する。Accordion `h3` と同じ理由で、
+///   `.pre-styled-showcase` + 属性 2 個 = (0,3,0) が
+///   `.docs-content blockquote` = (0,1,1) に勝つ。
+/// - Link Overlay デモの素の `h3`: `link_overlay::root` は `overlay` 以外の
+///   子を anatomy 化せずデモ側が素の `<h3>` を渡す。data-scope/data-part を
+///   持たないため `.docs-content h3`（(0,1,1)、`margin: 1.6rem 0 0.5rem`
+///   を含む）が漏れ込む。Accordion の `h3` は見出しとして視認されない
+///   ラッパなのでフルリセットしてよいが、この `h3` はカードの可視見出し
+///   そのものでフルリセットすると隣の `p` と区別が付かない。そのため
+///   カード上端の余分な `margin-top`（`root` はカード状の位置決めコンテキストで、
+///   見出し前の 1.6rem は不要）だけを longhand で打ち消す（`margin: 0` は
+///   `margin-bottom: 0.5rem` まで潰して `p` と密着する。dialog/popover の
+///   `h2` が `border-top`/`padding-top` のみ longhand で打ち消すのと同型）。
+///   font-size/font-weight/line-height/letter-spacing は `.docs-content h3`
+///   のまま活かす。適用は
 ///   `.pre-styled-showcase [data-scope="link-overlay"][data-part="root"] h3`
-///   （詳細度 (0,3,1)）で適用する。
-/// - Link Overlay の `border-radius: inherit` / `:focus-visible` リング
-///   （イシュー #1580）: `link_overlay::stylesheet()` を無条件出荷しない
-///   （下記コメント参照）ため、`crates/pre-styled-ui/src/link_overlay.rs`
-///   の `recipe()` へ新規追加した `overlay` base の `border-radius: inherit`
-///   と `StateCondition::FocusVisible` 状態規則
-///   （`focus_ring_declarations`）も、既存の位置決め規則と同じ理由で
-///   `.pre-styled-showcase` スコープ付きの等価ルールとして個別に複製する。
-///   **追補（Bugbot 指摘、PR #1853）**: `root` base にも追加した
-///   `border-radius: inherit`（`overlay` へ角丸を連鎖させるための宣言）も
-///   同じ理由で対で複製する。
-///   既存の無条件出荷禁止ガード
+///   （(0,3,1)）。
+/// - Link Overlay の `border-radius: inherit` / `:focus-visible` リング:
+///   `link_overlay::stylesheet()` を無条件出荷しない（下記コメント参照）ため、
+///   `crates/pre-styled-ui/src/link_overlay.rs` の `recipe()` が持つ `overlay`
+///   base の `border-radius: inherit`、`StateCondition::FocusVisible` 状態規則
+///   （`focus_ring_declarations`）、`root` base の `border-radius: inherit`
+///   （`overlay` へ角丸を連鎖させる宣言）も
+///   位置決め規則と同じ理由で `.pre-styled-showcase` スコープ付きの等価
+///   ルールとして複製する。無条件出荷禁止ガード
 ///   （`stylesheet_never_takes_up_link_overlay_stylesheet` テスト）は
-///   スコープなしの overlay 位置決め規則本文（`position: absolute;`
-///   から始まる行）の不在のみを検査するため、新規宣言を同じ本文へ混ぜず
-///   別ブロックとして追加すれば当該ガードは影響を受けない。
-/// - Nav List の `heading`（`h2`）見出しリセット（イシュー #1154、Bugbot
-///   指摘）: `heading` パーツ自体が `data-scope="nav-list"
-///   data-part="heading"` を持つため、dialog/drawer/popover の `h2` と同じ
-///   理由・同じ最小リセット（`border-top`/`padding-top`/`letter-spacing`
-///   のみ。margin/font-size/font-weight は recipe（`nav_list::recipe`）の
-///   `heading` base 宣言が既に持ち自然に勝つため宣言しない）を、子孫
-///   セレクタではなく要素自身への属性セレクタ
+///   スコープなしの overlay 位置決め規則本文（`position: absolute;` から
+///   始まる行）の不在のみを検査するため、新規宣言を同じ本文へ混ぜず別
+///   ブロックにすればガードは影響を受けない。
+/// - Nav List の `heading`（`h2`）見出しリセット: `heading` パーツ自身が
+///   `data-scope="nav-list" data-part="heading"` を持つため、dialog/drawer/
+///   popover の `h2` と同じ最小リセット（`border-top`/`padding-top`/
+///   `letter-spacing`。margin/font-size/font-weight は recipe
+///   （`nav_list::recipe`）の `heading` base が持ち勝つため宣言しない）を、
+///   子孫セレクタではなく
 ///   `.pre-styled-showcase [data-scope="nav-list"][data-part="heading"]`
-///   （詳細度 (0,3,0)）で適用する。
-/// - Link / Nav List デモの hover 下線漏れ（イシュー #1154、Bugbot 指摘）:
-///   `site.css` の `.docs-content a:hover`（詳細度 (0,2,1)、`text-decoration:
-///   underline` を宣言）が、Link recipe の `root`（`crates/pre-styled-ui/src/link.rs`
-///   の `text-decoration: var(--fandhe-link-text-decoration, none)`、詳細度
-///   (0,2,0)）・Nav List recipe の `link`（`crates/pre-styled-ui/src/nav_list.rs`
-///   の `text-decoration: none`、詳細度 (0,2,0)）のいずれよりも詳細度が
-///   高く hover 時に勝ってしまい、Plain Link（下線なし）・Nav List の
-///   リンクがホバー時に一律下線付きになる（Underline Link との視覚的な
-///   区別が失われる）。recipe CSS 自体は変更せず、showcase 領域内に限定
-///   した `data-scope`/`data-part` 属性セレクタ + `:hover` で明示的に
-///   recipe が意図する下線状態へ引き戻す（`.pre-styled-showcase` + 属性
-///   2 個 + `:hover` = (0,4,0) が `.docs-content a:hover` = (0,2,1) より
-///   優先される）。Link 側は variant による切り替え（Underline は
-///   ホバー時も下線のまま）を保つため `var(--fandhe-link-text-decoration,
-///   none)` をそのまま再適用し、Nav List 側は recipe と同じ固定値
-///   `none` を再適用する。
+///   （(0,3,0)）で適用する。
+/// - Link / Nav List デモの hover 下線漏れ: `site.css` の
+///   `.docs-content a:hover`（(0,2,1)、`text-decoration: underline`）が、
+///   Link recipe の `root`（`crates/pre-styled-ui/src/link.rs`、
+///   `text-decoration: var(--fandhe-link-text-decoration, none)`、(0,2,0)）・
+///   Nav List recipe の `link`（`crates/pre-styled-ui/src/nav_list.rs`、
+///   `text-decoration: none`、(0,2,0)）より高詳細度で hover 時に勝ち、
+///   Plain Link・Nav List のリンクが一律下線付きになる（Underline Link と
+///   区別できなくなる）。`.pre-styled-showcase` + 属性 2 個 + `:hover` =
+///   (0,4,0) が (0,2,1) に勝つ。Link 側は variant による切り替え（Underline は
+///   hover 時も下線）を保つため `var(--fandhe-link-text-decoration, none)` を
+///   再適用し、Nav List 側は recipe と同じ固定値 `none` を再適用する。
 /// - Heading の `data-bordered` opt-in 状態（shadcn h2 の `border-b pb-2`
-///   相当、イシュー #2056、Bugbot 指摘）: `heading` recipe
-///   （`crates/pre-styled-ui/src/heading.rs`）は `data-bordered` 付与時に
-///   `border-bottom` のみを付与する opt-in 状態規則を持つが、この状態を
-///   `HeadingLevel::H2` で実演すると `site.css` の `.docs-content h2`
-///   （`border-top`/`padding-top` を宣言、`typography_css` 参照）が
-///   同時に適用され、下罫線のみを表すはずのデモが上下両方に罫線を
-///   持つ見た目になり意図した状態を誤って表現してしまう（Demo 節・
-///   Examples 節のいずれも `render_component_page` の外側 div が
-///   `.pre-styled-showcase` を持つため、この節に限らず同じ理由で影響
-///   する）。dialog/drawer/popover の `h2` タイトルリセットとは異なり
-///   `letter-spacing` は流用しない（イシュー #2056 PR #2244 Bugbot 指摘）:
-///   dialog/drawer/popover の `h2` はタイトルテキストであり `heading`
-///   recipe を経由しないためリセットの副作用がないが、この節の `h2` は
-///   `heading` recipe 自身（`data-scope="heading"`）であり、recipe の
-///   `base` 宣言 `letter-spacing: -0.01em`（`heading.rs` 参照）を
-///   `letter-spacing: normal` で上書きしてしまうとデモが recipe 本来の
-///   トラッキングと異なる見た目になる。よって `border-top`/`padding-top`
-///   の 2 宣言のみで足りる（`margin`/`font-size`/`font-weight` は
-///   `heading` recipe の variant クラス宣言が自然に勝つため宣言しない）
-///   最小リセットを、`data-bordered` 状態に限定した属性セレクタ
+///   相当）: recipe（`crates/pre-styled-ui/src/heading.rs`）は `border-bottom`
+///   のみを付与するが、`HeadingLevel::H2` で実演すると `site.css` の
+///   `.docs-content h2`（`border-top`/`padding-top`、`typography_css` 参照）が
+///   同時に効き、上下両方に罫線が出てしまう（Demo 節・Examples 節とも外側 div
+///   が `.pre-styled-showcase` を持つため同様）。dialog/drawer/popover の
+///   `h2` リセットと異なり `letter-spacing` は流用しない: それらは
+///   `heading` recipe を経由しないタイトルテキストだが、この `h2` は
+///   `heading` recipe 自身（`data-scope="heading"`）で、base の
+///   `letter-spacing: -0.01em`（`heading.rs` 参照）を `normal` で上書きすると
+///   recipe 本来のトラッキングと異なってしまう。よって `border-top`/
+///   `padding-top` の 2 宣言のみ（margin/font-size/font-weight は variant
+///   クラスが勝つため宣言しない）を
 ///   `.pre-styled-showcase h2[data-scope="heading"][data-part="root"][data-bordered]`
-///   （詳細度 (0,4,1)）で適用する（`data-bordered` を持たない他の h2
-///   見出しデモは対象外のまま、`site.css` の `.docs-content h2` の
-///   border-top をそのまま活かす）。
-/// - Sidebar Floating インスタンス（イシュー #2075、Cursor Bugbot Medium
-///   指摘対応）: `[data-scope="sidebar"][data-part="provider"]` の高さは
-///   上記ルールで `min-height: 20rem; height: auto;` へ縮めているが、
-///   `[data-scope="sidebar"][data-part="root"][data-variant="floating"]`
-///   自身は recipe（`crates/pre-styled-ui/src/sidebar.rs`）で
-///   `height: calc(100svh - var(--fandhe-space-4))` を持ち、`svh`（ビュー
-///   ポート単位）は祖先要素の高さに依存しないため `provider` 側の縮小が
-///   `root` へ伝播せず、コンパクトなはずの Floating デモがビューポート
-///   いっぱいの高さになっていた。`root` 側にも `height: auto` を明示
-///   再適用し、`header`/`content`/`footer` の実コンテンツ量に応じた
-///   自然な高さへ縮める（`provider` 側のルールと対をなす、`.pre-styled-
-///   showcase` 限定セレクタのため他ページの Floating 実使用には影響
-///   しない）。
+///   （(0,4,1)）で適用する（`data-bordered` の無い h2 デモは対象外のまま）。
+/// - Sidebar Floating インスタンス: `[data-scope="sidebar"][data-part="provider"]`
+///   は上記ルールで `min-height: 20rem; height: auto;` へ縮めているが、
+///   `[data-scope="sidebar"][data-part="root"][data-variant="floating"]` は
+///   recipe（`crates/pre-styled-ui/src/sidebar.rs`）で
+///   `height: calc(100svh - var(--fandhe-space-4))` を持つ。`svh` は祖先の
+///   高さに依存しないため `provider` の縮小が `root` へ伝播しない。`root` にも
+///   `height: auto` を再適用して実コンテンツ量の高さにする
+///   （`.pre-styled-showcase` 限定のため他ページの Floating 実使用には影響しない）。
 /// - 狭幅の横はみ出し対策（イシュー #3602）: donut-chart / pie-chart
 ///   （`size-xl` が 448px 固定）は root と svg を `max-width: 100%` で
 ///   縮め、steps（横向き）は root を横スクロール枠にし、navigation-menu は
@@ -1075,15 +998,8 @@ pub fn generated_content(page_path: &str) -> Option<Node> {
 /// ショーケースが参照する CSS 全量を組み立てる。
 ///
 /// 内訳: テーマトークン（`Theme::default`、ライト/ダーク両対応）→ 掲載
-/// コンポーネントの recipe CSS（button/download_trigger/badge/spinner/alert/
-/// callout/card/tabs/accordion/collapsible/dialog/drawer/menu/select/combobox/popover/tooltip/
-/// hover_card/toggle_tip/switch/radio_group/avatar/checkbox/checkbox_card/
-/// radio_card/input/textarea/native_select/number_input/tags_input/
-/// rating_group/slider/segment_group/toggle/toggle_group/pagination/
-/// breadcrumb/carousel/action_bar/toast/progress/tag/kbd/code/image/icon/
-/// status/empty_state/visually_hidden/qr_code/heading/text/em/mark/
-/// blockquote/list/table/data_list/stat/timeline/scroll_area/splitter/tour）
-/// → ショーケース配置スタイル、の順で決定的に連結する。
+/// コンポーネントの recipe CSS（本関数の `push_css` の呼び出し列）→
+/// ショーケース配置スタイル、の順で決定的に連結する。
 ///
 /// # 部品ごとの CSS 分離を行わない理由（イシュー #941）
 ///
@@ -1254,8 +1170,7 @@ pub fn stylesheet() -> Result<StyleSheet, StylesheetError> {
     sheet.push_css(&fandhe_frontend_pre_styled_ui::tab_nav::stylesheet())?;
     sheet.push_css(&fandhe_frontend_pre_styled_ui::link::stylesheet())?;
     // Link Overlay（イシュー #1154）: `link_overlay::stylesheet()` を
-    // ここで無条件出荷しない（Bugbot 指摘、PR #1165 review comment
-    // 3697116537）。当該スタイルシートは
+    // ここで無条件出荷しない。当該スタイルシートは
     // `[data-scope="link-overlay"][data-part="overlay"]` に
     // `position: absolute; inset: 0;` を無条件（`.pre-styled-showcase`
     // スコープなし）に適用する。`crate::nav::prev_next_nav`（サイト共通
@@ -1268,17 +1183,16 @@ pub fn stylesheet() -> Result<StyleSheet, StylesheetError> {
     // を含む全ページへ配信されるため、無条件出荷すると同じ回帰
     // （prev/next ナビが高さ 0 に潰れる）が起きる。デモの見た目に必要な
     // 等価ルールは [`SHOWCASE_LAYOUT_CSS`] 側で `.pre-styled-showcase`
-    // スコープ付きとして個別に持つ（下記）。イシュー #1580 で `recipe()`
-    // へ追加した `border-radius: inherit`（root/overlay 双方）・
-    // `cursor: pointer`・`:focus-visible` リングも同じ理由で scoped
-    // 複製する（並行 PR #1852 とのマージで統合した内容を反映）。
+    // スコープ付きとして個別に持つ（下記）。`recipe()` の
+    // `border-radius: inherit`（root/overlay 双方）・`cursor: pointer`・
+    // `:focus-visible` リングも同じ理由で scoped 複製する。
     sheet.push_css(&fandhe_frontend_pre_styled_ui::nav_list::stylesheet())?;
     // Clipboard（イシュー #1155）: showcase.rs の COMPONENT_PAGES には未登録
     // だが、`crate::component_specs::interactive_utilities::demo_clipboard`
     // が Demo フォールバック（`ComponentPageSpec::demo`、#979）経由で
     // `data-scope="clipboard"` マークアップを `/themes/clipboard/` へ出荷
-    // するため、対応 CSS もここへ出荷する（#979 Bugbot 指摘の再発防止:
-    // Demo マークアップと出荷 CSS を必ず対で追加する）。SkipNav は
+    // するため、対応 CSS もここへ出荷する（Demo マークアップと出荷 CSS は
+    // 必ず対で追加する）。SkipNav は
     // `crate::skip_nav::stylesheet()` が `assets/skip-nav.css` として全ページ
     // 無条件で既に出荷しているため、ここへは追加しない（二重出荷回避）。
     sheet.push_css(&fandhe_frontend_pre_styled_ui::clipboard::stylesheet())?;
@@ -1379,8 +1293,7 @@ fn button_section() -> Node {
             .collect(),
     );
 
-    // イシュー #1449: size variant を 5 段（Xs〜Xl）へ拡張したことに伴い、
-    // Demo でも Xs/Xl を含む全段を掲示する（従来は Sm/Md/Lg の 3 段のみ）。
+    // size variant は 5 段（Xs〜Xl）あり、Demo でも Xs/Xl を含む全段を掲示する。
     let sizes = [
         (Size::Xs, "Extra Small"),
         (Size::Sm, "Small"),
@@ -1567,10 +1480,8 @@ fn download_trigger_section() -> Node {
             .collect(),
     );
 
-    // イシュー #1474: Button 側（#1449）の size variant 5 段化に対称して
-    // Xs/Xl を含む全段を掲示する（従来は Sm/Md/Lg の 3 段のみで非対称
-    // だった。本モジュール冒頭 rustdoc「デモの構成は button_section と
-    // 対称に揃える」契約の是正）。
+    // Button 側の size variant 5 段に対称して Xs/Xl を含む全段を掲示する
+    // （本モジュール冒頭 rustdoc「デモの構成は button_section と対称に揃える」契約）。
     let sizes = [
         (Size::Xs, "Extra Small"),
         (Size::Sm, "Small"),
@@ -1968,7 +1879,7 @@ fn skeleton_section() -> Node {
 /// で size 軸のみを掲示する。タグと視覚サイズの独立性自体は
 /// [`fandhe_frontend_pre_styled_ui::heading`] のモジュール rustdoc
 /// 「意味論レベルと視覚サイズの独立」節で説明済み。タグは `h2` ではなく
-/// `h4` を使う（イシュー #1434 の codex-review/Bugbot 指摘）: 本ファイル
+/// `h4` を使う: 本ファイル
 /// 冒頭の節コメントが明記するとおり `.docs-content` 見出し規則は
 /// `h1`〜`h3` を対象とし、`border-top`/`padding-top` 等のサイト骨格装飾を
 /// 付与する。デモを `h2` にすると全 8 段へこの装飾が混入しサイズ比較の
@@ -5982,7 +5893,7 @@ fn invalid_field_with_helper(id: &'static str) -> FieldProps<'static> {
 ///
 /// コントロール（`input`）は本節の責務外で、`fandhe_frontend_pre_styled_ui::input`
 /// が所有する既存 styled 部品をそのまま呼ぶ（`field.rs` モジュール doc
-/// 「本モジュールが宣言する slot」節参照。`field` は `input`/`textarea`/
+/// 冒頭の「本モジュールが宣言する slot」の記述参照。`field` は `input`/`textarea`/
 /// `select` slot を宣言しない）。`required_indicator`/`error_text` は
 /// headless 側の `hidden` fail-closed 描画（該当しない状態では非表示）に
 /// 従い常に描画し、`helper` に `Some` を渡したときのみ `helper_text` を
@@ -6184,8 +6095,7 @@ fn field_section() -> Node {
                         vec![text("Notifications")],
                     ),
                     // `content`/`title` の合成先コントロールは checkbox/
-                    // radio 群等が典型（イシュー #2185 PR #2276 レビュー
-                    // 指摘）。`field::input`（`data-scope="field"
+                    // radio 群等が典型。`field::input`（`data-scope="field"
                     // data-part="input"`）を checkbox 用途へ転用すると
                     // Themes 側 `input::css()`（`width: 100%` 等テキスト
                     // 入力用スタイル）が意図せず適用され表示が崩れるため、
@@ -6264,8 +6174,7 @@ fn field_section() -> Node {
     // `input` → `label` の 2 要素だけを DOM 順で内包し、`field::root`
     // **自体**をラップするのではなく、その wrapper を `field::root` の
     // children の 1 要素として渡す（`crate::forms_motion::
-    // FLOATING_LABEL_CLASS` rustdoc「呼び出し側の責務（契約）」節、
-    // PR #2567 レビュー是正）。`field_instance`（`label` → `input` の順）
+    // FLOATING_LABEL_CLASS` rustdoc「呼び出し側の責務（契約）」節）。`field_instance`（`label` → `input` の順）
     // を再利用せず本節専用で組み立てる。
     let floating_label_motion_field = plain_field("showcase-field-motion-floating-label");
     let floating_label_instance = field::root(
@@ -6532,14 +6441,13 @@ fn input_section() -> Node {
         // invalid 時、headless `field::input` は `aria-describedby` に
         // `{id}-error-text` を出力する（`field.rs` の describedby 合成則）。
         // 参照先の id を持つ `field::error_text` を併設し、存在しない id への
-        // 参照を残さない（Bugbot 指摘、PR #783）。
+        // 参照を残さない。
         //
         // ラッパー div には `.showcase-form-field-group`（`width: 100%`）を
         // 付与する。付与しないと `showcase-row` の直接 flex item がこの div
         // になり、兄弟 input が持つ `width: 100%`（`field` recipe base）による
         // flex-basis 解決を div 自身が持たず auto（contents 由来の縮小）に
-        // なってしまい、Invalid デモだけ Default/Disabled より狭く描画される
-        // （Bugbot 指摘、PR #783 review）。
+        // なってしまい、Invalid デモだけ Default/Disabled より狭く描画される。
         div(
             vec![("class", "showcase-form-field-group")],
             vec![
@@ -7165,8 +7073,7 @@ fn message_section() -> Node {
             // `margin-inline-start: auto` がその主軸方向へ右へ押し出す
             // 一方、`align-self: flex-end` は行内での下寄せ（交差軸方向）
             // にしかならず、チャットスレッドとして縦積みされず
-            // user/error メッセージが横方向にずれてしまう不具合があった
-            // （PR #2252 レビュー指摘）。
+            // user/error メッセージが横方向にずれてしまう。
             div(
                 vec![("class", "showcase-stack"), ("role", "list")],
                 vec![user_turn, assistant_turn],
@@ -7236,7 +7143,7 @@ fn message_scroller_section() -> Node {
                     // 「古いメッセージを読み込む」トリガーは一般的な chat UI の
                     // 慣習に合わせ、スクロール領域（viewport）内の上端に置く
                     // （headless 側に入れ子契約はないが、常時表示される
-                    // 位置としてこちらが自然。イシュー #2123 レビュー指摘）。
+                    // 位置としてこちらが自然）。
                     message_scroller::load_more(
                         false,
                         false,
@@ -7277,8 +7184,7 @@ fn message_scroller_section() -> Node {
                 "Conversation history",
                 vec![],
                 vec![
-                    // 上記 at_bottom と同じ配置判断（viewport 内の上端、
-                    // イシュー #2123 レビュー指摘）。
+                    // 上記 at_bottom と同じ配置判断（viewport 内の上端）。
                     message_scroller::load_more(
                         true,
                         true,
@@ -7848,11 +7754,9 @@ fn number_input_section() -> Node {
             ),
         ],
     );
-    // readonly（イシュー #1485: readonly 状態を Demo で確認できるよう
-    // 追加。`input` パートはネイティブ `<input type="text">` のため
+    // readonly 状態の Demo。`input` パートはネイティブ `<input type="text">` のため
     // `data-readonly` へ視覚宣言〔`cursor: default` 等〕を追加しない
-    // （`crate::input` の readonly 意図的非採用と同型、Cursor Bugbot
-    // 指摘 PR #1764 の是正）。date-input #1469 の readonly 行追加とは
+    // （`crate::input` の readonly 意図的非採用と同型。date-input の readonly 行とは
     // 見た目の扱いが異なる点に注意）。
     let readonly = number_input::root(
         Size::Md,
@@ -7971,14 +7875,11 @@ fn password_input_section() -> Node {
 /// 件込み）・編集中タグ・readonly・max 到達（`data-invalid`/
 /// `aria-invalid`）・disabled の 5 態。
 ///
-/// `control`/`item-preview` は role を持たない（#1623 で zag/ark 準拠へ
-/// 是正、旧実装の `role="listbox"`/`role="option"` は撤去、
+/// `control`/`item-preview` は role を持たない（zag/ark 準拠。
 /// `fandhe_frontend_pre_styled_ui::tags_input` のモジュール doc 参照）。
 /// 編集モード（`item-input`/`data-editing`）は SSR 静的実演として
-/// `editing` 列に 1 件掲示する（イシュー #1699。wasm 層の実対話〔キー入力
-/// に応じた編集開始/終了の状態遷移〕自体は引き続き wasm-full の配線層が
-/// 担う。ここでは `item-input` slot の見た目のみを静的マークアップで
-/// 示す）。
+/// `editing` 列に 1 件掲示する。キー入力に応じた編集開始/終了の状態遷移は
+/// wasm-full の配線層が担い、ここでは `item-input` slot の見た目のみを示す。
 fn tags_input_section() -> Node {
     fn tag_item(tag: &str, disabled: bool, highlighted: bool) -> Node {
         let state = tags_input::TagItem {
@@ -8191,7 +8092,8 @@ fn tags_input_section() -> Node {
 /// `File` オブジェクトは headless 層で一切保持せず、ここでは静的な
 /// `FileUploadItem` メタデータのみを直接組み立てて表示する（実 `File` API
 /// 接触は `fandhe-frontend-wasm-full::headless_file_upload` の配線層のみが
-/// 担う、`file_upload` モジュール rustdoc「保留解除」節参照）。
+/// 担う、`fandhe_frontend_headless_ui::file_upload` モジュール rustdoc の
+/// `docs/policy/intentional-non-adoption.md` §7 の保留解除の節参照）。
 fn file_upload_section() -> Node {
     // `invalid` は headless `item` が出力しない属性のため（イシュー #1697
     // モジュール rustdoc「内部パートのスタイル調整」節参照）、呼び出し側が
@@ -8354,10 +8256,9 @@ fn rating_group_section() -> Node {
             vec![],
             vec![text("Rate this product")],
         )];
-        // `item` は tabindex を出力しない（イシュー #1617 codex-review 指摘の
-        // 是正: 対応する DOM 配線〔`fandhe-frontend-wasm-full`〕が無いまま
-        // roving tabindex のみを公開すると「フォーカスは受けるが操作不能」な
-        // WAI-ARIA radio パターン違反になるため撤回した、
+        // `item` は tabindex を出力しない（対応する DOM 配線〔`fandhe-frontend-wasm-full`〕が
+        // 無いまま roving tabindex のみを公開すると「フォーカスは受けるが操作不能」な
+        // WAI-ARIA radio パターン違反になるため、
         // `crates/headless-ui/src/rating_group.rs` モジュール doc参照）。
         let items: Vec<Node> = (1..=g.count())
             .map(|i| {
@@ -9499,10 +9400,9 @@ fn pagination_section() -> Node {
 /// `Steps` の Demo 1 件を組み立てる（`orientation` により horizontal/
 /// vertical を切り替える内部ヘルパ、[`steps_section`] のみが呼ぶ）。
 ///
-/// イシュー #1540: 従来は horizontal 固定の単一 Demo だったが、`root` の
-/// 縦向きレイアウト是正（`data-orientation="vertical"` で
-/// `flex-direction: row` へ切り替える recipe 追加）を部品ページで視覚確認
-/// できるよう、vertical Demo も並べて表示する。
+/// `root` の縦向きレイアウト（`data-orientation="vertical"` で
+/// `flex-direction: row` へ切り替わる recipe）を視覚確認できるよう、
+/// horizontal と vertical の Demo を並べて表示する。
 fn steps_demo(orientation: Orientation) -> Node {
     let s = Steps::new(3, 1, orientation);
     let labels = ["Account", "Shipping", "Confirm"];
@@ -9534,9 +9434,8 @@ fn steps_demo(orientation: Orientation) -> Node {
             steps::next_trigger(&s, vec![], vec![text("Next")]),
         ],
     );
-    // PR #1814 codex-review 対応（P1）: `list` 以外（content/nav）を
-    // `steps::body` でまとめる（[`steps::root`] rustdoc 「縦向きでの
-    // children 構成契約」節参照）。縦向きで root が `flex-direction: row`
+    // `list` 以外（content/nav）を `steps::body` でまとめる（`steps.rs` モジュール doc の
+    // `body` 節参照）。縦向きで root が `flex-direction: row`
     // へ切り替わる際、root 直下を `list`/`body` の 2 要素に保つことで
     // list を左・content+nav を右カラムに縦積みして表示する。
     let body = steps::body(vec![], vec![content, nav]);
@@ -9752,7 +9651,7 @@ fn splitter_section() -> Node {
         false,
         // column flex の root では各 panel が `flex-basis` にパーセンテージを
         // 使うため、root 自身に解決済みの main size（高さ）がないとパーセン
-        // テージが適用されない（Bugbot 指摘、PR #862）。明示的な高さを与えて
+        // テージが適用されない。明示的な高さを与えて
         // 33/33/34 分割が実際に反映されるようにする。
         vec![("style", "height: 16rem;")],
         vertical_children,
@@ -10534,8 +10433,7 @@ fn radio_card_section() -> Node {
                 } else {
                     vec![]
                 };
-                // イシュー #1491 codex-review P1 是正: `data-invalid`
-                // による枠線の視覚表現だけでは支援技術に invalid 状態が
+                // `data-invalid` による枠線の視覚表現だけでは支援技術に invalid 状態が
                 // 伝わらないため、フォーカスを受ける実体である hidden
                 // input へも `aria-invalid="true"` を付与する
                 // （`item` 側の `data-invalid` は装飾用の CSS フックに
@@ -11308,7 +11206,7 @@ fn toolbar_section() -> Node {
     )
 }
 
-/// Menubar 節（イシュー #992）: root/menu/trigger/positioner/content/item/
+/// Menubar 節: root/menu/trigger/positioner/content/item/
 /// item-group/item-group-label/separator/sub-trigger/sub-content の 11
 /// anatomy パーツすべてを 1 つのノード木で描画する（Anatomy 節はこの
 /// デモから機械導出されるため、11 パーツすべてを網羅する必要がある。
@@ -11322,22 +11220,14 @@ fn toolbar_section() -> Node {
 /// インスタンスとして持つ」設計をここでは `OpenState` 値で直接表現する）。
 ///
 /// [`menubar_section`] の 3 デモ（File/View/Profiles を各々開いた状態）で
-/// 共通利用するヘルパ（PR #2164 レビュー指摘対応、イシュー #2034）。当初は
-/// File Menu のみを開いた単一デモだったため、View/Profiles の positioner/
-/// content が hidden 属性のまま出力され checkbox-item・radio-item・
-/// item-indicator の見た目を確認できなかった。`open` 以外の構造
-/// （trigger_count・各 Menu の構成）は完全に共通のため、`open` のみを
-/// 引数化して重複を避ける。
+/// 共通利用するヘルパ。`open` 以外の構造（trigger_count・各 Menu の構成）は
+/// 完全に共通のため、`open` のみを引数化して重複を避ける。
 ///
-/// `id_prefix`: PR #2164 codex-review P1 / Cursor Bugbot 指摘対応
-/// （イシュー #2034）。本関数は `menubar_section` から File/View/Profiles
-/// の 3 デモへ 3 回呼び出されるが、当初は固定 ID
-/// （`menubar-file-content` 等）を出力していたため、同一 section 内で
-/// ID が重複し 2・3 個目のデモの `aria-controls`/`aria-labelledby` が
-/// 自身の要素ではなく 1 個目の要素を参照してしまっていた（ARIA 参照
-/// 破壊）。デモごとに一意な `id_prefix`（例: `"menubar-file-open"`）を
-/// 渡し、`id`/`aria-controls`/`aria-labelledby` に共通して使う内部 ID
-/// をすべてこの prefix から導出することで、3 デモ間の ID 衝突を防ぐ。
+/// `id_prefix`: 本関数は 3 デモへ 3 回呼び出されるため、デモごとに一意な
+/// prefix（例: `"menubar-file-open"`）を渡し、`id`/`aria-controls`/
+/// `aria-labelledby` に共通して使う内部 ID をすべてこの prefix から導出する
+/// （固定 ID だと同一 section 内で重複し、2・3 個目のデモの ARIA 参照が
+/// 自身ではなく 1 個目の要素を指してしまう）。
 fn build_menubar_node(open: Option<usize>, id_prefix: &str) -> Node {
     // イシュー #2034: File/Edit の 2 Menu 構成に View（checkbox-item）・
     // Profiles（radio-item-group + radio-item）を追加し、trigger_count を
@@ -11433,15 +11323,13 @@ fn build_menubar_node(open: Option<usize>, id_prefix: &str) -> Node {
                                     // text() ノードのままだと 1 つの連続
                                     // テキストランとして単一の匿名 flex
                                     // item になり `justify-content:
-                                    // space-between` が効かないため
-                                    // （PR #1804 Bugbot 指摘）、ラベルと
+                                    // space-between` が効かないため、ラベルと
                                     // グリフをそれぞれ `span` で包んで
                                     // 独立した flex item にする。グリフ側の
                                     // `span` には `aria-hidden="true"` を
                                     // 付け、装飾用の示唆グリフが "Export"
                                     // と一緒にアクセシブル名として読み上げ
-                                    // られないようにする（PR #1804
-                                    // codex-review 指摘、AGENTS.md「UI 部品
+                                    // られないようにする（AGENTS.md「UI 部品
                                     // の責務境界（アクセシビリティ）」）。
                                     vec![
                                         el("span", vec![], vec![text("Export")]),
@@ -11601,15 +11489,11 @@ fn build_menubar_node(open: Option<usize>, id_prefix: &str) -> Node {
 }
 
 fn menubar_section() -> Node {
-    // イシュー #2034: File/Edit の 2 Menu 構成に View（checkbox-item）・
-    // Profiles（radio-item-group + radio-item）を追加し、trigger_count を
-    // 2 → 4 へ拡張した。PR #2164 レビュー指摘（codex-review P2 / Cursor
-    // Bugbot Medium）: 当初は File Menu のみを開いた単一デモだったため
-    // View/Profiles の positioner/content が hidden 属性のまま出力され、
-    // checkbox-item・radio-item・item-indicator の見た目を閲覧者が確認
-    // できなかった。`open` を引数化し、File/View/Profiles をそれぞれ開いた
-    // 3 つの静的デモへ分割することで解消する（`build_menubar_node` の
-    // `open` のみが差分で、他の構造は完全に共通）。
+    // File/Edit/View（checkbox-item）/Profiles（radio-item-group + radio-item）の
+    // 4 Menu 構成（trigger_count = 4）。開いていない Menu の positioner/content は
+    // hidden 属性のまま出力され checkbox-item・radio-item・item-indicator の見た目を
+    // 確認できないため、File/View/Profiles をそれぞれ開いた 3 つの静的デモへ分ける
+    // （`build_menubar_node` の `open` のみが差分で、他の構造は完全に共通）。
     let file_open = build_menubar_node(Some(0), "menubar-file-open");
     let view_open = build_menubar_node(Some(2), "menubar-view-open");
     let profiles_open = build_menubar_node(Some(3), "menubar-profiles-open");
@@ -11717,7 +11601,7 @@ fn link_overlay_section() -> Node {
     // する（pre-styled-ui の class 制御方針、recipe CSS の外部上書き防止）。
     // そのため stack レイアウト（max-width・gap・margin）は `class` を
     // `root` へ直接渡すのではなく `stack()` ヘルパで別要素として外側から
-    // ラップして与える（Bugbot 指摘の再発防止）。
+    // ラップして与える。
     let node = link_overlay::root(
         vec![],
         vec![
@@ -11858,9 +11742,8 @@ fn sidebar_section() -> Node {
                     sidebar::menu_action("Pin Dashboard", vec![], vec![]),
                     sidebar::menu_badge(vec![], vec![text("3")]),
                     // `menu_button` の `aria-describedby` が参照する補足
-                    // 説明を visually-hidden で実在させる（codex-review P2
-                    // 指摘対応: 参照先の要素が無いと支援技術に補足説明が
-                    // 伝わらない。`showcase-dialog-desc`/`showcase-drawer-desc`
+                    // 説明を visually-hidden で実在させる（参照先の要素が無いと
+                    // 支援技術に補足説明が伝わらない。`showcase-dialog-desc`/`showcase-drawer-desc`
                     // と同型に、`describedby` の参照先は必ず用意する契約）。
                     visually_hidden::root(
                         vec![("id", "themes-sidebar-dashboard-tip")],
@@ -11871,8 +11754,8 @@ fn sidebar_section() -> Node {
             projects_sub,
             // `menu_skeleton` は自身で `menu-item`（`li`）を返す戻り値
             // 契約のため、`menu` の直接の子として配置する（`menu_item` で
-            // 二重に包まない。codex-review P2 指摘対応: `li` の直下に `li`
-            // を生成するとブラウザ補正で外側が空のリスト項目になっていた）。
+            // 二重に包まない。`li` の直下に `li` を生成するとブラウザ補正で
+            // 外側が空のリスト項目になる）。
             sidebar::menu_skeleton(true, vec![]),
         ],
     );
@@ -11910,8 +11793,7 @@ fn sidebar_section() -> Node {
             sidebar::footer(vec![], vec![text("Ada Lovelace")]),
             // `rail` は `root`（`position: relative` の基準）に対する
             // `position: absolute` + `inset-inline-end: -1rem` で配置される
-            // ため、`root` の兄弟ではなく直接の子として配置する（codex-review
-            // P1 指摘対応）。
+            // ため、`root` の兄弟ではなく直接の子として配置する。
             sidebar::rail(&expanded_state, "Toggle sidebar rail", vec![], vec![]),
         ],
     );
@@ -11978,8 +11860,7 @@ fn sidebar_section() -> Node {
             sidebar::content(vec![], vec![collapsed_menu]),
             sidebar::footer(vec![], vec![text("Ada Lovelace")]),
             // `rail` は `root` を位置決めの基準とするため、`root` の
-            // 直接の子として配置する（expanded インスタンスと同じ理由、
-            // codex-review P1 指摘対応）。
+            // 直接の子として配置する（expanded インスタンスと同じ理由）。
             sidebar::rail(&collapsed_state, "Toggle sidebar rail", vec![], vec![]),
         ],
     );
@@ -12049,29 +11930,26 @@ fn sidebar_section() -> Node {
     )
 }
 
-/// Navigation Menu 節（イシュー #993、#2035 で 7 パーツへ、#2187 で
-/// ルートレベル indicator を加え 8 パーツへ拡張）:
-/// root/list/item/trigger/item-indicator/content/link/indicator の
-/// 8 anatomy パーツを 1 デモに全網羅する（Anatomy 節はデモ HTML から
-/// 機械導出されるため、1 パーツでも欠けると節が不完全になる、
+/// Navigation Menu 節: root/list/item/trigger/item-indicator/content/link/
+/// indicator の 8 anatomy パーツを 1 デモに全網羅する（Anatomy 節はデモ HTML
+/// から機械導出されるため、1 パーツでも欠けると節が不完全になる、
 /// `crates/docs-site/src/component_specs_overlay.rs` 参照）。
 ///
 /// 1 項目目（Products）は Trigger を開いた状態（`data-state="open"`）で
-/// 掲示し、trigger 内に item-indicator（開閉シェブロン、イシュー #2035）を
-/// 添えて回転済みの視覚を確認できるようにする。Content 内は
-/// [`crate::text`] を併用したタイトル + 説明文の 2 列グリッドリンク合成
-/// （shadcn/ui "Components" パネル相当、`SlotRecipe` の子孫セレクタ非対応
-/// のため CSS 側は変更せず Demo コードのみで再現）を掲示する。2 項目目
-/// （Resources）はアイコン付きトリガー（`gap`、イシュー #2035）を閉じた
-/// 状態（item-indicator が回転しない基準状態）で掲示する。3 項目目
-/// （About）はディスクロージャを持たない単独リンクとし `current: true`
-/// （`aria-current="page"`）でアクティブリンク表現を掲示する。`href` は
-/// `showcase_markup_has_no_href_attributes_for_linkcheck_neutrality` の
-/// linkcheck 中立性契約に従い空文字列固定とする。ルートレベル
-/// indicator（イシュー #2187）は root 直下・list の兄弟として Products の
-/// 下に静的掲示する。実座標の追従は wasm-full の責務（#2208/#2209 系、
-/// 本 Demo は未配線）のため、`attrs` の `style` で CSS 変数を直接指定して
-/// 可視化する（既定 `0px` フォールバックのままだと幅 0 で不可視のため）。
+/// 掲示し、trigger 内に item-indicator（開閉シェブロン）を添えて回転済みの
+/// 視覚を確認できるようにする。Content 内は [`crate::text`] を併用した
+/// タイトル + 説明文の 2 列グリッドリンク合成（shadcn/ui "Components"
+/// パネル相当、`SlotRecipe` の子孫セレクタ非対応のため CSS 側は変更せず
+/// Demo コードのみで再現）を掲示する。2 項目目（Resources）はアイコン付き
+/// トリガー（`gap`）を閉じた状態（item-indicator が回転しない基準状態）で
+/// 掲示する。3 項目目（About）はディスクロージャを持たない単独リンクとし
+/// `current: true`（`aria-current="page"`）でアクティブリンク表現を掲示する。
+/// `href` は `showcase_markup_has_no_href_attributes_for_linkcheck_neutrality`
+/// の linkcheck 中立性契約に従い空文字列固定とする。ルートレベル
+/// indicator は root 直下・list の兄弟として Products の下に静的掲示する。
+/// 実座標の追従は wasm-full の責務（#2208/#2209 系、本 Demo は未配線）の
+/// ため、`attrs` の `style` で CSS 変数を直接指定して可視化する（既定 `0px`
+/// フォールバックのままだと幅 0 で不可視のため）。
 fn navigation_menu_section() -> Node {
     // 静的掲示のため状態機械（`NavigationMenu`）は経由せず、headless 層の
     // 自由関数へ `OpenState` を直接渡して組み立てる（`state` 引数を明示
@@ -12190,11 +12068,10 @@ fn navigation_menu_section() -> Node {
                                 ),
                             ],
                         ),
-                        // 修正ラウンド（codex-review/Bugbot 指摘）: 上記
-                        // trigger が出力する
+                        // 上記 trigger が出力する
                         // `aria-controls="nav-menu-resources-content"` の
-                        // 参照先が存在しなかった（ARIA 参照先欠落）ため、
-                        // products と同様に対応する content を追加する。
+                        // 参照先を実在させるため（ARIA 参照先欠落の防止）、
+                        // products と同様に対応する content を置く。
                         // `OpenState::Closed` のため `content()` が
                         // `hidden` 属性を自動付与し（headless-ui
                         // `navigation_menu::content` 参照）、閉じた基準
@@ -12685,7 +12562,7 @@ fn progress_section() -> Node {
                     ],
                 ),
                 p.label(vec![], vec![text(label_text)]),
-                // Bugbot 指摘（PR #1946）: value-text レシピの
+                // value-text レシピの
                 // `margin-left: auto` は root がデフォルトの行方向 flex
                 // （label ... value-text を両端揃え）である前提の左マージン
                 // であり、この Demo のように root を `flex-direction:
@@ -12891,7 +12768,7 @@ fn qr_code_section() -> Node {
     )
     .expect("ショーケース固定 URL はバージョン 40 容量内に収まる");
 
-    // overlay 付きデモ専用の matrix（イシュー #1565、codex P1 是正）。
+    // overlay 付きデモ専用の matrix。
     // overlay はロゴ等で QR モジュールの一部を隠す想定であり、誤り訂正
     // レベル M（訂正能力 15%）のまま流用すると overlay 領域の欠損で
     // 読み取り不能になり得る。Q（訂正能力 25%）以上を使う headless 側の
@@ -12966,9 +12843,8 @@ fn qr_code_section() -> Node {
 /// `data:` URI は `fandhe_frontend_core::url::is_safe_url`（許可スキームは
 /// http/https/mailto/tel と相対 URL のみ、REQ-1）が拒否し `src` 属性
 /// ごと出力から落ちる（core の URL 検証は一元化されており本クレート側で
-/// 迂回・複製しない）。旧実装が `data:image/svg+xml,...` を使っていたため
-/// Demo が「壊れた画像アイコン」表示になっていた不具合（#1562 で発覚）を、
-/// ビルド時生成の相対パスアセットへ切り替えることで是正する。
+/// 迂回・複製しない）。そのため Demo の画像は `data:` URI ではなく
+/// ビルド時生成の相対パスアセットを参照する。
 pub(crate) const IMAGE_DEMO_ASSET_REL_PATH: &str = "assets/image-demo.svg";
 
 /// [`image_section`] から `/themes/image/` ページへ渡す `src`（ページ深さ
@@ -13252,7 +13128,8 @@ fn table_section() -> Node {
     );
     // イシュー #1572: size の全 5 段（Xs〜Xl）を実演する（padding が
     // `--fandhe-space-*` トークン化されたことを Demo でも確認できるように
-    // する、`table.rs` モジュール doc「variant について」節参照）。
+    // する、`table.rs` モジュール doc「variant（`variant`/`size`/`striped`/`sticky_header`/
+    // `interactive`）について」節参照）。
     let size_demo = axis_stack(
         "Size",
         vec![
@@ -14476,8 +14353,7 @@ fn date_picker_section() -> Node {
     // `<input readonly>` のまま追加の視覚宣言を持たない意図的な見送りを
     // 実演する。closure が `header_row`/`body_rows` を借用するため、
     // 呼び出しごとに複製する）。
-    // label と input を `for`/`id` で関連付ける（codex-review 指摘、
-    // イシュー #2013 PR #2177 修正ラウンド）: `input_id` を label の
+    // label と input を `for`/`id` で関連付ける: `input_id` を label の
     // `for_` と input の `id` の両方へ渡し、スクリーンリーダーがネイティブ
     // `label[for]` 経由で入力欄の名前を取得できるようにする
     // （[`date_picker::label`] rustdoc の関連付け契約参照）。
@@ -14688,11 +14564,10 @@ fn timer_display_node(t: &Timer, minutes_label: &str, seconds_label: &str) -> No
                     // running/paused では `hidden` になり、completed では
                     // Idle と同じ可視性（Start/Restart のみ表示）になる
                     // （`TimerControl::is_hidden_in`）。Pause/Reset のみを
-                    // 並べていた旧版は completed 側のデモ（右）で操作
-                    // コントロールが一切表示されない欠落があったため、
+                    // 並べると completed 側のデモ（右）で操作
+                    // コントロールが一切表示されないため、
                     // `crates/docs-site/src/primitive_specs/forms_c_date_status.rs`
-                    // の completed 例と同じ 4 種を揃える（Bugbot 指摘、
-                    // イシュー #1632）。
+                    // の completed 例と同じ 4 種を揃える。
                     t.action_trigger(TimerControl::Start, vec![], vec![text("Start")]),
                     t.action_trigger(TimerControl::Pause, vec![], vec![text("Pause")]),
                     t.action_trigger(TimerControl::Reset, vec![], vec![text("Reset")]),
@@ -14915,7 +14790,7 @@ fn charts_section() -> Node {
     // 1. 上配置合成: legend() は独立したノードであり、チャート本体との
     //    上下位置は呼び出し側のノード合成順序が決める
     //    （`crates/pre-styled-ui/src/charts/legend.rs` の
-    //    `LegendProps::align` doc「verticalAlign」節参照）。ここでは凡例を
+    //    モジュール doc の表「`verticalAlign`（top/bottom）」行参照）。ここでは凡例を
     //    先に並べることで「チャート上部」の配置例を示す。中央揃え
     //    （`LegendAlign::Center`）+ 角丸四角マーカー（`LegendMarker::Square`）
     //    を併用する。
@@ -14940,7 +14815,8 @@ fn charts_section() -> Node {
 
     // 3. `tooltip::datum_label_lines`（見出し + 複数系列行 + footer）の
     //    実演。値は呼び出し側（本デモ）が固定文字列として渡す（部品側は
-    //    整形しない、モジュール doc「値の書式」節参照）。
+    //    整形しない、`charts/tooltip.rs` モジュール doc の表「`chart-tooltip-formatter`
+    //    （値の書式）」行参照）。
     let advanced_label = chart_tooltip::datum_label_lines(
         Some("Jan"),
         &[("Visits", "120"), ("Signups", "20")],
@@ -14967,7 +14843,7 @@ fn charts_section() -> Node {
     // `controls` が指す ID（`charts-showcase-toggle-chart`）は下記
     // `toggle_chart`（root へ id 属性を付与した line_chart）が実際に
     // 保持する要素であり、`aria-controls` の参照先が実在することを
-    // デモ上でも保証する（codex-review 指摘、イシュー #2133 PR #2271）。
+    // デモ上でも保証する。
     let toggle_legend = legend::legend(
         &data,
         &LegendProps {
@@ -14987,8 +14863,7 @@ fn charts_section() -> Node {
         &{
             let mut props = LineChartProps::new(&data, "Series (toggle) chart");
             props.hidden_series = &["Signups"];
-            // 凡例併設の明示的 opt-in（イシュー #2134 codex-review
-            // 指摘）: 凡例クリックで系列を再表示する操作（Signups →
+            // 凡例併設の明示的 opt-in: 凡例クリックで系列を再表示する操作（Signups →
             // 表示）を経ても識別属性が維持されるよう、初期状態が非空の
             // `hidden_series` に頼らず `legend: true` を明示する
             // （`LineChartProps::legend` rustdoc 参照）。
@@ -15985,8 +15860,8 @@ fn radial_chart_section() -> Node {
         &RadialChartProps {
             corner_radius: 4.0,
             // 全周（既定 0〜360°）では ring_segment_path が全周分岐に入り
-            // corner_radius を無視するため、text デモと区別が付かなくなる
-            // （codex-review 指摘 #2250）。crate 側テスト
+            // corner_radius を無視するため、text デモと区別が付かなくなる。
+            // crate 側テスト
             // （radial_chart.rs の shape_applies_corner_radius_to_bar_only 等）
             // と同じ end_angle_deg: 250.0 を指定し、角丸の効果を実際に
             // 目視確認できるようにする。
@@ -16385,9 +16260,8 @@ fn color_picker_section() -> Node {
             ),
         ],
     )]);
-    // イシュー #1604 是正: `disabled` を label/control/channel_input/
-    // trigger を含む同一インスタンスの全対象パーツへ渡す（codex-review
-    // 指摘 disabled デモの channel_input が既定値のままだった回帰の是正）。
+    // `disabled` を label/control/channel_input/trigger を含む
+    // 同一インスタンスの全対象パーツへ渡す。
     let disabled_props = ColorPickerProps {
         disabled: true,
         ..ColorPickerProps::default()
@@ -16558,28 +16432,6 @@ mod tests {
         // 機械的な分解作業中の取りこぼし・重複追加を fail-closed で検知する
         // 件数センチネル。台帳（`docs/design/docs-site-component-pages.md`）
         // 99 件との突合は #944 の責務。
-        // イシュー #993 で Navigation Menu を追加し 92 → 93 件になった。
-        // イシュー #994 で Callout を追加し 93 → 94 件になった。
-        // イシュー #995 で Quote / Strong を追加し 94 → 96 件になった。
-        // イシュー #996 で Tab Nav を追加し 96 → 97 件になった。
-        // イシュー #997 で Checkbox Group を追加し 97 → 98 件になった。
-        // イシュー #1154 で Link / Link Overlay / Nav List を追加し
-        // 98 → 101 件になった。
-        // イシュー #1683 で Collapsible を追加し 101 → 102 件になった。
-        // イシュー #1685 で Field を追加し 102 → 103 件になった。
-        // イシュー #1687 で Fieldset を追加し 103 → 104 件になった。
-        // イシュー #2063 で Input Group を追加し 104 → 105 件になった。
-        // イシュー #2066 で Item を追加し 105 → 106 件になった。
-        // イシュー #2060 で Button Group を追加し 106 → 107 件になった。
-        // イシュー #2070 で Command を追加し 107 → 108 件になった。
-        // イシュー #2080 で Radial Chart を追加し 108 → 109 件になった。
-        // イシュー #2106 で Message を追加し 109 → 110 件になった。
-        // イシュー #2075 で Sidebar を追加し 110 → 111 件になった。
-        // イシュー #2109 で Bubble を追加し 111 → 112 件になった。
-        // イシュー #2112 で Attachment を追加し 112 → 113 件になった。
-        // イシュー #2119 で questionnaire が加わり 114 → 115。
-        // イシュー #2123 で Message Scroller を追加し 115 → 116 件になった。
-        // イシュー #2127 で Data Table を追加し 116 → 117 件になった。
         assert_eq!(paths.len(), 117, "COMPONENT_PAGES should have 117 entries");
 
         let mut sorted = paths.clone();
@@ -16760,9 +16612,8 @@ mod tests {
         assert!(html.contains(r#"data-state="hidden""#));
         assert!(html.contains(r#"aria-pressed="true""#));
         assert!(html.contains(r#"aria-pressed="false""#));
-        // visibility-trigger は可視のラベルテキストを持つ（Bugbot 指摘の
-        // 回帰防止: 空 children では show/hide ボタンに可視コンテンツが
-        // 一切なくなる、イシュー #740 PR #786 レビュー）。
+        // visibility-trigger は可視のラベルテキストを持つ（空 children では
+        // show/hide ボタンに可視コンテンツが一切なくなる）。
         assert!(html.contains(r#">Show<"#));
         assert!(html.contains(r#">Hide<"#));
     }
@@ -16832,7 +16683,7 @@ mod tests {
         // 各コンポーネントの recipe セレクタ。
         assert!(css.contains(".fd-button--variant-solid"));
         // DownloadTrigger（イシュー #828）の recipe CSS が stylesheet() に
-        // 反映されていること（Bugbot 指摘: 追加当初漏れていた回帰防止）。
+        // 反映されていること。
         assert!(css.contains(".fd-download-trigger--variant-solid"));
         assert!(css.contains(".fd-badge--variant-subtle"));
         assert!(css.contains(r#"[data-scope="tabs"][data-part="trigger"]"#));
@@ -16901,7 +16752,7 @@ mod tests {
         assert!(css.contains(".showcase-row"));
         assert!(css.contains(".showcase-stack"));
         // Accordion anatomy の h3 への `.docs-content h3`（site.css）漏れを
-        // 遮断する見出しリセット（Bugbot 指摘の回帰防止）。
+        // 遮断する見出しリセット。
         assert!(css.contains(r#".pre-styled-showcase [data-scope="accordion"] h3"#));
         // オーバーレイ配置中和ルール（イシュー #691）。
         assert!(css.contains(r#".pre-styled-showcase [data-scope="dialog"][data-part="backdrop"]"#));
@@ -16909,14 +16760,13 @@ mod tests {
             css.contains(r#".pre-styled-showcase [data-scope="dialog"][data-part="positioner"]"#)
         );
         assert!(css.contains(r#".pre-styled-showcase [data-scope="menu"][data-part="positioner"]"#));
-        // Menubar（イシュー #992、PR #1000 Bugbot 指摘 1 対応）: File Menu を
+        // Menubar（イシュー #992）: File Menu を
         // `open=Some(0)` で固定掲示するため、他のオーバーレイ positioner と
         // 同様にフロー内配置へ中和されていることを固定する（回帰防止）。
         assert!(
             css.contains(r#".pre-styled-showcase [data-scope="menubar"][data-part="positioner"]"#)
         );
-        // PR #1000 Bugbot 指摘（HEAD ef93488 に対する新規指摘、review
-        // comment id 3650231029）の回帰防止: 上記 positioner 中和だけでは
+        // 上記 positioner 中和だけでは
         // 開いた File Menu の `content` が per-menu ラッパー（`root` の flex
         // item）の高さを押し上げ、`align-items: center`（recipe CSS 既定）
         // のままだと Edit トリガーが File トリガーの行から外れて縦にずれる
@@ -16932,8 +16782,7 @@ mod tests {
         assert!(css.contains(r#".pre-styled-showcase [data-scope="dialog"] h2"#));
         assert!(css.contains(r#".pre-styled-showcase [data-scope="popover"] h2"#));
         assert!(css.contains(r#".pre-styled-showcase [data-scope="toast"][data-part="group"]"#));
-        // Tour（イシュー #841、PR #870 Bugbot 指摘 High severity「Showcase
-        // omits Tour CSS wiring」の回帰防止）: recipe CSS 本体が組み込まれ、
+        // Tour（イシュー #841）: recipe CSS 本体が組み込まれ、
         // かつ Active 固定掲示のオーバーレイ（backdrop/spotlight/positioner）
         // がショーケース内でページ全体を覆わないよう中和されていること。
         assert!(css.contains(
@@ -16942,13 +16791,10 @@ mod tests {
         assert!(css.contains(r#".pre-styled-showcase [data-scope="tour"][data-part="backdrop"]"#));
         assert!(css.contains(r#".pre-styled-showcase [data-scope="tour"][data-part="spotlight"]"#));
         assert!(css.contains(r#".pre-styled-showcase [data-scope="tour"][data-part="positioner"]"#));
-        // イシュー #1551: title（`h2`）に docs サイトの既定 `h2` スタイル
-        // （罫線・letter-spacing）が漏れないよう中和されていることを固定
-        // する（`docs/design/reference-screenshots/themes-tour.png` で
-        // 「設定」の上に罫線が出ていた回帰の是正）。
+        // title（`h2`）に docs サイトの既定 `h2` スタイル（罫線・
+        // letter-spacing）が漏れないよう中和されていることを固定する。
         assert!(css.contains(r#".pre-styled-showcase [data-scope="tour"] h2"#));
-        // Link Overlay（イシュー #1154、PR #1165 Bugbot 指摘「Link overlay
-        // CSS collapses prev-next」の回帰防止）: `link_overlay::stylesheet()`
+        // Link Overlay（イシュー #1154）: `link_overlay::stylesheet()`
         // の無条件（`.pre-styled-showcase` スコープなし）出荷は
         // `crate::nav::prev_next_nav` が再利用する同一 headless マーカーの
         // 高さを 0 へ潰す。等価ルールは `.pre-styled-showcase` スコープ付き
@@ -16970,8 +16816,7 @@ mod tests {
   cursor: pointer;
 }"#
         ));
-        // Link Overlay の `border-radius: inherit`（root 側、Bugbot 指摘の
-        // 是正、PR #1853）/ `:focus-visible` リング（イシュー #1580）:
+        // Link Overlay の `border-radius: inherit`（root 側）/ `:focus-visible` リング:
         // `link_overlay::recipe()` へ追加した新規宣言の scoped 複製が
         // 出荷されていることを固定する。`link_overlay::stylesheet()` 本体
         // と同じ理由（上記コメント）で無条件出荷せず
@@ -16991,8 +16836,7 @@ mod tests {
   outline-offset: var(--fandhe-focus-ring-offset, 2px);
 }"#
         ));
-        // Link Overlay の素の h3（イシュー #1154、PR #1165 Bugbot 指摘 2 回目
-        // 「Link Overlay heading over-reset」の回帰防止）: カード見出し h3 が
+        // Link Overlay の素の h3: カード見出し h3 が
         // Accordion トリガー用のフルリセット（font-size/font-weight/
         // line-height/letter-spacing 込み）を誤って継承し、隣接する p（説明
         // 文）と見た目が同化してしまう欠陥の再発を防ぐ。margin-top のみを

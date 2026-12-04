@@ -8,7 +8,7 @@
 //! `alert` はフル幅の枠線付きバナーであるため、連続して並べる場合は
 //! **1 バナーごとに `p` キャプションを挟む**（`tag`/`accordion` 等の
 //! バリアント列挙と異なり、キャプションなしで隣接させると枠線同士が
-//! 密着し 1 本の帯に見えてしまうため、イシュー #2708 レビュー指摘で修正）。
+//! 密着し 1 本の帯に見えてしまうため）。
 
 use fandhe_frontend_core::{div, p, text, Node};
 use fandhe_frontend_wireframe_ui::alert::Severity;

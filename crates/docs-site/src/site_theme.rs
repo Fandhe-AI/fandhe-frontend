@@ -1,35 +1,31 @@
 //! docs サイト骨格（ヘッダー・3 カラム grid・サイドバー・本文タイポグラフィ・
-//! toc・前後ナビ）が使う CSS の配線（イシュー #905、3 カラム化はイシュー #907）。
+//! toc・前後ナビ）が使う CSS の配線。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! 従来 `site/assets/site.css`（`--docs-*` トークンで自己完結する単一静的
-//! ファイル）が担っていたサイト骨格スタイルを、`fandhe_frontend_pre_styled_ui`
-//! の [`Theme`]/[`StyleSheet`]（`crates/pre-styled-ui/src/{theme,stylesheet}.rs`）
-//! によるビルド時生成へ切り替える（`crate::showcase`/`crate::admonition`/
-//! `crate::skip_nav` と同型の「[`StyleSheet`] 経由のみで CSS を組み立てる」
-//! 方針）。`--docs-*` トークンは本モジュールの導入により全廃し、サイト骨格・
-//! 各種コンポーネント CSS はすべて `--fandhe-*` トークンへ一本化する（テーマ
-//! トークンの波及、`docs/design/docs-site-three-column-redesign.md` §4）。
+//! サイト骨格スタイルは `fandhe_frontend_pre_styled_ui` の [`Theme`]/[`StyleSheet`]
+//! （`crates/pre-styled-ui/src/{theme,stylesheet}.rs`）によるビルド時生成で、
+//! `crate::showcase`/`crate::admonition`/`crate::skip_nav` と同型の
+//! 「[`StyleSheet`] 経由のみで CSS を組み立てる」方針に従う。`--docs-*` トークンは
+//! 持たず、サイト骨格・各種コンポーネント CSS はすべて `--fandhe-*` トークンへ
+//! 一本化する（`docs/design/docs-site-three-column-redesign.md` §4）。
 //!
 //! [`crate::build::build_site`] は [`stylesheet`] が返す CSS 本体を
-//! [`STYLESHEET_REL_PATH`]（`assets/site.css`、旧 `site/assets/site.css` の
-//! コピー先と同一パス）へ**全ビルドで無条件に**書き出す（[`crate::skip_nav`]
-//! と同じ「全ページ適用」区分。showcase/admonition のような「使われている
-//! ページだけ」の条件判定は不要）。`crate::layout::docs_page_with_assets` の
-//! `<head>` `<link>` は本モジュールの [`STYLESHEET_REL_PATH`] 定数を参照する
-//! ため、生成物のパスを変えれば `<link>` 側も追随する（単一実装点）。
+//! [`STYLESHEET_REL_PATH`]（`assets/site.css`）へ**全ビルドで無条件に**書き出す
+//! （[`crate::skip_nav`] と同じ「全ページ適用」区分。showcase/admonition のような
+//! 「使われているページだけ」の条件判定は不要）。`crate::layout::docs_page_with_assets` の
+//! `<head>` `<link>` は [`STYLESHEET_REL_PATH`] 定数を参照するため、生成物のパスを
+//! 変えれば `<link>` 側も追随する（単一実装点）。
 //!
 //! 左ナビ（`crate::nav::sidebar`）は headless `nav_list` markup をそのまま
 //! 出力し、[`stylesheet`] が `fandhe_frontend_pre_styled_ui::nav_list::stylesheet()`
-//! を基底 CSS として取り込む（イシュー #910）。markup（`data-scope`/
-//! `data-part`・`aria-current`）は変更せず、docs 固有の視覚差分のみ
-//! `STRUCTURAL_CSS` 側の `.docs-sidebar nav.sidebar ...` セレクタで上乗せ
-//! する。前後ページャ（`nav.prev-next`、headless `link_overlay`）は
-//! `link_overlay::stylesheet()` を採用しない（`overlay` が唯一の子要素の
-//! カードに `position: absolute` を適用すると高さが 0 に潰れるため。
-//! `crate::nav::prev_next_nav` rustdoc 参照）。カード型ページャ（イシュー
-//! #3608）の枠・padding・アイコン寸法は、recipe を読まない Primitives
+//! を基底 CSS として取り込む。markup（`data-scope`/`data-part`・`aria-current`）は
+//! 変更せず、docs 固有の視覚差分のみ `STRUCTURAL_CSS` 側の
+//! `.docs-sidebar nav.sidebar ...` セレクタで上乗せする。前後ページャ
+//! （`nav.prev-next`、headless `link_overlay`）は `link_overlay::stylesheet()` を
+//! 採用しない（`overlay` が唯一の子要素のカードに `position: absolute` を適用すると
+//! 高さが 0 に潰れるため。`crate::nav::prev_next_nav` rustdoc 参照）。カード型
+//! ページャの枠・padding・アイコン寸法は、recipe を読まない Primitives
 //! ページでも成立するよう `STRUCTURAL_CSS` 側で完全指定する。
 //!
 //! # クラス名契約（`crates/docs-site/src/layout.rs` / `nav.rs` / `markdown.rs` の
@@ -2311,8 +2307,8 @@ fn push_typography_rule(
     }
 }
 
-/// 本文タイポグラフィ（`.docs-content` 配下）の CSS を組み立てる（イシュー
-/// #911）。[`crate::markdown`] が出力するタグ集合（h1〜h6/p/ul/ol/li/pre/code/
+/// 本文タイポグラフィ（`.docs-content` 配下）の CSS を組み立てる。
+/// [`crate::markdown`] が出力するタグ集合（h1〜h6/p/ul/ol/li/pre/code/
 /// blockquote/table 系/em/strong/a、実出力が正）に対し、`.docs-content <tag>`
 /// の**タグセレクタ**として反映する。[`crate::markdown`] 自体の出力（素の
 /// HTML タグ、既定エスケープ経由）・class 付与ロジックは一切変更しない
@@ -2333,19 +2329,19 @@ fn push_typography_rule(
 /// | タグ | 部品 / variant | 備考 |
 /// |---|---|---|
 /// | `h1` | [`fandhe_frontend_pre_styled_ui::heading`] base + `HeadingSize::Xl3` | |
-/// | `h2` | 同 base + `Xl2` | `border-top`/`padding-top` は docs 固有（`border-top` の色・太さは [`fandhe_frontend_pre_styled_ui::separator`] と同じ `--fandhe-color-border`・1px・solid、イシュー #3622） |
+/// | `h2` | 同 base + `Xl2` | `border-top`/`padding-top` は docs 固有（`border-top` の色・太さは [`fandhe_frontend_pre_styled_ui::separator`] と同じ `--fandhe-color-border`・1px・solid） |
 /// | `h3` | 同 base + `Xl` | |
-/// | `h4` | 同 base + `Lg` | 現行 STRUCTURAL_CSS 未対応だった新規スタイル |
-/// | `h5` | 同 base + `Md` | 同上 |
-/// | `h6` | 同 base + `Sm` | 同上 |
+/// | `h4` | 同 base + `Lg` | |
+/// | `h5` | 同 base + `Md` | |
+/// | `h6` | 同 base + `Sm` | |
 /// | `p` | [`fandhe_frontend_pre_styled_ui::text`] `TextSize::Md` | |
 /// | `ul`/`ol` | [`fandhe_frontend_pre_styled_ui::list`] `ListVariant::Marker`（root） | |
 /// | `li` | 同 item base | |
 /// | `a` | [`fandhe_frontend_pre_styled_ui::link`] base | hover 下線は docs 固有 |
-/// | `blockquote` | [`fandhe_frontend_pre_styled_ui::blockquote`] root base + `Subtle` variant | `--fandhe-palette-muted` 系カスタムプロパティは本文脈で常に accent 固定のため `var(--fandhe-color-accent-muted)` 系トークンへ直接解決する（docs 側の意図的な単純化。palette 切り替え UI を持たない）。イシュー #1431 で Subtle variant の背景・角丸を廃したため、ミラー側も背景・角丸を持たない |
+/// | `blockquote` | [`fandhe_frontend_pre_styled_ui::blockquote`] root base + `Subtle` variant | `--fandhe-palette-muted` 系カスタムプロパティは本文脈で常に accent 固定のため `var(--fandhe-color-accent-muted)` 系トークンへ直接解決する（docs 側の意図的な単純化。palette 切り替え UI を持たない）。Subtle variant は背景・角丸を持たないため、ミラー側も持たない |
 /// | `code`（インライン） | [`fandhe_frontend_pre_styled_ui::code`] base | `pre code` のリセットと `pre` 自体のブロック装飾は docs 固有 |
 /// | `em` | [`fandhe_frontend_pre_styled_ui::em`] | |
-/// | `table`/`th`/`td` | [`fandhe_frontend_pre_styled_ui::table`] Outline variant | 縦罫線なし・行罫線・ヘッダー背景/下罫線・外枠/角丸（`radius-lg`）をミラー。padding は Sm、font-size は Md の値（docs 側で custom property を解決した値）。横スクロール機構は docs 固有（イシュー #3622） |
+/// | `table`/`th`/`td` | [`fandhe_frontend_pre_styled_ui::table`] Outline variant | 縦罫線なし・行罫線・ヘッダー背景/下罫線・外枠/角丸（`radius-lg`）をミラー。padding は Sm、font-size は Md の値（docs 側で custom property を解決した値）。横スクロール機構は docs 固有 |
 /// | `strong` | 対応部品なし | ブラウザ既定を維持 |
 ///
 /// `kbd` は [`crate::markdown`] が出力しないため対象外（死に CSS を追加
@@ -2591,17 +2587,14 @@ fn typography_css() -> Result<String, SiteThemeError> {
     // 現行トークンベーススタイルを維持）----
     //
     // 横スクロール可能な `overflow-x: auto` 要素そのものに横スクロール
-    // アフォーダンスを与える（イシュー #949）。`crate::markdown` の出力に
-    // ラッパー要素を挿入できない制約（本関数冒頭の rustdoc §3.6 不変条件）
-    // のため、`table` 自身へ「常時可視スクロールバー」+「枠線フレーム」+
-    // 「端のフェード影」の 3 種を重畳する（イシュー #1079。#949 が入れた
-    // 前 2 種は削らず、フェードは 3 系統目として重ねる）。
+    // アフォーダンスを与える。`crate::markdown` の出力にラッパー要素を挿入
+    // できない制約（本関数冒頭の rustdoc §3.6 不変条件）のため、`table` 自身へ
+    // 「常時可視スクロールバー」+「枠線フレーム」+「端のフェード影」の 3 種を
+    // 重畳する（フェードは前 2 種を置換せず 3 系統目として重ねる）。
     //
-    // #949 は「端のフェードは `th` の不透明背景に覆われて読めなくなる」
-    // として一度不採用にしたが、以下 3 点で整理する:
-    //   1. 置換ではなく重畳: #949 の 2 種は残したまま、フェードを追加する
-    //      だけなので #949 の判断（フェード単独では不十分）とは矛盾しない。
-    //   2. ヘッダー行帯が覆われないのは構造的に回避不能: 子要素
+    // フェード単独は `th` の不透明背景に覆われて読めなくなるため採らないが、
+    // 重畳であれば前 2 種が残るので成立する。
+    //   1. ヘッダー行帯が覆われないのは構造的に回避不能: 子要素
     //      （`th`/`td`）の背景は親（`table`）の背景より必ず手前に描画される
     //      ため、`th` の不透明 `background`（下記 `.docs-content th,td`
     //      規則）はテーブル自身の背景レイヤを覆う。`thead`/`tbody` は
@@ -2610,20 +2603,18 @@ fn typography_css() -> Result<String, SiteThemeError> {
     //      コンテンツ端に貼り付くため機能しない。`table::before`/`::after`
     //      も通常フロー内の要素で内容と一緒にスクロールし、全高オーバー
     //      レイの代替にならない。よって `th` の背景色（`bg-subtle`）は
-    //      弱めない（`color-mix` 等での半透明化は #949 が確定した
-    //      ヘッダー識別性を壊すため不採用）。フェードは主に tbody 領域
-    //      （テーブル高さの大半）を覆う。
-    //   3. ラッパー `div` 案（完全被覆が可能）は不採用: `crate::markdown`
-    //      の出力契約変更（§3.6 不変条件の改訂）が必須であり、本イシュー
-    //      は CSS のみでの解決を求めているため対象外（PR 本文のスコープ外
-    //      節に記録）。
+    //      弱めない（`color-mix` 等での半透明化はヘッダー識別性を壊すため
+    //      不採用）。フェードは主に tbody 領域（テーブル高さの大半）を覆う。
+    //   2. ラッパー `div` 案（完全被覆が可能）は不採用: `crate::markdown`
+    //      の出力契約変更（§3.6 不変条件の改訂）が必須で、CSS のみでの
+    //      解決の範囲外のため。
     //
     // 技法（Roman Komarov 方式の水平版、JS 不使用）: 背景に 4 レイヤを
     // 積む。1〜2 層目は cover（`--fandhe-color-bg` と同色、スクロール
     // 位置と一緒に動く `local`）、3〜4 層目は影本体（本トークン、
     // viewport 端に固定される `scroll`）。オーバーフローしていない
-    // テーブルでは cover と影が常に重なるため見た目は現状から不変（#949
-    // 由来の枠線フレーム・スクロールバーのみが見える）。
+    // テーブルでは cover と影が常に重なるため見た目は不変（枠線フレーム・
+    // スクロールバーのみが見える）。
     push_typography_rule(
         &mut out,
         ".docs-content table",
@@ -2707,7 +2698,7 @@ fn typography_css() -> Result<String, SiteThemeError> {
         ],
     )?;
     // `tbody` へスコープを限定する（thead 内の唯一の `tr` に一致してヘッダー下の
-    // 罫線まで消さないため、Bugbot 指摘、イシュー #949 追補）。
+    // 罫線まで消さないため）。
     push_typography_rule(
         &mut out,
         ".docs-content tbody tr:last-child > *",
@@ -2946,9 +2937,9 @@ pub const PRIMITIVES_STYLESHEET_REL_PATH: &str = "assets/site-primitives.css";
 /// → [`fandhe_frontend_pre_styled_ui::nav_list::stylesheet`]（styled NavList
 /// のコンポーネント CSS。`nav::sidebar()` の実出力である headless `nav_list`
 /// markup — `data-scope="nav-list" data-part="heading|list|item|link"` —
-/// へそのまま適用される。イシュー #910）→ [`SITE_RECIPES`]（使用する styled
-/// 部品 recipe、イシュー #3599）→ `STRUCTURAL_CSS`（構造 CSS）
-/// → `typography_css`（本文タイポグラフィ、イシュー #911）の順で決定的に
+/// へそのまま適用される）→ [`SITE_RECIPES`]（使用する styled 部品 recipe）
+/// → `STRUCTURAL_CSS`（構造 CSS）
+/// → `typography_css`（本文タイポグラフィ）の順で決定的に
 /// 連結する（[`crate::skip_nav::stylesheet`] と同型の組み立て順）。この順序
 /// により、`nav_list` コンポーネント基底（セレクタ詳細度 0,2,0）が先に出力
 /// され、docs 固有の `.docs-sidebar nav.sidebar ...` セレクタ（詳細度 0,2,1
@@ -3049,9 +3040,8 @@ const API_TABLE_CSS: &str = "\
 
 /// View Transitions の opt-in 宣言（`@view-transition`）。
 ///
-/// 旧実装は全ページの head へインライン `<style>` で出していたが、CSP の
-/// `style-src 'self'` でインライン `<style>` を許可しなくて済むよう、サイト骨格
-/// CSS へ移した（#3677）。`assemble` が recipe の有無に関係なく積むため、
+/// CSP の `style-src 'self'` でインライン `<style>` を許可しなくて済むよう、
+/// head のインライン `<style>` ではなくサイト骨格 CSS に置く。`assemble` が recipe の有無に関係なく積むため、
 /// `site.css` と Primitives ページ専用の `site-primitives.css` の両方に入る。
 const VIEW_TRANSITION_CSS: &str = "@view-transition { navigation: auto; }\n";
 
@@ -3172,7 +3162,7 @@ mod tests {
     /// `.docs-search-result` の行クロム（`padding`/`text-decoration`/
     /// `color`）はクリック可能なヒットターゲット本体である子要素
     /// `a`（`crate::script::SITE_JS` が生成）に付与し、`li` 自身には
-    /// 付与しないことを固定する（Bugbot 指摘: `li` に付けると UA の
+    /// 付与しないことを固定する（`li` に付けると UA の
     /// リンク既定スタイルがタイトルに残り、`li` の非パディング領域が
     /// ヒットターゲットから漏れる）。
     #[test]
@@ -3275,11 +3265,10 @@ mod tests {
 
     #[test]
     fn stylesheet_sidebar_hover_outranks_nav_list_and_excludes_current_page() {
-        // codex-review P1 / Cursor Bugbot(Medium) 指摘（PR #1805、イシュー #1529）の
-        // 回帰テスト: サイドバーの hover は `:hover` の多重指定で nav_list の
+        // サイドバーの hover は `:hover` の多重指定で nav_list の
         // `HoverExcept` 規則（0,5,0）を上回り、`:not([aria-current="page"])` で
-        // 現在ページリンクを対象から除外する。ヘッダーは #3701 で見出し一覧 popup を
-        // 廃止したため対象はサイドバーのみ。
+        // 現在ページリンクを対象から除外する。ヘッダーに見出し一覧 popup は無く、
+        // 対象はサイドバーのみ。
         let sheet = stylesheet().expect("site theme stylesheet should assemble");
         let css = sheet.as_css();
         assert!(css.contains(
@@ -3290,8 +3279,7 @@ mod tests {
 
     #[test]
     fn stylesheet_nav_group_list_selectors_outrank_nav_list_data_scope_rules() {
-        // ヘッダードロップダウン（#908 PR #919）と同型の詳細度の罠回帰テスト
-        // （イシュー #940）: `.docs-nav-group-list` は nav_list `list()`
+        // 詳細度の罠の回帰テスト: `.docs-nav-group-list` は nav_list `list()`
         // （`[data-scope="nav-list"][data-part="list"]`、詳細度 0,2,0）を
         // 再利用しているため、素の class セレクタ単体（0,1,0）では競り負ける。
         // サイドバー直下ページ `ul`（`.docs-sidebar nav.sidebar ul`）と同型に
@@ -3342,8 +3330,7 @@ mod tests {
     #[test]
     fn stylesheet_typography_references_font_scale_tokens() {
         // 見出しサイズが pre-styled-ui のタイポグラフィスケール
-        // （`--fandhe-font-font-size-*`）へ接続されていることを固定する
-        // （旧実装は `2rem` 等のハードコード値だった）。
+        // （`--fandhe-font-font-size-*`）へ接続されていることを固定する。
         let sheet = stylesheet().expect("site theme stylesheet should assemble");
         let css = sheet.as_css();
         for token in [
@@ -3363,7 +3350,7 @@ mod tests {
 
     #[test]
     fn stylesheet_sidebar_open_state_has_no_focus_within_fallback() {
-        // Bugbot 指摘（PR #916）是正の回帰テスト: `.docs-nav-drawer-toggle:checked`
+        // `.docs-nav-drawer-toggle:checked`
         // のみが折りたたみナビの開状態の情報源であり、`:focus-within` を OR で
         // 加えていないことを固定する。チェックを外してもフォーカスがナビ内に
         // 残っている限り閉じられなくなる回帰を防ぐ。
@@ -3403,7 +3390,7 @@ mod tests {
 
     #[test]
     fn stylesheet_hides_nav_drawer_toggle_checkbox_at_desktop_breakpoint() {
-        // Bugbot 指摘（PR #916）是正の回帰テスト: `min-width: 768px`（折りたたみ
+        // `min-width: 768px`（折りたたみ
         // を行わない帯域）では可視ラベルだけでなくチェックボックス本体も
         // `display: none` にし、キーボードユーザーが無意味なコントロールへ
         // 到達しないことを固定する。
@@ -3426,7 +3413,7 @@ mod tests {
 
     #[test]
     fn stylesheet_collapses_toc_grid_track_when_no_toc_modifier_present() {
-        // Bugbot 指摘（PR #916）是正の回帰テスト: 見出しの無いページ
+        // 見出しの無いページ
         // （`layout.rs` が付与する `docs-container--no-toc` 修飾 class）では
         // `min-width: 1200px` の 3 カラム grid が右目次列のトラックを
         // 収縮させ、空カラムが残ったまま中央カラムが狭くならないことを固定する。
@@ -3567,8 +3554,7 @@ mod tests {
 
     #[test]
     fn stylesheet_never_references_external_resources() {
-        // 受け入れ条件 2（外部参照ゼロ）を機械的に固定する。従来は
-        // `site/assets/site.css` のコメントによる「運用担保」に留まっていた。
+        // 受け入れ条件 2（外部参照ゼロ）を機械的に固定する。
         let sheet = stylesheet().expect("site theme stylesheet should assemble");
         let css = sheet.as_css();
         assert!(!css.contains("@import"));

@@ -1,12 +1,11 @@
-//! Themes（`fandhe-frontend-pre-styled-ui`）部品ページ台帳（イシュー #3617）。
+//! Themes（`fandhe-frontend-pre-styled-ui`）部品ページ台帳。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! `/themes/<kebab>/` 123 ページの「どの部品が・どの URL に・どの表示名で・
 //! どのカテゴリに属し・何を 1 行で説明するか」を持つ定数台帳。Primitives 側の
-//! [`crate::primitives_catalog`] に相当するコード側の正であり、これまで Themes
-//! には Rust の台帳がなく、`site/themes.md` の手書きリンク集と `site/nav.toml`
-//! が二重管理でずれていた（5 部品が原稿から欠落）。
+//! [`crate::primitives_catalog`] に相当するコード側の正であり、`site/themes.md` の
+//! 手書きリンク集と `site/nav.toml` を二重管理にしないための台帳である。
 //! [`crate::component_index`] が索引カードグリッドの生成元として使い、
 //! `tests/component_index_nav.rs` が `site/nav.toml` の Themes グループ（題名・
 //! 順序・path・title）との完全一致を fail-closed で固定する。
