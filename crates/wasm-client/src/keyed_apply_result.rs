@@ -32,7 +32,7 @@ pub enum KeyedListApplyResult {
         /// 以降の diff 基準を実際の DOM 内容と一致させ続ける（キャッシュ
         /// の再同期）。
         node: Node,
-        /// 独立敵対レビュー指摘 A（イシュー #1340）対応: 本 field を丸ごと
+        /// 本 field を丸ごと
         /// 新規構築した部分木（`Insert`・タグ変更を伴う `Update`・親タグ
         /// 変更・内容変更の `Update`）の子孫に現れた**別の** keyed list
         /// field 名の集合（`crate::keyed_apply::ApplyOutcome::
@@ -56,19 +56,17 @@ pub enum KeyedListApplyResult {
     /// （`Achieved` が返る）。一方、`Insert` の構築失敗・`Move`/`Update` の
     /// 対象キーがライブ DOM 上に見つからない等「op が計画どおりに適用され
     /// なかった」ケース（`crate::keyed_apply::ApplyOutcome::resync_required`
-    /// doc 参照、イシュー #1340 codex-review P1 対応）では本 variant が返る:
+    /// doc 参照）では本 variant が返る:
     /// `diff_keyed_items` が計画した `index` は「全 op が成功した前提の
     /// 最終並び」上の位置であり、一部が未達成のまま「達成 Node」を確定させ
     /// キャッシュしてしまうと、次回呼び出しの diff 基準がライブ DOM の実際
     /// の内容と乖離したまま固定され、以降いくら同じ view を再適用しても
-    /// 乖離が解消されない（本 variant 導入前の実際の不具合、PR #1340
-    /// codex-review 指摘）。呼び出し元はこの `field` の保持 Node を破棄し、
+    /// 乖離が解消されない。呼び出し元はこの `field` の保持 Node を破棄し、
     /// 次回は `crate::keyed_dom::apply_keyed_list` のフォールバック経路
     /// （ライブ DOM を直接読み出す構造変化のみの適用、`Update` を発行しない
     /// ため diff 基準が常に実際の DOM と一致する）へ委ねること。
     ResyncRequired {
-        /// 独立敵対レビュー指摘（イシュー #1340、最終確認レビュー指摘 1）
-        /// 対応: `resync_required` が立つ**前**に成功した op（例:
+        /// `resync_required` が立つ**前**に成功した op（例:
         /// 保持キーの一部が丸ごと新規構築された `Update` 直後に、別の
         /// `Update` の対象キーがライブ DOM 上に見つからず本 variant が
         /// 返る場合）は、既にライブ DOM を変更済みであり、その部分木に

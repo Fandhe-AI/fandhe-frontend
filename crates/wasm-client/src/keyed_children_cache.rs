@@ -1,31 +1,23 @@
-//! keyed list の「現在の子要素」ハンドルキャッシュ本体（イシュー #1374 で
-//! `crate::keyed_dom::WebSysKeyedDom` へ導入した `Vec<(String, Element)>`
-//! キャッシュを、PR #1392 codex-review P1 指摘を受けて汎用データ構造として
-//! 切り出したもの）。
+//! keyed list の「現在の子要素」ハンドルキャッシュ本体。
+//! `crate::keyed_dom::WebSysKeyedDom` が持つ `(キー, 要素)` 列のキャッシュを
+//! 汎用データ構造として切り出したもの（イシュー #1374）。
 //!
-//! # 指摘の内容と本モジュールの役割
+//! # 役割
 //!
-//! 旧実装は `Remove` 1 件ごとに `Vec::remove(pos)` を呼んでいた。全削除
-//! ワークロードでは対象キーが常に「残っている中の最初の一致」（＝先頭）に
-//! なる（[`fandhe_frontend_core::keyed`] の `remove_pass` doc・下記「計算量
-//! 保証」節参照）ため、`Vec::remove(0)` が残り全要素を毎回シフトし、合計の
-//! 要素移動量が O(N²) へ退行していた（`children.remove(pos)` 自体の呼び出し
-//! 回数は O(N) のままなので、呼び出し回数だけを数える固定テストではこの
-//! 退行を検知できない）。
-//!
-//! 本モジュールは削除を「実 DOM 削除成功後の tombstone 化」（[`Self::remove`]）
-//! へ変え、物理的な詰め直し（[`Self::compact`]）を遅延させることで、
-//! `Remove` のみで構成される操作列（全削除が典型例）の要素移動量を **0**
-//! にする。
+//! 全削除ワークロードでは `Remove` の対象キーが常に「残っている中の最初の
+//! 一致」（＝先頭）になる（[`fandhe_frontend_core::keyed`] の `remove_pass`
+//! doc・下記「計算量保証」節参照）。`Vec::remove(0)` を毎回呼ぶと残り全要素を
+//! シフトして要素移動量が O(N²) になるため、本モジュールは削除を「実 DOM
+//! 削除成功後の tombstone 化」（[`Self::remove`]）とし、物理的な詰め直し
+//! （[`Self::compact`]）を遅延させる。`Remove` のみの操作列の要素移動量は
+//! **0** になる。
 //!
 //! `Handle`（wasm32 実行時は `web_sys::Element`）を型パラメータ化し、本体を
 //! wasm32 非依存にしてある。`crate::keyed_dom::WebSysKeyedDom` は
-//! `#[cfg(target_arch = "wasm32")]` ゲート配下のため、キャッシュの実装自体を
-//! そちらに置くと native `cargo test` から要素移動量を検証できない
-//! （`crate::keyed_apply` モジュール冒頭 doc が同じ理由で走査アルゴリズム
-//! 本体を wasm32 非依存に切り出した設計をここでも踏襲する）。本番経路では
-//! `crate::keyed_dom::WebSysKeyedDom` のみが `KeyedChildrenCache<Element>`
-//! を消費する。
+//! `#[cfg(target_arch = "wasm32")]` ゲート配下のため、実装をそちらに置くと
+//! native `cargo test` から要素移動量を検証できない（`crate::keyed_apply`
+//! 冒頭 doc と同じ理由）。本番経路では `WebSysKeyedDom` のみが
+//! `KeyedChildrenCache<Element>` を消費する。
 //!
 //! # 計算量保証（amortized O(N)）
 //!
@@ -35,30 +27,28 @@
 //!
 //! [`fandhe_frontend_core::keyed::diff_keys`] の内部ヘルパー `remove_pass`
 //! （`crates/core/src/keyed.rs`）は `KeyedOp::Remove` を `old_keys` の
-//! **昇順 1 パス**で発行する。つまり `Remove` の対象キーは、常にそれ以前の
+//! **昇順 1 パス**で発行するため、`Remove` の対象キーは常にそれ以前の
 //! `Remove` 対象より元の並びで後ろに位置する。[`WebSysKeyedDom`] の
 //! `children` キャッシュは `insert_before`/`move_before`/`remove_child` の
 //! 追随更新でしか変化しないため、tombstone 化前は各キーのスロット位置は
-//! 元の並び（＝元の index）と一致したままである。この契約により
-//! [`Self::remove`] の対象スロットは常に `cursor` 以降で見つかり、前方にしか
-//! 進まない走査でも取りこぼさない。
+//! 元の index と一致したままである。この契約により [`Self::remove`] の
+//! 対象スロットは常に `cursor` 以降で見つかる。
 //!
 //! [`Self::find`] は `Remove` に加え `Move`/`Update` からも呼ばれ、対象が
-//! `cursor` より前（既に通過済み）に位置する場合もありうる。この場合は
-//! 前方走査（フェーズ 1）で見つからず、[`Self::compact`] で tombstone を
-//! 一括で詰め直してから素の線形走査（フェーズ 2）へフォールバックする
-//! （正しさは常に保たれる。`compact` はフォールバック 1 回につき高々 1 回
-//! しか実行されない — 実行後は tombstone が 0 件になるため）。
+//! `cursor` より前に位置する場合もありうる。この場合は前方走査（フェーズ 1）
+//! で見つからず、[`Self::compact`] で tombstone を一括で詰め直してから素の
+//! 線形走査（フェーズ 2）へフォールバックする（正しさは常に保たれる。
+//! `compact` 後は tombstone が 0 件になるため、フォールバック 1 回につき
+//! 高々 1 回しか実行されない）。
 //!
-//! 上記により、`Remove` のみで構成される操作列（典型例: 全削除）は
-//! [`Self::compact`] を一度も呼ばずに完了し、要素移動量は **0** になる
-//! （固定テスト [`tests::remove_all_in_ascending_order_never_shifts_elements`]
-//! 参照）。`Move`/`Insert` が混在する一般のワークロードでは最初の
-//! `compact` 呼び出しで現在のスロット数ぶんの移動が発生しうるが、
-//! 実行後は tombstone が 0 件になるため、同一 apply 呼び出し内で同じ
-//! tombstone 集合に対して 2 度移動コストが発生することはない（1 回の
-//! `apply_ops_with_items` 呼び出しあたり高々 1 回の `compact` にしか
-//! 寄与しない、amortized O(N) 総量）。
+//! `Remove` のみの操作列（典型例: 全削除）は [`Self::compact`] を一度も
+//! 呼ばずに完了し、要素移動量は **0** になる（固定テスト
+//! [`tests::remove_all_in_ascending_order_never_shifts_elements`] 参照）。
+//! `Move`/`Insert` が混在する一般のワークロードでは最初の `compact` 呼び出しで
+//! 現在のスロット数ぶんの移動が発生しうるが、実行後は tombstone が 0 件に
+//! なるため、同一 apply 呼び出し内で同じ tombstone 集合に対して 2 度移動
+//! コストが発生することはない（高々 1 回の `compact` にしか寄与しない、
+//! amortized O(N) 総量）。
 #[derive(Debug)]
 pub(crate) struct KeyedChildrenCache<H> {
     /// 削除済みエントリを `None`（tombstone）のまま残す順序付きスロット列。
@@ -236,8 +226,7 @@ impl<H: Clone> KeyedChildrenCache<H> {
 
     /// `key` の既存エントリを取り除いたうえで `target_index`（`slots` の
     /// 現在長でクランプ）へ挿入し直す（`move_before` の追随更新用）。
-    /// 既存エントリが見つからない場合も、旧実装（`Vec` 直接操作版）と
-    /// 挙動を合わせるため無条件に挿入する。
+    /// 既存エントリが見つからない場合も無条件に挿入する。
     pub(crate) fn move_to(&mut self, key: &str, target_index: usize, handle: H) {
         self.compact();
         if let Some(pos) = self
@@ -322,15 +311,12 @@ mod tests {
         assert_eq!(cache.find("k2"), Some((2, 2)));
     }
 
-    /// 本 PR の本体（PR #1392 codex-review P1 是正）: `old_keys` 昇順で
-    /// 発行される `Remove` を、契約どおり「常に前方（`cursor` 以降）で
-    /// ヒットする」順序で適用し続ける限り、[`KeyedChildrenCache::compact`]
-    /// は一度も走らず要素移動量が **0** に収まることを固定する。
-    ///
-    /// 旧実装（`Vec<(String, Element)>` への `Vec::remove(pos)` を直接
-    /// 呼ぶ版）では、全削除時に対象が常に先頭（`pos == 0`）になるため
-    /// `Vec::remove(0)` が残り全要素をシフトし、合計移動量が
-    /// `1000 + 999 + ... + 1 ≈ 500,000` 相当（O(N²)）になっていた。
+    /// `old_keys` 昇順で発行される `Remove` を、契約どおり「常に前方
+    /// （`cursor` 以降）でヒットする」順序で適用し続ける限り、
+    /// [`KeyedChildrenCache::compact`] は一度も走らず要素移動量が **0** に
+    /// 収まることを固定する。`Vec::remove(pos)` 直接操作では全削除時に
+    /// 対象が常に先頭（`pos == 0`）になり、合計移動量が
+    /// `1000 + 999 + ... + 1 ≈ 500,000`（O(N²)）になる。
     #[test]
     fn remove_all_in_ascending_order_never_shifts_elements() {
         const N: usize = 1_000;

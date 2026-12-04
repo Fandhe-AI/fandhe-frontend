@@ -1,46 +1,37 @@
 //! ワンショット副作用（一度きりのタイマー）向け Closure 寿命管理
-//! （イシュー #1121）。
-//!
-//! `registry.rs`（クリックリスナー等の継続的なハンドラ寿命管理）と同じ
-//! `thread_local!` レジストリ方式を、`setTimeout`/`clearTimeout` の
-//! ワンショット用途向けに提供する。イシュー #1121 報告者が自前実装を
-//! 強いられていた「ワンショット副作用の Closure 管理」を公式パターン化
-//! する。
+//! （イシュー #1121）。 `registry.rs`（継続的なハンドラの寿命管理）と同じ
+//! `thread_local!` レジストリ方式を `setTimeout`/`clearTimeout` 向けに提供する
+//! （#1121 で要望された「ワンショット副作用の Closure 管理」の公式パターン）。
 //!
 //! # 寿命管理の不変条件
 //!
 //! [`registry::replace_handles`]（`registry.rs`）が「DOM リスナー解除 →
-//! `Closure` drop」の順序を守るのと同型に、本モジュールも**同一 `key` への
-//! 再登録・明示的な [`clear_timeout_once`] は必ず `clearTimeout` を呼んで
-//! から旧 `Closure` を drop する**。これにより「JS 側タイマーだけ残って
-//! Rust 側 `Closure` が消える」孤立（drop 済み `Closure` 発火時の実行時
-//! エラー、イシュー #1121 の報告内容そのもの）を構造的に防ぐ。
+//! `Closure` drop」の順序を守るのと同型に、**同一 `key` への再登録・明示的な
+//! [`clear_timeout_once`] は必ず `clearTimeout` を呼んでから旧 `Closure` を
+//! drop する**。これにより「JS 側タイマーだけ残って Rust 側 `Closure` が
+//! 消える」孤立（drop 済み `Closure` 発火時の実行時エラー）を構造的に防ぐ。
 //!
-//! `Closure::forget()`（意図的リーク）は使わない。タイマー発火後は当該
-//! `key` のエントリが `TIMERS` レジストリに残留するが（有界: `key` あたり
-//! 高々 1 個）、次回の同 `key` への [`set_timeout_once`] 呼び出し、または
-//! 明示的な [`clear_timeout_once`] 呼び出し時に上記の順序で回収される
-//! （遅延回収方式。発火直後に自己回収する設計〔実行中の `Closure` が自身を
-//! drop する自己参照パターン〕は正当性の直感的な確認が難しいため、本
-//! モジュールでは採用しない）。
+//! `Closure::forget()`（意図的リーク）は使わない。タイマー発火後も当該 `key` の
+//! エントリは `TIMERS` に残留するが（有界: `key` あたり高々 1 個）、次回の同
+//! `key` への [`set_timeout_once`] または [`clear_timeout_once`] の呼び出し時に
+//! 上記の順序で回収される（遅延回収方式。発火直後に自己回収する設計〔実行中の
+//! `Closure` が自身を drop する自己参照パターン〕は正当性の直感的な確認が
+//! 難しいため採用しない）。
 //!
 //! # 再入時（コールバック内からの同一 key 再登録）の安全性
 //!
-//! コールバック（`FnOnce`）自身が [`set_timeout_once`] を同一 `key` で
-//! 呼び直す「発火後の自己リスケジュール」は妥当な利用形態だが、素朴な
-//! 実装では実行中の `Closure`（＝呼び出し元の自分自身）を
-//! `clear_timeout_once` 経由で即座に drop してしまい、`Closure` の
-//! `call_mut` 実行途中でその裏付けメモリを解放する use-after-free になる
-//! （Cursor Bugbot 指摘、イシュー #1121 PR #1131 レビュー）。本モジュールは
-//! `FIRING_KEY`（現在発火中コールバックの `key`）と `TRASH`（即時 drop が
-//! 危険な `TimerHandle` の退避先）の 2 つの `thread_local!` でこれを回避
-//! する: 発火中の `key` に対する [`clear_timeout_once`] は該当エントリを
-//! `TRASH` へ退避するのみで `Closure` を drop しない。`TRASH` は
-//! [`set_timeout_once`]/[`clear_timeout_once`] の**次回呼び出し時**
-//! （＝発火中コールバックの呼び出しフレームを必ず抜けた後）にまとめて
-//! drop する。JS のシングルスレッド実行モデル上、あるタイマー
-//! コールバックの実行中に**別の**コールバックが割り込むことはないため、
-//! `FIRING_KEY` はスタックではなく単一のスカラーで足りる。
+//! コールバック（`FnOnce`）自身が [`set_timeout_once`] を同一 `key` で呼び直す
+//! 「発火後の自己リスケジュール」は妥当な利用形態だが、素朴な実装では実行中の
+//! `Closure`（＝呼び出し元の自分自身）を `clear_timeout_once` 経由で即座に
+//! drop し、`call_mut` 実行途中でその裏付けメモリを解放する use-after-free に
+//! なる。`FIRING_KEY`（現在発火中コールバックの `key`）と `TRASH`（即時 drop が
+//! 危険な `TimerHandle` の退避先）の 2 つの `thread_local!` でこれを回避する:
+//! 発火中の `key` に対する [`clear_timeout_once`] は該当エントリを `TRASH` へ
+//! 退避するのみで `Closure` を drop しない。`TRASH` は [`set_timeout_once`]/
+//! [`clear_timeout_once`] の**次回呼び出し時**（＝発火中コールバックの呼び出し
+//! フレームを必ず抜けた後）にまとめて drop する。JS のシングルスレッド実行
+//! モデル上、あるタイマーコールバックの実行中に**別の**コールバックが割り込む
+//! ことはないため、 `FIRING_KEY` はスタックではなく単一のスカラーで足りる。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
