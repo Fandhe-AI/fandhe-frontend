@@ -1,8 +1,7 @@
 //! styled DownloadTrigger（headless ラッパー、イシュー #828）。
 //!
-//! `fandhe_frontend_headless_ui::download_trigger`（イシュー #828）の唯一の
-//! anatomy パーツ `root` を薄く再利用し、`recipe` で既定 CSS を追加提供
-//! する。
+//! `fandhe_frontend_headless_ui::download_trigger` の唯一の anatomy パーツ
+//! `root` を薄く再利用し、`recipe` で既定 CSS を追加提供する。
 //!
 //! # recipe は Button recipe の「流用」（宣言差分ゼロ）
 //!
@@ -38,27 +37,24 @@
 //!
 //! # 参考サイト基準との比較結論（イシュー #1474）
 //!
-//! Themes 部品の視覚比較ツリー（phase:2）の一環として、参考サイト
-//! （chakra-ui / ark-ui）基準の 7 軸（サイズ・バリアント・色・`data-*`
-//! 状態・ダーク・フォーカス・余白/hover/disabled/トランジション）で
+//! 参考サイト（chakra-ui / ark-ui）基準の 7 軸（サイズ・バリアント・色・
+//! `data-*` 状態・ダーク・フォーカス・余白/hover/disabled/トランジション）で
 //! 本部品を検証した。ark-ui の `DownloadTrigger` は unstyled headless
 //! ユーティリティ（見た目を持たない）のため、視覚比較の実体は chakra-ui
 //! 側の Button の見た目である。本モジュールは前述のとおり Button recipe
 //! を宣言差分ゼロで流用する設計であり、この流用そのものが「参考サイト
 //! 基準の見た目」を実現する手段になっている。
 //!
-//! - **継承により充足済み（是正不要）**: サイズ（`Size` 5 段、#1449）・
-//!   バリアント（`ButtonVariant` 7 種、#1448/#2009。#2009 で新設した
-//!   `Link` variant は button.rs 側の追加が `recipe_with_scope` 共有
-//!   経由で自動波及したものであり、ダウンロードリンクを「下線リンク風」
-//!   にする variant として本モジュールでもそのまま利用できる）・
-//!   色（`--fandhe-palette-*`/
+//! - **継承により充足済み（是正不要）**: サイズ（`Size` 5 段）・
+//!   バリアント（`ButtonVariant` 7 種。`Link` variant も `recipe_with_scope`
+//!   共有経由で波及し、ダウンロードリンクを「下線リンク風」にする variant
+//!   として本モジュールでもそのまま利用できる）・色（`--fandhe-palette-*`/
 //!   `--fandhe-color-*` トークン経由）・ダーク（`Theme::to_css` のトークン
-//!   再定義）・フォーカス（`:focus-visible` + `focus_ring_declarations`、
-//!   #1448）・hover/disabled/トランジション（#1425/#1708 の共通ビジュアル
-//!   言語、`prefers-reduced-motion` 一括無効化込み）は、いずれも Button
+//!   再定義）・フォーカス（`:focus-visible` + `focus_ring_declarations`）・
+//!   hover/disabled/トランジション（共通ビジュアル言語、
+//!   `prefers-reduced-motion` 一括無効化込み）は、いずれも Button
 //!   recipe の委譲経由で継承済みであり、本モジュール側での追加是正は
-//!   不要と判断した。
+//!   不要である。
 //! - **意図的に参考サイトへ合わせない点**: `disabled`/`loading` 状態は
 //!   本モジュールで提供しない（前述のとおり `a` 要素に `disabled` の
 //!   意味論が存在しないため）。icon-only 修飾（IconButton 相当）も
@@ -70,9 +66,8 @@
 //!   乖離の是正が必要になった場合は Button 側イシューで行うのが本設計
 //!   の正）。
 //! - **是正した点**: docs サイト Demo（`crates/docs-site/src/showcase.rs`
-//!   の `download_trigger_section`）の size 行が `button_section` と
-//!   非対称（Sm/Md/Lg の 3 段のみ）だったため、Xs/Xl を追加して 5 段へ
-//!   揃えた。CSS 実体の変更ではなく Demo 表示範囲の是正である。
+//!   の `download_trigger_section`）の size 行は `button_section` と揃えて
+//!   Xs〜Xl の 5 段を表示する。CSS 実体ではなく Demo 表示範囲の是正である。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!

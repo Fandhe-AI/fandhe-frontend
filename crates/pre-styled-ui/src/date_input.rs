@@ -1,6 +1,6 @@
-//! styled DateInput（headless ラッパー、イシュー #834、親 #520/#832）。
+//! styled DateInput（headless ラッパー、イシュー #834）。
 //!
-//! `fandhe_frontend_headless_ui::date_input`（イシュー #834）の Label /
+//! `fandhe_frontend_headless_ui::date_input` の Label /
 //! Control / SegmentGroup / Segment / HiddenInput の 5 anatomy パーツを
 //! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
 //! 薄い委譲の根拠は [`crate::number_input`]/[`crate::pin_input`] の rustdoc
@@ -14,30 +14,26 @@
 //! headless 自由関数 `root` と名前衝突するため、`pub use ...::*` ではなく
 //! 必要な識別子（[`label`]/[`control`]/[`segment_group`]/[`segment`]/
 //! [`hidden_input`]/[`DateInputAction`]/[`DateSegment`]/[`DateInputProps`]）
-//! のみを選択的に再エクスポートする（イシュー #1626 で headless 側が
-//! `DateSegmentFlags` を全パーツ共通の `DateInputProps` へ置換したため
-//! 追随した）。
+//! のみを選択的に再エクスポートする。
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::date_input::DateInput`] は
 //! **あえて**再エクスポートしない（[`crate::number_input`] の `NumberInput`
-//! 非再エクスポートと同じ理由）。`DateInput` は `.root(disabled, readonly,
-//! attrs, children)` という inherent メソッドを持つが、これは headless
-//! 自由関数 `root` へそのまま委譲するのみで `size` variant クラスを一切
-//! 付与しない未スタイルの実体である。状態管理・hydration が必要な呼び出し側は
+//! 非再エクスポートと同じ理由）。その `.root(disabled, readonly, attrs,
+//! children)` は headless 自由関数 `root` へ委譲するのみで `size` variant
+//! クラスを一切付与しない。状態管理・hydration が必要な呼び出し側は
 //! `fandhe_frontend_headless_ui::date_input::DateInput` を直接 import し、
-//! 実際の描画は本モジュールの styled [`root`]（および再エクスポート済みの
+//! 描画は本モジュールの styled [`root`]（および再エクスポート済みの
 //! パーツ関数）を組み合わせて構築すること。
 //!
 //! # styled `root` が露出しない `readonly`/`focused`（イシュー #1626）
 //!
-//! headless 側の `DateInputProps` は `readonly`/`focused` を追加したが、
+//! headless 側の `DateInputProps` は `readonly`/`focused` を持つが、
 //! styled [`root`] のシグネチャは `(size, disabled, invalid, attrs,
-//! children)` のまま維持する（#1884 の styled root 維持方針を踏襲）。
-//! `readonly`/`focused` を styled `root` へ露出する拡張・対応する
+//! children)` のまま維持する。`readonly`/`focused` の露出・対応する
 //! `[data-readonly]`/`[data-focus]`（root スコープ）の CSS 追加は本イシューの
 //! スコープ外とする（「本イシューのスコープ外」節参照）。
 //!
-//! # `size` variant（イシュー #708 方針の踏襲）
+//! # `size` variant
 //!
 //! `size`（[`Size`]）は `root` へのみクラスを付与し、`recipe` が登録する
 //! `--fandhe-date-input-segment-size`/`-font-size`（root スコープの CSS
@@ -55,44 +51,39 @@
 //! [`crate::recipe::StateCondition::FocusVisible`] で足りる（hidden-input
 //! パターン非該当。[`crate::splitter`] の `resize-trigger` と同型の判断）。
 //! 実装は `outline`/`outline-offset` の canonical 形
-//! （[`crate::recipe::focus_ring_declarations`]）を使う（イシュー #1469 で
-//! `box-shadow` から移行、下記「スタイル調整」節参照）。`palette` 軸を
+//! （[`crate::recipe::focus_ring_declarations`]）を使う。`palette` 軸を
 //! 持たない部品のため [`crate::recipe::FocusRingColor::Token`] を使う。
-//! オフセットは `Inset`（要素内側）を選ぶ: `segment` は
-//! `segment-group` の枠内に隙間なく並ぶため `Outside`（既定）だと隣接
-//! セグメントの当たり判定・視覚的な枠と `outline` が重なり境界が不明瞭に
-//! なる（[`crate::splitter`] の `resize-trigger` と同じ「祖先が
-//! `overflow` を持たなくても密に並ぶ slot は inset を選ぶ」判断）。
+//! オフセットは `Inset`（要素内側）を選ぶ: `segment` は `segment-group`
+//! の枠内に隙間なく並ぶため `Outside`（既定）だと隣接セグメントの枠と
+//! `outline` が重なり境界が不明瞭になる（[`crate::splitter`] の
+//! `resize-trigger` と同じ「祖先が `overflow` を持たなくても密に並ぶ slot
+//! は inset を選ぶ」判断）。
 //!
 //! # スタイル調整（イシュー #1469、親 UI 部品スタイル調整ツリー #1420）
 //!
 //! chakra-ui / ark-ui の date-input と 7 軸で比較し是正した点・意図的に
-//! 合わせなかった点を記録する（差分メモは issue #1469 のコメントにも
-//! 転記する）。
+//! 合わせなかった点を記録する。
 //!
 //! - **是正**: `segment` の `outline: none`（単独使用、`forced-colors:
 //!   active` でリングが消える構成）を除去し、`:focus-visible` の
 //!   リング表現を `box-shadow` から `outline` の canonical 形へ移行
 //!   （上記「フォーカスリング」節）。`segment` へ `hover_bg_muted()` +
-//!   `StateCondition::Hover` による hover 背景、
-//!   `transition_declarations` による background/color の遷移、
-//!   `padding: 0 var(--fandhe-space-1)` による当たり面・視覚余白を追加
-//!   （参照 3 サイトはいずれもセグメント間・セグメントとボーダー間に
-//!   小さい水平余白を持つ）。`root` の `[data-disabled]` を
+//!   `StateCondition::Hover` の hover 背景、`transition_declarations` の
+//!   background/color 遷移、`padding: 0 var(--fandhe-space-1)` による当たり面・
+//!   視覚余白（参照 3 サイトはいずれもセグメント間・セグメントとボーダー間に
+//!   小さい水平余白を持つ）を追加。`root` の `[data-disabled]` を
 //!   `disabled_declarations()`（`opacity` + `cursor: not-allowed`）へ
 //!   統一。headless（`crates/headless-ui/src/date_input.rs`）が
 //!   `segment` へ出す `data-readonly` を新たに `cursor: default` へ
 //!   消費（[`crate::rating_group`] の同型消費と同じ判断）。disabled かつ
-//!   readonly が同一 `segment` に共存する場合（headless 側は独立した
-//!   2 属性のため両立しうる）、`cursor` は継承プロパティで `root`/
-//!   `segment-group` の `[data-disabled]` は祖先規則にすぎず、`segment`
-//!   自身への直接指定である readonly の `cursor: default` が常に勝って
-//!   しまい無効コントロール上で通常カーソルに見える不整合があった
-//!   （codex-review 指摘、PR #1746）。これを避けるため `segment`
-//!   `[data-disabled]` へ `cursor: not-allowed` のみを readonly 規則の
-//!   後段に追加し（同じ詳細度 `[name]` 同士のため登録順で後勝ちさせる）、
-//!   disabled を readonly より優先させる。`opacity` は含めないため
-//!   直後の「意図的に合わせなかった点」の二重減光回避とは矛盾しない。
+//!   readonly が同一 `segment` に共存しうる（headless 側は独立した 2 属性）。
+//!   `cursor` は継承プロパティで `root`/`segment-group` の `[data-disabled]`
+//!   は祖先規則にすぎず、`segment` 自身への直接指定である readonly の
+//!   `cursor: default` が常に勝って無効コントロール上で通常カーソルに
+//!   見えるため、`segment` `[data-disabled]` へ `cursor: not-allowed` のみを
+//!   readonly 規則の後段に追加し（同じ詳細度 `[name]` 同士のため登録順で
+//!   後勝ち）、disabled を readonly より優先させる。`opacity` は含めない
+//!   ため直後の「意図的に合わせなかった点」の二重減光回避とは矛盾しない。
 //! - **意図的に合わせなかった点**:
 //!   - **variant 軸（chakra `outline`/`subtle`/`flushed` 相当）は追加
 //!     しない**。`root` のシグネチャ変更を伴う破壊的変更であり、
@@ -107,9 +98,6 @@
 //!     継承させるため、`segment` へも付けると `0.5 × 0.5` の二重減光に
 //!     なる（`segment-group` の `[data-disabled]` 側 `cursor:
 //!     not-allowed` は headless 直接利用時の fail-safe として維持）。
-//!     `segment` `[data-disabled]` へは上記「是正」節のとおり `cursor:
-//!     not-allowed` のみを別途追加しており、`opacity` は含めないため
-//!     二重減光は生じない。
 //!   - **サイズ / バリアント（5 段）・色（トークン参照のみ）・ダーク
 //!     （`--fandhe-color-focus-ring` 等が追従済み）は元々参照サイト水準に
 //!     達していたため変更しない**。
@@ -120,12 +108,11 @@
 //!   locale 依存整形・キーボード操作の DOM 配線はスコープ外
 //!   （`fandhe_frontend_headless_ui::date_input` モジュール doc 参照）。
 //! - `examples/headless-pre-styled-ui`（crates.io バージョン依存）への
-//!   DateInput 追加は、未公開の新バージョンを参照できないため本イシューの
-//!   スコープ外とする（9c0e4f6 の先例どおり crates.io 公開後に追随）。
-//! - variant 軸（chakra `outline`/`subtle`/`flushed` 相当）の追加は
-//!   上記「スタイル調整」節のとおり本イシューのスコープ外とする。
-//! - styled `root` への `readonly`/`focused` 引数露出（イシュー #1626、
-//!   上記「styled `root` が露出しない `readonly`/`focused`」節参照）。
+//!   DateInput 追加は、未公開の新バージョンを参照できないためスコープ外
+//!   （crates.io 公開後に追随）。
+//! - variant 軸の追加（上記「スタイル調整」節）と、styled `root` への
+//!   `readonly`/`focused` 引数露出（上記「styled `root` が露出しない
+//!   `readonly`/`focused`」節）。
 //!
 //! # スタイル調整（イシュー #2195、Forms 家族横断の disabled 規則）
 //!
@@ -270,13 +257,12 @@ fn recipe() -> SlotRecipe {
             vec![decl("cursor", "default")],
         )
         // `data-readonly` 規則より後に登録する（同じ詳細度 `[name]`
-        // (0,1,0) 同士のため、`state()` の「登録順」契約〔`crate::recipe`
-        // の `SlotRecipe::css` rustdoc「LastChild」節と同型〕により
-        // 後勝ちで上書きさせる）。disabled かつ readonly の両方が真な
+        // (0,1,0) 同士のため、states は登録順に出力される契約〔`crate::recipe`
+        // の `SlotRecipe::css` rustdoc の出力順〕により後勝ちで上書きさせる）。
+        // disabled かつ readonly の両方が真な
         // segment（headless 側は独立した 2 属性として出しうる、
         // `crates/headless-ui/src/date_input.rs::segment` 参照）で
-        // `cursor: default` に上書きされ通常カーソルへ戻ってしまう
-        // 不具合を防ぐ（codex-review 指摘、イシュー #1469 PR #1746）。
+        // `cursor: default` に上書きされ通常カーソルへ戻るのを防ぐ。
         // `root`/`segment-group` の `[data-disabled]` は継承値のため、
         // 同一要素に直接付く本規則がなければ readonly の直接指定が
         // 常に勝ってしまう。
@@ -486,7 +472,7 @@ mod tests {
 
     #[test]
     fn segment_disabled_cursor_overrides_readonly_by_source_order() {
-        // イシュー #1469 PR #1746 codex-review 指摘: disabled かつ readonly が
+        // disabled かつ readonly が
         // 同一 segment に共存する場合、`cursor` は継承プロパティのため
         // `root`/`segment-group` 側の `[data-disabled]`（祖先規則）では
         // readonly の直接指定に勝てない。`segment` 自身への
