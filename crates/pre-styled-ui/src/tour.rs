@@ -1,6 +1,6 @@
-//! styled Tour（headless ラッパー、イシュー #841、親 #520/#735）。
+//! styled Tour（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::tour`（イシュー #841）の Root / Backdrop /
+//! `fandhe_frontend_headless_ui::tour` の Root / Backdrop /
 //! Spotlight / Positioner / Arrow / ArrowTip / Content / Title / Description /
 //! ProgressText / CloseTrigger / ActionTrigger の 12 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::tour::Tour`] 状態機械へ薄く委譲し、
@@ -29,10 +29,10 @@
 //! # `palette` variant（`size` は初版スコープ外）
 //!
 //! `palette`（[`ColorPalette`]）は既存の
-//! [`crate::recipe::palette_declarations`]（chakra-ui virtual token方式、
-//! #606）を [`root`] へ登録し、`action-trigger`/スポットライト縁取りの
-//! 強調色を `var(--fandhe-palette, ...)` 経由で切り替える。`size` variant は
-//! 初版スコープ外とする（イシュー #841 計画の縮約判断。overlay 系コンポー
+//! [`crate::recipe::palette_declarations`]（chakra-ui virtual token 方式）を
+//! [`root`] へ登録し、`action-trigger`/スポットライト縁取りの強調色を
+//! `var(--fandhe-palette, ...)` 経由で切り替える。`size` variant は初版
+//! スコープ外とする（イシュー #841 計画の縮約判断。overlay 系コンポー
 //! ネントの寸法は呼び出し側の CSS カスタムプロパティ上書きに委ねる）。
 //!
 //! # overlay の stacking context・座標フォールバック（[`crate::dialog`] 前例踏襲）
@@ -40,14 +40,13 @@
 //! `backdrop`/`spotlight`/`positioner` は `position: fixed; inset: 0`
 //! （`positioner` のみ実際には `data-side`/`data-align` 基準の静的フォール
 //! バック配置、後述）のビューポート全体オーバーレイである。`z-index` は
-//! イシュー #1550 で [`crate::dialog`]/[`crate::drawer`] と同じ
-//! `--fandhe-z-index-overlay`/`--fandhe-z-index-modal` トークンへ揃えた
+//! [`crate::dialog`]/[`crate::drawer`] と同じ
+//! `--fandhe-z-index-overlay`/`--fandhe-z-index-modal` トークンを使う
 //! （backdrop/spotlight が `overlay` 段、positioner が `modal` 段。
-//! フォールバックは旧生値 backdrop/spotlight 1100/1101・positioner 1102 を
-//! 維持し、`tour::stylesheet()` 単独利用時の積み順は変えない）。旧 rustdoc
-//! が謳っていた「Tour を Dialog より常に前面に固定する」設計は撤回し、
-//! dialog/drawer と同段・DOM マウント順に委ねる方針へ改めた（意図的な設計
-//! 変更。理由は `docs/design/pre-styled-ui-scale-tokens.md` §3.4 の tour
+//! フォールバックは backdrop/spotlight 1100/1101・positioner 1102 で、
+//! `tour::stylesheet()` 単独利用時の積み順は変わらない）。Tour を Dialog より
+//! 常に前面に固定する設計は採らず、dialog/drawer と同段・DOM マウント順に
+//! 委ねる（理由は `docs/design/pre-styled-ui-scale-tokens.md` §3.4 の tour
 //! 実装結果注記を参照）。closed 時は headless 層が付与する `hidden` 存在
 //! 属性を `[data-part="..."][hidden] { display: none }` の明示規則で確実に
 //! 非表示化する（[`crate::dialog`] の `positioner[hidden]` 前例と同じ
@@ -59,15 +58,15 @@
 //! `position: absolute` 相当の静的フォールバック配置のみを提供する
 //! （ADR §4.1、[`crate::popover`]/[`crate::menu`] の positioner と同型の
 //! 「実 DOM 計測なしでも崩れない初期表示」方針）。狭幅ビューポートでの
-//! はみ出し対策として `max-width: 100vw; box-sizing: border-box` も
-//! イシュー #1550 で追加した（showcase の中和規則とは干渉しない）。
+//! はみ出し対策として `max-width: 100vw; box-sizing: border-box` も持つ
+//! （showcase の中和規則とは干渉しない）。
 //!
 //! # `spotlight` の CSS 変数契約
 //!
 //! `spotlight` は位置・寸法を表す `--fandhe-tour-spotlight-x`/`-y`/`-width`/
-//! `-height` に加え、イシュー #1550 で角丸・縁取り幅の
-//! `--fandhe-tour-spotlight-radius`/`-ring-width` を追加した（計 6 つの CSS
-//! custom property、いずれも既定値つき `var()`）。実測値の注入は
+//! `-height` と、角丸・縁取り幅の
+//! `--fandhe-tour-spotlight-radius`/`-ring-width`（既定 2px）の計 6 つの CSS
+//! custom property を持つ（いずれも既定値つき `var()`）。実測値の注入は
 //! `fandhe-frontend-wasm-full` の後続イシューが担い、本モジュールは変数
 //! 未設定時のフォールバック矩形（画面中央付近の固定枠、角丸は
 //! `--fandhe-radius-sm` 相当、`Theme` 抜きの単独利用でも
@@ -90,8 +89,7 @@
 //!
 //! `close-trigger`/`action-trigger` はネイティブな `<button>` であるため、
 //! 通常の `:focus-visible` 疑似クラスへ
-//! [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Palette`、
-//! イシュー #1551 で生 `outline` 直書きから canonical ヘルパへ是正）を
+//! [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Palette`）を
 //! 登録する（[`crate::dialog`]/[`crate::steps`] と同型）。
 //!
 //! # セキュリティ不変条件
@@ -119,44 +117,30 @@
 //! 親イシュー #1549（tour のスタイルを参考サイト基準へ調整）のうち、
 //! `backdrop`/`spotlight`/`positioner` パート（オーバーレイ 3 パート）
 //! のみを担当する。`content`/`title`/`description`/`progress-text`/
-//! `close-trigger`/`action-trigger` パートは兄弟イシュー #1551（2/2）が
-//! 担当し、本イシューでは触れない。
+//! `close-trigger`/`action-trigger` は #1551（2/2）が担当し、本イシューでは
+//! 触れない。
 //!
-//! 是正内容:
+//! 調整内容:
 //!
-//! - `backdrop`/`spotlight` の暗幕色を生値 `rgba(0, 0, 0, 0.5)` から
-//!   `var(--fandhe-color-bg-overlay, rgba(0, 0, 0, 0.5))` へ（dialog #1692 /
-//!   drawer #1694 と同型のトークン化。フォールバックは旧生値を維持し、
-//!   単独利用時の暗幕濃度は変えない）。
-//! - `backdrop`/`spotlight`/`positioner` の `z-index` を生値
-//!   （1100/1101/1102）から `--fandhe-z-index-overlay`/`--fandhe-z-index-modal`
-//!   トークンへ（backdrop・spotlight は `overlay` 段、spotlight は
-//!   `calc(var(--fandhe-z-index-overlay, 1100) + 1)` で backdrop の直後に
-//!   固定。positioner は `modal` 段）。`docs/design/pre-styled-ui-scale-tokens.md`
-//!   §3.4 が予定していた「spotlight → `tooltip`（1700）」割り当てには
-//!   従わない: spotlight は `box-shadow` マスクで画面全体を暗くする要素
-//!   であり、`modal`（1400）の positioner/content より前面に置くと tour の
-//!   content カード（および同段の dialog content）まで覆ってしまうため
-//!   （実装結果は同文書の注記へ反映済み）。
-//! - `spotlight` に、モジュール rustdoc「`spotlight` の CSS 変数契約」節が
-//!   既に約束していた palette 連動の縁取りを実装した（`box-shadow` を
-//!   2 層化: 縁取り
-//!   `var(--fandhe-palette, var(--fandhe-color-accent, #3182ce))` +
-//!   従来の暗幕マスク）。縁取り幅は新設の
-//!   `--fandhe-tour-spotlight-ring-width`（既定 2px）。縁取り色の最内側
-//!   フォールバックにリテラル `#3182ce`（`Theme` の accent light 既定値）
-//!   を持たせているのは、同一宣言内で暗幕マスクと fate を共有するため
-//!   （どちらか一方の `var()` が算出値時点で無効になると `box-shadow`
-//!   宣言全体が無効化される、CSS 仕様の挙動）。
-//! - `spotlight` の `border-radius` を `--fandhe-radius-md`（0.375rem）から
-//!   Zag.js tour の `spotlightRadius` 既定（4px = `--fandhe-radius-sm`）へ
-//!   寄せ、矩形ごとに上書きできる `--fandhe-tour-spotlight-radius` を
-//!   新設した（最内側にリテラル `0.25rem` フォールバックを持たせ、
-//!   `Theme` を適用しない単独利用でも `border-radius` 宣言が破棄されない
-//!   ようにした。codex-review 指摘、PR #1821）。
-//! - `positioner` に `box-sizing: border-box` と `max-width: 100vw` を
-//!   追加し、`content` の `max-width: 24rem` が 24rem 未満の狭幅ビュー
-//!   ポートで `translateX(-50%)` によりはみ出すのを防いだ。
+//! - `backdrop`/`spotlight` の暗幕色は
+//!   `var(--fandhe-color-bg-overlay, rgba(0, 0, 0, 0.5))`（dialog/drawer と
+//!   同型のトークン参照）。`z-index` は spotlight が
+//!   `calc(var(--fandhe-z-index-overlay, 1100) + 1)` で backdrop の直後。
+//!   `docs/design/pre-styled-ui-scale-tokens.md` §3.4 が予定していた
+//!   「spotlight → `tooltip`（1700）」割り当てには従わない: spotlight は
+//!   `box-shadow` マスクで画面全体を暗くする要素であり、`modal`（1400）の
+//!   positioner/content より前面に置くと tour の content カード（および
+//!   同段の dialog content）まで覆ってしまうため（実装結果は同文書の注記へ
+//!   反映済み）。
+//! - `spotlight` の palette 連動の縁取り（`box-shadow` の 2 層: 縁取り +
+//!   暗幕マスク）と最内側リテラル `#3182ce`（`Theme` の accent light 既定値）
+//!   の理由は、モジュール rustdoc「`spotlight` の CSS 変数契約」節のとおり。
+//! - `spotlight` の `border-radius` は Zag.js tour の `spotlightRadius`
+//!   既定（4px = `--fandhe-radius-sm`）に合わせ、矩形ごとに上書きできる
+//!   `--fandhe-tour-spotlight-radius` を持つ（最内側リテラル `0.25rem`）。
+//! - `positioner` は `box-sizing: border-box` と `max-width: 100vw` で、
+//!   `content` の `max-width: 24rem` が 24rem 未満の狭幅ビューポートで
+//!   `translateX(-50%)` によりはみ出すのを防ぐ。
 //!
 //! 意図的に採らなかった変更（`.claude/rules/out-of-scope-tracking.md`
 //! 対応）:
@@ -167,12 +151,11 @@
 //!   （ark-ui のステップ単位 `backdrop: boolean` は headless 層の関心）。
 //! - **状態（`data-state="open|closed"`）の追加規則・トランジション**:
 //!   headless 層は open/closed 切替と同一フレームで `hidden` を付与・
-//!   除去する契約（dialog #1795 codex-review P1 で確認済み）のため、
-//!   `opacity` 等の状態規則や [`transition_declarations`] を追加しても
-//!   視覚効果が発火せず「機能を謳うだけの CSS」になる。`[hidden] {
-//!   display: none }` の既存規則のみ維持する（`prefers-reduced-motion` は
-//!   テーマ側の duration トークン一括 0ms で担保済み、部品側で `@media`
-//!   は書かない規約）。
+//!   除去する契約のため、`opacity` 等の状態規則や
+//!   [`transition_declarations`] を追加しても視覚効果が発火せず「機能を
+//!   謳うだけの CSS」になる。`[hidden] { display: none }` の既存規則のみ
+//!   維持する（`prefers-reduced-motion` はテーマ側の duration トークン
+//!   一括 0ms で担保済み、部品側で `@media` は書かない規約）。
 //! - **hover / disabled / focus-visible**: 3 パートは非インタラクティブ
 //!   （spotlight は `pointer-events: none`、backdrop/positioner はフォーカス
 //!   不能）で該当なし。
@@ -185,7 +168,7 @@
 //! - **arrow / arrow-tip の `data-side` 連動**: `data-side` は positioner
 //!   のみが持ち [`SlotRecipe`] は子孫結合子を持たないため side 連動の
 //!   向き制御は組めない。#1550/#1551 のどちらにも明示割り当てがないため
-//!   本イシューでは触れない。
+//!   触れない。
 //! - **positioner の `padding` 撤去**: 既存の `padding:
 //!   var(--fandhe-space-4)` と各辺オフセット `--fandhe-space-4` は共通
 //!   スケール上の値でありそのまま維持する（オフセット + padding の二重
@@ -198,47 +181,39 @@
 //! 親イシュー #1549 のうち、`content`/`title`/`description`/
 //! `progress-text`/`close-trigger`/`action-trigger` パート（ツアーカード
 //! 本体）のみを担当する。`backdrop`/`spotlight`/`positioner`（オーバーレイ
-//! 3 パート）は兄弟イシュー #1550（1/2、PR #1821 でマージ済み）が既に
-//! 対応済みであり、本イシューでは触れない。`arrow`/`arrow-tip` は両分割
-//! イシューとも割り当てがなく、引き続き触れない。
+//! 3 パート）は #1550 が担当する。`arrow`/`arrow-tip` は両分割イシューとも
+//! 割り当てがない。
 //!
-//! 是正内容:
+//! 調整内容:
 //!
-//! - `content` に overlay 系共通の輪郭
+//! - `content` は overlay 系共通の輪郭
 //!   `border: 1px solid var(--fandhe-color-border)`（dialog/drawer/toast の
 //!   ダーク境界方針、`docs/design/pre-styled-ui-scale-tokens.md` §3.2）を
-//!   追加し、`border-radius` を `md` から面パネル段の `lg` へ（同文書 §3.1
-//!   の割り当て表）。`padding`/`max-width` を `crate::dialog` の
+//!   持ち、`border-radius` は面パネル段の `lg`（同文書 §3.1 の割り当て
+//!   表）。`padding`/`max-width` は `crate::dialog` の
 //!   `--fandhe-dialog-content-padding`/`-content-max-width` と同型の
 //!   scope 付き上書き変数（`--fandhe-tour-content-padding`/
-//!   `-content-max-width`）へ差し替えた（既定値は旧リテラルを最内側
-//!   フォールバックへ維持）。
-//! - `title` の `font-size` を `lg` から `md` へ（dialog より小さい
-//!   コンパクトなカードという参考サイトの傾向）、`line-height` を明示し、
-//!   `close-trigger`（固定正方 + 絶対配置オフセット）との重なりを避ける
-//!   `padding-inline-end` ガターを追加した（dialog #1693 / PR #1795 再指摘
-//!   対応と同型）。
-//! - `description`/`progress-text` に `line-height` を追加し、
-//!   `description` の `font-size` を `sm` へ（コンパクトなカード本文）。
-//! - `close-trigger` を `crate::dialog`（#1693/#1795）/`crate::toast`
-//!   （#1545）と同型の絶対配置アイコン専用ゴーストボタンへ是正した
-//!   （固定正方 `--fandhe-space-8` + `overflow: hidden` + `hover`/
-//!   `transition` 追加）。呼び出し側は
+//!   `-content-max-width`、既定値は最内側フォールバックのリテラル）。
+//! - `title` の `font-size` は `md`（dialog より小さいコンパクトなカード
+//!   という参考サイトの傾向）、`line-height` を明示し、 `close-trigger`
+//!   （固定正方 + 絶対配置オフセット）との重なりを避ける
+//!   `padding-inline-end` ガターを持つ（dialog と同型）。
+//! - `description`/`progress-text` は `line-height` を持ち、`description` の
+//!   `font-size` は `sm`（コンパクトなカード本文）。
+//! - `close-trigger` は `crate::dialog`/`crate::toast` と同型の絶対配置
+//!   アイコン専用ゴーストボタン（固定正方 `--fandhe-space-8` +
+//!   `overflow: hidden` + `hover`/`transition`）。呼び出し側は
 //!   `close_trigger(state, vec![("aria-label", "Close")], vec![text("×")])`
 //!   のように 1 グリフ + `aria-label` で渡す契約とする（アイコン専用化は
 //!   0.x の破壊的変更、minor バンプで公開する）。
-//! - `action-trigger` を solid palette 小ボタンへ是正した: 文字色を
-//!   `--fandhe-color-bg` から text-on-palette トークン
-//!   `--fandhe-palette-fg`（`accent-fg`×`accent`/`accent-emphasized` の
-//!   コントラストが `Theme` 側で担保済み）へ、solid 面のため
-//!   `border: none`（`crate::button` solid variant と同じ）へ変更し、
-//!   `hover`/`disabled`（`[disabled]`/`[data-disabled]` 両方に登録。
-//!   headless 層はネイティブ `disabled` のみ発行するため `data-disabled`
-//!   側は語彙統一のための無害な規則）/`transition`/
-//!   `focus_ring_declarations(FocusRingColor::Palette, ...)` を追加した。
-//! - `close-trigger`/`action-trigger` の生 `outline` 直書きを
-//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Palette`）
-//!   へ置換した。
+//! - `action-trigger` は solid palette 小ボタン: 文字色は text-on-palette
+//!   トークン `--fandhe-palette-fg`（`accent-fg`×`accent`/`accent-emphasized`
+//!   のコントラストが `Theme` 側で担保済み）、solid 面のため
+//!   `border: none`（`crate::button` solid variant と同じ）、`hover`/
+//!   `disabled`（`[disabled]`/`[data-disabled]` 両方に登録。 headless 層は
+//!   ネイティブ `disabled` のみ発行するため `data-disabled` 側は語彙統一の
+//!   ための無害な規則）/`transition`/
+//!   `focus_ring_declarations(FocusRingColor::Palette, ...)` を持つ。
 //!
 //! 意図的に採らなかった変更（`.claude/rules/out-of-scope-tracking.md`
 //! 対応）:
@@ -247,7 +222,7 @@
 //!   寸法は呼び出し側の CSS 変数上書きに委ねる既存方針（モジュール冒頭
 //!   「`palette` variant」節）を維持する。代わりに
 //!   `--fandhe-tour-content-padding`/`-content-max-width` の scope 付き
-//!   変数で上書き手段を提供した。
+//!   変数で上書き手段を提供する。
 //! - **`action-trigger` の variant 軸（prev/next の outline↔solid 切替
 //!   等）**: headless `Tour::action_trigger` は `data-action` を発行せず、
 //!   styled 側で variant を受けるには公開シグネチャ変更が必要。参照側でも
@@ -255,14 +230,14 @@
 //!   ないと判断した。
 //! - **`control` コンテナパートの styled ラッパ・専用 CSS**: ark-ui の
 //!   `Tour.Actions`（実 DOM は `data-part="control"`）に相当する anatomy が
-//!   イシュー #1666 で headless 層（[`Tour::control`]）へ追加されたが、
-//!   本クレートの styled ラッパ関数・`SLOTS`/`recipe` への追加は
-//!   まだ行っていない（後続 Issue の領域、`.claude/rules/
-//!   out-of-scope-tracking.md` 対応）。`action-trigger` 自身の
-//!   `margin-inline-end` で並置時の間隔のみ確保し、右寄せ等のコンテナ配置は
-//!   `control` の styled 追随後とする。
+//!   headless 層（[`Tour::control`]）にあるが、本クレートの styled ラッパ
+//!   関数・`SLOTS`/`recipe` への追加はまだ行っていない（後続 Issue
+//!   の領域、`.claude/rules/out-of-scope-tracking.md` 対応）。
+//!   `action-trigger` 自身の `margin-inline-end` で並置時の間隔のみ確保し、
+//!   右寄せ等のコンテナ配置は `control` の styled 追随後とする。
 //! - **開閉トランジション**: headless 層は open/closed 切替と同一フレーム
-//!   で `hidden` を付与・除去する契約（#1550 と同じ根拠）のため追加しない。
+//!   で `hidden` を付与・除去する契約（上記 #1550 と同じ根拠）のため
+//!   追加しない。
 //! - **`close-trigger` の disabled 規則**: 閉じるボタンに disabled 概念を
 //!   持たせない（`crate::toast`/`crate::popover` と同じ判断）。
 
@@ -351,26 +326,26 @@ fn recipe() -> SlotRecipe {
                 // （4px）へ寄せ、`--fandhe-tour-spotlight-radius` で矩形ごと
                 // 上書きできるようにする（`--fandhe-tour-spotlight-x/-y/
                 // -width/-height` と同じ「scope 付き・既定値つき `var()`」
-                // 契約）。最内側へリテラル `0.25rem`（`--fandhe-radius-sm`
+                // 契約）。最内側にリテラル `0.25rem`（`--fandhe-radius-sm`
                 // の現行値、`breadcrumb` の `link` border-radius と同型）
-                // をフォールバックとして追加した: `Theme` を適用せず
+                // をフォールバックとして持つ: `Theme` を適用せず
                 // `--fandhe-tour-spotlight-radius`/`--fandhe-radius-sm` の
                 // いずれも未定義なスタンドアロン利用時、CSS の仕様上
                 // `var()` は算出値時点で無効になり `border-radius` 宣言
-                // 全体が破棄される（codex-review 指摘、PR #1821）。
+                // 全体が破棄される。
                 decl(
                     "border-radius",
                     "var(--fandhe-tour-spotlight-radius, var(--fandhe-radius-sm, 0.25rem))",
                 ),
-                // イシュー #1550: モジュール rustdoc「`spotlight` の CSS
-                // 変数契約」節が約束していた palette 連動の縁取りを実装する
-                // （先頭層が最前面）。`--fandhe-tour-spotlight-ring-width` は
+                // モジュール rustdoc「`spotlight` の CSS 変数契約」節の
+                // palette 連動の縁取り（先頭層が最前面）。
+                // `--fandhe-tour-spotlight-ring-width` は
                 // 上記と同じ scope 付き変数契約。`--fandhe-palette` は
                 // `root` の color-palette variant が定義し、未選択文脈では
                 // `--fandhe-color-accent` へフォールバックする
                 // （`angle_slider` の `FocusRingColor::Palette` と同じ連鎖
                 // 思想）。2 層目が従来どおりの暗幕マスク（`--fandhe-color-
-                // bg-overlay` トークン化・フォールバックは旧生値維持）。
+                // bg-overlay` トークン、フォールバックは `rgba(0, 0, 0, 0.5)`）。
                 decl(
                     "box-shadow",
                     "0 0 0 var(--fandhe-tour-spotlight-ring-width, 2px) var(--fandhe-palette, var(--fandhe-color-accent, #3182ce)), 0 0 0 max(100vw, 100vh) var(--fandhe-color-bg-overlay, rgba(0, 0, 0, 0.5))",
@@ -387,11 +362,10 @@ fn recipe() -> SlotRecipe {
             "positioner",
             vec![
                 decl("position", "fixed"),
-                // イシュー #1550: dialog/drawer と同じ `--fandhe-z-index-modal`
-                // へ揃える（同段・DOM 順に委ねる方針。旧 rustdoc「Tour を
-                // Dialog より前面に固定する」は撤回し、後述の rustdoc 節へ
-                // 意図的な設計変更として明記する）。フォールバックは旧生値
-                // `1102` を維持する。
+                // dialog/drawer と同じ `--fandhe-z-index-modal`（同段・DOM 順に
+                // 委ねる方針。Tour を Dialog より前面に固定する設計は採らない、
+                // モジュール rustdoc「overlay の stacking context・座標
+                // フォールバック」節参照）。フォールバックは `1102`。
                 decl("z-index", "var(--fandhe-z-index-modal, 1102)"),
                 decl("top", "50%"),
                 decl("left", "50%"),
@@ -445,8 +419,7 @@ fn recipe() -> SlotRecipe {
         // `data-side` 単独のフォールバック（上記）は交差軸を常に中央寄せ
         // （`Align::Center` 相当）にする前提で組んでいるため、
         // `Align::Start`/`Align::End` を反映するには `data-side`+`data-align`
-        // の AND 条件が必要（イシュー #841 PR #870 Bugbot レビュー Medium
-        // severity 指摘「Positioner skips align fallback」対応。`StateCondition::AttrEqAll`
+        // の AND 条件が必要（`StateCondition::AttrEqAll`
         // は 2 属性のぶん `StateCondition::AttrEq` 単独より詳細度が高いため、
         // CSS ソース順に関係なく確実に上記の side 単独規則を上書きする）。
         .state(
@@ -585,10 +558,9 @@ fn recipe() -> SlotRecipe {
                 decl("font-weight", "var(--fandhe-font-font-weight-semibold)"),
                 decl("line-height", "var(--fandhe-font-line-height-tight)"),
                 decl("margin", "0 0 var(--fandhe-space-2) 0"),
-                // イシュー #1551: `close-trigger`（固定正方 --fandhe-space-8
-                // + 絶対配置オフセット --fandhe-space-2）との重なりを避ける
-                // インライン終端側ガター（dialog #1693 / PR #1795 再指摘
-                // 対応と同型）。
+                // `close-trigger`（固定正方 --fandhe-space-8 + 絶対配置オフセット
+                // --fandhe-space-2）との重なりを避けるインライン終端側ガター
+                // （dialog と同型）。
                 decl(
                     "padding-inline-end",
                     "calc(var(--fandhe-space-8) + var(--fandhe-space-2))",
@@ -738,9 +710,8 @@ fn recipe() -> SlotRecipe {
             StateCondition::FocusVisible,
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
-        // イシュー #1551: `[disabled]` 要素での hover 発火を除外する
-        // （dialog/toast の `HoverExceptAttr("disabled")` と同型、PR #1818
-        // codex-review P1 対応の踏襲）。
+        // `[disabled]` 要素での hover 発火を除外する
+        // （dialog/toast の `HoverExceptAttr("disabled")` と同型）。
         .state(
             "action-trigger",
             StateCondition::HoverExceptAttr("disabled"),
@@ -1037,11 +1008,10 @@ mod tests {
         );
     }
 
-    /// イシュー #841 PR #870 Bugbot レビュー Medium severity 指摘
-    /// 「Positioner skips align fallback」対応の回帰テスト。`data-side` 単独
-    /// ではなく `data-side`+`data-align` の組み合わせで静的フォールバックが
-    /// 分岐することを、`Left`+`Start` と `Left`+`Center`（`data-align` 条件
-    /// なし規則のみ）とで異なる CSS 規則が出力されることで確認する。
+    /// `data-side` 単独ではなく `data-side`+`data-align` の組み合わせで
+    /// 静的フォールバックが分岐することを、`Left`+`Start` と
+    /// `Left`+`Center`（`data-align` 条件なし規則のみ）とで異なる CSS 規則が
+    /// 出力されることで確認する。
     #[test]
     fn positioner_static_fallback_reflects_align_in_addition_to_side() {
         let css = stylesheet();
@@ -1145,8 +1115,7 @@ mod tests {
     }
 
     /// `title` が `close-trigger` の実占有幅 + inset 分のガターを
-    /// `padding-inline-end` として確保していることを固定する（dialog #1693
-    /// / PR #1795 再指摘対応と同型）。
+    /// `padding-inline-end` として確保していることを固定する（dialog と同型）。
     #[test]
     fn title_reserves_gutter_for_close_trigger() {
         let css = stylesheet();
@@ -1155,8 +1124,8 @@ mod tests {
     }
 
     /// `close-trigger`/`action-trigger` の `:focus-visible` が canonical
-    /// ヘルパ（`FocusRingColor::Palette`）経由であり、生 `outline` 直書き
-    /// （旧実装）が残っていないことを固定する。
+    /// ヘルパ（`FocusRingColor::Palette`）経由であり、生 `outline` 直書きが
+    /// 残っていないことを固定する。
     #[test]
     fn triggers_use_canonical_focus_ring_tokens() {
         let css = stylesheet();
@@ -1206,7 +1175,7 @@ mod tests {
 
     /// `action-trigger` の文字色が text-on-palette トークン
     /// （`--fandhe-palette-fg`）経由であることを固定する（ダーク時に
-    /// `--fandhe-color-bg` 依存で文字色が崩れる旧実装の回帰防止）。
+    /// `--fandhe-color-bg` 依存で文字色が崩れないこと）。
     #[test]
     fn action_trigger_text_color_follows_palette_fg() {
         let css = stylesheet();

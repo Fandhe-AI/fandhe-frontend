@@ -1,7 +1,7 @@
-//! styled Toolbar（headless ラッパー、イシュー #991、親 #932 Phase 8）。
+//! styled Toolbar（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::toolbar`（イシュー #991）の Root / Button /
-//! Link / Separator / ToggleGroup / ToggleItem 6 anatomy パーツと
+//! `fandhe_frontend_headless_ui::toolbar` の Root / Button / Link /
+//! Separator / ToggleGroup / ToggleItem 6 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::toolbar::Toolbar`] roving tabindex 状態
 //! 機械をそのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する
 //! （[`crate::action_bar`] と同型の薄い委譲）。
@@ -29,52 +29,47 @@
 //! 影、25px 高の ghost 項目（muted 文字色）、hover で淡い accent 背景、on
 //! 状態で accent 淡背景 + accent 文字色、1px セパレータ、右端に solid の
 //! Share ボタン」という構成であり、これを基準に Phase 0 共通基盤
-//! （イシュー #1424 フォーカスリング / #1425 hover・disabled・transition /
-//! #1422 色トークン）へ載せ替えて以下を是正した。
+//! （フォーカスリング / hover・disabled・transition / 色トークン）へ載せる。
 //!
-//! - **hover の視覚フィードバック**: `button`/`link`/`toggle-item` へ
+//! - **hover の視覚フィードバック**: `button`/`link`/`toggle-item` は
 //!   [`crate::recipe::hover_surface_declarations`] +
-//!   `color: var(--fandhe-color-fg)` を追加した。`toggle-item` は on 状態を
+//!   `color: var(--fandhe-color-fg)`。`toggle-item` は on 状態を
 //!   hover が洗い流さないよう
 //!   [`crate::recipe::StateCondition::HoverExcept`]`("data-state", "on")`
 //!   を使う（[`crate::color_picker`]/toggle-group と同型）。`link` は Radix
 //!   では hover 背景を持たないが、同一バー内の項目で hover 表現を統一する
 //!   意図的差分とする。
-//! - **フォーカスリングの canonical 化**: 旧実装の手書き
-//!   `outline: 2px solid var(--fandhe-color-accent)` を 3 箇所とも
-//!   [`crate::recipe::focus_ring_declarations`]（イシュー #1424）へ移行した
-//!   （`palette` 軸を持たないため [`crate::recipe::FocusRingColor::Token`]）。
-//! - **disabled の canonical 化**: `button`/`toggle-item` の直書き 2 宣言を
-//!   [`crate::recipe::disabled_declarations`] へ置換した（値は同一）。
-//! - **トランジション**: `button`/`link`/`toggle-item` の共通宣言へ
+//! - **フォーカスリング**: 3 箇所とも
+//!   [`crate::recipe::focus_ring_declarations`]（`palette` 軸を持たないため
+//!   [`crate::recipe::FocusRingColor::Token`]）。
+//! - **disabled**: `button`/`toggle-item` は
+//!   [`crate::recipe::disabled_declarations`]。
+//! - **トランジション**: `button`/`link`/`toggle-item` の共通宣言に
 //!   [`crate::recipe::transition_declarations`]`("background, color,
-//!   box-shadow", MotionDuration::Fast)` を追加した（`box-shadow` は
-//!   イシュー #1967 で pressed リング用に追加、下記「pressed 状態の非
-//!   テキストコントラスト」節参照）。
-//! - **角丸のトークン化**: `root` の `border-radius: 0.5rem` →
-//!   `var(--fandhe-radius-lg)`、項目（`button`/`link`/`toggle-item`）の
-//!   `0.25rem` → `var(--fandhe-radius-sm)`（いずれも同値のスケールトークン
-//!   参照へ置換のみ）。
-//! - **項目の色調**: 既定文字色を `fg` → `fg-muted`（Radix の mauve-11
-//!   相当）へ、on 状態の文字色に `accent-fg-subtle`（Radix の violet-11
-//!   相当、tint 面用に設計されたトークン対）を追加した。
-//! - **枠線・高さの統一**: `toggle-item` の `border: 1px solid transparent`
-//!   を `button`/`link` と同じ `border: none` に統一し、3 項目へ
-//!   `box-sizing: border-box` を付与した（枠線有無の違いによる 2px の
-//!   高さずれの解消、[`crate::button`](mod@crate::button) #1787 と同型の問題）。on 状態は
+//!   box-shadow", MotionDuration::Fast)`（`box-shadow` は pressed リング用、
+//!   下記「pressed 状態の非テキストコントラスト」節参照）。
+//! - **角丸**: `root` は `var(--fandhe-radius-lg)`（`0.5rem`）、項目
+//!   （`button`/`link`/`toggle-item`）は `var(--fandhe-radius-sm)`
+//!   （`0.25rem`）のスケールトークン参照。
+//! - **項目の色調**: 既定文字色は `fg-muted`（Radix の mauve-11 相当）、
+//!   on 状態の文字色は `accent-fg-subtle`（Radix の violet-11 相当、tint
+//!   面用に設計されたトークン対）。
+//! - **枠線・高さの統一**: `toggle-item` も `button`/`link` と同じ
+//!   `border: none` とし、3 項目に `box-sizing: border-box` を付与する
+//!   （枠線有無の違いによる 2px の高さずれを避ける。
+//!   [`crate::button`](mod@crate::button) と同型の問題）。on 状態は
 //!   `border-color: accent` の代わりに `background: accent-subtle` +
 //!   `color: accent-fg-subtle` で表現する（Radix の violet-5 / violet-11
-//!   相当。イシュー #1967 で 1px 内側リングを追加、下記「pressed 状態の
-//!   非テキストコントラスト」節参照）。
+//!   相当。1px 内側リングを加える、下記「pressed 状態の非テキスト
+//!   コントラスト」節参照）。
 //!
 //! ## pressed 状態の非テキストコントラスト（イシュー #1967）
 //!
-//! 上記「枠線・高さの統一」の帰結として on 状態は背景 tint（`accent-subtle`）
-//! のみで表現していたが、隣接背景（`root` の `bg`）との輝度差が light で
-//! 1.08:1・dark で 1.31:1 しかなく WCAG 1.4.11（非テキストコントラスト
-//! 3:1）を満たしていなかった（pressed / unpressed がほぼ判別できない不具合）。
-//! `border` 復元ではなく `box-shadow: inset 0 0 0 1px
-//! var(--fandhe-color-accent)` の内側リングで是正する:
+//! on 状態を背景 tint（`accent-subtle`）のみで表現すると、隣接背景（`root`
+//! の `bg`）との輝度差が light で 1.08:1・dark で 1.31:1 しかなく WCAG
+//! 1.4.11（非テキストコントラスト 3:1）を満たさない（pressed / unpressed が
+//! ほぼ判別できない）。`border` 復元ではなく `box-shadow: inset 0 0 0 1px
+//! var(--fandhe-color-accent)` の内側リングで補う:
 //!
 //! - `border` 復元は `item_base_declarations()` の `border: none`
 //!   （3 slot 高さ統一、上記節参照）を toggle-item だけ特殊化する必要が
@@ -90,25 +85,24 @@
 //!
 //! ## 意図的に合わせなかった点
 //!
-//! - **root の box-shadow は追加しない**: [`crate::menubar`]（#1702）で確定
-//!   した「アプリケーションバー位置付け」の判断と整合させる意図的差分。
+//! - **root の box-shadow は追加しない**: [`crate::menubar`] で確定した
+//!   「アプリケーションバー位置付け」の判断と整合させる意図的差分。
 //! - **solid の Share ボタン相当は提供しない**: 利用者が [`crate::button`](mod@crate::button)
 //!   を持ち込む構成（[`crate::action_bar`] と同じ責務分担）。
-//! - **pressed の 1px accent リング**（イシュー #1967）: 参照サイト
-//!   （Radix Primitives Toolbar デモ、`docs/design/reference-screenshots/
-//!   radixp-toolbar-1.png`）の pressed は淡色背景のみでリングを持たない。
-//!   Radix 自体が WCAG 1.4.11 を満たしていないため、アクセシビリティ起因の
-//!   意図的差分としてリングを追加した（パリティは背景 tint + 文字色の構成を
-//!   維持したまま、1px の内側リングを加えるのみ）。
+//! - **pressed の 1px accent リング**: 参照サイト（Radix Primitives Toolbar
+//!   デモ、`docs/design/reference-screenshots/radixp-toolbar-1.png`）の
+//!   pressed は淡色背景のみでリングを持たない。 Radix 自体が WCAG 1.4.11 を
+//!   満たしていないため、アクセシビリティ起因の意図的差分としてリングを
+//!   持つ（背景 tint + 文字色の構成は維持し、1px の内側リングを加えるのみ）。
 //!
 //! ## size / variant 軸を追加しない根拠
 //!
 //! Radix Primitives Toolbar は unstyled で size prop を持たず、
 //! `REEXPORT-GLOB-REVIEWED` 規約 B-2（variant 軸非提供）と
 //! `tests/reexport_policy.rs` の `toolbar` エントリ（「variant 軸なし」）を
-//! 維持する（[`crate::action_bar`] #1516 / [`crate::menubar`] #1702 と同じ
-//! 判断）。項目寸法は `padding` + `font-size: sm` で Radix の 25px 高に近い
-//! compact な密度へ寄せる。
+//! 維持する（[`crate::action_bar`]/[`crate::menubar`] と同じ判断）。項目寸法は
+//! `padding` + `font-size: sm` で Radix の 25px 高に近い compact な密度へ
+//! 寄せる。
 //!
 //! ## `data-pressed` に規則を設けない理由
 //!

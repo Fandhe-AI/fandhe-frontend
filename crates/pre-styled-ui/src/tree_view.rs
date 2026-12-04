@@ -1,7 +1,6 @@
-//! styled TreeView（headless ラッパー、イシュー #753、親トラッキング #748/#520。
-//! 参考サイト基準への調整・`size` variant 導入はイシュー #1578）。
+//! styled TreeView（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::tree_view`（イシュー #753）の Label / Tree /
+//! `fandhe_frontend_headless_ui::tree_view` の Label / Tree /
 //! Branch / BranchControl / BranchIndicator / BranchText / BranchContent /
 //! BranchIndentGuide / Item / ItemText / ItemIndicator の 11 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::tree_view::TreeView`] 状態機械・
@@ -13,7 +12,7 @@
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、イシュー #1578）
 //!
 //! `size` variant クラス付与のため styled [`root`]（[`crate::accordion::root`]
-//! と同型）を本モジュールで新設した。headless 自由関数 `root` と名前が衝突
+//! と同型）を本モジュールで定義する。headless 自由関数 `root` と名前が衝突
 //! するため、`pub use ...::*` ではなく必要な識別子のみを選択的に再エクスポート
 //! する。未スタイル・variant クラス非付与の実体が必要な呼び出し側は
 //! `fandhe_frontend_headless_ui::tree_view` を直接 import すること。
@@ -50,53 +49,53 @@
 //! property（通常の CSS 継承により `branch-control`/`item`/`tree` へ伝わる）
 //! 経由で寸法を切り替える（[`crate::accordion`] と同じ設計）。`base` 規則の
 //! `var()` には `Md` サイズ相当のフォールバック値を書き、styled `root` を
-//! 経由しない headless 直接利用マークアップでも現行外観を維持する。
+//! 経由しない headless 直接利用マークアップでも同じ外観を維持する。
 //!
 //! `color-palette` 軸は提供しない: 選択行の配色は chakra `subtle` 相当
 //! （後述）で固定し、専用のアクセント切り替えを公開する明確な基準がない
-//! （[`crate::popover`]/[`crate::tooltip`] の判断を踏襲）。
+//! （[`crate::popover`]/[`crate::tooltip`] と同じ判断）。
 //!
 //! # 参考サイト基準への調整（イシュー #1578）
 //!
 //! 参照 2 サイト（chakra-ui Tree View / ark-ui Tree View。Radix には対応
-//! 部品が存在しない）と比較し、以下を `recipe` へ追加した:
+//! 部品が存在しない）と比較し、`recipe` は以下を持つ:
 //!
-//! - **選択行の配色**: `background: accent-subtle` はそのまま維持しつつ、
-//!   文字色を `--fandhe-color-accent`（3:1 ペアにしか登録されていない）から
+//! - **選択行の配色**: `background: accent-subtle`、文字色は
+//!   `--fandhe-color-accent`（3:1 ペアにしか登録されていない）ではなく
 //!   `--fandhe-color-accent-fg-subtle`（`accent-subtle` 背景上で 4.5:1 が
-//!   登録済みのペア、`theme.rs` の `CONTRAST_PAIRS` 参照）へ是正した。
-//!   `item-indicator` の色も同じ連鎖へ揃えた。
-//! - **`branch-text` の base 色宣言を削除**: 選択行の `branch-control` が
-//!   設定する `color` を子の明示色（旧 `var(--fandhe-color-fg)`）が打ち消し、
-//!   選択時も本文色のまま変わって見えない不具合があった（`item-text` は
-//!   元々 base 色を持たず、この非対称を解消する是正）。
+//!   登録済みのペア、`theme.rs` の `CONTRAST_PAIRS` 参照）。
+//!   `item-indicator` の色も同じ連鎖に揃える。
+//! - **`branch-text` は base 色宣言を持たない**: 選択行の `branch-control` が
+//!   設定する `color` を子の明示色（`var(--fandhe-color-fg)`）が打ち消すと、
+//!   選択時も本文色のまま変わって見えない（`item-text` も base 色を持たず、
+//!   この非対称を避ける）。
 //! - **hover**: [`recipe::hover_bg_muted`](crate::recipe::hover_bg_muted) + `.state(slot,
 //!   StateCondition::HoverExceptAttr("data-selected"),
-//!   hover_surface_declarations())` を `branch-control`/`item` に追加した。
+//!   hover_surface_declarations())` を `branch-control`/`item` に持つ。
 //!   選択行の背景（`[data-selected]` (0,3,0)）を素の `Hover` (0,4,0) が
 //!   洗い流すのを避けるため、`[`crate::combobox`] と同型の除外条件を使う。
-//! - **disabled**: [`recipe::disabled_declarations`](crate::recipe::disabled_declarations) へ統一し、旧実装が
-//!   個別に持っていた `pointer-events: none` を撤去した（wasm-full 側の
-//!   クリック解決が `data-disabled` を part/祖先で gate しているため
+//! - **disabled**:
+//!   [`recipe::disabled_declarations`](crate::recipe::disabled_declarations)
+//!   を使い、個別の `pointer-events: none` は持たない（wasm-full 側のクリック解決が
+//!   `data-disabled` を part/祖先で gate しているため
 //!   〔`crates/wasm-full/src/headless.rs`〕、挙動は変わらない）。
-//! - **フォーカスリング**: 直書き 2 宣言を
+//! - **フォーカスリング**:
 //!   [`recipe::focus_ring_declarations`](crate::recipe::focus_ring_declarations)（[`FocusRingColor::Token`]・
-//!   [`FocusRingOffset::Outside`]）へ canonical 化した。
+//!   [`FocusRingOffset::Outside`]）。
 //! - **transition**: `branch-control`/`item` に
 //!   `transition_declarations("background, color", MotionDuration::Fast)`、
 //!   `branch-indicator` に
 //!   `transition_declarations("transform", MotionDuration::Normal)`
 //!   （[`crate::accordion`] の `item-trigger`/`item-indicator` と同型）。
-//! - **角丸のトークン化**: `border-radius: 0.25rem`（生値）を
-//!   `var(--fandhe-radius-sm, 0.25rem)` へ置換した（値は不変）。
-//! - **indicator の列幅固定**: `branch-indicator`/`item-indicator` に
+//! - **角丸**: `var(--fandhe-radius-sm, 0.25rem)`（トークン参照、値は
+//!   `0.25rem` と同じ）。
+//! - **indicator の列幅固定**: `branch-indicator`/`item-indicator` は
 //!   `display: inline-flex; align-items: center; justify-content: center;
 //!   flex: 0 0 auto; inline-size: var(--fandhe-tree-view-indicator-size,
-//!   1em)` を追加し、branch 行と leaf 行のテキスト開始位置を揃えた（chakra
+//!   1em)` で、branch 行と leaf 行のテキスト開始位置を揃える（chakra
 //!   のアイコン列相当）。
-//! - **`label`**: base 未定義（透明のまま子のブラウザ既定に依存）だったのを
-//!   `font-size`/`font-weight: medium`/`color: fg`/
-//!   `margin-block-end: var(--fandhe-space-2)` を明示した（chakra の見出し
+//! - **`label`**: `font-size`/`font-weight: medium`/`color: fg`/
+//!   `margin-block-end: var(--fandhe-space-2)` を明示する（chakra の見出し
 //!   相当）。
 //!
 //! 以下は意図的に非採用とした（`docs/policy/intentional-non-adoption.md` の
@@ -129,7 +128,7 @@
 //!   と同じ選択値を要約行自身にも反映する。`branch` は治具パーツ
 //!   （`role="treeitem"` を担うのみで CSS 上のクリック対象ではない）ため
 //!   `branch` 自身への `data-selected` 反映では視覚上の選択強調が効かず、
-//!   Cursor Bugbot 指摘（PR #798）で `branch-control` 側の反映を追加した）。
+//!   `branch-control` 側に反映する）。
 //! - disabled: `branch-control`/`item` の `data-disabled` 存在属性へ反応する
 //!   （[`crate::tags_input`] 等と同型）。
 //!
@@ -253,18 +252,17 @@ fn recipe() -> SlotRecipe {
             "branch-indicator",
             transition_declarations("transform", MotionDuration::Normal),
         )
-        // イシュー #1578: `branch-text` は base 規則を持たない（`item-text`
-        // と同型）。`branch-control` の選択・hover 配色が `branch-text` の
-        // 明示色で打ち消されないよう、継承に任せる（旧実装は
-        // `color: var(--fandhe-color-fg)` を持ち、選択時も文字色が変わらない
-        // 不具合があった。`serialize_rule` は宣言が 1 件もない規則を出力
-        // しないため、base 呼び出し自体を省略する）。
-        // イシュー #753 受け入れ条件: インデントは CSS custom property。
+        // `branch-text` は base 規則を持たない（`item-text` と同型）。
+        // `branch-control` の選択・hover 配色が `branch-text` の明示色
+        // （`color: var(--fandhe-color-fg)`）で打ち消されないよう、継承に
+        // 任せる（`serialize_rule` は宣言が 1 件もない規則を出力しないため、
+        // base 呼び出し自体を省略する）。
+        // インデントは CSS custom property。
         .base(
             "branch-content",
             vec![
                 // `branch-indent-guide`（縦ガイド線）と再帰的な `root`（子ノード
-                // 列）を横並びにする（Cursor Bugbot 指摘 #798）。既定の
+                // 列）を横並びにする。既定の
                 // `align-items: stretch` により、コンテンツを持たない
                 // `branch-indent-guide` が `root` 側の実高さまで引き伸ばされ、
                 // `border-inline-start` が高さゼロに潰れず縦線として描画される。
@@ -332,15 +330,14 @@ fn recipe() -> SlotRecipe {
             StateCondition::AttrEq("data-state", "open"),
             vec![decl("transform", "rotate(90deg)")],
         )
-        // Cursor Bugbot 指摘（PR #798、High）: `branch-content` の base 規則が
+        // `branch-content` の base 規則が
         // `display: flex` を宣言しており、UA 既定の `[hidden] { display: none }`
         // を詳細度（`[data-scope][data-part]` の (0,2,0) > `[hidden]` の
         // (0,1,0)）で上書きしてしまう。closed 時に headless 層
         // （[`fandhe_frontend_headless_ui::tree_view::branch_content`]）が
         // 付与する `hidden` 属性を確実に非表示化として機能させるため、
         // より詳細度の高い `[hidden]` 属性セレクタで `display: none` を
-        // 明示的に上書きする（[`crate::dialog`] の `positioner` と同型の対応、
-        // PR #575 で同種の不具合を修正済み）。
+        // 明示的に上書きする（[`crate::dialog`] の `positioner` と同型の対応）。
         .state(
             "branch-content",
             StateCondition::Attr("hidden"),
@@ -493,11 +490,11 @@ fn recipe() -> SlotRecipe {
             ],
         )
         .default_variant(Size::Md)
-        // イシュー #2393: 高さトランジション（collapsible #2192・accordion
-        // #2192・bubble #2282 と同型）。`branch-content` は自身に `hidden`
-        // が付き祖先に `display: none` の positioner を持たないため
+        // 高さトランジション（collapsible・accordion・bubble と同型）。
+        // `branch-content` は自身に `hidden` が付き祖先に `display: none` の
+        // positioner を持たないため
         // `docs/design/collapsible-height-animation.md` §12.4 の適用提案が
-        // そのまま成立する。既存の `[hidden]` state（PR #798、上記）とは
+        // そのまま成立する。既存の `[hidden]` state（上記）とは
         // 重複登録になるが `SlotRecipe::css()` は重複を単純に順次出力する
         // ため両者は共存し、golden 純追加原則を満たす。
         .content_height_transition("branch-content", MotionDuration::Normal)
@@ -557,11 +554,11 @@ mod tests {
 
     #[test]
     fn closed_branch_content_hidden_attr_overrides_display_flex() {
-        // Cursor Bugbot 指摘（PR #798、High）対応の回帰: branch-content の
-        // base 規則 `display: flex` が UA 既定の `[hidden] { display: none }`
-        // を上書きし、closed でも子ノード列が表示され続ける不具合。`[hidden]`
-        // 属性セレクタでの明示的な `display: none` 上書きが出力されることを
-        // 固定する（[`crate::dialog`] の同型テストと対称）。
+        // branch-content の base 規則 `display: flex` が UA 既定の
+        // `[hidden] { display: none }` を上書きし、closed でも子ノード列が
+        // 表示され続ける不具合。`[hidden]` 属性セレクタでの明示的な
+        // `display: none` 上書きが出力されることを固定する
+        // （[`crate::dialog`] の同型テストと対称）。
         let css = stylesheet();
         assert!(css.contains(r#"[data-scope="tree-view"][data-part="branch-content"][hidden] {"#));
         let rule_start = css
@@ -705,10 +702,10 @@ mod tests {
 
     #[test]
     fn branch_text_has_no_base_rule() {
-        // イシュー #1578: 選択・hover の配色を親から継承させるため、
-        // `branch-text` は base 規則自体を持たない（`serialize_rule` は
-        // 宣言が 1 件もない規則を出力しない契約、`item-text` と同型。旧実装は
-        // `color: fg` を持ち選択時も文字色が変わらない不具合があった）。
+        // 選択・hover の配色を親から継承させるため、 `branch-text` は base
+        // 規則自体を持たない（`serialize_rule` は宣言が 1 件もない規則を
+        // 出力しない契約、`item-text` と同型。`color: fg` を持つと選択時も
+        // 文字色が変わらない）。
         let css = stylesheet();
         assert!(!css.contains(r#"[data-scope="tree-view"][data-part="branch-text"] {"#));
     }
