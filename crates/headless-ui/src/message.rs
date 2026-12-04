@@ -1,7 +1,5 @@
 //! Message（shadcn/ui `Message` 相当）headless コンポーネント（イシュー
-//! #2105、親 #2104、参照軸 #2001。2026-09-07 ユーザー判断（#2153）で確定した
-//! shadcn/ui 主基準 3 者体制のもと `docs/design/component-coverage-map.md`
-//! §12.1 の会話系部品として実装対象になった）。
+//! #2105）。`docs/design/component-coverage-map.md` §12.1 の会話系部品。
 //!
 //! AI チャット UI の「会話 1 発言」を表現する [`root`] / [`avatar`] /
 //! [`header`] / [`content`] / [`footer`] / [`group`] の 6 anatomy パーツを
@@ -12,11 +10,10 @@
 //!
 //! # 会話系 4 部品の共通語彙（本モジュールが最初に確定する正）
 //!
-//! 本イシューは会話系 4 部品（message / bubble（#2108） / attachment（#2111）
-//! / marker（#2114））のうち最初に着手されるものであり、以降の 3 部品が従う
-//! 共通語彙をここで確定する。後続はこの rustdoc と
-//! `crates/pre-styled-ui/tests/data_attr_vocabulary.rs` の契約テストを正
-//! として同じ語彙を再利用する。
+//! 会話系 4 部品（message / bubble（#2108） / attachment（#2111）
+//! / marker（#2114））が従う共通語彙をここで確定する。他の 3 部品はこの
+//! rustdoc と `crates/pre-styled-ui/tests/data_attr_vocabulary.rs` の契約
+//! テストを正として同じ語彙を再利用する。
 //!
 //! - **`data-role`**（[`MessageRole`]）: `user` / `assistant` / `system` の
 //!   3 値。shadcn/ui `Message` の `from` prop に対応する「発言者の役割」を
@@ -49,10 +46,9 @@
 //! （例: 会話全体のスクロールコンテナ、message-scroller #2121 のスコープ）
 //! へ置く契約とする。
 //!
-//! 不採用案（検討記録）: `group` を `role="presentation"`（純 CSS フック）
-//! にする案は `aria-label` を持てず group 単独で意味を持てないため不採用。
-//! `article`/`feed` パターンはイシューが明記する「listitem 相当」という
-//! 要件から外れるため不採用。
+//! 不採用案: `group` を `role="presentation"`（純 CSS フック）にする案は
+//! `aria-label` を持てず group 単独で意味を持てないため不採用。
+//! `article`/`feed` パターンは「listitem 相当」という要件から外れるため不採用。
 //!
 //! # `aria-live`/`aria-busy` を付けない理由
 //!
@@ -68,7 +64,7 @@
 //!
 //! [`avatar`] パーツは `div` のスロットであり、[`crate::avatar`](mod@crate::avatar) の
 //! `Avatar` 状態機械や anatomy を内部で呼び出さない（[`crate::sidebar`](mod@crate::sidebar)
-//! が他 scope を内包しない規則の踏襲）。呼び出し側が中身へ
+//! が他 scope を内包しない規則と同じ）。呼び出し側が中身へ
 //! `avatar::root`/`avatar::image`/`avatar::fallback` 等を自由に組み込む。
 //!
 //! # `group` は連続発言のまとめ（先頭以外の avatar 省略は CSS 側の責務）
@@ -89,8 +85,7 @@
 //!
 //! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`] へ薄く委譲するのみ。
 //! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! Message（recipe・golden）を組み立てる想定（#2106、本イシューのスコープ
-//! 外）。
+//! Message（recipe・golden）を組み立てる想定（#2106）。
 //!
 //! # セキュリティ不変条件
 //!

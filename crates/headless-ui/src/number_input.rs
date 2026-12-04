@@ -1,5 +1,4 @@
-//! NumberInput（数値入力）headless コンポーネント（イシュー #738、親 #736。
-//! 参考サイト突合はイシュー #1613）。
+//! NumberInput（数値入力）headless コンポーネント（イシュー #738）。
 //!
 //! ark-ui の NumberInput
 //!（`.claude/skills/ark-ui/references/components/form/number-input.md`）を
@@ -11,24 +10,23 @@
 //!
 //! # 参考サイト突合（イシュー #1613）
 //!
-//! ark-ui/zag.js の `number-input` machine と突合し、以下を是正した:
+//! ark-ui/zag.js の `number-input` machine と突合した結果、以下を備える:
 //!
-//! - **ValueText パーツ追加**（[`value_text`]/[`NumberInput::value_text`]）。
+//! - **ValueText パーツ**（[`value_text`]/[`NumberInput::value_text`]）。
 //!   参照は 8 パーツ（root/label/control/input/increment-trigger/
 //!   decrement-trigger/scrubber/value-text）だが、本モジュールは Scrubber
 //!   を採らない（下記「スコープ外」節参照）ため 7 パーツとなる。
 //! - **root/control/value-text に `data-readonly`**、**label に
-//!   `data-required`**（zag と同じく label のみ）を追加。`input` は既存で
-//!   すでに両方を持つ。
+//!   `data-required`**（zag と同じく label のみ）。`input` は両方を持つ。
 //! - **`control` に `role="group"`**、`disabled` 時 `aria-disabled="true"`、
-//!   `invalid` 時 `aria-invalid="true"` を追加（`aria-disabled`/
+//!   `invalid` 時 `aria-invalid="true"`（`aria-disabled`/
 //!   `aria-invalid` は WAI-ARIA のグローバル状態・プロパティであり `group`
 //!   ロールで明示的に禁止されていない。zag.js の number-input machine も
 //!   control 相当のコンテナへこれらを出力する慣行に倣う）。
 //! - **`input` に `autocomplete="off"`/`autocorrect="off"`/
-//!   `spellcheck="false"`/`aria-roledescription="numberfield"`** を追加。
+//!   `spellcheck="false"`/`aria-roledescription="numberfield"`**。
 //! - **`"home"`/`"end"` dispatch**（[`NumberInputAction::SetToMin`]/
-//!   [`SetToMax`](NumberInputAction::SetToMax)）を追加（[`crate::slider::Slider`]/
+//!   [`SetToMax`](NumberInputAction::SetToMax)。[`crate::slider::Slider`]/
 //!   [`crate::angle_slider::AngleSlider`] と同型の Home/End キー相当）。
 //!
 //! 非追随（意図的に合わせなかった差分）:
@@ -111,8 +109,7 @@
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - **Scrubber パーツ**: Pointer Lock API 前提（Safari 無効）のため初期実装
-//!   スコープ外とする（イシュー #1613 参照突合でも非追随を継続。
-//!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2「参照元が
+//!   スコープ外とする（`docs/policy/intentional-non-adoption.md` §3.25 規則 2「参照元が
 //!   primitives 層へ持ち込んでいる装飾・アニメーション・レイアウト計測の
 //!   関心は headless-ui へ持ち込まない」に該当するポインタ計測の関心
 //!   であるため）。
@@ -124,13 +121,7 @@
 //! ArrowUp/ArrowDown・Home/End・Enter の DOM 配線（keydown → dispatch）は
 //! `fandhe-frontend-wasm-full` の `number_input` モジュール
 //! （`crate::number_input::wire_number_input_events`/
-//! `wire_number_input_component`）が実装する（PR #1881、イシュー #1613
-//! codex-review P1 是正。当初は「本イシューでも新設しない」としていたが、
-//! 同じくイシュー #1613 で参考サイト突合された
-//! `fandhe-frontend-headless-ui::angle_slider`（イシュー #1601）・
-//! `fandhe-frontend-wasm-full::keynav` の Combobox（イシュー #1071）が
-//! 実際には自身のイシュー内で keydown 配線を新設していた実績と矛盾して
-//! いたため、本モジュールも追随した）。本モジュール自身は SSR 静的
+//! `wire_number_input_component`）が実装する。本モジュール自身は SSR 静的
 //! マークアップと dispatch 契約（`"increment"`/`"decrement"`/`"set"`/
 //! `"clear"`/`"home"`/`"end"`）の提供に留まる（実際の DOM イベント配線は
 //! 引き続き `fandhe-frontend-wasm-full` 側のクレートに閉じる）。
@@ -267,15 +258,13 @@ pub fn label<'a>(
 /// fail-closed に除去する（[`crate::checkbox`] の `STATE_RESERVED`/
 /// `drop_reserved` と同型の防御）。
 ///
-/// PR #1881 レビュー指摘（イシュー #1613）: dedup（呼び出し側指定があれば
-/// 状態側を省略）方式では、呼び出し側が `aria-disabled="false"`/
-/// `aria-invalid="false"` を渡すと `flags.disabled`/`flags.invalid` が
-/// `true` でも状態由来の正しい値が呼び出し側の値で上書きされ、
-/// `data-disabled` や実際の `disabled` input とアクセシビリティツリーの
-/// 状態が矛盾し得た（`.claude/rules/coding-rust.md` 「UI 部品の責務境界」
-/// が要求するアクセシビリティ責務違反）。呼び出し側が任意の値を注入できない
-/// よう、常に `attrs` から該当キーを除去したうえで状態から強制決定する
-/// 方式へ改めた。
+/// 呼び出し側指定があれば状態側を省略する dedup 方式では、呼び出し側が
+/// `aria-disabled="false"`/`aria-invalid="false"` を渡すと
+/// `flags.disabled`/`flags.invalid` が `true` でも状態由来の正しい値が
+/// 上書きされ、`data-disabled` や実際の `disabled` input とアクセシビリティ
+/// ツリーの状態が矛盾し得る（`.claude/rules/coding-rust.md` 「UI 部品の
+/// 責務境界」が要求するアクセシビリティ責務違反）。そのため、常に `attrs` から
+/// 該当キーを除去したうえで状態から強制決定する。
 const CONTROL_RESERVED: &[&str] = &["role", "aria-disabled", "aria-invalid"];
 
 /// 呼び出し側 `attrs` から [`CONTROL_RESERVED`] のキー（ASCII 大文字小文字
@@ -1003,8 +992,7 @@ mod tests {
 
     #[test]
     fn control_caller_role_does_not_override_default() {
-        // PR #1881 レビュー指摘の回帰テスト（イシュー #1613）: `role="group"`
-        // は状態非依存の固定値であり、呼び出し側 `attrs` の同名キーで
+        // `role="group"` は状態非依存の固定値であり、呼び出し側 `attrs` の同名キーで
         // 置き換え不能でなければならない（[`CONTROL_RESERVED`] doc 参照）。
         let html = render(&control(
             NumberInputFlags::default(),
@@ -1018,7 +1006,6 @@ mod tests {
 
     #[test]
     fn control_caller_aria_disabled_and_aria_invalid_do_not_override_state() {
-        // PR #1881 レビュー指摘の回帰テスト（イシュー #1613）:
         // `flags.disabled`/`flags.invalid` が true のとき、呼び出し側
         // `attrs` に `aria-disabled="false"`/`aria-invalid="false"` が
         // 渡されても状態由来の正しい値（`"true"`）が優先されなければ
@@ -1482,8 +1469,7 @@ mod tests {
         assert_eq!(n.value(), Some(5.0));
     }
 
-    /// イシュー #544 PR #570 レビュー指摘と同型の回帰: `decode_action` を
-    /// 経由せず `NumberInputAction::Set` を直接構築して `update()` を呼んでも、
+    /// `decode_action` を経由せず `NumberInputAction::Set` を直接構築して `update()` を呼んでも、
     /// 非有限値が `value` へ混入しない（「有限値または `None`」不変条件を
     /// `update()` 単体でも維持する）。
     #[test]

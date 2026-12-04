@@ -1,5 +1,5 @@
 //! Pagination（ページ送り）headless コンポーネント（イシュー #751、
-//! `docs/api/headless-ui-api.md` §4b.3 の保留を解除。先行判断は #716）。
+//! `docs/api/headless-ui-api.md` §4b.3）。
 //!
 //! ark-ui の Pagination
 //! （`.claude/skills/ark-ui/references/components/collections/pagination.md`
@@ -13,27 +13,24 @@
 //!
 //! # 参考サイトとの突合（イシュー #1655）
 //!
-//! ark-ui の Pagination API Reference には本モジュール初期実装（#751）が
-//! 「スコープ外」としていた [`first_trigger`]/[`last_trigger`] パーツと、
-//! [`item`] の `data-index`（ページ番号を表す存在マーカーではなく実値）が
-//! 存在するため、本イシューで追加した。是正した点・意図的に合わせなかった
+//! ark-ui の Pagination API Reference に合わせた点と、意図的に合わせなかった
 //! 点は以下のとおり。
 //!
-//! 是正した点:
+//! 合わせた点:
 //!
-//! - [`first_trigger`]/[`last_trigger`] パーツを新設（ark の Root Data
+//! - [`first_trigger`]/[`last_trigger`] パーツ（ark の Root Data
 //!   Attributes 表・Anatomy に準拠。[`Pagination::can_prev`]/
 //!   [`Pagination::can_next`] と連動する `disabled`/`aria-disabled`/
 //!   `data-disabled`）。
-//! - [`item`] へ `data-index`（ページ番号の 10 進数文字列）を追加（ark の
+//! - [`item`] の `data-index`（ページ番号の 10 進数文字列。ark の
 //!   Item Data Attributes 表に準拠）。
-//! - [`PaginationAction::First`]/[`PaginationAction::Last`] を追加し
+//! - [`PaginationAction::First`]/[`PaginationAction::Last`] による
 //!   `"first"`/`"last"` dispatch で `page` を `1`/`total_pages` へ直接遷移
-//!   できるようにした（ark の `goToFirstPage`/`goToLastPage` 相当）。
+//!   できる（ark の `goToFirstPage`/`goToLastPage` 相当）。
 //! - 呼び出し側 `attrs` によるフレームワーク固定キー（`data-selected`/
 //!   `data-index`/`aria-current`/`href`/`type`/`disabled`/`aria-disabled`/
 //!   `data-disabled`）の偽装を `drop_reserved`
-//!   で fail-closed に除去する防御を追加（`crate::menu` 等と同型）。
+//!   で fail-closed に除去する（`crate::menu` 等と同型）。
 //!
 //! 意図的に合わせなかった点:
 //!
@@ -52,7 +49,7 @@
 //!   コンポーネント層の責務外（不採用）。
 //! - **`fandhe-frontend-wasm-full` のクリック配線**: `"goto"`/`"next"`/
 //!   `"prev"`/`"first"`/`"last"` を DOM イベントへ接続する処理は別クレート
-//!   責務のためスコープ外のまま（差分メモに記載、後続 Issue 化を提案）。
+//!   責務のためスコープ外。
 //!
 //! # `data-state` を持たない理由
 //!
@@ -109,12 +106,12 @@
 //!   `data-selected`/`data-index`/`aria-current`/`href`/`type`/`disabled`/
 //!   `aria-disabled`/`data-disabled`/`aria-hidden`）は各パーツが
 //!   `drop_reserved` で ASCII 大文字小文字
-//!   無視の完全一致により fail-closed に除去する（イシュー #1655）。
+//!   無視の完全一致により fail-closed に除去する。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - **wasm 層のクリック配線**: `fandhe-frontend-wasm-full` の DOM イベント
-//!   接続は本イシューのスコープ外（他コンポーネント同様、後続責務）。
+//!   接続は本モジュールのスコープ外（他コンポーネント同様、別責務）。
 //! - **キーボードナビゲーション**: ark-ui も roving tabindex 等の独自実装を
 //!   持たないため、ネイティブ `<button>`/`<a>` の既定操作に委ねる（上記
 //!   「参考サイトとの突合」節参照）。
