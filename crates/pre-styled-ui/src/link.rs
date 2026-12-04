@@ -1,10 +1,9 @@
-//! styled Link（headless ラッパー、イシュー #756、#716 追加候補の消化。
-//! #1437 で参照サイト基準へ調整）。
+//! styled Link（headless ラッパー、イシュー #756）。
 //!
-//! `fandhe_frontend_headless_ui::link`（イシュー #756）の唯一の anatomy パーツ
-//! `root` を薄く再利用し、[`stylesheet`] で既定 CSS を追加提供する。薄い
-//! 委譲の根拠・スコープ外事項は [`crate::breadcrumb`]/[`crate::avatar`] の
-//! rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::link` の唯一の anatomy パーツ `root` を薄く
+//! 再利用し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・
+//! スコープ外事項は [`crate::breadcrumb`]/[`crate::avatar`] の rustdoc と
+//! 同じ方針に従う。
 //!
 //! # イシュー #1437 の参照サイト比較（7 軸チェック）
 //!
@@ -16,24 +15,20 @@
 //!
 //! - **サイズ**: chakra Link に size prop はなく周囲の font-size を継承し、
 //!   Radix Themes の `1`〜`9` は Text 共通のタイポグラフィスケールである。
-//!   本フレームワークでも Link 固有の size 軸は追加しない（意図的）。
-//! - **バリアント**: 既存の [`LinkVariant`]（`Plain`（既定）/`Underline`）
-//!   を維持する。Radix の `underline="hover"` 相当（ホバー時のみ下線）は
-//!   3 値目の語彙拡張が必要であり、参照 2 サイトのスクリーンショットでは
-//!   通常状態の下線有無の判別が主眼で hover 専用下線の観測優先度が低い
-//!   ため本イシューでは見送る（別 issue 提案候補、本ファイル末尾
-//!   スコープ外節参照）。`Underline` variant 固有の質感（`text-underline-offset`・
-//!   淡色 `text-decoration-color` 等）も参照スクリーンショットでは通常の
-//!   実線下線と判別できる差が確認できなかったため追加しない。
-//! - **色**: [`crate::recipe::ColorPalette`] 軸（6 値、既定 `Accent`）を
-//!   新設した。base の `color` を
-//!   `var(--fandhe-palette, var(--fandhe-color-accent))` へ変更し、既定
-//!   variant クラス（`Accent`）が常に付与されるため通常は palette 経由で
-//!   解決する（custom テーマ向けフォールバックとして従来の直接
-//!   `--fandhe-color-accent` 参照を残す）。両参照サイトとも Link は
-//!   アクセント色を基調とするため、既定 `Accent` は現行の見た目からの
-//!   乖離がない。
-//! - **状態（hover/focus-visible/transition）**: 新設した。
+//!   Link 固有の size 軸は追加しない（意図的）。
+//! - **バリアント**: [`LinkVariant`]（`Plain`（既定）/`Underline`）を維持する。
+//!   Radix の `underline="hover"` 相当（ホバー時のみ下線）は 3 値目の語彙
+//!   拡張が必要で、参照 2 サイトのスクリーンショットでは通常状態の下線有無の
+//!   判別が主眼のため見送る（別 issue 提案候補、末尾スコープ外節参照）。
+//!   `Underline` 固有の質感（`text-underline-offset`・淡色
+//!   `text-decoration-color` 等）も判別できる差が無く追加しない。
+//! - **色**: [`crate::recipe::ColorPalette`] 軸（6 値、既定 `Accent`）を持つ。
+//!   base の `color` は `var(--fandhe-palette, var(--fandhe-color-accent))`
+//!   で、既定 variant クラス（`Accent`）が常に付与されるため通常は palette
+//!   経由で解決する（custom テーマ向けに直接 `--fandhe-color-accent` 参照を
+//!   フォールバックとして残す）。両参照サイトとも Link はアクセント色を基調と
+//!   するため、既定 `Accent` は現行の見た目からの乖離がない。
+//! - **状態（hover/focus-visible/transition）**:
 //!   - **hover**: `color` を `var(--fandhe-palette-emphasized, ...)` へ
 //!     強調する（[`crate::recipe::hover_surface_declarations`] は面を持つ
 //!     slot 向け規約であり、インラインテキストの Link へ背景を敷くのは
@@ -49,26 +44,22 @@
 //!   概念を持たず（`<a>` に disabled は存在しない）、参照サイトの Link にも
 //!   disabled prop はない。
 //! - **ダーク**: 全宣言が `--fandhe-*` トークン参照のみのため
-//!   `write_dark_declarations` の一元機構に自動追従する（recipe 側の追加
-//!   対応不要）。
+//!   `write_dark_declarations` の一元機構に自動追従する。
 //! - **`data-*`**: 状態を表す新規属性は追加しない（`current` 状態の装飾は
-//!   既存の `aria-current="page"` 条件セレクタのまま）。
+//!   `aria-current="page"` 条件セレクタのまま）。
 //!
 //! # 公開 API の変更（破壊的、イシュー #1437）
 //!
-//! [`LinkProps`] を新設し、`variant`/`palette` をまとめて渡す形へ移行した
-//! （`external`/`current` は headless 層の意味論を薄く反映するのみのため
-//! bool のまま Props フィールドとして保持する）。旧シグネチャ
-//! （個別引数の羅列）は廃止した。
+//! [`LinkProps`] が `variant`/`palette` をまとめて渡す（`external`/`current`
+//! は headless 層の意味論を薄く反映するのみのため bool のまま保持する）。
+//! 旧シグネチャ（個別引数の羅列）は廃止した。
 //!
 //! # `current` 状態の装飾
 //!
 //! [`crate::recipe::StateCondition::AttrEq`] で `aria-current="page"` を
-//! 条件にした装飾（フォント太字化）を `recipe` に登録する。
-//! `fandhe_frontend_headless_ui::link::root` は `current` 引数が `true` の
-//! ときのみ `aria-current="page"` を出力する契約（headless 層 rustdoc
-//! 参照）であるため、本 styled 層は追加の bool 引数を持たず CSS 側の状態
-//! セレクタのみで表現する。
+//! 条件にした装飾（フォント太字化）を `recipe` に登録する。headless
+//! `link::root` が `current` が `true` のときのみ `aria-current="page"` を
+//! 出力する契約のため、styled 層は追加の bool 引数を持たない。
 //!
 //! # セキュリティ不変条件
 //!
