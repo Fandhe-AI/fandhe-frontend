@@ -1,11 +1,11 @@
-//! Dialog のフォーカストラップと trigger 復帰（イシュー #586、親 #584）。
+//! Dialog のフォーカストラップと trigger 復帰。
 //!
-//! `fandhe-frontend-headless-ui` の Dialog（#531）は SSR マークアップ（`data-scope="dialog"`/
+//! `fandhe-frontend-headless-ui` の Dialog は SSR マークアップ（`data-scope="dialog"`/
 //! `data-part="content"`/`aria-modal`/`role`）と開閉状態機械までを提供し、
 //! 「フォーカストラップ・トリガーへのフォーカス復帰は JS ランタイム側
-//! （本クレート）の責務」として明示的にスコープ外としていた
+//! （本クレート）の責務」として明示的にスコープ外としている
 //! （`crates/headless-ui/src/dialog.rs` 冒頭 doc の「スコープ外」節参照）。
-//! 本モジュールはその欠落を埋め、`aria-modal="true"` の content 内へ Tab
+//! 本モジュールはその責務を担い、`aria-modal="true"` の content 内へ Tab
 //! フォーカスを循環させ、閉鎖時にトリガー（または直前のフォーカス位置）へ
 //! フォーカスを復帰させる。
 //!
@@ -158,7 +158,7 @@ mod wiring {
     /// tabbable 候補を収集する `querySelectorAll` セレクタ。WAI-ARIA dialog
     /// パターンで一般的にフォーカス可能とされる要素のみを対象にする。
     ///
-    /// 裸の `[data-autofocus]` は含めない（イシュー #586 レビュー指摘）:
+    /// 裸の `[data-autofocus]` は含めない:
     /// `data-autofocus` は「tabbable 候補の中から初期フォーカス先を選ぶ」
     /// 優先度マーカーであり、それ自体が要素をフォーカス可能にする属性
     /// ではない。裸の `[data-autofocus]` をセレクタに含めると、`<div
@@ -207,8 +207,8 @@ mod wiring {
     }
 
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した）。
+    /// する（REQ-11 gzip バンドルサイズ抑制のため、実装は `crate::dom` へ
+    /// 共通化している）。
     use crate::dom::set_dom_attribute;
 
     /// `content` 自身をプログラム的フォーカスのみ可能にする（Tab 到達順は
@@ -299,7 +299,7 @@ mod wiring {
                     // ボタンが無いダイアログ）。この経路で `prevent_default()`
                     // を呼ばずに早期 return すると、ブラウザの既定動作で Tab が
                     // `aria-modal` content の外へフォーカスを漏らし、トラップが
-                    // 破られる（イシュー #586 レビュー指摘。XSS 等の脆弱性では
+                    // 破られる（XSS 等の脆弱性では
                     // ないが、WAI-ARIA dialog パターン違反によるアクセシビリ
                     // ティ上の欠陥）。
                     // `push_trap`/[`focus_content_itself`] が既に `content` へ

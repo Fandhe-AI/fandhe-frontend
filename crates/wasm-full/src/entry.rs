@@ -1,4 +1,4 @@
-//! 既定実装化のエントリポイント（TASK-11.2d・#77）。
+//! 既定実装化のエントリポイント。
 //!
 //! `Runtime<C: fandhe_frontend_interactive::Component>`（`crate::Runtime`）はジェネリックな
 //! Rust API であり、`#[wasm_bindgen]` はジェネリクスをエクスポートできない
@@ -42,7 +42,7 @@
 //!
 //! 上記の実効 LOC（10 行以内）は `static/wasm-full-init.js`（既定方式 =
 //! ハイドレーション経路の参照実装）として実ファイル化されており、
-//! `xtask check-loc`（イシュー #156）が CI で機械的に検証する。
+//! `xtask check-loc` が CI で機械的に検証する。
 //!
 //! # keydown 配線（`action-keydown` feature）
 //!
@@ -119,7 +119,7 @@ pub fn hydrate(root_id: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
-/// クライアント側ルーティングの起動エントリポイント（イシュー #374）。
+/// クライアント側ルーティングの起動エントリポイント。
 ///
 /// [`crate::nav::start_router`] をそのまま呼ぶ薄いラッパー（`mount`/`hydrate`
 /// と同型の参照実装）。`RUNTIME`（`AppState` の状態管理）とは独立した別系統
@@ -127,7 +127,7 @@ pub fn hydrate(root_id: &str) -> Result<(), JsValue> {
 /// のみを扱う。**起動時点では描画を行わない**（SSR 済み DOM を維持する
 /// 契約は [`crate::nav::start_router`] 側の doc を参照）。`history.
 /// scrollRestoration` を `"manual"` へ設定し、新規遷移は先頭へ・戻る/進むは
-/// 保存済み位置へスクロールを決定的に制御する（イシュー #406、詳細は
+/// 保存済み位置へスクロールを決定的に制御する（詳細は
 /// [`crate::nav::start_router`] 側の doc を参照）。
 ///
 /// # `root_id` の対象（`hydrate`/`mount` とは異なるデモ系統）

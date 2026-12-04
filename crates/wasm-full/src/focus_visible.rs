@@ -1,4 +1,4 @@
-//! hidden-input パターンのフォーカスリング配線（イシュー #709、親 #520）。
+//! hidden-input パターンのフォーカスリング配線。
 //!
 //! Switch（`crates/headless-ui/src/switch.rs`）・RadioGroup
 //! （`crates/headless-ui/src/radio_group.rs`）・Checkbox
@@ -15,8 +15,8 @@
 //! `:focus-visible` 判定が変化するケース（Tab キーでフォーカス後、同じ
 //! コントロールをクリックする操作等）は focusin/focusout のいずれも発火
 //! しないため、pointerdown/mousedown/click でも再評価する
-//! （`wiring::wire_focus_visible` doc 参照、イシュー #709 PR #720 Cursor
-//! Bugbot 指摘）。`fandhe-frontend-pre-styled-ui` はこの属性を CSS セレクタ
+//! （`wiring::wire_focus_visible` doc 参照）。`fandhe-frontend-pre-styled-ui`
+//! はこの属性を CSS セレクタ
 //! （例: `[data-scope="switch"][data-part="control"][data-focus-visible]`）
 //! で参照しフォーカスリングを表現する（`crates/pre-styled-ui/src/switch.rs`/
 //! `radio_group.rs` 参照）。
@@ -67,7 +67,7 @@ pub struct BoundaryCandidate {
 }
 
 /// `(data-scope, data-part)` から、フォーカスリングを反映すべき境界候補の
-/// 優先順位付き列挙への静的マッピング（イシュー #1741）。
+/// 優先順位付き列挙への静的マッピング。
 ///
 /// [`boundary_part_for`] を置き換えるのではなく、その上位互換として追加する
 /// （既存の公開 API を破壊しない 0.x 運用）。配線層 `wiring::resolve_boundary`
@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(boundary_part_for("switch", ""), None);
     }
 
-    // --- boundary_candidates_for（イシュー #1741） ---
+    // --- boundary_candidates_for ---
 
     #[test]
     fn switch_and_radio_group_have_single_candidate_matching_boundary_part_for() {
@@ -232,9 +232,9 @@ mod wiring {
     /// （fail-closed）。
     ///
     /// [`boundary_candidates_for`] が返す候補列を先頭から順に試し、
-    /// `closest` が最初に一致したものを採用する（イシュー #1741。単一
-    /// 候補のみを持つ switch/radio-group は従来と同じ 1 回の `closest`
-    /// 呼び出しに帰着し挙動は不変。checkbox のみ 2 候補目
+    /// `closest` が最初に一致したものを採用する（単一候補のみを持つ
+    /// switch/radio-group は 1 回の `closest` 呼び出しに帰着する。
+    /// checkbox のみ 2 候補目
     /// （`checkbox-group`/`item`）を持ち、単独 checkbox 用の `root` が
     /// 見つからない場合にグループ文脈の `item` へフォールバックする。
     /// 戻り値の scope は候補側の scope（境界パーツの `data-scope`）であり、
@@ -268,8 +268,8 @@ mod wiring {
     }
 
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した）。
+    /// する（REQ-11 gzip バンドルサイズ抑制のため、実装は `crate::dom` へ
+    /// 共通化している）。
     use crate::dom::set_dom_attribute;
 
     /// `boundary` 自身と、その配下で同一 `data-scope` を共有するパーツ
@@ -345,8 +345,8 @@ mod wiring {
     ///   保持したままポインター操作を受けた場合（例: Tab キーでフォーカス
     ///   した後、同じコントロールをクリックする操作）、フォーカスイベントは
     ///   一切発火しないため focusin/focusout だけでは `:focus-visible` の
-    ///   状態変化を検知できず `data-focus-visible` が blur まで残留する
-    ///   （Cursor Bugbot 指摘、イシュー #709 PR #720）。この 3 イベントは
+    ///   状態変化を検知できず `data-focus-visible` が blur まで残留する。
+    ///   この 3 イベントは
     ///   マウス/タッチ/ペン操作の開始から完了までを跨いで発火するため、
     ///   いずれかの時点でブラウザの `:focus-visible` 内部判定が更新され
     ///   次第 [`sync_focus_visible`]（`allow_removal = true`、双方向評価）
