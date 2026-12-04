@@ -1,15 +1,11 @@
-//! `navbar-with-search` block（イシュー #2929。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下）。対応表 ID R0162（代表）を
-//! 軸に、集約元 6 件（R1090/R1091/R1094/R0161/R0162/R0580）の差分を、本
-//! Demo の 3 レイアウト並記（+ 狭幅実演用の `narrow` インスタンス、後述）と
-//! 原稿の「集約元との差分メモ」節（取得手段・ファイル名は記載しない、
-//! [`super::navbar_app_links`] と同じライセンス上の転記制限）で読み取れる
-//! ようにする。
+//! `navbar-with-search` block（Application/Navbar）。対応表 ID R0162（代表）を軸に、集約元 6 件
+//! （R1090/R1091/R1094/R0161/R0162/R0580）の差分を、本 Demo の 3 レイアウト並記（+ 狭幅実演用の `narrow`
+//! インスタンス）と原稿の「集約元との差分メモ」節で読み取れるようにする（取得手段・ファイル名は記載しない。
+//! [`super::navbar_app_links`] と同じライセンス上の転記制限）。
 //!
 //! # 構成（検索欄付きの 1 段アプリナビバー）
 //!
-//! [`super::navbar_app_links`] の「リンク群 + アクション」に対し、本 block
-//! は検索欄の置き方 3 通りを並記する。
+//! [`super::navbar_app_links`] の「リンク群 + アクション」に対し、検索欄の置き方 3 通りを並記する。
 //!
 //! | variant | 構成 | 対応 ID |
 //! |---|---|---|
@@ -19,49 +15,38 @@
 //!
 //! # 使用部品
 //!
-//! `input-group` / `input` / `navigation-menu` / `button` / `avatar` /
-//! `menu` / `icon` の 7 部品に加え、検索欄のアクセシブルラベル付けに
-//! `field`（`visually_hidden` と組み合わせる、[`super::super::hero`] の
-//! `hero_search` と同型）を使う（[`BLOCK`] の `parts` に一致させる契約）。
-//! `links-end` レイアウトの 2 インスタンス（`links-end`/`narrow`）のみ
-//! `navigation-menu` を持つ。
+//! `input-group` / `input` / `navigation-menu` / `button` / `avatar` / `menu` / `icon` の 7 部品に加え、
+//! 検索欄のアクセシブルラベル付けに `field`（`visually_hidden` と組み合わせる。[`super::super::hero`] の
+//! `hero_search` と同型）を使う（[`BLOCK`] の `parts` に一致させる契約）。`navigation-menu` を持つのは
+//! `links-end` レイアウトの 2 インスタンス（`links-end`/`narrow`）のみ。
 //!
 //! # 検索欄は全幅で常時表示する
 //!
-//! 検索アイコンボタンへの折りたたみ（無 JS では開けず検索欄へ到達不能に
-//! なる、イシュー #2929 PR レビュー指摘）は行わず、`< 48rem` を含む全幅で
-//! 検索欄ラッパーを常時表示する。`links-end` のナビは狭幅で折り返すのみと
-//! し、ハンバーガー化はしない（使用部品 7 件の契約外のため collapsible は
-//! 持ち込まない）。`narrow` インスタンスは
-//! [`super::navbar_app_links`] と同型の `data-blocks-navbar-with-search-
-//! frame="narrow"` で Demo 枠を強制的に `< 48rem` に固定し、検索欄が実際の
-//! 狭幅でも操作可能であることを示す（レイアウト分岐のための特別扱いは
+//! 検索アイコンボタンへの折りたたみは無 JS では開けず検索欄へ到達不能になるため行わず、`< 48rem` を含む
+//! 全幅で検索欄ラッパーを常時表示する。`links-end` のナビは狭幅で折り返すのみでハンバーガー化はしない
+//! （使用部品 7 件の契約外のため collapsible は持ち込まない）。`narrow` インスタンスは
+//! [`super::navbar_app_links`] と同型の `data-blocks-navbar-with-search-frame="narrow"` で Demo 枠を
+//! `< 48rem` に固定し、狭幅でも検索欄が操作可能であることを示す（レイアウト分岐のための特別扱いは
 //! [`LAYOUT_CSS`] に残らない）。
 //!
 //! # id と ARIA の一意性
 //!
-//! 検索欄の `id`（`FieldProps::id`）とアバターメニューの `content_id` は
-//! variant ごとに `blocks-navbar-with-search-query-{variant}` /
-//! `blocks-navbar-with-search-profile-menu-{variant}` と一意にする
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。
-//! `links-end`/`narrow` が持つ `nav` の `aria-label` も variant ごとに
-//! `メインナビゲーション（{variant}）` と一意にする（[`super::navbar_app_links`]
-//! と同じ判断。固定文言のままでは同一 Demo ページに navigation landmark が
-//! 2 つ重複し、スクリーンリーダー等で区別できなくなる、イシュー #2929 PR
-//! レビュー指摘）。
+//! 検索欄の `id`（`FieldProps::id`）とアバターメニューの `content_id` は variant ごとに
+//! `blocks-navbar-with-search-query-{variant}` / `blocks-navbar-with-search-profile-menu-{variant}` と一意にする
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。`links-end`/`narrow` の `nav` の
+//! `aria-label` も `メインナビゲーション（{variant}）` と一意にする（固定文言だと同一ページで navigation
+//! landmark が重複し区別できない。[`super::navbar_app_links`] と同じ）。
 //!
 //! # 無 JS のため全アクションを disabled 固定
 //!
-//! 通知・アバターメニュー trigger はいずれも `disabled: true` で押しても
-//! 何も起きないことを明示し、[`LAYOUT_CSS`] の `[data-disabled]` 複合
-//! セレクタで `opacity: 1; cursor: default;` に中和して通常状態と同じ見た目
-//! に保つ（[`super::navbar_app_links`] と同じ判断）。
+//! 通知・アバターメニュー trigger は `disabled: true` で押しても何も起きないことを明示し、[`LAYOUT_CSS`] の
+//! `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に中和して通常状態と同じ見た目に保つ
+//! （[`super::navbar_app_links`] と同じ）。
 //!
 //! # `<form>`/`href="#"`/`data:` を持たない
 //!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な
-//! 合成例。`href` は自リポジトリ・自組織の実在 URL に限る。検索欄は
-//! `<form>` を持たず送信先も持たない。文言はすべて架空の日本語。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な合成例。`href` は自リポジトリ・自組織の
+//! 実在 URL に限る。検索欄は `<form>` を持たず送信先も持たない。文言はすべて架空の日本語。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -506,8 +491,7 @@ mod tests {
     /// 付くため、1 nav あたり 8 件（root/list/item×3/link×3、アイテム数は
     /// モジュール doc の `nav()` 定義に従う）× 2 variant = 16 件が正しい
     /// 期待値である。`aria-label` は variant ごとに一意（`メインナビゲー
-    /// ション（{variant}）`）であること（イシュー #2929 PR レビュー指摘:
-    /// 固定文言では landmark が重複する）。
+    /// ション（{variant}）`）であること（固定文言では landmark が重複する）。
     #[test]
     fn links_end_and_narrow_have_navigation_menu() {
         let html = render(&demo());
@@ -578,8 +562,7 @@ mod tests {
 
     /// `narrow` インスタンスのみ frame 属性を持ち、Demo 枠を強制的に狭幅へ
     /// 固定すること。検索欄は全幅で常時表示（`display: none` を一切持たない）
-    /// のため、狭幅専用の表示オーバーライドは不要である（イシュー #2929 PR
-    /// レビュー指摘の是正: 狭幅でも検索欄が操作可能であることを示す）。
+    /// のため、狭幅専用の表示オーバーライドは不要である（狭幅でも検索欄が操作可能であることを示す）。
     #[test]
     fn only_narrow_instance_has_the_frame_attribute() {
         let html = render(&demo());

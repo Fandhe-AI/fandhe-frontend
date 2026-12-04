@@ -1,86 +1,60 @@
-//! `help-center-collection-grid` block（イシュー #2975。Application /
-//! Help Center カテゴリ）。パンくず + 見出しの下に、ヘルプ
-//! 記事コレクションをカードのグリッドで並べる合成例。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す（`profile_detail_datalist.rs`
-//! 〔イシュー #2937〕と同じ扱い）。
+//! `help-center-collection-grid` block（Application / Help Center）。パンくず + 見出しの下に、
+//! ヘルプ記事コレクションをカードのグリッドで並べる合成例。原稿には対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
-//! `breadcrumb` / `heading` / `text` / `card` / `icon` / `stat` / `avatar` /
-//! `link` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `breadcrumb` / `heading` / `text` / `card` / `icon` / `stat` / `avatar` / `link` の 8 部品のみ
+//! （[`BLOCK`] の `parts` に一致させる契約。`tests/blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
-//! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
+//! # 2 版と集約元の対応
 //!
-//! - **A（代表構成）**: R0116（主参照）+ R0117（細部差のみ、Demo 上は
-//!   分離しない）。輪郭カード（[`fandhe_frontend_pre_styled_ui::card::CardVariant::Outline`]）
-//!   6 枚をグリッドで並べ、各カードはアイコン・題名（リンク化）・説明・
-//!   記事数（`stat`）を持つ
-//! - **B（著者アバター群 + 浮き上がりカード + ヘッダー）**: R0118（著者
-//!   アバター群）+ R0119（浮き上がりカード + ヘッダー）。浮き上がりカード
-//!   （[`fandhe_frontend_pre_styled_ui::card::CardVariant::Elevated`]）3 枚
-//!   + ヘッダー行に「すべて見る」リンクを併記する
+//! - **A（代表構成）**: R0116（主参照）+ R0117（細部差のみ、Demo 上は分離しない）。輪郭カード
+//!   （[`fandhe_frontend_pre_styled_ui::card::CardVariant::Outline`]）6 枚をグリッドで並べ、各カードは
+//!   アイコン・題名（リンク化）・説明・記事数（`stat`）を持つ。
+//! - **B（著者アバター群 + 浮き上がりカード + ヘッダー）**: R0118（著者アバター群）+ R0119
+//!   （浮き上がりカード + ヘッダー）。浮き上がりカード
+//!   （[`fandhe_frontend_pre_styled_ui::card::CardVariant::Elevated`]）3 枚 + ヘッダー行に「すべて見る」リンク。
 //!
 //! # グリッド列数を `@container` で切り替える理由
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-help-center-collection-grid-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅 `48rem` 未満で 2 列、`32rem` 未満で
-//! 1 列へ切り替える。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。[`LAYOUT_CSS`] のラッパー
+//! `.blocks-help-center-collection-grid-stack` に `container-type: inline-size` を宣言し、
+//! コンテナ幅 `48rem` 未満で 2 列、`32rem` 未満で 1 列にする。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::avatar::root`]・
-//! [`fandhe_frontend_pre_styled_ui::avatar::group`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`]・
-//! [`fandhe_frontend_pre_styled_ui::stat::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-help-center-collection-grid-*`）。ラッパー
-//! （スタック・見出し行・グリッド・アイコン枠）は素の `<div>` のため
-//! `class="blocks-help-center-collection-grid-*"` を使う。
+//! `card::root`・`avatar::root`・`avatar::group`・`link::root`・`stat::root`（いずれも
+//! `fandhe_frontend_pre_styled_ui`）は `drop_class_attr` で呼び出し側 `class` を除去するため、
+//! CSS フックは `data-blocks-help-center-collection-grid-*` で渡す。ラッパー（スタック・見出し行・
+//! グリッド・アイコン枠）は素の `<div>` なので `class="blocks-help-center-collection-grid-*"` を使う。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり、`<form>` を出力しない静的表示のみで、送信処理・送信先を持たない。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! `icon::icon` + `el("path", ...)` による線画（`stroke="currentColor"`,
-//! `fill="none"`）のみで構成する（`profile_detail_datalist` と同型の
-//! 判断）。各カードの題名リンクが可視テキストを持つため、アイコン自体は
-//! 装飾用途（`IconProps::default()` の `label: None` → `aria-hidden`）とし、
+//! `icon::icon` + `el("path", ...)` の線画（`stroke="currentColor"`, `fill="none"`）のみ。題名リンクが
+//! 可視テキストを持つため、アイコンは装飾（`IconProps::default()` の `label: None` → `aria-hidden`）で
 //! アクセシブルネームの供給は求めない。
 //!
 //! # `avatar::group` を `aria-hidden` にする理由
 //!
-//! 版 B のフッター著者アバター群は記事数（`stat`）と併記する装飾情報で
-//! あり、特定個人を示す意味を持たせないため `aria-hidden="true"` を付与
-//! する（`card_media_footer.rs::members_footer` と同型の判断）。
+//! 版 B のフッター著者アバター群は記事数（`stat`）と併記する装飾情報で、特定個人を示さないため
+//! `aria-hidden="true"` を付ける。
 //!
-//! # `href="#"` は使わない（`blog_grid_image.rs`「href の方針」節と同型）
+//! # `href="#"` は使わない
 //!
-//! 題名リンク・「View all」リンクはいずれもサイト内に実在する索引ページ
-//! （`/guides/<slug>/`・`/api/`・`/guides/`）への相対パスを使う。注目
-//! コレクションはすべて `/guides/` 配下のため、「View all」は表示文言と
-//! 遷移先を一致させて `/guides/` 索引へ向ける
-//! （`linkcheck::check_links` が `crates/docs-site/tests/support/shared_site.rs`
-//! 経由で fail-closed に検証する）。`external: true` は付けない
-//! （reverse tabnabbing 面を持たない）。
+//! 題名リンク・「View all」リンクはサイト内に実在する索引ページ（`/guides/<slug>/`・`/api/`・`/guides/`）
+//! への相対パス。注目コレクションはすべて `/guides/` 配下のため、「View all」は表示文言と遷移先を
+//! 一致させて `/guides/` 索引へ向ける（`linkcheck::check_links` が `tests/support/shared_site.rs`
+//! 経由で fail-closed に検証する）。`external: true` は付けない（reverse tabnabbing 面を持たない）。
 //!
 //! # ダミー素材について
 //!
-//! コレクション名・説明文は独自の英語ダミー文言（実企業名・実クレデン
-//! シャル・PII は含まない）。著者アバターの `alt` は
-//! `crate::blocks::dummy_assets::PERSON_NAMES` を使う。アバター画像は
-//! ビルド時生成の同梱 SVG（[`dummy_assets::AVATAR_SRC`]）を使う（外部
-//! URL・`data:` URI は使わない）。
+//! コレクション名・説明文は独自の英語ダミー文言（実企業名・実クレデンシャル・PII を含まない）。
+//! 著者アバターの `alt` は `crate::blocks::dummy_assets::PERSON_NAMES`、画像はビルド時生成の同梱 SVG
+//! （[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

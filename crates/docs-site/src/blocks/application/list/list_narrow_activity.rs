@@ -1,72 +1,52 @@
-//! `list-narrow-activity` block（イシュー #2922。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、対応表 ID R1295（代表構成）/R1296
-//! （コミット活動を 1 行に要約した版）の 2 件を構造の参照元とする合成例。
-//! サイドパネルや補助カラムのような狭い幅に置くアクティビティリスト。
-//! 各行は小さなアバター・1 行目（名前と時刻）・2 行目（本文または作業
-//! 内容）で構成する。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
+//! `list-narrow-activity` block（対応表 ID R1295〔代表構成〕/R1296〔コミット活動を 1 行に要約した版〕を
+//! 構造の参照元とする合成例）。サイドパネルや補助カラムのような狭い幅に置くアクティビティリスト。
+//! 各行は小さなアバター・1 行目（名前と時刻）・2 行目（本文または作業内容）で構成する。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `list` / `avatar` / `text` の 3 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `list` / `avatar` / `text` の 3 部品のみ（[`BLOCK`] の `parts` に一致させる契約。
+//! `tests/blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
 //! # 2 参照 ID の畳み込み方（Demo は 2 インスタンス）
 //!
-//! - **代表版**（`data-blocks-list-narrow-activity-variant="activity"`。
-//!   R1295 が主参照）: 名前・時刻・本文の行を並べる。本文は
-//!   `-webkit-line-clamp: 2` で 2 行に省略する。
-//! - **コミット要約版**（`data-blocks-list-narrow-activity-variant=
-//!   "commits"`。R1296 が集約元）: 名前・時刻・作業内容 1 行要約を並べる。
-//!   要約は `white-space: nowrap` + `text-overflow: ellipsis` で 1 行に
-//!   切り詰める。
+//! - **代表版**（`data-blocks-list-narrow-activity-variant="activity"`、R1295 が主参照）: 名前・時刻・本文の行。
+//!   本文は `-webkit-line-clamp: 2` で 2 行に省略する。
+//! - **コミット要約版**（`data-blocks-list-narrow-activity-variant="commits"`、R1296 が集約元）:
+//!   名前・時刻・作業内容 1 行要約。`white-space: nowrap` + `text-overflow: ellipsis` で 1 行に切り詰める。
 //!
-//! いずれも省略は CSS だけで行い、DOM には全文が残る（スクリーンリーダーは
-//! 全文を読める）。
+//! 省略は CSS だけで行い、DOM には全文が残る（スクリーンリーダーは全文を読める）。
 //!
 //! # 静的表示（無 JS、架空データ固定）
 //!
-//! [`ACTIVITY_ENTRIES`]/[`COMMIT_ENTRIES`] は呼び出しごとに同一の `Node` を
-//! 生成する純関数（[`demo`]）が参照するだけの固定配列であり、状態機械・
-//! フォーム・データ取得を一切持たない。
+//! [`ACTIVITY_ENTRIES`]/[`COMMIT_ENTRIES`] は純関数（[`demo`]）が参照する固定配列で、
+//! 状態機械・フォーム・データ取得を持たない。
 //!
 //! # `<form>` を持たない・`id` 属性を持たない理由
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンも置かない。2 インスタンス（activity/commits）を同一
-//! ページへ並べるが、`id`/`aria-controls`/`aria-labelledby` を一切出力しない
-//! ため重複・宙に浮いた参照は発生しない（`aria-label` のみで各リストの
-//! アクセシブルネームを与える）。文言・人名・日時はすべて架空のもの
-//! （実在の人物・企業・PII を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械・ボタンを持たない。2 インスタンス（activity/commits）を同一ページへ並べるが、
+//! `id`/`aria-controls`/`aria-labelledby` を出力しないため重複・宙に浮いた参照は発生しない
+//! （`aria-label` のみで各リストのアクセシブルネームを与える）。文言・人名・日時は架空（実在の人物・企業・PII を含まない）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、本 block では前者を `styled_text` へ別名 import する
-//! （`feed_comments_timeline` と異なり、本 block は 2 行目本文に styled
-//! `text` を使うため衝突を避ける必要がある）。1 行目（名前・時刻）は
-//! core の `div`/`span`/`el` のみで組み、`text::text` は 2 行目にだけ使う。
+//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組む styled パート関数）と
+//! `fandhe_frontend_core::text`（テキストノード生成）が同名のため、前者を `styled_text` へ別名 import する。
+//! 1 行目（名前・時刻）は core の `div`/`span`/`el` のみで組み、`text::text` は 2 行目にだけ使う。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `list::root`/`avatar::root`/`text::text` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-list-narrow-activity-*` 属性で
-//! 渡す。素の `div`/`span`/`time` には `.blocks-list-narrow-activity-*`
-//! クラスセレクタを使う（`feed_comments_timeline` と同じ判断）。
+//! `list::root`/`avatar::root`/`text::text` は `drop_class_attr` で呼び出し側 `attrs` の `class` を除去するため、
+//! フックは `data-blocks-list-narrow-activity-*` 属性で渡す。素の `div`/`span`/`time` には
+//! `.blocks-list-narrow-activity-*` クラスセレクタを使う。
 //!
 //! # `list` recipe の item 余白を上書きする理由
 //!
-//! `pre-styled-ui` の `list` recipe は item に `margin-block:
-//! var(--fandhe-space-1)` を既定で与えるが、本 block は行間に区切り線
-//! （border-top）を挟む密な一覧を志向するため、詳細度
-//! `.blocks-list-narrow-activity-panel [data-blocks-list-narrow-activity-item]`
-//! （複合セレクタで recipe の単一 `[data-part="item"]` 宣言より詳細度を
-//! 上げる）で上書きする。
+//! recipe は item に `margin-block: var(--fandhe-space-1)` を既定で与えるが、本 block は行間に区切り線
+//! （border-top）を挟む密な一覧にするため、複合セレクタ
+//! `.blocks-list-narrow-activity-panel [data-blocks-list-narrow-activity-item]` で詳細度を上げて上書きする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -339,43 +319,20 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `list_narrow_activity` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。
+/// `list_narrow_activity` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
 ///
-/// # パネル幅の固定
-///
-/// 各パネルは `width: 20rem; max-width: 100%;` で固定し、狭い画面幅では
-/// `max-width` により縮小させる（`flex-wrap: wrap` と併用し、2 パネルが
-/// 収まらない幅では縦積みに折り返す）。
-///
-/// # 行の grid
-///
-/// アバター列（`auto`）| 本文列（`minmax(0, 1fr)`）の 2 列。`min-width: 0`
-/// を本文列（`main`）に与え、`text-overflow: ellipsis`/`line-clamp` が
-/// 実際に効くようにする（`minmax(0, 1fr)` だけでは孫要素の `min-width`
-/// 既定値 `auto` により省略が効かないため、`main` 自身にも明示する）。
-///
-/// `list` recipe の `ListVariant::Plain` item は `display: flex` の
-/// row 方向コンテナだが、flex item である本 grid（`row`）自身は既定の
-/// `flex-grow: 0` のままでは内容幅にしか広がらず、短いエントリで
-/// `header` の `justify-content: space-between` が効く前の余白が狭く
-/// タイムスタンプの縦位置が行ごとに揃わない。`flex: 1 1 auto;
-/// min-width: 0;` を明示して item の残り幅いっぱいに `row` を広げ、
-/// header 内の space-between が item 全幅を基準に効くようにする。
-///
-/// # 本文の 2 行クランプ・要約の 1 行切り詰め
-///
-/// `-webkit-line-clamp: 2`（`blog_grid_text` と同じ書き方）と
-/// `white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` を
-/// それぞれ専用の `data-*` フックへ適用する。
-///
-/// # item 間の区切り線・余白の上書き
-///
-/// `list` recipe の item 既定余白（`margin-block: var(--fandhe-space-1)`）
-/// を、詳細度で確実に勝つ複合セレクタ
-/// （`.blocks-list-narrow-activity-panel [data-blocks-list-narrow-activity-item]`）
-/// で上書きし、`border-top` による区切り線を追加する（モジュール doc
-/// 「`list` recipe の item 余白を上書きする理由」節）。
+/// - パネル幅: `width: 20rem; max-width: 100%;` で固定し、`flex-wrap: wrap` と併用して、
+///   2 パネルが収まらない幅では縦積みに折り返す。
+/// - 行の grid: アバター列（`auto`）| 本文列（`minmax(0, 1fr)`）。`ellipsis`/`line-clamp` を効かせるため
+///   本文列（`main`）自身にも `min-width: 0` を与える（孫要素の `min-width: auto` で省略が効かないため）。
+/// - 行の幅: `ListVariant::Plain` の item は flex の row 方向で、grid（`row`）が内容幅にしか広がらないと
+///   `header` の `space-between` が効かずタイムスタンプの縦位置が揃わない。`flex: 1 1 auto; min-width: 0;`
+///   で item の残り幅いっぱいに広げる。
+/// - 省略: 本文は `-webkit-line-clamp: 2`、要約は `white-space: nowrap; overflow: hidden;
+///   text-overflow: ellipsis;` を専用の `data-*` フックへ適用する。
+/// - item 間: recipe の item 既定余白（`margin-block: var(--fandhe-space-1)`）を複合セレクタ
+///   `.blocks-list-narrow-activity-panel [data-blocks-list-narrow-activity-item]` で上書きし、
+///   `border-top` の区切り線を追加する（モジュール doc「`list` recipe の item 余白を上書きする理由」節）。
 const LAYOUT_CSS: &str = "\
 .blocks-list-narrow-activity-layout {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-list-narrow-activity-panel {\n  width: 20rem;\n  max-width: 100%;\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-md, 0.375rem);\n  padding: var(--fandhe-space-4);\n}\n\
@@ -445,8 +402,7 @@ mod tests {
         );
     }
 
-    /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

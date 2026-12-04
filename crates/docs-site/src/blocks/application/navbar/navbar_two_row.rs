@@ -1,26 +1,18 @@
-//! `navbar-two-row` block（イシュー #2928。親トラッキング #2730 系
-//! 「Blocks 目的別パーツ拡充（phase:3）」配下）。対応表 ID R1093（主参照）
-//! を軸に、R1092（暗色配色のみ差）/ R0158（中央にセカンダリタブ）/
-//! R0155（ハンバーガー左端の多階層・ドキュメントサイト向け 2 段版）の
-//! 差分を、本 Demo の 2 variant 並記と本節の判断メモで読み取れるように
-//! する（取得手段・ファイル名・内部コンポーネント識別子は記載しない、
-//! `navbar_app_links` と同じライセンス上の転記制限。詳細は
-//! `site/blocks/navbar-two-row.md` の「集約元との差分メモ」節）。
+//! `navbar-two-row` block（Application/Navbar）。対応表 ID R1093（主参照）を軸に、R1092（暗色配色のみ差）/
+//! R0158（中央にセカンダリタブ）/ R0155（ハンバーガー左端の多階層・ドキュメントサイト向け 2 段版）の差分を
+//! 本 Demo の 2 variant 並記で読み取れるようにする（取得手段・ファイル名・内部コンポーネント識別子は記載しない。
+//! `navbar_app_links` と同じライセンス上の転記制限。詳細は `site/blocks/navbar-two-row.md` の「集約元との差分メモ」節）。
 //!
 //! # 構成（2 段構成のアプリ用ナビバー）
 //!
-//! 1 段目にロゴ・中央の検索欄・通知ボタン・プロフィールメニューを置き、
-//! 2 段目にセカンダリナビを置く。広い幅では 2 段目を常時表示し、狭い幅
-//! では [`super::navbar_app_links`] と同じ判断で 2 段目をハンバーガーの
-//! 常時展開パネルへ畳む（狭幅でも到達可能にする、`header_simple_bar` と
-//! 同じ確定パターン）。
+//! 1 段目にロゴ・中央の検索欄・通知ボタン・プロフィールメニュー、2 段目にセカンダリナビを置く。広い幅では
+//! 2 段目を常時表示し、狭い幅では [`super::navbar_app_links`] と同じ判断で 2 段目をハンバーガーの常時展開
+//! パネルへ畳む（狭幅でも到達可能にする）。
 //!
 //! # 使用部品
 //!
-//! `input-group` / `input` / `navigation-menu` / `tab-nav` / `button` /
-//! `avatar` / `menu` / `icon` / `collapsible` の 9 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `input-group` / `input` / `navigation-menu` / `tab-nav` / `button` / `avatar` / `menu` / `icon` /
+//! `collapsible` の 9 部品のみ（[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
 //! # 2 variant の並記
 //!
@@ -31,61 +23,44 @@
 //!
 //! # 2 段目に `tabs` ではなく `tab-nav` を使う判断
 //!
-//! イシュー本文の部品案は `tabs` だが、無 JS の docs サイトでは
-//! [`fandhe_frontend_pre_styled_ui::tabs::tabs`]（`role="tab"` + content
-//! パネル必須の切替 UI）が実際には切り替わらない
-//! （`crates/docs-site/src/component_specs_overlay.rs` の
-//! `feature_tabs_panel` が同じ理由で実物 `tabs::tabs` を不採用にした先例）。
-//! セカンダリ「ナビ」はページ遷移用のリンク集合であり、`aria-current`
-//! を持つ [`fandhe_frontend_pre_styled_ui::tab_nav`] の方が意味論的にも
-//! 正しいため、`tabs-center` variant では `tab-nav` を用いる。
+//! 無 JS の docs サイトでは [`fandhe_frontend_pre_styled_ui::tabs::tabs`]（`role="tab"` + content パネル必須の
+//! 切替 UI）は実際には切り替わらない（`component_specs_overlay.rs` の `feature_tabs_panel` が同じ理由で
+//! 実物 `tabs::tabs` を不採用にした先例）。セカンダリ「ナビ」はページ遷移用のリンク集合で、`aria-current` を持つ
+//! [`fandhe_frontend_pre_styled_ui::tab_nav`] の方が意味論的に正しいため、`tabs-center` では `tab-nav` を用いる。
 //!
 //! # 狭幅パネルは常時展開・2 段目行は広幅で非表示
 //!
-//! [`super::navbar_app_links`]/`header_simple_bar` と同じ確定パターンで、
-//! ハンバーガーは `collapsible::trigger(OpenState::Open, disabled: true,
-//! …)`（押しても何も起きないが常に到達可能）とし、
-//! `collapsible::content(OpenState::Open, true, …)` の常時展開パネルへ
-//! 2 段目ナビの `Node::clone()` を渡す。画面幅ではなく Demo 枠自体の幅で
-//! 切り替えるため `@media` ではなく `@container`（`navbar_app_links` と
-//! 同じ判断）を用い、`>= 48rem` ではパネル・ハンバーガーを非表示にし、
-//! `< 48rem`（既定）では 2 段目の行自体を非表示にする（非表示側は
-//! `display: none` で a11y ツリーから除外されるため、同一リンクの重複は
-//! 実害を持たない）。
+//! ハンバーガーは `collapsible::trigger(OpenState::Open, disabled: true, …)`（押しても何も起きないが常に到達可能）、
+//! `collapsible::content(OpenState::Open, true, …)` の常時展開パネルへ 2 段目ナビの `Node::clone()` を渡す。
+//! Demo 枠自体の幅で切り替えるため `@media` ではなく `@container` を用い、`>= 48rem` ではパネル・ハンバーガーを、
+//! `< 48rem`（既定）では 2 段目の行自体を `display: none` にする（a11y ツリーから除外されるため同一リンクの
+//! 重複は実害を持たない）。
 //!
 //! # `id`/`aria-label` の一意性
 //!
-//! `menu` の `content_id`・ハンバーガーパネルの `id`・検索欄の `id`・
-//! ナビ/タブ群の `aria-label` はいずれも variant ごとに suffix を分けて
-//! 一意にする（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! 契約、`crate::blocks` モジュール doc 参照）。
+//! `menu` の `content_id`・ハンバーガーパネルの `id`・検索欄の `id`・ナビ/タブ群の `aria-label` は variant ごとに
+//! suffix を分けて一意にする（`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
+//! `crate::blocks` モジュール doc 参照）。
 //!
 //! # 無 JS のため全アクションを disabled 固定
 //!
-//! ハンバーガー・通知・プロフィール trigger はいずれも `disabled: true`
-//! で押しても何も起きないことを明示し、[`LAYOUT_CSS`] の
-//! `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に
-//! 中和して通常状態と同じ見た目に保つ。検索欄（[`search_box`]）も
-//! `FieldProps`/`InputGroupProps` の両方を `disabled: true` にして入力
-//! 不能にし、送信先を持たず `<form>` へは包まない。無効化に伴い
-//! `field`/`input` パート・`input-group`/`addon` パート（検索アイコン）
-//! が自前で持つ `opacity: 0.5` も、上記アクション群と同じく
-//! [`LAYOUT_CSS`] の `[data-blocks-navbar-two-row-search]` 配下の
-//! `[data-disabled]` 複合セレクタで `opacity: 1;` に中和する
-//! （中和しないと検索欄だけ他のアクションより薄く見える不整合になる）。
+//! ハンバーガー・通知・プロフィール trigger は `disabled: true` で押しても何も起きないことを明示し、
+//! [`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に中和して通常状態と同じ
+//! 見た目に保つ。検索欄（[`search_box`]）も `FieldProps`/`InputGroupProps` の両方を `disabled: true` にして
+//! 入力不能にし、送信先を持たず `<form>` へは包まない。`field`/`input`・`input-group`/`addon`（検索アイコン）が
+//! 自前で持つ `opacity: 0.5` も、`[data-blocks-navbar-two-row-search]` 配下の `[data-disabled]` 複合セレクタで
+//! `opacity: 1;` に中和する（しないと検索欄だけ他のアクションより薄く見える）。
 //!
 //! # `<form>`/`href="#"`/`data:` を持たない
 //!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な
-//! 合成例。`href` は自リポジトリ・自組織の実在 URL とサイト内相対パス
-//! （現在地リンクの `./`）に限る。文言はすべて架空の日本語。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な合成例。`href` は自リポジトリ・自組織の
+//! 実在 URL とサイト内相対パス（現在地リンクの `./`）に限る。文言はすべて架空の日本語。
 //!
 //! # 暗色配色（R1092）はサイトのテーマトグルに追随させる
 //!
-//! R1092 は R1093 と暗色配色のみが異なる集約元であり、block 固有の色を
-//! 追加で持ち込まない（[`LAYOUT_CSS`] は `--fandhe-*` トークンのみ参照
-//! するため、docs サイトのヘッダーにあるテーマトグルで自動的に暗色へ
-//! 追随する）。Demo へ暗色専用インスタンスは並記しない。
+//! R1092 は R1093 と暗色配色のみが異なる集約元で、block 固有の色を持ち込まない（[`LAYOUT_CSS`] は
+//! `--fandhe-*` トークンのみ参照するため、ヘッダーのテーマトグルで自動的に暗色へ追随する）。
+//! 暗色専用インスタンスは並記しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -612,8 +587,8 @@ mod tests {
 
     /// 検索欄の `field`/`input` パート・`input-group`/`addon`
     /// パート（検索アイコン）が、無効化に伴う自前の `opacity: 0.5`
-    /// フェードを [`LAYOUT_CSS`] で中和していること（Cursor Bugbot
-    /// 指摘、検索欄だけ他のアクションより薄く見える不整合の回帰防止）。
+    /// フェードを [`LAYOUT_CSS`] で中和していること（検索欄だけ他のアクションより
+    /// 薄く見える不整合の防止）。
     #[test]
     fn search_box_disabled_fade_is_counteracted() {
         assert!(LAYOUT_CSS.contains(

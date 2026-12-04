@@ -1,70 +1,49 @@
-//! `list-sticky-groups` block（イシュー #2924。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、対応表 ID R1293（代表構成）を唯一の
-//! 参照元とする合成例）。頭文字ごとにグループ化した人物ディレクトリで、
-//! 各グループ見出しがスクロール中にビューポート上端へ貼り付く。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `list-sticky-groups` block（対応表 ID R1293〔代表構成〕を唯一の参照元とする合成例）。
+//! 頭文字ごとにグループ化した人物ディレクトリで、各グループ見出しがスクロール中にビューポート上端へ貼り付く。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `list` / `avatar` / `heading` / `scroll_area` の 4 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `list` / `avatar` / `heading` / `scroll_area` の 4 部品のみ（[`BLOCK`] の `parts` に一致させる契約。
+//! `tests/blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
 //! # sticky の実体（`position: sticky` のみ、JS 不使用）
 //!
-//! 各グループ見出し（[`LAYOUT_CSS`] の
-//! `[data-blocks-list-sticky-groups-heading]`）へ `position: sticky; top:
-//! 0;` を付与する。包含ブロックはグループの `div`（[`group_section`]）
-//! なので、見出しはグループの末尾でスクロールアウトし次のグループの見出し
-//! に押し出される。スクロールコンテナは `scroll_area::viewport`（
-//! `overflow: auto`）で、Demo 枠自体を固定高（20rem）にすることで無 JS でも
-//! その場でスクロールして確かめられる（イシュー本文の要件）。
+//! 各グループ見出し（[`LAYOUT_CSS`] の `[data-blocks-list-sticky-groups-heading]`）に `position: sticky;
+//! top: 0;` を付ける。包含ブロックはグループの `div`（[`group_section`]）なので、見出しはグループ末尾で
+//! スクロールアウトし次の見出しに押し出される。スクロールコンテナは `scroll_area::viewport`（`overflow: auto`）
+//! で、Demo 枠自体を固定高（20rem）にして無 JS でもその場でスクロールを確かめられる。
 //!
 //! # 静的表示（無 JS、架空データ固定）
 //!
-//! [`GROUPS`] は呼び出しごとに同一の `Node` を生成する純関数（[`demo`]）が
-//! 参照するだけの固定配列であり、状態機械・フォーム・データ取得を一切
-//! 持たない。ソート・グループ化は行わず、あらかじめ頭文字順に並べた状態で
-//! 保持する。
+//! [`GROUPS`] は純関数（[`demo`]）が参照する固定配列で、状態機械・フォーム・データ取得を持たない。
+//! ソート・グループ化は行わず、あらかじめ頭文字順に並べて保持する。
 //!
 //! # `<form>` を使わない・`id` 属性を持たない理由
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンも置かない。`id`/`aria-labelledby` を一切出力しないため
-//! 宙に浮いた参照・重複は発生しない（グループへは `aria-labelledby` を
-//! 使わず、見出しの直後にリストを置くだけで視覚的な関連付けとする）。
-//! 人名は架空、メールは予約ドメイン `example.com`（RFC 2606）のみを使う
-//! （実在の人物・企業・PII を含まない）。メールは `mailto:` リンクにせず
-//! プレーンテキストとする（`link` 部品を増やさず使用部品を 4 つに保つ
-//! ため）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、フォーム・
+//! 状態機械・ボタンを持たない。`id`/`aria-labelledby` を出力しないため宙に浮いた参照・重複は発生しない
+//! （グループは見出しの直後にリストを置く視覚的な関連付けのみ）。人名は架空、メールは予約ドメイン
+//! `example.com`（RFC 2606）のみで、実在の人物・企業・PII を含まない。メールは `mailto:` リンクにせず
+//! プレーンテキストとする（`link` 部品を増やさず使用部品を 4 つに保つため）。
 //!
 //! # a11y: `viewport` の `role`/`aria-label`
 //!
-//! `scroll_area::viewport` は `tabindex="0"` が固定で付き、キーボードで
-//! スクロールできる。素の `div` へ `aria-label` だけを付けるのは ARIA 上
-//! 不適切なため、`role="region"` を併記してランドマーク名を持つ領域として
-//! 公開する。
+//! `scroll_area::viewport` は `tabindex="0"` が固定で付きキーボードでスクロールできる。素の `div` へ
+//! `aria-label` だけを付けるのは ARIA 上不適切なため、`role="region"` を併記してランドマーク名を持つ領域にする。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `list::root`/`heading::heading`/`avatar::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため（`scroll_area::root`/`viewport`/`content` は再エクスポート
-//! のみの薄いラッパーで `class` をそのまま連結する）、Demo 固有のスタイル
-//! フックは `class` ではなく `data-blocks-list-sticky-groups-*` 属性で渡す
-//! （`list_narrow_activity` と同じ判断）。
+//! `list::root`/`heading::heading`/`avatar::root` は `drop_class_attr` で呼び出し側 `attrs` の `class` を
+//! 除去するため（`scroll_area::root`/`viewport`/`content` は薄いラッパーで `class` をそのまま連結する）、
+//! フックは `data-blocks-list-sticky-groups-*` 属性で渡す。
 //!
 //! # `list` recipe の item 余白を上書きする理由
 //!
-//! `pre-styled-ui` の `list` recipe は item に `margin-block:
-//! var(--fandhe-space-1)` を既定で与えるが、本 block は行間に区切り線を
-//! 挟む密な一覧を志向するため、詳細度
-//! `.blocks-list-sticky-groups [data-blocks-list-sticky-groups-row]`
-//! （複合セレクタで recipe の単一 `[data-part="item"]` 宣言より詳細度を
-//! 上げる）で上書きする（`list_narrow_activity` と同じ判断軸）。
+//! recipe は item に `margin-block: var(--fandhe-space-1)` を既定で与えるが、本 block は行間に区切り線を
+//! 挟む密な一覧にするため、複合セレクタ `.blocks-list-sticky-groups [data-blocks-list-sticky-groups-row]`
+//! で recipe の単一 `[data-part="item"]` 宣言より詳細度を上げて上書きする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

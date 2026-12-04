@@ -1,79 +1,52 @@
-//! `list-title-meta` block（イシュー #2925。親トラッキング #2892「Blocks
-//! 目的別パーツ拡充」配下）。タイトル行＋メタ情報行の 2 段構成を共通の
-//! 行骨格とし、右端の付随要素だけを 3 種類に差し替えたリストを並べる
-//! 合成例。対応表 ID R1287（主参照・「表示」ボタン + 三点メニュー構成）を
-//! 軸に、R1285（重ねたアバター群 + 件数）/ R1297（状態ドット + 環境
-//! バッジ + 矢印）を 3 インスタンスへ集約する。`_/blocks-intake/` の
-//! 対応ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・
-//! 本コメントには対応表 ID のみを記す（`card-form-footer`〔イシュー
-//! #2899〕・`list-people`〔イシュー #2923〕と同じ扱い）。
+//! `list-title-meta` block（Application/List）。タイトル行＋メタ情報行の 2 段構成を共通の行骨格とし、
+//! 右端の付随要素だけを 3 種類に差し替えたリストを並べる合成例。対応表 ID R1287（主参照・「表示」ボタン +
+//! 三点メニュー構成）を軸に、R1285（重ねたアバター群 + 件数）/ R1297（状態ドット + 環境バッジ + 矢印）を
+//! 3 インスタンスへ集約する。原稿には対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
-//! `list` / `badge` / `status` / `avatar` / `button` / `menu` / `link` /
-//! `link-overlay` / `visually-hidden` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `list` / `badge` / `status` / `avatar` / `button` / `menu` / `link` / `link-overlay` / `visually-hidden`
+//! の 9 部品のみ（[`BLOCK`] の `parts` に一致させる契約。`tests/blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
 //! # 3 種の右端要素を 1 行に同居させない理由
 //!
-//! `link_overlay`（行全体リンク、R1297 の行で使用）と `menu`/`button`
-//! （対話要素、R1287/R1285 の行で使用）は同じ行へ同居できない。`<a>` の
-//! 内側に対話要素を入れ子にすると HTML の interactive content 制約に反し、
-//! かつ `link_overlay::overlay` は `position: absolute; inset: 0;` で
-//! 行全体を覆うため、他の対話要素をクリック不能にしてしまう
-//! （`list_people`〔イシュー #2923〕の同型判断を踏襲）。そのため本 Demo は
-//! 3 種を 1 行へ混ぜず、同じ行骨格（タイトル行 + メタ行）で右端だけを
-//! 差し替えた 3 インスタンスとして縦に並べる。
+//! `link_overlay`（行全体リンク、R1297 の行）と `menu`/`button`（対話要素、R1287/R1285 の行）は同居できない。
+//! `<a>` の内側に対話要素を入れ子にすると HTML の interactive content 制約に反し、`link_overlay::overlay` は
+//! `position: absolute; inset: 0;` で行全体を覆うため他の対話要素をクリック不能にする。そのため 3 種を
+//! 混ぜず、同じ行骨格（タイトル行 + メタ行）で右端だけを差し替えた 3 インスタンスとして縦に並べる。
 //!
 //! # `menu`/ボタンを disabled に固定する理由
 //!
-//! 本 Demo は無 JS の docs サイトで静的な初期状態のみを示す（JS
-//! ハイドレーションを行わない）。押しても何も起きない要素を操作可能に
-//! 見せないため、`menu::trigger` の `disabled: true`（第 2 引数）・行末
-//! 「表示」ボタンの `ButtonProps { disabled: true, .. }` を固定する。
-//! `[data-disabled]` の既定 `opacity: 0.5; cursor: not-allowed;` は
-//! 中和しない（無効な操作を有効に見せてはならないため。以前の版は
-//! `opacity: 1; cursor: default;` で打ち消していたが、これは「押しても
-//! 何も起きない要素を操作可能に見せない」という本節冒頭の意図と矛盾する
-//! codex レビュー指摘であり削除した）。「表示」ボタンが隠れる狭幅の
-//! コンテナでも `menu` content に同じ「表示」項目があるため見た目の
-//! 到達手段は失われないが、`menu::trigger` 自体も本 Demo では
-//! `disabled: true` の静的表示であり実際には操作できない（本 Demo が
-//! 無 JS の静的表示に限定されるための一般的な制約であり、実運用で
-//! `disabled` を外して配線する場合はこの限りではない旨を
-//! `site/blocks/list-title-meta.md` に明記する）。
+//! 無 JS の静的な初期状態のみを示し、押しても何も起きない要素を操作可能に見せないため、`menu::trigger` の
+//! `disabled: true`（第 2 引数）・行末「表示」ボタンの `ButtonProps { disabled: true, .. }` を固定する。
+//! `[data-disabled]` の既定 `opacity: 0.5; cursor: not-allowed;` は中和しない（無効な操作を有効に見せない）。
+//! 「表示」ボタンが隠れる狭幅のコンテナでも `menu` content に同じ「表示」項目があるが、`menu::trigger` 自体も
+//! `disabled: true` の静的表示で実際には操作できない（無 JS の静的表示に限った制約で、実運用で `disabled` を
+//! 外して配線する場合はこの限りではない旨を `site/blocks/list-title-meta.md` に明記する）。
 //!
 //! # `menu`/ボタンの id をページ内で一意にする理由
 //!
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! （`crates/docs-site/tests/blocks_contract.rs`）が id 重複を fail-closed に
-//! 検知するため、`menu::trigger`/`menu::content` の id は行ごとに固定の
-//! `&'static str` 定数として持つ（`format!` で作る `String` の寿命問題を
-//! 避けるため、`list_people` と異なり配列の添字ではなく行データへ直接 id
-//! 文字列を持たせる）。行末ボタン・`menu::trigger` のアクセシブル名は
-//! いずれも [`visually_hidden::root`] で「、{タイトル}」を追加して行ごとに
-//! 一意化する（`menu::trigger` の可視テキストは全行共通の「…」のみのため、
-//! `aria-label` 固定文言のままでは行を移動する利用者がどのタスクの操作か
-//! 区別できない、codex レビュー指摘・イシュー #2925）。id と異なり
-//! アクセシブル名は `children` 経由（`text(format!(...))`）で供給できる
-//! ため寿命問題は生じない。
+//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`（`tests/blocks_contract.rs`）が id 重複を
+//! fail-closed に検知するため、`menu::trigger`/`menu::content` の id は行データへ直接持たせた
+//! `&'static str` 定数にする（`format!` の `String` の寿命問題を避けるため、`list_people` と異なり添字ではない）。
+//! 行末ボタン・`menu::trigger` のアクセシブル名は [`visually_hidden::root`] で「、{タイトル}」を足して
+//! 行ごとに一意にする（可視テキストが全行共通の「…」のみで、`aria-label` 固定文言では行を移動する利用者が
+//! どのタスクの操作か区別できない）。アクセシブル名は `children` 経由（`text(format!(...))`）で供給できるため
+//! 寿命問題は生じない。
 //!
 //! # `href="#"` を使わない
 //!
-//! 他 block と同型の判断により、外部の実在 URL（[`REPO`]）を固定で使う。
+//! 外部の実在 URL（[`REPO`]）を固定で使う。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。ボタンは `button::button` の既定
+//! `type="button"` のままで、送信処理・送信先を持たない。
 //!
 //! # ダミー素材について
 //!
-//! 作成者名は `crate::blocks::dummy_assets::PERSON_NAMES`（架空セット）を
-//! 使う。タイトル・日付・環境名はすべて独自に書いた架空の文言であり、
-//! 実在の人物・企業・プロジェクトとは無関係。
+//! 作成者名は `crate::blocks::dummy_assets::PERSON_NAMES`（架空セット）。タイトル・日付・環境名は独自の
+//! 架空の文言で、実在の人物・企業・プロジェクトとは無関係。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -646,40 +619,29 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `list_title_meta` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節と同型）。
+/// `list_title_meta` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節と同型）。
 ///
 /// # 行の骨格をどこに置くか
 ///
-/// R1287/R1285 の行は `list::item`（`<li>`）自身に `blocks-list-title-meta-row`
-/// クラスを直接付与できる（`list::item` は `drop_class_attr` を経由しない
-/// ため呼び出し側 `class` がそのまま残る）。R1297 の行は `list::item` の下に
-/// `link_overlay::root` を挟むが、`link_overlay::root` は `drop_class_attr`
-/// で呼び出し側 `class` を必ず落とすため、`.blocks-list-title-meta-panel`
-/// を起点にした属性セレクタ `[data-scope="link-overlay"][data-part="root"]`
-/// でスコープする（`list::root` の呼び出し側 `class` も同じ理由で落ちる
-/// ため、パネル外枠には別途 `div` を巻いている、[`panel`] 参照）。
-/// [`deploy_item`] の `list::item` 自体には `blocks-list-title-meta-row`
-/// を付与しない（内側の `link_overlay::root` と二重適用になり
-/// `padding-block` が 2 倍になるため。詳細は [`deploy_item`] 参照）。
+/// R1287/R1285 の行は `list::item`（`<li>`）自身に `blocks-list-title-meta-row` を付ける（`list::item` は
+/// `drop_class_attr` を経由しない）。R1297 の行は `list::item` の下に `link_overlay::root` を挟み、これは
+/// `class` を必ず落とすため、`.blocks-list-title-meta-panel` を起点に `[data-scope="link-overlay"][data-part="root"]`
+/// でスコープする（`list::root` の `class` も落ちるためパネル外枠は別途 `div` で巻く。[`panel`] 参照）。
+/// [`deploy_item`] の `list::item` には `blocks-list-title-meta-row` を付けない（内側の `link_overlay::root` と
+/// 二重適用で `padding-block` が 2 倍になるため）。
 ///
 /// # `list::item` の grid 化が Plain variant の `display: flex` に負けない理由
 ///
-/// `pre-styled-ui` の `ListVariant::Plain` は
-/// `[data-scope="list"][data-part="root"].fd-list--variant-plain > [data-scope="list"][data-part="item"]`
-/// （5 セレクタ分の詳細度）へ `display: flex` を宣言する。単なる
-/// `.blocks-list-title-meta-row { display: grid; }`（詳細度 1）はこれに
-/// 負けて grid が無効化される。そのためこのセレクタは
-/// `.blocks-list-title-meta-panel [data-scope="list"][data-part="root"]
-/// [data-scope="list"][data-part="item"].blocks-list-title-meta-row`
-/// （詳細度 6）まで持ち上げ、CSS ソース順に頼らず確実に勝つようにする。
+/// `ListVariant::Plain` は `[data-scope="list"][data-part="root"].fd-list--variant-plain >
+/// [data-scope="list"][data-part="item"]`（5 セレクタ分）へ `display: flex` を宣言するため、
+/// `.blocks-list-title-meta-row { display: grid; }`（詳細度 1）では負ける。セレクタを
+/// `.blocks-list-title-meta-panel [data-scope="list"][data-part="root"] [data-scope="list"][data-part="item"]
+/// .blocks-list-title-meta-row`（詳細度 6）まで上げ、CSS ソース順に頼らず勝たせる。
 ///
 /// # `list` recipe の item 余白の上書き
 ///
-/// `list` recipe は item に既定 `margin-block: var(--fandhe-space-1)` を
-/// 与えるが、本 block は区切り線（`border-top`）を挟む密な一覧を志向する
-/// ため `margin-block: 0` へ上書きする（`list_narrow_activity`/`list_people`
-/// と同型の判断）。
+/// recipe の item 既定 `margin-block: var(--fandhe-space-1)` を、区切り線（`border-top`）を挟む密な一覧のため
+/// `margin-block: 0` へ上書きする（`list_narrow_activity`/`list_people` と同型）。
 const LAYOUT_CSS: &str = "\
 .blocks-list-title-meta-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 .blocks-list-title-meta-section {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n}\n\

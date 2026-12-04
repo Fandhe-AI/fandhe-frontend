@@ -1,54 +1,25 @@
-//! `grid-list-logo-cards` block（イシュー #2921。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、Application/Grid List カテゴリ）。
-//! 取引先カードを並べるグリッドの合成例。主参照は対応表
-//! ID R0979 のみで、集約元との差分は下記「原案差分メモ」相当の各節に
-//! 記す（`site/blocks/grid-list-logo-cards.md` の「原案差分メモ」節と
-//! 対応する）。
+//! `grid-list-logo-cards` block（Application/Grid List）。取引先カードを並べるグリッドの合成例。
+//! 主参照は対応表 ID R0979。集約元との差分は `site/blocks/grid-list-logo-cards.md` の「原案差分メモ」節。
 //!
 //! # 使用部品
 //!
-//! `card` / `avatar` / `image` / `data-list` / `badge` / `menu` の 6 部品
-//! のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI
-//! 部品は追加しない。
-//!
-//! # ロゴの有無による出し分け
-//!
-//! [`Client::has_logo`] が `true` の取引先は [`image::image`]（装飾画像の
-//! ため `alt` は空文字。隣接する社名テキストが実質的なラベルを担う）で
-//! ロゴを表示し、`false` の取引先は [`avatar::root`] + イニシャル
-//! [`avatar::fallback`]（`ImageStatus::Error`）で代用する
-//! （`blog_grid_text::author` と同じ「画像アセットへ依存しないアバター」
-//! の判断）。
-//!
-//! # 1〜3 列のグリッド
-//!
-//! [`LAYOUT_CSS`] は `grid-template-columns: repeat(auto-fill,
-//! minmax(min(100%, 13rem), 1fr))` のみでレスポンシブな列数（狭い幅では
-//! 1 列・広い幅では 2〜3 列）を実現する。カード最小幅はイシュー #2921 の
-//! レビュー指摘を受け、Demo 枠の実効幅（`.docs-content` の
-//! `max-width: 46rem` から `.blocks-demo` の左右 padding 3rem を引いた
-//! 43rem 程度）で 3 列（3 × 13rem + 2 × `--fandhe-space-6`〔1.5rem〕=
-//! 42rem）が収まるよう 16rem から調整した（`@container` 等による列数上限の
-//! 明示指定は行わない）。
+//! `card` / `avatar` / `image` / `data-list` / `badge` / `menu` の 6 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 三点メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`card_heading_toolbar::overflow_menu` と同型の構成）。
+//! 開閉状態機械・ポップアップは wasm-full の責務。ここでは `OpenState::Closed` の静的表示のみ描画する。
 //!
-//! # `<form>` を持たない・データ取得/送信を行わない
+//! # 構成
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。三点メニューの項目はナビゲーション用途を模すのみで実際の送信先
-//! を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
-//! # デモデータは架空
-//!
-//! 社名は [`crate::blocks::dummy_assets::COMPANY_NAMES`] から取り、金額・
-//! 請求日・支払状態はすべて独自に書いた架空の値である（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! - ロゴ: [`Client::has_logo`] が `true` は [`image::image`]（装飾のため `alt` は空。社名がラベル）、
+//!   `false` は [`avatar::root`] + イニシャル [`avatar::fallback`]（`ImageStatus::Error`）で代用する。
+//! - 列数: [`LAYOUT_CSS`] は `repeat(auto-fill, minmax(min(100%, 13rem), 1fr))` のみで決める。Demo 枠の
+//!   実効幅 43rem 程度で 3 列（3 × 13rem + 2 × `--fandhe-space-6`〔1.5rem〕= 42rem）が収まる。
+//!   `@container` による列数上限の明示指定は行わない。
+//! - `<form>` を持たず、データ取得・送信を行わない（`crate::blocks` モジュール doc「`<form>` を使わない」節・
+//!   「セキュリティ不変条件」節）。メニュー項目は送信先を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - デモデータ: 社名は [`crate::blocks::dummy_assets::COMPANY_NAMES`]、金額・請求日・支払状態は独自の
+//!   架空の値（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
