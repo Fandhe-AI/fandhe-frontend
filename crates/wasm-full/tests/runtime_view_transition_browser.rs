@@ -1,12 +1,10 @@
-//! `Runtime::apply_with_view_transition`（イシュー #2400、feature
-//! `view-transitions`）の実ブラウザ統合テスト（`wasm-pack test --headless
-//! --chrome`）。
+//! `Runtime::apply_with_view_transition`（feature `view-transitions`）の
+//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `document.startViewTransition` の記録用スタブ（[`ViewTransitionStub`]）・
 //! 機能非対応シャドウ（[`NonFunctionViewTransitionShadow`]）は
 //! `nav_browser.rs` の同名ヘルパーと同じ意図の自己完結な複製である
-//! （テスト実行単位の制約上、他テストバイナリの private 定義を import
-//! できないため、本リポジトリの既存流儀どおり複製する）。
+//! （他テストバイナリの private 定義を import できないため複製する）。
 //!
 //! - 検証 A: 機能検出成功時、`apply_with_view_transition` が
 //!   `document.startViewTransition` をちょうど 1 回呼び、update コールバック
@@ -353,7 +351,7 @@ fn apply_with_view_transition_falls_back_synchronously_when_unsupported() {
 /// 遅延する間（[`ViewTransitionStub`] は `spawn_local` でマイクロタスクへ
 /// 繰り延べる）に別の状態更新が起きた場合、コールバック実行後の DOM は
 /// 呼び出し時点の古いスナップショットではなく最新の状態を反映すること
-/// （イシュー #2400 codex-review P1 是正の回帰固定）。
+/// （古いスナップショットの無条件適用に対する回帰固定）。
 #[wasm_bindgen_test]
 async fn apply_with_view_transition_reflects_latest_state_when_callback_is_delayed() {
     let window = web_sys::window().expect("window must exist");
@@ -368,8 +366,8 @@ async fn apply_with_view_transition_reflects_latest_state_when_callback_is_delay
     runtime.component().set_label(Label::After);
     runtime.apply_with_view_transition();
     // update コールバックが実行されるより前（同期区間内）に、さらに別の
-    // 状態更新を割り込ませる。呼び出し時点の `state.view()` を事前構築して
-    // いた旧実装では、この後の遷移が古い "after" を無条件適用してしまう。
+    // 状態更新を割り込ませる。呼び出し時点の `state.view()` を事前構築する
+    // 実装では、この後の遷移が古い "after" を無条件適用してしまう。
     runtime.component().set_label(Label::Race);
 
     assert!(

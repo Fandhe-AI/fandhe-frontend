@@ -4,9 +4,8 @@
 //! `wasm-full/src/ticker.rs` の native テストは定数の安定性のみを検証
 //! 済みである。本ファイルは入れ子 ticker（ticker 内に別の ticker を合成
 //! した構成）でキーボードフォーカスが祖先すべてを一時停止させることを
-//! 検証する（PR #2582 codex-review P1 指摘: `resolve_ticker_target` が
-//! `closest` で最も内側の ticker だけを返していたため、内側の ticker へ
-//! フォーカスしても外側は動き続けていた）。
+//! 検証する（`resolve_ticker_target` が `closest` で最も内側の ticker
+//! だけを返すと、内側の ticker へフォーカスしても外側は動き続ける）。
 //!
 //! `Ticker` 自体の offset 前進・実効速度計算は責務境界どおり native
 //! テスト（`crates/frontend-animation/src/ticker.rs`）で検証済みのため、
@@ -133,9 +132,9 @@ fn px_value(value: &str) -> f64 {
 
 /// 入れ子 ticker の内側要素（`inner-link`）へフォーカスすると、内側
 /// （`inner`）だけでなく外側（`outer`）も一時停止すること（WCAG 2.2.2
-/// 契約が入れ子祖先すべてに及ぶこと）を固定する。修正前は
-/// `resolve_ticker_target` が `closest` で最も内側の 1 件しか返さず、
-/// `inner` は停止するが `outer` は動き続けていた。
+/// 契約が入れ子祖先すべてに及ぶこと）を固定する。
+/// `resolve_ticker_target` が `closest` で最も内側の 1 件しか返さないと、
+/// `inner` は停止するが `outer` は動き続ける。
 #[wasm_bindgen_test]
 async fn nested_ticker_focus_pauses_all_ancestor_tickers() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -186,8 +185,8 @@ async fn nested_ticker_focus_pauses_all_ancestor_tickers() {
 
 /// 配線ルート自身が opt-in 要素（`data-fandhe-ticker`）である場合も配線
 /// されること（`data-fandhe-ticker-active` が付与され rAF ループが動く
-/// こと）を固定する。修正前は `querySelectorAll` の結果（子孫のみ）しか
-/// 走査せず、ルート自身は起動しなかった（Cursor Bugbot 指摘）。
+/// こと）を固定する。`querySelectorAll` の結果（子孫のみ）しか走査しないと
+/// ルート自身は起動しない。
 #[wasm_bindgen_test]
 async fn wiring_root_itself_marked_as_ticker_is_started() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -220,9 +219,9 @@ async fn wiring_root_itself_marked_as_ticker_is_started() {
 /// 外側が 3 個以上の複製を必要とする入れ子構成で、追加複製内の内側 ticker
 /// が駆動されず静的（`data-fandhe-ticker-active` + offset `0px` 固定）で
 /// あること、元の内側 ticker だけが JS 駆動されることを固定する
-/// （PR #2582 codex-review P1・Cursor Bugbot 指摘: 追加複製内の内側
-/// ticker は wire 時の走査後に生成されるため `active` に登録されず、
-/// 元は JS 駆動・複製は CSS 駆動と位相がばらばらだった）。
+/// （追加複製内の内側 ticker は wire 時の走査後に生成されるため `active` に
+/// 登録されず、静的化しないと元は JS 駆動・複製は CSS 駆動と位相が
+/// ばらばらになる）。
 #[wasm_bindgen_test]
 async fn nested_ticker_clones_are_static_and_not_driven() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -278,9 +277,9 @@ async fn nested_ticker_clones_are_static_and_not_driven() {
 /// 同じ children の content を `aria-hidden`/`inert` 付きで 2 回出力する）
 /// で外側 + 内側 ticker を配線したとき、JS 駆動される内側は 1 コピー目の
 /// 1 個だけで、2 コピー目の内側は静的（`data-fandhe-ticker-active` あり・
-/// offset `0px` 固定・rAF 駆動なし）であること（Cursor Bugbot 指摘:
-/// `ensure_copies` の静的化は追加複製にしか効かず、SSR コピー内の内側が
-/// 独立駆動されていた）。
+/// offset `0px` 固定・rAF 駆動なし）であること（`ensure_copies` の静的化は
+/// 追加複製にしか効かず、SSR コピー内の内側は別途静的化しないと独立駆動
+/// される）。
 #[wasm_bindgen_test]
 async fn nested_ticker_in_ssr_copy_is_static_and_not_driven() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -337,9 +336,9 @@ async fn nested_ticker_in_ssr_copy_is_static_and_not_driven() {
 
 /// ticker をマウント → 起動 → DOM から取り外すと、数フレーム後に保持
 /// 一覧（`active`）から除去され件数が元に戻ること、再マウントで再び
-/// 1 件増えることを固定する（PR #2582 codex-review P1 指摘: 切断済み
-/// `Element`/`Ticker` が window の scroll/resize リスナー経由で蓄積して
-/// いた）。他テストが残した ticker の遅延解放と干渉しないよう、待機後の
+/// 1 件増えることを固定する（切断済み `Element`/`Ticker` が window の
+/// scroll/resize リスナー経由で蓄積しないこと）。他テストが残した ticker の
+/// 遅延解放と干渉しないよう、待機後の
 /// 件数を基準とした差分で検証する。
 #[wasm_bindgen_test]
 async fn disconnected_ticker_is_released_from_active_and_remount_registers_again() {
@@ -404,9 +403,9 @@ async fn disconnected_ticker_is_released_from_active_and_remount_registers_again
 
 /// `prefers-reduced-motion: reduce` 確定で `stop()` した ticker は rAF が
 /// 回らず切断フックが発火しないため、stop の時点で `active`・購読一式を
-/// 解放し、root 取り外し後に件数が基準へ戻ることを固定する（Cursor
-/// Bugbot 指摘: stop 済み ticker と切断済み DOM が scroll/resize が起き
-/// ない SPA 遷移で永久に保持されていた）。実 OS 設定は切り替えられない
+/// 解放し、root 取り外し後に件数が基準へ戻ることを固定する（stop 済み
+/// ticker と切断済み DOM が scroll/resize の起きない SPA 遷移で永久に
+/// 保持されないこと）。実 OS 設定は切り替えられない
 /// ため `stop_all_for_reduced_motion`（`change` リスナーと同じ処理）で
 /// 代替する。
 #[wasm_bindgen_test]
@@ -446,9 +445,9 @@ async fn stopped_ticker_by_reduced_motion_is_released_after_unmount() {
 
 /// 入れ子構成の内側 ticker は動的複製（`ensure_copies`）を行わず SSR 時点の
 /// 複製数で固定され、外側の全コピー（元 content・追加複製）の content 幅が
-/// 一致することを固定する（Cursor Bugbot 指摘: 生きた内側だけが後から
-/// 複製を増やすと外側のコピー間で幅が食い違い、外側の周期計測と実際の
-/// コピー間隔がずれて継ぎ目が崩れていた）。
+/// 一致することを固定する（生きた内側だけが後から複製を増やすと外側の
+/// コピー間で幅が食い違い、外側の周期計測と実際のコピー間隔がずれて
+/// 継ぎ目が崩れる）。
 #[wasm_bindgen_test]
 async fn nested_inner_ticker_keeps_copy_count_and_outer_copies_match_width() {
     let document = web_sys::window().unwrap().document().unwrap();

@@ -59,8 +59,8 @@ struct ListState {
     /// `(安定キー, 表示内容)` の順序付きリスト。
     items: Vec<(u64, String)>,
     dirty: Vec<&'static str>,
-    /// [`STAGGER_AUTO_FIRST_ATTR`] を親要素に付けるか（codex-review P1
-    /// 是正の受け入れ条件「オプトインしていないリストは書き換えない」を
+    /// [`STAGGER_AUTO_FIRST_ATTR`] を親要素に付けるか（受け入れ条件
+    /// 「オプトインしていないリストは書き換えない」を
     /// `stagger_auto_first_attr_absent_leaves_index_untouched` から検証
     /// するためのフラグ、既定 `true`）。
     auto_first: bool,
@@ -98,8 +98,7 @@ enum ListAction {
     /// 全行を逆順に並べ替える（`Move` を誘発）。`SwapFirstLast` と異なり
     /// 3 件以上でも全行の DOM 順位置が変わるため、既存 index が書き込み
     /// 済みの状態で発火すると「凍結（巻き戻り防止）が非 presence リスト
-    /// へ誤適用されていないか」（codex-review P1 是正、イシュー #2544
-    /// fix ラウンド）を検証できる。
+    /// へ誤適用されていないか」を検証できる。
     ReverseAll,
     /// `id` の項目を削除する（`Remove` を誘発）。
     Remove { id: u64 },
@@ -311,7 +310,7 @@ fn remove_renumbers_remaining_rows_without_gaps() {
     );
 }
 
-/// 受け入れ条件（オプトアウト、codex-review P1 是正）:
+/// 受け入れ条件（オプトアウト）:
 /// [`STAGGER_AUTO_FIRST_ATTR`] を持たないリストは、構造変化（`Insert`）
 /// 後も `--fandhe-motion-stagger-index` を一切書き込まれない（アプリが
 /// `Center`/`Last` 起点で管理する値を無条件上書きしないことの固定）。
@@ -334,7 +333,7 @@ fn stagger_auto_first_attr_absent_leaves_index_untouched() {
     );
 }
 
-/// 受け入れ条件（codex-review P1 是正、イシュー #2544 fix ラウンド）:
+/// 受け入れ条件:
 /// `list_presence::PRESENCE_AUTO_ATTR` を持たない（stagger 単独利用の）
 /// リストは、既存行の index が書き込み済みの状態で全行を逆順に並べ
 /// 替えても、巻き戻り防止の凍結（`PRESENCE_AUTO_ATTR` 併用リスト専用）

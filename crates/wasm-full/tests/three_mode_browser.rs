@@ -1,5 +1,5 @@
 //! 三モード（SSR/SSG/CSR）表示整合の実ブラウザ統合テスト
-//! （TASK-CSR-loader・#349、親 #337、`wasm-pack test --headless --chrome`）。
+//! （TASK-CSR-loader・#349、`wasm-pack test --headless --chrome`）。
 //!
 //! # 責務境界（重複実装しない領域）
 //!
