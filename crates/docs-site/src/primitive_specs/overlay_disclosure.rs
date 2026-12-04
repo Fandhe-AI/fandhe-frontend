@@ -1,174 +1,108 @@
 //! Primitives（`fandhe-frontend-headless-ui`）Overlay / Disclosure 系
-//! 10 部品ページの原稿データ（イシュー #1027、親トラッキング #1035
-//! Phase 5）。
+//! 10 部品ページの原稿データ（イシュー #1027、親トラッキング #1035 Phase 5）。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! [`crate::primitive_specs::SPEC_TABLES`] から参照される
-//! [`crate::component_page::ComponentPageSpec`] 定数群を保持する専用
-//! モジュール。本モジュール自体は生成物へ直接寄与しない
-//! （`component_page::render_component_page` が `spec_for` 経由で読み取り、
-//! Demo〔[`crate::primitive_showcase::overlay_disclosure`]〕・Anatomy・
-//! `data-*` 属性表（いずれも機械導出、Primitives 層は CSS 変数表を持たない）
-//! と合成して 6 節ページを組み立てる）。
+//! [`crate::component_page::ComponentPageSpec`] 定数群を保持する専用モジュール。
+//! 生成物へ直接寄与せず、`component_page::render_component_page` が `spec_for` 経由で読み取り、
+//! Demo〔[`crate::primitive_showcase::overlay_disclosure`]〕・Anatomy・`data-*` 属性表
+//! （いずれも機械導出、Primitives 層は CSS 変数表を持たない）と合成して 6 節ページを組み立てる。
 //!
-//! 対象は accordion・collapsible・dialog・drawer・floating-panel・
-//! hover-card・popover・toast・toggle-tip・tooltip の 10 部品（トリガー
-//! 起点のオーバーレイ、または項目開閉のディスクロージャ系）。
+//! 対象は accordion・collapsible・dialog・drawer・floating-panel・hover-card・popover・toast・
+//! toggle-tip・tooltip の 10 部品（トリガー起点のオーバーレイ、または項目開閉のディスクロージャ系）。
 //!
 //! # Arguments 抽出規約（`/themes/` 側 #946 規約からの層固有の変更点）
 //!
-//! `/themes/` 側（[`crate::component_specs_overlay`]）は
-//! `fandhe-frontend-pre-styled-ui` の `pub fn root` 等のシグネチャを抽出元と
-//! するが、Primitives 層は `fandhe-frontend-headless-ui` の**当該モジュール
-//! の全 public パーツ関数の型付き引数**を抽出元とする（`attrs: Vec<(&str,
-//! &str)>`/`children: Vec<Node>` は全部品共通の定型引数のため除外する）。
-//! 理由: `accordion::root` は `(attrs, children)` のみであり、`/themes/`
-//! 側と同じ「root だけ」規約を持ち込むと accordion の `arguments` が
-//! 空になってしまう（root ではなく item/item_trigger 等が状態を持つ設計の
-//! ため）。状態機械 struct（`Accordion`/`Dialog`/`Toaster` 等）のメソッドは
-//! 同名パーツ関数への薄い委譲のため重複計上しない。
+//! `/themes/` 側（[`crate::component_specs_overlay`]）は `fandhe-frontend-pre-styled-ui` の
+//! `pub fn root` 等のシグネチャを抽出元とするが、Primitives 層は `fandhe-frontend-headless-ui` の
+//! **当該モジュールの全 public パーツ関数の型付き引数**を抽出元とする（`attrs: Vec<(&str, &str)>`/
+//! `children: Vec<Node>` は全部品共通の定型引数のため除外する）。理由: `accordion::root` は
+//! `(attrs, children)` のみであり、`/themes/` 側と同じ「root だけ」規約を持ち込むと accordion の
+//! `arguments` が空になってしまう（root ではなく item/item_trigger 等が状態を持つ設計のため）。
+//! 状態機械 struct（`Accordion`/`Dialog`/`Toaster` 等）のメソッドは同名パーツ関数への薄い委譲の
+//! ため重複計上しない。
 //!
-//! [`ArgRow`] には part 列が無い（`component_page.rs` の Name/Type/
-//! Default/Description 固定）ため、`name` 列へ `<パーツ関数名>: <引数名>`
-//! 形式で埋め込む（10 部品で表記を統一する）。`default` 列はソースで
-//! `#[derive(Default)]`/`#[default]`/手書き `impl Default` を確認できた
-//! 場合のみ記入し、それ以外（位置引数は必須のため既定値が存在しない）は
-//! 空文字列のままにする（推測で埋めない）。
+//! [`ArgRow`] には part 列が無い（`component_page.rs` の Name/Type/Default/Description 固定）ため、
+//! `name` 列へ `<パーツ関数名>: <引数名>` 形式で埋め込む。`default` 列はソースで
+//! `#[derive(Default)]`/`#[default]`/手書き `impl Default` を確認できた場合のみ記入し、それ以外
+//! （位置引数は必須のため既定値が存在しない）は空文字列のままにする（推測で埋めない）。
 //!
 //! # `keyboard` を空にする既定と、行を追加してよい基準
 //!
-//! 本モジュール対象の 10 モジュール自体（`fandhe-frontend-headless-ui`
-//! 側）はキーイベントを解釈しない（`decode_action` はいずれも文字列
-//! アクション名（`"open"`/`"close"`/`"toggle"` 等）のデコードであり、キー
-//! 割り当てではない）ため、`keyboard: &[]` が既定である。
+//! 本モジュール対象の 10 モジュール自体（`fandhe-frontend-headless-ui` 側）はキーイベントを解釈
+//! しない（`decode_action` はいずれも文字列アクション名（`"open"`/`"close"`/`"toggle"` 等）の
+//! デコードであり、キー割り当てではない）ため、`keyboard: &[]` が既定である。
 //!
-//! `KeyRow` を追加してよいのは、その挙動が `fandhe-frontend-wasm-full`
-//! 側で実 DOM 配線として実装されており、行の説明が配線の所在（モジュール・
-//! 関数名）を名指しできる場合に限る（`data_display_utilities.rs` の
-//! scroll_area/splitter と同じ基準）。実装のどこにも無い挙動を書くと
-//! 利用者へ誤った安心を与えるため、この基準を満たさない限り
-//! `keyboard: &[]` のまま `aria` 表のみで節を成立させる
-//! （`component_page.rs` の Accessibility 節省略規則参照）。dialog は
-//! イシュー #1638 で `fandhe-frontend-wasm-full`（`overlay`/`focus_trap`/
-//! `headless`）の配線を確認できたため本モジュールで最初に `KeyRow` を
-//! 持つ。**popover もイシュー #1642 で同様に配線（`headless`/`overlay`）を
-//! 確認できたため `KeyRow` を持つ**（`focus_trap` 側はフォーカストラップ
-//! 対象外と確認できたため Tab/Shift+Tab の行は「トラップ無し」の事実を
-//! 記す）。他 8 部品が空のままなのは各兄弟イシューでの確認待ちであり、
-//! 配線が無いと確定した結果ではない。
+//! `KeyRow` を追加してよいのは、その挙動が `fandhe-frontend-wasm-full` 側で実 DOM 配線として
+//! 実装されており、行の説明が配線の所在（モジュール・関数名）を名指しできる場合に限る
+//! （`data_display_utilities.rs` の scroll_area/splitter と同じ基準）。実装のどこにも無い挙動を
+//! 書くと利用者へ誤った安心を与えるため、この基準を満たさない限り `keyboard: &[]` のまま
+//! `aria` 表のみで節を成立させる（`component_page.rs` の Accessibility 節省略規則参照）。
+//! 現状 `keyboard: &[]` のまま残るのは drawer/floating-panel の 2 部品のみで、配線が無いと
+//! 確定した結果ではなく、確認できていないだけである。他 8 部品は次の根拠で非空とする。
 //!
-//! **`collapsible` は #1637 で例外を追加した**: `trigger` はネイティブ
-//! `<button type="button">` であり、Space/Enter → click 発火はブラウザ標準
-//! 操作として成立し、click から開閉 dispatch（`"toggle"`）への配線は
-//! `fandhe-frontend-wasm-full` の `MAPPING_TABLE` が担う。ark-ui/Radix 双方の
-//! Keyboard Support 表が Space/Enter を掲げていることを踏まえ、
-//! `COLLAPSIBLE.keyboard` のみ 2 行を持つ（他 9 部品の `keyboard: &[]` は
-//! 不変）。
-//!
-//! **`hover_card` は #1641 で 2 例目の例外を追加した**: `trigger`
-//! （`crates/headless-ui/src/hover_card.rs:150-162`）はネイティブ `<a>` 要素
-//! であり、`href` が `Some` のときブラウザ標準で Tab フォーカス到達・
-//! Enter によるリンク遷移が成立する（`fandhe-frontend-wasm-full` 側の
-//! hover/focus タイマー配線は未実装だが、この 2 行はネイティブ `<a>` の
-//! 挙動そのものであり配線の有無に依存しない）。Radix の「Tab で hover
-//! card を開閉」に相当する focus/blur 駆動の開閉配線は未配線のため書か
-//! ない（`HOVER_CARD.keyboard` は 2 行、`COLLAPSIBLE.keyboard` と合わせて
-//! 他 8 部品の `keyboard: &[]` は不変）。
-//!
-//! **`toggle_tip` は #1644 で 3 例目の例外を追加した**: `trigger`
-//! （`crates/headless-ui/src/toggle_tip.rs` の `trigger`）はネイティブ
-//! `<button type="button">` 要素であり、ブラウザ標準で Tab フォーカス到達
-//! （`disabled` 時は除外）が成立する。`fandhe-frontend-wasm-full` に
-//! `"toggle-tip"` scope が `headless::MAPPING_TABLE`/
-//! `overlay::OverlayKind::from_scope`/`position::PositionedKind::from_scope`
-//! のいずれにも未登録であり、click → `"toggle"` dispatch・Escape・外側
-//! クリック閉鎖・placement 計算は未配線のため、Enter/Space/Escape の行は
-//! 書かない（`TOGGLE_TIP.keyboard` は Tab のみの 1 行、`COLLAPSIBLE`/
-//! `HOVER_CARD` と合わせて他 4 部品〔accordion/drawer/floating-panel/
-//! toast〕の `keyboard: &[]` は不変。dialog/popover は本節冒頭で
-//! 別途 `KeyRow` を持つ既存例外のため、この「他 N 部品」の母数
-//! （10 部品）から dialog/popover/collapsible/hover_card/toggle_tip の
-//! 5 例外を除いた残数と一致する）。
-//!
-//! **`tooltip` は #1645 で 6 例目の例外を追加した**: `trigger`
-//! （`crates/headless-ui/src/tooltip.rs` の `trigger`）はネイティブ
-//! `<button type="button">` 要素であり、ブラウザ標準で Tab フォーカス到達
-//! （`disabled` 時は除外）が成立する。`fandhe-frontend-wasm-full` の
-//! `tooltip::wiring::TooltipDelayController::register_tooltip`（trigger の
-//! `focusin`/`focusout` イベントで即時 open/close を要求、
-//! `tests/tooltip_delay_browser.rs::focus_opens_and_blur_closes_immediately_ignoring_delay`
-//! でブラウザ実測済み）・`overlay::OverlayKind::Tooltip`（`close_on_escape()`
-//! が `true`）・`headless::MAPPING_TABLE`（trigger → `"toggle"`）がいずれも
-//! 名指しできる実 DOM 配線として存在するため、`TOOLTIP.keyboard` は
-//! Tab/Escape/Enter・Space の 3 行を持つ（他部品と異なり配線が確認できた
-//! ため `KeyRow` を追加した例外。他 3 部品〔accordion/drawer/
-//! floating-panel/toast〕の `keyboard: &[]` は不変。ただし toast は
-//! 本節末尾の #1643 追記で 7 例目の例外へ移行済みであり、この記述時点の
-//! 「他 3 部品」は #1643 マージ前の状態を指す。現状は accordion/drawer/
-//! floating-panel の 3 部品のみが `keyboard: &[]` のまま残る）。
-//!
-//! **`toast` は #1643 で 7 例目の例外を追加した**: root の `tabindex="0"`
-//! （参照突合で追加、`crates/headless-ui/src/toast.rs::root`）とネイティブ
-//! `<button type="button">` の action-trigger/close-trigger により、Tab
-//! による root → action-trigger → close-trigger の順のフォーカス到達と、
-//! フォーカス中の Enter/Space によるボタン click 発火はブラウザ標準操作
-//! として成立する（`TOAST.keyboard` は 2 行）。click から `"dismiss"`
-//! dispatch への配線（`fandhe-frontend-wasm-full` の `MAPPING_TABLE` に
-//! toast 行なし）・Escape での閉鎖・Radix の F8/Zag の Alt+T によるリージョン
-//! フォーカスは未配線のため書かない（他 3 部品〔accordion/drawer/
-//! floating-panel〕の `keyboard: &[]` は不変）。
-//!
-//! **例外: accordion**（イシュー #1636）。`crates/headless-ui/src/accordion.rs`
-//! 自体は SSR 静的マークアップ（`data-orientation`）までしか担わないが、
-//! `fandhe-frontend-wasm-full` の `keynav.rs::accordion_next_index_oriented`/
-//! `handle_accordion_keydown` が実際に ArrowDown/ArrowUp（vertical）・
-//! ArrowRight/ArrowLeft（horizontal）・Home/End のフォーカス移動を DOM 配線
-//! しているため、`ACCORDION.keyboard` のみ非空とする（他 9 件との非対称は
-//! `specs_have_non_empty_sections_except_keyboard_and_demo` が accordion を
-//! 個別分岐して固定する）。
-//!
-//! **base 再取り込み（イシュー #1636 マージ, 2026-09-06）**: 上記 toast
-//! （#1643、7 例目）と accordion（#1636）は別ブランチで独立に追加され、本
-//! マージで統合された。accordion は 8 例目の例外に当たり、`ACCORDION.keyboard`
-//! は「のみ非空」ではなく collapsible/dialog/popover/hover-card/toggle-tip/
-//! tooltip/toast と並ぶ 8 件目である。現状 `keyboard: &[]` のまま残るのは
-//! drawer/floating-panel の 2 部品のみであり、tooltip 節の「現状は accordion/
-//! drawer/floating-panel の 3 部品」・toast 節の「他 3 部品〔accordion/drawer/
-//! floating-panel〕」・上記 accordion 節の「他 9 件」はいずれもマージ前の
-//! 状態を指す（`specs_have_non_empty_sections_except_demo` が 8 件の分岐で
-//! 固定する）。
+//! - **dialog**: `fandhe-frontend-wasm-full`（`overlay`/`focus_trap`/`headless`）の配線を確認できる。
+//! - **popover**: 同様に配線（`headless`/`overlay`）を確認できる。`focus_trap` 側はフォーカス
+//!   トラップ対象外と確認できたため、Tab/Shift+Tab の行は「トラップ無し」の事実を記す。
+//! - **collapsible**（2 行）: `trigger` はネイティブ `<button type="button">` であり、Space/Enter →
+//!   click 発火はブラウザ標準操作として成立し、click から開閉 dispatch（`"toggle"`）への配線は
+//!   `fandhe-frontend-wasm-full` の `MAPPING_TABLE` が担う。ark-ui/Radix 双方の Keyboard Support 表も
+//!   Space/Enter を掲げる。
+//! - **hover_card**（2 行）: `trigger`（`crates/headless-ui/src/hover_card.rs:150-162`）はネイティブ
+//!   `<a>` 要素で、`href` が `Some` のときブラウザ標準で Tab フォーカス到達・Enter によるリンク遷移が
+//!   成立する（配線の有無に依存しない）。Radix の「Tab で hover card を開閉」に相当する focus/blur
+//!   駆動の開閉配線は未配線のため書かない。
+//! - **toggle_tip**（Tab のみ 1 行）: `trigger`（`crates/headless-ui/src/toggle_tip.rs` の `trigger`）は
+//!   ネイティブ `<button type="button">` で、ブラウザ標準で Tab フォーカス到達（`disabled` 時は
+//!   除外）が成立する。`"toggle-tip"` scope が `headless::MAPPING_TABLE`/
+//!   `overlay::OverlayKind::from_scope`/`position::PositionedKind::from_scope` のいずれにも未登録で、
+//!   click → `"toggle"` dispatch・Escape・外側クリック閉鎖・placement 計算は未配線のため、
+//!   Enter/Space/Escape の行は書かない。
+//! - **tooltip**（Tab/Escape/Enter・Space の 3 行）: `trigger`（`crates/headless-ui/src/tooltip.rs` の
+//!   `trigger`）はネイティブ `<button type="button">` で Tab フォーカス到達（`disabled` 時は除外）が
+//!   成立する。`fandhe-frontend-wasm-full` の `tooltip::wiring::TooltipDelayController::register_tooltip`
+//!   （trigger の `focusin`/`focusout` で即時 open/close を要求、
+//!   `tests/tooltip_delay_browser.rs::focus_opens_and_blur_closes_immediately_ignoring_delay` で
+//!   ブラウザ実測済み）・`overlay::OverlayKind::Tooltip`（`close_on_escape()` が `true`）・
+//!   `headless::MAPPING_TABLE`（trigger → `"toggle"`）が名指しできる実 DOM 配線として存在する。
+//! - **toast**（2 行）: root の `tabindex="0"`（`crates/headless-ui/src/toast.rs::root`）とネイティブ
+//!   `<button type="button">` の action-trigger/close-trigger により、Tab による
+//!   root → action-trigger → close-trigger の順のフォーカス到達と、フォーカス中の Enter/Space による
+//!   ボタン click 発火はブラウザ標準操作として成立する。click から `"dismiss"` dispatch への配線
+//!   （`fandhe-frontend-wasm-full` の `MAPPING_TABLE` に toast 行なし）・Escape での閉鎖・Radix の F8/
+//!   Zag の Alt+T によるリージョンフォーカスは未配線のため書かない。
+//! - **accordion**: `crates/headless-ui/src/accordion.rs` 自体は SSR 静的マークアップ
+//!   （`data-orientation`）までしか担わないが、`fandhe-frontend-wasm-full` の
+//!   `keynav.rs::accordion_next_index_oriented`/`handle_accordion_keydown` が ArrowDown/ArrowUp
+//!   （vertical）・ArrowRight/ArrowLeft（horizontal）・Home/End のフォーカス移動を DOM 配線している。
+//!   `specs_have_non_empty_sections_except_demo` が上記 8 部品の非空と drawer/floating-panel の空を
+//!   固定する。
 //!
 //! # `hover_card` の Accessibility 節が空にならない理由
 //!
-//! `hover_card` は `aria-expanded`/`aria-controls`/`aria-haspopup` を
-//! **意図的に付与しない**（`crates/headless-ui/src/hover_card.rs` の
-//! モジュール doc §「WAI-ARIA と `aria-expanded`/`aria-controls`/
-//! `aria-haspopup` を付与しない理由」、`trigger`/`content` の実装）。`aria`
-//! を空のままにすると Accessibility 節ごと省略されてしまうため、非付与の
-//! 事実そのものと、代わりに `arrow`/`arrow_tip` へ固定付与される
-//! `aria-hidden="true"` を行として明示する（`component_specs_nav_data.rs`
-//! の `AVATAR` と同型の先例）。
+//! `hover_card` は `aria-expanded`/`aria-controls`/`aria-haspopup` を**意図的に付与しない**
+//! （`crates/headless-ui/src/hover_card.rs` のモジュール doc §「WAI-ARIA と `aria-expanded`/
+//! `aria-controls`/`aria-haspopup` を付与しない理由」、`trigger`/`content` の実装）。`aria` を空の
+//! ままにすると Accessibility 節ごと省略されてしまうため、非付与の事実そのものと、代わりに
+//! `arrow`/`arrow_tip` へ固定付与される `aria-hidden="true"` を行として明示する
+//! （`component_specs_nav_data.rs` の `AVATAR` と同型の先例）。
 //!
 //! # `collapsible` に Themes 版へのリンクを追加しない理由
 //!
-//! `crates/pre-styled-ui/src/` に `collapsible.rs` は存在せず、
-//! `site/themes/collapsible.md` も無い（`/themes/` 側に対応部品が無い）。
-//! `site/primitives/collapsible.md` の導入文でも Themes へのリンクを
-//! 追加しない（存在しないページへのリンクは `linkcheck` を fail-closed に
-//! 壊すため）。
+//! `crates/pre-styled-ui/src/` に `collapsible.rs` は存在せず、`site/themes/collapsible.md` も無い
+//! （`/themes/` 側に対応部品が無い）。`site/primitives/collapsible.md` の導入文でも Themes への
+//! リンクを追加しない（存在しないページへのリンクは `linkcheck` を fail-closed に壊すため）。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`] を
-//! 構築し、`raw_html()` や HTML 文字列の直接組み立て
-//! （`format!("<td>{}</td>", …)`）を一切行わない。実際のエスケープは
-//! `component_page.rs` 側の `table`/`td`/`text` ノード木経由で `render()`
-//! が行う。`examples` のレンダラは `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`
-//! （イシュー #693 方針、`hui` エイリアス）経由の headless-ui パート関数
-//! のみで組み立て、`fandhe_frontend_pre_styled_ui::` の部品関数（styled
-//! 層）は一切呼ばない（受け入れ条件 3）。ダミー文字列は無害なもの
-//! （`example.com` 等の予約ドメイン、架空の名前）に限る。
+//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`] を構築し、`raw_html()` や
+//! HTML 文字列の直接組み立て（`format!("<td>{}</td>", …)`）を一切行わない。エスケープは
+//! `component_page.rs` 側の `table`/`td`/`text` ノード木経由で `render()` が行う。
+//! `examples` のレンダラは `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`
+//! （イシュー #693 方針、`hui` エイリアス）経由の headless-ui パート関数のみで組み立て、
+//! `fandhe_frontend_pre_styled_ui::` の部品関数（styled 層）は一切呼ばない（受け入れ条件 3）。
+//! ダミー文字列は無害なもの（`example.com` 等の予約ドメイン、架空の名前）に限る。
 
 use fandhe_frontend_core::{div, p, text, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -650,7 +584,7 @@ fn ex_dialog_alert_non_modal() -> Node {
                                     vec![],
                                     vec![text("Delete this item?")],
                                 ),
-                                // codex-review 指摘（PR #1795）: dialog の
+                                // dialog の
                                 // close-trigger はアイコン専用契約（0.59.0〜、
                                 // `crates/pre-styled-ui/src/dialog.rs` rustdoc
                                 // 参照）。支援技術向けラベルは aria-label で維持する。
@@ -864,8 +798,7 @@ fn ex_drawer_start_placement() -> Node {
                                     vec![],
                                     vec![text("Navigation")],
                                 ),
-                                // codex-review 指摘（PR #1795）と同型（イシュー
-                                // #1695）: drawer の close-trigger はアイコン
+                                // drawer の close-trigger はアイコン
                                 // 専用契約（0.6x〜、
                                 // `crates/pre-styled-ui/src/drawer.rs` rustdoc
                                 // 参照）。支援技術向けラベルは aria-label で
@@ -2323,32 +2256,12 @@ mod tests {
                 "{path}: examples must not be empty"
             );
             assert!(!spec.aria.is_empty(), "{path}: aria must not be empty");
-            // accordion（イシュー #1636）・collapsible（イシュー #1637）・
-            // dialog（イシュー #1638）・popover（イシュー #1642）・
-            // hover-card（イシュー #1641）・toggle-tip（イシュー #1644）・
-            // tooltip（イシュー #1645）・toast（イシュー #1643）のみ例外:
-            // accordion は fandhe-frontend-wasm-full の keynav.rs が実際に
-            // キーボードイベントを処理するため、collapsible は trigger が
-            // ネイティブ <button> のため Space/Enter が標準操作として成立し、
-            // dialog・popover は fandhe-frontend-wasm-full 側
-            // （overlay/focus_trap/headless）の実 DOM 配線を確認できたため、
-            // hover-card は trigger がネイティブ <a> のため href が Some の
-            // ときの Tab フォーカス到達・Enter 遷移がブラウザ標準として
-            // 成立するため、toggle-tip は trigger がネイティブ <button> の
-            // ため Tab フォーカス到達がブラウザ標準として成立するため
-            // （click → 開閉 dispatch 自体は未配線、モジュール doc
-            // 「toggle_tip は #1644 で 3 例目の例外を追加した」参照）、
-            // tooltip は trigger がネイティブ <button> かつ
-            // fandhe-frontend-wasm-full の tooltip::wiring/overlay/headless
-            // が Tab（focus）/Escape/Enter・Space の実 DOM 配線を持つため
-            // （モジュール doc 「tooltip は #1645 で 6 例目の例外を追加
-            // した」参照）、toast は root の tabindex="0"（#1643 で追加）と
-            // ネイティブ <button> の action-trigger/close-trigger により Tab
-            // フォーカス到達・Enter/Space の click 発火がブラウザ標準として
-            // 成立するため（モジュール doc 「toast は #1643 で 7 例目の
-            // 例外を追加した」参照）。他 2 部品〔drawer/floating-panel〕は
-            // キー割り当てを持つ実装が無いため keyboard: &[] を維持する
-            // （モジュール doc「keyboard を 10 件すべて空にする理由」参照）。
+            // 非空を許すのは accordion・collapsible・dialog・popover・hover-card・
+            // toggle-tip・tooltip・toast の 8 部品。根拠（ネイティブ要素の標準操作、または
+            // fandhe-frontend-wasm-full 側の実 DOM 配線）はモジュール doc
+            // 「`keyboard` を空にする既定と、行を追加してよい基準」節に記す。
+            // 他 2 部品〔drawer/floating-panel〕はキー割り当てを持つ実装が無いため
+            // keyboard: &[] を維持する。
             if *path == "/primitives/accordion/"
                 || *path == "/primitives/collapsible/"
                 || *path == "/primitives/dialog/"

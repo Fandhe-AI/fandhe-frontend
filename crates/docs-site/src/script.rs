@@ -2,61 +2,44 @@
 //!
 //! # 役割・呼び出し文脈
 //!
-//! docs サイト（`crate::layout`）は #951 以前は JS を 1 バイトも出力して
-//! いなかった（`crate::layout` モジュール doc の旧宣言参照）。本モジュールは
-//! テーマトグル（ダーク/ライト切替）の実装として、初めて docs サイトへ
-//! クライアント側 JS を持ち込む。
+//! docs サイト（`crate::layout`）が出力するクライアント側 JS はこの 2 本だけである
+//! （テーマトグル・目次ハイライト・検索 UI・コードコピーの実装）。
 //!
-//! - [`THEME_INIT_JS`]: `crate::build::build_site` が [`THEME_INIT_REL_PATH`]
-//!   へ書き出し、`crate::layout::docs_page_with_assets` が `<head>` 内・
-//!   全スタイルシートより前の**同期**（`defer`/`async` なし）`<script src>` で
-//!   読む FOUC 抑止スクリプト（イシュー #3676。`script-src 'self'` の CSP 下で
-//!   実行できないインライン `<script>` の外部化。同期 script はパーサを
-//!   ブロックするため初回ペイント前に `data-theme` が確定する）。`localStorage` に保存済みのテーマがあれば
-//!   CSS 適用前に `<html data-theme="...">` を確定させる。
-//! - [`SITE_JS`]: `crate::build::build_site` が [`SCRIPT_REL_PATH`]
-//!   （`out_dir` 起点）へ書き出す本体。`.docs-theme-toggle` ボタンの
-//!   ラベル・`aria-pressed` 更新、クリック時の切替・保存、および
-//!   `hidden` 属性の解除（配線完了後にのみ可視化する）を担う。加えて
-//!   イシュー #950 で右目次（`crate::layout::toc_nav` が出力する
-//!   `nav.docs-toc`）のスクロールスパイ（現在地ハイライト）を担う。加えて
-//!   イシュー #958 で検索 UI（`crate::layout::docs_page_with_assets` が
-//!   出力する `div.docs-search`）を担う: 初回フォーカス時に
-//!   `crate::search_index` が生成する `assets/search-index.json`
-//!   （マニフェスト）とセクション別 `assets/search-index/<slug>.json` を遅延
-//!   `fetch()` し、部分一致検索・結果一覧描画・キーボード操作
+//! - [`THEME_INIT_JS`] — `crate::build::build_site` が [`THEME_INIT_REL_PATH`] へ書き出し、
+//!   `crate::layout::docs_page_with_assets` が `<head>` 内・全スタイルシートより前の**同期**
+//!   （`defer`/`async` なし）`<script src>` で読む FOUC 抑止スクリプト（`script-src 'self'` の CSP 下で
+//!   実行できないインライン `<script>` の外部化。同期 script はパーサをブロックするため初回ペイント前に
+//!   `data-theme` が確定する）。`localStorage` に保存済みのテーマがあれば CSS 適用前に
+//!   `<html data-theme="...">` を確定させる。
+//! - [`SITE_JS`] — `crate::build::build_site` が [`SCRIPT_REL_PATH`]（`out_dir` 起点）へ書き出す本体。
+//!   `.docs-theme-toggle` ボタンのラベル・`aria-pressed` 更新、クリック時の切替・保存、`hidden` 属性の
+//!   解除（配線完了後にのみ可視化する）に加え、右目次（`crate::layout::toc_nav` が出力する
+//!   `nav.docs-toc`）のスクロールスパイ、検索 UI（`div.docs-search`）、フェンスコードのコピーボタン
+//!   （`crate::code_copy` が `hidden` 付きで出力）を担う。検索 UI は初回フォーカス時に
+//!   `crate::search_index` が生成する `assets/search-index.json`（マニフェスト）とセクション別
+//!   `assets/search-index/<slug>.json` を遅延 `fetch()` し、部分一致検索・結果一覧描画・キーボード操作
 //!   （`/`・矢印キー・`Enter`・`Escape`）を配線する。
-//!   テーマトグルの IIFE は `.docs-theme-toggle` が無いページで早期
-//!   return するため、目次ハイライト・検索はそれぞれ**別の独立した IIFE**
-//!   として実装し、テーマトグルの早期 return に巻き込まれないようにする
-//!   （テーマトグル・検索のいずれかが無い構成でも残りの機能が動作する
-//!   必要があるため）。
-//!   加えてイシュー #3605 で、フェンスコードのコピーボタン
-//!   （`crate::code_copy` が `hidden` 付きで出力）を配線する 4 つ目の IIFE を持つ。
+//!   テーマトグルの IIFE は `.docs-theme-toggle` が無いページで早期 return するため、目次ハイライト・
+//!   検索・コードコピーはそれぞれ**別の独立した IIFE** として実装し、早期 return に巻き込まれないようにする
+//!   （いずれかが無い構成でも残りの機能が動作する必要があるため）。
 //!
 //! # セキュリティ不変条件（REQ-1、`.claude/rules/coding-rust.md`）
 //!
-//! #3676 以降、JS はどちらも外部ファイルとして書き出す（`<script>` へ本文を
-//! 埋め込まない）ため、「raw text へ埋め込むと構文が壊れる」という従来の
-//! 理由は消えた。それでも [`is_escape_safe`]（`< > & " '` と `${` の禁止）は
-//! (1) 将来の変数補間の混入を防ぐ構造的防御、(2) 外部 JS 全体へ一律に課す
-//! 基準として残し、`crate::build::build_site` が書き出し前に
-//! [`theme_init_js`] で fail-closed に検証する。[`THEME_INIT_JS`] は
-//! 文字列リテラルにバッククォート（テンプレートリテラル）のみを使い、
-//! `&&` の代わりに `||` を使うことでこれらの文字を一切含まない。
-//! [`is_escape_safe`] がこの性質をコンパイル後にも機械検証し、
-//! [`theme_init_js`] は検証に落ちた場合 `None` を返す
-//! fail-closed のアクセサとする（`raw_html()` は新規に導入しない）。
+//! JS はどちらも外部ファイルとして書き出す（`<script>` へ本文を埋め込まない）。それでも
+//! [`is_escape_safe`]（`< > & " '` と `${` の禁止）は (1) 将来の変数補間の混入を防ぐ構造的防御、
+//! (2) 外部 JS 全体へ一律に課す基準として残し、`crate::build::build_site` が書き出し前に
+//! [`theme_init_js`] で fail-closed に検証する。[`THEME_INIT_JS`] は文字列リテラルにバッククォート
+//! （テンプレートリテラル）のみを使い、`&&` の代わりに `||` を使うことでこれらの文字を一切含まない。
+//! [`is_escape_safe`] がこの性質をコンパイル後にも機械検証し、[`theme_init_js`] は検証に落ちた場合
+//! `None` を返す fail-closed のアクセサとする（`raw_html()` は新規に導入しない）。
 //!
-//! `${`（テンプレートリテラル補間）も [`is_escape_safe`] の対象外文字列
-//! として禁止する。本モジュールの定数はすべて `&'static str` で外部入力・
-//! `nav.toml` 由来の値を一切含まないが、将来の変数補間の混入を
+//! `${`（テンプレートリテラル補間）も [`is_escape_safe`] の対象外文字列として禁止する。本モジュールの
+//! 定数はすべて `&'static str` で外部入力・`nav.toml` 由来の値を一切含まないが、将来の変数補間の混入を
 //! テストで機械的にブロックする構造的な防御である。
 //!
-//! `localStorage` はスクリプトの実行主体（同一オリジンの他スクリプト・
-//! 利用者自身）が改変できる非信頼データのため、[`THEME_INIT_JS`]・
-//! [`SITE_JS`] のいずれも読み出した値を `dark`/`light` の allowlist と
-//! 一致した場合のみ `data-theme` へ反映する。
+//! `localStorage` はスクリプトの実行主体（同一オリジンの他スクリプト・利用者自身）が改変できる
+//! 非信頼データのため、[`THEME_INIT_JS`]・[`SITE_JS`] のいずれも読み出した値を `dark`/`light` の
+//! allowlist と一致した場合のみ `data-theme` へ反映する。
 
 /// [`THEME_INIT_JS`] の出力先（`out_dir` 起点の相対パス）。
 /// `crate::build::build_site` が書き出し、`crate::layout::docs_page_with_assets` が
@@ -76,7 +59,7 @@ pub const SCRIPT_REL_PATH: &str = "assets/site.js";
 pub const THEME_STORAGE_KEY: &str = "fandhe-docs-theme";
 
 /// [`THEME_INIT_REL_PATH`] へ書き出し、`<head>` のスタイルシートより前で
-/// 同期読み込みする FOUC 抑止スクリプト（本文は #3676 以前のインライン版と同一）。`localStorage` から保存済みテーマを読み、
+/// 同期読み込みする FOUC 抑止スクリプト。`localStorage` から保存済みテーマを読み、
 /// `dark`/`light` のいずれかであれば `<html>` の `data-theme` 属性を
 /// CSS 適用前に確定させる。`localStorage` アクセス例外（Safari プライベート
 /// ブラウズ等）は握りつぶし、失敗時は `data-theme` 未設定のまま
@@ -88,111 +71,82 @@ pub const THEME_STORAGE_KEY: &str = "fandhe-docs-theme";
 /// だけは動作し、保存済みテーマの反映は維持される）。
 pub const THEME_INIT_JS: &str = "try{var t=localStorage.getItem(`fandhe-docs-theme`);if(t===`dark`||t===`light`){document.documentElement.setAttribute(`data-theme`,t);}}catch(e){}";
 
-/// [`SCRIPT_REL_PATH`] へ書き出す `assets/site.js` の全量。
-///
-/// 13 以降（イシュー #3605、独立した 4 つ目の IIFE）: `.docs-code-copy` が
-/// 0 件、または `isSecureContext` / `navigator.clipboard.writeText` が使えない
-/// 場合は即 return し、ボタンは `hidden` のまま残す。コピー元は同一
-/// `.docs-code-block` 内 `pre` の `textContent`（`innerHTML` は読まない）。
-/// 状態は `data-copy-state`（`idle`/`copied`/`failed`）、完了通知は
-/// `.docs-code-copy-status`（`aria-live`）へ書く。`hidden` はクリック配線の後に解除する。
+/// [`SCRIPT_REL_PATH`] へ書き出す `assets/site.js` の全量。IIFE は 4 つあり、それぞれ早期 return が
+/// 他の機能へ及ばない独立構成（1〜6: テーマトグル、7〜8: 目次、9〜12: 検索 UI、13: コードコピー）。
 ///
 /// 責務:
 ///
-/// 1. `.docs-theme-toggle`（ラッパー span、#3606）を取得し、内側の
-///    `button` と `.docs-theme-toggle-label` も取得する（いずれか無ければ
-///    即 return し `hidden` のまま残す。docs-site 以外のページ・将来の骨格
-///    変更で要素が消えても例外を投げない防御的実装）。ラベル書き換えは
-///    `.docs-theme-toggle-label` の `textContent` のみ（ボタン全体を書き換えると
+/// 1. `.docs-theme-toggle`（ラッパー span）を取得し、内側の `button` と `.docs-theme-toggle-label` も
+///    取得する（いずれか無ければ即 return し `hidden` のまま残す。docs-site 以外のページ・将来の骨格変更で
+///    要素が消えても例外を投げない防御的実装）。ラベル書き換えは `.docs-theme-toggle-label` の `textContent` のみ（ボタン全体を書き換えると
 ///    アイコン SVG が消えるため）。
-/// 2. 実効テーマを解決する: `<html data-theme>` 属性値
-///    （`dark`/`light` のみ採用） → 無ければ
+/// 2. 実効テーマを解決する: `<html data-theme>` 属性値（`dark`/`light` のみ採用） → 無ければ
 ///    `matchMedia("(prefers-color-scheme: dark)")`。
-/// 3. ボタンのラベル・`aria-pressed` を実効テーマに合わせて初期化する
-///    （この時点では `data-theme` を書き込まない。利用者が未選択なら
-///    OS 設定追従のままにする）。
-/// 4. `click` で実効テーマの反対側へ切替 → `localStorage` へ保存
-///    （例外は握りつぶす） → `data-theme` 属性を更新 → ラベル更新。
-/// 5. **すべての配線が完了した後にのみ** `hidden` 属性を解除する。
-///    `hidden` の除去を `<head>` のインラインスニペットや CSS 側で行うと、
-///    `site.js` の読み込み失敗（ネットワーク断・将来 CSP 等）時に
-///    「押しても何も起きないボタン」が残ってしまう。JS 無効時だけでなく
-///    JS が届かなかった場合の受け入れ条件（「非表示 + OS 設定追従」）を
-///    満たすため、可視化は配線完了後に限定する（レビューで安易に
-///    単純化しないこと）。
-/// 6. `document.readyState === "loading"` なら `DOMContentLoaded` を待ち、
-///    そうでなければ即時実行する。
+/// 3. ボタンのラベル・`aria-pressed` を実効テーマに合わせて初期化する（この時点では `data-theme` を
+///    書き込まない。利用者が未選択なら OS 設定追従のままにする）。
+/// 4. `click` で実効テーマの反対側へ切替 → `localStorage` へ保存（例外は握りつぶす） → `data-theme`
+///    属性を更新 → ラベル更新。
+/// 5. **すべての配線が完了した後にのみ** `hidden` 属性を解除する。`hidden` の除去を `<head>` の
+///    インラインスニペットや CSS 側で行うと、`site.js` の読み込み失敗（ネットワーク断・CSP 等）時に
+///    「押しても何も起きないボタン」が残ってしまう。JS 無効時だけでなく JS が届かなかった場合の
+///    受け入れ条件（「非表示 + OS 設定追従」）を満たすため、可視化は配線完了後に限定する（安易に単純化しないこと）。
+/// 6. `document.readyState === "loading"` なら `DOMContentLoaded` を待ち、そうでなければ即時実行する。
 ///
-/// 7. （イシュー #950、独立した 2 つ目の IIFE）`.docs-toc` が無い・
-///    `IntersectionObserver` 非対応のいずれかなら即 return する
-///    （progressive enhancement。目次はハイライトが無くてもリンクとして
-///    機能する）。`.docs-toc a` を列挙し、`href` の属性値
-///    （`getAttribute`。`link.hash` は日本語 id をパーセントエンコードして
-///    返すため使わない）を `decodeURIComponent` してから
-///    `document.getElementById` で対応見出しを引く（`querySelector('#'+id)`
-///    は使わない。著者由来の id をセレクタとして組み立てるとセレクタ
+/// 7. （2 つ目の IIFE、イシュー #950）`.docs-toc` が無い・`IntersectionObserver` 非対応のいずれかなら
+///    即 return する（目次はハイライトが無くてもリンクとして機能する）。`.docs-toc a` の `href` 属性値
+///    （`getAttribute`。`link.hash` は日本語 id をパーセントエンコードして返すため使わない）を
+///    `decodeURIComponent` してから `document.getElementById` で対応見出しを引く
+///    （`querySelector('#'+id)` は使わない。著者由来の id をセレクタとして組み立てるとセレクタ
 ///    インジェクション経路になり得るため、OWASP A03 対策として避ける）。
-/// 8. `IntersectionObserver` で可視見出し集合を維持し、現在地は
-///    `update()` が次の順で決める。(1) スクロール可能なページの末尾なら
-///    文書順で最後の見出し、(2) 各見出しの `scroll-margin-top`（実測）+
-///    余裕を読み位置線とし、それを過ぎた見出しのうち文書順で最後のもの
-///    （`lastPassedTarget`）、(3) いずれも無ければ可視集合の文書順で最初の
-///    見出し。`scroll` / `resize` は rAF で間引いて同じ `update()` を
-///    再評価する。対応リンクにのみ `aria-current="location"` を付与する
-///    （サイドバーの `aria-current="page"` とは値を分け、意味の衝突を
-///    避ける）。
+/// 8. `IntersectionObserver` で可視見出し集合を維持し、現在地は `update()` が次の順で決める。
+///    (1) スクロール可能なページの末尾なら文書順で最後の見出し、(2) 各見出しの `scroll-margin-top`
+///    （実測）+ 余裕を読み位置線とし、それを過ぎた見出しのうち文書順で最後のもの（`lastPassedTarget`）、
+///    (3) いずれも無ければ可視集合の文書順で最初の見出し。`scroll` / `resize` は rAF で間引いて同じ
+///    `update()` を再評価する。対応リンクにのみ `aria-current="location"` を付与する（サイドバーの
+///    `aria-current="page"` とは値を分け、意味の衝突を避ける）。
 ///
-/// 9. （イシュー #958/#3672、独立した 3 つ目の IIFE）`.docs-search-input`・
-///    `.docs-search`・`#docs-search-results`・`#docs-search-dialog`・検索ボタン
-///    （`.docs-search-trigger button`）のいずれか欠ければ即 return する。
-///    `dialog.showModal` 非対応・`window.fetch` 非対応・`data-search-index`
-///    属性が空の場合も `hidden` のまま即 return する（無 JS と同じ fail-closed）。
-///    配線完了時にボタンへ `aria-haspopup="dialog"` と `aria-expanded` を付与し、
-///    開閉のたびに `aria-expanded` を `dialog.open` へ同期する（SSR は固定値を出さない）。
-/// 10. インデックスはダイアログを開いた時点（`openDialog()`）でのみ `fetch()` する
-///     （single-flight。状態は `idle`/`loading`/`ready`/`failed` の 4 値で
-///     管理し、再フェッチしない。`failed` の場合のみ再フォーカス時に再試行を
-///     許す）。取得はマニフェスト（`crate::search_index::REL_PATH`、
-///     `data-search-index` 属性）→ その `sections[].href` が指す全セクション
-///     ファイル（`assets/search-index/<slug>.json`、イシュー #3173）の 2 段で、
-///     セクションファイルは `Promise.all` で並列 fetch しマニフェスト順に
-///     結合する（結合後の `pages` 順 = `nav.toml` 宣言順というタイブレーク
-///     契約を保つ）。`response.ok`・`version !== 2`
-///     （[`crate::search_index::SCHEMA_VERSION`] と数値リテラルで一致させる
-///     契約。ドリフト検知は本モジュールの
-///     `tests::site_js_pins_the_same_schema_version_as_search_index_rs`
-///     参照）・`Array.isArray(manifest.sections)`・各 `section.href` の
-///     `isSafePath`・`Array.isArray(data.pages)` のいずれかを 1 件でも満たさ
-///     ない場合は全体を `failed` として扱う（fail-closed。部分的な索引で
+/// 9. （3 つ目の IIFE、イシュー #958/#3672）`.docs-search-input`・`.docs-search`・`#docs-search-results`・
+///    `#docs-search-dialog`・検索ボタン（`.docs-search-trigger button`）のいずれか欠ければ即 return する。
+///    `dialog.showModal` 非対応・`window.fetch` 非対応・`data-search-index` 属性が空の場合も `hidden` の
+///    まま即 return する（無 JS と同じ fail-closed）。配線完了時にボタンへ `aria-haspopup="dialog"` と
+///    `aria-expanded` を付与し、開閉のたびに `aria-expanded` を `dialog.open` へ同期する（SSR は固定値を
+///    出さない）。
+/// 10. インデックスはダイアログを開いた時点（`openDialog()`）でのみ `fetch()` する（single-flight。状態は
+///     `idle`/`loading`/`ready`/`failed` の 4 値で管理し、再フェッチしない。`failed` の場合のみ再フォーカス
+///     時に再試行を許す）。取得はマニフェスト（`crate::search_index::REL_PATH`、`data-search-index` 属性）→
+///     その `sections[].href` が指す全セクションファイル（`assets/search-index/<slug>.json`）の 2 段で、
+///     セクションファイルは `Promise.all` で並列 fetch しマニフェスト順に結合する（結合後の `pages` 順 =
+///     `nav.toml` 宣言順というタイブレーク契約を保つ）。`response.ok`・`version !== 2`
+///     （[`crate::search_index::SCHEMA_VERSION`] と数値リテラルで一致させる契約。ドリフト検知は本モジュールの
+///     `tests::site_js_pins_the_same_schema_version_as_search_index_rs` 参照）・
+///     `Array.isArray(manifest.sections)`・各 `section.href` の `isSafePath`・`Array.isArray(data.pages)` の
+///     いずれかを 1 件でも満たさない場合は全体を `failed` として扱う（fail-closed。部分的な索引で
 ///     「見つからない」と誤答せず、壊れた検索結果も表示しない）。
-/// 11. `input` イベントで部分一致検索を実行する。正規化は
-///     `toLowerCase()`/`trim()` のみ。マッチは `indexOf(query) !== -1` の
-///     部分一致で、ページタイトル一致を最優先（スコア 3）・見出しタイトル
-///     一致（スコア 2）・本文一致（スコア 1）の順で評価し、0 件（無関係）は
-///     除外する。スコア降順・同点はインデックス順で並べ、上位 10 件のみ
-///     `document.createElement`/`textContent`/`setAttribute` のみで描画する
-///     （`innerHTML` は使わない）。結果 `href`（`page.href` または
-///     `page.href + "#" + encodeURIComponent(section.id)`）は `/` で始まり
-///     `//` で始まらない場合のみ採用し、満たさない項目は描画自体をしない
-///     （OWASP A01/A03、`javascript:` 等のスキーム URL を構造的に排除する）。
-/// 12. 開閉操作: 検索ボタンの `click`、または `document` 上の `/`（ダイアログが
-///     開いている・Ctrl/Meta/Alt 併用・フォーム要素・`contentEditable` 上では何も
-///     しない）で `showModal()` し、入力へフォーカスする。Escape（`input` の
-///     keydown で `dialog.close()`）・背景クリック（押下位置と click 対象がともに
-///     dialog のときだけ）・結果リンクのクリックで閉じる。`close` イベントが
-///     結果掃除・入力クリア・`aria-expanded` 同期・ボタンへのフォーカス復帰の
-///     合流点（結果リンクで閉じた場合のみフォーカス復帰を省き、移動先の焦点を
-///     奪わない）。`input` 上の `ArrowDown`/`ArrowUp` で選択移動（端で停止、
-///     循環しない）、`Enter` で選択項目のアンカーを `click()` する
-///     （`location.href` への代入はしない）。選択位置は
+/// 11. `input` イベントで部分一致検索を実行する。正規化は `toLowerCase()`/`trim()` のみ。マッチは
+///     `indexOf(query) !== -1` の部分一致で、ページタイトル一致を最優先（スコア 3）・見出しタイトル一致
+///     （スコア 2）・本文一致（スコア 1）の順で評価し、0 件（無関係）は除外する。スコア降順・同点は
+///     インデックス順で並べ、上位 10 件のみ `document.createElement`/`textContent`/`setAttribute` のみで
+///     描画する（`innerHTML` は使わない）。結果 `href`（`page.href` または
+///     `page.href + "#" + encodeURIComponent(section.id)`）は `/` で始まり `//` で始まらない場合のみ採用し、
+///     満たさない項目は描画自体をしない（OWASP A01/A03、`javascript:` 等のスキーム URL を構造的に排除する）。
+/// 12. 開閉操作: 検索ボタンの `click`、または `document` 上の `/`（ダイアログが開いている・Ctrl/Meta/Alt
+///     併用・フォーム要素・`contentEditable` 上では何もしない）で `showModal()` し、入力へフォーカスする。
+///     Escape（`input` の keydown で `dialog.close()`）・背景クリック（押下位置と click 対象がともに
+///     dialog のときだけ）・結果リンクのクリックで閉じる。`close` イベントが結果掃除・入力クリア・
+///     `aria-expanded` 同期・ボタンへのフォーカス復帰の合流点（結果リンクで閉じた場合のみフォーカス復帰を
+///     省き、移動先の焦点を奪わない）。`input` 上の `ArrowDown`/`ArrowUp` で選択移動（端で停止、循環しない）、
+///     `Enter` で選択項目のアンカーを `click()` する（`location.href` への代入はしない）。選択位置は
 ///     `aria-activedescendant`（未選択時は除去）で表す。
+/// 13. （4 つ目の IIFE、イシュー #3605）`.docs-code-copy` が 0 件、または `isSecureContext` /
+///     `navigator.clipboard.writeText` が使えない場合は即 return し、ボタンは `hidden` のまま残す。
+///     コピー元は同一 `.docs-code-block` 内 `pre` の `textContent`（`innerHTML` は読まない）。状態は
+///     `data-copy-state`（`idle`/`copied`/`failed`）、完了通知は `.docs-code-copy-status`（`aria-live`）へ
+///     書く。`hidden` はクリック配線の後に解除する。
 ///
-/// 文字列リテラルはすべてバッククォート（テンプレートリテラル。補間は
-/// 使わない）を使い、`&&` の代わりに `||` を使うことでエスケープ対象文字
-/// （`< > & " '`）を含まない（[`is_escape_safe`] 参照）。`innerHTML` /
-/// `document.write` / `eval` / `new Function` は使わない
-/// （DOM 操作は `setAttribute`/`removeAttribute`/`textContent`/
-/// `addEventListener` に限定する）。
+/// 文字列リテラルはすべてバッククォート（テンプレートリテラル。補間は使わない）を使い、`&&` の代わりに
+/// `||` を使うことでエスケープ対象文字（`< > & " '`）を含まない（[`is_escape_safe`] 参照）。
+/// `innerHTML` / `document.write` / `eval` / `new Function` は使わない（DOM 操作は
+/// `setAttribute`/`removeAttribute`/`textContent`/`addEventListener` に限定する）。
 pub const SITE_JS: &str = "\
 (function () {
   var STORAGE_KEY = `fandhe-docs-theme`;
@@ -1330,7 +1284,7 @@ mod tests {
     /// `scorePage` が title/section/text の 3 条件を独立に加算することを
     /// 固定する（設計 `docs/design/docs-site-search-design.md` §4-4、
     /// 「加算」の明記）。タイトル一致時点で `{ score: 3, section: null }`
-    /// を早期 return する退行（Bugbot 指摘）が再導入されると、この
+    /// を早期 return する退行が再導入されると、この
     /// アサーションが検知する。
     #[test]
     fn site_js_score_page_accumulates_title_section_text_scores() {
@@ -1399,7 +1353,7 @@ mod tests {
     }
 
     /// `clearResults` が DOM の除去に加えて `currentResults`/`selectedIndex`/
-    /// `aria-activedescendant` をリセットすることを固定する（Bugbot 指摘:
+    /// `aria-activedescendant` をリセットすることを固定する（
     /// DOM のみ消して state を残すと、Escape・クエリクリア後の矢印キーで
     /// 存在しない結果行を指す `aria-activedescendant` が発生する）。
     #[test]

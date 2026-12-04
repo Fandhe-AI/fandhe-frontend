@@ -1,90 +1,76 @@
-//! Primitives（`fandhe-frontend-headless-ui`）Navigation カテゴリ 12 部品の
-//! 原稿データ（イシュー #1028、親トラッキング #1035 Phase 5。イシュー #2059
-//! で `button_group` が追加され 11 → 12）。
+//! Primitives（`fandhe-frontend-headless-ui`）Navigation カテゴリ 13 部品の
+//! 原稿データ（イシュー #1028、親トラッキング #1035 Phase 5）。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! [`crate::primitive_specs::SPEC_TABLES`] から参照される
-//! `path -> ComponentPageSpec` テーブル（[`SPECS`]）を保持する専用モジュール。
-//! 本モジュール自体は生成物へ直接寄与せず、
-//! `crate::component_page::render_component_page` が `spec_for` 経由で
-//! 読み取り、Demo（`crate::primitive_showcase::navigation`、イシュー
-//! #1022）・Anatomy・`data-*` 属性表（いずれも Demo から機械導出）と合成して
-//! 6 節ページ（Demo → Features → Anatomy → API Reference → Examples →
-//! Accessibility）を組み立てる。CSS 変数表は Primitives 層では恒常的に省略
-//! される（`docs/design/docs-site-primitives-themes-split.md` §5）。
+//! [`crate::primitive_specs::SPEC_TABLES`] から参照される `path -> ComponentPageSpec` テーブル
+//! （[`SPECS`]）を保持する専用モジュール。本モジュール自体は生成物へ直接寄与せず、
+//! `crate::component_page::render_component_page` が `spec_for` 経由で読み取り、Demo
+//! （`crate::primitive_showcase::navigation`）・Anatomy・`data-*` 属性表（いずれも Demo から機械導出）と
+//! 合成して 6 節ページ（Demo → Features → Anatomy → API Reference → Examples → Accessibility）を
+//! 組み立てる。CSS 変数表は Primitives 層では恒常的に省略される
+//! （`docs/design/docs-site-primitives-themes-split.md` §5）。
 //!
-//! 対象 11 部品: action-bar / breadcrumb / link / link-overlay / menu /
-//! menubar / nav-list / navigation-menu / pagination / tabs / toolbar。
+//! 対象 13 部品: action-bar / breadcrumb / button-group / link / link-overlay / menu / menubar /
+//! nav-list / navigation-menu / pagination / sidebar / tabs / toolbar。
 //!
 //! # 一次情報と根拠表記（推測混入の禁止）
 //!
-//! 全行の根拠は `crates/headless-ui/src/<module>.rs` の実ソースのみとする。
-//! 各定数の doc コメントには兄弟カテゴリ（Forms A/B/C・Overlay/Disclosure・
-//! Data Display/Utilities の各 `primitive_specs` サブモジュール）と同じ
-//! 形式で `file:line`（範囲）を付す。関数名・引数名を主、行番号は実行時点の
-//! スナップショットとして付す従の補助情報とし（リファクタで行番号が陳腐化
-//! しても関数名からソースへ再到達できることを優先する。行番号のみを根拠に
-//! しない）。根拠を示せない項目（架空の引数・ARIA 属性・キー割り当て）は
-//! 一切書かない（`.claude/rules/out-of-scope-tracking.md`・
+//! 全行の根拠は `crates/headless-ui/src/<module>.rs` の実ソースのみとする。各定数の doc コメントには
+//! 兄弟カテゴリ（Forms A/B/C・Overlay/Disclosure・Data Display/Utilities の各 `primitive_specs`
+//! サブモジュール）と同じ形式で `file:line`（範囲）を付す。関数名・引数名を主、行番号は実行時点の
+//! スナップショットとして付す従の補助情報とし（リファクタで行番号が陳腐化しても関数名からソースへ
+//! 再到達できることを優先する。行番号のみを根拠にしない）。根拠を示せない項目（架空の引数・ARIA 属性・
+//! キー割り当て）は一切書かない（`.claude/rules/out-of-scope-tracking.md`・
 //! `docs/design/docs-site-component-pages.md` の一次情報規約）。
 //!
 //! # `arguments`（引数表）の形式
 //!
-//! `ArgRow::name` は `<関数名>(<引数名>)` 形式（例: `trigger(open)`）とし、
-//! 部品 mod 名は省略する（表内で部品名が自明なため）。全パート関数に共通
-//! する `attrs`/`children` は行として載せない（Features の散文または引数の
-//! 説明文で必要に応じて触れる）。`default` 列は `#[default]` を持つ enum
-//! のみ記入し、それ以外は空文字列のままとする。
+//! `ArgRow::name` は `<関数名>(<引数名>)` 形式（例: `trigger(open)`）とし、部品 mod 名は省略する
+//! （表内で部品名が自明なため）。全パート関数に共通する `attrs`/`children` は行として載せない
+//! （Features の散文または引数の説明文で必要に応じて触れる）。`default` 列は `#[default]` を持つ
+//! enum のみ記入し、それ以外は空文字列のままとする。
 //!
 //! # `examples`（Examples）と Demo の切り口分離
 //!
-//! `crate::primitive_showcase::navigation` の Demo（#1022）とは異なる切り口
-//! を選ぶ（同じ構成の再掲を避ける）。使用する API はすべて
-//! `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（イシュー
-//! #693 方針、`crates/docs-site` は headless-ui へ直接依存しない）経由の
-//! headless-ui 公開関数のみであり、pre-styled-ui の部品関数は呼ばない。
-//! レンダラは `h2`/`h3` を出力しない（右カラム目次の汚染を避ける、過去
-//! 事故 #980）。class 属性は付与しない（`primitives-showcase` は Demo 専用
-//! ラッパ class であり、Examples 節へ pre-styled-ui 専用 class
-//! （`showcase-row` 等）を持ち込むと `tests/site_css_contract.rs` の class
+//! `crate::primitive_showcase::navigation` の Demo とは異なる切り口を選ぶ（同じ構成の再掲を避ける）。
+//! 使用する API はすべて `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`（イシュー #693
+//! 方針、`crates/docs-site` は headless-ui へ直接依存しない）経由の headless-ui 公開関数のみであり、
+//! pre-styled-ui の部品関数は呼ばない。レンダラは `h2`/`h3` を出力しない（右カラム目次の汚染を避ける）。
+//! class 属性は付与しない（`primitives-showcase` は Demo 専用ラッパ class であり、Examples 節へ
+//! pre-styled-ui 専用 class（`showcase-row` 等）を持ち込むと `tests/site_css_contract.rs` の class
 //! 契約に反する）。
 //!
 //! # `keyboard`（キーボード表）
 //!
-//! `crates/headless-ui/src/` の Navigation 11 モジュールにキー名リテラル
-//! （`ArrowUp` 等）は 1 件も存在しない（キーイベント配線は headless-ui の
-//! 対象外、各モジュールの module doc が明示する「スコープ外」節参照）。
-//! 書けるのは (a) ネイティブ要素（`a[href]`/`button`）由来の
-//! `Tab`/`Shift+Tab` フォーカス移動、(b) `tabs`/`toolbar`/`menubar` の
-//! roving tabindex（フォーカス対象以外へ `tabindex="-1"` を付与する）という
-//! マークアップ上決定される事実、(c) 「矢印キー等のキーイベント配線は
-//! headless-ui の対象外であり、`ToolbarAction`/`MenubarAction`/
-//! `PaginationAction` のような状態遷移 API として利用者側（wasm ランタイム
-//! 層）へ委ねられる」という 1 行、の 3 種類のみである。
+//! `crates/headless-ui/src/` の Navigation 13 モジュールにキー名リテラル（`ArrowUp` 等）は 1 件も
+//! 存在しない（キーイベント配線は headless-ui の対象外、各モジュールの module doc が明示する
+//! 「スコープ外」節参照）。書けるのは (a) ネイティブ要素（`a[href]`/`button`）由来の
+//! `Tab`/`Shift+Tab` フォーカス移動、(b) `tabs`/`toolbar`/`menubar` の roving tabindex
+//! （フォーカス対象以外へ `tabindex="-1"` を付与する）というマークアップ上決定される事実、
+//! (c) 「矢印キー等のキーイベント配線は headless-ui の対象外であり、`ToolbarAction`/
+//! `MenubarAction`/`PaginationAction` のような状態遷移 API として利用者側（wasm ランタイム層）へ
+//! 委ねられる」という 1 行、の 3 種類のみである。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25）
 //!
-//! バリデーション・送信処理・データ整形・永続化を部品が担うかのような説明は
-//! 書かない。`pagination::page_range` のようにソースに実在する表示構造計算は
-//! 事実として記載するが、「ページング処理を行う」といった越境表現にしない。
+//! バリデーション・送信処理・データ整形・永続化を部品が担うかのような説明は書かない。
+//! `pagination::page_range` のようにソースに実在する表示構造計算は事実として記載するが、
+//! 「ページング処理を行う」といった越境表現にしない。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`]/
-//! [`KeyRow`] を構築し、`raw_html()` や HTML 文字列の直接組み立て
-//! （`format!("<td>{}</td>", …)`）を一切行わない。Examples レンダラも
-//! [`fandhe_frontend_core::el`]/[`fandhe_frontend_core::text`] とその
-//! タグヘルパーのみで組み立てる。実際のエスケープは `component_page.rs`
-//! 側の `table`/`td`/`text` ノード木経由で `render()` が行う。
+//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`]/[`KeyRow`] を構築し、
+//! `raw_html()` や HTML 文字列の直接組み立て（`format!("<td>{}</td>", …)`）を一切行わない。
+//! Examples レンダラも [`fandhe_frontend_core::el`]/[`fandhe_frontend_core::text`] とその
+//! タグヘルパーのみで組み立てる。エスケープは `component_page.rs` 側の `table`/`td`/`text`
+//! ノード木経由で `render()` が行う。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
-//! - `menu`（イシュー #1651）・`menubar`（イシュー #1652）はいずれも
-//!   全 anatomy パーツを `primitive_showcase::navigation` の Demo で描画済み
-//!   であり、`tests/primitive_showcase.rs::KNOWN_UNCOVERED` に未網羅
-//!   エントリを持たない（旧記述「`trigger-item`/`checkbox-item`/…は
-//!   Demo 側未網羅」は両イシューの Demo 拡充で解消済み）。
+//! - `menu`（イシュー #1651）・`menubar`（イシュー #1652）はいずれも全 anatomy パーツを
+//!   `primitive_showcase::navigation` の Demo で描画済みであり、
+//!   `tests/primitive_showcase.rs::KNOWN_UNCOVERED` に未網羅エントリを持たない。
 
 use fandhe_frontend_core::{button, el, p, text, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -864,7 +850,7 @@ fn ex_link_overlay_custom_css() -> Node {
     // root の高さを確立できない（module doc「全面拡張の実装方針」契約）。
     // ex_link_overlay と同様に、可視タイトルは通常フローの
     // 見出しとして別描画し、overlay へは aria-label のみでアクセシブル
-    // ネームを与える（codex-review 指摘、イシュー #1650）。
+    // ネームを与える。
     let markup = link_overlay::root(
         vec![],
         vec![
@@ -2268,23 +2254,7 @@ fn ex_tabs_custom_css() -> Node {
     ])
 }
 
-/// `/primitives/tabs/`。
-///
-/// 一次情報: `crates/headless-ui/src/tabs.rs:1-60`（モジュール doc）、
-/// `:137-297`（`TabsProps`/`tabs`/`tabs_with_root_attrs` シグネチャ）、
-/// `:178-180`（`role="tablist"`/`"tab"`/`"tabpanel"` の実出力）、`:154-165`
-/// （roving tabindex）、`:95-121`（`ActivationMode` の doc）。
-///
-/// 参照突合（イシュー #1656）: `.agents/skills/ark-ui/references/components/disclosure/tabs.md`
-/// （anatomy 5 パーツ・`data-selected`/`data-focus`/`data-ssr`・キーボード
-/// 表）、`docs/design/component-coverage-map.md:327`（ark 表）・`:575`
-/// （chakra 表）、`.agents/skills/chakra-ui/references/components/disclosure/tabs.md`
-/// （`variant`/`size`/`fitted`/`justify`/`colorPalette`・`ContentGroup`）、
-/// `crates/wasm-full/src/keynav.rs::tabs_next_index`/`handle_tabs_keydown`/
-/// `activate_tab`（キーボード実装の一次情報）。是正なし、パート・`data-*`
-/// 増減なし（Radix Primitives の `data-*` 表と属性単位で一致）。
-/// [`crate::primitives_catalog::PRIMITIVES_WITHOUT_THEMES_PAGE`] 登録済み
-/// （イシュー #2072、headless-ui 層のみ先行実装。Themes recipe は #2073）。
+/// `/primitives/sidebar/`。
 ///
 /// 一次情報: `crates/headless-ui/src/sidebar.rs` モジュール doc（22 anatomy
 /// パーツ・`data-state`/`data-collapsible`/`data-variant`/`data-side`/
@@ -2375,6 +2345,21 @@ pub(super) const SIDEBAR: ComponentPageSpec = ComponentPageSpec {
     demo: None,
 };
 
+/// `/primitives/tabs/`。
+///
+/// 一次情報: `crates/headless-ui/src/tabs.rs:1-60`（モジュール doc）、
+/// `:137-297`（`TabsProps`/`tabs`/`tabs_with_root_attrs` シグネチャ）、
+/// `:178-180`（`role="tablist"`/`"tab"`/`"tabpanel"` の実出力）、`:154-165`
+/// （roving tabindex）、`:95-121`（`ActivationMode` の doc）。
+///
+/// 参照突合: `.agents/skills/ark-ui/references/components/disclosure/tabs.md`
+/// （anatomy 5 パーツ・`data-selected`/`data-focus`/`data-ssr`・キーボード
+/// 表）、`docs/design/component-coverage-map.md:327`（ark 表）・`:575`
+/// （chakra 表）、`.agents/skills/chakra-ui/references/components/disclosure/tabs.md`
+/// （`variant`/`size`/`fitted`/`justify`/`colorPalette`・`ContentGroup`）、
+/// `crates/wasm-full/src/keynav.rs::tabs_next_index`/`handle_tabs_keydown`/
+/// `activate_tab`（キーボード実装の一次情報）。Radix Primitives の `data-*` 表と
+/// 属性単位で一致する。
 pub(super) const TABS: ComponentPageSpec = ComponentPageSpec {
     features: &[
         "WAI-ARIA APG の Tabs パターン（role=\"tablist\"/\"tab\"/\"tabpanel\"、aria-selected、相互参照する aria-controls/aria-labelledby、roving tabindex）に準拠したマークアップを組み立てる（tabs.rs モジュール doc）。",
@@ -2649,8 +2634,7 @@ pub(super) const TOOLBAR: ComponentPageSpec = ComponentPageSpec {
     demo: None,
 };
 
-/// Navigation カテゴリ（12 部品、イシュー #2059 で `button_group` が追加され
-/// 11 → 12）の `path -> ComponentPageSpec` テーブル。並び順は
+/// Navigation カテゴリ（13 部品）の `path -> ComponentPageSpec` テーブル。並び順は
 /// `crate::primitives_catalog::PRIMITIVES` の Navigation カテゴリの並びに
 /// 合わせる。
 pub const SPECS: &[(&str, ComponentPageSpec)] = &[

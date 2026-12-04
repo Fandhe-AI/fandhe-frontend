@@ -1,42 +1,36 @@
-//! ビルド時検索インデックスの生成（イシュー #957、セクション粒度分割は
-//! イシュー #3173）。
+//! ビルド時検索インデックスの生成（イシュー #957、セクション粒度分割は #3173）。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! [`crate::build::build_site`] がページループ内で [`page_entry`] を各ページから
-//! 収集し、`site/nav.toml` の `[[section]]`（[`crate::nav::Section`]）ごとに
-//! まとめて [`build_files`] へ渡す。[`build_files`] は `ssg::generate_pages`
-//! による書き出しより前に完了し、次の 2 種類のファイルを返す:
+//! [`crate::build::build_site`] がページループ内で [`page_entry`] を各ページから収集し、
+//! `site/nav.toml` の `[[section]]`（[`crate::nav::Section`]）ごとにまとめて [`build_files`] へ渡す。
+//! [`build_files`] は `ssg::generate_pages` による書き出しより前に完了し、次の 2 種類のファイルを返す:
 //!
-//! - マニフェスト [`REL_PATH`]（`assets/search-index.json`）: セクション一覧
-//!   （`title` と各セクションファイルの `href`）のみを持つ小さな JSON。
-//!   `layout` の `data-search-index` 属性が指す唯一の入口。
-//! - セクションファイル `assets/search-index/<slug>.json`（[`section_rel_path`]）:
-//!   当該セクション配下のページエントリ（`pages`）。ファイル数は nav.toml の
-//!   `[[section]]` 数 + `[[menu]]` 数（メニュー集約ページ用バケット、#3700）と常に一致し、セクション追加時に本モジュール・
-//!   `crate::build`・`crate::script` のいずれにも分岐を足す必要がない
-//!   （レジストリ駆動、設計文書 §10-15）。
+//! - マニフェスト [`REL_PATH`]（`assets/search-index.json`）: セクション一覧（`title` と各セクション
+//!   ファイルの `href`）のみを持つ小さな JSON。`layout` の `data-search-index` 属性が指す唯一の入口。
+//! - セクションファイル `assets/search-index/<slug>.json`（[`section_rel_path`]）: 当該セクション配下の
+//!   ページエントリ（`pages`）。ファイル数は nav.toml の `[[section]]` 数 + `[[menu]]` 数
+//!   （メニュー集約ページ用バケット、#3700）と常に一致し、セクション追加時に本モジュール・
+//!   `crate::build`・`crate::script` のいずれにも分岐を足す必要がない（レジストリ駆動、設計文書 §10-15）。
 //!
-//! 生成した JSON は検索 UI（`crate::script` の第 3 IIFE）が初回 focus 時に
-//! マニフェスト → 全セクションファイルの順で `fetch()` する契約であり、本
-//! モジュールは HTML へのインライン化を一切行わない（不変条件は下記参照）。
+//! 生成した JSON は検索 UI（`crate::script` の第 3 IIFE）がダイアログを開いた時点（`openDialog()`）で
+//! マニフェスト → 全セクションファイルの順で `fetch()` する契約であり、本モジュールは HTML へのインライン化を一切行わない
+//! （不変条件は下記参照）。
 //!
-//! 設計の正は `docs/design/docs-site-search-design.md` §3・§10-15 であり、本
-//! モジュールは同文書から逸脱しない（`MAX_PAGE_TEXT_BYTES` 等の定数値を含む）。
+//! 設計の正は `docs/design/docs-site-search-design.md` §3・§10-15 であり、本モジュールは同文書から
+//! 逸脱しない（`MAX_PAGE_TEXT_BYTES` 等の定数値を含む）。
 //!
 //! # セキュリティ不変条件（REQ-1、`.claude/rules/coding-rust.md`）
 //!
-//! - インデックスは常に**独立ファイルとして fetch される**。HTML への埋め込み
-//!   （インライン `<script>`・`data-*` 属性への本文格納）は禁止する。
-//! - JSON シリアライズは手書き（`escape_json_string`）で行い、外部クレートを
-//!   追加しない（`crates/docs-site` は内部 path 依存のみ、REQ-3）。
-//! - `"` `\` に加え制御文字（`U+0000`〜`U+001F`）・`<` `>` `&` `U+2028`/`U+2029`
-//!   をエスケープする多層防御（この JSON が将来 `<script>` へインライン化される
-//!   変更が入っても `</script>` 断片が生成されない構造的防御。
-//!   `crate::script::is_escape_safe` の思想と揃える）。
-//! - [`page_entry`] のテキスト抽出は [`Node::RawHtml`] を連結しない
-//!   （`crate::layout::extract_text` と同方針。docs-site は `raw_html()` を
-//!   使わない方針だが防御的に実装する）。
+//! - インデックスは常に**独立ファイルとして fetch される**。HTML への埋め込み（インライン `<script>`・
+//!   `data-*` 属性への本文格納）は禁止する。
+//! - JSON シリアライズは手書き（`escape_json_string`）で行い、外部クレートを追加しない
+//!   （`crates/docs-site` は内部 path 依存のみ、REQ-3）。
+//! - `"` `\` に加え制御文字（`U+0000`〜`U+001F`）・`<` `>` `&` `U+2028`/`U+2029` をエスケープする
+//!   多層防御（この JSON が将来 `<script>` へインライン化される変更が入っても `</script>` 断片が
+//!   生成されない構造的防御。`crate::script::is_escape_safe` の思想と揃える）。
+//! - [`page_entry`] のテキスト抽出は [`Node::RawHtml`] を連結しない（`crate::layout::extract_text` と
+//!   同方針。docs-site は `raw_html()` を使わない方針だが防御的に実装する）。
 
 use std::fmt;
 
@@ -46,9 +40,8 @@ use crate::layout;
 
 /// マニフェスト JSON（`assets/search-index.json`）の `out_dir` 起点相対パス。
 /// `crate::layout` の `data-search-index` 属性値（[`crate::layout::asset_href`]
-/// 経由）と `crate::build` の書き出し先の単一実装点。イシュー #3173 以前は
-/// 全ページを 1 ファイルに集約した索引本体だったが、現在はセクション一覧のみ
-/// を持つ（ページエントリは [`section_rel_path`] のファイルへ分割される）。
+/// 経由）と `crate::build` の書き出し先の単一実装点。セクション一覧のみを持つ
+/// （ページエントリは [`section_rel_path`] のファイルへ分割される）。
 pub const REL_PATH: &str = "assets/search-index.json";
 
 /// セクションファイルを置くディレクトリの `out_dir` 起点相対パス
@@ -61,37 +54,26 @@ pub const SECTION_DIR_REL_PATH: &str = "assets/search-index";
 /// インデックス JSON のスキーマバージョン。破壊的変更時にインクリメントする。
 /// マニフェスト・セクションファイルの双方が同じ値を持ち、JS 側は
 /// `version !== 2` を fail-closed で不使用（検索を無効表示のまま）とする契約
-/// （設計文書 §3-1）。イシュー #3173 で 1 → 2（単一ファイル → マニフェスト
-/// + セクションファイル）。
+/// （設計文書 §3-1）。
 pub const SCHEMA_VERSION: u32 = 2;
 
 /// 1 ページあたりの `text` フィールドの最大バイト数。超過分は UTF-8 文字境界で
 /// 決定的に切り詰める（エラーにしない、設計文書 §3-4）。
 ///
-/// #957 設計時点の 4096 から、旧 `MAX_INDEX_BYTES`（1 ファイル全体上限）超過
-/// への緊急避難として 4032（§10-10）→ 4000（§10-12）へ引き下げられた経緯を
-/// 持つ。イシュー #3173 のセクション分割で全体上限の概念自体が消えたため、
-/// 本定数を索引総量の調整弁として再び上下させることはしない（索引精度を
-/// 一律に落とす対症療法であり、§10-14 で「機械的に繰り返さない」と決定
-/// 済み）。値は 4000 のまま据え置く。
+/// 全ページ総量の調整弁としては上下させない（索引精度を一律に落とす対症療法であり、
+/// 設計文書 §10-14 で「機械的に繰り返さない」と決定済み）。値は 4000 のまま据え置く。
 pub const MAX_PAGE_TEXT_BYTES: usize = 4000;
 
 /// セクションファイル 1 件あたりの最大バイト数（2.5 MiB）。超過時は
 /// fail-closed（[`SearchIndexError::TooLarge`]、設計文書 §10-15）。
 ///
-/// イシュー #3173 以前の `MAX_INDEX_BYTES`（全ページを集約した 1 ファイルの
-/// 上限、最終値 1,703,936 バイト）は「これ以上引き上げない」ハードルール
-/// （設計文書 §10-6）のもとで Blocks ページ 1 件の追加ごとに超過していた。
-/// セクション分割後は「1 ファイル全体」という概念自体が存在せず、本定数が
-/// 唯一のサイズ防波堤である。
+/// セクション分割により「1 ファイル全体」という上限の概念は無く、本定数が唯一のサイズ防波堤である。
 ///
-/// 値の根拠（イシュー #3173 時点の実測、設計文書 §10-15）: 最大セクション
-/// Blocks は 174 ページ・527,062 バイト（1 ページ平均 3,029 バイト、`text`
-/// 以外のオーバーヘッド平均 337 バイト・最大 1,826 バイト）。拡充ツリー
-/// #2730 完了後の約 400 ページへ線形外挿すると、平均で約 1.19 MB（本上限の
-/// 約 46%）、全ページが [`MAX_PAGE_TEXT_BYTES`] に張り付いた現実的な最悪値
-/// （4,000 + 337）× 400 = 1.73 MB（約 66%）、理論上の最悪値（4,000 + 1,826）
-/// × 400 = 2.33 MB（約 89%）のいずれも本上限に収まる。
+/// 値の根拠（イシュー #3173 時点の実測、設計文書 §10-15）: 最大セクション Blocks は 174 ページ・527,062 バイト
+/// （1 ページ平均 3,029 バイト、`text` 以外のオーバーヘッド平均 337 バイト・最大 1,826 バイト）。
+/// 拡充後の想定規模（拡充ツリー #2730 完了後）の約 400 ページへ線形外挿すると、平均で約 1.19 MB（本上限の約 46%）、全ページが
+/// [`MAX_PAGE_TEXT_BYTES`] に張り付いた現実的な最悪値（4,000 + 337）× 400 = 1.73 MB（約 66%）、
+/// 理論上の最悪値（4,000 + 1,826）× 400 = 2.33 MB（約 89%）のいずれも本上限に収まる。
 ///
 /// 再評価トリガー: いずれかのセクションファイルが本上限の 80% を超えた場合、
 /// 本定数を引き上げるのではなく、当該セクションをさらに分割する
@@ -206,17 +188,14 @@ impl std::error::Error for SearchIndexError {}
 /// 内部の実行と同一の id 列を返す。`tests/search_index.rs` の冪等性テストが
 /// この前提を機械固定する）。
 ///
-/// `exclude_code_blocks` が `true` のページ（Blocks ページ、呼び出し元の
-/// `crate::build::build_site` が `blocks::block_for_path` で判定する）は
-/// フェンスコードブロック（`pre`/`code`）本文を索引テキストから除外する
-/// （設計文書 §3-3・§10-13。Blocks ページの `## Rust コード` 節はページ本文の
-/// 大半〔実測で 9 割超〕を占める部品実装コードの全文複製であり、`fn`/`use`
-/// 等の API 名検索を想定した §3-3 の「コードブロックは含める」方針が前提と
-/// する「総量が支配的でない」という条件がもはや成立しないため。API 参照
-/// ページ（`docs/guides/component-authoring.md` 等）はこのフラグを立てず
-/// 従来どおりコードブロックを索引に含める、`tests/search_index.rs` の
-/// `real_site_search_index_still_contains_code_block_keywords_after_highlighting`
-/// が回帰を固定する）。
+/// `exclude_code_blocks` が `true` のページ（Blocks ページ、呼び出し元の `crate::build::build_site` が
+/// `blocks::block_for_path` で判定する）はフェンスコードブロック（`pre`/`code`）本文を索引テキストから
+/// 除外する（設計文書 §3-3・§10-13。Blocks ページの `## Rust コード` 節は本文の大半〔実測で 9 割超〕を
+/// 占める部品実装コードの全文複製であり、`fn`/`use` 等の API 名検索を想定した「コードブロックは含める」
+/// 方針の前提〔総量が支配的でない〕が成立しないため）。API 参照ページ
+/// （`docs/guides/component-authoring.md` 等）はこのフラグを立てずコードブロックを索引に含める
+/// （`tests/search_index.rs` の
+/// `real_site_search_index_still_contains_code_block_keywords_after_highlighting` が固定する）。
 pub fn page_entry(href: &str, title: &str, body: &Node, exclude_code_blocks: bool) -> PageEntry {
     let (_annotated, toc_entries) = layout::with_heading_anchors(body.clone());
     let sections = toc_entries
@@ -258,7 +237,7 @@ fn collect_text(node: &Node, exclude_code_blocks: bool) -> String {
 /// （正規化前の粗いブロック境界。連続空白の畳み込みは [`normalize_whitespace`]
 /// が担う）。
 ///
-/// # ハイライトトークン `span` の透過扱い（イシュー #1078 レビュー指摘）
+/// # ハイライトトークン `span` の透過扱い
 ///
 /// `crate::highlight::highlight_children` はフェンスコードブロック内の
 /// トークンを `span(vec![("class", "token-*")], vec![text(t.text)])` で包む。
@@ -891,7 +870,7 @@ mod tests {
     /// キーワード/リテラルに隣接する非空白文字を含む語句
     /// （`crate::highlight` の `crate`、`foo(1)` の `1` 等）が、ハイライト
     /// トークン `span` を経由しても索引テキスト上で分断されないことを検証
-    /// する（レビュー指摘の回帰テスト、イシュー #1078）。`fn`/`use`/
+    /// する（回帰テスト）。`fn`/`use`/
     /// `user_badge` のような「単独で分断されない単語」だけを見る従来の
     /// `tests/search_index.rs` の統合テストでは検出できない退行クラス
     /// （語の前後に非空白の記号・識別子が直接続くケース）を、本モジュール

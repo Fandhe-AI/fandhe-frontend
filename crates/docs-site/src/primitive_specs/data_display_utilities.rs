@@ -1,93 +1,71 @@
 //! Primitives（`fandhe-frontend-headless-ui`）Data Display / Utilities 系
-//! 16 部品ページの原稿データ（イシュー #1029、親トラッキング #1035
-//! Phase 5。イシュー #2125 で `data_table`・イシュー #2114 で `marker`・
-//! イシュー #2111 で `attachment`・
-//! イシュー #2108 で `bubble`・
-//! イシュー #2105 で `message`・
-//! イシュー #2065 で `item` を追加、当初 10 部品）。
+//! 17 部品ページの原稿データ（親トラッキング #1035 Phase 5）。
 //!
 //! # 役割・呼び出し文脈
 //!
 //! [`crate::primitive_specs::SPEC_TABLES`] から参照される
-//! [`crate::component_page::ComponentPageSpec`] 定数群を保持する専用
-//! モジュール。本モジュール自体は生成物へ直接寄与しない
-//! （`component_page::render_component_page` が `spec_for` 経由で読み取り、
-//! Demo〔[`crate::primitive_showcase::data_display_utilities`]〕・Anatomy・
-//! `data-*` 属性表（いずれも機械導出、Primitives 層は CSS 変数表を持たない）
-//! と合成して 6 節ページを組み立てる）。
+//! [`crate::component_page::ComponentPageSpec`] 定数群を保持する専用モジュール。
+//! 生成物へ直接寄与せず、`component_page::render_component_page` が `spec_for` 経由で読み取り、
+//! Demo〔[`crate::primitive_showcase::data_display_utilities`]〕・Anatomy・`data-*` 属性表
+//! （いずれも機械導出、Primitives 層は CSS 変数表を持たない）と合成して 6 節ページを組み立てる。
 //!
-//! 対象は attachment・avatar・bubble・carousel・data-table・item・
-//! json-tree-view・
-//! marker・message・scroll-area・skip-nav・splitter・steps・tour・
-//! tree-view・visually-hidden の 16 部品
+//! 対象は attachment・avatar・bubble・carousel・data-table・item・json-tree-view・marker・
+//! message・message-scroller・scroll-area・skip-nav・splitter・steps・tour・tree-view・visually-hidden の 17 部品
 //! （`crates/docs-site/src/primitives_catalog.rs` の
 //! `PrimitiveCategory::DataDisplayUtilities` 並び順と一致させる）。
 //!
 //! # Arguments 抽出規約（`/themes/` 側 #946 規約・`primitive_specs::overlay_disclosure`
 //! （#1027）からの層固有の変更点を踏襲）
 //!
-//! `fandhe-frontend-headless-ui` の当該モジュールが公開する関数・
-//! （`Carousel`/`Splitter`/`Steps`/`Tour` のような状態機械については）
-//! メソッドの**型付き引数**を抽出元とする。`attrs: Vec<(&str, &str)>`/
-//! `children: Vec<Node>` は全部品共通の定型引数のため原則除外するが、
-//! [`visually_hidden::root`] のように公開関数がこの 2 引数のみを持つ場合は
-//! 例外的にそのまま記載する（それ以外に本モジュールの API 面が存在しない
-//! ため、除外すると `arguments` が空になり受け入れ条件 1 に反する）。
-//! [`ArgRow`] には part 列が無いため、`<関数/メソッド名>: <引数名>` 形式で
-//! `name` 列へ埋め込む（10 部品で表記を統一する、#1027 と同型）。
+//! `fandhe-frontend-headless-ui` の当該モジュールが公開する関数・（`Carousel`/`Splitter`/
+//! `Steps`/`Tour` のような状態機械については）メソッドの**型付き引数**を抽出元とする。
+//! `attrs: Vec<(&str, &str)>`/`children: Vec<Node>` は全部品共通の定型引数のため原則除外するが、
+//! [`visually_hidden::root`] のように公開関数がこの 2 引数のみを持つ場合は例外的にそのまま記載する
+//! （除外すると `arguments` が空になり受け入れ条件 1 に反する）。[`ArgRow`] には part 列が無い
+//! ため、`<関数/メソッド名>: <引数名>` 形式で `name` 列へ埋め込む（#1027 と同型）。
 //!
-//! # `keyboard` を 4/10 件で空にする理由（6 件は非空、イシュー #1667 で改訂）
+//! # `keyboard` を 4/17 件で空にする理由（13 件は非空）
 //!
-//! 本カテゴリ 10 モジュールのうち `tabindex` を出力するのは
+//! 本カテゴリ 17 部品のうち `tabindex` を出力する部品には
 //! `scroll_area`（`viewport`、`crates/headless-ui/src/scroll_area.rs:68-71`）・
 //! `skip_nav`（`content`、`crates/headless-ui/src/skip_nav.rs:100-107`）・
-//! `splitter`（`resize_trigger`）の 3 件のみ（非テストソースの grep
-//! 結果、`tree_view`/`json_tree_view` の roving tabindex は
-//! `fandhe-frontend-wasm-full` `keynav.rs` が実行時に付与するため headless
-//! 側 SSR 出力には現れない）。残り 4 件（avatar/carousel/tour/
-//! visually_hidden）は `tabindex` を一切出力せず、クリック・矢印キー等の実
-//! DOM 配線は各モジュール doc の out-of-scope 節が
-//! `fandhe-frontend-wasm-full` 後続イシューの責務と明示している
-//! （`carousel.rs:71`/`tour.rs:89-91` 参照。avatar/visually_hidden はそもそも
-//! キー操作の対象になる要素を持たない）。実装が焦点制御に関与しない部品へ
-//! 「ArrowRight で次へ進む」のような未実装の対話を書くと利用者へ誤った
-//! 安心を与えるため、該当 4 件は `keyboard: &[]` を採用し、非空である
-//! `aria` 表のみで Accessibility 節を成立させる（`component_page.rs` の
-//! Accessibility 節省略規則参照。scroll_area/skip_nav の 2 件は `tabindex`
-//! の**属性事実のみ**を `KeyRow` に記載し、対話そのものは記載しない）。
-//! `splitter`/`json_tree_view`/`tree_view` は上記 2 件と異なり
-//! Arrow/Home/End 等のキーボード配線が `fandhe-frontend-wasm-full`
-//! に実装済み（`splitter` はイシュー #1074、`tree_view`（`json_tree_view`
-//! が再利用する構造部も含む）はイシュー #1072）のため、`keyboard` へ
-//! 実装済みの対話を記載する。`splitter` はさらに未実装の対話
-//! （Shift+Arrow、`SplitterAction::IncrementLarge`/`DecrementLarge`
-//! の状態機械のみ）を区別して記載する（イシュー #1664 参照突合）。
-//! `tree_view` の既知ギャップ・非追随（`*` 一括展開・Shift+Arrow/Ctrl+A・
-//! F2）はキーボード表ではなく `TREE_VIEW.features`/`site/primitives/
-//! tree-view.md` 側の「参考サイトとの差分」節に記載する（イシュー #1667）。
+//! `splitter`（`resize_trigger`）がある（`tree_view`/`json_tree_view` の roving tabindex は
+//! `fandhe-frontend-wasm-full` `keynav.rs` が実行時に付与するため headless 側 SSR 出力には現れない）。
+//! `keyboard` が空の 4 件（avatar/carousel/marker/visually_hidden）は `tabindex` を一切出力せず、
+//! クリック・矢印キー等の実 DOM 配線は carousel のモジュール doc の out-of-scope 節が
+//! `fandhe-frontend-wasm-full` 後続イシューの責務と明示している（`carousel.rs:8` 参照）。
+//! avatar/visually_hidden はキー操作の対象要素を持たず、marker は静的部品で wasm-full の配線も
+//! 不要（`marker.rs:113`）。未実装の対話を書くと
+//! 利用者へ誤った安心を与えるため、該当 4 件は
+//! `keyboard: &[]` を採用し、非空の `aria` 表のみで Accessibility 節を成立させる
+//! （`component_page.rs` の Accessibility 節省略規則参照。scroll_area/skip_nav は `tabindex` の
+//! **属性事実のみ**を `KeyRow` に記載し、対話そのものは記載しない）。
+//!
+//! `splitter`/`json_tree_view`/`tree_view` は Arrow/Home/End 等のキーボード配線が
+//! `fandhe-frontend-wasm-full` に実装済み（`splitter` はイシュー #1074、`tree_view`〔`json_tree_view`
+//! が再利用する構造部を含む〕はイシュー #1072）のため、`keyboard` へ実装済みの対話を記載する。
+//! `splitter` は未実装の対話（Shift+Arrow、`SplitterAction::IncrementLarge`/`DecrementLarge` の
+//! 状態機械のみ）を区別して記載する。`tree_view` の既知ギャップ・非追随（`*` 一括展開・
+//! Shift+Arrow/Ctrl+A・F2）はキーボード表ではなく `TREE_VIEW.features`/
+//! `site/primitives/tree-view.md` 側の「参考サイトとの差分」節に記載する。
 //!
 //! # `avatar`/`visually_hidden` の Accessibility 節が空にならない理由
 //!
-//! `avatar`（`crates/headless-ui/src/avatar.rs`）・
-//! `visually_hidden`（`crates/headless-ui/src/visually_hidden.rs`）は
-//! いずれも `role`/`aria-*` を一切出力しない（`avatar.rs`/
-//! `visually_hidden.rs` 全文で `role`/`aria-` grep 0 件、非テスト行のみで
-//! 確認）。`aria` を空のままにすると Accessibility 節ごと省略されてしまう
-//! ため、非付与の事実そのものを `AriaRow { attribute: "(該当なし)", .. }`
-//! として明示する（`crate::component_specs_nav_data::AVATAR`/`BADGE` と同型の
-//! 先例）。
+//! `avatar`（`crates/headless-ui/src/avatar.rs`）・`visually_hidden`
+//! （`crates/headless-ui/src/visually_hidden.rs`）はいずれも `role`/`aria-*` を一切出力しない。
+//! `aria` が空だと Accessibility 節ごと省略されるため、非付与の事実そのものを
+//! `AriaRow { attribute: "(該当なし)", .. }` として明示する
+//! （`crate::component_specs_nav_data::AVATAR`/`BADGE` と同型の先例）。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
-//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`]/
-//! [`KeyRow`] を構築し、`raw_html()` や HTML 文字列の直接組み立て
-//! （`format!("<td>{}</td>", …)`）を一切行わない。実際のエスケープは
-//! `component_page.rs` 側の `table`/`td`/`text` ノード木経由で `render()`
-//! が行う。`examples` のレンダラは `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`
-//! （イシュー #693 方針、`hui` エイリアス）経由の headless-ui パート関数
-//! のみで組み立て、`fandhe_frontend_pre_styled_ui::` の部品関数（styled
-//! 層）は一切呼ばない（受け入れ条件 3）。ダミー文字列は無害なもの
-//! （`example.com` 等の予約ドメイン、架空の名前）に限る。
+//! 本モジュールはリテラル `&'static str` のみで [`ArgRow`]/[`AriaRow`]/[`KeyRow`] を構築し、
+//! `raw_html()` や HTML 文字列の直接組み立て（`format!("<td>{}</td>", …)`）を一切行わない。
+//! エスケープは `component_page.rs` 側の `table`/`td`/`text` ノード木経由で `render()` が行う。
+//! `examples` のレンダラは `fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui`
+//! （イシュー #693 方針、`hui` エイリアス）経由の headless-ui パート関数のみで組み立て、
+//! `fandhe_frontend_pre_styled_ui::` の部品関数（styled 層）は一切呼ばない（受け入れ条件 3）。
+//! ダミー文字列は無害なもの（`example.com` 等の予約ドメイン、架空の名前）に限る。
 
 use fandhe_frontend_core::{button, div, img, p, table, text, thead, tr, Node};
 use fandhe_frontend_pre_styled_ui::fandhe_frontend_headless_ui as hui;
@@ -720,84 +698,27 @@ fn ex_carousel_vertical_loop() -> Node {
     )
 }
 
-/// 自前 CSS の最小例（イシュー #1660、`AVATAR_CUSTOM_CSS_SNIPPET` と同型の
-/// パターン）。CSS はテキストノード（[`code`]/[`pre`]）として既定
-/// エスケープを経由し、`crate::primitive_showcase` の専用スタイルシート
-/// （`[data-scope=`/`[data-part=` を持たない契約、
-/// `tests/site_css_contract.rs`）へは追加しない。イシュー #1660 で追加した
-/// `data-index`（トラック水平移動）・`data-orientation="vertical"`（縦方向
-/// 切替）・`data-current`（indicator の強調表示）・`data-disabled`
-/// （trigger の減光）の 4 セレクタを実演する。`root` を `overflow: hidden`
-/// の表示領域（クリッパー）、`item-group` を実際に動く軌道（トラック）に
-/// 分離し、`item-group` の `transform` が `Carousel::item_group` の
-/// `style` 出力する `--fandhe-carousel-index` を `calc()` で参照して現在
-/// 位置に応じた `translateX`（水平）/`translateY`（垂直、
-/// `data-orientation="vertical"` 側で上書き）を反映する
-/// （`crates/pre-styled-ui/src/carousel.rs` の `recipe()` と同じ
-/// root=クリッパー/item-group=トラックの分離構造）。codex-review 指摘
-/// #1925 是正: 是正前は `overflow: hidden` と `transform` を同じ
-/// `item-group` へ重ねており、トラックを動かすとクリップ領域ごと
-/// 一緒にずれて index=1 でも Slide 1 が表示されたままだった（クリッパーと
-/// トラックが同一要素だとクリップ座標系ごと移動してしまうため）。
-/// PR #1925 codex-review 指摘 是正（1 回目）: 縦方向 `item-group` の
-/// `flex-direction: column` 上書きに合わせ `height: 100%` を追加した
-/// （`root` の `height: 12rem` を継承しないと主軸サイズが不定のまま残り、
-/// `item` の `flex: 0 0 100%` が正しい高さへ解決できず `translateY` の
-/// 百分率計算が崩れて Slide 2 以降が表示されなかったため）。
+/// 自前 CSS の最小例（`AVATAR_CUSTOM_CSS_SNIPPET` と同型のパターン）。CSS はテキストノード
+/// （[`code`]/[`pre`]）として既定エスケープを経由し、`crate::primitive_showcase` の専用
+/// スタイルシート（`[data-scope=`/`[data-part=` を持たない契約、`tests/site_css_contract.rs`）へは
+/// 追加しない。`data-index`（トラック水平移動）・`data-orientation="vertical"`（縦方向切替）・
+/// `data-current`（indicator の強調表示）・`data-disabled`（trigger の減光）の 4 セレクタを実演する。
 ///
-/// PR #1925 codex-review 指摘 是正（2 回目・P1 指摘）: 上記の是正のまま
-/// `root` に固定高さ `height: 12rem` を持たせ続けると、`root` 自身の
-/// ボックスが 12rem に固定され、その下に通常のブロックフローで並ぶ兄弟
-/// パーツ `control`（前後ボタン・indicator）が `root` の
-/// `overflow: hidden` に完全にクリップされ表示されなくなる不具合があった
-/// （`item-group` が `height: 100%` で `root` の 12rem を丸ごと占有し、
-/// `control` の描画開始位置が `root` の境界と一致してしまうため）。
-/// `root` からは固定高さを外し（`control` を隠さないよう auto のまま
-/// 子要素合計に追随させる）、代わりに **`item-group` 自身**へ固定高さ
-/// `height: 12rem` と `overflow: hidden` を持たせることで、スタックした
-/// スライドのクリップを `item-group` 自身の内部で完結させる
-/// （`crates/pre-styled-ui/src/carousel.rs` の `recipe()` における
-/// 同型の是正と同じ判断、モジュール rustdoc「transform ベースのスライド
-/// 位置表現」節参照）。
-///
-/// PR #1925 codex-review 指摘 是正（3 回目・P1 1 件 + Cursor Bugbot 指摘）:
-/// 上記（2 回目）の是正は `item-group` 自身に固定高さ・`overflow: hidden`・
-/// `translateY` の 3 つを同時に持たせてしまい、クリップ領域（固定高さ +
-/// `overflow: hidden` を持つ静止した表示領域）と移動対象（`translateY` で
-/// 動くトラック）が同一要素になっていた。この状態で `item-group` を
-/// 動かすとクリップ座標系ごと一緒に移動してしまい、index=1 以降で次の
-/// スライドがクリップ領域の外（表示領域外）に出てしまう不具合があった。
-/// `item-group[data-orientation="vertical"]` は固定高さ・
-/// `overflow: hidden` を保持したまま `transform: none`（`item-group` 既定
-/// の横方向 `translateX` を打ち消す）で**静止した表示領域**に徹し、
-/// 代わりに `item[data-orientation="vertical"]` へ `translateY` を移す
-/// （`item` は `flex: 0 0 100%` で `item-group` と同じ高さを持つため、
-/// 全 `item` へ同じ量の `translateY` を適用すると `item-group` 自体を
-/// 動かすのと幾何学的に等価になる。`crates/pre-styled-ui/src/carousel.rs`
-/// の `recipe()` における同型の是正と同じ判断）。control を表示領域の外
-/// （`item-group` の後続の通常フロー）に置く構造自体は既に満たしている
-/// ため変更しない。
-///
-/// PR #1925 codex-review 指摘 是正（4 回目・P1 1 件 + Cursor Bugbot 指摘）:
-/// `item[data-orientation="vertical"]` は `flex: 0 0 100%` のみで既定
-/// `min-height: auto`（CSS Flexbox 仕様の automatic minimum size、
-/// https://www.w3.org/TR/css-flexbox-1/#min-size-auto）が残っており、
-/// 背の高い画像などを含む `item` は `item-group` の固定高さ `12rem` を
-/// 超えて伸びてしまう。`translateY` は各 `item` 自身の border box 高さを
-/// 基準にした百分率のため、`item` ごとに高さが揃わないと index=1 以降で
-/// 移動量が食い違い、次のスライドが表示領域外にずれる。`min-height: 0`
-/// で自動最小サイズを打ち消し、`overflow: hidden` で内容の高さに関わらず
-/// `item` 自身の境界を確定させる（`crates/pre-styled-ui/src/carousel.rs`
-/// の `recipe()` における同型の是正と同じ判断）。
-///
-/// PR #1925 codex-review 指摘 是正（5 回目・P1 2 件）: 横方向 `item` は
-/// 内容を境界でクリップしていなかった。`min-width: 0` のみで `overflow`
-/// が既定の `visible` のままだったため、幅を超える内容（大きい画像等）が
-/// 隣のスライドへはみ出していた。orientation によらない `item` セレクタへ
-/// `min-width: 0`/`min-height: 0`/`overflow: hidden` をまとめ（縦方向
-/// セレクタ側の重複宣言は削除）、横縦で対称な寸法固定・内容クリップに
-/// した（`crates/pre-styled-ui/src/carousel.rs` の `.base("item", ...)`
-/// における同型の是正と同じ判断）。
+/// 構造は `crates/pre-styled-ui/src/carousel.rs` の `recipe()` と同じ。
+/// - `root` は `overflow: hidden` の表示領域（クリッパー）、`item-group` は実際に動くトラック。
+///   同一要素にするとクリップ座標系ごと移動し、index=1 でも Slide 1 が表示されたままになる。
+///   `item-group` の `transform` は `Carousel::item_group` が `style` に出す `--fandhe-carousel-index` を
+///   `calc()` で参照し、水平は `translateX`、縦は `data-orientation="vertical"` 側で上書きする。
+/// - 縦の `item-group` は `flex-direction: column` に固定高さ `height: 12rem`・`overflow: hidden` を持ち、
+///   `transform: none` で静止した表示領域に徹する。`root` に固定高さを持たせると、後続の兄弟 `control`
+///   （前後ボタン・indicator）が `overflow: hidden` でクリップされるため `root` は auto のままにする。
+/// - 縦の移動は各 `item` の `translateY` で行う（`item` は `flex: 0 0 100%` で `item-group` と同じ高さの
+///   ため、全 `item` へ同量を適用すれば `item-group` 自体を動かすのと等価）。
+/// - `item` セレクタ（orientation 非依存）に `min-width: 0`・`min-height: 0`・`overflow: hidden` をまとめる。
+///   既定の `min-height: auto`（CSS Flexbox の automatic minimum size、
+///   https://www.w3.org/TR/css-flexbox-1/#min-size-auto）が残ると背の高い内容で `item` の
+///   高さが揃わず `translateY` の百分率移動量が食い違う。`overflow` が既定の `visible` のままだと、
+///   幅を超える内容が隣のスライドへはみ出す（`overflow: hidden` で防ぐ）。
 const CAROUSEL_CUSTOM_CSS_SNIPPET: &str = "\
 [data-scope=\"carousel\"][data-part=\"root\"] {\n  \
   overflow: hidden;\n  width: 100%;\n\
@@ -980,7 +901,7 @@ fn ex_data_table_sorted_header() -> Node {
         vec![],
         vec![t.sort_trigger("name", vec![], vec![text("Name ▼")])],
     );
-    // codex-review P1 指摘（PR #2303）と同型の是正: column_header は `th`
+    // column_header は `th`
     // を生成するため、有効な table 構造（table > thead > tr）の中に
     // 配置する（`div` 直下では HTML 解析で `th` が無視され aria-sort 等が
     // 失われる）。
@@ -1005,7 +926,7 @@ fn ex_data_table_indeterminate_select_all() -> Node {
             vec![text("−")],
         )],
     );
-    // codex-review P1 指摘（PR #2303）と同型の是正: select_all は `th`
+    // select_all は `th`
     // を生成するため、有効な table 構造（table > thead > tr）の中に
     // 配置する（上記 ex_data_table_sorted_header と同じ理由）。
     wrap_example(
@@ -2090,7 +2011,7 @@ fn ex_scroll_area_horizontal() -> Node {
 /// drag 操作を実装していない静的マークアップ（`crates/headless-ui/
 /// src/scroll_area.rs` モジュール doc「スコープ外」節）であり、これらを
 /// 表示したままネイティブスクロールバーを隠すと、スクロール位置表示・
-/// マウス操作の両方を失う（codex-review P1 指摘、イシュー #1662）。
+/// マウス操作の両方を失う。
 /// `crates/pre-styled-ui/src/scroll_area.rs` の実装契約と同じく、
 /// `scrollbar`/`thumb`/`corner` は非表示のまま維持し、ネイティブ
 /// スクロールバー自体を標準プロパティ（`scrollbar-width`/
@@ -3108,7 +3029,7 @@ pub const VISUALLY_HIDDEN: ComponentPageSpec = ComponentPageSpec {
     demo: None,
 };
 
-/// 本カテゴリ 16 部品の `path -> ComponentPageSpec` テーブル
+/// 本カテゴリ 17 部品の `path -> ComponentPageSpec` テーブル
 /// （`crate::primitive_specs::SPEC_TABLES` へ集約される、#1027 と同型。
 /// イシュー #2121 で `message_scroller` 追加、旧 15。
 /// イシュー #2114 で `marker` 追加、旧 14。イシュー #2111 で `attachment`

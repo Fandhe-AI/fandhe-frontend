@@ -1,28 +1,22 @@
-//! セクショントップ（`/guides/`・`/api/`・`/examples/`）の索引カードグリッド
-//! （イシュー #3616）。
+//! セクショントップ（`/guides/`・`/api/`・`/examples/`）の索引カードグリッド（イシュー #3616）。
 //!
 //! # 役割・呼び出し文脈
 //!
-//! 3 セクションのトップページはこれまで手書き Markdown のリンク集で、
-//! `site/nav.toml` の配下ページ一覧と二重管理になっていた。本モジュールは
-//! [`crate::page_sections`]（汎用生成節フック、#3598）へ登録する生成関数
-//! （`render_*`）と専用 CSS（[`stylesheet`]）を提供し、配下ページを
-//! pre-styled-ui の `card` / `heading` / `text` で組んだカードグリッドとして
-//! 差し込む。呼び出し元は [`crate::build::build_site_with`] 内の
-//! `insert_generated_sections_with`（`render_*`）と、書き出し時の
-//! `PageStylesheet::build`（[`stylesheet`]）のみ。
+//! `site/nav.toml` の配下ページ一覧との二重管理を避けるため、[`crate::page_sections`]
+//! （汎用生成節フック）へ登録する生成関数（`render_*`）と専用 CSS（[`stylesheet`]）を提供し、
+//! `site/nav.toml` の配下ページを pre-styled-ui の `card` / `heading` /
+//! `text` で組んだカードグリッドとして差し込む。呼び出し元は [`crate::build::build_site_with`] 内の
+//! `insert_generated_sections_with`（`render_*`）と、書き出し時の `PageStylesheet::build`
+//! （[`stylesheet`]）のみ。
 //!
-//! # 説明文の供給元（イシューの選択肢からの意図的な逸脱）
+//! # 説明文の供給元
 //!
-//! イシューは説明文を「原稿の最初の段落」または「`nav.toml` の
-//! `description`」から取る案を挙げたが、いずれも `PageSection::render`
-//! （`fn(&str) -> Vec<Node>`）へ原稿・`Nav` を渡すシグネチャ変更が要り、
-//! 同じフックを使う兄弟イシューとの stale base 衝突リスクが高い。そのため
-//! フックの API は変えず、本モジュールの定数台帳（[`GUIDES`] /
-//! [`API_GROUPS`] / [`EXAMPLES`]）に `path` / `title` / 1 行説明を持たせ、
-//! `site/nav.toml` との完全一致を `tests/section_index_nav.rs` が fail-closed
-//! で固定する（ドリフトは機械検知される）。説明文の正を `nav.toml` へ一本化
-//! する案は後続課題とする。
+//! 説明文を「原稿の最初の段落」または「`nav.toml` の `description`」から取るには
+//! `PageSection::render`（`fn(&str) -> Vec<Node>`）へ原稿・`Nav` を渡すシグネチャ変更が要り、同じ
+//! フックを使う兄弟イシューとの stale base 衝突リスクが高い。そのためフックの API は変えず、
+//! 本モジュールの定数台帳（[`GUIDES`] / [`API_GROUPS`] / [`EXAMPLES`]）に `path` / `title` / 1 行説明を
+//! 持たせ、`site/nav.toml` との完全一致を `tests/section_index_nav.rs` が fail-closed で固定する
+//! （ドリフトは機械検知される）。説明文の正を `nav.toml` へ一本化する案は後続課題とする。
 //!
 //! # 構造
 //!
@@ -34,18 +28,16 @@
 //!       text(Muted, Sm)                     … 1 行説明（リンク外）
 //! ```
 //!
-//! pre-styled-ui の root は呼び出し側の `class` を破棄するため、`docs-*` class
-//! は常にラッパー要素（`ul` / `li` / `a`）へ付ける。カード内は
-//! `data-scope="card"` 配下なので TOC からは除外されるが、検索テキストには
-//! `search_index` が `li.docs-index-card` を特例扱いして含める（手書き索引の
-//! 置換で検索可能性を失わない契約）。API のグループ見出し `h2` は
-//! `data-scope` の外に置き、TOC・検索に載せる。
+//! pre-styled-ui の root は呼び出し側の `class` を破棄するため、`docs-*` class は常にラッパー要素
+//! （`ul` / `li` / `a`）へ付ける。カード内は `data-scope="card"` 配下なので TOC からは除外されるが、
+//! 検索テキストには `search_index` が `li.docs-index-card` を特例扱いして含める（手書き索引の置換で
+//! 検索可能性を失わない契約）。API のグループ見出し `h2` は `data-scope` の外に置き、TOC・検索に載せる。
 //!
 //! # セキュリティ上の不変条件
 //!
-//! ノード木 API のみで組み、文字列は既定エスケープを通る（`raw_html()` 不使用、
-//! REQ-1）。href は [`crate::layout::asset_href`] によるサイト内の絶対パスだけで、
-//! 台帳はコンパイル時定数（外部入力を含まない）。JS・`on*=` 属性・`id` は出さない。
+//! ノード木 API のみで組み、文字列は既定エスケープを通る（`raw_html()` 不使用、REQ-1）。href は
+//! [`crate::layout::asset_href`] によるサイト内の絶対パスだけで、台帳はコンパイル時定数（外部入力を
+//! 含まない）。JS・`on*=` 属性・`id` は出さない。
 
 use fandhe_frontend_core::{a, div, h2, li, text, ul, Node};
 use fandhe_frontend_pre_styled_ui::card::{self, CardProps};
