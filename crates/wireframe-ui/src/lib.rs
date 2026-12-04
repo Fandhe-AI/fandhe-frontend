@@ -43,7 +43,7 @@
 //! 部品は次の Phase 構成で出揃っている。Phase 1「レイアウト骨格」は
 //! [`frame`]・[`grid`]・[`divider`]・[`stack`]。Phase 2「テキスト・注釈」は
 //! [`annotation`]・[`rich_text`]・[`link`]・[`paragraph`]・[`tag`]・
-//! [`input`]・[`text`]。Phase 3「Forms A」は [`button`]・[`select`]・
+//! [`text`]。Phase 3「Forms A」は [`button`]・[`input`]・[`select`]・
 //! [`switch`]・[`checkbox`]・[`radio`]・[`textarea`]・[`slider`]。
 //! Phase 4「Forms B」は [`question`]・[`ratings`]・[`calendar`]・
 //! [`file_drop`]・[`stepper`]。Phase 5「Navigation」は [`tabs`]・
