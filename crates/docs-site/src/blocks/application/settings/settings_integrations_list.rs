@@ -1,109 +1,23 @@
-//! `settings-integrations-list` block（イシュー #2993/#2994、親 #2992。
-//! Application / Settings カテゴリ）。枠付き行リストで連携アプリを表示する
-//! block。集約元は R0251（要望一覧 + 送信フォーム）/ R0252（個人用・組織用
-//! 2 グループの代表構成）/ R0254（末尾の空状態）/ R0255（スイッチ展開 +
-//! API キー欄）の 4 件。`_/blocks-intake/` の対応ファイルは本イシュー着手
-//! 時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID のみを
-//! 記す（`settings_billing_overview` と同じ扱い）。
-//!
-//! # 版 A〜D と集約元の対応（#2994 で仕上げ）
-//!
-//! 単一 Demo 内に 4 つの「版」を縦に並記し、集約元ごとの差分を読み取れる
-//! ようにする（[`demo`] 参照）。
-//!
-//! - **版 A**（R0252、#2993 で実装済み）: 個人用・組織用の 2 グループ、
-//!   各行に接続/解除ボタン
-//! - **版 B**（R0255）: 単一グループ 3 行。操作領域が接続ボタンではなく
-//!   `switch`（有効化トグル）で、先頭行のみ展開して `clipboard`（API キー
-//!   欄）を表示する。残り 2 行は折りたたみのまま
-//! - **版 C**（R0251）: 単一グループ 2 行の末尾に「連携の要望」領域
-//!   （要望済み一覧 + `field`/`input-group` による要望送信欄）
-//! - **版 D**（R0254）: 単一グループ 2 行の末尾に `empty_state`（末尾の
-//!   空状態枠）
-//!
-//! # 使用部品
-//!
-//! `badge` / `button` / `separator` / `link` / `image`（#2993 分）に加え、
-//! `switch` / `clipboard` / `field` / `input-group` / `input` /
-//! `empty-state` / `heading`（#2994 で追加）の 12 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。`image` は使用部品一覧に無いロゴ表示のため追加した
-//! （`page_heading_avatar::logo_image` と同じ判断）。新しい UI 部品は
-//! 追加しない。
-//!
+//! `settings-integrations-list` block（Application / Settings）。枠付き行リストで連携アプリを表示する。集約元は R0251・R0252・R0254・R0255（対応表 ID のみ記す）。
+//! 部品は `badge`/`button`/`separator`/`link`/`image`/`switch`/`clipboard`/`field`/`input-group`/`input`/`empty-state`/`heading` の 12 個（[`BLOCK`] の `parts` と一致させる契約）。
+//! # 版 A〜D と集約元の対応
+//! - **版 A**（R0252）: 個人用・組織用の 2 グループ、各行に接続/解除ボタン。**版 B**（R0255）: 単一グループ 3 行で操作は `switch`、先頭行のみ展開して `clipboard`（API キー欄）を表示。
+//! - **版 C**（R0251）: 単一グループ 2 行の末尾に「連携の要望」領域（要望済み一覧 + `field`/`input-group` の送信欄）。**版 D**（R0254）: 2 行の末尾に `empty_state`。
 //! # `clipboard` root は版 B の展開行 1 個に限る
-//!
-//! [`fandhe_frontend_pre_styled_ui::clipboard`] モジュール doc の
-//! 「1 root : 1 状態機械契約」（`settings_api_key_created` と同じ制約）に
-//! 従い、本 Demo 全体で `clipboard::root` の呼び出しは版 B の先頭行
-//! （展開状態）1 箇所のみとする。
-//!
+//! `clipboard` モジュール doc の「1 root : 1 状態機械契約」に従い、Demo 全体で `clipboard::root` は版 B の先頭行（展開状態）1 箇所のみとする。
 //! # スイッチは readonly + disabled で静的固定
-//!
-//! 版 B の `switch::root` は `pricing_seats_split` と同じ判断で
-//! `SwitchProps { readonly: true, disabled: true, .. }` を使う。`readonly`
-//! は `data-readonly` を出すのみで native トグル操作自体を止めないため、
-//! `disabled: true` も併用して [`fandhe_frontend_pre_styled_ui::switch::hidden_input`]
-//! へ native `disabled` を出力し実際に操作を止める。展開（先頭行）/折りたたみ
-//! （残り 2 行）の両状態を同一リスト内に静的に並記する。
-//!
+//! 版 B の `switch::root` は `SwitchProps { readonly: true, disabled: true, .. }`。`readonly` は `data-readonly` を出すだけで native 操作を止めないため、`disabled: true` で native `disabled` も出力する。
 //! # グループ/版見出しは `heading` を使う（TOC 混入回避）
-//!
-//! `heading::heading` は `data-scope="heading"` を持つため
-//! `crate::layout::with_heading_anchors` の TOC 収集（`.docs-toc`）から
-//! 除外される。#2993 時点の素の `h3` はこの除外対象外で TOC へ混入し得た
-//! （`settings_api_keys_table` の Bugbot 指摘と同型）ため、本イシューで
-//! グループ見出し・版見出しの双方を `heading` へ寄せた。CSS フックは
-//! `class`（`heading` は `drop_class_attr` で呼び出し側 `class` を除去する）
-//! ではなく `data-blocks-settings-integrations-list-group-title`/
-//! `-version-title` の `data-*` 属性で渡す。
-//!
+//! `heading::heading` は `data-scope="heading"` を持ち TOC 収集から除外される。CSS フックは `class`（`drop_class_attr` で除去される）でなく `data-blocks-settings-integrations-list-group-title`/`-version-title` で渡す。
 //! # 要望フォームは `<form>` を持たず送信先も持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、版 C の要望送信欄は
-//! `<form>` を出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//! 送信ボタンは `input_group::addon` 内に配置するため、`button::button`
-//! ではなく `input_group` 専用の `input_group::button`（`type="button"`
-//! 固定・`data-scope="input-group"` 表示規則が適用される）を使う（PR
-//! #3447 Codex 指摘）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui`] の各パーツ関数はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant クラス
-//! と合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-integrations-list-*`）。レイアウト用ラッパー
-//! （グループ・行・本文・操作領域・要望領域・空状態領域）は素の
-//! `class="blocks-settings-integrations-list-*"` を使う。
-//!
-//! # 狭幅切替はコンテナクエリで判定する
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`settings_billing_overview`
-//! 等と同型に `@container`（コンテナクエリ）で判定する。
-//! `.blocks-settings-integrations-list-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `40rem` 未満のとき行のグリッドを「ロゴ + 本文」を
-//! 上段、「操作」を中段、「API キー欄（版 B 展開行のみ）」を下段へ回す
-//! 3 行構成へ切り替える。
-//!
+//! 版 C の送信欄は静的表示のみで送信処理を持たない。送信ボタンは `input_group::addon` 内のため `button::button` でなく `input_group::button`（`type="button"` 固定）を使う。
 //! # 詳細リンクの遷移先
-//!
-//! 架空アプリの詳細ページは存在しないため、`href="#"` を使わず実在 URL
-//! （本リポジトリ `https://github.com/Fandhe-AI/fandhe-frontend`）へ
-//! `LinkProps::external = true` でリンクする（PR #3440
-//! `settings_integration_detail` と同じ判断。`external: true` は
-//! `rel="noopener noreferrer"` を付与し reverse tabnabbing を防ぐ）。
-//! リンク文言は遷移先の実態（本リポジトリの GitHub ページ）と一致させ
-//! 「GitHub で見る」とする（近隣 block と同じ表記、PR #3441 Codex/Bugbot
-//! 指摘の是正。「詳細を見る」は全アプリ同一の遷移先と矛盾するため使わない）。
-//!
+//! 詳細ページは存在しないため `href="#"` を使わず `https://github.com/Fandhe-AI/fandhe-frontend` へ `LinkProps::external = true`
+//! （`rel="noopener noreferrer"` で reverse tabnabbing を防ぐ）でリンクする。文言は「GitHub で見る」（「詳細を見る」は全アプリ同一の遷移先と矛盾する）。
 //! # API キー値・ダミー素材について
-//!
-//! API キー値（[`API_KEY_DEMO`]）は `fd_demo_` 接頭辞の明白な架空パターン
-//! で、実クレデンシャル形式・実企業名・PII を含まない。アプリ名
-//! （Lattice Notes / Harbor Calendar / Pulse Alerts / Ledger Sync /
-//! Beacon Chat / Quarry Storage）・要望済みアプリ名（Flow Board / Signal
-//! Mail）・説明文はすべて架空で、実在の企業・製品・商標・PII は含まない。
-//! ロゴは共通ダミー画像 [`crate::blocks::dummy_assets::LOGO_SRC`] を使う。
+//! API キー値（[`API_KEY_DEMO`]）は `fd_demo_` 接頭辞の明白な架空パターンで、実形式・実企業名・PII を含まない。アプリ名・説明文はすべて架空、ロゴは [`crate::blocks::dummy_assets::LOGO_SRC`]。
+//! - フック: 各パーツ関数は `class` を除去するため `data-blocks-settings-integrations-list-*` で渡す。ラッパーは素の `blocks-settings-integrations-list-*` クラス。
+//! - 狭幅: `.blocks-settings-integrations-list-stack` の `container-type: inline-size` と `@container` で、幅 `40rem` 未満のとき行グリッドをロゴ + 本文 / 操作 / API キー欄（版 B 展開行のみ）の 3 行構成にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -724,45 +638,19 @@ pub const BLOCK: Block = Block {
 /// `settings_integrations_list` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
-/// `list`（`ul`）/`row`（`li`）の 2 セレクタは、素の
-/// `.blocks-settings-integrations-list-*` 単一クラス（詳細度 (0,1,0)）のみで
-/// 宣言すると、サイト共通 typography（`site_theme.rs` の
-/// `.docs-content ul,ol`/`.docs-content li`、いずれも詳細度 (0,1,1)）に負けて
-/// リストのビュレット/パディング/`margin-block` が意図通りにならない
-/// （PR #3441 Bugbot 指摘）。`.blocks-settings-integrations-list-stack`/
-/// `-list` を祖先に持つ子孫セレクタへ書き換えてクラス数を 2 に増やし
-/// （詳細度 (0,2,0)）、クラス数比較で `.docs-content ul,ol`/`li` を確実に
-/// 上回る（型セレクタの有無に依存しないため、`site.css`/本 CSS の読み込み
-/// 順序に左右されない）。`row` はさらに `margin-block: 0` を明示し、
-/// `.docs-content li` の `margin-block` を打ち消して行間を `border-top`
-/// のみに委ねる（image recipe base への `img[data-scope=...]` 上書きと同じ
-/// 「サイト共通スタイルは変更せず block 側で限定的に上回る」判断）。
-/// `requested-list`（版 C の要望済み一覧）も同じ理由で単一クラス
-/// （詳細度 (0,1,0)、`li` は (0,1,1)）のままでは `.docs-content ul,ol`/`li`
-/// に負けてビュレット/パディングが復活する（PR #3447 Codex/Bugbot 指摘）ため、
-/// `.blocks-settings-integrations-list-stack` を祖先に持つ子孫セレクタへ
-/// 書き換えて詳細度を (0,2,0)/(0,2,1) に引き上げる。
-///
-/// `row` の `grid-template-areas` 第 2 段（key トラック）は版 B の展開行
-/// 1 個にのみ存在する API キー欄用であり、他 12 行には対応する子要素が
-/// 無い。全行へ無条件で `"logo key key"` 第 2 段を宣言すると、子要素の
-/// 無い行にも空の grid トラックができ `gap` 分の余分な下部余白が生じる
-/// （PR #3447 Codex/Bugbot 指摘）。このため base の `row` ルールは
-/// `"logo body actions"` の単一行のみを宣言し、展開行だけが持つ
-/// `expanded-row` 修飾クラス（[`row_with`] が `expanded: Some(_)` の
-/// ときのみ付与）側で key トラックを追加する `grid-template-areas` 上書き
-/// ルールを別に持つ（詳細度は base と同じ 2 クラスの子孫セレクタ
-/// (0,2,0) で揃え、ソース順で後勝ちにする）。狭幅時の `@container` 内
-/// ルールも同型に分割する。
-///
-/// グループ見出し・版見出しは `h3` 直書きから `heading` 部品（#2994）へ
-/// 移行したため、CSS フックは `class` ではなく `data-*` 属性で渡す
-/// （モジュール doc「グループ/版見出しは `heading` を使う」節参照）。
-/// `heading` の base 規則（`[data-scope="heading"][data-part="root"]`、
-/// 詳細度 (0,2,0)）の `margin: 0` を上書きするため、`.blocks-settings-
-/// integrations-list-stack` を祖先に持つ 3 クラス相当の子孫セレクタ
-/// （1 class + 2 attribute selector、詳細度 (0,3,0)）を使い、読み込み順序に
-/// 依存せず確実に上回る。
+/// - 詳細度: `list`（`ul`）/`row`（`li`）/`requested-list` は単一クラス (0,1,0) だと
+///   サイト共通 typography（`site_theme.rs` の `.docs-content ul,ol`/`li`、(0,1,1)）に負けて
+///   ビュレット/パディング/`margin-block` が戻る。`.blocks-settings-integrations-list-stack`/
+///   `-list` を祖先に持つ子孫セレクタ (0,2,0) へ上げ、型セレクタの有無や読み込み順に依存せず
+///   上回る。`row` は `margin-block: 0` も明示し、行間を `border-top` のみに委ねる。
+/// - key トラック: `row` の `grid-template-areas` 第 2 段は版 B の展開行 1 個にだけ存在する
+///   API キー欄用で、他 12 行へ宣言すると空トラックの `gap` 分の余白が出る。base の `row` は
+///   `"logo body actions"` の単一行のみとし、`expanded-row`（[`row_with`] が `expanded: Some(_)`
+///   のときのみ付与）側で key トラックを追加する（詳細度は同じ (0,2,0)、ソース順で後勝ち。
+///   狭幅の `@container` 内ルールも同型に分割する）。
+/// - 見出し: グループ見出し・版見出しのフックは `data-*` 属性で渡す（モジュール doc
+///   「グループ/版見出しは `heading` を使う」節参照）。`heading` の base 規則（詳細度 (0,2,0)）の
+///   `margin: 0` は、祖先 class + 2 属性セレクタ (0,3,0) で上書きする。
 const LAYOUT_CSS: &str = "\
 .blocks-settings-integrations-list-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-settings-integrations-list;\n}\n\
 .blocks-settings-integrations-list-stack [data-scope=\"heading\"][data-blocks-settings-integrations-list-version-title] {\n  margin: 0 0 var(--fandhe-space-3);\n}\n\
@@ -872,7 +760,7 @@ mod tests {
     fn detail_link_text_matches_destination() {
         // 遷移先が全アプリ共通で本リポジトリの GitHub ページである実態に
         // 合わせ、「詳細を見る」（詳細ページが実在するかのような誤解を招く
-        // 文言）ではなく「GitHub で見る」を使う（PR #3441 Codex/Bugbot 指摘）。
+        // 文言）ではなく「GitHub で見る」を使う。
         let html = demo_html();
         assert!(!html.contains("詳細を見る"));
         assert_eq!(html.matches("GitHub で見る").count(), 13);
@@ -881,7 +769,7 @@ mod tests {
     #[test]
     fn action_buttons_have_app_specific_accessible_name() {
         // 「接続」「解除」だけでは支援技術上どのアプリへの操作か区別できない
-        // ため、`aria-label` にアプリ名を含める（PR #3441 Codex 指摘）。
+        // ため、`aria-label` にアプリ名を含める。
         // 版 B はスイッチ操作のため対象外（接続/解除ボタンを持たない）。
         let html = demo_html();
         for name in [
@@ -940,10 +828,10 @@ mod tests {
 
     #[test]
     fn switch_state_and_connected_badge_agree_per_row() {
-        // PR #3447 Codex 指摘（P1）の回帰: 版 B は GROUPS[0].items を再利用
+        // 回帰: 版 B は GROUPS[0].items を再利用
         // するため、スイッチの checked（i == 0 のみ true）と元データの
         // item.connected（Pulse Alerts は 3 行目で true）が食い違うと、
-        // 「接続済み」バッジとオフのスイッチが同一行に矛盾して並んでいた。
+        // 「接続済み」バッジとオフのスイッチが同一行に矛盾して並ぶ。
         // 接続済みバッジの数・展開（checked）行の数は常に一致する。
         let html = render(&super::version_switch_keys());
         let connected_count = html.matches("接続済み").count();
@@ -959,7 +847,7 @@ mod tests {
 
     #[test]
     fn request_submit_uses_input_group_button_not_plain_button() {
-        // PR #3447 Codex 指摘（P2）の回帰: `input_group::addon` 内は
+        // 回帰: `input_group::addon` 内は
         // `input_group` 専用の `button` パーツ（`data-scope="input-group"
         // data-part="button"`）を使い、汎用 `button::button`
         // （`data-scope="button"`）の表示規則を適用しない。「要望を送る」
@@ -1016,8 +904,7 @@ mod tests {
     #[test]
     fn layout_css_declares_key_area_on_wide_and_narrow() {
         // key トラックは展開行専用の `expanded-row` 修飾クラスへ限定される
-        // （PR #3447 Codex/Bugbot 指摘。通常行への波及防止は
-        // `layout_css_key_area_is_scoped_to_expanded_row` が固定する）。
+        // （通常行への波及防止は `layout_css_key_area_is_scoped_to_expanded_row` が固定する）。
         assert!(LAYOUT_CSS.contains(
             ".blocks-settings-integrations-list-list .blocks-settings-integrations-list-expanded-row {\n  grid-template-areas: \"logo body actions\" \"logo key key\";"
         ));
@@ -1030,8 +917,7 @@ mod tests {
     #[test]
     fn layout_css_key_area_is_scoped_to_expanded_row() {
         // 通常行（`row`）は key トラックを持たず、展開領域の無い 12 行に
-        // 空段の `gap` が乗らないことの回帰ガード（PR #3447 Codex/Bugbot
-        // 指摘）。
+        // 空段の `gap` が乗らないことの回帰ガード。
         assert!(LAYOUT_CSS.contains(
             ".blocks-settings-integrations-list-list .blocks-settings-integrations-list-row {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto;\n  grid-template-areas: \"logo body actions\";"
         ));
@@ -1045,7 +931,7 @@ mod tests {
         // `@container` 内の狭幅用行セレクタが通常ルール
         // `.blocks-settings-integrations-list-list .blocks-settings-integrations-list-row`
         // （詳細度 (0,2,0)）と同じ 2 クラスの子孫セレクタであることの回帰
-        // ガード（PR #3441 Codex/Bugbot 指摘）。単一クラス（詳細度 (0,1,0)）
+        // ガード。単一クラス（詳細度 (0,1,0)）
         // では通常ルールに負け、40rem 未満でもレイアウトが切り替わらない。
         assert!(LAYOUT_CSS.contains(
             "@container blocks-settings-integrations-list (max-width: 40rem) {\n  .blocks-settings-integrations-list-list .blocks-settings-integrations-list-row {"
@@ -1056,7 +942,7 @@ mod tests {
     fn logo_selector_specificity_beats_image_recipe_base() {
         // `[data-scope="image"][data-part="root"]`（詳細度 (0,2,0)）の
         // `height: auto`/`max-width: 100%` に負けないことの回帰ガード
-        // （PR #3441 Bugbot 指摘、イシュー #2931 と同型）。
+        // （イシュー #2931 と同型）。
         assert!(LAYOUT_CSS
             .contains("img[data-scope=\"image\"][data-blocks-settings-integrations-list-logo]"));
     }
@@ -1065,10 +951,10 @@ mod tests {
     fn typography_selectors_beat_docs_content_specificity() {
         // `.docs-content ul,ol`/`.docs-content li`（いずれも詳細度 (0,1,1)）
         // に負けないよう list/row は 2 クラスの子孫セレクタ（詳細度
-        // (0,2,0)）で宣言する回帰ガード（PR #3441 Bugbot 指摘）。単一クラスの
+        // (0,2,0)）で宣言する回帰ガード。単一クラスの
         // 旧セレクタが復活していないことも合わせて固定する。グループ見出し・
-        // 版見出しは #2994 で `heading` 部品（`data-scope="heading"`）へ
-        // 移行したため、対応するセレクタも子孫 data 属性形へ変わる
+        // 版見出しは `heading` 部品（`data-scope="heading"`）のため、
+        // 対応するセレクタは子孫 data 属性形になる
         // （詳細度 (0,3,0)、モジュール doc「グループ/版見出しは `heading`
         // を使う」節参照）。
         assert!(LAYOUT_CSS.contains(
@@ -1091,7 +977,7 @@ mod tests {
         // `.docs-content li`（いずれも詳細度 (0,1,1)）に負けないよう
         // `.blocks-settings-integrations-list-stack` を祖先に持つ 2 クラスの
         // 子孫セレクタ（詳細度 (0,2,0)/(0,2,1)）で宣言する回帰ガード
-        // （PR #3447 Codex/Bugbot 指摘）。単一クラスの旧セレクタが復活して
+        // 回帰ガード。単一クラスの旧セレクタが復活して
         // いないことも合わせて固定する。
         assert!(LAYOUT_CSS.contains(
             ".blocks-settings-integrations-list-stack .blocks-settings-integrations-list-requested-list {"

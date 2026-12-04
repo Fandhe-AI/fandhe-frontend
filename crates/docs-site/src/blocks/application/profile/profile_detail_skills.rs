@@ -1,53 +1,19 @@
-//! `profile-detail-skills` block（イシュー #2938。Application/Profile
-//! カテゴリ、親トラッキング #2892「Blocks 目的別パーツ拡充」
-//! 配下）。見出し（アバター・名前・肩書・所在地・オンライン状態）+ 統計値
-//! （単価・評価・実績）+ 自己紹介 + スキル（バッジ群・チェック付き 2 列
-//! リスト）から成るプロフィール詳細の合成例。対応表 ID R0222（見出しバッジ
-//! 〔評価・上位認定〕付きの代表構成、主参照）と R0220（統計 + スキル
-//! バッジのみの中量版、集約元）を 2 版として `demo()` へ並記する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist`〔#2937〕・`list_title_meta`〔#2925〕と同じ
-//! 扱い）。
+//! `profile-detail-skills` block（Application / Profile）。見出し（アバター・名前・肩書・所在地・
+//! オンライン状態）+ 統計値（単価・評価・実績）+ 自己紹介 + スキル（バッジ群・チェック付き 2 列
+//! リスト）から成るプロフィール詳細の合成例。R0222（見出しバッジ〔評価・上位認定〕付きの代表構成、
+//! 主参照）と R0220（統計 + スキルバッジのみの中量版、集約元）を 2 版として `demo()` へ並記する。
+//! 原稿・本コメントには対応表 ID のみを記す（取り込み元ファイルは未配置）。
 //!
-//! # 使用部品
-//!
-//! `avatar` / `badge` / `status` / `stat` / `heading` / `text` / `list` /
-//! `icon` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `avatar::root` / `status::root` / `list::root` / `badge` / `text` /
-//! `heading` は `drop_class_attr` により呼び出し側 `class` を除去するため、
-//! これらの CSS フックは `data-blocks-profile-detail-skills-*` 属性で渡す。
-//! 素の `div` ラッパーには `class="blocks-profile-detail-skills-*"` を使う
-//! （`section_heading_stats`/`page_heading_meta` と同じ判断軸）。
-//!
-//! # `@container` で 2 列 → 1 列にする理由
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@media` ではなく
-//! `@container`（`collapsible_height_animation`/`form_layout_two_column` と
-//! 同型）を使う。`.blocks-profile-detail-skills-stack` へ
-//! `container-type: inline-size; container-name: blocks-profile-detail-skills;`
-//! を宣言し、`(max-width: 36rem)` でスキルの 2 列チェックリストと統計 3 列を
-//! それぞれ 1 列へ畳む。
-//!
-//! # `list::indicator` を装飾として使う根拠
-//!
-//! `list::indicator` は常に `aria-hidden="true"`（`crate::list` の fail-closed
-//! 仕様）。チェックリストの全項目が「保有しているスキル」で一律のチェック
-//! マークであり、意味（何のスキルか）は項目テキストがすでに担っているため、
-//! 印は装飾として扱ってよい（`comparison_cards` の「可否」列がチェック
-//! マークの有無で情報を運ぶのとは異なる。あちらは意味を持つため使わない
-//! 判断だった一方、本 block は全項目同一装飾のため使用可）。
-//!
-//! # `<form>` を持たない・静的表示
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である（開閉状態も持たない）。
+//! - 部品: `avatar`/`badge`/`status`/`stat`/`heading`/`text`/`list`/`icon` の 8 部品（[`BLOCK`] の
+//!   `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は足さない。
+//! - フック: `avatar::root`/`status::root`/`list::root`/`badge`/`text`/`heading` は呼び出し側 `class` を
+//!   除去するため、CSS フックは `data-blocks-profile-detail-skills-*` で渡す。素の `div` は `class` を使う。
+//! - 狭幅: Demo 枠幅はビューポート幅と一致しないため `@media` でなく `@container`。
+//!   `.blocks-profile-detail-skills-stack` に `container-type: inline-size` を宣言し、
+//!   `(max-width: 36rem)` でスキルの 2 列チェックリストと統計 3 列を 1 列へ畳む。
+//! - `list::indicator` は常に `aria-hidden="true"`。全項目が一律のチェックで意味は項目テキストが
+//!   担うため装飾として使ってよい（印の有無で情報を運ぶ `comparison_cards` の「可否」列とは異なる）。
+//! - 静的表示で `<form>`・状態機械・開閉状態を持たない（`crate::blocks` モジュール doc の不変条件）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

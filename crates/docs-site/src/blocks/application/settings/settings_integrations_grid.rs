@@ -1,82 +1,19 @@
-//! `settings-integrations-grid` block（イシュー #2991。Application /
-//! Settings カテゴリ）。連携アプリを 2 列のカードグリッドで並べ、集約元
-//! 5 件（主参照 R0244）の差分を 3 版として並記する。`_/blocks-intake/` の
-//! 対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す（`settings-billing-overview`
-//! 〔イシュー #2984〕・`profile-detail-datalist`〔イシュー #2937〕と同じ
-//! 扱い）。
+//! `settings-integrations-grid` block（Application / Settings）。連携アプリを 2 列のカードグリッドで並べ、集約元 5 件（主参照 R0244）の
+//! 差分を 3 版として並記する（対応表 ID のみ記す）。部品は `card`/`badge`/`button`/`switch`/`link`/`image`/`heading` の 7 つ（[`BLOCK`] の `parts` と一致させる契約）。
 //!
-//! # 使用部品
-//!
-//! `card` / `badge` / `button` / `switch` / `link` / `image` / `heading` の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 3 版と集約元 ID の対応
-//!
-//! - **版 A（[`version_grouped_by_status`]）**: R0244（代表構成）を主参照
-//!   とし、「接続済み」「未接続」のグループ見出しで分ける。R0245（「表示」
-//!   ボタン付き 2 列）は接続操作ボタンに加え「表示」ボタンを並べることで、
-//!   R0246（説明文 3 行省略）は `card::description` へ 3 行 `line-clamp`
-//!   を適用することでそれぞれ吸収する。
-//! - **版 B（[`version_grouped_by_category`]）**: R0247（カテゴリ別 +
-//!   スイッチ付き）に対応。接続状態を接続ボタンではなく [`switch::root`]
-//!   で表す。
-//! - **版 C（[`version_marketplace`]）**: R0253（導入数 + 認証済み印）に
-//!   対応。導入数テキストと「認証済み」バッジ（[`ColorPalette::Info`]）を
-//!   添え、操作ボタンを「インストール」にする。
-//!
-//! # switch を静的固定表示にする理由
-//!
-//! docs サイトは無 JS のため、版 B の switch は初期状態を固定した静的表示
-//! とする。[`fandhe_frontend_pre_styled_ui::switch::SwitchProps::disabled`]
-//! を `true` にする（`ai_chat_playground::param_switch` と同型の判断）。
-//! `readonly` は併用しない（native トグル操作自体を抑止する意味は持たず、
-//! `disabled` 単独で「操作不能な固定表示」の意図を過不足なく表せるため）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
+//! - **版 A（[`version_grouped_by_status`]）**: R0244（代表構成）。「接続済み」「未接続」のグループ見出しで分ける。R0245（「表示」ボタン付き 2 列）は
+//!   接続操作に加え「表示」ボタンを並べて、R0246（説明文 3 行省略）は `card::description` の 3 行 `line-clamp` で吸収する。
+//! - **版 B（[`version_grouped_by_category`]）**: R0247（カテゴリ別 + スイッチ付き）。接続状態を [`switch::root`] で表す。docs は無 JS のため
+//!   switch は `disabled: true` の静的固定表示（`readonly` は併用しない。`disabled` 単独で操作不能な固定表示の意図を表せる）。
+//! - **版 C（[`version_marketplace`]）**: R0253（導入数 + 認証済み印）。導入数テキストと「認証済み」バッジ（[`ColorPalette::Info`]）を添え、操作を「インストール」にする。
+//! - フック: `card::root`/`badge`/`button`/`switch::root`/`link::root`/`image::image` は `class` を除去するため `data-blocks-settings-integrations-grid-*` で渡す。
+//! - 狭幅の 1 列化は、Demo 枠幅がビューポート幅と一致しないため `@container` で判定する。`<form>` は使わず送信処理を持たない（ボタンは既定 `type="button"`）。
+//! - ダミー: アプリ名は `COMPANY_NAMES`（架空社名 6 件）、ロゴは `dummy_assets::LOGO_SRC`（抽象バッジ SVG）、他は本ファイル内の架空値。
 //!
 //! # 死リンクを避ける（`href="#"` を使わない）
 //!
-//! 各カードのリンクは実在する外部 URL（`https://github.com/Fandhe-AI/fandhe-frontend`、
-//! marketing 系 footer block の `REPO` 定数と同じプレースホルダー実践）を
-//! 指す。架空データのためアプリ個別の詳細ページを持たず、全カード共通で
-//! 同じ URL へ遷移する。リンク名は「詳細を見る」ではなく実際の遷移先に
-//! 合わせて「リポジトリを見る」とし、アプリ個別ページへ遷移するという
-//! 誤った期待を与えない（PR #3442 レビュー指摘の是正、Codex P2）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::switch::root`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-integrations-grid-*`）。レイアウト用ラッパー・
-//! `card::body`/`description` は素の
-//! `class="blocks-settings-integrations-grid-*"` を使う。
-//!
-//! # 狭幅の 1 列化は `@container`
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`（コンテナ
-//! クエリ）で判定する（`settings_billing_overview`・`profile_detail_datalist`
-//! 等と同型のパターン）。
-//!
-//! # ダミー素材について
-//!
-//! アプリ名は `crate::blocks::dummy_assets::COMPANY_NAMES`（架空社名 6 件）
-//! を流用し、説明文・カテゴリ・導入数・認証済み状態は本ファイル内の架空値
-//! である。ロゴは `dummy_assets::LOGO_SRC`（抽象バッジ SVG、実在ブランド
-//! ロゴではない）を全カード共通で使う。実在の企業・サービス名・人物・PII
-//! は含まない。
+//! 各カードのリンクは実在する外部 URL（`https://github.com/Fandhe-AI/fandhe-frontend`、footer block の `REPO` 定数と同じ）を指す。
+//! アプリ個別ページを持たないため全カード共通で同じ URL へ遷移し、リンク名は「詳細を見る」でなく実際の遷移先に合わせて「リポジトリを見る」とする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

@@ -1,56 +1,20 @@
-//! `settings-integrations-search` block（イシュー #2995。親トラッキング
-//! #2951「Blocks アプリケーション B」配下、Application / Settings
-//! カテゴリ）。検索欄 + カテゴリ絞り込みボタン群の下へ、連携アプリの
-//! 2 列カードグリッドを並べる合成例。主参照・集約元とも R0248（1 件、
-//! 代表構成）。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で
-//! 本 worktree に存在しないため、原稿・本コメントには対応表 ID のみを
-//! 記す（`settings_billing_overview` と同じ扱い）。
+//! `settings-integrations-search` block（Application / Settings）。検索欄 + カテゴリ絞り込みボタン群の下へ連携アプリの
+//! 2 列カードグリッドを並べる。主参照・集約元とも R0248（対応表 ID のみ記す）。
 //!
 //! # 使用部品
+//! `field`/`input-group`/`input`/`button`/`card`/`link` の 6 部品（[`BLOCK`] の `parts` と一致させる契約）。`empty_state` は含めず、空状態は `card` で合成する。
 //!
-//! `field` / `input-group` / `input` / `button` / `card` / `link` の 6 部品
-//! を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない（`empty_state` は使用部品に含めないため、
-//! 空状態は `card` で合成する）。
-//!
-//! # 2 パネルで「結果あり」「該当なし」を併記する（無 JS のため静的表示）
-//!
-//! 1 block・2 パネル縦積みの構成で、検索欄・絞り込み行の構造は同一のまま、
-//! グリッド部分だけを次の 2 通りで併記する。
-//!
-//! - `results` variant: 選択中カテゴリ「チャット」+ 連携アプリカード 4 件。
-//! - `empty` variant: 検索語を固定入力した状態 + 該当なしの空状態カード
-//!   1 件。
-//!
-//! # 狭幅では絞り込み行を横スクロールにする
-//!
-//! 絞り込みボタン群は `40rem` 未満で `overflow-x: auto`（折り返さず横
-//! スクロール）、`40rem` 以上で通常の折り返しへ切り替える。カードグリッドは
-//! `40rem` 未満で 1 列、以上で 2 列にする（[`LAYOUT_CSS`] 参照）。判定は
-//! ビューポート幅ではなくルート（`.blocks-settings-integrations-search-layout`）
-//! を基準にした `@container`（コンテナクエリ）で行う。`.docs-content`/
-//! `.blocks-demo` の幅制限フレーム内で表示されるため、ビューポート基準の
-//! `@media` では切替がフレーム幅とずれる（兄弟 block の
-//! `settings_billing_usage` と同じ回避）。空状態カード（[`empty_card`]）は
-//! グリッド内で唯一のアイテムのため `grid-column: 1 / -1;` で全幅化し、
-//! 2 列時にも半幅タイルへ収まらないようにする。
+//! - 2 パネル（無 JS のため静的表示）: 検索欄・絞り込み行は同一のまま、`results` variant（選択中カテゴリ「チャット」+ カード 4 件）と
+//!   `empty` variant（検索語を固定入力 + 該当なしの空状態カード 1 件）を併記する。
+//! - 狭幅: 絞り込みボタン群は `40rem` 未満で `overflow-x: auto`（横スクロール）、以上で折り返し。カードグリッドは `40rem` 未満で 1 列、以上で 2 列（[`LAYOUT_CSS`]）。
+//!   `.docs-content`/`.blocks-demo` の幅制限フレーム内で表示されるため、ビューポート基準の `@media` でなくルート（`.blocks-settings-integrations-search-layout`）基準の
+//!   `@container` で判定する。空状態カード（[`empty_card`]）は唯一のアイテムなので `grid-column: 1 / -1;` で全幅化する。
 //!
 //! # ダミーリンクは外部 URL に限定する（`linkcheck` 対応）
+//! 内部ダミーリンク（`href="#"` 等）は `crate::linkcheck::check_links` の検証対象になり壊れるため、`link::root` の href は固定の外部 URL（[`REPO`]）に `external: true` を指定する。
 //!
-//! 内部ダミーリンク（`href="#"` 等）は `crate::linkcheck::check_links` の
-//! 検証対象になり壊れるため、`link::root` の href は固定の外部 URL
-//! （[`REPO`]）を使い `external: true` を指定する
-//! （`docs/design/docs-site-blocks-section.md` の既存 block と同じ回避）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。文言はすべて独自の架空の
-//! 日本語/英語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! - `<form>` を持たず、データ取得・送信も行わない静的な合成例（`crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節）。
+//!   ボタンは既定 `type="button"` で送信先を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。文言はすべて架空のダミー。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -356,8 +320,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-settings-integrations-search` だが、
 /// `demo()` が返すルート `div` の class は
-/// `blocks-settings-integrations-search-layout` という別名にする
-/// （`card_heading_toolbar` 等と同じ Bugbot 教訓の回避）。
+/// `blocks-settings-integrations-search-layout` という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-settings-integrations-search-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  container-type: inline-size;\n  container-name: blocks-settings-integrations-search;\n}\n\
 [data-blocks-settings-integrations-search-panel] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  padding: var(--fandhe-space-6);\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n}\n\
@@ -435,8 +398,7 @@ mod tests {
 
     /// 詳細リンクの遷移先は全カード共通で本リポジトリの GitHub ページ
     /// であるため、実在する詳細ページがあるかのように読める「詳細を見る」
-    /// ではなく「GitHub で見る」を使う（`settings_integrations_list` と
-    /// 同じ回避、PR #3443 Codex/Bugbot 指摘対応）。
+    /// ではなく「GitHub で見る」を使う（`settings_integrations_list` と同じ）。
     #[test]
     fn detail_link_text_matches_destination() {
         let html = render(&demo());
@@ -446,8 +408,7 @@ mod tests {
 
     /// 接続ボタンの可視ラベルは全カード共通（「接続する」/「接続済み」）の
     /// ため、支援技術がどのアプリへの操作か区別できるよう `aria-label` へ
-    /// アプリ名を含める（`settings_integrations_list` と同じ回避、PR #3443
-    /// Codex/Bugbot 指摘対応）。
+    /// アプリ名を含める（`settings_integrations_list` と同じ）。
     #[test]
     fn action_buttons_have_app_specific_accessible_name() {
         let html = render(&demo());
@@ -489,8 +450,7 @@ mod tests {
 
     /// 絞り込みボタン行の横スクロール時、子ボタンが `flex-shrink: 0` +
     /// `white-space: nowrap` で縮小・折り返しされないこと（狭幅で日本語
-    /// ラベルが改行され横スクロール挙動が崩れる回帰の防止、PR #3443
-    /// レビュー指摘対応）。
+    /// ラベルが改行され横スクロール挙動が崩れる回帰の防止）。
     #[test]
     fn filter_buttons_do_not_shrink_or_wrap() {
         assert!(LAYOUT_CSS.contains(
