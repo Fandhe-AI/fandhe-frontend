@@ -1,6 +1,6 @@
-//! styled CheckboxGroup（headless ラッパー、イシュー #997、親 #520/#545）。
+//! styled CheckboxGroup（headless ラッパー、親 #520/#545）。
 //!
-//! `fandhe_frontend_headless_ui::checkbox_group`（イシュー #997）の
+//! `fandhe_frontend_headless_ui::checkbox_group` の
 //! Label / Item / ItemControl / ItemIndicator / ItemText 5 anatomy パーツと
 //! [`fandhe_frontend_headless_ui::checkbox_group::CheckboxGroup`] 状態機械を
 //! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
@@ -19,17 +19,14 @@
 //! [`CheckboxGroup`] 状態機械は（[`crate::radio_group`] の `RadioGroup` と
 //! 同じ非対称処理により）inherent `root()` を持たない。そのため
 //! そのまま再エクスポートしても未スタイル `root` の静かな適用漏れは
-//! 発生しない。**イシュー #1741 の当初実装では headless 側に root disabled
-//! 伝播の利便メソッドとして inherent `CheckboxGroup::root()` を新設して
-//! いたが、この設計は撤回した**（イシュー #1760 codex-review P1 指摘）:
-//! 再エクスポートした型に inherent `root()` が存在すると、Rust の名前解決
-//! 規則上メソッド構文の呼び出しは常に inherent メソッドを優先するため、
+//! 発生しない。再エクスポートした型に inherent `root()` が存在すると、Rust の
+//! 名前解決規則上メソッド構文の呼び出しは常に inherent メソッドを優先するため、
 //! 本モジュールがどんな拡張トレイトを用意しても
 //! `fandhe_frontend_pre_styled_ui::checkbox_group::CheckboxGroup` 経由の
 //! `.root(...)` 呼び出しを styled 版へ差し替えることができず、`size`/
 //! `palette` の styled クラスを取りこぼす未スタイル `root` が静かに呼べて
 //! しまう（拡張トレイトはメソッド解決の優先順位で inherent メソッドに
-//! 敗れるため、この経路を構造的に塞げない）。この教訓により、
+//! 敗れるため、この経路を構造的に塞げない）。このため、
 //! `CheckboxGroup` へ `root`/`item`/`item_control` 等と同名の inherent
 //! メソッドを新設する変更は、名前が衝突する層をまたいだ styled 版の
 //! 有無を確認してから行う（`headless-ui` 側の変更で `pre-styled-ui` の
@@ -75,7 +72,7 @@
 //! （`root` スコープの custom property 経由で `item-control`/`item-text` の
 //! 寸法・見た目を切り替える）に従う。`size` は
 //! `--fandhe-checkbox-group-control-size`/`-font-size`/`-item-gap`/`-gap`
-//! （イシュー #1461 で `-item-gap`/`-gap` を新設）を、`palette` は
+//! を、`palette` は
 //! [`crate::recipe::palette_scale_declarations`] を登録する。`var()` にはいずれも
 //! Md サイズ・Accent パレット相当のフォールバック値を書き、styled `root` を
 //! 経由しない headless 直接利用マークアップでも現行外観を維持する
@@ -89,39 +86,38 @@
 //! 分割 2/2。1/2（イシュー #1460）が root の `gap` custom property 化
 //! （受け口）・`orientation` 折り返し・`data-invalid`/`data-disabled`
 //! 伝播・`item` の `width`/opacity/cursor・`item-control` の
-//! hover/transition/focus ring canonical 化を担当するのに対し、本イシューは
-//! **size バリアントの寸法段階設計とラベル・item-text の型階層**を担当する
-//! （担当領域を分けているため互いの変更範囲には触れない）。
+//! hover/transition/focus ring canonical 化を担当するのに対し、2/2 は
+//! **size バリアントの寸法段階設計とラベル・item-text の型階層**を担当する。
 //!
 //! - **size variant の一括登録**: 5 段の `.variant(Size::*, "root", ...)` を
-//!   個別に手書きする代わりに [`crate::recipe::SlotRecipe::size_variants`]
+//!   個別に手書きせず [`crate::recipe::SlotRecipe::size_variants`]
 //!   を使う（`crate::checkbox`/`crate::checkbox_card` と同型）。
-//! - **control 寸法を 4px 格子へ**: `xs`/`sm` のみ `0.75rem`（12px）/
-//!   `0.875rem`（14px）へ変更する（`crate::checkbox` #1735 と同値、Radix
-//!   Themes `size1`/`size2` 相当）。`md`/`lg`/`xl` は既存の外観を変えない。
+//! - **control 寸法は 4px 格子**: `xs`/`sm` は `0.75rem`（12px）/
+//!   `0.875rem`（14px）（`crate::checkbox` と同値、Radix
+//!   Themes `size1`/`size2` 相当）。`md`/`lg`/`xl` は既存の外観を保つ。
 //!   チェックマーク寸法（`check-width`/`check-height`）は control に対する
 //!   光学的な比率値であり、[`item_indicator`] の `margin-bottom: 0.1rem` と
 //!   同じ「spacing スケール外の意図的な例外」として現状値のまま維持する。
-//! - **`item` の `gap` を size 連動に**: `--fandhe-checkbox-group-item-gap`
-//!   （control ↔ text 余白）を新設し、`item` base の `gap` 宣言を
-//!   `var(--fandhe-checkbox-group-item-gap, var(--fandhe-space-2))` へ変更
-//!   する（フォールバックは既存の Md 相当値）。xs〜xl で `--fandhe-space-1`/
+//! - **`item` の `gap` は size 連動**: `--fandhe-checkbox-group-item-gap`
+//!   （control ↔ text 余白）を持ち、`item` base の `gap` 宣言は
+//!   `var(--fandhe-checkbox-group-item-gap, var(--fandhe-space-2))`
+//!   （フォールバックは Md 相当値）。xs〜xl で `--fandhe-space-1`/
 //!   `-1-5`/`-2`/`-2-5`/`-3` の単調増加（`crate::checkbox` の
 //!   `--fandhe-checkbox-gap` と同じ段階）。
-//! - **`root` の `gap` を size 連動に**: `--fandhe-checkbox-group-gap`
+//! - **`root` の `gap` は size 連動**: `--fandhe-checkbox-group-gap`
 //!   （項目間余白、1/2 が用意した受け口）を xs〜xl で `--fandhe-space-0-5`/
 //!   `-1`/`-1`/`-1-5`/`-2` の**非減少**（sm と md が同値）で定義する。厳密
 //!   単調にすると md の既定外観が変わるため、現行外観維持を優先し非減少に
 //!   留める。
-//! - **`label`（グループ見出し）の型階層**: `font-size` を固定 `sm` から
-//!   size 連動 custom property へ変更し、`font-weight: medium` と
-//!   `line-height: normal` を追加する（chakra `Fieldset.Legend` の
+//! - **`label`（グループ見出し）の型階層**: `font-size` は size 連動
+//!   custom property（固定 `sm` ではない）、`font-weight: medium` と
+//!   `line-height: normal`（chakra `Fieldset.Legend` の
 //!   `textStyle: sm` + medium と同型、`crate::checkbox`/`crate::checkbox_card`
 //!   の `label` 語彙に揃える）。
 //! - **`item-text`（項目テキスト）の型階層**: `line-height: normal`
 //!   （複数行項目の行送り）と `user-select: none`（クリックでトグルする
-//!   `item`〔`<label>`〕内テキストの誤選択防止、chakra label と同じ）を
-//!   追加する。`font-weight` は宣言せず通常ウェイトを継承する（Radix
+//!   `item`〔`<label>`〕内テキストの誤選択防止、chakra label と同じ）。
+//!   `font-weight` は宣言せず通常ウェイトを継承する（Radix
 //!   Themes 参照スクリーンショットの項目テキストが通常ウェイトであること、
 //!   `label` の medium との 2 段階を作ることが根拠）。
 //!
@@ -162,23 +158,22 @@
 //! 親 #1459「checkbox-group のスタイルを参考サイト基準へ調整」の 1/2。
 //! 担当範囲は **グループレイアウト（`orientation`/`gap`）と invalid 伝播**
 //! に限る（size バリアント値・label/item-text の型階層は 2/2 #1461 の担当）。
-//! 参照サイトとの差分・意図的に合わせなかった判断は以下のとおり:
+//! 参照サイトとの差分・意図的に合わせなかった判断:
 //!
 //! - **横並び（`data-orientation="horizontal"`）は折り返し + `space-4` の
-//!   列間隔を追加**: 是正前は `flex-direction: row` のみで、縦積み用の
-//!   `gap: space-1`（4px）のまま横並びになり折り返しもなかった。
-//!   Radix Themes に `orientation` 相当はないが chakra の `HStack gap=4`
+//!   列間隔を追加**: 縦積み用の `gap: space-1`（4px）のままでは横並びに折り返し
+//!   がない。Radix Themes に `orientation` 相当はないが chakra の `HStack gap=4`
 //!   相当に寄せ、`flex-wrap: wrap` + `column-gap: var(--fandhe-space-4)` を
-//!   追加する（`row-gap` は縦積みと同じ `gap`〔custom property 化、後述〕を
-//!   継承させ、`row-gap` の個別宣言は追加しない）。
+//!   持つ（`row-gap` は縦積みと同じ `gap`〔custom property 化、後述〕を
+//!   継承させ、`row-gap` の個別宣言はしない）。
 //! - **`gap` を `--fandhe-checkbox-group-gap` custom property 経由へ**:
 //!   2/2（#1461）が size variant ごとに同名 custom property を定義する受け口
 //!   として用意する（`checkbox::root` の `--fandhe-checkbox-gap` と同型）。
 //!   未定義時は現行の `--fandhe-space-1` へフォールバックし、styled `root`
 //!   を経由しない headless 直接利用マークアップでも外観を維持する。
-//! - **item のクリック領域を `width: fit-content` に**: 是正前は縦積みの
-//!   `flex`（`align-items: stretch` 既定）で `<label>` が行幅いっぱいに
-//!   伸び、クリック領域が余白まで広がっていた。Radix Themes item の
+//! - **item のクリック領域は `width: fit-content`**: 縦積みの
+//!   `flex`（`align-items: stretch` 既定）では `<label>` が行幅いっぱいに
+//!   伸びクリック領域が余白まで広がるため、Radix Themes item の
 //!   `width: fit-content` に合わせる。
 //! - **`root` の `data-invalid` を `item-control` の border-color へ伝播**:
 //!   `crate::checkbox`（#1734）・`crate::checkbox_card`（#1736）と同じ
@@ -189,17 +184,15 @@
 //!   （`crates/headless-ui/src/checkbox_group.rs`）は
 //!   [`fandhe_frontend_headless_ui::checkbox_group::CheckboxGroupProps`]
 //!   経由で `root`/`item`/`item-control`/`item-indicator`/`item-text` へ
-//!   `data-invalid` を一律出力する（イシュー #1603 で解消。それまでは
-//!   `attrs` 経由の手動付与のみが有効だった）。`attrs` 経由の直接付与
-//!   （`root` の `attrs` へ `(\"data-invalid\", \"\")`）も引き続き有効。
+//!   `data-invalid` を一律出力する。`attrs` 経由の直接付与
+//!   （`root` の `attrs` へ `(\"data-invalid\", \"\")`）も有効。
 //! - **`root` の `data-disabled` から `item`/`item-control` への CSS 伝播は
-//!   行わない（イシュー #1460 codex-review P1 / Cursor Bugbot 再指摘を受けた
-//!   方針転換）**: 一度は `--fandhe-checkbox-group-item-opacity`/
+//!   行わない**: `--fandhe-checkbox-group-item-opacity`/
 //!   `-item-cursor`/`-item-pointer-events` の custom property 間接参照で
-//!   `root` の disabled 見た目を `item` へ CSS のみで伝播させる実装を試みた
+//!   `root` の disabled 見た目を `item` へ CSS のみで伝播させると
 //!   （`pointer-events: none` を `item` が継承し、子孫 `item-control` の
-//!   hit-test 自体を止めて `:hover` を抑止する案）。しかしこの実装は
-//!   2 件の新規指摘を生んだ: (1) キーボード操作の Tab+Space による値変更を
+//!   hit-test 自体を止めて `:hover` を抑止する案）、2 点の問題が生じる:
+//!   (1) キーボード操作の Tab+Space による値変更を
 //!   一切阻止できない — ネイティブ `<input type=\"checkbox\">`（呼び出し側が
 //!   [`crate::checkbox::hidden_input`] を [`item`] 配下へ入れ子にする、
 //!   モジュール doc「`item-hidden-input` を本モジュールが持たない理由」節
@@ -218,24 +211,24 @@
 //!   偽装できない」という同一原因に基づき、CSS 側の緩和では解決できない。
 //!   したがって本モジュールの CSS は `root[data-disabled]` から `item`/
 //!   `item-control` への見た目の伝播を一切行わない（`item[data-disabled]`
-//!   規則が引き続き自身の disabled 見た目を担う）。**恒久対応**（イシュー
-//!   #1741 で実装済み）: headless 層 [`fandhe_frontend_headless_ui::checkbox_group::CheckboxGroup`]
+//!   規則が自身の disabled 見た目を担う）。**恒久対応**: headless 層
+//!   [`fandhe_frontend_headless_ui::checkbox_group::CheckboxGroup`]
 //!   が `disabled` フィールドを保持し、`item`/`item_control`/
 //!   `item_indicator`/`item_text`/`item_hidden_input` の各利便メソッドが
 //!   root disabled との OR を自動計算してネイティブ `<input>` の実際の
 //!   `disabled` 属性まで含めて一貫伝播する（CSS だけでは解決できない
 //!   タブ順序・フォーム送信の実効性は、この headless 層側の対応が担う）。
 //!   呼び出し側が本型（`CheckboxGroup`）の利便メソッドを経由しない SSR
-//!   自由関数直接利用の構成では、従来どおり各パーツへ明示的に同じ
+//!   自由関数直接利用の構成では、各パーツへ明示的に同じ
 //!   disabled を渡す契約が有効（headless 層はこの一貫性を強制しない）。
 //! - **`item:focus-within`/`item-control` のフォーカスリング・hover・
-//!   transition を canonical ヘルパへ移行**: `recipe::focus_ring_declarations`
+//!   transition は canonical ヘルパ**: `recipe::focus_ring_declarations`
 //!   （`FocusRingColor::Palette`、`FocusRingOffset::Outside`）・
 //!   `recipe::hover_bg_muted`/`hover_surface_declarations`・
-//!   `recipe::transition_declarations`（`MotionDuration::Fast`）へ置き換え、
-//!   手書きのリテラル（`2px solid ...`・`0.15s` 等）を排除する。`checkbox.rs`
-//!   と同型のパターン（`hover_bg_solid_with_fallback` は `crate::recipe` へ
-//!   共通化済み、イシュー #1741）。
+//!   `recipe::transition_declarations`（`MotionDuration::Fast`）を使い、
+//!   手書きのリテラル（`2px solid ...`・`0.15s` 等）を持たない。`checkbox.rs`
+//!   と同型のパターン（`hover_bg_solid_with_fallback` は `crate::recipe` の
+//!   共通ヘルパ）。
 //! - **`item` 行全体の hover は追加しない**: 参照 3 サイト（chakra-ui /
 //!   Ark UI / Radix Themes・Primitives）のいずれも checkbox-group の
 //!   `item`（list-item 型のクリック領域）行全体を hover 対象にしない。
@@ -246,30 +239,23 @@
 //!   `docs/design/pre-styled-ui-size-and-color-palette-axes.md` §7 に
 //!   記録済み: 現時点では見送り。
 //! - **`item-control[data-focus-visible]` フォーカスリング（イシュー
-//!   #1741 で追加）**: `fandhe-frontend-wasm-full` の
+//!   #1741）**: `fandhe-frontend-wasm-full` の
 //!   `focus_visible::boundary_candidates_for` に checkbox-group 向けの
-//!   フォールバック候補（`(\"checkbox-group\", \"item\")`）が追加され、
+//!   フォールバック候補（`(\"checkbox-group\", \"item\")`）があり、
 //!   item 配下の `checkbox::hidden_input`（`data-scope=\"checkbox\"` の
 //!   まま）への実フォーカスが `item`/`item-control` へ
-//!   `data-focus-visible` として伝播するようになった（[`crate::checkbox`]
-//!   の `control[data-focus-visible]` と同型の CSS を追加）。写像の実現形は
+//!   `data-focus-visible` として伝播する（[`crate::checkbox`]
+//!   の `control[data-focus-visible]` と同型の CSS）。写像の実現形は
 //!   元イシュー記録の直訳とは異なる（`focus_visible.rs` の
-//!   `boundary_candidates_for` rustdoc「記録された写像との差分」節参照）。
+//!   `boundary_candidates_for` rustdoc「イシュー #1741 記録の写像との差分」節参照）。
 //!
 //! # 本イシューのスコープ外
 //!
 //! headless 層モジュール doc「out-of-scope」節（キーボードナビゲーション・
 //! 実 DOM 配線・全選択/一部選択集約・Field 連携・`checkbox_card` を item
-//! として使う構成）をそのまま継承する。加えて #1460/#1741 の過程で判明した
-//! 残存スコープ外事項:
+//! として使う構成）をそのまま継承する。加えて残存スコープ外事項:
 //!
 //! - size variant 値・label/item-text 型階層は 2/2（#1461）が担当
-//!
-//! （イシュー #1603 で解消済みの旧スコープ外事項: headless 側での
-//! `data-invalid`/`data-readonly` 出力〔[`CheckboxGroupProps`] 導入〕。
-//! イシュー #1741 で解消済みの旧スコープ外事項: `hover_bg_solid_with_fallback`
-//! の共通化・`item-control` focus-visible 写像・variant 軸横断判断の文書化・
-//! `root` disabled の一貫伝播。詳細は上記「スタイル調整」節参照）
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -304,8 +290,7 @@ const SLOTS: &[&str] = &[
 ];
 
 // checked 状態の `item-control` hover 面は [`crate::recipe::hover_bg_solid_with_fallback`]
-// を使う（イシュー #1741 で `checkbox.rs` と共通化、旧実装はモジュール
-// ローカルの複製だった）。
+// を使う（`checkbox.rs` と共通）。
 
 /// この styled CheckboxGroup の既定 CSS を組み立てる（内部ヘルパ、
 /// [`stylesheet`] のみが呼ぶ）。
@@ -338,8 +323,7 @@ fn recipe() -> SlotRecipe {
                 decl("column-gap", "var(--fandhe-space-4)"),
                 // `label`（グループ見出し）は `root` と同じ flex コンテナの
                 // 兄弟要素であるため、`flex-wrap: wrap` 適用下では対策なしに
-                // `item` の折り返し行へ混入し得る（イシュー #1460 Cursor
-                // Bugbot 指摘）。`root` 側でのみ custom property を定義し、
+                // `item` の折り返し行へ混入し得る。`root` 側でのみ custom property を定義し、
                 // 子孫セレクタを持たない `SlotRecipe` の制約下で上記
                 // `data-invalid` 伝播と同型の間接参照パターンにより `label`
                 // へ「常にフルライン幅を占有し独立行になる」効果を伝える
@@ -349,7 +333,7 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // `data-invalid`（headless 層が CheckboxGroupProps 経由で出力する。
-        // イシュー #1603、`attrs` 経由の直接付与も引き続き有効。モジュール
+        // `attrs` 経由の直接付与も有効。モジュール
         // doc 参照）を item-control の border-color へ伝播する custom
         // property のみを定義する（子孫セレクタを持たない `SlotRecipe` の
         // 制約下で `--fandhe-table-stripe-bg` と同型の間接参照パターン）。
@@ -453,7 +437,7 @@ fn recipe() -> SlotRecipe {
         .base(
             "item-indicator",
             vec![
-                // イシュー #997 Bugbot 指摘（Medium）回帰固定: 固定寸法ではなく
+                // 固定寸法ではなく
                 // `--fandhe-checkbox-group-check-width`/`-check-height`
                 // custom property（`root` の size variant が切り替える）を
                 // 参照する。`crates/pre-styled-ui/src/checkbox.rs` の
@@ -500,7 +484,7 @@ fn recipe() -> SlotRecipe {
             ],
         )
         // `data-invalid`（headless 層が CheckboxGroupProps 経由で出力する。
-        // イシュー #1603、`attrs` 経由の直接付与も引き続き有効。モジュール
+        // `attrs` 経由の直接付与も有効。モジュール
         // doc 参照）の item-control 直接規則。checked 規則より後方に登録し、
         // 同一詳細度の出力順で invalid を優先させる（`checkbox.rs` と同型）。
         .state(
@@ -909,11 +893,10 @@ mod tests {
             .expect("closing brace missing");
         let block = &css[start..end];
         assert!(block.contains("width: fit-content;"));
-        // イシュー #1460 codex-review P1 / Cursor Bugbot 指摘の再指摘
+        // `root[data-disabled]` からの CSS 間接参照伝播を持たない契約
         // （root のみ disabled でもキーボード操作 (Tab+Space) が阻止できない・
-        // `pointer-events: none` が cursor/tooltip/クリック透過を壊す）を
-        // 受けて `root[data-disabled]` からの CSS 間接参照伝播を撤去した
-        // 回帰固定（モジュール doc「スタイル調整」節参照）。`item` base が
+        // `pointer-events: none` が cursor/tooltip/クリック透過を壊すため。
+        // モジュール doc「スタイル調整」節参照）。`item` base が
         // これらの custom property を一切参照しないことを固定する。
         assert!(!block.contains("--fandhe-checkbox-group-item-opacity"));
         assert!(!block.contains("--fandhe-checkbox-group-item-cursor"));

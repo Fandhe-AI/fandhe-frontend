@@ -1,4 +1,4 @@
-//! チャートツールチップ（イシュー #847、chakra-ui `charts/tooltip.md`
+//! チャートツールチップ（chakra-ui `charts/tooltip.md`
 //! 相当。[`crate::tooltip`]（汎用 headless Tooltip、hover/focus で JS が
 //! 表示制御する）とは別物であり、モジュールパス `charts::tooltip` で区別する
 //! （chakra-ui 側も「chart 専用であり general-purpose Tooltip とは別」と
@@ -17,13 +17,10 @@
 //!    強調（`stroke`/`stroke-width` 変更、CSS のみ。base で背景色ハロー
 //!    （`stroke: var(--fandhe-color-bg)`）を敷いてから hover で前景色
 //!    （`--fandhe-color-fg`）へ切り替える方式とし、SVG の既定 `stroke: none`
-//!    に依存しない。イシュー #1425 で当該規則は
-//!    `@media (hover: hover)` 内・セレクタ末尾 `:not([data-disabled])` 付き
-//!    で出力される形へ変更された。タッチ端末での hover 貼り付き回避と
-//!    disabled 規則との勝敗を記述順に依存させないための共通対策であり、
-//!    イシュー #1425 時点では本モジュールのコード自体は無変更だった。
-//!    その後 #1593 で base に背景色ハロー（上記 `stroke: var(--fandhe-color-bg)`）
-//!    と transition を追加している）
+//!    に依存しない。当該規則は `@media (hover: hover)` 内・セレクタ末尾
+//!    `:not([data-disabled])` 付きで出力される。タッチ端末での hover 貼り付き
+//!    回避と disabled 規則との勝敗を記述順に依存させないための共通対策。
+//!    base には背景色ハローと transition も持つ）
 //!
 //! を組み合わせて埋め込み、JS なしで「ホバーで詳細が分かる」体験を実現する。
 //!
@@ -41,40 +38,38 @@
 //! | 観点 | 判定 |
 //! |---|---|
 //! | サイズ / バリアント / colorPalette | 非該当（表示専用・参照軸なし） |
-//! | 色 | 是正（hover ストローク色を `--fandhe-color-accent-emphasized` から `--fandhe-color-fg` へ） |
+//! | 色 | hover ストローク色は `--fandhe-color-fg`（`--fandhe-color-accent-emphasized` ではない） |
 //! | 状態・`data-*` | 変更なし |
-//! | ダーク | 是正（`accent-emphasized` の dark 値 `#63b3ed` が `chart-1` の dark 値と同一で hover 強調が消える問題を解消） |
+//! | ダーク | `accent-emphasized` の dark 値 `#63b3ed` が `chart-1` の dark 値と同一で hover 強調が消えるため使わない |
 //! | フォーカス | 非該当（`tabindex` 付与は anatomy 変更のため別判断） |
 //! | 余白・角丸・影 | 非該当 |
-//! | hover / disabled / transition | 是正（`transition_declarations` 未導入だったため追加） |
-//! | 内部整合 | 是正（隣接・重なった異系列データ点の識別のため base に背景色ハローを追加） |
+//! | hover / disabled / transition | `transition_declarations` を持つ |
+//! | 内部整合 | 隣接・重なった異系列データ点の識別のため base に背景色ハローを持つ |
 //!
 //! ## 是正した点
 //!
 //! - **hover ストローク色**: `--fandhe-color-accent-emphasized` は dark で
 //!   `#63b3ed` を返し、6 系列パレットの `chart-1`（dark `#63b3ed`）と
 //!   完全一致するため、ダークテーマで系列 1 のデータ点は hover 強調が
-//!   視覚的に消えていた。`--fandhe-color-fg` は light/dark とも背景との
+//!   視覚的に消える。`--fandhe-color-fg` は light/dark とも背景との
 //!   コントラスト比が高く（約 15:1）、6 系列色のいずれとも一致しない
 //!   ため採用した（`--fandhe-color-focus-ring`（focus-ring 色トークン）は dark で同じ `#63b3ed`
 //!   衝突を起こすため候補から外した）。
 //! - **transition**: hover 状態遷移を持つ唯一のインタラクティブ slot
-//!   だったが `transition_declarations` が未導入だった
+//!   のため `transition_declarations` を持つ
 //!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §5）。
 //!   `prefers-reduced-motion: reduce` は [`crate::theme::Theme::to_css`]
-//!   の `--fandhe-motion-duration-*: 0ms` 一括上書きで自動対応するため、
-//!   本モジュールに `@media` を追加する必要はない。
-//! - **背景色ハロー**: 隣接・重なった異系列のデータ点の輪郭を識別できる
-//!   よう、base に `stroke: var(--fandhe-color-bg)` / `stroke-width: 1`
-//!   を追加した（[`crate::area_chart`] の `point` slot と同型）。
+//!   の `--fandhe-motion-duration-*: 0ms` 一括上書きで自動対応する。
+//! - **背景色ハロー**: base の `stroke: var(--fandhe-color-bg)` /
+//!   `stroke-width: 1`（[`crate::area_chart`] の `point` slot と同型）。
 //!
 //! ## 意図的に合わせなかった点
 //!
 //! - 6 系列パレット（`chart-1`〜`chart-6`、[`crate::theme`]）自体の見直し
-//!   は本イシューのスコープ外とした（`theme.rs` の変更は docs-site の
+//!   はスコープ外（`theme.rs` の変更は docs-site の
 //!   契約テストへ波及し他部品にも影響するため）。
 //! - `vector-effect: non-scaling-stroke` 等のスケーリング対策はスコープ
-//!   外とした（兄弟部品との線幅の見え方の乖離を避けるため）。
+//!   外（兄弟部品との線幅の見え方の乖離を避けるため）。
 //!
 //! # shadcn/ui 突合（イシュー #2086）
 //!
@@ -93,30 +88,30 @@
 //! [`datum`]/[`datum_label`]/[`css`] の出力はバイト不変（golden 純追加
 //! 原則、`tests/charts_parts_css.rs`/`tests/charts_legend_tooltip.rs` 参照）。
 //! マウス追従・hover 配線は #2128 系（#2129/#2130/#2131）。凡例の系列
-//! トグルの SSR 構造（`[data-hidden]` で `tooltip-item` を隠す CSS 規則）は
-//! 本イシュー（#2133）で追加した。SSR 側は `tooltip-item` 自体へ
-//! `data-hidden` を出力せず（`layer_from_entries` の引数拡張は #2134 へ
-//! 引き継ぐ、モジュール doc「本イシューのスコープ外」節）、wasm-full 側
+//! トグルの SSR 構造は `[data-hidden]` で `tooltip-item` を隠す CSS 規則。
+//! SSR 側は `tooltip-item` 自体へ `data-hidden` を出力せず
+//! （`layer_from_entries` の引数拡張は #2134 へ引き継ぐ）、wasm-full 側
 //! （#2134）が click 時に付け外しする設計。
 //!
 //! # indicator バリアント（イシュー #2131）
 //!
 //! [`TooltipIndicator`] は `tooltip-item`/`tooltip-indicator` の見た目を
 //! 切り替える variant 軸（shadcn/ui `indicator` prop 相当）。既定
-//! [`TooltipIndicator::Dot`] は本イシュー以前の出力と完全に同一（登録
+//! [`TooltipIndicator::Dot`] は indicator 導入前の出力と完全に同一（登録
 //! 済み `variant`/`default_variant` を持たず、`tooltip_node` も class
-//! を付与しない）。[`TooltipIndicator::Line`]/[`TooltipIndicator::Dashed`]
+//! を付与しない）。[`TooltipIndicator::Line`]/
+//! [`TooltipIndicator::Dashed`]
 //! は寸法・形状を variant class（`fd-chart--indicator-line`/`-dashed`）で
 //! 上書きする。[`TooltipIndicator::None`] は `tooltip-indicator` の
 //! `<span>` 自体を出力しない（legend [`super::legend`] の `hide_marker`
 //! と同じ「要素省略」意味論）。[`layer`]/[`layer_from_entries`] は
 //! [`TooltipLayerProps::default`]（`indicator: Dot`）へ委譲する薄い
-//! ラッパのため、既存呼び出しの golden はバイト不変（[`layer_with`]/
-//! [`layer_from_entries_with`] が indicator を選べる新規 API）。
+//! ラッパのため、既存呼び出しの出力（golden）はバイト不変（[`layer_with`]/
+//! [`layer_from_entries_with`] が indicator を選べる API）。
 //!
 //! # hover 強調（active 拡張・非 active 減光、イシュー #2131）
 //!
-//! マウス追従・ホバー配線（#2130、PR #2267）は `data-active`（視覚要素の
+//! wasm-full のマウス追従・ホバー配線（#2130）は `data-active`（視覚要素の
 //! 強調表示）と `hidden`（ツールチップの表示切替）のみを付け外しし、
 //! 祖先要素へホバー状態を示す属性は**付与しない**。本モジュール（と各
 //! styled チャート）が減光 CSS を発火させるために要求する
@@ -124,7 +119,7 @@
 //! `[data-part="root"][data-has-active]`（styled 6 部品の `root`）は、
 //! **wasm-full 側の付け外し配線が未実装**（セッション開始/終了で
 //! `frame`/`root` へ属性を付け外しする変更は #2130 のスコープに含まれて
-//! いなかった）。このため本イシューの減光 CSS は、SSR が明示的に
+//! いない）。このため本減光 CSS は、SSR が明示的に
 //! [`FrameProps { has_active: true }`](FrameProps) を渡す静的 Demo
 //! （docs-site `/themes/charts/`）以外では実際のマウス操作で発火しない。
 //! 実際のホバー操作で減光させるフォローアップ（`crates/wasm-full/src/chart.rs`
@@ -146,8 +141,7 @@
 //!
 //! `prefers-reduced-motion: reduce` は [`crate::theme::Theme::to_css`] の
 //! `--fandhe-motion-duration-*: 0ms` 一括上書きで自動対応するため、本
-//! モジュールに `@media` を追加する必要はない（既存 `datum:hover`
-//! 是正〔#1593〕と同じ判断）。
+//! モジュールに `@media` を追加する必要はない（`datum:hover` と同じ判断）。
 
 use super::data::SeriesColor;
 use super::svg::{fmt_coord, fmt_value};
@@ -380,8 +374,8 @@ fn recipe() -> SlotRecipe {
         // セレクタで `tooltip-item` 行を非表示にする（凡例トグルで隠した
         // 系列のツールチップ行も連動して消える。末尾純追加、既存ブロックは
         // 不変）。SSR 側は `tooltip-item` へ `data-hidden` を出力しない
-        // （モジュール doc「本イシューのスコープ外」節、#2134 が付け外しを
-        // 担う）。
+        // （モジュール doc「shadcn/ui 突合（イシュー #2086）」節、#2134 が
+        // 付け外しを担う）。
         .state(
             "tooltip-item",
             StateCondition::Attr("data-hidden"),
@@ -405,16 +399,14 @@ fn recipe() -> SlotRecipe {
         // のまま変化しない。
         .state("datum", StateCondition::Attr("data-index"), {
             let mut decls = vec![decl("opacity", "var(--fandhe-chart-inactive-opacity, 1)")];
-            // イシュー #2131 codex-review P2 是正: この規則の
-            // `transition-property` は base（`recipe()` 冒頭）が既に
+            // この規則の `transition-property` は base（`recipe()` 冒頭）が既に
             // 宣言した `stroke, stroke-width` を同一 slot・同一
-            // プロパティのソース順後勝ちで上書きしてしまうため、
+            // プロパティのソース順後勝ちで上書きするため、`opacity` 単独だと
             // `data-has-active` を持たない通常状態でも既存の
             // `datum:hover` による線色・線幅変化が transition なしの
-            // 即時切替になっていた。`opacity` 単独ではなく
-            // `stroke, stroke-width, opacity` をまとめて指定し、
-            // 既存の hover transition を保持したまま減光の transition
-            // を追加する。
+            // 即時切替になる。`stroke, stroke-width, opacity` をまとめて
+            // 指定し、既存の hover transition を保持したまま減光の
+            // transition を追加する。
             decls.extend(transition_declarations(
                 "stroke, stroke-width, opacity",
                 MotionDuration::Fast,
@@ -459,7 +451,7 @@ pub fn css() -> String {
 /// 既存呼び出しは変更不要）。本関数自体は `series` を単なる文字列として
 /// 連結するのみで `label`/`color`/`icon` を消費・解決しない。SSR
 /// ツールチップ DOM 側で `color`/`icon` を表示へ反映する（例: ツールチップ
-/// 内へマーカー色・アイコンを合成する）ことは本イシューのスコープ外とし、
+/// 内へマーカー色・アイコンを合成する）ことはスコープ外とし、
 /// 実装するときは #2129（ツールチップ DOM・hit-area）を参照する。
 #[must_use]
 pub fn datum_label(category: &str, series: &str, value: f64) -> String {
@@ -467,10 +459,9 @@ pub fn datum_label(category: &str, series: &str, value: f64) -> String {
 }
 
 /// 複数行のツールチップ本文（`<title>`/`aria-label` 共用）を組み立てる
-/// （shadcn/ui `chart-tooltip-default`/`chart-tooltip-advanced` 相当、
-/// イシュー #2086）。[`datum_label`] は 1 系列・1 行専用だが、本関数は
-/// 見出し（`heading`）+ 複数系列行（`entries`）+ 合計等の末尾行
-/// （`footer`）を `'\n'` 区切りで連結する。
+/// （shadcn/ui `chart-tooltip-default`/`chart-tooltip-advanced` 相当）。
+/// [`datum_label`] は 1 系列・1 行専用だが、本関数は見出し（`heading`）+
+/// 複数系列行（`entries`）+ 合計等の末尾行（`footer`）を `'\n'` 区切りで連結する。
 ///
 /// `entries` の各要素は `(系列表示ラベル, 整形済み値文字列)`。値の数値
 /// フォーマットは呼び出し側の責務（`.claude/rules/coding-rust.md` の
@@ -541,39 +532,30 @@ pub fn datum<'a>(cx: f64, cy: f64, r: f64, label: &str, attrs: Vec<(&'a str, &'a
     )
 }
 
-// ---------------------------------------------------------------------
-// hit-area・SSR ツールチップ DOM（イシュー #2129、親 #2128）
-//
-// #2128 の設計方針 1（SSR 側）を担う。データ点・バー・スライスごとに
-// 透明な hit-area（[`hit_area_rect`]/[`hit_area_circle`]/[`hit_area_path`]）
-// と、`hidden` 属性で SSR 時は非表示のツールチップ本体（[`layer`]/
-// [`layer_from_entries`]）を出力する。JS ランタイム（#2130）は
-// `pointer-events`/`hidden`/`--fandhe-chart-tooltip-x`/
-// `--fandhe-chart-tooltip-y` の付け外し・更新のみを行い、文字列を組み
-// 立てない（値・ラベルは本モジュールが既定エスケープ経由で埋め込み済み、
+// hit-area・SSR ツールチップ DOM（親 #2128）。透明な hit-area
+// （[`hit_area_rect`]/[`hit_area_circle`]/[`hit_area_path`]）と、
+// `hidden` で SSR 時は非表示のツールチップ本体（[`layer`]/[`layer_from_entries`]）
+// を出力する。JS ランタイム（#2130）は `pointer-events`/`hidden`/
+// `--fandhe-chart-tooltip-x`/`--fandhe-chart-tooltip-y` の付け外し・更新のみを行い、
+// 文字列を組み立てない（値・ラベルは本モジュールが既定エスケープ経由で埋め込み済み、
 // REQ-1）。
 //
 // # 各チャートへの引き継ぎ契約
 //
-// - **配置規則**（#2130 が唯一のロケータとして使う）: [`layer`] が返す
-//   `tooltip-layer` は、hit-area を含む `<svg>` の直後の兄弟要素であり、
-//   両者の親要素は `position: relative`（[`frame`] または各 styled
-//   チャートの `root` slot）である。
-// - hit-area は SSR では `fill="none"`/`pointer-events="none"` を出力する
-//   （JS 無効時に既存の `datum`/bar の `:hover` と `<title>` を一切妨げない、
-//   progressive enhancement）。#2130 がハイドレーション時に `pointer-events`
-//   を `all` へ切り替える。
-// - `tabindex="-1"`（プログラム的フォーカスのみ）。roving tabindex（`0`/`-1`）
-//   への昇格と `svg_root` の `role="img"` 内包問題の扱いは #2130/#2128 への
-//   引き継ぎとし、本モジュールでは変更しない。
-// - `data-active` は本モジュールでは出力しない（#2130 が hit-area・視覚
-//   要素へ付け外しし、#2131（本モジュール・各 styled チャート）が CSS で
-//   消費する語彙）。
-// - `data-has-active`（減光 CSS の起点、モジュール doc「hover 強調」節）は
-//   祖先要素（`frame`/`root`）への付け外しを #2130 が担う想定だったが、
-//   #2130（PR #2267）は実装しなかった。wasm-full 側でこの属性を付け外し
-//   する配線は未実装のフォローアップであり、本モジュールでは
-//   [`frame_with`] が明示フラグでのみ出力する（静的 Demo 用）。
+// - **配置規則**（#2130 が唯一のロケータとして使う）: [`layer`] の `tooltip-layer` は
+//   hit-area を含む `<svg>` の直後の兄弟要素で、両者の親要素は `position: relative`
+//   （[`frame`] または各 styled チャートの `root` slot）。
+// - hit-area は SSR では `fill="none"`/`pointer-events="none"`（JS 無効時に既存の
+//   `datum`/bar の `:hover` と `<title>` を妨げない progressive enhancement）。
+//   #2130 がハイドレーション時に `pointer-events` を `all` へ切り替える。
+// - `tabindex="-1"`（プログラム的フォーカスのみ）。roving tabindex（`0`/`-1`）への
+//   昇格と `svg_root` の `role="img"` 内包問題は #2130/#2128 への引き継ぎ。
+// - `data-active` は出力しない（#2130 が hit-area・視覚要素へ付け外しし、
+//   #2131 が CSS で消費する語彙）。
+// - `data-has-active`（減光 CSS の起点、モジュール doc「hover 強調」節）の祖先
+//   （`frame`/`root`）への付け外しは #2130 のスコープに含まれず、wasm-full 側が
+//   未実装のフォローアップ。
+//   本モジュールでは [`frame_with`] が明示フラグでのみ出力する（静的 Demo 用）。
 
 /// ツールチップ本文 1 行（1 系列分）。名前は
 /// [`super::data::Series::display_label`]、色は
@@ -585,7 +567,7 @@ pub struct TooltipRow {
     /// [`super::data::Series::display_label`] 相当）。`data-series` 属性
     /// には代わりに [`TooltipRow::series`]（系列の生の名前）を使う（両者が
     /// 一致しない呼び出し元＝scatter で `data-series` に表示用の合成文字列
-    /// が漏れるのを構造的に防ぐ、イシュー #2129 レビュー指摘）。
+    /// が漏れるのを構造的に防ぐ）。
     pub name: String,
     /// 系列の生の名前（`tooltip-item` の `data-series` 属性値。hit-area・
     /// `point`/`bar` 等の同属性と同じ値を渡す契約）。
@@ -596,10 +578,10 @@ pub struct TooltipRow {
     /// `tooltip-indicator` の `style` へ渡す色。[`super::data::SeriesColor`]
     /// 型そのものを保持することで、`var(--fandhe-color-<allowlisted>)`
     /// 固定形以外の任意文字列が `style` 属性へ混入する経路を型で閉じる
-    /// （REQ-1 相当、`.claude/rules/security.md` A03。以前は `String` で
-    /// 「呼び出し側の任意文字列を連結しない契約」をコメントのみで保証して
-    /// いたが、[`layer_from_entries`] が `pub` である以上コメントは強制力を
-    /// 持たないため、イシュー #2129 レビュー指摘を受けて型で保証する）。
+    /// （REQ-1 相当、`.claude/rules/security.md` A03。`String` では
+    /// 「呼び出し側の任意文字列を連結しない契約」をコメントのみで保証する
+    /// ことになり、[`layer_from_entries`] が `pub` である以上コメントは強制力を
+    /// 持たないため、型で保証する）。
     pub color: SeriesColor,
 }
 
@@ -658,9 +640,8 @@ pub fn entries_from_chart_data(data: &super::data::ChartData) -> Vec<TooltipEntr
 /// `row.value` はピクセル座標ではなくデータ値そのものであるため
 /// [`super::svg::fmt_value`] を経由する（[`crate::charts`] モジュール doc
 /// 不変条件 2「ピクセル座標なら `fmt_coord`、データ値なら `fmt_value`」。
-/// PR #2261 codex-review P1 指摘: `fmt_coord`（小数点以下 2 桁固定）では
-/// `0.001` のような小さいデータ値が `aria-label`/ツールチップ本文で `0`
-/// に丸め落ちしていた）。`|v| >= 0.01` では `fmt_coord` とバイト同一のため
+/// `fmt_coord`（小数点以下 2 桁固定）では `0.001` のような小さいデータ値が
+/// `aria-label`/ツールチップ本文で `0` に丸め落ちる）。`|v| >= 0.01` では `fmt_coord` とバイト同一のため
 /// [`datum_label`] と同一文字列になるのは単一系列かつこの範囲の値のみ。
 #[must_use]
 pub fn hit_area_label(entry: &TooltipEntry) -> String {
@@ -752,8 +733,7 @@ pub fn hit_area_circle(
 /// （呼び出し元の任意文字列を連結しない、`.claude/rules/security.md` A03）。
 ///
 /// `evenodd` は `d` が [`super::pie::annulus_full_ring_path`]（内外 2 円を
-/// 同方向に描く全周リング）由来のときに `true` を渡す契約とする
-/// （イシュー #2129 codex-review 指摘）。この形状は `fill-rule="evenodd"`
+/// 同方向に描く全周リング）由来のときに `true` を渡す契約とする。この形状は `fill-rule="evenodd"`
 /// が無いと内側の穴も塗りつぶされ、`pointer-events="all"`
 /// （ハイドレーション後、#2130）で外側リングが内側カテゴリの hit-area を
 /// 覆ってしまう。呼び出し側の描画コード（`segment_attrs`/`track_attrs`/
@@ -790,7 +770,7 @@ fn tooltip_node(
         ("data-part", "tooltip"),
         ("data-index", index_str.as_str()),
     ];
-    // イシュー #2129 codex-review 指摘: scatter（系列 × 点単位）は
+    // scatter（系列 × 点単位）は
     // `entry.series` に系列名を持つが、この属性が無いと同じ点番号
     // （`data-index`）を持つ複数系列のツールチップを hit-area の
     // `data-series` と組で照合できない。hit-area 側（[`hit_area_attrs`]）
@@ -801,9 +781,9 @@ fn tooltip_node(
     }
     // `active` は `(index, series)` の組で比較する（`index` 単独比較だと
     // scatter のように系列をまたいで `index` が重複するモデルで複数
-    // エントリが同時に active 扱いになってしまうため、イシュー #2129
-    // codex-review 指摘）。カテゴリ単位（[`layer`] 経由、`entry.series`
-    // は常に `None`）は従来どおり `index` のみで一意に定まる。
+    // エントリが同時に active 扱いになってしまうため）。カテゴリ単位
+    // （[`layer`] 経由、`entry.series` は常に `None`）は `index` のみで
+    // 一意に定まる。
     if active != Some((entry.index, entry.series.as_deref())) {
         attrs.push(("hidden", ""));
     }
@@ -828,8 +808,7 @@ fn tooltip_node(
     for row in &entry.rows {
         let style = format!("--fandhe-chart-tooltip-color: {}", row.color.var());
         // `row.value` はピクセル座標ではなくデータ値そのものであるため
-        // `fmt_value` を経由する（[`hit_area_label`] と同じ根拠、PR #2261
-        // codex-review P1 指摘）。
+        // `fmt_value` を経由する（[`hit_area_label`] と同じ根拠）。
         let value_text = fmt_value(row.value);
         let mut item_attrs: Vec<(&str, &str)> = vec![
             ("data-scope", SCOPE),
@@ -900,8 +879,8 @@ pub fn layer_with(
 /// 表示のため）。`active` は `(index, series)` の組で比較する（[`layer`]
 /// はカテゴリ単位＝`series: None` で呼ぶため `index` 単独比較と等価だが、
 /// scatter のように `index` が系列をまたいで重複するモデルでも一意に
-/// 1 エントリだけを開ける、イシュー #2129 codex-review 指摘）。indicator
-/// は既定 [`TooltipIndicator::Dot`]（本イシュー以前の出力とバイト一致、
+/// 1 エントリだけを開ける）。indicator
+/// は既定 [`TooltipIndicator::Dot`]（indicator 導入前の出力とバイト一致、
 /// [`layer_from_entries_with`] を使うと選べる）。
 #[must_use]
 pub fn layer_from_entries(entries: &[TooltipEntry], active: Option<(usize, Option<&str>)>) -> Node {
@@ -1127,10 +1106,9 @@ mod tests {
 
     #[test]
     fn hit_area_label_preserves_small_data_values() {
-        // イシュー #2129 codex-review P1 指摘: `row.value` はデータ値その
-        // ものであり、`fmt_coord`（小数点以下 2 桁固定）を使うと
-        // `0.001` のような小さい値が `aria-label` で `0` に丸め落ちる。
-        // `fmt_value` 経由への修正を固定する。
+        // `row.value` はデータ値そのものであり、`fmt_coord`（小数点以下 2 桁
+        // 固定）を使うと `0.001` のような小さい値が `aria-label` で `0` に
+        // 丸め落ちる。`fmt_value` 経由であることを固定する。
         let data = super::super::data::ChartData::new(
             vec!["Jan".to_string()],
             vec![super::super::data::Series::new("visits", vec![0.001])],
@@ -1202,7 +1180,7 @@ mod tests {
 
     #[test]
     fn layer_preserves_small_data_values_in_tooltip_item_text() {
-        // イシュー #2129 codex-review P1 指摘: ツールチップ本文の値表示
+        // ツールチップ本文の値表示
         // （`tooltip-item` 内テキスト）も `fmt_coord` ではなく `fmt_value`
         // を経由するため、`0.001` のような小さい値が `0` へ丸め落ちない
         // ことを固定する。

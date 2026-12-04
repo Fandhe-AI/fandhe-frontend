@@ -1,6 +1,6 @@
-//! styled Clipboard（headless ラッパー、イシュー #773、親トラッキング #520）。
+//! styled Clipboard（headless ラッパー、親トラッキング #520）。
 //!
-//! `fandhe_frontend_headless_ui::clipboard`（イシュー #773）の Root / Label /
+//! `fandhe_frontend_headless_ui::clipboard` の Root / Label /
 //! Control / Input / Trigger / Indicator / ValueText 7 anatomy パーツを薄く
 //! 再利用し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・
 //! スコープ外事項は [`crate::breadcrumb`]/[`crate::nav_list`] の rustdoc と
@@ -21,7 +21,7 @@
 //! # variant を提供しない判断
 //!
 //! `crate::lib` rustdoc「複合部品の variant 統一方針」節が挙げる
-//! `size`/`color-palette` は本イシューでは提供しない
+//! `size`/`color-palette` は提供しない
 //! （[`crate::hover_card`]/[`crate::toggle_tip`] と同じ判断。variant 展開は
 //! 別イシューで一括検討する）。
 //!
@@ -57,29 +57,27 @@
 //!
 //! # 参考サイト基準への調整（イシュー #1519）
 //!
-//! chakra-ui / ark-ui の Clipboard 実装と視覚比較し、以下を是正した
-//! （`accordion.rs`（#1515）/ `breadcrumb.rs`（#1517）と同型のパターン）。
+//! chakra-ui / ark-ui の Clipboard 実装と視覚比較し、以下を備える
+//! （`accordion.rs` / `breadcrumb.rs` と同型のパターン）。
 //!
 //! - **hover**: `trigger` に [`hover_bg_muted`]（base 直置き。variant 軸を
 //!   持たない部品のため on/off 面差し替えは不要）+
-//!   `.state("trigger", StateCondition::Hover, hover_surface_declarations())`
-//!   を追加。
+//!   `.state("trigger", StateCondition::Hover, hover_surface_declarations())`。
 //! - **フォーカスリング**: `trigger`/`input` の `:focus-visible` に
-//!   [`focus_ring_declarations`] を追加（`FocusRingColor::Token`: 本部品は
+//!   [`focus_ring_declarations`]（`FocusRingColor::Token`: 本部品は
 //!   palette 軸を持たない。`FocusRingOffset::Outside`: `root` が
 //!   `overflow: hidden` を持たないため外側リングで問題ない）。
 //! - **トランジション**: `trigger` の背景・文字色・枠線色に
-//!   [`transition_declarations`]（`MotionDuration::Fast`）を追加し、
+//!   [`transition_declarations`]（`MotionDuration::Fast`）を付け、
 //!   `data-copied` の色遷移・hover を滑らかにする。
-//! - **タイポグラフィ**: `label`/`trigger` に
+//! - **タイポグラフィ**: `label`/`trigger` は
 //!   `font-size: var(--fandhe-font-font-size-sm)` +
-//!   `font-weight: var(--fandhe-font-font-weight-medium)` を追加（参照
+//!   `font-weight: var(--fandhe-font-font-weight-medium)`（参照
 //!   2 サイトとも label・trigger は小さめ・medium ウェイト）。
-//! - **トークン化**: `input`/`value-text` の `font-family: monospace`
-//!   生値を `var(--fandhe-font-font-mono)` へ置換。
-//! - **`input` の背景**: 参照 2 サイトとも白背景相当のため、生値
-//!   `var(--fandhe-color-bg-subtle)`（灰色）から `var(--fandhe-color-bg)`
-//!   へ変更する。
+//! - **トークン化**: `input`/`value-text` の `font-family` は
+//!   `var(--fandhe-font-font-mono)`（生値 `monospace` を使わない）。
+//! - **`input` の背景**: 参照 2 サイトとも白背景相当のため、
+//!   `var(--fandhe-color-bg)`（`var(--fandhe-color-bg-subtle)` の灰色ではない）。
 //!
 //! ## 意図的非採用（本イシューでは持ち込まない）
 //!
@@ -106,11 +104,10 @@
 //!
 //! # headless 側の anatomy/ARIA 是正への追随（イシュー #1631）
 //!
-//! headless 層（`fandhe_frontend_headless_ui::clipboard`）が参考実装
-//! （ark-ui/Zag.js）と突合し、[`label`] の `copied`/`input_id` 引数、
-//! [`input`] の `data-readonly`、[`trigger`] の既定 `aria-label`
-//! （`TRIGGER_ARIA_LABEL_IDLE`/`TRIGGER_ARIA_LABEL_COPIED`）を追加した。
-//! 本モジュールは再公開のみのため CSS は変更していない
+//! headless 層（`fandhe_frontend_headless_ui::clipboard`）は [`label`] の
+//! `copied`/`input_id` 引数、[`input`] の `data-readonly`、[`trigger`] の既定
+//! `aria-label`（`TRIGGER_ARIA_LABEL_IDLE`/`TRIGGER_ARIA_LABEL_COPIED`）を持つ。
+//! 本モジュールは再公開のみのため CSS はこれらを消費しない
 //! （`[data-readonly]`/`label` の `[data-copied]` を CSS で消費する調整は
 //! Themes 側の後続判断としてスコープ外に据え置く、イシュー #1519 コメント
 //! 参照）。
