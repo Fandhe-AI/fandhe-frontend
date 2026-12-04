@@ -1,6 +1,5 @@
 //! `fandhe_frontend_animation::ticker` の DOM 計測・複製生成の実ブラウザ
-//! 統合テスト（イシュー #2540、PR #2582 codex-review P1・Cursor Bugbot
-//! 是正）。`presence_browser.rs` と同型の `wasm-pack test --headless
+//! 統合テスト。`presence_browser.rs` と同型の `wasm-pack test --headless
 //! --chrome` ハーネス。
 //!
 //! 純粋層（`effective_speed`/`advance_offset`/`required_copies` 等）は
@@ -60,8 +59,8 @@ fn build_marquee(document: &Document, root_style: &str, content_style: &str) -> 
 
 /// 祖先が `transform: scale(2)` でも、周期の計測（`measure_len`）は
 /// transform 適用前のレイアウト座標（content 幅 100px）を返す。
-/// `getBoundingClientRect()` ベースの旧実装は 200px を返し、CSS translate
-/// のローカル px と座標系がずれていた（codex-review P1 指摘）。
+/// `getBoundingClientRect()` は 200px を返し CSS translate のローカル px と
+/// 座標系がずれるため、それを使わないことを固定する。
 #[wasm_bindgen_test]
 fn measure_len_ignores_ancestor_scale() {
     let document = document();
@@ -81,9 +80,8 @@ fn measure_len_ignores_ancestor_scale() {
 }
 
 /// `gap: 10px 30px`（`row-gap column-gap` の 2 値）でも、横方向は
-/// `column-gap`（30px）・縦方向は `row-gap`（10px）を読む。shorthand の
-/// 単一 px トークンだけを受理していた旧実装は 0 を返していた（Cursor
-/// Bugbot 指摘）。
+/// `column-gap`（30px）・縦方向は `row-gap`（10px）を読む（shorthand の
+/// 単一 px トークンだけを受理すると 0 になる）。
 #[wasm_bindgen_test]
 fn read_gap_px_reads_axis_longhand_from_two_value_shorthand() {
     let document = document();
@@ -108,8 +106,8 @@ fn read_gap_px_is_zero_for_normal() {
 
 /// 選択済み radio を含む content を追加複製しても、複製内の radio は
 /// `name` を持たず（グループから隔離）、元の radio の選択が保たれる
-/// （codex-review P1 指摘: `cloneNode(true)` が checked を複製し、挿入時の
-/// グループ同期で元の選択が解除されていた）。
+/// （`cloneNode(true)` が checked を複製すると、挿入時のグループ同期で
+/// 元の選択が解除される）。
 #[wasm_bindgen_test]
 fn ensure_copies_isolates_radio_groups_in_clones() {
     let document = document();
@@ -206,8 +204,7 @@ fn ensure_copies_neutralizes_nested_tickers_in_clones() {
 /// フォーム内 ticker の追加複製に含まれるフォーム部品は `disabled` になり、
 /// `required` 未入力の複製が `form.checkValidity()` を偽にせず、
 /// `new FormData(form)` の同名エントリも元の 1 件のままであること
-/// （codex-review P1 指摘: `inert`/`aria-hidden` は送信・制約検証の
-/// 除外条件ではない）。
+/// （`inert`/`aria-hidden` は送信・制約検証の除外条件ではない）。
 #[wasm_bindgen_test]
 fn ensure_copies_disables_form_controls_in_clones() {
     let document = document();
