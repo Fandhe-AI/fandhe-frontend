@@ -1,5 +1,4 @@
-//! Listbox（常時展開のリスト選択）headless コンポーネント（イシュー #750、
-//! 親 #748）。
+//! Listbox（常時展開のリスト選択）headless コンポーネント。
 //!
 //! ark-ui の Listbox
 //!（`.claude/skills/ark-ui/references/components/collections/listbox.md`）/
@@ -9,7 +8,7 @@
 //! multiple モード [`state::MultiSelect`](crate::state::MultiSelect) を埋め込んだ [`MultiListbox`] の
 //! 2 状態機械を提供する。
 //!
-//! # [`crate::select::Select`] との責務境界（イシュー #750 明示要件）
+//! # [`crate::select::Select`] との責務境界
 //!
 //! [`crate::select::Select`] は**ポップアップ型**の選択コンポーネントであり、
 //! [`state::Disclosure`](crate::state::Disclosure)（listbox の開閉）+ [`state::SingleSelect`](crate::state::SingleSelect)（選択値）
@@ -29,7 +28,7 @@
 //! （multiple）（いずれも [`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"select"`/`"deselect"`/`"toggle"`）で選択状態を遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#750）が本モジュールを呼んでスタイル済み
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
 //! Listbox を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
@@ -69,9 +68,9 @@
 //!   （root/content/item-group/item）を一律付与する。
 //! - **root disabled の item への伝播**: zag の `getItemState`
 //!   （`disabled || itemDisabled`）に合わせ、[`item`] の有効 disabled は
-//!   `props.disabled || disabled` で判定する（従来は root の disabled が
-//!   item へ伝播せず、`crates/pre-styled-ui/src/listbox.rs::stylesheet`
-//!   が raw CSS の hover 抑止規則で補っていた問題の headless 側是正）。
+//!   `props.disabled || disabled` で判定する（root の disabled が item へ
+//!   伝播しないと `crates/pre-styled-ui/src/listbox.rs::stylesheet` が
+//!   raw CSS の hover 抑止規則で補うことになるため、headless 側で担う）。
 //! - **[`item`] への `data-selected`**（選択時のみ存在属性）を追加し、
 //!   ark 互換の属性セレクタを提供する。
 //! - **[`item_text`] への `data-state`/`data-disabled`/`data-highlighted`
@@ -90,9 +89,7 @@
 //!   （collection 抽象・grid・aria との重複）は非採用のまま（下記
 //!   out-of-scope 節参照）。
 //!
-//! # [`crate::select::Select`] との責務境界（イシュー #750 明示要件）
-//!
-//! # out-of-scope（本イシュー #750/#1611 のスコープ外、PR 本文で別イシュー化を提案）
+//! # out-of-scope（本モジュールのスコープ外）
 //!
 //! - **`"extended"` selection mode**（Cmd/Ctrl 修飾による範囲・追加選択）:
 //!   本モジュールは single（[`Listbox`]）/ multiple（[`MultiListbox`]）の
@@ -101,7 +98,7 @@
 //!   解除**: zag が持つが本モジュールは提供しない（ダイアログ内 Listbox が
 //!   親の Escape 閉鎖を奪わない既存設計を維持するため）。
 //! - **キーボードナビゲーション・typeahead・loopFocus の実 DOM 配線**:
-//!   イシュー #1070 で `fandhe-frontend-wasm-full` の `keynav` モジュールへ
+//!   `fandhe-frontend-wasm-full` の `keynav` モジュールへ
 //!   実装済み（Arrow/Home/End・typeahead・Enter/Space の決定は content 直下
 //!   highlight 項目への click 合成）。`loopFocus` は content への
 //!   `data-loop-focus="true"` オプトインで有効になる（欠落時は非循環既定、
@@ -111,8 +108,7 @@
 //!   提供し、実 DOM 配線自体は持たない（責務境界は不変）。**Enter/Space →
 //!   選択 dispatch の接続**（`fandhe-frontend-wasm-full` の
 //!   `headless.rs::MAPPING_TABLE` に listbox `item` 行が無く未接続）は
-//!   本イシューのスコープ外として別イシュー化を提案する（イシュー #1611
-//!   PR 本文参照）。
+//!   本モジュールのスコープ外で、別イシューで扱う。
 //! - **chakra 固有の `Input`（フィルタ入力）/`Empty` パーツ**: 未提供。
 //! - **フォーム送信用 hidden input（[`crate::select::hidden_select`] 相当）**:
 //!   常時展開の Listbox はネイティブ `<select>` によるフォーム統合を前提と
@@ -138,7 +134,7 @@ use fandhe_frontend_interactive::{Component, Hydrate, HydrateError};
 const ANATOMY: Anatomy = anatomy("listbox");
 
 /// root/label/content/item-group/item/value-text が共有するリスト全体の
-/// 状態（イシュー #1611、[`crate::checkbox::CheckboxProps`]/
+/// 状態（[`crate::checkbox::CheckboxProps`]/
 /// [`crate::angle_slider::AngleSliderProps`] と同型のパターン）。
 ///
 /// zag の root-level `disabled`/`orientation` に対応する。`Default` は
@@ -270,14 +266,12 @@ pub fn label<'a>(
 /// 省略し、既定の単一選択セマンティクスに任せる）。`labelledby` が `Some`
 /// のとき [`label`] と関連付ける。`activedescendant` が `Some` のとき
 /// `aria-activedescendant` を付与し、値は現在ハイライト中の [`item`] の
-/// `id` と対応させる（[`crate::select::content`] と同じ SSR 静的表現、
-/// イシュー #599 の踏襲）。`tabindex="0"` を固定付与し、DOM フォーカスを
+/// `id` と対応させる（[`crate::select::content`] と同じ SSR 静的表現）。`tabindex="0"` を固定付与し、DOM フォーカスを
 /// 本パーツ自身が受ける（[`crate::select`] のように trigger が別途フォーカス
 /// を受けるポップアップ型とは異なる、モジュール doc §責務境界参照）。
 /// [`ListboxProps::orientation`] を `data-orientation` へ反映する
-/// （`fandhe-frontend-wasm-full` の keynav が ArrowLeft/ArrowRight を受理
-/// するかどうかの判定に使う呼び出し側オプトインだった属性を、イシュー
-/// #1611 で常時出力へ変更した）。[`ListboxProps::disabled`] を
+/// （常時出力。`fandhe-frontend-wasm-full` の keynav が ArrowLeft/ArrowRight
+/// を受理するかどうかの判定に使う）。[`ListboxProps::disabled`] を
 /// `data-disabled` へ反映する（`root_state_attrs` 経由。root/label/
 /// content/item-group/item/value-text へ一律付与する契約、モジュール
 /// doc §セキュリティ不変条件参照）。
@@ -344,7 +338,7 @@ pub fn item_group<'a>(
 /// ItemGroupLabel パーツ（`div`）。`data-part="item-group-label"`（ark-ui
 /// 準拠の kebab-case）。`id` が `Some` のとき [`item_group`] の `labelledby`
 /// と対で関連付ける。`role="presentation"` を固定付与する（zag の
-/// ItemGroupLabel anatomy に合わせる、イシュー #1611 参照突合）。
+/// ItemGroupLabel anatomy に合わせる）。
 #[must_use]
 pub fn item_group_label<'a>(
     id: Option<&'a str>,
@@ -366,23 +360,20 @@ pub fn item_group_label<'a>(
 /// `role="option"` を固定付与する。`data-state` は選択有無を
 /// [`crate::state::OpenState`] の既存語彙（`"open"`/`"closed"`）で表現する
 /// （[`crate::select::item`] と同じ判断。ark-ui の `checked`/`unchecked` は
-/// 採用しない）。選択時のみ `data-selected` 存在属性を追加する（ark 互換の
-/// 属性セレクタ、イシュー #1611 参照突合）。`value` は `data-value` として
-/// 動的値のまま出力し、`render()` の既定エスケープを必ず経由する。
+/// 採用しない）。選択時のみ `data-selected` 存在属性を追加する（ark 互換）。
+/// `value` は `data-value` として動的値のまま出力し、
+/// `render()` の既定エスケープを必ず経由する。
 ///
 /// 有効な disabled は `props.disabled || disabled`（zag の `getItemState`
-/// と同じ「root disabled が子 item へ伝播する」契約、モジュール冒頭
-/// 「参照突合」節参照）で判定し、`true` のとき `aria-disabled="true"` と
-/// `data-disabled` を対で付与する（本パーツは `div[role="option"]` であり
-/// ネイティブの `disabled` 属性を持たないため、支援技術へは ARIA 経由での
-/// み伝達できる。[`crate::select::item`] の PR #568 Bugbot 対応と同じ契約）。
-/// [`ListboxProps::orientation`] を `data-orientation` へ反映する。
+/// と同じ契約、モジュール冒頭「参照突合」節参照）で判定し、`true` のとき
+/// `aria-disabled="true"` と `data-disabled` を対で付与する
+/// （`div[role="option"]` はネイティブの `disabled` 属性を持たず、支援技術へは
+/// ARIA 経由でのみ伝達できる。[`crate::select::item`] と同じ契約）。
+/// `data-orientation` は [`ListboxProps::orientation`] を反映する。
 ///
-/// `highlighted`（キーボードナビゲーション等によるフォーカス位置）は
-/// クライアントランタイムの領域だが、SSR でも `data-highlighted` を出力
-/// できるよう `bool` 引数として受ける（状態機械には持たせない。
-/// [`crate::select::item`] と同じ契約）。`id` が `Some` のとき、[`content`]
-/// の `activedescendant` 引数の参照先として使う識別子になる。
+/// `highlighted`（キーボードナビゲーション等のフォーカス位置）は SSR でも
+/// `data-highlighted` を出せるよう `bool` 引数で受ける（状態機械には持たせない）。
+/// `id` が `Some` のとき、[`content`] の `activedescendant` 引数の参照先になる。
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn item<'a>(
@@ -425,17 +416,16 @@ pub fn item<'a>(
 ///
 /// `selected_state`/`disabled`/`highlighted` の 3 状態属性（[`item`] の
 /// 先頭 3 引数と同型）を `data-state`/`data-disabled`/`data-highlighted`
-/// として出力する（イシュー #1611 参照突合。`crate::pre_styled_ui` の
-/// `SlotRecipe::state` は自パーツ属性しか条件にできないため、従来は
-/// item-text を選択/highlight 状態で装飾できなかった問題を是正する）。
+/// として出力する（`crate::pre_styled_ui` の `SlotRecipe::state` は自パーツ
+/// 属性しか条件にできないため、item-text を選択/highlight 状態で装飾する
+/// には item-text 自身にこれらの属性が要る）。
 ///
 /// 有効な disabled は [`item`] と同じ `props.disabled || disabled`
 /// （zag の `getItemState` と同じ「root disabled が子 item へ伝播する」
 /// 契約）を本関数の内部で計算する。`item` 呼び出し側が有効値を
 /// 再計算して渡す必要はなく、`props.disabled=true` かつ item-level
-/// `disabled=false` でも親 [`item`] と同じ状態を反映する（PR #1888
-/// codex-review 指摘: 従来は `disabled` を素通ししていたため
-/// `props.disabled` が伝播せず契約が破れていた）。
+/// `disabled=false` でも親 [`item`] と同じ状態を反映する（`disabled` を
+/// 素通しすると `props.disabled` が伝播せず契約が破れるため）。
 #[must_use]
 pub fn item_text<'a>(
     selected_state: OpenState,
@@ -463,8 +453,8 @@ pub fn item_text<'a>(
 /// 存在属性を付与する（チェックマーク等のアイコンを非選択時に隠す用途、
 /// [`crate::select::item_indicator`] と同型）。`aria-hidden="true"` を固定
 /// 付与する（装飾アイコンであり `item` 自身の `aria-selected` が選択状態を
-/// 既に伝達するため、支援技術の二重読み上げを防ぐ。イシュー #1611 参照突合、
-/// zag の ItemIndicator anatomy に合わせる）。
+/// 既に伝達するため、支援技術の二重読み上げを防ぐ。zag の ItemIndicator
+/// anatomy に合わせる）。
 #[must_use]
 pub fn item_indicator<'a>(
     selected_state: OpenState,
@@ -596,8 +586,7 @@ impl Listbox {
 
     /// [`item_text`] へ項目 `value` の現在の選択状態を注入する利便メソッド。
     /// `props` は [`Self::item`] へ渡したものと同じ [`ListboxProps`] を
-    /// 渡す想定（有効 disabled の計算は [`item_text`] 内部が担う、PR #1888
-    /// codex-review 指摘参照）。
+    /// 渡す想定（有効 disabled の計算は [`item_text`] 内部が担う）。
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub fn item_text<'a>(
@@ -761,8 +750,7 @@ impl MultiListbox {
 
     /// [`item_text`] へ項目 `value` の現在の選択状態を注入する利便メソッド。
     /// `props` は [`Self::item`] へ渡したものと同じ [`ListboxProps`] を
-    /// 渡す想定（有効 disabled の計算は [`item_text`] 内部が担う、PR #1888
-    /// codex-review 指摘参照）。
+    /// 渡す想定（有効 disabled の計算は [`item_text`] 内部が担う）。
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub fn item_text<'a>(
@@ -1106,7 +1094,7 @@ mod tests {
 
     #[test]
     fn item_inherits_disabled_from_root_props_even_when_item_level_disabled_is_false() {
-        // 参照突合（イシュー #1611）: zag の getItemState（disabled ||
+        // 参照突合: zag の getItemState（disabled ||
         // itemDisabled）と同じく root disabled が個々の item へ伝播する。
         let props = ListboxProps {
             disabled: true,
@@ -1190,7 +1178,7 @@ mod tests {
 
     #[test]
     fn item_text_reflects_root_disabled_propagation() {
-        // PR #1888 codex-review 指摘の回帰: props.disabled=true かつ
+        // 回帰: props.disabled=true かつ
         // item-level disabled=false でも item_text は有効 disabled
         // （props.disabled || disabled）を反映しなければならない。
         let root_disabled = ListboxProps {

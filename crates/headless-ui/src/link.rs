@@ -1,16 +1,14 @@
-//! Link（汎用インラインリンク）headless コンポーネント（イシュー #756、
-//! 親 #748 Phase 4、ルート #726）。
+//! Link（汎用インラインリンク）headless コンポーネント。
 //!
-//! `docs/api/headless-ui-api.md` §4b（イシュー #716）の検討で「分類 (b):
-//! SSR 静的な意味論ナビ（状態機械不要）」の追加候補と判断されたコンポーネント。
-//! chakra-ui の Link に倣い、素の `a` 要素 1 パーツ（anatomy `root`）のみを
-//! 提供する最小構成。[`crate::breadcrumb`](mod@crate::breadcrumb)/[`crate::field`](mod@crate::field) と同型で、
-//! 開閉のような時間変化する内部状態を持たないため自由関数のみで構成する
-//! （[`crate::state`] の状態機械は適用しない）。
+//! `docs/api/headless-ui-api.md` §4b の「分類 (b): SSR 静的な意味論ナビ
+//! （状態機械不要）」に該当する。chakra-ui の Link に倣い、素の `a` 要素 1
+//! パーツ（anatomy `root`）のみを提供する。[`crate::breadcrumb`](mod@crate::breadcrumb)/
+//! [`crate::field`](mod@crate::field) と同型で、時間変化する内部状態を持たないため自由関数のみで
+//! 構成する（[`crate::state`] の状態機械は適用しない）。
 //!
 //! [`crate::link_overlay`](mod@crate::link_overlay)（カード全面クリック化）・[`crate::nav_list`](mod@crate::nav_list)
 //! （文書ナビの `nav > ul > li > a` 構造）は本モジュールに依存せず並立する
-//! 別モジュールとして提供する（3 者とも独立した anatomy スコープを持つ）。
+//! 別モジュールであり、3 者とも独立した anatomy スコープを持つ。
 //!
 //! # `external` オプトイン（reverse tabnabbing 対策）
 //!
