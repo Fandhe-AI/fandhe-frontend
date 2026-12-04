@@ -1,76 +1,23 @@
-//! `settings-notification-matrix` block（イシュー #2998。Application /
-//! Settings カテゴリ）。通知の種類（行）× 配信経路（列）の交点を checkbox
-//! で表す設定表。主参照 R0258（単一構成、集約すべき別 version はない）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile-detail-datalist`〔イシュー #2937〕・`list-title-meta`
-//! 〔イシュー #2925〕と同じ扱い）。
+//! `settings-notification-matrix` block（Application / Settings）。通知の種類（行）× 配信経路（列）の交点を
+//! checkbox で表す設定表。主参照 R0258（単一構成、集約すべき別 version はない）。
 //!
-//! # 使用部品
-//!
-//! `checkbox` / `table` / `field` / `button` / `heading` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 幅広 = 表、狭幅 = 経路別縦並び（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。同一の初期状態定数（[`INITIAL_STATE`]）から表 DOM・縦並び
-//! DOM の両方を組み立て、[`LAYOUT_CSS`] のコンテナクエリが表示側を
-//! 切り替えるだけで、幅による表示内容の差分（チェック状態のずれ）が
-//! 構造的に生じないようにする。
-//!
-//! # checkbox をネイティブ disabled にする理由
-//!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では docs サイトが JS ハイドレーションを行わなくても
-//! ラベルクリック・キーボード操作でブラウザが `checked` をネイティブに
-//! 切り替えてしまう。一方 `control`/`indicator` の見た目（`data-state`）は
-//! SSR 時の `checked` 引数から固定生成されるため追従せず、静的な初期状態
-//! のみという block 全体の設計方針に反する
-//! （`form_layout_stacked` と同型の判断）。[`CheckboxProps`] の
-//! `disabled: true` を全 checkbox で共有し、ネイティブ `disabled` 属性で
-//! フォーカス・操作を不能にして状態が二度と変化しないことを構造的に保証
-//! する。既定の `opacity: 0.5` + `cursor: not-allowed`
-//! （`disabled_declarations()`）は [`LAYOUT_CSS`] で中和し、通常の
-//! checkbox と同じ見た目に保つ。
+//! - 使用部品: `checkbox`/`table`/`field`/`button`/`heading` の 5 部品（`parts` と一致させる契約、`blocks_contract.rs` が検証）。新部品は足さない。
+//! - 幅広 = 表、狭幅 = 経路別縦並び: Demo 枠幅はビューポート幅と一致しないため `@container` で判定する
+//!   （`profile_detail_datalist` と同型）。同一の [`INITIAL_STATE`] から両 DOM を組み、[`LAYOUT_CSS`] が表示側だけを切り替える。
+//! - checkbox はネイティブ `disabled`: 有効な `hidden_input` は JS なしでもブラウザが `checked` を切り替えるが、`control`/`indicator`
+//!   の見た目は追従せず静的設計に反する（`form_layout_stacked` と同型）。全 checkbox で [`CheckboxProps`] の `disabled: true` を共有し、
+//!   既定の `opacity: 0.5` + `cursor: not-allowed` は [`LAYOUT_CSS`] で中和する。
+//! - `checkbox::root`・`table::root`・`field::root`・`button::button` は `drop_class_attr` で `class` を除去するため、CSS フックは `data-blocks-settings-notification-matrix-*`（素の `div` は `class`）。
+//! - `<form>` を使わない静的表示（保存ボタンは既定 `type="button"`）。通知種別・経路名・説明文は架空（実在の人物・企業・PII を含まない）。
 //!
 //! # 表の checkbox は列見出し（経路名）をアクセシブルネームとして保つ
 //!
-//! 幅広表の checkbox は `checkbox::label` に経路名を入れる。見た目は
-//! 列見出し（`<th scope="col">`）に委ねるため、`LAYOUT_CSS` の視覚的隠蔽
-//! （`sidebar_07` と同型の 9 宣言）で `label` を非表示化しつつ
-//! アクセシブルネームは維持する。行文脈は `<th scope="row">`
-//! （`row_header`）が担う。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `checkbox::root`・`table::root`・`field::root`・`button::button` は
-//! いずれも `drop_class_attr` により呼び出し側 `class` を除去してから
-//! 内部 variant クラスと合成するため、これらへの CSS フックは `data-*`
-//! 属性で渡す（`data-blocks-settings-notification-matrix-*`）。素の `div`
-//! （ラッパー・セクション）は `class="blocks-settings-notification-
-//! matrix-*"` を使う。
+//! `checkbox::label` に経路名を入れ、`LAYOUT_CSS` の視覚的隠蔽（`sidebar_07` と同型の 9 宣言）で非表示にする。見た目は
+//! 列見出し（`<th scope="col">`）、行文脈は `<th scope="row">`（`row_header`）が担う。
 //!
 //! # id の一意化（幅広・狭幅で checkbox が重複するため）
 //!
-//! 同じ「種別 × 経路」の checkbox を幅広表・狭幅縦並びの両方に描画する
-//! ため、`id`（`hidden_input`）はそれぞれ `-wide`/`-narrow` サフィックスで
-//! 一意化する（`crates/docs-site/tests/blocks_contract.rs` の id 重複禁止
-//! 検査対策）。`name` は同一でよいが `<form>` が無いため送信には関与しない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。保存ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! 通知種別・配信経路の名称・説明文はすべて架空のもの（実在の人物・企業・
-//! PII を含まない）。
+//! `hidden_input` の `id` は `-wide`/`-narrow` サフィックスで一意化する（`blocks_contract.rs` の重複禁止検査）。`name` は同一でよい。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -472,8 +419,8 @@ mod tests {
             .contains("@container blocks-settings-notification-matrix (max-width: 40rem)"));
     }
 
-    /// レビュー指摘（field::root は drop_class_attr で呼び出し側 `class` を
-    /// 除去するため narrow-row 用フックが出力されない）の回帰。`class` では
+    /// field::root は drop_class_attr で呼び出し側 `class` を除去するため
+    /// narrow-row 用フックが出力されない。`class` では
     /// なく `data-*` 属性で狭幅行を識別できることを固定する
     /// （field::root は `class`/`data-scope`/`data-part` 以外の呼び出し側
     /// 属性をそのまま透過するため、`data-*` は drop_class_attr の対象外）。
@@ -489,10 +436,10 @@ mod tests {
         );
     }
 
-    /// レビュー指摘（narrow_row の `disabled: true` により
+    /// narrow_row の `disabled: true` により
     /// `field::helper_text` が `data-disabled` を持ち共通 CSS の
     /// `opacity: 0.5` を継承するが、checkbox 本体の opacity のみ中和して
-    /// 説明文が薄いまま残る）の回帰。狭幅行スコープで helper-text の
+    /// 説明文が薄いまま残る。狭幅行スコープで helper-text の
     /// opacity を明示的に 1 へ戻す規則を固定する。
     #[test]
     fn layout_css_restores_helper_text_opacity_in_narrow_row() {

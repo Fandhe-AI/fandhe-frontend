@@ -1,68 +1,21 @@
-//! `settings-preferences` block（イシュー #3009、親 #2951。Application /
-//! Settings カテゴリ）。表示テーマ・文字サイズ・配置をラジオカード群で、
-//! 言語・タイムゾーン・日付形式・通貨をネイティブセレクトで選ばせる環境設定
-//! 画面の 2 構成（版 A・版 B）を縦に並べる。主参照 R0235（代表構成）と
-//! R0257（選択欄 5 つの言語・地域設定）を集約する。`_/blocks-intake/` の
-//! 対応ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・
-//! 本コメントには対応表 ID のみを記す（`profile-detail-datalist`〔イシュー
-//! #2937〕・`settings-billing-overview`〔イシュー #2984〕と同じ扱い）。
+//! `settings-preferences` block（Application / Settings）。表示テーマ・文字サイズ・配置をラジオカード群で、言語・
+//! タイムゾーン・日付形式・通貨をネイティブセレクトで選ばせる環境設定画面。主参照 R0235（代表構成）と R0257（選択欄 5 つ）を集約する。
 //!
-//! # 使用部品
-//!
-//! `radio-card` / `native-select` / `switch` / `field` / `button` /
-//! `heading` の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 版 A（代表構成、R0235）と版 B（言語・地域設定、R0257）
-//!
-//! 他の block（`profile-detail-datalist`・`settings-billing-overview` 等）と
-//! 同様、複数構成を 1 つの Demo へ縦に並記する。版 A はテーマ・文字サイズ・
-//! 配置のラジオカード群 3 つ + 言語・タイムゾーンのセレクト 2 つ +
-//! アニメーション低減のスイッチ 1 つ、版 B は言語・地域・タイムゾーン・
-//! 日付形式・通貨のセレクト 5 つのみで構成する。いずれも末尾に保存ボタンを
-//! 置く。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。保存ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる（送信先を持たない）。
+//! - 使用部品: `radio-card` / `native-select` / `switch` / `field` / `button` / `heading` の 6 部品（[`BLOCK`] の `parts` に一致させる契約、
+//!   `blocks_nav.rs`/`blocks_contract.rs` が検証）。新部品は足さない。
+//! - 版 A（R0235）: ラジオカード群 3 つ（テーマ・文字サイズ・配置）+ 言語・タイムゾーンのセレクト 2 つ + アニメーション低減のスイッチ 1 つ。
+//!   版 B（R0257）: 言語・地域・タイムゾーン・日付形式・通貨のセレクト 5 つのみ。いずれも末尾に保存ボタンを置き、縦に並記する。
+//! - 狭幅: Demo 枠幅はビューポート幅と一致しないため `@container` で判定する。`.blocks-settings-preferences-stack` に
+//!   `container-type: inline-size` を宣言し、コンテナ幅 `36rem` 未満でラジオカード群を 1 列、スイッチ行を縦積みへ切り替える。
+//! - `radio_card::root` は `drop_class_attr` で `class` を除去するため、CSS フック（3 列グリッド化）は `data-blocks-settings-preferences-cards`。
+//!   ラッパー（stack/section/group/switch-row/actions）・説明文は `class="blocks-settings-preferences-*"`。
+//! - `<form>` を使わない静的表示（保存ボタンは既定 `type="button"`）。選択肢は一般的な架空の語彙で、実在の企業・人物・メール・PII を含まない。
 //!
 //! # 初期状態は固定（無 JS）・全操作をネイティブ disabled にする
 //!
-//! docs サイトは無 JS 制約のため、ラジオカード・セレクト・スイッチの選択
-//! 状態はすべて本ファイル内の固定値で決定的に描画する（クリック等の動的な
-//! 状態遷移は持たない）。クリックでネイティブ state のみ変わり render 時
-//! 固定の `data-state` と乖離することを防ぐため、全ラジオカード・セレクト・
-//! スイッチをネイティブ `disabled` にする（`settings_notification_matrix`
-//! の checkbox と同じ判断、codex/cursor レビュー指摘 #3452）。disabled 化で
-//! 生じる減光（`crate::recipe::disabled_declarations`）は [`LAYOUT_CSS`] で
-//! `opacity: 1` へ中和し、静的デモの見た目自体は変えない。
-//!
-//! # 狭幅ではラジオカードを 1 列に積む（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`（コンテナ
-//! クエリ）で判定する（`profile_detail_datalist`・
-//! `settings_billing_overview` 等と同型のパターン）。
-//! `.blocks-settings-preferences-stack` へ `container-type: inline-size` を
-//! 宣言したうえで、コンテナ幅が `36rem` 未満のときラジオカード群を 1 列へ、
-//! スイッチ行を縦積みへ切り替える。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::radio_card::root`] は `drop_class_attr`
-//! で呼び出し側 `class` を除去してから内部 variant クラスと合成するため、
-//! CSS フック（3 列グリッド化）は `data-*` 属性（`data-blocks-settings-
-//! preferences-cards`）で渡す。レイアウト用ラッパー（stack/section/group/
-//! switch-row/actions）・説明文は素の `class="blocks-settings-preferences-*"`
-//! を使う。
-//!
-//! # ダミー素材について
-//!
-//! 言語・地域・タイムゾーン・日付形式・通貨の選択肢はすべて一般的な架空の
-//! 語彙であり、実在の企業・人物・メールアドレス・クレデンシャル・PII は
-//! 含まない。
+//! 無 JS のため、ラジオカード・セレクト・スイッチの選択状態は本ファイル内の固定値で決定的に描画する。クリックでネイティブ state だけが変わり
+//! render 時固定の `data-state` と乖離しないよう、全ラジオカード・セレクト・スイッチをネイティブ `disabled` にする（`settings_notification_matrix`
+//! の checkbox と同じ判断）。disabled 化の減光（`crate::recipe::disabled_declarations`）は [`LAYOUT_CSS`] で `opacity: 1` へ中和する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -554,8 +507,7 @@ mod tests {
     fn all_interactive_controls_are_natively_disabled() {
         // 無 JS 静的デモの契約（モジュール doc「初期状態は固定（無 JS）・
         // 全操作をネイティブ disabled にする」節）: 9 ラジオ + 7 セレクト +
-        // 1 スイッチ = 17 件全てが `disabled=""` を持つ（codex/cursor
-        // レビュー指摘 #3452）。
+        // 1 スイッチ = 17 件全てが `disabled=""` を持つ。
         let html = demo_html();
         assert_eq!(
             html.matches(" disabled=\"\"").count(),
@@ -567,7 +519,7 @@ mod tests {
     #[test]
     fn switch_has_accessible_name() {
         // switch::root の兄弟要素にラベルがあるだけでは `<label>` 内の入力名
-        // として認識されないため（codex-review 指摘）、hidden_input へ直接
+        // として認識されないため、hidden_input へ直接
         // aria-label を付与している。
         let html = demo_html();
         assert!(
@@ -604,8 +556,8 @@ mod tests {
 
     #[test]
     fn radio_card_group_heading_spans_full_grid_width() {
-        // codex-review 指摘: 見出しが 3 列グリッドの 1 列目にしか配置されず
-        // 選択肢カードと同段で崩れる問題の是正。
+        // 見出しが 3 列グリッドの 1 列目にしか配置されず
+        // 選択肢カードと同段で崩れるのを防ぐ。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"radio-card\"][data-part=\"root\"][data-blocks-settings-preferences-cards] [data-scope=\"radio-card\"][data-part=\"label\"] {\n  grid-column: 1 / -1;\n}"
         ));
@@ -613,7 +565,7 @@ mod tests {
 
     #[test]
     fn native_select_dimming_neutralization_targets_actual_data_part() {
-        // codex-review 指摘（#3452）: native_select() の実際の出力は
+        // native_select() の実際の出力は
         // `data-scope="field" data-part="select"`（headless-ui の
         // `field::select` へ委譲、native_select モジュール rustdoc 参照）で
         // あり、旧セレクタ `[data-scope="native-select"]` は実在しないため

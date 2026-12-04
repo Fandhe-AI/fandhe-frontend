@@ -1,77 +1,23 @@
-//! `settings-log-table` block（イシュー #2997。Application / Settings
-//! カテゴリ 5 件目）。上部の絞り込み UI → 日時・操作者・イベント・結果の
-//! ログテーブル → ページ送りを縦に積んだ合成例。主参照は対応表 ID
-//! R0236（代表構成）・R0377（タブによる結果絞り込み）・R0379（選択欄 3 種 +
-//! ページ送り）。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で
-//! 本 worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings-billing-usage`〔#2985〕と同じ扱い）。
+//! `settings-log-table` block（Application / Settings）。絞り込み UI → 日時・操作者・イベント・結果の
+//! ログテーブル → ページ送りを縦に積んだ合成例。主参照は R0236（代表）・R0377（タブ絞り込み）・R0379。
 //!
-//! # 使用部品
-//!
-//! `native-select` / `tabs` / `table` / `badge` / `avatar` / `button` /
-//! `pagination` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（監査ログ）**: R0236 + R0379。期間・種類・結果の `native-select`
-//!   3 種 + 適用/クリアボタンの絞り込みツールバー → ログテーブル →
-//!   ページ送り。
-//! - **B（配信ログ）**: R0377。`tabs`（すべて/成功/失敗/保留）で結果を
-//!   絞り込む版。各タブの content は静的に確定した該当行のみを表示する
-//!   （無 JS のため実絞り込みではなく初期状態固定の表示）。
+//! - 使用部品: `native-select` / `tabs` / `table` / `badge` / `avatar` / `button` / `pagination` の 7 部品
+//!   （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい部品は足さない。
+//! - A（監査ログ）: R0236 + R0379。期間・種類・結果の `native-select` 3 種 + 適用/クリアの絞り込みツールバー。
+//! - B（配信ログ）: R0377。`tabs`（すべて/成功/失敗/保留）で結果を絞り込む版。各タブは該当行だけを静的に表示する。
+//! - `class` と `data-*`: `field::root`・`native_select`・`button`・`avatar::root`・`table::root`・`pagination::root`
+//!   は `drop_class_attr` で `class` を除去する。CSS フックは `data-blocks-settings-log-table-*`、素の `<div>` は `class`。
+//! - `id` は 2 版で衝突させない（`blocks_contract.rs` の重複検査）。版 A: `blocks-settings-log-table-audit-` +
+//!   `period`/`kind`/`result`、版 B: `blocks-settings-log-table-delivery-tabs`。
+//! - ページ送りは `ItemMode::Button` のみ（`href="#"` を使わない）。先頭ページ表示中のため prev は `disabled: true`。
+//!   `<form>` は使わず、操作ボタンは既定 `type="button"`。
+//! - ダミー素材: 操作者名は `dummy_assets::PERSON_NAMES`、画像は `AVATAR_SRC`。日時・文言・件数は架空値
+//!   （実在の人物・企業・メール・IP・トークン等の PII/クレデンシャルを含まない）。
 //!
 //! # 無 JS のため選択・タブ状態は初期状態固定
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は状態機械を
-//! 持たない。版 A の `native-select` は `option` の 1 つに `selected` を
-//! 固定し、版 B の `tabs` は `TabsProps::selected` を `"all"` に固定する
-//! （`dashboard_01.rs::tabs_and_table_card` と同型の判断）。ページ送りも
-//! `ItemMode::Button` の静的表示のみで、クリックしても状態は変化しない。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::field::root`]・
-//! [`fandhe_frontend_pre_styled_ui::native_select::native_select`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::avatar::root`]・
-//! [`fandhe_frontend_pre_styled_ui::table::root`]・
-//! [`fandhe_frontend_pre_styled_ui::pagination::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-log-table-*`）。レイアウト用ラッパー（素の
-//! `<div>`）は `class="blocks-settings-log-table-*"` を使う
-//! （`settings_billing_usage.rs` と同型の判断）。
-//!
-//! # `id` の重複防止（2 版で衝突させない）
-//!
-//! 版 A のフィールド id は `blocks-settings-log-table-audit-{period,kind,
-//! result}`、版 B の tabs id は `blocks-settings-log-table-delivery-tabs`
-//! とし、`crates/docs-site/tests/blocks_contract.rs` の `id` 重複検査に
-//! 対して 2 版が衝突しないようにする。
-//!
-//! # ページ送りは `ItemMode::Button` のみ（死リンクを出さない）
-//!
-//! `href="#"` は使わず、[`fandhe_frontend_pre_styled_ui::pagination`] の
-//! `ItemMode::Button` のみを使う。両版とも先頭ページを表示中のため
-//! prev トリガーは `disabled: true`（ネイティブ `disabled` は headless 層が
-//! 付与する）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! 操作者名は `crate::blocks::dummy_assets::PERSON_NAMES`、アバター画像は
-//! `dummy_assets::AVATAR_SRC` を使う。日時・イベント文言・件数はすべて
-//! 本ファイル内の架空値であり、実在の人物・企業・メールアドレス・IP・
-//! トークン等の PII/クレデンシャルを含まない（`settings_billing_usage.rs`
-//! と同じ基準）。
+//! 状態機械を持たない（`crate::blocks` モジュール doc の不変条件）。版 A の `native-select` は `option` の 1 つに
+//! `selected` を固定し、版 B の `tabs` は `TabsProps::selected` を `"all"` に固定する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
