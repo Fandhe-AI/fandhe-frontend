@@ -1,38 +1,26 @@
 //! RadarChart（SVG レーダーチャート、イシュー #851・親 Phase #845）。
 //!
-//! chakra-ui `charts/radar-chart.md`（recharts `RadarChart` 相当）を、
-//! [`super::data::ChartData`]（カテゴリ = 軸、系列 = ポリゴン）+
-//! [`super::scale::LinearScale`]（半径写像）+ [`super::svg`]（マークアップ
-//! 生成）の 3 層のみで外部依存ゼロ・決定的に再構成する。
+//! chakra-ui `charts/radar-chart.md`（recharts `RadarChart` 相当）を、[`super::data::ChartData`]（カテゴリ = 軸、系列
+//! = ポリゴン）+ [`super::scale::LinearScale`]（半径写像）+ [`super::svg`]（マークアップ生成）の 3 層のみで外部依存ゼロ・決定的に再構成する。
 //!
 //! # レイアウト規則（決定的。本モジュールが唯一の正）
 //!
-//! 1. **頂点角度**: 軸数 `n`・軸 index `i`（0 始まり）に対し
-//!    `θ_i = -π/2 + i · 2π / n`（12 時方向開始・時計回り、chakra-ui/recharts
-//!    既定と同じ見え方）。頂点座標は `(cx + r·cos θ_i, cy + r·sin θ_i)`。
-//!    角度→座標変換は private ヘルパ `vertex` に一元化し、純 f64 算術
-//!    （`f64::sin`/`f64::cos`）のみで入力から一意に決まる。文字列化は
-//!    [`super::svg::fmt_coord`] のみを経由する（[`crate::charts`] モジュール
-//!    doc 不変条件 2）。
-//! 2. **軸数の下限**: 軸（`categories`）が 3 未満では多角形が定義できない
-//!    ため [`ChartError::TooFewAxes`] として構築前に拒否する。
-//! 3. **負値の拒否**: 半径写像は `0` を起点とするため、系列値に負値が
-//!    含まれる場合 [`ChartError::NegativeValue`] として拒否する。
-//! 4. **半径スケール**: domain `(0.0, 全系列中の最大値)` → range
-//!    `(0.0, plot_radius)` の [`LinearScale`]（`.nice()` 適用）。全値 0 の
-//!    退化は domain を `(0.0, 1.0)` へ拡張して回避する。
-//! 5. **プロット領域**: `viewBox` は `size × size` の正方形。軸ラベル用に
-//!    `AXIS_LABEL_MARGIN` を差し引いた半径を `plot_radius` とする。
-//!    `plot_radius` が 0 以下になる場合 [`ChartError::PlotAreaTooSmall`]
-//!    （[`super::bar_chart`] の `PlotAreaTooSmall` と同型の fail-closed 判断、
-//!    `ViewBox::new` は寸法の正値のみを検証し、ラベル余白差し引き後までは
-//!    検証しないため）。
+//! 1. **頂点角度**: 軸数 `n`・軸 index `i`（0 始まり）に対し `θ_i = -π/2 + i · 2π / n`（12 時方向開始・時計回り、
+//!    chakra-ui/recharts 既定と同じ見え方）。頂点座標は `(cx + r·cos θ_i, cy + r·sin θ_i)`。角度→座標変換は private ヘルパ
+//!    `vertex` に一元化し、純 f64 算術（`f64::sin`/`f64::cos`）のみで入力から一意に決まる。文字列化は [`super::svg::fmt_coord`] のみを
+//!    経由する（[`crate::charts`] モジュール doc 不変条件 2）。
+//! 2. **軸数の下限**: 軸（`categories`）が 3 未満では多角形が定義できないため [`ChartError::TooFewAxes`] として構築前に拒否する。
+//! 3. **負値の拒否**: 半径写像は `0` を起点とするため、系列値に負値が含まれる場合 [`ChartError::NegativeValue`] として拒否する。
+//! 4. **半径スケール**: domain `(0.0, 全系列中の最大値)` → range `(0.0, plot_radius)` の [`LinearScale`]（`.nice()`
+//!    適用）。全値 0 の退化は domain を `(0.0, 1.0)` へ拡張して回避する。
+//! 5. **プロット領域**: `viewBox` は `size × size` の正方形。軸ラベル用に `AXIS_LABEL_MARGIN` を差し引いた半径を `plot_radius`
+//!    とする。`plot_radius` が 0 以下になる場合 [`ChartError::PlotAreaTooSmall`]（[`super::bar_chart`] の
+//!    `PlotAreaTooSmall` と同型の fail-closed 判断、`ViewBox::new` は寸法の正値のみを検証し、ラベル余白差し引き後までは検証しないため）。
 //!
 //! # a11y
 //!
-//! [`super::svg::svg_root`] が既定付与する `role="img"` に加え、呼び出し側
-//! 必須の `aria_label` 引数を出力する（`bar_chart`/`scatter_chart` と同型の
-//! alt 必須判断）。
+//! [`super::svg::svg_root`] が既定付与する `role="img"` に加え、呼び出し側必須の `aria_label` 引数を出力する
+//! （`bar_chart`/`scatter_chart` と同型の alt 必須判断）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -45,34 +33,27 @@
 //! [`super::svg::fmt_coord`]/[`super::svg::PathBuilder`] へ渡すため、
 //! 文字列注入経路を持たない。系列値そのものの数値表示（`axis-value`
 //! tspan・`radius-label`）は同じく有限性検証済みの `f64` を
-//! [`super::svg::fmt_value`] へ渡す（イシュー #2085 追補: `fmt_coord`
-//! 固定小数第 2 位丸めの流用で小さい系列値が `"0"` へ収縮する codex-review
-//! 指摘の是正。出力文字集合は `fmt_coord` と同じ `[0-9.-]` に閉じるため
-//! 文字列注入経路は増えない）。
+//! [`super::svg::fmt_value`] へ渡す（`fmt_coord` の固定小数第 2 位丸めでは
+//! 小さい系列値が `"0"` へ収縮するため。出力文字集合は `fmt_coord` と同じ
+//! `[0-9.-]` に閉じるため文字列注入経路は増えない）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - 凡例・ツールチップ（#847）。
-//! - ホバーインタラクション・アニメーション（意図的非採用、
-//!   `docs/policy/intentional-non-adoption.md`）。
-//! - `examples/headless-pre-styled-ui` への追随は crates.io 公開後に別途
-//!   行う（`qr_code`/`bar_chart` の先例と同じ判断）。
+//! - ホバーインタラクション・アニメーション（意図的非採用、`docs/policy/intentional-non-adoption.md`）。
+//! - `examples/headless-pre-styled-ui` への追随は crates.io 公開後に別途行う（`qr_code`/`bar_chart` の先例と同じ判断）。
 //!
 //! # `data-series` 語彙（イシュー #1063）
 //!
-//! `data-series`（系列ポリゴン要素へ付与、値は系列名）は
-//! `fandhe-frontend-headless-ui` に対応部品を持たない pre-styled-only 語彙
-//! である（`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B、
-//! [`super::scatter_chart`] と共通）。現在の recipe に CSS 消費者はなく、
-//! 利用者側 CSS/JS が任意でフックするための識別子に留まる。
+//! `data-series`（系列ポリゴン要素へ付与、値は系列名）は `fandhe-frontend-headless-ui` に対応部品を持たない pre-styled-only 語彙である
+//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B、[`super::scatter_chart`] と共通）。現在の recipe
+//! に CSS 消費者はなく、利用者側 CSS/JS が任意でフックするための識別子に留まる。
 //!
 //! # 参考サイト基準への調整（イシュー #1597）
 //!
-//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト
-//! （chakra-ui / Ark UI / Radix Primitives / Radix Themes）にレーダー
-//! チャート部品が存在しないため、評価軸は**内部整合のみ**（`--fandhe-*`
-//! トークン適用・ダーク時の軸/グリッドの可読性・系列色の識別性・ラベルの
-//! コントラスト）に限定する。
+//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト（chakra-ui / Ark UI / Radix Primitives / Radix
+//! Themes）にレーダーチャート部品が存在しないため、評価軸は**内部整合のみ**（`--fandhe-*` トークン適用・ダーク時の軸/グリッドの可読性・系列色の識別性・ラベルのコントラスト）に
+//! 限定する。
 //!
 //! | 軸 | 結論 |
 //! |---|---|
@@ -93,49 +74,32 @@
 //!
 //! ## 是正した点
 //!
-//! - `series` slot に `stroke-width: 2` / `stroke-linejoin: round` を
-//!   追加した。兄弟部品 [`crate::line_chart`]（#1595）/
-//!   [`crate::area_chart`]（#1589）の `series-line` は `stroke-width: 2` +
-//!   `stroke-linejoin: round` を持つが、radar の `series`
-//!   （`polygon_d` が生成する閉多角形）は UA 既定の `stroke-width: 1` /
-//!   `stroke-linejoin: miter` のままで、`fill-opacity: 0.2` の薄い塗りに
-//!   対し輪郭が系列識別の主要素であるにもかかわらず兄弟部品より細く、
-//!   鋭角頂点（値の谷）で miter が尖って突出していた。輪郭幅・結合方式を
-//!   兄弟部品と揃えて系列の識別性を上げた
-//! - `axis-label` slot に `font-family: var(--fandhe-font-font-body)` を
-//!   追加した。[`super::axis`] の `tick-label` は同トークンを明示するが、
-//!   radar の軸ラベルは書体指定が欠けていた（SVG テキストは祖先から
-//!   `font-family` を継承するため描画欠陥ではないが、`charts::axis` の
-//!   軸ラベルとのトークン整合を取った）
+//! - `series` slot は `stroke-width: 2` / `stroke-linejoin: round` を持つ。兄弟部品 [`crate::line_chart`]
+//!   （#1595）/[`crate::area_chart`]（#1589）の `series-line` と揃えたもので、UA 既定の `stroke-width: 1`
+//!   /`stroke-linejoin: miter` のままだと、`fill-opacity: 0.2` の薄い塗りに対し系列識別の主要素である輪郭が細く、鋭角頂点（値の谷）で miter が
+//!   尖って突出する（`polygon_d` が生成する閉多角形）。
+//! - `axis-label` slot は `font-family: var(--fandhe-font-font-body)` を持つ。[`super::axis`] の
+//!   `tick-label` が同トークンを明示するため、`charts::axis` の軸ラベルとトークン整合を取る（SVG テキストは祖先から `font-family` を継承するため
+//!   描画欠陥ではない）。
 //!
 //! ## 意図的に合わせなかった点
 //!
-//! - `grid`/`spoke` の `stroke: var(--fandhe-color-border)` は維持した。
-//!   `charts::grid` の `grid-line`（#1866 で `border-muted` を意図的に
-//!   維持）と異なり、レーダーの同心多角形は目盛ラベルを持たない値スケール
-//!   そのもの（軸線 + 目盛の役割）であり `charts::axis` の
-//!   `axis-line`/`tick-line`（#1593 で `border` へ統一）と同格と判断した。
-//!   `border-muted` 化すると dark モードで環が背景に沈み値スケールが
-//!   読めなくなる
-//! - `series` の `fill-opacity: 0.2` は維持した（area-chart と同じ
-//!   chakra/recharts 既定準拠）
-//! - `root` への `overflow: visible` は不要（ポリゴン最大半径は
-//!   `plot_radius` 以下、`AXIS_LABEL_MARGIN` 60 単位の余白があるため
-//!   `stroke-width: 2` でも viewBox 内に収まる）
-//! - `axis-label` へのハロー（`paint-order: stroke`）は不要（プロット外側
-//!   のページ背景上に配置され、`fg-muted` は light/dark とも WCAG 4.5:1 を
-//!   十分に上回るコントラストを持つ）
-//! - `series` への `vector-effect: non-scaling-stroke` は非採用（兄弟部品
-//!   との線幅の見え方乖離回避、#1593/#1595/#1596 と同じ判断）
-//! - 系列パレット（`chart-1〜6`）の dark 近接見直しはスコープ外（#1866/#1867
-//!   と同じ判断）
+//! - `grid`/`spoke` の `stroke: var(--fandhe-color-border)` は維持する。`charts::grid` の `grid-line`（#1866 で
+//!   `border-muted` を意図的に維持）と異なり、レーダーの同心多角形は目盛ラベルを持たない値スケールそのもの（軸線 + 目盛の役割）であり、`charts::axis` の
+//!   `axis-line`/`tick-line`（#1593 で `border` へ統一）と同格のため。`border-muted` 化すると dark モードで環が背景に沈み値スケールが
+//!   読めなくなる。
+//! - `series` の `fill-opacity: 0.2` は維持する（area-chart と同じ chakra/recharts 既定準拠）。
+//! - `root` への `overflow: visible` は不要（ポリゴン最大半径は `plot_radius` 以下、`AXIS_LABEL_MARGIN` 60 単位の余白があるため
+//!   `stroke-width: 2` でも viewBox 内に収まる）。
+//! - `axis-label` へのハロー（`paint-order: stroke`）は不要（プロット外側のページ背景上に配置され、`fg-muted` は light/dark とも WCAG
+//!   4.5:1 を十分に上回るコントラストを持つ）。
+//! - `series` への `vector-effect: non-scaling-stroke` は非採用（兄弟部品との線幅の見え方乖離回避、#1593/#1595/#1596 と同じ判断）。
+//! - 系列パレット（`chart-1〜6`）の dark 近接見直しはスコープ外（#1866/#1867 と同じ判断）。
 //!
 //! # shadcn/ui Charts（radar）突合（イシュー #2085）
 //!
-//! shadcn/ui Charts（radar）の registry 14 種を突合し、静的に描画できる
-//! 欠落バリアントを [`RadarChartProps`] の純追加で補完した（golden 純追加
-//! 原則、`docs/design/shadcn-reference-adoption-policy.md` §8 規則 3）。
-//! 既定値では本イシュー以前と**バイト同一の HTML**を出力する。
+//! shadcn/ui Charts（radar）の registry 14 種を突合し、静的に描画できる欠落バリアントを [`RadarChartProps`] の純追加で補完した（golden
+//! 純追加原則、`docs/design/shadcn-reference-adoption-policy.md` §8 規則 3）。既定値では本イシュー以前と**バイト同一の HTML**を出力する。
 //!
 //! | registry | shadcn の構成 | 本実装での対応 |
 //! |---|---|---|
@@ -156,28 +120,19 @@
 //!
 //! ## 意図的に合わせなかった点
 //!
-//! - `fill-opacity` は shadcn の `0.6` ではなく既存の `0.2` を維持した
-//!   （既存 golden の色味変更禁止・`super::area_chart` との統一）。
-//! - `tickFormatter`・数値の書式（3 桁区切り等）はアプリ側整形の責務
-//!   （`docs/policy/intentional-non-adoption.md` §3.23/§3.25）。
-//! - グリッド外周 1 本（shadcn `polarRadius={[90]}`）の px 指定は非対応。
-//!   [`RadarGridRings::Outer`] は `plot_radius` 固定の静的近似。
-//! - 半径軸の角度指定（shadcn `angle` prop）は非対応。
-//!   [`RadarChartProps::radius_axis`] は軸 0/1 中間角固定。
-//! - `ChartTooltip`（indicator line / hideLabel 等）は静的表現が #2086、
-//!   マウス追従の JS 配線は #2130、hit-area `data-*` は #2129 の担当。
-//!   hover 強調（active 拡張・非 active 減光）の CSS 語彙
-//!   （`root[data-has-active]`/`point[data-index]`/`point[data-active]`）
-//!   は #2131 で追加済み。
-//! - `ChartLegend`/icon は radar 部品へ内包せず [`super::legend`] との
-//!   合成で表現する（chakra 方式、イシュー #2077）。凡例の系列トグルは
+//! - `fill-opacity` は shadcn の `0.6` ではなく既存の `0.2` を維持した（既存 golden の色味変更禁止・`super::area_chart` との統一）。
+//! - `tickFormatter`・数値の書式（3 桁区切り等）はアプリ側整形の責務（`docs/policy/intentional-non-adoption.md` §3.23/§3.25）。
+//! - グリッド外周 1 本（shadcn `polarRadius={[90]}`）の px 指定は非対応。[`RadarGridRings::Outer`] は `plot_radius` 固定の
+//!   静的近似。
+//! - 半径軸の角度指定（shadcn `angle` prop）は非対応。[`RadarChartProps::radius_axis`] は軸 0/1 中間角固定。
+//! - `ChartTooltip`（indicator line / hideLabel 等）は静的表現が #2086、マウス追従の JS 配線は #2130、hit-area `data-*` は
+//!   #2129 の担当。hover 強調（active 拡張・非 active 減光）の CSS
+//!   語彙（`root[data-has-active]`/`point[data-index]`/`point[data-active]`）は #2131 で追加済み。
+//! - `ChartLegend`/icon は radar 部品へ内包せず [`super::legend`] との合成で表現する（chakra 方式、イシュー #2077）。凡例の系列トグルは
 //!   #2132 の担当。
-//! - shadcn の `margin` 調整（legend/icons 用の負マージン）は非対応。
-//!   `AXIS_LABEL_MARGIN` は固定のまま。
-//! - dots の半径は shadcn `dot.r`（4.0）を採用する（新規追加分のため
-//!   参照値をそのまま使える。兄弟 `crate::line_chart::POINT_RADIUS`
-//!   （2.5）は既存 golden 固定値であり揃えない）。一方 `point` の背景色
-//!   ハロー（`stroke: var(--fandhe-color-bg)`）は line-chart `point` の
+//! - shadcn の `margin` 調整（legend/icons 用の負マージン）は非対応。`AXIS_LABEL_MARGIN` は固定のまま。
+//! - dots の半径は shadcn `dot.r`（4.0）を採用する（新規追加分のため参照値をそのまま使える。兄弟 `crate::line_chart::POINT_RADIUS`（2.5）は
+//!   既存 golden 固定値であり揃えない）。一方 `point` の背景色ハロー（`stroke: var(--fandhe-color-bg)`）は line-chart `point` の
 //!   先例（dark 時の隣接系列との識別性）を維持する。
 
 use std::f64::consts::PI;
@@ -231,9 +186,8 @@ const AXIS_LABEL_LINE_HALF_UP: &str = "-0.6em";
 /// `plot_radius + AXIS_LABEL_OFFSET` に配置するため、`size` に依存せず
 /// 一定値になる）。side ラベル（`text-anchor` `start`/`end`）はこの幅の
 /// 方向へ全体が伸びるため、幅が狭いと通常の長さのカテゴリ名でも
-/// `viewBox` をはみ出してクリップまたはレイアウトへ食い込む
-/// （Cursor Bugbot 指摘、イシュー #851 追補）。本モジュールはテキスト幅を
-/// 測定する手段を持たない（外部依存ゼロ・決定的レンダリングの制約）ため、
+/// `viewBox` をはみ出してクリップまたはレイアウトへ食い込む。本モジュールは
+/// テキスト幅を測定する手段を持たない（外部依存ゼロ・決定的レンダリングの制約）ため、
 /// `font-size xs`（≒0.75rem/12px、1 文字あたり概ね 7〜8px と仮定）で
 /// 本モジュールが実際に描画する最長ラベル（doctest/テストの `"control"`
 /// 7 文字、既定 `size` 300.0 でも size に依存せず一定）が収まる下限として
@@ -287,9 +241,8 @@ pub enum RadarGridFill {
     None,
     /// 先頭系列色でグリッドを塗る（`fill-opacity: 0.2`）。同心グリッドの
     /// 最外周リング 1 枚にのみ適用し、内側のリングは輪郭線のみを描く
-    /// （イシュー #2085 追補、Cursor Bugbot 指摘: 各リングは中心からの
-    /// 塗りつぶし円盤/多角形であり全リングへ適用すると内側ほど合成
-    /// 不透明度が重なって意図した一様なウォッシュを超えてしまうため）。
+    /// （各リングは中心からの塗りつぶし円盤/多角形であり全リングへ適用すると
+    /// 内側ほど合成不透明度が重なって意図した一様なウォッシュを超えてしまうため）。
     Series,
 }
 
@@ -650,7 +603,7 @@ pub fn root(
         } else {
             vec![]
         };
-        // イシュー #2085 追補（Cursor Bugbot 指摘）: 各リングは中心から
+        // 各リングは中心から
         // 半径 r までの塗りつぶし形状（同心「環」ではなく同心「円盤/多角形」）
         // であるため、全リングへ一律 fill-opacity 0.2 を適用すると内側ほど
         // 塗りが重なり合成不透明度が意図（0.2 の一様なウォッシュ）を大きく
@@ -718,7 +671,7 @@ pub fn root(
         // 既定のアルファベティックベースラインは常にテキストが `y` 座標から
         // 上方向へ伸びるため、下側（bottom、`sin(θ) > 0`）の軸ラベルはプロット
         // 内部（スポーク・グリッドリング・外周付近の系列）へ向かって重なって
-        // しまう（Cursor Bugbot 指摘、イシュー #851 追補）。下側ラベルは
+        // しまう。下側ラベルは
         // `hanging`（`y` 座標から下方向、プロットの外側へ伸びる）へ、上側
         // （`sin(θ) < 0`）は既定の `auto`（上方向、プロットの外側へ伸びる）の
         // ままとし、水平軸上（`sin(θ) ≈ 0`）は `middle` で中央揃えにする。
@@ -746,11 +699,10 @@ pub fn root(
                 // （font-weight を分ける）、カテゴリ行は `SLOTS` 未登録の
                 // 素の `tspan`（親 axis-label の書式を継承、モジュール
                 // 未登録 part を出力しない契約）。値は fmt_value（データ値
-                // 用、イシュー #2085 追補）のみで文字列化し `/` で連結する
+                // 用）のみで文字列化し `/` で連結する
                 // （文字集合 [0-9.-/] に閉じる）。座標用 fmt_coord の固定
                 // 小数第 2 位丸めを流用すると小さい系列値（例:
-                // [0.001, 0.002, 0.003]）が一律 "0" に潰れる不具合が
-                // あった（codex-review 指摘）。
+                // [0.001, 0.002, 0.003]）が一律 "0" に潰れる。
                 let values: Vec<String> = data
                     .series()
                     .iter()
@@ -836,8 +788,7 @@ pub fn root(
                     vec![("data-scope", "radar-chart"), ("data-part", "point")];
                 if props.show_tooltip {
                     // hit-area・`data-index` と同じゲート（scatter の
-                    // point と同型、Cursor Bugbot 指摘「Hidden satellites
-                    // lack shared identifiers」対応、イシュー #2133）。
+                    // point と同型、イシュー #2133）。
                     point_attrs.push(("data-index", point_idx_str.as_str()));
                 }
                 // `series`（path）の `data-series` と同じく既存語彙、
@@ -1028,8 +979,8 @@ mod tests {
         // （`size` に依存せず一定、`AXIS_LABEL_MARGIN` doc 参照）。本モジュール
         // が実際に描画する最長ラベル（doctest の "control", 7 文字）が、
         // `font-size xs` での 1 文字あたり想定幅（7.5px、doc 記載の 7〜8px
-        // 仮定の中央値）で収まることを固定する回帰テスト（Cursor Bugbot 指摘、
-        // イシュー #851 追補。この余白を将来縮小する変更は本テストで検知する）。
+        // 仮定の中央値）で収まることを固定する回帰テスト（この余白を将来縮小する
+        // 変更は本テストで検知する）。
         const ASSUMED_CHAR_WIDTH_PX: f64 = 7.5;
         let longest_label_chars = "control".len() as f64;
         let side_budget = AXIS_LABEL_MARGIN - AXIS_LABEL_OFFSET;
@@ -1087,8 +1038,7 @@ mod tests {
         // n=4: i=0 は 12 時（上、`sin(θ) = -1`）、i=1 は 3 時（右、`sin(θ) = 0`）、
         // i=2 は 6 時（下、`sin(θ) = 1`）、i=3 は 9 時（左、`sin(θ) = 0`）。
         // 下側ラベルのみプロット外側（下方向）へ伸びる `hanging` を持つことを
-        // 固定する（Cursor Bugbot 指摘「Bottom radar labels overlap plot」の
-        // 回帰、イシュー #851 追補）。
+        // 固定する（下側ラベルがプロットと重ならない回帰テスト）。
         let data = sample_data(4);
         let html = render(&root(&data, RadarChartProps::default(), "label").unwrap());
         let labels: Vec<&str> = html
@@ -1365,9 +1315,8 @@ mod tests {
 
     #[test]
     fn grid_fill_series_variant_class_applies_to_outermost_ring_only() {
-        // イシュー #2085 追補（Cursor Bugbot 指摘）: `grid_fill: Series` を
-        // 全リングへ適用すると同心円盤/多角形の重なりで中心部の合成
-        // 不透明度が意図した 0.2 のウォッシュを大きく超える。修正後は
+        // `grid_fill: Series` を全リングへ適用すると同心円盤/多角形の重なりで
+        // 中心部の合成不透明度が意図した 0.2 のウォッシュを大きく超える。
         // variant class（塗り適用の目印）を持つ `grid` パーツが最外周
         // 1 枚のみになることを固定する。
         let data = sample_data(5);
@@ -1415,11 +1364,9 @@ mod tests {
         assert!(html.contains(r#"r="4""#));
     }
 
-    /// Cursor Bugbot 指摘（PR #2271「Hidden satellites lack shared
-    /// identifiers」）: `point`（`dots: true`）に `data-hidden` は伝搬する
-    /// が、series（path）が既に持つ `data-series` と、hit-area と同じ
-    /// 語彙の `data-index` が欠けており、凡例トグルの共有セレクタから
-    /// point だけを一緒に非表示・復元できなかった。両属性が付与される
+    /// `point`（`dots: true`）は `data-hidden` に加え、series（path）が持つ
+    /// `data-series` と hit-area と同じ語彙の `data-index` を持ち、凡例トグルの
+    /// 共有セレクタから point も一緒に非表示・復元できる。両属性が付与される
     /// ことを固定する。
     #[test]
     fn dots_carry_data_series_and_data_index() {
@@ -1474,10 +1421,9 @@ mod tests {
 
     #[test]
     fn axis_label_value_and_category_preserves_small_series_values() {
-        // codex-review 指摘（イシュー #2085 追補）: fmt_coord（座標用、
-        // 小数第 2 位丸め）の流用では [0.001, 0.002, 0.003] のような小さい
-        // 系列値がすべて "0" に潰れて読み取れなくなる。fmt_value 導入後は
-        // 有効数字が残ることを固定する。
+        // fmt_coord（座標用、小数第 2 位丸め）の流用では [0.001, 0.002, 0.003]
+        // のような小さい系列値がすべて "0" に潰れて読み取れなくなる。fmt_value
+        // では有効数字が残ることを固定する。
         let categories: Vec<String> = (0..3).map(|i| format!("axis{i}")).collect();
         let data = ChartData::new(
             categories,
@@ -1497,8 +1443,7 @@ mod tests {
 
     #[test]
     fn radius_axis_preserves_small_tick_values() {
-        // codex-review 指摘（イシュー #2085 追補）: 半径軸目盛の値表示も
-        // 同じ理由で "0" に潰れていた不具合の回帰防止。
+        // 半径軸目盛の値表示も同じ理由で "0" に潰れないことの回帰防止。
         let categories: Vec<String> = (0..3).map(|i| format!("axis{i}")).collect();
         let data = ChartData::new(
             categories,

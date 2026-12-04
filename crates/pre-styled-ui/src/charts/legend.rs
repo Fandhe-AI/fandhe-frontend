@@ -1,21 +1,14 @@
 //! チャート凡例（イシュー #847、chakra-ui `charts/legend.md` 相当）。
 //!
-//! [`super::data::ChartData`] の系列一覧から `<ul>` ベースの凡例を組み立てる。
-//! 各 item の内側は `<button type="button">`（新 slot `"trigger"`）で
-//! marker/icon/label を包み、`aria-pressed` で表示中/非表示を表す
-//! （イシュー #2133。以前は静的 `<span>` のみで hover 強調・click トグルは
-//! 「JS/wasm ランタイム連携が必要なためスコープ外」としていたが、本
-//! イシューで SSR 構造（`button` と `aria-pressed`・`data-series`/
-//! `data-index`・`aria-controls` opt-in の組み合わせ）へ確定させた。JS
-//! 無効時は押しても表示が変わらないだけで、構造・表示は progressive
-//! enhancement として単独で成立する。実際の click 配線（`aria-pressed`
-//! の付け外し・対応するチャート系列の表示トグル）は wasm-full 側
-//! （イシュー #2134）が担う。
+//! [`super::data::ChartData`] の系列一覧から `<ul>` ベースの凡例を組み立てる。各 item の内側は `<button type="button">`（新 slot
+//! `"trigger"`）で marker/icon/label を包み、`aria-pressed` で表示中/非表示を表す（イシュー #2133。SSR 構造は `button` と
+//! `aria-pressed`・`data-series`/`data-index`・`aria-controls` opt-in の組み合わせ）。hover 強調・click トグルは
+//! JS/wasm ランタイム連携が必要なためスコープ外で、JS 無効時は押しても表示が変わらないだけで、構造・表示は progressive enhancement として単独で成立する。実際の
+//! click 配線（`aria-pressed` の付け外し・対応するチャート系列の表示トグル）は wasm-full 側（イシュー #2134）が担う。
 //!
 //! # shadcn/ui 突合（イシュー #2086）
 //!
-//! shadcn/ui Charts（tooltip ページの Legend 実演）は本モジュールに無かった
-//! 3 点を持つ: (1) `hideIcon`（マーカー/icon を出さない）、(2) 中央揃え
+//! shadcn/ui Charts（tooltip ページの Legend 実演）との差分は次の 3 点: (1) `hideIcon`（マーカー/icon を出さない）、(2) 中央揃え
 //! （`justify-content: center` が既定）、(3) 角丸四角の色サンプル。
 //!
 //! | shadcn/ui | 対応 |
@@ -25,35 +18,24 @@
 //! | 角丸四角の色サンプル | [`LegendProps::marker`] の [`LegendMarker::Square`] として opt-in 軸を追加（既定は chakra-ui 由来の円形 [`LegendMarker::Circle`]） |
 //! | `verticalAlign`（top/bottom） | 採用しない。[`legend`] は独立したノードであり、チャート本体との上下位置は呼び出し側のノード合成順序が決める（CSS 軸を持たない）。上に置きたい場合は `legend()` の戻り値をチャート本体より先にノード木へ並べればよい |
 //!
-//! 参照競合の判定: 水平揃え・マーカー形状ともに chakra-ui の値を既定に
-//! 据え置く（golden 純追加原則。既存消費者の見た目を再 churn させない）。
-//! shadcn-ui 側の値は opt-in variant として追加した。
+//! 参照競合の判定: 水平揃え・マーカー形状ともに chakra-ui の値を既定に据え置く（golden 純追加原則。既存消費者の見た目を再 churn させない）。shadcn-ui 側の値は
+//! opt-in variant として提供する。
 //!
 //! # `trigger` slot の `data-*`/`aria-*` 語彙（イシュー #2133）
 //!
-//! - [`legend`] の trigger には `data-series="<Series::name>"`
-//!   （[`super::data::Series::display_label`] ではなく生の `name`。
-//!   line/area/bar/radar/scatter/pie(stacked)/radial・
-//!   [`super::tooltip`] の `tooltip-item` と同一の `data-series` 語彙、
-//!   イシュー #2129/#2130）を付与する。[`category_legend`] の trigger には
-//!   `data-index="<カテゴリ index の 10 進文字列>"`（同語彙のカテゴリ版）を
-//!   付与する。
-//! - [`LegendProps::hidden_series`]/[`LegendProps::hidden_categories`] は
-//!   **照合にのみ**使い、値そのものは出力しない（一致した item の
-//!   `aria-pressed` を `"false"` にするだけ）。系列名/カテゴリ index が
-//!   データに存在しなくてもエラーにしない（fail-soft、表示状態の指定は
-//!   描画の妥当性を損なわないため）。
-//! - [`LegendProps::controls`] が `Some(id)` のとき、全 trigger へ
-//!   `aria-controls="<id>"` を付与する（凡例は独立ノードでチャート root と
-//!   親子関係を持たないため、wasm-full 側〔#2134〕が凡例からチャート
-//!   root を決定的に辿るための明示的なリンク。チャート root 側の `id` は
-//!   呼び出し側が各チャート関数の `attrs` で渡す）。`None`（既定）では
-//!   出力しない。
-//! - 系列名の一意性: `data-series` によるトグルは系列名が一意であることを
-//!   前提とする。[`super::data::ChartData::new`] は系列名の重複を検証
-//!   しない（[`super::scatter_chart::ScatterData::new`] のみ検証、
-//!   [`super::ChartError::DuplicateSeriesName`]）ため、重複名では複数系列が
-//!   同じ `data-series` に当たる。
+//! - [`legend`] の trigger には `data-series="<Series::name>"`（[`super::data::Series::display_label`]
+//!   ではなく生の `name`。line/area/bar/radar/scatter/pie(stacked)/radial・[`super::tooltip`] の
+//!   `tooltip-item` と同一の `data-series` 語彙、イシュー #2129/#2130）を付与する。[`category_legend`] の trigger には
+//!   `data-index="<カテゴリ index の 10 進文字列>"`（同語彙のカテゴリ版）を付与する。
+//! - [`LegendProps::hidden_series`]/[`LegendProps::hidden_categories`] は **照合にのみ**使い、値そのものは出力しない（一致した
+//!   item の `aria-pressed` を `"false"` にするだけ）。系列名/カテゴリ index がデータに存在しなくてもエラーにしない（fail-soft、表示状態の指定は描画の
+//!   妥当性を損なわないため）。
+//! - [`LegendProps::controls`] が `Some(id)` のとき、全 trigger へ `aria-controls="<id>"` を付与する（凡例は独立ノードでチャート
+//!   root と親子関係を持たないため、wasm-full 側〔#2134〕が凡例からチャート root を決定的に辿るための明示的なリンク。チャート root 側の `id` は呼び出し側が
+//!   各チャート関数の `attrs` で渡す）。`None`（既定）では出力しない。
+//! - 系列名の一意性: `data-series` によるトグルは系列名が一意であることを前提とする。[`super::data::ChartData::new`] は系列名の重複を検証しない
+//!   （[`super::scatter_chart::ScatterData::new`] のみ検証、[`super::ChartError::DuplicateSeriesName`]）ため、
+//!   重複名では複数系列が同じ `data-series` に当たる。
 //!
 //! # セキュリティ不変条件
 //!
@@ -302,24 +284,22 @@ pub fn css() -> String {
 /// `data` の系列一覧から凡例を組み立てる（`<ul data-scope="chart-legend"
 /// data-part="root">` を root とする）。
 ///
-/// マーカー色は [`ChartData::series_color_var`] を系列インデックス順に
-/// 割り当てる（系列に [`super::data::SeriesColor`] 上書きが無ければ
-/// [`super::series_color_var`] の 6 色循環）。ラベルは
-/// [`super::data::Series::display_label`]（`label` 未設定時は `name`）。
-/// [`super::data::Series::icon`] が指定された系列は、マーカー（色付き丸）の
-/// 代わりに `data-part="icon"` を描画する（shadcn/ui `ChartConfig.icon` と
-/// 同じ「icon 指定時はマーカーを置換」意味論、イシュー #2077）。
+/// マーカー色は [`ChartData::series_color_var`] を系列インデックス順に割り当てる
+/// （系列に [`super::data::SeriesColor`] 上書きが無ければ [`super::series_color_var`]
+/// の 6 色循環）。ラベルは [`super::data::Series::display_label`]（`label` 未設定時は
+/// `name`）。[`super::data::Series::icon`] が指定された系列は、マーカー（色付き丸）の
+/// 代わりに `data-part="icon"` を描画する（shadcn/ui `ChartConfig.icon` と同じ
+/// 「icon 指定時はマーカーを置換」意味論、イシュー #2077）。
 ///
-/// [`LegendProps::hide_marker`] が `true` の場合、マーカー/icon slot は
-/// 一切描画せずラベルのみの `<li>` を組み立てる（shadcn/ui `hideIcon` 相当、
-/// イシュー #2086）。root へは [`LegendProps::align`]/[`LegendProps::marker`]
-/// の variant class を常に emit する（`grid`/`radar_chart` 等と同じ「既定
-/// variant も class として出力する」既存規約、`recipe().variant_classes`
-/// 参照）。マーカー span 自身にも `marker` 軸の class を付与する（`root`
-/// へ落とすだけでは `[data-part="marker"]` セレクタの規則が当たらないため）。
-/// marker/icon/label は `<li>` の直接の子ではなく `<button type="button"
-/// data-part="trigger">` の子として描画する（イシュー #2133、モジュール doc
-/// 「`trigger` slot の語彙」節参照）。
+/// [`LegendProps::hide_marker`] が `true` の場合、マーカー/icon slot は一切描画せず
+/// ラベルのみの `<li>` を組み立てる（shadcn/ui `hideIcon` 相当、イシュー #2086）。
+/// root へは [`LegendProps::align`]/[`LegendProps::marker`] の variant class を常に
+/// emit する（`grid`/`radar_chart` 等と同じ「既定 variant も class として出力する」
+/// 規約、`recipe().variant_classes` 参照）。マーカー span 自身にも `marker` 軸の
+/// class を付与する（`root` へ落とすだけでは `[data-part="marker"]` セレクタの規則が
+/// 当たらないため）。marker/icon/label は `<li>` の直接の子ではなく
+/// `<button type="button" data-part="trigger">` の子として描画する（イシュー #2133、
+/// モジュール doc「`trigger` slot の語彙」節参照）。
 #[must_use]
 pub fn legend(data: &ChartData, props: &LegendProps) -> Node {
     let recipe = recipe();
@@ -416,27 +396,23 @@ pub fn legend(data: &ChartData, props: &LegendProps) -> Node {
 
 /// カテゴリ単位の凡例（shadcn `chart-pie-legend`、イシュー #2084）。
 ///
-/// [`legend`] は [`ChartData::series`] を単位に 1 item を組み立てるが、
-/// 円グラフ（[`crate::pie_chart`]/[`crate::donut_chart`]）は単一系列専用
-/// （モジュール doc「単一系列専用」節、`pie_chart`/`donut_chart` の
-/// モジュール doc参照）のため、`series` 単位の凡例ではカテゴリ 1 件ずつの
-/// 対応が組めない。本関数はカテゴリ 1 件 = item 1 件とし、マーカー色は
-/// [`super::series_color_var`]（カテゴリ index）で扇形の塗り色
-/// （`pie_chart`/`donut_chart` の `segment` 塗り色）と一致させる。
+/// [`legend`] は [`ChartData::series`] を単位に 1 item を組み立てるが、円グラフ
+/// （[`crate::pie_chart`]/[`crate::donut_chart`]）は単一系列専用（`pie_chart`/`donut_chart` の
+/// モジュール doc「単一系列専用」節参照）のため、`series` 単位の凡例ではカテゴリ 1 件ずつの対応が組めない。本関数はカテゴリ 1 件
+/// = item 1 件とし、マーカー色は [`super::series_color_var`]（カテゴリ index）で
+/// 扇形の塗り色（`pie_chart`/`donut_chart` の `segment` 塗り色）と一致させる。
 ///
-/// `data` の系列は 1 本目（`series()[0]`）のみを参照し、`icon` slot は
-/// 使わない（`icon` はカテゴリではなく系列単位の設定
-/// [`super::data::Series::icon`] のため本関数の対象外）。マークアップは
-/// [`legend`] と同じ scope/slot（`root`/`title`/`item`/`trigger`/`marker`/
-/// `label`）を共有するため CSS（[`css`]）は変更しない。
+/// `data` の系列は 1 本目（`series()[0]`）のみを参照し、`icon` slot は使わない（`icon` は
+/// 系列単位の設定 [`super::data::Series::icon`] のため対象外）。マークアップは [`legend`] と
+/// 同じ scope/slot（`root`/`title`/`item`/`trigger`/`marker`/`label`）を共有するため
+/// CSS（[`css`]）は変更しない。
 ///
-/// `data.series()` が空の場合は `item` を 1 件も持たない `root` のみを
-/// 返す（fail-soft。呼び出し元は事前に [`ChartData`] の非空検証を通した
-/// データを渡す前提、`pie_chart`/`donut_chart` と同型の判断）。
+/// `data.series()` が空の場合は `item` を 1 件も持たない `root` のみを返す
+/// （fail-soft。呼び出し元は [`ChartData`] の非空検証済みデータを渡す前提、`pie_chart`/
+/// `donut_chart` と同型の判断）。
 ///
-/// [`LegendProps::hide_marker`]/`align`/`marker`（イシュー #2086）は
-/// [`legend`] と同じ意味論で適用される（recipe・slot を共有するため）。
-/// trigger の `data-index`・[`LegendProps::hidden_categories`]・
+/// [`LegendProps::hide_marker`]/`align`/`marker`（イシュー #2086）は [`legend`] と同じ意味論
+/// （recipe・slot を共有）。trigger の `data-index`・[`LegendProps::hidden_categories`]・
 /// [`LegendProps::controls`] は本関数専用（イシュー #2133）。
 #[must_use]
 pub fn category_legend(data: &ChartData, props: &LegendProps) -> Node {

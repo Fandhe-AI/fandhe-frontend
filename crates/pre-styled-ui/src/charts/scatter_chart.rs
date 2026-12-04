@@ -1,42 +1,29 @@
 //! ScatterChart（SVG 散布図、イシュー #851・親 Phase #845）。
 //!
-//! chakra-ui `charts/scatter-chart.md`（recharts `ScatterChart` 相当）を、
-//! 外部依存ゼロ・決定的な SVG ノード木生成のみで再構成する。[`super::data::ChartData`]
-//! はカテゴリ軸 + 系列値の形状（棒/折れ線向け）であり、散布図が必要とする
-//! `(x, y)` 数値ペアの集合を表現できないため、本モジュールは独自に
-//! [`ScatterSeries`]/[`ScatterData`] を定義する（`data.rs` は変更しない。
-//! `bar_chart`/`radar_chart` 等 [`super::data::ChartData`] を使う並行実装との
-//! 競合面を最小化する判断）。
+//! chakra-ui `charts/scatter-chart.md`（recharts `ScatterChart` 相当）を、外部依存ゼロ・決定的な SVG ノード木生成のみで再構成する。
+//! [`super::data::ChartData`] はカテゴリ軸 + 系列値の形状（棒/折れ線向け）であり、散布図が必要とする `(x, y)` 数値ペアの集合を表現できないため、本モジュールは
+//! 独自に [`ScatterSeries`]/[`ScatterData`] を定義する（`data.rs` は変更しない。`bar_chart`/`radar_chart` 等
+//! [`super::data::ChartData`] を使う並行実装との競合面を最小化する判断）。
 //!
 //! # レイアウト規則（決定的。本モジュールが唯一の正）
 //!
-//! 1. **2 軸線形スケール**: 全系列・全点を横断した x/y それぞれの
-//!    `(min, max)` を算出し、[`super::scale::LinearScale::new`] → `nice()`
-//!    を経由して `viewBox` の描画領域へ写像する（x: `(0, width)`、
-//!    y: `(height, 0)` で SVG の下向き正の y 軸を反転する）。
-//! 2. **退化 domain（`min == max`）**: [`super::data::ChartData::domain`] と
-//!    同じ `super::data::flat_domain_pad`（下限 1.0 と値の大きさに比例した
-//!    パディングのうち大きい方を採用し、`v` が `f64` 精度限界付近でも
-//!    パディングが丸め誤差で no-op 化しない）を再利用した
-//!    `flat_domain_bounds` で `v` を中心とした対称区間へ拡張してから
-//!    `LinearScale::new` へ渡す（1 点のみ・全点同一座標のデータでも
-//!    `ChartError::DegenerateDomain`/`NonFiniteValue` を誘発しない。固定
-//!    `±1.0` のみだと `f64::MAX` 付近で退化・非有限化が再発する不具合が
-//!    あった、Cursor Bugbot 指摘、イシュー #851 追補）。
-//! 3. **数値の文字列化**: ピクセル座標（`cx`/`cy`/`r`/hit-area 幾何）は
-//!    [`super::svg::fmt_coord`] のみを経由し、データ値そのもの（ツール
-//!    チップ本文の `x`/`y` 表示）は [`super::svg::fmt_value`] のみを経由
-//!    する（独自フォーマット禁止、[`crate::charts`] モジュール doc
-//!    不変条件 2「ピクセル座標なら `fmt_coord`、データ値なら
-//!    `fmt_value`」。イシュー #2129 PR #2261 codex-review P1 是正）。
-//! 4. **軸線・グリッド・凡例・ツールチップ**: 本モジュールのスコープ外
-//!    （イシュー #847 が担当。ただしイシュー #2129 で hit-area・SSR
-//!    ツールチップ DOM の一部を [`root`] 内で担う、下記参照）。
+//! 1. **2 軸線形スケール**: 全系列・全点を横断した x/y それぞれの `(min, max)` を算出し、[`super::scale::LinearScale::new`] →
+//!    `nice()` を経由して `viewBox` の描画領域へ写像する（x: `(0, width)`、y: `(height, 0)` で SVG の下向き正の y 軸を反転する）。
+//! 2. **退化 domain（`min == max`）**: [`super::data::ChartData::domain`] と同じ
+//!    `super::data::flat_domain_pad`（下限 1.0 と値の大きさに比例したパディングのうち大きい方を採用し、`v` が `f64` 精度限界付近でもパディングが丸め
+//!    誤差で no-op 化しない）を再利用した `flat_domain_bounds` で `v` を中心とした対称区間へ拡張してから `LinearScale::new` へ渡す（1 点のみ・
+//!    全点同一座標のデータでも `ChartError::DegenerateDomain`/`NonFiniteValue` を誘発しない。固定 `±1.0` のみだと `f64::MAX`
+//!    付近で退化・非有限化が再発するため）。
+//! 3. **数値の文字列化**: ピクセル座標（`cx`/`cy`/`r`/hit-area 幾何）は [`super::svg::fmt_coord`] のみを経由し、データ値そのもの
+//!    （ツールチップ本文の `x`/`y` 表示）は [`super::svg::fmt_value`] のみを経由する（独自フォーマット禁止、[`crate::charts`] モジュール doc
+//!    不変条件 2「ピクセル座標なら `fmt_coord`、データ値なら `fmt_value`」）。
+//! 4. **軸線・グリッド・凡例・ツールチップ**: 本モジュールのスコープ外（イシュー #847 が担当。ただしイシュー #2129 で hit-area・SSR ツールチップ DOM の一部を
+//!    [`root`] 内で担う、下記参照）。
 //!
 //! # a11y
 //!
-//! [`super::svg::svg_root`] が既定付与する `role="img"` に加え、呼び出し側
-//! 必須の `aria_label` 引数を出力する（`bar_chart` と同型の alt 必須判断）。
+//! [`super::svg::svg_root`] が既定付与する `role="img"` に加え、呼び出し側必須の `aria_label` 引数を出力する（`bar_chart` と同型の
+//! alt 必須判断）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -50,27 +37,20 @@
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - 軸線・グリッド・凡例・ツールチップ（#847）。
-//! - ホバーインタラクション・アニメーション（意図的非採用、
-//!   `docs/policy/intentional-non-adoption.md`）。
-//! - `examples/headless-pre-styled-ui` への追随は crates.io 公開後に別途
-//!   行う（`qr_code`/`bar_chart` の先例と同じ判断）。
+//! - ホバーインタラクション・アニメーション（意図的非採用、`docs/policy/intentional-non-adoption.md`）。
+//! - `examples/headless-pre-styled-ui` への追随は crates.io 公開後に別途行う（`qr_code`/`bar_chart` の先例と同じ判断）。
 //!
 //! # `data-series` 語彙（イシュー #1063）
 //!
-//! `data-series`（散布点要素へ付与、値は系列名。[`ScatterSeries::name`]
-//! フィールド rustdoc も参照）は `fandhe-frontend-headless-ui` に対応部品を
-//! 持たない pre-styled-only 語彙である
-//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B、
-//! [`super::radar_chart`] と共通）。現在の recipe に CSS 消費者はなく、
-//! 利用者側 CSS/JS が任意でフックするための識別子に留まる。
+//! `data-series`（散布点要素へ付与、値は系列名。[`ScatterSeries::name`] フィールド rustdoc も参照）は
+//! `fandhe-frontend-headless-ui` に対応部品を持たない pre-styled-only 語彙である
+//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B、[`super::radar_chart`] と共通）。現在の recipe に
+//! CSS 消費者はなく、利用者側 CSS/JS が任意でフックするための識別子に留まる。
 //!
 //! # 参考サイト基準への調整（イシュー #1598）
 //!
-//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト
-//! （chakra-ui / Ark UI / Radix Primitives / Radix Themes）に散布図部品が
-//! 存在しないため、評価軸は**内部整合のみ**（`--fandhe-*` トークン適用・
-//! ダーク時の可読性・系列色の識別性・データラベルのコントラスト）に
-//! 限定する。
+//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト（chakra-ui / Ark UI / Radix Primitives / Radix
+//! Themes）に散布図部品が存在しないため、評価軸は**内部整合のみ**（`--fandhe-*` トークン適用・ダーク時の可読性・系列色の識別性・データラベルのコントラスト）に限定する。
 //!
 //! | 軸 | 結論 |
 //! |---|---|
@@ -99,39 +79,25 @@
 //!
 //! ## 是正した点
 //!
-//! - `point` の `stroke-width` を `1px` から `1`（単位なし）へ表記統一
-//!   した。他のチャート系 `decl("stroke-width", ...)`（axis / grid /
-//!   tooltip / pie / donut / line / area / radar / sparkline）はすべて
-//!   単位なし（SVG ユーザー単位）表記であり、`1px` を使うのは scatter の
-//!   `point` のみだった。SVG では `1px` は 1 ユーザー単位として解釈される
-//!   ため描画結果に変化はなく、値は不変（#1593 legend の表記統一と同型）
-//! - `root` に `overflow: visible` を追加した。`root()` は range を
-//!   `point_radius`（`r`）だけ内側へ縮めて円本体が viewBox 内に収まる
-//!   ことを保証しているが、ハロー（`stroke-width` の半幅 0.5 ユーザー
-//!   単位）は円本体の外側に描かれるため、domain 両端の点（`cx == r`
-//!   相当）ではハローの外側 0.5 が viewBox 外へ出る。HTML 内の `<svg>` は
-//!   UA 既定 `svg:not(:root) { overflow: hidden }` のためこの部分が
-//!   クリップされていた。円本体（`fill`）は欠けないが、card 等の非
-//!   `bg` 面ではリング外縁が平らに欠けて見える。兄弟部品 line
-//!   （[`crate::line_chart`]、#1595）/ area（[`crate::area_chart`]、
-//!   #1589）の `plot` も同じ理由で `overflow: visible` を採っており、
-//!   ジオメトリ（`root()` の inset・座標）を変えずに CSS のみで整合を
-//!   取った
+//! - `point` の `stroke-width` は `1`（単位なし）表記。他のチャート系 `decl("stroke-width", ...)`（axis / grid / tooltip/
+//!   pie / donut / line / area / radar / sparkline）はすべて単位なし（SVG ユーザー単位）表記で、`1px` は SVG では 1 ユーザー単位として
+//!   解釈され描画結果は同じため、表記を揃えた（#1593 legend の表記統一と同型）。
+//! - `root` に `overflow: visible` を持たせる。`root()` は range を `point_radius`（`r`）だけ内側へ縮めて円本体が viewBox 内に
+//!   収まることを保証しているが、ハロー（`stroke-width` の半幅 0.5 ユーザー単位）は円本体の外側に描かれるため、domain 両端の点（`cx == r` 相当）ではハローの外側
+//!   0.5 が viewBox 外へ出る。HTML 内の `<svg>` は UA 既定 `svg:not(:root) { overflow: hidden }` のためこの部分がクリップされ、
+//!   円本体（`fill`）は欠けないが card 等の非 `bg` 面ではリング外縁が平らに欠けて見える。兄弟部品 line（[`crate::line_chart`]、#1595）/ area
+//!   （[`crate::area_chart`]、#1589）の `plot` も同じ理由で `overflow: visible` を採っており、ジオメトリ（`root()` の inset・
+//!   座標）を変えずに CSS のみで整合を取る。
 //!
 //! ## 意図的に合わせなかった点
 //!
 //! - `Size` variant 軸の新設（上表「サイズ」行）
-//! - `point` への hover / transition（表示専用、`charts::tooltip::datum`
-//!   が担う）
-//! - `point` の `fill-opacity` 低減（重なり表現）: 兄弟 line / area の
-//!   `point` は不透明であり、重なり識別はハローが担う。chakra/recharts
+//! - `point` への hover / transition（表示専用、`charts::tooltip::datum` が担う）
+//! - `point` の `fill-opacity` 低減（重なり表現）: 兄弟 line / area の `point` は不透明であり、重なり識別はハローが担う。chakra/recharts
 //!   既定も不透明
-//! - `point` への `vector-effect: non-scaling-stroke`（兄弟部品との線幅の
-//!   見え方乖離回避、#1593/#1595/#1596/#1597 と同じ判断）
-//! - 系列パレット `chart-1〜6` の dark 近接見直し（#1866/#1867/#1870 と
-//!   同じくスコープ外）
-//! - `data-series` への CSS 消費者追加（系列別スタイルは利用者側フックと
-//!   して残す、#1063 の設計）
+//! - `point` への `vector-effect: non-scaling-stroke`（兄弟部品との線幅の見え方乖離回避、#1593/#1595/#1596/#1597 と同じ判断）
+//! - 系列パレット `chart-1〜6` の dark 近接見直し（#1866/#1867/#1870 と同じくスコープ外）
+//! - `data-series` への CSS 消費者追加（系列別スタイルは利用者側フックとして残す、#1063 の設計）
 //!
 
 use super::data::flat_domain_pad;
@@ -153,8 +119,7 @@ const SLOTS: &[&str] = &["root", "point"];
 /// パディング + 下限 1.0」（`v` が `0`/微小値でも退化しない）を散布図側にも
 /// 適用する。固定 `±1.0` のみだと `v` が `f64` の精度限界付近
 /// （およそ `2^53` 以上）で `v ± 1.0` が丸め誤差により `v` 自身へ丸め戻り
-/// no-op になる退化を再現してしまうため（Cursor Bugbot 指摘、イシュー #851
-/// 追補、`data.rs` 側の同種修正がイシュー #846 追補）。
+/// no-op になる退化を再現してしまうため（`data.rs` 側の同種対策と対）。
 ///
 /// `v ± pad` が非有限（`v` が `±f64::MAX` 付近で `pad` 加算がオーバーフロー
 /// する場合）は `ChartData::domain` と同型に `v` 自身へフォールバックする
@@ -200,7 +165,7 @@ impl ScatterSeries {
 ///
 /// 1. 系列は 1 件以上、かつ全系列合計で点が 1 件以上。
 /// 2. 全ての座標が有限（`NaN`/`±inf` を含まない）。
-/// 3. 系列名はすべて一意（イシュー #2129、PR #2261 codex-review P1 指摘）。
+/// 3. 系列名はすべて一意（イシュー #2129）。
 ///    hit-area/tooltip の識別キーは「系列名（`data-series`）+ 系列内の点
 ///    序数（`data-index`）」のみで構成されるため（`root` 関数 doc
 ///    参照）、系列名が重複すると異なる系列の点が同じキーへ衝突し
@@ -220,7 +185,7 @@ impl ScatterData {
     /// - いずれかの座標が `NaN`/`±inf` の場合 [`ChartError::NonFiniteValue`]
     /// - 系列名に重複がある場合 [`ChartError::DuplicateSeriesName`]
     ///   （hit-area/tooltip の識別キー〔系列名 + 点序数〕の一意性を構築時
-    ///   に保証するため、イシュー #2129 codex-review P1 指摘）
+    ///   に保証するため、イシュー #2129）
     pub fn new(series: Vec<ScatterSeries>) -> Result<Self, ChartError> {
         if series.is_empty() || series.iter().all(|s| s.points.is_empty()) {
             return Err(ChartError::EmptyData);
@@ -416,8 +381,7 @@ pub fn css() -> String {
 /// - `props.point_radius` が非有限、または 0 以下の場合
 ///   [`ChartError::NonFiniteValue`]
 /// - `props.point_radius * HIT_AREA_RADIUS_FACTOR`（hit-area 半径）が
-///   非有限になる場合（PR #2261 codex-review P1 指摘: `point_radius` 単体は
-///   有限でも `f64::MAX` 級の極端な値では乗算結果がオーバーフローし
+///   非有限になる場合（`point_radius` 単体は有限でも `f64::MAX` 級の極端な値では乗算結果がオーバーフローし
 ///   `inf` になり得り、`svg::fmt_coord` の有限値契約に違反するため）
 ///   [`ChartError::NonFiniteValue`]
 /// - x/y いずれかの domain 算出後の [`LinearScale::new`] が失敗した場合、
@@ -449,8 +413,7 @@ pub fn root(
     if !props.point_radius.is_finite() || props.point_radius <= 0.0 {
         return Err(ChartError::NonFiniteValue);
     }
-    // PR #2261 codex-review P1 指摘: `point_radius` 単体の有限性検証だけでは
-    // 不十分。`point_radius * HIT_AREA_RADIUS_FACTOR`（hit-area 半径、下記
+    // `point_radius` 単体の有限性検証だけでは不十分。`point_radius * HIT_AREA_RADIUS_FACTOR`（hit-area 半径、下記
     // ループ内で使用）は `point_radius` が有限でも極端に大きい場合
     // （例: `f64::MAX / 2` 超）に乗算でオーバーフローし `inf` になり得る。
     // 既定の `show_tooltip: true` 経路で `svg::fmt_coord` の有限値契約に
@@ -465,7 +428,7 @@ pub fn root(
     // マーカーは正の半径を持つ円であり、range を viewBox 全体
     // （`0..width`/`height..0`）へそのまま写像すると domain 両端の点が
     // 円の中心座標として境界線上に乗り、半径分だけ viewBox 外へはみ出して
-    // クリップされる（Cursor Bugbot 指摘、イシュー #851 追補）。range 側を
+    // クリップされる。range 側を
     // 内側へ `point_radius` だけ縮めることで、domain 両端の点でも円全体が
     // viewBox 内に収まることを保証する。
     //
@@ -501,8 +464,8 @@ pub fn root(
             let cx = x_scale.scale(x);
             let cy = y_scale.scale(y);
             let point_idx_str = point_idx.to_string();
-            // イシュー #2129 codex-review 指摘: `data-index` は本イシューの
-            // 新規追加のため `show_tooltip` が `true` のときのみ付与する
+            // `data-index` はイシュー #2129 の新規追加のため
+            // `show_tooltip` が `true` のときのみ付与する
             // （`ScatterChartProps::show_tooltip` rustdoc の「バイト一致」
             // 契約、bar_chart と同型）。`data-series` はイシュー #1063 由来
             // の既存属性のため `show_tooltip` に関わらず常に付与する。
@@ -526,10 +489,9 @@ pub fn root(
                     rows: vec![tooltip::TooltipRow {
                         // `x`/`y` はピクセル座標（`cx`/`cy`）ではなくデータ値
                         // そのものであるため `fmt_value` を経由する
-                        // （[`crate::charts`] モジュール doc 不変条件 2、PR
-                        // #2261 codex-review P1 指摘: `fmt_coord` では
-                        // 小さいデータ値がツールチップ本文で `0` に丸め
-                        // 落ちていた）。
+                        // （[`crate::charts`] モジュール doc 不変条件 2。
+                        // `fmt_coord` では小さいデータ値がツールチップ本文で
+                        // `0` に丸め落ちる）。
                         name: format!("x: {}, y: {}", fmt_value(x), fmt_value(y)),
                         series: series.name.clone(),
                         value: y,
@@ -595,7 +557,7 @@ mod tests {
 
     #[test]
     fn scatter_data_rejects_duplicate_series_names() {
-        // イシュー #2129 codex-review P1 指摘: 同名系列を許すと hit-area/
+        // 同名系列を許すと hit-area/
         // tooltip の識別キー（系列名 + 系列内の点序数）が衝突し、異なる
         // 系列の点が同じ `data-index`/`data-series` を持ってしまう。
         // 構築時に fail-closed で拒否することを固定する。
@@ -669,7 +631,7 @@ mod tests {
 
     #[test]
     fn root_rejects_point_radius_whose_hit_area_multiplication_overflows() {
-        // PR #2261 codex-review P1 指摘の再現・回帰: `point_radius` 自体は
+        // 再現・回帰: `point_radius` 自体は
         // 有限（`is_finite()` を通過）でも、`point_radius * 2.5`
         // （`HIT_AREA_RADIUS_FACTOR`）がオーバーフローして `inf` になる
         // 極端な入力（`width`/`height` も同程度の巨大値で domain/scale の
@@ -760,9 +722,7 @@ mod tests {
         // 揃っている）ため、range を viewBox 全体（0..width/height..0）へ直接
         // 写像すると domain 両端の点の中心座標がちょうど viewBox 境界線上
         // （x=0/x=width、y=height/y=0）に乗り、`point_radius` 分だけ円が
-        // viewBox 外へはみ出してクリップされる（Cursor Bugbot 指摘
-        // 「Edge scatter points get clipped」の回帰、イシュー #851 追補）。
-        // range を `point_radius` だけ内側へ縮めた後は、両端の点でも中心座標が
+        // viewBox 外へはみ出してクリップされる。range を `point_radius` だけ内側へ縮めた後は、両端の点でも中心座標が
         // `point_radius` 以上・`width/height - point_radius` 以下に収まり、
         // 円全体が viewBox 内に収まることを固定する。
         let data = ScatterData::new(vec![ScatterSeries::new(
@@ -802,8 +762,7 @@ mod tests {
     fn root_handles_flat_domain_at_f64_extreme_magnitude() {
         // 全点が同一座標（x/y とも退化 domain）かつその座標が `f64::MAX`/`MIN`
         // 付近の場合、固定 `±1.0` パディングのみだと丸め誤差で `v` 自身へ
-        // 丸め戻る（退化再発）か、桁あふれで `±inf`（`NonFiniteValue`）になる
-        // 不具合があった（Cursor Bugbot 指摘、イシュー #851 追補）。
+        // 丸め戻る（退化再発）か、桁あふれで `±inf`（`NonFiniteValue`）になる。
         // `flat_domain_bounds`（`data::flat_domain_pad` 再利用）が両方を
         // 回避し、`root` が成功することを固定する回帰テスト。
         for v in [f64::MAX, f64::MIN] {
@@ -828,7 +787,7 @@ mod tests {
 
     #[test]
     fn tooltip_and_hit_area_label_preserve_small_data_values() {
-        // イシュー #2129 codex-review P1 指摘: `fmt_coord`（小数点以下 2 桁
+        // `fmt_coord`（小数点以下 2 桁
         // 固定）でデータ値を整形すると `0.001` のような小さい値がツール
         // チップ本文・`aria-label` で `0` に丸め落ちる。`fmt_value` 経由に
         // 修正したことを、SSR 出力の文字列に有効数字が残ることで固定する。

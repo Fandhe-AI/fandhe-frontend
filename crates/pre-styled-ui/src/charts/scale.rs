@@ -91,9 +91,8 @@ impl LinearScale {
     /// のフラットデータ片側パディングが生じさせ得る、同関数 doc 参照）の場合、
     /// `floor`/`ceil` による外側方向への切り上げ・切り下げが `±inf` へ
     /// オーバーフローし得る。`LinearScale::new` は非有限 domain を構築時に
-    /// 拒否しているにもかかわらず、`nice()` を経由すると非有限化してしまう
-    /// （Cursor Bugbot 指摘、イシュー #846 追補）。この場合はその側の
-    /// 「nice」化を諦め、元の（既に有限であることが保証済みの）境界値
+    /// 拒否しているにもかかわらず、`nice()` を経由すると非有限化してしまう。
+    /// この場合はその側の「nice」化を諦め、元の（既に有限であることが保証済みの）境界値
     /// `lo`/`hi` をそのまま採用する（`domain()` → `LinearScale::new` →
     /// `nice()` の標準経路を通じて非有限値が生成されない不変条件を保つ）。
     #[must_use]
@@ -106,8 +105,7 @@ impl LinearScale {
         // （`raw_step` は正の有限値、同関数 doc 参照）を満たせないためここで
         // 呼び出さず、「nice」化を諦めて元の（既に有限であることが保証済み
         // の）domain をそのまま返す（上記 `f64::MAX`/`f64::MIN` 付近の
-        // オーバーフロー時と同じ fail-safe 方針。PR #2255 レビュー指摘、
-        // イシュー #2082 追補）。
+        // オーバーフロー時と同じ fail-safe 方針）。
         if !(raw_step.is_finite() && raw_step > 0.0) {
             return *self;
         }
@@ -148,7 +146,7 @@ impl LinearScale {
         // アンダーフローし得る。`nice_step` の契約（`raw_step` は正の有限値）
         // を満たせないためここで呼び出さず、下記「1 件も目盛りを生成しない
         // 場合」と同じ domain 両端フォールバックへ直行する（`nice()` 側の
-        // 同種修正と対をなす。PR #2255 レビュー指摘、イシュー #2082 追補）。
+        // 同種の対策と対をなす）。
         if !(raw_step.is_finite() && raw_step > 0.0) {
             let mut values = vec![lo, hi];
             if d0 > d1 {
@@ -182,7 +180,7 @@ impl LinearScale {
         // domain (2.1, 2.9)・target 1 → step 1.0 → first=3.0 > last=2.0）。
         // 軸描画が空の目盛りセットになるのを避けるため、domain の両端
         // （`LinearScale::new` により非退化＝常に相異なることが保証済み）
-        // を tick として返す（Cursor Bugbot 指摘、イシュー #846 追補）。
+        // を tick として返す。
         if values.is_empty() {
             values.push(lo);
             values.push(hi);
@@ -199,22 +197,19 @@ impl LinearScale {
 /// 同じアルゴリズムで「nice」な値（`{1, 2, 5, 10} × 10^k` のいずれか）へ
 /// 丸める（内部ヘルパ）。
 ///
-/// アルゴリズム: `raw_step` の桁（10 のべき乗、`magnitude = 10^floor(log10(raw_step))`）
-/// を取り出し、正規化した誤差 `error = raw_step / magnitude`（1.0..=10.0 の
-/// 範囲）を `sqrt(2)`/`sqrt(10)`/`sqrt(50)` の 3 閾値と比較して倍率
-/// `{1, 2, 5, 10}` を選ぶ（単純な `{1,2,5,10}` の算術中間点ではなく幾何平均
-/// 相当の閾値を使うことで、期待 tick 本数から実際の本数が体系的に増減しない
-/// よう補正する、d3 が採用する既知の設計）。
+/// アルゴリズム: `raw_step` の桁（10 のべき乗、`magnitude = 10^floor(log10(raw_step))`）を
+/// 取り出し、正規化した誤差 `error = raw_step / magnitude`（1.0..=10.0 の範囲）を
+/// `sqrt(2)`/`sqrt(10)`/`sqrt(50)` の 3 閾値と比較して倍率 `{1, 2, 5, 10}` を選ぶ
+/// （単純な `{1,2,5,10}` の算術中間点ではなく幾何平均相当の閾値を使うことで、期待 tick 本数
+/// から実際の本数が体系的に増減しないよう補正する、d3 が採用する既知の設計）。
 ///
-/// `raw_step` が極小（`f64` の非正規化数の下限に近い、目安 `1e-300` 未満）の
-/// 場合、`10f64.powf(raw_step.log10().floor())` がアンダーフローして `0.0`
-/// を返すことがあり、その場合 `multiplier * magnitude` も `0.0` になる。
-/// [`LinearScale::nice`]/[`LinearScale::ticks`] は本関数の戻り値で除算する
-/// ため、`0.0` をそのまま返すと `NaN` の domain・tick 列を生んでしまう
-/// （Cursor Bugbot 指摘、イシュー #846 追補）。この場合は「nice」な丸めを
-/// 諦め、呼び出し元の契約（`raw_step` は正の有限値、呼び出し側の
-/// `debug_assert` 参照）に従い `raw_step` をそのまま返す
-/// （非退化な正の有限値であることは保つ）。
+/// `raw_step` が極小（`f64` の非正規化数の下限に近い、目安 `1e-300` 未満）の場合、
+/// `10f64.powf(raw_step.log10().floor())` がアンダーフローして `0.0` を返すことがあり、
+/// その場合 `multiplier * magnitude` も `0.0` になる。[`LinearScale::nice`]/
+/// [`LinearScale::ticks`] は本関数の戻り値で除算するため、`0.0` をそのまま返すと `NaN` の
+/// domain・tick 列を生んでしまう。この場合は「nice」な丸めを諦め、呼び出し元の契約
+/// （`raw_step` は正の有限値、呼び出し側の `debug_assert` 参照）に従い `raw_step` を
+/// そのまま返す（非退化な正の有限値であることは保つ）。
 ///
 /// [`LinearScale::nice`]: super::LinearScale::nice
 /// [`LinearScale::ticks`]: super::LinearScale::ticks
@@ -346,8 +341,7 @@ mod tests {
         // 境界値を `LinearScale::new` 経由で構築した後 `.nice()` を呼ぶと、
         // 内部の `floor`/`ceil` による外側方向への切り上げ・切り下げが
         // `±inf` へオーバーフローし、`domain()` → `LinearScale::new` →
-        // `nice()` という標準経路で非有限 domain を生んでしまっていた
-        // （Cursor Bugbot 指摘、イシュー #846 追補）。
+        // `nice()` という標準経路で非有限 domain を生む。
         for domain in [
             (f64::MAX * 0.999_999_999, f64::MAX),
             (f64::MIN, f64::MIN * 0.999_999_999),
@@ -366,8 +360,7 @@ mod tests {
     #[test]
     fn ticks_never_returns_empty_even_when_nice_step_overshoots_domain() {
         // nice_step(0.8) は 1.0 に切り上がり、first(ceil 3.0) > last(floor 2.0)
-        // となって従来はループが 1 件も生成せず Ok(vec![]) を返していた
-        // （Cursor Bugbot 指摘、イシュー #846 追補）。
+        // となってループが 1 件も生成せず Ok(vec![]) を返し得る。
         let s = LinearScale::new((2.1, 2.9), (0.0, 100.0)).unwrap();
         let ticks = s.ticks(1).unwrap();
         assert!(!ticks.is_empty());
@@ -385,9 +378,8 @@ mod tests {
     fn nice_step_never_returns_zero_or_non_finite() {
         // raw_step が f64 の最小非正規化数（≈4.94e-324）に近いと、d3 の
         // nice_step アルゴリズムが使う `10f64.powf(...)` がアンダーフローして
-        // `0.0` を返すことがあった。`nice`/`ticks` はこの戻り値で除算するため、
-        // `0.0` のままだと `NaN` の domain・tick 列を生んでしまう（Cursor
-        // Bugbot 指摘、イシュー #846 追補）。
+        // `0.0` を返すことがある。`nice`/`ticks` はこの戻り値で除算するため、
+        // `0.0` のままだと `NaN` の domain・tick 列を生んでしまう。
         let tiny = f64::from_bits(1); // 最小の正の非正規化数
         let step = nice_step(tiny);
         assert!(step > 0.0 && step.is_finite());
@@ -425,12 +417,11 @@ mod tests {
 
     #[test]
     fn nice_does_not_panic_when_raw_step_itself_underflows_to_zero() {
-        // codex-review 指摘（PR #2255、イシュー #2082 追補）: domain 幅が
-        // `f64::from_bits(1)`（最小の正の非正規化数）だと `(hi - lo) / 10.0`
-        // の除算自体で `raw_step` が 0.0 へアンダーフローし、`nice_step` の
-        // `debug_assert!(raw_step > 0.0)` に反して panic していた
+        // domain 幅が `f64::from_bits(1)`（最小の正の非正規化数）だと
+        // `(hi - lo) / 10.0` の除算自体で `raw_step` が 0.0 へアンダーフローし、
+        // `nice_step` の `debug_assert!(raw_step > 0.0)` に反して panic し得る
         // （`nice_stays_finite_for_tiny_domain` は `tiny * 10.0` を使うため
-        // この経路を通らず、この不具合を検知できていなかった）。
+        // この経路を通らない）。
         let tiny = f64::from_bits(1); // 最小の正の非正規化数
         let s = LinearScale::new((0.0, tiny), (0.0, 100.0)).unwrap();
 
