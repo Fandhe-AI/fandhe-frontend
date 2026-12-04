@@ -10,7 +10,7 @@
 //!
 //! このため以下の優先順位で `<target>/tmp` 相当へ解決し、`/tmp`
 //! （world-writable な共有領域、symlink/TOCTOU 面の温床）へは一切
-//! フォールバックしない（イシュー #637 の事実誤認の再発防止、#658）:
+//! フォールバックしない:
 //!
 //! 1. 実行時 `CARGO_TARGET_TMPDIR`（明示上書き。特殊なテスト実行環境向け）
 //! 2. 実行時 `CARGO_TARGET_DIR`（self-hosted runner の共有

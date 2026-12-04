@@ -1,5 +1,5 @@
-//! Wireframes（`/wireframes/`）セクションの Demo 供給機構（イシュー #2607、
-//! 設計は `docs/design/wireframe-ui-architecture.md` §12 を正とする）。
+//! Wireframes（`/wireframes/`）セクションの Demo 供給機構（設計は
+//! `docs/design/wireframe-ui-architecture.md` §12 を正とする）。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -25,11 +25,10 @@
 //!
 //! # レジストリ契約（Phase 1〜8 が複製する契約、設計文書 §12）
 //!
-//! [`Wireframe`] 1 件 = 1 部品ページ。#2607 時点では空レジストリだった
-//! （掲載予定 49 部品の kebab はすべて Phase 1〜8（#2608〜#2665）の各部品
-//! イシューが所有するため、#2607 で雛形実例ページを同梱すると kebab の
-//! 衝突が起きる、設計文書 §12 D2）。Phase 2「テキスト・注釈」の
-//! `annotation` 部品（イシュー #2617）が最初の要素を追加した。
+//! [`Wireframe`] 1 件 = 1 部品ページ。掲載予定 49 部品の kebab はすべて
+//! Phase 1〜8（#2608〜#2665）の各部品イシューが所有するため、レジストリ
+//! 本体は雛形実例ページを同梱しない（同梱すると kebab の衝突が起きる、
+//! 設計文書 §12 D2）。
 //!
 //! # CSS の置き場
 //!
@@ -153,97 +152,13 @@ pub struct Wireframe {
 
 /// Wireframes レジストリ本体。`site/nav.toml` の `/wireframes/*` ページ
 /// （索引を除く）との三方突合を `crates/docs-site/tests/wireframes_nav.rs`
-/// が固定する。#2607 時点では空だったが、Phase 2「テキスト・注釈」の
-/// [`annotation::WIREFRAME`]（イシュー #2617）を皮切りに、Phase 1
-/// 「レイアウト骨格」の [`grid::WIREFRAME`]（イシュー #2611）・
-/// [`divider::WIREFRAME`]（イシュー #2612）・[`stack::WIREFRAME`]
-/// （イシュー #2610）、Phase 2 の [`link::WIREFRAME`]（イシュー #2618）・
-/// [`rich_text::WIREFRAME`]（イシュー #2616）・[`paragraph::WIREFRAME`]
-/// （イシュー #2615）・Phase 3「Forms A」の [`button::WIREFRAME`]
-/// （イシュー #2621）・[`select::WIREFRAME`]（イシュー #2624）・
-/// [`radio::WIREFRAME`]（イシュー #2626、選択状態は `props::Active` を
-/// 再利用）・[`switch::WIREFRAME`]（イシュー #2627）・
-/// [`checkbox::WIREFRAME`]（イシュー #2625）・[`textarea::WIREFRAME`]
-/// （イシュー #2623）・[`slider::WIREFRAME`]（イシュー #2628）・Phase 1 の
-/// [`frame::WIREFRAME`]（イシュー #2609）・Phase 2 の [`tag::WIREFRAME`]
-/// （イシュー #2619）・[`input::WIREFRAME`]（イシュー #2622）・
-/// Phase 4「Forms B」の [`question::WIREFRAME`]（イシュー #2630、最初の
-/// 部品）・[`ratings::WIREFRAME`]（イシュー #2631、`icon::star` を再利用
-/// する 2 番目の部品）・[`calendar::WIREFRAME`]（イシュー #2632、選択日は
-/// `props::Active` を再利用する 3 番目の部品）・[`file_drop::WIREFRAME`]
-/// （イシュー #2633、blocks.pm に対応部品がない独自追加部品、4 番目の
-/// 部品）・Phase 2「テキスト・注釈」の [`text::WIREFRAME`]（イシュー
-/// #2614、同 Phase 最後の部品）・Phase 5「Navigation」の
-/// [`tabs::WIREFRAME`]（イシュー #2638、最初の部品。選択状態は項目ごとの
-/// `Active` ではなく `active: Option<usize>` 1 引数で表す）・
-/// Phase 4「Forms B」の [`stepper::WIREFRAME`]（イシュー #2634、blocks.pm
-/// 対応部品を持たない独自追加部品、5 番目の部品）・Phase 5「Navigation」の
-/// [`nav_item::WIREFRAME`]（イシュー #2636、Phase 5 の 2 番目の部品）・
-/// [`accordion::WIREFRAME`]（イシュー #2641、Phase 5 の 3 番目の部品。
-/// blocks.pm に対応部品がない独自追加部品）・[`pagination::WIREFRAME`]
-/// （イシュー #2640、Phase 5 の 4 番目の部品）・[`cursor::WIREFRAME`]
-/// （イシュー #2642、Phase 5 の 5 番目の部品。代わりに使える既存アイコンが
-/// ないため `icon::cursor_arrow`/`icon::cursor_hand` を新規追加して消費
-/// する）・[`menu::WIREFRAME`]（イシュー #2637、Phase 5 の 6 番目の部品。
-/// 検索欄は `Option<&str>` + 固定パートの `icon::search` で表す）・
-/// [`breadcrumbs::WIREFRAME`]（イシュー #2639、Phase 5 の 7 番目の部品。
-/// 現在階層は選択引数を持たず items の最後の項目へ常に付与される）・
-/// Phase 6「Overlay・Feedback」の [`tooltip::WIREFRAME`]
-/// （イシュー #2644、最初の部品）・[`toast::WIREFRAME`]（イシュー #2647、
-/// Phase 6 の 2 番目の部品。閉じるグリフは `icon::x` 固定で
-/// `dismissible: bool` の 1 引数だけで有無を切り替える）・
-/// [`alert::WIREFRAME`]（イシュー #2646、Phase 6 の 3 番目の部品。
-/// 重要度は部品ローカルの `Severity` による修飾 class で表す）・
-/// [`progress::WIREFRAME`]（イシュー #2648、Phase 6 の 4 番目の部品。
-/// 形状は部品ローカルの `fandhe_frontend_wireframe_ui::ProgressShape` による
-/// 修飾 class（Bar/Circle）で表す）・[`spinner::WIREFRAME`]（イシュー
-/// #2649、Phase 6 の 5 番目の部品）・[`modal::WIREFRAME`]（イシュー #2645、
-/// Phase 6 の 6 番目の部品。blocks.pm に対応部品がない独自追加部品）・
-/// Phase 7「Data display」の
-/// [`avatar::WIREFRAME`]（イシュー #2651、最初の部品。
-/// `content: Option<Node>` が `None` のとき `icon::user` へフォールバック
-/// する §11.4 からの意図的な逸脱）・[`counter::WIREFRAME`]（イシュー
-/// #2655、2 番目の部品。件数は `u32` ではなく `&str` で受け、強調配色は
-/// 部品ローカルの新型を新設せず共通型 `Primary` を再利用する）・
-/// [`emoji::WIREFRAME`]（イシュー #2654、3 番目の部品。絵文字は
-/// `Option<Node>` アイコンスロットではなく `glyph: &str` の 1 引数へ
-/// 畳み込む §11.4 からの意図的な逸脱）・[`stat::WIREFRAME`]（イシュー
-/// #2656、4 番目の部品。増減インジケータは `Option<&str>` ではなく
-/// `StatDelta`（`menu::MenuItem` と同型の公開構造体）で表す）・
-/// [`card_basic::WIREFRAME`]（イシュー #2658、5 番目の部品。先頭・末尾
-/// スロットは §11.4 の `Option<Node>` 規約へ統一し `avatar` を内蔵しない
-/// 独自設計。`secondary` は `nav_item` の `counter` と同じ
-/// `Option<&str>`）・[`list::WIREFRAME`]（イシュー #2657、6 番目の部品。
-/// `items: Vec<Node>` と `ordered: bool` の 2 引数のみを持ち、マーカー・
-/// 番号は CSS 擬似要素/カウンタのみで描く）が続いた。
-/// Phase 8「Media・データ表示」の最初の部品 [`chart::WIREFRAME`]（イシュー
-/// #2663、値は `&[u8]` で受け取り `props::Orientation` を再利用する）・
-/// 2 番目の部品 [`image::WIREFRAME`]（イシュー #2660、対角のバツ印が
-/// 入った正方形/円形の枠。`content: Option<Node>` が `None` のときバツ印
-/// プレースホルダーを描き `Some(node)` のときは子要素を差し替える §11.4
-/// 準拠のスロット規約。強調は共通型 `Primary` を再利用する）・3 番目の
-/// 部品 [`map::WIREFRAME`]（イシュー #2664、地図タイルの配置イメージ。
-/// ズームは部品ローカル列挙型 `MapZoom` 3 段、マーカーは `Option<Node>`
-/// アイコンスロット）・4 番目の部品 [`media::WIREFRAME`]（イシュー #2661、
-/// blocks.pm 上の表示名は Placeholder。`content: Option<Node>` が
-/// `None` のとき `icon::play` へフォールバックする §11.4 からの意図的な
-/// 逸脱。動画か静止画かは bool ではなくスロット差し替えで表す）・5 番目の
-/// 部品 [`table::WIREFRAME`]（イシュー #2662、`<table>` は使わず
-/// `div`/`span` + CSS grid で表現する、`calendar` と同型の判断。これで
-/// Phase 8「Media・データ表示」が全部品出揃った）が続いた。
-/// Phase 7「Data display」の 7 番目の部品 [`icon::WIREFRAME`]（イシュー
-/// #2652、`glyph: fn(Size) -> Node` を受け取るアイコン単体部品。
-/// `icon::ALL`（SVG ラインアートアイコン基盤、イシュー #2606）全種の一覧
-/// 表示元を §12 D8 のとおり本 showcase が担う）・8 番目の部品
-/// [`brand::WIREFRAME`]（イシュー #2653、`content: Option<Node>` が
-/// `None` のとき既定の汎用抽象ブランドマーク `icon::brand`（代わりに
-/// 使える既存アイコンがないため新規追加、`icon.rs` は計 24 種）へ
-/// フォールバックする §11.4 からの意図的な逸脱。実在ブランドのロゴ・商標を
-/// 模した SVG は持ち込まない）が続き、これで Phase 7「Data display」
-/// （avatar/counter/emoji/stat/card_basic/list/icon/brand の 8 部品）も
-/// 全部品が出揃った。
-/// Phase 1・3・4 以降（#2608〜#2665）の残りの各部品イシューが
-/// 自分の [`Wireframe`] 定数を 1 要素ずつ追記する。
+/// が固定する。Phase 1〜8 の各部品イシューが自分の [`Wireframe`] 定数を
+/// 1 要素ずつ追記する。部品ごとの設計判断（引数の形・既定アイコンへの
+/// フォールバック等）は各部品ファイルの引数表と rustdoc を正とする。
+/// 設計文書 §11.4 のスロット規約（`content: Option<Node>`）からの意図的な
+/// 逸脱は次の 2 点: `emoji` は絵文字を `Option<Node>` ではなく `glyph: &str`
+/// の 1 引数へ畳み込み、`avatar`/`media`/`brand` は `None` のとき既定アイコン
+/// （`icon::user`/`icon::play`/`icon::brand`）へフォールバックする。
 pub const WIREFRAMES: &[Wireframe] = &[
     annotation::WIREFRAME,
     grid::WIREFRAME,

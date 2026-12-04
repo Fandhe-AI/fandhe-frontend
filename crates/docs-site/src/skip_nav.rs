@@ -1,5 +1,5 @@
 //! SkipNav（`fandhe_frontend_headless_ui`/`fandhe_frontend_pre_styled_ui`
-//! の `skip_nav` モジュール、イシュー #776）が使う専用 CSS の配線。
+//! の `skip_nav` モジュール）が使う専用 CSS の配線。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -17,12 +17,12 @@
 //!
 //! サイト骨格スタイル（[`crate::site_theme`] によるビルド時生成、出力先
 //! `assets/site.css`）は一切変更しない
-//! （[`crate::admonition`] と同じ #715 の分離 CSS 不変条件）。
+//! （[`crate::admonition`] と同じ分離 CSS 不変条件）。
 //!
 //! # 純 CSS の focus 時表示（docs-site は hydration を持たない）
 //!
-//! docs-site はテーマトグル用の素の JS（`crate::script`、イシュー #951）を
-//! 導入したが、`data-hydrate`/`data-bind-*` 束縛点による hydration は
+//! docs-site はテーマトグル用の素の JS（`crate::script`）を
+//! 持つが、`data-hydrate`/`data-bind-*` 束縛点による hydration は
 //! 引き続き持たない。そのため `fandhe_frontend_pre_styled_ui::skip_nav` が
 //! [`fandhe_frontend_pre_styled_ui::recipe::StateCondition::FocusVisible`]
 //! （`:focus-visible` 疑似クラス）のみで表現する focus 時表示規則は、本
