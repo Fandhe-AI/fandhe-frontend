@@ -9,7 +9,7 @@
 //! # ソフト改行の扱い
 //!
 //! 段落・リスト項目の改行位置は、前行末と次行頭の文字種で空白の要否を決める
-//! （CommonMark 拡張 `east_asian_line_breaks` 相当、[`join_soft_breaks`]）。
+//! （CommonMark 拡張 `east_asian_line_breaks` 相当、`join_soft_breaks`）。
 //! 全角約物（U+3000–303F・U+30FB・全角記号帯）が一方でも絡む組、または両方が
 //! 和字（かな・漢字・ハングル・全角英数等）の組は空白なし。ASCII 同士と
 //! 「和字と半角英数・記号」の境界は半角スペース（原稿が
@@ -205,13 +205,13 @@ fn parse_inline(s: &str, depth: usize, in_link: bool) -> Vec<Node> {
 ///
 /// 部品ページの生成文（`component_page` / `showcase::section` / motion デモ /
 /// `wireframes` の台帳文字列）から呼ばれ、閉じたバッククォートの範囲を
-/// `code` 要素へ、それ以外を [`text`] ノードへ変換する。[`parse_inline`] と
+/// `code` 要素へ、それ以外を [`text`] ノードへ変換する。`parse_inline` と
 /// 異なり強調・リンクは解釈しない（台帳文字列の `*` や `[` を意図せず
 /// 構文化しないため）。閉じのないバッククォートはリテラルのまま残す。
 ///
 /// 安全性契約（REQ-1）: 出力は [`text`] ノードと属性なしの `code` 要素のみで、
-/// `raw_html()` は使わない。走査は [`try_inline_code`] と同じ
-/// [`MAX_INLINE_SCAN_WINDOW`] 上限に従う。
+/// `raw_html()` は使わない。走査は `try_inline_code` と同じ
+/// `MAX_INLINE_SCAN_WINDOW` 上限に従う。
 pub fn inline_code_nodes(s: &str) -> Vec<Node> {
     let chars: Vec<char> = s.chars().collect();
     let mut nodes: Vec<Node> = Vec::new();

@@ -31,11 +31,11 @@
 //! `path` の妥当性を検証する動機は `linkcheck::check_links` の fail-closed
 //! 保証と同型）。
 //!
-//! レジストリ本体は [`all_blocks`] が 4 区分サブモジュール（[`marketing`]・
-//! [`application`]・[`ecommerce`]・[`docs`]）の `blocks()` を連結して組み立てる。
+//! レジストリ本体は [`all_blocks`] が 4 区分サブモジュール（`marketing`・
+//! `application`・`ecommerce`・`docs`）の `blocks()` を連結して組み立てる。
 //! 各区分は 66 カテゴリ（[`BlockCategory::ALL`]）別のサブモジュールへ分かれ、
 //! block の追加は**そのカテゴリのディレクトリ内で完結**する。新規カテゴリの
-//! 追加や区分割当の変更のみ、区分側 `mod.rs`・[`category`] の更新が要る。
+//! 追加や区分割当の変更のみ、区分側 `mod.rs`・`category` の更新が要る。
 //!
 //! # マーカー規約（`.rs` 側 ⇔ `.md` 側の一致検証）
 //!
@@ -197,7 +197,7 @@ pub struct Block {
     pub title: &'static str,
     /// この block が属するカテゴリ。`/blocks/` 索引ページの
     /// 「区分 → カテゴリ」節分類に用いる唯一の入力。新規カテゴリが必要な
-    /// 場合は [`category`] モジュールの [`BlockCategory`] へ追加すること
+    /// 場合は `category` モジュールの [`BlockCategory`] へ追加すること
     /// （未知カテゴリは全域 `match` によりコンパイル時に弾かれる）。
     pub category: BlockCategory,
     /// 対応する実装ファイルの repo 相対パス（`blocks_code_drift.rs` が
@@ -215,8 +215,8 @@ pub struct Block {
     pub demo: fn() -> Node,
 }
 
-/// Blocks レジストリ本体。4 区分サブモジュール（[`marketing`]・
-/// [`application`]・[`ecommerce`]・[`docs`]）の `blocks()` を連結して
+/// Blocks レジストリ本体。4 区分サブモジュール（`marketing`・
+/// `application`・`ecommerce`・`docs`）の `blocks()` を連結して
 /// 組み立てる（66 個の可変長カテゴリを stable Rust の `const fn` だけで
 /// 連結する手段が無いため、ビルド時・テスト時にのみ呼ばれる `Vec` 組み立て
 /// 関数とする。`Block` は `Copy` のためコピーコストは無視できる）。
