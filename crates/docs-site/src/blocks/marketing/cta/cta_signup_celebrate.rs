@@ -1,57 +1,46 @@
-//! `cta-signup-celebrate` block（イシュー #2550。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ `sections/cta-sections` 由来の合成例で、
-//! `crate::blocks` モジュール doc の契約を `login_01`〜`cta_banner_magnetic`
-//! に続いて 11 件目に実装する）。
+//! `cta-signup-celebrate` block（Motion+ `sections/cta-sections` 由来の
+//! 合成例で、`crate::blocks` モジュール doc の契約に従う）。
 //!
 //! # 使用部品
 //!
 //! `card`（構造）+ `field`/`input`（メールアドレス）+ `button`（送信、
-//! `data-fandhe-confetti-trigger` を付与）の 4 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。「送信完了」パネルの
-//! チェックマークは `signup_05`/`sidebar_03` と同型の自作幾何アイコン
-//! （[`checkmark_icon`]）であり `icon` を `parts` へ列挙しない
-//! （`pricing_tiers_morph` の `border_beam` と同じ「単体 Themes ページを
+//! `data-fandhe-confetti-trigger` を付与）の 4 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。「送信完了」パネルのチェックマークは
+//! `signup_05`/`sidebar_03` と同型の自作幾何アイコン（[`checkmark_icon`]）であり `icon` を
+//! `parts` へ列挙しない（`pricing_tiers_morph` の `border_beam` と同じ「単体 Themes ページを
 //! 持たない装飾は列挙しない」方針）。
 //!
 //! # confetti の使用（既存機構をそのまま合成、新規実装なし）
 //!
-//! `data-fandhe-confetti-trigger="cta-signup-celebrate-canvas"`（送信ボタン）
-//! と `data-fandhe-confetti-canvas`（対象 `<canvas id="cta-signup-celebrate-
-//! canvas">`）は `crates/wasm-full/src/confetti.rs`（イシュー #2533、既に
-//! 実装済み）がそのまま消費する opt-in 属性の組である。本 block は
-//! confetti 自体を新規実装せず、既存機構を「使う側」として合成する。
+//! `data-fandhe-confetti-trigger="cta-signup-celebrate-canvas"`（送信ボタン）と
+//! `data-fandhe-confetti-canvas`（対象 `<canvas id="cta-signup-celebrate-canvas">`）は
+//! `crates/wasm-full/src/confetti.rs` がそのまま消費する opt-in 属性の組である。
+//! 本 block は confetti 自体を実装せず、既存機構を「使う側」として合成する。
 //!
 //! # no-JS（docs サイト）での「2 状態併記」
 //!
-//! docs サイトは JS ハイドレーションを一切行わない
-//! （`crate::blocks` モジュール doc 参照）。このため本 Demo では実際の
-//! confetti 発火（クリック委譲）は起きない。`sidebar_07`/
-//! `pricing_tiers_morph` と同じ「2 状態併記」パターンを採用し、「送信前」
-//! カード（email 入力 + confetti トリガー付き送信ボタン + canvas）と
-//! 「送信完了（celebrate）」カード（チェックマーク + 完了メッセージ）を
-//! 縦に並べて静的に掲示する（各カードに [`LAYOUT_CSS`] のキャプションを
-//! 付ける）。実アプリで `wasm-full` の `confetti` feature（既定 on）を
-//! 有効にし両属性を著者が付与すると、実際のクリックで発火する。
+//! docs サイトは JS ハイドレーションを行わない（`crate::blocks` モジュール doc 参照）ため
+//! confetti の発火（クリック委譲）は起きない。`sidebar_07`/`pricing_tiers_morph` と同じ
+//! 「2 状態併記」で、「送信前」カード（email 入力 + confetti トリガー付き送信ボタン + canvas）と
+//! 「送信完了（celebrate）」カード（チェックマーク + 完了メッセージ）を縦に並べて静的に掲示する
+//! （各カードに [`LAYOUT_CSS`] のキャプションを付ける）。実アプリで `wasm-full` の `confetti`
+//! feature（既定 on）を有効にし両属性を著者が付与すると、実際のクリックで発火する。
 //!
 //! # `<form>` を使わない・実データを持たない・アプリロジックを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 送信先を持たず、値は一切送信されない。メールアドレス例・完了メッセージ
-//! はいずれも架空のものであり、実企業名・実クレデンシャル・PII を含まない
-//! 静的な合成例である（`docs/policy/intentional-non-adoption.md` §3.25:
-//! UI コンポーネント層はアプリケーションロジックを内包しない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。送信ボタンは
+//! `button::button` の既定 `type="button"` のまま送信先を持たず、値は一切送信されない。
+//! メールアドレス例・完了メッセージは架空で、実企業名・実クレデンシャル・PII を含まない
+//! （`docs/policy/intentional-non-adoption.md` §3.25: UI コンポーネント層はアプリケーション
+//! ロジックを内包しない）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `card::root`/`button::button`/`icon::icon` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有スタイルは `data-blocks-cta-signup-celebrate-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方 `card::header`/`body`/`title`/`description`（variant を
-//! 持たず `attrs` をそのまま連結する）と素の `div`/`canvas` には `class` が
-//! そのまま効く。
+//! `card::root`/`button::button`/`icon::icon` は `drop_class_attr` で `attrs` の `class` を黙って
+//! 除去する契約を持つため、Demo 固有スタイルは `data-blocks-cta-signup-celebrate-*` 属性で渡し、
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが
+//! `class` と `[data-*]` で混在する理由」節参照）。一方 `card::header`/`body`/`title`/`description`
+//! （variant を持たず `attrs` をそのまま連結する）と素の `div`/`canvas` には `class` がそのまま効く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

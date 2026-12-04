@@ -1,101 +1,76 @@
-//! `cta-feature-links` block（イシュー #2757。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0070 を主参照とし
-//! R0072 を構造だけ集約した合成例。見出し + CTA ボタンの左列と、アイコン
-//! 付きリンク項目 2 件の右列からなる 2 列 CTA）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（[`super::cta_signup_celebrate`]
+//! `cta-feature-links` block（対応表 ID R0070 を主参照とし R0072 を構造だけ集約した合成例。
+//! 見出し + CTA ボタンの左列と、アイコン付きリンク項目 2 件の右列からなる 2 列 CTA）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（[`super::cta_signup_celebrate`]
 //! 系列と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `icon` / `link-overlay` / `separator` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `button` / `icon` / `link-overlay` / `separator` の 6 部品
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 1 インスタンスに留める理由（R0072 との差分表現）
 //!
-//! 主参照 R0070（見出し + CTA、全面リンク 2 件の基準形）を 1 インスタンス
-//! だけ実装し、集約元 R0072 との差分は本 Rust コードの構造（アイコンを
-//! 背景タイル付きの枠に入れる表現のみ採り入れ、インラインの行動リンクは
-//! 追加しない）と `site/blocks/cta-feature-links.md` の「原案差分メモ」節
-//! に記す（[`super::feature_expand`] のような 2 バリエーション併記は
-//! 行わない、対応表 ID が指す 2 案の性質が「同一部品構成内の装飾差分」に
-//! 収まるための判断）。
+//! 主参照 R0070（見出し + CTA、全面リンク 2 件の基準形）を 1 インスタンスだけ実装する。
+//! R0072 との差分は Rust コードの構造（アイコンを背景タイル付きの枠に入れる表現のみ採り入れ、
+//! インラインの行動リンクは追加しない）と `site/blocks/cta-feature-links.md` の「原案差分メモ」節に記す。
+//! 2 案の性質が「同一部品構成内の装飾差分」に収まるため、[`super::feature_expand`] のような
+//! 2 バリエーション併記は行わない。
 //!
 //! # 全面リンク項目の構造（枠なし・区切り線で分ける）
 //!
-//! 各リンク項目は [`link_overlay::root`] の内側へ「アイコン枠 + 本文
-//! （見出し + 説明文）+ 右端の矢印アイコン」を並べ、[`overlay`] で全体を
-//! クリック可能にする。R0070 の枠付きカードは採らず、2 項目の間へ水平の
-//! [`separator::separator`] を 1 本だけ挟んで区切る（枠線を持たない分、
-//! 罫線 1 本で境界を示す設計判断）。
+//! 各リンク項目は [`link_overlay::root`] の内側に「アイコン枠 + 本文（見出し + 説明文）+ 右端の矢印
+//! アイコン」を並べ、[`overlay`] で全体をクリック可能にする。R0070 の枠付きカードは採らず、
+//! 2 項目の間に水平の [`separator::separator`] を 1 本だけ挟む（枠線を持たない分、罫線 1 本で境界を示す）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
 //!
-//! [`super::cta_banner_magnetic`] 系列と同じ判断軸で、[`Block::demo`] は
-//! `fn() -> Node` のため `base_path` を受け取れず、CTA ボタン・リンク項目
-//! いずれも [`REPO`]（実在する GitHub リポジトリへの外部絶対 URL）に固定
-//! する。死リンク `href="#"` は使わない。
+//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れず（[`super::cta_banner_magnetic`]
+//! 系列と同じ判断軸）、CTA ボタン・リンク項目はいずれも [`REPO`]（実在する GitHub リポジトリへの
+//! 外部絶対 URL）に固定する。死リンク `href="#"` は使わない。
 //!
 //! # `id`/`aria-labelledby` を出力しない
 //!
-//! `overlay` へは `aria-label` のみを付与し、`id`/`aria-labelledby` は
-//! 一切出力しない（`demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` 契約、`crate::blocks` モジュール doc 参照）。
+//! `overlay` へは `aria-label` のみを付与し、`id`/`aria-labelledby` は出力しない
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、`crate::blocks` モジュール doc 参照）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3`、各リンク項目の見出しは `HeadingLevel::H4` を使う
-//! （[`super::super::blog::blog_grid_text`] と同じ先例）。
+//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは `HeadingLevel::H3`、
+//! 各リンク項目の見出しは `HeadingLevel::H4`（[`super::super::blog::blog_grid_text`] と同じ先例）。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （[`super::super::blog::blog_grid_text`] と同じ判断）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom property は
+//! 宣言側でのみ有効）ため、`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px = 64rem）と
+//! 一致するリテラルを [`LAYOUT_CSS`] へ直書きする（[`super::super::blog::blog_grid_text`] と同じ判断）。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `heading::heading` / `text::text` / `button::button` / `icon::icon` /
-//! `link_overlay::root` / `separator::separator` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-cta-feature-links-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
-//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div` には `class`
-//! がそのまま効くため、グリッド・アイコン枠等は従来どおり
-//! `.blocks-cta-feature-links-*` クラスセレクタを使う。グリッド用の
-//! class（`blocks-cta-feature-links-grid`）は [`Block::demo_class`]
-//! （`blocks-cta-feature-links`）と意図的に別名にする。同名にすると
-//! `crate::blocks::insert_generated_sections` が付与する Demo ラッパー
-//! （子要素 1 個の `div`）にもグリッド class が当たり、ラッパー自身が
-//! グリッドの 1 トラックへ押し込まれて残りが空白になる
-//! （イシュー #2809 で Bugbot が指摘した不具合と同型）。
+//! `heading::heading` / `text::text` / `button::button` / `icon::icon` / `link_overlay::root` /
+//! `separator::separator` は `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のフックは `data-blocks-cta-feature-links-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性
+//! セレクタで対応する（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で
+//! 混在する理由」節参照）。素の `div` には `class` が効くため、グリッド・アイコン枠等は
+//! `.blocks-cta-feature-links-*` を使う。グリッド用 class（`blocks-cta-feature-links-grid`）は
+//! [`Block::demo_class`]（`blocks-cta-feature-links`）と意図的に別名にする。同名だと
+//! `crate::blocks::insert_generated_sections` が付与する Demo ラッパー（子要素 1 個の `div`）にも
+//! グリッド class が当たり、ラッパー自身がグリッドの 1 トラックへ押し込まれて残りが空白になる。
 //!
 //! # アイコンは自作の抽象幾何図形
 //!
-//! 参照元のアイコン（chevron / file / chart 等）は使わず、右向き矢印・
-//! 四角と線・円と線の抽象図形を自作する（[`super::super::content::
-//! content_split_image`] の `geo_icon` と同型のパターン）。
+//! 参照元のアイコン（chevron / file / chart 等）は使わず、右向き矢印・四角と線・円と線の抽象図形を
+//! 自作する（[`super::super::content::content_split_image`] の `geo_icon` と同型）。
 //!
 //! # `crate::blocks::dummy_assets` を使わない理由（コードフェンス自己完結）
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
-//! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内、クレート
-//! 外から読めるコード例として提示される）がこれを参照すると単体では
-//! コンパイルできなくなる（イシュー #2811 のレビュー指摘、
-//! [`super::super::blog::blog_grid_text`] と同じ判断軸）。文言は独自に
-//! 書いた架空の日本語文言をリテラルとして直接持つ（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の Rust コードフェンス（`// blocks-code:begin`/`:end`
+//! マーカー内、クレート外から読めるコード例として提示される）が参照すると単体でコンパイルできなくなる。
+//! 文言は独自の架空の日本語リテラルを直接持つ（実企業名・実クレデンシャル・PII を含まない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う。
+//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、値は一切送信されない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

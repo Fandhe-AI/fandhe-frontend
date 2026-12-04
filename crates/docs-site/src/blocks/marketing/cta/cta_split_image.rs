@@ -1,20 +1,17 @@
-//! `cta-split-image` block（イシュー #2759。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（#2738、マーケティング A）
-//! に属する。画像付きの 2 列分割 CTA を、主参照 R0883（基準形）に
+//! `cta-split-image` block。画像付きの 2 列分割 CTA を、主参照 R0883（基準形）に
 //! R0448/R0450/R0875/R0884/R0885 を集約した 4 形として合成する。取得手段・
 //! ファイル名・内部コンポーネント識別子は記載しない（`super::cta_feature_links`
 //! と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `button` / `image` / `card` / `icon` /
-//! `link` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `badge` / `heading` / `text` / `button` / `image` / `card` / `icon` / `link` の 8 部品
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 4 形を 1 つの Demo に並記する
 //!
-//! [`super::super::content::content_split_image`] と同型に、4 形を
-//! [`variant_label`] で見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
+//! [`super::super::content::content_split_image`] と同型に、4 形を [`variant_label`] で見出しを付けて
+//! [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -26,110 +23,89 @@
 //! # B: カードの端まで全面に画像を広げる方法
 //!
 //! [`card::root`] は既定で padding・border を持つため、[`variant_card`] は
-//! `[data-blocks-cta-split-image-card]` 属性へ `padding: 0; overflow: hidden;
-//! border: 0;` を上書きし、画像を [`card::root`] の直接の子として
-//! [`card::body`]（コピー列）と横に並べる。画像はカード枠の内側全面へ
-//! `object-fit: cover` + `height: 100%` で広がる（`content_with_testimonial::
-//! photo_quote` が写真を `position: absolute` の暗幕オーバーレイで扱ったのに
-//! 対し、本 block は画像とコピー列を横並びグリッドの 2 トラックとして扱う点が
-//! 差分）。
+//! `[data-blocks-cta-split-image-card]` へ `padding: 0; overflow: hidden; border: 0;` を上書きし、
+//! 画像を [`card::root`] の直接の子として [`card::body`]（コピー列）と横に並べる。画像は
+//! `object-fit: cover` + `height: 100%` でカード枠の内側全面に広がる（`content_with_testimonial::photo_quote`
+//! が写真を `position: absolute` の暗幕オーバーレイで扱うのに対し、本 block は画像とコピー列を
+//! 横並びグリッドの 2 トラックとして扱う）。
 //!
 //! # B: 反転配色（暗色 / アクセント）と `color: inherit` 上書き
 //!
-//! [`card::root`] へ直接 `background`/`color` を上書きすることで、内側の
-//! [`heading::heading`]（自身の `color` 宣言を持たないため素直に継承する）・
-//! [`text::text`]（既定 `TextVariant::Plain` は `color` 宣言を持たないため
-//! 同様に継承する）は追加の上書きなしで反転配色に追従する。[`button::button`]
-//! はどの `ButtonVariant` でも独自の `background`/`color` を持つため、
-//! `[data-blocks-cta-split-image-cta]` 属性へ `background: var(--fandhe-color-bg);
-//! color: var(--fandhe-color-fg);` を明示上書きし、暗色・アクセントいずれの
-//! カード面に対しても一定のコントラストを確保する（[`content_with_testimonial`]
-//! の `blockquote` に対する `color: inherit` 上書きと同じ判断軸だが、button は
-//! 明示的な反転色を選ぶ方が両トーンで安定するため異なる手当てを選んだ）。
-//! B は badge を使わない（badge は全 variant で `color`/`background` を必ず
-//! 自前で持つため、2 トーン分の追加上書きを避けるための意図的な省略。
-//! badge 自体は A/D で使用済みのため [`BLOCK::parts`] 契約は満たす）。
+//! [`card::root`] へ直接 `background`/`color` を上書きすると、内側の [`heading::heading`]・
+//! [`text::text`]（既定 `TextVariant::Plain`）は自身に `color` 宣言を持たないため追加の上書きなしで
+//! 継承し反転配色に追従する。[`button::button`] はどの `ButtonVariant` でも独自の `background`/`color` を
+//! 持つため、`[data-blocks-cta-split-image-cta]` へ `background: var(--fandhe-color-bg);
+//! color: var(--fandhe-color-fg);` を明示上書きし、暗色・アクセントいずれの面でも一定のコントラストを
+//! 確保する（[`content_with_testimonial`] の `blockquote` の `color: inherit` 上書きと同じ判断軸だが、
+//! button は明示的な反転色の方が両トーンで安定するため異なる手当てを選ぶ）。B は badge を使わない
+//! （badge は全 variant で `color`/`background` を自前で持ち、2 トーン分の追加上書きを避けるための
+//! 意図的な省略。badge 自体は A/D で使うため [`BLOCK::parts`] 契約は満たす）。
 //!
 //! # 詳細度: `[data-scope]` を含めた 3 セレクタ構成
 //!
-//! [`super::super::content::content_split_image`] と同じ判断軸で、
-//! `card::root`・`button::button` の recipe（詳細度 (0,2,0) 程度）に確実に
-//! 勝つため、上書きは `[data-scope="card"][data-part="root"][data-blocks-
-//! cta-split-image-*]` のように `data-scope`/`data-part` を含めた 3 セレクタ
-//! 構成（詳細度 (0,3,0) 以上）で行う。
+//! [`super::super::content::content_split_image`] と同じ判断軸で、`card::root`・`button::button` の
+//! recipe（詳細度 (0,2,0) 程度）に確実に勝つため、上書きは `[data-scope="card"][data-part="root"]
+//! [data-blocks-cta-split-image-*]` のように `data-scope`/`data-part` を含めた 3 セレクタ構成
+//! （詳細度 (0,3,0) 以上）で行う。
 //!
 //! # C: チェック付き項目のアイコン
 //!
-//! チェックマークは [`super::super::content::content_split_image::geo_icon`]
-//! と同型の自作幾何アイコン（lucide 等の著作物を複製しない単純な折れ線）を
-//! 本ファイル内へ複製する（クレート内の private 関数のため共有できない）。
+//! チェックマークは [`super::super::content::content_split_image::geo_icon`] と同型の自作幾何アイコン
+//! （lucide 等の著作物を複製しない単純な折れ線）を本ファイル内へ複製する（クレート内の private 関数の
+//! ため共有できない）。
 //!
 //! # link の `href` を固定の外部絶対 URL にする
 //!
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない
-//! （`super::cta_feature_links` と同じ制約）。C の誘導リンクは実在する
-//! GitHub リポジトリへの外部絶対 URL（[`REPO`]）に固定し、`external: true`
-//! で `rel="noopener noreferrer"` を付与する。死リンク `href="#"` は使わない。
+//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない（`super::cta_feature_links` と
+//! 同じ制約）。C の誘導リンクは実在する GitHub リポジトリへの外部絶対 URL（[`REPO`]）に固定し、
+//! `external: true` で `rel="noopener noreferrer"` を付与する。死リンク `href="#"` は使わない。
 //!
 //! # `id`/`aria-labelledby` を出力しない・複数インスタンス
 //!
-//! B は 2 インスタンス（tone 違い）を持つため、`id` 属性は一切使わない
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
+//! B は 2 インスタンス（tone 違い）を持つため `id` 属性は使わない
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、`crate::blocks` モジュール doc 参照）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは
-//! `HeadingLevel::H3` を使う。
+//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは `HeadingLevel::H3` を使う。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom property は
+//! 宣言側でのみ有効）ため、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と
+//! 一致するリテラルを [`LAYOUT_CSS`] へ直書きする（既存 block と同じ判断）。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/
-//! `image::image`/`card::root`/`card::body`/`icon::icon`/`link::root` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-cta-split-image-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
-//! セレクタで対応する。素の `div`/`ul`/`li` には `class` がそのまま効くため、
-//! グリッド・タイル配置等は従来どおり `.blocks-cta-split-image-*` クラス
-//! セレクタを使う。レイアウト root の class（`blocks-cta-split-image-layout`）
-//! は [`Block::demo_class`]（`blocks-cta-split-image`）と意図的に別名にする
-//! （既存 block と同じ Bugbot 教訓の回避）。
+//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/`image::image`/`card::root`/
+//! `card::body`/`icon::icon`/`link::root` は `drop_class_attr` で `attrs` の `class` を黙って除去する
+//! 契約を持つため、Demo 固有のフックは `data-blocks-cta-split-image-*` 属性で渡し、[`LAYOUT_CSS`] も
+//! 同じ属性セレクタで対応する。素の `div`/`ul`/`li` には `class` が効くため、グリッド・タイル配置等は
+//! `.blocks-cta-split-image-*` を使う。レイアウト root の class（`blocks-cta-split-image-layout`）は
+//! [`Block::demo_class`]（`blocks-cta-split-image`）と意図的に別名にする（同名にすると
+//! `crate::blocks::insert_generated_sections` が付与する Demo ラッパーへもレイアウト規則が当たるため）。
 //!
 //! # `crate::blocks::dummy_assets` を直接参照しない理由（コードフェンス自己完結）
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
-//! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内、クレート
-//! 外から読めるコード例として提示される）から `use crate::blocks::
-//! dummy_assets;` は単体ではコンパイルできない懸念があるが、実際には他の
-//! block（[`super::super::content::content_split_image`] 等）も同じ経路で
-//! `use crate::blocks::dummy_assets;` を持ち込んでおり、原稿は「実装からの
-//! 引用」であって単体コンパイル対象ではない契約（`blocks_code_drift.rs` は
-//! バイト一致のみを検証し、原稿単体のコンパイルは要求しない）のため、本
-//! block も同じ経路を採用する。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の Rust コードフェンス
+//! （`// blocks-code:begin`/`:end` マーカー内、クレート外から読めるコード例として提示される）から
+//! `use crate::blocks::dummy_assets;` は単体ではコンパイルできない懸念があるが、他の block
+//! （[`super::super::content::content_split_image`] 等）も同じ経路で持ち込んでおり、原稿は「実装からの引用」で
+//! 単体コンパイル対象ではない契約（`blocks_code_drift.rs` はバイト一致のみを検証する）のため、
+//! 本 block も同じ経路を採用する。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。文言はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。画像は
-//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみ
-//! を使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う。
+//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、値は一切送信されない。
+//! 文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。画像は
+//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみを使い、`alt=""`
+//! （装飾扱い）で出力する（`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -603,7 +579,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること（Demo ラッパーへレイアウト規則が当たらないよう別名にする）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

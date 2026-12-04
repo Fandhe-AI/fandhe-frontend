@@ -1,136 +1,97 @@
-//! `cta-centered` block（イシュー #3224。親トラッキング #2730「Blocks
-//! 目的別パーツ拡充ツリー」配下、対応表 ID R0878 を主参照とし、
+//! `cta-centered` block（対応表 ID R0878 を主参照とし、
 //! R0068 / R0069 / R0446 / R0452 / R0876 / R0877 / R0879 / R0880 を配色・
-//! 訴求点の差分として集約した合成例。中央寄せの CTA セクション（見出し・
+//! 訴求点の差分として集約した合成例）。中央寄せの CTA セクション（見出し・
 //! 説明文・ボタン列を縦に積む）。取得手段・ファイル名・内部コンポーネント
 //! 識別子は記載しない（[`super::cta_split_actions`] と同じライセンス上の
 //! 転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `badge` / `card` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `button` / `badge` / `card` の 5 部品（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 5 インスタンスで配色差分を表現する（各対応表 ID との対応）
 //!
-//! 1 つの Demo に 5 インスタンスを縦積みし、tone ごとの配色差分を並べて
-//! 見せる（[`super::cta_split_actions`] と同型の「1 block・複数
-//! インスタンス」構成）。
+//! 1 つの Demo に 5 インスタンスを縦積みする（[`super::cta_split_actions`] と
+//! 同型の「1 block・複数インスタンス」構成）。
 //!
-//! - `plain`（R0878 主参照、R0876）: 背景なし。見出し + リード文（`text`）
-//!   + ボタン 2 個。R0876 の左寄せは配置差のみのため個別インスタンス化せず、
-//!     `site/blocks/cta-centered.md` の「原案差分メモ」節へ記す。
-//! - `badge`（R0068）: 淡色面。`badge`（[`BadgeVariant::Subtle`]）→ 見出し
-//!   → リード → ボタン 1 個。
+//! - `plain`（R0878 主参照、R0876）: 背景なし。見出し + リード文（`text`）+ ボタン 2 個。
+//!   R0876 の左寄せは配置差のみのため個別化せず
+//!   `site/blocks/cta-centered.md` の「原案差分メモ」節へ記す。
+//! - `badge`（R0068）: 淡色面。`badge`（[`BadgeVariant::Subtle`]）→ 見出し → リード → ボタン 1 個。
 //! - `accent`（R0446、R0880、R0069）: アクセント色の全面背景。ロゴ枠
-//!   （自作の抽象幾何、R0069 の代用）+ 2 行見出し + ボタン 2 個。R0880 は
-//!   配色差のみで本 tone へ統合する。
+//!   （自作の抽象幾何、R0069 の代用）+ 2 行見出し + ボタン 2 個。R0880 は配色差のみで統合する。
 //! - `dark`（R0877、R0879）: 前景色と背景色を反転したパネル + グラデ装飾。
-//!   R0877 の放射グラデは持ち込まず、`linear-gradient` の面装飾のみ実装
-//!   する（R0879 との差は装飾の有無のみ）。
-//! - `card`（R0452）: [`card::root`]（[`CardVariant::Elevated`]）+
-//!   [`card::body`] の中に中央寄せで見出し + リード + ボタン 2 個。
+//!   R0877 の放射グラデは持ち込まず `linear-gradient` の面装飾のみ（R0879 との差は装飾の有無のみ）。
+//! - `card`（R0452）: [`card::root`]（[`CardVariant::Elevated`]）+ [`card::body`] の中に中央寄せで
+//!   見出し + リード + ボタン 2 個。
 //!
 //! # レイアウトとレスポンシブ（`40rem` を境にボタン列を反転）
 //!
-//! セクションは常に `flex-direction: column; align-items: center;
-//! text-align: center` の中央寄せ。ボタン列（[`actions`]）は既定
-//! （`40rem` 未満）で縦積み、`40rem` 以上で横並び + 中央寄せへ切り替える。
-//! ブレークポイントは
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]（640px =
-//! 40rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（`@media`
-//! 条件式の中ではテーマの breakpoint トークンを解決できないため、
-//! [`super::cta_split_actions`] と同じ判断）。
+//! セクションは常に `flex-direction: column; align-items: center; text-align: center`。
+//! ボタン列（[`actions`]）は `40rem` 未満で縦積み、`40rem` 以上で横並び + 中央寄せ。
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]（640px = 40rem）と一致する
+//! リテラルを [`LAYOUT_CSS`] へ直書きする（`@media` 条件式の中ではテーマの
+//! breakpoint トークンを解決できないため、[`super::cta_split_actions`] と同じ判断）。
 //!
 //! # tone 上書きの詳細度 (0,4,0)（[`super::cta_split_actions`] と同じ判断軸）
 //!
-//! `plain`/`badge`/`accent`/`dark` の 4 tone は素の `div`（section）へ
-//! `[data-blocks-cta-centered-tone="…"]`（属性 1 個をセクション自身の
-//! `class="blocks-cta-centered-stack"` の子孫セレクタと組み合わせた
-//! `.blocks-cta-centered-stack [data-blocks-cta-centered-tone="…"]`、詳細度
-//! (0,2,0)）で背景・文字色を上書きする。`card` tone は [`card::root`] の
-//! recipe base（詳細度 (0,3,0)）より高い詳細度が必要なため、
-//! `.blocks-cta-centered [data-scope="card"][data-part="root"]
-//! [data-blocks-cta-centered-tone="card"]`（1 クラス + 3 属性 = 詳細度
-//! (0,4,0)）で上書きする。`accent`/`dark`/`card` の各面に置くボタンは
-//! 既定の accent 配色のままだと背景と同化する（Primary）・前景色が読み
-//! にくい（Secondary）ため、`data-blocks-cta-centered-primary`/
-//! `-secondary` 属性 + tone 祖先セレクタ（詳細度 (0,4,0)）で反転・継承へ
-//! 上書きする。`card` tone の内側 section は基底ルールの `padding` を
-//! そのまま受けるが、[`card::body`] 自身も余白を持つため、`.blocks-
-//! cta-centered [data-scope="card"][data-part="body"]
-//! [data-blocks-cta-centered-tone="card"]`（詳細度 (0,4,0)）で
-//! `padding: 0` に上書きし、二重適用を防ぐ（[`super::cta_split_actions`]
-//! と同じ判断、Bugbot 指摘イシュー #2758 PR レビュー参照）。基底ルール
-//! `[data-blocks-cta-centered-tone]` は属性の値を問わずマッチするため、
-//! [`card::root`] 自身も同じ属性を持つ以上そのままではこの基底ルールに
-//! ヒットし、`padding: var(--fandhe-space-8)` 等が [`card::body`] の余白と
-//! 二重適用されてしまう（PR #3259 codex/Bugbot レビュー指摘、イシュー
-//! #3224）。このため基底ルールは `[data-blocks-cta-centered-tone]:not(
-//! [data-scope="card"])` として [`card::root`]（`data-scope="card"` を
-//! 持つ）を対象から除外する（内側 section は `data-scope` を持たない素の
-//! `div` のため引き続き基底ルールの対象のまま）。この除外により基底
-//! ルールの詳細度が (0,1,0) から (0,2,0) へ上がったため、`plain` tone の
-//! `padding: 0` 上書きセレクタも同じ `:not([data-scope="card"])` を付与
-//! して詳細度を揃える（`[data-blocks-cta-centered-tone="plain"]`単体の
-//! (0,1,0) のままでは基底ルールの `padding` に負けて上書きされない、
-//! PR #3259 codex/Bugbot レビュー指摘）。基底ルールからの除外は
-//! `card::root` の `max-inline-size: 40rem; margin-inline: auto;` も
-//! 道連れで失わせるため、`card` tone 専用セレクタ側へ同じ 2 宣言を
-//! 明示し直し、他 4 tone と同じ幅制約を保つ（Bugbot 指摘、PR #3259）。
-//! `accent`/`dark`/`card` の Secondary ボタンは、上記 `color: inherit`
-//! だけでは [`fandhe_frontend_pre_styled_ui::button`] の共有 Hover
-//! state（`background: var(--fandhe-hover-bg)`、既定は淡色）を上書き
-//! できずホバー時にコントラストを失うため、`:hover` セレクタで
-//! `background: color-mix(in srgb, currentColor 16%, transparent)`
-//! へ明示的に差し替える（[`super::super::hero::hero_background_media`]
-//! と同型の手当て、codex レビュー指摘、PR #3259）。
+//! - `plain`/`badge`/`accent`/`dark`: 素の `div` へ
+//!   `.blocks-cta-centered-stack [data-blocks-cta-centered-tone="…"]`（(0,2,0)）で背景・文字色を上書き。
+//! - `card`: [`card::root`] の recipe base（(0,3,0)）より高くするため
+//!   `.blocks-cta-centered [data-scope="card"][data-part="root"][data-blocks-cta-centered-tone="card"]`
+//!   （1 クラス + 3 属性 = (0,4,0)）で上書き。
+//! - `accent`/`dark`/`card` のボタンは既定の accent 配色だと背景と同化する（Primary）・前景色が
+//!   読みにくい（Secondary）ため、`data-blocks-cta-centered-primary`/`-secondary` 属性 + tone
+//!   祖先セレクタ（(0,4,0)）で反転・継承へ上書きする。
+//! - `card` の内側 section は [`card::body`] も余白を持つため、
+//!   `.blocks-cta-centered [data-scope="card"][data-part="body"][data-blocks-cta-centered-tone="card"]`
+//!   （(0,4,0)）で `padding: 0` にして二重適用を防ぐ。
+//! - 基底ルール `[data-blocks-cta-centered-tone]` は値を問わずマッチし [`card::root`] も同じ属性を持つため
+//!   基底ルールの `padding: var(--fandhe-space-8)` 等が [`card::body`] の余白と二重適用される。
+//!   そこで `[data-blocks-cta-centered-tone]:not([data-scope="card"])` として除外する（内側 section は
+//!   `data-scope` を持たない素の `div` のため対象のまま）。
+//! - この除外で基底の詳細度が (0,1,0) から (0,2,0) に上がるため、`plain` の `padding: 0` 上書きにも
+//!   同じ `:not([data-scope="card"])` を付けて揃える（単体の (0,1,0) では基底に負ける）。
+//! - 除外で失う `card::root` の `max-inline-size: 40rem; margin-inline: auto;` は、`card` tone 専用
+//!   セレクタへ同じ 2 宣言を明示して他 4 tone と同じ幅制約を保つ。
+//! - `accent`/`dark`/`card` の Secondary は `color: inherit` だけでは
+//!   [`fandhe_frontend_pre_styled_ui::button`] の共有 Hover state（`background: var(--fandhe-hover-bg)`、
+//!   既定は淡色）を上書きできずコントラストを失うため、`:hover` で
+//!   `background: color-mix(in srgb, currentColor 16%, transparent)` に差し替える
+//!   （[`super::super::hero::hero_background_media`] と同型）。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `heading::heading` / `text::text` / `button::button` / `badge::badge` /
-//! `card::root` / `card::body` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-cta-centered-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（[`super::
-//! cta_split_actions`] と同じ判断）。素の `div`/`span` には `class` が
-//! そのまま効くため、スタック・ロゴ枠・グラデ装飾は
-//! `.blocks-cta-centered-*` クラスセレクタを使う。グリッド用のルート
-//! class（`blocks-cta-centered-stack`）は [`Block::demo_class`]
-//! （`blocks-cta-centered`）と意図的に別名にする（同名にすると
-//! `crate::blocks::insert_generated_sections` が付与する Demo ラッパーへも
-//! スタック規則が当たってしまう、イシュー #2809 で Bugbot が指摘した
-//! 不具合と同型、[`super::cta_split_actions`] モジュール doc 参照）。
+//! `heading::heading` / `text::text` / `button::button` / `badge::badge` / `card::root` /
+//! `card::body` は `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のフックは `data-blocks-cta-centered-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性
+//! セレクタで対応する。素の `div`/`span` には `class` が効くため、スタック・ロゴ枠・グラデ装飾は
+//! `.blocks-cta-centered-*` を使う。ルート class `blocks-cta-centered-stack` は
+//! [`Block::demo_class`]（`blocks-cta-centered`）と意図的に別名にする（同名だと
+//! `crate::blocks::insert_generated_sections` の Demo ラッパーへもスタック規則が当たる）。
 //!
 //! # ロゴ枠は自作の抽象幾何図形
 //!
-//! 参照元のロゴ・実ブランドは使わず、角丸の枠と抽象幾何のみの CSS で
-//! 描く（`aria-hidden="true"` を付けた素の `span`）。画像・SVG は取得しない。
+//! 参照元のロゴ・実ブランドは使わず、角丸の枠と抽象幾何のみの CSS で描く
+//! （`aria-hidden="true"` の素の `span`）。画像・SVG は取得しない。
 //!
 //! # `crate::blocks::dummy_assets` を使わない理由（コードフェンス自己完結）
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
-//! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内、クレート
-//! 外から読めるコード例として提示される）がこれを参照すると単体では
-//! コンパイルできなくなる（イシュー #2811 のレビュー指摘、[`super::
-//! cta_split_actions`] と同じ判断軸）。文言は独自に書いた架空の日本語
-//! 文言をリテラルとして直接持つ（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の Rust コードフェンス
+//! （`// blocks-code:begin`/`:end` マーカー内、クレート外から読めるコード例として提示される）が参照すると単体でコンパイルできなくなる。
+//! 文言は独自の架空の日本語リテラルを直接持つ（実企業名・実クレデンシャル・PII を含まない）。
 //!
 //! # リンクを持たない・`id`/`aria-labelledby` を出力しない
 //!
-//! ボタンのみで構成し `link`/`link-overlay` を使わないため `href="#"`
-//! 問題は生じない。`id`/`aria-labelledby` は一切出力しない
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
+//! ボタンのみで `link`/`link-overlay` を使わないため `href="#"` 問題は生じない。
+//! `id`/`aria-labelledby` は出力しない（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`
+//! 契約、`crate::blocks` モジュール doc 参照）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う。
+//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、値は一切送信されない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -457,7 +418,7 @@ mod tests {
     /// 配色の適用対象、モジュール doc「tone 上書きの詳細度 (0,4,0)」節）と
     /// 内側 section（基底ルールの flex レイアウト適用対象）の 2 箇所に
     /// 属性が付くため 2 回、他の 4 tone は素の section 1 箇所のみのため
-    /// 1 回出現する（イシュー #3224 PR #3259 レビュー指摘の回帰防止）。
+    /// 1 回出現する。
     #[test]
     fn demo_renders_five_tones() {
         let html = render(&demo());
@@ -505,8 +466,8 @@ mod tests {
     /// 基底ルール `[data-blocks-cta-centered-tone]` は属性の値を問わず
     /// マッチするため、`:not([data-scope="card"])` で [`card::root`]（`data-
     /// scope="card"` を持つ）を対象から除外し、[`card::body`] の padding と
-    /// 二重適用されないことを固定する（PR #3259 codex/Bugbot レビュー指摘、
-    /// イシュー #3224、モジュール doc「tone 上書きの詳細度 (0,4,0)」節）。
+    /// 二重適用されないことを固定する（モジュール doc「tone 上書きの
+    /// 詳細度 (0,4,0)」節）。
     #[test]
     fn base_tone_rule_excludes_card_root() {
         assert!(LAYOUT_CSS.contains(r#"[data-blocks-cta-centered-tone]:not([data-scope="card"])"#));
@@ -514,8 +475,8 @@ mod tests {
 
     /// `plain` tone の `padding: 0` 上書きセレクタが基底ルール
     /// `[data-blocks-cta-centered-tone]:not([data-scope="card"])`（詳細度
-    /// (0,2,0)）と同じ詳細度を持つことを固定する（codex/Bugbot レビュー
-    /// 指摘、PR #3259）。`[data-blocks-cta-centered-tone="plain"]` 単体
+    /// (0,2,0)）と同じ詳細度を持つことを固定する。
+    /// `[data-blocks-cta-centered-tone="plain"]` 単体
     /// （詳細度 (0,1,0)）のままでは基底ルールの `padding:
     /// var(--fandhe-space-8)` に負け、背景なしの plain インスタンスへ
     /// 余白が残ってしまう。
@@ -529,8 +490,7 @@ mod tests {
     /// [`fandhe_frontend_pre_styled_ui::button`] の共有 Hover state が
     /// 適用する `background: var(--fandhe-hover-bg)`（既定は淡色の
     /// `--fandhe-palette-muted`）をそのまま残すと、継承した明色の文字と
-    /// 重なりコントラストを失う（PR #3259 codex レビュー指摘、イシュー
-    /// #3224）。[`super::super::hero::hero_background_media`] の
+    /// 重なりコントラストを失う。[`super::super::hero::hero_background_media`] の
     /// `:hover { background: color-mix(in srgb, currentColor 16%,
     /// transparent) }` と同型の上書きで、hover 背景を「現在の面色 +
     /// currentColor の薄い重ね」に固定しコントラストを維持する。
@@ -553,8 +513,7 @@ mod tests {
     /// `data-scope="card"` を持つため）ので、他 4 tone と同じ
     /// `max-inline-size: 40rem; margin-inline: auto;` を [`card::root`]
     /// 側の専用セレクタへ明示しないと card インスタンスだけ幅制約なしで
-    /// 伸びてしまう（PR #3259 Cursor Bugbot レビュー指摘、イシュー
-    /// #3224）。
+    /// 伸びてしまう。
     #[test]
     fn card_root_keeps_width_constraint() {
         let needle = "\

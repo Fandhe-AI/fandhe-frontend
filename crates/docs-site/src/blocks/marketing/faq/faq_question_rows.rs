@@ -1,65 +1,51 @@
-//! `faq-question-rows` block（イシュー #2844。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R0926 を主参照とし、R0469
-//! （上罫線区切り・本文内リンク）を差分として集約した合成例。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （[`super::faq_accordion_centered`] と同じライセンス上の転記制限、
-//! 対応表 ID のみを記す）。
+//! `faq-question-rows` block（対応表 ID R0926 を主参照とし、R0469（上罫線区切り・本文内リンク）を差分として
+//! 集約した合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （[`super::faq_accordion_centered`] と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `separator` / `link` の 4 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、
+//! `heading` / `text` / `separator` / `link` の 4 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウト
 //!
-//! 見出しの下に Q&A を 1 行ずつ罫線で区切って縦に並べる。各行は
-//! `>= 64rem` で質問を左 5/12・回答を右 7/12 の 2 列（`grid-template-columns:
-//! minmax(0,5fr) minmax(0,7fr)`）に、それ未満では縦積みにする（モバイル
-//! ファースト、既存 block で最も多い breakpoint に揃える）。罫線は各行の
-//! **上**に 1 本引く（R0469 方式）。最後の行の下には引かない。
+//! 見出しの下に Q&A を 1 行ずつ罫線で区切って縦に並べる。各行は `>= 64rem` で質問を左 5/12・回答を右 7/12 の
+//! 2 列（`grid-template-columns: minmax(0,5fr) minmax(0,7fr)`）、それ未満では縦積み（モバイルファースト、
+//! 既存 block で最も多い breakpoint に揃える）。罫線は各行の**上**に 1 本引く（R0469 方式）。
+//! 最後の行の下には引かない。
 //!
 //! # `<dl>` を使わない理由
 //!
-//! `<hr>`（[`separator::separator`]）は `<dl>` の直接の子にも、`dt`/`dd`
-//! をまとめた `div` グループの中にも置けない。また `dt` の中に見出し要素
-//! （`<h4>` 等）は置けない。行は素の `div` にし、質問は
-//! [`heading::heading`]（`H4`）にすることで、見出しナビゲーションから
-//! 質問へ直接飛べるようにする（`docs/policy/intentional-non-adoption.md`
-//! の UI 部品責務境界とは別の、意味論上の制約に基づく判断）。
+//! `<hr>`（[`separator::separator`]）は `<dl>` の直接の子にも、`dt`/`dd` をまとめた `div` グループの中にも
+//! 置けない。また `dt` の中に見出し要素（`<h4>` 等）は置けない。行は素の `div` にし、質問は
+//! [`heading::heading`]（`H4`）にして、見出しナビゲーションから質問へ直接飛べるようにする
+//! （`docs/policy/intentional-non-adoption.md` の UI 部品責務境界とは別の、意味論上の制約に基づく判断）。
 //!
 //! # 回答内リンク
 //!
-//! [`link::root`] を `styled_text::text` の children へ埋め込み、段落内の
-//! インラインリンクとして表現する（R0469 由来）。`variant:
-//! LinkVariant::Underline` にして本文中でもリンクと分かるようにする。
-//! href はサイト内に実在する相対パス（`../../guides/`・`../../api/`）の
-//! みを使い、`linkcheck`（`crates/docs-site/tests/`）が実在性を
-//! fail-closed に検証する。`href="#"` と外部 URL は使わない。リンクは
-//! 一部の行のみに入れ、リンクなしの行も残す（両方の書き方ができることを
-//! 示すため）。
+//! [`link::root`] を `styled_text::text` の children へ埋め込み、段落内のインラインリンクとして表現する
+//! （R0469 由来）。`variant: LinkVariant::Underline` にして本文中でもリンクと分かるようにする。href は
+//! サイト内に実在する相対パス（`../../guides/`・`../../api/`）のみで、`linkcheck`
+//! （`crates/docs-site/tests/`）が実在性を fail-closed に検証する。`href="#"` と外部 URL は使わない。
+//! リンクは一部の行のみに入れ、リンクなしの行も残す（両方の書き方ができることを示すため）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! [`heading::heading`]/[`styled_text::text`]/[`link::root`]/
-//! [`separator::separator`] はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-faq-question-rows-*` 属性で渡す（[`super::
-//! faq_accordion_centered`] と同じ回避方法）。素の `div` には `class` が
-//! そのまま効くため `.blocks-faq-question-rows-*` クラスセレクタを使う。
+//! [`heading::heading`]/[`styled_text::text`]/[`link::root`]/[`separator::separator`] は `drop_class_attr` で
+//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のフックは `data-blocks-faq-question-rows-*`
+//! 属性で渡す（[`super::faq_accordion_centered`] と同じ回避方法）。素の `div` には `class` が効くため
+//! `.blocks-faq-question-rows-*` を使う。
 //!
 //! # 文言
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない（Markdown
-//! のコードフェンスが単体でも読めるコード例であり続けるため、
-//! [`super::faq_accordion_centered`] と同じ判断）。架空の日本語 Q&A を
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない（Markdown のコードフェンスが単体でも
+//! 読めるコード例であり続けるため、[`super::faq_accordion_centered`] と同じ判断）。架空の日本語 Q&A を
 //! `const` 配列で持つ（実在の企業名・個人情報は含まない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

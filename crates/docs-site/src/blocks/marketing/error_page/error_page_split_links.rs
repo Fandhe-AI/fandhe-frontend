@@ -1,76 +1,56 @@
-//! `error-page-split-links` block（イシュー #2842。親トラッキング #2807
-//! 「Blocks マーケティング B」配下。対応表 ID R0583 を主参照・集約元とする
-//! 合成例。本文 + 案内リンクの 2 カラム 404）。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! `error-page-split-links` block（対応表 ID R0583 を主参照・集約元とする合成例。本文 + 案内リンクの
+//! 2 カラム 404）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品（イシュー候補の `link` は使わない）
 //!
-//! `empty-state` / `heading` / `text` / `item` / `icon` の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! イシュー本文が候補に挙げる `link` はあえて使わない。案内リンク 1 行は
-//! アイコン・ラベル・説明文を持つ複合行全体がクリック対象になる必要が
-//! あるが、[`fandhe_frontend_pre_styled_ui::item::root`] に `href` を渡した
-//! `<a>` の中へさらに [`fandhe_frontend_pre_styled_ui::link::root`]（同じく
-//! `<a>` を描画する）を入れ子にすると不正な HTML（`<a>` の入れ子）になる。
-//! `link::root` を `item::title` の中だけに限定する案も検討したが、それでは
-//! 行の大半（アイコン・説明文）がクリックできなくなる。よって各行は
-//! [`fandhe_frontend_pre_styled_ui::item::root`] の `href` 経路だけで組み、
-//! `link` は宣言しない（`error_page_centered.rs` が `button` を撤去した
-//! 判断と同型: 部品候補のうち構造上使えないものを外し、モジュール doc に
-//! 理由を残す）。
+//! `empty-state` / `heading` / `text` / `item` / `icon` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。イシュー本文が候補に挙げる `link` はあえて使わない。
+//! 案内リンク 1 行はアイコン・ラベル・説明文を持つ複合行全体がクリック対象になる必要があるが、
+//! [`fandhe_frontend_pre_styled_ui::item::root`] に `href` を渡した `<a>` の中へさらに
+//! [`fandhe_frontend_pre_styled_ui::link::root`]（同じく `<a>`）を入れ子にすると不正な HTML になる。
+//! `link::root` を `item::title` の中だけに限定する案は、行の大半（アイコン・説明文）がクリックできなく
+//! なるため採らない。よって各行は `item::root` の `href` 経路だけで組み、`link` は宣言しない
+//! （`error_page_centered.rs` が `button` を撤去した判断と同型: 構造上使えない部品候補を外し、理由を残す）。
 //!
-//! # 構成（`item::group` による右カラム、`indicator`/`actions` を持たない
-//! 左カラム）
+//! # 構成（`item::group` による右カラム、`indicator`/`actions` を持たない左カラム）
 //!
-//! 左カラムは [`fandhe_frontend_pre_styled_ui::empty_state::root`] の直下に
-//! `content`（タグライン・見出し・説明のみ）を置き、`indicator`
-//! （装飾グリフ）・`actions`（ボタン群）は使わない。案内リンクは
-//! ボタン群ではなく独立した右カラムのため。
-//!
-//! 右カラムは [`fandhe_frontend_pre_styled_ui::item::group`]
-//! （`role="group"` + `aria-label="Helpful links"`）でまとめた 3 行の
-//! [`fandhe_frontend_pre_styled_ui::item::root`]。各行は
-//! `media`（アイコン）+ `content`（`title`/`description`）+
-//! `actions`（末尾のシェブロン、装飾のため `aria-hidden`）で構成する。
+//! 左カラムは [`fandhe_frontend_pre_styled_ui::empty_state::root`] の直下に `content`（タグライン・見出し・
+//! 説明のみ）を置き、`indicator`（装飾グリフ）・`actions`（ボタン群）は使わない。案内リンクはボタン群ではなく
+//! 独立した右カラムのため。右カラムは [`fandhe_frontend_pre_styled_ui::item::group`]（`role="group"` +
+//! `aria-label="Helpful links"`）でまとめた 3 行の [`fandhe_frontend_pre_styled_ui::item::root`]。各行は
+//! `media`（アイコン）+ `content`（`title`/`description`）+ `actions`（末尾のシェブロン、装飾のため
+//! `aria-hidden`）で構成する。
 //!
 //! # レイアウト（狭い幅は 1 カラム、`64rem` 以上で 2 カラム）
 //!
-//! `.blocks-error-page-split-links-root` は既定で 1 カラムの縦積み
-//! （本文の下にリンク群が続く）。`@media (min-width: 64rem)` で 2 カラムに
-//! 切り替える。テーマのブレークポイントトークンは `@media` 条件式の中では
-//! 解決できないため、`cta_feature_links.rs`/`contact_split_form_info.rs` と
-//! 同じリテラル値（`64rem`）を使う。
+//! `.blocks-error-page-split-links-root` は既定で 1 カラムの縦積み（本文の下にリンク群）。
+//! `@media (min-width: 64rem)` で 2 カラムに切り替える。テーマのブレークポイントトークンは `@media`
+//! 条件式の中では解決できないため、`cta_feature_links.rs`/`contact_split_form_info.rs` と同じリテラル
+//! （`64rem`）を使う。
 //!
 //! # 遷移先の方針（参照元の「ブログ」を「examples」へ置き換え）
 //!
-//! 遷移先はすべて実在する docs サイト内のページにし、表示文言と遷移先が
-//! 食い違わないようにする（`error_page_centered.rs` の codex レビュー
-//! 是正、イシュー #2837 PR #3212 と同じ教訓）。参照元の 3 件目「ブログ」に
-//! 相当するセクションは docs サイトに存在しないため、代わりに
-//! `/examples/` を使う（`blog_grid_image.rs` の前例と同じく、存在しない
-//! セクションは作り込まず既存のセクションだけで構成する）。`href="#"` は
-//! 使わない。
+//! 遷移先はすべて実在する docs サイト内のページにし、表示文言と遷移先が食い違わないようにする
+//! （`error_page_centered.rs` と同じ判断）。参照元の 3 件目「ブログ」に相当するセクションは docs サイトに
+//! 存在しないため、代わりに `/examples/` を使う（`blog_grid_image.rs` の前例と同じく、存在しないセクションは
+//! 作り込まず既存のセクションだけで構成する）。`href="#"` は使わない。
 //!
-//! - ホーム → `"../../"`（本 block のページ `/blocks/
-//!   error-page-split-links/` から見た `/` への相対参照）
+//! - ホーム → `"../../"`（本 block のページ `/blocks/error-page-split-links/` から見た `/` への相対参照）
 //! - ドキュメント → `"../../guides/"`
 //! - examples → `"../../examples/"`
 //!
 //! # アイコンは自作の単純図形
 //!
-//! 参照元のアイコン（外部アイコンセットのパスデータ）は転記しない
-//! （ライセンス上の転記制限、`contact_image_info.rs` の `geo_icon` と同型の
-//! 判断）。家（ホーム）・書類（ガイド）・並んだ枠（examples）・右向き
-//! シェブロン（行末、装飾）の 4 種を自前の単純な線画で描く。
+//! 参照元のアイコン（外部アイコンセットのパスデータ）は転記しない（ライセンス上の転記制限、
+//! `contact_image_info.rs` の `geo_icon` と同型）。家（ホーム）・書類（ガイド）・並んだ枠（examples）・
+//! 右向きシェブロン（行末、装飾）の 4 種を自前の単純な線画で描く。
 //!
 //! # `id` を出力しない・`<form>` を持たない・送信処理を行わない
 //!
-//! 他の block と同じく `id` 属性は一切出力しない。`crate::blocks` モジュール
-//! doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo
-//! はフォーム・状態機械を持たない静的な合成例である。文言はすべて架空の
-//! ダミーであり、実企業名・実クレデンシャル・PII を含まない。
+//! 他の block と同じく `id` 属性は出力しない。`crate::blocks` モジュール doc「`<form>` を使わない」節・
+//! 「セキュリティ不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。文言はすべて架空の
+//! ダミーで、実企業名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -284,7 +264,7 @@ pub const BLOCK: Block = Block {
 /// 本 block は左寄せにするため、`root` は `data-blocks-*-message` 属性、
 /// `content` は `class="blocks-error-page-split-links-content"` を combinator
 /// にして詳細度 (0,3,0) の上書きセレクタにする（`error_page_centered.rs` の
-/// `actions` 上書きと同型の判断、Bugbot 指摘 PR #3212 の教訓を踏襲）。
+/// `actions` 上書きと同型の判断）。
 ///
 /// 右カラム（[`fandhe_frontend_pre_styled_ui::item::group`]）は gap を
 /// 持たないため、`[data-scope="item"][data-part="group"]
@@ -368,8 +348,7 @@ mod tests {
 
     /// 左カラム（empty-state）・右カラム（item group）の上書きセレクタが
     /// (0,3,0) の複合セレクタのまま残っており、単一クラス/属性だけの
-    /// (0,2,0) 以下へ後退していないことを固定する（Bugbot 指摘の教訓、
-    /// PR #3212 と同型のリグレッション防止）。
+    /// (0,2,0) 以下へ後退していないことを固定する。
     #[test]
     fn overrides_outrank_specificity() {
         assert!(LAYOUT_CSS.contains(
