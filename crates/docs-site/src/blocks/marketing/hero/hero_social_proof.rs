@@ -1,55 +1,49 @@
-//! `hero-social-proof` block（イシュー #2790。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、Marketing / Hero カテゴリへの追加）。
+//! `hero-social-proof` block（Marketing / Hero カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 参照は R0553（1 件集約、並記なし）。文言・配色・装飾は持ち込まず、
-//! 既存トーン（`hero_editorial_stagger` 等）に揃えた独自の架空文で
-//! 再実装する。
+//! 参照は R0553（1 件集約、並記なし）。文言・配色・装飾は持ち込まず、既存トーン
+//! （`hero_editorial_stagger` 等）に揃えた独自の架空文で再実装する。
 //!
 //! # レイアウト
 //!
-//! 中央寄せでタグライン（badge）→ 見出し → リード文 → CTA ボタン群を
-//! 縦に並べ、その下に「重なりアバター群 + 星評価 + 利用者数の短文」を
-//! 1 行にまとめた社会的証明行を置く。`sm`（640px = 40rem）未満では
-//! 社会的証明行を縦積みにする（[`LAYOUT_CSS`] 参照）。
+//! 中央寄せでタグライン（badge）→ 見出し → リード文 → CTA ボタン群を縦に並べ、
+//! その下に「重なりアバター群 + 星評価 + 利用者数の短文」を 1 行にまとめた
+//! 社会的証明行を置く。`sm`（640px = 40rem）未満では社会的証明行を縦積みにする
+//! （[`LAYOUT_CSS`] 参照）。
 //!
 //! # 使用部品
 //!
-//! `badge`（タグライン） / `heading`（見出し） / `text`（リード文・
-//! 利用者数の短文） / `button`（CTA 2 個） / `avatar`（重なりアバター群、
-//! イニシャルのみの fallback 表示） / `rating_group`
-//! （星評価、readonly）の 6 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約）。
+//! `badge`（タグライン） / `heading`（見出し） / `text`（リード文・利用者数の短文）
+//! / `button`（CTA 2 個） / `avatar`（重なりアバター群、イニシャルのみの fallback
+//! 表示） / `rating_group`（星評価、readonly）の 6 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約）。
 //!
 //! # 星評価は readonly（他ユーザーの平均評価を表す静的表示）
 //!
-//! `showcase.rs::rating_group_section` の readonly 構成と同型。フォーム
-//! 送信値ではないため `hidden_input` は出力しない。
+//! `showcase.rs::rating_group_section` の readonly 構成と同型。フォーム送信値では
+//! ないため `hidden_input` は出力しない。
 //!
 //! # アバター群を `aria-hidden` にする a11y 判断
 //!
-//! `avatar::group` は装飾（人物を特定しない）のため `aria-hidden="true"`
-//! を付与する。アクセシブルな情報は隣接する [`text`]（利用者数の短文）
-//! から供給する（`banner_announcement_pill` と同じ判断軸）。
+//! `avatar::group` は装飾（人物を特定しない）のため `aria-hidden="true"` を付与する。
+//! アクセシブルな情報は隣接する [`text`]（利用者数の短文）から供給する
+//! （`banner_announcement_pill` と同じ判断軸）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/
-//! `avatar::root`/`rating_group::root` はいずれも `drop_class_attr` に
-//! より呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! CSS フックは `data-blocks-hero-social-proof-*` 属性で渡す。一方 Demo
-//! 骨格を組む素の `div`/`avatar::group` には `class` が効くため、
-//! `.blocks-hero-social-proof-*` クラスセレクタを使う
-//! （`hero_editorial_stagger` モジュール doc「CSS フックの選び方」節と
-//! 同じ判断軸）。
+//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/`avatar::root`/
+//! `rating_group::root` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
+//! 黙って除去するため、CSS フックは `data-blocks-hero-social-proof-*` 属性で渡す。
+//! Demo 骨格を組む素の `div`/`avatar::group` には `class` が効くので
+//! `.blocks-hero-social-proof-*` を使う（`hero_editorial_stagger` モジュール doc
+//! 「CSS フックの選び方」節と同じ判断軸）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>`
-//! を出力しない。CTA ボタンは `button::button` の既定 `type="button"`
-//! のまま用いる。文言・数字はすべて架空のものであり、実企業名・実サービス
-//! 名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。文言・数字は
+//! すべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

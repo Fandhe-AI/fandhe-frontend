@@ -1,21 +1,18 @@
-//! `hero-search` block（イシュー #2789。親トラッキング #2730「Blocks
-//! 目的別パーツ拡充ツリー」配下、Phase 1（#2738、マーケティング A）に
-//! 属する。対応表 ID R0131（基準形）/ R0130（検索欄のみの最小形）/
-//! R0192（タグライン付き見出し + 検索欄）を集約した 3 形として合成する。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`hero_email_signup` と同じライセンス上の転記制限、対応表 ID のみを
-//! 記す）。
+//! `hero-search` block（Phase 1 マーケティング A）。対応表 ID R0131（基準形）/
+//! R0130（検索欄のみの最小形）/ R0192（タグライン付き見出し + 検索欄）を集約した
+//! 3 形として合成する。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`hero_email_signup` と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `field` / `input_group` / `input` /
-//! `button` / `link` / `icon` / `visually_hidden` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新規 UI 部品は作らない。
+//! `badge` / `heading` / `text` / `field` / `input_group` / `input` / `button` /
+//! `link` / `icon` / `visually_hidden` の 10 部品を合成する（[`BLOCK`] の `parts`
+//! に一致させる契約）。新規 UI 部品は作らない。
 //!
 //! # 3 形を 1 つの Demo に並記する
 //!
-//! [`super::hero_email_signup`] と同型に、3 形を [`stage`] でキャプションを
-//! 付けながら [`demo`] 1 つの中へ縦に並べる。
+//! [`super::hero_email_signup`] と同型に、3 形を [`stage`] でキャプションを付けながら
+//! [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -25,54 +22,51 @@
 //!
 //! # `<form>` を使わない・検索処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。検索ボタンは `type="button"`（[`button::button`] の既定
-//! 契約）のまま送信先・検索処理を持たず、実際の検索・遷移は利用者自身の
-//! Rust/JS コードで実装する（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。検索
+//! ボタンは `type="button"`（[`button::button`] の既定契約）のまま送信先・検索処理を
+//! 持たず、検索・遷移は利用者自身の Rust/JS コードで実装する
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # 可視ラベルの代わりに `visually_hidden` + `<label for>`
 //!
 //! [`super::hero_email_signup`] と同じ判断軸で、可視ラベルを出さず
-//! [`visually_hidden::root`] で包んだ [`field::label`] により検索欄の
-//! アクセシブル名を `<label for>` の関連付けで確保する。
+//! [`visually_hidden::root`] で包んだ [`field::label`] により検索欄のアクセシブル名を
+//! `<label for>` の関連付けで確保する。
 //!
 //! # 検索アイコンは自作の幾何アイコン
 //!
-//! [`super::hero_terminal`] や `contact_info_columns::geo_icon` と同型の
-//! 単純な円 + 柄の 2 path で虫眼鏡を描く（lucide 等の既存アイコンセットの
-//! path を複製しない）。隣に検索ボタンがあるため装飾扱い
-//! （`IconProps::label` は `None` のまま `aria-hidden="true"`）とする。
+//! [`super::hero_terminal`] や `contact_info_columns::geo_icon` と同型の単純な円 + 柄の
+//! 2 path で虫眼鏡を描く（lucide 等の既存アイコンセットの path を複製しない）。
+//! 隣に検索ボタンがあるため装飾扱い（`IconProps::label` は `None` のまま
+//! `aria-hidden="true"`）とする。
 //!
 //! # `id` は 3 インスタンス分すべて別値にする
 //!
-//! 3 インスタンスは同一 Demo 内へ並記するため、`FieldProps::id`
-//! （ラベル `for`/input `id` の関連付け元）を suffix で分ける
+//! 3 インスタンスは同一 Demo 内へ並記するため、`FieldProps::id`（ラベル `for`/
+//! input `id` の関連付け元）を suffix で分ける
 //! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
 //! `crate::blocks` モジュール doc 参照）。
 //!
 //! # トピックリンクは固定パス・`href="#"` を使わない
 //!
-//! `error_page_popular_links` と同じく、`link::root` の `href` は
-//! `href="#"` を使わず本サイト内の実在パス（同サイト相対パス）を渡す。
+//! `error_page_popular_links` と同じく、`link::root` の `href` は `href="#"` を使わず
+//! 本サイト内の実在パス（同サイト相対パス）を渡す。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`field::root`/
-//! `input::input`/`input_group::root`/`input_group::addon`/
-//! `button::button`/`icon::icon`/`link::root`/`visually_hidden::root` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-hero-search-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
-//! セレクタで対応する。素の `div`/`p` には `class` がそのまま効くため、
-//! 配置は `.blocks-hero-search-*` クラスセレクタで行う。
+//! `badge::badge`/`heading::heading`/`text::text`/`field::root`/`input::input`/
+//! `input_group::root`/`input_group::addon`/`button::button`/`icon::icon`/
+//! `link::root`/`visually_hidden::root` は `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を黙って除去するため、Demo 固有のフックは
+//! `data-blocks-hero-search-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで
+//! 対応する。素の `div`/`p` には `class` が効くので、配置は `.blocks-hero-search-*`
+//! で行う。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例。
+//! 文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -486,8 +480,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains('<'));
     }
 
-    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

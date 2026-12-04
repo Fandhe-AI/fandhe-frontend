@@ -1,14 +1,13 @@
-//! `hero-background-media` block（イシュー #2781。`crate::blocks::marketing::
-//! hero` カテゴリ 5 件目）。
+//! `hero-background-media` block（`crate::blocks::marketing::hero` カテゴリ 5 件目）。
 //!
 //! # 出典に関する注記
 //!
 //! 主参照は中央寄せの背景メディア hero（R0551 基準形）。「下寄せ + 見出しと
 //! 本文を lg 以上で 2 列」（R0547）・「動画背景 + 下寄せ見出し」（R0133）・
-//! 「動画背景の静的プレースホルダ化」（R0546）は形 B（下寄せ 2 列）へ
-//! 集約する。動画背景は無 JS の docs サイトでは再生できないため、
-//! いずれの形も静止画プレースホルダで代替する（対応表 ID のみを記す。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない）。
+//! 「動画背景の静的プレースホルダ化」（R0546）は形 B（下寄せ 2 列）へ集約する。
+//! 動画背景は無 JS の docs サイトでは再生できないため、いずれの形も静止画
+//! プレースホルダで代替する（対応表 ID のみを記す。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない）。
 //!
 //! # 使用部品
 //!
@@ -25,70 +24,57 @@
 //! # 背景画像は共通ダミー素材・詳細度対策
 //!
 //! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン
-//! 背景タイル SVG）を両形で使い回す（動画背景の静的プレースホルダとしても
-//! 兼用する）。`image::image` の recipe が持つ base 宣言
-//! `[data-scope="image"][data-part="root"] { height: auto; ... }`
-//! （詳細度 0,2,0）に確実に勝つため、`[`super::super::error_page::
-//! error_page_background_image`] と同じく base と同じ 2 属性セレクタへ
-//! 前置した本 block 固有フックで `height: 100%` を上書きする（PR #3207 の
-//! 教訓）。
+//! 背景タイル SVG）を両形で使い回す。`image::image` の recipe が持つ base 宣言
+//! `[data-scope="image"][data-part="root"] { height: auto; ... }`（詳細度 0,2,0）
+//! に勝つため、[`super::super::error_page::error_page_background_image`] と同じく
+//! base と同じ 2 属性セレクタへ前置した本 block 固有フックで `height: 100%` を
+//! 上書きする。
 //!
 //! # 暗幕は `color-mix` + トークンで作る（白文字を直書きしない）
 //!
-//! 背景画像の上へ `--fandhe-color-fg` を `color-mix()` で半透明化した
-//! スクリムを重ね、コンテンツは `--fandhe-color-bg` トークンで描く。
-//! ライトテーマでは前景色（既定は暗色）の幕の上に背景色（既定は明色）の
-//! 文字が乗り「暗幕 + 明るい文字」になるが、ダークテーマでは前景/背景の
-//! 意味が反転するため「明るい幕 + 暗い文字」に反転する。色リテラル
-//! （`#`/`white` 等）は使わず、可読性の確保は完全にトークンへ委ねる
-//! 設計上の既知の挙動であり、原稿の差分メモにも明記する。
+//! 背景画像の上へ `--fandhe-color-fg` を `color-mix()` で半透明化したスクリムを
+//! 重ね、コンテンツは `--fandhe-color-bg` トークンで描く。ライトテーマでは
+//! 前景色（既定は暗色）の幕の上に背景色（既定は明色）の文字が乗り「暗幕 + 明るい文字」、
+//! ダークテーマでは前景/背景の意味が反転して「明るい幕 + 暗い文字」になる。色リテラル（`#`/`white` 等）は使わず、
+//! 可読性はトークンへ委ねる設計上の既知の挙動であり、原稿の差分メモにも明記する。
 //!
 //! # secondary CTA の反転色も詳細度対策が要る
 //!
-//! `[data-blocks-hero-background-media-cta-secondary]` 単体（属性セレクタ
-//! 1 個、詳細度 0,1,0）では `button::button` の Outline variant セレクタ
+//! `[data-blocks-hero-background-media-cta-secondary]` 単体（詳細度 0,1,0）は
+//! `button::button` の Outline variant セレクタ
 //! `[data-scope="button"][data-part="root"].fd-button--variant-outline`
-//! （属性 2 個 + クラス 1 個、詳細度 0,3,0）に確実に負け、反転スクリム上で
-//! secondary ボタンが `--fandhe-palette`（既定 accent）のまま残ってしまう。
-//! 上記「背景画像は共通ダミー素材」節と同じ理由・同じ解法（base と同じ
-//! セレクタへ前置する）で、こちらは `[data-scope="button"][data-part=
-//! "root"]` を前置して詳細度 0,3,0 に揃える（同値のため `!important` は
-//! 使わない。CSS 出力順は showcase の `pre-styled-ui.css` → blocks の
-//! `assets/blocks.css` の順で `<link>` するため（`crate::build` 参照）、
-//! 同値セレクタは後勝ちで確実に本 block 側が勝つ。同型の判断は
-//! `fandhe_frontend_pre_styled_ui::marquee` の「0,2,0 でソース順末尾に出る
-//! ため `!important` なしで確実に後勝ちする」注記と同じ）。
+//! （属性 2 個 + クラス 1 個、詳細度 0,3,0）に負け、反転スクリム上で secondary ボタンが
+//! `--fandhe-palette`（既定 accent）のまま残る。「背景画像は共通ダミー素材」節と
+//! 同じ解法で `[data-scope="button"][data-part="root"]` を前置して 0,3,0 に揃える。
+//! 同値のため `!important` は使わない（CSS 出力順は `pre-styled-ui.css` →
+//! blocks の `assets/blocks.css` で、同値セレクタは後勝ちになる。`crate::build` 参照。
+//! 同型の判断は `fandhe_frontend_pre_styled_ui::marquee` の「0,2,0 でソース順末尾に
+//! 出るため `!important` なしで確実に後勝ちする」注記と同じ）。
 //!
 //! # bottom-split の `split-side` にも gap が要る
 //!
-//! `text::text` の recipe は既定で `margin: 0` を持つため、`.blocks-hero-
-//! background-media-split-side`（lead 文 + CTA 群を包む div）に gap を
-//! 与えないと両者が密着する。centered バリアントの
-//! `.blocks-hero-background-media-content` は既に `gap: 1rem` を持つため、
-//! 対称性のため `.blocks-hero-background-media-split-side` にも同じ
+//! `text::text` の recipe は既定で `margin: 0` のため、`.blocks-hero-background-media-split-side`
+//! （lead 文 + CTA 群を包む div）に gap が無いと両者が密着する。centered の
+//! `.blocks-hero-background-media-content`（`gap: 1rem`）と対称に
 //! `display: grid; gap: 1rem;` を与える。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/
-//! `image::image` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、本 block 固有のフックは
-//! `data-blocks-hero-background-media-*` の `data-*` 属性で渡す
-//! （`crate::blocks` モジュール doc と同じ判断軸）。素の `div` には
-//! `class` がそのまま効くため、レイアウト・背景レイヤーは
-//! `.blocks-hero-background-media-*` クラスセレクタで扱う。
+//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/`image::image` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去するため、
+//! 固有フックは `data-blocks-hero-background-media-*` の `data-*` 属性で渡す
+//! （`crate::blocks` モジュール doc と同じ判断軸）。素の `div` には `class` が
+//! 効くので、レイアウト・背景レイヤーは `.blocks-hero-background-media-*` で扱う。
 //!
 //! # アニメーションを持たない
 //!
-//! 要件どおり、背景・暗幕・コンテンツのいずれも `animation`/`transition`
-//! を持たない静的な合成である。
+//! 背景・暗幕・コンテンツのいずれも `animation`/`transition` を持たない静的な合成。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。文言はすべて架空のものであり、実企業名・実サービス名・
-//! 実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。文言はすべて
+//! 架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

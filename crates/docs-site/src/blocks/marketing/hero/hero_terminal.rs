@@ -1,50 +1,45 @@
-//! `hero-terminal` block（イシュー #2546。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ の hero sections に相当する合成例）。
+//! `hero-terminal` block（Motion+ の hero sections に相当する合成例）。
 //!
 //! # 出典に関する注記
 //!
-//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系、
-//! #2530/#2476）からの純追加である。Motion+ ではなく着想のみを参照し、
-//! Rust/CSS で独自に再実装する（`docs/design/motion-reference-adoption-
-//! policy.md` §9 準拠）。
+//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系）からの
+//! 純追加。Motion+ ではなく着想のみを参照し、Rust/CSS で独自に再実装する
+//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠）。
 //!
 //! # 使用部品
 //!
-//! `code`（コマンド行）/ `kbd`（ヒント表示 1 個）の 2 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。`text_reveal::typewriter`
-//! は単体の Themes ページを持たないため `parts` には列挙しない
-//! （`text_reveal`/`cursor` を `parts` に列挙しない先例と同じ判断）。
+//! `code`（コマンド行）/ `kbd`（ヒント表示 1 個）の 2 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約）。`text_reveal::typewriter` は単体の Themes ページを
+//! 持たないため `parts` には列挙しない（`text_reveal`/`cursor` を `parts` に列挙
+//! しない先例と同じ判断）。
 //!
 //! # 行の順送りは時間軸 stagger（`hero_editorial_stagger` と同型）
 //!
-//! ページ先頭に置かれる hero である前提のため、[`super::
-//! hero_editorial_stagger`] と同じ時間軸 stagger（
-//! [`fandhe_frontend_pre_styled_ui::recipe::stagger_index_style`] が書く
-//! `--fandhe-motion-stagger-index` を `animation-delay: calc(...)` へ乗せ、
-//! [`fandhe_frontend_pre_styled_ui::motion::FADE_IN_KEYFRAMES_NAME`] を
-//! 使う）で各行をフェードインさせる。
+//! ページ先頭に置かれる hero である前提のため、[`super::hero_editorial_stagger`] と
+//! 同じ時間軸 stagger（[`fandhe_frontend_pre_styled_ui::recipe::stagger_index_style`]
+//! が書く `--fandhe-motion-stagger-index` を `animation-delay: calc(...)` へ乗せ、
+//! [`fandhe_frontend_pre_styled_ui::motion::FADE_IN_KEYFRAMES_NAME`] を使う）で
+//! 各行をフェードインさせる。
 //!
 //! # 最終行の typewriter は docs-site 上では静的表示
 //!
-//! [`fandhe_frontend_pre_styled_ui::text_reveal::typewriter`] は
-//! マークアップ（[`fandhe_frontend_pre_styled_ui::text_reveal::
-//! TYPEWRITER_ATTR`] opt-in 属性）のみを供給し、実際の 1 文字ずつの文字
-//! 送りは `fandhe_frontend_wasm_full::text_animation` が担う（`text_reveal`
-//! モジュール doc「3 種の役割分担」節）。docs-site は JS ハイドレーション
-//! を行わないため、本 Demo では最終行のテキストが最初から静的に表示される
-//! （`fd-text-reveal__display` 表示レイヤーの初期値がそのまま見える、
+//! [`fandhe_frontend_pre_styled_ui::text_reveal::typewriter`] はマークアップ
+//! （[`fandhe_frontend_pre_styled_ui::text_reveal::TYPEWRITER_ATTR`] opt-in 属性）
+//! のみを供給し、1 文字ずつの文字送りは `fandhe_frontend_wasm_full::text_animation`
+//! が担う（`text_reveal` モジュール doc「3 種の役割分担」節）。docs-site は JS
+//! ハイドレーションを行わないため、本 Demo では最終行のテキストが最初から静的に
+//! 表示される（`fd-text-reveal__display` 表示レイヤーの初期値がそのまま見える。
 //! `text_reveal` モジュール doc「マークアップ契約」節参照）。
 //!
 //! # コマンド文字列は無害な架空コマンド
 //!
 //! 表示するコマンドはすべて本フレームワーク自身の CLI・一般的な Rust
-//! ツールチェインのみで、実在の秘密情報・URL・トークンらしき文字列を
-//! 含まない。
+//! ツールチェインのみで、実在の秘密情報・URL・トークンらしき文字列を含まない。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない（入力欄自体を持たない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない（入力欄
+//! 自体を持たない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

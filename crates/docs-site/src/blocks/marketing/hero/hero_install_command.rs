@@ -1,112 +1,88 @@
-//! `hero-install-command` block（イシュー #2786。親トラッキング #2730/#2731
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0123 を主参照とし
-//! R0521〜R0523 の構成差分を集約した合成例。インストールコマンドの
-//! コピー欄を備えたヒーロー）。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）。
+//! `hero-install-command` block（対応表 ID R0123 を主参照とし R0521〜R0523 の
+//! 構成差分を集約した合成例。インストールコマンドのコピー欄を備えたヒーロー）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の
+//! 転記制限）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `clipboard` / `code` / `input-group` /
-//! `input` / `button` / `breadcrumb` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`field`/`visually_hidden` は補助的な
-//! 合成手段のため `parts` には列挙しない（`text_reveal`/`cursor` を
-//! `parts` に列挙しない先例と同じ判断）。
+//! `badge` / `heading` / `text` / `clipboard` / `code` / `input-group` / `input` /
+//! `button` / `breadcrumb` の 9 部品を合成する（[`BLOCK`] の `parts` に一致させる
+//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `field`/`visually_hidden` は補助的な合成手段のため `parts` には列挙しない
+//! （`text_reveal`/`cursor` を `parts` に列挙しない先例と同じ判断）。
 //!
 //! # 3 インスタンスの併記（配置差分・コピー欄形式差分）
 //!
-//! 配置・コピー欄形式の差分を 1 つの Demo 内に 3 インスタンス静的に
-//! 並記して示す（`contact_split_info` 等、他 block の「差分は別
-//! インスタンスで併記」パターンと同型）。A/C は実アプリへ組み込んだ
-//! ときにそのまま使える idle（未コピー）状態で初期化する（レビュー
-//! 指摘対応、P1、イシュー #2786 Codex 指摘: C の初期状態が `copied`
-//! （`data-copied` 付与済み）だと、コピー操作前から「Copied!」表示に
-//! なり、下記「コピー配線の範囲」節の「実アプリに組み込めば A/C の
-//! コピー操作は実際に機能する」という前提と矛盾していたため是正した。
-//! `copied` 状態の見た目自体は `indicator` の 2 変種として両インスタンス
-//! とも常に SSR へ含まれている）。
+//! 配置・コピー欄形式の差分を 1 つの Demo 内に 3 インスタンス静的に並記する
+//! （`contact_split_info` 等と同型）。A/C は実アプリへ組み込んだときにそのまま
+//! 使える idle（未コピー）状態で初期化する。`copied` 状態の見た目は `indicator`
+//! の 2 変種として両インスタンスとも常に SSR へ含まれる。
 //!
 //! - **A（中央寄せ・`clipboard` 形式・idle）**: R0521/R0123 の基準形。
-//!   [`fandhe_frontend_pre_styled_ui::clipboard`] の `root`/`control`/
-//!   `input`/`trigger`/`indicator` を組み合わせ、`indicator` は idle 側の
-//!   み可視。
+//!   [`fandhe_frontend_pre_styled_ui::clipboard`] の `root`/`control`/`input`/
+//!   `trigger`/`indicator` を組み合わせ、`indicator` は idle 側のみ可視。
 //! - **B（左寄せ・`input-group` 形式）**: R0522。`field::root` +
 //!   `input_group::root` + `input::input`（`readonly`）+
-//!   `input_group::addon`（`InlineEnd`）+ `input_group::button` で 1 行の
-//!   コピー欄を表現する。コピー状態そのものは持たない構成。addon
-//!   ボタンは `clipboard` scope の外側にあり `headless_clipboard`
-//!   配線が届かないため、実アプリでも押下時にコピーは起きない
-//!   （下記「コピー配線の範囲」節参照）。`disabled: true` で押下不能を
-//!   明示する。
+//!   `input_group::addon`（`InlineEnd`）+ `input_group::button` で 1 行のコピー欄を
+//!   表現する。コピー状態は持たない。addon ボタンは `clipboard` scope の外側で
+//!   `headless_clipboard` 配線が届かないため実アプリでも押下時にコピーは起きず、
+//!   `disabled: true` で押下不能を明示する。
+//! - **C（パンくず付き左寄せ・`clipboard` 形式・idle）**: R0523。`breadcrumb` を
+//!   導入要素に置き、`clipboard` の `value_text` に `code` を重ねてコマンドを
+//!   等幅表示し、`indicator` は idle 側のみ可視。
 //!
 //! # コピー配線の範囲（A/C は実アプリで機能する・B は機能しない）
 //!
-//! A/C は [`fandhe_frontend_pre_styled_ui::clipboard`] の
-//! `root`/`control`/`input`/`trigger` を組み合わせているため、
-//! `fandhe-frontend-wasm-full` の `headless_clipboard` 配線
-//! （`crates/wasm-full/src/headless_clipboard.rs`）が `mount`/`hydrate`
-//! 時に自動で `navigator.clipboard.writeText` を配線する。無 JS の docs
-//! サイト自体では他の全部品と同じく静的表示に留まる（`site/primitives/
-//! clipboard.md` が明記する既存の site 全体の制約）が、この block を
-//! 実アプリへ組み込めば A/C のコピー操作は実際に機能する。一方 B の
-//! addon ボタンは `clipboard` scope の外側の `input-group` パーツで
-//! あり、上記配線の対象にならないため、実アプリでも機能しない
-//! （`disabled: true` で明示する理由）。
+//! A/C は [`fandhe_frontend_pre_styled_ui::clipboard`] の `root`/`control`/`input`/
+//! `trigger` を組み合わせるため、`fandhe-frontend-wasm-full` の
+//! `headless_clipboard` 配線（`crates/wasm-full/src/headless_clipboard.rs`）が
+//! `mount`/`hydrate` 時に自動で `navigator.clipboard.writeText` を配線する。
+//! 無 JS の docs サイト自体では他の全部品と同じく静的表示に留まる
+//! （`site/primitives/clipboard.md` が明記する site 全体の制約）が、実アプリへ
+//! 組み込めば A/C のコピー操作は機能する。B の addon ボタンは配線の対象外の
+//! ため機能しない（`disabled: true` で明示する理由）。
 //!
-//! **A・C は独立した `id` 付きマウントルートとして分離済み**（レビュー
-//! 指摘対応、P1、イシュー #2786 Codex 指摘）。`headless_clipboard` は
-//! 「1 root : 1 状態機械契約」という簡略化（同モジュール doc の同名節
-//! 参照）を持ち、`data-copied` の反映を Runtime の `mount`/`hydrate` に
-//! 渡されたマウントルート配下の**全** `clipboard` パーツへ及ぼす。同一
-//! マウントルート配下へ A・C を両方配置すると、一方をコピーすると他方の
-//! 表示も連動して変わってしまうため、A の外枠へ
-//! `id="blocks-hero-install-command-a"`、C の外枠へ
-//! `id="blocks-hero-install-command-c"` を付与し（`instance_a`/
-//! `instance_c` 参照）、実アプリで両方を使う場合はこの 2 つの `id` の
-//! 要素それぞれへ個別に `mount`/`hydrate` を呼ぶことで独立させられる
-//! ようにした。本 Demo（`demo()`）自体は docs サイトの比較表示専用の
-//! 合成であり無 JS のため hydrate されず、この構造は「実アプリへ組み
-//! 込む際にどう分離するか」を示す契約として `id` に固定してある
-//! （`fandhe-frontend-wasm-full` 側の「1 root : 1 状態機械契約」自体は
-//! 本 block のスコープ外であり変更しない、`.claude/rules/coding-rust.md`
-//! の意図的非採用機能の再評価基準と同様、cross-cutting な変更は個別
-//! Issue で評価する）。
-//! - **C（パンくず付き左寄せ・`clipboard` 形式・idle）**: R0523。
-//!   `breadcrumb` を導入要素に置き、`clipboard` の `value_text` に `code`
-//!   を重ねてコマンドを等幅表示し、`indicator` は idle 側のみ可視。
+//! A・C は独立した `id` 付きマウントルートとして分離する。`headless_clipboard` は
+//! 「1 root : 1 状態機械契約」（同モジュール doc の同名節参照）を持ち、`data-copied`
+//! の反映を `mount`/`hydrate` に渡されたマウントルート配下の**全** `clipboard`
+//! パーツへ及ぼすため、同一ルート配下へ A・C を置くと一方のコピーが他方の表示へ
+//! 連動する。そこで A の外枠へ `id="blocks-hero-install-command-a"`、C の外枠へ
+//! `id="blocks-hero-install-command-c"` を付与し（`instance_a`/`instance_c` 参照）、
+//! 実アプリで両方を使う場合はこの 2 つの `id` の要素へ個別に `mount`/`hydrate` を
+//! 呼ぶ。本 Demo（`demo()`）自体は docs サイトの比較表示専用の合成であり無 JS のため
+//! hydrate されず、`id` は分離の契約として固定してある。
+//! `fandhe-frontend-wasm-full` 側の「1 root : 1 状態機械契約」自体は本 block の
+//! スコープ外（cross-cutting な変更は `.claude/rules/coding-rust.md` の意図的
+//! 非採用機能の再評価基準と同様、個別 Issue で評価する）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない（B の `field::root` は `<div>` を出力する headless 実装であり
-//! `<form>` ではない）。ボタンはすべて `type="button"`（`button::button`/
-//! `clipboard::trigger`/`input_group::button` いずれも既定・固定で
-//! `type="button"`）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない（B の
+//! `field::root` は `<div>` を出力する headless 実装）。ボタンはすべて
+//! `type="button"`（`button::button`/`clipboard::trigger`/`input_group::button`
+//! いずれも既定・固定）。
 //!
-//! # CTA ボタンは押下不能（レビュー指摘対応、P2、イシュー #2786 Codex 指摘）
+//! # CTA ボタンは押下不能
 //!
-//! 「はじめる」「ドキュメントを見る」「詳しく見る」の 3 個の CTA
-//! （`button::button`）はいずれも遷移先・クリック処理を持たない合成例の
-//! ボタンであり、`disabled: true` で押下不能を明示する。B の addon
-//! ボタン（上記「コピー配線の範囲」節）と同型の判断。
+//! 「はじめる」「ドキュメントを見る」「詳しく見る」の 3 個の CTA（`button::button`）は
+//! 遷移先・クリック処理を持たない合成例のため、`disabled: true` で押下不能を明示する
+//! （B の addon ボタンと同型の判断）。
 //!
 //! # コマンド文字列・遷移先はすべて無害
 //!
-//! コピー対象コマンドは本フレームワーク自身の CLI・一般的な Rust
-//! ツールチェインのみ（実在の秘密情報・トークンらしき文字列を含まない）。
-//! `breadcrumb::link` の遷移先は本リポジトリの公開 URL 固定 1 件のみで、
-//! `href="#"`・`mailto:`・`data:` は使わない。
+//! コピー対象コマンドは本フレームワーク自身の CLI・一般的な Rust ツールチェインのみ
+//! （実在の秘密情報・トークンらしき文字列を含まない）。`breadcrumb::link` の
+//! 遷移先は本リポジトリの公開 URL 固定 1 件のみで、`href="#"`・`mailto:`・`data:` は
+//! 使わない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`clipboard::root`/
-//! `field::root`/`input_group::root`/`input::input`/`button::button`/
-//! `breadcrumb::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-hero-install-command-*` 属性で渡す。素の `div` は
-//! `class` がそのまま効くため `.blocks-hero-install-command-*` クラス
-//! セレクタを使う。
+//! `badge::badge`/`heading::heading`/`text::text`/`clipboard::root`/`field::root`/
+//! `input_group::root`/`input::input`/`button::button`/`breadcrumb::root` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去するため、
+//! Demo 固有のフックは `data-blocks-hero-install-command-*` 属性で渡す。素の `div`
+//! には `class` が効くので `.blocks-hero-install-command-*` を使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -524,11 +500,8 @@ mod tests {
     }
 
     /// Demo が `<form>` を出力せず、`data-copied` を一切持たないこと
-    /// （A/C は実アプリへ組み込んだときにそのまま使える idle 状態で
-    /// 初期化し、B は input-group 形式のためコピー状態を持たない。
-    /// レビュー指摘対応、P1、イシュー #2786 Codex 指摘: C が
-    /// `copied` 初期化のままだと `data-copied` が 3 箇所現れ、
-    /// コピー操作前から「Copied!」表示になっていた）。
+    /// （A/C は idle 状態で初期化し、B は input-group 形式のためコピー状態を
+    /// 持たない。`copied` 初期化だとコピー操作前から「Copied!」表示になる）。
     #[test]
     fn demo_has_no_form_and_no_copied_state() {
         let html = render(&demo());
@@ -539,11 +512,10 @@ mod tests {
         assert!(!html.contains("src=\"data:"));
     }
 
-    /// A・C がそれぞれ独立した `id` を持つこと（レビュー指摘対応、P1、
-    /// イシュー #2786 Codex 指摘: A/C を同一マウントルート内へ両方
-    /// 組み込むと `headless_clipboard` の「1 root : 1 状態機械契約」
-    /// によりコピー済み表示が連動してしまうため、実アプリで個別に
-    /// `mount`/`hydrate` できるよう分離した識別子を固定する）。
+    /// A・C がそれぞれ独立した `id` を持つこと（同一マウントルート内へ両方
+    /// 組み込むと `headless_clipboard` の「1 root : 1 状態機械契約」により
+    /// コピー済み表示が連動するため、実アプリで個別に `mount`/`hydrate` できる
+    /// 識別子を固定する）。
     #[test]
     fn demo_has_distinct_mount_root_ids_for_a_and_c() {
         let html = render(&demo());

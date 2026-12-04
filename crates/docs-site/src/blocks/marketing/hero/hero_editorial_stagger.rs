@@ -1,14 +1,11 @@
-//! `hero-editorial-stagger` block（イシュー #2546。親 #2530「Phase 7:
-//! Motion+ 部品化」配下、Motion+ の hero sections に相当する合成例で、
-//! `crate::blocks` モジュール doc の契約を `cursor-hover-cards` に続いて
-//! 16 件目に実装する）。
+//! `hero-editorial-stagger` block（Motion+ の hero sections に相当する合成例）。
 //!
 //! # 出典に関する注記
 //!
-//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系、
-//! #2530/#2476）からの純追加である。Motion+ ではなく着想のみを参照し、
-//! Rust/CSS で独自に再実装する（`docs/design/motion-reference-adoption-
-//! policy.md` §9 準拠。取得手段・ファイル名・内部識別子は記載しない）。
+//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系）からの
+//! 純追加。Motion+ ではなく着想のみを参照し、Rust/CSS で独自に再実装する
+//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠。取得手段・
+//! ファイル名・内部識別子は記載しない）。
 //!
 //! # 使用部品
 //!
@@ -17,38 +14,34 @@
 //!
 //! # stagger は時間軸（`animation-delay`）で表現する
 //!
-//! `bento_staggered` の scroll-driven stagger（`animation-range`）とは
-//! 異なり、本 block はページ先頭に置かれる hero である前提のため
-//! ロード時に即座に発火する時間軸 stagger（
-//! [`fandhe_frontend_pre_styled_ui::recipe::stagger_index_style`] が書く
-//! `--fandhe-motion-stagger-index` を `animation-delay: calc(...)` へ乗せる）
-//! を使う。`@supports (animation-timeline: view())` は不要（対応可否に
-//! 関わらず常に動く）。
+//! `bento_staggered` の scroll-driven stagger（`animation-range`）とは異なり、
+//! 本 block はページ先頭に置かれる hero である前提のため、ロード時に即座に
+//! 発火する時間軸 stagger（[`fandhe_frontend_pre_styled_ui::recipe::stagger_index_style`]
+//! が書く `--fandhe-motion-stagger-index` を `animation-delay: calc(...)` へ乗せる）
+//! を使う。`@supports (animation-timeline: view())` は不要（対応可否に関わらず
+//! 常に動く）。
 //!
 //! # `animation-delay` を個別 `@media` で縮退させる理由
 //!
-//! `--fandhe-motion-duration-*` トークンは `prefers-reduced-motion:
-//! reduce` 下で `Theme::to_css` が 0ms 化するが、[`LAYOUT_CSS`] の
-//! `animation-delay` はリテラル `calc()` であり duration トークンの
-//! 0 化だけでは消えない（[`super::text_split_reveal`]/`crate::pre_styled_ui::
-//! text_reveal` と同じ既知の制約）。このため個別に
-//! `@media (prefers-reduced-motion: reduce) { … { animation: none; } }`
+//! `--fandhe-motion-duration-*` トークンは `prefers-reduced-motion: reduce` 下で
+//! `Theme::to_css` が 0ms 化するが、[`LAYOUT_CSS`] の `animation-delay` は
+//! リテラル `calc()` のため duration の 0 化だけでは消えない
+//! （[`super::text_split_reveal`]/`crate::pre_styled_ui::text_reveal` と同じ制約）。
+//! このため個別に `@media (prefers-reduced-motion: reduce) { … { animation: none; } }`
 //! を持つ。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。文言はすべて架空のものであり、実企業名・実サービス名・
-//! 実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。文言はすべて
+//! 架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge`/`heading::heading`/`text::text`/`button::button` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、stagger 用の `data-*`/`style` 属性は
-//! `attrs` へ直接渡す（`crate::blocks` の `LAYOUT_CSS`
-//! doc「セレクタが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去するため、
+//! stagger 用の `data-*`/`style` 属性は `attrs` へ直接渡す（`crate::blocks` の
+//! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節と同じ判断軸）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
