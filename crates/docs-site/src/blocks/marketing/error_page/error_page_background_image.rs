@@ -1,69 +1,54 @@
-//! `error-page-background-image` block（イシュー #2836。親トラッキング
-//! #2807「Blocks 目的別パーツ拡充ツリー Phase 2、マーケティング B」配下、
-//! `crate::blocks::marketing::error_page` カテゴリ）。
+//! `error-page-background-image` block（`crate::blocks::marketing::error_page` カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 参照元は構造（全面背景レイヤーの上に空状態メッセージを重ねる 2 層
-//! 構成）のみを参照し、Rust/CSS で独自に再実装する。参照元は暗幕なしで
-//! 白文字を直書きしているが、本 block はテーマの前景/背景トークンで
-//! 可読性を確保する設計へ意図的に変更した（後述「白文字を直書きしない
-//! 理由」節）。
+//! 参照元は構造（全面背景レイヤーの上に空状態メッセージを重ねる 2 層構成）のみを参照し、
+//! Rust/CSS で独自に再実装する。参照元は暗幕なしで白文字を直書きしているが、本 block は
+//! テーマの前景/背景トークンで可読性を確保する設計へ意図的に変更した
+//! （後述「白文字を直書きしない理由」節）。
 //!
 //! # 使用部品
 //!
-//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`
-//! （エラーコード・説明文）/ `image`（背景画像）/ `link`（ホームへ戻る）の
-//! 5 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`（エラーコード・説明文）/
+//! `image`（背景画像）/ `link`（ホームへ戻る）の 5 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `empty_state::root`/`heading::heading`/`text::text`/`image::image`/
-//! `link::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、本 block 固有のフックは
-//! `data-blocks-error-page-background-image-*` の `data-*` 属性で渡す
-//! （`crate::blocks` モジュール doc と同じ判断軸）。`empty_state::content`/
-//! `actions` と素の `div` は `class` をそのまま透過するため、それらのみ
+//! `empty_state::root`/`heading::heading`/`text::text`/`image::image`/`link::root` は
+//! `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、本 block 固有のフックは
+//! `data-blocks-error-page-background-image-*` の `data-*` 属性で渡す（`crate::blocks` モジュール doc と
+//! 同じ判断軸）。`empty_state::content`/`actions` と素の `div` は `class` を透過するため、それらのみ
 //! `class` でフックする。
 //!
 //! # 背景画像は共通ダミー素材
 //!
-//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成の
-//! モノトーン背景タイル SVG）を使う。`data:` URI は `is_safe_url`
-//! （REQ-1）が拒否するため使わない（イシュー #1562 の教訓）。
+//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン背景タイル SVG）を使う。
+//! `data:` URI は `is_safe_url`（REQ-1）が拒否するため使わない。
 //!
 //! # 白文字を直書きしない理由（意図的な逸脱として記録）
 //!
-//! 参照元は背景画像の上へ白文字を直書きしているが、本リポジトリの
-//! 規約（トークンのみを使い、参照素材の配色を持ち込まない）を優先し、
-//! 背景画像の上へ `--fandhe-color-bg` を半透明にしたスクリムを重ね、
-//! 文字は `--fandhe-color-fg`/`--fandhe-color-fg-muted` で描く設計へ変更
-//! した。こうすることでライト/ダーク両テーマでテーマ側が保証する
-//! コントラストがそのまま保たれる（ダークテーマでは結果として白に近い
-//! 文字になる）。
+//! 参照元の白文字直書きは、本リポジトリの規約（トークンのみを使い、参照素材の配色を持ち込まない）を
+//! 優先して採らない。背景画像の上へ `--fandhe-color-bg` を半透明にしたスクリムを重ね、文字は
+//! `--fandhe-color-fg`/`--fandhe-color-fg-muted` で描く。ライト/ダーク両テーマでテーマ側が保証する
+//! コントラストがそのまま保たれる（ダークテーマでは結果として白に近い文字になる）。
 //!
 //! # 背景画像フックの詳細度（`[data-scope="image"][data-part="root"]` を前置する理由）
 //!
-//! `image::image` の recipe（`fandhe_frontend_pre_styled_ui::image::recipe`）
-//! は base 宣言 `[data-scope="image"][data-part="root"] { height: auto; ... }`
-//! （詳細度 0,2,0）を持つ。本 block 固有フック
-//! `[data-blocks-error-page-background-image-image]` を単独属性セレクタ
-//! （詳細度 0,1,0）のまま `height: 100%` を宣言しても、CSS の詳細度規則上
-//! ソース順に関わらず base 側が勝ち `height: auto` のままになる（元の
-//! 16:9 比率の高さで止まり、下端がスクリムに覆われない帯として残る不具合、
-//! PR #3207 レビュー指摘）。是正として base と同じ 2 属性セレクタ
+//! `image::image` の recipe（`fandhe_frontend_pre_styled_ui::image::recipe`）は base 宣言
+//! `[data-scope="image"][data-part="root"] { height: auto; ... }`（詳細度 0,2,0）を持つ。
+//! 本 block 固有フック `[data-blocks-error-page-background-image-image]` を単独属性セレクタ
+//! （詳細度 0,1,0）のまま `height: 100%` と宣言しても、ソース順に関わらず base 側が勝ち
+//! `height: auto` のままになる（元の 16:9 比率の高さで止まり、下端がスクリムに覆われない帯として残る）。
+//! そのため base と同じ 2 属性セレクタ
 //! `[data-scope="image"][data-part="root"][data-blocks-error-page-background-image-image]`
-//! （詳細度 0,2,0）へ前置し、詳細度を base と同値にしたうえでソース順
-//! （`blocks.css` は `pre-styled-ui.css` より後に読み込まれる）で後勝ちさせる。
-//! 同型の解法は `crate::blocks::marketing::cta::cta_split_image` 等、既存の
-//! image 部品オーバーライドと共通する規約である。
+//! （詳細度 0,2,0）へ前置して base と同値にし、ソース順（`blocks.css` は `pre-styled-ui.css` より
+//! 後に読み込まれる）で後勝ちさせる。同型の解法は `crate::blocks::marketing::cta::cta_split_image` 等、
+//! 既存の image 部品オーバーライドと共通する規約である。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。静的表示のみで遷移処理・送信処理は一切持たない。文言は
-//! すべて架空のものであり、実企業名・実サービス名・実クレデンシャル・
-//! PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。静的表示のみで遷移処理・
+//! 送信処理は持たない。文言はすべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

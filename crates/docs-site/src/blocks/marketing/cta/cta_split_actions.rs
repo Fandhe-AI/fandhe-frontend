@@ -1,117 +1,83 @@
-//! `cta-split-actions` block（イシュー #2758。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0881 を主参照とし、
-//! R0067 / R0071 / R0447 / R0451 / R0882 を配色・訴求点の差分として集約
-//! した合成例。見出しとボタン列を左右両端へ揃える CTA）。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない（[`super::
-//! cta_feature_links`] と同じライセンス上の転記制限、対応表 ID のみを
-//! 記す）。
+//! `cta-split-actions` block（対応表 ID R0881 を主参照とし、R0067 / R0071 / R0447 / R0451 /
+//! R0882 を配色・訴求点の差分として集約した合成例。見出しとボタン列を左右両端へ揃える CTA）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（[`super::cta_feature_links`] と
+//! 同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `card` / `icon` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `heading` / `text` / `button` / `card` / `icon` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 4 インスタンスで配色差分を表現する（各対応表 ID との対応）
 //!
-//! 1 つの Demo に 4 インスタンスを縦積みし、tone ごとの配色差分を並べて
-//! 見せる（[`super::super::banner::banner_full_width_bar`] と同型の
-//! 「1 block・複数インスタンス」構成）。
+//! 1 つの Demo に 4 インスタンスを縦積みする（[`super::super::banner::banner_full_width_bar`] と
+//! 同型の「1 block・複数インスタンス」構成）。
 //!
-//! - `plain`（R0881 主参照）: 背景なし。2 行構成の見出し（2 行目のみ
-//!   アクセント色）+ ボタン 2 個。
-//! - `subtle`（R0882 の淡色ブランド面 + R0067/R0071 の訴求ポイント）:
-//!   `--fandhe-color-accent-subtle` の面に見出し 1 行 + 訴求ポイント 3 点
-//!   （チェックアイコン + `text`）+ ボタン 2 個。R0067 の 2 点版・R0071 の
-//!   2 列配置は個別インスタンス化せず `site/blocks/cta-split-actions.md`
-//!   「原案差分メモ」節へ記す（Demo の肥大化を避ける判断）。
-//! - `inverted`（R0447 の反転配色）: 前景色と背景色を入れ替えた面に見出し +
-//!   補足 1 行 + ボタン 2 個を横並び。
-//! - `card`（R0451 のアクセント色の浮いたカード）: [`card::root`]
-//!   （`CardVariant::Elevated`）のカード面をアクセント色へ上書きし、内側に
-//!   見出し + ボタン 2 個を横並び。
+//! - `plain`（R0881 主参照）: 背景なし。2 行構成の見出し（2 行目のみアクセント色）+ ボタン 2 個。
+//! - `subtle`（R0882 の淡色ブランド面 + R0067/R0071 の訴求ポイント）: `--fandhe-color-accent-subtle`
+//!   の面に見出し 1 行 + 訴求ポイント 3 点（チェックアイコン + `text`）+ ボタン 2 個。R0067 の 2 点版・
+//!   R0071 の 2 列配置は個別化せず `site/blocks/cta-split-actions.md` 「原案差分メモ」節へ記す
+//!   （Demo の肥大化を避ける判断）。
+//! - `inverted`（R0447 の反転配色）: 前景色と背景色を入れ替えた面に見出し + 補足 1 行 + ボタン 2 個を横並び。
+//! - `card`（R0451 のアクセント色の浮いたカード）: [`card::root`]（`CardVariant::Elevated`）の
+//!   カード面をアクセント色へ上書きし、内側に見出し + ボタン 2 個を横並び。
 //!
 //! # レイアウトとレスポンシブ（`64rem` を境に反転）
 //!
-//! 各行（`[data-blocks-cta-split-actions-row]`）は既定（`64rem` 未満）で
-//! 縦積み（見出し領域の下にボタン列）、`64rem` 以上で
-//! `justify-content: space-between` の横並びへ切り替え、見出しとボタン列を
-//! 両端へ揃える。ブレークポイントは
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため、
-//! [`super::super::blog::blog_grid_text`]・[`cta_feature_links`] と同じ
-//! 判断）。
+//! 各行（`[data-blocks-cta-split-actions-row]`）は `64rem` 未満で縦積み（見出し領域の下にボタン列）、
+//! `64rem` 以上で `justify-content: space-between` の横並びにして両端へ揃える。
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と一致するリテラルを
+//! [`LAYOUT_CSS`] へ直書きする（テーマの breakpoint トークンは `@media` 条件式の中では解決できないため、
+//! [`super::super::blog::blog_grid_text`]・[`cta_feature_links`] と同じ判断）。
 //!
-//! # tone 上書きの詳細度 (0,4,0)（[`super::super::banner::
-//! banner_full_width_bar`] と同じ判断軸）
+//! # tone 上書きの詳細度 (0,4,0)（[`super::super::banner::banner_full_width_bar`] と同じ判断軸）
 //!
-//! `plain`/`subtle`/`inverted` の 3 tone は素の `div`（row）へ
-//! `[data-blocks-cta-split-actions-row][data-blocks-cta-split-actions-tone=
-//! "…"]`（属性 2 個 = 詳細度 (0,2,0)）で背景・文字色を上書きする。`card`
-//! tone は [`card::root`] の recipe base（`[data-scope="card"]
-//! [data-part="root"].fd-card--…`、詳細度 (0,3,0)）より高い詳細度が必要
-//! なため、`.blocks-cta-split-actions [data-scope="card"][data-part="root"]
-//! [data-blocks-cta-split-actions-tone="card"]`（1 クラス + 3 属性 =
-//! 詳細度 (0,4,0)）で上書きする。`inverted`/`card` の両 tone 面に置く
-//! ボタンは、既定の accent 配色のままだと背景と同化する（Primary）・
-//! 前景色が読みにくい（Secondary）ため、`data-blocks-cta-split-actions-
-//! primary`/`-secondary` 属性 + tone 祖先セレクタ（`[data-blocks-cta-
-//! split-actions-tone="…"] [data-scope="button"][data-part="root"]
-//! [data-blocks-cta-split-actions-primary/-secondary]`、詳細度 (0,4,0)）で
-//! 反転・継承へ上書きする。`card` tone の行（[`instance_card`] が組み立てる
-//! `row_inner`）は基底ルール `[data-blocks-cta-split-actions-row]` の
-//! `padding: var(--fandhe-space-6)` をそのまま受けるが、[`card::body`] 自身
-//! も余白を持つため、`.blocks-cta-split-actions [data-scope="card"]
-//! [data-part="body"] [data-blocks-cta-split-actions-row]`（1 クラス + 2 属性
-//! = 詳細度 (0,3,0)）で `padding: 0` に上書きし、`card` tone だけ他 tone の
-//! およそ 2 倍の内側余白になる二重適用を防ぐ（Bugbot 指摘、イシュー #2758
-//! PR レビュー）。
+//! - `plain`/`subtle`/`inverted`: 素の `div`（row）へ
+//!   `[data-blocks-cta-split-actions-row][data-blocks-cta-split-actions-tone="…"]`
+//!   （属性 2 個 = (0,2,0)）で背景・文字色を上書き。
+//! - `card`: [`card::root`] の recipe base（`[data-scope="card"][data-part="root"].fd-card--…`、(0,3,0)）
+//!   より高くするため `.blocks-cta-split-actions [data-scope="card"][data-part="root"]
+//!   [data-blocks-cta-split-actions-tone="card"]`（1 クラス + 3 属性 = (0,4,0)）で上書き。
+//! - `inverted`/`card` のボタンは既定の accent 配色だと背景と同化する（Primary）・前景色が読みにくい
+//!   （Secondary）ため、`data-blocks-cta-split-actions-primary`/`-secondary` 属性 + tone 祖先セレクタ
+//!   （`[data-blocks-cta-split-actions-tone="…"] [data-scope="button"][data-part="root"]
+//!   [data-blocks-cta-split-actions-primary/-secondary]`、(0,4,0)）で反転・継承へ上書きする。
+//! - `card` の行（[`instance_card`] の `row_inner`）は基底ルール `[data-blocks-cta-split-actions-row]` の
+//!   `padding: var(--fandhe-space-6)` を受けるが [`card::body`] も余白を持つため、
+//!   `.blocks-cta-split-actions [data-scope="card"][data-part="body"] [data-blocks-cta-split-actions-row]`
+//!   （1 クラス + 2 属性 = (0,3,0)）で `padding: 0` にし、`card` だけ他 tone の約 2 倍の内側余白になる二重適用を防ぐ。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `heading::heading` / `text::text` / `button::button` / `card::root` /
-//! `card::body` / `icon::icon` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-cta-split-actions-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（[`cta_feature_links`]
-//! と同じ判断）。素の `div`/`span` には `class` がそのまま効くため、
-//! スタック・行・訴求ポイント一覧等は従来どおり
-//! `.blocks-cta-split-actions-*` クラスセレクタを使う。グリッド用の
-//! ルート class（`blocks-cta-split-actions-stack`）は [`Block::demo_class`]
-//! （`blocks-cta-split-actions`）と意図的に別名にする（同名にすると
-//! `crate::blocks::insert_generated_sections` が付与する Demo ラッパーへも
-//! スタック規則が当たってしまう、イシュー #2809 で Bugbot が指摘した
-//! 不具合と同型、[`cta_feature_links`] モジュール doc 参照）。
+//! `heading::heading` / `text::text` / `button::button` / `card::root` / `card::body` / `icon::icon` は
+//! `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のフックは
+//! `data-blocks-cta-split-actions-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する
+//! （[`cta_feature_links`] と同じ判断）。素の `div`/`span` には `class` が効くため、スタック・行・
+//! 訴求ポイント一覧等は `.blocks-cta-split-actions-*` を使う。ルート class
+//! `blocks-cta-split-actions-stack` は [`Block::demo_class`]（`blocks-cta-split-actions`）と意図的に
+//! 別名にする（同名だと `crate::blocks::insert_generated_sections` の Demo ラッパーへもスタック規則が
+//! 当たる、[`cta_feature_links`] モジュール doc 参照）。
 //!
 //! # アイコンは自作の抽象幾何図形
 //!
-//! 参照元のアイコンは使わず、チェックマーク風の抽象線画（[`check_icon`]）
-//! を自作する（[`cta_feature_links::geo_icon`] と同型のパターン）。
+//! 参照元のアイコンは使わず、チェックマーク風の抽象線画（[`check_icon`]）を自作する
+//! （[`cta_feature_links::geo_icon`] と同型）。
 //!
 //! # `crate::blocks::dummy_assets` を使わない理由（コードフェンス自己完結）
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
-//! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内、クレート
-//! 外から読めるコード例として提示される）がこれを参照すると単体では
-//! コンパイルできなくなる（イシュー #2811 のレビュー指摘、
-//! [`cta_feature_links`] と同じ判断軸）。文言は独自に書いた架空の日本語
-//! 文言をリテラルとして直接持つ（実企業名・実クレデンシャル・PII を
-//! 含まない）。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の Rust コードフェンス（`// blocks-code:begin`/`:end`
+//! マーカー内、クレート外から読めるコード例として提示される）が参照すると単体でコンパイルできなくなる
+//! （[`cta_feature_links`] と同じ判断軸）。文言は独自の架空の日本語リテラルを直接持つ（実企業名・実クレデンシャル・PII を含まない）。
 //!
 //! # リンクを持たない・`id`/`aria-labelledby` を出力しない
 //!
-//! ボタンのみで構成し `link`/`link-overlay` を使わないため `href="#"`
-//! 問題は生じない。`id`/`aria-labelledby` は一切出力しない
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
+//! ボタンのみで `link`/`link-overlay` を使わないため `href="#"` 問題は生じない。`id`/`aria-labelledby` は
+//! 出力しない（`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、`crate::blocks` モジュール doc 参照）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う。
+//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、値は一切送信されない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

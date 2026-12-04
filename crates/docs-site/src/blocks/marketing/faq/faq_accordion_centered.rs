@@ -1,105 +1,82 @@
-//! `faq-accordion-centered` block（イシュー #2843。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R0095 を主参照とし、R0466 /
-//! R0925 を差分として集約した合成例。中央寄せの見出しエリアの下に幅を
-//! 絞った FAQ アコーディオンを置き、末尾に問い合わせ導線を添える構成。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （[`super::super::changelog::changelog_accordion`] と同じライセンス上の
-//! 転記制限、対応表 ID のみを記す）。
+//! `faq-accordion-centered` block（対応表 ID R0095 を主参照とし、R0466 / R0925 を差分として集約した
+//! 合成例。中央寄せの見出しエリアの下に幅を絞った FAQ アコーディオンを置き、末尾に問い合わせ導線を添える
+//! 構成。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （[`super::super::changelog::changelog_accordion`] と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `accordion` / `button` の 5 部品を合成
-//! する（[`BLOCK`] の `parts` に一致させる契約、
+//! `heading` / `text` / `badge` / `accordion` / `button` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 静的表示（無 JS、全項目を常時 open + disabled で固定）
 //!
-//! 参照元（R0095）は「全閉または先頭 1 項目のみ open」を想定するが、本
-//! block は [`super::super::changelog::changelog_accordion`]・
-//! [`super::super::careers::careers_split_accordion`]・
-//! [`super::super::feature::feature_accordion_image`] の 3 件と同じ判断で
-//! 全件を [`OpenState::Open`] + `AccordionProps { disabled: true, .. }` で
-//! 固定描画する。無 JS の docs サイトでは `item_trigger` が
-//! `disabled: false` のフォーカス可能な `<button>` として出力されるため、
-//! 閉じた項目を残すとクリック・Enter/Space が no-op になり本文が事実上
-//! 到達不能になる（3 件の前例が受けた同一のレビュー指摘、
-//! `docs/policy/intentional-non-adoption.md` の UI 部品責務境界にある
-//! 「アクセシビリティ（WAI-ARIA・キーボード操作）」に反する）。是正として
-//! ネイティブ `disabled` 属性・`aria-disabled="true"`（[`item_trigger`]）を
-//! 出力してフォーカス不能・操作不能であることを支援技術・キーボード双方に
-//! 明示する。`disabled_declarations()`（既定 `opacity: 0.5`）は
+//! 参照元（R0095）は「全閉または先頭 1 項目のみ open」を想定するが、本 block は
+//! [`super::super::changelog::changelog_accordion`]・[`super::super::careers::careers_split_accordion`]・
+//! [`super::super::feature::feature_accordion_image`] と同じ判断で、全件を [`OpenState::Open`] +
+//! `AccordionProps { disabled: true, .. }` で固定描画する。無 JS の docs サイトでは `item_trigger` が
+//! `disabled: false` のフォーカス可能な `<button>` として出力されるため、閉じた項目を残すとクリック・
+//! Enter/Space が no-op になり本文が事実上到達不能になる（`docs/policy/intentional-non-adoption.md` の
+//! UI 部品責務境界にある「アクセシビリティ（WAI-ARIA・キーボード操作）」に反する）。そのため
+//! ネイティブ `disabled` 属性・`aria-disabled="true"`（[`item_trigger`]）を出力し、フォーカス不能・操作不能で
+//! あることを支援技術・キーボード双方に明示する。`disabled_declarations()`（既定 `opacity: 0.5`）は
 //! [`LAYOUT_CSS`] で中和し、通常の見出しと同じ見た目に保つ。
 //!
-//! 参照元との差分は Demo を複数化せず、`site/blocks/faq-accordion-
-//! centered.md` の「原案差分メモ」節に文章で記す: R0466（1 項目目のみ
-//! open）は本 block の全件 open 方針に吸収され、R0925（問い合わせ導線
-//! なし）は末尾の [`contact`] セクションを省いた形との差でしかないため。
+//! 参照元との差分は Demo を複数化せず、`site/blocks/faq-accordion-centered.md` の「原案差分メモ」節に記す:
+//! R0466（1 項目目のみ open）は全件 open 方針に吸収され、R0925（問い合わせ導線なし）は末尾の [`contact`]
+//! セクションを省いた形との差でしかないため。
 //!
 //! # トリガーの子を 2 個に保つ理由
 //!
-//! styled `accordion::root` の item-trigger recipe は
-//! `justify-content: space-between` を前提に「直接の子 2 個」のレイアウト
-//! を取る。そのため [`item_trigger`] の children はラベル領域（`span`）と
-//! `item_indicator` の 2 個に保ち、間に他要素を挟まない
-//! （[`super::super::changelog::changelog_accordion`] と同じ判断）。
+//! styled `accordion::root` の item-trigger recipe は `justify-content: space-between` を前提に
+//! 「直接の子 2 個」のレイアウトを取る。そのため [`item_trigger`] の children はラベル領域（`span`）と
+//! `item_indicator` の 2 個に保ち、間に他要素を挟まない（[`super::super::changelog::changelog_accordion`]
+//! と同じ判断）。
 //!
 //! # id 接頭辞と ARIA 対応
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-faq-accordion-centered-{index}-{trigger|content}` の形で項目
-//! 添字から一意に導出する（`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全
-//! block 横断で id 重複・宙に浮いた参照を検査する）。
+//! `id`/`aria-controls`/`aria-labelledby` はいずれも `blocks-faq-accordion-centered-{index}-{trigger|content}`
+//! の形で項目添字から一意に導出する（`crates/docs-site/tests/blocks_contract.rs::
+//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全 block 横断で id 重複・宙に浮いた
+//! 参照を検査する）。
 //!
 //! # 見出しレベル（`H3`/`H4`/`h4`）
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする。各トリガーは WAI-ARIA APG のアコーディオン
-//! パターンに合わせて `<h4>` で包む（[`fandhe_frontend_core::el`] で直接
-//! 組み立て、`heading::heading` は使わない。ページ本文の見出し階層に
-//! 割り込ませない部品固有の構造要素であるため）。問い合わせセクションの
-//! 小見出しは [`HeadingLevel::H4`] とする。
+//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは [`HeadingLevel::H3`]。各トリガーは
+//! WAI-ARIA APG のアコーディオンパターンに合わせて `<h4>` で包む（[`fandhe_frontend_core::el`] で直接組み立て、
+//! `heading::heading` は使わない。ページ本文の見出し階層に割り込ませない部品固有の構造要素であるため）。
+//! 問い合わせセクションの小見出しは [`HeadingLevel::H4`]。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled パート関数）と
+//! `fandhe_frontend_core::text`（テキストノード生成関数）が同名のため、styled 側を `styled_text` として
+//! 取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `button::button` /
-//! `accordion::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-faq-accordion-centered-*` 属性で渡す
-//! （`accordion::item`/`item_trigger`/`item_content`/`item_indicator` は
-//! `drop_class_attr` を経由しないため子孫セレクタでの上書きに寄せる、
-//! 次項参照）。素の `div`/`h4`/`span` には `class` がそのまま効くため、
-//! それらは `.blocks-faq-accordion-centered-*` クラスセレクタを使う。
+//! `heading::heading` / `text::text` / `badge::badge` / `button::button` / `accordion::root` は
+//! `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のフックは
+//! `data-blocks-faq-accordion-centered-*` 属性で渡す（`accordion::item`/`item_trigger`/`item_content`/
+//! `item_indicator` は `drop_class_attr` を経由しないため子孫セレクタでの上書きに寄せる、次項参照）。
+//! 素の `div`/`h4`/`span` には `class` が効くため `.blocks-faq-accordion-centered-*` を使う。
 //!
 //! # レイアウト（中央寄せ + アコーディオンの幅制約）
 //!
-//! ルートは縦 flex + 中央寄せ。見出しエリア・問い合わせエリアは
-//! `max-inline-size: 40rem` で幅を絞る。アコーディオンの枠は
-//! `max-inline-size: 48rem; inline-size: 100%` とし、狭い幅では `100%`
-//! により自然に全幅化する（別途 `@media` を要しない）。disabled 化に伴う
-//! `opacity: 0.5` の中和は [`super::super::changelog::changelog_accordion`]
-//! と同じ詳細度 (0,4,0) のセレクタで行う。
+//! ルートは縦 flex + 中央寄せ。見出しエリア・問い合わせエリアは `max-inline-size: 40rem` で幅を絞る。
+//! アコーディオンの枠は `max-inline-size: 48rem; inline-size: 100%` とし、狭い幅では `100%` により自然に
+//! 全幅化する（別途 `@media` を要しない）。disabled 化に伴う `opacity: 0.5` の中和は
+//! [`super::super::changelog::changelog_accordion`] と同じ詳細度 (0,4,0) のセレクタで行う。
 //!
 //! # 文言
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない（Markdown
-//! のコードフェンスが単体でも読めるコード例であり続けるため、
-//! [`super::super::cta::cta_centered`] と同じ判断）。架空の日本語 Q&A を
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない（Markdown のコードフェンスが単体でも
+//! 読めるコード例であり続けるため、[`super::super::cta::cta_centered`] と同じ判断）。架空の日本語 Q&A を
 //! `const` 配列で持つ（実在の企業名・個人情報は含まない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。問い合わせボタンは `button::button` の既定 `type="button"` の
-//! まま送信先を持たない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う。
+//! 問い合わせボタンは `button::button` の既定 `type="button"` のまま送信先を持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -392,7 +369,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること（Demo ラッパーへ規則が当たらないよう別名にする）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

@@ -1,145 +1,98 @@
-//! `error-page-split-image` block（イシュー #2841。親トラッキング #2807
-//! 「Blocks 目的別パーツ拡充ツリー Phase 2、マーケティング B」配下、
-//! `crate::blocks::marketing::error_page` カテゴリ 2 件目の block。
-//! `error_page_background_image`（全面背景 + 中央寄せ）に続く、本文 +
-//! 画像の 2 カラム構成の 404 ページ）。
+//! `error-page-split-image` block（`crate::blocks::marketing::error_page` カテゴリ。
+//! `error_page_background_image`（全面背景 + 中央寄せ）と異なり、本文 + 画像の 2 カラム構成の 404 ページ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R1104（左にロゴ・左寄せ本文・下端の補助リンク、
-//! 右に全高画像）、副次的に対応表 ID R0582（CTA 2 個 + 右画像）の構成を
-//! 参照する。両者の構造のみを参照し、Rust/CSS で独自に再実装する。
-//! 出典の固有名・ファイル名・文言・配色は持ち込まない（架空の文言を
-//! 独自に書く）。参照元の全画面高さは持ち込まず、Demo 枠内の `min-height`
-//! による表示へ変更した（`error_page_background_image` と同型の判断）。
+//! 主参照は対応表 ID R1104（左にロゴ・左寄せ本文・下端の補助リンク、右に全高画像）、副次的に
+//! R0582（CTA 2 個 + 右画像）の構成を参照する。両者の構造のみを参照し、Rust/CSS で独自に再実装する。
+//! 出典の固有名・ファイル名・文言・配色は持ち込まない（架空の文言を独自に書く）。参照元の全画面高さは
+//! 持ち込まず、Demo 枠内の `min-height` による表示へ変更した（`error_page_background_image` と同型）。
 //!
 //! # 集約元 2 件の畳み込み方（原案差分メモに詳細を記載）
 //!
-//! R1104 の要素（ロゴ・左寄せ本文・戻るリンク・下端の補助リンク・
-//! lg 以上だけの全高右画像）をすべて反映したうえで、R0582 の
-//! 「CTA 2 個」を actions 行の 2 つ目の導線（「Contact support」）として
+//! R1104 の要素（ロゴ・左寄せ本文・戻るリンク・下端の補助リンク・lg 以上だけの全高右画像）をすべて
+//! 反映したうえで、R0582 の「CTA 2 個」を actions 行の 2 つ目の導線（「Contact support」）として
 //! 畳み込む。右画像は両者に共通するため 1 つにまとめる。
 //!
-//! `Contact support` は当初 `button::button`（`ButtonVariant::Outline`）で
-//! 実装していたが、404 ページの主要導線であるにもかかわらず遷移先を
-//! 一切持たない非対話要素になっていたため（レビュー指摘、イシュー
-//! #2841）、[`link::root`] へ変更し [`ISSUES`] への実在する遷移先を持たせた
-//! （「補助リンクのリンク先」節参照。リポジトリのトップページではなく
-//! Issues ページへ揃えた経緯も同節参照）。これにより本 block は
-//! `button::button` を使わなくなった。
+//! `Contact support` は遷移先を持たない非対話要素（`button::button`）にすると 404 ページの主要導線として
+//! 機能しないため、[`link::root`] で [`ISSUES`] への実在する遷移先を持たせる（「補助リンクのリンク先」節参照。
+//! リポジトリのトップページではなく Issues ページへ揃える理由も同節参照）。このため `button::button` は使わない。
 //!
 //! # 使用部品
 //!
-//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`
-//! （ロゴ横の社名・エラーコード・説明文）/ `link`（戻るリンク・
-//! 「Contact support」・補助リンク 2 個の計 4 個）/ `image`（右カラムの
-//! 全高画像）/ `icon`（ロゴ・戻るリンクの矢印。自作の単純幾何図形）の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`（ロゴ横の社名・エラーコード・説明文）/
+//! `link`（戻るリンク・「Contact support」・補助リンク 2 個の計 4 個）/ `image`（右カラムの全高画像）/
+//! `icon`（ロゴ・戻るリンクの矢印。自作の単純幾何図形）の 6 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `empty_state::root`/`heading::heading`/`text::text`/`link::root`/
-//! `image::image`/`icon::icon` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、本 block 固有のフックは
-//! `data-blocks-error-page-split-image-*` の `data-*` 属性で渡す
-//! （`crate::blocks` モジュール doc・`error_page_background_image` と同じ
-//! 判断軸）。`empty_state::content`/`title`/`description`/`actions` と
-//! 素の `div` は `attrs` をそのまま透過するため、それらも同じ `data-*`
-//! 属性で統一する（フック名の一貫性を優先し、`class` と `data-*` を
-//! 混在させない）。
+//! `empty_state::root`/`heading::heading`/`text::text`/`link::root`/`image::image`/`icon::icon` は
+//! `drop_class_attr` で `attrs` の `class` を黙って除去する契約を持つため、本 block 固有のフックは
+//! `data-blocks-error-page-split-image-*` の `data-*` 属性で渡す（`crate::blocks` モジュール doc・
+//! `error_page_background_image` と同じ判断軸）。`empty_state::content`/`title`/`description`/`actions` と
+//! 素の `div` は `attrs` を透過するため、それらも同じ `data-*` 属性で統一する（フック名の一貫性を優先し、
+//! `class` と `data-*` を混在させない）。
 //!
 //! # `empty-state` の左寄せ上書きに詳細度合わせが必要な理由
 //!
-//! `empty_state::root`/`content`/`actions` の recipe base は中央寄せ
-//! （`justify-content: center`/`align-items: center`/`text-align: center`）
-//! を `[data-scope="empty-state"][data-part="<slot>"]`（詳細度 (0,2,0)）で
-//! 宣言する。本 block は左寄せへ変更する必要があり、単独の
-//! `[data-blocks-error-page-split-image-*]`（詳細度 (0,1,0)）のままでは
-//! CSS の詳細度規則によりソース順に関わらず base 側が勝つ
-//! （`error_page_background_image` のモジュール doc「背景画像フックの
-//! 詳細度」節と同型の問題）。是正として base と同じ 2 属性セレクタへ
-//! 本 block 固有フックを前置した 3 属性セレクタ
-//! （`[data-scope="empty-state"][data-part="<slot>"][data-blocks-
-//! error-page-split-image-*]`、詳細度 (0,3,0)）を用い、詳細度を base より
-//! 高くしたうえでソース順（`blocks.css` は `pre-styled-ui.css` より後に
-//! 読み込まれる）で後勝ちさせる。
+//! `empty_state::root`/`content`/`actions` の recipe base は中央寄せ（`justify-content: center`/
+//! `align-items: center`/`text-align: center`）を `[data-scope="empty-state"][data-part="<slot>"]`
+//! （詳細度 (0,2,0)）で宣言する。本 block は左寄せにするが、単独の `[data-blocks-error-page-split-image-*]`
+//! （詳細度 (0,1,0)）ではソース順に関わらず base 側が勝つ（`error_page_background_image` のモジュール doc
+//! 「背景画像フックの詳細度」節と同型）。そのため本 block 固有フックを base の 2 属性セレクタに前置した
+//! 3 属性セレクタ（`[data-scope="empty-state"][data-part="<slot>"][data-blocks-error-page-split-image-*]`、
+//! 詳細度 (0,3,0)）を用い、base より高くしたうえでソース順（`blocks.css` は `pre-styled-ui.css` より
+//! 後に読み込まれる）で後勝ちさせる。
 //!
 //! # `image` を全高にする詳細度合わせ・アウトオブフロー化
 //!
-//! `image::image` の recipe base は `[data-scope="image"][data-part="root"]`
-//! （詳細度 (0,2,0)）で `height: auto` を持つ。全高にする本 block 固有
-//! フックも同じ判断で `[data-scope="image"][data-part="root"][data-blocks-
-//! error-page-split-image-image]`（詳細度 (0,3,0)）へ前置する。
+//! `image::image` の recipe base は `[data-scope="image"][data-part="root"]`（詳細度 (0,2,0)）で
+//! `height: auto` を持つ。全高にするフックも `[data-scope="image"][data-part="root"]
+//! [data-blocks-error-page-split-image-image]`（詳細度 (0,3,0)）へ前置する。
 //!
-//! 当初は `.blocks-error-page-split-image-media`（grid item）側へ
-//! `min-height: 100%` のみを与え、grid の既定 `align-items: stretch` で
-//! 高さが伝播することを期待していたが、画像自体には `height` の確定した
-//! containing block が与えられず、狭い画面幅で撮った元画像のアスペクト比
-//! （横長）のまま表示され左カラム脇に余白ができる不具合があった（Bugbot
-//! 指摘、イシュー #2841）。是正として `login_04`/`error_page_background_image`
-//! と同型の絶対配置パターンへ変更した:
-//! `.blocks-error-page-split-image-media` へ `position: relative`
-//! を与え、画像フック側は `position: absolute; inset: 0;` +
-//! `object-fit: cover` で親いっぱいに敷き詰める。これにより画像の高さは
-//! 常に `.media` 列の実高さ（grid stretch で決まる）に一致し、
-//! パーセンテージ高さの解決可否に依存しなくなる。
+//! `.blocks-error-page-split-image-media`（grid item）へ `min-height: 100%` を与えるだけでは、画像に
+//! `height` の確定した containing block が与えられず、狭い画面幅で撮った元画像のアスペクト比（横長）の
+//! まま表示され左カラム脇に余白ができる。そのため `login_04`/`error_page_background_image` と同型の
+//! 絶対配置にする: `.blocks-error-page-split-image-media` に `position: relative`、画像フックに
+//! `position: absolute; inset: 0;` + `object-fit: cover`。画像の高さは常に `.media` 列の実高さ
+//! （grid stretch で決まる）に一致し、パーセンテージ高さの解決可否に依存しない。
 //!
 //! # 画像は共通ダミー素材
 //!
-//! `crate::blocks::dummy_assets::SCREENSHOT_SRC`（ビルド時生成のモノトーン
-//! スクリーンショット枠 SVG）を使う。`error_page_background_image` が使う
-//! `BACKGROUND_SRC` とは別の素材にして、集約元の違いを視覚的にも区別する。
-//! `data:` URI は `is_safe_url`（REQ-1）が拒否するため使わない（イシュー
-//! #1562 の教訓）。
+//! `crate::blocks::dummy_assets::SCREENSHOT_SRC`（ビルド時生成のモノトーンスクリーンショット枠 SVG）を使う。
+//! `error_page_background_image` の `BACKGROUND_SRC` とは別の素材にして、集約元の違いを視覚的にも区別する。
+//! `data:` URI は `is_safe_url`（REQ-1）が拒否するため使わない。
 //!
 //! # 補助リンクのリンク先はラベルの意味に対応した実在 URL
 //!
-//! `crate::blocks::marketing::contact::contact_info_columns` と同じ判断で、
-//! `href="#"`（死リンク）は出力しない（`crate::blocks` モジュール doc の
-//! 「`<form>` を使わない」節と同じく、実際に機能しない `#` を出力しない
-//! 方針）。当初は「Contact support」を除く 2 つの補助リンク（Help
-//! center・System status）をリポジトリのトップページ URL へ揃えていたが、
-//! ラベルと遷移先が一致せず利用者が期待する情報に到達できないとの指摘
-//! （Bugbot/codex、イシュー #2841）を受け、3 リンクそれぞれへラベルの
-//! 意味に近い別々の実在 URL を割り当てた:
+//! `crate::blocks::marketing::contact::contact_info_columns` と同じ判断で、`href="#"`（死リンク）は
+//! 出力しない（`crate::blocks` モジュール doc の「`<form>` を使わない」節と同じく、機能しない `#` を
+//! 出力しない方針）。3 リンクはリポジトリのトップページ URL へ揃えず、ラベルと遷移先が一致するよう
+//! ラベルの意味に近い別々の実在 URL を割り当てる:
 //!
-//! - **Contact support**（`Contact support` の CTA、[`link::root`] へ変更。
-//!   「集約元 2 件の畳み込み方」節参照）: [`ISSUES`]（GitHub の Issues
-//!   ページ）。`error_page_centered`（イシュー #2837 PR #3212 是正）と
-//!   同じ判断で、実在するサポート窓口 URL を新たに作り込むことはできない
-//!   （架空 URL の捏造は行わない）ため、実際に「サポートを求める」導線
-//!   として機能する Issues ページへ揃えた。リポジトリのトップページ単体
-//!   は「Contact support」の意味を裏切るため使わない（Bugbot 再指摘、
-//!   イシュー #2841。姉妹 block `error_page_centered` は既にこの是正を
-//!   済ませており、本 block だけが未修正のまま残っていた）
-//! - **Help center**: `"../../guides/"`（docs サイト内の実在ページ
-//!   `/guides/`、`site/nav.toml` 登録済み。「Back to home」の `"../../"`
-//!   と同じ相対パス起点）
-//! - **CI status**（表示ラベルを「System status」から変更、codex 指摘・
-//!   イシュー #2841）: [`CI_STATUS_URL`]（GitHub Actions の実行一覧
-//!   ページ）。本フレームワークはサービス稼働状況を示す独自のステータス
-//!   ページを持たないため、架空の URL を捏造する代わりに、実在し
-//!   ラベルの意味（稼働状況の確認先）に対応する CI 実行状況ページへ
-//!   遷移先を保ったままラベル側を実態に合わせた（遷移先を変えずラベルを
-//!   合わせる是正、同指摘）
+//! - **Contact support**（[`link::root`]。「集約元 2 件の畳み込み方」節参照）: [`ISSUES`]（GitHub の
+//!   Issues ページ）。`error_page_centered` と同じ判断で、実在するサポート窓口 URL は作り込めない
+//!   （架空 URL の捏造は行わない）ため、実際に「サポートを求める」導線として機能する Issues ページへ揃える。
+//!   リポジトリのトップページ単体は「Contact support」の意味を裏切るため使わない
+//! - **Help center**: `"../../guides/"`（docs サイト内の実在ページ `/guides/`、`site/nav.toml` 登録済み。
+//!   「Back to home」の `"../../"` と同じ相対パス起点）
+//! - **CI status**（表示ラベルは「System status」ではなく実態に合わせる）: [`CI_STATUS_URL`]
+//!   （GitHub Actions の実行一覧ページ）。独自のステータスページを持たないため、架空の URL を捏造せず、
+//!   実在しラベルの意味（稼働状況の確認先）に対応する CI 実行状況ページへ遷移させ、ラベル側を実態に合わせる
 //!
 //! 区切り点は DOM を増やさず CSS の `::before` 疑似要素で描く。
 //!
 //! # ロゴ・戻る矢印は自作の単純幾何図形
 //!
-//! 実在ブランドのロゴ・商標を模した SVG は持ち込まない（`login_04::geo_icon`
-//! と同型の判断）。ロゴは装飾用の抽象六角形、戻る矢印は左向き三角形の
-//! 単純な `path` のみで構成する。
+//! 実在ブランドのロゴ・商標を模した SVG は持ち込まない（`login_04::geo_icon` と同型）。ロゴは装飾用の
+//! 抽象六角形、戻る矢印は左向き三角形の単純な `path` のみで構成する。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。静的表示のみで送信処理は一切持たず、リンクはすべて
-//! 「補助リンクのリンク先はラベルの意味に対応した実在 URL」節の実在
-//! ページへの遷移のみを行う。文言はすべて架空のものであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。静的表示のみで送信処理は持たず、
+//! リンクはすべて「補助リンクのリンク先はラベルの意味に対応した実在 URL」節の実在ページへの遷移のみ。
+//! 文言はすべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -508,8 +461,7 @@ mod tests {
     }
 
     /// レイアウトのルート class（[`LAYOUT_CLASS`]）が [`BLOCK::demo_class`]
-    /// とは別名であり、実際に Demo 出力へ現れること（Bugbot 指摘の教訓、
-    /// 実装計画 §3.1 参照）。
+    /// とは別名であり、実際に Demo 出力へ現れること（実装計画 §3.1 参照）。
     #[test]
     fn layout_root_class_is_distinct_from_demo_class_and_renders() {
         assert_ne!(LAYOUT_CLASS, BLOCK.demo_class);

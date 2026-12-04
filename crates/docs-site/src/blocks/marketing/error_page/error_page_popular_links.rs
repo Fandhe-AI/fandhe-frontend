@@ -1,95 +1,76 @@
-//! `error-page-popular-links` block（イシュー #2838。親トラッキング
-//! #2807「Blocks 目的別パーツ拡充ツリー Phase 2、マーケティング B」配下、
-//! `crate::blocks::marketing::error_page` カテゴリ 2 件目の block。主参照は
+//! `error-page-popular-links` block（`crate::blocks::marketing::error_page` カテゴリ。主参照は
 //! 対応表 ID R1105 の 1 件のみで、他の ID との統合は行わない）。
 //!
 //! # 出典に関する注記
 //!
-//! 参照元は構造（上部ロゴ・中央寄せの空状態メッセージ・人気ページ一覧
-//! （行全体がリンク）・戻るリンク・footer の 5 領域構成）のみを参照し、
-//! Rust/CSS で独自に再実装する。出典の固有名・ファイル名は記載しない。
+//! 参照元は構造（上部ロゴ・中央寄せの空状態メッセージ・人気ページ一覧（行全体がリンク）・
+//! 戻るリンク・footer の 5 領域構成）のみを参照し、Rust/CSS で独自に再実装する。
+//! 出典の固有名・ファイル名は記載しない。
 //!
 //! # 使用部品
 //!
-//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`
-//! （エラーコード・説明文）/ `item`（人気ページ 1 行）/ `list`（人気ページ
-//! 一覧）/ `icon`（ロゴ・タイル・シェブロン・SNS）/ `link`（戻るリンク・
-//! SNS リンク）/ `separator`（footer 上端の罫線・著作権と SNS の間の
-//! 縦線）の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `empty-state`（メッセージコンテナ）/ `heading`（見出し）/ `text`（エラーコード・説明文）/
+//! `item`（人気ページ 1 行）/ `list`（人気ページ一覧）/ `icon`（ロゴ・タイル・シェブロン・SNS）/
+//! `link`（戻るリンク・SNS リンク）/ `separator`（footer 上端の罫線・著作権と SNS の間の縦線）の
+//! 8 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `empty_state::root`/`heading::heading`/`text::text`/`item::*`（10 パーツ
-//! すべて）/`list::root`/`icon::icon`/`link::root`/`separator::separator`
-//! はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、本 block 固有のフックは
-//! `data-blocks-error-page-popular-links-*` の `data-*` 属性で渡す
-//! （`crate::blocks` モジュール doc と同じ判断軸）。`empty_state::content`・
-//! `list::item`・素の `div`/`footer` は `class` をそのまま透過するため、
-//! それらのみ `class` でフックする。
+//! `empty_state::root`/`heading::heading`/`text::text`/`item::*`（10 パーツすべて）/`list::root`/
+//! `icon::icon`/`link::root`/`separator::separator` は `drop_class_attr` で `attrs` の `class` を
+//! 黙って除去する契約を持つため、本 block 固有のフックは `data-blocks-error-page-popular-links-*` の
+//! `data-*` 属性で渡す（`crate::blocks` モジュール doc と同じ判断軸）。`empty_state::content`・
+//! `list::item`・素の `div`/`footer` は `class` を透過するため、それらのみ `class` でフックする。
 //!
 //! # `[data-scope="..."][data-part="root"]` を前置する理由
 //!
-//! `item::root`（`fandhe_frontend_pre_styled_ui::item::recipe`）・
-//! `heading::heading`・`link::root` はいずれも
-//! `[data-scope="<scope>"][data-part="root"] { ...; }`（詳細度 0,2,0）の
-//! base 宣言を持つ。本 block 固有フック（`[data-blocks-error-page-
-//! popular-links-item]`/`-popular-heading`/`-social`）を単独属性セレクタ
-//! （詳細度 0,1,0）のまま宣言すると詳細度規則上 base 側が勝ち、上書きが
-//! 効かない。`error_page_background_image` の image フック（モジュール
-//! doc「背景画像フックの詳細度」節）と同じ判断で、この 3 フックはいずれも
-//! base と同じ 2 属性セレクタへ前置して詳細度を揃え、ソース順で後勝ち
-//! させる（`[data-scope="item"][data-part="root"][data-blocks-...-item]`/
+//! `item::root`（`fandhe_frontend_pre_styled_ui::item::recipe`）・`heading::heading`・`link::root` は
+//! いずれも `[data-scope="<scope>"][data-part="root"] { ...; }`（詳細度 0,2,0）の base 宣言を持つ。
+//! 本 block 固有フック（`[data-blocks-error-page-popular-links-item]`/`-popular-heading`/`-social`）を
+//! 単独属性セレクタ（詳細度 0,1,0）のまま宣言すると base 側が勝ち、上書きが効かない。
+//! `error_page_background_image` の image フック（モジュール doc「背景画像フックの詳細度」節）と
+//! 同じ判断で、この 3 フックは base と同じ 2 属性セレクタへ前置して詳細度を揃え、ソース順で後勝ちさせる
+//! （`[data-scope="item"][data-part="root"][data-blocks-...-item]`/
 //! `[data-scope="heading"][data-part="root"][data-blocks-...-popular-heading]`/
 //! `[data-scope="link"][data-part="root"][data-blocks-...-social]`）。
 //!
 //! # 行全体がリンクになる仕組み
 //!
-//! `item::root` は `ItemRootProps::href` が `Some` のとき `<a>` として描画
-//! する契約を持つ（headless 層の仕様）。本 block は各行を `list::item`
-//! （`<li>`）の直接の子として `item::root` を置き、`href` に人気ページの
-//! 相対パスを渡す。hover/focus の見た目は `item` recipe の `[href]`
-//! 規則（背景色変化・フォーカスリング）にすべて任せ、本 block 側では
-//! 追加のインタラクション CSS を書かない。
+//! `item::root` は `ItemRootProps::href` が `Some` のとき `<a>` として描画する契約を持つ
+//! （headless 層の仕様）。各行は `list::item`（`<li>`）の直接の子として `item::root` を置き、`href` に
+//! 人気ページの相対パスを渡す。hover/focus の見た目は `item` recipe の `[href]` 規則
+//! （背景色変化・フォーカスリング）に任せ、追加のインタラクション CSS を書かない。
 //!
 //! # href の方針（`href="#"` を使わない）
 //!
-//! 人気ページ 4 行はサイト内に実在する索引ページへの相対パス
-//! （`../../guides/` 等、[`crate::blocks::marketing::blog::blog_grid_image`]
-//! と同じ先例）を指し、`linkcheck::check_links` が fail-closed に検証する。
-//! 戻るリンクは `../../`。SNS リンクは [`REPO`]/[`REPO_ISSUES`]/
-//! [`REPO_RELEASES`]（自リポジトリの実在 URL）を指す。実際の利用時は
-//! 自分のページ URL・SNS URL へ差し替えることを原稿側の導入文で明記する。
+//! 人気ページ 4 行はサイト内に実在する索引ページへの相対パス（`../../guides/` 等、
+//! [`crate::blocks::marketing::blog::blog_grid_image`] と同じ先例）を指し、`linkcheck::check_links` が
+//! fail-closed に検証する。戻るリンクは `../../`。SNS リンクは [`REPO`]/[`REPO_ISSUES`]/
+//! [`REPO_RELEASES`]（自リポジトリの実在 URL）を指す。実際の利用時は自分のページ URL・SNS URL へ
+//! 差し替えることを原稿側の導入文で明記する。
 //!
 //! # アイコンは自作の抽象幾何図形
 //!
-//! ロゴ・人気ページのタイル・シェブロン・SNS の各アイコンはいずれも
-//! 実在ブランドのロゴ・商標を模さない自作の幾何図形（線画または塗り面）
-//! である（[`crate::blocks::marketing::cta::cta_feature_links`] の
-//! `geo_icon` と同型のパターン）。SNS アイコンは丸・角丸四角・三角の
-//! 抽象図形とし、`role="img"` + 汎用ラベル（"GitHub"/"Issues"/"Releases"
-//! はいずれも実サービス名ではなくリンク先種別を示す語として使う）を
-//! 付与する。
+//! ロゴ・人気ページのタイル・シェブロン・SNS の各アイコンは、実在ブランドのロゴ・商標を模さない
+//! 自作の幾何図形（線画または塗り面）である（[`crate::blocks::marketing::cta::cta_feature_links`] の
+//! `geo_icon` と同型）。SNS アイコンは丸・角丸四角・三角の抽象図形とし、`role="img"` + 汎用ラベル
+//! （"GitHub"/"Issues"/"Releases" は実サービス名ではなくリンク先種別を示す語として使う）を付与する。
 //!
 //! # ロゴをリンクにしない理由
 //!
-//! ロゴは装飾ではなく識別要素のため `IconProps::label` にダミー社名を渡し
-//! `role="img"` として提示するが、リンク先を持たない（`href="#"` を使わない
-//! 方針の帰結として、遷移先の無いリンクにはしない）。
+//! ロゴは装飾ではなく識別要素のため `IconProps::label` にダミー社名を渡し `role="img"` として提示するが、
+//! リンク先を持たない（`href="#"` を使わない方針の帰結として、遷移先の無いリンクにはしない）。
 //!
 //! # 状態の扱い（開閉・切替の状態を持たない）
 //!
-//! 本 block は開閉・選択等の状態機械を一切持たない静的な合成例である。
-//! hover/focus の見た目は `item` recipe の `[href]` 規則に委ねる
-//! （モジュール doc「行全体がリンクになる仕組み」節）。
+//! 開閉・選択等の状態機械を持たない静的な合成例である。hover/focus の見た目は `item` recipe の
+//! `[href]` 規則に委ねる（モジュール doc「行全体がリンクになる仕組み」節）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。静的表示のみで遷移処理・送信処理は一切持たない。文言は
-//! すべて架空のものであり、実企業名・実サービス名・実クレデンシャル・
-//! PII を含まない（著作権表記の社名は `crate::blocks::dummy_assets::
-//! COMPANY_NAMES` から取る）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。静的表示のみで遷移処理・
+//! 送信処理は持たない。文言はすべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない
+//! （著作権表記の社名は `crate::blocks::dummy_assets::COMPANY_NAMES` から取る）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
