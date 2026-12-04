@@ -1,4 +1,4 @@
-//! scroll ドライバの配線層（イシュー #2521、親 `#2499`）。
+//! scroll ドライバの配線層。
 //!
 //! # 責務境界
 //!
@@ -33,7 +33,7 @@
 //!
 //! 動的に追加される要素（keyed list の Insert 等）への追随
 //! （`MutationObserver` によるライブトラッキング）は `in_view.rs` 同様、
-//! 本 issue のスコープ外の既知の制約である。
+//! 本モジュールのスコープ外の既知の制約である。
 
 // wasm32 以外（native/SSR）では `mod wiring` 自体がコンパイルされないため
 // （下記 `#[cfg(target_arch = "wasm32")]`）、この re-export も同じ cfg で

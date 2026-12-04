@@ -1,6 +1,6 @@
 //! 共有レイアウト遷移（motion.dev `layoutId` 相当）の `data-*` 配線
-//! （イシュー #2536、`feature = "layout-animation"`。`crates/wasm-full/
-//! src/layout_flip.rs` の「同一要素」対象範囲を補完する）。
+//! （`feature = "layout-animation"`。`crates/wasm-full/src/layout_flip.rs`
+//! の「同一要素」対象範囲を補完する）。
 //!
 //! # 責務境界
 //!
@@ -33,7 +33,7 @@
 //! animation::flip::FlipAnimation`] の [`Drop`] が元のスタイルへ復元する
 //! （`layout_flip.rs` と同じ契約）。
 //!
-//! ## 収束後の自己回収（Cursor Bugbot 指摘是正、イシュー #2578）
+//! ## 収束後の自己回収
 //!
 //! [`ACTIVE`] の prune は [`capture_before`] からしか走らないが、
 //! `Runtime::apply_with_view_transition` の UA 委譲経路は
@@ -46,7 +46,7 @@
 //! `FlipAnimation::drop` が `is_done()` で判断し、ここでは drop する
 //! だけに留める）。
 //!
-//! ## DOM 更新前の停止契約（codex-review P1 是正、イシュー #2578）
+//! ## DOM 更新前の停止契約
 //!
 //! 同じ id・同じ DOM 要素が旧要素・新要素の両方として残る更新（構造変化
 //! を伴わない更新、あるいは [`fandhe_frontend_animation::shared_layout::
@@ -64,12 +64,10 @@
 //! 範囲**（dirty field の keyed list 本体・束縛先要素。全再描画なら
 //! `root` 全体）の配下にある進行中ハンドルを停止・復元する。範囲を
 //! 限定するのは、無関係なテキスト/属性更新のたびに進行中の共有レイア
-//! ウト遷移を中断して目的地へ跳ばせないため（Cursor Bugbot 指摘
-//! 「Unrelated updates abort shared layout」、イシュー #2578。
-//! `layout_flip::capture_before` が「実際に更新されるリストだけを停止
-//! する」のと同じ粒度）。`capture_before` 自体は全ルート横断で収束済み
-//! （`is_done()`）エントリを prune するだけで、進行中ハンドルには触れ
-//! ない。
+//! ウト遷移を中断して目的地へ跳ばせないため（
+//! `layout_flip::capture_before` が「実際に更新されるリストだけを停止する」
+//! のと同じ粒度）。`capture_before` 自体は全ルート横断で収束済み
+//! （`is_done()`）エントリを prune するだけで、進行中ハンドルには触れない。
 //!
 //! `root_id`（`u64`、[`wiring::root_scope_id`]）は `capture_before`/
 //! `play_after` に渡される `root`（`Runtime` のマウント先要素）の DOM
@@ -79,10 +77,9 @@
 //! `layoutId` 文字列（アプリ側が付与する任意値、ルートをまたいで一意な
 //! 保証はない）を使った場合に後発ルートの `play_after` が先発ルートの
 //! ハンドルを上書き `Drop` させ、無関係な要素のアニメーションを途中終了
-//! させてしまう（codex-review 指摘、イシュー #2578。`layout_flip::
-//! list_instance_id` と同じ設計。`WeakMap` のキーは弱参照のため、
-//! ルート要素が DOM から除去され GC されれば発行済み `root_id` も自然に
-//! 回収対象になる）。
+//! させてしまう（`layout_flip::list_instance_id` と同じ設計。`WeakMap` の
+//! キーは弱参照のため、ルート要素が DOM から除去され GC されれば発行済み
+//! `root_id` も自然に回収対象になる）。
 
 /// 要素に付け、共有レイアウト遷移の対象であることを明示するオプトイン
 /// 属性名。値は id として [`ACTIVE`]/突合の `HashMap` キーに使う
@@ -93,21 +90,19 @@ pub const LAYOUT_ID_ATTR: &str = "data-fandhe-layout-id";
 
 /// [`LAYOUT_ID_ATTR`] の値を `view-transition-name` の名前空間付き最終文字列
 /// `fandhe-shared-<root_id>-<id>` の**末尾部品**として書き込んでよいかを
-/// 判定する（`wiring::assign_transition_names` 専用、Cursor Bugbot 指摘
-/// 是正・イシュー #2578「VT naming rejects valid layout ids」）。
+/// 判定する（`wiring::assign_transition_names` 専用）。
 ///
 /// 検証対象は「実際に書き込む最終文字列」の構造に合わせる。固定接頭辞
 /// `fandhe-shared-<数字>-` が (1) 先頭が ASCII 小文字であること、(2)
 /// `none`/`auto` 等の CSS 予約語と一致しないこと、を構造的に保証するため、
 /// `id` 側に課すのは「空でなく、CSS `<custom-ident>` として追加エスケープ
-/// なしに安全な ASCII 英数字・`-`・`_` のみから成る」ことだけでよい。旧
-/// 実装は生の `id` へ [`crate::view_transition_name::
-/// is_valid_view_transition_name`]（先頭小文字・kebab-case 限定の許可
-/// リスト）を適用しており、`cardHero`/`item_3` のような camelCase・下線
-/// 付き id を不当に拒否していた（JS FLIP 経路〔`play_after`〕は同じ id を
-/// 受け付けるため、`rerender`/非対応ブラウザでは動くのに
-/// `apply_with_view_transition` の UA 委譲経路だけページ全体遷移へ落ちる
-/// 不整合）。空白・`;`・`}`・引用符・非 ASCII 等は引き続き拒否する
+/// なしに安全な ASCII 英数字・`-`・`_` のみから成る」ことだけでよい。生の
+/// `id` へ [`crate::view_transition_name::is_valid_view_transition_name`]
+/// （先頭小文字・kebab-case 限定の許可リスト）を適用すると、`cardHero`/
+/// `item_3` のような camelCase・下線付き id を不当に拒否し、JS FLIP 経路
+/// （`play_after`）は同じ id を受け付けるため、`rerender`/非対応ブラウザ
+/// では動くのに `apply_with_view_transition` の UA 委譲経路だけページ
+/// 全体遷移へ落ちる不整合になる。空白・`;`・`}`・引用符・非 ASCII 等は拒否する
 /// （fail-closed。`set_property` は CSS テキストを連結しないが、許可
 /// リスト方針は `view_transition_name.rs` と同じく維持する）。
 #[must_use]
@@ -191,7 +186,7 @@ mod wiring {
         /// を明示的に消去する（`assign_transition_names` doc「旧要素の名前
         /// 復元」参照。旧要素が `LAYOUT_ID_ATTR` を外れたまま DOM に残ると、
         /// 次に別要素が同じ id を名乗った際に名前重複で UA 側 View Transition
-        /// が失敗する、codex-review 指摘・イシュー #2578）。
+        /// が失敗する）。
         static PREV_TRANSITION_NAMES: RefCell<HashMap<(u64, String), HtmlElement>> =
             RefCell::new(HashMap::new());
     }
@@ -251,30 +246,24 @@ mod wiring {
     /// `view-transition-name` として書き込む（View Transitions API への
     /// 委譲時専用、モジュール doc「呼び出しタイミング」参照）。
     ///
-    /// `Runtime::apply_with_view_transition` が View Transitions 対応
-    /// ブラウザでは `shared_flip = false`（本モジュールの FLIP 計測・
-    /// 再生を起動せず UA 側の同名要素 morph に委譲）とするが、
-    /// `data-fandhe-layout-id` を `view-transition-name` へ対応付ける配線
-    /// がなければ UA は「同名要素」を認識できず、対応ブラウザでも共有
-    /// レイアウト遷移が起きずページ全体遷移になってしまう（codex-review
-    /// 指摘、イシュー #2578）。呼び出し元は `document.startViewTransition`
-    /// 呼び出し**前**（旧要素側）と、更新コールバック内の DOM 差し替え
-    /// **後**（新要素側）の 2 回本関数を呼ぶ（UA は
-    /// `startViewTransition()` 呼び出し時点の DOM から旧スナップショットを
-    /// 撮るため、旧要素側の名前付けは呼び出し前に同期的に完了している
-    /// 必要がある。`crate::view_transition::with_view_transition` の
+    /// `Runtime::apply_with_view_transition` は View Transitions 対応ブラウザ
+    /// では `shared_flip = false`（本モジュールの FLIP 計測・再生を起動せず
+    /// UA 側の同名要素 morph に委譲）とするため、`data-fandhe-layout-id` を
+    /// `view-transition-name` へ対応付けないと UA は「同名要素」を認識できず、
+    /// 共有レイアウト遷移が起きずページ全体遷移になる。呼び出し元は
+    /// `document.startViewTransition` 呼び出し**前**（旧要素側）と、更新
+    /// コールバック内の DOM 差し替え**後**（新要素側）の 2 回本関数を呼ぶ
+    /// （UA は `startViewTransition()` 呼び出し時点の DOM から旧スナップ
+    /// ショットを撮るため、旧要素側の名前付けは呼び出し前に同期的に完了して
+    /// いる必要がある。`crate::view_transition::with_view_transition` の
     /// `preset`（`view-transition-preset` 属性）と同じ制約）。
     ///
     /// [`super::is_valid_shared_layout_id`] を満たさない id は書き込まない
-    /// （fail-closed。書き込まれなかった id は従来どおり UA からは無名要素
-    /// として扱われ、ページ全体遷移にフォールバックする、fail-safe）。検証
-    /// は実際に書き込む名前空間付き最終文字列の構造（固定接頭辞が先頭
-    /// 小文字・予約語回避を保証する）に合わせてあり、生の id へ
-    /// `view_transition_name::is_valid_view_transition_name` の kebab-case
-    /// 限定リストを適用して camelCase・下線付き id を不当に拒否していた
-    /// 旧実装の不整合（Cursor Bugbot 指摘、イシュー #2578）を是正済み。
-    /// 本関数は feature `"view-transition-name"` に依存しない
-    /// （`layout-animation` 単体構成でも動作する）。
+    /// （fail-closed。書き込まれなかった id は UA からは無名要素として扱われ、
+    /// ページ全体遷移にフォールバックする、fail-safe）。検証は実際に書き込む
+    /// 名前空間付き最終文字列の構造（固定接頭辞が先頭小文字・予約語回避を
+    /// 保証する）に合わせてある。本関数は feature `"view-transition-name"` に
+    /// 依存しない（`layout-animation` 単体構成でも動作する）。
     ///
     /// # 旧要素の名前復元
     ///
@@ -284,26 +273,23 @@ mod wiring {
     /// 外れた」旧要素があれば `remove_property` で明示的に消去する。旧
     /// 要素が `LAYOUT_ID_ATTR` だけ外れて DOM に残り続ける構成でも、別の
     /// 要素が同じ id を新たに名乗った時点で名前重複によるブラウザ側
-    /// View Transition 失敗を防げる（codex-review 指摘、イシュー #2578）。
+    /// View Transition 失敗を防げる。
     ///
     /// 呼び出し元（`Runtime::apply_with_view_transition`/
     /// `apply_with_view_transition_named`）と同じ feature でゲートする
-    /// （`view_transition_swap` の `#[cfg(any(...))]` と同型。いずれの
-    /// feature も off の構成では呼び出し元自体が存在せず未使用になる
-    /// ため、CI の wasm-full feature matrix `-wiring` ジョブ〔イシュー
-    /// #2328、`layout-animation` 単体構成〕で dead-code として検知される、
-    /// イシュー #2578）。
+    /// （いずれの feature も off の構成では未使用になるため、CI の wasm-full
+    /// feature matrix `-wiring` ジョブ〔`layout-animation` 単体構成〕で
+    /// dead-code として検知される）。
     ///
-    /// 書き込む名前は [`root_scope_id`] で発行したルート固有の識別子を
-    /// 前置した `fandhe-shared-<root_id>-<id>` とする（[`ACTIVE`] と同じ
-    /// `root_id` 名前空間）。`id` はアプリ側が付与する任意値で、複数の
-    /// `Runtime` ルートをまたいで一意な保証はない——単一 `document` 内で
-    /// `view-transition-name` が重複すると UA は遷移全体をスキップする
-    /// ため、素の `id` をそのまま書き込むと別ルートが同じ `id` を使った
-    /// 場合に破綻する（Cursor Bugbot 指摘、イシュー #2578）。同一ルート内
-    /// で `id` が重複する場合も 2 件目以降は書き込まない（`shared_layout::
-    /// pair_by_id`〔`fandhe-frontend-animation` 側〕と同じ fail-safe:
-    /// 曖昧な状況では何もしない側へ倒す）。
+    /// 書き込む名前は [`root_scope_id`] で発行したルート固有の識別子を前置した
+    /// `fandhe-shared-<root_id>-<id>` とする（[`ACTIVE`] と同じ `root_id`
+    /// 名前空間）。`id` はアプリ側が付与する任意値で、複数の `Runtime`
+    /// ルートをまたいで一意な保証はない——単一 `document` 内で
+    /// `view-transition-name` が重複すると UA は遷移全体をスキップするため、
+    /// 素の `id` をそのまま書き込むと別ルートが同じ `id` を使った場合に破綻
+    /// する。同一ルート内で `id` が重複する場合も 2 件目以降は書き込まない
+    /// （`shared_layout::pair_by_id`〔`fandhe-frontend-animation` 側〕と同じ
+    /// fail-safe: 曖昧な状況では何もしない側へ倒す）。
     #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
     pub fn assign_transition_names(root: &Element) {
         let root_id = root_scope_id(root);
@@ -321,10 +307,8 @@ mod wiring {
 
         PREV_TRANSITION_NAMES.with(|cell| {
             let mut prev = cell.borrow_mut();
-            // codex-review P1 是正（イシュー #2578「View Transitions 経路
-            // でも破棄済みルートの参照を回収する」）: 全ルート横断で DOM
-            // から切断済み（`is_connected() == false`）の要素を掃除する
-            // （`capture_before` が行う prune と同じ設計）。
+            // 全ルート横断で DOM から切断済み（`is_connected() == false`）の
+            // 要素を掃除する（`capture_before` が行う prune と同じ設計）。
             //
             // `Runtime::apply_with_view_transition`/
             // `apply_with_view_transition_named` は、View Transitions が
@@ -335,9 +319,8 @@ mod wiring {
             // エントリ」の retain（`*pid != root_id` で他ルートを無条件に
             // 素通しする）だけでは、破棄されて二度と `assign_transition_
             // names` が呼ばれなくなったルートの `HtmlElement` 強参照が
-            // 回収されないまま残り続ける（`capture_before` からしか
-            // 全ルート横断 prune が走らなかった旧実装の穴）。ここで
-            // 呼び出しのたびに全ルート横断で prune することで、
+            // 回収されないまま残り続ける。ここで呼び出しのたびに全ルート横断で
+            // prune することで、
             // `capture_before` を経由しない経路でも回収される。
             prev.retain(|_, element| element.is_connected());
             // このルートの前回エントリのうち、今回別要素が同じ id を名乗った、
@@ -373,8 +356,8 @@ mod wiring {
     /// は空の iterator に対して `measure` を 0 回呼ぶ）。
     #[must_use]
     pub fn capture_before(root: &Element) -> Option<SharedSnapshot> {
-        // `PREV_TRANSITION_NAMES` の prune（codex-review 指摘、イシュー
-        // #2578）。`assign_transition_names` の retain は同じ root_id が
+        // `PREV_TRANSITION_NAMES` の prune。
+        // `assign_transition_names` の retain は同じ root_id が
         // 再度呼ばれた時にのみ走るため、ルート自体が DOM から除去され
         // 破棄されて二度と呼ばれなくなると、それが保持する `HtmlElement`
         // 強参照が回収されず残り続ける（メモリリーク）。`capture_before`
@@ -412,8 +395,8 @@ mod wiring {
     /// 束縛先要素を `scope` として渡し、`rerender`/全再描画フォール
     /// バック/`apply_with_view_transition` の FLIP 経路は `root` 自身を
     /// 渡す。`scope` 外の要素の遷移には触れないため、無関係な更新では
-    /// 進行中の spring が継続する（Cursor Bugbot 指摘是正、イシュー
-    /// #2578）。他ルート（別 `root_id`）のエントリには触れない。
+    /// 進行中の spring が継続する。他ルート（別 `root_id`）のエントリには
+    /// 触れない。
     pub fn stop_within(root: &Element, scope: &Element) {
         let root_id = root_scope_id(root);
         ACTIVE.with(|cell| {
@@ -430,20 +413,18 @@ mod wiring {
         play_after_excluding(root, snapshot, &[]);
     }
 
-    /// [`play_after`] に、対象から除外する要素（とその子孫）を追加した版
-    /// （codex-review 指摘、イシュー #2578）。
+    /// [`play_after`] に、対象から除外する要素（とその子孫）を追加した版。
     ///
     /// `excluded` に含まれる要素配下の [`LAYOUT_ID_ATTR`] 付き要素は、
     /// この呼び出しでは共有レイアウト遷移の候補（`after` 集合）に含めない。
     ///
-    /// `Runtime::apply_update_for_dirty` は本関数を、同一更新内で先に
-    /// 走らせた [`crate::layout_flip::play_after`] が transform を適用
-    /// 済みの行要素を `excluded` に渡して呼ぶ。`layout_flip::play_after`
-    /// は Invert 変形を要素へ**同期的に**書き込むため、後段の本関数が
-    /// 素朴に現在の視覚矩形を測ると、その transform 込みの（Last では
-    /// なく First 寄りの）位置を Last として誤って捕捉してしまい、
-    /// [`flip::OriginalStyle::capture`] が保持する「復元先」も
-    /// `layout_flip` の transform を含んだ値になる。結果として、
+    /// `Runtime::apply_update_for_dirty` は本関数を、同一更新内で先に走らせた
+    /// [`crate::layout_flip::play_after`] が transform を適用済みの行要素を
+    /// `excluded` に渡して呼ぶ。`layout_flip::play_after` は Invert 変形を
+    /// 要素へ**同期的に**書き込むため、後段の本関数が素朴に現在の視覚矩形を
+    /// 測ると、その transform 込みの（Last ではなく First 寄りの）位置を Last
+    /// として誤って捕捉し、[`flip::OriginalStyle::capture`] が保持する
+    /// 「復元先」も `layout_flip` の transform を含んだ値になる。結果として、
     /// (1) `flip::invert` の delta 計算が狂う、(2) 本モジュールの
     /// アニメーション完了・破棄時の復元が `layout_flip` の transform を
     /// 巻き戻さないまま固定してしまう、の二重の破綻が起きる（`data-
@@ -451,8 +432,7 @@ mod wiring {
     /// 同じキーのままタグ変更する置換ケースで顕在化。同一ノード判定
     /// （`shared_layout::pair_by_id` の `same_node` 除外）では新規ノード
     /// のため検知できない）。対象範囲は `layout_flip::play_after` が実際に
-    /// transform を適用した行要素（とその子孫）のみに限定する（Bugbot
-    /// 指摘是正、イシュー #2578「FLIP lists skip nested shared layout」）。
+    /// transform を適用した行要素（とその子孫）のみに限定する。
     /// `list_element` サブツリー全体を渡すと、今回の更新で動かなかった
     /// （`delta == flip::IDENTITY` で Play を起動しなかった）行に含まれる
     /// `data-fandhe-layout-id` 要素——新規挿入された行、別行へ移動した
@@ -541,8 +521,8 @@ mod wiring {
         );
     }
 
-    /// [`assign_transition_names`] の残留名クリア回帰テスト（codex-review
-    /// 指摘、イシュー #2578。「旧要素の名前復元」doc 参照）。
+    /// [`assign_transition_names`] の残留名クリア回帰テスト
+    /// （「旧要素の名前復元」doc 参照）。
     #[cfg(all(
         test,
         target_arch = "wasm32",
@@ -555,12 +535,10 @@ mod wiring {
         wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
         /// テスト用ルート要素を作り、`document.body` へ接続して返す
-        /// （codex-review P1 是正、イシュー #2578「View Transitions
-        /// 経路でも破棄済みルートの参照を回収する」で
-        /// `assign_transition_names` へ追加した全ルート横断の
-        /// `is_connected()` prune を正しく検証するため、`document.
-        /// createElement` だけで作った未接続要素ではなく実際に接続
-        /// された要素を使う）。呼び出し元は戻り値をテスト末尾で
+        /// （`assign_transition_names` の全ルート横断の `is_connected()`
+        /// prune を正しく検証するため、`document.createElement` だけで
+        /// 作った未接続要素ではなく実際に接続された要素を使う）。
+        /// 呼び出し元は戻り値をテスト末尾で
         /// `Element::remove` するか、次アサーション前に接続状態を
         /// 明示的に切断すること。
         fn make_root() -> Element {
@@ -591,8 +569,7 @@ mod wiring {
                 .unwrap()
         }
 
-        /// Cursor Bugbot 指摘是正回帰テスト（イシュー #2578「VT naming
-        /// rejects valid layout ids」）: camelCase・下線付きの id にも名前
+        /// 回帰テスト: camelCase・下線付きの id にも名前
         /// 空間付き `view-transition-name` が書き込まれ、CSS 区切り文字を
         /// 含む id は引き続き拒否される。
         #[wasm_bindgen_test]
@@ -628,8 +605,7 @@ mod wiring {
             );
 
             // A から `LAYOUT_ID_ATTR` を外して DOM には残留させたまま、
-            // 別要素 B が同じ id を新たに名乗る（codex-review 指摘の再現
-            // 手順）。
+            // 別要素 B が同じ id を新たに名乗る。
             a.remove_attribute(LAYOUT_ID_ATTR).unwrap();
             let b = make_layout_element(&root, "shared-x");
 
@@ -696,8 +672,7 @@ mod wiring {
             x2_html
         }
 
-        /// codex-review P1 是正回帰テスト（イシュー #2578「DOM 更新前に
-        /// 進行中の共有 FLIP を停止する」）: 別要素への引き継ぎ FLIP が
+        /// 回帰テスト: 別要素への引き継ぎ FLIP が
         /// 進行中のまま、その要素を含む範囲の DOM 更新が始まる（次の
         /// `capture_before` + `stop_within`）と、DOM 更新前に停止・復元
         /// されるべきである。
@@ -725,8 +700,7 @@ mod wiring {
             root.remove();
         }
 
-        /// Cursor Bugbot 指摘是正回帰テスト（イシュー #2578「Unrelated
-        /// updates abort shared layout」）: 進行中の共有レイアウト遷移の
+        /// 回帰テスト: 進行中の共有レイアウト遷移の
         /// 対象要素を含まない範囲だけが書き換わる更新（無関係なテキスト/
         /// 属性更新）では、`capture_before` + `stop_within(無関係な範囲)`
         /// を経てもハンドルは残り、補正 transform が維持される。
@@ -768,9 +742,7 @@ mod wiring {
             root.remove();
         }
 
-        /// codex-review P1 是正回帰テスト（イシュー #2578「View
-        /// Transitions 経路でも破棄済みルートの参照を回収する」）:
-        /// あるルートが `assign_transition_names` を呼んだ後に二度と
+        /// 回帰テスト: あるルートが `assign_transition_names` を呼んだ後に二度と
         /// 呼ばれず破棄されても、**別ルート**が `assign_transition_names`
         /// を呼んだ時点で `PREV_TRANSITION_NAMES` から回収される
         /// （`capture_before` を経由しない VT 委譲専用の経路を模す）。

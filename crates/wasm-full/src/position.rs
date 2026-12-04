@@ -1,4 +1,4 @@
-//! anchor positioning の計測値注入・再計算配線（イシュー #590、親 #588）。
+//! anchor positioning の計測値注入・再計算配線（イシュー #590）。
 //!
 //! `fandhe-frontend-headless-ui` の [`fandhe_frontend_headless_ui::positioning`]
 //! （`compute_position`/`css_vars_style`、純粋関数・`web-sys` 非依存）へ、実
@@ -16,58 +16,51 @@
 //!
 //! - [`PositionedKind::from_scope`] は `data-scope` 属性値
 //!   （`"popover"`/`"tooltip"`/`"menu"`/`"select"`/`"navigation-menu"`/
-//!   `"menubar"`。後 2 者はイシュー #1182、出典は PR #1177 の out-of-scope
-//!   節）と 1 対 1 対応する（[`crate::overlay::OverlayKind::from_scope`] と
-//!   同型の fail-closed パターン。未知の scope 値は `None` とし、呼び出し側
+//!   `"menubar"`）と 1 対 1 対応する（[`crate::overlay::OverlayKind::from_scope`]
+//!   と同型の fail-closed パターン。未知の scope 値は `None` とし、呼び出し側
 //!   は対象外として無視する）。`navigation-menu` は
 //!   `fandhe-frontend-headless-ui` 側が `positioner` パーツを一切出力しない
-//!   （イシュー #993、`docs/policy/intentional-non-adoption.md` §3.25
-//!   規則 2 のユーザー判断）ため、scope 登録自体は成立するものの、現状の
-//!   headless-ui マークアップでは `wiring::reposition_one` が発火する
-//!   契機（`[data-part="positioner"][data-state="open"]`）が存在せず前方
-//!   互換の受け入れに留まる。将来 headless-ui 側へ positioner パーツが
-//!   追加されれば同じ配線がそのまま有効化される。
+//!   （`docs/policy/intentional-non-adoption.md` §3.25 規則 2 のユーザー判断）
+//!   ため、scope 登録自体は成立するものの、現状の headless-ui マークアップ
+//!   では `wiring::reposition_one` が発火する契機
+//!   （`[data-part="positioner"][data-state="open"]`）が存在せず前方互換の
+//!   受け入れに留まる。将来 headless-ui 側へ positioner パーツが追加されれば
+//!   同じ配線がそのまま有効化される。
 //! - `positioner` 要素の `data-side`/`data-align` 属性は
 //!   [`fandhe_frontend_headless_ui::Placement`] の語彙で読み書きする。
 //!   DOM 上の値は改ざんされうるクライアント入力として扱い、未知値は既定
 //!   （`bottom`/`center`）へフォールバックする（fail-closed）。
 //! - `data-side`/`data-align` は flip 適用後の**確定** side/align（CSS
 //!   セレクタ用に毎回上書きされる出力）であり、「希望 placement」の入力
-//!   としては使わない。希望 placement は独立の `data-requested-side`/
-//!   `data-requested-align` 属性（`wiring::reposition_one` が初回のみ
-//!   書き込み、以後は上書きしない永続化領域）で保持する
-//!   （[`resolve_requested_placement`] 参照。イシュー #622 レビュー指摘:
-//!   従来 `data-side`/`data-align` 自体を希望として読み戻していたため、
-//!   flip 後の side が新しい希望として扱われ、スペースが戻っても元の希望へ
-//!   戻せなかった）。
+//!   としては使わない。flip 後の side を希望として読み戻すと、スペースが
+//!   戻っても元の希望へ戻せないためである。希望 placement は独立の
+//!   `data-requested-side`/`data-requested-align` 属性
+//!   （`wiring::reposition_one` が初回のみ書き込み、以後は上書きしない
+//!   永続化領域）で保持する（[`resolve_requested_placement`] 参照）。
 //! - 実際の `"close"` dispatch・状態機械の更新は行わない。本モジュールは
 //!   `positioner`/`arrow` 要素へ `data-side`/`data-align`/`data-positioned`
-//!   （イシュー #663、以下参照）属性を直接 `set_attribute` する（ADR 第 4.4
-//!   節の経路とは別に、wasm 層は DOM API で直接属性を書き込む。SSR/CSR
-//!   いずれの初期表示も `fandhe_frontend_core::render` の既定エスケープ
-//!   経由だが、本モジュールの再計算は初期表示後の DOM 直接更新であり HTML
-//!   文字列を組み立てないため既定エスケープ経路の対象外である点に注意）。
-//!   `style`（`--fandhe-*` CSS 変数）のみは `set_attribute` で `style`
-//!   属性全体を上書きせず、`wiring::apply_css_vars` が CSSOM の
-//!   `CssStyleDeclaration::set_property` で個々の変数のみを更新する
-//!   （イシュー #2209 レビュー指摘: `set_attribute("style", ...)` は
-//!   利用者が positioner/arrow へ付与していた `position`/`width`/
-//!   `z-index` 等の既存インラインスタイルを開くたびに消去してしまう
-//!   表示回帰だった）。
-//! - **統合呼び出し（イシュー #2209、親 #2208）**: `crate::headless::
-//!   wire_headless_component` が (1) 配線時の先行同期、(2) dispatch 成功後の
-//!   再描画直後、の 2 箇所で `wiring::reposition_within` を自動的に呼ぶ
+//!   属性を直接 `set_attribute` する（ADR 第 4.4 節の経路とは別に、wasm 層は
+//!   DOM API で直接属性を書き込む。SSR/CSR いずれの初期表示も
+//!   `fandhe_frontend_core::render` の既定エスケープ経由だが、本モジュールの
+//!   再計算は初期表示後の DOM 直接更新であり HTML 文字列を組み立てないため
+//!   既定エスケープ経路の対象外である点に注意）。
+//!   `style`（`--fandhe-*` CSS 変数）のみは `set_attribute` で `style` 属性
+//!   全体を上書きせず、
+//!   `wiring::apply_css_vars` が CSSOM の `CssStyleDeclaration::set_property`
+//!   で個々の変数のみを更新する（利用者が positioner/arrow へ付与していた
+//!   `position`/`width`/`z-index` 等の既存インラインスタイルを、開くたびに
+//!   消去しないため）。
+//! - **統合呼び出し**: `crate::headless::wire_headless_component` が
+//!   (1) 配線時の先行同期、(2) dispatch 成功後の再描画直後、の 2 箇所で
+//!   `wiring::reposition_within` を自動的に呼ぶ
 //!   （`crate::content_height::sync_content_height` と同型の統合）。あわせて
 //!   配線時に `wiring::ensure_global_controller` が `thread_local` 単一の
 //!   `wiring::PositionController` を遅延生成し、scroll/resize 契機の再計算も
-//!   自動化する。当初 #590 時点では「開閉 dispatch との統合呼び出しは統合層
-//!   （#580）の責務」としてスコープ外としていたが、本イシューで
-//!   `wire_headless_component` 経由の標準配線に統合済み。`wire_headless_events`/
-//!   `wire_headless_events_scoped`（アクション通知のみの低レベル API）や
-//!   `wire_headless_component` を経由しない開閉経路（`crate::tooltip::
-//!   TooltipDelayController` 等）には統合しないため、`wiring::reposition_all`/
-//!   `wiring::reposition_within` は引き続き呼び出し側から明示的に呼べる
-//!   公開 API として残す。
+//!   自動化する。`wire_headless_events`/`wire_headless_events_scoped`
+//!   （アクション通知のみの低レベル API）や `wire_headless_component` を
+//!   経由しない開閉経路（`crate::tooltip::TooltipDelayController` 等）には
+//!   統合しないため、`wiring::reposition_all`/`wiring::reposition_within` は
+//!   引き続き呼び出し側から明示的に呼べる公開 API として残す。
 //! - `wiring::reposition_one` は座標反映のたびに `positioner` へ
 //!   `data-positioned=""`（値なしの存在マーカー）を書き込む。
 //!   `fandhe-frontend-pre-styled-ui` はこの属性の有無で「SSR 静的
@@ -168,18 +161,17 @@ impl PositionedKind {
 
     /// 主軸方向のギャップ（px）の kind 別既定。
     ///
-    /// codex レビュー指摘（イシュー #2210 PR #2334 P1）: [`crate::position::resolve_position`]
-    /// が `offset: 0.0` 固定だった時点では、Popover/Tooltip の
-    /// `data-positioned` 後 CSS（`fandhe_frontend_pre_styled_ui::popover`/
-    /// `tooltip`）が `top`/`left` を `--fandhe-x`/`--fandhe-y` の実座標へ
-    /// 直接束縛するため、SSR 時点で `margin-top`（`var(--fandhe-space-1)`
-    /// 相当・4px）が担っていたトリガーとの余白が確定座標切り替え後に
-    /// 失われていた（トリガーへ密着する回帰）。Popover/Tooltip はこの
-    /// 4px（pre-styled-ui 側 `--fandhe-space-1` の実値、`crates/pre-styled-ui/
-    /// src/tooltip.rs` モジュール doc 参照）を offset として要求する。
+    /// Popover/Tooltip の `data-positioned` 後 CSS
+    /// （`fandhe_frontend_pre_styled_ui::popover`/`tooltip`）は `top`/`left` を
+    /// `--fandhe-x`/`--fandhe-y` の実座標へ直接束縛するため、SSR 時点で
+    /// `margin-top`（`var(--fandhe-space-1)` 相当・4px）が担っていた
+    /// トリガーとの余白が確定座標切り替え後に失われる。そこで
+    /// [`crate::position::resolve_position`] の offset としてこの 4px
+    /// （pre-styled-ui 側 `--fandhe-space-1` の実値、
+    /// `crates/pre-styled-ui/src/tooltip.rs` モジュール doc 参照）を
+    /// Popover/Tooltip に要求する。
     /// Menu/Select/Menubar/NavigationMenu は `transform: translate3d(...)`
-    /// で確定座標を消費する既存設計（イシュー #663）のままで、この余白
-    /// 消失の対象ではないため既定 `0.0` を維持する（挙動変更なし）。
+    /// で確定座標を消費するため余白消失の対象ではなく、既定は `0.0`。
     #[must_use]
     pub const fn offset_default(self) -> f64 {
         match self {
@@ -216,15 +208,12 @@ pub fn parse_align_attr(value: Option<&str>) -> Align {
 /// （`data-side`/`data-align` の現在値、SSR が出力した初期値でまだ flip
 /// されていない）を希望 placement の初期値として採用する。
 ///
-/// イシュー #622 レビュー指摘（High）: 従来 `reposition_one` は
-/// `data-side`/`data-align` を「希望 placement」として直接読み取り、flip
-/// 後の結果を同じ属性へ書き戻していた。そのため 2 回目以降の再計算では
-/// 直前の flip 後の side が新しい希望として扱われてしまい、スペースが
-/// 戻っても元の希望へ戻せず、大きすぎる floating 要素は再計算のたびに
-/// 左右反転を繰り返しうる不具合があった。本関数と `data-requested-*` の
-/// 永続化により、「希望 placement」（不変）と「確定 side/align」
-/// （`data-side`/`data-align`、CSS セレクタ用に毎回更新される出力）を
-/// 分離する。
+/// `data-side`/`data-align` を希望として読み戻すと、2 回目以降の再計算で
+/// 直前の flip 後の side が新しい希望になり、スペースが戻っても元の希望へ
+/// 戻せず、大きすぎる floating 要素は再計算のたびに左右反転を繰り返しうる。
+/// 本関数と `data-requested-*` の永続化により、「希望 placement」（不変）と
+/// 「確定 side/align」（`data-side`/`data-align`、CSS セレクタ用に毎回更新
+/// される出力）を分離する。
 #[must_use]
 pub fn resolve_requested_placement(
     persisted_side: Option<&str>,
@@ -401,18 +390,16 @@ mod wiring {
     /// 「anchor（トリガー等）矩形」記述に対応）。Menu のコンテキストメニュー
     /// （`context-trigger`）・サブメニュー（`trigger-item`）は `trigger`/
     /// `anchor` パーツを持たず、これら固有の part 名がそれぞれの scope root
-    /// 直下の参照要素であるため、フォールバック先へ追加する（イシュー #622
-    /// レビュー指摘の回帰: 追加しないと `find_anchor` が `None` を返し
-    /// `reposition_one` が no-op となって開いている positioner へ CSS 変数が
-    /// 届かなくなる）。
+    /// 直下の参照要素であるため、フォールバック先へ追加する（追加しないと
+    /// `find_anchor` が `None` を返し `reposition_one` が no-op となって
+    /// 開いている positioner へ CSS 変数が届かなくなる）。
     ///
     /// `context-trigger` を `trigger-item` より先に判定する
-    /// （イシュー #622 Bugbot 指摘: サブメニューを含むコンテキストメニューで
-    /// `query_selector` が入れ子の `trigger-item` を自身の `context-trigger`
-    /// より先に拾ってしまい、開いている positioner が誤った要素を anchor に
-    /// して座標計算されていた）。加えて全パーツの探索を
-    /// [`find_direct_scope_match`] 経由にし、ネストした子スコープ配下の
-    /// 同名パーツを拾わないようにする。
+    /// （サブメニューを含むコンテキストメニューで `query_selector` が入れ子の
+    /// `trigger-item` を自身の `context-trigger` より先に拾うと、開いている
+    /// positioner が誤った要素を anchor にして座標計算されるため）。
+    /// 加えて全パーツの探索を [`find_direct_scope_match`] 経由にし、ネストした
+    /// 子スコープ配下の同名パーツを拾わないようにする。
     fn find_anchor(scope_root: &Element) -> Option<Element> {
         find_direct_scope_match(scope_root, "[data-part=\"anchor\"]")
             .or_else(|| find_direct_scope_match(scope_root, "[data-part=\"trigger\"]"))
@@ -420,7 +407,7 @@ mod wiring {
             .or_else(|| find_direct_scope_match(scope_root, "[data-part=\"trigger-item\"]"))
     }
 
-    /// [`PositionedKind::Menubar`] 専用の anchor 解決（イシュー #1182）。
+    /// [`PositionedKind::Menubar`] 専用の anchor 解決。
     ///
     /// menubar は単一の scope root（`data-part="root"`）配下に複数の
     /// `[data-part="menu"]`（トップレベルメニュー単位のラッパー、
@@ -428,12 +415,10 @@ mod wiring {
     /// 組）が並ぶ anatomy であり、[`find_anchor`] を素直に適用すると
     /// root 配下の**最初の** trigger を常に anchor として拾ってしまい、
     /// 2 個目以降の menu を開いたときに誤った trigger の座標へ位置決め
-    /// されてしまう（イシュー #622 の context-trigger/trigger-item 誤
-    /// anchor 指摘と同型の問題）。`positioner` の最近傍 `[data-part="menu"]`
-    /// ラッパーを起点に、その内側で [`find_scope_match_within`] により
-    /// 「`scope_root` 自身に属する trigger」を解決することで、常に「この
-    /// positioner と同じ menu ラッパー内の trigger」が anchor として選ばれる
-    /// ようにする。
+    /// されてしまう。`positioner` の最近傍 `[data-part="menu"]` ラッパーを
+    /// 起点に、その内側で [`find_scope_match_within`] により「`scope_root`
+    /// 自身に属する trigger」を解決することで、常に「この positioner と
+    /// 同じ menu ラッパー内の trigger」が anchor として選ばれるようにする。
     ///
     /// `positioner` の祖先に `[data-part="menu"]` ラッパーが見つからない
     /// （マークアップが不完全）場合や、見つかったラッパーの最近傍 root が
@@ -510,11 +495,11 @@ mod wiring {
     /// anchor が見つからない・`data-scope` が未知の場合は no-op とする
     /// （fail-closed。マークアップが不完全でも panic しない）。
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した）。
+    /// する（REQ-11 gzip バンドルサイズ抑制のため、複数モジュールで共通の
+    /// 実装を `crate::dom` に置く）。
     /// `style` 属性は利用者のインラインスタイルを破壊しないよう
     /// [`apply_css_vars`]（CSSOM `set_property` 経由）で反映するため、
-    /// 本関数では扱わない（イシュー #2209 レビュー指摘、下記 doc 参照）。
+    /// 本関数では扱わない（下記 doc 参照）。
     use crate::dom::set_dom_attribute;
 
     /// [`super::css_vars_style`]（[`resolve_position`] 経由）が生成した
@@ -522,15 +507,12 @@ mod wiring {
     /// `element.style` 属性を丸ごと上書きする `set_attribute` ではなく
     /// `CSSOM` の `CssStyleDeclaration::set_property` で 1 宣言ずつ反映する。
     ///
-    /// codex-review 指摘（イシュー #2209、P1）: 従来
-    /// `set_dom_attribute(positioner, "style", &result.style)` は `style`
-    /// 属性全体を `--fandhe-*` のみへ置き換えてしまい、利用者が
-    /// `wire_headless_component` 呼び出し前から positioner/arrow へ付与
-    /// していた `position:fixed;width:240px;z-index:100` 等のインライン
-    /// スタイルを、開くたびに消去してしまう表示回帰だった。本関数は
-    /// 個々の CSS カスタムプロパティのみを `set_property` で更新（存在
-    /// しなければ追加、既にあれば値のみ更新）し、他の宣言（利用者が
-    /// 書いた `position`/`width`/`z-index` 等）はそのまま保持する。
+    /// `set_attribute("style", ...)` では `style` 属性全体が `--fandhe-*`
+    /// のみへ置き換わり、利用者が `wire_headless_component` 呼び出し前から
+    /// positioner/arrow へ付与していた `position:fixed;width:240px;
+    /// z-index:100` 等のインラインスタイルを、開くたびに消去してしまう。
+    /// 本関数は個々の CSS カスタムプロパティのみを `set_property` で更新
+    /// （存在しなければ追加、既にあれば値のみ更新）し、他の宣言は保持する。
     ///
     /// `style` はここでは [`super::css_vars_style`] が生成した内部形式
     /// （キー・値とも [`fandhe_frontend_headless_ui::sanitize_for_output`]
@@ -708,9 +690,9 @@ mod wiring {
     /// 1 度」という前提でのリーク許容であり、無制限に増加しない）。
     ///
     /// scroll リスナーはキャプチャフェーズ（`useCapture: true`）で登録する
-    /// （イシュー #622 レビュー指摘: `scroll` イベントはバブリングしない
-    /// ため、`window` へバブリングフェーズのみで登録すると overflow
-    /// コンテナ内側のスクロールを検知できず、スクロール可能なペイン内の
+    /// （`scroll` イベントはバブリングしないため、`window` へバブリング
+    /// フェーズのみで登録すると overflow コンテナ内側のスクロールを
+    /// 検知できず、スクロール可能なペイン内の
     /// menu/select/popover が古い座標のまま残ってしまう。キャプチャ
     /// フェーズは `window` から実イベントターゲットへ向けて先に通過する
     /// ため、`window` に登録しておけば任意の祖先要素上のスクロールも
@@ -949,8 +931,8 @@ mod tests {
         assert!(result.style.contains("--fandhe-x:"));
         assert!(result.style.contains("--fandhe-y:"));
         // Popover は same_width_default() == false のため
-        // --fandhe-reference-width は出力されない（イシュー #622 レビュー
-        // 指摘の回帰、`PositionedKind::same_width_default` 参照）。
+        // --fandhe-reference-width は出力されない
+        // （`PositionedKind::same_width_default` 参照）。
         assert!(!result.style.contains("--fandhe-reference-width:"));
         assert!(result.style.contains("--fandhe-arrow-x:"));
         assert!(result.style.contains("--fandhe-arrow-y:"));
@@ -961,9 +943,8 @@ mod tests {
         // same_width_default() が true の Menu/Select/Menubar のみ
         // --fandhe-reference-width を出力し、false の Popover/Tooltip/
         // NavigationMenu では出力しないことを resolve_position 経由
-        // （wasm-full 側）で固定する（イシュー #622 レビュー指摘の回帰を
-        // イシュー #1182 で Menubar/NavigationMenu 追加後の全種列挙へ
-        // 更新。headless-ui 側の同種テストと二重化する）。
+        // （wasm-full 側）で固定する（headless-ui 側の同種テストと
+        // 二重化する）。
         for kind in [
             PositionedKind::Menu,
             PositionedKind::Select,
@@ -1017,14 +998,13 @@ mod tests {
 
     #[test]
     fn offset_default_is_4px_for_popover_and_tooltip_only() {
-        // codex レビュー指摘（イシュー #2210 PR #2334 P1）の回帰: Popover/
+        // 回帰防止: Popover/
         // Tooltip の `data-positioned` 後 CSS は SSR 時点の
         // `margin-top: var(--fandhe-space-1)`（4px 相当）を `margin: 0`/
         // `margin-top: 0` へ差し替えるため、確定座標側で同じ 4px を
         // 主軸オフセットとして補わない限りトリガーとの余白が失われる。
         // Menu/Select/Menubar/NavigationMenu は `transform: translate3d`
-        // で確定座標を消費する既存設計（イシュー #663）のままのため
-        // 0.0 を維持する。
+        // で確定座標を消費するため 0.0 を維持する。
         assert_eq!(PositionedKind::Popover.offset_default(), 4.0);
         assert_eq!(PositionedKind::Tooltip.offset_default(), 4.0);
         assert_eq!(PositionedKind::Menu.offset_default(), 0.0);
@@ -1106,8 +1086,8 @@ mod tests {
         }
     }
 
-    // --- resolve_requested_placement（イシュー #622 レビュー指摘: flip が
-    // 希望 placement を上書きする不具合の回帰。`wiring::reposition_one` の
+    // --- resolve_requested_placement（flip が希望 placement を上書きする
+    // 不具合の回帰。`wiring::reposition_one` の
     // 決定ロジックを純粋関数として抽出し native `cargo test` で検証する） ---
 
     #[test]
