@@ -26,8 +26,8 @@
 //!   （3 枚）。前後トリガー・indicator は無 JS のため常時 `disabled` なので、
 //!   viewport を `overflow-x: auto` にし、先頭以外へもネイティブの横スクロール
 //!   で到達できるようにする（C 形と同じ `scroll-snap-type: x mandatory` を併用）。
-//! - **B 狭幅カルーセル・広幅グリッド（R0606）**: `< 64rem` は A と同じ 2 枚表示
-//!   + 横スクロールのカルーセル。`>= 64rem` では [`LAYOUT_CSS`] が `item-group`
+//! - **B 狭幅カルーセル・広幅グリッド（R0606）**: `< 64rem` は A と同じ 2 枚表示 + 横スクロールのカルーセル。
+//!   `>= 64rem` では [`LAYOUT_CSS`] が `item-group`
 //!   を `display: grid`（3 列）へ切り替え、前後トリガー・`indicator-group` を
 //!   `display: none` にする。グリッド下に `button::button`（`disabled: true`）の
 //!   CTA を添える（`gallery_carousel` 基準形の CTA と同じ）。
