@@ -570,15 +570,15 @@ fn css_icon_collapsed_width_rule_exists() {
         r#"[data-scope="sidebar"][data-part="root"][data-state="collapsed"][data-collapsible="icon"] {"#
     ));
     assert!(out.contains("width: var(--fandhe-sidebar-width-icon, 3rem);"));
-    // Bugbot 指摘の回帰: icon collapse 時、header/footer のテキストが
-    // レール外へはみ出さないよう root 自身が横方向をクリップする。
+    // icon collapse 時、header/footer のテキストがレール外へはみ出さない
+    // よう root 自身が横方向をクリップする。
     assert!(out.contains("overflow-x: hidden;"));
 }
 
-// Bugbot 指摘の回帰: `data-size="lg"` は `padding-inline`（両端一括）で
-// `menu_button_base` が予約する action/badge ガター（
-// `padding-inline-end`）を上書きしてはならない。開始側のみ広げ、終了側は
-// lg トークンでガター予約式を再宣言する。
+// `data-size="lg"` は `padding-inline`（両端一括）で `menu_button_base` が
+// 予約する action/badge ガター（
+// `padding-inline-end`）を上書きしてはならない。
+// 開始側のみ広げ、終了側は lg トークンでガター予約式を再宣言する。
 #[test]
 fn css_menu_button_lg_size_preserves_action_badge_gutter() {
     let out = sidebar::stylesheet();
@@ -592,9 +592,8 @@ fn css_menu_button_lg_size_preserves_action_badge_gutter() {
 #[test]
 fn css_mobile_collapsed_translate_rule_exists() {
     let out = sidebar::stylesheet();
-    // `:not([data-collapsible="none"])` は codex-review P1 是正
-    // （collapsible="none" はモバイルでも常時表示という公開契約のため、
-    // 退避規則を offcanvas/icon 専用に限定する）。
+    // `:not([data-collapsible="none"])`: collapsible="none" はモバイルでも
+    // 常時表示という公開契約のため、退避規則は offcanvas/icon 専用に限定する。
     assert!(out.contains(
         r#"[data-scope="sidebar"][data-part="root"][data-mobile][data-state="collapsed"]:not([data-collapsible="none"]) {"#
     ));
@@ -634,11 +633,11 @@ fn stylesheet_never_generates_class_based_variant_classes() {
     assert!(!out.contains("fd-sidebar--"));
 }
 
-// codex-review P1 指摘の回帰: `collapsible="none"` は headless モジュール
-// doc「`data-state`/`data-collapsible`」節の公開契約でモバイルでも常時
-// 表示のため、モバイルの退避規則（画面外への `transform`・`visibility:
-// hidden`）は `data-collapsible="none"` を明示的に除外していなければ
-// ならない。
+// `collapsible="none"` は headless モジュール doc
+// 「`data-state`/`data-collapsible`/`data-variant`/`data-side`/`data-mobile`」
+// 節の公開契約でモバイルでも常時表示のため、モバイルの退避規則（画面外への
+// `transform`・`visibility: hidden`）は `data-collapsible="none"` を明示的に
+// 除外していなければならない。
 #[test]
 fn css_mobile_collapsed_hide_rules_exclude_collapsible_none() {
     let out = sidebar::stylesheet();

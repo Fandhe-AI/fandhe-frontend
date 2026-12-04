@@ -6,30 +6,26 @@
 //! （base → variants → compound → states）が崩れた場合や意図しない宣言の
 //! 追加・欠落があった場合に、この golden テストが即座に検知する。
 //!
-//! イシュー #1698（外枠パート root/control/input のスタイル調整、親
-//! #1510）で以下を反映済み: `root` の disabled を
-//! `crate::recipe::disabled_declarations()`（宣言順 opacity → cursor）へ
-//! 置換・`control` の角丸を `--fandhe-radius-md` へ変更・`control` へ
-//! transition/`:focus-within` フォーカスリング/`[data-disabled]` を追加・
-//! `input` の `:focus-visible` outline を削除（リングは `control` へ移設）。
+//! 外枠パート（root/control/input）: `root` の disabled は
+//! `crate::recipe::disabled_declarations()`（宣言順 opacity → cursor）、
+//! `control` の角丸は `--fandhe-radius-md`、`control` は transition・
+//! `:focus-within` フォーカスリング・`[data-disabled]` を持つ。`input` には
+//! `:focus-visible` outline を置かない（リングは `control` が担う）。
 //!
-//! イシュー #1699（内部パート item 等のスタイル調整・状態遷移、親
-//! #1510）で以下を反映済み: `item`（新規、`display: inline-flex` +
-//! `[data-disabled]` cursor のみ）・`item-preview` への transition 追加
-//! （`data-highlighted` 反転を滑らかに）・`item-input`（新規、UA 既定
-//! リセット + 書体統一 + 固定 `width`、PR #1782 レビュー指摘の是正で
-//! UA 既定幅（約 20 文字分）残存によるレイアウト崩れを解消）・
-//! `item-delete-trigger` への hover/transition
-//! 追加（`@media (hover: hover)` 配下、#1425 規約是正）。`data-selected`
-//! は headless 側が可変属性を出力しないため対象外（`crates/pre-styled-ui/
-//! src/tags_input.rs` モジュール rustdoc「内部パートのスタイル調整」節
-//! 参照）。`clear-trigger`/`label` は変更なし。
+//! 内部パート: `item`（`display: inline-flex` + `[data-disabled]` cursor
+//! のみ）・`item-preview`（`data-highlighted` 反転を滑らかにする
+//! transition）・`item-input`（UA 既定リセット + 書体統一 + 固定 `width`。
+//! UA 既定幅（約 20 文字分）が残るとレイアウトが崩れるため）・
+//! `item-delete-trigger`（`@media (hover: hover)` 配下の hover/transition、
+//! #1425 規約）。`data-selected` は headless 側が可変属性を出力しないため
+//! 対象外（`crates/pre-styled-ui/src/tags_input.rs` モジュール rustdoc
+//! 「内部パートのスタイル調整」節参照）。`clear-trigger`/`label` は本調整の
+//! 対象外（既存規則のまま）。
 //!
-//! イシュー #1623 codex-review 指摘の是正で `item-preview[hidden] {
-//! display: none }` を追加した（`item-preview` base の `display:
-//! inline-flex` が UA 既定の `[hidden]` 非表示より詳細度で勝ち、編集中も
-//! 旧チップが表示されたままになる不具合の是正、`crates/pre-styled-ui/
-//! src/tags_input.rs` モジュール rustdoc 参照）。
+//! `item-preview[hidden] { display: none }` を持つ。`item-preview` base の
+//! `display: inline-flex` が UA 既定の `[hidden]` 非表示より詳細度で勝ち、
+//! 編集中も旧チップが表示されたままになるため
+//! （`crates/pre-styled-ui/src/tags_input.rs` モジュール rustdoc 参照）。
 
 use fandhe_frontend_pre_styled_ui::tags_input;
 

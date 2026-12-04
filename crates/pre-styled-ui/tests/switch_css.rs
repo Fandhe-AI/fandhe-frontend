@@ -7,56 +7,50 @@
 //! 崩れた場合や意図しない宣言の追加・欠落があった場合に、この golden
 //! テストが即座に検知する。
 //!
-//! `control` の `box-sizing: border-box` は PR #697 Cursor Bugbot 指摘
-//! （review 3636964684）対応で追加した宣言。詳細は
+//! `control` の `box-sizing: border-box` の詳細は
 //! `crates/pre-styled-ui/src/switch.rs` のモジュール doc を参照。
 //!
-//! イシュー #708: `control`/`thumb`/`label` の寸法・書体は `root` の
-//! `size`/`palette` variant が登録する root スコープ CSS custom property
+//! `control`/`thumb`/`label` の寸法・書体は `root` の `size`/`palette`
+//! variant が登録する root スコープ CSS custom property
 //! （`--fandhe-switch-*`/`--fandhe-palette*`）を `var(..., <Md/Accent 既定値>)`
-//! で参照する形へ変更した（フォールバック値は変更前の固定値と同一、
-//! headless 直接利用時の現行外観を維持する）。
+//! で参照する（フォールバック値は固定値と同一、
+//! headless 直接利用時の外観を
+//! 維持する）。
 //!
-//! イシュー #1508: `control`/`thumb` の状態表現を参考サイト
-//! （chakra-ui/Radix Themes/Radix Primitives/ark-ui）基準へ是正した
+//! イシュー #1508: `control`/`thumb` の状態表現は参考サイト
+//! （chakra-ui/Radix Themes/Radix Primitives/ark-ui）基準
 //! （`crates/pre-styled-ui/src/switch.rs` のモジュール doc「イシュー
 //! #1508」節参照）。角丸のトークン化（`999px` → `var(--fandhe-radius-full,
 //! 999px)`）・`transition` shorthand → `transition_declarations`
 //! （longhand 3 宣言・motion トークン化）・`thumb` への `box-shadow:
-//! var(--fandhe-shadow-sm)` 追加・`control` の hover 規則
-//! （`@media (hover: hover)` ブロック）新設・`data-focus-visible` の
-//! `outline`/`outline-offset` 直書きを `focus_ring_declarations`
-//! （`FocusRingColor::Palette`）へ置換・`root` disabled 規則の
-//! `disabled_declarations()` 経由化（宣言順が `opacity` → `cursor` へ
-//! 変わる）が golden CSS 全文の差分。
+//! var(--fandhe-shadow-sm)`・`control` の hover 規則
+//! （`@media (hover: hover)` ブロック）・`data-focus-visible` の
+//! `focus_ring_declarations`
+//! （`FocusRingColor::Palette`）・`root` disabled
+//! 規則の `disabled_declarations()` 経由化（宣言順は `opacity` → `cursor`）
+//! が golden CSS 全文に含まれる。
 //!
-//! イシュー #1509: size バリアントと `label` slot 配置を是正した
-//! （`crates/pre-styled-ui/src/switch.rs` のモジュール doc「`size`
-//! バリアントと `label` 配置の是正」節参照）。`root` の `gap` を
-//! size 連動 custom property 化（`var(--fandhe-space-2)` 直参照 →
-//! `var(--fandhe-switch-gap, var(--fandhe-space-2))`）・各 size variant へ
-//! `--fandhe-switch-gap` の追加（xs〜xl で spacing トークン単調増加）・
-//! `label` base への型階層 4 宣言（`font-weight`/`line-height`/`color`/
-//! `user-select`）追加が golden CSS 全文の差分。トラック/サムの寸法値
+//! size バリアントと `label` slot 配置（`crates/pre-styled-ui/src/switch.rs`
+//! のモジュール doc「`size` バリアントと `label` 配置の是正」節参照）:
+//! `root` の `gap` は `var(--fandhe-switch-gap, var(--fandhe-space-2))`、
+//! 各 size variant が `--fandhe-switch-gap` を持ち（xs〜xl で spacing
+//! トークン単調増加）、`label` base は型階層 4 宣言（`font-weight`/
+//! `line-height`/`color`/`user-select`）を持つ。トラック/サムの寸法値
 //! （`--fandhe-switch-track-width`/`-track-height`/`-thumb-size`/
-//! `-thumb-travel`）自体は参考スクショ比較の結果、据え置いた（同節参照）。
+//! `-thumb-travel`）は参考スクショ比較の結果、据え置き（同節参照）。
 //!
-//! イシュー #2021: shadcn/ui との突合で `control` slot が
-//! `data-invalid`（headless 層 `SwitchProps.invalid`、#1622）を未消費だった
-//! ことを確認し、外側リングを追加した（`crates/pre-styled-ui/src/
-//! switch.rs` のモジュール doc「shadcn/ui との突合」節参照）。golden CSS
-//! 全文の差分はこの 1 ブロックの純追加のみ。PR #2169 の Bugbot 指摘
-//! （`forced-colors: active` で `box-shadow` が消え invalid 表示が視認
-//! できなくなる）を受け、当初実装の `box-shadow: 0 0 0 2px
-//! var(--fandhe-color-danger)` から `outline: 2px solid
-//! var(--fandhe-color-danger); outline-offset: 2px;` へ是正した
-//! （フォーカスリング規約 #1424 と同じ理由で `outline` はシステム色へ
-//! 強制置換され forced-colors でも必ず描画される）。
+//! shadcn/ui との突合で、`control` slot は `data-invalid`（headless 層
+//! `SwitchProps.invalid`）向けの外側リングを持つ
+//! （`crates/pre-styled-ui/src/switch.rs` のモジュール doc
+//! 「shadcn/ui との突合」節参照）。`forced-colors: active` で `box-shadow` が
+//! 消えると invalid 表示が視認できなくなるため、`outline: 2px solid
+//! var(--fandhe-color-danger); outline-offset: 2px;` で描く（`outline` は
+//! システム色へ強制置換され forced-colors でも必ず描画される。フォーカス
+//! リング規約 #1424 と同じ理由）。
 //!
-//! イシュー #3141: 短いトラック形状（`SwitchTrack::Short`、R1375）と thumb
-//! アイコン slot（`thumb_icon`、R1376）を追加した（`crates/pre-styled-ui/
-//! src/switch.rs` のモジュール doc「短いトラック形状・thumb アイコン slot」
-//! 節参照）。golden CSS 全文の差分は次の純追加のみ: `thumb` 2 個目 base
+//! 短いトラック形状（`SwitchTrack::Short`、R1375）と thumb アイコン slot
+//! （`thumb_icon`、R1376。`crates/pre-styled-ui/src/switch.rs` のモジュール
+//! doc「短いトラック形状・thumb アイコン slot」節参照）: `thumb` 2 個目 base
 //! ブロック（`position: relative`/`margin-left`）・`thumb-icon` slot の
 //! base 2 ブロック（寸法・色、transition）・`fd-switch--track-short`
 //! variant ブロック・`thumb-icon` の opacity/color state 3 ブロック。

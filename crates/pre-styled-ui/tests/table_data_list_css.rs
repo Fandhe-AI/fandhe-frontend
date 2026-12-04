@@ -1,8 +1,8 @@
 //! styled Table / DataList（イシュー #767）の決定的 CSS 出力の固定テスト。
 //!
 //! `crates/pre-styled-ui/tests/form_controls_css.rs`（Input/Textarea/
-//! NativeSelect、#737）は `css()` の全文をバイト単位で固定する golden
-//! fixture 形式だが、本ファイルは breadcrumb（`src/breadcrumb.rs` の
+//! NativeSelect）は `css()` の全文をバイト単位で固定する golden fixture
+//! 形式だが、本ファイルは breadcrumb（`src/breadcrumb.rs` の
 //! `stylesheet_is_deterministic_and_contains_variant_selectors_and_tokens`）
 //! と同型の「決定性 + 重要規則の存在確認」形式を採る。Table の recipe は
 //! `variant`/`size`/`striped` の 3 軸が絡み合い、全文バイト一致固定は軸を
@@ -15,17 +15,16 @@
 //! 2. striped の `:nth-child(even)` 状態規則・`--fandhe-table-stripe-bg`
 //!    custom property が出力に含まれる。
 //! 3. size 5 値（xs/sm/md/lg/xl）の custom property 切り替えクラスが出力に
-//!    含まれる（`--fandhe-space-*` トークン形、イシュー #1572 で
-//!    リテラル値から是正）。
+//!    含まれる（`--fandhe-space-*` トークン形）。
 //! 4. `variant`（line/outline）のクラスセレクタが出力に含まれる。
 //! 5. `<` を一切含まない（`<style>` RAWTEXT 脱出防止、`StyleSheet::push_css`
 //!    が要求する不変条件と同型）。
 //! 6. recipe が生成するセレクタが、実際に本クレートがレンダリングする
 //!    `data-scope`/`data-part` 属性と一致する（`recipe_css.rs` の
 //!    `base_selectors_match_actual_headless_markup` と同型の接続照合）。
-//! 7. `sticky_header`（イシュー #1571）の `false`/`true` クラスセレクタ・
+//! 7. `sticky_header` の `false`/`true` クラスセレクタ・
 //!    custom property が出力に含まれる。
-//! 8. `interactive`（イシュー #2052）の `false`/`true` クラスセレクタ・
+//! 8. `interactive` の `false`/`true` クラスセレクタ・
 //!    `--fandhe-table-row-hover-bg` custom property が出力に含まれる。
 //! 9. `row` の `[data-selected]` 状態規則（`accent-subtle`/
 //!    `accent-fg-subtle`）が `:nth-child(even)`（striped）規則より後に
@@ -99,12 +98,10 @@ fn table_css_contains_variant_selectors() {
     assert!(css.contains(r#"[data-scope="table"][data-part="root"].fd-table--variant-outline {"#));
 }
 
-/// `root` は `border-collapse: separate`（イシュー #767 PR #811 の Outline
-/// variant 角丸修正で導入）であり、CSS 表モデル仕様上 `row`（`tr`）への
-/// border 指定はブラウザに無視される。Line variant の行区切り線
-/// （`--fandhe-table-row-border`）は `row` ではなく `cell`（`td`）側の
-/// `border-bottom` として出力されなければならない（PR #811 Bugbot 追加指摘:
-/// "Line row borders ignored" の回帰防止）。
+/// `root` は Outline variant の角丸のため `border-collapse: separate` であり、
+/// CSS 表モデル仕様上 `row`（`tr`）への border 指定はブラウザに無視される。
+/// Line variant の行区切り線（`--fandhe-table-row-border`）は `row` ではなく
+/// `cell`（`td`）側の `border-bottom` として出力されなければならない。
 #[test]
 fn table_css_puts_row_border_on_cell_not_row() {
     let css = table::css();
@@ -127,16 +124,13 @@ fn table_css_puts_row_border_on_cell_not_row() {
 /// Outline variant は `border-radius` に加え `clip-path` による角丸クリップを
 /// `root` に持たなければならない。`border-collapse: separate` では
 /// `column-header` の不透明背景・striped 偶数行の背景が `root` の角丸に
-/// 追従してクリップされず、矩形の角のまま描画される（イシュー #767
-/// PR #811 Bugbot 指摘: "Outline corners not clipped" の回帰防止）。
+/// 追従してクリップされず、矩形の角のまま描画される。
 ///
-/// クリップ手段には `overflow: hidden` ではなく `clip-path` を使う
-/// （イシュー #1571 codex-review P1 是正: `overflow` を `visible` 以外に
-/// すると `root` が `position: sticky`（`sticky_header`）の最も近い
-/// スクロール祖先になってしまい、`root` 自身はスクロールしないため
-/// ページスクロールへ `sticky_header` が追従しなくなる契約違反を
-/// 起こしていた。`clip-path` は `overflow` を変更しないため
-/// スクロールコンテナ化を起こさず、`sticky_header` と共存できる）。
+/// クリップ手段には `overflow: hidden` ではなく `clip-path` を使う。
+/// `overflow` を `visible` 以外にすると `root` が `position: sticky`
+/// （`sticky_header`）の最も近いスクロール祖先になり、`root` 自身はスクロール
+/// しないためページスクロールへ `sticky_header` が追従しなくなる。
+/// `clip-path` は `overflow` を変更しないため `sticky_header` と共存できる。
 #[test]
 fn table_css_outline_variant_clips_descendants_to_border_radius() {
     let css = table::css();

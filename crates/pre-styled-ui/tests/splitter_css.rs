@@ -202,19 +202,16 @@ fn stylesheet_never_references_external_resources() {
     assert!(!css.contains("url("));
 }
 
-// イシュー #1536 codex-review P1 是正: `root(disabled: true)` と
-// `resize_trigger(disabled: false)` を独立指定した構成（headless 層の
-// API 契約上成立する）でも、resize-trigger の hover 強調が抑止される
-// ことを固定する。`root` の `[data-disabled]` 規則が
+// `root(disabled: true)` と `resize_trigger(disabled: false)` を独立指定
+// した構成（headless 層の API 契約上成立する）でも、resize-trigger の
+// hover 強調が抑止されることを固定する。`root` の `[data-disabled]` 規則が
 // `--fandhe-splitter-root-disabled-hover-bg: var(--fandhe-color-border)`
 // を定義し、CSS の通常のプロパティ継承（子孫結合子を使わない、
 // `SlotRecipe` の制約に沿う）で resize-trigger の `--fandhe-hover-bg`
 // フォールバック連鎖の最優先値として効くことを検証する。値を
 // `transparent` ではなく `var(--fandhe-color-border)`（resize-trigger の
-// base 規則と同じ細線色）にするのは、codex-review 再指摘（同一 Issue
-// 別ラウンド）是正: `transparent` だと hover 中に境界線そのものが
-// 消える視覚回帰になるため、強調色のみを抑止し境界線は見え続ける値へ
-// 変更した。
+// base 規則と同じ細線色）にするのは、`transparent` だと hover 中に境界線
+// そのものが消える視覚回帰になるため（強調色のみを抑止し、境界線は見え続ける）。
 #[test]
 fn root_disabled_rule_defines_hover_bg_override_for_resize_trigger_inheritance() {
     let css = splitter::stylesheet();

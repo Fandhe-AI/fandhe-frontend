@@ -5,8 +5,8 @@
 //! `INDICATOR_HEIGHT_VAR` のドリフト検知（イシュー #2211）。
 //!
 //! `fandhe-frontend-pre-styled-ui` は `fandhe-frontend-wasm-full` に依存
-//! していない（`Cargo.toml` に dep 行なし。wasm-full は逆に pre-styled-ui
-//! へ依存する関係のため、コンパイル時の型共有はできない）ため、
+//! していない（`Cargo.toml` に dep 行なし。wasm-full が逆に依存する）ため
+//! コンパイル時に型を共有できず、
 //! `crates/pre-styled-ui/tests/content_height_var_drift.rs` と同じ
 //! ソース走査型の fail-closed 契約テスト手法（`fs::read_to_string` +
 //! リテラル一致確認）を用いる。
@@ -17,10 +17,10 @@
 //! （`tabs::tabs()` の実 HTML）もあわせて検証する。
 //!
 //! `include_str!` ではなく実行時 `fs::read_to_string` を使う理由:
-//! `cargo package` 後の packaged コピー単体ではワークスペース内の他
-//! クレートパスは存在しない。本テストは `cargo package` の検証ビルド
-//! （テストを実行しない）には現れず、通常の `cargo test` 実行時のみ走る
-//! ため、ワークスペースルートからの相対パス解決で問題ない。
+//! `cargo package` 後の packaged コピー単体ではワークスペース内の他クレート
+//! パスは存在しない。本テストは `cargo package` の検証ビルド（テストを
+//! 実行しない）には現れず、通常の `cargo test` 実行時のみ走るため、
+//! ワークスペースルートからの相対パス解決で問題ない。
 
 use std::fs;
 use std::path::PathBuf;
