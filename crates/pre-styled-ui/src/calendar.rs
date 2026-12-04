@@ -23,16 +23,16 @@
 //!
 //! # 月グリッドと日セルの状態表現の是正（イシュー #1451、親 #1450）
 //!
-//! 担当スロット範囲（本 issue の分割契約 1/2）は `table` / `table-row` /
-//! `table-body` / `table-cell` / `day-trigger`（月グリッドと日セル）。
-//! `heading`/`prev-trigger`/`next-trigger`/`table-header`/`table-head-cell`/
-//! `root` 枠は分割 2/2（#1452）が担当するため、本 issue では変更しない。
+//! 担当スロット（分割 1/2）は `table` / `table-row` / `table-body` / `table-cell` /
+//! `day-trigger`（月グリッドと日セル）。`heading`/`prev-trigger`/
+//! `next-trigger`/`table-header`/`table-head-cell`/`root` 枠は次節（#1452）が
+//! 担当する。
 //!
-//! 上記担当範囲のうち、参照サイト（chakra-ui calendar）基準で実際に
-//! base/state 宣言を是正したのは `table-cell` と `day-trigger` のみ
-//! （`table` は `border-collapse`/`width` で是正不要と判断し変更なし。
-//! `table-row`/`table-body` はそもそも宣言を持たず、chakra との差分是正に
-//! 追加宣言も不要と判断した）。
+//! 上記担当範囲のうち、参照サイト（chakra-ui calendar）基準で base/state
+//! 宣言を是正したのは `table-cell` と `day-trigger` のみ（`table` は
+//! `border-collapse`/`width` で是正不要と判断し変更なし。`table-row`/
+//! `table-body` はそもそも宣言を持たず、chakra との差分是正に追加宣言も
+//! 不要と判断した）。
 //!
 //! - **セル境界線**: `table-cell` の `border-width: 0` + `background:
 //!   transparent` を明示し、docs サイト側の `.docs-content th, .docs-content
@@ -53,11 +53,11 @@
 //! - **today**: `font-weight: 700` に加え下線（`text-decoration:
 //!   underline` + `text-underline-offset`）を追加（chakra の today 表現）。
 //! - **disabled**: 独自の `opacity: 0.4` を [`crate::recipe::
-//!   disabled_declarations`]（`opacity: 0.5` + `cursor: not-allowed`、
-//!   イシュー #1425 の統一形）へ置換。`day-trigger` のみ対象（`prev-trigger`/
-//!   `next-trigger` の disabled 表現は 2/2 の担当のため変更しない）。
+//!   disabled_declarations`]（`opacity: 0.5` + `cursor: not-allowed` の
+//!   統一形）へ置換。`day-trigger` のみ対象（`prev-trigger`/
+//!   `next-trigger` の disabled 表現は次節の担当）。
 //! - **focus ring**: 手書き `outline` 2 宣言を [`crate::recipe::
-//!   focus_ring_declarations`]（イシュー #1424 の canonical ヘルパ）へ
+//!   focus_ring_declarations`]（canonical ヘルパ）へ
 //!   置換。calendar は `ColorPalette` 軸を持たないため
 //!   [`crate::recipe::FocusRingColor::Token`] を使う。
 //! - **transition**: `day-trigger` へ [`crate::recipe::
@@ -80,25 +80,23 @@
 //!
 //! # ヘッダー・ビュー切り替え・週表示の是正（イシュー #1452、親 #1450 分割 2/2）
 //!
-//! 担当スロット範囲（本 issue の分割契約 2/2）は `heading` /
-//! `prev-trigger` / `next-trigger` / `table-header` / `table-head-cell` /
-//! `root` 枠。`table` / `table-row` / `table-body` / `table-cell` /
-//! `day-trigger`（月グリッドと日セル）は分割 1/2（#1451、マージ済み）が
-//! 担当済みのため、本 issue では変更しない（`table` の `grid-column`
+//! 担当スロット（分割 2/2）は `heading` / `prev-trigger` / `next-trigger` /
+//! `table-header` / `table-head-cell` / `root` 枠。`table` / `table-row` /
+//! `table-body` / `table-cell` / `day-trigger`（月グリッドと日セル）は
+//! 前節（#1451）が担当するため変更しない（`table` の `grid-column`
 //! 追加のみ例外、下記参照）。
 //!
-//! - **ヘッダー行レイアウト**: `root` を `inline-flex` + `column` から
-//!   `inline-grid` + `grid-template-columns: auto 1fr auto` へ変更し、
+//! - **ヘッダー行レイアウト**: `root` は `inline-grid` +
+//!   `grid-template-columns: auto 1fr auto` とし、
 //!   `prev-trigger` / `heading` / `next-trigger` を 1 行 3 列へ明示配置
-//!   （`grid-row`/`grid-column`）する。従来は showcase 側の合成順
-//!   （heading → prev → next → table）に描画順が依存し、`root` が
-//!   `column` 方向だったため ‹ › が縦積みになっていた（chakra は 1 行）。
-//!   明示配置により呼び出し側の DOM 合成順に依存しなくなる。
+//!   （`grid-row`/`grid-column`）する（chakra は 1 行）。明示配置により
+//!   呼び出し側の DOM 合成順（heading → prev → next → table 等）に
+//!   描画順が依存せず、‹ › が縦積みにならない。
 //! - **table の grid 越境宣言**: `table` へ `grid-column: 1 / -1` を
 //!   1 宣言のみ追加する。担当スロットとしては 1/2 側だが、root の
 //!   grid 化（2/2 が要求するヘッダーレイアウト是正）に必須の配置指定の
-//!   ため、1/2 が是正した `border-collapse`/`width` には触れずにこの
-//!   宣言のみ本 issue 側で追加した。
+//!   ため、前節が是正した `border-collapse`/`width` には触れずにこの
+//!   宣言のみ追加している。
 //! - **heading の見た目**: `justify-content: space-between` → `center`
 //!   （grid 化で左右揃えが不要になったため）、`font-size:
 //!   --fandhe-font-font-size-sm` を追加（chakra のコンパクトな中央寄せ
@@ -113,9 +111,8 @@
 //!   Token`）・[`crate::recipe::transition_declarations`]
 //!   （`MotionDuration::Fast`）を `day-trigger` と同型で追加する。
 //!   disabled は独自の `opacity: 0.4` を [`crate::recipe::
-//!   disabled_declarations`]（`opacity: 0.5` + `cursor: not-allowed`、
-//!   イシュー #1425 の統一形。1/2 の rustdoc が本 issue の担当と明記
-//!   済みの積み残し）へ置換する。
+//!   disabled_declarations`]（`opacity: 0.5` + `cursor: not-allowed` の
+//!   統一形）へ置換する。
 //! - **週ヘッダー（table-head-cell）**: `border-width: 0` +
 //!   `background: transparent` を追加し、`table-cell` と同じ理由
 //!   （docs サイト側 `.docs-content th` 規則の罫線・背景漏れ）で
@@ -143,10 +140,10 @@
 //!
 //! `root` の枠線固定（`border: 1px solid var(--fandhe-color-border)`）と
 //! 正方形セルのみの構成では、月間スケジュール画面（セル内に予定一覧を
-//! 載せる大セル表示）や枠線なしの小型カレンダーを表現できなかった。
-//! [`crate::tab_nav::root_with`]（イシュー #3125）と同型の規約で、見た目 variant
+//! 載せる大セル表示）や枠線なしの小型カレンダーを表現できない。
+//! [`crate::tab_nav::root_with`] と同型の規約で、見た目 variant
 //! （[`CalendarVariant`]）とセル大型化軸（[`CalendarCellSize`]）を
-//! opt-in で追加する [`root_with`] を新設し、[`root`] は
+//! opt-in で追加する [`root_with`] を備え、[`root`] は
 //! `root_with(size, CalendarVariant::Outline, CalendarCellSize::Compact, …)`
 //! へ委譲する。両軸とも `default_variant` を登録しないため、既定値
 //! （`Outline`/`Compact`）選択時は [`root`] の出力とバイト単位で同一になる
@@ -279,29 +276,26 @@ impl VariantValue for CalendarCellSize {
 /// `table-cell` 規則 (0,2,0) に勝つため `border-width: 0` を上書きできる。
 ///
 /// `table-cell`（`td`）自体の `display` は変更しない（既定の
-/// `table-cell` のまま）。codex レビュー指摘（PR #3568、イシュー #3132）の
-/// 是正: 旧実装は `td` を `display: flex` にしていたため、`table-cell`
-/// スコープの外では `table-layout: fixed` と組み合わせた 7 列等幅グリッド
-/// の列対応が、`td` が table display mode を失うことで崩れていた
-/// （曜日ヘッダー `table-head-cell` は table-cell のまま）。
+/// `table-cell` のまま）。`td` を `display: flex` にすると、
+/// `table-layout: fixed` と組み合わせた 7 列等幅グリッドの列対応が、`td` が
+/// table display mode を失うことで崩れる（曜日ヘッダー `table-head-cell` は
+/// table-cell のまま）。
 ///
 /// 「日付の下へ予定が並ぶ」月間スケジュール表示の縦積みは、`td` ではなく
 /// その**直下の `day-trigger`** だけをインラインからブロックへ切り替える
-/// ことで実現する（Bugbot 指摘「Large calendar misses full width」是正に
-/// 伴う codex P2 指摘の是正、PR #3568）。旧実装は全称子セレクタ（`> *`）で
-/// `day-trigger` 以外の子（`badge` 等、呼び出し側が任意に合成する予定
-/// チップ）まで `display: block` にしていたため、`badge` 本来の
-/// `inline-flex` 幅が失われてセル幅いっぱいに広がっていた。`day-trigger`
-/// 限定にすることで `badge` 等ほかの子の `display` には一切触れない。
+/// ことで実現する。全称子セレクタ（`> *`）で `day-trigger` 以外の子
+/// （`badge` 等、呼び出し側が任意に合成する予定チップ）まで
+/// `display: block` にすると、`badge` 本来の `inline-flex` 幅が失われて
+/// セル幅いっぱいに広がるため、`day-trigger` 限定にして `badge` 等
+/// ほかの子の `display` には一切触れない。
 /// 複数の予定チップを縦に並べたい呼び出し側は、チップをブロック要素
 /// （`div` 等）で包んで積む（`crates/docs-site` の月表示 Example 参照）。
 /// 間隔は隣接兄弟結合子（`> * + *`）の `margin-top` で付ける（こちらは
 /// `day-trigger` 限定にする必要がない。`margin` は `display` と異なり
 /// `badge` の `inline-flex` レイアウトを壊さないため）。
 ///
-/// ponytail: 入れ子カレンダー（Large root の内側にさらに calendar root を
-/// 入れ子にする構成）は想定しない。必要になったら子結合子（`>`）化を検討
-/// する。
+/// 入れ子カレンダーは想定しない（モジュール冒頭 rustdoc の
+/// 「ponytail: 入れ子カレンダー非対応」項参照）。
 const CELL_SIZE_LARGE_CSS: &str = "[data-scope=\"calendar\"][data-part=\"root\"].fd-calendar--cell-size-large [data-scope=\"calendar\"][data-part=\"table\"] {\n  table-layout: fixed;\n}\n\n[data-scope=\"calendar\"][data-part=\"root\"].fd-calendar--cell-size-large [data-scope=\"calendar\"][data-part=\"table-cell\"] {\n  height: var(--fandhe-calendar-cell-height, var(--fandhe-space-24));\n  vertical-align: top;\n  text-align: start;\n  padding: var(--fandhe-space-1);\n  border: 1px solid var(--fandhe-color-border);\n}\n\n[data-scope=\"calendar\"][data-part=\"root\"].fd-calendar--cell-size-large [data-scope=\"calendar\"][data-part=\"table-cell\"] > [data-scope=\"calendar\"][data-part=\"day-trigger\"] {\n  display: block;\n}\n\n[data-scope=\"calendar\"][data-part=\"root\"].fd-calendar--cell-size-large [data-scope=\"calendar\"][data-part=\"table-cell\"] > * + * {\n  margin-top: var(--fandhe-space-1);\n}\n";
 
 /// この styled Calendar の既定 CSS を組み立てる（内部ヘルパ、[`stylesheet`] のみが呼ぶ）。
@@ -603,8 +597,7 @@ fn recipe() -> SlotRecipe {
             "root",
             vec![
                 decl("display", "grid"),
-                // Bugbot 指摘「Large calendar misses full width」の是正
-                // （PR #3568、イシュー #3132）: Large root を flex/grid の
+                // Large root を flex/grid の
                 // 子として配置する呼び出し側（docs-site の
                 // `.showcase-row` 等）では `inline-grid` 由来の内容幅へ
                 // 縮んでしまい、`table-layout: fixed` の 7 列等幅が親幅
@@ -922,11 +915,10 @@ mod tests {
         assert!(css.contains("border: 1px solid var(--fandhe-color-border);"));
     }
 
-    /// レビュー指摘の固定（codex P1、PR #3568/イシュー #3132）: `table-cell`
-    /// （`td`）自体は `display: flex` にせず table-cell のまま残し、
-    /// `table-layout: fixed` と組み合わせた 7 列等幅グリッドの列対応を
-    /// 保つ。縦積みは `table-cell` 直下の子（`day-trigger` とその後に続く
-    /// `badge` 等）を全称子セレクタ（`> *`）でブロック化し、隣接兄弟結合子
+    /// `table-cell`（`td`）自体は `display: flex` にせず table-cell のまま
+    /// 残し、`table-layout: fixed` と組み合わせた 7 列等幅グリッドの列対応を
+    /// 保つ。縦積みは `table-cell` 直下の `day-trigger` だけをブロック化し
+    /// （`badge` 等ほかの子の display には触れない）、隣接兄弟結合子
     /// （`> * + *`）の `margin-top` で間隔を付けることで実現する。
     #[test]
     fn large_cell_size_stacks_day_trigger_and_following_children_vertically() {
@@ -942,7 +934,7 @@ mod tests {
             .map(|offset| rule_start + offset)
             .expect("table-cell rule must be closed");
         assert!(!css[rule_start..rule_end].contains("display:"));
-        // codex P2 是正（day-trigger 限定）: `badge` 等ほかの子の display
+        // day-trigger 限定: `badge` 等ほかの子の display
         // には触れず `day-trigger` だけをブロック化する。
         assert!(css.contains(
             "[data-scope=\"calendar\"][data-part=\"root\"].fd-calendar--cell-size-large [data-scope=\"calendar\"][data-part=\"table-cell\"] > [data-scope=\"calendar\"][data-part=\"day-trigger\"] {\n  display: block;\n}"
@@ -955,8 +947,7 @@ mod tests {
         ));
     }
 
-    /// Bugbot 指摘「Large calendar misses full width」の固定（PR #3568、
-    /// イシュー #3132）: Large root は `width: 100%` と
+    /// Large root は `width: 100%` と
     /// `box-sizing: border-box` を持ち、flex/grid の子として配置されても
     /// 内容幅へ縮まず親幅いっぱいに広がる。
     #[test]

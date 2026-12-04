@@ -1,5 +1,4 @@
-//! Button の Motion+ 由来 variant（opt-in、イシュー #2538、親 button の
-//! Motion+ 由来 variant）。
+//! Button の Motion+ 由来 variant（opt-in、イシュー #2538）。
 //!
 //! `docs/design/motion-reference-adoption-policy.md` §9「ライセンス・転記
 //! 制限」（判断記録 1: 参照〔閲覧・着想〕は可、転写〔コード片の逐語
@@ -9,10 +8,10 @@
 //!
 //! - **rolling-text** / **rolling-text-stagger**: A 群（CSS のみ、hover 検知
 //!   は既存 `:hover` で足りる）。stagger は既存 `recipe::stagger_index_style`
-//!   （#2384/#2397）を再利用する。
+//!   を再利用する。
 //! - **hold-to-confirm**: C 群（フレームループ必須）。DOM 配線は
-//!   `fandhe-frontend-wasm-full::hold_to_confirm`（#2403/#2517 の
-//!   `AnimationLoop`/`RafDriver`/`DomTarget` を消費）が担う。本モジュールは
+//!   `fandhe-frontend-wasm-full::hold_to_confirm`（`AnimationLoop`/
+//!   `RafDriver`/`DomTarget` を消費）が担う。本モジュールは
 //!   マークアップ・CSS のみを供給する。
 //! - **add-to-basket**: B 群（`data-state` 状態機械 + タイマー、rAF 不要）。
 //!   DOM 配線は `fandhe-frontend-wasm-full::add_to_basket` が担う。
@@ -77,18 +76,16 @@ pub const HOLD_PROGRESS_VAR: &str = "--fandhe-motion-hold-progress";
 pub const ADD_TO_BASKET_ATTR: &str = "data-fandhe-add-to-basket";
 
 /// rolling-text の current/duplicate 2 層を内包する外側ビューポート
-/// レイヤーの `data-part` 値（codex-review P1 是正、下記
-/// [`BUTTON_MOTION_CSS`] rustdoc「`rolling-text-viewport` を挟む理由」節
-/// 参照）。
+/// レイヤーの `data-part` 値（下記 [`BUTTON_MOTION_CSS`] rustdoc
+/// 「`rolling-text-viewport` を挟む理由」節参照）。
 const ROLLING_TEXT_VIEWPORT_PART: &str = "rolling-text-viewport";
 /// rolling-text の「現在表示中」レイヤーの `data-part` 値。
 const ROLLING_TEXT_CURRENT_PART: &str = "rolling-text-current";
 /// rolling-text の「複製（`aria-hidden`）」レイヤーの `data-part` 値。
 const ROLLING_TEXT_DUPLICATE_PART: &str = "rolling-text-duplicate";
 /// rolling-text の「1 文字（または非 stagger 版ではラベル全体）」を包む
-/// `<span>` の `data-part` 値（codex-review P1 是正、下記
-/// [`BUTTON_MOTION_CSS`] rustdoc「transform/transition を文字 span へ
-/// 適用する理由」節参照）。`transform`/`transition`/`transition-delay` は
+/// `<span>` の `data-part` 値（下記 [`BUTTON_MOTION_CSS`] rustdoc
+/// 「transform/transition を文字 span へ適用する理由」節参照）。`transform`/`transition`/`transition-delay` は
 /// この層（`rolling-text-current`/`rolling-text-duplicate` 自身ではなく
 /// その子）へ適用する。
 const ROLLING_TEXT_CHAR_PART: &str = "rolling-text-char";
@@ -121,104 +118,82 @@ const BASKET_ICON_ADDED_PART: &str = "basket-icon-added";
 /// relative 単体では通常発生せず、overflow: hidden も内容がボックスを
 /// 超えない限り無害）。
 ///
-/// # `rolling-text-viewport` を挟む理由（codex-review P1 是正、2 件）
+/// # `rolling-text-viewport` を挟む理由
 ///
-/// 当初は `current`/`duplicate` を `root` へ直接の子として置き、`root`
-/// 自身の `overflow: hidden` で clip する構成だったが、2 つの不整合が
-/// あった:
+/// `current`/`duplicate` を `root` 直下に置き `root` の `overflow: hidden`
+/// で clip する構成には、2 つの不整合がある:
 ///
 /// 1. **clip 基準のずれ**: `translateY(±100%)` は移動する要素**自身**の
-///    高さ基準で計算されるのに対し、`root`（button 全体、padding 込みで
-///    ラベルより高い）が clip 基準になっていたため、ラベル分の移動では
-///    `root` の外まで出切らず、複製と原本が同時に見えてしまう。
+///    高さ基準だが、clip 基準の `root`（button 全体、padding 込みで
+///    ラベルより高い）とずれるため、ラベル分の移動では `root` の外まで
+///    出切らず、複製と原本が同時に見えてしまう。
 /// 2. **`duplicate` の `display: flex` が文字単位 `<span>` を直接
 ///    flex item 化する**: [`rolling_text_stagger_button`] は 1 文字ずつ
-///    `<span>` に分割するため、空白のみの `<span>` が `duplicate` の
-///    flex item として独立した line box を持ち、`white-space: normal`
-///    の既定挙動で単語間の空白が消える（"Add to basket" が
-///    "Addtobasket" と表示される）。
+///    `<span>` に分割するため、空白のみの `<span>` が独立した line box を
+///    持ち、`white-space: normal` の既定挙動で単語間の空白が消える
+///    （"Add to basket" が "Addtobasket" と表示される）。
 ///
-/// 是正として `current`/`duplicate` の外側へ `rolling-text-viewport`
-/// （`display: inline-block; position: relative; overflow: hidden;`）を
-/// 挟む。`duplicate`（`position: absolute; inset: 0;`）は out-of-flow
-/// のためサイズ計算に加わらず、`viewport` の高さは通常フローの唯一の
-/// 子である `current`（ラベルそのもの）の内容だけで決まる。結果として
-/// `duplicate` の box は `inset: 0` により `current` と**厳密に同じ
-/// 寸法**になり、(1) `translateY(±100%)` の基準と clip 基準
-/// （`viewport` の境界）が一致し、(2) `duplicate` はもはや文字を
-/// 中央寄せするための `display: flex` を必要としない（box が既に
-/// `current` と同一寸法のため）ので撤去できる。
+/// そこで外側へ `rolling-text-viewport`（`display: inline-block;
+/// position: relative; overflow: hidden;`）を挟む。`duplicate`
+/// （`position: absolute; inset: 0;`）は out-of-flow でサイズ計算に
+/// 加わらず、`viewport` の高さは `current` の内容だけで決まる。結果として
+/// `duplicate` の box は `current` と**厳密に同じ寸法**になり、
+/// (1) `translateY(±100%)` の基準と clip 基準（`viewport` の境界）が
+/// 一致し、(2) `duplicate` は中央寄せ用の `display: flex` が不要になる。
+/// `display: flex` 撤去は上記 2 点のみを解決し、文字単位 `<span>` 自身の
+/// 空白折り畳みは別途残る（下記 `white-space: pre` 節参照）。
 ///
-/// なお `duplicate` の `display: flex` 撤去は上記 2 点のみを解決し、
-/// 文字単位 `<span>` 自身の空白折り畳みは別途残る（下記
-/// `white-space: pre` 節参照。`display: flex` 撤去だけでは
-/// "Add to basket" → "Addtobasket" の崩れは解消しない、codex-review
-/// 再指摘・Cursor Bugbot 指摘）。
-///
-/// # `rolling-text-viewport` の単一行強制（codex-review P1 指摘、複数行
-/// 折り返し時の重なり）
+/// # `rolling-text-viewport` の単一行強制（複数行折り返し時の重なり）
 ///
 /// 幅を制限したボタン（例: 固定 `width` + 長いラベル）でラベルが複数行へ
 /// 折り返すと、`current`/`duplicate` の各行が**重なって**表示される。
 /// 原因: 文字 span の `translateY(±100%)` は各文字**自身**の line box の
-/// 高さを基準に計算される（上記「`transform`/`transition` を文字 span へ
-/// 適用する理由」節）。単一行では層全体の高さと文字の line box 高さが
-/// 一致するため `duplicate` の初期位置（`translateY(100%)`）は
-/// `current` の**直下**（≒ 次の行の位置）に来るが、複数行では
-/// `duplicate` の 1 行目がちょうど `current` の 2 行目の位置と重なって
-/// しまう（`current` 自身も hover 時に 2 行目が 1 行目の位置へ
-/// せり上がる）。是正として [`ROLLING_TEXT_VIEWPORT_PART`] へ
-/// `white-space: nowrap` を付与し、折り返し自体を禁止して単一行を保証
-/// する。既存の `overflow: hidden`（上記「`rolling-text-viewport` を
-/// 挟む理由」節）と組み合わさり、幅制限ボタンで単一行に収まらない
-/// ラベルは折り返さず超過分が clip される（複数行での重なりより
-/// 安全な劣化——`translateY(±100%)` の基準・clip 基準を単一行に固定した
-/// 上記節の前提を保つ）。
+/// 高さ基準（下記「`transform`/`transition` を文字 span へ適用する理由」節）。
+/// 単一行では層全体の高さと文字の line box 高さが一致するため
+/// `duplicate` の初期位置（`translateY(100%)`）は `current` の**直下**（≒ 次の行の位置）に
+/// 来るが、複数行では `duplicate` の 1 行目が `current` の 2 行目の位置と重なってしまう
+/// （`current` 自身も hover 時に 2 行目が 1 行目の位置へせり上がる）。
+/// そこで [`ROLLING_TEXT_VIEWPORT_PART`] へ `white-space: nowrap` を付与し
+/// 折り返し自体を禁止する。既存の `overflow: hidden`（上記「`rolling-text-viewport`
+/// を挟む理由」節）と組み合わさり、単一行に収まらないラベルは折り返さず
+/// 超過分が clip される（複数行での重なりより安全な劣化）。
 ///
-/// # 文字 span の `white-space: pre`（codex-review P1 是正・Cursor Bugbot
-/// 指摘、空白文字が消える問題）
+/// # 文字 span の `white-space: pre`（空白文字が消える問題）
 ///
-/// [`char_spans`] は空白文字も他の文字と同様に 1 個の
+/// [`char_spans`] は空白文字も 1 個の
 /// `<span data-part="rolling-text-char" style="display: inline-block">`
-/// へ包む。CSS Text の空白折り畳み規則は「行（line box）の先頭・末尾の
-/// 空白を除去する」対象を各インライン要素の**内部フォーマッティング
-/// コンテキストの境界**にも適用するため、`display: inline-block` な
-/// span の内容が空白 1 文字のみだと、その空白は span 自身の内部行の
-/// 先頭かつ末尾として扱われ除去される（`duplicate` の `display: flex`
-/// の有無や兄弟 span の並びとは無関係に、span 単体で発生する）。この
-/// ため "Add to basket" の単語間スペースの span だけが幅 0 になり
-/// "Addtobasket" と表示される。是正として文字 span へ
-/// `white-space: pre` を付与し、空白の折り畳み自体を無効化して幅を
-/// 保持する（`transform`/`transition` の適用対象は変わらないため、
-/// stagger の見た目には影響しない）。
+/// へ包む。CSS Text の空白折り畳みは「行（line box）の先頭・末尾の空白を
+/// 除去する」対象を各インライン要素の**内部フォーマッティングコンテキスト
+/// の境界**にも適用するため、`display: inline-block` な span の内容が
+/// 空白 1 文字のみだとその空白は除去され（`duplicate` の `display: flex`
+/// の有無や兄弟 span とは無関係に span 単体で発生する）、単語間スペースの
+/// span だけが幅 0 になる。そこで文字 span へ `white-space: pre` を付与し、
+/// 空白の折り畳み自体を無効化して幅を保持する（`transform`/`transition`
+/// の適用対象は変わらず、stagger の見た目には影響しない）。
 ///
 /// # `transform`/`transition` を文字 span（[`ROLLING_TEXT_CHAR_PART`]）へ
-/// 適用する理由（codex-review P1 是正、2 件）
+/// 適用する理由
 ///
-/// 当初は `transform`/`transition` を `rolling-text-current`/
-/// `rolling-text-duplicate` 自身（層そのもの）へ適用していたが、これは
-/// [`rolling_text_stagger_button`] が文字ごとに書き込む
-/// `--fandhe-motion-stagger-index` を無視する: 層全体が単一の
-/// `transform` で一括して動くため、[`char_spans`] が個々の `<span>` へ
-/// 付与した index は見た目に一切反映されず全文字が完全に同時に動いて
-/// しまい、`stagger_delay_declaration`（`animation-delay` を生成）も
-/// この `transition` ベースの実装には作用しない（同一の
-/// `animation`/`transition` 混同は不成立）。是正として `current`/
+/// `transform`/`transition` を層（`rolling-text-current`/
+/// `rolling-text-duplicate`）自身へ適用すると、[`rolling_text_stagger_button`]
+/// が文字ごとに書き込む `--fandhe-motion-stagger-index` を無視する: 層全体が
+/// 単一の `transform` で一括して動くため、[`char_spans`] が付与した index は
+/// 見た目に反映されず全文字が同時に動き、`stagger_delay_declaration`
+/// （`animation-delay` を生成）もこの `transition` ベースの実装には作用しない
+/// （同一の `animation`/`transition` 混同は不成立）。そのため `current`/
 /// `duplicate` 自身は層の位置決め（`display: block`/
-/// `position: absolute; inset: 0;`）のみを担う静止コンテナへ縮小し、
-/// `transform`・`transition`・`transition-delay` は各層の**直接の子**
-/// である文字 span（[`ROLLING_TEXT_CHAR_PART`]、[`char_spans`] が
-/// 複数生成、非 stagger 版の [`rolling_text_button`] は 1 個のみ生成）
-/// へ移す。`transition-delay` は
+/// `position: absolute; inset: 0;`）のみを担う静止コンテナとし、
+/// `transform`・`transition`・`transition-delay` は各層の**直接の子**である
+/// 文字 span（[`ROLLING_TEXT_CHAR_PART`]、[`char_spans`] が複数生成、非 stagger 版の
+/// [`rolling_text_button`] は 1 個のみ生成）へ置く。`transition-delay` は
 /// `calc(var(--fandhe-motion-stagger-index, 0) * var(--fandhe-motion-
 /// duration-fast))`（[`crate::recipe::stagger_delay_declaration`] と同じ
-/// 計算式を `transition-delay` プロパティで再現、`STAGGER_INDEX_VAR` 未設定
-/// の非 stagger 版は `0` へフォールバックし遅延なし）。層自身が動かなく
-/// なったため、`duplicate`（`position: absolute; inset: 0;` のまま）の
-/// 基準は不変で `rolling-text-viewport` の clip 契約（上記節）も保たれる
-/// ——文字 span 自身の `translateY(±100%)` は span 自身の行の高さ基準
-/// になり、単一行ラベルでは層の高さと実質一致するため見た目は従来と
-/// 同一だが、stagger 版では文字ごとに独立した遅延で動く。
+/// 計算式を `transition-delay` で再現、`STAGGER_INDEX_VAR` 未設定の
+/// 非 stagger 版は `0` へフォールバックし遅延なし）。`duplicate` の基準は
+/// 不変で `rolling-text-viewport` の clip 契約（上記節）も保たれ、文字 span
+/// 自身の `translateY(±100%)` は span 自身の行の高さ基準になる。
+/// 単一行ラベルでは層の高さと実質一致するため見た目は変わらず、stagger 版
+/// では文字ごとに独立した遅延で動く。
 pub const BUTTON_MOTION_CSS: &str = concat!(
     // rolling-text: root を相対配置・overflow hidden のコンテナ化する
     // （既存副作用、上記「既知の副作用」節）。current/duplicate の 2 層
@@ -240,8 +215,8 @@ pub const BUTTON_MOTION_CSS: &str = concat!(
     "  position: relative;\n",
     "  display: inline-block;\n",
     "  overflow: hidden;\n",
-    // 折り返し（複数行化）を禁止し常に単一行を保証する（codex-review
-    // P1 指摘、下記「単一行を強制する理由」節参照）。`overflow: hidden`
+    // 折り返し（複数行化）を禁止し常に単一行を保証する（上記
+    // 「`rolling-text-viewport` の単一行強制」節参照）。`overflow: hidden`
     // と組み合わせることで、幅制限ボタンで折り返す代わりに超過分を
     // clip する（`translateY(±100%)` の基準・clip 基準を単一行に固定
     // した上記「`rolling-text-viewport` を挟む理由」節の前提を保つ）。
@@ -376,9 +351,8 @@ impl crate::theme::Theme {
 /// （[`rolling_text_stagger_button`] 専用）。[`BUTTON_MOTION_CSS`] の
 /// `transform`/`transition`/`transition-delay` はこの `data-part`
 /// （[`ROLLING_TEXT_CHAR_PART`]）を持つ子要素へ適用されるため、ここで
-/// 属性を付けないと文字単位の変形が効かない（codex-review P1 是正、
-/// 上記 [`BUTTON_MOTION_CSS`] rustdoc「`transform`/`transition` を文字
-/// span へ適用する理由」節参照）。
+/// 属性を付けないと文字単位の変形が効かない（上記 [`BUTTON_MOTION_CSS`]
+/// rustdoc「`transform`/`transition` を文字 span へ適用する理由」節参照）。
 ///
 /// `str::chars()` は Unicode grapheme cluster（結合文字・ZWJ 絵文字等）を
 /// 分割し得るため、多バイト結合文字を含むラベルでは見た目が乱れ得る

@@ -10,7 +10,7 @@
 //!   発生させない。強調の意味づけは `color-palette` 軸（[`crate::recipe::ColorPalette`]）
 //!   のみで表現し、`alert` のような緊急度の意味論（info/success/warning/error）
 //!   は持たない。
-//! - 緊急度の低い状態表示という点では `status`（未実装）とも近いが、`callout`
+//! - 緊急度の低い状態表示という点では [`crate::status`] とも近いが、`callout`
 //!   はあくまで「本文の一部としての補足」であり、通知の生成・消去といった
 //!   ライフサイクルを持たない静的な装飾部品である点で異なる。
 //!
@@ -22,22 +22,21 @@
 //! 参照軸のうち Radix Themes `Callout` のみが直接対応する部品である
 //! （chakra-ui は `Alert` のみで Callout を持たず、Radix Primitives /
 //! ark-ui には存在しない）。同部品の視覚基準に照らし、[`crate::alert`]
-//! （イシュー #1553）と同じ設計判断で以下を是正・追加した。
+//! （イシュー #1553）と同じ設計判断で以下を採る。
 //!
-//! - **色**: 生の中立色（`--fandhe-color-bg-subtle`）+ 素の `--fandhe-palette`
-//!   だった Soft/Surface の配色を、[`crate::recipe::palette_scale_declarations`]
-//!   経由の 6 役割トークン（`--fandhe-palette-subtle`/`-fg-subtle`/`-muted`）へ
-//!   移行した。本文サイズ（Md = `font-size-sm`）で 4.5:1 の WCAG コントラスト
+//! - **色**: Soft/Surface の配色は、[`crate::recipe::palette_scale_declarations`]
+//!   経由の 6 役割トークン（`--fandhe-palette-subtle`/`-fg-subtle`/`-muted`）を
+//!   用いる（生の中立色 `--fandhe-color-bg-subtle` や素の `--fandhe-palette` は
+//!   使わない）。本文サイズ（Md = `font-size-sm`）で 4.5:1 の WCAG コントラスト
 //!   を満たすため（素の palette 色は満たさない、`crate::theme` 参照）。
-//! - **サイズ**: padding・gap・角丸・font-size を root の
+//! - **サイズ**: padding・gap・角丸・font-size は root の
 //!   `--fandhe-callout-*` custom property へ一本化し、5 段（Xs〜Xl）すべてで
-//!   連動させた（従来は padding が生リテラルで角丸が固定、`text` slot 側の
-//!   font-size と root の `size` を呼び出し側が揃える必要があった）。
-//! - **`text()` の破壊的変更**: 上記一本化に伴い `text()` から `size`
-//!   引数を削除した（root の `font-size` を継承するだけで揃うため、
-//!   「root と text に同じ size を渡す」という旧設計の footgun を解消）。
-//! - **余白・角丸**: `0.75rem 1rem` 等の生値をトークン
-//!   （`--fandhe-space-*`/`--fandhe-radius-*`）化した。
+//!   連動する（`text` slot 側の font-size と root の `size` を呼び出し側が
+//!   揃える必要はない）。
+//! - **`text()` に `size` 引数はない**: root の `font-size` を継承するだけで
+//!   揃うため、「root と text に同じ size を渡す」必要がない。
+//! - **余白・角丸**: `0.75rem 1rem` 等の生値ではなくトークン
+//!   （`--fandhe-space-*`/`--fandhe-radius-*`）を用いる。
 //! - **アイコン整列**: icon の高さを行高に揃え、1 行目の中央に配置する
 //!   （`height: calc(1em * line-height)`）。
 //! - **意図的に追随しない点**:

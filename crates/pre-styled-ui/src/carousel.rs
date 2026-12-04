@@ -37,8 +37,7 @@
 //! ため、全 `item` へ同じ量の `translateY` を適用するとスタック全体が一律に
 //! ずれ、`item-group` 自体を動かすのと幾何学的に等価になる。クリップ領域
 //! （`item-group`）と移動対象（`item`）を別要素に分離することで、クリップ
-//! 領域自体が移動対象と一緒にずれてしまう不具合（PR #1925 codex-review/
-//! Cursor Bugbot 指摘）を避ける（`recipe()` の `item-group`/`item` の
+//! 領域自体が移動対象と一緒にずれてしまう不具合を避ける（`recipe()` の `item-group`/`item` の
 //! `data-orientation="vertical"` state 実装コメント参照）。
 //! [`crate::recipe::SlotRecipe`] は子孫セレクタを持たないため、縦横の切替は
 //! いずれも各 slot 自身の `[data-orientation]` 属性条件で行う
@@ -67,13 +66,12 @@
 //! # 参考サイト基準への調整（イシュー #1518）と意図的非追随事項
 //!
 //! chakra-ui / ark-ui の carousel と比較し、hover（trigger/indicator）・
-//! フォーカスリング・disabled 減光・トランジションを Phase 0 共通規約
-//! （`docs/design/pre-styled-ui-interaction-visual-language.md`）へ追随させた。
-//! 角丸は `9999px` リテラルから `var(--fandhe-radius-full, 9999px)`
-//! （`docs/design/pre-styled-ui-scale-tokens.md`。codex-review 指摘 PR #1792,
-//! threadId: PRRT_kwDOTarxgc6eVF0S を受け、`--fandhe-radius-full` 未定義の
+//! フォーカスリング・disabled 減光・トランジションは Phase 0 共通規約
+//! （`docs/design/pre-styled-ui-interaction-visual-language.md`）へ追随する。
+//! 角丸は `var(--fandhe-radius-full, 9999px)`
+//! （`docs/design/pre-styled-ui-scale-tokens.md`。`--fandhe-radius-full` 未定義の
 //! 既存カスタムテーマでも pill 形状を保つフォールバック値 `9999px` を残す。
-//! `slider`/`switch`/`timeline` と同型）へ置換済み。以下 2 点は意図的に参照サイト
+//! `slider`/`switch`/`timeline` と同型）。以下 2 点は意図的に参照サイト
 //! へ合わせていない:
 //!
 //! - **スライド間の余白（chakra の slide spacing 相当）は不採用**:
@@ -90,20 +88,19 @@
 //!
 //! ルート #2001 の Phase 0 適用原則に従い、shadcn/ui の Carousel
 //! （<https://ui.shadcn.com/docs/components/base/carousel>、Embla Carousel
-//! ベース）を補完参照〔イシュー #2028 時点の位置づけ。2026-09-07 のユーザー
-//! 判断〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つへ
-//! 改訂されたが、本節の判断内容は改訂後も不変〕として突合した。#1518
+//! ベース）を補完参照〔現在は chakra-ui / Radix Themes と並ぶ主基準の
+//! 1 つ（イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
+//! §8）。本節の判断内容は主基準化後も不変〕として突合した。#1518
 //! （chakra-ui/ark-ui 基準）の
 //! 判断を置き換えるものではなく、そこで拾えなかった欠落のみを補う。
 //!
 //! - **補完した点（唯一の実コード変更）**: shadcn の Sizes 例
 //!   （`basis-1/3` 等で複数スライドを同時表示）に相当する機能が既存 CSS
-//!   になく、`item` の `flex-basis` が `100%` 固定で常に 1 件しか表示
-//!   できなかった。CSS カスタムプロパティ `--fandhe-carousel-item-basis`
-//!   （既定 `100%`、明示フォールバック付き）を新設し、`item` の
+//!   になく、`item` の `flex-basis` が `100%` 固定では常に 1 件しか
+//!   表示できないため、CSS カスタムプロパティ `--fandhe-carousel-item-basis`
+//!   （既定 `100%`、明示フォールバック付き）で `item` の
 //!   `flex-basis` と横方向 `item-group` の `translateX` 係数の両方を
-//!   このトークンでパラメータ化した。
+//!   パラメータ化する。
 //! - **水平・垂直の非対称性（意図的）**: 横方向は移動主体（`item-group`
 //!   の `translateX`）と伸縮主体（`item` の `flex-basis`）が別要素の
 //!   ため、`translateX` 側にも `* var(--fandhe-carousel-item-basis,
@@ -115,8 +112,8 @@
 //!   `item` の `flex-basis` を basis 化するだけで「1 ステップ＝自分の
 //!   高さ分移動」という意味が basis 値に関わらず自動的に保たれる。ここへ
 //!   `* var(--fandhe-carousel-item-basis, ...)` を追加で掛けると二重
-//!   スケールになり誤りであるため、縦方向の `translateY` 宣言はあえて
-//!   変更していない。
+//!   スケールになり誤りであるため、縦方向の `translateY` 宣言にはあえて
+//!   掛けない。
 //! - **既知の制約**: `--fandhe-carousel-item-basis` を `100%` 未満に
 //!   設定しても、headless `Carousel` の `index` は引き続き
 //!   `0..slide_count-1` を素朴に走査するのみで、Embla の `align`/端の
@@ -263,7 +260,6 @@ fn recipe() -> SlotRecipe {
             "item",
             vec![
                 decl("flex", "0 0 var(--fandhe-carousel-item-basis, 100%)"),
-                // PR #1925 codex-review 指摘 是正（5 回目・P1 2 件）:
                 // orientation によらず `item` の寸法固定・内容クリップを
                 // ここへ一本化する（縦横で対称、state 側の重複宣言を排除）。
                 // `flex: 0 0 100%` のみでは既定の自動最小サイズ
@@ -321,21 +317,19 @@ fn recipe() -> SlotRecipe {
         // 同型の判断、モジュール rustdoc「transform ベースのスライド位置表現」
         // 節参照）。
         //
-        // codex-review 指摘 PR #1925 是正（P1 2 件・Cursor Bugbot 指摘、共通の
-        // 欠陥系統）: 横方向は `root`（クリッパー、`overflow: hidden` を持つが
+        // 横方向は `root`（クリッパー、`overflow: hidden` を持つが
         // 自身は移動しない）と `item-group`（トラック、`translateX` で移動する
         // が自身はクリップしない）が別要素に分離されているため正しく動く。
-        // 縦方向は当初この分離を守れず、**`item-group` 自身**に確定高さ・
-        // `overflow: hidden`・`translateY` の 3 つを同時に持たせていた
-        // （`root` 側に確定高さを与えると兄弟パーツ `control` が `root` の
-        // `overflow: hidden` で隠れるため）。しかしクリップ領域と移動対象が
-        // 同一要素だと、`item-group` を動かすたびクリップ座標系ごと移動して
-        // しまい、index=1 以降で次のスライドがクリップ領域の外（＝表示領域外）
-        // に出てしまう（`crates/docs-site/src/primitive_specs/
-        // data_display_utilities.rs` の自前 CSS 例で実際に再現した不具合と
-        // 同型）。
+        // 縦方向で **`item-group` 自身**に確定高さ・`overflow: hidden`・
+        // `translateY` の 3 つを同時に持たせると（`root` 側に確定高さを
+        // 与えると兄弟パーツ `control` が `root` の `overflow: hidden` で
+        // 隠れるため）、クリップ領域と移動対象が同一要素になり、
+        // `item-group` を動かすたびクリップ座標系ごと移動してしまい、
+        // index=1 以降で次のスライドが表示領域外に出てしまう
+        // （`crates/docs-site/src/primitive_specs/data_display_utilities.rs`
+        // の自前 CSS 例と同型）。
         //
-        // 是正: `item-group` は確定高さ（`--fandhe-carousel-height` トークン、
+        // そのため `item-group` は確定高さ（`--fandhe-carousel-height` トークン、
         // 既定 20rem）と `overflow: hidden` を持つ**静止したクリッパー**に
         // 徹し、`transform` は `none` で打ち消す（`item-group` の base 規則が
         // 横方向の `translateX` を宣言しているため、明示的に打ち消さないと
@@ -371,10 +365,9 @@ fn recipe() -> SlotRecipe {
             StateCondition::AttrEq("data-orientation", "vertical"),
             vec![
                 // 寸法固定・内容クリップ（`min-height: 0`/`overflow: hidden`）
-                // は orientation によらず `.base("item", ...)` へ一本化した
-                // （PR #1925 codex-review 指摘 是正 5 回目、上記 rustdoc
-                // 参照）。ここでは縦方向固有のトランジション・transform の
-                // みを宣言する。
+                // は orientation によらず `.base("item", ...)` へ一本化して
+                // いる（上記 rustdoc 参照）。ここでは縦方向固有の
+                // トランジション・transform のみを宣言する。
                 decl("transition-property", "transform"),
                 decl(
                     "transition-duration",
@@ -608,8 +601,7 @@ mod tests {
 
     #[test]
     fn item_group_becomes_static_clipper_when_vertical() {
-        // codex-review/Cursor Bugbot 指摘（PR #1925）是正: 縦方向の
-        // `item-group` はクリップ領域として静止し、横方向の `translateX`
+        // 縦方向の `item-group` はクリップ領域として静止し、横方向の `translateX`
         // を `none` で打ち消す（自身は移動しない）。
         let css = stylesheet();
         assert!(css.contains(
@@ -625,11 +617,10 @@ mod tests {
     #[test]
     fn item_carries_translate_y_when_vertical() {
         // 移動対象は `item-group` ではなく `item` 側（本モジュール rustdoc
-        // 「transform ベースのスライド位置表現」節参照）。PR #1925
-        // codex-review 指摘 是正（5 回目）で `min-height: 0`/
-        // `overflow: hidden` を orientation 非依存の `.base("item", ...)`
-        // へ一本化したため、縦方向 state 側からは削除され golden 断片も
-        // トランジション・transform のみへ更新した。
+        // 「transform ベースのスライド位置表現」節参照）。`min-height: 0`/
+        // `overflow: hidden` は orientation 非依存の `.base("item", ...)`
+        // へ一本化しているため、縦方向 state 側の golden 断片は
+        // トランジション・transform のみ。
         let css = stylesheet();
         assert!(css.contains(
             "[data-scope=\"carousel\"][data-part=\"item\"][data-orientation=\"vertical\"] {\n  \
@@ -643,12 +634,11 @@ mod tests {
 
     #[test]
     fn item_base_clips_content_and_fixes_dimensions_regardless_of_orientation() {
-        // PR #1925 codex-review 指摘 是正（5 回目・P1 2 件）: 横方向 `item`
-        // は `min-width: 0` のみで overflow が既定 `visible` のままだった
-        // ため、幅を超える内容（大きい画像等）が隣のスライドへはみ出して
-        // いた。`min-width: 0`/`min-height: 0`/`overflow: hidden` を
-        // orientation によらず base へ一本化し、縦横で対称な寸法固定・
-        // 内容クリップにしたことを固定する。
+        // 横方向 `item` が `min-width: 0` のみで overflow が既定 `visible`
+        // のままだと、幅を超える内容（大きい画像等）が隣のスライドへ
+        // はみ出す。`min-width: 0`/`min-height: 0`/`overflow: hidden` を
+        // orientation によらず base に置き、縦横で対称な寸法固定・
+        // 内容クリップになることを固定する。
         let css = stylesheet();
         assert!(css.contains(
             "[data-scope=\"carousel\"][data-part=\"item\"] {\n  \
@@ -786,8 +776,7 @@ mod tests {
     fn stylesheet_uses_radius_full_token_with_fallback_for_prev_next_indicator() {
         // イシュー #1518: `border-radius: 9999px` リテラルが
         // `var(--fandhe-radius-full, 9999px)`（イシュー #1423 トークン）へ
-        // 全置換されたことを確認する。フォールバックは codex-review 指摘
-        // （PR #1792, threadId: PRRT_kwDOTarxgc6eVF0S）を受け、`slider`/
+        // 全置換されたことを確認する。フォールバックは `slider`/
         // `switch`/`timeline` と同型の `var(--fandhe-radius-full, 9999px)`
         // の形とし、`9999px` の生リテラル自体はフォールバック値としてのみ
         // 残す（3 箇所: prev-trigger / next-trigger / indicator）。
@@ -801,13 +790,12 @@ mod tests {
 
     #[test]
     fn radius_full_fallback_keeps_pill_shape_on_theme_without_radius_full_token() {
-        // イシュー #1518 codex-review 指摘（PR #1792, threadId:
-        // PRRT_kwDOTarxgc6eVF0S）: `var(--fandhe-radius-full)` を
+        // イシュー #1518: `var(--fandhe-radius-full)` を
         // フォールバックなしで参照すると、`--fandhe-radius-full` を定義
         // しない `Theme::empty()` ベースの既存カスタムテーマでは宣言全体が
         // computed-value time に無効化され、prev/next-trigger・indicator の
-        // 角丸が初期値の `0` に落ちる（本 PR が謳う「既存の計算結果を
-        // 維持するパッチバンプ」契約への違反）。`Theme::empty()` が
+        // 角丸が初期値の `0` に落ちる（「既存の計算結果を維持する
+        // パッチバンプ」契約への違反）。`Theme::empty()` が
         // `--fandhe-radius-full` を定義しないことを確認したうえで、
         // `stylesheet()` の角丸宣言がフォールバック込みであることを固定し、
         // 退行を防ぐ（`slider`/`timeline` の同型テストと対をなす）。

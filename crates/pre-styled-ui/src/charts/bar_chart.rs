@@ -62,7 +62,7 @@
 //! # shadcn/ui 突合（イシュー #2082）
 //!
 //! shadcn/ui Charts（bar、registry 10 種 + demo 4 種）と突合し、静的に
-//! 描画できるバリアントを [`BarChartProps`] の純追加で補完した。
+//! 描画できるバリアントを [`BarChartProps`] の純追加で補完する。
 //!
 //! | shadcn/ui registry | 本実装の対応 |
 //! |---|---|
@@ -111,7 +111,7 @@
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 の
 //!   「hover 付与の判定基準: インタラクティブ slot のみ」に該当しない
 //!   （`docs/policy/intentional-non-adoption.md` の JS ランタイム前提論では
-//!   なく、この判定基準に基づく判断へ更新した）。[`super::tooltip`] の
+//!   なく、この判定基準に基づく判断）。[`super::tooltip`] の
 //!   `datum` が hover を持つのは子 `<title>` によるネイティブツールチップ
 //!   表示と組み合わせるための例外であり、本モジュールの棒は `<title>` を
 //!   持たない（`<title>` 追加はマークアップ変更であり本イシューの CSS
@@ -173,8 +173,7 @@ const CATEGORY_LABEL_SPACE: f64 = 24.0;
 /// Horizontal はラベルを `plot_width + 4` から `text-anchor="start"` で
 /// 右方向に伸ばす（[`category_label`]）ため、[`CATEGORY_LABEL_SPACE`]
 /// （24px、Vertical のバンド下余白流用）のままだとラベル文字列が
-/// `viewBox` 右端を越えてクリップされ、ほぼ判読不能になっていた
-/// （PR #877 Bugbot 指摘、イシュー #849）。カテゴリ名は任意長でありテキスト
+/// `viewBox` 右端を越えてクリップされ、ほぼ判読不能になる。カテゴリ名は任意長でありテキスト
 /// 幅を事前計測できない（フォントメトリクス非依存が本モジュールの方針）
 /// ため、厳密な無クリップ保証はできないが、一般的なラベル長を収める実用的
 /// な既定値としてより広い余白を確保する。
@@ -195,8 +194,7 @@ const INSIDE_LABEL_OFFSET: f64 = 8.0;
 
 /// [`BarChartProps::label`] が [`BarLabel::None`] 以外のとき、値軸方向の
 /// 両端（Vertical は上下、Horizontal は左右）に確保する外側ラベル用の
-/// 追加余白（px、PR #2255 レビュー指摘「Value labels overflow the
-/// viewBox」対応）。`value_label` は棒の先端（最大値側 or 最小値側）の
+/// 追加余白（px）。`value_label` は棒の先端（最大値側 or 最小値側）の
 /// さらに外側 [`LABEL_OFFSET`] へ `font-size xs`（≒12px）のテキストを
 /// 置くため、余白が無いと最大値/最小値の棒でラベルが `viewBox` 端に
 /// クリップされる、またはカテゴリラベル領域と衝突する。`LABEL_OFFSET` +
@@ -207,8 +205,7 @@ const INSIDE_LABEL_OFFSET: f64 = 8.0;
 const LABEL_MARGIN: f64 = 20.0;
 
 /// [`Orientation::Horizontal`] の値ラベル 1 文字あたりの近似幅（px、
-/// PR #2255 レビュー指摘「横棒の値ラベルに文字幅に応じた余白がない」
-/// 対応）。`font-size xs`（≒12px）の等幅想定近似値であり、
+/// 横棒の値ラベルに文字幅に応じた余白を取るための値）。`font-size xs`（≒12px）の等幅想定近似値であり、
 /// [`CATEGORY_LABEL_SPACE_HORIZONTAL`] のコメントと同じくフォント
 /// メトリクス計測は行わない（本モジュールの方針）ため厳密な無クリップ
 /// 保証はしないが、`fmt_coord` が出力する数字・`-`・`.` の文字集合に対する
@@ -345,16 +342,16 @@ pub struct BarChartProps {
     /// 名前を指定してもエラーにしない（fail-soft）。
     pub hidden_series: Vec<String>,
     /// このチャートを [`super::legend`] の凡例トグルと組み合わせて使うか
-    /// （明示的 opt-in、既定 `false`、イシュー #2134 codex-review 指摘）。
+    /// （明示的 opt-in、既定 `false`、イシュー #2134）。
     /// `show_tooltip`/`range.is_some()`/`hidden_series` 非空のいずれでも
     /// 判定できない「凡例は使うが初期状態は全系列表示（`hidden_series`
     /// が空）かつ `show_tooltip: false`」という構成では、`identify_bars`
-    /// のそれまでの判定条件が偽になり識別属性（`data-series`）が出力
-    /// されないため、凡例クリックで系列を非表示にできなかった
+    /// の判定条件が偽になり識別属性（`data-series`）が出力
+    /// されず、凡例クリックで系列を非表示にできない
     /// （`wasm-full::chart_range::wiring::sync_chart` が `data-series` を
     /// 判定源にするため）。呼び出し側が凡例を併設するときは `true` を
     /// 明示することで、初期表示から識別属性を出力させる。凡例を使わない
-    /// 構成（既定 `false`）では従来どおり #2129 以前の出力とバイト一致
+    /// 構成（既定 `false`）では #2129 以前の出力とバイト一致
     /// する契約を変えない（`BarChartProps::show_tooltip` rustdoc 参照）。
     pub legend: bool,
 }
@@ -384,7 +381,7 @@ impl Default for BarChartProps {
 
 /// `bar`/`value-label`/`inside-label` へ凡例トグル・期間切替の共有識別子
 /// （`data-index`/`data-series`）を出力するかどうかのゲート判定（内部
-/// ヘルパ、イシュー #2134 codex-review 指摘）。`show_tooltip` 単独では
+/// ヘルパ、イシュー #2134）。`show_tooltip` 単独では
 /// なく `show_tooltip || range.is_some() || !hidden_series.is_empty() ||
 /// legend` で判定する: 凡例トグル・期間切替のいずれかが実際に使われて
 /// いるときは `show_tooltip: false`（tooltip 非表示、opt-out）でも識別
@@ -392,11 +389,10 @@ impl Default for BarChartProps {
 /// `data-index`/`data-series` を判定源にするため）。`range`/
 /// `hidden_series` は「実際に範囲指定・非表示系列がある」ことでしか
 /// opt-in を検出できず、`show_tooltip: false` かつ凡例を併設するが
-/// 初期状態は全系列表示（`hidden_series` が空）という構成を見逃す
-/// （2 ラウンド目の codex-review 指摘）。[`BarChartProps::legend`] は
-/// この初期全表示状態を含めて明示的に判定するための opt-in フラグ。
-/// 素の `show_tooltip: false`・凡例/期間切替とも不使用の構成では従来
-/// どおり #2129 以前の出力とバイト一致する契約は変えない
+/// 初期状態は全系列表示（`hidden_series` が空）という構成を見逃す。
+/// [`BarChartProps::legend`] はこの初期全表示状態を含めて明示的に判定
+/// するための opt-in フラグ。素の `show_tooltip: false`・凡例/期間切替とも
+/// 不使用の構成では #2129 以前の出力とバイト一致する契約は変えない
 /// （`BarChartProps::show_tooltip` rustdoc 参照）。
 fn identify_bars(props: &BarChartProps) -> bool {
     props.show_tooltip || props.range.is_some() || !props.hidden_series.is_empty() || props.legend
@@ -425,7 +421,7 @@ fn identify_bars(props: &BarChartProps) -> bool {
 /// - `bar` の `stroke`/`stroke-width` は隣接する系列棒の境界を明示する
 ///   （[`super::scatter_chart`] の `point`・[`super::pie`] の slice と
 ///   同型。棒が密着しているとライト/ダーク両テーマで境界が判別しづらい
-///   内部整合上の不足だった、イシュー #1590）。色は背景トークン
+///   ため、イシュー #1590）。色は背景トークン
 ///   `--fandhe-color-bg` を使うため、ダーク時もテーマ再定義経由で自動的に
 ///   背景色へ追随する。
 /// - `stroke-width` の値は単位なし `"1"` を採用する（[`super::axis`]・
@@ -441,7 +437,7 @@ fn identify_bars(props: &BarChartProps) -> bool {
 ///   ジオメトリ（`bar()` の座標）を変えずに CSS のみで整合を取る。
 /// - `category-label` の `font-family` は [`super::axis`] の `tick-label`
 ///   と同じ書体トークン `--fandhe-font-font-body` を使う（同じ SVG 内
-///   テキストで書体指定の有無が食い違っていた内部整合上の不足の是正）。
+///   テキストで書体指定を揃える）。
 /// - `value-label`/`inside-label`（イシュー #2082）は末尾へ純追加する
 ///   （golden 純追加原則、`bar_chart_css.rs` の `BEFORE_2082` 定数参照）。
 ///   `value-label` は `--fandhe-color-fg`（shadcn `fill-foreground`）、
@@ -649,7 +645,7 @@ fn bar_shape(
 
 /// [`Orientation::Horizontal`] で実際に描画される値ラベル文字列
 /// （[`value_label`] へ渡される `super::svg::fmt_coord` 出力）の最大文字数を
-/// 求める（内部ヘルパ、PR #2255 レビュー指摘対応）。積み上げ（Normal）は
+/// 求める（内部ヘルパ）。積み上げ（Normal）は
 /// カテゴリ最上段の合計値のみラベル表示される（[`BarStack::Expand`] は
 /// 常に 100% のため非表示）ため、その値だけを対象にする。非積み上げは
 /// 全系列・全カテゴリの値を対象にする。
@@ -678,9 +674,7 @@ fn max_value_label_len(data: &ChartData, cum: &Option<Vec<Vec<f64>>>, expand: bo
 }
 
 /// [`Orientation::Horizontal`] の外側ラベル余白を、実際に描画される値
-/// ラベル文字列の最大文字数から見積もる（内部ヘルパ、PR #2255 レビュー
-/// 指摘「横棒(Horizontal)の値ラベルに文字幅に応じた余白がなくカテゴリ名と
-/// 重なる」対応）。[`LABEL_MARGIN`] 固定値は数字の高さ方向の余白としては
+/// ラベル文字列の最大文字数から見積もる（内部ヘルパ）。[`LABEL_MARGIN`] 固定値は数字の高さ方向の余白としては
 /// 十分だが、Horizontal は値ラベルが横方向（`text-anchor="start"`/`"end"`）
 /// に文字幅分だけ伸びるため、複数桁の値では固定 20px を越えてカテゴリ名
 /// ラベル領域（正方向側）やプロット左端（負方向側）へはみ出す。
@@ -739,8 +733,8 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
         // 非有限（NaN/±inf）はデータ・寸法の値そのものが壊れているため
         // NonFiniteValue、width/height が 0 以下（正だが degenerate）は
         // 「描画不能な退化寸法」として DegenerateDomain へ、姉妹チャート
-        // （line_chart 相当の判断）と同じくマッピングする（PR #877 Bugbot
-        // 指摘、イシュー #849。旧実装は非正の width/height も一律
+        // （line_chart 相当の判断）と同じくマッピングする（旧実装は
+        // 非正の width/height も一律
         // NonFiniteValue に丸めており # Errors ドキュメントの契約と乖離
         // していた）。
         ViewBoxError::NonFinite => ChartError::NonFiniteValue,
@@ -804,8 +798,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
     // 値軸方向の両端（正方向の先端・負方向の先端）のどちらにも外側ラベルが
     // 出得るため両端に確保する。Horizontal はラベルが横方向に文字幅分
     // 伸びるため、[`LABEL_MARGIN`] 固定値ではなく実際の値文字列長から
-    // 見積もる [`horizontal_label_margin`] を使う（PR #2255 レビュー
-    // 指摘対応、上記 doc 参照）。
+    // 見積もる [`horizontal_label_margin`] を使う（上記 doc 参照）。
     let label_margin = if props.label != BarLabel::None {
         match props.orientation {
             Orientation::Vertical => LABEL_MARGIN,
@@ -845,7 +838,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
     // `ViewBox::new` は width/height が正であることのみ検証し、余白差し引き
     // 後の実プロット領域までは検証しない。ここで拒否しないと、幅・高さが
     // 0 以下のままバンド幅・棒寸法が 0/負値になり、バーが潰れる、または
-    // viewBox 外に無警告で描画される（PR #877 レビュー指摘、イシュー #849）。
+    // viewBox 外に無警告で描画される。
     if plot_width <= 0.0 || plot_height <= 0.0 {
         return Err(ChartError::PlotAreaTooSmall);
     }
@@ -856,7 +849,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
         // SVG は y が下向き正のため、値の大小を上下反転させる。上下
         // （Vertical）/左右（Horizontal）それぞれに `label_margin` を
         // 確保し、外側ラベルが正方向・負方向どちらの先端でも viewBox 内に
-        // 収まるようにする（PR #2255 レビュー指摘）。
+        // 収まるようにする。
         Orientation::Vertical => (label_margin + plot_height, label_margin),
         Orientation::Horizontal => (label_margin, label_margin + plot_width),
     };
@@ -925,9 +918,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
             // s_idx==0（ベースライン側の帯）の inside-label は、後続系列の
             // セグメントがまだ描画されていない時点で追加すると、その後の
             // `plot_children.push` でセグメントが描画順（後勝ち）でラベルを
-            // 覆い隠してしまう（PR #2255 レビュー指摘「積み上げの内側
-            // ラベルが全セグメント描画前に追加され後続セグメントに塗り
-            // つぶされる」対応）。ここでは即座に push せず保持しておき、
+            // 覆い隠してしまう。ここでは即座に push せず保持しておき、
             // このカテゴリの全セグメントを描画し終えた後（下記ループ外）で
             // まとめて追加する。
             let mut pending_inside_label: Option<Node> = None;
@@ -982,8 +973,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
                 // 付与する。`show_tooltip: false` は本イシュー以前の出力
                 // （`BarChartProps::show_tooltip` rustdoc の「バイト一致」
                 // 契約）を要求するため、`show_tooltip` の値で分岐する
-                // （codex-review 指摘、常時付与だった旧実装は契約違反
-                // だった）。
+                // （常時付与は契約違反）。
                 let cat_idx_str = cat_idx.to_string();
                 let series_label = series[s_idx].name.as_str();
                 let hidden = props
@@ -1043,9 +1033,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
                     // 積み上げのベースライン系列（series[0]）が
                     // `hidden_series` で隠されている場合、対応する
                     // カテゴリ内側ラベルも一緒に隠す（grouped 側の
-                    // `inside_label` 呼び出しと同じ規則。Cursor Bugbot
-                    // 指摘「Stacked inside labels ignore hidden series」
-                    // 対応、イシュー #2133）。`hidden` は本ループの
+                    // `inside_label` 呼び出しと同じ規則、イシュー #2133）。`hidden` は本ループの
                     // s_idx==0 反復で series[0] について計算済みの値。
                     pending_inside_label = Some(inside_label(
                         x,
@@ -1101,7 +1089,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
                 // 棒がベースラインから正方向（Vertical は上、Horizontal は
                 // 右）へ伸びているか。`rounded_end` の判定と同じ大小関係を
                 // 共有し、`value_label`/`inside_label` へラベル配置方向の
-                // 反転判定として渡す（PR #2255 レビュー指摘対応）。
+                // 反転判定として渡す。
                 let positive = match props.orientation {
                     Orientation::Vertical => scaled <= baseline,
                     Orientation::Horizontal => scaled >= baseline,
@@ -1130,7 +1118,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
 
                 // イシュー #2129: 上記スタック分岐と同じ規則で `show_tooltip`
                 // が `true` のときのみ `data-index`/`data-series` を付与
-                // する（codex-review 指摘、`show_tooltip: false` 時の
+                // する（`show_tooltip: false` 時の
                 // バイト一致契約を満たすため）。
                 let cat_idx_str = cat_idx.to_string();
                 let series_label = s.name.as_str();
@@ -1203,7 +1191,7 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
             // カテゴリラベルは値軸方向の全体終端（ラベル余白差し引き前の
             // `value_axis_extent`）の直後に置く。`plot_width`/`plot_height`
             // をそのまま渡すと `label_margin` 分だけ手前にずれてしまう
-            // （PR #2255 レビュー指摘、`value_axis_extent` 定義箇所参照）。
+            // （`value_axis_extent` 定義箇所参照）。
             let (cat_plot_width, cat_plot_height) = match props.orientation {
                 Orientation::Vertical => (plot_width, value_axis_extent),
                 Orientation::Horizontal => (value_axis_extent, plot_height),
@@ -1263,7 +1251,6 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
     let entries = if props.show_tooltip {
         let mut entries = tooltip::entries_from_chart_data(data);
         if props.color_by_category {
-            // PR #2261 codex-review 指摘（threadId PRRT_kwDOTarxgc6gvfvY）:
             // `color_by_category: true` の実描画色は上記ループの
             // `super::series_color_var(cat_idx)`（カテゴリ index 基準。
             // stacked/grouped いずれの分岐も同一カテゴリ内の全棒が同色）で
@@ -1279,7 +1266,6 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
                 }
             }
         }
-        // PR #2261 codex-review 指摘（threadId PRRT_kwDOTarxgc6gv_PK）:
         // `highlight_negative: true` の実描画色（上記グループ棒ループの
         // `is_negative` 分岐、`chart-2`）が系列色・カテゴリ色より優先される
         // のと同じ優先順位を、ツールチップの色見本にも適用する。棒描画側の
@@ -1350,9 +1336,9 @@ pub fn root(data: &ChartData, props: BarChartProps, aria_label: &str) -> Result<
 /// `positive` は「この棒がベースラインから正方向（Vertical は上、
 /// Horizontal は右）へ伸びているか」を呼び出し側（`scaled`/`baseline` の
 /// 大小関係を知っている）が渡す。矩形の最小座標基準の `(x, y, w, h)` だけ
-/// では正負を判別できないため必須の引数とする（PR #2255 レビュー指摘:
-/// 負値の棒で常に正方向の先端＝ここでは `y`/`x + w` 側へラベルを置いて
-/// いたため、先端ではなくベースライン側に表示される不具合があった）。
+/// では正負を判別できないため必須の引数とする（負値の棒で常に正方向の
+/// 先端＝ここでは `y`/`x + w` 側へラベルを置くと、先端ではなく
+/// ベースライン側に表示されてしまう）。
 /// 正方向なら先端は矩形の最小座標側（Vertical: `y`、Horizontal: `x+w`）、
 /// 負方向なら先端は最大座標側（Vertical: `y+h`、Horizontal: `x`）になる。
 /// 先端のさらに外側へ [`LABEL_OFFSET`] だけずらす。
@@ -1372,8 +1358,7 @@ fn value_label(
     // `(data-index 値, data-series 値)`。呼び出し側が `show_tooltip`/
     // 系列帰属の有無を判断し `None` なら両属性とも出力しない
     // （bar/segment の hit-area と同じゲート語彙を凡例トグル対象の
-    // satellite 要素にも広げる、Cursor Bugbot 指摘「Hidden satellites
-    // lack shared identifiers」対応、イシュー #2133）。
+    // satellite 要素にも広げる、イシュー #2133）。
     index_and_series: Option<(&str, &str)>,
 ) -> Node {
     let (lx, ly, extra): (f64, f64, Vec<(&str, &str)>) = match orientation {
@@ -1430,9 +1415,8 @@ fn value_label(
 
 /// 内側ラベル（棒のベースライン側内部にカテゴリ名、イシュー #2082）を
 /// 組み立てる（内部ヘルパ）。`(x, y, w, h)`/`positive` は [`value_label`]
-/// と同じ契約（PR #2255 レビュー指摘: 負値の棒でベースライン側が矩形の
-/// 最小座標側へ入れ替わるため、`positive` を反映しないと先端側にカテゴリ
-/// 名が表示されてしまう）。ベースライン側は正方向なら矩形最大座標側
+/// と同じ契約（負値の棒ではベースライン側が矩形の最小座標側へ入れ替わる
+/// ため、`positive` を反映しないと先端側にカテゴリ名が表示されてしまう）。ベースライン側は正方向なら矩形最大座標側
 /// （Vertical: `y+h`、Horizontal: `x`）、負方向なら最小座標側
 /// （Vertical: `y`、Horizontal: `x+w`）。
 #[allow(
@@ -1572,11 +1556,11 @@ mod tests {
 
     #[test]
     fn root_rejects_width_or_height_too_small_for_category_label_space() {
-        // PR #877 レビュー指摘: height/width がカテゴリラベル用余白
+        // height/width がカテゴリラベル用余白
         // （Vertical は CATEGORY_LABEL_SPACE 24.0、Horizontal は
         // CATEGORY_LABEL_SPACE_HORIZONTAL 96.0）以下だとプロット領域が
         // 0 以下になり、バーが潰れる/viewBox 外描画になる silent failure
-        // だった。fail-closed で拒否する。
+        // になるため、fail-closed で拒否する。
         let vertical_too_small = BarChartProps {
             orientation: Orientation::Vertical,
             width: 480.0,
@@ -1602,7 +1586,7 @@ mod tests {
 
     #[test]
     fn root_maps_non_finite_and_non_positive_view_box_to_distinct_errors() {
-        // PR #877 Bugbot 指摘: `ViewBox::new` の失敗が非有限（NaN/±inf）か
+        // 回帰防止: `ViewBox::new` の失敗が非有限（NaN/±inf）か
         // 非正 width/height（0 以下）かによらず一律 NonFiniteValue に丸め
         // られていた。`# Errors` ドキュメントが約束する
         // NonFiniteValue/DegenerateDomain の使い分けを固定する。
@@ -1697,10 +1681,10 @@ mod tests {
 
     #[test]
     fn horizontal_category_label_start_stays_within_view_box() {
-        // PR #877 Bugbot 指摘（Medium）: Horizontal ではラベルが
+        // Horizontal ではラベルが
         // `plot_width + 4` から `text-anchor="start"` で右方向に伸びるため、
         // 余白が狭すぎるとラベル文字列が viewBox 右端を越えてクリップされる
-        // （イシュー #849）。CATEGORY_LABEL_SPACE_HORIZONTAL 導入後は
+        // （イシュー #849）。CATEGORY_LABEL_SPACE_HORIZONTAL により
         // ラベル開始位置 (`plot_width + 4`) と viewBox 右端
         // (`props.width`) の間に十分な余白が残ることを固定する。
         let props = BarChartProps {
@@ -1931,7 +1915,7 @@ mod tests {
 
     #[test]
     fn stack_normal_rejects_overflowing_cumulative_sum() {
-        // PR #2255 レビュー指摘の再現ケース: 同一カテゴリの 2 系列に
+        // 再現ケース: 同一カテゴリの 2 系列に
         // `1e308` を与えると `BarStack::Normal` の累積和が `f64::MAX` を
         // 超えて `+inf` へオーバーフローする。`horizontal_label_margin` が
         // `LinearScale::new` の domain 検証より先に `svg::fmt_coord` へ
@@ -1960,7 +1944,7 @@ mod tests {
 
     #[test]
     fn tiny_positive_domain_does_not_panic_on_axis_generation() {
-        // codex-review 指摘（PR #2255、イシュー #2082 追補）: 1 カテゴリ・
+        // イシュー #2082 追補: 1 カテゴリ・
         // 1 系列の値に `f64::from_bits(1)`（最小の正の非正規化数）を与えると、
         // `BarStack::Normal` の累積和 domain が `(0.0, 最小正値)` になる。
         // 入力検証（NaN/±inf/空データチェック）は通過するが、
@@ -2045,14 +2029,13 @@ mod tests {
         assert!(html.contains("chart-2"));
     }
 
-    /// PR #2261 codex-review 再指摘（Bugbot、threadId
-    /// PRRT_kwDOTarxgc6gvfvY）の回帰: `color_by_category: true` のとき、
+    /// `color_by_category: true` のとき、
     /// 棒の実描画色は `super::series_color_var(cat_idx)`（カテゴリ index
-    /// 基準、上記 `root` 実装のループ参照）だが、ツールチップの
-    /// `tooltip-indicator` 色が是正前は `entries_from_chart_data` の既定
-    /// （系列 index 基準）のまま素通しされていたため、複数系列を持つ棒
-    /// グラフで各カテゴリのツールチップ色見本が実際の棒色と食い違って
-    /// いた。是正後は同一カテゴリ内の全系列行が、そのカテゴリの実描画色
+    /// 基準、上記 `root` 実装のループ参照）なので、ツールチップの
+    /// `tooltip-indicator` 色が `entries_from_chart_data` の既定
+    /// （系列 index 基準）のままだと、複数系列を持つ棒
+    /// グラフで各カテゴリのツールチップ色見本が実際の棒色と食い違う。
+    /// 同一カテゴリ内の全系列行が、そのカテゴリの実描画色
     /// （`chart-<cat_idx % 6 + 1>`）に揃うことを固定する。
     #[test]
     fn color_by_category_tooltip_rows_match_category_bar_color() {
@@ -2111,11 +2094,10 @@ mod tests {
         assert!(!html2.contains("data-negative"));
     }
 
-    /// PR #2261 codex-review 指摘（threadId PRRT_kwDOTarxgc6gv_PK）の回帰
-    /// テスト: `highlight_negative: true` の単一系列 `[-1, 1]` で、負値の
-    /// 棒は `chart-2` で描画される（`is_negative` 分岐）一方、ツールチップ
+    /// `highlight_negative: true` の単一系列 `[-1, 1]` で、負値の
+    /// 棒は `chart-2` で描画される（`is_negative` 分岐）ため、ツールチップ
     /// の色見本（`tooltip-indicator` の `--fandhe-chart-tooltip-color`）が
-    /// 是正前は系列色 `chart-1` のまま棒の実描画色と不一致だった。是正後は
+    /// 系列色 `chart-1` のままだと棒の実描画色と不一致になる。
     /// 棒描画と同じ優先順位（負値強調 > 系列色）で色見本にも `chart-2` が
     /// 反映されることを検証する。
     #[test]
@@ -2256,11 +2238,11 @@ mod tests {
         out
     }
 
-    /// PR #2255 レビュー指摘 P1「横棒(Horizontal)の値ラベルに文字幅に応じた
-    /// 余白がなくカテゴリ名と重なる」の再現条件（既定寸法・値
-    /// [50000, 100000]・label: Outside）を固定する。修正前は
-    /// [`LABEL_MARGIN`] 固定 20px しか確保されず、6 桁の値ラベル
-    /// （"100000"）がカテゴリ名ラベルの開始位置と重なっていた。
+    /// 横棒(Horizontal)の値ラベルに文字幅に応じた余白がないとカテゴリ名と
+    /// 重なる、という再現条件（既定寸法・値
+    /// [50000, 100000]・label: Outside）を固定する。
+    /// [`LABEL_MARGIN`] 固定 20px しか確保しないと、6 桁の値ラベル
+    /// （"100000"）がカテゴリ名ラベルの開始位置と重なる。
     #[test]
     fn horizontal_label_margin_scales_with_value_text_width() {
         let data = ChartData::new(
@@ -2298,11 +2280,10 @@ mod tests {
         );
     }
 
-    /// PR #2255 レビュー指摘（codex-review P1 / Cursor Bugbot Low、
-    /// bar_chart.rs:963,968,985,989 相当）: 負値の棒は `value_label` の
+    /// 負値の棒は `value_label` の
     /// 先端が矩形最大座標側（Vertical は `y+h`）に来るため、常に矩形最小
-    /// 座標側（`y`）へ配置していた旧実装は正方向の棒と同じ位置＝ベース
-    /// ライン側にラベルが出てしまっていた。修正後は正負で配置方向と
+    /// 座標側（`y`）へ配置すると正方向の棒と同じ位置＝ベース
+    /// ライン側にラベルが出てしまう。そこで正負で配置方向と
     /// `dominant-baseline` を反転する。
     #[test]
     fn label_outside_negative_value_places_label_beyond_negative_tip() {
@@ -2359,9 +2340,9 @@ mod tests {
         assert!(html.contains(r#"text-anchor="start""#));
     }
 
-    /// PR #2255 レビュー指摘 P1「積み上げ(stacked)の内側ラベル(Inside)が
-    /// 全セグメントより先に描画され、後続セグメントに塗りつぶされる」の
-    /// 再現条件（Horizontal・stack: Normal・label: Inside・
+    /// 積み上げ(stacked)の内側ラベル(Inside)が
+    /// 全セグメントより先に描画され後続セグメントに塗りつぶされる、
+    /// という再現条件（Horizontal・stack: Normal・label: Inside・
     /// show_category_labels: false・系列値 1 と 99）を固定する。SVG は
     /// 後に描画された要素が手前に来るため、inside-label（s_idx==0 の帯へ
     /// 付与）が s_idx==1 の帯の `<path>`/`<rect>` より前に出力されると、
@@ -2403,10 +2384,9 @@ mod tests {
         );
     }
 
-    /// PR #2255 レビュー指摘（Cursor Bugbot Medium「Value labels overflow
-    /// the viewBox」）: `BarLabel::Outside`/`Inside` 使用時、最大値の棒の
+    /// `BarLabel::Outside`/`Inside` 使用時、最大値の棒の
     /// 外側ラベルが `viewBox` 上端（Vertical）を越えて負の y 座標へ出て
-    /// クリップされていた。`label_margin` 確保後は正方向の先端ラベルの
+    /// クリップされないよう、`label_margin` を確保して正方向の先端ラベルの
     /// y 座標が常に非負に収まることを固定する。
     #[test]
     fn label_outside_margin_keeps_positive_tip_label_within_view_box() {
@@ -2471,11 +2451,10 @@ mod tests {
         assert!(html.contains(r#"data-range="90d""#));
     }
 
-    /// Cursor Bugbot 指摘（PR #2271「Stacked inside labels ignore hidden
-    /// series」）: 積み上げの `inside_label`（ベースライン系列 = series[0]
-    /// のカテゴリ名ラベル）が常に `hidden: false` で描画されており、
-    /// `hidden_series` でベースライン系列を隠しても内側ラベルが残留して
-    /// いた。ベースライン系列を隠したとき内側ラベルにも `data-hidden` が
+    /// 積み上げの `inside_label`（ベースライン系列 = series[0]
+    /// のカテゴリ名ラベル）が常に `hidden: false` で描画されると、
+    /// `hidden_series` でベースライン系列を隠しても内側ラベルが残留
+    /// する。ベースライン系列を隠したとき内側ラベルにも `data-hidden` が
     /// 伝搬することを固定する。
     #[test]
     fn stack_inside_label_reflects_hidden_series_of_baseline_series() {
@@ -2501,11 +2480,10 @@ mod tests {
         );
     }
 
-    /// Cursor Bugbot 指摘（PR #2271「Hidden satellites lack shared
-    /// identifiers」）: `value-label`/`inside-label` に `data-hidden` は
-    /// 付与されるが、凡例トグルの共有セレクタ用 `data-series`/
-    /// `data-index`（bar 本体・radar/pie/scatter の point と同じ語彙）が
-    /// 欠けていた。`show_tooltip: true`（既定）で両属性が付与されることを
+    /// `value-label`/`inside-label` には `data-hidden` に加え、
+    /// 凡例トグルの共有セレクタ用 `data-series`/
+    /// `data-index`（bar 本体・radar/pie/scatter の point と同じ語彙）も
+    /// 必要になる。`show_tooltip: true`（既定）で両属性が付与されることを
     /// 固定する。
     #[test]
     fn value_label_and_inside_label_carry_data_series_and_data_index() {

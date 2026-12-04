@@ -55,16 +55,13 @@
 /// opt-in（著者が SSR 出力に静的に付与）: root へ付与すると coverflow 3D
 /// 表示になるマーカー属性。[`CAROUSEL_DRAG_ATTR`] と同じ「root にだけ
 /// 付与し、CSS 側は root からの子コンビネータ（`>`）チェーンで
-/// `item-group`/`item` を狙う」パターンを採る（codex-review/Cursor Bugbot
-/// 指摘 是正、イシュー #2541: 当初はクラスとして `item-group`/`item` 自身
-/// にも付与する契約にしていたが、`crate::carousel::root` は呼び出し側の
-/// `class` 属性を `crate::class_attr::drop_class_attr` で破棄する契約
+/// `item-group`/`item` を狙う」パターンを採る（`crate::carousel::root` は
+/// 呼び出し側の `class` 属性を `crate::class_attr::drop_class_attr` で破棄する契約
 /// 〔`root` rustdoc「パーツ」節参照〕のため、クラスを root へ付与する経路
-/// が構造的に存在しなかった。データ属性はこの破棄経路の対象外
+/// が構造的に存在しない。データ属性はこの破棄経路の対象外
 /// 〔`drop_class_attr` は `class` キーのみを狙う〕であり、
-/// [`CAROUSEL_DRAG_ATTR`] は同じ形で既に機能しているため、そちらへ合わせ
-/// る）。子コンビネータ採用の経緯は [`CAROUSEL_COVERFLOW_CSS`] rustdoc
-/// 「入れ子 carousel 除外の是正」節参照。
+/// [`CAROUSEL_DRAG_ATTR`] も同じ形で機能している）。子コンビネータ採用の
+/// 理由は [`CAROUSEL_COVERFLOW_CSS`] rustdoc「入れ子 carousel 除外の是正」節参照。
 pub const COVERFLOW_ATTR: &str = "data-fandhe-carousel-coverflow";
 
 /// opt-in（著者が SSR 出力に静的に付与）: root へ付与するとドラッグ +
@@ -84,25 +81,22 @@ pub const CAROUSEL_DRAGGING_STATE_ATTR: &str = "data-fandhe-carousel-dragging";
 /// 入れ子 carousel への漏れ対策は下記「入れ子 carousel 除外の是正」節
 /// 参照）。
 ///
-/// # 入れ子 carousel 除外の是正（codex-review/Cursor Bugbot 指摘 是正 P1、
-/// イシュー #2541 第 5〜9 ラウンド）
+/// # 入れ子 carousel 除外の是正
 ///
-/// 第 5〜8 ラウンドは `[OPT] [item-group]`（子孫セレクタ）に対して
-/// `:not([OPT] [root]...[item-group])` 形の除外ガードを重ねる方針を採って
-/// いたが、CSS の `:not(複合セレクタ)` は「その形に一致する経路が
+/// `[OPT] [item-group]`（子孫セレクタ）に対して
+/// `:not([OPT] [root]...[item-group])` 形の除外ガードを重ねる方式は採らない。
+/// CSS の `:not(複合セレクタ)` は「その形に一致する経路が
 /// **文書全体のどこかに 1 つでも存在すれば**除外する」という単一の
 /// 真偽判定であり、「どの祖先 root を起点に一致したか」を区別できない。
 /// このため、外側 opt-in → 中間非 opt-in → 内側 opt-in という 3 段の
 /// 入れ子では、内側 item-group 自身が「外側 opt-in 祖先 → 中間 root
 /// （非 opt-in）」という経路にも同時に一致してしまい、内側が正しく
-/// opt-in しているにもかかわらず除外されてしまう欠陥が残った
-/// （ガード側の条件をいくら調整しても、子孫セレクタ + `:not()` という
-/// 組み合わせ自体が「最も近い祖先 root」を表現できない構造的な限界。
-/// 第 9 ラウンドで確認）。
+/// opt-in しているにもかかわらず除外されてしまう（ガード側の条件をいくら
+/// 調整しても、子孫セレクタ + `:not()` という組み合わせ自体が「最も近い
+/// 祖先 root」を表現できない構造的な限界）。
 ///
-/// 是正として、`:not()` ガードによる除外方式を廃止し、carousel の
-/// anatomy が持つ**固定の親子関係**を子コンビネータ（`>`）で直接表現する
-/// 方式へ変更した。`item`（`display: flex` の `item-group` の flex 子）は
+/// そこで、carousel の anatomy が持つ**固定の親子関係**を子コンビネータ
+/// （`>`）で直接表現する。`item`（`display: flex` の `item-group` の flex 子）は
 /// 仕様上 `item-group` の**直接の子**でなければならず、また `item-group`
 /// は呼び出し側の組み立て（`crates/docs-site/src/showcase.rs` の実例）上
 /// root の直接の子、または `control`（`item_group` を束ねるコンテナ）を
@@ -113,11 +107,10 @@ pub const CAROUSEL_DRAGGING_STATE_ATTR: &str = "data-fandhe-carousel-dragging";
 /// 構造的に収まる。子コンビネータはこの段数を厳密に要求するため、
 /// 入れ子 carousel の `item`（さらに深い段）を経由する経路は**どの opt-in
 /// 属性の有無に関わらず一致し得ない**（除外ガードで場合分けする必要が
-/// なくなる）。各 root の opt-in 判定はその root 自身が起点の子コンビ
+/// ない）。各 root の opt-in 判定はその root 自身が起点の子コンビ
 /// ネータ・チェーンでのみ成立するため、入れ子の深さ・opt-in 属性の
 /// 組み合わせに関わらず「各パーツは自分自身の最も近い root の opt-in
-/// 状態でのみスタイルされる」という当初の意図が構造的に保証される
-/// （第 5〜8 ラウンドの `:not()` ガードは全廃）。
+/// 状態でのみスタイルされる」という意図が構造的に保証される。
 ///
 /// `--_o`（並び順の相対オフセット、`stagger-index - carousel-index`）から
 /// `translateX`/`rotateY`/`translateZ` を合成する。`abs()`/`sign()` は
@@ -125,11 +118,10 @@ pub const CAROUSEL_DRAGGING_STATE_ATTR: &str = "data-fandhe-carousel-dragging";
 /// ——CSS 関数の対応状況に依存しない書き方——を踏襲）。
 ///
 /// # `item` を `position: absolute; inset: 0;` にする際の表示領域確保
-/// （codex-review/Cursor Bugbot 指摘 是正）
 ///
 /// 全 `item` を絶対配置にすると通常フローから外れ、`item-group` は
 /// flex 子の内容寸法で自身の高さを決められなくなる（`flex-basis` は
-/// 絶対配置要素には効かない）。是正として `item-group` へ明示 `height`
+/// 絶対配置要素には効かない）。そのため `item-group` へ明示 `height`
 /// （縦方向の非 coverflow 状態が既に使っている `--fandhe-carousel-height`
 /// トークン、既定 20rem、を再利用）を与え、`item` 側は `left: 0`/`top: 0`
 /// 単独ではなく `inset: 0` で `item-group` の確定した内容領域いっぱいに
@@ -159,8 +151,7 @@ pub const CAROUSEL_COVERFLOW_CSS: &str = concat!(
     // src/carousel.rs` 参照、縦方向の `item` は base 側が既に transition
     // を持つ）。coverflow では横方向でも `item` 自身が動くため、ここで
     // 既存の 3 段フォールバックトークンと同じ transition を明示しないと
-    // `next`/`goto` が CSS のみの coverflow で瞬時切り替えになる
-    // （codex-review 指摘 是正）。\n",
+    // `next`/`goto` が CSS のみの coverflow で瞬時切り替えになる。\n",
     "  transition-property: transform;\n",
     "  transition-duration: var(--fandhe-carousel-transition-duration, var(--fandhe-motion-duration-normal, 200ms));\n",
     "  transition-timing-function: var(--fandhe-motion-easing-standard);\n",
@@ -188,8 +179,7 @@ pub const CAROUSEL_COVERFLOW_CSS: &str = concat!(
 /// 是正方針は [`CAROUSEL_COVERFLOW_CSS`] rustdoc 参照（root からの子
 /// コンビネータ・チェーンで自分自身の item-group/item のみを狙う）。
 ///
-/// # `touch-action` は orientation で軸を反転する（codex-review/Cursor
-/// Bugbot 指摘 是正）
+/// # `touch-action` は orientation で軸を反転する
 ///
 /// `touch-action` はブラウザのネイティブパン操作へ**委譲する**軸を宣言する
 /// プロパティであり、JS ドラッグ処理が奪う軸ではなく逆側の軸を指定する。
@@ -271,8 +261,8 @@ mod tests {
         assert!(css.contains(COVERFLOW_ATTR));
         assert!(css.contains("perspective:"));
         assert!(css.contains("rotateY("));
-        // item-group/item 自身にクラスを要求しない（root の子孫セレクタで
-        // 閉じる、codex-review/Cursor Bugbot 指摘 是正の回帰防止）。
+        // item-group/item 自身にクラスを要求しない（root からの子
+        // コンビネータ・チェーンで閉じる）。
         assert!(!css.contains("fd-carousel--coverflow"));
     }
 
@@ -299,8 +289,7 @@ mod tests {
         assert!(css.contains("[data-orientation=\"vertical\"] {\n  touch-action: pan-x;"));
     }
 
-    /// 入れ子 carousel 除外の是正（codex-review/Cursor Bugbot 指摘 是正
-    /// P1、イシュー #2541 第 5〜9 ラウンド）の回帰防止: `:not()` ガード方式
+    /// 入れ子 carousel 除外の是正の回帰防止: `:not()` ガード方式
     /// を全廃し、root からの子コンビネータ（`>`）チェーンのみで
     /// item-group/item を狙っていることを固定する（モジュール doc
     /// 「入れ子 carousel 除外の是正」節参照）。`>` を使わない素朴な子孫
@@ -332,8 +321,7 @@ mod tests {
 
     /// 3 段入れ子（外側 opt-in → 中間非 opt-in → 内側 opt-in）のような
     /// 任意深さの入れ子でも内側自身が正しく含まれ、外側の状態が内側へ
-    /// 漏れないことの構造的根拠（codex-review/Cursor Bugbot 指摘 是正 P1
-    /// の回帰防止、イシュー #2541 第 9 ラウンド）。子コンビネータのみを
+    /// 漏れないことの構造的根拠。子コンビネータのみを
     /// 使う本実装では「root → (control >)? item-group (> item)?」の
     /// **高々 3 個**（root→control・control→item-group・item-group→item）
     /// でしか一致しないため、入れ子 carousel（必ず `item` の子孫として

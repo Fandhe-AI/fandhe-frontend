@@ -133,10 +133,10 @@ const LABEL_GAP: f64 = 10.0;
 /// # 参考サイト基準への調整（イシュー #1593）
 ///
 /// 参照 4 サイトに対応部品が無いため内部整合のみを評価軸とした。
-/// `tick-line` のストローク色を `axis-line` と同じ `--fandhe-color-border`
-/// へ統一し（従来は `border-muted` で軸線より薄く、同じ軸の一部としての
-/// 一貫性を欠いていた）、`tick-label` に `font-variant-numeric: tabular-nums`
-/// を追加した（数値目盛の桁幅を揃える。クレート内先例多数、
+/// `tick-line` のストローク色は `axis-line` と同じ `--fandhe-color-border`
+/// とし（`border-muted` では軸線より薄く、同じ軸の一部としての
+/// 一貫性を欠くため）、`tick-label` は `font-variant-numeric: tabular-nums`
+/// を持つ（数値目盛の桁幅を揃える。クレート内先例多数、
 /// 例: `crate::bar_list::value`）。
 fn recipe() -> SlotRecipe {
     SlotRecipe::new(SCOPE, SLOTS)
@@ -436,9 +436,8 @@ mod tests {
 
     #[test]
     fn y_axis_rejects_non_finite_or_overflowing_label_scale() {
-        // codex-review 指摘（PR #2254）: label_scale が非有限、または有限
-        // 同士の積がオーバーフローする場合、是正前は検証なしで
-        // `svg::fmt_coord` の有限値限定契約に違反していた。
+        // label_scale が非有限、または有限同士の積がオーバーフローする場合
+        // は、検証しないと `svg::fmt_coord` の有限値限定契約に違反する。
         let mut props = AxisProps::default();
         props.format.label_scale = f64::NAN;
         assert_eq!(
@@ -559,13 +558,13 @@ mod tests {
         assert_eq!(TickLabelFormat::default().label_scale, 1.0);
     }
 
-    /// イシュー #2081 追補（codex-review P1 是正）: `TickLabelFormat::format`
+    /// イシュー #2081 追補: `TickLabelFormat::format`
     /// は公開 API として `y_axis`/`x_axis_linear` を経由せず直接呼び出せる
     /// ため、この入口自身で `v * label_scale` の有限性を検証しなければ
     /// ならない。`label_scale: 100.0` で `format(1e308)` を呼ぶと、
     /// `label_scale` 自体・`v` 自体はいずれも有限でも積が `inf` になり、
-    /// `fmt_coord` の有限値限定契約に違反する（是正前は debug panic /
-    /// release で非有限ラベルを生成していた）。
+    /// `fmt_coord` の有限値限定契約に違反する（検証しないと debug panic /
+    /// release で非有限ラベルを生成する）。
     #[test]
     fn format_rejects_finite_inputs_whose_product_overflows_to_infinite() {
         let percent = TickLabelFormat {
