@@ -1,85 +1,23 @@
-//! `blog-grid-image` block（イシュー #2810。親 #2807「Phase 2: Blocks
-//! マーケティング B」、ルート #2730「Blocks 目的別パーツ拡充ツリー」配下。
-//! Blog カテゴリの block の 1 つ、`crate::blocks::marketing::blog` に登録
-//! する）。
-//!
-//! 記事一覧を画像付きカードのグリッドで並べる、shadcn/ui Blocks の
-//! blog セクション相当のレイアウトを、既存の Themes 部品だけで合成した
-//! 実例。取得元の文言・配色・装飾・アイコンは持ち込まず、文言・データは
-//! すべて架空のものを独自に書く。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `card` / `image` / `avatar` / `link` /
-//! `link_overlay` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新規 UI 部品は追加しない。
+//! `blog-grid-image` block。記事一覧を画像付きカードのグリッドで並べる、shadcn/ui Blocks の blog セクション相当を既存の Themes 部品だけで合成した実例。
+//! 取得元の文言・配色・装飾・アイコンは持ち込まず、文言・データはすべて架空（実在の企業・製品・人物を連想させない）。
+//! `heading`/`text`/`badge`/`card`/`image`/`avatar`/`link`/`link_overlay` の 8 部品で [`BLOCK`] の `parts` に一致させる契約（新規 UI 部品は追加しない）。
+//! 画像・人名・役職は `dummy_assets` の共通ヘルパを使う（利用時は自分の画像 URL・文言へ置き換える前提）。`<form>` は出力せず認証・送信処理も持たない。
 //!
 //! # 2 インスタンスで示す差分・原稿メモに回した差分
-//!
-//! Demo は静的な 2 インスタンスを縦に並べる。
-//!
-//! - **インスタンス A**（中央寄せ導入・カード枠あり・3 列 → 2 列 → 1 列）:
-//!   `card::root` でカードを囲み、`card::cover` に 16:9（[`AspectRatio::Video`]）
-//!   の画像を置く。集約元のうち中央寄せ見出し・カード枠ありの構成を表す。
-//! - **インスタンス B**（左寄せ導入・枠なし・2 列固定 → 1 列・正方形画像 +
-//!   著者アバター）: `card::root` を使わず素の `div` で構造化し、画像は
-//!   [`AspectRatio::Square`] + [`ImageShape::Rounded`]。左寄せ見出しの隣に
-//!   `link::root` で「すべての記事を見る」を配置する。
-//!
-//! 4 列グリッド・画像を本文の下に置く配置の 2 件は Demo に含めず、原稿の
-//! 「原案差分メモ」節でコードを増やさず説明する（本文カラム幅の制約・
-//! DOM 順の入れ替えで表現できる旨を記載する）。
+//! Demo は静的な 2 インスタンスを縦に並べる。A は中央寄せ導入・カード枠あり・3 列 → 2 列 → 1 列で、`card::root` で囲み `card::cover` に 16:9（[`AspectRatio::Video`]）の画像を置く。
+//! B は左寄せ導入・枠なし・2 列固定 → 1 列で、素の `div` で構造化し、画像は [`AspectRatio::Square`] + [`ImageShape::Rounded`] と著者アバター、見出しの隣に `link::root`「すべての記事を見る」。
+//! 4 列グリッド・画像を本文の下に置く配置の 2 件は Demo に含めず、原稿の「原案差分メモ」節で説明する。
 //!
 //! # `link_overlay` の使い方（`aria-label` 方式にした理由）
-//!
-//! カード全体をクリック領域にするため、各記事は
-//! [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、画像・
-//! 見出し・抜粋・著者行（`overlay` 以外の子）で `root` の高さを確立する
-//! （headless 層の契約）。`overlay` 自身は絶対配置で全面に広がるため、
-//! 可視タイトルを `overlay` の子に入れると表示位置が崩れる。そのため
-//! `overlay` の子は空にし、`aria-label` に記事タイトルを渡してアクセシブル
-//! ネームを与え、可視タイトルは通常フローの `heading` として別に置く。
-//!
-//! # `link` をカード外に置く理由
-//!
-//! `link::root`（「すべての記事を見る」）は `card`/`link_overlay` の外側
-//! （インスタンス B の導入部）にのみ置く。カード内に置くと、入れ子リンクの
-//! 前面化（`overlay` の `z-index` 調整）が [`SlotRecipe`] の子孫セレクタ
-//! 非対応により表現できない（`link_overlay` モジュール rustdoc「スコープ
-//! 外」節と同じ制約）ため、カード内では避ける。
+//! 各記事は `link_overlay::root` で囲み、画像・見出し・抜粋・著者行（`overlay` 以外の子）で `root` の高さを確立する（headless 層の契約）。`overlay` は絶対配置で全面に広がるため、
+//! 可視タイトルを子に入れると表示位置が崩れる。子は空にして `aria-label` に記事タイトルを渡し、可視タイトルは通常フローの `heading` に置く。
+//! `link::root` は `card`/`link_overlay` の外（B の導入部）にだけ置く。カード内だと [`SlotRecipe`] が子孫セレクタ非対応で `overlay` の `z-index` 調整ができない（`link_overlay` rustdoc「スコープ外」節と同じ制約）。
 //!
 //! # href の方針
+//! `href="#"` は使わず、記事・「すべての記事を見る」ともサイト内に実在する索引ページへの相対パス（`../../guides/` 等）を指す（`linkcheck::check_links` が fail-closed に検証）。実利用では自分の記事 URL へ差し替える旨を原稿側の導入文で明記する。
 //!
-//! `href="#"` は使わない。記事・「すべての記事を見る」ともサイト内に実在
-//! する索引ページへの相対パス（`../../guides/` 等）を指す（`linkcheck::
-//! check_links` が fail-closed に検証する）。実際の利用時は自分の記事 URL
-//! へ差し替えることを原稿側の導入文で明記する。
-//!
-//! # `ImageStatus::Loaded` を使う理由
-//!
-//! `avatar::image` の既定 [`ImageStatus`] は `Loading`（JS なし環境では
-//! `is_image_visible` が `false` のまま非表示に留まる）。本 Demo は JS
-//! ハイドレーションを行わないため、`ImageStatus::Loaded` を明示して画像を
-//! 表示状態で出力する。
-//!
-//! # `data-*` フックを選ぶ理由（`drop_class_attr` の契約）
-//!
-//! `heading::heading`/`text::text`/`badge::badge`/`card::root`/
-//! `avatar::root`/`link_overlay::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、これらの
-//! CSS フックは `class` ではなく `data-blocks-blog-grid-image-*` 属性で
-//! 渡す（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]`
-//! で混在する理由」節と同じ判断軸）。`card::body`/`card::cover` は variant
-//! を持たず `attrs` をそのまま連結するパーツのため、従来どおり `class` が
-//! そのまま効く。
-//!
-//! # ダミー素材・送信処理を持たないこと
-//!
-//! 画像・人名・役職は `crate::blocks::dummy_assets` の共通ヘルパを使う
-//! （利用時は自分の画像 URL・文言に置き換える前提の Demo 用素材）。記事
-//! 本文・タイトルは実在の企業・製品・人物を連想させない独自の日本語文で
-//! ある。`<form>` は出力せず、認証・送信処理・データ整形は一切持たない
-//! 静的な合成例である。
+//! `avatar::image` の既定 [`ImageStatus`] は `Loading` で JS なしでは非表示のままなので、JS ハイドレーションを行わない本 Demo は `ImageStatus::Loaded` を明示する。
+//! `drop_class_attr` が `class` を除去する `heading`/`text`/`badge`/`card::root`/`avatar::root`/`link_overlay::root` のフックは `data-blocks-blog-grid-image-*` 属性で渡す（`card::body`/`card::cover` は `class` が効く）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -495,8 +433,7 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節。他 block と同型で [`super::blocks`]
 /// 経由で [`crate::blocks::stylesheet`] へ連結される）。
 ///
-/// レビュー指摘対応（PR #3156）: `[data-blocks-blog-grid-image-article]`
-/// は `link_overlay::root` と同一要素に付与されるため、
+/// `[data-blocks-blog-grid-image-article]` は `link_overlay::root` と同一要素に付与されるため、
 /// `link-overlay` レシピの `root` base（`[data-scope="link-overlay"]
 /// [data-part="root"]`、属性セレクタ 2 つ分の詳細度）が持つ
 /// `border-radius: inherit` に対し、単一属性セレクタの `border-radius`

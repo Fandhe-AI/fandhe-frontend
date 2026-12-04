@@ -1,140 +1,25 @@
-//! `blog-overlay-cards` block（イシュー #2813。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0774 の 1 件のみを構造の
-//! 参照元とする合成例。背景画像へ下から上へのグラデーションを重ね、
-//! カード下端にメタ行 + タイトルを載せる記事カードのグリッド）。取得
-//! 手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `card` / `image` / `avatar` / `link-overlay` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証
-//! する）。
+//! `blog-overlay-cards` block。背景画像へ下から上のグラデーションを重ね、カード下端にメタ行 + タイトルを載せる記事カードのグリッド（対応表 ID R0774 のみが構造の参照元）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! 部品は `heading`/`text`/`card`/`image`/`avatar`/`link-overlay` の 6 部品で [`BLOCK`] の `parts` に一致させる契約。
+//! 見出しは `<h3>`、カードタイトルは `<h4>`（Demo 内に `<h1>`/`<h2>` を置くとページ側と重複するため）。`<form>` は持たず、文言・人名は架空（PII を含まない）。
+//! `drop_class_attr` が `class` を除去する部品のフックは `data-blocks-blog-overlay-cards-*` 属性（[`LAYOUT_CSS`] も同じ）、素の要素は `.blocks-blog-overlay-cards-*` クラス。
+//! 背景画像は `<img>`（相対パスの `BACKGROUND_SRC` は CSS の `url()` だと CSS ファイル起点で解決先がずれる）。
+//! 配色はスクリム `--fandhe-color-fg`・本文 `--fandhe-color-bg` の反転ペアで light/dark どちらでも高コントラスト（`--fandhe-color-bg-overlay` はライトで不足）。`text::text`（styled）は `core::text`（ノード生成）と同名のため `styled_text` として import する。
+//! `overlay` の `FocusRingOffset::Outside` は祖先に `overflow: hidden` が無い前提だが、`card::root` が角丸クリップで持つためリングが切れる。
+//! 全域 CSS の recipe は変えず、`data-blocks-blog-overlay-cards-overlay` 付き `overlay` の `outline-offset` を [`LAYOUT_CSS`] で内側へ上書きする（`accordion::recipe` と同じ判断）。
 //!
 //! # レイアウト（lg = 64rem をブレークポイントとする理由）
-//!
-//! 中央寄せの見出し + 導入文の下へ記事カードを格子状に並べる。
-//! `< 64rem` は 1 列、`>= 64rem` は 3 列にする。テーマの breakpoint
-//! トークンは `@media` 条件式の中では解決できないため（CSS custom
-//! property は宣言側でのみ有効）、`blog-featured-with-list` と同じ判断で
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする。
-//!
-//! `grid-auto-rows: 1fr` により、同じ行に並ぶカードの高さを揃える
-//! （`min-height` だけでは行ごとの実測高さのばらつきを吸収できないため）。
-//!
-//! # grid class を `demo_class` と別名にする理由
-//!
-//! [`crate::blocks::render_page`] は Demo ラッパー（子要素 1 個）へも
-//! [`Block::demo_class`] を付与するため、`.blocks-blog-overlay-cards`
-//! （`demo_class`）自体をグリッド化すると、ラッパー自身が 3 カラムの
-//! 1 個目のトラックへ押し込まれる（`blog-featured-with-list` の Bugbot
-//! 指摘、レビュー起票 PR #3152、と同じ再発防止）。グリッドは内側の
-//! `.blocks-blog-overlay-cards-grid` へ適用する。
+//! 中央寄せの見出し + 導入文の下に記事カードを並べ、`< 64rem` は 1 列、`>= 64rem` は 3 列。`@media` 内ではトークンを解決できないため `Breakpoint::Lg`（1024px）のリテラルを直書きし、`grid-auto-rows: 1fr` で行内の高さを揃える（`min-height` だけでは行ごとの高さのばらつきを吸収できない）。
+//! grid は内側の `.blocks-blog-overlay-cards-grid` に適用し [`Block::demo_class`] とは別名にする（同名だと Demo ラッパー〔子 1 個〕が 3 カラムの 1 トラックに押し込まれる）。
 //!
 //! # 重なり順（背景画像 → スクリム → 本文 → overlay）
-//!
-//! 各カードは `card::root` の内側に `link_overlay::root` を置き、その中へ
-//! (1) 背景画像（`image::image`、`position: absolute; inset: 0`）、
-//! (2) 下から上へのグラデーション（`div.blocks-blog-overlay-cards-scrim`、
-//! `position: absolute; inset: 0`、`aria-hidden`）、(3) メタ行 + タイトル
-//! （`position: relative` の通常フロー、`link_overlay::root` の高さを
-//! 確立する唯一の子）、(4) `link_overlay::overlay`（`position: absolute;
-//! inset: 0; z-index: 0`）の順で重ねる。著者を独立リンクにしないため
-//! （`blog-featured-with-list` の「入れ子リンクを避ける 2 段構成」とは
-//! 異なり）、`overlay` 1 個のみでカード全体をクリック可能にできる。
-//!
-//! # 背景画像を `<img>` にする理由（CSS `url()` を使わない）
-//!
-//! `dummy_assets::BACKGROUND_SRC` はページ基準の相対パス
-//! （`../../assets/...`）であり、`crate::blocks::stylesheet()` の CSS 内で
-//! `url()` に書くとファイルの配置階層がずれて解決先が変わる
-//! （CSS の相対 URL は CSS ファイル自身の場所を起点に解決されるため）。
-//! `<img>` はページ HTML を起点に解決されるため相対パスがそのまま使える。
-//!
-//! # 配色をトークン反転ペアにする理由
-//!
-//! スクリム + 本文の配色は `--fandhe-color-fg`（スクリムの下地）/
-//! `--fandhe-color-bg`（本文の文字色）の反転ペアを使う。light/dark
-//! いずれのテーマでも、明るい背景画像に対して常に高コントラストになる
-//! （`--fandhe-color-bg-overlay` はライトテーマでは明るいグレーで、
-//! ダミー背景画像に対してコントラストが不足するため使わない）。
-//!
-//! # `drop_class_attr` を踏まえた CSS フックの選び方
-//!
-//! `card::root` / `link_overlay::root` / `image::image` / `heading::heading`
-//! / `styled_text::text` / `avatar::root` はいずれも `drop_class_attr` に
-//! より呼び出し側 `attrs` の `class` を黙って除去してから合成する契約を
-//! 持つため、Demo 固有のスタイルフックは `data-blocks-blog-overlay-cards-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::
-//! blocks` モジュール doc「CSS フックが `class` と `[data-*]` で混在する
-//! 理由」節参照）。素の `div`/`time`/`span` には `class` がそのまま効くため
-//! `.blocks-blog-overlay-cards-*` クラスセレクタを使う。
+//! `card::root` 内の `link_overlay::root` に、(1) 背景画像、(2) グラデーション（`aria-hidden`）、(3) メタ行 + タイトル（`root` の高さを確立する唯一の子）、(4) `overlay` の順で重ねる。(1)(2)(4) は `absolute; inset: 0`、`overlay` は `z-index: 0`。
 //!
 //! # 詳細度を (0,3,0) へ引き上げる理由
-//!
-//! `card::root`（`[data-scope="card"][data-part="root"]`、(0,2,0)）・
-//! `image::image`（`[data-scope="image"][data-part="root"]`、(0,2,0)）の
-//! base 宣言（それぞれ `border: 1px solid transparent`、`max-width: 100%;
-//! height: auto`）を上書きする必要があるため、Demo 固有セレクタは
-//! `[data-scope="…"][data-part="root"][data-blocks-blog-overlay-cards-*]`
-//! の 3 属性セレクタ（(0,3,0)）として書く。CSS ソース順に依存せず常に
-//! base より優先させるための判断（`blog-featured-article` の
-//! `[data-blocks-blog-featured-article-feature] { overflow: hidden; }`
-//! は競合する既存宣言がないため単一属性セレクタで足りたが、本 block は
-//! 競合する宣言があるため詳細度を明示的に引き上げる）。
+//! `card::root`・`image::image` の base 宣言（`border`・`max-width`・`height`、(0,2,0)）を上書きするため、`[data-scope="…"][data-part="root"][data-blocks-blog-overlay-cards-*]` の (0,3,0) にする。
 //!
 //! # リンク先の方針
-//!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ制約）。
-//! `blog-featured-with-list` 等の前例と同じく、外部の絶対 URL
-//! `https://github.com/Fandhe-AI/fandhe-frontend` を記事リンク先として
-//! 使う。`href="#"` の死リンクは使わない。
-//!
-//! # 見出しレベル（h3/h4）
-//!
-//! Demo 内に `<h1>`/`<h2>` を置くとページ側（Markdown 原稿の `# ` および
-//! `## Demo`）と重複するため、セクション見出しは `<h3>`、カードタイトルは
-//! `<h4>` にする（`blog-featured-article` のグリッドカードと同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・人名はすべて架空のもの（実企業名・実クレデンシャル・PII
-//! を含まない）。
-//!
-//! # フォーカスリングがカード境界で切れないようにする理由
-//!
-//! `link_overlay::overlay` は `crates/pre-styled-ui/src/link_overlay.rs` の
-//! rustdoc「イシュー #1580」節が明記するとおり、`overlay` の祖先に
-//! `overflow: hidden` を持つ slot が **ない** ことを前提に
-//! `FocusRingOffset::Outside`（`outline-offset` が要素の外側へ正方向に
-//! 出る）を既定 CSS として登録している。本 block は画像の角丸クリップの
-//! ために `card::root` へ `overflow: hidden` を与えており（モジュール doc
-//! 「詳細度を (0,3,0) へ引き上げる理由」節）、この前提が崩れて
-//! `:focus-visible` のリングがカード境界でクリップされ、キーボード操作で
-//! カード間を移動する際にフォーカス位置が見えなくなる（レビュー起票
-//! PR #3161 のコードレビュー・Bugbot 双方の指摘、イシュー #2813）。
-//!
-//! pre-styled-ui 側の `link-overlay` recipe（他の消費者にも影響する全域
-//! CSS）を変更する代わりに、`overlay` へ `data-blocks-blog-overlay-cards-
-//! overlay` を付与し、[`LAYOUT_CSS`] 側で `outline-offset` を内側
-//! （`FocusRingOffset::Inset` と同じ `calc(-1 * var(--fandhe-focus-ring-
-//! offset, 2px))`）へ上書きする（本 block に閉じたスコープ限定の是正。
-//! `accordion::recipe` が `root` の `overflow: hidden` に対して同じ理由で
-//! `FocusRingOffset::Inset` を選んでいる前例と同じ判断）。画像・スクリムの
-//! 角丸クリップ自体は維持したまま、フォーカスリングだけをカード内側へ
-//! 描画させる。
+//! `Block::demo` は `base_path` を受け取れないため、外部の絶対 URL `https://github.com/Fandhe-AI/fandhe-frontend` を記事リンク先に使い、死リンク `href="#"` は使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -410,7 +295,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("grid-auto-rows: 1fr"));
     }
 
-    /// 回帰テスト（PR #3161 レビュー指摘、イシュー #2813）: `card::root` の
+    /// `card::root` の
     /// `overflow: hidden` により `link_overlay::overlay` の既定
     /// `FocusRingOffset::Outside`（`outline-offset` が正方向＝要素の外側）が
     /// カード境界でクリップされないよう、`overlay` 自身に本 block 固有の

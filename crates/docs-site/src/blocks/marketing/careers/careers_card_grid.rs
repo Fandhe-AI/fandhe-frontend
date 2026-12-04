@@ -1,88 +1,17 @@
-//! `careers-card-grid` block（イシュー #2815。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0033 の 1 件のみを構造の
-//! 参照元とする合成例。求人カードグリッド）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `card` / `icon` / `link` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 詳細への導線は当初 `button`（`type="button"` 固定・送信先なし）で
-//! 実装していたが、遷移を示す文言・矢印を持つ操作要素が実際には
-//! 何も起きない dead control になっているという指摘（codex レビュー、
-//! `blog_split_header_grid` の view-all リンクを `link::root` へ置き換えた
-//! 経緯〔PR #3165〕と同型の問題）を受けて `link::root` + 固定 URL（[`REPO`]）
-//! へ置き換えた。
+//! `careers-card-grid` block。求人カードグリッド（対応表 ID R0033 のみが構造の参照元）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! 部品は `heading`/`text`/`badge`/`card`/`icon`/`link` の 6 部品で [`BLOCK`] の `parts` に一致させる契約。詳細への導線は何も起きない dead control を避けるため `button` でなく `link::root` + 固定 URL（[`REPO`]）にする。
+//! `<form>` は持たずフォーム送信・XHR も行わない。文言・部署名・勤務地は架空（実企業名・実クレデンシャル・PII を含まない）。
+//! セクション見出しは H3、職種名は `card::title`（`<h3>` 固定）でなく `heading` の H4 にする（H3 がページ内で重複するため。原稿「原案差分メモ」参照）。
+//! `drop_class_attr` が `class` を除去する部品のフックは `data-blocks-careers-card-grid-*` 属性（[`LAYOUT_CSS`] も同じ）、素の `div` と variant なしの `card::header`/`body`/`footer`/`description` は `class` セレクタを使う。
+//! `text::text` は `core::text` と同名のため `styled_text` として import する。
+//! アイコン（位置ピン・時計・右矢印）は既存セットの path を複製しない自作ヘルパ [`geo_icon`] で描く。`path` に `fill="none"` + `stroke="currentColor"` を明示して `<svg>` 側の `fill="currentColor"` を上書きする。
+//! アイコンは隣に可視テキストがあるため装飾扱い（`IconProps::label` は `None`、`aria-hidden="true"`）。
+//! 同名の「詳細を見る」リンクが 4 つ並ぶため `aria-label="詳細を見る（<職種名>）"` で区別する（可視テキストを含み WCAG 2.5.3 label-in-name に適合）。`id`/`aria-describedby` は出力しない。
 //!
 //! # レイアウト（md = 48rem をブレークポイントとする理由）
-//!
-//! `< 48rem` はカード 1 列、`>= 48rem` で 2 列へ切り替える。テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため（CSS
-//! custom property は宣言側でのみ有効）、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Md`（768px =
-//! 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`blog_list_image` と同じ判断）。ルート grid class は [`demo`] 直下の
-//! `blocks-careers-card-grid-layout` へ適用し、[`Block::demo_class`]
-//! （`blocks-careers-card-grid`）とは意図的に別名にする（`blog_list_image`
-//! モジュール doc「レイアウト」節と同じ Bugbot 教訓の回避）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # 見出しレベルに `H3`/`H4` を使う理由・`card::title` を使わない理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3` にする（`blog_list_image` と同じ判断）。カード内の
-//! 職種名は `card::title`（`<h3>` 固定）ではなく `heading` の
-//! `HeadingLevel::H4` で表す。`card::title` を使うとセクション見出し
-//! （H3）と同じ見出しレベルが 1 ページに重複するためである（原稿「原案
-//! 差分メモ」参照）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading::heading`/`text::text`/`badge::badge`/`card::root`/
-//! `link::root`/`icon::icon` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-careers-card-grid-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」
-//! 節参照）。`card::header`/`card::body`/`card::footer`/`card::description`
-//! （variant を持たず `attrs` をそのまま連結する）と素の `div` には
-//! `class` がそのまま効くため、それらは従来どおりクラスセレクタを使う。
-//!
-//! # 自作幾何アイコン（位置ピン・時計・右矢印）
-//!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `feature_expand::geo_icon`/`bento_staggered::geo_icon` と同型の自作
-//! ヘルパ [`geo_icon`] で描く。`path` へ `fill="none"` +
-//! `stroke="currentColor"` を明示し、`icon::icon` の `<svg>` 側が固定で
-//! 持つ `fill="currentColor"`（塗り面）を上書きして線画として描画する。
-//! いずれも隣に可視テキストがあるため装飾扱い（`IconProps::label` は
-//! `None` のまま、`aria-hidden="true"`）とする。
-//!
-//! # 同名リンクが 4 つ並ぶ問題への対処
-//!
-//! 各求人カードの「詳細を見る」リンクへ `aria-label="詳細を見る
-//! （<職種名>）"` を付与して区別する（可視テキストをアクセシブルネームに
-//! 含める形なので WCAG 2.5.3 label-in-name に適合、`blog_list_image` の
-//! 著者リンクとは異なる手段だが目的は同じ）。`id`/`aria-describedby` は
-//! 出力しない（宙に浮いた ARIA 参照・id 重複を構造的に避けるための
-//! `blog_list_image` と同じ判断）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・部署名・勤務地はすべて架空のもの（実企業名・実クレデン
-//! シャル・PII を含まない）。詳細への導線は `link::root` + 固定 URL
-//! （[`REPO`]。`blog_split_header_grid`/`blog_overlay_cards` 等と同型の
-//! 判断）で表し、フォーム送信・XHR は一切行わない。
+//! `< 48rem` はカード 1 列、`>= 48rem` で 2 列。`@media` 内ではトークンを解決できないため `Breakpoint::Md`（768px = 48rem）のリテラルを [`LAYOUT_CSS`] へ直書きする。
+//! ルート grid class は [`demo`] 直下の `blocks-careers-card-grid-layout` で、[`Block::demo_class`] とは別名にする（同名だと Demo ラッパーが grid の 1 トラックになる）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -363,9 +292,8 @@ pub const BLOCK: Block = Block {
 /// `card::header` が出力する要素は `[data-scope="card"][data-part="header"]`
 /// （詳細度 (0,2,0)）で `gap: var(--fandhe-space-1-5)` を既に宣言している
 /// ため、block 側セレクタを単独の class（詳細度 (0,1,0)）のままにすると
-/// Card recipe に負けてバッジと職種見出しの間隔が意図した値へ広がらない
-/// （Cursor Bugbot 指摘、イシュー #2815）。`login_04`（イシュー #2093）と
-/// 同型の対処として、呼び出し側の属性を `class` ではなく
+/// Card recipe に負けてバッジと職種見出しの間隔が意図した値へ広がらない。
+/// `login_04` と同型の対処として、呼び出し側の属性を `class` ではなく
 /// `data-blocks-careers-card-grid-card-header` 属性へ変更し、セレクタを
 /// `[data-scope="card"][data-part="header"][data-blocks-careers-card-grid-card-header]`
 /// （詳細度 (0,3,0)）へ結合して Card recipe を確実に上書きする。
@@ -428,8 +356,8 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「レイアウト」節の Bugbot 教訓の
-    /// 固定、`blog_list_image` と同じ回帰）。
+    /// 実際に現れること（モジュール doc「レイアウト」節。
+    /// `blog_list_image` と同じ回帰）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

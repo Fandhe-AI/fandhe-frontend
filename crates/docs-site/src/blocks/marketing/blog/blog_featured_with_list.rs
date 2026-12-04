@@ -1,95 +1,23 @@
-//! `blog-featured-with-list` block（イシュー #2809。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0777 の 1 件のみを構造の
-//! 参照元とする合成例。特集記事 1 件 + 通常記事 2 件のリストを 2 カラムで
-//! 並べるレイアウト）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `avatar`（イニシャル fallback のみ）/ `separator` /
-//! `link` / `link-overlay` の 6 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `blog-featured-with-list` block。特集記事 1 件 + 通常記事 2 件を 2 カラムで並べる合成例（対応表 ID R0777 のみが構造の参照元）。部品は `text::text` は `core::text` と同名のため `styled_text` として import する。
+//! `heading`/`text`/`avatar`（イニシャル fallback のみ）/`separator`/`link`/`link-overlay` の 6 部品で [`BLOCK`] の `parts` に一致させる契約（`tests/blocks_nav.rs`・`blocks_contract.rs` が検証）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。見出しは `HeadingLevel::H3`（ページ側が `h2`）。`<form>` は持たず、文言・人名は架空（PII を含まない）。
+//! `drop_class_attr` が `class` を除去するためフックは `data-blocks-blog-featured-with-list-*` 属性（[`LAYOUT_CSS`] も同じ属性セレクタ）、素の `div`/`time` は `.blocks-blog-featured-with-list-*` クラス。
 //!
 //! # レイアウト（lg = 64rem をブレークポイントとする理由）
-//!
-//! `>= 64rem` で 2 カラム（左: 特集記事、右: 罫線区切りの記事リスト
-//! 2 件）、`< 64rem` は特集記事の下へ記事リストを縦に積む 1 列表示へ
-//! 切り替える。テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できないため（CSS custom property は宣言側でのみ有効）、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Lg`（1024px = 64rem）と
-//! 一致するリテラル値を [`LAYOUT_CSS`] へ直書きする。2 カラム grid は
-//! [`demo`] の直下ルート要素専用の `blocks-blog-featured-with-list-layout`
-//! class へ適用し、[`Block::demo_class`]（`blocks-blog-featured-with-list`）
-//! とは意図的に別名にする。両者を同名にすると `crate::blocks::render_page`
-//! が Demo ラッパー（子要素 1 個）にも同じ grid class を付与してしまい、
-//! ラッパー自身が 2 カラム grid の 1 個目のトラックへ押し込まれて残り半分が
-//! 空白になる（イシュー #2809 の Bugbot 指摘、レビュー起票 PR #3152）。
+//! `>= 64rem` で 2 カラム（左: 特集記事、右: 罫線区切りの記事リスト 2 件）、`< 64rem` は 1 列。`@media` 内ではトークンを解決できないため `Breakpoint::Lg`（1024px = 64rem）の
+//! リテラルを [`LAYOUT_CSS`] へ直書きする。2 カラム grid は [`demo`] 直下ルート専用の `blocks-blog-featured-with-list-layout` class へ適用し、
+//! [`Block::demo_class`] とは別名にする（同名だと Demo ラッパーにも付き、ラッパーが 1 トラックへ押し込まれて残り半分が空白になる）。
 //!
 //! # 記事リンクの入れ子を避ける 2 段構成（`link_overlay` + 著者リンク）
-//!
-//! `link_overlay::overlay` は `z-index: 0` で記事カード全面に重なる
-//! （`fandhe_frontend_pre_styled_ui::link_overlay` モジュール doc「全面拡張
-//! の CSS 実装」節）。著者リンクを `overlay` と同じ `link_overlay::root` の
-//! 内側に置くと `overlay` の下に隠れてクリックできなくなるため、記事
-//! ラッパー（`[data-blocks-blog-featured-with-list-article]`）の直下へ
-//! 「`link_overlay::root`（日付・見出し・抜粋・overlay）」と「著者リンク」
-//! を**兄弟**として並べる（`overlay` の外に置く著者リンクだけが独立して
-//! クリック可能なままになる）。
+//! `link_overlay::overlay` は `z-index: 0` で記事カード全面に重なる（`link_overlay` モジュール doc「全面拡張の CSS 実装」節）ため、
+//! 著者リンクは `link_overlay::root` の内側に置かず、記事ラッパー直下で `root` と兄弟に並べる（内側だと隠れて押せない）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節と同じ判断軸で、
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない。
-//! `linkcheck::check_links` は外部リンクを検証対象外とするため、記事・
-//! 著者・「続きを読む」のリンク先はすべて [`REPO`]（実在する GitHub
-//! リポジトリへの外部絶対 URL）に固定する（`footer_sticky_reveal`/
-//! `footer_newsletter` と同じ先例判断）。死リンク `href="#"` は使わない。
+//! [`Block::demo`] は `base_path` を受け取れないため、記事・著者・「続きを読む」のリンク先は [`REPO`]（実在する GitHub リポジトリの外部絶対 URL。
+//! 外部は `linkcheck::check_links` の対象外）に固定し、死リンク `href="#"` は使わない。
 //!
 //! # `<time datetime>` と表示日付の一致
-//!
-//! 各記事は機械可読な ISO 8601 日付（`datetime` 属性）と表示用の日本語
-//! 表記を別々の定数として持つが、常に同じ日を指す値を組にする（原案
-//! 差分メモ「参照側の日付機械可読値と表示値の食い違いを持ち込まない」
-//! 節参照）。
-//!
-//! # アバターをイニシャル fallback にする理由
-//!
-//! `dummy_assets::AVATAR_SRC` 等の画像アセットへ依存せず最小構成にする
-//! ため、`avatar::fallback(ImageStatus::Error, …)` のみを使う
-//! （`testimonials_stack` と同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading::heading` / `link::root` / `avatar::root` /
-//! `separator::separator` / `styled_text::text` / `link_overlay::root` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-blog-featured-with-list-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。素の `div`/`time` には
-//! `class` がそのまま効くため、それらは従来どおり `.blocks-blog-featured-
-//! with-list-*` クラスセレクタを使う。
-//!
-//! # 見出しレベルに `H3` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、block 内の見出しは
-//! `HeadingLevel::H3` を使う（他 block と同じ先例）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・人名はすべて架空のもの（実企業名・実クレデンシャル・PII
-//! を含まない）。
+//! 機械可読な ISO 8601 日付（`datetime`）と表示用の日本語表記は別定数だが、常に同じ日を指す値を組にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
