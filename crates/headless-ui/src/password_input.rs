@@ -1,5 +1,5 @@
 //! PasswordInput（表示切替トリガー付きパスワード入力）headless コンポーネント
-//! （イシュー #740、親 #736）。
+//! （イシュー #740）。
 //!
 //! ark-ui の PasswordInput
 //!（`.claude/skills/ark-ui/references/components/form/password-input.md`）を
@@ -29,7 +29,7 @@
 //! [`crate::state::Checkable`] は `"checked"`/`"unchecked"` 語彙に固定されて
 //! おり（[`crate::switch::Switch`] の rustdoc 参照）、本コンポーネントが必要
 //! とする `"visible"`/`"hidden"` 語彙とは異なる。3 値目以上の追加ではなく
-//! 別語彙のため、[`crate::switch::Switch`] の #595 昇格前と同型でモジュール
+//! 別語彙のため、共通化前の [`crate::switch::Switch`] と同型でモジュール
 //! 内に個別実装する（[`crate::avatar::Avatar`] の 3 値ステータス機械と同じ
 //! 判断: 既存 2 値共通機械のいずれにも値語彙が一致しない場合は個別実装する
 //! 方針）。
@@ -41,8 +41,8 @@
 //! 立てる。CSR/hydration は [`PasswordInput`] を経由し、dispatch
 //! （`"show"`/`"hide"`/`"toggle"`）で状態遷移する。クライアント側の
 //! click → dispatch 配線（`fandhe-frontend-wasm-full`）は既存の汎用 dispatch
-//! 機構の利用側責務であり本イシューのスコープ外（[`crate::switch::Switch`]
-//! と同じ切り分け）。`fandhe-frontend-pre-styled-ui`（#546〜）が本モジュール
+//! 機構の利用側責務でありスコープ外（[`crate::switch::Switch`]
+//! と同じ切り分け）。`fandhe-frontend-pre-styled-ui` が本モジュール
 //! を呼んでスタイル済み PasswordInput を組み立てる想定である。
 //!
 //! # トリガーのアクセシビリティ表現
@@ -86,7 +86,7 @@
 //!   PasswordInput 追加（#608/#609 と同じ後続分離）。
 //! - ark-ui / zag の `ignorePasswordManagers` 相当（`data-1p-ignore`/
 //!   `data-lpignore`/`data-bwignore`/`data-form-type`/`data-protonpass-ignore`
-//!   の静的属性）は本イシュー（#1614）でも見送る。`data-*` 状態語彙ではなく
+//!   の静的属性）は見送る。`data-*` 状態語彙ではなく
 //!   機能プロップ（bool オプトイン）であり、需要が判明したら別途 Issue 化する。
 //! - Radix `Password Toggle Field` が挙動として記載する「ポインタ操作時は
 //!   input へフォーカス復帰」「フォーム送信後に visibility を hidden へ
@@ -159,16 +159,14 @@ const STATE_RESERVED: &[&str] = &[
 
 /// [`input`] パーツが固定する属性キー。
 ///
-/// **`value`/`type` を含む**: Cursor Bugbot 指摘（PR #786、イシュー #740）
-/// 対応。呼び出し側 `attrs` に `value=`（パスワード値そのもの）や `type=`
-/// （表示切替の型安全な導出を迂回する値）を混入されても、本モジュールの
+/// **`value`/`type` を含む**: 呼び出し側 `attrs` に `value=`（パスワード値
+/// そのもの）や `type=`（表示切替の型安全な導出を迂回する値）を混入されても、本モジュールの
 /// セキュリティ不変条件「パスワード値を出力に含めない」「`type` は
 /// `visible` から決定的に導出する」を破れないようにする。
 ///
 /// **`readonly`/`data-readonly`/`data-state`/`autocapitalize`/`spellcheck`
-/// を含む**（イシュー #1614、参考サイト突合による追加）: いずれも
-/// `visible`/`props.readonly` から決定的に導出する固定語彙のため、呼び出し
-/// 側 `attrs` による上書き・重複を防ぐ。
+/// を含む**: いずれも `visible`/`props.readonly` から決定的に導出する固定語彙の
+/// ため、呼び出し側 `attrs` による上書き・重複を防ぐ。
 const INPUT_RESERVED: &[&str] = &[
     "type",
     "value",
@@ -939,7 +937,6 @@ mod tests {
 
     #[test]
     fn input_drops_caller_supplied_value_and_type_attrs() {
-        // Cursor Bugbot 指摘（PR #786、イシュー #740）の回帰テスト:
         // 呼び出し側 attrs に `value=`（パスワード値そのもの）や `type=`
         // （型安全な導出の迂回）を混入させても出力へ現れないことを固定する
         // （`crate::checkbox::hidden_input_drops_caller_supplied_reserved_attrs_case_insensitively`

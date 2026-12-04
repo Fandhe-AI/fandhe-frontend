@@ -1,5 +1,5 @@
 //! Message Scroller（shadcn/ui `Message Scroller` 相当）headless コンポーネント
-//! （イシュー #2121、親 #2120、参照軸 #2001）。
+//! （イシュー #2121）。
 //!
 //! AI チャット UI の会話ログを収めるスクロールコンテナの anatomy（[`root`] /
 //! [`viewport`] / [`content`] / [`anchor`] / [`jump_to_latest`] /
@@ -46,7 +46,7 @@
 //! shadcn は `role="log"`（暗黙 `aria-live="polite"` を伴う）+
 //! `aria-relevant="additions"` を付けるが、これは
 //! [`crate::message`](mod@crate::message) が「ストリーミング通知はアプリ固有の UX 判断で
-//! あり内包しない」と確定した方針そのものに当たる（本モジュール doc
+//! あり内包しない」とした方針に当たる（本モジュール doc
 //! 「`aria-live`/`aria-busy` を付けない理由」参照）。[`content`] は純スロット
 //! とし `role` を予約しないため、必要な利用者は `attrs` 経由で
 //! `role="log"` を渡せる。
@@ -80,9 +80,9 @@
 //! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
 //! へ薄く委譲するのみ。`fandhe-frontend-wasm-full` が [`root`]/[`anchor`]
 //! を観測してスクロール計測・`data-stuck`/`data-has-new`/`data-visible` の
-//! 実行時更新を行う想定（#2122、本イシューのスコープ外）。
+//! 実行時更新を行う想定（#2122）。
 //! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
-//! Message Scroller（recipe・golden）を組み立てる想定（#2123、同スコープ外）。
+//! Message Scroller（recipe・golden）を組み立てる想定（#2123）。
 //!
 //! # セキュリティ不変条件
 //!

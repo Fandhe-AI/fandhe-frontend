@@ -1,25 +1,23 @@
 //! Menu（トリガー起点のオーバーレイ + アクション項目リスト）headless
-//! コンポーネント（イシュー #540、親 #539、ルートトラッキング #520）。
+//! コンポーネント（イシュー #540）。
 //!
 //! ark-ui の Menu
 //!（`.claude/skills/ark-ui/references/components/collections/menu.md`）を
 //! 参考に、Root / Trigger / Indicator / Positioner / Content / Arrow /
 //! ArrowTip / Item / ItemText / ItemIndicator / ItemGroup / ItemGroupLabel /
 //! Separator / TriggerItem / ContextTrigger / CheckboxItem / RadioItemGroup /
-//! RadioItem の 18 anatomy パーツ（ItemText/ItemIndicator はイシュー #1651
-//! で参考サイト〔ark-ui/Radix Primitives/chakra-ui〕と突合し追加）と、
-//! Phase 1（#524）の [`crate::state::Disclosure`] を埋め込んだ
-//! 開閉状態機械 [`Menu`] を提供する。**構造上最も近い先行例は
-//! [`crate::popover::Popover`]**（trigger 起点のオーバーレイ + `Disclosure`
-//! 埋め込み）であり、本モジュールはそのパターンに完全準拠する。
-//! TriggerItem/ContextTrigger（イシュー #598、親 #596/#593）はいずれも
-//! 既存 [`Menu`] インスタンスをそのまま流用する合成であり、新しい状態機械は
-//! 追加しない（サブメニューは「子 Menu インスタンス 1 個」、ContextTrigger は
-//! 「右クリックで開かれる Menu インスタンス自身」を指す）。CheckboxItem/
-//! RadioItemGroup/RadioItem（イシュー #597、親 #596/#593）は checked 状態の
-//! 表現に [`crate::state::Checkable`]/[`crate::state::SingleSelect`]
-//! （#595 で共通化昇格した checked/unchecked 状態機械）を埋め込んだ
-//! [`MenuCheckboxItem`]/[`MenuRadioItemGroup`] を新設する（[`Menu`] の開閉
+//! RadioItem の 18 anatomy パーツ（ItemText/ItemIndicator は参考サイト
+//! 〔ark-ui/Radix Primitives/chakra-ui〕と突合して追加）と、
+//! [`crate::state::Disclosure`] を埋め込んだ開閉状態機械 [`Menu`] を提供する。
+//! **構造上最も近い先行例は [`crate::popover::Popover`]**（trigger 起点の
+//! オーバーレイ + `Disclosure` 埋め込み）であり、本モジュールはそのパターンに
+//! 完全準拠する。
+//! TriggerItem/ContextTrigger は既存 [`Menu`] インスタンスをそのまま流用する
+//! 合成であり、新しい状態機械は追加しない（サブメニューは「子 Menu インスタンス
+//! 1 個」、ContextTrigger は「右クリックで開かれる Menu インスタンス自身」を
+//! 指す）。CheckboxItem/RadioItemGroup/RadioItem は checked 状態の表現に
+//! [`crate::state::Checkable`]/[`crate::state::SingleSelect`] を埋め込んだ
+//! [`MenuCheckboxItem`]/[`MenuRadioItemGroup`] を用いる（[`Menu`] の開閉
 //! 状態とは独立であり、[`Menu::trigger_item`] 等の利便メソッドには追加しない
 //! — checked 状態を持つ項目は開閉状態を持つ `Menu` インスタンスとは別物のため）。
 //!
@@ -42,7 +40,7 @@
 //! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。CheckboxItem/RadioItemGroup
 //! は [`MenuCheckboxItem`]（dispatch `"check"`/`"uncheck"`/`"toggle"`）/
 //! [`MenuRadioItemGroup`]（dispatch `"select"`）を経由する。
-//! `fandhe-frontend-pre-styled-ui`（#546〜、#551）が本モジュールを呼んで
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
 //! スタイル済み Menu を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
@@ -72,34 +70,30 @@
 //! - [`trigger_item`]/[`context_trigger`]/[`checkbox_item`]/[`radio_item`] の
 //!   **クライアントイベント処理**（右クリック検知・クリックによる
 //!   checked トグル・ホバー/矢印キーでのサブメニュー展開・フォーカス管理・
-//!   `closeOnSelect`）: 本イシュー（#597/#598）は SSR マークアップ（anatomy
-//!   表現）のみを対象とし、配線は wasm ランタイム側の将来イシュー（#580/
-//!   PR #611・#626 系列）のスコープ。checkbox-item/radio-item への
+//!   `closeOnSelect`）: SSR マークアップ（anatomy 表現）のみを対象とし、
+//!   配線は wasm ランタイム側のスコープ（#580）。checkbox-item/radio-item への
 //!   Enter/Space（click 合成による checked トグル dispatch）は
 //!   `fandhe-frontend-wasm-full` の `keynav`（highlight・typeahead）・
-//!   `headless::MAPPING_TABLE`（`"toggle"`/`"select"`）へイシュー #2205 で
-//!   配線済み（イシュー #1651 時点の既知ギャップは解消済み）。`closeOnSelect`
-//!   相当（決定時に Menu を閉じる）は依然スコープ外。
+//!   `headless::MAPPING_TABLE`（`"toggle"`/`"select"`）へ配線済み
+//!   （イシュー #2205）。`closeOnSelect` 相当（決定時に Menu を閉じる）は
+//!   依然スコープ外。
 //! - `loopFocus`/`typeahead`/`closeOnSelect`/キーボード操作・portal・
-//!   `lazyMount`: wasm クライアントランタイム側の将来イシューのスコープ
+//!   `lazyMount`: wasm クライアントランタイム側のスコープ
 //!   （Popover/Tooltip と共通の判断）。
 //!
 //! 位置決めロジック（Floating UI 相当の placement / `sameWidth` / CSS 変数
-//! 出力）は本イシュー（#540）時点ではスコープ外だったが、イシュー #590
-//! （親 #588）で [`crate::positioning`] として実装済みである。詳細は
+//! 出力）は [`crate::positioning`] として実装済みである。詳細は
 //! [`positioner`] の doc を参照。
 //!
 //! # 参考サイトとの意図的な差分（イシュー #1651 で参照突合）
 //!
-//! ark-ui Menu・Radix Primitives Dropdown Menu・chakra-ui Menu と突合し、
-//! 以下を是正・確認した。
+//! ark-ui Menu・Radix Primitives Dropdown Menu・chakra-ui Menu と突合した結果。
 //!
-//! - **是正**: [`item_text`]/[`item_indicator`] の 2 パーツを新設した
-//!   （3 参照サイトすべて、または一部に存在する ItemText/ItemIndicator 相当。
-//!   16 → 18 パーツ）。呼び出し側 `attrs` からの固定属性の偽装を防ぐため、
-//!   各パーツ関数の呼び出し側 `attrs` に含まれる予約キー（[`root`]の
-//!   `data-state` 等）を `crate::radio_group::drop_reserved` で除去する
-//!   ようにした（`id`/`aria-labelledby`/`aria-controls` 等 `Option` 引数
+//! - **パーツ**: [`item_text`]/[`item_indicator`] は 3 参照サイトすべて、
+//!   または一部に存在する ItemText/ItemIndicator 相当。呼び出し側 `attrs` からの
+//!   固定属性の偽装を防ぐため、各パーツ関数は呼び出し側 `attrs` に含まれる
+//!   予約キー（[`root`]の `data-state` 等）を `crate::radio_group::drop_reserved`
+//!   で除去する（`id`/`aria-labelledby`/`aria-controls` 等 `Option` 引数
 //!   経由の正規キーは除去対象に含まない）。
 //! - **意図的に非採用**: Radix `Portal`（DOM 配置、クライアント関心）;
 //!   zag `data-placement`・Radix content の `data-side`/`data-align`
@@ -268,7 +262,7 @@ pub fn indicator<'a>(
 /// 配置される想定であり、closed のとき `hidden` 存在属性を本パーツへ付与
 /// することで、[`content`] だけでなく arrow 等のポインタ層も含めて
 /// SSR/no-JS マークアップから隠す（[`crate::popover::Popover`] の
-/// `positioner` と同じ判断、イシュー #532 レビュー指摘を継承）。
+/// `positioner` と同じ判断）。
 #[must_use]
 pub fn positioner<'a>(
     state: OpenState,

@@ -1,5 +1,4 @@
-//! NavList（文書ナビ向け Link リスト）headless コンポーネント（イシュー #756、
-//! 親 #748 Phase 4、ルート #726、#716 最優先候補）。
+//! NavList（文書ナビ向け Link リスト）headless コンポーネント（イシュー #756）。
 //!
 //! `docs/design/docs-site-styled-ui-adoption.md` §3.1 が「pre-styled-ui の
 //! `menu` 部品は WAI-ARIA `menu` ロール（キーボード操作を伴う操作ドロップ
@@ -39,8 +38,7 @@
 //! # 呼び出し文脈
 //!
 //! `fandhe-frontend-docs-site`（`crates/docs-site/src/nav.rs::sidebar`）が
-//! 本モジュールの再エクスポート（`fandhe-frontend-pre-styled-ui` 経由、
-//! イシュー #756）を使ってサイドバーの文書ナビを組み立てる想定。
+//! 本モジュールの再エクスポート（`fandhe-frontend-pre-styled-ui` 経由）を使ってサイドバーの文書ナビを組み立てる想定。
 //!
 //! # セキュリティ不変条件
 //!
@@ -70,13 +68,13 @@
 //!
 //! `docs/design/component-coverage-map.md:837` のとおり、本部品は ark-ui /
 //! Radix Primitives / Radix Themes に 1:1 対応物を持たない fandhe 独自部品
-//! （#756）。イシューが指す chakra-ui `List`
+//! である。比較対象の chakra-ui `List`
 //! （`.agents/skills/chakra-ui/references/components/typography/list.md`）は
 //! `variant`/`align`/`colorPalette`/`asChild`/`List.Indicator` を持つ**汎用の
 //! marker 付きリスト**であり、Anatomy 図・Keyboard Interactions 表・独自
 //! ARIA を持たない。chakra `List` の本リポジトリでの真の対応物は Themes 層
 //! [`fandhe-frontend-pre-styled-ui` の `list`](https://docs.rs/fandhe-frontend-pre-styled-ui)
-//! （#771）であり、本モジュールは「`nav` ランドマーク + 見出し + リンク
+//! であり、本モジュールは「`nav` ランドマーク + 見出し + リンク
 //! リスト」という文書ナビの意味論を持つ別部品として区別する。突合の結論:
 //!
 //! - **anatomy**: 参照側に 1:1 の Anatomy 図なし。chakra `List.Root`/
@@ -93,21 +91,18 @@
 //!   Shift+Tab によるフォーカス移動と Enter による起動のみ（Space は `<a>`
 //!   を起動しない）。矢印キーでの roving は上記「スコープ外」節のとおり
 //!   文書ナビパターン外であり意図的に非提供のまま。
-//! - **是正**: [`crate::breadcrumb`](mod@crate::breadcrumb)/[`crate::link_overlay`] と同型の予約
-//!   キーなりすまし除去（`drop_reserved`）を追加した（従来
-//!   [`fandhe_frontend_core::el`] が属性の重複除去をしないため、呼び出し側
-//!   `attrs` 経由で `aria-label`/`href`/`aria-current`/`data-current` を
-//!   重複出力・なりすまし可能だった）。
+//! - **予約キーの除去**: [`crate::breadcrumb`](mod@crate::breadcrumb)/[`crate::link_overlay`] と同型の
+//!   予約キーなりすまし除去（`drop_reserved`）を行う（[`fandhe_frontend_core::el`]
+//!   は属性の重複除去をしないため、除去しないと呼び出し側 `attrs` 経由で
+//!   `aria-label`/`href`/`aria-current`/`data-current` を重複出力・なりすまし
+//!   できてしまう）。
 //! - **意図的に合わせなかった差分**: chakra `List.Indicator`（装飾マーカー。
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2 により headless
 //!   へ持ち込まず Themes 層の責務とする）/ `as="ol"`（文書ナビは順序なし
 //!   リストとして `ul` 固定）/ `variant`・`align`・`colorPalette`・
 //!   `unstyled`（装飾軸、Themes 責務）/ `asChild`（Slot 相当の再導入は同
 //!   §3.25 の再評価トリガーに従属）/ `heading` の見出しレベル可変化（API
-//!   拡張のため本イシューでは非対応、別 issue 化候補）。
-//!
-//! anatomy / `data-*` / ARIA の増減はゼロのため、Themes 側 #1529（closed）
-//! への追加通知は不要と判断した。
+//!   拡張のため非対応、別 issue 化候補）。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_current, aria_label, AriaCurrent};

@@ -1,10 +1,8 @@
 //! Menubar（複数 Menu の水平配置と roving tabindex）headless コンポーネント
-//! （イシュー #992、依存 #991 Toolbar 完了後着手、親 #932 Phase 8、祖父
-//! トラッキング #924）。
+//! （イシュー #992）。
 //!
-//! `docs/design/component-coverage-map.md` §5 Part D・§9.1 で「実装対象・
-//! 対応 mod なし（仮 ID 8-2）」と確定していた Radix Primitives `Menubar`
-//! 相当を埋める。既存 [`crate::menu`] は「トリガー 1 個 + オーバーレイ 1 個」
+//! Radix Primitives `Menubar` 相当（`docs/design/component-coverage-map.md`
+//! §5 Part D・§9.1）。既存 [`crate::menu`] は「トリガー 1 個 + オーバーレイ 1 個」
 //! の単体 Menu であり、(1) 複数 Menu を水平（または垂直）に並べるコンテナ
 //! （`role="menubar"`）、(2) トリガー間の roving tabindex、(3)
 //! **開いている Menu を跨いだ左右移動**（ある Menu が開いた状態で
@@ -75,7 +73,7 @@
 //! 1 個）・`loop_focus`・`orientation` の複合フィールドを持ち、
 //! `crate::toolbar::normalize_focus` と同型の fail-closed 正規化を行う。
 //! `Next`/`Prev`/`First`/`Last`/`Focus` は `open.is_some()` のとき
-//! `open` を新しい `focused` へ追随させる（本イシューの主題）。`open` が
+//! `open` を新しい `focused` へ追随させる。`open` が
 //! `None` のときは移動しても `None` のままである。
 //!
 //! # セキュリティ不変条件
@@ -89,14 +87,13 @@
 //!   エスケープを必ず経由する（REQ-1）。`raw_html()` は使用せず、HTML
 //!   文字列を直接組み立てない。
 //! - **呼び出し側 `attrs` による固定属性偽装の除去**:
-//!   `crate::radio_group::drop_reserved`（[`crate::menu`] が #1651 で
-//!   採用したものと同じヘルパ）を全パーツへ適用し、各パーツが固定出力する
+//!   `crate::radio_group::drop_reserved`（[`crate::menu`] と同じヘルパ）を
+//!   全パーツへ適用し、各パーツが固定出力する
 //!   `role`/`aria-*`/`data-*`/`tabindex` 等のキーを呼び出し側 `attrs` から
-//!   除去してから固定値を合成する。[`trigger`] の `tabindex` 除去（旧
-//!   `drop_tabindex_attr`、`crate::toolbar::drop_tabindex_attr`/
-//!   [`crate::skip_nav::content`] と同型のパターンだった）は
+//!   除去してから固定値を合成する。[`trigger`] の `tabindex` 除去は
 //!   `TRIGGER_RESERVED` に `"tabindex"` を含めることで `drop_reserved` へ
-//!   統合し、専用関数は削除した（イシュー #1652）。
+//!   統合している（`crate::toolbar::drop_tabindex_attr`/
+//!   [`crate::skip_nav::content`] と同型のパターン）。
 //! - **`type="button"` の固定**: [`trigger`] はフォーム内配置時の意図しない
 //!   submit を防ぐため `type="button"` を固定付与する（
 //!   [`crate::toolbar::button`] と同じ判断）。
@@ -120,14 +117,11 @@
 //! ark-ui / chakra-ui / Radix Themes には Menubar 相当が存在しないため、
 //! 参照基準は Radix Primitives Menubar のみである。
 //!
-//! - **是正**: [`checkbox_item`]/[`radio_item_group`]/[`radio_item`]/
-//!   [`item_indicator`]/[`item_text`]/[`arrow`]/[`arrow_tip`] の 7 パーツを
-//!   新設した（11 → 18 パーツ）。いずれも [`crate::menu`] の同名パーツと
-//!   同一シグネチャ・同一属性出力で揃える（`data-scope="menubar"` のみ
-//!   異なる）。呼び出し側 `attrs` からの固定属性偽装を防ぐため、全パーツへ
-//!   `crate::radio_group::drop_reserved` を適用するようにした（旧
-//!   `drop_tabindex_attr` は [`trigger`] の `TRIGGER_RESERVED` へ
-//!   `"tabindex"` を含めることで統合し削除した）。
+//! - **パーツ**: [`checkbox_item`]/[`radio_item_group`]/[`radio_item`]/
+//!   [`item_indicator`]/[`item_text`]/[`arrow`]/[`arrow_tip`] は
+//!   [`crate::menu`] の同名パーツと同一シグネチャ・同一属性出力で揃える
+//!   （`data-scope="menubar"` のみ異なる）。呼び出し側 `attrs` からの固定属性
+//!   偽装を防ぐため、全パーツへ `crate::radio_group::drop_reserved` を適用する。
 //! - **意図的に非採用**: Radix `Portal`（DOM 配置、クライアント関心。
 //!   [`positioner`] が配置コンテナとして表現）; content/sub-content の
 //!   `data-side`/`data-align`（[`positioner`] へ `attrs` 経由で渡す既存
@@ -139,26 +133,22 @@
 //!   フォーカスを表現する、[`crate::menu`] の #583 設計と同型）。
 //! - **キーボード差分**: 実配線は `fandhe-frontend-wasm-full`
 //!   （`keynav::wiring::handle_menubar_trigger_keydown`/
-//!   `move_menubar_focus`〔#1073〕、`overlay::OverlayKind::Menubar`
-//!   〔#1173〕、`headless::MAPPING_TABLE` の `("menubar","trigger")` →
-//!   `"toggle"`〔#1161〕）に実装済みである（旧「矢印キー配線はスコープ外」
-//!   の記述は本イシューで是正した）。Radix にない Home/End・印字可能文字
+//!   `move_menubar_focus`、`overlay::OverlayKind::Menubar`、
+//!   `headless::MAPPING_TABLE` の `("menubar","trigger")` →
+//!   `"toggle"`）に実装済みである。Radix にない Home/End・印字可能文字
 //!   typeahead は WAI-ARIA APG 準拠で追加実装済み。`Tab` は無配線
 //!   （ブラウザ既定に委ねる）。
-//! - **checkbox-item/radio-item の配線（イシュー #2205 で解消済み）**:
+//! - **checkbox-item/radio-item の配線**:
 //!   `keynav::MENUBAR_ITEM_SELECTOR`/`MENU_ITEM_SELECTOR` は
 //!   `checkbox-item`/`radio-item` も highlight 移動・typeahead・Enter/Space
 //!   の対象に含み、`headless::MAPPING_TABLE` の `("menubar",
 //!   "checkbox-item") → "toggle"`/`("menubar", "radio-item") → "select"`
 //!   行を経由して checked トグル/排他選択が dispatch される（Menubar 自身は
 //!   checked 状態機械を持たないため [`crate::menu::MenuCheckboxItem`]/
-//!   [`crate::menu::MenuRadioItemGroup`] を流用する）。旧「既知ギャップ」
-//!   の記述（[`crate::menu`] #1651 と同一のギャップ）は本イシューで是正
-//!   した。
+//!   [`crate::menu::MenuRadioItemGroup`] を流用する）。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//! - `fandhe-frontend-pre-styled-ui` 側の `SLOTS`/CSS 同期（新設 7 パーツ
-//!   分、後続イシュー #1528 へ申し送り）。
+//! - `fandhe-frontend-pre-styled-ui` 側の `SLOTS`/CSS 同期（追加の 7 パーツ分、後続イシュー #1528）。
 //! - Portal の実 DOM 移送（本実装の [`positioner`] は Radix Portal
 //!   「相当」の配置コンテナであり DOM 移送は行わない）。
 //! - placement 計算（[`crate::positioning`]/wasm 側 `position.rs` が担い、

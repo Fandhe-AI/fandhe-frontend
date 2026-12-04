@@ -1,14 +1,12 @@
 //! Navigation Menu（トリガー起点で開閉するナビゲーションパネル）headless
-//! コンポーネント（イシュー #993、親 #932 Phase 8、トラッキング #924）。
+//! コンポーネント（イシュー #993）。
 //!
 //! Radix Primitives `Navigation Menu` / ark-ui `NavigationMenu`
 //!（`docs/design/component-coverage-map.md` §5 Part D / §9）を参照し、
 //! Root / List / Item / Trigger / ItemIndicator / Content / Link / Indicator
 //! の 8 anatomy パーツと、[`crate::state::SingleSelect`] を埋め込んだ
-//! 「高々 1 項目が開く」状態機械 [`NavigationMenu`] を提供する（イシュー
-//! #1654 で ItemIndicator を新設し 6 → 7 パーツへ、イシュー #2187 で
-//! ルートレベルの Indicator（開いている Trigger の下でスライドする
-//! ポインタ）を新設し 7 → 8 パーツへ拡張）。
+//! 「高々 1 項目が開く」状態機械 [`NavigationMenu`] を提供する
+//! （Indicator は開いている Trigger の下でスライドするルートレベルのポインタ）。
 //!
 //! # `nav_list` との使い分け
 //!
@@ -64,7 +62,7 @@
 //! [`NavigationMenu`] を経由しない構成でも共用できる。CSR/hydration は
 //! [`NavigationMenu`]（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を使う。
-//! `fandhe-frontend-pre-styled-ui`（イシュー #993）が本モジュールを呼んで
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
 //! スタイル済み Navigation Menu を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
@@ -93,19 +91,17 @@
 //! 基づき、以下は headless 層へ持ち込まない意図的な非採用である。
 //!
 //! - **Viewport / ViewportPositioner / Arrow**: レイアウト計測を伴う
-//!   装飾関心であり、必要なら上層 `pre-styled-ui` の責務として設計する
-//!   （引き続き非採用）。
-//! - **Indicator（ルートレベルのスライドポインタ）**: イシュー #2187 で
+//!   装飾関心であり、必要なら上層 `pre-styled-ui` の責務として設計する。
+//! - **Indicator（ルートレベルのスライドポインタ）**: 非採用ではなく
 //!   §3.25 規則 2 のとおり「構造 + `data-state` は本層、着装（`style`・
 //!   CSS 変数）は `pre-styled-ui`、実座標の計測は `wasm-full`」の 3 層
-//!   分離で解消した（[`indicator`] 参照）。恒久除外ではなく層の割り当てを
-//!   変えた実例であり、Viewport / ViewportPositioner / Arrow とは扱いを
-//!   分ける。
+//!   分離で扱う（[`indicator`] 参照）。Viewport / ViewportPositioner /
+//!   Arrow とは扱いが異なる。
 //! - **配置**: Radix は List を `div` で包んで Indicator を track の
 //!   兄弟として置くが、本モジュールの `list` は素の `<ul>` であるため
 //!   （[`list`]）、[`indicator`] は Radix と異なり [`root`] 直下・[`list`]
 //!   の後ろに置く（[`indicator`] rustdoc 参照）。
-//! - **Sub（入れ子ナビゲーション）**: 状態機械の入れ子は本イシューの範囲外。
+//! - **Sub（入れ子ナビゲーション）**: 状態機械の入れ子は範囲外。
 //! - **hover/delay による自動 open・open-follows-focus・typeahead**:
 //!   `crates/wasm-full/src/keynav.rs` のキーボード操作節（下記）参照。クリック
 //!   起点の開閉のみをサポートし、ホバーでの自動展開は実装しない。
@@ -117,16 +113,16 @@
 //!
 //! - **`data-motion`・viewport 寸法測定**: 上記のとおり §3.25 規則 2 により
 //!   headless 層へ置かない。
-//! - **Viewport / Sub\* パーツ**: 上記「意図的な差分」参照（Indicator は
-//!   #2187 で解消済み、[`indicator`] 参照）。
+//! - **Viewport / Sub\* パーツ**: 上記「意図的な差分」参照
+//!   （Indicator は [`indicator`] 参照）。
 //! - **[`indicator`] の実座標追従**（Trigger 矩形の計測・
 //!   `--fandhe-navigation-menu-indicator-*` の書き込み・スクロール/
 //!   リサイズ再計算）: `fandhe-frontend-wasm-full` の責務（イシュー
-//!   #2208/#2209 系と同じ機構の後続、本イシューの範囲外）。
+//!   #2208/#2209 系と同じ機構の後続）。
 //! - **キーボード操作の実 DOM 配線**（矢印キー・Escape・フォーカス移動）:
 //!   `fandhe-frontend-wasm-full` の責務（[`crate::menubar`](mod@crate::menubar)/
 //!   [`crate::toolbar`](mod@crate::toolbar) と同じ扱い）。`crates/wasm-full/src/keynav.rs`
-//!   （イシュー #1075）で実装済み。[`NavigationMenuProps::orientation`] が
+//!   で実装済み。[`NavigationMenuProps::orientation`] が
 //!   出力する `data-orientation`（SSR 静的属性）は同モジュールの
 //!   `handle_navigation_menu_trigger_keydown` が矢印キーの向き判定に読む
 //!   （[`crate::accordion`](mod@crate::accordion) の同種記述と同型）。
@@ -411,35 +407,27 @@ pub fn content<'a>(
     ANATOMY.part("content", "div", merged, children)
 }
 
-/// `indicator` パーツ（`span`）。イシュー #2187 で新設（Radix
-/// `NavigationMenuIndicator` 相当、開いている Trigger の下でスライドする
-/// ポインタ）。ark-ui には対応物がない。
+/// `indicator` パーツ（`span`）。Radix `NavigationMenuIndicator` 相当（開いている
+/// Trigger の下でスライドするポインタ。ark-ui には対応物がない）。
 ///
-/// [`item_indicator`] が項目ごとに置く装飾パーツであるのに対し、本パーツは
-/// **[`root`] 直下・[`list`] の後ろ（兄弟）** に 1 つだけ置くルートレベルの
-/// 装飾パーツである。`list` は素の `<ul>` であり `<span>` を直下に置くと
-/// HTML content model 違反になるため、参考サイト（Radix は `List` を
-/// `div` で包んで track を兄弟配置している）とは異なり root 直下配置とする
-/// （意図的な差分。モジュール冒頭「参考サイト（Radix Primitives /
-/// ark-ui）との意図的な差分」節参照）。
-///
-/// 装飾用の視覚要素であり、支援技術へは [`trigger`] の `aria-expanded` から
-/// 開閉状態が既に伝わるため常時 `aria-hidden="true"` を固定付与する
-/// （[`item_indicator`] と同じ判断）。`state` が [`OpenState::Closed`]
-/// （どの項目も開いていない）のとき `hidden` 存在属性を付与する（指す対象が
-/// 無い状態で位置不定の要素を表示しない fail-safe、[`crate::tabs`](mod@crate::tabs) の
-/// ルートレベル `indicator` と同じ判断）。`value` は `Some` のときのみ
-/// `data-value` として出力し、開いている項目値を構造情報として伝える
-/// （実座標の計測値ではない。将来の wasm 配線が追従先 Trigger を
-/// `[data-part="trigger"][data-value=…]` で特定するための入力）。
+/// [`item_indicator`] が項目ごとの装飾パーツであるのに対し、本パーツは
+/// **[`root`] 直下・[`list`] の後ろ（兄弟）** に 1 つだけ置く。`list` は素の
+/// `<ul>` で `<span>` を直下に置くと HTML content model 違反になるため、
+/// Radix（`List` を `div` で包んで track を兄弟配置）とは異なり root 直下配置
+/// とする（モジュール冒頭「参考サイト（Radix Primitives / ark-ui）との意図的な
+/// 差分」節参照）。装飾用のため常時 `aria-hidden="true"` を固定付与する（開閉状態は [`trigger`]
+/// の `aria-expanded` が伝える。[`item_indicator`] と同じ判断）。`state` が
+/// [`OpenState::Closed`] のとき `hidden` 存在属性を付与する（指す対象が無い状態で
+/// 位置不定の要素を表示しない fail-safe。[`crate::tabs`](mod@crate::tabs) と同じ判断）。
+/// `value` は `Some` のときのみ `data-value` として出力する（追従先 Trigger を
+/// `[data-part="trigger"][data-value=…]` で特定するための入力。計測値ではない）。
 ///
 /// **`style` 属性は出力しない**（[`crate::tabs`](mod@crate::tabs) のルートレベル
-/// `indicator` とは意図的に異なる）。`--fandhe-` プレフィックスの CSS
-/// 変数命名契約は `fandhe-frontend-pre-styled-ui` 層の関心であり本層へ
-/// 持ち込まない。座標追従（`--fandhe-navigation-menu-indicator-*` への
-/// 実測値の書き込み）は `fandhe-frontend-wasm-full` の責務（イシュー
-/// #2208/#2209 系と同じ機構）であり本イシューの範囲外。JS 無効時の
-/// 非破綻は pre-styled 層の CSS 変数フォールバック（既定 `0px`）で保証する。
+/// `indicator` とは意図的に異なる）。`--fandhe-` の CSS 変数命名契約は
+/// `fandhe-frontend-pre-styled-ui` 層、座標追従
+/// （`--fandhe-navigation-menu-indicator-*` への書き込み）は
+/// `fandhe-frontend-wasm-full` の責務（#2208/#2209 系と同じ機構）。JS 無効時は
+/// pre-styled 層の CSS 変数フォールバック（既定 `0px`）で破綻しない。
 #[must_use]
 pub fn indicator<'a>(
     state: OpenState,
