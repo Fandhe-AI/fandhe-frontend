@@ -1,14 +1,11 @@
-//! DateInput（年・月・日セグメント入力）headless コンポーネント
-//! （イシュー #834、親トラッキング #832。イシュー #1626 で ark-ui
-//! （zag.js `date-input` machine）の Data Attributes 表・キーボード操作・
-//! WAI-ARIA と突合し、`data-*` 語彙・dispatch 語彙を是正した）。
+//! DateInput（年・月・日セグメント入力）headless コンポーネント。
 //!
-//! ark-ui の DateInput 相当を、Root / Label / Control / SegmentGroup /
-//! Segment / HiddenInput の 6 anatomy パーツと、セグメントごとの値・
-//! フォーカス位置を持つ独自の値状態機械 [`DateInput`] として提供する。
-//! 暦計算そのもの（うるう年・月ごとの日数・ISO 8601 パース）は
-//! [`crate::date`]（イシュー #833）へ全面的に委譲し、本モジュールは
-//! セグメント単位の SSR マークアップ・dispatch・hydration のみを担う。
+//! ark-ui（zag.js `date-input` machine）の Data Attributes 表・キーボード操作・
+//! WAI-ARIA と突合した `data-*` 語彙・dispatch 語彙で、Root / Label / Control /
+//! SegmentGroup / Segment / HiddenInput の 6 anatomy パーツと、セグメントごとの
+//! 値・フォーカス位置を持つ独自の値状態機械 [`DateInput`] を提供する。
+//! 暦計算（うるう年・月ごとの日数・ISO 8601 パース）は [`crate::date`] へ全面的に
+//! 委譲し、本モジュールはセグメント単位の SSR マークアップ・dispatch・hydration のみを担う。
 //!
 //! # `date_input::segment_group` と `crate::segment_group` の違い
 //!
@@ -16,17 +13,16 @@
 //! 1 パーツ（Year/Month/Day セグメントのコンテナ）であり、独立した
 //! headless コンポーネントである [`crate::segment_group::SegmentGroup`]
 //! （segmented control、`data-scope="segment-group"`）とは anatomy の
-//! スコープも状態機械も完全に別物である。同名だが無関係の 2 者である
-//! ことを呼び出し側は混同しないこと。
+//! スコープも状態機械も完全に別物である。呼び出し側は混同しないこと。
 //!
 //! # 独自状態機械にした理由
 //!
 //! [`crate::state`] の既存語彙（`Disclosure`/`SingleSelect`/`MultiSelect`/
-//! `Checkable`/`TextInput`）はいずれも「年・月・日の 3 つの数値スロット +
-//! フォーカス位置」という形の状態を表現できない。[`crate::pin_input::PinInput`]/
-//! [`crate::number_input::NumberInput`] と同じ判断（両モジュール rustdoc
-//! 参照）で、本モジュールも [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装する。
+//! `Checkable`/`TextInput`）は「年・月・日の 3 つの数値スロット + フォーカス
+//! 位置」を表現できない。[`crate::pin_input::PinInput`]/
+//! [`crate::number_input::NumberInput`] と同じ判断で、
+//! [`fandhe_frontend_interactive::Component`]/[`fandhe_frontend_interactive::Hydrate`]
+//! を直接実装する。
 //!
 //! # 呼び出し文脈
 //!
@@ -47,10 +43,8 @@
 //! セグメントすべてが充足したときのみ [`crate::date::PlainDate::new`] で
 //! 実在する日付か検証し、`2/30` のような存在しない日付は
 //! [`DateInput::value`] が `None` を返す（[`DateInput::is_invalid`] が
-//! `true` になり [`hidden_input`] は空値を出力する。**セグメント自体の値は
-//! 破棄しない**。これは Web フォームで「不正な入力を可視化しつつユーザーに
-//! 訂正させる」UX を優先する意図的な設計であり、hydration 側もこの部分的に
-//! 不正な状態をそのまま復元する契約とする、下記「hydration 契約」参照）。
+//! `true` になり [`hidden_input`] は空値を出力する）。**セグメント自体の値は
+//! 破棄しない**（不正入力を可視化して訂正させる意図的な設計）。
 //!
 //! # hydration 契約
 //!
@@ -59,29 +53,27 @@
 //!   （年 `0..=9999`・月 `1..=12`・日 `1..=31`）を外れる値、パース不能な
 //!   文字列のみを [`HydrateError::InvalidValue`] として拒否する**。年月日の
 //!   組み合わせとして存在しない日付（`2024-02-30` 等）は構造的には妥当な
-//!   3 整数の組であるため hydration としては受理し、[`DateInput::is_invalid`]
-//!   が `true` を返す状態としてそのまま復元する（モジュール doc「fail-closed
-//!   な日付検証」参照。この点は「値そのものが破損している」
-//!   [`crate::number_input::NumberInput`] の非有限値拒否とは性質が異なる）。
+//!   3 整数の組であるため受理し、[`DateInput::is_invalid`] が `true` を
+//!   返す状態としてそのまま復元する（モジュール doc「fail-closed な日付検証」
+//!   参照。「値そのものが破損している」[`crate::number_input::NumberInput`] の
+//!   非有限値拒否とは性質が異なる）。
 //! - `data-hydrate-min`/`-max` は ISO 8601 文字列（未指定は予約値
 //!   `"none"`）。パース不能な文字列は拒否し、両方が指定されていて
 //!   `min > max` の場合も拒否する（fail-closed、値の入れ替えはしない。
-//!   [`crate::number_input::NumberInput`] の hydration が `min > max` を
-//!   拒否するのと同じ契約）。
+//!   [`crate::number_input::NumberInput`] の hydration と同じ契約）。
 //! - `focused`（キーボードフォーカス位置という ephemeral な DOM 状態）は
 //!   [`crate::pin_input::PinInput`] と同じ理由で hydration では運ばない。
 //!
-//! # 参考サイトとの意図的な差分（イシュー #1626）
+//! # 参考サイトとの意図的な差分
 //!
 //! ark-ui（zag.js `date-input` machine、`packages/machines/date-input/src/
-//! date-input.connect.ts`/`date-input.machine.ts` を一次情報とした）との
-//! 突合で、以下は意図的に合わせなかった:
+//! date-input.connect.ts`/`date-input.machine.ts`）との突合で、以下は意図的に
+//! 合わせなかった:
 //!
 //! - **`contenteditable`/`enterkeyhint`/`autocomplete`/`spellcheck`/
-//!   `autocorrect`**: zag はセグメントを `contenteditable` な要素として
-//!   実装するが、ハンドラ不在の静的 SSR でこれを付与すると状態機械の関知
-//!   しないテキスト変更をブラウザが許してしまう経路になる。DOM 編集挙動の
-//!   配線判断は `fandhe-frontend-wasm-full` 側に委ねる。
+//!   `autocorrect`**: zag は `contenteditable` な要素で実装するが、ハンドラ
+//!   不在の静的 SSR で付与すると状態機械の関知しないテキスト変更をブラウザが
+//!   許す経路になる。DOM 編集挙動の配線判断は `fandhe-frontend-wasm-full` 側に委ねる。
 //! - **未入力セグメントでの ArrowUp/Down 初期値**: zag は今日の日付
 //!   （`placeholderValue`）を基点にするが、本クレートは決定性優先で時計を
 //!   持たない。未入力 + Increment はその segment の最小値、未入力 +
@@ -101,7 +93,7 @@
 //! - **PAGE_STEP の値**: zag ソースから grep で確認できなかったため、
 //!   react-aria `useDateSegment` の値（year=5/month=2/day=7）を暫定値として
 //!   採用する（`PAGE_STEP_YEAR`/`PAGE_STEP_MONTH`/`PAGE_STEP_DAY` の
-//!   doc コメント参照。未検証の暫定値である旨を明記する）。
+//!   doc コメント参照。未検証の暫定値）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -133,9 +125,9 @@
 //! - キーボード操作（ArrowUp/Down 等）の実 DOM 配線（他コンポーネント同様、
 //!   `fandhe-frontend-wasm-full` 側の後続責務）。
 //! - `placeholderValue`（呼び出し側が与える基準日）による未入力セグメント
-//!   初期化（イシュー #1626 では no-clock 固定規則を採用、上記参照）。
+//!   初期化（no-clock 固定規則を採用、上記参照）。
 //! - styled `pre-styled-ui::date_input::root` への `readonly`/`focused`
-//!   引数の露出（イシュー #1626、`crates/pre-styled-ui/src/date_input.rs`
+//!   引数の露出（`crates/pre-styled-ui/src/date_input.rs`
 //!   モジュール doc 参照）。
 
 use crate::anatomy::{anatomy, Anatomy};
@@ -1613,7 +1605,7 @@ mod tests {
         // この 30 は `[lo, hi]` の外側にある。increment は Ark UI
         // DateInput / react-aria DateField に合わせて先頭（1）へ wrap する
         // （剰余演算に base をそのまま渡すと 30 -> 2 のような直感に反する
-        // 結果になっていた回帰、イシュー #1626 レビュー指摘）。
+        // 結果になるため。回帰テスト）。
         let mut d = DateInput::new(Some(2024), Some(2), Some(30), None, None);
         dispatch(&mut d, "focus", "day");
         dispatch(&mut d, "increment", "");

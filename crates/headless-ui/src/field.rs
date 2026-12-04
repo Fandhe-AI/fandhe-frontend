@@ -1,4 +1,4 @@
-//! Field コンポーネント（イシュー #538、親 #534、祖父 #525）。
+//! Field コンポーネント。
 //!
 //! ark-ui の Field（`.claude/skills/ark-ui/references/components/form/field.md`）
 //! に倣い、フォーム入力（input/textarea/select）・ラベル・補助テキスト・
@@ -14,23 +14,21 @@
 //! # 状態機械を持たない理由
 //!
 //! [`crate::state::Disclosure`]/[`crate::state::SingleSelect`] は「開閉」
-//! 「単一選択」という時間変化する状態を持つコンポーネント（Collapsible/
-//! Accordion/Dialog/Popover/Tooltip 等）向けの共通状態機械である。Field の
-//! `invalid`/`disabled`/`required`/`readonly` はフォームバリデーション・
+//! 「単一選択」という時間変化する状態を持つコンポーネント向けの共通状態
+//! 機械である。Field の `invalid`/`disabled`/`required`/`readonly` は
 //! 呼び出し側アプリケーションが決める SSR 静的な props であり、Field 自身が
-//! 開閉のような内部状態遷移を持たない。そのため [`crate::tabs`](mod@crate::tabs) と同じく
-//! 「props から決定的にマークアップを組み立てる純粋関数群」として実装する
-//! （状態機械の適用対象外という判断は PR 本文にも明記する）。
+//! 内部状態遷移を持たない。そのため [`crate::tabs`](mod@crate::tabs) と同じく
+//! 「props から決定的にマークアップを組み立てる純粋関数群」として実装する。
 //!
 //! # 呼び出し文脈
 //!
 //! - 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
 //!   へ薄く委譲するのみで、独自の出力経路・独自のエスケープ処理は持たない。
-//! - styled 層（`fandhe-frontend-pre-styled-ui`、#546）は本モジュールが
+//! - styled 層（`fandhe-frontend-pre-styled-ui`）は本モジュールが
 //!   出力する `data-scope="field"`/`data-part="..."` セレクタを前提にスタイル
 //!   を当てる想定。
 //! - クライアント側バリデーション連動（invalid フラグの動的更新・dispatch
-//!   統合）は本イシューのスコープ外（後続イシュー・wasm 層の責務）。
+//!   統合）はスコープ外（後続イシュー・wasm 層の責務）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -75,13 +73,13 @@
 //! 2. **既存の読み上げ挙動を変えない**: 明示 `polite` を維持するため、
 //!    読み上げの割り込み度合いは従来どおりであり、ark-ui（zag.js Field
 //!    ErrorText）が出力する `id`/`aria-live="polite"`/`data-*` の部分集合
-//!    関係は本変更後も保たれる（純追加）。
+//!    関係は保たれる（純追加）。
 //! 3. **採らなかった代替案**: `role="alert"` のみ（明示 `aria-live` 削除・
 //!    assertive 化）は読み上げ挙動の破壊的変更になるため不採用。
 //!    `role="status"`（暗黙 polite 相当）は shadcn/ui が採る `alert`
 //!    ロール語彙とのパリティを満たさないため不採用。現状維持は
-//!    shadcn/ui 突合（PR #2147）が対象外として記録した差分を放置する
-//!    ことになるため見送らなかった。
+//!    shadcn/ui 突合が対象外として記録した差分を放置することになるため
+//!    採らない。
 //! 4. **`hidden` との相互作用**: `invalid=false` では `hidden` 存在属性に
 //!    より live region は不活性（読み上げなし）。SSR で `invalid=true`
 //!    のまま初期描画されるケースでは、一部支援技術がページ読み込み時に
@@ -92,8 +90,8 @@
 //!
 //! # shadcn/ui 突合による拡張パーツ（イシュー #2185）
 //!
-//! PR #2147（#2014 field の shadcn/ui 突合）で「対応する headless anatomy が
-//! 存在しない」として見送られていた shadcn/ui `FieldGroup`/`FieldContent`/
+//! 「対応する headless anatomy が存在しない」として見送られていた
+//! shadcn/ui `FieldGroup`/`FieldContent`/
 //! `FieldTitle`/テキスト付き `FieldSeparator` 相当を、ark-ui 8 パーツへの
 //! **純追加**として anatomy へ加える（一次参照軸は ark-ui のまま、`root`/
 //! `label`/`input`/`textarea`/`select`/`helper_text`/`error_text`/
@@ -268,8 +266,7 @@ impl FieldProps<'_> {
     /// ライフタイム `'a` に紐付けない（無名ライフタイムで受ける）。これに
     /// より [`input`]/[`textarea`]/[`select`] を [`root`]/[`label`] と同じ
     /// `&FieldProps<'_>` で受けられ、長寿命の props と短寿命の
-    /// `extra_attrs` を組み合わせても不要な借用チェッカーエラーに当たらない
-    /// （PR #567 レビュー指摘の是正）。
+    /// `extra_attrs` を組み合わせても不要な借用チェッカーエラーに当たらない。
     fn control_attrs<'a>(
         &self,
         kind: ControlKind,
@@ -481,11 +478,10 @@ pub fn helper_text(props: &FieldProps<'_>, attrs: Vec<(&str, &str)>, children: V
 /// 「`role="alert"` の採用（イシュー #2184）」節を参照）。
 ///
 /// タグは `span`（phrasing content）ではなく `div`（flow content）とする。
-/// 呼び出し側（pre-styled-ui の shadcn/ui 突合、イシュー #2014）が複数
+/// 呼び出し側（pre-styled-ui の shadcn/ui 突合）が複数
 /// エラーメッセージを `<ul>`/`<li>` として children に渡す運用に対応する
 /// ため、`<ul>` を子に持てる HTML コンテンツモデルが必要（`span` の
-/// phrasing content には `ul` を含められない、PR #2147 codex-review 指摘の
-/// 是正）。
+/// phrasing content には `ul` を含められない）。
 #[must_use]
 pub fn error_text(props: &FieldProps<'_>, attrs: Vec<(&str, &str)>, children: Vec<Node>) -> Node {
     let error_id = props.error_text_id();

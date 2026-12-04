@@ -1,4 +1,4 @@
-//! Editable（インプレース編集）headless コンポーネント（イシュー #745、親 #736）。
+//! Editable（インプレース編集）headless コンポーネント。
 //!
 //! ark-ui の Editable
 //!（`.claude/skills/ark-ui/references/components/form/editable.md`）を参考に、
@@ -34,8 +34,8 @@
 //! 不変条件を保つ（[`Editable::new`]/`"submit"`/`"cancel"` のいずれの経路でも
 //! 維持する）。これにより [`Editable::current_text`]（表示すべき文字列を
 //! モードに応じて選ぶヘルパ）が単純になり、hydration ラウンドトリップの
-//! 一貫性も保ちやすくなる（`draft` は編集中の作業値としてのみ意味を持ち、
-//! プレビュー復帰後は確定値と一致させておく）。改ざん耐性のため
+//! 一貫性も保ちやすくなる（`draft` は編集中の作業値としてのみ意味を持つ）。
+//! 改ざん耐性のため
 //! [`Editable::from_hydration_attrs`] も `mode="preview"` かつ `draft`/
 //! `value` が不一致な入力を [`HydrateError::InvalidValue`] で拒否し、
 //! hydration パスだけがこの不変条件の抜け穴にならないようにする。
@@ -43,26 +43,22 @@
 //! # dispatch の no-op 判断がすべて `update()` 側にある理由
 //!
 //! [`Component::decode_action`] は関連関数（`&self` を取らない）であるため、
-//! 現在の `mode`/`max_length` を参照できない。したがって
-//! [`crate::number_input::NumberInput`]（decode_action が payload 単体の
-//! 妥当性のみで判定できる）と異なり、Editable の「`edit` 中の `\"edit\"`
+//! 現在の `mode`/`max_length` を参照できない。そのため「`edit` 中の `\"edit\"`
 //! 再送は無視」「`preview` 中の `\"set\"` は無視」「`max_length` 超過の
 //! `\"set\"` は無視」という状態依存の no-op 判断はすべて
 //! [`Component::update`] 側に置く。[`fandhe_frontend_interactive::dispatch`]
 //! はこれらの no-op ケースでも（アクション名自体は既知のため）`true` を
-//! 返す点が [`crate::number_input::NumberInput`] の「未知/不正 payload は
-//! `decode_action` が `None` を返し `dispatch` が `false` になる」設計との
-//! 違いであり、意図的な差異である。
+//! 返す。decode_action が payload 単体で判定でき、不正 payload で `dispatch`
+//! が `false` になる [`crate::number_input::NumberInput`] との意図的な差異である。
 //!
 //! # `data-activation-mode`/`data-submit-mode`（SSR 静的ヒント）
 //!
 //! [`EditableActivationMode`]/[`EditableSubmitMode`] は [`crate::tabs`](mod@crate::tabs) の
 //! `data-activation-mode` と同型の、クライアントランタイム向け SSR 静的
-//! ヒントである。状態機械（[`Editable`]）のフィールドには含めず、
-//! [`root`]/[`Editable::root`] の呼び出しごとの引数として渡す（値は
-//! 呼び出しの都度固定され、`dispatch`/hydration では変化しない静的設定の
-//! ため）。実際の起動方式（focus/dblclick）・確定方式（Enter/Blur/Both）の
-//! DOM 配線は本モジュールのスコープ外（下記「スコープ外」節参照）。
+//! ヒントである。`dispatch`/hydration で変化しない静的設定のため、状態機械
+//! （[`Editable`]）のフィールドには含めず、[`root`]/[`Editable::root`] の
+//! 引数として渡す。実際の起動方式（focus/dblclick）・確定方式
+//! （Enter/Blur/Both）の DOM 配線はスコープ外（下記「スコープ外」節参照）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -93,7 +89,7 @@
 //! - **autoResize**（`area`/`input` の自動幅調整）: 同じく wasm-full 側の
 //!   後続責務。
 //!
-//! # キーボード操作（ark-ui Keyboard Support 表との突合、イシュー #1606）
+//! # キーボード操作（ark-ui Keyboard Support 表との突合）
 //!
 //! | キー | 対象 | 挙動 |
 //! |---|---|---|
@@ -106,10 +102,10 @@
 //! （上記「スコープ外」節参照）であり、本節は `dispatch` 契約とキーの対応関係
 //! のみを固定する。
 //!
-//! # 参照突合（イシュー #1606、ark-ui との `data-*`/ARIA 差分是正）
+//! # 参照突合（ark-ui との `data-*`/ARIA 差分）
 //!
-//! ark-ui の Editable Data Attributes 表・Keyboard Support 表と突合し、以下を
-//! 追加した:
+//! ark-ui の Editable Data Attributes 表・Keyboard Support 表との突合で、
+//! 以下を追加している:
 //!
 //! - [`label`]/[`area`]/[`preview`]/[`input`] へ `data-invalid`（[`EditableInputFlags::invalid`]
 //!   経由）、[`label`] へ `data-required` を追加（ark-ui の label が
@@ -906,7 +902,7 @@ impl Hydrate for Editable {
             }
         }
 
-        // Bugbot 指摘対応（Medium、PR #792）: モジュール doc（本ファイル冒頭
+        // モジュール doc（本ファイル冒頭
         // 「`value`/`draft` の不変条件」節）が定める「`mode == Preview` の
         // とき常に `draft == value`」は `new`/`"submit"`/`"cancel"` の各経路
         // では機械的に保たれるが、hydration パスは改ざんされた属性を
@@ -1431,7 +1427,7 @@ mod tests {
 
     #[test]
     fn new_truncates_over_long_initial_value_to_max_length() {
-        // Bugbot 指摘対応（Medium、PR #792）: `Editable::new` は
+        // `Editable::new` は
         // `NumberInput::new`/`TagsInput::new` と同様に構築時点で
         // `max_length` を強制する。over-long な初期値で構築しても
         // `value`/`draft` が矛盾した `maxlength` を出力せず、
@@ -1651,7 +1647,7 @@ mod tests {
         assert!(matches!(err, HydrateError::InvalidValue { .. }));
     }
 
-    // Bugbot 指摘対応（Medium、PR #792）回帰: `mode="preview"` かつ
+    // 回帰: `mode="preview"` かつ
     // `draft != value` の改ざん入力は、モジュール doc が定める
     // 「preview 中は常に draft == value」の不変条件違反として拒否する
     // （`new`/`"submit"`/`"cancel"` はこの組み合わせを構造上作れないが、

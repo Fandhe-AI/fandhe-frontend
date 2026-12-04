@@ -1,4 +1,4 @@
-//! Fieldset コンポーネント（イシュー #602、親 #578）。
+//! Fieldset コンポーネント。
 //!
 //! ark-ui の Fieldset（`.claude/skills/ark-ui/references/components/form/fieldset.md`）
 //! に倣い、複数の [`crate::field`] をグループ化するネイティブ `<fieldset>`/
@@ -16,7 +16,7 @@
 //! `invalid` は呼び出し側アプリケーションが決める SSR 静的な props であり、
 //! Fieldset 自身が開閉のような内部状態遷移を持たない。ark-ui の
 //! `RootProvider`/`useFieldset` 相当（動的な状態共有）は本 SSR 純関数方式では
-//! 非適用（out-of-scope-tracking 対応、PR 本文に記録）。
+//! 非適用（out-of-scope-tracking 対応）。
 //!
 //! # legend 連携
 //!
@@ -31,13 +31,13 @@
 //!   へ薄く委譲するのみで、独自の出力経路・独自のエスケープ処理は持たない。
 //! - styled 層（`fandhe-frontend-pre-styled-ui`）は本モジュールが出力する
 //!   `data-scope="fieldset"`/`data-part="..."` セレクタを前提にスタイルを
-//!   当てる想定（#603 系、本イシューのスコープ外）。
+//!   当てる想定（#603 系、スコープ外）。
 //!
-//! # legend variant（イシュー #2214）
+//! # legend variant
 //!
 //! shadcn/ui `field.tsx` の `FieldLegend` は `variant`（`legend` = 大 /
 //! `label` = 小）の 2 段見出しを持つ。本クレートは [`crate::dialog::close_trigger_with_variant`]
-//! （イシュー #2193）と同型のパターンで [`legend_with_variant`] を追加し、
+//! と同型のパターンで [`legend_with_variant`] を追加し、
 //! `data-variant`（[`LegendVariant`]）という**語彙のみ**を出力する。実際の
 //! フォントサイズ切り替え（装飾）は `fandhe-frontend-pre-styled-ui` の
 //! recipe 側の責務とし、本モジュールへは持ち込まない

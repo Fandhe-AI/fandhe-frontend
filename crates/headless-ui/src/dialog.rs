@@ -1,9 +1,9 @@
-//! Dialog（モーダルダイアログ）headless コンポーネント（イシュー #531、親 #530）。
+//! Dialog（モーダルダイアログ）headless コンポーネント。
 //!
 //! ark-ui の Dialog
 //!（`.claude/skills/ark-ui/references/components/overlays/dialog.md`）を
 //! 参考に、Root / Trigger / Backdrop / Positioner / Content / Title /
-//! Description / CloseTrigger の 8 anatomy パーツと、Phase 1（#524）の
+//! Description / CloseTrigger の 8 anatomy パーツと、
 //! [`crate::state::Disclosure`] を埋め込んだ開閉状態機械 [`Dialog`] を提供する。
 //!
 //! # 呼び出し文脈
@@ -12,7 +12,7 @@
 //! CSR/hydration は [`Dialog`]（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#546〜）が本モジュールを呼んでスタイル済み
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
 //! Dialog を組み立てる想定である。
 //!
 //! # スコープ外（out-of-scope-tracking 対応）
@@ -25,9 +25,9 @@
 //! Escape キーでの閉鎖・外側クリックでの閉鎖・フォーカストラップ・閉鎖時の
 //! trigger へのフォーカス復帰・click → dispatch 配線は本モジュールが属性を
 //! 出力するのみで、実 DOM 配線は `fandhe-frontend-wasm-full`（
-//! `overlay::close_on_escape_for`/`close_on_interact_outside_for`〔#585〕・
-//! `focus_trap`〔#586〕・`headless` の part → action 対応表）が担う
-//! （イシュー #1638 で確認・文書化）。オプトアウト/オプトインは [`content`]
+//! `overlay::close_on_escape_for`/`close_on_interact_outside_for`・
+//! `focus_trap`・`headless` の part → action 対応表）が担う。
+//! オプトアウト/オプトインは [`content`]
 //! の `attrs` 経由で以下の `data-close-on-*` を渡す（`"false"` リテラルの
 //! ときのみ無効化し、それ以外は既定へフォールバックする fail-closed
 //! 規則）:
@@ -36,7 +36,7 @@
 //! - `data-close-on-interact-outside="false"`: 外側クリックでの閉鎖を
 //!   無効化する（`role="alertdialog"` のときは既定で無効）。右クリック・
 //!   ctrl+左クリックの外側 pointerdown は opt-out 属性の有無によらず常に
-//!   閉鎖しない（イシュー #2194、下記「shadcn/ui（Radix Primitives）a11y
+//!   閉鎖しない（下記「shadcn/ui（Radix Primitives）a11y
 //!   チェックリストとの突合」節 D6 参照）。
 //!
 //! `data-autofocus` はフォーカストラップの初期フォーカス先を指定する
@@ -46,10 +46,10 @@
 //! `initial_focus_index` はその候補の属性のみを参照するため、`content`
 //! 自身に付けても初期フォーカス先には反映されない）。
 //!
-//! # 参考サイトとの意図的な差分（イシュー #1638 で参照突合）
+//! # 参考サイトとの意図的な差分
 //!
-//! ark-ui（zag `dialog.connect.ts`）・Radix Primitives・chakra-ui と突合した
-//! 結果、anatomy（8 パート）・`data-state` 語彙（`open`/`closed`）は一致して
+//! ark-ui（zag `dialog.connect.ts`）・Radix Primitives・chakra-ui との突合で、
+//! anatomy（8 パート）・`data-state` 語彙（`open`/`closed`）は一致して
 //! おり、以下の差分は意図的に合わせない:
 //!
 //! - **DOM 上の `root` パート**: zag の `Dialog.Root` は context のみで DOM を
@@ -58,7 +58,7 @@
 //! - **`positioner` の `data-state` + `hidden`**: zag は `pointer-events` の
 //!   インラインスタイルで代替するが、headless-ui はスタイルを出力しないため
 //!   JS なし SSR での閉状態表現として維持する（`crates/pre-styled-ui`
-//!   の recipe が `positioner[hidden]` に依存する、PR #575 参照）。
+//!   の recipe が `positioner[hidden]` に依存する）。
 //! - **trigger の `data-ownedby`/`data-value`/`data-current`**（zag の複数
 //!   トリガー識別）: `aria-controls` による id 関連付けが同等の役割を担うため
 //!   不採用。
@@ -71,13 +71,12 @@
 //!   と [`close_trigger`] と素の `button` で構成でき、ark-ui にも該当パートは
 //!   無いため不採用（Themes 側 alert-dialog 設計イシュー #1675 へ申し送り）。
 //! - **shadcn/ui `DialogClose`**（footer 内の平文ボタンとして再利用できる
-//!   close トリガー）: イシュー #2193 で [`close_trigger_with_variant`] を
-//!   追加して対応した。`data-variant`（[`CloseTriggerVariant`]）を
+//!   close トリガー）: [`close_trigger_with_variant`] で対応する。`data-variant`（[`CloseTriggerVariant`]）を
 //!   headless 側が語彙として出力し、`fandhe-frontend-pre-styled-ui` の
 //!   recipe が見た目（アイコン専用 vs 平文ボタン）を選択する（既存
 //!   [`close_trigger`] はアイコン専用契約を維持する既定であり出力は不変）。
 //!
-//! # shadcn/ui（Radix Primitives）a11y チェックリストとの突合（イシュー #2194）
+//! # shadcn/ui（Radix Primitives）a11y チェックリストとの突合
 //!
 //! 挙動の正は shadcn/ui v4 `radix` バリアント = Radix Primitives
 //! （`docs/design/radix-primitives-inventory.md`）。Base UI バリアントは
@@ -93,23 +92,22 @@
 //! | D3 | 閉鎖時のフォーカス復帰 | trigger | push 時 `activeElement`（無ければ trigger） | 一致 |
 //! | D4 | Escape 閉鎖（最上位のみ） | 最上位レイヤーのみ | `overlay::escape_close_index` 最上位のみ | 一致 |
 //! | D5 | 外側 pointerdown で閉鎖 | `onPointerDownOutside` | `overlay::outside_close_indices` | 一致 |
-//! | D6 | 右クリック/ctrl+左クリックの外側 pointerdown | 閉鎖しない（`isRightClick`） | `overlay::OverlayKind::ignores_non_primary_outside_pointer` で閉鎖しない | **実装**（イシュー #2194） |
+//! | D6 | 右クリック/ctrl+左クリックの外側 pointerdown | 閉鎖しない（`isRightClick`） | `overlay::OverlayKind::ignores_non_primary_outside_pointer` で閉鎖しない | **実装** |
 //! | D7 | `role="alertdialog"` の外側クリック | 閉鎖しない | `close_on_interact_outside_for` 既定 false | 一致 |
-//! | D8 | AlertDialog の初期フォーカス | Cancel ボタン | 先頭 tabbable（`data-autofocus` を Cancel へ付ければ同等） | 意図的差分（#1638 判断を維持） |
+//! | D8 | AlertDialog の初期フォーカス | Cancel ボタン | 先頭 tabbable（`data-autofocus` を Cancel へ付ければ同等） | 意図的差分 |
 //! | D9 | focusout 外側の引き戻し | FocusScope が focusin/focusout で引き戻す | Tab 経路のみ遮断 | 見送り（保留、`docs/policy/intentional-non-adoption.md` §7） |
 //! | D10 | 背景の `aria-hidden`/`inert` 化 | `hideOthers` | なし（`aria-modal="true"` で AT は外側を無視） | 見送り（保留、同 §7） |
 //! | D11 | body スクロールロック/`pointer-events:none` | あり | なし | 見送り（保留。§3.25 規則 2 の装飾関心） |
-//! | D12 | Portal | あり | 不採用済み（#1638、§3.25 規則 2） | 意図的差分（既記録） |
+//! | D12 | Portal | あり | 不採用済み（§3.25 規則 2） | 意図的差分（既記録） |
 //! | D13 | touch 時の pointerdown 後 click 待ち | あり | pointerdown で即判定 | 意図的差分（決定性優先） |
 //! | D14 | D1〜D7 の `wire_headless_component` への自動統合 | `<Dialog>` を置くだけ | `push_trap`/`push_overlay` はアプリ側契約のまま未統合 | 見送り（保留、同 §7） |
 //!
 //! D6 は `OverlayKind::ignores_non_primary_outside_pointer`
 //! （`fandhe-frontend-wasm-full` の `overlay.rs`、本クレートは依存しないため
-//! 意図的にリンクしない平文参照）として実装した（headless-ui 自体はコード
-//! 変更なし。属性出力は変わらず、`content` の `role`/`data-*` はこの節の
-//! 前段落で説明した通り）。適用範囲は Dialog と Command（command palette の
+//! 意図的にリンクしない平文参照）で実装しており、headless-ui の属性出力には
+//! 影響しない（`content` の `role`/`data-*` は前段落のとおり）。適用範囲は Dialog と Command（command palette の
 //! dialog パターン）に限定し、Menu/Popover/NavigationMenu/Menubar/
-//! ActionBar/Tooltip の外側 pointerdown 判定は変更していない。
+//! ActionBar/Tooltip の外側 pointerdown 判定は対象外とする。
 //!
 //! # セキュリティ不変条件
 //!
@@ -125,8 +123,8 @@
 //!   [`DialogRole`] に一元化し、任意文字列は受け付けない。
 //! - hydration 属性（`data-hydrate-state`）はクライアント側で改ざんされうる
 //!   入力として扱う。[`Dialog`] の [`fandhe_frontend_interactive::Hydrate`]
-//!   実装は [`crate::state::Disclosure`] へ全委譲することで、panic せず
-//!   `HydrateError` を返す既存保証をそのまま継承する。
+//!   実装は [`crate::state::Disclosure`] へ全委譲し、panic せず
+//!   `HydrateError` を返す保証を継承する。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{
@@ -324,12 +322,11 @@ pub struct ContentIds<'a> {
 /// `focus_trap::focus_content_itself` はハイドレーション後に tabbable な
 /// 子孫が無い場合の代替フォーカス先として同属性を動的にも付与しており、
 /// 本関数が SSR 時点から固定付与することで SSR 出力とハイドレーション後の
-/// 出力が一致する（イシュー #1638）。呼び出し側 `attrs` に `tabindex`
+/// 出力が一致する。呼び出し側 `attrs` に `tabindex`
 /// （大文字小文字を無視）が含まれる場合は `drop_tabindex_attr` で除去
 /// してから合成する。除去しないと SSR は同名属性を重複出力して先頭の
 /// `-1` が有効になる一方、wasm-client の `keyed_dom` は `set_attribute`
-/// の後勝ちで呼び出し側の値が有効になり、描画経路間で結果が食い違う
-/// （PR #1910 codex-review 指摘）。
+/// の後勝ちで呼び出し側の値が有効になり、描画経路間で結果が食い違うため。
 #[must_use]
 pub fn content<'a>(
     state: OpenState,
@@ -721,10 +718,9 @@ mod tests {
     #[test]
     fn content_drops_caller_tabindex_to_keep_fixed_minus_one() {
         // 呼び出し側 attrs に tabindex（大文字小文字違い含む）を渡しても
-        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（PR #1910
-        // codex-review 指摘: 除去しないと SSR は重複属性を出力し、
-        // wasm-client の set_attribute は後勝ちで呼び出し側の値が有効に
-        // なり描画経路間で結果が食い違う）。
+        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（除去しないと
+        // SSR は重複属性を出力し、wasm-client の set_attribute は後勝ちで
+        // 呼び出し側の値が有効になり描画経路間で結果が食い違う）。
         let rendered = render(&content(
             OpenState::Open,
             DialogRole::Dialog,
