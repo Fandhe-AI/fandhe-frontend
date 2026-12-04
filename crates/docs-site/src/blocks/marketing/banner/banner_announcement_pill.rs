@@ -1,65 +1,22 @@
-//! `banner-announcement-pill` block（イシュー #2739。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、Phase 1 親 #2738「マーケティング A」の
-//! block の 1 つ）。
+//! `banner-announcement-pill` block（Marketing / Banner カテゴリ）。中央寄せの角丸ピルによる告知リンク。
 //!
 //! # レイアウト
-//!
-//! 中央寄せの角丸ピル 1 個の中に、短い告知文と矢印アイコンを横並びに
-//! 置く。ピル全体を 1 個のリンクにする。2 つのバリエーション（基準形＝
-//! ピルだけの告知リンク／利用者の声を示す重なりアバター群付き）を、
-//! 明暗 2 種の見た目とあわせて計 4 パターン Demo に並べる。参照元
-//! （private 素材）の文言・配色・装飾・アイコンは持ち込まず、独自の
-//! 抽象図形と英語ダミー文言のみで構成する。
-//!
-//! # 使用部品
-//!
-//! `link`（ピル本体、1 個のクリック可能領域） / `icon`（矢印、自作幾何
-//! SVG） / `avatar`（重なりアバター群、[`crate::blocks::dummy_assets`] の
-//! 架空素材）の 3 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! 中央寄せの角丸ピル 1 個の中に短い告知文と矢印アイコンを横並びに置き、ピル全体を 1 個のリンクにする。
+//! 2 バリエーション（基準形／重なりアバター群付き）を明暗 2 種とあわせて計 4 パターン Demo に並べる。参照元（private 素材）の文言・配色・装飾・アイコンは持ち込まず、独自の抽象図形と英語ダミー文言のみで構成する。
+//! 使用部品は `link`（ピル本体）/ `icon`（矢印、自作幾何 SVG）/ `avatar`（重なりアバター群、[`crate::blocks::dummy_assets`] の架空素材）の 3 部品で、[`BLOCK`] の `parts` と一致させる契約。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `link::root`/`icon::icon`/`avatar::root` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、これら
-//! 3 パーツへの Demo 固有スタイルは `data-blocks-banner-announcement-
-//! pill-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する
-//! （`footer_newsletter`/`testimonials_stack` と同型の判断）。一方 Demo
-//! 骨格を組む素の `div`/`span`/`avatar::group` には `class` がそのまま
-//! 効くため、それらは従来どおり `.blocks-banner-announcement-pill-*`
-//! クラスセレクタを使う。
-//!
+//! `link::root`/`icon::icon`/`avatar::root` は `drop_class_attr` で呼び出し側 `class` を除去するため、これら 3 パーツへの Demo 固有スタイルは
+//! `data-blocks-banner-announcement-pill-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div`/`span`/`avatar::group` は `.blocks-banner-announcement-pill-*` クラスを使う。
+//! 明暗 2 種はトークン反転で表す。テーマ切り替え（`:root[data-theme="dark"]`/`prefers-color-scheme`）は `:root` にしか効かず同一ページで明暗を同時に見せられないため、
+//! `data-blocks-banner-announcement-pill-surface="dark"` の面で `background: var(--fandhe-color-fg)` / `color: var(--fandhe-color-bg)` へ反転する（dark テーマ閲覧時に明暗が入れ替わるのは許容済み）。
 //! # `href` に絶対 URL を使う理由
-//!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取らないため、
-//! サイト内の絶対パスをリンク先にできない。`linkcheck::check_links` は
-//! fragment のみの `href="#"`（対応する id が無い場合）を broken として
-//! fail-closed に検知するため、`footer_newsletter`/`footer_sticky_reveal`
-//! と同じ判断でリポジトリの絶対 URL（[`REPO`]）をリンク先の定数にする。
-//!
-//! # 明暗 2 種をトークン反転で表現する理由
-//!
-//! docs サイトのテーマ切り替え（`:root[data-theme="dark"]`/
-//! `prefers-color-scheme`）は `:root` にのみ効くため、同一ページ内で
-//! 「明るい面」「暗い面」を同時に見せることはできない。本 Demo は
-//! `data-blocks-banner-announcement-pill-surface="dark"` を付けた面で
-//! `background: var(--fandhe-color-fg)` / `color: var(--fandhe-color-bg)`
-//! へトークンを反転させることで、無 JS のまま 2 面を並べて見せる
-//! （docs サイトを dark テーマで閲覧すると明暗の見た目が入れ替わる点は
-//! 許容済みのトレードオフ）。
-//!
+//! `Block::demo` は `base_path` を受け取れずサイト内の絶対パスをリンク先にできず、`linkcheck::check_links` は fragment のみの `href="#"` を fail-closed に broken と検知する。
+//! そのため `footer_newsletter`/`footer_sticky_reveal` と同じ判断で、リンク先はリポジトリの絶対 URL（[`REPO`]）の定数にする。
 //! # アバター群を `aria-hidden` にする a11y 判断
-//!
-//! ピル全体が 1 個のリンクであり、アクセシブルネームは可視テキスト
-//! （告知文の `span`）から決まることが望ましい。重なりアバター群は
-//! 装飾的な社会的証明であり、リンク名へ余計な文言（架空イニシャル）が
-//! 混入しないよう `avatar::group` に `aria-hidden="true"` を付与する。
-//! 矢印アイコンも `icon::IconProps::label: None`（既定）のまま渡し、
-//! `aria-hidden="true"` を保つ。
-//!
-//! # `<form>` を出さない（REQ-1）
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。
-//! 送信処理・遷移先の検証は本 block の範囲外である。
+//! アクセシブルネームは可視テキスト（告知文の `span`）から決まるよう、装飾的なアバター群には `avatar::group` へ `aria-hidden="true"` を付ける。矢印アイコンも `IconProps::label: None`（既定）で `aria-hidden="true"` を保つ。
+//! `<form>` は出力しない（REQ-1。`crate::blocks` モジュール doc の不変条件）。送信処理・遷移先の検証は本 block の範囲外。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -246,49 +203,26 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `banner_announcement_pill` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節、他 block と同型で
-/// ファイル内 private として `super::stylesheet`（`crate::blocks::
-/// stylesheet`）から連結される）。
+/// `banner_announcement_pill` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節、他 block と同型で
+/// ファイル内 private として `super::stylesheet`（`crate::blocks::stylesheet`）から連結される）。
 ///
-/// 文字色は `link` recipe の base `color`（詳細度 (0,2,0)）と競合する
-/// のを避けるため、ピル root（`[data-scope="link"][data-part="root"]`）の
-/// `color` は上書きせず、子の `span`/`svg` 側だけに色を持たせる
-/// （モジュール doc「CSS フックの選び方」参照）。
+/// ピル root（`[data-scope="link"][data-part="root"]`）の `color` は `link` recipe の base `color`（詳細度 (0,2,0)）と
+/// 競合するため上書きせず、子の `span`/`svg` 側だけに色を持たせる（モジュール doc「CSS フックの選び方」参照）。
 ///
-/// 矢印アイコンの色上書きは `icon` recipe の base `color: currentColor`
-/// （`[data-scope="icon"][data-part="root"]`、詳細度 (0,2,0)）に必ず
-/// 勝てる詳細度を持たせる必要がある。単一の属性セレクタ
-/// `[data-blocks-banner-announcement-pill-arrow]`（詳細度 (0,1,0)）では
-/// ソース順に関わらず icon recipe に負けて `currentColor`（`link` の
-/// アクセントカラー）を継承してしまうため、親ピルの属性セレクタと
-/// 連結した子孫セレクタ（属性セレクタ 2 個 = 詳細度 (0,2,0)）へ
-/// 揃えている。`blocks.css` は `pre-styled-ui.css` より後に `<link>` される
-/// ため、詳細度が並んだ場合はソース順で本 CSS が勝つ。
+/// 矢印アイコンの色は `icon` recipe の base `color: currentColor`（(0,2,0)）に勝つ必要がある。単一の属性セレクタ
+/// （(0,1,0)）では負けて `currentColor` を継承するため、親ピルの属性セレクタと連結した子孫セレクタ（(0,2,0)）に揃える。
+/// `blocks.css` は `pre-styled-ui.css` より後に `<link>` されるため、詳細度が並べばソース順で本 CSS が勝つ。
 ///
-/// 重なりアバターのリング色（`box-shadow`）反転も同じ理由で詳細度を
-/// 揃える必要がある。`avatar` recipe の `stacked` variant（`[data-scope=
-/// "avatar"][data-part="root"].fd-avatar--stack-stacked`、詳細度
-/// (0,3,0)）に必ず勝つよう、ピル root 自身が持つ 2 属性セレクタ
-/// （`[data-blocks-banner-announcement-pill-pill]`・
-/// `[data-blocks-banner-announcement-pill-tone="dark"]`、いずれも同じ
-/// `link::root` 要素に付く）と子孫の `[data-blocks-banner-announcement-
-/// pill-avatar]` を連結した属性セレクタ 3 個（詳細度 (0,3,0)）へ揃え、
-/// ソース順（`blocks.css` が後勝ち）で `--fandhe-color-bg`（明るいまま）
-/// から `--fandhe-color-fg-muted`（tone dark の背景色と同じ）へ上書きする。
+/// 重なりアバターのリング色（`box-shadow`）反転も詳細度を揃える。`avatar` の `stacked` variant
+/// （`[data-scope="avatar"][data-part="root"].fd-avatar--stack-stacked`、(0,3,0)）に勝つよう、ピル root 自身の 2 属性
+/// （`[data-blocks-banner-announcement-pill-pill]`・`[data-blocks-banner-announcement-pill-tone="dark"]`）と子孫の
+/// `[data-blocks-banner-announcement-pill-avatar]` を連結した 3 属性（(0,3,0)）で、`--fandhe-color-bg` から
+/// `--fandhe-color-fg-muted`（tone dark の背景色と同じ）へ上書きする。
 ///
-/// アバター付きバリエーションが Demo グリッドをはみ出さないよう、
-/// `.blocks-banner-announcement-pill-cell`（グリッドアイテム）へ
-/// `min-width: 0` を明示している。CSS Grid のアイテムは既定で
-/// `min-width: auto`（内容の min-content 基準）を取るため、これが無いと
-/// `grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))` の
-/// トラック幅 16rem を、アバター群 + 折り返さない告知文の min-content
-/// 幅が上回ってトラックごとはみ出す（デスクトップ 4 カラム・狭幅
-/// ビューポート双方で発生）。あわせてピル本体
-/// （`[data-blocks-banner-announcement-pill-pill]`）と
-/// `.blocks-banner-announcement-pill-label` へ `flex-wrap: wrap` /
-/// `min-width: 0` を足し、セルが縮んだ場合はアバター群・ラベルが
-/// 複数行に折り返してピル内部でのオーバーフローも防ぐ。
+/// グリッドアイテム `.blocks-banner-announcement-pill-cell` には `min-width: 0` を明示する。Grid アイテムは既定
+/// `min-width: auto` のため、無いと `repeat(auto-fit, minmax(16rem, 1fr))` のトラック幅 16rem を、アバター群 + 折り返さない
+/// 告知文の min-content 幅が上回ってはみ出す。ピル本体と `.blocks-banner-announcement-pill-label` にも `flex-wrap: wrap` /
+/// `min-width: 0` を足し、縮んだセル内で折り返してオーバーフローを防ぐ。
 const LAYOUT_CSS: &str = "\
 .blocks-banner-announcement-pill-grid {\n  display: grid;\n  gap: 1rem;\n  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));\n}\n\
 .blocks-banner-announcement-pill-cell {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 0.75rem;\n  padding: 2rem 1rem;\n  min-width: 0;\n  border-radius: var(--fandhe-radius-lg);\n  background: var(--fandhe-color-bg);\n  border: 1px solid var(--fandhe-color-border);\n}\n\

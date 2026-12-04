@@ -1,107 +1,23 @@
-//! `banner-full-width-bar` block（イシュー #2743。親トラッキング #2738
-//! 「Phase 1: Blocks マーケティング A」配下、Marketing / Banner カテゴリ
-//! 4 番目の block。集約元は対応表 ID R0007/R0009/R0010/R0011/R0013/R0014/
-//! R0404/R0405/R0754〜R0760 の 15 件）。
+//! `banner-full-width-bar` block（Marketing / Banner カテゴリ）。集約元は対応表 ID R0007/R0009/R0010/R0011/R0013/R0014/R0404/R0405/R0754〜R0760 の 15 件。
 //!
-//! # 使用部品
-//!
-//! `callout`（帯の外枠）+ `button`（閉じるボタン・アクション 2 個）+
-//! `link`（テキストリンク・右リンク群・全文リンク）+ `badge`（ピル型
-//! リンク）+ `icon`（自作の抽象アイコン）+ `code`（インラインコード）を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新規 UI 部品は
-//! 作らない。
-//!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて `type="button"`（`button::button`/
-//! `button::close_button` の固定契約）のまま送信先・閉じる処理を持たず、
-//! 実際の開閉・遷移は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
-//! # 配色 tone と詳細度 (0,4,0) の理由
-//!
-//! 帯は `callout::root`（[`CalloutProps::default`]、`variant: Soft`/
-//! `palette: Accent` 固定）をそのまま使い、淡色（light）・暗色（dark）・
-//! アクセント色（accent）の 3 tone は `data-blocks-banner-full-width-bar-
-//! tone` 属性による [`LAYOUT_CSS`] 側の上書きのみで表現する（`CalloutProps`
-//! 自体を tone ごとに変えない）。callout recipe base の variant/size 宣言は
-//! `[data-scope="callout"][data-part="root"].fd-callout--*`（2 属性 + 1
-//! クラス、詳細度 (0,3,0)）で登録されているため、`.blocks-banner-full-
-//! width-bar` 祖先クラス + `[data-scope="callout"][data-part="root"]` +
-//! `[data-blocks-banner-full-width-bar-bar]`（1 クラス + 2 属性 + 1 属性 =
-//! 詳細度 (0,4,0)）で上書きする（`testimonials_stack` の
-//! `caption_meta_selector_outweighs_recipe_base` と同じ判断軸）。
-//!
-//! 閉じるボタン（[`dismiss_button`]）の `color: inherit` 上書きも同じ罠を
-//! 踏んでいた（イシュー #2743 PR #3160 の Bugbot 指摘）: 当初は
-//! `[data-blocks-banner-full-width-bar-tone="dark"]
-//! [data-blocks-banner-full-width-bar-close]`（tone 属性 + close 属性の
-//! 2 属性、詳細度 (0,2,0)）だけで宣言していたが、`button::close_button` の
-//! ghost variant recipe は `[data-scope="button"][data-part="root"]
-//! .fd-button--variant-ghost`（2 属性 + 1 クラス、詳細度 (0,3,0)）で登録
-//! されており後者が勝つため、dark/accent tone のボタン地色（`--fandhe-
-//! color-fg`/`--fandhe-color-accent`）の上にアイコンが `--fandhe-palette`
-//! （accent）のまま残りコントラストを失っていた。`[data-scope="button"]
-//! [data-part="root"][data-blocks-banner-full-width-bar-close]` を tone
-//! セレクタへ追加する（tone 属性 + scope 属性 + part 属性 + close 属性の
-//! 4 属性、詳細度 (0,4,0)）ことで ghost variant recipe を確実に上書きする
-//! よう是正した。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `callout::root`/`button::button`/`button::close_button`/`link::root`/
-//! `badge::link`/`icon::icon`/`code::code` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
-//! スタイルはすべて `data-blocks-banner-full-width-bar-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`p`/`strong`
-//! には `class` がそのまま効く。
-//!
+//! 使用部品は `callout`（帯の外枠）+ `button`（閉じるボタン・アクション 2 個）+ `link`（テキストリンク・右リンク群・全文リンク）+ `badge`（ピル型リンク）+ `icon`（自作の抽象アイコン）+ `code`（インラインコード）で、[`BLOCK`] の `parts` と一致させる契約。`<form>`
+//! は出力せず（`crate::blocks` モジュール doc の不変条件）、ボタンはすべて `type="button"`（固定契約）で送信先・閉じる処理を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。配色 tone と詳細度 (0,4,0): 帯は
+//! `callout::root`（[`CalloutProps::default`]、`variant: Soft`/`palette: Accent` 固定）を使い、淡色（light）・暗色（dark）・アクセント色（accent）の 3 tone は `data-blocks-banner-full-width-bar-tone` 属性による
+//! [`LAYOUT_CSS`] の上書きだけで表す。callout recipe base の variant/size 宣言は `[data-scope="callout"][data-part="root"].fd-callout--*`（(0,3,0)）のため、`.blocks-banner-full-width-bar` 祖先クラス +
+//! `[data-scope="callout"][data-part="root"]` + `[data-blocks-banner-full-width-bar-bar]`（(0,4,0)）で上書きする。閉じるボタン（[`dismiss_button`]）の `color: inherit` も同様で、tone + close の 2 属性（(0,2,0)）では
+//! ghost variant recipe `[data-scope="button"][data-part="root"].fd-button--variant-ghost`（(0,3,0)）に負け dark/accent tone でコントラストを失うため、tone セレクタへ
+//! `[data-scope="button"][data-part="root"][data-blocks-banner-full-width-bar-close]` を足し (0,4,0) にする。`callout::root`/`button::*`/`link::root`/`badge::link`/`icon::icon`/`code::code` は
+//! `drop_class_attr` で `class` を除去するため、Demo 固有スタイルは `data-blocks-banner-full-width-bar-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。
 //! # レイアウトとレスポンシブ
-//!
-//! 帯は「コンテンツ領域（アイコン + 告知文 + 任意の追加パーツ）」「任意の
-//! 補助領域（右リンク群等）」「任意の閉じるボタン」の最大 3 領域を横並び
-//! flex で並べる。中央寄せ（`align="center"`）はコンテンツ領域内部の
-//! `justify-content: center` のみで表現し、閉じるボタンは常に
-//! `margin-inline-start: auto` で右端へ固定する（中央寄せの帯でも閉じる
-//! ボタンは右端に残る、cookie バナー等でよく見る配置）。`< 48rem` では
-//! 告知文を折り返し可にし、`data-blocks-banner-full-width-bar-aux` を持つ
-//! 補助要素（ピル型リンク・右リンク群・2 個目のボタン）を隠す（閉じる
-//! ボタンは残す）。
-//!
-//! この非表示規則も冒頭「配色 tone と詳細度 (0,4,0) の理由」節・閉じる
-//! ボタン節と同じ罠を踏んでいた（イシュー #2743 PR #3160 の Bugbot/
-//! cursor[bot] 指摘）: `[data-blocks-banner-full-width-bar-aux]`
-//! （1 属性、詳細度 (0,1,0)）だけでは、`badge::link`（ピル型リンク）・
-//! `button::button`（2 個目のボタン）の recipe base（`[data-scope="badge"]
-//! [data-part="root"]`/`[data-scope="button"][data-part="root"]`、いずれも
-//! 2 属性、詳細度 (0,2,0)）の `display: inline-flex` に負け、`< 48rem` でも
-//! 非表示にならず残っていた（右リンク群の素の `div` ラッパーには
-//! `data-scope`/`data-part` が付かないため元の規則のままで問題なく隠れて
-//! いた）。同一要素へ `[data-scope]`/`[data-part]` の存在チェック属性を
-//! 追加した `[data-blocks-banner-full-width-bar-aux][data-scope]
-//! [data-part]`（3 属性、詳細度 (0,3,0)）を併記することで、badge/button の
-//! recipe base を確実に上回りつつ、`data-scope`/`data-part` を持たない
-//! 素の `div` ラッパーには影響しない（元の 1 属性規則がそちらを担当する
-//! ため二重管理にならない）。
-//!
+//! 帯は「コンテンツ領域（アイコン + 告知文 + 任意の追加パーツ）」「任意の補助領域」「任意の閉じるボタン」の最大 3 領域を横並び flex で並べる。中央寄せ（`align="center"`）はコンテンツ領域内の `justify-content: center` だけで表し、閉じるボタンは常に `margin-inline-start: auto`
+//! で右端に固定する。`< 48rem` では告知文を折り返し可にし、`data-blocks-banner-full-width-bar-aux` を持つ補助要素（ピル型リンク・右リンク群・2 個目のボタン）を隠す（閉じるボタンと主ボタンは残す）。非表示規則 `[data-blocks-banner-full-width-bar-aux]`（(0,1,0)）
+//! だけでは `badge::link`・`button::button` の recipe base（(0,2,0)）の `display: inline-flex` に負けるため、`[data-blocks-banner-full-width-bar-aux][data-scope][data-part]`（(0,3,0)）を併記する。
 //! # 下端固定の形を通常配置で見せる理由
-//!
-//! 参照元 R0760 はページ下端に固定表示される帯だが、Demo は
-//! `.blocks-demo` 枠内の実演であり `position: fixed` を使うと Demo 枠を
-//! 突き抜けて画面へ張り付いてしまい他の block の閲覧を妨げる。本実装は
-//! `data-blocks-banner-full-width-bar-position="bottom"` を付与した通常配置
-//! のインスタンスとして示し、下端固定という配置差分は罫線の向き
-//! （`border-top` へ切替）でのみ表現する（`site/blocks/
-//! banner-full-width-bar.md` の「差分メモ」節で言及）。
-//!
+//! 参照元 R0760 の下端固定は、`position: fixed` だと `.blocks-demo` 枠を突き抜けるため、`data-blocks-banner-full-width-bar-position="bottom"` を付けた通常配置で示し、配置差分は罫線の向き（`border-top`）
+//! だけで表す（`site/blocks/banner-full-width-bar.md`「差分メモ」節）。
 //! # リンク先を固定定数にする理由
-//!
-//! [`Block::demo`] は `fn() -> Node` で `base_path` を受け取れず、
-//! `linkcheck::check_links` は `href="#"` を fail-closed に拒否する。この
-//! ため `footer_newsletter`/`footer_sticky_reveal` と同じ判断で、全リンク・
-//! `badge::link` の href に `Fandhe-AI` の実在 GitHub リポジトリへの外部
-//! 絶対 URL（`REPO` 定数）を用いる。
+//! [`Block::demo`] は `base_path` を受け取れず `linkcheck::check_links` が `href="#"` を fail-closed に拒否するため、`footer_newsletter`/`footer_sticky_reveal` と同じ判断で、全リンク・`badge::link` の href に
+//! `Fandhe-AI` の実在 GitHub リポジトリの外部絶対 URL（`REPO` 定数）を用いる。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -470,7 +386,7 @@ pub const BLOCK: Block = Block {
 ///
 /// callout root 自体の recipe base（`display`/`padding` 等、詳細度
 /// (0,3,0)）は上書きせず、tone・帯としてのレイアウトはすべてモジュール
-/// doc「配色 tone と詳細度 (0,4,0) の理由」節が定める詳細度 (0,4,0) 以上の
+/// 冒頭 doc が定める詳細度 (0,4,0) 以上の
 /// セレクタで宣言する。
 const LAYOUT_CSS: &str = "\
 .blocks-banner-full-width-bar-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\
@@ -584,8 +500,7 @@ mod tests {
     /// 詳細度ガード: 閉じるボタンの `color: inherit` 上書きが ghost variant
     /// recipe（`[data-scope="button"][data-part="root"].fd-button--variant-
     /// ghost`、詳細度 (0,3,0)）に負けない (0,4,0) 以上のセレクタで宣言され
-    /// ている（イシュー #2743 PR #3160 の Bugbot 指摘の回帰防止、モジュール
-    /// doc「配色 tone と詳細度 (0,4,0) の理由」節参照）。
+    /// ている（モジュール冒頭 doc 参照）。
     #[test]
     fn layout_css_close_button_selector_outweighs_ghost_variant() {
         for tone in ["dark", "accent"] {
@@ -602,8 +517,7 @@ mod tests {
     /// 詳細度ガード: `< 48rem` の補助要素非表示規則が `badge::link`/
     /// `button::button` の recipe base（`[data-scope="*"][data-part="root"]`、
     /// 詳細度 (0,2,0)）に負けない (0,3,0) 以上のセレクタを併記している
-    /// （イシュー #2743 PR #3160 の Bugbot/cursor[bot] 指摘の回帰防止、
-    /// モジュール doc「レイアウトとレスポンシブ」節参照）。
+    /// （モジュール冒頭 doc「レイアウトとレスポンシブ」参照）。
     #[test]
     fn layout_css_aux_hide_selector_outweighs_badge_and_button_recipe_base() {
         assert!(

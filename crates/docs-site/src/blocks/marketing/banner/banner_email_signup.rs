@@ -1,55 +1,23 @@
-//! `banner-email-signup` block（イシュー #2741。親トラッキング #2738
-//! 「Phase 1: Blocks マーケティング A」配下、Marketing / Banner カテゴリ。
-//! 対応表 ID R0012 の 1 件を参照する）。
+//! `banner-email-signup` block（Marketing / Banner カテゴリ。対応表 ID R0012 の 1 件を参照する）。
 //!
-//! # 使用部品
+//! 使用部品は `callout`（帯の外枠）+ `heading`/`text`（タイトル・説明）+ `field`/`input`（メールアドレス入力）+ `button`（送信ボタン + 閉じるボタン）+
+//! `visually_hidden`（可視ラベルを出さない代わりの `<label for>` ラップ）で、[`BLOCK`] の `parts` と一致させる契約。新規 UI 部品は作らない。
 //!
-//! `callout`（帯の外枠）+ `heading`/`text`（タイトル・説明）+
-//! `field`/`input`（メールアドレス入力）+ `button`（送信ボタン + 閉じる
-//! ボタン）+ `visually_hidden`（可視ラベルを出さない代わりの
-//! `<label for>` ラップ）を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新規 UI 部品は作らない。
+//! `<form>` は出力せず（`crate::blocks` モジュール doc の不変条件）、登録ボタン・閉じるボタンは `type="button"`（`button::button`/`button::close_button` の固定契約）のまま
+//! 送信先・削除処理を持たない。バリデーション・送信・閉じる動作は利用者の Rust/JS で実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
-//! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。登録ボタン・閉じるボタンはいずれも `type="button"`
-//! （`button::button`/`button::close_button` の固定契約）のまま送信先・
-//! 削除処理を持たず、実際のバリデーション・送信・閉じる動作は利用者自身の
-//! Rust/JS コードで実装する（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。
-//!
-//! # 閉じるボタンは 1 DOM のみ（参照元 R0012 との差分）
-//!
-//! 参照元 R0012 は幅で出し分ける 2 DOM 構成だが、本実装は
-//! `grid-template-areas` の切替のみで閉じるボタンを 1 DOM のまま
-//! 再配置する（アクセシブル名の重複・フォーカス停止点の重複を避けるため。
-//! 詳細差分は `site/blocks/banner-email-signup.md` の「差分メモ」節）。
-//!
+//! 閉じるボタンは 1 DOM のみ。参照元 R0012 は幅で出し分ける 2 DOM 構成だが、本実装は `grid-template-areas` の切替だけで 1 DOM を再配置する
+//! （アクセシブル名の重複・フォーカス停止点の重複を避けるため。差分は `site/blocks/banner-email-signup.md` の「差分メモ」節）。
 //! # 可視ラベルの代わりに `visually_hidden` + `<label for>`
-//!
-//! 帯レイアウドでは可視ラベルを出さず、[`visually_hidden::root`] で包んだ
-//! [`field::label`] により入力欄のアクセシブル名を `<label for>` の関連付け
-//! で確保する（`aria-label` 直書きより関連付けを優先する既存部品の作法に
-//! 従う）。
+//! 帯レイアウトでは可視ラベルを出さず、[`visually_hidden::root`] で包んだ [`field::label`] の `<label for>` 関連付けで入力欄のアクセシブル名を確保する（`aria-label` 直書きより関連付けを優先する既存部品の作法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
+//! `callout::root`/`field::root`/`input::input`/`button::button`/`button::close_button` は `drop_class_attr` で呼び出し側 `class` を除去するため、
+//! Demo 固有スタイルは `data-blocks-banner-email-signup-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div` には `class` が効く。
 //!
-//! `callout::root`/`field::root`/`input::input`/`button::button`/
-//! `button::close_button` は `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有スタイルは
-//! `data-blocks-banner-email-signup-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div` には `class` がそのまま効く。
-//!
-//! # レイアウト（`>= 48rem` は 3 カラム帯、`< 48rem` は 2 段）
-//!
-//! `>= 48rem`（`min-width` ではなく `LAYOUT_CSS` は `max-width: 47.99rem`
-//! の `@media` で縮小側のみ上書きする、`footer_newsletter`/`login_04` 等の
-//! 既存慣行）では `copy`（タイトル+説明）/`signup`（入力+ボタン）/`close`
-//! の 3 領域を横並びの `grid-template-areas` で配置する。`< 48rem` では
-//! `copy` の下に `signup` を回し、`close` は右上へ残す
-//! （`site/blocks/banner-email-signup.md` の「差分メモ」節で言及するとおり、
-//! 判定基準は Demo 枠幅ではなくビューポート幅である）。
+//! レイアウトは `>= 48rem` で `copy`（タイトル+説明）/`signup`（入力+ボタン）/`close` の 3 領域を横並びの `grid-template-areas` に置く 3 カラム帯、`< 48rem` では `copy` の下に `signup` を回し
+//! `close` は右上へ残す 2 段。`LAYOUT_CSS` は `min-width` でなく `max-width: 47.99rem` の `@media` で縮小側のみ上書きする（`footer_newsletter`/`login_04` 等の既存慣行）。
+//! 判定基準は Demo 枠幅ではなくビューポート幅（`site/blocks/banner-email-signup.md` の「差分メモ」節）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

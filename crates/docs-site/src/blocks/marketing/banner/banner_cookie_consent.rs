@@ -1,65 +1,30 @@
-//! `banner-cookie-consent` block（イシュー #2740。親トラッキング #2738
-//! 「目的別パーツ拡充」配下、Marketing / Banner カテゴリ）。
+//! `banner-cookie-consent` block（Marketing / Banner カテゴリ）。
 //!
-//! # 使用部品
-//!
-//! `callout`（外枠）+ `heading`（見出し）+ `text`（説明文、`link` を内包）+
-//! `button`（拒否/同意の 2 個）+ `icon`（自作の抽象 Cookie アイコン）の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//!
-//! # 4 形態を並べて見せる（集約元の複数バリアントを 1 ページで示す）
-//!
-//! `demo()` は次の 4 形態を縦に並べる。いずれも中身の構成（見出し・説明・
-//! ポリシーリンク・拒否/同意ボタン）は共通で、配置とパネル形状だけが
-//! 異なる。
+//! 使用部品は `callout`（外枠）+ `heading` + `text`（説明文、`link` を内包）+ `button`（拒否/同意の 2 個）+ `icon`（自作の抽象 Cookie アイコン）の 6 部品で、
+//! [`BLOCK`] の `parts` と一致させる契約。
+//! # 4 形態を並べて見せる
+//! `demo()` は、中身（見出し・説明・ポリシーリンク・拒否/同意ボタン）が共通で配置とパネル形状だけが異なる 4 形態を縦に並べる。
 //!
 //! 1. 右下寄せカード（基準形）
 //! 2. 中央寄せカード
 //! 3. 左寄せカード
-//! 4. 全幅・上罫線バー（カードではなく画面幅いっぱいのバー）
+//! 4. 全幅・上罫線バー（画面幅いっぱいのバー）
 //!
-//! 各形態は [`stage`] が用意する「ビューポート枠」の中に配置し、キャプ
-//! ションで形態名を示す。
+//! 各形態は [`stage`] の「ビューポート枠」の中に置き、キャプションで形態名を示す。
 //!
 //! # 固定配置を Demo 枠内で相対配置に置き換える
-//!
-//! 実際の Cookie 同意通知は `position: fixed` で画面に貼り付くが、docs
-//! サイトは JS ハイドレーションを行わない静的ページであり、`position:
-//! fixed` を Demo 内で使うとページ本文を覆い隠してしまう。そのため
-//! [`LAYOUT_CSS`] は `position: fixed` を使わず、[`stage`] の
-//! `flex`/`justify-content` による相対配置で「画面の下端に寄る」見た目を
-//! 再現する（`crate::blocks` モジュール doc の Demo 制約と同じ判断）。
-//!
-//! # `<form>` を使わない・アプリケーションロジックを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。「Decline」「Accept all」ボタンは `button::button` の既定
-//! `type="button"` のままで送信先を持たない。Cookie の読み書き・同意状態
-//! の保存・送信処理はいずれも持ち込まず、実装時は利用者自身の Rust
-//! コードが担う（`docs/policy/intentional-non-adoption.md` §3.25、UI
-//! コンポーネント層はアプリケーションロジックを内包しない）。
+//! 実際の通知は `position: fixed` で貼り付くが、docs サイトは JS ハイドレーションを行わない静的ページで `fixed` はページ本文を覆う。
+//! [`LAYOUT_CSS`] は使わず [`stage`] の `flex`/`justify-content` による相対配置で「画面の下端に寄る」見た目を再現する（`crate::blocks` モジュール doc の Demo 制約）。
 //!
 //! # リンク先を外部リポジトリの URL にする理由
+//! [`Block::demo`] は `fn() -> Node` で `base_path` を受け取れずサイト内絶対パスを組めず、`href="#"` も `blocks_contract.rs` が禁止するため、
+//! `footer_newsletter`/`footer_sticky_reveal` と同じ判断で `Fandhe-AI` の実在 GitHub リポジトリの外部絶対 URL にする。
+//! 実在するプライバシーポリシーページは無いため、可視テキストは「Privacy policy」でなく実際の遷移先と一致する「project repository」とする（誤ったリンク目的を支援技術へ提示しない）。
 //!
-//! [`Block::demo`] は `fn() -> Node`（`base_path` を受け取らない）ため、
-//! サイト内絶対パスを組み立てられない。`href="#"`（死リンク）は
-//! `crates/docs-site/tests/blocks_contract.rs` が禁止するため、他 block
-//! （`footer_newsletter`/`footer_sticky_reveal` 等）と同じ判断で
-//! `Fandhe-AI` の実在 GitHub リポジトリへの外部絶対 URL を用いる。ただし
-//! 実在するプライバシーポリシーページは無いため、リンクの可視テキストは
-//! 「Privacy policy」ではなく実際の遷移先と一致する「project repository」
-//! とする（支援技術の利用者へ誤ったリンク目的を提示しない。イシュー
-//! #2740 PR レビュー指摘）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `callout::root`/`heading::heading`/`text::text`/`button::button`/
-//! `link::root`/`icon::icon` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有スタイル
-//! は `data-blocks-banner-cookie-consent-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。`callout::icon`/`callout::text`（drop を
-//! 経由しない `ANATOMY.part` 直呼び）と素の `div`/`section`/`p` には
-//! `class` がそのまま効く。
+//! `<form>` は出力しない（`crate::blocks` モジュール doc の不変条件）。「Decline」「Accept all」は `button::button` の既定 `type="button"` で送信先を持たず、
+//! Cookie の読み書き・同意状態の保存・送信は利用者の Rust コードが担う（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! CSS フック（`drop_class_attr` の契約）: `callout::root`/`heading::heading`/`text::text`/`button::button`/`link::root`/`icon::icon` は呼び出し側 `class` を除去するため、Demo 固有スタイルは
+//! `data-blocks-banner-cookie-consent-*` 属性で渡し [`LAYOUT_CSS`] も同じ属性セレクタで対応する。`callout::icon`/`callout::text`（`ANATOMY.part` 直呼び）と素の `div`/`section`/`p` には `class` が効く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -302,54 +267,23 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `banner_cookie_consent` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節。他 block と同型で `pub(super)` ではなく
-/// 本ファイル非公開の定数として [`BLOCK::layout_css`] 経由で
-/// `super::stylesheet` から連結される）。
+/// `banner_cookie_consent` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節。他 block と同型で本ファイル
+/// 非公開の定数として [`BLOCK::layout_css`] 経由で `super::stylesheet` から連結される）。
 ///
-/// `position: fixed` を使わない理由・sm 未満（640px 未満）でボタンを
-/// 縦積み全幅にする理由はモジュール doc参照。ほぼ全セレクタは
-/// `.blocks-banner-cookie-consent-*`/`[data-blocks-banner-cookie-consent-*]`
-/// の名前空間に収めるが、`"bar"` 形態の callout 上書き（角丸解除・
-/// 上辺のみのボーダー）だけは例外的に `[data-scope="callout"]
-/// [data-part="root"]` を先頭へ連結する。`callout` recipe の base 規則
-/// （`[data-scope="callout"][data-part="root"]`、詳細度 (0,2,0)）と
-/// `Surface` variant 規則（同セレクタ + variant class、詳細度 (0,3,0)）が
-/// 先に `border`/`border-color` を宣言しているため、この block 固有の
-/// 単一属性セレクタ（詳細度 (0,1,0)）のままでは負けて反映されない
-/// （角丸・全周ボーダーのカードのまま描画される）。`data-scope`/
-/// `data-part` を連結して詳細度を (0,3,0) へ揃え、`blocks.css` が
-/// `pre-styled-ui.css` より後に `<link>` される読み込み順序
-/// （`crate::build::build_site` の `extra_stylesheets` 追加順）で
-/// 同詳細度の後勝ちにより上書きを成立させる。
+/// `position: fixed` を使わない理由はモジュール冒頭 doc 参照。sm 未満（640px 未満）ではボタンを縦積み全幅にする。ほぼ全セレクタは
+/// `.blocks-banner-cookie-consent-*`/`[data-blocks-banner-cookie-consent-*]` に収めるが、`"bar"` 形態の callout 上書き（角丸解除・上辺のみのボーダー）だけは
+/// `[data-scope="callout"][data-part="root"]` を先頭へ連結する。`callout` recipe の base 規則（(0,2,0)）と `Surface` variant 規則（(0,3,0)）が先に `border`/`border-color` を
+/// 宣言しており、単一属性セレクタ（(0,1,0)）では負けるため、詳細度を (0,3,0) へ揃え、`blocks.css` が `pre-styled-ui.css` より後に `<link>` される
+/// 読み込み順序（`crate::build::build_site` の `extra_stylesheets` 追加順）の後勝ちで上書きする。
 ///
-/// キャプション（[`stage`] の生 `p`）も同様の詳細度不足を持っていた
-/// （PR レビュー指摘）: 単一クラスセレクタ（詳細度 (0,1,0)）では
-/// `crates/docs-site/src/site_theme.rs` の `.docs-content p`（詳細度
-/// (0,1,1)、`margin: 0 0 1.05rem`）に負け、キャプションを枠内下端へ
-/// 寄せる `margin: 0 0 auto` が反映されずキャプションがバナー位置へ
-/// 潰れていた。`p.blocks-banner-cookie-consent-caption` へ型セレクタを
-/// 連結して詳細度を (0,1,1) の同点へ揃え、`blocks.css` が `site.css`
-/// （`.docs-content p` の定義元）より後に `<link>` される読み込み順序で
-/// 同詳細度の後勝ちにより上書きを成立させる。
+/// キャプション（[`stage`] の生 `p`）は、単一クラスセレクタ（(0,1,0)）だと `site_theme.rs` の `.docs-content p`（(0,1,1)、`margin: 0 0 1.05rem`）に負け、
+/// 枠内下端へ寄せる `margin: 0 0 auto` が反映されずバナー位置へ潰れる。`p.blocks-banner-cookie-consent-caption` へ型セレクタを連結して (0,1,1) の同点にし、
+/// `blocks.css` が `site.css` より後に `<link>` される読み込み順序の後勝ちで上書きする。
 ///
-/// キャプションと [`consent_banner`] は [`stage`] の同一 column flex に
-/// 同居する 2 個の flex item であるため、`[data-blocks-banner-cookie-
-/// consent-align]` の `align-items`（バナー本体のクロス軸配置を切り替える
-/// ための宣言）がキャプションの位置にも波及していた（PR #3151 レビュー
-/// 指摘）: `"end"`/`"center"` ステージではキャプションのフレームラベルが
-/// 右寄せ・中央寄せされ、`"bar"` ステージでは `padding: 0`（バナーを枠
-/// 全幅へ張り出させるための宣言）によりキャプションも一緒に破線の端まで
-/// 詰まっていた。`align-self: flex-start` をキャプション自身へ明示する
-/// ことで、親の `align-items` 値に関わらずキャプションのクロス軸位置
-/// （常に左）を固定する（`align-self` は同一要素の `align-items` を
-/// 上書きする専用プロパティであり、別要素間の詳細度比較を経ずに常に
-/// 有効になる）。`"bar"` ステージでは、これでキャプションの水平位置は
-/// 安定するが、親の `padding: 0` によりキャプション自身の左右インセット
-/// も失われたままになるため、`[data-blocks-banner-cookie-consent-
-/// align="bar"] > p.blocks-banner-cookie-consent-caption` へキャプション
-/// 専用の `padding`（[`stage`] の既定インセットと同じ値）を明示的に
-/// 復元し、バナー本体だけを枠端まで張り出させる。
+/// キャプションと [`consent_banner`] は [`stage`] の同一 column flex の 2 個の flex item なので、バナーのクロス軸配置を切り替える
+/// `[data-blocks-banner-cookie-consent-align]` の `align-items` がキャプションにも波及する（`"end"`/`"center"` では右寄せ・中央寄せ、`"bar"` では `padding: 0` により破線の端まで詰まる）。
+/// キャプション自身へ `align-self: flex-start` を明示して位置（常に左）を固定する。`"bar"` では親の `padding: 0` でキャプション自身の左右インセットも失われるため、
+/// `[data-blocks-banner-cookie-consent-align="bar"] > p.blocks-banner-cookie-consent-caption` へ [`stage`] の既定インセットと同じ `padding` を復元し、バナー本体だけを枠端まで張り出させる。
 const LAYOUT_CSS: &str = "\
 .blocks-banner-cookie-consent-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6, 1.5rem);\n}\n\
 .blocks-banner-cookie-consent-stage {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  justify-content: flex-end;\n  min-height: 16rem;\n  padding: var(--fandhe-space-4, 1rem);\n  border: 1px dashed var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-md, 0.5rem);\n  background: var(--fandhe-color-bg);\n  overflow: hidden;\n}\n\
@@ -400,7 +334,7 @@ mod tests {
         // (0,1,1)）に勝つには、この block 固有セレクタも型セレクタ `p` を
         // 連結して詳細度 (0,1,1) 以上にする必要がある（単一クラス
         // セレクタ（0,1,0）のみでは負けてキャプションがバナー位置へ
-        // 潰れる不具合の回帰防止）。
+        // 潰れる）。
         assert!(LAYOUT_CSS.contains("p.blocks-banner-cookie-consent-caption {"));
     }
 
@@ -408,10 +342,9 @@ mod tests {
     fn layout_css_caption_alignment_is_independent_of_stage_align_items() {
         // キャプションと `consent_banner` は [`stage`] の同一 column flex を
         // 共有する 2 個の flex item であり、`align-items`（バナー本体の
-        // クロス軸配置切り替え）がキャプション位置にも波及していた
-        // 不具合の回帰防止（PR #3151 レビュー指摘）。`align-self` で
-        // キャプション自身のクロス軸位置を親の `align-items` 値に関わらず
-        // 固定する。
+        // クロス軸配置切り替え）がキャプション位置にも波及するため、
+        // `align-self` でキャプション自身のクロス軸位置を親の
+        // `align-items` 値に関わらず固定する。
         assert!(LAYOUT_CSS
             .contains("p.blocks-banner-cookie-consent-caption {\n  align-self: flex-start;"));
     }
@@ -419,9 +352,8 @@ mod tests {
     #[test]
     fn layout_css_bar_caption_keeps_padding_despite_stage_padding_reset() {
         // `"bar"` ステージの `padding: 0`（バナー本体を枠全幅へ張り出させる
-        // ための宣言）はキャプションにも波及し、破線の端まで詰まって
-        // しまっていた（PR #3151 レビュー指摘）。キャプション専用の
-        // `padding` 復元規則がキャプションの左右インセットを取り戻す
+        // ための宣言）はキャプションにも波及して破線の端まで詰まるため、
+        // キャプション専用の `padding` 復元規則が左右インセットを取り戻す
         // ことを固定する。
         assert!(LAYOUT_CSS.contains(
             "[data-blocks-banner-cookie-consent-align=\"bar\"] > \

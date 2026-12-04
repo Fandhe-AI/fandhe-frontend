@@ -1,98 +1,25 @@
-//! `store-nav-category-row` block（イシュー #3092、主参照 R1317）。
-//!
-//! 既存 2 件（`store_nav_centered_logo`/`store_nav_mega_menu`）がいずれも
-//! バー 1 行の中にカテゴリナビを収めるのに対し、本 block は 2 行構成を示す:
-//! 1 行目にロゴ・検索・カートを置き、2 行目をカテゴリのトリガー行として
-//! 幅に関係なく常時表示する（メニューボタンへの畳み込みを行わない）。狭い
-//! 幅では 2 行目を横スクロールさせる。
-//!
-//! # 使用部品
-//!
-//! `navigation-menu` / `link` / `button` / `icon` / `scroll-area` の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `store-nav-category-row` block（主参照 R1317）。1 行目にロゴ・検索・カート、2 行目にカテゴリのトリガー行を置く 2 行構成。2 行目は幅に関係なく常時表示し（メニューボタンへ畳み込まない）、狭い幅では横スクロールさせる。
+//! 使用部品は `navigation-menu` / `link` / `button` / `icon` / `scroll-area` の 5 部品で、[`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。`<form>` は出力せず、ボタンは既定 `type="button"`。
 //!
 //! # パネルを `list` の外（`navigation_menu::root` 直下）へ置く理由
+//! トリガー行は [`fandhe_frontend_pre_styled_ui::scroll_area`] の `viewport`（`overflow: auto`）内にあり、`content` を `item` 内に置くと viewport の `overflow` と root の `overflow: hidden` でパネルが切り取られる。
+//! [`navigation_menu::content`] を `scroll_area::root` の兄弟として置き、[`LAYOUT_CSS`] が本 block のスコープ内だけ `position: static` へ上書きして通常フローへ戻す。recipe の `root` は行 flex で横並びが残るため、
+//! `.blocks-store-nav-category-row-shell [data-scope="navigation-menu"][data-part="root"]` へ `flex-direction: column`（`align-items: stretch` 併記）を与えて縦積みする（recipe の 2 属性セレクタにクラス単体では詳細度で負ける）。
+//! `store_nav_mega_menu` は `content` を `item` 内に置き `position: absolute` のまま使うが、本 block では固定 `min-block-size` で回避する手法（mega-menu のレビュー是正 #3475 で指摘済みの当てずっぽう）は採らない。
+//! トリガーとパネルは `aria-controls`/`aria-labelledby` で関連付く。
 //!
-//! [`crate::blocks::ecommerce::store_nav::store_nav_mega_menu`] は
-//! `content` を `item` の中に置き `position: absolute` のまま使うが、本
-//! block のトリガー行は [`fandhe_frontend_pre_styled_ui::scroll_area`] の
-//! `viewport`（`overflow: auto`）の内側にあるため、`content` を `item` の
-//! 中に置くと viewport の `overflow` と `scroll_area` root の
-//! `position: relative; overflow: hidden` によってパネルが切り取られる
-//! （固定 `min-block-size` で回避する手法は mega-menu のレビュー是正
-//! `#3475` で指摘済みの当てずっぽうであり、ここでは採らない）。
-//!
-//! 代わりに [`navigation_menu::content`] を `navigation_menu::root` の直下、
-//! `scroll_area::root` の兄弟として置き、[`LAYOUT_CSS`] が本 block のスコープ
-//! 内でのみ `position: static` へ上書きして通常フローへ戻す。`root` 自体は
-//! pre-styled-ui recipe の既定で行 flex（`display: flex`、
-//! `crates/pre-styled-ui/src/navigation_menu.rs` の `recipe()` 参照）のため、
-//! `position: static` だけでは `content` が `scroll_area::root` の隣に
-//! 横並びのまま残ってしまう（指摘 #3540 の是正）。`LAYOUT_CSS` は
-//! `.blocks-store-nav-category-row-shell [data-scope="navigation-menu"]
-//! [data-part="root"]` へ `flex-direction: column`（`align-items: stretch` も
-//! 併記）を追加で与え、`scroll_area::root`（カテゴリ行）→ `content`（パネル）
-//! の順に縦積みさせる。クラス単体セレクタ（`.blocks-store-nav-category-row-nav`）
-//! は recipe の `[data-scope="navigation-menu"][data-part="root"]`（2 属性）に
-//! 詳細度で負け `align-items: center` のまま残っていたため（指摘 #3540 再指摘、
-//! Bugbot Medium）、祖先クラス + 同型の属性セレクタで詳細度を揃えて上書きする。[`fandhe_frontend_pre_styled_ui::navigation_menu`] の recipe は `content`
-//! 自身の `data-state`/`hidden` だけを見て祖先の構造を前提にしないため
-//! （`crates/pre-styled-ui/src/navigation_menu.rs` 参照）、この配置は recipe
-//! の契約を破らない。トリガーとパネルの関連付けは `aria-controls`/
-//! `aria-labelledby` が担うため、DOM 上の位置を切り離しても対応関係は
-//! 保たれる（Radix `NavigationMenu.Viewport` と同じ考え方で、寸法計測も
-//! 行わない）。
-//!
-//! # トリガーとリンクの扱い（既存兄弟 block と同じ判断）
-//!
-//! 開いたカテゴリ（[`OpenState::Open`]）1 件のみ `disabled: true` の
-//! trigger を持つ（押しても状態が変わらない no-op のため）。
-//! `disabled_declarations()` が付ける不透明度低下は [`LAYOUT_CSS`] で
-//! 打ち消す。残りのカテゴリは trigger を持たない
-//! [`navigation_menu::item`] + [`navigation_menu::link`] のみで構成する
-//! （閉じたまま操作しても何も起きない trigger を残さないため、
-//! `store_nav_mega_menu` と同じ判断）。検索・カートの icon button は
-//! no-op のため `disabled: true` のまま不透明度を打ち消さない。
+//! # トリガーとリンクの扱い
+//! 開いたカテゴリ（[`OpenState::Open`]）1 件だけ `disabled: true` の trigger を持ち（押しても状態が変わらない no-op）、`disabled_declarations()` の不透明度低下は [`LAYOUT_CSS`] で打ち消す。
+//! 残りは trigger なしの [`navigation_menu::item`] + [`navigation_menu::link`]（`store_nav_mega_menu` と同じ判断）。検索・カートの icon button も no-op のため `disabled: true` のまま。
 //!
 //! # 横スクロール
-//!
-//! `scroll_area::viewport` は既定で `overflow: auto` と `tabindex="0"` を
-//! 持つ。[`LAYOUT_CSS`] は本 block スコープ内の `list`/`item`/`link`/
-//! `trigger` へ `white-space: nowrap` を、`list` へ
-//! `inline-size: max-content` を与え、幅が足りないときに横スクロール
-//! バーが働く状態を作る。`viewport` には `role="region"` +
-//! `aria-label` を付与する（素の `div` へ `aria-label` のみを付けるのは
-//! ARIA 上不適切、[`crate::blocks::application::list::list_sticky_groups`]
-//! と同じ判断）。
-//!
-//! 狭い幅での挙動はブラウザ幅を変えなくても確認できるよう、[`demo`] は
-//! 広い幅・狭い幅（固定幅の枠）の 2 インスタンスを並記する。両方で
-//! パネルを開いた状態にし、`id`/`aria-controls`/`aria-labelledby` は
-//! `-wide-`/`-narrow-` 接尾辞で分けて一意にする（横断テスト
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids` 対応）。
-//! `nav`（`navigation_menu::root` の `aria-label`）・`region`
-//! （`viewport` の `aria-label`）も同じ理由で「広い幅」「狭い幅」を
-//! 埋め込み、2 インスタンスでランドマーク名が重複しないようにする
-//! （[`category_nav`] の `instance_label` 引数、指摘 #3540 対応）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `navigation_menu::*`/`scroll_area::*` は呼び出し側 `attrs` の `class` を
-//! 除去しないため `.blocks-store-nav-category-row-*` の class フックが
-//! そのまま使える。一方 `button::icon_button`/`link::root` は
-//! `drop_class_attr` で `class` を常に除去するため、これらへのフックは
-//! `data-blocks-store-nav-category-row-*` 属性で渡す。
+//! `viewport` は既定で `overflow: auto`・`tabindex="0"`（`role="region"` + `aria-label` 付き。素の `div` に `aria-label` のみを付けるのは ARIA 上不適切で、`list_sticky_groups` と同じ判断）。
+//! [`LAYOUT_CSS`] は `list`/`item`/`link`/`trigger` に `white-space: nowrap`、`list` に `inline-size: max-content`。
+//! [`demo`] は広い幅・狭い幅（固定幅の枠）の 2 インスタンスを並記し、`id`/`aria-controls`/`aria-labelledby` を `-wide-`/`-narrow-` 接尾辞で一意にし、`nav`・`region` の `aria-label` にも幅名を入れる。
+//! `navigation_menu::*`/`scroll_area::*` は `class` を除去しないため class フック、`button::icon_button`/`link::root` は `drop_class_attr` で除去するため `data-blocks-store-nav-category-row-*` 属性で渡す。
 //!
 //! # href の方針
-//!
-//! `href="#"` は使わない。トリガー行・パネル項目はサイト内に実在する索引
-//! ページ・既存 block ページへの相対パスを使う。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは既定の `type="button"` のまま送信先を持たない。
+//! `href="#"` は使わず、トリガー行・パネル項目はサイト内に実在する索引ページ・既存 block ページへの相対パスを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -596,7 +523,7 @@ mod tests {
     /// nav ルートの縦積み上書きが recipe の
     /// `[data-scope="navigation-menu"][data-part="root"]`（0,2,0）より高い
     /// 詳細度（祖先クラス + 同型の属性セレクタ）で書かれ、クラス単体
-    /// セレクタへ退行していないこと（指摘 #3540、Bugbot Medium）。
+    /// セレクタへ退行していないこと。
     #[test]
     fn nav_root_stretch_outranks_recipe_specificity() {
         let rule = ".blocks-store-nav-category-row-shell [data-scope=\"navigation-menu\"][data-part=\"root\"] {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n}";
