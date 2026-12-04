@@ -1,136 +1,26 @@
-//! `table-sortable-bulk` block（イシュー #2945。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下、Application / Table カテゴリ）。
-//! 列見出しに並び替え印を付け、先頭列に行選択
-//! チェックボックスを置くデータテーブル。1 行以上選択された状態では
-//! 見出し行の上に一括操作ツールバー（件数 + 操作ボタン）を重ねて表示する。
-//! 対応表 ID R1335（主参照・代表構成）を軸に、R1331（ソート可能な列見出しの
-//! みの構成）を「未選択」インスタンスへ集約する（`_/blocks-intake/` の
-//! 対応ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・
-//! 本コメントには対応表 ID のみを記す。`list_title_meta`/`list_people` と
-//! 同じ扱い）。
+//! `table-sortable-bulk` block（Application / Table）。列見出しに並び替え印を付け、先頭列に行選択チェックボックスを
+//! 置くデータテーブル。1 行以上選択中は見出し行の上に一括操作ツールバーを重ねる。主参照は R1335、R1331 は「未選択」へ集約。
 //!
-//! # 使用部品
-//!
-//! `data-table` / `table` / `checkbox` / `button` / `icon` の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 「未選択」「選択中」を静的に併記する理由
-//!
-//! docs サイトは JS ハイドレーションを行わない（`crate::blocks` モジュール
-//! doc 参照）。実運用では行チェックボックスの操作に応じて一括操作
-//! ツールバーの表示/非表示が切り替わるが、本 Demo は無 JS の静的表示
-//! しかできないため、`data-blocks-table-sortable-bulk-variant`（`"none"`/
-//! `"selected"`）で 2 パネルを縦に並べて両状態を同時に示す
-//! （`list_people`/`cta_signup_celebrate` 等と同型の判断）。
-//!
-//! # Themes 推奨の組み立て（`table::column_header` へ委譲する理由）
-//!
-//! `fandhe_frontend_pre_styled_ui::data_table` モジュール doc「Themes 推奨
-//! の組み立て」節が定める契約どおり、表本体（`<table>`/`<thead>`/
-//! `<tbody>`/`<tr>`）は `data_table` 側の `column_header`/`sort_trigger`
-//! （node を生成するパーツ、Primitives 経路向け）を使わず、
-//! `data_table::column_header_attrs`/`row_attrs`/`column_attrs`（node を
-//! 作らない属性ヘルパ）を [`crate::table`] の `column_header`/`row`/`cell`
-//! の `attrs` へ渡す形で合成する。`data_table::sort_trigger` はそのまま
-//! 使う（`th`/`td` の中身であり `table` 側に対応するパーツがないため）。
+//! - 部品: `data-table` / `table` / `checkbox` / `button` / `icon`（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 併記: JS ハイドレーションを行わないため、`data-blocks-table-sortable-bulk-variant`（`"none"`/`"selected"`）で 2 パネルを縦に並べる。
+//! - 組み立て: `data_table` モジュール doc「Themes 推奨の組み立て」節どおり、`data_table::column_header_attrs`/`row_attrs`/
+//!   `column_attrs` を `table::column_header`/`row`/`cell` の `attrs` へ渡す（`sort_trigger` はそのまま使う）。
+//! - ボタン: 一括操作ボタンと `sort-trigger` は `type="button"` で `disabled` にしない（押下は no-op）。`<form>` は出力しない（`docs/policy/intentional-non-adoption.md` §3.25）。
+//!   ボタンを `disabled` にしないのは、`list_title_meta` と違い実運用で有効化される操作を示す静的な実例だから。
 //!
 //! # 一括操作ツールバーを見出し行へ重ねる実装（`@container` 幅切替）
 //!
-//! `data_table::toolbar` を表本体のラッパー
-//! `.blocks-table-sortable-bulk-table-wrap`（`position: relative;
-//! container-type: inline-size;`）の子として配置し、
-//! `position: absolute; top: 0; inset-inline-start/-end` で見出し行に
-//! 重ねて表示する。`inset-inline-start` は選択列幅の既定値
-//! `var(--fandhe-data-table-select-width, 2.5rem)` に固定するため、選択列
-//! （`data_table::select_all`/`select_row` の共有 base）が持つ左右
-//! padding（`--fandhe-space-4`）ぶん実際の列幅が `2.5rem` を超えると、
-//! 通常幅でもツールバーが全行選択チェックボックスへ重なってしまう
-//! （box-sizing 既定の `content-box` では `width` に padding が加算される
-//! ため。Codex 指摘、イシュー #2945 PR #3393）。`table::column_header`/
-//! `table::cell`（`crate::table`）は呼び出し側の `data-scope`/`data-part`
-//! を強制的に上書きし常に `data-scope="table"` の `column-header`/`cell`
-//! パーツへ固定するため（`data_table::select_all`/`select_row` が本来
-//! 持つ `data-scope="data-table"` の `select-all`/`select-row` パーツは
-//! 実際の DOM には現れない。同一指摘の再発、イシュー #2945 PR #3393
-//! 追加レビュー）、選択列だけを識別する block 固有属性
-//! `data-blocks-table-sortable-bulk-select-cell` を選択列の見出しセル・
-//! 各行のセルへ付与し、本 block 局所の CSS オーバーライド（同属性へ
-//! `box-sizing: border-box; padding-inline: 0;
-//! width: var(--fandhe-data-table-select-width, 2.5rem);
-//! text-align: center;` を適用）で解消する。`width` を明示しないと
-//! `box-sizing`/`padding-inline: 0` だけでは列幅が定まらず、
-//! `select_all`/`select_row` 共有 base の他の暗黙幅（フォントサイズ等）
-//! 次第でツールバーの `inset-inline-start` 前提から実幅がずれ得るため、
-//! `inset-inline-start` と同じ `var(--fandhe-data-table-select-width,
-//! 2.5rem)` を選択列の実幅として明示し厳密に一致させる（Codex 指摘、
-//! イシュー #2945 PR #3393 追加レビュー）。`text-align: center` も
-//! block 固有属性側で明示する: `select_all`/`select_row` 共有 base が
-//! 本来持つ `text-align: center` は `data-scope="data-table"` を要求する
-//! セレクタのため、`table::column_header`/`table::cell` が強制する
-//! `data-scope="table"` の実際の DOM には適用されず、`padding-inline: 0`
-//! のままではチェックボックス（`inline-flex`）が列内で左寄せに描画される
-//! （Cursor Bugbot 指摘、イシュー #2945 PR #3393 レビュー）。見出し行の
-//! `th`（`.blocks-table-sortable-bulk-table-wrap thead th`）にも
-//! `box-sizing: border-box` を明示する: 既定の `content-box` のままでは
-//! `height: 3rem` が `column-header` base の `padding`/`border-bottom` を
-//! 含まない content 領域のみの高さとなり、実際の `th` が同じ
-//! `height: 3rem` のツールバーより高くなって、ツールバー下端からソート
-//! ラベルがはみ出して透けて見える（Cursor Bugbot 指摘、イシュー #2945
-//! PR #3393 レビュー）。`.blocks-table-sortable-bulk-table-wrap` に
-//! `overflow-x: auto` を、内側の `table` に `min-width: 32rem` を付与する:
-//! 残る氏名・ステータス・担当の 3 列（`select_row` の固定列幅と合わせて
-//! 実測で 32rem 程度）には最小限の可読幅があり、`min-width` なしでは
-//! `40rem` 以下でセルが可読限界を超えて圧縮され表がラップ幅を超えて
-//! はみ出していた（絶対配置のツールバーはラップ幅に収まるため見出し行を
-//! 覆う契約が崩れる。Codex 指摘、イシュー #2945 PR #3393）。`overflow-x:
-//! auto` で表本体を横スクロール可能にすると、ツールバーはラップの
-//! containing block 上に絶対配置されたまま横スクロールに追従するため
-//! （absolute 配置の子要素はスクロールコンテナの overflow 領域に含まれる）、
-//! 表とツールバーの幅・スクロール位置が常に一致し続ける。狭幅
-//! （`@container ... (max-width: 40rem)`）では
-//! 副次列（役割・最終更新）を隠し、ツールバーは全幅帯
-//! （`inset-inline-start: 0`）として残す。この幅切替でもツールバーが
-//! 全行選択チェックボックスを覆うため、同じ `@container` 規則内で
-//! `[data-blocks-table-sortable-bulk-select-header]` に `visibility:
-//! hidden` を適用し、覆われている間はチェックボックスをフォーカス対象
-//! からも外す（`visibility: hidden` は Tab 移動・アクセシビリティツリー
-//! の双方から除外するため、可視状態とフォーカス可否が常に一致する）。
-//! 「未選択」パネルはツールバー自体を出力しない（1 行も選択されていない
-//! 状態を JS 無しで正しく表す）。
-//!
-//! 並び替え可能な列見出しの `sort-trigger`（名前・ステータス列）は、
-//! ツールバーが選択中パネルでは幅を問わず常に見出し行へ重なるため、
-//! `tabindex="-1"` に加え `data-blocks-table-sortable-bulk-covered`
-//! フックを付与し、CSS で `visibility: hidden` を適用する。当初
-//! `tabindex="-1"` のみで対処していたが、Tab 移動からは外れても
-//! アクセシビリティツリーからは除外されずスクリーンリーダーからは発見・
-//! 操作可能なまま残っていた（github-actions 自動レビュー指摘、イシュー
-//! #2945 PR #3393 追加レビュー）。`select-header` と異なり狭幅
-//! `@container` 規則の内側に限定せず常時適用する: 通常幅でもツールバーの
-//! `inset-inline-start`（選択列幅）〜`inset-inline-end: 0` は選択列を
-//! 除く全列見出しを覆うため。
-//!
-//! # `menu`/ボタンを disabled にしない理由
-//!
-//! 一括操作ボタン（アーカイブ・削除）は `type="button"` で送信先を
-//! 持たず、押しても何も起きない（`<form>` を出力しないため暗黙 submit も
-//! 起きない）。`list_title_meta` と異なり、これらのボタンは「実運用で
-//! 有効化される操作」を示す静的な実例であり、無効化して操作不能に見せる
-//! 必要はないと判断した（並び替え可能な列見出しの `sort-trigger` も同様
-//! に `disabled` を持たない。押下しても no-op であることは `<form>` 不在・
-//! JS 非配線から自明であり、`list_title_meta` の「押しても何も起きない
-//! 要素を操作可能に見せない」注意は行選択・一括削除のような破壊的操作を
-//! 無効化して隠す趣旨ではなく menu/button の disabled 軸を持つ部品のみに
-//! 適用した判断である）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。並び替え・行選択・一括操作の実処理（送信・永続化）は
-//! アプリケーション責務であり本 block は静的表示のみを担う
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - 配置: `data_table::toolbar` を `.blocks-table-sortable-bulk-table-wrap`（`position: relative; container-type: inline-size;`）の子にし、
+//!   `position: absolute; top: 0` で重ねる。`inset-inline-start` は選択列幅 `var(--fandhe-data-table-select-width, 2.5rem)`。
+//! - 選択列: `table::column_header`/`cell` が `data-scope="table"` を強制し `data-table` 側の選択列 base が当たらないため、
+//!   `data-blocks-table-sortable-bulk-select-cell` に `box-sizing: border-box; padding-inline: 0; text-align: center` と同変数の `width`、
+//!   `thead th` に `box-sizing: border-box`（`height: 3rem` をツールバーと一致）を明示する。
+//! - 幅: wrap に `overflow-x: auto`、`table` に `min-width: 32rem`。`@container (max-width: 40rem)` は副次列を隠し、ツールバーは全幅帯（`inset-inline-start: 0`）。
+//!   32rem は残る 3 列の可読幅の目安で、`min-width` が無いと 40rem 以下で表がラップ幅を超え、ラップ幅に収まる絶対配置のツールバーが見出し行を覆う契約が崩れる。
+//!   `overflow-x: auto` ならツールバーが横スクロールに追従し、表との幅・位置が常に一致する。
+//! - フォーカス: 覆われる全行選択（狭幅のみ、`select-header`）と `sort-trigger`（常時、`data-blocks-table-sortable-bulk-covered` + `tabindex="-1"`）は
+//!   `visibility: hidden` で Tab とアクセシビリティツリーの双方から外す。「未選択」パネルはツールバーを出力しない。
+//!   `sort-trigger` を狭幅限定にせず常時 hidden にするのは、通常幅でもツールバーが選択列を除く全列見出しを覆うため。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -670,7 +560,7 @@ pub const BLOCK: Block = Block {
 /// `inset-inline-start` 前提へ合わせる `[data-blocks-table-sortable-bulk-
 /// select-cell]` セレクタと、見出し行の外形高さをツールバーへ一致させる
 /// `thead th` セレクタを持つ（モジュール doc「一括操作
-/// ツールバーを見出し行へ重ねる実装」節、イシュー #2945 PR #3393）。本
+/// ツールバーを見出し行へ重ねる実装」節）。本
 /// 定数は `crate::showcase::stylesheet()` には集約されない block 固有
 /// LAYOUT_CSS（[`Block::layout_css`](crate::blocks::Block::layout_css)）
 /// のため `css_var_scope_prefix.rs`（`showcase::stylesheet()` のみ走査）
@@ -764,10 +654,9 @@ mod tests {
     /// width: var(--fandhe-data-table-select-width, 2.5rem);`
     /// オーバーライドが block 固有属性
     /// `data-blocks-table-sortable-bulk-select-cell` に適用されて
-    /// いることを固定する（通常幅での重なり回帰防止、
-    /// Codex/Cursor Bugbot 指摘・イシュー #2945 PR #3393。`width` 明示は
-    /// 追加レビュー分: `box-sizing`/`padding-inline: 0` だけでは実幅が
-    /// `inset-inline-start` の前提どおり `2.5rem` になる保証がない）。
+    /// いることを固定する（通常幅での重なり防止。`width` 明示は
+    /// `box-sizing`/`padding-inline: 0` だけでは実幅が
+    /// `inset-inline-start` の前提どおり `2.5rem` になる保証がないため）。
     /// CSS 側のセレクタが実際に描画される DOM 属性
     /// （`table::column_header`/`table::cell` が強制する
     /// `data-scope="table"`）と一致しない旧セレクタ
@@ -787,8 +676,7 @@ mod tests {
     /// `data-scope="data-table"` を要求するため）。`padding-inline: 0` で
     /// 左右余白を消した状態のまま放置すると、チェックボックス
     /// （`inline-flex`）が `2.5rem` 幅の列内で左寄せのまま描画される
-    /// ため、`select-cell` 局所 CSS で `text-align: center` を明示する
-    /// （Cursor Bugbot 指摘、イシュー #2945 PR #3393 レビュー）。
+    /// ため、`select-cell` 局所 CSS で `text-align: center` を明示する。
     #[test]
     fn select_cell_override_centers_checkbox_horizontally() {
         assert!(LAYOUT_CSS.contains(
@@ -802,8 +690,7 @@ mod tests {
     /// ことを固定する。`content-box`（既定）のままだと `height: 3rem` は
     /// content 領域のみの高さで、実際の `th` はそれより高くなり、同じ
     /// `height: 3rem` の一括操作ツールバーの下端からソートラベルが
-    /// はみ出して透けて見える（Cursor Bugbot 指摘、イシュー #2945 PR
-    /// #3393 レビュー、L606-609）。
+    /// はみ出して透けて見える。
     #[test]
     fn header_row_th_uses_border_box_to_match_toolbar_height() {
         assert!(LAYOUT_CSS.contains("thead th {\n  box-sizing: border-box;\n  height: 3rem;\n}"));
@@ -828,8 +715,7 @@ mod tests {
     /// 全行選択チェックボックスは選択中パネルでも静的な `tabindex="-1"` を
     /// 持たない（通常幅ではツールバーに覆われず見えたまま操作可能である
     /// ため）。狭幅で覆われる間の不可視化は `visibility: hidden`（CSS）が
-    /// 担い、Tab 移動からの除外も自動的に伴う（Codex/Cursor Bugbot 指摘、
-    /// イシュー #2945 PR #3393）。
+    /// 担い、Tab 移動からの除外も自動的に伴う。
     /// 選択中パネルの並び替え可能な列見出し（名前・ステータス）は、
     /// `tabindex="-1"` だけでなく `data-blocks-table-sortable-bulk-covered`
     /// フックも持ち、CSS 側で `visibility: hidden` が対応付けられている
@@ -853,8 +739,7 @@ mod tests {
     /// `visibility: hidden` は `sort_trigger`（button）の唯一の子である
     /// 列名テキストごと不可視化するため、`th` の中身がまるごと
     /// アクセシビリティツリーから消え、支援技術で表を読み上げた際に
-    /// 名前・ステータス列の見出し名が失われていた（Codex 指摘 P1、イシュー
-    /// #2945 PR #3393）。覆われている間だけ clip 手法（`display: none`/
+    /// 名前・ステータス列の見出し名が失われる。覆われている間だけ clip 手法（`display: none`/
     /// `visibility: hidden` を使わない）のフォールバックテキストを `th` へ
     /// 追加して埋めたことを固定する。「未選択」パネルは可視ボタンの
     /// テキストが唯一の情報源のため、このフォールバックを持たない

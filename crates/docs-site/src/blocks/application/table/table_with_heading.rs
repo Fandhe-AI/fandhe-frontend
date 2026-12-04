@@ -1,86 +1,22 @@
-//! `table-with-heading` block（イシュー #2947。親トラッキング #2892
-//! 「Blocks 目的別パーツ拡充」配下）。上部に表題・説明・右端の「追加」
-//! ボタン、その下に一覧テーブルを
-//! 置く基本形を、既存部品（`heading` / `text` / `button` / `table` /
-//! `card` / `badge` / `link` の 7 部品）のみの合成で示す。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`page_heading_meta.rs`〔イシュー #2933〕と同じ扱い）。
+//! `table-with-heading` block（Application / Table）。表題・説明・右端の「追加」ボタンの下に一覧テーブルを置く基本形を、
+//! `heading` / `text` / `button` / `table` / `card` / `badge` / `link` の 7 部品のみで示す。
 //!
-//! # 対応表 ID の畳み込み方（10 インスタンスで見せ方の違いを併記する）
-//!
-//! 主参照 R1319（代表構成）に、集約元 10 件（R1320〜R1330・R1334）を
-//! 同一骨格（[`instance`] ヘルパ 1 本、J のみ [`plans_instance`]）の
-//! 静的併記で表現する。狭幅では役職・メール列（副次列）を非表示にする
-//! （R1326、全インスタンス共通、下記「狭幅では副次列を隠す」節参照）。
-//!
-//! - **A（R1319・代表構成）**: 既定 variant・既定 size。
-//! - **B（R1320・カード枠）**: [`fandhe_frontend_pre_styled_ui::card`] で
-//!   表題行 + 表を包む。
-//! - **C（R1321・全幅）**: フレームの左右 padding を 0 にする。
-//! - **D（R1322・全幅 + 内容最大幅）**: C に加え表題行だけ最大幅で中央寄せ
-//!   する。
-//! - **E（R1323・縞模様）**: `TableProps::striped`。
-//! - **F（R1324・小型大文字見出し）**: 列見出しへ独自フックで
-//!   `text-transform: uppercase` を適用する。
-//! - **G（R1328・固定ヘッダー）**: `TableProps::sticky_header` +
-//!   `scroll_area` の最大高でスクロールさせる（行数を増やして確実に
-//!   はみ出させる）。
-//! - **H（R1329・縦罫線）**: 列間に `border-inline-start` を独自フックで
-//!   足す（`table` 部品自体は列区切り線を持たないため、モジュール doc
-//!   「縦罫線は block 固有 CSS で表現する」節参照）。
-//! - **I（R1330・詰めた行間）**: `TableProps::size` に `Size::Sm`。
-//! - **J（R1334・外枠 + 現在プラン + 選択ボタン）**: [`plans_instance`]
-//!   （下記参照）。
+//! - 10 インスタンスの静的併記: 主参照 R1319（A）に集約元 R1320〜R1330・R1334 を同一骨格（[`instance`]、J のみ [`plans_instance`]）で並べる。
+//!   B（R1320）カード枠 / C（R1321）全幅（左右 padding 0）/ D（R1322）全幅 + 表題行のみ最大幅中央 / E（R1323）縞 / F（R1324）小型大文字見出し /
+//!   G（R1328）固定ヘッダー（`sticky_header` + `scroll_area` の最大高）/ H（R1329）縦罫線 / I（R1330）`Size::Sm` / J（R1334）下記。
+//! - 狭幅（R1326、A〜I 共通・J 対象外）: 役職・メール列の `data-blocks-table-with-heading-secondary` を [`LAYOUT_CSS`] が `40rem` 未満で
+//!   `display: none` にする（`@media` 内ではテーマの breakpoint トークンを解決できないため `40rem` リテラル）。
+//! - 縦罫線（H）: `table` 部品は列間罫線を持たない（`table.rs` モジュール doc「variant について」節、意図的にスコープ外）ため、2 列目以降の
+//!   `column_header`/`cell` へ `data-blocks-table-with-heading-rule` + `border-inline-start` を付ける（`.claude/rules/out-of-scope-tracking.md`）。
+//!   先頭列には付けない（存在しない左端の区切り線が描画されるため）。
+//! - 静的表示: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、「追加」「選択」ボタンは既定
+//!   `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。操作リンクはリポジトリ URL 定数（`href="#"` は使わない）。
+//!   氏名・メールは架空（`example.com`）で実企業名・実クレデンシャル・PII を含まない。
 //!
 //! # J: 外枠 + 現在プラン + 選択ボタン（R1334）
 //!
-//! `TableVariant::Outline`。列はプラン/月額/上限/状態/操作。現在プラン行
-//! のみ状態列に `badge`（`Solid`）を置き、操作列のボタンは
-//! `disabled: true` にする（他行は `Outline` variant の通常ボタン）。
-//! `data-selected` は使わない（静的表示のため、行状態の永続化は行わない）。
-//! 月額・上限列は「狭幅では副次列を隠す」節の対象外（下記参照）。
-//! 表題行の右端ボタンは持たない（プラン選択は行ごとの「選択」ボタンが
-//! 担うため、A〜I の「追加」ボタンに相当する操作がない）。
-//!
-//! # 狭幅では副次列を隠す（R1326、A〜I 共通。J は対象外）
-//!
-//! 役職・メール列（`column_header`/`cell`）へ
-//! `data-blocks-table-with-heading-secondary` を付与し、[`LAYOUT_CSS`] が
-//! `40rem` 未満で `display: none` にする（既存 block と同じ `40rem`
-//! リテラル。テーマの breakpoint トークンは `@media` 条件式の中では解決
-//! できない）。J（[`plans_instance`]）の月額・上限列は料金・利用上限と
-//! いう主要情報であり隠すと「選択」ボタンだけが残ってしまうため、この
-//! 副次列扱いにしない（狭幅では折り返し表示のまま維持する）。
-//!
-//! # 縦罫線は block 固有 CSS で表現する
-//!
-//! [`fandhe_frontend_pre_styled_ui::table`] は列間の縦罫線（chakra-ui
-//! `showColumnBorder` 相当）を実装していない（`table.rs` モジュール doc
-//! 「variant について」節、意図的にスコープ外）。本 block はこの見せ方
-//! （H）を `column_header`/`cell` への独自フック
-//! （`data-blocks-table-with-heading-rule`）+ `border-inline-start` で
-//! 表現し、`table` 部品自体への機能追加は行わない
-//! （`.claude/rules/out-of-scope-tracking.md` 対応、モジュール doc
-//! 「スコープ外」節参照）。列間の区切りを表すため先頭列（名前）には
-//! 付けず、2 列目以降にのみ付与する（先頭列に付けると存在しない左端の
-//! 区切り線が描画されてしまう）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。「追加」「選択」ボタンは `button::button` の既定 `type="button"`
-//! のまま送信先を持たない（`docs/policy/intentional-non-adoption.md`
-//! §3.25：バリデーション・送信処理は UI コンポーネント層の責務外）。
-//! 行末の操作リンクは既存 block と同じリポジトリ URL 定数へ張る
-//! （`href="#"` は使わない）。氏名・メールは架空のダミー（`example.com`、
-//! 実企業名・実クレデンシャル・PII を含まない）。
-//!
-//! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
-//!
-//! `table` 部品への縦罫線（`showColumnBorder` 相当）機能追加は本イシューの
-//! スコープ外（上記「縦罫線は block 固有 CSS で表現する」節参照）。
+//! `TableVariant::Outline`。列はプラン/月額/上限/状態/操作。現在プラン行のみ状態列に `badge`（`Solid`）、操作ボタンは `disabled: true`。
+//! `data-selected` は使わない。月額・上限列は隠すと「選択」だけが残るため狭幅でも副次列扱いにせず、表題行の右端ボタンも持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -621,8 +557,7 @@ pub const BLOCK: Block = Block {
 
 /// `table_with_heading` 固有のレイアウト規則。セレクタは
 /// `.blocks-table-with-heading-*` と `[data-blocks-table-with-heading-*]`
-/// のみを用いる。ルート class を `demo_class` と別名にする（既存 block と
-/// 同じ Bugbot 教訓の回避）。
+/// のみを用いる。ルート class を `demo_class` と別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-table-with-heading-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-table-with-heading-instance] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n}\n\

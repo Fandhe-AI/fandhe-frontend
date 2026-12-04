@@ -1,89 +1,25 @@
-//! `code-block-header` block（イシュー #3104。親トラッキング #3099
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0054 を主参照とし
-//! R0055・R0057 の構成差分を集約した合成例。角丸枠の上端にヘッダー帯を
-//! 持つコードブロック）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `code` / `clipboard` / `button` / `badge` / `text` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 3 インスタンスの併記（ヘッダー構成の差分）
-//!
-//! ヘッダー構成の差分を 1 つの Demo 内に 3 インスタンス静的に並記して
-//! 示す（`hero_install_command` 等、他 block の「差分は別インスタンスで
-//! 併記」パターンと同型）。
-//!
-//! - **A（R0054・主参照）**: ファイル名タイトル + コピー操作だけの
-//!   最小構成。
-//! - **B（R0055）**: A に無効化済みの補助ボタン（折り返し・ダウンロード）
-//!   を追加した構成。
-//! - **C（R0057）**: ヘッダーに状態バッジを追加し、本文の左端へ行番号を
-//!   振った構成。
+//! `code-block-header` block。対応表 ID R0054 を主参照に R0055・R0057 の差分を集約した、角丸枠の上端にヘッダー帯を持つコードブロックの合成例。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! 部品は `code` / `clipboard` / `button` / `badge` / `text`（[`BLOCK`] の `parts` と一致）。A はファイル名 + コピー、B は無効化済みの補助ボタン、C は状態バッジ + 行番号。`<form>` なし。
+//! `code` / `clipboard::root` / `button` / `badge` / `text` は `drop_class_attr` で `class` を除くため `data-blocks-code-block-header-*` でフックし、素の要素は `.blocks-code-block-header-*` を使う。
+//! コード片は実在の秘密情報・トークンらしき文字列を含まない。
 //!
 //! # 静的表示の制約（clipboard は idle 固定）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、本 Demo は 3
-//! インスタンスとも常に未コピー（idle）状態で固定表示する（`data-copied`
-//! を一切持たない）。実アプリへ組み込み `fandhe-frontend-wasm-full` で
-//! ハイドレーションすると、A/B/C いずれの `clipboard` も
-//! `navigator.clipboard.writeText` への実書き込みが自動配線される
-//! （`headless_clipboard`、`hero_install_command` モジュール doc
-//! 「コピー配線の範囲」節と同型）。B の補助ボタン（折り返し・
-//! ダウンロード）は実処理を持たない合成例のボタンのため `disabled: true`
-//! で押下不能を明示する。
+//! docs サイトは JS ハイドレーションを行わず、3 インスタンスとも未コピー（`data-copied` なし）で固定する。ハイドレーションすれば各 `clipboard` に実書き込みが配線される（`hero_install_command`「コピー配線の範囲」節と同型）。B の補助ボタンは `disabled: true`。
 //!
 //! # A/B/C を独立マウントルートへ分離する理由
 //!
-//! `headless_clipboard` は「1 root : 1 状態機械契約」（同一マウントルート
-//! 配下の全 `clipboard` パーツへコピー済み表示をまとめて反映する
-//! 簡略化）を持つため、`hero_install_command` と同型の判断で A/B/C の
-//! 外枠それぞれへ一意の `id`（`blocks-code-block-header-a`/`-b`/`-c`）を
-//! 付与し、実アプリで複数インスタンスを使う場合に個別の `mount`/
-//! `hydrate` で分離できるようにする。
+//! `headless_clipboard` は 1 root : 1 状態機械のため、外枠それぞれへ一意の `id`（`blocks-code-block-header-a`/`-b`/`-c`）を付け、個別の `mount`/`hydrate` で分離できるようにする。
 //!
 //! # 行番号は CSS カウンターで振る（DOM にテキストを持たない）
 //!
-//! C の行番号は各行 `span`（`data-blocks-code-block-header-line`）を
-//! `code` の子として並べ、CSS の `counter-increment`/`::before { content:
-//! counter(...) }` で視覚的に振る。行番号テキスト自体を DOM へ埋め込まない
-//! ため、行番号を選択範囲に含めてもコピーされない（`user-select: none`
-//! も付与する）。span 間には改行テキスト（`\n`）自体を挟み（最終行の
-//! 後ろを除く）、親 `<code>` の `white-space: pre` がこれを視覚上の改行
-//! として描画する。行 span 自体には `display: block` を付けない。付けると
-//! `display: block` 由来の改行と `\n` テキストノード由来の改行が二重に
-//! 発生し、行間が間延びして見える（Codex レビュー・Cursor Bugbot 指摘、
-//! イシュー #3104 PR #3545）。`\n` テキストノードのみを改行源にすることで、
-//! 視覚上の行間を単一にしたまま選択範囲コピー時の改行も保持する。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて `type="button"`（`button::button`/
-//! `clipboard::trigger` いずれも既定・固定で `type="button"`）。
+//! 各行 `span`（`data-blocks-code-block-header-line`）を `code` の子に並べ、`counter-increment`/`::before` で振る（`user-select: none`、選択コピーに混ざらない）。
+//! 最終行の後ろを除き span 間へ `\n` を挟み、親 `<code>` の `white-space: pre` で改行する。行 span に `display: block` は付けない（改行が二重になり間延びする）。
 //!
 //! # 長い行は枠内で横スクロールする
 //!
-//! 各インスタンスの本文は `pre`（`overflow-x: auto`）に包み、ページ全体
-//! ではなく枠内に横スクロールを閉じ込める。`tabindex="0"` を付与し、
-//! キーボードのみでも横スクロール領域を操作できるようにする。
-//!
-//! # コード・文言はすべて無害
-//!
-//! コード片は本フレームワーク自身のノード木 API を使う短い Rust のみで、
-//! 実在の秘密情報・トークンらしき文字列を含まない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `code::code`/`clipboard::root`/`button::button`/`badge::badge`/
-//! `text::text` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-code-block-header-*` 属性で渡す（`hero_install_command`
-//! と同型の判断）。素の `div`/`pre`/`span` は `class` がそのまま効くため
-//! `.blocks-code-block-header-*` クラスセレクタを使う。
+//! 本文は `pre`（`overflow-x: auto`）に包んで枠内に閉じ込め、`tabindex="0"` でキーボードのみでも操作できるようにする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -393,8 +329,7 @@ mod tests {
     }
 
     /// 3 インスタンスすべてに `<pre` + `tabindex="0"` + `aria-label` が
-    /// 付いていること（モジュール doc「長い行は枠内で横スクロールする」節、
-    /// `aria-label` は Cursor Bugbot 指摘対応・イシュー #3104 PR #3545）。
+    /// 付いていること（モジュール doc「長い行は枠内で横スクロールする」節）。
     #[test]
     fn demo_has_three_scrollable_pre_blocks() {
         let html = render(&demo());
@@ -421,10 +356,9 @@ mod tests {
     }
 
     /// C の行 span 間に改行テキストが入ること（選択範囲コピーで改行が
-    /// 失われない固定、Codex レビュー指摘・イシュー #3104 PR #3545）。
+    /// 失われない固定）。
     /// `SNIPPET_C` は末尾が改行で終わるため、最終行の後ろにも改行テキスト
-    /// が入り、`</span>\n` の総数は行数と一致する（末尾改行保持の固定、
-    /// Codex レビュー指摘・イシュー #3104 PR #3545）。
+    /// が入り、`</span>\n` の総数は行数と一致する（末尾改行保持の固定）。
     #[test]
     fn instance_c_line_spans_are_separated_by_newline_text() {
         let html = render(&demo());
@@ -439,7 +373,7 @@ mod tests {
 
     /// B のコード片（`SNIPPET_B`）が呼び出す `demo` 関数自体を片内に
     /// 定義し、コピーしたコード片単体でコンパイル・実行できる自己完結の
-    /// 例であること（Codex レビュー指摘、イシュー #3104 PR #3545）。
+    /// 例であること。
     #[test]
     fn snippet_b_defines_the_demo_function_it_calls() {
         assert!(super::SNIPPET_B.contains("fn demo("));
@@ -468,8 +402,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("counter("));
         // `.blocks-code-block-header-frame` の `overflow: hidden` でフォー
         // カスリングが隠れないよう、`outline-offset` を負値（inset）にして
-        // `pre` 自身のボックス内へ収める（Cursor Bugbot 指摘、イシュー
-        // #3104 PR #3545）。
+        // `pre` 自身のボックス内へ収める。
         assert!(LAYOUT_CSS.contains(".blocks-code-block-header-pre:focus-visible {"));
         assert!(
             LAYOUT_CSS.contains("outline-offset: calc(-1 * var(--fandhe-focus-ring-offset, 2px));")

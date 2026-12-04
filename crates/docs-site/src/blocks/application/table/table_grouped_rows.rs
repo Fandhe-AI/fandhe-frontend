@@ -1,99 +1,24 @@
-//! `table-grouped-rows` block（イシュー #2942、親 #2892。Application /
-//! Table カテゴリ）。地域・日付ごとにグループ見出し行を挟んで
-//! 行をまとめて表示するテーブルを、列見出し可視版（版 A・主参照 R1332）と
-//! 列見出しを視覚的に隠した版（版 B・集約元 R1336）の 2 種で並記する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile-detail-datalist`〔イシュー #2937〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `table` / `badge` / `visually-hidden` / `heading` の 4 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `table-grouped-rows` block（Application / Table）。グループ見出し行を挟んだテーブルを、列見出し可視の版 A（R1332）と視覚的に隠した版 B（R1336）で並記する。
+//! 部品は `table`・`badge`・`visually-hidden`・`heading`（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。`<form>` は出力しない。
+//! 金額は `data-align="end"` の固定文字列（数値整形は層の責務外、`docs/policy/intentional-non-adoption.md` §3.23/§3.25）。ダミー素材は架空名・固定文字列のみで、実在の人物・企業・PII を含まない。
 //!
 //! # グループ見出し行を `row_header`（`scope="row"`）+ グループ単位 `tbody` で表す
 //!
-//! [`fandhe_frontend_pre_styled_ui::table::row_header`] は `scope="row"` を
-//! 固定するため、グループ見出し行自身の行ヘッダとして扱う（後続データ行との
-//! 関係を示す本来の意味論は `scope="rowgroup"` だが、`row_header` が
-//! `scope` を予約属性として固定しているため直接指定できない。イシュー #2825
-//! 時点の API 制約であり、pre-styled-ui 側の API 拡張は本イシューのスコープ
-//! 外、下記「スコープ外」節参照）。`colspan` は予約属性ではないためそのまま
-//! 渡る。
-//!
-//! `scope` を是正できない代わりに、[`grouped_table`] はグループごとに独立した
-//! [`fandhe_frontend_pre_styled_ui::table::body`]（`<tbody>`）を発行し、
-//! グループ見出し行を各 `tbody` の先頭行として同居させる（codex-review P1
-//! 是正、イシュー #2942）。`tbody` は HTML のロウグループであり、支援技術の
-//! テーブルナビゲーションはロウグループ境界を認識できるため、見出し行と
-//! それに続くデータ行の帰属関係を DOM 構造そのもので表せる
-//! （`group_headers_partition_into_dedicated_tbody_per_group` で固定）。
+//! `row_header` は `scope="row"` 固定（`rowgroup` 指定は pre-styled-ui の API 拡張でスコープ外）のため、グループごとに独立した `tbody` を発行し先頭行へ見出し行を置く（支援技術のテーブルナビゲーションがロウグループ境界を認識でき、帰属を DOM 構造で表せる）。
 //!
 //! # 版 B（列見出し非表示）は `visually_hidden` で DOM に残す
 //!
-//! 版 B は各 `column_header` の**中身**を
-//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] で包む
-//! （`thead` 自体は `table` の直接子でなければならないため包まない）。
-//! 可視領域からは [`LAYOUT_CSS`] の `[data-blocks-table-grouped-rows-
-//! hidden-head]` セレクタが `column-header` の箱を潰して消すが、`th` 自体は
-//! DOM・アクセシビリティツリーに残るためスクリーンリーダー利用者は列見出し
-//! を読める（`column_headers_remain_in_dom_when_visually_hidden` で固定）。
+//! 各 `column_header` の中身を `visually_hidden::root` で包む（`thead` は包まない）。[`LAYOUT_CSS`] が箱を潰しても `th` は DOM に残り読み上げられる。
 //!
-//! # 金額・状態
+//! # `caption`/`aria-labelledby` によるテーブル命名
 //!
-//! 金額は右揃え（`cell`/`column_header` へ `data-align="end"`、イシュー
-//! #2052 の既存語彙、`dashboard_01.rs` と同じ使い方）の固定文字列（数値
-//! 整形は UI コンポーネント層の責務外、`docs/policy/
-//! intentional-non-adoption.md` §3.23/§3.25）。状態は
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`] で表示する
-//! （`palette` は既定のまま、参照元の配色を持ち込まない）。
+//! 各版の見出し（[`heading`]、画面表示も要るため `caption` は足さない）の `id` を `table::root` の `aria-labelledby` へ渡して命名する。
 //!
-//! # ダミー素材について
+//! # グループ見出しとデータ行を `headers` 属性で明示的に関連付ける
 //!
-//! 取引先名は [`crate::blocks::dummy_assets::COMPANY_NAMES`]、担当者名は
-//! [`crate::blocks::dummy_assets::PERSON_NAMES`]（架空セット）を使う。
-//! 金額・日付・地域名は架空の固定文字列とし、実在の人物・企業・PII は
-//! 含まない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
-//!
-//! # `caption`/`aria-labelledby` によるテーブル命名（codex-review P2 是正）
-//!
-//! 版 A・版 B はいずれも同一列構成の `<table>` であり、`caption` を持たない
-//! ままだと支援技術のテーブル一覧上で区別しにくい（codex-review 指摘、
-//! イシュー #2942）。各版の見出し（[`heading`]、`<h3>`）へ `id` を付け、
-//! 対応する `table::root` へ `aria-labelledby` でその `id` を渡すことで
-//! テーブルへ名前を関連付ける（`<caption>` ではなく既存の見出しを再利用する
-//! 判断: 見出しは版のタイトルとして画面表示も必要なため、視覚的に重複する
-//! `caption` を追加で持たない）。
-//!
-//! # グループ見出しとデータ行を `headers` 属性で明示的に関連付ける（codex-review P2 是正）
-//!
-//! `tbody` 分割（上記節）は見出し行とデータ行の帰属を DOM 構造で示すが、
-//! セル単位の明示的な関連付け（どの `th` がどの `td` の見出しか）は別に必要
-//! （codex-review 指摘、イシュー #2942: グループ見出し行はテーブル全体の
-//! 行ヘッダにはなるが後続データ行へ関連付かない、との指摘）。[`column_headers`]
-//! が発行する列見出し `th` へ `id="<prefix>-col-<i>"`、[`group_row`] が発行
-//! するグループ見出し `th` へ `id="<prefix>-g<n>"` を付け、[`data_row`] の
-//! 各 `td` へ `headers="<列見出し id> <グループ見出し id>"`（HTML 標準の
-//! `headers` 属性、空白区切りで複数 `id` を列挙）を付与する。`id_prefix` は
-//! [`grouped_table`] の呼び出し元（版 A/B）ごとに異なる値を渡し、demo 全体で
-//! `id` が重複しないようにする（`data_cells_reference_their_column_and_group_
-//! headers` で固定）。
-//!
-//! # スコープ外
-//!
-//! グループ見出しの `scope="rowgroup"` 対応（`table::row_header` が
-//! `scope` を予約属性として固定しているため不可）は pre-styled-ui 側の API
-//! 拡張であり、上記「`headers` 属性で明示的に関連付ける」節で帰属関係を
-//! セル単位に表せているため必須ではない（`scope="rowgroup"` は支援技術に
-//! よってはより簡潔な読み上げになり得る pre-styled-ui 側の任意の改善余地で
-//! あり、本イシューでは扱わない）。
+//! 列見出し `th` は `id="<prefix>-col-<i>"`、グループ見出し `th` は `id="<prefix>-g<n>"`、各 `td` は `headers="<列 id> <グループ id>"` で関連付ける。
+//! `id_prefix` は版ごとに別値を渡して demo 全体の `id` を一意にする。
+//! `scope="rowgroup"` は支援技術によりより簡潔な読み上げになり得る任意の改善余地で、`headers` で帰属を表せているため必須ではない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -419,15 +344,13 @@ pub const BLOCK: Block = Block {
 /// 勝つ。背景は `.blocks-demo` ラッパー自身の背景
 /// （`crate::blocks::LAYOUT_CSS` の `--fandhe-color-bg-subtle`）と衝突しない
 /// よう、一段濃い `--fandhe-color-bg-muted`（`table::root` の
-/// `interactive` 行 hover と同じトークン）を使う（Bugbot 指摘是正、イシュー
-/// #2942。`--fandhe-color-bg-subtle` のままだと Demo 上でグループ帯が背景に
-/// 溶けて見えなくなっていた）。版 B のヘッダー潰し
+/// `interactive` 行 hover と同じトークン）を使う（`--fandhe-color-bg-subtle`
+/// のままだとグループ帯が背景に溶けて見えなくなる）。版 B のヘッダー潰し
 /// （`[data-blocks-table-grouped-rows-hidden-head] > [data-part="header"]
 /// [data-part="column-header"]`）は可視領域からのみ消し、`th` は DOM に
 /// 残す（モジュール doc「版 B」節参照）。`padding`/`border`/`height`/
 /// `line-height` に加えて `background`/`font-size` もゼロ化し、`min-height`
-/// も明示することで隠したはずの見出し行が可視の帯として残らないようにする
-/// （Bugbot 指摘是正、イシュー #2942）。
+/// も明示することで隠したはずの見出し行が可視の帯として残らないようにする。
 const LAYOUT_CSS: &str = "\
 .blocks-table-grouped-rows-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n  container-type: inline-size;\n  container-name: blocks-table-grouped-rows;\n}\n\
 .blocks-table-grouped-rows-section {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  min-width: 0;\n}\n\
@@ -477,7 +400,7 @@ mod tests {
         assert_eq!(html.matches("data-scope=\"visually-hidden\"").count(), 4);
     }
 
-    /// codex-review P1 是正（イシュー #2942）: グループごとに独立した
+    /// グループごとに独立した
     /// `tbody` を発行し、グループ見出し行をその先頭行として同居させる
     /// （モジュール doc「グループ見出し行を `row_header`
     /// （`scope="row"`）+ グループ単位 `tbody` で表す」節参照）。
@@ -494,7 +417,7 @@ mod tests {
         );
     }
 
-    /// codex-review P2 是正（イシュー #2942）: 同一列構成の 2 テーブルを
+    /// 同一列構成の 2 テーブルを
     /// `aria-labelledby` で見出しへ関連付け、支援技術のテーブル一覧で区別
     /// できるようにする（モジュール doc「`caption`/`aria-labelledby` による
     /// テーブル命名」節参照）。
@@ -507,7 +430,7 @@ mod tests {
         assert!(html.contains(r#"aria-labelledby="blocks-table-grouped-rows-dates-heading""#));
     }
 
-    /// codex-review P2 是正（イシュー #2942）: 列見出し・グループ見出しの
+    /// 列見出し・グループ見出しの
     /// `th` へ `id` を付け、各データセルの `headers` から両方を参照する
     /// （モジュール doc「グループ見出しとデータ行を `headers` 属性で明示的に
     /// 関連付ける」節参照）。`headers` の各トークンがダングリング参照になって
@@ -561,13 +484,12 @@ mod tests {
         assert!(LAYOUT_CSS.contains("@container blocks-table-grouped-rows"));
     }
 
-    /// Bugbot 指摘是正（イシュー #2942）: `.blocks-table-grouped-rows-section`
+    /// `.blocks-table-grouped-rows-section`
     /// は列方向 flex コンテナ（`.blocks-table-grouped-rows-stack`）の
     /// flex item であり、`min-width: 0` が無いと flex item の既定最小幅
     /// （内容の max-content 幅）に縛られてテーブルが縮小できず、狭幅時の
     /// `overflow-x: auto` によるスクロールポートが形成されない
-    /// （モジュール doc「グループ見出しとデータ行を `headers` 属性で明示的に
-    /// 関連付ける」節の隣、狭幅スクロール節参照）。
+    /// （`min-width: 0` は狭幅スクロールの成立条件）。
     #[test]
     fn section_allows_table_to_shrink_below_content_width() {
         assert!(LAYOUT_CSS.contains(

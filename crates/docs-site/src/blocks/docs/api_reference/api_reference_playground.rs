@@ -1,104 +1,26 @@
-//! `api-reference-playground` block（イシュー #3102。親トラッキング #3099
-//! 「Blocks Docs 区分拡充」配下、API リクエスト/レスポンスパネルの合成例）。
-//!
-//! # 使用部品
-//!
-//! `badge` / `code` / `select` / `button` / `text` / `empty-state` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `visually_hidden` は補助的な合成手段のため `parts` には列挙しない
-//! （他 block と同じ判断、`hero_install_command` 等の先例）。イシュー #3102
-//! の使用部品案にあった `clipboard` は本 Demo では使わない（下記「Demo 内に
-//! `clipboard` root を置かない」節）。
+//! `api-reference-playground` block（API リクエスト/レスポンスパネルの合成例）。部品は `badge` / `code` / `select` / `button` / `text` / `empty-state`（[`BLOCK`] の `parts` と一致。
+//! `visually_hidden` は補助的な合成手段のため列挙しない、`hero_install_command` と同じ先例）。
+//! `<form>` なし（ボタンは既定 `type="button"`）。経路・トークン・ホストは架空（`api.example.com` 等）で、実在の企業名・PII を含まない。
 //!
 //! # 4 版の併記
-//!
-//! API リクエスト/レスポンスパネルの構成差分を 1 つの Demo 内に静的に
-//! 並記する（`profile_detail_datalist` 等、他 block の「差分は別
-//! インスタンスで併記」パターンと同型。代表版を先頭に置く順序も同じ先例
-//! に従う）。
-//!
-//! - **A（代表・レスポンス）**: 見出し + 3 バッジ（状態コード・所要時間・
-//!   サイズ）+ コピー。本文は JSON を行番号付きで最大 12 行相当の高さに
-//!   抑えてスクロールさせ、2 行を強調表示する。
-//! - **B（リクエスト・インストール例）**: メソッドバッジ + 経路 + 言語選択
-//!   （閉じたまま固定）+ コピー。フッター右寄せに「Try it」ボタンを置く。
-//! - **C（リクエスト + エラー）**: 見出し + 3 バッジ（4xx・所要時間・
-//!   サイズ）+ コピー。本文の下にエラー文を置く。
-//! - **D（未送信）**: ヘッダーはメソッドバッジ + 経路のみ。本文の代わりに
-//!   中央へ送信ボタン 1 つだけを置く。
+//! A（代表・レスポンス）: 3 バッジ + コピー、JSON を最大 12 行相当の高さでスクロール、2 行強調。B（リクエスト・インストール例）: メソッド + 経路 + 言語選択、「Try it」。
+//! C（リクエスト + エラー）: 4xx バッジ + 本文下にエラー文。D（未送信）: メソッド + 経路のみ、本文の代わりに送信ボタン 1 つ。
 //!
 //! # 無 JS の静的表示であること
-//!
-//! docs サイトは JS を使わない（`crates/docs-site` モジュール doc の
-//! 既存制約）。このため言語選択・コピー・送信・Try it の各操作は実際には
-//! 動かない初期状態の固定表示に留める。[`fandhe_frontend_pre_styled_ui::
-//! select::SelectProps`] へ `disabled: true` を渡し `OpenState::Closed`
-//! で固定する（`card_form_footer::closed_select` と同型）。コピー・送信・
-//! Try it の各ボタンは [`fandhe_frontend_pre_styled_ui::button::ButtonProps`]
-//! へ `disabled: true` を渡し、押せそうに見せない（押せる見た目で押しても
-//! 反応しないボタンを Demo に残さない）。
-//!
-//! # `drop_class_attr` の契約（CSS フックの選び方）
-//!
-//! `badge::badge`/`code::code`/`clipboard::root`/`select::root`/
-//! `button::button`/`text::text`/`empty_state::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、部品へのスタイルフックは
-//! `data-blocks-api-reference-playground-*` 属性で渡す。素の `div`/`pre`/
-//! `span` は `class` がそのまま効くため `.blocks-api-reference-playground-*`
-//! クラスセレクタを使う。
+//! 言語選択は `disabled: true` + `OpenState::Closed` で固定し（`card_form_footer::closed_select` と同型）、コピー・送信・Try it も `disabled: true` で押せそうに見せない。
 //!
 //! # 行番号・強調行（CSS カウンタ）
-//!
-//! 本文の各行は `span[data-blocks-api-reference-playground-line]` として
-//! `code::code` の子に並べ、最終行以外の各行末に実際の改行テキスト（`\n`）を
-//! 置く。改行の手段はこの `\n` と親 `code` の `white-space: pre` の 1 つに
-//! 統一し、行 span は `display: block` にしない（block 化と `\n` を重ねると
-//! 行間に空行が入り、block 化だけに頼ると選択コピーで行が連結されるため）。
-//! 行番号は CSS カウンタ（`counter-increment`/`::before { content:
-//! counter(line) }`）で付与し、`::before` を固定幅の `inline-block` として
-//! 各行の先頭に並べる。生成コンテンツのため選択・コピー時に行番号の文字列が
-//! 本文テキストへ混ざらず、`render` 出力にも増えない（[`LAYOUT_CSS`] 側の
-//! 実装）。強調行は `data-highlighted` 属性 + 背景色 +
-//! `border-inline-start` の色の両方で示し、色だけに頼らない。行頭ボーダーは
-//! 全行に同じ幅（2px）で確保し、通常行は透明・強調行だけ色を付ける
-//! （強調行の有無で行番号・本文の横位置がずれないため）。スクロール領域
-//! （`pre`）はキーボードで届くよう `tabindex="0"` と `role="region"`・
-//! `aria-label` を付与する。
+//! 行は `span[data-blocks-api-reference-playground-line]`。最終行以外の行末の `\n` と親 `code` の `white-space: pre` で改行し、行 span は `display: block` にしない（空行化・コピー時の連結を避ける）。
+//! 行番号は `::before` のカウンタで選択に混ざらない。強調行は `data-highlighted` + 背景 + 色付き `border-inline-start`（色だけに頼らない）、行頭ボーダーは全行 2px で横位置を揃える。
+//! `pre` は `tabindex="0"` + `role="region"` + `aria-label`。`drop_class_attr` が `class` を除くため、部品へのフックは `data-blocks-api-reference-playground-*`、素の要素は `.blocks-api-reference-playground-*`。
 //!
 //! # 版 C のエラー文は `TextVariant::Plain` のまま block CSS で色を付ける
-//!
-//! `text::text` の `Muted` 変種は recipe 側で `color` を宣言するため、
-//! block 固有の属性セレクタ 1 個より詳細度が高く、danger 色が負ける。
-//! そこで既定の `Plain`（`color` 宣言なし）を使い、[`LAYOUT_CSS`] の
-//! `[data-blocks-api-reference-playground-error]` だけが `color` を決める。
+//! `Muted` は recipe の `color` が block 側の属性セレクタより詳細度で勝つため `Plain` を使い、[`LAYOUT_CSS`] の `[data-blocks-api-reference-playground-error]` が色を決める。
 //!
 //! # Demo 内に `clipboard` root を置かない
-//!
-//! 本 Demo の主役は本文（コード）であり、コピーはヘッダーの付随操作である。
-//! 無 JS の docs サイトで `clipboard::root` を置くと、(1) `clipboard::trigger`
-//! は `disabled` を持たないため押せる見た目のまま反応しない「Copy」が残り、
-//! (2) 本文と重複する `clipboard::input` を `visually_hidden` で隠しても
-//! readonly input が Tab 順に残って見えない要素へフォーカスが止まる。
-//! どちらも静的表示の見本として筋が通らないため、A・B・C の 3 つのコピーは
-//! すべて `clipboard` scope の外側に `disabled: true` の `button::button` を
-//! 置き（送信・Try it と同じ扱い）、`clipboard` root・input・`data-value` を
-//! 出力しない。実アプリで本 block を使うときは [`copy_button`] を
-//! `clipboard::root`（`settings_api_key_created`/`hero_install_command` の
-//! 構成。コピー値は表示本文と同じ行配列を `\n` で連結する）へ置き換える。
-//! 表示本文の唯一の供給元は [`RESPONSE_LINES`]/[`REQUEST_LINES`]/
-//! [`ERROR_LINES`] の行配列である。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて `type="button"`（`button::button` の既定）。
-//!
-//! # API 経路・値はすべて架空
-//!
-//! 経路・トークン・ホスト名はすべて架空（`api.example.com` 等の予約
-//! ドメイン、実在の企業名・PII を含まない）。
+//! 無 JS では `clipboard::trigger` が反応せず `clipboard::input` も Tab 順に残るため、コピーは `clipboard` 外の `disabled: true` の `button::button`（[`copy_button`]）にする。
+//! 実アプリでは `clipboard::root` へ置き換える（コピー値は行配列の `\n` 連結）。
+//! 表示本文の唯一の供給元は [`RESPONSE_LINES`]/[`REQUEST_LINES`]/[`ERROR_LINES`]。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

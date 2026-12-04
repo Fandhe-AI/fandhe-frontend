@@ -1,131 +1,27 @@
-//! `table-with-toolbar` block（親 #2948「Blocks に Application / Table
-//! カテゴリ block `table-with-toolbar` を追加する」）。前半 #2949
-//! （PR #3401、`43661548`）で骨格 + 版 A（代表構成: 見出し帯・検索・
-//! 絞り込み/新規作成・横スクロール表・件数表示/ページ送り）を実装済み。
-//! 後半 #2950 で残り 3 版（期間選択ボタン版 R0716・常時縦積み +
-//! エクスポート版 R0717・タブ型絞り込み版 R0718）を並記し、既存部品
-//! （`heading` / `text` / `input_group` / `input` / `button` / `icon` /
-//! `table` / `badge` / `pagination` / `scroll_area`）に `tabs` を加えた
-//! 計 11 部品の合成で示す。対応表 ID は主参照 R0645（代表構成）・集約
-//! R0715/R0716/R0717/R0718。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記す（`page_heading_meta.rs`〔イシュー #2933〕・
-//! `table_with_heading.rs`〔イシュー #2947〕と同じ扱い）。
+//! `table-with-toolbar` block（Application / Table）。見出し帯・検索・操作ボタン・横スクロール表・件数/ページ送りを 4 版で並記する。
+//! 11 部品（`heading` / `text` / `input_group` / `input` / `button` / `icon` / `table` / `badge` / `pagination` / `scroll_area` / `tabs`）を合成。ダミーは架空（実企業名・PII なし）。
 //!
-//! # 4 版の並記（イシュー #2950）
+//! # 4 版の並記
 //!
-//! `demo()` は版 A〜D を [`caption`]（`h2`）の見出しで区切って縦に並べる
-//! （`marketing/footer/footer_inline_nav.rs` と同じ並記パターン）。各版の
-//! `title_group()` は `h3`「Invoices」で 4 版共通のため、`caption` の `h2`
-//! を版名の一意な見出しとして先に置くことで見出し一覧上でも版を区別できる
-//! ようにする（Codex レビュー指摘 #3404 是正: 版名が `p` の平文だった旧実装
-//! は見出し一覧から区別できなかった）。表・フッターのデータは 4 版で共有し
-//! （[`ROWS`]・
-//! [`footer`]）、差分は見出し帯（`header`）と絞り込み表現のみに絞る。
+//! 版 A〜D（R0645/R0715・R0716・R0717・R0718）を [`caption`]（`h2`）で区切って並べ、表・フッターは共有する
+//! （各版の `title_group()` は `h3`「Invoices」で共通のため、`h2` の版名で見出し一覧上の区別をつける）。静的固定（`<form>`・取得・遷移なし、`docs/policy/intentional-non-adoption.md` §3.25）。
+//! A（代表構成）: `@container (min-width: 40rem)` で縦積み ↔ 横並び。B（期間選択ボタン）: [`period_buttons`] は先頭のみ `Solid` + `aria-pressed="true"`、他は `Outline` + `"false"`、全て `disabled: true`。
+//! C（常時縦積み + エクスポート）: `variant="stacked"` 配下の詳細度 `(0,2,0)` で `@container` を上書き。D（タブ型の絞り込み）: [`status_tabs`] の表は選択中「すべて」のパネルのみ、他 3 タブは `disabled: true`。
 //!
-//! - **A（R0645/R0715、代表構成）**: 検索 + 絞り込み/新規作成ボタン。
-//!   `@container (min-width: 40rem)` で見出し帯・ツールバー・フッターが
-//!   縦積み ↔ 横並びを切り替える
-//! - **B（R0716、期間選択ボタン）**: ツールバーに「7 日間/30 日間/90 日間」
-//!   の期間選択ボタン列（[`period_buttons`]）を追加する。各ボタンは
-//!   `feature_accordion_image::category_button` と同型の静的固定
-//!   （先頭のみ `ButtonVariant::Solid` + `aria-pressed="true"`、他は
-//!   `Outline` + `aria-pressed="false"`、全て `disabled: true`）で、押せる
-//!   が何も起きない dead control にしない（`aria-pressed` で状態を明示）。
-//!   参照元の期間区切り定義は持ち込まず独自の文言を使う。ツールバーの
-//!   横並び時（`@container (min-width: 40rem)`）は検索欄・期間ボタン 3
-//!   個・操作ボタン 2 個が 1 行に収まらずコンテナ幅を超えるため
-//!   `[data-blocks-table-with-toolbar-toolbar]` に `flex-wrap: wrap` を
-//!   与えて折り返し可能にする（Codex レビュー指摘 #3404 是正、`LAYOUT_CSS`
-//!   参照）。検索欄（[`input_group::root`]）は base CSS で `width: 100%`
-//!   を持つため `flex-wrap: wrap` だけでは自身の flex-basis が行全体を
-//!   専有し期間ボタン・操作ボタンが常に折り返される（Cursor Bugbot
-//!   レビュー指摘 #3404 是正）。`[data-blocks-table-with-toolbar-search]`
-//!   に `flex: 1 1 12rem` を与えて非 `auto` の flex-basis で `width` を
-//!   上書きし、`card_heading_toolbar` と同型の縮小可能な検索欄にする
-//!   （版 A/D は 1 行、版 B はコンテナ幅超過時のみ折り返す）。操作ボタン列
-//!   （[`actions`]）も `flex-wrap: wrap` を持ち、Demo 枠が版 B のボタン
-//!   合計幅（絞り込み + 期間ボタン 3 個 + 新規作成）より狭い場合に折り返す
-//!   （Codex レビュー指摘 #3404 是正: `display: flex` のみで折り返し不可
-//!   だったため、狭い Demo 枠でボタン列がコンテナ幅を超えてはみ出していた）
-//! - **C（R0717、常時縦積み + エクスポート）**: `@container` の横並び
-//!   切り替えを持たず、幅に関係なく見出し帯・ツールバーが常時縦積み
-//!   （`[data-blocks-table-with-toolbar-variant="stacked"]` 配下の属性
-//!   セレクタ 2 段（詳細度 `(0,2,0)`）で `@container` 内の `(0,1,0)` を
-//!   上書きする、`LAYOUT_CSS` 参照）。操作列にエクスポートボタン
-//!   （[`export_icon`] の自作線画）を追加する。検索欄
-//!   （[`toolbar`] 内の `[data-blocks-table-with-toolbar-search]`）は
-//!   `@container` 内の `flex: 1 1 12rem` が常時縦積みでも詳細度 `(0,1,0)`
-//!   のまま残るため、`column` 方向の flex コンテナ下では `flex-basis` が
-//!   高さへ転用され検索欄が 12rem 丈に伸びていた（Cursor Bugbot レビュー
-//!   指摘 #3404 是正）。`[data-blocks-table-with-toolbar-variant="stacked"]
-//!   [data-blocks-table-with-toolbar-search]`（詳細度 `(0,2,0)`）で
-//!   `flex: 1 1 auto` に戻し、高さを内容依存（`auto`）へ復元する
-//! - **D（R0718、タブ型の絞り込み）**: 実物 `tabs::tabs`
-//!   （[`status_tabs`]）で「すべて/支払済み/未払い/期限超過」の 4 タブを
-//!   静的表示する。**選択中「すべて」のパネルにのみ表を置き、非選択の 3
-//!   パネルは空のままとする**（絞り込み条件の静的表示であり、実際の
-//!   絞り込み処理は UI コンポーネント層の責務外
-//!   `docs/policy/intentional-non-adoption.md` §3.25）。表を tabs の外へ
-//!   常時可視で置いていた旧実装は、選択中 trigger の `aria-controls` が
-//!   指すパネルに実体がなく表とタブの選択操作が構造的に不整合だった
-//!   （Codex レビュー指摘 #3404 是正。詳細は [`status_tabs`] rustdoc
-//!   参照）。`tabs` は attrs を受け取らない
-//!   （`crate::tabs` モジュール doc「選択的 re-export」節参照）ため
-//!   `div[data-blocks-table-with-toolbar-tabs]` で包む。選択中「すべて」
-//!   以外の 3 タブは `disabled: true` の静的固定（[`status_tabs`] rustdoc
-//!   参照。Codex レビュー指摘 #3404 是正: 押せるが表が変わらない
-//!   dead control にしない）
-//!
-//! # `scroll_area` を選ぶ理由（`table::scroll_area` ではなく独立部品）
-//!
-//! `table` 部品内蔵の [`fandhe_frontend_pre_styled_ui::table::scroll_area`]
-//! ではなく [`fandhe_frontend_pre_styled_ui::scroll_area`] を使う。親仕様
-//! （対応表 R0645/R0715）の使用部品一覧に「Scroll Area」が明記されており、
-//! [`crate::blocks::Part::path`] で `/themes/scroll-area/` へ相互リンクする
-//! ため（`list_sticky_groups.rs` と同じ判断）。
-//!
-//! # `@container` で狭幅レイアウトを切り替える
-//!
-//! ルート（`.blocks-table-with-toolbar-layout`）に `container-type:
-//! inline-size` を与え、Demo 枠自体の幅で見出し帯・ツールバー・フッターの
-//! 縦積み/横並びを切り替える（`@media` のビューポート幅ではなく block の
-//! 実際の描画幅で判定するため。`docs/design/docs-site-blocks-section.md`
-//! の既存 `@media (min-width: 40rem)` 系 block とは異なる判断だが、狭い
-//! Demo 枠に埋め込まれる Blocks ページの実際のレイアウト崩れを防ぐには
-//! コンテナクエリの方が実態に合う）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `input_group::root`・`button::button`・`table::root`・
-//! `pagination::root`・`scroll_area::root` は `drop_class_attr` を経由して
-//! 呼び出し側の `class` を除去するため、これらへは
-//! `data-blocks-table-with-toolbar-*` 属性でレイアウトフックする。素の
-//! `div` へは `.blocks-table-with-toolbar-*` クラスを使う。
+//! `scroll_area` は `table::scroll_area` ではなく独立部品を使う（親仕様 R0645/R0715 の使用部品に明記、`Part::path` で `/themes/scroll-area/` へ相互リンク、`list_sticky_groups.rs` と同判断）。
+//! 状態は静的固定: 検索欄は空、`pagination` は `ItemMode::Button` で `href` を持たせない。
 //!
 //! # アイコンは自作の単純図形（線画）
 //!
-//! 検索・絞り込み・新規作成の各アイコンは [`profile_detail_datalist`]
-//! （`crate::blocks::application::profile::profile_detail_datalist`）の
-//! `geo_icon` と同型の自作単純図形（`fill="none"` + `stroke="currentColor"`）
-//! で、いずれも装飾用途（`IconProps::label: None` の既定で `aria-hidden`）。
-//! 参照元（対応表 R0645/R0715）のアイコンセットは持ち込まない。
+//! `profile_detail_datalist` の `geo_icon` と同型の装飾用途（`aria-hidden`）で、参照元のアイコンセットは持ち込まない。
 //!
-//! # 状態は静的固定（無 JS）
+//! # `class` と `data-*` の使い分け
 //!
-//! 検索欄は空、1 ページ目を選択し前ページ送りボタンは無効の固定表示。
-//! 開閉・遷移・データ取得は行わない（`crate::blocks` モジュール doc
-//! 「`<form>` を使わない」節・「セキュリティ不変条件」節に従う）。
-//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず
-//! （`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）、`pagination::item`/
-//! `prev_trigger`/`next_trigger` は `ItemMode::Button` を使い `href` を
-//! 持たせない（静的表示のため遷移先を持たせない）。架空の請求書番号・
-//! 顧客名・金額・期日はすべてダミー（実企業名・PII・クレデンシャルを
-//! 含まない。顧客名は [`crate::blocks::dummy_assets::COMPANY_NAMES`] を
-//! 再利用する）。版 B の期間選択ボタン（`disabled: true` +
-//! `aria-pressed` 固定）・版 D の `tabs`（`selected: "all"` 固定・パネル
-//! 空）も同じ静的固定方針に従う。
+//! `input_group`・`button`・`table`・`pagination`・`scroll_area`・`heading` は `class` を除くため `data-blocks-table-with-toolbar-*` でフックし、素の `div` は `.blocks-table-with-toolbar-*`。
+//!
+//! # `@container` で狭幅レイアウトを切り替える
+//!
+//! ルートの `container-type: inline-size` により、ビューポートでなく Demo 枠の実幅で見出し帯・ツールバー・フッターの縦積み/横並びを切り替える。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -740,8 +636,7 @@ pub const BLOCK: Block = Block {
 
 /// `table_with_toolbar` 固有のレイアウト規則。セレクタは
 /// `.blocks-table-with-toolbar-*` と `[data-blocks-table-with-toolbar-*]`
-/// のみを用いる。ルート class を `demo_class` と別名にする（既存 block と
-/// 同じ Bugbot 教訓の回避）。狭幅判定は `@media` ではなく `@container`
+/// のみを用いる。ルート class を `demo_class` と別名にする。狭幅判定は `@media` ではなく `@container`
 /// （モジュール doc「`@container` で狭幅レイアウトを切り替える」節参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-table-with-toolbar-layout {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
@@ -841,9 +736,8 @@ mod tests {
 
     /// 版 D の `tabs` は 4 trigger を持ち、選択中「すべて」パネルにのみ表を
     /// 持つ（非選択の 3 パネルは空のまま）。表を tabs の外へ常時可視で置く
-    /// 旧実装は選択中 trigger の `aria-controls` が指すパネルに実体がなく
-    /// 構造的に不整合だったため、[`status_tabs`] rustdoc「Codex レビュー
-    /// 指摘 #3404 是正」節の判断で表を「すべて」パネルの内側へ移した
+    /// 選択中 trigger の `aria-controls` が指すパネルに実体を持たせるため、
+    /// 表を「すべて」パネルの内側へ置く
     /// （モジュール doc「D（タブ型の絞り込み）」節参照）。
     #[test]
     fn tabs_all_panel_contains_table_others_are_empty() {
@@ -891,9 +785,8 @@ mod tests {
     }
 
     /// 版 D の `tabs` は選択中「すべて」以外の 3 タブが `disabled` の静的
-    /// 固定（Codex レビュー指摘 #3404 是正の回帰検知: 押せるが表の内容が
-    /// 変わらない dead control にしないこと。[`status_tabs`] rustdoc
-    /// 参照）。選択中「すべて」は `disabled` を持たない。
+    /// 固定（押せるが表の内容が変わらない dead control にしないこと。
+    /// [`status_tabs`] rustdoc 参照）。選択中「すべて」は `disabled` を持たない。
     #[test]
     fn tabs_non_selected_triggers_are_disabled() {
         let html = render(&demo());
@@ -912,11 +805,9 @@ mod tests {
     }
 
     /// `toolbar`/`table_section`/`footer` のランドマーク名（`aria-label`）が
-    /// 4 版で一意（Cursor Bugbot レビュー指摘 #3404 是正: 同一名の再利用で
-    /// 支援技術上 4 つの区別不能なコピーとして列挙されないこと。検索欄は
-    /// 当初 4 版とも `aria-label="請求書を検索"` を再利用していたため個別に
-    /// 追加是正した）。テーブル自体にも `aria-label` が付き無名のままに
-    /// ならない。
+    /// 4 版で一意（同一名の再利用で支援技術上 4 つの区別不能なコピーとして
+    /// 列挙されないこと。検索欄も版ごとに別の `aria-label` を持つ）。
+    /// テーブル自体にも `aria-label` が付き無名のままにならない。
     #[test]
     fn landmark_names_are_unique_per_variant_and_table_is_named() {
         let html = render(&demo());
@@ -954,9 +845,8 @@ mod tests {
     }
 
     /// 版 B のツールバー（検索欄・期間ボタン 3 個・操作ボタン 2 個）が
-    /// `@container` 横並び時に 1 行へ収まらずコンテナ幅を超えていた
-    /// （Codex レビュー指摘 #3404）ため、`flex-wrap: wrap` で折り返し可能に
-    /// したことの回帰検知。
+    /// `@container` 横並び時に 1 行へ収まらずコンテナ幅を超えるため、
+    /// `flex-wrap: wrap` で折り返し可能にしていることを固定する。
     #[test]
     fn toolbar_wraps_when_row_exceeds_container_width() {
         assert!(!LAYOUT_CSS.contains('<'));
@@ -968,10 +858,10 @@ mod tests {
     /// 検索欄（`input_group::root`）の base CSS が `width: 100%` を持つ
     /// ため、`flex-wrap: wrap` だけでは検索欄の flex-basis が行全体を
     /// 専有し、版 A/D が常時 1 行のツールバーを失い、版 B がコンテナ幅
-    /// 超過時のみ折り返すべき検索欄が常に折り返されていた（Cursor Bugbot
-    /// レビュー指摘 #3404）。`[data-blocks-table-with-toolbar-search]` に
+    /// 超過時のみ折り返すべき検索欄が常に折り返される。
+    /// `[data-blocks-table-with-toolbar-search]` に
     /// 非 `auto` の `flex-basis`（`flex: 1 1 12rem`）を与え `width` の
-    /// 専有を上書きしたことの回帰検知。
+    /// 専有を上書きしていることを固定する。
     #[test]
     fn search_field_has_shrinkable_flex_basis_in_row_layout() {
         assert!(!LAYOUT_CSS.contains('<'));
@@ -989,9 +879,8 @@ mod tests {
     }
 
     /// 操作ボタン列（絞り込み/[エクスポート]/新規作成）が `flex-wrap: wrap`
-    /// を持つ（Codex レビュー指摘 #3404 是正の回帰検知: 版 B の操作ボタン
-    /// 列は `display: flex` のみでは折り返せず、Demo 枠がボタン合計幅より
-    /// 狭いと常時縦積み版も含めてコンテナ幅を超えてはみ出していた。
+    /// を持つ（版 B の操作ボタン列は `display: flex` のみでは折り返せず、
+    /// Demo 枠がボタン合計幅より狭いとコンテナ幅を超えてはみ出す。
     /// モジュール doc「B（期間選択ボタン）」節参照）。
     #[test]
     fn actions_wrap_when_row_exceeds_container_width() {
@@ -1005,9 +894,8 @@ mod tests {
     /// （詳細度 `(0,1,0)`）が column 方向の flex コンテナ下で高さへ転用され
     /// 12rem 丈に伸びるのを、`[data-blocks-table-with-toolbar-variant=
     /// "stacked"] [data-blocks-table-with-toolbar-search]`（詳細度
-    /// `(0,2,0)`）の `flex: 1 1 auto` で上書きする（Cursor Bugbot レビュー
-    /// 指摘 #3404 是正の回帰検知。モジュール doc「C（常時縦積み +
-    /// エクスポート）」節参照）。
+    /// `(0,2,0)`）の `flex: 1 1 auto` で上書きする
+    /// （モジュール doc「C（常時縦積み + エクスポート）」節参照）。
     #[test]
     fn stacked_variant_search_field_flex_basis_is_reset() {
         assert!(!LAYOUT_CSS.contains('<'));
