@@ -1,6 +1,6 @@
 //! FloatingPanel（ドラッグ移動・リサイズ可能な浮遊パネル）headless
-//! コンポーネント（イシュー #827、`docs/design/component-coverage-map.md`
-//! overlays 表の保留解除、`docs/policy/intentional-non-adoption.md` §7 参照）。
+//! コンポーネント（保留解除の記録は `docs/design/component-coverage-map.md`
+//! overlays 表と `docs/policy/intentional-non-adoption.md` §7 を参照）。
 //!
 //! ark-ui の FloatingPanel
 //!（`.claude/skills/ark-ui/references/components/overlays/floating-panel.md`）を
@@ -43,10 +43,9 @@
 //! - 属性名（`data-*`/`aria-*`/`role`/`type`/`hidden`/`id`）はすべて
 //!   `&'static str` リテラルで固定しており、動的値が属性名スロットへ混入する
 //!   経路はない（[`crate::anatomy`](mod@crate::anatomy)/[`crate::aria`]/[`crate::data_attrs`] の
-//!   既存不変条件をそのまま継承する）。
-//! - 動的値（`controls`/`id`/`labelledby`/呼び出し側 `attrs`/`children`
-//!   テキスト/[`FloatingPanel::position_style`] の出力）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
+//!   既存不変条件をそのまま継承する）。動的値（`controls`/`id`/`labelledby`/呼び出し側 `attrs`/
+//!   `children` テキスト/[`FloatingPanel::position_style`] の出力）は
+//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由し、
 //!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
 //! - `data-state` 値語彙（`"open"`/`"closed"`）は [`crate::state::OpenState`]
 //!   に、`data-stage` 値語彙（`"default"`/`"minimized"`/`"maximized"`）は
@@ -63,10 +62,10 @@
 //!   場合は dispatch 自体を no-op にする（[`crate::slider::Slider`] の
 //!   `"set"` と同じ fail-closed 方針）。
 //!
-//! # 参考サイトとの意図的な差分（イシュー #1640）
+//! # 参考サイトとの意図的な差分
 //!
 //! ark-ui（zag `floating-panel.connect.ts`/`floating-panel.anatomy.ts`。
-//! chakra-ui は ark-ui のラッパのため実質同一）と本実装を突合した結果、
+//! chakra-ui は ark-ui のラッパのため実質同一）との突合で、
 //! 以下は一次実装の語彙と異なるが意図的に合わせていない:
 //!
 //! - `dragTrigger`/`resizeTrigger`（`data-axis` 付き）anatomy パーツ:
@@ -84,7 +83,7 @@
 //!   既にある前提であり、本ケースとは事情が異なる）。
 //! - `stage-trigger` の `hidden`（現在 stage に応じた表示切替）: 現在 stage を
 //!   引数に要し、無条件で `hidden` を出す設計とは非互換な破壊的変更が
-//!   さらに増えるため今回は見送る。代わりに [`control`] が
+//!   さらに増えるため見送る。代わりに [`control`] が
 //!   `data-stage`（現在 stage）を持つため、styled 層は
 //!   `control[data-stage="minimized"] [data-part="stage-trigger"][data-stage="minimized"]`
 //!   のような子孫セレクタで同等の表示切替を実装できる。
@@ -93,7 +92,7 @@
 //!   `data-stage` 列挙 1 属性（[`Stage`] に一元化）で同じ情報を表しており、
 //!   二重化しない。
 //!
-//! # スコープ外（イシュー #827・#1640 時点で未配線）
+//! # スコープ外（未配線）
 //!
 //! - ドラッグ移動・リサイズの実 DOM 配線（ark-ui の DragTrigger /
 //!   ResizeTrigger 相当のポインタイベント処理）: `fandhe-frontend-wasm-full`
@@ -102,7 +101,7 @@
 //! - `fandhe-frontend-wasm-full` の headless 部品 → dispatch 対応表
 //!   （`crates/wasm-full/src/headless.rs`）に `floating-panel` scope の行が
 //!   無く、`trigger`/`close-trigger`/`stage-trigger` の click や Escape キー
-//!   閉鎖・矢印キー移動が実際には配線されていない（#1640 時点の事実）。
+//!   閉鎖・矢印キー移動が実際には配線されていない。
 //!   headless 層は型付きアクション（`"open"`/`"close"`/`"toggle"`/
 //!   `"minimize"`/`"maximize"`/`"restore"`/`"set_position"`）を提供済みであり、
 //!   配線自体は `wasm-full` 側の将来イシューのスコープとする。
@@ -110,7 +109,7 @@
 //!   クライアントランタイム側の責務であり、[`crate::dialog`]/
 //!   [`crate::popover`] と同じくスコープ外。
 //! - リサイズ用のハンドル anatomy（ark-ui の `resizeTrigger`）: ドラッグ同様
-//!   DOM 配線が前提のため本イシューでは追加しない。
+//!   DOM 配線が前提のため追加しない。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_controls, aria_expanded, aria_haspopup, aria_labelledby, role, AriaPopup};

@@ -1,4 +1,4 @@
-//! DownloadTrigger（イシュー #828）headless コンポーネント。
+//! DownloadTrigger headless コンポーネント。
 //!
 //! ark-ui `utilities/download-trigger.md` / chakra-ui `buttons/download-trigger.md`
 //! 相当。両参考実装は JS（Blob 生成・非同期データ解決）でダウンロードを
@@ -6,11 +6,10 @@
 //! な HTML を尊重する既定方針）に基づき、`a[download]` 属性による**宣言的
 //! トリガー**（JS 不要の静的部品）として実装する。
 //!
-//! `docs/design/component-coverage-map.md` で「保留」（根拠:
+//! 保留解除の記録は `docs/design/component-coverage-map.md` と
 //! `docs/policy/intentional-non-adoption.md` §7「JS ランタイム固有 utilities
-//! のうち静的実装可能なもの」行、#735）とされていたが、本イシュー #828 が
-//! 同節の再評価トリガー「利用要望 issue の起票」を充足したため実装する
-//! （既存静的部品群の実装パターンを踏襲、保留解除の記録は同 docs 参照）。
+//! のうち静的実装可能なもの」行を参照（再評価トリガー「利用要望 issue の
+//! 起票」を充足）。
 //!
 //! [`crate::link`](mod@crate::link) と同様、素の `a` 要素 1 パーツ（anatomy `root`）のみを
 //! 提供する最小構成。開閉のような時間変化する内部状態を持たないため自由

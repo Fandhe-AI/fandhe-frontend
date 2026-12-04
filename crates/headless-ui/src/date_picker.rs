@@ -1,34 +1,31 @@
-//! DatePicker（トリガー起点の日付選択オーバーレイ）headless コンポーネント
-//! （イシュー #835、親 #832）。
+//! DatePicker（トリガー起点の日付選択オーバーレイ）headless コンポーネント。
 //!
 //! ark-ui/chakra-ui の DatePicker（`.claude/skills/ark-ui`
 //! `date-time/date-picker.md` 等）を参考に、Root / Label / Control / Input /
 //! Trigger / ClearTrigger / Positioner / Content の 8 anatomy パーツを提供
 //! する。**positioner/content の開閉・配置は [`crate::popover`] と同一の
 //! 基盤（[`crate::state::Disclosure`]）を再利用しており、独自のオーバーレイ
-//! 機構を持たない**（[`crate::popover::Popover`] と並ぶ利用例）。[`content`]
-//! 内部に [`crate::calendar::Calendar`] を合成して月表示・日付選択 UI を
-//! 組み立てる想定である。
+//! 機構を持たない**（[`crate::popover::Popover`] と並ぶ利用例）。[`content`] 内部に [`crate::calendar::Calendar`] を
+//! 合成して月表示・日付選択 UI を組み立てる想定である。
 //!
-//! # 参照突合（イシュー #1627、ark-ui/chakra-ui `date-picker` との対比）
+//! # 参照突合（ark-ui/chakra-ui `date-picker` との対比）
 //!
 //! 一次情報は `.claude/skills/ark-ui`/`.claude/skills/chakra-ui` 配下の
-//! date-picker 参照ファイルと、直近の同型 precedent（color-picker #1604・
-//! combobox #1605）。差分の是正・意図的な非追随は以下のとおり:
+//! date-picker 参照ファイルと、同型の color-picker・combobox。差分の是正・
+//! 意図的な非追随は以下のとおり:
 //!
 //! - **是正**: [`DatePickerProps`]（`disabled`/`readonly`/`invalid`/
-//!   `required`）を新設し、root/label/control/input/trigger/clear-trigger
+//!   `required`）で root/label/control/input/trigger/clear-trigger
 //!   の 6 パーツへ `data-disabled`/`data-invalid`/`data-readonly` を一律
 //!   付与、label にのみ `data-required` を追加で付与する（[`crate::combobox::ComboboxProps`]
-//!   と同型のパターン）。[`label`] に `for_`（ark `htmlFor` 準拠）を追加し、
-//!   `id` が `Some` のとき [`content`] の `labelledby` と対で
-//!   `aria-labelledby` 関連付け、`for_` が `Some` のとき [`input`] の `id`
-//!   と対でネイティブ `label[for]` 関連付けを成立させる。[`input`] は
-//!   `props.disabled`/`props.readonly`/`props.required` をそれぞれネイティブ
-//!   `disabled`/`readonly`/`required` 存在属性へ反映し、`props.invalid` の
-//!   ときのみ `aria-invalid="true"` を追加する（[`crate::combobox::input`]
-//!   と同型）。呼び出し側 `attrs` からの状態系 `data-*` 上書きは
-//!   `drop_reserved` が fail-closed に除去する。
+//!   と同型）。[`label`] の `for_`（ark `htmlFor` 準拠）は、`id` が `Some` の
+//!   とき [`content`] の `labelledby` と対で `aria-labelledby` 関連付け、
+//!   `for_` が `Some` のとき [`input`] の `id` と対でネイティブ `label[for]`
+//!   関連付けを成立させる。[`input`] は `props.disabled`/`props.readonly`/
+//!   `props.required` をそれぞれネイティブ `disabled`/`readonly`/`required`
+//!   存在属性へ反映し、`props.invalid` のときのみ `aria-invalid="true"` を
+//!   追加する（[`crate::combobox::input`] と同型）。呼び出し側 `attrs` からの
+//!   状態系 `data-*` 上書きは `drop_reserved` が fail-closed に除去する。
 //! - **意図的に追随しない**（理由付き）:
 //!   - ark-ui の View/ViewControl/PrevTrigger/NextTrigger/ViewTrigger/
 //!     RangeText/Table 系/TableCellTrigger/MonthSelect/YearSelect/
@@ -36,7 +33,7 @@
 //!     [`content`] へ合成する [`crate::calendar::Calendar`] 側（11 パーツ）
 //!     に既に存在し、年月ビュー切替・プリセット・週番号は
 //!     [`crate::calendar`] のモジュール doc で明示的にスコープ外のため
-//!     本イシューでも非追随を継続する。
+//!     非追随とする。
 //!   - `data-view`（ビュー切替非対応のため非追随）。
 //!   - `data-placement`/`data-side`（[`crate::combobox`]/
 //!     [`crate::color_picker`] と同様、JS ランタイムのレイアウト計測属性は
@@ -51,11 +48,11 @@
 //!     登録されていない）。
 //!   - `readonly` 時の操作抑止（wasm-full 側の dispatch 拒否）。
 //!
-//! # DateInput（#834）との責務境界
+//! # DateInput との責務境界
 //!
 //! 本コンポーネントはセグメント式の DateInput に依存せず、ISO 8601
 //! （`YYYY-MM-DD`）値を持つネイティブ `<input>` パーツ（[`input`]）だけで
-//! 完結する。セグメント式 DateInput との連携強化は #834 側の作業である。
+//! 完結する。セグメント式 DateInput との連携強化は DateInput 側の作業である。
 //!
 //! # セキュリティ不変条件
 //!
@@ -69,13 +66,13 @@
 //!   fail-closed（`Err` で状態不変）に限定する。
 //! - 呼び出し側 `attrs` による `data-scope`/`data-part`/状態系 `data-*`
 //!   属性の上書きは [`Anatomy::part`] と `drop_reserved` が fail-closed に
-//!   破棄する（[`crate::combobox`] と同型のパターン）。
+//!   破棄する（[`crate::combobox`] と同型）。
 //!
-//! # out-of-scope（本イシュー #835 のスコープ外）
+//! # out-of-scope（スコープ外）
 //!
 //! - フォーカストラップ・`closeOnEscape`・`closeOnInteractOutside`・portal:
 //!   クライアントランタイム側の領域（[`crate::popover`] と同じ判断）。
-//! - DateInput（#834）との配線・range mode・複数月表示。
+//! - DateInput との配線・range mode・複数月表示。
 
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{

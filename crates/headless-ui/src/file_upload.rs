@@ -1,5 +1,4 @@
-//! FileUpload（ファイルアップロード）headless コンポーネント（イシュー #840、
-//! 親トラッキング #520）。
+//! FileUpload（ファイルアップロード）headless コンポーネント。
 //!
 //! ark-ui の FileUpload
 //!（`.claude/skills/ark-ui/references/components/form/file-upload.md`）を
@@ -9,12 +8,12 @@
 //! [`fandhe_frontend_interactive::Hydrate`] を直接実装する値状態機械
 //! [`FileUpload`] を提供する。
 //!
-//! # `docs/policy/intentional-non-adoption.md` §7 の保留解除（本イシューの核心）
+//! # `docs/policy/intentional-non-adoption.md` §7 の保留解除
 //!
 //! FileUpload 相当のコンポーネントは、`File` API 依存部分を
 //! `fandhe-frontend-wasm-full` 側の限定配線に閉じ込め、本クレート
 //! （headless-ui）を純粋関数のまま保てる設計が未確立であることを理由に
-//! 保留とされていた。本モジュールはその再評価トリガーを次のとおり充足する:
+//! 保留とされていた。本モジュールは再評価トリガーを次のとおり充足する:
 //!
 //! - **本モジュール（headless 層）はファイルメタデータ（[`FileUploadItem`]:
 //!   name / size_bytes / mime_type の明示的構造体）のリストのみを保持し、
@@ -25,11 +24,11 @@
 //!   行う。
 //! - 実 `File` オブジェクトへの接触（`input[type=file]`/ドロップゾーンからの
 //!   読み取り）は `fandhe-frontend-wasm-full` の `headless_file_upload.rs`
-//!   （#840）が 2 層構成（純粋ロジック層 + `#[cfg(target_arch = "wasm32")]`
+//!   が 2 層構成（純粋ロジック層 + `#[cfg(target_arch = "wasm32")]`
 //!   配線層）で隔離する。本クレートはそちらから型付きメタデータのみを
 //!   受け取る。
 //!
-//! # 参照突合（イシュー #1609、zag.js `file-upload` machine /
+//! # 参照突合（zag.js `file-upload` machine /
 //! ark-ui FileUpload デモとの anatomy・`data-*`・キーボード操作の突合）
 //!
 //! - **是正**: [`FileUploadProps`]（disabled/readonly/invalid/required）を
@@ -69,15 +68,14 @@
 //!
 //! # 独自状態機械にした理由（[`crate::state`] の既存型を使わない理由）
 //!
-//! [`crate::tags_input::TagsInput`] と同じ判断（同モジュール rustdoc 参照）で、
-//! [`crate::state`] の既存型は「メタデータ付きファイル一覧 + 拒否理由」という
-//! 語彙を表現できない。本モジュールも [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が確立した
-//! dispatch 契約（未知アクション no-op）・fail-closed hydration という
-//! **統合様式**にのみ準拠する。
+//! [`crate::tags_input::TagsInput`] と同じ判断で、[`crate::state`] の既存型は
+//! 「メタデータ付きファイル一覧 + 拒否理由」という語彙を表現できない。
+//! [`fandhe_frontend_interactive::Component`]/
+//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、dispatch 契約
+//! （未知アクション no-op）・fail-closed hydration という**統合様式**にのみ
+//! 準拠する。
 //!
-//! # dispatch 契約（型付き API 限定、Cursor Bugbot 指摘済みの他コンポーネント
-//! と同型の判断）
+//! # dispatch 契約（型付き API 限定）
 //!
 //! ファイル追加（[`FileUploadAction::AddFiles`]）はメタデータ列
 //! （`Vec<`[`FileUploadItem`]`>`）を伴うため、文字列 dispatch
@@ -87,11 +85,10 @@
 //! （[`crate::radio_group::RadioGroup`] の型付き `Deselect` 限定の先例と同型。
 //! クライアント文字列へファイルメタデータを載せない）。文字列 dispatch は
 //! `"remove"`（`accepted` インデックス指定）/`"remove-rejected"`（`rejected`
-//! インデックス指定、イシュー #1609 codex-review 再指摘）/`"clear"` の
+//! インデックス指定）/`"clear"` の
 //! 単純アクションのみ受理する。
 //!
-//! # スコープ外（イシュー #840 本文が明示、`out-of-scope-tracking.md` に従い
-//! Issue 化を提案する）
+//! # スコープ外（`out-of-scope-tracking.md` に従い Issue 化を提案する）
 //!
 //! - ItemPreview / ItemPreviewImage（object URL による画像プレビュー）:
 //!   プレビューは `File` オブジェクト・object URL の保持を要求し、本モジュール
@@ -641,8 +638,8 @@ pub fn clear_trigger<'a>(
 /// `disabled` を付与する。`data-readonly` も [`FileUploadProps`] から伝播する。
 ///
 /// **`required` はネイティブ `required` 属性ではなく `aria-required` +
-/// `data-required`（[`aria_required`]/[`data_required`]）として表現する
-/// （codex-review 再指摘、イシュー #1609）。本パーツは実 `FileList` を
+/// `data-required`（[`aria_required`]/[`data_required`]）として表現する。
+/// 本パーツは実 `FileList` を
 /// 保持しない設計（`wasm-full` の配線層が `change` 直後に値をクリアする）
 /// であり、ネイティブ `required` を付けると受理済みファイルが存在しても
 /// ネイティブフォーム送信が constraint validation により常にブロックされて
@@ -694,7 +691,7 @@ pub enum FileUploadAction {
     /// 指定インデックスの受理済みファイルを削除する（範囲外は no-op）。
     Remove(usize),
     /// 指定インデックスの拒否済みファイル（`rejected` 一覧）を削除する
-    /// （範囲外は no-op、イシュー #1609 codex-review 再指摘）。[`item_delete_trigger`]
+    /// （範囲外は no-op）。[`item_delete_trigger`]
     /// は `ItemType::Rejected` にも削除ボタンを提供するため、`accepted` 専用の
     /// [`Self::Remove`] とは別に `rejected` を対象とするインデックス操作を
     /// 用意する（`rejected` は ephemeral な UI 状態であり削除しても
@@ -1450,8 +1447,7 @@ mod tests {
         assert!(!html.contains("accept"));
     }
 
-    /// 手順 2 の是正対象（codex-review 再指摘、イシュー #1609）: `required: true`
-    /// でもネイティブ `required` 属性は出力しない（実 `FileList` を保持しない
+    /// `required: true` でもネイティブ `required` 属性は出力しない（実 `FileList` を保持しない
     /// 設計と衝突し、ネイティブフォーム送信を常にブロックしてしまうため）。
     /// 表現は `aria-required`/`data-required` に限定する。
     #[test]
@@ -1690,7 +1686,7 @@ mod tests {
         assert_eq!(f.len(), 1);
     }
 
-    /// codex-review 再指摘（イシュー #1609）の回帰テスト:
+    /// 回帰テスト:
     /// `"remove-rejected"` 文字列 dispatch が `rejected` 一覧を対象に
     /// インデックス削除する（`accepted` 専用の `"remove"` とは独立）。
     #[test]

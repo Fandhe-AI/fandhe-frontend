@@ -1,5 +1,4 @@
-//! Drawer（画面端からスライドインするパネル）headless コンポーネント
-//! （イシュー #758、親 #520）。
+//! Drawer（画面端からスライドインするパネル）headless コンポーネント。
 //!
 //! ark-ui の Drawer（`.claude/skills/ark-ui/references/components/overlays/drawer.md`）・
 //! chakra-ui の Drawer（`.claude/skills/chakra-ui/references/components/overlays/drawer.md`）
@@ -24,27 +23,25 @@
 //!
 //! - フォーカストラップ・Escape キーでの閉鎖・外側クリックでの閉鎖・
 //!   アニメーション対応の `open`/`visible` 分離は [`crate::dialog`] と同じく
-//!   JS ランタイム側の責務であり本イシューのスコープ外（SSR/属性出力のみ）。
-//! - **`fandhe-frontend-wasm-full` は drawer scope を一切配線していない
-//!   （イシュー #1639 で判明した事実）**: `headless.rs` の
-//!   `MAPPING_TABLE`（part → action 対応表）に `scope: "drawer"` の行が
-//!   なくハイドレーション後も trigger/close-trigger の click が
-//!   dispatch されない。`overlay.rs` の `OverlayKind::from_scope` は
-//!   `"drawer"` を拒否し（Escape・外側クリック閉鎖なし）、
+//!   JS ランタイム側の責務でありスコープ外（SSR/属性出力のみ）。
+//! - **`fandhe-frontend-wasm-full` は drawer scope を一切配線していない**:
+//!   `headless.rs` の `MAPPING_TABLE`（part → action 対応表）に
+//!   `scope: "drawer"` の行がなくハイドレーション後も trigger/close-trigger
+//!   の click が dispatch されない。`overlay.rs` の `OverlayKind::from_scope`
+//!   は `"drawer"` を拒否し（Escape・外側クリック閉鎖なし）、
 //!   `focus_trap.rs` の `should_trap` も `data-scope="dialog"` のみを
 //!   対象とする（フォーカストラップ・フォーカス復帰なし）。つまり
 //!   ハイドレーション後の Drawer は現状 **inert**（trigger 等が click
-//!   に応答しない）である。「Escape・外側クリックのみ未対応」という
-//!   従来の記述は過小であり、本節で正確に是正する。wasm-full 側の配線は
-//!   別イシューで追跡する（fail-closed のため未配線でも安全側）。
+//!   に応答しない）である。wasm-full 側の配線は別イシューで追跡する
+//!   （fail-closed のため未配線でも安全側）。
 //! - Grabber / snapPoints / draggable（ark-ui のドラッグ・スワイプ操作）は
 //!   JS ランタイムの実行時計測・アニメーション関心であり、
 //!   [`crate::dialog`] のスコープ外方針を継承する（
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2）。
 //!
-//! # 参考サイトとの意図的な差分（イシュー #1639 で参照突合）
+//! # 参考サイトとの意図的な差分
 //!
-//! ark-ui（zag `drawer.connect.ts`）・chakra-ui の Drawer と突合した結果、
+//! ark-ui（zag `drawer.connect.ts`）・chakra-ui の Drawer との突合で、
 //! anatomy パーツ・`data-*` 属性の増減は行っていない（Themes
 //! （`fandhe-frontend-pre-styled-ui`）側への波及なし）。判定結果は以下の
 //! 通り:
@@ -793,11 +790,10 @@ mod tests {
     #[test]
     fn content_drops_caller_tabindex_to_keep_fixed_minus_one() {
         // 呼び出し側 attrs に tabindex（大文字小文字違い含む）を渡しても
-        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（PR #1911
-        // codex-review/Cursor Bugbot 指摘: 除去しないと SSR は重複属性を
-        // 出力し、wasm-client の set_attribute は後勝ちで呼び出し側の値が
-        // 有効になり描画経路間で結果が食い違う。crate::dialog::content と
-        // 同一の対策、イシュー #1639）。
+        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（除去しないと
+        // SSR は重複属性を出力し、wasm-client の set_attribute は後勝ちで
+        // 呼び出し側の値が有効になり描画経路間で結果が食い違う。
+        // crate::dialog::content と同一の対策）。
         let rendered = render(&content(
             OpenState::Open,
             DrawerPlacement::End,

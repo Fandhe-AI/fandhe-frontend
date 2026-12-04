@@ -1,4 +1,4 @@
-//! Format 系ユーティリティ（イシュー #853、親 Phase 5 #852）。
+//! Format 系ユーティリティ。
 //!
 //! ark-ui `utilities/format-byte.md` / `format-number.md` / `format-time.md` /
 //! `format-relative-time.md`・chakra-ui `i18n/format-byte.md` /
@@ -23,7 +23,7 @@
 //!   `i64::MIN`/`i64::MAX` を含む全入力域で panic せず決定的な文字列を返す
 //!   （A04: 安全でない設計対策、DoS 耐性）。
 //!
-//! # ロケール対応（イシュー #854）
+//! # ロケール対応
 //!
 //! [`Locale`] は `#[non_exhaustive]` とし、`En`（英語）/ `Ja`（日本語）の
 //! 2 種を持つ。ロケールは常に各 `Format*Options::locale` フィールド経由で
@@ -736,12 +736,11 @@ fn relative_time_unit_separator(locale: Locale, style: UnitDisplay) -> &'static 
 ///
 /// 秒→分→時→日→週→月→年の順に閾値テーブル（[`FormatRelativeTimeOptions::locale`]
 /// に応じて `RELATIVE_UNITS_EN`・`RELATIVE_YEAR_UNIT_EN` または
-/// `RELATIVE_UNITS_JA`・`RELATIVE_YEAR_UNIT_JA`）を線形走査し、最小の
-/// 単位から順に閾値未満となる単位を採用する。差分の絶対値は `i64` の
-/// `checked_sub`/`unsigned_abs`
-/// を用い、`i64::MIN`/`i64::MAX` の組み合わせでも panic しない
-/// （`checked_sub` が `None` を返す場合は `u64` 全体で飽和させた最大の
-/// 経過時間として扱う）。差が 0 の場合は en なら `"just now"`、ja なら
+/// `RELATIVE_UNITS_JA`・`RELATIVE_YEAR_UNIT_JA`）を線形走査し、閾値未満と
+/// なる最初の単位を採用する。差分の絶対値は `i64` の
+/// `checked_sub`/`unsigned_abs` を用い、`i64::MIN`/`i64::MAX` でも panic
+/// しない（`checked_sub` が `None` なら `u64` 全体で飽和させた最大の
+/// 経過時間として扱う）。差が 0 なら en は `"just now"`、ja は
 /// `"たった今"` を返す。
 ///
 /// # 文構成（ロケール別）
