@@ -1,132 +1,69 @@
-//! `comparison-table` block（イシュー #2825。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0433/R0434 の 2 件を
-//! 構造の参照元とする合成例。自社と競合を列、機能を行とする本物の表
-//! （[`fandhe_frontend_pre_styled_ui::table`]）で比較する製品比較 UI）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
-//!
-//! **Marketing / Comparison カテゴリで 4 番目の block**（`super`
-//! （`comparison/mod.rs`）参照。1 番目は [`super::comparison_feature_rows`]
-//! （イシュー #2823）、2 番目は [`super::comparison_cards`]（イシュー
-//! #2822）、3 番目は [`super::comparison_split_table`]（イシュー #2824））。
-//!
-//! [`super::comparison_cards`] がカード並びで機能可否を示すのに対し、本
-//! block は列見出しに製品を並べ、機能を行とする表形式で比較する点が異なる。
+//! `comparison-table` block（対応表 ID R0433/R0434 の 2 件を構造の参照元とする合成例。自社と競合を列、機能を行とする本物の表（[`fandhe_frontend_pre_styled_ui::table`]）で比較する製品比較 UI）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! [`super::comparison_cards`] がカード並びで機能可否を示すのに対し、本 block は列見出しに製品を並べ、機能を行とする表形式で比較する点が異なる。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `table` / `icon` / `button` の 6 部品を合成
-//! する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `table` / `icon` / `button` の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 2 参照 ID の畳み込み方（Demo は 2 インスタンス）
 //!
-//! - **2 列インスタンス**（R0433 が主参照）: 自社 1 列 + 競合 1 社の
-//!   計 2 列。
-//! - **3 列インスタンス**（R0434 が主参照）: 自社 1 列 + 競合 2 社の
-//!   計 3 列（可否パターンを 2 列インスタンスと変え、比較として読める
-//!   ようにする）。
-//!
-//! `comparison_cards` と同じく、集約元の差分は Demo の縦並記で示す
-//! （[`site/blocks/comparison-table.md`] の「原案差分メモ」参照）。
+//! 2 列インスタンス（R0433 が主参照）は自社 1 列 + 競合 1 社の計 2 列、3 列インスタンス（R0434 が主参照）は自社 1 列 + 競合 2 社の計 3 列（可否パターンを 2 列インスタンスと変え、比較として読めるようにする）。
+//! `comparison_cards` と同じく、集約元の差分は Demo の縦並記で示す（[`site/blocks/comparison-table.md`] の「原案差分メモ」参照）。
 //!
 //! # 見出しレベルに `H3` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、intro 領域の見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする
-//! （`comparison_cards` 等と同じ判断）。表のセル内には `heading` を置かない
-//! （列見出しは `<th>` そのものの意味論に任せる、下記「行見出しに
-//! `row_header` を使う理由」節参照）。
+//! ページ側が `## Demo` として `h2` を出すため、intro 領域の見出しは [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする（`comparison_cards` 等と同じ判断）。
+//! 表のセル内には `heading` を置かない（列見出しは `<th>` そのものの意味論に任せる、下記「行見出しに `row_header` を使う理由」節参照）。
 //!
 //! # 行見出しに `row_header` を使う理由（`<th scope="row">`）
 //!
-//! 機能名（各行の見出し）は
-//! [`fandhe_frontend_pre_styled_ui::table::row_header`]（`<th scope="row">`、
-//! イシュー #2825 で `fandhe-frontend-pre-styled-ui` へ新設した専用パーツ、
-//! `table.rs` モジュール doc「`row-header` パーツ」節）へ置く。値セルと
-//! 同じく `<td>` へ置いていた旧実装では、スクリーンリーダー利用者が値セル
-//! 間を移動した際に列見出ししか読み上げられず「どの機能の可否・値か」が
-//! 判別できなかった（codex-review P1 指摘、AGENTS.md の UI 部品
-//! アクセシビリティ責務）。`row_header` は `scope="row"` を関数側で固定
-//! （呼び出し側 `attrs` に `scope` を含めても `drop_reserved` により除去
-//! される、[`fandhe_frontend_pre_styled_ui::table::column_header`] の
-//! `scope="col"` と対称の契約）するため、値セルとの意味論的な関連付けが
-//! 常に成立する。太字は [`LAYOUT_CSS`] のフックで付ける（変更なし）。
+//! 機能名（各行の見出し）は [`fandhe_frontend_pre_styled_ui::table::row_header`]（`<th scope="row">`、`table.rs` モジュール doc「`row-header` パーツ」節）へ置く。値セルと同じく `<td>` へ置くと、スクリーンリーダー利用者が値セル間を移動した際に
+//! 列見出ししか読み上げられず「どの機能の可否・値か」が判別できない。`row_header` は `scope="row"` を関数側で固定する（呼び出し側 `attrs` に `scope` を含めても `drop_reserved` により除去される、
+//! [`fandhe_frontend_pre_styled_ui::table::column_header`] の `scope="col"` と対称の契約）ため、値セルとの意味論的な関連付けが常に成立する。太字は [`LAYOUT_CSS`] のフックで付ける。
 //!
 //! # ロゴ相当のマーク（実在ブランドを模さない）
 //!
-//! 列見出しの製品名の上に、自前の抽象図形（円・六角形・菱形）を
-//! [`fandhe_frontend_pre_styled_ui::icon::icon`]（`label: None`）で描く。
-//! 隣に製品名テキストがあるため装飾扱いとし、`label` を `None` にする
-//! （`comparison_cards::feature_value_icon` の可否アイコンとは異なり
-//! 情報を運ばないため）。参照元の SVG path・実在ブランドのロゴ・商標は
-//! 持ち込まない。
+//! 列見出しの製品名の上に、自前の抽象図形（円・六角形・菱形）を [`fandhe_frontend_pre_styled_ui::icon::icon`]（`label: None`）で描く。隣に製品名テキストがあるため装飾扱いとし、`label` を `None` にする
+//! （`comparison_cards::feature_value_icon` の可否アイコンとは異なり情報を運ばないため）。参照元の SVG path・実在ブランドのロゴ・商標は持ち込まない。
 //!
 //! # 可否アイコンに `label` を指定する理由（a11y）
 //!
-//! 可否は本 block の中核情報であり装飾ではないため、
-//! [`fandhe_frontend_pre_styled_ui::icon::IconProps::label`]
-//! （`Some("含まれる")`/`Some("含まれない")`）を指定して `role="img"` +
-//! `aria-label` による意味のある代替テキストを付与する（`comparison_cards`
-//! の可否アイコンと同じ判断）。ロゴ相当のマークとは `label` の有無で明確に
-//! 区別する。
+//! 可否は本 block の中核情報であり装飾ではないため、[`fandhe_frontend_pre_styled_ui::icon::IconProps::label`]（`Some("含まれる")`/`Some("含まれない")`）を指定して `role="img"` + `aria-label` による意味のある代替テキストを付与する
+//! （`comparison_cards` の可否アイコンと同じ判断）。ロゴ相当のマークとは `label` の有無で明確に区別する。
 //!
 //! # 自社列の強調
 //!
-//! 自社列（`ours`）の `column-header`/`cell` は
-//! `[data-blocks-comparison-table-col="ours"]`（[`LAYOUT_CSS`] が accent
-//! subtle 背景を追加）+ 列見出し内の badge（「自社」）で強調する。競合列は
-//! `data-blocks-comparison-table-col="theirs"` のみを持つ（複数競合列でも
-//! 同一値、列を個別区別する必要が無いため）。
+//! 自社列（`ours`）の `column-header`/`cell` は `[data-blocks-comparison-table-col="ours"]`（[`LAYOUT_CSS`] が accent subtle 背景を追加）+ 列見出し内の badge（「自社」）で強調する。
+//! 競合列は `data-blocks-comparison-table-col="theirs"` のみを持つ（複数競合列でも同一値、列を個別区別する必要が無いため）。
 //!
 //! # 横スクロールの実現方法
 //!
-//! 各表を [`fandhe_frontend_pre_styled_ui::table::scroll_area`]（素の
-//! `overflow: auto` ボックス）で包む。3 列インスタンスの表には
-//! [`LAYOUT_CSS`] で `min-width`（`42rem`）を与え、狭い幅で確実にはみ出して
-//! スクロールさせる。2 列インスタンスにも小さめの `min-width`（`28rem`）を
-//! 付ける。`scroll_area` はキーボードで到達できるよう `role="region"` +
-//! `aria-label` + `tabindex="0"` を渡す（`table.rs` モジュール doc
-//! 「`scroll-area` パーツ」節、フォーカスリングは recipe の Inset 規約で
-//! 表示される）。
+//! 各表を [`fandhe_frontend_pre_styled_ui::table::scroll_area`]（素の `overflow: auto` ボックス）で包む。3 列インスタンスの表には [`LAYOUT_CSS`] で `min-width`（`42rem`）を与え、狭い幅で確実にはみ出してスクロールさせる。
+//! 2 列インスタンスにも小さめの `min-width`（`28rem`）を付ける。`scroll_area` はキーボードで到達できるよう `role="region"` + `aria-label` + `tabindex="0"` を渡す（`table.rs` モジュール doc「`scroll-area` パーツ」節、
+//! フォーカスリングは recipe の Inset 規約で表示される）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `icon::icon` /
-//! `button::button` / `table::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、これらの
-//! Demo 固有スタイルフックは `data-blocks-comparison-table-*` 属性で渡す。
-//! `table::header`/`body`/`row`/`column_header`/`cell`/`caption`/
-//! `scroll_area` は `drop_class_attr` を経由しないため `class` がそのまま
-//! 効くが、他 block と同じく名前空間分離のため `.blocks-comparison-table-*`
-//! クラスを使う。ルート class（`blocks-comparison-table-layout`）は
-//! [`Block::demo_class`]（`blocks-comparison-table`）とは意図的に別名にする
-//! （`comparison_cards` 等と同じ Bugbot 教訓の回避）。
+//! `heading::heading` / `text::text` / `badge::badge` / `icon::icon` / `button::button` / `table::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class`
+//! を黙って除去する契約を持つため、これらの Demo 固有スタイルフックは `data-blocks-comparison-table-*` 属性で渡す。
+//! `table::header`/`body`/`row`/`column_header`/`cell`/`caption`/`scroll_area` は `drop_class_attr` を経由しないため `class` がそのまま効くが、他 block と同じく名前空間分離のため `.blocks-comparison-table-*` クラスを使う。
+//! ルート class（`blocks-comparison-table-layout`）は [`Block::demo_class`]（`blocks-comparison-table`）とは意図的に別名にする。
+//! 同名にすると `crate::blocks::insert_generated_sections` が付与する Demo ラッパー（子要素 1 個の `div`）にもグリッド class が当たり、ラッパー自身がグリッドの 1 トラックへ押し込まれて残りが空白になる（`cta_feature_links` と同じ理由）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # `id`/`aria-labelledby` を出力しない理由
 //!
-//! 2 インスタンス（2 列/3 列）を同一ページへ並記するため、`id`/
-//! `aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた
-//! ARIA 参照を生みやすい。本 block はいずれの部品も `id` を要さない構成
-//! のため一切出力しない（`comparison_cards` と同じ判断、
-//! `crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
+//! 2 インスタンスを同一ページへ並記するため、`id`/`aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた ARIA 参照を生みやすい。いずれの部品も `id` を要さない構成のため一切出力しない
+//! （`comparison_cards` と同じ判断、`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。CTA ボタンは [`fandhe_frontend_pre_styled_ui::button::button`]
-//! の既定 `type="button"` のまま使い、送信先・`href` は持たない。製品名・
-//! 機能名・説明はすべて架空のもの（実在の企業名・サービス名・PII を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。CTA ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"` のまま使い、
+//! 送信先・`href` は持たない。製品名・機能名・説明はすべて架空のもの（実在の企業名・サービス名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -704,7 +641,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`comparison_cards` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
@@ -727,9 +664,9 @@ mod tests {
     /// `demo()` が実際に出力するルート class（`.blocks-comparison-table-layout`）
     /// をセレクタとして参照していること。属性セレクタ
     /// （`[data-blocks-comparison-table-root]`）へ誤って書くと、
-    /// その属性がどこにも出力されないため常にマッチしない死んだ CSS
-    /// ルールになる（レビュー指摘、`comparison_cards` と同じクラス
-    /// セレクタ方式に統一する）。
+    /// その属性がどこにも出力されず、常にマッチしない死んだ CSS
+    /// ルールになる。そのため `comparison_cards` と同じクラス
+    /// セレクタ方式に統一する。
     #[test]
     fn layout_css_root_rule_matches_demo_root_class() {
         assert!(LAYOUT_CSS.contains(

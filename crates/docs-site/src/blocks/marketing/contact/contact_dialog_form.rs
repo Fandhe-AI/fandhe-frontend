@@ -1,60 +1,22 @@
-//! `contact-dialog-form` block（イシュー #2827。親トラッキング
-//! #2730/#2731「Blocks 目的別パーツ拡充ツリー」Phase 2 配下）。ダイアログ
-//! 内に問い合わせフォーム（氏名・メール・本文）を配置した合成例。
-//!
-//! # 使用部品
-//!
-//! `dialog`（構造）/ `field`（`group`/`root`/`label`）/ `input`（氏名・
-//! メール）/ `textarea`（本文）/ `button`（キャンセル・送信）の 5 部品を
-//! 合成する（`crate::blocks::Block::parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `contact-dialog-form` block（ダイアログ内に問い合わせフォーム（氏名・メール・本文）を配置した合成例）。使用部品は `dialog`（構造）/ `field`（`group`/`root`/`label`）/ `input`（氏名・メール）/
+//! `textarea`（本文）/ `button`（キャンセル・送信）の 5 部品（`crate::blocks::Block::parts` と一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証）で、新しい UI 部品は追加しない。
+//! 主参照・集約元は私有カタログ上の 1 件のみで、取得手段・ファイル名・内部コンポーネント識別子は記載しない（購入者限定素材のライセンス上の転記制限、`docs/design/motion-reference-adoption-policy.md`
+//! §9 と同じ方針）。取り込むのは構造（領域の配置と部品構成）のみで、文言・配色・装飾・アイコンは独自に書く。
 //!
 //! # 静的表示・`trigger`/`close_trigger` を置かない理由
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 本 Demo はダイアログが**既に開いた静的な初期状態**のみを描く
-//! （`game_ui_modal`/`testimonials_stack` と同じ設計判断）。
-//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`] は無 JS 下では
-//! 開閉を切り替えられず表示上の意味を持たないため、意図的に置かない。
-//! [`fandhe_frontend_pre_styled_ui::dialog::close_trigger`] も同じ理由で
-//! 置かない: 押しても何も起きない `button` をキーボード・支援技術利用者に
-//! 実行可能な操作として提示すると表示契約（「閉じる機構を持たない」）と
-//! アクセシビリティが不一致になるため（`game_ui_modal` に close trigger が
-//! ないのと同じ判断、PR #3195 の codex レビュー P1 指摘を踏襲）。
-//! 開閉・フォーカストラップ・Escape 等の挙動は一切扱わない。
+//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、ダイアログが**既に開いた静的な初期状態**のみを描く（`game_ui_modal`/`testimonials_stack` と同じ判断）。
+//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`] は無 JS 下で開閉できず意味を持たないため置かない。[`fandhe_frontend_pre_styled_ui::dialog::close_trigger`] も、押しても
+//! 何も起きない `button` を実行可能な操作として提示すると表示契約（「閉じる機構を持たない」）とアクセシビリティが食い違うため置かない。開閉・フォーカストラップ・Escape は扱わない。
 //!
 //! # `aria-modal` を false にする理由
-//!
-//! 静的なデモは閉じる機構を持たず、ダイアログの外側に説明・コード・
-//! ナビゲーションがある。支援技術が外側を無視しないよう、表示の実態と
-//! 一致させて `aria-modal` は false にする（`game_ui_modal` と同じ判断、
-//! イシュー #2552 レビュー指摘の踏襲）。
+//! 静的なデモは閉じる機構を持たず、ダイアログの外側に説明・コード・ナビゲーションがある。支援技術が外側を無視しないよう表示の実態に合わせて `aria-modal` は false にする（`game_ui_modal` と同じ判断）。
 //!
 //! # `<form>` を使わない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、ボタンはすべて `button::button` の既定 `type="button"` の
-//! まま用いる。送信先・検証・状態機械は持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層は
-//! アプリケーションロジックを内包しない）。
-//!
-//! # 参照について
-//!
-//! 主参照・集約元はいずれも私有カタログ上の 1 件のみであり、取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない（購入者限定素材の
-//! ライセンス上の転記制限、`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じ方針）。参照から取り込むのは構造（領域の配置と部品構成）のみで、
-//! 文言・配色・装飾・アイコンは独自に書く。
+//! `crate::blocks` doc の不変条件どおり `<form>` を出力せず、ボタンはすべて既定 `type="button"` のまま。送信先・検証・状態機械は持たない（`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層はアプリケーションロジックを内包しない）。
 //!
 //! # `body` の `max-height` 上書き
-//!
-//! [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 CSS は
-//! `max-height: 50vh; overflow-y: auto` だが、本 Demo は入力欄 3 件のみで
-//! 縦スクロールが必要な高さにならない。既定のままだとデモ枠内で不要な
-//! スクロールバーが生じ、入力欄のフォーカスリングが枠に切られるおそれが
-//! あるため、[`LAYOUT_CSS`] で `max-height: none; overflow: visible;` へ
-//! 上書きする。
+//! [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh; overflow-y: auto` だと、入力欄 3 件のみの Demo でも枠内に不要なスクロールバーが出て入力欄のフォーカスリングが切られるおそれがあるため、
+//! [`LAYOUT_CSS`] で `max-height: none; overflow: visible;` へ上書きする。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
@@ -265,49 +227,25 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `contact_dialog_form` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節、`game_ui_modal`/`login_01` と同型）。
+/// `contact_dialog_form` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節、`game_ui_modal`/`login_01` と同型）。
 ///
 /// # デモ枠内での掲示
 ///
-/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` の
-/// ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-/// 収める必要がある。本 block スコープ（`.blocks-contact-dialog-form`
-/// 配下）に限定した属性セレクタで `position: relative`・`inset: auto` へ
-/// 差し替える。`dialog::title` の `h2` は `.docs-content` のタイポグラフィ
-/// （`border-top`/`padding-top`/`letter-spacing`）を継承してしまうため、
-/// `showcase.rs` の pre-styled-showcase と同型のリセットを併せて適用する。
+/// `dialog::positioner`/`backdrop` は本来 `position: fixed; inset: 0` のビューポート全体オーバーレイだが、`.blocks-demo` 枠内へ収める必要がある。
+/// 本 block スコープ（`.blocks-contact-dialog-form` 配下）の属性セレクタで `position: relative`・`inset: auto` へ差し替える。`dialog::title` の `h2` は
+/// `.docs-content` のタイポグラフィ（`border-top`/`padding-top`/`letter-spacing`）を継承するため、`showcase.rs` の pre-styled-showcase と同型のリセットも当てる。
 ///
 /// # 高さは `positioner`（実コンテンツ側）が決め、`backdrop` はそれに追随する
 ///
-/// `game_ui_modal` は `backdrop` に固定の `min-height` を持たせ、`inset: 0`
-/// の `positioner` をその上へ絶対配置で重ねる構成を採る（`positioner` の
-/// 高さは `backdrop` の高さに追随する）。本 block は `positioner`（3 件の
-/// `field`・8rem の `textarea`・footer を含む実コンテンツ）の方が
-/// `backdrop`（単なる背景色の装飾）より確実に高くなるため、両者の役割を
-/// 反転させる: `positioner` を通常の flow（`position: relative`）へ戻して
-/// **実コンテンツの高さで `[data-blocks-contact-dialog-form-root]`（両者の
-/// 共通の位置指定祖先）の高さを決めさせ**、`backdrop` の方を `position:
-/// absolute; inset: 0` にして positioner に追随させる（Bugbot 指摘: 固定
-/// `min-height` の `backdrop` に `inset: 0` の `positioner` を重ねる向きだと
-/// 実コンテンツが `backdrop` の高さを超えたときに `backdrop` の外へはみ
-/// 出す。役割を反転すれば `root` の高さが常に実コンテンツに一致するため、
-/// コンテンツ量に依存する固定値の当てずっぽうが不要になる）。`positioner`
-/// の `min-height` は最低限の見栄え用の下限（floor）に過ぎず、実コンテンツ
-/// がそれより高ければ自然に伸びる。
+/// `game_ui_modal` は固定 `min-height` の `backdrop` に `inset: 0` の `positioner` を重ねるが、本 block は `positioner`（3 件の `field`・8rem の `textarea`・footer）の方が確実に高いため
+/// 役割を反転する。`positioner` を通常の flow（`position: relative`）へ戻して実コンテンツの高さで `[data-blocks-contact-dialog-form-root]`（両者の位置指定祖先）の高さを決めさせ、
+/// `backdrop` を `position: absolute; inset: 0` にして追随させる（逆向きだと実コンテンツが `backdrop` の外へはみ出す。この向きなら `root` の高さが常に実コンテンツに一致し、コンテンツ量に依存する固定値の当てずっぽうが不要になる）。`positioner` の `min-height` は下限に過ぎず、実コンテンツが高ければ伸びる。
 ///
 /// # `body` の `max-height` 上書き（モジュール doc参照）
-///
-/// [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh;
-/// overflow-y: auto` を打ち消し、入力欄 3 件のみの本 Demo でスクロール
-/// バーが生じてフォーカスリングが枠に切られる事態を防ぐ。
+/// [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh; overflow-y: auto` を打ち消し、入力欄 3 件のみの本 Demo でスクロールバーが生じてフォーカスリングが枠に切られる事態を防ぐ。
 ///
 /// # 狭幅対応
-///
-/// `@media (max-width: 47.99rem)`（リポジトリの慣例的なブレークポイント）
-/// で positioner の padding を縮め、footer のボタンを縦積み・全幅にする。
-/// `dialog::content` は recipe 既定で `width: 100%` のため、デモ枠の幅に
-/// 合わせて自然に縮む。
+/// `@media (max-width: 47.99rem)`（リポジトリの慣例的なブレークポイント）で positioner の padding を縮め、footer のボタンを縦積み・全幅にする。`dialog::content` は recipe 既定で `width: 100%` のため枠の幅に合わせて縮む。
 const LAYOUT_CSS: &str = "\
 .blocks-contact-dialog-form.blocks-demo {\n  overflow: visible;\n}\n\
 [data-blocks-contact-dialog-form-root] {\n  position: relative;\n}\n\

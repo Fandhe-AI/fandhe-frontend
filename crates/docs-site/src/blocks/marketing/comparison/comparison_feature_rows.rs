@@ -1,79 +1,47 @@
-//! `comparison-feature-rows` block（イシュー #2823。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0438（1 件）を構造の
-//! 参照元とする合成例。見出しブロックの下に、機能ごとの比較行を縦に
-//! 並べる「機能別の比較行」レイアウト）。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! `comparison-feature-rows` block（対応表 ID R0438（1 件）を構造の参照元とする合成例。見出しブロックの下に、機能ごとの比較行を縦に並べる「機能別の比較行」レイアウト）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `icon` / `separator` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `icon` / `separator` の 5 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウト構造（`## Demo` 見出しに続く 1 インスタンス）
 //!
-//! 見出しブロック（タグライン `badge` + セクション見出し `heading H3` +
-//! リード文 `text`）の下に、機能行を [`ROWS`] の件数だけ縦に並べる。各行は
-//! 「アイコン付きの機能名（`icon` + `heading H4`）」「自社の説明
-//! （`badge` ラベル + `text`）」「他社の説明（`badge` ラベル + `text`）」の
-//! 3 要素で構成し、行と行の間は [`fandhe_frontend_pre_styled_ui::separator`]
-//! で区切る（行数 - 1 本、最後の行の後には置かない。`changelog_timeline`
-//! の「separator を最後のエントリで省く理由」と同型の判断）。
+//! 見出しブロック（タグライン `badge` + セクション見出し `heading H3` + リード文 `text`）の下に、機能行を [`ROWS`] の件数だけ縦に並べる。各行は「アイコン付きの機能名（`icon` + `heading H4`）」「自社の説明（`badge` ラベル + `text`）」
+//! 「他社の説明（`badge` ラベル + `text`）」の 3 要素で構成し、行と行の間は [`fandhe_frontend_pre_styled_ui::separator`] で区切る（行数 - 1 本、最後の行の後には置かない。`changelog_timeline` の「separator を最後のエントリで省く理由」と同型の判断）。
 //!
 //! # レスポンシブ（`LAYOUT_CSS` 参照）
 //!
-//! 既定（狭い幅）は 3 要素を縦積みにする。`>= 48rem`（md）で行を 2 列
-//! グリッドへ変え、機能名を全幅（`grid-column: 1 / -1`）にして自社・他社を
-//! 横並びにする。`>= 64rem`（lg）で行を 3 列グリッドへ変え、機能名・自社・
-//! 他社を横一列に並べる。ブレークポイントのリテラル rem 値は
-//! [`fandhe_frontend_pre_styled_ui`] の `Breakpoint`（md=768px/lg=1024px）に
-//! 合わせている（`@media` 内ではトークン変数を使えないため）。
+//! 既定（狭い幅）は 3 要素を縦積みにする。`>= 48rem`（md）で行を 2 列グリッドへ変え、機能名を全幅（`grid-column: 1 / -1`）にして自社・他社を横並びにする。`>= 64rem`（lg）で行を 3 列グリッドへ変え、機能名・自社・他社を横一列に並べる。
+//! ブレークポイントのリテラル rem 値は [`fandhe_frontend_pre_styled_ui`] の `Breakpoint`（md=768px/lg=1024px）に合わせている（`@media` 内ではトークン変数を使えないため）。
 //!
 //! # アイコンは独自の抽象図形のみ
 //!
-//! 参照元の SVG path 文字列は一切コピーしない。[`glyph_circle`]/
-//! [`glyph_square`]/[`glyph_lines`] は `feature_expand::geo_icon`/
-//! `bento_staggered::geo_icon` と同型の判断で、単純な幾何図形（円・四角・
-//! 水平線 3 本）を自前の `d`/`children` で描く。
+//! 参照元の SVG path 文字列は一切コピーしない。[`glyph_circle`]/[`glyph_square`]/[`glyph_lines`] は `feature_expand::geo_icon`/`bento_staggered::geo_icon` と同型の判断で、単純な幾何図形（円・四角・水平線 3 本）を自前の `d`/`children` で描く。
 //!
 //! # 自社・他社ラベルは `badge` で表す
 //!
-//! 列見出し（自社/他社）は既存の [`fandhe_frontend_pre_styled_ui::badge`]
-//! で表現し、`props.rs` へ新型を追加しない。自社側は
-//! [`BadgeVariant::Solid`] + [`ColorPalette::Accent`]（強調）、他社側は
-//! [`BadgeVariant::Outline`] + [`ColorPalette::Neutral`]（中立）で視覚的に
-//! 区別する。実在の企業名・製品名・競合名は使わず、中立的な「自社」
-//! 「他社」ラベルに固定する。
+//! 列見出し（自社/他社）は既存の [`fandhe_frontend_pre_styled_ui::badge`] で表現し、`props.rs` へ新型を追加しない。自社側は [`BadgeVariant::Solid`] + [`ColorPalette::Accent`]（強調）、
+//! 他社側は [`BadgeVariant::Outline`] + [`ColorPalette::Neutral`]（中立）で視覚的に区別する。
+//! 実在の企業名・製品名・競合名は使わず、中立的な「自社」「他社」ラベルに固定する。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`changelog_
-//! timeline` 等、`crate::blocks` 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`changelog_timeline` 等、`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `icon::icon` /
-//! `separator::separator` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-comparison-feature-rows-*` 属性で渡す。素の
-//! `div` には `.blocks-comparison-feature-rows-*` クラスセレクタを使う。
+//! `heading::heading` / `text::text` / `badge::badge` / `icon::icon` / `separator::separator` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-comparison-feature-rows-*` 属性で渡す。素の `div` には `.blocks-comparison-feature-rows-*` クラスセレクタを使う。
 //!
 //! # `id` 属性を出力しない理由
 //!
-//! `id`/`aria-labelledby` を持つ部品を使わないため、宙に浮いた ARIA 参照や
-//! id 重複を防ぐための出力自体を行わない（`changelog_timeline` と同じ
-//! 判断、`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
+//! `id`/`aria-labelledby` を持つ部品を使わないため、宙に浮いた ARIA 参照や id 重複を防ぐための出力自体を行わない（`changelog_timeline` と同じ判断、`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実在の製品・企業名・PII を含まない）で、
-//! リンク・ボタン・`href="#"`・`data:` URI は一切持たない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。
+//! 文言はすべて架空のもの（実在の製品・企業名・PII を含まない）で、リンク・ボタン・`href="#"`・`data:` URI は一切持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
