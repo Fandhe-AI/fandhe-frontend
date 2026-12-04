@@ -1,110 +1,89 @@
-//! `promo-background-image` block（イシュー #3076。親トラッキング #3024。
-//! Ecommerce / Promo カテゴリの 1 部品）。
+//! `promo-background-image` block（Ecommerce / Promo カテゴリの 1 部品）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R1196（全面背景画像 + 暗幕 + 中央寄せ CTA の基準形）。
-//! 角丸カードへ収める形（R1198）とトップページ向けの大見出し・大余白形
-//! （R1202）を並記形として集約する（取得手段・ファイル名・内部コンポー
-//! ネント識別子は記載しない）。
+//! 主参照は対応表 ID R1196（全面背景画像 + 暗幕 + 中央寄せ CTA の基準形）。角丸カードへ
+//! 収める形（R1198）とトップページ向けの大見出し・大余白形（R1202）を並記形として集約する
+//! （取得手段・ファイル名・内部コンポーネント識別子は記載しない）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `link` / `image` / `card` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
-//! CTA は `button::button`（遷移先を持たない `<button>`）ではなく
-//! `link::root`（`<a>`）を使う。「見る」という遷移を示す文言には実在する
-//! リンク先が要る（codex-review P1 指摘、イシュー #3076。`cta_split_image`
-//! の「導入事例を見る」と同型の判断）。
+//! `heading` / `text` / `link` / `image` / `card` の 5 部品を合成する（[`BLOCK`] の `parts` に
+//! 一致させる契約）。新しい UI 部品は追加しない。CTA は `button::button`（遷移先を持たない
+//! `<button>`）ではなく `link::root`（`<a>`）を使う。「見る」という遷移を示す文言には実在する
+//! リンク先が要るため（`cta_split_image` の「導入事例を見る」と同型）。
 //!
-//! 遷移先は外部の GitHub リポジトリではなく、サイト内に実在するコレク
-//! ション訴求ページ [`COLLECTION_HREF`]（`/blocks/promo-collection-cards/`
-//! への相対リンク）とする。見出し・説明・CTA の文言をすべてコレクション
-//! 紹介に揃えることで、告知内容と遷移先が一致しない状態（3 回目の
-//! codex-review P1 指摘、イシュー #3076）を解消する（`store_nav_mega_menu`
-//! の「セール」導線と同型の判断）。内部リンクのため `LinkProps::default()`
-//! を使い、`external`/`rel="noopener noreferrer"`/`target="_blank"` は
-//! 付与しない。相対リンクの実在は `linkcheck::check_links` がビルド時に
-//! 検証する。
+//! 遷移先はサイト内に実在するコレクション訴求ページ [`COLLECTION_HREF`]
+//! （`/blocks/promo-collection-cards/` への相対リンク）とし、見出し・説明・CTA の文言を
+//! コレクション紹介に揃えて告知内容と遷移先を一致させる（`store_nav_mega_menu` の
+//! 「セール」導線と同型）。内部リンクのため `LinkProps::default()` を使い、
+//! `external`/`rel="noopener noreferrer"`/`target="_blank"` は付与しない。相対リンクの実在は
+//! `linkcheck::check_links` がビルド時に検証する。
 //!
 //! # 3 形を 1 つの Demo に並記する
 //!
-//! [`super::super::hero::hero_background_media`]・
-//! [`super::super::cta::cta_split_image`] と同型に、[`variant_label`] で
-//! 短いラベルを付けながら形 A（基準形）・形 B（カード形）・形 C
-//! （トップページ形）を [`demo`] 1 つの中へ縦に並べる。
+//! [`super::super::hero::hero_background_media`]・[`super::super::cta::cta_split_image`] と
+//! 同型に、[`variant_label`] で短いラベルを付けながら形 A（基準形）・形 B（カード形）・
+//! 形 C（トップページ形）を [`demo`] 1 つの中へ縦に並べる。
 //!
-//! 形 C はトップページでは `HeadingLevel::H1` を想定するが、Demo 内では
-//! 他 2 形と同じ `HeadingLevel::H3` を使う。docs ページ本文の `<h1>` は
-//! 1 個に保つ契約（`crate::blocks` モジュール doc）のため、Demo では
-//! 見た目のサイズ（`HeadingSize::Xl4`）と余白の差だけを再現する
-//! （原稿の差分メモにも明記する）。
+//! 形 C はトップページでは `HeadingLevel::H1` を想定するが、Demo 内では他 2 形と同じ
+//! `HeadingLevel::H3` を使う。docs ページ本文の `<h1>` は 1 個に保つ契約
+//! （`crate::blocks` モジュール doc）のため、見た目のサイズ（`HeadingSize::Xl4`）と余白の
+//! 差だけを再現する（原稿の差分メモにも明記する）。
 //!
 //! # 背景は装飾扱い（`aria-hidden` + 空 `alt`）
 //!
-//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン
-//! 背景タイル SVG）を 3 形で使い回す。背景画像とスクリムは
-//! `aria-hidden="true"` の `div` で包み、スクリーンリーダーからは
-//! 読み上げ対象外にする（`promo_collection_cards`/`hero_background_media`
-//! と同型）。
+//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン背景タイル SVG）を
+//! 3 形で使い回す。背景画像とスクリムは `aria-hidden="true"` の `div` で包み、スクリーン
+//! リーダーの読み上げ対象外にする（`promo_collection_cards`/`hero_background_media` と同型）。
 //!
 //! # 暗幕は `color-mix` + トークンで作る
 //!
-//! 背景画像の上へ `--fandhe-color-fg` を `color-mix()` で半透明化した
-//! スクリムを重ね、コンテンツは `--fandhe-color-bg` トークンで描く。
-//! ライトテーマでは「暗幕 + 明るい文字」になるが、ダークテーマでは
-//! 前景/背景の意味が反転し「明るい幕 + 暗い文字」になる既知の挙動である
-//! （`hero_background_media`/`promo_collection_cards` と同じ判断、原稿の
-//! 差分メモにも明記する）。色リテラル（`#`/`white` 等）は使わない。
+//! 背景画像の上へ `--fandhe-color-fg` を `color-mix()` で半透明化したスクリムを重ね、
+//! コンテンツは `--fandhe-color-bg` トークンで描く。ライトテーマでは「暗幕 + 明るい文字」、
+//! ダークテーマでは前景/背景の意味が反転し「明るい幕 + 暗い文字」になる既知の挙動である
+//! （`hero_background_media`/`promo_collection_cards` と同じ判断、原稿の差分メモにも明記）。
+//! 色リテラル（`#`/`white` 等）は使わない。
 //!
 //! # 反転色 CTA も詳細度対策が要る
 //!
-//! `[data-blocks-promo-background-image-cta]` 単体（属性セレクタ 1 個、
-//! 詳細度 0,1,0）では `link::root` の base 宣言
-//! （`[data-scope="link"][data-part="root"]`、詳細度 0,2,0）に確実に
-//! 負けるため、`[data-scope="link"][data-part="root"]` を前置して
-//! 詳細度 0,3,0 に揃える（`cta_split_image` と同じ解法。CSS 出力順は
-//! showcase → blocks の順で `<link>` するため、同値セレクタは後勝ちで
-//! 確実に本 block 側が勝つ）。背景暗幕の上でもボタン然として視認できる
-//! よう、`padding`/`border-radius`/`display: inline-block` を本 block 側で
-//! 追加付与する（`link::root` base は装飾なしのインラインテキストリンク
-//! のため）。`:hover` にも同じ指定へ `color-mix()` を加えて淡くし、recipe
-//! の hover 宣言に負けないようにする。
+//! `[data-blocks-promo-background-image-cta]` 単体（詳細度 0,1,0）では `link::root` の base 宣言
+//! （`[data-scope="link"][data-part="root"]`、詳細度 0,2,0）に負けるため、
+//! `[data-scope="link"][data-part="root"]` を前置して詳細度 0,3,0 に揃える
+//! （`cta_split_image` と同じ解法。CSS 出力順は showcase → blocks のため同値セレクタは
+//! 本 block 側が後勝ち）。暗幕の上でもボタン然として視認できるよう、`padding`/
+//! `border-radius`/`display: inline-block` を本 block 側で追加付与する（`link::root` base は
+//! 装飾なしのインラインリンクのため）。`:hover` にも同じ指定へ `color-mix()` を加えて淡くし、
+//! recipe の hover 宣言に負けないようにする。
 //!
 //! # B 形（カード）は `card::root` を (0,3,0) で上書きする
 //!
-//! `card::root` の base 宣言（`padding`/`border`）を打ち消し、背景画像・
-//! スクリム・コンテンツをカードの内側全面へ敷くため、
+//! `card::root` の base 宣言（`padding`/`border`）を打ち消し、背景画像・スクリム・
+//! コンテンツをカードの内側全面へ敷くため、
 //! `[data-scope="card"][data-part="root"][data-blocks-promo-background-
 //! image-card]` へ `overflow: hidden; padding: 0; border: 0;` を当てる
-//! （`promo_collection_cards` の "card 全体をリンク化" 節と同型の詳細度
-//! 対策）。
+//! （`promo_collection_cards` の "card 全体をリンク化" 節と同型の詳細度対策）。
 //!
 //! # 重なり順・中央寄せ
 //!
-//! 外枠に `position: relative; isolation: isolate; overflow: hidden;` を、
-//! backdrop に `position: absolute; inset: 0; z-index: -1;` を指定する
-//! （`hero_background_media` と同型）。コンテンツは `display: grid;
-//! justify-items: center; text-align: center;` で中央寄せにする。
+//! 外枠に `position: relative; isolation: isolate; overflow: hidden;` を、backdrop に
+//! `position: absolute; inset: 0; z-index: -1;` を指定する（`hero_background_media` と同型）。
+//! コンテンツは `display: grid; justify-items: center; text-align: center;` で中央寄せにする。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading`/`styled_text::text`/`link::root`/`card::root`/
-//! `image::image` はいずれも `drop_class_attr` により呼び出し側 `attrs`
-//! の `class` を黙って除去する契約を持つため、本 block 固有のフックは
-//! `data-blocks-promo-background-image-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため、レイアウト・背景レイヤーは
-//! `.blocks-promo-background-image-*` クラスセレクタで扱う。
+//! `heading::heading`/`styled_text::text`/`link::root`/`card::root`/`image::image` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! 本 block 固有のフックは `data-blocks-promo-background-image-*` 属性で渡す。素の `div` には
+//! `class` が効くため、レイアウト・背景レイヤーは `.blocks-promo-background-image-*` で扱う。
 //!
 //! # `id` を使わない・`<form>` を使わない・実データを持たない
 //!
-//! 3 形とも `id` 属性を使わず（重複 id 回避）。`crate::blocks` モジュール
-//! doc の不変条件どおり `<form>` を出力しない。CTA は `link::root` が
-//! サイト内に実在するコレクション訴求ページ（[`COLLECTION_HREF`]）へ
-//! 遷移する相対リンクであり、`href="#"` の死リンクは使わない
-//! （`store_nav_mega_menu` の「セール」導線と同じ方針。モジュール冒頭
-//! 「使用部品」節参照）。文言はすべて架空のものであり、実企業名・実
-//! サービス名・実クレデンシャル・PII・価格の断定は含まない。
+//! 3 形とも `id` 属性を使わない（重複 id 回避）。`crate::blocks` モジュール doc の不変条件
+//! どおり `<form>` を出力しない。CTA はサイト内に実在するコレクション訴求ページ
+//! （[`COLLECTION_HREF`]）への相対リンクであり、`href="#"` の死リンクは使わない
+//! （`store_nav_mega_menu` の「セール」導線と同じ方針。「使用部品」節参照）。文言はすべて
+//! 架空で、実企業名・実サービス名・実クレデンシャル・PII・価格の断定は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

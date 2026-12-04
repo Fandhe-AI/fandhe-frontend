@@ -1,31 +1,25 @@
-//! `quickview-image-split` block（イシュー #3087。Ecommerce / Quickview
-//! カテゴリの block）。商品一覧から開く「商品クイックビュー」ダイアログを、
-//! 左に商品画像・右に商品名/価格/評価/色選択/サイズ選択/カート追加
-//! ボタンを置く 2 カラム構成の静的開状態で示す。主参照は対応表 ID R1181
-//! （集約元 R1182/R1183/R1184）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記し、レイアウトは
-//! issue のレイアウト仕様に従って独自に組む
-//! （`cart_dialog.rs`/`product_overview_gallery_split.rs` と同じ扱い）。
+//! `quickview-image-split` block（Ecommerce / Quickview カテゴリ）。商品一覧から開く
+//! 「商品クイックビュー」ダイアログを、左に商品画像・右に商品名/価格/評価/色選択/サイズ選択/
+//! カート追加ボタンを置く 2 カラム構成の静的開状態で示す。主参照は対応表 ID R1181
+//! （集約元 R1182/R1183/R1184）。`_/blocks-intake/` の対応ファイルは実装時点で存在しないため、
+//! 原稿・本コメントには対応表 ID のみを記し、レイアウトは issue のレイアウト仕様に従って
+//! 独自に組む（`cart_dialog.rs`/`product_overview_gallery_split.rs` と同じ扱い）。
 //!
 //! # 使用部品
 //!
-//! `dialog` / `image` / `text` / `rating-group` / `radio-card` /
-//! `color-swatch` / `button` / `link` の 8 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。商品名は [`dialog::title`]（`h2`）が
-//! 兼ねるため、新たに `heading` 部品は呼ばない。新しい UI 部品は追加しない。
+//! `dialog` / `image` / `text` / `rating-group` / `radio-card` / `color-swatch` / `button` /
+//! `link` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証）。商品名は
+//! [`dialog::title`]（`h2`）が兼ねるため `heading` 部品は呼ばない。新しい UI 部品は追加しない。
 //!
 //! # 開く・閉じる・カート追加・選択は無 JS で no-op のため `disabled`
 //!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 閉じるボタン・カート追加ボタン・色/サイズの各 radio は押しても状態が
-//! 変わらない。押せない操作をキーボード・支援技術利用者に実行可能なもの
-//! として提示しないため、`cart_dialog.rs` と同じ判断でネイティブ
-//! `disabled` 属性 + `data-disabled`（色/サイズの root は
-//! `aria-disabled="true"`）を明示する
-//! （`product_overview_gallery_split.rs::option_group`/`option_item` と
-//! 同型）。
+//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、閉じるボタン・
+//! カート追加ボタン・色/サイズの各 radio は押しても状態が変わらない。押せない操作を
+//! キーボード・支援技術利用者に実行可能なものとして提示しないため、`cart_dialog.rs` と
+//! 同じ判断でネイティブ `disabled` 属性 + `data-disabled`（色/サイズの root は
+//! `aria-disabled="true"`）を明示する（`product_overview_gallery_split.rs::option_group`/
+//! `option_item` と同型）。
 //!
 //! # 閉じるボタンを置く理由（`store_nav_centered_logo.rs` と同じ判断）
 //!
@@ -35,73 +29,62 @@
 //!
 //! # `aria-modal` を false にする理由
 //!
-//! 静的なデモは閉じる機構を実際には持たず、ダイアログの外側に説明・
-//! コードがある。支援技術が外側を無視しないよう、表示の実態と一致させて
-//! `aria-modal` は false にする（`cart_dialog.rs`/`contact_dialog_form.rs`/
-//! `game_ui_modal.rs` と同じ判断）。
+//! 静的なデモは閉じる機構を実際には持たず、ダイアログの外側に説明・コードがある。支援技術が
+//! 外側を無視しないよう、表示の実態と一致させて `aria-modal` は false にする
+//! （`cart_dialog.rs`/`contact_dialog_form.rs`/`game_ui_modal.rs` と同じ判断）。
 //!
 //! # 価格を素の `<p>` で組み立てる理由
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` は呼び出し側が渡した
-//! `class` 属性を `drop_class_attr` で無条件に除去するため、
-//! `blocks-quickview-image-split-price` クラスを渡しても [`LAYOUT_CSS`]
-//! のフォントサイズ規則が適用されない
-//! （`product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる
-//! 理由」節と同型の判断）。
+//! `fandhe_frontend_pre_styled_ui::text::text` は呼び出し側が渡した `class` 属性を
+//! `drop_class_attr` で無条件に除去するため、`blocks-quickview-image-split-price` クラスを
+//! 渡しても [`LAYOUT_CSS`] のフォントサイズ規則が適用されない
+//! （`product_overview_gallery_split.rs`「価格を素の `<p>` で組み立てる理由」節と同型）。
 //!
 //! # 色選択・サイズ選択
 //!
 //! `radio_card` を 2 グループ置く（色は `item_content` 先頭へ
-//! `color_swatch::color_swatch`〔`aria-hidden`、装飾〕+ `item_text`、
-//! サイズは `item_text` のみ）。`name`・ラベル id は
-//! `product_overview_gallery_split.rs::option_group`/`option_item` と同型に
-//! 2 グループで分ける。初期選択は色 1 件・サイズ 1 件。現在の選択は radio
-//! の checked 状態に依存しない [`styled_text::text`] の文で明文化する
-//! （ネイティブ disabled な radio は支援技術のフォームモード走査から除外
-//! され得るため）。
+//! `color_swatch::color_swatch`〔`aria-hidden`、装飾〕+ `item_text`、サイズは `item_text` のみ）。
+//! `name`・ラベル id は `product_overview_gallery_split.rs::option_group`/`option_item` と同型に
+//! 2 グループで分ける。初期選択は色 1 件・サイズ 1 件。現在の選択は radio の checked 状態に
+//! 依存しない [`styled_text::text`] の文で明文化する（ネイティブ disabled な radio は
+//! 支援技術のフォームモード走査から除外され得るため）。
 //!
 //! # 評価
 //!
 //! `rating_group` を readonly で使い、件数・平均を可視テキストでも示す
-//! （`hero_social_proof.rs`/`product_overview_gallery_split.rs::rating_row`
-//! と同型）。
+//! （`hero_social_proof.rs`/`product_overview_gallery_split.rs::rating_row` と同型）。
 //!
 //! # 詳細リンク
 //!
-//! 可視ラベルと遷移先を一致させる（`page_heading_avatar.rs` で是正された
-//! 判断）。本 block が商品詳細ページの合成例を兼ねられるよう、詳細リンクは
-//! 既存の `product-overview-gallery-split` block ページへ向ける
-//! （`href="#"` は使わない）。サイズガイドは docs サイトに実在の遷移先が
-//! ないため Demo には置かず、原稿の「原案差分メモ」節でのみ言及する。
+//! 可視ラベルと遷移先を一致させる（`page_heading_avatar.rs` と同じ判断）。本 block が商品詳細
+//! ページの合成例を兼ねられるよう、詳細リンクは既存の `product-overview-gallery-split` block
+//! ページへ向ける（`href="#"` は使わない）。サイズガイドは docs サイトに実在の遷移先がない
+//! ため Demo には置かず、原稿の「原案差分メモ」節でのみ言及する。
 //!
 //! # 狭幅では画像が上に積まれる（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`cart_dialog.rs` と同型のパターン）。
-//! [`LAYOUT_CSS`] のラッパー `.blocks-quickview-image-split-stack` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅が `40rem` 未満の
-//! とき 2 カラム grid を 1 カラムへ切り替える。`display: none` は使わない。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する（`cart_dialog.rs` と
+//! 同型）。[`LAYOUT_CSS`] の `.blocks-quickview-image-split-stack` へ
+//! `container-type: inline-size` を宣言し、コンテナ幅が `40rem` 未満のとき 2 カラム grid を
+//! 1 カラムへ切り替える。`display: none` は使わない。
 //!
 //! # 固定オーバーレイのデモ枠内中和
 //!
-//! `dialog::backdrop`/`positioner` は本来 `position: fixed; inset: 0` の
-//! ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-//! 収める必要がある。本 block スコープ（`.blocks-quickview-image-split`
-//! 配下）に限定した属性セレクタで中和する（`cart_dialog.rs`/
-//! `contact_dialog_form.rs` と同型）。
+//! `dialog::backdrop`/`positioner` は本来 `position: fixed; inset: 0` のビューポート全体
+//! オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ収める必要がある。本 block スコープ
+//! （`.blocks-quickview-image-split` 配下）に限定した属性セレクタで中和する
+//! （`cart_dialog.rs`/`contact_dialog_form.rs` と同型）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。カート追加
-//! ボタンは `button::button` の既定 `type="button"` のまま用いる。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない静的表示のみで、
+//! 送信処理・送信先は持たない。カート追加ボタンは `button::button` の既定 `type="button"` のまま用いる。
 //!
 //! # ダミー素材について
 //!
-//! 商品名・価格・評価・色名・サイズは本ファイル内の架空データ（実在の
-//! ブランド・商品・PII を含まない）で持つ。商品画像はビルド時生成の同梱
-//! SVG（[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は
-//! 使わない）。
+//! 商品名・価格・評価・色名・サイズは本ファイル内の架空データ（実在のブランド・商品・PII を
+//! 含まない）。商品画像はビルド時生成の同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を使う
+//! （外部 URL・`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

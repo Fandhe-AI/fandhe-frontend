@@ -1,26 +1,23 @@
-//! `promo-signup-offer` block（Ecommerce / Promo カテゴリ）。角丸カードを
-//! 画像列（片側）と登録フォーム（反対側）の 2 列へ分け、画像付きの登録
-//! 特典カードを合成する。
+//! `promo-signup-offer` block（Ecommerce / Promo カテゴリ）。角丸カードを画像列（片側）と
+//! 登録フォーム（反対側）の 2 列へ分け、画像付きの登録特典カードを合成する。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R0346（基準形）。集約元は R0345（カテゴリ選択の
-//! radio group）・R0347（左右反転 + 注記）・R0348（フォーム列の中央寄せ）
-//! の 3 件。取得手段・ファイル名・出典名・内部識別子は記載しない（既存
-//! block と同じライセンス上の転記制限、対応表 ID のみを記す）。取り込むのは
-//! 領域の配置と部品構成という構造のみで、文言・配色・装飾は独自に書く。
+//! 主参照は対応表 ID R0346（基準形）。集約元は R0345（カテゴリ選択の radio group）・
+//! R0347（左右反転 + 注記）・R0348（フォーム列の中央寄せ）の 3 件。取得手段・ファイル名・
+//! 出典名・内部識別子は記載しない（既存 block と同じライセンス上の転記制限、対応表 ID のみを
+//! 記す）。取り込むのは領域の配置と部品構成という構造のみで、文言・配色・装飾は独自に書く。
 //!
 //! # 使用部品
 //!
-//! `card` / `heading` / `text` / `field` / `input` / `button` / `image` /
-//! `radio-group` / `fieldset` / `link` の 10 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `card` / `heading` / `text` / `field` / `input` / `button` / `image` / `radio-group` /
+//! `fieldset` / `link` の 10 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
 //!
 //! # 4 形を 1 つの Demo に並記する
 //!
-//! 既存 block（例: `cta_split_image`）と同型に、4 形を [`variant_label`] で
-//! 見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
+//! 既存 block（例: `cta_split_image`）と同型に、4 形を [`variant_label`] で見出しを付けながら
+//! [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -31,96 +28,79 @@
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。登録ボタンは [`button::button`] の既定 `type="button"` のまま
-//! 用いる（暗黙 submit は起きない）。興味カテゴリの radio group は先頭 1 件
-//! が選択済みの**静的な初期状態**のみを描く（`docs/policy/
-//! intentional-non-adoption.md` §3.25、UI コンポーネント層はアプリケーション
-//! ロジックを内包しない）。文言はすべて独自に書いた架空のものであり、実
-//! 企業名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。登録ボタンは [`button::button`] の
+//! 既定 `type="button"` のまま用いる（暗黙 submit は起きない）。興味カテゴリの radio group は
+//! 先頭 1 件が選択済みの**静的な初期状態**のみを描く（`docs/policy/intentional-non-adoption.md`
+//! §3.25、UI コンポーネント層はアプリケーションロジックを内包しない）。文言はすべて独自の
+//! 架空のもので、実企業名・実クレデンシャル・PII を含まない。
 //!
 //! # 興味カテゴリ radio group をネイティブ disabled にする理由
 //!
-//! [`radio_group::item_hidden_input`] は有効なネイティブ
-//! `<input type="radio">` であり、`disabled` を渡さない構成では docs サイト
-//! が JS ハイドレーションを行わなくてもラベルクリック・キーボード操作で
-//! ブラウザが `checked` をネイティブに切り替えてしまう。一方
-//! `item`/`item_control`/`item_text` の見た目（`data-state="checked"`）は
-//! SSR 時の `checked` 引数から固定生成されるため追従せず、実際に選択・送信
-//! される値と支援技術が認識する状態・カスタム radio の視覚表示が食い違う
-//! （静的な初期状態のみという上記契約にも反する）。`contact_split_form_image`
-//! が同種の問題を `RadioGroupProps { disabled: true, .. }` で解決した判断を
-//! 踏襲する。`disabled: true` に伴い `item` slot が
-//! [`fandhe_frontend_pre_styled_ui::recipe::disabled_declarations`]
-//! （既定 `opacity: 0.5` + `cursor: not-allowed`）を受けるが、`opacity: 0.5`
-//! のみ [`LAYOUT_CSS`] で中和し他 block と見た目をそろえつつ
+//! [`radio_group::item_hidden_input`] は有効なネイティブ `<input type="radio">` であり、
+//! `disabled` を渡さないと docs サイトが JS ハイドレーションを行わなくてもラベルクリック・
+//! キーボード操作でブラウザが `checked` を切り替えてしまう。一方 `item`/`item_control`/
+//! `item_text` の見た目（`data-state="checked"`）は SSR 時の `checked` 引数から固定生成され
+//! 追従しないため、送信される値と支援技術が認識する状態・視覚表示が食い違う（静的な初期状態
+//! のみという上記契約にも反する）。`contact_split_form_image` が同種の問題を
+//! `RadioGroupProps { disabled: true, .. }` で解決した判断を踏襲する。`disabled: true` に伴い
+//! `item` slot が [`fandhe_frontend_pre_styled_ui::recipe::disabled_declarations`]
+//! （既定 `opacity: 0.5` + `cursor: not-allowed`）を受けるが、`opacity: 0.5` のみ
+//! [`LAYOUT_CSS`] で中和し他 block と見た目をそろえ
 //! （`[data-blocks-promo-signup-offer-interest-fieldset]
-//! [data-scope="radio-group"][data-part="item"][data-disabled]` で
-//! `opacity: 1` へ上書き）、`cursor: not-allowed` は残す。`opacity` のみを
-//! 中和し `cursor` を据え置くのは、静的な初期状態のみを描く選択肢である
-//! ことを示す無効状態の視覚的手掛かりを失わないため（操作可能に見える
-//! 状態まで戻さない）。
+//! [data-scope="radio-group"][data-part="item"][data-disabled]` で `opacity: 1` へ上書き）、
+//! `cursor: not-allowed` は残す。静的な初期状態のみを描く選択肢であることを示す無効状態の
+//! 視覚的手掛かりを失わないため（操作可能に見える状態まで戻さない）。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `card::root`/`card::body`/`heading::heading`/`styled_text::text`/
-//! `image::image`/`field::root`/`input::input`/`button::button`/
-//! `fieldset::root`/`radio_group::root`/`link::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-promo-signup-offer-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する。素の `div` には `class` がそのまま効くため、
-//! 配置用コンテナは `.blocks-promo-signup-offer-*` クラスセレクタを使う。
-//! レイアウト root の class（`blocks-promo-signup-offer-layout`）は
-//! [`Block::demo_class`]（`blocks-promo-signup-offer`）と意図的に別名にする
-//! （既存 block と同じ Bugbot 教訓の回避）。
+//! `card::root`/`card::body`/`heading::heading`/`styled_text::text`/`image::image`/`field::root`/
+//! `input::input`/`button::button`/`fieldset::root`/`radio_group::root`/`link::root` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-promo-signup-offer-*` 属性で渡し、[`LAYOUT_CSS`] 側も
+//! 同じ属性セレクタで対応する。素の `div` には `class` が効くため、配置用コンテナは
+//! `.blocks-promo-signup-offer-*` を使う。レイアウト root の class
+//! （`blocks-promo-signup-offer-layout`）は [`Block::demo_class`]（`blocks-promo-signup-offer`）と
+//! 意図的に別名にする（既存 block と同じ回避）。
 //!
 //! # id / ARIA の方針
 //!
-//! メール欄の `id` は 4 インスタンス間で重複させないよう、variant ごとの
-//! リテラル定数（`-a`〜`-d` の suffix、`format!` は使わない）で固定する
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。
-//! B の興味カテゴリ [`fieldset::root`] の `id` は
-//! `blocks-promo-signup-offer-interest`、[`radio_group::root`] の
+//! メール欄の `id` は 4 インスタンス間で重複させないよう、variant ごとのリテラル定数
+//! （`-a`〜`-d` の suffix、`format!` は使わない）で固定する
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約）。B の興味カテゴリ
+//! [`fieldset::root`] の `id` は `blocks-promo-signup-offer-interest`、[`radio_group::root`] の
 //! `labelled_by` はその legend の id 導出規則（`"{id}-legend"`）と一致する
 //! `blocks-promo-signup-offer-interest-legend` をリテラルで直書きする。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
-//! 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。狭幅（既定）は画像を隠し 1 列、`48rem` 以上で 2 列 grid・
-//! 画像表示（縦長の画像列）へ切り替える。C は `48rem` 以上でのみ画像側へ
-//! `order: 2` を与えて左右を入れ替える（狭幅では常に画像が上に来る）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom property は
+//! 宣言側でのみ有効）ため、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]
+//! （768px = 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と同じ判断）。
+//! 狭幅（既定）は画像を隠し 1 列、`48rem` 以上で 2 列 grid・画像表示（縦長の画像列）へ切り替える。
+//! C は `48rem` 以上でのみ画像側へ `order: 2` を与えて左右を入れ替える（狭幅では常に画像が上）。
 //!
 //! # 注記リンクは同意を求めない・遷移先と一致する文言にする
 //!
-//! [`consent_text`] のリンク先は [`REPO`]（本リポジトリの固定外部 URL）。
-//! 実在の利用規約ページが存在しないデモである以上、「同意したものとみなす」
-//! という登録条件の確認を要求する文言は使わない（確認できないまま同意した
-//! 体裁になるため）。代わりに、このリンクが実際に指す先（本リポジトリの
-//! GitHub ページ）をそのまま説明する注記文言にし、文言と遷移先を一致させる。
+//! [`consent_text`] のリンク先は [`REPO`]（本リポジトリの固定外部 URL）。実在の利用規約ページが
+//! 存在しないデモである以上、「同意したものとみなす」という登録条件の確認を要求する文言は
+//! 使わない（確認できないまま同意した体裁になるため）。代わりにリンクが実際に指す先
+//! （本リポジトリの GitHub ページ）をそのまま説明する注記にし、文言と遷移先を一致させる。
 //!
 //! # 注記はボタンの下に置く
 //!
-//! モジュール doc「4 形を 1 つの Demo に並記する」節の対応表どおり、形 C の
-//! 注記は登録ボタンの**下**に表示する契約のため、[`offer_card`] は
-//! ボタン直前に差し込む `extra`（形 B の fieldset 用）とは別に、ボタン
-//! 直後に差し込む `trailing`（形 C の注記用）を受け取る。
+//! 「4 形を 1 つの Demo に並記する」節の対応表どおり、形 C の注記は登録ボタンの**下**に表示する
+//! 契約のため、[`offer_card`] はボタン直前に差し込む `extra`（形 B の fieldset 用）とは別に、
+//! ボタン直後に差し込む `trailing`（形 C の注記用）を受け取る。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは
-//! `HeadingLevel::H3` を使う。
+//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは `HeadingLevel::H3` を使う。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

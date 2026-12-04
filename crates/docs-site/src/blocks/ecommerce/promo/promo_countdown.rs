@@ -1,62 +1,52 @@
-//! `promo-countdown` block（イシュー #3080。親 #3024。Ecommerce / Promo
-//! カテゴリ 2 件目）。
+//! `promo-countdown` block（Ecommerce / Promo カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は中央寄せ（背景画像 + 暗幕）の形（対応表 ID R0636 基準形）。
-//! 「背景画像上の左寄せカード」（R0637）・「左に文章、右に大きな数字
-//! ボックス」（R0640）を本 block が合成する 2・3 形目へ集約する（対応表
-//! ID のみを記す。取得手段・ファイル名は記載しない）。
+//! 主参照は中央寄せ（背景画像 + 暗幕）の形（対応表 ID R0636 基準形）。「背景画像上の左寄せ
+//! カード」（R0637）・「左に文章、右に大きな数字ボックス」（R0640）を 2・3 形目へ集約する
+//! （対応表 ID のみを記す。取得手段・ファイル名は記載しない）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `timer` / `button` / `image` / `card` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 作らない。
+//! `heading` / `text` / `timer` / `button` / `image` / `card` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は作らない。
 //!
 //! # 3 形を 1 つの Demo に並記する
 //!
-//! `hero_background_media`・`promo_collection_cards` と同型に、
-//! [`variant_label`] で見出しを付けながら形 A（中央寄せ、R0636）・
-//! 形 B（背景画像上の左寄せカード、R0637）・形 C（左に文章、右に数字
-//! ボックス、R0640）を [`demo`] 1 つの中へ縦に並べる。
+//! `hero_background_media`・`promo_collection_cards` と同型に、[`variant_label`] で見出しを
+//! 付けながら形 A（中央寄せ、R0636）・形 B（背景画像上の左寄せカード、R0637）・
+//! 形 C（左に文章、右に数字ボックス、R0640）を [`demo`] 1 つの中へ縦に並べる。
 //!
 //! # カウントダウンは idle 状態の固定値（tick しない）
 //!
-//! docs サイトは無 JS 制約（`crate::blocks` モジュール doc 参照）のため、
-//! [`Timer::countdown`] を dispatch せず idle のまま使う。idle の
-//! countdown は `display_ms()` が `start_ms.saturating_sub(0)` となり
-//! `start_ms` がそのまま表示値になる（`fandhe_frontend_headless_ui::timer`
-//! の `display_ms`/`display_segments` 参照）。[`countdown`] ヘルパは
-//! `control`/`action_trigger` を出さない静的表示専用の組み立てである。
+//! docs サイトは無 JS 制約（`crate::blocks` モジュール doc 参照）のため、[`Timer::countdown`] を
+//! dispatch せず idle のまま使う。idle の countdown は `display_ms()` が
+//! `start_ms.saturating_sub(0)` となり `start_ms` がそのまま表示値になる
+//! （`fandhe_frontend_headless_ui::timer` の `display_ms`/`display_segments` 参照）。
+//! [`countdown`] ヘルパは `control`/`action_trigger` を出さない静的表示専用の組み立てである。
 //!
 //! # 暗幕は `color-mix` + トークンで作る（`promo_collection_cards` と同型）
 //!
-//! 形 A・形 B の背景画像へ `--fandhe-color-fg` を `color-mix()` で半透明化
-//! したスクリムを重ね、見出し・リード文・timer の値/ラベルは
-//! `--fandhe-color-bg` トークンで描く。色リテラル（`#`/`white` 等）は
-//! 使わず、ライトテーマでは「暗幕 + 明るい文字」、ダークテーマでは
-//! 前景/背景の意味が反転し「明るい幕 + 暗い文字」になる既知の挙動である
-//! （原稿の差分メモに明記、`hero_background_media`/`promo_collection_cards`
-//! と同じ判断）。
+//! 形 A・形 B の背景画像へ `--fandhe-color-fg` を `color-mix()` で半透明化したスクリムを重ね、
+//! 見出し・リード文・timer の値/ラベルは `--fandhe-color-bg` トークンで描く。色リテラル
+//! （`#`/`white` 等）は使わず、ライトテーマでは「暗幕 + 明るい文字」、ダークテーマでは
+//! 前景/背景の意味が反転し「明るい幕 + 暗い文字」になる既知の挙動である（原稿の差分メモに
+//! 明記、`hero_background_media`/`promo_collection_cards` と同じ判断）。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `styled_text::text` / `button::button` /
-//! `card::root` / `image::image` / `timer::area`/`item`/`item_value`/
-//! `item_label` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
+//! `heading::heading` / `styled_text::text` / `button::button` / `card::root` / `image::image` /
+//! `timer::area`/`item`/`item_value`/`item_label` は `drop_class_attr` により呼び出し側 `attrs` の
 //! `class` を黙って除去する契約を持つため、本 block 固有のフックは
-//! `data-blocks-promo-countdown-*` 属性で渡す。素の `div` には `class` が
-//! そのまま効くため `.blocks-promo-countdown-*` クラスセレクタを使う。
+//! `data-blocks-promo-countdown-*` 属性で渡す。素の `div` には `class` が効くため
+//! `.blocks-promo-countdown-*` クラスセレクタを使う。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。文言・残り時間はすべて架空のものであり、実企業名・実
-//! サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン背景タイル
-//! SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。CTA ボタンは
+//! `button::button` の既定 `type="button"` のまま用いる。文言・残り時間はすべて架空で、
+//! 実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は
+//! `dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーン背景タイル SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
