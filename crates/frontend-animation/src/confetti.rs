@@ -15,35 +15,34 @@
 //! `Ok(Some(..))` で返す（環境非対応・`prefers-reduced-motion: reduce`・
 //! canvas サイズ 0 のいずれかで発火しない場合は `Ok(None)`）。**呼び出し側
 //! がこのハンドルを保持し続ける必要がある**（`AnimationLoop::drop` が
-//! `stop()` を呼びループを止めるため、即座に破棄すると 1 フレームも
-//! 進まない）。再クリック等で新しい発火に差し替える場合は、呼び出し側の
-//! 保持スロット（例: `Rc<RefCell<Option<AnimationLoop>>>`）へ新しい
-//! ハンドルを代入すること——この代入は `fire` の外側（次のクリックイベント
-//! ハンドラの呼び出しフレーム）で起きるため、`step` クロージャの実行中に
-//! 自分自身を drop する use-after-free（`raf_driver.rs` の `AnimationLoop`
-//! doc が警告する構造）を踏まない。**`step` クロージャ自身が保持スロットを
-//! 捕捉して `None` を代入する設計は行わない**（それは `step` 実行中の
-//! 自己 drop に該当し安全でない）。発火完了（`ConfettiSim::is_finished`）
-//! 後は `step` が `false` を返して `AnimationLoop` 自身のループを止めるが、
-//! ハンドル自体は呼び出し側が次に差し替える・スコープを抜けるまで生存する。
+//! `stop()` を呼ぶため、即座に破棄すると 1 フレームも進まない）。
+//! 再クリック等で差し替える場合は、呼び出し側の保持スロット（例:
+//! `Rc<RefCell<Option<AnimationLoop>>>`）へ新しいハンドルを代入すること。
+//! この代入は `fire` の外側（次のクリックイベントハンドラの呼び出しフレーム）
+//! で起きるため、`step` クロージャの実行中に自分自身を drop する
+//! use-after-free（`raf_driver.rs` の `AnimationLoop` doc が警告する構造）を
+//! 踏まない。**`step` クロージャ自身が保持スロットを捕捉して `None` を代入
+//! する設計は行わない**（`step` 実行中の自己 drop に該当する）。発火完了
+//! （`ConfettiSim::is_finished`）後は `step` が `false` を返してループを
+//! 止めるが、ハンドル自体は呼び出し側が差し替える・スコープを抜けるまで生存
+//! する。
 //!
 //! # `on_finished`（発火完了通知）の安全な消費方法
 //!
 //! [`fire`]/[`fire_with_reduced_motion`] は発火完了（`ConfettiSim::
-//! is_finished`）時に `on_finished` コールバックを 1 回呼ぶ
-//! （呼び出し側が保持スロット〔例: `HashMap<id, AnimationLoop>`〕から
-//! 完了済みハンドルを解放するための通知経路、PR #2564 codex-review P1
-//! 指摘: 通知経路が無いと完了後も `ConfettiSim`/`CanvasTarget`/`canvas`
-//! 参照が保持スロット内に無期限に残留しリークする）。**この
-//! コールバックは `step` クロージャの実行中（＝`AnimationLoop` 自身の
-//! rAF コールバックの呼び出しフレームの内側）に同期的に呼ばれる**ため、
-//! 呼び出し側が `on_finished` の中で保持スロットから対応する
-//! `AnimationLoop` を直接 `remove`/drop してはならない——上記と同じ
-//! 「実行中の Closure を `call_mut` 実行中に drop する use-after-free」を
-//! 踏む。安全に消費するには、`window.set_timeout_with_callback_and_
-//! timeout_and_arguments_0(.., 0)`（`crates/wasm-full/src/command.rs::
-//! schedule_composed_guard_reset` と同型）等で実際の解放処理を次の
-//! マクロタスクへ延期し、現在の呼び出しフレームの外側で行うこと。
+//! is_finished`）時に `on_finished` を 1 回呼ぶ。呼び出し側が保持スロット
+//! （例: `HashMap<id, AnimationLoop>`）から完了済みハンドルを解放するための
+//! 通知経路で、無いと完了後も `ConfettiSim`/`CanvasTarget`/`canvas` 参照が
+//! 保持スロット内に残留しリークする。**このコールバックは `step`
+//! クロージャの実行中（＝`AnimationLoop` 自身の rAF コールバックの呼び出し
+//! フレームの内側）に同期的に呼ばれる**ため、呼び出し側が `on_finished` の
+//! 中で保持スロットから対応する `AnimationLoop` を直接 `remove`/drop しては
+//! ならない（実行中の Closure を `call_mut` 実行中に drop する
+//! use-after-free を踏む）。安全に消費するには、
+//! `window.set_timeout_with_callback_and_timeout_and_arguments_0(.., 0)`
+//! （`crates/wasm-full/src/command.rs::schedule_composed_guard_reset` と同型）
+//! 等で実際の解放処理を次のマクロタスクへ延期し、現在の呼び出しフレームの
+//! 外側で行うこと。
 //!
 //! # `prefers-reduced-motion: reduce` のフェイルセーフ方向
 //!
@@ -111,16 +110,13 @@ fn detect_reduced_motion() -> bool {
 ///   いずれかに該当する場合は、キャンバス生成・ループ起動を一切行わず
 ///   `Ok(None)` を返す（発火抑制、モジュール doc 参照）。
 ///
-/// wasm32 以外のターゲット（native/SSR）では JS ホストが存在せず本体の
-/// 呼び出し自体が panic するため、`RafDriver::new`/`AnimationLoop::start`
-/// と同じ方針で JS 呼び出しを `cfg(target_arch = "wasm32")` でガードし、
-/// native では常に `Ok(None)` を返す（`on_finished` は一度も呼ばれず
-/// 破棄される）。
+/// wasm32 以外（native/SSR）では JS ホストが無く呼び出し自体が panic する
+/// ため、`RafDriver::new`/`AnimationLoop::start` と同じ方針で JS 呼び出しを
+/// `cfg(target_arch = "wasm32")` でガードし、常に `Ok(None)` を返す。
 ///
 /// `on_finished` は発火完了時に 1 回呼ばれる（モジュール doc
 /// 「`on_finished`（発火完了通知）の安全な消費方法」節の制約に従うこと）。
-/// 発火自体が起きない（`Ok(None)` を返す）分岐では一度も呼ばれず、
-/// キャプチャした値ごと破棄される。
+/// `Ok(None)` を返す分岐では一度も呼ばれず、キャプチャした値ごと破棄される。
 ///
 /// # Errors
 ///
@@ -151,9 +147,7 @@ pub fn fire(
 ///
 /// `canvas` が `<canvas>` 要素かどうかの検証を `reduced_motion` の分岐より
 /// 先に行う（著者マークアップの誤り＝`Err` を、実行環境の
-/// `prefers-reduced-motion` 状態に左右されず常に検出できるようにするため。
-/// この順序は native/CI 双方の環境非依存性を意図した設計であり、実装時の
-/// 偶然の並びではない）。
+/// `prefers-reduced-motion` 状態に左右されず常に検出できるようにするため）。
 ///
 /// `on_finished` の契約は [`fire`] と同じ（モジュール doc参照）。
 ///
@@ -187,20 +181,18 @@ pub fn fire_with_reduced_motion(
 /// `clientWidth`/`clientHeight` は CSSOM View 仕様上パディングボックス
 /// （border は含まないが padding は含む）を返すため、これをそのまま
 /// canvas の描画バッファ解像度に使うと padding を持つ canvas で発火の
-/// たびに描画バッファサイズが padding 分だけ増加し続ける（PR #2564
-/// codex-review P1 指摘、[`fire_internal`] 呼び出し箇所のコメント参照）。
-/// この関数が返す値を `clientWidth`/`clientHeight` から差し引くことで
+/// たびに描画バッファサイズが padding 分だけ増加し続ける（[`fire_internal`]
+/// 呼び出し箇所のコメント参照）。この関数が返す値を `clientWidth`/`clientHeight` から差し引くことで
 /// コンテンツ領域サイズを得る。
 ///
 /// `window`/`getComputedStyle` の取得に失敗した場合、または個々の
 /// `padding-*` の値が `<length>`（`px` 単位）として解釈できない場合は、
-/// 当該成分を `0.0`（padding なし側へのフェイルセーフ）として扱う——
-/// パディング分だけ描画バッファが大きくなる旧不具合の再発と同じ挙動には
-/// なるが、`clientWidth`/`clientHeight` 自体は取得済みで正の値であることが
-/// 呼び出し元（[`fire_internal`]）で確定しているため、`Ok(None)`
-/// （発火抑制）へ倒すよりも「一旦発火はする」側を優先する（`reduced-motion`
-/// のような明確な意図表明が無い計測失敗を、著者から見えない形で発火
-/// そのものを止める理由にはしない）。
+/// 当該成分を `0.0`（padding なし側へのフェイルセーフ）として扱う。
+/// パディング分だけ描画バッファが大きくなるが、`clientWidth`/`clientHeight`
+/// 自体は呼び出し元（[`fire_internal`]）で正の値と確定しているため、
+/// `Ok(None)`（発火抑制）へ倒すよりも「一旦発火はする」側を優先する
+/// （`reduced-motion` のような明確な意図表明が無い計測失敗を、著者から
+/// 見えない形で発火そのものを止める理由にはしない）。
 #[cfg(target_arch = "wasm32")]
 fn computed_padding(canvas: &HtmlCanvasElement) -> (f64, f64) {
     let Some(style) =
@@ -244,11 +236,10 @@ fn fire_internal(
     // transform の影響も受けない）を出発点にし、そこから computed style の
     // padding を差し引いたコンテンツ領域サイズを canvas の描画バッファ
     // 解像度に使う。`getBoundingClientRect()`（border-box かつ transform
-    // 適用後の外寸）をそのまま書き戻すと border 分だけ外寸が増加し続ける
-    // バグになり（旧不具合）、`clientWidth`/`clientHeight` をそのまま使うと
-    // 今度は padding を持つ canvas で発火のたびに padding 分だけ描画バッファ
-    // サイズが増加し続けるバグになる（PR #2564 codex-review P1 指摘:
-    // padding 付き canvas でクリックごとに 300 → 320 → 340 と成長する）。
+    // 適用後の外寸）をそのまま書き戻すと border 分だけ外寸が増加し続け、
+    // `clientWidth`/`clientHeight` をそのまま使うと padding を持つ canvas で
+    // 発火のたびに padding 分だけ描画バッファサイズが増加し続ける
+    // （例: クリックごとに 300 → 320 → 340 と成長する）。
     let client_width = canvas.client_width();
     let client_height = canvas.client_height();
     let has_positive_area = client_width > 0 && client_height > 0;
@@ -272,8 +263,7 @@ fn fire_internal(
     // 実装計画 §6 の YAGNI 判断）。`CanvasTarget::new` へ渡す `width`/
     // `height`（`clear_rect` が使うクリア領域サイズ）もここで丸めた同じ
     // 整数値から導出するため、バッファサイズとクリア領域サイズが端数で
-    // 不整合を起こし完了時に残骸が消えきらない不具合（Cursor Bugbot 指摘）
-    // も併せて防ぐ。
+    // 不整合を起こし完了時に残骸が消えきらない事態も防ぐ。
     canvas.set_width(width_px);
     canvas.set_height(height_px);
     let width = f64::from(width_px);

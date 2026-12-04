@@ -378,7 +378,7 @@ mod tests {
     fn keyframes_to_waapi_single_frame_at_offset_zero_holds_constant_value() {
         // offset 0.0 の単一フレームは末尾 (1.0) 側のみ補完され、2 keyframe に
         // なる（全期間 opacity: 0 を保持する。W3C Web Animations §5.3.4 の
-        // underlying value 補完を避けるための端点補完、codex-review 指摘）。
+        // underlying value 補完を避けるための端点補完）。
         let keyframes = Keyframes::new(
             vec![Keyframe {
                 offset: 0.0,
