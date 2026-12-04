@@ -1,6 +1,6 @@
 //! Card（イシュー #550）: slot recipe styled 部品。root/header/body/footer/
 //! title/description/action/cover の 8 パーツで構成する装飾的コンテナ
-//! （action/cover はイシュー #2046 で純追加）。
+//! （action/cover は下記「shadcn/ui 突合」節の純追加パーツ）。
 //!
 //! 純粋なレイアウトコンテナであり、`role`/`aria-*` は付与しない
 //! （`.claude/rules/coding-rust.md` 準拠のプレーンな HTML を尊重する方針）。
@@ -12,39 +12,37 @@
 //! # 参考サイト基準への調整（イシュー #1557）
 //!
 //! 参照 2 サイト（chakra-ui `Card`・Radix Themes `Card`）の共通仕様に
-//! 照らし、以下を是正した（[`crate::callout`]・[`crate::alert`] と同じ
+//! 照らし、以下を採る（[`crate::callout`]・[`crate::alert`] と同じ
 //! 判断軸、`docs/design/component-coverage-map.md` 参照）。
 //!
-//! - **size 軸を新設**（[`CardProps`]、5 段 `Size::Xs〜Xl`）。padding /
+//! - **size 軸**（[`CardProps`]、5 段 `Size::Xs〜Xl`）。padding /
 //!   角丸 / title の font-size を root の `--fandhe-card-*` custom
-//!   property へ一本化し、header/body/footer/title へ連動させた
+//!   property へ一本化し、header/body/footer/title へ連動させる
 //!   （chakra `--card-padding` 方式、[`crate::callout`] の
 //!   `--fandhe-callout-*` と同型）。
-//! - **`root` を `impl Into<CardProps>` で後方互換に拡張**: size 軸追加に
-//!   伴い [`crate::callout::root`] と同じ Props 構造体経由の呼び出しへ
-//!   揃えつつ、`impl From<CardVariant> for CardProps` を用意して
-//!   `root(CardVariant::Elevated, …)` のような旧来の直渡しも従来どおり
-//!   有効なままにした（`examples/headless-pre-styled-ui`・
+//! - **`root` は `impl Into<CardProps>` を受ける**: [`crate::callout::root`]
+//!   と同じ Props 構造体経由の呼び出しに揃えつつ、
+//!   `impl From<CardVariant> for CardProps` により
+//!   `root(CardVariant::Elevated, …)` のような直渡しも有効
+//!   （`examples/headless-pre-styled-ui`・
 //!   `crates/cli/embedded-examples/headless-pre-styled-ui` が crates.io
 //!   公開版へのバージョン依存で完結する正本サンプルであり破壊的変更を
-//!   追随できないため、イシュー #1557 PR #1828 のレビューで後方互換化に
-//!   是正した）。size を指定したい呼び出し側は `CardProps { variant, size }`
-//!   を渡す。
-//! - **区切り線を廃止**: header の `border-bottom`/footer の `border-top`
+//!   追随できないため）。size を指定したい呼び出し側は
+//!   `CardProps { variant, size }` を渡す。
+//! - **区切り線なし**: header の `border-bottom`/footer の `border-top`
 //!   は参照 2 サイトのいずれも持たず、padding のみで段を分ける（chakra
 //!   の header/body/footer 分割方式）。
 //! - **UA margin のリセット**: title（`<h3>`）・description（`<p>`）の
-//!   UA 既定 margin が上下の余分な空白を生んでいたため `margin: 0` を
-//!   明示した。header は `display: flex; flex-direction: column` +
+//!   UA 既定 margin が上下の余分な空白を生むため `margin: 0` を
+//!   明示する。header は `display: flex; flex-direction: column` +
 //!   `gap` で title/description の間隔を制御する（chakra header 方式）。
-//! - **Elevated の影を `shadow-sm` → `shadow-md`** へ是正（chakra
-//!   `elevated` = `shadow.md`）。
-//! - **`border: 1px solid transparent` を base へ**（[`crate::callout`]・
-//!   [`crate::alert`] と同じ是正: variant 切替でボックス高さが ±1px
+//! - **Elevated の影は `shadow-md`**（chakra `elevated` = `shadow.md`）。
+//! - **`border: 1px solid transparent` を base に持つ**（[`crate::callout`]・
+//!   [`crate::alert`] と同じ: variant 切替でボックス高さが ±1px
 //!   ぶれないようにする）。
-//! - root に `position: relative` / `min-width: 0` /
+//! - root は `position: relative` / `min-width: 0` /
 //!   `box-sizing: border-box` / `overflow-wrap: break-word` /
-//!   `color: var(--fandhe-color-fg)` を追加（chakra Card の共通宣言）。
+//!   `color: var(--fandhe-color-fg)` を持つ（chakra Card の共通宣言）。
 //!
 //! **意図的に合わせない点**（rustdoc に理由を残す、イシュー本文への
 //! 差分メモも参照）:
@@ -69,32 +67,31 @@
 //! - **Lg の padding**: chakra `lg` = `spacing.7`（1.75rem）は本トークン
 //!   に存在しないため隣接上位の `space-8`（2rem）へ外挿する（イシュー
 //!   #1681 の外挿規則）。
-//! - **header/footer 隣接時の padding 重複を詰めない**（イシュー #1557
-//!   PR #1828 codex レビュー是正）: header/body/footer は各パーツが独立
-//!   して全方向 padding を持つ（`recipe()` 参照）。パーツを自由に組み合わせる
-//!   公開契約上、header 単独・footer 単独の Card でも欠落なく余白が付く
-//!   ことを優先した。`:has()`/隣接結合子で隣接辺のみ詰める案は
+//! - **header/footer 隣接時の padding 重複を詰めない**: header/body/footer
+//!   は各パーツが独立して全方向 padding を持つ（`recipe()` 参照）。
+//!   パーツを自由に組み合わせる公開契約上、header 単独・footer 単独の Card
+//!   でも欠落なく余白が付くことを優先する。`:has()`/隣接結合子で隣接辺のみ詰める案は
 //!   [`crate::recipe::SlotRecipe`] が `[data-scope][data-part]` 固定の
 //!   単一セレクタしか生成しない設計（子孫・兄弟セレクタ機構を持たない、
 //!   イシュー #708 で不採用確定）のため表現できず、`:last-child` 等の
 //!   単純な状態セレクタのみで詰めても `[header, footer]`（body なし）の
 //!   構成で境界が無 padding のまま残るため採らない。header/body/footer を
-//!   隣接させる場合に生じる二重の余白は #574 の初期実装からの挙動へ戻る
-//!   （chakra 実装も各パーツが独立して padding を持つ）。
+//!   隣接させる場合に生じる二重の余白は許容する（chakra 実装も各パーツが
+//!   独立して padding を持つ）。
 //!
 //! # shadcn/ui 突合（イシュー #2046）
 //!
-//! 3 者主基準化（#2153）を受け、shadcn/ui `Card`
+//! 3 者主基準化を受け、shadcn/ui `Card`
 //! （`apps/v4/registry/bases/base/ui/card.tsx`）と突合し、以下を**純追加**
-//! で補完した（#1557 の既存出力はバイト同一を維持、`docs/design/
-//! shadcn-reference-adoption-policy.md` §8 の純追加原則）。
+//! で補完する（#1557 の既存出力はバイト同一を維持、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8 の純追加原則）。
 //!
 //! - **`action` パーツ**（shadcn `CardAction` 相当）: header 右上へ
 //!   配置するボタン等のスロット。`grid-column: 2 / grid-row: 1 / span 2`
 //!   で固定配置する。呼び出し側が [`header`] の `attrs` へ
 //!   `("data-has-action", "")` を渡すと header が `display: grid`
 //!   （2 列）へ切り替わり、title/description は grid 自動配置で左列へ
-//!   落ちる opt-in 状態を追加した。参照競合の判定: header の action 配置は
+//!   落ちる opt-in 状態を持つ。参照競合の判定: header の action 配置は
 //!   shadcn-ui の値（grid 2 列、action は右上 2 行 span）を採る。理由:
 //!   chakra-ui / Radix Themes に対応物がなく競合しない（純追加）。
 //! - **`cover` パーツ**（shadcn `has-[>img:first-child]` 相当）: root
@@ -115,7 +112,7 @@
 //!
 //! **`data-*` 語彙節**（`docs/design/pre-styled-ui-data-attr-vocabulary.md`
 //! 「役割 B 亜種」）: `data-has-action`/`data-bordered`/`data-subtle`
-//! （イシュー #3127 で追加）はいずれも値なし存在属性であり、付与者は常に
+//! （イシュー #3127）はいずれも値なし存在属性であり、付与者は常に
 //! 呼び出し側（`header`/`body`/`footer` の `attrs`）、CSS 消費者は本モジュール
 //! `recipe()` の state 規則のみである。本部品自身はこれらの属性を出力しない。
 //!
@@ -127,7 +124,7 @@
 //! - **root の `overflow: hidden`・edge-to-edge content（負マージン）**:
 //!   上記「参照競合の判定」の理由により対象外、または呼び出し側の装飾判断
 //!   （部品の責務外）と位置づける。**footer の `bg-muted/50`** は
-//!   イシュー #3127 で `data-subtle` opt-in として純追加した（下記節参照）。
+//!   `data-subtle` opt-in（イシュー #3127、下記節参照）として提供する。
 //! - **`data-slot`/`data-size` 等 shadcn 固有 `data-*` 語彙**: 語彙規約
 //!   （`docs/design/pre-styled-ui-data-attr-vocabulary.md`）に反するため
 //!   持ち込まない（class 方式を継続）。
@@ -153,8 +150,8 @@
 //!   （[`StateCondition`] 参照）ため、この代替で表現する。
 //!   body/footer が root の先頭または唯一の子になる構成（header も cover
 //!   もない）では上端も同様にはみ出すため、
-//!   [`StateCondition::AttrFirstChild`]（`[data-subtle]:first-child`、
-//!   PR #3560 Codex レビュー P1/P2 指摘対応）による内側上端の角丸も
+//!   [`StateCondition::AttrFirstChild`]（`[data-subtle]:first-child`）による
+//!   内側上端の角丸も
 //!   `data-subtle` 付与時に限り出す（`:first-child` は唯一の子にも
 //!   一致するため両ケースを 1 条件で捕捉する）。
 //! - **既知の制約**: [`CardVariant::Subtle`] の root はもともと
@@ -173,9 +170,9 @@ const ANATOMY: Anatomy = anatomy("card");
 /// [`SlotRecipe::new`] に渡す slot 一覧（recipe とレンダリング関数の両方が
 /// この配列を共有し、slot 名の乖離を防ぐ）。
 ///
-/// イシュー #2046: `action`（header 右上スロット）・`cover`（cover image
-/// 枠）を末尾へ純追加した（golden の base 規則は宣言順に出力されるため、
-/// 既存 6 パーツの出力順・内容は変わらない）。
+/// `action`（header 右上スロット）・`cover`（cover image 枠）は末尾に置く
+/// （golden の base 規則は宣言順に出力されるため、既存 6 パーツの出力順・
+/// 内容を変えない）。
 const SLOTS: &[&str] = &[
     "root",
     "header",
@@ -244,7 +241,7 @@ impl Default for CardProps {
 /// `crates/cli/embedded-examples/headless-pre-styled-ui` が
 /// crates.io 公開版へのバージョン依存で完結する正本サンプルであるため、
 /// `card::root(CardVariant::Elevated, …)` のような旧来の直渡しを
-/// 破壊的変更なしに維持する（イシュー #1557 PR #1828 レビュー是正）。
+/// 破壊的変更なしに維持する。
 impl From<CardVariant> for CardProps {
     fn from(variant: CardVariant) -> Self {
         CardProps {
@@ -518,12 +515,11 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-subtle"),
             vec![decl("background", "var(--fandhe-color-bg-subtle)")],
         )
-        // イシュー #3127 PR #3560 Codex レビュー P1/P2 指摘対応: body/footer
-        // が `data-subtle` を付けたまま root の先頭または唯一の子になる
-        // 構成（header も cover もない）では、上記 `:last-child` と対称に
-        // 上端も root の角丸からはみ出す。`[data-subtle]:first-child` の
+        // body/footer が `data-subtle` を付けたまま root の先頭または唯一の
+        // 子になる構成（header も cover もない）では、上記 `:last-child` と
+        // 対称に上端も root の角丸からはみ出す。`[data-subtle]:first-child` の
         // ときのみ内側上端の角丸を出す（`data-subtle` なしの通常時は
-        // 従来どおり無関係のため既存出力は変わらない）。
+        // 無関係のため既存出力は変わらない）。
         .state(
             "body",
             StateCondition::AttrFirstChild("data-subtle"),
@@ -560,8 +556,7 @@ fn recipe() -> SlotRecipe {
         // 外観は変わらない）。`StateCondition` は Attr と LastChild の AND
         // 条件を持たない（§「意図的にやらないこと」参照）ため、body が
         // 先頭の子で `data-subtle` を付けた場合の上端は、上記
-        // `AttrFirstChild` 規則（PR #3560 Codex レビュー P1/P2 指摘対応）が
-        // 別途担う。
+        // `AttrFirstChild` 規則が別途担う。
         .state(
             "body",
             StateCondition::LastChild,
@@ -934,7 +929,7 @@ mod tests {
         assert!(!default_css.contains("border-top"));
     }
 
-    /// イシュー #1557 PR #1828 レビュー是正: `root` を `impl Into<CardProps>`
+    /// `root` を `impl Into<CardProps>`
     /// で後方互換化したこと（`examples/headless-pre-styled-ui` 等の旧 API
     /// 呼び出しを壊さないため）を固定する。`CardVariant` を直接渡す旧 API
     /// 互換の呼び出しと `CardProps { variant, size }` を明示的に渡す呼び出し
@@ -949,8 +944,7 @@ mod tests {
         assert!(out.contains("background: var(--fandhe-color-bg-subtle);"));
     }
 
-    /// PR #3560 Codex レビュー P1/P2 指摘対応: body/footer が
-    /// `[data-subtle]:first-child`（root の先頭または唯一の子）になる
+    /// body/footer が `[data-subtle]:first-child`（root の先頭または唯一の子）になる
     /// 構成で、内側上端の角丸（`border-start-start-radius`/
     /// `border-start-end-radius`）が出力されることを固定する。
     #[test]
