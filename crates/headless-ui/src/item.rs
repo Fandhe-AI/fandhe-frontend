@@ -1,9 +1,8 @@
-//! Item（shadcn/ui `Item` 相当）headless コンポーネント（イシュー #2065、
-//! 親 #2064、Phase 4 #2057、祖父トラッキング参照軸 #2001）。
+//! Item（shadcn/ui `Item` 相当）headless コンポーネント。
 //!
-//! `docs/design/component-coverage-map.md`（イシュー #937/#2004）の shadcn/ui
-//! 参照軸にのみ存在し、他 3 参照軸（ark-ui / chakra-ui / Radix）に対応する
-//! 部品がない汎用リスト行部品を埋める。media（アイコン・画像・アバター）+
+//! `docs/design/component-coverage-map.md` の shadcn/ui 参照軸にのみ存在し、
+//! 他 3 参照軸（ark-ui / chakra-ui / Radix）に対応する部品がない汎用
+//! リスト行部品を埋める。media（アイコン・画像・アバター）+
 //! title/description + actions からなる 1 行のレイアウトコンテナを表現する
 //! [`root`] / [`media`] / [`content`] / [`title`] / [`description`] /
 //! [`actions`] / [`header`] / [`footer`] / [`group`] / [`separator`] の
@@ -24,11 +23,9 @@
 //!
 //! # `separator` は `group` 内専用の水平固定パーツ
 //!
-//! イシュー題名の列挙（root/media/content/title/description/actions/header/
-//! footer/group の 9 パーツ）に加え、親 #2064 の anatomy 定義（「`group`
-//! （複数 item の縦並び。`separator` を挟める）」）と shadcn/ui の
-//! `ItemSeparator` に基づき、本モジュールは [`separator`] を 10 個目の
-//! パーツとして提供する。[`group`] は常に縦並びのコンテナであるため、
+//! shadcn/ui の `ItemSeparator` と親イシューの anatomy 定義（「`group`
+//! （複数 item の縦並び。`separator` を挟める）」）に基づき、[`separator`] を
+//! 10 個目のパーツとして提供する。[`group`] は常に縦並びのコンテナであるため、
 //! [`separator`] は向き引数を取らず水平（`aria-orientation="horizontal"`）
 //! に固定する（[`crate::button_group::separator`] の「グループの向きと
 //! 直交」規則とは異なり、`group` 自体が向きの選択肢を持たないための単純化）。
@@ -40,7 +37,7 @@
 //!
 //! - `href` は出力属性列の先頭へ固定付与し、`drop_reserved` で呼び出し側
 //!   `attrs` からの同名なりすまし（大文字小文字混在を含む）を除去する
-//!   （[`crate::link_overlay::overlay`] と同型、イシュー #1650）。
+//!   （[`crate::link_overlay::overlay`] と同型）。
 //! - URL スキーム検証は独自実装しない。`javascript:`/`data:`/`vbscript:` 等は
 //!   [`fandhe_frontend_core::render`] の許可スキーム deny-by-default が属性
 //!   ごと拒否する（[`crate::link`](mod@crate::link) と同じ整理）。
@@ -52,10 +49,10 @@
 //! - `role` は付与しない（`a` の暗黙 `link` ロールに委ねる。`div` のときも
 //!   `listitem` を付けない、上記「`group` は `role="group"`」参照）。
 //! - hover / focus-visible の見た目は CSS の `:hover`/`:focus-visible`
-//!   疑似クラスで `fandhe-frontend-pre-styled-ui` 側（#2066、本イシューの
-//!   スコープ外）が表現する。本モジュールは `data-focus-visible` 等を出力
-//!   しない（同フラグはネイティブ疑似クラスで表現できない hidden-input
-//!   パターン専用であり、本部品には該当しない）。
+//!   疑似クラスで `fandhe-frontend-pre-styled-ui` 側（#2066）が表現する。
+//!   本モジュールは `data-focus-visible` 等を出力しない（同フラグは
+//!   ネイティブ疑似クラスで表現できない hidden-input パターン専用であり、
+//!   本部品には該当しない）。
 //!
 //! # `data-variant`/`data-size`/`media` の `data-variant`
 //!
@@ -71,8 +68,7 @@
 //!
 //! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
 //! へ薄く委譲するのみ。`fandhe-frontend-pre-styled-ui` が本モジュールを呼んで
-//! スタイル済み Item（recipe・golden）を組み立てる想定（#2066、本イシューの
-//! スコープ外）。
+//! スタイル済み Item（recipe・golden）を組み立てる想定。
 //!
 //! # セキュリティ不変条件
 //!

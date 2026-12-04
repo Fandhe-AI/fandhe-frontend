@@ -1,17 +1,15 @@
 //! JsonTreeView（JSON 風データ構造のツリー表示）headless コンポーネント
-//! （イシュー #829、`docs/policy/intentional-non-adoption.md` §7・
+//! （`docs/policy/intentional-non-adoption.md` §7・
 //! `docs/design/component-coverage-map.md` の保留解除）。
 //!
 //! ark-ui の `utilities/json-tree-view`
 //!（`.claude/skills/ark-ui/references/components/utilities/json-tree-view.md`）
-//! 相当の部品は「実装済み [`crate::tree_view`](mod@crate::tree_view)（イシュー #753）の派生
-//! として実装できる見込み」として保留されていた。本モジュールはその保留を
-//! 解除し、[`crate::tree_view`](mod@crate::tree_view) の 12 anatomy パーツ・[`TreeView`] 状態
+//! 相当の部品を、[`crate::tree_view`](mod@crate::tree_view) の派生として提供する。
+//! [`crate::tree_view`](mod@crate::tree_view) の 12 anatomy パーツ・[`TreeView`] 状態
 //! 機械（展開集合 + 選択値）を**そのまま再利用**しつつ、決定的な JSON 風
 //! データ構造 [`JsonValue`] をツリー表示するための最小限の追加（`key`/
 //! `colon`/`value` の 3 anatomy パーツと変換ロジック [`render_json`]）
-//! のみを提供する（3 パーツ化はイシュー #1661 の参考サイト突合による是正、
-//! 下記「参考サイトとの突合」節参照）。
+//! のみを持つ（3 パーツ化の根拠は下記「参考サイトとの突合」節参照）。
 //!
 //! # tree_view（#753）の派生であることの位置づけ
 //!
@@ -32,7 +30,7 @@
 //!   既存 styled TreeView recipe を壊さないため）。`key`/`colon`/`value` は
 //!   [`crate::tree_view::branch_text`]/[`crate::tree_view::item_text`] の
 //!   内側へ入れ子にして描画する（ark-ui の `BranchText`/`ItemText` が
-//!   `KeyNode`/`ValueNode` を包む構造に合わせる、イシュー #1661）。
+//!   `KeyNode`/`ValueNode` を包む構造に合わせる）。
 //!
 //! # データモデル（外部依存ゼロ）
 //!
@@ -92,22 +90,19 @@
 //!
 //! ark-ui 実装（`packages/react/src/components/json-tree-view/*.tsx`）と
 //! zag `@zag-js/json-tree-utils`（`types.ts`/`data-type.ts`/
-//! `accessibility.ts`/`node-conversion.ts`）を一次情報として突合した結果。
+//! `accessibility.ts`/`node-conversion.ts`）を一次情報として突合した。
 //!
-//! ## 是正した差分
+//! ## 合わせた差分
 //!
-//! - **`colon` パーツの新設**: ark は `key`/`value` の間に
-//!   `data-kind="colon"` の区切り（`": "`）を持つが、本実装は当初これを
-//!   欠いていた。[`colon`] を新設し、キーを持つノードにのみ `key` →
-//!   `colon` → `value` の順で出力する。
-//! - **入れ子構造の是正**: `key`/`colon`/`value` を
-//!   `branch-control`/`item` の直下ではなく、[`crate::tree_view::branch_text`]/
-//!   [`crate::tree_view::item_text`] の内側へ包むよう変更した（ark の
+//! - **`colon` パーツ**: ark は `key`/`value` の間に `data-kind="colon"` の
+//!   区切り（`": "`）を持つため、[`colon`] を設け、キーを持つノードにのみ
+//!   `key` → `colon` → `value` の順で出力する。
+//! - **入れ子構造**: `key`/`colon`/`value` を `branch-control`/`item` の
+//!   直下ではなく [`crate::tree_view::branch_text`]/
+//!   [`crate::tree_view::item_text`] の内側へ包む（ark の
 //!   `BranchText`/`ItemText` が `KeyNode`/`ValueNode` を包む構造に合わせる）。
-//! - **`data-kind` 語彙の統一**: `"bool"` → `"boolean"`
-//!   （ark/zag の `JsonNodeType` 語彙に合わせる。**破壊的変更**、CSS
-//!   セレクタ・原稿・golden fixture への波及は `crates/pre-styled-ui/`
-//!   側で追随済み）。
+//! - **`data-kind` 語彙**: `"boolean"` を使う（ark/zag の `JsonNodeType`
+//!   語彙。`"bool"` ではない）。
 //!
 //! ## 意図的に合わせなかった差分（根拠）
 //!
@@ -116,7 +111,7 @@
 //!   `json-tree-view` へ上書きするが、本実装は構造部を `tree-view`
 //!   スコープのまま維持する。`fandhe-frontend-pre-styled-ui` の既存 styled
 //!   TreeView recipe（インデント・開閉・選択・focus-visible）を再利用する
-//!   設計判断（#829）を継続するため。
+//!   ため。
 //! - **`data-kind` 属性名を `data-type` へ改名しない**: ark は hast
 //!   レンダラ内で `data-type`（データ型）と `data-kind`（構文種別）を
 //!   分けるが、本実装はフラットな 1 span で型のみを表すため単一属性名
@@ -124,7 +119,7 @@
 //!   `data-kind` セレクタへ既に依存しており、値語彙の統一（上記）で
 //!   参照実装との意味対応は取れている。
 //! - **`aria-label`（アクセシブル説明文）を付与しない**: `role="treeitem"`
-//!   の名前は内容（`key: value`）から算出され、`colon` 追加で ark の
+//!   の名前は内容（`key: value`）から算出され、`colon` により ark の
 //!   説明文と同等の読み上げが得られる。展開可否・子要素数は
 //!   `aria-expanded`/`aria-setsize` で既に表現済み。
 //! - **`data-line`/`--line-length`（行番号・インデント計測）を追加しない**:
@@ -135,16 +130,16 @@
 //! - **`data-root`/`data-non-enumerable`/`quotesOnKeys` を追加しない**:
 //!   ルートは `data-depth="0"`/`aria-level="1"` で識別可能。JSON データに
 //!   非列挙プロパティは存在せず、表示オプション（`quotesOnKeys` 等）は
-//!   #829 の out-of-scope 判断を維持する。
+//!   #829 の out-of-scope 判断（下記「out-of-scope」節）を維持する。
 //! - **折りたたみ要約を ark の preview（`{ … }`、`maxPreviewItems` 依存）
 //!   へ変えない**: `Object(N)`/`Array(N)` という決定的で最小の要約を
-//!   優先する（#829 の判断を維持）。
+//!   優先する。
 //! - **`item_indicator` を維持する**（ark の JsonTreeView は
 //!   `ItemIndicator` を描かない）: 単一選択の表示フックとして styled
 //!   TreeView recipe と共有しているため。
 //! - **キーボード操作**: [`TreeView`] の dispatch・wasm-full 側の
-//!   keynav（イシュー #1072）を tree_view と共有しており、ark/zag の
-//!   Tree パターン（矢印・Home/End・Enter/Space・typeahead）と一致する。
+//!   keynav を tree_view と共有しており、ark/zag の Tree パターン
+//!   （矢印・Home/End・Enter/Space・typeahead）と一致する。
 //!   `*`（兄弟一括展開）は wasm-full keynav の既知ギャップ、
 //!   Shift+Arrow/Ctrl+A は本実装が単一選択のみのため非該当。
 //!
