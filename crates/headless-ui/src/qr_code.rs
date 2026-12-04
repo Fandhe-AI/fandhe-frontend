@@ -1,4 +1,4 @@
-//! QrCode（QR コード表示）headless コンポーネント（イシュー #774、親 #766）。
+//! QrCode（QR コード表示）headless コンポーネント。
 //!
 //! ark-ui の QrCode（`.claude/skills/ark-ui/references/components/display/qr-code.md`）
 //! を参考に、Root / Frame / Pattern / Overlay の 4 anatomy パーツと、
@@ -28,7 +28,7 @@
 //! `svg`/`path` タグや `viewBox`/`d`/`role` 等の属性を既に許容するため、
 //! [`crate::anatomy::Anatomy::part`] へ `"svg"`/`"path"` をタグ名として渡す
 //! だけで描画できる（`crates/headless-ui/src/progress.rs` circular 節と
-//! 同じ判断。core への変更は 0 行）。
+//! 同じ判断。core への変更は不要）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -63,15 +63,14 @@
 //! - [`frame`] に `xmlns="http://www.w3.org/2000/svg"` を固定付与した
 //!   （参照が付与しており、SVG ノードを `<svg>` 単体でシリアライズしても
 //!   名前空間解決できるようにするため）。
-//! - [`frame`] の `role="img"` を `aria_label` 指定時のみ付与するよう変更した
-//!   （従来は `aria_label = None` でも無条件付与しており、WAI-ARIA 1.2
-//!   `img` ロールの「Accessible Name Required: True」に反していた。axe-core
-//!   の `svg-img-alt` 相当の指摘に対応する fail-closed 是正。名前を持たない
+//! - [`frame`] の `role="img"` を `aria_label` 指定時のみ付与する
+//!   （WAI-ARIA 1.2 `img` ロールの「Accessible Name Required: True」と
+//!   axe-core の `svg-img-alt` に対応する fail-closed 方針。名前を持たない
 //!   `img` ロールを名乗るくらいなら、ロールを名乗らない側へ倒す）。
 //! - 呼び出し側 `attrs` によるフレームワーク固定属性
 //!   （`frame` の `viewBox`/`xmlns`/`role`/`aria-label`、`pattern` の `d`）の
 //!   なりすまし上書きを防ぐため、[`crate::progress`] と同型の
-//!   `drop_reserved` による dedup を導入した。
+//!   `drop_reserved` による dedup を行う。
 //!
 //! 一方、以下は参照に存在するが意図的に合わせなかった（理由を付す）:
 //!
@@ -81,7 +80,7 @@
 //!   headless ではなく styled 層（`fandhe-frontend-pre-styled-ui`）の責務。
 //!   `id` は Zag.js の DOM 探索専用で headless 静的 SSR には不要。
 //! - Overlay の中央固定配置 `style`。同じく §3.25 規則 2 により styled 層の
-//!   責務（`fandhe_frontend_pre_styled_ui::qr_code` が既に担う）。
+//!   責務（`fandhe_frontend_pre_styled_ui::qr_code` が担う）。
 //! - `DownloadTrigger`（上記スコープ外節を参照）。汎用
 //!   `download_trigger::root`（`a[download]`）への転用も、生成画像を
 //!   `data:` href で載せる必要があり [`fandhe_frontend_core`] の

@@ -1,5 +1,4 @@
-//! QR Code Model 2（ISO/IEC 18004）の byte モード専用エンコーダ（非公開実装、
-//! イシュー #774）。
+//! QR Code Model 2（ISO/IEC 18004）の byte モード専用エンコーダ（非公開実装）。
 //!
 //! `crate::qr_code` からのみ呼ばれる内部実装であり、公開 API は
 //! [`crate::qr_code::encode`] のみ（本モジュールの型・関数はすべて

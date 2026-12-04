@@ -1,12 +1,11 @@
 //! RatingGroup: ark-ui の Rating Group
 //!（`.claude/skills/ark-ui/references/components/form/rating-group.md`）/
 //! chakra-ui の Rating（`.claude/skills/chakra-ui/references/forms/rating.md`）
-//! を参考にした headless 星評価コンポーネント（イシュー #742、親トラッキング
-//! #736、Phase 3）。
+//! を参考にした headless 星評価コンポーネント。
 //!
 //! Root / Label / Control / Item / HiddenInput の 5 anatomy パーツと、
 //! 1 個の数値評価値（`1..=count`、未評価は `None`）+ hover プレビューを持つ
-//! 状態機械 [`RatingGroup`] を提供する。`radio_group`（#536）と同じく
+//! 状態機械 [`RatingGroup`] を提供する。`radio_group` と同じく
 //! `role="radiogroup"` + `role="radio"`/`aria-checked` の WAI-ARIA radio
 //! パターンで表現するが、[`crate::radio_group::RadioGroup`] のような
 //! `<label>` + ネイティブ `<input type="radio">` の組ではなく、単一の
@@ -22,7 +21,7 @@
 //! CSR/hydration は [`RatingGroup`]（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"set"`/`"hover"`/`"clear-hover"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#742 内 styled 層）が本モジュールを呼んで
+//! `fandhe-frontend-pre-styled-ui` の styled 層が本モジュールを呼んで
 //! スタイル済み RatingGroup（星形 indicator）を組み立てる想定である。
 //!
 //! # `hover` は SSR 非活性・hydration で直列化しない
@@ -37,8 +36,8 @@
 //! # `data-value`/`data-checked`/`data-highlighted` 語彙
 //!
 //! [`item`] の `data-value`（index の 10 進文字列）は将来の
-//! `fandhe-frontend-wasm-full` headless 配線（イシュー #580 の
-//! `radio_group`/`item` と同型の契約）が dispatch payload の源として参照する
+//! `fandhe-frontend-wasm-full` headless 配線（`radio_group`/`item` と
+//! 同型の契約）が dispatch payload の源として参照する
 //! ことを想定する。`data-checked`（存在属性、`index == value`）・
 //! `data-highlighted`（存在属性、`index <= display_value`。表示上「塗る」星
 //! の判定に使う。`display_value` は `hover.or(value)`）は
@@ -85,8 +84,7 @@
 //!   （[`crate::checkbox::CheckboxProps`] と同型の設計判断）。
 //! - [`label`] に `data-disabled`/`data-required`、[`control`] に
 //!   `data-disabled`/`data-readonly` + 真のときのみの `aria-disabled="true"`/
-//!   `aria-readonly="true"`/`aria-required="true"` を追加した（ark-ui 準拠。
-//!   `aria-required` はイシュー #1617 codex-review 指摘の是正で追加）。
+//!   `aria-readonly="true"`/`aria-required="true"` を追加した（ark-ui 準拠）。
 //!
 //! ## キーボード操作（現状の対応範囲）
 //!
@@ -97,17 +95,13 @@
 //! クリック・ポインタ hover・キー入力を実際に検知してフォーカス移動・値
 //! 変更へつなげる DOM イベントハンドラの配線を一切持たない（モジュール
 //! doc「out-of-scope」節「hover / クリック / キーボードナビゲーションの
-//! DOM 配線」参照。`fandhe-frontend-wasm-full` 未着手、イシュー #742 以来の
-//! 既知のギャップ）。
+//! DOM 配線」参照。`fandhe-frontend-wasm-full` 未着手の既知のギャップ）。
 //!
-//! イシュー #1617 の当初修正は roving `tabindex`（`"0"`/`"-1"`）のみを
-//! [`item`] へ追加し Tab 到達を可能にしたが、上記のとおり配線が伴わない
-//! ため「フォーカスは受けるが Arrow/Space/Enter のいずれも操作不能」な
-//! WAI-ARIA radio パターン違反になっていた（codex-review 指摘）。DOM 配線
-//! （click/hover/keydown）の実装と同時に `tabindex` を公開する方針とし、
-//! 本 PR では `tabindex` の公開を取り下げた（配線が無い状態でタブ順序に
-//! 入れると「到達できるが無反応」になり、そもそもタブ順序に入らない方が
-//! 実害が小さいため）。DOM 配線一式は `fandhe-frontend-wasm-full` の後続
+//! roving `tabindex`（`"0"`/`"-1"`）は DOM 配線（click/hover/keydown）の
+//! 実装と同時に [`item`] へ公開する方針とし、現状は出力しない（配線が無い状態で
+//! `tabindex` を出すと「フォーカスは受けるが Arrow/Space/Enter のいずれも
+//! 操作不能」な WAI-ARIA radio パターン違反になり、到達できるが無反応より
+//! そもそもタブ順序に入らない方が実害が小さいため）。DOM 配線一式は `fandhe-frontend-wasm-full` の後続
 //! Issue として別途起票する（`.claude/rules/out-of-scope-tracking.md`
 //! 対応）。
 //!
@@ -125,7 +119,7 @@
 //!   constraint validation の対象外であり `required` を付与しても無効。
 //!   `data-required` は [`label`] のみに付与する。
 //! - **`data-hover`/`data-active`/`data-focus`（pointer/focus 系）**:
-//!   SSR 静的出力の関心外（[`crate::checkbox`] #1602 と同じ判断）。
+//!   SSR 静的出力の関心外（[`crate::checkbox`] と同じ判断）。
 //! - **`data-focus-visible`**: `item`（`span`、`tabindex` 非出力）は
 //!   現状キーボードフォーカスを一切受けない（上記「キーボード操作」節
 //!   参照）。フォーカスが実際に当たらない要素へ `data-focus-visible` を
@@ -147,7 +141,7 @@ use fandhe_frontend_interactive::{Component, Hydrate, HydrateError, HYDRATE_ATTR
 const ANATOMY: Anatomy = anatomy("rating-group");
 
 /// Root / Label / Control / HiddenInput が共有する状態束（ark-ui Root props
-/// の `disabled`/`readOnly`/`required` に対応、イシュー #1617。
+/// の `disabled`/`readOnly`/`required` に対応。
 /// `crate::checkbox::CheckboxProps` と同型の設計判断）。
 ///
 /// `Default` は全 `bool` フィールドが `false`（disabled でも readonly でも
@@ -164,9 +158,8 @@ pub struct RatingGroupProps {
     /// 付与しない）。
     pub readonly: bool,
     /// 必須入力状態。`true` で `data-required`（label）・
-    /// `aria-required="true"`（control、支援技術へ必須状態を伝える。
-    /// イシュー #1617 codex-review 指摘）を付与する。hidden-input の
-    /// `required` は `type="hidden"` では無効なため付与しない
+    /// `aria-required="true"`（control、支援技術へ必須状態を伝える）を
+    /// 付与する。hidden-input の `required` は `type="hidden"` では無効なため付与しない
     /// （モジュール doc「意図的に参考サイトと合わせなかった事項」参照）。
     pub required: bool,
 }
@@ -192,7 +185,7 @@ pub fn root<'a>(
 ///
 /// `props.disabled`/`props.required` を `data-disabled`/`data-required`
 /// として反映する（ark-ui `Label` の `data-disabled`/`data-required` に
-/// 突合、イシュー #1617）。
+/// 突合）。
 #[must_use]
 pub fn label<'a>(
     props: &RatingGroupProps,
@@ -218,9 +211,8 @@ pub fn label<'a>(
 ///
 /// `props.disabled`/`props.readonly` を `data-disabled`/`data-readonly` へ
 /// 反映し、真のときのみ `aria-disabled="true"`/`aria-readonly="true"`/
-/// `aria-required="true"`（`props.required`、支援技術へ必須状態を伝える。
-/// イシュー #1617 codex-review 指摘の是正）を追加する（ark-ui `Control` に
-/// 突合。`aria_disabled`/`aria_readonly`/`aria_required` の呼び出し慣行は
+/// `aria-required="true"`（`props.required`、支援技術へ必須状態を伝える）を
+/// 追加する（ark-ui `Control` に突合。`aria_disabled`/`aria_readonly`/`aria_required` の呼び出し慣行は
 /// `crates/headless-ui/src/angle_slider.rs`/`tree_view.rs` と同型で、
 /// `false` のときは属性自体を出力しない）。
 #[must_use]
@@ -274,10 +266,9 @@ pub struct RatingItemFlags {
 /// 呼び出し側が必須で与える国際化可能なラベル（例: `"1 star"`）で、
 /// フレームワーク側でハードコード生成しない。
 ///
-/// `tabindex` は出力しない（イシュー #1617 codex-review 指摘の是正:
-/// 是正前は roving `tabindex` のみを公開し Tab 到達可能にしていたが、
+/// `tabindex` は出力しない（roving `tabindex` のみを公開しても
 /// Arrow/Space/Enter の keydown DOM 配線が伴わず「フォーカスは受けるが
-/// 操作不能」な WAI-ARIA radio パターン違反になっていた。DOM 配線
+/// 操作不能」な WAI-ARIA radio パターン違反になるため。DOM 配線
 /// 〔`fandhe-frontend-wasm-full`〕の実装と同時に tabindex を公開する
 /// 方針とし、配線が無い間は `item` をタブ順から外したままにする。
 /// モジュール doc「キーボード操作」節参照）。
@@ -473,8 +464,7 @@ impl RatingGroup {
     /// [`item`] へ星番号 `index` の現在状態を注入する利便メソッド。
     ///
     /// `tabindex` は出力しない（[`item`] rustdoc 参照。DOM 配線
-    /// 〔`fandhe-frontend-wasm-full`〕が伴わない roving tabindex 公開は
-    /// イシュー #1617 codex-review 指摘により是正済み）。
+    /// 〔`fandhe-frontend-wasm-full`〕が伴わない roving tabindex は公開しない）。
     #[must_use]
     pub fn item<'a>(
         &self,

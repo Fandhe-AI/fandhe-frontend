@@ -1,6 +1,5 @@
 //! Questionnaire（多段の質問提示、単一選択・複数選択・自由記述・スキップ可）
-//! headless コンポーネント（イシュー #2117、親 #2116、祖父 #2057、
-//! shadcn/ui `Questionnaire` 相当、参照軸 #2001）。
+//! headless コンポーネント（shadcn/ui `Questionnaire` 相当）。
 //!
 //! Root / Progress / Question / Prompt / Description / Options / Freeform /
 //! Actions / Back / Next / Skip の 11 anatomy パーツ（イシュータイトルの
@@ -21,7 +20,7 @@
 //!
 //! # イシュータイトルとの差分
 //!
-//! イシュータイトルは root / progress / question / options / freeform /
+//! イシュー #2117 のタイトルは root / progress / question / options / freeform /
 //! actions の 6 パーツのみを挙げるが、親 #2116 は back / next / skip も
 //! anatomy として明記しており、prompt（質問文の `legend`）/ description
 //! （補足文のスロット）も質問の構成上不可欠なため、本実装は 11 パーツを
@@ -38,8 +37,8 @@
 //! [`crate::progress::Progress`]/[`crate::slider::Slider`]/
 //! [`crate::steps::Steps`] と同じ判断で、本モジュールも
 //! [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が
-//! 確立した dispatch 契約（未知アクション no-op）・fail-closed hydration
+//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、
+//! dispatch 契約（未知アクション no-op）・fail-closed hydration
 //! という**統合様式**にのみ準拠する。
 //!
 //! # 状態モデル
@@ -58,9 +57,9 @@
 //! `Skip` は状態遷移としては `Next` と同一（[`QuestionnaireAction::Skip`]も
 //! `update()` 内で `Next` と同じく `saturating_add(1).min(count)` に進む）であり、
 //! 「どの質問をスキップしたか」は本モジュールに保持しない。dispatch 名を
-//! 分けるのは、呼び出し側（`fandhe-frontend-wasm-full` 配線・イシュー
-//! #2118 のスコープ）がスキップ操作を観測して自身の状態へ記録できるように
-//! するためである（責務境界規則 1。#2118 実装者は本モジュールへ
+//! 分けるのは、呼び出し側（`fandhe-frontend-wasm-full` の `questionnaire`
+//! 配線）がスキップ操作を観測して自身の状態へ記録できるように
+//! するためである（責務境界規則 1。配線側は本モジュールへ
 //! `skipped` を持ち込まないこと）。
 //!
 //! # 呼び出し文脈
@@ -78,7 +77,8 @@
 //! `questionnaire` scope と独立して残る）。CSR/hydration は
 //! [`Questionnaire`] を経由し、dispatch（`"next"`/`"prev"`/`"skip"`/
 //! `"goto"`）で状態遷移する。`fandhe-frontend-wasm-full` への配線
-//! （trigger click → dispatch）は本イシューのスコープ外（#2118）。
+//! （trigger click → dispatch）は `fandhe-frontend-wasm-full` の
+//! `questionnaire` モジュールが担う。
 //!
 //! # shadcn/ui 実 API との意図的差分
 //!
@@ -105,7 +105,7 @@
 //! `hidden` 属性により Tab 到達不能。options/freeform のキー操作は入れ子
 //! にした radio_group / checkbox_group / textarea のものを継承し、
 //! 本モジュール自身は矢印キー等の独自ハンドリングを持たない（実配線は
-//! #2118 のスコープ）。
+//! `fandhe-frontend-wasm-full` の `questionnaire` モジュール）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -128,16 +128,15 @@
 //!   実装は panic せず `HydrateError` を返す（パース不能・`count == 0`・
 //!   `step > count`・未知の `orientation` 値をすべて拒否する）。
 //! - `progress` の百分率計算は u128 へ拡張してから行う（[`crate::steps::Steps`]
-//!   PR #1941 codex-review P1 指摘と同型の対策。`step * 100` の usize
-//!   オーバーフロー・折り返しを防ぐ）。
+//!   と同型。`step * 100` の usize オーバーフロー・折り返しを防ぐ）。
 //!
 //! # out-of-scope（イシュー #2117）
 //!
-//! - `fandhe-frontend-wasm-full` の `headless::MAPPING_TABLE` への
-//!   `"questionnaire"` scope 登録（back/next/skip の click → dispatch 配線）
-//!   は後続イシュー #2118 のスコープ。
-//! - `fandhe-frontend-pre-styled-ui` のスタイル済み recipe・golden テスト・
-//!   Themes ページは後続イシュー #2119 のスコープ。
+//! - back/next/skip の click → dispatch 配線は本モジュールに持たず、
+//!   `fandhe-frontend-wasm-full` の `questionnaire` モジュールが担う
+//!   （`headless::MAPPING_TABLE` への scope 登録ではない）。
+//! - スタイル済み recipe・golden テスト・Themes ページは
+//!   `fandhe-frontend-pre-styled-ui` の `questionnaire` が担う。
 //! - 回答値の保持・検証・分岐・送信ロジックはアプリケーション責務
 //!   （責務境界規則 1）。
 
@@ -352,7 +351,7 @@ impl Questionnaire {
         let attrs = drop_reserved(attrs, PROGRESS_RESERVED);
         // `step`/`count` は usize のためオーバーフローの恐れがある乗算を
         // u128 へ拡張してから行う（`crate::steps::Steps::progress` と同型の
-        // 対策、イシュー #1665 PR #1941 codex-review P1 指摘）。
+        // 対策）。
         let percent = (self.step as u128 * 100 / self.count as u128) as usize;
         let now = percent.to_string();
         let text = format!("{percent}% complete");
@@ -1020,7 +1019,7 @@ mod tests {
         assert_eq!(q.step(), 1);
     }
 
-    /// codex-review PR #2279 P1 回帰: `count == step == usize::MAX`
+    /// `count == step == usize::MAX`
     /// （完了済み・最大値）の状態で `Next`/`Skip` を dispatch しても
     /// `step + 1` のオーバーフローで panic せず、公開契約どおり no-op
     /// （`step` は `count` のまま）であることを固定する。

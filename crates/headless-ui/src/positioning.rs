@@ -1,20 +1,19 @@
 //! anchor positioning: 外部依存ゼロの位置計算純粋関数モジュール
-//! （イシュー #590、親 #588、正の規範文書はイシュー #589 の
-//! `docs/design/anchor-positioning-design.md`）。
+//! （正の規範文書は `docs/design/anchor-positioning-design.md`）。
 //!
 //! # 位置づけ・呼び出し文脈
 //!
 //! Popover（[`crate::popover`]）/ Tooltip（[`crate::tooltip`]）/
 //! Menu（[`crate::menu`]）/ Select（[`crate::select`]）の `positioner`/
 //! `arrow`/`arrow_tip` パーツは、開閉状態を除けば「CSS フック（`data-*`
-//! セレクタ）のみ」を提供していた（各コンポーネントのモジュール doc
-//! §スコープ外参照）。本モジュールはその欠落を埋め、Floating UI 相当の
+//! セレクタ）のみ」を提供する（各コンポーネントのモジュール doc
+//! §スコープ外参照）。本モジュールは Floating UI 相当の
 //! placement 計算を **外部依存ゼロの純粋関数** として提供する。
 //!
 //! - `headless-ui` は `web-sys` 非依存のまま維持する（本モジュールは実 DOM
 //!   計測を行わない）。実 DOM 計測（`getBoundingClientRect` 相当）と
 //!   再計算のトリガー（スクロール・リサイズ）は
-//!   `fandhe-frontend-wasm-full`（`position` モジュール、#590）の責務であり、
+//!   `fandhe-frontend-wasm-full`（`position` モジュール）の責務であり、
 //!   計測値をここへ渡す呼び出し元となる。
 //! - SSR/SSG（DOM 非存在）では本モジュールの計算自体を呼ばず、
 //!   [`placement_attrs`] による `data-side`/`data-align` の静的出力と
@@ -313,10 +312,9 @@ pub struct PositioningConfig {
     pub shift: bool,
     /// sameWidth（`--fandhe-reference-width` を anchor 幅に固定するか）を
     /// 有効にするか。[`css_vars_style`] へそのまま渡すことで、無効時は
-    /// `--fandhe-reference-width` を出力しない（イシュー #622 レビュー指摘:
-    /// 従来 `compute_position`/`css_vars_style` のいずれもこのフィールドを
-    /// 一切参照せず、`PositionedKind::same_width_default` によるコンポーネント
-    /// 種別ごとの既定値が実行時挙動に何の影響も与えていなかった）。
+    /// `--fandhe-reference-width` を出力しない
+    /// （`PositionedKind::same_width_default` によるコンポーネント種別ごとの
+    /// 既定値が実行時挙動に反映される）。
     pub same_width: bool,
 }
 
@@ -581,10 +579,8 @@ fn sanitize_for_output(value: f64) -> f64 {
 /// 具体化）。
 ///
 /// `same_width` が `false` の場合は `--fandhe-reference-width` 自体を
-/// 出力しない（[`PositioningConfig::same_width`] をそのまま渡す契約。
-/// イシュー #622 レビュー指摘: 従来 `same_width` の値によらず常に出力して
-/// おり、コンポーネント種別ごとの sameWidth 既定値が実行時挙動に影響しない
-/// 不具合があった）。`ResolvedPosition` 自体は幾何計算結果のみを保持する
+/// 出力しない（[`PositioningConfig::same_width`] をそのまま渡す契約）。
+/// `ResolvedPosition` 自体は幾何計算結果のみを保持する
 /// 型として据え置き、sameWidth の可否は出力層である本関数の引数として
 /// 独立に扱う。
 ///
@@ -903,8 +899,7 @@ mod tests {
 
     #[test]
     fn css_vars_style_omits_reference_width_when_same_width_false() {
-        // イシュー #622 レビュー指摘: same_width が実行時挙動へ影響しない
-        // 不具合（Low）の回帰。`false` のとき変数自体を出力しないことを固定する。
+        // `false` のとき変数自体を出力しないことを固定する。
         let resolved = compute_position(
             anchor(),
             floating(),

@@ -1,4 +1,4 @@
-//! PinInput（PIN/OTP 桁入力）headless コンポーネント（イシュー #739、親 #736/#726）。
+//! PinInput（PIN/OTP 桁入力）headless コンポーネント。
 //!
 //! ark-ui の PinInput
 //!（`.claude/skills/ark-ui/references/components/form/pin-input.md`）を
@@ -11,10 +11,10 @@
 //! [`crate::state::Checkable`]/[`crate::state::SingleSelect`] はいずれも
 //! 単一の真偽・選択値を扱う語彙に固定されており、PinInput が持つ「固定桁数の
 //! 文字配列 + フォーカス位置」という形の状態を表現できない。[`crate::switch::Switch`]/
-//! [`crate::progress::Progress`] と同じ判断（イシュー #537/#544 rustdoc 参照）で、
+//! [`crate::progress::Progress`] と同じ判断で、
 //! 本モジュールも [`fandhe_frontend_interactive::Component`]/
-//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、Phase 1 が確立した
-//! dispatch 契約（未知アクション no-op）・fail-closed hydration という
+//! [`fandhe_frontend_interactive::Hydrate`] を直接実装し、dispatch
+//! 契約（未知アクション no-op）・fail-closed hydration という
 //! **統合様式**にのみ準拠する。
 //!
 //! # 呼び出し文脈
@@ -25,25 +25,24 @@
 //! CSR/hydration は [`PinInput`] を経由し、dispatch
 //! （`"input"`/`"backspace"`/`"delete"`/`"prev"`/`"next"`/`"focus"`/
 //! `"paste"`/`"clear"`）で状態遷移する。
-//! `fandhe-frontend-pre-styled-ui`（#739〜）が本モジュールを呼んでスタイル済み
+//! `fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル済み
 //! PinInput を組み立てる想定である。
 //!
 //! # 参照突合（イシュー #1615）
 //!
 //! ark-ui 公式 Data Attributes / Keyboard Support 表・Radix
-//! `one-time-password-field` と突合し、以下を是正した:
+//! `one-time-password-field` と突合し、以下を備える:
 //!
 //! - [`PinInputProps`]（`disabled`/`readonly`/`invalid`/`required`）を新設
 //!   し、root/label/input の `data-invalid`/`data-readonly`（root/label/
 //!   input）・`data-required`（label のみ）・`aria-invalid`/ネイティブ
-//!   `readonly`（input のみ）を追加した（旧実装は `data-disabled` のみ）。
+//!   `readonly`（input のみ）を付与する。
 //! - [`input`] に `data-index`（桁インデックス）・`data-filled`（値が非空）
-//!   を追加した（ark-ui 公式 Data Attributes 表）。
-//! - [`PinInputAction::Backspace`] を「現在桁を消去し前の桁へ移動」へ是正
-//!   した（旧実装は「現在桁が入力済みなら消去して留まる」で ark-ui の
-//!   Delete と区別が付かなかった）。[`PinInputAction::Delete`]（現在桁のみ
-//!   消去、フォーカス移動なし）・[`PinInputAction::Prev`]/
-//!   [`PinInputAction::Next`]（ArrowLeft/ArrowRight）を新設した。
+//!   を付与する（ark-ui 公式 Data Attributes 表）。
+//! - [`PinInputAction::Backspace`] は「現在桁を消去し前の桁へ移動」する。
+//!   [`PinInputAction::Delete`]（現在桁のみ消去、フォーカス移動なし）とは
+//!   区別され、ArrowLeft/ArrowRight は [`PinInputAction::Prev`]/
+//!   [`PinInputAction::Next`] が担う。
 //!
 //! 意図的に合わせなかった点（`docs/policy/intentional-non-adoption.md`
 //! §3.25 規則 2: 装飾・レイアウト計測を headless へ持ち込まない）:
@@ -88,7 +87,7 @@
 //! - **`autocapitalize="characters"`**: 大文字そろえの kind のときだけ固定語彙で
 //!   出す。モバイルのソフトウェアキーボード向けヒントにすぎず、保証は上記の
 //!   状態側正規化が担う。この kind では呼び出し側 `attrs` の `autocapitalize`
-//!   を `drop_reserved` が除外する（他の kind では従来どおり通す）。
+//!   を `drop_reserved` が除外する（他の kind では通す）。
 //! - **hydration は正規化せず拒否する**: 大文字そろえの kind に小文字の桁が来た
 //!   場合は SSR/CSR の不一致か改ざんとして `InvalidValue` にする。
 //!
@@ -387,11 +386,10 @@ pub fn control<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node 
 ///
 /// - `value` は当該桁の値（空文字列 = 未入力、1 文字 = 入力済み）。
 /// - `mask` は `true` のとき `type="password"`（OTP 等の表示マスク）、
-///   `false` のとき `type="text"`。
-/// - `kind` の [`PinInputKind::inputmode`] が `Some` の場合のみ `inputmode`
-///   属性を出力する。
+///   `false` のとき `type="text"`。[`PinInputKind::inputmode`] が `Some`
+///   の場合のみ `inputmode` を出力する。
 /// - 大文字そろえの kind では `autocapitalize="characters"`（固定語彙）を付与し、
-///   呼び出し側 `attrs` の `autocapitalize` は除外する（他の kind は従来どおり）。
+///   呼び出し側 `attrs` の `autocapitalize` は除外する（他の kind は通す）。
 /// - `otp` は `true` のとき `autocomplete="one-time-code"`
 ///   （WebOTP/SMS 自動入力との連携、ark-ui 準拠）を付与する。
 /// - `aria-label` は `format!` で組み立てた「桁 `index + 1` / 全 `count` 桁」
@@ -399,12 +397,11 @@ pub fn control<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node 
 ///   リーダー利用者が桁位置を把握できるようにする（動的値だが `render()`
 ///   の既定エスケープを経由するため注入経路にはならない）。
 /// - [`PinInputProps`] の状態束（`data-disabled`/`data-invalid`/
-///   `data-readonly`）に加え、`data-index`（`index` の文字列化、ark-ui/
-///   Radix 双方が持つ語彙）・`data-filled`（`value` が非空のときのみ）を
-///   付与する。`props.readonly` のときネイティブ `readonly` を、
-///   `props.invalid` のときのみ `aria-invalid="true"` を付与する（valid の
-///   ときは属性自体を省略する、[`crate::field`] と同型。ark-ui 公式 Data
-///   Attributes 表・Radix OTP Field との突合、イシュー #1615）。
+///   `data-readonly`）に加え、`data-index`（`index` の文字列化）・
+///   `data-filled`（`value` が非空のときのみ）を付与する。`props.readonly`
+///   のときネイティブ `readonly` を、`props.invalid` のときのみ
+///   `aria-invalid="true"` を付与する（valid のときは属性自体を省略する、
+///   [`crate::field`] と同型）。
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn input<'a>(
@@ -728,9 +725,8 @@ impl Component for PinInput {
             }
             PinInputAction::Backspace => {
                 // ark-ui Keyboard Support 表: 現在桁を消去し、前の桁へ
-                // フォーカスを移す（先頭桁なら留まる）。旧実装は「消去して
-                // 留まる」だったが、これは Delete の挙動であり Backspace と
-                // 区別が付かなかったため是正した（イシュー #1615）。
+                // フォーカスを移す（先頭桁なら留まる）。「消去して留まる」は
+                // Delete の挙動であり Backspace とは区別する。
                 let idx = self
                     .focused
                     .unwrap_or_else(|| self.values.len().saturating_sub(1));

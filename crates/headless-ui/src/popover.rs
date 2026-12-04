@@ -1,10 +1,10 @@
-//! Popover（トリガー起点のオーバーレイ）headless コンポーネント（イシュー #532、親 #530）。
+//! Popover（トリガー起点のオーバーレイ）headless コンポーネント。
 //!
 //! ark-ui の Popover
 //!（`.claude/skills/ark-ui/references/components/overlays/popover.md`）を
 //! 参考に、Root / Trigger / Anchor / Positioner / Arrow / ArrowTip / Content /
 //! Title / Description / CloseTrigger / Indicator の 11 anatomy パーツと、
-//! Phase 1（#524）の [`crate::state::Disclosure`] を埋め込んだ開閉状態機械
+//! [`crate::state::Disclosure`] を埋め込んだ開閉状態機械
 //! [`Popover`] を提供する。
 //!
 //! # 呼び出し文脈
@@ -15,7 +15,7 @@
 //! CSR/hydration は [`Popover`]（[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"open"`/`"close"`/`"toggle"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`
-//! （#546〜）が本モジュールを呼んでスタイル済み Popover を組み立てる想定である。
+//! が本モジュールを呼んでスタイル済み Popover を組み立てる想定である。
 //!
 //! # セキュリティ不変条件
 //!
@@ -35,9 +35,8 @@
 //!
 //! # スコープ外（ark-ui Popover のクライアントサイド機能）
 //!
-//! - **click → dispatch 配線・Escape/外側クリック閉鎖は実装済み**（本節の
-//!   従来記述「wasm 層の将来イシュー」は陳腐化していたため是正、イシュー
-//!   #1642）: `fandhe-frontend-wasm-full` の `headless.rs`
+//! - **click → dispatch 配線・Escape/外側クリック閉鎖は実装済み**:
+//!   `fandhe-frontend-wasm-full` の `headless.rs`
 //!   `MAPPING_TABLE`（`scope: "popover"`）が `trigger`/`close-trigger` の
 //!   click を `"toggle"`/`"close"` dispatch へ配線し、`overlay.rs`
 //!   `OverlayKind::Popover` が `close_on_escape() == true` /
@@ -51,7 +50,7 @@
 //!   （アプリ側の責務、参照実装は
 //!   `examples/interactive-view-transitions/wasm/src/lib.rs`）が担う。
 //! - **フォーカストラップ・`autoFocus`・閉鎖時の trigger へのフォーカス
-//!   復帰は未実装**（イシュー #1642 で判明）: `fandhe-frontend-wasm-full`
+//!   復帰は未実装**: `fandhe-frontend-wasm-full`
 //!   の `focus_trap::should_trap` は `data-scope="dialog"` かつ
 //!   `aria-modal="true"` のときのみ `true` を返し、`popover` scope は対象外
 //!   である。`overlay.rs` にもフォーカス処理は無い。参考サイト
@@ -61,9 +60,8 @@
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2 によりスコープ外。
 //!
 //! 位置決めロジック（Floating UI 相当の placement / `sameWidth` / CSS 変数
-//! 出力）は本イシュー（#532）時点ではスコープ外だったが、Tooltip（#533）との
-//! 共通化検討を経てイシュー #590（親 #588）で [`crate::positioning`] として
-//! 実装済みである。詳細は [`positioner`] の doc を参照。
+//! 出力）は [`crate::positioning`] として実装済みである。詳細は
+//! [`positioner`] の doc を参照。
 //!
 //! # 参考サイトとの意図的な差分（イシュー #1642 で参照突合）
 //!
@@ -90,7 +88,7 @@
 //!   同判断）。chakra-ui の Header/Body/Footer は
 //!   `fandhe-frontend-pre-styled-ui`（Themes 層）の関心のため headless
 //!   anatomy には持ち込まない。[`close_trigger`] の既定 `aria-label` は
-//!   従来どおり呼び出し側の責務のまま維持する（アイコンボタン等の用途で
+//!   呼び出し側の責務のまま維持する（アイコンボタン等の用途で
 //!   アクセシブルネームの内容を強制しないため）。
 //! - **意図的な差分**（維持）: `root` パートは全部品共通の `data-state`
 //!   付与先として維持する。[`positioner`] の `data-state` + `hidden`
@@ -188,7 +186,7 @@ pub fn anchor<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 /// 配置される想定であり、closed のとき `hidden` 存在属性を本パーツへ付与
 /// することで、[`content`] だけでなく arrow 等のポインタ層も含めて
 /// SSR/no-JS マークアップから隠す（[`Dialog`](crate::dialog::Dialog) の
-/// `positioner` と同じ判断、イシュー #532 レビュー指摘）。
+/// `positioner` と同じ判断）。
 #[must_use]
 pub fn positioner<'a>(
     state: OpenState,
@@ -518,8 +516,7 @@ mod tests {
     fn positioner_closed_has_hidden_attr_open_does_not() {
         // anatomy 上 arrow/arrow_tip は content と並んで positioner 内に
         // あるため、positioner 自体を hidden にしないと closed でも
-        // ポインタ層（arrow）が SSR/no-JS マークアップに表示され続ける
-        // （イシュー #532 レビュー指摘、Bugbot f6f5796c-8365-4534-8e07-38cc499b2449）。
+        // ポインタ層（arrow）が SSR/no-JS マークアップに表示され続ける。
         let closed = render(&positioner(OpenState::Closed, vec![], vec![]));
         assert!(closed.contains(r#"hidden="""#));
 
@@ -566,8 +563,7 @@ mod tests {
 
         let html = render(&positioner(OpenState::Open, attrs, vec![]));
         assert!(html.contains("--fandhe-x:"));
-        // same_width: false のため --fandhe-reference-width は出力されない
-        // （イシュー #622 レビュー指摘の回帰）。
+        // same_width: false のため --fandhe-reference-width は出力されない。
         assert!(!html.contains("--fandhe-reference-width"));
         assert!(html.contains(r#"data-side="bottom""#));
         assert!(html.contains(r#"data-align="center""#));
@@ -644,10 +640,9 @@ mod tests {
     #[test]
     fn content_drops_caller_tabindex_to_keep_fixed_minus_one() {
         // 呼び出し側 attrs に tabindex（大文字小文字違い含む）を渡しても
-        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（dialog #1638の
-        // codex-review 指摘と同型の再発防止: 除去しないと SSR は重複属性を
-        // 出力し、wasm-client の set_attribute は後勝ちで呼び出し側の値が
-        // 有効になり描画経路間で結果が食い違う）。
+        // 固定の `tabindex="-1"` のみが 1 つだけ出力される（除去しないと
+        // SSR は重複属性を出力し、wasm-client の set_attribute は後勝ちで
+        // 呼び出し側の値が有効になり描画経路間で結果が食い違う）。
         let rendered = render(&content(
             OpenState::Open,
             None,
