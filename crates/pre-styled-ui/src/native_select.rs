@@ -1,7 +1,7 @@
-//! styled NativeSelect（イシュー #737、親 #736、祖父トラッキング #726）。
+//! styled NativeSelect（イシュー #737）。
 //!
 //! [`crate::input`](mod@crate::input) と同型の薄い委譲層。
-//! `fandhe_frontend_headless_ui::field::select`（#538/#602）が出力する
+//! `fandhe_frontend_headless_ui::field::select` が出力する
 //! `data-scope="field"` `data-part="select"` へ `variant`/`size` variant
 //! クラスと既定 CSS を重ねる。設計方針・状態機械を持たない理由・`field`
 //! scope を共有する理由は [`crate::input`](mod@crate::input) rustdoc を参照（本モジュールは
@@ -11,17 +11,17 @@
 //!
 //! chakra-ui の `NativeSelect` はカスタム矢印アイコン（`NativeSelect.Indicator`）
 //! を重ねるため `appearance: none` でブラウザ既定の矢印を消す構成が一般的だが、
-//! 本イシューは「ブラウザネイティブ挙動を尊重する」という本クレートの
-//! 設計原則（indicator パーツはスコープ外、モジュール rustdoc・PR 本文
-//! 参照）に従い、ネイティブの矢印・開閉挙動をそのまま残す最小サブセットと
-//! する。`appearance` プロパティの宣言自体を持たない。
+//! 本部品は「ブラウザネイティブ挙動を尊重する」という本クレートの
+//! 設計原則（indicator パーツはスコープ外）に従い、ネイティブの矢印・
+//! 開閉挙動をそのまま残す最小サブセットとする。`appearance` プロパティの
+//! 宣言自体を持たない。
 //!
 //! # ネイティブ `readonly` を出力しない理由（headless 層への委譲）
 //!
 //! `<select readonly>` は HTML 仕様上無効な属性のため、headless
-//! `field::select`（イシュー #602）はネイティブ `readonly` を出力しない
-//! （`data-readonly` は他コントロール同様に出力する）。本モジュールは
-//! この判断を再実装せず、そのまま委譲する。
+//! `field::select` はネイティブ `readonly` を出力しない（`data-readonly` は
+//! 他コントロール同様に出力する）。本モジュールはこの判断を再実装せず、
+//! そのまま委譲する。
 //!
 //! # `option` 子ノード
 //!
@@ -35,38 +35,33 @@
 //! chakra-ui v3 NativeSelect と視覚比較し、Phase 0 で確定した共通基盤
 //! （[`crate::recipe::focus_ring_declarations`]・
 //! [`crate::recipe::disabled_declarations`]・
-//! [`crate::recipe::transition_declarations`]・#1678 の
+//! [`crate::recipe::transition_declarations`]・
 //! `--fandhe-size-control-height/padding-x/font-size-*` トークン）へ移行
-//! した。[`crate::input`](mod@crate::input)（イシュー #1482）の差分をそのまま `select` slot へ
-//! 写像したもので、実装差分は無い（両モジュールとも `field` scope 下の 1
-//! slot・variant 3 種 × size 5 段の同型構造のため）。
+//! した。[`crate::input`](mod@crate::input) の差分をそのまま `select` slot へ写像したもので、
+//! 実装差分は無い（両モジュールとも `field` scope 下の 1 slot・variant 3 種
+//! × size 5 段の同型構造のため）。
 //!
 //! - **hover（意図的非採用）**: hover 背景は付与しない。
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` の判定基準
 //!   （hover はインタラクティブ slot = `cursor: pointer` を持つ slot のみ）
 //!   に対しネイティブ `<select>` は既定カーソルが矢印であり対象外。chakra
-//!   v3 NativeSelect recipe（`mcp__chakra-ui__get_component_example` で確認）
-//!   もコンポーネント合成のみで hover 背景変化を宣言していない。
+//!   v3 NativeSelect recipe もコンポーネント合成のみで hover 背景変化を
+//!   宣言していない。
 //! - **readonly（意図的非採用）**: `data-readonly` への視覚宣言は追加しない。
 //!   [`crate::input`](mod@crate::input) と同判断（参照サイトも readonly の独自装飾を持たない）。
-//! - **ネイティブ矢印維持**: 本モジュール冒頭の既存設計判断（`appearance:
-//!   none` 不使用）を変更しない。chakra のカスタム `Indicator` への追随は
-//!   引き続き意図的非採用。
 //!
 //! # shadcn/ui 突合（イシュー #2017）
 //!
 //! [shadcn/ui Native Select](https://ui.shadcn.com/docs/components/base/native-select)
 //! を補完参照（ルート #2001 Phase 0 で確定の適用原則。既存の視覚言語を
-//! shadcn 風へ置き換えることは目的としない。2026-09-07 のユーザー判断
-//! 〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は主基準の 1 つへ改訂されたが、この判断は改訂後も
-//! 不変）として突合した結果、
-//! `recipe()`/CSS 出力に実体変更は不要と判断した。以下、確認した項目を
-//! 記録する。
+//! shadcn 風へ置き換えることは目的としない。ユーザー判断〔イシュー #2153、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8〕で shadcn/ui は
+//! 主基準の 1 つへ改訂されたが、この判断は改訂後も不変）として突合した
+//! 結果、`recipe()`/CSS 出力に実体変更は不要と判断した。以下、確認した
+//! 項目を記録する。
 //!
 //! - **`size` 段階（差分なし）**: shadcn の `sm`/`default` の 2 段は、
-//!   既存 xs〜xl の 5 段（#1678）に包含される（[`crate::input`](mod@crate::input) 判定と
-//!   同型）。
+//!   既存 xs〜xl の 5 段に包含される（[`crate::input`](mod@crate::input) 判定と同型）。
 //! - **disabled（差分なし）**: shadcn は `disabled:pointer-events-none
 //!   disabled:cursor-not-allowed` + ラッパー側 `opacity-50` を宣言するが、
 //!   本モジュールの [`crate::recipe::disabled_declarations`] が既に
@@ -74,28 +69,23 @@
 //!   `pointer-events: none` はネイティブ `disabled` 属性が既に操作不能化
 //!   するため冗長（追加不要）。
 //! - **`aria-invalid`（`data-invalid`）時の box-shadow リング（意図的
-//!   非採用）**: 本フレームワークのフォーカスリング規約（#1424、
+//!   非採用）**: 本フレームワークのフォーカスリング規約（
 //!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）は
 //!   実装手段を `outline` へ統一し、新規に `box-shadow` によるリングを
 //!   追加しない方針を確定済み（[`crate::input`](mod@crate::input) 判定と同型）。既存の
 //!   `data-invalid` → `border-color` のみを維持する。
-//! - **chevron アイコンのラッパー表現（意図的非採用の再確認）**: 本
-//!   モジュール冒頭「ネイティブ矢印を維持する」設計判断（`appearance:
-//!   none` 不使用）を変更しない。shadcn は補完参照であり、確定済みの
-//!   視覚言語を上書きしない（Phase 0 原則。#2153 改訂後も上書きしない判断は
-//!   不変）。
-//! - **`optgroup`（是正、コード変更なし）**: headless
-//!   `field::select`（[`fandhe_frontend_headless_ui::field::select`]）は
+//! - **chevron アイコンのラッパー表現（意図的非採用）**: 冒頭「ネイティブ
+//!   矢印を維持する」判断を変更しない。shadcn は補完参照であり、確定済みの
+//!   視覚言語を上書きしない（Phase 0 原則。#2153 改訂後も不変）。
+//! - **`optgroup`（コード変更なし）**: headless `field::select`
+//!   （[`fandhe_frontend_headless_ui::field::select`]）は
 //!   `children: Vec<Node>` をそのまま透過するため、呼び出し側が
 //!   `fandhe_frontend_core::el("optgroup", vec![("label", "...")], ...)`
-//!   で `<optgroup>` を組み立てれば現状の API のまま描画できる（本
-//!   モジュール自体のコード変更は不要）。欠けていたのは docs サイトの
-//!   Demo・Examples への可視化のみであり、`crates/docs-site/src/
-//!   showcase.rs` の Native Select 節へ optgroup を含むインスタンスを
-//!   追加した。
+//!   で `<optgroup>` を組み立てれば現状の API のまま描画できる。
+//!   `crates/docs-site/src/showcase.rs` の Native Select 節が optgroup を
+//!   含むインスタンスを可視化している。
 //! - **`<option>`/`<optgroup>` への system color 適用（採用、イシュー
-//!   #2204。旧「暫定非採用」の記録は本節末尾の「#2017 時点の判断との
-//!   差分」に残す）**: shadcn は `<option>`/`<optgroup>` へ system color
+//!   #2204）**: shadcn は `<option>`/`<optgroup>` へ system color
 //!   キーワード（`Canvas`/`CanvasText`）を宣言し、OS 側で描画される
 //!   ネイティブポップアップの配色を明示している。chakra-ui v3 も
 //!   `nativeSelectSlotRecipe` で `& > option, & > optgroup` へ
@@ -110,11 +100,10 @@
 //!   のような子孫/子結合子セレクタを組み立てる手段を持たない。この
 //!   子孫セレクタ機構自体を `SlotRecipe` へ追加する案（イシュー #708 で
 //!   「追加しない」と確定、イシュー #2201 の `PseudoElement` rustdoc でも
-//!   再確認済みの判断）は非採用とし、[`crate::status`]・[`crate::field`]
-//!   が既に採る「`recipe().css()` の外側で固定 CSS 文字列を追記する」
-//!   パターンを踏襲した（`css()` 内で `recipe().css()` の戻り値へ
-//!   `push_str` する。セレクタはソース中の固定リテラルのみで、生セレクタ
-//!   を受け取る公開 API は増えない）。
+//!   再確認済み）は非採用とし、[`crate::status`]・[`crate::field`] が既に
+//!   採る「`recipe().css()` の外側で固定 CSS 文字列を追記する」パターンを
+//!   踏襲する（`css()` 内で戻り値へ `push_str` する。セレクタはソース中の
+//!   固定リテラルのみで、生セレクタを受け取る公開 API は増えない）。
 //!
 //!   **値の競合判定（`docs/design/shadcn-reference-adoption-policy.md`
 //!   §8 の部品ごと判断）**: 背景色は chakra-ui の値（`--fandhe-color-bg`
@@ -131,30 +120,24 @@
 //!   既定色に戻るのを防ぐため（shadcn も option 単位で付与しており同じ
 //!   被覆範囲）。
 //!
-//!   **確認できたこと・できなかったこと（実機確認環境、誇張しない）**:
-//!   Playwright（chromium）で docs サイトの `/themes/native-select/` を
-//!   開き、light / `data-theme="dark"` の双方で `getComputedStyle(option)
-//!   .backgroundColor` がトークン解決値と一致すること、`--fandhe-color-bg`
-//!   未定義時に `Canvas` フォールバックへ解決すること、無効 option の
-//!   `color`（UA 既定の減色）が変更前後で変化しないことを確認した。これは
-//!   「CSS が要素へ適用されること」の確認であり、OS/ブラウザが描画する
-//!   ネイティブポップアップの外観そのものの確認ではない。本イシュー実装
-//!   時の実行環境は macOS（Chrome/Safari は OS 描画のポップアップのため
-//!   ポップアップ外観は本 CSS を反映しない）で、Windows/Linux の
-//!   Chrome/Firefox における実際のポップアップ描画は未検証のまま残る。
+//!   **確認できたこと・できなかったこと**: Playwright（chromium）で docs
+//!   サイトの `/themes/native-select/` を開き、light / `data-theme="dark"`
+//!   の双方で `getComputedStyle(option).backgroundColor` がトークン解決値と
+//!   一致すること、`--fandhe-color-bg` 未定義時に `Canvas` フォールバックへ
+//!   解決すること、無効 option の `color`（UA 既定の減色）が変化しない
+//!   ことを確認した。これは「CSS が要素へ適用されること」の確認であり、
+//!   OS/ブラウザが描画するネイティブポップアップの外観そのものの確認では
+//!   ない（macOS の Chrome/Safari は OS 描画のポップアップのため本 CSS を
+//!   反映しない）。Windows/Linux の Chrome/Firefox における実際のポップ
+//!   アップ描画は未検証のまま残る。
 //!   **再評価トリガー**: Windows/Linux でポップアップ配色の不具合報告が
 //!   あれば、本節の判定値（トークン優先・`color` 非明示）を再評価する。
-//!
-//!   **#2017 時点の判断との差分（歴史記録）**: PR #2154（イシュー
-//!   #2017）は上記制約を理由に本項目を「暫定非採用」としてイシュー
-//!   #2204 へ切り出していた。#2204 で DSL 拡張ではなく生 CSS 追記の
-//!   precedent を採用することで技術的制約を解消し、採用へ転換した。
-//! - **合成パターン（label/description との組み合わせ、是正）**:
+//! - **合成パターン（label/description との組み合わせ）**:
 //!   `native_select` はラベル・補助テキストの型階層を持たず、`field`
 //!   （`/themes/field/`）が担う（[`crate::input`](mod@crate::input) の同型判断）。
 //!   `field::label`/`field::helper_text`/`field::root` と組み合わせる
 //!   Example を docs サイト（`crates/docs-site/src/component_specs/
-//!   forms.rs` の `NATIVE_SELECT` spec）へ追加した。
+//!   forms.rs` の `NATIVE_SELECT` spec）が示す。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;

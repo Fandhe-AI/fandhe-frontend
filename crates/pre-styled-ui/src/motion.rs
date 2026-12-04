@@ -14,21 +14,19 @@
 //! 出力のいずれも増やさない）に従い、本モジュールは `#[cfg(feature =
 //! "motion")]` 配下にのみ存在する。[`crate::theme::Theme::to_css`] 本体は
 //! 一切変更しない（走査ループへ本モジュール由来の分岐を追加しない）。
-//! 代わりに [`crate::theme::Theme::to_css_with_keyframes`] を「別 impl
-//! ブロック」として
-//! 追加し、`to_css()` の出力へ静的 CSS を追記するだけの opt-in メソッドに
-//! する。
+//! 代わりに [`crate::theme::Theme::to_css_with_keyframes`] を別 impl
+//! ブロックとして追加し、`to_css()` の出力へ静的 CSS を追記するだけの
+//! opt-in メソッドにする。
 //!
 //! # styled 部品の公開 CSS 関数を持たない
 //!
 //! `crates/pre-styled-ui/src/stylesheet.rs` の
 //! `all_styled_component_css_covers_every_component_module` は `src/` 配下の
 //! 各 `.rs` ファイルを文字列走査し、`pub fn` の後ろに `css` または
-//! `stylesheet` を空引数で
-//! 公開するモジュールを `all_styled_component_css` 登録必須の「styled
-//! 部品」とみなす（cfg 非対応の走査のため feature off でビルド不能に
-//! なる）。本モジュールは styled 部品ではなく素材ライブラリのため、その
-//! 関数シグネチャ文字列を doc コメント含め一切書かない。
+//! `stylesheet` を空引数で公開するモジュールを `all_styled_component_css`
+//! 登録必須の「styled 部品」とみなす（cfg 非対応の走査のため feature off
+//! でビルド不能になる）。本モジュールは styled 部品ではなく素材ライブラリ
+//! のため、その関数シグネチャ文字列を doc コメント含め一切書かない。
 //!
 //! # reduced-motion（WCAG 2.3.3）
 //!

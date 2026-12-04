@@ -1,10 +1,9 @@
-//! styled Message（shadcn/ui `Message` 相当。イシュー #2106、親 #2104、
-//! 祖父トラッキング参照軸 #2001。headless 側 anatomy は #2105）。
+//! styled Message（shadcn/ui `Message` 相当。イシュー #2106）。
 //!
-//! `fandhe_frontend_headless_ui::message`（#2105）が出力する
-//! `data-scope="message"` の 6 slot（`root`/`avatar`/`header`/`content`/
-//! `footer`/`group`）へ、shadcn/ui `Message` の意匠（発言者の役割・整列で
-//! 背景色を切り替える会話 1 発言の吹き出し）を重ねる薄い委譲層である。
+//! `fandhe_frontend_headless_ui::message` が出力する `data-scope="message"`
+//! の 6 slot（`root`/`avatar`/`header`/`content`/`footer`/`group`）へ、
+//! shadcn/ui `Message` の意匠（発言者の役割・整列で背景色を切り替える
+//! 会話 1 発言の吹き出し）を重ねる薄い委譲層である。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由）
 //!
@@ -43,25 +42,15 @@
 //!
 //! - `root`: 2 カラム grid コンテナ（1 列目 `avatar`、2 列目に `header`/
 //!   `content`/`footer` を縦積み）。`avatar` は既定で `grid-row: 1 / span 3`
-//!   により 2 列目の 3 パーツ分の行を縦に貫通し、`header`/`content`/
-//!   `footer` はいずれも 2 列目へ配置されることで縦積みになる（headless
-//!   anatomy が `avatar`/`header`/`content`/`footer` を `root` の直接の
-//!   兄弟としてフラットに出力するため、grid の列固定 + 行スパンのみで
-//!   「avatar + 縦積み本体」を表現する。ラッパー要素を追加しない制約は
-//!   headless 側の anatomy 契約のため変更不可）。`avatar`/`header`/
-//!   `footer` はいずれも省略可能なスロットのため、[`stylesheet`] が
-//!   `:has()` を使った raw CSS（「raw CSS 追記の理由」節参照）で次の
-//!   2 点を補正する: (1) `avatar` が省略された `root` は 2 カラム grid
-//!   自体を単一カラムへ縮退させ、`column-gap` が空の 1 列目に対して
-//!   常時発生する「アバターなしメッセージの余分なインデント」を防ぐ、
-//!   (2) `avatar` の `grid-row` span を実際に存在する
-//!   `header`/`footer` の組み合わせ（0/1/2 個）に応じて 1〜3 段へ動的に
-//!   切り替え、`header`/`footer` が省略された分だけ確保され続けていた
-//!   `row-gap` 分の余白（例: content のみのメッセージで下部に生じる
-//!   空行分のギャップ）を防ぐ。`data-align="end"` で `grid-template-
-//!   columns` を反転しつつ、[`stylesheet`] が追記する raw CSS
-//!   （「raw CSS 追記の理由」節参照）で `avatar`/`header`/`content`/
-//!   `footer` の `grid-column` も入れ替え、右寄せレイアウトへ切り替える。
+//!   により 2 列目の 3 パーツ分の行を縦に貫通する（headless anatomy が
+//!   `avatar`/`header`/`content`/`footer` を `root` の直接の兄弟として
+//!   フラットに出力するため、grid の列固定 + 行スパンのみで「avatar +
+//!   縦積み本体」を表現する。ラッパー要素を追加しない制約は headless 側の
+//!   anatomy 契約のため変更不可）。`avatar`/`header`/`footer` は省略可能な
+//!   ため、アバターなし時の単一カラム縮退と `avatar` の `grid-row` span の
+//!   動的切り替えは [`stylesheet`] の raw CSS が補正する（「raw CSS 追記の
+//!   理由」節参照）。`data-align="end"` で `grid-template-columns` を反転し、
+//!   raw CSS で各パーツの `grid-column` も入れ替えて右寄せにする。
 //!   `data-role` の 3 値それぞれで `content` の背景・文字色を custom
 //!   property 経由で切り替える（`user` は accent、`assistant` は muted、
 //!   `system` は透明 + 斜体 + 控えめ文字色）。`data-loading` で半透明化、
@@ -80,48 +69,39 @@
 //! `root` の `data-align` に応じて**別の slot**（`avatar`/`header`/
 //! `content`/`footer`）の `grid-column` を切り替える宣言や、`group`
 //! 配下で 2 件目以降に連続する `root`（および、その `avatar`）を対象に
-//! した宣言や、`root` に実際に存在する子スロット（`avatar`/`header`/
-//! `footer` は省略可能）に応じて `root` 自身・`avatar` の grid 定義を
-//! 切り替える宣言を組めない（[`crate::item`] モジュール doc「raw CSS
-//! 追記の理由」と同型の制約）。[`stylesheet`] は `recipe().css()` の
-//! 出力へ [`crate::css::serialize_rule`] を使った素の子結合子（`>`）+
-//! 属性セレクタ + `:has()`/`:not()` を追記する:
+//! した宣言や、`root` に実際に存在する子スロットに応じて `root` 自身・
+//! `avatar` の grid 定義を切り替える宣言を組めない（[`crate::item`]
+//! モジュール doc「raw CSS 追記の理由」と同型の制約）。[`stylesheet`] は
+//! `recipe().css()` の出力へ [`crate::css::serialize_rule`] を使った素の
+//! 子結合子（`>`）+ 属性セレクタ + `:has()`/`:not()` を追記する:
 //!
 //! - `root[data-align="end"] > avatar`: `grid-column: 2` へ切り替える
 //!   （既定は 1 列目）。
 //! - `root[data-align="end"] > header`/`> content`/`> footer`:
 //!   `grid-column: 1` へ切り替える（既定は 2 列目）。`root` 自身の
 //!   `grid-template-columns` 反転（`recipe` の `data-align="end"` state）
-//!   と対にして、右寄せ時に列の意味を丸ごと入れ替える。
+//!   と対にして列の意味を入れ替える。
 //! - `root:not(:has(> avatar))`: `grid-template-columns` を単一カラム
-//!   （`minmax(0, 1fr)`）へ縮退させる。2 カラム grid のまま `avatar` を
-//!   省略すると、中身のない 1 列目との境界に `column-gap` が常時発生し
-//!   「アバターなしメッセージの余分なインデント」になるため、
-//!   `avatar` 不在時は列自体を 1 つにして境界（＝ gap）を消す。この
-//!   セレクタは属性 2 つ + `:not(:has(...))`（`:has()` 内の複合セレクタ
-//!   と同じ特異度を持つ）で `[data-align="end"]` state（属性 3 つ）より
-//!   特異度が高いため、`data-align="end"` と同時に `avatar` が省略され
-//!   ても本ルールが優先される（cascade 順に依存しない）。
+//!   （`minmax(0, 1fr)`）へ縮退させ、`avatar` 不在時は列自体を 1 つにして
+//!   境界（＝ gap）を消す。このセレクタは属性 2 つ + `:not(:has(...))`
+//!   （`:has()` 内の複合セレクタと同じ特異度を持つ）で `[data-align="end"]`
+//!   state（属性 3 つ）より特異度が高いため、`data-align="end"` と同時に
+//!   `avatar` が省略されても本ルールが優先される（cascade 順に依存しない）。
 //! - `root:not(:has(> avatar)) > header`/`> content`/`> footer`:
-//!   `grid-column: 1` へ明示的に移す。`header`/`content`/`footer` の
-//!   base 宣言は `grid-column: 2` 固定のため、`root` を単一カラムへ
-//!   縮退させただけでは列 2 が依然として参照され、単一カラムの grid に
-//!   暗黙の列 2（`grid-auto-columns: auto`）が生成されてしまう（列 1 の
-//!   `minmax(0, 1fr)` が空のまま幅を持ち続け、`column-gap` も暗黙列との
-//!   境界に残ってしまい上記の縮退が実効しない）。3 パーツとも列 1 へ
-//!   明示的に移すことで、単一カラム化を実際に列 1 個分へ収束させる。
+//!   `grid-column: 1` へ明示的に移す。base 宣言は `grid-column: 2` 固定の
+//!   ため、単一カラムへ縮退させただけでは暗黙の列 2（`grid-auto-columns:
+//!   auto`）が生成され、列 1 が空のまま幅を持ち `column-gap` も残る。
 //! - `root:not(:has(> header)):not(:has(> footer)) > avatar`:
 //!   `grid-row: 1 / span 1`（`header`/`footer` とも省略＝`content` のみ
 //!   のメッセージ）。
 //! - `root:has(> header):not(:has(> footer)) > avatar` /
 //!   `root:not(:has(> header)):has(> footer) > avatar`:
 //!   `grid-row: 1 / span 2`（`header`/`footer` のどちらか一方のみ存在）。
-//!   `header`/`footer` の双方が存在する既定ケースは `recipe` の
-//!   `avatar_base`（`grid-row: 1 / span 3`）のまま据え置く（3 パーツ全て
-//!   存在するときのみ意味を持つ既定値のため、raw CSS での上書きが不要）。
-//!   これら 3 ルールがないと、`header`/`footer` が省略されても `avatar`
-//!   が常に 3 段分の高さを確保し続け、`row-gap` 分の余白が下部に空行と
-//!   して残ってしまう。
+//!   双方が存在する既定ケースは `recipe` の `avatar_base`
+//!   （`grid-row: 1 / span 3`）のまま据え置く。これら 3 ルールがないと、
+//!   `header`/`footer`
+//!   が省略されても `avatar` が常に 3 段分の高さを確保し続け、`row-gap`
+//!   分の余白が下部に空行として残る。
 //! - `group > root:not(:first-child)`: 連続発言間の余白を詰める
 //!   （`margin-top` を負値にして `group` の `gap` と打ち消し合わせる）。
 //! - `group > root:not(:first-child) > avatar`: `visibility: hidden` で
@@ -151,10 +131,9 @@
 //!
 //! - wasm-full 配線・`examples/headless-pre-styled-ui` への message 追加
 //!   （[`crate::item`]/[`crate::command`] と同じ判断）。
-//! - 兄弟部品 bubble の語彙追随（#2108）。attachment は #2112、marker は
-//!   #2115 で Themes 化済み（いずれも `data-role`/`data-align` を持たない
-//!   設計のため語彙追随は不要、`crate::attachment`/`crate::marker`
-//!   モジュール doc参照）。
+//! - 兄弟部品 bubble の語彙追随（#2108）。attachment・marker は Themes
+//!   化済み（いずれも `data-role`/`data-align` を持たない設計のため語彙
+//!   追随は不要、`crate::attachment`/`crate::marker` モジュール doc参照）。
 //! - 会話全体のスクロール・`aria-posinset`/`aria-setsize` 等は
 //!   message-scroller #2121 のスコープ。
 
