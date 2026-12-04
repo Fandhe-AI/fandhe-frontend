@@ -1,19 +1,16 @@
 //! styled Progress（linear + circle 対応、イシュー #763/#1564、親 #520/#546）。
 //!
-//! `fandhe_frontend_headless_ui::progress`（イシュー #544/#600）の値状態
-//! 機械 [`Progress`] が持つ Root / Label / ValueText / Track / Range（linear）
-//! と Circle / CircleTrack / CircleRange（circular、SVG）の各 inherent
-//! メソッドに対し、[`stylesheet`] で既定 CSS を追加提供する薄い委譲層。
+//! `fandhe_frontend_headless_ui::progress` の値状態機械 [`Progress`] が持つ
+//! Root / Label / ValueText / Track / Range（linear）と Circle /
+//! CircleTrack / CircleRange（circular、SVG）の各 inherent メソッドに対し、
+//! [`stylesheet`] で既定 CSS を追加提供する薄い委譲層。
 //!
 //! # イシュー #1564: linear（Track/Range）の styled 対応を追加
 //!
-//! #763 時点では対応表（`docs/design/component-coverage-map.md`）が linear の
-//! pre-styled ラッパーを follow-up へ切り分けていたため、本モジュールは
-//! circle 系のみに CSS を提供していた。参照 4 サイト（chakra-ui / Radix
-//! Themes / Radix Primitives / ark-ui）のスクリーンショットがいずれも
-//! linear を基準としていたことを受け、本イシューで [`range`] ラッパーと
-//! `track`/`range` slot の recipe（サイズ別トラック高・[`ProgressVariant`]・
-//! [`ColorPalette`] 軸・indeterminate/vertical の状態別 CSS）を新設した。
+//! 参照 4 サイト（chakra-ui / Radix Themes / Radix Primitives / ark-ui）が
+//! いずれも linear を基準としていたため、[`range`] ラッパーと `track`/
+//! `range` slot の recipe（サイズ別トラック高・[`ProgressVariant`]・
+//! [`ColorPalette`] 軸・indeterminate/vertical の状態別 CSS）を持つ。
 //!
 //! # `Progress` 型を再エクスポートしない理由（`crate::dialog`/`crate::switch`
 //! と同型の判断）
@@ -25,15 +22,14 @@
 //! が [`Progress`] を丸ごと `pub use` で再エクスポートすると、呼び出し側が
 //! （styled 層のつもりで）`progress_instance.root(...)` を直接呼んでしまい、
 //! variant が付与されず見た目が静かに崩れる事故を誘発する（`crate::dialog`/
-//! `crate::switch` が `Dialog`/`Switch` を再エクスポートしない理由と同じ、
-//! イシュー #684/PR #695 Bugbot 指摘の一般化）。[`Progress`] による状態管理・
-//! hydration が必要な呼び出し側は `fandhe_frontend_headless_ui::progress::Progress`
-//! を直接 import し、Root は本モジュールの styled [`root`] を、Range は
-//! 動的な `--fandhe-progress-percent` 付与のため本モジュールの styled
-//! [`range`] を経由する（Track/Circle/CircleTrack/CircleRange は headless の
-//! inherent メソッドをそのまま呼ぶ。CSS はクラスではなく
-//! `[data-scope="progress"][data-part="..."]` セレクタで当たるため、
-//! これらのパーツにクラス付与の必要がない）。[`ProgressAction`]/[`Orientation`]
+//! `crate::switch` が `Dialog`/`Switch` を再エクスポートしない理由と同じ）。
+//! [`Progress`] による状態管理・hydration が必要な呼び出し側は
+//! `fandhe_frontend_headless_ui::progress::Progress` を直接 import し、
+//! Root は styled [`root`] を、Range は動的な `--fandhe-progress-percent`
+//! 付与のため styled [`range`] を経由する（Track/Circle/CircleTrack/
+//! CircleRange は headless の inherent メソッドをそのまま呼ぶ。CSS は
+//! `[data-scope="progress"][data-part="..."]` セレクタで当たるため
+//! クラス付与は不要）。[`ProgressAction`]/[`Orientation`]
 //! のみ呼び出し側の利便のため選択的に再エクスポートする。
 //!
 //! # `size`/`variant`/`color-palette` variant（イシュー #763/#1564）
@@ -54,15 +50,13 @@
 //! 切り替える（chakra `outline`/`subtle`、Radix Themes `surface`/`soft` 相当。
 //! `Plain` は shadcn/ui 既定表現の補完、イシュー #2049「shadcn/ui との
 //! 突合」節参照。命名は本リポジトリ既存語彙（`ButtonVariant`/`BadgeVariant`）
-//! に合わせ、Radix 名（`classic`/`soft`）は持ち込まない）。track は headless の inherent
-//! メソッドを直接呼ぶため（本節冒頭・`Progress` 再エクスポート節参照）
-//! variant クラスをそもそも受け取れない。そのため `--fandhe-progress-size`
-//! 等と同じ「root へ `--fandhe-progress-track-bg`/`--fandhe-progress-track-shadow`
-//! を custom property として登録し、track の base 規則が
-//! `var(..., <Outline 相当のフォールバック>)` で継承経由に参照する」方式
-//! を採る（PR #1835 Cursor Bugbot 指摘: `[data-part="track"].fd-...` という
-//! 「track 自身にクラスが付く」前提のセレクタは構造的に一致しないため、
-//! 当初の実装はこの規則が常に死んでいた）。[`ColorPalette`] は root へ
+//! に合わせ、Radix 名（`classic`/`soft`）は持ち込まない）。track は headless の
+//! inherent メソッドを直接呼ぶため variant クラスを受け取れない。そのため
+//! root へ `--fandhe-progress-track-bg`/`--fandhe-progress-track-shadow` を
+//! custom property として登録し、track の base 規則が
+//! `var(..., <Outline 相当のフォールバック>)` で継承経由に参照する
+//! （`[data-part="track"].fd-...` という「track 自身にクラスが付く」前提の
+//! セレクタは構造的に一致しない）。[`ColorPalette`] は root へ
 //! `palette_scale_declarations` を登録し、range/circle-range の塗り色を
 //! 切り替える（同じ custom property 継承パターン、`crate::switch` の
 //! `palette` variant と同型）。
@@ -100,8 +94,7 @@
 //! `animation: none` で個別停止する（`crate::skeleton` と同型。`transition`
 //! 側は [`MotionDuration`] トークン経由のため [`crate::theme::Theme::to_css`]
 //! の duration 一括無効化に乗る）。circle-range の固定弧宣言は `animation`
-//! を含まないため本 `@media` の対象外（新規 `animation`/`@keyframes` を
-//! 追加していないため停止対象が増えない）。
+//! を含まないため本 `@media` の対象外。
 //!
 //! # 意図的に参考サイトへ合わせない点
 //!
@@ -126,39 +119,28 @@
 //!   `theme.rs` テストモジュールのコントラスト表を参照）。
 //! - size スケールの px 換算値（chakra xs/sm/md/lg/xl = 24/32/40/48/64px、
 //!   thickness 2〜6px）を chakra へ揃えることはしない（イシュー #1688）。
-//!   本クレートは #1681/#1835 で 1〜5rem・0.15〜0.35rem の等差進行を意図的に
-//!   確定したばかりで、5 段の存在・既定 md が一致していれば十分とし
-//!   再調整による churn を避ける。
+//!   1〜5rem・0.15〜0.35rem の等差進行を意図的に確定しており、5 段の存在・
+//!   既定 md が一致していれば十分とする。
 //! - value-text を円の中央へ配置する `shape` 軸（chakra は呼び出し側の
 //!   `AbsoluteCenter` 合成で実現）は実装しない（イシュー #1688）。
 //!   [`SlotRecipe`] は子孫セレクタ機構を持たない設計（#708 で確定）ため
 //!   root variant から value-text を再配置する手段がなく、custom property
 //!   継承方式で無理に実現すると公開 API 変更を伴う。最小サブセット方針
 //!   （`crate::badge` と同じ）で見送り、利用者要望が出た時点で再評価する。
-//! - chakra `progress-circle` の `circular-progress` keyframes（弧の長さ自体
-//!   を伸縮させるアニメーション）は追加しない（イシュー #1688、「イシュー
-//!   #1688: circle-range indeterminate の固定弧」節参照）。circle の回転で
-//!   動きは十分に伝わり、弧の長さを固定することで `prefers-reduced-motion:
-//!   reduce` 時も静止した弧が残り complete と区別できる利点がある。
 //!
 //! # 親イシュー #1673 の前提との差分（イシュー #1688）
 //!
-//! 親イシュー #1673 は「Themes の Progress は linear のみ実装済み」という
-//! 前提で書かれていたが、circular recipe（circle/circle-track/circle-range）・
-//! golden テスト・XSS 回帰・size/variant/color-palette 軸・indeterminate 回転
-//! アニメーションは #763/PR #807（circular 追加）・#1564/PR #1835（linear と
-//! 3 軸 variant 追加）で既に実装済みだった。本イシュー #1688 は「新規実装」
-//! ではなく、参照 4 サイトのうち circular を持つ唯一の参照元（chakra-ui
+//! イシュー #1688 は参照 4 サイトのうち circular を持つ唯一の参照元（chakra-ui
 //! `progress-circle`）との突合による差分埋め（上記「イシュー #1688:
-//! circle-range indeterminate の固定弧」節）として再定義して実施した。ark-ui
+//! circle-range indeterminate の固定弧」節）である。ark-ui
 //! `progress-circular` は size/variant 軸を持たず `--size`/`--thickness` の
-//! CSS 変数と anatomy のみを定義しており既に headless 側で満たされている。
+//! CSS 変数と anatomy のみを定義しており headless 側で満たされている。
 //! Radix（Primitives/Themes）は circular progress を持たないため突合対象外。
 //!
 //! # イシュー #2049: shadcn/ui との突合（7 軸）
 //!
-//! `docs/design/shadcn-reference-adoption-policy.md` §8（2026-09-07 改訂で
-//! chakra-ui / Radix Themes / shadcn-ui を 3 者主基準へ変更）に従い、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8（chakra-ui /
+//! Radix Themes / shadcn-ui の 3 者主基準）に従い、
 //! shadcn/ui Progress（Base UI 版 `apps/v4/registry/bases/base/ui/
 //! progress.tsx`、`registry/styles/style-*.css` の `.cn-progress-*` 規則）と
 //! root レイアウト・label/value・track 見た目・indeterminate・状態語彙
@@ -172,10 +154,9 @@
 //!   （既存 [`ProgressVariant::Outline`]/[`ProgressVariant::Subtle`] の CSS
 //!   出力・既定 variant はバイト不変）。
 //! - **参照競合の判定**: track の高さ（size 段階）は chakra-ui / Radix
-//!   Themes の値を採る。理由: イシュー #1678 で size 軸を 5 段固定・
-//!   #1564/#1681 で 1〜5rem・0.15〜0.35rem の等差進行を確定済みで、
-//!   `Size::Xs`（0.375rem）が shadcn の最薄プリセット（`h-1.5`）と一致する
-//!   ため既存 golden を維持する。
+//!   Themes の値を採る。理由: size 軸は 5 段固定・1〜5rem・0.15〜0.35rem の
+//!   等差進行で確定済みで、`Size::Xs`（0.375rem）が shadcn の最薄プリセット
+//!   （`h-1.5`）と一致するため既存 golden を維持する。
 //! - 補完した点はこの 1 点のみ（`ProgressVariant::Plain`）。root レイアウト
 //!   （`flex flex-wrap gap`）・label（`text-sm font-medium`）・value
 //!   （`text-muted-foreground ml-auto tabular-nums`）・indicator 色
@@ -213,9 +194,9 @@
 //!
 //! Blocks 取り込みの対応表（R1193）で「既存部品では表現できない」と判定された
 //! 不足分。進捗バーの下に「準備 → 処理 → 仕上げ → 完了」のようなマイルストーン
-//! ラベル列を並べる手段がなかったため、[`crate::drawer`] の `body`/`footer`・
+//! ラベル列を並べる手段として、[`crate::drawer`] の `body`/`footer`・
 //! [`crate::slider`] の `marker_group`/`marker` と同型の「pre-styled-only
-//! パート」として `marker-group`/`marker` を純追加した。headless-ui 側の
+//! パート」`marker-group`/`marker` を持つ。headless-ui 側の
 //! `progress::ANATOMY`（`crates/headless-ui/src/progress.rs`）は変更しない。
 //!
 //! [`marker`] の `data-state` は [`fandhe_frontend_headless_ui::slider::marker`]
@@ -435,7 +416,7 @@ fn recipe() -> SlotRecipe {
                 decl("width", "100%"),
                 decl("height", "var(--fandhe-progress-track-height, 0.625rem)"),
                 decl("border-radius", "var(--fandhe-radius-full, 999px)"),
-                // イシュー #1564/PR #1835 Bugbot 指摘: ProgressVariant
+                // ProgressVariant
                 // （Outline/Subtle）は root の custom property 経由で
                 // 継承される（root variant 登録側のコメント参照）。
                 // フォールバックは Outline 相当（`default_variant`）。
@@ -570,19 +551,14 @@ fn recipe() -> SlotRecipe {
             ],
         )
         .default_variant(Size::Md)
-        // イシュー #1564/PR #1835 Bugbot 指摘: track の見た目 variant
-        // （モジュール冒頭 rustdoc「意図的に参考サイトへ合わせない点」
-        // 参照。circle-track は対象外）。[`root`] は `class` を root 要素
-        // にしか付与しない（`track`/`circle` 等は headless の inherent
-        // メソッドを直接呼ぶため、そもそもクラスを受け取れない）。
-        // `.variant(_, "track", ...)` は `[data-part="track"].fd-...` と
-        // いう「track 自身にクラスが付いている」前提のセレクタを生成する
-        // ため実際には一切マッチせず、Outline/Subtle の見た目が常に死んで
-        // いた（headless track が variant クラスを受け取らない構造的な
-        // 不一致）。`--fandhe-progress-track-height`（直上）・
+        // track の見た目 variant（モジュール冒頭 rustdoc「意図的に参考サイトへ
+        // 合わせない点」参照。circle-track は対象外）。[`root`] は `class` を
+        // root 要素にしか付与しない（`track`/`circle` 等は headless の inherent
+        // メソッドを直接呼ぶためクラスを受け取れない）。そのため
+        // `.variant(_, "track", ...)` ではなく `--fandhe-progress-track-height`（直上）・
         // `--fandhe-palette`（`crate::switch` の `palette` variant）と同じ
         // 「root へ custom property を登録し、子孫 track の base 規則が
-        // `var(..., <既定値>)` で継承経由に参照する」方式へ統一する。
+        // `var(..., <既定値>)` で継承経由に参照する」方式を使う。
         .variant(
             ProgressVariant::Outline,
             "root",
@@ -599,8 +575,7 @@ fn recipe() -> SlotRecipe {
             "root",
             vec![
                 decl("--fandhe-progress-track-bg", "var(--fandhe-palette-subtle)"),
-                // イシュー #1564/PR #1835 codex-review P1・Bugbot 指摘: track
-                // の base 規則は `--fandhe-progress-track-shadow` 未定義時に
+                // track の base 規則は `--fandhe-progress-track-shadow` 未定義時に
                 // Outline 相当の inset shadow（1px 枠線）へフォールバックする
                 // ため、Subtle 側で明示的に `none` を上書きしないと Outline
                 // 専用のはずの枠線が残ってしまう。
@@ -611,11 +586,11 @@ fn recipe() -> SlotRecipe {
             ProgressVariant::Plain,
             "root",
             vec![
-                // イシュー #2049: shadcn/ui 既定表現（`bg-muted rounded-full`、
+                // shadcn/ui 既定表現（`bg-muted rounded-full`、
                 // 枠線なし）の中立トラックを補完する。Subtle と同様に
                 // `--fandhe-progress-track-shadow` を明示 `none` で上書きし
-                // ないと Outline 相当の inset 枠線が残る（PR #1835 と同じ
-                // 落とし穴）。palette 淡色ではなく中立 `bg-muted` を使う点が
+                // ないと Outline 相当の inset 枠線が残る。palette 淡色ではなく
+                // 中立 `bg-muted` を使う点が
                 // Subtle との違い（range は `--fandhe-palette` 経由で palette
                 // 色のまま）。
                 decl("--fandhe-progress-track-bg", "var(--fandhe-color-bg-muted)"),
@@ -1034,10 +1009,9 @@ mod tests {
 
     #[test]
     fn progress_variant_registers_track_custom_properties_on_root_selector() {
-        // PR #1835 Cursor Bugbot 指摘（High）の回帰テスト:
-        // `.variant(ProgressVariant::*, "track", ...)` は headless track が
-        // variant クラスを一切受け取らないため常にマッチせず死んでいた。
-        // 修正後は root セレクタへ custom property を登録し、track の base
+        // 回帰テスト: `.variant(ProgressVariant::*, "track", ...)` は
+        // headless track が variant クラスを受け取らないため常にマッチしない。
+        // root セレクタへ custom property を登録し、track の base
         // 規則が継承経由で参照する（`crate::switch` の `palette` variant と
         // 同型）。root セレクタで custom property が変わることと、track の
         // 静的セレクタ自体は variant ごとに増えない（1 本のみ）ことの両方を
@@ -1368,9 +1342,9 @@ mod tests {
         );
     }
 
-    /// イシュー #3140 PR #3579 codex レビュー P2 指摘「marker が 1 件のみの
-    /// 場合に `:first-child`/`:last-child` の両方へ一致し、後続の LastChild
-    /// 規則が上書きして先頭揃えの契約を満たさない」への回帰ガード。
+    /// 回帰ガード: marker が 1 件のみの場合に `:first-child`/`:last-child` の
+    /// 両方へ一致し、後続の LastChild 規則が上書きして先頭揃えの契約を
+    /// 満たさなくなることを防ぐ。
     ///
     /// CSS のカスケードは宣言順ではなく詳細度（specificity）で決まるため、
     /// 単一 marker が両セレクタへ一致する場合の勝者は「どちらを後に書いたか」

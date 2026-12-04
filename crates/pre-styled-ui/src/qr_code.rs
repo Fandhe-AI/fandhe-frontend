@@ -34,21 +34,20 @@
 //! chakra-ui v3 `theme/recipes/qr-code.js` / ark-ui（zag-js
 //! `qr-code.connect.mjs`）と視覚比較し、以下を是正した:
 //!
-//! - **`overlay` の中央固定化**: 是正前は `inset: 0; margin: auto` で
-//!   `frame` 全面を覆っていたため、背景色を敷くと QR モジュール全体を
-//!   隠す構造だった。chakra/zag 準拠で `position: absolute; top: 50%;
-//!   left: 50%; transform: translate(-50%, -50%)`（本クレート内の
-//!   `color_picker`/`image_cropper`/`menu` と同じ表記）による中央固定へ
-//!   変更し、サイズを `root` が定義する
+//! - **`overlay` の中央固定化**: `inset: 0; margin: auto` で `frame` 全面を
+//!   覆うと背景色が QR モジュール全体を隠すため、chakra/zag 準拠で
+//!   `position: absolute; top: 50%; left: 50%; transform: translate(-50%,
+//!   -50%)`（本クレート内の `color_picker`/`image_cropper`/`menu` と同じ
+//!   表記）による中央固定とし、サイズを `root` が定義する
 //!   `--fandhe-qr-code-overlay-size: calc(var(--fandhe-qr-code-size) / 3)`
 //!   （chakra の `--qr-code-overlay-size: calc(var(--qr-code-size) / 3)`
-//!   と同じ比率）に固定した。あわせて `padding: var(--fandhe-space-1)`・
+//!   と同じ比率）に固定する。あわせて `padding: var(--fandhe-space-1)`・
 //!   `background: var(--fandhe-color-bg)`・
 //!   `border-radius: var(--fandhe-radius-xs)`（chakra `rounded: l1` =
 //!   `radii.xs`）を付与し、ロゴ等の overlay コンテンツの可読性を確保する。
 //! - **`size` 値の参照整列**: chakra の px 値（64/80/120/160/200px）を
-//!   rem 換算し、xs 4rem / sm 5rem / md 7.5rem / lg 10rem / xl 12.5rem へ
-//!   整列した（旧イシュー #1681 の非等差外挿値から変更）。
+//!   rem 換算し、xs 4rem / sm 5rem / md 7.5rem / lg 10rem / xl 12.5rem に
+//!   整列した。
 //!
 //! 以下は意図的に参照サイトへ合わせなかった（理由を付す）:
 //!
@@ -161,15 +160,13 @@ fn recipe() -> SlotRecipe {
                 // padding を width/height 内側に収める（`border-box`）。
                 // `content-box`（既定）のままだと padding が加算され、
                 // 塗り面積が `--fandhe-qr-code-overlay-size` を超えて
-                // QR モジュールを想定以上に隠してしまう（Bugbot Medium
-                // 指摘、イシュー #1565）。
+                // QR モジュールを想定以上に隠してしまう。
                 decl("box-sizing", "border-box"),
                 decl("background", "var(--fandhe-color-bg)"),
                 decl("border-radius", "var(--fandhe-radius-xs)"),
             ],
         )
-        // イシュー #1565: chakra-ui の px 値（64/80/120/160/200px）を
-        // rem 換算して整列（旧イシュー #1681 の非等差外挿値から変更）。
+        // chakra-ui の px 値（64/80/120/160/200px）を rem 換算して整列。
         .variant(
             Size::Xs,
             "root",

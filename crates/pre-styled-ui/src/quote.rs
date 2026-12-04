@@ -10,8 +10,8 @@
 //!
 //! ブラウザ既定の引用符（`q::before`/`q::after` の生成コンテンツ）は本
 //! recipe が意図的に上書きしない（[`crate::recipe::SlotRecipe`] は宣言のみを
-//! 持つため擬似要素規則は元々表現できない）。`font-style: italic` の 1 宣言
-//! のみを base として持たせる。
+//! 持つため擬似要素規則は表現できない）。base は `font-style: italic` の
+//! 1 宣言のみ。
 //!
 //! ## 参考サイト基準との 7 軸比較（イシュー #1440）
 //!
@@ -37,41 +37,33 @@
 //!   ためだけに serif トークンを新設するとテーマ体系の一貫性を崩すこと、
 //!   (iii) 和文本文（docs サイトを含む）で Times 系 fallback は表示品質が
 //!   安定しないこと。
-//! - **引用符グリフ（`quotes` プロパティ）**: Radix Themes はカーリー
-//!   クォート（“…”）を明示スタイルとして固定しているように見えるが、
-//!   これはブラウザ既定の `q::before`/`q::after` 生成コンテンツが `lang`
-//!   属性（英語ページでは `en`）に応じて描画した結果であり、Quote 側が
-//!   `quotes` プロパティで上書きしているわけではない。日本語コンテンツ
-//!   （`lang="ja"` 相当）では同じブラウザ既定機構が和文の鉤括弧
-//!   （「」）を描画する。`quotes` を英語カーリークォートへ固定
-//!   すると和文コンテンツで不自然な表記になり国際利用（本フレーム
-//!   ワークの前提）を損なうため、**意図的に非採用**とし本 recipe では
-//!   `quotes` を宣言しない（ブラウザの `lang` 依存既定へ委ねる）。
+//! - **引用符グリフ（`quotes` プロパティ）**: Radix Themes のカーリー
+//!   クォート（“…”）は、ブラウザ既定の `q::before`/`q::after` 生成コンテンツが
+//!   `lang` 属性に応じて描画した結果であり、Quote 側が `quotes` で上書き
+//!   しているわけではない。日本語コンテンツ（`lang="ja"` 相当）では同じ
+//!   ブラウザ既定機構が鉤括弧（「」）を描画する。`quotes` を英語カーリー
+//!   クォートへ固定すると和文コンテンツで不自然な表記になり国際利用
+//!   （本フレームワークの前提）を損なうため、**意図的に非採用**とし本
+//!   recipe では `quotes` を宣言しない（ブラウザの `lang` 依存既定へ委ねる）。
 //! - **色・ダーク**: 両者とも色宣言を持たず本文色を継承するため、
 //!   ライト / ダークどちらでも自動的に本文へ追従する（一致）。
 //! - **hover / disabled / transition / フォーカスリング**: `quote` は
 //!   非インタラクティブな表示専用インライン要素であり、Radix Themes の
-//!   Quote も同様にこれらの状態を持たない。本フレームワークでも
-//!   hover / disabled / transition はインタラクティブ slot のみに適用
-//!   する方針（`docs/design/pre-styled-ui-interaction-visual-language.md`
-//!   §3）であり、フォーカスリングもフォーカス対象部品限定
-//!   （`pre-styled-ui-focus-ring-and-size-conventions.md` §3）のため、
-//!   `quote` には付与しない。
-//! - **角丸・影**: 両者とも持たない。`quote` も持たない。
-//! - **余白**: Radix Themes の Quote は他の Typography 部品と同様に
-//!   共通レイアウト props（`m`/`mx`/`my`/`mt`/`mr`/`mb`/`ml` の margin
-//!   props）を持つ。ただし本フレームワークはコンポーネント単位の
-//!   レイアウト・スペーシング props システム自体を採用しておらず
-//!   （`heading` の rustdoc・イシュー #1433 系比較と同じ判断軸）、
-//!   `margin: 0` を明示宣言しない代わりに余白は呼び出し側（利用者）の
-//!   責務とする方針を chakra の marginless 方針と同様に踏襲している。
-//!   `quote` は元々 margin 宣言を一切持たないインライン要素であり、
-//!   Radix Themes 側の margin props と同等の軸を追加しない（layout
-//!   utility props システムの新設は本 recipe 単体の変更範囲を超える
-//!   横断設計判断であり、本イシューのスコープ外）。
+//!   Quote も持たない。hover / disabled / transition はインタラクティブ
+//!   slot のみ（`docs/design/pre-styled-ui-interaction-visual-language.md`
+//!   §3）、フォーカスリングはフォーカス対象部品限定
+//!   （`pre-styled-ui-focus-ring-and-size-conventions.md` §3）のため付与しない。
+//! - **角丸・影**: 両者とも持たない。
+//! - **余白**: Radix Themes の Quote は共通レイアウト props（`m`/`mx`/`my`/
+//!   `mt`/`mr`/`mb`/`ml` の margin props）を持つが、本フレームワークは
+//!   コンポーネント単位のレイアウト・スペーシング props システム自体を
+//!   採用しておらず（`heading` の rustdoc・イシュー #1433 系比較と同じ
+//!   判断軸）、`margin: 0` を明示宣言せず余白は呼び出し側の責務とする（chakra の
+//!   marginless 方針と同様）。`quote` は元々 margin 宣言を一切持たないインライン要素
+//!   であり、Radix Themes 側の margin props と同等の軸を追加しない。layout utility props システムの新設は本 recipe 単体の変更範囲を
+//!   超える横断設計判断であり、本イシューのスコープ外。
 //!
-//! 以上より、CSS 出力（`font-style: italic` の 1 宣言のみ）は現状のまま
-//! 変更不要と判定した。差分はすべて意図的非採用として本節に記録する。
+//! 以上より、CSS 出力（`font-style: italic` の 1 宣言のみ）は変更不要。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;

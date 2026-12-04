@@ -1,45 +1,41 @@
 //! styled PinInput（headless ラッパー、イシュー #739、親 #736/#520/#546）。
 //!
-//! `fandhe_frontend_headless_ui::pin_input`（イシュー #739）の
-//! Label / Control / Input / HiddenInput 4 anatomy パーツをそのまま
-//! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
-//! 根拠は [`crate::checkbox`]/[`crate::switch`] の rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::pin_input` の Label / Control / Input /
+//! HiddenInput 4 anatomy パーツをそのまま再エクスポートし、[`stylesheet`] で
+//! 既定 CSS を追加提供する。薄い委譲の根拠は [`crate::checkbox`]/
+//! [`crate::switch`] の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`PinInput` 型・
 //! headless `root` を再エクスポートしない理由）
 //!
 //! 本モジュールは `size` variant クラス付与のため styled `root`
-//! （[`crate::checkbox::root`]/[`crate::switch::root`] と同型）を本モジュール
-//! で再定義する。headless 自由関数 `root` と名前衝突するため、
-//! `pub use ...::*` ではなく必要な識別子（[`label`]/[`control`]/[`input`]/
-//! [`hidden_input`]/[`PinInputAction`]/[`PinInputKind`]）のみを選択的に
-//! 再エクスポートする。
+//! （[`crate::checkbox::root`]/[`crate::switch::root`] と同型）を再定義する。
+//! headless 自由関数 `root` と名前衝突するため、`pub use ...::*` ではなく
+//! 必要な識別子（[`label`]/[`control`]/[`input`]/[`hidden_input`]/
+//! [`PinInputAction`]/[`PinInputKind`]）のみを選択的に再エクスポートする。
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::pin_input::PinInput`] は**あえて**
 //! 再エクスポートしない（[`crate::switch`]/[`crate::checkbox`] の非再
-//! エクスポートと同じ理由、PR #695 Bugbot 指摘の前例）。`PinInput` は
-//! `.root(disabled, attrs, children)` 等の inherent メソッドを持つが、これは
-//! headless 自由関数へそのまま委譲するのみで `size` variant クラスを一切
-//! 付与しない未スタイルの実体である。本モジュールが `PinInput` を丸ごと
+//! エクスポートと同じ理由）。`PinInput` の `.root(disabled, attrs, children)`
+//! 等の inherent メソッドは headless 自由関数へそのまま委譲するのみで
+//! `size` variant クラスを一切付与しない未スタイルの実体である。丸ごと
 //! 再エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `pin_input_instance.root(...)` を呼んでしまい、`size` が付与されず
-//! 見た目が静かに崩れる事故を誘発する。`PinInput` による状態管理・
-//! hydration が必要な呼び出し側は
+//! `pin_input_instance.root(...)` を呼んで `size` が付与されず、見た目が
+//! 静かに崩れる事故を誘発する。状態管理・hydration が必要な呼び出し側は
 //! `fandhe_frontend_headless_ui::pin_input::PinInput` を直接 import し、
-//! 実際の描画は本モジュールの styled [`root`]（および再エクスポート済みの
-//! パーツ関数）を組み合わせて構築すること。
+//! 描画は本モジュールの styled [`root`] と再エクスポート済みパーツ関数で
+//! 構築すること。
 //!
 //! # `hidden-input` に CSS を付与しない理由
 //!
-//! [`crate::checkbox`]/[`crate::switch`] の `hidden-input` は
-//! `<input type="checkbox">` という「見た目上は目に見えるはずの」要素を
-//! visually-hidden パターン（`position: absolute` + 1px クリップ）で隠す
-//! 必要があった。本モジュールの [`hidden_input`] は
-//! `<input type="hidden">` であり、ブラウザの UA 既定挙動として
-//! 常にレンダリングされない（`display`/`visibility` を問わず描画対象に
-//! ならない）。したがって visually-hidden パターンを適用する必要がなく、
-//! `recipe` は `hidden-input` slot へ一切の CSS を登録しない
-//! （`hidden_input_slot_has_no_css_rules` テストで固定）。
+//! [`crate::checkbox`]/[`crate::switch`] の `hidden-input` は目に見えるはずの
+//! `<input type="checkbox">` を visually-hidden パターン
+//! （`position: absolute` と 1px クリップ）で隠す必要があった。本モジュールの
+//! [`hidden_input`] は
+//! `<input type="hidden">` であり、UA 既定挙動として常に描画対象にならない
+//! （`display`/`visibility` を問わない）ため、`recipe` は `hidden-input`
+//! slot へ一切の CSS を登録しない（`hidden_input_slot_has_no_css_rules`
+//! テストで固定）。
 //!
 //! # `size` variant
 //!
@@ -61,9 +57,8 @@
 //! `<input type="password">` 自身が実フォーカスを受けるネイティブ要素で
 //! あるため、[`crate::accordion`]/[`crate::tabs`] と同様に
 //! `StateCondition::FocusVisible`（`:focus-visible` 疑似クラス）を直接
-//! `input` slot へ登録する。実装は `outline`/`outline-offset` の canonical 形
-//! （[`crate::recipe::focus_ring_declarations`]）を使う（イシュー #1489 で
-//! リテラル直書きから移行、下記「スタイル調整」節参照）。`palette` 軸を
+//! `input` slot へ登録する。`outline`/`outline-offset` の canonical 形
+//! （[`crate::recipe::focus_ring_declarations`]）を使い、`palette` 軸を
 //! 持たない部品のため [`crate::recipe::FocusRingColor::Token`] を使う。
 //! オフセットは密に並ぶセル間の視覚干渉がない独立セルのため `Outside`
 //! （既定）を選ぶ（[`crate::input`](mod@crate::input) と同じ判断）。
@@ -71,69 +66,57 @@
 //! # スタイル調整（イシュー #1489、親 UI 部品スタイル調整ツリー #1420）
 //!
 //! chakra-ui（PinInput は Input のスタイルを継承する設計）/ Radix
-//! Primitives（one-time-password-field）/ ark-ui と 7 軸で比較し是正した点・
-//! 意図的に合わせなかった点を記録する。特に input #1482（PR #1761）の
-//! 是正内容を最も直接の参照実装とした。
+//! Primitives（one-time-password-field）/ ark-ui と 7 軸で比較し、是正した点・
+//! 意図的に合わせなかった点を記録する。最も直接の参照実装は input #1482。
 //!
-//! - **是正**: `input` の角丸を `--fandhe-radius-sm` から `--fandhe-radius-md`
-//!   （button #1447・date-input #1469・input #1482 が確立した Forms 家族の
-//!   標準角丸）へ変更。`transition` の shorthand リテラルを
-//!   [`crate::recipe::transition_declarations`]（longhand 3 宣言 + motion
-//!   トークン）へ移行。`:focus-visible` を `focus_ring_declarations` の
-//!   canonical 形へ移行。`root` の `[data-disabled]` を
-//!   [`crate::recipe::disabled_declarations`] へ統一（宣言順が
-//!   `opacity` → `cursor` に変わるが値は不変）。`input` へ
-//!   [`crate::recipe::hover_bg_muted`] + `StateCondition::Hover` による
-//!   hover 背景を追加（ark-ui 参照スクショで小型セル群に hover
-//!   フィードバックがあり、構造的に最も近い date-input `segment`
-//!   （#1469）の先例と同型と判断。input #1761 は hover 非採用だが、
-//!   pin-input は独立した複数セルという date-input segment 側の構造に
-//!   近いため踏襲する）。size 5 段の値を #1678 の
-//!   `--fandhe-size-control-height-<段>`/`--fandhe-size-control-font-size-<段>`
-//!   参照（フォールバック付き）へ揃える。
+//! - **是正**: `input` の角丸は `--fandhe-radius-md`（Forms 家族の標準角丸）。
+//!   `transition`・`:focus-visible`・`root` の `[data-disabled]` は
+//!   `recipe` の canonical 形（[`crate::recipe::transition_declarations`]・
+//!   `focus_ring_declarations`・[`crate::recipe::disabled_declarations`]）を
+//!   使う。`input` には [`crate::recipe::hover_bg_muted`] +
+//!   `StateCondition::Hover` の hover 背景を付ける（ark-ui 参照スクショで
+//!   小型セル群に hover フィードバックがあり、独立した複数セルという構造が
+//!   近い date-input `segment`（#1469）を踏襲する。input は hover 非採用）。
+//!   size 5 段は `--fandhe-size-control-height-<段>`/
+//!   `--fandhe-size-control-font-size-<段>`（フォールバック付き）を参照する。
 //! - **意図的に合わせなかった点**:
 //!   - **variant 軸（chakra `outline`/`subtle`/`flushed` 相当）は追加
 //!     しない**。date-input #1469・combobox #1467・checkbox #1454 と
 //!     同一の判断軸（Forms 家族横断の軸語彙判断のため本イシュー単独では
 //!     先行しない）。
 //!   - **色・ダーク（トークン参照のみ）は元々参照サイト水準に達していた
-//!     ため変更しない**。focus-ring 色は canonical 形移行によりダーク
+//!     ため変更しない**。focus-ring 色は canonical 形によりダーク
 //!     追従トークンへ自動的に載る。
 //!
 //! # headless 層の `data-invalid`/`data-readonly`/`data-required` 対応
 //! （イシュー #1615 追記）
 //!
-//! headless 層（`crates/headless-ui/src/pin_input.rs`）が ark-ui/Radix 参照
-//! 突合（イシュー #1615）により [`fandhe_frontend_headless_ui::pin_input::PinInputProps`]
-//! （disabled/readonly/invalid/required）を新設し、`data-invalid`/
+//! headless 層（`crates/headless-ui/src/pin_input.rs`）は
+//! [`fandhe_frontend_headless_ui::pin_input::PinInputProps`]
+//! （disabled/readonly/invalid/required）を持ち、`data-invalid`/
 //! `data-readonly`（root/label/input）・`data-required`（label）・
-//! `aria-invalid`/ネイティブ `readonly`（input）を出力するようになった。
-//! 本モジュールの styled [`root`] 公開シグネチャは非破壊のまま
-//! （`size`/`complete`/`disabled` のみ）維持し、内部で
-//! `PinInputProps { disabled, ..Default::default() }` を組み立てて headless
-//! `root` へ委譲する（#1876 checkbox-group の非破壊化パターンと同型）。
-//! styled 層で invalid/readonly を受け取る API 拡張・対応する CSS
-//! （`[data-invalid]`/`[data-readonly]` 選択子）の追加は本イシューの
-//! スコープ外とする（下記「スコープ外」節）。
+//! `aria-invalid`/ネイティブ `readonly`（input）を出力する。
+//! styled [`root`] の公開シグネチャは非破壊のまま（`size`/`complete`/
+//! `disabled` のみ）で、内部で `PinInputProps { disabled, ..Default::default() }`
+//! を組み立てて headless `root` へ委譲する。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - variant 軸（chakra `outline`/`subtle`/`flushed` 相当）の追加は
-//!   上記「スタイル調整」節のとおり本イシューのスコープ外とする。
+//!   上記「スタイル調整」節のとおりスコープ外とする。
 //! - styled [`root`] へ invalid/readonly を受け取る引数を追加し、対応する
 //!   CSS（`[data-invalid]`/`[data-readonly]` 選択子）を実装することは
-//!   イシュー #1615 のスコープ外とする（headless 層の対応のみが本イシュー
-//!   の対象）。必要なら別 Issue として起票を提案する。
+//!   イシュー #1615 のスコープ外とする。必要なら別 Issue として起票を
+//!   提案する。
 //!
 //! # shadcn/ui 突合によるスタイル調整（イシュー #2016、親 #2001）
 //!
 //! shadcn/ui の Input OTP（`InputOTPGroup`/`InputOTPSeparator`）を
-//! **補完参照**（親トラッキング #2001 Phase 0 で確定した適用原則: 主基準は
-//! chakra-ui / Radix Themes のまま、shadcn は欠落バリアント・状態・合成
-//! パターンの補完のみに用いる。2026-09-07 のユーザー判断〔イシュー #2153、
-//! `docs/design/shadcn-reference-adoption-policy.md` §8〕で shadcn/ui は
-//! 主基準の 1 つへ改訂されたが、この判断は改訂後も不変）として突合し、
-//! 以下を補完した。
+//! **補完参照**（親トラッキング #2001 の適用原則: 主基準は chakra-ui /
+//! Radix Themes のまま、shadcn は欠落バリアント・状態・合成パターンの
+//! 補完のみに用いる。shadcn/ui は後に主基準の 1 つへ改訂された
+//! 〔`docs/design/shadcn-reference-adoption-policy.md` §8〕が、この判断は
+//! 改訂後も不変）として突合し、以下を補完した。
 //!
 //! - **追加**: [`separator`]（pre-styled-only パート、下記「`separator`
 //!   パート」節参照）。桁グループ（例: 3-3 の 6 桁）の間に視覚区切りを
@@ -148,11 +131,9 @@
 //!     **注意（レイアウト前提）**: [`root`] の既定 CSS は `label` を
 //!     `control` の上に積むための `flex-direction: column` を持つ。この
 //!     ため `control()`/[`separator`]/`control()` を [`root`] の直下へ
-//!     そのまま並べると横並びにならず縦積みになる。3-3 等の桁グループを
-//!     横並びにするには、呼び出し側で `display: flex` のラッパー要素
-//!     （下記 `# Examples` 参照）を挟むこと。専用グループパートを設けない
-//!     設計判断（上記）の裏返しとして、このラッパーは呼び出し側の責務と
-//!     なる。
+//!     そのまま並べると縦積みになる。3-3 等の桁グループを横並びにするには、
+//!     呼び出し側で `display: flex` のラッパー要素（下記 `# Examples` 参照）
+//!     を挟むこと。このラッパーは呼び出し側の責務となる。
 //!   - `pattern`（数字のみ/英数字の入力種別）は headless 層の
 //!     [`PinInputKind`]（`Numeric`/`Alphanumeric`/`Alphabetic`/`AlphanumericUppercase`/`AlphabeticUppercase`）で既に
 //!     実装済みであり、見た目に影響しないため Themes 層の変更は不要。
@@ -170,11 +151,9 @@
 //! [`fandhe_frontend_headless_ui::breadcrumb::separator`] と同型で
 //! `role="presentation"` + `aria-hidden="true"` を固定付与し、
 //! スクリーンリーダーの読み上げから除外する（区切り記号は視覚的な
-//! グルーピングのみが目的で、意味のある情報を持たないため）。この 2 属性は
-//! headless-ui がクレートルートで再エクスポート済みの `role`/`aria_hidden`
-//! 自由関数を呼ぶだけで完結し、headless-ui 側のソース変更は一切不要である。
-//! 区切り表現（テキスト・アイコン等）は固定せず [`separator`] の
-//! `children` で自由に与える（breadcrumb の `separator` と同じ設計判断）。
+//! グルーピングのみが目的で、意味のある情報を持たないため）。区切り表現
+//! （テキスト・アイコン等）は固定せず [`separator`] の `children` で
+//! 自由に与える。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -321,8 +300,7 @@ fn recipe() -> SlotRecipe {
         // `root`/`input` の両方に付与するため、両パーツへ `opacity: 0.5` を
         // 重ねるとネストした opacity の掛け算で `input` が実質約 25% まで
         // 減光し `root`（50%）と不整合になる。`cursor: not-allowed` のみ
-        // `input` にも適用し、減光は `root` の 1 箇所に一元化する
-        // （PR #784 Cursor Bugbot 指摘、イシュー #739）。
+        // `input` にも適用し、減光は `root` の 1 箇所に一元化する。
         .state(
             "input",
             StateCondition::Attr("data-disabled"),
@@ -458,8 +436,7 @@ pub fn root<'a>(
 /// pin-input anatomy には存在しない（モジュール冒頭 rustdoc「shadcn/ui
 /// 突合によるスタイル調整」節参照）。`role="presentation"` +
 /// `aria-hidden="true"` を固定付与しスクリーンリーダーの読み上げから除外
-/// する（[`fandhe_frontend_headless_ui::breadcrumb::separator`] と同型の
-/// 判断）。区切り表現は固定テキストを持たず `children` で自由に与える。
+/// する。区切り表現は固定テキストを持たず `children` で自由に与える。
 ///
 /// [`fandhe_frontend_headless_ui::anatomy::Anatomy::part`] を直接呼び出す
 /// （[`crate::dialog::footer`] と同型）ため、呼び出し側 `attrs` に含まれる
@@ -468,9 +445,8 @@ pub fn root<'a>(
 ///
 /// **レイアウト注意**: [`root`] は `flex-direction: column` を既定に持つ
 /// ため、`control()`/`separator`/`control()` を [`root`] へそのまま並べる
-/// と縦積みになる。3-3 等の桁グループを横並びにする場合は、下記のように
-/// `display: flex` のラッパー要素で囲うこと（専用グループパートを設けない
-/// 設計判断の裏返しとして、このラッパーは呼び出し側の責務となる。
+/// と縦積みになる。桁グループを横並びにする場合は、下記のように
+/// `display: flex` のラッパー要素で囲うこと（呼び出し側の責務。
 /// モジュール冒頭 rustdoc「shadcn/ui 突合によるスタイル調整」節参照）。
 ///
 /// # Examples

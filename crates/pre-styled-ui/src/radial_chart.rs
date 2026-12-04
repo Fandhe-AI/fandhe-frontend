@@ -66,22 +66,20 @@
 //! arc を返すため、[`crate::charts::pie::annulus_full_ring_path`] +
 //! `fill-rule="evenodd"` へ切り替える（donut と同じ判断）。この判定は
 //! 角丸処理より**先**に行い、全周のときは角丸半径を無視する。内部ヘルパ
-//! `ring_segment_path` が `track`/`bar` 双方の呼び出しを一元化する
-//! （個々のセグメントの角度幅が全周の場合に自然に検知できるため、
-//! `track` の全周判定〔`props` の角度範囲が丁度 360°〕と `bar` の全周判定
-//! 〔単独セグメントが `domain_max` に到達し `props` の角度範囲も丁度 360°〕
-//! を個別分岐せず単一の幅比較へ統合できる）。既定の simple
-//! （`show_track: true` + 360°）では全リングの `track` がこの分岐を通る。
+//! `ring_segment_path` が `track`/`bar` 双方の呼び出しを単一の幅比較で
+//! 一元化する（`track` は `props` の角度範囲が丁度 360° のとき、`bar` は単独
+//! セグメントが `domain_max` に到達し `props` の角度範囲も丁度 360° のとき全周に
+//! なる。個別分岐せず単一の幅比較で足りる）。既定の simple（`show_track: true` + 360°）では全リングの
+//! `track` がこの分岐を通る。
 //!
 //! 角度幅がちょうど `2π` でなくても、全周との差が
 //! [`fmt_coord`](crate::charts::svg::fmt_coord) の丸め（小数第 2 位）に
 //! よって始点・終点が同一座標へ退化しうる範囲（半径依存、
 //! `degenerate_angle_threshold` 参照）に収まる場合も同じ全周分岐へ含める
-//! （イシュー #2079 codex-review 指摘の回帰: カテゴリ値
-//! `[100000, 99999]` のように `domain_max` に極めて近い値では、
+//! （カテゴリ値 `[100000, 99999]` のように `domain_max` に極めて近い値では、
 //! 対応するバーの角度幅が全周との差 `1e-9` を大きく上回りつつも視覚上
-//! 区別不能な範囲（例: `約 6.28e-5 rad`）に収まり、素のまま扱うと
-//! 座標丸めで外周・内周の始終点が一致して弧が消える）。
+//! 区別不能な範囲〔`約 6.28e-5 rad`〕に収まり、素のままでは座標丸めで
+//! 外周・内周の始終点が一致して弧が消える）。
 //!
 //! # バリアント対応
 //!
@@ -95,10 +93,9 @@
 //! | stacked | 系列 2 本以上・カテゴリ 1 件 + `start -90.0`/`end 90.0` + `center_text` |
 //!
 //! ラベル（label バリアント）はリング開始角の点（リング中心半径）に水平
-//! 配置し、`text-anchor: start` とする。弧に沿った回転は**意図的に非対応**
-//! （テキスト幅を計測できない・決定性優先、下記「意図的に合わせなかった
-//! 点」参照）。グリッドはリング帯境界の同心円（`n + 1` 本）+ 30° 刻み
-//! 12 本の放射スポークから成り、いずれも個数は固定で決定的。中央テキスト
+//! 配置し、`text-anchor: start` とする（弧に沿った回転は下記「意図的に
+//! 合わせなかった点」参照）。グリッドはリング帯境界の同心円（`n + 1` 本）+
+//! 30° 刻み 12 本の放射スポークから成り、個数は固定で決定的。中央テキスト
 //! は `center-value` を `(50, 50)`・`center-label` を `(50, 57)` に配置する
 //! （半円時も同一）。
 //!
@@ -171,8 +168,7 @@ const FULL_CIRCLE: f64 = 2.0 * PI;
 const FULL_CIRCLE_EPSILON: f64 = 1e-9;
 /// [`fmt_coord`](crate::charts::svg::fmt_coord) の丸め幅（小数第 2 位、
 /// `0.01`）に対する安全マージン（座標単位）。[`degenerate_angle_threshold`]
-/// が半径から導く動的許容誤差の分子として使う（イシュー #2079 codex-review
-/// 指摘の回帰、`ring_segment_path` doc 参照）。
+/// が半径から導く動的許容誤差の分子として使う（`ring_segment_path` doc 参照）。
 const COORD_ROUNDING_SAFETY: f64 = 0.01;
 /// [`degenerate_angle_threshold`] が返す動的許容誤差の上限（ラジアン）。
 /// 半径が極端に小さいリング（`inner_ratio` を `0` に近づけた場合等）で
@@ -200,8 +196,7 @@ pub enum RadialChartError {
     /// 各値は [`ChartData::new`] が有限であることを検証済みだが、その和
     /// （リングごとの系列値合計）はオーバーフローして `inf` になりうる。
     /// `domain_max`（全リングの合計の最大値）が非有限の場合に返す
-    /// （[`crate::charts::pie::segment_angles`] の同種チェックと同じ判断、
-    /// イシュー #850 レビュー指摘の教訓）。放置すると `cumulative / inf`
+    /// （[`crate::charts::pie::segment_angles`] の同種チェックと同じ判断）。放置すると `cumulative / inf`
     /// が常に `0.0` になり、全セグメントが幅 0 の空チャートを
     /// fail-closed ではなく silent に描画してしまう。
     NonFiniteValue,
@@ -289,13 +284,12 @@ pub struct RadialChartProps<'a> {
     /// `true`（既定）なら hit-area・`data-index` と `hidden` の SSR
     /// ツールチップ DOM（[`crate::charts::tooltip::layer`]）を出力する
     /// （イシュー #2129、親 #2128。既存 `bar` の `data-series` は不変、
-    /// hit-area 自体には付与しない）。`false` の場合は本イシュー以前の
-    /// 出力とバイト一致する。イシュー #2133 Cursor Bugbot 指摘是正で、
-    /// 本フラグは可視要素 `bar`/`label` への `data-index`
-    /// （[`RadialChartProps::hidden_categories`]・
+    /// hit-area 自体には付与しない）。`false` の場合は tooltip 導入前の
+    /// 出力とバイト一致する。本フラグは可視要素 `bar`/`label` への
+    /// `data-index`（[`RadialChartProps::hidden_categories`]・
     /// [`crate::charts::legend::category_legend`] の共有識別子）の出力も
     /// 同じゲートで opt-in にする（`pie_chart`/`donut_chart` の segment と
-    /// 同じ規約。`false` でもバイト一致が崩れないのは変わらない）。
+    /// 同じ規約。`false` でもバイト一致は崩れない）。
     pub show_tooltip: bool,
     /// 表示範囲の不透明な識別子（イシュー #2133、親 #2132）。`Some(v)` の
     /// とき root へ `data-range="<v>"` を出力する（既定 `None`＝非出力）。
@@ -304,12 +298,11 @@ pub struct RadialChartProps<'a> {
     /// へ値なし属性 `data-hidden` を付与する。データに存在しない名前を
     /// 指定してもエラーにしない（fail-soft）。[`RadialChartProps::hidden_categories`]
     /// との融合があいまいにならないよう、該当する `bar` へは値なし属性
-    /// `data-hidden-series` も併せて付与する（イシュー #2134
-    /// codex-review 指摘是正、`crates/pre-styled-ui/src/charts/mod.rs`
-    /// モジュール doc参照）。
+    /// `data-hidden-series` も併せて付与する
+    /// （`crates/pre-styled-ui/src/charts/mod.rs` の「期間切替・凡例トグルの SSR 構造」
+    /// コメント参照）。
     pub hidden_series: &'a [&'a str],
-    /// 非表示カテゴリ（リング）index の一覧（イシュー #2133、Cursor
-    /// Bugbot 指摘「Radial hide wiring skips category rings」対応）。
+    /// 非表示カテゴリ（リング）index の一覧（イシュー #2133）。
     /// [`crate::charts::legend::category_legend`] は系列ではなくカテゴリ
     /// index で凡例トグルを表す（[`crate::pie_chart`]/[`crate::donut_chart`]
     /// の非 stacked/単一リング variant と同じ語彙）。radial はリング=
@@ -320,18 +313,18 @@ pub struct RadialChartProps<'a> {
     /// 独立に併用でき、いずれか一方でも一致すれば非表示になる。データに
     /// 存在しない index を指定してもエラーにしない（fail-soft）。
     /// `track`（リング背景）も index `i` が一致すれば同じ条件で隠す
-    /// （Cursor Bugbot 指摘是正: 非表示リングでも既定グレー背景の
-    /// `track` が残ると視覚上「隠れていない」ため、`bar`/`label` と
-    /// 同じ `data-hidden` 伝搬に揃える。`track` はリング全体の背景で
-    /// 系列を持たないため `hidden_series` は対象にしない）。`bar` へは
+    /// （非表示リングでも既定グレー背景の `track` が残ると視覚上
+    /// 「隠れていない」ため、`bar`/`label` と同じ `data-hidden` 伝搬に
+    /// 揃える。`track` はリング全体の背景で系列を持たないため
+    /// `hidden_series` は対象にしない）。`bar` へは
     /// [`RadialChartProps::hidden_series`] との融合があいまいにならない
     /// よう値なし属性 `data-hidden-category` も併せて付与する
-    /// （[`RadialChartProps::hidden_series`] rustdoc参照）。`track`/`label` は元々 `hidden_series` の影響を
-    /// 受けずカテゴリのみに依存するため追加属性は不要。
+    /// （[`RadialChartProps::hidden_series`] rustdoc参照）。`track`/`label` は
+    /// `hidden_series` の影響を受けずカテゴリのみに依存するため追加属性は不要。
     pub hidden_categories: &'a [usize],
     /// `legend`/`category_legend`（[`crate::charts::legend`]）を
-    /// 併設していることの明示的 opt-in（既定 `false`、イシュー #2134
-    /// codex-review 指摘）。`show_tooltip: false` かつ `range`/
+    /// 併設していることの明示的 opt-in（既定 `false`、イシュー #2134）。
+    /// `show_tooltip: false` かつ `range`/
     /// `hidden_categories`/`hidden_series` がいずれも初期状態を表せない
     /// （凡例は使うが初期状態は全件表示）構成を救うための opt-in で、
     /// `true` のとき `identify_bars` が `data-index` を出力させる
@@ -364,7 +357,7 @@ impl Default for RadialChartProps<'_> {
 
 /// `track`/`bar`/`label` へ凡例トグル・期間切替の共有識別子
 /// （`data-index`）を出力するかどうかのゲート判定（内部ヘルパ、イシュー
-/// #2134 codex-review 指摘）。`show_tooltip` 単独ではなく
+/// #2134）。`show_tooltip` 単独ではなく
 /// `show_tooltip || range.is_some() || !hidden_categories.is_empty() ||
 /// !hidden_series.is_empty() || legend` で判定する
 /// （`pie_chart.rs::identify_segments`/`donut_chart.rs::identify_segments`
@@ -473,7 +466,7 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-hidden"),
             vec![decl("display", "none")],
         )
-        // イシュー #2133 Cursor Bugbot 指摘是正: `hidden_categories` で
+        // `hidden_categories` で
         // 指定したリングの `label` も同じ条件で隠す（`bar` の data-hidden
         // 伝搬と揃える、pie/donut chart との整合）。
         .state(
@@ -481,7 +474,7 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-hidden"),
             vec![decl("display", "none")],
         )
-        // イシュー #2133 Cursor Bugbot 指摘是正: `hidden_categories` で
+        // `hidden_categories` で
         // 指定したリングの `track`（背景）も同じ条件で隠す（`bar`/`label`
         // と揃え、非表示リングの既定グレー背景が残らないようにする）。
         .state(
@@ -542,7 +535,7 @@ fn ring_radii(i: usize, r_inner_base: f64, band: f64, thickness: f64) -> (f64, f
 /// 弦長は角度差 `dθ` に対しおよそ `r × dθ` で近似できる。この弦長が丸め幅
 /// （[`COORD_ROUNDING_SAFETY`]）を下回る角度差では、外周・内周の始点と
 /// 終点が独立丸めにより同一座標に一致し、SVG `A`（elliptical arc）コマンド
-/// が退化して弧が描画されなくなる（イシュー #2079 codex-review 指摘:
+/// が退化して弧が描画されなくなる（例:
 /// カテゴリ値 `[100000, 99999]` で後者の弧が全周との差 `約 6.28e-5 rad` に
 /// もかかわらず既存の [`FULL_CIRCLE_EPSILON`]（`1e-9`）を外れ、最大値
 /// `99.999%` を表すバーが消える）。
@@ -724,7 +717,7 @@ pub fn radial_chart<'a>(
 
     for (i, category) in categories.iter().enumerate() {
         let (r_inner, r_outer) = ring_radii(i, r_inner_base, band, thickness);
-        // イシュー #2133 Cursor Bugbot 指摘是正: リング（カテゴリ）index
+        // リング（カテゴリ）index
         // を `bar`/`label` の共有識別子として使う（`category_legend` の
         // trigger `data-index` と同一語彙、`pie_chart`/`donut_chart` の
         // `data-index` 付与規約に合わせる）。
@@ -736,7 +729,7 @@ pub fn radial_chart<'a>(
             let mut track_attrs: Vec<(&str, &str)> =
                 vec![("data-scope", "radial-chart"), ("data-part", "track")];
             if identify_bars(props) {
-                // イシュー #2133 Cursor Bugbot 指摘是正: `track`
+                // `track`
                 // （リング全体の背景）にも `bar`/`label` と同じ
                 // `data-index` 共有識別子を付与する（同じ
                 // `show_tooltip` ゲート）。付与しないと非表示リングの
@@ -748,7 +741,7 @@ pub fn radial_chart<'a>(
                 track_attrs.push(("fill-rule", "evenodd"));
             }
             if category_hidden {
-                // イシュー #2133 Cursor Bugbot 指摘是正: `hidden_categories`
+                // `hidden_categories`
                 // に一致するリングは `track`（背景）も `bar`/`label` と
                 // 同じ条件で隠す（系列非表示 `hidden_series` は個々の
                 // `bar` のみが対象で `track` はリング全体の背景のため
@@ -785,7 +778,7 @@ pub fn radial_chart<'a>(
                 ("data-series", series.name.as_str()),
             ];
             if identify_bars(props) {
-                // イシュー #2133 Cursor Bugbot 指摘是正: `bar` への
+                // `bar` への
                 // `data-index` は tooltip 語彙（hit-area・#2129）と同じ
                 // ゲートで opt-in にする（`pie_chart`/`donut_chart` の
                 // segment と同じ規約、`category_legend` の trigger
@@ -798,7 +791,7 @@ pub fn radial_chart<'a>(
                 bar_attrs.push(("fill-rule", "evenodd"));
             }
             let series_hidden = props.hidden_series.contains(&series.name.as_str());
-            // イシュー #2134 codex-review 指摘是正: `bar` は `category`/
+            // `bar` は `category`/
             // `series` の非表示理由を独立に持ち得る唯一の要素（`track`/
             // `label` はカテゴリのみ、`crates/wasm-full/src/chart_range.rs`
             // モジュール doc参照）。融合済み `data-hidden` だけでは、
@@ -807,8 +800,8 @@ pub fn radial_chart<'a>(
             // `data-hidden-category`/`data-hidden-series` として別途
             // 出力する（`crates/wasm-full` の
             // `chart_range::decompose_declared_hidden` が読む契約、
-            // `crates/pre-styled-ui/src/charts/mod.rs` モジュール doc
-            // 「凡例トグルの SSR 構造」節参照）。`data-hidden` 自体と
+            // `crates/pre-styled-ui/src/charts/mod.rs` の
+            // 「期間切替・凡例トグルの SSR 構造」コメント参照）。`data-hidden` 自体と
             // 同じく `identify_bars` ゲートに関わらず常に出力する。
             if category_hidden {
                 bar_attrs.push(("data-hidden-category", ""));
@@ -833,7 +826,7 @@ pub fn radial_chart<'a>(
                 label_attrs.push(("data-index", cat_idx_str.as_str()));
             }
             if category_hidden {
-                // イシュー #2133 Cursor Bugbot 指摘是正: 非表示リングの
+                // 非表示リングの
                 // カテゴリ名ラベルも伝搬して隠す（`bar` の data-hidden
                 // 伝搬と同じ条件）。
                 label_attrs.push(("data-hidden", ""));
@@ -872,7 +865,7 @@ pub fn radial_chart<'a>(
     // `charts::tooltip` モジュール doc「配置規則」参照）。
     let entries = if props.show_tooltip {
         let mut entries = tooltip::entries_from_chart_data(data);
-        // イシュー #2129 codex-review 指摘: `single_series` かつ
+        // `single_series` かつ
         // `series.color` 未指定の場合、実描画色はカテゴリ index 基準の
         // 循環（`fill` 計算部の `series_color_var(i)` 分岐参照）だが、
         // `entries_from_chart_data` の既定は系列 index 基準（単一系列
@@ -991,8 +984,8 @@ mod tests {
         // トラック 2 本の両方が `evenodd` 分岐を通る。加えて `two_category_data`
         // はリング A（値 80）が `domain_max`（80）と一致する単独系列であり、
         // その `bar` 自体の角度幅も配置された `props` の全スイープと一致する
-        // ため同じ全周退化分岐を通る（`track`/`bar` 共通規則の実例）。イシュー
-        // #2129 codex-review 指摘の是正後は hit-area（`ring_segment_path` の
+        // ため同じ全周退化分岐を通る（`track`/`bar` 共通規則の実例）。
+        // hit-area（`ring_segment_path` の
         // `evenodd` 判定を `tooltip::hit_area_path` へ引き継ぐ）も 2 カテゴリ
         // 分（同じ全周ジオメトリ）が加わり、3 + 2 の計 5 に純増する。
         assert_eq!(html.matches(r#"fill-rule="evenodd""#).count(), 5);
@@ -1262,7 +1255,7 @@ mod tests {
         // オーバーフローして `inf` になりうる。`domain_max <= 0.0` だけでは
         // `inf` をすり抜けるため、合計自体の有限性チェックで拒否される
         // ことを固定する（`charts::pie::segment_angles` の同種回帰テストと
-        // 同型、イシュー #850 レビュー指摘の教訓）。
+        // 同型）。
         let data = ChartData::new(
             vec!["A".to_string()],
             vec![
@@ -1312,7 +1305,7 @@ mod tests {
 
     #[test]
     fn full_360_degree_range_with_large_angle_offset_renders_as_seamless_full_ring() {
-        // codex-review 指摘の回帰: start_angle_deg/end_angle_deg が
+        // 回帰: start_angle_deg/end_angle_deg が
         // ちょうど 360° の範囲でも巨大な絶対値（例: 1e10 付近）だと、
         // 各値を独立に `deg_to_rad` すると `to_radians()` の丸め誤差で
         // `end_rad - start_rad` が全周判定の許容誤差
@@ -1332,8 +1325,7 @@ mod tests {
 
     #[test]
     fn near_full_circle_bar_degenerate_by_coord_rounding_renders_as_seamless_full_ring() {
-        // codex-review 指摘の回帰（イシュー #2079、未解決スレッド
-        // PRRT_kwDOTarxgc6gb4Jv）: カテゴリ値を `[100000, 99999]` にすると
+        // 回帰: カテゴリ値を `[100000, 99999]` にすると
         // 後者（`domain_max` の `99.999%`）の弧が全周との差
         // `約 6.28e-5 rad` で `FULL_CIRCLE_EPSILON`（`1e-9`）の許容誤差を
         // 大きく外れ、全周判定分岐を通らない。しかしこの角度差は
@@ -1456,7 +1448,7 @@ mod tests {
 
     #[test]
     fn legend_opt_in_emits_data_index_even_when_tooltip_and_range_and_hidden_are_absent() {
-        // イシュー #2134 codex-review 指摘: `show_tooltip: false` のまま
+        // `show_tooltip: false` のまま
         // `legend`/`category_legend` を併設し、かつ初期状態は全カテゴリ
         // 表示（`hidden_categories`/`hidden_series` が空）・期間切替も
         // 使わない構成では、`legend: true` の明示的 opt-in がないと
@@ -1546,7 +1538,7 @@ mod tests {
         assert!(!render(&result.unwrap()).contains("data-hidden"));
     }
 
-    // イシュー #2133 Cursor Bugbot 指摘是正: `hidden_categories`（リング
+    // `hidden_categories`（リング
     // 単位の非表示）と `bar`/`label` の `data-index` 共有識別子。
 
     #[test]
@@ -1609,7 +1601,7 @@ mod tests {
         assert!(html[label_b_idx..label_b_idx + label_b_end].contains("data-hidden"));
     }
 
-    // イシュー #2133 Cursor Bugbot 指摘是正（追補）: `track`（リング背景）
+    // `track`（リング背景）
     // にも `bar`/`label` と同じ `data-index`/`data-hidden` 伝搬を検証する。
 
     #[test]
@@ -1719,7 +1711,7 @@ mod tests {
 
     #[test]
     fn bar_emits_per_dimension_origin_markers_independently_of_combined_data_hidden() {
-        // イシュー #2134 codex-review 指摘是正: `bar` はカテゴリ・系列
+        // `bar` はカテゴリ・系列
         // 双方の非表示理由を同時に持ち得る唯一の要素であり、融合済み
         // `data-hidden` に加えて次元単独の宣言 `data-hidden-category`/
         // `data-hidden-series` を出力することを検証する
