@@ -1,57 +1,46 @@
-//! `incentives-split-header` block（イシュー #3052。親トラッキングは
-//! #3024「Blocks 目的別パーツ拡充ツリー」配下）。対応表 ID は R1015（導入 2 列 + 特典 3 点）
-//! のみで、集約元は 1 件のため Demo は 1 形で足りる。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない。
+//! `incentives-split-header` block（親トラッキングは「Blocks 目的別パーツ拡充ツリー」配下）。
+//! 対応表 ID は R1015（導入 2 列 + 特典 3 点）のみで、集約元は 1 件のため Demo は 1 形で足りる。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `icon` の 4 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新規 UI 部品・外部依存は追加しない。
+//! `heading` / `text` / `image` / `icon` の 4 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新規 UI 部品・外部依存は
+//! 追加しない。
 //!
 //! # レイアウト
 //!
-//! 上段は 2 列（左: 見出し + 本文、右: 画像）、下段はアイコン付き特典
-//! 項目 3 点を横に並べる。md（48rem）未満は上段・下段とも 1 列に積む
-//! （`feature_three_column_icons` と同じブレークポイント判断、テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないためリテラル
-//! 値を直書きする）。
+//! 上段は 2 列（左: 見出し + 本文、右: 画像）、下段はアイコン付き特典項目 3 点を横に並べる。md（48rem）
+//! 未満は上段・下段とも 1 列に積む（`feature_three_column_icons` と同じブレークポイント判断、テーマの
+//! breakpoint トークンは `@media` 条件式の中では解決できないためリテラル値を直書きする）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、導入見出しは
-//! `HeadingLevel::H3`、特典項目の見出しはそれより 1 段下げて
-//! `HeadingLevel::H4` にする。
+//! ページ側が `## Demo` として `h2` を出すため、導入見出しは `HeadingLevel::H3`、特典項目の見出しは
+//! それより 1 段下げて `HeadingLevel::H4` にする。
 //!
 //! # アイコンを装飾扱いにする理由
 //!
-//! 項目見出し・説明が既に意味を伝えているため、装飾アイコンは
-//! [`IconProps::label`] を `None` にする（`feature_three_column_icons::
-//! geo_icon` と同型の判断）。自作の単純な幾何パスのみを使い、lucide 等の
+//! 項目見出し・説明が既に意味を伝えているため、装飾アイコンは [`IconProps::label`] を `None` にする
+//! （`feature_three_column_icons::geo_icon` と同型）。自作の単純な幾何パスのみを使い、lucide 等の
 //! 著作物は複製しない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading`/`styled_text::text`/`image::image`/`icon::icon` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-incentives-split-header-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため `.blocks-incentives-split-header-*`
-//! クラスセレクタを使う。レイアウト root の class
-//! （`blocks-incentives-split-header-layout`）は [`Block::demo_class`]
-//! （`blocks-incentives-split-header`）とは意図的に別名にする（先行 block
-//! で得た Bugbot 教訓の踏襲）。
+//! `heading::heading`/`styled_text::text`/`image::image`/`icon::icon` は `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
+//! `data-blocks-incentives-split-header-*` 属性で渡す。素の `div` には `class` が効くため
+//! `.blocks-incentives-split-header-*` クラスセレクタを使う。レイアウト root の class
+//! （`blocks-incentives-split-header-layout`）は [`Block::demo_class`]（`blocks-incentives-split-header`）
+//! と意図的に別名にする。
 //!
 //! # `<form>` を持たない・依存追加なし
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成
-//! プレースホルダー SVG のみを使い、`alt=""`（装飾扱い）で出力する
-//! （`data:` URI は使わない）。新規 UI 部品・新規外部クレート依存は追加
-//! しない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例である。文言はすべて架空（実企業名・実クレデンシャル・PII を
+//! 含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみを使い、
+//! `alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。新規 UI 部品・新規外部クレート依存は
+//! 追加しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -313,10 +302,10 @@ mod tests {
         assert!(LAYOUT_CSS.contains("repeat(3, minmax(0, 1fr))"));
     }
 
-    /// 画像が列幅まで拡大されること（PR #3507 レビュー指摘: `image` 部品の
-    /// 既定 CSS は `max-width: 100%` のみで `width` を持たないため、親に
-    /// `min-width: 0` があっても同梱 SVG（幅固定）はサムネイルサイズの
-    /// ままになり split レイアウトを満たさない）。
+    /// 画像が列幅まで拡大されること（`image` 部品の既定 CSS は
+    /// `max-width: 100%` のみで `width` を持たないため、親に `min-width: 0` が
+    /// あっても同梱 SVG（幅固定）はサムネイルサイズのままになり split
+    /// レイアウトを満たさない）。
     #[test]
     fn layout_css_stretches_image_to_column_width() {
         assert!(
@@ -325,7 +314,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（`feature_three_column_icons` と同じ Bugbot 教訓の固定）。
+    /// 現れること（`feature_three_column_icons` と同じ固定）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

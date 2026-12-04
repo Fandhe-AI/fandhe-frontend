@@ -1,71 +1,56 @@
-//! `checkout-wizard-steps` block（イシュー #3045、親トラッキングは #2730 系）。
-//! 購入手続き画面を「メール → 住所 → 配送 → 支払い」の 4 段ステップ式
-//! ウィザードとして見せる合成例。`checkout-form-summary-split`（#3042）が
-//! 1 画面完結の 2 カラム構成であるのに対し、本 block は 1 画面 1 段の段階
-//! 遷移型という別レイアウト方針の併記例にあたる。
+//! `checkout-wizard-steps` block。購入手続き画面を「メール → 住所 → 配送 → 支払い」の 4 段ステップ式
+//! ウィザードとして見せる合成例。`checkout-form-summary-split` が 1 画面完結の 2 カラム構成であるのに
+//! 対し、本 block は 1 画面 1 段の段階遷移型という別レイアウト方針の併記例にあたる。
 //!
 //! # 使用部品
 //!
-//! `steps`（段表示・現在ステップ切り替え）/ `field` + `input`（メール・
-//! 住所入力）/ `button`（前へ・次へ）/ `separator`（本文とアクション行の
-//! 区切り）/ `item`（注文サマリ・配送方法・支払い方法の静的な行表示）の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `steps`（段表示・現在ステップ切り替え）/ `field` + `input`（メール・住所入力）/ `button`（前へ・
+//! 次へ）/ `separator`（本文とアクション行の区切り）/ `item`（注文サマリ・配送方法・支払い方法の
+//! 静的な行表示）の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 対応表 ID
 //!
-//! 参照は対応表 ID R0430 の 1 件のみ（主参照と集約元が同一）。参照元の
-//! 文言・配色・アイコンは一切持ち込まず、デモ文言・ダミーデータは独自に
-//! 書く（`_/blocks-intake/` の参照ファイルは本 worktree から読めないため、
-//! 忠実度の突合は行わない。`docs/design/docs-site-blocks-section.md` §19）。
+//! 参照は対応表 ID R0430 の 1 件のみ（主参照と集約元が同一）。参照元の文言・配色・アイコンは持ち込まず、
+//! デモ文言・ダミーデータは独自に書く（`_/blocks-intake/` の参照ファイルは本 worktree から読めない
+//! ため忠実度の突合は行わない。`docs/design/docs-site-blocks-section.md` §19）。
 //!
 //! # `<form>` を持たない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo は `<form>` を出力しない静的な合成例である。
-//! ボタンはすべて [`button::button`] の既定 `type="button"` のまま用い、
-//! 送信先・送信処理を一切持たない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! `<form>` を出力しない静的な合成例である。ボタンはすべて [`button::button`] の既定
+//! `type="button"` のままで、送信先・送信処理を持たない。
 //!
 //! # steps 上部ナビを `trigger` ボタンにしない理由
 //!
-//! `steps::trigger` は実 `<button>` であり、無 JS の docs サイトでは押しても
-//! 何も起きない dead control になる（`settings_webhook_wizard`/
-//! `onboarding_centered_steps` と同型の判断）。番号・ラベルは `item` 直下へ
-//! [`step_item`] で静的に組み立て、現在ステップの強調は pre-styled の
-//! `data-state="current"` スタイルと `aria-current="step"`（`item` へ直接
-//! 付与）に任せる。
+//! `steps::trigger` は実 `<button>` であり、無 JS の docs サイトでは押しても何も起きない dead control
+//! になる（`settings_webhook_wizard`/`onboarding_centered_steps` と同型）。番号・ラベルは `item` 直下へ
+//! [`step_item`] で静的に組み立て、現在ステップの強調は pre-styled の `data-state="current"` スタイルと
+//! `aria-current="step"`（`item` へ直接付与）に任せる。
 //!
 //! # 支払い段にカード番号入力欄を置かない理由
 //!
-//! 購入手続きの見た目を持つ合成例が決済情報収集フォームへ流用できないよう、
-//! 支払い方法は [`item::root`] による静的な一覧表示（方法名 + 説明文）に
-//! 留め、`<input>` やカード番号・CVC の入力欄・`autocomplete="cc-*"` は
-//! 持ち込まない（モジュール doc「セキュリティ不変条件」節 A04 対応、
-//! `checkout_form_summary_split` の `card_form_footer` と同じ判断）。
+//! 購入手続きの見た目を持つ合成例が決済情報収集フォームへ流用できないよう、支払い方法は
+//! [`item::root`] による静的な一覧表示（方法名 + 説明文）に留め、`<input>` やカード番号・CVC の
+//! 入力欄・`autocomplete="cc-*"` は持ち込まない（モジュール doc「セキュリティ不変条件」節 A04 対応、
+//! `checkout_form_summary_split` の `card_form_footer` と同じ）。
 //!
 //! # 1 段目のみ表示する仕組み（静的表示の既定のまま）
 //!
-//! 現在ステップの判定・`hidden` 属性の付与は [`fandhe_frontend_headless_ui::
-//! steps::Steps::content`] が担う（`index == step` のときのみ表示状態、他は
-//! `hidden` 属性を自動付与）。本 Demo は JS ハイドレーションを行わないため
-//! `Steps::new(4, 0, Orientation::Horizontal)` で固定し、1 段目（メール）を
-//! 常に現在ステップとして描画する。「前へ」ボタンは 1 段目のみ
-//! `ButtonProps::disabled` で無効化する（遷移前の静的な初期状態を示す）。
-//! 「次へ」ボタンは遷移処理を持たないため常に `ButtonProps::disabled` で
-//! 無効化し、無反応な操作可能ボタンに見せない（`settings_webhook_wizard`
-//! と同型の判断、PR #3501 レビュー対応）。
+//! 現在ステップの判定・`hidden` 属性の付与は [`fandhe_frontend_headless_ui::steps::Steps::content`]
+//! が担う（`index == step` のときのみ表示状態、他は `hidden` を自動付与）。JS ハイドレーションを
+//! 行わないため `Steps::new(4, 0, Orientation::Horizontal)` で固定し、1 段目（メール）を常に現在
+//! ステップとして描画する。「前へ」ボタンは 1 段目のみ `ButtonProps::disabled` で無効化する
+//! （遷移前の静的な初期状態）。「次へ」ボタンは遷移処理を持たないため常に `ButtonProps::disabled`
+//! で無効化し、無反応な操作可能ボタンに見せない（`settings_webhook_wizard` と同型）。
 //!
 //! # 狭幅でステップラベルを番号のみへ切り替える理由
 //!
-//! Demo 枠の実幅はビューポート幅と一致しないため、`@media` ではなく
-//! `@container`（コンテナ名 `blocks-checkout-wizard-steps`）で判定する
-//! （`checkout_form_summary_split` と同型の判断）。`display: none` では
-//! トリガーのアクセシブルネーム（番号 + ラベルの結合テキスト）が失われる
-//! ため使わず、`fandhe_frontend_pre_styled_ui::visually_hidden` と同じ
-//! `position: absolute; clip: rect(0, 0, 0, 0);` 系の規則でラベルを視覚的に
-//! のみ隠す（`layout_css_is_safe_and_collapses_labels_on_narrow_container`
-//! が固定する）。
+//! Demo 枠の実幅はビューポート幅と一致しないため、`@media` ではなく `@container`
+//! （コンテナ名 `blocks-checkout-wizard-steps`）で判定する（`checkout_form_summary_split` と同型）。
+//! `display: none` ではトリガーのアクセシブルネーム（番号 + ラベルの結合テキスト）が失われるため使わず、
+//! `fandhe_frontend_pre_styled_ui::visually_hidden` と同じ `position: absolute; clip: rect(0, 0, 0, 0);`
+//! 系の規則でラベルを視覚的にのみ隠す（`layout_css_is_safe_and_collapses_labels_on_narrow_container` が固定する）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

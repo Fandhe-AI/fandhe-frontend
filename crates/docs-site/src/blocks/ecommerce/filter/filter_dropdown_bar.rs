@@ -1,98 +1,78 @@
-//! `filter-dropdown-bar` block（イシュー #3046。親トラッキング #3024
-//! 「Blocks EC」配下、Ecommerce / Filter カテゴリ）。主参照
-//! R0815（中央見出し + 4 フィルタ）・集約元 R0816（左見出し + 3 フィルタ +
-//! 件数バッジ）を対応表 ID とする合成例。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`settings_export_data.rs` と同じ扱い）。
+//! `filter-dropdown-bar` block（Ecommerce / Filter カテゴリ）。主参照 R0815（中央見出し + 4 フィルタ）・
+//! 集約元 R0816（左見出し + 3 フィルタ + 件数バッジ）を対応表 ID とする合成例。`_/blocks-intake/` の
+//! 対応ファイルは本 worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
+//! （`settings_export_data.rs` と同じ扱い）。
 //!
 //! # 構成（見出し + 並び替えメニュー + フィルタ群の横バー）
 //!
-//! 見出し（`heading`）の下に、並び替え `menu`（常時閉）と商品フィルタ
-//! （`popover`）を横一列に並べたバーを 3 variant 分並記する。
+//! 見出し（`heading`）の下に、並び替え `menu`（常時閉）と商品フィルタ（`popover`）を横一列に並べた
+//! バーを 3 variant 分並記する。
 //!
-//! - `centered`（R0815）: 中央寄せ見出し + 4 フィルタ（カテゴリ / 色 /
-//!   サイズ / 素材）。「色」フィルタの popover を開いた状態にし、
-//!   checkbox 5 件のうち 1 件をチェック済みにする。件数バッジは付けない。
-//! - `left`（R0816）: 左寄せ見出し + 3 フィルタ（カテゴリ / 色 / サイズ）。
-//!   「サイズ」フィルタの popover を開いた状態にし、checkbox 一覧のうち
-//!   2 件をチェック済みにする。「サイズ」トリガーへ選択件数バッジ
+//! - `centered`（R0815）: 中央寄せ見出し + 4 フィルタ（カテゴリ / 色 / サイズ / 素材）。「色」フィルタの
+//!   popover を開いた状態にし、checkbox 5 件のうち 1 件をチェック済みにする。件数バッジは付けない。
+//! - `left`（R0816）: 左寄せ見出し + 3 フィルタ（カテゴリ / 色 / サイズ）。「サイズ」フィルタの popover を
+//!   開いた状態にし、checkbox 一覧のうち 2 件をチェック済みにする。「サイズ」トリガーへ選択件数バッジ
 //!   （`badge`、値は checkbox のチェック数と一致させる）を付ける。
-//! - `narrow`（R0816 の構成を `max-inline-size: 22rem` のシェルで再現）:
-//!   `@container` によりフィルタ群を非表示にし、代わりに「フィルタ」
-//!   ボタン 1 個 + 件数バッジを表示する（「狭い幅ではフィルタ群を 1 つの
+//! - `narrow`（R0816 の構成を `max-inline-size: 22rem` のシェルで再現）: `@container` によりフィルタ群を
+//!   非表示にし、代わりに「フィルタ」ボタン 1 個 + 件数バッジを表示する（「狭い幅ではフィルタ群を 1 つの
 //!   ボタンに畳む」要件の実演）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `menu` / `popover` / `checkbox` / `button` / `badge` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `menu` / `popover` / `checkbox` / `button` / `badge` の 6 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # 静的表示（無 JS、トリガーはすべて `disabled: true`）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、Demo は開閉状態を
-//! 固定描画する（[`super::super::super::application::auth::
-//! auth_dropdown_panel`] と同じ判断）。並び替えメニュー・各フィルタの
-//! トリガー・畳みボタンはいずれも押しても何も起きないため
-//! `disabled: true`（ネイティブ `disabled` + `aria-disabled="true"`）にし、
-//! [`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで中和して通常状態と
-//! 同じ見た目に保つ。
+//! docs サイトは JS ハイドレーションを行わないため、Demo は開閉状態を固定描画する
+//! （[`super::super::super::application::auth::auth_dropdown_panel`] と同じ判断）。並び替えメニュー・
+//! 各フィルタのトリガー・畳みボタンは押しても何も起きないため `disabled: true`
+//! （ネイティブ `disabled` + `aria-disabled="true"`）にし、[`LAYOUT_CSS`] の `[data-disabled]` 複合
+//! セレクタで中和して通常状態と同じ見た目に保つ。
 //!
 //! # checkbox をネイティブ `disabled` にする理由
 //!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では無 JS でもクリックで `checked` がネイティブに切り替わり、
-//! SSR 固定の `control`/`indicator` 見た目と食い違う
-//! （`settings_export_data.rs` と同型の判断）。全 checkbox へ
-//! `disabled: true` を共有し、[`LAYOUT_CSS`] で中和しない（無効な操作である
-//! ことを視覚的にも示す）。
+//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled` を渡さないと無 JS でも
+//! クリックで `checked` がネイティブに切り替わり、SSR 固定の `control`/`indicator` 見た目と食い違う
+//! （`settings_export_data.rs` と同型）。全 checkbox へ `disabled: true` を共有し、[`LAYOUT_CSS`] で
+//! 中和しない（無効な操作であることを視覚的にも示す）。
 //!
 //! # 3 variant を並べる理由と `@container` の閾値の根拠
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`（コンテナ
-//! クエリ）で判定する。`[data-blocks-filter-dropdown-bar-shell]` へ
-//! `container-type: inline-size` を宣言し、閾値を `30rem`
-//! （`max-width: 29.99rem`）とする。docs サイトの `.docs-content` は最大幅
-//! 46rem のため、`centered`/`left`（`max-inline-size` 未指定）はこの条件を
-//! 満たさず通常のフィルタ群表示のまま、`narrow`（`max-inline-size: 22rem`
-//! 固定）は確実にこの条件を満たして畳み表示へ切り替わる
-//! （[`super::super::super::application::auth::auth_dropdown_panel`] と
-//! 同型のインスタンス分離パターン）。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。
+//! `[data-blocks-filter-dropdown-bar-shell]` へ `container-type: inline-size` を宣言し、閾値を `30rem`
+//! （`max-width: 29.99rem`）とする。`.docs-content` は最大幅 46rem のため、`centered`/`left`
+//! （`max-inline-size` 未指定）はこの条件を満たさず通常のフィルタ群表示のまま、`narrow`
+//! （`max-inline-size: 22rem` 固定）は確実に満たして畳み表示へ切り替わる
+//! （[`super::super::super::application::auth::auth_dropdown_panel`] と同型のインスタンス分離パターン）。
 //!
 //! # id と ARIA の一意性
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-filter-dropdown-bar-{sort-trigger,sort-menu,<filter>-trigger,
-//! <filter>-panel}-{variant}` の形で variant ごとに一意にする
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` 参照）。
-//! 閉じたフィルタの `popover::trigger` は `aria-controls` に `None` を渡し、
-//! 存在しないパネルを参照しない（未描画のパネル id への参照切れ防止）。
+//! `id`/`aria-controls`/`aria-labelledby` は `blocks-filter-dropdown-bar-{sort-trigger,sort-menu,
+//! <filter>-trigger,<filter>-panel}-{variant}` の形で variant ごとに一意にする
+//! （`crates/docs-site/tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
+//! 参照）。閉じたフィルタの `popover::trigger` は `aria-controls` に `None` を渡し、存在しないパネルを
+//! 参照しない。
 //!
 //! # 高さ予約
 //!
-//! `.blocks-demo` は横方向のみ `overflow-x: auto` で縦方向は自然な高さに
-//! 確定するため、絶対配置される開いた popover の `content`/`positioner`
-//! がシェル外へはみ出すと縦方向にクリップされる
-//! （`auth_dropdown_panel` と同じ教訓）。
-//! `[data-blocks-filter-dropdown-bar-shell]` へ `min-block-size: 20rem` を
-//! 宣言して高さを確保する。
+//! `.blocks-demo` は横方向のみ `overflow-x: auto` で縦方向は自然な高さに確定するため、絶対配置される
+//! 開いた popover の `content`/`positioner` がシェル外へはみ出すと縦方向にクリップされる
+//! （`auth_dropdown_panel` と同じ）。`[data-blocks-filter-dropdown-bar-shell]` へ
+//! `min-block-size: 20rem` を宣言して高さを確保する。
 //!
 //! # 見出しレベル
 //!
-//! `heading::heading(HeadingLevel::H3, ..)` を使う。Demo 内に `h1`/`h2` を
-//! 出さない（ページの `h1`・`## Demo` 見出しとの重複を避けるため、
-//! `settings_export_data.rs` と同じ判断）。
+//! `heading::heading(HeadingLevel::H3, ..)` を使う。Demo 内に `h1`/`h2` を出さない
+//! （ページの `h1`・`## Demo` 見出しとの重複を避けるため、`settings_export_data.rs` と同じ）。
 //!
 //! # `<form>` を持たない・フィルタ処理を持たない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。すべてのトリガー・ボタンは `button`/`popover::trigger`/
-//! `menu::trigger` の既定 `type="button"` のまま用い、`href="#"`・
-//! `data:` URI・`mailto:` は使わない。文言はすべて架空のカテゴリ名・
-//! フィルタ値であり、実在の商品・企業・PII は含まない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例である。すべてのトリガー・ボタンは
+//! `button`/`popover::trigger`/`menu::trigger` の既定 `type="button"` のままで、`href="#"`・`data:` URI・
+//! `mailto:` は使わない。文言はすべて架空のカテゴリ名・フィルタ値であり、実在の商品・企業・PII は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -536,49 +516,33 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `filter_dropdown_bar` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。`--fandhe-*` トークンのみ使用し、
-/// 生値は幅・rem 指定のみに限る。
+/// `filter_dropdown_bar` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
+/// `--fandhe-*` トークンのみ使用し、生値は幅・rem 指定のみに限る。
 ///
 /// # シェルの高さ確保・popover recipe を上書きする詳細度
 ///
-/// モジュール doc「高さ予約」節参照。popover/menu/button recipe の disabled
-/// state（`[data-scope="..."][data-part="trigger"または"root"][data-disabled]`、
-/// 詳細度 `(0,3,0)`）を上書きするため、`data-scope`/`data-part` を含む複合
-/// セレクタへ block 固有属性を追加して常に 1 個以上上回る詳細度にする
-/// （`auth_dropdown_panel.rs` と同じ判断）。畳みボタン
-/// （[`collapsed_filter_button`]）は button recipe（`data-part="root"`）の
-/// ため、同じ理由で `[data-scope="button"][data-part="root"]` を併記する。
+/// モジュール doc「高さ予約」節参照。popover/menu/button recipe の disabled state
+/// （`[data-scope="..."][data-part="trigger"または"root"][data-disabled]`、詳細度 `(0,3,0)`）を上書き
+/// するため、`data-scope`/`data-part` を含む複合セレクタへ block 固有属性を追加して常に上回る詳細度に
+/// する（`auth_dropdown_panel.rs` と同じ）。畳みボタン（[`collapsed_filter_button`]）は button recipe
+/// （`data-part="root"`）のため `[data-scope="button"][data-part="root"]` を併記する。
 ///
 /// # 開いた popover の配置
 ///
-/// popover recipe 既定は `positioner { left: 0; top: 100%; }` のため、右端
-/// に近いフィルタのトリガーからだと水平オーバーフローし得る。`right: 0;
-/// left: auto;` へ上書きしトリガー右揃えにする。`content` は
-/// `inline-size: 14rem` の固定幅で checkbox 一覧を縦並びにする。
-/// positioner の上書きセレクタは `[data-blocks-filter-dropdown-bar-positioner]`
-/// （[`open_filter`] が付与）を併記して本 block 固有の popover インスタンス
-/// へ限定する。block 固有属性なしの `[data-scope="popover"][data-part=
-/// "positioner"]` は `assets/blocks.css` へ全 block 共通で連結されるため、
-/// 他 block の popover 配置（既定の左揃え）まで右揃えへ書き換えてしまう
-/// （Codex P1 指摘の是正）。
+/// popover recipe 既定は `positioner { left: 0; top: 100%; }` で、右端に近いトリガーからだと水平
+/// オーバーフローし得る。`right: 0; left: auto;` へ上書きしトリガー右揃えにする。`content` は
+/// `inline-size: 14rem` の固定幅で checkbox 一覧を縦並びにする。positioner の上書きは
+/// `[data-blocks-filter-dropdown-bar-positioner]`（[`open_filter`] が付与）を併記して本 block の
+/// popover に限定する（属性なしだと `assets/blocks.css` へ全 block 共通で連結され、他 block の
+/// 既定の左揃えまで書き換える）。
 ///
 /// # `@container` の閾値（`narrow` variant 限定）
 ///
-/// モジュール doc「3 variant を並べる理由と `@container` の閾値の根拠」節
-/// 参照。`30rem` 未満でフィルタ群を非表示にし畳みボタンを表示する。この
-/// 非表示規則は `[data-blocks-filter-dropdown-bar-frame="narrow"]` を
-/// 持つ variant へ限定する。畳みボタン（[`collapsed_filter_button`]）を
-/// 持たない `centered`/`left` variant まで適用すると、Demo 枠が 30rem
-/// 未満になった際にフィルタ群が代替操作なしに消える（Codex P1 指摘の
-/// 是正）。限定の付け方は、コンテナ自身（`[data-blocks-filter-dropdown-
-/// bar-shell]`）を祖先セレクタに含めず、`frame="narrow"` を
-/// `[data-blocks-filter-dropdown-bar-filters]`（畳み対象の子要素）自身へ
-/// 直接付与して判定する（コンテナクエリは対象要素の祖先コンテナを評価する
-/// 仕様のため、コンテナ自身を祖先セレクタの一部にする記法は紛らわしく、
-/// 子要素自身に属性を持たせたほうが「このコンテナがこの条件を満たす」と
-/// 「この子要素を対象にする」を分離でき明確、という判断。Codex P1
-/// 指摘の是正）。
+/// モジュール doc「3 variant を並べる理由と `@container` の閾値の根拠」節参照。`30rem` 未満でフィルタ群を
+/// 非表示にし畳みボタンを表示する。畳みボタンを持たない `centered`/`left` で非表示になると代替操作なしに
+/// 消えるため、`frame="narrow"` を畳み対象の子要素 `[data-blocks-filter-dropdown-bar-filters]` 自身へ
+/// 付与して判定し、コンテナ自身（`[data-blocks-filter-dropdown-bar-shell]`）は祖先セレクタに含めない
+/// （コンテナクエリは祖先コンテナを評価するため、子要素自身に属性を持たせるほうが明確）。
 const LAYOUT_CSS: &str = "\
 .blocks-filter-dropdown-bar-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n}\n\
 .blocks-filter-dropdown-bar-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -750,9 +714,9 @@ mod tests {
     /// `@container` 内のフィルタ群非表示セレクタが、コンテナ自身
     /// （`[data-blocks-filter-dropdown-bar-shell]`）を祖先セレクタに
     /// 含めず、畳み対象の子要素（`[data-blocks-filter-dropdown-bar-filters]`）
-    /// 自身の `frame="narrow"` 属性のみで判定すること（Codex P1 指摘の
-    /// 是正。祖先コンテナ自身をセレクタへ含める記法は、コンテナクエリが
-    /// 祖先コンテナを評価する仕様と紛らわしいため採らない）。
+    /// 自身の `frame="narrow"` 属性のみで判定すること（祖先コンテナ自身を
+    /// セレクタへ含める記法は、コンテナクエリが祖先コンテナを評価する仕様と
+    /// 紛らわしいため採らない）。
     #[test]
     fn narrow_hide_selector_targets_filters_child_directly() {
         assert!(LAYOUT_CSS.contains(

@@ -1,56 +1,47 @@
-//! `incentives-inline-strip` block（イシュー #3051。親トラッキングは #2088
-//! 「Blocks セクション」）。アイコンと短いタイトルの組を横一行に並べた、
-//! ショップ特典紹介の帯（free shipping / returns / secure payment 等でよく
-//! 見る構成）の合成例。
+//! `incentives-inline-strip` block（親トラッキングは「Blocks セクション」）。アイコンと短いタイトルの組を
+//! 横一行に並べた、ショップ特典紹介の帯（free shipping / returns / secure payment 等でよく見る構成）の
+//! 合成例。
 //!
 //! # 使用部品
 //!
-//! `icon` / `text` / `visually-hidden` の 3 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新規 UI 部品・外部依存は追加しない。
+//! `icon` / `text` / `visually-hidden` の 3 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新規 UI 部品・外部依存は
+//! 追加しない。
 //!
 //! # 2 インスタンスへの統合
 //!
-//! - **A**: 広い幅では中央寄せ、収まらなければ自然に折り返す
-//!   （`flex-wrap: wrap` + `justify-content: center`）
-//! - **B**: 1 行のまま並べ、はみ出した分は横スクロールで見せる
-//!   （`flex-wrap: nowrap` + `overflow-x: auto`）
+//! - **A**: 広い幅では中央寄せ、収まらなければ自然に折り返す（`flex-wrap: wrap` + `justify-content: center`）
+//! - **B**: 1 行のまま並べ、はみ出した分は横スクロールで見せる（`flex-wrap: nowrap` + `overflow-x: auto`）
 //!
 //! # アイコンを装飾扱いにする理由
 //!
-//! 各項目のタイトルが既に意味を伝えているため、装飾アイコンは
-//! [`IconProps::label`] を `None` にし `aria-hidden="true"` にする
-//! （`feature_three_column_icons::geo_icon` と同型の判断）。自作の単純な
-//! 幾何パスのみを使い、lucide 等の既存アイコンは複製しない。
+//! 各項目のタイトルが既に意味を伝えているため、装飾アイコンは [`IconProps::label`] を `None` にし
+//! `aria-hidden="true"` にする（`feature_three_column_icons::geo_icon` と同型）。自作の単純な幾何パスのみを
+//! 使い、lucide 等の既存アイコンは複製しない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `icon::icon`/`styled_text::text`/`visually_hidden::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-incentives-inline-strip-*` 属性で渡す。素の `div`/`ul` には
-//! `class` がそのまま効くため `.blocks-incentives-inline-strip-*`
-//! クラスセレクタを使う。レイアウト root の class
-//! （`blocks-incentives-inline-strip-layout`）は [`Block::demo_class`]
-//! （`blocks-incentives-inline-strip`）とは意図的に別名にする（先行 block で
-//! 得た Bugbot 教訓の踏襲）。
+//! `icon::icon`/`styled_text::text`/`visually_hidden::root` は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
+//! `data-blocks-incentives-inline-strip-*` 属性で渡す。素の `div`/`ul` には `class` が効くため
+//! `.blocks-incentives-inline-strip-*` クラスセレクタを使う。レイアウト root の class
+//! （`blocks-incentives-inline-strip-layout`）は [`Block::demo_class`]（`blocks-incentives-inline-strip`）
+//! と意図的に別名にする。
 //!
 //! # 横スクロール枠のアクセシビリティ
 //!
-//! B インスタンスの横スクロール枠は `tabindex="0"` + `role="region"` +
-//! `aria-label` を持ち、マウス操作に依存せずキーボードから矢印キーで
-//! スクロールできる（WCAG 2.1.1 Keyboard）。
+//! B インスタンスの横スクロール枠は `tabindex="0"` + `role="region"` + `aria-label` を持ち、マウス操作に
+//! 依存せずキーボードから矢印キーでスクロールできる（WCAG 2.1.1 Keyboard）。
 //!
 //! # 見出しのない帯への導入文（`visually-hidden`）
 //!
-//! 帯に見える `h2`/`h3` 等の見出しはないため、各インスタンスの先頭へ
-//! `visually_hidden::root` でスクリーンリーダー向けの導入文を置く。
+//! 帯に見える `h2`/`h3` 等の見出しはないため、各インスタンスの先頭へ `visually_hidden::root` で
+//! スクリーンリーダー向けの導入文を置く。
 //!
 //! # `<form>` を持たない・依存追加なし
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例である。文言はすべて架空（実企業名・実クレデンシャル・PII を
 //! 含まない）。新規 UI 部品・新規外部クレート依存は追加しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -234,35 +225,26 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `incentives_inline_strip` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。セレクタは
-/// `.blocks-incentives-inline-strip-*` と `[data-blocks-incentives-inline-
-/// strip-*]` のみを用い、他 block や部品の素のセレクタへ影響させない
-/// （`feature_three_column_icons` と同じ名前空間分離）。ブレークポイントの
-/// リテラル 48rem は `recipe::Breakpoint::Md`（768px）と一致させる（テーマの
-/// breakpoint トークンは `@media` 条件の中では解決できないため）。
+/// `incentives_inline_strip` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
+/// セレクタは `.blocks-incentives-inline-strip-*` と `[data-blocks-incentives-inline-strip-*]` のみを用い、
+/// 他 block や部品の素のセレクタへ影響させない（`feature_three_column_icons` と同じ名前空間分離）。
+/// ブレークポイントのリテラル 48rem は `recipe::Breakpoint::Md`（768px）と一致させる
+/// （テーマの breakpoint トークンは `@media` 条件の中では解決できないため）。
 ///
-/// `list`（`ul`）/`item`（`li`）は、素の `.blocks-incentives-inline-strip-*`
-/// 単一クラス（詳細度 (0,1,0)/(0,1,1)）のみで宣言すると、サイト共通
-/// typography（`site_theme.rs` の `.docs-content ul`/`.docs-content li`、
-/// いずれも詳細度 (0,1,1)）に負けてビュレット/パディング/`margin-block` が
-/// 復活する（`settings_integrations_list` と同型の Bugbot 指摘、PR #3506）。
-/// `.blocks-incentives-inline-strip-instance` を祖先に持つ子孫セレクタへ
-/// 書き換えてクラス数を 2 に増やし（詳細度 (0,2,0)）確実に上回る
-/// （A/B 両インスタンスで `list`/`item` の祖先に当たるため、`scroller`
-/// を挟む B 側も同じ祖先セレクタで届く）。`item` には `margin: 0` も明示
-/// する（`margin-block` のみ上書きすると `.docs-content li` の既定値が
-/// `margin-inline` 側で残り得るため、折り返し時に `gap` 以上の余分な縦
-/// 余白が生じないよう両軸をまとめてリセットする、Bugbot Low 指摘 PR #3506）。
+/// `list`（`ul`）/`item`（`li`）を素の単一クラス（詳細度 (0,1,0)/(0,1,1)）で宣言すると、サイト共通
+/// typography（`site_theme.rs` の `.docs-content ul`/`.docs-content li`、詳細度 (0,1,1)）に負けて
+/// ビュレット/パディング/`margin-block` が復活する（`settings_integrations_list` と同型）。
+/// `.blocks-incentives-inline-strip-instance` を祖先に持つ子孫セレクタ（詳細度 (0,2,0)）にして確実に
+/// 上回る（`scroller` を挟む B 側も同じ祖先セレクタで届く）。`item` には `margin: 0` も明示する
+/// （`margin-block` のみ上書きすると `.docs-content li` の既定値が `margin-inline` 側で残り得るため、
+/// 折り返し時に `gap` 以上の余分な縦余白が生じないよう両軸をまとめてリセットする）。
 ///
-/// スクロール変種の中央寄せ（48rem 以上）は `justify-content: center` では
-/// なく `safe center` を使う（CSS Box Alignment の `safe`/`unsafe` キー
-/// ワード）。狭い表示領域・文字拡大等で項目群が `.blocks-demo`/
-/// `.docs-content` の表示幅を超えると、`center` のままでは先頭側の項目が
-/// スクロール開始位置より左へ配置され `overflow-x: auto` でも到達できず
-/// 読めなくなる（Codex P1 指摘、PR #3506）。`safe center` は中央寄せが
-/// コンテナをはみ出す場合のみ `start` 相当へ自動フォールバックするため、
-/// 収まる場合は中央寄せ・はみ出す場合は先頭揃えを 1 プロパティで両立する。
+/// スクロール変種の中央寄せ（48rem 以上）は `justify-content: center` ではなく `safe center` を使う
+/// （CSS Box Alignment の `safe`/`unsafe` キーワード）。項目群が `.blocks-demo`/`.docs-content` の
+/// 表示幅を超えると、`center` のままでは先頭側の項目がスクロール開始位置より左へ配置され
+/// `overflow-x: auto` でも到達できず読めなくなる。`safe center` は中央寄せがコンテナをはみ出す場合のみ
+/// `start` 相当へ自動フォールバックするため、収まる場合は中央寄せ・はみ出す場合は先頭揃えを
+/// 1 プロパティで両立する。
 const LAYOUT_CSS: &str = "\
 .blocks-incentives-inline-strip-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n}\n\
 .blocks-incentives-inline-strip-instance {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\
@@ -344,7 +326,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（`feature_three_column_icons` と同じ Bugbot 教訓の固定）。
+    /// 現れること（`feature_three_column_icons` と同じ固定）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
