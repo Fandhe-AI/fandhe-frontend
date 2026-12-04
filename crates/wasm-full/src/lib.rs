@@ -2,11 +2,9 @@
 //!
 //! REQ-11（`docs/spec/04-requirements.md`）が既定とする「クライアントの
 //! イベント処理・DOM 更新を Rust + WASM の safe な範囲に収める」方式の
-//! 実装クレート。TASK-11.2 は 4 分割サブタスク（アーキテクチャ設計 #74・
-//! イベント処理 #75・DOM 更新 #76・既定実装化と統合 #77）で構成される。
+//! 実装クレート。
 //!
-//! 本コミット時点（TASK-11.2b・#75／TASK-11.2c・#76／TASK-11.4b・#83／
-//! TASK-11.2d・#77 マージ済み）では [`events`]（イベント委譲配線）・
+//! 本クレートは [`events`]（イベント委譲配線）・
 //! [`dom::render_component_html`]（DOM 非依存の描画純粋関数）・[`hydration`]
 //! （`data-hydrate-*` 属性からの状態復元、`docs/api/hydration-state-format.md`
 //! 第 5 節）に加え、`Runtime`（`mount`/`hydrate` の公開 API・`set_inner_html`
@@ -26,7 +24,7 @@
 //! （`docs/design/wasm-full-architecture.md` 第 3.3 節、`#[wasm_bindgen]` はジェネリクスを
 //! エクスポートできないため `Runtime<C>` はここで具象化しない）。
 //!
-//! [`csr`] モジュール（TASK-CSR-loader・#349）は `fandhe_frontend_app::Loader` 経由の
+//! [`csr`] モジュールは `fandhe_frontend_app::Loader` 経由の
 //! CSR データ解決（`fandhe_frontend_app::Item` 系ページ）を担う別系統の 2 層構成
 //! （DOM 非依存の純粋層）であり、`Runtime`/`entry`/[`hydration`]
 //! （`fandhe_frontend_interactive::Component`/`AppState` 系の初期表示・イベント処理）
@@ -34,7 +32,7 @@
 //! 提供する。初期表示（ハイドレーション）では呼ばない
 //! （`docs/design/loader-trait-design.md` §4・§7.3、`csr` モジュール doc 参照）。
 //!
-//! [`headless`] モジュール（イシュー #580）は headless-ui（`fandhe-frontend-headless-ui`）の
+//! [`headless`] モジュールは headless-ui（`fandhe-frontend-headless-ui`）の
 //! `data-scope`/`data-part`（anatomy セレクタ）クリックを
 //! `fandhe_frontend_interactive::dispatch` の文字列アクションへ写像する、
 //! [`events`] とは独立した配線基盤を提供する。headless-ui のマークアップは
@@ -42,7 +40,7 @@
 //! 本モジュールが (`data-scope`, `data-part`) の静的マッピング表を持つ別系統
 //! の配線層として補う。
 //!
-//! [`nav`] モジュール（イシュー #374）はクライアント側ルーティング
+//! [`nav`] モジュールはクライアント側ルーティング
 //! （history API 連携・URL 同期・遷移時 loader 配線）を担う。[`csr`] の
 //! loader 解決層を再利用しつつ、`data-nav` クリック委譲・`popstate` 連携・
 //! DOM サブツリー差し替え（`fandhe_frontend_wasm_client::build_dom_node` 経由、
@@ -51,14 +49,14 @@
 //! 遷移後のインタラクティブ要素再配線は本クレートのスコープ外（#374 計画
 //! §8 参照）。
 //!
-//! [`overlay`] モジュール（イシュー #585、親 #584）は `fandhe-frontend-headless-ui`
+//! [`overlay`] モジュールは `fandhe-frontend-headless-ui`
 //! の Dialog/Popover/Menu/Tooltip 共通の閉鎖制御（Escape キー・外側
 //! インタラクション）を担う。`events`/`nav` と同じ 2 層構成
 //! （DOM 非依存の純粋ロジック層 + `#[cfg(target_arch = "wasm32")]` 配線層）を
 //! 踏襲し、実際の `"close"` dispatch・再描画は呼び出し側（#580 統合層）の
 //! 責務として通知（コールバック）のみを提供する。
 //!
-//! [`position`] モジュール（イシュー #590、親 #588）は `fandhe-frontend-headless-ui`
+//! [`position`] モジュールは `fandhe-frontend-headless-ui`
 //! の `positioning`（`compute_position`/`css_vars_style`、純粋関数）へ実 DOM
 //! 計測値（anchor 矩形・floating/viewport 寸法）を注入し、Popover/Tooltip/
 //! Menu/Select の `positioner`/`arrow` へ算出済み `style`/`data-side`/
@@ -67,14 +65,14 @@
 //! 非採用、`docs/design/anchor-positioning-design.md` §4.3）を提供する。
 //! `headless::wire_headless_component` は配線時・dispatch 成功後の 2 箇所で
 //! `position::reposition_within` を自動的に呼び、thread_local 単一の
-//! `PositionController` を遅延生成する（イシュー #2209、親 #2208。
-//! `docs/design/wasm-full-architecture.md` §34）ため、利用者が
+//! `PositionController` を遅延生成する
+//! （`docs/design/wasm-full-architecture.md` §34）ため、利用者が
 //! `PositionController` を明示的に組み立てなくても popover/tooltip/menu の
 //! 実座標が反映される。この自動呼び出しは feature `"position"`（既定 on）
 //! でゲートする。`position` モジュール自体・公開 API はゲート対象外
 //! （下記「配線群別 feature」対応表参照）。
 //!
-//! [`tooltip`] モジュール（イシュー #587、親 #584）は Tooltip の
+//! [`tooltip`] モジュールは Tooltip の
 //! `openDelay`/`closeDelay`/`interactive`（表示・非表示遅延タイマーと
 //! content 内ポインタ移動時の維持）を担う。`overlay` と同じ 2 層構成を
 //! 踏襲するが、`pointerenter`/`pointerleave` がバブリングしないため
@@ -84,7 +82,7 @@
 //! いる（`overlay.rs` 冒頭 doc 参照）。実際の `"open"`/`"close"` dispatch・
 //! 再描画は呼び出し側（#580 統合層）の責務として通知のみを提供する。
 //!
-//! [`headless_avatar`] モジュール（イシュー #591、親 #520/#542/#543）は
+//! [`headless_avatar`] モジュールは
 //! `fandhe-frontend-headless-ui` の Avatar（`avatar` モジュール）が公開する
 //! `data-scope="avatar"`/`data-part="image"/"fallback"` 契約に対し、実 DOM の
 //! `img` 要素の `load`/`error` イベント検知グルーを提供する。`load`/`error`
@@ -92,7 +90,7 @@
 //! フェーズ）とは異なり **capture フェーズ**でルート要素へ委譲する
 //! （同モジュール doc 参照）。
 //!
-//! [`focus_trap`] モジュール（イシュー #586、親 #584）は Dialog の
+//! [`focus_trap`] モジュールは Dialog の
 //! `aria-modal="true"` 時のフォーカストラップ（Tab 循環・初期フォーカス）と、
 //! 閉鎖時のトリガーへのフォーカス復帰を担う。[`overlay`] と同じ 2 層構成
 //! （DOM 非依存の純粋ロジック層 + `#[cfg(target_arch = "wasm32")]` 配線層）を
@@ -101,7 +99,7 @@
 //! （`#[cfg(target_arch = "wasm32")]` のみ公開）を Dialog の open/close
 //! タイミングで呼ぶのは #580 統合層の責務）。
 //!
-//! [`focus_visible`] モジュール（イシュー #709、親 #520）は Switch/RadioGroup/
+//! [`focus_visible`] モジュールは Switch/RadioGroup/
 //! Checkbox の hidden-input パターン（実フォーカスが visually-hidden な
 //! ネイティブ `<input>` にあり、視覚上のパーツと分離している構成）で
 //! フォーカスリングを CSS だけで伝播できない問題を補う。`keynav`/`events`
@@ -110,29 +108,29 @@
 //! `data-focus-visible` 存在属性を境界パーツへ付け外しするのみで、
 //! `dispatch`・状態機械へは一切波及しない。
 //!
-//! [`splitter`] モジュール（イシュー #1074、親トラッキング #1058 配下）は
+//! [`splitter`] モジュールは
 //! `fandhe-frontend-headless-ui` の Splitter（`splitter` モジュール）が
 //! Root/Panel/ResizeTrigger の anatomy と dispatch 契約
 //! （`SplitterAction::{Increment, Decrement, SetToMin, SetToMax}`）までを
-//! 提供する一方、矢印キーによるリサイズの実 DOM 配線を本クレートの後続
-//! 責務としていたスコープ外を解消する。方向（ArrowLeft/ArrowRight の増減
+//! 提供する一方、矢印キーによるリサイズの実 DOM 配線を担う。方向
+//! （ArrowLeft/ArrowRight の増減
 //! 方向）を符号化できない `crate::headless::MAPPING_TABLE` へは乗せられない
 //! ため、`crate::angle_slider` と同型の独立配線モジュールとして切り出す
 //! （`splitter` モジュール doc 参照）。
 //!
-//! [`command`] モジュール（イシュー #2069、親 #2067）は `fandhe-frontend-headless-ui`
-//! の Command（`command` モジュール、イシュー #2068）が SSR マークアップ・
+//! [`command`] モジュールは `fandhe-frontend-headless-ui`
+//! の Command（`command` モジュール）が SSR マークアップ・
 //! 絞り込み純粋関数・状態機械までを提供する一方、実 DOM 上の入力絞り込み
 //! 反映・矢印キーによる行選択・Enter による実行フック・Cmd/Ctrl+K での
-//! dialog 開閉を本クレートの後続責務としていたスコープ外を解消する（詳細は
+//! dialog 開閉の配線を担う（詳細は
 //! `command` モジュール doc 参照）。
 //!
-//! [`keynav`] モジュール（イシュー #582・#583・#1070・#1073・#1074）は
+//! [`keynav`] モジュールは
 //! Tabs/Accordion/Menu/Select/RadioGroup/Listbox/Menubar に加え Calendar
 //! （`fandhe-frontend-headless-ui` `calendar` モジュール）の gridcell 間
 //! フォーカス移動を提供する（`keynav` モジュール doc §Calendar 参照）。
 //!
-//! [`content_height`] モジュール（イシュー #2191、親トラッキング #2189）は
+//! [`content_height`] モジュールは
 //! collapsible / accordion（`fandhe-frontend-headless-ui` の disclosure 系）
 //! の content 要素が closed のとき `hidden` を持つ契約
 //! （`height: auto` への CSS トランジションを成立させられない制約）を
@@ -144,7 +142,7 @@
 //! 続けて自動的に呼ばれ、headless-ui 側の変更は伴わない
 //! （`content_height` モジュール doc 参照）。
 //!
-//! [`message_scroller`] モジュール（イシュー #2122、親 #2120）は
+//! [`message_scroller`] モジュールは
 //! Message Scroller（`fandhe-frontend-headless-ui` `message_scroller`
 //! モジュール）の最下部追従（stick-to-bottom）・新着検知・履歴読み込み
 //! 時のスクロール位置維持を配線する。`questionnaire`/`sidebar` と同じ
@@ -152,7 +150,7 @@
 //! `Self::wire_questionnaire` の直後で配線する（`message_scroller`
 //! モジュール doc 参照）。
 //!
-//! [`data_table`] モジュール（イシュー #2126、親 #2124）は DataTable
+//! [`data_table`] モジュールは DataTable
 //! （`fandhe-frontend-headless-ui` `data_table` モジュール）のソート
 //! トリガー・列表示切替・select-all `indeterminate`・ページング操作の
 //! DOM 配線を担う。`message_scroller`/`questionnaire` と同じ 2 層構成を
@@ -160,7 +158,7 @@
 //! `Self::wire_message_scroller` の直後で配線する（`data_table` モジュール
 //! doc 参照）。
 //!
-//! [`in_view`] モジュール（イシュー #2396、親 #2394）はアプリ側マークアップ
+//! [`in_view`] モジュールはアプリ側マークアップ
 //! が opt-in した任意要素のビューポート進入/離脱を `IntersectionObserver`
 //! で検知し `data-in-view` 属性の付け外しで反映する。
 //! `docs/design/motion-reference-adoption-policy.md` §4 の「群 B: 小さな
@@ -178,7 +176,7 @@
 //! で上書き可能なため、属性の実在・`unsafe` トークン不在・`allow` 上書き不在の
 //! 3 点を `core/tests/unsafe_boundary.rs`（`DENY_UNSAFE_FFI_MEMBERS`）が
 //! CI（`.github/workflows/ci.yml` の `forbid-unsafe` ジョブ）で機械的に強制し、
-//! アプリロジック層への forbid(unsafe_code) 相当の CI 強制を実現する（#155）。
+//! アプリロジック層への forbid(unsafe_code) 相当の CI 強制を実現する。
 //!
 //! # 配線群別 feature（イシュー #2326）
 //!
@@ -194,8 +192,8 @@
 //! | 配線 | feature |
 //! |---|---|
 //! | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
-//! | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護、イシュー #2326 codex-review 是正） |
-//! | `Runtime::wire_headless` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch、イシュー #2326 Bugbot 是正） |
+//! | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
+//! | `Runtime::wire_headless` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch） |
 //! | `keynav::wire_keynav` | `keynav` |
 //! | `focus_visible::wire_focus_visible` | `focus-visible` |
 //! | `Runtime::wire_avatar` | `avatar` |
@@ -234,14 +232,14 @@
 //! gating 対象外（feature を持たない）。ただし [`position`] のみ例外があり、
 //! `headless::wire_headless_component` 内の自動 positioning 呼び出し
 //! （`ensure_global_controller`・`reposition_within` 2 箇所）は feature
-//! `"position"`（既定 on）でゲートする（イシュー #2209、親 #2208。
-//! `docs/design/wasm-full-architecture.md` §34.2）。`Runtime::mount`/
+//! `"position"`（既定 on）でゲートする
+//! （`docs/design/wasm-full-architecture.md` §34.2）。`Runtime::mount`/
 //! `hydrate` の呼び出しではない（`wire_headless_component` は上記対応表の
 //! `Runtime::wire_headless` からゲートなしで呼ばれる）ため本対応表には
 //! 含めないが、`position` モジュール自体・`pub use` は引き続きゲート対象外
 //! のまま、この自動呼び出しのみを off にできる。
 //!
-//! [`stagger_index`] モジュール（イシュー #2397）も `position` と同型の
+//! [`stagger_index`] モジュールも `position` と同型の
 //! 別枠 feature を持つ。`Self::apply_update_for_dirty` 内、keyed list の
 //! 構造変化（`Insert`/`Move`）を DOM へ反映した直後の
 //! `stagger_index::sync_stagger_index` 呼び出しのみを feature
@@ -250,26 +248,26 @@
 //! も `Runtime::mount`/`hydrate` の配線群呼び出しではない（`dirty` 更新
 //! 経路から呼ばれる）ため上記対応表には含めない。
 //!
-//! [`animation_driver`] モジュール（イシュー #2403/#2517）も `position`/
+//! [`animation_driver`] モジュールも `position`/
 //! `stagger` と同型の別枠 feature を持つ。`"animation-driver"`（既定 on）は
 //! `dep:fandhe-frontend-animation` を有効化し [`animation_driver`] モジュール
 //! （`fandhe-frontend-animation` の rAF Driver・DOM Target の薄い再公開）を
 //! 公開するだけで、`Runtime::mount`/`hydrate` からの新規呼び出しは伴わない
 //! （上記対応表には含めない）。
 //!
-//! [`view_transition`] モジュール（イシュー #2400）も `position`/`stagger` と
+//! [`view_transition`] モジュールも `position`/`stagger` と
 //! 同型の別枠 feature を持つ。[`Runtime::apply_with_view_transition`]
 //! （任意の状態更新を `document.startViewTransition()` でラップする新規公開
 //! API）のみを feature `"view-transitions"`（既定 on）でゲートし、
 //! `view_transition` モジュール自体・[`view_transition::with_view_transition`]
-//! （[`nav`] モジュールの router 経由 View Transitions、イシュー #404 が
+//! （[`nav`] モジュールの router 経由 View Transitions が
 //! 使う共有実装）はゲート対象外のまま維持する。`nav.rs` 側の呼び出しは
 //! feature に関わらず無条件で動作し続ける（新規公開 API と既存配線の
-//! 責務分離、イシュー #2400 受け入れ条件）。本 API も `Runtime::mount`/
+//! 責務分離）。本 API も `Runtime::mount`/
 //! `hydrate` の配線群呼び出しではない（アプリ側から能動的に呼ぶ公開
 //! メソッド）ため上記対応表には含めない。
 //!
-//! [`view_transition_name`] モジュール（イシュー #2515）も別枠 feature
+//! [`view_transition_name`] モジュールも別枠 feature
 //! `"view-transition-name"`（既定 on）を持つが、`position`/`stagger` とは
 //! ゲート対象が異なる: `Runtime` 内部の呼び出し箇所ではなく、
 //! [`view_transition_name::set_view_transition_name`]（`Runtime` を経由
@@ -278,7 +276,7 @@
 //! 自動書き戻しは持たない（値が呼び出し側の業務キー由来で DOM 順位置と
 //! 無関係なため）。
 //!
-//! [`list_presence`] モジュール（イシュー #2544）も [`stagger_index`] と
+//! [`list_presence`] モジュールも [`stagger_index`] と
 //! 同型の別枠 feature を持つ。`Self::apply_update_for_dirty` 内、keyed
 //! list の構造変化コミットの前後（Before スナップショット・Remove 後の
 //! ゴースト挿入）のみを feature `"presence"`（既定 on）でゲートし、
@@ -286,9 +284,9 @@
 //! 出しも `Runtime::mount`/`hydrate` の配線群呼び出しではない（`dirty`
 //! 更新経路から呼ばれる）ため上記対応表には含めない。
 //!
-//! feature `"animate"`（既定 on、イシュー #2398）は上記いずれとも異なる
+//! feature `"animate"`（既定 on）は上記いずれとも異なる
 //! 特殊枠である: optional 依存 `fandhe-frontend-animation`
-//! （`element.animate()` WAAPI 薄いラッパ、イシュー #2417/#2398）を
+//! （`element.animate()` WAAPI 薄いラッパ）を
 //! 有効化するだけで、対応する `wire_*` 呼び出し自体が本クレートに存在
 //! しない（`data-*` 属性からの自動トリガー配線は後続 Phase 4 issue の
 //! 責務）。したがって上記対応表・配線群 16 件の一覧のいずれにも含めず、
@@ -307,10 +305,7 @@
 //!
 //! `default-features = false` を使う利用者は上記 20 配線を失う
 //! （`docs/design/wasm-full-feature-gating-evaluation.md` §11 条件 5 の (ii)
-//! を採用。イシュー #2122 で `message-scroller`、イシュー #2126 で
-//! `data-table`、イシュー #2396 で `in-view`、イシュー #2520 で `gesture`、
-//! イシュー #2521 で `scroll-driver`、イシュー #2535 で `drag-gesture`
-//! を追加）。従来どおりの挙動を維持するには `features = [
+//! を採用）。従来どおりの挙動を維持するには `features = [
 //! "wasm-bindgen-exports", "keynav", "focus-visible", "avatar", "clipboard",
 //! "timer", "angle-slider", "splitter", "signature-pad", "number-input",
 //! "command", "sidebar", "chart", "chart-range", "questionnaire",
@@ -344,9 +339,9 @@
 //!
 //! ## `wire_signature_pad_component` を `Runtime` 経由せず直接呼ぶ利用者への移行手順
 //!
-//! `headless_signature_pad::wire_signature_pad_component` は本イシュー
-//! （#2326）以前は SignaturePad のポインタ座標収集配線と ClearTrigger の
-//! クリック配線の両方を単独で組み込んでいたが、本変更で ClearTrigger
+//! `headless_signature_pad::wire_signature_pad_component` は、配線群別
+//! feature の導入前は SignaturePad のポインタ座標収集配線と ClearTrigger の
+//! クリック配線の両方を単独で組み込んでいたが、導入に伴い ClearTrigger
 //! クリック配線を `Self::wire_headless`（`headless::wire_headless_component`
 //! 経由、`default-features = false` でも feature ゲートされない常時配線）
 //! へ分離した。`Runtime::mount`/`Runtime::hydrate` を使う利用者は
@@ -366,10 +361,10 @@
 //!
 //! ## `keynav` off 時の注意
 //!
-//! readonly RadioGroup の click capture 保護（イシュー #1616）は
+//! readonly RadioGroup の click capture 保護は
 //! `keynav::wire_readonly_click_guard` へ分離済みで、`keynav` の
-//! 有効/無効に関わらず常時登録される（イシュー #2326 codex-review P1
-//! 是正、`docs/design/wasm-full-feature-gating-evaluation.md` §11
+//! 有効/無効に関わらず常時登録される
+//! （`docs/design/wasm-full-feature-gating-evaluation.md` §11
 //! 条件 4）。`keynav` を off にした場合に失われるのはキーボード操作
 //! （Arrow/Home/End/typeahead 等）のみである。
 //!
@@ -435,9 +430,9 @@
 //! 節と同じ境界）。
 //!
 //! readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-//! はいずれの scope feature にも依存しない常時配線のまま（イシュー #2333
-//! で `keynav::wire_keynav` から分離済み、`radio-group` を off にしても
-//! 保護は失われない。`crates/wasm-full/tests/keynav_browser.rs` の
+//! はいずれの scope feature にも依存しない常時配線のまま（`keynav::wire_keynav`
+//! から分離済みで、`radio-group` を off にしても保護は失われない。
+//! `crates/wasm-full/tests/keynav_browser.rs` の
 //! `radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav`
 //! が実測で固定する）。
 //!
@@ -533,7 +528,7 @@ pub mod view_transition;
 pub mod view_transition_name;
 pub mod view_transition_preset;
 
-// イシュー #1120: `wasm-bindgen-exports` feature（既定 on）でエクスポート面を
+// `wasm-bindgen-exports` feature（既定 on）でエクスポート面を
 // 切り離せるようにする。`entry` はアプリ側の薄い `#[wasm_bindgen]`
 // エクスポート参照実装であり、rlib 経由で本クレートに依存するだけの
 // 利用者（自前の Runtime<C> 組み立て・独自エントリポイントを持つアプリ）が
@@ -544,12 +539,12 @@ pub mod view_transition_preset;
 #[cfg(all(target_arch = "wasm32", feature = "wasm-bindgen-exports"))]
 pub mod entry;
 
-// イシュー #2398 codex-review 指摘: `fandhe-frontend-animation` は本クレートの
-// optional 依存にすぎず、`animate` feature を有効化しただけではアプリ側の
-// 名前解決に公開されない（アプリが `fandhe-frontend-animation` を自前で
-// 直接依存させない限り `fandhe_frontend_animation::...` を書けない）。本クレート
-// 経由の利用パス（docs/lib.rs 上部の対応表コメントが前提とする経路）を実際に
-// 機能させるため、`animate` feature 有効時のみ crate 自体を再エクスポートする。
+// `fandhe-frontend-animation` は本クレートの optional 依存にすぎず、
+// `animate` feature を有効化しただけではアプリ側の名前解決に公開されない
+// （アプリが `fandhe-frontend-animation` を自前で直接依存させない限り
+// `fandhe_frontend_animation::...` を書けない）。本クレート経由の利用パス
+// （docs/lib.rs 上部の対応表コメントが前提とする経路）を実際に機能させる
+// ため、`animate` feature 有効時のみ crate 自体を再エクスポートする。
 #[cfg(feature = "animate")]
 pub use fandhe_frontend_animation;
 
@@ -590,7 +585,7 @@ pub fn dispatch_and_render_headless<C: Component>(
     component.view()
 }
 
-/// [`Runtime::dispatch_action`] の結果（イシュー #3751）。DOM 非依存のため
+/// [`Runtime::dispatch_action`] の結果。DOM 非依存のため
 /// native からも参照できる（ゲートしない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchOutcome {
@@ -604,8 +599,9 @@ pub enum DispatchOutcome {
 
 /// [`fandhe_frontend_wasm_client::KeyedListApplyResult`] を
 /// `keyed_list_cache` へ反映する共通処理の DOM 非依存な判定・分岐本体
-/// （呼び出し元は `Runtime::commit_keyed_list_result`、イシュー #1381
-/// 設計 §6.1/§6.2 段 3「即時再同期」）。
+/// （呼び出し元は `Runtime::commit_keyed_list_result`。
+/// `docs/design/keyed-item-minimal-update-design.md` §6.1/§6.2 段 3
+/// 「即時再同期」）。
 ///
 /// `resync` をクロージャとして注入することで、ライブ DOM 操作
 /// （`web-sys` 呼び出し）を伴わず native `cargo test` から決定的にテスト
@@ -616,8 +612,7 @@ pub enum DispatchOutcome {
 /// 本関数自体は `Runtime<C>` に依存しない自由関数として切り出してあり
 /// ゲートしない（native `cargo test --workspace` から直接呼べる）。
 ///
-/// # 契約（設計書 §6.1「収束の範囲と時期の正直な区別」。Cursor Bugbot
-/// 指摘〔PR #1401、イシュー #1381〕対応でクリア終端を撤去）
+/// # 契約（設計書 §6.1「収束の範囲と時期の正直な区別」）
 ///
 /// `ResyncRequired` を受けた**同一更新サイクル内**で直ちに `resync`
 /// （[`fandhe_frontend_wasm_client::apply_keyed_list`]、ライブ DOM を
@@ -631,17 +626,15 @@ pub enum DispatchOutcome {
 /// 「正常なアイテムへの強制再同期の試行」と「恒久失敗アイテムの
 /// 未達成」が同時に起こり得るため、書き込み試行の有無（`dom_mutated`）
 /// だけでは「コンテナ全体を破棄すべき壊れた状態」と「一部アイテムが
-/// 恒久的に未達成なだけの部分適用済み状態」を判別できない
-/// （旧実装はこれを誤って `clear` し、正しく部分適用済みだったコンテナ
-/// 全体を破壊する回帰を生んだ、Bugbot「Resync clear wipes valid items」
-/// 実測）。`field` 自身の cache entry は不在のまま残し、次回 dirty
-/// 到来時は既存の cache-miss 分岐がその時点のライブ DOM を ground
-/// truth として読み直す自己修復ループへ委ねる（`commit_keyed_list_result_cache_miss`
-/// doc「なぜ即時再同期を適用しないか」と同じ論拠を
-/// with-previous 経路の 2 回目の失敗にも適用する）。
+/// 恒久的に未達成なだけの部分適用済み状態」を判別できない（`clear`
+/// すると正しく部分適用済みだったコンテナ全体を破壊する）。`field` 自身の
+/// cache entry は不在のまま残し、次回 dirty 到来時は既存の cache-miss
+/// 分岐がその時点のライブ DOM を ground truth として読み直す自己修復
+/// ループへ委ねる（`commit_keyed_list_result_cache_miss` doc「なぜ即時
+/// 再同期を適用しないか」と同じ論拠を with-previous 経路の 2 回目の
+/// 失敗にも適用する）。
 ///
-/// # ネストした keyed list の field 間キャッシュ無効化（イシュー
-/// #1340 独立敵対レビュー指摘 A 対応）
+/// # ネストした keyed list の field 間キャッシュ無効化
 ///
 /// `field` は field ごとに独立してキャッシュされるが、`Achieved` が
 /// 丸ごと新規構築した部分木（`Insert`・タグ変更を伴う `Update`・
@@ -688,19 +681,17 @@ fn commit_keyed_list_result_with_resync(
             invalidated_nested_fields,
             dom_mutated: _,
         } => {
-            // 最終確認レビュー指摘 1（イシュー #1340）対応:
-            // `resync_required` が立つ前に成功していた op で既に
-            // ライブ DOM が変化した部分木に含まれるネスト field も
-            // 同様に無効化する（`Achieved` アームと同じ扱い）。
+            // `resync_required` が立つ前に成功していた op で既にライブ DOM が
+            // 変化した部分木に含まれるネスト field も同様に無効化する（`Achieved`
+            // アームと同じ扱い）。
             keyed_list_cache.borrow_mut().remove(field);
             for nested_field in invalidated_nested_fields {
                 keyed_list_cache.borrow_mut().remove(&nested_field);
             }
 
-            // イシュー #1381 設計 §6.1/§6.2 段 3: 次回の dispatch を
-            // 待たず、同一更新サイクル内で直ちに 1 回だけライブ DOM
-            // 直接読み出しの構造フォールバック（[`fandhe_frontend_wasm_client::apply_keyed_list`]）
-            // を試みる。
+            // 同設計書 §6.1/§6.2 段 3: 次回の dispatch を待たず、同一更新サイクル内で
+            // 直ちに 1 回だけライブ DOM 直接読み出しの構造フォールバック
+            // （[`fandhe_frontend_wasm_client::apply_keyed_list`]）を試みる。
             match resync() {
                 fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
                     node,
@@ -717,42 +708,31 @@ fn commit_keyed_list_result_with_resync(
                     invalidated_nested_fields: resync_nested,
                     dom_mutated: _,
                 } => {
-                    // Cursor Bugbot 指摘（PR #1401、イシュー #1381）対応:
-                    // 旧実装はここで `first_dom_mutated ||
-                    // resync_dom_mutated`（いずれかの試行がライブ DOM
-                    // への書き込みを 1 件でも試行していたか）を見て
-                    // `true` ならコンテナ全体を `clear` していた。しかし
                     // `resync`（[`fandhe_frontend_wasm_client::apply_keyed_list`]）
-                    // は cache-miss フォールバックと同一の「ライブ DOM を
-                    // 直接読み出し、全アイテムを強制再同期する」実装であり、
-                    // `Node::RawHtml` 混入等でアイテム構築が恒久的に
-                    // 失敗するケースでは、他の正常なアイテムへの
-                    // 強制再同期（内容は不変でも書き込みは試行される
-                    // ため `dom_mutated` は「試行基準」で常に `true` に
-                    // なる）と、恒久失敗アイテムの `ResyncRequired`
-                    // （`dom_mutated` は無関係、構築が DOM 書き込み前に
-                    // 失敗するため寄与しない）が両立する。`dom_mutated`
-                    // は「書き込みを試行したか」であって「書き込みが
-                    // 失敗したか」ではないため、この状況を「DOM が
-                    // 壊れた」と誤判定して `clear` を発火させると、
-                    // 正しく部分適用済み（恒久失敗アイテム以外は正しい
-                    // 内容）だったコンテナ全体を空へ破壊してしまう
-                    // （Bugbot「Resync clear wipes valid items」実測）。
+                    // は cache-miss フォールバックと同一の「ライブ DOM を直接読み
+                    // 出し、全アイテムを強制再同期する」実装であり、 `Node::RawHtml`
+                    // 混入等でアイテム構築が恒久的に失敗するケースでは、他の正常な
+                    // アイテムへの強制再同期（内容は不変でも書き込みは
+                    // 試行されるため `dom_mutated` は「試行基準」で常に `true`
+                    // になる）と、恒久失敗アイテムの `ResyncRequired`
+                    // （`dom_mutated` は無関係、構築が DOM 書き込み前に失敗するため
+                    // 寄与しない）が両立する。`dom_mutated` は「書き込みを
+                    // 試行したか」であって「書き込みが失敗したか」ではないため、
+                    // この状況を「DOM が壊れた」と誤判定して `clear` を発火させると、
+                    // 正しく部分適用済み（恒久失敗アイテム以外は正しい内容）だった
+                    // コンテナ全体を空へ破壊してしまう。
                     //
-                    // `resync` 自身が cache-miss フォールバックと同じ
-                    // 関数である以上、その失敗の扱いも
-                    // `commit_keyed_list_result_cache_miss`（`None` 分岐、
-                    // 同ファイル）と同一にする: `clear` は呼ばず、
-                    // `field`・nested field のキャッシュ entry を
-                    // 不在のまま残し、次回 dirty 到来時の cache-miss
-                    // フォールバック（ライブ DOM 読み出し基準、常に
-                    // 正しい）による自己修復ループへ委ねる。ライブ DOM
-                    // が部分的にしか書き換わっていなくても、次回の
-                    // cache-miss フォールバックはその時点のライブ DOM を
-                    // ground truth として読み直すため、恒久失敗アイテム
-                    // 以外は収束する（`commit_keyed_list_result_cache_miss`
-                    // doc「なぜ即時再同期を適用しないか」と
-                    // 同じ論拠）。
+                    // `resync` 自身が cache-miss フォールバックと同じ関数である
+                    // 以上、その失敗の扱いも `commit_keyed_list_result_cache_miss`
+                    // （`None` 分岐、同ファイル）と同一にする: `clear` は呼ばず、
+                    // `field`・nested field のキャッシュ entry を不在のまま残し、
+                    // 次回 dirty 到来時の cache-miss フォールバック（ライブ DOM
+                    // 読み出し基準、常に正しい）による自己修復ループへ委ねる。
+                    // ライブ DOM が部分的にしか書き換わっていなくても、次回の
+                    // cache-miss フォールバックはその時点のライブ DOM を ground
+                    // truth として読み直すため、恒久失敗アイテム以外は収束する
+                    // （`commit_keyed_list_result_cache_miss` doc「なぜ即時再同期を
+                    // 適用しないか」と同じ論拠）。
                     for nested_field in resync_nested {
                         keyed_list_cache.borrow_mut().remove(&nested_field);
                     }
@@ -765,10 +745,10 @@ fn commit_keyed_list_result_with_resync(
 /// [`fandhe_frontend_wasm_client::KeyedListApplyResult`] を
 /// `keyed_list_cache` へ反映する、cache-miss フォールバック（`None`
 /// 分岐、`apply_keyed_list` 経由の構造フォールバック）専用の DOM 非依存な
-/// 判定本体（イシュー #1381 レビュー対応: [`commit_keyed_list_result_with_resync`]
-/// と同じ即時再同期（`resync` クロージャの再試行）をこの経路にも適用
-/// すると、`Node::RawHtml` 混入等で恒久的に構築失敗し続けるアイテムに
-/// 対して実ブラウザ回帰が生じるため意図的に切り離す）。
+/// 判定本体。[`commit_keyed_list_result_with_resync`] と同じ即時再同期
+/// （`resync` クロージャの再試行）をこの経路にも適用すると、
+/// `Node::RawHtml` 混入等で恒久的に構築失敗し続けるアイテムに対して実
+/// ブラウザ回帰が生じるため意図的に切り離す。
 ///
 /// # なぜ即時再同期を適用しないか（実ブラウザ回帰の実測）
 ///
@@ -786,34 +766,29 @@ fn commit_keyed_list_result_with_resync(
 /// あるため、**1 回目と同じ結果（同じ `ResyncRequired`）が返るだけ**で
 /// 新しい情報は得られない。
 ///
-/// `Node::RawHtml` 混入によるアイテム構築の恒久失敗（イシュー #1340 が
-/// 確立した「fail-closed skip」契約、`crates/wasm-full/tests/
-/// keyed_insert_skip_resync_browser.rs` が固定する受け入れ条件）が
-/// 起きたケースでこの無意味な再試行を行うと、1 回目の呼び出しで既に
-/// 「成功したキーは反映済み・失敗したキーのみ欠落」という**正しい
-/// fail-closed 部分適用状態**へ収束していたにもかかわらず、2 回目の
-/// 呼び出しも `dom_mutated: true`（成功キーへの再同期書き込みを再度
-/// 試行するため）かつ `ResyncRequired`（失敗キーは今回も構築できない
-/// ため）を返してしまう（実際に `keyed_insert_skip_resync_browser.rs` の
-/// `insert_skip_then_fixed_content_converges_on_next_dispatch` で
-/// 実ブラウザ回帰として再現した。当時の
-/// [`commit_keyed_list_result_with_resync`] はこの `dom_mutated` を見て
-/// `clear` を発火させ、正しく部分適用済みだったコンテナ全体を空へ破壊
-/// していたため、この関数はその `clear` 終端ごと迂回する設計だった。
-/// [`commit_keyed_list_result_with_resync`] 側の `clear` 終端は後に
-/// with-previous 経路で同種の実測回帰〔Cursor Bugbot「Resync clear
-/// wipes valid items」、PR #1401〕を起こし撤去済みのため、両関数は
-/// 現在いずれも `clear` を呼ばない。この関数が `resync` の再試行自体を
-/// 行わない設計は依然として有効: 本関数の呼び出し元は既に
-/// `apply_keyed_list` を 1 回実行した直後の結果を受け取っており、同じ
-/// 引数で再度呼んでも決定的に同じ結果しか返らない〔上記段落〕ため）。
+/// `Node::RawHtml` 混入によるアイテム構築の恒久失敗（「fail-closed skip」
+/// 契約、`crates/wasm-full/tests/keyed_insert_skip_resync_browser.rs` が
+/// 固定する受け入れ条件）が起きたケースでこの無意味な再試行を行うと、
+/// 1 回目の呼び出しで既に「成功したキーは反映済み・失敗したキーのみ
+/// 欠落」という**正しい fail-closed 部分適用状態**へ収束していたにも
+/// かかわらず、2 回目の呼び出しも `dom_mutated: true`（成功キーへの
+/// 再同期書き込みを再度試行するため）かつ `ResyncRequired`（失敗キーは
+/// 今回も構築できないため）を返してしまう（実際に
+/// `keyed_insert_skip_resync_browser.rs` の
+/// `insert_skip_then_fixed_content_converges_on_next_dispatch` で実
+/// ブラウザ回帰として再現した）。この `dom_mutated` を見て `clear` を
+/// 発火させると、正しく部分適用済みだったコンテナ全体を空へ破壊する。
+/// [`commit_keyed_list_result_with_resync`] も `clear` を呼ばないが、
+/// 本関数が `resync` の再試行自体を行わない設計は依然として有効: 呼び出し
+/// 元は既に `apply_keyed_list` を 1 回実行した直後の結果を受け取って
+/// おり、同じ引数で再度呼んでも決定的に同じ結果しか返らない（上記段落）。
 ///
-/// 本関数は #1381 以前の挙動（`ResyncRequired` を受けたらキャッシュ
-/// entry を落とすのみで即時再同期・クリアは行わない）へ戻す:
-/// `apply_keyed_list` 自身が既にライブ DOM 読み出しベースのフォール
-/// バックであるため、次回 dirty 到来時に再びこの `None` 分岐（cache-miss
-/// フォールバック）へ入り、その時点のライブ DOM 状態から自然に自己修復
-/// する（`Runtime::apply_update_for_dirty` の `None` 分岐 doc 参照）。
+/// 本関数は `ResyncRequired` を受けたらキャッシュ entry を落とすのみで
+/// 即時再同期・クリアは行わない: `apply_keyed_list` 自身が既にライブ DOM
+/// 読み出しベースのフォールバックであるため、次回 dirty 到来時に再びこの
+/// `None` 分岐（cache-miss フォールバック）へ入り、その時点のライブ DOM
+/// 状態から自然に自己修復する（`Runtime::apply_update_for_dirty` の
+/// `None` 分岐 doc 参照）。
 #[cfg(any(test, target_arch = "wasm32"))]
 fn commit_keyed_list_result_cache_miss(
     field: &'static str,
@@ -896,18 +871,17 @@ pub struct Runtime<C: Component> {
     component: std::rc::Rc<std::cell::RefCell<C>>,
     /// マウント先ルート要素。イベント後更新（`Self::wire`）の対象。
     root: web_sys::Element,
-    /// 束縛点対応表のキャッシュ（イシュー #1120）。[`Self::wire`]/
-    /// [`Self::wire_signature_pad`]/[`Self::wire_splitter`]（イシュー #1996）
-    /// のクロージャと共有し、[`Self::rerender`]
-    /// が能動的に全再描画した後も同じキャッシュを更新できるようにする
-    /// （`Self::mount`/`Self::hydrate` が生成し、クロージャへは `clone()` で
-    /// 共有する。フィールドとして保持しないとクロージャ外から
+    /// 束縛点対応表のキャッシュ。[`Self::wire`]/
+    /// [`Self::wire_signature_pad`]/[`Self::wire_splitter`] のクロージャと共有し、
+    /// [`Self::rerender`] が能動的に全再描画した後も同じキャッシュを更新できる
+    /// ようにする（`Self::mount`/`Self::hydrate` が生成し、クロージャへは
+    /// `clone()` で共有する。フィールドとして保持しないとクロージャ外から
     /// `rerender()` が対応表を更新できず、次回イベント後更新が古い対応表を
     /// 参照してしまう）。
     binding_table:
         std::rc::Rc<std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>>,
     /// keyed list field ごとの「直前に DOM へ反映した内容」のキャッシュ
-    /// （イシュー #1324、`KeyedOp::Update` の DOM 適用）。
+    /// （`KeyedOp::Update` の DOM 適用）。
     ///
     /// [`fandhe_frontend_wasm_client::apply_keyed_list_with_previous`] は
     /// 内容比較付き diff（`Update` を含む）のために直前の
@@ -926,7 +900,7 @@ pub struct Runtime<C: Component> {
         std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
     >,
     /// typewriter/scramble の実行中 [`fandhe_frontend_animation::raf_driver::
-    /// AnimationLoop`] 群（[`Self::wire_text_animation`]、イシュー #2532）。
+    /// AnimationLoop`] 群（[`Self::wire_text_animation`]）。
     /// `Runtime` 自体が保持し続けないと、`mount`/`hydrate` 呼び出しフレーム
     /// を抜けた時点で drop されアニメーションが即座に止まってしまう
     /// （`crate::text_animation` モジュール doc「`AnimationLoop` の所有権」
@@ -972,7 +946,7 @@ where
     }
 
     /// `component`/`root` を共有し、dispatch 成功後に**束縛点更新 + keyed
-    /// list 更新**（イシュー #345、`set_inner_html` 全置換の撤去）を適用する
+    /// list 更新**（`set_inner_html` による全置換は行わない）を適用する
     /// `on_action` コールバックを組み立てる。[`Self::mount`]・[`Self::hydrate`]
     /// のいずれからもイベント配線はこの 1 箇所からのみ行う（配線は 1 回のみ
     /// という契約を型で保証する）。
@@ -997,10 +971,10 @@ where
     ///   見つからない場合は当該 field を no-op とする（fail-closed。
     ///   `field` が keyed list ではなく通常の束縛点だった場合の通常経路）。
     ///
-    /// 束縛点更新は冪等かつ変更フィールド数に比例するコストのため、旧実装の
-    /// `should_repaint`（input イベント時の再描画抑止）は不要になり撤去した
-    /// （`events.rs` doc 参照）。キャレット位置の保持は
-    /// `wasm-client::binding_dom` の value プロパティ等値ガードが担う。
+    /// 束縛点更新は冪等かつ変更フィールド数に比例するコストのため、input
+    /// イベント時の再描画抑止（`should_repaint`）は持たない（`events.rs` doc
+    /// 参照）。キャレット位置の保持は `wasm-client::binding_dom` の value
+    /// プロパティ等値ガードが担う。
     ///
     /// `try_borrow_mut` が失敗する場合（イベントハンドラ内からの再入等）は
     /// 状態変更・再描画のいずれも行わず no-op とする。安全側フォールバック
@@ -1011,17 +985,14 @@ where
     /// `binding_table` は `Self::mount`/`Self::hydrate` が生成し
     /// `Self::wire_angle_slider`/`Self::wire_signature_pad`/
     /// `Self::wire_number_input`/`Self::wire_splitter` と共有するキャッシュ
-    /// （イシュー #843 Bugbot 指摘「Binding table cache desync」の是正。
-    /// `wire_angle_slider` はイシュー #1956、`wire_splitter` はイシュー #1996
-    /// で `Self::wire` の閉包そのものを配線する形へ変更したため、他の共有元と
-    /// 同じくこの一覧へ加わる）。ストローク駆動の
-    /// keyed list 構造変化は signature pad 側の `on_update` からも発生し
-    /// うるため、対応表の再スキャンをこのクロージャ専用の内部状態に
+    /// （`wire_angle_slider`/`wire_splitter` は `Self::wire` の閉包そのものを
+    /// 配線するため、他の共有元と同じくこの一覧に入る）。ストローク駆動の
+    /// keyed list 構造変化は signature pad 側の `on_update` からも発生
+    /// しうるため、対応表の再スキャンをこのクロージャ専用の内部状態に
     /// 閉じ込めず外部から共有することで、どちらの経路で構造変化が
     /// 起きても両方の呼び出し元が同じ最新の対応表を参照できるようにする。
     ///
-    /// dirty field ごとの更新適用そのものは [`Self::apply_update_for_dirty`]
-    /// （イシュー #1120 で `Self::wire_signature_pad` と共通化）へ委譲する。
+    /// dirty field ごとの更新適用そのものは [`Self::apply_update_for_dirty`] へ委譲する。
     fn wire(
         component: std::rc::Rc<std::cell::RefCell<C>>,
         root: web_sys::Element,
@@ -1045,7 +1016,7 @@ where
     }
 
     /// `Self::wire` の閉包と [`Self::dispatch_action`] が共有する
-    /// 「dispatch -> dirty 検査 -> 差分更新」の本体（イシュー #3751）。
+    /// 「dispatch -> dirty 検査 -> 差分更新」の本体。
     ///
     /// `component.try_borrow_mut()` を最初に試み、失敗（再入）なら状態にも
     /// DOM にも触れず [`DispatchOutcome::Reentrant`] を返す。未知 action は
@@ -1075,7 +1046,7 @@ where
 
     /// DOM イベントを経由せず、アプリから action を dispatch して
     /// `data-action` 経路と同じ差分更新（束縛点の text・属性・class と
-    /// keyed list）を当てる公開 API（イシュー #3751）。
+    /// keyed list）を当てる公開 API。
     ///
     /// 束縛点・keyed list に対応する dirty field だけが変わる場合は、
     /// [`Self::rerender`] と異なり `root` 配下を全置換しないため、フォーカス・
@@ -1140,11 +1111,11 @@ where
     }
 
     /// dispatch 成功後、`state.dirty_fields()` が非空のときのみ
-    /// [`Self::apply_update_for_dirty`] へ委譲する共通手順（イシュー #1959 で
+    /// [`Self::apply_update_for_dirty`] へ委譲する共通手順。
     /// `Self::wire`/`Self::wire_signature_pad`/`Self::wire_number_input`/
-    /// `Self::wire_timer` の 4 クロージャが重複させていた同一手順を統合し、
-    /// REQ-11 の wasm バンドルサイズ予算（`crates/wasm-full/tests/
-    /// bundle_size.rs`）へ重複コード生成が与える圧迫を抑える）。
+    /// `Self::wire_timer` の 4 クロージャが同一手順を重複させないための共通化で、
+    /// REQ-11 の wasm バンドルサイズ予算（`crates/wasm-full/tests/bundle_size.rs`）
+    /// へ重複コード生成が与える圧迫を抑える。
     ///
     /// `dirty_fields()` は `state` への借用であり、以降 `state.view()`
     /// （同じく `&self` メソッド、`apply_update_for_dirty` 内部で呼ばれる）
@@ -1170,11 +1141,9 @@ where
     /// `keyed_list_cache` へ反映し、`ResyncRequired` の場合は即時再同期
     /// （[`fandhe_frontend_wasm_client::apply_keyed_list`]）を試みる
     /// （判定ロジック本体は自由関数 [`commit_keyed_list_result_with_resync`]
-    /// （モジュールトップレベル、native `cargo test` から到達可能にする
-    /// ため `Runtime<C>` から独立させている）、イシュー #1381。再同期も
-    /// 失敗した場合にコンテナ全体を `clear` していた旧終端は Cursor
-    /// Bugbot 指摘〔PR #1401〕対応で撤去済み、
-    /// `commit_keyed_list_result_with_resync` doc「# 契約」参照）。
+    /// （モジュールトップレベル、native `cargo test` から到達可能にするため
+    /// `Runtime<C>` から独立させている）。再同期も失敗した場合でもコンテナ全体は
+    /// `clear` しない。`commit_keyed_list_result_with_resync` doc「# 契約」参照）。
     /// `document`/`list_element`/`list_node` は即時再同期の実行に必要な
     /// 引数（`apply_update_for_dirty` の呼び出し元が既に解決済みのものを
     /// そのまま渡す）。
@@ -1194,15 +1163,14 @@ where
     }
 
     /// dispatch 後の dirty field 群を DOM へ反映する共通ロジック
-    /// （イシュー #1120 で `Self::wire`／`Self::wire_signature_pad` から
-    /// 共通化）。
+    /// （`Self::wire`／`Self::wire_signature_pad` から共通化している）。
     ///
     /// 1. [`fandhe_frontend_wasm_client::BindingTable::apply_dirty`] で
     ///    束縛点（テキスト・属性・class）を更新する。
     /// 2. dirty field ごとに keyed list（`[data-bind-list="<field>"]`）を
     ///    探索し、見つかれば [`fandhe_frontend_wasm_client::apply_keyed_list`]
     ///    で構造変化（挿入・削除・並べ替え）を適用する。
-    /// 3. 構造フォールバック（イシュー #1120、新規）: dirty field のうち
+    /// 3. 構造フォールバック: dirty field のうち
     ///    「束縛点対応表に対応エントリが無く（[`fandhe_frontend_wasm_client::BindingTable::has_field`]
     ///    が `false`）、かつ keyed list としても解決できなかった」ものが
     ///    1 件でもあれば、`root` の全子ノードを [`state.view()`] →
@@ -1210,8 +1178,7 @@ where
     ///    サブツリーへ丸ごと差し替える（[`nav`] モジュールの
     ///    `apply_render_with_post` と同型、`set_inner_html` は使わない）。
     ///    画面遷移のような「束縛点にも keyed list にも対応しない DOM 構造
-    ///    変化」を表現する経路が従来なく黙って no-op になっていた
-    ///    （イシュー #1120 フィードバック 1）ことの是正。
+    ///    変化」を表現する経路であり、これが無いと黙って no-op になる。
     ///
     /// イベント委譲（`events::wire_events` 等）は `root` へ 1 回だけ登録
     /// されており、`closest`/`contains` ベースで都度探索するため、構造
@@ -1232,53 +1199,39 @@ where
         >,
         dirty: &[&'static str],
     ) {
-        // codex-review 追加ラウンド 2 巡目是正（イシュー #2518。P1 2 件
-        // 〔`PRRT_kwDOTarxgc6iaQix`「field 単位の continue で属性束縛先の
-        // 走査が抜ける」・`PRRT_kwDOTarxgc6iaQi6`「入れ子リストを内側から
-        // 処理すると補正が二重適用され dirty 順に表示が依存する」〕+
-        // Bugbot Medium 1 件〔`PRRT_kwDOTarxgc6iaXdt`「内側リストの構造
-        // 変化時に外側 FLIP を停止・再捕捉しない」〕を、個別の停止/捕捉
-        // ロジックの積み増しではなく契約を絞ることで一括解決する
-        // （`layout_flip.rs` モジュール doc「入れ子 FLIP リストの所有権
-        // 契約」節・`docs/guides/wasm-full-features.md` にも明記）:
+        // 入れ子 FLIP リストの扱いは、個別の停止/捕捉ロジックを積み増すのではなく
+        // 契約を絞って一括で解決する（`layout_flip.rs` モジュール doc「入れ子 FLIP
+        // リストの所有権契約」節・`docs/guides/wasm-full-features.md` にも明記）:
         //
-        // 1. [`crate::layout_flip::FLIP_AUTO_ATTR`] リストが同属性の祖先
-        //    リストを持つ場合、その内側リストは**自分では capture/play
-        //    しない**。最外側の FLIP リストがサブツリー全体のアニメー
-        //    ションを所有する。
-        // 2. 内側リスト（またはその配下の束縛）が dirty のときは、祖先
-        //    FLIP リスト**全件**を停止 + [`crate::layout_flip::
-        //    capture_before`]（`flip_captured` で重複排除）→ 構造変化
-        //    コミット → 延期した `pending_flip_plays` で**最外側のみ**
-        //    play する。
+        // 1. [`crate::layout_flip::FLIP_AUTO_ATTR`] リストが同属性の祖先リストを
+        //    持つ場合、その内側リストは**自分では capture/play しない**。最外側の
+        //    FLIP リストがサブツリー全体のアニメーションを所有する。
+        // 2. 内側リスト（またはその配下の束縛）が dirty のときは、祖先 FLIP リスト
+        //    **全件**を停止 + [`crate::layout_flip::capture_before`]
+        //    （`flip_captured` で重複排除）→ 構造変化コミット → 延期した
+        //    `pending_flip_plays` で**最外側のみ** play する。
         // 3. dirty field ごとの走査は「field 自身の keyed list」「field に
-        //    束縛された要素」の両方を**常に**行い、旧実装にあった
-        //    「field 自身が keyed list として処理済みなら以後の束縛先
-        //    走査を skip する」`continue` は削除する（重複排除は
-        //    `flip_captured`/`flip_target_lists` の同一性判定のみに委ね、
-        //    「別の FLIP リストの行の style 束縛に同じ field 名が使われる」
-        //    構成の取りこぼしを構造的に防ぐ）。
+        //    束縛された要素」の両方を**常に**行う（field 自身が keyed list として
+        //    処理済みでも以後の束縛先走査を skip しない。重複排除は
+        //    `flip_captured`/`flip_target_lists` の同一性判定のみに委ね、「別の
+        //    FLIP リストの行の style 束縛に同じ field 名が使われる」構成の
+        //    取りこぼしを構造的に防ぐ）。
         //
-        // この設計により、`flip_target_lists`（実際に play する最外側
-        // リストの集合）は dirty field の列挙順に依存しない（どの順序で
-        // 処理しても最終的に同じ集合へ収束する、`flip_captured`/
-        // `flip_target_lists` いずれも `is_same_node` 重複排除のみで
-        // 順序非依存な集合として構築されるため）。
+        // この設計により、`flip_target_lists`（実際に play する最外側リストの集合）
+        // は dirty field の列挙順に依存しない（どの順序で処理しても最終的に同じ
+        // 集合へ収束する、`flip_captured`/`flip_target_lists` いずれも
+        // `is_same_node` 重複排除のみで順序非依存な集合として構築されるため）。
         //
-        // 旧実装（第 9〜追加ラウンド）は「field 自身の keyed list」の
-        // Before を `flip_befores`（field 名キー）で個別管理し、後段の
-        // 構造変化コミットループ内で `pending_flip_plays` へ push して
-        // いたが、入れ子リストでは「どのリストを実際に play すべきか」が
-        // field 単位では決まらない（同じリストが複数の異なる field から
-        // 祖先として参照され得る、かつ内側 field 自身は play 対象では
-        // ない）ため、`flip_captured`（リスト要素 → Before の全域
-        // テーブル）と `flip_target_lists`（実際に play する最外側の
-        // 集合）へ分離した。
-        // イシュー #2536: 共有レイアウト遷移（`layoutId` 相当）の捕捉。
-        // `crate::layout_flip`（同一要素の並べ替え）とは独立に、`root`
-        // 配下の `data-fandhe-layout-id` 付き要素の現在の視覚矩形を先に
-        // 測っておく（構造変化コミット前、`shared_layout.rs` モジュール
-        // doc「呼び出しタイミング」参照）。
+        // 入れ子リストでは「どのリストを実際に play すべきか」が field 単位では
+        // 決まらない（同じリストが複数の異なる field から祖先として参照され得る、
+        // かつ内側 field 自身は play 対象ではない）ため、Before は field 名
+        // キーではなく `flip_captured`（リスト要素 → Before の全域テーブル）と
+        // `flip_target_lists`（実際に play する最外側の集合）へ分けて保持する。
+        //
+        // 共有レイアウト遷移（`layoutId` 相当）の捕捉。 `crate::layout_flip`
+        // （同一要素の並べ替え）とは独立に、`root` 配下の `data-fandhe-layout-id`
+        // 付き要素の現在の視覚矩形を先に測っておく（構造変化コミット前、
+        // `shared_layout.rs` モジュール doc「呼び出しタイミング」参照）。
         #[cfg(feature = "layout-animation")]
         let shared_layout_before = crate::shared_layout::capture_before(root);
 
@@ -1287,23 +1240,18 @@ where
             web_sys::Element,
             Option<std::collections::HashMap<String, fandhe_frontend_animation::flip::Rect>>,
         )> = Vec::new();
-        // `flip_target_lists` の各要素と、それが「今回の更新で構造変化
-        // コミットを直接受ける可能性のある dirty field」に対応する場合は
-        // その field 名を併せて記録する（`Some(field)`）。対応する field
-        // がない（target が今回どの dirty field の keyed list 自体でも
-        // ない純粋な祖先リストの場合）は `None` とする。codex-review
-        // 追加ラウンド是正（イシュー #2518。P1「タグ変更後のライブリスト
-        // を正しく再取得する」・Bugbot「Stale list used after tag
-        // change」）: 旧実装は構造変化コミット**後**に `target` と
-        // `is_same_node` で一致する dirty field を探していたが、タグ変更
-        // （`replace_list_element_for_tag_change`）が起きた場合 `target`
-        // は切り離された旧要素になるため、コミット後の再取得結果と
-        // 一致することは原理的にない（一致するのはタグ変更が起きな
-        // かった場合のみで、その場合は再取得自体が不要）。本実装は
-        // 「target がどの field の keyed list か」をタグ変更が起きる**前**
-        // （この走査の時点）に固定し、再取得時は識別子一致ではなく
-        // 固定した field 名で `find_list_element` を無条件に呼ぶ
-        // （`stagger`/`drag-gesture` 再同期と同型の再取得契約）。
+        // `flip_target_lists` の各要素と、それが「今回の更新で構造変化コミットを
+        // 直接受ける可能性のある dirty field」に対応する場合はその field 名を併せて
+        // 記録する（`Some(field)`）。対応する field がない（target が今回どの dirty
+        // field の keyed list 自体でもない純粋な祖先リストの場合）は `None`
+        // とする。タグ変更（`replace_list_element_for_tag_change`）が起きると
+        // `target` は切り離された旧要素になり、構造変化コミット後に `is_same_node`
+        // で dirty field と照合しても原理的に一致しない（一致するのはタグ変更が
+        // 起きなかった場合のみで、その場合は再取得自体が不要）。そこで「target
+        // がどの field の keyed list か」をタグ変更が起きる**前**（この走査の時点）
+        // に固定し、再取得時は識別子一致ではなく固定した field 名で
+        // `find_list_element` を無条件に呼ぶ（`stagger`/`drag-gesture` 再同期と
+        // 同型の再取得契約）。
         #[cfg(feature = "layout-animation")]
         let mut flip_target_lists: Vec<(web_sys::Element, Option<&'static str>)> = Vec::new();
         #[cfg(feature = "layout-animation")]
@@ -1380,42 +1328,36 @@ where
                         push_target(outermost, field_hint, &mut flip_target_lists);
                     }
                 }
-                // 走査 (ii): field に直接束縛された要素（`data-bind-attr`
-                // 等）を起点に祖先方向へ FLIP リストを辿る。走査 (i) の
-                // 対象と field 名が一致しても常に実行する（P1「field 単位
-                // の continue で属性束縛先の走査が抜ける」対応、上記
-                // コメント参照）。
+                // 走査 (ii): field に直接束縛された要素（`data-bind-attr` 等）を起点に
+                // 祖先方向へ FLIP リストを辿る。走査 (i) の対象と field 名が一致しても
+                // 常に実行する（field 単位の continue で属性束縛先の走査が
+                // 抜けないようにするため、上記コメント参照）。
                 //
-                // 走査 (i) と異なり、`chain` の長さが 1 以下（束縛先要素
-                // 自身から見て FLIP リストの祖先が 1 つしかない、すなわち
-                // 入れ子構造が存在しない）の場合は play 対象へ追加しない
-                // （停止〔`stop_and_capture`〕のみ行う）。理由: 束縛先要素
-                // が keyed list 自体ではない（構造変化を伴わない）属性
-                // 更新では、対象リストに実際の構造変化が起きていないため
-                // 新たな Play を起動する必要がない——起動すると、直前まで
-                // 進行中だった旧 FLIP の中間視覚位置（First）と、束縛値
-                // 反映後の現在状態（Last）との間に見かけ上の delta が
-                // 生じ、無用な遷移アニメーションが再生されてしまう
-                // （`chain.len() > 1` の場合、すなわち束縛先要素自身が
-                // 別の `FLIP_AUTO_ATTR` を持つ〔入れ子リストの境界として
-                // 機能している〕場合に限り、「内側サブツリーの変化を
-                // 外側へ反映する」ため play 対象へ加える。上記モジュール
-                // doc「入れ子 FLIP リストの所有権契約」参照）。
+                // 走査 (i) と異なり、`chain` の長さが 1 以下（束縛先要素自身から見て
+                // FLIP リストの祖先が 1 つしかない、すなわち入れ子構造が存在しない）の
+                // 場合は play 対象へ追加しない（停止〔`stop_and_capture`〕のみ行う）。
+                // 理由: 束縛先要素が keyed list 自体ではない（構造変化を伴わない）
+                // 属性更新では、対象リストに実際の構造変化が起きていないため新たな Play
+                // を起動する必要がない——起動すると、直前まで進行中だった旧 FLIP の
+                // 中間視覚位置（First）と、束縛値反映後の現在状態（Last）との間に見かけ
+                // 上の delta が生じ、無用な遷移アニメーションが再生されてしまう
+                // （`chain.len() > 1` の場合、すなわち束縛先要素自身が別の
+                // `FLIP_AUTO_ATTR` を持つ〔入れ子リストの境界として機能している〕場合に
+                // 限り、「内側サブツリーの変化を外側へ反映する」ため play 対象へ
+                // 加える。上記モジュール doc「入れ子 FLIP リストの所有権契約」参照）。
                 //
-                // 既知の制約（意図的、本 PR のスコープ外）: `chain.len()
-                // == 1`（入れ子でないフラットなリスト）で、かつ束縛先
-                // 要素自身の旧 FLIP が未収束のまま進行中だった場合、
-                // `stop_and_capture` の停止（`flip::FlipAnimation::drop`）
-                // が元のスタイルへ即座に復元するため、束縛値の反映と同時
-                // に見かけ上の位置が一段階跳ぶ可能性がある（re-play しない
-                // ため）。この挙動はこの走査が新設される前の既存契約
-                // （束縛のみの更新では新たな Play を起動しない）を単に
-                // 入れ子構成へ拡張したものであり、既存 browser テスト
-                // （`binding_write_survives_old_flip_stop_during_same_
-                // update`/`binding_only_write_survives_old_flip_stop_
-                // across_separate_update`）が検証する「収束後に束縛値が
-                // 残る」不変条件と矛盾しない。中断時の連続性まで保証する
-                // 改善は将来の課題として扱う。
+                // 既知の制約（意図的なスコープ外）: `chain.len() == 1`（入れ子でない
+                // フラットなリスト）で、かつ束縛先要素自身の旧 FLIP が未収束のまま
+                // 進行中だった場合、
+                // `stop_and_capture` の停止
+                // （`flip::FlipAnimation::drop`）が元のスタイルへ即座に復元するため、
+                // 束縛値の反映と同時に見かけ上の位置が一段階跳ぶ可能性がある（re-play
+                // しないため）。この挙動は既存契約（束縛のみの更新では新たな Play を
+                // 起動しない）を入れ子構成へ拡張したものであり、既存 browser テスト
+                // （`binding_write_survives_old_flip_stop_during_same_update`/
+                // `binding_only_write_survives_old_flip_stop_across_separate_update`）
+                // が検証する「収束後に束縛値が残る」不変条件と矛盾しない。中断時の
+                // 連続性まで保証する改善は将来の課題として扱う。
                 for element in crate::layout_flip::elements_bound_to_field(root, field) {
                     let chain = crate::layout_flip::flip_lists_containing(&element);
                     stop_and_capture(&chain, &mut flip_captured);
@@ -1456,35 +1398,28 @@ where
             }
         }
 
-        // イシュー #2578（Cursor Bugbot 指摘「Unrelated updates abort
-        // shared layout」是正）: 進行中の共有レイアウト遷移の停止は、この
-        // 更新で DOM 書き込みが及ぶ範囲——dirty field の keyed list 本体と
-        // 束縛先要素——の配下にある要素だけに限定する（`shared_layout::
-        // stop_within` doc 参照。`layout_flip::capture_before` が「実際に
-        // 更新されるリストだけを停止する」のと同じ粒度）。無関係な
-        // テキスト/属性更新で進行中の spring を中断しない一方、
-        // codex-review P1「DOM 更新前に進行中の共有 FLIP を停止する」の
-        // 契約（書き換わる要素は停止・復元してから DOM 更新へ進む）は、
-        // `apply_dirty`（束縛点の `set_attribute` 等）と keyed list 構造
-        // コミットの**前**であるこの位置で維持する。unresolved field に
-        // よる全再描画フォールバックは下記 `rerender_subtree` 直前で
-        // `root` 全体を対象に停止する。
+        // 進行中の共有レイアウト遷移の停止は、この更新で DOM 書き込みが及ぶ範囲——dirty
+        // field の keyed list 本体と束縛先要素——の配下にある要素だけに限定する
+        // （`shared_layout::stop_within` doc 参照。`layout_flip::capture_before` が
+        // 「実際に更新されるリストだけを停止する」のと同じ粒度）。無関係なテキスト/
+        // 属性更新で進行中の spring を中断しない一方、書き換わる要素は停止・
+        // 復元してから DOM 更新へ進む契約（DOM 更新前に進行中の共有 FLIP を停止する）
+        // は、`apply_dirty`（束縛点の `set_attribute` 等）と keyed list 構造コミットの
+        // **前**であるこの位置で維持する。unresolved field による全再描画
+        // フォールバックは下記 `rerender_subtree` 直前で `root` 全体を対象に停止する。
         //
-        // 加えて、この更新で list FLIP（`layout_flip::play_after_reporting`）
-        // が実際に transform を書き込む keyed list——`flip_target_lists`
-        // （dirty field 自身のリストと、それを包含して FLIP を再生する
-        // 祖先の `FLIP_AUTO_ATTR` リスト）——も scope に含める（Cursor
-        // Bugbot 指摘「Ancestor FLIP lists skip stop scope」是正、イシュー
-        // #2578）。祖先リストの行に進行中の共有レイアウト遷移が残って
-        // いると、その行へ書き込まれる list FLIP の transform を旧アニメー
-        // ションが次フレームで上書きし、収束時に `OriginalStyle::restore`
-        // が更新前の値を復元してしまうため。走査対象は `flip_captured`
-        // ではなく `flip_target_lists` に限定する: 走査 (ii) が束縛のみの
-        // 更新で捕捉するだけで再生しないフラットな `FLIP_AUTO_ATTR`
-        // リスト（`chain.len() == 1`）には新たな transform は書き込まれ
-        // ないため、そこまで scope に入れると無関係な属性/テキスト更新が
-        // 同リスト内の進行中の共有レイアウト遷移を中断してしまう（Cursor
-        // Bugbot 指摘「Stop scope includes non-playing lists」是正）。
+        // 加えて、この更新で list FLIP（`layout_flip::play_after_reporting`）が実際に
+        // transform を書き込む keyed list——`flip_target_lists`
+        // （dirty field 自身の
+        // リストと、それを包含して FLIP を再生する祖先の `FLIP_AUTO_ATTR` リスト）——も
+        // scope に含める。祖先リストの行に進行中の共有レイアウト遷移が残っていると、
+        // その行へ書き込まれる list FLIP の transform を旧アニメーションが次フレームで
+        // 上書きし、収束時に `OriginalStyle::restore` が更新前の値を
+        // 復元してしまうため。走査対象は `flip_captured` ではなく `flip_target_lists`
+        // に限定する: 走査 (ii) が束縛のみの更新で捕捉するだけで再生しないフラットな
+        // `FLIP_AUTO_ATTR` リスト（`chain.len() == 1`）には新たな transform は書き
+        // 込まれないため、そこまで scope に入れると無関係な属性/テキスト更新が同リスト
+        // 内の進行中の共有レイアウト遷移を中断してしまう。
         #[cfg(feature = "layout-animation")]
         {
             for field in dirty {
@@ -1516,18 +1451,14 @@ where
 
         let mut structural_change = false;
         let mut unresolved_field = false;
-        // codex-review 追加ラウンド是正（イシュー #2518。P1「複数リストに
-        // またがる構造変化で、Last 計測を全リストの構造更新完了後に
-        // まとめて行う」）: `play_after`（Last 計測 + Invert + Play）は
-        // 下記 `for field in dirty` ループ内では呼ばない。ループ内では
-        // 構造変化のコミットのみを行い、実際の Last 計測・Invert・Play
-        // は、**全 dirty field の構造変化コミットが完了した後**（ループを
-        // 抜けた直後）に `flip_target_lists`（上記走査で決定済みの「実際に
-        // play する最外側リスト」集合、入れ子 FLIP リストの所有権契約に
-        // 従い内側リストは含まない）を対象にまとめて行う（下記フラッシュ
-        // 処理参照）。これにより、Last 計測時点では同一更新内の他リストの
-        // 構造変化もすべて確定済みとなり、レイアウト上の相互作用（縦積み
-        // リストの高さ変化等）を正しく反映した Last 矩形を測れる。
+        // `play_after`（Last 計測 + Invert + Play）は下記 `for field in dirty` ループ
+        // 内では呼ばない。ループ内では構造変化のコミットのみを行い、実際の Last 計測・
+        // Invert・Play は、**全 dirty field の構造変化コミットが完了した後**（ループを
+        // 抜けた直後）に `flip_target_lists`（上記走査で決定済みの「実際に play する
+        // 最外側リスト」集合、入れ子 FLIP リストの所有権契約に従い内側リストは
+        // 含まない）を対象にまとめて行う（下記フラッシュ処理参照）。これにより、Last
+        // 計測時点では同一更新内の他リストの構造変化もすべて確定済みとなり、レイアウト
+        // 上の相互作用（縦積みリストの高さ変化等）を正しく反映した Last 矩形を測れる。
         match Self::document() {
             Ok(document) => {
                 for field in dirty {
@@ -1544,14 +1475,12 @@ where
                                 // （`Update` は発行されない）へフォールバック
                                 // する（`Runtime::keyed_list_cache` doc 参照）。
                                 //
-                                // イシュー #2518: Before 座標は `apply_dirty`
-                                // より前に走査済みの `flip_captured` に集約
-                                // 済みであり、実際に play する最外側リスト
-                                // （`flip_target_lists`）の解決・Last 計測・
-                                // Invert・Play はすべて全 dirty field の構造
-                                // 変化コミット完了後へ延期する（本メソッド
-                                // 冒頭の走査コメント・下記フラッシュ処理
-                                // 参照）。
+                                // Before 座標は `apply_dirty` より前に走査済みの
+                                // `flip_captured` に集約済みであり、実際に play
+                                // する最外側リスト（`flip_target_lists`）の解決・
+                                // Last 計測・Invert・Play はすべて全 dirty field の
+                                // 構造変化コミット完了後へ延期する（本メソッド
+                                // 冒頭の走査コメント・下記フラッシュ処理参照）。
                                 let previous = keyed_list_cache.borrow().get(*field).cloned();
                                 match previous {
                                     Some(previous_node) => {
@@ -1572,72 +1501,61 @@ where
                                         );
                                     }
                                     None => {
-                                        // Bugbot 指摘（PR #1340、イシュー
-                                        // #1340）: `apply_keyed_list` の
-                                        // 戻り値（完全達成したか）を見ずに
-                                        // 常時 `list_node`（望ましい view
-                                        // であって実 DOM の達成状態では
-                                        // ない）をキャッシュへ確定させると、
+                                        // `apply_keyed_list` の戻り値
+                                        // （完全達成したか）を見ずに常時
+                                        // `list_node`（望ましい view であって実 DOM
+                                        // の達成状態ではない）をキャッシュへ
+                                        // 確定させると、
                                         // `Insert` の構築失敗等で挿入
-                                        // スキップが起きた直後にこの
-                                        // フォールバック経路が誤ったキャッシュ
-                                        // を再シードしてしまい、
-                                        // `apply_keyed_list_with_previous`
-                                        // 側で #1340 P1 対応として導入した
-                                        // 「未達成状態をキャッシュしない」
-                                        // ガード（`ApplyOutcome::
-                                        // resync_required`・
-                                        // `KeyedListApplyResult::
-                                        // ResyncRequired`）が 1 tick 後に
-                                        // 無効化される。完全達成した場合の
-                                        // みキャッシュへ登録し、未達成
-                                        // だった場合はエントリを持たせない
-                                        // （次回もこの `None` 分岐へ入り、
-                                        // 実 DOM の現在状態から再度
-                                        // `apply_keyed_list` で構造フォール
-                                        // バックする自己修復ループになる）。
+                                        // スキップが起きた直後にこのフォールバック
+                                        // 経路が誤ったキャッシュを再
+                                        // シードしてしまい、
+                                        // `apply_keyed_list_with_previous` 側の
+                                        // 「未達成状態をキャッシュしない」ガード
+                                        // （`ApplyOutcome::resync_required`・
+                                        // `KeyedListApplyResult::ResyncRequired`）
+                                        // が 1 tick 後に無効化される。完全達成した
+                                        // 場合のみキャッシュへ登録し、未達成だった
+                                        // 場合はエントリを持たせない（次回もこの
+                                        // `None` 分岐へ入り、実 DOM の現在状態から
+                                        // 再度 `apply_keyed_list` で構造
+                                        // フォールバックする自己修復
+                                        // ループになる）。
                                         //
-                                        // codex-review P1/Bugbot 指摘
-                                        // （イシュー #1340〔10 巡目〕）:
                                         // `apply_keyed_list` は cache-miss
-                                        // フォールバックでも `Update`
-                                        // （内容比較付き同期）を強制発行する
-                                        // よう是正され、戻り値も `bool` から
-                                        // `Some` 分岐と同じ
-                                        // `KeyedListApplyResult` へ統一
-                                        // された（`fandhe_frontend_wasm_client`
-                                        // 側の設計、`apply_keyed_list` doc
-                                        // 「cache-miss フォールバックの達成
-                                        // 契約」参照）。旧実装は「構造変化が
-                                        // 計画どおり適用できたか」の `bool`
-                                        // のみを見て望ましい view
+                                        // フォールバックでも `Update` （内容比較付き
+                                        // 同期）を強制発行し、戻り値も `Some`
+                                        // 分岐と同じ `KeyedListApplyResult` である
+                                        // （`fandhe_frontend_wasm_client` 側の
+                                        // 設計、`apply_keyed_list` doc 「cache-miss
+                                        // フォールバックの達成契約」参照）。戻り
+                                        // 値が「構造変化が計画どおり適用できたか」
+                                        // の `bool` だけだと、望ましい view
                                         // （`list_node.clone()`）をそのまま
-                                        // キャッシュへ確定させていたため、
-                                        // 既存アイテムの内容・親要素の
-                                        // タグ/属性が実際には一切同期されて
-                                        // いないにもかかわらず「達成済み」
-                                        // としてキャッシュされてしまい、
+                                        // キャッシュへ確定させることになり、既存
+                                        // アイテムの内容・親要素のタグ/属性が
+                                        // 実際には一切同期されていないにもかかわらず
+                                        // 「達成済み」としてキャッシュされ、
                                         // 以後差分が出ず未反映のまま恒久的に
-                                        // 収束しなかった。`Some` 分岐と同じ
-                                        // 「実際に DOM へ反映できた内容
-                                        // （`achieved`）のみをキャッシュへ
-                                        // 確定させる」契約へ統一する。
+                                        // 収束しない。`Some` 分岐と同じ「実際に DOM
+                                        // へ反映できた内容（`achieved`）のみを
+                                        // キャッシュへ確定させる」契約へ揃える。
                                         let result = fandhe_frontend_wasm_client::apply_keyed_list(
                                             &document,
                                             &list_element,
                                             list_node,
                                         );
-                                        // `commit_keyed_list_result`（即時
-                                        // 再同期、イシュー #1381
+                                        // `commit_keyed_list_result`（即時再同期、
+                                        // `docs/design/keyed-item-minimal-update-design.md`
                                         // §6.1/§6.2）ではなく専用の
-                                        // `commit_keyed_list_result_cache_miss`
-                                        // を使う（この分岐自体が既に
-                                        // `apply_keyed_list` によるライブ
-                                        // DOM 読み出しフォールバックである
-                                        // ため、同じ再試行は無意味かつ
-                                        // fail-closed skip の破壊を招く。
-                                        // `commit_keyed_list_result_cache_miss`
-                                        // doc 参照）。
+                                        // `commit_keyed_list_result_cache_miss` を
+                                        // 使う（この分岐自体が既に
+                                        // `apply_keyed_list` によるライブ DOM 読み
+                                        // 出しフォールバックであるため、同じ
+                                        // 再試行は無意味かつ fail-closed skip の
+                                        // 破壊を招く。
+                                        // `commit_keyed_list_result_cache_miss` doc
+                                        // 参照）。
                                         commit_keyed_list_result_cache_miss(
                                             field,
                                             result,
@@ -1645,39 +1563,34 @@ where
                                         );
                                     }
                                 }
-                                // イシュー #2397: Insert/Move を含む構造変化の
-                                // コミット直後、全行の DOM 順位置を
-                                // `--fandhe-motion-stagger-index` へ再同期する
-                                // （差分判定を持たない毎回再同期方針、
-                                // `content_height::sync_content_height` と
-                                // 同型）。SSR/初期描画時点の書き出しは
-                                // `fandhe-frontend-pre-styled-ui::recipe::
-                                // stagger_index_style` が別途担う。
+                                // Insert/Move を含む構造変化のコミット直後、全行の
+                                // DOM 順位置を `--fandhe-motion-stagger-index` へ
+                                // 再同期する（差分判定を持たない毎回再同期方針、
+                                // `content_height::sync_content_height` と同型）。
+                                // SSR/初期描画時点の書き出しは
+                                // `fandhe-frontend-pre-styled-ui::recipe::stagger_index_style`
+                                // が別途担う。
                                 //
-                                // codex-review P1 是正（イシュー #2397）:
-                                // タグ変更を伴う更新は
-                                // `apply_keyed_list_core` 内部で
-                                // `replace_list_element_for_tag_change` が
-                                // 呼ばれ、`list_element`（この時点で
-                                // 保持している変数）はライブ DOM から
-                                // 切り離された旧要素になる。切り離された
-                                // 旧要素の子へ index を書いても新しい
-                                // 行には反映されないため、`root`/`field`
-                                // から現在のライブ要素を再取得してから
-                                // 同期する（タグ変更が無かった通常
-                                // ケースでは同じ要素が返るため無害）。
+                                // タグ変更を伴う更新は `apply_keyed_list_core`
+                                // 内部で `replace_list_element_for_tag_change` が
+                                // 呼ばれ、`list_element`（この時点で保持している
+                                // 変数）はライブ DOM から切り離された旧要素になる。
+                                // 切り離された旧要素の子へ index を書いても新しい
+                                // 行には反映されないため、`root`/`field` から現在の
+                                // ライブ要素を再取得してから同期する（タグ変更が
+                                // 無かった通常ケースでは同じ要素が返るため無害）。
                                 #[cfg(feature = "stagger")]
                                 if let Ok(Some(current_list_element)) =
                                     fandhe_frontend_wasm_client::find_list_element(root, field)
                                 {
                                     crate::stagger_index::sync_stagger_index(&current_list_element);
                                 }
-                                // イシュー #2544: この field の構造変化
-                                // コミット直後、`presence_captured`（`apply_dirty`
-                                // より前に撮った Before スナップショット）
-                                // のうち DOM から切り離された行をゴースト化
-                                // する。`stagger`/`drag-gesture` と同じく
-                                // タグ変更に備えライブ要素を再取得する。
+                                // この field の構造変化コミット直後、
+                                // `presence_captured`（`apply_dirty` より前に撮った
+                                // Before スナップショット）のうち DOM から切り
+                                // 離された行をゴースト化する。`stagger`/
+                                // `drag-gesture` と同じくタグ変更に備えライブ要素を
+                                // 再取得する。
                                 #[cfg(feature = "presence")]
                                 if let Some((_, snapshot)) = presence_captured
                                     .iter()
@@ -1692,30 +1605,27 @@ where
                                         );
                                     }
                                 }
-                                // イシュー #2518: Before 計測（上記走査）と
-                                // 対になる After 計測・Invert・Play
-                                // （`play_after`）は、実際に play する最外側
-                                // リストの解決も含め全 dirty field の構造変化
-                                // コミット完了後へ延期する（本メソッド冒頭の
-                                // 走査コメント・下記フラッシュ処理参照）。
+                                // Before 計測（上記走査）と対になる After 計測・
+                                // Invert・Play （`play_after`）は、実際に play する
+                                // 最外側リストの解決も含め全 dirty field の構造変化
+                                // コミット完了後へ延期する（本メソッド冒頭の走査
+                                // コメント・下記フラッシュ処理参照）。
 
-                                // codex-review P1 是正（イシュー #2535、
-                                // PR #2565）: 再同期が `Self::apply_subtree_swap`
-                                // にしか追加されておらず、本分岐（keyed list
-                                // の `apply_keyed_list`/
+                                // opt-in ドラッグ要素の `touch-action: none` の再同期は
+                                // `Self::apply_subtree_swap` だけでなく、本分岐
+                                // （keyed list の `apply_keyed_list`/
                                 // `apply_keyed_list_with_previous` による
-                                // Insert/Move/置換）を経由しない。この経路は
-                                // 全体再描画を経由せず、挿入・置換で新規生成
-                                // された opt-in ドラッグ要素の `controller_for`
-                                // は最初の `pointerdown` で初めて呼ばれるため、
-                                // `touch-action: none` の反映がタッチの
-                                // スクロール判定に間に合わず初回ドラッグが
-                                // `pointercancel` で中断する
-                                // （`resync_drag_gesture_attachments` doc の
-                                // 制約と同型）。タグ変更で `list_element` が
-                                // 切り離される可能性があるため、上記
-                                // `stagger` 分岐と同じく `root`/`field` から
-                                // 現在のライブ要素を再取得してから再同期する。
+                                // Insert/Move/置換）でも再同期する。この経路は
+                                // 全体再描画を経由せず、挿入・置換で新規生成された
+                                // opt-in ドラッグ要素の `controller_for` は最初の
+                                // `pointerdown` で初めて呼ばれるため、
+                                // `touch-action: none` の反映がタッチのスクロール
+                                // 判定に間に合わず初回ドラッグが `pointercancel` で
+                                // 中断する（`resync_drag_gesture_attachments` doc
+                                // の制約と同型）。タグ変更で `list_element` が切り
+                                // 離される可能性があるため、上記 `stagger` 分岐と
+                                // 同じく `root`/`field` から現在のライブ要素を
+                                // 再取得してから再同期する。
                                 #[cfg(feature = "drag-gesture")]
                                 if let Ok(Some(current_list_element)) =
                                     fandhe_frontend_wasm_client::find_list_element(root, field)
@@ -1742,32 +1652,25 @@ where
             }
         }
 
-        // codex-review 追加ラウンド是正（イシュー #2518。P1「Last 計測は
-        // 全 dirty field の構造変化コミット完了後にまとめて行う」・「入れ子
-        // リストを内側から処理すると補正が二重適用される」）: 実際に play
-        // する最外側リスト（`flip_target_lists`、本メソッド冒頭の走査で
-        // 決定済み・入れ子リストの所有権契約に従い内側リストは含まない）を
-        // 全 dirty field の構造変化コミットが完了した**この時点**でまとめて
-        // 処理する。`play_after` は内部で Last **layout** 矩形の一括計測
-        // （`flip::measure_layout_batch`）を行うため、複数リストがある
-        // 場合でもここで各リストへ 1 回ずつ呼ぶだけで、同一更新内の他
-        // リストの構造変化がすべて確定済みの状態を Last として測れる
-        // （先行リストの Last 計測時点でまだ後続リストの構造変化が未
-        // コミットだった旧実装の位置ずれを解消する）。
-        // イシュー #2578（codex-review 指摘・Bugbot 指摘是正）: 本ループで
-        // `layout_flip::play_after` が実際に transform を適用した（＝
-        // 適用の所有権を握った）行要素のみを集め、後段の `shared_layout::
-        // play_after_excluding` から除外する（`shared_layout.rs::
-        // play_after_excluding` doc「対象から除外する要素」節参照。同一
-        // キーのまま行がタグ変更で置換されると、既存 layout FLIP と
-        // 共有レイアウト遷移が同じ新要素を対象にし得るため、先行する
-        // layout FLIP が transform を書き込んだ行要素を共有レイアウト
-        // 遷移の対象外にする）。除外を `live_target`〔keyed list
-        // コンテナ〕サブツリー全体ではなく実際に動いた行要素へ絞ることで、
-        // 今回の更新で FLIP を受け取らなかった行（新規挿入・移動なし）に
-        // 含まれる `data-fandhe-layout-id` 要素まで巻き込んで共有レイアウト
-        // 遷移から除外してしまう取りこぼしを防ぐ（Bugbot 指摘「FLIP lists
-        // skip nested shared layout」）。
+        // 実際に play する最外側リスト（`flip_target_lists`、本メソッド冒頭の
+        // 走査で決定済み・入れ子リストの所有権契約に従い内側リストは含まない）
+        // を全 dirty field の構造変化コミットが完了した**この時点**で
+        // まとめて処理する。`play_after` は内部で Last **layout** 矩形の
+        // 一括計測（`flip::measure_layout_batch`）を行うため、複数リスト
+        // がある場合でもここで各リストへ 1 回ずつ呼ぶだけで、同一更新内の
+        // 他リストの構造変化がすべて確定済みの状態を Last として測れる。
+        // 本ループで `layout_flip::play_after` が実際に transform を適用した
+        // （＝適用の所有権を握った）行要素のみを集め、後段の
+        // `shared_layout::play_after_excluding` から除外する
+        // （`shared_layout.rs::play_after_excluding` doc 参照。同一キーの
+        // まま行がタグ変更で置換されると、既存 layout FLIP と共有レイアウト
+        // 遷移が同じ新要素を対象にし得るため、先行する layout FLIP が
+        // transform を書き込んだ行要素を共有レイアウト遷移の対象外にする）。
+        // 除外を `live_target`〔keyed list コンテナ〕サブツリー全体ではなく
+        // 実際に動いた行要素へ絞ることで、今回の更新で FLIP を受け取らな
+        // かった行（新規挿入・移動なし）に含まれる `data-fandhe-layout-id`
+        // 要素まで巻き込んで共有レイアウト遷移から除外してしまう取りこぼしを
+        // 防ぐ。
         #[cfg(feature = "layout-animation")]
         let mut flip_played_targets: Vec<web_sys::Element> = Vec::new();
         #[cfg(feature = "layout-animation")]
@@ -1779,23 +1682,19 @@ where
             else {
                 continue;
             };
-            // codex-review 追加ラウンド是正（イシュー #2518。P1「タグ
-            // 変更後のライブリストを正しく再取得する」・Bugbot「Stale
-            // list used after tag change」）: `target` が今回の更新で
-            // dirty な field 自身の keyed list でもある場合（入れ子でない
-            // 通常構成、あるいは入れ子の最外側自体が同時に更新された
-            // 構成）、`replace_list_element_for_tag_change` により
-            // `target` がライブ DOM から切り離された旧要素になっている
-            // 可能性がある（`stagger`/`drag-gesture` 再同期と同じ理由、
-            // 本メソッド冒頭のコメント参照）。旧実装はコミット**後**に
-            // `target` と `is_same_node` で一致する dirty field を探して
-            // いたが、タグ変更が起きた場合はその一致が原理的に成立しない
-            // （一致するのはタグ変更が起きなかった場合のみで、その場合は
-            // 再取得自体が不要）ため取りこぼしていた。本実装は、走査の
-            // 時点（タグ変更が起きる前）で固定した `field_hint`（`target`
-            // が「`field` 自身の keyed list」であることが判明している
-            // 場合のみ `Some`）を使い、`Some` の場合は識別子一致の判定を
-            // 挟まず無条件に `find_list_element(root, field)` を呼ぶ
+            // `target` が今回の更新で dirty な field 自身の keyed list でも
+            // ある場合（入れ子でない通常構成、あるいは入れ子の最外側自体が
+            // 同時に更新された構成）、`replace_list_element_for_tag_change`
+            // により `target` がライブ DOM から切り離された旧要素になって
+            // いる可能性がある（`stagger`/`drag-gesture` 再同期と同じ理由、
+            // 本メソッド冒頭のコメント参照）。コミット後に `target` と
+            // `is_same_node` で一致する dirty field を探す方式では、タグ変更が
+            // 起きた場合に一致が原理的に成立しない（一致するのはタグ変更が
+            // 起きなかった場合のみで、その場合は再取得自体が不要）。
+            // そこで走査の時点（タグ変更が起きる前）で固定した `field_hint`
+            // （`target` が「`field` 自身の keyed list」であることが判明
+            // している場合のみ `Some`）を使い、`Some` の場合は識別子一致の
+            // 判定を挟まず無条件に `find_list_element(root, field)` を呼ぶ
             // （`stagger`/`drag-gesture` と同型の再取得契約）。`None`
             // （`target` が今回どの dirty field の keyed list 自体でも
             // ない純粋な祖先リストの場合）は、このコミットで `target`
@@ -1807,12 +1706,10 @@ where
                     .unwrap_or(target),
                 None => target,
             };
-            // codex-review 追加ラウンド是正（イシュー #2518。P1「更新後の
-            // オプトイン状態を再生前に確認する」）: `flip_captured`/
-            // `flip_target_lists` は構造変化コミット**前**（`FLIP_AUTO_ATTR`
-            // が付いていた時点）に確定させたものであり、同一更新内で
-            // `FLIP_AUTO_ATTR` 自体が除去された場合でも `target`/
-            // `live_target` はそのまま残る。明示的オプトイン契約
+            // `flip_captured`/`flip_target_lists` は構造変化コミット**前**
+            // （`FLIP_AUTO_ATTR` が付いていた時点）に確定させたものであり、
+            // 同一更新内で `FLIP_AUTO_ATTR` 自体が除去された場合でも
+            // `target`/`live_target` はそのまま残る。明示的オプトイン契約
             // （`layout_flip.rs` モジュール doc「対象リストの明示的
             // オプトイン」節）を維持するため、コミット後の現在の属性を
             // 確認し、除去されていれば Play を起動しない（Before は
@@ -1823,13 +1720,11 @@ where
             if !live_target.has_attribute(crate::layout_flip::FLIP_AUTO_ATTR) {
                 continue;
             }
-            // Bugbot 指摘是正（イシュー #2578「FLIP lists skip nested
-            // shared layout」）: `play_after` が実際に transform を適用
-            // した行要素のみを集める（`live_target` サブツリー全体では
-            // ない）。同一 keyed list 内で今回の更新では動かなかった
-            // 行（新規挿入・別行への移動なし）に含まれる
-            // `data-fandhe-layout-id` 要素まで丸ごと除外すると、それらが
-            // 共有レイアウト遷移から取りこぼされてしまうため
+            // `play_after` が実際に transform を適用した行要素のみを集める
+            // （`live_target` サブツリー全体ではない）。同一 keyed list 内で
+            // 今回の更新では動かなかった行（新規挿入・別行への移動なし）に
+            // 含まれる `data-fandhe-layout-id` 要素まで丸ごと除外すると、
+            // それらが共有レイアウト遷移から取りこぼされてしまうため
             // （`shared_layout.rs::play_after_excluding` doc 参照）。
             let played_rows = crate::layout_flip::play_after_reporting(&live_target, before);
             flip_played_targets.extend(played_rows.into_iter().map(web_sys::Element::from));
@@ -1962,9 +1857,8 @@ where
         // DOM 内容との不整合を防ぐ（`Runtime::keyed_list_cache` doc 参照）。
         keyed_list_cache.borrow_mut().clear();
 
-        // イシュー #2535 codex-review P1 是正（PR #2565）: 差し替え後の
-        // `root` 配下に新規生成された opt-in ドラッグ要素があれば、最初の
-        // `pointerdown` より前に `touch-action: none` を再同期する
+        // 差し替え後の `root` 配下に新規生成された opt-in ドラッグ要素があれば、
+        // 最初の `pointerdown` より前に `touch-action: none` を再同期する
         // （[`Self::resync_drag_gesture_attachments`] doc 参照）。本メソッドは
         // `Self::rerender_subtree`・`Self::apply_with_view_transition` の
         // 唯一の DOM 差し替え実装であるため、ここ 1 箇所で両経路を covers する。
@@ -1976,23 +1870,23 @@ where
     ///
     /// `component.view()` → [`dom::render_component_html`]（既定エスケープ済み
     /// 出力）を `root_id` 要素へ [`dom::mount_initial`] で反映し、続けて
-    /// [`events::wire_events`]・[`keynav::wire_keynav`]（イシュー #582・#583・
-    /// #1070・#1073・#1071・#1075、Tabs/Accordion/Menu/Select/RadioGroup/
-    /// Menubar/Combobox/Listbox/NavigationMenu/ToggleGroup のキーボード操作）・
-    /// [`focus_visible::wire_focus_visible`]（イシュー #709、hidden-input
+    /// [`events::wire_events`]・[`keynav::wire_keynav`]（Tabs/Accordion/Menu/
+    /// Select/RadioGroup/Menubar/Combobox/Listbox/NavigationMenu/ToggleGroup
+    /// のキーボード操作）・
+    /// [`focus_visible::wire_focus_visible`]（hidden-input
     /// パターンのフォーカスリング）・
-    /// [`headless_avatar::wire_avatar_events`]（イシュー #591・#711・#731、
-    /// Avatar の `img` 要素 `load`/`error` 検知に加え、`src` 属性差し替えを
-    /// `MutationObserver` で検知して `"reset"` を自動 dispatch する）の順に
-    /// イベント委譲を 1 回だけ登録する。
+    /// [`headless_avatar::wire_avatar_events`]（Avatar の `img` 要素
+    /// `load`/`error` 検知に加え、`src` 属性差し替えを `MutationObserver`
+    /// で検知して `"reset"` を自動 dispatch する）の順にイベント委譲を
+    /// 1 回だけ登録する。
     /// `keynav::wire_keynav`・`focus_visible::wire_focus_visible`・
     /// `headless_avatar::wire_avatar_events` はいずれも DOM 属性のみを読み書き
     /// するステートレス配線であり、`Self::wire`（束縛点更新・keyed list
     /// 更新）とは独立した経路のため、失敗しても状態管理側の配線
-    /// （`events::wire_events`）の成立を妨げない。`Self::wire_timer`
-    /// （イシュー #1959）は `Self::wire_signature_pad`/`Self::wire_number_input`/
-    /// `Self::wire_splitter`（イシュー #1996）と同じく `binding_table`/
-    /// `keyed_list_cache` を `Self::wire` と共有し、dispatch 後の束縛点更新経路
+    /// （`events::wire_events`）の成立を妨げない。`Self::wire_timer` は
+    /// `Self::wire_signature_pad`/`Self::wire_number_input`/
+    /// `Self::wire_splitter` と同じく `binding_table`/`keyed_list_cache` を
+    /// `Self::wire` と共有し、dispatch 後の束縛点更新経路
     /// （`Self::apply_update_for_dirty`）へ合流する。
     ///
     /// `events::wire_events` を除く各配線は同名 feature（既定 on）でゲートされ、
@@ -2016,8 +1910,7 @@ where
         // 反映されない（PR #1324 実装時に実ブラウザテストで検出した回帰。
         // `Runtime::keyed_list_cache` doc 参照）。
         //
-        // イシュー #1340 codex-review 全面棚卸し対応: 種付けする Node は
-        // `component.view()` の生出力ではなく
+        // 種付けする Node は `component.view()` の生出力ではなく
         // `fandhe_frontend_wasm_client::sanitize_keyed_list_node_for_achieved`
         // を通した値にする。`dom::mount_initial` が使う
         // `fandhe_frontend_core::render` は危険 URL スキーム・イベント
@@ -2051,16 +1944,15 @@ where
             keyed_list_cache.clone(),
         );
         events::wire_events(root.clone(), on_action)?;
-        // readonly RadioGroup の click capture 保護（イシュー #1616）は
-        // `keynav` feature の有効/無効に関わらず常時登録する（イシュー
-        // #2326 codex-review P1 是正、`keynav.rs::wire_readonly_click_guard`
+        // readonly RadioGroup の click capture 保護は `keynav` feature の
+        // 有効/無効に関わらず常時登録する（`keynav.rs::wire_readonly_click_guard`
         // doc・`docs/design/wasm-full-feature-gating-evaluation.md` §11
         // 条件 4 参照）。
         keynav::wire_readonly_click_guard(root.clone())?;
         // headless-ui 部品（Dialog/Collapsible/Popover/Tooltip/Menu・
         // SignaturePad ClearTrigger 等）のクリック dispatch は
         // `signature-pad` 等の個別 feature に結合させず常時登録する
-        // （イシュー #2326 Bugbot 是正、`Self::wire_headless` doc 参照）。
+        // （`Self::wire_headless` doc 参照）。
         Self::wire_headless(
             component.clone(),
             root.clone(),
@@ -2252,7 +2144,7 @@ where
         // （復元成功時は SSR 出力と `view()` が一致する前提が
         // `Hydrate` 契約そのもの）。
         //
-        // イシュー #1340 codex-review 全面棚卸し対応: `Self::mount` と同じ
+        // `Self::mount` と同じ
         // 理由（`sanitize_keyed_list_node_for_achieved` doc 参照）で
         // `view()` の生出力ではなく正規化済みの値を種付けする。SSR 出力
         // 維持経路も CSR フォールバック経路（`dom::mount_initial`）も
@@ -2283,16 +2175,15 @@ where
             keyed_list_cache.clone(),
         );
         events::wire_events(root.clone(), on_action)?;
-        // readonly RadioGroup の click capture 保護（イシュー #1616）は
-        // `keynav` feature の有効/無効に関わらず常時登録する（イシュー
-        // #2326 codex-review P1 是正、`keynav.rs::wire_readonly_click_guard`
+        // readonly RadioGroup の click capture 保護は `keynav` feature の
+        // 有効/無効に関わらず常時登録する（`keynav.rs::wire_readonly_click_guard`
         // doc・`docs/design/wasm-full-feature-gating-evaluation.md` §11
         // 条件 4 参照）。
         keynav::wire_readonly_click_guard(root.clone())?;
         // headless-ui 部品（Dialog/Collapsible/Popover/Tooltip/Menu・
         // SignaturePad ClearTrigger 等）のクリック dispatch は
         // `signature-pad` 等の個別 feature に結合させず常時登録する
-        // （イシュー #2326 Bugbot 是正、`Self::wire_headless` doc 参照）。
+        // （`Self::wire_headless` doc 参照）。
         Self::wire_headless(
             component.clone(),
             root.clone(),
@@ -2441,10 +2332,10 @@ where
 
     /// Avatar（`fandhe-frontend-headless-ui` `avatar` モジュール）の `img` 要素
     /// `load`/`error` イベント、および `src` 属性差し替え
-    /// （`MutationObserver` 経由の自動 `"reset"` dispatch、イシュー #731）を
-    /// [`headless_avatar::wire_avatar_events`] 経由で `root` へ配線する
-    /// （イシュー #591・#711・#731）。`Self::mount`/`Self::hydrate` の双方から
-    /// `keynav::wire_keynav` の直後に 1 回だけ呼ばれる。
+    /// （`MutationObserver` 経由の自動 `"reset"` dispatch）を
+    /// [`headless_avatar::wire_avatar_events`] 経由で `root` へ配線する。
+    /// `Self::mount`/`Self::hydrate` の双方から `keynav::wire_keynav` の
+    /// 直後に 1 回だけ呼ばれる。
     ///
     /// # fail-closed（Avatar 非搭載アプリへの副作用なし）
     ///
@@ -2542,11 +2433,10 @@ where
 
     /// Timer（`fandhe-frontend-headless-ui` `timer` モジュール）の実 tick
     /// 駆動（`setInterval`）配線を [`headless_timer::wire_timer_events`]
-    /// 経由で `root` へ配線する（イシュー #836）。`Self::mount`/
-    /// `Self::hydrate` の双方から `Self::wire_clipboard` の直後に 1 回だけ
-    /// 呼ばれる。
+    /// 経由で `root` へ配線する。`Self::mount`/`Self::hydrate` の双方から
+    /// `Self::wire_clipboard` の直後に 1 回だけ呼ばれる。
     ///
-    /// # `C` への dispatch 後の再描画接続（イシュー #1959）
+    /// # `C` への dispatch 後の再描画接続
     ///
     /// [`headless_timer`] は DOM 上の `data-*` 表示属性から都度
     /// `fandhe_frontend_headless_ui::timer::Timer` を再構築して表示更新を
@@ -2637,21 +2527,20 @@ where
 
     /// AngleSlider（`fandhe-frontend-headless-ui` `angle_slider` モジュール）
     /// のポインタ座標 → 角度変換・keydown 配線を
-    /// [`angle_slider::wire_angle_slider_events`] 経由で `root` へ配線する
-    /// （イシュー #842）。`Self::mount`/`Self::hydrate` の双方から
-    /// `Self::wire_timer` の直後に 1 回だけ呼ばれる。
+    /// [`angle_slider::wire_angle_slider_events`] 経由で `root` へ配線する。
+    /// `Self::mount`/`Self::hydrate` の双方から `Self::wire_timer` の直後に
+    /// 1 回だけ呼ばれる。
     ///
     /// [`angle_slider::wire_angle_slider_events`] へ渡す `on_action` には
     /// [`Self::wire`] が返す閉包そのもの（dispatch → `dirty_fields()` →
-    /// [`Self::apply_update_for_dirty`]）を使う（イシュー #1956）。
-    /// `events::wire_events` が listen するのは click/input/change のみで
-    /// AngleSlider の pointerdown/pointermove/keydown とは重ならないため、
-    /// 「DOM 反映は `Self::wire` の束縛点更新経路へ委ねる」という従来の
-    /// 想定は実際には成立せず、pointer/keydown 操作で状態は更新されても
-    /// 再描画が一切走らないバグだった。`Self::wire` の閉包を配線する
-    /// ことで、`Self::wire_angle_slider` 自身が dispatch 後の DOM 反映まで
-    /// 一貫して担う（`Self::wire_signature_pad`/`Self::wire_number_input`
-    /// と同じ「dispatch → 再描画」経路）。
+    /// [`Self::apply_update_for_dirty`]）を使う。`events::wire_events` が
+    /// listen するのは click/input/change のみで AngleSlider の
+    /// pointerdown/pointermove/keydown とは重ならないため、DOM 反映を
+    /// `Self::wire` の束縛点更新経路へ委ねるだけでは pointer/keydown 操作後に
+    /// 再描画が一切走らない。`Self::wire` の閉包を配線することで、
+    /// `Self::wire_angle_slider` 自身が dispatch 後の DOM 反映まで一貫して
+    /// 担う（`Self::wire_signature_pad`/`Self::wire_number_input` と同じ
+    /// 「dispatch → 再描画」経路）。
     ///
     /// # fail-closed（AngleSlider 非搭載アプリへの副作用なし）
     ///
@@ -2661,8 +2550,7 @@ where
     /// 一致判定で早期 return するため、AngleSlider を使わないアプリへの
     /// 影響はない。
     ///
-    /// # 構造フォールバック中のドラッグ継続（イシュー #1956 codex-review
-    /// P1 是正）
+    /// # 構造フォールバック中のドラッグ継続
     ///
     /// [`Self::apply_update_for_dirty`] の構造フォールバック
     /// （[`Self::rerender_subtree`]）は `root` 配下を丸ごと差し替えるため、
@@ -2704,24 +2592,23 @@ where
     ///
     /// # keydown 経路のフォーカス継続
     ///
-    /// 本メソッドが `Self::wire` の閉包を配線したことで keydown からも
-    /// 構造フォールバックが発動するようになり、[`Self::rerender_subtree`]
-    /// が `remove_child` でフォーカス中の Thumb ごと削除する。フォーカスが
-    /// `body` へ移ると以降のキー入力が Thumb に届かず、最初の矢印キー 1 回で
-    /// 操作が途切れる。`angle_slider.rs` の `wiring::restore_thumb_focus` が
-    /// dispatch 後に「元の Thumb が detach された」かつ「上記 `PartKey`
-    /// （`id` 必須）から再描画後の Thumb を一意に再解決できた」場合に限り
-    /// フォーカスを戻す
+    /// `Self::wire` の閉包を配線しているため keydown からも構造
+    /// フォールバックが発動し、[`Self::rerender_subtree`] が `remove_child`
+    /// でフォーカス中の Thumb ごと削除する。フォーカスが `body` へ移ると
+    /// 以降のキー入力が Thumb に届かず、最初の矢印キー 1 回で操作が途切れる。
+    /// `angle_slider.rs` の `wiring::restore_thumb_focus` が dispatch 後に
+    /// 「元の Thumb が detach された」かつ「上記 `PartKey` （`id` 必須）から
+    /// 再描画後の Thumb を一意に再解決できた」場合に限りフォーカスを戻す
     /// （それ以外では利用者のフォーカスを奪わない、fail-closed。回帰テストは
     /// `thumb_focus_is_restored_after_structural_fallback_on_keydown`）。
     ///
     /// なお `Self::wire_signature_pad` 側の同型露出（ストローク中の描画
-    /// 要素 detach）はイシュー #1991（#1992 の stale 自己解錠 + #1993 の
-    /// capture 再付与）で是正済み。`headless_signature_pad.rs` モジュール
-    /// doc「pointer capture の再付与」節参照。
+    /// 要素 detach）は stale 自己解錠と capture 再付与で解消している
+    /// （`headless_signature_pad.rs` モジュール doc「pointer capture の
+    /// 再付与」節参照）。
     ///
     /// # AngleSlider 自身の `aria-valuenow`/`aria-valuetext` を更新するには
-    /// アプリ側の束縛点配線が必要（イシュー #1956 レビュー指摘）
+    /// アプリ側の束縛点配線が必要
     ///
     /// [`fandhe_frontend_headless_ui::angle_slider::thumb`] が出力する
     /// `aria-valuenow`/`aria-valuetext` は SSR 時点の値を焼き込んだ**静的
@@ -2766,20 +2653,17 @@ where
 
     /// Splitter（`fandhe-frontend-headless-ui` `splitter` モジュール）の
     /// 矢印キーリサイズ keydown 配線を [`splitter::wire_splitter_events`]
-    /// 経由で `root` へ配線する（イシュー #1074）。`Self::mount`/
-    /// `Self::hydrate` の双方から `Self::wire_angle_slider` の直後に 1 回
-    /// だけ呼ばれる。
+    /// 経由で `root` へ配線する。`Self::mount`/`Self::hydrate` の双方から
+    /// `Self::wire_angle_slider` の直後に 1 回だけ呼ばれる。
     ///
     /// [`splitter::wire_splitter_events`] へ渡す `on_action` には
     /// [`Self::wire`] が返す閉包そのもの（dispatch → `dirty_fields()` →
-    /// [`Self::apply_update_for_dirty`]）を使う（イシュー #1996、
-    /// `Self::wire_angle_slider` と同型）。従来は
-    /// `fandhe_frontend_interactive::dispatch` を直接呼ぶのみで
-    /// `Self::wire` の束縛点更新・keyed list 差し替え・構造フォールバックを
-    /// 一切呼んでおらず、keydown（ArrowRight 等）で状態が更新されても
-    /// 次の click/input まで DOM が反映されないバグだった。`Self::wire` の
-    /// 閉包を配線することで、`Self::wire_splitter` 自身が dispatch 後の
-    /// DOM 反映まで一貫して担う。
+    /// [`Self::apply_update_for_dirty`]）を使う（`Self::wire_angle_slider`
+    /// と同型）。`fandhe_frontend_interactive::dispatch` を直接呼ぶだけでは
+    /// 束縛点更新・keyed list 差し替え・構造フォールバックが走らず、keydown
+    /// （ArrowRight 等）で状態が更新されても次の click/input まで DOM が
+    /// 反映されないため、`Self::wire_splitter` 自身が dispatch 後の DOM
+    /// 反映まで一貫して担う。
     ///
     /// # fail-closed（Splitter 非搭載アプリへの副作用なし）
     ///
@@ -2809,22 +2693,20 @@ where
     /// パネルの見た目サイズ反映は pre-styled-ui 側の CSS 変数配線に依存し、
     /// 本メソッドはそれを保証しない。
     ///
-    /// # keydown 経路のフォーカス継続（codex-review P1 是正）
+    /// # keydown 経路のフォーカス継続
     ///
-    /// 本メソッドが `Self::wire` の閉包を配線したことで keydown からも
-    /// 構造フォールバックが発動し得るようになり、
-    /// [`Self::rerender_subtree`] が `root` 配下を丸ごと差し替える際に
-    /// フォーカス中の resize-trigger が detach されフォーカスが失われる
-    /// 可能性がある。`splitter::wiring::handle_keydown` が dispatch 後に
-    /// `splitter::wiring::restore_trigger_focus` を呼び、`Self::wire_angle_slider`
-    /// の `angle_slider::wiring::restore_thumb_focus` と同型の
-    /// 条件（元の resize-trigger が実際に detach された・再描画後の
+    /// `Self::wire` の閉包を配線しているため keydown からも構造
+    /// フォールバックが発動し得、[`Self::rerender_subtree`] が `root` 配下を
+    /// 丸ごと差し替える際にフォーカス中の resize-trigger が detach され
+    /// フォーカスが失われる可能性がある。`splitter::wiring::handle_keydown`
+    /// が dispatch 後に `splitter::wiring::restore_trigger_focus` を呼び、
+    /// `Self::wire_angle_slider` の `angle_slider::wiring::restore_thumb_focus`
+    /// と同型の条件（元の resize-trigger が実際に detach された・再描画後の
     /// 同じ resize-trigger を一意に再解決できた場合に限る、fail-closed）で
     /// フォーカスを復元する。`Self::wire_signature_pad` 側の同型露出
-    /// （ストローク中の描画要素 detach）はイシュー #1991（#1992 の stale
-    /// 自己解錠 + #1993 の capture 再付与）で是正済み。
-    /// `headless_signature_pad.rs` モジュール doc「pointer capture の
-    /// 再付与」節参照。
+    /// （ストローク中の描画要素 detach）は stale 自己解錠と capture 再付与で
+    /// 解消している（`headless_signature_pad.rs` モジュール doc
+    /// 「pointer capture の再付与」節参照）。
     ///
     /// # Errors
     ///
@@ -2850,20 +2732,16 @@ where
     /// `crate::headless::MAPPING_TABLE` の全行（Dialog/Collapsible/
     /// Popover/Tooltip/Menu・SignaturePad ClearTrigger 等、headless-ui
     /// 部品のクリック dispatch 全般）を [`headless::wire_headless_component`]
-    /// 経由で `root` へ一括配線する（イシュー #2326 codex-review/Bugbot
-    /// 是正）。
+    /// 経由で `root` へ一括配線する。
     ///
-    /// 以前は `signature-pad` feature の `Self::wire_signature_pad` が
-    /// `wire_headless_component` を呼ぶ唯一の経路だったため、
-    /// `signature-pad` を無効化すると SignaturePad と無関係な他の全
-    /// headless-ui 部品のクリック配線まで失われる意図しない結合があった
-    /// （Cursor Bugbot 指摘）。本メソッドは `events::wire_events` と同じく
-    /// どの配線群別 feature にもゲートされない（`root` に `MAPPING_TABLE`
-    /// 該当パーツが存在しなければ dispatch 側が scope/part 不一致で
-    /// 早期 return する fail-closed 設計のため、該当部品を使わないアプリ
-    /// への副作用はない）。`Self::mount`/`Self::hydrate` 双方から
-    /// `events::wire_events`/`keynav::wire_readonly_click_guard` の直後に
-    /// 1 回だけ呼ばれる。
+    /// `signature-pad` feature を無効化しても、SignaturePad と無関係な他の全
+    /// headless-ui 部品のクリック配線は失われない。本メソッドは
+    /// `events::wire_events` と同じくどの配線群別 feature にもゲートされない
+    /// （`root` に `MAPPING_TABLE` 該当パーツが存在しなければ dispatch 側が
+    /// scope/part 不一致で早期 return する fail-closed 設計のため、該当部品
+    /// を使わないアプリへの副作用はない）。`Self::mount`/`Self::hydrate`
+    /// 双方から `events::wire_events`/`keynav::wire_readonly_click_guard` の
+    /// 直後に 1 回だけ呼ばれる。
     ///
     /// # Errors
     ///
@@ -2894,13 +2772,11 @@ where
     /// SignaturePad（`fandhe-frontend-headless-ui` `signature_pad` モジュール）
     /// のポインタ座標収集（描画）配線を
     /// [`headless_signature_pad::wire_signature_pad_component`] 経由で
-    /// `root` へ配線する（イシュー #843、Bugbot 指摘「Runtime omits
-    /// signature pad wiring」の是正）。`Self::mount`/`Self::hydrate` の
-    /// 双方から `Self::wire_angle_slider` の直後に 1 回だけ呼ばれる。
+    /// `root` へ配線する。`Self::mount`/`Self::hydrate` の双方から
+    /// `Self::wire_angle_slider` の直後に 1 回だけ呼ばれる。
     /// ClearTrigger クリック配線は `signature-pad` feature 無効化時にも
     /// 他 headless-ui 部品のクリック配線を巻き込まないよう
-    /// `Self::wire_headless`（ゲートしない常時配線）へ分離済み
-    /// （イシュー #2326 codex-review/Bugbot 是正）。
+    /// `Self::wire_headless`（ゲートしない常時配線）へ分離している。
     ///
     /// `wire_signature_pad_component` は dispatch 成功後の DOM 反映を
     /// `on_update` コールバックとして呼び出し側に委ねる設計
@@ -2911,14 +2787,14 @@ where
     /// （新しい DOM 反映経路を増やさない）。
     ///
     /// `binding_table` は `Self::mount`/`Self::hydrate` が `Self::wire` と
-    /// 共有して生成するキャッシュを受け取る（イシュー #843 Bugbot 指摘
-    /// 「Binding table cache desync」の是正）。以前はここで
-    /// `BindingTable::scan` を毎回ローカルに取り直すのみで、構造変化後に
-    /// `Self::wire` 側が保持するクロージャ内キャッシュを更新しなかった
-    /// ため、ストローク駆動の keyed list 挿入で増えた新規ノード内の
-    /// `data-action` 束縛点が、後続の通常 click/input（`Self::wire` 経由）
-    /// 更新でスキップされる不具合があった。共有キャッシュを介すことで、
-    /// signature pad 側の構造変化も `Self::wire` 側の次回更新に反映される。
+    /// 共有して生成するキャッシュを受け取る。ここでローカルに
+    /// `BindingTable::scan` を取り直すだけだと、構造変化後に `Self::wire`
+    /// 側が保持するクロージャ内キャッシュが更新されず、ストローク駆動の
+    /// keyed list 挿入で増えた新規ノード内の `data-action` 束縛点が後続の
+    /// 通常 click/input（`Self::wire` 経由）更新でスキップされる。共有
+    /// キャッシュを介すことで、
+    /// signature pad 側の構造変化も `Self::wire`
+    /// 側の次回更新に反映される。
     ///
     /// # fail-closed（SignaturePad 非搭載アプリへの副作用なし）
     ///
@@ -2964,9 +2840,8 @@ where
     /// NumberInput（`fandhe-frontend-headless-ui` `number_input` モジュール）の
     /// keydown（ArrowUp/ArrowDown/Home/End/Enter）配線 + click
     /// （IncrementTrigger/DecrementTrigger）配線を
-    /// [`number_input::wire_number_input_component`] 経由で `root` へ配線する
-    /// （イシュー #1613、PR #1881 codex-review P1 是正／イシュー #1962 で
-    /// click 配線を追加）。`Self::mount`/`Self::hydrate` の双方から
+    /// [`number_input::wire_number_input_component`] 経由で `root` へ配線する。
+    /// `Self::mount`/`Self::hydrate` の双方から
     /// `Self::wire_signature_pad` の直後に 1 回だけ呼ばれる。
     ///
     /// `number_input::wire_number_input_component` は dispatch 成功後の DOM
@@ -2984,8 +2859,7 @@ where
     /// `number_input::wiring::handle_keydown` 内の scope/part 一致判定が
     /// 不一致で早期 return するため、NumberInput を使わないアプリへの影響
     /// はない。`number_input::wiring::handle_click` も同様に、トリガー
-    /// 要素・Input パーツのいずれかが解決できない場合は早期 return する
-    /// （イシュー #1962）。
+    /// 要素・Input パーツのいずれかが解決できない場合は早期 return する。
     ///
     /// # Errors
     ///
@@ -3013,13 +2887,13 @@ where
 
     /// PinInput（`fandhe-frontend-headless-ui` `pin_input` モジュール）の
     /// 桁 input への入力と次桁へのフォーカス移動を
-    /// [`pin_input::wire_pin_input_component`] 経由で `root` へ配線する
-    /// （イシュー #3834）。`Self::mount`/`Self::hydrate` の双方から
+    /// [`pin_input::wire_pin_input_component`] 経由で `root` へ配線する。
+    /// `Self::mount`/`Self::hydrate` の双方から
     /// `Self::wire_number_input` の直後に 1 回だけ呼ばれる。
     ///
-    /// DOM 反映は `Self::apply_dirty_if_any`（`Self::wire_number_input` と同じ
-    /// 経路）に委ね、新しい反映経路を増やさない。貼り付け・keydown・IME 確定入力も同じ配線が
-    /// 担う（イシュー #3835、対応表は [`pin_input`] のモジュール doc）。
+    /// DOM 反映は `Self::apply_dirty_if_any`（`Self::wire_number_input` と
+    /// 同じ経路）に委ね、新しい反映経路を増やさない。貼り付け・keydown・
+    /// IME 確定入力も同じ配線が担う（対応表は [`pin_input`] のモジュール doc）。
     /// 入力の受理・拒否と `focused` は状態機械だけが決め、dispatch 後の状態（各桁の値と
     /// `focused`）を `C` の `BindingSource::bound_value`（予約 field、
     /// [`pin_input::parse_field`]/[`pin_input::bound_value_for`]）から読み戻して DOM へ
@@ -3056,9 +2930,9 @@ where
 
     /// Command（`fandhe-frontend-headless-ui` `command` モジュール）の入力
     /// 絞り込み・矢印キー選択・Enter 実行・Cmd/Ctrl+K 開閉配線を
-    /// [`command::wire_command_component`] 経由で `root` へ配線する
-    /// （イシュー #2069）。`Self::mount`/`Self::hydrate` の双方から
-    /// `Self::wire_number_input` の直後に 1 回だけ呼ばれる。
+    /// [`command::wire_command_component`] 経由で `root` へ配線する。
+    /// `Self::mount`/`Self::hydrate` の双方から `Self::wire_number_input`
+    /// の直後に 1 回だけ呼ばれる。
     ///
     /// `command::wire_command_component` は dispatch 成功後の DOM 反映を
     /// `on_update` コールバックとして呼び出し側に委ねる設計
@@ -3100,8 +2974,8 @@ where
     /// Sidebar（`fandhe-frontend-headless-ui` `sidebar` モジュール）の
     /// Cmd/Ctrl+B ショートカット・モバイル drawer 切替・`menu-button`
     /// tooltip hover 配線を [`sidebar::wire_sidebar_events`] 経由で `root`
-    /// へ配線する（イシュー #2074）。`Self::mount`/`Self::hydrate` の双方
-    /// から `Self::wire_command` の直後に 1 回だけ呼ばれる（`Self::wire_command`
+    /// へ配線する。`Self::mount`/`Self::hydrate` の双方から
+    /// `Self::wire_command` の直後に 1 回だけ呼ばれる（`Self::wire_command`
     /// 自体は `Self::wire_number_input` の直後）。
     ///
     /// 本メソッドは [`sidebar::wire_sidebar_events`] へ `root` を渡すだけで、
@@ -3113,7 +2987,6 @@ where
     /// 持たない）。
     ///
     /// # trigger/rail クリックが実際に dispatch へ届くにはオプトインが必要
-    /// （イシュー #2074 codex-review P1 是正）
     ///
     /// `crate::headless::MAPPING_TABLE` に `(sidebar, trigger)`/
     /// `(sidebar, rail)` → `"toggle"` の 2 行があるだけでは trigger/rail の
@@ -3136,12 +3009,11 @@ where
     /// コールバック経由）。この非対称は語彙の曖昧性の有無に起因する:
     /// Command の dispatch action（`"command:execute"` 等）は他の headless-ui
     /// 部品と語彙を共有しない専用チャネルであり、`command` scope 専用
-    /// セレクタで一意に解決できるため `C` への自動橋渡しに曖昧性がない。
-    /// 一方 sidebar の `"toggle"` は collapsible/dialog 等と語彙を共有し、
-    /// かつ `Runtime<C>` の `C` はアプリの最上位 Component であって
-    /// `Sidebar` 状態機械そのものではないため、`Rc<RefCell<Sidebar>>` を
-    /// 受け取るオプトイン API（[`sidebar::wire_sidebar_dispatch`]）を
-    /// 別途用意する設計を採る。
+    /// セレクタで一意に解決できるため `C` への自動橋渡しに曖昧性がない。一方 sidebar の
+    /// `"toggle"` は collapsible/dialog 等と語彙を共有し、かつ `Runtime<C>`
+    /// の `C` はアプリの最上位 Component であって `Sidebar` 状態機械
+    /// そのものではないため、`Rc<RefCell<Sidebar>>` を受け取るオプトイン
+    /// API（[`sidebar::wire_sidebar_dispatch`]）を別途用意する設計を採る。
     ///
     /// Sidebar の trigger/rail クリックを実際に開閉へ結び付けたいアプリは、
     /// 自身が保持する `Rc<RefCell<fandhe_frontend_headless_ui::sidebar::
@@ -3208,9 +3080,9 @@ where
 
     /// Questionnaire（`fandhe-frontend-headless-ui` `questionnaire` モジュール）
     /// の back / next / skip クリックから `data-state` 更新への配線を
-    /// [`questionnaire::wire_questionnaire_events`] 経由で `root` へ登録する
-    /// （イシュー #2118）。`Self::mount`/`Self::hydrate` の双方から
-    /// `Self::wire_chart` の直後に 1 回だけ呼ばれる。
+    /// [`questionnaire::wire_questionnaire_events`] 経由で `root` へ登録する。
+    /// `Self::mount`/`Self::hydrate` の双方から `Self::wire_chart` の直後に
+    /// 1 回だけ呼ばれる。
     ///
     /// # `C` への dispatch 後の再描画接続
     ///
@@ -3344,7 +3216,7 @@ where
     /// DataTable（`fandhe-frontend-headless-ui` `data_table` モジュール）の
     /// ソートトリガー・列表示切替・select-all `indeterminate`・ページング
     /// 操作の DOM 配線を [`data_table::wire_data_table_events`] 経由で
-    /// `root` へ登録する（イシュー #2126、親 #2124）。
+    /// `root` へ登録する。
     ///
     /// [`data_table::wiring`] は `aria-sort`/`data-sort`/`hidden`/
     /// `data-hidden`/`data-state`/`aria-checked`/pagination の
@@ -3453,8 +3325,7 @@ where
     }
 
     /// [`drag_gesture::resync_drag_gesture_attachments`] を呼び、`root`
-    /// 配下の opt-in ドラッグ要素へ `touch-action: none` を再同期する
-    /// （codex-review P1 是正・イシュー #2535・PR #2565）。
+    /// 配下の opt-in ドラッグ要素へ `touch-action: none` を再同期する。
     /// [`Self::apply_subtree_swap`] が構造フォールバック再描画・
     /// View Transitions 更新のいずれで `root` の子ノードを差し替えた
     /// 場合にも、新規生成された opt-in 要素は最初の `pointerdown` より
@@ -3662,25 +3533,24 @@ where
     }
 
     /// `root` サブツリーを現在の `component.view()` から丸ごと構築し直し、
-    /// 明示的に全再描画する（イシュー #1120）。
+    /// 明示的に全再描画する。
     ///
     /// [`Self::apply_update_for_dirty`] の構造フォールバック（束縛点にも
     /// keyed list にも対応しない dirty field を検知した場合の自動発動）と
     /// 同じ実装（[`Self::rerender_subtree`]）を、アプリ側から能動的に呼び
     /// 出せる公開 API として提供する。フォーム中心のマルチ画面 SPA が
     /// 画面遷移（属性フォーム → 一覧 → 詳細）のような大規模な構造変化を
-    /// `dirty_fields()` の自動検知に頼らず明示的にトリガーしたい場合に使う
-    /// （イシュー #1120 フィードバック 1 の解消手段）。
+    /// `dirty_fields()` の自動検知に頼らず明示的にトリガーしたい場合に使う。
     ///
     /// `events::wire_events`（`click`/`input`/`change` の委譲リスナー）は
     /// `root` へ 1 回だけ登録され `closest`/`contains` ベースで都度探索する
     /// ため、本メソッドで `root` 配下が丸ごと入れ替わっても再配線は不要
     /// である。
     ///
-    /// 束縛点・keyed list で表現できる更新に限り、`root` 配下を全置換せずに
-    /// action だけを当てたい場合（フォーカス・IME を保ちたいとき）は
-    /// [`Self::dispatch_action`] を使うこと（未束縛フィールドの更新では
-    /// 同 API も構造フォールバックで全置換する）。
+    /// 束縛点・keyed list で表現できる更新に限り、`root` 配下を
+    /// 全置換せずに action だけを当てたい場合（フォーカス・IME を保ちたい
+    /// とき）は [`Self::dispatch_action`] を使うこと（未束縛フィールドの
+    /// 更新では同 API も構造フォールバックで全置換する）。
     ///
     /// `component`/`root` の借用に失敗した場合（イベントハンドラ内からの
     /// 再入等）は no-op とする（`.claude/rules/coding-rust.md`、panic しない
@@ -3715,48 +3585,43 @@ where
     }
 
     /// 任意の状態更新（router 遷移に限らない再描画トリガー）を
-    /// `document.startViewTransition()` でラップして適用する公開 API
-    /// （イシュー #2400）。
+    /// `document.startViewTransition()` でラップして適用する公開 API。
     ///
     /// [`Self::rerender`] と同じ全再描画ロジック（`state.view()` から
     /// `root` サブツリーを丸ごと再構築する [`Self::apply_subtree_swap`]）を
     /// 使うが、`state.view()` からの新規ノード構築ごと
     /// [`crate::view_transition::with_view_transition`]（[`nav`]
-    /// モジュールの router 経由 View Transitions〔イシュー #404〕と共有する
-    /// 同一ラップ関数）の update コールバック内で実行する点が異なる。
-    ///
-    /// `document.startViewTransition()` の update コールバックは呼び出しから
-    /// 実行までブラウザ側で遅延しうる（次のレンダリング機会まで繰り延べ）。
-    /// 呼び出し時点の `state.view()` を事前に構築してコールバックへ渡すと、
-    /// 遅延の間に別の状態更新（`dispatch` 経由の dirty 更新・別途呼ばれた
-    /// `Self::rerender`・重ねて呼ばれた本メソッド自身等）が起きた場合に、
-    /// 実行時点でその古いスナップショットを無条件適用してしまい「状態は
-    /// 更新済みだが表示だけ古い状態へ戻る」不整合を招く（イシュー #2400
-    /// codex-review P1 是正）。本メソッドは新規ノード構築を update
-    /// コールバック内へ遅延させ、実行される瞬間の最新 `component` 状態から
-    /// 描画することでこれを構造的に防ぐ（`self.component` を都度
-    /// `try_borrow` するのみで、世代管理等の追加の共有状態を要さない）。
+    /// モジュールの router 経由 View Transitions と共有する同一ラップ関数）
+    /// の update コールバック内で実行する点が異なる。コールバックは
+    /// 呼び出しから実行までブラウザ側で遅延しうる（次のレンダリング機会まで
+    /// 繰り延べ）ため、事前に構築した `state.view()` を渡すと、遅延の間の
+    /// 別の状態更新（`dispatch` 経由の dirty 更新・別途呼ばれた
+    /// `Self::rerender`・重ねて呼ばれた本メソッド自身等）の後に古い
+    /// スナップショットを無条件適用し、「状態は更新済みだが表示だけ古い
+    /// 状態へ戻る」不整合を招く。本メソッドは
+    /// 新規ノード構築をコールバック内へ遅延させ、
+    /// 実行される瞬間の最新 `component` 状態から描画することでこれを
+    /// 構造的に防ぐ（`self.component` を都度 `try_borrow` するのみで、
+    /// 世代管理等の追加の共有状態を要さない）。
     ///
     /// feature `"view-transitions"`（既定 on）でゲートされるのは本
-    /// メソッドのみであり、`nav.rs` 側の router 経由
-    /// `startViewTransition` は feature に関わらず無条件で動作し続ける
-    /// （新規公開 API と既存配線の責務分離、イシュー #2400 受け入れ
-    /// 条件）。`document`/`build_dom_node` の解決に失敗した場合は
-    /// [`Self::rerender_subtree`] と同じ固定英語文言で `console::warn`
-    /// し、既存 DOM を維持したまま no-op で終える（fail-safe、panic
-    /// しない）。
+    /// メソッドのみであり、`nav.rs` 側の router 経由 `startViewTransition`
+    /// は feature に関わらず無条件で動作し続ける（新規公開 API と既存配線の
+    /// 責務分離）。`document`/`build_dom_node` の解決に失敗した場合は
+    /// [`Self::rerender_subtree`] と同じ固定英語文言で `console::warn` し、
+    /// 既存 DOM を維持したまま no-op で終える（fail-safe、panic しない）。
     ///
     /// [`Self::rerender`] と同じく、`component` の借用に失敗した場合
-    /// （イベントハンドラ内からの再入等）は no-op とする。
+    /// （イベントハンドラ内からの再入等）も no-op とする。
     ///
-    /// イシュー #2516: [`Self::apply_with_view_transition_named`] が
-    /// `data-fandhe-view-transition` 属性（[`view_transition_preset::
-    /// VIEW_TRANSITION_PRESET_ATTR`]）を設定した後に本メソッド（unnamed）
-    /// を呼ぶと、named プリセットの見た目が意図せず残留してしまう
-    /// （named/unnamed 混在時の不整合）。この属性の設定/除去は
-    /// [`crate::view_transition::with_view_transition`]（`preset: None`）
-    /// が一元管理するため、`nav.rs` 側の router 遷移を含む全呼び出し元が
-    /// この是正の恩恵を受ける（詳細は同関数の rustdoc 参照）。
+    /// [`Self::apply_with_view_transition_named`] が
+    /// `data-fandhe-view-transition` 属性
+    /// （[`view_transition_preset::VIEW_TRANSITION_PRESET_ATTR`]）を設定した
+    /// 後に本メソッド（unnamed）を呼ぶと、named プリセットの見た目が意図せず
+    /// 残留する（named/unnamed 混在時の不整合）。この属性の設定/除去は
+    /// [`crate::view_transition::with_view_transition`]（`preset: None`）が
+    /// 一元管理するため、`nav.rs` 側の router 遷移を含む全呼び出し元が
+    /// named プリセット残留の防止を受ける（詳細は同関数の rustdoc 参照）。
     #[cfg(feature = "view-transitions")]
     pub fn apply_with_view_transition(&self) {
         let Ok(document) = Self::document() else {
@@ -3790,13 +3655,13 @@ where
         let keyed_list_cache = self.keyed_list_cache.clone();
         let doc_for_apply = document.clone();
         crate::view_transition::with_view_transition(&document, None, move |is_real_vt| {
-            // イシュー #2578（Bugbot 指摘）: `document.startViewTransition`
-            // が機能検出を通過していても呼び出し自体が throw し得るため、
-            // 実際にこのコールバックが実 VT の update として呼ばれたか
-            // （`is_real_vt`）で `shared_flip` を決める（見込みではなく
-            // 実結果。throw 時は同期フォールバック経路になり
-            // `is_real_vt == false` が渡るため、JS 側の共有レイアウト遷移
-            // フォールバックへ正しく切り替わる）。
+            // `document.startViewTransition` が機能検出を通過していても
+            // 呼び出し自体が throw し得るため、実際にこのコールバックが
+            // 実 VT の update として呼ばれたか（`is_real_vt`）で
+            // `shared_flip` を決める（見込みではなく実結果。throw 時は
+            // 同期フォールバック経路になり `is_real_vt == false` が渡る
+            // ため、JS 側の共有レイアウト遷移フォールバックへ正しく
+            // 切り替わる）。
             let shared_flip = !is_real_vt;
             Self::view_transition_swap(
                 &component,
@@ -3812,25 +3677,25 @@ where
     /// [`Self::apply_with_view_transition`]・
     /// [`Self::apply_with_view_transition_named`] が共有する「最新
     /// `component` 状態から新規 DOM を構築し [`Self::apply_subtree_swap`]
-    /// で差し替える」ロジック本体（イシュー #2516 で抽出）。
+    /// で差し替える」ロジック本体。
     /// `document.startViewTransition()` の update コールバック内から
     /// 呼ばれる想定であり、`component`/`build_dom_node` の解決に失敗
     /// した場合は [`Self::apply_with_view_transition`] と同じ固定英語
-    /// 文言で `console::warn` し no-op とする。[`Self::apply_with_view_transition`]
-    /// （feature `"view-transitions"`）・[`Self::apply_with_view_transition_named`]
+    /// 文言で `console::warn` し no-op とする。
+    /// [`Self::apply_with_view_transition`]（feature `"view-transitions"`）・
+    /// [`Self::apply_with_view_transition_named`]
     /// （feature `"view-transition-preset"`）の双方から呼ばれるため、
     /// いずれか一方のみが有効な構成でも未使用にならないよう `any(...)` で
     /// ゲートする。
     ///
-    /// `shared_flip`（イシュー #2536）: `true` の場合のみ共有レイアウト
-    /// 遷移（`crate::shared_layout`）を差し替えの前後で起動する。
+    /// `shared_flip`: `true` の場合のみ共有レイアウト遷移
+    /// （`crate::shared_layout`）を差し替えの前後で起動する。
     /// 呼び出し元（[`Self::apply_with_view_transition`]・
     /// [`Self::apply_with_view_transition_named`]）は
     /// `!crate::view_transition::is_supported(document)` を渡す——View
-    /// Transitions 自体が使える場合は UA 側の同名要素 morph に委譲し、
-    /// 二重に補正しない（実装計画「VT 委譲判定」参照。`with_view_
-    /// transition` が非対応ブラウザで同期フォールバックする経路と表裏の
-    /// 判定）。
+    /// Transitions 自体が使える場合は UA 側の同名要素 morph に
+    /// 委譲し、二重に補正しない（`with_view_transition` が非対応
+    /// ブラウザで同期フォールバックする経路と表裏の判定）。
     #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
     fn view_transition_swap(
         component: &std::rc::Rc<std::cell::RefCell<C>>,
@@ -3977,16 +3842,13 @@ mod commit_keyed_list_result_with_resync_tests {
         }
     }
 
-    /// Cursor Bugbot 指摘（PR #1401、イシュー #1381）の回帰固定:
-    /// with-previous の 1 回目・resync（2 回目）とも `ResyncRequired`
-    /// かつ `dom_mutated: true`（`Node::RawHtml` 混入等で恒久的に構築
-    /// 失敗し続けるアイテムが 1 件ある一方、他の正常なアイテムへの
-    /// 強制再同期の書き込み試行で `dom_mutated` が `true` になる、
-    /// という典型シナリオ）でも、コンテナ全体を破棄する `clear` 終端は
-    /// 発生せず、無関係な field（nested field・別 field）のキャッシュは
-    /// 温存される。旧実装はここで `keyed_list_cache` を丸ごと
-    /// `clear()` しており、正しく部分適用済みだったコンテナ全体を
-    /// 空へ破壊していた（"Resync clear wipes valid items"）。
+    /// 回帰固定: with-previous の 1 回目・resync（2 回目）とも
+    /// `ResyncRequired` かつ `dom_mutated: true`（`Node::RawHtml` 混入等で
+    /// 恒久的に構築失敗し続けるアイテムが 1 件ある一方、他の正常な
+    /// アイテムへの強制再同期の書き込み試行で `dom_mutated` が `true` に
+    /// なる、という典型シナリオ）でも、コンテナ全体を破棄する `clear`
+    /// 終端は発生せず、無関係な field（nested field・別 field）の
+    /// キャッシュは温存される。
     #[test]
     fn double_resync_required_with_dom_mutated_does_not_wipe_cache() {
         let cache = cache_with(&[
