@@ -1,102 +1,79 @@
-//! `incentives-icon-grid` block（イシュー #3050）。アイコン・イラスト付きの
-//! 特典項目をグリッドで並べる、
-//! ストア共通の「特典紹介」セクションの合成例（取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない。対応表 ID は原稿「原案差分
-//! メモ」節にのみ記す）。
+//! `incentives-icon-grid` block。アイコン・イラスト付きの特典項目をグリッドで並べる、ストア共通の
+//! 「特典紹介」セクションの合成例（取得手段・ファイル名・内部コンポーネント識別子は記載しない。
+//! 対応表 ID は原稿「原案差分メモ」節にのみ記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `icon` / `image` / `card` / `item` /
-//! `visually_hidden` の 7 部品のみを合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `heading` / `text` / `icon` / `image` / `card` / `item` / `visually_hidden` の 7 部品のみを合成する
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
 //! `blocks_contract.rs` が検証する）。新規 UI 部品・外部依存は追加しない。
 //!
 //! # 5 インスタンスへの統合
 //!
-//! 集約元 11 件の差分を 5 インスタンスへ統合し、Demo に並べて示す
-//! （詳細は原稿側「原案差分メモ」節）。
+//! 集約元 11 件の差分を 5 インスタンスへ統合し、Demo に並べて示す（詳細は原稿側「原案差分メモ」節）。
 //!
-//! - **A**: 見出し + 導入文 + 枠付きカード（`CardVariant::Outline`）3 件。
-//!   各カードはアイコン・項目題名・説明を縦に積む基準形
-//! - **B**: 見出しを視覚的に隠し（[`fandhe_frontend_pre_styled_ui::
-//!   visually_hidden`]）、枠なしで中央寄せ・淡色の角丸枠で囲んだアイコンの
-//!   4 件を並べる
+//! - **A**: 見出し + 導入文 + 枠付きカード（`CardVariant::Outline`）3 件。各カードはアイコン・項目題名・
+//!   説明を縦に積む基準形
+//! - **B**: 見出しを視覚的に隠し（[`fandhe_frontend_pre_styled_ui::visually_hidden`]）、枠なしで中央寄せ・
+//!   淡色の角丸枠で囲んだアイコンの 4 件を並べる
 //! - **C**: 中央寄せ見出し + 中央寄せ（アイコン上・テキスト中央）3 件
-//! - **D**: アイコン左・文章右の横並び 3 件（`item::root` +
-//!   `item::media(ItemMediaVariant::Icon)` + `item::content`）
-//! - **E**: 淡色パネル（`--fandhe-color-bg-muted`）内に中央見出し +
-//!   装飾イラスト 4 点（[`fandhe_frontend_pre_styled_ui::image`]、
-//!   `alt=""` の装飾画像）
+//! - **D**: アイコン左・文章右の横並び 3 件（`item::root` + `item::media(ItemMediaVariant::Icon)` +
+//!   `item::content`）
+//! - **E**: 淡色パネル（`--fandhe-color-bg-muted`）内に中央見出し + 装飾イラスト 4 点
+//!   （[`fandhe_frontend_pre_styled_ui::image`]、`alt=""` の装飾画像）
 //!
-//! パネル（E）・アイコン枠（B）の背景は `--fandhe-color-bg-subtle` では
-//! なく `--fandhe-color-bg-muted` を使う。Blocks デモ枠自身
-//! （`.blocks-demo`）が `--fandhe-color-bg-subtle` を背景に持つため、
-//! 同トークンのままだとパネル・アイコン枠がデモ背景に埋もれて境界が
-//! 見分けられない（イシュー #3050 PR #3505 レビュー指摘）。`bg-muted` は
-//! `bg-subtle` より 1 段濃い定義済みトークン（`theme.rs` の
-//! `DEFAULT_COLORS`）であり、デモ背景との対比を確保する。
+//! パネル（E）・アイコン枠（B）の背景は `--fandhe-color-bg-subtle` ではなく `--fandhe-color-bg-muted` を
+//! 使う。Blocks デモ枠自身（`.blocks-demo`）が `--fandhe-color-bg-subtle` を背景に持つため、同トークン
+//! だとパネル・アイコン枠がデモ背景に埋もれて境界が見分けられない。`bg-muted` は `bg-subtle` より
+//! 1 段濃い定義済みトークン（`theme.rs` の `DEFAULT_COLORS`）でデモ背景との対比を確保する。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各インスタンスの導入
-//! 見出しは `HeadingLevel::H3`、項目題名はそれより 1 段下げて
-//! `HeadingLevel::H4` にする（D の項目題名は `item::title`（`div`）の
-//! ままとする。headless `item` anatomy の固定仕様であり本 block 側の
-//! 選択ではない）。
+//! ページ側が `## Demo` として `h2` を出すため、各インスタンスの導入見出しは `HeadingLevel::H3`、
+//! 項目題名はそれより 1 段下げて `HeadingLevel::H4` にする（D の項目題名は `item::title`（`div`）のまま。
+//! headless `item` anatomy の固定仕様であり本 block 側の選択ではない）。
 //!
 //! # 見出しを視覚的に隠す配置（インスタンス B）
 //!
-//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] は `span` を
-//! 出力するため、`h3` を `span` で包むと見出し要素の内容モデルに反する。
-//! 本 block では逆に `h3` の**中へ** `visually_hidden::root` を入れる
-//! （`heading::heading(H3, …, vec![text("…")])` ではなく
-//! `heading::heading(H3, …, vec![visually_hidden::root(vec![], vec![text("…")])])`）。
-//! これにより見出し要素自体はアクセシビリティツリーに残りつつ、視覚的には
-//! 1px 四方へ縮小される。`h3` 自体が生む余白は `margin: 0` の CSS で潰す。
+//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] は `span` を出力するため、`h3` を `span` で
+//! 包むと見出し要素の内容モデルに反する。逆に `h3` の**中へ** `visually_hidden::root` を入れる
+//! （`heading::heading(H3, …, vec![visually_hidden::root(vec![], vec![text("…")])])`）。見出し要素自体は
+//! アクセシビリティツリーに残りつつ、視覚的には 1px 四方へ縮小される。`h3` 自体が生む余白は
+//! `margin: 0` の CSS で潰す。
 //!
-//! `h3` を包む `.blocks-incentives-icon-grid-header` 自体は、中身が
-//! 1px に縮んでも親（`.blocks-incentives-icon-grid-instance`、
-//! `display: flex` + `gap`）の flex item であり続けるため、`gap` 分の
-//! 余白がそのまま残ってしまう（イシュー #3050 PR #3505 レビュー指摘）。
-//! sr-only のときはラッパー自身にも `data-sr-only` を付けて
-//! `position: absolute` にし、flex レイアウトから完全に外す
-//! （見た目は元から 1px なので位置の指定自体は無関係、flex item
-//! として数えられなくなることが目的）。
+//! `h3` を包む `.blocks-incentives-icon-grid-header` は、中身が 1px に縮んでも親
+//! （`.blocks-incentives-icon-grid-instance`、`display: flex` + `gap`）の flex item であり続け `gap` 分の
+//! 余白が残る。sr-only のときはラッパー自身にも `data-sr-only` を付けて `position: absolute` にし、
+//! flex レイアウトから完全に外す（目的は flex item として数えられなくすること。位置の指定自体は無関係）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading`/`styled_text::text`/`icon::icon`/`card::root`/
-//! `card::body`/`item::*`/`visually_hidden::root`/`image::image` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-incentives-icon-grid-*` 属性で渡す（`feature_three_column_icons`
-//! と同型の判断）。素の `div` には `class` がそのまま効くため
-//! `.blocks-incentives-icon-grid-*` クラスセレクタを使う。レイアウト root の
-//! class（`blocks-incentives-icon-grid-layout`）は [`Block::demo_class`]
-//! （`blocks-incentives-icon-grid`）とは意図的に別名にする（先行 block で
-//! 得た Bugbot 教訓の踏襲）。
+//! `heading::heading`/`styled_text::text`/`icon::icon`/`card::root`/`card::body`/`item::*`/
+//! `visually_hidden::root`/`image::image` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
+//! 黙って除去する契約を持つため、Demo 固有のスタイルフックは `data-blocks-incentives-icon-grid-*`
+//! 属性で渡す（`feature_three_column_icons` と同型）。素の `div` には `class` が効くため
+//! `.blocks-incentives-icon-grid-*` クラスセレクタを使う。レイアウト root の class
+//! （`blocks-incentives-icon-grid-layout`）は [`Block::demo_class`]（`blocks-incentives-icon-grid`）と
+//! 意図的に別名にする。
 //!
 //! # アイコン・画像を装飾扱いにする理由
 //!
-//! 項目題名・説明が既に意味を伝えているため、アイコンは
-//! [`IconProps::label`] を `None` にする（`feature_three_column_icons::
-//! geo_icon` と同型の判断）。自作の単純な幾何パスのみを使い、lucide 等の
-//! 著作物は複製しない。E のイラストは [`dummy_assets::PRODUCT_SRC`] を
-//! `alt=""` で渡す装飾画像（`category_grid_overlay` 等と同型）。
+//! 項目題名・説明が既に意味を伝えているため、アイコンは [`IconProps::label`] を `None` にする
+//! （`feature_three_column_icons::geo_icon` と同型）。自作の単純な幾何パスのみを使い、lucide 等の著作物は
+//! 複製しない。E のイラストは [`dummy_assets::PRODUCT_SRC`] を `alt=""` で渡す装飾画像
+//! （`category_grid_overlay` 等と同型）。
 //!
 //! # `<form>`・リンク・`id` を持たない理由
 //!
-//! 特典紹介は静的な説明セクションであり、送信処理・個別の詳細ページを
-//! 持たないため `<form>`・`<a href>`・`id` 属性のいずれも出力しない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節に加え、
-//! 死リンク・ARIA 参照の重複を生まない最小構成にするための判断）。
+//! 特典紹介は静的な説明セクションであり、送信処理・個別の詳細ページを持たないため `<form>`・`<a href>`・
+//! `id` 属性のいずれも出力しない（`crate::blocks` モジュール doc「`<form>` を使わない」節に加え、
+//! 死リンク・ARIA 参照の重複を生まない最小構成にするため）。
 //!
 //! # セキュリティ不変条件・依存追加なし
 //!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従い、本
-//! Demo はフォーム・状態機械を持たない静的な合成例である。文言はすべて
-//! 架空のもの（実企業名・実クレデンシャル・PII を含まない）。新規 UI 部品・
-//! 新規外部クレート依存は追加しない。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従い、フォーム・状態機械を持たない静的な
+//! 合成例である。文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。新規 UI 部品・新規外部
+//! クレート依存は追加しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -471,45 +448,24 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `incentives_icon_grid` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。セレクタは
-/// `.blocks-incentives-icon-grid-*` と
-/// `[data-blocks-incentives-icon-grid-*]` のみを用い、他 block や部品の
-/// 素のセレクタへ影響させない（`feature_three_column_icons` と同じ名前
-/// 空間分離）。グリッドは `repeat(auto-fit, minmax(min(100%, 12rem), 1fr))`
-/// で組み、デモ枠の幅に応じて自動で列数が変わる（`@media` 不要でも狭い
-/// 幅では 1〜2 列へ落ちる）。4 件グリッド（B/E）が 2 列止まりで収まり
-/// 切らないぶんは 4 列へ揃えたいが、Blocks デモ枠は `.docs-content` の
-/// 最大幅（約 46rem）のカラム内にあり、ビューポート幅での `@media` では
-/// デモの実表示幅を反映できない（画面幅が広くても列自体は狭いまま
-/// 4 列固定になり `minmax(min(100%, 12rem), …)` の折り返しが失われる）。
-/// そのため `.blocks-incentives-icon-grid-instance` へ
-/// `container-type: inline-size` を張り、実コンテナ幅で判定する
-/// `@container` へ置き換える（`product_overview_image_grid` と同型）。
-/// クエリ対象は `.blocks-incentives-icon-grid-instance` 自身ではなく、
-/// その**子**（`.blocks-incentives-icon-grid-grid`）である点に注意
-/// （コンテナクエリは対象要素自身が確立するコンテナを参照できない仕様
-/// であり、祖先セレクタに `container-type` を張った要素自身ではなく
-/// descendant を対象にする必要がある）。
+/// `incentives_icon_grid` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
+/// セレクタは `.blocks-incentives-icon-grid-*` と `[data-blocks-incentives-icon-grid-*]` のみを用い、
+/// 他 block や部品の素のセレクタへ影響させない（`feature_three_column_icons` と同じ名前空間分離）。
+/// グリッドは `repeat(auto-fit, minmax(min(100%, 12rem), 1fr))` で組み、デモ枠の幅に応じて列数が
+/// 変わる。4 件グリッド（B/E）は広いとき 4 列へ揃えるが、デモ枠は `.docs-content` の最大幅（約 46rem）の
+/// カラム内にありビューポート幅の `@media` では実表示幅を反映できないため、
+/// `.blocks-incentives-icon-grid-instance` へ `container-type: inline-size` を張り実コンテナ幅で判定する
+/// `@container` を使う（`product_overview_image_grid` と同型）。クエリ対象は `.instance` 自身ではなく
+/// その**子**（`.blocks-incentives-icon-grid-grid`）である（コンテナクエリは対象要素自身が確立する
+/// コンテナを参照できない）。
 ///
-/// しきい値は `@container` が実際に参照する**コンテナ自身（`.instance`）
-/// の content-box 幅**で計算する（ビューポート幅や `.docs-content` の
-/// `max-width` そのものではない）。`.instance` の祖先は
-/// `.docs-content`（`max-width: 46rem`） → `.blocks-demo`（`padding:
-/// 1.5rem` 両側 = 3rem） → `.instance` 自身（`padding:
-/// var(--fandhe-space-6)` = 1.5rem 両側 = 3rem）の 2 段の padding を
-/// 挟むため、`.instance` が到達し得る content-box 幅の上限は
-/// `46rem − 3rem − 3rem = 40rem` である。旧しきい値 52.5rem
-/// （`4 * 12rem + 3 * 1.5rem`、列幅 12rem 基準）はこの 40rem 上限を
-/// 超えており、デモ枠内では構造的に到達不能だった（4 列表示が常に
-/// 未発動のまま死んでいたバグ、イシュー #3050 PR #3505 レビュー指摘）。
-/// 到達可能な列幅へ縮小し、しきい値 36rem（`4 * 7.875rem + 3 *
-/// 1.5rem`）に変更する。40rem 上限に対し十分な余裕（4rem）を残すことで
-/// ブラウザごとの端数処理・スクロールバー幅のぶれでも確実に到達する。
-/// 対象は 4 件インスタンス（B/E）のみに限定するため `data-count="4"` を
-/// 付与し、3 件インスタンス（A/C）には付けない（3 件のまま
-/// `repeat(4, …)` を当てると 4 列目が空トラックのまま残り、3 枚の
-/// 中央寄せが崩れるため）。
+/// しきい値は `@container` が参照する**コンテナ自身（`.instance`）の content-box 幅**で計算する。
+/// 祖先は `.docs-content`（`max-width: 46rem`） → `.blocks-demo`（padding 1.5rem 両側 = 3rem） →
+/// `.instance`（`padding: var(--fandhe-space-6)` = 1.5rem 両側 = 3rem）で、到達し得る content-box 幅の
+/// 上限は `46rem − 3rem − 3rem = 40rem` である。しきい値はこの上限を超えると構造的に到達不能になるため、
+/// 36rem（`4 * 7.875rem + 3 * 1.5rem`）とし、端数処理・スクロールバー幅のぶれに対し 4rem の余裕を残す。
+/// 対象は 4 件インスタンス（B/E）のみのため `data-count="4"` を付与し、3 件インスタンス（A/C）には付けない
+/// （3 件に `repeat(4, …)` を当てると 4 列目が空トラックのまま残り中央寄せが崩れる）。
 const LAYOUT_CSS: &str = "\
 .blocks-incentives-icon-grid-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n}\n\
 .blocks-incentives-icon-grid-instance {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  padding: var(--fandhe-space-6);\n  border-radius: var(--fandhe-radius-lg);\n  container-type: inline-size;\n  container-name: blocks-incentives-icon-grid;\n}\n\
@@ -602,8 +558,7 @@ mod tests {
     /// `.instance` が到達し得る content-box 幅の上限 40rem
     /// （`.docs-content` の `max-width: 46rem` から `.blocks-demo`・
     /// `.instance` 自身の padding 計 6rem を引いた値）以下であること
-    /// （モジュール doc 「しきい値は…」節参照、イシュー #3050 PR #3505
-    /// レビュー指摘の回帰防止）。
+    /// （`LAYOUT_CSS` の doc「しきい値は…」参照）。
     #[test]
     fn layout_css_declares_auto_fit_grid_and_container_query_breakpoint() {
         assert!(LAYOUT_CSS.contains("auto-fit"));
@@ -612,17 +567,16 @@ mod tests {
         assert!(LAYOUT_CSS.contains("[data-count=\"4\"]"));
         assert!(LAYOUT_CSS.contains("repeat(4, minmax(0, 1fr))"));
         assert!(!LAYOUT_CSS.contains("@media"));
-        // 新しきい値は `.instance` が実際に到達し得る content-box 幅の
+        // しきい値は `.instance` が実際に到達し得る content-box 幅の
         // 上限（46rem − blocks-demo padding 3rem − instance padding
-        // 3rem = 40rem）を超えないこと（超えると旧バグの再発＝常に
-        // 到達不能になる）。
+        // 3rem = 40rem）を超えないこと（超えると常に到達不能になる）。
         const INSTANCE_CONTENT_WIDTH_CAP_REM: f64 = 40.0;
         const THRESHOLD_REM: f64 = 36.0;
         const { assert!(THRESHOLD_REM <= INSTANCE_CONTENT_WIDTH_CAP_REM) };
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（`feature_three_column_icons` と同じ Bugbot 教訓の固定）。
+    /// 現れること（`feature_three_column_icons` と同じ固定）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

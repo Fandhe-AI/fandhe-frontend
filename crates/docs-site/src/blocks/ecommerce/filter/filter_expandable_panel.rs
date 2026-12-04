@@ -1,63 +1,51 @@
-//! `filter-expandable-panel` block（イシュー #3047。親トラッキング #3024
-//! 「Blocks EC（phase:5）」配下）。主参照 R0817（件数トグル + 4 群の
-//! 展開パネル）のみを集約する。文言・配色・アイコンは参照元から持ち込まず
-//! すべて架空のデータで構成する。
+//! `filter-expandable-panel` block（Ecommerce / Filter カテゴリ）。主参照 R0817（件数トグル + 4 群の
+//! 展開パネル）のみを集約する。文言・配色・アイコンは参照元から持ち込まず、すべて架空のデータで構成する。
 //!
 //! # 使用部品
 //!
-//! `button` / `collapsible` / `fieldset` / `checkbox` / `menu` / `separator`
-//! の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は
-//! 追加しない。
+//! `button` / `collapsible` / `fieldset` / `checkbox` / `menu` / `separator` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! 新しい UI 部品は追加しない。
 //!
 //! # 全体構造
 //!
-//! 上部バー（[`bar`]）とパネル本体を `collapsible::root` で包む。
-//! バー左側はフィルタ開閉トリガー（適用件数付き）+ 縦の区切り線 +
-//! 「すべて解除」ボタン、右端は並び替えメニュー（[`sort_menu`]）。
-//! パネルは価格・色・サイズ・カテゴリの 4 `fieldset` を並べ、開いた
-//! 初期状態に固定する。
+//! 上部バー（[`bar`]）とパネル本体を `collapsible::root` で包む。バー左側はフィルタ開閉トリガー
+//! （適用件数付き）+ 縦の区切り線 + 「すべて解除」ボタン、右端は並び替えメニュー（[`sort_menu`]）。
+//! パネルは価格・色・サイズ・カテゴリの 4 `fieldset` を並べ、開いた初期状態に固定する。
 //!
 //! # 静的表示（無 JS）の扱い
 //!
-//! docs サイトは JS ハイドレーションを行わない。collapsible trigger・
-//! menu trigger・radio item・checkbox はすべて `disabled: true` で固定し、
-//! ネイティブ `disabled` 属性でフォーカス・操作を不能にして状態が変化
-//! しないことを構造的に保証する（`settings_org_switcher`/
-//! `form_layout_stacked` と同型の確定パターン）。「すべて解除」ボタンのみ
-//! 他 block と同じく既定 `type="button"` の有効ボタンのままとし、押しても
+//! docs サイトは JS ハイドレーションを行わない。collapsible trigger・menu trigger・radio item・
+//! checkbox はすべて `disabled: true` で固定し、ネイティブ `disabled` 属性でフォーカス・操作を不能に
+//! して状態が変化しないことを構造的に保証する（`settings_org_switcher`/`form_layout_stacked` と同型）。
+//! 「すべて解除」ボタンのみ他 block と同じく既定 `type="button"` の有効ボタンのままとし、押しても
 //! 何も起きない静的な見本であることを原稿へ明記する。
 //!
 //! # 件数表示の単一の真実源
 //!
-//! [`GROUPS`] の `checked` フラグから件数を数え上げ、トグルボタンの
-//! 「◯ 件適用中」表示へ反映する（[`applied_count`]）。チェック済み
-//! checkbox の実描画数とこの表示が食い違わないことをテストで固定する。
+//! [`GROUPS`] の `checked` フラグから件数を数え上げ、トグルボタンの「◯ 件適用中」表示へ反映する
+//! （[`applied_count`]）。チェック済み checkbox の実描画数とこの表示が食い違わないことをテストで固定する。
 //!
 //! # CSS フック
 //!
-//! `button::button`/`fieldset::root`/`checkbox::root` 等は `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を除去するため、Demo 固有の
-//! スタイルフックは `data-blocks-filter-expandable-panel-*` 属性で渡す。
-//! 素の `div`/`span` には `.blocks-filter-expandable-panel-*` class を使う。
+//! `button::button`/`fieldset::root`/`checkbox::root` 等は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を除去するため、Demo 固有のスタイルフックは `data-blocks-filter-expandable-panel-*` 属性で
+//! 渡す。素の `div`/`span` には `.blocks-filter-expandable-panel-*` class を使う。
 //!
 //! # 並び替えメニューは開いた content も必ず描画する
 //!
-//! [`sort_menu`] は `OpenState::Closed` のまま使うが、`menu::content` は
-//! 閉じていても `hidden` 存在属性付きで常に描画する（headless 層の既定
-//! 挙動）。`trigger` の `aria-controls` が指す先を欠落させないための
+//! [`sort_menu`] は `OpenState::Closed` のまま使うが、`menu::content` は閉じていても `hidden` 存在属性付きで
+//! 常に描画する（headless 層の既定挙動）。`trigger` の `aria-controls` が指す先を欠落させないための
 //! 確定パターン（`settings_org_switcher` と同型）。
 //!
 //! # レイアウト・`@container`
 //!
-//! ルートへ `container-type: inline-size` を設定し、パネルの
-//! グリッド列数をコンテナ幅で切り替える（既定 1 列、24rem 以上で 2 列、
-//! 40rem 以上で 4 列）。狭い幅では 2 列以下に収まる。
+//! ルートへ `container-type: inline-size` を設定し、パネルのグリッド列数をコンテナ幅で切り替える
+//! （既定 1 列、24rem 以上で 2 列、40rem 以上で 4 列）。狭い幅では 2 列以下に収まる。
 //!
 //! # `<form>` を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 送信処理・状態機械を持たない静的な合成例である。
+//! `crate::blocks` モジュール doc の不変条件どおり、フォーム・送信処理・状態機械を持たない静的な合成例である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

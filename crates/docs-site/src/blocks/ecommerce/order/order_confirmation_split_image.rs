@@ -1,66 +1,51 @@
-//! `order-confirmation-split-image` block（イシュー #3053、親 #3024。
-//! Ecommerce / Order カテゴリ）。注文確認ページを合成する。広い幅では左半分に
-//! 大きな画像、右列に注文内容を縦積みする 2 カラム構成。主参照 R1121。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist`〔イシュー #2937〕と同じ扱い）。
+//! `order-confirmation-split-image` block（Ecommerce / Order カテゴリ）。注文確認ページを合成する。
+//! 広い幅では左半分に大きな画像、右列に注文内容を縦積みする 2 カラム構成。主参照 R1121。
+//! `_/blocks-intake/` の対応ファイルは本 worktree に存在しないため、原稿・本コメントには対応表 ID のみを
+//! 記す（`profile_detail_datalist` と同じ扱い）。
 //!
 //! # 使用部品
 //!
-//! `image` / `heading` / `text` / `data-list` / `separator` / `link` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `image` / `heading` / `text` / `data-list` / `separator` / `link` の 6 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! [`fandhe_frontend_pre_styled_ui::image::image`]・
-//! [`fandhe_frontend_pre_styled_ui::heading::heading`]・
-//! [`fandhe_frontend_pre_styled_ui::text::text`]・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant クラス
-//! と合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-order-confirmation-split-image-*`）。レイアウト用ラッパー
-//! （素の `<div>`）は `class="blocks-order-confirmation-split-image-*"` を
-//! 使う（`profile_detail_datalist` と同型の判断）。
+//! [`fandhe_frontend_pre_styled_ui::image::image`]・[`fandhe_frontend_pre_styled_ui::heading::heading`]・
+//! [`fandhe_frontend_pre_styled_ui::text::text`]・[`fandhe_frontend_pre_styled_ui::data_list::root`]・
+//! [`fandhe_frontend_pre_styled_ui::link::root`] は `drop_class_attr` で呼び出し側 `class` を除去してから
+//! 内部 variant クラスと合成するため、これらへの CSS フックは `data-*` 属性
+//! （`data-blocks-order-confirmation-split-image-*`）で渡す。レイアウト用ラッパー（素の `<div>`）は
+//! `class="blocks-order-confirmation-split-image-*"` を使う（`profile_detail_datalist` と同型）。
 //!
 //! # 狭い幅では画像を上部の帯にする（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のルート
-//! `.blocks-order-confirmation-split-image-root` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `48rem` 以上のとき 2 カラム
-//! grid へ、画像を左半分いっぱいに拡張する。未満では縦積みのまま
-//! 画像を上部の帯にする。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する（`profile_detail_datalist` と
+//! 同型）。[`LAYOUT_CSS`] のルート `.blocks-order-confirmation-split-image-root` へ
+//! `container-type: inline-size` を宣言し、コンテナ幅が `48rem` 以上のとき 2 カラム grid へ、画像を
+//! 左半分いっぱいに拡張する。未満では縦積みのまま画像を上部の帯にする。
 //!
 //! # 配送先と支払い情報は幅にかかわらず 2 列（`data-blocks-…-info`）
 //!
-//! [`fandhe_frontend_pre_styled_ui::data_list`] の `Vertical` orientation は
-//! 1 列縦積みが既定のため、本 block は `data-blocks-order-confirmation-
-//! split-image-info` を CSS フックに [`LAYOUT_CSS`] 側で常時 2 列 grid へ
-//! 上書きする（`size` バリアントの詳細度に勝つよう `data-scope`/`data-part`
-//! を併記、`profile_detail_datalist` の「区切り線・狭幅の縦積みは block 側
-//! CSS が描く理由」節と同型の判断）。
+//! [`fandhe_frontend_pre_styled_ui::data_list`] の `Vertical` orientation は 1 列縦積みが既定のため、
+//! `data-blocks-order-confirmation-split-image-info` を CSS フックに [`LAYOUT_CSS`] 側で常時 2 列 grid へ
+//! 上書きする（`size` バリアントの詳細度に勝つよう `data-scope`/`data-part` を併記、
+//! `profile_detail_datalist` の「区切り線・狭幅の縦積みは block 側 CSS が描く理由」節と同型）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、決済処理・送信先は一切持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり、`<form>` を出力しない静的表示のみで、決済処理・
+//! 送信先は持たない。
 //!
 //! # ダミー素材について
 //!
-//! 商品画像は [`dummy_assets::PRODUCT_SRC`]（ビルド時生成の同梱 SVG、外部
-//! URL・`data:` URI は使わない）、氏名は [`dummy_assets::PERSON_NAMES`]
-//! （架空セット）を使う。追跡番号・住所・カード下 4 桁はすべて架空の
-//! プレースホルダーであり、実在の人物・企業・PII・実クレデンシャルは
-//! 含まない。参照元（R1121）の文言・配色・アイコンは持ち込まず、本 block
-//! 独自の文言にしている。左半分の背景 [`dummy_assets::BACKGROUND_SRC`]
-//! はドット柄の汎用プレースホルダー SVG（実際の梱包・商品の写真ではない）
-//! のため、`contact_image_info`/`category_featured_banner` と同じ判断で
-//! 空 `alt`（装飾扱い）にする（レビュー指摘: 実内容と異なる
-//! 「梱包された注文商品のイメージ」という alt は誤り）。商品サムネイル
+//! 商品画像は [`dummy_assets::PRODUCT_SRC`]（ビルド時生成の同梱 SVG、外部 URL・`data:` URI は使わない）、
+//! 氏名は [`dummy_assets::PERSON_NAMES`]（架空セット）を使う。追跡番号・住所・カード下 4 桁はすべて
+//! 架空のプレースホルダーであり、実在の人物・企業・PII・実クレデンシャルは含まない。参照元（R1121）の
+//! 文言・配色・アイコンは持ち込まず、本 block 独自の文言にしている。左半分の背景
+//! [`dummy_assets::BACKGROUND_SRC`] はドット柄の汎用プレースホルダー SVG（実際の梱包・商品の写真では
+//! ない）のため、`contact_image_info`/`category_featured_banner` と同じ判断で空 `alt`（装飾扱い）にする
+//! （実内容と異なる「梱包された注文商品のイメージ」という alt は誤り）。商品サムネイル
 //! （[`dummy_assets::PRODUCT_SRC`]）は商品名と一致する alt を保つ。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};

@@ -1,113 +1,87 @@
-//! `filter-sidebar` block（イシュー #3049。親 #3024「Blocks EC 系」配下）。
-//! Ecommerce / Filter カテゴリの block（登録は `filter/mod.rs`、構成は
+//! `filter-sidebar` block（Ecommerce / Filter カテゴリ。登録は `filter/mod.rs`、構成は
 //! イシュー #2734 §18 参照）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `menu` / `link` / `collapsible` / `fieldset` / `checkbox` /
-//! `drawer` / `button` / `skeleton` の 9 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! `heading` / `menu` / `link` / `collapsible` / `fieldset` / `checkbox` / `drawer` / `button` /
+//! `skeleton` の 9 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # 3 版の対応（イシュー本文の参照 ID）
 //!
-//! - **版 A（[`instance_accordion`]、主参照 R0818）**: カテゴリリンク +
-//!   `collapsible` の開閉式フィルタ群 3 つ。無 JS では閉じた群を開けず
-//!   選択肢に到達できなくなるため、静的表示は全群 open で描画する
+//! - **版 A（[`instance_accordion`]、主参照 R0818）**: カテゴリリンク + `collapsible` の開閉式フィルタ群 3 つ。
+//!   無 JS では閉じた群を開けず選択肢に到達できなくなるため、静的表示は全群 open で描画する
 //!   （「無 JS・到達性の方針」節参照）。
-//! - **版 B（[`instance_expanded`]、R0819）**: `collapsible` を使わず
-//!   `fieldset::root` + `legend` で 3 群を常時展開する。
-//! - **版 C（[`instance_narrow`]、R0621）**: 版 A と同じ構成だが、
-//!   インスタンス枠の幅を [`LAYOUT_CSS`] で固定し、ビューポートに関係なく
-//!   狭い幅の表示（サイドバー非表示 + ドロワー）を見せる。
+//! - **版 B（[`instance_expanded`]、R0819）**: `collapsible` を使わず `fieldset::root` + `legend` で
+//!   3 群を常時展開する。
+//! - **版 C（[`instance_narrow`]、R0621）**: 版 A と同じ構成だが、インスタンス枠の幅を [`LAYOUT_CSS`] で
+//!   固定し、ビューポートに関係なく狭い幅の表示（サイドバー非表示 + ドロワー）を見せる。
 //!
 //! # 無 JS・到達性の方針
 //!
-//! docs サイトは JS ハイドレーションを行わないため、開閉・並び替え・
-//! ドロワーの実際の動作は表現できない。
+//! docs サイトは JS ハイドレーションを行わないため、開閉・並び替え・ドロワーの実際の動作は表現できない。
 //!
-//! - `collapsible` の root/trigger/indicator/content は `disabled: true` で
-//!   固定する（`form_layout_property_panel` と同じ判断。押しても何も
-//!   起きない静的表示）。`disabled: true` のトリガーは開閉操作ができない
-//!   ため、版 A/C は 3 群すべてを [`collapsible::OpenState::Open`] で
-//!   固定する（`content` は closed のとき `hidden` 属性を付与する仕様
-//!   `crates/headless-ui/src/collapsible.rs` のため、どれか 1 群でも
-//!   closed にすると無 JS では当該群の選択肢へ到達できなくなる）。
-//! - `checkbox` はすべて `CheckboxProps { disabled: true, .. }` にし、
-//!   ネイティブの切り替えで見た目と `data-state` がずれるのを構造的に
-//!   防ぐ（`form_layout_stacked` と同じ判断）。disabled の既定の薄い表示
+//! - `collapsible` の root/trigger/indicator/content は `disabled: true` で固定する
+//!   （`form_layout_property_panel` と同じ。押しても何も起きない静的表示）。`disabled: true` の
+//!   トリガーは開閉できないため、版 A/C は 3 群すべてを [`collapsible::OpenState::Open`] で固定する
+//!   （`content` は closed のとき `hidden` 属性を付与する仕様 `crates/headless-ui/src/collapsible.rs`
+//!   のため、1 群でも closed にすると無 JS では当該群の選択肢へ到達できない）。
+//! - `checkbox` はすべて `CheckboxProps { disabled: true, .. }` にし、ネイティブの切り替えで見た目と
+//!   `data-state` がずれるのを構造的に防ぐ（`form_layout_stacked` と同じ）。disabled の既定の薄い表示
 //!   （opacity）は [`LAYOUT_CSS`] で打ち消す。
-//! - `menu`（並び替え）は `OpenState::Closed` に固定する
-//!   （`settings_page_tabs::key_actions_menu` と同じ判断）。trigger は
-//!   `disabled: true` にし（押しても並び替えが実行できないため）、
-//!   checkbox/collapsible と同様に既定の薄い表示（opacity）は
-//!   [`LAYOUT_CSS`] で打ち消す。
+//! - `menu`（並び替え）は `OpenState::Closed` に固定する（`settings_page_tabs::key_actions_menu` と同じ）。
+//!   trigger は押しても並び替えが実行できないため `disabled: true` にし、checkbox/collapsible と同様に
+//!   既定の薄い表示（opacity）は [`LAYOUT_CSS`] で打ち消す。
 //! - 広い幅ではサイドバーを表示しドロワー関連は非表示、狭い幅
-//!   （`@container blocks-filter-sidebar (max-width: 40rem)`）ではその逆に
-//!   する。これでどちらの幅でもフィルタ・カテゴリへ必ず到達できる
-//!   （`app_shell_sidebar` と同じ方針）。各インスタンスにサイドバーと
-//!   ドロワーの両方を持たせることで、個別インスタンスの幅に応じて
-//!   実際にどちらが使われるかを決定的に示す。
-//! - ドロワーは常に静的な開状態（[`drawer::OpenState::Open`]）で描画する
-//!   （`cart_drawer`/`game_ui_modal` と同じ判断）。`modal: false` にして
-//!   静的デモの外側の説明・コードを支援技術から隠さない。
-//! - 「条件をクリア」ボタン（[`filter_panel`]）・ドロワートリガー「フィルタ」
-//!   （[`drawer_trigger`]）・ドロワー内「閉じる」（[`filter_drawer`]）も
-//!   無 JS では押しても何も起きない（PR #3504 レビュー指摘、Codex）。
-//!   特に「閉じる」はドロワーが常時開状態で描画される（直前項）ため、
-//!   有効表示のままだと「開いたドロワーを閉じられる」と誤認させる。
-//!   いずれも `disabled`/`aria-disabled="true"`/`data-disabled` を付与し、
-//!   操作できないことを明示する（checkbox/collapsible/menu と同じ判断）。
-//!   `button::button` 経由の「条件をクリア」は `ButtonProps.disabled` の
-//!   既定の薄い表示をそのまま残す（操作不能であることを視覚的にも示す）。
-//!   ドロワーの trigger/close-trigger はブラウザ既定の disabled 表示に
-//!   委ね、`pre-styled-ui` 側に opacity 上書きがないため追加の CSS
-//!   打ち消しは不要（`LAYOUT_CSS` は変更しない）。
+//!   （`@container blocks-filter-sidebar (max-width: 40rem)`）ではその逆にする。これでどちらの幅でも
+//!   フィルタ・カテゴリへ必ず到達できる（`app_shell_sidebar` と同じ方針）。各インスタンスにサイドバーと
+//!   ドロワーの両方を持たせ、個別インスタンスの幅に応じてどちらが使われるかを決定的に示す。
+//! - ドロワーは常に静的な開状態（[`drawer::OpenState::Open`]）で描画する（`cart_drawer`/`game_ui_modal`
+//!   と同じ）。`modal: false` にして静的デモの外側の説明・コードを支援技術から隠さない。
+//! - 「条件をクリア」ボタン（[`filter_panel`]）・ドロワートリガー「フィルタ」（[`drawer_trigger`]）・
+//!   ドロワー内「閉じる」（[`filter_drawer`]）も無 JS では押しても何も起きない。特に「閉じる」は
+//!   ドロワーが常時開状態のため、有効表示のままだと「開いたドロワーを閉じられる」と誤認させる。
+//!   いずれも `disabled`/`aria-disabled="true"`/`data-disabled` を付与し、操作できないことを明示する
+//!   （checkbox/collapsible/menu と同じ）。`button::button` 経由の「条件をクリア」は
+//!   `ButtonProps.disabled` の既定の薄い表示をそのまま残す（操作不能を視覚的にも示す）。ドロワーの
+//!   trigger/close-trigger はブラウザ既定の disabled 表示に委ね、`pre-styled-ui` 側に opacity 上書きが
+//!   ないため追加の CSS 打ち消しは不要（`LAYOUT_CSS` は変更しない）。
 //!
 //! # ドロワーを枠内に収める理由
 //!
-//! `drawer::backdrop`/`drawer::positioner` の既定 CSS は
-//! `position: fixed; inset: 0` のビューポート全体オーバーレイだが、Blocks
-//! の掲示は Demo 枠内に収める必要がある。本 block スコープの属性セレクタで
-//! `position: absolute; inset: 0; z-index: auto` へ差し替え、インスタンス
-//! 自身を `position: relative` にして受け皿にする（`cart_drawer` と
-//! 同型の手法）。この差し替えは「ドロワーが閉じて見える」既定状態
-//! （`display: none`）向けであり、狭い幅の @container 規則内では次項の
-//! 理由によりさらに上書きする。
+//! `drawer::backdrop`/`drawer::positioner` の既定 CSS は `position: fixed; inset: 0` の
+//! ビューポート全体オーバーレイだが、Blocks の掲示は Demo 枠内に収める必要がある。本 block スコープの
+//! 属性セレクタで `position: absolute; inset: 0; z-index: auto` へ差し替え、インスタンス自身を
+//! `position: relative` にして受け皿にする（`cart_drawer` と同型）。この差し替えは「ドロワーが閉じて
+//! 見える」既定状態（`display: none`）向けであり、狭い幅の @container 規則内では次項の理由によりさらに
+//! 上書きする。
 //!
-//! # 狭い幅でドロワーをオーバーレイにしない理由（PR #3504 レビュー指摘）
+//! # 狭い幅でドロワーをオーバーレイにしない理由
 //!
-//! ドロワーは常時 `OpenState::Open`（前項）のため、狭い幅で上記の
-//! オーバーレイ配置のままだと商品領域を覆ったまま閉じる手段がなく
-//! （無 JS のため close-trigger は操作できない）、カテゴリ「すべて」
-//! リンクで商品領域へ移動しても見えなくなる。そのため狭い幅でのみ
-//! `positioner` を `position: static` の通常フロー要素に戻す
-//! （`backdrop` は常に非表示のまま。オーバーレイをやめた以上、暗幕を
-//! 点ける意味がない）。`filter_drawer` は [`instance`] 内で商品グリッド
-//! （`body`）の後ろに配置しているため、通常フローに戻すとドロワーの
-//! 内容が商品領域の下に続けて表示され、両者が重ならず両方へ到達できる。
+//! ドロワーは常時 `OpenState::Open`（前項）のため、狭い幅でオーバーレイ配置のままだと商品領域を覆った
+//! まま閉じる手段がなく（無 JS のため close-trigger は操作できない）、カテゴリ「すべて」リンクで商品
+//! 領域へ移動しても見えない。そのため狭い幅でのみ `positioner` を `position: static` の通常フロー要素に
+//! 戻す（`backdrop` は常に非表示のまま。オーバーレイをやめた以上、暗幕を点ける意味がない）。
+//! `filter_drawer` は [`instance`] 内で商品グリッド（`body`）の後ろに配置しているため、通常フローに戻すと
+//! ドロワーの内容が商品領域の下に続けて表示され、両者が重ならず両方へ到達できる。
 //!
 //! # `href` の方針
 //!
-//! 商品領域は単一の固定カードセットでカテゴリ別の絞り込みを持たないため、
-//! 全カテゴリを同一 href のリンクにすると「カテゴリを選んでも同じ場所へ
-//! 移動する」という誤解を招く（PR #3504 レビュー指摘）。先頭の「すべて」
-//! のみ、同じインスタンスの商品領域 id へのページ内フラグメント
-//! （`#blocks-filter-sidebar-a-products` 等、`aria-current="page"` で選択中を
-//! 示す）を持つ実際のリンクとし（`linkcheck` が同一ページの id 集合と
-//! 突き合わせて検証できる、`content_article_toc` と同じ判断）、残りの
-//! カテゴリは行き先を持たないプレーンテキスト（`span`）で示す
-//! （[`category_nav`] 参照）。
+//! 商品領域は単一の固定カードセットでカテゴリ別の絞り込みを持たないため、全カテゴリを同一 href の
+//! リンクにすると「カテゴリを選んでも同じ場所へ移動する」という誤解を招く。先頭の「すべて」のみ、
+//! 同じインスタンスの商品領域 id へのページ内フラグメント（`#blocks-filter-sidebar-a-products` 等、
+//! `aria-current="page"` で選択中を示す）を持つ実際のリンクとし（`linkcheck` が同一ページの id 集合と
+//! 突き合わせて検証できる、`content_article_toc` と同じ）、残りのカテゴリは行き先を持たない
+//! プレーンテキスト（`span`）で示す（[`category_nav`] 参照）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて既定の `type="button"` のまま用いる。
+//! `crate::blocks` モジュール doc の不変条件どおり、`<form>` を出力しない。ボタンはすべて既定の
+//! `type="button"` のまま用いる。
 //!
 //! # ダミー素材について
 //!
-//! カテゴリ名・商品名は独自の架空の文言であり、実在の商品・企業とは無関係。
-//! 商品画像は [`skeleton`] の占位表示のみで、`data:` URI も外部 URL も
-//! 使わない。
+//! カテゴリ名・商品名は独自の架空の文言であり、実在の商品・企業とは無関係。商品画像は [`skeleton`] の
+//! 占位表示のみで、`data:` URI も外部 URL も使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -788,7 +762,7 @@ mod tests {
 
     #[test]
     fn inert_action_buttons_are_disabled() {
-        // レビュー指摘（PR #3504、Codex）: 「条件をクリア」「フィルタ」
+        // 「条件をクリア」「フィルタ」
         // 「閉じる」は無 JS 静的デモでは押しても何も起きないため、
         // disabled/aria-disabled/data-disabled を付与して操作できない
         // ことを明示する（モジュール doc「ドロワーは常に静的な開状態」節）。
@@ -828,11 +802,11 @@ mod tests {
 
     #[test]
     fn drawer_backdrop_is_always_hidden() {
-        // レビュー指摘（PR #3504 初回）: backdrop は常に Open で描画される
+        // backdrop は常に Open で描画される
         // ため、positioner のみを非表示にすると広い幅で backdrop が
         // インスタンス全体を覆いマウス操作を妨げる。既定で非表示にする。
         //
-        // レビュー指摘（PR #3504 再指摘）: 狭い幅で positioner を
+        // 狭い幅で positioner を
         // オーバーレイのまま表示へ戻すと、常時 Open なドロワーが商品領域を
         // 塞いで無 JS では閉じられなくなる。狭い幅では positioner を
         // 通常フローへ戻す（下記 narrow_container_query テスト）ため、
@@ -849,7 +823,7 @@ mod tests {
 
     #[test]
     fn drawer_positioner_is_static_in_narrow_container_query() {
-        // レビュー指摘（PR #3504 再指摘）: 狭い幅で常時 Open なドロワーが
+        // 狭い幅で常時 Open なドロワーが
         // `position: absolute; inset: 0` のオーバーレイのままだと商品領域を
         // 塞ぎ、無 JS では閉じる手段がない。狭い幅でのみ `positioner` を
         // `position: static` の通常フロー要素に戻し、`instance()` 内で
@@ -867,7 +841,7 @@ mod tests {
 
     #[test]
     fn narrow_container_query_collapses_body_grid_to_single_column() {
-        // レビュー指摘（PR #3504）: `.blocks-filter-sidebar-aside` を隠しても
+        // `.blocks-filter-sidebar-aside` を隠しても
         // `.blocks-filter-sidebar-body` の grid-template-columns が
         // `14rem 1fr` のままだと狭い幅で商品グリッドが全幅にならず隙間が
         // 残る。
@@ -881,7 +855,7 @@ mod tests {
 
     #[test]
     fn drawer_close_trigger_uses_text_variant_with_visible_label() {
-        // レビュー指摘（PR #3504）: `close_trigger`（アイコン専用契約）に
+        // `close_trigger`（アイコン専用契約）に
         // 複数文字の日本語テキストを渡すと、既定の 2rem 固定ボックス +
         // overflow: hidden でラベルが切り詰められる。平文ボタンの
         // `close_trigger_with_variant(CloseTriggerVariant::Text, ..)` を使う。

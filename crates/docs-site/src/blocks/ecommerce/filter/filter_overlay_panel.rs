@@ -1,110 +1,86 @@
-//! `filter-overlay-panel` block（イシュー #3048。親トラッキング #3024
-//! 「Blocks Ecommerce 拡充ツリー」phase:5 配下）。Ecommerce / Filter カテゴリ。
-//! 「並び替えメニューとフィルタボタンの横バー、
-//! その下の商品一覧、フィルタボタンで開くパネル（フィルタ群と適用・
-//! 解除ボタン）」という EC の典型画面を、無 JS の静的な実例として掲示する。
+//! `filter-overlay-panel` block（Ecommerce / Filter カテゴリ）。並び替えメニューとフィルタボタンの
+//! 横バー、その下の商品一覧、フィルタボタンで開くパネル（フィルタ群と適用・解除ボタン）という EC の
+//! 典型画面を、無 JS の静的な実例として掲示する。
 //!
 //! # 使用部品
 //!
-//! `drawer` / `dialog` / `button` / `menu` / `checkbox` / `fieldset` /
-//! `skeleton` の 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
+//! `drawer` / `dialog` / `button` / `menu` / `checkbox` / `fieldset` / `skeleton` の 7 部品のみを
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 2 バリアント併記（ドロワー版・ダイアログ版）
 //!
-//! 集約元は画面端から出るドロワー版と中央に出るダイアログ版の 2 系統が
-//! あり、両者の差分を読み取れるよう縦に併記する（取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない、
-//! `docs/design/motion-reference-adoption-policy.md` §9 と同じ転記制限）。
-//! `drawer`/`dialog` いずれも id はインスタンスごとに一意にする（id 重複・
-//! 宙ぶらり aria 参照の回避、`blocks_contract.rs` 参照）。
+//! 集約元は画面端から出るドロワー版と中央に出るダイアログ版の 2 系統があり、差分を読み取れるよう
+//! 縦に併記する（取得手段・ファイル名・内部コンポーネント識別子は記載しない、
+//! `docs/design/motion-reference-adoption-policy.md` §9 と同じ転記制限）。`drawer`/`dialog` いずれも
+//! id はインスタンスごとに一意にする（id 重複・宙ぶらり aria 参照の回避、`blocks_contract.rs` 参照）。
 //!
 //! # 静的表示・`trigger`/`close_trigger` を置かない理由
 //!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 本 Demo はパネルが**既に開いた静的な初期状態**のみを描く
-//! （`contact_dialog_form`/`game_ui_modal` と同型の判断）。
-//! `drawer::trigger`/`dialog::trigger`・`close_trigger` 系はいずれも無 JS
-//! 下では開閉を切り替えられず表示上の意味を持たないため、意図的に置かない。
-//! フィルタボタン（横バー側）も `drawer::trigger` を使わず素の `button`
-//! にする（無 JS では開閉できず `aria-expanded` が実挙動を約束して
-//! しまうため）。開閉・フォーカストラップ・Escape 等の挙動は一切扱わない。
+//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、パネルが**既に開いた静的な
+//! 初期状態**のみを描く（`contact_dialog_form`/`game_ui_modal` と同型）。`drawer::trigger`/
+//! `dialog::trigger`・`close_trigger` 系は無 JS 下では開閉を切り替えられず表示上の意味を持たないため
+//! 置かない。フィルタボタン（横バー側）も `drawer::trigger` を使わず素の `button` にする（無 JS では
+//! 開閉できず `aria-expanded` が実挙動を約束してしまうため）。開閉・フォーカストラップ・Escape 等の
+//! 挙動は扱わない。
 //!
 //! # `aria-modal` を false にする理由
 //!
-//! 静的なデモは閉じる機構を持たず、パネルの外側に横バー・商品一覧・
-//! 説明・コードがある。支援技術が外側を無視しないよう、表示の実態と
-//! 一致させて `aria-modal` は false にする（`contact_dialog_form` と
-//! 同じ判断）。
+//! 静的なデモは閉じる機構を持たず、パネルの外側に横バー・商品一覧・説明・コードがある。支援技術が
+//! 外側を無視しないよう、表示の実態と一致させて `aria-modal` は false にする（`contact_dialog_form` と同じ）。
 //!
 //! # checkbox をネイティブ disabled にする理由
 //!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では JS ハイドレーションなしでもラベルクリックで
-//! `checked` がネイティブに切り替わってしまう一方、`control`/`indicator`
-//! の見た目は SSR 時の `checked` 引数から固定生成され追従しないため、
-//! 静的な初期状態のみという block 全体の設計方針に反する
-//! （`form_layout_stacked` と同型の判断）。[`CheckboxProps`] の
-//! `disabled: true` を全パーツへ共有し、`disabled_declarations()`（既定
-//! `opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和して
-//! 通常の checkbox と同じ見た目に保つ。
+//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled` を渡さないとハイドレーション
+//! なしでもラベルクリックで `checked` が切り替わる一方、`control`/`indicator` の見た目は SSR 時の
+//! `checked` 引数から固定生成され追従しない。静的な初期状態のみという設計方針に反するため
+//! （`form_layout_stacked` と同型）、[`CheckboxProps`] の `disabled: true` を全パーツへ共有し、
+//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で
+//! 中和して通常の checkbox と同じ見た目に保つ。
 //!
 //! # menu を閉じた状態で固定する理由
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示の
-//! みを描画する（`page_heading_avatar.rs::overflow_menu` と同型）。
+//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の責務であり、無 JS の
+//! docs サイトでは `OpenState::Closed` の静的表示のみを描画する（`page_heading_avatar.rs::overflow_menu` と同型）。
 //!
 //! # `<form>` を使わない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力せず、ボタンはすべて `button::button` の既定 `type="button"` の
-//! まま用いる。並び替え・絞り込み・適用/解除の実処理は一切持たない静的な
-//! 合成例である（`docs/policy/intentional-non-adoption.md` §3.25、UI
-//! コンポーネント層はアプリケーションロジックを内包しない）。
+//! `crate::blocks` モジュール doc の不変条件どおり、`<form>` を出力せず、ボタンはすべて
+//! `button::button` の既定 `type="button"` のままで、並び替え・絞り込み・適用/解除の実処理を持たない
+//! 静的な合成例である（`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層は
+//! アプリケーションロジックを内包しない）。
 //!
 //! # 参照について
 //!
-//! 主参照・集約元はいずれも私有カタログ上の 1 件のみであり、取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない。参照から取り込むのは
-//! 構造（領域の配置と部品構成）のみで、文言・配色・装飾・アイコンは
+//! 主参照・集約元はいずれも私有カタログ上の 1 件のみであり、取得手段・ファイル名・内部コンポーネント
+//! 識別子は記載しない。取り込むのは構造（領域の配置と部品構成）のみで、文言・配色・装飾・アイコンは
 //! 独自に書く。
 //!
 //! # `drawer` に `body`/`footer` パートが無いことへの対応
 //!
-//! [`fandhe_frontend_pre_styled_ui::drawer`] の anatomy は dialog と異なり
-//! `body`/`footer` パートを持たない（`crates/pre-styled-ui/src/drawer.rs`
-//! 冒頭 rustdoc「本イシューのスコープ外」節参照）。このためパネル内の
-//! フィルタ群・適用/解除ボタン列は `data-blocks-filter-overlay-panel-*`
-//! フック付きの素の `div` で組む。
+//! [`fandhe_frontend_pre_styled_ui::drawer`] の anatomy は dialog と異なり `body`/`footer` パートを
+//! 持たない（`crates/pre-styled-ui/src/drawer.rs` 冒頭 rustdoc「本イシューのスコープ外」節参照）。
+//! このためパネル内のフィルタ群・適用/解除ボタン列は `data-blocks-filter-overlay-panel-*` フック付きの
+//! 素の `div` で組む。
 //!
 //! # `dialog::content`/`dialog::body` の高さ制約とスクロール
 //!
-//! [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh`
-//! はビューポート単位のため、本 Demo の固定サイズ枠
-//! （`.blocks-filter-overlay-panel-variant`、`overflow: hidden`）内では
-//! 意味を持たない。[`LAYOUT_CSS`] は `max-height: 50vh` の数値のみを
-//! 打ち消し、`dialog::content` 側に `display: flex; flex-direction:
-//! column; max-height: 100%`（positioner の実高さを上限とする）を与えた
-//! うえで `dialog::body` を `flex: 1 1 auto; min-height: 0; overflow-y:
-//! auto` に据え直す。画面高が低く全フィルタ群が収まらない場合は
-//! `dialog::body` がスクロール領域として機能し、枠からのはみ出し・
-//! `overflow: hidden` によるボタン到達不能（イシュー #3048 PR #3503
-//! レビュー指摘）を防ぐ。`dialog::content` は既定 `padding` を持つため
-//! `box-sizing: border-box` も明示し、`max-height: 100%` の算出が
-//! padding を含めないまま端が欠ける事故（同 PR レビュー指摘）を防ぐ。
+//! [`fandhe_frontend_pre_styled_ui::dialog::body`] の既定 `max-height: 50vh` はビューポート単位のため、
+//! 固定サイズ枠（`.blocks-filter-overlay-panel-variant`、`overflow: hidden`）内では意味を持たない。
+//! [`LAYOUT_CSS`] は `max-height: 50vh` の数値のみを打ち消し、`dialog::content` に `display: flex;
+//! flex-direction: column; max-height: 100%`（positioner の実高さを上限とする）を与えたうえで
+//! `dialog::body` を `flex: 1 1 auto; min-height: 0; overflow-y: auto` に据え直す。画面高が低く全
+//! フィルタ群が収まらない場合は `dialog::body` がスクロール領域となり、枠からのはみ出し・
+//! `overflow: hidden` によるボタン到達不能を防ぐ。`dialog::content` は既定 `padding` を持つため
+//! `box-sizing: border-box` も明示し、`max-height: 100%` の算出が padding を含めず端が欠けるのを防ぐ。
 //!
 //! # `drawer::content` 側のスクロール範囲限定
 //!
-//! [`fandhe_frontend_pre_styled_ui::drawer::content`] の既定
-//! `overflow-y: auto` は `content` 全体（タイトル・フィルタ群・
-//! 操作ボタン列すべて）にかかるため、内容超過時に操作ボタンごと
-//! スクロールして到達しづらくなる（イシュー #3048 PR #3503 レビュー
-//! 指摘）。`[data-blocks-filter-overlay-panel-body]`（フィルタ群）側に
-//! `flex: 1 1 auto; min-height: 0; overflow-y: auto` を与え、
-//! `drawer::content` の flex column 内でフィルタ群のみを可変・
-//! スクロール領域とし、操作ボタン列は定位置のまま残す。
+//! [`fandhe_frontend_pre_styled_ui::drawer::content`] の既定 `overflow-y: auto` は `content` 全体
+//! （タイトル・フィルタ群・操作ボタン列すべて）にかかり、内容超過時に操作ボタンごとスクロールして
+//! 到達しづらくなる。`[data-blocks-filter-overlay-panel-body]`（フィルタ群）側に
+//! `flex: 1 1 auto; min-height: 0; overflow-y: auto` を与え、`drawer::content` の flex column 内で
+//! フィルタ群のみを可変・スクロール領域とし、操作ボタン列は定位置のまま残す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

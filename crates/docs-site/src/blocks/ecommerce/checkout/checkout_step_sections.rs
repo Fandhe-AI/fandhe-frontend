@@ -1,110 +1,88 @@
-//! `checkout-step-sections` block（イシュー #3044、親トラッキング #3024
-//! Phase 5）。購入手続きを「現在入力中の節 + まだ着手していない後続節」
-//! として段階的に見せる合成例。一方の列に注文サマリ（商品行・編集/削除
-//! 操作・集計）、もう一方の列に簡易決済ボタン群 → 現在節（連絡先） →
-//! 後続節（配送先・配送方法・支払い・最終確認）の見出し一覧を並べる。
+//! `checkout-step-sections` block。購入手続きを「現在入力中の節 + まだ着手していない後続節」として
+//! 段階的に見せる合成例。一方の列に注文サマリ（商品行・編集/削除操作・集計）、もう一方の列に簡易
+//! 決済ボタン群 → 現在節（連絡先） → 後続節（配送先・配送方法・支払い・最終確認）の見出し一覧を並べる。
 //!
 //! # 使用部品
 //!
-//! `field` / `input` / `checkbox` / `button` / `heading` / `image` /
-//! `separator` / `data-list` / `text` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `field` / `input` / `checkbox` / `button` / `heading` / `image` / `separator` / `data-list` /
+//! `text` の 9 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo
-//! はフォーム・状態機械を持たない静的な合成例である。「次へ進む」ボタンは
-//! [`button::button`] の既定 `type="button"` のまま用い、送信処理・送信先は
-//! 一切持たない。カード番号・CVC 等の決済情報入力欄は置かない（実在の
-//! 決済フォームに見せないための判断、`checkout_form_summary_split` と
-//! 同じ）。簡易決済ボタンも実在ブランド名・ロゴを使わない架空の汎用名称
-//! とする。文言・金額はすべて架空のもの（実企業名・実クレデンシャル・
-//! PII を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、フォーム・状態機械を持たない静的な
+//! 合成例である。「次へ進む」ボタンは [`button::button`] の既定 `type="button"` のままで、送信処理・
+//! 送信先を持たない。カード番号・CVC 等の決済情報入力欄は置かない（実在の決済フォームに見せない
+//! ため、`checkout_form_summary_split` と同じ）。簡易決済ボタンは実在ブランド名・ロゴを使わない
+//! 架空の汎用名称とし、文言・金額はすべて架空（実企業名・実クレデンシャル・PII を含まない）。
 //!
 //! # 現在節・後続節の区別は色だけに頼らない（WCAG 1.4.1）
 //!
-//! 各節に「入力中」「未着手」の状態テキストを可視で併記し、後続節は
-//! 入力コントロールを一切持たない（構造的に入力不可）ことでも区別する。
-//! 見出し要素に `aria-disabled` は付けない（heading ロールには無効状態の
-//! 意味論が存在しないため）。
+//! 各節に「入力中」「未着手」の状態テキストを可視で併記し、後続節は入力コントロールを持たない
+//! （構造的に入力不可）ことでも区別する。見出し要素に `aria-disabled` は付けない（heading ロールには
+//! 無効状態の意味論が存在しないため）。
 //!
 //! # 編集・削除ボタンを disabled にする理由
 //!
-//! 押しても行・集計が変わらず表示との不整合を生むため
-//! `disabled: true` にする（`cart_line_item_table`/`cart_drawer` と同じ
-//! 判断軸）。可視ラベルが全行「編集」「削除」で同一になるため、
-//! `aria-label` を「{商品名} を編集」「{商品名} を削除」として行ごとに
-//! 一意にする（`cart_drawer` と同じ判断）。
+//! 押しても行・集計が変わらず表示との不整合を生むため `disabled: true` にする
+//! （`cart_line_item_table`/`cart_drawer` と同じ判断軸）。可視ラベルが全行「編集」「削除」で同一に
+//! なるため、`aria-label` を「{商品名} を編集」「{商品名} を削除」として行ごとに一意にする
+//! （`cart_drawer` と同じ）。
 //!
 //! # お知らせ受信 checkbox を disabled にする理由
 //!
-//! 無 JS のため操作後もカスタム indicator とネイティブ `checked` が
-//! 食い違わないよう `disabled: true` で固定する
-//! （`checkout_form_summary_split::contact_section` と同じ）。
+//! 無 JS のため操作後もカスタム indicator とネイティブ `checked` が食い違わないよう `disabled: true`
+//! で固定する（`checkout_form_summary_split::contact_section` と同じ）。
 //!
 //! # メール input・次へ進むボタンを操作可能のままにする理由
 //!
-//! `input::input` はネイティブ入力で完結し、表示との食い違いが生じない
-//! ため disabled にしない。「配送先の入力へ進む」ボタンも送信処理・
-//! 遷移先を持たない静的ボタンのため同様。
+//! `input::input` はネイティブ入力で完結し表示との食い違いが生じないため disabled にしない。
+//! 「配送先の入力へ進む」ボタンも送信処理・遷移先を持たない静的ボタンのため同様。
 //!
 //! # 後続節見出しの muted 色
 //!
-//! `heading::recipe`（`crates/pre-styled-ui/src/heading.rs`）の `base`
-//! variant は `color` 宣言を一切持たないため、後続節見出しへの
-//! `data-blocks-checkout-step-sections-upcoming-heading` フック 1 つで
-//! `color: var(--fandhe-color-fg-muted)` を上書きなしに適用できる
-//! （recipe セレクタとの詳細度競合が生じない）。
+//! `heading::recipe`（`crates/pre-styled-ui/src/heading.rs`）の `base` variant は `color` 宣言を
+//! 持たないため、後続節見出しへの `data-blocks-checkout-step-sections-upcoming-heading` フック 1 つで
+//! `color: var(--fandhe-color-fg-muted)` を上書きなしに適用できる（recipe セレクタとの詳細度競合が生じない）。
 //!
 //! # 現在節の強調
 //!
-//! `[data-blocks-checkout-step-sections-step="current"]` へ
-//! `border-inline-start` をアクセントトークンで付け、現在節の枠を視覚的に
-//! 強調する（色はトークン参照のみで独自のハードコード値を持たない）。
+//! `[data-blocks-checkout-step-sections-step="current"]` へ `border-inline-start` をアクセント
+//! トークンで付け、現在節の枠を強調する（色はトークン参照のみで独自のハードコード値を持たない）。
 //!
 //! # `position: sticky` を使わない・2 カラム切り替えは `@container`
 //!
-//! `.blocks-demo` は横スクロールコンテナのため `position: sticky` は
-//! 意図どおり機能しない（`checkout_form_summary_split` と同じ判断）。
-//! Demo 枠の実コンテナ幅はビューポート幅と一致しないため、2 カラム
-//! 切り替えは `@media` ではなく `@container` で判定する
-//! （`checkout_form_summary_split` と同じ判断）。
+//! `.blocks-demo` は横スクロールコンテナのため `position: sticky` は機能しない。Demo 枠の実コンテナ幅は
+//! ビューポート幅と一致しないため、2 カラム切り替えは `@media` ではなく `@container` で判定する
+//! （どちらも `checkout_form_summary_split` と同じ判断）。
 //!
 //! # DOM 順はサマリ → 手続き列に固定し `order` を使わない
 //!
-//! 視覚順とキーボード操作順を常に一致させるため、`order` プロパティは
-//! 使わない。狭幅（既定）ではサマリが先に表示され、広幅では
-//! `grid-template-columns` の並び順のみでサマリを左に配置する
-//! （`checkout_form_summary_split` と同型の判断、#3462 の指摘に対する
-//! 教訓を踏襲）。
+//! 視覚順とキーボード操作順を常に一致させるため `order` は使わない。狭幅（既定）ではサマリが先に
+//! 表示され、広幅では `grid-template-columns` の並び順のみでサマリを左に配置する
+//! （`checkout_form_summary_split` と同型の判断）。
 //!
 //! # 見出しレベルを `h3` に固定する理由
 //!
-//! ページ側 `## Demo` が `h2` を出すため、Demo 内の見出しは `h3` に
-//! 固定する（既存 block と同じ判断）。
+//! ページ側 `## Demo` が `h2` を出すため、Demo 内の見出しは `h3` に固定する（既存 block と同じ）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `field::root` / `input::input` / `checkbox::root` / `button::button` /
-//! `data_list::root` / `image::image` / `heading::heading` /
-//! `separator::separator` / `styled_text::text` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-checkout-step-sections-*` 属性で渡す。素の `div`/`ul`/`li`
-//! には `class` がそのまま効くため、それらは
-//! `.blocks-checkout-step-sections-*` クラスセレクタを使う。
+//! `field::root` / `input::input` / `checkbox::root` / `button::button` / `data_list::root` /
+//! `image::image` / `heading::heading` / `separator::separator` / `styled_text::text` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
+//! スタイルフックは `data-blocks-checkout-step-sections-*` 属性で渡す。素の `div`/`ul`/`li` には
+//! `class` が効くため `.blocks-checkout-step-sections-*` クラスセレクタを使う。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（既存 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（既存 block と同じ回避方法）。
 //!
 //! # 参照について
 //!
-//! 主参照 R0835（対応表 ID のみ、出典固有名は原稿・コードのいずれにも
-//! 書かない）。文言・配色・アイコンは独自に書く。
+//! 主参照 R0835（対応表 ID のみ、出典固有名は原稿・コードのいずれにも書かない）。
+//! 文言・配色・アイコンは独自に書く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

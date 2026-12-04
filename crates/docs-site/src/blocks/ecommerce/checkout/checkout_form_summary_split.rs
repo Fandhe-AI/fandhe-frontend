@@ -1,190 +1,125 @@
-//! `checkout-form-summary-split` block（イシュー #3042/#3043、親トラッキング
-//! #3041「Ecommerce / Checkout カテゴリ初の block」）。規模 L のため前半
-//! （骨格・主要領域・Blocks 登録、#3042）と後半（簡易決済ボタン行版・
-//! サマリ反転配色版・割引バッジ・請求先住所・状態違いの並記、#3043）に
-//! 分割実装した。入力フォーム（連絡先 → 配送先 → 配送方法 → 支払い情報）と
-//! 注文サマリ（商品行・割引コード・集計・確定ボタン）を並べる購入手続き
-//! 画面の合成例を、集約元 6 件（R0833/R0834/R0836/R0837/R0429/R0431、対応表
-//! ID のみ・出典固有名は書かない）の差分を読み取れる 3 版で並記する
-//! （下記「状態違いの並記」節）。
+//! `checkout-form-summary-split` block。入力フォーム（連絡先 → 配送先 → 配送方法 → 支払い情報）と
+//! 注文サマリ（商品行・割引コード・集計・確定ボタン）を並べる購入手続き画面の合成例。
+//! 集約元 6 件（R0833/R0834/R0836/R0837/R0429/R0431、対応表 ID のみ・出典固有名は書かない）の
+//! 差分を 3 版で並記する（「状態違いの並記」節）。
 //!
 //! # 使用部品
 //!
-//! `field` / `input` / `input-group` / `native-select` /
-//! `radio-card` / `radio-group` / `fieldset` / `checkbox` / `badge` /
-//! `button` / `image` / `separator` / `data-list` / `heading` の 14 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `field` / `input` / `input-group` / `native-select` / `radio-card` / `radio-group` /
+//! `fieldset` / `checkbox` / `badge` / `button` / `image` / `separator` / `data-list` /
+//! `heading` の 14 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
-//! # 状態違いの並記（版 A/B/C と集約元の対応、#3043）
+//! # 状態違いの並記（版 A/B/C と集約元の対応）
 //!
-//! `product_overview_gallery_split`（#3520）と同型に、3 版を `caption()` +
-//! `fandhe_frontend_core::section` で縦に並べる（[`Variant`] 1 個へ差分を
-//! 集約し、各ヘルパへ版ごとの `suffix`/フラグを渡して id・`name` を一意化
-//! する。抽象化はこの 1 構造体に限り、trait・builder は作らない）。
+//! 3 版を `caption()` + `fandhe_frontend_core::section` で縦に並べる。差分は [`Variant`] 1 個へ集約し、
+//! 版ごとの `suffix`/フラグで id・`name` を一意化する（trait・builder は作らない）。
 //!
-//! - **版 A（代表構成、R0833/R0429）**: #3042 の骨格そのまま。サマリ左
-//!   （狭幅ではサマリが先頭）・配送方法あり・割引コード入力欄あり。
-//! - **版 B（簡易決済・割引適用・請求先、R0836/R0431）**: フォーム列先頭に
-//!   `express_checkout_row`（簡易決済ボタン 2 個 + 「または」区切り）を置き、
-//!   フォーム左・サマリ右（狭幅ではサマリが末尾）にする。サマリは割引コード
-//!   適用済み（[`badge`] で「適用中のコード」を明示 + 集計に「割引」行）で
-//!   操作用の入力欄は持たない。支払い節の後ろへ、[`fieldset`] +
-//!   読み取り専用（disabled）[`radio_group`] の請求先住所セクション
-//!   （「配送先と同じ」選択済み/「別の住所を指定」）を追加する。R0429 の
-//!   5 節構成（連絡先/配送先/配送方法/支払い/請求先）はこの請求先節で近似
-//!   する（Demo へ 5 節目を独立追加せず、支払い節の続きとして配置）。
+//! - **版 A（代表構成、R0833/R0429）**: サマリ左（狭幅ではサマリが先頭）・配送方法あり・割引コード入力欄あり。
+//! - **版 B（簡易決済・割引適用・請求先、R0836/R0431）**: フォーム列先頭に `express_checkout_row`
+//!   （簡易決済ボタン 2 個 + 「または」区切り）を置き、フォーム左・サマリ右（狭幅ではサマリが末尾）。
+//!   サマリは割引コード適用済み（[`badge`] の「適用中のコード」+ 集計の「割引」行）で入力欄を持たない。
+//!   支払い節の後ろへ [`fieldset`] + 読み取り専用（disabled）[`radio_group`] の請求先住所
+//!   （「配送先と同じ」選択済み/「別の住所を指定」）を置き、R0429 の 5 節構成を近似する。
 //! - **版 C（反転配色・閲覧専用サマリ、R0837/R0834）**: サマリ面を
-//!   `data-blocks-checkout-form-summary-split-tone="inverted"` で反転配色
-//!   にし、操作要素（割引コード入力・確定ボタン）を持たない閲覧専用にする
-//!   （下記「反転配色の面に入力・ボタンを置かない理由」節）。確定ボタンは
-//!   フォーム列の末尾へ移し、配送方法の節は持たない（R0834 の構成）。
+//!   `data-blocks-checkout-form-summary-split-tone="inverted"` で反転配色にし、操作要素
+//!   （割引コード入力・確定ボタン）を持たない。確定ボタンはフォーム列の末尾、配送方法の節は持たない。
 //!
-//! Demo に入れなかった集約元の差分: R0429 の請求先専用ページ遷移（本
-//! Demo は単一画面合成のため対象外、静的 Demo 全体の判断と同型）。
+//! Demo に入れなかった集約元の差分: R0429 の請求先専用ページ遷移（単一画面合成のため対象外）。
 //!
-//! # 反転配色の面に入力・ボタンを置かない理由（版 C、#3043）
+//! # 反転配色の面に入力・ボタンを置かない理由
 //!
-//! 版 C のサマリ面は `[data-...-tone="inverted"]` で前景色・背景色を入れ
-//! 替える（`cta_split_actions::instance_inverted` と同型の判断）。input の
-//! 既定背景・枠線トークンは反転を考慮しないため、反転面に input/button を
-//! 置くとコントラストが崩れうる。本 Demo は反転面を「閲覧専用サマリ」
-//! （商品行・集計の表示のみ）に限定することで、この崩れを構造的に避ける
-//! （個別の色上書きを積み増すより安全、`LAYOUT_CSS` 側の宣言数も最小になる）。
+//! 版 C のサマリ面は `[data-...-tone="inverted"]` で前景色・背景色を入れ替える
+//! （`cta_split_actions::instance_inverted` と同型）。input の既定背景・枠線トークンは反転を
+//! 考慮しないため、反転面に input/button を置くとコントラストが崩れうる。反転面は閲覧専用
+//! （商品行・集計の表示のみ）に限り、個別の色上書きを積み増さない（`LAYOUT_CSS` の宣言数も最小）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。確定ボタンは [`button::button`] の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。カード番号・CVC 等の決済情報
-//! 入力欄は置かない（実在の決済フォームに見せないための判断、
-//! `card_form_footer` と同じ）。文言・金額はすべて架空のもの（実企業名・
-//! 実クレデンシャル・PII を含まない）。簡易決済ボタン（版 B）は実在ブランド
-//! の名称・ロゴ・配色を使わない汎用名にする（`checkout_step_sections::
-//! express_checkout_buttons` と同じラベルを再利用する）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例である。確定ボタンは [`button::button`] の既定
+//! `type="button"` のままで、送信処理・送信先を持たない。カード番号・CVC 等の決済情報入力欄は
+//! 置かない（実在の決済フォームに見せないため、`card_form_footer` と同じ）。文言・金額は架空
+//! （実企業名・実クレデンシャル・PII を含まない）。簡易決済ボタン（版 B）は実在ブランドの名称・
+//! ロゴ・配色を使わない汎用名にする（`checkout_step_sections::express_checkout_buttons` と同じラベル）。
 //!
 //! # 配送方法・支払い方法 radio card をネイティブ disabled にする理由
 //!
-//! [`radio_card::item_hidden_input`] は有効なネイティブ
-//! `<input type="radio">` であり、docs サイトは JS ハイドレーションを
-//! 行わないため選択状態を追従できない。`card_form_footer::payment_item`
-//! と同じ判断で、配送方法・支払い方法の両 radio card グループへ
-//! `disabled: true` を共有してネイティブ操作を構造的に禁止し、`root` へ
-//! `aria-disabled="true"` を明示付与したうえで現在の選択を独立した
-//! [`styled_text::text`] で明文化する（disabled radio がフォームモード
-//! 走査から除外されても選択が支援技術へ伝わるようにするため）。disabled の
-//! 見た目（`opacity: 0.5; cursor: not-allowed;`）は中和せずそのまま残し、
-//! 操作できない固定表示であることを視覚的にも示す（中和すると通常の選択
-//! 項目に見える、#3462 codex 指摘。`cart_line_item_table` の数量 select と
-//! 同じ扱い）。
+//! [`radio_card::item_hidden_input`] は有効なネイティブ `<input type="radio">` で、docs サイトは
+//! JS ハイドレーションを行わず選択状態を追従できない。`card_form_footer::payment_item` と同じ判断で、
+//! 両 radio card グループへ `disabled: true` を共有してネイティブ操作を禁止し、`root` へ
+//! `aria-disabled="true"` を付与したうえで現在の選択を独立した [`styled_text::text`] で明文化する
+//! （disabled radio がフォームモード走査から除外されても選択が支援技術へ伝わるようにするため）。
+//! disabled の見た目（`opacity: 0.5; cursor: not-allowed;`）は中和せず、操作できない固定表示で
+//! あることを視覚的にも示す（中和すると通常の選択項目に見える。`cart_line_item_table` の数量 select と同じ）。
 //!
-//! # DOM 順を視覚順へ一致させる理由（サマリ → フォーム、#3462 レビュー
-//! 指摘対応）
+//! # DOM 順を視覚順へ一致させる理由（サマリ → フォーム）
 //!
-//! `order` プロパティは視覚順のみを変え、キーボード操作順（Tab 移動）は
-//! DOM 順のまま変わらないため、CSS `order` で狭幅時だけサマリを先頭へ
-//! 動かす旧実装は狭幅でキーボード操作順（フォーム → サマリ）と視覚順
-//! （サマリ → フォーム）が食い違っていた（#3462 codex 指摘）。本実装は
-//! `order` を一切使わず、DOM 順自体をサマリ → フォームに固定することで
-//! 両順序を常に一致させる。狭幅（既定、1 列）ではサマリが先に表示され、
-//! 購入内容を先に確認してからフォームへ進める導線（`docs/design/
-//! docs-site-blocks-section.md` の 2 カラム系 block と同じ判断）を
-//! `order` なしで実現する。`64rem` 以上ではサマリ = 固定幅・フォーム =
-//! 可変幅の 2 カラムへ切り替え、`grid-template-columns` の並び順のみで
-//! サマリを左（固定幅）・フォームを右（可変幅）に配置する（`order` は
-//! 使わないため、この列配置でも視覚順は DOM 順＝サマリ→フォームのまま
-//! 一致する）。
+//! `order` プロパティは視覚順のみを変え、Tab 移動順は DOM 順のままのため、CSS `order` で狭幅時だけ
+//! サマリを先頭へ動かすとキーボード操作順（フォーム → サマリ）と視覚順が食い違う。`order` は
+//! 一切使わず、DOM 順をサマリ → フォームに固定する。狭幅（既定、1 列）ではサマリが先に表示され、
+//! `64rem` 以上ではサマリ = 固定幅・フォーム = 可変幅の 2 カラムへ `grid-template-columns` の
+//! 並び順のみで切り替える（`docs/design/docs-site-blocks-section.md` の 2 カラム系 block と同じ判断）。
 //!
-//! 版 B はこの逆順（フォーム左・サマリ右、狭幅ではサマリ末尾）にする
-//! ため、DOM 順自体をフォーム → サマリへ入れ替える（`order` は使わない
-//! 方針を維持）。`64rem` 以上の列幅配分は
-//! `[data-blocks-checkout-form-summary-split-summary-position="end"]`
-//! （`.blocks-checkout-form-summary-split-columns` へ付与）の有無で
-//! `grid-template-columns` を左右反転させるだけで、DOM 順＝視覚順の
-//! 不変条件・コンテナクエリ自体は版 A/C と共有する。
+//! 版 B は逆順（フォーム左・サマリ右、狭幅ではサマリ末尾）のため DOM 順自体をフォーム → サマリへ
+//! 入れ替える。`64rem` 以上の列幅配分は `[data-blocks-checkout-form-summary-split-summary-position="end"]`
+//! （`.blocks-checkout-form-summary-split-columns` へ付与）の有無で `grid-template-columns` を左右反転
+//! させるだけで、DOM 順＝視覚順の不変条件・コンテナクエリは版 A/C と共有する。
 //!
-//! # 2 カラム切り替え・行内 2 列化はコンテナクエリで判定する（`@container`、
-//! #3462 Bugbot 指摘対応）
+//! # 2 カラム切り替え・行内 2 列化はコンテナクエリで判定する（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しない（サイドバー分だけ実際の
-//! コンテナ幅が狭い）ため、`@media (min-width: ...)` をブレークポイント
-//! 判定に使うと、ビューポートは `64rem` 以上でも Demo の実コンテナ幅は
-//! それ未満のままレイアウトが崩れる（`cart_two_column_summary` と同型の
-//! 判断）。外側の `.blocks-checkout-form-summary-split-layout` へ
-//! `container-type: inline-size` を宣言し、サマリ/フォームの 2 カラム
-//! 切り替えは子の `.blocks-checkout-form-summary-split-columns` を
-//! `@container` 内で選んで行う（コンテナクエリは祖先のコンテナを参照
-//! するため、コンテナ自身を `@container` 内で選んでも規則は適用されない、
-//! #3462 codex 指摘。`notification_tray` の `-stack`/`-row` と同型）。姓名・市区町村/都道府県の行内
-//! 2 列化はフォーム列（`.blocks-checkout-form-summary-split-form`）自体の
-//! 幅に依存する（2 カラム化後はフォーム列がレイアウト全体より狭くなる）
-//! ため、フォーム列へネストした `container-type: inline-size` を別途
-//! 宣言し、レイアウト全体のコンテナクエリとは独立した
-//! `blocks-checkout-form-summary-split-form` コンテナで判定する（レイア
-//! ウト全体の `64rem` ブレークポイントへ相乗りさせていた旧実装は、フォー
-//! ム列が狭くなる条件下でかえって 2 列化するという意図と逆の挙動を生ん
-//! でいた、#3462 Bugbot 指摘）。
+//! Demo 枠の幅はビューポート幅と一致しない（サイドバー分だけ狭い）ため、`@media (min-width: ...)` を
+//! 使うとビューポートが `64rem` 以上でも Demo の実コンテナ幅が足りずレイアウトが崩れる
+//! （`cart_two_column_summary` と同型）。外側の `.blocks-checkout-form-summary-split-layout` へ
+//! `container-type: inline-size` を宣言し、2 カラム切り替えは子の
+//! `.blocks-checkout-form-summary-split-columns` を `@container` 内で選んで行う（コンテナクエリは
+//! 祖先のコンテナを参照するため、コンテナ自身を選んでも規則は適用されない。`notification_tray` の
+//! `-stack`/`-row` と同型）。姓名・市区町村/都道府県の行内 2 列化はフォーム列自体の幅に依存する
+//! （2 カラム化後はレイアウト全体より狭い）ため、フォーム列へネストした `container-type: inline-size`
+//! を宣言し、`blocks-checkout-form-summary-split-form` コンテナで独立に判定する。
 //!
-//! # サマリの `position: sticky` は使わない（#3462 Bugbot 指摘対応）
+//! # サマリの `position: sticky` は使わない
 //!
-//! `.blocks-demo` は `overflow-x: auto` の横スクロールコンテナのため、
-//! Demo 内でサマリを `position: sticky` 追従させても意図どおりに機能し
-//! ない（`cart_two_column_summary`・`content_article_toc` の判断を踏襲）。
+//! `.blocks-demo` は `overflow-x: auto` の横スクロールコンテナのため、Demo 内でサマリを
+//! `position: sticky` 追従させても機能しない（`cart_two_column_summary`・`content_article_toc` と同じ判断）。
 //! 実アプリで組み込む際は呼び出し側で `sticky` を付与してよい。
 //!
 //! # 都道府県 select をネイティブのまま操作可能にする理由
 //!
-//! [`native_select::native_select`] は `<select>` 自体をそのまま使う薄い
-//! 委譲層（開閉 JS 配線を持つ styled `select` とは異なる）。選択操作が
-//! ブラウザネイティブに閉じており、視覚表示との食い違いが生じないため
-//! `disabled` にしない（`contact_centered_form` の国番号 select と同じ
-//! 判断）。
+//! [`native_select::native_select`] は `<select>` をそのまま使う薄い委譲層（開閉 JS 配線を持つ
+//! styled `select` とは異なる）で、選択操作がブラウザネイティブに閉じ視覚表示との食い違いが
+//! 生じないため `disabled` にしない（`contact_centered_form` の国番号 select と同じ判断）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `field::root` / `input::input` /
-//! `native_select::native_select` / `radio_card::root` /
-//! `checkbox::root` / `button::button` / `input_group::root` /
-//! `data_list::root` / `image::image` / `heading::heading` /
-//! `separator::separator` / `styled_text::text` はいずれも `drop_class_attr`
-//! により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-checkout-form-summary-split-*` 属性で渡す。素の
-//! `div`/`ul`/`li` には `class` がそのまま効くため、それらは
-//! `.blocks-checkout-form-summary-split-*` クラスセレクタを使う。
+//! `field::root` / `input::input` / `native_select::native_select` / `radio_card::root` /
+//! `checkbox::root` / `button::button` / `input_group::root` / `data_list::root` / `image::image` /
+//! `heading::heading` / `separator::separator` / `styled_text::text` は `drop_class_attr` により
+//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
+//! `data-blocks-checkout-form-summary-split-*` 属性で渡す。素の `div`/`ul`/`li` には `class` が
+//! 効くため `.blocks-checkout-form-summary-split-*` クラスセレクタを使う。
 //!
 //! # id / ARIA の方針
 //!
-//! id 接頭辞は `blocks-checkout-form-summary-split-` に統一する。
-//! `field::root` の `id` から `for`/コントロール `id` が導出される
-//! （headless field 契約）ため各フィールドで一意にする。配送方法・支払い
-//! 方法は `fieldset` を使わず、`radio_card::label` の id を
-//! `radio_card::root` の `labelled_by` へ渡す（`card_form_footer::
-//! payment_method_field` と同型）。版 B の請求先住所のみ `fieldset` +
-//! `radio_group`（`notifications_section`〔`form_layout_stacked`〕と同型
-//! に `fieldset::legend` の id を `radio_group::root` の `labelled_by` へ
-//! 渡す構成）を使う（`radio_card` と `radio_group` を使い分ける理由は
-//! モジュール doc「状態違いの並記」節参照）。3 版とも id・`name` は
-//! `format!("{BASE}-{suffix}")`（`suffix` は `"a"`/`"b"`/`"c"`）で一意化する
-//! （`product_overview_gallery_split` と同型）。商品画像は装飾扱いの
-//! `alt=""`。
+//! id 接頭辞は `blocks-checkout-form-summary-split-` に統一する。`field::root` の `id` から
+//! `for`/コントロール `id` が導出される（headless field 契約）ため各フィールドで一意にする。
+//! 配送方法・支払い方法は `fieldset` を使わず、`radio_card::label` の id を `radio_card::root` の
+//! `labelled_by` へ渡す（`card_form_footer::payment_method_field` と同型）。版 B の請求先住所のみ
+//! `fieldset` + `radio_group`（`fieldset::legend` の id を `radio_group::root` の `labelled_by` へ渡す、
+//! `notifications_section`〔`form_layout_stacked`〕と同型）を使う（`radio_card` と `radio_group` の
+//! 使い分けは「状態違いの並記」節）。3 版とも id・`name` は `format!("{BASE}-{suffix}")`
+//! （`suffix` は `"a"`/`"b"`/`"c"`）で一意化する（`product_overview_gallery_split` と同型）。
+//! 商品画像は装飾扱いの `alt=""`。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（既存 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（既存 block と同じ回避方法）。
 //!
 //! # 参照について
 //!
-//! 主参照 R0833、集約元 R0834/R0836/R0837/R0429/R0431（対応表 ID のみ、
-//! 出典固有名は原稿・コードのいずれにも書かない）。文言・配色・アイコン
-//! は独自に書く（他 block と同じライセンス上の転記制限）。簡易決済
-//! ボタン行（R0836/R0431）・反転配色サマリ（R0837/R0834）・割引バッジ
-//! （R0431）・請求先住所（R0429 近似）は版 B/C（#3043）で追加済み
-//! （対応関係は「状態違いの並記」節参照）。
+//! 主参照 R0833、集約元 R0834/R0836/R0837/R0429/R0431（対応表 ID のみ、出典固有名は原稿・コードの
+//! いずれにも書かない）。文言・配色・アイコンは独自に書く（他 block と同じライセンス上の転記制限）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -1223,9 +1158,8 @@ mod tests {
         // 版 B: 配送方法 2 件 + 支払い方法 3 件 + 請求先住所（radio_group）
         // 2 件 = 7 件。版 C: 支払い方法 3 件のみ（配送方法なし）。
         // 計 5+7+3=15 件、いずれも disabled。
-        // + お知らせ配信 checkbox 3 版分（各版 1 件、静的表示、#3462
-        // レビュー指摘対応でネイティブ disabled 化済み）で disabled 計 18 件
-        // （15 radio + 3 checkbox）。
+        // + お知らせ配信 checkbox 3 版分（各版 1 件、静的表示、ネイティブ
+        // disabled）で disabled 計 18 件（15 radio + 3 checkbox）。
         assert_eq!(html.matches(r#"type="radio""#).count(), 15);
         assert_eq!(html.matches(" disabled=\"\"").count(), 18);
         // checked: 版 A（配送方法 1 + 支払い方法 1）+ 版 B（同 2 + 請求先
@@ -1243,7 +1177,7 @@ mod tests {
     fn newsletter_checkbox_is_natively_disabled() {
         // 静的 Demo の表示契約: JS ハイドレーションなしでネイティブ input が
         // 操作可能だと、クリック後にカスタム indicator（未チェック表示）と
-        // ネイティブ checked 状態が食い違う（#3462 レビュー指摘対応）。
+        // ネイティブ checked 状態が食い違う。
         let html = demo_html();
         assert!(html.contains(
             r#"data-scope="checkbox" data-part="hidden-input" data-state="unchecked" data-disabled="""#
@@ -1360,15 +1294,15 @@ mod tests {
 
     #[test]
     fn disabled_appearance_is_not_neutralized() {
-        // 無 JS の固定表示（disabled）を通常の選択項目に見せない（#3462
-        // codex 指摘）。disabled の opacity/cursor を打ち消す規則を持たない。
+        // 無 JS の固定表示（disabled）を通常の選択項目に見せない。
+        // disabled の opacity/cursor を打ち消す規則を持たない。
         assert!(!LAYOUT_CSS.contains("opacity: 1;"));
         assert!(!LAYOUT_CSS.contains("[data-disabled]"));
     }
 
     #[test]
     fn container_query_target_is_not_the_container_itself() {
-        // codex(P1) 是正: container-type/name を持つ要素（`-layout`）と
+        // container-type/name を持つ要素（`-layout`）と
         // @container セレクタの対象（`-columns`）を分離する。
         assert!(LAYOUT_CSS.contains(
             ".blocks-checkout-form-summary-split-layout {\n  container-type: inline-size;\n  container-name: blocks-checkout-form-summary-split;\n}\n"
@@ -1401,14 +1335,13 @@ mod tests {
     #[test]
     fn layout_css_stacks_summary_first_on_narrow() {
         // DOM 順（サマリ → フォーム）と視覚順を一致させるため `order` は
-        // 一切使わない（#3462 レビュー指摘対応、モジュール doc「DOM 順を
-        // 視覚順へ一致させる理由」節）。
+        // 一切使わない（モジュール doc「DOM 順を視覚順へ一致させる理由」節）。
         assert!(!LAYOUT_CSS.contains('<'));
         assert!(!LAYOUT_CSS.contains("order:"));
         // 2 カラム切り替えは Demo の実コンテナ幅で判定する（ビューポート
         // 幅と一致しないため `@media` ではなく `@container` を使う、
         // モジュール doc「2 カラム切り替え・行内 2 列化はコンテナクエリで
-        // 判定する理由」節、#3462 Bugbot 指摘対応）。
+        // 判定する」節）。
         assert!(!LAYOUT_CSS.contains("@media"));
         assert!(LAYOUT_CSS.contains("container-type: inline-size;"));
         assert!(
@@ -1422,7 +1355,7 @@ mod tests {
         // 姓名・市区町村/都道府県の行内 2 列化はフォーム列自体の幅に依存する
         // ため、レイアウト全体の 2 カラム切り替えとは別のネストした
         // コンテナ（`blocks-checkout-form-summary-split-form`）で判定する
-        // （#3462 Bugbot 指摘対応、モジュール doc 同節）。
+        // （モジュール doc 同節）。
         assert!(LAYOUT_CSS
             .contains("@container blocks-checkout-form-summary-split-form (min-width: 40rem)"));
     }
@@ -1431,7 +1364,7 @@ mod tests {
     fn layout_css_does_not_use_sticky_summary() {
         // `.blocks-demo` は overflow-x: auto の横スクロールコンテナのため
         // `position: sticky` が意図どおり機能しない
-        // （`cart_two_column_summary` と同型の判断、#3462 Bugbot 指摘対応、
+        // （`cart_two_column_summary` と同型の判断、
         // モジュール doc「サマリの `position: sticky` は使わない」節）。
         assert!(!LAYOUT_CSS.contains("sticky"));
     }
@@ -1440,7 +1373,7 @@ mod tests {
     fn layout_css_product_image_has_explicit_size() {
         // グリッド列（4rem）に対し画像の実寸が明示されていないと
         // `min-width: auto` の既定でダミー SVG の実寸がはみ出し summary が
-        // 崩れうる（#3462 Bugbot 指摘対応、姉妹ブロック
+        // 崩れうる（姉妹ブロック
         // `cart_two_column_summary` の `[data-...-thumb]` と同型の判断）。
         assert!(LAYOUT_CSS.contains(
             "[data-blocks-checkout-form-summary-split-product-image] {\n  inline-size: 4rem;\n  block-size: 4rem;\n}"
@@ -1469,7 +1402,7 @@ mod tests {
     #[test]
     fn confirm_button_full_width_does_not_leak_to_discount_apply_button() {
         // discount の「適用」ボタンは summary スコープ配下にあるが、確定
-        // ボタン専用の data 属性でのみ全幅化する（#3462 Bugbot 指摘対応）。
+        // ボタン専用の data 属性でのみ全幅化する。
         assert!(LAYOUT_CSS.contains(
             "[data-blocks-checkout-form-summary-split-confirm] {\n  inline-size: 100%;\n}"
         ));
