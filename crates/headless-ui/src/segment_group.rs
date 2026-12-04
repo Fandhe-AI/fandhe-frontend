@@ -1,7 +1,6 @@
 //! SegmentGroup（segmented control）: ark-ui の Segment Group
 //!（`.claude/skills/ark-ui/references/components/form/segment-group.md`）/
-//! chakra-ui の Segmented Control 相当の headless セグメント UI
-//!（イシュー #743、親トラッキング #520）。
+//! chakra-ui の Segmented Control 相当の headless セグメント UI。
 //!
 //! # `radio_group` への委譲（責務境界、必読）
 //!
@@ -36,11 +35,9 @@
 //! （`radio_group` と同型）。[`item`] は `<label>` を採用し、内包する
 //! [`item_hidden_input`] とのクリック委譲が JS なしで成立する。
 //! [`item_control`] には `role="radio"`/`aria-checked` を重複付与しない
-//! （二重読み上げ防止、`radio_group::item_control` と同じ最小主義）。加えて
-//! イシュー #1618 の参照突合で [`item_control`] へ常時 `aria-hidden="true"`
-//! を付与するよう是正した（`radio_group::item_control` と同型、ark-ui の
-//! ItemControl 同様、意味論を持たない装飾パーツを支援技術から明示的に
-//! 隠す）。
+//! （二重読み上げ防止、`radio_group::item_control` と同じ最小主義）。
+//! 代わりに [`item_control`] へ `aria-hidden="true"` を常時付与し、意味論を
+//! 持たない装飾パーツを支援技術から明示的に隠す（ark-ui の ItemControl と同様）。
 //!
 //! # Indicator の位置表現（SSR 決定的、JS 計測なし）
 //!
@@ -64,34 +61,33 @@
 //!
 //! # 参照突合（イシュー #1618）
 //!
-//! ark-ui 公式ページ（Segment Group）の API 節・Data Attributes 表と突合し、
-//! 以下を是正した:
+//! ark-ui 公式ページ（Segment Group）の API 節・Data Attributes 表と突合した
+//! 結果、以下を採用している:
 //!
-//! - [`SegmentGroupProps`]（`disabled`/`readonly`/`invalid`/`required`）を
-//!   新設。[`root`] へ `data-disabled`/`data-invalid`/`data-required` を、
+//! - [`SegmentGroupProps`]（`disabled`/`readonly`/`invalid`/`required`）。
+//!   [`root`] へ `data-disabled`/`data-invalid`/`data-required` を、
 //!   [`indicator`] へ `data-disabled` を、[`item`]/[`item_control`]/
 //!   [`item_text`] へ `data-disabled`/`data-readonly`/`data-invalid` を
 //!   反映する（`radio_group::RadioGroupProps` と同じパート別反映契約。
 //!   `radio_group` module doc「参照突合」節参照）。
 //! - [`root`] へ `aria-required`/`aria-readonly`/`aria-disabled`（`true` の
-//!   ときのみ）を追加（`radiogroup` ロールの Supported States、
-//!   `radio_group::root` と同型）。
+//!   ときのみ。`radiogroup` ロールの Supported States、`radio_group::root`
+//!   と同型）。
 //! - [`item_control`] へ `aria-hidden="true"` を常時付与（上記「ネイティブ
 //!   semantics」節参照）。
 //! - [`item_hidden_input`] へ `required`（`props.required`）/
-//!   `aria-invalid="true"`（`props.invalid`）を追加。
+//!   `aria-invalid="true"`（`props.invalid`）。
 //! - 呼び出し側 `attrs` による `data-state`/`type`/`checked`/`aria-hidden`
-//!   等の偽装・重複を [`crate::radio_group`] の `drop_reserved`（`pub(crate)`
-//!   へ昇格し本モジュールから再利用、重複定義を避ける）で fail-closed に
-//!   除去する防御を追加。
+//!   等の偽装・重複は [`crate::radio_group`] の `drop_reserved`（`pub(crate)`
+//!   として本モジュールから再利用）で fail-closed に除去する。
 //!
-//! 意図的に合わせなかった点（差分メモ、Issue コメントへ転記）:
+//! 意図的に合わせなかった点（差分メモ）:
 //!
 //! - ark の API 節には `Label`（`data-orientation`/`data-disabled`/
 //!   `data-invalid`/`data-required`）が載るが、Anatomy 図（コードスニペット）
 //!   には存在しない。`pre-styled-ui` の `SLOTS` 固定リストと Themes CSS への
-//!   波及を避けるため本イシューでは採用を見送る（外部ラベルの関連付けは
-//!   [`root`] の `labelled_by` で成立させる。採用する場合は別イシュー）。
+//!   波及を避けるため採用を見送る（外部ラベルの関連付けは [`root`] の
+//!   `labelled_by` で成立させる。採用する場合は別イシュー）。
 //! - [`indicator`] の `data-state`/`style`（CSS 変数 2 種、SSR 決定的）は
 //!   本フレームワーク固有として維持する（`pre-styled-ui` が
 //!   `indicator[data-state="unchecked"]` セレクタで依存。ark の CSR 計測に
@@ -132,8 +128,8 @@
 //! `data-required`/`data-value`/`role`/`aria-*`（root 固定分）/`type`/
 //! `checked`/`disabled`/`required`/`aria-hidden`/`style`（indicator）の
 //! 偽装・重複は [`crate::radio_group`] の `drop_reserved` で ASCII
-//! 大文字小文字無視に fail-closed に除去する（イシュー #1618。
-//! `Anatomy::part` の `data-scope`/`data-part` フィルタと二層防御）。
+//! 大文字小文字無視に fail-closed に除去する（`Anatomy::part` の
+//! `data-scope`/`data-part` フィルタと二層防御）。
 //!
 //! # out-of-scope（本イシュー #743 のスコープ外。#1618 で再確認済み）
 //!

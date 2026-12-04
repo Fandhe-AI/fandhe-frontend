@@ -1,22 +1,17 @@
-//! 開閉系 headless コンポーネントが共有する状態機械（イシュー #524）。
+//! 開閉系 headless コンポーネントが共有する状態機械。
 //!
-//! Dialog / Accordion / Tabs / Collapsible / Popover / Tooltip（Phase 2 の
-//! #526〜#533）は「open/closed・selected」という同型の状態遷移を持つ。
-//! Switch / Checkbox / RadioGroup（Phase 2 の #535〜#537）は「checked/
-//! unchecked」という別語彙の同型の状態遷移を持つ。これを各コンポーネントで
-//! 個別実装すると、dispatch 契約（未知アクション no-op）・`data-state`
-//! 整合・SSR/hydration 契約の実装が分散し、レビュー・XSS 回帰の検証面が
-//! 増える（イシュー #595 で Switch/RadioGroup/Checkbox に分散していた
-//! `"checked"/"unchecked"` 語彙・状態機械を本モジュールへ集約した）。本
-//! モジュールは
-//! [`fandhe_frontend_interactive::Component`]/[`fandhe_frontend_interactive::Hydrate`]
-//! にそのまま乗る形で、この 3 種の状態機械（[`Disclosure`]/[`SingleSelect`]/
-//! [`Checkable`]）を一度だけ実装し、Phase 2 の各コンポーネントがフィールド
-//! として埋め込み `decode_action`/`update` を委譲することで再利用する。
-//!
-//! signal/store は導入しない（`docs/policy/intentional-non-adoption.md`
-//! §3.4 準拠。細粒度リアクティブは採用せず、単一状態機械＋明示的 dispatch
-//! で統一する）。
+//! Dialog / Accordion / Tabs / Collapsible / Popover / Tooltip は
+//! 「open/closed・selected」という同型の状態遷移を持ち、Switch / Checkbox /
+//! RadioGroup は「checked/unchecked」という別語彙の同型の状態遷移を持つ。
+//! 個別実装すると dispatch 契約（未知アクション no-op）・`data-state` 整合・
+//! SSR/hydration 契約の実装が分散し、レビュー・XSS 回帰の検証面が増える。
+//! 本モジュールは [`fandhe_frontend_interactive::Component`]/
+//! [`fandhe_frontend_interactive::Hydrate`] にそのまま乗る形で、この 3 種の
+//! 状態機械（[`Disclosure`]/[`SingleSelect`]/[`Checkable`]）を一度だけ実装
+//! し、各コンポーネントがフィールドとして埋め込み `decode_action`/`update`
+//! を委譲することで再利用する。signal/store は導入しない
+//! （`docs/policy/intentional-non-adoption.md` §3.4 準拠。単一状態機械＋
+//! 明示的 dispatch で統一する）。
 //!
 //! # 本モジュールの不変条件（`crates/interactive/src/lib.rs` の不変条件を継承）
 //!

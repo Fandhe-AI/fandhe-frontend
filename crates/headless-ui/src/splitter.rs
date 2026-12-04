@@ -1,5 +1,4 @@
-//! Splitter（リサイズ可能なパネル分割レイアウト）headless コンポーネント
-//! （イシュー #826、親トラッキング #520）。
+//! Splitter（リサイズ可能なパネル分割レイアウト）headless コンポーネント。
 //!
 //! ark-ui の Splitter
 //!（`.claude/skills/ark-ui/references/components/disclosure/splitter.md`）と
@@ -7,8 +6,8 @@
 //! ResizeTriggerIndicator の 4 anatomy パーツと、
 //! [`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] を直接実装するパネルサイズ状態機械
-//! [`Splitter`] を提供する。`docs/policy/intentional-non-adoption.md` §7・
-//! `docs/design/component-coverage-map.md` の「保留」を本イシューで解除する。
+//! [`Splitter`] を提供する（`docs/policy/intentional-non-adoption.md` §7・
+//! `docs/design/component-coverage-map.md` の「保留」は解除済み）。
 //!
 //! # `aria-orientation` の向き（セパレータ自体の向き、`data-orientation` とは逆）
 //!
@@ -18,9 +17,8 @@
 //! されるため `aria-orientation="vertical"` を出力する（逆に
 //! `Orientation::Vertical`＝パネル縦並びのときはセパレータが横に伸びるバーで
 //! `aria-orientation="horizontal"`）。`data-orientation` はパネルレイアウトの
-//! 向きをそのまま出力するため、両者は意図的に逆になる。**訂正（イシュー
-//! #1664）**: 当初本節は「ark-ui/zag.js の実出力と同じ判断」としていたが、
-//! zag.js `splitter.connect.ts` の実出力は `aria-orientation` を反転させず
+//! 向きをそのまま出力するため、両者は意図的に逆になる。zag.js
+//! `splitter.connect.ts` の実出力は `aria-orientation` を反転させず
 //! `data-orientation` と同値である。本実装は WAI-ARIA APG Window Splitter
 //! パターン（"Left/Right Arrow move a *vertical* splitter" ＝左右分割の
 //! セパレータは vertical）の記述に従って意図的に反転を維持する（zag.js とは
@@ -79,31 +77,32 @@
 //! （Radix Primitives に Splitter 相当は存在しないため対象外、
 //! `docs/design/component-coverage-map.md` 参照）。
 //!
-//! **是正した差分（4 点）**:
+//! **参照に揃えた差分（4 点）**:
 //!
-//! - **panel の `data-index`/`data-id` 欠落**: ark-ui docs の `data-*` 表に
-//!   従い、[`panel`] へパネル序数 `index: usize`（`data-index`）と `id` の
-//!   写し（`data-id`）を追加した（破壊的変更、[`panel`] の引数順変更）。
-//! - **resize-trigger の `data-id` 欠落・`aria-controls` が先行パネルのみ**:
+//! - **panel の `data-index`/`data-id`**: ark-ui docs の `data-*` 表に
+//!   従い、[`panel`] は `id` の次の引数でパネル序数 `index: usize`
+//!   （`data-index`）を受け、`id` の写し（`data-id`）とあわせて出力する
+//!   （引数順は [`panel`] のシグネチャのとおり）。
+//! - **resize-trigger の `data-id`・`aria-controls`**:
 //!   ark-ui docs は `resize-trigger` の `data-id` を `"<leading>:<trailing>"`
 //!   形式で要求する。`aria-controls` も zag.js の実出力（隣接 2 パネルの id
-//!   を空白区切りで列挙）に合わせ、[`resize_trigger`] の `controls: &str`
-//!   引数を `leading_id: &str, trailing_id: &str` へ置換した（破壊的変更。
-//!   本実装の `apply_set_size` は先行・後続の両パネルを同時に変更するため
-//!   両 id が実態に即す）。
-//! - **Shift+Arrow（`keyboardResizeBy` 既定 ×10）の欠落**: zag.js は
+//!   を空白区切りで列挙）に合わせ、[`resize_trigger`] は
+//!   `leading_id: &str, trailing_id: &str` を受ける（本実装の
+//!   `apply_set_size` は先行・後続の両パネルを同時に変更するため両 id が
+//!   実態に即す）。
+//! - **Shift+Arrow（`keyboardResizeBy` 既定 ×10）**: zag.js は
 //!   Shift 修飾時にステップの 10 倍でリサイズする。状態機械のみ
 //!   [`SplitterAction::IncrementLarge`]/[`SplitterAction::DecrementLarge`]
-//!   （dispatch 名 `"increment_large"`/`"decrement_large"`）として追加した
+//!   （dispatch 名 `"increment_large"`/`"decrement_large"`）として持つ
 //!   （`fandhe-frontend-wasm-full` の Shift 修飾キー配線は REQ-11 バンドル
-//!   予算の観点から本イシューでは対象外、別 Issue 起票を提案する）。
-//! - **予約キーなりすまし除去の欠落**: 呼び出し側 `attrs` が `role`/
-//!   `aria-*`/`tabindex`/`data-*`/`id` を偽装・重複出力できてしまう構造的
-//!   欠陥を `drop_reserved` で塞いだ（`crate::slider`/`crate::angle_slider`
+//!   予算の観点から対象外、別 Issue 起票を提案する）。
+//! - **予約キーなりすまし除去**: 呼び出し側 `attrs` が `role`/
+//!   `aria-*`/`tabindex`/`data-*`/`id` を偽装・重複出力できないよう
+//!   `drop_reserved` で除去する（`crate::slider`/`crate::angle_slider`
 //!   と同型のパターン）。`aria-label`/`aria-labelledby` は zag.js が
 //!   `getRootProps` 等で固定付与しない拡張点のため予約対象に含めない。
 //!
-//! **意図的に非追随のまま残した差分**（`docs/policy/intentional-non-adoption.md`
+//! **意図的に非追随の差分**（`docs/policy/intentional-non-adoption.md`
 //! §3.25 規則 2: 装飾・ポインタ計測は headless 層へ持ち込まない）:
 //!
 //! - **`data-focus`/`data-dragging`（root/panel/resize-trigger）**:
@@ -131,12 +130,11 @@
 //! - **pointer ドラッグの DOM 配線**: 他コンポーネント同様、クライアント
 //!   ランタイム（`fandhe-frontend-wasm-full`）側の後続責務とする。本
 //!   モジュールは SSR 静的マークアップと dispatch 契約のみを提供する。
-//! - **Arrow/Home/End キーの DOM 配線**: イシュー #1074 で
-//!   `fandhe-frontend-wasm-full` の `splitter` モジュールが配線済み
+//! - **Arrow/Home/End キーの DOM 配線**: `fandhe-frontend-wasm-full` の
+//!   `splitter` モジュールが配線済み
 //!   （`SplitterKeyAction` → `"increment"`/`"decrement"`/`"home"`/`"end"`
 //!   dispatch）。**Shift+Arrow（`IncrementLarge`/`DecrementLarge`）・F6
-//!   （トリガー間フォーカス循環）は未配線**（イシュー #1664 時点、別 Issue
-//!   起票対象）。
+//!   （トリガー間フォーカス循環）は未配線**（別 Issue 起票対象）。
 //! - **collapse/expand（Enter キー相当）・`onResize`/`onCollapse` コールバック・
 //!   ネスト registry・`keyboardResizeBy` の可変化**: ark-ui/zag.js の対応 API
 //!   だが、初期実装スコープからは除外する。
@@ -1166,9 +1164,9 @@ mod tests {
         assert_eq!(s.size(1), Some(50.0));
     }
 
-    /// PR #862 レビュー指摘: `apply_set_size` が `trigger + 1` を範囲チェック
-    /// より先に計算していたため、`trigger == usize::MAX` を伴う `"set"`
-    /// payload で加算オーバーフローし、debug ビルドで panic していた。
+    /// `apply_set_size` が `trigger + 1` を範囲チェックより先に計算すると、
+    /// `trigger == usize::MAX` を伴う `"set"` payload で加算オーバーフローし、
+    /// debug ビルドで panic する。
     /// `decode_action` は trigger を `usize` として素通しでパースするため
     /// （§dispatch 実装参照）、クライアント由来の改ざんされた payload が
     /// この値を伴って到達しうる。fail-closed（no-panic）契約を固定する。

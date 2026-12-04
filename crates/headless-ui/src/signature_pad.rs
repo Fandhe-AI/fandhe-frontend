@@ -1,5 +1,4 @@
-//! SignaturePad（手書き署名入力）headless コンポーネント（イシュー #843、
-//! 親 #735/#520）。
+//! SignaturePad（手書き署名入力）headless コンポーネント。
 //!
 //! # 非採用の再導入（`docs/policy/intentional-non-adoption.md` §3.22）
 //!
@@ -15,8 +14,8 @@
 //!   同一座標列は常に同一の `d` 属性値を生成する（丸め規則は
 //!   [`stroke_path_d`] の rustdoc で固定する）。
 //! - ポインタイベントから座標を収集する処理は本モジュールの責務外であり、
-//!   `fandhe-frontend-wasm-full`（`headless_signature_pad` モジュール、
-//!   イシュー #843）が座標列を明示的な [`Stroke`] へ正規化してから
+//!   `fandhe-frontend-wasm-full`（`headless_signature_pad` モジュール）が
+//!   座標列を明示的な [`Stroke`] へ正規化してから
 //!   `"add-stroke"` アクションとして dispatch する。本モジュールはその
 //!   座標列を受け取って状態遷移するのみで、ポインタイベント・タイミング・
 //!   デバイス依存の値を一切保持しない。
@@ -38,15 +37,14 @@
 //!
 //! ark-ui docs（Anatomy / Data Attributes 表）と zag.js
 //! `signature-pad.connect.ts`/`signature-pad.anatomy.ts` を一次情報として
-//! 突合し、以下を是正した:
+//! 突合した結果、以下に揃えている:
 //!
-//! - [`label`] のタグを `div` → `label`（ネイティブ `<label>` 要素）へ変更
-//!   し、`data-disabled` を追加した（ark docs Data Attributes 表の Label
-//!   行と一致させる）。
-//! - [`guide`] に `data-disabled` を追加した（同表の Guide 行と一致）。
-//! - [`control`] に `role="application"`・`aria-roledescription="signature
+//! - [`label`] はネイティブ `<label>` 要素で `data-disabled` を持つ
+//!   （ark docs Data Attributes 表の Label 行と一致）。
+//! - [`guide`] は `data-disabled` を持つ（同表の Guide 行と一致）。
+//! - [`control`] は `role="application"`・`aria-roledescription="signature
 //!   pad"`・非 `disabled` 時 `tabindex="0"`・`disabled` 時
-//!   `aria-disabled="true"` を追加した（zag.js `control` の `getControlProps`
+//!   `aria-disabled="true"` を持つ（zag.js `control` の `getControlProps`
 //!   と一致）。呼び出し側 `attrs` からのこれら固定属性・`data-disabled` の
 //!   偽装は `CONTROL_RESERVED`（`crate::radio_group::drop_reserved` 再
 //!   利用）で fail-closed に除去する。
@@ -492,8 +490,7 @@ pub enum SignaturePadAction {
 /// [`Self::update`] のガードとして働く（モジュール doc「セキュリティ
 /// 不変条件」参照）。
 ///
-/// `dirty` は [`DirtyTracked::dirty_fields`] の実体（イシュー #843、Bugbot
-/// 指摘「Runtime skips stroke DOM updates」の是正）。`crate::state::Disclosure`
+/// `dirty` は [`DirtyTracked::dirty_fields`] の実体。`crate::state::Disclosure`
 /// と同じ「描画同期メタデータであり [`PartialEq`] の比較対象から除外する」
 /// 設計を踏襲する（下記手動実装）。
 #[derive(Debug, Clone)]
@@ -623,8 +620,7 @@ impl SignaturePad {
     /// を持たない素の子ノード列であり、呼び出し側が独自に `view()` を組み立てる
     /// 場合の利便メソッドとして残す。[`Component::view`]（正準ビュー）は
     /// `Self::segment_path_items` 経由で keyed list として描画する
-    /// （イシュー #843、Bugbot 指摘「Runtime skips stroke DOM updates」の
-    /// 是正。`Runtime` の keyed list 差分適用（`fandhe-frontend-wasm-full` の
+    /// （`Runtime` の keyed list 差分適用（`fandhe-frontend-wasm-full` の
     /// `Self::wire_signature_pad`）が `"strokes"` の追加・削除を検知するには
     /// `data-bind-list="strokes"`/`data-key` マーカーが必要）。
     #[must_use]
@@ -712,8 +708,7 @@ impl Component for SignaturePad {
     /// 同じ位置付け）。
     ///
     /// segment（`svg`）の children は `Self::segment_path_items` を
-    /// [`keyed_list`] へ渡した keyed list として描画する（イシュー #843、
-    /// Bugbot 指摘「Runtime skips stroke DOM updates」の是正）。
+    /// [`keyed_list`] へ渡した keyed list として描画する。
     /// `fandhe-frontend-wasm-full` の `Runtime::wire_signature_pad` は
     /// dispatch 後に [`DirtyTracked::dirty_fields`] が `"strokes"` を含む
     /// 場合のみ `data-bind-list="strokes"` 親要素を探して keyed list 差分
@@ -831,9 +826,7 @@ impl DirtyTracked for SignaturePad {
     /// 変更しうるため）。`fandhe-frontend-wasm-full` の
     /// `Runtime::wire_signature_pad` が dispatch 後にこれを読み、`"strokes"`
     /// が含まれる場合のみ [`Component::view`] が出力する
-    /// `data-bind-list="strokes"` keyed list へ差分適用する
-    /// （イシュー #843、Bugbot 指摘「Runtime skips stroke DOM updates」の
-    /// 是正）。
+    /// `data-bind-list="strokes"` keyed list へ差分適用する。
     fn dirty_fields(&self) -> &[&'static str] {
         &self.dirty
     }
@@ -1260,8 +1253,7 @@ mod tests {
         assert!(html.contains(r#"data-part="clear-trigger""#));
     }
 
-    // --- keyed list 描画・DirtyTracked（イシュー #843 Bugbot 指摘
-    // 「Runtime skips stroke DOM updates」の回帰固定） ---
+    // --- keyed list 描画・DirtyTracked ---
 
     #[test]
     fn view_renders_strokes_as_keyed_list() {

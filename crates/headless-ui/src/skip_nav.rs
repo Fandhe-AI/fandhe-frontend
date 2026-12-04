@@ -1,5 +1,4 @@
-//! SkipNav（イシュー #776、親 #766 Phase 6、`docs/design/component-coverage-map.md`
-//! skip-nav 行「実装対象 #776」の消化）。
+//! SkipNav（`docs/design/component-coverage-map.md` の skip-nav 行）。
 //!
 //! chakra-ui/ark-ui の SkipNav ユーティリティに倣い、キーボード操作時のみ
 //! 視覚的に現れる「本文へスキップ」リンクを提供する（WCAG 2.1 SC 2.4.1
@@ -41,8 +40,7 @@
 //!   当てる（docs-site は hydration を持たないため `data-focus-visible` 配線
 //!   ではなく純 CSS の `:focus-visible` に依拠する）。
 //! - `fandhe-frontend-docs-site` は [`DEFAULT_ID`] を使ってページ骨格へ 1 個の
-//!   [`link`]/[`content`] を常時挿入する（レイアウト実適用、イシュー #776
-//!   計画 §docs-site 節参照）。
+//!   [`link`]/[`content`] を常時挿入する（レイアウト実適用）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -93,10 +91,9 @@
 //! - **キーボード操作**: chakra-ui・本モジュールともに独自のキーイベント
 //!   リスナを持たず、ネイティブ `<a>` の挙動（Tab でフォーカス → Enter で
 //!   フラグメント遷移 → `tabindex="-1"` により [`content`] へ実フォーカス
-//!   移動）に委ねる点で一致する（是正は docs-site 原稿側で Tab/Enter を
-//!   明示する形で対応、コード変更なし）。
+//!   移動）に委ねる点で一致する（docs-site 原稿側で Tab/Enter を明示する）。
 //! - **是正の要否**: anatomy / `data-*` / ARIA / 実装ロジックいずれも
-//!   増減・是正なし（Themes 側イシュー #1586 は closed 済みで通知不要）。
+//!   増減・是正なし。
 //!
 use crate::anatomy::{anatomy, Anatomy};
 use fandhe_frontend_core::Node;
