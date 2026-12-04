@@ -1,62 +1,55 @@
-//! `hero-image-top` block（イシュー #2785。親トラッキング #2738「Blocks
-//! マーケティング A」配下、対応表 ID R0128（主参照。集約元も同一 1 件で
-//! 差分なし）を構造の参照元とする合成例。画像を先頭に置くヒーロー）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `hero-image-top` block（画像を先頭に置くヒーロー）。対応表 ID R0128（主参照。
+//! 集約元も同一 1 件で差分なし）を構造の参照元とする合成例。取得手段・
+//! ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の
+//! 転記制限）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `button` / `image` の 5 部品のみを合成
-//! する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `button` / `image` の 5 部品のみを合成する
+//! （[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新しい UI 部品は追加しない。
 //!
 //! # レイアウト
 //!
 //! 最上段に横長画像（[`fandhe_frontend_pre_styled_ui::image::AspectRatio::Video`]
-//! で 16:9、[`fandhe_frontend_pre_styled_ui::image::ImageShape::Rounded`]
-//! でテーマ radius トークンの角丸）を全幅に置き、その下を `md`
-//! （768px = 48rem）以上で 2 列（左に見出し、右に本文 + CTA ボタン群）へ
-//! 分ける。`md` 未満は「画像 → 見出し → 本文 → CTA」の順に 1 列縦積み。
+//! で 16:9、[`fandhe_frontend_pre_styled_ui::image::ImageShape::Rounded`] で
+//! テーマ radius トークンの角丸）を全幅に置き、その下を `md`（768px = 48rem）
+//! 以上で 2 列（左に見出し、右に本文 + CTA ボタン群）へ分ける。`md` 未満は
+//! 「画像 → 見出し → 本文 → CTA」の 1 列縦積み。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは
-//! `HeadingLevel::H3` にする。
+//! ページ側が `## Demo` として `h2` を出すため、見出しは `HeadingLevel::H3` にする。
 //!
 //! # ブレークポイント（md=48rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`（768px = 48rem）
-//! と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（`contact_split_info`
-//! と同じ判断）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`
+//! （768px = 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
+//! （`contact_split_info` と同じ判断）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled パート
+//! 関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # 画像素材
 //!
-//! 実在の写真を用意できないため、`crate::blocks::dummy_assets::
-//! BACKGROUND_SRC`（16:9 のモノトーンドットタイル、ビルド時生成の SVG
-//! アセット）をそのまま横長画像枠として使う（`data:` URI は
-//! [`fandhe_frontend_core::url::is_safe_url`] が拒否するため使わない、
-//! `dummy_assets` モジュール doc 参照）。`alt=""`（装飾扱い）で出力する
-//! （抽象的なドットタイルで内容を伝える情報を持たないため、他 block と
-//! 同じ判断）。
+//! `crate::blocks::dummy_assets::BACKGROUND_SRC`（16:9 のモノトーンドットタイル、
+//! ビルド時生成の SVG アセット）を横長画像枠として使う。`data:` URI は
+//! [`fandhe_frontend_core::url::is_safe_url`] が拒否するため使わない（`dummy_assets`
+//! モジュール doc 参照）。抽象的なドットタイルで内容を伝える情報を持たないため、
+//! 他 block と同じく `alt=""`（装飾扱い）で出力する。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。CTA ボタンは `button::button` 既定（`type="button"`）で遷移先を
-//! 持たない静的表示（他 hero block と同じ判断）。文言はすべて架空
-//! （実企業名・実在ブランド・PII を含まない）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例。CTA
+//! ボタンは `button::button` 既定（`type="button"`）で遷移先を持たない（他 hero
+//! block と同じ）。文言はすべて架空（実企業名・実在ブランド・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -189,7 +182,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-hero-image-top` だが、`demo()` が
 /// 返すルート `div` の class は `blocks-hero-image-top-layout` という
-/// 別名にする（既存 block 群と同じ Bugbot 教訓の回避）。
+/// 別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-hero-image-top-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-hero-image-top-image] {\n  width: 100%;\n}\n\

@@ -1,60 +1,56 @@
-//! `hero-prompt-input` block（イシュー #2788。対応表 ID R0537 を主参照とする
-//! 単独集約）。中央寄せのタグライン + 見出し + リード文の下に、複数行入力と
-//! 送信ボタンを 1 つの枠に一体化した「プロンプト入力欄」を配置する
-//! AI アシスタント向けヒーロー。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）。
+//! `hero-prompt-input` block（対応表 ID R0537 を主参照とする単独集約）。中央寄せの
+//! タグライン + 見出し + リード文の下に、複数行入力と送信ボタンを 1 つの枠に
+//! 一体化した「プロンプト入力欄」を配置する AI アシスタント向けヒーロー。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の
+//! 転記制限）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `field` / `input-group` / `textarea` /
-//! `button` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `field` / `input-group` / `textarea` / `button`
+//! の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # `<form>` を持たない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。送信ボタンは `button::button`
-//! （既定 `type="button"`）のまま送信先・バリデーションを持たず、実際の
-//! 送信処理は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・状態機械を
+//! 持たない静的な合成例。送信ボタンは `button::button`（既定 `type="button"`）の
+//! まま送信先・バリデーションを持たず、送信処理は利用者自身の Rust/JS コードで
+//! 実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # `aria-label` を使い `field::label` を置かない理由
 //!
-//! 参照レイアウトは可視ラベルを持たず、入力欄のアクセシブルネームを
-//! `aria-label` で与える。`headless` の [`field`](fandhe_frontend_pre_styled_ui::field) は `label` を
-//! 出力しない限り `aria-labelledby` を自動付与しないため、`aria-label`
+//! 参照レイアウトは可視ラベルを持たず、入力欄のアクセシブルネームを `aria-label`
+//! で与える。`headless` の [`field`](fandhe_frontend_pre_styled_ui::field) は
+//! `label` を出力しない限り `aria-labelledby` を自動付与しないため、`aria-label`
 //! との衝突は起きない。
 //!
 //! # `input_group::root` の直下に `textarea` を置く契約
 //!
-//! [`fandhe_frontend_pre_styled_ui::input_group::root`] は子として
-//! headless `field::textarea` を直接受け取る契約（`root` 自身は
-//! `<textarea>` を出力しない）。送信ボタンは `InputGroupAlign::BlockEnd`
-//! の `addon`（`flex-basis: 100%` で改行配置）に収め、textarea の下段へ
-//! 独立した行として置く。
+//! [`fandhe_frontend_pre_styled_ui::input_group::root`] は子として headless
+//! `field::textarea` を直接受け取る契約（`root` 自身は `<textarea>` を出力しない）。
+//! 送信ボタンは `InputGroupAlign::BlockEnd` の `addon`（`flex-basis: 100%` で改行
+//! 配置）に収め、textarea の下段へ独立した行として置く。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge` / `heading::heading` / `text::text` / `field::root` /
 //! `textarea::textarea` / `button::button` / `input_group::root` /
-//! `input_group::addon` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-hero-prompt-input-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため、コンテナのみ `.blocks-hero-prompt-input-*`
-//! クラスセレクタを使う（`contact_centered_form` と同型の判断）。
+//! `input_group::addon` は `drop_class_attr` により呼び出し側 `attrs` の `class`
+//! を黙って除去するため、Demo 固有のフックは `data-blocks-hero-prompt-input-*`
+//! 属性で渡す。素の `div` には `class` が効くので、コンテナのみ
+//! `.blocks-hero-prompt-input-*` を使う（`contact_centered_form` と同型）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled パート
+//! 関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # 見出しレベル（`H3`）
 //!
 //! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（`contact_centered_form` 等と同型の判断）。
+//! [`HeadingLevel::H3`] にする（`contact_centered_form` 等と同型）。
 //!
 //! 文言はすべて架空のもの（実在の人物・企業・PII を含まない）。
 

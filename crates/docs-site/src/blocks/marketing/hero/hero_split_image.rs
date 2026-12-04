@@ -1,22 +1,20 @@
-//! `hero-split-image` block（イシュー #2791。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（マーケティング A）に
-//! 属する）。左にテキスト（badge/heading/text/button 群）・右に画像を置く、
-//! 最も基本的な分割ヒーローを、主参照 R0129（+ R1010 の 7:5 分割）に
-//! R0535/R0544/R0536/R0548/R0125/R0543 を構造として集約した 4 形として
-//! 合成する。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`super::hero_parallax_layers` 等と同じライセンス上の転記制限、対応表
-//! ID のみを記す）。
+//! `hero-split-image` block（Phase 1 マーケティング A）。左にテキスト
+//! （badge/heading/text/button 群）・右に画像を置く、最も基本的な分割ヒーローを、
+//! 主参照 R0129（+ R1010 の 7:5 分割）に R0535/R0544/R0536/R0548/R0125/R0543 を
+//! 構造として集約した 4 形として合成する。取得手段・ファイル名・内部コンポーネント
+//! 識別子は記載しない（`super::hero_parallax_layers` 等と同じライセンス上の
+//! 転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `button` / `image` / `avatar` / `icon` の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `button` / `image` / `avatar` / `icon` の 7 部品を
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 4 形を 1 つの Demo に並記する
 //!
-//! [`super::super::cta::cta_split_image`] と同型に、4 形を [`variant_label`]
-//! で見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
+//! [`super::super::cta::cta_split_image`] と同型に、4 形を [`variant_label`] で
+//! 見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -27,31 +25,31 @@
 //!
 //! # DOM 順を固定し、`lg` 以上でのみ画像位置を反転する
 //!
-//! 4 形とも DOM 順は「コピー列 → 画像」で固定する（`lg` 未満の 1 列表示で
-//! 画像がテキストの後に来る要件を満たすため）。形 D の画像左配置は
+//! 4 形とも DOM 順は「コピー列 → 画像」で固定する（`lg` 未満の 1 列表示で画像が
+//! テキストの後に来る要件を満たすため）。形 D の画像左配置は
 //! `[data-blocks-hero-split-image-reverse]` 属性を row へ付与し、`lg` 以上の
 //! `grid-column` 指定のみで見た目上の左右を入れ替える（絶対配置・DOM 順の
 //! 並べ替えは行わない）。
 //!
 //! # 詳細度: `[data-scope]` を含めた 3 セレクタ構成
 //!
-//! [`super::super::cta::cta_split_image`] と同じ判断軸で、`image::image`
-//! の recipe に確実に勝つため、上書きは `[data-scope="image"][data-part=
-//! "root"][data-blocks-hero-split-image-*]` のように `data-scope`/`data-part`
-//! を含めた 3 セレクタ構成（詳細度 (0,3,0) 以上）で行う。
+//! [`super::super::cta::cta_split_image`] と同じ判断軸で、`image::image` の recipe に
+//! 勝つため、上書きは `[data-scope="image"][data-part="root"][data-blocks-hero-split-image-*]`
+//! のように `data-scope`/`data-part` を含めた 3 セレクタ構成（詳細度 (0,3,0) 以上）で
+//! 行う。
 //!
 //! # 箇条書きのアイコン
 //!
-//! チェックマークは [`super::super::cta::cta_split_image::geo_icon`] と
-//! 同型の自作幾何アイコン（lucide 等の著作物を複製しない単純な折れ線）を
-//! 本ファイル内へ複製する（クレート内の private 関数のため共有できない）。
+//! チェックマークは [`super::super::cta::cta_split_image::geo_icon`] と同型の自作
+//! 幾何アイコン（lucide 等の著作物を複製しない単純な折れ線）を本ファイル内へ
+//! 複製する（クレート内の private 関数のため共有できない）。
 //!
 //! # 社会的証明: 重なりアバター + `+N`
 //!
 //! `super::super::banner::banner_announcement_pill::avatar_stack` と同型に
-//! `avatar::root` の `stacked: true` + `avatar::group` で重なり表示する。
-//! 3 枚の画像アバターに加え、`+N` の残数表示は画像を持たない `fallback`
-//! のみの `avatar::root` で表現する（`<img>` を増やさないため）。
+//! `avatar::root` の `stacked: true` + `avatar::group` で重なり表示する。3 枚の
+//! 画像アバターに加え、`+N` の残数表示は画像を持たない `fallback` のみの
+//! `avatar::root` で表現する（`<img>` を増やさないため）。
 //!
 //! # `id`/`aria-labelledby` を出力しない・複数インスタンス
 //!
@@ -61,45 +59,40 @@
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは
-//! `HeadingLevel::H3` を使う。
+//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは `HeadingLevel::H3`
+//! を使う。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が
+//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他
+//! block と同じ回避方法）。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と
+//! 一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と同じ判断）。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/
-//! `image::image`/`avatar::root`/`icon::icon` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-hero-split-image-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`ul`/`li` には
-//! `class` がそのまま効くため、レイアウト骨格は従来どおり
-//! `.blocks-hero-split-image-*` クラスセレクタを使う。レイアウト root の
-//! class（`blocks-hero-split-image-layout`）は [`Block::demo_class`]
-//! （`blocks-hero-split-image`）と意図的に別名にする（既存 block と同じ
-//! Bugbot 教訓の回避）。
+//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/`image::image`/
+//! `avatar::root`/`icon::icon` は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を黙って除去するため、Demo 固有のフックは `data-blocks-hero-split-image-*`
+//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`ul`/`li`
+//! には `class` が効くので、レイアウト骨格は `.blocks-hero-split-image-*` を使う。
+//! レイアウト root の class（`blocks-hero-split-image-layout`）は
+//! [`Block::demo_class`]（`blocks-hero-split-image`）と意図的に別名にする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たず、値は一切送信されない。文言はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。画像は
-//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみ
-//! を使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例。
+//! ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、値は
+//! 一切送信されない。文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 画像は [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみを
+//! 使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -573,8 +566,7 @@ mod tests {
         assert!(super::LAYOUT_CSS.contains("data-blocks-hero-split-image-reverse"));
     }
 
-    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

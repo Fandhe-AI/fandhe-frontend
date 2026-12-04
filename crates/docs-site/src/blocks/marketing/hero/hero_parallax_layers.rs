@@ -1,57 +1,52 @@
-//! `hero-parallax-layers` block（イシュー #2546。親 #2530「Phase 7:
-//! Motion+ 部品化」配下、Motion+ の hero sections に相当する合成例）。
+//! `hero-parallax-layers` block（Motion+ の hero sections に相当する合成例）。
 //!
 //! # 出典に関する注記
 //!
-//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系、
-//! #2530/#2476）からの純追加である。Motion+ ではなく着想のみを参照し、
-//! Rust/CSS で独自に再実装する（`docs/design/motion-reference-adoption-
-//! policy.md` §9 準拠）。
+//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系）からの
+//! 純追加。Motion+ ではなく着想のみを参照し、Rust/CSS で独自に再実装する
+//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠）。
 //!
 //! # 使用部品
 //!
-//! `heading`（見出し）/ `text`（リード文）/ `button`（CTA）の 3 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。背景・中景・前景の
-//! 3 レイヤーは抽象図形（`div` + CSS グラデーション/`border-radius`）で
-//! あり、独立した部品ではないため `parts` には列挙しない
-//! （`text_reveal`/`cursor` を `parts` に列挙しない先例と同じ判断）。
+//! `heading`（見出し）/ `text`（リード文）/ `button`（CTA）の 3 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。背景・中景・前景の 3 レイヤーは
+//! 抽象図形（`div` + CSS グラデーション/`border-radius`）で、独立した部品では
+//! ないため `parts` には列挙しない（`text_reveal`/`cursor` を `parts` に列挙しない
+//! 先例と同じ判断）。
 //!
 //! # 視差移動の実体は `SlotRecipe::parallax`
 //!
-//! [`fandhe_frontend_pre_styled_ui::recipe::SlotRecipe::parallax`] を直接
-//! 使う（`crate::showcase::parallax_demo` と同じ手法。`bento_staggered`/
-//! `testimonials_stack` のような生 CSS 手書きではなく、3 レイヤーへ
-//! 速度差を持たせるため `ParallaxSpeed::Slow`/`Normal`/`Fast` をそのまま
-//! 割り当てる）。マークアップは `[data-scope="blocks-hero-parallax"]`
-//! `[data-part="layer-back"/"layer-mid"/"layer-front"/"content"]` を直接
-//! 付与する（`crate::showcase::parallax_demo` と同型、`SlotRecipe` の
-//! セレクタ生成契約と一致させるため `class` ではなく `data-scope`/
-//! `data-part` を使う）。
+//! [`fandhe_frontend_pre_styled_ui::recipe::SlotRecipe::parallax`] を直接使う
+//! （`crate::showcase::parallax_demo` と同じ手法。`bento_staggered`/`testimonials_stack`
+//! のような生 CSS 手書きではなく）。3 レイヤーへ速度差を持たせるため
+//! `ParallaxSpeed::Slow`/`Normal`/`Fast` をそのまま割り当てる。マークアップは
+//! `[data-scope="blocks-hero-parallax"]`
+//! `[data-part="layer-back"/"layer-mid"/"layer-front"/"content"]` を直接付与する
+//! （`SlotRecipe` のセレクタ生成契約と一致させるため `class` ではなく
+//! `data-scope`/`data-part` を使う）。
 //!
 //! # `data-fandhe-scroll-progress` を付与しない理由
 //!
-//! `SlotRecipe::parallax` は非対応ブラウザ向けに `--fandhe-motion-scroll-
-//! progress` を読む `calc()` フォールバックを持つが、これは
-//! `fandhe-frontend-animation::scroll_driver` の JS 計測（`data-fandhe-
-//! scroll-progress` 属性を持つ要素へ書き込む）を前提とする。docs-site は
-//! JS ハイドレーションを一切行わないため、属性を付与しても JS 側が動かず
-//! 無意味である（`crate::showcase::parallax_demo` と同じ判断）。実アプリで
-//! 非対応ブラウザ向けフォールバックが必要な場合は `wasm-full`
-//! `scroll-driver` feature と当該属性を利用者側で付与する。
+//! `SlotRecipe::parallax` は非対応ブラウザ向けに `--fandhe-motion-scroll-progress`
+//! を読む `calc()` フォールバックを持つが、これは
+//! `fandhe-frontend-animation::scroll_driver` の JS 計測（`data-fandhe-scroll-progress`
+//! 属性を持つ要素へ書き込む）を前提とする。docs-site は JS ハイドレーションを
+//! 一切行わないため、属性を付与しても無意味である（`crate::showcase::parallax_demo`
+//! と同じ判断）。実アプリで非対応ブラウザ向けフォールバックが必要な場合は
+//! `wasm-full` `scroll-driver` feature と当該属性を利用者側で付与する。
 //!
 //! # `.blocks-demo` の `overflow-x: auto` を打ち消す理由
 //!
-//! `bento_staggered` と同じ理由（`crate::blocks::LAYOUT_CSS` doc・
-//! `bento_staggered` モジュール doc参照）。`animation-timeline: view()`
-//! が `.blocks-demo` 自身をスクロールコンテナ化させないよう、本 block
-//! 限定で `overflow: visible` へ打ち消す。
+//! `bento_staggered` と同じ理由（`crate::blocks::LAYOUT_CSS` doc・`bento_staggered`
+//! モジュール doc 参照）。`animation-timeline: view()` が `.blocks-demo` 自身を
+//! スクロールコンテナ化させないよう、本 block 限定で `overflow: visible` へ
+//! 打ち消す。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。文言はすべて架空のものであり、実企業名・実サービス名・
-//! 実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。文言はすべて
+//! 架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

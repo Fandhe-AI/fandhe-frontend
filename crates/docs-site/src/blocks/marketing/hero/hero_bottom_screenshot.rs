@@ -1,69 +1,62 @@
-//! `hero-bottom-screenshot` block（イシュー #2782。親トラッキング #2738
-//! 「Phase 1 マーケティング A」配下、Marketing / Hero カテゴリの 5 件目。
-//! 上段に見出し・リード文・CTA、下段に横長スクリーンショットを全幅で置く
-//! 1 列ヒーローの合成例（対応表 ID 基準 R1007、集約元 R0126/R0127/R0534/
-//! R0540/R0545/R0552/R0554/R1008。出典の固有名・ファイル名は記載しない）。
+//! `hero-bottom-screenshot` block（Marketing / Hero カテゴリの 5 件目）。
+//! 上段に見出し・リード文・CTA、下段に横長スクリーンショットを全幅で置く 1 列
+//! ヒーローの合成例（対応表 ID 基準 R1007、集約元 R0126/R0127/R0534/R0540/
+//! R0545/R0552/R0554/R1008。出典の固有名・ファイル名は記載しない）。
 //!
 //! # 使用部品
 //!
 //! `badge`（eyebrow）/ `heading`（見出し）/ `text`（リード文・キャプション）
-//! / `button`（CTA）/ `image`（スクリーンショット・ロゴ）の 5 部品を合成
-//! する（[`BLOCK`] の `parts` に一致させる契約）。
+//! / `button`（CTA）/ `image`（スクリーンショット・ロゴ）の 5 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 6 セクションを 1 つの Demo に並べる
 //!
-//! イシューが求める見せ方の差分（枠付き基準形・上辺のみ角丸・左寄せ 2 列・
-//! 動画プレースホルダー・2 枚グリッド・淡色帯 + ロゴ列）を別々の block へ
-//! 分けず、`feature-large-screenshot` と同じ方針で 1 Demo に縦並記する。
+//! 見せ方の差分を別々の block へ分けず、`feature-large-screenshot` と同じ方針で
+//! 1 Demo に縦並記する。
 //!
 //! - **bordered（基準形、R1007 基準・R0126 集約）**: 中央寄せの
 //!   eyebrow badge + 見出し + リード文 + CTA 2 個 → 16:9 の枠付き画像。
 //! - **top-rounded（R0126/R1008 集約）**: 中央寄せ（badge なし）→ 枠なし・
 //!   上辺のみ角丸の画像。
-//! - **left-split（R0127/R0552 集約）**: 左寄せ。`lg`（64rem）以上で見出し
-//!   と説明+CTA を左右 2 列に分ける → 枠付き画像。
+//! - **left-split（R0127/R0552 集約）**: 左寄せ。`lg`（64rem）以上で見出しと
+//!   説明+CTA を左右 2 列に分ける → 枠付き画像。
 //! - **video（R0554 集約）**: 中央寄せ → `<video>` は使わず、破線枠 +
 //!   「Video placeholder」の 1 行のみの静的プレースホルダー。
-//! - **pair-grid（R0540 集約）**: 中央寄せ → 大判（横長）+ 正方形の画像
-//!   2 枚グリッド。
+//! - **pair-grid（R0540 集約）**: 中央寄せ → 大判（横長）+ 正方形の画像 2 枚グリッド。
 //! - **band-logos（R0534/R0545 集約）**: 中央寄せ → 淡色帯で囲んだ画像 +
 //!   その下にロゴ 5 個 + 社名のロゴ列。
 //!
 //! # `<video>` を出力しない理由
 //!
-//! 本 Demo は無 JS の静的合成例であり再生制御を持たないため、動画そのもの
-//! ではなく「動画プレースホルダー」であることを明示する `div` + テキスト
-//! で表現する（`crate::blocks` モジュール doc の `<form>` 不使用と同じ
-//! 「実際には動作しない機能を実物のタグで偽装しない」判断軸）。
+//! 本 Demo は無 JS の静的合成例で再生制御を持たないため、`div` + テキストで
+//! 「動画プレースホルダー」と明示する（`crate::blocks` モジュール doc の
+//! `<form>` 不使用と同じ「動作しない機能を実物のタグで偽装しない」判断軸）。
 //!
 //! # 画像に 16:9（`AspectRatio::Video`）を選ぶ理由
 //!
 //! [`dummy_assets::SCREENSHOT_SRC`] は 200×140（比率 10:7 に近い）だが、
-//! イシューが明示する「16:9 の横長画像」要件を優先し `ImageFit::Cover` +
-//! `AspectRatio::Video` で trim して表示する（`feature_large_screenshot`
-//! が `AspectRatio::Auto` を選んだ判断とは要件が異なるため踏襲しない）。
+//! 「16:9 の横長画像」の要件を優先し `ImageFit::Cover` + `AspectRatio::Video` で
+//! trim して表示する（`feature_large_screenshot` は `AspectRatio::Auto` を選んだが、
+//! 要件が異なるため踏襲しない）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge`/`heading::heading`/`button::button`/`image::image` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-hero-bottom-screenshot-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため `.blocks-hero-bottom-screenshot-*` クラス
-//! セレクタを使う。レイアウト root の class
-//! （`blocks-hero-bottom-screenshot-layout`）は [`Block::demo_class`]
-//! （`blocks-hero-bottom-screenshot`）とは意図的に別名にする
-//! （`feature-large-screenshot` と同じ Bugbot 教訓の回避）。
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去するため、
+//! Demo 固有のスタイルフックは `data-blocks-hero-bottom-screenshot-*` 属性で渡す。
+//! 素の `div` には `class` が効くので `.blocks-hero-bottom-screenshot-*` を使う。
+//! レイアウト root の class（`blocks-hero-bottom-screenshot-layout`）は
+//! [`Block::demo_class`]（`blocks-hero-bottom-screenshot`）と意図的に別名にする
+//! （`feature-large-screenshot` と同じ判断）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`dummy_assets`] のビルド時生成プレースホルダー SVG
-//! のみを使い、装飾扱いの `alt=""` で出力する。ボタンは既定の
-//! `type="button"` のまま送信先を持たない。`id` 属性は一切使わない
-//! （重複 id 検知テスト対策）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例で
+//! ある。文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。画像は
+//! [`dummy_assets`] のビルド時生成プレースホルダー SVG のみを使い、装飾扱いの
+//! `alt=""` で出力する。ボタンは既定の `type="button"` のまま送信先を持たない。
+//! `id` 属性は一切使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -531,9 +524,8 @@ mod tests {
         assert!(LAYOUT_CSS.contains("var(--fandhe-radius-lg) var(--fandhe-radius-lg) 0 0"));
     }
 
-    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`feature-large-screenshot` と同じ回帰）。
+    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れること
+    /// （モジュール doc「CSS フックの選び方」節）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

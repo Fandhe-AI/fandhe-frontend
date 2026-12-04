@@ -1,21 +1,19 @@
-//! `hero-email-signup` block（イシュー #2783。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（#2738、マーケティング A）
-//! に属する。対応表 ID R0132（基準形）/ R0549（一体化した入力グループ）/
-//! R0550（動画プレースホルダ）/ R0449（旧 cta-email-split-image 統合）を
-//! 集約した 3 形として合成する。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`super::super::cta::cta_split_image` と同じ
-//! ライセンス上の転記制限、対応表 ID のみを記す）。
+//! `hero-email-signup` block（Phase 1 マーケティング A）。対応表 ID R0132（基準形）/
+//! R0549（一体化した入力グループ）/ R0550（動画プレースホルダ）/ R0449（旧
+//! cta-email-split-image 統合）を集約した 3 形として合成する。取得手段・
+//! ファイル名・内部コンポーネント識別子は記載しない（`super::super::cta::cta_split_image`
+//! と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `field` / `input_group` / `input` /
-//! `button` / `image` / `visually_hidden` の 9 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約）。新規 UI 部品は作らない。
+//! `badge` / `heading` / `text` / `field` / `input_group` / `input` / `button` /
+//! `image` / `visually_hidden` の 9 部品を合成する（[`BLOCK`] の `parts` に
+//! 一致させる契約）。新規 UI 部品は作らない。
 //!
 //! # 3 形を 1 つの Demo に並記する
 //!
-//! [`super::super::cta::cta_split_image`] と同型に、3 形を
-//! [`variant_label`] で見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
+//! [`super::super::cta::cta_split_image`] と同型に、3 形を [`variant_label`] で
+//! 見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -25,86 +23,76 @@
 //!
 //! # `<form>` を使わない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。登録ボタンは `type="button"`（[`button::button`] の既定
-//! 契約）のまま送信先を持たず、実際のバリデーション・送信処理は利用者
-//! 自身の Rust/JS コードで実装する（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。登録
+//! ボタンは `type="button"`（[`button::button`] の既定契約）のまま送信先を持たず、
+//! バリデーション・送信処理は利用者自身の Rust/JS コードで実装する
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # 可視ラベルの代わりに `visually_hidden` + `<label for>`
 //!
-//! [`super::super::banner::banner_email_signup`] と同じ判断軸で、可視
-//! ラベルを出さず [`visually_hidden::root`] で包んだ [`field::label`] に
-//! より入力欄のアクセシブル名を `<label for>` の関連付けで確保する。
+//! [`super::super::banner::banner_email_signup`] と同じ判断軸で、可視ラベルを
+//! 出さず [`visually_hidden::root`] で包んだ [`field::label`] により入力欄の
+//! アクセシブル名を `<label for>` の関連付けで確保する。
 //!
 //! # 入力グループのボタンは Themes `button` を addon 内に置く
 //!
-//! 仕様の使用部品に `button` が明記され、視覚的にも主 CTA の重みが要る
-//! ため、[`input_group::addon`] の子には `input_group::button`
-//! ではなく [`button::button`] を置く（`showcase::input_group_section`
-//! と同じ合成契約: `field::root` > [`field::label`, `input_group::root` >
+//! 仕様の使用部品に `button` が明記され、視覚的にも主 CTA の重みが要るため、
+//! [`input_group::addon`] の子には `input_group::button` ではなく [`button::button`] を置く（`showcase::input_group_section` と同じ
+//! 合成契約: `field::root` > [`field::label`, `input_group::root` >
 //! [`input::input`, `input_group::addon` > ボタン]]）。
 //!
 //! # `id` は 3 インスタンス分すべて別値にする
 //!
-//! A/B/C の 3 インスタンスは同一 Demo 内へ並記するため、`FieldProps::id`
-//! （ラベル `for`/input `id` の関連付け元）を suffix で分ける
+//! A/B/C は同一 Demo 内へ並記するため、`FieldProps::id`（ラベル `for`/input `id`
+//! の関連付け元）を suffix で分ける
 //! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
 //! `crate::blocks` モジュール doc 参照）。
 //!
 //! # B: 動画プレースホルダは実動画・再生操作を持たない
 //!
 //! 再生アイコンは自作の幾何アイコン（[`super::super::cta::cta_split_image::geo_icon`]
-//! と同型の単純な三角形の折れ線）を装飾（`aria-hidden="true"`）として
-//! 重ねるのみで、実際の動画再生・ボタン化は行わない静的な合成例である。
+//! と同型の単純な三角形の折れ線）を装飾（`aria-hidden="true"`）として重ねる
+//! のみで、動画再生・ボタン化は行わない静的な合成例である。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは
-//! `HeadingLevel::H3` を使う。C（セクション末尾 CTA）の参照元は `h2` を
-//! 使うが、ページ内 TOC を汚さないため `h3` のまま [`HeadingSize`] を
-//! 一段小さくして視覚的な階層差を表現する。
+//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは `HeadingLevel::H3`
+//! を使う。C（セクション末尾 CTA）の参照元は `h2` だが、ページ内 TOC を汚さないため `h3` のまま
+//! [`HeadingSize`] を一段小さくして視覚的な階層差を表現する。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
 //! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と
+//! 一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と同じ判断）。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`field::root`/
-//! `input::input`/`input_group::root`/`input_group::addon`/
-//! `button::button`/`image::image`/`visually_hidden::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-hero-email-signup-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する。素の `div` には `class` がそのまま効くため、
-//! レイアウト用のグリッド配置は従来どおり `.blocks-hero-email-signup-*`
-//! クラスセレクタを使う。レイアウト root の class
-//! （`blocks-hero-email-signup-layout`）は [`Block::demo_class`]
-//! （`blocks-hero-email-signup`）と意図的に別名にする（既存 block と同じ
-//! Bugbot 教訓の回避）。
+//! `badge::badge`/`heading::heading`/`text::text`/`field::root`/`input::input`/
+//! `input_group::root`/`input_group::addon`/`button::button`/`image::image`/
+//! `visually_hidden::root` は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を黙って除去するため、Demo 固有のフックは `data-blocks-hero-email-signup-*`
+//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div` には
+//! `class` が効くので、グリッド配置は `.blocks-hero-email-signup-*` を使う。
+//! レイアウト root の class（`blocks-hero-email-signup-layout`）は
+//! [`Block::demo_class`]（`blocks-hero-email-signup`）と意図的に別名にする。
 //!
 //! # `crate::blocks::dummy_assets` を直接参照しない理由（コードフェンス自己完結）
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の
-//! Rust コードフェンス（`// blocks-code:begin`/`:end` マーカー内）から
-//! `use crate::blocks::dummy_assets;` は単体ではコンパイルできない懸念が
-//! あるが、他の block（`cta_split_image` 等）も同じ経路を持ち込んでおり、
-//! 原稿は「実装からの引用」であって単体コンパイル対象ではない契約
-//! （`blocks_code_drift.rs` はバイト一致のみを検証する）のため、本 block
-//! も同じ経路を採用する。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため、Markdown 原稿の Rust
+//! コードフェンス（`// blocks-code:begin`/`:end` マーカー内）から
+//! `use crate::blocks::dummy_assets;` は単体ではコンパイルできない懸念がある。
+//! 他の block（`cta_split_image` 等）も同じ経路を持ち、原稿は「実装からの引用」で
+//! 単体コンパイル対象ではない契約（`blocks_code_drift.rs` はバイト一致のみを
+//! 検証する）のため、本 block も同じ経路を採用する。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成
-//! プレースホルダー SVG のみを使い、装飾扱いの `alt=""` で出力する
-//! （`data:` URI は使わない）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例。
+//! 文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。画像は
+//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG のみを使い、
+//! 装飾扱いの `alt=""` で出力する（`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -508,8 +496,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains('<'));
     }
 
-    /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

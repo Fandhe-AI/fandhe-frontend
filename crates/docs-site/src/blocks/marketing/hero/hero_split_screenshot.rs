@@ -1,42 +1,37 @@
-//! `hero-split-screenshot` block（イシュー #2792。親トラッキング #2731
-//! 「Blocks 目的別パーツ拡充ツリー」配下）。
+//! `hero-split-screenshot` block（Marketing / Hero カテゴリ）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `button` / `image` / `code` / `link` の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `button` / `image` / `code` / `link` の 7 部品を
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 3 形を 1 つの Demo へ並べる
 //!
-//! `feature_split_screenshot`（イシュー #2770）と同じく、集約元 3 件の差分を
-//! 別々の block へ分けず、縦に並ぶ 3 つのセクションとして 1 つの Demo に
-//! 収める。DOM 順はどのセクションでもテキスト列 → メディア列に固定する。
+//! `feature_split_screenshot` と同じく、集約元 3 件の差分を別々の block へ分けず、
+//! 縦に並ぶ 3 つのセクションとして 1 つの Demo に収める。DOM 順はどのセクション
+//! でもテキスト列 → メディア列に固定する。
 //!
-//! - **A（基準形）**: テキスト列が左、画像列が右。画像は列幅を超えて右へ
-//!   はみ出す。
-//! - **B（余白付き枠）**: 画像を枠（padding・border・角丸）で包み、枠ごと
-//!   右へはみ出す。
-//! - **C（タブ付きコード枠）**: 右列は画像の代わりにタブ付きのコード表示
-//!   枠。
+//! - **A（基準形）**: テキスト列が左、画像列が右。画像は列幅を超えて右へはみ出す。
+//! - **B（余白付き枠）**: 画像を枠（padding・border・角丸）で包み、枠ごと右へはみ出す。
+//! - **C（タブ付きコード枠）**: 右列は画像の代わりにタブ付きのコード表示枠。
 //!
 //! # lg（64rem）以上でのみ 2 列化 + はみ出しを `overflow: hidden` で切り取る
 //!
-//! `feature_split_screenshot` モジュール doc「負の margin を採らず
-//! `overflow: hidden` で切り取る理由」節と同じ判断: 各セクションのルートへ
-//! `overflow: hidden` を付け、画像を列幅より大きく（`width: 48rem`）して
-//! セクション境界で切り取られる形ではみ出しを表現する（負の margin は
-//! 使わない）。lg 未満では画像を `width: 100%` に留め、テキストの下へ全幅
-//! で置く。`@media` の条件式内ではテーマの breakpoint トークンが解決できな
-//! いため、他 block と同じ判断でリテラル `64rem` を直書きする。
+//! `feature_split_screenshot` モジュール doc「負の margin を採らず `overflow: hidden`
+//! で切り取る理由」節と同じ判断: 各セクションのルートへ `overflow: hidden` を付け、
+//! 画像を列幅より大きく（`width: 48rem`）してセクション境界で切り取られる形で
+//! はみ出しを表現する（負の margin は使わない）。lg 未満では画像を `width: 100%` に
+//! 留め、テキストの下へ全幅で置く。`@media` の条件式内ではテーマの breakpoint
+//! トークンが解決できないため、他 block と同じ判断でリテラル `64rem` を直書きする。
 //!
 //! # `tabs` 部品を使わない理由（C）
 //!
-//! `tabs` は [`BLOCK`] の `parts` に含まれず、JS ハイドレーションを行わ
-//! ない docs サイトでは操作もできない。タブ列は素の `span` 2 つで表し、
-//! 選択中タブは `data-blocks-hero-split-screenshot-tab-active` 属性で静的
-//! に固定する。`role="tab"`/`aria-selected`/`id` は付けない（操作できない
-//! 要素に操作可能な ARIA を付けると誤った案内になるため）。
+//! `tabs` は [`BLOCK`] の `parts` に含まれず、JS ハイドレーションを行わない docs
+//! サイトでは操作もできない。タブ列は素の `span` 2 つで表し、選択中タブは
+//! `data-blocks-hero-split-screenshot-tab-active` 属性で静的に固定する。
+//! `role="tab"`/`aria-selected`/`id` は付けない（操作できない要素に操作可能な ARIA を
+//! 付けると誤った案内になるため）。
 //!
 //! # 見出しレベルに `H3` を使う理由
 //!
@@ -46,33 +41,30 @@
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge` / `heading::heading` / `image::image` / `code::code` /
-//! `button::button` / `link::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
-//! のスタイルフックは `data-blocks-hero-split-screenshot-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`span`/`pre`
-//! には `class` がそのまま効くため、それらは
-//! `.blocks-hero-split-screenshot-*` クラスセレクタを使う。レイアウト root
-//! の class（`blocks-hero-split-screenshot-layout`）は [`Block::demo_class`]
-//! （`blocks-hero-split-screenshot`）とは意図的に別名にする
-//! （`feature_split_screenshot` と同じ Bugbot 教訓の回避）。
+//! `button::button` / `link::root` は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を黙って除去するため、Demo 固有のフックは
+//! `data-blocks-hero-split-screenshot-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
+//! セレクタで対応する。素の `div`/`span`/`pre` には `class` が効くので
+//! `.blocks-hero-split-screenshot-*` を使う。レイアウト root の class
+//! （`blocks-hero-split-screenshot-layout`）は [`Block::demo_class`]
+//! （`blocks-hero-split-screenshot`）と意図的に別名にする
+//! （`feature_split_screenshot` と同じ判断）。
 //!
-//! `styled_text::text`・`image::image`・`code::code` の recipe（詳細度
-//! (0,2,0)）に確実に勝つため、上書きは `[data-scope="..."][data-part=
-//! "root"][data-blocks-hero-split-screenshot-*]` の 3 セレクタ構成
-//! （詳細度 (0,3,0)）で行う。`code` recipe の inline 表示は本 Demo では
-//! ブロック表示へ切り替える。
+//! `styled_text::text`・`image::image`・`code::code` の recipe（詳細度 (0,2,0)）に
+//! 勝つため、上書きは `[data-scope="..."][data-part="root"][data-blocks-hero-split-screenshot-*]`
+//! の 3 セレクタ構成（詳細度 (0,3,0)）で行う。`code` recipe の inline 表示は本
+//! Demo ではブロック表示へ切り替える。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII・
-//! トークン・URL・メールアドレスを含まない）。画像は
-//! [`dummy_assets::SCREENSHOT_SRC`]（ビルド時生成のプレースホルダー SVG）
-//! のみを使い、装飾扱いの `alt=""` で出力する。`id` 属性は一切使わない
-//! （重複 id 検知テスト対策）。CTA の 2 つ目は `link::root` で表現し、href
-//! はサイト内の実在ページへの相対パスのみを使う（`linkcheck` が検証する。
-//! `data:`/`javascript:` は core の `is_safe_url` が拒否するため使わない）。
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例。
+//! 文言はすべて架空（実企業名・実クレデンシャル・PII・トークン・URL・
+//! メールアドレスを含まない）。画像は [`dummy_assets::SCREENSHOT_SRC`]（ビルド時
+//! 生成のプレースホルダー SVG）のみを使い、装飾扱いの `alt=""` で出力する。`id`
+//! 属性は一切使わない（重複 id 検知テスト対策）。CTA の 2 つ目は `link::root` で
+//! 表現し、href はサイト内の実在ページへの相対パスのみを使う（`linkcheck` が検証
+//! する。`data:`/`javascript:` は core の `is_safe_url` が拒否するため使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -291,36 +283,25 @@ pub const BLOCK: Block = Block {
 };
 
 /// `hero_split_screenshot` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。セレクタは
-/// `.blocks-hero-split-screenshot-*` と
-/// `[data-blocks-hero-split-screenshot-*]` のみを用い、他 block や部品の
-/// 素のセレクタへ影響させない（`feature_split_screenshot` と同じ名前空間
-/// 分離）。
+/// モジュール doc「CSS の置き場」節）。セレクタは `.blocks-hero-split-screenshot-*` と
+/// `[data-blocks-hero-split-screenshot-*]` のみ（`feature_split_screenshot` と同じ名前空間分離）。
 ///
-/// lg（64rem）以上での固定幅 `48rem` は `.blocks-hero-split-screenshot-
-/// media` の直接の子である画像（A: 枠なし）にのみ適用する
-/// （`.blocks-hero-split-screenshot-media > [data-scope="image"]...`）。
-/// B（枠あり）は画像が `.blocks-hero-split-screenshot-frame` の子になり
-/// この子孫セレクタに一致しないため、画像は基準ルールの `width: 100%` の
-/// まま枠の内側に収まる。両者へ無条件に `width: 48rem` を当てると、
-/// `padding`/`border` の分だけ画像が枠の内側（余白）からはみ出し、
-/// `overflow: hidden` を持つセクション側で意図しない位置で切り取られる
-/// （PR #3243 レビュー指摘）。
+/// lg（64rem）以上の固定幅 `48rem` は `.blocks-hero-split-screenshot-media` の
+/// 直接の子である画像（A: 枠なし）にのみ適用する
+/// （`.blocks-hero-split-screenshot-media > [data-scope="image"]...`）。B（枠あり）は
+/// 画像が `.blocks-hero-split-screenshot-frame` の子になりこの子孫セレクタに一致せず、
+/// 基準ルールの `width: 100%` のまま枠の内側に収まる。両者へ無条件に `width: 48rem` を
+/// 当てると、`padding`/`border` の分だけ画像が枠の余白からはみ出し、セクションの
+/// `overflow: hidden` で意図しない位置で切り取られる。
 ///
-/// `.blocks-hero-split-screenshot-frame` は `box-sizing: border-box` を
-/// 明示する。未指定（既定の `content-box`）だと `width: 100%` に
-/// `padding`/`border` が加算されて外寸がメディア列を超え、lg 未満
-/// （1 列表示）でもセクションの `overflow: hidden` によって枠の右端が
-/// 切り取られる（PR #3243 レビュー指摘、Codex P1）。`border-box` により
-/// lg 以上の固定幅 `48rem` も外寸として扱われ、枠内側の画像
-/// （`width: 100%`）が枠の余白へはみ出さず収まる（Cursor Bugbot 指摘と
-/// 同根）。
-///
-/// 基準の画像ルール（`[data-scope="image"]...`）自体も `border: 1px` を
-/// 持つため、同じ理由で `box-sizing: border-box` を明示する（枠なし
-/// バリアント A で画像が `.media` の直接の子になる場合、border 分だけ
-/// 外寸がメディア列を 2px 超え、`overflow: hidden` で右端が切り取られる。
-/// PR #3243 レビュー指摘、Codex P1）。
+/// `.blocks-hero-split-screenshot-frame` は `box-sizing: border-box` を明示する。
+/// 既定の `content-box` だと `width: 100%` に `padding`/`border` が加算されて外寸が
+/// メディア列を超え、lg 未満でも `overflow: hidden` で枠の右端が切り取られる。
+/// `border-box` により lg 以上の `48rem` も外寸として扱われ、枠内側の画像
+/// （`width: 100%`）が余白へはみ出さない。基準の画像ルール（`[data-scope="image"]...`）も
+/// `border: 1px` を持つため同じ理由で `box-sizing: border-box` を明示する（A で画像が
+/// `.media` の直接の子になる場合、border 分だけ外寸がメディア列を 2px 超え、
+/// `overflow: hidden` で右端が切り取られる）。
 const LAYOUT_CSS: &str = "\
 .blocks-hero-split-screenshot-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 .blocks-hero-split-screenshot-section {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  overflow: hidden;\n}\n\
@@ -390,9 +371,8 @@ mod tests {
         assert!(LAYOUT_CSS.contains("max-width: none"));
     }
 
-    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`feature_split_screenshot` と同じ回帰）。
+    /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に現れること
+    /// （モジュール doc「CSS フックの選び方」節）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

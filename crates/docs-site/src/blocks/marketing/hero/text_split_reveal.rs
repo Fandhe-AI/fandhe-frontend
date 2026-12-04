@@ -1,45 +1,38 @@
-//! `text-split-reveal` block（イシュー #2546。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ の hero sections に相当する合成例）。
+//! `text-split-reveal` block（Motion+ の hero sections に相当する合成例）。
 //!
 //! # 出典に関する注記
 //!
-//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系、
-//! #2530/#2476）からの純追加である。Motion+ ではなく着想のみを参照し、
-//! Rust/CSS で独自に再実装する（`docs/design/motion-reference-adoption-
-//! policy.md` §9 準拠）。
+//! `bento_staggered`/`testimonials_stack` と同じ系統（Motion+ 参照系）からの
+//! 純追加。Motion+ ではなく着想のみを参照し、Rust/CSS で独自に再実装する
+//! （`docs/design/motion-reference-adoption-policy.md` §9 準拠）。
 //!
 //! # 使用部品
 //!
-//! `heading`（大見出し、文字単位 reveal）/ `text`（リード文、単語単位
-//! reveal）/ `button`（CTA）の 3 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約）。`text_reveal::chars`/`words` 自体は単体の Themes
-//! ページを持たないため `parts` には列挙しない（`text_reveal`/`cursor`
-//! を `parts` に列挙しない先例と同じ判断）。
+//! `heading`（大見出し、文字単位 reveal）/ `text`（リード文、単語単位 reveal）/
+//! `button`（CTA）の 3 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `text_reveal::chars`/`words` 自体は単体の Themes ページを持たないため `parts`
+//! には列挙しない（`text_reveal`/`cursor` を `parts` に列挙しない先例と同じ判断）。
 //!
 //! # reveal は SSR のみで完結する（JS 不要）
 //!
-//! [`fandhe_frontend_pre_styled_ui::text_reveal::chars`]/[`words`] は
-//! 分割 + stagger + `@keyframes` アニメーションのみで完結する A 群
-//! （`text_reveal` モジュール doc「3 種の役割分担」節）であり、[`super::
-//! hero_terminal`] の typewriter（C 群、JS 必須）と異なり docs-site 上でも
-//! そのまま動く。
+//! [`fandhe_frontend_pre_styled_ui::text_reveal::chars`]/[`words`] は分割 + stagger +
+//! `@keyframes` アニメーションのみで完結する A 群（`text_reveal` モジュール doc
+//! 「3 種の役割分担」節）であり、[`super::hero_terminal`] の typewriter（C 群、JS
+//! 必須）と異なり docs-site 上でもそのまま動く。
 //!
-//! # `TEXT_REVEAL_CSS` を Blocks が初めて `push_css` する
+//! # `TEXT_REVEAL_CSS` は本 block の追加にあわせて 1 回だけ `push_css` する
 //!
-//! `crates/pre-styled-ui` の `motion` feature は本クレートの
-//! `Cargo.toml` で既に有効（イシュー #2524、`bento_staggered` モジュール
-//! doc参照）だが、[`fandhe_frontend_pre_styled_ui::text_reveal::
-//! TEXT_REVEAL_CSS`] 自体はどの block も `push_css` していなかった。
-//! [`super::stylesheet`] が本 block の追加にあわせて 1 回だけ push する
-//! （`motion::KEYFRAMES_CSS` を `bento_staggered` が初めて push したのと
-//! 同型の経緯）。
+//! `crates/pre-styled-ui` の `motion` feature は本クレートの `Cargo.toml` で有効
+//! （`bento_staggered` モジュール doc 参照）だが、
+//! [`fandhe_frontend_pre_styled_ui::text_reveal::TEXT_REVEAL_CSS`] 自体は他の block が
+//! `push_css` しないため、[`crate::blocks::stylesheet`] が 1 回だけ push する
+//! （`motion::KEYFRAMES_CSS` を `bento_staggered` が push するのと同型）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。文言はすべて架空のものであり、実企業名・実サービス名・
-//! 実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。文言はすべて
+//! 架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

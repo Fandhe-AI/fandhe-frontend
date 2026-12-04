@@ -1,5 +1,5 @@
-//! `hero-marquee-strip` block（イシュー #2787。中央寄せの見出し・リード文・
-//! CTA の下に、ロゴ列が横に流れる帯を持つ hero）。
+//! `hero-marquee-strip` block（中央寄せの見出し・リード文・CTA の下に、
+//! ロゴ列が横に流れる帯を持つ hero）。
 //!
 //! # 出典に関する注記
 //!
@@ -16,29 +16,28 @@
 //!
 //! # a11y・reduced-motion は `marquee` 部品側の契約に委ねる
 //!
-//! ロゴ列の複製列 `aria-hidden`+`inert`・両端フェード
-//! （`--fandhe-marquee-fade`）・`prefers-reduced-motion: reduce` 環境での
-//! 折り返し静的表示・hover/focus-within での一時停止は、いずれも
-//! [`fandhe_frontend_pre_styled_ui::marquee`] が常時提供する契約であり、
-//! 本 block 側の CSS では上書きしない（`crates/pre-styled-ui/src/
-//! marquee.rs` モジュール doc 参照）。`decorative: false` + `label` を
-//! 選んだのは、reduced-motion の静止列でも `alt` 経由でロゴ名が読める
-//! ようにするため（`decorative: true` はサブツリー全体を支援技術から
-//! 隠してしまうため不採用）。
+//! ロゴ列の複製列 `aria-hidden`+`inert`・両端フェード（`--fandhe-marquee-fade`）・
+//! `prefers-reduced-motion: reduce` 環境での折り返し静的表示・hover/focus-within
+//! での一時停止は、いずれも [`fandhe_frontend_pre_styled_ui::marquee`] が常時
+//! 提供する契約であり、本 block 側の CSS では上書きしない
+//! （`crates/pre-styled-ui/src/marquee.rs` モジュール doc 参照）。
+//! `decorative: false` + `label` を選んだのは、reduced-motion の静止列でも `alt`
+//! 経由でロゴ名が読めるようにするため（`decorative: true` はサブツリー全体を
+//! 支援技術から隠してしまうため不採用）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。社名・文言はすべて `crate::blocks::dummy_assets` の架空
-//! データであり、実企業名・実サービス名・実クレデンシャル・PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA
+//! ボタンは `button::button` の既定 `type="button"` のまま用いる。社名・文言は
+//! すべて `crate::blocks::dummy_assets` の架空データで、実企業名・実サービス名・
+//! 実クレデンシャル・PII を含まない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge`/`heading::heading`/`text::text`/`marquee::marquee`/
-//! `image::image` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、block 固有の CSS フックは
-//! `data-*` 属性で渡す（`hero_editorial_stagger` と同じ判断軸）。加えて
+//! `image::image` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
+//! 黙って除去するため、block 固有の CSS フックは `data-*` 属性で渡す
+//! （`hero_editorial_stagger` と同じ判断軸）。加えて
 //! `text`/`image` の base recipe（`[data-scope="<scope>"][data-part="root"]`、
 //! 詳細度 (0,2,0)）に競り勝つ必要があるキャプション・ロゴの上書きは、
 //! `data-*` フック単体（詳細度 (0,1,0)）ではなく

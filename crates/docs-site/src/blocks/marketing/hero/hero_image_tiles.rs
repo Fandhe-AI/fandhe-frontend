@@ -1,68 +1,59 @@
-//! `hero-image-tiles` block（イシュー #2784。親トラッキング #2730「Blocks
-//! 目的別パーツ拡充ツリー」配下、Marketing/Hero カテゴリの 5 件目。
+//! `hero-image-tiles` block（Marketing/Hero カテゴリの 5 件目）。
 //!
 //! # 出典に関する注記
 //!
-//! 参照素材（対応表 ID R1012）はローカル取り込み前の一時ディレクトリ
-//! （`_/blocks-intake/`）を出典とするが、本実装セッションからは読めない
-//! 状態だった。そのため文言・比率配分・オフセット量はイシュー本文の
-//! レイアウト仕様のみから設計した独自実装であり、参照元の文言・配色・
-//! 装飾は一切持ち込んでいない（`docs/design/motion-reference-adoption-
-//! policy.md` §9 と同じ「着想のみ参照・実装は独自」の判断軸）。
+//! 参照素材（対応表 ID R1012）は取り込み前の一時ディレクトリ（`_/blocks-intake/`）
+//! を出典とするが読めなかったため、文言・比率配分・オフセット量はレイアウト
+//! 仕様のみから設計した独自実装であり、参照元の文言・配色・装飾は持ち込まない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じ「着想のみ参照・
+//! 実装は独自」の判断軸）。
 //!
 //! # 使用部品
 //!
-//! `badge`（告知バッジ）/ `heading`（見出し）/ `text`（リード文）/
-//! `button`（CTA 2 個）/ `image`（タイル 5 枚）の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! `badge`（告知バッジ）/ `heading`（見出し）/ `text`（リード文）/ `button`
+//! （CTA 2 個）/ `image`（タイル 5 枚）の 5 部品を合成する（[`BLOCK`] の
+//! `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # レイアウト（左テキスト・右 3 列コラージュ）
 //!
-//! `lg`（1024px）以上で左にテキスト列、右に 3 列のタイル群（列ごとの
-//! 上下オフセットで段違いに見せる、[`COLUMNS`] が列ごとの枚数配分
-//! `[1, 2, 2]` を固定する）。`lg` 未満ではテキストの下にタイル列を
-//! 横並びで置き、はみ出す分は `overflow: hidden` で隠す（イシューの
-//! 明示要件）。breakpoint は `lg` の 1 段のみとし、`sm`/`md` は新設
-//! しない（過剰なブレークポイント設計をしない判断、`gallery_masonry`
-//! 等と同型）。
+//! `lg`（1024px）以上で左にテキスト列、右に 3 列のタイル群（列ごとの上下
+//! オフセットで段違いに見せる。[`COLUMNS`] が列ごとの枚数配分 `[1, 2, 2]` を
+//! 固定する）。`lg` 未満ではテキストの下にタイル列を横並びで置き、はみ出す分は
+//! `overflow: hidden` で隠す。breakpoint は `lg` の 1 段のみで、`sm`/`md` は
+//! 新設しない（過剰なブレークポイント設計をしない判断、`gallery_masonry` 等と同型）。
 //!
-//! `overflow: hidden` の clip 境界は padding-box（`padding` はクリップ
-//! 領域の内側）であるため、`.blocks-hero-image-tiles-collage` に
-//! `padding-inline: var(--fandhe-space-3)` を持たせ、両端のタイルの
-//! `box-shadow`（後述）がクリップされず表示される余白を確保する
-//! （PR #3236 レビュー指摘。列の縦方向オフセットは padding-top のみで
-//! 縦のはみ出しを意図的にクリップするため、縦方向には余白を追加しない）。
+//! `overflow: hidden` の clip 境界は padding-box のため、
+//! `.blocks-hero-image-tiles-collage` に `padding-inline: var(--fandhe-space-3)`
+//! を持たせ、両端タイルの `box-shadow`（後述）がクリップされない余白を確保する。
+//! 列の縦方向オフセットは padding-top のみで縦のはみ出しを意図的にクリップする
+//! ため、縦方向には余白を追加しない。
 //!
 //! # タイルの角丸・影はラッパ `div` に集約する
 //!
-//! `image::image` 自体は既定 [`ImageShape::Square`] のまま使い、角丸・
-//! 影はラッパ `div.blocks-hero-image-tiles-tile` 側の `border-radius`/
-//! `box-shadow`（テーマトークン `--fandhe-radius-xl`/`--fandhe-shadow-lg`）
-//! と `overflow: hidden` で表現する。角丸を 1 箇所に集約し、image
-//! recipe 側の角丸と二重に重ねない判断。
+//! `image::image` 自体は既定 [`ImageShape::Square`] のまま使い、角丸・影はラッパ
+//! `div.blocks-hero-image-tiles-tile` の `border-radius`/`box-shadow`（テーマ
+//! トークン `--fandhe-radius-xl`/`--fandhe-shadow-lg`）と `overflow: hidden` で
+//! 表現する。角丸を 1 箇所に集約し、image recipe 側の角丸と二重に重ねない。
 //!
 //! # `alt=""` にする理由
 //!
-//! 同一プレースホルダー画像を 5 枚並べるため、内容を伝えない同一文言の
-//! `alt` の連呼を避ける目的で装飾用途の `alt=""` を使う（`gallery_masonry`
-//! 等で Bugbot 指摘済みの教訓を踏襲）。
+//! 同一プレースホルダー画像を 5 枚並べるため、内容を伝えない同一文言の `alt` の
+//! 連呼を避ける目的で装飾用途の `alt=""` を使う（`gallery_masonry` 等と同じ）。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>`・
-//! 送信処理・データ取得を持たない静的な合成例である。CTA ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。文言はすべて
-//! 架空のものであり、実企業名・実サービス名・実クレデンシャル・PII を
-//! 含まない。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]（ビルド
-//! 時生成の商品プレースホルダー SVG）を使う。
+//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>`・送信処理・
+//! データ取得を持たない静的な合成例。CTA ボタンは `button::button` の既定
+//! `type="button"` のまま用いる。文言はすべて架空で、実企業名・実サービス名・
+//! 実クレデンシャル・PII を含まない。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]
+//! （ビルド時生成の商品プレースホルダー SVG）を使う。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/
-//! `image::image` はいずれも `drop_class_attr` により呼び出し側 `attrs`
-//! の `class` を黙って除去する契約を持つため、列・タイル識別用の
-//! `data-*` 属性は `attrs` へ直接渡す（素の `div` には `class` がそのまま
-//! 効くため、列・コラージュ・コピーのラッパはクラスセレクタを使う）。
+//! `badge::badge`/`heading::heading`/`text::text`/`button::button`/`image::image` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去するため、
+//! 列・タイル識別用の `data-*` 属性は `attrs` へ直接渡す（素の `div` には `class`
+//! が効くので、列・コラージュ・コピーのラッパはクラスセレクタを使う）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -286,9 +277,9 @@ mod tests {
         assert!(LAYOUT_CSS.contains("var(--fandhe-shadow-lg)"));
     }
 
-    /// PR #3236 レビュー指摘の回帰: `.blocks-hero-image-tiles-collage` の
-    /// `overflow: hidden` が両端タイルの `box-shadow` まで切り落とさない
-    /// よう、padding-box 内側に余白（`padding-inline`）を持つこと。
+    /// `.blocks-hero-image-tiles-collage` の `overflow: hidden` が両端タイルの
+    /// `box-shadow` まで切り落とさないよう、padding-box 内側に余白
+    /// （`padding-inline`）を持つこと。
     #[test]
     fn collage_reserves_padding_for_tile_shadow_inside_overflow_clip() {
         assert!(LAYOUT_CSS.contains(
