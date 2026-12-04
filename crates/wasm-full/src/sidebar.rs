@@ -1,12 +1,12 @@
 //! Sidebar（`fandhe-frontend-headless-ui` `sidebar` モジュール）の
 //! trigger/rail クリック開閉・Cmd/Ctrl+B ショートカット・モバイル時の
 //! drawer 切替・`collapsible=icon` 時の `menu-button` tooltip hover/focus
-//! 配線（イシュー #2074、親 #2071、祖父トラッキング参照軸 #2001）。
+//! 配線（イシュー #2074、親 #2071）。
 //!
 //! `crates/headless-ui/src/sidebar.rs` は anatomy（22 パーツ）と
 //! [`fandhe_frontend_headless_ui::sidebar::SidebarAction::{Expand,Collapse,
 //! Toggle}`] 状態機械までを提供し、以下をすべて本クレート（wasm 層）の
-//! 後続責務として申し送っている（同モジュール冒頭 rustdoc「呼び出し文脈」
+//! 責務として申し送っている（同モジュール冒頭 rustdoc「呼び出し文脈」
 //! 「スコープ外」節参照）: Cmd/Ctrl+B ショートカット・モバイル drawer
 //! 切替・`menu-button` の tooltip hover 配線・`mobile` のメディアクエリ
 //! 判定。本モジュールがこれらを実装する。
@@ -20,9 +20,8 @@
 //! はこのマッピングを自動では配線しない
 //! （`crate::headless::wire_headless_events` を呼ぶのはアプリ自身の
 //! 責務であり、`Self::wire`/`events::wire_events`〔`data-action` 属性
-//! ベース、headless-ui のマークアップとは無関係〕はこの経路を持たない、
-//! イシュー #2074 codex-review P1 是正）。実際に dispatch へ到達させる
-//! には、アプリが `wiring::wire_sidebar_dispatch` を自身の
+//! ベース、headless-ui のマークアップとは無関係〕はこの経路を持たない）。
+//! 実際に dispatch へ到達させるには、アプリが `wiring::wire_sidebar_dispatch` を自身の
 //! `Rc<RefCell<Sidebar>>` インスタンスとともに呼ぶ必要がある
 //! （`crate::headless_select::wire_select_value_text` と同型のオプトイン
 //! API、`wiring::wire_sidebar_dispatch` doc「なぜ `Runtime<C>` へ自動
@@ -111,8 +110,7 @@
 //!   [data-part="provider"]`）が存在する場合のみマウント時 1 回・
 //!   定数個（document keydown 1・document pointerdown 1・root
 //!   pointerover/pointerout/focusin/focusout 4・sidebar 状態変異検知用
-//!   `MutationObserver`（`data-state`、イシュー #2074 Cursor Bugbot
-//!   指摘是正で追加） 1・`MediaQueryList` change 1・モバイル判定用
+//!   `MutationObserver`（`data-state`） 1・`MediaQueryList` change 1・モバイル判定用
 //!   `MutationObserver`（`childList`/`subtree`） 1 の計 9 個）で登録する。
 //!   provider が存在しないアプリでは 1 個も登録しない（非搭載アプリへの
 //!   副作用なし、`splitter::wire_splitter_events` と同じ契約）。
@@ -138,9 +136,9 @@
 //!   無し）。
 //! - tooltip の `openDelay`/`closeDelay`・interactive 維持・位置計算の
 //!   自動呼び出し（`crate::position::PositionController` との統合）。
-//!   イシュー #2209（親 #2208）で `crate::headless::
-//!   wire_headless_component` 配線一般には positioning の自動呼び出しが
-//!   統合された（`docs/design/wasm-full-architecture.md` §34）が、本
+//!   `crate::headless::wire_headless_component` 配線一般には
+//!   positioning の自動呼び出しが統合されている（イシュー #2209、
+//!   `docs/design/wasm-full-architecture.md` §34）が、本
 //!   モジュールの hover tooltip（`TooltipDelayController`）は
 //!   `wire_headless_component` を経由しない独自の可視状態切り替え
 //!   （`set_hidden`/`set_tooltip_data_state`）であり、この統合の対象外
@@ -260,10 +258,10 @@ mod wiring {
     /// Root パーツの `data-part` 属性値。
     const ROOT_PART: &str = "root";
     /// Trigger パーツの `data-part` 属性値（[`wire_sidebar_dispatch`] の
-    /// scope 限定述語で使用、イシュー #2074 codex-review P1 是正）。
+    /// scope 限定述語で使用）。
     const TRIGGER_PART: &str = "trigger";
     /// Rail パーツの `data-part` 属性値（[`wire_sidebar_dispatch`] の
-    /// scope 限定述語で使用、イシュー #2074 codex-review P1 是正）。
+    /// scope 限定述語で使用）。
     const RAIL_PART: &str = "rail";
     /// Menu-button パーツの `data-part` 属性値。
     const MENU_BUTTON_PART: &str = "menu-button";
@@ -288,47 +286,37 @@ mod wiring {
     const RAIL_SELECTOR: &str = "[data-scope=\"sidebar\"][data-part=\"rail\"]";
 
     thread_local! {
-        /// [`wire_pointerdown`] を呼んだ `root` を蓄積する既登録集合
-        /// （イシュー #2074 codex-review P1 是正）。
+        /// [`wire_pointerdown`] を呼んだ `root` を蓄積する既登録集合。
         ///
         /// `wire_sidebar_events_with_query` はアプリが個別ルート（例:
         /// 複数ページ・複数 SPA ルートにそれぞれ独立した `Sidebar`
         /// `provider` を持つ構成）ごとに複数回呼ばれ得る契約であり、
-        /// 呼び出しごとに独立した `root` を束縛する document pointerdown
-        /// リスナー（[`wire_pointerdown`]）が個別に登録される。この
-        /// 「呼び出し単位で閉じた」設計のまま
-        /// `resolve_and_dismiss_providers`（単一 `root` 版、現在は
-        /// [`resolve_and_dismiss_providers_across_roots`] へ統合済み）を
-        /// 各リスナー内で個別に呼ぶと、後続リスナー（例: ルート B）が判定を確定する時点
-        /// では、先に処理された別リスナー（ルート A）の合成 click が
-        /// 引き起こした共有ルートの構造フォールバック再描画が既に
-        /// ルート B の部分木を差し替え済みになり得る。この場合
-        /// `event.target()` はルート B の新しい部分木から見て切断済みの
-        /// 古い参照になり、実際にはルート B の内側をクリックしていても
-        /// `sidebar_root.contains(target)` が構造的に一致せず「外側」と
-        /// 誤判定してルート B まで閉じてしまう
+        /// 呼び出しごとに `root` を束縛する document pointerdown
+        /// リスナー（[`wire_pointerdown`]）が個別に登録される。各リスナーが
+        /// 自分の `root` だけを判定すると、先に処理された別リスナー
+        /// （ルート A）の合成 click による共有ルートの構造フォールバック
+        /// 再描画が、後続リスナー（ルート B）の判定時点で既にルート B の
+        /// 部分木を差し替え済みになり得る。この場合 `event.target()` は
+        /// 切断済みの古い参照になり、ルート B の内側をクリックしていても
+        /// `sidebar_root.contains(target)` が一致せず「外側」と誤判定して
+        /// ルート B まで閉じてしまう
         /// （[`resolve_and_dismiss_providers_across_roots`] doc の
         /// 「`data-mobile` の消失」「click 対象ノードの切断」節が防いで
-        /// いるのはあくまで**同一** `root` を対象とする単一呼び出し内
-        /// （＝同一
-        /// `root` 配下の複数 provider 間）の誤判定であり、別々の
+        /// いるのは**同一** `root` を対象とする単一呼び出し内
+        /// （＝同一 `root` 配下の複数 provider 間）の誤判定であり、別々の
         /// `wire_sidebar_events_with_query` 呼び出しをまたぐ誤判定は
         /// 防げない）。
         ///
-        /// この既登録集合は、1 回の pointerdown イベントについて
-        /// **最初に処理する 1 個の document pointerdown リスナー**が、
-        /// 自分の `root` だけでなく既登録の全 `root` の provider を
-        /// まとめて 1 回の [`resolve_and_dismiss_providers_across_roots`] の
-        /// パスで判定・確定できるようにするために使う
-        /// （[`handle_document_pointerdown`] 実装参照）。判定確定前に
-        /// [`mark_event_handled`] が同一 `Event` へ処理済みマーカーを
-        /// 立てることで、同一 `document` に登録された他ルートの
-        /// pointerdown リスナーの二重処理（既に判定・dismiss 済みの
-        /// provider への再判定・二重 click によるトグルの巻き戻り）を
-        /// 構造的に防ぐ（`Event::stop_immediate_propagation()` は使わ
-        /// ない。同関数 doc「無条件 `stop_immediate_propagation` の
-        /// 問題」参照。他の無関係な document pointerdown リスナーの
-        /// 実行を妨げないようにするため）。
+        /// この集合は、1 回の pointerdown イベントについて**最初に処理する
+        /// 1 個のリスナー**が、既登録の全 `root` の provider をまとめて 1 回
+        /// の [`resolve_and_dismiss_providers_across_roots`] で判定・確定
+        /// できるようにするために使う（[`handle_document_pointerdown`]
+        /// 実装参照）。判定確定前に [`mark_event_handled`] が同一 `Event`
+        /// へ処理済みマーカーを立てることで、他ルートの pointerdown
+        /// リスナーの二重処理（既に dismiss 済みの provider への再判定・
+        /// 二重 click によるトグルの巻き戻り）を防ぐ
+        /// （`Event::stop_immediate_propagation()` は使わない。他の無関係な
+        /// document pointerdown リスナーの実行を妨げないようにするため）。
         ///
         /// 要素は分離時（アプリのアンマウント・テストの `RemoveOnDrop`
         /// 等）にこの集合から明示的に取り除かれない
@@ -340,7 +328,7 @@ mod wiring {
         static REGISTERED_POINTERDOWN_ROOTS: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) };
 
         /// [`wire_keydown`] を呼んだ `(root, hover_state)` を蓄積する
-        /// 既登録集合（イシュー #2074 codex-review P1 是正、Escape 版）。
+        /// 既登録集合。
         ///
         /// [`REGISTERED_POINTERDOWN_ROOTS`] と同型の理由（複数
         /// `wire_sidebar_events_with_query` 呼び出しをまたぐ `data-mobile`
@@ -355,13 +343,13 @@ mod wiring {
         /// 使う必要があるため、`root` 単独ではなく組で保持する。
         ///
         /// pointerdown 版と異なり `Event::stop_immediate_propagation()`
-        /// は使わない（[`mark_pointerdown_handled`] doc「無条件
+        /// は使わない（[`mark_event_handled`] doc「無条件
         /// `stop_immediate_propagation` の問題」参照、Escape も同じ理由で
         /// 他の document keydown リスナー（Sidebar 以外のコンポーネント）
         /// を止めてはならない）。代わりに
-        /// [`mark_escape_handled`] が同一 `Event` オブジェクトへ処理済み
-        /// マーカーを立てることで、Sidebar 自身の複数 `root` リスナー間
-        /// のみを重複排除する。
+        /// [`mark_event_handled`] が同一 `Event` オブジェクトへ処理済み
+        /// マーカー（`ESCAPE_HANDLED_KEY`）を立てることで、Sidebar 自身の
+        /// 複数 `root` リスナー間のみを重複排除する。
         static REGISTERED_KEYDOWN_ROOTS: RefCell<Vec<(Element, Rc<TooltipHoverState>)>> =
             const { RefCell::new(Vec::new()) };
     }
@@ -406,14 +394,12 @@ mod wiring {
     /// 互いに干渉しないようにする（本モジュールが pointerdown と keydown
     /// の双方でこの関数を使うため）。
     ///
-    /// イシュー #2074 codex-review P1 / Cursor Bugbot 是正（無条件
-    /// `stop_immediate_propagation` の問題）: 従来は
-    /// [`handle_document_pointerdown`] が判定前に無条件で
-    /// `Event::stop_immediate_propagation()` を呼んでいたため、Sidebar
+    /// 無条件 `stop_immediate_propagation` の問題: 判定前に
+    /// `Event::stop_immediate_propagation()` を無条件で呼ぶと、Sidebar
     /// より後に同一 `document` へ登録された無関係なリスナー
     /// （[`crate::overlay::wiring::OverlayCloseController`] 等）が
-    /// **すべての** pointerdown イベントについて実行されなくなって
-    /// いた（デスクトップ・drawer が既に閉じている等、Sidebar が何も
+    /// **すべての** pointerdown イベントについて実行されなくなる
+    /// （デスクトップ・drawer が既に閉じている等、Sidebar が何も
     /// 閉じる必要のない場合を含む）。本関数によるイベント自体への
     /// マーカー付与は、Sidebar 自身の複数 `root` リスナー間の重複処理
     /// だけを防ぎ、`stop_immediate_propagation`/`stop_propagation` を
@@ -500,12 +486,11 @@ mod wiring {
     /// 元の要素自身にはマッチしない仕様のため、`find_first` 単体では
     /// `scope` が探索対象そのものであるケースを取りこぼす）。
     ///
-    /// イシュー #2074 codex-review P1 / Cursor Bugbot 是正
-    /// （`wire_sidebar_dispatch` は「`provider` を含む部分木の任意の
+    /// `wire_sidebar_dispatch` は「`provider` を含む部分木の任意の
     /// 祖先」を `root` として受け付ける契約であり、アプリが `provider`
     /// 要素自身を渡すケースを含む。この場合に `find_first` だけを使うと
     /// モバイル折りたたみの catch-up 判定が `provider` を発見できず
-    /// 無言で no-op になる）。
+    /// 無言で no-op になる。
     fn find_first_including_self(scope: &Element, selector: &str) -> Option<Element> {
         if scope.matches(selector).unwrap_or(false) {
             return Some(scope.clone());
@@ -516,13 +501,12 @@ mod wiring {
     /// `root` 配下（`root` 自身を含む）から `selector` に一致する要素を
     /// 収集する（[`find_first_including_self`] の複数版）。
     ///
-    /// イシュー #2074 codex-review P1 是正: `apply_mobile_state` の
-    /// `data-mobile` 属性更新が [`query_all`]（子孫のみ）だけを使って
-    /// いたため、`wire_sidebar_events_with_query` へ `provider` 要素
-    /// 自身が `root` として渡された場合（[`find_first_including_self`]
-    /// doc の契約参照）、その `provider` 自身には `data-mobile` が
-    /// 一切反映されなかった。既定の `mobile: false` を仮定する
-    /// Escape・外側クリック閉鎖・`wire_sidebar_dispatch` の
+    /// `apply_mobile_state` の `data-mobile` 属性更新が [`query_all`]
+    /// （子孫のみ）だけを使うと、`wire_sidebar_events_with_query` へ
+    /// `provider` 要素自身が `root` として渡された場合
+    /// （[`find_first_including_self`] doc の契約参照）、その `provider`
+    /// 自身には `data-mobile` が一切反映されない。既定の `mobile: false`
+    /// を仮定する Escape・外側クリック閉鎖・`wire_sidebar_dispatch` の
     /// 登録後 catch-up はいずれも provider 自身の `data-mobile` 属性を
     /// 参照するため、この欠落は「配下の子孫 root だけがモバイル表示に
     /// なり、provider 自身の制御が機能しない」不具合を招く。
@@ -543,12 +527,9 @@ mod wiring {
     /// `&[root.clone()]` のような 1 要素スライスを渡せばよい（複数
     /// `root` を横断する一般形が単一 `root` の特殊形を包含する）。
     ///
-    /// イシュー #2074 codex-review P1 是正（`for_each_provider_refetching`
-    /// （旧・削除済み）では解決しない残存不具合）: 複数 drawer が並存
-    /// する構成で、`decide` を `for_each_provider_refetching`（旧・
-    /// 削除済み）のように「各 provider を処理する直前に毎回フレッシュな
-    /// DOM から読み直す」実装にすると、以下 2 つの経路のいずれかで
-    /// 誤判定が起こる。
+    /// 複数 drawer が並存する構成で、`decide` を各 provider を処理する
+    /// 直前に毎回フレッシュな DOM から読み直す実装にすると、以下 2 つの
+    /// 経路のいずれかで誤判定が起こる。
     ///
     /// 1. **`data-mobile` の消失**: 先頭 provider への合成 click が
     ///    dispatch → `on_update` を経て共有ルートの構造フォールバック
@@ -574,23 +555,22 @@ mod wiring {
     /// [`REGISTERED_KEYDOWN_ROOTS`] doc が説明する `root` をまたぐ誤判定
     /// も同じ機構で防ぐ）。判定確定後の第 2 パスでは、各 provider の
     /// **識別**（クリック対象の DOM 要素の再取得）のみを都度行う
-    /// （`for_each_provider_refetching`（旧・削除済み）と同型の理由:
-    /// 先行する provider への click が後続 provider の参照を切断済みに
+    /// （先行する provider への click が後続 provider の参照を切断済みに
     /// し得るため。`root` 自身が再描画で丸ごと差し替わることはない
     /// 前提）。`decide` の呼び出し自体は副作用（click 合成）を持たない
     /// ため、この再取得は「識別」だけを担い「判定」には関与しない。
     ///
-    /// イシュー #2074 codex-review P1 是正（PR #2248）: 公開 API
-    /// （[`wire_sidebar_dispatch`]）は `root` 同士の包含関係を禁止して
-    /// いないため、[`Runtime`](crate::runtime::Runtime) が自動配線する
-    /// 親 `root` と、アプリが個別に `wire_sidebar_events_with_query` を
-    /// 呼んで配線する子 `root` の双方が [`REGISTERED_POINTERDOWN_ROOTS`]/
-    /// [`REGISTERED_KEYDOWN_ROOTS`] に登録され、かつ同一の `provider` が
-    /// 両方の部分木から到達可能な構成が起こり得る。この場合、旧実装は
-    /// `root` 自身の重複（`is_same_node` 比較）しか排除していなかった
-    /// ため、同一 `provider` に対する「識別」がフラット化した並びの中に
-    /// 2 回現れ、`decide` の判定確定（1 パス目）・dismiss の合成 click
-    /// （2 パス目）の双方が同一 provider に対して 2 回ずつ走っていた。
+    /// 公開 API
+    /// （[`wire_sidebar_dispatch`]）は `root` 同士の包含関係を
+    /// 禁止していないため、[`Runtime`](crate::runtime::Runtime) が自動
+    /// 配線する親 `root` と、アプリが個別に
+    /// `wire_sidebar_events_with_query` を呼んで配線する子 `root` の双方が
+    /// [`REGISTERED_POINTERDOWN_ROOTS`]/[`REGISTERED_KEYDOWN_ROOTS`] に
+    /// 登録され、かつ同一の `provider` が両方の部分木から到達可能な構成が
+    /// 起こり得る。`root` 自身の重複（`is_same_node` 比較）しか排除
+    /// しないと、同一 `provider` に対する「識別」がフラット化した並びの
+    /// 中に 2 回現れ、`decide` の判定確定（1 パス目）・dismiss の合成 click
+    /// （2 パス目）の双方が同一 provider に対して 2 回ずつ走る。
     /// モバイル drawer が開いている状態で Escape・外側 pointerdown が
     /// 発火すると、1 回目の合成 click で `expanded → collapsed` へ
     /// 遷移した直後に 2 回目の合成 click が同じ trigger を再度叩いて
@@ -649,14 +629,13 @@ mod wiring {
     /// `root` 配下（または `root` 自身が `provider` の場合はそれ単独）の
     /// すべての sidebar `provider` を返す。
     ///
-    /// イシュー #2074 codex-review P1 / Cursor Bugbot 是正: document
-    /// キーボード/ポインタ委譲ハンドラ・`wire_mobile` の遷移エッジ判定が
-    /// [`find_first`]（`PROVIDER_SELECTOR` の最初の 1 件のみ）に依存して
-    /// いたため、同一 `root`（`Runtime` の mount root）配下に複数の
+    /// document キーボード/ポインタ委譲ハンドラ・`wire_mobile` の遷移
+    /// エッジ判定が [`find_first`]（`PROVIDER_SELECTOR` の最初の 1 件のみ）
+    /// に依存すると、同一 `root`（`Runtime` の mount root）配下に複数の
     /// `Sidebar` `provider` が並存する構成（例: 左右 2 枚のサイドバーを
     /// 同一画面に配線するアプリ）でモバイル進入時の折りたたみ・
     /// Escape・外側クリックの各制御が**先頭の provider にしか適用され
-    /// ない**不具合があった（2 個目以降は `data-mobile` こそ付くが
+    /// ない**（2 個目以降は `data-mobile` こそ付くが
     /// `data-state="expanded"` のまま取り残され、Escape・外側クリック
     /// でも閉じられない）。モバイル制御（本関数の呼び出し元）は必ず
     /// この関数で列挙した**すべて**の provider に対して個別に判定・
@@ -666,8 +645,8 @@ mod wiring {
     /// Cmd/Ctrl+B ショートカット自体（[`handle_document_keydown`] の
     /// 非 Escape 分岐）は複数 provider が並存する場合にどの provider を
     /// 対象にするかという個別割り当て方針の問題であり、意図的に本関数の
-    /// 対象外（モジュール doc 「個別ショートカット割り当て」は元イシュー
-    /// #2074 のスコープ外、codex-review 指摘も「独立した問題」と明記）。
+    /// 対象外（モジュール doc 「個別ショートカット割り当て」は
+    /// イシュー #2074 のスコープ外）。
     fn all_providers(root: &Element) -> Vec<Element> {
         if root.matches(PROVIDER_SELECTOR).unwrap_or(false) {
             return vec![root.clone()];
@@ -676,8 +655,8 @@ mod wiring {
     }
 
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、複数モジュールに重複していた実装を `crate::dom` へ共通化した）。
+    /// する（REQ-11 gzip バンドルサイズ抑制のため、複数モジュールに重複
+    /// していた実装を `crate::dom` へ共通化している）。
     use crate::dom::set_dom_attribute;
 
     /// `root` 配下から `selector` に一致し、かつ `data-disabled` な祖先を
@@ -725,13 +704,12 @@ mod wiring {
     /// Cmd/Ctrl+B（開閉ショートカット）の双方をこの 1 関数で扱う
     /// （`Closure::forget` の定数個契約、モジュール doc参照）。
     fn handle_document_keydown(root: &Element, event: &Event) {
-        // イシュー #2074 codex-review P1 是正: `root` は document
-        // リスナーへ `move` された `Element` クローンであり、`root` を
-        // 含むコンテナが DOM から取り外され（例: 別画面のマウントに伴う
-        // 差し替え）ても、このリスナー自身は解除する手段を持たないまま
-        // document に residual listener として残り続ける。取り外された
-        // 旧 `root` のこのハンドラが Cmd/Ctrl+B を `prevent_default()`
-        // してしまうと、新しくマウントされた Sidebar 側の同一 document
+        // `root` は document リスナーへ `move` された `Element` クローンで
+        // あり、`root` を含むコンテナが DOM から取り外され（例: 別画面の
+        // マウントに伴う差し替え）ても、このリスナー自身は解除する手段を
+        // 持たないまま document に residual listener として残り続ける。
+        // 取り外された旧 `root` のこのハンドラが Cmd/Ctrl+B を
+        // `prevent_default()` してしまうと、新しくマウントされた Sidebar 側の同一 document
         // keydown リスナーが `default_prevented()` を見て早期 return し、
         // 新 Sidebar のショートカットが機能しなくなる。`root.is_connected()`
         // が偽（取り外し済み）の場合は本ハンドラを完全に no-op とし、
@@ -746,9 +724,8 @@ mod wiring {
         let key = keyboard_event.key();
 
         if key == "Escape" {
-            // イシュー #2074 codex-review P1 是正: 内側の headless-ui 部品
-            // （例: モバイル drawer 内の Combobox）が同じ Escape を
-            // `keynav.rs` の Close 処理で既に消費・`prevent_default()` 済み
+            // 内側の headless-ui 部品（例: モバイル drawer 内の Combobox）が
+            // 同じ Escape を `keynav.rs` の Close 処理で既に消費・`prevent_default()` 済み
             // の場合、Sidebar 側では再処理しない（`prevent_default()` は
             // 「このキー入力はもう処理された」という他リスナーへの明示的な
             // 合図であり、同一 document keydown リスナー内の他分岐
@@ -757,9 +734,9 @@ mod wiring {
                 return;
             }
 
-            // イシュー #2074 codex-review P1 是正（Escape の複数ルート間
-            // 判定競合、[`REGISTERED_KEYDOWN_ROOTS`] doc 参照）: 個別に
-            // `wire_sidebar_events_with_query` を呼んだ複数 `root`
+            // Escape の複数ルート間判定競合（[`REGISTERED_KEYDOWN_ROOTS`]
+            // doc 参照）: 個別に `wire_sidebar_events_with_query` を呼んだ
+            // 複数 `root`
             // （＝互いに独立した document keydown リスナー）が同じ
             // Escape イベントをそれぞれ「自分の `root` だけ」を対象に
             // 処理すると、[`handle_document_pointerdown`] と同型の
@@ -776,9 +753,8 @@ mod wiring {
 
             let entries = connected_registered_keydown_roots();
 
-            // イシュー #2074 codex-review P1 是正: デスクトップの
-            // collapsed/icon 状態で focus/hover により開いている
-            // menu-button tooltip は `overlay::OverlayCloseController` に
+            // デスクトップの collapsed/icon 状態で focus/hover により
+            // 開いている menu-button tooltip は `overlay::OverlayCloseController` に
             // 登録されておらず（モジュール doc「`overlay::
             // OverlayCloseController` へ統合しない理由」参照）、他に
             // Escape で閉じる経路が無いため、本関数が完結させる
@@ -787,27 +763,24 @@ mod wiring {
                 close_open_menu_button_tooltips(entry_root, entry_hover_state);
             }
 
-            // イシュー #2074 codex-review P1 是正: 単一 provider のみを
-            // 見る [`find_first`] ではなく [`all_providers`] で列挙した
-            // すべての provider に対して個別にモバイル drawer 閉鎖判定を
-            // 行う（`all_providers` doc「複数 provider 並存時の不具合」
-            // 参照）。`click_trigger_or_rail` も `root` 全体ではなく
-            // 各 `provider` 自身の部分木に限定して trigger/rail を探す
-            // ことで、provider ごとに正しい trigger/rail を合成 click
-            // する。
+            // 単一 provider のみを見る [`find_first`] ではなく
+            // [`all_providers`] で列挙したすべての provider に対して個別に
+            // モバイル drawer 閉鎖判定を行う（`all_providers` doc 参照）。
+            // `click_trigger_or_rail` も `root` 全体ではなく各 `provider`
+            // 自身の部分木に限定して trigger/rail を探すことで、provider
+            // ごとに正しい trigger/rail を合成 click する。
             //
-            // イシュー #2074 codex-review P1 是正: `mobile`/`state` の
-            // 判定は、いずれの provider への合成 click よりも前に一括で
-            // 確定する（[`resolve_and_dismiss_providers_across_roots`]
-            // doc「`data-mobile` の消失」節参照）。先頭 provider への
-            // 合成 click が引き起こす共有ルートの構造フォールバック
-            // 再描画は、headless-ui 側が `mobile` を知らない（既定
+            // `mobile`/`state` の判定は、いずれの provider への合成 click
+            // よりも前に一括で確定する（[`resolve_and_dismiss_providers_across_roots`]
+            // doc「`data-mobile` の消失」節参照）。先頭 provider への合成
+            // click が引き起こす共有ルートの構造フォールバック再描画は、
+            // headless-ui 側が `mobile` を知らない（既定
             // `SidebarProps.mobile: false`）ため後続 provider の
             // `data-mobile` を消し得る。判定をこの再描画より後に読むと
-            // 「モバイルなのに閉じない」誤判定になる。この一括確定を
-            // 単一 `root` だけでなく既登録の全 `root` をまたいで行う
-            // ことで、上記マーカー由来の「最初の 1 個のリスナーが全体を
-            // 代表して処理する」設計と整合させる。
+            // 「モバイルなのに閉じない」誤判定になる。この一括確定を単一 `root` だけ
+            // でなく既登録の全 `root` をまたいで行うことで、上記マーカー由来
+            // の「最初の 1 個のリスナーが全体を代表して処理する」設計と
+            // 整合させる。
             let roots: Vec<Element> = entries.into_iter().map(|(root, _)| root).collect();
             resolve_and_dismiss_providers_across_roots(&roots, |provider| {
                 let mobile = provider.has_attribute("data-mobile");
@@ -834,8 +807,7 @@ mod wiring {
             };
             keyboard_event.prevent_default();
 
-            // イシュー #2074 Cursor Bugbot 指摘是正（Held shortcut
-            // repeatedly toggles sidebar）: OS のキーリピートによる連続
+            // OS のキーリピートによる連続
             // `keydown`（`KeyboardEvent::repeat()` が真）は 1 回の押下として
             // 扱い、押しっぱなしのたびに毎回トグルしない（ネイティブ
             // `<button>` の Enter/Space キーリピートがクリックを連打しない
@@ -854,8 +826,7 @@ mod wiring {
     /// ときの外側クリックで閉じる。trigger/rail 自身の内側でのポインタ
     /// down は除外する（直後の実 click と二重トグルにならないため）。
     fn handle_document_pointerdown(root: &Element, event: &Event) {
-        // イシュー #2074 codex-review P1 是正: 上記
-        // `handle_document_keydown` と同型。取り外された旧 `root` の
+        // 上記 `handle_document_keydown` と同型。取り外された旧 `root` の
         // document pointerdown リスナーが誤って外側クリック判定・
         // `click_trigger_or_rail` 合成 click を行わないよう、
         // `root.is_connected()` が偽の場合は即座に no-op とする（この
@@ -872,42 +843,29 @@ mod wiring {
             return;
         };
 
-        // イシュー #2074 codex-review P1 是正（複数ルート間の外側クリック
-        // 判定競合）: `wire_sidebar_events_with_query` を個別ルート
-        // （例: 複数ページ・複数 SPA ルートにそれぞれ独立した provider）
-        // ごとに複数回呼んだ構成では、`root` ごとに独立した document
-        // pointerdown リスナーが登録される。これらを従来どおり各リスナー
-        // が個別に「自分の `root` だけ」を対象として処理すると、先に
-        // 実行されたリスナー（ルート A）の合成 click が共有ルートの
-        // 構造フォールバック再描画を引き起こし、別のリスナー（ルート B）
-        // の部分木を丸ごと差し替え得る。後から実行される B のリスナーが
-        // この再描画後の DOM に対して `target_node`（差し替え前の
-        // `event.target()` の時点で保持した古い参照）の内外判定を行うと、
-        // 実際には B の内側をクリックしていても構造的に一致せず「外側」
-        // と誤判定して B まで閉じてしまう
+        // `wire_sidebar_events_with_query` を個別ルート（例: 複数ページ・
+        // 複数 SPA ルートにそれぞれ独立した provider）ごとに複数回呼んだ
+        // 構成では、`root` ごとに独立した document pointerdown リスナーが
+        // 登録される。各リスナーが「自分の `root` だけ」を対象に処理すると、
+        // 先に実行されたリスナー（ルート A）の合成 click が共有ルートの
+        // 構造フォールバック再描画を引き起こし、別のリスナー（ルート B）の
+        // 部分木を丸ごと差し替え得る。後から実行される B のリスナーが
+        // `target_node`（差し替え前の `event.target()` の古い参照）の
+        // 内外判定を行うと、実際には B の内側をクリックしていても構造的に
+        // 一致せず「外側」と誤判定して B まで閉じてしまう
         // （[`REGISTERED_POINTERDOWN_ROOTS`] doc 参照）。
         //
-        // この誤判定を構造的に防ぐため、**このイベントを最初に処理する
-        // 1 個のリスナー**が [`connected_registered_roots`] で得た
-        // 既登録の全 `root`（自分の `root` を含む）の provider をまとめて
-        // 1 回の [`resolve_and_dismiss_providers_across_roots`] で判定・
+        // これを防ぐため、**このイベントを最初に処理する 1 個のリスナー**が
+        // [`connected_registered_roots`] で得た既登録の全 `root`（自分の
+        // `root` を含む）の provider をまとめて 1 回の
+        // [`resolve_and_dismiss_providers_across_roots`] で判定・
         // dismiss まで完結させる。
         //
-        // イシュー #2074 codex-review P1 / Cursor Bugbot 是正（無条件
-        // `stop_immediate_propagation` の問題、[`mark_event_handled`]
-        // doc 参照）: 従来は判定確定前に `event.stop_immediate_
-        // propagation()` を呼び、同一 `document` に登録された他ルートの
-        // リスナーの実行自体を止めることで二重処理を防いでいたが、
-        // これは Sidebar 以外の無関係な document pointerdown リスナー
-        // （[`crate::overlay::wiring::OverlayCloseController`] 等）も
-        // 一律に止めてしまい、モバイル drawer を閉じる必要が一切ない
-        // pointerdown（デスクトップ・drawer が既に閉じている場合を
-        // 含む）でも他コンポーネントの外側クリック処理を壊していた。
-        // 代わりに [`mark_event_handled`] で同一 `Event` オブジェクトへ
-        // 処理済みマーカーを立てることで、Sidebar 自身の複数 `root`
-        // リスナー間のみを重複排除し、`stop_immediate_propagation`/
+        // 二重処理は [`mark_event_handled`] が同一 `Event`
+        // へ立てる処理済みマーカーで防ぎ、`stop_immediate_propagation`/
         // `stop_propagation` は一切呼ばない（無関係な他リスナーは常に
-        // 実行され続ける）。
+        // 実行され続ける。同 doc「無条件 `stop_immediate_propagation` の
+        // 問題」参照）。
         if mark_event_handled(event, POINTERDOWN_HANDLED_KEY) {
             return;
         }
@@ -968,41 +926,35 @@ mod wiring {
     /// `change` イベント・`MutationObserver`（再描画で `data-mobile` が
     /// 失われた場合の再適用）の 3 経路から共通で呼ばれる。
     ///
-    /// # `collapse_pending`（provider ごとの折りたたみ確認追跡、イシュー
-    /// #2074 codex-review P1 再指摘 ×2 の是正）
+    /// # `collapse_pending`（provider ごとの折りたたみ確認追跡）
     ///
-    /// 当初の実装は「`was_mobile` が偽→真に変わった瞬間」の 1 回だけ
-    /// 折りたたみを試みていた。しかし複数 Sidebar インスタンスを同期的に
+    /// 「`was_mobile` が偽→真に変わった瞬間」の 1 回だけ折りたたみを試みる
+    /// 方式では、複数 Sidebar インスタンスを同期的に
     /// （`wire_sidebar_events`→`wire_sidebar_dispatch` の順で 1 個ずつ）
-    /// 登録するアプリでは、あるインスタンス A の登録直後の catch-up
+    /// 登録するアプリで、インスタンス A の登録直後の catch-up
     /// click（[`wire_sidebar_dispatch`] doc「登録順序」節参照）が
-    /// `on_update` を経て別インスタンス B の部分木を巻き込んで再描画する
-    /// ことがあり、B 自身の初回 `apply_mobile_state` 呼び出しが既に
-    /// `was_mobile` を真へ進めた**後**にこの再描画が B の `data-mobile`
-    /// を消してしまうと、その後 `MutationObserver` が B の `data-mobile`
-    /// を再適用しても（`was_mobile` は既に真のまま、遷移エッジではない
-    /// ため）折りたたみが再試行されず、B の drawer が開いたまま取り
-    /// 残されていた。
+    /// `on_update` を経て別インスタンス B の部分木を巻き込んで再描画し、B 自身の初回
+    /// `apply_mobile_state` 呼び出しが `was_mobile` を真へ進めた**後**に
+    /// B の `data-mobile` を消すことがある。その後 `MutationObserver` が
+    /// `data-mobile` を再適用しても遷移エッジではないため折りたたみが
+    /// 再試行されず、B の drawer が開いたまま取り残される。
     ///
-    /// 単一の `Cell<bool>`（root 全体で共有する 1 フラグ）だった旧実装には
-    /// さらに 2 つの不具合があった（PR #2248 codex-review P1 再指摘 ×2）。
+    /// 単一の `Cell<bool>`（root 全体で共有する 1 フラグ）で追跡する方式
+    /// にはさらに 2 つの不具合がある。
     ///
     /// 1. **catch-up 経由の折りたたみ成功が pending を解除しない**:
     ///    [`wire_sidebar_dispatch`] の登録直後 catch-up click
     ///    （dispatch 登録が完了した直後に一度だけ行う、同関数 doc 参照）は
-    ///    本関数を経由せずに折りたたみを成功させ得るため、単一フラグを
-    ///    書き換える手段を持たなかった。この catch-up 自身は
+    ///    本関数を経由せずに折りたたみを成功させ得る。この catch-up 自身は
     ///    `data-state` 属性の書き換えのみを行い、`childList`/`subtree`
     ///    の変異を伴わないため、`wire_mobile` の `MutationObserver`
-    ///    （`childList`/`subtree` のみ監視、上記 doc 参照）は catch-up の
-    ///    成功を一切観測できず、本関数（フラグの唯一の書き換え主体）は
-    ///    catch-up の成功後しばらく呼ばれないまま残り得る。フラグが
-    ///    立ったまま残ると、ユーザーが drawer を開き直した後の無関係な
-    ///    `childList` 変異が本関数を呼び出したとき、その時点の生きた
-    ///    DOM を読んでも「ユーザーが今まさに開いている」状態にしか見えず
-    ///    （catch-up が成功していた事実そのものは観測機会が無いまま
-    ///    通り過ぎている）、依然「まだ折りたたみ未確認」と誤認して
-    ///    開き直した drawer を再び閉じてしまっていた。
+    ///    （`childList`/`subtree` のみ監視、上記 doc 参照）は成功を
+    ///    観測できず、フラグの唯一の書き換え主体である本関数は
+    ///    しばらく呼ばれないまま残り得る。フラグが立ったまま残ると、
+    ///    ユーザーが drawer を開き直した後の無関係な `childList` 変異で
+    ///    本関数が呼ばれたとき、生きた DOM は「ユーザーが今まさに開いて
+    ///    いる」状態にしか見えず、依然「まだ折りたたみ未確認」と誤認して
+    ///    開き直した drawer を再び閉じてしまう。
     /// 2. **root 全体で 1 フラグを共有すると provider 間で干渉する**:
     ///    複数 provider が並存する構成で、一方（trigger/rail が
     ///    disabled 等の理由で）恒久的に折りたたみに失敗し続けると、
@@ -1010,31 +962,31 @@ mod wiring {
     ///    判定が常に真になり単一フラグが解除されない。結果、
     ///    折りたたみ済みの provider をユーザーが開き直しても、次の
     ///    `childList` 変異のたびに無関係な provider の未完了を理由に
-    ///    再び閉じられてしまっていた。
+    ///    再び閉じられてしまう。
     ///
-    /// この 2 つを踏まえ、`collapse_pending` は単一 `bool` ではなく
+    /// このため `collapse_pending` は単一 `bool` ではなく
     /// **provider の index（[`all_providers`] が返す順序）の集合**として
     /// 保持する。モバイル進入エッジで現在の provider 数ぶんの index を
     /// すべて挿入し、以降 [`apply_mobile_state`] が呼ばれるたびに集合に
     /// 残る index だけを対象に、都度生きた DOM から provider を再取得して
-    /// 判定する（`for_each_provider_refetching`（旧・削除済み）/[`resolve_and_dismiss_
-    /// providers`] と同型の「再描画をまたいでも provider 総数は不変」
-    /// 前提に基づくインデックスベースの安全な反復）。ある index の
+    /// 判定する（[`resolve_and_dismiss_providers_across_roots`] と同型の
+    /// 「再描画をまたいでも provider 総数は不変」前提に基づく
+    /// インデックスベースの安全な反復）。ある index の
     /// provider が現在 collapsed（またはそもそも折りたたみ不要）である
     /// ことを**生きた DOM から直接確認できた時点**で、その click が
     /// 本関数自身によるものか [`wire_sidebar_dispatch`] の catch-up に
     /// よるものかを問わず、その index を集合から取り除いて「確認済み」に
-    /// 確定する（是正 1）。一度確認済みになった index は、以後
+    /// 確定する（上記項目 1 への対処）。一度確認済みになった index は、以後
     /// ユーザーが同じ provider を開き直しても集合に含まれないため、
-    /// 無関係な `childList` 変異で再び閉じられることはない（是正 2 も
-    /// 同時に解決: 各 index は他の index の状態に一切依存せず独立に
+    /// 無関係な `childList` 変異で再び閉じられることはない（項目 2 にも
+    /// 対処: 各 index は他の index の状態に一切依存せず独立に
     /// 追跡されるため、恒久的に折りたたみへ失敗し続ける provider が
     /// あっても他の provider の確認済み状態を巻き込まない）。
     /// デスクトップへ戻ると集合を空にする（次にモバイルへ再進入した際は
     /// 改めて `entering_mobile` から全 index を登録し直すため）。
     ///
     /// # `confirm_collapsed_pending` と `wire_sidebar_state_observer` の連携
-    /// （是正 1 の実質的な担い手、イシュー #2074 codex-review P1 是正）
+    /// （上記項目 1 の実質的な担い手）
     ///
     /// 「生きた DOM から直接確認できた時点で pending から除去する」判定は
     /// [`confirm_collapsed_pending`] へ切り出しており、本関数（`click`
@@ -1058,11 +1010,11 @@ mod wiring {
     ) {
         let matches = mql.matches();
 
-        // イシュー #2074 codex-review P1 是正: `query_all`（子孫のみ）
-        // ではなく `query_all_including_self` を使い、`root` 自身が
-        // `provider`/`sidebar-root` に一致する場合（`wire_sidebar_events_
-        // with_query` の契約、`query_all_including_self` doc 参照）にも
-        // `data-mobile` を反映する。
+        // `query_all`（子孫のみ）ではなく `query_all_including_self` を
+        // 使い、`root` 自身が `provider`/`sidebar-root` に一致する場合
+        // （`wire_sidebar_events_with_query` の契約、
+        // `query_all_including_self` doc 参照）にも `data-mobile` を
+        // 反映する。
         for selector in [PROVIDER_SELECTOR, ROOT_SELECTOR] {
             for element in query_all_including_self(root, selector) {
                 if matches {
@@ -1090,15 +1042,14 @@ mod wiring {
             collapse_pending.borrow_mut().clear();
         }
         if matches && !collapse_pending.borrow().is_empty() {
-            // イシュー #2074 codex-review P1 是正: 集合に残る index
-            // だけを対象に、各 index を処理する直前に必ず `all_providers`
-            // を呼び直し、その時点の生きた DOM から provider を取得して
-            // から判定・click する（`for_each_provider_refetching`（旧・削除済み）doc
-            // 参照。1 個目への合成 click が構造フォールバック再描画を
-            // 引き起こし、事前に収集した参照が document から切り離される
-            // ケースへの対策）。この時点で既に collapsed（または
-            // そもそも折りたたみ不要）な index は [`confirm_collapsed_
-            // pending`] が担うため、ここでは click 合成のみ行う。
+            // 集合に残る index だけを対象に、各 index を処理する直前に必ず
+            // `all_providers` を呼び直し、その時点の生きた DOM から
+            // provider を取得してから判定・click する（1 個目への合成
+            // click が構造フォールバック再描画を引き起こし、事前に収集した
+            // 参照が document から切り離されるケースへの対策）。この時点で
+            // 既に collapsed（またはそもそも折りたたみ不要）な index は
+            // [`confirm_collapsed_pending`] が担うため、ここでは click 合成
+            // のみ行う。
             let pending_indices: Vec<usize> = collapse_pending.borrow().iter().copied().collect();
             for index in pending_indices {
                 let Some(provider) = all_providers(root).into_iter().nth(index) else {
@@ -1115,8 +1066,8 @@ mod wiring {
         }
         was_mobile.set(matches);
 
-        // イシュー #2074 codex-review P1 是正: [`wire_sidebar_state_observer`]
-        // は `data-state` の変異のみを監視しており、上記で書き換えた
+        // [`wire_sidebar_state_observer`] は `data-state` の変異のみを
+        // 監視しており、上記で書き換えた
         // `data-mobile` の変異には反応しない。デスクトップの
         // `collapsed`/`icon` 状態で hover/focus により表示中の
         // menu-button tooltip を保持したままモバイル幅へ変わった場合
@@ -1140,12 +1091,12 @@ mod wiring {
     /// 無効化し `Err` を呼び出し側（[`wire_sidebar_events_with_query`]）へ
     /// 返す（呼び出し側はこの `Err` で他の配線を止めない）。
     ///
-    /// # 登録順序（イシュー #2074 codex-review P1 是正）
+    /// # 登録順序
     ///
     /// `MutationObserver`/`change` リスナーの登録は、初回の
     /// [`apply_mobile_state`] 呼び出しより**先**に行う。モバイル
-    /// `Expanded` 開始かつ P1-1 是正（`sidebar::wire_sidebar_dispatch`）に
-    /// より trigger dispatch が構造再描画を行う構成では、初回呼び出しの
+    /// `Expanded` 開始かつ trigger dispatch
+    /// （`sidebar::wire_sidebar_dispatch`）が構造再描画を行う構成では、初回呼び出しの
     /// `entering_mobile` 分岐が合成する click →
     /// dispatch（`SidebarAction::Toggle`）→ 呼び出し側 `on_update` の
     /// 構造フォールバック再描画が、初回呼び出し自身が付けた `data-mobile`
@@ -1169,8 +1120,7 @@ mod wiring {
 
         // `change`: viewport がブレークポイントをまたいだときに再適用する。
         //
-        // イシュー #2074 Cursor Bugbot 是正（Detached roots still handle
-        // viewport changes）: `MediaQueryList` の `change` リスナーは
+        // `MediaQueryList` の `change` リスナーは
         // `mql` 自身（root とは無関係な JS オブジェクト）へ登録されて
         // おり、`root` を含むコンテナが後から DOM 差し替え・remount で
         // 取り外されても、このリスナー自身を解除する手段を持たないまま
@@ -1209,11 +1159,11 @@ mod wiring {
         // 再発火しない（自己発火ループの構造的回避）。上記 doc「登録順序」
         // のとおり、初回 [`apply_mobile_state`] 呼び出しより先に登録する。
         //
-        // イシュー #2074 Cursor Bugbot 是正: `observe_with_options(root, …)`
-        // は `root` へ直接紐づくため、`root` が DOM から取り外されても
-        // observer は登録された `Node` を対象に監視し続け得る（分離済み
-        // ツリー内の変異でもコールバックは発火し得る）。`change` と同じ
-        // 理由で `root.is_connected()` が偽の場合は no-op とする。
+        // `observe_with_options(root, …)` は `root` へ直接紐づくため、
+        // `root` が DOM から取り外されても observer は登録された `Node` を
+        // 対象に監視し続け得る（分離済みツリー内の変異でもコールバックは
+        // 発火し得る）。`change` と同じ理由で `root.is_connected()` が偽の
+        // 場合は no-op とする。
         let observer_root = root.clone();
         let observer_mql = mql.clone();
         let observer_was_mobile = was_mobile.clone();
@@ -1299,11 +1249,12 @@ mod wiring {
     }
 
     /// `hidden` 存在属性の付け外し。既に望む状態であれば書き込みを行わない
-    /// （冪等化。イシュー #2074 是正で追加した属性 `MutationObserver`
+    /// （冪等化。属性 `MutationObserver`
     /// （[`wire_sidebar_state_observer`]）が本関数自身の書き込みを再度
-    /// 拾って際限なく再発火するのを防ぐための必須条件、`headless_avatar.rs`
-    /// の `data-state`/`hidden` を `attributeFilter` から除外する設計とは
-    /// 異なるアプローチだが同じ目的）。
+    /// 拾って際限なく再発火するのを防ぐための必須条件、
+    /// `headless_avatar.rs` の `data-state`/`hidden` を
+    /// `attributeFilter` から除外する設計とは異なるアプローチだが同じ
+    /// 目的）。
     fn set_hidden(element: &Element, hidden: bool) {
         if element.has_attribute("hidden") == hidden {
             return;
@@ -1418,11 +1369,10 @@ mod wiring {
     }
 
     /// pointerover/pointerout・focusin/focusout の独立した入力チャネル
-    /// （イシュー #2074 codex-review P1 是正: `crate::tooltip` モジュール
-    /// doc「フォーカスと遅延の使い分け」契約と同じく、ポインタとフォーカス
-    /// のどちらが表示継続を要求しているかを独立に追跡する。片方の離脱
-    /// イベントだけで、もう片方がまだ表示を要求していても非表示にしては
-    /// ならない）。
+    /// （`crate::tooltip` モジュール doc「フォーカスと遅延の使い分け」契約
+    /// と同じく、ポインタとフォーカスのどちらが表示継続を要求しているかを
+    /// 独立に追跡する。片方の離脱イベントだけで、もう片方がまだ表示を
+    /// 要求していても非表示にしてはならない）。
     ///
     /// `menu_button` は複数存在しうるため、[`tooltip_instance_key`]
     /// （`aria-describedby` 値）をキーにインスタンスごとの活性集合を保持
@@ -1454,9 +1404,8 @@ mod wiring {
     /// `false` = pointerout/focusout）で該当チャネルの活性集合を更新した
     /// 上で、[`TooltipHoverState::stay_open`]（もう一方のチャネルの状態も
     /// 含む）が真の場合のみ [`tooltip_applicable`] の判定に従って表示し、
-    /// 偽（双方が非活性）の場合のみ非表示にする（イシュー #2074
-    /// codex-review P1 是正。従来は `pointerout`/`focusout` のいずれかで
-    /// 無条件に非表示にしており、`crate::tooltip` の契約に反していた）。
+    /// 偽（双方が非活性）の場合のみ非表示にする（`pointerout`/`focusout`
+    /// のいずれかで無条件に非表示にすると `crate::tooltip` の契約に反する）。
     ///
     /// `pointerover`/`pointerout` はいずれも `related_target` が同じ
     /// menu-button 内であれば状態更新自体を行わずに `return` する（子要素
@@ -1465,15 +1414,15 @@ mod wiring {
     /// `relatedTarget` 判定は行わない設計上の単純化、モジュール doc
     /// 「スコープ外」節参照）。
     ///
-    /// **PR #2248 Cursor Bugbot（Medium）是正**: 当初はこのガードを
-    /// `pointerout`（`!entering`）にのみ適用しており、[`close_open_menu_button_tooltips`]
-    /// （Escape）が両チャネルから該当インスタンスのキーを除去して非表示
-    /// にした直後でも、同一 menu-button 内の子要素間を移動する
-    /// `pointerover`（bubbling）は無条件に「新規進入」として扱われ
-    /// `hovering` へキーが再挿入され `stay_open` が真に戻り、Escape で
-    /// 閉じたはずの tooltip が再表示されてしまっていた。ガードを
-    /// `pointerover`/`pointerout` 双方（`is_pointer` のみを条件とし
-    /// `entering` を条件から外す）へ適用することで、真の再進入
+    /// **PR #2248 Cursor Bugbot（Medium）是正**: このガードを
+    /// `pointerout`（`!entering`）にのみ適用すると、
+    /// [`close_open_menu_button_tooltips`]（Escape）が両チャネルから該当
+    /// インスタンスのキーを除去して非表示にした直後でも、同一 menu-button
+    /// 内の子要素間を移動する `pointerover`（bubbling）が無条件に「新規
+    /// 進入」として扱われ `hovering` へキーが再挿入され `stay_open` が
+    /// 真に戻り、Escape で閉じたはずの tooltip が再表示されてしまう。
+    /// そのためガードは `pointerover`/`pointerout` 双方（`is_pointer` のみを
+    /// 条件とし `entering` を条件から外す）へ適用し、真の再進入
     /// （`related_target` が menu-button 外、または `None`）のみを
     /// 新規進入として扱う。
     fn handle_tooltip_hover_event(
@@ -1555,35 +1504,32 @@ mod wiring {
     }
 
     /// `root` 配下の sidebar menu-button のうち、現在表示中の tooltip を
-    /// すべて非表示にする（Escape 押下時、イシュー #2074 codex-review P1
-    /// 是正「デスクトップ collapsed/icon 状態で focus/hover 表示中の
-    /// Tooltip を Escape で閉じられない」の是正。[`apply_tooltip_visibility`]
-    /// は冪等〔[`set_hidden`]/[`set_tooltip_data_state`] 参照〕なので、
-    /// 既に非表示の menu-button に対しても無害）。
+    /// すべて非表示にする（Escape 押下時。デスクトップ collapsed/icon
+    /// 状態で focus/hover 表示中の Tooltip を Escape で閉じられるように
+    /// する。[`apply_tooltip_visibility`] は冪等
+    /// 〔[`set_hidden`]/[`set_tooltip_data_state`] 参照〕なので、既に非表示の
+    /// menu-button に対しても無害）。
     ///
-    /// イシュー #2074 Cursor Bugbot 是正（Escape leaves tooltip hover
-    /// state live）: 従来は [`apply_tooltip_visibility`] で DOM 上
-    /// 非表示にするだけで、[`TooltipHoverState`] の `hovering`/`focused`
-    /// 集合（pointerover/focusin 由来の入力チャネル）をクリアしていなかった。
-    /// Escape 後もポインタが menu-button 上に留まったまま（あるいは
-    /// フォーカスが残ったまま）だと `stay_open` が真であり続け、直後の
-    /// 無関係な pointerout → pointerover（あるいは focusout → focusin）の
-    /// ような何気ない再発火で `handle_tooltip_hover_event` が
-    /// `apply_tooltip_visibility(..., true)` を呼び、閉じたはずの tooltip
-    /// が意図せず再表示されてしまっていた。本関数は非表示化と同時に、
-    /// 対象 menu-button の [`tooltip_instance_key`] を両チャネルから
+    /// [`apply_tooltip_visibility`] で DOM 上非表示にするだけでは、
+    /// [`TooltipHoverState`] の `hovering`/`focused` 集合（pointerover/
+    /// focusin 由来の入力チャネル）が残る。Escape 後もポインタが
+    /// menu-button 上に留まったまま（あるいはフォーカスが残ったまま）だと
+    /// `stay_open` が真であり続け、直後の無関係な pointerout →
+    /// pointerover（あるいは focusout → focusin）のような何気ない再発火で
+    /// `handle_tooltip_hover_event` が `apply_tooltip_visibility(..., true)`
+    /// を呼び、閉じたはずの tooltip が意図せず再表示されてしまう。本関数は
+    /// 非表示化と同時に、対象 menu-button の [`tooltip_instance_key`] を両チャネルから
     /// 明示的に除去し、hover/focus が実際には終わっていなくても
     /// 「Escape で閉じた」という利用者の意図を優先する（ネイティブ
     /// `<input>` 等で Escape がフォーカスそのものを外さなくても
     /// tooltip だけは消える一般的な UX 契約と揃える）。キーが取得できない
     /// menu-button（`tooltip_instance_key` が `None`）は非表示化のみ行う。
     ///
-    /// 本関数がチャネルからキーを除去してもなお再表示が起き得た経緯は
+    /// 本関数がチャネルからキーを除去してもなお再表示が起き得る経路は
     /// [`handle_tooltip_hover_event`] doc の「PR #2248 Cursor Bugbot
     /// （Medium）是正」節を参照（同一 menu-button 内の子要素間を移動する
-    /// bubbling `pointerover` が「新規進入」として誤って再挿入していた
-    /// 問題。本関数自体の修正ではなく、呼び出し側のイベント判定を対称化
-    /// する形で解消した）。
+    /// bubbling `pointerover` が「新規進入」として誤って再挿入する問題。
+    /// 本関数ではなく、呼び出し側のイベント判定を対称化する形で防いでいる）。
     fn close_open_menu_button_tooltips(root: &Element, hover_state: &TooltipHoverState) {
         for menu_button in query_all(root, MENU_BUTTON_SELECTOR) {
             if !menu_button.has_attribute("aria-describedby") {
@@ -1615,9 +1561,8 @@ mod wiring {
 
     /// `root` 配下の sidebar menu-button それぞれについて、
     /// [`tooltip_applicable`] が偽になった（例: `collapsed` → `expanded`
-    /// 遷移）にもかかわらず tooltip が開いたままのものを非表示に倒す
-    /// （イシュー #2074 Cursor Bugbot 指摘「Tooltip stays open after
-    /// expand」の是正）。[`wire_sidebar_state_observer`]・
+    /// 遷移）にもかかわらず tooltip が開いたままのものを非表示に倒す。
+    /// [`wire_sidebar_state_observer`]・
     /// [`apply_mobile_state`] から呼ばれる（いずれも `root` 部分木の
     /// 構造・状態変化を検知した直後の再同期ポイント）。
     ///
@@ -1628,7 +1573,7 @@ mod wiring {
     /// 決して新規に表示はしない: 表示はユーザー入力イベント経由でのみ
     /// 起こるべきという既存の設計を踏襲する）。
     ///
-    /// # `focused` チャネルの再同期（PR #2248 codex-review P1 是正）
+    /// # `focused` チャネルの再同期
     ///
     /// 唯一の例外として、[`TooltipHoverState::focused`] は本関数の冒頭で
     /// `document.activeElement` と突き合わせて再同期する。`focused` は
@@ -1671,8 +1616,7 @@ mod wiring {
 
     /// [`recheck_menu_button_tooltips`] を、sidebar 本体（`provider`/
     /// `root` パーツ）の `data-state` 属性変異を検知して呼び出す
-    /// `MutationObserver` を配線する（イシュー #2074 Cursor Bugbot 指摘
-    /// 「Tooltip stays open after expand」の是正）。
+    /// `MutationObserver` を配線する。
     ///
     /// `attributeFilter` は `"data-state"` のみに絞るが、tooltip 自身が
     /// [`apply_tooltip_visibility`] 経由で書き込む `data-state`（`data-scope
@@ -1684,7 +1628,7 @@ mod wiring {
     /// [`set_hidden`]/[`set_tooltip_data_state`] の冪等化と合わせた二重の
     /// 自己発火ループ対策。
     ///
-    /// # `collapse_pending` の確認（イシュー #2074 codex-review P1 是正）
+    /// # `collapse_pending` の確認
     ///
     /// 本関数が監視する `data-state` 属性変異は、[`wire_sidebar_dispatch`]
     /// の登録直後 catch-up click（属性変更のみで `childList`/`subtree` を
@@ -1745,16 +1689,16 @@ mod wiring {
 
     /// `root` へ document keydown（Escape・Cmd/Ctrl+B）リスナーを登録する。
     /// `hover_state` は [`wire_tooltip_hover`] と共有する
-    /// [`TooltipHoverState`]（イシュー #2074 Cursor Bugbot 是正、
-    /// [`close_open_menu_button_tooltips`] doc 参照）。[`handle_document_
-    /// keydown`] 自体は `hover_state` を直接受け取らず、Escape 分岐が
-    /// [`connected_registered_keydown_roots`] 経由で [`register_keydown_
-    /// root`] に登録済みの `(root, hover_state)` を都度取得する
+    /// [`TooltipHoverState`]（[`close_open_menu_button_tooltips`] doc
+    /// 参照）。[`handle_document_keydown`] 自体は `hover_state` を
+    /// 直接受け取らず、Escape 分岐が
+    /// [`connected_registered_keydown_roots`] 経由で
+    /// [`register_keydown_root`] に登録済みの `(root, hover_state)` を
+    /// 都度取得する
     /// （複数 `root` を横断する必要があるため、単一クロージャに束縛
     /// された 1 個の `hover_state` だけでは足りない）。
     fn wire_keydown(root: &Element, hover_state: Rc<TooltipHoverState>) -> Result<(), JsValue> {
-        // イシュー #2074 codex-review P1 是正: `root` を
-        // [`REGISTERED_KEYDOWN_ROOTS`] へ登録し、
+        // `root` を [`REGISTERED_KEYDOWN_ROOTS`] へ登録し、
         // [`handle_document_keydown`] の Escape 分岐が個々の `root` を
         // 越えて既登録の全 `root` を一括で判定できるようにする（同 doc
         // 参照）。
@@ -1815,8 +1759,7 @@ mod wiring {
     /// `root` へ document pointerdown（モバイル drawer の外側クリック閉鎖）
     /// リスナーを登録する。
     ///
-    /// イシュー #2074 codex-review P1 是正: `root` を
-    /// [`REGISTERED_POINTERDOWN_ROOTS`] へ登録し、
+    /// `root` を [`REGISTERED_POINTERDOWN_ROOTS`] へ登録し、
     /// [`handle_document_pointerdown`] が個々の `root` を越えて既登録の
     /// 全 `root` を一括で判定できるようにする（同 doc 参照）。
     fn wire_pointerdown(root: &Element) -> Result<(), JsValue> {
@@ -1864,10 +1807,10 @@ mod wiring {
     /// document keydown/pointerdown・root pointerover/pointerout/focusin/
     /// focusout の `add_event_listener_with_callback` 失敗を伝播する。
     pub fn wire_sidebar_events_with_query(root: Element, query: &str) -> Result<(), JsValue> {
-        // イシュー #2074 codex-review P1 是正: `root` は provider を含む
-        // 部分木の任意の祖先を受け付ける契約であり、アプリが `provider`
-        // 要素自身を渡すケースを含む（[`find_first_including_self`] doc
-        // 参照）。`find_first`（子孫のみ）のままだとこのケースで
+        // `root` は provider を含む部分木の任意の祖先を受け付ける契約で
+        // あり、アプリが `provider` 要素自身を渡すケースを含む
+        // （[`find_first_including_self`] doc 参照）。`find_first`
+        // （子孫のみ）のままだとこのケースで
         // provider を発見できず、以降の keydown/pointerdown/tooltip
         // hover/state observer/mobile の配線が丸ごと no-op になる
         // （クリックによる開閉のみ `crate::headless` 側の別経路で動作し、
@@ -1876,9 +1819,9 @@ mod wiring {
             return Ok(());
         }
 
-        // イシュー #2074 Cursor Bugbot 是正: [`wire_keydown`]（Escape 処理）
-        // と [`wire_tooltip_hover`]（pointerover/pointerout/focusin/
-        // focusout）が同一 [`TooltipHoverState`] を共有することで、
+        // [`wire_keydown`]（Escape 処理）と [`wire_tooltip_hover`]
+        // （pointerover/pointerout/focusin/focusout）が同一
+        // [`TooltipHoverState`] を共有することで、
         // Escape 押下時に [`close_open_menu_button_tooltips`] が
         // hover/focus の入力チャネルも明示的にクリアできるようにする
         // （`close_open_menu_button_tooltips` doc 参照）。
@@ -1886,9 +1829,9 @@ mod wiring {
         wire_keydown(&root, hover_state.clone())?;
         wire_pointerdown(&root)?;
 
-        // イシュー #2074 codex-review P1 是正: `wire_sidebar_state_observer`
-        // （`data-state` 属性変異監視）と `wire_mobile`（`childList`/
-        // `subtree` 変異監視）は同一の `collapse_pending` を共有する
+        // `wire_sidebar_state_observer`（`data-state` 属性変異監視）と
+        // `wire_mobile`（`childList`/`subtree` 変異監視）は同一の
+        // `collapse_pending` を共有する
         // （[`apply_mobile_state`] doc「`confirm_collapsed_pending` と
         // `wire_sidebar_state_observer` の連携」節参照。[`wire_sidebar_
         // dispatch`] の catch-up click が `data-state` 属性のみを
@@ -1896,8 +1839,8 @@ mod wiring {
         // だけでは観測できないため）。
         let collapse_pending: Rc<RefCell<HashSet<usize>>> = Rc::new(RefCell::new(HashSet::new()));
 
-        // イシュー #2074 codex-review P1 是正（focused チャネルの構造
-        // 再描画後再同期、[`recheck_menu_button_tooltips`] doc 参照）:
+        // focused チャネルの構造再描画後再同期
+        // （[`recheck_menu_button_tooltips`] doc 参照）:
         // `wire_sidebar_state_observer`/`wire_mobile` にも同一
         // `hover_state` を共有させ、`data-state` 属性変異・`root` 部分木の
         // `childList` 変異のいずれの経路でも `focused` を `document.
@@ -1917,15 +1860,12 @@ mod wiring {
 
     /// trigger/rail クリック（実クリックおよび本モジュールが合成する
     /// click）を [`fandhe_frontend_headless_ui::sidebar::Sidebar`] 自身の
-    /// dispatch へ橋渡しする公開 API（イシュー #2074 codex-review P1
-    /// 是正: `crate::headless::MAPPING_TABLE` へ `(sidebar, trigger)`/
-    /// `(sidebar, rail)` → `"toggle"` を追加しただけでは、`root` へ
-    /// [`crate::headless::wire_headless_events`] を実際に登録する呼び出しが
-    /// どこにも存在せず、trigger/rail のクリックが dispatch へ到達しない
-    /// 構造的欠落があった。モジュール冒頭 doc・`Runtime::wire_sidebar`
-    /// （`crates/wasm-full/src/lib.rs`）の従来の doc コメントが「
-    /// `Self::wire`/`events::wire_events` の既存経路で成立している」と
-    /// 誤って記載していた点も本イシューで是正した。
+    /// dispatch へ橋渡しする公開 API。`crate::headless::MAPPING_TABLE` の
+    /// `(sidebar, trigger)`/`(sidebar, rail)` → `"toggle"` の 2 行だけでは、
+    /// `root` へ [`crate::headless::wire_headless_events`] を実際に登録する
+    /// 呼び出しが無い限り trigger/rail のクリックは dispatch へ到達しない
+    /// （`Runtime::wire_sidebar`〔`crates/wasm-full/src/lib.rs`〕も
+    /// `Self::wire`/`events::wire_events` もこの経路を持たない）。
     ///
     /// # なぜ `Runtime<C>` へ自動配線しないか
     ///
@@ -1950,14 +1890,13 @@ mod wiring {
     /// `Self::hydrate` に渡すアプリ全体の `root` である必要はなく、
     /// provider を含む部分木の任意の祖先でよい）。**ただし `root` 配下
     /// （`root` 自身を含む）の sidebar `provider` はちょうど 1 つで
-    /// なければならない**（イシュー #2074 Cursor Bugbot 是正: 左右 2 枚の
-    /// サイドバーのように複数 provider を含む共有 root を渡すと、下記
+    /// なければならない**（左右 2 枚のサイドバーのように複数 provider を
+    /// 含む共有 root を渡すと、下記
     /// 「複数 provider を含む共有 root を渡さない」節の理由により `Err`
     /// になる。左右それぞれの provider を含む個別の祖先で本関数を 1 回
     /// ずつ呼ぶこと）。
     ///
-    /// # 複数 provider を含む共有 root を渡さない（イシュー #2074
-    /// Cursor Bugbot 是正）
+    /// # 複数 provider を含む共有 root を渡さない
     ///
     /// `crate::headless::wire_headless_events_scoped` の `predicate` は
     /// 解決された part の `(scope, part)` のみを見て、DOM 上のどの
@@ -1972,13 +1911,12 @@ mod wiring {
     /// 1 つでない場合は `Err`（fail-closed）で拒否する。この不変条件が
     /// 保たれる限り、`root` の部分木で解決される sidebar の trigger/rail
     /// は常にその唯一の provider に属すると判定してよいため、click
-    /// リスナー自体は（`provider` 要素へ限定するのではなく）従来どおり
+    /// リスナー自体は（`provider` 要素へ限定するのではなく）
     /// `root` へ付ける（`root` は Sidebar 自身の再描画をまたいで生存する
     /// 安定コンテナである前提を壊さないため。下記実装コメント「click
     /// リスナー自体は…」参照）。
     ///
-    /// # dispatch 対象を自身の trigger/rail に限定する（イシュー #2074
-    /// codex-review P1 是正）
+    /// # dispatch 対象を自身の trigger/rail に限定する
     ///
     /// 上記のとおり `root` 配下に無関係な別コンポーネント（例: Sidebar
     /// content 内の `Collapsible`）が同居しうるため、汎用 API の
@@ -2012,38 +1950,26 @@ mod wiring {
         component: Rc<RefCell<fandhe_frontend_headless_ui::sidebar::Sidebar>>,
         mut on_update: impl FnMut(&fandhe_frontend_headless_ui::sidebar::Sidebar, &Element) + 'static,
     ) -> Result<(), JsValue> {
-        // イシュー #2074 Cursor Bugbot 是正（Shared-root dispatch toggles
-        // every sidebar）: `root` は「provider を含む部分木の任意の
-        // 祖先でよい」という従来の契約のままだと、`Runtime` の単一
-        // mount root のような**複数の** Sidebar `provider` を含む共有
-        // root を渡すケースを区別できない。`crate::headless::
-        // wire_headless_events_scoped` の `predicate` は解決された part
-        // の `(scope, part)` のみを見て、どの DOM 要素（＝どの provider）
-        // が実際にクリックされたかを判別する手段を持たないため、同じ
-        // 共有 root へ 2 回（左右のサイドバーそれぞれに対して）
-        // `wire_sidebar_dispatch` を呼ぶと、一方の trigger クリックが
-        // 両方の登録（＝両方の `component`）へ届いてしまい、無関係な
-        // サイドバーまで連動してトグルする。
+        // `root` 配下（`root` 自身を含む）の sidebar `provider` が
+        // **ちょうど 1 つ**であることを登録時に検証する（0 個・2 個以上は
+        // `Err`、fail-closed: どの provider を対象にすべきか一意に定まらない
+        // 誤配線を暗黙に受理しない。doc「複数 provider を含む共有 root を
+        // 渡さない」節参照）。
         //
-        // 対処として、`root` 配下（`root` 自身を含む）の sidebar
-        // `provider` が**ちょうど 1 つ**であることを登録時に検証する
-        // （0 個・2 個以上は `Err`、fail-closed: どの provider を対象に
-        // すべきか一意に定まらない誤配線を暗黙に受理しない）。
+        // click リスナー自体は（`provider` 要素にではなく）`root` へ付ける。
+        // `root` が「ちょうど 1 つの provider を含む」という上記の不変条件は、
+        // この Sidebar 自身の `on_update` が自分の部分木を再描画しても
+        // アプリが `root` 自体を破棄しない限り再描画をまたいで保たれるため、
+        // `root` の部分木で解決される sidebar の trigger/rail は常にその
+        // 唯一の provider に属すると判定してよい（別途 provider の DOM
+        // 参照を保持して再比較する必要がない）。
         //
-        // click リスナー自体は（`provider` 要素にではなく）従来どおり
-        // `root` へ付ける。`root` が「ちょうど 1 つの provider を含む」
-        // という上記の不変条件は、この Sidebar 自身の `on_update` が
-        // 自分の部分木を再描画してもアプリが `root` 自体を破棄しない
-        // 限り再描画をまたいで保たれるため、`root` の部分木で解決される
-        // sidebar の trigger/rail は常にその唯一の provider に属すると
-        // 判定してよい（別途 provider の DOM 参照を保持して再比較する
-        // 必要がない）。`provider` 要素自身に listener を付けると、
-        // モジュール doc「click 合成で完結させる設計」の構造フォール
-        // バック再描画（`provider` 要素自体が新しいノードへ差し替わる）
-        // で listener ごと失われ、以後の trigger/rail クリックが
+        // `provider` 要素自身に
+        // listener を付けると、モジュール doc「click 合成で完結させる設計」
+        // の構造フォールバック再描画（`provider` 要素自体が新しいノードへ
+        // 差し替わる）で listener ごと失われ、以後の trigger/rail クリックが
         // dispatch へ一切届かなくなる（`root` は再描画をまたいで生存する
-        // 安定コンテナである前提を壊す、イシュー #2074 レビュー時に
-        // 発見した回帰）。
+        // 安定コンテナである前提を壊す）。
         if query_all_including_self(&root, PROVIDER_SELECTOR).len() != 1 {
             return Err(JsValue::from_str(
                 "sidebar: wire_sidebar_dispatch requires exactly one sidebar provider under \
@@ -2052,26 +1978,10 @@ mod wiring {
             ));
         }
 
-        // イシュー #2074 codex-review P1 是正: `crate::headless::
-        // wire_headless_component`（内部の `wire_headless_events`）は
-        // `root` の部分木全体に対して `crate::headless::MAPPING_TABLE`
-        // 全行を対象にクリックを解決する。Sidebar の content 内にネスト
-        // した無関係な別コンポーネント（例: `Collapsible`）の trigger も
-        // Disclosure 語彙の `"toggle"` を共有するため、これをそのまま
-        // `component`（この Sidebar インスタンス）の dispatch へ渡すと、
-        // 子部品のクリックで Sidebar 自身が誤って開閉してしまう
-        // （`crate::headless::wire_headless_events` は解決に成功した
-        // click で `stop_propagation` するため、アプリ側の他の配線
-        // （`data-action` ベース等）への配送も遮断される）。
-        //
-        // このため、汎用 API ではなく `crate::headless::
-        // wire_headless_events_scoped` を用い、解決された part が
-        // `data-scope="sidebar"` かつ `data-part` が `trigger`/`rail`
-        // である場合のみ dispatch へ渡す（`crate::headless::
-        // action_from_parts_scoped` は最初に解決可能だった part にのみ
-        // この述語を適用するため、より内側にある無関係な部品の trigger が
-        // 先に解決された場合はそこで打ち切られ、外側の Sidebar 自身の
-        // trigger/rail へフォールバックして誤 dispatch することもない）。
+        // 汎用 API ではなく `crate::headless::wire_headless_events_scoped`
+        // を用い、解決された part が `data-scope="sidebar"` かつ
+        // `data-part` が `trigger`/`rail` の場合のみ dispatch へ渡す
+        // （doc「dispatch 対象を自身の trigger/rail に限定する」節参照）。
         let wired_root = root.clone();
         let reconcile_root = root.clone();
         crate::headless::wire_headless_events_scoped(
@@ -2095,24 +2005,21 @@ mod wiring {
             },
         )?;
 
-        // イシュー #2074 codex-review P1 是正: `wire_mobile`（
-        // `wire_sidebar_events`/`wire_sidebar_events_with_query` 経由、
+        // `wire_mobile`（`wire_sidebar_events`/`wire_sidebar_events_with_query`
+        // 経由、
         // `Runtime::mount`/`Runtime::hydrate` から自動実行）の初回
         // `apply_mobile_state` 呼び出しは、本関数（アプリが個別に呼ぶ
         // オプトイン API）による dispatch 登録より**先**に走り得る。
         // その初回呼び出しがモバイル進入時の折りたたみとして合成する
-        // click（`click_trigger_or_rail`）は、まだ dispatch が
-        // 登録されていないため headless-ui の `Sidebar` 状態へ一切
-        // 届かず失われる（本関数直前の `Ok(())` 早期 return する
-        // 経路は無いため、合成 click 自体は起きるが誰も処理しない）。
+        // click（`click_trigger_or_rail`）は、まだ dispatch が登録されて
+        // いないため headless-ui の `Sidebar` 状態へ一切届かず失われる。
         // 結果、DOM 上は `data-mobile` が付いた状態のまま
         // `data-state="expanded"` が取り残され、モバイル進入時に
         // collapsed へ寄せる契約に反する。
         //
         // 対処として、dispatch 登録が完了した直後にもう一度現在の
-        // DOM 状態（`data-mobile`・`data-state`）を確認し、上記の
-        // 取りこぼしパターン（モバイルなのに `expanded` のまま）が
-        // 残っていれば、ここで追いつき用の click を合成する
+        // DOM 状態（`data-mobile`・`data-state`）を確認し、モバイルなのに
+        // `expanded` のままなら追いつき用の click を合成する
         // （[`should_collapse_on_enter_mobile`] と同一の判定関数を
         // 再利用: 「モバイルであり、かつ expanded であること」を見る
         // だけで、遷移エッジかどうかは問わない — 本関数は 1 回しか
@@ -2122,17 +2029,15 @@ mod wiring {
         // collapsed であれば no-op（`should_collapse_on_enter_mobile` が
         // 偽を返す）で、正常に折りたたみ済みだったケースを誤って
         // 再トグルすることはない。
-        // イシュー #2074 Cursor Bugbot 是正（Catch-up collapse inspects
-        // only the first provider）: 上記の「`root` 配下の provider は
-        // ちょうど 1 つ」検証により、`find_first_including_self` が
-        // 返す provider は常に本関数が対象とする唯一の provider と
-        // 一致することが保証されている（`root` が複数 provider を含む
-        // 共有祖先だった場合は、この検証で既に `Err` として早期
-        // returnしているため、ここに到達する時点で曖昧性は無い）。
         //
-        // イシュー #2074 codex-review P1 再指摘（この読み取りが兄弟
-        // Sidebar の再描画で偽陰性になり得る）と本関数直下の読み取りの
-        // 役割分担: この 1 回限りの DOM 属性読み取りは「dispatch 登録後
+        // 上記の「`root` 配下の provider はちょうど 1 つ」検証により、
+        // `find_first_including_self` が返す provider は常に本関数が
+        // 対象とする唯一の provider と一致することが保証されている
+        // （`root` が複数 provider を含む共有祖先だった場合は、この検証で
+        // 既に `Err` として早期 return しているため、ここに到達する時点で
+        // 曖昧性は無い）。
+        //
+        // この 1 回限りの DOM 属性読み取りは「dispatch 登録後
         // 何も DOM 変異が起きないケース」（`wire_mobile` の
         // `MutationObserver`/`change` はいずれもイベント駆動であり、
         // それらを一切トリガーしない静かな状態では再試行の機会が無い）を

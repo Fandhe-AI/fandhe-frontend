@@ -1,13 +1,12 @@
 //! Splitter（`fandhe-frontend-headless-ui` `splitter` モジュール）の矢印
-//! キーリサイズ配線（イシュー #1074、親トラッキング #1058 配下の keynav
-//! 拡充シリーズ #1070/#1071/#1073 に続く）。
+//! キーリサイズ配線（イシュー #1074、親トラッキング #1058）。
 //!
 //! `crates/headless-ui/src/splitter.rs` は Root/Panel/ResizeTrigger/
 //! ResizeTriggerIndicator の anatomy と `SplitterAction::{Increment,
 //! Decrement, SetToMin, SetToMax}`（dispatch 名 `"increment"`/
 //! `"decrement"`/`"home"`/`"end"`）を提供する一方、実際のキーボード操作 DOM
 //! 配線は同モジュール冒頭 rustdoc「スコープ外」節が明記するとおり本クレート
-//! （wasm 層）の後続責務とされていた。本モジュールがその配線を実装する。
+//! （wasm 層）の責務であり、本モジュールがその配線を実装する。
 //!
 //! # `aria-valuenow` を直接書き換えない設計判断
 //!
@@ -22,8 +21,8 @@
 //! 回転・`aria-valuenow` 更新と同じ責務分離、`angle_slider.rs` モジュール doc
 //! 参照）。この委譲先は `crate::lib::Runtime::wire_splitter` が
 //! `crate::lib::Runtime::wire` の返す閉包をそのまま `on_action` として
-//! `wire_splitter_events` へ渡すことで実装済み（イシュー #1996。
-//! `wire_angle_slider` と同型）。ただし `aria-valuenow` 等の属性自体が
+//! `wire_splitter_events` へ渡すことで実装されている
+//! （`wire_angle_slider` と同型）。ただし `aria-valuenow` 等の属性自体が
 //! dispatch 後に更新されるにはアプリ側が `bind_attr_tokens` で
 //! `data-bind-attr` を明示付与している必要がある（`wire_splitter` の
 //! rustdoc 参照。`RESIZE_TRIGGER_RESERVED` に `data-bind-attr` は含まれない
@@ -208,9 +207,8 @@ mod wiring {
     /// dispatch が構造フォールバックを誘発して resize-trigger ごと
     /// 差し替えた場合は [`restore_trigger_focus`] で再描画後の同じ
     /// resize-trigger へフォーカスを戻し、連続した矢印キー操作が
-    /// 途切れないようにする（イシュー #1996 codex-review P1 是正、
-    /// `angle_slider::wiring::handle_keydown`/`restore_thumb_focus` と
-    /// 同型）。
+    /// 途切れないようにする（`angle_slider::wiring::handle_keydown`/
+    /// `restore_thumb_focus` と同型）。
     fn handle_keydown(
         root: &Element,
         event: &Event,
@@ -282,33 +280,33 @@ mod wiring {
         restore_trigger_focus(root, target_element, key.as_ref());
     }
 
-    /// 再描画をまたいで同じ resize-trigger を再解決するための識別子
-    /// （イシュー #1996 codex-review P1 是正）。
+    /// 再描画をまたいで同じ resize-trigger を再解決するための識別子。
     ///
     /// 構造フォールバック（[`crate::Runtime::rerender_subtree`]）は
     /// `state.view()` から DOM を作り直すため、要素参照も要素の同一性も
-    /// 再描画をまたいで保持できない。当初は Splitter Root の `id` と
-    /// document 順序（trigger index）の組をフォールバック識別子にして
-    /// いたが、(1) 再解決時に `collect_own_resize_triggers` と同じ
-    /// 所有権フィルタを適用しておらず、ネストした Splitter が存在すると
-    /// 別の Splitter の resize-trigger を index 経由で誤って再解決し得た、
-    /// (2) headless-ui の [`fandhe_frontend_headless_ui::splitter::root`]/
+    /// 再描画をまたいで保持できない。Splitter Root の `id` と document
+    /// 順序（trigger index）の組は、(1) 再解決時に
+    /// `collect_own_resize_triggers` と同じ所有権フィルタを適用しないと、
+    /// ネストした Splitter が存在するとき別の Splitter の resize-trigger
+    /// を index 経由で誤って再解決し得る、(2) headless-ui の
+    /// [`fandhe_frontend_headless_ui::splitter::root`]/
     /// [`fandhe_frontend_headless_ui::splitter::resize_trigger`] はいずれも `id`
     /// 自動付与も必須付与もしないため、Root/resize-trigger に `id` を
     /// 付けない標準構成ではフォールバック自体が成立せずキーボード操作が
-    /// 構造フォールバック 1 回で途切れていた（codex-review P1 x2 是正）。
+    /// 構造フォールバック 1 回で途切れるため、フォールバック識別子に
+    /// 採用しない。
     ///
     /// resize-trigger は [`fandhe_frontend_headless_ui::splitter::resize_trigger`]
     /// が必須引数 `leading_id`/`trailing_id`（隣接パネルの `id`。
     /// [`fandhe_frontend_headless_ui::splitter::panel`] も `id` を必須で受け取るため
     /// 常に存在する）から `aria-controls="<leading_id> <trailing_id>"`
-    /// （空白区切り）を常に出力する。当初は同じペアから生成される
-    /// `data-id="<leading_id>:<trailing_id>"`（コロン区切り）を識別子に
-    /// 採用していたが、パネル `id` 自体にコロンを含められるため一意性が
-    /// 保証されなかった（例: ペア `(a:b, c)` と `(a, b:c)` はどちらも
-    /// `data-id="a:b:c"` に一致する。codex-review P1 是正）。HTML の `id`
-    /// 属性値は空白文字を含められない仕様（HTML Standard `id` 属性の
-    /// 制約）ため、`aria-controls` の空白区切りペアはこの種の衝突が
+    /// （空白区切り）を常に出力する。同じペアから生成される
+    /// `data-id="<leading_id>:<trailing_id>"`（コロン区切り）は、パネル
+    /// `id` 自体にコロンを含められるため一意性が保証されず識別子に採用
+    /// しない（例: ペア `(a:b, c)` と `(a, b:c)` はどちらも
+    /// `data-id="a:b:c"` に一致する）。HTML の `id` 属性値は空白文字を
+    /// 含められない仕様（HTML Standard `id` 属性の制約）ため、
+    /// `aria-controls` の空白区切りペアはこの種の衝突が
     /// 構造的に起こり得ない（ネストした Splitter 同士でも `leading_id`/
     /// `trailing_id` の組が重複しない限り一意）。
     #[derive(Clone)]
@@ -327,8 +325,7 @@ mod wiring {
     /// 持つため（headless-ui `resize_trigger` の契約、[`TriggerKey`] doc
     /// 参照）、`is_resize_trigger` 判定を通過した呼び出し元では実質的に
     /// 必ず `Some` を返す。属性が欠落した想定外の DOM のみ `None`
-    /// （fail-closed、呼び出し側はフォーカス復元を行わず本 PR 以前と同じ
-    /// 挙動へフォールバックする）。
+    /// （fail-closed、呼び出し側はフォーカス復元を行わない）。
     fn trigger_key(target_element: &Element) -> Option<TriggerKey> {
         let own_id = target_element.id();
         if !own_id.is_empty() {
@@ -388,8 +385,7 @@ mod wiring {
 
     /// keydown の dispatch 後、resize-trigger が構造フォールバックで
     /// detach されていた場合に再描画後の同じ resize-trigger へフォーカスを
-    /// 戻す（イシュー #1996 codex-review P1 是正、
-    /// `angle_slider::wiring::restore_thumb_focus` と同型）。
+    /// 戻す（`angle_slider::wiring::restore_thumb_focus` と同型）。
     ///
     /// 復元は以下の条件をすべて満たす場合に限る（fail-closed）:
     ///
