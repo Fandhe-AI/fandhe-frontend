@@ -1,93 +1,65 @@
-//! `feature-side-heading-grid` block（イシュー #2767。親トラッキング
-//! #2730「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（マーケティング A）
-//! に属する）。左の狭い列に見出し・説明を置き、右の広い列に 2 列の
-//! feature グリッドを並べる定番の feature セクションの合成例（
-//! `feature-expand`/`feature-alternating-rows` に続く Marketing / Feature
-//! カテゴリの 4 件目）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（対応表 ID は主参照 R0941（基準形: 見出し 2 列 +
-//! 大アイコン 2×2）と、集約元の R0101・R0475・R0943 のみを記す）。
+//! `feature-side-heading-grid` block。左の狭い列に見出し・説明を置き、右の広い列に 2 列の feature グリッドを並べる
+//! 定番の feature セクションの合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （対応表 ID は主参照 R0941（基準形: 見出し 2 列 + 大アイコン 2×2）と、集約元の R0101・R0475・R0943 のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `icon` の 4 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `icon` の 4 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `card`（枠付きカード）は使用部品に含まれないため、R0475 のカード枠は
-//! 持ち込まない。
+//! `card`（枠付きカード）は使用部品に含まれないため、R0475 のカード枠は持ち込まない。
 //!
 //! # 2 つの形を縦に並べる
 //!
-//! イシューが挙げる 4 件の参照は「アイコン付き 4 件の 2×2」（R0941 基準形
-//! と R0101）と「チェック付き 6〜8 件の 2 列」（R0475 と R0943）の 2 系統
-//! に分かれる。`content-split-image` と同じ判断で、この 2 形を 1 つの
-//! Demo へ縦に並べて提示し、差分を Demo 自体から読み取れるようにする
-//! （原案差分メモにも要約を残す）。
+//! 4 件の参照は「アイコン付き 4 件の 2×2」（R0941 基準形と R0101）と「チェック付き 6〜8 件の 2 列」
+//! （R0475 と R0943）の 2 系統に分かれる。`content-split-image` と同じく 2 形を 1 つの Demo へ縦に並べ、
+//! 差分を Demo から読み取れるようにする（原案差分メモにも要約を残す）。
 //!
-//! - **形 A（R0941 基準形）**: 装飾アイコン + 項目見出し（H4）+ 説明の
-//!   4 件を 2×2 で並べる。
-//! - **形 B（R0475/R0943 系）**: チェックマーク + 項目名 + 説明の 6 件を
-//!   2 列で並べる。R0943 の 8 件は R0475 と揃えて 6 件へ統一する（原案
-//!   差分メモ参照）。
+//! - **形 A（R0941 基準形）**: 装飾アイコン + 項目見出し（H4）+ 説明の 4 件を 2×2 で並べる。
+//! - **形 B（R0475/R0943 系）**: チェックマーク + 項目名 + 説明の 6 件を 2 列で並べる。
+//!   R0943 の 8 件は R0475 に揃えて 6 件へ統一する（原案差分メモ参照）。
 //!
-//! 形 A・形 B の間に区切り線は入れない（`separator` は使用部品に含まれ
-//! ないため、`gap` だけで区切る）。
+//! 形 A・B の間に区切り線は入れず（`separator` は使用部品に含まれない）、`gap` だけで区切る。
 //!
 //! # アイコンを装飾扱いにする理由
 //!
-//! 形 A の大アイコン・形 B のチェックはいずれも [`IconProps::label`] を
-//! `None`（装飾）にする。形 A のアイコンは項目見出し・説明が既に意味を
-//! 伝えており、アイコン自体が持つ意味は視覚的な強調のみである。形 B の
-//! チェックは全項目が一様にチェック済みであり、チェックの有無で
-//! 対応/非対応を区別する `comparison_split_table` とは異なり意味を
-//! 持たない箇条マーカーである。したがって両方とも装飾用途（
-//! `aria-hidden="true"`）として扱い、`role="img"`/`aria-label` は付けない。
+//! 形 A の大アイコン・形 B のチェックはいずれも [`IconProps::label`] を `None`（装飾、`aria-hidden="true"`）にし、
+//! `role="img"`/`aria-label` は付けない。形 A のアイコンは見出し・説明が意味を伝えており視覚的な強調のみ、
+//! 形 B のチェックは全項目が一様で、有無で対応/非対応を区別する `comparison_split_table` と異なり意味を持たない箇条マーカーである。
 //!
 //! # ブレークポイントに 40rem（sm 相当）と 64rem（lg）を使う理由
 //!
-//! グリッド列は幅 40rem（sm 相当）以上で 1 列から 2 列へ切り替える。
-//! セクション全体の 5 列 grid（見出し列 2:グリッド列 3）への切り替えは
-//! `content-split-image`/`feature-alternating-rows` と同じ判断で
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）のリテラル値を [`LAYOUT_CSS`] へ直書きする（テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため）。
-//! lg 未満はセクション全体が縦積み（flex column）のままで、見出し列の
-//! 下にグリッド列が続く。
+//! グリッド列は幅 40rem（sm 相当）以上で 1 列から 2 列へ切り替える。セクション全体の 5 列 grid
+//! （見出し列 2:グリッド列 3）への切り替えは `content-split-image`/`feature-alternating-rows` と同じく
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）のリテラルを [`LAYOUT_CSS`] へ直書きする
+//! （`@media` 内ではテーマの breakpoint トークンが解決できない）。lg 未満は flex column のまま、見出し列の下にグリッド列が続く。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge`/`heading::heading`/`styled_text::text`/`icon::icon` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-feature-side-heading-grid-*` 属性で渡す。素の `div` には
-//! `class` がそのまま効くため、それらは
-//! `.blocks-feature-side-heading-grid-*` クラスセレクタを使う。レイアウト
-//! root の class（`blocks-feature-side-heading-grid-layout`）は
-//! [`Block::demo_class`]（`blocks-feature-side-heading-grid`）とは意図的に
-//! 別名にする（先行 block で得た Bugbot 教訓の踏襲）。
+//! `badge::badge`/`heading::heading`/`styled_text::text`/`icon::icon` は `drop_class_attr` で `attrs` の `class` を
+//! 黙って除去するため、スタイルフックは `data-blocks-feature-side-heading-grid-*` 属性で渡す。素の `div` は
+//! `.blocks-feature-side-heading-grid-*` クラスセレクタを使う。レイアウト root の class
+//! （`blocks-feature-side-heading-grid-layout`）は [`Block::demo_class`]（`blocks-feature-side-heading-grid`）と
+//! 意図的に別名にする（`content-split-image` 等と同じ判断）。
 //!
-//! `styled_text::text` の recipe（詳細度 (0,2,0)）に確実に勝つため、
-//! margin 等の上書きは `[data-scope="text"][data-part="root"][data-blocks-
-//! feature-side-heading-grid-*]` の 3 セレクタ構成（詳細度 (0,3,0)）で
-//! 行う（`content-split-image`/`feature-alternating-rows` と同型の判断）。
+//! `styled_text::text` の recipe（詳細度 (0,2,0)）に勝つため、margin 等の上書きは
+//! `[data-scope="text"][data-part="root"][data-blocks-feature-side-heading-grid-*]` の 3 セレクタ構成
+//! （詳細度 (0,3,0)）で行う（`content-split-image`/`feature-alternating-rows` と同型）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3` にする（形 A・形 B それぞれが独立した H3 を 1 つ
-//! 持つ）。各項目の見出しはそれより 1 段下げて `HeadingLevel::H4` にする。
+//! ページ側が `## Demo` で `h2` を出すため、セクション見出しは `HeadingLevel::H3`（形 A・形 B それぞれが独立した
+//! H3 を 1 つ持つ）。各項目の見出しは 1 段下げて `HeadingLevel::H4`。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # `<form>` を持たない・画像を持たない・id を使わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は仕様上持たないため `dummy_assets` は import しない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。文言はすべて架空のもの
+//! （実企業名・実クレデンシャル・PII を含まない）。画像は仕様上持たないため `dummy_assets` は import しない。
 //! `id` 属性は一切使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -428,8 +400,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`content-split-image`/`feature-alternating-rows` と同じ回帰）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節参照）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

@@ -1,76 +1,53 @@
-//! `feature-expand` block（イシュー #2549。親 #2530「Phase 7: Motion+
-//! 部品化」→ #2476「Motion/Motion+ 参照アニメーション充実」配下、Motion+
-//! `sections/bento-grids` に相当する合成例で、`crate::blocks` モジュール doc
-//! の契約を `bento-staggered` に続いて 11 件目に実装する。両 block は同じ
-//! Motion+ セクションの異なる 2 パターン（scroll-driven stagger /
-//! hover-expand）を再現する）。
+//! `feature-expand` block（Motion+ `sections/bento-grids` に相当する合成例）。
+//! `bento-staggered` と同じ Motion+ セクションの異なるパターン
+//! （`bento-staggered` は scroll-driven stagger、本 block は hover-expand）を再現する。
 //!
 //! # 使用部品
 //!
-//! `card`（各機能カード）+ `icon`（装飾アイコン）+ `button`（詳細リンク風
-//! CTA）を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `card`（各機能カード）+ `icon`（装飾アイコン）+ `button`（詳細リンク風 CTA）を合成する（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # hover 配線を新設しない（CSS のみで実装する）理由
 //!
-//! `docs/design/motion-reference-adoption-policy.md` §4 は hover を A 群
-//! （CSS `:hover` で足りる大半のケース）に分類し「既存実装済みの範囲のみで
-//! 新規配線を追加しない」と定める。本 block はマウス操作の hover に加え
-//! キーボード操作の `:focus-within`（後述）を CSS だけで扱い、
-//! `fandhe-frontend-wasm-full`/`fandhe-frontend-animation` への新規配線を
-//! 一切行わない。
+//! `docs/design/motion-reference-adoption-policy.md` §4 は hover を A 群（CSS `:hover` で足りる大半のケース）に
+//! 分類し「既存実装済みの範囲のみで新規配線を追加しない」と定める。本 block は hover と、キーボード操作の
+//! `:focus-within`（後述）を CSS だけで扱い、`fandhe-frontend-wasm-full`/`fandhe-frontend-animation` へ
+//! 新規配線を行わない。
 //!
 //! # `content_height.rs`（wasm-full）を使わず `grid-template-rows: 0fr → 1fr`
 //! を使う理由
 //!
-//! `fandhe-frontend-wasm-full` の `content_height.rs` は JS ランタイム機構
-//! （実測 `scrollHeight` を CSS カスタムプロパティへ書く hydration 配線）
-//! であり、docs サイトは無 JS 前提（`crates/docs-site/tests/
-//! no_js_contract.rs`）でハイドレーションを一切行わないため、文字通り
-//! 再利用できない。代わりに `height: auto` への遷移不能問題を JS 計測なし
-//! で解く標準テクニック（`grid-template-rows: 0fr` → `1fr` の
-//! `transition`）を使う。子要素へ `min-height: 0` を明示するのは、grid
-//! item の既定 `min-height: auto`（コンテンツの内在サイズを下回らない）に
-//! よって `0fr` の収縮が効かなくなるのを避けるため。
+//! `fandhe-frontend-wasm-full` の `content_height.rs` は実測 `scrollHeight` を CSS カスタムプロパティへ書く JS ランタイム機構で、
+//! 無 JS 前提の docs サイト（`crates/docs-site/tests/no_js_contract.rs`）では使えない。代わりに JS 計測なしで
+//! `height: auto` へ遷移できる `grid-template-rows: 0fr` → `1fr` の `transition` を使う。子要素の
+//! `min-height: 0` は、grid item の既定 `min-height: auto` が `0fr` の収縮を妨げるのを避けるため。
 //!
 //! # reduced-motion の個別対応が不要な理由（`bento-staggered` との対比）
 //!
-//! `bento-staggered` の `animation-timeline`/`animation-range` は
-//! `crate::theme::Theme::to_css` の既定 reduced-motion 対応（`--fandhe-
-//! motion-duration-*` トークンの 0ms 化）では止められないため個別
-//! `@media (prefers-reduced-motion: reduce)` が必須だった
-//! （`bento_staggered` モジュール doc 参照）。一方本 block の遷移 duration
-//! は `var(--fandhe-motion-duration-normal)` トークン参照そのものであり、
-//! `Theme::to_css` の既定出力が同トークンを一括 0ms 化するため追加の
-//! `@media` は不要である。
+//! `bento-staggered` の `animation-timeline`/`animation-range` は `crate::theme::Theme::to_css` の既定
+//! reduced-motion 対応（`--fandhe-motion-duration-*` トークンの 0ms 化）では止められず、個別
+//! `@media (prefers-reduced-motion: reduce)` が必須だった（`bento_staggered` モジュール doc 参照）。本 block の遷移
+//! duration は `var(--fandhe-motion-duration-normal)` 参照そのもので、同トークンが一括 0ms 化されるため追加の `@media` は不要。
 //!
 //! # `button` を各カードへ必ず配置する理由（キーボード到達性）
 //!
-//! `:hover` のみでは非マウス操作者（キーボード操作者・スクリーンリーダー
-//! 利用者）が展開内容へ到達できない。各カードへ [`button::button`]
-//! （`Ghost` variant、`type="button"` のまま送信先を持たない）を必ず含め、
-//! `:focus-within` の対象にする（[`LAYOUT_CSS`] のセレクタ参照）。展開/
-//! 非展開いずれの状態でも「extra」領域の内容は DOM 上に常在し
-//! `aria-hidden`/`hidden` で隠していないため、スクリーンリーダー利用者は
-//! 視覚状態に関わらず全文を読み取れる。
+//! `:hover` のみでは非マウス操作者（キーボード操作者・スクリーンリーダー利用者）が展開内容へ到達できない。各カードへ [`button::button`]（`Ghost` variant、
+//! `type="button"` のまま送信先を持たない）を必ず含め、`:focus-within` の対象にする（[`LAYOUT_CSS`] のセレクタ参照）。
+//! 展開/非展開いずれでも「extra」領域は DOM 上に常在し `aria-hidden`/`hidden` で隠さないため、
+//! スクリーンリーダー利用者は視覚状態に関わらず全文を読める。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。機能名・説明文はすべて架空のものであり、実企業名・実サービス
-//! 名・実クレデンシャル・PII を含まない。ボタンは `type="button"` のまま
-//! 送信先を持たない静的な合成例であり、実際の遷移処理は利用者自身の
-//! Rust コードで実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。機能名・説明文はすべて架空
+//! （実企業名・実サービス名・実クレデンシャル・PII を含まない）。ボタンは `type="button"` のまま送信先を持たず、
+//! 実際の遷移は利用者自身の Rust コードで実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `card::root`/`button::button` は `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有スタイルは
-//! `data-blocks-feature-expand-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性
-//! セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
-//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
-//! `card::header`/`title`/`description`/`body`（variant を持たず `attrs`
-//! をそのまま連結する）と素の `div` には `class` がそのまま効くため、
-//! それらは従来どおりクラスセレクタを使う。
+//! `card::root`/`button::button` は `drop_class_attr` で `attrs` の `class` を黙って除去するため、スタイルは
+//! `data-blocks-feature-expand-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する
+//! （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。
+//! `card::header`/`title`/`description`/`body`（variant を持たず `attrs` をそのまま連結する）と素の `div` は
+//! `class` がそのまま効くため、クラスセレクタを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

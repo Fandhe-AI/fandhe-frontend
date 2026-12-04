@@ -1,98 +1,70 @@
-//! `feature-alternating-rows` block（イシュー #2763。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（マーケティング A）に
-//! 属する。中央寄せのセクション見出しの下に「テキスト列 + 横長画像列」の
-//! 行を積み、偶数行で左右を入れ替える feature セクションの合成例（
-//! `feature-expand` に続く Marketing / Feature カテゴリの 2 件目）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（対応表 ID
-//! は R1159（基準形）と R1156 のみを記す）。
+//! `feature-alternating-rows` block。中央寄せのセクション見出しの下に「テキスト列 + 横長画像列」の行を積み、
+//! 偶数行で左右を入れ替える feature セクションの合成例。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（対応表 ID は R1159（基準形）と R1156 のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `image` / `separator` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `badge` / `heading` / `text` / `image` / `separator` の 5 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `icon` / `button` は使用しない（イシュー本文の使用部品一覧に含まれない
-//! ため）。
+//! `icon` / `button` は想定する使用部品の一覧に含まれないため使わない。
 //!
 //! # 2 参照を 1 形へ統合する
 //!
-//! イシューが挙げる 2 件の参照（R1159 の中央寄せ見出し + 左右交互配置、
-//! R1156 の eyebrow + 見出し + 行群の上の罫線 + テキスト/横長画像の 3 行
-//! 構成）は、`content-split-image` のように 2 形を並記するのではなく
-//! **1 つの Demo へ統合**する。基準形は R1159（左右交互）とし、R1156 由来
-//! の要素（3 行構成・行の上の罫線・eyebrow）を取り込む。R1156 の「行の
-//! 左右は固定」「見出しは左寄せ」との差分は原案差分メモで説明する。
+//! R1159（中央寄せ見出し + 左右交互配置）と R1156（eyebrow + 見出し + 行群の上の罫線 + テキスト/横長画像の 3 行）は
+//! `content-split-image` のように並記せず **1 つの Demo へ統合**する。基準形は R1159 で、R1156 由来の要素
+//! （3 行構成・行の上の罫線・eyebrow）を取り込む。R1156 の「行の左右は固定」「見出しは左寄せ」との差分は原案差分メモで説明する。
 //!
 //! # DOM 順はテキスト → 画像（左右入れ替えは grid 配置だけで行う）
 //!
-//! 各行の DOM 順は常にテキスト → 画像で固定する（読み上げ順を変えない）。
-//! lg（64rem）未満は `.blocks-feature-alternating-rows-row` が flex column
-//! のためテキストの下に画像が来る。lg 以上では 12 列 grid の
-//! `grid-column` 指定だけで左右を入れ替え、DOM 順自体は変えない。参照元が
-//! 用いる `column-reverse`（狭い幅で画像が上）は採らない（原案差分メモ
-//! 参照）。
+//! DOM 順は常にテキスト → 画像（読み上げ順を変えない）。lg（64rem）未満は `.blocks-feature-alternating-rows-row`
+//! が flex column でテキストの下に画像が来る。lg 以上は 12 列 grid の `grid-column` だけで左右を入れ替える。
+//! 参照元の `column-reverse`（狭い幅で画像が上）は採らない（原案差分メモ参照）。
 //!
 //! # 偶数行を Rust 側の data 属性で示す（`nth-child` を使わない理由）
 //!
-//! 偶数行の判定は CSS の `:nth-child(even)` ではなく、Rust 側で組み立てる
-//! 時点で `data-blocks-feature-alternating-rows-reverse` 属性を付与する
-//! ことで表す。各行の直前に罫線（[`separator::separator`]）を独立要素
-//! として挿む構成のため、`.blocks-feature-alternating-rows-row` 同士は
-//! CSS 上の兄弟ではなく罫線を挟んだ非連続要素になり、`nth-child` による
-//! 偶奇判定は行の実際の並び順とずれる。Rust 側の `ROWS` イテレーション時に
-//! 添字の偶奇を直接属性へ落とす方が、実装の意図（何行目が入れ替わるか）を
-//! HTML から機械的に読み取れる点でも優れる。
+//! 各行の直前に罫線（[`separator::separator`]）を独立要素として挿むため、行同士は CSS 上の兄弟ではなく
+//! `:nth-child(even)` の偶奇が実際の並びとずれる。そこで `ROWS` の添字の偶奇を
+//! `data-blocks-feature-alternating-rows-reverse` 属性へ直接落とす（何行目が入れ替わるかを HTML から読み取れる）。
 //!
 //! # ブレークポイントに lg（64rem）を使う理由
 //!
-//! `content-split-image`/`content-columns-screenshot` と同じ判断で、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）のリテラル値を [`LAYOUT_CSS`] へ直書きする（テーマの
-//! breakpoint トークンは `@media` 条件式の中では解決できないため）。
+//! `content-split-image`/`content-columns-screenshot` と同じく、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]
+//! （1024px = 64rem）のリテラルを [`LAYOUT_CSS`] へ直書きする（`@media` 内ではテーマの breakpoint トークンが解決できない）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge` / `heading::heading` / `styled_text::text` /
-//! `image::image` / `separator::separator` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-feature-alternating-rows-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の
-//! `div` には `class` がそのまま効くため、それらは
-//! `.blocks-feature-alternating-rows-*` クラスセレクタを使う。レイアウト
-//! root の class（`blocks-feature-alternating-rows-layout`）は
-//! [`Block::demo_class`]（`blocks-feature-alternating-rows`）とは意図的に
-//! 別名にする（`content-split-image` と同じ Bugbot 教訓の回避）。
+//! `badge::badge` / `heading::heading` / `styled_text::text` / `image::image` / `separator::separator` は
+//! `drop_class_attr` で `attrs` の `class` を黙って除去するため、スタイルフックは
+//! `data-blocks-feature-alternating-rows-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。
+//! 素の `div` は `.blocks-feature-alternating-rows-*` クラスセレクタを使う。レイアウト root の class
+//! （`blocks-feature-alternating-rows-layout`）は [`Block::demo_class`]（`blocks-feature-alternating-rows`）と
+//! 意図的に別名にする（`content-split-image` と同じ判断）。
 //!
 //! # 詳細度の罠（`text`/`image` recipe への勝ち方）
 //!
-//! `styled_text::text`・`image::image` の recipe（詳細度 (0,2,0)）に確実に
-//! 勝つため、上書きは `[data-scope="text"][data-part="root"][data-blocks-
-//! feature-alternating-rows-*]` / `[data-scope="image"][data-part="root"]
-//! [data-blocks-feature-alternating-rows-image]` の 3 セレクタ構成（詳細度
-//! (0,3,0)）で行う（`content-split-image` と同型の判断）。
+//! `styled_text::text`・`image::image` の recipe（詳細度 (0,2,0)）に勝つため、上書きは
+//! `[data-scope="text"][data-part="root"][data-blocks-feature-alternating-rows-*]` /
+//! `[data-scope="image"][data-part="root"][data-blocks-feature-alternating-rows-image]` の
+//! 3 セレクタ構成（詳細度 (0,3,0)）で行う（`content-split-image` と同型）。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3` にする。各行見出しはそれより 1 段下げて
-//! `HeadingLevel::H4` にする（`content-split-image` と同じ判断の階層版）。
+//! ページ側が `## Demo` で `h2` を出すため、セクション見出しは `HeadingLevel::H3`、各行見出しはそれより
+//! 1 段下げて `HeadingLevel::H4`（`content-split-image` と同じ判断の階層版）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`] /
-//! [`crate::blocks::dummy_assets::SCREENSHOT_SRC`] /
-//! [`crate::blocks::dummy_assets::BACKGROUND_SRC`]（いずれもビルド時生成の
-//! プレースホルダー SVG）を行ごとに使い分け、`alt=""`（装飾扱い）で
-//! 出力する。`id` 属性は一切使わない（重複 id 検知テスト対策）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。文言はすべて架空のもの
+//! （実企業名・実クレデンシャル・PII を含まない）。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`] /
+//! [`crate::blocks::dummy_assets::SCREENSHOT_SRC`] / [`crate::blocks::dummy_assets::BACKGROUND_SRC`]
+//! （いずれもビルド時生成のプレースホルダー SVG）を行ごとに使い分け、`alt=""`（装飾扱い）で出力する。
+//! `id` 属性は一切使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -351,8 +323,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`content-split-image` と同じ回帰）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節参照）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

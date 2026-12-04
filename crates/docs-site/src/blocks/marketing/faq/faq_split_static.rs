@@ -1,73 +1,55 @@
-//! `faq-split-static` block（イシュー #2846。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R0924 のみを参照する合成例。
+//! `faq-split-static` block（対応表 ID R0924 のみを参照する合成例）。
 //! 左に見出し + リード文、右に開閉のない Q&A 一覧を並べる 2 カラム FAQ。
 //! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! ([`super::faq_accordion_centered`] と同じライセンス上の転記制限、対応表
-//! ID のみを記す）。
+//! ([`super::faq_accordion_centered`] と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `link` の 3 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない
-//! （イシュー本文の明示制約）。
+//! `heading` / `text` / `link` の 3 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! 新しい UI 部品は追加しない（イシュー本文の明示制約）。
 //!
 //! # [`super::faq_accordion_centered`] との違い（開閉 UI を持たない）
 //!
-//! [`super::faq_accordion_centered`] は `accordion` で開閉可能な一覧を
-//! 表すが、本 block は Q&A を常時展開の静的な見出し + 段落の並びとして
-//! 表す。そのため disabled 固定・`aria-controls` 等のアコーディオン固有の
-//! 対処は不要（開閉状態自体が存在しない）。
+//! Q&A を常時展開の見出し + 段落の並びで表す。開閉状態が無いため disabled 固定・`aria-controls` 等の
+//! アコーディオン固有の対処は不要。
 //!
 //! # レイアウト（`lg` で 5fr/7fr の 2 カラム、それ未満は縦積み）
 //!
-//! [`super::super::section_heading::section_heading_split`] と同じく
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px = 64rem）
-//! と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする。`lg` 未満はルートが
-//! 単一列の grid となり、左の見出しエリア・右の一覧が自然に縦積みになる
-//! （個別の `flex-direction` 切り替えを要しない）。
+//! `@media` 内ではテーマの breakpoint トークンが解決できないため、`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`（1024px = 64rem）と
+//! 一致するリテラルを [`LAYOUT_CSS`] へ直書きする（[`super::super::section_heading::section_heading_split`]
+//! と同じ）。`lg` 未満はルートが単一列 grid で自然に縦積みになる（個別の `flex-direction` 切り替えを要しない）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、左列の見出しは
-//! [`HeadingLevel::H3`]。各質問は [`HeadingLevel::H4`] で、ページ本文の
-//! 見出し階層（`h2` → `h3` → `h4`）に沿う。
+//! ページ側が `## Demo` で `h2` を出すため、左列の見出しは [`HeadingLevel::H3`]、各質問は
+//! [`HeadingLevel::H4`]（`h2` → `h3` → `h4`）。
 //!
 //! # 問い合わせリンク（固定リポジトリ URL、`mailto:`/`tel:`/`href="#"` を
 //! 使わない理由）
 //!
-//! [`super::super::contact::contact_split_info`] と同じく、リンク先は
-//! 架空の問い合わせ窓口 URL を捏造せず [`REPO`]（自プロジェクトの実在
-//! リポジトリ）へ固定する。可視テキストは遷移先が分かる「GitHub の
-//! リポジトリ」とし、`href="#"` は使わない。
+//! [`super::super::contact::contact_split_info`] と同じく、架空の窓口 URL を捏造せず [`REPO`]
+//! （自プロジェクトの実在リポジトリ）へ固定する。可視テキストは遷移先が分かる「GitHub のリポジトリ」とし、`href="#"` は使わない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、
+//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `link::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! ため、レイアウト用の class は素の `div` にのみ付与する
-//! （`.blocks-faq-split-static-*` クラスセレクタ）。
+//! `heading::heading` / `text::text` / `link::root` は `drop_class_attr` で `attrs` の `class` を
+//! 黙って除去するため、レイアウト用 class は素の `div` にのみ付与する（`.blocks-faq-split-static-*`）。
 //!
 //! # 文言
 //!
-//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない
-//! （[`super::faq_accordion_centered`] と同じ判断）。架空の日本語 Q&A を
-//! `const` 配列で持つ（実在の企業名・個人情報は含まない。
-//! [`super::faq_accordion_centered`] とは別の質問文にし重複を避ける）。
+//! `crate::blocks::dummy_assets` は `pub(crate)` のため使わない。架空の日本語 Q&A を `const` 配列で持つ
+//! （実在の企業名・個人情報は含まない。[`super::faq_accordion_centered`] とは別の質問文にする）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -287,7 +269,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`faq_accordion_centered` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
