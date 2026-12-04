@@ -1,15 +1,16 @@
 //! FileUpload（`fandhe-frontend-headless-ui` `file_upload` モジュール）の
 //! `input[type=file]`/ドロップゾーンからの実ファイル選択検知グルー
-//! （イシュー #840、親トラッキング #520）。
+//! （イシュー #840）。
 //!
 //! `crates/headless-ui/src/file_upload.rs` は `File` オブジェクト自体を一切
-//! 保持しない設計（同モジュール冒頭 rustdoc「保留解除」節参照）であるため、
-//! `input[type=file]` の `change` イベント・ドロップゾーンの `drop` イベント
-//! から実 `File` オブジェクトへ接触してメタデータ（name/size/mime type）へ
-//! 変換する処理は、本クレート（wasm 層）に隔離する。これが
-//! `docs/policy/intentional-non-adoption.md` §7 の再評価トリガー
-//! 「`File` API 依存部分を wasm-full 側の限定配線に閉じ込める」を実現する
-//! 部分である。
+//! 保持しない設計（同モジュール冒頭 rustdoc
+//! 「`docs/policy/intentional-non-adoption.md` §7 の保留解除」節参照）で
+//! あるため、`input[type=file]` の `change` イベント・ドロップゾーンの
+//! `drop` イベントから実 `File` オブジェクトへ接触してメタデータ
+//! （name/size/mime type）へ変換する処理は、本クレート（wasm 層）に隔離
+//! する。これが `docs/policy/intentional-non-adoption.md` §7 の再評価
+//! トリガー「`File` API 依存部分を wasm-full 側の限定配線に閉じ込める」を
+//! 実現する部分である。
 //!
 //! # 2 層構成（`events.rs`/`keynav.rs`/`headless_avatar.rs` と同じ方針）
 //!
@@ -23,19 +24,17 @@
 //!
 //! `headless_avatar::wire_avatar_events` 等の既存配線は「文字列 dispatch
 //! （`Component::decode_action` が受理する `&str` アクション名）のみで完結する」
-//! ため、`Runtime<C>` が `C: Component` という総称境界のまま自動配線できた。
+//! ため、`Runtime<C>` が `C: Component` という総称境界のまま自動配線できる。
 //! 一方 FileUpload の [`fandhe_frontend_headless_ui::file_upload::FileUploadAction::AddFiles`]
 //! は型付き API 限定（`crates/headless-ui/src/file_upload.rs` 冒頭 rustdoc
 //! 「dispatch 契約」節）であり、`Component` トレイトの総称境界だけでは
 //! 「`C` が `FileUpload` を含む」ことを表現できない。したがって本モジュールの
 //! `wire_file_upload_component` は具象型 `FileUpload` に特化した API として
-//! 提供し、`Runtime<C>::mount`/`Runtime::hydrate` への総称的な自動配線は行わない
-//! （`headless_avatar::wire_avatar_events` が #711 で汎化される前の #591 時点と
-//! 同型の段階的スコープ）。FileUpload を使うアプリは
-//! `wire_file_upload_component` を `Runtime::mount`/`Runtime::hydrate` 呼び出し
-//! 後に明示的に呼び出す。`Component` トレイトを拡張して型付きアクションを
-//! 一般化する設計（総称自動配線の実現）は本イシューのスコープ外として
-//! Issue 化を提案する。
+//! 提供し、`Runtime<C>::mount`/`Runtime::hydrate` への総称的な自動配線は行わない。
+//! FileUpload を使うアプリは `wire_file_upload_component` を
+//! `Runtime::mount`/`Runtime::hydrate` 呼び出し後に明示的に呼び出す。
+//! `Component` トレイトを拡張して型付きアクションを一般化する設計
+//! （総称自動配線の実現）は本イシューのスコープ外として Issue 化を提案する。
 //!
 //! # 他クレート・他モジュールとの契約
 //!
@@ -72,7 +71,7 @@ const HIDDEN_INPUT_PART: &str = "hidden-input";
 /// （`fandhe_frontend_headless_ui::file_upload::ItemType::Accepted::as_str()`
 /// と同値）。[`click_action_for_target`]/[`wiring::compute_item_index`] が
 /// `accepted`/`rejected` を区別するインデックス走査・dispatch 先アクション
-/// 名の選択に使う（イシュー #1609 Cursor Bugbot 指摘の是正）。
+/// 名の選択に使う。
 const ACCEPTED_ITEM_TYPE: &str = "accepted";
 /// Item 系パーツの `data-type` 属性値のうち「拒否済み」を表す固定リテラル
 /// （`ItemType::Rejected::as_str()` と同値）。[`ACCEPTED_ITEM_TYPE`] 参照。
@@ -82,9 +81,9 @@ const REJECTED_ITEM_TYPE: &str = "rejected";
 /// `accepted` 一覧のインデックス削除）。
 const ACTION_REMOVE: &str = "remove";
 /// dispatch アクション名 "remove-rejected"（`FileUpload::decode_action` と
-/// 一致。`rejected` 一覧のインデックス削除、イシュー #1609 codex-review
-/// 再指摘: `ItemType::Rejected` にも [`item_delete_trigger`] ボタンが
-/// 提供されるが、`accepted` 専用の `"remove"` では常に no-op になっていた）。
+/// 一致。`rejected` 一覧のインデックス削除。`ItemType::Rejected` にも
+/// [`item_delete_trigger`] ボタンが提供されるが、`accepted` 専用の
+/// `"remove"` では常に no-op になるため別アクションとする）。
 const ACTION_REMOVE_REJECTED: &str = "remove-rejected";
 /// dispatch アクション名 "clear"（`FileUpload::decode_action` と一致）。
 const ACTION_CLEAR: &str = "clear";
@@ -102,8 +101,7 @@ const ACTION_CLEAR: &str = "clear";
 /// `REJECTED_ITEM_TYPE` なら `("remove-rejected", "<index>")` を返す
 /// （`item_index` が `None`、または `item_type` がどちらの既知語彙とも
 /// 一致しない場合はインデックス・削除先の一覧を特定できなかったことを
-/// 意味し、誤った一覧・インデックスで削除しないよう no-op とする、
-/// イシュー #1609 codex-review 再指摘の是正）。
+/// 意味し、誤った一覧・インデックスで削除しないよう no-op とする）。
 #[must_use]
 pub fn click_action_for_target(
     scope: Option<&str>,
@@ -253,15 +251,13 @@ mod wiring {
     /// [`fandhe_frontend_headless_ui::file_upload::FileUploadAction::Remove`]/
     /// [`fandhe_frontend_headless_ui::file_upload::FileUploadAction::RemoveRejected`]
     /// はそれぞれ `accepted`/`rejected` 一覧のみを対象とするため、選択条件も
-    /// `item_type` に限定する（イシュー #1609 Cursor Bugbot 指摘の是正:
-    /// `data-type` を区別せず数えると、accepted/rejected を同一 root に
-    /// 描画するデモ構成で rejected item の削除操作が誤った accepted
-    /// ファイルを削除しうる、または no-op になる。さらに codex-review
-    /// 再指摘: `item_type` を固定で `accepted` にすると rejected item の
-    /// 削除ボタンが常に no-op になっていたため、呼び出し側の実測値を
-    /// 受け取る形へ一般化した）。`query_selector_all` の失敗時・`item_el` が
-    /// 見つからない場合は `None`（fail-closed、誤ったインデックスで
-    /// 削除しない）。
+    /// `item_type` に限定する（`data-type` を区別せず数えると、
+    /// accepted/rejected を同一 root に描画するデモ構成で rejected item の
+    /// 削除操作が誤った accepted ファイルを削除しうる、または no-op になる。
+    /// `item_type` を固定で `accepted` にすると rejected item の削除ボタンが
+    /// 常に no-op になるため、呼び出し側の実測値を受け取る）。
+    /// `query_selector_all` の失敗時・`item_el` が見つからない場合は `None`
+    /// （fail-closed、誤ったインデックスで削除しない）。
     fn compute_item_index(root: &Element, item_el: &Element, item_type: &str) -> Option<usize> {
         let selector = format!(
             "[data-scope=\"{FILE_UPLOAD_SCOPE}\"][data-part=\"{}\"][data-type=\"{item_type}\"]",
@@ -325,29 +321,28 @@ mod wiring {
     ///   `DataTransfer::files()` から [`FileUploadAction::AddFiles`]
     ///   （型付き dispatch）。
     ///
-    /// # ネイティブ `required` を状態同期しない（イシュー #1609
-    /// codex-review 指摘の是正、`.claude/rules/coding-rust.md` §UI 部品の
-    /// 責務境界）
+    /// # ネイティブ `required` を状態同期しない（`.claude/rules/coding-rust.md`
+    /// §UI 部品の責務境界）
     ///
     /// 本モジュールはネイティブ `<input type="file">` の `File` オブジェクト
     /// を一切保持しない設計（モジュール冒頭 rustdoc「他クレート・他モジュール
-    /// との契約」節・`crates/headless-ui/src/file_upload.rs` 冒頭「保留解除」
-    /// 節参照）であり、`wire_change` は処理直後に必ず
-    /// `input.set_value("")` で hidden-input の実 `FileList` を破棄する
-    /// （同一ファイルの再選択を可能にするため）。したがって hidden-input の
-    /// 値は常に空であり、ネイティブ constraint validation（`required`）が
-    /// 真に「実ファイルが送信対象に含まれているか」を検証できることはない。
+    /// との契約」節・`crates/headless-ui/src/file_upload.rs` 冒頭
+    /// 「`docs/policy/intentional-non-adoption.md` §7 の保留解除」節参照）
+    /// であり、`wire_change` は処理直後に必ず `input.set_value("")` で
+    /// hidden-input の実 `FileList` を破棄する（同一ファイルの再選択を可能に
+    /// するため）。したがって hidden-input の値は常に空であり、ネイティブ
+    /// constraint validation（`required`）が真に「実ファイルが送信対象に
+    /// 含まれているか」を検証できることはない。
     ///
-    /// 過去に [`FileUpload`] 状態の `accepted()` が非空の間だけネイティブ
-    /// `required` を除去する同期処理（`sync_hidden_input_required`、
-    /// PR #1885 588fd4f/d9e846f）を実装したが、これは「ファイルが受理済み」
-    /// に見せかけて `required` を外すだけで、hidden-input には実データが
-    /// 一切残っていないためネイティブフォーム送信は実ファイルを含まないまま
-    /// 通過してしまう（codex-review 再指摘、P1）。`File` オブジェクトを
-    /// 保持しない設計を維持したままこの矛盾を解消する唯一の道は「ネイティブ
-    /// `required` を状態に応じて操作しない」であるため、本関数は
-    /// hidden-input の `required` 属性を [`fandhe_frontend_headless_ui::file_upload::hidden_input`]
-    /// が `props.required` から出力したまま一切変更しない。結果として
+    /// [`FileUpload`] 状態の `accepted()` が非空の間だけネイティブ
+    /// `required` を除去する同期は、「ファイルが受理済み」に見せかけて
+    /// `required` を外すだけで、hidden-input には実データが一切残っていない
+    /// ためネイティブフォーム送信は実ファイルを含まないまま通過してしまう。
+    /// `File` オブジェクトを保持しない設計を維持したままこの矛盾を解消する
+    /// 唯一の道は「ネイティブ `required` を状態に応じて操作しない」で
+    /// あるため、本関数は hidden-input の `required` 属性を
+    /// [`fandhe_frontend_headless_ui::file_upload::hidden_input`] が
+    /// `props.required` から出力したまま一切変更しない。結果として
     /// `required: true` の FileUpload はネイティブ `<form>` 送信を常に
     /// ブロックする（fail-closed。実ファイルが送信されない誤通過より安全）。
     /// ネイティブ multipart 送信でファイルを扱いたい呼び出し側は
@@ -441,10 +436,10 @@ mod wiring {
 
             // ItemDeleteTrigger の場合のみ、祖先の Item パーツ要素を特定して
             // その `data-type`（`accepted`/`rejected`）とインデックスを読み取る
-            // （イシュー #1609 codex-review 再指摘の是正: `item_type` を
-            // `compute_item_index` の選択条件・`click_action_for_target` の
-            // dispatch 先アクション選択の双方へ実測値として渡すことで、
-            // rejected item の削除ボタンが常に no-op になる不具合を解消する）。
+            // （`item_type` を `compute_item_index` の選択条件・
+            // `click_action_for_target` の dispatch 先アクション選択の双方へ
+            // 実測値として渡すことで、 rejected item の削除ボタンが常に no-op に
+            // なるのを避ける）。
             let (item_index, item_type) = if part.as_deref() == Some(ITEM_DELETE_TRIGGER_PART) {
                 let selector = format!(
                     "[data-scope=\"{FILE_UPLOAD_SCOPE}\"][data-part=\"{}\"]",
@@ -556,27 +551,24 @@ mod wiring {
                 // `dropzone` がいずれも `FileUploadProps.disabled` から反映
                 // する `data-disabled`、`crates/headless-ui/src/file_upload.rs`
                 // 参照）を明示チェックし、無効化時はドラッグ&ドロップ操作を
-                // すべて無視する（PR #868 Cursor Bugbot 指摘: 無効化した
-                // dropzone でもドロップでファイルが追加できてしまう不具合の
-                // 修正）。Root 自体に `data-disabled` が付与されている場合、
-                // または Dropzone パーツ（イベントターゲット自身を含む祖先
-                // 方向）に `data-disabled` が付与されている場合のいずれかで
-                // 無効化とみなす（`root`/`dropzone` のどちらから disabled が
-                // 伝播していても取りこぼさないための fail-closed 判定）。
+                // すべて無視する（無効化した dropzone でもドロップでファイルが
+                // 追加できてしまうため）。Root 自体に `data-disabled` が
+                // 付与されている場合、または Dropzone パーツ（イベント
+                // ターゲット自身を含む祖先方向）に `data-disabled` が付与
+                // されている場合のいずれかで無効化とみなす（`root`/`dropzone`
+                // のどちらから disabled が伝播していても取りこぼさないための
+                // fail-closed 判定）。
                 //
-                // イシュー #1609（参照突合、PR #1885 codex-review 指摘の
-                // 是正: 旧コメントは「既存ファイルの削除ボタン等は disabled
-                // にしない」としていたが、実装（下記）と矛盾していたため
-                // 訂正した）: `FileUploadProps.readonly` も同様に
-                // `data-readonly` として root/dropzone へ反映されるように
-                // なった。zag の `readOnly` は新規ファイルの追加操作を
-                // 抑止する意味論であり、ドラッグ&ドロップによる追加もこの
-                // 判定に含める（headless 側の `dropzone` は disabled と
-                // readonly を区別せず同じ `tabindex="-1"`/`aria-disabled`
-                // を出す設計と対応、モジュール doc「参照突合」節参照）。
-                // 一方 `item_delete_trigger`/`clear_trigger`（既存ファイルの
-                // 削除操作）は zag `disabled: disabled || readOnly` と同値の
-                // 判断で readonly のときもネイティブ `disabled` を付与する
+                // `FileUploadProps.readonly`（参照突合で追加）も同様に
+                // `data-readonly` として root/dropzone へ反映される。zag の
+                // `readOnly` は新規ファイルの追加操作を抑止する意味論であり、
+                // ドラッグ&ドロップによる追加もこの判定に含める（headless 側の
+                // `dropzone` は disabled と readonly を区別せず同じ
+                // `tabindex="-1"`/`aria-disabled` を出す設計と対応、
+                // モジュール doc「参照突合」節参照）。一方
+                // `item_delete_trigger`/`clear_trigger`（既存ファイルの削除操作）
+                // は zag `disabled: disabled || readOnly` と同値の判断で readonly
+                // のときもネイティブ `disabled` を付与する
                 // （`crates/headless-ui/src/file_upload.rs` の
                 // `item_delete_trigger`/`clear_trigger` 参照）。すなわち
                 // readonly 時は新規追加・既存削除のいずれもブロックされる
@@ -677,9 +669,8 @@ mod tests {
         assert_eq!(action_ref.payload, "2");
     }
 
-    /// codex-review 再指摘（イシュー #1609）の回帰テスト:
-    /// `ItemType::Rejected` の削除ボタンは `"remove-rejected"` を dispatch
-    /// する（`"remove"` 固定だと常に no-op になっていた）。
+    /// 回帰テスト: `ItemType::Rejected` の削除ボタンは `"remove-rejected"`
+    /// を dispatch する（`"remove"` 固定だと常に no-op になる）。
     #[test]
     fn item_delete_trigger_click_dispatches_remove_rejected_with_index_for_rejected_item() {
         let action_ref = click_action_for_target(
@@ -864,8 +855,8 @@ mod tests {
         assert_eq!(f.accepted()[0].name, "b");
     }
 
-    /// codex-review 再指摘（イシュー #1609）の回帰テスト: rejected item の
-    /// 削除ボタンクリックが実際に `rejected` 一覧からその要素を除去する
+    /// 回帰テスト: rejected item の削除ボタンクリックが実際に `rejected` 一覧から
+    /// その要素を除去する
     /// （`compute_item_index`/`click_action_for_target` の `item_type` 実測
     /// 経路の統合確認、DOM 非依存）。
     #[test]

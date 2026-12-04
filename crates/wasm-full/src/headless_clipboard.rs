@@ -1,33 +1,30 @@
 //! Clipboard（`fandhe-frontend-headless-ui` `clipboard` モジュール）の
-//! `navigator.clipboard.writeText` 実配線（イシュー #773、親トラッキング
-//! #520）。
+//! `navigator.clipboard.writeText` 実配線（イシュー #773）。
 //!
 //! `crates/headless-ui/src/clipboard.rs` は Root/Label/Control/Input/
 //! Trigger/Indicator/ValueText の 7 anatomy パーツと `copied: bool` 状態機械
 //! （`"clipboard:copy"`/`"clipboard:reset"` dispatch）を提供する一方、
-//! 実際にクリップボードへ
-//! 書き込むクライアント側配線は同モジュール冒頭 rustdoc「スコープ外」節が
-//! 明記するとおり本クレート（wasm 層）の後続スコープとされていた。本
-//! モジュールがその配線を実装する。
+//! 実際にクリップボードへ書き込むクライアント側配線は同モジュール冒頭
+//! rustdoc「スコープ外」節が明記するとおり本クレート（wasm 層）の責務で
+//! あり、本モジュールがその配線を実装する。
 //!
 //! # Runtime への統合
 //!
 //! `wire_clipboard_events` は `crate::lib::Runtime::mount`/`Runtime::hydrate`
-//! の双方から `headless_avatar::wire_avatar` の直後に組み込まれる
-//! （`crate::lib::Runtime::wire_clipboard` 参照）。`events`/`keynav`/
+//! の双方から `headless_avatar::wire_avatar` の直後に組み込まれ
+//! （`crate::lib::Runtime::wire_clipboard` 参照）、`events`/`keynav`/
 //! `headless_avatar` と同じ「マウント時 1 回」契約を維持する。
 //!
 //! # `events.rs`/`headless_avatar.rs` との責務分離
 //!
 //! [`crate::events`] のクリック/入力委譲・[`crate::headless_avatar`] の
 //! `load`/`error` 検知と同じ 2 層構成（DOM 非依存の純粋ロジック層 +
-//! `#[cfg(target_arch = "wasm32")]` 配線層）を踏襲するが、Clipboard の
-//! trigger クリックは「クリップボードへの書き込みが実際に成功した場合に
-//! のみ `"copy"` を dispatch する」という非同期の成否判定を要するため、
-//! `crate::headless::MAPPING_TABLE`（同期的な (scope, part) → action の
-//! 静的マッピング）には**乗せない**（`docs/design/wasm-full-architecture.md`
-//! headless 配線節参照）。[`crate::headless_avatar`] と同様、独立配線
-//! モジュールとして切り出す。
+//! `#[cfg(target_arch = "wasm32")]` 配線層）を踏襲する独立配線モジュール。
+//! Clipboard の trigger クリックは「クリップボードへの書き込みが実際に成功
+//! した場合にのみ `"copy"` を dispatch する」という非同期の成否判定を要する
+//! ため、`crate::headless::MAPPING_TABLE`（同期的な (scope, part) → action
+//! の静的マッピング）には**乗せない**（`docs/design/wasm-full-architecture.md`
+//! headless 配線節参照）。
 //!
 //! # `navigator.clipboard` の動的解決（`web-sys` の `Clipboard` feature に
 //! 依存しない理由）
@@ -47,8 +44,7 @@
 //! 存在する場合、全て同じ表示状態へ揃う）。これは
 //! `crate::headless_avatar` モジュール doc の同名節が明記する簡略化を
 //! そのまま踏襲したものであり、複数 Clipboard インスタンスの個別状態
-//!追跡は本イシューのスコープ外とする（`.claude/rules/out-of-scope-tracking.md`
-//! 対応、Issue 化の要否は PR 側で検討）。
+//! 追跡は本イシューのスコープ外とする。
 //!
 //! # タイムアウトによる自動リセット
 //!
@@ -57,8 +53,7 @@
 //! 既存の保留中タイマーを `clear_timeout` してから新しいタイマーを予約する
 //! （多重リセットの防止、`crate::tooltip` の `PendingTimer` と同型のパターン）。
 //!
-//! # アクション名の `"clipboard:"` 名前空間（イシュー #773 PR #816 Bugbot
-//! 指摘）
+//! # アクション名の `"clipboard:"` 名前空間
 //!
 //! `crate::lib::Runtime::mount`/`Runtime::hydrate`（`crate::lib` 参照）は
 //! マウントされたページのルート状態機械 `C` の型に関わらず、本モジュールの
@@ -91,9 +86,9 @@
 const CLIPBOARD_SCOPE: &str = "clipboard";
 /// Clipboard Root パーツの `data-part` 属性値。
 const ROOT_PART: &str = "root";
-/// Clipboard Label パーツの `data-part` 属性値（イシュー #1631 で headless
-/// 層が `label` へ `data-copied` を付与するようになったため
-/// [`DATA_COPIED_PARTS`] に追加、同上の理由で dead_code 抑制）。
+/// Clipboard Label パーツの `data-part` 属性値（headless 層が `label` へ
+/// `data-copied` を付与するため [`DATA_COPIED_PARTS`] に含める、同上の理由で
+/// dead_code 抑制）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 const LABEL_PART: &str = "label";
 /// Clipboard Control パーツの `data-part` 属性値。
@@ -656,7 +651,7 @@ mod tests {
     }
 
     /// [`DATA_COPIED_PARTS`] に含めた `label` が headless-ui の実出力で
-    /// `data-copied` を持つことのドリフト検知（イシュー #1631 是正）。
+    /// `data-copied` を持つことのドリフト検知。
     #[test]
     fn headless_ui_label_output_matches_data_copied_parts() {
         use fandhe_frontend_headless_ui::clipboard::label;

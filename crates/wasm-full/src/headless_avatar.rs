@@ -5,30 +5,28 @@
 //! パーツと `ImageStatus`（loading/loaded/error）状態機械を提供する一方、
 //! クライアント側で実 DOM の `img` 要素の `load`/`error` イベントを検知して
 //! dispatch（`"loaded"`/`"error"`）へ橋渡しする配線は同モジュール冒頭の
-//! rustdoc「スコープ外」節が明記するとおり本クレート（wasm 層）の後続
-//! スコープとされていた。本モジュールがそのグルーを実装する。
+//! rustdoc「スコープ外」節が明記するとおり本クレート（wasm 層）の責務で
+//! あり、本モジュールがそのグルーを実装する。
 //!
 //! # Runtime への統合（イシュー #711）
 //!
-//! `wire_avatar_events` 単体は `crate::lib::Runtime::mount`/`Runtime::hydrate`
-//! から自動配線されない独立配線 API として先行実装された（#591）。イシュー
-//! #711 で `Runtime::mount`/`Runtime::hydrate` 双方（`crate::lib` 参照）が
-//! `keynav::wire_keynav` の直後に本モジュールの配線を標準経路へ組み込み、
-//! アプリ側の手動配線を要さずに Avatar の `ImageStatus`／`data-state` が
-//! 更新されるようにした。`events`/`keynav` と同じ「マウント時 1 回」契約は
-//! 維持される（`Runtime::wire_avatar` 参照）。
+//! `crate::lib::Runtime::mount`/`Runtime::hydrate` 双方（`crate::lib` 参照）が
+//! `keynav::wire_keynav` の直後に本モジュールの配線を標準経路として
+//! 組み込むため、アプリ側の手動配線を要さずに Avatar の
+//! `ImageStatus`／`data-state` が更新される。`events`/`keynav` と同じ
+//! 「マウント時 1 回」契約は維持される（`Runtime::wire_avatar` 参照）。
 //!
 //! # `events.rs`/`keynav.rs`/`overlay.rs` との責務分離
 //!
 //! [`crate::events`] のクリック/入力委譲、[`crate::keynav`] のキーボード
 //! 操作配線、[`crate::overlay`] の Escape/外側クリックによる閉鎖制御と同じ
 //! 2 層構成（DOM 非依存の純粋ロジック層 + `#[cfg(target_arch = "wasm32")]`
-//! 配線層）を踏襲する。ただし本モジュールが扱う `load`/`error` イベントは
-//! （click/keydown とは異なり）**バブリングしない**ため、`root` への委譲は
-//! バブリングフェーズではなく **capture フェーズ**
+//! 配線層）を踏襲する。ただし `load`/`error` イベントは（click/keydown とは
+//! 異なり）**バブリングしない**ため、`root` への委譲はバブリングフェーズ
+//! ではなく **capture フェーズ**
 //! （`add_event_listener_with_callback_and_bool(..., true)`）で行う。
-//! これが本モジュールを `events.rs` の委譲リスナーへ単純に相乗りできない
-//! 理由であり、独立モジュールとして切り出す設計上の根拠である。
+//! これが `events.rs` の委譲リスナーへ単純に相乗りできず、独立モジュールと
+//! して切り出す根拠である。
 //!
 //! # `src` 差し替え検知（イシュー #731）
 //!
@@ -37,12 +35,12 @@
 //! `subtree: true`）を `root` へ登録し、Avatar image 要素の `src` 属性差し
 //! 替えを検知して `"reset"`（→ `ImageStatus::Loading`）を自動 dispatch する
 //! （[`avatar_action_for_src_mutation`] が判定を担う純粋関数、
-//! `wiring::wire_avatar_src_observer` が配線を担う）。クライアント側で
-//! `img.src` を動的に差し替えた場合（署名付き URL の遅延差し込み・再描画に
-//! よる束縛点更新等）に、旧画像の `Loaded`/`Error` 状態を引きずらず新画像の
-//! 読み込み中を正しく `Loading` へ戻す（ark-ui/Zag.js と同じ挙動）。
-//! `subtree: true` により、再描画で `img` 要素自体が入れ替わっても
-//! （`root` 直下ではなくネストしていても）新要素の `src` 変異を検知できる。
+//! `wiring::wire_avatar_src_observer` が配線を担う）。`img.src` を動的に
+//! 差し替えた場合（署名付き URL の遅延差し込み・再描画による束縛点更新等）
+//! に、旧画像の `Loaded`/`Error` 状態を引きずらず新画像の読み込み中を
+//! 正しく `Loading` へ戻す（ark-ui/Zag.js と同じ挙動）。 `subtree: true` に
+//! より、再描画で `img` 要素自体が入れ替わっても新要素の `src` 変異を
+//! 検知できる。
 //! `attributeFilter: ["src"]` により、reset 後に `apply_avatar_visibility`
 //! が書き込む `data-state`/`hidden` 属性の変異は observer を再発火させない
 //! （無限ループの構造的な回避）。
@@ -339,10 +337,9 @@ mod wiring {
     /// イベントも受信できる。
     ///
     /// `Closure::forget` は `load`/`error`/`MutationObserver` コールバックの
-    /// **3 回のみ**に限定する（イシュー #731 で 2 回から 3 回へ増加。
-    /// `events.rs::wire_events` と同じ「マウント時 1 回・定数個リーク」契約は
-    /// 維持される。A04: 安全でない設計への対策、無制限リークによるメモリ枯渇
-    /// DoS の構造的回避）。
+    /// **3 回のみ**に限定する。`events.rs::wire_events` と同じ
+    /// 「マウント時 1 回・定数個リーク」契約を維持する（A04: 安全でない設計
+    /// への対策、無制限リークによるメモリ枯渇 DoS の構造的回避）。
     ///
     /// 配線と同時に、`root` 配下で **既に読み込みが決着済み**の Avatar image
     /// （wasm 初期化前に `load`/`error` が発火し終えているケース）を
@@ -351,9 +348,8 @@ mod wiring {
     /// hydration 復元後の接続で最も典型的なレースを塞ぐ）。
     ///
     /// さらに `root` へ [`wire_avatar_src_observer`] で `MutationObserver` を
-    /// 登録し、Avatar image の `src` 属性差し替えを検知して `"reset"` を
-    /// 自動 dispatch する（イシュー #731、モジュール doc「`src` 差し替え
-    /// 検知」参照）。
+    /// 登録し、`src` 属性差し替えで `"reset"` を自動 dispatch する
+    /// （モジュール doc「`src` 差し替え検知」参照）。
     ///
     /// # Errors
     ///
@@ -416,11 +412,8 @@ mod wiring {
     /// （イシュー #731、[`wire_avatar_events`] から呼ばれる）。
     ///
     /// `attributes: true` + `attributeFilter: ["src"]` + `subtree: true` で
-    /// 登録する。`subtree: true` により `root` 配下にネストした `img`（再描画
-    /// で入れ替わった新要素を含む）の `src` 変異も検知できる。
-    /// `attributeFilter` で `src` 以外の属性変異（`apply_avatar_visibility`
-    /// が書き込む `data-state`/`hidden` を含む）を構造的に除外することで、
-    /// reset 後の DOM 反映が observer を再発火させる無限ループを起こさない。
+    /// 登録する（`subtree`・`attributeFilter` の理由はモジュール doc
+    /// 「`src` 差し替え検知」参照）。
     ///
     /// コールバック内では `MutationRecord::type_()`/`attribute_name()` を
     /// 防御的に再検証したうえで（`attributeFilter` はブラウザ実装への委任で
