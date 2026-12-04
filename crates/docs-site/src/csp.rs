@@ -1,4 +1,4 @@
-//! docs サイト全ページが `<head>` に出す meta CSP の単一情報源（イシュー #3678）。
+//! docs サイト全ページが `<head>` に出す meta CSP の単一情報源。
 //!
 //! GitHub Pages はレスポンスヘッダを設定できないため、
 //! `<meta http-equiv="Content-Security-Policy">` が唯一の配信手段になる。
@@ -6,7 +6,6 @@
 //! [`CONTENT_SECURITY_POLICY`] を `charset`・`viewport` の直後に出し、
 //! `tests/no_js_contract.rs` / `tests/layout_render.rs` が同じ定数を参照して
 //! 位置・値・件数を固定する。手書きの複製を持たないため乖離しない。
-//!
 //! CSP は二次防御であり、一次防御（REQ-1 の既定エスケープ）は変えない。
 //!
 //! # ディレクティブの根拠
@@ -14,9 +13,8 @@
 //! - `default-src 'none'`: 明示しない取得先をすべて拒否する。`object-src` は
 //!   このフォールバックで `'none'` になるため明示しない。
 //! - `script-src 'self'`: `assets/theme-init.js`・`assets/site.js` のみ許可する
-//!   （インライン script は #3676 で廃止済み）。`unsafe-inline`・`unsafe-eval`・
-//!   ハッシュは使わない。
-//! - `style-src 'self'`: 外部 stylesheet のみ許可する（インライン `<style>` は #3677 で廃止済み）。
+//!   （インライン script は出さない）。`unsafe-inline`・`unsafe-eval`・ハッシュは使わない。
+//! - `style-src 'self'`: 外部 stylesheet のみ許可する（インライン `<style>` は出さない）。
 //! - `style-src-attr 'unsafe-inline'`: 部品が出す `style` 属性（CSS 変数等）の
 //!   ための唯一の緩和。残余リスクは style 注入による UI 偽装で、
 //!   `img-src`・`connect-src` を同一オリジンに限ることで送出先を抑える。
@@ -32,7 +30,6 @@
 //! `frame-ancestors`・`report-uri`・`report-to`・`sandbox` は meta では無効なので
 //! 入れない（clickjacking は防げない）。meta より前の要素には CSP が効かない
 //! ため、meta は `charset`・`viewport` の直後（`title` と全 `script`/`link` より前）に置く。
-//!
 //! リダイレクト案内ページ（`crate::redirect`）には付けない。script も stylesheet も
 //! 持たない最小ページで、`meta refresh` との相性も考慮した判断である。
 //! 設計の全体は `docs/design/docs-site-csp-policy.md` を参照。

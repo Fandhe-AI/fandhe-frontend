@@ -1,4 +1,4 @@
-//! トップページ（`/`）のヒーロー節とランディング用 CSS（イシュー #3612）。
+//! トップページ（`/`）のヒーロー節とランディング用 CSS。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -8,13 +8,11 @@
 //! トップだけが右目次なしの全幅骨格になる。CSS は [`CSS`] を
 //! [`crate::site_theme`] が `STRUCTURAL_CSS` の直後に `site.css` へ積む
 //! （ヒーローが使う badge / code / link の recipe が `site.css` にしか無いため、
-//! 別ファイルにしない）。後続の #3613〜#3615（特徴グリッド・入口カード・
-//! コード例と CTA）は `/` の登録を増やせない（`DuplicatePath`）ので、
-//! [`render`] の返す節列へ追記して拡張する。節の並びは「ヒーロー → 特徴グリッド
-//! （#3613）→ コード例 → 締めの CTA（#3615）」で、原稿 `site/index.md` の
-//! `## はじめる` がその後ろへ続く。
+//! 別ファイルにしない）。`/` の登録は増やせない（`DuplicatePath`）ので、節の追加は
+//! [`render`] の返す節列へ追記する。節の並びは「ヒーロー → 特徴グリッド → コード例 →
+//! 締めの CTA」で、原稿 `site/index.md` の `## はじめる` がその後ろへ続く。
 //!
-//! - コード例（#3615）は `snippets/landing_ssr.rs` を [`SSR_SNIPPET`] として
+//! - コード例は `snippets/landing_ssr.rs` を [`SSR_SNIPPET`] として
 //!   `include_str!` し、同じファイルを `tests/landing_snippet.rs` が実コンパイルする。
 //!   CTA は `<a>` の 2 件（クイックスタート / ガイド一覧）で、ボタン風の見た目は
 //!   ヒーローと同じ `data-docs-hero-cta` 属性で当てる。
@@ -25,29 +23,28 @@
 //!   要素に `docs-hero-*` class を付ける。両部品は `data-scope` を持ち、配下は
 //!   検索インデックスと TOC から除外される（`crate::layout` / `crate::search_index`
 //!   の既存規則）ため、使うと説明段落が検索から消える。
-//! - インストールコマンドは [`crate::code_copy::copy_block`] で #3605 のコピー
-//!   機構へ載せる（clipboard 部品は wasm 配線前提で無 JS サイトでは動かない）。
+//! - インストールコマンドは [`crate::code_copy::copy_block`] のコピー機構へ載せる
+//!   （clipboard 部品は wasm 配線前提で無 JS サイトでは動かない）。
 //! - CTA は `<a>` を出す `link::root`。`<a>` 内に `<button>` は置けない。
 //!   ボタン風の見た目は `data-docs-hero-cta` 属性で `.docs-hero-actions` 配下から当てる。
 //! - badge のバージョンは CLI の `Cargo.toml` から取り出し（[`cli_version`]）、
 //!   CLI のバンプへ自動追随させる。取れなければ badge を出さない。
-//!
-//! - 特徴グリッド（#3613）の文言は [`FEATURES`] が唯一の正で、`site/index.md` には
-//!   持たない（二重管理の再発は単体テストが検知する）。カードは `card::root` の
+//! - 特徴グリッドの文言は [`FEATURES`] が唯一の正で、`site/index.md` には
+//!   持たない（二重管理は単体テストが検知する）。カードは `card::root` の
 //!   中に icon・h3 見出し（`link::root` を内包）・説明文を置く。`link_overlay` の
 //!   recipe は `site.css` に積まない規則のため、全面クリックは
 //!   `[data-scope="link"]::after` の絶対配置で実現する（`card::root` が
 //!   `position: relative`）。`card` は `data-scope` を持つので、カード内の見出しと
 //!   説明文は検索インデックスから外れる。5 項目の要旨は索引されるヒーローの
 //!   リード文に含まれるため許容する。節見出し h2 は `data-scope` の外に置く。
-//! - 入口カード（イシュー #3614）は `link_overlay` を使わない。設計文書 §4.1 が
+//! - 入口カードも `link_overlay` を使わない。設計文書 §4.1 が
 //!   `link_overlay` を `SITE_RECIPES` から除外しているため、`a` の `::after` を
 //!   カード全面へ伸ばす CSS だけで全面クリックを実現する（`<a>` 内に `<button>`
 //!   を置かない）。カード内の heading / text は `data-scope` を持つが、
 //!   `li.docs-landing-card` は `search_index` が全文を連結する特例（索引カードと同様）
 //!   なので検索対象に残る。stat は検索対象外。節の h2 と導入文は素の要素にして検索対象を残す。
 //! - 部品数の指標は `site/nav.toml` を `include_str!` して [`layer_counts`] で数える
-//!   （本関数の公開シグネチャが `base_path` のみを受け取るため。登録表側は #3700 で `Nav` を渡す形になったが、本関数は据え置き）。
+//!   （本関数の公開シグネチャが `base_path` のみを受け取るため）。
 //!   件数 = 層セクション配下の全ページ − 索引ページ。ページ追加へビルド時に追従する。
 //!   依存上限は xtask の定数（`crates/xtask/src/check_deps.rs`）と同値を保持し、
 //!   一致は `tests/landing_counts.rs` が固定する。

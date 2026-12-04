@@ -300,7 +300,7 @@ pub(super) fn download_trigger_section() -> Node {
     // root（`a[download]`）はインライン要素であり、複数バリアントを
     // そのまま隣接配置するとラベルが視覚的に連結してしまう
     // （run-on text）。各バリアントを個別の `div`（ブロック要素）で
-    // ラップし、視覚的に分離する（イシュー #1628 Bugbot 指摘対応）。
+    // ラップし、視覚的に分離する。
     let body = vec![
         div(
             vec![],
@@ -560,7 +560,7 @@ pub(super) fn qr_code_section() -> Node {
     // 例、Zag.js `qr-code.connect.ts` 準拠）。`div`（Overlay）を `svg`
     // （Frame）の子に入れるのは SVG 名前空間規則上不正で、ブラウザは
     // `<div>` 開始タグの時点で SVG 外へ暗黙脱出するため描画 DOM が
-    // Anatomy 表と一致しなくなる（イシュー #1634 是正、旧実装のバグ）。
+    // Anatomy 表と一致しなくなる。
     let matrix = qr_code::encode("https://example.com", qr_code::ErrorCorrectionLevel::L);
     let body = match matrix {
         Ok(matrix) => vec![qr_code::root(

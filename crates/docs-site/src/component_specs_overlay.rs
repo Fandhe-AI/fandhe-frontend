@@ -1,5 +1,4 @@
-//! Overlay / Disclosure 系部品ページの原稿データ（イシュー #946、親 #928
-//! Phase 4）。
+//! Overlay / Disclosure 系部品ページの原稿データ（イシュー #946）。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -14,31 +13,28 @@
 //! drawer・floating-panel・hover-card・menu・menubar・navigation-menu・
 //! popover・tabs・toast・toggle-tip・toolbar・tooltip・tour の 18 部品
 //! （トリガー起点のオーバーレイ、項目開閉のディスクロージャ系、または
-//! role="group" の静的グループ化系。toolbar はイシュー #991、menubar は
-//! イシュー #992、navigation-menu はイシュー #993、collapsible はイシュー
-//! #1683、button-group はイシュー #2060（headless anatomy は #2059）で
-//! 追加、いずれも `showcase.rs` の Demo 登録込み）。`toggle`/`toggle-group`
-//! はショーケース CSS 未登録により Demo を持たないため（`crates/docs-site/src/showcase.rs`
-//! を変更しないという #946 時点の受け入れ条件 4 の制約。#991/#992 の
-//! Phase 8 には同制約は適用されない）、本モジュールには含めず
-//! `site/themes/` の Markdown 側で完結させる（計画 §4.5 参照）。
+//! role="group" の静的グループ化系。いずれも `showcase.rs` の Demo 登録込み）。
+//! `toggle`/`toggle-group` はショーケース CSS 未登録により Demo を持たない
+//! （`crates/docs-site/src/showcase.rs` を変更しない制約）ため、本モジュールには
+//! 含めず `site/themes/` の Markdown 側で完結させる（計画 §4.5 参照）。この制約は
+//! 13 部品の初回追加時のもので、後から追加した部品（toolbar・menubar 等）には
+//! 適用していない。
 //!
-//! menubar のみ [`KeyRow`] を空にしていない（イシュー #992 実装計画で
-//! 確定済みの判断）。他 14 部品はいずれも「フォーカストラップ・Escape
-//! 閉鎖・キーボードナビゲーションは JS ランタイム側の責務としてスコープ
-//! 外」（実 DOM のキー配線が未実装）という理由で空のままだが、menubar は
-//! 「開いている Menu を跨いだ左右移動」が主題のため、実装済みの
-//! `MenubarAction` variant（`crates/headless-ui/src/menubar.rs` の
-//! `decode_action`）と 1:1 対応する行のみを記載し、各行の説明に「wasm 層
-//! 実装」の注記を付けて実 DOM キー配線が本クレートのスコープ外である旨を
-//! 明示する（`docs/design/docs-site-component-pages.md` の一次情報規約に
-//! 従い、`decode_action` が受理するアクション名に対応しない架空のキー
-//! 割り当ては書かない）。
+//! menubar のみ [`KeyRow`] を空にしていない（全 18 定数中、他 17 部品は空）。
+//! 他の部品は「フォーカストラップ・Escape 閉鎖・キーボードナビゲーションは
+//! JS ランタイム側の責務としてスコープ外」（実 DOM のキー配線が未実装）のため
+//! 空のまま。menubar は「開いている Menu を跨いだ左右移動」が主題のため、
+//! 実装済みの `MenubarAction` variant（`crates/headless-ui/src/menubar.rs` の
+//! `decode_action`）と 1:1 対応する行のみを記載し、各行の説明に「wasm 層実装」の
+//! 注記を付けて実 DOM キー配線が本クレートのスコープ外である旨を明示する
+//! （`docs/design/docs-site-component-pages.md` の一次情報規約に従い、
+//! `decode_action` が受理するアクション名に対応しない架空のキー割り当ては
+//! 書かない）。
 //!
 //! # 一次情報の所在（受け入れ条件 2 の裏付け、創作の禁止）
 //!
 //! 各定数の Features/Arguments/Accessibility は以下のソースからのみ導出
-//! する（架空の引数・キー操作・ARIA 属性は書かない、`ComponentPageSpec`
+//! する（架空の引数・キー操作・ARIA 属性は書かない。`ComponentPageSpec`
 //! フィールド 1 つでも根拠が取れない場合は空配列のまま残し節を省略させる、
 //! `component_page.rs` の「節の省略規則」参照）。
 //!
@@ -49,38 +45,33 @@
 //!   `placement`/`status`/`palette`/`stage`/`delays` など型付き引数のみ。
 //!   `attrs`/`children` は全部品共通の定型引数のため表には含めない）
 //! - Accessibility: `crates/headless-ui/src/<mod>.rs` の `#[test]` が
-//!   固定する実出力の `aria-*`/`role` アサーションのみ（キーボード操作は
-//!   いずれの対象部品もモジュール doc で「フォーカストラップ・Escape
-//!   閉鎖・キーボードナビゲーションは JS ランタイム側の責務としてスコープ
-//!   外」と明記されており、確定したキー割り当てを本クレートのソースから
-//!   裏付けられないため [`crate::component_page::KeyRow`] 表はいずれも
-//!   空のまま省略する。フォーカスリング等スタイル層のみの挙動は
-//!   Accessibility 節の対象外）
+//!   固定する実出力の `aria-*`/`role` アサーションのみ（フォーカスリング等
+//!   スタイル層のみの挙動は対象外）
 //!
 //! # `Examples` 節を持たない理由（[`DIALOG`]/[`ACCORDION`]/[`COLLAPSIBLE`]/[`MENU`]/[`TOOLTIP`]/[`BUTTON_GROUP`] を除く）
 //!
 //! `docs/design/docs-site-component-pages.md` §7 は `Examples` を任意の節と
-//! 定めており、当初 PR（#946）では 13 定数すべて `examples: &[]` としていた
-//! （節は自動的に省略される）。[`DIALOG`] はイシュー #1691 で alert-dialog
-//! 構成（イシュー #1690）の掲示のため `Examples` 節（`ex_alert_dialog`）を
-//! 追加した。[`ACCORDION`] はイシュー #2026 で shadcn/ui 突合の結果
-//! multiple 開閉・トリガーへの icon/description 合成の掲示のため、
-//! `Examples` 節（`ex_accordion_multiple`/`ex_accordion_trigger_composition`）
-//! を追加した。[`COLLAPSIBLE`] はイシュー #2029 で shadcn/ui（Base UI）突合の
-//! File Tree Example に相当する既存 API のみの合成デモ
-//! （`ex_collapsible_nested_tree`）を追加した。[`MENU`] はイシュー #2033
-//! で shadcn/ui 突合の合成パターン（グループ+ラベル+ショートカット・
-//! checkbox/radio 項目、サブメニュー、inset/destructive 項目）を 3 つの
-//! Examples（`ex_menu_group_checkable_shortcut`/`ex_menu_submenu`/
-//! `ex_menu_inset_and_danger`）として追加した。[`TOOLTIP`] はイシュー #2041
-//! で shadcn/ui の With Keyboard Shortcut Example に相当する、`content` の
-//! children へテキストと [`kbd`] を並べる既存 API のみの合成デモ
-//! （`ex_tooltip_with_kbd`）を追加した。[`BUTTON_GROUP`] はイシュー #3135
-//! で、縦グループの中に入力欄と横グループ（2 入力欄）を並べる、既存 API
-//! のみの入れ子合成デモ（`ex_button_group_nested_mixed`）を追加した。
-//! 他部品のバリエーション軸（`Size`/`ColorPalette`/`ToastStatus` 等）への
-//! Examples 追加はレビュー負荷を抑えるためのフォローアップ課題として
-//! 引き続き PR 本文に残す。
+//! 定めており、`examples: &[]` の定数は節を自動的に省略する。Examples を
+//! 持つ定数の例（MENUBAR・NAVIGATION_MENU・DRAWER・HOVER_CARD・POPOVER・TOAST も
+//! 持つ）:
+//!
+//! - [`DIALOG`] — alert-dialog 構成の掲示（`ex_alert_dialog`）
+//! - [`ACCORDION`] — shadcn/ui 突合による multiple 開閉・トリガーへの
+//!   icon/description 合成（`ex_accordion_multiple`/
+//!   `ex_accordion_trigger_composition`）
+//! - [`COLLAPSIBLE`] — shadcn/ui（Base UI）突合の File Tree Example 相当の
+//!   合成デモ（`ex_collapsible_nested_tree`）
+//! - [`MENU`] — shadcn/ui 突合による、グループ+ラベル+ショートカット・
+//!   checkbox/radio 項目、サブメニュー、inset/destructive 項目の 3 つ
+//!   （`ex_menu_group_checkable_shortcut`/`ex_menu_submenu`/
+//!   `ex_menu_inset_and_danger`）
+//! - [`TOOLTIP`] — shadcn/ui 突合による、`content` の children へテキストと
+//!   [`kbd`] を並べる With Keyboard Shortcut 相当の合成デモ（`ex_tooltip_with_kbd`）
+//! - [`BUTTON_GROUP`] — 縦グループ内に入力欄と横グループ（2 入力欄）を並べる、
+//!   既存 API のみの入れ子合成デモ（`ex_button_group_nested_mixed`）
+//!
+//! 他部品のバリエーション軸（`Size`/`ColorPalette`/`ToastStatus` 等）への Examples
+//! 追加は、レビュー負荷を抑えるためフォローアップ課題として残す。
 //!
 //! # セキュリティ不変条件（REQ-1）
 //!
@@ -614,10 +605,10 @@ fn ex_button_group_split_button() -> Node {
     );
     // menu::trigger の既定背景（`var(--fandhe-color-bg)`、menu.rs 参照）は
     // 塗りではないため、主操作ボタンと同じ塗りに揃える。インライン `style` 属性は
-    // `:hover` を含む全セレクタ規則に勝って hover 表示を殺す（PR #3561 codex P2）ため、
+    // `:hover` を含む全セレクタ規則に勝って hover 表示を殺すため、
     // 一意な `id` を付与し、ID セレクタの規則を外部 CSS（`split_menu_trigger_css`、
     // `showcase::stylesheet()` が `assets/pre-styled-ui.css` へ積む）で与える。
-    // CSP `style-src 'self'` のためインライン `<style>` は使わない（#3677）。
+    // CSP `style-src 'self'` のためインライン `<style>` は使わない。
     let menu_trigger = menu::trigger(
         OpenState::Closed,
         false,
@@ -677,8 +668,7 @@ fn ex_button_group_split_button() -> Node {
 /// 付与のみで、CSS 自体は既存のまま適用される）で枠線共有連結を得る。
 /// 本関数は呼び出し側の組み合わせのみを担う。入力欄の `placeholder` は
 /// アクセシブルな名前の代わりにならないため、3 つの入力欄すべてに
-/// `aria-label` を明示付与して読み上げ対象にする（PR #3569 codex レビュー
-/// 指摘対応を踏襲）。
+/// `aria-label` を明示付与して読み上げ対象にする。
 fn ex_button_group_nested_mixed() -> Node {
     let card_number_props = FieldProps {
         id: "button-group-attached-card-number",
@@ -931,7 +921,7 @@ fn ex_menubar_shortcut_suffix() -> Node {
 /// （`crate::state::SingleSelect` の `"select"`/`"toggle"`/`"deselect"`
 /// のみ）、確定したキー割り当てを本クレートのソースから裏付けられない
 /// ため（本モジュール冒頭の rustdoc「menubar のみ [`KeyRow`] を空にして
-/// いない」の記述はそのまま不変。navigation-menu も他 14 部品と同じく
+/// いない」の記述はそのまま不変。navigation-menu も他 17 部品と同じく
 /// 空のまま）。
 pub const NAVIGATION_MENU: ComponentPageSpec = ComponentPageSpec {
     features: &[

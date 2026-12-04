@@ -1,4 +1,4 @@
-//! 任意ページへ Rust 生成節を差し込む汎用フック（イシュー #3598）。
+//! 任意ページへ Rust 生成節を差し込む汎用フック。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -13,14 +13,13 @@
 //!
 //! [`crate::build::build_site_with`] が `render_markdown` → blocks → wireframes
 //! の挿入の**直後**に [`insert_generated_sections_with`] を呼ぶ。本番登録表は
-//! トップのヒーロー（#3612、[`crate::landing`]）のみで、Phase 4（索引の
-//! カードグリッド化）が各ページの登録を追加する。空の登録表
-//! （[`EMPTY_REGISTRY`]）ではこのフックは恒等で、全ページの出力が変更前と
-//! 1 バイトも変わらない（`tests/page_sections.rs` が固定する）。ビルド全体では
-//! [`EMPTY_REGISTRY`] は [`Registry::showcases`] も `false` にし、部品・Blocks・
-//! Wireframes のショーケース注入も止める（#3717）。
+//! トップのヒーロー（[`crate::landing`]）と各索引ページ（セクション・部品・
+//! Blocks・Wireframes）の登録を持つ。空の登録表（[`EMPTY_REGISTRY`]）ではこのフックは恒等で、
+//! 全ページの出力が 1 バイトも変わらない（`tests/page_sections.rs` が固定する）。
+//! ビルド全体では [`EMPTY_REGISTRY`] は [`Registry::showcases`] も `false` にし、
+//! 部品・Blocks・Wireframes のショーケース注入も止める。
 //!
-//! # 登録可能パス（イシュー #3700）
+//! # 登録可能パス
 //!
 //! 登録できるのは nav の実在ページ（`nav.all_pages()`）のみ。`render` は
 //! `Nav` と登録パスを受け取る。`[[menu]]` の集約ページ（`/assets/` 等）は

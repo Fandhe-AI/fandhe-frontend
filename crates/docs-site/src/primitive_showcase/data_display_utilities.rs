@@ -146,8 +146,7 @@ pub(super) fn attachment_section() -> Node {
 
 pub(super) fn avatar_section() -> Node {
     // Loaded インスタンス: 実在アセット（`crate::showcase::IMAGE_DEMO_SRC`）を
-    // 使い、壊れた画像アイコンを表示しない（イシュー #1659 で是正、
-    // 旧実装は外部の example.com 画像を描画していた）。
+    // 使い、壊れた画像アイコンを表示しない（外部 URL の画像は使わない）。
     let loaded = ImageStatus::Loaded;
     let loaded_avatar = avatar::root(
         vec![],
@@ -273,12 +272,11 @@ pub(super) fn bubble_section() -> Node {
 }
 
 pub(super) fn carousel_section() -> Node {
-    // 状態機械 `Carousel` の利便メソッド経由で組み立てる（イシュー #1660）。
-    // 従来は自由関数を直接呼び `prev_trigger(false, ...)` を固定していたが、
-    // index=0・非 loop の構成では実際には `prev_disabled() == true` であり
-    // Demo の `data-*` 表に `data-disabled` が現れない不整合があった。
-    // 利便メソッドは `Carousel::prev_disabled()`/`next_disabled()` を自動で
-    // 注入するため、この不整合が構造的に起きない。
+    // 状態機械 `Carousel` の利便メソッド経由で組み立てる。自由関数を直接呼んで
+    // `prev_trigger(false, ...)` を固定すると、index=0・非 loop の構成では実際には
+    // `prev_disabled() == true` であり、Demo の `data-*` 表に `data-disabled` が現れない
+    // 不整合になる。利便メソッドは `Carousel::prev_disabled()`/`next_disabled()` を
+    // 自動で注入するため、この不整合が構造的に起きない。
     let carousel = hui::carousel::Carousel::new(0, 3, false, Orientation::Horizontal);
     let body = vec![carousel.root(
         "Featured photos",
@@ -343,8 +341,7 @@ pub(super) fn data_table_section() -> Node {
         hidden: true,
     };
 
-    // codex-review P1 指摘（PR #2303）の是正: `menu::root` 直下に
-    // `role="menuitemcheckbox"` の項目だけを置くと `role="menu"` を持つ
+    // `menu::root` 直下に `role="menuitemcheckbox"` の項目だけを置くと `role="menu"` を持つ
     // `menu::content` が存在せず、支援技術から見て孤立した項目になる
     // （`crates/headless-ui/src/menu.rs` の `content` doc 参照）。
     // `trigger`/`positioner`/`content` を正規の anatomy で組み、Demo として
@@ -406,8 +403,7 @@ pub(super) fn data_table_section() -> Node {
         vec![t.sort_trigger("name", vec![], vec![text("Name ▲")])],
     );
     let email_header = t.column_header("email", false, vec![], vec![text("Email")]);
-    // codex-review P1 指摘（PR #2303）の是正: `checkbox::control` は
-    // `aria-hidden="true"` の視覚専用パーツであり、アクセシビリティの実体は
+    // `checkbox::control` は `aria-hidden="true"` の視覚専用パーツであり、アクセシビリティの実体は
     // `checkbox::hidden_input` が担う契約（`crates/headless-ui/src/
     // checkbox.rs` の `control`/`hidden_input` doc 参照）。`forms_a.rs` の
     // `checkbox_instance` と同じ構成（control > indicator / label /
@@ -493,13 +489,12 @@ pub(super) fn data_table_section() -> Node {
         ],
     );
 
-    // codex-review P1 指摘（PR #2303）の是正: `column_header`/`select_all`
-    // は `th`、`select_row` は `td` を生成するため、`table`/`thead`/`tbody`/
+    // `column_header`/`select_all` は `th`、`select_row` は `td` を生成するため、`table`/`thead`/`tbody`/
     // `tr`（core のノード API）で正規の table 構造を組んでからその中へ
     // 配置する。`div` 直下に置くとブラウザの HTML 解析で `th`/`td` が
     // table 構造外として無視され、`aria-sort`/`hidden`/`data-part` 等の
-    // 表示状態が失われるため（呼び出し側の責務。モジュール doc「責務
-    // 境界」参照。headless-ui 自体は新規に表組みを生成しない）。
+    // 表示状態が失われるため（呼び出し側の責務。`crates/headless-ui/src/data_table.rs`
+    // モジュール doc「責務境界」参照。headless-ui 自体は新規に表組みを生成しない）。
     let header_row = tr(vec![], vec![select_all_header, name_header, email_header]);
     let body_row = tr(
         vec![],
@@ -515,7 +510,7 @@ pub(super) fn data_table_section() -> Node {
     // primitives-showcase.css は headless-ui のマークアップへスタイルを
     // 到達させない不変条件を持つため（モジュール doc「スタイル分離が
     // 必須である理由」参照）、`table`/`th`/`td` を装飾する class は
-    // 付与しない（codex-review P1 指摘、PR #2303 是正）。
+    // 付与しない。
     let data_table = table(
         vec![],
         vec![

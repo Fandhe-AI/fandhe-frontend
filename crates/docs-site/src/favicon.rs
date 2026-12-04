@@ -1,4 +1,4 @@
-//! docs サイトの SVG favicon（イシュー #3604）。
+//! docs サイトの SVG favicon。
 //!
 //! # 役割・呼び出し文脈
 //!
@@ -10,14 +10,14 @@
 //! - [`crate::build::build_site`] が [`svg`] の結果を [`REL_PATH`] へ書き出す
 //! - [`crate::layout::docs_page_with_assets`] が `<head>` の link から [`REL_PATH`] を参照する
 //! - リダイレクトページ（[`crate::redirect`]）はサイトクロームを持たないため参照しない
-//! - Phase 2 のヘッダーのブランド表示は [`mark_node`] を再利用する
+//! - ヘッダーのブランド表示は [`mark_node`] を再利用する
 //!   （インライン利用時の `aria-hidden` 等は呼び出し側のラッパーで付ける）
 //!
 //! # セキュリティ（REQ-1）
 //!
-//! 既定経路はユーザー入力を含まず `<text>` も使わない。指定時（#3722）は `parse_nav` が
-//! 検証した `brand_mark`（英数字 1 文字）・`brand_color`（`#RRGGBB`）と、`aria-label` に入る
-//! `brand`（属性エスケープ経由）だけが入る。`format!` による文字列組み立て・`raw_html()`・
+//! 既定経路はユーザー入力を含まず `<text>` も使わない。指定時は `parse_nav` が検証した
+//! `brand_mark`（英数字 1 文字）・`brand_color`（`#RRGGBB`）と、`aria-label` に入る `brand`
+//! （属性エスケープ経由）だけが入る。`format!` による文字列組み立て・`raw_html()`・
 //! `<script>`/`<style>`/`style` 属性/イベントハンドラ属性/外部参照は使わない。中間明度の
 //! 塗りタイルに白字を載せることで、light/dark どちらのタブバーでも輪郭が見える。
 
