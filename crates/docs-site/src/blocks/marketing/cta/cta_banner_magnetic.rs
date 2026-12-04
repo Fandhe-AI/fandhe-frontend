@@ -45,8 +45,8 @@
 //! `button::button` は `drop_class_attr` により呼び出し側 `attrs` の
 //! `class` を黙って除去する契約を持つため、CTA ボタンの CSS フックは
 //! `data-blocks-cta-banner-magnetic-cta` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。`heading::heading` も
+//! 同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。`heading::heading` も
 //! `drop_class_attr` を経由するため見出しの余白調整も同様に `data-*` で
 //! 渡す。素の `div`/`p` には `class` がそのまま効く。
 

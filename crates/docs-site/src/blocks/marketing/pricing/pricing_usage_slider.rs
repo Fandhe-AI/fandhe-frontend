@@ -38,8 +38,8 @@
 //! `slider::root`/`stat::root` は `drop_class_attr` により呼び出し側
 //! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有スタイルは
 //! `data-blocks-pricing-usage-slider-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。一方
+//! 同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
 //! `stat::label`/`value_text`/`help_text`・素の `div` には呼び出し側
 //! `attrs` がそのまま連結されるため、それらは従来どおりクラスセレクタを
 //! 使う。

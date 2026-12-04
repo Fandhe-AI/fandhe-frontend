@@ -374,8 +374,7 @@ pub const BLOCK: Block = Block {
 /// `BLOCK.layout_css` 経由で連結される）。
 ///
 /// `lg` 境界（`min-width: 64rem`）はリポジトリ内の既存 `@media` と同じ値
-/// （モジュール doc「`login_04` の `@media` の初使用」節、`login_04.rs`
-/// 参照）。既定は右カラム非表示・1 カラムで、`lg` 以上で 2 カラム grid へ
+/// （`login_04.rs` の `LAYOUT_CSS` doc「`@media` の初使用」節）。既定は右カラム非表示・1 カラムで、`lg` 以上で 2 カラム grid へ
 /// 切り替える。右画像を全高にする手段は `align-items: stretch` 頼みでは
 /// なく `login_04` と同型の絶対配置（モジュール doc「`image` を全高に
 /// する詳細度合わせ・アウトオブフロー化」節参照）。

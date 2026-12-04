@@ -91,8 +91,8 @@
 //! 同じ属性セレクタで対応する）。一方、素の `div`、`card::header`/`body`/
 //! `footer`、`table::row`/`cell`/`scroll_area`、`list::item` には `class` が
 //! そのまま効くため、それらは `.blocks-pricing-tiers-comparison-*` クラスを
-//! 使う（`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]`
-//! で混在する理由」節参照）。
+//! 使う（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
+//! `[data-*]` で混在する理由」節参照）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!

@@ -492,7 +492,7 @@ fn footer(label: &str) -> Node {
 /// 版 1 つ分（見出し帯 + [タブ行] + テーブル + フッター）。`kind` は
 /// `data-blocks-table-with-toolbar-variant` の値（`"standard"`/`"period"`/
 /// `"stacked"`/`"tabs"`）。`search_id` は版ごとに一意な検索欄 `id`
-/// （[`toolbar`] rustdoc「`id` 重複を避ける」節参照）。`label` は
+/// （[`toolbar`] rustdoc 参照）。`label` は
 /// [`table_section`]/[`footer`] のランドマーク名一意化に使う人間可読な
 /// 版名（`demo()` のキャプション文言を再利用する）。
 fn variant(

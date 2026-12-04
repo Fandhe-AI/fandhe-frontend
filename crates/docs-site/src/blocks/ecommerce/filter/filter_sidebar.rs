@@ -295,8 +295,7 @@ fn category_nav(products_id: &str) -> Node {
 }
 
 /// フィルタパネル本体（カテゴリナビ + 3 群 + クリアボタン）。
-/// `prefix` はサイドバー/ドロワーで異なる値を渡し id を一意にする
-/// （モジュール doc「ID の一意性」節相当）。
+/// `prefix` はサイドバー/ドロワーで異なる値を渡し id を一意にする。
 fn filter_panel(prefix: &str, products_id: &str, accordion: bool) -> Node {
     let color_name = format!("{prefix}-color");
     let size_name = format!("{prefix}-size");

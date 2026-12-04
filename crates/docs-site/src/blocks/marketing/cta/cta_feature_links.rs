@@ -63,8 +63,8 @@
 //! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
 //! 契約を持つため、Demo 固有のスタイルフックは
 //! `data-blocks-cta-feature-links-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する（`crate::blocks` モジュール doc「CSS フックが
-//! `class` と `[data-*]` で混在する理由」節参照）。素の `div` には `class`
+//! 属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。素の `div` には `class`
 //! がそのまま効くため、グリッド・アイコン枠等は従来どおり
 //! `.blocks-cta-feature-links-*` クラスセレクタを使う。グリッド用の
 //! class（`blocks-cta-feature-links-grid`）は [`Block::demo_class`]

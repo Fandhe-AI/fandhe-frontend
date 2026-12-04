@@ -85,8 +85,7 @@
 //! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
 //! 固有スタイルは `data-blocks-pricing-tiers-morph-*` 属性で渡し、
 //! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! モジュール doc「CSS フックが `class` と `[data-*]` で混在する理由」節
-//! 参照）。一方 `card::header`/`title`/`description`/`body`/`footer`（
+//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方 `card::header`/`title`/`description`/`body`/`footer`（
 //! variant を持たず `attrs` をそのまま連結する）と素の `div`/`ul`/`li` には
 //! `class` がそのまま効くため、それらは従来どおりクラスセレクタを使う。
 
