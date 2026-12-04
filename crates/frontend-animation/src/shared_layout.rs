@@ -38,11 +38,11 @@
 //!
 //! [`crate::flip::measure_layout_batch`] による Last **layout** 矩形計測は
 //! [`crate::flip::OriginalStyle::capture`] + Last **視覚**矩形の計測より
-//! **先に**行う（`capture` doc「呼び出し順」節と同じ理由: 要素自身の
-//! `transform` に進行中の CSS transition があれば目標値へ確定〔settle〕
-//! させる副作用があり、後に `capture`/Last 視覚矩形を取ると Play が収束
-//! させる先と実際の目標値が食い違う）。`crate::wiring::play_shared`
-//! （wasm32 限定層）がこの順序で呼ぶ。
+//! **先に**行う（`capture` doc「呼び出し順」節と同じ理由: `measure_layout_batch`
+//! は要素自身の `transform` に進行中の CSS transition があれば目標値へ確定
+//! 〔settle〕させる副作用を持つため、それより後に `capture`/Last 視覚矩形を
+//! 取得しないと、Play が収束させる先と実際に確定する目標値が食い違う）。
+//! `crate::wiring::play_shared`（wasm32 限定層）がこの順序で呼ぶ。
 
 /// after（新要素）の id 一覧を before（旧要素）の id 一覧と突き合わせ、
 /// 共有レイアウト遷移として再生すべき `(after_idx, before_idx)` の組を
