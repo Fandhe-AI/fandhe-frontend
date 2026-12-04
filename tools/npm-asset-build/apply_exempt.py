@@ -3,16 +3,15 @@
 
 役割: `check_static_only.py --suggest-exempt` が出力する `[[exempt]]` 雛形を、
 **人間によるレビュー後**に allowlist.toml へ半自動で追記する独立コマンド
-（イシュー #316・docs/guides/npm-asset-build.md §3.4）。
+（docs/guides/npm-asset-build.md §3.4）。
 
-背景: PR #311（イシュー #296）で導入された `--suggest-exempt` は「提案の
-出力のみ・allowlist.toml への自動書き込みなし」という fail-closed 方針を
-意図的に選んだ（A08 観点: チェッカー自身が免除機構を自動拡張できると、
-サイレントな野放図拡大の経路になり得るため）。本コマンドはその方針を
-変えず、"人間が提案をレビュー・編集して保存したファイルを、機械的な
-ケアレスミス（転記漏れ・エスケープ崩れ）なしに反映する" ワンコマンドを
-提供するだけであり、`check_static_only.py` 本体・`install.sh` からは
-一切呼び出されない（自動連携しない）。
+背景: `--suggest-exempt` は「提案の出力のみ・allowlist.toml への自動書き込み
+なし」という fail-closed 方針を意図的に選んでいる（A08 観点: チェッカー自身が
+免除機構を自動拡張できると、サイレントな野放図拡大の経路になり得るため）。
+本コマンドはその方針を変えず、"人間が提案をレビュー・編集して保存した
+ファイルを、機械的なケアレスミス（転記漏れ・エスケープ崩れ）なしに反映する"
+ワンコマンドを提供するだけであり、`check_static_only.py` 本体・`install.sh`
+からは一切呼び出されない（自動連携しない）。
 
 入力契約:
   - `--suggestions` はファイル全体が有効な TOML であることを要求する。
@@ -50,7 +49,7 @@
   1 = エントリ検証で拒否あり（提案ファイルに修正が必要）
   2 = 実行エラー（ファイル不在・TOML 構文エラー等）
 
-テンプレート同梱（イシュー #316）: 本ファイルは
+テンプレート同梱: 本ファイルは
 templates/default/tools/npm-asset-build/ へバイト同一のままコピー同梱される。
 正本はこのファイル（tools/npm-asset-build/）であり、変更時は
 tools/npm-asset-build/tests/test_template_sync.sh がドリフトを検知する。
@@ -183,7 +182,7 @@ def apply_exempt(suggestions_path: Path, allowlist_path: Path, *, dry_run: bool)
     # 「exempt キーが未指定・空配列」（適用対象なし、正常系）と「exempt が
     # 存在するがリスト以外の型（文字列・テーブル等、明確な不正形式）」を
     # 混同しない。後者は他の不正 suggestions 入力と同様に fail-closed で
-    # ApplyError（exit code 2）として拒否する（イシュー #316 Bugbot 指摘対応）。
+    # ApplyError（exit code 2）として拒否する。
     if not isinstance(raw_new_entries, list):
         raise ApplyError(
             "suggestions file's top-level 'exempt' key must be an array of tables; "

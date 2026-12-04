@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # docs-site の外部利用経路（匿名取得 -> ビルド -> 最小サイト生成 -> 検査）を
-# 通しで検証するスクリプト（イシュー #3725）。
+# 通しで検証するスクリプト。
 #
 # 役割:
 #   外部リポジトリが `cargo install --git` で docs-site を取得し、
 #   `docs-site --no-page-sections` で自前のサイトを生成する経路を、認証情報なし
-#   で毎回実行する。#3718（`.gitmodules` の `update = none`）や #3716/#3717
-#   （フラグ）が退行して外部利用が壊れたとき、PR 時点で検知する。
+#   で毎回実行する。`.gitmodules` の `update = none` やフラグが退行して外部利用が
+#   壊れたとき、PR 時点で検知する。
 #
 # 呼び出し元:
 #   - `.github/workflows/ci.yml` の `test-docs-site` ジョブ（3 ステップ。
@@ -27,12 +27,11 @@
 # 出力契約:
 #   `docs-site-external-use: stage=<fetch|build|generate|inspect> result=<PASS|FAIL>`
 #   を標準出力と GITHUB_STEP_SUMMARY（設定時）へ出す。失敗時は `::error::` に段階名を含める。
-#   submodule 取得のスキップ（#3741）: install 成功時は、cargo が `.gitmodules` の
-#   `update = none`（#3718）を実際に効かせた証跡として
+#   submodule 取得のスキップ: install 成功時は、cargo が `.gitmodules` の
+#   `update = none` を実際に効かせた証跡として
 #     `Skipping git submodule `<submodule の URL>` due to update strategy in .gitmodules`
 #   行がログに出ていることも成功条件にする（無ければ stage=fetch FAIL）。cargo 1.98.1 で
-#   実測した文言で、path ではなく URL が出る。文言は cargo の版依存のため、CI の stable での
-#   最終確認は初回 PR の CI ログで行う。EXTERNAL_USE_WORK_DIR を再利用すると cargo の
+#   実測した文言で、path ではなく URL が出る。文言は cargo の版依存。EXTERNAL_USE_WORK_DIR を再利用すると cargo の
 #   checkout が使い回されてスキップ行が出ず偽 FAIL になるので、毎回まっさらな領域を使うこと。
 #   汎用判定のため別 submodule のスキップでも通る（現状の submodule は docs/spec のみ）。
 #   取得とビルドの判別: cargo はソース取得（submodule 処理を含む）を終えてから

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# release.yml の build ジョブの最後のステップ「build: 展開したパッケージの検証ビルド」の実装（イシュー #3943、
-# codex round 8 の P1）。release-package-digest.sh の `extract` が照合・展開・読み取り専用化した木を、
+# release.yml の build ジョブの最後のステップ「build: 展開したパッケージの検証ビルド」の実装。
+# release-package-digest.sh の `extract` が照合・展開・読み取り専用化した木を、
 # 固定パスから再計算して 1 件・ディレクトリ・非シンボリックリンクであることを確かめ直し、`cargo build --locked`
 # でパッケージ単体としてビルドする（path 依存は crates.io の版へ解決され、同梱の Cargo.lock を使う）。
 #

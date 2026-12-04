@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# `fw gate`（cli/src/gate.rs, TASK-13.3・#138）が前提とする外部ツール
+# `fw gate`（cli/src/gate.rs, TASK-13.3）が前提とする外部ツール
 # （clippy component / cargo-deny / wasm32-unknown-unknown rustup target
-# 〔イシュー #1174、`lint_wasm32` チェック向け〕）を常設化するブートストラップ
-# スクリプト。
+# 〔`lint_wasm32` チェック向け〕）を常設化するブートストラップスクリプト。
 #
-# イシュー #292: self-hosted runner プールはインスタンスごとに clippy
-# component / cargo-deny の導入状態に差があり、`fw gate` の `lint` /
-# `policy` チェックが「当たった runner 次第で BLOCKED になる」間欠failure の
-# 原因になっていた。`crates/cli/src/gate.rs` 側のプリフライト検出（本スクリプトと
-# セットで導入）は「環境エラーであること」を決定的なメッセージで明示する
+# self-hosted runner プールはインスタンスごとに clippy component / cargo-deny の
+# 導入状態に差があり、`fw gate` の `lint` / `policy` チェックが「当たった runner
+# 次第で BLOCKED になる」間欠 failure の原因になる。`crates/cli/src/gate.rs` 側の
+# プリフライト検出は「環境エラーであること」を決定的なメッセージで明示する
 # だけであり、常設化自体は本スクリプトの責務（ci.md「ツール前提の明示」参照）。
 #
 # 呼び出し元:
@@ -16,7 +14,7 @@
 # - ローカル開発者・AI 自己保守フックが `fw gate` 実行前に前置する運用手順
 #   （docs/design/gate-design.md §6、docs/policy/ai-self-maintenance-policy.md 参照）
 #
-# イシュー #314: cargo-deny のバージョン pin の正はこのファイルの
+# cargo-deny のバージョン pin の正はこのファイルの
 # `CARGO_DENY_VERSION` / `CARGO_DENY_SHA256` のみとする。テンプレート同梱の
 # `templates/default/.github/workflows/deny.yml`（本リポジトリ自身の CI には
 # 発火しない配布物のため、本スクリプトを直接参照できない）と
@@ -65,22 +63,19 @@ ensure_clippy() {
 }
 
 # cargo-deny のバージョン固定 + SHA256 チェックサム検証 + atomic install。
-# `.github/workflows/ci.yml` の旧・cargo-deny 導入ステップ（PR #291、Bugbot
-# 指摘 BUGBOT_BUG_ID: 1c88c06e / コミット 64ecb28 対応）と同一パターンを
+# `.github/workflows/ci.yml` の旧 cargo-deny 導入ステップと同一パターンを
 # ここへ一元化し、ci.yml とのバージョン pin 二重管理によるドリフトを防ぐ。
 ensure_cargo_deny() {
   # PATH 上に cargo-deny が存在しても、ピン留めバージョンと一致しない限り
   # 早期リターンしない。バージョン検証なしで早期リターンすると、self-hosted
   # runner に別バージョンの cargo-deny が既設の場合、CI がサプライチェーン
-  # 対策として固定した ${CARGO_DENY_VERSION} を検証せず素通りしてしまう
-  # （Bugbot 指摘、PR #305 対応）。
+  # 対策として固定した ${CARGO_DENY_VERSION} を検証せず素通りしてしまう。
   #
   # バージョン一致判定は部分文字列一致ではなく完全一致にする。`cargo deny
   # --version` の出力は `cargo-deny 0.16.4` 形式（2 番目のフィールドが
   # semver 本体）だが、部分文字列一致（`*" 0.16.4"*"`）だと `0.16.40` の
   # ような上位バージョンの一部にもマッチしてしまい、pinned バイナリの
-  # インストール・優先処理を誤って早期スキップしてしまう
-  # （Bugbot 指摘 Medium、cargo-deny#L67-L68、PR #305 対応）。
+  # インストール・優先処理を誤って早期スキップしてしまう。
   local existing_version=""
   if existing_version="$(cargo deny --version 2>/dev/null)"; then
     local existing_semver=""
@@ -110,8 +105,7 @@ ensure_cargo_deny() {
     # 既存時に非ゼロ終了するようになったため `-n` は使わず、失敗時は宛先に
     # 完全な成果物が既にあるかで成否を判定する（並列実行中の他ジョブ・他
     # 呼び出しが同一バージョンを先に完全配置していた場合は成功扱いとし、
-    # そうでなければ真の失敗として fail-closed する。ci.yml 旧ステップの
-    # Cursor Bugbot 指摘 High/Medium、コミット 64ecb28 対応と同一方針）。
+    # そうでなければ真の失敗として fail-closed する）。
     if ! mv -T "${tmp_root}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl" "${install_dir}" 2>/dev/null; then
       [ -x "${install_dir}/cargo-deny" ] || { echo "::error::failed to install cargo-deny to ${install_dir}" >&2; exit 1; }
     fi
