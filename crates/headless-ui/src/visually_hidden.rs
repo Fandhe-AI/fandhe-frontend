@@ -1,5 +1,5 @@
-//! VisuallyHidden（イシュー #776、親 #766 Phase 6、`docs/design/component-coverage-map.md`
-//! visually-hidden 行「実装対象 #776」の消化）。
+//! VisuallyHidden（イシュー #776、`docs/design/component-coverage-map.md`
+//! visually-hidden 行「実装対象 #776」）。
 //!
 //! chakra-ui/ark-ui の VisuallyHidden ユーティリティに倣い、視覚的には隠す
 //! （clip 手法、styled 層 `fandhe-frontend-pre-styled-ui::visually_hidden` が
@@ -63,9 +63,8 @@
 //!   chakra-ui）とも `data-*`・`role`・`aria-*` を一切付与しない。本モジュール
 //!   が付与する `data-scope="visually-hidden"`/`data-part="root"` は独自の
 //!   フック用途であり、参照との不一致ではない（追加の `data-*` は不要）。
-//!   モジュール冒頭の「`aria-hidden` を付けない不変条件」節のとおり
-//!   `aria-hidden` を自ら出力しない点も、Radix/chakra が自ら `aria-hidden`
-//!   を付与しない（props をそのまま透過するのみ）挙動と整合する。
+//!   `aria-hidden` を自ら出力しない点（冒頭の節）も、Radix/chakra が自ら
+//!   `aria-hidden` を付与しない（props をそのまま透過するのみ）挙動と整合する。
 //! - **キーボード操作**: 参照 3 軸とも `tabindex`・キーイベント配線を持たない
 //!   （非対話要素）。本モジュールも同様であり一致する。
 //! - **意図的に合わせない点**:
@@ -79,12 +78,10 @@
 //!     `clip_declarations()` を `skip_nav` と共有する構造も既存）。
 //!   - Radix のインライン `style`（`position:absolute; clip:rect(0,0,0,0)` 等の
 //!     clip 手法）は装飾であり、`docs/policy/intentional-non-adoption.md`
-//!     §3.25 規則 2 により headless-ui へ持ち込まない（styled 層
-//!     `fandhe-frontend-pre-styled-ui::visually_hidden` がイシュー #1587 で
-//!     追随済み）。
+//!     §3.25 規則 2 により headless-ui へ持ち込まない（clip 手法は styled 層
+//!     `fandhe-frontend-pre-styled-ui::visually_hidden` が持つ）。
 //! - **是正の要否**: anatomy / `data-*` / ARIA / キーボードのいずれも
-//!   増減・是正なし（コード出力は不変。Themes 側イシュー #1587 は closed
-//!   済みで通知不要）。
+//!   参照との差分なし（増減・是正は不要）。
 use crate::anatomy::{anatomy, Anatomy};
 use fandhe_frontend_core::Node;
 

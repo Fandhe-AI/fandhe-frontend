@@ -1,5 +1,5 @@
 //! TreeView（階層構造の展開・折りたたみ・選択）headless コンポーネント
-//! （イシュー #753、親トラッキング #748/#520）。
+//! （イシュー #753）。
 //!
 //! ark-ui の TreeView
 //!（`.claude/skills/ark-ui/references/components/collections/tree-view.md`）を
@@ -24,7 +24,7 @@
 //! （[`fandhe_frontend_interactive::Component`]/
 //! [`fandhe_frontend_interactive::Hydrate`] 実装）を経由し、dispatch
 //! （`"expand"`/`"collapse"`/`"toggle"`/`"select"`/`"deselect"`）で展開集合・
-//! 選択値の状態遷移をする。`fandhe-frontend-pre-styled-ui`（イシュー #753）が
+//! 選択値の状態遷移をする。`fandhe-frontend-pre-styled-ui` が
 //! 本モジュールを呼んでスタイル済み TreeView を組み立てる想定である。
 //! DOM 配線（クリック→dispatch・キーボードナビゲーション）は
 //! `fandhe-frontend-wasm-full` `keynav.rs` §TreeView（イシュー #1072）が担う
@@ -43,16 +43,15 @@
 //! Radix Primitives に Tree View 相当は存在しないため突合対象に含めない
 //! （`docs/design/component-coverage-map.md` 参照）。
 //!
-//! - **是正**: [`branch`] へ `data-branch`（= ノード値）を追加、
-//!   [`branch_control`] へ `data-value`/`data-depth` を追加、
-//!   [`branch_indicator`] へ `data-disabled`/`data-selected`/
-//!   `aria-hidden="true"` を追加、[`branch_text`] へ `data-state`/
-//!   `data-disabled` を追加、[`branch_content`] へ `data-depth`/`data-value`
-//!   を追加、[`branch_indent_guide`] へ `data-depth` を追加、[`item_text`]
-//!   へ `data-selected`/`data-disabled` を追加、[`item_indicator`] へ
-//!   `data-disabled`/`aria-hidden="true"`/非選択時 `hidden` を追加。加えて
-//!   `drop_reserved` による呼び出し側 `attrs` の予約キーなりすまし除去を
-//!   全パーツへ導入した（[`crate::splitter`] と同型のパターン）。
+//! - **追随**: 突合で差分と判明した次の出力を備える。[`branch`] は
+//!   `data-branch`（= ノード値）、[`branch_control`] は `data-value`/
+//!   `data-depth`、[`branch_indicator`] は `data-disabled`/`data-selected`/
+//!   `aria-hidden="true"`、[`branch_text`] は `data-state`/`data-disabled`、
+//!   [`branch_content`] は `data-depth`/`data-value`、[`branch_indent_guide`]
+//!   は `data-depth`、[`item_text`] は `data-selected`/`data-disabled`、
+//!   [`item_indicator`] は `data-disabled`/`aria-hidden="true"`/非選択時
+//!   `hidden` を出力する。加えて全パーツで `drop_reserved` により呼び出し側
+//!   `attrs` の予約キーなりすましを除去する（[`crate::splitter`] と同型）。
 //! - **非追随**: `data-focus`/`data-renaming`/`data-checked`/
 //!   `data-indeterminate`/`data-loading`/`aria-busy`（focus・rename・
 //!   checkbox・lazy loading という実行時ローカル状態。SSR に実データがなく
@@ -91,8 +90,7 @@
 //!   に一元化し、本モジュールで独自の値を作らない。
 //! - `drop_reserved` により呼び出し側 `attrs` はフレームワークが付与する
 //!   `role`/`aria-*`/`data-state`/`data-value`/`data-branch`/`data-depth`/
-//!   `data-selected`/`data-disabled`/`hidden` を偽装・重複出力できない
-//!   （イシュー #1667 で全パーツへ導入）。
+//!   `data-selected`/`data-disabled`/`hidden` を偽装・重複出力できない。
 //! - hydration 属性はクライアント側で改ざんされうる入力として扱う。
 //!   [`TreeView`] の [`fandhe_frontend_interactive::Hydrate`] 実装は展開集合
 //!   フィールド名の衝突回避（下記 §hydration フィールド名）を除き
@@ -333,10 +331,10 @@ pub fn branch<'a>(
         ("data-depth", props.depth),
     ];
     merged.extend(data_selected(props.selected));
-    // Cursor Bugbot 指摘（PR #798、Medium）: `div[role="treeitem"]` はネイティブ
-    // `disabled` 属性を持たないため、支援技術へは `aria-disabled` 経由でのみ
-    // 無効状態を伝達できる（`crate::select::item`/`crate::menu::item` と
-    // 同じ判断）。`data-disabled` は CSS フックのみで ARIA を代替しない。
+    // `div[role="treeitem"]` はネイティブ `disabled` 属性を持たないため、
+    // 支援技術へは `aria-disabled` 経由でのみ無効状態を伝達できる
+    // （`crate::select::item`/`crate::menu::item` と同じ判断）。
+    // `data-disabled` は CSS フックのみで ARIA を代替しない。
     if props.disabled {
         merged.push(aria_disabled(true));
     }
@@ -352,8 +350,7 @@ pub fn branch<'a>(
 /// 選択値を渡す（`data-selected` を要約行自身にも反映し、styled 層が
 /// `[data-part="branch-control"][data-selected]` セレクタで選択強調を
 /// 適用できるようにする。`branch` のみに付与すると要約行が視覚的に
-/// 選択されないため、Cursor Bugbot 指摘 #798 で追加）。`data-value`/
-/// `data-depth` はイシュー #1667 の参照突合で追加した（ark docs 準拠）。
+/// 選択されないため）。`data-value`/`data-depth` も出力する（ark docs 準拠）。
 #[must_use]
 pub fn branch_control<'a>(
     state: OpenState,
@@ -471,8 +468,7 @@ pub fn item<'a>(
         ("data-depth", props.depth),
     ];
     merged.extend(data_selected(props.selected));
-    // [`branch`] と同じ理由（Cursor Bugbot 指摘、PR #798、Medium）で
-    // `aria-disabled` を対で付与する。
+    // [`branch`] と同じ理由で `aria-disabled` を対で付与する。
     if props.disabled {
         merged.push(aria_disabled(true));
     }
@@ -955,8 +951,8 @@ mod tests {
         assert!(html.contains(r#"data-state="open""#));
         assert!(html.contains(r#"data-selected="""#));
         assert!(html.contains(r#"data-disabled="""#));
-        // Cursor Bugbot 指摘（PR #798、Medium）の回帰: `div[role="treeitem"]`
-        // はネイティブ `disabled` を持たないため `aria-disabled` も必要。
+        // `div[role="treeitem"]` はネイティブ `disabled` を持たないため
+        // `aria-disabled` も必要。
         assert!(html.contains(r#"aria-disabled="true""#));
     }
 
@@ -990,7 +986,7 @@ mod tests {
 
     #[test]
     fn branch_control_reflects_selected_state() {
-        // #798 Cursor Bugbot 指摘: 選択強調 CSS
+        // 選択強調 CSS
         // （`[data-part="branch-control"][data-selected]`）が反応するには
         // branch-control 自身にも data-selected を反映する必要がある。
         let html = render(&branch_control(
@@ -1119,7 +1115,7 @@ mod tests {
         assert!(html.contains(r#"aria-selected="true""#));
         assert!(html.contains(r#"data-selected="""#));
         assert!(html.contains(r#"data-disabled="""#));
-        // Cursor Bugbot 指摘（PR #798、Medium）の回帰。
+        // ネイティブ `disabled` を持たないため `aria-disabled` も付与される。
         assert!(html.contains(r#"aria-disabled="true""#));
     }
 
@@ -1541,8 +1537,7 @@ mod tests {
         let rendered = t.render_nodes(&nodes);
         let html = render(&rendered[0]);
         assert!(html.contains(r#"data-disabled="""#));
-        // Cursor Bugbot 指摘（PR #798、Medium）の回帰: render_nodes 経由でも
-        // aria-disabled が反映されることを固定する。
+        // render_nodes 経由でも aria-disabled が反映されることを固定する。
         assert!(html.contains(r#"aria-disabled="true""#));
     }
 }
