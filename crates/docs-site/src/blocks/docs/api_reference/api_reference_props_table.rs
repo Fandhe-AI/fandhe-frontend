@@ -1,63 +1,16 @@
-//! `api-reference-props-table` block（イシュー #3103。親トラッキング #3099
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0196（4 列構成）を
-//! 構造の参照元とする合成例。API ドキュメントの一部として使う、
-//! プロパティ名・型・既定値・説明の 4 列を持つ枠付きの表）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `api-reference-props-table` block。対応表 ID R0196（4 列構成）を構造の参照元とする、プロパティ名・型・既定値・説明の 4 列を持つ枠付きの表の合成例。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
-//! # 使用部品
-//!
-//! `table` / `code` / `text` / `heading` の 4 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # 見出しレベルに `H3` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、intro 領域の見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする
-//! （`comparison_table` 等、他の block と同じ判断）。
+//! - 部品: `table` / `code` / `text` / `heading`（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - 見出し: ページ側が `h2` を出すため intro 領域の見出しは `HeadingLevel::H3`（`comparison_table` 等と同じ）。
+//! - フック: `heading`/`text`/`code`/`table::root` は `drop_class_attr` で `class` を除くため `data-blocks-api-reference-props-table-*`、
+//!   他の `table` パーツは名前空間分離のため `.blocks-api-reference-props-table-*`。`styled_text` は `core::text` との同名衝突の回避。
+//! - `id`/`aria-labelledby` は出力しない（`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
+//! - `<form>`・取得・送信なし（`crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節）。プロパティ名・型・説明は架空で実在の製品名・PII を含まない。
 //!
 //! # 行見出しに `table::row_header` を使う理由（`<th scope="row">`）
 //!
-//! プロパティ名（各行の見出し）は
-//! [`fandhe_frontend_pre_styled_ui::table::row_header`]（`<th scope="row">`、
-//! イシュー #2825 で新設された専用パーツ）へ置く。値セルと同じく `<td>` へ
-//! 置くと、スクリーンリーダー利用者が値セル間を移動した際に列見出し
-//! （「プロパティ」「型」等）しか読み上げられず「どのプロパティの値か」が
-//! 判別できない（`comparison_table` と同じ a11y 教訓）。
-//!
-//! # `drop_class_attr` の契約（CSS フックの選び方）
-//!
-//! `heading::heading` / `text::text` / `code::code` / `table::root` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、これらの Demo 固有スタイルフックは
-//! `data-blocks-api-reference-props-table-*` 属性で渡す。`table::header`/
-//! `body`/`row`/`column_header`/`cell`/`row_header`/`caption`/
-//! `scroll_area` は `drop_class_attr` を経由しないため `class` がそのまま
-//! 効くが、他 block と同じく名前空間分離のため
-//! `.blocks-api-reference-props-table-*` クラスを使う。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # `id`/`aria-labelledby` を出力しない理由
-//!
-//! 本 block はいずれの部品も `id` を要さない構成のため一切出力しない
-//! （`comparison_table` と同じ判断、
-//! `crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。プロパティ名・型・説明はすべて架空の UI 部品のもの（実在の
-//! 製品名・PII を含まない）。
+//! プロパティ名は `table::row_header`（`<th scope="row">`）へ置く。値セルと同じ `<td>` だと、値セル間の移動で列見出し（「プロパティ」「型」等）しか読み上げられず「どのプロパティの値か」が判別できない（`comparison_table` と同じ a11y 前提）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -345,7 +298,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`comparison_table` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

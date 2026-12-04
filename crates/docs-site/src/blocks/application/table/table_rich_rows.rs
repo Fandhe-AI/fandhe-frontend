@@ -1,58 +1,20 @@
-//! `table-rich-rows` block（イシュー #2944。親トラッキング #2892「Blocks
-//! アプリケーション A」配下、phase:3）。先頭列にアバター + 氏名/メールの
-//! 2 段テキスト、次列に役職/部署の 2 段テキスト、状態列にバッジを置く
-//! リッチテーブルの合成例。
+//! `table-rich-rows` block（Application / Table）。先頭列にアバター + 氏名/メールの 2 段テキスト、
+//! 次列に役職/部署の 2 段テキスト、状態列にバッジを置くリッチテーブルの合成例。
 //!
-//! # 使用部品
-//!
-//! `table` / `avatar` / `badge` / `status` / `link` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
-//!
-//! # 2 インスタンスで派生形を表現する（無 JS のため静的併記）
-//!
-//! 主参照（メンバー一覧）を軸に、集約元（全幅のデプロイ履歴/作業ログ）を
-//! 同じ骨格の 2 件目として併記する。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、他 block（
-//! `page_heading_avatar.rs` 等）と同じ扱いで対応表 ID の言及は省く。
-//!
-//! - **members**: メンバー（アバター + 氏名/メール 2 段）| 役割（役職/部署
-//!   2 段）| 状態（`badge`: 有効 = Success / 招待中 = Warning / 停止 =
-//!   Danger）| 操作（`link::root` 「GitHub で見る」）。
-//! - **deploys**: 同じ骨格をデプロイ履歴（作業ログ）へ流用。実行者
-//!   （アバター + 氏名/ブランチ名 2 段）| 変更内容（コミット要約/短縮
-//!   ハッシュ 2 段）| 結果（`status::root`: 成功 = Success / 実行中 = Info /
-//!   失敗 = Danger）| 開始時刻（`<time datetime>`。実行中の行にも意味が
-//!   通る全行共通の列見出しとする。`完了時刻` は未完了の実行中行にまで
-//!   完了済みの含意を持たせてしまうため codex-review 指摘で改称した）。
-//!   `table::root` の `data-blocks-table-rich-rows-full` を付与し全幅表示
-//!   にする。
+//! - 部品: `table` / `avatar` / `badge` / `status` / `link` のみ（[`BLOCK`] の `parts` と一致）。`<form>` は出力しない。
+//! - 無 JS のため 2 インスタンスを静的併記する。members（主参照）は メンバー | 役割 | 状態（`badge`: 有効 = Success /
+//!   招待中 = Warning / 停止 = Danger）| 操作（`link::root`「GitHub で見る」）。deploys（集約元）は同じ骨格で
+//!   実行者 | 変更内容 | 結果（`status::root`: 成功 = Success / 実行中 = Info / 失敗 = Danger）| 開始時刻（`<time datetime>`）。
+//!   開始時刻は実行中の行にも意味が通る全行共通の列見出しで、`table::root` に `data-blocks-table-rich-rows-full` を付けて全幅にする。
+//! - リンクは `href="#"` を使わず実在の URL（`REPO`）へ遷移し、可視ラベルが遷移先の意味を過大に主張しない。
+//! - ダミー素材: 氏名・役職は `dummy_assets::PERSON_NAMES`/`JOB_TITLES`、アバターは `AVATAR_SRC`（架空）。メール・部署名・
+//!   ブランチ名・コミット要約・ハッシュ・日付は独自の架空文言で、実在の人物・企業・クレデンシャルとは無関係。
 //!
 //! # 狭幅では副次列のみ隠す（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@media` ではなく
-//! `profile_detail_datalist.rs` と同型の `@container` を使う。副次列
-//! （役割/変更内容の列）にのみ `data-blocks-table-rich-rows-secondary` を
-//! 付与し、狭幅ではこの列だけを非表示にする。先頭列の 2 段テキスト・
-//! 状態列は幅に関わらず残す（主要情報を隠さない）。
-//!
-//! # リンクの遷移先について
-//!
-//! `href="#"` は使わず、実在の URL（`REPO`）へ遷移する「GitHub で見る」
-//! ラベルを使う（`page_heading_avatar.rs` と同型の判断: 可視ラベルが
-//! 遷移先の意味を過大に主張しない）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。操作列はリンクのみで、ボタン・送信処理を持たない。
-//!
-//! # ダミー素材について
-//!
-//! 氏名・役職は `crate::blocks::dummy_assets::PERSON_NAMES`/`JOB_TITLES`、
-//! アバター画像は `dummy_assets::AVATAR_SRC` の架空セットを使う。メール
-//! アドレス・部署名・ブランチ名・コミット要約・ハッシュ・日付はすべて
-//! 独自に書いた架空の文言であり、実在の人物・企業・クレデンシャルとは
-//! 無関係。
+//! Demo 枠の幅はビューポート幅と一致しないため `@media` ではなく `@container` を使う（`profile_detail_datalist.rs` と同型）。
+//! 副次列（役割/変更内容）にのみ `data-blocks-table-rich-rows-secondary` を付与し、狭幅ではこの列だけを隠す。
+//! 先頭列の 2 段テキストと状態列は幅に関わらず残す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -552,7 +514,7 @@ mod tests {
         assert!(html.contains("GitHub で見る"));
     }
 
-    /// codex-review 指摘是正（狭幅時の横スクロール手段）: 各 `panel` が
+    /// 狭幅時の横スクロール手段: 各 `panel` が
     /// `table::scroll_area`（`role="region"` + `aria-label` + `tabindex="0"`）
     /// で `table::root` を包んでいることを固定する。
     #[test]
@@ -564,7 +526,7 @@ mod tests {
         assert_eq!(html.matches(r#"tabindex="0""#).count(), 2);
     }
 
-    /// codex-review 指摘是正（実行中行の完了時刻誤読）: 列見出しは全行
+    /// 実行中行の完了時刻誤読を避けるため、列見出しは全行
     /// 共通の意味を持つ「開始時刻」を使い、完了済みを含意する
     /// 「完了時刻」は使わない。
     #[test]

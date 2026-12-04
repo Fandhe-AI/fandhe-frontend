@@ -1,63 +1,20 @@
-//! `table-responsive-stacked` block（イシュー #2943。Application / Table
-//! カテゴリ）。広幅では通常の多列テーブル、狭幅では副次列
-//! （メール・役職・所属）を先頭列（氏名）のセル内へ縦積みの定義リストと
-//! して折り畳んで表示する合成例。集約元は R1325（代表構成）のみ。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist` と同じ扱い）。
+//! `table-responsive-stacked` block（Application / Table）。広幅では通常の多列テーブル、狭幅では副次列
+//! （メール・役職・所属）を先頭列（氏名）のセル内へ縦積みの定義リストとして折り畳む合成例。集約元は R1325。
 //!
-//! # 使用部品
-//!
-//! `table` / `data-list` / `heading` / `button` / `visually-hidden` の
-//! 5 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 2 状態の並記（無 JS 制約下での折り畳みデモ）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、ビューポート連動の
-//! リサイズ実演はできない。代わりに同一構造の 2 インスタンス（状態 A:
-//! 通常幅、状態 B: `max-inline-size: 24rem` で強制的に狭幅化）を並記し、
-//! `@container`（コンテナクエリ）で判定することで折り畳みの違いを静的に
-//! 見せる（`profile_detail_datalist`/`description_list_horizontal` と
-//! 同型のパターン）。
+//! - 部品: `table` / `data-list` / `heading` / `button` / `visually-hidden`（[`BLOCK`] の `parts` と一致、
+//!   `blocks_nav.rs`/`blocks_contract.rs` が検証）。`<form>` は出力せず、ボタンは既定 `type="button"`。
+//! - 2 状態: docs サイトは JS ハイドレーションを行わないため、同一構造の 2 インスタンス（状態 B は
+//!   `max-inline-size: 24rem` で強制狭幅）を並記し、`@container` で折り畳みの違いを静的に見せる。
+//! - 「操作」列見出し: 可視テキストを持たず、`visually_hidden::root` で包んだ列名のみを供給する。
+//! - `class` と `data-*`: `table::root`・`data_list::root`・`button::button` は `drop_class_attr` で呼び出し側
+//!   `class` を除くため、CSS フックは `data-blocks-table-responsive-stacked-*` で渡す。素の `<div>` は `class`。
+//! - ダミー素材: 氏名・役職・社名は `crate::blocks::dummy_assets`（架空）、メールは `example.com`。
+//!   実在の人物・企業・PII を含まない。
 //!
 //! # 副次列の二重出力と a11y
 //!
-//! メール・役職・所属の値は「セル本体（広幅用）」と「氏名セル内の `dl`
-//! （狭幅用）」の 2 か所に出力するが、[`LAYOUT_CSS`] の `@container` 条件で
-//! 常にどちらか一方だけが `display: none` になる。`display: none` は
-//! アクセシビリティツリーからも除外されるため、スクリーンリーダーに
-//! よる二重読み上げは起きない（情報漏えいではなく読み上げ重複の回避策）。
-//!
-//! # 「操作」列見出しは視覚上空・SR 向けにのみ列名を供給
-//!
-//! 操作列の `column_header` は可視テキストを持たず、
-//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`] でラップした
-//! 列名のみを供給する（`visually-hidden` 部品の使用箇所）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::table::root`]・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-table-responsive-stacked-*`）。レイアウト用ラッパー
-//! （コンテナ・ツールバー）は素の `<div>` のため
-//! `class="blocks-table-responsive-stacked-*"` を使う。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! 氏名・役職・社名は `crate::blocks::dummy_assets`（架空セット）を使う。
-//! メールアドレスは `example.com` ドメインとし、実在の人物・企業・PII は
-//! 含まない。
+//! 副次列の値は本体セル（広幅用）と氏名セル内の `dl`（狭幅用）の 2 か所に出すが、[`LAYOUT_CSS`] の `@container` 条件で
+//! 常にどちらか一方だけが `display: none`（アクセシビリティツリーからも外れ、スクリーンリーダーの二重読み上げは起きない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -358,7 +315,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("max-inline-size: 24rem;"));
     }
 
-    /// レビュー指摘（PR #3396）の回帰: 折り畳み用 `dl` の表示切替は
+    /// 折り畳み用 `dl` の表示切替は
     /// `data-list` recipe の base ルール `[data-scope="data-list"][data-part="root"]`
     /// （詳細度 0,2,0）に対して詳細度で負けない `data-scope`/`data-part` 併記
     /// セレクタで行う（単一属性セレクタ `[data-blocks-table-responsive-stacked-stacked]`

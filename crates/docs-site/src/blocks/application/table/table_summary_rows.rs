@@ -1,70 +1,21 @@
-//! `table-summary-rows` block（イシュー #2946。Application/Table カテゴリの
-//! table-with-heading・table-responsive-stacked に続く 3 件目）。主参照は
-//! 対応表 ID R1333 のみで、集約元との差分を並べる対象はない。
+//! `table-summary-rows` block（Application / Table）。主参照は対応表 ID R1333 のみ。
 //!
-//! # 使用部品
-//!
-//! `table` / `text` / `strong` の 3 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約）。新しい UI 部品は追加しない。
-//!
-//! # 集計行は `tfoot` + `colspan` の右寄せラベル
-//!
-//! 小計・消費税・合計の 3 行は [`table::footer`]（`<tfoot>`）へ置く。各行の
-//! ラベルは [`table::row_header`]（`<th scope="row" colspan="2">`）で
-//! 「品目」「数量」の 2 列分をまとめ、右寄せ（`data-align="end"`）にする。
-//! 金額側は通常の [`table::cell`] を右寄せで置く（`table.rs` 既存語彙
-//! `data-align` をそのまま使い、新規 CSS は追加しない）。
-//!
-//! 合計行のみ [`strong::strong`] でラベルと金額を包んで強調し、
-//! `data-blocks-table-summary-rows-total` 属性で [`LAYOUT_CSS`] から
-//! 上罫線・拡大フォントを当てる。
-//!
-//! `table.rs` の `data-align` state 規則は `cell`/`column-header` パーツ
-//! のみを対象とし `row-header` を含まないため（`row-header` は既定で
-//! `text-align: inherit`）、集計行ラベルの `data-align="end"` はそのままでは
-//! 効かない。[`LAYOUT_CSS`] で `row-header` パーツに限定した
-//! `text-align: end` を明示指定する（イシュー #2946 レビュー指摘）。
-//! このルールは `.blocks-table-summary-rows-layout` 配下に限定する
-//! （block 固有 CSS は他 block の `row-header` へ波及させない契約、
-//! イシュー #2946 レビュー指摘）。
+//! - 部品: `table` / `text` / `strong`（[`BLOCK`] の `parts` と一致）。`<form>` は出力しない静的表示。
+//! - 集計行: 小計・消費税・合計は [`table::footer`]（`<tfoot>`）へ置き、ラベルは [`table::row_header`]
+//!   （`<th scope="row" colspan="2">`）で品目・数量の 2 列分をまとめ `data-align="end"`、金額は [`table::cell`] を右寄せにする。
+//!   合計行は [`strong::strong`] で包み、`data-blocks-table-summary-rows-total` で [`LAYOUT_CSS`] から上罫線・拡大フォントを当てる。
+//! - `row-header` の右寄せ: `table.rs` の `data-align` state 規則は `cell`/`column-header` のみ対象（`row-header` は
+//!   `text-align: inherit`）のため、[`LAYOUT_CSS`] で `row-header` に限定した `text-align: end` を `.blocks-table-summary-rows-layout`
+//!   配下に限って指定する（block 固有 CSS を他 block の `row-header` へ波及させない）。
+//! - 金額: 明細は [`ITEMS`] の 1 か所のみに持ち、行金額・小計・消費税（10%）・合計は [`demo`] 内で計算し [`yen`] で整形する。
+//! - ダミー素材: 品目名・数量・単価は独自の架空の値で、実企業名・クレデンシャル・PII を含まない。
 //!
 //! # 狭幅で数量列を隠し、品目名の下へ補足を回す
 //!
-//! 数量列は `<colgroup>`/`<col>`（[`col`] helper、`table.rs` に anatomy を
-//! 追加せずブロック側で `fandhe_frontend_core::el` を直接使う。`table.rs`
-//! モジュール doc「スコープ外」節の `colgroup`/`col` は pre-styled-ui 側の
-//! 公開部品としての話であり、ブロックが素の `<col>` を子要素として置く
-//! ことは妨げない）で選択し、`47.99rem` 以下で `data-blocks-table-summary
-//! -rows-qty-col` を持つ `<col>` へ `visibility: collapse` を当てて列ごと
-//! 縮める。以前は `th`/`td` セルへ個別に `visibility: collapse` を指定して
-//! いたが、これはセルの表示を隠すだけで列の計算幅を縮めず、狭幅でも数量
-//! 列の空白が残っていた（イシュー #2946 レビュー指摘）。`<col>` 側での
-//! collapse は CSS Table 仕様上その列の計算幅を 0 にするため、`tfoot` の
-//! `colspan="2"`（品目列 + 数量列をまとめる）はセル数・列番号を変えずに
-//! そのまま使え、視覚的には品目列の幅だけに縮む。数量列の `th`/`td` 自体
-//! は DOM から削除しない（`data-blocks-table-summary-rows-qty` 属性はセル
-//! 側にも残し、対応する `<col>` との対応関係をコード上明示する用途に限定
-//! し、CSS 選択には使わない）。非表示にした数量は品目名の直下へ
-//! 「数量 n」という `text` 部品の補足行（`data-blocks-table-summary-rows
-//! -note`、既定 `display: none`）として残し、狭幅時のみ表示へ切り替える。
-//! 情報の欠落を起こさない。
-//!
-//! # 金額計算はデータから導出する
-//!
-//! 明細（品目名・数量・単価）は [`ITEMS`] の 1 か所にのみ持ち、行金額・
-//! 小計・消費税（10%）・合計は [`demo`] 内で計算する。金額文字列を手書き
-//! せず、[`yen`] helper で 3 桁区切りへ整形するだけに留める（計算結果と
-//! 表示の食い違いを構造的に防ぐ）。
-//!
-//! # デモデータは架空
-//!
-//! 品目名・数量・単価はすべて独自に書いた架空の値であり、実企業名・実
-//! クレデンシャル・PII を含まない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示であり、リンク・ボタン・送信処理を一切持たない。
+//! 数量列は `<colgroup>`/`<col>`（[`col`] helper。`table.rs` の anatomy は増やさず `fandhe_frontend_core::el` を直接使う）で選択し、
+//! `47.99rem` 以下で `data-blocks-table-summary-rows-qty-col` の `<col>` へ `visibility: collapse` を当てて列ごと縮める
+//! （セル個別だと列幅が残る。`display: none` だと `tfoot` の `colspan="2"` と列番号がずれる）。数量の `th`/`td` は DOM に残し、
+//! 隠した数量は品目名の直下に「数量 n」の補足行（`data-blocks-table-summary-rows-note`、既定 `display: none`）として狭幅時のみ表示する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -345,8 +296,7 @@ mod tests {
     #[test]
     fn column_group_collapses_qty_column() {
         // 数量列は `<col>` 単位で `visibility: collapse` を当てる契約
-        // （モジュール doc「狭幅で数量列を隠し」節・イシュー #2946
-        // レビュー指摘）。`<colgroup>` が品目・数量・金額の 3 `<col>` を
+        // （モジュール doc「狭幅で数量列を隠し」節）。`<colgroup>` が品目・数量・金額の 3 `<col>` を
         // 持ち、数量列の `<col>` にのみ collapse 用属性が付くことを固定
         // する。
         let html = demo_html();
@@ -374,8 +324,7 @@ mod tests {
         // `table::scroll_area` は `tabindex` を固定付与しない設計
         // （`table.rs` モジュール doc「`scroll-area` パーツ」節）のため、
         // 呼び出し側で `tabindex="0"` + `role="region"` + `aria-label` を
-        // 付与してオーバーフロー時のキーボード到達性を担保する
-        // （イシュー #2946 レビュー指摘）。
+        // 付与してオーバーフロー時のキーボード到達性を担保する。
         let html = demo_html();
         assert!(html.contains(r#"data-part="scroll-area""#));
         assert!(html.contains(r#"role="region""#));
@@ -404,8 +353,7 @@ mod tests {
         // `table.rs` の `data-align` state 規則は row-header を対象外のため
         // （モジュール doc冒頭参照）、本 block 固有 CSS で明示指定している
         // ことを固定する。他 block の row-header へ波及しないよう
-        // `.blocks-table-summary-rows-layout` 配下へ限定する
-        // （イシュー #2946 レビュー指摘）。
+        // `.blocks-table-summary-rows-layout` 配下へ限定する。
         assert!(LAYOUT_CSS.contains(
             ".blocks-table-summary-rows-layout [data-scope=\"table\"][data-part=\"row-header\"][data-align=\"end\"] {\n  text-align: end;\n}"
         ));
@@ -415,7 +363,7 @@ mod tests {
     fn qty_column_is_hidden_with_visibility_collapse_not_display_none() {
         // `display: none` はセルのボックス生成を止め `tfoot` の
         // `colspan="2"` と実列番号がずれる（モジュール doc「狭幅で数量列を
-        // 隠し」節参照、イシュー #2946 レビュー指摘）。`<col>` 側で
+        // 隠し」節参照）。`<col>` 側で
         // `visibility: collapse` を使い、列の計算幅ごと縮めていることを
         // 固定する（セル個別の `-qty` ではなく `-qty-col` を対象にする）。
         assert!(LAYOUT_CSS.contains(

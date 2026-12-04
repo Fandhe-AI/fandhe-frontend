@@ -1,96 +1,24 @@
-//! `api-reference-param-accordion` block（イシュー #3100。対応表 ID R0197
-//! を主参照とする合成例）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `code` / `accordion` の 5 部品を合成
-//! する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # レイアウト仕様（イシュー #3100 本文の要約）
-//!
-//! 1. 枠の上端に列見出し行（「名前」「型」）を置く
-//! 2. その下にパラメータ 1 件ごとの開閉式の行を並べる。開いた行には
-//!    説明と既定値を出す
-//! 3. 静的表示では全行を開く
-//! 4. 枠・見出し行・各行の角丸は外枠 1 つでまとめる
+//! `api-reference-param-accordion` block（対応表 ID R0197 を主参照とする合成例）。
+//! 部品は `heading` / `text` / `badge` / `code` / `accordion`（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! 枠の上端に列見出し行（「名前」「型」）、その下にパラメータ 1 件ごとの開閉行（開くと説明と既定値）を置き、角丸は外枠 1 つでまとめる。
+//! 見出しは `h3`（ページ側が `h2`）、各トリガーは APG のアコーディオンに合わせ `<h4>` を `el` で直接組む。`text` は `styled_text` で取り込む。
+//! item-trigger recipe は直接の子 2 個（[`param_trigger_label`] の `span` と `item_indicator`）を前提とするため 3 個以上にしない。
+//! `id`/`aria-controls`/`aria-labelledby` は `blocks-api-reference-param-accordion-{index}-{trigger|content}` で項目添字から一意に導出する（`blocks_contract.rs` が重複と宙に浮いた参照を検査）。
+//! パラメータは架空の `const PARAMS`（実在 API 名なし、`dummy_assets` は使わない）。`<form>` は持たない静的な合成例。
 //!
 //! # 静的表示（無 JS、全行 open・全行 disabled）
 //!
-//! 原案（R0197）は「先頭 1 件のみ open」だったが、無 JS の静的 Demo で
-//! 全行を `disabled: true` にすると閉じた行（`item_content` が
-//! `hidden`）の説明・既定値に利用者が一切到達できなくなるため（PR #3542
-//! 指摘）、[`super::super::super::marketing::faq::faq_accordion_centered`]
-//! と同じ「全件 open」へ変更した（差分は `site/blocks/api-reference-
-//! param-accordion.md` の「原案差分メモ」節に記す）。全行を
-//! `AccordionProps { disabled: true, .. }` + ネイティブ `disabled` +
-//! `aria-disabled="true"` で固定する理由は同ファイルと同じ: 無 JS の docs
-//! サイトで `item_trigger` が操作可能なまま残すと、クリック・
-//! Enter/Space が no-op になるため
-//! （`docs/policy/intentional-non-adoption.md` の UI 部品責務境界）。
-//! `disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で
-//! 中和する。
+//! 閉じた行は説明・既定値に到達できなくなるため全行 open にする（`faq_accordion_centered` と同じ。原案の「先頭 1 件のみ open」との差分は
+//! `site/blocks/api-reference-param-accordion.md` の「原案差分メモ」節）。全行を `AccordionProps { disabled: true, .. }` + ネイティブ `disabled`
+//! + `aria-disabled="true"` で固定するのは、無 JS では `item_trigger` が操作可能なままだと操作が no-op になるため。`disabled_declarations()` は [`LAYOUT_CSS`] で中和する。
 //!
 //! # 外枠をまとめる方法
 //!
-//! 列見出し行（[`columns_header`]）を `accordion::root` の最初の子として
-//! 置くことで、recipe 既定の root の border + `border-radius:
-//! var(--fandhe-radius-lg)` が見出し行と全行を 1 枠で囲む。`root` は
-//! `drop_class_attr` で呼び出し側 `class` を落とすため、Demo 固有の CSS
-//! フックは `data-blocks-api-reference-param-accordion-root` 属性で渡す
-//! （headless の root は子の種類を制限しない）。
+//! 列見出し行（[`columns_header`]）を `accordion::root` の最初の子に置き、recipe 既定の border + `border-radius` で全体を 1 枠にする。`root` は `class` を落とすため `data-blocks-api-reference-param-accordion-root` でフックする。
 //!
 //! # 列の揃え方
 //!
-//! 列見出し行とトリガーのラベルは同じ `grid-template-columns`
-//! （`minmax(0, 3fr) minmax(0, 2fr)`）を共有する。見出し行は root 配下に
-//! あるため、recipe が root に定義する
-//! `--fandhe-accordion-trigger-padding` をそのまま padding に使え、
-//! trigger と左端が揃う（右側にはインジケータ幅ぶんの
-//! `padding-inline-end` を足して列位置を合わせる）。
-//!
-//! # トリガーの子を 2 個に保つ理由
-//!
-//! styled `accordion::root` の item-trigger recipe は
-//! `justify-content: space-between` を前提に「直接の子 2 個」のレイアウト
-//! を取るため、[`param_trigger_label`] のラベル `span` と
-//! `item_indicator` の 2 個だけに保つ（`faq_accordion_centered` と同じ
-//! 判断）。
-//!
-//! # id 接頭辞と ARIA 対応
-//!
-//! `id`/`aria-controls`/`aria-labelledby` は
-//! `blocks-api-reference-param-accordion-{index}-{trigger|content}` の形で
-//! 項目添字から一意に導出する（`blocks_contract.rs` の id 重複・宙に浮いた
-//! 参照検査が全 block 横断で検証する）。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする。各トリガーは WAI-ARIA APG のアコーディオン
-//! パターンに合わせて `<h4>` で包む（`el` で直接組み立て、`heading::heading`
-//! は使わない。ページ本文の見出し階層に割り込ませない部品固有の構造要素
-//! であるため）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` は `styled_text` として
-//! 取り込み、`code::code` はモジュール修飾で呼ぶ（`faq_accordion_centered`
-//! と同じ回避方法）。
-//!
-//! # 文言
-//!
-//! 架空の API パラメータ（ページネーション・ソート順・必須の
-//! プロジェクト ID）を `const PARAMS` 配列で持つ。実在サービスの API 名・
-//! 固有名詞は含まない。`crate::blocks::dummy_assets` は使わない
-//! （`faq_accordion_centered` と同じく、コードフェンス単体で読める例に
-//! 保つため）。
-//!
-//! # `<form>` を持たない・送信/取得を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。
+//! 見出し行とトリガーは同じ `grid-template-columns`（`minmax(0, 3fr) minmax(0, 2fr)`）を共有し、root の `--fandhe-accordion-trigger-padding` で左端を揃える（右はインジケータ幅ぶんの `padding-inline-end`）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -459,7 +387,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`faq_accordion_centered` と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

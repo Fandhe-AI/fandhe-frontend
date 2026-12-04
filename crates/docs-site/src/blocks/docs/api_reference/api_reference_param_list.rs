@@ -1,62 +1,21 @@
-//! `api-reference-param-list` block（イシュー #3101。集約元は対応表 ID
-//! R0194（主参照）・R0195）。
+//! `api-reference-param-list` block（集約元は対応表 ID R0194（主参照）・R0195）。
 //!
-//! # 使用部品
-//!
-//! `heading` / `badge` / `text` / `link` / `code` / `separator` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # レイアウト
-//!
-//! 見出しの下に、`separator` で区切ったパラメータ項目を縦に並べる。各
-//! 項目は「名前（`code`）・型バッジ・必須バッジ」の行と説明文で構成し、
-//! 列挙型の項目はさらに許可値をバッジで並べる。名前の横には項目への
-//! アンカーリンク（[`link::root`]）を置き、hover とフォーカスのときだけ
-//! 可視化する。
-//!
-//! # 単一インスタンスにした理由
-//!
-//! `api_reference_param_accordion` のような原案併記（2 インスタンス）は
-//! 行わない。集約元（R0194/R0195）の差分はアンカーリンク・型バッジ
-//! （R0194）と必須バッジ・許可値バッジ（R0195）の要素単位の違いであり、
-//! 両方とも本 Demo の各項目へ統合できるため、id が倍になり検索インデック
-//! ス容量も増える並記は避けた。対応関係は
-//! `site/blocks/api-reference-param-list.md` の「集約元との差分メモ」節へ
-//! 記す。
+//! - 部品: `heading` / `badge` / `text` / `link` / `code` / `separator`（[`BLOCK`] の `parts` と一致、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - レイアウト: 見出しの下に `separator` 区切りで項目を縦に並べる。各項目は「名前（`code`）・型バッジ・必須バッジ」の行と説明文で、
+//!   列挙型は許可値をバッジで並べる。名前の横に項目へのアンカーリンク（[`link::root`]）を置く。
+//! - 単一インスタンス: 集約元の差分（R0194 のアンカー・型バッジ、R0195 の必須・許可値バッジ）は各項目へ統合できるため、id と検索インデックスが
+//!   倍になる併記は避けた（対応は `site/blocks/api-reference-param-list.md` の「集約元との差分メモ」節）。
+//! - フック: `heading`/`badge`/`text`/`link::root`/`code`/`separator` は `drop_class_attr` で `class` を捨てるため、`data-blocks-api-reference-param-list-*` で渡す。
+//! - REQ-1: ノード木 API とパート関数のみで組み、`raw_html()` や HTML 文字列の直接組み立ては使わない。`<form>`・送信・取得なし。
+//!   パラメータ名・型・説明・許可値は独自の架空で、実在 API・実企業名・実クレデンシャル・PII を含まない。
 //!
 //! # `id` を意図的に出力する理由
 //!
-//! 各項目の名前見出しへ `blocks-api-reference-param-list-<name>` 形の
-//! `'static` 定数 id を付与し、同じ項目内のアンカーリンクの `href` から
-//! 参照する（[`marketing::content::content_article_toc`] の先例と同じ
-//! 判断。`id` は `drop_class_attr` の除去対象〔`class` のみ〕ではないため
-//! 素通りする）。`crates/docs-site/src/linkcheck.rs` の `#fragment` 検証が
-//! レンダリング後の HTML 全体から `id` を収集して整合性を固定する。
-//!
-//! # データ属性をフックに使う理由
-//!
-//! 本 Demo が使う `heading`/`badge`/`text`/`link::root`/`code`/`separator`
-//! はいずれも `drop_class_attr` を経由し呼び出し側の `class` を捨てる
-//! ため、block 固有のレイアウトフックは `data-blocks-api-reference-
-//! param-list-*` 属性で渡す（`id`/`aria-label` は `class` と異なり
-//! 素通りする）。
+//! 各項目の名前見出しへ `blocks-api-reference-param-list-<name>` 形の `'static` 定数 id を付け、同項目のアンカー `href` から参照する（`id` は `drop_class_attr` の除去対象外）。`linkcheck.rs` の `#fragment` 検証が整合性を固定する。
 //!
 //! # アンカーの可視化方法
 //!
-//! [`LAYOUT_CSS`] は既定で `opacity: 0` にし、項目の `:hover`・
-//! `:focus-within`、アンカー自身の `:focus-visible` のいずれかで
-//! `opacity: 1` に戻す。`visibility`/`display: none` は使わない
-//! （キーボードフォーカス・スクリーンリーダーの到達性を保つため）。
-//!
-//! # REQ-1 の不変条件
-//!
-//! マークアップは `fandhe_frontend_core` のノード木 API と
-//! `fandhe_frontend_pre_styled_ui` のパート関数のみで組み立てる。
-//! `raw_html()`・HTML 文字列の直接組み立ては使わない。`<form>` を持たず、
-//! 送信・取得の経路を一切持たない静的な合成例である。パラメータ名・型・
-//! 説明・許可値はすべて独自に書いた架空のものであり、実在する API・
-//! 実企業名・実クレデンシャル・PII を含まない。
+//! [`LAYOUT_CSS`] は既定で `opacity: 0` とし、項目の `:hover`・`:focus-within`、アンカーの `:focus-visible` で `opacity: 1` に戻す。キーボード・スクリーンリーダーの到達性のため `visibility`/`display: none` は使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -359,7 +318,7 @@ mod tests {
 
     /// アンカーの件数・`aria-label` の件数がいずれも項目数と一致し、かつ
     /// `aria-label` が `param.name` を含む項目ごとに異なる文言である
-    /// こと（イシュー #3101 レビュー指摘: 固定文言だとスクリーン
+    /// こと（固定文言だとスクリーン
     /// リーダーのリンク一覧上でどのパラメータへのリンクか区別できない）。
     #[test]
     fn anchor_and_aria_label_count_matches_param_count() {
