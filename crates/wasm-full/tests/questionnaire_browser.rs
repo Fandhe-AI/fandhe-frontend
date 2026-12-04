@@ -1,8 +1,8 @@
-//! `fandhe_frontend_wasm_full::questionnaire`（イシュー #2118、親 #2117）の
-//! 実ブラウザ回帰テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::questionnaire` の実ブラウザ回帰テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/questionnaire.rs` の native `#[cfg(test)] mod tests`
-//! は純粋ロジック層とヘッドレス出力のドリフト検知までを検証済みである。
+//! は純粋ロジック層とヘッドレス出力のドリフト検知までを検証する。
 //! 本ファイルはその先、配線層（`wiring`、`#[cfg(target_arch = "wasm32")]`）
 //! が実 DOM（headless Chromium）上で
 //!
@@ -245,8 +245,7 @@ async fn next_click_advances_step_and_updates_dom() {
 
     assert_eq!(actions.borrow().len(), 1);
     assert_eq!(actions.borrow()[0].action, "questionnaire:next");
-    // payload は "{遷移前の step}|{instance root の id}"（イシュー #2118
-    // PR #2286 codex-review P1 指摘: 複数インスタンス識別）。
+    // payload は "{遷移前の step}|{instance root の id}"（複数インスタンス識別）。
     assert_eq!(actions.borrow()[0].payload, "0|qn-next");
 }
 
@@ -499,7 +498,7 @@ async fn click_on_child_with_explicit_data_action_defers_to_manual_wiring() {
     // アプリはこの `data-action` を `events::wire_events` の汎用配線
     // （`closest("[data-action]")` → `C::decode_action`）で処理する意図
     // であり、本モジュールの自動配線がこのクリックへも反応すると二重に
-    // 遷移してしまう（イシュー #2118 PR #2286 codex-review P1 指摘）。
+    // 遷移してしまう。
     let next = part_element(&root, "next");
     let span = document
         .create_element("span")
@@ -543,8 +542,7 @@ async fn click_on_child_with_data_disabled_is_noop() {
     // next ボタン自身は disabled ではないが、クリック対象となる子要素
     // （span）に `data-disabled` を付与する。判定の起点が実際のクリック
     // 対象（`target_element`）でなく解決済み trigger 要素のままだと、
-    // この子要素の `data-disabled` を見逃して遷移してしまう
-    // （イシュー #2118 PR #2286 codex-review P1 指摘）。
+    // この子要素の `data-disabled` を見逃して遷移してしまう。
     let next = part_element(&root, "next");
     let span = document
         .create_element("span")
@@ -757,9 +755,8 @@ async fn two_instances_in_same_container_are_independent() {
     .await;
 
     // 通知 payload のインスタンス識別子（`instance root` の `id`）が
-    // クリックしたインスタンスごとに異なることを確認する（イシュー #2118
-    // PR #2286 codex-review P1 指摘: 通知だけではどのインスタンスの
-    // 遷移か判別できなかった不具合の回帰防止）。
+    // クリックしたインスタンスごとに異なることを確認する（通知だけでは
+    // どのインスタンスの遷移か判別できないことの回帰防止）。
     assert_eq!(actions.borrow().len(), 2);
     assert_eq!(actions.borrow()[0].payload, "0|qn-instance-a");
     assert_eq!(actions.borrow()[1].payload, "0|qn-instance-b");
@@ -870,8 +867,7 @@ mod runtime_dirty_rerender {
             // dispatch も同じ修飾なし語彙を使う、questionnaire.rs
             // `handle_click` 参照）。このためアプリ側 `Component` が
             // `Questionnaire::decode_action` へそのまま委譲する構成では、
-            // 通知された修飾済みアクション名を委譲前に剥がす必要がある
-            // （Bugbot/cursor 指摘、イシュー #2118 PR #2286 レビュー）。
+            // 通知された修飾済みアクション名を委譲前に剥がす必要がある。
             let name = name.strip_prefix("questionnaire:").unwrap_or(name);
             Questionnaire::decode_action(name, payload)
         }

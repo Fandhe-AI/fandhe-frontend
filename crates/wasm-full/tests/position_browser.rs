@@ -1,9 +1,9 @@
-//! anchor positioning（`fandhe_frontend_wasm_full::position`、イシュー #590、
-//! 親 #588）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! anchor positioning（`fandhe_frontend_wasm_full::position`）の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/position.rs` の native 単体テスト（`#[cfg(test)]`）は
 //! DOM 非依存の純粋ロジック層（`PositionedKind`/`data-side`/`data-align` の
-//! fail-closed パース/`resolve_position`）までを検証済みである。本ファイルは
+//! fail-closed パース/`resolve_position`）までを検証する。本ファイルは
 //! その先、`position::PositionController`（`#[cfg(target_arch = "wasm32")]`
 //! 配線層）が実 DOM 上で `getBoundingClientRect`/`window` の実測値を読み、
 //! positioner 要素へ `style`（`--fandhe-*` CSS 変数）・`data-side`/
@@ -29,11 +29,10 @@
 //!     登録・解除、`overlay_close_browser.rs` と同じ回帰観点）が panic せず
 //!     完走する
 //!
-//! 以下 (e)〜(j) はイシュー #645（親 #588 クローズコメントで追跡が要請された
-//! 残課題）で追加した検証観点。(a)〜(d) までは Popover 中心だったのに対し、
-//! Menu/Select/Tooltip の配線（`PositionedKind::has_arrow`/
-//! `same_width_default` の分岐・希望 placement の永続化・scroll/resize 契機の
-//! 再配置）が実 DOM 経路（`getBoundingClientRect` 実測 → `--fandhe-*` CSS 変数・
+//! (e)〜(j) は Popover 以外の Menu/Select/Tooltip の配線
+//! （`PositionedKind::has_arrow`/`same_width_default` の分岐・希望 placement の
+//! 永続化・scroll/resize 契機の再配置）が実 DOM 経路（`getBoundingClientRect`
+//! 実測 → `--fandhe-*` CSS 変数・
 //! `data-side`/`data-align` 反映）でも成立することを固定する。
 //!
 //! (e) Menu の positioner は `same_width_default() == true` のため
@@ -46,9 +45,8 @@
 //!     置いても `style` が複製されない（fail-closed 契約の実 DOM 確認）
 //! (g) Tooltip の positioner は `same_width_default() == false` のため
 //!     `--fandhe-reference-width` を含まないが、`has_arrow() == true` の
-//!     ため arrow 要素へ `style` が複製される（イシュー #622 レビュー指摘:
-//!     tooltip positioner の `data-state` 出力漏れで再計算対象から漏れて
-//!     いた回帰の実ブラウザ固定）
+//!     ため arrow 要素へ `style` が複製される（tooltip positioner の
+//!     `data-state` 出力漏れで再計算対象から漏れる回帰の実ブラウザ固定）
 //! (h) `attrs` 経由で渡した希望 placement（`data-side`/`data-align`）が
 //!     `reposition_now()` 後も維持され、`data-requested-side`/
 //!     `data-requested-align` へ永続化される
@@ -61,8 +59,8 @@
 //!     込み）が既定エスケープ保証を弱めないこと（REQ-1 の位置決め経路への
 //!     拡張回帰）
 //!
-//! 以下 (k) はイシュー #663（`--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`
-//! 位置ジオメトリの消費）で追加した検証観点。
+//! 以下 (k) は位置ジオメトリ（`--fandhe-x`/`--fandhe-y`/`--fandhe-arrow-*`）の
+//! 消費側が前提とするマーカーの検証観点。
 //!
 //! (k) `reposition_now()` 呼び出し前は positioner に `data-positioned`
 //!     マーカーが存在せず、呼び出し後に付与される。閉じている positioner
@@ -71,9 +69,8 @@
 //!     契約の前提となる、`docs/design/anchor-positioning-design.md` §4.4b
 //!     参照）
 //!
-//! 以下 (l)〜(o) はイシュー #1182（`PositionedKind` scope enum への
-//! navigation-menu / menubar 追加、出典 PR #1177 の out-of-scope 節）で
-//! 追加した検証観点。
+//! (l)〜(o) は `PositionedKind` scope enum の navigation-menu / menubar
+//! 対応の検証観点。
 //!
 //! (l) Menubar は `same_width_default() == true`（`--fandhe-reference-width`
 //!     を含む）かつ `has_arrow() == false`（arrow 要素へ `style` を複製
@@ -81,9 +78,8 @@
 //!     ArrowTip を意図的スコープ外とする契約の実 DOM 確認）
 //! (m) menubar の trigger 2 個のうち 2 個目のメニューのみを開いた状態で
 //!     `reposition_now()` を呼ぶと、`--fandhe-x` が 2 個目の trigger の
-//!     実測位置に対応し、1 個目（先頭）の trigger へ誤ってアンカーされ
-//!     ない（`find_menubar_anchor` の回帰、イシュー #622 の誤 anchor
-//!     指摘と同型の問題への対処）
+//!     実測位置に対応し、1 個目（先頭）の trigger へ誤ってアンカーされない
+//!     （`find_menubar_anchor` の回帰）
 //! (n) navigation-menu のマークアップ（headless-ui が `positioner` パーツ
 //!     を出力しない、open な content を含む）に対し `reposition_now()` が
 //!     panic せず、いかなる要素にも `style`/`data-positioned` を付与しない
@@ -252,8 +248,7 @@ fn reposition_now_sets_style_and_placement_attrs_on_open_positioner() {
     assert!(style.contains("--fandhe-y:"));
     // Popover は `PositionedKind::same_width_default()` が `false` のため
     // `css_vars_style` は `--fandhe-reference-width` を出力しない契約
-    // （イシュー #622 レビュー指摘の回帰、native 側の
-    // `same_width_default_true_for_menu_and_select_only`/
+    // （native 側の `same_width_default_true_for_menu_and_select_only`/
     // `resolve_position_includes_reference_width_for_menu_and_select_only`
     // と同じ契約をブラウザ経路でも確認する）。
     assert!(!style.contains("--fandhe-reference-width:"));
@@ -275,8 +270,8 @@ fn reposition_now_sets_style_and_placement_attrs_on_open_positioner() {
 }
 
 /// サブメニュー（`trigger-item` が anchor）1 個を `container` 配下へ展開し、
-/// 子 Menu の positioner 要素を返す（イシュー #622 レビュー指摘の回帰:
-/// `find_anchor` が `trigger-item` を anchor フォールバックへ含めることを
+/// 子 Menu の positioner 要素を返す（回帰: `find_anchor` が `trigger-item` を
+/// anchor フォールバックへ含めることを
 /// 確認する。親 Menu の `content` 内に子 Menu インスタンス由来の
 /// `trigger_item`/`positioner`/`content` を入れ子で配置する構成は
 /// `menu.rs` doc の「サブメニュー」契約どおり）。
@@ -342,11 +337,11 @@ fn extract_fandhe_x(style: &str) -> f64 {
 /// コンテキストメニュー（`context-trigger` が自身の anchor）配下に、
 /// サブメニュー（入れ子の `Menu` インスタンス。`trigger-item` を自身の
 /// anchor とする別の scope root）を 1 個ネストして `container` 配下へ
-/// 展開する（イシュー #622 Bugbot 指摘の回帰: `find_anchor` が
-/// `query_selector` の descendant マッチにより、外側 scope root
-/// （コンテキストメニュー自身）の探索でネストしたサブメニューの
-/// `trigger-item` を自身の `context-trigger` より先に拾ってしまい、
-/// 外側 positioner が誤った座標で位置決めされていた）。
+/// 展開する（回帰: `find_anchor` が `query_selector` の descendant
+/// マッチにより、外側 scope root
+/// （コンテキストメニュー自身）の探索で
+/// ネストしたサブメニューの `trigger-item` を自身の `context-trigger`
+/// より先に拾うと、外側 positioner が誤った座標で位置決めされる）。
 ///
 /// `context-trigger`（`context_trigger_left_px`）とネストした
 /// `trigger-item`（`nested_trigger_item_left_px`）を大きく離れた
@@ -445,10 +440,9 @@ fn mount_open_context_menu_with_nested_submenu(
 #[wasm_bindgen_test]
 fn reposition_now_anchors_context_menu_to_its_own_context_trigger_not_nested_submenu_trigger_item()
 {
-    // イシュー #622 Bugbot 指摘（High Severity）の回帰: サブメニューを
-    // 含むコンテキストメニューで `find_anchor` が入れ子の `trigger-item`
-    // を自身の `context-trigger` より先に拾い、外側 positioner が誤った
-    // `--fandhe-*` 座標で位置決めされていた。
+    // 回帰: サブメニューを含むコンテキストメニューで `find_anchor` が
+    // 入れ子の `trigger-item` を自身の `context-trigger` より先に拾うと、
+    // 外側 positioner が誤った `--fandhe-*` 座標で位置決めされる。
     let window = web_sys::window().expect("window must exist in browser test environment");
     let document = window.document().expect("document must exist");
     let container = create_placeholder(&document, "position-browser-context-menu-submenu");
@@ -866,10 +860,10 @@ fn mount_open_tooltip_with_arrow(
 fn reposition_now_sets_style_and_arrow_but_omits_reference_width_for_tooltip() {
     // Tooltip は `PositionedKind::same_width_default() == false`（任意サイズの
     // コンテンツを想定）かつ `has_arrow() == true`。加えて
-    // `tooltip::positioner` が `data-state` を出力すること（イシュー #622
-    // レビュー指摘: 従来出力されておらず `reposition_all` の
-    // `[data-part="positioner"][data-state="open"]` セレクタにマッチせず
-    // 再計算対象から漏れていた）の回帰をブラウザ経路で固定する。
+    // `tooltip::positioner` が `data-state` を出力すること（出力されないと
+    // `reposition_all` の `[data-part="positioner"][data-state="open"]`
+    // セレクタにマッチせず再計算対象から漏れる）の回帰をブラウザ経路で
+    // 固定する。
     let window = web_sys::window().expect("window must exist in browser test environment");
     let document = window.document().expect("document must exist");
     let container = create_placeholder(&document, "position-browser-tooltip-arrow");
@@ -1815,11 +1809,11 @@ mod auto_wiring {
     use super::*;
 
     // ---------------------------------------------------------------------
-    // イシュー #2209（親 #2208）: `crate::headless::wire_headless_component`
-    // からの positioning 自動呼び出し統合の実ブラウザ回帰。
+    // `crate::headless::wire_headless_component` からの positioning
+    // 自動呼び出し統合の実ブラウザ回帰。
     //
     // 上記 (a)〜(o) はすべて `PositionController::reposition_now()` の明示
-    // 呼び出し経路のみを検証していた。本節は popover/tooltip/menu を
+    // 呼び出し経路のみを検証する。本節は popover/tooltip/menu を
     // `wire_headless_component`（headless 配線の標準 API）のみで開いたとき、
     // 利用者が `PositionController` を組み立てなくても `--fandhe-x`/
     // `--fandhe-y`/`--fandhe-arrow-x`/`--fandhe-arrow-y` が実座標で書き込ま
@@ -1846,9 +1840,7 @@ mod auto_wiring {
     //     書き込みが既定エスケープ保証を弱めない。
     // (u) 自動再計算は positioner/arrow の `style` 属性のうち `--fandhe-*`
     //     CSS 変数のみを更新し、利用者が元々書き込んでいた他の宣言
-    //     （`position:fixed`/`width`/`z-index` 等）を消去しない（codex-review
-    //     指摘、イシュー #2209 P1: 従来は `style` 属性全体を `--fandhe-*`
-    //     のみへ置き換えてしまっていた）。
+    //     （`position:fixed`/`width`/`z-index` 等）を消去しない。
 
     /// [`bubbling_click_event`] は既存 (a)〜(o) の合成 click ヘルパーが
     /// 別ファイル（`headless_wiring_browser.rs`）側にあるため、同型のものを
@@ -2104,9 +2096,8 @@ mod auto_wiring {
         // 検証観点 (u): 自動再計算前から positioner/arrow に付与されていた
         // 利用者のインラインスタイル（`position:fixed`/`border`/`z-index`
         // 等）が、`--fandhe-*` CSS 変数の反映後も消えずに残ること
-        // （codex-review 指摘、イシュー #2209 P1: 従来
-        // `set_attribute("style", &result.style)` は `style` 属性全体を
-        // `--fandhe-*` のみへ置き換えてしまっていた）。SSR 初期状態を open
+        // （`set_attribute("style", &result.style)` で `style` 属性全体を
+        // `--fandhe-*` のみへ置き換えてはならない）。SSR 初期状態を open
         // にして先行同期（[`wire_headless_component_prewires_positioner_
         // that_is_already_open_at_wiring_time`] と同型）を使うことで、click
         // 前の初回反映のみで検証できる（on_update による `set_inner_html`
@@ -2654,8 +2645,7 @@ mod auto_wiring {
                 // 上の実測値（0 幅・trigger とは無関係な座標）が anchor
                 // として採用されてしまい、`EXPECTED_PLACEMENTS` が前提とする
                 // 「trigger の `position:fixed` 矩形が anchor」という
-                // tooltip/menu と同じ契約が崩れる（実ブラウザ回帰で発覚、
-                // Cursor Bugbot 指摘の調査中に判明）。
+                // tooltip/menu と同じ契約が崩れる。
                 popover::positioner(
                     state,
                     vec![
@@ -2878,10 +2868,8 @@ mod auto_wiring {
                 "side={side}: popover positioner must not output --fandhe-reference-width:                  {style}"
             );
             // Popover は has_arrow() == true のため menu と同様に arrow
-            // 座標も厳密一致で固定する（Cursor Bugbot 指摘: 従来は
-            // data-side 未設定で全 side が bottom 固定計算になり arrow
-            // チェック自体が存在しなかった。data-side 配線で side ごとの
-            // 実座標検証が機能するようになったことに合わせて追加）。
+            // 座標も厳密一致で固定する（data-side 配線により side ごとの
+            // 実座標検証が機能する）。
             let arrow_style = arrow.get_attribute("style").unwrap_or_else(|| {
                 panic!(
                     "arrow element must receive a style attribute after auto reposition                      (side={side})"

@@ -79,13 +79,13 @@ fn set_location_path(path: &str) {
 /// 現在エントリの `history.state` へその時点のスクロール位置が
 /// `replace_state` で書き戻されること。
 ///
-/// 従来は `push_state` 直後のエントリの `state` が `JsValue::NULL` のまま
-/// 残り、そのページ上でリロードすると復元先の記録が存在せずスクロール
-/// 位置が失われていた（Bugbot 指摘、PR #423）。`push_and_render` が内部で
-/// 呼ぶ `push_state_with_url` と同じ引数形（state = `JsValue::NULL`）を
-/// history API で直接再現し、実クリックイベント経由の遷移は使わない
-/// （検証対象は「`pagehide` が現在エントリへ書き戻すこと」自体であり、
-/// クリック遷移そのものの契約は `nav_browser.rs` 側が別途固定済みのため）。
+/// `push_state` 直後のエントリの `state` が `JsValue::NULL` のまま残ると、
+/// そのページ上でリロードしても復元先の記録が存在せずスクロール位置が
+/// 失われる。`push_and_render` が内部で呼ぶ `push_state_with_url` と同じ
+/// 引数形（state = `JsValue::NULL`）を history API で直接再現し、実クリック
+/// イベント経由の遷移は使わない（検証対象は「`pagehide` が現在エントリへ
+/// 書き戻すこと」自体であり、クリック遷移そのものの契約は `nav_browser.rs`
+/// 側が別途固定済みのため）。
 #[wasm_bindgen_test]
 fn pagehide_saves_current_scroll_position_to_history_state() {
     let window = web_sys::window().expect("window must exist");

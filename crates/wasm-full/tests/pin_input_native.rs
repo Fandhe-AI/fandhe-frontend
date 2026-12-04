@@ -165,7 +165,7 @@ fn reflect_plan_without_snapshot_never_writes_values() {
     );
 }
 
-// ---- PR #3855 レビュー指摘 1〜11 の回帰（状態機械の結果から計画が導かれること） ----
+// ---- 指摘 1〜11 の回帰（状態機械の結果から計画が導かれること） ----
 
 /// 指摘 1: focus を状態機械より先に動かさない。フォーカス先は dispatch 後の `focused` だけが決める。
 #[test]

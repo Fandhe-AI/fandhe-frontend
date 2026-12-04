@@ -1,13 +1,12 @@
 //! `Runtime::apply_update_for_dirty` の「保持キャッシュが無い field」経路
 //! （`keyed_list_cache` の `None` 分岐、`apply_keyed_list` 呼び出し）が
 //! 挿入スキップ（`Node::RawHtml` 混入等の構築失敗）を正しくキャッシュへ
-//! 反映することの実ブラウザ統合テスト（Bugbot 指摘、PR #1340、イシュー
-//! #1340）。
+//! 反映することの実ブラウザ統合テスト。
 //!
 //! `wasm-full/tests/keyed_update_browser.rs` は「保持キャッシュが**有る**
-//! field」（`apply_keyed_list_with_previous` 経由の `Update` 適用）を検証
-//! 済みだが、初回の keyed list 構造変化（`None` 分岐、`apply_keyed_list`
-//! 経由の構造フォールバック）で挿入スキップが起きるケースは未検証だった。
+//! field」（`apply_keyed_list_with_previous` 経由の `Update` 適用）を検証する。
+//! 本ファイルは初回の keyed list 構造変化（`None` 分岐、`apply_keyed_list`
+//! 経由の構造フォールバック）で挿入スキップが起きるケースを検証する。
 //!
 //! `None` 分岐は `Runtime::mount` が初期 view から
 //! `collect_keyed_list_nodes` で全 keyed list field を事前にキャッシュへ
@@ -19,16 +18,16 @@
 //! `clear()` するのみで再種付けはしない）を誘発し、以降 `items` field は
 //! `None` 分岐（`keyed_list_cache` にエントリが無い）から開始する。
 //!
-//! Bugbot 指摘の再現手順（`crates/wasm-full/src/lib.rs`
-//! `apply_update_for_dirty` の `None` 分岐）: 修正前は `apply_keyed_list`
+//! 再現手順（`crates/wasm-full/src/lib.rs`
+//! `apply_update_for_dirty` の `None` 分岐）: `apply_keyed_list`
 //! の戻り値（達成可否）を見ずに常に「望ましい view」（`list_node.clone()`）
-//! を `keyed_list_cache` へ確定させていた。挿入が 1 件でもスキップされる
-//! と、実 DOM には存在しないアイテムが「直前に DOM へ反映した内容」として
+//! を `keyed_list_cache` へ確定させる実装では、挿入が 1 件でもスキップ
+//! されると、実 DOM には存在しないアイテムが「直前に DOM へ反映した内容」として
 //! キャッシュへ紛れ込み、次回そのアイテムの内容だけを正しい値へ修正しても
 //! （`KeyedOp::Update` 経路、`apply_keyed_list_with_previous`）実 DOM へは
 //! 一切反映されない（`Update` 対象は「既存アイテムの内容更新」であって
 //! 「新規挿入」ではなく、`find_by_key` が実 DOM 上に存在しないキーを
-//! 見つけられずスキップするのみで、`resync_required`〔#1340 P1 対応〕は
+//! 見つけられずスキップするのみで、`resync_required` は
 //! 次回の再同期を要求するだけで**その回の**実 DOM を修復しない）。
 //! 本ファイルはこの手順どおり、
 //!
@@ -276,7 +275,7 @@ fn dispatch(document: &Document, root: &Element, action: &str, payload: &str) {
     trigger.remove();
 }
 
-/// Bugbot 指摘の再現手順そのもの（PR #1340、イシュー #1340）:
+/// 上記の再現手順そのもの:
 /// 1. `show_list` で `items` keyed list を初出現させる（構造フォール
 ///    バック、`keyed_list_cache` は種付けされないまま）。
 /// 2. `insert_poisoned` で 2 件目のアイテムを `Node::RawHtml` 混入つきで

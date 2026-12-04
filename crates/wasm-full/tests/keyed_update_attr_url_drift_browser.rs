@@ -183,7 +183,7 @@ fn dispatch_retext(document: &Document, root: &Element, id: u64, content: &str) 
     trigger.remove();
 }
 
-/// codex-review P0（イシュー #1382）の再現手順そのもの:
+/// ライブ DOM の `href` ドリフト（`javascript:` への直接書き換え）の再現手順そのもの:
 /// 1. `href="/safe"` の項目をマウントする（`keyed_list_cache` の achieved
 ///    Node に `href="/safe"` がキャッシュされる）。
 /// 2. テストコードが外部スクリプトを模倣し、ライブ DOM の `href` を直接

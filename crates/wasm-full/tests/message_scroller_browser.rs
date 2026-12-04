@@ -112,10 +112,9 @@ fn body_only_message_item() -> Node {
 /// 持つメッセージ 1 件を組み立てる。会話リスト本体レベルの変更（本文
 /// `span` 経由）と、会話リストより深いネストした二次的リストレベルの
 /// 変更（添付 `span` 経由）を、同一メッセージ構造の中で区別してテスト
-/// するための共有フィクスチャ（コーディネータ指摘、PR #2312: フラット/
-/// ラップ × 経路〔childList 先頭/末尾追加・`set_text_content`・
-/// `characterData`〕× 位置〔会話リスト直下/ネスト `attachments` 内〕の
-/// テストマトリクス）。
+/// するための共有フィクスチャ（フラット/ラップ × 経路〔childList 先頭/
+/// 末尾追加・`set_text_content`・`characterData`〕× 位置〔会話リスト直下/
+/// ネスト `attachments` 内〕のテストマトリクス）。
 fn message_item_with_attachment() -> Node {
     let attachment_label = el_owned(
         "span",
@@ -486,11 +485,10 @@ async fn jump_to_latest_click_is_noop_when_disabled_ancestor() {
     );
 }
 
-/// codex-review 指摘（PR #2312、`message_scroller.rs:633`）の回帰テスト:
-/// `data-disabled` が `jump` 自身ではなくインスタンス root（または root と
+/// 回帰テスト: `data-disabled` が `jump` 自身ではなくインスタンス root（または root と
 /// `jump` の間のラッパー）に付いている場合でも、load-more と同じく
-/// クリックは no-op であるべき（`handle_click` の境界解決を `jump` から
-/// `instance_root` へ変更した修正の検証）。
+/// クリックは no-op であるべき（`handle_click` の境界解決は `jump` ではなく
+/// `instance_root` から行う）。
 #[wasm_bindgen_test]
 async fn jump_to_latest_click_is_noop_when_instance_root_disabled() {
     let window = web_sys::window().expect("window must exist");
@@ -513,7 +511,7 @@ async fn jump_to_latest_click_is_noop_when_instance_root_disabled() {
     );
 
     // `jump` 自身ではなく instance root へ `data-disabled` を付与する
-    // （旧実装は境界に `jump` を渡していたため、この位置の祖先を見逃す）。
+    // （境界に `jump` を渡すと、この位置の祖先を見逃す）。
     instance_root
         .set_attribute("data-disabled", "")
         .expect("set_attribute must not fail");
@@ -536,7 +534,7 @@ async fn jump_to_latest_click_is_noop_when_instance_root_disabled() {
 /// 無い）ことから初期成長（Grow）として扱われるべきである。Prepend と
 /// 誤判定されると、Free 状態で viewport より高い新着メッセージを追加
 /// したときに位置補正でスクロール位置が動き、かつ `data-has-new` が
-/// 付与されず新着通知の契約に反する（codex-review 指摘 #2122 line 789）。
+/// 付与されず新着通知の契約に反する。
 #[wasm_bindgen_test]
 async fn append_to_empty_list_while_free_marks_has_new_not_prepend() {
     let window = web_sys::window().expect("window must exist");
@@ -760,9 +758,8 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
     // `fandhe-frontend-wasm-client::binding_dom::apply_one`（`bind_text`）
     // と同じ DOM API（`Node::set_text_content`）で本文を書き換える。この
     // `childList` レコードは既存の子を丸ごと入れ替えるため、追加された
-    // 唯一の子ノードは `previousSibling` を持たない（旧実装がこれを
-    // 先頭挿入＝Prepend と誤判定していたケース、レビュー指摘 #2122:
-    // codex-review P1 / Cursor Bugbot 双方）。
+    // 唯一の子ノードは `previousSibling` を持たない（これを先頭挿入＝
+    // Prepend と誤判定してはならないケース）。
     let viewport = find_viewport(&instance_root);
     body_el.set_text_content(Some("Hello"));
 
@@ -784,7 +781,7 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
 /// 経由のストリーミング更新を検証するが、既存 `Text` ノードへの
 /// `nodeValue`/`appendData` による更新は `characterData` レコードとして
 /// 観測され、`target` が `Text` ノードになる別経路である
-/// （codex-review 指摘 PR #2312、`first_relevant_change`）。
+/// （`first_relevant_change`）。
 /// `Bottom` 状態でこの経路の高さ増加が最下部追従を発火させることを
 /// 固定する（`characterData` レコードが `Element` 判定で除外されたままだと
 /// 何も起こらない）。
@@ -794,8 +791,7 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
 /// 使う: 会話リスト本体（`messages`）を経由した本文ストリーミングが、
 /// 会話リスト自身を「ネストした bind-list」と誤検出して除外されない
 /// ことを固定する（`data-bind-list` ラッパーを持たないレイアウトでは
-/// この不具合を検出できなかった、codex P1 / Cursor Bugbot 再指摘
-/// PR #2312）。
+/// この不具合を検出できない）。
 #[wasm_bindgen_test]
 async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
     let window = web_sys::window().expect("window must exist");
@@ -879,8 +875,8 @@ async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
 
 /// 上記の `Free` 版: `characterData` レコード経由のストリーミング更新が
 /// `data-has-new` を付与し、`scrollTop` は変化しないこと
-/// （codex-review 指摘 PR #2312、`first_relevant_change`）。正規の
-/// keyed_list レイアウト（`content` → `data-bind-list="messages"` →
+/// （`first_relevant_change`）。正規の keyed_list レイアウト
+/// （`content` → `data-bind-list="messages"` →
 /// メッセージ要素 → `span` → `Text`）を使う（上記 Bottom 版と同じ理由）。
 #[wasm_bindgen_test]
 async fn character_data_streaming_update_marks_has_new_when_stuck_free() {
@@ -1045,14 +1041,13 @@ async fn prepend_into_keyed_list_wrapper_inside_content_is_detected() {
     );
 }
 
-/// Bugbot 指摘（PR #2312、`message_scroller.rs:772-784`）の回帰テスト:
-/// メッセージ 1 件の内部にネストした keyed list（添付・リアクション・
+/// 回帰テスト: メッセージ 1 件の内部にネストした keyed list（添付・リアクション・
 /// ツールステップ等、それ自身も `data-bind-list` を持つ）への挿入は、
 /// たとえその挿入が先頭位置（`previousSibling` 無し）であっても、会話
 /// リスト本体（`content` 直下の最も浅い `data-bind-list`）への履歴先頭
 /// 挿入とは扱わず、`scrollTop` 補正・`data-has-new` 付与のいずれも
-/// 行わないこと（旧実装は任意の `data-bind-list` 子孫を会話リストと
-/// みなし、この操作を Prepend と誤判定して `scrollTop` をずらしていた）。
+/// 行わないこと（任意の `data-bind-list` 子孫を会話リストとみなすと、
+/// この操作を Prepend と誤判定して `scrollTop` をずらしてしまう）。
 #[wasm_bindgen_test]
 async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
     let window = web_sys::window().expect("window must exist");
@@ -1116,8 +1111,8 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
 
     // 会話リスト（`messages`）ではなく、メッセージ内部にネストした
     // `attachments` リストへ、先頭位置（`previousSibling` 無し）で
-    // 追加する。旧実装はこの `data-bind-list` を会話リストと誤認し、
-    // Prepend として `scrollTop` を補正していた。
+    // 追加する。この `data-bind-list` を会話リストと誤認すると、
+    // Prepend として `scrollTop` を補正してしまう。
     let attachments_wrapper = content_el
         .query_selector("[data-bind-list=\"attachments\"]")
         .expect("query_selector must not fail")
@@ -1154,7 +1149,7 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
 /// 会話リスト（`messages`）レベルの `scrollTop` 補正・`data-has-new` 付与
 /// のいずれも起きないこと。`is_within_nested_bind_list` は
 /// childList 経路・characterData 経路の両方から同じ判定関数を使うため、
-/// 本テストは両経路の整合を固定する（コーディネータ指摘、PR #2312）。
+/// 本テストは両経路の整合を固定する。
 #[wasm_bindgen_test]
 async fn character_data_update_inside_nested_bind_list_is_ignored() {
     let window = web_sys::window().expect("window must exist");
@@ -1254,8 +1249,7 @@ async fn character_data_update_inside_nested_bind_list_is_ignored() {
 }
 
 // --- フラット構成（content 自身が会話リスト本体） × 経路 × 位置の
-// テストマトリクス（コーディネータ指摘、PR #2312 再指摘 3 件の根本原因
-// 是正）。ラップ構成（`content` → `data-bind-list="messages"`）・
+// テストマトリクス。ラップ構成（`content` → `data-bind-list="messages"`）・
 // リスト無し構成の同種テストは本ファイル前半に既存（
 // `prepend_into_keyed_list_wrapper_inside_content_is_detected`・
 // `prepend_into_nested_bind_list_inside_message_is_ignored`・
@@ -1470,11 +1464,11 @@ async fn flat_layout_character_data_update_marks_has_new_when_stuck_free() {
     );
 }
 
-/// 根本原因の再現テスト（コーディネータ指摘 #2/#3）: フラット構成
-/// （`content` 自身が `data-bind-list="messages"`）で、旧実装の 2 段階
-/// 祖先歩行ヒューリスティックは第 2 段階の探索が `content` に到達した
-/// 時点で `content` 自身の属性を確認せず打ち切っていたため、メッセージ
-/// 内部にネストした `attachments` を会話リスト本体と誤認していた。
+/// 根本原因の再現テスト: フラット構成（`content` 自身が
+/// `data-bind-list="messages"`）で、2 段階の祖先歩行ヒューリスティックが
+/// 第 2 段階の探索で `content` に到達した時点で `content` 自身の属性を
+/// 確認せず打ち切ると、メッセージ内部にネストした `attachments` を会話
+/// リスト本体と誤認する。
 #[wasm_bindgen_test]
 async fn flat_layout_nested_bind_list_prepend_is_ignored() {
     let window = web_sys::window().expect("window must exist");
@@ -1525,14 +1519,13 @@ async fn flat_layout_nested_bind_list_prepend_is_ignored() {
     );
 }
 
-/// 根本原因の再現テスト（コーディネータ指摘 #1）: childList 経路で
-/// target が `data-bind-list` を持たない要素（ネストした `attachments`
-/// リスト内の `span`）を `set_text_content` で更新した場合、旧実装は
-/// 「`data-bind-list` を持たない target」の分岐（`bind_text` と同じ
-/// 「身元不明だが成長として許容」扱い）へ落ち、ネスト除外を経由せず
-/// Grow 扱いになっていた（`characterData`〔`appendData`〕で同じ要素を
-/// 更新した場合は除外されるため経路間で挙動が食い違っていた）。
-/// ラップ構成（`content` → `data-bind-list="messages"`）で固定する。
+/// 根本原因の再現テスト: childList 経路で target が `data-bind-list` を
+/// 持たない要素（ネストした `attachments` リスト内の `span`）を
+/// `set_text_content` で更新した場合に、「`data-bind-list` を持たない
+/// target」の分岐（`bind_text` と同じ「身元不明だが成長として許容」扱い）へ
+/// 落ち、ネスト除外を経由せず Grow 扱いになると、`characterData`
+/// 〔`appendData`〕で同じ要素を更新した場合は除外されるため経路間で挙動が
+/// 食い違う。ラップ構成（`content` → `data-bind-list="messages"`）で固定する。
 #[wasm_bindgen_test]
 async fn nested_bind_list_text_content_replace_is_ignored_in_wrapped_layout() {
     let window = web_sys::window().expect("window must exist");
@@ -1579,7 +1572,7 @@ async fn nested_bind_list_text_content_replace_is_ignored_in_wrapped_layout() {
     );
 }
 
-/// 上記のフラット構成版（コーディネータ指摘 #1 + #2/#3 の複合）。
+/// 上記のフラット構成版。
 #[wasm_bindgen_test]
 async fn flat_layout_nested_bind_list_text_content_replace_is_ignored() {
     let window = web_sys::window().expect("window must exist");
@@ -1624,8 +1617,7 @@ async fn flat_layout_nested_bind_list_text_content_replace_is_ignored() {
     );
 }
 
-/// フラット構成 × `characterData` × ネスト `attachments` 内の組み合わせ
-/// （コーディネータ指摘 #2/#3 の characterData 経路版）。
+/// フラット構成 × `characterData` × ネスト `attachments` 内の組み合わせ。
 #[wasm_bindgen_test]
 async fn flat_layout_nested_bind_list_character_data_update_is_ignored() {
     let window = web_sys::window().expect("window must exist");
@@ -1677,13 +1669,13 @@ async fn flat_layout_nested_bind_list_character_data_update_is_ignored() {
     );
 }
 
-/// コーディネータ指摘（PR #2312 再指摘）の直接の再現: `content` 直下に
+/// 直接の再現: `content` 直下に
 /// 素のメッセージ要素（`data-bind-list` を一切持たない）を置き、その
 /// **内部だけ**で `attachments` の keyed list を使う構成（会話リスト
 /// 自体は `data-bind-list` を持たない、`content` から見て `attachments`
-/// は 2 階層深い）。旧実装（幅優先探索で「最も浅い `data-bind-list`」を
-/// 機械的に選ぶ）は `content` の孫要素である `attachments` まで潜って
-/// それを会話リスト本体と誤認していた。`conversation_list` は `content`
+/// は 2 階層深い）。幅優先探索で「最も浅い `data-bind-list`」を
+/// 機械的に選ぶと `content` の孫要素である `attachments` まで潜って
+/// それを会話リスト本体と誤認する。`conversation_list` は `content`
 /// 自身・その直接の子（1 段のみ）にしか会話リストの候補を探さないため、
 /// この構成では会話リスト本体は `content` 自身になる。
 #[wasm_bindgen_test]
@@ -1788,8 +1780,8 @@ async fn no_list_content_with_nested_attachments_update_is_ignored() {
 
     // 会話リスト本体は `content` 自身（`data-bind-list` を持たない）だが、
     // メッセージ内部にネストした `attachments`（`content` から 2 階層
-    // 深い）への先頭挿入は、旧実装の幅優先探索がこれを会話リスト本体と
-    // 誤認していた対象。
+    // 深い）への先頭挿入は、幅優先探索だとこれを会話リスト本体と誤認し
+    // 得る対象。
     let attachments_wrapper = content_el
         .query_selector("[data-bind-list=\"attachments\"]")
         .expect("query_selector must not fail")
@@ -1988,7 +1980,7 @@ async fn two_instances_in_same_container_are_independent() {
     );
 }
 
-// --- ネストした message-scroller インスタンスの分離（Bugbot 指摘 #2122） ---
+// --- ネストした message-scroller インスタンスの分離 ---
 
 /// `outer_id`/`outer_stuck` の外側インスタンス `content` 配下に、
 /// `inner_id`/`inner_stuck` の内側インスタンスを 1 件そのまま埋め込んだ
@@ -2047,9 +2039,9 @@ async fn nested_instance_append_does_not_leak_into_outer_classification() {
 
     // 内側（free）の content への追記は、内側自身の data-has-new のみを
     // 立て、外側（bottom）の分類（data-stuck・data-has-new）へ波及しない
-    // こと（Bugbot 指摘 #2122: `first_added_element_top` の
-    // `content.contains(target)` 判定のみではネストしたインスタンスの
-    // `content` への挿入が外側の分類に漏れ込んでいた）。
+    // こと（`first_added_element_top` の `content.contains(target)`
+    // 判定のみではネストしたインスタンスの `content` への挿入が外側の分類に
+    // 漏れ込む）。
     let new_child = render(&fixed_height_child(20));
     inner_content
         .insert_adjacent_html("beforeend", &new_child)
@@ -2099,11 +2091,11 @@ async fn nested_instance_prepend_does_not_leak_into_outer_grow_classification() 
     // 同一 MutationObserver バッチ内で、先に内側 content の先頭へ挿入
     // （内側自身は Prepend）し、続けて外側 content 末尾へ追記（外側自身は
     // Grow）する。内側の先頭挿入が record_list の先頭に記録されるため、
-    // ネスト除外（`closest_matching(content, target, PART_ROOT)`）を欠いた
-    // 旧実装（`content.contains(target)` のみの判定）では外側の分類
-    // ループが record_list を先頭から走査した際に内側の Prepend 判定へ
-    // 誤って引きずられ、外側自身の Grow（Free なら data-has-new 付与）が
-    // 抑止されてしまう（Bugbot 指摘 #2122 line 722）。
+    // ネスト除外（`closest_matching(content, target, PART_ROOT)`）を欠いて
+    // `content.contains(target)` のみで判定すると、外側の分類ループが
+    // record_list を先頭から走査した際に内側の Prepend 判定へ誤って
+    // 引きずられ、外側自身の Grow（Free なら data-has-new 付与）が
+    // 抑止されてしまう。
     let prepend_html = render(&fixed_height_child(20));
     inner_content
         .insert_adjacent_html("afterbegin", &prepend_html)
@@ -2120,7 +2112,7 @@ async fn nested_instance_prepend_does_not_leak_into_outer_grow_classification() 
     );
 }
 
-// --- 祖先インスタンスのスナップショット再同期（コーディネータ指摘 PR #2312 再指摘、round 8） ---
+// --- 祖先インスタンスのスナップショット再同期 ---
 
 /// 外側 content 直下に「`data-bind-list` を持つ会話リスト本体
 /// （messages）」と「`max-height` で高さが伸縮する内側 scroller」を兄弟
@@ -2128,8 +2120,8 @@ async fn nested_instance_prepend_does_not_leak_into_outer_grow_classification() 
 /// `build_message_scroller`/`build_nested_message_scroller` の固定
 /// `height` ではなく `max-height` を使う: `max-height` に達するまでは
 /// 内側 viewport 自身の自然高さが content の伸長に追従して増え、外側の
-/// `scrollHeight` も押し上げる（コーディネータ指摘の「内側 viewport が
-/// max-height に達する前など」の状況を再現するための意図的な選択）。
+/// `scrollHeight` も押し上げる（内側 viewport が max-height に達する前の
+/// 状況を再現するための意図的な選択）。
 fn build_nested_message_scroller_with_growable_inner_viewport(
     outer_id: &str,
     outer_stuck: HeadlessStuck,
@@ -2181,14 +2173,13 @@ fn build_nested_message_scroller_with_growable_inner_viewport(
     )
 }
 
-/// 指摘の再現手順そのもの: (1) 外側 Free 状態で内側 scroller へ追加して
+/// 再現手順そのもの: (1) 外側 Free 状態で内側 scroller へ追加して
 /// 外側の `scrollHeight` が増える、(2) 別バッチで外側自身の会話リスト
 /// 本体へ履歴を先頭挿入する。`resolve_instance_from_record` は常に最も
 /// 内側のインスタンスへ解決するため、`handle_mutations` が (1) のバッチで
-/// 外側インスタンスの計測スナップショットを再同期しない旧実装では、
-/// 外側の `last_scroll_height` が (1) の増分だけ古いまま残り、(2) の
-/// `corrected_scroll_top` がその古い差分まで加算して過補正する
-/// （修正前コードで本テストが FAIL することを確認済み）。
+/// 外側インスタンスの計測スナップショットを再同期しないと、外側の
+/// `last_scroll_height` が (1) の増分だけ古いまま残り、(2) の
+/// `corrected_scroll_top` がその古い差分まで加算して過補正する。
 #[wasm_bindgen_test]
 async fn ancestor_snapshot_resync_prevents_overcorrection_after_inner_growth() {
     let window = web_sys::window().expect("window must exist");

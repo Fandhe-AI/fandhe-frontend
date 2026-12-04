@@ -1,5 +1,5 @@
-//! codex-review P1 是正（イシュー #2535、PR #2565）の実ブラウザ統合
-//! テスト（`wasm-pack test --headless --chrome`）。
+//! drag-gesture の keyed list 再同期の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `stagger_index_browser.rs` と同じ理由（製品コンポーネント
 //! `interactive::AppState` では検証したい keyed list 操作を直接誘発
@@ -8,14 +8,12 @@
 //! `Update`）経由で
 //!
 //! 1. 新規挿入された `data-fandhe-drag` 要素へ `touch-action: none` が
-//!    最初の `pointerdown` より前に先行反映されること（`Self::
-//!    apply_subtree_swap` のみが再同期していた漏れの是正）
+//!    最初の `pointerdown` より前に先行反映されること
 //! 2. 既存行の内容変更（`KeyedOp::Update`）で
 //!    `fandhe_frontend_wasm_client::keyed_dom::sync_attrs` が `style`
 //!    属性を丸ごと削除した後も、`touch-action: none` と移動済みの
 //!    位置（CSS カスタムプロパティ）が復元されること（`controller_for`
-//!    が既存コントローラを返すだけで DOM へ書き戻さなかった漏れの是正、
-//!    PR #2565 第 2 ラウンド codex-review P1 指摘）
+//!    が既存コントローラを返すだけでは DOM へ書き戻されない）
 //!
 //! を固定する（`resync_drag_gesture_attachments`/`DragController::
 //! resync_dom` doc 参照）。
@@ -99,7 +97,7 @@ enum ListAction {
     /// キーは不変のため対象要素・`DragController` は同一のまま）。
     Rename { id: u64, content: String },
     /// 既存キーの [`DRAG_AXIS_ATTR`] を書き換える（`KeyedOp::Update` を
-    /// 誘発。codex-review P1 是正の回帰、PR #2565 第 3 ラウンド）。
+    /// 誘発）。
     SetAxis { id: u64, axis: &'static str },
 }
 
@@ -256,8 +254,7 @@ fn insert_prewires_touch_action_on_new_drag_item_before_any_pointerdown() {
 }
 
 /// `drag_gesture_browser.rs::pointer_event` と同じ意図・同じ理由で
-/// `buttons` を 1（メインボタン押下中）に固定する（Bugbot High 是正
-/// 「Resync browser test doesn't set buttons」、PR #2565 第 3 ラウンド）。
+/// `buttons` を 1（メインボタン押下中）に固定する。
 /// `handle_pointermove` は `buttons() == 0` を stale drag の自己解除条件
 /// に使うため、`buttons` 未設定（既定 0）のまま `pointermove` を発火
 /// すると位置更新前に `release_drag` が呼ばれ、意図した経路
@@ -285,7 +282,7 @@ fn custom_property_px(element: &Element, name: &str) -> Option<f64> {
     raw.trim_end_matches("px").trim().parse::<f64>().ok()
 }
 
-/// 受け入れ条件（codex-review P1 是正、PR #2565 第 2 ラウンド）: 既存行を
+/// 受け入れ条件: 既存行を
 /// ポインタでドラッグして位置を移動させた後、キーを保ったまま内容だけを
 /// 書き換える（`KeyedOp::Update`）と、`fandhe_frontend_wasm_client::
 /// keyed_dom::sync_attrs` が `style` 属性を丸ごと削除するため
@@ -368,7 +365,7 @@ fn update_of_existing_row_restores_touch_action_and_position_after_sync_attrs_st
     );
 }
 
-/// 受け入れ条件（codex-review P1 是正、PR #2565 第 3 ラウンド）: 既存行の
+/// 受け入れ条件: 既存行の
 /// [`DRAG_AXIS_ATTR`] を x → y へ書き換える（`KeyedOp::Update` を誘発）
 /// と、`controller_for` が既存コントローラをそのまま返すだけで軸を読み
 /// 直さない不具合により、以後のドラッグが旧軸（x）に従い続けてしまう。
@@ -444,8 +441,7 @@ fn update_changing_axis_attribute_applies_new_axis_to_subsequent_drag() {
     );
 }
 
-/// 受け入れ条件（codex-review P1 是正、PR #2565 第 4 ラウンド）:
-/// ドラッグ中（`pointerdown` 済み・`pointerup` 未発火）に同じ行が
+/// 受け入れ条件: ドラッグ中（`pointerdown` 済み・`pointerup` 未発火）に同じ行が
 /// `KeyedOp::Update` されると、`fandhe_frontend_wasm_client::keyed_dom`
 /// の `sync_attrs` が view に含まれない `data-fandhe-dragging` を削除
 /// する。再同期経路が `DragController::is_dragging()` に基づいてこの

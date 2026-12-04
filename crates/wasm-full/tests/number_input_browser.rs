@@ -1,5 +1,4 @@
-//! `fandhe_frontend_wasm_full::number_input`（イシュー #1613、PR #1881
-//! codex-review P1 是正）の実ブラウザ回帰テスト。
+//! `fandhe_frontend_wasm_full::number_input` の実ブラウザ回帰テスト。
 //!
 //! `crates/wasm-full/src/number_input.rs` の `#[cfg(test)] mod tests`
 //! （native）は [`fandhe_frontend_wasm_full::number_input::action_for_key`]
@@ -14,8 +13,8 @@
 //! 本ファイルのスコープ外（`headless_wiring_browser.rs` と同じ判断）。
 //! `on_update` コールバックは `NumberInput::formatted_value()` を
 //! `input` 要素の `value`/`aria-valuenow` へ手動反映し、実利用者が実際に
-//! 目にする DOM 属性が更新されることまでを検証する（codex-review P1
-//! 「実利用者は列挙されたキーで値を変更できません」の是正確認）。
+//! 目にする DOM 属性が更新されることまでを検証する（実利用者が列挙された
+//! キーで値を変更できること）。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -89,7 +88,7 @@ fn keydown_event_with_ctrl(key: &str) -> Event {
 }
 
 /// IME 変換中（`isComposing: true`）の合成 `keydown` イベント
-/// （PR #1881 codex-review P1 是正その 3 の回帰テスト用）。
+/// （回帰テスト用）。
 fn keydown_event_composing(key: &str) -> Event {
     let init = KeyboardEventInit::new();
     init.set_bubbles(true);
@@ -451,8 +450,7 @@ fn keydown_on_control_part_is_noop_only_input_part_reacts() {
 /// [`wire_with_dom_reflection`] と異なり、未入力状態（`value() == None`）へ
 /// 遷移した場合に `value`/`aria-valuenow` 属性を除去する
 /// （`fandhe_frontend_headless_ui::number_input::input` が未入力時にこの
-/// 2 属性を出力しない契約と一致させる、PR #1881 codex-review P1 是正その 2
-/// の DOM 反映検証用）。
+/// 2 属性を出力しない契約と一致させる、DOM 反映検証用）。
 fn wire_with_full_dom_reflection(
     root: Element,
     component: Rc<RefCell<NumberInput>>,
@@ -545,13 +543,12 @@ fn arrow_up_with_non_numeric_typed_value_falls_back_to_state_value() {
     assert_eq!(input.get_attribute("value").as_deref(), Some("6"));
 }
 
-/// PR #1881 codex P1 / Bugbot Medium 是正の回帰テスト: 入力欄に前後
+/// 回帰テスト: 入力欄に前後
 /// 空白付きの値（`" 8"`）を書き込んで ArrowUp を押した場合、trim せず
 /// `input.value` をそのまま `"set"` payload にすると
 /// `NumberInput::decode_action` の `parse::<f64>()` が前後空白を拒否し
 /// no-op になり、編集前の状態値 5 を基準に +1 された 6 になってしまう
-/// （不具合時の挙動）。是正後は trim 済みの 8 を基準に +1 された 9 に
-/// なること。
+/// （不具合時の挙動）。trim 済みの 8 を基準に +1 された 9 になること。
 #[wasm_bindgen_test]
 fn arrow_up_syncs_typed_value_with_surrounding_whitespace_before_incrementing() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -583,11 +580,10 @@ fn arrow_up_syncs_typed_value_with_surrounding_whitespace_before_incrementing() 
     assert_eq!(input.get_attribute("aria-valuenow").as_deref(), Some("9"));
 }
 
-/// PR #1881 codex P1 / Bugbot Medium 是正の回帰テスト: 前後空白付きの
+/// 回帰テスト: 前後空白付きの
 /// 値（`" 8 "`）を Enter で確定した場合、trim せず `"set"` payload に
 /// 渡すと `decode_action` が no-op になり編集前の状態値 5 のまま残留
-/// してしまう（不具合時の挙動）。是正後は trim 済みの 8 が反映される
-/// こと。
+/// してしまう（不具合時の挙動）。trim 済みの 8 が反映されること。
 #[wasm_bindgen_test]
 fn enter_commits_typed_value_with_surrounding_whitespace() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -692,7 +688,7 @@ fn composing_arrow_up_is_ignored_and_default_not_prevented() {
 
     // IME 変換中の候補選択を模し、変換中文字列としてパース不能な値を
     // 入力欄に置く（変換中に increment が実行されればパース失敗により
-    // 状態値がそのまま上書きされてしまう、codex-review P1 是正その 3）。
+    // 状態値がそのまま上書きされてしまう）。
     let html_input = input.clone().dyn_into::<HtmlInputElement>().unwrap();
     html_input.set_value("こんにちは");
 
@@ -1043,7 +1039,7 @@ fn two_instances_click_increment_trigger_updates_only_the_targeted_field() {
 }
 
 // ---------------------------------------------------------------------
-// 複数インスタンス識別（PR #1881 codex-review P1 是正）の実ブラウザ回帰。
+// 複数インスタンス識別の実ブラウザ回帰。
 // ---------------------------------------------------------------------
 
 /// テスト専用の 2 フィールド `Component`（数量 `qty`・価格 `price`）。
@@ -1122,9 +1118,8 @@ impl Component for TwoFieldState {
 /// 検証: 同じ root 配下に 2 つの NumberInput（qty/price、別 `name`/
 /// 別 `data-action-input`）があるとき、price 側の ArrowUp が qty 側の
 /// 状態を一切変更せず、dispatch された `(action, payload)` で両者を
-/// 区別できること（PR #1881 codex-review P1「片方の ArrowUp がその入力
-/// にだけ反映され、dispatch されたアクション名・payload で区別できる」
-/// の受け入れ確認）。
+/// 区別できること（片方の ArrowUp がその入力にだけ反映され、dispatch
+/// されたアクション名・payload で区別できる）。
 #[wasm_bindgen_test]
 fn two_instances_arrow_up_updates_only_the_targeted_field() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1230,17 +1225,17 @@ fn two_instances_arrow_up_updates_only_the_targeted_field() {
 }
 
 // ---------------------------------------------------------------------
-// PR #1982 codex-review P1 是正の実ブラウザ回帰（イシュー #1962）。
+// readonly とネスト構成の実ブラウザ回帰。
 // ---------------------------------------------------------------------
 
-/// codex-review 指摘その 1: 公開 API で **Input のみ** に readonly を指定し
+/// 回帰 1: 公開 API で **Input のみ** に readonly を指定し
 /// （Root/Control は既定フラグ）構築した場合でも、IncrementTrigger への
 /// click が no-op であること。`click_increment_trigger_is_noop_when_readonly`
 /// は Root/Control/Input すべてに `flags` を渡す構成のため、実際には
 /// Control 側の `data-readonly`（`has_noninteractive_ancestor` が Trigger の
 /// 祖先として辿る）が防御しており、Input 単体の readonly を防ぐ経路
 /// （`handle_click` が Input 解決後に改めて `has_noninteractive_ancestor` を
-/// 確認する分岐）を検証できていなかった。本テストはその欠落を埋める。
+/// 確認する分岐）を検証する。
 #[wasm_bindgen_test]
 fn click_increment_trigger_is_noop_when_only_input_is_readonly() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1308,17 +1303,17 @@ fn click_increment_trigger_is_noop_when_only_input_is_readonly() {
     );
 }
 
-/// codex-review 指摘その 2: Control を省略した NumberInput が別の
+/// 回帰 2: Control を省略した NumberInput が別の
 /// NumberInput にネストされている場合、内側の IncrementTrigger への click
 /// が内側インスタンスの Input のみを更新し、外側インスタンスの Input を
 /// 誤って更新しないこと。
 ///
 /// 外側 NumberInput（`outer`、Control 省略）の Root 直下に、外側 Input
 /// （document 順で先に配置）と、Control を省略した内側 NumberInput
-/// （`inner`）の Root（IncrementTrigger + Input）をネストする。旧実装は
+/// （`inner`）の Root（IncrementTrigger + Input）をネストする。
 /// `find_input_within_control` が最寄りの Root（inner）で探索を打ち切らず
-/// 外側の Root まで祖先探索を続け、`container` が外側 Root に置き換わって
-/// 外側 Input（document 順で先）を誤って解決していた。
+/// 外側の Root まで祖先探索を続けると、`container` が外側 Root に置き換わって
+/// 外側 Input（document 順で先）を誤って解決する。
 #[wasm_bindgen_test]
 fn nested_number_input_without_control_click_updates_only_inner_instance() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1409,17 +1404,17 @@ fn nested_number_input_without_control_click_updates_only_inner_instance() {
 
 #[wasm_bindgen_test]
 fn nested_number_input_without_control_outer_trigger_after_inner_input_updates_outer() {
-    // PR #1982 codex-review P1 指摘の回帰: Control を省略した外側
+    // 回帰: Control を省略した外側
     // NumberInput に「内側 Root/Input → 外側 Input → 外側
     // IncrementTrigger」の順で DOM 配置すると、外側トリガーの祖先探索が
     // 最寄り Root（外側 Root）で正しく止まっても、`query_selector`
-    // （単一マッチ）が外側 Root 部分木内の最初の一致（内側 Input）を
-    // 返してしまい、その候補の最寄り Root が外側トリガーの
-    // `nearest_root` と不一致のため fail-closed で no-op になっていた
-    // （旧実装）。正しい外側 Input（同じ最寄り Root 配下）が実在するため、
-    // `find_input_within_control` は候補を最後まで列挙して外側 Input を
-    // 選び、外側トリガーの click が外側インスタンスを正しく更新する
-    // ことを検証する。
+    // （単一マッチ）だと外側 Root 部分木内の最初の一致（内側 Input）を
+    // 返し、その候補の最寄り Root が外側トリガーの `nearest_root` と
+    // 不一致のため fail-closed で no-op になってしまう。正しい外側 Input
+    // （同じ最寄り Root 配下）が実在するため、
+    // `find_input_within_control` は
+    // 候補を最後まで列挙して外側 Input を選び、外側トリガーの click が
+    // 外側インスタンスを正しく更新することを検証する。
     let document = web_sys::window().unwrap().document().unwrap();
     let container = create_container(&document, "ni-nested-outer-trigger-after-inner");
 
@@ -1508,15 +1503,14 @@ fn nested_number_input_without_control_outer_trigger_after_inner_input_updates_o
     );
 }
 
-/// PR #1982 codex-review P1 指摘の回帰: readonly な外側 NumberInput に
-/// 編集可能な内側 NumberInput をネストすると、`has_noninteractive_ancestor`
-/// （旧実装）が配線登録時の `root`（本テストでは container、Runtime root
-/// 相当）まで祖先を無条件に走査し、外側 Root の `data-readonly` を検出して
-/// 内側 IncrementTrigger の click まで no-op にしてしまっていた。
-/// `has_readonly_ancestor` が readonly の判定スコープを最寄りの
-/// NumberInput Root までに限定した（`has_disabled_ancestor` とは異なる
-/// 判定関数へ分離した）ことで、内側インスタンスの readonly でない状態が
-/// 外側の readonly から独立して尊重されることを検証する。
+/// 回帰: readonly な外側 NumberInput に
+/// 編集可能な内側 NumberInput をネストしても、`has_readonly_ancestor` が
+/// readonly の判定スコープを最寄りの NumberInput Root までに限定する
+/// （`has_disabled_ancestor` とは異なる判定関数）ため、内側インスタンスの
+/// readonly でない状態が外側の readonly から独立して尊重されることを
+/// 検証する（配線登録時の `root`〔本テストでは container、Runtime root 相当〕
+/// まで祖先を無条件に走査すると、外側 Root の `data-readonly` を検出して
+/// 内側 IncrementTrigger の click まで no-op にしてしまう）。
 #[wasm_bindgen_test]
 fn nested_number_input_inner_click_ignores_outer_readonly() {
     let document = web_sys::window().unwrap().document().unwrap();
