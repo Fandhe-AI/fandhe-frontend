@@ -1,6 +1,5 @@
 //! Command（`fandhe-frontend-headless-ui` `command` モジュール）の入力絞り込み・
-//! 矢印キー選択・Enter 実行・dialog 開閉（Cmd/Ctrl+K）配線（イシュー #2069、
-//! 親 #2067、祖父トラッキング参照軸 #2001）。
+//! 矢印キー選択・Enter 実行・dialog 開閉（Cmd/Ctrl+K）配線（イシュー #2069）。
 //!
 //! # 背景
 //!
@@ -68,7 +67,7 @@
 //! `"deselect"`（`crate::events::wire_events` 経由ではなく本モジュールの
 //! [`ACTION_DESELECT`]）を dispatch して `aria-activedescendant` を除去する。
 //!
-//! # DOM 同期契約（codex-review P1 是正、イシュー #2069 実装後の追加指摘）
+//! # DOM 同期契約
 //!
 //! dispatch（`on_action` 呼び出し）はアプリの再描画（構造フォールバック
 //! による配線 `root` 配下の丸ごと差し替え）を誘発し得る。dispatch 前に
@@ -81,22 +80,21 @@
 //!
 //! - **List パーツの `id` を再解決キーにする**: List パーツの `id`
 //!   （[`fandhe_frontend_headless_ui::command::list`] の必須引数）は
-//!   `view()` が再現する安定値であり、`crate::angle_slider::wiring::
-//!   PartKey` と同じ役割を果たす。`handle_input`/`reflect_filter` は
+//!   `view()` が再現する安定値であり、`handle_input`/`reflect_filter` は
 //!   dispatch 前に読み取った要素参照を dispatch 後まで使い回さず、
 //!   `list_id` から `document.get_element_by_id` で生きた DOM を
-//!   再解決してから使う（`resolve_command_parts_by_list_id`）。
+//!   再解決する（`resolve_command_parts_by_list_id`）。
 //! - **DOM への書き込みは、すべての dispatch が完了した後に 1 回だけ**:
 //!   `reflect_filter` は「絞り込み結果 + 選択整合の判定（dispatch
-//!   なし）→ 高々 1 回の dispatch → 再解決 → 書き込み」の順で進める。
+//!   なし）→ 高々 1 回の dispatch → 再解決 → 書き込み」の順で進め、
 //!   dispatch が挟まる中間段階では `hidden`/`data-selected` 等を一切
 //!   書かない（先に書いた属性が後続の再描画で失われるのを防ぐ、
 //!   `crates/wasm-full/tests/command_browser.rs` の
 //!   `typing_query_after_full_subtree_replacement_still_reflects_filter`
 //!   が固定する）。
 //!
-//! **既知の制限**: `data-action-input` を持つ input（下記「二重
-//! dispatch 回避」節）の場合、`handle_input` が呼ばれる時点で
+//! **既知の制限**: `data-action-input` を持つ input（上記「二重 dispatch
+//! 回避」節）の場合、`handle_input` が呼ばれる時点で
 //! `crate::events::wire_events` の同一イベントに対する dispatch が
 //! 既に走っている可能性がある。それが再描画を誘発していれば
 //! `handle_input` 冒頭の `event.target()` は既に detach 済みだが、
@@ -114,7 +112,7 @@
 //! disabled_flags` ではなく、祖先の `data-disabled`/`disabled` も辿る
 //! 本モジュール独自の `item_disabled_flags`（内部で `has_disabled_
 //! ancestor` を使う）を使う。Enter 実行・クリックと同じ無効化契約に
-//! 揃えるため、codex-review P1 是正）。
+//! 揃えるため）。
 //!
 //! cmdk は既定で非循環（`loop_focus` 既定 `false`、
 //! `data-loop-focus="true"` で opt-in）。`data-highlighted` は書かない
@@ -124,12 +122,12 @@
 //!
 //! # `OverlayKind::Command` と Escape の収束
 //!
-//! [`crate::overlay::OverlayKind::Command`]（`from_scope("command")`）を
-//! 追加した。既定値は Dialog と同じ（`close_on_escape`/
-//! `close_on_interact_outside`/`outside_dismiss_blocks_propagation_by_default`
-//! いずれも `true`）。呼び出し側（#580 統合層）が
-//! `OverlayCloseController` からの閉鎖要求を受けて dispatch すべき名前は
-//! [`ACTION_CLOSE`]（`"close"`、`CommandAction::Close` は冪等）。
+//! [`crate::overlay::OverlayKind::Command`]（`from_scope("command")`）の
+//! 既定値は Dialog と同じ（`close_on_escape`/`close_on_interact_outside`/
+//! `outside_dismiss_blocks_propagation_by_default` いずれも `true`）。
+//! 呼び出し側（#580 統合層）が `OverlayCloseController` からの閉鎖要求を
+//! 受けて dispatch すべき名前は [`ACTION_CLOSE`]（`"close"`、
+//! `CommandAction::Close` は冪等）。
 //!
 //! 本モジュールの Escape（`input` 上 bubble）→ [`ACTION_CLOSE`] dispatch と、
 //! `crate::overlay::wiring::OverlayCloseController`（document 上）→
@@ -137,17 +135,17 @@
 //! 冪等性により同一 closed 状態へ収束する（`crate::overlay` モジュール doc
 //! 「keynav との二重処理の収束」節と同型の分析）。**この分析は「dispatch
 //! が起きるかどうか」の対称性のみを述べており、opt-out 属性
-//! （`data-close-on-escape="false"`）そのものの尊重は別途保証が要る**
-//! （codex-review P1 是正）。`OverlayCloseController` は `push_overlay`
-//! 時点でこの属性を読んで登録要否を決めるが、本モジュールの Escape
-//! ハンドラは独立に動作するため、無条件に [`ACTION_CLOSE`] を dispatch
-//! すると opt-out が Command のスコープ内 Escape に対して効かなくなって
-//! しまう。このため `wiring::handle_keydown` は Escape を
-//! [`CommandKeyAction::Close`] と判定した後、open な `dialog` 要素へ
-//! [`crate::overlay::close_on_escape_for`]（`OverlayKind::Command`）を
-//! 直接適用し、`false` なら dispatch も `prevent_default()` も行わない
-//! （`crates/wasm-full/tests/command_browser.rs::
-//! escape_with_data_close_on_escape_false_is_noop` が固定する）。
+//! （`data-close-on-escape="false"`）そのものの尊重は別途保証が要る**。
+//! `OverlayCloseController` は `push_overlay` 時点でこの属性を読んで
+//! 登録要否を決めるが、本モジュールの Escape ハンドラは独立に動作する
+//! ため、無条件に [`ACTION_CLOSE`] を dispatch すると opt-out が
+//! Command のスコープ内 Escape に対して効かなくなる。このため
+//! `wiring::handle_keydown` は Escape を [`CommandKeyAction::Close`] と
+//! 判定した後、open な `dialog` 要素へ [`crate::overlay::close_on_escape_for`]
+//! （`OverlayKind::Command`）を直接適用し、`false` なら dispatch も
+//! `prevent_default()` も行わない
+//! （`crates/wasm-full/tests/command_browser.rs::escape_with_data_close_on_escape_false_is_noop`
+//! が固定する）。
 //!
 //! # `focus_trap::should_trap`
 //!
@@ -172,8 +170,7 @@
 //!   Meta の 3 フィールドのみを持つ公開型で拡張しないため、`handle_keydown`
 //!   が `KeyboardEvent::shift_key()` を直接判定する。省略すると検索欄で
 //!   Shift+Home/Shift+End/Shift+ArrowDown を押したときブラウザ既定の
-//!   テキスト範囲選択を奪って候補選択に化けてしまう、codex-review P1
-//!   是正）。
+//!   テキスト範囲選択を奪って候補選択に化けてしまう）。
 //! - `empty` パーツの live region（`aria-live`）通知は実装しない（後続課題
 //!   として起票を提案する、`.claude/rules/out-of-scope-tracking.md`）。
 //!
@@ -189,9 +186,8 @@
 //!   同型）。document 上の Cmd/Ctrl+K も `root` 配下に `dialog` パーツが
 //!   存在するときのみ発火する。
 //! - `Closure::forget` はマウント時の定数回（root 6〔input の capture/
-//!   bubble 各 1・keydown・click・mousedown（item のフォーカス維持用、
-//!   codex-review P1 是正）・compositionend（IME 確定時の補完 dispatch、
-//!   イシュー #2069 codex-review P1 是正）〕+ document 1）に限定する
+//!   bubble 各 1・keydown・click・mousedown（item のフォーカス維持用）・
+//!   compositionend（IME 確定時の補完 dispatch）〕+ document 1）に限定する
 //!   （A04 対策、無制限リークの構造的回避）。
 //! - 未知キー・修飾キー付き（Shift 含む）・IME 変換中・`disabled`/
 //!   `data-disabled`・`data-value` 欠落・未選択 Enter・hidden な選択・
@@ -203,7 +199,7 @@
 //!   既定動作に委ね、祖先 item を解決した `select`/`command:execute` を
 //!   dispatch しない（`handle_click`/`handle_mousedown` の 2 経路で
 //!   `INDEPENDENT_INTERACTIVE_SELECTOR` 判定を共有し無効化契約を一致
-//!   させる、Cursor Bugbot Medium 是正）。
+//!   させる）。
 
 use crate::keynav::Modifiers;
 
@@ -517,9 +513,9 @@ mod wiring {
     /// `[data-scope="command"][data-part="item"]` セレクタ。
     const ITEM_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"item\"]";
     /// `handle_mousedown` のフォーカス維持処理から除外する「独立した
-    /// インタラクティブ要素」のセレクタ（codex-review P1 是正、イシュー
-    /// #2069）。`command::dialog` は任意の children を受け取れるため、
-    /// 検索対象切替用の `select` や別の `input` 等が併設され得るが、
+    /// インタラクティブ要素」のセレクタ。`command::dialog` は任意の
+    /// children を受け取れるため、検索対象切替用の `select` や別の
+    /// `input` 等が併設され得るが、
     /// これらとその子孫（`Element::closest` は self-or-ancestor で一致
     /// する）へのクリックはブラウザ既定のフォーカス移動・選択操作を
     /// 妨げてはならない（[`handle_mousedown`] doc 参照）。`tabindex="-1"`
@@ -538,10 +534,10 @@ mod wiring {
     const SHORTCUT_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"shortcut\"]";
     /// `[data-scope="command"][data-part="dialog"]` セレクタ。
     const DIALOG_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"dialog\"]";
-    /// `[data-scope="command"][data-part="list"]` セレクタ（codex-review P1
-    /// 是正: `document` 上の Cmd/Ctrl+K ハンドラが dispatch 前に `list_id` を
-    /// 保持していない経路〔[`handle_document_keydown`]〕から、再描画後の
-    /// `dialog` 配下の List パーツを直接解決するために使う）。
+    /// `[data-scope="command"][data-part="list"]` セレクタ（`document` 上の
+    /// Cmd/Ctrl+K ハンドラが dispatch 前に `list_id` を保持していない経路
+    /// 〔[`handle_document_keydown`]〕から、再描画後の `dialog` 配下の List
+    /// パーツを直接解決するために使う）。
     const LIST_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"list\"]";
     /// `data-action-input` 属性セレクタ断片
     /// （[`crate::events::ACTION_INPUT_ATTR`] と同じ属性契約。`input` パーツが
@@ -549,11 +545,10 @@ mod wiring {
     /// モジュール冒頭 doc「二重 dispatch 回避」節参照）。
     const ACTION_INPUT_ATTR: &str = crate::events::ACTION_INPUT_ATTR;
 
-    /// `root` 配下の Command へ input/keydown/click/mousedown（計 4 回）、
-    /// `document` へ keydown（1 回、Cmd/Ctrl+K）を配線する（マウント時 1 回
-    /// 契約、`Closure::forget` は本関数呼び出しにつき定数 6 回に限定する
-    /// （codex-review P1 再々是正で capture-phase の 1 回を追加、続けて
-    /// item mousedown のフォーカス維持用に 1 回追加、モジュール冒頭 doc
+    /// `root` 配下の Command へ input（capture/bubble 各 1）・keydown・click・
+    /// mousedown・compositionend（計 6 回）、`document` へ keydown（1 回、
+    /// Cmd/Ctrl+K）を配線する（マウント時 1 回契約、`Closure::forget` は
+    /// 本関数呼び出しにつき定数 7 回に限定する。内訳はモジュール冒頭 doc
     /// 「セキュリティ不変条件」節参照）。
     ///
     /// `on_action` は dispatch 依頼を呼び出し側へ渡すのみで、状態更新・DOM
@@ -570,8 +565,8 @@ mod wiring {
     ) -> Result<(), JsValue> {
         let on_action = std::rc::Rc::new(std::cell::RefCell::new(on_action));
 
-        // capture-phase での dispatch 前フォーカス記録（codex-review P1
-        // 再々是正）: `data-action-input` を持つ input は、同一 `root` へ
+        // capture-phase での dispatch 前フォーカス記録: `data-action-input` を
+        // 持つ input は、同一 `root` へ
         // 本関数より前に登録される `crate::events::wire_events` の
         // bubble-phase "input" リスナーが、本モジュールの bubble-phase
         // [`handle_input`] より必ず先に発火する（`crate::lib::Runtime::
@@ -580,8 +575,8 @@ mod wiring {
         // 二重 dispatch 回避」節）。その dispatch が構造フォールバック
         // 再描画を誘発すると、[`handle_input`] 冒頭で改めて
         // `capture_focus_state` してももう手遅れ（`target_element` は既に
-        // detach 済み）になる（P1 是正の再発、data-action-input 経路限定の
-        // 既知の穴）。DOM のイベント capturing phase はどの target の
+        // detach 済み）になる（data-action-input 経路限定の既知の穴）。
+        // DOM のイベント capturing phase はどの target の
         // bubbling phase リスナーよりも必ず先に完了するという契約を利用し、
         // ここで `wire_events` の dispatch より確実に前にフォーカス状態を
         // 記録しておく（`add_event_listener_with_callback_and_bool` の
@@ -610,8 +605,8 @@ mod wiring {
         )?;
         capture_focus_closure.forget();
 
-        // IME 確定（`compositionend`）で反映済みの値（イシュー #2069
-        // codex-review P1 是正）。[`handle_compositionend`] が確定値を
+        // IME 確定（`compositionend`）で反映済みの値。
+        // [`handle_compositionend`] が確定値を
         // 直接反映した際に記録し、[`handle_input`] がその直後にブラウザが
         // 追加で発火する非 composing な "input"（同一値）を二重 dispatch
         // しないためのガードに使う（[`handle_input`] doc参照）。
@@ -679,37 +674,28 @@ mod wiring {
         )?;
         mousedown_closure.forget();
 
-        // 配線完了時点での初期絞り込み反映（codex-review P1 是正、イシュー
-        // #2069）: ここまでは入力/keydown 等のリスナー登録のみで、mount/
-        // hydrate 時に検索クエリを保持したまま描画された Command（全候補が
-        // 未絞り込みのまま DOM に出力されている）の List・選択状態は未同期
-        // のままだった。`root` 配下の全 Command インスタンスについて、
-        // 生きた input から [`resolve_list`] で List パーツを解決し、
-        // [`reflect_filter`] を 1 回ずつ呼んで絞り込み・選択整合を配線直後
-        // に同期する（`outer_focus_state: None` — 配線直後はまだ利用者
-        // 操作によるフォーカス変化がないため、[`reflect_filter`] 内部で
-        // 現在のフォーカス状態をそのまま採用させる）。ダイアログが初期
-        // 非表示（`hidden`）の構成でも安全に呼べる（[`reflect_filter`] は
-        // 生きた DOM の再解決のみに依存し、可視性を前提にしない）。
+        // 配線完了時点での初期絞り込み反映: mount/hydrate 時に検索クエリを
+        // 保持したまま描画された Command（全候補が未絞り込みのまま DOM に
+        // 出力されている）について、生きた input から [`resolve_list`] で
+        // List パーツを解決し、
+        // [`reflect_filter`] を 1 回ずつ呼んで絞り込み・選択整合を同期する
+        // （`outer_focus_state: None` — 配線直後は利用者操作によるフォーカス
+        // 変化がないため、現在のフォーカス状態をそのまま採用させる）。
+        // ダイアログが初期非表示（`hidden`）でも、[`reflect_filter`] は
+        // 生きた DOM の再解決のみに依存し可視性を前提にしないため安全。
         //
-        // `input` の現在値が空（＝一般的な初期状態。検索クエリを保持した
-        // まま mount/hydrate する構成ではない）の場合はこのループを一切
-        // 呼ばない（Cursor Bugbot High/Medium 是正、イシュー #2069）。
-        // 空クエリでは `filter_items` が全件一致するため絞り込み結果自体
-        // は変化しないが、[`reflect_filter`] は絞り込みに加えて
-        // [`selection_sync_plan`] による選択整合も行う関数であり、まだ
-        // どの item も `data-selected` を持たない通常の初期 DOM（サーバー
-        // 側で選択状態を確定させない構成）に対して呼ぶと、利用者の一切の
-        // 操作なしに `Select`（先頭 item の自動選択）または `Deselect`
+        // `input` の現在値が空（一般的な初期状態）ならこのループを一切
+        // 呼ばない。空クエリでは `filter_items` が全件一致するため絞り込み
+        // 結果自体は変化しないが、[`reflect_filter`] は
+        // [`selection_sync_plan`] による選択整合も行うため、どの item も
+        // `data-selected` を持たない通常の初期 DOM に対して呼ぶと、利用者の
+        // **一切の**操作なしに `Select`（先頭 item の自動選択）または
+        // `Deselect`
         // （全 item disabled 時）を無条件に dispatch してしまう
-        // （導入時の doc「空クエリでは...影響はない」という想定は誤りで
-        // あり、本コメントで訂正する）。この dispatch は disabled 判定
-        // 自体は [`selection_sync_plan`]/[`item_disabled_flags`] 経由で
-        // 正しく行われるが、そもそも mount 直後に発生してはならない
-        // （利用者操作に起因しない状態変化を dispatch しない、という
-        // モジュール冒頭 doc の設計方針に反する）。クエリが非空のときは
-        // 従来どおり同期し、絞り込み後の選択整合（disabled item を候補に
-        // しない [`selection_sync_plan`] の判定込み）を反映する。
+        // （利用者操作に起因しない状態変化を dispatch しないという
+        // モジュール冒頭 doc の設計方針に反する）。クエリが非空のときだけ
+        // 同期し、絞り込み後の選択整合（disabled item を候補にしない
+        // [`selection_sync_plan`] の判定込み）を反映する。
         for input in collect_parts(&root, INPUT_SELECTOR) {
             let has_query = input
                 .clone()
@@ -863,7 +849,7 @@ mod wiring {
     enum SelectionPlan {
         /// `items[idx]`（既に選択中・可視・非 disabled）はそのまま。
         /// 状態更新の dispatch は不要だが、DOM への `aria-activedescendant`
-        /// 反映は省略しない（codex-review P1 是正: 呼び出し側が
+        /// 反映は省略しない（呼び出し側が
         /// `aria-activedescendant` に `None` を渡して再描画した場合、
         /// この分岐が no-op だと `input` に `aria-activedescendant` が
         /// 一切設定されず選択中 item が支援技術へ伝わらないため）。
@@ -935,9 +921,9 @@ mod wiring {
     /// `Keep`/`Select` いずれの分岐でも、選択中 item を
     /// [`scroll_item_into_view_if_needed`]（`crate::keynav::wiring` から
     /// 再利用、境界は Command の [`LIST_SELECTOR`]）で最寄りのスクロール
-    /// 可能な祖先内へ表示させる（codex-review P1 是正: 高さ制限された
-    /// 候補リストで ArrowDown/End を繰り返しても選択項目が可視領域外へ
-    /// 出たまま追随しなかった不具合、イシュー #2069）。既に可視領域内なら
+    /// 可能な祖先内へ表示させる（高さ制限された候補リストで
+    /// ArrowDown/End を繰り返しても選択項目が可視領域外へ出たまま追随
+    /// しない不具合を防ぐ）。既に可視領域内なら
     /// no-op であり、スクロール可能な祖先を持たない構成（`list` に
     /// `overflow-y`/`max-height` を設定しない既定 CSS）でも副作用がない。
     fn write_selection_plan(input: &Element, items: &[Element], plan: SelectionPlan) {
@@ -986,8 +972,8 @@ mod wiring {
     }
 
     /// [`reflect_filter`] が dispatch 前後で `input` の入力フォーカスを
-    /// 復元するためのスナップショット（codex-review P1 是正:
-    /// `input`/`select` の dispatch が構造フォールバック再描画を誘発すると
+    /// 復元するためのスナップショット（`input`/`select` の dispatch が
+    /// 構造フォールバック再描画を誘発すると
     /// フォーカス中の `input` が削除され、`reflect_filter` の属性同期のみ
     /// ではフォーカスが戻らないため、dispatch 前に記録し再解決した
     /// `input` へ復元する）。
@@ -1030,7 +1016,7 @@ mod wiring {
     }
 
     /// `input` の祖先に `dialog` パーツが無い、またはあっても `hidden`
-    /// でないかどうか（Cursor Bugbot High 是正）: `ACTION_EXECUTE` で
+    /// でないかどうか: `ACTION_EXECUTE` で
     /// dialog が閉じる構成では [`reflect_filter`] 呼び出し前後で dialog
     /// 要素に `hidden` 属性が付くだけで DOM から取り除かれるわけではない
     /// ため、[`resolve_command_parts_by_list_id`] は閉じた後も引き続き
@@ -1047,7 +1033,7 @@ mod wiring {
     }
 
     /// dispatch の結果、フォーカスが `input` 以外の要素へ意図的に移されて
-    /// いないかどうか（codex-review P1 是正、イシュー #2069）:
+    /// いないかどうか:
     /// `command:execute`（[`ACTION_EXECUTE`]）のアプリ側実行フックが、実行
     /// 先の別要素（例: エディタ）へ明示的に `focus()` している場合、
     /// [`restore_focus_state`] を無条件に呼ぶと `reflect_filter` がその
@@ -1094,39 +1080,36 @@ mod wiring {
     }
 
     /// 入力イベント（[`ACTION_INPUT`] dispatch の有無に関わらず）ごとに
-    /// 呼ばれる絞り込み DOM 反映本体。`root` は配線登録時の root、
-    /// `list_id` は List パーツの `id`（[`resolve_list`] で確認済みの
-    /// ものを呼び出し側が渡す）。
+    /// 呼ばれる絞り込み DOM 反映本体（`list_id` は [`resolve_list`] で確認
+    /// 済みの List パーツの `id`）。
     ///
-    /// # DOM 同期契約（codex-review P1 是正、`crate::angle_slider` の
-    /// `PartKey`/`resolve_part` と同型）
+    /// # DOM 同期契約
     ///
     /// dispatch（`on_action` 呼び出し）はアプリの再描画（構造フォール
     /// バックによる `root` 配下の丸ごと差し替え）を誘発し得るため、要素
-    /// 参照は dispatch をまたいで使い回さない。本関数は
+    /// 参照は dispatch をまたいで使い回さない（`crate::angle_slider` の
+    /// `PartKey`/`resolve_part` と同型）。本関数は
     ///
     /// 1. `list_id` から生きた DOM（instance_root/list/input）を解決し、
     ///    絞り込み結果（`visible`）と選択整合の判定（[`SelectionPlan`]、
-    ///    DOM 書き込みなし）を行う
-    /// 2. 判定に応じて高々 1 回、[`ACTION_SELECT`]/[`ACTION_DESELECT`] を
-    ///    dispatch する
-    /// 3. dispatch が起きた場合は `list_id` から**再度**生きた DOM を
-    ///    解決し直し、絞り込み結果・選択整合の判定も再計算する
-    /// 4. ここまでに確定した最終状態を 1 回だけ DOM へ書き込む（`hidden`/
-    ///    group/separator/`data-empty`/`data-selected`/`aria-selected`/
+    ///    書き込みなし）
+    /// 2. 判定に応じて高々 1 回 [`ACTION_SELECT`]/[`ACTION_DESELECT`] を dispatch
+    /// 3. dispatch が起きたら `list_id` から**再度**生きた DOM を解決し直し、
+    ///    絞り込み結果・選択整合の判定も再計算する
+    /// 4. 確定した最終状態を 1 回だけ DOM へ書き込む（`hidden`/group/
+    ///    separator/`data-empty`/`data-selected`/`aria-selected`/
     ///    `aria-activedescendant`）
     ///
     /// の順で進める。dispatch 後に先に書いた `hidden` 等が再描画で失われる
-    /// 問題（codex-review P1・Bugbot High）を避けるため、DOM への書き込みは
-    /// 常にステップ 4（すべての dispatch が完了した後）にのみ集約する。
-    /// 途中のいずれかの再解決に失敗した場合は、それ以降の反映を諦める
-    /// （fail-closed）。
+    /// 問題を避けるため、DOM への書き込みは**常に**ステップ 4（**すべての
+    /// dispatch が完了した後**）にのみ集約する。**途中のいずれかの**再解決に
+    /// 失敗した場合は、それ以降の反映を諦める（fail-closed）。
     ///
-    /// `data-action-input` を持つ input（[`handle_input`] 冒頭 doc参照）の
-    /// 場合、本関数が呼ばれる時点で `crate::events::wire_events` の同一
-    /// イベントに対する dispatch が既に走っている可能性があるが、本関数は
-    /// ステップ 1 で改めて生きた DOM を解決するため、この既存 dispatch に
-    /// よる再描画の前後いずれで呼ばれても正しく動作する。
+    /// `data-action-input` を持つ input（[`handle_input`] 冒頭 doc 参照）
+    /// の場合、本関数が呼ばれる時点で `crate::events::wire_events` の
+    /// dispatch が既に走っている可能性があるが、本関数はステップ 1 で
+    /// 改めて生きた DOM を解決するため、この既存 dispatch による再描画の
+    /// 前後いずれで呼ばれても正しく動作する。
     fn reflect_filter(
         root: &Element,
         list_id: &str,
@@ -1142,28 +1125,24 @@ mod wiring {
             .dyn_into::<HtmlInputElement>()
             .map(|el| el.value())
             .unwrap_or_default();
-        // フォーカス状態の記録（codex-review P1 再是正）: `outer_focus_state`
-        // が渡された場合は、呼び出し側（[`handle_input`]/[`handle_keydown`]
-        // の `MoveSelection`/`Execute` 分岐）が**自身の dispatch より前**に
+        // フォーカス状態の記録: `outer_focus_state` が渡された場合は、
+        // 呼び出し側（[`handle_input`]/[`handle_keydown`] の
+        // `MoveSelection`/`Execute` 分岐）が**自身の dispatch より前**に
         // 記録したスナップショットである。呼び出し側の dispatch が構造
-        // フォールバック再描画を誘発していれば、この時点で再解決した
-        // `input` は既にフォーカスを失っている（新規生成された要素は
-        // `document.active_element()` と一致しない）ため、ここで内部的に
-        // 改めて `capture_focus_state` すると `focused=false` を確定させて
-        // しまい連続入力・矢印操作が途切れる（元の P1 指摘）。
+        // フォールバック再描画を誘発していれば、再解決した `input` は既に
+        // フォーカスを失っており、ここで改めて `capture_focus_state` すると
+        // `focused=false` を確定させて連続入力・矢印操作が途切れる。
         // `outer_focus_state.focused` が真なら、まずそれを再解決した
         // `input` へ即座に復元してから `focus_state` として採用すること
         // で、呼び出し側の dispatch・本関数自身の dispatch のどちらが
         // 再描画を誘発しても正しく収束する（`restore_focus_state` は
         // 既にフォーカス済みの要素に対しても副作用なく安全に呼べる）。
-        // `input_focus_target_is_visible` は Cursor Bugbot High 是正:
-        // `ACTION_EXECUTE` で dialog が閉じた（`hidden` が付いた）構成では
-        // 復元先が非表示のままになるため、そのときは復元しない
-        // （fail-closed、同関数 doc 参照）。`focus_available_for_restore`
-        // は codex-review P1 是正（イシュー #2069）: 呼び出し側（`handle_
-        // input`/`handle_keydown`）の dispatch が `command:execute` の実行
-        // フックで別要素へ意図的にフォーカスを移していれば尊重し、`input`
-        // を奪い返さない（同関数 doc 参照）。
+        // `input_focus_target_is_visible`: `ACTION_EXECUTE` で dialog が
+        // 閉じた（`hidden` が付いた）構成では復元先が非表示のままになる
+        // ため復元しない（fail-closed、同関数 doc 参照）。
+        // `focus_available_for_restore`: 呼び出し側の dispatch が
+        // `command:execute` の実行フックで別要素へ意図的にフォーカスを
+        // 移していれば尊重し、`input` を奪い返さない（同関数 doc 参照）。
         if let Some(state) = outer_focus_state.as_ref() {
             if state.focused
                 && input_focus_target_is_visible(&input)
@@ -1204,12 +1183,11 @@ mod wiring {
             };
             // dispatch が構造フォールバック再描画を誘発し `input` が
             // detach された場合、再解決した生きた `input` へフォーカス・
-            // 選択範囲を復元する（codex-review P1 是正）。ただし復元先が
-            // 非表示の command dialog 内なら復元しない（Cursor Bugbot High
-            // 是正、`input_focus_target_is_visible` doc 参照）。フォーカス
+            // 選択範囲を復元する。ただし復元先が
+            // 非表示の command dialog 内なら復元しない
+            // （`input_focus_target_is_visible` doc 参照）。フォーカス
             // が既に別の接続済み要素へ意図的に移されていれば復元しない
-            // （codex-review P1 是正、イシュー #2069、
-            // `focus_available_for_restore` doc 参照）。
+            // （`focus_available_for_restore` doc 参照）。
             if input_focus_target_is_visible(&fresh_input)
                 && fresh_input
                     .owner_document()
@@ -1304,9 +1282,9 @@ mod wiring {
     /// presence・`aria-selected`・`input` の `aria-activedescendant`）。
     ///
     /// 新規選択項目を [`scroll_item_into_view_if_needed`]（境界は Command
-    /// の [`LIST_SELECTOR`]）で可視領域へ追随させる（codex-review P1 是正:
-    /// ArrowDown/ArrowUp/Home/End の矢印キー選択経路、イシュー #2069。
-    /// [`write_selection_plan`] の doc コメント参照）。
+    /// の [`LIST_SELECTOR`]）で可視領域へ追随させる（ArrowDown/ArrowUp/
+    /// Home/End の矢印キー選択経路。[`write_selection_plan`] の doc コメント
+    /// 参照）。
     fn sync_selection(input: &Element, visible_items: &[Element], next_index: usize) {
         for item in visible_items {
             let _ = item.remove_attribute("data-selected");
@@ -1330,10 +1308,9 @@ mod wiring {
     /// のみ行い、無ければ [`ACTION_INPUT`] を dispatch する（モジュール
     /// 冒頭 doc「二重 dispatch 回避」節参照）。
     ///
-    /// IME 変換確定時の補完 dispatch は [`handle_compositionend`] が担う
-    /// （イシュー #2069 codex-review P1 是正）。`composed_guard` はその
-    /// 補完 dispatch との二重 dispatch 回避に使う 1 ショットガード
-    /// （[`handle_compositionend`] doc参照）。
+    /// IME 変換確定時の補完 dispatch は [`handle_compositionend`] が担う。
+    /// `composed_guard` はその補完 dispatch との二重 dispatch 回避に使う
+    /// 1 ショットガード（[`handle_compositionend`] doc参照）。
     fn handle_input(
         root: &Element,
         event: &Event,
@@ -1366,8 +1343,8 @@ mod wiring {
         if !matches_part(target_element, INPUT_PART) {
             return;
         }
-        // IME 変換中は入力 dispatch・`reflect_filter` 双方を延期する
-        // （codex-review P1 是正）。`data-action-input` を持たない通常の
+        // IME 変換中は入力 dispatch・`reflect_filter` 双方を延期する。
+        // `data-action-input` を持たない通常の
         // Command では本ハンドラが [`ACTION_INPUT`] dispatch と
         // `reflect_filter`（絞り込みに応じた構造再描画を誘発し得る）を
         // 直接担うため、変換途中の "input" イベント（`InputEvent::
@@ -1377,16 +1354,15 @@ mod wiring {
         // `is_composing()`/`key_code() == 229` 判定と同型の安全網、
         // モジュール冒頭 doc「セキュリティ不変条件」節）。変換確定
         // （compositionend）時の確定値反映は [`handle_compositionend`] が
-        // 別途担う（イシュー #2069 codex-review P1 是正: ブラウザが確定後に
-        // 必ず追加の "input" を発火するとは限らないため、この no-op のみに
-        // 依存しない）。
+        // 別途担う（ブラウザが確定後に必ず追加の "input" を発火するとは
+        // 限らないため、この no-op のみに依存しない）。
         if event
             .dyn_ref::<InputEvent>()
             .is_some_and(InputEvent::is_composing)
         {
             return;
         }
-        // 二重 dispatch 回避（イシュー #2069 codex-review P1 是正）: 直前の
+        // 二重 dispatch 回避: 直前の
         // `compositionend` で既に確定値を反映済みの場合、ブラウザがその
         // 直後に追加で発火する非 composing な "input"（現在値が確定値と
         // 同一）はスキップする。値が異なれば通常どおり反映する。1 ショット
@@ -1405,35 +1381,30 @@ mod wiring {
         dispatch_input_effect(root, target_element, on_action, pre_focus);
     }
 
-    /// `compositionend` イベント: `INPUT_PART` 上でのみ反応する（イシュー
-    /// #2069 codex-review P1 是正）。
+    /// `compositionend` イベント: `INPUT_PART` 上でのみ反応する。
     ///
     /// [`handle_input`] は変換中（`isComposing`）の "input" を延期し、
-    /// 確定後に発火する追加の "input" で反映される前提を置いていたが、
-    /// この前提は実ブラウザで常に成立するとは限らない（Chrome の一部確定
-    /// 操作で確定後の "input" が発火されない既知挙動）。放置すると確定
-    /// した最終値（絞り込みクエリ）が反映されず、日本語などの IME 入力
-    /// 確定でアプリ状態・検索結果が更新されない。`compositionend` は
-    /// 仕様上必ず発火するため、ここで確定値を直接反映することで取りこぼし
-    /// を防ぐ。
+    /// 確定後に発火する追加の "input" で反映される前提を置くが、この前提は
+    /// 実ブラウザで常に成立するとは限らない（Chrome の一部確定操作で確定後
+    /// の "input" が発火されない）。放置すると確定した最終値（絞り込み
+    /// クエリ）が反映されないため、仕様上必ず発火する `compositionend` で
+    /// 確定値を直接反映する。
     ///
-    /// 反映後、使用した値を `composed_guard` へ記録する
-    /// （[`handle_input`] 側がブラウザの追加 "input" による二重 dispatch を
-    /// 避けるために消費する）。
+    /// 反映後、使用した値を `composed_guard` へ記録する（[`handle_input`]
+    /// 側がブラウザの追加 "input" による二重 dispatch を避けるために消費
+    /// する）。
     ///
-    /// このガードは `set_timeout` の 0ms 遅延で自ら解除するタイマーを
-    /// 併せて仕掛け、直後の 1 マクロタスクに限定する（イシュー #2069
-    /// codex-review P1 再指摘 是正）。`compositionend` 直後に対応する
-    /// 追加 "input" が発火しない場合、`take()` されずに残った記録値が
-    /// 次に非 composing な "input" が発火するまで無期限に残留してしまう。
-    /// この間に（例えば `command:execute` の実行フックで検索クエリが
-    /// リセットされてパレットが再表示される等）別の状態変化が起き、その後
-    /// 無関係な入力（同じ文字列の独立した貼り付け等）が行われると、値の
-    /// 一致だけで誤って二重 dispatch 抑止が発動し、入力値とアプリ状態が
-    /// 不整合になる（実ブラウザの `compositionend`→追加 "input" は発火
-    /// する場合でも同一マクロタスク内で起きるため、0ms タイマーで
-    /// 「同じ確定操作に対する直後の重複」だけを救い、それ以降のユーザー
-    /// 操作〔必ず新しいタスクで発生する〕には影響しない）。
+    /// このガードは `set_timeout` の 0ms 遅延で自ら解除するタイマー
+    /// を併せて仕掛け、直後の 1 マクロタスクに限定する。追加 "input" が
+    /// 発火しないと、`take()` されずに残った記録値が次に非 composing な
+    /// "input" が発火するまで無期限に残留する。この間に別の状態変化が起き
+    /// （例えば `command:execute` の実行フックで検索クエリがリセットされて
+    /// パレットが再表示される等）、その後無関係な入力（同じ文字列の独立した
+    /// 貼り付け等）が行われると、値の一致だけで誤って二重 dispatch 抑止が
+    /// 発動し、入力値とアプリ状態が不整合になる（実ブラウザの
+    /// `compositionend` → 追加 "input" は発火する場合でも同一マクロタスク内
+    /// で起きるため、0ms タイマーは「同じ確定操作に対する直後の重複」だけを
+    /// 救い、以降のユーザー操作〔必ず新しいタスク〕には影響しない）。
     fn handle_compositionend(
         root: &Element,
         event: &Event,
@@ -1487,8 +1458,8 @@ mod wiring {
     }
 
     /// [`handle_input`]（変換中でない "input"）と [`handle_compositionend`]
-    /// （IME 確定）の双方から共有する反映本体（イシュー #2069 codex-review
-    /// P1 是正）。disabled 判定・List パーツ解決・`ACTION_INPUT` dispatch・
+    /// （IME 確定）の双方から共有する反映本体。
+    /// disabled 判定・List パーツ解決・`ACTION_INPUT` dispatch・
     /// [`reflect_filter`] 呼び出しをまとめる。
     fn dispatch_input_effect(
         root: &Element,
@@ -1497,12 +1468,10 @@ mod wiring {
         pre_focus: &std::rc::Rc<std::cell::RefCell<Option<FocusState>>>,
     ) {
         // disabled/`data-disabled` な祖先（Command root 自体を含む）配下
-        // では入力による状態更新も no-op とする（codex-review P1 是正:
-        // 従来 [`handle_keydown`] のみが `has_disabled_ancestor` を確認して
-        // おり、`data-action-input` を持たない input の絞り込み dispatch は
-        // 無効化状態を無視して発生していた）。`root` 自身の属性は
-        // `has_disabled_ancestor` の走査に頼らず直接確認する（codex-review
-        // P1 再是正）: `data-action-input` を持つ input では、本チェックの
+        // では入力による状態更新も no-op とする（`data-action-input` を
+        // 持たない input の絞り込み dispatch も無効化状態を尊重する）。
+        // `root` 自身の属性は `has_disabled_ancestor` の走査に頼らず直接
+        // 確認する: `data-action-input` を持つ input では、本チェックの
         // 直前に既に `crate::events::wire_events` の "input" dispatch が
         // 走り、`root` の子だけを構造フォールバックで差し替えている場合が
         // ある（`root` 自体は document から切り離されない）。その場合
@@ -1521,22 +1490,22 @@ mod wiring {
         let Some(list) = resolve_list(root, target_element) else {
             return;
         };
-        // 再描画をまたいで同じ List パーツを再解決するための識別子（下記
-        // 「dispatch 後の再解決」節参照）。List パーツの `id` は
+        // 再描画をまたいで同じ List パーツを再解決するための識別子
+        // （[`reflect_filter`] doc「DOM 同期契約」節参照）。List パーツの `id` は
         // `fandhe_frontend_headless_ui::command::list` の必須引数であり
         // 常に安定して出力される。
         let list_id = list.id();
 
         // dispatch（`ACTION_INPUT` の `on_action` 呼び出し）より前の
-        // フォーカス状態（codex-review P1 再々是正）: `pre_focus` は
+        // フォーカス状態: `pre_focus` は
         // [`wire_command_events`] が capture phase で記録したスナップショット
         // を優先的に使う。`data-action-input` を持つ input では、同一
         // `root` へ先に登録された `crate::events::wire_events` の
         // bubble-phase dispatch が本ハンドラより先に走り、構造フォール
         // バック再描画を誘発し得るため、この時点で改めて
         // `capture_focus_state(target_element)` すると `target_element` は
-        // 既に detach 済みで `focused=false` が確定してしまう
-        // （P1 是正の再発）。capture phase での記録は `wire_events` の
+        // 既に detach 済みで `focused=false` が確定してしまう。
+        // capture phase での記録は `wire_events` の
         // dispatch より確実に前に完了しているため正しい。`pre_focus` が
         // 空（capture phase のリスナー登録に失敗した等）の場合のみ、
         // フォールバックとして現在の `target_element` から直接記録する。
@@ -1561,12 +1530,12 @@ mod wiring {
 
         // 絞り込み反映は [`reflect_filter`] に `list_id` だけを渡し、生きた
         // DOM からの再解決・dispatch・書き込みの順序統制を任せる
-        // （codex-review P1 是正、[`reflect_filter`] doc「DOM 同期契約」
+        // （[`reflect_filter`] doc「DOM 同期契約」
         // 節）。上の `on_action` 呼び出し・`wire_events` の既存 dispatch の
         // いずれが再描画を誘発していても、`target_element`/`list` を
         // そのまま使い回さないため正しく動作する。上で記録した
         // `focus_state` を渡すことで、この直前の dispatch による再描画で
-        // 失われたフォーカスも正しく復元できる（codex-review P1 再是正）。
+        // 失われたフォーカスも正しく復元できる。
         reflect_filter(root, &list_id, on_action, Some(focus_state));
     }
 
@@ -1614,7 +1583,7 @@ mod wiring {
     /// `crate::events::wire_events` の二重 dispatch 回避」節参照）。detach
     /// 済み要素は `root.contains(element)` が常に偽になるため、これを走査
     /// 打ち切り条件に使うと `start` 自身の属性しか確認できず祖先の
-    /// disabled を見逃す（Cursor Bugbot 是正）。`element == *root` に到達
+    /// disabled を見逃す。`element == *root` に到達
     /// したとき、または `parent_element()` が尽きたときにのみ走査を止める
     /// （detach 済みの stale な部分木を辿っても `root` には到達しないため
     /// 安全に完走する）。
@@ -1633,11 +1602,11 @@ mod wiring {
     }
 
     /// 各 item の「実効 disabled」（[`has_disabled_ancestor`] による祖先
-    /// 込みの判定）を列挙する（codex-review P1 是正: `keynav::wiring::
-    /// disabled_flags` は item 自身の属性しか見ないため、group（`role=
-    /// "group"`）に `data-disabled` を付けた構成で、矢印キー選択・検索後
-    /// 自動選択の候補判定（[`selection_sync_plan`]）が無効化された配下の
-    /// item を選択候補にしてしまっていた。Enter 実行・クリックは
+    /// 込みの判定）を列挙する（`keynav::wiring::disabled_flags` は item
+    /// 自身の属性しか見ないため、group（`role="group"`）に `data-disabled`
+    /// を付けた構成で、矢印キー選択・検索後自動選択の候補判定
+    /// （[`selection_sync_plan`]）が無効化された配下の
+    /// item を選択候補にしてしまう。Enter 実行・クリックは
     /// `has_disabled_ancestor` で祖先無効化を確認するため、候補判定でも
     /// 同じ関数を使い操作経路間の無効化契約を一致させる）。
     fn item_disabled_flags(root: &Element, items: &[Element]) -> Vec<bool> {
@@ -1684,11 +1653,11 @@ mod wiring {
             .filter(|dialog| root.contains(Some(dialog)) && !dialog.has_attribute("hidden"));
         let in_open_dialog = open_dialog.is_some();
 
-        // Shift 押下は no-op（codex-review P1 是正、イシュー #2069）。
+        // Shift 押下は no-op。
         // `Modifiers`（[`crate::keynav::Modifiers`]）は Ctrl/Alt/Meta の
         // 3 フィールドのみを持ち Shift を含まない公開型であり、破壊的
         // 変更を避けるため本モジュールでは拡張せず `KeyboardEvent` から
-        // 直接判定する。これを省略すると
+        // 直接判定する。省略すると
         // 検索欄で Shift+Home/Shift+End/Shift+ArrowDown を押したとき
         // `command_key_action` が `MoveSelection` を返し
         // `prevent_default()` されてしまい、ブラウザ既定のテキスト範囲
@@ -1706,8 +1675,8 @@ mod wiring {
         };
 
         // Escape による閉鎖要求は `crate::overlay` の opt-out 属性
-        // （`data-close-on-escape="false"`）と一元化する
-        // （codex-review P1 是正）。本モジュールの Escape ハンドラは
+        // （`data-close-on-escape="false"`）と一元化する。
+        // 本モジュールの Escape ハンドラは
         // `crate::overlay::wiring::OverlayCloseController`（document 上）
         // とは独立に動作するため、同じ opt-out 属性を dialog 要素から
         // 直接読み取って揃える。`OverlayCloseController` 側は
@@ -1763,8 +1732,8 @@ mod wiring {
                 // 「DOM 同期契約」節参照）。
                 let list_id = list.id();
                 // dispatch（`ACTION_SELECT` の `on_action` 呼び出し）より
-                // 前にフォーカス状態を記録する（codex-review P1 再是正、
-                // [`handle_input`] と同じ理由）。`target_element` は本
+                // 前にフォーカス状態を記録する
+                // （[`handle_input`] と同じ理由）。`target_element` は本
                 // keydown イベントの `event.target()` であり、かつ関数冒頭
                 // で `matches_part(target_element, INPUT_PART)` を確認済み
                 // なので Input パーツそのものである。
@@ -1782,17 +1751,16 @@ mod wiring {
                 }
                 // dispatch が構造フォールバック再描画を誘発すると、上の
                 // `sync_selection` による `hidden`/`data-selected`/
-                // `aria-activedescendant` の直書きが失われ得る
-                // （codex-review P1・Bugbot High 是正）。`reflect_filter`
-                // に現在の絞り込み・選択状態の再反映を委ねる。上で記録した
-                // `focus_state` を渡し、この直前の dispatch による再描画で
-                // 失われたフォーカスも正しく復元する（codex-review P1
-                // 再是正）。
+                // `aria-activedescendant` の直書きが失われ得る。
+                // `reflect_filter` に現在の絞り込み・選択状態の再反映を
+                // 委ねる。上で記録した `focus_state` を渡し、この直前の
+                // dispatch による再描画で失われたフォーカスも正しく復元
+                // する。
                 reflect_filter(root, &list_id, on_action, Some(focus_state));
             }
             super::CommandKeyAction::Execute => {
                 // 押しっぱなしによるキーリピート（`repeat: true`）は無視
-                // する（Cursor Bugbot 是正）。無視しないと Enter を長押し
+                // する。無視しないと Enter を長押し
                 // しただけで [`ACTION_EXECUTE`] が繰り返し dispatch され、
                 // 冪等でない実行（送信・削除等）が意図せず多重発火する。
                 if keyboard_event.repeat() {
@@ -1804,7 +1772,7 @@ mod wiring {
                 let items = collect_own_items(&list, &instance_root);
                 // `item` 自身の `data-disabled` だけでなく、祖先（Command
                 // root 自体を含む）の disabled/`data-disabled` も確認する
-                // （codex-review P1 是正: `handle_click`/`handle_keydown`
+                // （`handle_click`/`handle_keydown`
                 // の `MoveSelection` 分岐は矢印操作・クリックで
                 // `has_disabled_ancestor` を経由した無効化判定を行うのに、
                 // Enter 実行だけが item 自身の `data-disabled` しか見ておらず
@@ -1826,8 +1794,8 @@ mod wiring {
                 // （[`handle_input`]/`MoveSelection` 分岐と同じ契約）。
                 let list_id = list.id();
                 // dispatch（`ACTION_EXECUTE` の `on_action` 呼び出し）より
-                // 前にフォーカス状態を記録する（codex-review P1 再是正、
-                // `MoveSelection` 分岐と同じ理由）。
+                // 前にフォーカス状態を記録する
+                // （`MoveSelection` 分岐と同じ理由）。
                 let focus_state = capture_focus_state(target_element);
                 if let Ok(mut cb) = on_action.try_borrow_mut() {
                     (cb)(ActionRef {
@@ -1836,12 +1804,12 @@ mod wiring {
                     });
                 }
                 // 実行先がダイアログを開いたまま再描画すると
-                // `hidden`/`aria-activedescendant` が再び失われ得る
-                // （codex-review P1 是正）。ダイアログが閉じる構成では
+                // `hidden`/`aria-activedescendant` が再び失われ得る。
+                // ダイアログが閉じる構成では
                 // `reflect_filter` 内の再解決が fail-closed に no-op と
                 // なるだけで安全に収束する。上で記録した `focus_state` を
                 // 渡し、この直前の dispatch による再描画で失われたフォー
-                // カスも正しく復元する（codex-review P1 再是正。ダイアログ
+                // カスも正しく復元する（ダイアログ
                 // が閉じる構成では `outer_focus_state.focused` が真でも
                 // `resolve_command_parts_by_list_id` が `None` を返し
                 // no-op となるだけで安全）。
@@ -1856,8 +1824,8 @@ mod wiring {
                 }
                 // 処理済み Escape が document 上の
                 // `OverlayCloseController`（親 Dialog 等）まで伝播して
-                // 二重に閉じ処理を誘発しないよう、ここで消費する
-                // （codex-review P1 是正）。`prevent_default()` だけでは
+                // 二重に閉じ処理を誘発しないよう、ここで消費する。
+                // `prevent_default()` だけでは
                 // イベント伝播そのものは止まらないため、`root` 上の
                 // 本リスナーで明示的に `stop_propagation()` する。
                 keyboard_event.stop_propagation();
@@ -1865,71 +1833,46 @@ mod wiring {
         }
     }
 
-    /// mousedown: Command インスタンス配下でのブラウザ既定動作（フォーカス
-    /// 移動、結果として `input` が `blur` する）を抑止し、`input` の
-    /// フォーカスを維持する（codex-review P1 是正、item 以外への拡張は
-    /// Cursor Bugbot Medium 是正・イシュー #2069）。実ブラウザでは `click`
-    /// イベントより前に `mousedown` が発火し、その既定動作でフォーカス
-    /// 可能要素以外をクリックすると現在のフォーカス（`input`）が失われる。
-    /// `handle_click` 側で `capture_focus_state` しても、その時点で既に
-    /// `focused = false` が確定してしまっており、`ACTION_EXECUTE` 実行後
-    /// （パレットを開いたままにする構成）にフォーカスが復元されず、続く
-    /// 検索入力・矢印・Enter が処理できなくなる。`ACTION_SELECT`/
-    /// `ACTION_EXECUTE` が意図的にフォーカスを移動させるまでは `input` の
-    /// フォーカスを保つため、`input` パーツ自身を除く Command インスタンス
-    /// 配下（`dialog`/`list`/`group`/`separator`/`empty`/`item` いずれも
-    /// 含む）の mousedown は `prevent_default()` で blur 自体を起こさせ
-    /// ない。
+    /// mousedown: `input` パーツ自身を除く Command インスタンス配下
+    /// （`dialog`/`list`/`group`/`separator`/`empty`/`item` いずれも含む）で
+    /// ブラウザ既定のフォーカス移動を `prevent_default()` で抑止し、`input`
+    /// の blur を防ぐ（`ACTION_SELECT`/`ACTION_EXECUTE` が意図的にフォーカスを
+    /// 移動させるまでは維持する）。`click` より前の `mousedown` で blur すると
+    /// `handle_click` 側の `capture_focus_state` は既に `focused = false` と
+    /// なり、`ACTION_EXECUTE` 後（パレットを開いたままにする構成）に
+    /// フォーカスが復元されず、`handle_keydown`/`handle_input`
+    /// （いずれも `event.target()` が `INPUT_PART` であることを要求する）が
+    /// 矢印・Enter・入力・Escape を無視して `input` の再クリックまで操作不能に
+    /// なる（Escape が処理されないと親オーバーレイへ伝播して意図せず
+    /// 閉じる）。
     ///
-    /// item 上のみに限定していた従来実装は、`dialog`（`tabindex="-1"` で
-    /// フォーカス可能）・`list`/`group`/`separator`/`empty` 上の mousedown
-    /// で `input` から blur し、以降 `handle_keydown`/`handle_input`
-    /// （いずれも `event.target()` が `INPUT_PART` であることを要求する）
-    /// が矢印キー・Enter・入力・Escape を no-op として無視してしまう
-    /// 不具合があった（`input` を再クリックするまで操作不能になる。
-    /// Escape が処理されないことで `prevent_default()`/`stop_propagation()`
-    /// も呼ばれず、親オーバーレイの Escape ハンドラへ伝播して意図せず
-    /// 閉じてしまう副作用も含む、Cursor Bugbot Medium 指摘）。
+    /// item 上だけに限定すると `dialog`（`tabindex="-1"`）等の上で blur
+    /// する。
     ///
-    /// `input` パーツ自身の mousedown はブラウザ既定動作（フォーカス・
-    /// キャレット位置決定・テキスト選択）を妨げない。disabled な item は
-    /// 従来どおり除外する（クリックしても実行されないため blur してよい、
-    /// 既存の `handle_click` の disabled 判定と同型）。
+    /// 抑止しないもの: `input` 自身（フォーカス・キャレット・テキスト選択）、
+    /// disabled な item（実行されないため blur してよい）。
     ///
-    /// `command::dialog` は任意の children を受け取れるため、検索対象切替
-    /// 用の `select` や別の `input` 等、Command のパーツではない独立した
-    /// インタラクティブ要素が併設され得る（codex-review P1 是正、イシュー
-    /// #2069）。これらとその子孫への mousedown まで `prevent_default()`
-    /// してしまうと、AGENTS.md の「HTML/JS/CSS のプレーン尊重」に反し、
-    /// そのクリックによるフォーカス移動・選択操作を抑止してしまう。
-    /// `INDEPENDENT_INTERACTIVE_SELECTOR` に一致する要素（またはその子孫）
-    /// はフォーカス維持処理の対象から除外し、item や非インタラクティブな
-    /// 背景（`dialog`/`list`/`group`/`separator`/`empty` の素の領域）に
-    /// 限定して適用する。
+    /// `INDEPENDENT_INTERACTIVE_SELECTOR` に一致する要素とその子孫
+    /// （`command::dialog` に併設され得る `select` や別の `input` 等。
+    /// AGENTS.md の「HTML/JS/CSS のプレーン尊重」）も抑止しない。
     ///
-    /// `closest()` は self-or-ancestor を祖先方向へ無制限に探索するため
-    /// （native `Element.closest` の仕様）、`root` の外側（Command を
-    /// `command::dialog` ではなく Tabs content や ScrollArea viewport 等の
-    /// 内側に合成配置した場合、それら親パネルが固定で持つ
-    /// `tabindex="0"`）まで一致してしまい、通常の item クリックまで無効化
-    /// されてしまう不具合があった（codex-review P1 再是正、イシュー
-    /// #2069）。一致した要素が `root` 配下（`root` 自身を含む）に実在する
-    /// ことを `root.contains` で確認し、`root` の外側の祖先への一致は
-    /// 無視する（item 自身が独立コントロールを兼ねることはない前提で、
-    /// item 内部の独立コントロール・`command::dialog` 直下の独立コント
-    /// ロールの両方を維持しつつ、外側パネルへの意図しない波及だけを断つ）。
+    /// `closest()` は `root` 外の祖先（Tabs content 等の `tabindex="0"`）にも一致して item
+    /// クリックまで無効化するため、一致した要素が当該 Command インスタンス
+    /// （`instance_root`）配下（自身を含む）に実在することを確認する
+    /// （item 自身が独立コントロールを兼ねることはない前提で、
+    /// item 内部の独立コントロールと `command::dialog` 直下の独立コントロールの両方を
+    /// 維持しつつ、外側パネルへの意図しない波及だけを断つ）。
     fn handle_mousedown(root: &Element, event: &Event) {
         let Some(target) = event.target() else {
             return;
         };
-        // `event.target()` は `Element` とは限らない（Cursor Bugbot Medium
-        // 是正・イシュー #2069）。`fandhe_frontend_core::text` で描画される
-        // グループ見出し・空メッセージ等は素のテキストノードであり、直接
-        // クリックした場合 `target` はテキストノードになる。従来はここで
-        // `Element` へのキャストのみを試みて失敗時に即 return していたため
-        // `prevent_default()` が呼ばれず、`input` が blur し、以降の矢印
-        // キー・入力・Escape が `input` を再クリックするまで無反応になって
-        // いた。テキストノード等 `Element` でない場合は親要素
+        // `event.target()` は `Element` とは限らない。
+        // `fandhe_frontend_core::text` で描画されるグループ見出し・空
+        // メッセージ等は素のテキストノードであり、直接クリックした場合
+        // `target` はテキストノードになる。`Element` へのキャストだけで
+        // 即 return すると `prevent_default()` が呼ばれず `input` が blur
+        // し、以降の矢印キー・入力・Escape が `input` を再クリックする
+        // まで無反応になる。テキストノード等 `Element` でない場合は親要素
         // （`Node::parent_element`）へフォールバックし、それでも要素が
         // 得られない場合のみ何もしない。
         let target_element = match target.dyn_ref::<Element>() {
@@ -1959,17 +1902,16 @@ mod wiring {
             return;
         };
         // 独立したインタラクティブ要素（またはその子孫）はブラウザ既定
-        // 動作を妨げない（codex-review P1 是正、イシュー #2069。
-        // `INDEPENDENT_INTERACTIVE_SELECTOR` doc 参照）。一致した要素が
+        // 動作を妨げない（`INDEPENDENT_INTERACTIVE_SELECTOR` doc 参照）。
+        // 一致した要素が
         // **この Command インスタンス（`instance_root`）配下**に実在する
         // 場合のみ対象とする。`root`（配線登録時の Runtime root）配下かで
         // 判定すると、Command を Tabs content や ScrollArea viewport の
         // 子孫として配置した構成で、それらパネルが固定で持つ
         // `tabindex="0"` に `closest` が一致し、かつパネル自体は
         // Command インスタンスの外側の祖先でありながら広域の `root` には
-        // 含まれてしまうため、通常の item クリックまで誤って無効化されて
-        // いた（codex-review P1 再是正・Cursor Bugbot High 是正、イシュー
-        // #2069）。`instance_root` は Command 自身の root であり、その外側
+        // 含まれてしまうため、通常の item クリックまで誤って無効化
+        // される。`instance_root` は Command 自身の root であり、その外側
         // の祖先パネルは `instance_root.contains` で確実に除外される一方、
         // item 内部の独立コントロールは `instance_root` の子孫のため
         // 引き続き正しく対象になる。
@@ -1997,15 +1939,13 @@ mod wiring {
         let Some(target) = event.target() else {
             return;
         };
-        // `event.target()` は `Element` とは限らない（Cursor Bugbot High
-        // 是正・イシュー #2069）。`fandhe_frontend_core::text` で描画される
-        // item ラベルは素のテキストノードであり、そのラベル文字列を直接
-        // クリックした場合 `target` はテキストノードになる。従来はここで
-        // `Element` へのキャストのみを試みて失敗時に即 return していたため
-        // `closest(ITEM_SELECTOR)` に到達できず、item のラベル部分への
-        // クリックが `select`/`command:execute` を一切 dispatch しなかった
-        // （[`handle_mousedown`] は同じ状況で `Node::parent_element` へ
-        // フォールバックしており、本ハンドラのみ取りこぼしていた不整合）。
+        // `event.target()` は `Element` とは限らない。
+        // `fandhe_frontend_core::text` で描画される item ラベルは素の
+        // テキストノードであり、そのラベル文字列を直接クリックした場合
+        // `target` はテキストノードになる。`Element` へのキャストだけで
+        // 即 return すると `closest(ITEM_SELECTOR)` に到達できず、item の
+        // ラベル部分へのクリックが `select`/`command:execute` を一切
+        // dispatch しない。
         // テキストノード等 `Element` でない場合は親要素へフォールバックし、
         // それでも要素が得られない場合のみ何もしない
         // （[`handle_mousedown`] と同型のフォールバック）。
@@ -2035,26 +1975,21 @@ mod wiring {
         // `a[href]`/`input`/`select`/`textarea`、`INDEPENDENT_INTERACTIVE_
         // SELECTOR` doc 参照）のクリックは、その要素自身の既定動作
         // （フォーム送信・リンク遷移・チェック切替等）に委ね、祖先の
-        // item を解決した `select`/`command:execute` の二重発火をさせない
-        // （Cursor Bugbot Medium 是正、イシュー #2069）。[`handle_mousedown`]
-        // は既にこの判定を採用しており、click と mousedown の 2 経路で
-        // 無効化契約を一致させる（[`handle_keydown`]/[`handle_click`] 間で
-        // `has_disabled_ancestor` を共有するのと同じ設計判断）。従来は
-        // ここを通過してしまい、item 内の `button` をクリックすると
+        // item を解決した `select`/`command:execute` の二重発火をさせない。
+        // [`handle_mousedown`] も同じ判定を採用しており、click と mousedown の
+        // 2 経路で無効化契約を一致させる（[`handle_keydown`]/[`handle_click`]
+        // 間で `has_disabled_ancestor` を共有するのと同じ設計判断）。一致
+        // させないと、item 内の `button` をクリックしたとき
         // `handle_mousedown` は既定動作を尊重する一方 `handle_click` が
         // 祖先 item まで遡って `select` → `command:execute` を dispatch し
-        // `stop_propagation()` まで行っていた。
+        // `stop_propagation()` まで行ってしまう。
         //
         // `closest()` は祖先方向へ無制限に探索するため、一致した要素が
         // **この Command インスタンス（`target_instance_root`）配下**に
-        // 実在する場合のみ対象とする。`root`（配線登録時の Runtime root）
-        // 配下かで判定すると、Command を Tabs content や ScrollArea
-        // viewport の子孫として配置した構成で、それらパネルが固定で持つ
-        // `tabindex="0"` に `closest` が一致し、かつパネル自体は Command
-        // インスタンスの外側の祖先でありながら広域の `root` には含まれて
-        // しまうため、通常の item クリックまで誤って無効化されていた
-        // （codex-review P1 再是正・Cursor Bugbot High 是正、イシュー
-        // #2069。[`handle_mousedown`] doc「祖先探索範囲の限定」節と同型）。
+        // 実在する場合のみ対象とする。`root` 配下かで判定すると、Command を
+        // Tabs content や ScrollArea viewport の子孫として配置した構成で、
+        // それらパネルが固定で持つ `tabindex="0"` に一致し、通常の item
+        // クリックまで誤って無効化される（[`handle_mousedown`] doc と同型）。
         if closest(&target_element, INDEPENDENT_INTERACTIVE_SELECTOR)
             .is_some_and(|independent| target_instance_root.contains(Some(&independent)))
         {
@@ -2067,11 +2002,10 @@ mod wiring {
             return;
         }
         // `item` 自身の `data-disabled` だけでなく、祖先（Command root
-        // 自体を含む）の disabled/`data-disabled` も確認する（codex-review
-        // P1 是正: [`handle_keydown`] は `has_disabled_ancestor` を使う一方
-        // 本ハンドラは item 自身しか見ておらず、root へ `data-disabled` を
-        // 付けても item クリックによる `select`/`command:execute` が
-        // 引き続き dispatch されていた）。`has_disabled_ancestor` は
+        // 自体を含む）の disabled/`data-disabled` も確認する
+        // （[`handle_keydown`] と同じ無効化契約。item 自身しか見ないと、
+        // root へ `data-disabled` を付けても item クリックによる
+        // `select`/`command:execute` が dispatch される）。`has_disabled_ancestor` は
         // `item` 自身の `data-disabled` も先頭で確認するため、単純な
         // `item.has_attribute("data-disabled")` の上位互換になる。
         if has_disabled_ancestor(root, &item) {
@@ -2113,8 +2047,8 @@ mod wiring {
         }
 
         // dispatch（`ACTION_SELECT` の `on_action` 呼び出し）より前に
-        // フォーカス状態を記録する（codex-review P1 再是正、
-        // [`handle_keydown`] の `MoveSelection` 分岐と同じ理由）。
+        // フォーカス状態を記録する
+        // （[`handle_keydown`] の `MoveSelection` 分岐と同じ理由）。
         let select_focus_state = capture_focus_state(&input);
         if let Ok(mut cb) = on_action.try_borrow_mut() {
             (cb)(ActionRef {
@@ -2124,18 +2058,18 @@ mod wiring {
         }
         // dispatch が構造フォールバック再描画を誘発すると、上の
         // `sync_selection` による `hidden`/`data-selected`/
-        // `aria-activedescendant` の直書きが失われ得る（codex-review P1・
-        // Bugbot High 是正、[`handle_keydown`] の `MoveSelection` 分岐と
-        // 同型）。続く `ACTION_EXECUTE` でダイアログが閉じる構成では
+        // `aria-activedescendant` の直書きが失われ得る
+        // （[`handle_keydown`] の `MoveSelection` 分岐と同型）。続く
+        // `ACTION_EXECUTE` でダイアログが閉じる構成では
         // `reflect_filter` 内の再解決が fail-closed に no-op となるだけで
         // 安全に収束する。上で記録した `select_focus_state` を渡し、この
         // 直前の dispatch による再描画で失われたフォーカスも正しく復元
-        // する（codex-review P1 再是正）。
+        // する。
         if let Some(list_id) = list_id.as_deref() {
             reflect_filter(root, list_id, on_action, Some(select_focus_state));
         }
-        // `ACTION_EXECUTE` の dispatch 直前にもフォーカス状態を再取得する
-        // （codex-review P1 再是正）。直前の `reflect_filter` 呼び出しが
+        // `ACTION_EXECUTE` の dispatch 直前にもフォーカス状態を再取得する。
+        // 直前の `reflect_filter` 呼び出しが
         // 構造フォールバック再描画を誘発している可能性があるため、
         // `list_id` から生きた `input` を改めて解決してから記録する
         // （見つからない・List パーツが detach 済み等はダイアログが閉じた
@@ -2151,12 +2085,12 @@ mod wiring {
             });
         }
         // `ACTION_EXECUTE` の実行先がダイアログを開いたまま再描画すると
-        // `hidden`/`aria-activedescendant` が再び失われ得る（codex-review
-        // P1 是正、[`handle_keydown`] の `Execute` 分岐と同型）。ダイアログ
+        // `hidden`/`aria-activedescendant` が再び失われ得る
+        // （[`handle_keydown`] の `Execute` 分岐と同型）。ダイアログ
         // が閉じる構成では `reflect_filter` 内の再解決が fail-closed に
         // no-op となるだけで安全に収束する。上で記録した
         // `execute_focus_state` を渡し、この直前の dispatch による再描画で
-        // 失われたフォーカスも正しく復元する（codex-review P1 再是正）。
+        // 失われたフォーカスも正しく復元する。
         if let Some(list_id) = list_id.as_deref() {
             reflect_filter(root, list_id, on_action, execute_focus_state);
         }
@@ -2167,7 +2101,7 @@ mod wiring {
     /// `root` 配下の `dialog` パーツから `resolve_instance_root` で Command インスタンスを解決し
     /// （越境防止のため `root` に含まれることも確認する fail-closed 実装）、
     /// `has_disabled_ancestor` による `data-disabled` 無効化契約を満たすときのみ `Some` を返す
-    /// （codex-review P1 是正: `handle_keydown`/`handle_input`/`handle_click` と同じ契約）。
+    /// （`handle_keydown`/`handle_input`/`handle_click` と同じ契約）。
     /// [`handle_document_keydown`] と、汎用 keydown 配線との排他の述語（[`wire_command_events`]
     /// が登録）が共有する。
     fn toggle_target(root: &Element) -> Option<Element> {
@@ -2195,8 +2129,8 @@ mod wiring {
         // document から切り離されても本リスナー自体は生き続けるため、
         // `root.is_connected()` を確認しないと detached subtree 内の
         // `dialog`（`query_selector` はサブツリー内であれば detached でも
-        // ヒットする）へ toggle を dispatch し続けてしまう（codex-review P1
-        // 是正: 旧コンポーネントへのグローバルショートカット誤発火）。
+        // ヒットする）へ toggle を dispatch し続け、旧コンポーネントへ
+        // グローバルショートカットが誤発火する。
         if !root.is_connected() {
             return;
         }
@@ -2207,7 +2141,7 @@ mod wiring {
             return;
         }
         let modifiers = modifiers_of(keyboard_event);
-        // Shift 併用（例: Ctrl+Shift+K）は対象外とする（Cursor Bugbot 是正）。判定は
+        // Shift 併用（例: Ctrl+Shift+K）は対象外とする。判定は
         // 純粋関数 [`is_document_toggle`] に集約し、汎用 keydown 配線との排他の述語と共有する
         // （[`Modifiers`] は Shift を追跡しない共有型のため別引数で渡す）。
         if !is_document_toggle(&keyboard_event.key(), modifiers, keyboard_event.shift_key()) {
@@ -2218,18 +2152,16 @@ mod wiring {
         if toggle_target(root).is_none() {
             return;
         }
-        // ショートカット一致が確定した時点で `prevent_default()` を呼ぶ
-        // （Cursor Bugbot 是正）。従来は下記キーリピート guard が
-        // `prevent_default()` より前に return していたため、Cmd/Ctrl+K を
-        // 押しっぱなしにすると 2 回目以降の keydown で `prevent_default()`
+        // ショートカット一致が確定した時点で `prevent_default()` を呼ぶ。
+        // 下記キーリピート guard より前に呼ばないと、Cmd/Ctrl+K を
+        // 押しっぱなしにしたとき 2 回目以降の keydown で `prevent_default()`
         // されず、ブラウザ既定のショートカット（例: Chrome の検索/
-        // アドレスバー）が発火してフォーカスを奪い得た。[`handle_keydown`]
+        // アドレスバー）が発火してフォーカスを奪い得る。[`handle_keydown`]
         // の Enter（[`super::CommandKeyAction::Execute`]）分岐が
-        // `prevent_default()` を repeat チェックより前に呼んでいるのと
-        // 同型に揃える。
+        // `prevent_default()` を repeat チェックより前に呼ぶのと同型。
         keyboard_event.prevent_default();
         // 押しっぱなしによるキーリピート（`repeat: true`）は dispatch を
-        // 無視する（Cursor Bugbot 是正）。無視しないと Cmd/Ctrl+K を長押し
+        // 無視する。無視しないと Cmd/Ctrl+K を長押し
         // しただけで toggle の dispatch が繰り返し発火し、dialog が開閉を
         // 反復する（チラつき）。`prevent_default()` は上で既に呼び済みの
         // ため、ブラウザ既定のショートカット抑止はリピート中も継続する。
@@ -2243,8 +2175,8 @@ mod wiring {
             });
         }
         // 再描画後の生きた DOM を再解決する。open なら絞り込み・選択状態を
-        // 再同期してから `input` へ focus する（codex-review P1・Cursor
-        // Bugbot 是正: dialog の再オープンをまたいで保持される `query` に
+        // 再同期してから `input` へ focus する（dialog の再オープンを
+        // またいで保持される `query` に
         // 対し、`view()` は `hidden`/`aria-activedescendant` を再現しない
         // ため、次の `input` イベントまで全項目が可視のまま取り残される。
         // `reflect_filter` は `list_id` から生きた DOM を再解決して
@@ -2265,8 +2197,8 @@ mod wiring {
         // 取るための `ACTION_SELECT`/`ACTION_DESELECT`）が構造フォール
         // バック再描画を誘発した場合、上の `reflect_filter` 呼び出しより
         // 前に解決した `dialog`/`input` 参照はもう detach 済みで、それへ
-        // `focus()` しても表示中の入力欄には作用しない（codex-review P1
-        // 是正: Ctrl/Cmd+K で開いた直後に検索入力を開始できない）。
+        // `focus()` しても表示中の入力欄には作用せず、Ctrl/Cmd+K で開いた
+        // 直後に検索入力を開始できない。
         // 生きた `dialog` を改めて再解決し、開いていることを確認してから
         // その配下の `input` へ focus する。
         if let Some(dialog) = root.query_selector(DIALOG_SELECTOR).ok().flatten() {
