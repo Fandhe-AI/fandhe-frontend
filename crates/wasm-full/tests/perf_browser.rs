@@ -1,20 +1,20 @@
-//! TASK-11.5（親イシュー #85、REQ-11）: 実ブラウザ性能計測ハーネス。
+//! TASK-11.5（REQ-11）: 実ブラウザ性能計測ハーネス。
 //!
 //! TASK-11.5【Conditional Go 条件 1】は、PoC-5 の Node.js 近似計測に代えて
 //! 実ブラウザで初期ロード（描画＋ハイドレーション完了 300ms 以内）・DOM 操作
 //! 性能（16ms/フレーム予算内）を正式計測することを求める
-//! （`docs/spec/05-tasks.md` TASK-11.5）。3 分割サブタスクのうち、本ファイルは
-//! TASK-11.5a（#86・計測ハーネス構築）と TASK-11.5b（#87・計測実行・しきい値
-//! 有効化）の双方の成果物を統合したものである。
+//! （`docs/spec/05-tasks.md` TASK-11.5）。本ファイルは計測ハーネス構築
+//! （TASK-11.5a）と計測実行・しきい値有効化（TASK-11.5b）の成果物を統合する。
 //!
-//! `docs/guides/browser-testing.md`（TASK-6.3a・#65）が構築した実ブラウザテスト環境
+//! `docs/guides/browser-testing.md`（TASK-6.3a）が構築した実ブラウザテスト環境
 //! （headless Chromium・`wasm-pack test --headless`）を再利用する。
 //!
-//! # 計測シナリオ（製品経路、TASK-11.5b・#87 で確定）
+//! # 計測シナリオ（製品経路、TASK-11.5b で確定）
 //!
-//! `Runtime::mount`/`Runtime::hydrate`（TASK-11.2d・#77、TASK-11.4b・#83）が
-//! マージ済みのため、本ハーネスは PoC-5 相当の近似ではなく `fandhe_frontend_wasm_full::Runtime`
-//! を直接経由する製品経路を計測する（`docs/design/wasm-full-architecture.md` 第 3.2 節）。
+//! `Runtime::mount`/`Runtime::hydrate`（TASK-11.2d、TASK-11.4b）がマージ済みの
+//! ため、本ハーネスは PoC-5 相当の近似ではなく
+//! `fandhe_frontend_wasm_full::Runtime` を直接経由する製品経路を計測する
+//! （`docs/design/wasm-full-architecture.md` 第 3.2 節）。
 //!
 //! - `initial_load`: SSR 済み HTML（[`fandhe_frontend_interactive::render_for_hydration`] →
 //!   [`fandhe_frontend_core::render`]、既定エスケープ済み）の `set_inner_html` 反映（サーバー
@@ -39,7 +39,7 @@
 //! # 出力契約（機械可読 1 行サマリ）
 //!
 //! 各計測は次の形式で `console.log` へ 1 行出力する
-//! （TASK-11.5c・#88 の計測レポートが収集する契約、変更しない）。
+//! （TASK-11.5c の計測レポートが収集する契約、変更しない）。
 //!
 //! ```text
 //! perf-browser: metric=<name> samples=<n> mean_ms=<x> p95_ms=<x> max_ms=<x>

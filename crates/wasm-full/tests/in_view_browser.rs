@@ -1,5 +1,5 @@
-//! `fandhe_frontend_wasm_full::in_view`（イシュー #2396、親 #2394）の
-//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::in_view` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/in_view.rs`（native）は純粋層（`in_view_once_from_attr`
 //! 等）のみを検証済みである。本ファイルは実 `IntersectionObserver` 配線が
@@ -10,15 +10,16 @@
 //! 3. スクロールを戻すと（`data-in-view-once` なし要素は）再び外れること
 //! 4. `data-in-view-once="true"` の要素は一度可視域へ入った後スクロールを
 //!    戻しても `data-in-view` が残ること（`unobserve` 済みの回帰固定）
-//! 5. `Runtime::mount` 経由（`in-view` feature 既定 on）でも同じ挙動になる
-//!    こと（配線群統合の回帰）
+//! 5. `Runtime::mount` 経由（`in-view` feature 既定 on）でも同じ挙動になること
 //!
 //! 決定性を優先し、ブラウザ既定ビューポートに依存しない固定サイズの
-//! スクロールコンテナ方式を採る（`message_scroller_browser.rs::
-//! simulate_user_scroll` と同型）。`IntersectionObserver` の既定 root
-//! （viewport）判定でも、`overflow-y:auto` のクリッピング祖先を通じて
-//! 対象要素の交差状態がコンテナの `scroll_top` で決定的に切り替わる
-//! （lazy-load 画像がスクロールコンテナ内で機能するのと同じ挙動）。
+//! スクロールコンテナ方式を採る
+//! （`message_scroller_browser.rs::simulate_user_scroll` と同型）。
+//! `IntersectionObserver` の既定 root
+//! （viewport）判定でも、`overflow-y:auto` の
+//! クリッピング祖先を通じて対象要素の交差状態がコンテナの `scroll_top` で
+//! 決定的に切り替わる（lazy-load 画像がスクロールコンテナ内で機能するのと
+//! 同じ挙動）。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -96,16 +97,14 @@ fn create_scroll_fixture(document: &Document, id_prefix: &str, once: bool) -> (E
 /// `condition` が成立するまで最大 200 周回（`requestAnimationFrame` 単位、
 /// フォールバック時は `setTimeout` 単位）ポーリングする。
 ///
-/// 旧実装は `setTimeout(..., 10)` でポーリングしていたが、
 /// `IntersectionObserver` の通知は仕様上「レンダリングを更新する」手順
 /// （`requestAnimationFrame` と同じレンダリングパイプライン更新のタイミング）
 /// に同期して配送される。`setTimeout` はこのレンダリング更新手順の実行を
 /// 要求しないため、CI のようにページがアイドル状態（他に `rAF` 要求も
 /// アニメーションもない）だと、ブラウザ実装によってはレンダリング更新
 /// 自体が疎に間引かれ、`IntersectionObserver` の初回通知が
-/// `setTimeout` ベースの待機上限（イシュー #2403/#2517 で 2 秒 → 5 秒へ
-/// 引き上げ済みだったがなお CI で決定的にタイムアウト）に収まらないことが
-/// あった。`requestAnimationFrame` でポーリングすることで、待機の各周回が
+/// `setTimeout` ベースの待機上限に収まらないことがある。
+/// `requestAnimationFrame` でポーリングすることで、待機の各周回が
 /// 必ず 1 回のレンダリング更新を経てから条件を再評価するようになり、
 /// `IntersectionObserver` 通知のタイミングと構造的に同期する
 /// （`data_table_browser.rs`/`questionnaire_browser.rs`/
@@ -115,17 +114,15 @@ fn create_scroll_fixture(document: &Document, id_prefix: &str, once: bool) -> (E
 /// `dynamically_added_element_is_observed_after_wiring` は
 /// `MutationObserver`（マイクロタスク）→ `IntersectionObserver.observe` の
 /// 追加ホップを挟むため、他の `wait_for` 利用箇所より初回コールバックまで
-/// 1 ティック余分にかかる（イシュー #2401 PR #2556 の CI flake 是正で
-/// 判明。当時は `setTimeout` ベースの待機枠を 5 秒へ拡張して対処していたが、
-/// 本ファイルは本コミットで rAF ベースへ全面移行したため、この追加ホップは
-/// 下記の周回上限 200（最大 10 秒）に吸収される）。
+/// 1 ティック余分にかかるが、この追加ホップは
+/// 下記の周回上限 200（最大 10 秒）に吸収される。
 ///
 /// 条件不成立のままタイムアウトした場合は `false` を返す（呼び出し側は
 /// 必ず戻り値を `assert!` で確認すること。戻り値を無視すると配線欠落を
-/// 検出できないまま正常終了してしまう、codex-review/Bugbot 指摘の是正）。
+/// 検出できないまま正常終了してしまう）。
 ///
 /// 各周回は `requestAnimationFrame` と `setTimeout`（50ms）を
-/// `Promise.race` で競わせて待つ（Bugbot 指摘の是正、イシュー #2403）。
+/// `Promise.race` で競わせて待つ。
 /// `rAF` 単独だと、ページが非表示化される等でブラウザが `rAF` の発火自体を
 /// 止めた場合に `await` が永久に解決せず、周回上限が「一度も周回が
 /// 進まない」ため事実上無効化されタイムアウトしない（テストがハングする）。
@@ -136,8 +133,8 @@ fn create_scroll_fixture(document: &Document, id_prefix: &str, once: bool) -> (E
 /// 200 * 50ms = 10 秒）とする。`wasm-bindgen-test` の既定タイムアウトは
 /// 20 秒であり、600 回（最悪ケース 30 秒）のままでは `rAF` が発火しない
 /// 環境でこの既定タイムアウトを超え、ハーネスに強制打ち切られた後に
-/// 本来の `assert!` パニックが遅延して観測される（Bugbot 指摘の是正、
-/// イシュー #2403）。10 秒は `IntersectionObserver` 通知が正常経路（`rAF`
+/// 本来の `assert!` パニックが遅延して観測される。10 秒は
+/// `IntersectionObserver` 通知が正常経路（`rAF`
 /// 駆動、数フレーム程度）で届く時間に対して十分な余裕を保ちつつ、既定
 /// タイムアウトの半分に収める。
 #[must_use]
@@ -219,7 +216,7 @@ async fn once_attribute_keeps_state_after_scrolling_back() {
     // 持つ（in_view.rs の仕様）ため、初回の `IntersectionObserver` 通知で
     // 一度外れる（非交差）のを確認してからでないと、後続の
     // `has_attribute` チェックが「実際に進入した」ことを検証できず
-    // 初期状態のまま素通りしてしまう（codex-review/Bugbot 指摘の是正）。
+    // 初期状態のまま素通りしてしまう。
     assert!(
         wait_for(|| !target.has_attribute("data-in-view")).await,
         "初期非交差の要素から data-in-view が外れること（IntersectionObserver の初回通知）"
@@ -253,8 +250,7 @@ async fn once_attribute_keeps_state_after_scrolling_back() {
 /// once 進入完了後に同一ノードを DOM 内で移動（keyed-list の Move と同型の
 /// remove→append、`in_view.rs::wire_in_view_mutation_observer` が処理する
 /// remove イベント→add イベントの組）しても再 observe されないこと
-/// （イシュー #2396 codex-review P1 2 件・Bugbot High/Medium 2 件の
-/// 重複指摘の回帰固定。`data-in-view` 属性の有無ではなく要素識別ベースの
+/// （`data-in-view` 属性の有無ではなく要素識別ベースの
 /// `once_done` `WeakSet` で判定するため、属性が残ったままの再挿入でも
 /// once 契約が保たれる）。
 #[wasm_bindgen_test]
@@ -306,11 +302,10 @@ async fn once_element_moved_after_completion_is_not_reobserved() {
 }
 
 /// `wire_in_view` 呼び出し後に動的追加された要素にも監視が及ぶこと
-/// （イシュー #2396 codex-review P1 是正の回帰固定）。`Runtime::rerender`/
-/// `rerender_subtree` の DOM 一括差し替え・keyed list の Insert はいずれも
-/// 「`wire_in_view` 呼び出し後に `[data-in-view]` 要素が追加される」形で
-/// 現れるため、本テストはその共通部分（`MutationObserver` による
-/// 追随）を `append_child` で直接再現する。
+/// （回帰固定）。`Runtime::rerender`/`rerender_subtree` の DOM 一括差し替え・
+/// keyed list の Insert はいずれも「`wire_in_view` 呼び出し後に
+/// `[data-in-view]` 要素が追加される」形で現れるため、本テストはその共通部分
+/// （`MutationObserver` による追随）を `append_child` で直接再現する。
 #[wasm_bindgen_test]
 async fn dynamically_added_element_is_observed_after_wiring() {
     let window = web_sys::window().expect("window must exist");
@@ -483,7 +478,7 @@ mod runtime_integration {
             .expect("target element must exist after mount");
         // `Runtime::mount` は `root` の子要素へ `EmptyHost::view()` を挿入する
         // ため、実際にスクロール可能なのは `root` 自身ではなく
-        // `overflow-y:auto` を持つこの子要素（codex-review 指摘の是正）。
+        // `overflow-y:auto` を持つこの子要素。
         let scroll_container = document
             .get_element_by_id("mount-in-view-scroll-container")
             .expect("scroll container element must exist after mount");

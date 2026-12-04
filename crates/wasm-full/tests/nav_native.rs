@@ -1,5 +1,4 @@
-//! `fandhe_frontend_wasm_full::nav`（クライアント側ルーティング・イシュー #374）の
-//! native テスト。
+//! `fandhe_frontend_wasm_full::nav`（クライアント側ルーティング）の native テスト。
 //!
 //! `nav` モジュールの純粋層（[`ClientRoute`]/`resolve_path`/
 //! `resolve_route_view_with`）は DOM 非依存のため、`wasm32` ターゲット・
@@ -16,10 +15,9 @@
 //!    契約（`server/src/ssr.rs::respond_with` と同一のリテラル）を返すこと
 //! 3. loader fail-closed: 機微情報風文字列が出力へ混入しないこと
 //! 4. XSS 回帰: XSS ペイロード id のノードが既定エスケープされること
-//! 5. スクロール座標コーデック（[`encode_scroll_state`]/[`decode_scroll_state`]、
-//!    イシュー #406）: 往復一致・不正値の fail-closed 拒否（DOM 非依存の
-//!    純粋層のため、配線層の実ブラウザ検証は `wasm-full/tests/nav_browser.rs`
-//!    が別途担う）
+//! 5. スクロール座標コーデック（[`encode_scroll_state`]/[`decode_scroll_state`]）:
+//!    往復一致・不正値の fail-closed 拒否（DOM 非依存の純粋層のため、配線層の
+//!    実ブラウザ検証は `wasm-full/tests/nav_browser.rs` が別途担う）
 
 use fandhe_frontend_app::{demo_items, DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
 use fandhe_frontend_core::render;

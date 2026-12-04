@@ -2,13 +2,12 @@
 //! への引き継ぎ FLIP）が同一更新内で共存する際の相互作用を検証する実
 //! ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
-//! Bugbot 指摘（イシュー #2578「FLIP lists skip nested shared layout」）:
 //! `Runtime::apply_update_for_dirty` は `layout_flip::play_after` が
 //! transform を適用した行要素を `shared_layout::play_after_excluding`
-//! から除外するが、旧実装は除外対象を keyed list コンテナ（`<ul
-//! data-fandhe-flip-auto>` 自体）にしていたため、同一 keyed list 内に
-//! 新規挿入された行の中の `data-fandhe-layout-id` 要素までコンテナ丸ごと
-//! 除外に巻き込まれ、共有レイアウト遷移を一度も受け取れなかった。本
+//! から除外する。除外対象が keyed list コンテナ（`<ul
+//! data-fandhe-flip-auto>` 自体）だと、同一 keyed list 内に新規挿入された
+//! 行の中の `data-fandhe-layout-id` 要素までコンテナ丸ごと除外に巻き込まれ、
+//! 共有レイアウト遷移を一度も受け取れない。本
 //! テストは、新規挿入行の中へ移動してくる `data-fandhe-layout-id` 要素
 //! （detail view から一覧へ戻るカードの再現）が、同じ更新内で
 //! `FLIP_AUTO_ATTR` リストの構造変化が起きていても正しく共有レイアウト
@@ -92,8 +91,7 @@ fn badge_transform(root: &Element) -> String {
 /// `flip-list`（[`FLIP_AUTO_ATTR`] 付き keyed list）の外側に配置された
 /// `data-fandhe-layout-id="badge"` の span が、更新後は新規挿入された
 /// 行（keyed list の末尾行）の中へ「別要素への引き継ぎ」で移動する最小
-/// component（detail view から一覧カードへ戻るケースの再現、Bugbot 指摘
-/// の再現条件）。
+/// component（detail view から一覧カードへ戻るケースの再現）。
 #[derive(Debug, Clone)]
 struct BadgeListState {
     items: Vec<(u64, String)>,
@@ -231,8 +229,7 @@ impl BindingSource for BadgeListState {
     }
 }
 
-/// 受け入れ条件（Bugbot 指摘是正、イシュー #2578「FLIP lists skip
-/// nested shared layout」）: `FLIP_AUTO_ATTR` リストへ新規行が挿入される
+/// 受け入れ条件: `FLIP_AUTO_ATTR` リストへ新規行が挿入される
 /// 更新（keyed list の構造変化。同時に `layout_flip::play_after` が
 /// 呼ばれる）の中で、その新規行へ引き継がれる `data-fandhe-layout-id`
 /// 要素は、共有レイアウト遷移から取りこぼされず補正 `transform` を
@@ -266,8 +263,7 @@ fn newly_inserted_row_carries_shared_layout_element_despite_list_flip() {
 
 /// 入れ子 keyed list（外側・内側とも [`FLIP_AUTO_ATTR`]）の外側行の中へ
 /// `data-fandhe-layout-id="badge"` の span が待避位置から引き継がれ、その
-/// 後に**内側リストだけ**が dirty になる更新が続く component（Cursor
-/// Bugbot 指摘「Ancestor FLIP lists skip stop scope」の再現条件）。
+/// 後に**内側リストだけ**が dirty になる更新が続く component。
 #[derive(Debug, Clone)]
 struct NestedBadgeState {
     outer: Vec<u64>,
@@ -426,12 +422,11 @@ impl BindingSource for NestedBadgeState {
     }
 }
 
-/// 受け入れ条件（Cursor Bugbot 指摘是正、イシュー #2578「Ancestor FLIP
-/// lists skip stop scope」）: 外側行の中で共有レイアウト遷移が進行中の
+/// 受け入れ条件: 外側行の中で共有レイアウト遷移が進行中の
 /// とき、内側リストだけが dirty になる更新でも、その祖先である外側
 /// リスト（list FLIP が transform を書き込み得る範囲）配下の進行中
-/// ハンドルは DOM 更新前に停止・復元される（旧実装は dirty field 自身の
-/// keyed list と束縛先しか scope にせず、外側行のハンドルが残った）。
+/// ハンドルは DOM 更新前に停止・復元される（dirty field 自身の keyed list と
+/// 束縛先しか scope にしないと、外側行のハンドルが残る）。
 #[wasm_bindgen_test]
 fn inner_only_update_stops_in_progress_shared_layout_in_ancestor_flip_row() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -461,8 +456,7 @@ fn inner_only_update_stops_in_progress_shared_layout_in_ancestor_flip_row() {
 /// フラット（入れ子でない）な [`FLIP_AUTO_ATTR`] keyed list の行の中に、
 /// 待避位置から引き継がれる `data-fandhe-layout-id="badge"` の span と、
 /// 別 field `label` へ束縛された `data-bind-attr` の span が同居する
-/// component（Cursor Bugbot 指摘「Stop scope includes non-playing lists」
-/// の再現条件: `label` のみの更新は走査 (ii) でこのリストを捕捉するが、
+/// component（再現条件: `label` のみの更新は走査 (ii) でこのリストを捕捉するが、
 /// `chain.len() == 1` のため list FLIP は再生しない）。
 #[derive(Debug, Clone)]
 struct FlatSideState {
@@ -603,8 +597,7 @@ impl BindingSource for FlatSideState {
     }
 }
 
-/// 受け入れ条件（Cursor Bugbot 指摘是正、イシュー #2578「Stop scope
-/// includes non-playing lists」）: フラットな `FLIP_AUTO_ATTR` リストの
+/// 受け入れ条件: フラットな `FLIP_AUTO_ATTR` リストの
 /// 行で共有レイアウト遷移が進行中のとき、同じ行内の別要素へ束縛された
 /// field だけを更新しても（走査 (ii) はこのリストを捕捉するが list FLIP
 /// は再生しない）、進行中ハンドルは停止されず補正 transform が残る。

@@ -1,19 +1,20 @@
-//! `fandhe_frontend_wasm_full::magnetic`（イシュー #2550）の実ブラウザ
-//! 統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::magnetic` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/src/magnetic.rs` の native テストは定数の安定性のみを検証
-//! 済みである。本ファイルは opt-in 要素の解決・`getBoundingClientRect()`
+//! する。本ファイルは opt-in 要素の解決・`getBoundingClientRect()`
 //! による中心座標計測・CSS カスタムプロパティ書き込み・タッチ除外・
 //! `prefers-reduced-motion` 抑制が実 DOM 上で機能することを、
 //! `gesture_browser.rs`（手組み DOM への直接 `wire_*` 呼び出し、
 //! `Runtime::mount` は経由しない）と同方針で検証する。
 //!
 //! `fandhe-frontend-animation::magnetic::compute_pull` 自体の計算ロジックは
-//! 責務境界どおり native テスト（`crates/frontend-animation/src/
-//! magnetic.rs`）で検証済みであり、本ファイルは実 DOM 上での配線
-//! （イベント委譲・要素解決・書き込み先の一致）のみを対象にする。
+//! 責務境界どおり native テスト
+//! （`crates/frontend-animation/src/magnetic.rs`）で検証し、本ファイルは
+//! 実 DOM 上での配線（イベント委譲・要素解決・書き込み先の一致）のみを
+//! 対象にする。
 //!
-//! # 静止位置の中心のキャッシュ回帰テスト（codex-review P1 指摘の是正）
+//! # 静止位置の中心のキャッシュ回帰テスト
 //!
 //! `magnetic_pull_uses_cached_rest_center_during_transition` は、CSS
 //! `transition` が完了する前（transform が補間途中）に 2 回目の
@@ -256,8 +257,8 @@ fn build_dom_with_transition(document: &Document, root_id: &str) -> (Element, El
     (root, button)
 }
 
-/// 静止位置の中心のキャッシュ回帰テスト（モジュール doc参照、codex-review
-/// P1 指摘の是正）。1 回目の `pointermove` で進入・中心をキャッシュした
+/// 静止位置の中心のキャッシュ回帰テスト（モジュール doc参照）。1 回目の
+/// `pointermove` で進入・中心をキャッシュした
 /// 直後、`transition` が完了する前（50ms 後、300ms duration の途中）に
 /// 同じクライアント座標へ再度 `pointermove` を発火しても、書き込まれる
 /// オフセットが 1 回目と完全に一致すること（補間途中の

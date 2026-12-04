@@ -1,15 +1,15 @@
-//! `Runtime` の keyed list `Update` op 適用（イシュー #1324）の実ブラウザ
-//! 統合テスト（`wasm-pack test --headless --chrome`）。
+//! `Runtime` の keyed list `Update` op 適用の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/runtime_browser.rs` は `interactive::AppState` の
 //! keyed list（`items`）への挿入・削除（`Insert`/`Remove`/`Move` op）を
-//! 検証済みだが、`AppState` は同一キーの内容だけを書き換えるアクションを
+//! 検証するが、`AppState` は同一キーの内容だけを書き換えるアクションを
 //! 持たないため `KeyedOp::Update` を製品経路（`Runtime`）で通しては検証
 //! できない。`form_events_and_structural_fallback_browser.rs` と同じ理由で
 //! （同ファイル冒頭 doc 参照）、本ファイル専用の最小 component
 //! （[`ListState`]）を用意する。
 //!
-//! 親トラッキング #1321 の受け入れ条件（本ファイルが固定する観点）:
+//! 本ファイルが固定する観点:
 //!
 //! 1. イベント → dirty keyed field → 同一キー内容変更が製品経路
 //!    （`Runtime`）で DOM テキストへ反映される
@@ -18,8 +18,7 @@
 //! 3. XSS 回帰: 更新値に script 相当のペイロードを含めても script 要素が
 //!    生成されない
 //!
-//! イシュー #1381（`KeyedOp::Update` 適用の子ノード最小差分化）で追加の
-//! 受け入れ条件:
+//! 子ノードの最小差分化（`KeyedOp::Update` 適用）の観点:
 //!
 //! 4. ラベルのみの変更は `set_data`（`CharacterData.data` 代入）のみで
 //!    適用され、`MutationObserver`（`childList: true, subtree: true`）で
@@ -88,9 +87,9 @@ struct ListState {
 
 /// 内容がこのマーカーのアイテムは、[`ListState::view`] が `Node::RawHtml`
 /// 混入つきで構築するため `build_dom_node` が `None` を返し、
-/// `KeyedOp::Update` の子ノード構築が恒久的に失敗する（Cursor Bugbot
-/// 「Resync clear wipes valid items」回帰の再現用、`keyed_insert_skip_
-/// resync_browser.rs::POISON_MARKER` と同じ意図。ただしあちらは `Insert`
+/// `KeyedOp::Update` の子ノード構築が恒久的に失敗する
+/// （`keyed_insert_skip_resync_browser.rs::POISON_MARKER` と同じ意図。
+/// ただしあちらは `Insert`
 /// 〔cache-miss 経路〕、本ファイルは `Update`〔with-previous 経路、
 /// `Runtime::keyed_list_cache` が既にマウント時点で `items` を種付け
 /// 済み〕を誘発する点が異なる）。
@@ -117,8 +116,8 @@ enum ListAction {
     Rename { id: u64, content: String },
     /// `ok_id` を正当な新内容（`"new-label"` 固定）へ、`poison_id` を
     /// [`POISON_MARKER`]（`Node::RawHtml` 混入、構築恒久失敗）へ**同一
-    /// dispatch サイクル内**で同時に更新する（Cursor Bugbot 回帰再現用、
-    /// [`POISON_MARKER`] doc 参照）。
+    /// dispatch サイクル内**で同時に更新する
+    /// （[`POISON_MARKER`] doc 参照）。
     PoisonAndRename { ok_id: u64, poison_id: u64 },
 }
 
@@ -488,18 +487,18 @@ async fn rename_applies_via_character_data_mutation_without_child_list_change() 
     callback.forget();
 }
 
-// --- Cursor Bugbot 指摘（PR #1401、イシュー #1381）回帰固定 -------------
+// --- 即時再同期の二重失敗でも健全なアイテムを破棄しない回帰固定 -------
 
 /// with-previous 経路（`apply_keyed_list_with_previous`）で `ResyncRequired`
 /// が起き、即時再同期（`apply_keyed_list`、cache-miss と同一の強制フル
 /// 再同期）も同じ理由で `ResyncRequired` を返した場合に、コンテナ全体を
 /// `clear` して**正しく更新済みだった他のアイテムまで破棄しない**こと
-/// （旧実装は `dom_mutated`〔書き込み試行の有無、成否は無関係〕が両試行の
-/// いずれかで `true` なら `clear_keyed_list_container` を呼び、コンテナ
-/// 全体を空にしていた。本テストの `id=1` は正しく更新され `dom_mutated`
-/// を立てる一方、`id=2` は `Node::RawHtml` 混入で恒久的に構築失敗し続け
-/// `ResyncRequired` を立てる——この 2 つが同一 dispatch サイクル内で
-/// 両立するケースが実際の回帰シナリオだった）。
+/// （`dom_mutated`〔書き込み試行の有無、成否は無関係〕が両試行のいずれかで
+/// `true` なら `clear_keyed_list_container` を呼んでコンテナ全体を空に
+/// してはならない。本テストの `id=1` は正しく更新され `dom_mutated` を立てる
+/// 一方、`id=2` は `Node::RawHtml` 混入で恒久的に構築失敗し続け
+/// `ResyncRequired` を立てる——この 2 つが同一 dispatch サイクル内で両立する
+/// ケースが回帰シナリオ）。
 ///
 /// `keyed_insert_skip_resync_browser.rs` は同種の恒久失敗を `Insert`
 /// （cache-miss、`None` 分岐）経由で検証済みだが、`Runtime::mount` が

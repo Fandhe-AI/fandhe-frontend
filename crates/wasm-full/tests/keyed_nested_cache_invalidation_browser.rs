@@ -1,14 +1,12 @@
-//! ネストした keyed list の field 間キャッシュ無効化（イシュー #1340
-//! 独立敵対レビュー指摘 A）の実ブラウザ統合テスト
+//! ネストした keyed list の field 間キャッシュ無効化の実ブラウザ統合テスト
 //! （`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-client/src/keyed_apply.rs`（`ApplyOutcome::
 //! invalidated_nested_fields`）・`crates/wasm-client/src/keyed_dom.rs`
 //! （`KeyedListApplyResult::Achieved::invalidated_nested_fields`）・
 //! `crates/wasm-full/src/lib.rs`（`Runtime::commit_keyed_list_result`）が
-//! それぞれ純粋関数・native テストで検証済みの内部機構を、実際の
-//! `Runtime` 経路（`data-bind-list` 2 個・親子ネスト構成）で end-to-end
-//! 検証する。
+//! それぞれ純粋関数・native テストで検証済みの内部機構を、実際の `Runtime`
+//! 経路（`data-bind-list` 2 個・親子ネスト構成）で end-to-end 検証する。
 //!
 //! # シナリオ
 //!
@@ -25,8 +23,7 @@
 //! 二重に触る**。`Runtime::keyed_list_cache` が field ごとに独立している
 //! ため、この副作用を無視すると `children` field の次回 diff 基準
 //! （`previous`）が実際のライブ DOM と乖離し、`data-key` の重複挿入を
-//! 引き起こす（`groups` → `children` の順で dirty 処理される場合に顕在化、
-//! 独立敵対レビュー指摘 A 本文参照）。
+//! 引き起こす（`groups` → `children` の順で dirty 処理される場合に顕在化）。
 //!
 //! `Runtime::commit_keyed_list_result` によるネスト field 無効化により、
 //! **dirty 処理順序に関わらず**（本ファイルは `groups`→`children`・
@@ -116,13 +113,10 @@ impl Component for NestedListState {
     fn update(&mut self, _action: Self::Action) {
         self.dirty.clear();
         self.label = "g1-renamed".to_string();
-        // 最終確認レビュー指摘 2（イシュー #1340）対応: 固定値 `(3, "c3")`
-        // のハードコード push は 2 回目以降の `dispatch_grow` で同じキー
+        // 固定値 `(3, "c3")` の push は 2 回目以降の `dispatch_grow` で同じキー
         // "3" を再度 push してしまい、`keyed_list()` の `DuplicateKey`
-        // 検証に構築時点で拒否され `view()` の `expect` がパニックする
-        // （本ファイルが検証したい「Runtime 経由のキャッシュ無効化」とは
-        // 無関係な自己矛盾バグだった）。既存要素数から一意なキーを採番
-        // する。
+        // 検証に構築時点で拒否され `view()` の `expect` がパニックする。
+        // 既存要素数から一意なキーを採番する。
         let next_id = self.children.len() as u64 + 1;
         self.children.push((next_id, format!("c{next_id}")));
         if self.children_first {
@@ -260,7 +254,7 @@ fn assert_children_converged(root: &Element) {
     );
 }
 
-/// 独立敵対レビュー指摘 A 回帰固定（dirty 処理順序 1）: `groups` →
+/// 回帰固定（dirty 処理順序 1）: `groups` →
 /// `children` の順で dirty 処理される場合。`groups` の内容変更 Update が
 /// `children` を含む部分木をまるごと再構築した**直後**に `children`
 /// field 自身の `Insert` 処理が走る、最も直接的に重複を誘発する順序。
@@ -280,10 +274,9 @@ fn nested_field_cache_invalidated_regardless_of_order_groups_then_children() {
     assert_children_converged(root);
 }
 
-/// 独立敵対レビュー指摘 A 回帰固定（dirty 処理順序 2）: `children` →
-/// `groups` の順で dirty 処理される場合。コーディネーター指摘「この順
-/// なら children 適用後に groups が再構築して再び乖離する対称ケースが
-/// ある」を踏まえ、順序を反転しても同じく重複なく収束することを固定する。
+/// 回帰固定（dirty 処理順序 2）: `children` → `groups` の順で dirty 処理
+/// される場合。children 適用後に groups が再構築して再び乖離する対称ケースを
+/// 踏まえ、順序を反転しても同じく重複なく収束することを固定する。
 #[wasm_bindgen_test]
 fn nested_field_cache_invalidated_regardless_of_order_children_then_groups() {
     let document = web_sys::window().unwrap().document().unwrap();

@@ -1,9 +1,9 @@
-//! オーバーレイ共通閉鎖制御（`fandhe_frontend_wasm_full::overlay`、イシュー #585、
-//! 親 #584）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! オーバーレイ共通閉鎖制御（`fandhe_frontend_wasm_full::overlay`）の
+//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/overlay.rs` の native 単体テスト（`#[cfg(test)]`）は
 //! DOM 非依存の純粋ロジック層（`OverlayKind`/opt-out 判定/スタック閉鎖判定）
-//! までを検証済みである。本ファイルはその先、`overlay::OverlayCloseController`
+//! までを検証する。本ファイルはその先、`overlay::OverlayCloseController`
 //! （`#[cfg(target_arch = "wasm32")]` 配線層）が実 DOM 上で document へ
 //! keydown/pointerdown リスナーを登録し、実際の合成イベントに対して
 //! 正しい閉鎖要求を発行する（あるいは発行しない）ことを検証する。
@@ -24,8 +24,7 @@
 //!     （登録・解除の対称性の回帰固定）
 //! (f) 未知 `data-scope`・改ざん属性で panic せず no-op
 //! (g) 右クリック / ctrl+左クリックの外側 pointerdown は Dialog/Command を
-//!     閉じない（イシュー #2194 D6、レイヤー方式の伝播遮断・Menu は対象外の
-//!     まま閉じることを含む）
+//!     閉じない（レイヤー方式の伝播遮断・Menu は対象外のまま閉じることを含む）
 
 #![cfg(target_arch = "wasm32")]
 
@@ -163,9 +162,9 @@ fn mount_dialog(document: &Document, container: &Element, id_prefix: &str) -> (E
 /// （`insert_adjacent_html("beforeend", ...)`）、`(trigger, content)` を
 /// 返す。[`mount_dialog`] は `container.set_inner_html` で既存の子を
 /// 置換するため、同一コンテナへ 2 回呼ぶと 1 回目の DOM が消えてしまい
-/// 「入れ子オーバーレイ」の実体を再現できない（イシュー #2194、
-/// Cursor Bugbot 指摘）。実際にネストした DOM 構造で外側クリック判定
-/// （祖先方向の走査打ち切り）を検証したいテストはこちらを使う。
+/// 「入れ子オーバーレイ」の実体を再現できない。実際にネストした DOM 構造で
+/// 外側クリック判定（祖先方向の走査打ち切り）を検証したいテストはこちらを
+/// 使う。
 fn mount_dialog_nested_within(
     document: &Document,
     host: &Element,
@@ -1283,7 +1282,7 @@ fn right_click_outside_nested_dialog_closes_neither_layer() {
     // `placeholder` へ [`mount_dialog`] を 2 回呼ぶと `set_inner_html` が
     // 1 回目の DOM を消してしまい実ネストを再現できないため、内側 Dialog
     // は [`mount_dialog_nested_within`] で `outer_content` の子として
-    // `insert_adjacent_html` する（イシュー #2194、Cursor Bugbot 指摘）。
+    // `insert_adjacent_html` する。
     let (outer_trigger, outer_content) =
         mount_dialog(&document, &placeholder, "overlay-right-click-nested-outer");
     let (inner_trigger, inner_content) = mount_dialog_nested_within(

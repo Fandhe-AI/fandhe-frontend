@@ -1,11 +1,11 @@
-//! クライアント側ルーティングの実ブラウザ統合テスト（イシュー #374、
-//! `wasm-pack test --headless --chrome`）。View Transitions 連携
-//! （イシュー #404）の統合検証も本ファイルに含める。
+//! クライアント側ルーティングの実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。View Transitions 連携の統合検証も
+//! 本ファイルに含める。
 //!
 //! # 責務境界
 //!
 //! `wasm-full/tests/nav_native.rs` がルート解決・loader 接続の純粋層を
-//! native で固定済み。本ファイルは配線層（`fandhe_frontend_wasm_full::nav::start_router`、
+//! native で固定する。本ファイルは配線層（`fandhe_frontend_wasm_full::nav::start_router`、
 //! `#[cfg(target_arch = "wasm32")]`）を実 DOM 上で検証する
 //! （`wasm-full/tests/three_mode_browser.rs` と同じ「SSR 相当を
 //! `fandhe_frontend_app::page_shell` + `assemble_*_page` の直接合成で再現する」方式で
@@ -26,14 +26,14 @@
 //! 6. 連続遷移: 一覧 → 詳細 → 一覧の往復後もクリック配線が生きている
 //!    （`document` レベル委譲のため `root` のサブツリー差し替え後も
 //!    リスナーが失われないことの直接証明）
-//! 7. （#404）View Transitions スタブ検証: nav 遷移 1 回につき
+//! 7. View Transitions スタブ検証: nav 遷移 1 回につき
 //!    `document.startViewTransition` が 1 回だけ呼ばれ、非同期の update
 //!    コールバック実行で DOM/タイトルが確定すること
-//! 8. （#404）非対応ブラウザ相当（`startViewTransition` を非関数値で
+//! 8. 非対応ブラウザ相当（`startViewTransition` を非関数値で
 //!    shadow）では同期的に DOM が差し替わること（graceful degradation）
-//! 9. （#404）連続遷移が loader 解決との競合なく最後のルートへ収束し、
+//! 9. 連続遷移が loader 解決との競合なく最後のルートへ収束し、
 //!    SSR 相当出力とバイト一致すること
-//! 11. 遷移後の `data-hydrate` 再配線（イシュー #403）: 遷移 → いいねボタン
+//! 11. 遷移後の `data-hydrate` 再配線: 遷移 → いいねボタン
 //!     操作 → `class="liked"` 付与・トグル、往復遷移後の再配線、初期表示
 //!     ページ非配線の契約、XSS 複合ケース
 //!
@@ -48,63 +48,59 @@
 //! 理由を明記する）。self-hosted CI の
 //! headless Chrome はネイティブ実装を持つため、ネイティブ経路を素通しする
 //! テストは `wasm-bindgen-test-runner` の完了検出に失敗し、ジョブが
-//! `timeout-minutes` に達するまでハングする事象が実証された
-//! （CI run 29695628266 / job 88215777129、`navigating_to_xss_payload_item_
-//! keeps_payload_as_text_not_element` で発生）。以前は検証 4 のみがこの理由で
-//! スタブ化されていたが、検証 1 等が同じネイティブ経路を素通しし続けて
-//! いたためハングリスクが残っていた（レビュー指摘・#404 フォローアップ）。
-//! ネイティブ実装の実ブラウザ挙動検証（旧検証 10）は決定性を欠くため本ファイル
-//! からは削除し、実ブラウザでの手動確認事項とする。
+//! `timeout-minutes` に達するまでハングする
+//! （`navigating_to_xss_payload_item_keeps_payload_as_text_not_element` で
+//! 発生）。ネイティブ実装の実ブラウザ挙動検証（検証 10 は欠番）は決定性を
+//! 欠くため本ファイルには置かず、実ブラウザでの手動確認事項とする。
 //!
-//! # 非同期化の方針（#404）
+//! # 非同期化の方針
 //!
 //! `document.startViewTransition()` の update コールバックは実ブラウザでは
 //! 非同期実行されうるため（[`ViewTransitionStub`] もこれを模してマイクロ
 //! タスクで非同期実行する）、遷移後の DOM/タイトル断定はすべて
 //! [`wait_until`]（`requestAnimationFrame` ベースのポーリング）を介して行う。
 //! 同期実行環境（検証 8 の非対応ブラウザ相当フォールバック経路）では 1 回目の
-//! チェックで即座に条件が満たされるため、待機コストは実質ゼロで従来どおりの
-//! 決定的な検証を維持する。
+//! チェックで即座に条件が満たされるため、待機コストは実質ゼロで決定的な
+//! 検証を維持する。
 //!
-//! # CI ハング再発の根本原因と修正（PR #420 フォローアップ）
+//! # CI ハング防止の設計
 //!
 //! `wasm-bindgen-test` はテストを登録順とは逆順（`Vec::pop` による LIFO）で
 //! 実行するため、本ファイルでは実行順が宣言順とは一致しない
 //! （`v` 始まり → `s` → `p` → `n` → `l` → `c` 始まりの逆アルファベット順で
-//! 実行される、CI run 29696865573 実測）。この実行順で
+//! 実行される）。この実行順で
 //! [`non_matching_clicks_are_not_intercepted`] の直後に実行されるのが
 //! [`navigating_to_xss_payload_item_keeps_payload_as_text_not_element`]
 //! であり、後者が原因不明のままハングし chromedriver が `SIGKILL` される
-//! 事象が確認された（CI run 29695628266・29696865573）。
+//! 事象が確認された。
 //!
 //! 根本原因は [`non_matching_clicks_are_not_intercepted`] の Ctrl+クリック
 //! ケースにあった: 検証対象（nav モジュールが `prevent_default` を呼ばない
 //! こと）を確定させた後も、実 `href="/items/1"` を持つ実 DOM `<a>` 要素への
 //! 合成クリックのブラウザ既定動作（新規タブで開く等）を止めていなかった。
-//! `dispatchEvent` は `isTrusted: false` だが、`<a href>` の既定動作は
+//! `dispatchEvent` は `isTrusted: false` だが、`<a href>` の既定動作が
 //! `preventDefault` されない限り実行され得るため、headless Chrome の
 //! テスト実行ページ自身が新規タブ生成・フォーカス遷移に巻き込まれうる。
 //! 巻き込まれると `document.visibilityState` がバックグラウンド化し、
 //! 以後のテストが依存する `requestAnimationFrame`（バックグラウンドタブでは
 //! 抑制されうる）ベースの [`wait_until`] が無期限に停止し得る。これは
 //! 「実行順で直後に来る、最初に `wait_until` を使うテスト」で症状が
-//! 現れることと整合する（[`non_function_shadow_falls_back_to_synchronous_
-//! render`] は同期のみのため症状が出ず、その次の
+//! 現れることと整合する（[`non_function_shadow_falls_back_to_synchronous_render`]
+//! は同期のみのため症状が出ず、その次の
 //! [`navigating_to_xss_payload_item_keeps_payload_as_text_not_element`]
 //! で初めて `wait_until` の `await` が観測される）。
 //!
-//! 修正は 2 点:
+//! 対策は 2 点:
 //!
 //! 1. [`non_matching_clicks_are_not_intercepted`] で、検証用アサーション
 //!    確定後に `ctrl_event.prevent_default()` をテスト側から明示的に呼び、
 //!    実ブラウザ既定動作（新規タブ生成等）そのものを発生させない
-//!    （「nav モジュールが `prevent_default` を呼ばないこと」の検証は
+//!    （nav モジュールが `prevent_default` を呼ばないことの検証は
 //!    アサーションが既定動作の前に完了しているため弱まらない）。
 //! 2. [`next_animation_frame`]（[`wait_until`] の内部実装）に壁時計ベースの
-//!    `setTimeout` フォールバック（[`FRAME_FALLBACK_TIMEOUT_MS`]）を追加する。
-//!    上記 1. で根本原因を解消した後も、rAF が発火しない未知の環境要因が
-//!    残る場合に「原因不明の無限ハング」ではなく「診断可能な `assert!`
-//!    失敗」へ確実に変換するための多層防御。
+//!    `setTimeout` フォールバック（[`FRAME_FALLBACK_TIMEOUT_MS`]）を置く。
+//!    rAF が発火しない未知の環境要因が残る場合に「原因不明の無限ハング」
+//!    ではなく「診断可能な `assert!` 失敗」へ確実に変換するための多層防御。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -293,24 +289,22 @@ fn document_as_object(document: &Document) -> js_sys::Object {
 /// [`FRAME_FALLBACK_TIMEOUT_MS`] のいずれか早い方まで `Promise` 化して
 /// await する（[`wait_until`] の内部実装）。
 ///
-/// # fail-fast 化の経緯（CI ハング再発、PR #420 レビュー指摘）
+/// # fail-fast 化の理由
 ///
-/// 従来は `requestAnimationFrame` のみを待っていたため、headless Chrome の
-/// 実行環境で rAF コールバックが発火しない（描画不可視・compositor 停止等）
-/// 場合、この `await` が無期限に返らず `wait_until` の `max_frames` による
-/// 回数上限が実質無意味化する（ループ回数は有限でも、各回の `await` 自体が
-/// 無限に停止し得るため）。これにより「テスト失敗」ではなく
-/// `wasm-bindgen-test-runner` 側の完了検出タイムアウト・chromedriver の
-/// 強制終了（`SIGKILL`）に至るまで診断不能なハングとなっていた
-/// （CI run 29695628266 等、`docs/ci/ci-runner-requirements.md` §6）。
+/// `requestAnimationFrame` のみを待つと、headless Chrome で rAF コールバックが
+/// 発火しない（描画不可視・compositor 停止等）場合、この `await` が無期限に
+/// 返らず `wait_until` の `max_frames` による回数上限が実質無意味化する
+/// （ループ回数は有限でも、各回の `await` 自体が無限に停止し得るため）。
+/// これにより「テスト失敗」ではなく `wasm-bindgen-test-runner` 側の
+/// 完了検出タイムアウト・chromedriver の強制終了（`SIGKILL`）に至るまで
+/// 診断不能なハングとなる（`docs/ci/ci-runner-requirements.md` §6）。
 ///
 /// 本関数は `requestAnimationFrame` と `setTimeout`（[`FRAME_FALLBACK_TIMEOUT_MS`]
 /// ミリ秒後）の双方を仕掛け、`js_sys::Promise` の `resolve` を **どちらが
 /// 先に呼んでも構わない**形で共有する（2 回目の呼び出しは仕様上 no-op）。
 /// これにより 1 ステップあたりの待機時間が壁時計時間で必ず上限を持ち、
 /// rAF が発火しない環境でも `wait_until` の総待機時間が
-/// `max_frames * FRAME_FALLBACK_TIMEOUT_MS` を超えて停止することはない
-/// （無限ハングを、原因が診断可能な決定的な `assert!` 失敗へ変換する）。
+/// `max_frames * FRAME_FALLBACK_TIMEOUT_MS` を超えて停止することはない。
 async fn next_animation_frame() {
     let promise = js_sys::Promise::new(&mut |resolve, _reject| {
         let window = web_sys::window().expect("window must exist");
@@ -459,9 +453,7 @@ impl Drop for NonFunctionViewTransitionShadow {
 /// `document.title` が追従し、往復後もクリック配線が生きていること。
 ///
 /// `startViewTransition` は [`ViewTransitionStub`] で決定的にスタブする
-/// （ファイル冒頭の不変条件参照。以前はスタブせずネイティブ経路を素通しして
-/// いたが、headless Chrome での完了検出ハングの原因となったため #404
-/// フォローアップでスタブへ切り替えた）。[`wait_until`] はスタブの非同期
+/// （ファイル冒頭の不変条件参照）。[`wait_until`] はスタブの非同期
 /// update コールバックとフォールバック経路の同期実行の両方を同一コードで
 /// 許容する。
 #[wasm_bindgen_test]
@@ -1058,7 +1050,7 @@ fn has_liked_class(element: &Element) -> bool {
 /// イシュー #404 で DOM 差し替え + `wire_hydrate_targets` 呼び出しが
 /// `startViewTransition` の update コールバック内（非同期になりうる）へ
 /// 移動したため、クリック直後に `#like-btn` を断定せず [`wait_until`] で
-/// apply 段の完了を待つ（Cursor Bugbot 指摘 `d68cf969`）。`startViewTransition`
+/// apply 段の完了を待つ。`startViewTransition`
 /// 自体は他検証と同じ [`ViewTransitionStub`] で決定的にスタブする
 /// （検証 4 と同じ理由: 実ブラウザの View Transitions 挙動検証は検証
 /// 7・9・10 が別途担う）。
@@ -1117,7 +1109,7 @@ async fn like_button_toggles_after_client_side_navigation() {
 /// 旧ハンドルを解除して新規登録することの直接証明
 /// （`fandhe-frontend-wasm-client::registry::replace_handles` の反復成立）。
 ///
-/// 検証 11（中核）と同じ理由（イシュー #404、Cursor Bugbot 指摘 `d68cf969`）
+/// 検証 11（中核）と同じ理由（イシュー #404）
 /// で `startViewTransition` を [`ViewTransitionStub`] でスタブし、各遷移後の
 /// DOM 断定は [`wait_until`] で apply 段の完了を待つ。
 #[wasm_bindgen_test]
@@ -1239,7 +1231,7 @@ fn like_button_on_initial_page_is_not_wired_by_nav_module() {
 /// ペイロードはエスケープ済みテキストのままであり（検証 4 の既存契約を
 /// 変更しない）、かつ like ボタンが機能すること。
 ///
-/// 検証 11（中核）と同じ理由（イシュー #404、Cursor Bugbot 指摘 `d68cf969`）
+/// 検証 11（中核）と同じ理由（イシュー #404）
 /// で `startViewTransition` を [`ViewTransitionStub`] でスタブし、遷移後の
 /// DOM 断定は [`wait_until`] で apply 段の完了を待つ。
 #[wasm_bindgen_test]
@@ -1342,9 +1334,7 @@ fn start_router_sets_scroll_restoration_to_manual() {
 /// `post_apply`（`with_view_transition` の update コールバック内、実ブラウザ
 /// では非同期になりうる）として実行されるため、[`wait_until`] で断定する。
 /// `startViewTransition` は [`ViewTransitionStub`] でスタブする（ファイル
-/// 冒頭の不変条件参照。以前はスタブせずネイティブ経路を素通ししていたが、
-/// headless Chrome での完了検出ハングの原因となったため #404 フォローアップ
-/// でスタブへ切り替えた）。
+/// 冒頭の不変条件参照）。
 #[wasm_bindgen_test]
 async fn click_navigation_scrolls_to_top_on_new_entry() {
     let window = web_sys::window().expect("window must exist");
@@ -1401,9 +1391,7 @@ async fn click_navigation_scrolls_to_top_on_new_entry() {
 /// `navigate_render_with_post` の `post_apply`（`with_view_transition` の
 /// update コールバック内、実ブラウザでは非同期になりうる）として実行される
 /// ため、[`wait_until`] で断定する。`startViewTransition` は
-/// [`ViewTransitionStub`] でスタブする（ファイル冒頭の不変条件参照。以前は
-/// スタブせずネイティブ経路を素通ししていたが、headless Chrome での完了
-/// 検出ハングの原因となったため #404 フォローアップでスタブへ切り替えた）。
+/// [`ViewTransitionStub`] でスタブする（ファイル冒頭の不変条件参照）。
 #[wasm_bindgen_test]
 async fn popstate_with_encoded_state_restores_saved_scroll_position() {
     let window = web_sys::window().expect("window must exist");
@@ -1468,9 +1456,7 @@ async fn popstate_with_encoded_state_restores_saved_scroll_position() {
 /// `navigate_render_with_post` の `post_apply`（`with_view_transition` の
 /// update コールバック内、実ブラウザでは非同期になりうる）として実行される
 /// ため、[`wait_until`] で断定する。`startViewTransition` は
-/// [`ViewTransitionStub`] でスタブする（ファイル冒頭の不変条件参照。以前は
-/// スタブせずネイティブ経路を素通ししていたが、headless Chrome での完了
-/// 検出ハングの原因となったため #404 フォローアップでスタブへ切り替えた）。
+/// [`ViewTransitionStub`] でスタブする（ファイル冒頭の不変条件参照）。
 #[wasm_bindgen_test]
 async fn popstate_with_null_or_invalid_state_falls_back_to_top() {
     let window = web_sys::window().expect("window must exist");

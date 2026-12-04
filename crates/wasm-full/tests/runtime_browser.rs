@@ -1,19 +1,18 @@
-//! `fandhe_frontend_wasm_full::Runtime` の実ブラウザ統合テスト（TASK-11.2d・#77、
+//! `fandhe_frontend_wasm_full::Runtime` の実ブラウザ統合テスト（TASK-11.2d、
 //! `wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/runtime_headless.rs`（native）は
-//! [`fandhe_frontend_wasm_full::dispatch_and_render_headless`]（DOM 非依存）までを
-//! 検証済みである。本ファイルはその先、`Runtime::mount`/`Runtime::hydrate`
-//! が実 DOM（headless Chromium）上で以下を満たすことを検証する
+//! [`fandhe_frontend_wasm_full::dispatch_and_render_headless`]（DOM 非依存）
+//! までを検証する。本ファイルはその先、`Runtime::mount`/`Runtime::hydrate` が
+//! 実 DOM（headless Chromium）上で以下を満たすことを検証する
 //! （`docs/design/wasm-full-architecture.md` 第 3.2 節・第 5 節、
-//! イシュー #345 で束縛点更新 + keyed list 更新へ置き換え後の契約）。
+//! 束縛点更新 + keyed list 更新の契約）。
 //!
 //! 1. `Runtime::mount` → クリック（`increment`/`add_item`）→ DOM 更新反映
 //! 2. イベント後更新は束縛点更新（`set_text_content`/`set_attribute`）に
 //!    限定され、無関係ノードの参照（`is_same_node`）・フォーカス・
-//!    入力途中の値・スクロール位置が保持されること（#345 の実装動機。
-//!    旧 `should_repaint`（`set_inner_html` 全置換回避のための再描画抑止）
-//!    は不要になり撤去済み、`events.rs` doc 参照）
+//!    入力途中の値・スクロール位置が保持されること（`set_inner_html`
+//!    全置換を行わない、`events.rs` doc 参照）
 //! 3. `fandhe_frontend_interactive::render_for_hydration` 出力相当の DOM への
 //!    `Runtime::hydrate` → 状態復元・イベント配線
 //! 4. 改ざんされた `data-hydrate-*` 属性 → panic せず初期状態 CSR フォール
@@ -24,8 +23,8 @@
 //!    `render_component_html` 単体の保証を `Runtime::mount`/イベント後更新
 //!    という製品経路まで通しで確認する）
 //! 6. keyed list（`items`）への追加・削除で該当ノードのみが増減し、
-//!    無関係ノードの参照が保持されること（#345 受け入れ条件、
-//!    `fandhe_frontend_wasm_client::keyed_dom` の DOM 適用契約の統合確認）
+//!    無関係ノードの参照が保持されること
+//!    （`fandhe_frontend_wasm_client::keyed_dom` の DOM 適用契約の統合確認）
 //!
 //! `AppState::view`（`interactive/src/lib.rs`）はルート要素へ固定 id
 //! `interactive-root` を付与するため、本ファイルの `root_id` は一貫して
@@ -182,13 +181,11 @@ fn mount_then_click_updates_state_and_dom() {
 }
 
 /// `input` イベント後も要素参照（フォーカス・入力途中の値の保持の土台）が
-/// 保たれること（観点 2、イシュー #345）。
+/// 保たれること（観点 2）。
 ///
-/// 旧実装（`should_repaint: false`）は `set_inner_html` 全置換による
-/// フォーカス破壊を避けるため、input イベント後の再描画そのものをスキップ
-/// していた。#345 以降はイベント後更新が束縛点更新
-/// （`set_text_content`/`set_attribute`、`draft-input` は
-/// `HtmlInputElement::set_value` の等値ガード付き同期）に一本化され、
+/// イベント後更新は束縛点更新（`set_text_content`/`set_attribute`、
+/// `draft-input` は `HtmlInputElement::set_value` の等値ガード付き同期）に
+/// 一本化され、
 /// `set_inner_html` を一切呼ばない。本テストは
 /// 「`draft-input` 要素自身が再生成されず（`is_same_node`）、無関係な兄弟
 /// ノード（`inc-btn` 等）も同一参照のまま残ること」を確認し、

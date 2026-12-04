@@ -86,7 +86,7 @@ struct ListState {
     /// [`FLIP_AUTO_ATTR`] を親要素に付けるか（オプトアウト検証用）。
     auto_flip: bool,
     /// 行に `style` 属性を一切付与しない自然フロー配置モード
-    /// （codex-review 第 7 ラウンド是正、イシュー #2518。テストが行
+    /// （テストが行
     /// 要素へ直接書き込んだ inline `transform`/`transition`〔`style`
     /// プロパティ〕が、並べ替え後の再レンダーで `style` 属性文字列ごと
     /// 上書きされて消えてしまわないようにするための専用モード。既定の
@@ -259,9 +259,8 @@ fn read_transforms(root: &Element) -> Vec<String> {
     out
 }
 
-/// `root` 配下の先頭の `[data-testid='flip-item']` を返す（codex-review
-/// 第 7 ラウンド是正、イシュー #2518。要素自身の transform transition を
-/// 直接操作するテスト用）。
+/// `root` 配下の先頭の `[data-testid='flip-item']` を返す
+/// （要素自身の transform transition を直接操作するテスト用）。
 fn first_flip_item(root: &Element) -> HtmlElement {
     root.query_selector("[data-testid='flip-item']")
         .expect("query_selector must not fail")
@@ -324,16 +323,14 @@ fn swap_without_auto_flip_attr_leaves_transform_untouched() {
     );
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正後も維持、イシュー
-/// #2518）: 並べ替えで開始した FLIP アニメーションが進行中のまま、
+/// 受け入れ条件: 並べ替えで開始した FLIP アニメーションが進行中のまま、
 /// Before == After（行の layout 位置は変化しない）となる内容のみの
-/// 更新が来た場合、進行中の補正を瞬時に解除して終点へ跳ばす（旧実装の
-/// 再生省略パス）のではなく、中断時点の表示位置を引き継いで滑らかに
-/// 収束させる。新設計では [`fandhe_frontend_wasm_full::layout_flip::
-/// capture_before`] が進行中の視覚矩形（[`fandhe_frontend_animation::
-/// flip::measure`]）を旧アニメーション停止前に直接測ることでこの引き
-/// 継ぎを実現する（旧実装の `current_viewport_delta`/`apply_delta_to_rect`
-/// による計算は不要になった、`layout_flip.rs` モジュール doc「計測・
+/// 更新が来た場合、進行中の補正を瞬時に解除して終点へ跳ばす（再生省略
+/// パス）のではなく、中断時点の表示位置を引き継いで滑らかに
+/// 収束させる。[`fandhe_frontend_wasm_full::layout_flip::capture_before`]
+/// が進行中の視覚矩形（[`fandhe_frontend_animation::flip::measure`]）を
+/// 旧アニメーション停止前に直接測ることでこの引き
+/// 継ぎを実現する（`layout_flip.rs` モジュール doc「計測・
 /// 合成の再設計」参照）。同時に、旧ループが本当に停止されていること
 /// （新ループへ確実に引き継がれ、両者が競合して収束後も transform が
 /// 残り続けないこと）も確認する。
@@ -370,8 +367,8 @@ async fn touch_content_during_flip_continues_smoothly_instead_of_snapping() {
 
     // 十分に待てば、引き継いだアニメーションも最終的に収束する（旧
     // ループが確実に停止され、新ループとの競合で transform が残り続け
-    // ないことの確認、レビュー指摘対応: イシュー #2518 フォローアップ
-    // 「旧ループの停止を新アニメーション起動の有無に依存させない」）。
+    // ないことの確認。旧ループの停止は新アニメーション起動の有無に依存
+    // しない）。
     sleep_ms(3_000).await;
     let transforms_after_settle = read_transforms(root);
     assert!(
@@ -381,15 +378,14 @@ async fn touch_content_during_flip_continues_smoothly_instead_of_snapping() {
     );
 }
 
-/// 受け入れ条件（codex-review 第 7 ラウンド是正、イシュー #2518。P1
-/// 「計測で確定した変形と FLIP の収束先を一致させる」）: 対象行が自身の
-/// `transform`（`scale`）に CSS transition を持ち、その遷移が進行中の
-/// まま並べ替えを行っても、(1) 並べ替え直後の表示位置は並べ替え直前の
+/// 受け入れ条件（計測で確定した変形と FLIP の収束先を一致させる）:
+/// 対象行が自身の `transform`（`scale`）に CSS transition を持ち、その遷移が
+/// 進行中のまま並べ替えを行っても、(1) 並べ替え直後の表示位置は並べ替え直前の
 /// 中間表示（First 視覚矩形）と連続し、(2) 十分待って収束した後の
 /// computed transform は遷移の目標値（`scale(2)`）と一致する（中間値の
 /// まま止まったり、無関係な値へ跳んだりしない）。`OriginalStyle::
 /// capture` と Last 視覚矩形の捕捉を Last layout 計測（settle）の後へ
-/// 移動した是正の回帰テスト（`layout_flip.rs` モジュール doc「捕捉順の
+/// 移動した順序の回帰テスト（`layout_flip.rs` モジュール doc「捕捉順の
 /// 契約」節参照）。
 #[wasm_bindgen_test]
 async fn swap_during_own_transform_transition_converges_to_settled_target() {
@@ -452,15 +448,14 @@ async fn swap_during_own_transform_transition_converges_to_settled_target() {
     );
 }
 
-/// 受け入れ条件（codex-review 第 9 ラウンド是正、イシュー #2518。P1
-/// 「束縛属性の更新前に旧 FLIP を停止する」）の再現専用 component。
+/// 受け入れ条件（束縛属性の更新前に旧 FLIP を停止する）の再現専用
+/// component。
 ///
 /// `id == 1` の行だけ `style` 属性を [`fandhe_frontend_core::bind_attr_
 /// tokens`] で `row_style` フィールドへ束縛し、`view()` 自体はその行に
-/// `style` 属性を一切埋め込まない（「行の view が変わらず」の再現条件、
-/// コーディネータ指摘の引用参照）。これにより `apply_keyed_list_with_
-/// previous` の内容比較（`view()` の Node 木を比較する経路）はこの行の
-/// `style` を一切検知・上書きせず、`row_style` の反映は
+/// `style` 属性を一切埋め込まない（「行の view が変わらず」の再現条件）。
+/// これにより `apply_keyed_list_with_previous` の内容比較（`view()` の Node 木を
+/// 比較する経路）はこの行の `style` を一切検知・上書きせず、`row_style` の反映は
 /// `fandhe_frontend_wasm_client::BindingTable::apply_dirty`（束縛点
 /// 書き込み）だけが担う——`Runtime::apply_update_for_dirty` の捕捉順
 /// バグを他の経路に紛れさせず単独で再現するための設計。
@@ -478,8 +473,7 @@ enum RaceAction {
     /// （`row_style` フィールド）も同時に更新する（再現条件）。
     SwapAndBindOwnTransform,
     /// `items` は一切変更せず、`row_style` フィールドのみを dirty にする
-    /// （codex-review 追加ラウンド再現条件、イシュー #2518。P1「行の
-    /// 束縛だけを更新する場合も進行中の FLIP を停止する」）。`items` が
+    /// （行の束縛だけを更新する場合も進行中の FLIP を停止する）。`items` が
     /// 同時に dirty な `SwapAndBindOwnTransform` とは異なり、`find_list_
     /// element(root, "row_style")` が `None` を返すため、リスト自体の
     /// dirty 判定だけに頼る捕捉経路ではこの更新の旧 FLIP 停止が起きない
@@ -582,8 +576,7 @@ impl BindingSource for RaceState {
     }
 }
 
-/// 受け入れ条件（codex-review 第 9 ラウンド是正、イシュー #2518。P1
-/// 「束縛属性の更新前に旧 FLIP を停止する」）: FLIP 進行中（並べ替え
+/// 受け入れ条件（束縛属性の更新前に旧 FLIP を停止する）: FLIP 進行中（並べ替え
 /// 直後、収束前）に、同じ更新で行の `style` 束縛（`data-bind-attr`）と
 /// リストの並べ替えを同時に行うと、束縛が書き込んだ新しい transform が
 /// 旧 FLIP ハンドルの停止（`capture_before` 内の `OriginalStyle::
@@ -634,9 +627,8 @@ async fn binding_write_survives_old_flip_stop_during_same_update() {
     );
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド是正、イシュー #2518。P1
-/// 「行の束縛だけを更新する場合も進行中の FLIP を停止する」）: FLIP
-/// 進行中（並べ替え直後、収束前）に、**リスト自体（`items`）を dirty に
+/// 受け入れ条件（行の束縛だけを更新する場合も進行中の FLIP を停止する）:
+/// FLIP 進行中（並べ替え直後、収束前）に、**リスト自体（`items`）を dirty に
 /// しない別更新**で行の `style` 束縛（`row_style`）だけを dirty にしても、
 /// 束縛が書き込んだ新しい transform が旧 FLIP ハンドルの停止
 /// （`layout_flip::capture_before` 内の `flip::FlipAnimation::drop` →
@@ -711,9 +703,8 @@ async fn binding_only_write_survives_old_flip_stop_across_separate_update() {
     );
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド 2 巡目 P1「入れ子リストの
-/// 行自身を動かす外側の FLIP も停止する」、イシュー #2518）の再現専用
-/// component。[`RaceState`] と同型だが、`id == 1` の行要素自身が
+/// 受け入れ条件（入れ子リストの行自身を動かす外側の FLIP も停止する）の
+/// 再現専用 component。[`RaceState`] と同型だが、`id == 1` の行要素自身が
 /// [`FLIP_AUTO_ATTR`] を持つ点が異なる（外側 keyed list の直接の行が、
 /// 同時に別の `FLIP_AUTO_ATTR` 付きリストの境界でもある構成の最小
 /// 再現。実際に入れ子の keyed list を構築する必要はなく、`Element::
@@ -826,30 +817,26 @@ impl BindingSource for NestedRaceState {
     }
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド 2 巡目 P1「入れ子リストの
-/// 行自身を動かす外側の FLIP も停止する」、イシュー #2518。契約絞り込み
-/// （さらに次ラウンドの P1 2 件 + Bugbot Medium 1 件、`layout_flip.rs`
-/// モジュール doc「入れ子 FLIP リストの所有権契約」節参照）後の版）:
-/// 束縛要素自身が `FLIP_AUTO_ATTR` を持つ（外側 keyed list の行かつ、
+/// 受け入れ条件（入れ子リストの行自身を動かす外側の FLIP も停止する。
+/// `layout_flip.rs` モジュール doc「入れ子 FLIP リストの所有権契約」節
+/// 参照）: 束縛要素自身が `FLIP_AUTO_ATTR` を持つ（外側 keyed list の行かつ、
 /// それ自身も別リストの境界）構成でも、行の `style` 束縛のみを dirty に
 /// した更新は束縛値を失わない。
 ///
-/// **新契約での assert 方針**: 新契約では最外側リスト（本テストでは
+/// **assert 方針**: 最外側リスト（本テストでは
 /// `id=1` の行の外側にある `<ul id="flip-list">`）が「サブツリー全体の
 /// アニメーション」を所有するため、行 1 自身の `FLIP_AUTO_ATTR`（入れ子
 /// マーカー）が dirty 時に停止・捕捉こそされるが、実際に play されるのは
 /// 常に最外側リストのみである。1 回目の並べ替えで開始した外側 FLIP が
 /// 2 回目の更新（`row_style` のみ dirty）でも停止され、束縛が書き込んだ
-/// `transform:scale(1.5)` を収束後に確認する（旧実装は「行 1 自身」を
-/// 最寄りの停止対象とみなしていたため、行自身の位置を制御する外側の
-/// FLIP を取りこぼしていた）。旧契約（第 1 ラウンド是正時点）で行って
-/// いた「数フレーム後に即座 scale(1.5) と完全一致する」early assert は
-/// 削除した: 新契約では外側リストが**行 1 自身の位置変化も含めて**
-/// Invert を計算し直すため、収束前の中間フレームは（外側 FLIP が正しく
-/// 継続中の補正を滑らかに合成している限り）scale(1.5) 単独ではなく
-/// 合成された遷移値を一時的に示し得る（`swap_during_own_transform_
-/// transition_converges_to_settled_target` と同型の正当な継続性）。
-/// 束縛値が失われない不変条件は「収束後」の一致でのみ検証する。
+/// `transform:scale(1.5)` を収束後に確認する。「数フレーム後に即座
+/// scale(1.5) と完全一致する」early assert は置かない: 外側リストが
+/// **行 1 自身の位置変化も含めて** Invert を計算し直すため、収束前の
+/// 中間フレームは（外側 FLIP が正しく継続中の補正を滑らかに合成している
+/// 限り）scale(1.5) 単独ではなく合成された遷移値を一時的に示し得る
+/// （`swap_during_own_transform_transition_converges_to_settled_target`
+/// と同型の正当な継続性）。束縛値が失われない不変条件は「収束後」の一致
+/// でのみ検証する。
 #[wasm_bindgen_test]
 async fn binding_only_write_survives_old_flip_stop_when_row_is_itself_a_flip_list() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -898,9 +885,8 @@ async fn binding_only_write_survives_old_flip_stop_when_row_is_itself_a_flip_lis
     );
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド 2 巡目 P1「Last 計測は全
-/// dirty field の構造変化コミット完了後にまとめて行う」、イシュー
-/// #2518）の再現専用 component。上下に積み重なる 2 つの独立した keyed
+/// 受け入れ条件（Last 計測は全 dirty field の構造変化コミット完了後に
+/// まとめて行う）の再現専用 component。上下に積み重なる 2 つの独立した keyed
 /// list（`upper`/`lower`）を持つ。`lower` のみ [`FLIP_AUTO_ATTR`] を
 /// 持ち、`upper` は素の keyed list（FLIP 非対象）としてレイアウトへ
 /// 影響する行数だけを変える。
@@ -914,7 +900,7 @@ struct TwoListState {
 enum TwoListAction {
     /// `lower` の並べ替えと `upper` への行追加を同じ更新で行う。dirty
     /// field は「下側 (`lower`)、上側 (`upper`)」の順で発行する
-    /// （再現条件そのもの、codex-review 指摘の記述順）。
+    /// （再現条件そのもの）。
     SwapLowerGrowUpper,
 }
 
@@ -1025,17 +1011,15 @@ impl BindingSource for TwoListState {
     }
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド 2 巡目 P1「Last 計測は全
-/// dirty field の構造変化コミット完了後にまとめて行う」、イシュー
-/// #2518）: `lower`（FLIP 対象）を並べ替えると同時に `upper`（FLIP 非
+/// 受け入れ条件（Last 計測は全 dirty field の構造変化コミット完了後に
+/// まとめて行う）: `lower`（FLIP 対象）を並べ替えると同時に `upper`（FLIP 非
 /// 対象、dirty 順で後発）へ行を追加すると、`upper` の行追加による
 /// 純粋な文書フロー上の高さ増が `lower` の行の絶対位置へ伝播する。
 /// `play_after` の Last 計測が全 dirty field の構造変化コミット完了後に
 /// 行われていれば、FLIP の Invert がこの伝播分も含めて相殺し、
 /// 構造変化コミット直後（frame 0、rAF 未進行）の視覚位置は更新直前と
 /// ほぼ連続する（FLIP の基本契約）。Last 計測が `upper` のコミットより
-/// 前に行われていた旧実装では、この差が `upper` に追加された 1 行の
-/// 高さ分だけ生じる。
+/// 前に行われると、この差が `upper` に追加された 1 行の高さ分だけ生じる。
 #[wasm_bindgen_test]
 async fn play_after_uses_last_measured_after_all_dirty_fields_structural_commit() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1255,9 +1239,8 @@ impl BindingSource for DeepNestedState {
     }
 }
 
-/// 受け入れ条件（codex-review 追加ラウンド 2 巡目 P1「入れ子リストを
-/// 内側から処理すると補正が二重適用され dirty 順に表示が依存する」、
-/// イシュー #2518）: dirty 順が `[inner, outer]`（内側→外側）でも、
+/// 受け入れ条件（入れ子リストを内側から処理すると補正が二重適用され
+/// dirty 順に表示が依存する）: dirty 順が `[inner, outer]`（内側→外側）でも、
 /// 内側リストは自分では play せず最外側（`outer-list`）だけが play する
 /// ため、内側リストの子（`inner-item`）の frame 0（構造変化コミット
 /// 直後、rAF 未進行）の視覚位置が更新直前とほぼ連続する（二重補正なら
@@ -1308,7 +1291,7 @@ async fn nested_flip_lists_do_not_double_correct_when_dirty_order_is_inner_first
     );
 }
 
-/// 受け入れ条件（PR #2558 追加ラウンド。`layout_flip.rs` モジュール doc
+/// 受け入れ条件（`layout_flip.rs` モジュール doc
 /// 「入れ子 FLIP リストの所有権契約」節の対称性確認）: dirty 順が
 /// `[outer, inner]`（外側→内側）でも
 /// `nested_flip_lists_do_not_double_correct_when_dirty_order_is_inner_first`
@@ -1359,9 +1342,7 @@ async fn nested_flip_lists_do_not_double_correct_when_dirty_order_is_outer_first
     );
 }
 
-/// 受け入れ条件（PR #2558 追加ラウンド。Bugbot Medium
-/// `PRRT_kwDOTarxgc6iaXdt`・codex P1 `PRRT_kwDOTarxgc6iaec4` 是正確認）:
-/// 外側 FLIP が進行中のときに、内側リストのみ（`outer` を含まない
+/// 受け入れ条件: 外側 FLIP が進行中のときに、内側リストのみ（`outer` を含まない
 /// `dirty = ["inner"]`）を構造変化させても、外側 FLIP は放置されず
 /// 停止・再捕捉される。
 ///
