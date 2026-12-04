@@ -31,8 +31,7 @@ impl RafDriver {
     /// `web_sys::window()` 等の JS 呼び出しは wasm32 以外のターゲット
     /// （native/SSR）ではリンク先の JS ホストが存在せず呼び出すと panic
     /// するため、JS 呼び出し自体を `cfg(target_arch = "wasm32")` で
-    /// ガードし、native では常に `None` を返す（PR #2554 codex-review
-    /// P1 指摘）。
+    /// ガードし、native では常に `None` を返す。
     pub fn new() -> Option<Self> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -94,8 +93,7 @@ impl AnimationLoop {
     /// wasm32 以外のターゲット（native/SSR）では JS ホストが存在せず
     /// `Closure::wrap`/`web_sys::window()` の呼び出し自体が panic するため、
     /// JS 呼び出しを伴う本体は `cfg(target_arch = "wasm32")` でガードし、
-    /// native では `step` を一度も呼ばない no-op を返す（PR #2554
-    /// codex-review P1 指摘）。
+    /// native では `step` を一度も呼ばない no-op を返す。
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
     pub fn start(mut step: impl FnMut() -> bool + 'static) -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -176,8 +174,7 @@ fn cancel_animation_frame(id: i32) {
 }
 
 /// native（非 wasm32）実行時に `RafDriver::new`/`AnimationLoop::start` が
-/// panic せず None/no-op を返すことを固定する回帰テスト（PR #2554
-/// codex-review P1 指摘）。
+/// panic せず None/no-op を返すことを固定する回帰テスト。
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod native_no_panic_tests {
     use super::{AnimationLoop, RafDriver};

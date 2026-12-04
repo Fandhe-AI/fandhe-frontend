@@ -51,13 +51,11 @@ pub fn parse_css_time_list(value: &str) -> Vec<f64> {
 /// `duration_i + delay_i` の最大値（ミリ秒）を返す。いずれかが空の場合は
 /// `0.0`。
 ///
-/// 走査回数は `durations.len()` と `delays.len()` の**大きい方**
-/// （codex-review/Bugbot 指摘是正）: 以前は `durations.len()` 回しか
-/// 走査しておらず、`delays` の方が長い場合（例: `duration: [100ms,
-/// 100ms]`・`delay: [0ms, 1000ms]`）に後半の `delay` を無視して実際の
-/// 終了時刻（1100ms）より短い値（100ms）を返していた。`durations` の
-/// 方が長い場合は従来どおり `delays` を循環参照するだけで結果は変わら
-/// ない。
+/// 走査回数は `durations.len()` と `delays.len()` の**大きい方**:
+/// `delays` の方が長い場合（例: `duration: [100ms, 100ms]`・
+/// `delay: [0ms, 1000ms]`）に後半の `delay` を無視すると、実際の終了
+/// 時刻（1100ms）より短い値（100ms）になるため。`durations` の方が長い
+/// 場合は `delays` を循環参照するだけで結果は変わらない。
 #[must_use]
 pub fn total_animation_ms(durations: &[f64], delays: &[f64]) -> f64 {
     if durations.is_empty() || delays.is_empty() {
@@ -100,12 +98,11 @@ mod wiring {
     ///
     /// `key_attr` を持たない要素（`play_exit_after` が既に挿入した退場
     /// ゴースト。`data-key` は `strip_selector` で必ず剥がされる、
-    /// `list_presence.rs` doc 参照）は Bugbot 指摘是正（イシュー #2544）
-    /// によりスキップする: 以前は空文字列キーの行として記録していた
-    /// ため、次回の構造変化コミットでリスト要素ごと置換（タグ変更等）
-    /// が起きるとゴースト自身も「切り離された行」として再検出され、
-    /// 既に退場中のゴーストが新しいリストへ再度ゴーストとして挿入
-    /// されてしまっていた（`stagger_index::sync_stagger_index` が
+    /// `list_presence.rs` doc 参照）はスキップする: 空文字列キーの行
+    /// として記録すると、次回の構造変化コミットでリスト要素ごと置換
+    /// （タグ変更等）が起きたときゴースト自身も「切り離された行」として
+    /// 再検出され、既に退場中のゴーストが新しいリストへ再度ゴーストとして
+    /// 挿入されてしまう（`stagger_index::sync_stagger_index` が
     /// `data-key` 無し要素を無視する既存契約と揃える）。
     #[must_use]
     pub fn snapshot_rows(list: &Element, key_attr: &str) -> Vec<RowSnapshot> {
@@ -152,7 +149,7 @@ mod wiring {
     ///
     /// `key_still_present`（呼び出し側が構造変化コミット後の `list` を
     /// 走査し、`row.key` と同じキーの行が残っているかを判定する）が
-    /// `true` の場合も `None` を返す（codex-review 指摘是正）:
+    /// `true` の場合も `None` を返す:
     /// 同じキーの行のタグ変更・リスト親のタグ変更を伴う keyed 更新は、
     /// 削除ではなく要素の置換であっても旧要素を DOM から切り離すため、
     /// `is_connected()` だけでは実際の `Remove`（キー自体の消滅）と区別
@@ -188,8 +185,7 @@ mod wiring {
     }
 
     /// `ghost`（自身 + 子孫）に含まれる `input[type=radio]` を、元の
-    /// radio button group から隔離する（codex-review 指摘是正、イシュー
-    /// #2544 PR #2585 レビュー）。HTML Standard の radio button group は
+    /// radio button group から隔離する。HTML Standard の radio button group は
     /// 同一ツリー・同一 form owner・同一 `name` を持つ要素の集合であり、
     /// `disabled`/`inert`/`aria-hidden` のいずれもこのグループ membership
     /// から要素を除外する条件ではない。そのため、選択済み radio A の行を
@@ -207,7 +203,7 @@ mod wiring {
     /// 副作用（フォーム送信データの構築等）は生じない。
     ///
     /// `crate::ticker::ensure_copies`（marquee の追加複製）も同じ理由で
-    /// 挿入前に本関数を適用する（PR #2582 codex-review P1 指摘）。
+    /// 挿入前に本関数を適用する。
     pub(crate) fn isolate_radio_groups(ghost: &Element) {
         const RADIO_SELECTOR: &str = "input[type=radio]";
         if ghost.matches(RADIO_SELECTOR).unwrap_or(false) {
@@ -228,8 +224,8 @@ mod wiring {
     }
 
     /// `ghost`（自身 + 子孫）に含まれるフォームコントロール
-    /// （`input`/`select`/`textarea`/`button`）へ `disabled` 属性を付ける
-    /// （codex-review 指摘是正）。`inert`・`aria-hidden` はいずれも
+    /// （`input`/`select`/`textarea`/`button`）へ `disabled` 属性を付ける。
+    /// `inert`・`aria-hidden` はいずれも
     /// フォーム送信データの構築規則（HTML Standard）からの除外条件では
     /// ないため、退場中のゴースト内に残る入力欄が送信対象へ含まれてしまう
     /// （削除済みの `name`/値がサーバーへ送信される）。`disabled` は
@@ -237,7 +233,7 @@ mod wiring {
     /// であり、これを付与することで退場ゴーストが送信に混入しなくなる。
     ///
     /// `crate::ticker::ensure_copies`（marquee の追加複製）も同じ理由で
-    /// 挿入前に本関数を適用する（PR #2582 codex-review P1 指摘）。対象は
+    /// 挿入前に本関数を適用する。対象は
     /// HTML Standard の「送信可能要素」+ `disabled` を持てる `fieldset`
     /// （配下のフォーム部品を一括で無効化する）・`output`・`object`。
     pub(crate) fn disable_form_controls(ghost: &Element) {
@@ -366,10 +362,9 @@ mod tests {
 
     #[test]
     fn total_animation_ms_cycles_shorter_duration_list() {
-        // codex-review/Bugbot 指摘の回帰: delays の方が durations より
-        // 長い場合、durations を循環しつつ delays の後半まで走査する
-        // （実終了時刻は 100+1000=1100ms、旧実装は durations.len()=2 回
-        // しか走査せず 100+0=100ms を誤って返していた）。
+        // delays の方が durations より長い場合、durations を循環しつつ
+        // delays の後半まで走査する（実終了時刻は 100+1000=1100ms。
+        // durations.len()=2 回しか走査しないと 100+0=100ms を誤って返す）。
         let durations = vec![100.0, 100.0];
         let delays = vec![0.0, 1000.0];
         assert_eq!(total_animation_ms(&durations, &delays), 1100.0);

@@ -28,13 +28,10 @@
 //! (2) `--fandhe-motion-duration-*` は `prefers-reduced-motion: reduce` 下で
 //! `Theme::to_css` が一括 0 化する既存機構がそのまま効くため、個別の
 //! `@media` 追加が不要になる（`docs/design/pricing-tiers-morph` 系 block と
-//! 同じ理由）。
-//!
-//! この判断が「継続的な状態更新を rAF で行わない」という他の本クレート
+//! 同じ理由）。この判断が「継続的な状態更新を rAF で行わない」という他の本クレート
 //! モジュール（`scroll_driver`/`hold_to_confirm` 等）との一貫性から外れる
-//! ことは意図的な逸脱であり、後日の再評価が必要になった場合の根拠として
-//! 本 doc に明記する（`pricing_tiers_morph.rs` が自らの設計逸脱をモジュール
-//! doc に明記した先例と同型）。
+//! ことは意図的な逸脱であり、再評価が必要になった場合の根拠として本 doc に
+//! 明記する。
 //!
 //! # `prefers-reduced-motion: reduce` のフェイルセーフ方向
 //!
@@ -125,24 +122,22 @@ pub const MAGNETIC_Y_PROPERTY: &str = "--fandhe-motion-magnetic-y";
 /// `element` へ現在実際に適用されている `transform` の並行移動成分
 /// （`getComputedStyle(element).transform` の行列の e, f 成分）を読む。
 ///
-/// # 用途（codex-review P1 指摘の是正、イシュー #2550）
+/// # 用途
 ///
-/// 旧実装（`current_offset`、削除済み）はインライン style の目標値
-/// （[`write_offset`] が最後に書き込んだ値）を読み戻していたが、CSS
-/// `transition` が完了する前は「今まさに描画されている移動量」と目標値が
-/// 一致しない（例: 目標 9px・描画 2px の途中で `pointermove` が発火する
-/// と、中心が本来より 7px ずれて計算され次の引力が過大になる）。本関数は
-/// `getComputedStyle` を経由するため、transition が完了しているかに関わら
-/// ず常に「今の描画上の実際の移動量」を返す。
+/// インライン style の目標値（[`write_offset`] が最後に書き込んだ値）を
+/// 読み戻すと、CSS `transition` が完了する前は「今まさに描画されている
+/// 移動量」と目標値が一致しない（例: 目標 9px・描画 2px の途中で
+/// `pointermove` が発火すると、中心が本来より 7px ずれて計算され次の引力が
+/// 過大になる）。本関数は `getComputedStyle` を経由するため、transition が
+/// 完了しているかに関わらず常に「今の描画上の実際の移動量」を返す。
 ///
 /// [`crate::magnetic`]（wasm-full 側の呼び出し元、
 /// `crates/wasm-full/src/magnetic.rs`）は opt-in 要素へポインタが**新しく
 /// 進入した瞬間に一度だけ**本関数を呼び、`getBoundingClientRect()` の
 /// 中心からこの値を差し引いた「静止位置の中心」をキャッシュしてから追跡を
 /// 開始する（イベントのタイミングに依存しない決定的な初期化。以降の
-/// `pointermove` はこのキャッシュを再利用し、`pointermove` ごとに本関数を
-/// 呼び直すことはしない——毎回呼び直すと同じ「補間途中の値を読んでしまう」
-/// 問題が再発するため）。
+/// `pointermove` はこのキャッシュを再利用し、毎回呼び直すと同じ「補間途中の
+/// 値を読んでしまう」問題が再発するため呼び直さない）。
 ///
 /// # 既知の制約
 ///
