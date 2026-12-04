@@ -250,32 +250,22 @@ impl ChartData {
 
     /// 全系列・全カテゴリを横断した値域 `(min, max)` を返す。
     ///
-    /// [`crate::charts::scale::LinearScale`] の domain 入力として使う想定
-    /// （複数系列を同一スケールに重ねて描画する軸共有チャート、#847/#849 等）。
-    /// [`ChartData::new`] の不変条件により `categories`/`series` は必ず
-    /// 1 件以上かつ全値有限であるため、本関数は必ず有限な `(min, max)` を
-    /// 返す（空データによる panic は構造的に発生しない）。
+    /// [`crate::charts::scale::LinearScale`] の domain 入力として使う想定（軸共有チャート、#847/#849 等）。
+    /// [`ChartData::new`] の不変条件（1 件以上・全値有限）により、必ず有限な `(min, max)` を返す
+    /// （空データによる panic は構造的に発生しない）。
     ///
-    /// 全系列・全カテゴリの値が完全に一致する（フラットな定数値チャート）場合、
-    /// `min == max` の縮退した値域は返さない。[`LinearScale::new`] は
-    /// `domain.0 == domain.1` を [`ChartError::DegenerateDomain`] として拒否する
-    /// ため、そのまま返すと `domain()` → `LinearScale::new` という本モジュールが
-    /// 文書化している標準経路がフラットデータで必ず失敗してしまう
-    /// （Cursor Bugbot 指摘、イシュー #846 追補）。この場合は `v` を中心に
-    /// 対称区間 `(v - pad, v + pad)` を返す。`pad` は絶対値 1.0 を下限としつつ、
-    /// `v` の大きさに比例したスケール（`flat_domain_pad` 参照）も候補にして
-    /// その大きい方を採用する。固定 `±1.0` のままだと `v` の大きさが
-    /// `2^53` 以上（`f64` の整数精度限界）に達した時点で `v ± 1.0` が丸め誤差で
-    /// `v` 自身に丸め戻り、パディングが no-op のまま縮退が再発する
-    /// （Cursor Bugbot 再指摘、イシュー #846 追補）。
+    /// 全値が完全に一致する（フラットな定数値チャート）場合、`min == max` の縮退した値域は
+    /// 返さない。[`LinearScale::new`] は `domain.0 == domain.1` を
+    /// [`ChartError::DegenerateDomain`] として拒否するため、そのまま返すと `domain()` →
+    /// `LinearScale::new` という標準経路がフラットデータで必ず失敗する。この場合は `v` を中心に
+    /// 対称区間 `(v - pad, v + pad)` を返す。`pad` は絶対値 1.0 を下限としつつ、`v` の大きさに
+    /// 比例したスケール（`flat_domain_pad` 参照）との大きい方を採用する（固定 `±1.0` では `v` が
+    /// `2^53`〔`f64` の整数精度限界〕以上で `v ± 1.0` が丸め誤差で `v` 自身に戻り、縮退が再発する）。
     ///
-    /// `v` が `f64::MAX` 付近の場合、`v + pad`（または `v` が負に大きい場合
-    /// `v - pad`）がオーバーフローして `±inf` になり得る。この場合
-    /// `LinearScale::new` は非有限値として `ChartError::NonFiniteValue` を
-    /// 返してしまい、根本原因（`domain()` → `LinearScale::new` 標準経路が
-    /// フラットデータで失敗する）が形を変えて再発する。オーバーフローした
-    /// 側は片側パディングを諦め `v` のまま返す（もう片側は有限にパディング
-    /// 済みのため domain 全体は非退化・両端有限のまま保たれる）。
+    /// `v` が `f64::MAX` 付近で `v + pad`（負に大きい場合は `v - pad`）が `±inf` にオーバー
+    /// フローする側は、片側パディングを諦め `v` のまま返す（`LinearScale::new` が
+    /// `ChartError::NonFiniteValue` を返す再発を避ける。もう片側は有限にパディング済みのため
+    /// domain 全体は非退化・両端有限のまま保たれる）。
     ///
     /// [`LinearScale::new`]: crate::charts::scale::LinearScale::new
     #[must_use]
@@ -348,35 +338,24 @@ impl ChartData {
         Ok(ChartData { categories, series })
     }
 
-    /// 積み上げ系チャート（[`crate::area_chart::AreaStack`]/
-    /// [`crate::charts::bar_chart::BarStack`]）向けに、カテゴリごとの系列
-    /// 累積上限値を系列ごとに返す（イシュー #2081 で area_chart 専用実装
-    /// として導入、イシュー #2082 で bar_chart と共有するため本メソッドへ
-    /// 移設）。
+    /// 積み上げ系チャート（[`crate::area_chart::AreaStack`]/[`crate::charts::bar_chart::BarStack`]）
+    /// 向けに、カテゴリごとの系列累積上限値を系列ごとに返す（area_chart と bar_chart で共有）。
     ///
-    /// 戻り値 `cum[i][k]` は系列 `0..=i` のカテゴリ `k` における値の合計
-    /// （`cum[0]` は 1 系列目の値そのもの）。呼び出し元は系列 `i` を
-    /// 上側境界 `cum[i]`・下側境界 `cum[i-1]`（`i == 0` は 0）として描く。
-    ///
-    /// `expand` はカテゴリ合計で正規化し `(0.0, 1.0)` の比率にする
-    /// （合計 0 のカテゴリは比率 0 と定義し `NaN` を生まない）。
+    /// 戻り値 `cum[i][k]` は系列 `0..=i` のカテゴリ `k` における値の合計（`cum[0]` は 1 系列目の
+    /// 値そのもの）。呼び出し元は系列 `i` を上側境界 `cum[i]`・下側境界 `cum[i-1]`（`i == 0` は 0）
+    /// として描く。`expand` はカテゴリ合計で正規化し `(0.0, 1.0)` の比率にする（合計 0 のカテゴリは
+    /// 比率 0 と定義し `NaN` を生まない）。
     ///
     /// # Errors
     ///
-    /// - いずれかの値が負の場合 [`ChartError::NegativeValue`]（積み上げの
-    ///   帯は非負値のみで定義できるため）。
-    /// - `expand` 時、同一カテゴリの系列合計が `f64::MAX` 超で `+inf` へ
-    ///   オーバーフローした場合 [`ChartError::NonFiniteValue`]（比率計算が
-    ///   全 0 になるサイレント失敗を避けるため fail-closed に検出する）。
-    /// - 非 `expand`（[`BarStack::Normal`]/[`AreaStack::Normal`] 相当）時も、
-    ///   カテゴリごとの累積和が `f64::MAX` 超で `+inf` へオーバーフローした
-    ///   場合 [`ChartError::NonFiniteValue`]（PR #2255 レビュー指摘対応:
-    ///   この非有限値をチェックせず返すと、呼び出し元
-    ///   `bar_chart::max_value_label_len` が `LinearScale::new` による domain
-    ///   検証より先に `svg::fmt_coord` へ非有限値を渡してしまい、
-    ///   `fmt_coord` の `debug_assert!(v.is_finite(), ...)` 契約に反して
-    ///   デバッグビルドで panic する。累積和計算の時点で fail-closed に
-    ///   拒否し、非有限値がラベル幅計算・`fmt_coord` へ到達しないようにする）。
+    /// - いずれかの値が負の場合 [`ChartError::NegativeValue`]（積み上げの帯は非負値のみで定義できるため）。
+    /// - `expand` 時、同一カテゴリの系列合計が `f64::MAX` 超で `+inf` へオーバーフローした場合
+    ///   [`ChartError::NonFiniteValue`]（比率計算が全 0 になるサイレント失敗を避ける fail-closed）。
+    /// - 非 `expand`（[`BarStack::Normal`]/[`AreaStack::Normal`] 相当）時も、カテゴリごとの
+    ///   累積和が `f64::MAX` 超で `+inf` へオーバーフローした場合 [`ChartError::NonFiniteValue`]
+    ///   （返すと `bar_chart::max_value_label_len` が domain 検証より先に `fmt_coord` へ非有限値を
+    ///   渡し、その `debug_assert!(v.is_finite(), ...)` 契約に反してデバッグビルドで panic するため、
+    ///   累積和の時点で fail-closed に拒否する）。
     ///
     /// [`BarStack::Normal`]: crate::charts::bar_chart::BarStack::Normal
     /// [`AreaStack::Normal`]: crate::area_chart::AreaStack::Normal
@@ -478,7 +457,7 @@ pub fn value_percent(series: &Series, value: f64) -> f64 {
 ///
 /// 固定の絶対パディング `1.0` は、`v` の大きさが `f64` の整数精度限界
 /// （`2^53`）以上になると `v ± 1.0` が丸め誤差で `v` 自身へ丸め戻ってしまい
-/// no-op になる（Cursor Bugbot 指摘、イシュー #846 追補）。そのため
+/// no-op になる。そのため
 /// `v.abs()` に比例したスケール（`2^-40`）とのうち大きい方を採用する。
 ///
 /// `2^-40` は `v` の指数がいくつであっても、生成される `pad` がその指数
@@ -596,9 +575,8 @@ mod tests {
     #[test]
     fn domain_expands_when_flat_value_magnitude_exceeds_f64_integer_precision() {
         // v が 2^53（f64 の整数精度限界）以上の場合、固定の絶対パディング
-        // ±1.0 は丸め誤差で no-op になり得る（Cursor Bugbot 指摘、イシュー
-        // #846 追補）。スケール比例パディングにより非退化のままであることを
-        // 確認する。
+        // ±1.0 は丸め誤差で no-op になり得る。スケール比例パディングにより
+        // 非退化のままであることを確認する。
         let v = 2f64.powi(60);
         let data = ChartData::new(
             vec!["a".to_string(), "b".to_string()],
@@ -619,7 +597,7 @@ mod tests {
         // 片側が桁あふれして ±inf になり得る。`LinearScale::new` は非有限値を
         // `ChartError::NonFiniteValue` として拒否するため、根本原因
         // （domain() → LinearScale::new 標準経路がフラットデータで失敗する）
-        // が形を変えて再発してしまう（advisor 指摘、イシュー #846 追補）。
+        // が形を変えて再発してしまう。
         for v in [f64::MAX, f64::MIN] {
             let data = ChartData::new(
                 vec!["a".to_string(), "b".to_string()],
@@ -640,9 +618,8 @@ mod tests {
     fn domain_then_nice_stays_finite_for_flat_extreme_data() {
         // `domain()` → `LinearScale::new` の標準経路がフラットデータで成功
         // しても、後続の軸目盛り丸め `.nice()` を経由すると `floor`/`ceil`
-        // による外側方向への拡張が再び `±inf` へオーバーフローし得た
-        // （Cursor Bugbot 指摘、イシュー #846 追補。`scale.rs` 側の修正と
-        // 対をなす回帰テスト）。
+        // による外側方向への拡張が再び `±inf` へオーバーフローし得る
+        // （`scale.rs` 側の対策と対をなす回帰テスト）。
         for v in [f64::MAX, f64::MIN] {
             let data = ChartData::new(
                 vec!["a".to_string(), "b".to_string()],
@@ -706,15 +683,12 @@ mod tests {
 
     #[test]
     fn stacked_cumulative_normal_rejects_overflowing_sum() {
-        // PR #2255 レビュー指摘: `expand == false`（`BarStack::Normal`/
-        // `AreaStack::Normal` 相当）でも、カテゴリ累積和が `f64::MAX` を
-        // 超えて `+inf` へオーバーフローし得る。従来は `expand == true`
-        // （比率計算）のみ非有限性を検証しており、非 expand 側は無検証の
-        // まま `cum` を返していた。呼び出し元（`bar_chart::
-        // max_value_label_len`）はこの `cum` を `LinearScale::new` の domain
-        // 検証より先に `svg::fmt_coord` へ渡すため、非有限値が
-        // `fmt_coord` の `debug_assert!(v.is_finite(), ...)` 契約に反して
-        // デバッグビルドで panic していた。`stacked_cumulative` の時点で
+        // `expand == false`（`BarStack::Normal`/`AreaStack::Normal` 相当）でも、
+        // カテゴリ累積和が `f64::MAX` を超えて `+inf` へオーバーフローし得る。
+        // 呼び出し元（`bar_chart::max_value_label_len`）はこの `cum` を
+        // `LinearScale::new` の domain 検証より先に `svg::fmt_coord` へ渡すため、
+        // 非有限値は `fmt_coord` の `debug_assert!(v.is_finite(), ...)` 契約に
+        // 反してデバッグビルドで panic する。`stacked_cumulative` の時点で
         // fail-closed に拒否することを固定する。
         let data = ChartData::new(
             vec!["a".to_string()],

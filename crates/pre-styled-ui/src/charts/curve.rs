@@ -1,29 +1,19 @@
 //! 曲線補間ジオメトリ（イシュー #2081、shadcn/ui Charts（area）突合）。
 //!
-//! [`crate::area_chart`]（`AreaCurve`）と [`crate::line_chart`]（[`Curve`]）が
-//! 共有する曲線補間ジオメトリ。line-chart 側の同種補間ニーズ
-//! （イシュー #2083、shadcn/ui Charts（line）突合）が area-chart 側
-//! （#2081）の実装へ合流し、`line_path_d` として一本化した
-//! （area-chart 側の内部ヘルパ `build_line_d` が本来持っていた `match`
-//! 分岐を本関数へ移動し、area 側は `impl From<AreaCurve> for Curve` 経由で
-//! 呼び出す）。本モジュール自体は SVG ノード木を組み立てず、`(x, y)`
-//! 座標列を受け取って [`super::svg::PathBuilder`] の `d` 属性文字列、または
-//! 別の `(x, y)` 座標列・制御点列を返すだけの決定的なジオメトリ計算に閉じる。
+//! [`crate::area_chart`]（`AreaCurve`）と [`crate::line_chart`]（[`Curve`]）が共有する曲線補間ジオメトリ。area 側は
+//! `impl From<AreaCurve> for Curve` 経由で `line_path_d` を呼ぶ。本モジュール自体は SVG ノード木を組み立てず、`(x, y)` 座標列を受け取って
+//! [`super::svg::PathBuilder`] の `d` 属性文字列、または別の `(x, y)` 座標列・制御点列を返すだけの決定的なジオメトリ計算に閉じる。
 //!
 //! # natural spline（`natural_control_points`）
 //!
-//! d3-shape `curveNatural` と同じ「自然三次スプライン」アルゴリズム
-//! （3 重対角行列を Thomas 法で解き、各区間の 3 次 Bézier 制御点を求める）
-//! を x 列・y 列それぞれに独立して適用する。境界条件は自然（両端の
-//! 二階微分 = 0）。3 点未満（区間 1 個未満）では定義できないため、
-//! 呼び出し元が `points.len() >= 3` を保証する契約とする
+//! d3-shape `curveNatural` と同じ「自然三次スプライン」アルゴリズム（3 重対角行列を Thomas 法で解き、各区間の 3 次 Bézier 制御点を求める）を x 列・y
+//! 列それぞれに独立して適用する。境界条件は自然（両端の二階微分 = 0）。3 点未満（区間 1 個未満）では定義できないため、呼び出し元が `points.len() >= 3` を保証する契約とする
 //! （[`crate::area_chart`] は `n == 2` を直線へ退化させ本関数を呼ばない）。
 //!
 //! # step（`step_points`）
 //!
-//! d3-shape `curveStep`（区間中点で段差になる版）相当。各区間 `k` の中点
-//! `m_k = (x_k + x_{k+1}) / 2` を経由し、`(m_k, y_k) → (m_k, y_{k+1})` の
-//! 2 点を追加した後、最終点 `(x_{n-1}, y_{n-1})` で締める。
+//! d3-shape `curveStep`（区間中点で段差になる版）相当。各区間 `k` の中点 `m_k = (x_k + x_{k+1}) / 2` を経由し、
+//! `(m_k, y_k) → (m_k, y_{k+1})` の 2 点を追加した後、最終点 `(x_{n-1}, y_{n-1})` で締める。
 
 use super::svg::PathBuilder;
 use super::ChartError;
@@ -54,7 +44,7 @@ pub enum Curve {
 ///
 /// [`Curve::Natural`]（`n >= 3`）は [`natural_control_points`] が `None`
 /// を返した場合（3 カテゴリ・極端に大きい座標値で Thomas 法の中間計算が
-/// 桁あふれし非有限値になるケース、codex-review 指摘 #2081）に
+/// 桁あふれし非有限値になるケース）に
 /// [`ChartError::NonFiniteValue`] を返し、`fmt_coord` の「有限値のみを
 /// 契約入力とする」不変条件が破られる前に呼び出し元へエラーを伝播する。
 pub(crate) fn line_path_d(points: &[(f64, f64)], curve: Curve) -> Result<String, ChartError> {
@@ -144,18 +134,15 @@ type ControlPointPairs = Vec<((f64, f64), (f64, f64))>;
 ///
 /// `points.len() < 3` の場合は区間が定義できないため空配列を返す
 /// （呼び出し元契約違反の silent no-op。呼び出し元 [`crate::area_chart`]
-/// は `n == 2` を直線へ退化させ本関数を呼ばない契約のため、通常経路では
-/// 到達しない）。
+/// は `n == 2` を直線へ退化させ本関数を呼ばない契約のため、通常経路では到達しない）。
 ///
 /// 戻り値は `Option`: Thomas 法の中間計算（[`control_points_1d`]）は
 /// `points` 自体が全て有限でも桁あふれで非有限（`NaN`/`±inf`）に
 /// 達し得る（例: 3 カテゴリ・`width` が `f64::MAX` に近い極端値のとき、
-/// `8 * x_{n-1} + x_n` が `inf` になる。codex-review 指摘、イシュー
-/// #2081）。この非有限混入を検出したら `None` を返し、呼び出し元
-/// [`line_path_d`] が [`super::ChartError::NonFiniteValue`]
-/// へ変換して呼び出し元へ伝播する契約とする（`fmt_coord` の
-/// 「有限値のみを契約入力とする」不変条件を、非有限な制御点が
-/// `PathBuilder::cubic_to` へ渡る前段で守るための境界チェック）。
+/// `8 * x_{n-1} + x_n` が `inf` になる）。この非有限混入を検出したら `None` を返し、
+/// 呼び出し元 [`line_path_d`] が [`super::ChartError::NonFiniteValue`]
+/// へ変換して伝播する契約とする（`fmt_coord` の「有限値のみを契約入力とする」
+/// 不変条件を、非有限な制御点が `PathBuilder::cubic_to` へ渡る前段で守るための境界チェック）。
 #[must_use]
 pub(crate) fn natural_control_points(points: &[(f64, f64)]) -> Option<ControlPointPairs> {
     if points.len() < 3 {
@@ -251,7 +238,7 @@ mod tests {
 
     #[test]
     fn natural_control_points_overflow_returns_none() {
-        // codex-review 指摘（イシュー #2081, PR #2254）: 3 点・x 座標が
+        // 3 点・x 座標が
         // `f64::MAX` に近い極端値のとき、Thomas 法の中間計算
         // `8 * x_{n-1} + x_n` が桁あふれし `inf` になる。入力自体は
         // すべて有限（`is_finite()` を満たす）にもかかわらず、内部計算の

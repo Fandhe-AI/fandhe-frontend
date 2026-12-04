@@ -1,55 +1,38 @@
 //! 円弧ジオメトリ（角度計算・sector/annulus path 生成、イシュー #850）。
 //!
-//! [`pie_chart`](crate::pie_chart)/[`donut_chart`](crate::donut_chart)
-//! （styled 層、`src/pie_chart.rs`/`src/donut_chart.rs`）の描画対象となる
-//! 円弧・扇形・環状セクタの `d` 属性を組み立てる決定的純関数群を提供する。
-//! 本モジュール自体はマークアップ（`fandhe_frontend_core::Node`）を
-//! 生成せず、`String`（`d` 属性値）と角度（`f64`、ラジアン）のみを返す
-//! （[`super::data`] の「関心の分離」方針を継承）。
+//! [`pie_chart`](crate::pie_chart)/[`donut_chart`](crate::donut_chart) （styled 層、
+//! `src/pie_chart.rs`/`src/donut_chart.rs`）の描画対象となる円弧・扇形・環状セクタの `d` 属性を組み立てる決定的純関数群を提供する。本モジュール自体は
+//! マークアップ（`fandhe_frontend_core::Node`）を生成せず、`String`（`d` 属性値）と角度（`f64`、ラジアン）のみを返す（[`super::data`] の
+//! 「関心の分離」方針を継承）。
 //!
 //! # 角度規約
 //!
-//! - 開始角は 12 時方向（`-π/2`）・時計回り。SVG は y 軸が下向きのため、
-//!   角度 `θ` に対し `(cx + r・cos θ, cy + r・sin θ)` は `θ` の増加ととも
-//!   に右 → 下 → 左 → 上と時計回りに進む（一般的な円グラフの描画方向）。
-//! - セグメント `i` の割合 `f_i = v_i / total`。境界角は与えられた順の
-//!   累積和 `θ_i = -π/2 + 2π・Σf` から算出する。
-//! - 角度・座標の中間計算は `f64` のまま伝搬し、丸めは文字列化境界の
-//!   [`super::svg::fmt_coord`]（小数第 2 位）1 箇所のみで行う（三角関数の
-//!   最終 ulp 差は 2 桁丸めで吸収される設計、`svg` モジュール doc 参照）。
+//! - 開始角は 12 時方向（`-π/2`）・時計回り。SVG は y 軸が下向きのため、角度 `θ` に対し `(cx + r・cos θ, cy + r・sin θ)` は `θ` の増加とともに
+//!   右 → 下 → 左 → 上と時計回りに進む（一般的な円グラフの描画方向）。
+//! - セグメント `i` の割合 `f_i = v_i / total`。境界角は与えられた順の累積和 `θ_i = -π/2 + 2π・Σf` から算出する。
+//! - 角度・座標の中間計算は `f64` のまま伝搬し、丸めは文字列化境界の [`super::svg::fmt_coord`]（小数第 2 位）1 箇所のみで行う（三角関数の最終 ulp 差は 2
+//!   桁丸めで吸収される設計、`svg` モジュール doc 参照）。
 //!
 //! # 累積誤差の閉じ規則
 //!
-//! 最終セグメントの終端角は累積和ではなく必ず全周（開始角 + `2π`）に固定
-//! する（[`segment_angles`] 参照）。これにより浮動小数の累積誤差による
-//! 隙間・重なりを構造的に排除する。
+//! 最終セグメントの終端角は累積和ではなく必ず全周（開始角 + `2π`）に固定する（[`segment_angles`] 参照）。これにより浮動小数の累積誤差による隙間・重なりを構造的に排除する。
 //!
 //! # 境界規則
 //!
-//! - 値 `0` のセグメントは境界角が退化する（`start == end`）。styled 層は
-//!   このセグメントに対して path を生成しない契約とする（本モジュールは
-//!   角度のみを返し、描画スキップの判断は呼び出し元の責務）。
-//! - 非ゼロ値が 1 個のみ（全周セグメント）の場合、[`sector_path`]/
-//!   [`annulus_sector_path`] は始点・終点が一致する退化 arc の `d` 属性を
-//!   返す（多くの SVG 実装で不可視または不定形になりうる）。styled 層は
-//!   この場合を検出し、pie は `circle` 要素、donut は
-//!   [`annulus_full_ring_path`]（外周・内周それぞれを独立した閉円として
-//!   `fill-rule="evenodd"` で組み合わせる、放射方向の結合線を持たない単一
-//!   path）へ切り替えて描画する契約とする（`pie_chart`/`donut_chart`
-//!   モジュール doc 参照）。
-//! - `large_arc` フラグは弧の中心角が半周（`π`）を超える場合
-//!   （`end - start > π`）に真とする。
+//! - 値 `0` のセグメントは境界角が退化する（`start == end`）。styled 層はこのセグメントに対して path を生成しない契約とする（本モジュールは角度のみを返し、
+//!   描画スキップの判断は呼び出し元の責務）。
+//! - 非ゼロ値が 1 個のみ（全周セグメント）の場合、[`sector_path`]/[`annulus_sector_path`] は始点・終点が一致する退化 arc の `d` 属性を返す
+//!   （多くの SVG 実装で不可視または不定形になりうる）。styled 層はこの場合を検出し、pie は `circle` 要素、donut は
+//!   [`annulus_full_ring_path`]（外周・内周それぞれを独立した閉円として `fill-rule="evenodd"` で組み合わせる、放射方向の結合線を持たない単一
+//!   path）へ切り替えて描画する契約とする（`pie_chart`/`donut_chart` モジュール doc 参照）。
+//! - `large_arc` フラグは弧の中心角が半周（`π`）を超える場合（`end - start > π`）に真とする。
 //!
 //! # 角丸端（[`annulus_sector_rounded_path`]、イシュー #2079）
 //!
-//! [`crate::radial_chart`] の shape/text バリアントが要求する、環状セクタの
-//! 弧端（外周・内周それぞれの両端）を丸めた path を組み立てる。角丸半径
-//! `rc` は次の 2 段階でクランプする: (1) `rc <= (r_outer - r_inner) / 2`
-//! （帯の半分を超える丸めは幾何的に破綻するため）、(2) 弧の中心角
-//! （`span = end - start`）が狭く内周コーナー同士が重なる場合
-//! （`span < 2·δ_i`。`δ_i = asin(rc / (r_inner + rc))` は内周コーナー円の
-//! 中心が占める角度オフセット）はさらに `rc` を縮小する。`rc <= 0` または
-//! 非有限、あるいは縮小後に `rc <= 0` となった場合は角丸なし
+//! [`crate::radial_chart`] の shape/text バリアントが要求する、環状セクタの弧端（外周・内周それぞれの両端）を丸めた path を組み立てる。角丸半径 `rc` は
+//! 次の 2 段階でクランプする: (1) `rc <= (r_outer - r_inner) / 2`（帯の半分を超える丸めは幾何的に破綻するため）、(2) 弧の
+//! 中心角（`span = end - start`）が狭く内周コーナー同士が重なる場合（`span < 2·δ_i`。`δ_i = asin(rc / (r_inner + rc))` は
+//! 内周コーナー円の中心が占める角度オフセット）はさらに `rc` を縮小する。`rc <= 0` または非有限、あるいは縮小後に `rc <= 0` となった場合は角丸なし
 //! （[`annulus_sector_path`] と同一出力）へフォールバックする。
 
 use super::svg::PathBuilder;
@@ -136,7 +119,7 @@ pub fn segment_angles(values: &[f64]) -> Result<Vec<(f64, f64)>, PieChartError> 
     // `inf`（`0.0` より大きい）をすり抜けてしまい、`cumulative / total` が
     // 崩壊した／全周に退化したセグメント角度を生成しスタイル付き
     // pie/donut パスがそのまま描画してしまうため、合計自体の有限性も
-    // 個々の値の検証と同じ扱いで拒否する（イシュー #850 レビュー指摘）。
+    // 個々の値の検証と同じ扱いで拒否する。
     if !total.is_finite() {
         return Err(PieChartError::NonFiniteValue);
     }
@@ -449,27 +432,21 @@ pub fn outside_label_point(
 /// [`PieLabelPosition::Outside`](crate::pie_chart::PieLabelPosition::Outside)
 /// 使用時の外径を、実際に描画される外側ラベル文字列（カテゴリ名、または
 /// `label_content = Value` 時は値の文字列）の推定表示幅を考慮して縮小する
-/// （`pie_chart`/`donut_chart` 共通、イシュー #2084 レビュー指摘。当初は
-/// 呼び出し側がカテゴリ名の文字数のみを渡しており `label_content = Value`
-/// 表示時に値の桁数を考慮できていなかった、PR #2257 レビュー指摘で
-/// 呼び出し側を修正）。
+/// （`pie_chart`/`donut_chart` 共通）。
 ///
-/// 固定径（`OUTSIDE_LABEL_OUTER_RADIUS`）のみで [`outside_label_point`] の
-/// 座標を決めると、[`leader_line_path`] の水平区間 + `gap` の余白しか
-/// viewBox 端との間に確保されず、通常長のラベル文字列（例: "Chrome"）でも
-/// テキストが viewBox 外へはみ出す（等しい値の 2 カテゴリで x=95.5/4.5 と
-/// なり残り余白が 4.5 しかない実測が動機）。テキスト幅は SVG 実レンダリング
-/// 結果に依存し本クレート（外部依存ゼロ）では計測できないため、
-/// [`crate::charts::bar_chart`] の `AVG_LABEL_CHAR_WIDTH` 近似と同じ設計
-/// （固定 font-size に対する等幅想定の 1 文字あたり近似幅）を踏襲し、
-/// 実際に描画されるラベル文字列の最大文字数から必要な水平余白を逆算して
-/// 外径を縮小する（`max_label_len` は呼び出し側が `label_content` に応じて
-/// カテゴリ名または値の表示文字列から算出する）。
+/// 固定径（`OUTSIDE_LABEL_OUTER_RADIUS`）のみで [`outside_label_point`] の座標を決めると、
+/// [`leader_line_path`] の水平区間 + `gap` の余白しか viewBox 端との間に確保されず、
+/// 通常長のラベル文字列（例: "Chrome"）でもテキストが viewBox 外へはみ出す（等しい値の
+/// 2 カテゴリで x=95.5/4.5 となり残り余白が 4.5 しかない実測が動機）。テキスト幅は SVG
+/// 実レンダリング結果に依存し本クレート（外部依存ゼロ）では計測できないため、
+/// [`crate::charts::bar_chart`] の `AVG_LABEL_CHAR_WIDTH` 近似と同じ設計（固定 font-size に
+/// 対する等幅想定の 1 文字あたり近似幅）を踏襲し、実際に描画されるラベル文字列の最大文字数から
+/// 必要な水平余白を逆算して外径を縮小する（`max_label_len` は呼び出し側が `label_content` に
+/// 応じてカテゴリ名または値の表示文字列から算出する）。
 ///
-/// 返り値は `min_outer_radius..=max_outer_radius` にクランプする
-/// （`min_outer_radius` は退化しない下限を呼び出し側が指定する。
-/// 極端に長いラベル文字列では下限クランプにより余白が不足しはみ出しうる
-/// 既知の限界であり、`bar_chart::horizontal_label_margin` の
+/// 返り値は `min_outer_radius..=max_outer_radius` にクランプする（`min_outer_radius` は
+/// 退化しない下限を呼び出し側が指定する。極端に長いラベル文字列では下限クランプにより余白が
+/// 不足しはみ出しうる既知の限界であり、`bar_chart::horizontal_label_margin` の
 /// `.max(LABEL_MARGIN)` と同種のトレードオフ）。
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -515,8 +492,7 @@ mod tests {
     fn segment_angles_rejects_non_finite_total_overflow() {
         // 個々の値は有限（`f64::MAX` 近傍）でも合計がオーバーフローして
         // `inf` になるケース。`total <= 0.0` だけでは `inf` をすり抜ける
-        // ため、合計自体の有限性チェックで拒否されることを確認する
-        // （イシュー #850 レビュー指摘の回帰テスト）。
+        // ため、合計自体の有限性チェックで拒否されることを確認する。
         assert_eq!(
             segment_angles(&[f64::MAX, f64::MAX]).unwrap_err(),
             PieChartError::NonFiniteValue
@@ -749,7 +725,7 @@ mod tests {
 
     #[test]
     fn outside_label_effective_outer_radius_leaves_text_width_margin_within_view_box() {
-        // pie_chart/donut_chart 実測値（イシュー #2084 レビュー指摘）: "Chrome"
+        // pie_chart/donut_chart 実測値: "Chrome"
         // 相当（6 文字）のカテゴリ名でも、外側ラベルの起点から viewBox 端
         // までの余白が推定文字幅以上確保されること。
         let max_category_len = 6usize;
