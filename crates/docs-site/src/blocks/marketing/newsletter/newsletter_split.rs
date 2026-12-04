@@ -1,9 +1,7 @@
-//! `newsletter-split` block（イシュー #2796。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R1097（基準形）・R1098
+//! `newsletter-split` block（対応表 ID R1097（基準形）・R1098
 //! （ブランド色背景）・R1101（暗色カード内で `xl` 横並び）の 3 件を集約
-//! した合成例。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`contact_split_info` と同じ
-//! ライセンス上の転記制限）。
+//! した合成例）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`contact_split_info` と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
@@ -26,76 +24,60 @@
 //!
 //! # レイアウト（`lg` で 2 列、`card` tone のみ `xl` まで縦積み）
 //!
-//! 各行は既定で縦積み（見出し領域の下に登録フォーム）。`64rem`
+//! 既定は縦積み。`64rem`
 //! （[`Breakpoint::Lg`](fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg)）
-//! 以上で左右 2 列（`minmax(0,1fr) minmax(0,1fr)`）へ切り替える。`card`
-//! tone のみ R1101 の「`xl` で横並び」差分を表すため、`lg`〜`xl` 間は
-//! 縦積みのまま据え置き、`80rem`
+//! 以上で左右 2 列（`minmax(0,1fr) minmax(0,1fr)`）。`card` tone のみ R1101 の
+//! 「`xl` で横並び」差分を表すため、`80rem`
 //! （[`Breakpoint::Xl`](fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Xl)）
-//! 以上でのみ 2 列化する（`contact_split_info`/`cta_split_actions` と同じ
-//! 「テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! ためリテラル値を直書きする」判断）。入力欄 + 送信ボタンは
-//! `banner_email_signup` と同じく `40rem` 以上で横並びへ切り替える。
+//! 以上でのみ 2 列化する。breakpoint トークンは `@media` 条件式内で解決
+//! できないためリテラルを直書きする（`contact_split_info`/`cta_split_actions`
+//! と同じ判断）。入力欄 + 送信ボタンは `banner_email_signup` と同じく
+//! `40rem` 以上で横並び。
 //!
 //! # tone 上書きの詳細度
 //!
-//! `plain`/`accent` は素の `div` へ
-//! `[data-blocks-newsletter-split-row][data-blocks-newsletter-split-tone="…"]`
-//! （属性 2 個 = 詳細度 (0,2,0)）で背景・文字色を上書きする。`card` tone は
-//! [`card::root`] の recipe base（詳細度 (0,3,0)）より高い詳細度が必要な
-//! ため、`.blocks-newsletter-split [data-scope="card"][data-part="root"]
-//! [data-blocks-newsletter-split-tone="card"]`（1 クラス + 3 属性 =
-//! 詳細度 (0,4,0)）で上書きする（`cta_split_actions` と同じ判断軸）。
-//! `card::body` 自身も余白を持つため `padding: 0` で二重適用を防ぐ
-//! （`cta_split_actions` の Bugbot 指摘の再発防止と同じ判断）。
-//!
-//! `accent`/`card` 面のボタンは既定 Primary が背景と同化するため、
-//! tone 祖先セレクタ + `[data-blocks-newsletter-split-submit]`
-//! （詳細度 (0,4,0)）で反転配色へ上書きする。入力欄は `input` recipe 自身が
-//! `--fandhe-color-bg` 面を持つため上書きしない。説明文・プライバシー文は
-//! `accent`/`card` 面では [`TextVariant::Plain`]（`color` 宣言なし →
-//! 祖先の色を継承）、`plain` 面では [`TextVariant::Muted`] を使う
-//! （`cta_split_actions::instance_inverted` と同じ理由: `Muted` は自身に
-//! `color: var(--fandhe-color-fg-muted)` を持つため祖先の反転配色を上書き
-//! してコントラストを崩す）。プライバシー文中の [`link::root`]
-//! （`ColorPalette::Neutral`）も同じ理由で `accent`/`card` 面の文字色・
-//! hover 色を継承しないため、`banner_full_width_bar` と同じ
-//! `[data-blocks-newsletter-split-tone="…"] [data-scope="link"][data-part="root"]`
-//! （詳細度 (0,3,0)、通常時・`:hover` の 2 規則）で `color: inherit` へ
-//! 上書きする。
+//! - `plain`/`accent`: `[data-blocks-newsletter-split-row][data-blocks-newsletter-split-tone="…"]`
+//!   （属性 2 個 = 詳細度 (0,2,0)）で背景・文字色を上書きする。
+//! - `card`: [`card::root`] の recipe base（(0,3,0)）に勝つため
+//!   `.blocks-newsletter-split [data-scope="card"][data-part="root"][data-blocks-newsletter-split-tone="card"]`
+//!   （(0,4,0)）で上書きし、
+//!   二重余白を避けるため `card::body` 内の行は `padding: 0` にする。
+//! - `accent`/`card` 面のボタン: 既定 Primary が背景と同化するため、tone 祖先と
+//!   `[data-blocks-newsletter-split-submit]` の組（(0,4,0)）で反転配色にする。
+//!   入力欄は `input` recipe 自身が `--fandhe-color-bg` 面を持つので上書きしない。
+//! - 説明文・プライバシー文: `accent`/`card` 面は [`TextVariant::Plain`]
+//!   （`color` 宣言なし → 継承）、`plain` 面は [`TextVariant::Muted`]。`Muted` は
+//!   自身の `color` が祖先の反転配色を潰すため（`cta_split_actions::instance_inverted` と同じ）。
+//! - プライバシー文中の [`link::root`]（`ColorPalette::Neutral`）は
+//!   `[data-blocks-newsletter-split-tone="…"] [data-scope="link"][data-part="root"]`
+//!   （(0,3,0)、通常時・`:hover` の 2 規則）で、`accent`/`card` 面の文字色・hover 色を
+//!   継承しないため `color: inherit` にする（`banner_full_width_bar` と同じ）。
 //!
 //! # 可視ラベルの代わりに `visually_hidden` + `<label for>`
 //!
 //! [`banner_email_signup`](super::super::banner::banner_email_signup) と
 //! 同じく可視ラベルを出さず、[`visually_hidden::root`] で包んだ
-//! [`field::label`] が `<label for>` の関連付けでアクセシブル名を確保する。
-//! 3 インスタンス分の `id` はそれぞれ一意にし、`for`/`id` の重複を作らない。
+//! [`field::label`] が `<label for>` でアクセシブル名を確保する。
+//! 3 インスタンス分の `id` はそれぞれ一意にし、`for`/`id` を重複させない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! styled 側の `fandhe_frontend_pre_styled_ui::text::text` を `styled_text` として取り込む
+//! （`fandhe_frontend_core::text` と同名のため。他 block と同じ）。
 //!
 //! # リンク先を固定リポジトリ URL にする・`mailto`/`href="#"` を使わない
 //!
-//! `crate::blocks` の他 block と同じく [`link::root`] + 固定 URL
-//! （[`REPO`]）で「実際に押せる」導線を表す。実在するプライバシーポリシー
-//! ページは無いため、可視テキストは「プライバシーポリシー」を名乗らず
-//! 遷移先と一致する「プロジェクトリポジトリ」とし、周辺の文言も法的な
-//! 同意を主張しない案内文へ変更する（`banner_cookie_consent`
-//! 「リンク先を外部リポジトリの URL にする理由」節と同じ判断。イシュー
-//! #2796 PR レビュー指摘: 「プライバシーポリシー（GitHub）」の直後に
-//! 「同意したことになります」と表示すると、実在しない文書への法的同意を
-//! 誤って主張することになる）。
+//! [`link::root`] + 固定 URL（[`REPO`]）で「実際に押せる」導線を表す。実在する
+//! プライバシーポリシーページは無いため、可視テキストは遷移先と一致する
+//! 「プロジェクトリポジトリ」とし、法的な同意を主張しない案内文にする
+//! （`banner_cookie_consent`「リンク先を外部リポジトリの URL にする理由」節と同じ判断）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 送信先を持たない。文言はすべて独自の架空の日本語ダミー（実企業名・
-//! 実クレデンシャル・PII を含まない）。
+//! 不変条件」節に従う静的な合成例。送信ボタンは既定 `type="button"` のまま
+//! 送信先を持たない。文言はすべて架空の日本語ダミー（実企業名・実クレデンシャル・
+//! PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -330,8 +312,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-newsletter-split` だが、`demo()` が
 /// 返すルート `div` の class は `blocks-newsletter-split-layout` という
-/// 別名にする（`contact_split_info`/`cta_split_actions` と同じ Bugbot
-/// 教訓の回避）。
+/// 別名にする（`contact_split_info`/`cta_split_actions` と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-newsletter-split-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-newsletter-split-row] {\n  display: grid;\n  grid-template-columns: 1fr;\n  align-items: center;\n  gap: var(--fandhe-space-6);\n  padding: var(--fandhe-space-6);\n  border-radius: var(--fandhe-radius-lg);\n}\n\
@@ -437,7 +418,7 @@ mod tests {
     }
 
     /// プライバシーリンクが `accent`/`card` の反転背景で文字色・hover 色を
-    /// 継承する上書きセレクタを持つ（codex/Bugbot 指摘の固定、PR #3246）。
+    /// 継承する上書きセレクタを持つ。
     #[test]
     fn layout_css_overrides_privacy_link_color_on_inverted_tones() {
         for tone in ["accent", "card"] {

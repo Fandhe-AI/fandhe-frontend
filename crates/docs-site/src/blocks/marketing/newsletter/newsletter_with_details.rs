@@ -1,5 +1,4 @@
-//! `newsletter-with-details` block（イシュー #2797。親トラッキング #2738
-//! 「Blocks マーケティング A」配下、対応表 ID R1096（主参照 1 件のみ、
+//! `newsletter-with-details` block（対応表 ID R1096（主参照 1 件のみ、
 //! 集約元の差分なし）の合成例。補足項目付きの newsletter 登録フォーム。
 //! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
 //! （`contact_info_columns` と同じライセンス上の転記制限）。
@@ -10,8 +9,7 @@
 //! `visually_hidden` の 7 部品のみを合成する（[`BLOCK`] の `parts` に
 //! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
 //! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
-//! `link` は使わない（要件に外部リンクがない。プライバシー文へのリンク等、
-//! 他 block が持つ `link` 由来の要素はいずれも本 block には存在しない）。
+//! `link` は使わない（外部リンクの要件がなく、プライバシー文へのリンク等も持たない）。
 //!
 //! # レイアウト（`lg` で 2 列、`lg` 未満は補足項目を 2 列にしてフォームの
 //! 下へ回す）
@@ -296,7 +294,7 @@ pub const BLOCK: Block = Block {
 /// [`Block::demo_class`] は `blocks-newsletter-with-details` だが、
 /// `demo()` が返すルート `div` の class は
 /// `blocks-newsletter-with-details-layout` という別名にする
-/// （既存 block と同じ Bugbot 教訓の回避）。
+/// （既存 block と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-newsletter-with-details-layout {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-10);\n}\n\
 .blocks-newsletter-with-details-main {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n}\n\

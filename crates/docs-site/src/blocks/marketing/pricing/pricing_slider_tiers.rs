@@ -1,8 +1,6 @@
-//! `pricing-slider-tiers` block（イシュー #2868「Marketing / Pricing の
-//! `pricing-slider-tiers`（利用量スライダー＋プランカード 3 枚）」配下。
-//! 前半 #2869「骨格と主要領域」に続き、後半 #2870「残り領域・状態表示・
-//! 原稿」がプランカードの機能一覧・slider の別位置に対応する価格の状態
-//! 併記・原稿を仕上げる（参照は対応表 ID R0206 のみ）。
+//! `pricing-slider-tiers` block（利用量スライダー＋プランカード 3 枚。
+//! プランカードの機能一覧と、slider の別位置に対応する価格の状態併記を持つ。
+//! 参照は対応表 ID R0206 のみ）。
 //!
 //! # 使用部品
 //!
@@ -19,9 +17,8 @@
 //! 描画される。本 block はさらに「slider を別の位置に置いたときの価格」を
 //! 示すため、[`DemoState`] として 2 状態（50 千件/月・200 千件/月）を
 //! [`STATES`] へ並記し、[`demo`] は header を 1 回だけ出したあと状態ごとに
-//! slider + カード 3 枚を縦に繰り返す（`pricing_seats_split` 等が集約元
-//! との差分を並記で示す先例と同型）。「slider の値を実行時にカード価格へ
-//! 反映する」ライブ連動そのものは実装しない
+//! slider + カード 3 枚を縦に繰り返す（`pricing_seats_split` と同型）。
+//! 「slider の値を実行時にカード価格へ反映する」ライブ連動は実装しない
 //! （`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
 //!
 //! # 状態の並記と `id` の引数化
@@ -59,7 +56,7 @@
 //! `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
 //! `card::header`/`body`/`footer`（variant を持たず `attrs` をそのまま連結
 //! する）と素の `div`/`span`・`list::item` には `class` がそのまま効くため、
-//! それらは従来どおりクラスセレクタを使う。
+//! それらはクラスセレクタを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

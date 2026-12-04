@@ -1,7 +1,5 @@
-//! `pricing-tiers-morph` block（イシュー #2547。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ `sections/pricing-sections` 由来の合成例で、
-//! `crate::blocks` モジュール doc の契約を `login_01`〜`signup_05` に続いて
-//! 8 件目に実装する）。
+//! `pricing-tiers-morph` block（Motion+ `sections/pricing-sections` 由来の
+//! 合成例。`crate::blocks` モジュール doc の契約に従う）。
 //!
 //! # 使用部品
 //!
@@ -9,85 +7,69 @@
 //! `body`/`footer`）+ `badge`（「おすすめ」タグ）+ `button`（CTA）+
 //! `border_beam`（`motion` feature、真ん中のティアを装飾する opt-in
 //! ラッパー）を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する。
-//! `border_beam` は単体の Themes ページを持たない opt-in 装飾のため
-//! `parts` には含めず、実演先の Card ページのみを指す）。
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `border_beam` は単体の Themes ページを持たない opt-in 装飾のため `parts` には
+//! 含めず、実演先の Card ページのみを指す。
 //!
 //! # `segment_group` ではなく `tabs` を選ぶ理由
 //!
-//! headless-ui `segment_group` は `fandhe-frontend-wasm-full` に配線が一切
-//! 無く（rustdoc に明記）、選択状態の変化に対応する表示切替はアプリ側の
-//! 実装が前提になる。一方 `tabs` は wasm-full の既定 on スコープ feature
-//! `tabs` で実配線されており、`content` パートは SSR 時点で選択されていない
-//! 側に `hidden` + `data-state="inactive"` を、選択側に `data-state="active"`
-//! （`hidden` なし）を出力する（`crates/headless-ui/src/tabs.rs`）。Issue
-//! 本文が言う「`data-state` + presence」の機構そのものであり、本 block は
-//! `tabs` を採用する。
+//! headless-ui `segment_group` は `fandhe-frontend-wasm-full` に配線が無く（rustdoc に
+//! 明記）、選択状態に対応する表示切替はアプリ側の実装が前提になる。一方 `tabs` は
+//! wasm-full の既定 on スコープ feature `tabs` で実配線されており、`content` パートは
+//! SSR 時点で非選択側に `hidden` + `data-state="inactive"`、選択側に
+//! `data-state="active"`（`hidden` なし）を出力する（`crates/headless-ui/src/tabs.rs`）。
+//! この「`data-state` + presence」の機構を使うため `tabs` を採用する。
 //!
 //! # 「モーフ」の実体（クロスフェード、FLIP ではない）
 //!
-//! `tabs` の `content` パートには pre-styled-ui 側の recipe で
-//! `SlotRecipe::presence_transition`（イシュー #2497）が適用されていない
-//! ため、本 block は同関数と同型の宣言（`opacity`/`transform` +
-//! `transition-behavior: allow-discrete` + `@starting-style`、`[hidden]`
-//! を閉状態とする）を [`LAYOUT_CSS`] 側に手書きで再現し、
-//! `.blocks-pricing-tiers-morph [data-scope="tabs"][data-part="content"]`
-//! へスコープ限定で適用する（pre-styled-ui 自体は変更しない）。duration
-//! は `MotionDuration::Normal`（`var(--fandhe-motion-duration-normal)`）の
-//! リテラル参照そのままを使うため、`Theme::to_css` が生成する
-//! `prefers-reduced-motion: reduce` 一括ブロック（`--fandhe-motion-
-//! duration-*` を 0 化する既存機構）がそのまま本 block にも効く（個別の
-//! `@media` 追加は不要）。ティア群のクロスフェード（opacity/transform の
-//! み）に限定し、共有レイアウト遷移（FLIP・`layoutId` 相当）は別 issue
-//! （#2536）の担当であり本 block では扱わない。
+//! `tabs` の `content` パートには `SlotRecipe::presence_transition` が適用されていない
+//! ため、同関数と同型の宣言（`opacity`/`transform`、`transition-behavior: allow-discrete`、
+//! `@starting-style`。`[hidden]` を閉状態とする）を [`LAYOUT_CSS`] へ手書きし、
+//! `.blocks-pricing-tiers-morph [data-scope="tabs"][data-part="content"]` へスコープ限定で
+//! 適用する（pre-styled-ui 自体は変更しない）。duration は `MotionDuration::Normal`
+//! （`var(--fandhe-motion-duration-normal)`）の参照のままなので、`Theme::to_css` が生成する
+//! `prefers-reduced-motion: reduce` 一括ブロック（`--fandhe-motion-duration-*` を 0 化）が
+//! そのまま効く（個別の `@media` は不要）。ティア群のクロスフェード（opacity/transform
+//! のみ）に限定し、共有レイアウト遷移（FLIP・`layoutId` 相当）は別 issue（#2536）の担当で
+//! 本 block では扱わない。
 //!
 //! # 無 JS（docs サイト）での「2 状態併記」
 //!
-//! docs サイトは JS ハイドレーションを一切行わない。`tabs` は非選択側の
-//! `content` に `hidden` 属性（+ pre-styled-ui の `tabs` recipe が
-//! `[hidden] { display: none }` を適用）を付ける設計であり、単一の
-//! `tabs` インスタンスへ両方の billing 状態を詰め込むと、非選択側
-//! （年額）パネルは SSR 出力に存在はしても閉じたトグルを操作する JS が
-//! 無いため実際には一切閲覧できない（イシュー #2547 PR #2568 の
-//! codex-review 指摘、`crates/docs-site/tests/blocks_contract.rs` の
-//! 回帰テストが両状態の**可視**存在を固定する）。このため本 block は
-//! `selected` が異なる 2 個の `tabs` インスタンス（月額選択/年額選択）を
-//! 縦に並べて静的に併記する（`sidebar_07` の expanded/collapsed 2
-//! インスタンス併記と同型の対処。各インスタンス内でも非選択側パネルは
-//! 依然 `hidden` になるが、2 インスタンスを併記することで月額・年額
-//! 双方の選択済み（可視）状態が実際にページ上へ現れる）。
+//! `tabs` は非選択側の `content` に `hidden` を付ける（`tabs` recipe が
+//! `[hidden] { display: none }` を適用）設計で、docs サイトには閉じたトグルを操作する JS が
+//! 無い。単一の `tabs` へ両 billing 状態を詰めると非選択側（年額）パネルは SSR に存在しても
+//! 閲覧できない（`crates/docs-site/tests/blocks_contract.rs` の回帰テストが両状態の**可視**
+//! 存在を固定する）。このため `selected` が異なる 2 個の `tabs`（月額選択/年額選択）を
+//! 縦に並べて静的に併記する（`sidebar_07` の expanded/collapsed 2 インスタンス併記と同型）。
+//! 各インスタンス内の非選択側パネルは `hidden` のままだが、併記により月額・年額双方の
+//! 選択済み（可視）状態が実際にページ上へ現れる。
 //!
 //! # border-beam の使用
 //!
-//! 「おすすめ」ティア（3 段中央）の `card::root` を
-//! `border_beam::BORDER_BEAM_CLASS` 付きの素の `<div>` でラップし、視覚的な
-//! フォーカスを与える。`card` は `CardVariant::Outline`（`border_beam`
-//! モジュール doc が指示する、shadow ありの variant は `overflow: hidden`
-//! で影が切り取られるため回避）を使う。`BORDER_BEAM_CSS` は
-//! `crate::showcase::stylesheet()`（`assets/pre-styled-ui.css`）へ既に
-//! push 済みであり、block ページは既存規約でこの CSS も `<link>` するため、
-//! 本モジュールの [`LAYOUT_CSS`] へ重複 push しない。ラッパーの
-//! `border-radius` は [`LAYOUT_CSS`] で `card` と揃える（`border_beam`
-//! モジュール doc の既知の制約どおり）。
+//! 「おすすめ」ティア（3 段中央）の `card::root` を `border_beam::BORDER_BEAM_CLASS` 付きの
+//! 素の `<div>` でラップして視覚的なフォーカスを与える。`card` は `CardVariant::Outline`（`border_beam` モジュール doc
+//! が指示する、shadow ありの variant は `overflow: hidden` で影が切り取られるための回避）。
+//! `BORDER_BEAM_CSS` は `crate::showcase::stylesheet()`（`assets/pre-styled-ui.css`）へ push
+//! 済みで block ページもこの CSS を `<link>` するため、[`LAYOUT_CSS`] へ重複 push しない。
+//! ラッパーの `border-radius` は [`LAYOUT_CSS`] で `card` と揃える（`border_beam` モジュール
+//! doc の既知の制約）。
 //!
 //! # `<form>` を使わない・実データを持たない・アプリロジックを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。プラン名・価格・機能一覧はすべて架空のものであり、実企業名・
-//! 実クレデンシャル・PII を含まない。CTA ボタンは `type="button"` のまま
-//! 送信先を持たない静的な合成例であり、実際の決済・契約処理は利用者自身の
-//! Rust コードで実装する（`docs/policy/intentional-non-adoption.md` §3.25:
-//! UI コンポーネント層はアプリケーションロジックを内包しない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。プラン名・価格・
+//! 機能一覧は架空で、実企業名・実クレデンシャル・PII を含まない。CTA ボタンは
+//! `type="button"` のまま送信先を持たず、決済・契約処理は利用者自身の Rust コードで実装する
+//! （`docs/policy/intentional-non-adoption.md` §3.25: UI コンポーネント層はアプリケーション
+//! ロジックを内包しない）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `card::root`/`button::button`/`badge::badge` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有スタイルは `data-blocks-pricing-tiers-morph-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する（`crate::blocks`
-//! の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方 `card::header`/`title`/`description`/`body`/`footer`（
-//! variant を持たず `attrs` をそのまま連結する）と素の `div`/`ul`/`li` には
-//! `class` がそのまま効くため、それらは従来どおりクラスセレクタを使う。
+//! `card::root`/`button::button`/`badge::badge` は `drop_class_attr` により `attrs` の
+//! `class` を黙って除去するため、スタイルフックは `data-blocks-pricing-tiers-morph-*`
+//! 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
+//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
+//! `card::header`/`title`/`description`/`body`/`footer`（variant を持たず `attrs` をそのまま
+//! 連結する）と素の `div`/`ul`/`li` には `class` が効くためクラスセレクタを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

@@ -1,8 +1,6 @@
-//! `pricing-tiers-comparison` block（親トラッキング #2872「Blocks に
-//! pricing-tiers-comparison（カードと表の 2 段構成）を追加する」配下）。
-//! 前半 #2873（骨格・主要領域）に続き、本イシュー #2874 でカードと表の
-//! 間の顧客ロゴ列（対応表 ID R1142）・暗色帯 + 周期切替（`tabs`）
-//! バリエーション（集約元 R1151）・差分メモの最終版を仕上げた。
+//! `pricing-tiers-comparison` block（カードと表の 2 段構成）。カードと表の
+//! 間に顧客ロゴ列（対応表 ID R1142）を挟み、暗色帯 + 周期切替（`tabs`）
+//! バリエーション（集約元 R1151）を併記する。
 //!
 //! # 使用部品
 //!
@@ -15,93 +13,77 @@
 //!
 //! # 骨格: カードと表の 2 段構成、狭幅では表の代わりに一覧
 //!
-//! 上段にプランカード 3 枚（幅広・狭幅とも常時表示）、下段に同じプランの
-//! 詳細比較表を置く。比較表は幅広（`>= 48rem`）でのみ表示し、狭幅では
-//! 代わりに「プランごとの機能一覧」（`list`+`icon`）を縦に並べる
-//! （`pricing_comparison_table` の表/狭幅切替と同型の判断）。カードと表の
-//! 間には顧客ロゴ列（[`logo_row`]）を挟む。
+//! 上段にプランカード 3 枚（常時表示）、下段に同じプランの詳細比較表を置く。
+//! 比較表は幅広（`>= 48rem`）でのみ表示し、狭幅では「プランごとの機能一覧」
+//! （`list`+`icon`）を縦に並べる（`pricing_comparison_table` と同型）。カードと表の
+//! 間に顧客ロゴ列（[`logo_row`]）を挟む。
 //!
 //! # 顧客ロゴ列（装飾アイコン + 可視社名）
 //!
-//! ロゴは自作の抽象図形（`icon`、`label: None` のため `aria-hidden="true"`
-//! の装飾）とし、[`crate::blocks::dummy_assets::COMPANY_NAMES`] の社名
-//! （先頭 5 件）を可視テキストとして必ず併記する（`logo_cloud_grid` の
-//! Codex レビュー指摘「装飾ロゴだけでは社名がスクリーンリーダーに伝わら
-//! ない」〔PR #3244〕の教訓を踏襲）。`image` 部品は使わず、既存の使用部品
-//! （`list`+`icon`）だけで組むことでこの欠落を構造的に防ぐ。
+//! ロゴは自作の抽象図形（`icon`、`label: None` のため `aria-hidden="true"` の装飾）とし、
+//! [`crate::blocks::dummy_assets::COMPANY_NAMES`] の社名（先頭 5 件）を可視テキストとして
+//! 必ず併記する（装飾ロゴだけでは社名がスクリーンリーダーに伝わらない、という
+//! `logo_cloud_grid` の教訓）。`image` 部品は使わず、既存の使用部品（`list`+`icon`）
+//! だけで組んでこの欠落を構造的に防ぐ。
 //!
 //! # 暗色帯と周期切替の 2 状態並記
 //!
 //! 見出し・リード文を暗色帯（`background: var(--fandhe-color-fg)`、
 //! `pricing_tier_cards` の `inverted` と同型）に置き、その下へ月額/年額の
-//! `tabs`（`selected` が異なる 2 インスタンス）を並べる。docs サイトは
-//! JS ハイドレーションを行わないため、`pricing_tiers_morph` と同じ「2
-//! インスタンス併記」で両方の billing 状態を可視化する。暗色帯の見出し・
-//! リード文は 1 回だけ出し、その下に月額・年額 2 つの `tabs` を置くことで
-//! 同一文言の見出しが 2 つ並ぶことを避ける。
+//! `tabs`（`selected` が異なる 2 インスタンス）を並べる。docs サイトは JS
+//! ハイドレーションを行わないため `pricing_tiers_morph` と同じ 2 インスタンス併記で
+//! 両 billing 状態を可視化する。見出し・リード文は 1 回だけ置く。これにより同一文言の
+//! 見出しが 2 つ並ぶことを避ける。
 //!
 //! # 暗色帯で比較表を繰り返さない理由
 //!
-//! 暗色帯配下のプランカードは既存の比較表・狭幅一覧と同じ機能情報を
-//! 重複して運ばない（表を複製すると `scope="row"` の件数契約・aria-label
-//! region の重複を招くうえ Demo が肥大化する）。周期による価格差は
-//! [`plan_card`] の価格・期間表記のみで示し、機能比較は上段の比較表
-//! （月額固定表示）を正とする。
+//! 暗色帯配下のプランカードは比較表・狭幅一覧と同じ機能情報を重複して運ばない
+//! （表を複製すると `scope="row"` の件数契約・aria-label region の重複を招き、Demo も
+//! 肥大化する）。周期による価格差は [`plan_card`] の価格・期間表記のみで示し、機能比較は
+//! 上段の比較表（月額固定表示）を正とする。
 //!
 //! # 機能一覧の可否アイコンが意味を持つ理由（`pricing_slider_tiers` との違い）
 //!
-//! 本 block の一覧は「比較表と同じ可否情報」を狭幅で示すものであり、
-//! 各項目は「含まれる/含まれない/値」の情報を運ぶ。そのため可否アイコンは
-//! [`fandhe_frontend_pre_styled_ui::list::indicator`]（常に
-//! `aria-hidden="true"`）には収めず、`label` 付きの意味を持つアイコンとして
-//! item 本体へ直接置く（`pricing_comparison_table` の
-//! `feature_value_icon`/`value_node` と同じ判断）。
+//! 本 block の一覧は比較表と同じ可否情報を狭幅で示すもので、各項目が
+//! 「含まれる/含まれない/値」を運ぶ。そのため可否アイコンは
+//! [`fandhe_frontend_pre_styled_ui::list::indicator`]（常に `aria-hidden="true"`）には
+//! 収めず、`label` 付きの意味を持つアイコンとして item 本体へ直接置く
+//! （`pricing_comparison_table` の `feature_value_icon`/`value_node` と同じ）。
 //!
 //! # 行見出しに `row_header` を使う理由（`<th scope="row">`）
 //!
-//! 機能名は [`fandhe_frontend_pre_styled_ui::table::row_header`] へ置く。
-//! 値セル（`<td>`）と同じセルに置くと、スクリーンリーダー利用者が値セル間を
-//! 移動した際に列見出し（プラン名）しか読み上げられず「どの機能の可否か」が
-//! 判別できない（`pricing_comparison_table` と同じ codex-review P1 是正の
-//! 踏襲）。
+//! 機能名は [`fandhe_frontend_pre_styled_ui::table::row_header`] へ置く。値セル（`<td>`）と
+//! 同じセルだと、値セル間の移動で列見出し（プラン名）しか読み上げられず
+//! 「どの機能の可否か」が判別できない（`pricing_comparison_table` と同じ）。
 //!
 //! # カテゴリ見出し行の組み方
 //!
-//! 各カテゴリの先頭行は `table::row_header` へ `colspan`（[`COL_COUNT_STR`]、
-//! プラン数 + 1 の文字列表記）と
-//! `data-blocks-pricing-tiers-comparison-category` を渡した 1 セル行にする。
-//! `row_header` が予約キーとして除去するのは `scope` のみのため `colspan`
-//! はそのまま出力される。カテゴリごとに独立した `table::body`（tbody）を
-//! 出すことで、視覚的な区切りと DOM 構造の区切りを一致させる
-//! （`pricing_comparison_table` と同型）。
+//! 各カテゴリの先頭行は `table::row_header` へ `colspan`（[`COL_COUNT_STR`]、プラン数 + 1
+//! の文字列表記）と `data-blocks-pricing-tiers-comparison-category` を渡した 1 セル行。
+//! `row_header` が除去する予約キーは `scope` のみなので `colspan` はそのまま出る。
+//! カテゴリごとに独立した `table::body`（tbody）を出す（`pricing_comparison_table` と同型）。
 //!
 //! # 見出しレベル
 //!
 //! ページ側が `## Demo` として `h2` を出すため、header 領域の見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする。
-//! カード内・狭幅一覧のプラン名見出しは見出しレベルを飛ばさないよう `H4`
-//! にする。
+//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`]、カード内・狭幅一覧の
+//! プラン名見出しは見出しレベルを飛ばさないよう `H4`。
 //!
 //! # `drop_class_attr` の契約（CSS フックの選び方）
 //!
-//! `card::root`/`button`/`badge`/`heading`/`text`/`table::root`/
-//! `list::root`/`icon` は `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有スタイルは
-//! `data-blocks-pricing-tiers-comparison-*` 属性で渡す（[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する）。一方、素の `div`、`card::header`/`body`/
-//! `footer`、`table::row`/`cell`/`scroll_area`、`list::item` には `class` が
-//! そのまま効くため、それらは `.blocks-pricing-tiers-comparison-*` クラスを
-//! 使う（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と
-//! `[data-*]` で混在する理由」節参照）。
+//! `card::root`/`button`/`badge`/`heading`/`text`/`table::root`/`list::root`/`icon` は
+//! `drop_class_attr` により `attrs` の `class` を黙って除去するため、スタイルフックは
+//! `data-blocks-pricing-tiers-comparison-*` 属性で渡す（[`LAYOUT_CSS`] 側も同じ属性
+//! セレクタ）。素の `div`、`card::header`/`body`/`footer`、`table::row`/`cell`/
+//! `scroll_area`、`list::item` には `.blocks-pricing-tiers-comparison-*` クラスを使う
+//! （`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する理由」節）。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは既定 `type="button"` のまま送信先を持たない。
-//! プラン名・価格・機能・文言はすべて架空のものであり、実企業名・実クレデ
-//! ンシャル・PII を含まない。プラン名・価格は
-//! `crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`（Starter $9 / Growth $29
-//! / Scale $79）と同じ値を採用する。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA ボタンは
+//! 既定 `type="button"` のまま送信先を持たない。プラン名・価格・機能・文言は架空で、
+//! 実企業名・実クレデンシャル・PII を含まない。プラン名・価格は
+//! `crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`（Starter $9 / Growth $29 / Scale $79）と同値。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -775,28 +757,25 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `pricing_tiers_comparison` 固有のレイアウト規則
-/// （`crate::blocks` モジュール doc「CSS の置き場」節）。既定
-/// （狭幅）はカード 1 列縦積み・比較表を隠して一覧を表示、`>= 48rem`
-/// （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]）でカード
-/// 3 列・比較表を表示して一覧を隠す。
+/// `pricing_tiers_comparison` 固有のレイアウト規則（`crate::blocks` モジュール
+/// doc「CSS の置き場」節）。既定（狭幅）はカード 1 列縦積み・比較表を隠して一覧を
+/// 表示、`>= 48rem`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]）で
+/// カード 3 列・比較表を表示して一覧を隠す。
 ///
 /// 推奨カードの強調ボーダー
 /// （`[data-blocks-pricing-tiers-comparison-recommended]`）は `card` レシピの
 /// base（`[data-scope="card"][data-part="root"]`、詳細度 0,2,0）・既定
 /// variant（`Outline` の `border-color`、クラスセレクタ併用で 0,3,0）の
 /// 両方に勝つ必要があるため、`[data-scope="card"][data-part="root"]` を
-/// 前置して詳細度 0,3,0 へ揃えている（`pricing_slider_tiers` と同じ判断）。
+/// 前置して詳細度 0,3,0 へ揃える（`pricing_slider_tiers` と同じ判断）。
 ///
-/// 比較表の横スクロール規則（`min-width: 40rem`・`width: 100%`）は
-/// `[data-scope="table"][data-part="root"/"scroll-area"]` へ直接書くと
+/// 比較表の横スクロール規則（`min-width: 40rem`・`width: 100%`）を
+/// `[data-scope="table"][data-part="root"/"scroll-area"]` へ直接書くと、
 /// `blocks::stylesheet()` が全 block の `LAYOUT_CSS` を単一の
-/// `assets/blocks.css` へ連結する構造上、他 block の狭幅テーブルへも
-/// 波及する（`comparison_table` 是正と同じ問題）。`table::root`/
-/// `table::scroll_area` へ block 固有属性
-/// （`data-blocks-pricing-tiers-comparison-table`/`-scroll`）を直接渡し、
-/// この block のみへスコープする（`comparison_table` の
-/// `data-blocks-comparison-table-table`/`-scroll` と同じ判断）。
+/// `assets/blocks.css` へ連結する構造上、他 block の狭幅テーブルへも波及する。
+/// `table::root`/`table::scroll_area` へ block 固有属性
+/// （`data-blocks-pricing-tiers-comparison-table`/`-scroll`）を渡して
+/// この block のみへスコープする（`comparison_table` と同じ判断）。
 const LAYOUT_CSS: &str = "\
 .blocks-pricing-tiers-comparison-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-pricing-tiers-comparison-header] {\n  display: flex;\n  flex-direction: column;\n  gap: 0.75rem;\n  max-width: 36rem;\n}\n\

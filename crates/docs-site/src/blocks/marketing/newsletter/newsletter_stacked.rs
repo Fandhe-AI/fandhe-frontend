@@ -1,10 +1,8 @@
-//! `newsletter-stacked` block（イシュー #3226。親トラッキング #2738
-//! 「Blocks 目的別パーツ拡充ツリー・Phase 1（マーケティング A）」配下、
-//! 対応表 ID R0517（基準形）・R0191/R1099（基準形と同形の素材違い）・
-//! R0518（左寄せ）・R0519（パンくず付き左寄せ）・R1100（暗色カード中央
-//! 寄せ）の集約元 6 件を 1 つの Demo にまとめた「タグライン → 大見出し →
-//! 説明文 → メール入力 → 送信ボタン」の縦積み newsletter 登録セクション。
-//! Marketing / Newsletter カテゴリ 3 件目の block。
+//! `newsletter-stacked` block（対応表 ID R0517（基準形）・R0191/R1099（基準形と
+//! 同形の素材違い）・R0518（左寄せ）・R0519（パンくず付き左寄せ）・R1100（暗色
+//! カード中央寄せ）の集約元 6 件を 1 つの Demo にまとめた「タグライン → 大見出し →
+//! 説明文 → メール入力 → 送信ボタン」の縦積み newsletter 登録セクション
+//! （Marketing / Newsletter カテゴリ）。
 //!
 //! # 使用部品
 //!
@@ -16,7 +14,7 @@
 //!
 //! - **A（基準形、R0517/R0191/R1099）**: タグライン + 見出し + 説明文 +
 //!   登録フォーム、中央寄せ・素の面。
-//! - **B（左寄せ、R0518）**: A と同じ構成のまま整列だけ左寄せへ変える。
+//! - **B（左寄せ、R0518）**: A と同じ構成のまま整列だけ左寄せ。
 //! - **C（パンくず付き、R0519）**: 先頭要素をタグラインからパンくずへ
 //!   差し替えた左寄せ。
 //! - **D（暗色カード、R1100）**: [`card::root`]（`CardVariant::Elevated`）
@@ -25,45 +23,38 @@
 //!
 //! # タグライン・パンくず・登録フォームの再利用元
 //!
-//! タグライン（`eyebrow` 相当）は
+//! タグラインは
 //! [`section_heading_stacked`](super::super::section_heading::section_heading_stacked)
 //! の `eyebrow` ヘルパと同形（`styled_text::text` に `Sm`/`Semibold` +
-//! `data-blocks-newsletter-stacked-tagline` 属性、色は
-//! `--fandhe-color-accent`）。パンくず（Home → Blocks → 現在ページ）は
-//! 同モジュールの `breadcrumb_nav` と同形。登録フォーム（メール入力 +
-//! 送信ボタン、可視ラベルなし）は [`newsletter_split`](super::newsletter_split)
-//! の `signup` と同形（`visually_hidden::root` で包んだ `field::label` が
-//! `<label for>` の関連付けを担う）。共通ヘルパの新設は行わず、各 block
-//! ファイルが自己完結する既存の慣行に従い本ファイル内へ複製する。
+//! `data-blocks-newsletter-stacked-tagline`、色は `--fandhe-color-accent`）。
+//! パンくず（Home → Blocks → 現在ページ）は同モジュールの `breadcrumb_nav`、
+//! 登録フォーム（可視ラベルなし、`visually_hidden::root` で包んだ `field::label`
+//! が `<label for>` を担う）は [`newsletter_split`](super::newsletter_split) の
+//! `signup` と同形。各 block ファイルの自己完結に従い、共通ヘルパは作らず複製する。
 //!
 //! # 狭い画面幅でも縦積みのまま（`@media` を設けない）
 //!
-//! `newsletter_split` の 2 列切り替えとは異なり、本 block は「先頭要素 →
-//! 見出し → 説明文 → 入力欄 → 送信ボタン」の縦積みを画面幅によらず固定する
-//! （イシュー本文の要件）。`LAYOUT_CSS` に `@media` を持たない。
+//! `newsletter_split` の 2 列切り替えと異なり、縦積みを画面幅によらず固定する
+//! （`LAYOUT_CSS` に `@media` を持たない）。
 //!
 //! # 暗色カード（D）の色継承
 //!
-//! `card::root` へ `background: var(--fandhe-color-fg); color:
-//! var(--fandhe-color-bg);` を上書きする。`heading` は個別の色宣言を
-//! 持たないため `color: inherit` の恩恵をそのまま受けるが、タグライン
-//! （`--fandhe-color-accent` 明示）は暗色面でコントラストを保証しない
-//! ため `color: inherit` で上書きする（`section_heading_stacked` の暗色面
-//! と同じ理由）。説明文は D のみ `TextVariant::Plain`（色宣言なし →
-//! 継承）にし、他 3 形は `TextVariant::Muted` を使う（`newsletter_split`
-//! と同じ判断: `Muted` は自身に `color:
-//! var(--fandhe-color-fg-muted)` を持つため暗色面の反転配色を上書きして
-//! コントラストを崩す）。送信ボタンも D のみ `background:
-//! var(--fandhe-color-bg); color: var(--fandhe-color-fg);` へ反転する。
+//! `card::root` へ `background: var(--fandhe-color-fg); color: var(--fandhe-color-bg);`
+//! を上書きする。`heading` は個別の色宣言を持たないため `color: inherit` の恩恵を
+//! そのまま受けるが、タグライン（`--fandhe-color-accent` 明示）は暗色面でコントラストを
+//! 保証しないため `color: inherit` で上書きする（`section_heading_stacked` と同じ）。
+//! 説明文は D のみ `TextVariant::Plain`（色宣言なし → 継承）、他 3 形は
+//! `TextVariant::Muted`（`Muted` は自身の `color` が暗色面の反転配色を潰すため。
+//! `newsletter_split` と同じ）。送信ボタンも D のみ
+//! `background: var(--fandhe-color-bg); color: var(--fandhe-color-fg);` へ反転する。
 //!
 //! # `<form>`/`href="#"`/`mailto:` を持たない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。送信ボタンは `button::button` の既定 `type="button"` のまま
-//! 送信先を持たない。パンくずのリンク先はサイト内相対パス
-//! （`"../../"`/`"../"`）のみとし `href="#"` は使わない。文言はすべて
-//! 独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 不変条件」節に従う静的な合成例。送信ボタンは既定 `type="button"` のまま
+//! 送信先を持たず、パンくずのリンク先はサイト内相対パス（`"../../"`/`"../"`）
+//! のみで `href="#"` は使わない。文言はすべて架空の日本語ダミー（実企業名・
+//! 実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -361,8 +352,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-newsletter-stacked` だが、`demo()` が
 /// 返すルート `div` の class は `blocks-newsletter-stacked-layout` という
-/// 別名にする（`newsletter_split`/`section_heading_stacked` と同じ Bugbot
-/// 教訓の回避）。
+/// 別名にする（`newsletter_split`/`section_heading_stacked` と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-newsletter-stacked-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-newsletter-stacked-align] {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: var(--fandhe-space-4);\n  max-width: 36rem;\n  margin: 0 auto;\n}\n\

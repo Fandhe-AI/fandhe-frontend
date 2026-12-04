@@ -1,5 +1,4 @@
-//! `pricing-tier-cards` block（イシュー #2871。親トラッキング #2807
-//! 「Blocks 目的別パーツ拡充」配下）。定番の「プランカード横並び」を、主参照
+//! `pricing-tier-cards` block。定番の「プランカード横並び」を、主参照
 //! 対応表 ID R0198（3 プラン・中央 badge）を中心に、4 プラン（R0598）・
 //! 2 プラン暗色強調（R1140、鏡像の R1141 は差分メモのみ）・角の結合
 //! （R1145、2 プラン結合の R0599 は差分メモのみ）・罫線区切り（R1146）の
@@ -628,7 +627,7 @@ mod tests {
     /// `list::item` の CSS が block 固有クラスで名前空間分離されており、
     /// 他 block の `list::item` へ波及する裸の
     /// `[data-scope="list"][data-part="item"]` セレクタを持ち込まないこと
-    /// を固定する（イシュー #2871 PR #3298 レビュー指摘の回帰防止）。
+    /// を固定する。
     #[test]
     fn list_item_css_is_namespaced() {
         assert!(LAYOUT_CSS.contains(
@@ -640,7 +639,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = demo_html();
