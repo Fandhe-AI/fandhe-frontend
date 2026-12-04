@@ -19,7 +19,7 @@
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::tags_input::TagsInput`] は**あえて**
 //! 再エクスポートしない（[`crate::pin_input`]/[`crate::number_input`] の非再
-//! エクスポートと同じ理由、PR #695 Bugbot 指摘の前例）。状態管理・hydration
+//! エクスポートと同じ理由）。状態管理・hydration
 //! が必要な呼び出し側は
 //! `fandhe_frontend_headless_ui::tags_input::TagsInput` を直接 import し、
 //! 実際の描画は本モジュールの styled [`root`]（および再エクスポート済みの
@@ -41,8 +41,7 @@
 //! `base`/`variant` 規則の `var()` にはいずれも Md サイズ相当のフォールバック
 //! 値を書き、styled `root` を経由しない headless 直接利用マークアップでも
 //! 現行外観を維持する（fail-safe）。フォーム入力部品のため palette
-//! （color-palette 軸）は本イシューでは提供しない（[`crate::number_input`]
-//! の先例に倣う）。
+//! （color-palette 軸）は提供しない（[`crate::number_input`] の先例に倣う）。
 //!
 //! # フォーカスリング（外枠 `control` に `:focus-within` として出す構成、
 //! イシュー #1698）
@@ -64,27 +63,24 @@
 //! # 外枠パート（root/control/input）のスタイル調整（イシュー #1698、親
 //! #1510）
 //!
-//! 兄弟イシュー #1699（内部パート・状態遷移）とスコープを分割した前半分。
-//! 本節に列挙する変更のみを適用し、item 系・clear-trigger・label は一切
-//! 変更していない。
+//! 内部パート・状態遷移（#1699）と分割した前半分。item 系・clear-trigger・
+//! label は一切変更していない。
 //!
-//! - **`root` の disabled を canonical 化**: `[data-disabled]` を生の
-//!   `vec![cursor, opacity]` から [`crate::recipe::disabled_declarations`]
-//!   （宣言順 `opacity` → `cursor`）へ置換した（Phase 0 統一形、イシュー
-//!   #1425）。視覚は不変（宣言順のみ変わる golden 更新を伴う）。
-//! - **`control` の角丸を Forms 家族標準へ**: `var(--fandhe-radius-sm)` →
-//!   `var(--fandhe-radius-md)`（イシュー #1482、[`crate::input`](mod@crate::input)/
+//! - **`root` の disabled を canonical 化**: `[data-disabled]` は
+//!   [`crate::recipe::disabled_declarations`]（宣言順 `opacity` → `cursor`、
+//!   Phase 0 統一形、イシュー #1425）。
+//! - **`control` の角丸を Forms 家族標準へ**: `var(--fandhe-radius-md)`
+//!   （イシュー #1482、[`crate::input`](mod@crate::input)/
 //!   [`crate::date_input`] と同じ角丸）。
-//! - **`control` に transition を追加**: 上記フォーカスリング節の
+//! - **`control` の transition**: 上記フォーカスリング節の
 //!   `:focus-within` 遷移・`data-invalid` の枠色変化を滑らかにするため
 //!   `transition_declarations("border-color, background",
-//!   MotionDuration::Fast)` を base へ純追加した（combobox #1467 と同型）。
+//!   MotionDuration::Fast)` を base に持つ（combobox #1467 と同型）。
 //! - **`control` の `[data-disabled]`**: 上記フォーカスリング節の直後の
 //!   コード参照。
-//! - **`control` `[data-invalid]`**: 既存の
-//!   `border-color: var(--fandhe-color-danger)` はトークン準拠済みのため
-//!   変更なし（点検結果として記録）。
-//! - **hover は意図的に非採用のまま維持**: [`crate::input`](mod@crate::input) rustdoc が
+//! - **`control` `[data-invalid]`**: `border-color: var(--fandhe-color-danger)`
+//!   はトークン準拠のため変更なし。
+//! - **hover は意図的に非採用**: [`crate::input`](mod@crate::input) rustdoc が
 //!   明文化する方針（テキストフィールドは hover 背景変化を持たないのが
 //!   chakra / Radix Themes 標準。hover はインタラクティブ slot =
 //!   `cursor: pointer` を持つ slot のみ、イシュー #1425）に従い、`control`
@@ -97,32 +93,27 @@
 //! # 内部パート（item 等）のスタイル調整と状態遷移（イシュー #1699、親
 //! #1510）
 //!
-//! #1698（外枠パート）の後半分。以下の内部パート・状態のみを変更し、
-//! `clear-trigger`・`label`・外枠パート（root/control/input）は一切
-//! 変更していない。
+//! #1698（外枠パート）の後半分。`clear-trigger`・`label`・外枠パート
+//! （root/control/input）は一切変更していない。
 //!
-//! - **`item`（新規）**: `display: inline-flex` を base として追加した
-//!   （`item-preview`/`item-input` を包む薄いコンテナとしての役割を明示。
-//!   従来は `<div>` の UA 既定 `display: block` に依存していた）。
-//!   `[data-disabled]`（headless `item` が自身の `disabled` 引数から出す）
-//!   には `cursor: not-allowed` のみを付与し、`disabled_declarations()`
-//!   （opacity 0.5 併載）は使わない。`item` は常に `root` 配下で使われ
-//!   `root` 側の `data-disabled` state が既に `opacity: 0.5` を適用済みの
-//!   ため、二重に重ねると 0.5 × 0.5 = 0.25 の過剰な減衰になる（`control`・
-//!   `input`・`item-delete-trigger`・`clear-trigger` の既存判断と同じ、
-//!   #1698 rustdoc 参照）。`[data-editing]` には CSS を付けない（編集中の
-//!   視覚は `item-input` 自身が担うため、`item` コンテナ側で追加の見た目
-//!   変化を持たせる必要がない）。
-//! - **`item-preview` に transition を追加**: `data-highlighted` の
-//!   accent 反転（既存）が瞬時切り替えだったのを
+//! - **`item`**: base は `display: inline-flex`（`item-preview`/`item-input`
+//!   を包む薄いコンテナ）。`[data-disabled]`（headless `item` が自身の
+//!   `disabled` 引数から出す）には `cursor: not-allowed` のみを付与し、
+//!   `disabled_declarations()`（opacity 0.5 併載）は使わない。`item` は常に
+//!   `root` 配下で使われ `root` 側の `data-disabled` state が既に
+//!   `opacity: 0.5` を適用済みのため、二重に重ねると 0.5 × 0.5 = 0.25 の
+//!   過剰な減衰になる（`control`・`input`・`item-delete-trigger`・
+//!   `clear-trigger` の既存判断と同じ、#1698 rustdoc 参照）。
+//!   `[data-editing]` には CSS を付けない（編集中の視覚は `item-input`
+//!   自身が担うため）。
+//! - **`item-preview` の transition**: `data-highlighted` の accent 反転を
 //!   `transition_declarations("background, color", MotionDuration::Fast)`
-//!   の base 純追加で滑らかにした（#1425 統一形。duration は
+//!   （#1425 統一形）で滑らかにする。duration は
 //!   `var(--fandhe-motion-duration-fast)` 参照のため
 //!   `prefers-reduced-motion: reduce` 環境では `Theme::to_css` 側の一括
-//!   上書きにより自動的に 0ms へ倒れる）。
-//! - **`item-text`**: 点検の結果、既存の `white-space: nowrap` のみで
-//!   参考サイトと乖離なし。変更なし。
-//! - **`item-input`（新規）**: 編集中タグのネイティブ `<input>` へ UA
+//!   上書きにより自動的に 0ms へ倒れる。
+//! - **`item-text`**: `white-space: nowrap` のみ（参考サイトと乖離なし）。
+//! - **`item-input`**: 編集中タグのネイティブ `<input>` へ UA
 //!   既定の枠・背景をリセットし、兄弟 `input`（外枠側の新規タグ入力欄）と
 //!   書体を統一する（`box-sizing: border-box`・`border: none`・
 //!   `outline: none`・`background: transparent`・`padding: 0`・
@@ -131,33 +122,28 @@
 //!   外枠 `control` の `:focus-within` に出す）と整合する。`item-input` も
 //!   `control` 配下の要素であるため、`item-input` がフォーカスを受けても
 //!   `control` の `:focus-within` によりリングは変わらず表示される。
-//!   **`width`（PR #1782 レビュー指摘の是正）**: 上記のリセット群は UA の
-//!   枠・背景のみを対象とし、`<input>` の UA 既定幅（およそ 20 文字分）は
-//!   未指定のまま残っていたため、編集モードへ入るとチップに対して
-//!   フィールドが大幅に広がりレイアウトが飛ぶ不具合があった。`input`
-//!   （外枠側）が `min-width: var(--fandhe-tags-input-input-min-width,
-//!   6rem)` で伸縮を許容するのに対し、`item-input` は 1 タグ分の短い
-//!   編集欄であるため伸縮を許容せず固定幅
-//!   `width: var(--fandhe-tags-input-item-input-width, 4rem)` を新設した
+//!   **`width`**: UA 既定幅（およそ 20 文字分）のままだと編集モードへ入ると
+//!   チップに対してフィールドが大幅に広がりレイアウトが飛ぶため、
+//!   `item-input` は固定幅
+//!   `width: var(--fandhe-tags-input-item-input-width, 4rem)` とする
+//!   （`input`〔外枠側〕が `min-width: var(--fandhe-tags-input-input-min-width,
+//!   6rem)` で伸縮を許容するのとは異なり、1 タグ分の短い編集欄であるため
+//!   伸縮を許容しない）
 //!   （`min-width` ではなく `width` を選ぶ理由: `item` は `display:
 //!   inline-flex` で内容にフィットするため、`min-width` のみでは UA 既定の
-//!   本来幅が下限として残り是正にならない）。
-//! - **`item-delete-trigger` に hover/transition を追加**:
-//!   `cursor: pointer` を持つインタラクティブ slot にもかかわらず
-//!   hover/transition を欠いていた（#1425 規約違反状態）ため是正した。
-//!   base へ [`hover_bg_muted`]（`--fandhe-hover-bg` 定義）+
-//!   `transition_declarations("background, color", MotionDuration::Fast)`
-//!   を純追加し、`.state("item-delete-trigger", StateCondition::Hover,
-//!   hover_surface_declarations())` を新設した（recipe 層が
+//!   本来幅が下限として残る）。
+//! - **`item-delete-trigger` の hover/transition**: `cursor: pointer` を持つ
+//!   インタラクティブ slot のため #1425 規約に従い、base に
+//!   [`hover_bg_muted`]（`--fandhe-hover-bg` 定義）+
+//!   `transition_declarations("background, color", MotionDuration::Fast)`、
+//!   `.state("item-delete-trigger", StateCondition::Hover,
+//!   hover_surface_declarations())` を持つ（recipe 層が
 //!   `@media (hover: hover)` + `:hover:not([data-disabled])` として出力、
-//!   #1425 §5 手順どおり）。既存の `[data-disabled]`（cursor のみ）は
-//!   維持する。
+//!   #1425 §5 手順どおり）。`[data-disabled]` は cursor のみ。
 //! - **`data-selected` は意図的 N/A**: headless `item_preview` は
 //!   `data-selected` 属性を出力しない（`item_preview` はすでに確定した
-//!   タグを表す語彙であり選択が可変ではないため）。旧実装は
-//!   `role="option"` + `aria-selected="true"` を固定出力していたが、
-//!   イシュー #1623 で zag/ark 準拠（`role` を持たない）へ是正し撤去した
-//!   （`crates/headless-ui/src/tags_input.rs::item_preview` rustdoc
+//!   タグを表す語彙であり選択が可変ではないため。`role` も持たない。詳細は
+//!   `crates/headless-ui/src/tags_input.rs::item_preview` rustdoc
 //!   「参照突合」節参照）。死に CSS（存在しない属性へのセレクタ）を
 //!   追加せず本節に理由のみ記録する。
 //! - **`clear-trigger` はスコープ外**: #1699 の対象列挙（item 系）に
@@ -328,9 +314,8 @@ fn recipe() -> SlotRecipe {
         // src/tags_input.rs::item_preview` rustdoc 参照）、上記 base の
         // `display: inline-flex` がブラウザ既定の `[hidden] { display:
         // none }` UA スタイルより詳細度で勝つため、CSS を明示指定しないと
-        // 編集中も旧チップ・削除ボタンが表示されたままになる（codex-review
-        // 指摘 #1623）。`hidden` 属性へ `display: none` を明示して表示排他
-        // を回復する。
+        // 編集中も旧チップ・削除ボタンが表示されたままになる。`hidden` 属性へ
+        // `display: none` を明示して表示排他を回復する。
         .state(
             "item-preview",
             StateCondition::Attr("hidden"),

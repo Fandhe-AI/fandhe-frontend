@@ -4,12 +4,11 @@
 //! `fandhe_frontend_headless_ui::tabs`（イシュー #528）は Root / List /
 //! Trigger / Content / Indicator（#601、opt-in）の 5 anatomy パーツを [`tabs`]
 //! 単一の合成関数として組み立てる（パーツごとの自由関数を持たない、他 4
-//! コンポーネントとの非対称点）。イシュー #729 以前は headless 側に root への
-//! attrs 注入点自体が存在せず本モジュールは headless `tabs` をそのまま
-//! 再エクスポートしていたが、`size`/`color-palette` variant クラスを root へ
-//! 付与するために headless 側へ [`fandhe_frontend_headless_ui::tabs::tabs_with_root_attrs`]
-//! （非破壊的な追加関数）が新設された（`crates/headless-ui/src/tabs.rs`
-//! rustdoc 参照）。本モジュールはそれを呼ぶ styled [`tabs`] を新たに定義する。
+//! コンポーネントとの非対称点）。`size`/`color-palette` variant クラスを root
+//! へ付与するため、headless 側の
+//! [`fandhe_frontend_headless_ui::tabs::tabs_with_root_attrs`]
+//! （`crates/headless-ui/src/tabs.rs` rustdoc 参照）を呼ぶ styled [`tabs`] を
+//! 本モジュールで定義する。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、イシュー #729）
 //!
@@ -26,15 +25,13 @@
 //! Tabs は `data-state` に `"open"`/`"closed"` ではなく `"active"`/`"inactive"`
 //! 語彙を使う（`crates/headless-ui/src/tabs.rs` の `DATA_STATE_ACTIVE`/
 //! `DATA_STATE_INACTIVE`）。選択中の `trigger` を強調する CSS を
-//! [`crate::recipe::SlotRecipe::state`]（イシュー #643）経由で `recipe` へ
-//! 登録する（`serialize_rule` を直接呼ぶ手書きセレクタ機構は廃止した）。
+//! [`crate::recipe::SlotRecipe::state`] 経由で `recipe` へ登録する。
 //!
 //! # キーボード操作系スタイル（イシュー #643）
 //!
-//! `trigger` は roving tabindex（`.claude/rules` 外部だが headless 層 tabs の
-//! キーボードナビゲーション実装）でフォーカス移動するボタン要素であり、
-//! キーボード操作時のみのフォーカスリング（`:focus-visible`）を `recipe`
-//! へ登録する。
+//! `trigger` は roving tabindex（headless 層 tabs のキーボードナビゲーション
+//! 実装）でフォーカス移動するボタン要素であり、キーボード操作時のみの
+//! フォーカスリング（`:focus-visible`）を `recipe` へ登録する。
 //!
 //! # `size`/`color-palette` variant（イシュー #729）
 //!
@@ -55,50 +52,44 @@
 //! # 参考サイト基準への調整（イシュー #1542）
 //!
 //! 参照サイト（chakra-ui / Radix Themes / Radix Primitives / ark-ui）との
-//! 視覚比較（issue #1542 コメントに転記した 7 軸チェック）を踏まえ、以下を
-//! 是正した:
+//! 視覚比較（7 軸チェック）に基づき、以下を揃える:
 //!
-//! - **サイズ**: `recipe` の `trigger` base へ `font-size:
-//!   var(--fandhe-tabs-font-size, var(--fandhe-font-font-size-sm))` を新設
-//!   し、`size` variant（Xs〜Xl）が `--fandhe-tabs-font-size` を段対応で
-//!   定義するようにした（`crate::pagination`/`crate::tab_nav` と同一の段
-//!   対応）。font-size が size に連動していなかった不足を解消する。
-//! - **hover**: `trigger` へ [`crate::recipe::StateCondition::Hover`] +
-//!   [`crate::recipe::hover_surface_declarations`] を追加した（`--fandhe-
-//!   hover-bg` は `--fandhe-tabs-hover-bg`（イシュー #2039 で `variant` 軸に
-//!   合わせて custom property 化、下記「`variant`」節参照）経由で
+//! - **サイズ**: `trigger` base の `font-size:
+//!   var(--fandhe-tabs-font-size, var(--fandhe-font-font-size-sm))` を、
+//!   `size` variant（Xs〜Xl）が `--fandhe-tabs-font-size` を段対応で定義して
+//!   切り替える（`crate::pagination`/`crate::tab_nav` と同一の段対応）。
+//! - **hover**: `trigger` に [`crate::recipe::StateCondition::Hover`] +
+//!   [`crate::recipe::hover_surface_declarations`] を登録する
+//!   （`--fandhe-hover-bg` は `--fandhe-tabs-hover-bg`（`variant` 軸に合わせた
+//!   custom property、下記「`variant`」節参照）経由で
 //!   `--fandhe-color-bg-muted` を参照する）。
-//! - **disabled**: `trigger` へ `[data-disabled]`
+//! - **disabled**: `trigger` に `[data-disabled]`
 //!   （[`crate::recipe::StateCondition::Attr`]）+
-//!   [`crate::recipe::disabled_declarations`] を追加した。headless が
-//!   `disabled=""` と併せて出力する属性であり、従来スタイル未反映だった。
-//! - **フォーカスリング**: 直書き `outline: 2px solid
-//!   var(--fandhe-color-accent)` を
-//!   [`crate::recipe::focus_ring_declarations`]（`FocusRingColor::Palette`:
-//!   本部品は `color-palette` 軸を公開するため）へ canonical 化し、
-//!   `content`（`tabindex="0"` の tabpanel）にも同じリングを追加した
-//!   （従来 `content` にはリングがなかった）。
-//! - **トランジション**: `trigger` へ
+//!   [`crate::recipe::disabled_declarations`] を登録する（headless が
+//!   `disabled=""` と併せて出力する属性）。
+//! - **フォーカスリング**: [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Palette`: 本部品は `color-palette` 軸を公開するため）
+//!   で canonical 化し、 `content`（`tabindex="0"` の tabpanel）にも同じ
+//!   リングを付ける。
+//! - **トランジション**: `trigger` に
 //!   [`crate::recipe::transition_declarations`]（`"color, background,
-//!   border-color"`、[`crate::recipe::MotionDuration::Fast`]）を追加した。
+//!   border-color"`、[`crate::recipe::MotionDuration::Fast`]）を付ける。
 //!   `prefers-reduced-motion` は [`crate::theme::Theme::to_css`] の
 //!   duration 一括 0ms 化で自動的に尊重される。
 //! - **余白・角丸**: `trigger` に上側のみの角丸（`border-radius:
 //!   var(--fandhe-radius-sm, 0.25rem) var(--fandhe-radius-sm, 0.25rem) 0
-//!   0`）を追加し、hover 面が上側だけ丸くなる参照サイトの見た目に合わせた
-//!   （[`crate::tab_nav`] と同型）。また `margin-bottom: -1px` を追加し、
-//!   選択中 trigger の 2px 下線を `list` の 1px 罫線へ重ねる（重ねないと
-//!   3px に積み上がって見える不足の是正、chakra `line` variant の
-//!   `--indicator-offset-y: -1px` 相当）。
+//!   0`）を付け、hover 面が上側だけ丸くなる参照サイトの見た目に合わせる
+//!   （[`crate::tab_nav`] と同型）。`margin-bottom: -1px` で選択中 trigger の
+//!   2px 下線を `list` の 1px 罫線へ重ねる（重ねないと 3px に積み上がって
+//!   見える、chakra `line` variant の `--indicator-offset-y: -1px` 相当）。
 //! - **`data-orientation="vertical"`**: headless が root/list/trigger/
-//!   content へ出力するが視覚差がなかったため、`root`/`list`/`trigger`/
-//!   `content` それぞれへ縦並び規則を追加した（下線 → 右罫線、行内 →
-//!   列方向の配置転換）。選択中 trigger の強調色は
-//!   [`crate::recipe::StateCondition::AttrEqAll`] で
-//!   `[data-state="active"][data-orientation="vertical"]` を条件化し、
-//!   縦並び時は右側の強調線へ切り替える。
-//! - **`inline-flex` 化**: `trigger` を `inline-flex` + `gap` へ変更し、
-//!   アイコン + ラベルの並びに対応した（chakra のアイコン付きタブ運用）。
+//!   content へ出力する属性で、`root`/`list`/`trigger`/`content` それぞれに
+//!   縦並び規則を持つ（下線 → 右罫線、行内 → 列方向の配置転換）。選択中
+//!   trigger の強調色は [`crate::recipe::StateCondition::AttrEqAll`] で
+//!   `[data-state="active"][data-orientation="vertical"]` を条件化し、縦並び時は
+//!   右側の強調線へ切り替える。
+//! - **`inline-flex`**: `trigger` は `inline-flex` + `gap` で、アイコン + ラベルの
+//!   並びに対応する（chakra のアイコン付きタブ運用）。
 //!
 //! # `variant`（`Line`/`Enclosed`、イシュー #2039）
 //!
@@ -134,27 +125,22 @@
 //! selected trigger は白背景 + 影で浮き上がっているため、hover 背景に
 //! `--fandhe-color-bg-muted`（list と同じ淡色、Line の値）をそのまま使うと
 //! hover 時に selected trigger が list と同化して選択解除されたように
-//! 見える不具合があるため、Enclosed では `--fandhe-color-bg`（selected
+//! 見えるため、Enclosed では `--fandhe-color-bg`（selected
 //! trigger と同色）を使う（`trigger` base の宣言参照）。[`tabs`] の公開
-//! シグネチャへ `variant: TabsVariant` を第 1 引数として追加する（0.x の
+//! シグネチャは `variant: TabsVariant` を第 1 引数に取る（0.x の
 //! 破壊的変更、`.claude/rules/coding-rust.md`）。`subtle`/`outline`/`plain`
 //! （chakra 由来だが shadcn に対応物がない variant）は引き続き追加しない。
 //!
 //! **意図的に合わせなかった点**（根拠を記録し、再評価は
 //! `docs/policy/intentional-non-adoption.md` の評価軸に従う）:
 //!
-//! - **`indicator` パーツの装飾（イシュー #2211 で解消）**: 旧版（#1542
-//!   時点）は「headless が `--left`/`--top`/`--width`/`--height` を `0px`
-//!   固定で出力し wasm-full 側の実測配線がまだ無いため、CSS を足しても
-//!   dead CSS になる」として装飾追加を見送っていた。イシュー #2211 で
-//!   `fandhe-frontend-wasm-full`（`crates/wasm-full/src/tabs_indicator.rs`）
-//!   が実測配線を実装したため、本モジュールも `[data-part="indicator"]`
-//!   の絶対配置 + `border-bottom`（下線）を追加した（`recipe` の
-//!   `indicator` base/state 参照）。`data-orientation="vertical"` 時は
-//!   `trigger`/`list`/`content` と同じく `border-bottom` を `border-inline-end`
-//!   （縦の右側線）へ切り替える `state` を追加済み（レビュー指摘是正）。
-//!   座標（`left`/`top`/`width`/`height`）は軸に関わらず実測値へ追従する
-//!   ため、この状態が切り替えるのは装飾の向きのみ。**選択中 trigger の下線
+//! - **`indicator` パーツの装飾**: `[data-part="indicator"]` は絶対配置 +
+//!   `border-bottom`（下線）で装飾する（`recipe` の `indicator` base/state
+//!   参照）。座標（`left`/`top`/`width`/`height`）は `fandhe-frontend-wasm-full`
+//!   （`crates/wasm-full/src/tabs_indicator.rs`）の実測値へ軸に関わらず追従
+//!   する。`data-orientation="vertical"` 時は `trigger`/`list`/`content` と同じく
+//!   `border-bottom` を `border-inline-end` （縦の右側線）へ切り替える `state`
+//!   を持ち、切り替わるのは装飾の向きのみ。**選択中 trigger の下線
 //!   （`trigger` state の `border-bottom-color`）と二重にならない理由**:
 //!   両者は同一の `color-palette` 強調色（`var(--fandhe-palette, ...)`）を
 //!   使うが、trigger 側は `margin-bottom: -1px` で `list` の 1px 罫線に
@@ -178,10 +164,9 @@
 //!   medium にする（chakra 方式、`trigger` base の `font-weight`）。
 //! - **`box-shadow` によるフォーカスリング表現は採らない**: イシュー #1424
 //!   の `outline` 統一方針（`forced-colors` 対応）に従う（`:focus-visible`
-//!   の話であり、イシュー #2039 で追加した Enclosed variant の active
-//!   trigger elevation（`box-shadow: var(--fandhe-shadow-sm)`、
-//!   `crate::card`/`crate::popover` と同種の「浮き上がる面」表現）は
-//!   フォーカスリングではないため対象外）。
+//!   の話であり、Enclosed variant の active trigger elevation
+//!   （`box-shadow: var(--fandhe-shadow-sm)`、`crate::card`/`crate::popover`
+//!   と同種の「浮き上がる面」表現）はフォーカスリングではないため対象外）。
 //! - **Enclosed の selected trigger 識別を `outline`/フォーカスリングへ
 //!   統合しない**: forced-colors 対応は [`stylesheet`] が
 //!   `@media (forced-colors: active)` 配下へ生 CSS で追記する
@@ -195,17 +180,13 @@
 //!   を変化させる状態がなく、消費者が現れた時点で再評価する
 //!   （`docs/policy/intentional-non-adoption.md` の評価軸と同型の再評価
 //!   トリガー）。
-//! - **`box-shadow` は `transition` 対象へ含める（イシュー #2215 で採用）**:
-//!   イシュー #1542 時点は `box-shadow` を変化させる状態が無かったため
-//!   対象外だったが、イシュー #2039 で Enclosed の selected trigger へ
-//!   `box-shadow: var(--fandhe-tabs-trigger-active-shadow, none)` を追加した
-//!   ことでその前提が崩れ、選択切り替えごとに `none` ↔
-//!   `var(--fandhe-shadow-sm)` が瞬時に切り替わる不整合（色・背景は 150ms
-//!   で遷移するのに影だけ瞬時）が生じていた。イシュー #2215 で再評価し
-//!   採用へ転じた根拠: (1) 参照軸との整合 — shadcn/ui v4 の
-//!   `TabsTrigger` は `transition-all`（`data-[state=active]:shadow-sm` の
-//!   影自体が遷移対象）、chakra-ui v3 の tabs trigger は
-//!   `transitionProperty: "common"`（`box-shadow` を含む）であり、
+//! - **`box-shadow` は `transition` 対象へ含める**: Enclosed の selected
+//!   trigger が `box-shadow: var(--fandhe-tabs-trigger-active-shadow, none)`
+//!   を持ち、選択切り替えごとに `none` ↔ `var(--fandhe-shadow-sm)` が切り替わる
+//!   ため、色・背景（150ms で遷移）と影の遷移を揃える。根拠:
+//!   (1) 参照軸との整合 — shadcn/ui v4 の `TabsTrigger` は `transition-all`
+//!   （`data-[state=active]:shadow-sm` の影自体が遷移対象）、chakra-ui v3 の
+//!   tabs trigger は `transitionProperty: "common"`（`box-shadow` を含む）であり、
 //!   Radix Themes は Enclosed 相当の variant を持たないため競合しない。
 //!   (2) リポジトリ内の先例 — `crate::button` root の
 //!   `"background, border-color, color, box-shadow"` を筆頭に、
@@ -213,10 +194,11 @@
 //!   `crate::angle_slider` / `crate::image_cropper` /
 //!   `crate::message_scroller` / `crate::color_picker` は状態で変わる
 //!   `box-shadow` を既に transition 対象に含めており、tabs だけ除外する
-//!   理由がない。(3) [`TabsVariant::Line`]（既定）は
+//!   理由がない。
+//!   (3) [`TabsVariant::Line`]（既定）は
 //!   `--fandhe-tabs-trigger-active-shadow: none` を全状態で固定登録して
 //!   おり、transition-property へ追加しても computed style は不変
-//!   （golden のテキストバイトのみ変化する #2039 と同型の純追加）。
+//!   （golden のテキストバイトのみ変化する純追加）。
 //!   (4) `box-shadow: none` から実影への CSS Transitions 補間は仕様上
 //!   安全（`none` は長さ 0 のシャドウリストとして扱われ、透明・オフセット
 //!   0 のシャドウで埋めて補間するため無効な補間・ポップインは起きない）。
@@ -226,15 +208,12 @@
 //!
 //! # `shared_tab_*` ヘルパの廃止（イシュー #996 → #1542）
 //!
-//! かつて `tabs`（`list`/`trigger`パーツ）/`tab_nav`（`root`/`link` パーツ）
-//! が見た目の基底宣言を `pub(crate) fn shared_tab_{list,item,item_active}_
-//! declarations` として共有していた（イシュー #996）。`tab_nav` はイシュー
-//! #1541 で共有をやめ自前の宣言列を持つよう独立済みであり（`tab_nav.rs`
-//! 冒頭 rustdoc「参考サイト基準への調整（イシュー #1541）」節参照）、本
-//! イシュー時点で `shared_tab_*` を参照するモジュールは本モジュール自身
-//! のみだった（`git grep shared_tab` で確認済み）。本イシューで上記
-//! ビジュアル是正に伴い宣言列自体が `tabs` 固有の内容へ発展したため、
-//! 3 関数を `recipe` へインライン化して削除した。
+//! `tabs`（`list`/`trigger`パーツ）と `tab_nav`（`root`/`link` パーツ）は
+//! 見た目の基底宣言を共有する `shared_tab_*_declarations` ヘルパを持たず、
+//! それぞれ自前の宣言列を持つ（`tab_nav` 側は `tab_nav.rs` 冒頭 rustdoc
+//! 「参考サイト基準への調整（イシュー #1541）」節参照）。`tabs` の宣言列は
+//! 上記ビジュアル是正で `tabs` 固有の内容になったため、共有ヘルパは
+//! `recipe` へインライン化して廃止した。
 
 use crate::css::decl;
 use crate::recipe::{
@@ -249,7 +228,7 @@ use crate::recipe::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TabsVariant {
     /// 下線スタイル（既定）。selected trigger の下側を `color-palette` の
-    /// 強調色で下線表示する（従来の唯一の見た目）。
+    /// 強調色で下線表示する。
     #[default]
     Line,
     /// セグメント/ピル型スタイル（イシュー #2039、shadcn/ui 既定 variant
@@ -425,7 +404,6 @@ fn recipe() -> SlotRecipe {
                 decl("top", "var(--top, 0px)"),
                 decl("width", "var(--width, 0px)"),
                 decl("height", "var(--height, 0px)"),
-                // レビュー指摘是正（イシュー #2211、codex-review P1 / Bugbot）:
                 // `--width`/`--height` は wasm-full 側
                 // （`crates/wasm-full/src/tabs_indicator.rs`）が
                 // `getBoundingClientRect()` で実測するボーダーボックス寸法。
@@ -455,13 +433,12 @@ fn recipe() -> SlotRecipe {
             StateCondition::AttrEq("data-state", "inactive"),
             vec![decl("opacity", "0")],
         )
-        // レビュー指摘是正（イシュー #2211）: `trigger`/`list`/`content` は
-        // vertical 時に下線装飾を `border-bottom` から `border-inline-end`
-        // （縦の右側線）へ切り替える（本ファイル `vertical` 状態群参照）が、
-        // `indicator` の `base` は `border-bottom` 固定のままだったため、
-        // vertical tabs で「縦に並んだ trigger の中段に水平の下線が引かれる」
-        // 矛盾した見た目になっていた。trigger 側と同じ論理プロパティへ
-        // 切り替える（座標自体は `sync_tabs_indicator`
+        // `trigger`/`list`/`content` は vertical 時に下線装飾を
+        // `border-bottom` から `border-inline-end` （縦の右側線）へ切り替える
+        // （本ファイル `vertical` 状態群参照）。`indicator` の `base` は
+        // `border-bottom` 固定のため、vertical tabs で「縦に並んだ trigger の
+        // 中段に水平の下線が引かれる」矛盾した見た目にならないよう、trigger
+        // 側と同じ論理プロパティへ切り替える（座標自体は `sync_tabs_indicator`
         // が `left`/`top`/`width`/`height` として書き込むため軸に関わらず
         // 正しく追従する。ここで是正するのは装飾の向きのみ）。
         .state(
@@ -513,11 +490,10 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-disabled"),
             disabled_declarations(),
         )
-        // イシュー #643: キーボード操作時のみのフォーカスリング。
-        // イシュー #1542: 直書き `outline` を canonical 化し
-        // （`FocusRingColor::Palette`: `color-palette` 軸を公開する部品の
-        // ため）、`content`（`tabindex="0"` の tabpanel）にも同じリングを
-        // 追加した（従来 `content` にはリングがなかった不足の是正）。
+        // キーボード操作時のみのフォーカスリング（canonical 化、
+        // `FocusRingColor::Palette`: `color-palette` 軸を公開する部品の
+        // ため）。`content`（`tabindex="0"` の tabpanel）にも同じリングを
+        // 付ける。
         .state(
             "trigger",
             StateCondition::FocusVisible,
@@ -528,14 +504,13 @@ fn recipe() -> SlotRecipe {
             StateCondition::FocusVisible,
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Outside),
         )
-        // イシュー #1542: `data-orientation="vertical"`（headless が
-        // root/list/trigger/content へ出力するが視覚差がなかった不足）。
+        // `data-orientation="vertical"`（headless が
+        // root/list/trigger/content へ出力する）。
         // `align-items` は既定値（`stretch`）のまま明示しない: `flex-start`
         // を指定すると `list`/`content` が root の高さへストレッチされず
         // 自身の内容量分の高さしか持たなくなり、`list` に付けた
         // `border-inline-end`（区切り線）が `content`（パネル）全体の高さに
-        // 沿わずタブトリガー分の高さで止まってしまう（レビュー指摘、
-        // Bugbot「Vertical divider does not span content」）。
+        // 沿わずタブトリガー分の高さで止まってしまう。
         .state(
             "root",
             StateCondition::AttrEq("data-orientation", "vertical"),
@@ -571,7 +546,7 @@ fn recipe() -> SlotRecipe {
                     "margin-inline-end",
                     "var(--fandhe-tabs-vertical-trigger-margin-inline-end, -1px)",
                 ),
-                // イシュー #1542 codex-review 指摘（P2）: 物理方向の
+                // 物理方向の
                 // `border-radius` 短縮記法（TL/TR/BR/BL）は RTL でも
                 // 左側が丸まったままになり、inline-start 側へ追随しない。
                 // `crate::toggle_group` と同型の論理プロパティ
@@ -743,9 +718,8 @@ fn recipe() -> SlotRecipe {
                 decl("--fandhe-tabs-trigger-background", "transparent"),
                 decl("--fandhe-tabs-trigger-active-background", "transparent"),
                 decl("--fandhe-tabs-trigger-active-shadow", "none"),
-                // イシュー #2039: hover 背景（従来の `hover_bg_muted()` 固定値
-                // と同一）。Enclosed は selected trigger の背景と衝突しない
-                // 値へ上書きする（下記 Enclosed 節参照）。
+                // hover 背景（`hover_bg_muted()` と同値）。Enclosed は selected
+                // trigger の背景と衝突しない値へ上書きする（下記 Enclosed 節参照）。
                 decl("--fandhe-tabs-hover-bg", "var(--fandhe-color-bg-muted)"),
                 decl(
                     "--fandhe-tabs-vertical-list-border-inline-end",
@@ -829,15 +803,13 @@ fn recipe() -> SlotRecipe {
 /// この styled Tabs が生成する静的 CSS 全量を返す（決定的。[`crate::dialog::stylesheet`]
 /// と同じ契約）。
 ///
-/// イシュー #2039 codex-review 追補（forced-colors 対応）: Enclosed variant
-/// の selected trigger は背景色・文字色・`box-shadow`（elevation）のみで
-/// 選択状態を表現する。Windows 強制配色モード（`forced-colors: active`）は
-/// 色をシステム色へ強制置換し `box-shadow` も `none` へ丸められるため
+/// forced-colors 対応: Enclosed variant の selected trigger は背景色・文字色・
+/// `box-shadow`（elevation）のみで選択状態を表現する。Windows 強制配色モード
+/// （`forced-colors: active`）は色をシステム色へ強制置換し `box-shadow` も
+/// `none` へ丸められるため
 /// （[W3C forced-colors 仕様](https://www.w3.org/TR/css-color-adjust-1/#forced-colors-properties)）、
-/// このままでは選択中 trigger と非選択 trigger が forced-colors 下で視覚的に
-/// 区別できなくなる。`:focus-visible` のフォーカスリングはフォーカス移動後
-/// にしか出ないため選択状態そのものの代替にはならない（キーボードで
-/// フォーカスを他要素へ移した後も選択状態自体は保持されるため）。
+/// 選択中と非選択の trigger が視覚的に区別できなくなる。`:focus-visible` の
+/// フォーカスリングはフォーカス移動後にしか出ないため選択状態の代替にならない。
 /// [`crate::status`] と同じパターンで、`recipe().css()` の後段へ
 /// `@media (forced-colors: active)` の生 CSS 文字列を追記し、Enclosed の
 /// selected trigger（水平・垂直いずれの `data-orientation` でも同一セレクタで
@@ -846,16 +818,13 @@ fn recipe() -> SlotRecipe {
 /// 補強する（Line variant は下線 `border-bottom-color` が forced-colors でも
 /// システム色 `CanvasText` 相当へ丸められる形で残るため対象外）。
 ///
-/// イシュー #2039 codex-review 再指摘（PR #2173）: `.fd-tabs--variant-enclosed`
-/// は [`tabs`] が root（`data-part="root"`）にのみ付与するクラスであり、
-/// trigger 自身には付かない（[`fandhe_frontend_headless_ui::tabs`](mod@fandhe_frontend_headless_ui::tabs) が出力する
-/// パーツ属性を参照）。そのためセレクタを trigger 側に `.fd-tabs--variant-enclosed`
-/// を直接連結する形（`[data-part="trigger"].fd-tabs--variant-enclosed[data-state="active"]`）
-/// で書くと常に不一致になり、forced-colors 下で選択中 trigger が識別できない
-/// 状態のまま補強 CSS が無効化されていた。root の variant クラスを起点にした
-/// 子孫結合子セレクタ（`[data-part="root"].fd-tabs--variant-enclosed
-/// [data-part="trigger"][data-state="active"]`）へ修正し、root に付与された
-/// variant クラス配下の selected trigger のみへ一致させる。
+/// `.fd-tabs--variant-enclosed` は [`tabs`] が root（`data-part="root"`）にのみ
+/// 付与するクラスで、trigger 自身には付かない
+/// （[`fandhe_frontend_headless_ui::tabs`](mod@fandhe_frontend_headless_ui::tabs) が出力する
+/// パーツ属性を参照）。そのためセレクタは root の variant クラスを起点にした
+/// 子孫結合子（`[data-part="root"].fd-tabs--variant-enclosed
+/// [data-part="trigger"][data-state="active"]`）にする。trigger 側へ
+/// `.fd-tabs--variant-enclosed` を直接連結すると常に不一致になる。
 #[must_use]
 pub fn stylesheet() -> String {
     let mut out = recipe().css();
@@ -1030,8 +999,7 @@ mod tests {
 
     #[test]
     fn content_declares_focus_visible_ring() {
-        // イシュー #1542: `content`（tabindex="0" の tabpanel）にもフォーカス
-        // リングを追加した（従来は `trigger` のみだった不足の是正）。
+        // `content`（tabindex="0" の tabpanel）にもフォーカスリングを付ける。
         let css = stylesheet();
         assert!(css.contains(r#"[data-scope="tabs"][data-part="content"]:focus-visible {"#));
     }
@@ -1109,8 +1077,8 @@ mod tests {
 
     #[test]
     fn indicator_switches_border_side_for_vertical_orientation() {
-        // レビュー指摘是正（イシュー #2211）: vertical tabs で indicator の
-        // 下線が trigger 側の border-inline-end（縦の右側線）と矛盾した
+        // vertical tabs で indicator の
+        // 下線が trigger 側の border-inline-end （縦の右側線）と矛盾した
         // 向き（水平の下線）のまま残らないことを固定する。
         let css = stylesheet();
         assert!(css.contains(
@@ -1257,9 +1225,9 @@ mod tests {
 
     #[test]
     fn forced_colors_media_query_adds_border_to_enclosed_active_trigger() {
-        // イシュー #2039 codex-review 追補: forced-colors 下で box-shadow が
+        // forced-colors 下で box-shadow が
         // none に丸められても選択中 trigger を識別できるよう、Enclosed の
-        // active trigger にシステム色境界線を追加することを固定する
+        // active trigger にシステム色境界線を付けることを固定する
         // （`crate::status` と同型パターン）。
         let css = stylesheet();
         assert!(css.contains("@media (forced-colors: active)"));
@@ -1284,15 +1252,14 @@ mod tests {
 
     #[test]
     fn hover_bg_differs_between_line_and_enclosed_to_avoid_hiding_active_pill() {
-        // イシュー #2039 レビュー指摘: `trigger` base の hover 規則
+        // `trigger` base の hover 規則
         // （`@media (hover: hover)` 末尾集約、詳細度に関わらず active state
         // より後に適用される）が固定値 `--fandhe-color-bg-muted` のままだと、
         // Enclosed の selected trigger（`--fandhe-tabs-trigger-active-
         // background: var(--fandhe-color-bg)`、白背景 + 影）を hover 時に
-        // list と同じ muted 背景で上書きし、選択解除されたように見える
-        // 不具合があった。custom property 化して Enclosed のみ
-        // `--fandhe-color-bg`（selected trigger と同色）を使うことで
-        // 解消したことを固定する。
+        // list と同じ muted 背景で上書きし、選択解除されたように見える。
+        // custom property 化して Enclosed のみ `--fandhe-color-bg`
+        // （selected trigger と同色）を使うことを固定する。
         let css = stylesheet();
         assert!(css.contains(
             "--fandhe-hover-bg: var(--fandhe-tabs-hover-bg, var(--fandhe-color-bg-muted));"

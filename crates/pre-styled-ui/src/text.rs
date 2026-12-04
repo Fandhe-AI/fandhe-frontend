@@ -1,7 +1,7 @@
 //! Text（イシュー #771）: 単一 recipe styled 部品。段落テキスト（`<p>`）を
 //! `size`/`weight`/`variant` の 3 軸で組み立てる。[`crate::heading`](mod@crate::heading) と対に
 //! なる本文向け静的部品（headless 状態機械を要しない、badge/skeleton と
-//! 同型）。`variant`（plain/muted）はイシュー #2055 で追加した。
+//! 同型）。
 //!
 //! # 呼び出し側の名前衝突に関する注意
 //!
@@ -30,8 +30,7 @@
 //! `site/assets/site.css`（`.docs-content` 配下の `h1`-`h3`/`p`/`ul`/`ol`/
 //! `blockquote` 規則）が既に担っており、本イシューはこの既存機構を置き換え
 //! ない（`docs/design/component-coverage-map.md` prose.md 行の役割分担の
-//! 根拠。同行の区分はイシュー #1676 で「保留」へ変更したが役割分担は
-//! 不変）。両者の役割は次のように分かれる:
+//! 根拠。同行の区分は「保留」だが役割分担は不変）。両者の役割は次のように分かれる:
 //!
 //! - `site.css` の `.docs-content` 規則: Markdown から生成した記事本文全体へ
 //!   無条件にカスケード適用する、docs サイト固有の骨格スタイル
@@ -50,31 +49,25 @@
 //! `docs/design/reference-screenshots/{chakra,radixt}-text-*.png`）:
 //!
 //! - **サイズ軸**: chakra の Text サイズ一覧スクショ（`chakra-text-2.png`）は
-//!   `xs` 相当の極小から大型見出し級までの広い段階を持つ。旧実装は
-//!   `xs`〜`xl` の 5 段階までしかなく、[`crate::heading`](mod@crate::heading) が既に持つ
-//!   `xl2`/`xl3`/`xl4`（[`crate::theme`] のテーマトークン `font-size-2xl`〜
-//!   `font-size-4xl` に対応）に相当する段が Text 側には欠落していた。本
-//!   イシューで [`TextSize::Xl2`]/[`TextSize::Xl3`]/[`TextSize::Xl4`] を
-//!   追加し、[`crate::heading`](mod@crate::heading) と同じくテーマトークン全 8 段
-//!   （`xs`〜`4xl`）を網羅する形にした。イシュー #2440 で
-//!   [`TextSize::Xl5`]/[`TextSize::Xl6`] を追加し、`xs`〜`6xl` の 10 段階を
-//!   網羅する形にした（chakra `7xl` のみテーマトークン非対応のため対象外。
-//!   [`crate::heading`](mod@crate::heading) のモジュール rustdoc「サイズトークンの推移」節と
-//!   同じ判断軸）。
+//!   `xs` 相当の極小から大型見出し級までの広い段階を持つ。[`TextSize`] は
+//!   [`crate::heading`](mod@crate::heading) と同じくテーマトークン `xs`〜`6xl` の
+//!   10 段階（[`TextSize::Xl2`]/[`TextSize::Xl3`]/[`TextSize::Xl4`]/
+//!   [`TextSize::Xl5`]/[`TextSize::Xl6`] は [`crate::theme`] の
+//!   `font-size-2xl`〜`font-size-6xl` に対応）を網羅する（chakra `7xl` のみ
+//!   テーマトークン非対応のため対象外。 [`crate::heading`](mod@crate::heading) の
+//!   モジュール rustdoc「サイズトークンの推移」節と同じ判断軸）。
 //! - **weight 軸**: chakra の Text はフォントウェイトのバリエーション
 //!   （`chakra-text-3.png` で通常〜太字までの複数段を確認）を持ち、
 //!   Radix Themes の Text も `weight` prop（light/regular/medium/bold）を
-//!   持つ。旧実装は weight 軸を持たず、常に本文の font-weight を継承する
-//!   のみだった。[`crate::theme`] は `font-weight-normal`/`-medium`/
+//!   持つ。[`crate::theme`] は `font-weight-normal`/`-medium`/
 //!   `-semibold`/`-bold` の 4 トークンを既に持つため、トークン新設なしで
 //!   [`TextWeight`] 軸（`Normal`/`Medium`/`Semibold`/`Bold`。値名は
 //!   参照サイトの `light`/`regular` ではなく本リポジトリ既存のトークン
-//!   語彙に合わせる）を追加した。既定は `Normal`（両サイトの既定と一致）。
+//!   語彙に合わせる）を持つ。既定は `Normal`（両サイトの既定と一致）。
 //! - **バリアント軸**: 両サイト共に Text へ `variant`（solid/subtle 等）
-//!   prop を持たない（イシュー #2055 で shadcn/ui との突合前の記述）。
-//!   イシュー #2055 で `variant` 軸（[`TextVariant::Plain`]〔既定〕/
-//!   [`TextVariant::Muted`]）を追加した。詳細は本ファイル末尾の
-//!   「イシュー #2055 の shadcn/ui 突合（7 軸）」節参照。
+//!   prop を持たない。本部品は shadcn/ui との突合で `variant` 軸
+//!   （[`TextVariant::Plain`]〔既定〕/[`TextVariant::Muted`]）を持つ。詳細は
+//!   本ファイル末尾の「イシュー #2055 の shadcn/ui 突合（7 軸）」節参照。
 //! - **色**: 両サイト共に前景色を継承する中立部品として実装されており、
 //!   `colorPalette` 相当の軸を持たない。当部品も一致（前節「colorPalette
 //!   軸を持たない理由」参照）。
@@ -109,17 +102,17 @@
 //! 従い突合した結果は次のとおり。
 //!
 //! - **補完した点**: `lead`/`muted` プリセットが持つ「前景色の muted 化」
-//!   （Tailwind の `text-muted-foreground`）が本部品に欠落していた。
-//!   [`TextVariant::Muted`]（`color: var(--fandhe-color-fg-muted)`。
-//!   新規トークン追加なし・既存 `fg-muted` を使用）を追加して補完した。
-//!   `large`（`text-lg font-semibold`）・`small`（`text-sm font-medium`）は
-//!   既存の `size`/`weight` 軸の合成で再現可能であり、欠落なし。
+//!   （Tailwind の `text-muted-foreground`）を [`TextVariant::Muted`]
+//!   （`color: var(--fandhe-color-fg-muted)`。新規トークン追加なし・既存
+//!   `fg-muted` を使用）で補完する。`large`（`text-lg font-semibold`）・
+//!   `small`（`text-sm font-medium`）は既存の `size`/`weight` 軸の合成で
+//!   再現可能であり、欠落なし。
 //! - **参照競合の判定**: `p` の行間（shadcn `leading-7`）・段落間余白
 //!   （shadcn `mt-6`）は chakra-ui / Radix Themes 基準の既存値
 //!   （`line-height: 1.5`、`margin: 0`）を維持する。純追加原則により
 //!   既存 golden をバイト同一に保つため。`small` 相当（`size=Sm`）の行間も
 //!   同じ理由で既存値（1.45）を維持し、shadcn の `leading-none` は採らない。
-//!   muted 前景色は新規追加分のため shadcn-ui の構成（前景色の muted 化）を
+//!   muted 前景色は純追加分のため shadcn-ui の構成（前景色の muted 化）を
 //!   採用できる（色味そのもの・oklch 値は合わせない、トークン参照のみ）。
 //! - **意図的非採用**: `lead`/`large`/`small`/`muted` のプリセット名を
 //!   enum 値として持ち込まない（名称は既存語彙 `plain`/`muted` に揃える。
@@ -130,7 +123,7 @@
 //!   （前節「align / trim / truncate / wrap / `as` prop 相当」の判断を維持）。
 //! - **状態・アクセシビリティ**: shadcn Typography も静的要素であり
 //!   `data-*` 状態・フォーカス・hover・disabled・transition を持たない
-//!   （#1442 の結論を維持。headless-ui 側への切り出し事項なし）。
+//!   （headless-ui 側への切り出し事項なし）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -229,10 +222,10 @@ impl VariantValue for TextWeight {
     }
 }
 
-/// Text の前景色 variant（イシュー #2055 で追加。モジュール rustdoc
+/// Text の前景色 variant（モジュール rustdoc
 /// 「イシュー #2055 の shadcn/ui 突合（7 軸）」節参照）。既定 `Plain` は
 /// CSS 上の色宣言を持たない（クラス自体は他軸と同じく常に付与されるが、
-/// `color` 宣言を登録しない。PR #2242 codex-review 指摘: 既定を
+/// `color` 宣言を登録しない。既定を
 /// `color: inherit` の明示宣言にすると、詳細度の関係で利用者が
 /// `p { color: red }` 等の外側カスケードで指定した色を上書きしてしまい、
 /// `docs/design/shadcn-reference-adoption-policy.md` §8 の純追加方針
