@@ -92,7 +92,7 @@ pub const TEXT_REVEAL_CSS: &str = concat!(
     "  overflow: hidden;\n",
     "  clip: rect(0, 0, 0, 0);\n",
     "  white-space: nowrap;\n",
-    // Bugbot 指摘是正: `overflow-wrap: break-word` を持つ祖先（例: card）
+    // `overflow-wrap: break-word` を持つ祖先（例: card）
     // 内にこの visually-hidden span が置かれた場合、リセットが無いと
     // `overflow-wrap` を継承し、一部の支援技術が単語境界ではなく任意の
     // 文字位置で改行可能とみなして 1 文字ずつ読み上げる可能性がある。
@@ -100,14 +100,13 @@ pub const TEXT_REVEAL_CSS: &str = concat!(
     "  overflow-wrap: normal;\n",
     "  border: 0;\n",
     "}\n",
-    // codex-review P1 是正: 空白を含まない CJK 文章は 1 単語全体がここへ
-    // 収まるため（`split_whitespace` は CJK に語間空白がなく分割しない）、
-    // かつて `white-space: nowrap` を持たせていたが、これは折り返し不能な
-    // 1 要素になり狭い画面ではみ出す原因だった。`nowrap` を持たないため
-    // 内部の [`UNIT_CLASS`] span 列は下位の文字（UAX #14 の行分割規則）に
-    // 従って通常どおり折り返す。ラテン語の 1 単語（内部に空白を含まない）
-    // はこの規則上もともと語中で改行されないため `nowrap` 除去による
-    // 副作用はない。
+    // 空白を含まない CJK 文章は 1 単語全体がここへ収まる
+    // （`split_whitespace` は CJK に語間空白がなく分割しない）。
+    // `white-space: nowrap` を持たせると折り返し不能な 1 要素になり狭い
+    // 画面ではみ出すため持たせない。内部の [`UNIT_CLASS`] span 列は下位の
+    // 文字（UAX #14 の行分割規則）に従って通常どおり折り返す。ラテン語の
+    // 1 単語（内部に空白を含まない）はこの規則上もともと語中で改行
+    // されないため、`nowrap` が無くても副作用はない。
     ".fd-text-reveal__word {\n",
     "  display: inline-block;\n",
     "}\n",
@@ -158,11 +157,10 @@ fn sr_span(content: &str) -> Node {
 /// 既知の簡略化——upgrade path: `unicode-segmentation` crate 導入、依存
 /// 追加はユーザー承認事項のため本 PR では見送る）。
 ///
-/// codex-review P1 指摘是正: 日本語の結合濁点・半濁点
-/// （U+3099/U+309A、例: `chars("か\u{3099}")` の「か」+ 濁点が
-/// 基底文字と別々の [`UNIT_CLASS`] span に分かれ、アニメーション終了後・
-/// `prefers-reduced-motion: reduce` 下でも「が」の字形へ復元されなかった）
-/// を追加した。
+/// 日本語の結合濁点・半濁点（U+3099/U+309A、例: `chars("か\u{3099}")`）も
+/// 対象にする。含めないと「か」+ 濁点が基底文字と別々の [`UNIT_CLASS`] span に
+/// 分かれ、アニメーション終了後・ `prefers-reduced-motion: reduce` 下でも
+/// 「が」の字形へ復元されない。
 fn combines_with_previous(c: char) -> bool {
     matches!(c,
         '\u{0300}'..='\u{036F}' // Combining Diacritical Marks
@@ -190,9 +188,9 @@ fn is_regional_indicator(c: char) -> bool {
 }
 
 /// `word` が [`combines_with_previous`]/ZWJ/地域指示記号のペアリングだけ
-/// では正しく分割できない複雑スクリプト（codex-review P1 指摘:
-/// デーヴァナーガリー等の結合文字、母音記号・ヴィラーマ・子音結合が
-/// span 境界をまたいで分断されアニメーション後も字形が戻らない）の
+/// では正しく分割できない複雑スクリプト（デーヴァナーガリー等の
+/// 結合文字、母音記号・ヴィラーマ・子音結合が span 境界をまたいで分断され
+/// アニメーション後も字形が戻らない）の
 /// 文字を含むか。該当する場合 [`grapheme_clusters`] は単語全体を安全側で
 /// 1 クラスタとして扱う（UAX #29 準拠の完全な実装は `unicode-segmentation`
 /// crate 導入を要し依存追加はユーザー承認事項のため見送り、モジュール doc
@@ -201,8 +199,7 @@ fn is_regional_indicator(c: char) -> bool {
 /// Jamo（子音・母音・終声が複数コードポイントへ分かれ
 /// [`combines_with_previous`] の「直前 1 文字への結合」モデルでは音節
 /// ブロックを再現できない）とヘブライ語の母音点・アクセント記号
-/// （codex-review P1 指摘: U+3099/U+309A 是正と同根の問題として指摘、
-/// [`combines_with_previous`] doc 参照）。
+/// （U+3099/U+309A と同根の問題、[`combines_with_previous`] doc 参照）。
 fn requires_complex_script_fallback(c: char) -> bool {
     matches!(c,
         '\u{0591}'..='\u{05C7}' // Hebrew（母音点・アクセント記号を含む）
@@ -233,17 +230,16 @@ fn requires_complex_script_fallback(c: char) -> bool {
 }
 
 /// `word` を `chars()`（Unicode スカラー値単位）ではなく grapheme cluster
-/// 近似単位へ分割する（codex-review P1 指摘: 結合文字・ZWJ 絵文字・地域
-/// 指示記号ペアが span 境界で分断されアニメーション後に見た目が戻らない
-/// 問題の是正）。[`requires_complex_script_fallback`] に該当する文字を
+/// 近似単位へ分割する（結合文字・ZWJ 絵文字・地域指示記号ペアが span
+/// 境界で分断されるとアニメーション後に見た目が戻らないため）。
+/// [`requires_complex_script_fallback`] に該当する文字を
 /// 含む場合は安全側で分割せず単語全体を 1 クラスタとして返す。それ以外は
 /// ZWJ シーケンス・結合分音記号・字形選択子・絵文字肌色修飾子・地域指示
 /// 記号ペアを直前のクラスタへ結合し、残りは 1 スカラー値 1 クラスタと
 /// する。
 ///
-/// codex-review P1 指摘・Bugbot 指摘（アラビア文字・タイ文字の欠落）を
-/// 受け、対象コードブロックへアラビア文字（連結字形/シェーピングを要する）・
-/// タイ文字（前置母音・結合記号を要する）を追加した。
+/// 対象コードブロックにはアラビア文字（連結字形/シェーピングを要する）・
+/// タイ文字（前置母音・結合記号を要する）も含む。
 fn grapheme_clusters(word: &str) -> Vec<&str> {
     if word.chars().any(requires_complex_script_fallback) {
         return vec![word];
@@ -510,9 +506,8 @@ mod tests {
         assert!(html.contains(r#"class="fd-text-reveal__units" aria-hidden="true""#));
     }
 
-    // codex-review P1 是正の回帰テスト: `chars()` が `.chars()`（Unicode
-    // スカラー値単位）で分割していた頃は、結合文字・ZWJ 絵文字が span
-    // 境界で分断されていた（`grapheme_clusters` 導入で解消）。
+    // 回帰テスト: `chars()` を Unicode スカラー値単位で分割すると、結合文字・
+    // ZWJ 絵文字が span 境界で分断される（`grapheme_clusters` で防ぐ）。
     #[test]
     fn grapheme_clusters_keeps_combining_mark_with_base_char() {
         // "é" を基底文字 "e" + combining acute accent (U+0301) で表現。
@@ -534,8 +529,7 @@ mod tests {
         assert_eq!(clusters, vec!["\u{1F44D}\u{1F3FB}", "x"]);
     }
 
-    // codex-review P1 是正の回帰テスト: 国旗絵文字（地域指示記号 2 個の
-    // ペア）が分断されていた問題の是正。
+    // 回帰テスト: 国旗絵文字（地域指示記号 2 個のペア）を分断しない。
     #[test]
     fn grapheme_clusters_pairs_regional_indicators_into_flag_emoji() {
         // 🇯🇵（U+1F1EF U+1F1F5）+ "x"。
@@ -555,10 +549,9 @@ mod tests {
         assert_eq!(clusters, vec![jp, us]);
     }
 
-    // codex-review P1 是正の回帰テスト: デーヴァナーガリー等、結合子音・
-    // 母音記号を持つ複雑スクリプトは安全側で単語全体を 1 クラスタへ
-    // フォールバックする（分割してアニメーション後に字形が戻らない事故を
-    // 避ける）。
+    // 回帰テスト: デーヴァナーガリー等、結合子音・母音記号を持つ複雑
+    // スクリプトは安全側で単語全体を 1 クラスタへフォールバックする
+    // （分割してアニメーション後に字形が戻らない事故を避ける）。
     #[test]
     fn grapheme_clusters_falls_back_to_whole_word_for_devanagari() {
         // "नमस्ते"（こんにちは）。
@@ -567,7 +560,7 @@ mod tests {
         assert_eq!(clusters, vec![word]);
     }
 
-    // codex-review P1 指摘: アラビア文字は連結字形（シェーピング）を持つ
+    // アラビア文字は連結字形（シェーピング）を持つ
     // ため、単語全体を 1 クラスタへフォールバックしないと分割された各
     // 文字がアニメーション後・reduced-motion 時も元の字形に戻らない。
     #[test]
@@ -578,9 +571,8 @@ mod tests {
         assert_eq!(clusters, vec![word]);
     }
 
-    // Bugbot 指摘: タイ文字ブロックが `requires_complex_script_fallback` から
-    // 欠落していた（前置母音・結合記号を持つため単語全体フォールバックが
-    // 必要）。
+    // タイ文字ブロックは前置母音・結合記号を持つため、
+    // `requires_complex_script_fallback` に含めて単語全体フォールバックにする。
     #[test]
     fn grapheme_clusters_falls_back_to_whole_word_for_thai() {
         // "สวัสดี"（こんにちは）。
@@ -589,10 +581,9 @@ mod tests {
         assert_eq!(clusters, vec![word]);
     }
 
-    // codex-review P1 指摘: `combines_with_previous` が結合濁点・半濁点
-    // （U+3099/U+309A）を含んでおらず、基底文字（例: "か"）と濁点が別々の
-    // クラスタに分かれ「が」の字形がアニメーション後・reduced-motion 時も
-    // 復元されなかった。
+    // `combines_with_previous` は結合濁点・半濁点（U+3099/U+309A）を含む。
+    // 含めないと基底文字（例: "か"）と濁点が別々のクラスタに分かれ、「が」の
+    // 字形がアニメーション後・reduced-motion 時も復元されない。
     #[test]
     fn grapheme_clusters_keeps_japanese_combining_voiced_mark_with_base_char() {
         // "か" + 結合濁点 → 見た目は「が」。
@@ -600,9 +591,9 @@ mod tests {
         assert_eq!(clusters, vec!["\u{304B}\u{3099}", "b"]);
     }
 
-    // 同 P1 指摘が同根の問題として挙げた分解形 Hangul（音節が複数 Jamo へ
-    // 分かれる）は `combines_with_previous` の「直前 1 文字への結合」
-    // モデルでは表現できないため、単語全体フォールバックで安全側にする。
+    // 分解形 Hangul（音節が複数 Jamo へ分かれる）は `combines_with_previous`
+    // の「直前 1 文字への結合」モデルでは表現できないため、
+    // 単語全体フォールバックで安全側にする。
     #[test]
     fn grapheme_clusters_falls_back_to_whole_word_for_decomposed_hangul() {
         // "한글" の分解形（Lead+Vowel+Trail の Jamo 列）。
@@ -611,8 +602,7 @@ mod tests {
         assert_eq!(clusters, vec![word]);
     }
 
-    // 同 P1 指摘が挙げたヘブライ語の結合記号（母音点）も単語全体
-    // フォールバックの対象とする。
+    // ヘブライ語の結合記号（母音点）も単語全体フォールバックの対象とする。
     #[test]
     fn grapheme_clusters_falls_back_to_whole_word_for_hebrew() {
         // "שָׁלוֹם"（こんにちは、母音点付き）。
@@ -631,7 +621,7 @@ mod tests {
         assert_eq!(html.matches(r#"class="fd-text-reveal__unit""#).count(), 2);
     }
 
-    // Bugbot 指摘是正の回帰: 空白なし CJK 文章は `fd-text-reveal__word` が
+    // 空白なし CJK 文章は `fd-text-reveal__word` が
     // `white-space: nowrap` を持たなくなったため、他の class は保つ。
     #[test]
     fn words_root_class_and_unit_class_present_for_cjk_without_spaces() {

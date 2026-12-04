@@ -1,6 +1,6 @@
-//! Tag（イシュー #768。イシュー #1573 で参照サイト基準（chakra-ui）へ
-//! スタイル調整済み）: slot recipe styled 部品。ラベル・分類・除去可能な
-//! チップ表示のための root/label/close-trigger の 3 パーツで構成する。
+//! Tag（イシュー #768。参照サイト基準（chakra-ui）へスタイル調整済み）:
+//! slot recipe styled 部品。ラベル・分類・除去可能なチップ表示のための
+//! root/label/close-trigger の 3 パーツで構成する。
 //!
 //! [`crate::badge`](mod@crate::badge)（#550/#606/#1555）と同型の「pre-styled 層で anatomy を
 //! 直接宣言する単純 styled 部品」として実装する。chakra-ui v3 の Tag
@@ -19,24 +19,22 @@
 //! - **サイズ**: 共通 [`crate::recipe::Size`] の 5 段（Xs〜Xl、#1681 の
 //!   進行則）を維持する（badge/kbd/code と同じ判断。padding の生値の
 //!   トークン化は横断課題として据え置き）。
-//! - **バリアント**: [`TagVariant`] へ `Surface` を追加し 4 値へ拡張した
+//! - **バリアント**: [`TagVariant`] は `Surface` を含む 4 値
 //!   （[`crate::badge::BadgeVariant::Surface`]/
 //!   [`crate::button::ButtonVariant::Surface`] と同名）。既定は `Subtle`
-//!   を維持する（chakra 既定 `surface` へは意図的に合わせない。badge と
-//!   揃える判断）。
-//! - **色**: `Subtle`/`Outline` を旧 3 役割配色（中立色 + `--fandhe-palette`）
-//!   から [`crate::recipe::palette_scale_declarations`] 経由の 6 役割
-//!   palette へ移行した（badge #1555 と同一パターン）。新設 `Surface` は
-//!   `Subtle` の塗り + `Outline` の枠線。既定 palette は `Accent` を維持
-//!   する（chakra 既定 `gray` へは合わせない。badge と同じ理由: ステータス
+//!   （chakra 既定 `surface` へは意図的に合わせない。badge と揃える判断）。
+//! - **色**: `Subtle`/`Outline` は [`crate::recipe::palette_scale_declarations`]
+//!   経由の 6 役割 palette を使う（badge #1555 と同一パターン）。`Surface` は
+//!   `Subtle` の塗り + `Outline` の枠線。既定 palette は `Accent`
+//!   （chakra 既定 `gray` へは合わせない。badge と同じ理由: ステータス
 //!   表示系は中立色既定を採らない）。
-//! - **状態（`data-*`）**: 増減なし。disabled 概念は本 API に無く headless
+//! - **状態（`data-*`）**: disabled 概念は本 API に無く headless
 //!   も `data-disabled` を出さないため非適用（[`crate::tab_nav`]（#1541）
 //!   と同型の判断）。
 //! - **ダーク**: 追加宣言はすべてトークン参照のため
 //!   `write_dark_declarations` へ自動追従する。
-//! - **フォーカス**: close-trigger へ canonical フォーカスリング
-//!   （[`crate::recipe::focus_ring_declarations`]）を追加した。ただし
+//! - **フォーカス**: close-trigger に canonical フォーカスリング
+//!   （[`crate::recipe::focus_ring_declarations`]）を付ける。ただし
 //!   `Solid` variant では背景 = `--fandhe-palette` のため、リング色を
 //!   そのまま `--fandhe-palette` にすると背景と同化して見えなくなる。
 //!   `--fandhe-tag-close-ring-color`（variant ごとに `Solid` は
@@ -47,16 +45,16 @@
 //!   padding〔Md で 2px〕より外側リング〔幅 2px + オフセット 2px〕が
 //!   大きく root 外へはみ出すため）。root（`<span>`）は非フォーカス対象
 //!   のため付けない。
-//! - **余白・角丸・影**: base へ `line-height`/`white-space: nowrap`/
-//!   `font-variant-numeric: tabular-nums` を追加した（badge #1555 と同型）。
+//! - **余白・角丸・影**: base に `line-height`/`white-space: nowrap`/
+//!   `font-variant-numeric: tabular-nums` を持つ（badge #1555 と同型）。
 //!   close-trigger は tags_input `item-delete-trigger`（#1699）と同型の
-//!   固定 `1rem` 正方アイコンボタン化（`border-radius: var(--fandhe-radius-sm)`）。
+//!   固定 `1rem` 正方アイコンボタン（`border-radius: var(--fandhe-radius-sm)`）。
 //!   影は付けない。chakra の `user-select: none` はテキスト選択を妨げるため
 //!   採らない。
 //! - **hover / transition**: close-trigger は `cursor: pointer` を持つ
 //!   インタラクティブ slot のため、[`crate::recipe::hover_bg_muted`]/
 //!   [`crate::recipe::hover_surface_declarations`]/
-//!   [`crate::recipe::transition_declarations`]（#1425 規約）を追加した。
+//!   [`crate::recipe::transition_declarations`]（#1425 規約）を付ける。
 //!   root は表示専用のため付けない。
 //!
 //! **意図的に合わせない点**: chakra `plain` variant（最小サブセット方針、

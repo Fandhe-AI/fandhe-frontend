@@ -1,8 +1,8 @@
 //! styled Table（イシュー #767）: slot recipe 静的部品。root/header/body/
 //! footer/row/column-header/cell/row-header/caption/scroll-area の 10 パーツで
 //! `table`/`thead`/`tbody`/`tfoot`/`tr`/`th`/`td`/`th`/`caption`/`div`
-//! （`row-header` はイシュー #2825 で追加、下記「`row-header` パーツ」節。
-//! `scroll-area` は下記「`scroll-area` パーツ」節参照）の HTML 意味論を
+//! （`row-header` は下記「`row-header` パーツ」節、`scroll-area` は下記
+//! 「`scroll-area` パーツ」節参照）の HTML 意味論を
 //! そのまま尊重する（chakra-ui `data-display/table` 相当）。
 //!
 //! [`crate::card`]・[`crate::alert`] と同型の「状態機械を持たない静的
@@ -17,21 +17,19 @@
 //!
 //! [`crate::card`] と異なり 5 軸の variant を持つ（chakra-ui Table の
 //! `variant`/`size`/`interactive`/`stickyHeader` のうち `showColumnBorder`
-//! はスコープ外、下記参照。`stickyHeader` はイシュー #1571、`interactive`
-//! はイシュー #2052 で shadcn/ui との突合を経て実装した）:
+//! はスコープ外、下記参照）:
 //!
 //! - [`TableVariant`]: `Line`（既定、行ごとの下線区切り）/ `Outline`
 //!   （外枠 + 角丸）。参照サイトとの対応は chakra-ui `line`≈`Line` /
 //!   `outline`≈`Outline`、Radix Themes Table `ghost`≈`Line` /
-//!   `surface`≈`Outline`（イシュー #1572 実測。両参照サイトとも 2 語彙のみで
+//!   `surface`≈`Outline`（実測。両参照サイトとも 2 語彙のみで
 //!   本クレートの 2 variant に過不足がないため、新規 variant は追加しない）。
 //! - `size`（[`crate::recipe::Size`]）: セルの padding・font-size を切り替える
-//!   （padding は `--fandhe-space-*` トークン、イシュー #1572 で
-//!   リテラル値からトークン化した。font-size 写像は #1681 のまま）。
+//!   （padding は `--fandhe-space-*` トークン）。
 //! - `striped`（`bool`）: 縞模様表示。有効時は本文行の背景色を交互に変える。
 //! - `sticky_header`（`bool`）: 有効時、`column-header`（`th`）を
 //!   `position: sticky; top: 0` にする（下記「sticky ヘッダーの実装」節参照）。
-//! - `interactive`（`bool`、イシュー #2052）: 有効時、`row`（`thead`/`tbody`/
+//! - `interactive`（`bool`）: 有効時、`row`（`thead`/`tbody`/
 //!   `tfoot` いずれの行も含む）に `bg-muted` の hover 背景を付ける（下記
 //!   「`interactive` 軸（行 hover）」節参照）。
 //!
@@ -61,20 +59,18 @@
 //! # sticky ヘッダーの実装（イシュー #1571）
 //!
 //! `sticky_header` は `striped` と同型に常に `false`/`true` いずれかの
-//! クラスを `root` へ付与し（決定性維持）、root スコープへ
+//! クラスを `root` へ付与し、root スコープへ
 //! `--fandhe-table-header-position`（`static`/`sticky`）・
-//! `--fandhe-table-sticky-offset`（常に `0`）の 2 custom property を設定する。
-//! `column-header`（`th`）base 規則がこれを
-//! `position: var(--fandhe-table-header-position, static); top:
-//! var(--fandhe-table-sticky-offset, 0)` として消費する。
+//! `--fandhe-table-sticky-offset`（常に `0`）を設定する。`column-header`
+//! （`th`）base 規則が `position: var(--fandhe-table-header-position,
+//! static); top: var(--fandhe-table-sticky-offset, 0)` として消費する。
 //!
 //! `thead`/`tr`（`header`/`row` slot）ではなく `column-header`（`th`）へ
 //! `position: sticky` を置く理由: 表セルへの sticky 指定はブラウザ横断で
 //! 最も安定した適用対象である。chakra-ui は `tr` を対象にするが、
 //! [`crate::recipe::SlotRecipe`] は子孫セレクタ機構を持たず（本モジュール doc
-//! 「variant について」節参照）、`row` slot へ base 規則を追加すること自体が
-//! PR #811 の不変条件（`separate` border モデル下で `tr` への border が
-//! 無視される、上記「striped の実装」節と同じ制約源）と衝突しないよう
+//! 「variant について」節参照）、`separate` border モデル下では `tr` への
+//! border が無視される（`root` base 参照）ため、base 規則は
 //! `column-header`/`cell` に閉じる既存方針を踏襲する。
 //!
 //! sticky 時も `column-header` の `background: var(--fandhe-color-bg)`
@@ -82,21 +78,18 @@
 //! スクロールしてきた本文行が透けて見えてしまう。
 //!
 //! `z-index` は `var(--fandhe-z-index-docked, 10)` を使う（[`crate::theme`]
-//! の z-index スケール、イシュー #1423）。同スケールの `sticky`（1100）は
+//! の z-index スケール）。同スケールの `sticky`（1100）は
 //! dropdown/popover 帯を越える値であり、単なる「スクロール内で自身の位置に
 //! 留まる」sticky ヘッダーには強すぎるため採用しない。
 //!
-//! [`TableVariant::Outline`] の角丸クリップ（上記「Outline」variant 参照）は
-//! `overflow: hidden` ではなく `clip-path: inset(0 round
-//! var(--fandhe-radius-lg))` で行う（codex-review P1 是正、下記
+//! [`TableVariant::Outline`] の角丸クリップは `overflow: hidden` ではなく
+//! `clip-path: inset(0 round var(--fandhe-radius-lg))` で行う（下記
 //! 「`Outline` の角丸クリップに `overflow` を使わない理由」節参照）ため、
-//! `root` 自身をスクロールコンテナ化せず `sticky_header` は `Outline`
-//! でもページスクロールへ追従する。ただし `root` 自身がスクロール可能な
-//! コンテナ（`overflow-y: auto` 等のスクロール枠）に包まれていない限り、
-//! `sticky_header` はページ全体のスクロールでのみ効果を持つ（これは
-//! `position: sticky` 自体の一般的な性質であり `Outline`/`Line` を問わない）。
-//! スクロール枠との連携（chakra `ScrollArea` 相当）は下記「`scroll-area`
-//! パーツ」節（イシュー #1572）を参照。
+//! `sticky_header` は `Outline` でもページスクロールへ追従する。`root` 自身が
+//! スクロール枠に包まれていない限り、 `sticky_header` はページ全体の
+//! スクロールでのみ効果を持つ（`position: sticky` の一般的な性質で
+//! `Outline`/`Line` を問わない）。
+//! スクロール枠との連携は下記「`scroll-area` パーツ」節を参照。
 //!
 //! # `interactive` 軸（行 hover、イシュー #2052）
 //!
@@ -111,7 +104,9 @@
 //! `row` slot の [`crate::recipe::StateCondition::HoverExceptAttr`]
 //! （`"data-selected"`）規則が
 //! `background-image: linear-gradient(var(--fandhe-table-row-hover-bg),
-//! var(--fandhe-table-row-hover-bg))` を消費する。
+//! var(--fandhe-table-row-hover-bg))` を消費する。これにより選択行（下記
+//! 「`data-selected` 行状態」節）は hover で洗い流されない（[`crate::tree_view`]
+//! と同型）。
 //!
 //! **`background` shorthand ではなく `background-image` longhand を使う
 //! 理由**: [`crate::recipe::SlotRecipe`] は variant × state の複合条件を
@@ -119,15 +114,11 @@
 //! `@media (hover: hover)` へ specificity `(0,4,0)` で集約出力される。
 //! `background` shorthand で `transparent` を当てると、`striped: true` かつ
 //! `interactive: false` の偶数行（`:nth-child(even)`、`(0,3,0)`、`background`
-//! shorthand で縞を描画）が hover 時に縞を失ってしまう（既存出力への視覚的
-//! 回帰であり、`docs/design/shadcn-reference-adoption-policy.md` §8 の
-//! golden 純追加原則に反する）。`background-image` longhand は
-//! `background-color`（縞）の上に重ねて描画されるため、`Off`（`transparent`
-//! のグラデーション）では見た目が一切変わらず、`On` では縞・非縞を問わず
-//! `bg-muted` で塗り潰される。
-//!
-//! `HoverExceptAttr("data-selected")` により、選択行（下記「`data-selected`
-//! 行状態」節）は hover で洗い流されない（[`crate::tree_view`] と同型）。
+//! shorthand で縞を描画）が hover 時に縞を失う（既存出力への視覚的回帰であり、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8 の golden 純追加原則に
+//! 反する）。`background-image` longhand は `background-color`（縞）の上に
+//! 重ねて描画されるため、`Off`（`transparent` のグラデーション）では見た目が
+//! 一切変わらず、`On` では縞・非縞を問わず `bg-muted` で塗り潰される。
 //!
 //! `cursor: pointer` やトランジションは付けない（chakra `interactive` /
 //! shadcn/ui のいずれも持たない。クリック配線は呼び出し側の責務、
@@ -135,11 +126,11 @@
 //!
 //! **意図的な差分**: `row` slot は `thead`/`tbody`/`tfoot` いずれの行にも
 //! 使われる（[`crate::recipe::SlotRecipe`] は子孫セレクタを持たないため
-//! slot 単位でしか条件を切れない）。`column-header`（見出し行の `th`）は
-//! 不透明背景（`--fandhe-table-header-bg`）を持つため見出し行では hover が
-//! 視覚的に見えないが、`tfoot` の行では見える。chakra-ui `interactive` は
-//! body 行のみを対象にするため、この点は参照サイトからの意図的な差分である
-//! （子孫セレクタ機構を新設するコストに見合わないと判断した）。
+//! slot 単位でしか条件を切れない）。見出し行の `column-header`（`th`）は
+//! 不透明背景（`--fandhe-table-header-bg`）を持つため hover が見えないが、
+//! `tfoot` の行では見える。chakra-ui `interactive` は body 行のみを対象に
+//! するため参照サイトからの意図的な差分である（子孫セレクタ機構を新設する
+//! コストに見合わないと判断した）。
 //!
 //! # `data-selected` 行状態（イシュー #2052）
 //!
@@ -202,24 +193,21 @@
 //! # caption（イシュー #1572）
 //!
 //! chakra-ui Table の `Table.Caption`（`font-weight: medium`・`textStyle:
-//! xs`・既定 `captionSide: bottom`）を基準に是正した（Radix Themes
-//! Table は caption 相当を持たない）。`caption-side: bottom` は既存どおり
-//! 維持する（chakra 既定と一致し、`top` は参照側でも明示指定例のみ）。
-//! `text-align: inherit` を追加し、`<caption>` の UA 既定である中央揃えを
-//! 打ち消して `root` の `text-align: left`（`column-header` と同じ
-//! `inherit` パターン）に揃える。`caption-side`（top/bottom）の切り替え
-//! API は本イシューでは追加しない（下記「スコープ外」節参照）。
+//! xs`・既定 `captionSide: bottom`）を基準にする（Radix Themes Table は
+//! caption 相当を持たない）。`caption-side: bottom` は維持する（chakra 既定と
+//! 一致し、`top` は参照側でも明示指定例のみ）。 `text-align: inherit` で
+//! `<caption>` の UA 既定である中央揃えを打ち消し、`root` の
+//! `text-align: left`（`column-header` と同じ `inherit` パターン）に
+//! 揃える。`caption-side`（top/bottom）の切り替え API は追加しない
+//! （下記「スコープ外」節参照）。
 //!
 //! # `Outline` variant の行罫線・ヘッダー背景の是正（イシュー #1572）
 //!
-//! イシュー #1571 実装時点の `Outline` は `--fandhe-table-row-border: none`
-//! （行罫線なし）・ヘッダー背景を `Line` と共通の `bg` としていたが、
-//! chakra-ui `outline`（行罫線維持・`bg.subtle` 相当のヘッダー背景）・
-//! Radix Themes `surface`（行罫線維持・panel 系のヘッダー背景）のいずれとも
-//! 一致しなかった。本イシューで `Outline` の行罫線を `Line` と同値
-//! （`1px solid var(--fandhe-color-border-muted)`）へ戻し、ヘッダー背景を
-//! `column-header` base が消費する `--fandhe-table-header-bg` custom
-//! property（`Line` は `var(--fandhe-color-bg)`、`Outline` は
+//! `Outline` の行罫線は `Line` と同値（`1px solid var(--fandhe-color-border-muted)`）
+//! とし、chakra-ui `outline`（行罫線維持・`bg.subtle` 相当のヘッダー背景）・
+//! Radix Themes `surface`（行罫線維持・panel 系のヘッダー背景）に揃える。
+//! ヘッダー背景は `column-header` base が消費する `--fandhe-table-header-bg`
+//! custom property（`Line` は `var(--fandhe-color-bg)`、`Outline` は
 //! `var(--fandhe-color-bg-subtle)`）で variant ごとに切り替える。
 //!
 //! 行罫線を維持すると、`Outline` の外枠下端と body 最終行の `cell`
@@ -227,7 +215,7 @@
 //! last-row-border` custom property（`Line` はリテラル `1px solid
 //! var(--fandhe-color-border-muted)`〔`--fandhe-table-row-border` と同値だが
 //! `var()` を介した循環参照を避けるためリテラルで独立させる〕、`Outline` は
-//! `none`）を新設し、`row` slot の [`crate::recipe::StateCondition::LastChild`]
+//! `none`）を設け、`row` slot の [`crate::recipe::StateCondition::LastChild`]
 //! 規則が `--fandhe-table-row-border` をこの値で上書きする（`cell` の
 //! `border-bottom` は継承で消費、`SlotRecipe` が子孫セレクタを持たない
 //! 制約下での既存パターン、上記「variant について」節参照）。
@@ -242,13 +230,12 @@
 //! # `scroll-area` パーツ（chakra `Table.ScrollArea` 相当、イシュー #1572）
 //!
 //! [`scroll_area`] は headless-ui に対応物を持たない pre-styled-ui 専用
-//! パーツで、[`crate::steps::body`]（PR #1814）と同型の判断（状態機械を
-//! 伴わないグルーピング div は headless 側に anatomy を新設せず
-//! pre-styled-ui 側で完結させる）を踏襲する。`crate::scroll_area`
-//! （headless ScrollArea ラッパー、`data-state` 等を持つ状態機械付き
-//! パーツ）は使わない。chakra `Table.ScrollArea` 自体が状態を持たない素の
-//! `overflow: auto` ボックスであり、本パーツも状態を持たないため
-//! （利用側が別途 `crate::scroll_area` で包む構成も引き続き可能）。
+//! パーツで、[`crate::steps::body`] と同型の判断（状態機械を伴わない
+//! グルーピング div は headless 側に anatomy を新設せず pre-styled-ui 側で
+//! 完結させる）を踏襲する。`crate::scroll_area`（状態機械付きの headless
+//! ScrollArea ラッパー）は使わない。chakra `Table.ScrollArea` 自体が状態を
+//! 持たない素の `overflow: auto` ボックスであり、本パーツも状態を持たない
+//! ため（利用側が別途 `crate::scroll_area` で包む構成も可能）。
 //!
 //! `overflow: auto` によりスクロールコンテナ化する（`root` の `Outline`
 //! クリップが `overflow` ではなく `clip-path` を使う理由〔上記
@@ -272,18 +259,16 @@
 //! `aria-label` を渡した場合や、キーボードでスクロール可能な要素として
 //! ブラウザが自動的に focusable にする場合〔Chromium 等〕にリングが出る）。
 //!
-//! # `Outline` の角丸クリップに `overflow` を使わない理由（イシュー #1571
-//! codex-review P1 是正）
+//! # `Outline` の角丸クリップに `overflow` を使わない理由
 //!
-//! 当初 `Outline` variant の `root` は角丸クリップに `overflow: hidden` を
-//! 使っていた。しかし CSS 仕様上、`overflow` を `visible` 以外の値にする
-//! 要素は自動的に「スクロールコンテナ」となり、`position: sticky` の
-//! 子孫にとって最も近い祖先スクロールコンテナとして扱われる。`root`
+//! `overflow` を `visible` 以外の値にする要素は CSS 仕様上自動的に
+//! 「スクロールコンテナ」となり、`position: sticky` の子孫にとって最も近い
+//! 祖先スクロールコンテナとして扱われる。`root`
 //! （`<table>`）自身はコンテンツに合わせて伸びるだけで実際にはスクロール
-//! しないため、`column-header` の sticky 位置決めがこの祖先の
-//! スクロールポート基準に固定されてしまい、ページをスクロールしても
-//! `column-header` が追従しない（`root` 自身がスクロール可能なコンテナに
-//! 包まれる構成でしか効かない）という契約違反を起こしていた。
+//! しないため、角丸クリップに `overflow: hidden` を使うと `column-header` の
+//! sticky 位置決めがこの祖先のスクロールポート基準に固定され、ページを
+//! スクロールしても `column-header` が追従しない（`root` 自身がスクロール
+//! 可能なコンテナに包まれる構成でしか効かない）。
 //!
 //! `clip-path` は `overflow` プロパティを変更せずに描画結果だけを
 //! クリップするため、上記のスクロールコンテナ化を引き起こさない。
@@ -299,55 +284,49 @@
 //!   `docs/design/component-coverage-map.md` に位置づけているため chakra 基準
 //!   （`medium`）を採用し、Radix の `bold` は採らない。
 //! - **striped の偶奇**: chakra-ui は奇数行（`odd`）に縞模様を付けるが、本
-//!   クレートは #767 導入時からの偶数行（`even`、
+//!   クレートは偶数行（`even`、
 //!   [`crate::recipe::StateCondition::NthChildEven`]）を維持する。視覚上の
 //!   優劣が無い選択であり、`odd` 化には新しい `StateCondition` バリアントの
 //!   追加が必要になる（既存 `even` を消費している呼び出し側との互換性を
 //!   崩さない判断）。
-//! - **行・セルの hover/transition**: イシュー #2052 で `interactive`
-//!   variant（opt-in）を追加した（上記「`interactive` 軸（行 hover）」節
-//!   参照）。無条件 hover（shadcn/ui）は既存出力の視覚変更になるため
-//!   採らない。`cursor: pointer`・トランジションは付けない（chakra
-//!   `interactive`/shadcn/ui のいずれも持たない）。行は `button`/`a` の
-//!   ような操作可能ロールでもないため、`docs/design/
-//!   pre-styled-ui-interaction-visual-language.md`（インタラクション視覚
-//!   言語）が定義する「インタラクティブ slot」のフォーカスリング契約は
+//! - **行・セルの hover/transition**: `interactive` variant（opt-in）で
+//!   対応する（上記「`interactive` 軸（行 hover）」節参照）。無条件 hover
+//!   （shadcn/ui）は既存出力の視覚変更になるため採らない。`cursor: pointer`・
+//!   トランジションは付けない（chakra `interactive`/shadcn/ui のいずれも
+//!   持たない）。行は `button`/`a` のような操作可能ロールでもないため、
+//!   `docs/design/pre-styled-ui-interaction-visual-language.md`（インタラクション
+//!   視覚言語）が定義する「インタラクティブ slot」のフォーカスリング契約は
 //!   適用しない（セルはフォーカス対象にならない）。
-//! - **`data-selected` 状態属性**: イシュー #2052 で `row` slot の消費側
-//!   規則を追加した（上記「`data-selected` 行状態」節参照）。値は呼び出し側
-//!   が付与する共有語彙であり `table.rs` 自身は生産しない。
+//! - **`data-selected` 状態属性**: `row` slot の消費側規則を持つ（上記
+//!   「`data-selected` 行状態」節参照）。値は呼び出し側が付与する共有語彙で
+//!   あり `table.rs` 自身は生産しない。
 //! - **フッターの区切り線**: chakra-ui は `tfoot` に `border-top` を持つが、
 //!   `root` の `border-collapse: separate` モデル下では `tfoot`（`footer`
-//!   slot）への border 指定はブラウザに無視される（上記「cell」base の
-//!   PR #811 不変条件と同型）。body/footer の視覚的な区切りは body 最終行の
+//!   slot）への border 指定はブラウザに無視される（`cell` base と同じ
+//!   `separate` モデルの制約）。body/footer の視覚的な区切りは body 最終行の
 //!   `cell` が持つ `border-bottom` に委ねる。
 //! - **size の段階数**: chakra-ui は 3 段（`sm`/`md`/`lg`）、Radix Themes は
 //!   3 段（`1`/`2`/`3`）だが、本クレートは他の pre-styled-ui 部品と共通の
 //!   `size`（[`crate::recipe::Size`]、Xs〜Xl の 5 段）を使う（`docs/design/
-//!   pre-styled-ui-size-and-color-palette-axes.md` §3.1 の共通 enum 規約。
-//!   イシュー #1681/#1714 で追加済み、本イシューでは padding のトークン化
-//!   のみを行った）。
+//!   pre-styled-ui-size-and-color-palette-axes.md` §3.1 の共通 enum 規約）。
 //! - **`Outline` の背景・影**: Radix Themes `surface` は panel 系の背景色・
-//!   微弱な inset shadow を持つが、本クレートの `Outline` は既存どおり
-//!   `border` + `border-radius`（+ 本イシューで追加した `--fandhe-table-
-//!   header-bg`）のみで、root 全体への背景・box-shadow は追加しない
+//!   微弱な inset shadow を持つが、本クレートの `Outline` は
+//!   `border` + `border-radius`（+ `--fandhe-table-header-bg`）のみで、
+//!   root 全体への背景・box-shadow は追加しない
 //!   （chakra `outline` が背景・影を持たないことを優先した判断）。
-//! - **shadcn/ui の `footer` 背景（`bg-muted/50`）・`border-top`**（イシュー
-//!   #2052）: `root` の `border-collapse: separate` モデル下では `tfoot`
-//!   （`footer` slot）への border 指定はブラウザに無視される（上記
-//!   「フッターの区切り線」項と同じ制約）。背景色の追加は既存 `footer`
-//!   base 規則（`font-weight` のみ）の変更になり golden 純追加原則に反する
-//!   ため見送る。
-//! - **shadcn/ui の caption サイズ（`text-sm`）・`mt-4`**（イシュー #2052）:
+//! - **shadcn/ui の `footer` 背景（`bg-muted/50`）・`border-top`**:
+//!   `border-top` は上記「フッターの区切り線」項と同じ制約でブラウザに
+//!   無視される。背景色の追加は既存 `footer` base 規則（`font-weight`
+//!   のみ）の変更になり golden 純追加原則に反するため見送る。
+//! - **shadcn/ui の caption サイズ（`text-sm`）・`mt-4`**:
 //!   本クレートの caption は chakra-ui 基準（`xs`/`medium`・
-//!   `padding: var(--fandhe-space-3) 0`、上記「caption」節）を #1572 で
-//!   確定済みであり、既存 `caption` base 規則の変更になるため合わせない。
-//! - **shadcn/ui の `whitespace-nowrap`**（イシュー #2052）: `cell`/
-//!   `column-header` へ追加すると既存の折り返し表示が変わる（既存 base
-//!   規則の変更）ため採らない。chakra-ui / Radix Themes も nowrap を既定に
-//!   持たない。
+//!   `padding: var(--fandhe-space-3) 0`、上記「caption」節）であり、
+//!   既存 `caption` base 規則の変更になるため合わせない。
+//! - **shadcn/ui の `whitespace-nowrap`**: `cell`/`column-header` へ追加
+//!   すると既存の折り返し表示が変わる（既存 base 規則の変更）ため採らない。
+//!   chakra-ui / Radix Themes も nowrap を既定に持たない。
 //! - **shadcn/ui の select 列余白調整（`[&:has([role=checkbox])]:pr-0`
-//!   相当）**（イシュー #2052）: `:has()` は
+//!   相当）**: `:has()` は
 //!   [`crate::recipe::StateCondition`] のいずれの variant にも対応する
 //!   ものがない（複合セレクタ機構は未実装）。専用 variant を追加する動機に
 //!   乏しく、Demo（下記 showcase 参照）では標準の `padding` のまま構成する。
@@ -357,9 +336,8 @@
 //! 機能比較表・料金表等、各行の見出し（例: 機能名）を持つ表で、行見出しを
 //! 通常の `cell`（`<td>`）へ置くと値セルとの意味論的な関連付けが失われ、
 //! スクリーンリーダー利用者が値セル間を移動した際に列見出ししか読み上げ
-//! られず「どの行の値か」判別できない
-//! （`crates/docs-site/src/blocks/marketing/comparison/comparison_table.rs`
-//! の codex-review P1 指摘、AGENTS.md の UI 部品アクセシビリティ責務）。
+//! られず「どの行の値か」判別できない（AGENTS.md の UI 部品アクセシビリティ
+//! 責務）。
 //! [`column_header`] が列見出しの意味論（`scope="col"`）を既定で担保するのと
 //! 対称に、本関数は行見出しの意味論（`scope="row"`）を既定で担保する。
 //!
@@ -367,12 +345,10 @@
 //! `font-variant-numeric`）に加え、`<th>` の UA 既定（中央揃え・太字）を
 //! 打ち消す `text-align: inherit`（[`column_header`] と同じ「`inherit`
 //! パターン」、上記「caption」節参照）・`font-weight: var(--fandhe-font-
-//! font-weight-normal)` を持つ。行見出しを強調したい呼び出し側は
-//! `column-header` の `font-weight: medium` を流用せず、`row-header` 自身の
-//! 見た目（値セルと同じ通常太さ）を意図的な既定値とし、強調が必要な場合は
-//! 呼び出し側の CSS フックへ委ねる（[`column_header`] と異なり見出し行専用
-//! の不透明背景・sticky 対応は持たない静的パーツ、上記「sticky ヘッダーの
-//! 実装」節の対象外）。
+//! font-weight-normal)` を持つ。値セルと同じ通常太さを意図的な既定値とし、
+//! 強調が必要な場合は呼び出し側の CSS フックへ委ねる（[`column_header`] と
+//! 異なり見出し行専用の不透明背景・sticky 対応は持たない静的パーツ、上記
+//! 「sticky ヘッダーの実装」節の対象外）。
 //!
 //! `data-align` state 規則（上記「`data-align` セル整列」節）は `cell`/
 //! `column-header` の 2 slot のみに登録済みで、`row-header` へは追加しない
@@ -400,10 +376,7 @@
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
 //! - chakra-ui の `showColumnBorder`・`ColumnGroup`（`colgroup`/`col`）は
-//!   スコープ外（PR 本文に記録）。`stickyHeader` はイシュー #1571・
-//!   `ScrollArea` 連携（[`scroll_area`]）はイシュー #1572・`interactive`/
-//!   `data-selected`/`data-align` はイシュー #2052 で実装済み（上記各節
-//!   参照）。
+//!   スコープ外。
 //! - `caption-side`（top/bottom）の切り替え API・[`scroll_area`] への
 //!   `border`/`border-radius` 付与オプションは、必要になった時点で純追加で
 //!   対応する（上記「caption」節・「`scroll-area` パーツ」節参照）。
@@ -437,12 +410,11 @@ const SLOTS: &[&str] = &[
     "row",
     "column-header",
     "cell",
-    // イシュー #2825 codex-review P1 是正: 機能名等の行見出しセルを `<td>`
-    // ではなく `<th scope="row">` で出力できるようにする専用パーツ
-    // （下記「`row-header` パーツ」節参照）。
+    // 機能名等の行見出しセルを `<td>` ではなく `<th scope="row">` で出力
+    // する専用パーツ（モジュール doc「`row-header` パーツ」節参照）。
     "row-header",
     "caption",
-    // イシュー #1572: chakra `Table.ScrollArea` 相当のスクロール枠。
+    // chakra `Table.ScrollArea` 相当のスクロール枠。
     // 状態を持たない静的パーツで headless-ui に対応物はない
     // （上記モジュール doc「`scroll-area` パーツ」節参照）。
     "scroll-area",
@@ -631,15 +603,15 @@ fn recipe() -> SlotRecipe {
                 decl("width", "100%"),
                 // `border-collapse: collapse` だと `Outline` variant の
                 // `border-radius` がブラウザにより無視される（角丸が効かない）ため、
-                // `separate` + `border-spacing: 0` を既定にする（イシュー #767
-                // PR #811 Bugbot 指摘）。`separate` でもセル間に境界線の重複は
-                // 発生しない（`cell`/`column-header` は `border-bottom` のみを
-                // 使い、隣接セル間の縦境界線を持たないため見た目に影響しない）。
+                // `separate` + `border-spacing: 0` を既定にする。`separate` でも
+                // セル間に境界線の重複は発生しない（`cell`/`column-header` は
+                // `border-bottom` のみを使い、隣接セル間の縦境界線を持たないため
+                // 見た目に影響しない）。
                 // 注意: `separate` モデルでは `row`（`tr`）への border 指定は
                 // ブラウザに無視される（CSS 表モデル仕様上、border の対象は
                 // table と cell のみ）。そのため Line variant の行区切り線は
                 // `row` ではなく `cell`/`column-header` 側に持たせている
-                // （下記 `cell` base 参照、PR #811 Bugbot 追加指摘で是正）。
+                // （下記 `cell` base 参照）。
                 decl("border-collapse", "separate"),
                 decl("border-spacing", "0"),
                 decl("text-align", "left"),
@@ -679,9 +651,8 @@ fn recipe() -> SlotRecipe {
                 // 不採用、モジュール doc「意図的に参照サイトへ合わせなかった
                 // 点」節参照）。
                 decl("font-weight", "var(--fandhe-font-font-weight-medium)"),
-                // イシュー #1571: 見出しテキストの色を明示する（chakra-ui /
-                // Radix Themes とも既定の `fg` トークンで統一しており、
-                // 従来は `color` を宣言せずブラウザ既定色に委ねていた）。
+                // 見出しテキストの色を明示する（chakra-ui / Radix Themes とも
+                // 既定の `fg` トークンで統一している）。
                 decl("color", "var(--fandhe-color-fg)"),
                 decl("text-align", "inherit"),
                 // イシュー #1571: chakra-ui / Radix Themes とも 1px であり
@@ -726,13 +697,12 @@ fn recipe() -> SlotRecipe {
                     "var(--fandhe-table-font-size, var(--fandhe-font-font-size-sm))",
                 ),
                 // `root` の `border-collapse: separate`（Outline variant の
-                // `border-radius` 対応、直前コミットで導入）下では、CSS の
+                // `border-radius` 対応）下では、CSS の
                 // テーブルモデル仕様上 `tr`（`row` スロット）への border は
                 // 描画されない（separate モデルでは table と cell のみが
                 // border の対象）。そのため Line variant の行区切り線は
                 // `row` ではなくここ（`td`/`th` にあたる `cell`/
-                // `column-header` スロット）へ持たせる（イシュー #767
-                // PR #811 Bugbot 指摘）。
+                // `column-header` スロット）へ持たせる。
                 decl("border-bottom", "var(--fandhe-table-row-border, none)"),
                 // イシュー #1571: column-header と同じ理由で数値列の桁揃え
                 // を追加する。
@@ -764,11 +734,11 @@ fn recipe() -> SlotRecipe {
         .base(
             "footer",
             vec![
-                // イシュー #1571: chakra-ui `tfoot` の `font-weight: medium`
+                // chakra-ui `tfoot` の `font-weight: medium`
                 // 相当。border は付けない（`root` の `border-collapse:
                 // separate` モデル下では `tfoot`〔footer slot〕への border
-                // 指定はブラウザに無視される、上記 `cell` base の PR #811
-                // 不変条件と同型。body/footer の区切りは body 最終行の
+                // 指定はブラウザに無視される、上記 `cell` base と同じ
+                // 不変条件。body/footer の区切りは body 最終行の
                 // `cell` が持つ `border-bottom` に委ねる）。
                 decl("font-weight", "var(--fandhe-font-font-weight-medium)"),
             ],
@@ -829,16 +799,14 @@ fn recipe() -> SlotRecipe {
                 // `root` の `border-radius` に追従してクリップされない
                 // （`border-collapse: separate` 下では子孫が親の角丸の
                 // 外側にはみ出して矩形の角のまま描画される）。子孫の描画を
-                // 角丸内へ収める必要がある（イシュー #767 PR #811 Bugbot
-                // 指摘）。
+                // 角丸内へ収める必要がある。
                 //
-                // イシュー #1571 codex-review P1 是正: 当初 `overflow:
-                // hidden` を使っていたが、`overflow` を `visible` 以外に
+                // `overflow: hidden` は使わない。`overflow` を `visible` 以外に
                 // する宣言は CSS 仕様上その要素を `position: sticky` の
                 // 「最も近いスクロール祖先」に仕立ててしまい、`root`
                 // 自身はスクロールしない（コンテンツに追従して伸びるだけ）
                 // ため `sticky_header` がページスクロールに追従しなくなる
-                // （下記「sticky ヘッダーの実装」節参照）。`clip-path` は
+                // （モジュール doc「sticky ヘッダーの実装」節参照）。`clip-path` は
                 // `overflow` を変更せずに視覚的なクリップだけを行うため
                 // スクロール祖先化を起こさず、`sticky_header` と共存できる
                 // （[`crate::rating_group`]/[`crate::stat`] が採用済みの
