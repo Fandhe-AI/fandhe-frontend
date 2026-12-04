@@ -1,155 +1,122 @@
-//! styled SegmentGroup（headless ラッパー、イシュー #743、親 #520/#545）。
+//! styled SegmentGroup（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::segment_group`（イシュー #743）の Indicator /
-//! Item / ItemControl / ItemText / ItemHiddenInput 5 anatomy パーツと
-//! [`fandhe_frontend_headless_ui::segment_group::SegmentGroup`] 状態機械を
-//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い
-//! 委譲の根拠・スコープ外事項は [`crate::radio_group`] の rustdoc と同じ
-//! 方針に従う。
+//! `fandhe_frontend_headless_ui::segment_group` の Indicator / Item / ItemControl / ItemText /
+//! ItemHiddenInput 5 anatomy パーツと
+//! [`fandhe_frontend_headless_ui::segment_group::SegmentGroup`] 状態機械をそのまま再エクスポート
+//! し、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外事項は
+//! [`crate::radio_group`] の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由）
 //!
 //! 本モジュールは `size` variant クラス付与のため styled `root`
-//! （[`crate::radio_group::root`]・[`crate::number_input::root`] と同型）を
-//! 本モジュールで再定義する。headless 自由関数 `root` と名前衝突するため、
-//! `pub use ...::*` ではなく必要な識別子（[`item`]/[`item_control`]/
-//! [`item_text`]/[`item_hidden_input`]/[`indicator`]/[`SegmentGroup`]/
-//! [`DATA_STATE_CHECKED`]/[`DATA_STATE_UNCHECKED`]）のみを選択的に
-//! 再エクスポートする。
+//! （[`crate::radio_group::root`]・[`crate::number_input::root`] と同型）を再定義する。headless
+//! 自由関数 `root` と名前衝突するため、 `pub use ...::*` ではなく必要な識別子
+//! （[`item`]/[`item_control`]/[`item_text`]/[`item_hidden_input`]/[`indicator`]/[`SegmentGroup`]/
+//! [`DATA_STATE_CHECKED`]/[`DATA_STATE_UNCHECKED`]）のみを選択的に再エクスポートする。
 //!
-//! [`SegmentGroup`] 状態機械は inherent `root()` を持たない（item/indicator
-//! 系メソッドのみ、`crates/headless-ui/src/segment_group.rs` 参照）ため、
-//! [`crate::radio_group`] の `RadioGroup` 再エクスポートと同じ根拠で、
-//! そのまま再エクスポートしても未スタイル root の静かな適用漏れは発生しない。
+//! [`SegmentGroup`] 状態機械は inherent `root()` を持たない（item/indicator 系メソッドのみ、
+//! `crates/headless-ui/src/segment_group.rs` 参照）ため、 [`crate::radio_group`] の `RadioGroup`
+//! 再エクスポートと同じ根拠で、そのまま再エクスポートしても未スタイル root の静かな適用漏れは
+//! 発生しない。
 //!
 //! # item-hidden-input の視覚的非表示化（[`crate::radio_group`] と同じ責務分担）
 //!
-//! headless 層はネイティブ `<input type="radio">` に `type`/`value`/`name`/
-//! `checked`/`disabled`/`data-state` のみを設定し、視覚的な非表示化は行わない
-//! 契約になっている。本モジュールが visually-hidden パターン（`position:
-//! absolute` + 1px クリップ、[`crate::radio_group`] の `item-hidden-input`
-//! 規則と同一の 9 宣言）で覆い隠し、`item-control` をカスタムセグメント枠と
-//! して描画する。フォーム送信・キーボード操作・グループ内排他選択はネイティブ
-//! semantics のまま維持される（headless 側モジュール doc 参照）。
+//! headless 層はネイティブ `<input type="radio">` に `type`/`value`/`name`/`checked`/
+//! `disabled`/`data-state` のみを設定し、視覚的な非表示化は行わない契約になっている。本モジュール
+//! が visually-hidden パターン（`position: absolute` + 1px クリップ、[`crate::radio_group`] の
+//! `item-hidden-input` 規則と同一の 9 宣言）で覆い隠し、`item-control` をカスタムセグメント枠
+//! として描画する。フォーム送信・キーボード操作・グループ内排他選択はネイティブ semantics のまま
+//! 維持される（headless 側モジュール doc 参照）。
 //!
 //! # Indicator の位置表現とスタイル連動（イシュー #1498 で幾何を是正）
 //!
 //! [`fandhe_frontend_headless_ui::segment_group::indicator`] が出力する
-//! `--fandhe-segment-group-index`/`--fandhe-segment-group-count` CSS 変数を
-//! 前提に、等幅セグメントの
+//! `--fandhe-segment-group-index`/`--fandhe-segment-group-count` CSS 変数を前提に、等幅セグメントの
 //! `width: calc((100% - 2 * space) / var(--fandhe-segment-group-count))` と
 //! `transform: translateX(calc(100% * var(--fandhe-segment-group-index)))`
-//! （`data-orientation="vertical"` のときは `height`/translateY の対称形）
-//! で位置を表現する。`translateX(100% * index)` は自身の幅を単位とする
-//! 移動量であり、幅が項目 1 個分の実寸（`(root 内側幅) / count`）と一致して
-//! はじめて `index` 番目の項目位置へ正しく到達する。イシュー #1498 以前の
-//! 式（`calc(100% / count - space)`）は幅が項目幅より `space` 分小さく、
-//! `count = 2` のときのみ偶然両者が一致し `count >= 3` で到達位置が徐々に
-//! ドリフトしていた（是正のみで CSS 変数名・セレクタは変更していない）。
-//! `indicator[data-state="unchecked"]`（未選択、headless 層が `style` 属性
-//! 自体を省略する状態）は `display: none` にして描画しない。移動アニメー
-//! ションは [`crate::recipe::transition_declarations`]（イシュー #1425）を
-//! 経由し、`Theme::to_css` の `prefers-reduced-motion: reduce` 一括無効化に
-//! 従う。
+//! （`data-orientation="vertical"` のときは `height`/translateY の対称形）で位置を表現する。
+//! `translateX(100% * index)` は自身の幅を単位とする移動量であり、幅が項目 1 個分の実寸
+//! （`(root 内側幅) / count`）と一致してはじめて `index` 番目の項目位置へ正しく到達する。
+//! `indicator[data-state="unchecked"]`（未選択、headless 層が `style` 属性自体を省略する状態）は
+//! `display: none` にして描画しない。移動アニメーションは
+//! [`crate::recipe::transition_declarations`] を経由し、`Theme::to_css` の
+//! `prefers-reduced-motion: reduce` 一括無効化に従う。
 //!
 //! # hover・フォーカスリング（イシュー #1425/#1424 の canonical 化）
 //!
 //! `item` は [`crate::recipe::hover_surface_declarations`] による面色変化を
-//! `StateCondition::HoverExcept("data-state", "checked")` で持つ（checked
-//! 項目は indicator が下に描画されているため、hover 面を重ねて見た目が
-//! 濁るのを避ける。disabled 項目の除外は `HoverExcept` 自体が行う）。
+//! `StateCondition::HoverExcept("data-state", "checked")` で持つ（checked 項目は indicator が
+//! 下に描画されているため、hover 面を重ねて見た目が濁るのを避ける。disabled 項目の除外は
+//! `HoverExcept` 自体が行う）。
 //!
-//! `item-hidden-input` を視覚的に隠すため、[`crate::radio_group`] と同じく
-//! `item`（`<label>`、input の祖先）へ `:focus-within` を当てる（no-JS
-//! フォールバック）。加えて headless 層の `data-focus-visible`（イシュー
-//! #709 の契約、`crates/headless-ui/src/data_attrs.rs` 参照）を `item-control`
-//! slot の状態規則として追加する（`fandhe-frontend-wasm-full` の focus 配線
-//! 接続は別イシューのスコープ、下記「本イシューのスコープ外」参照）。両者
-//! とも [`crate::recipe::focus_ring_declarations`]（イシュー #1424、`--fandhe-
+//! `item-hidden-input` を視覚的に隠すため、[`crate::radio_group`] と同じく `item`（`<label>`、
+//! input の祖先）へ `:focus-within` を当てる（no-JS フォールバック）。加えて headless 層の
+//! `data-focus-visible`（`crates/headless-ui/src/data_attrs.rs` 参照）を `item-control` slot の
+//! 状態規則として追加する（`fandhe-frontend-wasm-full` の focus 配線接続は別イシューのスコープ、
+//! 下記「本イシューのスコープ外」参照）。両者とも [`crate::recipe::focus_ring_declarations`]（`--fandhe-
 //! focus-ring-*`/`--fandhe-color-focus-ring` トークン経由）へ canonical 化
-//! した。`item-control` base は `display: contents` でありボックスを生成
-//! しないため、この slot への outline は現行実装では描画されない
-//! （canonical 化のみに留め、視覚的な主経路は `item` の `:focus-within` が
-//! 担う。ボックス化を伴う是正は本イシューのスコープ外とする）。
+//! している。`item-control` base は `display: contents` でありボックスを
+//! 生成しないため、この slot への outline は現行実装では描画されない（視覚的な主経路は
+//! `item` の `:focus-within` が担う。ボックス化を伴う是正は本イシューのスコープ外とする）。
 //!
 //! # `size` variant（`color-palette` 軸は非提供）
 //!
-//! `size`（[`Size`]）は `root` へのみクラスを付与し、`recipe` が登録する
-//! root スコープ custom property（`--fandhe-segment-group-font-size`/
-//! `-padding-block`/`-padding-inline`）経由でセグメントの寸法・文字サイズを
-//! 切り替える。`color-palette` 軸は提供しない（chakra-ui SegmentedControl の
-//! 既定が中立色であること、[`crate::number_input`] の「フォーム操作部品として
-//! `size` のみを対象とする」軸提供基準と同じ判断。選択状態は
-//! indicator の移動 + テキストの色の階層で表現する）。base/state 規則の `var()` には
-//! いずれも Md サイズ相当のフォールバック値を書き、styled `root` を経由しない
-//! headless 直接利用マークアップでも既定外観を維持する（fail-safe）。
+//! `size`（[`Size`]）は `root` へのみクラスを付与し、`recipe` が登録する root スコープ custom
+//! property（`--fandhe-segment-group-font-size`/`-padding-block`/`-padding-inline`）経由で
+//! セグメントの寸法・文字サイズを切り替える。`color-palette` 軸は提供しない（chakra-ui
+//! SegmentedControl の既定が中立色であること、[`crate::number_input`] の「フォーム操作部品として
+//! `size` のみを対象とする」軸提供基準と同じ判断。選択状態は indicator の移動 + テキストの色の
+//! 階層で表現する）。base/state 規則の `var()` にはいずれも Md サイズ相当のフォールバック値を書き、
+//! styled `root` を経由しない headless 直接利用マークアップでも既定外観を維持する（fail-safe）。
 //!
 //! # スタイル調整（イシュー #1499、親 #1497 分割 2/2）
 //!
-//! 分割 1/2（#1498）のインジケータ幾何是正に続き、残りの size /
-//! orientation バリアントと項目ラベル（item-text）の型階層を親イシュー
-//! #1497 の 7 軸チェックリストに沿って調整した。
+//! - **size バリアント**: [`crate::recipe::SlotRecipe::size_variants`]（`crate::radio_group`/
+//!   `crate::checkbox` と同型）で一括登録し、既定 `md` の設定漏れを構造的に防ぐ（規約は
+//!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4）。5 段の宣言値
+//!   （font-size / padding-block / padding-inline）は単調で 2px/4px 格子に載っている。
+//! - **項目ラベル（item-text）の型階層**: 未選択項目を `var(--fandhe-color-fg-muted)`、選択項目を
+//!   `var(--fandhe-color-fg)` の 2 段階とする（参照 3 サイト中 chakra-ui / Radix Themes は選択
+//!   項目を中立色で表現しており、accent 色採用は ark-ui のみ。「選択状態は indicator の移動 +
+//!   テキストの色の階層で表現する」という設計宣言とも整合する）。全項目へ
+//!   `font-weight: var(--fandhe-font-font-weight-medium)` を付与する（選択の強調は色差 +
+//!   indicator が担う）。 `line-height: var(--fandhe-font-line-height-normal)` と
+//!   `user-select: none`（`<label>` クリックでの選択トグルに伴う誤選択防止）は
+//!   [`crate::radio_group`]/[`crate::checkbox_group`] の item-text と同型。
+//! - **orientation**: vertical の CSS（root `flex-direction: column`・ indicator の translateY
+//!   対称形）は Indicator 節の幾何で成立している。
 //!
-//! - **size バリアントの一括登録化**: 5 連の
-//!   `.variant(Size::*, "root", ...)` + 末尾 `.default_variant(Size::Md)`
-//!   を [`crate::recipe::SlotRecipe::size_variants`]（イシュー #1424 の
-//!   共通生成手段、`crate::radio_group`/`crate::checkbox` と同型）へ
-//!   置換した。既定 `md` の設定漏れを構造的に防ぐ（規約は `docs/design/
-//!   pre-styled-ui-focus-ring-and-size-conventions.md` §4）。5 段の宣言値
-//!   （font-size / padding-block / padding-inline）は既に単調で 2px/4px
-//!   格子に載っており是正対象がないため現状維持とした。
-//! - **項目ラベル（item-text）の型階層**: 未選択項目を
-//!   `var(--fandhe-color-fg-muted)`、選択項目を `var(--fandhe-color-fg)`
-//!   の 2 段階へ是正した（参照 3 サイト中 chakra-ui / Radix Themes は
-//!   選択項目を中立色で表現しており、accent 色採用は ark-ui のみ。本節
-//!   冒頭「選択状態は indicator の移動 + テキストの色の階層で表現する」
-//!   という既存の設計宣言とも整合する）。あわせて生 `font-weight: 600`
-//!   リテラルを廃し、全項目へ `font-weight: var(--fandhe-font-font-weight-
-//!   medium)` を付与した（選択の強調は色差 + indicator が担う）。
-//!   `line-height: var(--fandhe-font-line-height-normal)` と
-//!   `user-select: none`（`<label>` クリックでの選択トグルに伴う誤選択
-//!   防止）は [`crate::radio_group`]/[`crate::checkbox_group`] の
-//!   item-text と同型で追加した。
-//! - **orientation**: vertical の CSS（root `flex-direction: column`・
-//!   indicator の translateY 対称形）は #1498 で成立済みのため変更して
-//!   いない。本イシューの担当は docs-site showcase での可視化に留まる。
+//! **本イシューで意図的に合わせなかった点**（`.claude/rules/code-comment-style.md`）:
 //!
-//! **本イシューで意図的に合わせなかった点**
-//! （`.claude/rules/code-comment-style.md`）:
-//!
-//! - **項目の等幅（`flex: 1`）を chakra の content-width に合わせない**:
-//!   indicator の CSS 変数幾何（`width = (root 内側幅) / count`・
-//!   `translateX(100% * index)`）が全項目等幅を前提とするため。
-//!   content-width 化は indicator 位置決めの再設計（JS 計測）を要し、
-//!   無 JS・決定的 SSR の設計前提と衝突する。
-//! - **size 5 段（xs〜xl）を chakra 4 段（xs〜lg）/ Radix Themes 3 段
-//!   （1〜3）に揃えない**: 本リポジトリの Forms 部品共通の 5 段語彙
-//!   （`pre-styled-ui-focus-ring-and-size-conventions.md` §4）を優先する。
-//! - **vertical orientation での項目テキスト左寄せ化は行わない**（中央
-//!   揃えを維持）: 参照サイトに明確な根拠が確認できなかったため。
+//! - **項目の等幅（`flex: 1`）を chakra の content-width に合わせない**: indicator の CSS 変数
+//!   幾何（`width = (root 内側幅) / count`・ `translateX(100% * index)`）が全項目等幅を前提と
+//!   するため。 content-width 化は indicator 位置決めの再設計（JS 計測）を要し、無 JS・決定的
+//!   SSR の設計前提と衝突する。
+//! - **size 5 段（xs〜xl）を chakra 4 段（xs〜lg）/ Radix Themes 3 段（1〜3）に揃えない**:
+//!   本リポジトリの Forms 部品共通の 5 段語彙（`pre-styled-ui-focus-ring-and-size-conventions.md`
+//!   §4）を優先する。
+//! - **vertical orientation での項目テキスト左寄せ化は行わない**（中央揃えを維持）: 参照サイトに
+//!   明確な根拠が確認できなかったため。
 //!
 //! # セキュリティ不変条件
 //!
-//! 本モジュールは headless 層の再エクスポートと静的 CSS 生成のみで構成され、
-//! `raw_html()` を使用しない。CSS 宣言値はすべてコンパイル時静的リテラルで
-//! あり、動的値（`value`/`name`/属性/children）へ CSS 値として流し込む経路
-//! を持たない（動的値は headless 層経由で `fandhe_frontend_core::render` の
-//! 既定エスケープを必ず通る、REQ-1）。styled `root` は `drop_class_attr`
-//! により呼び出し側の `class` を除去してから合成するため、`class` 属性は
-//! 常に単一（[`crate::radio_group::root`] と同型）。
+//! 本モジュールは headless 層の再エクスポートと静的 CSS 生成のみで構成され、 `raw_html()` を
+//! 使用しない。CSS 宣言値はすべてコンパイル時静的リテラルであり、動的値
+//! （`value`/`name`/属性/children）へ CSS 値として流し込む経路を持たない（動的値は headless 層
+//! 経由で `fandhe_frontend_core::render` の既定エスケープを必ず通る、REQ-1）。styled `root` は
+//! `drop_class_attr` により呼び出し側の `class` を除去してから合成するため、`class` 属性は常に
+//! 単一（[`crate::radio_group::root`] と同型）。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
-//! - `fandhe-frontend-wasm-full` の CSR 配線（`(scope, part) =
-//!   ("segment-group", "item") -> "select"` の静的マッピング表追加・
-//!   focus_visible 配線・dispatch 後の indicator CSS 変数の動的更新）は
-//!   headless 層と同じく未着手（別イシューでの追跡を提案する）。
-//! - 矢印キーによる roving tabindex・chakra 拡張 sub-parts（`Label`/`Items`）
-//!   ・`xs` サイズは本イシューのスコープ外。
-//! - headless 側は [`SegmentGroupProps`]（イシュー #1618）で readonly を
-//!   含む語彙を持つに至ったが、styled 層 `root`/`root_with_props` の
-//!   readonly/invalid/required 引数拡張・Themes showcase の invalid Demo
-//!   追加は本イシューの対象外（#1886 の radio_group と同様の見送り）。
+//! - `fandhe-frontend-wasm-full` の CSR 配線（`(scope, part) = ("segment-group", "item") ->
+//!   "select"` の静的マッピング表追加・ focus_visible 配線・dispatch 後の indicator CSS 変数の
+//!   動的更新）は headless 層と同じく未着手（別イシューでの追跡を提案する）。
+//! - 矢印キーによる roving tabindex・chakra 拡張 sub-parts（`Label`/`Items`）・`xs` サイズは
+//!   本イシューのスコープ外。
+//! - styled 層 `root`/`root_with_props` の readonly/invalid/required 引数拡張・Themes showcase の
+//!   invalid Demo 追加は対象外（headless 側は [`SegmentGroupProps`] で readonly を含む語彙を持つ。
+//!   #1886 の radio_group と同様の見送り）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;

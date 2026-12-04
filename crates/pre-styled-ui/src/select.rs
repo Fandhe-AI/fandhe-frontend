@@ -1,356 +1,282 @@
-//! styled Select（headless ラッパー第 1 弾、イシュー #551、親 #520/#545。
-//! `size` variant 展開はイシュー #729、親 #708）。
+//! styled Select（headless ラッパー。`size` variant 展開あり）。
 //!
-//! `fandhe_frontend_headless_ui::select`（イシュー #541）の Root / Label /
-//! Control / Trigger / ValueText / ClearTrigger / Indicator / Positioner /
-//! Content / ItemGroup / ItemGroupLabel / Item / ItemText / ItemIndicator /
-//! HiddenSelect / Separator / ScrollUpButton / ScrollDownButton 18 anatomy
-//! パーツ（後 3 者はイシュー #2186 で追加、下記「Separator / ScrollButton
-//! の着装」節参照）を再エクスポートし、[`stylesheet`] で既定 CSS を追加
-//! 提供する。薄い委譲の根拠・スコープ外事項は [`crate::dialog`] の rustdoc
-//! と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::select` の Root / Label / Control / Trigger / ValueText /
+//! ClearTrigger / Indicator / Positioner / Content / ItemGroup / ItemGroupLabel / Item / ItemText /
+//! ItemIndicator / HiddenSelect / Separator / ScrollUpButton / ScrollDownButton 18 anatomy
+//! パーツ（後 3 者は下記「Separator / ScrollButton の着装」節参照）を再エクスポートし、
+//! [`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠・スコープ外事項は [`crate::dialog`]
+//! の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`Select` 型・headless
 //! `root` を再エクスポートしない理由、イシュー #729）
 //!
-//! `size` variant クラス付与のため styled [`root`]（[`crate::dialog::root`]
-//! と同型）を本モジュールで新設する。headless 自由関数 `root` と名前が
-//! 衝突するため、`pub use ...::*` ではなく必要な識別子のみを選択的に再
-//! エクスポートする。状態機械 [`fandhe_frontend_headless_ui::select::Select`]
-//! は**あえて**再エクスポートしない（[`crate::switch`]/[`crate::dialog`]/
-//! [`crate::menu`] の状態機械非再エクスポートと同じ理由）。`Select` による
-//! 状態管理・hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::select::Select` を直接 import し、実際の
-//! 描画は本モジュールの styled [`root`]（および再エクスポート済みのパーツ
-//! 関数）を組み合わせて構築すること。
+//! `size` variant クラス付与のため styled [`root`]（[`crate::dialog::root`] と同型）
+//! を本モジュールで新設する。headless 自由関数 `root` と名前が衝突するため、
+//! `pub use ...::*` ではなく必要な識別子のみを選択的に再エクスポートする。状態機械
+//! [`fandhe_frontend_headless_ui::select::Select`] は**あえて**再エクスポートしない
+//! （[`crate::switch`]/[`crate::dialog`]/[`crate::menu`] の状態機械非再エクスポートと
+//! 同じ理由）。`Select` による状態管理・hydration が必要な呼び出し側は
+//! `fandhe_frontend_headless_ui::select::Select` を直接 import し、
+//! 実際の描画は本モジュールの styled [`root`]（および再エクスポート済みのパーツ関数）
+//! を組み合わせて構築すること。
 //!
 //! # data-state とスタイルの連動（イシュー #551 受け入れ条件）
 //!
-//! `trigger`（listbox 開閉）・`item`（選択有無、`data-state` を再利用）の
-//! `data-state` に応じた見た目の切り替えを `recipe` へ登録する
-//! （[`crate::recipe::SlotRecipe::state`]、イシュー #643。`serialize_rule` を
-//! 直接呼ぶ手書きセレクタ機構は廃止した）。
+//! `trigger`（listbox 開閉）・`item`（選択有無、`data-state` を再利用）の `data-state` に応じた
+//! 見た目の切り替えを `recipe` へ登録する（[`crate::recipe::SlotRecipe::state`]）。
 //!
 //! # キーボード操作系属性の反映（イシュー #643）
 //!
-//! `item` は [`crate::menu`] と同じ virtual focus パターン（イシュー #581）
-//! を使い、実 DOM フォーカスは `trigger` に留まる。ハイライト中の項目には
-//! `data-highlighted` が付与されるため、highlight 表示は
-//! [`crate::recipe::StateCondition::Attr`]`("data-highlighted")` で反映し
-//! （既存の選択済み `item[data-state="open"]` とは背景色を変えて視覚的に
-//! 区別する）、`item` へ `:focus-visible` は付けない。実際にフォーカスを
-//! 受ける `trigger` には `:focus-visible` を登録する。
+//! `item` は [`crate::menu`] と同じ virtual focus パターンを使い、実 DOM フォーカスは `trigger`
+//! に留まる。ハイライト中の項目には `data-highlighted` が付与されるため、highlight 表示は
+//! [`crate::recipe::StateCondition::Attr`]`("data-highlighted")` で反映し（選択済み
+//! `item[data-state="open"]` とは背景色を変えて視覚的に区別する）、`item` へ `:focus-visible` は
+//! 付けない。実際にフォーカスを受ける `trigger` には `:focus-visible` を登録する。
 //!
 //! # `--fandhe-reference-width` の消費（イシュー #643）
 //!
-//! [`crate::menu`] と同じ理由（モジュール rustdoc 参照）で、`content` の
-//! `min-width` が `var(--fandhe-reference-width, auto)` を参照し、listbox
-//! 幅がトリガー幅へ追随する sameWidth 相当の見た目を実現する。Menu の
-//! フォールバック値（`10rem`）とは異なり `auto` を採用する: Select の
-//! `content` は元々固定 `min-width` を持たず（trigger 由来の `control`/
-//! `hidden-select` の幅で視覚的に揃う設計だった）、変数未設定時の SSR
-//! 静的表示での見た目変化を避けるため。
+//! [`crate::menu`] と同じ理由（モジュール rustdoc 参照）で、`content` の `min-width` が
+//! `var(--fandhe-reference-width, auto)` を参照し、listbox 幅がトリガー幅へ追随する sameWidth
+//! 相当の見た目を実現する。Menu のフォールバック値（`10rem`）とは異なり `auto` を採用する:
+//! Select の `content` は元々固定 `min-width` を持たず（trigger 由来の `control`/`hidden-select`
+//! の幅で視覚的に揃う設計）、変数未設定時の SSR 静的表示での見た目変化を避けるため。
 //!
 //! # 位置ジオメトリ（`--fandhe-x`/`--fandhe-y`）の消費（イシュー #663）
 //!
-//! [`crate::menu`] と同じ理由・同じ仕組み（モジュール rustdoc 参照）で、
-//! `positioner` へ `data-positioned` マーカーが付与されたときのみ確定座標
-//! （viewport 座標系の `position: fixed`）へ切り替える。arrow は
-//! `PositionedKind::has_arrow()` が Select を対象外とする（ADR §4.2）ため、
-//! `--fandhe-arrow-*` の消費は Select には追加しない。
+//! [`crate::menu`] と同じ理由・同じ仕組み（モジュール rustdoc 参照）で、 `positioner` へ
+//! `data-positioned` マーカーが付与されたときのみ確定座標（viewport 座標系の
+//! `position: fixed`）へ切り替える。arrow は `PositionedKind::has_arrow()` が Select を対象外と
+//! する（ADR §4.2）ため、 `--fandhe-arrow-*` の消費は Select には追加しない。
 
 //!
 //! # variant 軸（イシュー #3121、親 #3116）
 //!
 //! `native_select::NativeSelectVariant`・chakra-ui `Select` の
-//! `variant: outline | subtle` に揃え、`SelectVariant { Outline, Subtle }`
-//! を追加する。`trigger` の `background`/`border` を固定値から CSS 変数
-//! 参照（`--fandhe-select-trigger-bg`/`--fandhe-select-trigger-border-color`、
-//! フォールバックは変更前の固定値と同一）へ変え、`Subtle` が root スコープ
-//! でこれらを `var(--fandhe-color-bg-subtle)`/`transparent` へ上書きする
-//! （`--fandhe-select-trigger-radius` と同型の root → trigger 伝搬）。
-//! **`default_variant` は登録しない**: `Outline` のとき `selection` へ
-//! `("variant", ..)` を積まず、[`crate::recipe::SlotRecipe::variant_classes`]
-//! は `default_variant` 未登録の axis を補完しないため class を一切出さ
-//! ない。これにより `Shape::None` と同じく既存出力をバイト単位で変えない。
-//! `Circle` は select の trigger が value-text + indicator を横並びにする
-//! 構造で真円にする用途がなく、#3117/native_select 共通テキストボタンの
-//! 判断を踏襲し未登録のままとする。
+//! `variant: outline | subtle` に揃え、`SelectVariant { Outline, Subtle }` を持つ。
+//! `trigger` の `background`/`border` は CSS 変数参照
+//! （`--fandhe-select-trigger-bg`/`--fandhe-select-trigger-border-color`、
+//! フォールバックは固定値と同一）で、`Subtle` が root スコープでこれらを
+//! `var(--fandhe-color-bg-subtle)`/`transparent` へ上書きする
+//! （`--fandhe-select-trigger-radius` と同型の root → trigger
+//! 伝搬）。**`default_variant` は登録しない**: `Outline` のとき `selection` へ
+//! `("variant", ..)` を積まず、[`crate::recipe::SlotRecipe::variant_classes`] は
+//! `default_variant` 未登録の axis を補完しないため class を一切出さない。これにより
+//! `Shape::None` と同じく既存出力をバイト単位で変えない。 `Circle` は select の
+//! trigger が value-text + indicator を横並びにする構造で真円にする用途がな
+//! く、#3117/native_select 共通テキストボタンの判断を踏襲し未登録のままとする。
 
 //!
-//! # hidden-select の視覚的非表示化・positioner のオーバーレイ配置（PR #575 Bugbot 指摘対応）
+//! # hidden-select の視覚的非表示化・positioner のオーバーレイ配置
 //!
 //! `hidden-select` は form 送信用のネイティブ `<select>` を保持する専用パーツで、
 //! headless 層（`crates/headless-ui/src/select.rs`）は `aria-hidden`/`tabindex`
-//! のみを設定し視覚的な非表示化は行わない契約になっている。styled 層である
-//! 本モジュールが visually-hidden パターン（`position: absolute` + 1px クリップ）
-//! で覆い隠す責務を負う（`recipe` の `hidden-select` 規則）。また `positioner`
-//! は `position: absolute` で配置し、開いた listbox が通常のフローに残らず
-//! オーバーレイ表示になるようにする（[`crate::dialog`] の `positioner` と同じ
-//! 配置責務）。`control`/`positioner` は headless 側 `root`（同ファイル）の子と
-//! して並置される兄弟要素であり、`control` は `positioner` の祖先になれない。
-//! そのため containing block を提供する `position: relative` は共通の祖先で
-//! ある `root` に付与する（PR #575 Bugbot 指摘 2 対応、`control` への誤付与を
-//! 修正）。
+//! のみを設定し視覚的な非表示化は行わない契約になっている。styled
+//! 層である本モジュールが visually-hidden パターン（`position: absolute` + 1px
+//! クリップ）で覆い隠す責務を負う（`recipe` の `hidden-select` 規則）。また
+//! `positioner` は `position: absolute` で配置し、開いた listbox
+//! が通常のフローに残らずオーバーレイ表示になるようにする（[`crate::dialog`] の
+//! `positioner` と同じ配置責務）。`control`/`positioner` は headless 側 `root`
+//! （同ファイル）の子として並置される兄弟要素であり、`control` は `positioner`
+//! の祖先になれない。そのため containing block を提供する `position: relative`
+//! は共通の祖先である `root` に付与する。
 
 //!
 //! # 担当パートの是正（イシュー #1501、親 #1500 の 1/2 分割。`control` /
 //! `trigger` / `value-text` / `indicator` のみ担当）
 //!
-//! 親イシュー #1500 の 7 軸チェックリスト（サイズ / バリアント / 色 / 状態 /
-//! ダーク / フォーカス / 余白・角丸・影 + hover / disabled / トランジション）
-//! に対し、本イシューが担当 4 パートで実施した是正・意図的に合わせなかった
-//! 点を記録する（`content`/`item`/`item-group`/`item-indicator` は 2/2
-//! （#1502）の担当のため触れていない）。
+//! 親イシュー #1500 の 7 軸チェックリスト（サイズ / バリアント / 色 / 状態 / ダーク / フォーカス /
+//! 余白・角丸・影 + hover / disabled / トランジション）に対し、担当 4 パートの是正と意図的に合わせ
+//! なかった点を記録する（`content`/`item`/`item-group`/`item-indicator` は 2/2 （#1502）の担当）。
 //!
-//! - **`trigger`**: `border-radius` の生リテラル（`0.375rem`）を
-//!   `var(--fandhe-radius-md)` へトークン化（値は同一、外観不変。
-//!   date-picker 1/3 と同じ判断）。[`crate::recipe::hover_bg_muted`] +
-//!   [`crate::recipe::StateCondition::Hover`] で hover 背景、
-//!   [`crate::recipe::disabled_declarations`] +
+//! - **`trigger`**: `border-radius` を `var(--fandhe-radius-md)` へトークン化
+//!   （生リテラル`0.375rem` と同値、外観不変。 date-picker 1/3 と同じ判断）。
+//!   [`crate::recipe::hover_bg_muted`] + [`crate::recipe::StateCondition::Hover`] で
+//!   hover 背景、 [`crate::recipe::disabled_declarations`] と
 //!   `StateCondition::Attr("data-disabled")` で disabled 視覚反映、
-//!   [`crate::recipe::transition_declarations`] で `border-color,
-//!   background, color` の遷移を追加した。`:focus-visible` の直書き
-//!   outline 2 宣言は [`crate::recipe::focus_ring_declarations`]
-//!   （`FocusRingColor::Token`。select は `ColorPalette` 軸を持たないため）
-//!   へ置換した。
-//! - **`value-text`**: headless 層が付与する `data-placeholder-shown`
-//!   （プレースホルダ表示中）の視覚差（muted 色）を追加した。加えて
-//!   トリガー幅を超える長い選択値のための truncation
-//!   （`white-space: nowrap` + `overflow: hidden` + `text-overflow:
-//!   ellipsis` + `min-width: 0`）を新設した（参照サイトの valueText 相当）。
-//! - **`indicator`**: 開閉 `data-state` に応じたシェブロン回転
-//!   （`transform: rotate(180deg)`、accordion `item-indicator` と同型）と
-//!   そのための `display: inline-block`・muted 色・transition を新設した
-//!   （本イシュー以前は base 宣言ゼロだった）。
-//! - **`control`（意図的に大きな変更を加えなかった判断）**: select の実
-//!   フィールドは `trigger` 自身であり、`control` は `positioner` との
-//!   containing block 分離のためだけに存在する薄い兄弟ラッパー
-//!   （headless `root` の子、モジュール冒頭「hidden-select の視覚的非表示化」
-//!   節参照）。そのため hover/disabled/focus の実適用先は `trigger` へ
-//!   集約し、`control` 自体には追加しなかった（combobox の `control`
-//!   がテキスト入力を直接持つのとは構造が異なるための判断）。
-//! - **`size` variant 軸**: 既存の Xs〜Xl 5 段（イシュー #729）を変更なし
-//!   で維持。参照サイト固有の追加 variant 名は本イシューの担当範囲に
-//!   含めていない（必要なら親イシュー #1500 側で判断）。
+//!   [`crate::recipe::transition_declarations`] で `border-color, background, color`
+//!   の遷移を持つ。`:focus-visible` は [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Token`。select は `ColorPalette` 軸を持たないため）を用いる。
+//! - **`value-text`**: headless 層が付与する `data-placeholder-shown` （プレースホルダ表示中）に
+//!   muted 色の視覚差を付ける。トリガー幅を超える長い選択値のための truncation
+//!   （`white-space: nowrap` + `overflow: hidden` + `text-overflow: ellipsis` + `min-width: 0`）
+//!   も持つ（参照サイトの valueText 相当）。
+//! - **`indicator`**: 開閉 `data-state` に応じたシェブロン回転（`transform: rotate(180deg)`、
+//!   accordion `item-indicator` と同型）とそのための `display: inline-block`・muted 色・transition
+//!   を持つ。
+//! - **`control`（意図的に大きな変更を加えなかった判断）**: select の実フィールドは `trigger`
+//!   自身であり、`control` は `positioner` との containing block 分離のためだけに存在する薄い
+//!   兄弟ラッパー（headless `root` の子、モジュール冒頭「hidden-select の視覚的非表示化」節参照）。
+//!   そのため hover/disabled/focus の実適用先は `trigger` へ集約し、`control` 自体には追加しない
+//!   （combobox の `control` がテキスト入力を直接持つのとは構造が異なるための判断）。
+//! - **`size` variant 軸**: Xs〜Xl 5 段（イシュー #729）を維持。参照サイト固有の追加 variant 名は
+//!   本イシューの担当範囲に含めていない（必要なら親イシュー #1500 側で判断）。
 //!
 //! # スタイル調整（イシュー #1502、親 #1500 の 2/2 分割。`content` /
 //! `item` / `item-group`（`item-group-label` 含む）/ `item-indicator` の
 //! みを担当。`trigger`/`value-text`/`indicator`/`control` は 1/2（#1501/
 //! PR #1774）が既に是正済みのため触れていない）
 //!
-//! 先例は combobox 2/2（イシュー #1468/PR #1745）であり、宣言内容・判断
-//! 理由をこれに揃える。
+//! 先例は combobox 2/2（イシュー #1468）であり、宣言内容・判断理由をこれに揃える。
 //!
-//! - **色トークン化**: `content` の `border-radius`（生 `0.375rem` →
-//!   `var(--fandhe-radius-md)`）・`box-shadow`（生 `rgba(0, 0, 0, 0.15)` →
-//!   `var(--fandhe-shadow-md)`）、`item` の `border-radius`（生
-//!   `0.25rem` → `var(--fandhe-radius-sm)`）をトークン化した。
-//! - **`item` の状態表現を追加**: headless
-//!   （`crates/headless-ui/src/select.rs::item`）が出す `data-disabled` を
-//!   [`crate::recipe::disabled_declarations`] で消費し、hover は
+//! - **色トークン化**: `content` の `border-radius`（生 `0.375rem` → `var(--fandhe-radius-md)`）・
+//!   `box-shadow`（生 `rgba(0, 0, 0, 0.15)` → `var(--fandhe-shadow-md)`）、`item` の
+//!   `border-radius`（生 `0.25rem` → `var(--fandhe-radius-sm)`）をトークン化する。
+//! - **`item` の状態表現**: headless（`crates/headless-ui/src/select.rs::item`）が出す
+//!   `data-disabled` を [`crate::recipe::disabled_declarations`] で消費し、hover は
 //!   [`crate::recipe::hover_bg_muted`]（base）+
-//!   [`crate::recipe::StateCondition::HoverExceptAttr`]`("data-highlighted")`
-//!   + [`crate::recipe::hover_surface_declarations`] で追加した。
-//!     `Hover`（無条件）ではなく `HoverExceptAttr` を使う理由は combobox
-//!     2/2（PR #1745 codex-review P1 / Bugbot Medium 指摘対応）と同じ:
-//!     素の `:hover:not([data-disabled])` は selector specificity
-//!     （0,4,0）が `[data-highlighted]`（0,3,0）より高く、highlight 中の
-//!     item にポインタが重なると muted 背景が accent 背景（virtual focus
-//!     の視覚状態）を上書きしてコントラストが崩れるため、highlight 中の
-//!     item 自体を hover 適用の対象から除外する。
-//! - **`item` をチェックマーク右端整列レイアウトへ**: `display: flex` /
-//!   `align-items: center` / `gap: var(--fandhe-space-2)` を追加し、
-//!   `item-indicator` へ `margin-left: auto` を追加した。
+//!   [`crate::recipe::StateCondition::HoverExceptAttr`]`("data-highlighted")` +
+//!   [`crate::recipe::hover_surface_declarations`] で表現する。
+//!   `Hover`（無条件）ではなく `HoverExceptAttr` を使う理由は combobox 2/2 と同じ: 素の
+//!   `:hover:not([data-disabled])` は selector specificity （0,4,0）が `[data-highlighted]`
+//!   （0,3,0）より高く、highlight 中の item にポインタが重なると muted 背景が accent 背景
+//!   （virtual focus の視覚状態）を上書きしてコントラストが崩れるため、highlight 中の item 自体を
+//!   hover 適用の対象から除外する。
+//! - **`item` はチェックマーク右端整列レイアウト**: `display: flex` / `align-items: center` /
+//!   `gap: var(--fandhe-space-2)` を持ち、`item-indicator` へ `margin-left: auto` を付ける。
 //! - **`item-indicator` に `display` を宣言しない**: headless
-//!   （`crates/headless-ui/src/select.rs::item_indicator`）は非選択時に
-//!   存在属性 `hidden` で表示制御する契約であり、`display` を明示すると
-//!   `hidden` 属性の初期表示抑制（UA 既定 `display: none`）を上書きして
-//!   非選択項目にもチェックマークが見えてしまう。combobox 2/2 と同じ
-//!   根拠であり、`margin-left`/`flex-shrink` 相当の非 `display` 宣言の
-//!   みに留める。
-//! - **`item-group` へ視覚宣言を追加しない**: `item-group` はコンテナで、
-//!   見た目は `item-group-label` が既に担っている。参照サイトにも
-//!   `item-group` 自体への視覚宣言は実質なく、combobox 2/2 と同じ判断。
-//! - **`content` の max-height + スクロール導入は見送り**（#1502 時点。
-//!   イシュー #2019 で覆した。下記「shadcn/ui 突合」節参照）: 長いリストへの
-//!   対応は参照サイトでは一般的だが、`positioner`/`content` の位置
-//!   ジオメトリ契約（`--fandhe-reference-width`/`data-positioned`/
-//!   `--fandhe-x`/`--fandhe-y`、イシュー #663）への影響評価が必要なため
-//!   combobox 2/2 と同じく本イシューでは見送った。
+//!   （`crates/headless-ui/src/select.rs::item_indicator`）は非選択時に存在属性 `hidden` で表示
+//!   制御する契約であり、`display` を明示すると `hidden` 属性の初期表示抑制（UA 既定
+//!   `display: none`）を上書きして非選択項目にもチェックマークが見えてしまう。combobox 2/2 と
+//!   同じ根拠であり、`margin-left`/`flex-shrink` 相当の非 `display` 宣言のみに留める。
+//! - **`item-group` へ視覚宣言を追加しない**: `item-group` はコンテナで、見た目は
+//!   `item-group-label` が既に担っている。参照サイトにも `item-group` 自体への視覚宣言は実質なく、
+//!   combobox 2/2 と同じ判断。
+//! - **`content` の max-height + スクロール導入は #1502 では見送り**（イシュー #2019 で覆した。
+//!   下記「shadcn/ui 突合」節参照）: `positioner`/`content` の位置ジオメトリ契約
+//!   （`--fandhe-reference-width`/`data-positioned`/`--fandhe-x`/`--fandhe-y`、イシュー #663）への
+//!   影響評価が必要なため combobox 2/2 と同じく見送った。
 //!
 //! # shadcn/ui 突合（イシュー #2019）
 //!
-//! shadcn/ui（`https://ui.shadcn.com/docs/components/base/select`）と突合
-//! した結果を記録する。グループ見出し（`item-group-label`）・disabled 項目・
-//! `size` の `sm`/`default` 相当は既存対応（#729/#1502）のまま差分なしと
-//! 確認した。以下は本イシューで新たに補完した点である。
+//! shadcn/ui（`https://ui.shadcn.com/docs/components/base/select`）と突合した結果を記録する。
+//! グループ見出し（`item-group-label`）・disabled 項目・ `size` の `sm`/`default` 相当は既存対応
+//! （#729/#1502）のまま差分なし。以下は補完した点である。
 //!
-//! - **`content` へ `max-height` + `overflow-y: auto` を追加**: #1502 の
-//!   見送りを覆す。[`crate::listbox`] が同型の `content` パーツへ既に
-//!   `overflow-y: auto` + `--fandhe-listbox-content-max-height`（固定 rem
-//!   スケール）を実装済みであり、`--fandhe-reference-width`/`--fandhe-x`/
-//!   `--fandhe-y`（wasm positioning 契約、#663）とは独立したプロパティの
-//!   ため安全に追加できると判断した。同じ変数命名規則
-//!   （`--fandhe-select-content-max-height`）・同じスケール（Xs=8rem /
-//!   Sm=12rem / Md=16rem / Lg=20rem / Xl=24rem）を `recipe` の `size`
-//!   variant へ流用する。shadcn/ui はビューポート由来の可変高さ（Radix
-//!   `--radix-select-content-available-height` 相当）を採るが、ビューポート
-//!   実測は `fandhe-frontend-wasm-full` の positioning 契約（#663）側の
-//!   責務であるため、本 PR では listbox と同じ固定 rem スケールを採用する
-//!   （3 者競合ではなく実装方針の記録）。長いリストで highlight 中の項目が
-//!   可視領域外に出た場合の `scrollIntoView` 相当の追随は、`content` の
-//!   高さ制限導入と同時に `fandhe-frontend-wasm-full::keynav::wiring::
-//!   set_highlight_on_host`（Menu/Select/Listbox/Combobox 共通の highlight
-//!   更新経路）へ追加した（codex-review P1 是正、PR #2165）。ArrowDown/
-//!   ArrowUp/Home/End/typeahead のいずれの経路も同関数を経由するため
-//!   listbox（同型の既知ギャップ、#1502）も合わせて解消される。
+//! - **`content` へ `max-height` + `overflow-y: auto`**: [`crate::listbox`] が同型の `content`
+//!   パーツへ既に `overflow-y: auto` + `--fandhe-listbox-content-max-height`（固定 rem スケール）を
+//!   実装済みであり、`--fandhe-reference-width`/`--fandhe-x`/`--fandhe-y`（wasm positioning 契約、
+//!   #663）とは独立したプロパティのため安全に追加できる。同じ変数命名規則
+//!   （`--fandhe-select-content-max-height`）・同じスケール（Xs=8rem / Sm=12rem / Md=16rem /
+//!   Lg=20rem / Xl=24rem）を `recipe` の `size` variant へ流用する。shadcn/ui はビューポート由来の
+//!   可変高さ（Radix `--radix-select-content-available-height` 相当）を採るが、ビューポート実測は
+//!   `fandhe-frontend-wasm-full` の positioning 契約（#663）側の責務であるため、listbox と同じ
+//!   固定 rem スケールを採用する。長いリストで highlight 中の項目が可視領域外に出た場合の
+//!   `scrollIntoView` 相当の追随は、
+//!   `fandhe-frontend-wasm-full::keynav::wiring::set_highlight_on_host`（Menu/Select/Listbox/
+//!   Combobox 共通の highlight 更新経路）が担う。
+//!   ArrowDown/ArrowUp/Home/End/typeahead のいずれの経路も同関数を経由する。
 //! - **`trigger` の `data-invalid`/`data-readonly` を消費**: headless
-//!   （`crates/headless-ui/src/select.rs::state_attrs`）は `SelectProps`
-//!   の `invalid`/`readonly` から `data-invalid`/`data-readonly` を出力
-//!   するが、`recipe` は #1502 時点でこれを一切消費していなかった。
-//!   **参照競合の判定**: shadcn/ui の `aria-invalid` 表現（box-shadow
-//!   リング）ではなく、chakra-ui/Radix Themes 基準の本リポジトリ既存視覚
-//!   言語（`input.rs`）に揃え `border-color: var(--fandhe-color-danger)`
-//!   を採る。理由は native-select（#2017）が同種の 3 者競合で下した判断
-//!   （部品横断の視覚言語一貫性優先）を踏襲するため。`data-readonly` は
-//!   `date_input.rs::segment` と同じ `cursor: default` とし、
-//!   `data-disabled` 規則より前に登録して disabled かつ readonly が同時に
-//!   真の場合は disabled の `cursor: not-allowed` を後勝ちで優先させる
-//!   （`date_input.rs` 該当コメントと同じ理由）。
-//! - **見送り・対象外**: `Separator`/`ScrollUpButton`/`ScrollDownButton`
-//!   anatomy パーツは #2019 時点で `fandhe-frontend-headless-ui::select` に
-//!   存在せず、headless-ui 側の変更が必要なため本イシュー（Themes 限定）の
-//!   スコープ外だった（イシュー #2186 で追加・着装済み、下記節参照）。
-//!   Align Item トグル（選択項目をトリガーへ位置合わせする挙動）は位置
-//!   ジオメトリの拡張が必要で `wasm-full` の positioning 契約（#663）に
-//!   踏み込むため引き続き対象外。
+//!   （`crates/headless-ui/src/select.rs::state_attrs`）は `SelectProps` の
+//!   `invalid`/`readonly` から `data-invalid`/`data-readonly` を出力する。**参照競合の
+//!   判定**: shadcn/ui の `aria-invalid` 表現（box-shadow リング）ではなく、
+//!   chakra-ui/Radix Themes 基準の本リポジトリ既存視覚言語（`input.rs`）に揃え
+//!   `border-color: var(--fandhe-color-danger)` を採る。理由は native-select（#2017）
+//!   が同種の 3 者競合で下した判断（部品横断の視覚言語一貫性優先）を踏襲するため。
+//!   `data-readonly` は `date_input.rs::segment` と同じ `cursor: default` とし、
+//!   `data-disabled` 規則より前に登録して disabled かつ readonly が同時に真の場合は
+//!   disabled の `cursor: not-allowed` を後勝ちで優先させる（`date_input.rs`
+//!   該当コメントと同じ理由）。
+//! - **見送り・対象外**: Align Item トグル（選択項目をトリガーへ位置合わせする挙動）は位置
+//!   ジオメトリの拡張が必要で `wasm-full` の positioning 契約（#663）に踏み込むため対象外。
 //!
 //! # Separator / ScrollButton の着装（イシュー #2186）
 //!
-//! `fandhe-frontend-headless-ui::select` へ新設された
-//! [`separator`]/[`scroll_up_button`]/[`scroll_down_button`]（18 anatomy
-//! パーツへ拡張）を再エクスポートし、`recipe` へ着装する。
+//! `fandhe-frontend-headless-ui::select` の [`separator`]/[`scroll_up_button`]/
+//! [`scroll_down_button`]（18 anatomy パーツ）を再エクスポートし、`recipe` へ着装する。
 //!
-//! - **`separator`**: shadcn/ui `SelectSeparator`（`bg-border
-//!   pointer-events-none -mx-1 my-1 h-px`）を採る。参照競合の判定:
-//!   chakra-ui/Radix Themes に対応要素がないため純追加分として shadcn-ui の
-//!   値を採用する。`menu.rs::separator`（`hr` + `border-top`）とは要素種別
-//!   （`div`）が異なるため同型化せず、`height`/`background` で区切り線を
-//!   表現する。shadcn は Content の固定 `p-1` を `-mx-1` で打ち消すが、本
-//!   リポジトリの `content` padding は `size` variant で可変
-//!   （`--fandhe-select-content-padding`）のため、固定値ではなく同じ変数の
-//!   負値（`calc(-1 * var(--fandhe-select-content-padding, ...))`）で打ち
-//!   消す。
+//! - **`separator`**: shadcn/ui `SelectSeparator`
+//!   （`bg-border pointer-events-none -mx-1 my-1 h-px`）を採る。参照競合の判定:
+//!   chakra-ui/Radix Themes に対応要素がないため純追加分として shadcn-ui
+//!   の値を採用する。`menu.rs::separator`（`hr` + `border-top`）とは要素種別（`div`）
+//!   が異なるため同型化せず、`height`/`background` で区切り線を表現する。shadcn は
+//!   Content の固定 `p-1` を `-mx-1` で打ち消すが、本リポジトリの `content` padding は
+//!   `size` variant で可変（`--fandhe-select-content-padding`）のため、
+//!   固定値ではなく同じ変数の負値
+//!   （`calc(-1 * var(--fandhe-select-content-padding, ...))`）で打ち消す。
 //! - **`scroll-up-button`/`scroll-down-button`**: 同じく shadcn-ui の値
-//!   （`flex cursor-default items-center justify-center py-1`）を採る。
-//!   Radix は `Content`（flex 列）配下の `Viewport`（スクロール要素）の
-//!   **外側**にボタンを置くが、本リポジトリは Viewport パーツを持たず
-//!   `content` 自身が `overflow-y: auto`（#2019）のスクロール要素であるた
-//!   め、ボタンを `content` 内に置くと一緒にスクロールしてしまう。
-//!   `position: sticky` + 不透明背景（`var(--fandhe-color-bg)`）で
-//!   `content` の上下端に固定することで、構造を増やさず Themes 側の装飾
-//!   のみでこの差分を吸収する（`docs/policy/intentional-non-adoption.md`
+//!   （`flex cursor-default items-center justify-center py-1`）を採る。 Radix は
+//!   `Content`（flex 列）配下の `Viewport`（スクロール要素）の**外側**にボタンを置く
+//!   が、本リポジトリは Viewport パーツを持たず `content` 自身が `overflow-y: auto`
+//!   （#2019）のスクロール要素であるため、ボタンを `content` 内に置くと一緒にスクロー
+//!   ルしてしまう。 `position: sticky` + 不透明背景（`var(--fandhe-color-bg)`）で
+//!   `content` の上下端に固定することで、構造を増やさず Themes
+//!   側の装飾のみでこの差分を吸収する（`docs/policy/intentional-non-adoption.md`
 //!   §3.25 規則 2 の配置：計測・装飾は headless へ持ち込まない）。
-//! - **`size` variant への変数追加なし**: padding は固定の `space-1` とし、
-//!   既存 variant（`--fandhe-select-content-padding` 等）の出力・golden は
-//!   不変。
-//! - **sticky ボタンの highlight 隠れ補正（codex-review P1 是正）**:
-//!   `keynav::set_highlight_on_host` の `scroll_item_into_view_if_needed`
-//!   は `content` の矩形から `[data-scope="select"][data-part=
-//!   "scroll-up-button"/"scroll-down-button"]` の実測高さを差し引いた
-//!   実効領域（`wiring::effective_scroll_band`）を基準に `scrollTop` を
-//!   補正するため、矢印キーで進めた項目が sticky ボタンの下に隠れない
-//!   （`crates/wasm-full/src/keynav.rs`。ボタンを持たない Menu/Combobox/
-//!   Command 等の呼び出し元では従来どおり `content` 矩形そのものを
-//!   band とするため挙動は変わらない）。可視性判定（スクロール可能かの
-//!   計測）・押下時の実スクロールはいずれも `fandhe-frontend-wasm-full`
-//!   の後続イシューの範囲であり、本イシューでは扱わない（不変）。
+//! - **`size` variant への変数追加なし**: padding は固定の `space-1` とし、既存 variant
+//!   （`--fandhe-select-content-padding` 等）の出力・golden は不変。
+//! - **sticky ボタンの highlight 隠れ補正**: `keynav::set_highlight_on_host` の
+//!   `scroll_item_into_view_if_needed` は `content` の矩形から `[data-scope="select"][data-part=
+//!   "scroll-up-button"/"scroll-down-button"]` の実測高さを差し引いた実効領域
+//!   （`wiring::effective_scroll_band`）を基準に `scrollTop` を補正するため、矢印キーで進めた項目が
+//!   sticky ボタンの下に隠れない（`crates/wasm-full/src/keynav.rs`。ボタンを持たない
+//!   Menu/Combobox/Command 等の呼び出し元では `content` 矩形そのものを band とするため挙動は
+//!   変わらない）。可視性判定（スクロール可能かの計測）・押下時の実スクロールはいずれも
+//!   `fandhe-frontend-wasm-full` の後続イシューの範囲であり、本イシューでは扱わない。
 //!
 //! # スタイル調整（イシュー #2195、Forms 家族横断の disabled / required 規則）
 //!
-//! 詳細な決定根拠・対応表は
-//! `docs/design/pre-styled-ui-forms-disabled-required-matrix.md` を正とする
-//! （[`crate::date_picker`]/[`crate::combobox`] 同名節と同型の記録方針）。
+//! 詳細な決定根拠・対応表は `docs/design/pre-styled-ui-forms-disabled-required-matrix.md` を正と
+//! する（[`crate::date_picker`]/[`crate::combobox`] 同名節と同型の記録方針）。
 //!
-//! - **`control[data-disabled]` は `cursor: not-allowed` のみ**: headless
-//!   が `control` へ `data-disabled` を出すようになった
-//!   （headless-ui 0.41.0、#1627）が、`trigger` という葉パーツが既に
-//!   `disabled_declarations()` を適用する葉所有型のため、レイアウトのみの
-//!   `control` へ opacity を重ねない
-//! - **`clear-trigger[data-disabled]` は `disabled_declarations()`**:
-//!   `clear-trigger` は `trigger` と同格の単独クリック可能な `<button>`
-//!   （葉）であるため適用する
-//! - **`label` の `data-required` 視覚化は見送る（決定として確定）**:
-//!   `field::required_indicator` による表現へ統一する Forms 家族横断規則
-//!   （R2）であり、CSS 生成コンテンツは追加しない
+//! - **`control[data-disabled]` は `cursor: not-allowed` のみ**: headless が `control` へ
+//!   `data-disabled` を出すようになった（headless-ui 0.41.0、#1627）が、`trigger` という葉パーツが
+//!   既に `disabled_declarations()` を適用する葉所有型のため、レイアウトのみの `control` へ opacity
+//!   を重ねない
+//! - **`clear-trigger[data-disabled]` は `disabled_declarations()`**: `clear-trigger` は `trigger`
+//!   と同格の単独クリック可能な `<button>` （葉）であるため適用する
+//! - **`label` の `data-required` 視覚化は見送る（決定として確定）**: `field::required_indicator`
+//!   による表現へ統一する Forms 家族横断規則（R2）であり、CSS 生成コンテンツは追加しない
 //!
 //! # presence_transition 適用（イシュー #2391）
 //!
-//! [`crate::recipe::SlotRecipe::presence_transition`]（#2383 で実装済みの
-//! transition ベース preset。`motion` feature を経由しない既定出力）を
-//! `content` slot へ適用し、開閉時にフェード + 軽いスケールの enter/exit
-//! アニメーションを付与する。
+//! [`crate::recipe::SlotRecipe::presence_transition`]（transition ベースの preset。`motion` feature
+//! を経由しない既定出力）を `content` slot へ適用し、開閉時にフェード + 軽いスケールの
+//! enter/exit アニメーションを付与する。
 //!
-//! - **衝突なし**: `content` は #2019 で `overflow-y: auto` +
-//!   `max-height`（`--fandhe-select-content-max-height`）を持つが、
-//!   `presence_transition` が宣言するのは `opacity`/`transform`/
-//!   `transition-*` のみであり交差しない。
-//! - **duration は `Fast`**: `trigger` の border-color/background・
-//!   `indicator` の transform 遷移が既に `MotionDuration::Fast` を使う
-//!   既存の視覚言語に揃える（tooltip/hover_card と同じ選定根拠）。
-//! - **exit 方向は positioner の `display: none` に隠れる**: `positioner`
-//!   自体は `presence_transition` を持たないため、閉じる際は祖先の UA
-//!   既定 `display: none` が即座に効き、`content` の exit アニメーションは
-//!   実質視覚化されない（tooltip/hover_card と同じ既知の制約、
-//!   `docs/design/collapsible-height-animation.md` §12.3 の再評価トリガーに
-//!   委ねる）。
+//! - **衝突なし**: `content` は `overflow-y: auto` + `max-height`
+//!   （`--fandhe-select-content-max-height`）を持つが、 `presence_transition`
+//!   が宣言するのは `opacity`/`transform`/`transition-*` のみで交差しない。
+//! - **duration は `Fast`**: `trigger` の border-color/background・ `indicator` の transform 遷移が
+//!   既に `MotionDuration::Fast` を使う視覚言語に揃える（tooltip/hover_card と同じ選定根拠）。
+//! - **exit 方向は positioner の `display: none` に隠れる**: `positioner` 自体は
+//!   `presence_transition` を持たないため、閉じる際は祖先の UA 既定 `display: none` が即座に効き、
+//!   `content` の exit アニメーションは実質視覚化されない（tooltip/hover_card と同じ既知の制約、
+//!   `docs/design/collapsible-height-animation.md` §12.3 の再評価トリガーに委ねる）。
 //!
 //! # 選択インジケータ位置（イシュー #3124）
 //!
-//! `item-indicator`（チェックマーク）は #1502 以降 `margin-left: auto` で
-//! 項目右端に固定されていたが、「チェックを項目左端に置き、非選択項目の
-//! テキストと開始位置を揃える」レイアウト（Radix Themes 系の左インジケータ
-//! パターン、Blocks 取り込み対応表 R1235 参照）が既存部品で表現できな
-//! かった。[`ItemIndicatorPlacement`] で opt-in の配置軸を追加する。
+//! `item-indicator`（チェックマーク）は `margin-left: auto` で項目右端に固定されるが、「チェックを
+//! 項目左端に置き、非選択項目のテキストと開始位置を揃える」レイアウト（Radix Themes 系の左
+//! インジケータパターン、Blocks 取り込み対応表 R1235 参照）は既存部品では表現できないため、
+//! [`ItemIndicatorPlacement`] の opt-in 配置軸で提供する。
 //!
-//! - **既定は `End`**: `End` のとき variant class を一切出さない
-//!   （`default_variant` も登録しない）。既存呼び出し元の出力・golden は
-//!   バイト不変（`Shape::Pill` 未指定時と同じ安全側契約）。
-//! - **`Start` の実現方法（`order` + 空き枠方式）**: `root` variant で
-//!   3 本の CSS 変数（`--fandhe-select-item-indicator-order`/
-//!   `--fandhe-select-item-indicator-margin-left`/
-//!   `--fandhe-select-item-indicator-placeholder-display`）を切り替える。
-//!   `item-indicator` は `headless-ui` 側で選択状態にかかわらず常に DOM へ
-//!   出力され、非選択時のみ存在属性 `hidden` が付く契約（
-//!   `fandhe_frontend_headless_ui::select::item_indicator` 参照）。この
-//!   既存ノードをそのまま「空き枠」に転用する: `item` は
-//!   `display: flex` のため `item-indicator` も flex item であり、
-//!   `order: -1` で先頭へ、`margin-left: 0` で寄せ解除する state 規則を
-//!   `[data-state]`（選択状態にかかわらず item-indicator が常に持つ属性）
-//!   へ適用し、非選択時は `[hidden]` 規則で `display`（UA 既定の
-//!   `none` を上書き）+ `visibility: hidden` を宣言して不可視のまま同じ
-//!   幅を確保する。絶対配置も疑似要素も使わないため、`item` の
-//!   `padding` 等の既存宣言には一切触れずそのまま活きる。
-//! - **子要素の順序に依存しない**: `order` は flex コンテナ内の視覚的な
-//!   並び順のみを制御する仕様（CSS Flexbox §5.4）であり、`item_indicator`
-//!   を `item_text` の前後どちらに置いても `order: -1` で先頭に来る。
-//!   絶対配置を使わないため、静的位置が子の並び順に左右される問題（PR
-//!   #3561 で出た codex P1 指摘）は構造上発生しない。
-//! - **RTL でも正しい側に来る**: `order` は物理方向ではなく書字方向に
-//!   従って解決される（flex の inline axis）ため、`direction: rtl` でも
-//!   正しい側（inline-start）に配置される。
-//! - **`hidden` の `display` 宣言は常に `visibility: hidden` と同じ
-//!   ブロックに置く**: 非選択項目のチェックマークが見えてしまう事故
-//!   （#1502 の「`display` を宣言しない」契約の趣旨）を防ぐための不変
-//!   条件で、単体テストで固定する。`aria-hidden="true"` は選択状態に
-//!   かかわらず固定で付いており（
-//!   `fandhe_frontend_headless_ui::select::item_indicator` 参照）、
-//!   `visibility: hidden` も a11y ツリーから外れるため、支援技術への
-//!   露出は変わらない。
-//! - **既知の制約**: 呼び出し側が非選択項目で `item_indicator` を省略
-//!   すると空き枠ができず揃わない。選択中・非選択とも同じ内容の
-//!   `item_indicator` を置くことを前提にする。
+//! - **既定は `End`**: `End` のとき variant class を一切出さない（`default_variant`
+//!   も登録しない）。既存呼び出し元の出力・golden はバイト不変（`Shape::Pill`
+//!   未指定時と同じ安全側契約）。
+//! - **`Start` の実現方法（`order` + 空き枠方式）**: `root` variant で 3 本の CSS 変数
+//!   （`--fandhe-select-item-indicator-order`/`--fandhe-select-item-indicator-margin-left`/
+//!   `--fandhe-select-item-indicator-placeholder-display`）を切り替える。 `item-indicator` は
+//!   `headless-ui` 側で選択状態にかかわらず常に DOM へ出力され、非選択時のみ存在属性 `hidden` が
+//!   付く契約（ `fandhe_frontend_headless_ui::select::item_indicator` 参照）。この既存ノードを
+//!   そのまま「空き枠」に転用する: `item` は `display: flex` のため `item-indicator` も flex item
+//!   であり、 `order: -1` で先頭へ、`margin-left: 0` で寄せ解除する state 規則を `[data-state]`
+//!   （選択状態にかかわらず item-indicator が常に持つ属性）へ適用し、非選択時は `[hidden]` 規則で
+//!   `display`（UA 既定の `none` を上書き）+ `visibility: hidden` を宣言して不可視のまま同じ幅を
+//!   確保する。絶対配置も疑似要素も使わないため、`item` の `padding` 等の既存宣言には一切触れず
+//!   そのまま活きる。
+//! - **子要素の順序に依存しない**: `order` は flex コンテナ内の視覚的な並び順のみを制御する仕様
+//!   （CSS Flexbox §5.4）であり、`item_indicator` を `item_text` の前後どちらに置いても
+//!   `order: -1` で先頭に来る。絶対配置を使わないため、静的位置が子の並び順に左右される問題は
+//!   構造上発生しない。
+//! - **RTL でも正しい側に来る**: `order` は物理方向ではなく書字方向に従って解決される（flex の
+//!   inline axis）ため、`direction: rtl` でも正しい側（inline-start）に配置される。
+//! - **`hidden` の `display` 宣言は常に `visibility: hidden` と同じブロックに置く**: 非選択項目の
+//!   チェックマークが見えてしまう事故（#1502 の「`display` を宣言しない」契約の趣旨）を防ぐ不変
+//!   条件で、単体テストで固定する。`aria-hidden="true"` は選択状態にかかわらず固定で付いており
+//!   （ `fandhe_frontend_headless_ui::select::item_indicator` 参照）、 `visibility: hidden` も a11y
+//!   ツリーから外れるため、支援技術への露出は変わらない。
+//! - **既知の制約**: 呼び出し側が非選択項目で `item_indicator` を省略すると空き枠ができず揃わない。
+//!   選択中・非選択とも同じ内容の `item_indicator` を置くことを前提にする。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -735,8 +661,7 @@ fn recipe() -> SlotRecipe {
         )
         // イシュー #1502: item の hover 実適用。`StateCondition::Hover` では
         // なく `StateCondition::HoverExceptAttr("data-highlighted")` を使う
-        // 理由は combobox 2/2（#1468、PR #1745 codex-review P1 / Bugbot
-        // Medium 指摘対応）と同じ: 素の `Hover` は selector specificity が
+        // 理由は combobox 2/2（#1468）と同じ: 素の `Hover` は selector specificity が
         // `[data-highlighted]` より高く、highlight 中の item にポインタが
         // 重なると muted 背景が accent 背景を上書きしコントラストが崩れる
         // ため、highlight 中の item 自体を hover の対象から除外する。
@@ -1161,8 +1086,8 @@ mod tests {
 
     #[test]
     fn hidden_select_is_visually_hidden_and_positioner_is_absolute() {
-        // PR #575 Bugbot 指摘対応: hidden-select が視覚的に隠され、positioner が
-        // オーバーレイ配置になっていることを固定する。
+        // hidden-select が視覚的に隠され、positioner がオーバーレイ配置に
+        // なっていることを固定する。
         let css = stylesheet();
         assert!(css.contains(r#"[data-scope="select"][data-part="hidden-select"]"#));
         assert!(css.contains("clip: rect(0, 0, 0, 0);"));
@@ -1172,7 +1097,7 @@ mod tests {
 
     #[test]
     fn root_provides_containing_block_for_positioner() {
-        // PR #575 Bugbot 指摘 2 対応: `control` と `positioner` は headless
+        // `control` と `positioner` は headless
         // `root` の下の兄弟要素であり、`control` は `positioner` の祖先には
         // なれない。そのため `position: relative` は共通祖先である `root`
         // に付与されていることを固定する（`control` への誤付与への回帰防止）。
