@@ -1,4 +1,4 @@
-//! 通知トースト部品（`Toast`、イシュー #2647、Phase 6「Overlay・Feedback」）。
+//! 通知トースト部品（`Toast`、Phase 6「Overlay・Feedback」）。
 //!
 //! 任意のアイコン + 短い本文 + 見た目だけの閉じる「×」で「一時的な通知
 //! カード」の配置イメージだけを示す、非インタラクティブなローファイ・
@@ -15,16 +15,15 @@
 //!
 //! `toast` は blocks.pm に対応する部品を持たない、wireframe-ui 独自追加の
 //! 14 部品のひとつである（`docs/design/wireframe-ui-architecture.md` §8）。
-//! イシュー本文が想定する引数名は `text` だが、`fandhe_frontend_core::text`
-//! と同じ値名前空間で衝突するため `message` に改める（意味は同じ）。
+//! 引数名は `text` ではなく `message` とする（`fandhe_frontend_core::text`
+//! と同じ値名前空間で衝突するため。意味は同じ）。
 //!
 //! # アイコンは `Option<Node>` スロット
 //!
-//! イシュー本文が想定する見た目（アイコン + 短文 + close）に対し、
-//! [`crate::icon`] に info/success 専用のグリフはない。専用グリフを新設
-//! すると `tests/icon.rs`・CLAUDE.md の件数表記など影響範囲が広がり本
-//! イシューのスコープを超えるため、`link`（イシュー #2618）・`file_drop`
-//! （イシュー #2633）と同じ `Option<Node>` アイコンスロット規約
+//! 想定する見た目（アイコン + 短文 + close）に対し、
+//! [`crate::icon`] に info/success 専用のグリフはない。専用グリフを新設すると
+//! `tests/icon.rs`・CLAUDE.md の件数表記など影響範囲が広がるため、
+//! `link`・`file_drop` と同じ `Option<Node>` アイコンスロット規約
 //! （`docs/design/wireframe-ui-architecture.md` §11.4）を採用する。呼び
 //! 出し側は [`crate::icon::bell`] や [`crate::icon::check`] 等、任意の
 //! 既存アイコンを渡せる。`None` のときはアイコンのパート要素自体を出力

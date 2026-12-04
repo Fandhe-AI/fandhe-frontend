@@ -1,5 +1,4 @@
-//! ローディングインジケータ部品（`Spinner`、イシュー #2649、
-//! Phase 6「Overlay・Feedback」）。
+//! ローディングインジケータ部品（`Spinner`、Phase 6「Overlay・Feedback」）。
 //!
 //! 円弧だけを描く円形のプレースホルダー。読み込み中であることを画面
 //! 設計図上で示す非インタラクティブなローファイ・プレースホルダーであり、
@@ -11,16 +10,14 @@
 //! （`/wireframes/spinner/`）から呼ばれる。`&str` 引数を持たないため、
 //! REQ-1 の既定エスケープが問題になる経路自体が存在しない（本モジュール
 //! の doctest・`crates/wireframe-ui/tests/spinner.rs` はこの構造的な
-//! 充足を確認する。`slider` 部品〔イシュー #2628、`crates/wireframe-ui/tests/slider.rs`
-//! 冒頭 doc〕の先例に倣い、テストのために label 引数を新設することは
-//! しない）。
+//! 充足を確認する。`slider` 部品の先例（`crates/wireframe-ui/tests/slider.rs`
+//! 冒頭 doc）に倣い、テストのために label 引数を新設することはしない）。
 //!
 //! # API 設計の由来
 //!
 //! blocks.pm に同名部品はなく `wireframe-ui` 独自追加の 1 つ
 //! （`docs/design/wireframe-ui-architecture.md` §8）。公開 API は
-//! `size: Size` 1 引数のみで、props 構造体は導入しない（イシューの
-//! 想定どおり）。
+//! `size: Size` 1 引数のみで、props 構造体は導入しない。
 //!
 //! **CSS リングのみで描き SVG を使わない**: [`crate::icon`] の `icon::ALL`
 //! は 21 種の固定レジストリでこれを検証する件数テストを持つため、
@@ -28,9 +25,9 @@
 //! 濃色にした円で円弧を表現する（`SPINNER_CSS` 参照）。
 //!
 //! **アニメーションは付けない（静的表示）**: `@keyframes`・`animation`・
-//! 回転は一切含めない。イシューの「静的表示では円弧のみ」という要件と、
-//! 本クレートの SSR 専用・非インタラクティブという位置づけに合わせた
-//! 判断（`site/wireframes/spinner.md` の「原案差分メモ」節も参照）。
+//! 回転は一切含めない。本クレートの SSR 専用・非インタラクティブという
+//! 位置づけに合わせた判断（`site/wireframes/spinner.md` の「原案差分メモ」
+//! 節も参照）。
 //!
 //! **ARIA・状態を持たない**: `role`/`aria-*`/`tabindex`/`style`/`data-*`
 //! はいずれも出力しない。Spinner は表示状態軸を持たない（`Active`/
