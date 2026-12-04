@@ -1,81 +1,25 @@
-//! `form-layout-inline-labels` block（イシュー #2911。親トラッキング
-//! #2892「Blocks 目的別パーツ拡充ツリー」Phase 3・Application A 配下、
-//! 主参照 R0971（ラベル横並びの編集フォーム）を代表構成とし、集約元 R0455
-//! （説明リストの値を入力欄へ置き換えた編集画面）の構成を variant B として
-//! 併記する合成例）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じ転記制限）。
+//! `form-layout-inline-labels` block（Application / Form Layout）。主参照 R0971（ラベル横並びの編集フォーム）を代表構成、集約元 R0455 を
+//! variant B として併記する。取得手段・ファイル名・内部識別子は書かない（`docs/design/motion-reference-adoption-policy.md` §9 の転記制限）。
 //!
-//! # 使用部品
+//! - 使用部品: `heading` / `field` / `input` / `textarea` / `native-select` / `data-list` / `separator` / `button` の 8 部品
+//!   （[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! - `<form>` なし。保存ボタンは既定 `type="button"` で送信先・バリデーションを持たない（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! - 各部品は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-form-layout-inline-labels-*`（素の `div` は `.…-*`）。
+//! - 見出しは、ページ側が `## Demo` で `h2` を出すため [`HeadingLevel::H3`]。文言は架空（`dummy_assets` の人名・社名、PII なし）。
 //!
-//! `heading` / `field` / `input` / `textarea` / `native-select` /
-//! `data-list` / `separator` / `button` の 8 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! # variant A と variant B の統合
 //!
-//! # `<form>` を持たない・送信処理を持たない
+//! A（R0971）は見出し + キャンセル/保存ヘッダーの下に 4 行（氏名・メール・所属・自己紹介）を `separator`（`<hr>`）区切りで置く。
+//! B（R0455）は `data_list::root`（`Vertical`）の `item_label`（`<dt>`）に `field::label`、`item_value`（`<dd>`）に入力欄を置く。保存ボタンは持たない（差分は A に示済みのため）。
+//! `<dl>` は `<hr>` を直接の子に置けないため、B の行区切りは `item` フックの `border-top`（[`LAYOUT_CSS`]）。
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。保存ボタンは `button::button`
-//! （既定 `type="button"`）のまま送信先・バリデーションを持たず、実際の
-//! 送信処理・整形は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! # レイアウト方式
 //!
-//! # variant A（`fields`）と variant B（`data-list`）の統合
-//!
-//! - **variant A**（R0971 が代表構成）: 見出し + キャンセル/保存ボタンの
-//!   ヘッダーの下に、氏名・メール・所属・自己紹介の 4 行を配置する。行の
-//!   間は `separator`（`<hr>`）で区切る。
-//! - **variant B**（R0455 の統合）: `data_list::root`（`Vertical`）の各
-//!   `item` 内へ、`item_label`（`<dt>`）に `field::label`、`item_value`
-//!   （`<dd>`）に input/native-select を置き、「説明リストの値を入力欄に
-//!   置き換えた編集画面」を表現する。保存ボタンは持たない（差分は variant
-//!   A 側に既に示されているため）。行区切りは `<dl>` の内容モデル上
-//!   `<hr>` を直接の子に置けないため、`item` フック属性への
-//!   `border-top` で表現する（[`LAYOUT_CSS`] 参照）。
-//!
-//! # レイアウト方式（コンテナクエリ、`FieldOrientation::Responsive` 不採用）
-//!
-//! 各行の `field::root` は既定 `FieldOrientation::Vertical`（縦積み）の
-//! まま、行リストのラッパ `.blocks-form-layout-inline-labels-rows` に
-//! `container-type: inline-size; container-name:
-//! blocks-form-layout-inline-labels;` を付け、`@container
-//! blocks-form-layout-inline-labels (min-width: 36rem)` のときだけ行を
-//! `display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);`
-//! の 2 列（ラベル列・入力列）へ切り替える（`crate::blocks::marketing::
-//! header::header_flyout_menu` と同型のコンテナクエリ先例）。
-//! `FieldOrientation::Responsive` は不採用: `fd-field-group` コンテナへの
-//! 依存に加え、`justify-content: space-between` の flex 横並びでラベル列
-//! 幅が揃わないため（複数行でラベル幅を統一する本 block の要件に合わない）。
-//! variant B の `data_list::root` も同じコンテナ内に置き、広い幅では CSS
-//! 変数（`--fandhe-data-list-item-flex-direction`/`-label-min-width`）を
-//! 上書きして横並びにする。
-//!
-//! # 詳細度（field root variant の上書き）
-//!
-//! 行のセレクタは `.blocks-form-layout-inline-labels-rows
-//! [data-scope="field"][data-part="root"]
-//! [data-blocks-form-layout-inline-labels-row]`（詳細度 0,4,0）とし、
-//! `field` recipe の `orientation` variant クラス（詳細度 0,1,0）を
-//! 確実に上回る（`contact_centered_form` と同型の判断）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading`/`field`/`input`/`textarea`/`native_select`/`data_list`/
-//! `separator`/`button` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-form-layout-inline-labels-*` 属性で渡す。素の
-//! `div` には `class` がそのまま効くため `.blocks-form-layout-inline-
-//! labels-*` クラスセレクタを使う。
-//!
-//! # 見出しレベル（`H3`）
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（既存 block と同型の判断）。
-//!
-//! 文言（氏名・所属・タイムゾーン等）はすべて架空のもの（実在の人物・
-//! 企業・PII を含まない、`crate::blocks::dummy_assets::PERSON_NAMES`/
-//! `COMPANY_NAMES` を使用）。
+//! `.blocks-form-layout-inline-labels-rows` の `container-type: inline-size` + `container-name: blocks-form-layout-inline-labels` と
+//! `@container (min-width: 36rem)` で、行を
+//! `minmax(0, 1fr) minmax(0, 2fr)` の 2 列（ラベル・入力）に切り替える。B の `data_list::root` も同じコンテナに置き、広い幅では
+//! `--fandhe-data-list-item-flex-direction` / `-label-min-width` を上書きして横並びにする。`FieldOrientation::Responsive` は `fd-field-group` への依存と
+//! ラベル幅が揃わないため不採用。行セレクタは `[data-scope="field"][data-part="root"]` 込みの詳細度 0,4,0 で `field` の orientation variant を上回る。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -635,7 +579,7 @@ mod tests {
 
     /// separator の余白リセットセレクタが本 block のルート class 配下へ
     /// 限定され、他 block・他ページの `[data-scope="separator"]` へ影響
-    /// しないこと（レビュー指摘対応）。
+    /// しないこと。
     #[test]
     fn layout_css_scopes_separator_reset_to_this_block() {
         assert!(!LAYOUT_CSS.contains("\n[data-scope=\"separator\"] {"));
@@ -644,7 +588,7 @@ mod tests {
     }
 
     /// 2 列グリッド時、`helper-text` が明示的に入力列（2 列目）へ配置され
-    /// auto-placement でラベル列へ入り込まないこと（レビュー指摘対応）。
+    /// auto-placement でラベル列へ入り込まないこと。
     #[test]
     fn layout_css_places_helper_text_in_input_column() {
         assert!(LAYOUT_CSS.contains(

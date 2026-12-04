@@ -1,140 +1,31 @@
-//! `form-layout-property-panel` block（親 #2912「Application / Form Layout
-//! block 追加」配下、規模 L のため 2 分割。前半 #2913 が骨格（狭い縦長
-//! パネル・節の区切り・行の 2 列配置）と主要 3 節（位置／レイアウト／
-//! 文字、主参照 R0225）を実装し、本イシュー #2914 が残りの版
-//! （R0226〜R0228）・状態の並記・原稿を仕上げる）。
+//! `form-layout-property-panel` block（Application / Form Layout）。狭い縦長パネルの節区切りと行の 2 列配置を版 A〜D で並記。`<form>`・送信処理なし。
 //!
 //! # 使用部品
 //!
-//! `fieldset` / `field` / `number-input` / `native-select` / `select` /
-//! `color-picker` / `color-swatch` / `segment-group` / `collapsible` /
-//! `tooltip` / `card` / `breadcrumb` / `clipboard` / `separator` の 14 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
+//! `fieldset` / `field` / `number-input` / `native-select` / `select` / `color-picker` / `color-swatch` / `segment-group` / `collapsible` / `tooltip` / `card` / `breadcrumb` / `clipboard` / `separator` の
+//! 14 部品（[`BLOCK`] の `parts` と一致させる契約）。`fieldset` は `Size::Xs` 段を登録していないため、D 版でも `fieldset` は `Size::Sm` のまま。
 //!
-//! # 集約元と版の対応（A〜D、イシュー #2914）
+//! # 集約元と版の対応（A〜D）
 //!
-//! Demo（[`demo`]）は集約元 4 件を独立したパネルとして並記する（各版の
-//! 差異は Demo の並びとこの節、および `site/blocks/form-layout-property-
-//! panel.md` の「原案差分メモ」から読み取れる）。
-//!
-//! - **A（[`panel_basic`]、主参照 R0225）**: 前半 #2913 が実装した骨格と
-//!   主要 3 節をそのまま使う（中身は変えない）。
-//! - **B（[`panel_theme_collapsible`]、R0226）**: 先頭に `native_select`
-//!   のテーマ選択、続けて `collapsible` の開閉式の節を 2 つ持つ。1 つ目
-//!   「塗り」は open（`color_picker` の閉じた trigger + 不透明度の
-//!   `number_field`）、2 つ目「枠線」は closed（太さの `number_field` +
-//!   `color_swatch`）。開いた節・閉じた節を並記することで状態の違いを
-//!   示す（受入基準「状態の違いを並べて示す」に対応）。
-//! - **C（[`panel_card_font`]、R0227）**: `card::root` で包み、
-//!   `card::header` に `breadcrumb` と `card::title`「フォント設定」を、
-//!   `card::body` にフォント（`native_select`）・サイズ・行間
-//!   （`number_field`。行間ラベルの横に常時表示の `tooltip` を添える）を、
-//!   `card::footer` に CSS 宣言をコピーする `clipboard` を置く。
-//! - **D（[`panel_compact`]、R0228）**: `Size::Xs` の入力を並べた狭幅
-//!   パネル（`.blocks-form-layout-property-panel-panel--compact`
-//!   modifier）。位置節の X/Y/幅/高さ + 単位選択のみを持つ（`fieldset`
-//!   は Xs 段を登録していないため `Size::Sm` のまま、下記「使用部品」節
-//!   参照）。
+//! A（[`panel_basic`]、R0225）位置／レイアウト／文字の 3 節。B（[`panel_theme_collapsible`]、R0226）テーマ選択 + `collapsible` 2 節（開閉の状態違いを並記）。
+//! C（[`panel_card_font`]、R0227）`card` 内に `breadcrumb`・フォント・行間（常時表示 `tooltip`）・CSS 宣言の `clipboard`。D（[`panel_compact`]、
+//! R0228）`Size::Xs` の狭幅（`.blocks-form-layout-property-panel-panel--compact` modifier）。
+//! X/Y/幅/高さは単位（px/%/rem）を共有する 1 個の `native_select`、回転は deg 固定で selector なし。参照元の文言・配色・アイコンは持ち込まず、実在の企業名・PII なし。
 //!
 //! # 静的表示（無 JS）の扱い
 //!
-//! docs サイトは JS ハイドレーションを行わないため、実行時の値変更・
-//! 開閉・切替は表現できない。
+//! 無 JS のため実行時の変更は固定表示にする。`number_input` は増減ボタン `disabled: true` + input `readonly`（`aria-valuenow` が初期値のまま更新されず表示値とずれるため）。
+//! `segment_group` は全パーツへ `disabled: true`（`item_hidden_input` だけだと中和 CSS が空振りする。中和は `.blocks-form-layout-property-panel-layout` 配下にスコープ）、選択は `data-state`/`checked`。
+//! `select`（フォント欄）は `OpenState::Closed` + trigger `disabled: true`、`positioner`/`content` は `hidden` のまま出し参照先を残す。`native_select` は実操作できるため固定せず、ラベルは `field::label`。
+//! `collapsible` の trigger と、常時 `OpenState::Open` の `tooltip` の trigger は `disabled: true`。`clipboard::trigger` は headless に disabled/`data-disabled` が無いため、
+//! ネイティブ `disabled` + block 固有 class スコープの `:disabled` 減光 CSS（[`LAYOUT_CSS`]）で操作不能を示す。
+//! `color_picker` は各パーツ `readonly: true`、trigger は `disabled: true` も重ねる。`label` は `span` で `for` を持たないため、`label` に `id` を付け `channel_input` の `aria-labelledby` から参照する。
+//! `breadcrumb` の途中項目は `link` を使わず平文（`!html.contains("href=")` を維持）。
 //!
-//! - `number_input` の増減ボタンは `disabled: true` で出す（JS がないと
-//!   動かないため、`pricing_seats_split`/`card_form_footer` と同じ判断）。
-//!   input 本体も `readonly` にして固定表示にする（`aria-valuenow` は初期値
-//!   のまま更新されないため、編集可能に見せると表示値とのずれを生む。
-//!   `marketing/pricing/pricing_seats_split.rs` の `controls` と同じ判断、
-//!   イシュー #2913 コードレビューで是正）。
-//! - `segment_group` は `item`/`item_control`/`item_text`/`item_hidden_input`
-//!   の全パーツへ `disabled: true` を渡しネイティブ操作を構造的に禁止する
-//!   （`item_hidden_input` のみを disabled にすると `data-disabled` が同
-//!   パーツにしか付かず、[`LAYOUT_CSS`] の中和セレクタが空振りするため、
-//!   イシュー #3355 コードレビューで是正）。現在の選択は `data-state`/
-//!   `checked` で表す（`card_form_footer` の radio card と同型の判断）。
-//!   中和 CSS（`[data-disabled]` の opacity 復元。`.blocks-form-layout-
-//!   property-panel-layout` 配下へスコープし他 block への波及を防ぐ）は
-//!   [`LAYOUT_CSS`] が担う。
-//! - `select`（フォント欄のみ）は `OpenState::Closed` で固定し、trigger は
-//!   `disabled: true`。`positioner`/`content` は `hidden` 付きのまま出し、
-//!   `aria-controls`/`aria-labelledby` の参照先を残す（`card_form_footer`
-//!   の `closed_select` と同一の実装をそのまま流用する）。
-//! - `native_select`（単位・配置・太さ・テーマ・フォント）はネイティブ
-//!   `<select>` であり JS なしでも実際に開閉・選択できるため、上記の
-//!   静的固定は不要（`disabled`/`readonly` を付けない）。可視ラベルは
-//!   `field::root` + `field::label` + `native_select` の構成で持たせる
-//!   （`aria-label` のみだと隣接欄（サイズ）が縦並びラベル付きなのに
-//!   対しグリッドの行内で縦位置がずれるため、イシュー #2913 コード
-//!   レビューで是正）。
-//! - `collapsible`（B 版）: `trigger`/`content` は
-//!   `app_shell_stacked_overlap::hamburger`/`mobile_panel` と同型で
-//!   `disabled: true` 固定（押しても何も起きないため）。開いた節
-//!   （「塗り」）・閉じた節（「枠線」）を両方 SSR へ含めることで状態の
-//!   違いを並記する。
-//! - `color_picker`（B 版の「塗り」節）: `showcase.rs` の
-//!   `color_picker_section` にある閉状態のパターンを流用し、
-//!   `ColorPickerProps { readonly: true, .. }` を root/label/control/
-//!   channel_input の各パーツへ渡す（イシュー #1604 の方針。表示値と
-//!   見本がずれないようにするため）。`trigger` のみ追加で `disabled: true`
-//!   も重ねた props を渡す（`readonly` はネイティブ `disabled` 属性を
-//!   出さず押せる見た目のまま残るため、`number_field` の増減ボタンと
-//!   同じ判断でネイティブ無効化する。イシュー #2914 コードレビュー
-//!   是正、P1）。`label` は `span` で `for` を持たないため、`label` に
-//!   `id` を付け `channel_input` の `aria-labelledby` から参照する。
-//! - `tooltip`（C 版の行間ラベル）: `component_specs_overlay.rs` の
-//!   `ex_tooltip_with_kbd` と同じ構成を、`trigger` は `disabled: true` +
-//!   常時 `OpenState::Open` で使う（無 JS の docs サイトでは開閉できず、
-//!   closed のまま出すと操作可能なボタンに見えて実際には機能しない見た目
-//!   になるため、イシュー #2914 コードレビュー是正、P2）。
-//! - `clipboard`（C 版の `card::footer`）: `hero_install_command` の
-//!   A インスタンスと同じ anatomy 構成（root/control/input/trigger/
-//!   indicator）だが、`trigger` は disabled 扱いにする点が異なる。値は
-//!   無害な CSS 宣言 1 行のみ（[`C_FONT_CSS_DECLARATION`]）。
-//!   headless `clipboard::trigger` は disabled 引数・`data-disabled` 出力
-//!   を持たない（`fandhe_frontend_pre_styled_ui::clipboard` モジュール
-//!   doc「意図的非採用」節参照）ため、`gallery_carousel` の `indicator`
-//!   と同じ手段（ネイティブ `disabled` 属性 + block 固有 class スコープの
-//!   `:disabled` 減光 CSS）で操作不能を明示する（[`LAYOUT_CSS`] 参照、
-//!   イシュー #2914 コードレビュー是正、P1: 無 JS のサイトで機能しない
-//!   コピー操作を操作可能に見せていた指摘）。
-//! - `breadcrumb`（C 版の `card::header`）: 途中の項目は `link` を使わず
-//!   `item` の中を平文にする（`demo_composes_expected_parts` の
-//!   `!html.contains("href=")` を維持するため）。末尾のみ
-//!   `current_link`（`aria-current="page"`）にする。
+//! # CSS フックの選び方
 //!
-//! # 単位選択の粒度（意図的な簡略化）
-//!
-//! X/Y/幅/高さの 4 欄はデザインツールの慣行に合わせ単位（px/%/rem）を
-//! 共有する 1 個の `native_select` に統一した（欄ごとに 4 個の単位
-//! selector を並べるより実際の道具に近く、Demo の行数も抑えられる）。
-//! 回転は単位が deg 固定のため selector を持たず、単位表示は
-//! [`styled_text`] の平文で添える。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `fieldset::root` / `number_input::root` / `native_select::native_select` /
-//! `select::root` / `segment_group::root` / `color_swatch::color_swatch` /
-//! `field::root` / `input::input` / `card::root` / `breadcrumb::root` は
-//! いずれも `drop_class_attr`
-//! （`color_swatch` は `drop_class_and_style_attr`）により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、パネル固有の
-//! フックは `data-blocks-form-layout-property-panel-*` 属性で渡す。素の
-//! `div`（`drop_class_attr` を経由しない）には名前空間分離のため
-//! `.blocks-form-layout-property-panel-*` クラスを使う。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。送信処理・送信先を一切持たない。
-//!
-//! # 参照について
-//!
-//! 集約元は対応表 ID R0225〜R0228（親 #2912 の 1 行要約のみを仕様として
-//! 使い、参照元の文言・配色・アイコンは持ち込まない）。文言・配色・
-//! アイコンは独自に書く（他 block と同じライセンス上の転記制限）。実在の
-//! 企業名・PII は含まない。
+//! `fieldset::root`/`number_input::root`/`native_select`/`select::root`/`segment_group::root`/`field::root`/`input`/`card::root`/`breadcrumb::root` は `drop_class_attr`（`color_swatch` は `drop_class_and_style_attr`）で
+//! `class` を除くため、パネル固有のフックは `data-blocks-form-layout-property-panel-*` 属性。素の `div` は `.blocks-form-layout-property-panel-*` クラス。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -1389,8 +1280,7 @@ mod tests {
     fn fill_color_trigger_is_natively_disabled() {
         // B 版「塗り」節の色選択トリガーは `readonly` だけでは
         // ネイティブ `disabled` 属性が付かず操作可能に見えるため、
-        // `disabled: true` も重ねて無効化する（イシュー #2914 コード
-        // レビュー是正、P1。モジュール doc「静的表示」節参照）。
+        // `disabled: true` も重ねて無効化する（モジュール doc「静的表示」節参照）。
         let html = demo_html();
         assert!(html.contains(
             r#"data-scope="color-picker" data-part="trigger" type="button" aria-haspopup="dialog" aria-expanded="false" data-state="closed" data-disabled="" data-readonly="" disabled="""#

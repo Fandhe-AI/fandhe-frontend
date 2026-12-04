@@ -1,107 +1,30 @@
-//! `grid-list-compact-tiles` block（イシュー #2918。親トラッキング #2892
-//! 「Blocks アプリケーション A」配下。横長のコンパクトなタイルをグリッド
-//! で並べる目的別パーツの合成例）。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）。
+//! `grid-list-compact-tiles` block（Application / Grid List）。横長のコンパクトなタイルのグリッド。部品は `list` / `avatar` / `heading` / `link` / `link-overlay` / `button` / `menu` / `item` の
+//! 8 部品（[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。取得手段・ファイル名は書かない（`docs/design/motion-reference-adoption-policy.md` §9）。
 //!
-//! # 使用部品
+//! # 2 variant 併記
 //!
-//! `list` / `avatar` / `heading` / `link` / `link-overlay` / `button` /
-//! `menu` / `item` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
-//!
-//! # 2 variant 併記（無 JS での静的表示）
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 「イニシャル枠 + 全面リンク + 三点メニュー」（プロジェクトタイル）と
-//! 「アバター + タイル自体がリンク」（人物タイル、メニューなし）の 2 通りの
-//! 構成を 1 ページへ縦に併記する（片方を選んで JS で切り替える機構は
-//! 持たない）。差分は各セクションの見出し・アクションの違いとして読み取る。
+//! JS ハイドレーションが無いため、「イニシャル枠 + 全面リンク + 三点メニュー」（プロジェクト）と「アバター + タイル自体がリンク」（人物、メニューなし）を縦に併記する。
 //!
 //! # `item::root` を `link_overlay::root` で包まない理由
 //!
-//! [`fandhe_frontend_pre_styled_ui::item::root`] は自身に `display: flex`
-//! を持ち、`media`/`content`/`actions` を直接の子として横並びに配置する
-//! （`crates/pre-styled-ui/src/item.rs` の `recipe()` 参照）。
-//! `link_overlay::root`（`div`、`position: relative` 以外のレイアウトを
-//! 持たない）で 1 段包むと、`item::root` の直接の子が `link_overlay::root`
-//! 1 個だけになり、内側の `media`/`content`/`actions` が横並びではなく
-//! 通常のブロック縦積みへ崩れる。そこで [`fandhe_frontend_pre_styled_ui::
-//! link_overlay::overlay`]（`overlay` パーツ単体）だけを `media`/
-//! `content`/`actions` と同じ階層（`item::root` の直接の子）へ差し込み、
-//! `item::root` 自身へ `data-blocks-grid-list-compact-tiles-tile` 経由で
-//! `position: relative` を与えて overlay の位置決め基準にする
-//! （`link_overlay::root` の役割を `item::root` 自身に肩代わりさせる）。
-//!
-//! # 三点メニューを overlay より前面に出す理由
-//!
-//! `overlay` は `position: absolute; inset: 0; z-index: 0;`（`link_overlay`
-//! recipe の既定）でタイル全面を覆うクリック領域を作る。メニュー trigger
-//! （`item::actions` 内の `menu::trigger`）を素の重なり順のまま置くと、
-//! 静的な描画順の都合で trigger が overlay に覆われクリックできなくなる
-//! （`blog-overlay-cards` が本文コンテナへ `position: relative` を与えて
-//! いるのと同型の懸念）。本 block では trigger に
-//! `data-blocks-grid-list-compact-tiles-menu-trigger` を付与し、
-//! [`LAYOUT_CSS`] 側で `position: relative; z-index: 1;` を与えて overlay
-//! （`z-index: 0`）より前面に出す。
-//!
-//! # menu content の id を一意にする理由
-//!
-//! `crates/docs-site/tests/blocks_contract.rs`
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids`）が
-//! 重複 `id` と参照切れの `aria-controls`/`aria-labelledby` を fail-closed
-//! に検知するため、プロジェクトタイルごとに
-//! `blocks-grid-list-compact-tiles-menu-<index>` の一意な id を発行する。
-//!
-//! # `drop_class_attr` を踏まえた CSS フックの選び方
-//!
-//! `list::item` を除く全パーツ（`list::root`/`avatar::root`/
-//! `heading::heading`/`link::root`/`item::root`/`item::media`/
-//! `menu::root`/`button::button`）は `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-grid-list-compact-tiles-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div` には
-//! `class` がそのまま効くため `.blocks-grid-list-compact-tiles-*`
-//! クラスセレクタを使う。
+//! `item::root` は自身が `display: flex` で `media`/`content`/`actions` を横並びにするため、`link_overlay::root` で包むと直接の子が 1 個になり縦積みへ崩れる。
+//! そこで `overlay` パーツ単体を `item::root` の直接の子へ入れ、`item::root` に `data-blocks-grid-list-compact-tiles-tile` で `position: relative` を与える。
+//! 三点メニューの trigger（`data-blocks-grid-list-compact-tiles-menu-trigger`）は `position: relative; z-index: 1;` で overlay（`z-index: 0`）より前面に出す。
+//! menu content の id は `blocks-grid-list-compact-tiles-menu-<index>` で一意にする。
 //!
 //! # グリッドの列数
 //!
-//! `< 40rem` は 1 列、`>= 40rem` は 2 列、`>= 64rem` は 4 列にする
-//! （`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`/`Lg` と一致
-//! するリテラル値を [`LAYOUT_CSS`] へ直書きする。`blog-overlay-cards` と
-//! 同じ判断で、テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できないため）。グリッドの class は [`BLOCK::demo_class`] とは別名
-//! （`.blocks-grid-list-compact-tiles-grid`）にする（[`crate::blocks::
-//! render_page`] が Demo ラッパー自身へも `demo_class` を付与するため、
-//! ラッパー自身がグリッドの 1 個目のトラックへ押し込まれる既知の不具合
-//! `blog-featured-with-list`/`blog-overlay-cards` を再発させない）。
+//! `< 40rem` 1 列、`>= 40rem` 2 列、`>= 64rem` 4 列（`Breakpoint::Md`/`Lg` と一致するリテラル。トークンは `@media` 内で解決できない）。
+//! グリッドの class は [`BLOCK::demo_class`] とは別名（`.blocks-grid-list-compact-tiles-grid`）にする（Demo ラッパー自身がグリッドの 1 個目のトラックへ押し込まれる不具合の再発防止）。
+//! `list::item` 以外は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-grid-list-compact-tiles-*`。
 //!
 //! # リンク先の方針
 //!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ制約）。
-//! 固定の外部 URL `https://github.com/Fandhe-AI/fandhe-frontend` を全リンク
-//! 先として使う。`href="#"` の死リンクは使わない。
-//!
-//! # 見出しレベル（h3）
-//!
-//! Demo 内のセクション見出しはページ側の `<h1>`/`<h2>`（Markdown 原稿の
-//! `# `/`## Demo`）と重複しないよう `<h3>` にする（既存 block と同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `Block::demo` は `base_path` を受け取れないため、全リンクは固定の外部 URL `https://github.com/Fandhe-AI/fandhe-frontend` を指し、`href="#"` は使わない。見出しは `<h3>`、styled `text` は `styled_text` で取り込む。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。メニュー項目（開く/固定を解除/削除）は表示するだけで処理を持た
-//! ない。プロジェクト名・人名・役職はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! `crate::blocks` モジュール doc の不変条件どおりフォーム・状態機械を持たない静的例。メニュー項目（開く/固定を解除/削除）は表示のみで処理を持たない。文言は架空（PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

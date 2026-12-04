@@ -1,88 +1,21 @@
-//! `form-layout-stacked` block（イシュー #2915。親トラッキング #2892「Blocks
-//! 目的別パーツ拡充ツリー」Phase 3・Application A 配下、主参照 R0968 を
-//! 代表構成とする合成例。統合すべき別 variant は無い）。プロフィール・
-//! 個人情報・通知の 3 セクションを縦に積んだ設定フォームで、各セクションの
-//! 入力欄はラベルが上・コントロールが下の縦積み配置を取る。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じ転記制限）。
+//! `form-layout-stacked` block（Application / Form Layout）。主参照 R0968（別 variant なし）。プロフィール・個人情報・通知の 3 セクションを
+//! 縦に積んだ設定フォームで、各欄はラベルが上・コントロールが下。取得手段・ファイル名・内部識別子は書かない（`docs/design/motion-reference-adoption-policy.md` §9）。
 //!
-//! # 使用部品
-//!
-//! `heading` / `field` / `fieldset` / `input` / `textarea` / `native-select` /
-//! `checkbox` / `radio-group` / `file-upload` / `avatar` / `button` の
-//! 11 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま送信先・バリデーションを持たず、実際の送信処理は利用者自身の
-//! Rust/JS コードで実装する（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。文言はすべて架空のもの（実在の人物・企業・PII を含まない、
-//! `crate::blocks::dummy_assets::PERSON_NAMES` を使用）。
+//! - 使用部品: `heading` / `field` / `fieldset` / `input` / `textarea` / `native-select` / `checkbox` / `radio-group` / `file-upload` / `avatar` / `button` の 11 部品
+//!   （[`BLOCK`] の `parts` と一致させる契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
+//! - `<form>` なし: ボタンは既定 `type="button"` で送信先・バリデーションを持たない（`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空（PII なし）。
+//! - file-upload: `hidden_input` に `hidden` を付け、無 JS でネイティブ選択 UI を露出させない（`hidden` は `HIDDEN_INPUT_RESERVED` 外なので `attrs` から渡せる）。
+//!   無 JS では `click()` 転送が起きないため [`FileUploadProps`] の `disabled: true` を共有し、trigger をネイティブ `disabled`、dropzone を `tabindex="-1"` +
+//!   `aria-disabled="true"` にする。checkbox/radio と違い [`LAYOUT_CSS`] は disabled の見た目を中和しない（中和すると無効に見えない操作 UI に戻るため）。
+//!   アップロード済み一覧（`item_group`/`item`）は初期状態に無いので出さない。
+//! - avatar は `avatar::fallback(ImageStatus::Error, …)` のイニシャルのみ。見出しは `## Demo`（`h2`）に合わせ [`HeadingLevel::H3`]。
+//! - 各部品は `drop_class_attr` で `class` を除くため、固有フックは `data-blocks-form-layout-stacked-*`（素の `div` は `.blocks-form-layout-stacked-*`）。
 //!
 //! # checkbox / radio group をネイティブ disabled にする理由
 //!
-//! `checkbox::hidden_input`/`radio_group::item_hidden_input` は有効な
-//! ネイティブ `<input>` であり、`disabled` を渡さない構成では docs サイトが
-//! JS ハイドレーションを行わなくてもラベルクリック・キーボード操作で
-//! ブラウザが `checked` をネイティブに切り替えてしまう。一方 `control`/
-//! `indicator`/`item_control` の見た目（`data-state`）は SSR 時の `checked`
-//! 引数から固定生成されるため追従せず、静的な初期状態のみという block
-//! 全体の設計方針に反する（`contact_centered_form`/`contact_split_form_image`
-//! と同型の判断）。[`CheckboxProps`]/[`RadioGroupProps`] の `disabled: true`
-//! をすべてのパーツへ共有し、ネイティブ `disabled` 属性でフォーカス・操作を
-//! 不能にして状態が二度と変化しないことを構造的に保証する。
-//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は
-//! [`LAYOUT_CSS`] で中和し、通常の checkbox/radio と同じ見た目に保つ。
-//!
-//! # file-upload の hidden input に `hidden` を付ける理由・trigger/dropzone を
-//! ネイティブ `disabled` にする理由
-//!
-//! `file_upload::hidden_input` はネイティブ `<input type="file">` であり、
-//! 通常はクリック不可視のまま `trigger`/`dropzone` から `click()` 転送する
-//! JS 配線（`fandhe-frontend-wasm-full`）を前提とする。docs サイトは JS
-//! ハイドレーションを行わないため、`hidden` 存在属性を明示して要素自体を
-//! 不可視・操作不能にし、無 JS でもネイティブファイル選択 UI が露出しない
-//! ようにする（`hidden` は headless 側の予約キーではないため `attrs` から
-//! 渡せる、`crates/headless-ui/src/file_upload.rs::HIDDEN_INPUT_RESERVED`
-//! 参照）。加えて `trigger`（`<button>`）・`dropzone`（`role="button"` の
-//! `div`）は無 JS では `click()` 転送が一切発生せず何も起こらないにも
-//! かかわらず、既定状態のままではフォーカス可能・クリック可能に見える
-//! 操作 UI として描画されてしまう（codex-review 再指摘）。checkbox/radio
-//! と同型の判断（本モジュール doc「checkbox / radio group をネイティブ
-//! disabled にする理由」節）で [`FileUploadProps`] の `disabled: true` を
-//! 共有し、trigger をネイティブ `disabled`（フォーカス不可・クリック不可）、
-//! dropzone を `tabindex="-1"` + `aria-disabled="true"` にして「操作可能に
-//! 見えるが実は無反応」という不整合を構造的に無くす。[`LAYOUT_CSS`] では
-//! checkbox/radio と異なり disabled の視覚（`opacity: 0.5`/`cursor:
-//! not-allowed`）を中和しない。中和すると「無効化されているように見えない
-//! 操作可能な UI」という元の問題へ逆戻りするため、ここでは disabled の
-//! 見た目をそのまま活かして非操作であることを視覚的にも伝える。
-//! アップロード済みファイルの一覧（`item_group`/`item`）は初期状態に
-//! 存在しないため出力しない。
-//!
-//! # avatar を fallback のみにする理由
-//!
-//! 画像アセットへ依存させず、イニシャルの `avatar::fallback(ImageStatus::
-//! Error, …)` のみを使う（`feed_upvote_cards` と同型の判断）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading`/`field`/`fieldset`/`input`/`textarea`/`native_select`/
-//! `checkbox`/`radio_group`/`file_upload`/`avatar`/`button` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-form-layout-stacked-*` 属性で渡す。素の `div` には `class`
-//! がそのまま効くため `.blocks-form-layout-stacked-*` クラスセレクタを使う。
-//!
-//! # 見出しレベル（`H3`）
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（既存 block と同型の判断）。
+//! `disabled` なしだとネイティブ `<input>` が無 JS でもラベルクリック・キー操作で `checked` を切り替えるが、`control`/`indicator`/`item_control` の
+//! `data-state` は SSR の `checked` で固定され追従しない。静的な初期状態のみという設計に反するため、[`CheckboxProps`]/[`RadioGroupProps`] の
+//! `disabled: true` を全パーツで共有し、`disabled_declarations()`（`opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -857,8 +790,7 @@ mod tests {
     /// file-upload の `trigger`（写真変更・ファイルを選択の 2 個）が
     /// ネイティブ `disabled` でフォーカス・クリック不能であり、dropzone
     /// が `tabindex="-1"` + `aria-disabled="true"` であること（無 JS の
-    /// docs サイトで操作可能に見える静的 UI にならないための固定、
-    /// codex-review 再指摘）。
+    /// docs サイトで操作可能に見える静的 UI にならないための固定）。
     #[test]
     fn file_upload_trigger_and_dropzone_are_not_operable() {
         let html = render(&demo());
@@ -894,7 +826,7 @@ mod tests {
     /// 2 列化時（`@container ... (min-width: 32rem)`）に姓名・市区町村行
     /// （`.blocks-form-layout-stacked-name-row`）が二重分割されないこと、
     /// および `wide` 指定のない単独フィールド（ユーザー名・国地域・
-    /// fieldset）も全幅を維持することを固定する（レビュー指摘の回帰防止）。
+    /// fieldset）も全幅を維持することを固定する。
     #[test]
     fn name_row_and_standalone_fields_span_full_width() {
         assert!(LAYOUT_CSS

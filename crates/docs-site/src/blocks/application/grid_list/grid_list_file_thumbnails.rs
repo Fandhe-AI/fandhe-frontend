@@ -1,90 +1,15 @@
-//! `grid-list-file-thumbnails` block（イシュー #2920。Application/Grid List
-//! カテゴリ）。画像サムネイルを 2〜4 列のグリッドに並べ、
-//! 各サムネイルの下にファイル名とファイルサイズを表示する合成例。
-//! 対応表 ID R0978（代表構成、1 件のみのため差分の並記はない）を参照元と
-//! する。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`form-layout-two-column`〔イシュー #2916〕と同じ扱い）。
+//! `grid-list-file-thumbnails` block（Application / Grid List）。画像サムネイルを 2〜4 列のグリッドに並べ、各サムネイルの下にファイル名とサイズを
+//! 表示する（R0978、代表構成 1 件のみで差分の並記なし。対応表 ID のみ記す）。
 //!
-//! # 使用部品
-//!
-//! `image` / `button` / `text` / `list` / `visually-hidden` の 5 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
-//!
-//! # サムネイル全体をボタンにする理由
-//!
-//! Issue 要件「サムネイル全体を『詳細を表示』するボタンにし、ホバー時に
-//! 強調表示する」を満たすため、[`button::button`]（`ButtonVariant::Plain`、
-//! 背景・輪郭なしの最小装飾）で画像を包む。accessible name は画像内容を
-//! 説明しないため、[`visually_hidden::root`] で「詳細を表示」の意図を
-//! 伝えるラベルをボタン内へ追加する（画面上は非表示、スクリーンリーダー
-//! のみに読み上げられる）。
-//!
-//! # コンテナクエリで列数を切り替える理由
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`gallery-image-grid` の
-//! `@media` 方式ではなく `form-layout-two-column`/
-//! `description-list-horizontal` と同型の `@container` を使う。外側
-//! スタックへ `container-type: inline-size; container-name:
-//! blocks-grid-list-file-thumbnails;` を宣言し、既定（狭幅）は 2 列、
-//! `min-width: 30rem` で 3 列、`min-width: 40rem` で 4 列へ切り替える。
-//!
-//! # 閾値を 48rem/64rem ではなく 30rem/40rem にする理由（PR #3364 codex(P1)
-//! 指摘の是正）
-//!
-//! `.docs-content` の本文カラムは `max-width: 46rem`、Demo 枠
-//! （`.blocks-demo`）は左右 `padding: 1.5rem` を持つため、本コンテナが
-//! 実際に取り得る inline-size は最大でも 46rem − 3rem = 43rem である。
-//! 当初案の `min-width: 48rem`/`64rem` はこの上限を上回っており、通常の
-//! 掲載ページでは決して 3 列・4 列へ到達せず常に 2 列のまま固定される
-//! （原稿が約束する 3〜4 列表示が実現しない不整合）。43rem 未満で確実に
-//! 到達可能な `min-width: 30rem`/`40rem` へ引き下げ、実際のページ幅で
-//! 3 列・4 列へ切り替わることを保証する。
-//!
-//! # サムネイル画像を 5 種で使い回す理由（PR #3364 Codex(P2) 指摘の是正）
-//!
-//! 本モジュールは 12 件全ファイルへ [`dummy_assets::PRODUCT_SRC`] のみを
-//! 割り当てていたため、ファイルサムネイル一覧というデモ説明に反して見た目が
-//! 単調に見える不整合があった。`dummy_assets` はいずれもモノトーンの抽象
-//! 図形（実在の写真ではない）画像ヘルパを 5 種（商品・アバター・ロゴ・
-//! スクリーンショット・背景タイル）持つため、新規アセットを追加せず
-//! [`THUMBNAIL_SRCS`] でこの 5 種を `FILES` のインデックスに応じて循環割当
-//! し、ファイルごとに異なるサムネイルへ見せる（`bento_two_column.rs` 等の
-//! 既存 block と同型の使い回し）。
-//!
-//! # `alt=""` にする理由
-//!
-//! 同一プレースホルダー画像を複数枚並べる際、内容を伝えない同一文言の
-//! `alt` を繰り返すとスクリーンリーダーで同じ文言が連呼される（WCAG
-//! 1.1.1、`gallery-image-grid` 等で確認済みの教訓）ため、装飾用途として
-//! `alt=""` を使う。accessible name はボタンの visually-hidden ラベルが
-//! 単独で決める。
-//!
-//! # メタ情報段落へ `margin: 0` を付ける理由（PR #3364 codex(P2) 指摘の是正）
-//!
-//! `styled_text::text` は `<p>` を出力し、`.docs-content p` の下余白
-//! （1.05rem）がファイル名・サイズの段落にも適用され、指定した
-//! `gap: var(--fandhe-space-1)` より間隔が広がっていた。
-//! `[data-blocks-grid-list-file-thumbnails-meta] p` へ `margin: 0` を付け、
-//! 段落間隔を `gap` のみで制御する。
-//!
-//! # `<form>` を持たない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 送信処理・データ取得を持たない静的な合成例である。ファイル名・サイズは
-//! すべて架空のものであり、実企業名・実クレデンシャル・PII を含まない。
-//! クリックで開く「詳細表示」の中身（ダイアログ等）は作らない
-//! （`docs/policy/intentional-non-adoption.md` §3.25、UI コンポーネント層
-//! はアプリケーションロジックを内包しない）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `button::button`/`list::root`/`list::item`/`text::text`/`image::image`
-//! はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、グリッド本体・セル・トリガー・画像への
-//! スタイルフックは `data-blocks-grid-list-file-thumbnails-*` 属性で渡す。
-//! 素の `div`/`p` にはクラスセレクタを使う。
+//! - 使用部品: `image` / `button` / `text` / `list` / `visually-hidden` の 5 部品（[`BLOCK`] の `parts` と一致させる契約）。新しい UI 部品は追加しない。
+//! - サムネイル全体を `button::button`（`ButtonVariant::Plain`）で包み、「詳細を表示」は [`visually_hidden::root`] のラベルで伝える（画像は名前を持たないため）。
+//!   画像は `alt=""`（同一プレースホルダーに同文言の `alt` を並べるとスクリーンリーダーで連呼される。WCAG 1.1.1）。
+//! - 列数は `@container`（Demo 枠幅はビューポートと一致しない）: 外側スタックの `container-type: inline-size`、既定 2 列、`min-width: 30rem` で 3 列、`40rem` で 4 列。
+//!   `.docs-content`（`max-width: 46rem`）から `.blocks-demo` の左右 `padding: 1.5rem` を引くと上限は 43rem で、48rem/64rem では 3・4 列へ到達しないため 30rem/40rem にする。
+//! - サムネイル画像は `dummy_assets` の 5 種（商品・アバター・ロゴ・スクリーンショット・背景タイル）を [`THUMBNAIL_SRCS`] で `FILES` のインデックスに応じて循環割当し、単調さを避ける。
+//! - メタ情報（ファイル名・サイズ）の `<p>` には `.docs-content p` の下余白が効くため、`[data-blocks-grid-list-file-thumbnails-meta] p` へ `margin: 0` を付け、間隔は `gap: var(--fandhe-space-1)` のみで制御する。
+//! - 各部品は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-grid-list-file-thumbnails-*`（素の `div`/`p` はクラスセレクタ）。
+//! - `<form>`・送信処理・データ取得なし。ファイル名・サイズは架空（PII なし）。詳細表示の中身（ダイアログ等）は作らない（`docs/policy/intentional-non-adoption.md` §3.25）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -296,7 +221,7 @@ mod tests {
         assert_eq!(render(&demo()), render(&demo()));
     }
 
-    /// PR #3364 Codex(P2) 指摘の回帰: 12 件のファイルへ同一プレースホルダー
+    /// 12 件のファイルへ同一プレースホルダー
     /// 画像のみを割り当てず、[`THUMBNAIL_SRCS`] の全種を使い回すこと。
     #[test]
     fn demo_cycles_through_all_thumbnail_srcs() {
@@ -324,7 +249,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains(":hover"));
     }
 
-    /// PR #3364 codex(P2) 指摘の回帰: メタ情報の段落が `.docs-content p` の
+    /// メタ情報の段落が `.docs-content p` の
     /// 既定下余白を持ち込まないよう `margin: 0` を明示していること。
     #[test]
     fn layout_css_resets_meta_paragraph_margin() {

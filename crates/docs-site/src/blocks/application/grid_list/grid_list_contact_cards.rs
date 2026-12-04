@@ -1,131 +1,30 @@
-//! `grid-list-contact-cards` block（イシュー #2919。Application/Grid List
-//! カテゴリ、親トラッキング #2892「Blocks 目的別パーツ拡充」
-//! 配下）。連絡先カードを 1〜4 列のグリッドに並べる合成例。対応表 ID
-//! R0973（主参照、横型カード）と R0974（集約元、縦型カード）を集約する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`form_layout_two_column`〔イシュー #2916〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `card` / `avatar` / `badge` / `button` / `icon` / `list` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `grid-list-contact-cards` block（Application / Grid List）。連絡先カードを 1〜4 列のグリッドに並べる。R0973（主参照、横型）と R0974（集約元、縦型）を集約。
+//! 部品は `card`/`avatar`/`badge`/`button`/`icon`/`list` の 6 部品（[`BLOCK`] の `parts` と一致させる契約）。文言・配色・アイコンは独自（転記制限）で PII なし。
 //!
 //! # horizontal / vertical の 2 インスタンスを並べる理由
+//! 主参照 R0973（[`horizontal_card`]、左に名前・役職・権限バッジ、右に小アバター）に対し、集約元 R0974（[`vertical_card`]、中央に大アバター、下に名前などを縦積み）を並記する。
+//! `testimonial_card_grid` と同型の判断で、1 つの Demo に詰めるより 2 例を並べる方が違いを読み取りやすい。
 //!
-//! 主参照 R0973（[`horizontal_card`]、左に名前・役職・権限バッジ、右に
-//! 小さいアバター）に対し、集約元 R0974（[`vertical_card`]、中央に大きい
-//! アバター、その下に名前などを縦に積む）を並記する。`testimonial_card_grid`
-//! と同型の判断で、1 つの Demo へ詰め込むより 2 例を並べる方が違いを
-//! 一目で読み取れる。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`avatar::root`/`badge::badge`/`button::button`/
-//! `icon::icon`/`list::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-grid-list-contact-cards-*` 属性で渡す。
-//! `card::body`/`card::footer`/`list::item`/素の `div` には `class` が
-//! そのまま効くため、レイアウトは `.blocks-grid-list-contact-cards-*`
-//! クラスセレクタを使う。ただし `card::body`/`card::footer`/`button::button`
-//! が持つ recipe セレクタ（`[data-scope="card"][data-part="body"]`/
-//! `[data-scope="card"][data-part="footer"]`/
-//! `[data-scope="button"][data-part="root"]`、いずれも属性 2 個で
-//! 詳細度 (0,2,0,0)）が `flex-direction`/padding/border-radius を宣言している
-//! ため、単一クラス・単一属性セレクタ（詳細度 (0,1,0,0)）の上書きは詳細度
-//! 負けで効かない（`.blocks-grid-list-contact-cards-main` が
-//! `card::body` の `flex-direction: column` に負けて横型カードが縦積みに
-//! なる不具合として実際に発生、イシュー #2919 レビュー指摘）。
-//! `.blocks-grid-list-contact-cards-main`/`actions_footer`/`actions_footer`
-//! 内ボタンの CSS フックは recipe セレクタと同じ要素へ複合セレクタ
-//! （`[data-scope="card"][data-part="body"].blocks-grid-list-contact-cards-main`/
-//! `[data-scope=...][data-part=...] .blocks-grid-list-contact-cards-actions`
-//! 等、詳細度 (0,3,0,0)）で書き、カスケード順ではなく詳細度で確実に
-//! 上書きする（`layout_css_contract` テスト参照）。
+//! # CSS フックの選び方
+//! `card::root`/`avatar::root`/`badge::badge`/`button::button`/`icon::icon`/`list::root` は `drop_class_attr` で `class` を除くため固有フックは `data-blocks-grid-list-contact-cards-*`。
+//! `card::body`/`card::footer`/`button::button` の recipe セレクタ（詳細度 (0,2,0,0)）が `flex-direction`/padding を宣言するため単一クラスの上書きは負ける（横型が縦積みになった実例）。
+//! `.…-main`/`.…-actions` は recipe 要素への複合セレクタ（詳細度 (0,3,0,0)）で書く（`layout_css_contract` テスト参照）。
 //!
 //! # `@container` で列数を切り替える理由
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@media` ではなく
-//! `form_layout_two_column`/`testimonial_card_grid` と同型の `@container`
-//! を使う。各インスタンスのラッパーへ `container-type: inline-size;
-//! container-name: blocks-grid-list-contact-cards;` を宣言し、`28rem`/
-//! `34rem` で列数を 1 → 2 → 3 へ増やす。`vertical` インスタンスのみ
-//! `40rem` でさらに 4 列へ増やす（横型カードは情報量が多く 4 列だと
-//! 窮屈になるため据え置く）。実際の Demo 枠幅（`.docs-content`
-//! `max-width: 46rem` から `.blocks-demo` の左右 padding 各 `1.5rem` を
-//! 差し引いた約 `43rem` が上限、イシュー #2919 レビュー指摘）を超えない
-//! 値へ選定している。`40rem` の縦型限定判定は
-//! `[data-blocks-grid-list-contact-cards-variant="vertical"]
-//! [data-blocks-grid-list-contact-cards-grid]`（コンテナー自身への祖先
-//! 参照を含む子孫セレクタ）では一致しない。`@container` 内のスタイル規則は
-//! クエリ対象のコンテナー自身ではなく子孫にのみ適用され、
-//! `data-blocks-grid-list-contact-cards-variant` はコンテナーそのもの
-//! （`container-type` を宣言する外側 `div`）に付与されているため
-//! （イシュー #2919 レビュー指摘）。このため縦型判定はコンテナーの子孫で
-//! ある grid 要素自身の属性
-//! （`[data-blocks-grid-list-contact-cards-grid][data-blocks-grid-list-contact-cards-grid-variant="vertical"]`）
-//! へ付け替えている。
+//! Demo 枠幅はビューポートと一致しないため `@container`。`28rem`/`34rem` で 1→2→3 列、`vertical` のみ `40rem` で 4 列（横型は情報量が多く 4 列だと窮屈なため据え置く。Demo 枠の上限は約 `43rem`）。
+//! `@container` 内の規則はコンテナー自身へ効かず、variant 属性はコンテナーに付くため、縦型判定は grid 要素の `data-…-grid-variant="vertical"` で行う。
 //!
 //! # 3・4 列でのアクションボタンのクリップ回避
-//!
-//! `card::footer`（recipe セレクタ）の既定 `gap: var(--fandhe-space-2)` を
-//! `.blocks-grid-list-contact-cards-actions` が上書きしていなかったため、
-//! 2 分割アクション（メール/電話）のボタン間に余白が残り、中央の区切り線
-//! （`border-inline-start`）が片側へ寄る不具合があった（イシュー #3363
-//! レビュー指摘）。`footer` セレクタへ `gap: 0` を明示する。
-//!
-//! さらに既定 `Size::Md`（横 padding `1rem` + アイコン + ラベル）の
-//! ghost ボタンは、3・4 列ブレークポイントのカード幅の半分より広くなり
-//! やすい。flex item は既定で content サイズ未満に縮まないため、
-//! `overflow: hidden` の `card::root`（モジュール doc「CSS フックの
-//! 選び方」節）がメール/電話ボタンをクリップしていた（同レビュー指摘）。
-//! `Size::Sm`（`icon_size_for` の写像に合わせ [`mail_icon`]/[`phone_icon`]
-//! も `Size::Sm`）で content サイズ自体を縮め、ボタンの CSS セレクタへ
-//! `min-width: 0` を追加して flex item がカード幅に収まるまで縮められる
-//! ようにする。
-//!
-//! それでもなお `vertical` インスタンスが 4 列（`40rem` 幅）に達すると
-//! カード幅は約 `142px`（ボタン 1 個あたり約 `71px`）まで縮み、
-//! アイコン（`1rem`）+ ボタン内 `gap`（`0.5rem`）+ ラベル（全角 3 文字 ×
-//! `font-size-sm` ≈ `42px`）+ 左右 padding（`0.75rem` × 2）の content
-//! 幅（約 `90px`）を上回ってしまい、`overflow: hidden` の `card::root` に
-//! 依然としてクリップされる（イシュー #3363 レビュー指摘）。アイコンは
-//! `aria-hidden="true"` の装飾でありラベルのみで操作の意味が伝わるため
-//! （モジュール doc「アバター・アイコンの a11y」節）、3 列以上（`34rem`
-//! 幅から。3 列でもカード幅次第では同様に不足し得るため 4 列限定にしない）
-//! では `[data-blocks-grid-list-contact-cards-action] svg` を非表示にして
-//! content 幅からアイコン分（`1.5rem`）を除き、ボタン padding も
-//! `--fandhe-space-2`（`0.5rem`）へさらに縮めて安全余裕を確保する。
-//!
-//! # 見出しを使わない理由
-//!
-//! ページ側が `## Demo` として `h2` を出す前提の上に、本 block はさらに
-//! 見出しを重ねる構成にしない（`card-media-footer` 等、見出しを持たない
-//! 既存 block と同じ判断）。状態ラベルは `text`（Muted）ではなく素の `div`
-//! に留める最小構成とし、新規部品を増やさない。
+//! 2 分割アクションは `footer` の `gap: 0` を明示（区切り線が片側へ寄るため）。既定 `Size::Md` の ghost ボタンは半幅より広く `overflow: hidden` の `card::root` にクリップされるため、
+//! `Size::Sm`（[`mail_icon`]/[`phone_icon`] も `Size::Sm`）+ ボタンの `min-width: 0`。4 列（カード約 `142px`、ボタン約 `71px` 対 content 約 `90px`）ではなお不足するため、
+//! 3 列以上（`34rem` 幅から。3 列でもカード幅次第で不足し得るため 4 列限定にしない）で `[data-blocks-grid-list-contact-cards-action] svg` を非表示にし、ボタン padding を `--fandhe-space-2` へ縮める。
 //!
 //! # アバター・アイコンの a11y
-//!
-//! avatar の画像は `alt=""`（隣接する氏名テキストと同じ情報を伝えるため
-//! 装飾扱い）にし、無 JS のため `ImageStatus::Loaded` を明示する
-//! （`testimonial_card_grid` と同じ判断）。メール・電話アイコンは自作の
-//! 幾何図形（封筒・受話器を単純な線で描く）で `IconProps { label: None,
-//! .. }`（`aria-hidden="true"`）にする。ボタン名（可視テキスト）で操作の
-//! 意味は伝わるため、アイコン単独では情報を持たせない。
+//! avatar の画像は隣接する氏名と同じ情報のため `alt=""`、無 JS のため `ImageStatus::Loaded` を明示。メール・電話アイコンは自作の幾何図形で `IconProps { label: None, .. }`（`aria-hidden="true"`）で、操作の意味は可視テキストが伝える。
+//! 見出しは置かない（ページ側が `## Demo` で `h2` を出す。状態ラベルは素の `div`）。
 //!
 //! # `mailto:`/`tel:` リンクを使わない理由
-//!
-//! Issue 本文がボタンでの表現を指定しているため、`href` を持つ `<a>` では
-//! なく `button::button`（既定 `type="button"`）を使う。送信先を持たない
-//! 静的な表示であり、暗黙の送信・遷移は起こらない。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R0973、集約元は R0974。文言・配色・アイコンは独自に
-//! 書く（他 block と同じライセンス上の転記制限）。実在の人物・企業名・PII
-//! は使わない。
+//! Issue がボタン表現を指定しているため `href` 付きの `<a>` ではなく `button::button`（既定 `type="button"`）を使う。送信先を持たない静的表示で、暗黙の送信・遷移は起こらない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -640,19 +539,18 @@ mod tests {
         ));
         // footer の recipe 既定 gap（`--fandhe-space-2`）を 0 で上書きしない
         // と、2 分割アクションのボタン間に隙間が残り区切り線が片側へ寄る
-        // （イシュー #3363 レビュー指摘、モジュール doc「3・4 列での
-        // アクションボタンのクリップ回避」節参照）。
+        // （モジュール doc「3・4 列でのアクションボタンのクリップ回避」節参照）。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"card\"][data-part=\"footer\"].blocks-grid-list-contact-cards-actions {\n  display: flex;\n  gap: 0;"
         ));
         // ボタンへ `min-width: 0` を与えないと flex item は content サイズ
         // 未満に縮まず、3・4 列カードで overflow: hidden により
-        // メール/電話アクションがクリップされる（同レビュー指摘）。
+        // メール/電話アクションがクリップされる。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"button\"][data-part=\"root\"][data-blocks-grid-list-contact-cards-action] {\n  flex: 1;\n  min-width: 0;"
         ));
-        // list::item recipe の既定 margin-block（イシュー #3363 レビュー
-        // 指摘、モジュール doc「1 枚のカードを list::item へ包む」節参照）を
+        // list::item recipe の既定 margin-block（モジュール doc
+        // 「1 枚のカードを list::item へ包む」節参照）を
         // リセットしないと grid の gap に上乗せされ、先頭・末尾行に余分な
         // 余白が生じる。
         assert!(LAYOUT_CSS.contains(
@@ -660,7 +558,7 @@ mod tests {
         ));
         // 3 列以上ではアイコン＋ラベル＋既定 padding の content 幅がカード
         // 幅の半分を上回り、4 列（`40rem`）では実測で約 90px 対 71px と
-        // クリップする（イシュー #3363 レビュー指摘、モジュール doc「3・4
+        // クリップする（モジュール doc「3・4
         // 列でのアクションボタンのクリップ回避」節参照）。装飾アイコンを
         // 非表示にし padding をさらに縮めて安全余裕を確保する。
         assert!(LAYOUT_CSS.contains(
