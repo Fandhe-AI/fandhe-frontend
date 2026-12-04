@@ -1,106 +1,84 @@
-//! `pricing-comparison-table` block（前半 #2862・後半 #2863。親トラッキング
-//! #2861「Blocks 目的別パーツ拡充ツリー」配下、プラン比較表を実装する
-//! 目的別パーツ。前半で骨格・幅広表・狭幅カードの登録一式を、後半
-//! （本イシュー）で native-select による 1 プラン選択の 2 列表示・状態の
-//! 並記・原案差分メモを追加した。
+//! `pricing-comparison-table` block（プラン比較表。骨格・幅広表・狭幅カードに
+//! 加え、native-select による 1 プラン選択の 2 列表示と状態の並記を持つ）。
 //!
 //! # 主参照・集約元の扱い
 //!
 //! 主参照は対応表 ID R0601（カテゴリ見出し行付きの比較表）。集約元
-//! R1150（狭幅ティアカード）は前半で畳み込み済み。集約元 R0201（狭幅
-//! select 切替）は本イシューで畳み込む。参照元の文言・配色・アイコン・
-//! ファイル名は持ち込まない
+//! R1150（狭幅ティアカード）と R0201（狭幅 select 切替）を畳み込む。
+//! 参照元の文言・配色・アイコン・ファイル名は持ち込まない
 //! （`docs/design/motion-reference-adoption-policy.md` §9 と同じ転記制限）。
 //!
 //! # 使用部品
 //!
 //! `heading` / `text` / `table` / `button` / `icon` / `card` /
 //! `native-select` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 狭幅表示 A/B と状態の並記
 //!
-//! 狭幅（48rem 未満）では、幅広の表（R0601）の代わりに「表示 A: プラン別
-//! カード（R1150、既存 `cards_view()`）」と「表示 B: select + 2 列表
-//! （R0201、[`select_view`]）」の両方を縦に並べて置く（親イシューの
-//! 「カード表示または select 2 列表示」を、両方の並記で満たす判断。
-//! `comparison_table` 等の「集約元を縦並記」と同型）。表示 B はさらに
-//! 選択状態違い（Growth 選択＝初期状態 / Scale 選択）を 2 インスタンス
-//! 並べ、状態の並記も満たす。無 JS のため select を操作しても表は
-//! 切り替わらない（`docs/policy/intentional-non-adoption.md` §3.25。
-//! 切替の配線は利用者の Rust/wasm コードの責務）。この不一致で
-//! 「操作すれば連動する」という誤認を与えないよう、[`select_view`] の
-//! select は `disabled` にして非操作の状態表示であることを明示する
-//! （codex-review P1 是正、イシュー #2863）。
+//! 狭幅（48rem 未満）では幅広の表（R0601）の代わりに「表示 A: プラン別カード
+//! （R1150、既存 `cards_view()`）」と「表示 B: select + 2 列表（R0201、
+//! [`select_view`]）」を縦に並べる（「カード表示または select 2 列表示」を両方の
+//! 並記で満たす）。表示 B は選択状態違い（Growth 選択＝初期状態 /
+//! Scale 選択）の 2 インスタンス。無 JS のため select を操作しても表は切り替わらない
+//! （`docs/policy/intentional-non-adoption.md` §3.25。切替の配線は利用者の
+//! Rust/wasm コードの責務）。連動すると誤認させないよう、[`select_view`] の
+//! select は `disabled` にして非操作の状態表示であることを明示する。
 //!
 //! # select のラベルと id 一意性
 //!
-//! `native_select::native_select` は `field` scope へ委譲するため、可視
-//! ラベルは `field::label`（未使用部品）ではなく素の `<label for=id>` で
-//! 付ける。各インスタンスの id は [`FieldIds::control`] で固定値へ
-//! 上書きし、`<label for>` と select の実 `id` を同じリテラルで揃える
-//! （2 インスタンスで異なる定数を使うことで id の一意性を保つ。全 block
-//! 横断の重複検知は `blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が担う）。
+//! `native_select::native_select` は `field` scope へ委譲するため、可視ラベルは
+//! `field::label`（未使用部品）ではなく素の `<label for=id>` で付ける。id は
+//! [`FieldIds::control`] で固定リテラルへ上書きし、`<label for>` と select の
+//! 実 `id` を揃える（2 インスタンスで異なる定数を使うことで id の一意性を保つ。全 block 横断の重複検知は
+//! `blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`）。
 //!
 //! # 見出しレベルに `H3` を使う理由
 //!
 //! ページ側が `## Demo` として `h2` を出すため、intro 領域の見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする
-//! （`comparison_table` 等と同じ判断）。カード内カテゴリ小見出しは見出し
-//! レベルを飛ばさないよう `H4` にする。
+//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`]、カード内カテゴリ
+//! 小見出しは見出しレベルを飛ばさないよう `H4` にする（`comparison_table` 等と同じ）。
 //!
 //! # 行見出しに `row_header` を使う理由（`<th scope="row">`）
 //!
 //! 機能名は [`fandhe_frontend_pre_styled_ui::table::row_header`]
-//! （`<th scope="row">`）へ置く。値セルと同じく `<td>` へ置くと、
-//! スクリーンリーダー利用者が値セル間を移動した際に列見出ししか読み
-//! 上げられず「どの機能の可否・値か」が判別できない（`comparison_table`
-//! と同じ codex-review P1 是正の踏襲）。
+//! （`<th scope="row">`）へ置く。値セルと同じ `<td>` だと、値セル間の移動で列見出し
+//! しか読み上げられず「どの機能の可否・値か」が判別できない（`comparison_table` と同じ）。
 //!
 //! # カテゴリ見出し行の組み方
 //!
-//! 各カテゴリの先頭行は `table::row_header` へ `colspan`（プラン数 + 1 の
-//! 文字列表記）と `data-blocks-pricing-comparison-table-category` を渡した
-//! 1 セル行にする。`row_header` が予約キーとして除去するのは `scope` の
-//! みのため `colspan` はそのまま出力される（`ROW_HEADER_RESERVED` 契約、
-//! ファイル内ユニットテストで固定）。カテゴリごとに独立した
-//! `table::body`（tbody）を出すことで、視覚的な区切りと DOM 構造の区切り
-//! を一致させる。
+//! 各カテゴリの先頭行は `table::row_header` へ `colspan`（プラン数 + 1 の文字列表記）
+//! と `data-blocks-pricing-comparison-table-category` を渡した 1 セル行にする。
+//! `row_header` が除去する予約キーは `scope` のみのため `colspan` はそのまま出力される
+//! （`ROW_HEADER_RESERVED` 契約、ファイル内ユニットテストで固定）。カテゴリごとに
+//! 独立した `table::body`（tbody）を出して、視覚と DOM の区切りを一致させる。
 //!
 //! # `drop_class_attr` と `data-*` フックの使い分け
 //!
 //! `heading` / `text` / `table::root` / `button` / `icon` / `card::root` /
-//! `native_select` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、これらの Demo 固有スタイル
-//! フックは `data-blocks-pricing-comparison-table-*` 属性で渡す。素の
-//! `div`、`table::header`/`body`/`row`/`cell`/`scroll_area`、
-//! `card::header`/`body`/`footer` には `class` がそのまま効くため、名前
-//! 空間分離のため `.blocks-pricing-comparison-table-*` クラスを使う。
+//! `native_select` は `drop_class_attr` により `attrs` の `class` を黙って除去する
+//! ため、スタイルフックは `data-blocks-pricing-comparison-table-*` 属性で渡す。
+//! 素の `div`、`table::header`/`body`/`row`/`cell`/`scroll_area`、
+//! `card::header`/`body`/`footer` には `class` が効くので `.blocks-pricing-comparison-table-*`
+//! クラスを使う。
 //!
 //! # `styled_text` という別名で import する理由
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`comparison_table`
-//! 等と同じ回避方法）。
+//! styled 側の `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる）を `styled_text` として取り込む
+//! （`fandhe_frontend_core::text` と同名のため。`comparison_table` 等と同じ）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo
-//! はフォーム・状態機械を持たない静的な合成例である。CTA ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定
-//! `type="button"` のまま使い、送信先・`href` は持たない。決済・契約処理は
-//! 利用者自身の Rust コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従う静的な合成例。
+//! CTA ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の既定
+//! `type="button"` のまま送信先・`href` を持たない。決済・契約処理は利用者自身の
+//! Rust コードで実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
 //! # 架空データであること
 //!
 //! プラン名・価格は `crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`
-//! （Starter $9 / Growth $29 / Scale $79）と同じ値を採用する。機能名・カテゴリ名
-//! は本 block 固有の架空のものであり、実在の企業名・サービス名・PII は
-//! 含まない。
+//! （Starter $9 / Growth $29 / Scale $79）と同じ値。機能名・カテゴリ名は本 block 固有の
+//! 架空のもので、実在の企業名・サービス名・PII は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -974,7 +952,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`comparison_table` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

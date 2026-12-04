@@ -1,105 +1,85 @@
-//! `pricing-seats-split` block（イシュー #2865/#2866。親 #2864「Marketing /
-//! Pricing block 追加」配下、対応表 ID R0204 を主参照とする合成例。規模の
-//! 大きい親 issue を 2 分割した後半（#2866）であり、前半（#2865）が
-//! 実装した骨格（2 カラムのレイアウトとレスポンシブ切り替え・座席数
-//! 入力・年払い switch・プランカード 3 枚の価格表示）へ、機能リスト
-//! （`list` + `icon`）・推奨プランの強調・月払い状態の並記を追加して
-//! 仕上げる（取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! 契約、対応表 ID のみを記す）。
+//! `pricing-seats-split` block（対応表 ID R0204 を主参照とする合成例。
+//! 2 カラムのレイアウトとレスポンシブ切り替え・座席数入力・年払い switch・
+//! プランカード 3 枚の価格表示・機能リスト（`list` + `icon`）・推奨プランの
+//! 強調・月払い状態の並記を持つ。取得手段・ファイル名・内部コンポーネント
+//! 識別子は記載しない契約、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
 //! `heading` / `text` / `number-input` / `switch` / `card` / `button` /
 //! `list` / `icon` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 静的表示（無 JS、2 状態を並記して固定）
 //!
-//! docs サイトは JS ハイドレーションを一切行わないため、実行時の状態切替
-//! （座席数入力の増減・年払い switch のトグル）は表現できない。代わりに
-//! 「年払い」「月払い」の 2 状態を [`STATES`] として並記し、Demo は縦に
-//! 2 ブロックを描画する（`changelog_timeline` 等が集約元との差分を並記で
-//! 示す先例と同型）。座席数は両状態とも 5 に固定し、周期のみを変えることで
-//! 価格差を比較しやすくする。数値入力の増減トリガーは押しても何も起きない
-//! no-op になるため、`readonly` にしたうえで
-//! [`fandhe_frontend_pre_styled_ui::number_input`] の増減トリガーを
-//! `disabled: true` にしてフォーカス不能・操作不能であることを支援技術・
-//! キーボード双方に明示する（`header_flyout_menu` 等の前例と同じ判断）。
-//! switch も `readonly: true` の固定表示に留める。
+//! docs サイトは JS ハイドレーションを行わないため、座席数入力の増減・年払い
+//! switch のトグルは表現できない。「年払い」「月払い」の 2 状態を [`STATES`] として
+//! 並記し、Demo は縦に 2 ブロックを描画する。座席数は両状態とも 5 に固定し、周期
+//! のみを変えて価格差を比較しやすくする。増減トリガーは押しても何も起きない no-op に
+//! なるため、数値入力を `readonly` にしたうえで
+//! [`fandhe_frontend_pre_styled_ui::number_input`] の増減トリガーを `disabled: true`
+//! にし、フォーカス不能・操作不能であることを支援技術・キーボード双方に明示する
+//! （`header_flyout_menu` 等と同じ判断）。switch も `readonly: true` の固定表示。
 //!
-//! 価格は座席数と課金周期から決定的に計算する固定関数（[`monthly_total`]）
-//! であり、実行時のスライダー・入力連動（`pricing_usage_slider` が明示的に
-//! 実装しないのと同じ判断、`docs/policy/intentional-non-adoption.md` §3.25
-//! の責務境界）は行わない。
+//! 価格は座席数と課金周期から決定的に計算する固定関数（[`monthly_total`]）で、
+//! 実行時のスライダー・入力連動は行わない（`pricing_usage_slider` と同じ判断、
+//! `docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。
 //!
 //! # レイアウトとブレークポイント
 //!
-//! 既定（狭い幅）は入力パネルの下にプランカード 3 枚を縦積みし、
-//! `>= 64rem`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]）
-//! で左に入力パネル・右にカード列を並べる 2 カラムのグリッドへ切り替える
-//! （mobile-first の `min-width` メディアクエリ、親 issue のレイアウト
-//! 仕様に従う）。この 2 カラム規則は状態ごとの本体（`.blocks-pricing-
-//! seats-split-split`）へ適用し、状態間の縦並び（`.blocks-pricing-seats-
-//! split-layout`/`.blocks-pricing-seats-split-state`）とは分離する。
+//! 既定（狭い幅）は入力パネルの下にプランカード 3 枚を縦積みし、`>= 64rem`
+//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]）で左に入力パネル・
+//! 右にカード列の 2 カラムグリッドへ切り替える（mobile-first の `min-width`）。
+//! 2 カラム規則は状態ごとの本体（`.blocks-pricing-seats-split-split`）へ適用し、
+//! 状態間の縦並び（`.blocks-pricing-seats-split-layout`/
+//! `.blocks-pricing-seats-split-state`）とは分離する。
 //!
 //! # 状態の並記と `id` の引数化
 //!
-//! [`DemoState`] が座席数入力の `id`（`input_id`）を保持し、
-//! [`controls`]/[`plan_card`] の双方へ引数として渡す。2 インスタンス
-//! （年払い/月払い）を同一ページへ並記するため、`id`/`for`/
+//! [`DemoState`] が座席数入力の `id`（`input_id`）を保持し、[`controls`]/[`plan_card`]
+//! の双方へ引数で渡す。2 インスタンスを同一ページへ並記するため、`id`/`for`/
 //! `aria-controls` を固定文字列にすると重複・宙に浮いた参照になる
 //! （`crates/docs-site/tests/blocks_contract.rs::
 //! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
-//! switch は `id` を出力しない（`fandhe_frontend_headless_ui::switch`
-//! の anatomy 契約）ため状態間の衝突を考慮しない。
+//! switch は `id` を出力しない（`fandhe_frontend_headless_ui::switch` の anatomy 契約）。
 //!
 //! # 機能リストのチェックが装飾扱いである理由（a11y）
 //!
-//! 兄弟 block `comparison_cards`（`Included`/`Excluded` の可否）と異なり、
-//! 本 block の機能リストは「このプランに含まれる機能一覧」であり、
-//! 各項目は常に「含まれる」で情報の可否を運ばない（可否という情報が
-//! チェックマークそのものに宿らない）。そのためチェックアイコンは
-//! [`fandhe_frontend_pre_styled_ui::list::indicator`]（常に
-//! `aria-hidden="true"` の装飾用パーツ）へ収め、項目本文（プレーン
-//! テキスト）だけを意味のある情報として支援技術へ伝える。
+//! 兄弟 block `comparison_cards`（`Included`/`Excluded` の可否）と異なり、本 block の
+//! 機能リストは「このプランに含まれる機能一覧」で、可否の情報はチェックマークに
+//! 宿らない。チェックアイコンは [`fandhe_frontend_pre_styled_ui::list::indicator`]
+//! （常に `aria-hidden="true"`）へ収め、項目本文だけを支援技術へ伝える。
 //!
 //! # 推奨強調に badge を使わない理由
 //!
-//! 親 issue の使用部品仕様（8 部品）に `badge` を含まないため、Demo が
-//! 出力する `data-scope` 集合と [`BLOCK`] の `parts` 宣言を一致させる
-//! 契約（`blocks_contract.rs`）を崩さないよう、推奨強調は
+//! 使用部品（8 部品）に `badge` を含まず、Demo の `data-scope` 集合と [`BLOCK`] の
+//! `parts` 宣言を一致させる契約（`blocks_contract.rs`）を崩さないため。推奨強調は
 //! [`fandhe_frontend_pre_styled_ui::card::CardVariant::Elevated`] +
-//! `data-blocks-pricing-seats-split-card="featured"`（[`LAYOUT_CSS`] が
-//! accent 色の 2px 枠を追加）+ header 先頭の平文「おすすめ」で表す
-//! （`comparison_cards` の badge 強調と同じ発想を badge 抜きで再現する）。
+//! `data-blocks-pricing-seats-split-card="featured"`（[`LAYOUT_CSS`] が accent 色の
+//! 2px 枠を追加）+ header 先頭の平文「おすすめ」で表す（`comparison_cards` の
+//! badge 強調と同じ発想を badge 抜きで再現する）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `number_input::root` /
-//! `switch::root` / `card::root` / `button::button` / `list::root` /
-//! `icon::icon` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-pricing-seats-split-*` 属性で渡す。素の `div`・
-//! `card::header`/`card::body`/`card::footer`/`list::item`（`drop_class_attr`
-//! を経由しない）には名前空間分離のため `.blocks-pricing-seats-split-*`
-//! クラスを使う（`comparison_cards` 等と同じ判断）。ルート class
-//! （`blocks-pricing-seats-split-layout`）は [`Block::demo_class`]
-//! （`blocks-pricing-seats-split`）とは意図的に別名にする（`blog_list_image`
-//! 等と同じ Bugbot 教訓の回避）。
+//! `heading::heading` / `text::text` / `number_input::root` / `switch::root` /
+//! `card::root` / `button::button` / `list::root` / `icon::icon` は
+//! `drop_class_attr` により `attrs` の `class` を黙って除去するため、スタイルフックは
+//! `data-blocks-pricing-seats-split-*` 属性で渡す。素の `div`・`card::header`/`card::body`/
+//! `card::footer`/`list::item`（`drop_class_attr` を経由しない）には名前空間分離のため
+//! `.blocks-pricing-seats-split-*` クラスを使う。
+//! ルート class（`blocks-pricing-seats-split-layout`）は [`Block::demo_class`]
+//! （`blocks-pricing-seats-split`）とは意図的に別名にする。
 //!
 //! # 割引前価格の取り消し線に平文の「通常」を添える理由（a11y）
 //!
-//! `<s>`（打ち消し線）は読み上げで区別されにくいため、直前へ平文の
-//! 「通常」を置いて視覚に依存しない形で割引前価格であることを伝える
-//! （年払い状態のみ。月払い状態は割引がないため出さない）。
+//! `<s>`（打ち消し線）は読み上げで区別されにくいため、直前へ平文の「通常」を置いて
+//! 視覚に依存せず割引前価格だと伝える（年払い状態のみ。月払いは割引がないため出さない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。プラン名・価格・座席数・機能文言はすべて架空のもの（実在の
-//! 企業名・サービス名・PII を含まない）。
+//! 不変条件」節に従う静的な合成例。プラン名・価格・座席数・機能文言はすべて架空
+//! （実在の企業名・サービス名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -702,7 +682,7 @@ mod tests {
     /// 年払い switch は `disabled: true` により recipe 側の
     /// `disabled_declarations()`（`opacity: 0.5`）が効くため、
     /// [`LAYOUT_CSS`] がこれを `opacity: 1`/`cursor: default` へ
-    /// 打ち消す規則を持つこと（codex Bugbot 指摘の固定回帰）。
+    /// 打ち消す規則を持つこと。
     #[test]
     fn layout_css_counteracts_disabled_switch_fade() {
         assert!(LAYOUT_CSS.contains(
@@ -711,7 +691,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

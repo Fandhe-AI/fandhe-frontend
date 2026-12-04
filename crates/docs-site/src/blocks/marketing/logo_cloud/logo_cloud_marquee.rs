@@ -1,5 +1,4 @@
-//! `logo-cloud-marquee` block（イシュー #2794。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Marketing/Logo Cloud カテゴリ）。
+//! `logo-cloud-marquee` block（Marketing/Logo Cloud カテゴリ）。
 //! 基準形（帯・両端フェード）と、カード内で逆方向へ流れる
 //! 2 段構成の 2 通りを併記する合成例。取得手段・ファイル名・内部
 //! コンポーネント識別子は記載しない（`gallery_masonry` 等と同じライセンス
@@ -22,32 +21,30 @@
 //!
 //! # ロックアップ（ロゴ + 社名）にする理由
 //!
-//! 同一プレースホルダー画像を複数社ぶん並べるため、`alt` だけで社名を
-//! 伝えると視覚的には読めない（`gallery_masonry` の `alt=""` 判断とは逆に、
-//! ここでは社名そのものが Demo の意味内容）。画像を装飾（`alt=""`）にし、
-//! 可視テキスト（`text`、`TextVariant::Muted`・`TextSize::Sm`）として
-//! 社名を併記する「ロゴ + 社名」ロックアップにすることで、スクリーン
-//! リーダーでの同一 alt 連呼（WCAG 1.1.1、`gallery_image_grid` 等で
-//! Bugbot 指摘済みの教訓）を避けつつ内容を伝える。
+//! 同一プレースホルダー画像を複数社ぶん並べるため、`alt` だけでは社名が
+//! 伝わらない（`gallery_masonry` の `alt=""` 判断とは逆に、ここでは社名が
+//! Demo の意味内容）。画像を装飾（`alt=""`）にし、可視テキスト（`text`、
+//! `TextVariant::Muted`・`TextSize::Sm`）として社名を併記して、同一 alt の
+//! 連呼（WCAG 1.1.1）を避ける。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `heading::heading`/`text::text`/`marquee::marquee`/`image::image` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、帯とカード内 2 段の CSS 差分（フェード幅・
-//! 間隔・速度）は `data-blocks-logo-cloud-marquee-band`/`-card-row`
-//! **data 属性**で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する。
+//! 帯とカード内 2 段の CSS 差分（フェード幅・間隔・速度）は
+//! `data-blocks-logo-cloud-marquee-band`/`-card-row` **data 属性**で渡し、
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する
 //! （`crate::blocks` モジュール doc「セレクタが class と data-* で混在
-//! する理由」の判断軸）。素の `div` には `class` がそのまま効くため、
+//! する理由」の判断軸）。素の `div` には `class` が効くため、
 //! 見出しエリア・スタックのラッパはクラスセレクタを使う。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
 //! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
 //! 送信処理・データ取得を持たない静的な合成例である。社名はすべて架空
-//! （[`crate::blocks::dummy_assets::COMPANY_NAMES`]）であり、ロゴは
+//! （[`crate::blocks::dummy_assets::COMPANY_NAMES`]）、ロゴは
 //! [`crate::blocks::dummy_assets::LOGO_SRC`]（ビルド時生成のプレース
-//! ホルダー SVG）を使う。実企業名・実クレデンシャル・PII を含まない。
+//! ホルダー SVG）で、実企業名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

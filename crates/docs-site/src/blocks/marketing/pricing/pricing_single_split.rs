@@ -1,5 +1,4 @@
-//! `pricing-single-split` block（イシュー #2867。親トラッキング #2807
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R1144 を主参照とし、R0200
+//! `pricing-single-split` block（対応表 ID R1144 を主参照とし、R0200
 //! （支払周期選択の radio card 版）を集約した合成例。単一プランを大きく
 //! 見せる 2 カラム構成で、左カラムに説明・機能一覧、右カラムに価格パネルを
 //! 置く。
@@ -9,109 +8,84 @@
 //! `heading` / `text` / `card` / `button` / `list` / `icon` / `radio-card` /
 //! `separator` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! **Marketing / Pricing カテゴリで `radio-card`（イシュー #747/#1490/#1492）
-//! を初めて使用する block**（既存の `pricing-tiers-morph`/`pricing-usage-
-//! slider`/`pricing-comparison-table` はいずれも `radio-card` を使わない）。
+//! 新しい UI 部品は追加しない。Marketing / Pricing カテゴリでは、この block だけが
+//! `radio-card` を使う（`pricing-tiers-morph`/`pricing-usage-slider`/
+//! `pricing-comparison-table` は使わない）。
 //!
 //! # Demo を 2 インスタンス並べる理由（原案差分の表現）
 //!
-//! 主参照 R1144（プラン説明 + 価格パネルの単純な 2 カラム）に対し、集約元
-//! R0200（左カラムへ支払周期〔月額／年額〕を選ぶ radio card を追加した形）
-//! を差分として持つ。1 つの Demo へ両形を無理に詰め込むと「radio card が
-//! ある版」の存在が読み取りにくくなるため、`plan_split(false)`（標準形）と
-//! `plan_split(true)`（支払周期選択付き）の 2 インスタンスを縦に並べる
-//! （`faq-accordion-centered` が全件 open のみを描く単一インスタンス方針とは
-//! 逆に、`login`/`signup` 系 block が variant 差分を複数インスタンスで示す
-//! 前例に近い判断）。両インスタンスは `data-blocks-pricing-single-split-
-//! variant="standard"`/`"billing"` で区別できる。
+//! 主参照 R1144（プラン説明 + 価格パネルの単純な 2 カラム）に対し、集約元 R0200
+//! （左カラムへ支払周期〔月額／年額〕を選ぶ radio card を追加した形）を差分として
+//! 持つ。1 つの Demo へ詰め込むと radio card 版が読み取りにくいため、
+//! `plan_split(false)`（標準形）と `plan_split(true)`（支払周期選択付き）を縦に並べる
+//! （`login`/`signup` 系 block と同じ判断）。区別は
+//! `data-blocks-pricing-single-split-variant="standard"`/`"billing"`。
 //!
 //! # 支払周期 radio card をネイティブ disabled にする理由
 //!
-//! [`radio_card::item_hidden_input`] は有効なネイティブ `<input
-//! type="radio">` であり、`disabled` を渡さない構成では docs サイトが JS
-//! ハイドレーションを行わなくてもラベルクリック・キーボード操作でブラウザ
-//! が `checked` をネイティブに切り替えてしまう。一方 `item`/`item-control`/
-//! `item-indicator` の見た目（`data-state="checked"`）は SSR 時の `checked`
-//! 引数から固定生成されるため追従せず、実際に選択・送信される値と支援
-//! 技術が認識する状態・カスタム radio の視覚表示が食い違う。
-//! `contact_split_form_image`（`crates/docs-site/src/blocks/marketing/
-//! contact/contact_split_form_image.rs`）が `radio_group` の同種の問題を
-//! `RadioGroupProps { disabled: true, .. }` で解決した判断を踏襲し、
-//! `root`・全 [`billing_item`]（`item`/`item_hidden_input`/`item_control`/
-//! `item_indicator`）へ `disabled: true` を共有する。ネイティブ `disabled`
-//! 属性でフォーカス・操作を不能にし、状態が二度と変化しないことを構造的に
-//! 保証する（クライアント側の状態配線を追加する代替案は採らない。無 JS の
-//! 静的合成例という block 全体の設計方針に反するため）。
-//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は
-//! [`LAYOUT_CSS`] で中和し、通常の radio card と同じ見た目に保つ
-//! （`contact_split_form_image` と同型の中和パターン）。年額を選んだ状態
-//! （`checked: true`）で固定する。
+//! [`radio_card::item_hidden_input`] は有効なネイティブ `<input type="radio">` で、
+//! `disabled` が無いと無 JS でもラベルクリック・キーボード操作でブラウザが `checked`
+//! を切り替える。一方 `item`/`item-control`/`item-indicator` の見た目
+//! （`data-state="checked"`）は SSR 時の `checked` 引数から固定生成されて追従せず、
+//! 送信される値・支援技術が認識する状態・視覚表示が食い違う。
+//! `contact_split_form_image`（`crates/docs-site/src/blocks/marketing/contact/contact_split_form_image.rs`）
+//! の `RadioGroupProps { disabled: true, .. }` を踏襲し、`root`・全 [`billing_item`]
+//! （`item`/`item_hidden_input`/`item_control`/`item_indicator`）へ `disabled: true` を
+//! 共有して状態が変化しないことを構造的に保証する（クライアント側の状態配線は、
+//! 無 JS の静的合成例という方針に反するため採らない）。`disabled_declarations()`
+//! （既定 `opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和して通常の
+//! radio card と同じ見た目に保ち、年額（`checked: true`）で固定する。
 //!
-//! ネイティブ disabled な radio は多くの支援技術のフォームモード走査から
-//! 除外され、選択肢・選択状態が伝わらない（Codex レビュー指摘、イシュー
-//! #2867 PR #3280）。[`radio_card::root`] は `disabled` を渡しても
-//! `aria-disabled` を自動付与しない（[`fandhe_frontend_headless_ui::
-//! radio_group::root`] と異なる仕様）ため `contact_split_form_image` と
-//! 同様に `attrs` 経由で明示付与し、加えて radio の checked 状態に依存しない
-//! 独立した [`styled_text::text`] で現在の選択を明文化する
-//! （[`billing_toggle`] 参照）。
+//! ネイティブ disabled な radio は多くの支援技術のフォームモード走査から除外され、
+//! 選択肢・状態が伝わらない。[`radio_card::root`] は `disabled` を渡しても
+//! `aria-disabled` を自動付与しない（[`fandhe_frontend_headless_ui::radio_group::root`]
+//! と異なる）ため `attrs` 経由で明示付与し、checked 状態に依存しない独立した
+//! [`styled_text::text`] で現在の選択を明文化する（[`billing_toggle`] 参照）。
 //!
 //! # 参照について
 //!
 //! 主参照は対応表 ID R1144、集約元は R0200。取得手段・ファイル名・出典名・
-//! 内部識別子は記載しない（他 block と同じライセンス上の転記制限、対応表
-//! ID のみを記す）。取り込むのは領域の配置と部品構成という構造のみで、
-//! 文言・配色・装飾・アイコンは独自に書く。参照との差分は
+//! 内部識別子は記載しない（他 block と同じライセンス上の転記制限）。取り込むのは
+//! 領域の配置と部品構成のみで、文言・配色・装飾・アイコンは独自に書く。参照との差分は
 //! `site/blocks/pricing-single-split.md` の「原案差分メモ」節に記載する。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、プラン名は `HeadingLevel::H3`
-//! を、「含まれる機能」の小見出しは `HeadingLevel::H4` を使う（既存 block と
-//! 同じ判断）。価格パネル内の価格表示も `HeadingLevel::H3` とする（本文の
-//! 見出し階層に割り込まない独立パネルのため `contact_split_form_image` の
-//! フォーム見出しと同じ H3 段を用いる）。
+//! ページ側が `## Demo` として `h2` を出すため、プラン名は `HeadingLevel::H3`、
+//! 「含まれる機能」の小見出しは `HeadingLevel::H4`。価格パネル内の価格表示も
+//! 独立パネルなので `contact_split_form_image` のフォーム見出しと同じ `HeadingLevel::H3`。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! styled 側の `fandhe_frontend_pre_styled_ui::text::text` を `styled_text` として取り込む
+//! （`fandhe_frontend_core::text` と同名のため。`crate::blocks` 内の他 block と同じ）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading`/`text`/`card::root`/`list::root`/`icon`/`button`/
-//! `radio_card::root`/`separator` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
-//! のスタイルフックは `data-blocks-pricing-single-split-*` 属性で渡す
-//! （`list::item`/`list::indicator`/`radio_card::item`/`radio_card::
-//! item_control`/`radio_card::item_indicator` は `drop_class_attr` を経由
-//! しないが、既存部品の scope セレクタとの衝突を避けるため同じく data 属性
-//! フックへ統一する）。素の `div` には `class` がそのまま効くため、レイア
-//! ウトは `.blocks-pricing-single-split-*` クラスセレクタを使う。ルート
-//! class（`blocks-pricing-single-split-layout`）は [`Block::demo_class`]
-//! （`blocks-pricing-single-split`）と意図的に別名にする（既存 block と同じ
-//! Bugbot 教訓の回避）。
+//! `heading`/`text`/`card::root`/`list::root`/`icon`/`button`/`radio_card::root`/
+//! `separator` は `drop_class_attr` により `attrs` の `class` を黙って除去するため、
+//! スタイルフックは `data-blocks-pricing-single-split-*` 属性で渡す
+//! （`list::item`/`list::indicator`/`radio_card::item`/`radio_card::item_control`/
+//! `radio_card::item_indicator` は `drop_class_attr` を経由しないが、既存部品の scope
+//! セレクタとの衝突を避けるため data 属性に統一）。素の `div` は
+//! `.blocks-pricing-single-split-*` クラス。ルート class
+//! （`blocks-pricing-single-split-layout`）は [`Block::demo_class`]
+//! （`blocks-pricing-single-split`）と意図的に別名にする。
 //!
 //! # id / ARIA の方針
 //!
-//! id は支払周期選択の [`radio_card::label`] のみに付与する
-//! （[`BILLING_LABEL_ID`]）。[`radio_card::root`] の `labelled_by` をこの id
-//! と一致させ、`aria-labelledby` が宙に浮かないようにする
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が検証）。
+//! id は支払周期選択の [`radio_card::label`] のみ（[`BILLING_LABEL_ID`]）。
+//! [`radio_card::root`] の `labelled_by` をこの id と一致させ、`aria-labelledby` を
+//! 宙に浮かせない
+//! （`crates/docs-site/tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` が検証）。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
-//! 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。狭幅（既定）は本文と価格パネルを縦に積み、`48rem` 以上で
-//! 2 カラム grid（本文 3fr・価格パネル 2fr）に切り替える。機能一覧は
-//! `40rem` 以上で 2 列 grid にする。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom property は
+//! 宣言側でのみ有効）ため、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]
+//! （768px = 48rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。狭幅（既定）は
+//! 本文と価格パネルを縦積み、`48rem` 以上で 2 カラム grid（本文 3fr・価格パネル 2fr）。
+//! 機能一覧は `40rem` 以上で 2 列 grid。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -538,9 +512,8 @@ mod tests {
     /// 支払周期選択の disabled radio が支援技術のフォームモード走査から
     /// 除外されても選択肢・現在状態が伝わるよう、`root` の
     /// `aria-disabled="true"` と現在状態を明文化した静的テキストが出力
-    /// されることを固定する（Codex レビュー指摘の是正、イシュー #2867
-    /// PR #3280。モジュール doc「支払周期 radio card をネイティブ disabled
-    /// にする理由」節）。
+    /// されることを固定する（モジュール doc「支払周期 radio card を
+    /// ネイティブ disabled にする理由」節）。
     #[test]
     fn billing_toggle_conveys_state_without_relying_on_disabled_radio() {
         let html = demo_html();
@@ -562,7 +535,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = demo_html();

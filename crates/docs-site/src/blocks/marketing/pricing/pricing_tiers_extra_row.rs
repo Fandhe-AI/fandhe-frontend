@@ -1,10 +1,8 @@
-//! `pricing-tiers-extra-row` block（イシュー #2876/#2877。親 #2875「横並びの
-//! プランカード + カード群と同じ幅の補足行」配下、対応表 ID R0205 を主参照
-//! とする合成例。規模の大きい親 issue を 2 分割し、前半（#2876）が骨格
-//! （カード列のレイアウト・レスポンシブ切替）と主参照 R0205 の形（全プラン
-//! 共通の機能グリッドを下段に置く）を仕上げ、後半（本 issue #2877）が機能
-//! 項目の toggle tip（R0202）と他 2 案の補足行（R0202 のカスタムプラン
-//! 問い合わせカード・R1143 の割引プラン横長行）を追加した。
+//! `pricing-tiers-extra-row` block（横並びのプランカード + カード群と同じ幅の
+//! 補足行。対応表 ID R0205 を主参照とする合成例）。カード列のレイアウトと
+//! レスポンシブ切替、主参照 R0205 の形（全プラン共通の機能グリッドを下段に
+//! 置く）、機能項目の toggle tip（R0202）、他 2 案の補足行（R0202 のカスタム
+//! プラン問い合わせカード・R1143 の割引プラン横長行）を持つ。
 //!
 //! # 使用部品
 //!
@@ -15,101 +13,84 @@
 //!
 //! # 静的表示（無 JS、初期状態で固定）
 //!
-//! docs サイトは JS ハイドレーションを一切行わないため、本 Demo は状態機械
-//! を持たない。プラン・価格・機能はすべて架空の固定値（初期状態のまま）で
-//! ある。
+//! docs サイトは JS ハイドレーションを行わないため状態機械を持たない。
+//! プラン・価格・機能はすべて架空の固定値。
 //!
 //! # レイアウトとブレークポイント
 //!
 //! 既定（狭い幅）はプランカード 3 枚を縦積みし、`>= 64rem`
-//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]）で横 3 列へ
-//! 切り替える（mobile-first の `min-width` メディアクエリ、`pricing_seats_
-//! split`/`pricing_slider_tiers` と同じブレークポイントに揃える）。補足行
-//! （[`extra_common`]・[`extra_custom_plan`]・[`extra_discount`]）はカード列
-//! と同じグリッドの全列にまたがる（`grid-column: 1 / -1`）ため、幅は常に
-//! カード群と一致する。狭い幅ではカード縦積みの直後に続く。
+//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]）で横 3 列へ切り替える
+//! （mobile-first の `min-width`、`pricing_seats_split`/`pricing_slider_tiers` と同じ）。
+//! 補足行（[`extra_common`]・[`extra_custom_plan`]・[`extra_discount`]）はカード列と
+//! 同じグリッドの全列にまたがり（`grid-column: 1 / -1`）、幅は常にカード群と一致する。
+//! 狭い幅ではカード縦積みの直後に続く。
 //!
 //! # 機能項目の toggle tip（状態並記、R0202 の集約）
 //!
-//! 一部の機能項目（Growth の「優先サポート」・Scale の「SLA 保証」・共通
-//! 機能の「監査ログ 30 日保持」）へ [`fandhe_frontend_pre_styled_ui::
-//! toggle_tip`] の補足を添える。docs サイトは JS ハイドレーションを行わない
-//! ため trigger を押しても開閉は変化しない。そこで (1) 3 件の状態を
-//! `Open`/`Closed`/`Closed` に固定して両状態を静的に並記し、(2) trigger は
-//! 無 JS で機能しないことを示すため `disabled: true` にする
-//! （`header_mega_menu::state_label` と同じ判断軸）。trigger のアクセシブル
-//! ネームは `aria-label="<機能名> の補足"` を固定文字列で付与し、子には
-//! 装飾用の info アイコン（`label: None` → `aria-hidden`）を置く。
-//! `positioner` は `.blocks-demo` の `overflow-x: auto` の枠内で絶対配置が
-//! 見切れないよう、[`LAYOUT_CSS`] で `position: static` へ中和する
-//! （showcase の `pre-styled-showcase [data-scope="toggle-tip"]
-//! [data-part="positioner"]` と同じ判断）。toggle tip を含む機能項目は
-//! `flex-wrap: wrap` にし、open 時の content が折り返して表示されるように
-//! する。
+//! 一部の機能項目（Growth の「優先サポート」・Scale の「SLA 保証」・共通機能の
+//! 「監査ログ 30 日保持」）へ [`fandhe_frontend_pre_styled_ui::toggle_tip`] の補足を
+//! 添える。docs サイトは JS ハイドレーションを行わず trigger を押しても開閉しないため、
+//! (1) 3 件の状態を `Open`/`Closed`/`Closed` に固定して両状態を静的に並記し、
+//! (2) trigger は無 JS で機能しないことを示すため `disabled: true`
+//! （`header_mega_menu::state_label` と同じ判断軸）。
+//! trigger のアクセシブルネームは `aria-label="<機能名> の補足"` の固定文字列、子は
+//! 装飾用の info アイコン（`label: None` → `aria-hidden`）。`positioner` は
+//! `.blocks-demo` の `overflow-x: auto` の枠内で見切れないよう [`LAYOUT_CSS`] で
+//! `position: static` に中和し（showcase の
+//! `pre-styled-showcase [data-scope="toggle-tip"] [data-part="positioner"]` と同じ判断）、
+//! toggle tip を含む機能項目は `flex-wrap: wrap` で open 時の content を折り返す。
 //!
-//! `Closed` 固定の 2 件（Scale の「SLA 保証」・共通機能の「監査ログ 30 日
-//! 保持」）は headless 層（`crates/headless-ui/src/toggle_tip.rs`）が
-//! `Closed` の `positioner`/`content` へ `hidden` 存在属性を付与するため、
-//! toggle tip 経由では補足文を静的に閲覧できない。[`feature_note`] は
-//! `Closed` の場合のみ `.blocks-pricing-tiers-extra-row-tip-note`
-//! （常時可視・muted）で補足文を別途添え、無 JS でも読める状態を保証する
-//! （`Open` は `content` 自体が非 `hidden` のため重複させない、イシュー
-//! #2877 Codex レビュー指摘）。
+//! `Closed` 固定の 2 件は headless 層（`crates/headless-ui/src/toggle_tip.rs`）が
+//! `positioner`/`content` へ `hidden` 存在属性を付けるため、toggle tip 経由では補足文を
+//! 閲覧できない。[`feature_note`] は `Closed` の場合のみ
+//! `.blocks-pricing-tiers-extra-row-tip-note`（常時可視・muted）で補足文を別途添え、
+//! 無 JS でも読めるようにする（`Open` は `content` が非 `hidden` のため重複させない）。
 //!
 //! # 補足行 3 案の並記（R0205/R0202/R1143）
 //!
-//! カードは 1 組のみ描画し、補足行をグリッド全幅で 3 つ縦に並べる。各行の
-//! 先頭に [`state_label`]（`header_mega_menu::state_label` と同型）で案の
-//! 種別を示す。
+//! カードは 1 組のみ描画し、補足行をグリッド全幅で 3 つ縦に並べる。各行の先頭に
+//! [`state_label`]（`header_mega_menu::state_label` と同型）で案の種別を示す。
 //!
-//! - **補足行 A**（[`extra_common`]、R0205）: 全プラン共通機能のグリッド
-//!   （前半 #2876 の主参照）。
-//! - **補足行 B**（[`extra_custom_plan`]、R0202）: カスタムプラン問い合わせ
-//!   カード。`card::root(Outline)` に見出し・説明・`button`（Outline、
-//!   「問い合わせる」）を横並び（狭幅は縦積み）で配置する。
-//! - **補足行 C**（[`extra_discount`]、R1143）: 割引プランの横長行。
-//!   `badge`「20% OFF」+ 見出し + 説明 + `button`（Ghost、「割引を申請する」）
-//!   を配置する。参照元 R1143 が持つ暗色帯・カード重ねの装飾は持ち込まない
-//!   （既存トーンへ揃えるための意図的な省略、原稿の「原案差分メモ」節
-//!   参照）。
+//! - **補足行 A**（[`extra_common`]、R0205）: 全プラン共通機能のグリッド（主参照）。
+//! - **補足行 B**（[`extra_custom_plan`]、R0202）: カスタムプラン問い合わせカード。
+//!   `card::root(Outline)` に見出し・説明・`button`（Outline、「問い合わせる」）を
+//!   横並び（狭幅は縦積み）で配置する。
+//! - **補足行 C**（[`extra_discount`]、R1143）: 割引プランの横長行。`badge`「20% OFF」+
+//!   見出し + 説明 + `button`（Ghost、「割引を申請する」）。参照元 R1143 の暗色帯・
+//!   カード重ねの装飾は既存トーンへ揃えるため意図的に持ち込まない
+//!   （原稿の「原案差分メモ」節参照）。
 //!
 //! # 機能リストのチェックが装飾扱いである理由（a11y）
 //!
-//! 各プランカードの機能リスト・補足行の共通機能グリッドとも「含まれる
-//! 機能一覧」であり、可否の情報はチェックマーク自体には宿らない
-//! （`pricing_seats_split` と同じ判断）。チェックアイコンは
-//! [`fandhe_frontend_pre_styled_ui::list::indicator`]（常に
-//! `aria-hidden="true"`）へ収め、項目本文だけを意味のある情報として支援
-//! 技術へ伝える。
+//! 各プランカードの機能リスト・補足行の共通機能グリッドとも「含まれる機能一覧」で、
+//! 可否の情報はチェックマークに宿らない（`pricing_seats_split` と同じ判断）。
+//! チェックアイコンは [`fandhe_frontend_pre_styled_ui::list::indicator`]
+//! （常に `aria-hidden="true"`）へ収め、項目本文だけを支援技術へ伝える。
 //!
 //! # 推奨強調に badge を使う理由
 //!
-//! 本 block の使用部品仕様（8 部品）に `badge` を含むため、
-//! `pricing_slider_tiers` と同じ形（推奨プランの見出し脇へ
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`] の平文「おすすめ」）で
-//! 強調する。加えて [`fandhe_frontend_pre_styled_ui::card::CardVariant::
-//! Elevated`] + `data-blocks-pricing-tiers-extra-row-card="featured"`
-//! （[`LAYOUT_CSS`] が accent 色の 2px 枠を追加）で視覚的にも強調する。
+//! 使用部品（8 部品）に `badge` を含むため、`pricing_slider_tiers` と同じく推奨プランの
+//! 見出し脇へ [`fandhe_frontend_pre_styled_ui::badge::badge`] の平文「おすすめ」を置く。
+//! 加えて [`fandhe_frontend_pre_styled_ui::card::CardVariant::Elevated`] +
+//! `data-blocks-pricing-tiers-extra-row-card="featured"`（[`LAYOUT_CSS`] が accent 色の
+//! 2px 枠を追加）で視覚的にも強調する。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `card::root` /
-//! `button::button` / `list::root` / `icon::icon` / `separator::separator`
-//! はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
+//! `heading::heading` / `text::text` / `badge::badge` / `card::root` / `button::button` /
+//! `list::root` / `icon::icon` / `separator::separator` は `drop_class_attr` により
+//! `attrs` の `class` を黙って除去するため、スタイルフックは
 //! `data-blocks-pricing-tiers-extra-row-*` 属性で渡す。素の `div`・`span`・
-//! `card::header`/`card::body`/`card::footer`/`list::item`（`drop_class_attr`
-//! を経由しない）には名前空間分離のため `.blocks-pricing-tiers-extra-row-*`
-//! クラスを使う。ルート class（`blocks-pricing-tiers-extra-row-layout`）は
-//! [`Block::demo_class`]（`blocks-pricing-tiers-extra-row`）とは意図的に
-//! 別名にする（`blog_list_image` 等と同じ Bugbot 教訓の回避）。
+//! `card::header`/`card::body`/`card::footer`/`list::item`（`drop_class_attr` を経由しない）には
+//! 名前空間分離のため `.blocks-pricing-tiers-extra-row-*` クラスを使う。ルート class
+//! （`blocks-pricing-tiers-extra-row-layout`）は [`Block::demo_class`]
+//! （`blocks-pricing-tiers-extra-row`）とは意図的に別名にする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。プラン名・価格・機能文言はすべて架空のもの（実在の企業名・
-//! PII を含まない）。
+//! 不変条件」節に従う静的な合成例。プラン名・価格・機能文言はすべて架空
+//! （実在の企業名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -839,7 +820,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

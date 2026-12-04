@@ -1,40 +1,25 @@
-//! `logo-cloud-split` block（イシュー #2795。Marketing / Logo Cloud
-//! カテゴリ。対応表 ID R1058（主参照）・R0565/R0149/R0566/
-//! R0145/R0567（集約元）を構造の参照元とする合成例。見出し左 + ロゴ 2 列
-//! グリッド右）。取得手段・ファイル名・内部コンポーネント識別子は記載
-//! しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じ
-//! ライセンス上の転記制限）。参照ファイル置き場（`_/blocks-intake/`）は
-//! 本実装時点で手元に存在せず、イシュー本文のレイアウト仕様・集約元の
-//! 一行説明のみを根拠に設計した（参照元の文言・配色・装飾の転記が構造的
-//! に起きない）。
+//! `logo-cloud-split` block（Marketing / Logo Cloud カテゴリ。見出し左 + ロゴ 2 列
+//! グリッド右の合成例）。対応表 ID R1058（主参照）・R0565/R0149/R0566/
+//! R0145/R0567（集約元）を構造の参照元とする。取得手段・ファイル名・内部
+//! コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
+//! §9 と同じライセンス上の転記制限）。参照ファイル置き場（`_/blocks-intake/`）は
+//! 手元に無く、イシュー本文のレイアウト仕様・集約元の一行説明のみを根拠に
+//! 設計したため、参照元の文言・配色・装飾の転記は構造的に起きない。
 //!
 //! # 使用部品
 //!
 //! `heading` / `text` / `image` / `link` の 4 部品のみを合成する
 //! （[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証
-//! する）。新しい UI 部品は追加しない。当初は CTA 2 本を `button` で
-//! 組み立てていたが、遷移先を持たない `type="button"` のまま「無料で
-//! 始める」「導入事例を見る」という遷移を期待させる文言を出すのは
-//! 押しても何も起きない dead control になるという指摘（イシュー #2795
-//! codex レビュー是正 1 回目、PR #3247）を受けて [`link::root`] へ置き換えた
-//! （`blog_split_header_grid` の「すべての記事を見る」是正と同じ判断軸）。
-//! しかし [`Block::demo`] は `base_path` を受け取れず（`base_path` を要求
-//! する制約は次項参照）、遷移先を実ページごとに分けられないため、CTA 2 本
-//! を同一 [`REPO`] へ揃えたところ、今度は「無料で始める」「導入事例を
-//! 見る」という文言が実際の遷移先（本リポジトリ）と一致しないという指摘
-//! （同イシュー codex レビュー 2 回目）を受けた。実ページを用意できない
-//! 以上、文言側を遷移先に合わせる方針を採り、CTA 文言を「GitHub で見る」
-//! 「Star をつける」へ変更した（いずれも GitHub リポジトリページ上で実際に
-//! 行える操作を指す、誇張のない文言）。
+//! する）。新しい UI 部品は追加しない。
 //!
-//! 当初は CTA の下にもう 1 本「導入企業の一覧（GitHub）」というリンクを
-//! 置いていたが、遷移先は同じ [`REPO`]（リポジトリのトップページ）であり
-//! 「一覧」という実在しないページを指すラベルだった（同イシュー codex
-//! レビュー 3 回目、PR #3247）。実在する遷移先に合わせたラベルへ書き換える
-//! よりも、同じ [`REPO`] へ重複して遷移するだけの導線を削る方が実態と
-//! 齟齬のない構成になるため、この 3 本目のリンクは削除した（CTA 2 本の
-//! 「GitHub で見る」で同じ遷移は既にカバーされている）。
+//! CTA 2 本は `button` でなく [`link::root`] で組み立てる。遷移先を持たない
+//! `type="button"` は押しても何も起きない dead control になるため。
+//! [`Block::demo`] は `base_path` を受け取れず遷移先を実ページごとに分けられない
+//! ので、2 本とも同一 [`REPO`] へ向け、文言を遷移先に合わせて「GitHub で見る」
+//! 「Star をつける」とする（GitHub リポジトリページ上で実際に行える操作を指す）。
+//! 「導入企業の一覧」のように実在しないページを指すラベルや、同じ [`REPO`] へ
+//! 重複して遷移するだけの導線は置かない。
 //!
 //! # 3 形構成（集約元との差分）
 //!
@@ -50,19 +35,17 @@
 //! - **暗色固定形**（R0567 集約）: 基準形と同じ左列構成を暗色面上に配置
 //!
 //! 「横並び」（R0565）は Demo を増やさず本節で言及するに留める。基準形の
-//! グリッド列数を変えるだけで表現できるため、原稿の差分メモで扱う
-//! （Demo を増やすと原稿フェンスが長くなるだけで新しい構造を示さない）。
+//! グリッド列数を変えるだけで表現でき、Demo を増やしても新しい構造を示さない
+//! ため、原稿の差分メモで扱う。
 //!
 //! # ロゴ・社名は架空
 //!
 //! 6 ロゴとも `crate::blocks::dummy_assets::LOGO_SRC`（同一の抽象バッジ
 //! SVG）を使い、`dummy_assets::COMPANY_NAMES` の架空社名をキャプション
-//! として添えて視覚的に区別する。実在ブランドのロゴ・商標・企業名は
-//! 一切使わない。tagline の文言も「導入企業（デモ用の架空サンプル）」と
-//! 明記し、見出しの「多くのチームに選ばれています」がロゴ・社名同様
-//! 架空の一例であって実際の導入実績ではないことをコメント頼みにせず
-//! Demo 内の可視テキストとして示す（codex レビュー指摘、イシュー #2795
-//! PR #3247）。
+//! として添えて区別する。実在ブランドのロゴ・商標・企業名は一切使わない。
+//! tagline は「導入企業（デモ用の架空サンプル）」と明記し、見出しの
+//! 「多くのチームに選ばれています」が実際の導入実績でないことを Demo 内の
+//! 可視テキストで示す。
 
 //!
 //! # 暗色固定（ライト/ダーク切替に追随しない）
@@ -70,16 +53,12 @@
 //! 「暗色固定」は現在のテーマ（ライト/ダーク）に関わらず常に暗色面で
 //! 表示する形であり、`data-blocks-logo-cloud-split-tone="dark"` を
 //! ラッパへ付与して表す。`var(--fandhe-color-fg)`/`var(--fandhe-color-bg)`
-//! はライト/ダーク双方の値を持つテーマ依存トークンであり、そのまま
-//! 使うとダークテーマ下で反転して背景が明色・文字が暗色になり本契約を
-//! 満たせない（`cta_split_image` の `tone` はテーマ追随の切替 UI 配下で
-//! 使われるため theme token のままでよいが、本 block の「暗色固定」は
-//! テーマに関わらない固定色が必要という別要件）。このため
+//! はライト/ダーク双方の値を持つテーマ依存トークンで、そのまま使うと
+//! ダークテーマ下で反転し背景が明色・文字が暗色になる（`cta_split_image` の
+//! `tone` はテーマ追随の切替 UI 配下なので theme token のままでよいが、
+//! 本 block は固定色が必要という別要件）。このため
 //! `--fandhe-color-fg`/`--fandhe-color-bg` のライトテーマ値
-//! （`#111111`/`#ffffff` 相当の明暗）をリテラル値として直書きし、
-//! テーマ切替の影響を受けない固定の暗色面にする（`LAYOUT_CSS` の
-//! ブレークポイント直書き同様、テーマトークンでは表現できない値を
-//! リテラルで補う判断）。
+//! （`#111111`/`#ffffff` 相当の明暗）をリテラル値として直書きする。
 //!
 //! # ブレークポイント（lg=64rem をリテラル直書きする理由）
 //!
@@ -108,8 +87,7 @@
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
 //! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。CTA は前項のとおり `link::root` のみで構成し、`<button>` は
-//! 一切出力しない。
+//! である。CTA は `link::root` のみで構成し、`<button>` は出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -377,40 +355,29 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `logo_cloud_split` 固有のレイアウト規則。セレクタは
-/// `.blocks-logo-cloud-split-*` と `[data-blocks-logo-cloud-split-*]` の
-/// みを用い、他 block や部品の素のセレクタへ影響させない
-/// （`contact_split_info` 等と同じ名前空間分離）。ロゴ画像の高さ上限
-/// （`[data-blocks-logo-cloud-split-logo]`）は image recipe の
-/// `[data-scope="image"][data-part="root"]`（属性セレクタ 2 個）に詳細度で
-/// 負けるため、`[data-scope="image"][data-part="root"][data-blocks-logo-
-/// cloud-split-logo]`（属性セレクタ 3 個）へ揃える
-/// （`contact_split_form_image`/`contact_form_testimonial` 等と同じ回避）。
-/// 暗色固定形（`variant_dark`）配下の `text`/`link` は `TextVariant::Muted`/
-/// `ColorPalette::Neutral` が明色背景向けの固定色を出すため、
-/// `[data-blocks-logo-cloud-split-tone="dark"]` スコープ内で `color:
-/// inherit` へ上書きし、暗色ラッパが設定する `color: var(--fandhe-color-
-/// bg)` を継承させてコントラストを保つ（`banner_full_width_bar` の
-/// `tone="dark"` 配下 `link`/`button` と同じ回避）。この `color: inherit`
-/// 上書きは `link` recipe の `:hover` 状態（`--fandhe-palette-emphasized`、
-/// 明色背景向けの強調色）を上書きしないため、hover 時にコントラストが
-/// 低下する指摘（イシュー #2795 codex レビュー是正、PR #3247）を受けて、
-/// `link` recipe が `@media (hover: hover)` 配下へ出力する
-/// `:hover:not([data-disabled])`（`[data-scope="link"][data-part="root"]`
-/// への属性セレクタ 2 個 + 疑似クラス 2 個）と同じ状態セレクタを持つ
-/// `[data-blocks-logo-cloud-split-tone="dark"] [data-scope="link"]
-/// [data-part="root"]:hover:not([data-disabled])`（祖先の属性セレクタが
-/// 1 個増える分だけ詳細度で上回る）を追加し、hover 中も `color: inherit`
-/// を保つ（`section_heading_stacked` の `tone="dark"` 配下 `breadcrumb`
-/// `link` hover 回避と同じ手段）。
+/// `logo_cloud_split` 固有のレイアウト規則。セレクタは `.blocks-logo-cloud-split-*` と
+/// `[data-blocks-logo-cloud-split-*]` のみを用い、他 block や部品の素のセレクタへ影響させない。
+///
+/// - ロゴ画像の高さ上限は image recipe の `[data-scope="image"][data-part="root"]`
+///   （属性セレクタ 2 個）に詳細度で負けるため、
+///   `[data-scope="image"][data-part="root"][data-blocks-logo-cloud-split-logo]`
+///   （属性セレクタ 3 個）へ揃える（`contact_split_form_image` 等と同じ回避）。
+/// - 暗色固定形（`variant_dark`）配下の `text`/`link` は `TextVariant::Muted`/
+///   `ColorPalette::Neutral` の明色背景向け固定色が出るため、
+///   `[data-blocks-logo-cloud-split-tone="dark"]` 内で `color: inherit` へ上書きし、暗色ラッパが
+///   設定する `color: var(--fandhe-color-bg)` を継承させてコントラストを保つ。
+/// - `link` recipe の `@media (hover: hover)` 配下の `:hover:not([data-disabled])`
+///   （`[data-scope="link"][data-part="root"]` の属性セレクタ 2 個 + 疑似クラス 2 個、
+///   明色背景向けの `--fandhe-palette-emphasized`）には、祖先の属性セレクタが 1 個
+///   増える分だけ詳細度で上回る
+///   `[data-blocks-logo-cloud-split-tone="dark"] [data-scope="link"][data-part="root"]:hover:not([data-disabled])`
+///   で `color: inherit` を保つ（`section_heading_stacked` の `tone="dark"` と同じ手段）。
 ///
 /// # ルート class を `demo_class` と別名にする理由
 ///
-/// [`Block::demo_class`] は `blocks-logo-cloud-split` だが、`demo()` が
-/// 返すルート `div` の class は `blocks-logo-cloud-split-layout` という
-/// 別名にする（既存 block と同じ Bugbot 教訓の回避。ページ側が
-/// `demo_class` を `.blocks-demo` の隣に付与するラッパーと block 自身の
-/// レイアウトルートを区別するため）。
+/// [`Block::demo_class`] は `blocks-logo-cloud-split` だが、`demo()` が返すルート `div` の
+/// class は `blocks-logo-cloud-split-layout` という別名にする（ページ側が `demo_class` を
+/// `.blocks-demo` の隣に付与するラッパーと block 自身のレイアウトルートを区別するため）。
 const LAYOUT_CSS: &str = "\
 .blocks-logo-cloud-split-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 .blocks-logo-cloud-split-row {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-8);\n}\n\
@@ -523,7 +490,7 @@ mod tests {
     }
 
     /// ロゴ画像の `alt` は空文字であり、隣接するキャプション（社名）と
-    /// 二重読み上げにならないこと（Bugbot 指摘の回帰固定）。
+    /// 二重読み上げにならないこと。
     #[test]
     fn logo_image_alt_is_empty_to_avoid_duplicate_announcement() {
         let html = render(&demo());
@@ -536,7 +503,7 @@ mod tests {
 
     /// 暗色固定形の `text`/`link` が `color: inherit` で暗色ラッパの前景色を
     /// 継承し、`TextVariant::Muted`/`ColorPalette::Neutral` の固定色のまま
-    /// 残らないこと（Bugbot 指摘の回帰固定）。
+    /// 残らないこと。
     #[test]
     fn dark_variant_overrides_muted_text_and_link_color() {
         assert!(LAYOUT_CSS.contains(
@@ -548,9 +515,8 @@ mod tests {
         assert!(LAYOUT_CSS.contains("color: inherit;"));
     }
 
-    /// 暗色固定形の CTA リンクは hover 時も `color: inherit` を保つこと
-    /// （codex レビュー是正、イシュー #2795 PR #3247）。上の `color:
-    /// inherit` 基本状態の上書きは `link` recipe の `:hover` 状態
+    /// 暗色固定形の CTA リンクは hover 時も `color: inherit` を保つこと。
+    /// 上の `color: inherit` 基本状態の上書きは `link` recipe の `:hover` 状態
     /// （`--fandhe-palette-emphasized`）を上書きしないため、hover 専用の
     /// 追加規則が必要。
     #[test]
@@ -562,8 +528,7 @@ mod tests {
 
     /// 暗色固定形はテーマ依存トークン（`var(--fandhe-color-fg)`/
     /// `var(--fandhe-color-bg)`）ではなくリテラル値で固定されており、
-    /// ダークテーマ下で反転しないこと（codex レビュー P1 指摘の回帰固定、
-    /// イシュー #2795 PR #3247）。
+    /// ダークテーマ下で反転しないこと。
     #[test]
     fn dark_variant_uses_literal_colors_not_theme_tokens() {
         assert!(LAYOUT_CSS.contains("background: #111111;\n  color: #ffffff;"));
@@ -574,8 +539,7 @@ mod tests {
 
     /// 基準形（枠なし）のロックアップにも tile 形と同じ flex/gap/centering
     /// が適用されること（`data-blocks-logo-cloud-split-lockup` が
-    /// `bordered` の有無に関わらず全 18 ロゴへ付くこと）を固定する
-    /// （Bugbot 指摘の回帰固定、イシュー #2795 PR #3247）。
+    /// `bordered` の有無に関わらず全 18 ロゴへ付くこと）を固定する。
     #[test]
     fn all_logo_items_get_shared_lockup_layout() {
         let html = render(&demo());
