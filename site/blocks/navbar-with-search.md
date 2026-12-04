@@ -271,7 +271,7 @@ fn profile_menu(variant: &str) -> Node {
 /// [`super::navbar_app_links`] と同型の「Demo 枠を `< 48rem` に固定する」
 /// フラグ（閲覧者の画面幅に関係なく container query を狭幅側に倒し、検索欄
 /// が実際に使える主要機能であることを Demo 上で示す。モジュール doc
-/// 「検索欄は狭幅でアイコンボタンへ縮む」節の是正）。
+/// 「検索欄は全幅で常時表示する」節参照）。
 fn bar(variant: &'static str, layout: &'static str, with_nav: bool, narrow: bool) -> Node {
     let mut children: Vec<Node> = vec![logo()];
     if with_nav {
