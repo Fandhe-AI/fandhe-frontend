@@ -17,22 +17,19 @@
 //! （[`Splitter::size`](fandhe_frontend_headless_ui::splitter::Splitter::size)
 //! から導出する `--fandhe-splitter-size` CSS custom property、モジュール doc
 //! 「動的な値は 1 点のみ」参照）は本モジュールの styled [`panel`] が一元的に
-//! 組み立てる。headless 自由関数 `panel` を呼び出し側が直接使うとこの唯一の
-//! 経路を経由せず伸縮しない事故を誘発するため、意図的に非公開のまま
+//! 組み立てる。headless 自由関数 `panel` を直接使うとこの経路を経由せず
+//! 伸縮しない事故を誘発するため、意図的に非公開のまま
 //! [`panel`]/[`resize_trigger`] 内部からのみ委譲する。
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::splitter::Splitter`] も**あえて**
 //! 再エクスポートしない（[`crate::slider`] の `Slider` 非再エクスポートと
-//! 同じ理由）。`Splitter` は `.root(disabled, attrs, children)` 等の inherent
-//! メソッドを持つが、これは headless 自由関数へそのまま委譲するのみで
-//! `size`/`palette` variant クラス・`--fandhe-splitter-size` を一切付与
-//! しない未スタイルの実体である。本モジュールが `Splitter` を丸ごと再
-//! エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `splitter_instance.root(...)`/`splitter_instance.panel(...)` を呼んで
-//! しまい、見た目が静かに崩れる事故を誘発する。`Splitter` による状態管理・
-//! hydration が必要な呼び出し側は `fandhe_frontend_headless_ui::splitter::Splitter`
-//! を直接 import し、実際の描画は本モジュールの styled [`root`]/[`panel`]
-//! （および再エクスポート済みのパーツ関数）を組み合わせて構築すること。
+//! 同じ理由）。`Splitter` の `.root(...)`/`.panel(...)` 等の inherent
+//! メソッドは `size`/`palette` variant クラス・`--fandhe-splitter-size` を
+//! 付与しない未スタイルの実体であり、styled 層のつもりで呼ぶと見た目が静かに
+//! 崩れる。状態管理・hydration が必要な呼び出し側は
+//! `fandhe_frontend_headless_ui::splitter::Splitter` を直接 import し、
+//! 描画は本モジュールの styled [`root`]/[`panel`]（および再エクスポート済みの
+//! パーツ関数）で構築すること。
 //!
 //! # 動的な値は `--fandhe-splitter-size` の 1 点のみ（イシュー本文指定の
 //! flex-basis 方式）
@@ -78,50 +75,40 @@
 //!
 //! # イシュー #1536: リサイズハンドルのスタイル調整（親 #1535 の 1/2）
 //!
-//! 親イシュー #1535（splitter のスタイルを参考サイト基準へ調整）のうち、
-//! `resize-trigger`/`resize-trigger-indicator` パート（リサイズハンドル）
-//! のみを担当する。`root`/`panel` のレイアウト・余白は兄弟イシュー #1537
-//! （2/2）が担当し、本イシューでは触れない。
+//! 親イシュー #1535 のうち、`resize-trigger`/`resize-trigger-indicator`
+//! パート（リサイズハンドル）を担当する。`root`/`panel` は兄弟イシュー
+//! #1537（2/2）が担当する。
 //!
-//! 是正内容:
+//! 内容:
 //!
-//! - `resize-trigger` の既定色を、常時 palette で塗る
-//!   `box-shadow: inset 0 0 0 9999px var(--fandhe-palette, transparent)`
-//!   から、参照 3 サイト（chakra-ui/ark-ui/Radix）共通の淡いニュートラル
-//!   細線（`background: var(--fandhe-color-border)`）へ変更した。強調表現
-//!   は hover 時の `--fandhe-hover-bg`（[`crate::recipe::hover_bg_solid_with_fallback`]
-//!   のフォールバック連鎖を踏襲、[`crate::slider`] の `thumb` と同型）へ
-//!   移した。イシュー #1536 codex-review P1 是正（下記「意図的に採らな
-//!   かった変更」節手前の追記参照）で、root disabled 時のみ継承経由で
-//!   `var(--fandhe-color-border)`（既定の細線色。境界線が hover 中に
-//!   消えないよう、強調色ではなく既定の非強調色へ戻す）へ切り替わる
-//!   `--fandhe-splitter-root-disabled-hover-bg` をフォールバック連鎖の
-//!   最優先値として挿入するローカル定義へ変更した。
+//! - `resize-trigger` の既定色は、参照 3 サイト（chakra-ui/ark-ui/Radix）
+//!   共通の淡いニュートラル細線（`background: var(--fandhe-color-border)`）。
+//!   強調表現は hover 時の `--fandhe-hover-bg`
+//!   （[`crate::recipe::hover_bg_solid_with_fallback`] のフォールバック連鎖を
+//!   踏襲、[`crate::slider`] の `thumb` と同型）で行う。連鎖の最優先値には、
+//!   root disabled 時のみ継承経由で `var(--fandhe-color-border)`（境界線が
+//!   hover 中に消えないよう、強調色ではなく既定の非強調色へ戻す）へ
+//!   切り替わる `--fandhe-splitter-root-disabled-hover-bg` を挿入する
+//!   ローカル定義とする。
 //! - hover 状態（[`StateCondition::Hover`]）・[`transition_declarations`]
-//!   を新設した（親イシュー #1535 チェックリストの共通ビジュアル言語
-//!   軸）。
-//! - `:focus-visible` の `outline` 直書きを共通フォーカスリングトークン
-//!   （[`focus_ring_declarations`]、イシュー #1424）へ置換した。
+//!   を持つ（親イシュー #1535 チェックリストの共通ビジュアル言語軸）。
+//! - `:focus-visible` は共通フォーカスリングトークン
+//!   （[`focus_ring_declarations`]、イシュー #1424）を使う。
 //!   `FocusRingOffset::Inset` は `resize-trigger` が `overflow: hidden` な
 //!   `panel` の隣に配置されることを踏まえ、外側リングが視覚的に切れる
 //!   のを避けるために選ぶ。
-//! - `resize-trigger-indicator`（それまで CSS 規則を持たなかった）へ、
-//!   参照 3 サイト共通の中央グリップ pill 表現の base 規則を新設した。
-//!   indicator は `flex-shrink: 0` の固定寸法（0.75rem 正方形）を持つ
-//!   ため、`resize-trigger` 側に `min-width: 0`/`min-height: 0` を
-//!   明示し、`flex: 0 0 var(--fandhe-splitter-trigger-size, ...)` が
-//!   指定するサイズバリアント太さが indicator の content-based 既定
-//!   最小サイズに押し上げられないようにした（Cursor Bugbot 指摘是正）。
-//! - `resize-trigger`/root 双方が重複適用していた disabled 時の
-//!   `opacity: 0.5` は、当初 root 側の 1 箇所へ一本化する変更を試みた
-//!   （`resize-trigger` 側は `cursor: not-allowed` のみ残す案）が、
-//!   [`fandhe_frontend_headless_ui::splitter`] の `root(disabled, ...)`
-//!   と `resize_trigger(disabled, ...)` は独立した公開引数であり
-//!   root が有効なまま個別 trigger のみを無効化できる構成が API
-//!   契約上成立するため、この一本化は個別無効化時の視覚表現を失う
-//!   回帰だった（codex-review 指摘により復元）。現状は root・
-//!   `resize-trigger` の双方に `opacity: 0.5` を独立に持たせ、どちらの
-//!   disabled 経路でも視覚後退が伝わるようにしている。
+//! - `resize-trigger-indicator` は参照 3 サイト共通の中央グリップ pill 表現の
+//!   base 規則を持つ。indicator は `flex-shrink: 0` の固定寸法（0.75rem
+//!   正方形）を持つため、`resize-trigger` 側に `min-width: 0`/
+//!   `min-height: 0` を明示し、`flex: 0 0 var(--fandhe-splitter-trigger-size, ...)`
+//!   が指定するサイズバリアント太さが indicator の content-based 既定
+//!   最小サイズに押し上げられないようにする。
+//! - disabled 時の `opacity: 0.5` は root・`resize-trigger` の双方が独立に
+//!   持つ。[`fandhe_frontend_headless_ui::splitter`] の `root(disabled, ...)`
+//!   と `resize_trigger(disabled, ...)` は独立した公開引数であり、root が
+//!   有効なまま個別 trigger のみを無効化できる構成が API 契約上成立する
+//!   ため、root 側 1 箇所へ一本化すると個別無効化時の視覚表現を失う
+//!   （`resize-trigger` 側は `cursor: not-allowed` も持つ）。
 //!
 //! 意図的に採らなかった変更（`.claude/rules/out-of-scope-tracking.md`
 //! 対応）:
@@ -143,20 +130,18 @@
 //!
 //! # イシュー #1537: root/panel のレイアウト・余白（親 #1535 の 2/2）
 //!
-//! 親イシュー #1535 のうち、`root`/`panel` パート（リサイズハンドルを除く
-//! 容器・パネル本体）を担当する。`resize-trigger`/`resize-trigger-indicator`
-//! パートは兄弟イシュー #1536（1/2、上記節）が担当済みであり、本節では
-//! 一切変更しない。
+//! 親イシュー #1535 のうち、`root`/`panel` パート（容器・パネル本体）を
+//! 担当する。リサイズハンドルは兄弟イシュー #1536（1/2、上記節）が担当する。
 //!
-//! 是正内容:
+//! 内容:
 //!
-//! - `root` base へ「1px 外枠 + 角丸 + 背景」を追加した（参照 3 サイト
+//! - `root` base は「1px 外枠 + 角丸 + 背景」を持つ（参照 3 サイト
 //!   〔chakra-ui/ark-ui/Radix〕共通の見た目。[`crate::card`] の Outline
 //!   variant と同型のトークン参照）。`overflow: hidden` は zag-js の
 //!   root inline style と同じで、角丸に沿って `resize-trigger` の細線端を
 //!   切り取る（`resize-trigger` の focus ring は #1536 で
 //!   `FocusRingOffset::Inset` にしてあるため切れない）。
-//! - `panel` base へ余白（`padding`）を追加した。既定値は `size`
+//! - `panel` base は余白（`padding`）を持つ。既定値は `size`
 //!   （[`Size`]）が `root` へ登録する `--fandhe-splitter-panel-padding`
 //!   （`--fandhe-splitter-trigger-size` と同型の、root スコープ custom
 //!   property を継承で伝えるパターン）から取り、`var(--fandhe-space-3)`
@@ -184,59 +169,50 @@
 //! - **`root[data-disabled]` への `cursor: not-allowed` 等の
 //!   disabled 装飾追加**: `root` はあくまで容器であり、無効化されるのは
 //!   リサイズ操作（`resize-trigger`）のみで panel 内容自体は操作可能な
-//!   ままである。#1536 codex-review 是正で確定した `opacity: 0.5` +
-//!   `--fandhe-splitter-root-disabled-hover-bg` の組（上記節参照）を
-//!   維持し、追加の disabled 表現は加えない。
+//!   ままである。`opacity: 0.5` + `--fandhe-splitter-root-disabled-hover-bg`
+//!   の組（上記 #1536 節参照）を維持し、追加の disabled 表現は加えない。
 //! - **hover / transition / focus**（`root`/`panel`）: 両パートとも
 //!   非インタラクティブな slot であるため付けない（`resize-trigger` 側の
-//!   hover/transition/focus は #1536 で対応済み）。
+//!   hover/transition/focus は #1536 節）。
 //!
 //! # イシュー #2038: shadcn/ui `resizable` との突合
 //!
 //! shadcn/ui は chakra-ui / Radix Themes と並ぶ主基準の 1 つ
 //! （`docs/design/shadcn-reference-adoption-policy.md` §8）。参照 3 サイト
-//! （chakra-ui/ark-ui/Radix）基準では既に #826→#1536→#1537→#1681 を経て
-//! 成熟済みのため、本イシューは shadcn 固有の追加差分のみを補完する。
+//! （chakra-ui/ark-ui/Radix）基準では #826→#1536→#1537→#1681 を経て
+//! 成熟済みのため、shadcn 固有の追加差分のみを補完する。
 //!
 //! 突合結果（3 分類）:
 //!
-//! - **補完した（合成パターンの Demo/Examples 追加、CSS 変更なし）**:
-//!   shadcn `ResizableHandle` の `withHandle` prop（ハンドル中央に角丸
-//!   ボックス+グリップアイコンを追加描画するオプトイン）に相当する構造は、
-//!   本モジュールでは既に [`resize_trigger_indicator`] を
-//!   [`resize_trigger`] の `children` に渡すか否かの 2 択として実装済み
-//!   （呼ぶ／呼ばないの構造が shadcn の `withHandle` あり／なしと対応）。
-//!   欠けていたのは Demo/Examples 側がこの使い方を一度も掲示していない
-//!   点のみだったため、`crates/docs-site/src/showcase.rs`
-//!   （`splitter_section`）・`crates/docs-site/src/component_specs_nav_data.rs`
-//!   （`SPLITTER.examples`）へ「グリップ付きハンドル」の変奏を追加した。
-//!   同様に shadcn デフォルトデモの入れ子構成（One | (Two / Three)）も
-//!   [`panel`] の `children` に別の [`root`] をそのまま渡す合成パターン
-//!   として既存 API のみで再現可能なため、Demo へ追加した（headless/
-//!   pre-styled-ui いずれも新規 API 追加なし）。
+//! - **補完した（合成パターンの Demo/Examples のみ、CSS 変更なし）**:
+//!   shadcn `ResizableHandle` の `withHandle` prop に相当する構造は、
+//!   [`resize_trigger_indicator`] を [`resize_trigger`] の `children` に
+//!   渡すか否かの 2 択として実装済みで、
+//!   `crates/docs-site/src/showcase.rs`（`splitter_section`）・
+//!   `crates/docs-site/src/component_specs_nav_data.rs`（`SPLITTER.examples`）
+//!   が「グリップ付きハンドル」の変奏を掲示する。shadcn デフォルトデモの
+//!   入れ子構成（One | (Two / Three)）も [`panel`] の `children` に別の
+//!   [`root`] を渡す合成パターンとして既存 API のみで再現できる
+//!   （新規 API なし）。
 //! - **参照競合の判定**: splitter の resize-trigger-indicator は
 //!   chakra-ui / Radix Themes の値を採る。理由: shadcn の
 //!   `withHandle` インジケータは角丸ボックス+ドットアイコンだが、
 //!   参照 3 サイト中 2 サイト（chakra-ui/Radix）は円形〜pill 系であり、
 //!   #1536 で確定済みの視覚言語（[`crate::slider`] の thumb と同型の
 //!   トークン化）との一貫性を優先し、既存の中央グリップ pill 表現を
-//!   維持する（`recipe` の `resize-trigger-indicator` 規則は本イシューで
-//!   変更しない）。
+//!   維持する（`recipe` の `resize-trigger-indicator` 規則は変更しない）。
 //! - **既存実装で充足**: vertical・hover・focus-visible・disabled・
 //!   size 5 段・palette 6 色・ダークモード（グローバルトークン継承のみで
-//!   部品固有の追加ダーク定義は不要）はいずれも参照 3 サイト基準で既に
-//!   実装済みであり、shadcn 突合でも追加差分は見つからなかった。
+//!   部品固有の追加ダーク定義は不要）は shadcn 突合でも追加差分がない。
 //!
 //! 意図的に採らなかった変更（`.claude/rules/out-of-scope-tracking.md`
 //! 対応）:
 //!
 //! - **ハンドルの当たり判定の視覚外拡張**（shadcn `ResizableHandle` の
-//!   `::after` による見えないヒットエリア拡張）: 実装当時の
-//!   [`SlotRecipe`]/[`StateCondition`] は疑似要素セレクタ（`::before`/
-//!   `::after`）を表現する手段を持たなかったため実装できなかった。イシュー
-//!   #2201 で [`SlotRecipe::pseudo_element`]/[`PseudoElement`] が DSL 側へ
-//!   追加されたのを受け、イシュー #2202 で採用した（下記「イシュー #2202」
-//!   節参照）。
+//!   `::after` による見えないヒットエリア拡張）: 疑似要素セレクタ
+//!   （`::before`/`::after`）は [`SlotRecipe::pseudo_element`]/
+//!   [`PseudoElement`]（イシュー #2201）で表現でき、イシュー #2202 で採用した
+//!   （下記「イシュー #2202」節参照）。
 //!
 //! # イシュー #2202: `resize-trigger` の `::after` ヒットエリア拡張
 //!
@@ -253,23 +229,20 @@
 //! `--fandhe-splitter-hit-inset` の値を `resize-trigger` の base 規則
 //! （水平既定）と `data-orientation="vertical"` state 規則（垂直）で
 //! 切り替えるだけで賄える（`SlotRecipe` が疑似要素へ状態条件付きの規則を
-//! 直接登録する手段を持たない制約〔`PseudoElement` rustdoc 参照〕を、
-//! 既存の `--fandhe-splitter-trigger-size`/`--fandhe-splitter-panel-padding`
-//! と同型の「custom property を継承で伝える」パターンで回避する）。
+//! 直接登録する手段を持たない制約〔`PseudoElement` rustdoc 参照〕を回避
+//! する、`--fandhe-splitter-trigger-size` 等と同型のパターン）。
 //! 拡張幅は片側 `--fandhe-splitter-hit-extension`（既定 `0.25rem` =
 //! 4px、`root` 等から呼び出し側が上書き可能）とし、`size` variant には
 //! 連動させない（`resize-trigger-indicator` と同じ判断: 「つまみやすさ」
 //! の目印であり太さの伸縮はトリガー本体の責務のため）。
 //!
-//! `resize-trigger` は `display: flex` だが `::after` は
-//! `position: absolute` のため flex item にならず、indicator の中央配置
-//! に影響しない。`::after` はドラッグ判定を持つ DOM ノードではなく
-//! `resize-trigger` 要素自身がヒットターゲットのままであるため、
-//! `cursor: col-resize`/`row-resize`・`:hover`/`:focus-visible` は拡張
-//! 領域でもそのまま効く。既知のトレードオフ: `::after` は隣接 `panel`
-//! 上へ重なる（shadcn と同じ性質。positioned な `resize-trigger` は DOM
-//! 後続の非 positioned `panel` より描画順が後になるため拡張領域の当たり
-//! 判定を保つ）ため、拡張幅は小さく保つ。
+//! `::after` は `position: absolute` のため flex item にならず、indicator
+//! の中央配置に影響しない。ヒットターゲットは `resize-trigger` 要素自身の
+//! ままであるため、`cursor: col-resize`/`row-resize`・`:hover`/
+//! `:focus-visible` は拡張領域でもそのまま効く。既知のトレードオフ:
+//! `::after` は隣接 `panel` 上へ重なる（shadcn と同じ性質。positioned な
+//! `resize-trigger` は DOM 後続の非 positioned `panel` より描画順が後に
+//! なるため当たり判定を保つ）ため、拡張幅は小さく保つ。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -366,10 +339,9 @@ fn recipe() -> SlotRecipe {
         .state(
             "root",
             StateCondition::Attr("data-disabled"),
-            // イシュー #1536 codex-review P1 是正: `root(disabled)` と
-            // `resize_trigger(disabled)` は headless 層の独立した公開引数
-            // であり（本ファイル冒頭 rustdoc「意図的に採らなかった変更」節
-            // 直前の記述参照）、root が disabled かつ個別
+            // イシュー #1536: `root(disabled)` と `resize_trigger(disabled)`
+            // は headless 層の独立した公開引数であり（本ファイル冒頭
+            // rustdoc「イシュー #1536」節参照）、root が disabled かつ個別
             // `resize-trigger` を disabled 指定しない構成が API 契約上
             // 成立する。この構成では `resize-trigger` 自身に
             // `[data-disabled]` が付かないため、`StateCondition::Hover`
@@ -381,7 +353,7 @@ fn recipe() -> SlotRecipe {
             // `--fandhe-splitter-trigger-size`（同 rustdoc「`size`/
             // `palette` variant」節）と同型の、CSS 通常のプロパティ継承
             // （子孫結合子を使わない）で `root` から `resize-trigger` へ
-            // 伝える custom property を新設し、下記
+            // 伝える custom property を用意し、下記
             // `--fandhe-hover-bg`（resize-trigger 自身の base 規則）の
             // フォールバック連鎖の最優先値として参照させる。
             // `resize-trigger` は本 custom property 自体を定義しないため
@@ -390,14 +362,11 @@ fn recipe() -> SlotRecipe {
             // 時の背景強調が既定の非強調色（`--fandhe-color-border`）に
             // 抑止される。
             //
-            // イシュー #1536 codex-review 再指摘（同一 Issue 別ラウンド）:
-            // 当初この値を `transparent` にしていたが、root のみ disabled
-            // で `resize-trigger` 自身に `[data-disabled]` が付かない構成
-            // では、hover 中に `background` が `var(--fandhe-color-border)`
-            // （base 規則）から `transparent`（この override）へ置き換わり、
-            // リサイズ境界線自体が hover 中に見えなくなる視覚回帰を招いて
-            // いた。強調色を抑止したいだけであり細線自体を消す意図はない
-            // ため、`transparent` ではなく base 規則と同じ
+            // 値を `transparent` にすると、root のみ disabled の構成では
+            // hover 中に `background` が `var(--fandhe-color-border)`
+            // （base 規則）から `transparent` へ置き換わり、リサイズ境界線
+            // 自体が hover 中に見えなくなる。強調色を抑止したいだけで細線
+            // 自体を消す意図はないため、base 規則と同じ
             // `var(--fandhe-color-border)` へフォールバックさせ、disabled
             // 時の hover は「強調されないが境界線は見え続ける」状態にする。
             vec![
@@ -434,7 +403,7 @@ fn recipe() -> SlotRecipe {
             "resize-trigger",
             vec![
                 decl("flex", "0 0 var(--fandhe-splitter-trigger-size, 0.25rem)"),
-                // Cursor Bugbot 指摘是正（イシュー #1536）: flex item の
+                // イシュー #1536: flex item の
                 // 既定 `min-width`/`min-height` は `auto`（content-based）
                 // であり、子の `resize-trigger-indicator`
                 // （`flex-shrink: 0` の 0.75rem 正方形）を内包すると、
@@ -453,11 +422,9 @@ fn recipe() -> SlotRecipe {
                 // 意匠は本モジュール doc の意図どおり）。
                 decl("min-width", "0"),
                 decl("min-height", "0"),
-                // イシュー #1536: 常時 palette 塗り（旧 `box-shadow: inset 0
-                // 0 0 9999px var(--fandhe-palette, transparent)`）を廃し、
-                // 参照 3 サイト（chakra-ui/ark-ui/Radix）共通の「淡い
-                // ニュートラル細線」既定へ一本化する。強調表現は下記 hover
-                // 状態規則（`--fandhe-hover-bg` 経由）へ移した。
+                // イシュー #1536: 参照 3 サイト（chakra-ui/ark-ui/Radix）共通の
+                // 「淡いニュートラル細線」が既定で、常時 palette 塗りはしない。
+                // 強調表現は下記 hover 状態規則（`--fandhe-hover-bg` 経由）。
                 decl("background", "var(--fandhe-color-border)"),
                 decl("cursor", "col-resize"),
                 // `resize-trigger-indicator`（中央グリップ）を中央配置する
@@ -489,9 +456,8 @@ fn recipe() -> SlotRecipe {
                 // `--fandhe-palette-emphasized` フォールバックへ落ちる）。
                 // `transparent` ではなく `var(--fandhe-color-border)` を
                 // 選ぶ理由は上記 `root` `StateCondition::Attr
-                // ("data-disabled")` 規則のコメント（codex-review 再指摘）
-                // 参照: `transparent` だと hover 中に境界線そのものが
-                // 消える視覚回帰になる。
+                // ("data-disabled")` 規則のコメント参照: `transparent` だと
+                // hover 中に境界線そのものが消える。
                 decl(
                     "--fandhe-hover-bg",
                     "var(--fandhe-splitter-root-disabled-hover-bg, var(--fandhe-palette-emphasized, var(--fandhe-color-accent-emphasized)))",
@@ -538,18 +504,16 @@ fn recipe() -> SlotRecipe {
         .state(
             "resize-trigger",
             StateCondition::Attr("data-disabled"),
-            // イシュー #1536 codex-review P1 是正: `root(disabled)` と
-            // `resize_trigger(disabled)` は headless 層
-            // （`fandhe_frontend_headless_ui::splitter`）上、独立した公開
-            // 引数であり、それぞれが独立に `data-disabled` を出力する。
-            // root が有効なまま特定の resize-trigger のみを無効化する
-            // 構成が API 契約上成立するため、「root 側の
+            // イシュー #1536: `root(disabled)` と `resize_trigger(disabled)`
+            // は headless 層（`fandhe_frontend_headless_ui::splitter`）上、
+            // 独立した公開引数であり、それぞれが独立に `data-disabled` を
+            // 出力する。root が有効なまま特定の resize-trigger のみを
+            // 無効化する構成が API 契約上成立するため、「root 側の
             // `[data-disabled]` 規則が既に全体へ適用済み」という前提で
-            // `opacity: 0.5` を除去すると、個別無効化時の視覚表現が
-            // `cursor: not-allowed` のみに後退する回帰になる（一度この
-            // 除去を行い、レビューで指摘されて復元した）。`opacity: 0.5`
-            // を維持し、root disabled とトリガー個別 disabled のどちらの
-            // 経路でも同じ視覚後退が伝わるようにする。
+            // `opacity: 0.5` を除くと、個別無効化時の視覚表現が
+            // `cursor: not-allowed` のみに後退する。`opacity: 0.5` を持ち、
+            // root disabled とトリガー個別 disabled のどちらの経路でも同じ
+            // 視覚後退が伝わるようにする。
             vec![decl("opacity", "0.5"), decl("cursor", "not-allowed")],
         )
         // イシュー #1536: hover の実適用は 1 本のみ（`--fandhe-hover-bg`
@@ -564,16 +528,15 @@ fn recipe() -> SlotRecipe {
         .state(
             "resize-trigger",
             StateCondition::FocusVisible,
-            // イシュー #1536: `outline`/`outline-offset` 直書きを
-            // `focus_ring_declarations`（イシュー #1424 共通トークン
-            // `--fandhe-focus-ring-*`・`--fandhe-color-focus-ring` 経由）へ
-            // 置換。`FocusRingOffset::Inset` は `resize-trigger` が
-            // `overflow: hidden` な祖先（`panel`）の隣に配置されドラッグ
-            // 操作の当たり判定を保つため外側リングが視覚的に切れやすい
-            // ことを踏まえ、リングを要素内側に描く（rustdoc 「splitter を
-            // 明示的に想定用途として挙げる」節参照）。`FocusRingColor::
-            // Palette` は選択中の palette へリング色を連動させる
-            // （`crate::slider` の `thumb` と同型）。
+            // イシュー #1536: `focus_ring_declarations`（イシュー #1424
+            // 共通トークン `--fandhe-focus-ring-*`・
+            // `--fandhe-color-focus-ring` 経由）。`FocusRingOffset::Inset` は
+            // `resize-trigger` が `overflow: hidden` な祖先（`panel`）の隣に
+            // 配置されドラッグ操作の当たり判定を保つため外側リングが視覚的に
+            // 切れやすいことを踏まえ、リングを要素内側に描く
+            // （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
+            // §3 の inset リングの表参照）。`FocusRingColor::Palette` は選択中の
+            // palette へリング色を連動させる（`crate::slider` の `thumb` と同型）。
             focus_ring_declarations(FocusRingColor::Palette, FocusRingOffset::Inset),
         )
         // イシュー #2202: `::after` による見えないヒットエリア拡張
@@ -611,7 +574,7 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("width", "0.75rem"),
                 decl("height", "0.75rem"),
-                // イシュー #1536 Review 指摘是正: `resize-trigger` は
+                // イシュー #1536: `resize-trigger` は
                 // `display: flex`（既定 row）で indicator を中央配置する。
                 // 水平（既定）orientation では root の主軸に沿って
                 // `resize-trigger` 自体の幅が `--fandhe-splitter-trigger-size`
@@ -884,7 +847,7 @@ mod tests {
         assert!(css.contains(r#"[data-scope="splitter"][data-part="resize-trigger-indicator"] {"#));
     }
 
-    // イシュー #1536 codex-review P1 是正: `root(disabled)` と
+    // イシュー #1536: `root(disabled)` と
     // `resize_trigger(disabled)` は独立した公開引数（headless 層が個別に
     // `data-disabled` を出力する）であるため、root が有効なまま特定の
     // resize-trigger のみを無効化する構成が成立する。`resize-trigger`
@@ -905,7 +868,7 @@ mod tests {
         assert!(block.contains("cursor: not-allowed;"));
     }
 
-    // Cursor Bugbot 指摘是正（イシュー #1536）: indicator（0.75rem 正方形・
+    // イシュー #1536: indicator（0.75rem 正方形・
     // `flex-shrink: 0`）を内包しても `resize-trigger` の主軸太さが
     // `flex-basis`（サイズバリアント）どおりに保たれることを、
     // `min-width`/`min-height: 0` の明示で固定する。

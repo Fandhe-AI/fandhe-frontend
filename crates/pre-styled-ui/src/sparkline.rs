@@ -33,9 +33,8 @@
 //!
 //! # 参考サイト基準への調整（イシュー #1599）
 //!
-//! 親 Phase #1588「Themes / Charts のスタイル調整」の子。参照 4 サイト
-//! （chakra-ui / Ark UI / Radix Primitives / Radix Themes）に Sparkline
-//! 相当のチャート部品が存在しないため、評価軸は**内部整合のみ**
+//! 参照 4 サイト（chakra-ui / Ark UI / Radix Primitives / Radix Themes）に
+//! Sparkline 相当のチャート部品が存在しないため、評価軸は**内部整合のみ**
 //! （`--fandhe-*` トークン適用・ダーク時の可読性・系列色の識別性・
 //! コントラスト）に限定する（兄弟部品 [`crate::area_chart`]（#1589）/
 //! [`crate::line_chart`]（#1595）と同じ判断）。
@@ -54,20 +53,18 @@
 //!
 //! ## 是正した点
 //!
-//! - `plot` slot に `overflow: visible` を追加し、domain の max/min に接する
-//!   折れ線が UA 既定 `overflow: hidden` で viewBox 上下端において
-//!   `stroke-width: 1.5` の半分をクリップされる欠陥を、ジオメトリを変えず
-//!   CSS のみで是正した（sparkline は高さが最小 16px（Xs）と小さく、この
-//!   欠陥が相対的に最も目立つ。先例: [`crate::area_chart`] #1589 /
-//!   [`crate::line_chart`] #1595）
-//! - `series-line` slot に `stroke-linejoin: round` / `stroke-linecap: round`
-//!   を追加し、折れ線の鋭角部での miter 突出を抑えた（先例: 上記 2 部品）
-//! - `point` slot（`n == 1` 時の点マーカー）に背景色のハロー
-//!   （`stroke: var(--fandhe-color-bg)`）を追加した。`n == 1` では
-//!   `series-area` は描かれず circle 単体になるため「面と同色」の問題では
-//!   なく、単独マーカーがページ背景・隣接インライン内容に対して輪郭を
-//!   持たない点と、兄弟部品（背景色ハロー付与済み）との `point` 規則の
-//!   整合が目的
+//! - `plot` slot の `overflow: visible`: UA 既定 `overflow: hidden` では
+//!   domain の max/min に接する折れ線が viewBox 上下端で `stroke-width: 1.5`
+//!   の半分をクリップされるため、ジオメトリを変えず CSS のみで防ぐ
+//!   （sparkline は高さが最小 16px（Xs）と小さく最も目立つ。先例:
+//!   [`crate::area_chart`] #1589 / [`crate::line_chart`] #1595）
+//! - `series-line` slot の `stroke-linejoin: round` / `stroke-linecap: round`:
+//!   折れ線の鋭角部での miter 突出を抑える（先例: 上記 2 部品）
+//! - `point` slot（`n == 1` 時の点マーカー）の背景色ハロー
+//!   （`stroke: var(--fandhe-color-bg)`）: `n == 1` では `series-area` は
+//!   描かれず circle 単体になるため「面と同色」の問題ではなく、単独マーカーが
+//!   ページ背景・隣接インライン内容に対して輪郭を持つことと、兄弟部品
+//!   （背景色ハロー付与済み）との `point` 規則の整合が目的
 //!
 //! ## 意図的に合わせなかった点
 //!
@@ -80,15 +77,15 @@
 //!   `width: auto`（viewBox のアスペクト比から算出）であるため、ストローク
 //!   がレイアウトボックス外へ stroke 幅の半分 × size 比率分（Xs で約 0.25px、
 //!   Md で約 0.75px、Xl で約 1.25px）はみ出しインライン隣接要素に重なり
-//!   得る。実害はないが明記しておく
-//! - root への `vertical-align` 追加は検討したが不採用。`plot` が
-//!   `display: block` のため inline-block の baseline は下端に一致しており、
-//!   既存利用者のインラインレイアウトを変えない
+//!   得る。実害はない
+//! - root への `vertical-align` 追加は不採用。`plot` が `display: block` の
+//!   ため inline-block の baseline は下端に一致しており、既存利用者の
+//!   インラインレイアウトを変えない
 //! - `view_box_from_dims` / `category_x`（[`crate::line_chart`] と共有する
 //!   ヘルパ）へのパディング追加は CSS の `overflow: visible` で足りるため
-//!   不要（#1595 が本 issue に譲った論点をここで「不要」として閉じる）
+//!   不要
 //! - `fill-opacity` のトークン化は `theme.rs` 変更が docs-site 契約テストへ
-//!   波及するため見送った（兄弟部品と同じ判断）
+//!   波及するため見送る（兄弟部品と同じ判断）
 
 use crate::charts::data::{ChartData, Series};
 use crate::charts::scale::LinearScale;
