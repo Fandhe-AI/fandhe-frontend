@@ -1,5 +1,5 @@
 //! Tooltip の `openDelay`/`closeDelay`/`interactive`
-//! （`fandhe_frontend_wasm_full::tooltip`、イシュー #587、親 #584）の実ブラウザ
+//! （`fandhe_frontend_wasm_full::tooltip`、イシュー #587）の実ブラウザ
 //! 統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/tooltip.rs` の native 単体テスト（`#[cfg(test)]`）は
@@ -31,8 +31,7 @@
 //!     されタグとして解釈されないこと（XSS 回帰）
 //! (h) ポインタとフォーカスは独立した入力チャネルであり、どちらか一方が
 //!     まだ表示継続を要求している間はもう一方の離脱イベントで非表示に
-//!     しないこと（イシュー #587 の Cursor Bugbot 指摘の回帰、`src/tooltip.rs`
-//!     `transition` の `stay_open` 判定参照）
+//!     しないこと（`src/tooltip.rs` `transition` の `stay_open` 判定参照）
 
 #![cfg(target_arch = "wasm32")]
 
@@ -393,7 +392,7 @@ async fn focus_opens_and_blur_closes_immediately_ignoring_delay() {
     controller.remove_tooltip(index);
 }
 
-// --- (h): ポインタ/フォーカス競合の解決（イシュー #587 Cursor Bugbot 指摘） ---
+// --- (h): ポインタ/フォーカス競合の解決 ---
 
 #[wasm_bindgen_test]
 async fn blur_does_not_close_while_pointer_still_hovers_trigger() {

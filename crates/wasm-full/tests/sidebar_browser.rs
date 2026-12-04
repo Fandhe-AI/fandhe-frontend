@@ -1,4 +1,4 @@
-//! `fandhe_frontend_wasm_full::sidebar`（イシュー #2074）の実ブラウザ回帰
+//! `fandhe_frontend_wasm_full::sidebar` の実ブラウザ回帰
 //! テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/sidebar.rs` の native `#[cfg(test)] mod tests` は
@@ -9,10 +9,9 @@
 //!
 //! 1. trigger/rail クリック → [`fandhe_frontend_wasm_full::sidebar::
 //!    wire_sidebar_dispatch`]（`crate::headless::wire_headless_component`
-//!    の薄いラッパー、イシュー #2074 codex-review P1 是正で新設）経由の
-//!    `"toggle"` dispatch（`crate::headless::MAPPING_TABLE` への
-//!    `(sidebar, trigger)`/`(sidebar, rail)` 追加分の実 DOM 確認、
-//!    disabled trigger は no-op）
+//!    の薄いラッパー）経由の `"toggle"` dispatch
+//!    （`crate::headless::MAPPING_TABLE` への `(sidebar, trigger)`/
+//!    `(sidebar, rail)` 追加分の実 DOM 確認、disabled trigger は no-op）
 //! 2. Cmd/Ctrl+B ショートカット（document keydown）が trigger/rail への
 //!    click 合成で同じ dispatch 経路を通ること、Shift 併用・Alt 併用・
 //!    `preventDefault()` 済みイベント・trigger/rail 双方 disabled では
@@ -26,8 +25,7 @@
 //!    切替）、expanded/offcanvas/mobile では非表示のまま。Escape で
 //!    非表示にした tooltip が、同一 menu-button 内の子要素間を移動する
 //!    bubbling `pointerover`（真の再進入ではない）で再表示されないこと
-//!    （イシュー #2074 PR #2248 Cursor Bugbot（Medium）是正の回帰、
-//!    `related_target` が menu-button 外の真の再進入では再表示される
+//!    （`related_target` が menu-button 外の真の再進入では再表示される
 //!    ことも対照確認）
 //! 6. sidebar 非搭載 root への配線が no-op（Ctrl+B が `preventDefault()`
 //!    されない）
@@ -97,29 +95,25 @@ fn create_container(document: &Document, id: &str) -> Element {
 }
 
 /// テスト末尾でコンテナを document から確実に除去する RAII ガード。
-/// テスト末尾でコンテナを document から確実に除去する RAII ガード。
 ///
 /// [`wire_sidebar_events`]/[`wire_sidebar_events_with_query`] が登録する
 /// document 委譲リスナー（keydown/pointerdown）は本クレートの他
 /// `wire_*` と同じくアプリ生存期間ぶん `Closure::forget` する設計
 /// （モジュール冒頭 doc「セキュリティ不変条件」参照）であり、明示的な
 /// 解除手段を持たない。同一 `wasm-pack test` バイナリ内の複数
-/// `#[wasm_bindgen_test]` は同一 `document` を共有するため、後続テストが
-/// 合成 keydown/pointerdown を document へ dispatch すると、**既に完了した
-/// テストの登録済みリスナーも同じイベントを受け取る**（リスナー登録順に
-/// 同期的に実行される DOM イベントの仕様どおり）。そのリスナーが自分の
-/// （既に完了しテスト対象ではなくなった）trigger/rail をまだ DOM 上に
-/// 見つけられると、無関係のクリック合成・`preventDefault()` を後続テスト
-/// の同一イベントへ副作用として持ち込んでしまう。
+/// `#[wasm_bindgen_test]` は同一 `document` を共有するため、**既に完了した
+/// テストの登録済みリスナーも後続テストが dispatch した合成
+/// keydown/pointerdown を受け取る**。そのリスナーが自分の（既にテスト
+/// 対象ではない）trigger/rail をまだ DOM 上に見つけられると、無関係の
+/// クリック合成・`preventDefault()` を後続テストの同一イベントへ持ち込む。
 ///
 /// 本ガードは `remove()`（document からの分離）の前に `set_inner_html("")`
-/// でコンテナの子要素を空にすることで、以後同じ document に残り続ける
-/// 旧リスナーが `find_first`/`find_first_enabled`（`root.query_selector_all`
-/// はコンテナが分離済みでも子要素に対しては動作する）で trigger/rail/
-/// provider を一切解決できなくする（早期 return、no-op）。これにより
-/// テスト間の意図しない相互汚染を構造的に断つ（本フレームワーク自体の
-/// 修正ではなく、複数テストが同一 document を共有する
-/// `wasm-bindgen-test` 実行モデル固有のテストハーネス側の対策）。
+/// でコンテナの子要素を空にすることで、旧リスナーが `find_first`/
+/// `find_first_enabled`（`root.query_selector_all` はコンテナが分離済みでも
+/// 子要素に対しては動作する）で trigger/rail/provider を一切解決できなく
+/// する（早期 return、no-op）。複数テストが同一 document を共有する
+/// `wasm-bindgen-test` 実行モデル固有のテストハーネス側の対策であり、
+/// 本フレームワーク自体の修正ではない。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {
@@ -195,8 +189,7 @@ fn dispatch_event_on_document(document: &Document, kind: &str) {
 
 /// `bubbles: true` かつ `relatedTarget` を明示指定した合成 `pointerover`/
 /// `pointerout`（`MouseEvent`）を `target` へ dispatch する
-/// （イシュー #2074 PR #2248 Cursor Bugbot（Medium）是正の回帰テスト用。
-/// [`handle_tooltip_hover_event`] の `related_target` ガードは
+/// （[`handle_tooltip_hover_event`] の `related_target` ガードは
 /// `MouseEvent::related_target()` のみを見るため、`bubbling_event` の
 /// 素の `Event` ではなく `MouseEvent` として組み立てる必要がある）。
 fn dispatch_pointer_event_with_related_target(target: &Element, kind: &str, related: &Element) {
@@ -224,9 +217,9 @@ fn query(container: &Element, selector: &str) -> Option<Element> {
 /// 返す。`trigger_disabled`/`rail_disabled` で `data-disabled` を付与
 /// できる。
 ///
-/// [`wire_sidebar_dispatch`]（イシュー #2074 codex-review P1 是正で新設
-/// した公開オプトイン API、`crate::headless::wire_headless_component` の
-/// 薄いラッパー）で `container` 自体を root として配線し、`on_update` で
+/// [`wire_sidebar_dispatch`]（公開オプトイン API、
+/// `crate::headless::wire_headless_component` の薄いラッパー）で
+/// `container` 自体を root として配線し、`on_update` で
 /// `data-state` を provider/root へ反映する（モジュール冒頭 doc「本ファイル
 /// のテストハーネス自身が模擬する」参照）。本番アプリがこの API を経由
 /// せずに `Runtime::mount`/`Runtime::hydrate` のみに頼った場合、trigger/
@@ -389,16 +382,15 @@ fn ctrl_b_shortcut_toggles_via_trigger_click_synthesis() {
 
 #[wasm_bindgen_test]
 fn wire_sidebar_events_with_query_wires_shortcut_when_root_is_provider_itself() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト
-    // （`wire_sidebar_events_with_query` の非搭載判定ガード）。ガードは
-    // 元々 `find_first`（子孫のみ）で provider の有無を判定していたため、
+    // `wire_sidebar_events_with_query` の非搭載判定ガードの回帰テスト。
+    // ガードが `find_first`（子孫のみ）で provider の有無を判定すると、
     // `wire_sidebar_dispatch` と同じく「provider を含む部分木の任意の
     // 祖先」を受け付ける契約のはずのこの API に、アプリが provider 要素
-    // 自身を `root` として渡すと「非搭載」と誤判定し、
+    // 自身を `root` として渡したとき「非搭載」と誤判定し、
     // keydown/pointerdown/tooltip hover/state observer/mobile の全配線を
-    // 丸ごと skip していた（クリックによる開閉のみ `wire_sidebar_dispatch`
+    // 丸ごと skip する（クリックによる開閉のみ `wire_sidebar_dispatch`
     // 側の別経路で動作し、ショートカット・モバイル切替・tooltip が一切
-    // 動作しない）。`find_first_including_self` への置換により、`root`
+    // 動作しない）。`find_first_including_self` により、`root`
     // 自身が provider の場合も正しく配線されることを Ctrl+B ショート
     // カットで検証する。
     let window = web_sys::window().expect("window must exist");
@@ -437,14 +429,13 @@ fn wire_sidebar_events_with_query_wires_shortcut_when_root_is_provider_itself() 
 
 #[wasm_bindgen_test]
 fn wire_sidebar_events_with_query_reflects_data_mobile_on_provider_root_itself() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト（「配線ルート自身にも
-    // モバイル属性を反映する」）。`apply_mobile_state` の `data-mobile`
-    // 属性更新は元々 `query_all`（子孫のみ）だけを使っていたため、
-    // `wire_sidebar_events_with_query` へ `provider` 要素自身が `root`
-    // として渡された場合（上記
+    // 配線ルート自身にもモバイル属性を反映することの回帰テスト。
+    // `apply_mobile_state` の `data-mobile` 属性更新が `query_all`
+    // （子孫のみ）だけを使うと、`wire_sidebar_events_with_query` へ
+    // `provider` 要素自身が `root` として渡された場合（上記
     // `wire_sidebar_events_with_query_wires_shortcut_when_root_is_provider_itself`
     // と同じ契約）、その `provider` 自身には `data-mobile` が一切
-    // 反映されなかった。既定の `mobile: false` を仮定する Escape・
+    // 反映されない。既定の `mobile: false` を仮定する Escape・
     // 外側クリック閉鎖・`wire_sidebar_dispatch` の登録後 catch-up は
     // いずれも provider 自身の `data-mobile` 属性を参照するため、
     // 常時一致クエリで `provider_el` 自身に `data-mobile` が付くことを
@@ -476,17 +467,17 @@ fn wire_sidebar_events_with_query_reflects_data_mobile_on_provider_root_itself()
 
 #[wasm_bindgen_test]
 fn multiple_providers_escape_dismiss_survives_sibling_structural_rerender() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト（「複数 drawer の
-    // 閉鎖中も再描画後の provider を取得する」）。`handle_document_keydown`
-    // の Escape 分岐が本テスト導入前は `all_providers(root)` を反復開始時に
-    // 1 回だけ呼び出していたため、複数 drawer が開いている状態で 1 個目
+    // 複数 drawer の閉鎖中も再描画後の provider を取得することの回帰
+    // テスト。`handle_document_keydown` の Escape 分岐が
+    // `all_providers(root)` を反復開始時に 1 回だけ呼び出すと、複数 drawer
+    // が開いている状態で 1 個目
     // provider への合成 click が dispatch → `on_update` を経由して共有
     // ルートの他の子孫（2 個目の provider を含む部分木）を丸ごと再描画
-    // すると、2 個目の `Element` ハンドルは差し替え後に document から
+    // したとき、2 個目の `Element` ハンドルは差し替え後に document から
     // 切り離された古い参照になり、`click_trigger_or_rail` を呼んでも
     // 折りたたみが失われる（`multiple_providers_under_shared_root_
     // collapse_survives_sibling_structural_rerender` のモバイル進入
-    // 版と同型の不具合が Escape 閉鎖にも存在した）。本テストは 1 個目の
+    // 版と同型の不具合が Escape 閉鎖にも起こり得る）。本テストは 1 個目の
     // provider の `on_update` 内で意図的に 2 個目の provider を含む
     // 兄弟部分木を丸ごと再構築し、2 個目が Escape 押下 1 回で期待どおり
     // `Collapsed` へ折りたたまれることを検証する（各反復の直前に
@@ -566,8 +557,6 @@ fn multiple_providers_escape_dismiss_survives_sibling_structural_rerender() {
 
 #[wasm_bindgen_test]
 fn detached_root_document_listener_does_not_block_new_sidebar_shortcut() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト。
-    //
     // `wire_keydown`/`wire_pointerdown` が登録する document リスナーは
     // `root` を `move` で捕捉したまま解除手段を持たないため、`root` を
     // 含むコンテナを DOM から取り外して（例: 別画面への差し替え）別の
@@ -617,9 +606,10 @@ fn detached_root_document_listener_does_not_block_new_sidebar_shortcut() {
     wire_sidebar_events_with_query(container_new.clone(), DESKTOP_QUERY)
         .expect("wire_sidebar_events_with_query must not fail");
 
-    // 旧リスナーが先に登録されているため、修正前はここで旧リスナーが
-    // `prevent_default()` してしまい、新インスタンスの `is_toggle_shortcut`
-    // が `default_prevented()` を見て no-op になる。
+    // 旧リスナーが先に登録されているため、`root.is_connected()` を確認
+    // しないとここで旧リスナーが `prevent_default()` してしまい、新
+    // インスタンスの `is_toggle_shortcut` が `default_prevented()` を見て
+    // no-op になる。
     let not_prevented = dispatch_document_keydown(&document, "b", true, false, false);
     assert_eq!(
         component_new.borrow().state(),
@@ -748,8 +738,6 @@ fn always_matching_query_sets_data_mobile_and_collapses_expanded_on_enter() {
 
 #[wasm_bindgen_test]
 fn dispatch_registered_after_mobile_wiring_still_collapses_on_mount() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト。
-    //
     // 本番経路（`Runtime::mount`/`Runtime::hydrate`）は
     // `wire_sidebar_events`（`wire_mobile` の初回 `apply_mobile_state`
     // 呼び出しを含む）を自動実行し、アプリはその**後**に個別で
@@ -802,14 +790,13 @@ fn dispatch_registered_after_mobile_wiring_still_collapses_on_mount() {
 
 #[wasm_bindgen_test]
 fn dispatch_registered_with_provider_element_as_root_still_reconciles_mobile_collapse() {
-    // イシュー #2074 Cursor Bugbot 是正の回帰テスト（Catch-up collapse
-    // skips provider root）。`wire_sidebar_dispatch` の doc は「`root` は
+    // `wire_sidebar_dispatch` の doc は「`root` は
     // Sidebar インスタンスの anatomy 境界（`provider`）を含む要素で
     // あればよい」契約であり、アプリが `provider` 要素そのものを渡す
     // ケースを含む。`Element::query_selector_all` は呼び出し元の要素
-    // 自身にはマッチしないため、`find_first`（`find_first_including_self`
-    // 導入前）はこのケースで catch-up 折りたたみ判定を無言で no-op に
-    // していた。
+    // 自身にはマッチしないため、`find_first` ではこのケースで catch-up
+    // 折りたたみ判定が無言で no-op になる（`find_first_including_self`
+    // で解決する）。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "sidebar-provider-as-root-root");
@@ -854,11 +841,10 @@ fn dispatch_registered_with_provider_element_as_root_still_reconciles_mobile_col
 
 #[wasm_bindgen_test]
 fn multiple_providers_under_shared_root_collapse_survives_sibling_structural_rerender() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト（「モバイル移行中の
-    // 再描画後に provider を再取得する」）。`apply_mobile_state` の
-    // entering_mobile 分岐が本テスト導入前は `all_providers(root)` を
-    // ループ開始時に 1 回だけ呼び出し、その `Vec<Element>` をそのまま
-    // 反復していた。複数 provider 環境で 1 個目への合成 click が
+    // モバイル移行中の再描画後に provider を再取得することの回帰テスト。
+    // `apply_mobile_state` の entering_mobile 分岐が `all_providers(root)`
+    // をループ開始時に 1 回だけ呼び出し、その `Vec<Element>` をそのまま
+    // 反復すると、複数 provider 環境で 1 個目への合成 click が
     // dispatch → `on_update` を経由し、共有ルートの他の子孫（2 個目の
     // provider を含む部分木）を丸ごと再描画（`set_inner_html`）する
     // 構成では、2 個目の `Element` ハンドルは差し替え後に document から
@@ -941,9 +927,8 @@ fn multiple_providers_under_shared_root_collapse_survives_sibling_structural_rer
 
 #[wasm_bindgen_test]
 fn multiple_providers_under_shared_root_both_collapse_on_mobile_entry() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト。同一 `root`
-    // （`Runtime` の mount root 相当）配下に独立した 2 つの Sidebar
-    // `provider` が並存する構成で、モバイル進入時の折りたたみが
+    // 同一 `root`（`Runtime` の mount root 相当）配下に独立した 2 つの
+    // Sidebar `provider` が並存する構成で、モバイル進入時の折りたたみが
     // 先頭の provider にしか適用されない不具合の再発防止。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
@@ -988,9 +973,8 @@ fn multiple_providers_under_shared_root_both_collapse_on_mobile_entry() {
 
 #[wasm_bindgen_test]
 fn multiple_providers_under_shared_root_each_dismiss_independently_on_escape() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト。Escape によるモバイル
-    // drawer 閉鎖が先頭 provider にしか適用されず、2 個目以降が
-    // `expanded` のまま残っていた不具合の再発防止。
+    // Escape によるモバイル drawer 閉鎖が先頭 provider にしか適用されず、
+    // 2 個目以降が `expanded` のまま残る不具合の再発防止。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let shared_root = create_container(&document, "sidebar-multi-provider-escape-root");
@@ -1036,7 +1020,6 @@ fn multiple_providers_under_shared_root_each_dismiss_independently_on_escape() {
 
 #[wasm_bindgen_test]
 fn escape_dismiss_does_not_double_toggle_when_root_registered_via_parent_and_child() {
-    // イシュー #2074 codex-review P1 是正の回帰テスト（PR #2248）。
     // `wire_sidebar_dispatch` は「provider を含む部分木の任意の祖先」を
     // `root` として受け付ける契約であり、`Runtime` が自動配線する親
     // `root` と、アプリが個別に `wire_sidebar_events_with_query` を
@@ -1238,7 +1221,7 @@ fn escape_and_outside_pointerdown_are_noop_on_desktop() {
 ///
 /// `menu-button` の子要素は素の `text("Home")` 1 個ではなく `<span
 /// class="icon">`/`<span class="label">` の 2 子要素にしている
-/// （イシュー #2074 PR #2248 Cursor Bugbot（Medium）是正の回帰テスト
+/// （回帰テスト
 /// `escape_dismissed_tooltip_does_not_reshow_on_pointerover_between_children`
 /// が、同一 menu-button 内の子要素間を移動する `pointerover`/`relatedTarget`
 /// を組み立てるために 2 個の子要素を要求するため）。
@@ -1367,15 +1350,13 @@ fn tooltip_stays_hidden_when_mobile() {
 
 #[wasm_bindgen_test]
 fn escape_clears_focus_hover_channel_so_stray_pointerout_does_not_reshow_tooltip() {
-    // イシュー #2074 Cursor Bugbot 是正の回帰テスト（Escape leaves
-    // tooltip hover state live）。従来の `close_open_menu_button_tooltips`
-    // は `apply_tooltip_visibility` で DOM 上非表示にするのみで
-    // `TooltipHoverState`（`hovering`/`focused`）をクリアしていなかった。
-    // focusin で開いた tooltip を Escape で閉じても `focused` 集合には
-    // キーが残り続けるため、その後の無関係な `pointerout`（
-    // `handle_tooltip_hover_event` が `stay_open()` を再評価する契機）で
-    // `focused` が真のまま残っていることを理由に tooltip が意図せず
-    // 再表示されてしまっていた。
+    // `close_open_menu_button_tooltips` が `apply_tooltip_visibility` で
+    // DOM 上非表示にするのみで `TooltipHoverState`（`hovering`/`focused`）
+    // をクリアしないと、focusin で開いた tooltip を Escape で閉じても
+    // `focused` 集合にはキーが残り続けるため、その後の無関係な
+    // `pointerout`（`handle_tooltip_hover_event` が `stay_open()` を
+    // 再評価する契機）で `focused` が真のまま残っていることを理由に
+    // tooltip が意図せず再表示される。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "sidebar-tooltip-escape-hover-state-root");
@@ -1409,16 +1390,14 @@ fn escape_clears_focus_hover_channel_so_stray_pointerout_does_not_reshow_tooltip
 
 #[wasm_bindgen_test]
 fn escape_dismissed_tooltip_does_not_reshow_on_pointerover_between_children() {
-    // イシュー #2074 PR #2248 Cursor Bugbot（Medium）是正の回帰テスト
-    // （`crates/wasm-full/src/sidebar.rs::handle_tooltip_hover_event`
+    // 回帰テスト（`crates/wasm-full/src/sidebar.rs::handle_tooltip_hover_event`
     // doc「PR #2248 Cursor Bugbot（Medium）是正」節参照）。
     //
     // Escape で `close_open_menu_button_tooltips` が hover/focus 両
     // チャネルをクリアし tooltip を非表示にした後、同一 menu-button の
     // 子要素間（icon span → label span）を移動する bubbling
-    // `pointerover` は真の「再進入」ではないにもかかわらず、是正前は
-    // 無条件に新規進入として扱われ `hovering` へキーが再挿入されて
-    // tooltip が再表示されてしまっていた。
+    // `pointerover` は真の「再進入」ではない。これを無条件に新規進入と
+    // 扱うと `hovering` へキーが再挿入されて tooltip が再表示される。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "sidebar-tooltip-escape-pointerover-child-root");
@@ -1451,7 +1430,7 @@ fn escape_dismissed_tooltip_does_not_reshow_on_pointerover_between_children() {
     // icon span → label span（いずれも同一 menu-button 内）への
     // pointerover は真の再進入ではないため、Escape で明示的にクリアされた
     // `hovering` チャネルへキーが再挿入されず tooltip は再表示されない
-    // こと（is-not-vacuous: 是正前の実装ではここで再表示されてしまう）。
+    // こと。
     dispatch_pointer_event_with_related_target(&label_el, "pointerover", &icon_el);
     assert!(
         content_el.has_attribute("hidden"),
@@ -1489,19 +1468,17 @@ fn wiring_is_noop_when_sidebar_not_present() {
     );
 }
 
-// --- 7. 複数 provider が並存する Escape・外側クリック閉鎖の判定タイミング
-//        （イシュー #2074 codex-review P1 追加是正の回帰テスト） ---
+// --- 7. 複数 provider が並存する Escape・外側クリック閉鎖の判定タイミング ---
 
 #[wasm_bindgen_test]
 fn escape_dismiss_reads_mobile_before_sibling_close_rerender_drops_it() {
-    // codex-review P1（「再描画で失われるモバイル属性に閉鎖判定を
-    // 依存させない」）の回帰テスト。既存の
+    // 再描画で失われるモバイル属性に閉鎖判定を依存させないことの回帰
+    // テスト。既存の
     // `multiple_providers_escape_dismiss_survives_sibling_structural_
     // rerender` は兄弟部分木の再構築後に手動で `data-mobile` を
-    // 再設定していたため、本不具合（headless-ui の既定
+    // 再設定するため、本不具合（headless-ui の既定
     // `SidebarProps.mobile: false` により再描画で `data-mobile` が
-    // 実際に失われるケース）を再現できていなかった（is-not-vacuous
-    // 確認済み: 本テストは是正前の実装に対して FAIL する）。
+    // 実際に失われるケース）を再現できない。
     //
     // A（先に Escape で閉じられる provider）が閉じたことをきっかけに
     // 共有ルートが B の部分木を丸ごと再構築し、その際 `data-mobile` を
@@ -1600,8 +1577,8 @@ fn escape_dismiss_reads_mobile_before_sibling_close_rerender_drops_it() {
 
 #[wasm_bindgen_test]
 fn outside_pointerdown_does_not_close_inside_drawer_after_sibling_close_rerender() {
-    // codex-review P1（「外側クリックの判定を再描画前に確定する」）の
-    // 回帰テスト。A を外側クリックで閉じる処理が引き起こす共有ルートの
+    // 外側クリックの判定を再描画前に確定することの回帰テスト。
+    // A を外側クリックで閉じる処理が引き起こす共有ルートの
     // 構造フォールバック再描画により、B の内側クリックの
     // `event.target()` が切断済み参照になり、内側クリックにも
     // かかわらず B まで誤って閉じられないことを確認する。
@@ -1683,9 +1660,8 @@ fn outside_pointerdown_does_not_close_inside_drawer_after_sibling_close_rerender
 
 #[wasm_bindgen_test]
 fn outside_pointerdown_does_not_close_inside_drawer_across_separately_wired_roots() {
-    // イシュー #2074 codex-review P1 の直接の回帰テスト（ルート A・B が
-    // `wire_sidebar_events_with_query` を個別に呼んだ「本当に別々の
-    // ルート」構成であること自体が主眼）。上記
+    // ルート A・B が `wire_sidebar_events_with_query` を個別に呼んだ
+    // 「本当に別々のルート」構成であること自体が主眼。上記
     // `outside_pointerdown_does_not_close_inside_drawer_after_sibling_
     // close_rerender` は A・B が同一 `shared_root`（1 回の
     // `wire_sidebar_events_with_query` 呼び出し）配下の兄弟 provider
@@ -1742,7 +1718,7 @@ fn outside_pointerdown_does_not_close_inside_drawer_across_separately_wired_root
     )
     .expect("wire_sidebar_dispatch must not fail");
 
-    // codex-review P1 が指摘する「個別ルート」構成そのもの: A・B を
+    // 個別ルート構成そのもの: A・B を
     // それぞれ独立したコンテナに対して個別に
     // `wire_sidebar_events_with_query` で登録する（共有 `root` 配下の
     // 兄弟 provider ではない）。
@@ -1775,13 +1751,12 @@ fn outside_pointerdown_does_not_close_inside_drawer_across_separately_wired_root
     );
 }
 
-// --- 8. `wire_sidebar_dispatch` の共有 root 誤配線の拒否
-//        （イシュー #2074 Cursor Bugbot 是正の回帰テスト） ---
+// --- 8. `wire_sidebar_dispatch` の共有 root 誤配線の拒否 ---
 
 #[wasm_bindgen_test]
 fn wire_sidebar_dispatch_rejects_root_with_multiple_providers() {
-    // Cursor Bugbot 指摘（「Shared-root dispatch toggles every
-    // sidebar」）の回帰テスト。`root` 配下（`root` 自身を含む）に
+    // 共有 root への配線が全 sidebar をトグルしてしまうことの回帰テスト。
+    // `root` 配下（`root` 自身を含む）に
     // sidebar provider が複数あると、`wire_sidebar_dispatch` がどの
     // provider を対象にすべきか一意に定まらない。左右 2 枚のサイドバーを
     // `Runtime` の単一 mount root のような共有 root へまとめて配線する
@@ -1817,7 +1792,7 @@ fn wire_sidebar_dispatch_rejects_root_with_multiple_providers() {
 }
 
 // --- 9. `collapse_pending` による複数 Sidebar 同期登録時の取りこぼし
-//        是正（イシュー #2074 PR #2248 codex-review P1 再指摘の回帰） ---
+//        是正 ---
 
 /// `setTimeout(ms)` を 1 回だけ発行し解決を待つ、マイクロタスク/次
 /// マクロタスクへ制御を明示的に渡すための猶予待機ヘルパー
@@ -1846,7 +1821,6 @@ async fn sleep_ms(ms: i32) {
 
 #[wasm_bindgen_test]
 async fn sibling_wipe_during_catchup_click_still_collapses_via_mutation_observer_retry() {
-    // イシュー #2074 PR #2248 codex-review P1 再指摘の回帰テスト。
     // `crates/wasm-full/src/sidebar.rs` の `wiring::apply_mobile_state`
     // doc「`collapse_pending`」節が説明する不具合シナリオを、独立した
     // 2 つの root（`sub_a`/`sub_b`。`multiple_providers_under_shared_root_*`
@@ -1884,10 +1858,10 @@ async fn sibling_wipe_during_catchup_click_still_collapses_via_mutation_observer
     //    いないため真のまま）に基づいて折りたたみ click を再試行し、
     //    今度こそ dispatch へ到達して `Collapsed` へ収束する。
     //
-    // `collapse_pending` 導入前の実装では、sub_b の `was_mobile` が
-    // step 1 の時点で既に真へ進んでいるため、この `MutationObserver`
-    // 発火時点で「遷移エッジではない」と判定され再試行が一切起きず、
-    // sub_b は `Expanded` のまま永続的に取り残されていた。
+    // `collapse_pending` が無いと、sub_b の `was_mobile` が step 1 の時点で
+    // 既に真へ進んでいるため、この `MutationObserver` 発火時点で「遷移エッジ
+    // ではない」と判定され再試行が一切起きず、sub_b は `Expanded` のまま
+    // 永続的に取り残される。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let sub_a = create_container(&document, "sidebar-sibling-wipe-sub-a");
@@ -1952,16 +1926,15 @@ async fn sibling_wipe_during_catchup_click_still_collapses_via_mutation_observer
     );
 }
 
-// --- 10. PR #2248 codex-review P1 再指摘 ×3 の回帰
-//         （collapse_pending の provider ごと独立追跡・catch-up 経由の
-//         折りたたみ確認・tooltip focused チャネルの構造再描画後再同期）
-//         ---
+// --- 10. collapse_pending の provider ごと独立追跡・catch-up 経由の
+//         折りたたみ確認・tooltip focused チャネルの構造再描画後再同期
+//         の回帰 ---
 
 #[wasm_bindgen_test]
 async fn catchup_collapse_via_attribute_only_change_clears_pending_so_reopened_drawer_survives_mutation(
 ) {
-    // PR #2248 codex-review P1 是正の回帰テスト（`wiring::apply_mobile_
-    // state` doc「catch-up 経由の折りたたみ成功が pending を解除しない」
+    // 回帰テスト（`wiring::apply_mobile_state`
+    // doc「catch-up 経由の折りたたみ成功が pending を解除しない」
     // 節参照）。`wire_sidebar_dispatch` の登録直後 catch-up click は
     // `data-state` 属性の書き換えのみを行い `childList`/`subtree` の変異を
     // 伴わないため、`wire_mobile` の `MutationObserver`（`childList`/
@@ -2029,15 +2002,15 @@ async fn catchup_collapse_via_attribute_only_change_clears_pending_so_reopened_d
 #[wasm_bindgen_test]
 async fn multiple_providers_confirmed_collapse_persists_independently_of_permanently_stuck_sibling()
 {
-    // PR #2248 codex-review P1 是正の回帰テスト（`wiring::apply_mobile_
-    // state` doc「root 全体で 1 フラグを共有すると provider 間で干渉する」
+    // 回帰テスト（`wiring::apply_mobile_state`
+    // doc「root 全体で 1 フラグを共有すると provider 間で干渉する」
     // 節参照）。sub_b は trigger/rail が双方 disabled のため、モバイル
     // 進入時の折りたたみ合成 click が恒久的に no-op となり expanded の
-    // まま取り残される。単一 `bool` の `collapse_pending` だった旧実装
-    // では、sub_b が未確認のままである限り root 全体のフラグが解除
-    // されず、sub_a（正常に折りたたみ済み）をユーザーが開き直した後の
-    // 無関係な `childList` 変異のたびに sub_a まで巻き添えで再クローズ
-    // されていた。
+    // まま取り残される。root 全体で 1 つの `bool` を共有する
+    // `collapse_pending` では、sub_b が未確認のままである限り root 全体の
+    // フラグが解除されず、sub_a（正常に折りたたみ済み）をユーザーが開き
+    // 直した後の無関係な `childList` 変異のたびに sub_a まで巻き添えで
+    // 再クローズされる。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let shared_root = create_container(&document, "sidebar-multi-provider-stuck-sibling-root");
@@ -2112,8 +2085,8 @@ async fn multiple_providers_confirmed_collapse_persists_independently_of_permane
 
 #[wasm_bindgen_test]
 async fn stale_focused_channel_is_reconciled_after_structural_rerender_so_tooltip_can_close() {
-    // PR #2248 codex-review P1 是正の回帰テスト（`recheck_menu_button_
-    // tooltips` doc「`focused` チャネルの再同期」節参照）。構造再描画で
+    // 回帰テスト（`recheck_menu_button_tooltips`
+    // doc「`focused` チャネルの再同期」節参照）。構造再描画で
     // 除去された menu-button の `focused` キーが残留すると、同じ
     // `aria-describedby` を再利用する新しい menu-button への
     // pointerover/pointerout だけでは tooltip が閉じなくなる（`focused`
@@ -2159,8 +2132,8 @@ async fn stale_focused_channel_is_reconciled_after_structural_rerender_so_toolti
 
 #[wasm_bindgen_test]
 fn escape_dismisses_mobile_drawer_across_separately_wired_roots_after_sibling_rerender() {
-    // イシュー #2074 PR #2248 codex-review P1 是正（「合成 Escape の閉鎖
-    // 判定を複数ルート間でも先に確定する」）の回帰テスト。上記
+    // 合成 Escape の閉鎖判定を複数ルート間でも先に確定することの
+    // 回帰テスト。上記
     // `multiple_providers_escape_dismiss_survives_sibling_structural_
     // rerender` は A・B が同一 `shared_root`（1 回の
     // `wire_sidebar_events_with_query` 呼び出し）配下の兄弟 provider
@@ -2226,7 +2199,7 @@ fn escape_dismisses_mobile_drawer_across_separately_wired_roots_after_sibling_re
     )
     .expect("wire_sidebar_dispatch must not fail");
 
-    // codex-review P1 が指摘する「個別ルート」構成そのもの: A・B を
+    // 個別ルート構成そのもの: A・B を
     // それぞれ独立したコンテナに対して個別に
     // `wire_sidebar_events_with_query` で登録する（共有 `root` 配下の
     // 兄弟 provider ではない）。
@@ -2265,16 +2238,15 @@ fn escape_dismisses_mobile_drawer_across_separately_wired_roots_after_sibling_re
 
 #[wasm_bindgen_test]
 fn outside_pointerdown_does_not_stop_propagation_to_unrelated_document_listener() {
-    // イシュー #2074 PR #2248 codex-review P1 / Cursor Bugbot 是正
-    // （「Sidebar と無関係な pointerdown リスナーを停止しない」）の
-    // 回帰テスト。従来は `handle_document_pointerdown` がモバイル・
+    // Sidebar と無関係な pointerdown リスナーを停止しないことの
+    // 回帰テスト。`handle_document_pointerdown` がモバイル・
     // 開閉状態を判定する前に無条件で `Event::stop_immediate_
-    // propagation()` を呼んでいたため、Sidebar より後に同一 `document`
+    // propagation()` を呼ぶと、Sidebar より後に同一 `document`
     // へ登録された無関係なリスナー（`overlay::OverlayCloseController`
-    // 等）が実行されなくなっていた。本テストは Sidebar 配線の**後**に
+    // 等）が実行されなくなる。本テストは Sidebar 配線の**後**に
     // 素の document pointerdown リスナーを登録し、Sidebar が実際に
-    // モバイル drawer を閉じる pointerdown（＝従来
-    // `stop_immediate_propagation` が呼ばれていた経路）が発生しても、
+    // モバイル drawer を閉じる pointerdown（＝
+    // `stop_immediate_propagation` が呼ばれ得る経路）が発生しても、
     // その無関係なリスナーが引き続き呼ばれることを確認する。
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
@@ -2303,8 +2275,8 @@ fn outside_pointerdown_does_not_stop_propagation_to_unrelated_document_listener(
     assert_eq!(component.borrow().state(), SidebarState::Expanded);
 
     // container 自体は sidebar root ではないため「外側」扱いになり、
-    // Sidebar は実際に drawer を閉じる（＝従来 `stop_immediate_
-    // propagation` が呼ばれていた経路を確実に通す）。
+    // Sidebar は実際に drawer を閉じる（＝
+    // `stop_immediate_propagation` が呼ばれ得る経路を確実に通す）。
     dispatch_event_on_document(&document, "pointerdown");
 
     assert_eq!(

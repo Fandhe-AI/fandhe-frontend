@@ -12,21 +12,18 @@
 //!
 //! # #91（TASK-1.3a）との関係
 //!
-//! 本イシュー着手時点で #91（テスト設計サブタスク）は OPEN・未マージのため、
-//! 実装計画（#92）第 2 節のフォールバック方針に従い、`docs/spec/05-tasks.md`
-//! TASK-1.3 の記述と `docs/design/wasm-full-architecture.md` 第 3 節の公開面を根拠に
-//! 本ファイルのテストケースを設計した。#91 の設計ドキュメントがマージされた
-//! 場合は、その設計との整合を別途レビューする（実装計画 §2 参照）。
+//! 本ファイルのテストケースは `docs/spec/05-tasks.md` TASK-1.3 の記述と
+//! `docs/design/wasm-full-architecture.md` 第 3 節の公開面を根拠に設計した。
+//! #91（テスト設計サブタスク）の設計は `docs/design/xss-escape-wasm-test-design.md`
+//! にあり、その設計との整合を別途レビューする（実装計画 §2 参照）。
 //!
 //! # 配置クレートについて
 //!
-//! 仕様上の成果物パスは `wasm-client/tests/xss_escape_wasm.rs` だが、本コミット
-//! 時点で `wasm-client/`（TASK-6.2b・#48）は未作成である。REQ-1 が検証対象と
-//! する「イベント処理・DOM 更新」の実装実体は本クレート（`fandhe-frontend-wasm-full`、
-//! `events.rs`/`dom.rs`）であるため、存在しないクレートを本イシューの範囲外
-//! で新設することを避け、安全側の判断として本クレートに配置する
-//! （実装計画 §2・§9、`out-of-scope-tracking.md` に基づき #48 マージ後の
-//! 移設要否をユーザーに提案する）。
+//! 仕様上の成果物パスは `wasm-client/tests/xss_escape_wasm.rs` だが、REQ-1 が
+//! 検証対象とする「イベント処理・DOM 更新」の実装実体は本クレート
+//! （`fandhe-frontend-wasm-full`、`events.rs`/`dom.rs`）であるため、
+//! 本クレートに配置する（実装計画 §2・§9、`out-of-scope-tracking.md` に基づき
+//! #48 マージ後の移設要否をユーザーに提案する）。
 //!
 //! # 検証する経路と不変条件
 //!
@@ -493,7 +490,7 @@ fn hydrate_then_repaint_via_wired_event_preserves_escape_guarantee_for_xss_paylo
     // `container.inner_html()` は `dom::paint` が上書きしないルート要素自身の
     // `data-hydrate-draft` 属性（SSR 時点でエスケープ済みのペイロードを保持
     // したまま残存する）を含むため、そこを見ると repaint が実際にエスケープ
-    // したかどうかに関わらず判定が真になってしまう（Bugbot 指摘、repaint
+    // したかどうかに関わらず判定が真になってしまう（repaint
     // パスの検証が空洞化する）。repaint で書き換えられる `item-list` 配下
     // （`items_root`）の `inner_html()` のみを見ることで、再描画されたテキスト
     // ノードのエスケープを実際に検証する。

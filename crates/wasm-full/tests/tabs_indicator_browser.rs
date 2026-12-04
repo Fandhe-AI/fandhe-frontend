@@ -391,7 +391,8 @@ fn manual_activation_keydown_does_not_move_indicator() {
 /// 検証: `indicator: false`（headless `TabsProps::indicator` が `false`
 /// のとき SSR は indicator 要素自体を出力しない）相当の DOM では、click
 /// 活性化を行っても panic せず完全な no-op のまま（`sync_tabs_indicator_
-/// in_list` の早期 return、モジュール doc「書き込み順序」節 1.）。
+/// in_list` の早期 return、モジュール doc
+/// 「書き込み順序・`hidden`/`data-state` の扱い」節 1.）。
 #[wasm_bindgen_test]
 fn tabs_without_indicator_part_is_a_complete_noop() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -452,8 +453,9 @@ fn direct_sync_call_matches_wire_keynav_result() {
     assert_ne!(style_var(&indicator, INDICATOR_WIDTH_VAR), "0px");
 }
 
-/// レビュー指摘是正: 選択中（`data-state="active"`）の trigger が `list`
-/// 内に見つからない分岐（モジュール doc「書き込み順序」節 2.）を検証する。
+/// 検証: 選択中（`data-state="active"`）の trigger が `list`
+/// 内に見つからない分岐（モジュール doc
+/// 「書き込み順序・`hidden`/`data-state` の扱い」節 2.）を検証する。
 /// `data-state="inactive"`・`hidden` は設定されるが、4 変数は SSR 初期値
 /// のまま一切書き込まれない（この分岐が「触らない」ことを、初期値ではなく
 /// 事前に別値を設定した状態から検証し、コードが実際に無変更のままである
@@ -502,9 +504,10 @@ fn missing_active_trigger_leaves_four_vars_untouched() {
     );
 }
 
-/// レビュー指摘是正: 実測 `width`/`height` が 0 以下（`display: none` 下等
-/// でレイアウト未確定）の分岐（モジュール doc「書き込み順序」節 3.）を
-/// 検証する。選択中 trigger 自体は見つかる（`data-state="active"`）が
+/// 検証: 実測 `width`/`height` が 0 以下（`display: none` 下等
+/// でレイアウト未確定）の分岐（モジュール doc
+/// 「書き込み順序・`hidden`/`data-state` の扱い」節 3.）を検証する。
+/// 選択中 trigger 自体は見つかる（`data-state="active"`）が
 /// 矩形が 0 のため、4 変数への書き込み・`data-state`/`hidden` の更新の
 /// いずれも行われない。
 #[wasm_bindgen_test]
@@ -553,7 +556,7 @@ fn zero_size_active_trigger_skips_write() {
     assert!(!indicator.has_attribute("hidden"));
 }
 
-/// レビュー指摘是正: `crate::headless::wire_headless_component`
+/// 検証: `crate::headless::wire_headless_component`
 /// が実際に呼ぶ入口 [`sync_tabs_indicator`]（`list` を直接受け取る
 /// [`sync_tabs_indicator_in_list`] とは異なり、`root` 配下を
 /// `query_selector_all` で走査して所属 `list` を都度解決する経路）を
@@ -590,10 +593,11 @@ fn sync_tabs_indicator_root_entry_point_updates_descendant_indicator() {
     assert_ne!(style_var(&indicator, INDICATOR_HEIGHT_VAR), "0px");
 }
 
-/// レビュー指摘是正（イシュー #2211 PR #2342 codex-review P1）: 初期非表示
+/// 検証: 初期非表示
 /// のタブパネル内にネストした tabs がある場合、マウント時は内部 trigger の
 /// 矩形が 0 で indicator 実測がスキップされる
-/// （`crate::tabs_indicator` モジュール doc「書き込み順序」節の 3.
+/// （`crate::tabs_indicator` モジュール doc
+/// 「書き込み順序・`hidden`/`data-state` の扱い」節の 3.
 /// 「`width`/`height` が 0 以下なら何も書き込まない」参照）。その後、
 /// 親タブをクリックしてパネルを表示したときに `keynav::activate_tab` が
 /// 表示対象の `content` 配下も再同期し、内部 indicator が 0px のまま

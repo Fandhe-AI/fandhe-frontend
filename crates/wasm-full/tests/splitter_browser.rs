@@ -7,12 +7,11 @@
 //! root 封じ込め）のみを、`crates/wasm-full/tests/keynav_browser.rs` の
 //! Splitter ケース群が手組みの記録用クロージャ（`RecordedActions`）越しに
 //! 検証する。いずれも `Runtime::wire_splitter`（`crates/wasm-full/src/
-//! lib.rs`）を経由しないため、修正前の `wire_splitter` 実装（
-//! `fandhe_frontend_interactive::dispatch` を直接呼ぶのみで
-//! `Self::wire` の束縛点更新・keyed list 差し替え・構造フォールバックを
-//! 一切呼ばない）でも同様に green だった（＝今回の修正を検証しない）。
+//! lib.rs`）を経由しないため、`fandhe_frontend_interactive::dispatch` を
+//! 直接呼ぶのみで `Self::wire` の束縛点更新・keyed list 差し替え・構造
+//! フォールバックを一切呼ばない実装でも green になる（接続は検証しない）。
 //!
-//! 本ファイルは `angle_slider_browser.rs`（イシュー #1956/#1957）と同型の
+//! 本ファイルは `angle_slider_browser.rs` と同型の
 //! パターンで、`Runtime::mount`/`Runtime::hydrate` 経由で配線した実
 //! Splitter への keydown が
 //!
@@ -22,23 +21,20 @@
 //!    （[`mount_arrow_right_keydown_dispatches_and_rerenders_dom`]）
 //! 3. disabled resize-trigger への keydown が no-op のままであること
 //!    （[`disabled_resize_trigger_keydown_is_noop`]）
-//! 4. 構造フォールバックを挟んだフォーカス復元（3 変種、イシュー #1996
-//!    codex-review P1 是正の回帰。
+//! 4. 構造フォールバックを挟んだフォーカス復元（3 変種。
 //!    [`resize_trigger_focus_is_restored_after_structural_fallback_on_keydown`]/
 //!    [`resize_trigger_focus_is_restored_after_structural_fallback_without_ids`]/
 //!    [`resize_trigger_focus_is_restored_after_structural_fallback_with_colon_panel_ids`]）
 //! 5. Home/End（SetToMin/SetToMax）が先行パネルを min/max へ設定すること
-//!    （イシュー #1997、
-//!    [`home_and_end_keydown_set_min_and_max_and_rerender_dom`]）
+//!    （[`home_and_end_keydown_set_min_and_max_and_rerender_dom`]）
 //! 6. `Runtime::hydrate` の通常復元経路（`from_hydration_attrs` が `Ok` を
 //!    返すケース）で min/max が属性由来に復元され、DOM 同一性が保たれる
-//!    こと（イシュー #1997、
-//!    [`hydrate_restores_host_from_attrs_and_preserves_dom_identity`]）
+//!    こと（[`hydrate_restores_host_from_attrs_and_preserves_dom_identity`]）
 //!
 //! の各ケースで、resize-trigger 自身の `aria-valuenow`（`data-bind-attr`
 //! 束縛点、モジュール冒頭 doc「束縛点設計」節参照）・`C`
 //! （[`SplitterHost`]）側の派生フィールド（`data-bind-text` 束縛点）・
-//! panel-0 の `style`（パネルサイズ、イシュー #1997）が正しく反映される
+//! panel-0 の `style`（パネルサイズ）が正しく反映される
 //! ことを検証する。
 //!
 //! # 束縛点設計
@@ -73,7 +69,7 @@
 //! 側 `attrs` へ付与することで、アプリが束縛した場合にこの契約が実際に
 //! 成立することを示す（`fandhe_frontend_wasm_client::binding_dom::apply_one`
 //! は `style` を通常の `set_attribute` で反映し、URL 検証・イベント
-//! ハンドラ属性拒否の対象外であることは調査済み）。
+//! ハンドラ属性拒否の対象外）。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -123,8 +119,7 @@ fn keydown_event(key: &str) -> Event {
 /// でも `find_list_element` でも解決できないため `unresolved_field` を立て、
 /// `Runtime::rerender_subtree`（`root` 配下の丸ごと差し替え）へフォール
 /// バックする。[`resize_trigger_focus_is_restored_after_structural_fallback_on_keydown`]
-/// が resize-trigger detach を誘発するのに使う（イシュー #1996
-/// codex-review P1 是正の回帰テスト）。
+/// が resize-trigger detach を誘発するのに使う。
 const STRUCTURAL_ONLY_FIELD: &str = "structural_only";
 
 /// 2 パネル・1 リサイズトリガーの最小 Splitter を包むテストホスト。
@@ -146,10 +141,10 @@ struct SplitterHost {
     /// Runtime のマウント先（本テストの `id` を持つ最外殻ラッパー div）
     /// にのみ使い、Splitter Root 自身には `id` を渡さない
     /// （`splitter::wiring::TriggerKey` の `aria-controls` フォールバック
-    /// 経路の回帰テスト、イシュー #1996 codex-review P1 是正）。
+    /// 経路の回帰テスト）。
     omit_splitter_ids: bool,
     /// トリガー 0 が隣接する 2 パネルの `id`（既定 `("panel-0",
-    /// "panel-1")`）。codex-review P1 是正（イシュー #1996）の回帰テスト
+    /// "panel-1")`）。回帰テスト
     /// （[`Self::with_structural_fallback_and_colon_panel_ids`]）でのみ
     /// コロンを含む値へ差し替える。`splitter::wiring::TriggerKey::Controls`
     /// は `aria-controls`（空白区切り）で照合するため、パネル `id` 自体に
@@ -158,7 +153,7 @@ struct SplitterHost {
     panel_ids: (String, String),
     trigger_bind_attr: String,
     /// panel-0（`panel_ids.0`）の `style` 属性を束縛する
-    /// `data-bind-attr` トークン（イシュー #1997。モジュール冒頭 doc
+    /// `data-bind-attr` トークン（モジュール冒頭 doc
     /// 「束縛点設計」節参照）。`aria-valuenow` とは独立に、パネルサイズの
     /// DOM 反映（`fandhe-frontend-pre-styled-ui` の CSS カスタム
     /// プロパティと同じ書式 `--fandhe-splitter-size: {percent}%`）を
@@ -182,16 +177,15 @@ const HOST_ATTR_ROOT_ID: &str = "data-hydrate-host-root-id";
 const HOST_ATTR_DISABLED: &str = "data-hydrate-host-disabled";
 /// ホストの `structural_fallback` を往復させる属性名。
 const HOST_ATTR_STRUCTURAL: &str = "data-hydrate-host-structural";
-/// ホストの `omit_splitter_ids` を往復させる属性名（イシュー #1996
-/// codex-review P1 是正の回帰テスト用。[`SplitterHost::omit_splitter_ids`]
-/// doc 参照）。`Runtime::hydrate` は復元成功時に渡された `component` では
-/// なく `from_hydration_attrs` の再構築結果を使うため、この往復がないと
+/// ホストの `omit_splitter_ids` を往復させる属性名
+/// （[`SplitterHost::omit_splitter_ids`] doc 参照）。`Runtime::hydrate` は
+/// 復元成功時に渡された `component` ではなく `from_hydration_attrs` の
+/// 再構築結果を使うため、この往復がないと
 /// 構造フォールバック後の再描画で `id` が復活してしまい「標準構成」の
 /// 検証にならない。
 const HOST_ATTR_OMIT_IDS: &str = "data-hydrate-host-omit-splitter-ids";
 /// ホストの `panel_ids.0`（leading パネル `id`）を往復させる属性名
-/// （イシュー #1996 codex-review P1 是正の回帰テスト用。
-/// [`SplitterHost::panel_ids`] doc 参照）。
+/// （[`SplitterHost::panel_ids`] doc 参照）。
 const HOST_ATTR_PANEL_ID_LEADING: &str = "data-hydrate-host-panel-id-leading";
 /// ホストの `panel_ids.1`（trailing パネル `id`）を往復させる属性名。
 const HOST_ATTR_PANEL_ID_TRAILING: &str = "data-hydrate-host-panel-id-trailing";
@@ -214,7 +208,7 @@ impl SplitterHost {
 
     /// 指定した `Splitter`（min/max を既定 `(0.0, 100.0)` から変えたい
     /// ケース向け）で標準構成（disabled なし・構造フォールバックなし・
-    /// id あり）のホストを作る（イシュー #1997。Home/End が min/max へ
+    /// id あり）のホストを作る（Home/End が min/max へ
     /// 実際に到達することを検証するテスト（[`home_and_end_keydown_set_min_and_max_and_rerender_dom`]）や、
     /// ハイドレーション属性由来の min/max 復元を検証するテスト
     /// （[`hydrate_restores_host_from_attrs_and_preserves_dom_identity`]）で使う）。
@@ -237,11 +231,10 @@ impl SplitterHost {
     }
 
     /// [`Self::with_structural_fallback`] に加え、隣接 2 パネルの `id` に
-    /// コロンを含む値（`"panel:a"`/`"panel:b"`）を使う（イシュー #1996
-    /// codex-review P1 是正の回帰テスト。[`SplitterHost::panel_ids`] doc
-    /// 参照）。是正前の `data-id="<leading_id>:<trailing_id>"`
-    /// （コロン結合）方式では、パネル `id` 自体にコロンを含められるため
-    /// 一意性が保証されなかった問題を検証する。
+    /// コロンを含む値（`"panel:a"`/`"panel:b"`）を使う（
+    /// [`SplitterHost::panel_ids`] doc 参照）。`data-id="<leading_id>:
+    /// <trailing_id>"`（コロン結合）方式では、パネル `id` 自体にコロンを
+    /// 含められるため一意性が保証されない問題を検証する。
     fn with_structural_fallback_and_colon_panel_ids(root_id: &str) -> Self {
         let mut host = Self::with_options(root_id, false, true, false);
         host.panel_ids = ("panel:a".to_string(), "panel:b".to_string());
@@ -562,7 +555,7 @@ fn size_label(root_el: &Element) -> String {
 }
 
 /// panel-0（`data-index='0'` の `[data-scope='splitter'][data-part='panel']`）
-/// の `style` 属性値（イシュー #1997。モジュール冒頭 doc「束縛点設計」節
+/// の `style` 属性値（モジュール冒頭 doc「束縛点設計」節
 /// 参照）。束縛点が未反映（`style` 属性自体が無い）場合は `None` を返す。
 fn panel0_style_attr(root_el: &Element) -> Option<String> {
     root_el
@@ -575,10 +568,10 @@ fn panel0_style_attr(root_el: &Element) -> Option<String> {
 /// `Runtime::hydrate` 経由で配線した resize-trigger keydown（`ArrowRight`）
 /// が、Splitter 自身の `aria-valuenow`（`data-bind-attr` 束縛点）と `C`
 /// （`SplitterHost`）側の `data-bind-text="size_label"` の双方へ反映される
-/// ことを検証する（受け入れ条件、イシュー #1996）。修正前の
-/// `Runtime::wire_splitter`（`fandhe_frontend_interactive::dispatch` を
-/// 直接呼ぶのみ）では `aria-valuenow`/`size_label` のいずれも dispatch 後に
-/// 更新されず、次の click/input まで DOM に反映されないバグだった。
+/// ことを検証する（受け入れ条件、イシュー #1996）。`Runtime::wire_splitter`
+/// が `fandhe_frontend_interactive::dispatch` を直接呼ぶのみでは
+/// `aria-valuenow`/`size_label` のいずれも dispatch 後に更新されず、
+/// 次の click/input まで DOM に反映されない。
 #[wasm_bindgen_test]
 fn hydrate_arrow_right_keydown_dispatches_and_rerenders_dom() {
     let (root_el, runtime) = mount_via_hydrate(SplitterHost::new("splitter-host-hydrate-root"));
@@ -648,11 +641,10 @@ fn hydrate_arrow_right_keydown_dispatches_and_rerenders_dom() {
 
 /// `Runtime::mount`（CSR 経路）で配線した場合も
 /// [`hydrate_arrow_right_keydown_dispatches_and_rerenders_dom`] と同じ反映が
-/// 起きることを検証する（イシュー #1996 の指摘「`mount`/`hydrate` 両経路を
-/// カバーすべき」対応。`Runtime::mount`/`Runtime::hydrate` の双方が今回
-/// `Self::wire_splitter` の呼び出し引数を変更しているため、片方のみの
-/// カバレッジでは他方の配線ミス（例: `binding_table`/`keyed_list_cache` の
-/// 取り違え）を検知できない）。
+/// 起きることを検証する（`mount`/`hydrate` 両経路をカバーする。
+/// `Runtime::mount`/`Runtime::hydrate` の双方が `Self::wire_splitter` を
+/// 呼ぶため、片方のみのカバレッジでは他方の配線ミス（例:
+/// `binding_table`/`keyed_list_cache` の取り違え）を検知できない）。
 #[wasm_bindgen_test]
 fn mount_arrow_right_keydown_dispatches_and_rerenders_dom() {
     let (root_el, runtime) = mount_via_csr(SplitterHost::new("splitter-host-mount-root"));
@@ -724,12 +716,12 @@ fn disabled_resize_trigger_keydown_is_noop() {
 
 /// 構造フォールバック（`Runtime::rerender_subtree`）を挟んだ矢印キー
 /// keydown が resize-trigger のフォーカスを再描画後の同じ resize-trigger
-/// へ復元することを検証する（イシュー #1996 codex-review P1 是正の受け入れ
-/// 条件。`angle_slider_browser.rs::thumb_focus_is_restored_after_structural_fallback_on_keydown`
-/// と同型）。復元前は本テストが再現する構成（束縛点にも keyed list にも
+/// へ復元することを検証する
+/// （`angle_slider_browser.rs::thumb_focus_is_restored_after_structural_fallback_on_keydown`
+/// と同型）。復元しないと、本テストが再現する構成（束縛点にも keyed list にも
 /// 対応しない dirty field を積むアプリ）で `remove_child` により
 /// フォーカス中の resize-trigger が削除され、以後の矢印キーが届かず
-/// サイズ調整が 1 回で途切れる回帰があった。
+/// サイズ調整が 1 回で途切れる。
 #[wasm_bindgen_test]
 fn resize_trigger_focus_is_restored_after_structural_fallback_on_keydown() {
     let (root_el, runtime) = mount_via_hydrate(SplitterHost::with_structural_fallback(
@@ -785,14 +777,13 @@ fn resize_trigger_focus_is_restored_after_structural_fallback_on_keydown() {
 }
 
 /// [`resize_trigger_focus_is_restored_after_structural_fallback_on_keydown`]
-/// の「id なし標準構成」版（イシュー #1996 codex-review P1 是正の回帰
-/// テスト）。headless-ui `splitter::root`/`resize_trigger` はいずれも
-/// `id` を自動付与も必須付与もしないため、アプリが `id` を付けない標準的
-/// な描画構成でも構造フォールバックをまたいだフォーカス復元・矢印キーの
-/// 継続操作が成立する必要がある。是正前は `TriggerKey::RootIdAndIndex`
-/// が Splitter Root の `id` を前提としており、`id` が一切無い本構成では
-/// フォールバックが `None` を返して復元を断念し、矢印キー操作が構造
-/// フォールバック 1 回で途切れていた。
+/// の「id なし標準構成」版。headless-ui `splitter::root`/`resize_trigger`
+/// はいずれも `id` を自動付与も必須付与もしないため、アプリが `id` を
+/// 付けない標準的な描画構成でも構造フォールバックをまたいだフォーカス
+/// 復元・矢印キーの継続操作が成立する必要がある。再解決キーが Splitter
+/// Root の `id` を前提とすると、`id` が一切無い本構成ではフォールバックが
+/// `None` を返して復元を断念し、矢印キー操作が構造フォールバック 1 回で
+/// 途切れる。
 #[wasm_bindgen_test]
 fn resize_trigger_focus_is_restored_after_structural_fallback_without_ids() {
     let (root_el, runtime) = mount_via_hydrate(SplitterHost::with_structural_fallback_without_ids(
@@ -864,12 +855,11 @@ fn resize_trigger_focus_is_restored_after_structural_fallback_without_ids() {
 }
 
 /// [`resize_trigger_focus_is_restored_after_structural_fallback_on_keydown`]
-/// の「パネル `id` にコロンを含む」版（イシュー #1996 codex-review P1
-/// 是正の回帰テスト）。是正前は resize-trigger の再解決キーを
-/// `data-id="<leading_id>:<trailing_id>"`（コロン結合）で組み立てていた
-/// ため、パネル `id` 自体にコロンを含められる構成では「異なるパネル
-/// ペアが同じ結合文字列に一致する」曖昧性を構造的に排除できなかった
-/// （`splitter::wiring::TriggerKey` doc 参照）。是正後は `aria-controls`
+/// の「パネル `id` にコロンを含む」版。resize-trigger の再解決キーを
+/// `data-id="<leading_id>:<trailing_id>"`（コロン結合）で組み立てると、
+/// パネル `id` 自体にコロンを含められる構成では「異なるパネルペアが同じ
+/// 結合文字列に一致する」曖昧性を構造的に排除できない
+/// （`splitter::wiring::TriggerKey` doc 参照）。`aria-controls`
 /// （空白区切り、HTML `id` 属性値は空白を含められない仕様のため区切りが
 /// 曖昧にならない）で照合するため、パネル `id` にコロンを含めても
 /// フォーカス復元・矢印キー操作の継続が成立する必要がある。
@@ -940,8 +930,8 @@ fn resize_trigger_focus_is_restored_after_structural_fallback_with_colon_panel_i
 /// （`fandhe_frontend_wasm_full::keynav::splitter_key_action`、dispatch
 /// アクション名 `"home"`/`"end"`）へ写像され、resize-trigger 0 の先行
 /// パネルがその `min`/`max` へ設定されたうえで `aria-valuenow`・
-/// `size_label`・panel-0 の `style`（パネルサイズ、イシュー #1997）の
-/// 全てへ反映されることを検証する（イシュー #1997 の受け入れ条件（2））。
+/// `size_label`・panel-0 の `style`（パネルサイズ）の
+/// 全てへ反映されることを検証する（受け入れ条件（2））。
 /// ArrowRight/ArrowLeft のみを検証する
 /// [`hydrate_arrow_right_keydown_dispatches_and_rerenders_dom`] は
 /// `SplitterKeyAction::Increment`/`Decrement` のみを通り、`SetToMin`/
@@ -1022,7 +1012,7 @@ fn home_and_end_keydown_set_min_and_max_and_rerender_dom() {
 }
 
 /// `Runtime::hydrate` の**通常の復元経路**（`Hydrate::from_hydration_attrs`
-/// が `Ok` を返すケース）を検証する（イシュー #1997 の受け入れ条件（4）、
+/// が `Ok` を返すケース）を検証する（受け入れ条件（4）、
 /// `angle_slider_browser.rs::hydrate_restores_host_from_attrs_and_preserves_dom_identity`
 /// と同型）。
 ///
@@ -1030,7 +1020,7 @@ fn home_and_end_keydown_set_min_and_max_and_rerender_dom() {
 /// `hydration_attrs()`（`Splitter::hydration_attrs` が含む
 /// `data-hydrate-sizes`/`-mins`/`-maxs` を含む）を付与したうえで、
 /// あえて異なる初期状態（既定 50/50、min/max 0..100）を持つホストで
-/// `Runtime::hydrate` を呼ぶ。
+/// `Runtime::hydrate` を呼び、次の 3 点を確認する。
 ///
 /// 1. `splitter.size(0)`/`min(0)`/`max(0)` が属性由来（60/10/90）で
 ///    復元され、引数のホストの値（50/0/100）で上書きされないこと
@@ -1040,8 +1030,6 @@ fn home_and_end_keydown_set_min_and_max_and_rerender_dom() {
 /// 3. 復元後のホストへの Home/End keydown が属性由来の min/max（10/90）
 ///    へ反映されること（引数のホストの 0/100 ではないこと＝min/max が
 ///    属性由来であることの直接証明）
-///
-/// の 3 点を確認する。
 #[wasm_bindgen_test]
 fn hydrate_restores_host_from_attrs_and_preserves_dom_identity() {
     const ROOT_ID: &str = "splitter-host-restore-identity-root";
