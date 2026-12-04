@@ -23,7 +23,7 @@ use fandhe_frontend_wasm_client::{
 };
 use std::fmt;
 
-/// `AlwaysOkListLoader` 用のダミー `Error` 型（イシュー #375、Bugbot 指摘対応）。
+/// `AlwaysOkListLoader` 用のダミー `Error` 型。
 ///
 /// 値を構築する経路を持たない never 型相当の enum。`resolve_list_node` が
 /// `Loader::Error = Infallible` 以外の成功パスでも正しく型接続すること
@@ -70,9 +70,9 @@ impl Loader for FailingDetailLoader {
 /// 常に成功する参照実装と同一入力を返すが `Error` 型を `Infallible` 以外に
 /// している以外は等価な loader。`resolve_*_node` が失敗系だけでなく成功系も
 /// 型に対して正しく動作すること（`where` 束縛の型接続確認）を補強する
-/// （イシュー #375、Bugbot 指摘対応: `Error = Infallible` のままでは
-/// `DemoItemsLoader` と型が重複し非 `Infallible` の成功パスを一度も
-/// カバーしないため、[`NeverConstructed`] へ変更）。
+/// （`Error = Infallible` のままでは `DemoItemsLoader` と型が重複し
+/// 非 `Infallible` の成功パスを一度もカバーしないため、
+/// [`NeverConstructed`] を使う）。
 struct AlwaysOkListLoader;
 
 impl Loader for AlwaysOkListLoader {

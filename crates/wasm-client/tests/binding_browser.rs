@@ -661,8 +661,7 @@ fn safe_url_bound_to_href_is_applied_normally() {
 /// （`fandhe_frontend_core::is_safe_srcset`）を経由して既存の安全な `srcset` 属性値を
 /// `remove_attribute` で除去すること。`srcset` は `URL_ATTRS`（単一 URL
 /// 属性の正リスト）に非該当のため、この検証が欠けていると危険スキームが
-/// そのまま実 DOM に書き込まれる（イシュー #373 レビュー指摘対応の
-/// 実ブラウザ証跡）。
+/// そのまま実 DOM に書き込まれる（実ブラウザ証跡）。
 #[wasm_bindgen_test]
 fn dangerous_url_scheme_in_srcset_candidate_removes_the_attribute() {
     let window = web_sys::window().expect("window must exist");

@@ -150,8 +150,7 @@ async fn set_timeout_once_after_clear_and_rekey_does_not_panic() {
 /// 観点 6: 発火中のコールバック自身が同一 key で `set_timeout_once` を
 /// 呼び直す「自己リスケジュール」がパニック（発火中 `Closure` の
 /// use-after-free）を起こさず、再登録した 2 回目のタイマーも正常に発火
-/// すること（Cursor Bugbot 指摘、イシュー #1121 PR #1131 レビューの
-/// 回帰テスト。`crates/wasm-client/src/timer.rs` の `FIRING_KEY`/`TRASH`
+/// すること（回帰テスト。`crates/wasm-client/src/timer.rs` の `FIRING_KEY`/`TRASH`
 /// 不変条件を実ブラウザで検証する）。
 #[wasm_bindgen_test]
 async fn rescheduling_from_within_the_firing_callback_does_not_panic() {

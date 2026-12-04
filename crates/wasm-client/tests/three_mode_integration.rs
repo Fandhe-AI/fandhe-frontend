@@ -7,11 +7,9 @@
 //! （`fandhe_frontend_core::render(&fandhe_frontend_app::list_page(...))`）が SSR 出力へ埋め込まれる
 //! ことを固定するが、実際の `fandhe-frontend-wasm-client` の公開関数
 //! （[`fandhe_frontend_wasm_client::render_list_page_html`] 等）は使っていない
-//! （同ファイルのコメント「CSR を模した直接呼び出し（fandhe-frontend-wasm-client 相当）」
-//! 参照）。
+//! （同ファイルの「CSR を模した直接呼び出し」コメント参照）。
 //!
-//! 本ファイルは、イシュー #375 で `fandhe-frontend-wasm-client` を `fandhe_frontend_app::Loader`
-//! 経由へ移行したことに伴い、**実際の `fandhe-frontend-wasm-client` 公開関数**を SSR
+//! 本ファイルは、**実際の `fandhe-frontend-wasm-client` 公開関数**を SSR
 //! （[`fandhe_frontend_server::ssr::respond`]）・SSG（[`fandhe_frontend_server::ssg::generate`]）の
 //! 出力と native で直接突き合わせる。`fandhe-frontend-server` を dev-dependency として
 //! 追加している（`wasm-client/Cargo.toml` 参照。ワークスペース内 path 依存
