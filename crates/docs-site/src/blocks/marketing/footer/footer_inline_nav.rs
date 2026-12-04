@@ -1,24 +1,20 @@
-//! `footer-inline-nav` block（イシュー #2850。Marketing / Footer カテゴリの
-//! 3 件目、`footer-newsletter`/`footer-sticky-reveal` に続く。対応表 ID
-//! R0493 を主参照とし、R0113/R0115/R0491/R0965/R0966 を集約元とする）。
+//! `footer-inline-nav` block（Marketing / Footer カテゴリ）。対応表 ID
+//! R0493 を主参照とし、R0113/R0115/R0491/R0965/R0966 を集約元とする。
 //!
 //! # 使用部品
 //!
-//! `icon`（ロゴ・SNS アイコン）+ `link`（SNS・法務リンク）+
-//! `nav_list`（ナビゲーションリンク列）+ `separator`（上段/下段の区切り線）
-//! を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `icon`（ロゴ・SNS）+ `link`（SNS・法務）+ `nav_list`（ナビ列）+
+//! `separator`（上段/下段の区切り線）（[`BLOCK`] の `parts` に一致させる契約、
+//! `blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 3 形の並記（差分は集約元 ID の対応で示す）
 //!
-//! [`demo`] は次の 3 `footer` 要素を縦に並べる。各要素は
-//! `data-blocks-footer-inline-nav-variant` で区別する。各 `footer` は
-//! `section` で個別に囲み、sectioning content の子孫にすることで
-//! `contentinfo` ランドマークの付与を避ける（HTML/ARIA のマッピング上、
+//! [`demo`] は 3 つの `footer` を縦に並べ、`data-blocks-footer-inline-nav-variant`
+//! で区別する。各 `footer` は `section` で囲み sectioning content の子孫に
+//! して `contentinfo` ランドマークの付与を避ける（HTML/ARIA のマッピング上
 //! `footer` は `article`/`aside`/`main`/`nav`/`section` の子孫では
-//! `contentinfo` にならない）。3 つを素の `footer` のまま並べると同一
-//! ページ内に `contentinfo` が複数生成され、既存サイト footer とも
-//! 重複するため（Codex レビュー指摘）:
+//! `contentinfo` にならない。素の `footer` を 3 つ並べると同一ページに
+//! `contentinfo` が複数でき、既存サイト footer とも重複する）:
 //!
 //! | 形 | 内容 | 対応する集約元 ID |
 //! |----|------|------|
@@ -26,29 +22,25 @@
 //! | minimal | ロゴ + SNS のみ（ナビ・法務なし）、区切り線、著作権のみ | R0115・R0966 |
 //! | centered | standard と同じ要素だが `data-blocks-footer-inline-nav-align="center"` で md 以上でも縦積み中央寄せを維持 | R0965 |
 //!
-//! 参照元の文言・配色・アイコン意匠は持ち込まず、独自の架空文言（ブランド名
+//! 参照元の文言・配色・アイコン意匠は持ち込まず、架空文言（ブランド名
 //! `Fandhe Frontend`・ナビラベル・SNS ラベル）を使う。
 //!
 //! # レイアウト（狭幅で縦積み中央寄せ、md 以上で両端揃え横並び）
 //!
-//! [`LAYOUT_CSS`] は `.blocks-footer-inline-nav-row` を既定で
-//! `flex-direction: column; align-items: center;` にし、
-//! `@media (min-width: 48rem)`（`bento_two_column` と同じ md=768px の
-//! リテラル直書き）で `flex-direction: row; justify-content:
-//! space-between;` へ切り替える。`centered` 形は
-//! `[data-blocks-footer-inline-nav-align="center"]` セレクタで media 内でも
-//! 縦積み中央寄せへ後勝ちさせる。
+//! `.blocks-footer-inline-nav-row` は既定 `flex-direction: column;
+//! align-items: center;`、`@media (min-width: 48rem)`（`bento_two_column` と
+//! 同じ md=768px のリテラル）で `flex-direction: row; justify-content:
+//! space-between;`。`centered` 形は `[data-blocks-footer-inline-nav-align=
+//! "center"]` を media 内で後勝ちさせて縦積み中央寄せを保つ。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `icon::icon`/`link::root`/`nav_list::root`（`nav_list::list`/`item` は
-//! headless からの選択的再エクスポートのため `class` がそのまま効く、
-//! `pre-styled-ui::nav_list` モジュール doc「選択的 re-export」節参照）は
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、これらへは `data-blocks-footer-inline-nav-*` 属性で
-//! フックを渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する
-//! （`footer_sticky_reveal` と同じ判断軸）。素の `footer`/`div`/`p` には
-//! `class` がそのまま効く。
+//! `icon::icon`/`link::root`/`nav_list::root` は `attrs` の `class` を黙って
+//! 除去するため `data-blocks-footer-inline-nav-*` 属性でフックし、
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する（`footer_sticky_reveal` と同じ）。
+//! `nav_list::list`/`item` は headless の選択的再エクスポートで `class` が効く
+//! （`pre-styled-ui::nav_list` モジュール doc「選択的 re-export」節）。素の
+//! `footer`/`div`/`p` も `class` が効く。
 //!
 //! # `nav_list::heading` を使わない理由
 //!
@@ -57,18 +49,17 @@
 //!
 //! # ランドマークの重複回避
 //!
-//! `nav_list::root` の `aria-label` は形ごとに変える（例:
-//! 「フッターナビゲーション」「フッターナビゲーション（中央寄せ）」）。
-//! 法務リンク 2 件は `nav_list` を使わず素の `div` の中に `link::root` を
-//! 並べる（ランドマークの乱立を防ぐ、`footer_sticky_reveal` と同じ判断）。
+//! `nav_list::root` の `aria-label` は形ごとに変える（例: 「フッター
+//! ナビゲーション」「フッターナビゲーション（中央寄せ）」）。法務リンク 2 件は
+//! `nav_list` を使わず素の `div` に `link::root` を並べる（ランドマークの乱立
+//! 防止。`footer_sticky_reveal` と同じ）。
 //!
 //! # `<form>` を使わない・実在リポジトリへの固定リンク
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。リンク先はすべて実在の GitHub リポジトリ `Fandhe-AI/
-//! fandhe-frontend` への外部絶対 URL（[`REPO`]）であり、`href="#"`・
-//! `mailto:`・`tel:`・`data:` は使わない（`footer_sticky_reveal` と同じ
-//! `linkcheck` 対応方針）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! リンク先は実在の GitHub リポジトリ `Fandhe-AI/fandhe-frontend` への外部
+//! 絶対 URL（[`REPO`]）で、`href="#"`・`mailto:`・`tel:`・`data:` は使わない
+//! （`footer_sticky_reveal` と同じ `linkcheck` 対応方針）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -444,9 +435,9 @@ mod tests {
         assert!(LAYOUT_CSS.contains("data-blocks-footer-inline-nav-align=\"center\""));
     }
 
-    /// Bugbot 指摘（`nav_list` の `[data-scope="nav-list"][data-part="list"]`
-    /// が `flex-direction: column` を課すため `.blocks-footer-inline-nav-links`
-    /// 単体クラスの `row` 指定が specificity で負ける）の回帰テスト。
+    /// `nav_list` の `[data-scope="nav-list"][data-part="list"]` が
+    /// `flex-direction: column` を課すため、`.blocks-footer-inline-nav-links`
+    /// 単体クラスの `row` 指定は specificity で負ける。
     /// override セレクタは `nav_list` 自身と同じ 2 属性セレクタへ自クラスを
     /// 足した 3 セレクタ構成にし、specificity で上回る。
     #[test]

@@ -1,134 +1,97 @@
-//! `feature-split-list-image` block（イシュー #2769。親トラッキング
-//! #2730/#2738「Blocks 目的別パーツ拡充ツリー、Phase 1 マーケティング A」
-//! 配下）。左列に見出し・説明 + feature 一覧、右列に画像（1 枚または
-//! 複数枚の組）を置く 2 列 feature セクションの合成例（`marketing/feature`
-//! の 6 件目。ただしインスタンス B のみ lg 以上で左右が入れ替わり、画像が
-//! 左列・feature 一覧が右列になる。詳細は本モジュール doc 末尾「DOM 順と
-//! 視覚順」節を参照）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（対応表 ID は R0486（主参照）・R0105・R0102・R0484・R0477・
-//! R0489・R0487・R1155・R1157・R1161 のみを記す）。
+//! `feature-split-list-image` block。左列に見出し・説明 + feature 一覧、
+//! 右列に画像（1 枚または複数枚）を置く 2 列 feature セクションの合成例
+//! （インスタンス B のみ lg 以上で左右が入れ替わる。「DOM 順と視覚順」節）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（対応表 ID
+//! は R0486（主参照）・R0105・R0102・R0484・R0477・R0489・R0487・R1155・
+//! R1157・R1161 のみを記す）。
 //!
 //! # 使用部品
 //!
 //! `badge` / `heading` / `text` / `icon` / `card` / `image` / `button` /
-//! `data-list` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `data-list` の 8 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //! 新規 UI 部品は追加しない。
 //!
 //! # 10 参照を 4 インスタンスへ統合する
 //!
-//! イシューが挙げる参照群を、`feature_image_cards`/`careers_card_grid` と
-//! 同じく **4 インスタンスを縦に並べる**構成へ統合する。各インスタンスの
-//! 直前に、集約元の差分を短く説明する注記（[`TextSize::Xs`] +
-//! [`TextVariant::Muted`]）を置く（`feature_image_cards` の `note_a`/
-//! `note_b` と同じ形）。
+//! `feature_image_cards`/`careers_card_grid` と同じく縦に並べ、各直前に差分の
+//! 注記（[`TextSize::Xs`] + [`TextVariant::Muted`]）を置く。
 //!
-//! - **インスタンス A**（R0486 を基準形とし R0105 を統合）: badge（eyebrow）
-//!   と H3 見出し + リード文の下へ、`card::root` 4 枚を 2 列グリッドで並べる
-//!   feature 一覧。右列は縦長画像 1 枚。
-//! - **インスタンス B**（R0102・R0484・R0477 を統合）: H3 見出し + リード文
-//!   の下へ、アイコン付き行を 3 項目縦に並べる feature 一覧。右列は正方形
-//!   画像 1 枚。DOM 順を「画像 → 一覧」にする唯一のインスタンス（本節末尾
-//!   「DOM 順と視覚順」参照）。
-//! - **インスタンス C**（R0489・R0487 を統合）: H3 見出し + リード文の下へ、
-//!   数値を主役にしたカードを 2 枚並べ、その下にボタン行を置く feature
-//!   一覧。右列は正方形画像 1 枚。
-//! - **インスタンス D**（R1155・R1157・R1161 を統合）: H3 見出し + リード文
-//!   の下へ、`data_list::root` の定義リスト 4 項目。右列は正方形画像 4 枚を
-//!   2×2 グリッドで組む。
+//! - **A**（R0486 基準 + R0105）: badge + H3 + リード文、`card::root` 4 枚の
+//!   2 列グリッド。右列は縦長画像 1 枚。
+//! - **B**（R0102・R0484・R0477）: アイコン付き行 3 項目の縦並び。右列は正方形
+//!   画像 1 枚。DOM 順を「画像 → 一覧」にする唯一の形。
+//! - **C**（R0489・R0487）: 数値主役のカード 2 枚とボタン行。右列は正方形 1 枚。
+//! - **D**（R1155・R1157・R1161）: `data_list::root` の定義リスト 4 項目。右列は
+//!   正方形 4 枚の 2×2 グリッド。
 //!
 //! # レスポンシブ（64rem をブレークポイントとする理由）
 //!
-//! `< 64rem`（lg 未満）は一覧・画像の 2 列を 1 列へ畳む。`>= 64rem` で
-//! `grid-template-columns: repeat(2, minmax(0, 1fr))` の 2 列へ切り替える。
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため
-//! （CSS custom property は宣言側でのみ有効）、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`] の `Lg`（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`feature_image_cards`/`careers_card_grid` と同じ判断）。インスタンス A
-//! の一覧内カードグリッドは md（48rem）以上で 2 列になる（`feature_image_cards`
-//! と同じ 2 段ブレークポイント）。
+//! `< 64rem` は 1 列、`>= 64rem` は `grid-template-columns: repeat(2,
+//! minmax(0, 1fr))`。[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`] の
+//! `Lg`（1024px = 64rem）のリテラルを [`LAYOUT_CSS`] へ直書きする（`@media`
+//! 内ではテーマのトークンを解決できない）。A の一覧内カードグリッドは md
+//! （48rem）以上で 2 列。
 //!
 //! # DOM 順と視覚順（インスタンス B のみ画像を先に置く）
 //!
-//! インスタンス A/C/D は DOM 順「一覧 → 画像」のまま、`@media (min-width:
-//! 64rem)` で 2 列グリッドに切り替わると画像が右列へ配置される（グリッド
-//! アイテムの並び順は DOM 順を保つため、`order` プロパティは使わない）。
-//! インスタンス B のみ R0105 の「狭幅で画像が上・lg で画像が左」という要件
-//! を満たすため、**DOM 順自体を「画像 → 一覧」に入れ替える**（CSS の
-//! `order` で視覚順だけを操作すると、キーボード操作・スクリーンリーダーの
-//! 読み上げ順が視覚順と食い違うため、DOM 順の入れ替えで対処する）。
+//! A/C/D は DOM 順「一覧 → 画像」のまま（`order` は使わない）。B のみ R0105
+//! の「狭幅で画像が上・lg で画像が左」のため DOM 順自体を「画像 → 一覧」に
+//! する（`order` だと読み上げ・キーボード順が視覚順と食い違う）。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由・`card::title` を使わない理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（`feature_image_cards` と同じ判断）。
-//! feature 一覧内の短い見出しはそれより 1 段下げて [`HeadingLevel::H4`]
-//! にし、[`card::title`]（`<h3>` 固定）は使わない（セクション見出しと同じ
-//! 見出しレベルが 1 ページに重複するのを避けるため、`careers_card_grid`
-//! と同じ判断）。
+//! ページ側が `## Demo` で `h2` を出すため、セクション見出しは
+//! [`HeadingLevel::H3`]、一覧内は [`HeadingLevel::H4`]。[`card::title`]
+//! （`<h3>` 固定）は同レベルの重複を避けるため使わない。
 //!
 //! # インスタンス D の `<dt>` に heading 要素を入れない理由
 //!
-//! HTML の内容モデル上 `dt` は見出し要素を子孫に持てないため、定義リストの
-//! 短い見出しは [`heading::heading`] ではなく、太字の [`styled_text::text`]
-//! （[`TextWeight::Bold`]）で表す。
+//! `dt` は見出し要素を子孫に持てないため、[`heading::heading`] ではなく太字の
+//! [`styled_text::text`]（[`TextWeight::Bold`]）で表す。
 //!
 //! # 自作幾何アイコン
 //!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `feature_expand::geo_icon`/`careers_card_grid::geo_icon` と同型の自作
-//! ヘルパ [`geo_icon`] で描く。`path` へ `fill="none"` +
-//! `stroke="currentColor"` を明示し、`icon::icon` の `<svg>` 側が固定で
-//! 持つ `fill="currentColor"`（塗り面）を上書きして線画として描画する。
-//! いずれも隣に可視テキストがあるため装飾扱い（`IconProps::label` は
-//! `None` のまま、`aria-hidden="true"`）とする。
+//! lucide 等の path を複製しないため `feature_expand::geo_icon`/
+//! `careers_card_grid::geo_icon` と同型の [`geo_icon`]（`path` に
+//! `fill="none"` + `stroke="currentColor"` を明示して線画にする）。隣に可視
+//! テキストがあり装飾扱い（`IconProps::label` は `None`、`aria-hidden="true"`）。
 //!
 //! # alt を空文字列にする理由
 //!
-//! いずれの画像も隣接する見出し・説明で内容が伝わる装飾用途のため、
-//! `alt=""` にする（`feature_alternating_rows`/`feature_image_cards` の前例
-//! と同じ判断）。
+//! 隣接する見出し・説明で内容が伝わる装飾用途のため `alt=""`。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge` / `heading::heading` / `styled_text::text` /
-//! `icon::icon` / `card::root` / `image::image` / `button::button` /
-//! `data_list::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-feature-split-list-image-*` 属性で渡す。素の
-//! `div`・`card::header`/`card::body`（variant を持たず `attrs` をそのまま
-//! 連結する）・`data_list::item`/`item_label`/`item_value` には `class`
-//! （`.blocks-feature-split-list-image-*`）がそのまま効く。ルート要素の
-//! class（`blocks-feature-split-list-image-layout`）は [`Block::demo_class`]
-//! （`blocks-feature-split-list-image`）とは意図的に別名にする
-//! （`feature_image_cards`/`careers_card_grid` と同じ Bugbot 教訓の回避）。
+//! `badge::badge` / `heading::heading` / `styled_text::text` / `icon::icon` /
+//! `card::root` / `image::image` / `button::button` / `data_list::root` は
+//! `attrs` の `class` を黙って除去するため
+//! `data-blocks-feature-split-list-image-*` 属性でフックする。素の `div`・
+//! `card::header`/`card::body`（`attrs` をそのまま連結）・`data_list::item`/
+//! `item_label`/`item_value` は `.blocks-feature-split-list-image-*` クラス。
+//! ルート class（`blocks-feature-split-list-image-layout`）は
+//! [`Block::demo_class`]（`blocks-feature-split-list-image`）と別名にする。
 //!
 //! # 詳細度の罠（`image`/`text` recipe への勝ち方）
 //!
-//! `image::image`・`styled_text::text` の recipe（詳細度 (0,2,0)）に確実に
-//! 勝つため、上書きは `[data-scope="image"][data-part="root"][data-blocks-
-//! feature-split-list-image-*]` / `[data-scope="text"][data-part="root"]
-//! [data-blocks-feature-split-list-image-*]` の 3 セレクタ構成（詳細度
-//! (0,3,0)）で行う（`feature_image_cards` と同型の判断）。
+//! recipe（(0,2,0)）に勝つため `[data-scope="image"][data-part="root"]
+//! [data-blocks-feature-split-list-image-*]` / `[data-scope="text"]
+//! [data-part="root"][data-blocks-feature-split-list-image-*]` の 3 セレクタ
+//! 構成（(0,3,0)）で上書きする。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない・`id` を使わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。インスタンス C のボタン行は [`ButtonProps::default`]（
-//! `type="button"` 固定）のまま送信先を持たない見た目のみの導線であり、
-//! フォーム送信・XHR は一切行わない。文言はすべて架空のもの（実企業名・
-//! 実クレデンシャル・PII を含まない）。画像は
-//! [`crate::blocks::dummy_assets`] の各定数（いずれもビルド時生成の
-//! プレースホルダー SVG）を使い分け、`alt=""` で出力する。`id` 属性は一切
-//! 使わない（重複 id 検知テスト対策）。
+//! 不変条件」節に従う。C のボタン行は [`ButtonProps::default`]（`type="button"`
+//! 固定）で送信先を持たず、フォーム送信・XHR は行わない。文言は架空（実企業名・
+//! 実クレデンシャル・PII を含まない）。画像は [`crate::blocks::dummy_assets`]
+//! の定数（ビルド時生成 SVG）・`alt=""`。`id` 属性は使わない（重複 id 検知
+//! テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -828,8 +791,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（モジュール doc「CSS フックの選び方」節の Bugbot 教訓の
-    /// 固定、`feature_image_cards`/`careers_card_grid` と同じ回帰）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

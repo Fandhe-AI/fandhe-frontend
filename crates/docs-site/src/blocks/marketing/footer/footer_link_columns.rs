@@ -1,76 +1,62 @@
-//! `footer-link-columns` block（イシュー #2851。親トラッキング #2734 系
-//! 「Blocks マーケティング / Footer」配下）。定番のリンクカラム型 footer
-//! の合成例。既存 2 件（[`super::footer_newsletter`]/
-//! [`super::footer_sticky_reveal`]）に続く 3 件目。
+//! `footer-link-columns` block。定番のリンクカラム型 footer の合成例。
 //!
 //! # 使用部品
 //!
-//! `link` / `separator` / `icon` / `heading` / `text` の 5 部品のみを合成
-//! する（[`BLOCK`] の `parts` に一致させる契約）。新規 UI 部品・外部依存は
-//! 追加しない。
+//! `link` / `separator` / `icon` / `heading` / `text` の 5 部品のみ（[`BLOCK`]
+//! の `parts` に一致させる契約）。新規 UI 部品・外部依存は追加しない。
 //!
 //! # 3 インスタンス統合
 //!
-//! 集約元の差分を 3 インスタンスへ統合する（詳細は原稿側「原案差分メモ」
-//! 節）。
+//! 集約元の差分を 3 インスタンスへ統合する（詳細は原稿側「原案差分メモ」節）。
 //!
-//! - **A**: 基準形。ブランド列（ロゴマーク + 名称 + 一文説明）+ リンク
-//!   4 群。下段に区切り線 + 著作権 + SNS アイコンのみのリンク 1 個
-//! - **B**: ブランド列を 2 列幅に広げ、mission 文・架空の連絡先・SNS
-//!   アイコンを収める。リンクは 2 群。下段は著作権のみ
-//! - **C**: 下段なし。リンク 5 群（最後の「Social」群はアイコン + テキスト
-//!   のリンク 1 個）
+//! - **A**: 基準形。ブランド列（ロゴマーク + 名称 + 一文説明）+ リンク 4 群。
+//!   下段に区切り線 + 著作権 + SNS アイコンのみのリンク 1 個
+//! - **B**: ブランド列を 2 列幅に広げ、mission 文・架空の連絡先・SNS アイコン
+//!   を収める。リンクは 2 群。下段は著作権のみ
+//! - **C**: 下段なし。リンク 5 群（最後の「Social」群はアイコン + テキストの
+//!   リンク 1 個）
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、ブランド名は
-//! `HeadingLevel::H3`、各リンク群の見出しはそれより 1 段下げて
-//! `HeadingLevel::H4` にする。
+//! ページ側が `## Demo` で `h2` を出すため、ブランド名は `HeadingLevel::H3`、
+//! 各リンク群の見出しは `HeadingLevel::H4`。
 //!
 //! # アイコンの扱い
 //!
-//! ロゴマーク・SNS アイコンのみのリンクは自作の抽象幾何パス（線画）のみを
-//! 使い、実在ブランドのロゴは複製しない。ロゴマークは隣の名称テキストが
-//! 意味を伝えるため装飾扱い（[`fandhe_frontend_pre_styled_ui::icon::
-//! IconProps::label`] を `None`）にする。SNS アイコンのみのリンクは
-//! リンク名を成立させるため `label` にリンクごと異なる固定文字列
-//! （WCAG 2.4.4 Link Purpose）を与える。C の Social 群は装飾アイコン
-//! （`label: None`）+ 可視テキストの組み合わせにする。
+//! ロゴマーク・SNS アイコンは自作の抽象幾何パス（線画）のみで、実在ブランドの
+//! ロゴは複製しない。ロゴマークは隣の名称が意味を伝えるため装飾扱い
+//! （[`fandhe_frontend_pre_styled_ui::icon::IconProps::label`] を `None`）。
+//! SNS アイコンのみのリンクは、リンク名を成立させるため
+//! リンクごとに異なる固定文字列を `label` に与える（WCAG 2.4.4 Link Purpose）。C の Social 群は装飾アイコン
+//! （`label: None`）+ 可視テキスト。
 //!
 //! # リンク先の方針
 //!
-//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ制約）。
-//! `href="#"` は使わず、各リンクの表示名に対応する実在の外部 URL（docs
-//! サイトの本番 URL `https://fandhe-ai.github.io/fandhe-frontend/` 配下の
-//! 実ページ、またはリポジトリ [`REPO`]/Releases/Discussions）を個別に
-//! 割り当てる。表示名に対応する実在ページが無い項目（SNS の X・
-//! Mastodon、Privacy Policy、Terms of Service、Blog、Careers）は表示名と
-//! 遷移先が食い違うため掲載せず非表示にする（前例の
-//! [`super::footer_newsletter`]/[`super::footer_sticky_reveal`] は全リンク
-//! を [`REPO`] へ統一していたが、本 block では Bugbot 指摘（PR #3271）を
-//! 踏まえリンクごとに実在の遷移先を設定する）。`LinkProps { external:
-//! true, .. }` により `target="_blank"` + `rel="noopener noreferrer"` を
-//! headless 層が付与する（reverse tabnabbing 対策）。
+//! `Block::demo` は `fn() -> Node` で `base_path` を受け取れない（`crate::blocks`
+//! モジュール doc「`<form>` を使わない」節と同じ制約）。`href="#"` は使わず、
+//! 表示名に対応する実在の外部 URL（docs サイトの本番 URL
+//! `https://fandhe-ai.github.io/fandhe-frontend/` 配下の実ページ、または
+//! リポジトリ [`REPO`]/Releases/Discussions）を個別に割り当てる。対応する
+//! 実在ページが無い項目（SNS の X・Mastodon、Privacy Policy、Terms of
+//! Service、Blog、Careers）は表示名と遷移先が食い違うため掲載しない（前例の [`super::footer_newsletter`]/
+//! [`super::footer_sticky_reveal`] は全リンクを [`REPO`] に統一していた）。
+//! `LinkProps { external: true, .. }` で `target="_blank"` + `rel="noopener
+//! noreferrer"` を headless 層が付与する（reverse tabnabbing 対策）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `heading::heading`/`styled_text::text`/`link::root`/`icon::icon`/
-//! `separator::separator` は `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-footer-link-columns-*` 属性で渡す。素の `div`/`footer`/
-//! `ul` には `class` がそのまま効くため `.blocks-footer-link-columns-*`
-//! クラスセレクタを使う。レイアウト root の class
+//! `separator::separator` は `attrs` の `class` を黙って除去するため
+//! `data-blocks-footer-link-columns-*` 属性でフックする。素の `div`/`footer`/
+//! `ul` は `.blocks-footer-link-columns-*` クラス。レイアウト root の class
 //! （`blocks-footer-link-columns-layout`）は [`Block::demo_class`]
-//! （`blocks-footer-link-columns`）とは意図的に別名にする（先行 block で
-//! 得た Bugbot 教訓の踏襲）。
+//! （`blocks-footer-link-columns`）と別名にする。
 //!
 //! # `<form>` を持たない・状態を持たない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・住所・連絡先はすべて架空のもの（実企業名・実クレデン
-//! シャル・PII を含まない）。
+//! 不変条件」節に従う。文言・住所・連絡先は架空（実企業名・実クレデンシャル・
+//! PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -593,7 +579,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること（モジュール doc「CSS フックの選び方」節の契約）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
