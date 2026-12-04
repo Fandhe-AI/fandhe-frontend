@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_apply_exempt.py
 
-役割: apply_exempt.py（イシュー #316）のオフライン回帰テスト。
+役割: apply_exempt.py のオフライン回帰テスト。
 tempfile 上に allowlist.toml / suggestions.toml フィクスチャを動的生成し、
 半自動追記コマンドの検証・エスケープ・アトミック書き込み・終了コード契約
 （0=適用完了 / 1=検証拒否 / 2=実行エラー）を検証する。
@@ -148,7 +148,7 @@ class ApplyExemptTestCase(unittest.TestCase):
     def test_duplicate_r2_ext_entry_with_different_case_is_skipped(self) -> None:
         """R2-ext の `ext` フィールドは大文字小文字を正規化してから重複判定
         する（check_static_only.validate_exempt_entries と apply_exempt._entry_key
-        の正規化が一致していることの回帰テスト、イシュー #316 レビュー指摘）。
+        の正規化が一致していることの回帰テスト）。
         既存 allowlist に小文字 `.svg` があるとき、大文字 `.SVG` の提案は
         重複として SKIPPED になり、二重追記されないこと。"""
         suggestions = self._write_suggestions(
@@ -305,7 +305,7 @@ class ApplyExemptTestCase(unittest.TestCase):
     def test_malformed_exempt_non_list_is_rejected_exit_two(self) -> None:
         """`exempt` キーは存在するがリストでない（不正形式）場合、
         「空配列＝適用対象なし」と誤って exit 0 にしてはならない
-        （イシュー #316 Bugbot 指摘: fail-closed 契約の回帰テスト）。
+        （fail-closed 契約の回帰テスト）。
         TOML の `exempt = "..."`（文字列）は tomllib 上で valid だが、
         [[exempt]] のテーブル配列ではないため apply_exempt は拒否する。
         """

@@ -11,7 +11,7 @@
 パッケージ内の明示的な require() やビルドプラグイン実行までは防げない。
 本スクリプトはその隙間を埋める fail-closed な allowlist 方式の検証器であり、
 判定ルールは #122（TASK-12.2a）の設計ドキュメント docs/policy/npm-static-asset-rules.md
-（本実装時点で未マージの場合は当該 PR #223 の内容を契約として使用）に従う。
+に従う。
 
 呼び出し文脈: install.sh の実行後、CI から呼び出されることを想定する
 （CI 統合自体は #124 / TASK-12.2c のスコープで後日接続される。本スクリプトは
@@ -34,7 +34,7 @@
 終了コード契約:
   0 = 全合格 / 1 = 違反あり / 2 = 実行エラー（パス不在・allowlist 不正等）
 
-テンプレート同梱（イシュー #316）: 本ファイルは
+テンプレート同梱: 本ファイルは
 templates/default/tools/npm-asset-build/ へバイト同一のままコピー同梱される。
 正本はこのファイル（tools/npm-asset-build/）であり、変更時は
 tools/npm-asset-build/tests/test_template_sync.sh がドリフトを検知する。

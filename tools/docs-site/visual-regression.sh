@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docs サイト（crates/docs-site）の刷新後の見た目を実ブラウザで撮影する
-# ビジュアル回帰スクリプト（イシュー #960）。
+# ビジュアル回帰スクリプト。
 #
 # 呼び出し元:
 # - ローカル開発者・test-runner が手動実行し、`docs/reports/assets/docs-site-960/`
@@ -8,42 +8,27 @@
 #   self-hosted runner に前提できないため、`docs/ci/ci-runner-requirements.md`
 #   の未解決要件に依存する CI 化は見送っている）。
 #
-# 撮影マトリクスの追随（イシュー #1033）:
-# - イシュー #1017/#1018 で部品ページ URL が `/components/<kebab>/` から
-#   `/themes/<kebab>/` へ移行し、`/components/<kebab>/` は
-#   `meta refresh` による移転案内へ置き換わった。#960 時点のマトリクスが
-#   `/components/button/` `/components/dialog/` `/components/pre-styled-ui/`
-#   を撮っていたままだと、実際には「移転先ページ」の証跡になり
-#   ラベルと内容が食い違う（meta refresh は `script-src 'none'` の下でも
-#   発火するため no-JS 撮影でも移転先が写る）。#1033 でマトリクスを
-#   Primitives（`/primitives/`）/ Themes（`/themes/`）の 2 層構成へ
-#   追随させた。旧 `/components/...` を撮る P2/P3/P7 相当は
-#   `/themes/...` へ差し替え、Primitives 代表（accordion・dialog・
-#   `data-*` 表を持たない部品の代表 visually-hidden）・両索引ページを追加した。
-# - 計画時点では「`/components/button/` no-JS」を撮れば meta refresh 追従後の
-#   `/themes/button/` が end-to-end 証跡として写る想定だったが、実装時の
-#   実測で **headless chromium の `--screenshot` は CSP
-#   `script-src 'none'` 配信下で `<meta http-equiv="refresh">` ページを開く
-#   と無期限にハングする**ことを確認した（同一ページを CSP 無しの通常配信
-#   で開く、または同じ CSP 配信で通常ページ（非リダイレクト）を開く場合は
-#   数秒で成功する。CSP + meta-refresh の組み合わせのみが再現条件）。
-#   40 秒 `timeout` を掛けても exit 124 で確実にハングし、リトライで解消
-#   しないため、この撮影は本スクリプトのマトリクスに含めない（1 枚のために
-#   全体を無期限にブロックする fail-closed 経路を持ち込まない判断）。
-#   観点 6（旧 URL 互換）の end-to-end 確認は、meta refresh・canonical・
-#   robots noindex・静的 `<a>` の 4 要素を HTML 直接検証する手段（既存
-#   `crates/docs-site/tests/redirects.rs` / `no_js_contract.rs`）で担保する。
+# 撮影マトリクス:
+# - 部品ページ URL は `/themes/<kebab>/`。旧 `/components/<kebab>/` は
+#   `meta refresh` による移転案内なので撮らない（撮ると移転先ページの証跡になり
+#   ラベルと内容が食い違う。meta refresh は `script-src 'none'` の下でも発火する
+#   ため no-JS 撮影でも移転先が写る）。Primitives（`/primitives/`）/ Themes
+#   （`/themes/`）の 2 層構成で、Primitives 代表（accordion・dialog・
+#   `data-*` 表を持たない部品の代表 visually-hidden）と両索引ページを含む。
+# - **headless chromium の `--screenshot` は CSP `script-src 'none'` 配信下で
+#   `<meta http-equiv="refresh">` ページを開くと無期限にハングする**。同一ページを
+#   CSP 無しで開く、または同じ CSP 配信で通常ページ（非リダイレクト）を開く場合は
+#   数秒で成功し、CSP + meta-refresh の組み合わせのみが再現条件。40 秒 `timeout`
+#   を掛けても exit 124 で確実にハングし、リトライで解消しないため、この撮影は
+#   マトリクスに含めない（1 枚のために全体を無期限にブロックする fail-closed 経路を
+#   持ち込まない）。観点 6（旧 URL 互換）の end-to-end 確認は、meta refresh・
+#   canonical・robots noindex・静的 `<a>` の 4 要素を HTML 直接検証する
+#   `crates/docs-site/tests/redirects.rs` / `no_js_contract.rs` で担保する。
 #   詳細は `docs/reports/docs-site-redesign-regression-report.md` §13/§16。
-#
-# tall-window 撮影の統合（イシュー #1083）:
 # - `f-table-dialog-375-tall.png`（課題 F: テーブル横スクロールにアフォーダンスが
-#   ないことの証跡）は #960 時点でアドホックな chromium 呼び出しで取得されており、
-#   本スクリプトの通常撮影マトリクスには未統合だった（通常撮影は viewport 高が
-#   足りず表に到達しないため）。#1083 で T1 撮影（下記マトリクス参照）として
-#   既定ステップへ組み込み、`bash tools/docs-site/visual-regression.sh` の
-#   単独実行で再取得できるようにした。新規の関数・環境変数・配信サーバは
-#   追加していない（既存 `shoot` へ高さ 3000 を渡すのみ）。manifest の
-#   8 列スキーマも不変で、`height` 列が tall であることを自己記述する。
+#   ないことの証跡）は通常撮影では viewport 高が足りず表に到達しないため、
+#   T1 撮影（下記マトリクス参照）として既定ステップで高さ 3000 を渡して撮る。
+#   manifest の 8 列スキーマは固定で、`height` 列が tall であることを自己記述する。
 #
 # 何をするか:
 # 1. `cargo run -p fandhe-frontend-docs-site -- --out <dir>` で実サイトを
@@ -57,7 +42,7 @@
 # 3. `Content-Security-Policy: script-src 'none'` を返す簡易 HTTP サーバで
 #    ライト変種を配信し、JS 無効環境相当の描画を撮影できるようにする
 #    （`--blink-settings=scriptEnabled=false` は headless で無音失敗するため
-#    使わない、イシュー #960 計画 §2 実測 3）。
+#    使わない）。
 # 4. 3 通りの配信（ライト / ダーク / no-JS）× 撮影マトリクスで
 #    `chromium --headless --screenshot=...` を実行し、1 枚ごとにファイル
 #    存在・サイズ > 0 を検証する（chromium は撮影失敗時も 0 終了し得るため、
@@ -67,7 +52,7 @@
 # - 配信サーバは `127.0.0.1` バインドのみ（`0.0.0.0` にしない、A01）。
 # - 出力先は絶対パスかつパス要素にドット始まりディレクトリを含まないことを
 #   検証する（worktree 配下 `.claude/...` へ撮影すると snap の AppArmor に
-#   より chromium が無音で書き込み失敗するため、イシュー #960 計画 §2.1）。
+#   より chromium が無音で書き込み失敗するため）。
 # - `rm -rf` は `${VAR:?}` ガード付きで変数未設定時の暴発を防ぐ。
 # - manifest には `$HOME`（ユーザー名を含む絶対パス）を残さず、出力ディレクトリ
 #   相対パスのみを記録する。
@@ -210,11 +195,10 @@ trap cleanup EXIT
 # 「空きポートを probe → 後で bind」という 2 段階だと、probe と実際の bind
 # の間に別プロセス（同スクリプトの並列実行や無関係なプロセス）が同じポートを
 # 取得できてしまい（TOCTOU）、light/dark/no-JS の 3 サーバが互いに同一ポート
-# へ衝突しうる（イシュー #960 PR #1006 Bugbot 指摘）。probe と bind を分離
-# せず、候補ポートへ実サーバ自身を起動させて bind 成否をそのまま判定する
-# ことで、外部から見た「空き」判定と実際の予約を単一の atomic な操作にする。
-# bind に失敗した python プロセスは即座に終了するため、次候補へ機械的に
-# フォールバックできる。
+# へ衝突しうる。probe と bind を分離せず、候補ポートへ実サーバ自身を起動
+# させて bind 成否をそのまま判定することで、「空き」判定と実際の予約を単一の
+# atomic な操作にする。bind に失敗した python プロセスは即座に終了するため、
+# 次候補へ機械的にフォールバックできる。
 # out_var へ結果ポートを直接代入し（`printf -v`）、PIDS へ直接 append する。
 # `PORT_X="$(start_server_on_free_port ...)"` のようにコマンド置換で包むと
 # 関数全体がサブシェルで実行され、内部での `PIDS+=(...)` が親シェルへ反映
@@ -225,19 +209,15 @@ trap cleanup EXIT
 # 接続確認は他プロセス — 既にそのポートを占有している別サーバ — への
 # 接続にも成功してしまう）。今まさに起動した子プロセス自身がそのポートの
 # listen ソケットを保持しているかを `ss -ltnp` の pid フィールドで照合し、
-# 「自分が bind できたこと」を「誰かが listen していること」から区別する
-# （既存の占有者がいる状況を子プロセスの bind 成功と誤認しないため。
-# イシュー #960 PR #1006 Bugbot 指摘の再発防止）。
+# 「自分が bind できたこと」を「誰かが listen していること」から区別する。
 #
-# `ss` は出力幅を端末幅（TIOCGWINSZ、非 TTY の場合は `COLUMNS` 環境変数を
-# 参照するフォールバックを含む）に合わせて折り返すため、パイプ経由の実行
-# （非 TTY）では `users:(("...",pid=...))` フィールドが `127.0.0.1:<port>`
-# と同一行に収まらず次行へ折り返されることがある。その場合 2 段の
-# `grep -F` が同一行一致を前提とするため一致せず、正常に bind できた
-# サーバが「起動していない」と誤判定されて kill・次候補ポートへ浪費され
-# 続ける（イシュー #960 PR #1006 Bugbot 指摘）。`COLUMNS` を十分大きい値に
-# 固定して `ss` へ渡し、1 ソケット 1 行に収まることを保証することで、
-# 既存の「同一行一致」前提のまま折り返しを起こさせない。
+# `ss` は出力幅を端末幅（非 TTY の場合は `COLUMNS` 環境変数を参照する
+# フォールバックを含む）に合わせて折り返すため、パイプ経由の実行（非 TTY）では
+# `users:(("...",pid=...))` フィールドが `127.0.0.1:<port>` と同一行に収まらず
+# 次行へ折り返されることがある。2 段の `grep -F` は同一行一致を前提とするため、
+# 正常に bind できたサーバが「起動していない」と誤判定され、kill・次候補ポート
+# へ浪費され続ける。`COLUMNS` を十分大きい値に固定して `ss` へ渡し、
+# 1 ソケット 1 行に収まることを保証する。
 port_owned_by_pid() {
   local port="$1" pid="$2"
   COLUMNS=1000 ss -ltnp 2>/dev/null | grep -F "127.0.0.1:${port} " | grep -qF "pid=${pid},"
@@ -351,22 +331,17 @@ for w_h in "1440x900" "375x812"; do
   shoot "p3-themes-dialog-${w}-dark" "/fandhe-frontend/themes/dialog/" "$w" "$h" dark js "$PORT_DARK"
 done
 
-# T1: テーブル全体をフレームに収める tall-window 撮影（イシュー #1083）。
+# T1: テーブル全体をフレームに収める tall-window 撮影。
 # 通常撮影（viewport 高 812/900/1024）は Arguments / Data Attributes /
 # CSS Variables の各表より手前で切れるため、課題 F（テーブル横スクロールの
-# アフォーダンス）の証跡が取得できない。#960 ではこの 1 枚だけを
-# 大きい --window-size 高の手動 chromium 呼び出しで取得しており
-# （f-table-dialog-375-tall.png）、通常の再撮影手順（本スクリプトの実行）に
-# 含まれていなかった（`docs/reports/docs-site-redesign-regression-report.md`
-# §10.2 の未起票の追跡候補）。
+# アフォーダンス）の証跡が取得できない。
 # 幅は P3 と同じ 375 のまま（列が viewport からはみ出すことが F の観点そのもので、
 # 幅を広げると事象が消える）、高さのみ 3000 へ引き上げて表全体を収める。
 # 配信は $PORT_LIGHT（通常配信）を使う。$PORT_NOJS（CSP script-src 'none'）は
 # meta refresh との組み合わせで --screenshot が無期限ハングする既知経路
 # （本ファイル冒頭コメント参照）があり、理由なく撮影を増やさない。
-# 新規関数・環境変数・サーバは追加しない（既存 shoot 関数へ高さを渡すだけで
-# 成立するため）。manifest スキーマも不変（height 列が tall であることを
-# 自己記述する）。
+# 既存 shoot 関数へ高さを渡すだけで成立し、manifest スキーマも不変
+# （height 列が tall であることを自己記述する）。
 shoot "t1-themes-dialog-375-tall" "/fandhe-frontend/themes/dialog/" 375 3000 light js "$PORT_LIGHT"
 
 # P4: Primitives 部品ページ（accordion。unstyled デモの判読性、観点 4・8・9）
@@ -428,10 +403,9 @@ echo "manifest: $MANIFEST"
 total_bytes="$(du -cb "$SHOTS_DIR" 2>/dev/null | tail -1 | cut -f1)"
 file_count="$(find "$SHOTS_DIR" -name '*.png' | wc -l)"
 echo "total: ${file_count} files, ${total_bytes} bytes"
-# T1（イシュー #1083）でファイル数バジェット（40 枚）の最後の 1 枠を消費した
-# （#1033 時点で 39 枚 + T1 の 1 枚 = 40 枚）。次に撮影を追加する場合は、
-# 先にここへ追加するのではなく #960 計画 §4.3 の削減順序を適用してから
-# 追加すること。
+# T1 でファイル数バジェット（40 枚）の最後の 1 枠を消費済み。次に撮影を
+# 追加する場合は、先にここへ追加するのではなく #960 計画 §4.3 の削減順序を
+# 適用してから追加すること。
 if [ "$file_count" -gt 40 ] || [ "$total_bytes" -gt 4718592 ]; then
   echo "warning: shot budget exceeded (>40 files or >4.5MB). Trim per plan §4.3 reduction order before committing." >&2
 fi
