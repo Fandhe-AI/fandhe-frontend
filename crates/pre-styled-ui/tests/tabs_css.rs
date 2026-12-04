@@ -8,112 +8,100 @@
 //!
 //! `trigger`/`content` の寸法は `root` の `size` variant が登録する root
 //! スコープ CSS custom property（`--fandhe-tabs-trigger-padding`/
-//! `-content-padding`）を `var(..., <Md 既定値>)` で参照する形へ変更した
-//! （フォールバック値は変更前の固定値と同一、headless 直接利用時の現行
-//! 外観を維持する）。選択中 `trigger` の強調色（`border-bottom-color`）は
-//! `color-palette` variant が登録する `--fandhe-palette`（`var(...,
-//! var(--fandhe-color-accent))`）経由に変更した（フォールバックは Accent
-//! 相当で変更前と同一）。
+//! `-content-padding`）を `var(..., <Md 既定値>)` で参照する（フォールバック
+//! 値は固定値と同一、headless 直接利用時の外観を維持する）。選択中
+//! `trigger` の強調色（`border-bottom-color`）は `color-palette` variant が
+//! 登録する `--fandhe-palette`（`var(..., var(--fandhe-color-accent))`）経由
+//! （フォールバックは Accent 相当）。
 //!
-//! # イシュー #1542（参考サイト基準への調整）による golden 更新
+//! # 参考サイト基準への調整（イシュー #1542）
 //!
-//! `crates/pre-styled-ui/src/tabs.rs` `recipe()` の是正（hover・disabled・
+//! `crates/pre-styled-ui/src/tabs.rs` `recipe()` の hover・disabled・
 //! フォーカスリング canonical 化・トランジション・`data-orientation=
 //! "vertical"` 対応・`--fandhe-tabs-font-size`/`-content-padding-inline`
-//! の純追加）に伴い、以下を更新した:
+//! が golden に含まれる:
 //!
 //! - `trigger` base: `inline-flex`/`align-items`/`gap`/`font-size`/
 //!   `font-weight`/`line-height`/`white-space`/`margin-bottom`/
-//!   `border-radius`/`--fandhe-hover-bg` を追加
+//!   `border-radius`/`--fandhe-hover-bg`
 //! - `trigger` base: `transition-property`/`-duration`/`-timing-function`
-//!   を追加（新規ブロック）
+//!   （新規ブロック）
 //! - `size` variant（5 段）: `--fandhe-tabs-font-size`/
-//!   `--fandhe-tabs-content-padding-inline` を各段へ追加
-//! - `state` 追加: `trigger[data-disabled]`・`content:focus-visible`・
+//!   `--fandhe-tabs-content-padding-inline` を各段に持つ
+//! - state: `trigger[data-disabled]`・`content:focus-visible`・
 //!   `root/list/trigger/content[data-orientation="vertical"]`・
 //!   `trigger[data-state="active"][data-orientation="vertical"]`・
 //!   `trigger:hover:not([data-disabled])`（`@media (hover: hover)` 末尾集約）
-//! - `trigger:focus-visible` の `outline` を直書きから
-//!   `focus_ring_declarations(FocusRingColor::Palette, ...)` へ canonical 化
+//! - `trigger:focus-visible` の `outline` は
+//!   `focus_ring_declarations(FocusRingColor::Palette, ...)` の canonical 形
 //!
-//! PR #1816 レビュー指摘（Bugbot「Vertical divider does not span
-//! content」）の是正: `root[data-orientation="vertical"]` の
-//! `align-items: flex-start` を削除し既定値（`stretch`）へ戻した
-//! （`crates/pre-styled-ui/src/tabs.rs` `recipe()` 参照）。
+//! `root[data-orientation="vertical"]` は `align-items: flex-start` を持たず
+//! 既定値（`stretch`）のまま（縦区切り線が content の高さに渡るため。
+//! `crates/pre-styled-ui/src/tabs.rs` `recipe()` 参照）。
 //!
-//! # イシュー #2039（shadcn/ui `enclosed` variant 追加）による golden 更新
+//! # shadcn/ui `enclosed` variant（イシュー #2039）
 //!
-//! shadcn/ui 突合で判明した「セグメント/ピル型」スタイルの欠落を
-//! `TabsVariant::Enclosed` として補完した（`crates/pre-styled-ui/src/tabs.rs`
-//! 冒頭 rustdoc「`variant`」節参照）。以下を更新した:
+//! 「セグメント/ピル型」スタイルを `TabsVariant::Enclosed` として持つ
+//! （`crates/pre-styled-ui/src/tabs.rs` 冒頭 rustdoc「`variant`」節参照）:
 //!
-//! - `list` base: `border-bottom`/`background`/`border-radius`/`padding` を
+//! - `list` base: `border-bottom`/`background`/`border-radius`/`padding` が
 //!   custom property 化（`background`/`border-radius`/`padding` は新規宣言）
 //! - `trigger` base: `background`/`border-bottom`/`margin-bottom`/
-//!   `border-radius` を custom property 化
-//! - `trigger[data-state="active"]` state: `background`/`box-shadow` を追加
-//! - `trigger` base: `--fandhe-hover-bg` を固定値
-//!   （`var(--fandhe-color-bg-muted)`）から `var(--fandhe-tabs-hover-bg,
-//!   var(--fandhe-color-bg-muted))` へ custom property 化（レビュー指摘:
-//!   固定値のままだと Enclosed の selected trigger を hover したとき
-//!   list と同化して選択解除されたように見える不具合があった）
+//!   `border-radius` が custom property 化
+//! - `trigger[data-state="active"]` state: `background`/`box-shadow`
+//! - `trigger` base: `--fandhe-hover-bg` は `var(--fandhe-tabs-hover-bg,
+//!   var(--fandhe-color-bg-muted))`（固定値だと Enclosed の selected trigger
+//!   を hover したとき list と同化して選択解除されたように見えるため）
 //! - vertical state（`list`/`trigger`）: `border-inline-end`/
-//!   `margin-inline-end`/論理角丸 4 プロパティを custom property 化
-//! - `variant` variant（2 値）を新設: `fd-tabs--variant-line`（既定、
-//!   フォールバックと同一値。`--fandhe-tabs-hover-bg` も
-//!   `var(--fandhe-color-bg-muted)` で不変）/`fd-tabs--variant-enclosed`
-//!   （shadcn/ui 既定 variant 相当。`--fandhe-tabs-hover-bg` は selected
-//!   trigger と同色の `var(--fandhe-color-bg)`）
+//!   `margin-inline-end`/論理角丸 4 プロパティが custom property 化
+//! - `variant` variant（2 値）: `fd-tabs--variant-line`（既定、フォールバック
+//!   と同一値。`--fandhe-tabs-hover-bg` も `var(--fandhe-color-bg-muted)` で
+//!   不変）/`fd-tabs--variant-enclosed`
+//!   （shadcn/ui 既定 variant 相当。
+//!   `--fandhe-tabs-hover-bg` は selected trigger と同色の
+//!   `var(--fandhe-color-bg)`）
 //!
 //! Line（既定）は上記いずれもフォールバック値と同一の custom property を
 //! 明示登録するため、テキストバイトは変わるが Line 選択時のレンダリング
 //! 結果（computed style）は不変。
 //!
-//! # イシュー #2039 codex-review 追補（forced-colors 対応）による golden 更新
+//! # forced-colors 対応（Enclosed）
 //!
-//! Enclosed variant の selected trigger は背景色・`box-shadow` のみで選択
-//! 状態を表現しており、Windows 強制配色モード（`forced-colors: active`）
-//! では両方ともシステム色/`none` へ丸められ選択中 trigger を識別できなく
-//! なる指摘（[`crate::status`] と同型の課題）を受け、`stylesheet()`
-//! （`crates/pre-styled-ui/src/tabs.rs`）の末尾へ
-//! `@media (forced-colors: active)` ブロックを 1 つ追記した。Enclosed の
+//! Enclosed の selected trigger は背景色・`box-shadow` のみで選択状態を
+//! 表現しており、Windows 強制配色モード（`forced-colors: active`）では両方
+//! ともシステム色/`none` へ丸められ識別できなくなる（[`crate::status`] と
+//! 同型の課題）。そのため `stylesheet()`
+//! （`crates/pre-styled-ui/src/tabs.rs`）の末尾に
+//! `@media (forced-colors: active)` ブロックを 1 つ持ち、Enclosed の
 //! selected trigger（`.fd-tabs--variant-enclosed[data-state="active"]`）へ
-//! `border: 1px solid CanvasText` を足す。方向（`data-orientation`）に
-//! 依存しない単一セレクタで水平・垂直双方をカバーする。
+//! `border: 1px solid CanvasText` を足す。方向（`data-orientation`）に依存
+//! しない単一セレクタで水平・垂直双方をカバーする。
 //!
-//! # イシュー #2211 レビュー指摘是正による golden 更新
+//! # `indicator` パーツ（イシュー #2211）
 //!
-//! `indicator` パーツ（本イシューで新設）は `base` の `border-bottom` 固定
-//! のみで、vertical tabs（`trigger`/`list`/`content` は `border-inline-end`
-//! へ切り替え済み）で下線の向きが矛盾する指摘を受け、
+//! `indicator` の `base` は `border-bottom` 固定のため、vertical tabs
+//! （`trigger`/`list`/`content` は `border-inline-end` へ切り替え済み）で
+//! 下線の向きが矛盾する。そこで
 //! `[data-part="indicator"][data-orientation="vertical"]` state
-//! （`border-bottom: 0`/`border-inline-end` 追加）を新設した。座標
+//! （`border-bottom: 0`/`border-inline-end`）を持つ。座標
 //! （`left`/`top`/`width`/`height`）は軸に関わらず実測値へ追従するため、
 //! この state が切り替えるのは装飾の向きのみ。
 //!
-//! # イシュー #2211 PR #2342 レビュー指摘是正（`box-sizing: border-box`）
+//! `--width`/`--height` は wasm-full 側が `getBoundingClientRect()` で実測する
+//! ボーダーボックス寸法で、`indicator` の `base` が既定の `content-box` の
+//! ままだと自身の `border-bottom`（垂直時は `border-inline-end`）の 2px が
+//! 実測寸法へ加算描画され trigger の外側へはみ出す。そのため
+//! `box-sizing: border-box` を持ち、実測値と表示寸法を一致させる。
 //!
-//! `--width`/`--height` は wasm-full 側が `getBoundingClientRect()` で
-//! 実測するボーダーボックス寸法だが、`indicator` の `base` は既定の
-//! `content-box` のままで、自身の `border-bottom`（垂直時は
-//! `border-inline-end`）の 2px が実測寸法へ加算描画され、trigger の外側
-//! へはみ出す位置ずれが生じていた（codex-review P1 / Cursor Bugbot 双方の
-//! 指摘）。`box-sizing: border-box` を追加し、実測値と表示寸法を一致
-//! させた。
+//! # Enclosed selected trigger の `box-shadow` transition（イシュー #2215）
 //!
-//! # イシュー #2215（Enclosed selected trigger の box-shadow を transition
-//! 対象へ追加）による golden 更新
-//!
-//! `trigger` base の `transition-property` に `box-shadow` を追加した
-//! （`color, background, border-color` → `color, background, border-color,
-//! box-shadow`）。イシュー #2039 で Enclosed の selected trigger が持つ
+//! `trigger` base の `transition-property` は `color, background,
+//! border-color, box-shadow`。Enclosed の selected trigger が持つ
 //! `box-shadow: var(--fandhe-tabs-trigger-active-shadow, none)` は選択切り
-//! 替えごとに値が変わるが、これまで遷移対象に含まれておらず色・背景・
-//! 境界だけが 150ms で遷移するのに影だけ瞬時に切り替わる不整合があった。
-//! `TabsVariant::Line`（既定）は `--fandhe-tabs-trigger-active-shadow: none`
-//! を全状態で固定登録するため、この変更で computed style・アニメーションは
-//! 一切変化しない（golden のテキストバイトのみ変わる、#2039 と同型の純
-//! 追加）。変更箇所はこの 1 行のみ（`trigger` base の transition ブロック）。
+//! 替えごとに値が変わるため、遷移対象に含めないと色・背景・境界だけが
+//! 150ms で遷移して影だけ瞬時に切り替わる。`TabsVariant::Line`（既定）は
+//! `--fandhe-tabs-trigger-active-shadow: none` を全状態で固定登録するため、
+//! computed style・アニメーションは変化しない。
 
 use fandhe_frontend_pre_styled_ui::tabs;
 

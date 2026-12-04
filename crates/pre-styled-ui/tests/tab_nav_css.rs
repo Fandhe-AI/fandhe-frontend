@@ -1,25 +1,19 @@
-//! styled Tab Nav（イシュー #996、イシュー #1541 で参考サイト基準へ調整、
-//! イシュー #3125 で pill variant / palette 軸を純追加、イシュー #3126 で
-//! bar variant を純追加）の決定的 CSS 出力ゴールデンテスト。
+//! styled Tab Nav（イシュー #996）の決定的 CSS 出力ゴールデンテスト。
 //!
 //! `crates/pre-styled-ui/tests/tabs_css.rs` と同型の golden fixture テスト。
-//! イシュー #1541 で `crate::tabs` の `pub(crate)` ヘルパ共有をやめ、
-//! `tab_nav.rs` は自前の宣言列を持つ（`tab_nav.rs` モジュール冒頭 rustdoc
-//! 「参考サイト基準への調整」節参照。並列実行される兄弟イシュー #1542 が
-//! `tabs.rs` を変更しても本 golden が影響を受けないようにする独立化）。
-//! 本 golden はその宣言列（size 軸・hover・フォーカスリング・トランジション・
-//! pill variant・palette 軸・bar variant・forced-colors 補強を含む）の出力を
-//! バイト単位で固定する。
+//! `tab_nav.rs` は `crate::tabs` の `pub(crate)` ヘルパを共有せず自前の
+//! 宣言列を持つ（`tab_nav.rs` モジュール冒頭 rustdoc
+//! 「参考サイト基準への調整」節参照。`tabs.rs` の変更に本 golden が影響を
+//! 受けないようにする独立化）。本 golden はその宣言列（size 軸・hover・フォーカスリング・
+//! トランジション・pill variant・palette 軸・bar variant・forced-colors
+//! 補強を含む）の出力をバイト単位で固定する。
 //!
-//! イシュー #3125: `TAB_NAV_GOLDEN_CSS_BEFORE_3125` は本イシュー直前
-//! （size 軸までの既存出力）の golden を保持し、その各ブロック（`\n\n` 区切り）
-//! が現行 `TAB_NAV_GOLDEN_CSS` の中に元の順序どおり全て含まれることを固定
-//! する「純追加の固定」テストを持つ。既存ブロックの変更（削除・順序入れ替え・
-//! 内容改変のいずれか）が起きた場合にこのテストが検知する。
-//!
-//! イシュー #3126: `TAB_NAV_GOLDEN_CSS_BEFORE_3126` は本イシュー直前
-//! （pill variant / palette 軸までの既存出力、`TAB_NAV_GOLDEN_CSS` と同一）
-//! の golden を保持し、同型の「純追加の固定」テストを持つ。
+//! `TAB_NAV_GOLDEN_CSS_BEFORE_3125`（size 軸までの出力）と
+//! `TAB_NAV_GOLDEN_CSS_BEFORE_3126`（pill variant / palette 軸までの出力。
+//! 現行から bar variant を除いたもの）は、各ブロック（`\n\n` 区切り）が現行
+//! `TAB_NAV_GOLDEN_CSS` の中に元の順序どおり全て含まれることを固定する
+//! 「純追加の固定」テストを持つ。既存ブロックの削除・順序入れ替え・内容改変の
+//! いずれかが起きた場合にこのテストが検知する。
 
 use fandhe_frontend_pre_styled_ui::tab_nav;
 

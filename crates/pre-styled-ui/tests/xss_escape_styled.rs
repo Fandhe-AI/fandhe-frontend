@@ -3,12 +3,9 @@
 //!
 //! # 本ファイルのスコープ
 //!
-//! `crates/pre-styled-ui/tests/xss_escape.rs`（イシュー #553）は本クレートが
-//! 公開 API を持たなかった時点で headless-ui 経由のフォールバックとして
-//! 3 経路（テキスト・属性値・URL 属性）を固定した。その後 #550（button /
-//! badge / spinner / alert / card）・#551（dialog / tabs / accordion / menu /
-//! select の styled ラッパー）で本クレートの公開 API が揃ったため、本ファイル
-//! では「styled 部品の公開 API を実際に呼び出す」形へ回帰テストを拡充する。
+//! `crates/pre-styled-ui/tests/xss_escape.rs` は headless-ui 経由のフォール
+//! バックとして 3 経路（テキスト・属性値・URL 属性）を固定する。本ファイル
+//! では「styled 部品の公開 API を実際に呼び出す」形で回帰テストを行う。
 //!
 //! 対象の入力面（テスト対象になり得る攻撃面）:
 //! 1. テキスト経路: `button`/`badge`/`alert::title`/`card::body` の

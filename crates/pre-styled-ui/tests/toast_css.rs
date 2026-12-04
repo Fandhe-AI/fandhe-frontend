@@ -7,19 +7,16 @@
 //! （base → variants → states → keyframes）が崩れた場合や意図しない宣言の
 //! 追加・欠落があった場合に、この golden テストが即座に検知する。
 //!
-//! イシュー #3142（右端アクション列レイアウト）で `content`/`actions` の
-//! pre-styled-only base ブロックを `close-trigger` base の直後へ、右端
-//! アクション列（`data-actions-column`）の state 規則を `focus-visible`
-//! state の直後・`@media (hover: hover)` ブロックの直前へ中間挿入した
-//! （`SLOTS` 末尾への純追加、既存ブロックは不変）。PR #3583（codex-review
-//! P1・Bugbot 指摘対応）で `actions` 列自体の縮小上限（`max-width: 40%`）を
-//! 追加した: 公開 API の呼び出し規約（`root`/`action_trigger` へ
-//! `data-actions-column` を付ける。`actions` パート自身へは付けない）上
-//! `actions` パートは常にこの列レイアウトでのみ使われるため、縮小上限は
-//! `data-actions-column` 条件なしの `actions` base 自身へ持たせた（条件付き
-//! state 規則にすると実際の呼び出し規約では絶対に発火しないため）。
-//! `action-trigger` のテキスト折り返し規則は `data-actions-column` state の
-//! まま追加している。
+//! 右端アクション列レイアウト（イシュー #3142）: `content`/`actions` の
+//! pre-styled-only base ブロックは `close-trigger` base の直後、右端
+//! アクション列（`data-actions-column`）の state 規則は `focus-visible`
+//! state の直後・`@media (hover: hover)` ブロックの直前に置く。`actions` 列
+//! 自体の縮小上限（`max-width: 40%`）は `data-actions-column` 条件なしの
+//! `actions` base 自身が持つ。公開 API の呼び出し規約（`root`/
+//! `action_trigger` へ `data-actions-column` を付ける。`actions` パート
+//! 自身へは付けない）上 `actions` パートは常にこの列レイアウトでのみ使われる
+//! ため、条件付き state 規則にすると実際の呼び出し規約では絶対に発火しない。
+//! `action-trigger` のテキスト折り返し規則は `data-actions-column` state。
 
 use fandhe_frontend_pre_styled_ui::toast;
 

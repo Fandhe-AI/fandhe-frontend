@@ -6,24 +6,16 @@
 //! 崩れた場合や意図しない宣言の追加・欠落があった場合に、この golden テスト
 //! が即座に検知する。
 //!
-//! イシュー #1539 で indicator / separator の期待値を更新（親 #1538 の
-//! 1/2、色トークン是正・角丸/線幅のトークン化・separator の min-width・
-//! transition・size 別 indicator フォントサイズ）。
-//!
-//! イシュー #1540 で content/trigger/prev-trigger/next-trigger/orientation
-//! の期待値を更新（親 #1538 の 2/2、hover/disabled/focus/transition 共通
-//! ヘルパへの置換・`--fandhe-steps-font-size` custom property 追加・縦向き
-//! root レイアウト切替）。PR #1814 codex-review 対応（P1: 縦向き root で
-//! `list` 以外の直下要素が横並びになるレイアウト回帰）で pre-styled-ui
-//! 専用のグルーピングパーツ `body` を新設したことに伴い、`body` slot の
-//! CSS を追加した。
-//!
-//! イシュー #3139 でバー型（`fd-steps--variant-bar`）・パネル型
-//! （`fd-steps--variant-panel`）・ドット型（`fd-steps--variant-dot`）
-//! variant の CSS ブロック（既存 variant セクション末尾への追加）と、
-//! `item` の `data-state="complete"`/`"current"` 向け
-//! `--fandhe-steps-bar-color` state ブロック（既存 states セクション末尾
-//! への追加）を純追加した。既存ブロックは一切変更していない。
+//! 固定する内容: indicator / separator の色トークン・角丸/線幅のトークン化・
+//! separator の min-width・transition・size 別 indicator フォントサイズ、
+//! content/trigger/prev-trigger/next-trigger/orientation の hover/disabled/
+//! focus/transition 共通ヘルパ・`--fandhe-steps-font-size` custom property・
+//! 縦向き root レイアウト切替。縦向き root で `list` 以外の直下要素が横並びに
+//! ならないよう pre-styled-ui 専用のグルーピングパーツ `body` の CSS を持つ。
+//! バー型（`fd-steps--variant-bar`）・パネル型（`fd-steps--variant-panel`）・
+//! ドット型（`fd-steps--variant-dot`）variant と、`item` の
+//! `data-state="complete"`/`"current"` 向け `--fandhe-steps-bar-color` state
+//! ブロックも含む。
 
 use fandhe_frontend_pre_styled_ui::steps;
 

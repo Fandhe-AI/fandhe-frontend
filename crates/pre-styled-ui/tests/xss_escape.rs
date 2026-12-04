@@ -2,18 +2,14 @@
 //!
 //! # 本ファイルのスコープ（フォールバック方針）
 //!
-//! 実装時点（イシュー #553）で本クレートの `src/lib.rs` は公開 API を持たない
-//! （テーマトークン・styled 部品実装はイシュー #547/#548/#550/#551 が並行スコープ、
-//! `crates/pre-styled-ui/src/lib.rs` 冒頭コメント参照）。そのため本ファイルは
-//! `crates/headless-ui/tests/helpers_escape.rs`・`crates/headless-ui/tests/xss_escape.rs`
-//! と同型のテキスト・属性値・URL 属性の 3 経路を、本クレートが実際に依存する
-//! 経路（`[dependencies]` の `fandhe-frontend-headless-ui`・
-//! `[dev-dependencies]` の `fandhe-frontend-core`、`crates/pre-styled-ui/Cargo.toml`
-//! 参照）を通して固定する。styled 部品（Button/Badge/Card/Alert 等）公開 API
-//! 経由の回帰テスト拡充は、#550/#551 で本クレートの公開 API が揃ったことを
-//! 受けてイシュー #607 で `tests/xss_escape_styled.rs` として実施済み。本
-//! ファイルは headless-ui 依存経路（本クレートの依存グラフ末端）の固定として
-//! 引き続き維持する。
+//! 本ファイルは `crates/headless-ui/tests/helpers_escape.rs`・
+//! `crates/headless-ui/tests/xss_escape.rs` と同型のテキスト・属性値・
+//! URL 属性の 3 経路を、本クレートが実際に依存する経路（`[dependencies]`
+//! の `fandhe-frontend-headless-ui`・`[dev-dependencies]` の
+//! `fandhe-frontend-core`、`crates/pre-styled-ui/Cargo.toml` 参照）を通して
+//! 固定する。styled 部品（Button/Badge/Card/Alert 等）公開 API 経由の
+//! 回帰テストは `tests/xss_escape_styled.rs` が担い、本ファイルは
+//! headless-ui 依存経路（本クレートの依存グラフ末端）の固定として維持する。
 //!
 //! 既存の `tests/smoke.rs`（headless-ui への path 依存の実体確認 + core
 //! dev-dependency 経由の既定エスケープ 1 件）は削除・変更しない。本ファイルは

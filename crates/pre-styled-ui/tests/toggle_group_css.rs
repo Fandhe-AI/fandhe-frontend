@@ -1,27 +1,24 @@
 //! styled ToggleGroup（イシュー #746、`size`/`palette` variant は #1513、
-//! `variant`（Outline/Ghost）軸新設は #2024）の決定的 CSS 出力ゴールデン
+//! `variant`（Outline/Ghost）軸は #2024）の決定的 CSS 出力ゴールデン
 //! テスト。
 //!
-//! `crates/pre-styled-ui/tests/toggle_css.rs`（イシュー #2023 で新設）の
-//! golden fixture テストの前例に倣い、`stylesheet()` が返す CSS 全文を
-//! バイト単位で固定する（`docs/internal/pre-styled-ui-golden-test-update-guide.md`
-//! §2.1 方式 (a)）。toggle_group は #2024 以前は golden 不在の部品だった
-//! （同ガイド §3.3）ため、本ファイルが初回の golden 新設となる。
+//! `crates/pre-styled-ui/tests/toggle_css.rs` の golden fixture テストの
+//! 前例に倣い、`stylesheet()` が返す CSS 全文をバイト単位で固定する
+//! （`docs/internal/pre-styled-ui-golden-test-update-guide.md` §2.1 方式
+//! (a)）。
 //!
-//! イシュー #2024: shadcn/ui（`https://ui.shadcn.com/docs/components/base/toggle-group`）
-//! との突合で `variant: "default" | "outline"` 相当の軸が欠落していたこと
-//! を確認し、`ToggleGroupVariant`（`Outline`/`Ghost`、#2023 の
-//! `crate::toggle::ToggleVariant` と同一命名）を新設した
-//! （`crates/pre-styled-ui/src/toggle_group.rs` のモジュール doc「shadcn/ui
-//! 突合（イシュー #2024）」節参照）。variant クラスは `root` パーツのみへ
-//! 付与され、`item` パーツの border-color/background は CSS カスタム
-//! プロパティ（`--fandhe-toggle-group-item-border-color`/
+//! `variant: "default" | "outline"` 相当の軸として `ToggleGroupVariant`
+//! （`Outline`/`Ghost`、`crate::toggle::ToggleVariant` と同一命名）を持つ
+//! （shadcn/ui `https://ui.shadcn.com/docs/components/base/toggle-group` と
+//! の突合。`crates/pre-styled-ui/src/toggle_group.rs` のモジュール doc
+//! 「shadcn/ui 突合（イシュー #2024）」節参照）。variant クラスは `root`
+//! パーツのみへ付与され、`item` パーツの border-color/background は CSS
+//! カスタムプロパティ（`--fandhe-toggle-group-item-border-color`/
 //! `-item-background`）経由で伝播する。既定 `Outline` はフォールバック値が
-//! 旧リテラルと computed style 上同一だが、`var()` 化により CSS 文字列は
-//! 変わる（純追加ではあるが既定 variant の golden 出力バイトが変化する
-//! 仕様）。shadcn の `spacing`（連結/分離セグメント）軸は既存の常時連結
-//! セグメント表現と対応するため本イシューでは追加しない（両軸直交・API
-//! 破壊的変更最小化のため 1 軸に絞る判断、モジュール doc 参照）。
+//! リテラルと computed style 上同一だが、`var()` 化により CSS 文字列は
+//! 変わる。shadcn の `spacing`（連結/分離セグメント）軸は既存の常時連結
+//! セグメント表現と対応するため追加しない（両軸直交・API 破壊的変更最小化
+//! のため 1 軸に絞る判断、モジュール doc 参照）。
 
 use fandhe_frontend_pre_styled_ui::toggle_group;
 
