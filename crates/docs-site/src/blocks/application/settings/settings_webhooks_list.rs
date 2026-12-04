@@ -1,83 +1,23 @@
-//! `settings-webhooks-list` block（イシュー #3023、親 #2951「Blocks 目的別
-//! パーツ拡充」配下）。Webhook 宛先の一覧画面を 3 版（テーブル / カード /
-//! 区切り線のみの簡素版）で併記する合成例。集約元は R0384（代表構成、主
-//! 参照）/ R0270（テーブル + 署名シークレット欄）/ R0385（行ごとの有効
-//! スイッチ）/ R0386（区切り線のみの簡素版）の 4 件。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す
-//! （`settings_webhook_detail` と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `table` / `card` / `badge` / `switch` / `menu` / `button` / `clipboard`
-//! の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `blocks_nav.rs`/`blocks_contract.rs` が検証する）。`heading`/
-//! `visually-hidden` は使わない。版の見出しは素の `<p>`（[`variant_caption`]）
-//! で書き、ページ右の目次への混入を避ける（`settings_webhook_detail` 等と
-//! 同型の判断）。
-//!
+//! `settings-webhooks-list` block。Webhook 宛先の一覧画面を 3 版（テーブル / カード / 区切り線のみの簡素版）で併記する合成例。集約元は R0384（代表構成、主参照）・R0270（テーブル +
+//! 署名シークレット欄）・R0385（行ごとの有効スイッチ）・R0386（区切り線のみの簡素版）。部品 7 件（`table`/`card`/`badge`/`switch`/`menu`/`button`/`clipboard`）は
+//! [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。`heading`/`visually-hidden` は使わず、版見出しは素の
+//! `<p>`（[`variant_caption`]）にして右目次への混入を避ける。`<form>` は出さず全ボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md`
+//! §3.25）。`card`/`badge`/`switch`/`menu`/`clipboard`/`button` は `drop_class_attr` で `class` を除くため CSS フックは
+//! `data-blocks-settings-webhooks-list-*`、`table` の各部品と素のラッパー（`<div>`/`<ul>`/`<li>`/`<p>`）は
+//! `class="blocks-settings-webhooks-list-*"`。
 //! # 版と集約元の対応
-//!
-//! - **版 A（Table、R0384 代表構成 + R0270）**: `table::scroll_area` +
-//!   `table::root` で一覧を組み、表の下に署名シークレット欄
-//!   （[`secret_area`]）を置く
-//! - **版 B（Cards、R0385 行ごとの有効スイッチ）**: 1 件 1 `card::root` +
-//!   `card::body` をグリッドに並べる
-//! - **版 C（Divided、R0386 区切り線のみの簡素版）**: 素の `<ul>`/`<li>` を
-//!   `border-top` のみの CSS で区切る（`separator` 部品は Issue 指定 7
-//!   部品に含まれないため使わない）
-//!
+//! - 版 A（Table、R0384 + R0270）: `table::scroll_area` + `table::root` で組み、表の下に署名シークレット欄（[`secret_area`]）を置く。
+//! - 版 B（Cards、R0385）: 1 件 1 `card::root` + `card::body` をグリッドに並べる。
+//! - 版 C（Divided、R0386）: 素の `<ul>`/`<li>` を `border-top` のみの CSS で区切る（`separator` は指定 7 部品外）。
 //! # `clipboard` root は版 A 1 個に限る
-//!
-//! [`fandhe_frontend_pre_styled_ui::clipboard`] モジュール doc の
-//! 「1 root : 1 状態機械契約」（`settings_webhook_detail`/
-//! `settings_integrations_list` と同じ制約）に従い、本 Demo 全体で
-//! `clipboard::root` の呼び出しは版 A の署名シークレット領域 1 箇所のみ
-//! とする。
-//!
+//! [`fandhe_frontend_pre_styled_ui::clipboard`] の「1 root : 1 状態機械契約」に従い、`clipboard::root` は版 A の署名シークレット領域 1 箇所のみ。
 //! # スイッチ・メニューは静的固定のみ
-//!
-//! `switch::root` は `SwitchProps { readonly: true, disabled: true, .. }`
-//! で固定し、ネイティブトグル操作自体を止める（`settings_webhook_detail`
-//! と同じ判断）。`switch::label` は短い固定文言「有効」の可視テキストに
-//! 留め（長い endpoint 名を label 文言へ連結すると、テーブルの「有効」
-//! 列やカード/区切り線版の各行で並びレイアウトを圧迫するため、PR #3489
-//! Cursor Bugbot 指摘）、アクセシブルネームの一意化は
-//! `switch::hidden_input`（`role="switch"` の実体）へ `aria-labelledby`
-//! で行名要素（`table::row_header`/`card-name` の `id`、[`enabled_switch`]
-//! 引数 `name_id`）と `switch::label` 自身の `id` を連結参照させることで
-//! 得る（PR #3489 Codex 指摘の是正は可視文言を増やさずに維持）。三点
-//! メニューは
-//! `menu::trigger`/`content`/`positioner`/`root` を `OpenState::Closed`
-//! 固定で組み、無 JS のため常に閉状態のみを描く（`settings_webhook_detail`
-//! の `overflow_menu` と同型）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。全ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。テスト送信・編集・削除・有効化切り替えの実処理（送信先・検証・
-//! 永続化）は一切持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui`] の各パーツ関数（`card`/`badge`/
-//! `switch`/`menu`/`clipboard`/`button`）はいずれも `drop_class_attr` で
-//! 呼び出し側 `class` を除去してから内部 variant クラスと合成するため、
-//! これらへの CSS フックは `data-blocks-settings-webhooks-list-*` 属性で
-//! 渡す。`table::header`/`body`/`row`/`column_header`/`cell`/`row_header`/
-//! `scroll_area` は `drop_class_attr` を経由しないため `class` がそのまま
-//! 効くが、他 block と同じ名前空間分離のため素のラッパー要素（`<div>`/
-//! `<ul>`/`<li>`/`<p>`）とあわせて `class="blocks-settings-webhooks-list-*"`
-//! を使う。
-//!
+//! `SwitchProps { readonly: true, disabled: true, .. }` でトグル操作を止める。`switch::label` は短い固定文言「有効」に留める（endpoint
+//! 名を連結すると各行の並びを圧迫するため）。アクセシブルネームは `switch::hidden_input`（`role="switch"`）の `aria-labelledby` が行名要素の
+//! `id`（`table::row_header`/`card-name`、[`enabled_switch`] の `name_id`）と `switch::label` 自身の `id` を参照して得る。三点メニューは
+//! `OpenState::Closed` 固定（`settings_webhook_detail` の `overflow_menu` と同型）。
 //! # ダミー素材について
-//!
-//! 宛先 URL はすべて `hooks.example.com` 形式、署名シークレットは
-//! `fd_demo_whsec_` 接頭辞の明白な架空パターン（他の settings blocks の
-//! 規約と同一）であり、実在のサービス・企業・PII・実クレデンシャル形式を
-//! 含まない。
+//! 宛先 URL は `hooks.example.com`、署名シークレットは `fd_demo_whsec_` 接頭辞の架空パターン。実在のサービス・企業・PII・実クレデンシャル形式は含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -557,8 +497,8 @@ pub const BLOCK: Block = Block {
 /// 宣言すると、サイト共通 typography（`site_theme.rs` の
 /// `.docs-content ul,ol`/`.docs-content li`/`.docs-content p`、いずれも
 /// 詳細度 (0,1,1)）に負けてビュレット・インデント・`margin`（docs 既定の
-/// `0 0 1.05rem`）が復活する（PR #3489 Bugbot 指摘）。
-/// `settings_integrations_list` の先例（PR #3441/#3447）と同じ判断で、
+/// `0 0 1.05rem`）が復活する。
+/// `settings_integrations_list` の先例と同じ判断で、
 /// 祖先 `.blocks-settings-webhooks-list-stack`/`-divided` を持つ子孫
 /// セレクタへ書き換えてクラス数を 2 に増やし（詳細度 (0,2,0)）、クラス数
 /// 比較で `.docs-content` 側を確実に上回る。`row` はさらに
@@ -673,11 +613,9 @@ mod tests {
         assert!(LAYOUT_CSS.contains("@container blocks-settings-webhooks-list (max-width: 36rem)"));
     }
 
-    /// PR #3489 Codex 指摘（各行スイッチが「有効」のみの同一アクセシブル
-    /// ネーム）の回帰テスト。PR #3489 Cursor Bugbot 指摘（`switch::label`
-    /// へ endpoint 名を可視テキストで連結するとテーブルの「有効」列や
-    /// カード/区切り線版の各行で並びレイアウトを圧迫する）を踏まえ、
-    /// 可視の `switch::label` 文言は短い固定文言「有効」のまま、
+    /// 各行スイッチが「有効」のみの同一アクセシブルネームにならないこと。
+    /// `switch::label` へ endpoint 名を可視テキストで連結すると各行の並びを
+    /// 圧迫するため、可視の `switch::label` 文言は短い固定文言「有効」のまま、
     /// `switch::hidden_input` の `aria-labelledby` が行名要素（`id`）と
     /// `switch::label` 自身（`id`）を連結参照することで、3 版 x 4 行
     /// すべてで一意なアクセシブルネームを得ることを固定する。
@@ -714,11 +652,10 @@ mod tests {
         }
     }
 
-    /// PR #3489 Codex/Bugbot 指摘（コンテナクエリ内 `.blocks-settings-webhooks-list-row`
-    /// が通常時の `.blocks-settings-webhooks-list-divided .blocks-settings-webhooks-list-row`
-    /// より詳細度で負け、36rem 以下でも区切り線版が縦積みにならない）の
-    /// 回帰テスト。コンテナクエリ内セレクタが祖先クラスを含み通常時と
-    /// 同等以上の詳細度（クラス数 2）を持つことを固定する。
+    /// コンテナクエリ内の `.blocks-settings-webhooks-list-row` が通常時の
+    /// `.blocks-settings-webhooks-list-divided .blocks-settings-webhooks-list-row` より
+    /// 詳細度で負けると、36rem 以下でも区切り線版が縦積みにならない。コンテナクエリ内
+    /// セレクタが祖先クラスを含み通常時と同等以上の詳細度（クラス数 2）を持つことを固定する。
     #[test]
     fn container_query_row_selector_matches_normal_specificity() {
         let container_block = LAYOUT_CSS

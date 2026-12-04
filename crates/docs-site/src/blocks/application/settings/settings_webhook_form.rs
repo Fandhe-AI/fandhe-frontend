@@ -1,80 +1,23 @@
-//! `settings-webhook-form` block（イシュー #3019。Application/Settings
-//! カテゴリの Webhook 作成・編集フォーム）。(A) 代表構成・(B) ペイロード
-//! 形式のラジオ群 + 詳細設定の開閉欄を持つ版・(C) セクションごとにカードへ
-//! 分けた編集版の 3 variant を 1 ページに並記する合成例。
-//!
-//! # 使用部品
-//!
-//! `field` / `input` / `input-group` / `textarea` / `radio-group` /
-//! `collapsible` / `switch` / `card` / `badge` / `button` の 10 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 参照について
-//!
-//! 対応表 ID R0380（代表構成、主参照）・R0381（ペイロード形式ラジオ +
-//! 開閉式詳細設定、集約元）・R0382（セクションごとにカードへ分けた編集版、
-//! 集約元）のみを記録する。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない契約（`settings_profile_form` 等と同型）。参照ファイル置き場
-//! `_/blocks-intake/` はこの worktree に存在せず、実物は未参照。構成は
-//! Issue 本文のレイアウト仕様のみから組み立てた。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり静的な合成例。ボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま送信先・バリデーションを持たない（`docs/policy/
-//! intentional-non-adoption.md` §3.25）。
+//! `settings-webhook-form` block。Webhook 作成・編集フォームを 3 variant で 1 ページに並記する: (A) 代表構成・(B) ペイロード形式ラジオ + 詳細設定の開閉欄・(C)
+//! セクションごとにカードへ分けた編集版。対応表 ID は R0380（主参照）・R0381・R0382 のみ記す（`settings_profile_form` と同型）。部品 10 件は [`BLOCK`] の `parts`
+//! と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。`<form>` は出さず、ボタンは既定 `type="button"` で送信先・バリデーションを持たない
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。`drop_class_attr` が `class` を除く部品の CSS フックは
+//! `data-blocks-settings-webhook-form-*`、`card::header`/`body`/`title` と素の `div`/`h3`/`p` は
+//! `.blocks-settings-webhook-form-*`。
 //!
 //! # 購読イベント・ペイロード形式・リトライ・詳細設定を無 JS で操作不能にする理由
-//!
-//! docs サイトは JS ハイドレーションを行わないため、`switch`/`radio-group`/
-//! `collapsible` trigger のような有効なネイティブ操作系要素をそのまま出すと
-//! 「操作可能に見えるが無反応」という不整合が生じる
-//! （`settings_profile_form`/`form_layout_stacked` と同型の判断）。本 block
-//! は `switch`/`radio-group`/`collapsible` trigger すべてへ `disabled: true`
-//! を共有してネイティブ `disabled`（`collapsible` trigger はネイティブ
-//! `disabled` 存在属性）で操作を構造的に禁止し、disabled 見た目
-//! （`opacity: 0.5`）のみ [`LAYOUT_CSS`] で中和する。
+//! 有効なネイティブ操作系要素は「操作可能に見えるが無反応」になる。`switch`/`radio-group`/`collapsible` trigger に `disabled: true` を共有してネイティブ `disabled`
+//! で操作を禁止し、disabled の見た目（`opacity: 0.5`）だけ [`LAYOUT_CSS`] で中和する。
 //!
 //! # `collapsible` を `OpenState::Open` 固定で描画する理由
-//!
-//! `OpenState::Closed` 固定だと [`fandhe_frontend_pre_styled_ui::collapsible::
-//! content`] に `hidden` 存在属性が付き、無 JS では内容へ到達不能になる
-//! （`header_floating_pill` と同じ判断）。そのため variant B の「詳細設定」
-//! は常に展開した状態で描画し、トリガーは `disabled: true` で操作のみ
-//! 封じる。
-//!
+//! `Closed` 固定だと `collapsible::content` に `hidden` が付き、無 JS では内容へ到達できない。variant B の「詳細設定」は常に展開し、trigger は `disabled: true`。
 //! # 署名シークレット欄に `value` を出さない理由
-//!
-//! 既存のシークレット値を画面へ平文表示しないため、`placeholder` のみを
-//! 出力し `value` 属性は一切渡さない（OWASP A02 機微情報の露出対策）。
-//!
+//! 既存のシークレット値を平文表示しないため `placeholder` のみを出し、`value` 属性は渡さない（OWASP A02 機微情報の露出対策）。
 //! # 3 variant で id 接頭辞を分ける理由
-//!
-//! variant A（`basic`）・B（`payload`）・C（`cards`）はいずれも同じ名前・
-//! URL・説明・購読イベント欄を持つため、`field_id(variant, suffix)` で
-//! variant ごとに id を分離する。`radio-group`/`switch` の `name` 属性も
-//! 同じ接頭辞で分け、`crates/docs-site/tests/
-//! blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` の重複 id 検知に通す。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `field`/`input`/`input-group`/`textarea`/`radio-group`/`switch`/
-//! `card`（`root` のみ）/`badge`/`button` は `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有
-//! のフックは `data-blocks-settings-webhook-form-*` 属性で渡す。
-//! `card::header`/`card::body`/`card::title` と素の `div`/`h3`/`p` には
-//! `class` がそのまま効くため `.blocks-settings-webhook-form-*` クラス
-//! セレクタを使う（`settings_profile_form` と同じ判断）。
-//!
+//! 3 variant が同じ名前・URL・説明・購読イベント欄を持つため、`field_id(variant, suffix)` で `id` を、`radio-group`/`switch` の `name`
+//! も同じ接頭辞で分ける（`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の重複 id 検知）。
 //! # 見出しレベル（`H3`）
-//!
-//! ページ側が `## Demo` として `h2` を出すため、variant 見出しは素の
-//! `h3` 要素にする（`heading` 部品は Issue 指定 10 部品に含まれないため
-//! 使わない。`card::title` はカード版の見出し専用に使う）。
+//! ページ側が `## Demo` で `h2` を出すため variant 見出しは素の `h3`（`heading` は Issue 指定 10 部品外。`card::title` はカード版の見出し専用）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

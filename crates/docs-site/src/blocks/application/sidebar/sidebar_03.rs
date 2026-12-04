@@ -1,93 +1,24 @@
-//! `sidebar-03` block（イシュー #2091。shadcn/ui Blocks の `sidebar-03`
-//! 〔submenu 付きサイドバー〕に相当する合成例で、`crate::blocks` モジュール
-//! doc の契約を `login_01`/`dashboard_01`/`sidebar_07` に続いて 4 件目に
-//! 実装する）。
-//!
-//! # 使用部品
-//!
-//! `sidebar`（`size="lg"` の brand header・`menu-sub` を入れ子にした
-//! ナビゲーション・`data-active` の現在項目・rail）/ `breadcrumb`（inset
-//! ヘッダー）/ `separator`（inset ヘッダーの縦区切り）/ `icon`（自作の
-//! 単純幾何アイコン）の部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。`sidebar-07` と異なり `collapsible`/`menu`/`avatar` は使わない
-//! （下記「Issue 見立てとの差異」参照）。
-//!
+//! `sidebar-03` block。shadcn/ui Blocks の `sidebar-03`（submenu 付きサイドバー）に相当する合成例。部品は
+//! `sidebar`/`breadcrumb`/`separator`/`icon` で [`BLOCK`] の `parts` と一致させる契約（`collapsible`/`menu`/`avatar` は使わない）。`<form>`
+//! は出さず認証・送信・永続化を行わず、データは架空（実企業名・実在人物・実クレデンシャル・PII なし）。`sidebar` 全パーツ・`breadcrumb::root`・`separator::separator` は `class`
+//! を除く（`drop_class_attr`）ため CSS フックは `data-blocks-sidebar-03-*`。
 //! # 無 JS のため静的 1 インスタンス
-//!
-//! shadcn 側の `sidebar-03` は既定 `collapsible="offcanvas"`（icon 折りたたみ
-//! を持たない）であり、`sidebar-07` のように expanded/collapsed の 2 状態を
-//! 静的に並置する必要がない。expanded 相当の 1 インスタンスのみを掲示する
-//! （`crate::blocks` モジュール doc の Blocks セクション全体の設計方針、
-//! `docs/design/docs-site-blocks-section.md` §2 参照）。
-//!
+//! 既定 `collapsible="offcanvas"`（icon 折りたたみなし）のため expanded の 1 インスタンスのみ掲示する（`docs/design/docs-site-blocks-section.md` §2）。
 //! # `asChild` 相当が無い点と `href` の扱い
-//!
-//! shadcn の `sidebar-03` はナビゲーション項目を `<a href="#">` として描画
-//! するが、`crate::blocks` モジュール doc の `<form>` 不使用方針と同じ理由
-//! （死リンクは出さない、`crates/docs-site/tests/blocks_contract.rs` が
-//! `href="#"` を禁止）で、本実装ではすべて `href: None`（`<button
-//! type="button">`）として組む。この結果 `aria-current="page"` は
-//! `SidebarMenuSubButtonProps.active` の `<a>` 経由の付与条件を満たさず
-//! 出力されないが、`data-active` は `href` に依らず出力されるため現在項目
-//! の視覚状態・状態機械としての意味は保たれる。
-//!
+//! 項目は死リンクを出さない（`blocks_contract.rs` が `href="#"` を禁止）ため `href: None`（`<button type="button">`）。`aria-current="page"`
+//! は出ないが `data-active` は `href` に依らず出力される。
 //! # Issue 見立てとの差異（`input` 付き header は採らない）
-//!
-//! イシュー本文は「`input` 付き header」を見立てるが、参照実物（shadcn
-//! `sidebar-03` の `app-sidebar.tsx`/`page.tsx`、スクリーンショット
-//! `docs/design/reference-screenshots/shadcn-block-sidebar-03-1.png`）には
-//! 検索 `input` も version-switcher ドロップダウンも存在せず、header は
-//! `SidebarMenuButton size="lg"` 1 個（アイコン + 「Documentation」/
-//! 「v1.0.0」の 2 行ラベル）のみである。受け入れ条件がスクショ比較である
-//! ため、本実装は参照実物・スクショに忠実な構成（`input` 無し）を採る
-//! （`sidebar::input` 自体は `/themes/sidebar/` ページで別途掲示済みであり、
-//! 本 block での不使用は部品の不足を意味しない）。
-//!
+//! 参照実物（`docs/design/reference-screenshots/shadcn-block-sidebar-03-1.png`）の header は `SidebarMenuButton size="lg"` 1 個のみで、
+//! 検索 `input` も version-switcher も存在しない。受け入れ条件がスクショ比較のため `input` は置かない。
+//! `sidebar::input` は `/themes/sidebar/` で別途掲示済みで、不使用は部品の不足を意味しない。
 //! # ラベルは一般名詞へ置換（他社製品名を持ち込まない）
-//!
-//! 参照実物のナビゲーションラベルには実在製品固有の名称
-//! （「next.config.js Options」「Next.js Compiler」「Turbopack」
-//! 「Fast Refresh」）が含まれるが、他社製品名を持ち込まない方針
-//! （`crate::blocks` モジュール doc「セキュリティ不変条件」節の延長）に
-//! 従い、それぞれ「Config Options」「Compiler」「Bundler」「Hot Reload」の
-//! 一般名へ置換する。それ以外のラベル（「Routing」「Data Fetching」等の
-//! 一般的な技術用語）はそのまま使う。
-//!
-//! # `<form>` を使わない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ナビゲーションラベル・パンくずはすべて一般名詞または架空の
-//! ものであり、実企業名・実在人物・実クレデンシャル・PII を含まない。
-//! 送信・永続化・認証処理は一切行わない静的な合成例である。
-//!
+//! 他社製品名を持ち込まない方針（`crate::blocks` モジュール doc「セキュリティ不変条件」節）に従い、「Config Options」「Compiler」「Bundler」「Hot Reload」等の一般名にする。
 //! # アイコンは自作の単純幾何図形（著作物を複製しない）
-//!
-//! lucide 等の実アイコンセット由来の path データは使わず、`sidebar_07`
-//! （`crate::blocks::sidebar_07`）と同程度の単純な矩形図形を自作する。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `sidebar` の全パーツ・`breadcrumb::root`・`separator::separator` は
-//! 呼び出し側 `attrs` の `class` を `drop_class_attr` により黙って除去する
-//! 契約を持つ（`crate::blocks::mod` モジュール doc「CSS フック」節参照）。
-//! これらへの Demo 固有 CSS フックは `data-blocks-sidebar-03-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。
-//!
+//! lucide 等の path データは使わず、`sidebar_07` と同程度の単純な矩形を自作する。
 //! # ブランド 2 行ラベルは `pre-styled-ui` 内部マーカーへの子孫セレクタで補う
-//!
-//! `sidebar::menu_button` は `children`（ラベルテキスト等）を常に自身の内側
-//! ラッパー `span`（`data-fandhe-sidebar-menu-button-label`、`pub(crate)` の
-//! `SIDEBAR_MENU_BUTTON_LABEL_MARKER_ATTR`）へ集約する契約を持ち、呼び出し側
-//! はこのラッパー自体へ `data-*` を付与する手段を持たない。このため
-//! 「Documentation」/「v1.0.0」の 2 行縦積みは、`data-blocks-sidebar-03-brand`
-//! （ボタン本体の `attrs` 経由）を起点に
-//! `[data-blocks-sidebar-03-brand] [data-fandhe-sidebar-menu-button-label]`
-//! という子孫セレクタで実現している（[`LAYOUT_CSS`] 参照）。この
-//! マーカー属性名は本モジュールの外（`fandhe_frontend_pre_styled_ui::sidebar`
-//! 側の非公開定数）が唯一の真実源であり、`pre-styled-ui` 側でリネームされる
-//! と本 CSS は静かに効かなくなる（コンパイルエラーにはならない）。
-//! `sidebar_07::LAYOUT_CSS` の `clip_declarations` 書き写しと同種の、
-//! 層をまたぐ暗黙の結合である。
+//! `menu_button` は `children` を内側 `span`（`data-fandhe-sidebar-menu-button-label`、`pub(crate)`）へ集約し `data-*` を付けられないため、
+//! 子孫セレクタ `[data-blocks-sidebar-03-brand] [data-fandhe-sidebar-menu-button-label]` で 2 行縦積みにする（[`LAYOUT_CSS`]）。属性名の真実源は
+//! `pre-styled-ui` 側で、リネームされると CSS は静かに効かなくなる。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

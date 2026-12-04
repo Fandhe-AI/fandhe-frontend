@@ -1,90 +1,23 @@
-//! `settings-webhook-detail` block（イシュー #3018、親 #2951。Application /
-//! Settings カテゴリ）。Webhook 1 件の詳細画面（戻る導線 → 宛先 URL の
-//! 見出し → 概要の定義リスト → 署名シークレット表示 → 有効スイッチ →
-//! 直近の配信テーブルを縦に並べる）。集約元は R0370（代表構成、主参照）/
-//! R0372（戻り導線 + ペイロード例のコード表示）の 2 件。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す
-//! （`settings_integrations_list` と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `link` / `heading` / `button` / `menu` / `card` / `data-list` /
-//! `clipboard` / `switch` / `code` / `table` の 10 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`link`（戻る導線）・`heading`
-//! （見出し）は Issue 列挙の 8 部品に加えた構造上必須の部品であり、
-//! 新しい UI 部品は追加しない。
+//! `settings-webhook-detail` block。Webhook 1 件の詳細画面（戻る導線 → 宛先 URL の見出し → 概要の定義リスト → 署名シークレット → 有効スイッチ → 直近の配信テーブル）。集約元は
+//! R0370（代表構成、主参照）と R0372（戻り導線 + ペイロード例のコード表示）。部品 10 件は [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs`
+//! が検証）。`link`・`heading` は構造上必須の追加。`<form>` は出さず全ボタンは既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! `class` を除く部品の CSS フックは `data-blocks-settings-webhook-detail-*`、素の `<div>`/`<pre>`/`<p>` は
+//! `class="blocks-settings-webhook-detail-*"`。`応答時間`/`配信日時` 列（`data-blocks-settings-webhook-detail-secondary`）は
+//! `@container blocks-settings-webhook-detail (max-width: 36rem)` で隠し、`イベント`/`結果`/`操作` は残す。同じ幅で概要の `data-list` も縦積みにする。
+//! ダミー素材: 宛先 URL は `hooks.example.com`、署名シークレット等は架空値（`fd_demo_whsec_` 接頭辞は `whsec_` 単独と衝突しない）。実在情報・実クレデンシャル形式は含まない。
 //!
 //! # 版 A・B と集約元の対応
+//! - 版 A（R0370）: 署名シークレットを `clipboard` で示す。
+//! - 版 B（R0372）: 伏せ字の `code::code` + 無効化済み「再生成」ボタンに差し替え、末尾にペイロード例（JSON）の複数行コードを追加する。
 //!
-//! - **版 A（R0370 代表構成）**: 署名シークレットを `clipboard`
-//!   （コピー可能な表示、Demo 全体で唯一の `clipboard::root` 呼び出し）
-//!   で示す
-//! - **版 B（R0372 戻り導線 + ペイロード例のコード表示）**: 署名シークレットを
-//!   伏せ字の `code::code` 表示 + 無効化済み「再生成」ボタンに差し替え、
-//!   末尾にペイロード例（JSON）の複数行コード表示を追加する
-//!
-//! どちらの版も「一覧に戻る」導線（`link::root`、既存ページ `/blocks/`
-//! への相対パス `../`）を持つ。
-//!
+//! どちらも「一覧に戻る」導線（`link::root`、相対パス `../`）を持つ。
 //! # `clipboard` root は版 A 1 個に限る
-//!
-//! [`fandhe_frontend_pre_styled_ui::clipboard`] モジュール doc の
-//! 「1 root : 1 状態機械契約」（`settings_integrations_list` と同じ制約）に
-//! 従い、本 Demo 全体で `clipboard::root` の呼び出しは版 A の署名シークレット
-//! 領域 1 箇所のみとする。
-//!
+//! [`fandhe_frontend_pre_styled_ui::clipboard`] の「1 root : 1 状態機械契約」に従い、`clipboard::root` の呼び出しは版 A の署名シークレット 1 箇所のみ。
 //! # スイッチは readonly + disabled で静的固定
-//!
-//! `switch::root` は `settings_integrations_list` と同じ判断で
-//! `SwitchProps { readonly: true, disabled: true, .. }` を使う。無 JS の
-//! 静的デモで native トグル操作自体を止める。
-//!
-//! # `<form>` を使わない・送信先を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。全ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。テスト送信・一時停止・削除・再送・編集・再生成の実処理
-//! （送信先・検証・永続化）は一切持たない静的な合成例である
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
+//! `SwitchProps { readonly: true, disabled: true, .. }` で無 JS の静的デモの native トグル操作を止める（`settings_integrations_list` と同じ判断）。
 //! # 三点メニューは閉じた静的状態のみ
-//!
-//! `card_heading_toolbar.rs::overflow_menu` と同型に、`menu::trigger`
-//! （`aria-label="その他の操作"`）+ `menu::content`（`OpenState::Closed`
-//! 固定）+ `menu::positioner` + `menu::root` で組む。無 JS のため開閉を
-//! 切り替えられず、常に閉状態を描く。
-//!
-//! # 狭幅では副次列を隠す（操作列は隠さない）
-//!
-//! `応答時間`/`配信日時` の 2 列は `data-blocks-settings-webhook-detail-secondary`
-//! を持つ `th`/`td` にのみ適用される `@container
-//! blocks-settings-webhook-detail (max-width: 36rem)` の `display: none` で
-//! 狭幅時に隠す（`settings_api_keys_table` と同型）。`イベント`/`結果`/`操作`
-//! の 3 列は常に到達可能なまま残す。同じブレークポイントで、概要の定義
-//! リスト（`data-list`）の横並びも縦積みへ切り替える
-//! （`profile_detail_datalist` と同型）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui`] の各パーツ関数（`card`/`button`/
-//! `menu`/`switch`/`clipboard`/`data_list`/`table`）はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-webhook-detail-*`）。レイアウト用ラッパー
-//! （素の `<div>`/`<pre>`/`<p>`）は `class="blocks-settings-webhook-detail-*"`
-//! を使う。
-//!
-//! # ダミー素材について
-//!
-//! 宛先 URL は `hooks.example.com`、作成者名は
-//! `crate::blocks::dummy_assets::PERSON_NAMES`、イベント名・ステータス・
-//! 署名シークレット・ペイロード JSON はすべて架空の値であり、実在の
-//! サービス・企業・PII・実クレデンシャル形式を含まない
-//! （`fd_demo_whsec_` 接頭辞は明白な架空パターンで、Stripe/Svix 実運用
-//! プレフィックス `whsec_` 単独とは衝突しない。他の settings blocks の
-//! `fd_demo_` 接頭辞規約に揃える）。
+//! `menu::trigger`（`aria-label="その他の操作"`）+ `menu::content`（`OpenState::Closed` 固定）で組み、常に閉状態
+//! （`card_heading_toolbar.rs::overflow_menu` と同型）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

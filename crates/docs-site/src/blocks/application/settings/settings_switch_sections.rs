@@ -1,78 +1,23 @@
-//! `settings-switch-sections` block（イシュー #3015。Application / Settings
-//! カテゴリ）。見出し付きセクション内にラベル・説明・右端スイッチの行を
-//! 区切り線で並べ、末尾に保存ボタンを置く設定画面の定番レイアウト。主参照
-//! R0260（2 セクション構成は R0261、ラジオ群を差し込む版は R0259、
-//! ショートカット案内は R0231、カード内に収める版は R0026 の差分を集約）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings_notification_matrix`〔イシュー #2998〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `switch` / `field` / `fieldset` / `radio_group` / `card` / `button` /
-//! `separator` / `heading` / `kbd` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
-//!
-//! # 3 variant で集約元の差分を表す
-//!
-//! - `basic`（R0260 + R0261）: セクション 2 つ（通知・セキュリティ）。
-//! - `detailed`（R0259 + R0231）: セクション 1 つに、ラジオ群
-//!   （通知する条件）とキーボードショートカット案内（`kbd`）を追加で
-//!   差し込む。
-//! - `card`（R0026）: 同じ行構成を `card` の中に収める。
+//! `settings-switch-sections` block。見出し付きセクションにラベル・説明・右端スイッチの行を区切り線で並べ、末尾に保存ボタンを置く。主参照 R0260。variant は `basic`（R0260 +
+//! R0261、セクション 2 つ）・`detailed`（R0259 + R0231、ラジオ群 + `kbd` の案内を追加）・`card`（R0026、同じ行構成を `card` 内に収める）。部品 9 件は [`BLOCK`] の
+//! `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。`<form>` は出さず保存ボタンは既定 `type="button"`。文言はすべて架空（実在の人物・企業・PII
+//! なし）。
 //!
 //! # switch / radio をネイティブ disabled にする理由
-//!
-//! docs サイトは JS ハイドレーションを行わない静的表示のみのため、
-//! `switch::hidden_input`/`radio_group::item_hidden_input` を有効なまま
-//! 描画するとラベルクリックでブラウザがネイティブに `checked` を切り替えて
-//! しまい、見た目（`data-state`）が SSR 時点の固定値から乖離する
-//! （`settings_notification_matrix`/`form_layout_stacked` と同型の判断）。
-//! 全 switch・radio item へ `disabled: true` を共有し、既定の
-//! `opacity: 0.5`/`cursor: not-allowed` は [`LAYOUT_CSS`] で中和して通常時と
-//! 同じ見た目に保つ。
+//! 静的表示で hidden input を有効にするとラベルクリックで `checked` が切り替わり、`data-state` が SSR 時点の値と乖離する。全 switch・radio item に `disabled: true`
+//! を共有し、既定の `opacity: 0.5`/`cursor: not-allowed` は [`LAYOUT_CSS`] で中和する。
 //!
 //! # `class` と `data-*` の使い分け
-//!
-//! `switch::root`/`field::root`/`fieldset::root`/`radio_group::root`/
-//! `card::root`/`button::button`/`heading::heading`/`kbd::kbd` はいずれも
-//! `drop_class_attr` により呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-switch-sections-*`）。`separator::separator` も
-//! 同様に `class` を除去するため `data-*` を使う。素の `div`（ラッパー・
-//! セクション・行内テキスト）・`card::header`/`body`/`footer`
-//! （`class`/`data-*` いずれも透過する）には
-//! `class="blocks-settings-switch-sections-*"` を使う。`card::body` も
-//! `attrs` を透過するため、`card` variant では行間隔を揃える目的で
-//! `class="blocks-settings-switch-sections-section"` を共用する
-//! （専用クラスを新設しない）。
+//! `switch`/`field`/`fieldset`/`radio_group`/`card::root`/`button`/`heading`/`kbd`/`separator` は `drop_class_attr` で
+//! `class` を除くため CSS フックは `data-blocks-settings-switch-sections-*`。素の `div`・`card::header`/`body`/`footer` は
+//! `class="blocks-settings-switch-sections-*"`（`card` variant の `card::body` は行間隔のため `-section` を共用し、専用クラスを新設しない）。
 //!
 //! # 行の横並びは `FieldOrientation::Horizontal` に委譲する
-//!
-//! `field::root` の `FieldRootProps { orientation: FieldOrientation::
-//! Horizontal }` は `display: flex; justify-content: space-between;` を
-//! 既に持つ（`crates/pre-styled-ui/src/field.rs` の
-//! `horizontal_root_declarations`）。本 block は行レイアウト用の追加 CSS を
-//! 持たない（既存トークンで十分なため新規宣言を増やさない）。
+//! `field::root` が `display: flex; justify-content: space-between;` を既に持つため、行レイアウト用の追加 CSS は持たない。
 //!
 //! # id の一意化
-//!
-//! `field::label`/`field::helper_text` の `for`/`aria-describedby` 連携は
-//! `FieldProps::id` からの決定的派生（`"{id}-control"`/`"{id}-helper-text"`）
-//! に従う。各行の `id` は `instance`（variant）と行キーで一意化する
-//! （`crates/docs-site/tests/blocks_contract.rs` の id 重複禁止検査対策）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。保存ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! セクション名・設定項目名・説明文はすべて架空のもの（実在の人物・企業・
-//! PII を含まない）。
+//! `field::label`/`helper_text` の `for`/`aria-describedby` は `FieldProps::id` から決定的に派生する
+//! （`"{id}-control"`/`"{id}-helper-text"`）。各行の `id` は `instance`（variant）と行キーで一意化する（`blocks_contract.rs` の id 重複禁止検査）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -641,7 +586,7 @@ mod tests {
 
     /// variant ラッパー（`[data-blocks-settings-switch-sections-variant]`）が
     /// 縦方向の間隔規則を持つことを固定する（セクション同士・保存ボタンが
-    /// 密着する回帰の再発防止、Bugbot 指摘）。
+    /// 密着しないこと）。
     #[test]
     fn variant_wrapper_has_vertical_gap() {
         assert!(LAYOUT_CSS.contains("[data-blocks-settings-switch-sections-variant] {"));

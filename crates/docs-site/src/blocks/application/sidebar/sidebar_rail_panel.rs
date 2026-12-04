@@ -1,67 +1,23 @@
-//! `sidebar-rail-panel` block（イシュー #2941。対応表 ID R0330 のみ参照。
-//! 原本ファイルはメイン worktree にも存在しないため、イシュー本文の
-//! レイアウト仕様のみから設計した、`sidebar_07`/`app_shell_sidebar` と
-//! 同型の合成例）。
-//!
-//! # 使用部品
-//!
-//! `sidebar`（見出し + 検索欄付きの右側パネル。`collapsible: None` で
-//! 常設）/ `icon`（レール・パネルの自作幾何アイコン）/ `avatar`（レール
-//! 下部のユーザーメニュー trigger）/ `heading`（パネル見出し、選択中
-//! セクション名）/ `menu`（閉じたユーザーメニュー、`sidebar_07::user_menu`
-//! と同型）/ `input-group`・`input`・`field`（パネル検索欄、
-//! `navbar_with_search::search_group` と同型）/ `button`（レールのアイコン
-//! ボタン群）を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//!
+//! `sidebar-rail-panel` block。アイコンレール + 右側パネル（見出し・検索欄付き）の合成例。対応表 ID R0330 のみ参照し、Issue 本文のレイアウト仕様から設計した
+//! （`sidebar_07`/`app_shell_sidebar` と同型）。部品は `sidebar`（右側パネル、`collapsible: None` で常設）/`icon`/`avatar`（レール下部のユーザーメニュー
+//! trigger）/`heading`（パネル見出し）/`menu`（閉じたユーザーメニュー、`sidebar_07::user_menu` と同型）/`input-group`・`input`・`field`（検索欄、
+//! `navbar_with_search::search_group` と同型）/`button`（レールのアイコンボタン）で、[`BLOCK`] の `parts` と一致させる契約。パネルのセクション内リンクは実在の遷移先を持たない
+//! `<button type="button">`（`sidebar::menu_button { href: None }`、`href="#"` は使わない）。
+//! `sidebar`/`menu::root`/`avatar::root`/`field::root`/`input_group::root`/`button::icon_button` は `class`
+//! を除く（`drop_class_attr`、`sidebar_07` モジュール doc「CSS フックの選び方」節と同型）ため CSS フックは `data-blocks-sidebar-rail-panel-*`。
 //! # レールは素の `nav`（`sidebar` scope の外側）
-//!
-//! アイコンレールはセクション切替の操作ではなく現在地の掲示のみを担う
-//! ため、`fandhe_frontend_core::nav` + `button::icon_button` で組む
-//! （`sidebar` 部品を二重に使わない）。現在選択中のセクションのみ
-//! `aria-current="page"` + `data-blocks-sidebar-rail-panel-current` を
-//! 付与し、[`LAYOUT_CSS`] が背景色で強調する。
-//!
+//! レールは現在地の掲示のみでセクション切替をしないため、`fandhe_frontend_core::nav` + `button::icon_button` で組み `sidebar` を二重に使わない。選択中のみ
+//! `aria-current="page"` + `data-blocks-sidebar-rail-panel-current` を付け、[`LAYOUT_CSS`] が背景色で強調する。
 //! # 狭幅ではパネルのみ隠す（コンテナクエリ、`app_shell_sidebar` と同型）
-//!
-//! Demo 枠（`[data-blocks-sidebar-rail-panel-frame]`）へ
-//! `container-type: inline-size` を設定し、`@container` 規則だけで
-//! パネル（`sidebar::root`）を非表示にする。`@container` はコンテナ自身
-//! ではなく子孫にのみ適用されるため、規則は祖先セレクタを重ねず
-//! `[data-scope="sidebar"][data-part="root"]` を直接選択する
-//! （`app_shell_sidebar` モジュール doc「常設サイドバー ⇔ 上部バーの
-//! 切替はコンテナクエリで行う」節と同型の教訓）。レールは素の `nav` の
-//! ため隠れず残る。
-//!
+//! Demo 枠 `[data-blocks-sidebar-rail-panel-frame]` の `container-type: inline-size` に対し `@container` でパネル（`sidebar::root`）
+//! を隠す。`@container` は子孫にのみ適用されるため祖先セレクタを重ねず `[data-scope="sidebar"][data-part="root"]` を直接選択する（`app_shell_sidebar` モジュール
+//! doc「常設サイドバー ⇔ 上部バーの切替はコンテナクエリで行う」節）。レールは素の `nav` のため残る。
 //! # 2 インスタンスを静的に並記する理由（無 JS）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、狭幅切替を実演
-//! できない。`Desktop`（幅制約なし）と `Narrow (rail only)`（フレーム幅を
-//! [`LAYOUT_CSS`] で固定し常にパネル非表示）の 2 インスタンスを縦に
-//! 並べる（`app_shell_sidebar`/`sidebar_07` の前例と同型）。id を持つ
-//! 要素はすべて suffix（`desktop`/`narrow`）で一意化する。
-//!
-//! # リンクは `sidebar::menu_button { href: None }`（button）で組む
-//!
-//! `sidebar_03`/`sidebar_07` の前例を踏襲し、パネルのセクション内リンクは
-//! 実在の遷移先を持たない静的な `<button type="button">` として組む
-//! （`href="#"` は使わない）。選択・送信・永続化・認証処理は行わない。
-//!
-//! # `class` ではなく `data-*` で CSS フックを渡す
-//!
-//! `sidebar`/`menu::root`/`avatar::root`/`field::root`/`input_group::root`/
-//! `button::icon_button` は呼び出し側 `attrs` の `class` を
-//! `drop_class_attr` により黙って除去する契約を持つ（`sidebar_07`
-//! モジュール doc「CSS フックの選び方」節と同型）。本 block も統一して
-//! `data-blocks-sidebar-rail-panel-*` 属性で CSS フックを渡す。
-//!
+//! JS ハイドレーションが無く狭幅切替を実演できないため、`Desktop`（幅制約なし）と `Narrow (rail only)`（[`LAYOUT_CSS`] でフレーム幅を固定しパネル常時非表示）を縦に並べる。id を持つ要素は
+//! suffix（`desktop`/`narrow`）で一意化する。
 //! # アイコンは自作の単純幾何図形・文言はすべて架空
-//!
-//! `sidebar_07::geo_icon` と同型の自作矩形アイコンのみを使う（実アイコン
-//! セット由来の path データは複製しない）。セクション名・パネル項目名・
-//! 人名はすべて架空のもの（人名は [`crate::blocks::dummy_assets::
-//! PERSON_NAMES`]）であり、実企業名・実在人物・実クレデンシャル・PII を
-//! 含まない。`crate::blocks` モジュール doc の不変条件どおり `<form>` は
-//! 出力しない。
+//! `sidebar_07::geo_icon` と同型の自作矩形アイコンのみを使う（実アイコンセットの path は複製しない）。セクション名・項目名・人名
+//! （[`crate::blocks::dummy_assets::PERSON_NAMES`]）は架空で、実企業名・実在人物・実クレデンシャル・PII を含まない。`<form>` は出さず、選択・送信・永続化・認証処理は行わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -470,7 +426,7 @@ pub const BLOCK: Block = Block {
 /// `@container` はコンテナ自身ではなく子孫にのみ適用されるため、狭幅規則は
 /// 祖先セレクタを重ねず `[data-scope="sidebar"][data-part="root"]` を直接
 /// 選択する（モジュール doc「狭幅ではパネルのみ隠す」節参照、
-/// `app_shell_sidebar` PR #3324 の教訓を踏襲）。
+/// `app_shell_sidebar` と同型）。
 const LAYOUT_CSS: &str = "\
 .blocks-demo.blocks-sidebar-rail-panel {\n  padding: 0;\n  overflow-x: auto;\n}\n\
 [data-blocks-sidebar-rail-panel-stack] {\n  display: flex;\n  flex-direction: column;\n  gap: 1rem;\n}\n\
@@ -578,7 +534,7 @@ mod tests {
 
     /// 検索アイコンがストローク描画（`fill="none"` + `stroke="currentColor"`）
     /// であること（`fill="currentColor"` 継承のままだと虫眼鏡パスが塗り
-    /// 潰された円になる、#2941 PR レビュー指摘の回帰防止）。
+    /// 潰された円になる）。
     #[test]
     fn search_icon_is_stroke_drawn_not_filled() {
         let html = render(&demo());
@@ -591,9 +547,8 @@ mod tests {
     }
 
     /// Desktop/Narrow 両インスタンスの `nav`（レール）・`sidebar::root`
-    /// （パネル）のランドマークラベルが重複しないこと（#2941 PR レビュー
-    /// 指摘: 両方とも無 JS で常時 DOM 上に存在するため、同名だと支援技術が
-    /// 区別できない）。
+    /// （パネル）のランドマークラベルが重複しないこと（両方とも無 JS で常時
+    /// DOM 上に存在するため、同名だと支援技術が区別できない）。
     #[test]
     fn rail_and_panel_landmark_labels_are_unique_per_instance() {
         let html = render(&demo());
@@ -604,8 +559,8 @@ mod tests {
     }
 
     /// パネル見出しは Demo 本文の H2（block ページ側）の子として構造化
-    /// されるよう H3 であること（#2941 PR レビュー指摘: H2 のままだと
-    /// Demo 見出しの兄弟になり配下として構造化されない）。
+    /// されるよう H3 であること（H2 のままだと Demo 見出しの兄弟になり
+    /// 配下として構造化されない）。
     #[test]
     fn panel_heading_is_h3_not_h2() {
         let html = render(&demo());

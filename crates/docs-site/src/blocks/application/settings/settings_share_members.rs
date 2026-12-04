@@ -1,132 +1,27 @@
-//! `settings-share-members` block（イシュー #3013/#3014。親 #3012「Blocks に
-//! settings-share-members を追加する」。#3013 で骨格・主要領域（代表構成
-//! 1 版）を実装し、本イシュー（#3014）で QR コード版の並記・状態違いの
-//! 並記・原稿の差分メモ仕上げを追加した）。`_/blocks-intake/` の対応
-//! ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・本
-//! コメントには対応表 ID のみを記す（`profile-detail-datalist`〔#2937〕・
-//! `settings-org-switcher`〔#2999〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `card` / `select` / `input-group` / `input` / `text` / `avatar` /
-//! `clipboard` / `separator` / `field` / `heading` / `qr-code` の 11 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`heading`/`qr-code` は本イシュー
-//! （#3014）で追加した（下記「2 版の並記と見出し階層」「QR コードの
-//! 組み立て」節参照）。新しい UI 部品は追加しない。
-//!
+//! `settings-share-members` block。共有範囲・共有リンク（QR 版を並記）・メール招待・メンバー一覧の静的 Demo。部品 11 件は [`BLOCK`] の `parts` と一致させる契約。
+//! `<form>`・送信先は持たない。`drop_class_attr` が `class` を除く部品の CSS フックは `data-blocks-settings-share-members-*`、素の `div` は `class`。
+//! ダミー素材は [`dummy_assets::PERSON_NAMES`]・[`dummy_assets::AVATAR_SRC`]・`example.com`・`share.example.com`（実在情報なし）。
 //! # 2 版と集約元 ID の対応
-//!
-//! - **版 A（[`version_invited`]）**: R0323（主参照・代表構成、#3013）に
-//!   対応。共有範囲は「招待したメンバーのみ」を選択済みで、共有リンク
-//!   領域は `clipboard` のみの単純な行（[`share_link_section`]）。
-//! - **版 B（[`version_link_qr`]）**: R0322（QR コード + メール招待）と
-//!   R0031（読み取りリンク + メンバー権限）を 1 版へまとめて対応させる
-//!   （両方とも「リンクを知っている全員」へ共有範囲を広げた状態でしか
-//!   意味を持たないため、3 版並記は規模過剰と判断した）。共有範囲は
-//!   「リンクを知っている全員」を選択済みで、共有リンク領域を QR コード
-//!   （左）+ リンク・コピー操作 + 「リンクの権限」select（右）の 2 列へ
-//!   拡張する（[`share_link_qr_section`]）。
-//!
-//! メール招待・メンバー一覧（アクセス権選択付き）の 2 section は両版で
-//! 共有する（[`invite_section`]・[`members_section`]）。「状態違いの
-//! 並記」は共有範囲 select の初期選択値の違い（招待制 / リンク公開）で
-//! 表し、`clipboard` の `copied: true` 状態は並記しない
-//! （`hero_install_command`〔#2786 Codex 指摘〕で「コピー操作前から
-//! Copied 表示」を是正した先例と同じ判断: 実際に押していない静的表示へ
-//! コピー完了状態を出すと誤解を招くため）。
-//!
-//! # 2 版の並記と見出し階層
-//!
-//! [`caption`]（`heading` の `h2`）→ `card::title`（`h3`）の 2 階層で
-//! 構造化する（`settings_integration_detail.rs::caption` と同型の判断。
-//! `heading` は `drop_class_attr` により `class` を除去するため、CSS
-//! フックには `data-blocks-settings-share-members-caption` を使う）。
-//!
-//! # `id`/ARIA の一意性（版接頭辞方式）
-//!
-//! 版 A/B は同じ section 関数（[`share_scope_section`]・
-//! [`invite_section`]・[`member_row`]/[`members_section`]・
-//! [`clipboard_block`]・[`link_permission_select`]）を再利用するため、
-//! 各関数は `version: &str`（`"a"`/`"b"`）を受け取り、`id` を
-//! `blocks-settings-share-members-{version}-...` へ接頭辞化する
-//! （`hero_install_command` の instance A/C 分離と同型の判断。実アプリへ
-//! 組み込む際に版ごとへ個別に `mount`/`hydrate` できる）。
-//!
-//! # QR コードの組み立て
-//!
-//! [`qr_frame`] が
-//! [`fandhe_frontend_pre_styled_ui::qr_code::encode`]（固定の共有リンク
-//! 文字列を符号化、`component_page_specs_948.rs::qr_code_example` と同じ
-//! 組み立て）を呼び、`Result` を `match` で処理する
-//! （本 block の Demo 関数群は `Result` を返さない純関数契約のため）。
-//! 値は固定 const のため実際には失敗しないが、`Err` になった場合は QR
-//! コードの代わりに muted テキストを表示し、黙って要素が欠落しないように
-//! する（ユニットテスト `qr_version_renders_qr_frame_with_label_and_no_copied_state`
-//! が `data-scope="qr-code"` の存在を固定）。`frame` には
-//! `aria-label="共有リンクの QR コード"` を付与する。
-//!
-//! # select を閉じた状態の固定表示で置く理由
-//!
-//! `select` の開閉は `fandhe-frontend-wasm-full` の JS 配線が担う
-//! （headless `select` doc 参照）。docs サイトは JS ハイドレーションを
-//! 行わないため、共有範囲・メンバーごとの権限選択・リンクの権限選択は
-//! いずれも `OpenState::Closed` で固定した静的表示に留め、`SelectProps {
-//! disabled: true, .. }` で trigger へネイティブ `disabled` 属性を付与する
-//! （`card_form_footer::closed_select` と同型の判断、操作しても開閉が
-//! 追従できない `<button>` を操作可能に見せないための構造的禁止）。
-//! `positioner`/`content` は `hidden` 付きのまま出力し、`aria-controls`/
-//! `aria-labelledby` の参照先が宙に浮かないようにする
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 対策）。
-//!
-//! # 招待ボタン・コピー配線の範囲
-//!
-//! メール招待の「招待」ボタンは `input-group` の addon ボタンであり
-//! `clipboard` scope の外側にあるため送信処理を持たない（`disabled: true`
-//! で押下不能を明示、`hero_install_command::instance_b` と同型の判断）。
-//! 共有リンクの `clipboard::root`/`control`/`input`/`trigger` は、この
-//! block では押しても無 JS のため無反応だが、ネイティブ `disabled`
-//! 属性は付与しない（実アプリへ組み込めば `fandhe-frontend-wasm-full` の
-//! `headless_clipboard` 配線が `mount`/`hydrate` 時にコピー操作を機能
-//! させるため。ネイティブ `disabled` はブラウザが `click` イベント自体を
-//! 発火させなくする属性であり、付与すると実アプリに組み込んでも
-//! クリックできなくなり本節の前提と矛盾する。`settings_api_key_created`/
-//! `settings_integrations_list`/`hero_install_command` の `clipboard::trigger`
-//! と同じ判断、PR #3455 コードレビュー是正）。
-//!
-//! # `class` と `data-*` の使い分け（`drop_class_attr` の契約）
-//!
-//! `card::root`/`select::root`/`avatar::root`/`input_group::root`/
-//! `clipboard::root`/`field::root`/`button::button`/`heading`/
-//! `qr_code::root` はいずれも `drop_class_attr` により呼び出し側 `attrs`
-//! の `class` を黙って除去する契約を持つため、CSS フックは
-//! `data-blocks-settings-share-members-*` 属性で渡す。素の `div` には
-//! `class="blocks-settings-share-members-*"` を使う。
-//!
+//! - 版 A（[`version_invited`]）: R0323。「招待したメンバーのみ」選択済みで、リンク領域は `clipboard` のみ。
+//! - 版 B（[`version_link_qr`]）: R0322 と R0031 を集約（両者とも「リンクを知っている全員」の状態でしか意味を持たないため。
+//!   3 版並記は規模過剰として採らない）。「リンクを知っている全員」で QR + リンク + 「リンクの権限」select の 2 列。
+//! - 招待・メンバー一覧は両版で共有。静的表示にコピー完了を出すと誤解を招くため `copied: true` は並記しない。
 //! # 狭幅ではレイアウトを縦積みへ回す（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`（コンテナ
-//! クエリ）で判定する（`profile_detail_datalist` と同型のパターン）。
-//! [`LAYOUT_CSS`] のラッパー `.blocks-settings-share-members-stack` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅が `36rem` 未満の
-//! とき、(1) メンバー行のグリッド列を 3 列（アバター・氏名・権限）から
-//! 2 列へ変え権限 select を氏名の下へ回し、(2) 版 B の共有リンク領域
-//! （QR + リンクの 2 列グリッド）を 1 列へ変えて QR の下にリンクを回す。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。ボタンは
-//! `button::button`/`input_group::button` の既定 `type="button"` のまま
-//! 用いる。両版とも静的固定表示（無 JS）で、状態の切り替え自体はできない。
-//!
-//! # ダミー素材・PII について
-//!
-//! 氏名は [`dummy_assets::PERSON_NAMES`]、アバターは
-//! [`dummy_assets::AVATAR_SRC`]（同梱 SVG）を使う。メールアドレスは
-//! `example.com` ドメイン、共有リンク・QR コードの値は RFC 2606 予約
-//! ドメイン `share.example.com` を使い、実在の人物・組織・URL・トークン風
-//! 文字列は含めない。
+//! Demo 枠の幅はビューポート幅と一致しないため `@media` でなく `@container`（`.blocks-settings-share-members-stack` に `container-type: inline-size`）。
+//! 36rem 未満でメンバー行を 3 列から 2 列（権限 select を氏名の下）に、版 B の QR とリンクを 1 列にする（`profile_detail_datalist` と同型）。
+//! # 2 版の並記と見出し階層
+//! [`caption`]（`heading` の `h2`）→ `card::title`（`h3`）。フックは `data-blocks-settings-share-members-caption`。
+//! # `id`/ARIA の一意性（版接頭辞方式）
+//! 版 A/B が同じ section 関数を再利用するため `version: &str`（`"a"`/`"b"`）で `id` を `blocks-settings-share-members-{version}-...` にする。
+//! # QR コードの組み立て
+//! [`qr_frame`] が [`fandhe_frontend_pre_styled_ui::qr_code::encode`] を呼び `match` で処理する。`Err` なら muted テキストを出して要素を黙って欠落させない。
+//! `frame` に `aria-label="共有リンクの QR コード"` を付ける。
+//! # select を閉じた状態の固定表示で置く理由
+//! 無 JS では開閉が追従しないため `OpenState::Closed` 固定 + `SelectProps { disabled: true, .. }`。`positioner`/`content` は `hidden`
+//! のまま出し参照先を残す。
+//! # 招待ボタン・コピー配線の範囲
+//! 「招待」は `clipboard` scope 外の addon で `disabled: true`。共有リンクの `clipboard::trigger` にネイティブ `disabled` は付けない（`click` が発火せず、
+//! 実アプリへ組み込んでも押せなくなるため）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

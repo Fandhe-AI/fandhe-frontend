@@ -1,83 +1,24 @@
-//! `settings-team-table` block（イシュー #3017。Application / Settings
-//! カテゴリの block で、`settings_api_keys_table` 等と同じく
-//! `settings/mod.rs` の `blocks()` へ登録する、
-//! `docs/design/docs-site-blocks-section.md` §18 参照）。ツールバー
-//! （検索欄・並び替え・招待ボタン）+ メンバー一覧テーブル（アバター付き
-//! 氏名・メール・ロールバッジ・追加日・行末の操作メニュー）を併記する
-//! 合成例。
+//! `settings-team-table` block。ツールバー（検索欄・並び替え・招待ボタン）+ メンバー一覧テーブル（アバター付き氏名・メール・ロールバッジ・追加日・行末の操作メニュー）を併記する合成例。
+//! `settings/mod.rs` の `blocks()` へ登録する（`docs/design/docs-site-blocks-section.md` §18）。版 A/B の差分は
+//! `site/blocks/settings-team-table.md` の「原案差分メモ」節に記す。ダミー素材: 氏名 `dummy_assets::PERSON_NAMES`、アバター
+//! `dummy_assets::AVATAR_SRC`、メール `example.com`、追加日は架空の ISO 日付（実在の人物・企業・PII・外部 URL・`data:` URI は使わない）。`<form>` は出さない。
 //!
 //! # 使用部品
-//!
-//! `table` / `avatar` / `badge` / `input-group` / `input` / `button` /
-//! `menu` / `heading` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。
-//! 検索欄のアクセシブルラベルは `aria-label` 属性のみで付与し、`field`
-//! 部品（ラベル + `visually_hidden`）は持ち込まない（`input::input` が
-//! 内部で `data-scope="field" data-part="input"` を出力する既定の範囲に
-//! 留める）。2 版は列見出しが同一のため、各版に `heading` 部品の版見出し
-//! （H3）を置き、表のアクセシブルネームも `aria-labelledby` でその見出しから
-//! 与える（PR #3484 レビュー指摘の是正、`settings_integrations_grid.rs` の
-//! 版見出しと同じ流儀）。
-//!
+//! `table`/`avatar`/`badge`/`input-group`/`input`/`button`/`menu`/`heading` の 8 部品で、[`BLOCK`] の `parts` と一致させる契約。検索欄のラベルは
+//! `aria-label` のみで付け、`field` 部品は持ち込まない（`input::input` が内部で `data-scope="field" data-part="input"` を出す既定の範囲に留める）。
+//! 2 版は列見出しが同一のため各版に `heading`（H3）の版見出しを置き、表のアクセシブルネームは `aria-labelledby`
+//! でその見出しから与える（`settings_integrations_grid.rs` と同じ流儀）。
 //! # 2 版を縦に併記する（集約元 R0267/R0269 の対応）
-//!
-//! 版 A（検索欄あり、R0269 主参照）はツールバーに検索欄 + 並び替え +
-//! 招待ボタンを持つ代表構成。版 B（検索欄なし、R0267）はツールバーから
-//! 検索欄を省いた基本版。テーブル構成（列・操作メニュー）は両版で共有し、
-//! 行データのみ版ごとに変える（`version` 引数で `id` を一意化する）。
-//!
+//! 版 A（検索欄あり、R0269 主参照）はツールバーに検索欄 + 並び替え + 招待ボタン、版 B（検索欄なし、R0267）は検索欄を省いた基本版。テーブル構成は両版で共有し行データのみ版ごとに変える。`version` 引数で `id`
+//! を一意化する。
 //! # 狭幅ではメール列と追加日列を隠す（操作列は隠さない）
-//!
-//! `メール`/`追加日` の 2 列は `data-blocks-settings-team-table-secondary`
-//! を持つ `th`/`td` にのみ適用される `@container
-//! blocks-settings-team-table (max-width: 47.99rem)` の `display: none` で
-//! 狭幅時に隠す。判定対象はビューポートではなく Demo 枠内のレイアウト
-//! ルート（`container-type: inline-size`）の幅である
-//! （`settings_api_keys_table.rs` と同型）。`氏名`/`ロール`/`操作` の 3 列は
-//! 常に到達可能なまま残す（操作到達性を優先する、同ファイルと同じ判断軸）。
-//!
+//! `メール`/`追加日` の `th`/`td`（`data-blocks-settings-team-table-secondary`）だけを
+//! `@container blocks-settings-team-table (max-width: 47.99rem)` の `display: none` で隠す。判定は Demo
+//! 枠のレイアウトルート（`container-type: inline-size`）の幅で、`氏名`/`ロール`/`操作` は常に残す。
 //! # 無 JS のため検索欄・並び替え menu・操作 menu・招待ボタンは disabled 固定
-//!
-//! 本 Demo は無 JS の docs サイトで静的な初期状態のみを示す。押しても
-//! 何も起きない要素を操作可能に見せないため、`menu::trigger` の
-//! `disabled: true`（第 2 引数）を固定し、`[data-disabled]` の既定
-//! `opacity: 0.5; cursor: not-allowed;` は中和しない（`list_people.rs`
-//! 「`menu`/ボタンを disabled に固定する理由」節と同じ判断）。招待ボタンは
-//! 送信先を持たないため `disabled: true`（`settings_share_members.rs::
-//! invite_section` と同じ扱い）、検索欄は絞り込み処理を持たないため
-//! `FieldProps`/`InputGroupProps` の `disabled: true`（ネイティブ `disabled`
-//! と `data-disabled` を付与）とする。
-//!
-//! # `menu`/検索欄 `id` をページ内・版内で一意にする理由
-//!
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! （`crates/docs-site/tests/blocks_contract.rs`）が id 重複を fail-closed に
-//! 検知するため、`menu::trigger`/`menu::content` の id（行ごと・並び替え
-//! menu）・検索欄の id は版ごと・行ごとに一意にする（`list_people.rs` と
-//! 同型）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
-//!
-//! # ダミー素材について
-//!
-//! 氏名は `crate::blocks::dummy_assets::PERSON_NAMES`（架空セット）、
-//! アバター画像は `dummy_assets::AVATAR_SRC` を使う。メールアドレスは
-//! `example.com`（IANA 予約ドメイン）固定で組み立て、追加日は架空の
-//! ISO 日付。実在の人物・企業・PII・外部 URL・`data:` URI は使わない。
-//!
-//! # 参照について
-//!
-//! `_/blocks-intake/` の対応表 ID R0267（検索欄なし基本版）・R0269
-//! （代表構成・主参照）の対応ファイルは、本イシュー着手時点で本 worktree
-//! に存在しないため参照ファイルは未閲覧（`settings_api_keys_table.rs`
-//! 「参照について」節と同じ扱い）。取り込むのはイシュー本文のレイアウト
-//! 仕様（ツールバー + メンバーテーブルの構成、狭幅での列非表示）のみで
-//! あり、文言・配色・アイコンは独自に書く。版 A/B の差分は
-//! `site/blocks/settings-team-table.md` の「原案差分メモ」節に記す。
+//! 押しても動かない要素を操作可能に見せないため、`menu::trigger` は `disabled: true` 固定で `[data-disabled]` の既定減光は中和しない。招待ボタンは送信先がなく
+//! `disabled: true`、検索欄は絞り込み処理がなく `FieldProps`/`InputGroupProps` の `disabled: true`。`menu::trigger`/`menu::content`・検索欄の
+//! id は版ごと・行ごとに一意にする（`blocks_contract.rs` が id 重複を検知）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

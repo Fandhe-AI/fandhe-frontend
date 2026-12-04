@@ -1,93 +1,18 @@
-//! `settings-webhook-stats` block（イシュー #3020。Application / Settings
-//! カテゴリ）。Webhook エンドポイント詳細画面を「統計付き」で表す合成例。
-//! 上段の配信統計カード 4 枚 → 配信推移バー・署名シークレット・直近の
-//! 配信一覧テーブルを下段へ積む。主参照は対応表 ID R0373（代表構成）・
-//! 集約元 R0371（統計 3 枚 + タイムライン）。`_/blocks-intake/` の対応
-//! ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・
-//! 本コメントには対応表 ID のみを記す（`settings_billing_overview.rs` と
-//! 同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `stat` / `card` / `table` / `timeline` / `progress` / `button` /
-//! `clipboard` / `badge` / `visually-hidden` の 9 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # R0373/R0371 の畳み込み方（Demo は単一構成）
-//!
-//! R0373（統計カード + テーブル）の骨格を主体とし、R0371 が持つ
-//! タイムライン表現は下段の「イベントタイムライン」カードとして同じ
-//! Demo 内に追加することで両参照を 1 構成へ畳み込む（版 A/B を別々に
-//! 並記しない。原稿「原案差分メモ」節に対応を明記する）。
-//!
-//! # 失敗した配信の強調
-//!
-//! テーブル行の状態バッジ・タイムラインの状態バッジはいずれも
-//! `BadgeVariant::Subtle` + `ColorPalette::Danger`（失敗）/
-//! `ColorPalette::Warning`（再試行中）/ `ColorPalette::Success`（成功）で
-//! 強調する（`settings_log_table.rs::status_badge` と同型の判断）。行の
-//! 背景色は変えない。
-//!
-//! # 狭幅での統計カード列数切り替え
-//!
-//! [`LAYOUT_CSS`] は `.blocks-settings-webhook-stats-stack` へ
-//! `container-type: inline-size` を宣言し、`@container` で統計グリッドを
-//! `48rem` 未満で 2 列・`28rem` 未満で 1 列へ切り替える（Issue 要件
-//! 「狭幅では統計カードを 2 列 → 1 列へ減らす」節）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::stat::root`]・
-//! [`fandhe_frontend_pre_styled_ui::table::root`]・
-//! [`fandhe_frontend_pre_styled_ui::timeline::root`]・
-//! [`fandhe_frontend_pre_styled_ui::progress::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::clipboard::root`]（headless 直接委譲）・
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-webhook-stats-*`）。素の `<div>` ラッパー・
-//! `card::header`/`body`/`footer`・`stat::label`/`value_text`/
-//! `help_text`・`table::row`/`cell` は素の
-//! `class="blocks-settings-webhook-stats-*"` を使う。
+//! `settings-webhook-stats` block。Webhook エンドポイント詳細を「統計付き」で表す単一構成の合成例。統計カード 4 枚の下に配信推移バー・署名シークレット・直近の配信一覧テーブル・イベントタイムラインを積
+//! む。主参照は対応表 ID R0373、集約元 R0371（統計 3 枚 + タイムライン）。部品 9
+//! 件（`stat`/`card`/`table`/`timeline`/`progress`/`button`/`clipboard`/`badge`/`visually-hidden`）は [`BLOCK`] の `parts`
+//! と一致させる契約。状態バッジは `BadgeVariant::Subtle` + `ColorPalette::Danger`（失敗）/`Warning`（再試行中）/`Success`（成功）で、行の背景色は変えない。統計グリッドは
+//! `.blocks-settings-webhook-stats-stack`（`container-type: inline-size`）の `@container` で `48rem` 未満 2 列・`28rem` 未満 1 列。
+//! 各部品は `drop_class_attr` で `class` を除くため CSS フックは `data-blocks-settings-webhook-stats-*`、素の
+//! `<div>`・`card::header`/`body`/`footer` 等は `class`。`<form>` は出さず、「テスト送信」「無効化」ボタンは既定 `type="button"` + `disabled: true`。
+//! ダミー素材: エンドポイント URL は `https://example.com/...`、署名シークレットは実在形式を模さない伏せ字（`whsec_••••••••••••3f9a`）で全桁の実値は出さない。統計値・日時・件数も架空で、
+//! 実在の企業・人物・メール・クレデンシャル・PII は含まない。
 //!
 //! # 無 JS のため `clipboard`/`progress` は静的固定
-//!
-//! `clipboard::root` は `copied=false` 固定（未コピー状態の静的表示のみ、
-//! `hero_install_command.rs` の idle インスタンスと同型）。表示値は伏せ字
-//! 混じりの架空値（[`secret_clipboard`] 参照）でコピー可能な実値を持たない
-//! ため、`trigger` には `disabled`/`data-disabled` を付与し操作可能に見え
-//! るボタンが無反応になることを避ける。headless `clipboard` は `trigger`
-//! へ `data-disabled` を出力せず
-//! （`crates/pre-styled-ui/src/clipboard.rs` モジュール doc 参照）、CSS
-//! 側の `:hover` 抑制以外の disabled 見た目（カーソル・不透明度）を持たな
-//! いため、[`LAYOUT_CSS`] が `data-disabled` 付与箇所を個別スコープし
-//! `opacity: 0.5`/`cursor: not-allowed`（`disabled_declarations()` と同じ
-//! 値）を上書きする。`progress::root` は `Progress::new` で
-//! `value` を固定した determinate 表示のみで、インタラクションは一切
-//! 持たない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。「テスト
-//! 送信」「無効化」ボタンは [`fandhe_frontend_pre_styled_ui::button::button`]
-//! の既定 `type="button"` のまま `disabled: true` で押下不能にする
-//! （`hero_install_command.rs` の CTA ボタンと同型の判断）。
-//!
-//! # ダミー素材・秘密情報の扱いについて
-//!
-//! エンドポイント URL はヘッダー下部に `https://example.com/...` ドメイン
-//! 固定で表示する（codex レビュー指摘 #3481 P2: 以前は「架空データとして
-//! 扱う」と記載しつつ実際には描画していなかった）。署名シークレットは
-//! 実在トークン形式を模さない架空の伏せ字表示
-//! （`whsec_••••••••••••3f9a`）であり、全桁の実値は出力しない
-//! （`crates/docs-site/tests/blocks_contract.rs` 相当の秘匿方針）。統計値・
-//! 配信一覧・タイムラインの日時・件数はすべて本ファイル内の架空値で、
-//! 実在の企業・人物・メールアドレス・クレデンシャル・PII は含まない。
+//! `clipboard::root` は `copied=false` 固定。値は伏せ字混じりの架空値でコピー可能な実値を持たないため、`trigger` に `disabled`/`data-disabled` を付ける。headless
+//! `clipboard` は `trigger` に `data-disabled` を出さず disabled の見た目も持たないため、[`LAYOUT_CSS`] が
+//! `opacity: 0.5`/`cursor: not-allowed`（`disabled_declarations()` と同値）を上書きする。`progress::root` は `Progress::new` で `value`
+//! を固定した determinate 表示のみ。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -787,10 +712,9 @@ mod tests {
         }
     }
 
-    /// レビュー指摘是正（PR #3481）: `stat::root`（`<dl>`）が `stat::label`
-    /// （`<dt>`）を持たず、統計値（`<dd>`）のラベルが定義リスト構造上
-    /// 失われていた（codex P2）。4 枚とも `stat::label` を持つことを固定
-    /// する。
+    /// `stat::root`（`<dl>`）が `stat::label`（`<dt>`）を持たないと、統計値
+    /// （`<dd>`）のラベルが定義リスト構造上失われる。4 枚とも `stat::label` を
+    /// 持つことを固定する。
     #[test]
     fn stat_cards_have_dl_label() {
         let html = demo_html();
@@ -801,20 +725,17 @@ mod tests {
         );
     }
 
-    /// レビュー指摘是正（PR #3481）: モジュール doc はエンドポイント URL を
-    /// 架空データとして扱うと記載するが、以前の `demo()` は URL を一切
-    /// 描画していなかった（codex P2）。ヘッダーに URL 表示を固定する。
+    /// モジュール doc はエンドポイント URL を架空データとして扱うと記載する。
+    /// ヘッダーに URL 表示があることを固定する。
     #[test]
     fn header_shows_endpoint_url() {
         let html = demo_html();
         assert!(html.contains("https://example.com/webhooks/orders"));
     }
 
-    /// レビュー指摘是正（PR #3481）: 平均応答時間・失敗件数はいずれも
-    /// 下降が改善を示すが `trend_up: false` のため `down_indicator`
-    /// （危険色固定）が選ばれ、改善が悪化のように見えていた（codex P2・
-    /// 失敗件数分も同型指摘）。両方とも中立色上書きクラスが出力される
-    /// ことを固定する。
+    /// 平均応答時間・失敗件数はいずれも下降が改善を示すが、`trend_up: false` だと
+    /// `down_indicator`（危険色固定）が選ばれ改善が悪化に見える。両方とも
+    /// 中立色上書きクラスが出力されることを固定する。
     #[test]
     fn response_time_indicator_uses_neutral_color() {
         let html = demo_html();
@@ -824,9 +745,8 @@ mod tests {
         ));
     }
 
-    /// レビュー指摘是正（PR #3481 codex P2）: 失敗件数の下降・危険色表示に
-    /// 比較データの裏付けがなく根拠不明だった。中立色上書き（平均応答時間
-    /// と合わせて 2 件）と比較基準を明記した help テキストが出力される
+    /// 失敗件数の下降表示には比較データの裏付けが要る。中立色上書き（平均応答
+    /// 時間と合わせて 2 件）と比較基準を明記した help テキストが出力される
     /// ことを固定する。
     #[test]
     fn failure_count_indicator_uses_neutral_color_with_comparison_basis() {
@@ -839,9 +759,8 @@ mod tests {
         assert!(html.contains("先月比で減少"));
     }
 
-    /// レビュー指摘是正（PR #3481 cursor Medium）: `stat::value_unit` が
-    /// `stat::value_text`（`<dd>`）の外（`<dl>` 直下）に出力され、定義
-    /// リスト構造が崩れていた。単位を持つ統計（成功率・平均応答時間）の
+    /// `stat::value_unit` が `stat::value_text`（`<dd>`）の外（`<dl>` 直下）に
+    /// 出ると定義リスト構造が崩れる。単位を持つ統計（成功率・平均応答時間）の
     /// `value-unit` が、対応する `value-text` の `</dd>` より手前（＝
     /// `<dd>` の内側）に現れることを固定する。
     #[test]
@@ -903,11 +822,9 @@ mod tests {
         assert!(LAYOUT_CSS.contains("@container blocks-settings-webhook-stats (max-width: 28rem)"));
     }
 
-    /// レビュー指摘是正（PR #3481）: `secret_clipboard` の `trigger` が
-    /// `data-disabled` を持つにもかかわらず、pre-styled-ui `clipboard` の
-    /// 既定 CSS はこの属性へカーソル・不透明度を一切結び付けないため
-    /// （`crates/pre-styled-ui/src/clipboard.rs` モジュール doc 参照）、
-    /// `cursor: pointer` のまま・フルオパシティのままで無効に見えなかった。
+    /// `secret_clipboard` の `trigger` は `data-disabled` を持つが、pre-styled-ui
+    /// `clipboard` の既定 CSS はこの属性へカーソル・不透明度を結び付けない
+    /// （`crates/pre-styled-ui/src/clipboard.rs` モジュール doc 参照）。
     /// [`LAYOUT_CSS`] が disabled 見た目を上書きすることを固定する。
     #[test]
     fn layout_css_overrides_disabled_clipboard_trigger_appearance() {
