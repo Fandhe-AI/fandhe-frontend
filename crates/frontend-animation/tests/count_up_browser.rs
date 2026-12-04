@@ -100,8 +100,7 @@ async fn start_interpolates_from_zero_to_final_value() {
 
     // `start` は rAF を待たず同期的に開始値を書き込む契約（SSR 最終値の
     // ちらつき対策）。タイマー待ちで途中フレームを覗く判定は負荷次第で
-    // 補間が先に終わり得るため（PR #2580 Bugbot Low 指摘）、同期的な初期
-    // 書き込みだけを決定的に検証する。
+    // 補間が先に終わり得るため、同期的な初期書き込みだけを決定的に検証する。
     assert_eq!(element.text_content().unwrap(), "0");
     assert_eq!(last_value.get(), Some(0.0));
     assert_eq!(self_write_count.get(), 1);
@@ -126,7 +125,7 @@ fn write_final_writes_formatted_value_immediately_and_updates_last_value() {
     assert_eq!(self_write_count.get(), 1);
 }
 
-/// PR #2580 codex-review P1 指摘の回帰テスト: `stat::value_text` の公開
+/// `stat::value_text` の公開
 /// 契約どおり数値テキストの兄弟に `value_unit`（単位 `<span>`）・
 /// `up_indicator`（`<span aria-hidden>`）が並ぶ構成で、書き込みは数値
 /// テキストノードだけを書き換え、子要素を削除しないこと。
@@ -181,7 +180,7 @@ async fn writes_only_number_text_node_and_preserves_sibling_children() {
     assert_eq!(element.text_content().unwrap(), "1,234%▲");
 }
 
-/// PR #2580 codex-review P1 指摘の回帰テスト: 再補間の開始値は表示文字列
+/// 再補間の開始値は表示文字列
 /// の再解析ではなく直近に書き込んだ数値（`last_value`）から得ること。
 /// 桁区切り `.` 書式（"1.234.567"）の途中値 123456 は "123.456" と表示され、
 /// 再解析すると小数 123.456 へ誤解釈される（1/1000 への急落）。

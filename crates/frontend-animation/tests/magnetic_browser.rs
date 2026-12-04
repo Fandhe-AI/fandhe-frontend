@@ -89,8 +89,8 @@ fn write_offset_overwrites_previous_value() {
 /// 実装が実際に適用する CSS と同型、`transition` なし）を設定した要素へ
 /// `write_offset` を適用すると、`transition` が無いため即座に描画へ反映
 /// され、[`rendered_offset`] が [`write_offset`] の値をそのまま返す
-/// （codex-review P1 指摘の是正、イシュー #2550: 「実際の描画上の移動量」
-/// を読む契約の回帰固定。`transition` 途中の値は本テストの対象外——実
+/// （「実際の描画上の移動量」
+/// を読む契約を固定する。`transition` 途中の値は本テストの対象外——実
 /// ブラウザで transition の中間フレームを決定的に捕捉する手段がないため、
 /// ここでは「transition が無い場合は即時反映される」という前提のみを
 /// 固定し、途中値の解析自体は native テスト

@@ -163,7 +163,7 @@ fn measure_reads_actual_bounding_client_rect() {
     div.remove();
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 フォローアップ）: 要素が
+/// 受け入れ条件: 要素が
 /// 元々持っていた inline `transform` は、FLIP 補正の適用中は合成され
 /// （消えず）、収束後は FLIP 補正のみが解除されて元の値へ正確に復元
 /// される（空文字列へは解除されない）。
@@ -187,8 +187,7 @@ async fn play_preserves_and_restores_pre_existing_transform() {
     div.style()
         .set_property("height", "50px")
         .expect("set_property must not fail");
-    // 利用者が FLIP とは無関係に指定していた transform（レビュー指摘対応の
-    // 検証対象）。
+    // 利用者が FLIP とは無関係に指定していた transform（検証対象）。
     div.style()
         .set_property("transform", "rotate(10deg)")
         .expect("set_property must not fail");
@@ -214,14 +213,12 @@ async fn play_preserves_and_restores_pre_existing_transform() {
     // テストは `flip::play` 単体の契約を検証する）。
     let original = flip::OriginalStyle::capture(&div);
 
-    // レビュー指摘対応（イシュー #2518 さらなるフォローアップ）:
     // `OriginalStyle::compose_transform` は CSS クラス由来の `transform`
     // も合成できるよう `getComputedStyle` の解決済み `matrix(...)` を
     // 合成元に使う（`resolve_computed_transform` doc 参照）。このため
     // 合成後の文字列は inline で指定した `"rotate(10deg)"` という
     // リテラルではなく、ブラウザが解決した `matrix(...)` 表現を含む。
-    // 期待値もその実際の computed 値から取得する（テストの弱体化ではなく
-    // 実装済みの契約に合わせた修正: 視覚的な効果は同一）。
+    // 期待値もその実際の computed 値から取得する（視覚的な効果は同一）。
     let expected_computed_transform = web_sys::window()
         .expect("window must exist in browser test environment")
         .get_computed_style(&div)
@@ -267,7 +264,7 @@ async fn play_preserves_and_restores_pre_existing_transform() {
     div.remove();
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 フォローアップ）: 要素が
+/// 受け入れ条件: 要素が
 /// 元々 inline `transform: none` を明示指定していた場合、FLIP 補正へ
 /// 他の `transform` 値と同列に文字列連結すると `"... none"` という無効な
 /// CSS 値になり `set_property` が反映されない（Play が視覚的に無効化
@@ -353,10 +350,9 @@ async fn play_treats_explicit_none_transform_as_identity_and_restores_it_exactly
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正・再設計、イシュー
-/// #2518）: 旧実装（round 2〜3）は Play 中の CSS `transform-origin`
-/// プロパティ自体を元の変形の実際の基準点（既定は要素中心）へ切り替えて
-/// いたが、新設計では合成全体を常に `transform-origin: 0 0` の下で行い、
+/// 受け入れ条件: Play 中の CSS `transform-origin` プロパティは
+/// 元の変形の基準点（既定は要素中心）へ切り替えず、合成全体を常に
+/// `transform-origin: 0 0` の下で行い、
 /// 元の変形の基準点は [`flip::OriginalStyle::compose_transform`] が
 /// `translate(ox, oy) <O> translate(-ox, -oy)` として明示的に埋め込む
 /// （`flip::flip` クレート doc「計測・合成の再設計」節参照）。本テストは
@@ -426,7 +422,7 @@ async fn play_keeps_transform_origin_at_top_left_while_preserving_rotation_cente
     // ブラウザは inline `transform-origin: 0 0` の値をそのままではなく
     // 正規化した `"0px 0px"` として `getPropertyValue` に反映する場合が
     // ある（実測、Chrome）。リテラル一致ではなく「原点が左上（0,0）に
-    // 固定されている」ことを検証する（第 4 ラウンドの契約: 合成全体の
+    // 固定されている」ことを検証する（契約: 合成全体の
     // transform-origin は常に左上に固定する）。
     let origin_during_play = div
         .style()
@@ -481,8 +477,7 @@ fn ensure_fixed_scale_stylesheet(document: &web_sys::Document) {
         .expect("append_child must not fail for a style element");
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 さらなるフォローアップ、
-/// codex-review P1「計測時にスタイルシート由来の transform も除外する」）:
+/// 受け入れ条件（計測時にスタイルシート由来の transform も除外する）:
 /// `remove_property` は inline 宣言しか除去しないため、CSS クラス由来の
 /// `transform`（本テストでは `scale(2)`）は [`flip::measure`] にそのまま
 /// 反映されるが、[`flip::measure_clearing_transform`] は由来を問わず
@@ -560,8 +555,7 @@ async fn measure_clearing_transform_excludes_stylesheet_transform() {
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正・再設計、イシュー
-/// #2518）: 要素が元々持っていた inline `translateX(20px)` は、幅変化に
+/// 受け入れ条件: 要素が元々持っていた inline `translateX(20px)` は、幅変化に
 /// 伴う FLIP のスケール補正へ巻き込まれてはならない。左端固定
 /// （`left: 100px` は幅変化と無関係）で幅だけ 100px→50px に変化する
 /// 場合、Invert 直後（Play 開始直後）の実際の左端は「変更前の並進のみを
@@ -604,8 +598,8 @@ async fn play_does_not_scale_pre_existing_translate_when_width_changes() {
         .append_child(&div)
         .expect("append_child must not fail for a detached div");
 
-    // First は現在の視覚矩形（要素自身の変形込み）を直接測る（新設計、
-    // モジュール doc「計測・合成の再設計」参照。旧実装の
+    // First は現在の視覚矩形（要素自身の変形込み）を直接測る
+    // （モジュール doc「計測・合成の再設計」参照。
     // `measure_clearing_transform` はここでは使わない）。
     let first_visual: Rect = flip::measure(&div);
     // 幅のみを変化させる（左端 `left` は不変）。
@@ -633,12 +627,10 @@ async fn play_does_not_scale_pre_existing_translate_when_width_changes() {
     div.remove();
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 さらなるフォローアップ、
-/// codex-review P1「公開 play API の途中停止でも元のスタイルを復元
-/// する」）: 収束前に [`FlipAnimation::stop`] を呼んだ場合でも、元の
+/// 受け入れ条件（公開 play API の途中停止でも元のスタイルを復元
+/// する）: 収束前に [`FlipAnimation::stop`] を呼んだ場合でも、元の
 /// `transform` へ正確に復元されなければならない（`AnimationLoop::stop`
-/// のみでは rAF が止まるだけで DOM の `transform` は残ってしまう旧実装
-/// の回帰防止）。
+/// のみでは rAF が止まるだけで DOM の `transform` が残ってしまうため）。
 #[wasm_bindgen_test]
 async fn play_stop_before_convergence_restores_original_style() {
     let document = web_sys::window()
@@ -786,8 +778,7 @@ fn ancestor_div_with_transform(
     ancestor
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 さらなるフォローアップ、
-/// codex-review P1「祖先の回転をサイズ補正にも反映する」）: 祖先が
+/// 受け入れ条件（祖先の回転をサイズ補正にも反映する）: 祖先が
 /// 非軸整列変換（`rotate(90deg)`）を持つ場合、`sx`/`sy` を正しく
 /// ローカル座標へ変換できないため [`flip::play`] は再生を省略し、
 /// 即座に元のスタイルへ復元した収束済みハンドルを返す。
@@ -870,8 +861,7 @@ fn ensure_fixed_scale_important_stylesheet(document: &web_sys::Document) {
         .expect("append_child must not fail for a style element");
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 さらなるフォローアップ、
-/// codex-review P1「再生中もスタイルシートの important 宣言を上書きする」）:
+/// 受け入れ条件（再生中もスタイルシートの important 宣言を上書きする）:
 /// スタイルシートに `transform: scale(2) !important` がある要素でも、
 /// Play 中の inline 書き込みは `!important` 付きで行われ、カスケードで
 /// スタイルシート側に負けない（優先度が `"important"` になっている）。
@@ -933,9 +923,8 @@ async fn play_writes_transform_with_important_priority_to_beat_stylesheet() {
     div.remove();
 }
 
-/// 受け入れ条件（レビュー指摘対応、イシュー #2518 さらなるフォローアップ、
-/// codex-review P1「反転した祖先の下では拡縮に伴う原点のずれも補正
-/// する」）: 祖先が `scaleX(-1)`（対角成分が負の反転）を持つ場合、並進
+/// 受け入れ条件（反転した祖先の下では拡縮に伴う原点のずれも補正
+/// する）: 祖先が `scaleX(-1)`（対角成分が負の反転）を持つ場合、並進
 /// のみの逆行列変換ではサイズ変更に伴う原点のずれを補正できないため、
 /// [`flip::play`] は再生を省略し即座に元のスタイルへ復元した収束済み
 /// ハンドルを返す（`is_axis_aligned_linear` doc「対応範囲」参照）。
@@ -1000,16 +989,13 @@ async fn play_skips_animation_under_flipped_ancestor() {
     ancestor.remove();
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正・再設計、イシュー
-/// #2518。テスト (c)）: 要素自身が `rotate(90deg)`（`transform-origin:
+/// 受け入れ条件（テスト (c)）: 要素自身が `rotate(90deg)`（`transform-origin:
 /// 0 0`）を持ち、幅が変化する場合、Invert 直後（Play 開始直後、rAF 未
 /// 実行の時点）の実際の視覚矩形は「変更前の実際の視覚矩形」（回転で
 /// 幅・高さが入れ替わった 50×100px）と一致するはず。100×50px→50×50px
 /// の変化に対し、新設計の計測・合成パイプライン（First/Last **視覚**
 /// 矩形 + Last **layout** 矩形 + [`flip::anchor_correct`]）を経由して
-/// 確認する（round 3 は本シナリオを "<original> <flip>" の文字列順
-/// 検証で固定していたが、新設計は合成の内部構造が変わったため、視覚
-/// 矩形の一致を assert する形へ書き換える）。
+/// 確認する（合成の文字列順ではなく視覚矩形の一致を assert する）。
 #[wasm_bindgen_test]
 async fn play_reproduces_first_rendered_rect_under_own_rotation_with_non_uniform_scale() {
     let document = web_sys::window()
@@ -1065,7 +1051,7 @@ async fn play_reproduces_first_rendered_rect_under_own_rotation_with_non_uniform
     let anim_loop = flip::play(div.clone(), corrected, spring_config, original);
 
     // 変更前（First、幅 100px）に `rotate(90deg)` を適用した実際の表示
-    // 矩形は 50×100px（幅・高さが入れ替わる）。旧実装の誤った合成順は
+    // 矩形は 50×100px（幅・高さが入れ替わる）。誤った合成順は
     // 100×50px を生む（回転後の軸を拡縮してしまうため）。
     let rect_during_play = div.get_bounding_client_rect();
     assert!(
@@ -1083,11 +1069,9 @@ async fn play_reproduces_first_rendered_rect_under_own_rotation_with_non_uniform
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正、イシュー #2518。テスト
-/// (a)）: 要素自身 `scale(2)`・`transform-origin: 0 0` を持ち、サイズは
+/// 受け入れ条件（テスト (a)）: 要素自身 `scale(2)`・`transform-origin: 0 0` を持ち、サイズは
 /// 変化せず `left` のみ変化する場合、Invert 直後の実際の左端は First
-/// （変化前）の左端と一致する（advisor 検証済みの thread 1 相当。
-/// `transform-origin: 0 0` は原点が box の局所原点と一致するため
+/// （変化前）の左端と一致する（`transform-origin: 0 0` は原点が box の局所原点と一致するため
 /// [`flip::anchor_correct`] の補正項が構造的に 0 になるケース、
 /// `flip::anchor_correct` doc「数値例」参照）。
 #[wasm_bindgen_test]
@@ -1162,12 +1146,10 @@ async fn play_reproduces_first_left_edge_under_own_scale_with_origin_at_top_left
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正、イシュー #2518。テスト
-/// (b)）: 要素自身 `scale(2)`・既定原点（中心）を持ち、幅が
+/// 受け入れ条件（テスト (b)）: 要素自身 `scale(2)`・既定原点（中心）を持ち、幅が
 /// 100px→50px に変化する場合、Invert 直後の実際の左端は First（変化前）
 /// の左端 -50px と一致する（`flip::anchor_correct` doc の数値例と同一
-/// シナリオ。第 2〜3 ラウンドはこのケースで収束しなかった、イシュー
-/// #2518 の codex-review 第 4 ラウンド指摘の再現ケース）。
+/// シナリオ）。
 #[wasm_bindgen_test]
 async fn play_reproduces_first_left_edge_under_own_scale_with_center_origin_on_resize() {
     let document = web_sys::window()
@@ -1262,8 +1244,7 @@ fn ensure_fixed_scale_resize_stylesheet(document: &web_sys::Document) {
         .expect("append_child must not fail for a style element");
 }
 
-/// 受け入れ条件（codex-review 第 4 ラウンド是正、イシュー #2518。テスト
-/// (d)）: 要素自身の変形がスタイルシート（CSS クラス）由来
+/// 受け入れ条件（テスト (d)）: 要素自身の変形がスタイルシート（CSS クラス）由来
 /// （`transform: scale(2)`、既定中心原点）でも inline 由来と同じ契約
 /// （幅変化時の Invert 直後の左端一致）が成り立つ
 /// （[`flip::OriginalStyle::capture`] の `resolve_computed_transform`/
@@ -1340,7 +1321,7 @@ async fn play_reproduces_first_left_edge_under_stylesheet_scale_on_resize() {
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 5 ラウンド是正、イシュー #2518）: 対象
+/// 受け入れ条件: 対象
 /// 要素に `transition: transform 300ms` があっても、計測・再生中は
 /// `transition` を `none` へ強制し、収束後は元の `transition` 宣言へ
 /// 正確に復元する（[`OriginalStyle::restore`] doc 参照）。
@@ -1390,12 +1371,11 @@ async fn play_suppresses_existing_transition_during_play_and_restores_it() {
         * 1000.0;
     let anim_loop = flip::play(div.clone(), delta, spring_config, original);
 
-    // codex-review 第 7 ラウンド是正（イシュー #2518。P1「抑止を
-    // transform / transform-origin に限定する」）: 抑止は
+    // 抑止は `transform / transform-origin` に限定する:
     // `transition-property` の末尾へ `transform, transform-origin` を
     // **追加**し、対応する `duration`/`delay` を `0s, 0s` へ指定する
-    // 方式へ変更した（既存の項目は変更しない、`compute_transition_
-    // suppression` doc 参照）。CSS の「同じプロパティが複数回現れたら
+    // （既存の項目は変更しない、
+    // `compute_transition_suppression` doc 参照）。CSS の「同じプロパティが複数回現れたら
     // 最後が勝つ」規則により、末尾に追加した `transform` エントリの
     // `0s` が実効の duration/delay になる。リストの正確な項目数・区切り
     // 表記はブラウザの CSSOM シリアライズ実装依存であるため、末尾に
@@ -1452,8 +1432,7 @@ async fn play_suppresses_existing_transition_during_play_and_restores_it() {
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 6 ラウンド是正、イシュー #2518。P1
-/// 「FLIP と無関係な進行中の遷移をキャンセルしない」）: 対象行の
+/// 受け入れ条件（FLIP と無関係な進行中の遷移をキャンセルしない）: 対象行の
 /// layout 計測（`measure_clearing_transform`）が走っても、同時に
 /// `opacity` で進行中の別の CSS transition はキャンセルされず、
 /// フェード完了まで継続する。
@@ -1534,8 +1513,7 @@ async fn measure_clearing_transform_does_not_cancel_unrelated_opacity_transition
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 6 ラウンド是正、イシュー #2518。P1
-/// 「変形の復元を確定してから transition を戻す」）: 要素自身が
+/// 受け入れ条件（変形の復元を確定してから transition を戻す）: 要素自身が
 /// `transform: scale(2); transition: transform 300ms` を持つ場合、
 /// `measure_clearing_transform` で layout 矩形を計測した直後、computed
 /// transform は即座に `scale(2)`（`matrix(2, 0, 0, 2, 0, 0)`）へ戻って
@@ -1594,8 +1572,7 @@ async fn measure_clearing_transform_restores_own_scale_instantly_despite_transit
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 7 ラウンド是正、イシュー #2518。P1
-/// 「抑止を transform / transform-origin に限定する」）: 要素が
+/// 受け入れ条件（抑止を transform / transform-origin に限定する）: 要素が
 /// `transition: opacity 300ms, transform 300ms` を持つ場合、FLIP の
 /// 計測・再生中（[`play`]）に `opacity` を変えても、その遷移は
 /// `transform`/`transform-origin` に限定された抑止の影響を受けず引き続き
@@ -1694,8 +1671,7 @@ async fn play_does_not_affect_unrelated_opacity_transition_while_suppressing_own
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 5 ラウンド是正、イシュー #2518。
-/// 契約絞り込み）: 要素自身が 3D 変形（`matrix3d(...)` として算出
+/// 受け入れ条件（契約絞り込み）: 要素自身が 3D 変形（`matrix3d(...)` として算出
 /// される `rotateY`）を持つ場合、`play` は再生自体を省略し即座に元の
 /// スタイルへ復元した収束済みハンドルを返す（`OriginalStyle::
 /// unsupported`・`is_matrix3d` の rustdoc 参照。2D 専用の計測・合成
@@ -1776,8 +1752,7 @@ async fn play_skips_animation_for_own_3d_transform() {
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 5 ラウンド是正、イシュー #2518。
-/// 契約絞り込み）: 要素自身が独立した CSS 変形プロパティ（`scale`）を
+/// 受け入れ条件（契約絞り込み）: 要素自身が独立した CSS 変形プロパティ（`scale`）を
 /// 持つ場合、`play` は再生自体を省略する（`has_independent_transform_
 /// property` の rustdoc 参照。`transform` プロパティだけを読む
 /// `resolve_computed_transform`/合成では `scale` の効果を捕捉できない
@@ -1844,8 +1819,7 @@ async fn play_skips_animation_for_own_independent_scale_property() {
     div.remove();
 }
 
-/// 受け入れ条件（codex-review 第 5 ラウンド是正、イシュー #2518。
-/// 契約絞り込み）: 祖先が独立した CSS 変形プロパティ（`scale`）を
+/// 受け入れ条件（契約絞り込み）: 祖先が独立した CSS 変形プロパティ（`scale`）を
 /// 持つ場合、`play` は再生自体を省略する（`ancestor_linear_matrix` が
 /// `None` を返す経路、`has_independent_transform_property` の rustdoc
 /// 参照）。
@@ -1919,8 +1893,7 @@ async fn play_skips_animation_under_ancestor_independent_scale_property() {
     ancestor.remove();
 }
 
-/// 受け入れ条件（codex-review 第 8 ラウンド是正、イシュー #2518。
-/// 契約絞り込み）: 祖先が CSS `zoom`（恒等以外の値）を持つ場合、`play`
+/// 受け入れ条件（契約絞り込み）: 祖先が CSS `zoom`（恒等以外の値）を持つ場合、`play`
 /// は再生自体を省略する（`ancestor_linear_matrix` が `None` を返す
 /// 経路、`is_non_identity_zoom` の rustdoc 参照）。並べ替え相当の delta
 /// を渡しても補正 transform は一切書かれず、要素は即座に Last 状態
@@ -1999,8 +1972,7 @@ async fn play_skips_animation_under_ancestor_zoom() {
     ancestor.remove();
 }
 
-/// 受け入れ条件（codex-review 第 9 ラウンド是正、イシュー #2518。P1
-/// 「transform-box の参照原点を補正に反映する」）: 要素が
+/// 受け入れ条件（transform-box の参照原点を補正に反映する）: 要素が
 /// `transform-box: content-box; padding: 20px`（既定の `border-box`
 /// ではない基準ボックス）を持つ場合でも、`play` が書き込む
 /// `transform-origin: 0 0` は border-box 左上を指すよう
@@ -2083,8 +2055,7 @@ async fn play_reproduces_first_left_edge_under_content_box_transform_box_on_resi
     div.remove();
 }
 
-/// 受け入れ条件（Bugbot 指摘対応、codex-review 第 10 ラウンド、イシュー
-/// #2518。「own-transform origin ignores forced box」）: 要素自身が
+/// 受け入れ条件（own-transform origin ignores forced box）: 要素自身が
 /// `transform-box: content-box; transform: scale(2); transform-origin:
 /// 0 0`（border-box とは異なる基準ボックス）を持つ場合でも、
 /// `OriginalStyle::capture` が `resolved_origin_px` を `transform-box:

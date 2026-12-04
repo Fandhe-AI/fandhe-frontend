@@ -138,7 +138,7 @@ fn insert_exit_ghost_is_none_when_element_still_connected() {
 
 #[wasm_bindgen_test]
 fn insert_exit_ghost_is_none_when_key_still_present_despite_disconnection() {
-    // codex-review 指摘の回帰（イシュー #2544）: 同じキーの行のタグ変更等
+    // 同じキーの行のタグ変更等
     // で旧要素が DOM から切り離されても、更新後のキー集合に当該キーが
     // 残っている（`key_still_present: true`）場合は実際の `Remove` では
     // ないためゴースト化しない。
@@ -164,7 +164,7 @@ fn insert_exit_ghost_is_none_when_key_still_present_despite_disconnection() {
 
 #[wasm_bindgen_test]
 fn insert_exit_ghost_disables_form_controls_in_self_and_descendants() {
-    // codex-review 指摘の回帰（イシュー #2544）: `inert`/`aria-hidden` は
+    // `inert`/`aria-hidden` は
     // フォーム送信データの構築規則（HTML Standard）からの除外条件では
     // ないため、退場ゴースト内の入力欄を `disabled` にして送信・制約
     // 検証の対象から明示的に外す。
@@ -201,8 +201,8 @@ fn insert_exit_ghost_disables_form_controls_in_self_and_descendants() {
 /// フォーム内リストの退場ゴーストは `fieldset` ごと `disabled` になり、
 /// `required` 未入力のゴーストが `form.checkValidity()` を偽にせず、
 /// `new FormData(form)` の同名エントリが残存行の 1 件のままであること
-/// （PR #2582 codex-review P1、`ticker_browser.rs::
-/// ensure_copies_disables_form_controls_in_clones` と同型）。
+/// （`ticker_browser.rs::ensure_copies_disables_form_controls_in_clones`
+/// と同型）。
 #[wasm_bindgen_test]
 fn insert_exit_ghost_excludes_ghost_from_submission_and_validation() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -252,12 +252,11 @@ fn insert_exit_ghost_excludes_ghost_from_submission_and_validation() {
 
 #[wasm_bindgen_test]
 fn insert_exit_ghost_isolates_radio_from_original_group() {
-    // codex-review 指摘の回帰（イシュー #2544、PR #2585 レビュー）:
     // 選択済み radio A の行を削除し、同じ更新で同一 name の radio B を
     // 選択すると、A をゴーストとして再挿入する際に「checkedness が true
     // の要素がツリーへ挿入されると同じグループの他要素の checkedness を
     // false にする」という HTML Standard の同期規則が発火し、B の選択が
-    // 意図せず解除されていた。`disabled` はグループ membership からの
+    // 意図せず解除され得る。`disabled` はグループ membership からの
     // 除外条件ではないため、`name` 属性の除去でグループ自体から隔離する。
     let document = web_sys::window().unwrap().document().unwrap();
     let container = create_container(&document, "presence-root-9");

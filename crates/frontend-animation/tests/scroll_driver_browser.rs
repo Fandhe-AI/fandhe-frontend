@@ -1,4 +1,4 @@
-//! `fandhe_frontend_animation::scroll_driver`（イシュー #2521、親 `#2499`）の
+//! `fandhe_frontend_animation::scroll_driver` の
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! native テスト（`crates/frontend-animation/src/scroll_driver.rs` の
@@ -198,8 +198,7 @@ async fn update_element_progress_uses_body_as_container_when_html_overflow_does_
     // コンテナになり得る（例: `html { overflow: hidden } body { height:
     // 300px; overflow-y: auto }`）。`find_scroll_container` はこの構成で
     // `<body>` を無条件除外せず通常のスクロールコンテナ候補として扱う
-    // 必要があり、本テストはそれを実ブラウザで確認する
-    // （codex-review P1 是正、PR #2557）。
+    // 必要があり、本テストはそれを実ブラウザで確認する。
     let window = web_sys::window().expect("window must exist in browser test environment");
     let document = window.document().expect("document must exist");
     let document_element = document
@@ -285,13 +284,13 @@ async fn update_element_progress_uses_body_as_container_when_html_overflow_does_
 
 #[wasm_bindgen_test]
 async fn update_element_progress_holds_steady_inside_non_overflowing_hidden_container() {
-    // codex-review P1 是正（PR #2557）の再現テスト: 高さ 300px の
+    // 再現テスト: 高さ 300px の
     // `overflow: hidden` コンテナに、収まりきる高さ 100px の対象要素を
     // 配置する。コンテナ自体は溢れていない（`scrollHeight ==
     // clientHeight`）ため、`is_scroll_container` が `scrollHeight >
-    // clientHeight` を必須条件にしていた旧実装ではこのコンテナを
+    // clientHeight` を必須条件にするとこのコンテナを
     // 「スクロールコンテナではない」として読み飛ばし、より外側の
-    // `window` を基準に進捗を計算してしまっていた（ページ全体スクロール
+    // `window` を基準に進捗を計算してしまう（ページ全体スクロール
     // で進捗が 0 → 1 へ変化する誤り）。
     //
     // ネイティブ `animation-timeline: view()` は overflow 特性のみで
@@ -420,8 +419,7 @@ async fn update_element_progress_for_range_cover_lags_behind_entry() {
     // headless Chrome の既定ウィンドウ高が非常に小さい（実測 400〜440px
     // 程度）環境では、`target_el` を末尾要素のまま `scroll_y` を計算すると
     // ブラウザの最大スクロール量（`document.scrollHeight - viewport_height`）
-    // を超えてクランプされ、期待した `rect_top` に到達できない（codex-review
-    // 起因の browser test 失敗調査で判明、PR #2563）。`target_el` の後ろに
+    // を超えてクランプされ、期待した `rect_top` に到達できない。`target_el` の後ろに
     // 十分な余白（`SPACER_AFTER_HEIGHT`）を追加し、どのビューポート高でも
     // クランプが起きないだけの最大スクロール量を確保する。
     const SPACER_AFTER_HEIGHT: f64 = 2000.0;
@@ -500,7 +498,7 @@ async fn update_element_progress_for_range_cover_lags_behind_entry() {
     spacer_after.remove();
 }
 
-/// codex-review P1 是正（PR #2563）の回帰テスト: `SlotRecipe::parallax`
+/// `SlotRecipe::parallax`
 /// フォールバックと同型の `translate` 宣言（[`SCROLL_PROGRESS_PROPERTY`]
 /// を読んで自身へ適用する `<style>` ルール）を持つ要素に対し、同一スクロール
 /// 位置で複数回 [`update_element_progress`] を呼んでも書き込まれる
@@ -523,10 +521,9 @@ async fn update_element_progress_is_stable_despite_self_applied_translate() {
     const TARGET_HEIGHT: f64 = 200.0;
     const SPACER_HEIGHT: f64 = 3000.0;
     // headless Chrome の既定ウィンドウ高が非常に小さい（実測 400〜440px
-    // 程度）環境では、固定スクロール量（旧実装は 2900px 固定）が
+    // 程度）環境では、固定スクロール量（2900px 等）が
     // ブラウザの最大スクロール量を超えてクランプされ、期待した中間値の
-    // `rect_top`（延いては非退化の progress）に到達できない（codex-review
-    // 起因の browser test 失敗調査で判明、PR #2563）。ビューポート高から
+    // `rect_top`（延いては非退化の progress）に到達できない。ビューポート高から
     // 逆算した `rect_top`（`viewport_height - TARGET_HEIGHT / 2.0`、常に
     // `compute_progress` を厳密に 0.5 にする値）を使い、末尾要素の後ろに
     // 十分な余白（`SPACER_AFTER_HEIGHT`）を追加してどのビューポート高でも
@@ -633,10 +630,10 @@ async fn update_element_progress_is_stable_despite_self_applied_translate() {
     style_el.remove();
 }
 
-/// codex-review P1 是正（PR #2563）の回帰テスト: `position: sticky` で
+/// `position: sticky` で
 /// ピン留めされた要素は `getBoundingClientRect().top` が一定値に張り付く
-/// ため、是正前は [`ProgressRange::Contain`] の progress がスクロールを
-/// 続けても変化しなかった。是正後は `measure_untransformed_rect` が計測
+/// ため、そのままでは [`ProgressRange::Contain`] の progress がスクロールを
+/// 続けても変化しない。`measure_untransformed_rect` が計測
 /// 直前に `position` を一時的に `static` へ戻すため、ピン留め中も
 /// スクロール位置に連動して progress が変化し続けることを固定する。
 #[wasm_bindgen_test]
@@ -709,8 +706,7 @@ async fn update_element_progress_for_range_contain_advances_while_position_stick
     spacer_after.remove();
 }
 
-/// codex-review P1 是正（PR #2563、threadId `PRRT_kwDOTarxgc6iSxSB`）の
-/// 回帰テスト: `position: sticky` をスタイルシート側で `!important` 付き
+/// `position: sticky` をスタイルシート側で `!important` 付き
 /// で宣言している場合、通常優先度のインライン `position: static` 上書き
 /// では効かず（`!important` はインラインスタイルの詳細度より優先される
 /// CSS の仕様）、[`update_element_progress_for_range_contain_advances_while_position_sticky`]
@@ -802,8 +798,7 @@ async fn update_element_progress_for_range_contain_advances_with_important_stick
     style_el.remove();
 }
 
-/// codex-review P1 是正（PR #2563、threadId `PRRT_kwDOTarxgc6iSxSL`）の
-/// 回帰テスト: [`update_element_progress_is_stable_despite_self_applied_translate`]
+/// [`update_element_progress_is_stable_despite_self_applied_translate`]
 /// と同型のフィードバックループ検証に、`SlotRecipe::parallax` の実際の
 /// フォールバック CSS が伴わせる `transition`（例:
 /// `transition: translate 200ms`）を追加する。是正前は計測直前の
@@ -919,8 +914,7 @@ async fn update_element_progress_is_stable_despite_self_applied_translate_with_t
     style_el.remove();
 }
 
-/// codex-review P1 是正（PR #2563、threadId `PRRT_kwDOTarxgc6iTLtH`）の
-/// 回帰テスト: 要素が `transition` **shorthand ではなく**
+/// 要素が `transition` **shorthand ではなく**
 /// `transition-duration` のような **longhand** をインラインスタイルで
 /// 個別に持つ場合、[`update_element_progress`] の一時上書き・復元が
 /// その longhand 宣言を恒久的に消してしまわないことを検証する。
@@ -984,8 +978,7 @@ async fn update_element_progress_preserves_inline_transition_duration_longhand()
     target_el.remove();
 }
 
-/// codex-review P1 是正（PR #2563、threadId `PRRT_kwDOTarxgc6iTdew`）の
-/// 回帰テスト: `measure_untransformed_rect` が変形（`translate`）の復元と
+/// `measure_untransformed_rect` が変形（`translate`）の復元と
 /// `transition-duration`/`transition-delay` の復元を同一のスタイル変化
 /// イベントへ束ねてしまうと、計測直前に確定した `none` から復元値への
 /// 変化が（有効時間が復元済みの正の値で評価されるため）新たな遷移として
@@ -1048,8 +1041,7 @@ async fn update_element_progress_does_not_restart_transition_on_restore() {
     target_el.remove();
 }
 
-/// codex-review P1 是正（PR #2563、threadId `PRRT_kwDOTarxgc6iTde2`）の
-/// 回帰テスト: `measure_untransformed_rect` が計測対象の変形
+/// `measure_untransformed_rect` が計測対象の変形
 /// （`translate`/`scale`/`position`）以外のプロパティ（ここでは `opacity`）
 /// の実行中の遷移まで一時的にキャンセルしないことを検証する。
 ///
