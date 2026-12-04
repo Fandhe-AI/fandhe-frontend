@@ -1,99 +1,82 @@
-//! `gallery-carousel` block（イシュー #2777。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」/ Phase 親 #2738「マーケティング A」
-//! 配下、対応表 ID R0510（基準形）/ R0511（lg で 2 枚同時表示）/
-//! R0512（lg で 3 枚同時表示）/ R0502（次の画像の端を半透明で覗かせる）の
-//! 4 件を構造の参照元とする合成例。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）。
+//! `gallery-carousel` block（対応表 ID R0510（基準形）/ R0511（lg で 2 枚
+//! 同時表示）/ R0512（lg で 3 枚同時表示）/ R0502（次の画像の端を半透明で
+//! 覗かせる）の 4 件を構造の参照元とする合成例。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
+//! §9 と同じライセンス上の転記制限）。）
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `carousel` / `image` / `button` の 6 部品
-//! に加え、[`chevron`] の前後トリガーが空ボタンにならないよう `icon` も
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する。
-//! 「原案差分メモ」節に採用理由を記載）。
+//! `badge` / `heading` / `text` / `carousel` / `image` / `button` の 6 部品に
+//! 加え、[`chevron`] の前後トリガーが空ボタンにならないよう `icon` も合成する
+//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する。「原案差分メモ」節に採用理由を記載）。
 //!
 //! # レイアウト構造（`## Demo` 見出しに続く 4 インスタンス）
 //!
-//! 見出しブロック（タグライン `badge` + セクション見出し `heading H3` +
-//! リード文 `text` + 基準形にのみ添える `button`）の下に、`carousel` を
-//! 「prev-trigger | 画像表示領域 | next-trigger」の横一列で配置する
-//! （headless `control` パーツが 3 要素を束ねる）。画像表示領域は
-//! `.blocks-gallery-carousel-viewport`（`min-width: 0; overflow: hidden`）で
-//! クリップした静止領域とし、その内側で headless `item-group` が
-//! `carousel::item`（各 [`image::image`]）を横一列に並べる。無 JS の静的
-//! 表示のため、`--fandhe-carousel-index` は既定値 `0`（headless `item_group`
-//! 自由関数は `style` を出力しない）にフォールバックし、常に 1 枚目が
-//! 選択済みの状態で描画される。無 JS のためスライド送りを実際には配線
-//! できず、操作可能に見えるボタンが動作しないと誤解を招く
-//! （レビュー指摘 P1）ため、`prev-trigger`・`next-trigger`・`indicator`
-//! はいずれもネイティブ `disabled` + `data-disabled`（`indicator` は
-//! ネイティブ `disabled` のみ、headless-ui にモジュールレベルの
-//! `data-disabled` 出力はない）を伴い、常時操作不能な状態で描画される
-//! （[`gallery`] 関数 doc 参照）。
+//! 見出しブロック（タグライン `badge` + セクション見出し `heading H3` + リード文
+//! `text` + 基準形にのみ添える `button`）の下に、`carousel` を「prev-trigger |
+//! 画像表示領域 | next-trigger」の横一列で配置する（headless `control` が 3 要素を
+//! 束ねる）。画像表示領域は `.blocks-gallery-carousel-viewport`
+//! （`min-width: 0; overflow: hidden`）でクリップし、内側で headless `item-group` が
+//! `carousel::item`（各 [`image::image`]）を横一列に並べる。無 JS のため
+//! `--fandhe-carousel-index` は既定値 `0`（headless `item_group` は `style` を出力
+//! しない）で、常に 1 枚目が選択済みで描画される。スライド送りは配線できず、
+//! 操作可能に見えるボタンは誤解を招くため、`prev-trigger`・`next-trigger`・
+//! `indicator` はネイティブ `disabled` + `data-disabled`（`indicator` はネイティブ
+//! `disabled` のみ、headless-ui にモジュールレベルの `data-disabled` 出力はない）を
+//! 伴い常時操作不能で描画される（[`gallery`] 関数 doc 参照）。
 //!
 //! # 4 形の差分（集約元の対応表 ID を並記する理由）
 //!
-//! 静的な docs サイトのため、実際にドラッグ・クリックで送る挙動は
-//! 示せない（`crate::blocks` モジュール doc「静的表示」節）。代わりに
-//! `--fandhe-carousel-item-basis`（[`fandhe_frontend_pre_styled_ui::carousel`]
-//! が新設した CSS カスタムプロパティ）の値を変えた 4 インスタンスを並べ、
-//! 見た目の差分だけで挙動の違いを読み取れるようにする:
+//! 静的な docs サイトではドラッグ・クリックで送る挙動を示せない
+//! （`crate::blocks` モジュール doc「静的表示」節）。代わりに
+//! `--fandhe-carousel-item-basis`（[`fandhe_frontend_pre_styled_ui::carousel`] の
+//! CSS カスタムプロパティ）の値を変えた 4 インスタンスを並べる:
 //!
-//! - **A 基準形（R0510）**: `per-view` 属性値 `"1"`。既定の `basis: 100%`
-//!   のまま、1 枚だけ表示する。
-//! - **B lg で 2 枚同時表示（R0511）**: `per-view` 属性値 `"2"`。
-//!   `>= 64rem`（[`LAYOUT_CSS`] 参照）で `basis: 50%` へ切り替える。
-//! - **C lg で 3 枚同時表示（R0512）**: `per-view` 属性値 `"3"`。
-//!   `>= 64rem` で `basis: 33.3333%` へ切り替える。
-//! - **D 次の画像の端を半透明で覗かせる（R0502）**: `peek` 属性を持ち、
-//!   `basis: 83.3333%` に固定して次スライドの端を常時のぞかせる。
-//!   2 枚目（`index == 1`）のスライドにのみ `data-blocks-gallery-carousel-
-//!   dim` を付与し `opacity` を下げる近似で「半透明」を表現する（実際の
-//!   Embla 実装のような連続的なフェードは行わない、既知の近似）。
+//! - **A 基準形（R0510）**: `per-view` 属性値 `"1"`。既定の `basis: 100%` で 1 枚表示。
+//! - **B lg で 2 枚同時表示（R0511）**: `per-view` `"2"`。`>= 64rem`（[`LAYOUT_CSS`]
+//!   参照）で `basis: 50%`。
+//! - **C lg で 3 枚同時表示（R0512）**: `per-view` `"3"`。`>= 64rem` で `basis: 33.3333%`。
+//! - **D 次の画像の端を半透明で覗かせる（R0502）**: `peek` 属性を持ち
+//!   `basis: 83.3333%` に固定。2 枚目（`index == 1`）のみ
+//!   `data-blocks-gallery-carousel-dim` を付与し `opacity` を下げて「半透明」を
+//!   近似する（Embla のような連続的なフェードは行わない、既知の近似）。
 //!
 //! # 前後ボタンを画像の外側へ配置する理由
 //!
-//! 参照元は前後ボタンを画像の上に重ねて配置するが、本 block は
-//! `headless::carousel::control` が元々持つ横並びコンテナ構造をそのまま
-//! 使い、`prev-trigger | viewport | next-trigger` を単純な `flex` 横並びに
-//! する（イシュー本文の明示要件「前/次ボタンは画像の外側に置き、
-//! カルーセルと横並びにする」）。画像へオーバーレイする絶対配置は行わない。
+//! 参照元は前後ボタンを画像に重ねるが、本 block は `headless::carousel::control` の
+//! 横並びコンテナ構造をそのまま使い `prev-trigger | viewport | next-trigger` を
+//! `flex` 横並びにする（要件: 「前/次ボタンは画像の外側に置き、カルーセルと
+//! 横並びにする」）。画像へのオーバーレイ絶対配置は行わない。
 //!
 //! # `chevron` アイコンと `icon` 部品の採用理由
 //!
-//! `prev_trigger`/`next_trigger` は子要素を渡さないと見た目が空の
-//! ボタンになる。参照元の SVG path はコピーせず、
-//! `feature_split_image::geo_icon` と同型の単純な山形アイコンを自前の
-//! `d` で描く。トリガー自身が `aria-label` を持つため、アイコンは装飾
-//! 扱い（`IconProps::default()` の `label: None` により `aria-hidden`）。
-//! これにより使用部品が [`BLOCK`] の `parts` で 7 種（イシュー本文記載の
-//! 6 部品 + Icon）になる。
+//! `prev_trigger`/`next_trigger` は子要素なしだと空ボタンになる。参照元の SVG path は
+//! コピーせず、`feature_split_image::geo_icon` と同型の山形アイコンを自前の `d` で
+//! 描く。トリガー自身が `aria-label` を持つためアイコンは装飾扱い
+//! （`IconProps::default()` の `label: None` により `aria-hidden`）。これにより
+//! [`BLOCK`] の `parts` は 7 種（基本の 6 部品 + Icon）になる。
 //!
 //! # `id`/`aria-labelledby` を出力しない理由
 //!
 //! [`carousel::root`] の `label` 引数は `aria-label` を直接出力するため
-//! `id`/`aria-labelledby` の紐付けを必要としない。複数インスタンス
-//! （4 形）を 1 ページに置いても id 重複が起きない
-//! （`changelog_timeline`/`comparison_feature_rows` と同じ判断）。
+//! `id`/`aria-labelledby` の紐付けが不要で、4 インスタンスを 1 ページに置いても
+//! id 重複が起きない（`changelog_timeline`/`comparison_feature_rows` と同じ判断）。
 //!
 //! # スライド間の余白を `item` の padding で表現する理由
 //!
-//! [`fandhe_frontend_pre_styled_ui::carousel`] の recipe は
-//! スライド間の gap を意図的に持たない（`translateX` の百分率計算が
-//! 崩れるため、モジュール doc「参考サイト基準への調整」節参照）。本 block
-//! では `item` slot 自身に `box-sizing: border-box` + `padding-inline` を
-//! 与えることで、`flex-basis` に含まれる形で見た目の余白を作る
+//! [`fandhe_frontend_pre_styled_ui::carousel`] の recipe はスライド間の gap を
+//! 意図的に持たない（`translateX` の百分率計算が崩れるため、モジュール doc
+//! 「参考サイト基準への調整」節参照）。`item` slot 自身に `box-sizing: border-box` +
+//! `padding-inline` を与え、`flex-basis` に含まれる形で余白を作る
 //! （[`LAYOUT_CSS`] 参照。`flex-basis` の幾何計算自体は変更しない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。画像は [`dummy_assets`] のビルド時生成 SVG（相対パス）のみを
-//! 使い、`data:` URI・外部 URL は使わない。文言はすべて架空のもの
-//! （実在の企業名・人名・PII を含まない）。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。画像は
+//! [`dummy_assets`] のビルド時生成 SVG（相対パス）のみで、`data:` URI・外部 URL は
+//! 使わない。文言はすべて架空（実在の企業名・人名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -496,18 +479,16 @@ pub const BLOCK: Block = Block {
 /// per-view/peek に応じた `--fandhe-carousel-item-basis` 切り替えを担う
 /// （モジュール doc「4 形の差分」「スライド間の余白」節参照）。
 ///
-/// レビュー指摘対応（P1）: `[data-part="indicator"]:disabled` の減光規則
-/// を追加する。[`fandhe_frontend_pre_styled_ui::carousel`] は
+/// `[data-part="indicator"]:disabled` の減光規則を持つ。
+/// [`fandhe_frontend_pre_styled_ui::carousel`] は
 /// `prev-trigger`/`next-trigger` の `[data-disabled]` 減光（canonical
 /// `disabled_declarations()`）は持つが `indicator` 分は持たない
 /// （pre-styled-ui 側は zag.js 同様 indicator に disabled 概念を
 /// 持ち込まない設計のため）。本 block は `indicator` へネイティブ
 /// `disabled` を独自付与する（[`gallery`] 関数 doc 参照）ため、対応する
-/// 見た目の減光は block 固有 CSS 側で補う（pre-styled-ui 側の変更は
-/// 本 PR のスコープ外）。
+/// 見た目の減光は block 固有 CSS 側で補う。
 ///
-/// レビュー指摘対応（Bugbot Medium、PR #3215 再指摘）: `blocks.css` は
-/// 全 block の CSS を連結するため、`[data-scope="carousel"]
+/// `blocks.css` は全 block の CSS を連結するため、`[data-scope="carousel"]
 /// [data-part="indicator"]:disabled` のように block 固有クラスで
 /// スコープしないセレクタは、同じ `carousel` headless パーツを使う
 /// 兄弟 block（例: 他の Gallery block）の disabled indicator にも
@@ -575,9 +556,8 @@ mod tests {
 
     /// 各インスタンスで index 0（1 枚目）のみが選択済み（`data-current`）
     /// で、対応する 1 個の indicator のみが `aria-current` を持つこと
-    /// （静的表示の不変条件。レビュー指摘対応（Codex P1、PR #3215
-    /// 再指摘）: B/C 形〔lg で 2/3 枚同時表示〕でも「現在位置」は 1 箇所
-    /// 固定にする、`gallery`/`slide` 関数 doc 参照）。
+    /// （静的表示の不変条件。B/C 形〔lg で 2/3 枚同時表示〕でも「現在位置」
+    /// は 1 箇所固定にする、`gallery`/`slide` 関数 doc 参照）。
     ///
     /// 内訳: `data-current` は item + indicator の合計で 4 インスタンス
     /// × (1+1) = 8 件。`aria-current="true"` は indicator のみが出力する
@@ -589,9 +569,8 @@ mod tests {
         assert_eq!(html.matches("aria-current=\"true\"").count(), 4);
     }
 
-    /// index 0（1 枚目）にのみ `data-inview` が付与されること（レビュー
-    /// 指摘対応、Codex P1、PR #3215 再指摘: B/C 形の複数枚同時表示は
-    /// `>= 64rem` の CSS でのみ有効で、それ未満の画面幅では実際には
+    /// index 0（1 枚目）にのみ `data-inview` が付与されること（B/C 形の
+    /// 複数枚同時表示は `>= 64rem` の CSS でのみ有効で、それ未満の画面幅では実際には
     /// 1 枚しか見えていない。無 JS の静的 SSR は画面幅で属性を
     /// 出し分けられないため、「表示中」を示す属性は常に 1 箇所固定に
     /// する。`data-inview` は item のみが出力するため 4 インスタンス
@@ -609,15 +588,15 @@ mod tests {
         let html = render(&demo());
         assert_eq!(html.matches("aria-label=\"前の画像\"").count(), 4);
         // `data-disabled` は prev-trigger・next-trigger の 2 パーツ ×
-        // 4 インスタンス分（レビュー指摘 P1: 静的デモのため next-trigger
-        // も常時無効化する、`gallery` 関数 doc 参照）+ 基準形の CTA
-        // `button` 1（レビュー指摘 P1: PR #3215 再指摘、`header` 関数
+        // 4 インスタンス分（静的デモのため next-trigger も常時無効化する、
+        // `gallery` 関数 doc 参照）+ 基準形の CTA
+        // `button` 1（`header` 関数
         // doc 参照。`button::button` は `disabled: true` で
         // `data-disabled` も併せて出力する）の合計 9 件。
         assert_eq!(html.matches("data-disabled").count(), 9);
     }
 
-    /// レビュー指摘対応（P1）: 無 JS の静的デモでは next-trigger・
+    /// 無 JS の静的デモでは next-trigger・
     /// indicator を操作可能に見せてはならないため、`next-trigger` も
     /// prev-trigger と同様に無効化され、全 `indicator` にネイティブ
     /// `disabled` が付与されること。
@@ -633,7 +612,7 @@ mod tests {
             total_indicators
         );
         // ネイティブ `disabled=""` は prev-trigger 4 + next-trigger 4 +
-        // indicator 24 + 基準形の CTA `button` 1（レビュー指摘 P1: 遷移先
+        // indicator 24 + 基準形の CTA `button` 1（遷移先
         // もクリック処理も持たない CTA を操作可能に見せない、`header`
         // 関数 doc 参照）の合計 33 件出力される（headless-ui は indicator
         // に `data-disabled` を出力しない設計のため、`data-disabled` の
@@ -701,8 +680,8 @@ mod tests {
     }
 
     /// レイアウト用ルート class（`.blocks-gallery-carousel-layout`）が
-    /// `demo_class`（`blocks-gallery-carousel`）と異なること（既存 block と
-    /// 同じ Bugbot 教訓: デモ枠と配置レイアウトの class を分離する）。
+    /// `demo_class`（`blocks-gallery-carousel`）と異なること（デモ枠と
+    /// 配置レイアウトの class を分離する）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         assert_ne!(BLOCK.demo_class, "blocks-gallery-carousel-layout");

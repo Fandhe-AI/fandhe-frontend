@@ -1,10 +1,7 @@
-//! `header-mega-menu` block（親トラッキング #2857、対応表 ID R0984 を主参照
-//! とする合成例。前半 #2858 で骨格・全幅パネルを実装し、本イシュー #2859
-//! （後半）で補助 CTA 帯・狭幅（メニュー展開時）状態の並記を仕上げる）。
-//! 幅を制限したバー（ブランド / ナビ / アクション）の下に、ヘッダー全幅
-//! まで広がるメガメニューパネルを持つヘッダー。Marketing / Header
-//! カテゴリの 3 件目（`header_floating_pill`・`header_flyout_menu` に
-//! 続く、`super`（`header/mod.rs`）参照）。
+//! `header-mega-menu` block（対応表 ID R0984 を主参照とする合成例。補助 CTA 帯・
+//! 狭幅（メニュー展開時）状態の並記を持つ）。幅を制限したバー（ブランド / ナビ /
+//! アクション）の下に、ヘッダー全幅まで広がるメガメニューパネルを持つ。
+//! Marketing / Header カテゴリ（`super`（`header/mod.rs`）参照）。
 //!
 //! # 使用部品
 //!
@@ -14,175 +11,133 @@
 //!
 //! # 静的表示（無 JS、唯一のドロップダウンを常時 open で固定）
 //!
-//! ドロップダウンを持つトップ項目は「プロダクト」1 件のみとし、
-//! [`OpenState::Open`] で固定する。トリガーは押しても状態が変わらない
-//! no-op になるため、[`super::header_flyout_menu`] と同じ判断で
-//! `disabled: true`（ネイティブ `disabled` 属性 + `data-disabled`）
-//! にしてフォーカス・クリック不能を明示する（レビュー是正: 見た目は
-//! 「開閉可能なボタン」のまま実際には操作不能という食い違いを解消する。
-//! `disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で
-//! 中和し、通常のトリガーと同じ見た目に保つ。open 固定の見出しとして
-//! 自然に見せるための判断であり、CTA ボタンの disabled 表示（[`actions`]
-//! 参照）とは異なり中和を維持する）。残りのトップ項目
+//! ドロップダウンを持つトップ項目は「プロダクト」1 件のみとし、[`OpenState::Open`] 固定で、トリガーは no-op のため
+//! [`super::header_flyout_menu`] と同じ判断で `disabled: true`（ネイティブ `disabled` +
+//! `data-disabled`）にする。`disabled_declarations()`（既定 `opacity: 0.5`）は
+//! [`LAYOUT_CSS`] で中和する（open 固定の見出しとして自然に見せるため。CTA ボタンの
+//! disabled 表示〔[`actions`] 参照〕とは異なり中和を維持する）。残りのトップ項目
 //! （料金・ドキュメント）は [`navigation_menu::trigger`] を持たず
-//! [`navigation_menu::item`] + [`navigation_menu::link`] のリンク項目
-//! のみで構成する（閉じたままフォーカス可能だが操作しても何も起きない
-//! trigger を作らないため。accordion 系 block が受けた「閉じた項目の
-//! 本文へ到達できない」指摘を構造的に避ける）。この構成（[`nav`]）は
-//! 幅広・狭幅の両インスタンスで共有し、`trigger`/`content` の `id` と
-//! `aria-label` のみ差し替える（下記「狭幅インスタンスの並記」節）。
+//! [`navigation_menu::item`] + [`navigation_menu::link`] のリンク項目のみ（閉じたまま
+//! フォーカス可能だが操作しても何も起きない trigger を作らないため）。この構成（[`nav`]）は幅広・狭幅の
+//! 両インスタンスで共有し、`trigger`/`content` の `id` と `aria-label` のみ差し替える。
 //!
 //! # 全幅パネルの配置方法（`position: static` 上書きと包含ブロック）
 //!
-//! [`fandhe_frontend_pre_styled_ui::navigation_menu`] の recipe は
-//! `root`/`item` に `position: relative` を、`content` に `position:
-//! absolute; top: 100%; left: 0; min-width: 10rem;` を宣言する
-//! （`crates/pre-styled-ui/src/navigation_menu.rs` 参照）。このままでは
-//! `content` の包含ブロックが `item`（トリガー 1 個ぶんの幅）になり、
-//! パネルがヘッダー全幅まで広がらない。[`LAYOUT_CSS`] は本 block の
-//! スコープ内（`.blocks-header-mega-menu-layout` 子孫セレクタ、詳細度
-//! (0,3,0)）に限定して `root`/`item` の `position` を `static` へ上書きし、
-//! `.blocks-header-mega-menu-bar-wrap`（`position: relative`）を
-//! `content` の包含ブロックへ格上げする（`.blocks-header-mega-menu-layout`
-//! 自身ではなく `bar-wrap` を選ぶ理由: `layout` はバーの下にダミー本文
-//! （[`page_placeholder`]）まで含むため、`layout` を包含ブロックにすると
-//! `top: 100%` がダミー本文ぶんの高さを含めて計算され、パネルがバー直下
-//! ではなくページ本文の下端に落ちてしまう。`bar-wrap` はバー 1 行のみを
-//! 内包するため、`top: 100%` が常にバー直下を指す）。`content` 自身は
-//! `inset-inline: 0; min-width: 0; padding: 0;` を追加宣言し、ヘッダー
-//! 全幅へ広げる（`padding: 0` は本イシューで追加: 下記「補助 CTA 帯」節
-//! 参照。`top`/`left`/`z-index` は recipe 既定のまま変更不要）。中身は
-//! `.blocks-header-mega-menu-panel-inner` で `max-inline-size` + 中央寄せ
-//! を与え、上のバーと同じ幅に揃える。
+//! [`fandhe_frontend_pre_styled_ui::navigation_menu`] の recipe は `root`/`item` に
+//! `position: relative`、`content` に
+//! `position: absolute; top: 100%; left: 0; min-width: 10rem;` を宣言するため、そのままでは包含ブロックが `item` になり
+//! パネルが全幅にならない。[`LAYOUT_CSS`] は `.blocks-header-mega-menu-layout`
+//! 子孫セレクタ（詳細度 (0,3,0)）で `root`/`item` を `position: static` に上書きし、
+//! `.blocks-header-mega-menu-bar-wrap`（`position: relative`）を包含ブロックにする。
+//! `layout` 自身でなく `bar-wrap` を選ぶ理由: `layout` はダミー本文
+//! （[`page_placeholder`]）まで含み、包含ブロックにすると `top: 100%` が本文ぶんの高さを
+//! 含めて計算されパネルがページ本文の下端へ落ちる。`bar-wrap` はバー 1 行のみを内包する
+//! ため、`top: 100%` が常にバー直下を指す。
+//! `content` は `inset-inline: 0; min-width: 0; padding: 0;` を追加し、中身は
+//! `.blocks-header-mega-menu-panel-inner` の `max-inline-size` + 中央寄せでバーと
+//! 幅を揃える（`top`/`left`/`z-index` は recipe 既定のまま）。
 //!
 //! # 補助 CTA 帯（[`panel_footer`]）
 //!
-//! パネル最下部に、パネル本体（`panel-inner`）とは別の帯として補助 CTA
-//! （実在ページへのリンク 2 件）を配置する（本イシューで追加）。`content`
-//! の `padding` を `0` へ上書きしたのは、この帯をパネルと同じヘッダー
-//! 全幅の背景で見せるため（`panel-inner` 自身は従来どおり `padding` を
-//! 持つため列のレイアウトは変わらない）。帯の中身
-//! （`panel-footer-inner`）は `max-inline-size` + 中央寄せで上のバー・
-//! `panel-inner` と幅を揃える。送信先を持たない no-op ボタンを増やすと
-//! disabled 表示・到達性の論点が再発するため、帯のリンクは `button` では
-//! なく実在ページへ遷移する [`link::root`] のみで構成する（`class` を
-//! `drop_class_attr` が除去する契約のため、CSS フックは
-//! `data-blocks-header-mega-menu-panel-footer-link` 属性で渡す。下記
+//! パネル最下部に、パネル本体（`panel-inner`）とは別の帯として補助 CTA（実在ページへの
+//! リンク 2 件）を置く。`content` の `padding` を `0` にしたのは、この帯をパネルと
+//! 同じ全幅の背景で見せるため（`panel-inner` は自身で `padding` を持つので列の
+//! レイアウトは変わらない）。帯の中身（`panel-footer-inner`）は `max-inline-size` +
+//! 中央寄せでバー・`panel-inner` と幅を揃える。no-op ボタンを増やすと disabled 表示・
+//! 到達性の論点が再発するため、帯のリンクは `button` でなく実在ページへ遷移する
+//! [`link::root`] のみで構成する（`class` は `drop_class_attr` が除去するため、
+//! フックは `data-blocks-header-mega-menu-panel-footer-link` 属性。下記
 //! 「CSS フックの選び方」節と同型の判断）。
 //!
 //! # 狭幅インスタンスの並記（[`mobile_preview`]）
 //!
-//! 無 JS の静的 Demo では開閉を伴うハンバーガーメニューを実装できない
-//! （`crates/docs-site/src/blocks/marketing/contact/contact_centered_form.rs`
-//! が `:has(:checked)` 等の CSS のみの状態同期を「block 全体の静的合成例
-//! という設計方針に反する」として意図的に採らなかった判断を踏襲する）。
-//! このため、狭幅ビューポートでの見え方を「メニュー展開時」の状態として
-//! 常時表示する第 2 のインスタンスを並記する（本イシューで追加。
-//! `@media` によるビューポート幅連動の `display` 切り替えは一切行わない
-//! ため、`hidden` 属性も持たない）。メニューボタン（[`mobile_bar`]）は
-//! 押しても状態が変わらない no-op のため、プロダクトトリガーと同じ判断で
-//! `disabled: true` + `aria-expanded="true"` + `aria-controls`（展開済み
-//! パネルの `id`）にして「既に展開済みで操作不能」であることを明示する。
-//! 命名に `hamburger` の語は使わない（`class`/`data-*` は `menu-toggle`/
-//! `mobile` を使う。[`super::header_flyout_menu`] の同型実演とは異なる
-//! 独立した判断であり、下記「レスポンシブ」節の既存テスト
-//! `narrow_layout_keeps_nav_and_actions_reachable` が `LAYOUT_CSS` に
-//! `hamburger` を含まないことを固定している）。狭幅パネルの `nav`
-//! ランドマークには幅広側と異なる `aria-label`（「メインメニュー
-//! （狭幅）」）を付け、`navigation_menu::root` の `orientation` を
-//! [`Orientation::Vertical`] にして `data-orientation="vertical"` を
-//! 出力する（実際の縦並びは [`LAYOUT_CSS`] の `flex-direction: column`
-//! 上書きが担う。`data-orientation` は SSR 静的属性のみで、視覚は担わない
-//! `crates/headless-ui/src/navigation_menu.rs` の仕様どおり）。狭幅パネル
-//! の `content` も `position: static` に上書きし通常のフローへ置く
-//! （`.blocks-header-mega-menu-mobile` スコープ限定）。
+//! 無 JS の静的 Demo では開閉を伴うハンバーガーを実装できない
+//! （`crates/docs-site/src/blocks/marketing/contact/contact_centered_form.rs` が `:has(:checked)` 等の CSS のみの状態同期を「静的合成例という設計方針に反する」
+//! として採らなかった判断を踏襲）。そこで狭幅での見え方を「メニュー展開時」として
+//! 常時表示する第 2 のインスタンスを並記する（`@media` による `display` 切り替えも
+//! `hidden` も持たない）。
+//!
+//! - メニューボタン（[`mobile_bar`]）は `disabled: true` + `aria-expanded="true"` +
+//!   `aria-controls`（展開済みパネルの `id`）。
+//! - 命名に `hamburger` の語は使わない（`class`/`data-*` は `menu-toggle`/`mobile`）。
+//!   [`super::header_flyout_menu`] の同型実演とは異なる独立した判断で、下記
+//!   「レスポンシブ」節の既存テスト `narrow_layout_keeps_nav_and_actions_reachable` が
+//!   `LAYOUT_CSS` に `hamburger` を含まないことを固定している。
+//! - `nav` には幅広側と異なる `aria-label`（「メインメニュー（狭幅）」）を付け、
+//!   `orientation` を [`Orientation::Vertical`] にして `data-orientation="vertical"` を
+//!   出力する（縦並びは [`LAYOUT_CSS`] の `flex-direction: column` が担い、
+//!   `data-orientation` は SSR 静的属性のみで視覚は担わない。
+//!   `crates/headless-ui/src/navigation_menu.rs` の仕様どおり）。
+//! - `content` も `position: static` で通常フローへ置く（`.blocks-header-mega-menu-mobile`
+//!   スコープ限定）。
 //!
 //! # `.blocks-demo` のはみ出し対策
 //!
-//! `crate::blocks::stylesheet` の `.blocks-demo` は `overflow-x: auto` を
-//! 持つ（`blocks_stylesheet_declares_demo_frame_overflow` 契約）。絶対配置
-//! パネルがフローに寄与しないため、`.blocks-header-mega-menu-page`
-//! （ダミー本文枠）へ `min-block-size` を持たせ、展開済みパネルが
-//! レイアウトボックスの内側に収まるようにする。補助 CTA 帯の追加でパネル
-//! が縦に伸びる分、既定値・狭幅時の値をいずれも本イシューで引き上げる
-//! （下記「レスポンシブ」節参照）。
+//! `.blocks-demo` は `overflow-x: auto` を持つ（`blocks_stylesheet_declares_demo_frame_overflow`
+//! 契約）。絶対配置パネルはフローに寄与しないため、`.blocks-header-mega-menu-page`
+//! （ダミー本文枠）へ `min-block-size` を持たせ、展開済みパネルが収まるようにする。
+//! 補助 CTA 帯ぶん、既定値・狭幅時の値をいずれも引き上げている（次節）。
 //!
 //! # レスポンシブ（`@media (max-width: 47.99rem)`）
 //!
-//! [`super::super::footer::footer_newsletter`] と同じブレークポイントを
-//! 使う。幅広インスタンス（[`bar`]）は狭い幅でもナビ・アクション
-//! （`.blocks-header-mega-menu-nav`/`.blocks-header-mega-menu-actions`）を
-//! 非表示にせず、`flex-wrap: wrap` でバー内へ折り返して常時到達可能な
-//! まま残す（レビュー是正: ハンバーガーに開閉処理を持たせず内容を隠すと、
-//! 無 JS では畳んだ内容へ到達する手段が一切なくなる。accordion 系 block
-//! が受けた「閉じた項目の本文へ到達できない」指摘と同型の問題であり、
-//! ハンバーガーボタン自体を持たない構成でこれを避ける）。トップ項目
-//! 一覧（`navigation_menu::list`、既定 `display: flex` で折り返さない）
-//! 自体にも同じ幅で `flex-wrap: wrap` を上書きする（PR #3273 レビュー
-//! 指摘（P2）是正: バー全体は折り返せても `list` 単体が横スクロールを
-//! 要求していた不整合を解消する）。併せて、パネルが列見出しの下でスタック
-//! （[`fandhe_frontend_pre_styled_ui::navigation_menu`] の `panel-inner`
-//! グリッドが `auto-fit` で 1 列化する）して縦に伸びる分、
-//! `.blocks-header-mega-menu-page` の `min-block-size` をこの幅でのみ
-//! 引き上げる（PR #3273 Bugbot 指摘是正: 28rem のままだと常時展開パネル
-//! がこの枠を超え、`.blocks-demo` の `overflow-x: auto`（CSS 仕様上
-//! `overflow-y` も暗黙に `auto` へ計算される）でクリップ/内部スクロール
-//! 化していた。本イシューで補助 CTA 帯ぶん値をさらに引き上げる）。上記の
-//! ビューポート幅連動 reflow は幅広インスタンス（[`layout`]）専用であり、
-//! 狭幅インスタンス（[`mobile_preview`]）はビューポート幅に関係なく常に
-//! 「狭幅（メニュー展開時）」の見た目のまま並記する別の枠（上記
-//! 「狭幅インスタンスの並記」節参照）。
+//! [`super::super::footer::footer_newsletter`] と同じブレークポイント。幅広インスタンス
+//! （[`bar`]）は狭い幅でもナビ・アクション（`.blocks-header-mega-menu-nav`/
+//! `.blocks-header-mega-menu-actions`）を隠さず `flex-wrap: wrap` で折り返して常時
+//! 到達可能にする（無 JS でハンバーガーが内容を隠すと到達手段がなくなるため、
+//! ハンバーガーボタン自体を持たない）。`navigation_menu::list`（既定 `display: flex` で折り返さない）
+//! にも同じ幅で `flex-wrap: wrap` を上書きする。パネルが列見出しの下でスタック
+//! （[`fandhe_frontend_pre_styled_ui::navigation_menu`] の `panel-inner` グリッドが
+//! `auto-fit` で 1 列化する）して縦に伸びる分、
+//! `.blocks-header-mega-menu-page` の `min-block-size` をこの幅でのみ引き上げる
+//! （28rem のままだと常時展開パネルがこの枠を超え、`.blocks-demo` の `overflow-x: auto`〔CSS 仕様上 `overflow-y` も
+//! 暗黙に `auto`〕でクリップ/内部スクロール化する。値は補助 CTA 帯ぶんを含む）。
+//! この reflow は幅広インスタンス（[`layout`]）専用で、狭幅インスタンス
+//! （[`mobile_preview`]）は幅に関係なく
+//! 常に「狭幅（メニュー展開時）」の見た目の別枠（上記「狭幅インスタンスの並記」節）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `navigation_menu` のパート関数（`root`/`list`/`item`/`trigger`/
-//! `item_indicator`/`content`/`link`）は呼び出し側 `attrs` の `class` を
-//! 除去しない（`crates/headless-ui/src/navigation_menu.rs` の
-//! `drop_reserved` は `data-*`/`aria-*`/`type`/`disabled` 系の予約キーのみを
-//! 対象とし `class` を含まない）ため、`.blocks-header-mega-menu-nav` の
-//! ような class フックがそのまま使える。一方 `button::button`/
-//! `button::icon_button`/`link::root`/`icon::icon` は `drop_class_attr` で
-//! 呼び出し側 `class` を常に除去する契約のため、これらへのフックは
+//! `navigation_menu` のパート関数（`root`/`list`/`item`/`trigger`/`item_indicator`/
+//! `content`/`link`）は `class` を除去しない
+//! （`crates/headless-ui/src/navigation_menu.rs` の `drop_reserved` は `data-*`/`aria-*`/`type`/`disabled` 系の
+//! 予約キーのみ対象）ため `.blocks-header-mega-menu-nav` のような class フックが使える。
+//! 一方 `button::button`/`button::icon_button`/`link::root`/`icon::icon` は
+//! `drop_class_attr` で `class` を常に除去するため、フックは
 //! `data-blocks-header-mega-menu-*` 属性で渡す
 //! （[`super::super::faq::faq_accordion_centered`] と同型の判断）。
 //!
 //! # href の方針
 //!
-//! `href="#"` は使わない（横断テストが禁止する）。パネル項目・
-//! ドキュメント・補助 CTA 帯はサイト内に実在する索引ページへの相対パス
-//! （`../../`・`../../guides/`・`../../themes/`・`../../primitives/`・
-//! `../../api/`・`../../examples/`）を使う（[`super::super::faq::faq_question_rows`]
-//! と同型の判断）。「料金」は本サイトに料金情報の索引ページが無いため、
-//! `site/nav.toml` に登録済みの料金関連 block（`../../blocks/
-//! pricing-comparison-table/`）へ遷移させる（PR #3273 レビュー指摘（P2）
-//! 是正: 当初 `../../themes/`（Themes 索引）を指していたが、表示名「料金」
-//! と行き先が食い違い、料金情報に到達できなかった）。本サイトに実在する
-//! ログインページは無いため、GitHub リンクのみ実在の外部 URL（[`REPO`]）
-//! を使い、ラベルも行き先どおり「GitHub」とする（[`actions`] doc コメント
-//! 参照）。
+//! `href="#"` は使わない（横断テストが禁止）。パネル項目・ドキュメント・補助 CTA 帯は
+//! サイト内の実在する索引ページへの相対パス（`../../`・`../../guides/`・
+//! `../../themes/`・`../../primitives/`・`../../api/`・`../../examples/`）を使う
+//! （[`super::super::faq::faq_question_rows`] と同型の判断）。「料金」は料金情報の
+//! 索引ページが無いため、`site/nav.toml` に登録済みの料金関連 block
+//! （`../../blocks/pricing-comparison-table/`）へ遷移させる（表示名「料金」と食い違う
+//! `../../themes/` へは遷移させない）。実在するログインページは無いため、GitHub
+//! リンクのみ実在の外部 URL（[`REPO`]）を使い、ラベルも行き先どおり「GitHub」とする
+//! （[`actions`] doc コメント参照）。
 //!
 //! # id 接頭辞
 //!
-//! `id`/`aria-controls`/`aria-labelledby` は開いたドロップダウン
-//! （プロダクト、幅広・狭幅の各インスタンスに 1 件ずつ）と、狭幅の
-//! 展開済みパネルにのみ必要であり、`blocks-header-mega-menu-products-
-//! {trigger|content}`（幅広）・`blocks-header-mega-menu-mobile-products-
-//! {trigger|content}`（狭幅）・`blocks-header-mega-menu-mobile-panel`
-//! （狭幅パネル自体）の固定文字列で一意にする（複数項目に添字展開する
-//! accordion 系 block とは異なり、`format!` を使わない。`crate::blocks`
+//! `id`/`aria-controls`/`aria-labelledby` は開いたドロップダウン（プロダクト、
+//! 幅広・狭幅に 1 件ずつ）と狭幅の展開済みパネルにのみ必要で、
+//! `blocks-header-mega-menu-products-{trigger|content}`（幅広）・
+//! `blocks-header-mega-menu-mobile-products-{trigger|content}`（狭幅）・
+//! `blocks-header-mega-menu-mobile-panel`（狭幅パネル自体）の固定文字列で一意にする
+//! （添字展開する accordion 系 block とは異なり `format!` を使わない。`crate::blocks`
 //! モジュール doc「HTML 文字列の直接組み立て禁止」節参照）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）は本 block では使わないため衝突しない
-//! （`fandhe_frontend_core::text` のみを import する）。
+//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled パート関数）
+//! は本 block では使わないため衝突しない（`fandhe_frontend_core::text` のみ import）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは既定の `type="button"`（`navigation_menu::trigger`
-//! も `type="button"` 固定）のまま送信先を持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。ボタンは
+//! 既定の `type="button"`（`navigation_menu::trigger` も `type="button"` 固定）のまま
+//! 送信先を持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -792,9 +747,8 @@ mod tests {
     /// 常時 open で固定され、`hidden` を持たないこと（モジュール doc
     /// 「静的表示」節）。閉じた trigger（`aria-expanded="false"` の
     /// navigation-menu trigger）は存在しないこと（リンクのみの項目は
-    /// trigger を持たないため）。本イシューで狭幅インスタンスを追加した
-    /// ため、件数は幅広分の 2 倍（open item・content・trigger 各 2 件）に
-    /// なる。
+    /// trigger を持たないため）。狭幅インスタンスも並記するため、件数は
+    /// 幅広分の 2 倍（open item・content・trigger 各 2 件）になる。
     #[test]
     fn demo_renders_open_dropdowns_in_both_states() {
         let html = render(&demo());
@@ -924,9 +878,9 @@ mod tests {
     }
 
     /// 狭い幅ではトップ項目一覧（`navigation_menu::list`）自体も折り返し、
-    /// 横スクロールを要求しないこと（PR #3273 レビュー指摘（P2）是正:
-    /// バー（`.blocks-header-mega-menu-bar`）が折り返せても `list` 単体は
-    /// `display: flex` のまま非折り返しだった不整合を解消する）。
+    /// 横スクロールを要求しないこと（バー（`.blocks-header-mega-menu-bar`）
+    /// が折り返せても `list` 単体が `display: flex` のまま非折り返しだと
+    /// 横スクロールを要求する）。
     #[test]
     fn narrow_layout_wraps_nav_list_items() {
         assert!(LAYOUT_CSS.contains(
@@ -936,8 +890,7 @@ mod tests {
 
     /// 狭い幅では常時展開パネルがスタックして縦に伸びる分、
     /// `.blocks-header-mega-menu-page` の `min-block-size` を引き上げること
-    /// （PR #3273 Bugbot 指摘是正の継承、本イシューで補助 CTA 帯ぶんの
-    /// 高さをさらに引き上げて `50rem` へ更新: `.blocks-demo` の
+    /// （補助 CTA 帯ぶんの高さを含めて `50rem`: `.blocks-demo` の
     /// `overflow-x: auto` により縦方向がクリップ/内部スクロール化する）。
     #[test]
     fn narrow_layout_reserves_more_height_for_stacked_panel() {
@@ -947,8 +900,7 @@ mod tests {
     }
 
     /// パネル項目・補助 CTA 帯・メニュートグルにアイコンが実際に描画される
-    /// こと（PR #3273 レビュー指摘（P2）是正の継承）。本イシューで幅広・
-    /// 狭幅の 2 インスタンス構成へ変わったため、icon scope の件数は
+    /// こと。幅広・狭幅の 2 インスタンス構成のため、icon scope の件数は
     /// (ブランド 1 + パネル項目 6 + 補助 CTA 帯 2) × 2 インスタンス
     /// + メニュートグル 1（狭幅のみ）= 19 件。
     #[test]
@@ -963,8 +915,8 @@ mod tests {
     }
 
     /// パネルリンクの見出し + 説明が中央寄せではなく左揃えの列で並ぶこと
-    /// （Bugbot 是正: `navigation_menu::link` recipe の `align-items:
-    /// center` が column 化後も残っていた）。
+    /// （`navigation_menu::link` recipe の `align-items: center` が
+    /// column 化後も残らないようにする）。
     #[test]
     fn panel_link_overrides_recipe_align_items() {
         assert!(LAYOUT_CSS.contains(
@@ -982,8 +934,8 @@ mod tests {
     }
 
     /// パネル項目グリッドの列最小幅が `min(14rem, 100%)` で頭打ちされる
-    /// こと（レビュー指摘是正: `minmax(14rem, 1fr)` のままだと `.blocks-demo`
-    /// の枠が 14rem を下回る幅で列がはみ出し横スクロールを要求していた）。
+    /// こと（`minmax(14rem, 1fr)` のままだと `.blocks-demo`
+    /// の枠が 14rem を下回る幅で列がはみ出し横スクロールを要求する）。
     #[test]
     fn panel_grid_columns_clamp_to_available_width() {
         assert!(LAYOUT_CSS.contains("minmax(min(14rem, 100%), 1fr)"));
@@ -991,7 +943,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること（デモ枠と配置レイアウトの class を分離する）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
@@ -1050,8 +1002,7 @@ mod tests {
     /// 狭幅インスタンスの展開済みパネルが `hidden` を持たず、
     /// [`LAYOUT_CSS`] もビューポート幅に連動した `display: none` 切り替え
     /// を持たないこと（モジュール冒頭 rustdoc「狭幅インスタンスの並記」
-    /// 節。前半 #2858 のレビュー是正〔無 JS では畳んだ内容へ到達できない〕
-    /// を再発させないための固定）。
+    /// 節。無 JS では畳んだ内容へ到達できなくなる状態を避けるための固定）。
     #[test]
     fn narrow_preview_panel_is_always_visible() {
         let html = render(&demo());

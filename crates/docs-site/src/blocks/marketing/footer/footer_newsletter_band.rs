@@ -1,78 +1,62 @@
-//! `footer-newsletter-band` block（イシュー #2852。親トラッキング「Blocks
-//! 目的別パーツ拡充」配下、区分 marketing / footer）。
+//! `footer-newsletter-band` block（区分 marketing / footer）。
 //!
-//! 既存の [`footer_newsletter`](super::footer_newsletter)（newsletter を
-//! リンク列と並ぶ 1 カラムへ収める形）とは異なり、本 block は
-//! **newsletter 帯（band）がリンク列から独立して全幅に広がる**形を持つ。
-//! 帯の配置が異なる 3 形を 1 つの Demo に縦に並べる。
+//! [`footer_newsletter`](super::footer_newsletter)（newsletter をリンク列と並ぶ
+//! 1 カラムへ収める形）とは異なり、**newsletter 帯（band）がリンク列から独立
+//! して全幅に広がる**形を、帯の配置が異なる 3 形で 1 つの Demo に縦に並べる。
 //!
 //! # 使用部品
 //!
-//! `field` / `input` / `button` / `link` / `separator` の 5 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。ページサイズ予算（下記節参照）の制約から、当初案にあった
-//! `icon`（SNS リンク）・`visually-hidden`（帯フォームの非表示ラベル）・
-//! `text`（styled）は使わず、メールラベルは可視のまま `field::label` を
-//! 直接出力し、見出し・ラベルの類は `fandhe_frontend_core::text` の
-//! 素のテキストノードで表す（差分メモ参照）。
+//! `field` / `input` / `button` / `link` / `separator` の 5 部品のみを合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。ページサイズ予算（下記節）の
+//! 制約から、`icon`（SNS リンク）・`visually-hidden`（帯フォームの非表示
+//! ラベル）・`text`（styled）は使わず、メールラベルは可視のまま `field::label`
+//! を直接出力し、見出し・ラベルの類は `fandhe_frontend_core::text` の素の
+//! テキストノードで表す（差分メモ参照）。
 //!
 //! # 3 形（帯の位置）
 //!
-//! - **形 A**（対応表 ID R0964・基準形）: リンク列グリッド → 帯 →
-//!   区切り線 → 最下段。
-//! - **形 B**（R0495）: 帯 → リンク列グリッド → 区切り線 → 最下段（A と
-//!   同じ部品のまま帯とリンク列グリッドの順序だけを入れ替える）。
-//! - **形 C**（R0492・簡素形）: リンク列を持たず、インラインナビ + 帯を
-//!   同じ上段に横並びで置く → 区切り線 → 最下段。
+//! - **形 A**（対応表 ID R0964・基準形）: リンク列グリッド → 帯 → 区切り線 → 最下段。
+//! - **形 B**（R0495）: 帯 → リンク列グリッド → 区切り線 → 最下段（A と同じ
+//!   部品のまま順序だけを入れ替える）。
+//! - **形 C**（R0492・簡素形）: リンク列を持たず、インラインナビ + 帯を同じ
+//!   上段に横並び → 区切り線 → 最下段。
 //!
-//! 帯（[`band`]）は A・B ではリンク列グリッドと並ぶ独立区画として、C では
-//! 上段内の右側要素として、いずれも同一のヘルパーで描画する（3 形合計で
-//! 帯はちょうど 3 個）。
+//! 帯（[`band`]）は A・B ではリンク列グリッドと並ぶ独立区画として、C では上段内の
+//! 右側要素として、いずれも同一のヘルパーで描画する（3 形合計でちょうど 3 個）。
 //!
 //! # 狭い画面幅では帯の見出しとフォームを縦に積む
 //!
 //! `footer_newsletter` と同じ閾値 `@media (max-width: 47.99rem)` で、帯
-//! （`[data-fnb-band]`）・帯内側のフォーム（`[data-fnb-band] > div`）・
-//! A/B のリンク列グリッド（`.fnb-t`）・C の上段（`.fnb-c`）をいずれも
-//! `flex-direction: column` へ切り替える。帯内側のフォームを縦積みに
-//! しないと、メール欄（`width: 100%`）とボタンが横並びのまま帯の
-//! 左右 padding を差し引いた狭幅に収まらずデモが横にはみ出す（イシュー
-//! #2852 の指摘）。
+//! （`[data-fnb-band]`）・帯内側のフォーム（`[data-fnb-band] > div`）・A/B の
+//! リンク列グリッド（`.fnb-t`）・C の上段（`.fnb-c`）を `flex-direction: column`
+//! へ切り替える。フォームを縦積みにしないと、メール欄（`width: 100%`）とボタンが
+//! 横並びのまま帯の左右 padding を差し引いた狭幅に収まらずデモが横にはみ出す。
 //!
 //! # `<form>` を使わない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。送信ボタンは `button::button` の既定 `type="button"` の
-//! まま送信先を持たず、実際の送信処理・バリデーションは利用者自身の
-//! Rust コードで実装する（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。リンク先はすべて `Fandhe-AI` の実在 GitHub リポジトリへの
-//! 外部絶対 URL（[`REPO`]）であり `href="#"` は使わない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! 送信ボタンは `button::button` の既定 `type="button"` のまま送信先を持たず、
+//! 送信処理・バリデーションは利用者自身の Rust コードで実装する
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。リンク先はすべて
+//! `Fandhe-AI` の実在 GitHub リポジトリへの外部絶対 URL（[`REPO`]）で、
+//! `href="#"` は使わない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `field::root`/`button::button`/`link::root`/`separator` は
-//! `drop_class_attr`（または同型の固定属性マージ）により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、帯の目印は
-//! `data-fb` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。
-//! 素の `div`/`footer` には `class`（`ft`/`fl`）がそのまま効く。
+//! `field::root`/`button::button`/`link::root`/`separator` は `drop_class_attr`
+//! （または同型の固定属性マージ）で呼び出し側 `class` を黙って除去するため、
+//! 帯の目印は `data-fb` 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応
+//! する。素の `div`/`footer` には `class`（`ft`/`fl`）がそのまま効く。
 //!
-//! # ページサイズ予算（検索インデックス、イシュー #957）
+//! # ページサイズ予算（検索インデックス）
 //!
 //! `assets/search-index.json` は 1 ページあたり 4,096 バイト・全体
 //! `MAX_INDEX_BYTES` 上限を持ち（`docs/design/docs-site-search-design.md`
-//! §3-4・§10）、`MAX_INDEX_BYTES` はこれ以上引き上げないハードルールが
-//! 確定している（同文書 §10-5・§10-6）。既存の総ページ数がこの上限へ
-//! 迫っているため、本 block は md 原稿の説明文・コードを意図的に簡素に
-//! 保つ（helper 関数を極力共有・1 関数化し、装飾的な doc コメントを削る）。
-//! 個別ページの索引精度を犠牲にする「その場しのぎ」の是非は同文書
-//! §10 が既存ページの追加圧縮について述べたものであり、新規ページを
-//! 最初から簡潔に書くことはこれに反しない。実測（base 取り込み時点、
-//! `cargo test -p fandhe-frontend-docs-site` 実行時）で総インデックスが
-//! `MAX_INDEX_BYTES` を超過することを検知したため、当初計画にあった
-//! `icon`（SNS リンク）・`visually-hidden`（帯フォームの非表示ラベル）の
-//! 2 部品を本 block から削り、メールラベルは可視のまま出す（差分メモ
-//! 参照）。恒久対処（セクション粒度インデックス分割）はイシュー #3173
-//! を参照する。
+//! §3-4・§10）、`MAX_INDEX_BYTES` はこれ以上引き上げないハードルールがある
+//! （同文書 §10-5・§10-6）。そのため本 block は md 原稿の説明文・コードを
+//! 意図的に簡素に保つ（helper を共有・1 関数化し、装飾的な doc コメントを
+//! 削る）。総インデックスが `MAX_INDEX_BYTES` を超えるため、`icon`（SNS リンク）と
+//! `visually-hidden`（帯フォームの非表示ラベル）は使わない。恒久対処（セクション粒度インデックス分割）はイシュー #3173 を参照する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -200,8 +184,8 @@ pub const BLOCK: Block = Block {
 
 /// `footer_newsletter_band` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節）。ルート class（`fnb-l`）は
-/// [`Block::demo_class`]（`fnb`）と意図的に別名にする（既存 block と
-/// 同じ Bugbot 教訓の回避）。CSS フックは他 block と同じ
+/// [`Block::demo_class`]（`fnb`）と意図的に別名にする（デモ枠と配置
+/// レイアウトの class を分離する）。CSS フックは他 block と同じ
 /// `blocks-<kebab>-*` 相当の具体性を持たせた `fnb-*` 接頭辞
 /// （`footer-newsletter-band` の略）で命名し、`blocks.css` が全 block
 /// 共有のグローバルスタイルシートであるため他 block との class 名衝突を

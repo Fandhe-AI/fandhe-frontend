@@ -1,58 +1,50 @@
-//! `footer-newsletter` block（イシュー #2551。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ `sections/footers` に相当する合成例で、
-//! `crate::blocks` モジュール doc の契約を `footer-sticky-reveal` に続いて
-//! 17 件目に実装する）。
+//! `footer-newsletter` block（Motion+ `sections/footers` に相当する合成例。
+//! `crate::blocks` モジュール doc の契約に従う）。
 //!
 //! # 使用部品
 //!
 //! `field`/`input`（メールアドレス入力）+ `button`（Subscribe）+ `link`
 //! （footer リンク列）+ `icon`（完了パネルのチェックマーク、自作幾何 SVG）
 //! を合成する（[`BLOCK`] の `parts` に一致させる契約）。チェックマークは
-//! `cta_signup_celebrate::checkmark_icon` と同型の自作アイコンであり、
-//! 2 箇所目のためヘルパー共有はしない（YAGNI）。
+//! `cta_signup_celebrate::checkmark_icon` と同型で、2 箇所目のため
+//! ヘルパー共有はしない（YAGNI）。
 //!
 //! # 3 カラム footer + newsletter 列の presence（入力 ⇄ 完了）
 //!
-//! footer はブランド説明 / リンク列 2 種 / newsletter の 3 カラム grid。
-//! newsletter 列は「入力」panel（`field`+`input`+`button`）と「完了」panel
-//! （チェックマーク + 完了文）の 2 個を同一列内に置き、片方へ `hidden` を
-//! 付ける。無 JS の docs サイトで両状態を可視化するため、`pricing_tiers_morph`
-//! と同型の**2 インスタンス併記**を採る: 1 個目は完了 panel を `hidden`
-//! （＝「入力」状態を表示）、2 個目は入力 panel を `hidden`（＝「完了」状態
-//! を表示）。無 JS でも両状態が可視で現れ、実アプリでは JS が `hidden` の
-//! 付け替えのみで遷移させる使い方を示す。
+//! ブランド説明 / リンク列 2 種 / newsletter の 3 カラム grid。newsletter 列は
+//! 「入力」panel（`field`+`input`+`button`）と「完了」panel（チェックマーク +
+//! 完了文）を同一列内に置き、片方へ `hidden` を付ける。無 JS で両状態を見せる
+//! ため `pricing_tiers_morph` と同型の**2 インスタンス併記**を採る: 1 個目は
+//! 完了 panel を `hidden`、2 個目は入力 panel を `hidden`。実アプリでは JS が
+//! `hidden` の付け替えのみで遷移させる。
 //!
 //! # presence 同型 CSS（`SlotRecipe::presence_transition` を手書きで再現）
 //!
-//! `pre-styled-ui::recipe::presence_transition` は `data-scope`/`data-part`
-//! を持つ部品 recipe 専用 builder であり、素の `div` へ直接適用できないため、
-//! [`pricing_tiers_morph`](super::pricing_tiers_morph) と同じ判断で
-//! `[data-blocks-footer-newsletter-panel]` へ同型の宣言を [`LAYOUT_CSS`] に
-//! 手書きで再現する（`opacity`/`transform` + `transition-behavior:
-//! allow-discrete` + `@starting-style`）。duration は
-//! `var(--fandhe-motion-duration-normal)` のリテラル参照のため
-//! `Theme::to_css` の `prefers-reduced-motion: reduce` 一括 0 化機構へ
-//! 自動追従する（個別の `@media` は不要）。
+//! `pre-styled-ui::recipe::presence_transition` は `data-scope`/`data-part` を持つ
+//! 部品 recipe 専用 builder で素の `div` へ適用できないため、
+//! [`pricing_tiers_morph`](super::pricing_tiers_morph) と同じ判断で `[data-blocks-footer-newsletter-panel]` へ同型の宣言を
+//! [`LAYOUT_CSS`] に手書きする（`opacity`/`transform` +
+//! `transition-behavior: allow-discrete` + `@starting-style`）。duration は
+//! `var(--fandhe-motion-duration-normal)` のリテラル参照のため `Theme::to_css`
+//! の `prefers-reduced-motion: reduce` 一括 0 化へ自動追従する（個別の `@media` は不要）。
 //!
 //! # `<form>` を使わない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。送信ボタンは `type="button"` のまま送信先を持たず、実際の
-//! 送信処理・バリデーションは利用者自身の Rust コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。リンク先はすべて
-//! `Fandhe-AI` の実在 GitHub リポジトリへの外部絶対 URL であり `href="#"`
-//! は使わない（`demo()` が `base_path` を受け取らない制約〔[`Block::demo`]
-//! は `fn() -> Node`〕の下で `linkcheck::check_links` の fail-closed 検証を
-//! 満たしつつ実在の遷移先を示す唯一の実用的な手段。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! 送信ボタンは `type="button"` のまま送信先を持たず、送信処理・バリデーション
+//! は利用者自身の Rust コードで実装する（`docs/policy/intentional-non-adoption.md`
+//! §3.25）。リンク先はすべて `Fandhe-AI` の実在 GitHub リポジトリへの外部
+//! 絶対 URL で `href="#"` は使わない（`demo()` は `base_path` を受け取らない
+//! ため〔[`Block::demo`] は `fn() -> Node`〕、`linkcheck::check_links` の
+//! fail-closed 検証を満たしつつ実在の遷移先を示す手段。
 //! [`footer_sticky_reveal`](super::footer_sticky_reveal) と同じ判断）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `field::root`/`button::button`/`link::root`/`icon::icon` は
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有スタイルは `data-blocks-footer-newsletter-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の
-//! `div`/`footer`/`p` には `class` がそのまま効く。
+//! `field::root`/`button::button`/`link::root`/`icon::icon` は `drop_class_attr`
+//! により呼び出し側 `attrs` の `class` を黙って除去するため、Demo 固有スタイルは
+//! `data-blocks-footer-newsletter-*` 属性で渡し、[`LAYOUT_CSS`] も同じ属性
+//! セレクタで対応する。素の `div`/`footer`/`p` には `class` がそのまま効く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
