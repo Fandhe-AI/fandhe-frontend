@@ -22,9 +22,8 @@
 //! `crate::input::css` が出力する base/variant 宣言を opt-in 時のみ
 //! 特異度で上書きする追記であり、二重出現にはならない。）
 //!
-//! docs サイトへの `/themes/field/` ページ登録（showcase Demo・
-//! `SPEC_TABLES` 原稿・`site/nav.toml`）は #1685 で実施済み。本モジュールは
-//! recipe のみを提供し、ページ側は `crates/docs-site` が担う。
+//! 本モジュールは recipe のみを提供し、docs サイトのページ側は `crates/docs-site` が
+//! 担う。
 //!
 //! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
@@ -68,50 +67,39 @@
 //!
 //! # shadcn/ui 突合（イシュー #2014）
 //!
-//! 親トラッキング #2008（Phase 1: Forms）の一環として、shadcn/ui の
-//! `field.tsx`（`FieldSet`/`FieldLegend`/`FieldGroup`/`Field`/
+//! shadcn/ui の `field.tsx`（`FieldSet`/`FieldLegend`/`FieldGroup`/`Field`/
 //! `FieldContent`/`FieldLabel`/`FieldTitle`/`FieldDescription`/
 //! `FieldSeparator`/`FieldError` の 10 サブコンポーネント）を**補完参照**
-//! として突合した（#2001 Phase 0 の適用原則: shadcn/ui の視覚言語へ置き換
-//! えることは目的としない。2026-09-07 のユーザー判断〔イシュー #2153、
-//! `docs/design/shadcn-reference-adoption-policy.md` §8〕で shadcn/ui は
-//! 主基準の 1 つへ改訂されたが、この判断は改訂後も不変）。
+//! として突合した。shadcn/ui の視覚言語へ置き換えることは目的としない
+//! （`docs/design/shadcn-reference-adoption-policy.md` §8 で shadcn/ui は
+//! 主基準の 1 つ）。
 //!
 //! ## 採用したもの
 //!
-//! - **`label` の `data-invalid` 反応**: 上記「意図的非採用」節が以前
-//!   記していた「`data-invalid` によるラベル色変更: chakra-ui v3 も
-//!   持たない」という判断を、shadcn の `Field` が
-//!   `data-[invalid=true]:text-destructive` を持つことを踏まえて是正した。
-//!   既存の `error-text` 表示切替と矛盾せずエラー視認性を追加的に高める
-//!   ため、`label[data-invalid]` の文字色を `--fandhe-color-danger` へ
-//!   切り替える規則を追加した。WCAG 1.4.1 は「色のみに依存しない伝達
-//!   手段」を要求するが、`error-text` のテキストによる代替伝達が既にある
-//!   ため抵触しない。
+//! - **`label` の `data-invalid` 反応**: shadcn の `Field` が
+//!   `data-[invalid=true]:text-destructive` を持つことを踏まえ、
+//!   `label[data-invalid]` の文字色を `--fandhe-color-danger` へ切り替える。
+//!   既存の `error-text` 表示切替と矛盾せずエラー視認性を追加的に高める。
+//!   WCAG 1.4.1 は「色のみに依存しない伝達手段」を要求するが、`error-text` の
+//!   テキストによる代替伝達が既にあるため抵触しない。
 //! - **`error-text` 直下 `<ul>` の複数エラーメッセージ表示**: shadcn の
-//!   `FieldError` は複数エラーを重複排除して `<ul class="list-disc">` で
-//!   表示する。headless [`fandhe_frontend_headless_ui::field::error_text`]
-//!   は children をそのまま透過する薄いラッパーのため、呼び出し側が
-//!   `<ul>`/`<li>` を children として渡す運用に対応する CSS
-//!   （`error-text > ul` のリスト整形）のみを追加した（重複排除・`<ul>`/
-//!   `<li>` の組み立て自体は本モジュールの責務外のまま、呼び出し側が担う）。
-//!   **追補（PR #2147 codex-review/Cursor Bugbot 指摘の是正）**: 当初の
-//!   実装は headless 側が `error-text` を `<span>` で出力しており、`<ul>`
-//!   を children に渡すと `<span><ul>...</ul></span>` という HTML コンテン
+//!   `FieldError` は複数エラーを `<ul class="list-disc">` で表示する。
+//!   headless [`fandhe_frontend_headless_ui::field::error_text`] は children を
+//!   そのまま透過するため、呼び出し側が渡す `<ul>`/`<li>` に対応する CSS
+//!   （`error-text > ul` のリスト整形）のみを持つ（重複排除・`<ul>`/`<li>` の
+//!   組み立て自体は呼び出し側が担う）。
+//!   `error-text` が `span` だと `<span><ul>...</ul></span>` が HTML コンテン
 //!   ツモデル違反（`span` の phrasing content は `ul` を含められない）に
-//!   なっていた。headless 側の anatomy 変更はスコープ外という上記整理を
-//!   本件では見送り、[`fandhe_frontend_headless_ui::field::error_text`] の
-//!   出力タグを `span` から `div` へ変更（0.65.0 → 0.66.0、破壊的変更）
-//!   することで是正した（`fieldset::error_text` も同型のため同時変更）。
-//!   加えて `error-text > ul` の CSS が `display: flex` と
-//!   `list-style: disc` を併用しており、flex item となった `<li>` が
-//!   `display: list-item` を失い `::marker` が生成されない不具合（disc
-//!   マーカー非表示）があったため、`<ul>` を block（UA 既定）のまま
-//!   `<li>` 間の縦間隔を隣接兄弟セレクタの `margin-top` で表現する形へ
-//!   変更した（[`css`] 参照）。
+//!   なるため、[`fandhe_frontend_headless_ui::field::error_text`] の出力タグは
+//!   `div`（0.65.0 → 0.66.0 の破壊的変更で `span` から変更。`fieldset::error_text`
+//!   も同型）。
+//!   `error-text > ul` を `display: flex` にすると flex item の `<li>` が
+//!   `display: list-item` を失い `::marker` が生成されない（disc マーカー非表示）
+//!   ため、`<ul>` は block（UA 既定）のままとし `<li>` 間の縦間隔は隣接兄弟
+//!   セレクタの `margin-top` で表現する（[`css`] 参照）。
 //! - **`FieldError` の `role="alert"`**（イシュー #2184）: headless
 //!   `error_text` が `role="alert"` と明示 `aria-live="polite"` を併せて
-//!   出力するようになった（`aria-live="polite"` は据え置き。判断根拠は
+//!   出力する（`aria-live="polite"` は据え置き。判断根拠は
 //!   [`fandhe_frontend_headless_ui::field`] モジュール doc「`role="alert"`
 //!   の採用（イシュー #2184）」節を参照）。本モジュールは headless の
 //!   `error_text` を再エクスポートするのみで CSS 側の変更は不要。
@@ -122,21 +110,18 @@
 //!   `FieldSeparator`**: 対応する headless anatomy が存在せず、新設するには
 //!   headless-ui 拡張または独立 anatomy 新設のいずれかが必要で、本イシュー
 //!   の粒度（既存 5 slot の recipe 補修）を超えるため不採用。
-//! - **`FieldLegend` の `legend`/`label` 2 段見出しサイズ**: `fieldset.rs`
-//!   は本イシューの対象ファイル外（#2014 の対象は `field.rs` のみ）だった。
-//!   イシュー #2214 で `fieldset.rs` 側（`legend_with_variant`/
-//!   `LegendVariant`）に実装済み。
+//! - **`FieldLegend` の `legend`/`label` 2 段見出しサイズ**: `fieldset.rs` 側
+//!   （`legend_with_variant`/`LegendVariant`、イシュー #2214）が担う。
 //! - **choice card（label が checkbox/radio を包む形）**: [`crate::checkbox_card`]/
 //!   [`crate::radio_card`] が既に独立 anatomy として提供済みであり
 //!   `field.rs` 側の対応は不要（gap なし）。
 //!
 //! ## 採用したもの（イシュー #2185、上記「見送ったもの」からの是正）
 //!
-//! headless-ui 側で `group`/`content`/`title`/テキスト付き `separator`
-//! （内部パーツ `separator-line`/`separator-content`）の anatomy が新設
-//! （イシュー #2185）されたことを受け、本モジュールも 6 slot を追加登録
-//! して着装する（`SLOTS` 末尾に純追加、既存 5 slot の base/state 出力
-//! バイトは変更しない）。
+//! headless-ui 側の `group`/`content`/`title`/テキスト付き `separator`
+//! （内部パーツ `separator-line`/`separator-content`）anatomy（イシュー #2185）に
+//! 対応する 6 slot を `SLOTS` 末尾に登録する（既存 5 slot の base/state 出力
+//! バイトは変えない）。
 //!
 //! - **`group` の間隔**: shadcn/ui の合成（複数 `Field` を縦積みし線区切り
 //!   する構成、`docs/design/reference-screenshots/shadcn-field-1.png`）を
@@ -164,12 +149,11 @@
 //! ## `orientation="responsive"`（`@container` クエリ、イシュー #2199、
 //! 上記「見送ったもの」からの是正）
 //!
-//! [`crate::recipe`] に `@container` 条件の宣言手段（[`crate::recipe::
-//! SlotRecipe::container_slot`]/[`crate::recipe::SlotRecipe::container`]/
-//! [`crate::recipe::SlotRecipe::container_variant`]）が新設されたことを
-//! 受け、`group`（イシュー #2185 で追加した slot）を
-//! [`crate::recipe::SlotRecipe::container_slot`] として宣言し、`root` へ
-//! [`FieldOrientation::Responsive`] を追加した。`group` の inline サイズが
+//! [`crate::recipe`] の `@container` 条件の宣言手段
+//! （[`crate::recipe::SlotRecipe::container_slot`]/[`crate::recipe::SlotRecipe::container`]/
+//! [`crate::recipe::SlotRecipe::container_variant`]）で `group`
+//! を [`crate::recipe::SlotRecipe::container_slot`] として宣言し、`root` の
+//! [`FieldOrientation::Responsive`] は `group` の inline サイズが
 //! [`crate::recipe::ContainerBreakpoint::Md`]（448px、shadcn/ui
 //! `@md/field-group` 相当）以上のときのみ `Horizontal` と同じ宣言
 //! （`horizontal_root_declarations`）を `root` へ適用する。`group` の
@@ -182,32 +166,27 @@
 //! `data-orientation` を意図的に持たず、本モジュールも独自 `data-*` を出力
 //! しない契約（`crates/pre-styled-ui/tests/data_attr_vocabulary.rs`）のため、
 //! 既存の `Vertical`/`Horizontal` と同じくクラス
-//! `fd-field--orientation-responsive` として語彙化した（PR 本文にこの読み
-//! 替えを明記する）。
+//! `fd-field--orientation-responsive` として語彙化している。
 //!
 //! ## `helper-text` の `text-wrap: balance`（イシュー #2160、上記
 //! 「見送ったもの」からの是正）
 //!
-//! 上記「見送ったもの」節はかつて「実現には `list.rs` 型の手書き
-//! descendant セレクタ追記が必要」を理由に不採用としていたが、その追記
-//! 手段自体は shadcn/ui 突合（イシュー #2014）で `error-text > ul` の
-//! リスト整形として既に実装済みであり、技術的障壁は解消していた。加えて
-//! 2026-09-07 のユーザー判断で shadcn/ui が pre-styled-ui の主基準の 1 つへ
-//! 格上げされ（`docs/design/shadcn-reference-adoption-policy.md` §8）、
-//! 「新規追加分は shadcn の値を採ってよい」が確定したため、本イシューで
-//! 採用へ転じた。
+//! `helper-text` の `text-wrap: balance` は、horizontal 時の折り返しを `list.rs` 型の
+//! 手書き descendant セレクタ追記で実現する。その手段は `error-text > ul` で既にあり、
+//! shadcn/ui も pre-styled-ui の主基準の 1 つ
+//! （`docs/design/shadcn-reference-adoption-policy.md` §8）で新規追加分は shadcn の値を
+//! 採ってよいため、採用する。
 //!
 //! 参照競合の判定: field の helper-text（horizontal 時の折り返し）は
-//! shadcn-ui の値（`text-wrap: balance`）を採る。理由: chakra-ui v3
-//! `field` recipe の `helperText` slot（`color: fg.muted`/`textStyle: sm`
-//! 程度）には `text-wrap` 指定がなく、Radix Themes は Field 相当の部品を
-//! 持たないため、いずれとも競合しない。既存 variant の CSS 出力は
-//! バイト同一のまま末尾への純追加で実現でき、未対応ブラウザでは宣言が
-//! 無効値として破棄されるだけで劣化しない（`text-wrap: balance` は
-//! Baseline 2024 相当、Chromium 114+/Firefox 121+/Safari 17.5+）。
+//! shadcn-ui の値（`text-wrap: balance`）を採る（chakra-ui v3 `field` recipe の
+//! `helperText` slot には `text-wrap` 指定がなく、Radix Themes は Field 相当の部品を
+//! 持たないため競合しない）。既存 variant の CSS 出力はバイト同一のまま末尾への
+//! 純追加で実現でき、未対応ブラウザでは宣言が無効値として破棄されるだけで劣化
+//! しない（`text-wrap: balance` は Baseline 2024 相当、Chromium 114+/Firefox 121+/
+//! Safari 17.5+）。
 //!
 //! 実装は shadcn の `group-has-[[data-orientation=horizontal]]/field`
-//! （祖先条件）を、本モジュールの語彙へ 2 点読み替えて表す:
+//! （祖先条件）を、本モジュールの語彙へ読み替えて表す:
 //!
 //! - **`data-orientation` は使わない**: headless `field::root` は
 //!   `data-orientation` を意図的に持たず、本モジュールも独自 `data-*`
@@ -216,26 +195,22 @@
 //!   `fd-field--orientation-responsive` を条件に使う。
 //! - **結合子は子孫（空白）**: `helper-text` は `content` の内側に置かれ
 //!   得る（上記「採用したもの（イシュー #2185）」節）ため `root` の直下
-//!   とは限らない。shadcn の祖先条件も子結合子ではないため、この点は
-//!   読み替えではなく shadcn 自身の構造と一致する。
+//!   とは限らない。shadcn の祖先条件も子結合子ではない。
 //!
 //! [`SlotRecipe`] の `state()`/`container_variant()` は同一 slot 内条件
 //! のみ表現できるため、`error-text > ul` と同型の直接追記（[`css`] 末尾へ
 //! 静的 CSS 文字列を連結）で表す。`responsive`（[`FieldOrientation::
-//! Responsive`]）も対象に含める: rustdoc・docs-site 原稿はいずれも
-//! `responsive` を「`group` container が 448px 以上で `horizontal` と同じ」
-//! と定義しており、horizontal のみへ追加すると記述が事実と食い違うため
-//! （`@container fd-field-group (min-width: 448px)` の内側に同一宣言の
-//! `.fd-field--orientation-responsive` 版を静的追記する）。
+//! Responsive`]）も対象に含める（`responsive` は「`group` container が
+//! 448px 以上で `horizontal` と同じ」と定義されており、horizontal のみでは
+//! 事実と食い違うため。`@container fd-field-group (min-width: 448px)` の内側に
+//! 同一宣言の `.fd-field--orientation-responsive` 版を静的追記する）。
 //!
 //! # ラベル配置（イシュー #3134）
 //!
-//! Blocks 取り込みの対応表で「既存部品では表現できない」と判定された
-//! 2 レイアウトを、`orientation` とは独立な opt-in variant
-//! [`FieldLabelPlacement`] として追加する。既定（[`FieldLabelPlacement::
-//! Outside`]）は従来どおり `root()` の出力と完全に一致し（golden は末尾への
-//! 純追加のみ）、[`root_with_label_placement`] を明示的に呼んだ場合のみ
-//! クラスが 1 つ付与される。
+//! 既存部品では表現できない 2 レイアウトを、`orientation` とは独立な opt-in
+//! variant [`FieldLabelPlacement`] として提供する。既定
+//! （[`FieldLabelPlacement::Outside`]）は `root()` の出力と完全に一致し、
+//! [`root_with_label_placement`] を明示的に呼んだ場合のみクラスが 1 つ付与される。
 //!
 //! - **`Inset`**: ラベルを枠の内側・上部に置く。`root` 自身が枠線・背景を
 //!   持つ box になり、`label`/`input` を内包する。[`inset_stack`]
@@ -243,8 +218,7 @@
 //!   隣接する `root` 同士が枠線を共有して連結する。連結規則は wrapper を
 //!   条件にするため、`group` のような `gap` を持つコンテナへ直接並べても
 //!   発動しない（隣接兄弟セレクタ `+` は親の `gap` を区別できないため、
-//!   暗黙の隣接ではなく明示の wrapper を契約とする。codex-review 指摘、
-//!   PR #3570）。
+//!   暗黙の隣接ではなく明示の wrapper を契約とする）。
 //! - **`Overlap`**: `root` 自身に枠線を持たせ、ラベルをその枠線の上へ
 //!   絶対配置で重ねる。`--fandhe-field-label-bg`（既定
 //!   `var(--fandhe-color-bg)`）でラベル背景を地の色に合わせて上書きできる。
@@ -263,10 +237,10 @@
 //!
 //! `Inset`/`Overlap` はどちらも枠線を `root` が描くため、`crate::input` が
 //! `input` 自身へ与える状態表示のうち枠線に結び付くもの（invalid の
-//! `border-color`・focus のリング）をそのままにすると、枠のない `input` の
-//! 矩形に沿って表示されて `root` の枠と二重になる。そこで両
-//! variant で同一の規則集合（`boxed_root_state_css`）を `root` 側へ持ち、
-//! `input` 側の同種宣言を子孫セレクタで打ち消す。
+//! `border-color`・focus のリング）はそのままだと枠のない `input` の矩形に
+//! 沿って表示されて `root` の枠と二重になる。そこで両 variant で同一の規則集合
+//! （`boxed_root_state_css`）を `root` 側へ持ち、`input` 側の同種宣言を子孫
+//! セレクタで打ち消す。
 //!
 //! | 状態 | `root`（Inset/Overlap 共通） | `input` 側の打ち消し |
 //! |------|------------------------------|----------------------|
@@ -432,8 +406,7 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("display", "flex"),
                 decl("flex-direction", "column"),
-                // codex-review #1791（`breadcrumb.rs`）と同じ理由:
-                // `Theme::empty()` 系カスタムテーマでは `--fandhe-space-1-5`
+                // `breadcrumb.rs` と同じ理由: `Theme::empty()` 系カスタムテーマでは `--fandhe-space-1-5`
                 // が定義されない可能性があるため、フォールバックを明示する。
                 decl("gap", "var(--fandhe-space-1-5, 0.375rem)"),
                 decl("width", "100%"),
@@ -637,11 +610,10 @@ pub fn css() -> String {
     out.push_str(
         // `display: flex` は flex item となる `<li>` から UA 既定の
         // `display: list-item` を奪い `::marker` を生成させない（Chromium/
-        // WebKit で disc マーカーが表示されない、PR #2147 Cursor Bugbot
-        // 指摘の是正）。`list-style: disc` を実際に効かせるため `<ul>` は
-        // block（UA 既定）のまま、outside マーカー用の box を `padding: 0`
-        // で潰さないよう字下げは `padding-left`（UA 既定の慣習）で表現し
-        // `margin` は 0 とする（同 Bugbot 指摘）。`<li>` の縦間隔は隣接
+        // WebKit で disc マーカーが表示されない）。`list-style: disc` を実際に
+        // 効かせるため `<ul>` は block（UA 既定）のまま、outside マーカー用の
+        // box を `padding: 0` で潰さないよう字下げは `padding-left`（UA 既定の
+        // 慣習）で表現し `margin` は 0 とする。`<li>` の縦間隔は隣接
         // 兄弟セレクタの `margin-top` で表現する。
         "[data-scope=\"field\"][data-part=\"error-text\"] > ul {\n  \
          margin: 0;\n  padding: 0 0 0 var(--fandhe-space-4);\n  \
@@ -702,10 +674,10 @@ pub fn css() -> String {
     out.push_str(&boxed_root_state_css(&root_inset));
     // inset の縦連結は `inset_stack` の直下に限る（モジュール doc「ラベル
     // 配置」節）。隣接兄弟セレクタ `+` は親の `gap` を区別できず、`group`
-    // 内の離れた root にも誤って発動する（codex-review 指摘、PR #3570）ため、
+    // 内の離れた root にも誤って発動するため、
     // `data-part="inset-stack"` の子結合子を全規則の前置条件にする。先行・
     // 後続の双方が `border: 1px solid` を持つため負マージンで重ねると共有
-    // する辺に 2 本の border が同時に描画される（同指摘）ので、後続要素の
+    // する辺に 2 本の border が同時に描画されるので、後続要素の
     // `border-top` を消し、共有する辺の描画を先行要素の `border-bottom` の
     // みへ一本化する。
     let stack = format!("{INSET_STACK_SELECTOR} > ");
@@ -721,8 +693,7 @@ pub fn css() -> String {
          border-end-start-radius: 0;\n  border-end-end-radius: 0;\n}}\n",
     ));
     // 共有する辺は先行要素の `border-bottom` なので、後続要素だけが
-    // `data-invalid` のときはそのままでは通常色のまま残る（codex-review
-    // 指摘、PR #3570）。CSS は前方参照できないため `:has(+ ...)` で後続の
+    // `data-invalid` のときはそのままでは通常色のまま残る。CSS は前方参照できないため `:has(+ ...)` で後続の
     // 状態を先行側へ写し、エラー枠の上辺を成立させる（`:has()` は上の
     // 角丸規則で既に前提にしている）。`:has()` 引数側の属性セレクタ 1 件分
     // だけ `{root_inset}[data-invalid]` より詳細度が高く、先行要素自身が
@@ -735,10 +706,10 @@ pub fn css() -> String {
     ));
     // overlap: root の base は position: relative を既に持つ（本モジュール
     // `recipe()` の `root` base 宣言参照）が、モジュール doc が謳う「root の
-    // 枠線の上へ重ねる」を成立させるには root 自身が枠線を持つ必要がある
-    // （codex-review 指摘、PR #3570）。input 自身も既定（Outline variant）で
-    // `border: 1px solid` を持つ（`input.rs` 参照）ため、root 側を単一の
-    // 枠として統一し input 側の枠線は消す（codex-review/Bugbot 指摘）。
+    // 枠線の上へ重ねる」を成立させるには root 自身が枠線を持つ必要がある。
+    // input 自身も既定（Outline variant）で `border: 1px solid` を持つ
+    // （`input.rs` 参照）ため、root 側を単一の枠として統一し input 側の
+    // 枠線は消す。
     out.push_str(&format!(
         "{root_overlap} {{\n  \
          border: 1px solid var(--fandhe-color-border);\n  \
@@ -800,7 +771,7 @@ fn boxed_root_state_css(root_selector: &str) -> String {
     // disabled: root 側には宣言を置かない。`label`/`helper-text`/`title`
     // （本モジュール `recipe()`）と `input`（`crate::input`）が各自
     // `[data-disabled]` で 0.5 へ減衰済みのため、root にも opacity を当てると
-    // 0.25 まで二重に薄くなる（Bugbot 指摘、PR #3570）。減衰は子側の 1 回のみ。
+    // 0.25 まで二重に薄くなる。減衰は子側の 1 回のみ。
     // リングは枠線の内側に描く（`FocusRingOffset::Inset`）。`Inset` 連結時の
     // 後続要素は `border-top: 0` で先行要素と重ならないため、重ね順の調整
     // （z-index）は不要。
@@ -1136,7 +1107,7 @@ mod tests {
 
     #[test]
     fn css_inset_connection_rules_are_scoped_to_inset_stack() {
-        // codex-review 指摘（PR #3570）: `+` は親の gap を区別できないため、
+        // `+` は親の gap を区別できないため、
         // 連結規則はすべて `inset-stack` の子結合子を前置条件に持ち、
         // wrapper なしの隣接だけで発動する規則を 1 件も持たない。
         let out = css();
@@ -1164,7 +1135,7 @@ mod tests {
         assert!(out.contains(
             ":has(+ [data-scope=\"field\"][data-part=\"root\"].fd-field--label-placement-inset)"
         ));
-        // イシュー #3134 codex-review 指摘（PR #3570）是正: 共有する辺の
+        // 共有する辺の
         // border 描画を先行要素側へ一本化するため、後続要素は
         // `border-top: 0` を持ち二重線にならないことを固定する。
         assert!(out.contains("border-top: 0;"));
@@ -1172,7 +1143,7 @@ mod tests {
 
     #[test]
     fn css_contains_inset_invalid_sibling_shared_border_rule() {
-        // PR #3570 レビュー指摘是正: 後続フィールドのみ `data-invalid` の
+        // 後続フィールドのみ `data-invalid` の
         // ときも、共有する辺（先行要素の `border-bottom`）がエラー色へ
         // 切り替わることを固定する。
         let out = css();
@@ -1187,7 +1158,7 @@ mod tests {
         let out = css();
         assert!(out.contains("fd-field--label-placement-overlap"));
         assert!(out.contains("--fandhe-field-label-bg"));
-        // イシュー #3134 codex-review 指摘（PR #3570）是正: ラベルが
+        // ラベルが
         // 重なる対象の枠線を root 自身に持たせる。
         assert!(out.contains(
             "[data-scope=\"field\"][data-part=\"root\"].fd-field--label-placement-overlap {\n  \
@@ -1220,7 +1191,7 @@ mod tests {
 
     #[test]
     fn css_contains_overlap_focus_within_ring_and_input_outline_reset() {
-        // PR #3570 レビュー指摘是正: input 自身の `:focus-visible` outline を
+        // input 自身の `:focus-visible` outline を
         // 消し、root 側の `:focus-within` が枠線全体を縁取るリングへ一体化
         // することを固定する（Inset と同型）。
         let out = css();

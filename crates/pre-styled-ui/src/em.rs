@@ -8,18 +8,14 @@
 //!
 //! ## 参考サイト基準との 7 軸比較（イシュー #1433）
 //!
-//! chakra-ui / Radix Themes の `Em` 相当部品とサイズ・バリアント・色・
-//! 状態・ダーク・フォーカス・余白 / hover / disabled / transition の
-//! 7 軸で比較した結果:
+//! chakra-ui / Radix Themes の `Em` 相当部品と 7 軸で比較した結果:
 //!
 //! - **サイズ・バリアント軸**: 両サイト共に `size`/`variant` prop を
 //!   持たない。`em` も軸を追加しない（Typography 周辺部品は size 軸を
 //!   持たない、`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
 //!   §4 (c)）。
 //! - **font-weight**: 両サイト共に本文から weight を継承させており、
-//!   `em` 起点での上書きを持たない。旧実装が持っていた
-//!   `font-weight: medium` の上書きは参照サイトのいずれにも無い装飾
-//!   だったため廃止し、継承へ是正した。
+//!   `em` 起点での上書きを持たない。`em` も継承のままにする。
 //! - **font-family（serif 差し替え）**: Radix Themes は `em` に serif 系
 //!   font-family（`--em-font-family` 相当）を当てるが、**意図的に非採用**
 //!   とする。理由: (i) chakra は採用しておらず参照 2 軸で一致しない
@@ -32,8 +28,7 @@
 //!   どちらでも自動的に本文へ追従する（両サイトと一致）。
 //! - **hover / disabled / transition / フォーカスリング**: `em` は非
 //!   インタラクティブな表示専用 slot であり、両サイトともこれらの状態を
-//!   持たない。本フレームワークでも hover / disabled / transition は
-//!   インタラクティブ slot のみに適用する方針
+//!   持たない。hover / disabled / transition はインタラクティブ slot のみに適用する方針
 //!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §3）
 //!   であり、フォーカスリングもフォーカス対象部品限定
 //!   （`pre-styled-ui-focus-ring-and-size-conventions.md` §3）のため、
@@ -51,11 +46,8 @@ const ANATOMY: Anatomy = anatomy("em");
 
 /// Em の recipe（scope `"em"`、slot `"root"` のみ、variant 軸なし）。
 ///
-/// `font-style: italic` のみを宣言する。旧実装が持っていた
-/// `font-weight: medium` の上書きはイシュー #1433 の 7 軸比較で参照
-/// サイト（chakra-ui / Radix Themes）のいずれにも存在しないことが確認
-/// できたため廃止し、本文の font-weight を継承させる（モジュール
-/// rustdoc の「参考サイト基準との 7 軸比較」節を参照）。
+/// `font-style: italic` のみを宣言し、本文の font-weight を継承させる
+/// （モジュール rustdoc の「参考サイト基準との 7 軸比較」節を参照）。
 fn recipe() -> SlotRecipe {
     SlotRecipe::new("em", &["root"]).base("root", vec![decl("font-style", "italic")])
 }
@@ -129,9 +121,9 @@ mod tests {
     fn css_output_declares_italic_only() {
         let out = css();
         assert!(out.contains("font-style: italic;"));
-        // イシュー #1433: 参考サイト（chakra-ui / Radix Themes）は em の
-        // font-weight を継承させており、fandhe 側の medium 上書きは廃止
-        // した。誤って復活していないことをこのテストで固定する。
+        // 参考サイト（chakra-ui / Radix Themes）は em の font-weight を
+        // 継承させており、medium 上書きは持たない。誤って復活していない
+        // ことをこのテストで固定する。
         assert!(!out.contains("font-weight"));
     }
 

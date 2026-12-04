@@ -17,38 +17,31 @@
 //! Primitives には対応部品がないため比較対象は chakra-ui のみ）の
 //! スクリーンショット
 //! （`docs/design/reference-screenshots/chakra-empty-state-{1,2,3}.png`）と
-//! `themes-empty-state.png` を比較した結果を記録する。
+//! `themes-empty-state.png` を比較した結果。
 //!
-//! - **サイズ**: 是正前は `size`（Xs〜Xl）が root の `padding` のみを
-//!   `1rem`〜`5rem` の生リテラルで切り替え、`content` の gap・`indicator`
-//!   の font-size・`title`/`description` の font-size は固定値だった。
-//!   chakra の size スケール（`sm`/`md`（既定）/`lg`）は padding・content
-//!   gap・indicator/title/description の文字サイズが一斉に連動するため、
-//!   [`callout`](crate::callout) と同型の「root の
-//!   `--fandhe-empty-state-*` custom property 一本化」パターンへ是正した
+//! - **サイズ**: chakra の size スケール（`sm`/`md`（既定）/`lg`）は padding・
+//!   content gap・indicator/title/description の文字サイズが一斉に連動する。
+//!   `size`（Xs〜Xl）も [`callout`](crate::callout) と同型の「root の
+//!   `--fandhe-empty-state-*` custom property 一本化」パターンで連動させる
 //!   （[`SlotRecipe::size_variants`] を使用）。chakra が持たない Xs/Xl は
 //!   #1681 の外挿方針を踏襲し、gap（テキスト間）+ section-gap
 //!   （indicator 下 / actions 上の区画間余白）の合計が chakra の content
-//!   gap（sm 1rem / md 1.5rem / lg 2rem）に一致するよう等差で外挿した。
-//! - **バリアント**: 変更なし。chakra `EmptyState` に `variant` prop は
-//!   存在しない（`Root.size` のみ）ため、[`crate::card`] と同型の中立
-//!   コンテナ判断を維持し `variant`/`color-palette` 軸を追加しない。
-//! - **色**: `indicator` を `--fandhe-color-fg-muted` から
-//!   `--fandhe-color-fg-subtle` へ変更した（chakra `indicator` の
-//!   `color: fg.subtle` に整合。`description` は chakra `fg.muted` の
-//!   ままで変更なし）。生の色リテラルは持ち込まない。
-//! - **状態（`data-*`）**: 変更なし。`data-scope`/`data-part` のみ。
-//! - **ダーク**: 追加した custom property はすべて既存トークン
-//!   （`--fandhe-space-*`/`--fandhe-font-font-size-*`/
-//!   `--fandhe-color-fg-subtle`）参照のため `write_dark_declarations` へ
-//!   自動追従する。新規トークン追加はない。
-//! - **フォーカス**: 非適用（変更なし）。表示専用の静的レイアウト
-//!   コンテナであり
+//!   gap（sm 1rem / md 1.5rem / lg 2rem）に一致するよう等差で外挿する。
+//! - **バリアント**: chakra `EmptyState` に `variant` prop は存在しない
+//!   （`Root.size` のみ）ため、[`crate::card`] と同型の中立コンテナ判断で
+//!   `variant`/`color-palette` 軸を追加しない（#2047 節の root `variant` は
+//!   shadcn/ui 基準の別軸）。
+//! - **色**: `indicator` は `--fandhe-color-fg-subtle`（chakra `indicator` の
+//!   `color: fg.subtle` に整合）、`description` は chakra `fg.muted` に対応する
+//!   `--fandhe-color-fg-muted`。生の色リテラルは持ち込まない。
+//! - **状態・ダーク・余白**: `data-*` は `data-scope`/`data-part` のみ。custom property は
+//!   すべて既存トークン（`--fandhe-space-*`/`--fandhe-font-font-size-*`/
+//!   `--fandhe-color-fg-subtle`）参照のため `write_dark_declarations` へ自動追従する。
+//!   角丸・影は参照元同様なし。
+//! - **フォーカス**: 非適用。表示専用の静的レイアウトコンテナであり
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3
 //!   「表示専用には付けない」に該当する（`actions` 内の button 等は
 //!   button 自身のフォーカスリングを持つ）。
-//! - **余白・角丸・影**: padding・gap を `--fandhe-space-*` トークン
-//!   経由の custom property へ是正した（角丸・影は参照元同様なし）。
 //!
 //! ## 意図的に合わせない点（スコープ外）
 //!
@@ -58,79 +51,67 @@
 //!    `display: inline-flex; line-height: 1` で 1em 基準の整列を作ることで、
 //!    呼び出し側が `1em` 指定のアイコンを渡せば同等の見た目になる。
 //! 2. **title / description のグルーピング用の専用 slot 新設**: 参照元は
-//!    title+description を別コンテナ（小 gap）で包み、indicator /
-//!    テキスト群 / 操作群の間を content gap（大）で分ける。本部品の
-//!    anatomy（title/description が `content` の直接の子）を変えずに
-//!    同じ視覚リズムを得るため、`content` の gap を「テキスト間の小
-//!    gap」とし、`indicator` の `margin-bottom` と `actions` の
-//!    `margin-top` に「区画間の追加余白」を持たせた（anatomy 変更は
-//!    破壊的変更であり見送る）。
+//!    title+description を別コンテナで包むが、本部品の anatomy
+//!    （title/description が `content` の直接の子）は変えず（破壊的変更のため見送る）、
+//!    `content` の gap を「テキスト間の小 gap」とし、`indicator` の `margin-bottom` と
+//!    `actions` の `margin-top` に「区画間の追加余白」を持たせて同じ視覚リズムを得る。
 //! 3. **indicator Lg/Xl の font-size**: chakra `6xl`（3.75rem）は
-//!    #2438 で追加された `font-size-6xl` トークンと値が一致するため、
-//!    イシュー #2441 で Lg をトークン参照（`var(--fandhe-font-font-size-6xl)`）
-//!    へ置換した（利用者がテーマで `font-size-6xl` を上書きすると Lg の
-//!    indicator サイズにも追随する）。Xl（4.5rem）は一致するトークンが
-//!    ないため、[`crate::heading`](mod@crate::heading) と同型の判断で
-//!    引き続き rem リテラルを使う。
+//!    `font-size-6xl` トークンと値が一致するため、Lg はトークン参照
+//!    （`var(--fandhe-font-font-size-6xl)`）とする（利用者がテーマで
+//!    `font-size-6xl` を上書きすると Lg の indicator サイズにも追随する）。
+//!    Xl（4.5rem）は一致するトークンがないため、
+//!    [`crate::heading`](mod@crate::heading) と同型の判断で rem リテラルを使う。
+//!    `5xl` は値が一致する size がなく本部品では未消費。
 //! 4. **`actions` slot の維持**: 参照元は操作要素を content に直接
 //!    置くが、既存 API・anatomy を壊さないため `actions` slot は維持し
 //!    size 連動の余白のみ調整する。
-//! 5. `5xl`/`6xl` は #2438 で追加済み。本イシュー（#2441）で Lg の
-//!    indicator サイズのみ `6xl` 参照へ追随した（`5xl` は値が一致する
-//!    size がなく本部品では未消費）。ブラウザ実機でのスクリーンショット
-//!    再取得は行わない（実出力値は同一のため不要）。
 //!
 //! # イシュー #2047（shadcn/ui 突合）
 //!
-//! 参照サイト（shadcn/ui `Empty`。2026-09-07 改訂〔#2153〕で 3 者主基準の
+//! 参照サイト（shadcn/ui `Empty`。chakra-ui / Radix Themes と並ぶ主基準の
 //! 1 つ）のスクリーンショット
 //! （`docs/design/reference-screenshots/shadcn-empty-{1,2,3}.png`）と
 //! `themes-empty-state.png` を比較し、chakra-ui / Radix Themes 基準では
-//! 拾えなかった欠落バリアント・状態を補完した。
+//! 拾えなかったバリアント・状態を補完する。
 //!
 //! ## 補完した点（純追加）
 //!
-//! - **root `variant` 軸**（[`EmptyStateVariant`]）: 既定 `Plain`（従来
-//!   どおり class を出力しない）に加え、`Outline`（shadcn の
+//! - **root `variant` 軸**（[`EmptyStateVariant`]）: 既定 `Plain`（class を
+//!   出力しない）に加え、`Outline`（shadcn の
 //!   `border-dashed` 例相当。`1px dashed` + `radius-lg`）と `Subtle`
 //!   （shadcn の `Background`〔`from-muted/50` グラデーション〕例相当。
 //!   トークン体系で半透明グラデーションは表現できないため単色
-//!   `--fandhe-color-bg-subtle` へ置換）を追加した。
+//!   `--fandhe-color-bg-subtle` へ置換）。
 //! - **indicator `variant` 軸**（[`EmptyStateIndicatorVariant`]、
 //!   [`indicator_with`]）: 既定 `Plain`（[`indicator`] と同一出力）に
 //!   加え、`Boxed`（shadcn `EmptyMedia variant="icon"` の `bg-muted`
-//!   角丸タイル相当）を追加した。タイル寸法は shadcn の固定 `40px` では
+//!   角丸タイル相当）。タイル寸法は shadcn の固定 `40px` では
 //!   なく `padding: var(--fandhe-space-2)` とし、size 軸連動の
 //!   `font-size` に追従させる（新規 custom property を size ブロックへ
 //!   足すと既存 golden が変わるため）。
 //!
 //! いずれも [`EmptyStateProps::variant`] の既定値 `Plain`・`indicator()`
-//! の出力は変更前とバイト一致（純追加原則）。
+//! の出力は、補完前とバイト一致する（純追加原則）。
 //!
 //! ## 参照競合の判定
 //!
-//! - root 枠線（Outline）は shadcn-ui の値を採る（chakra-ui / Radix
-//!   Themes に対応 variant 軸が存在せず競合しないため）。
+//! - root 枠線（Outline）・indicator タイル（Boxed）は shadcn-ui の値を採る（chakra-ui /
+//!   Radix Themes に対応表現がなく競合しないため）。
 //! - root 背景（Subtle）は chakra-ui / Radix Themes 系の単色トークン
 //!   （[`crate::card`] の `Subtle` 相当）を採る（shadcn の半透明
 //!   グラデーションはトークン体系で表現できないため）。
-//! - indicator タイル（Boxed）は shadcn-ui の値を採る（chakra-ui /
-//!   Radix Themes に対応表現がないため）。
 //!
 //! ## コントラスト
 //!
 //! Subtle root（`bg-subtle` 背景）上の description（`fg-muted`）は
-//! [`crate::card`] の `Subtle` variant と同じ組み合わせであり、
-//! `theme.rs` の `CARD_SUBTLE_VARIANT_PAIRS`（本文相当 4.5:1 契約）で
-//! 既に検証済み。既定 `Plain` indicator（`fg-subtle`、大型装飾グリフ）が
-//! Subtle root に乗る組（`fg-subtle`/`bg-subtle`）は `theme.rs` の
-//! `LARGE_TEXT_UI_PAIRS`（3:1 契約）へ本イシューで追加した。Boxed
-//! indicator（`fg`/`bg-muted`）は `theme.rs` の `BODY_TEXT_PAIRS`
-//! （`("fg", "bg-muted")`、4.5:1 契約）で既に検証済み。
+//! [`crate::card`] の `Subtle` variant と同じ組み合わせで、`theme.rs` の
+//! `CARD_SUBTLE_VARIANT_PAIRS`（4.5:1）で検証済み。Plain indicator（`fg-subtle`、
+//! 大型装飾グリフ）が Subtle root に乗る組は `LARGE_TEXT_UI_PAIRS`（3:1）、Boxed
+//! indicator（`fg`/`bg-muted`）は `BODY_TEXT_PAIRS`（4.5:1）で検証済み。
 //!
 //! ## 意図的に合わせなかった点
 //!
-//! - **`EmptyHeader` 相当の slot 新設**: #1560 の判断 2（`content` の
+//! - **`EmptyHeader` 相当の slot 新設**: 上記「意図的に合わせない点」2（`content` の
 //!   gap + `indicator`/`actions` の section-gap で同じ視覚リズムを得る）
 //!   を維持する。slot 追加は base ブロックが golden の中間に挿入され
 //!   純追加原則と相性が悪い。

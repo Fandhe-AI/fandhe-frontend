@@ -1,6 +1,6 @@
-//! styled Editable（headless ラッパー、イシュー #745、親 #520/#736）。
+//! styled Editable（headless ラッパー、イシュー #745）。
 //!
-//! `fandhe_frontend_headless_ui::editable`（イシュー #745）の Label / Area /
+//! `fandhe_frontend_headless_ui::editable` の Label / Area /
 //! Input / Preview / Control / EditTrigger / SubmitTrigger / CancelTrigger の
 //! 8 anatomy パーツをそのまま再エクスポートし、[`stylesheet`] で既定 CSS を
 //! 追加提供する。薄い委譲の根拠は [`crate::number_input`]/[`crate::slider`]
@@ -39,7 +39,7 @@
 //! を経由しない headless 直接利用マークアップでも現行外観を維持する
 //! （fail-safe）。
 //!
-//! # `input`/`preview` の重ね合わせレイアウト（PR #792 Bugbot 指摘対応、Medium）
+//! # `input`/`preview` の重ね合わせレイアウト
 //!
 //! `area` を CSS Grid の単一セル（`display: grid`）とし、`input`/`preview`
 //! の双方に `grid-area: 1 / 1` を与えて同一グリッドセルへ重ねる
@@ -48,46 +48,38 @@
 //! 直上の `[hidden]` 規則、`input` は要素の UA 既定 `display` に対し本
 //! モジュールが `display` を宣言しないため UA 既定の `[hidden]{display:none}`
 //! がそのまま効く）になるため、グリッドの track サイズは表示中の 1 パーツ
-//! のみで決まる。`position: relative` だけを宣言し `input`/`preview` を
-//! 通常フローに残した旧実装は、両者が `area` の `inline-flex` 内で並んで
-//! 描画され「重ね合わせ」にならず、chakra-ui 由来の見た目契約に反していた
-//! （Bugbot 指摘）。
+//! のみで決まる。`position: relative` だけで `input`/`preview` を通常フローに
+//! 残すと、両者が `area` の `inline-flex` 内で並んで描画され「重ね合わせ」に
+//! ならず、chakra-ui 由来の見た目契約に反する。
 //!
-//! # スタイル調整（イシュー #1476、`preview`/`input` パートのみ。
-//! `area` は担当範囲だが後述のとおり変更なし）
+//! # スタイル調整（イシュー #1476、`preview`/`input` パート）
 //!
-//! 親イシュー #1475（chakra-ui / ark-ui 基準への意匠調整）の分割 1/2。
 //! `edit-trigger`/`submit-trigger`/`cancel-trigger`/`root`/`label`/`control`
-//! は兄弟イシュー #1477（2/2、後述の「スタイル調整（イシュー #1477）」節）の
-//! スコープだった（同一ファイルを共有する 2 PR のコンフリクト最小化。
-//! combobox 1/2（PR #1744）・checkbox 1/2（PR #1734）と同型の分割運用）。
-//!
+//! は後述の「スタイル調整（イシュー #1477）」節で扱う。
 //! 7 軸チェックリスト（`docs/design/pre-styled-ui-interaction-visual-language.md`）
-//! との突合で担当 3 パートに加えた変更・意図的に加えなかった変更:
+//! との突合で担当パートに加えた変更・意図的に加えなかった変更:
 //!
-//! - **色**: `input` に `color` 宣言がなく UA 既定色に依存していたため
-//!   （ダークテーマで前景色が崩れる恐れ）、`color: var(--fandhe-color-fg)`
-//!   を base へ追加した（[`crate::combobox`] の `control` と同型）。
-//! - **フォーカス**: `input` にフォーカスリングが一切なかったため、
+//! - **色**: `input` に `color: var(--fandhe-color-fg)` を base で宣言する
+//!   （UA 既定色に依存するとダークテーマで前景色が崩れる。[`crate::combobox`]
+//!   の `control` と同型）。
+//! - **フォーカス**: `input` は
 //!   `.state("input", StateCondition::FocusVisible, focus_ring_declarations(...))`
-//!   を追加した。`editable` は `ColorPalette` 軸を持たないため
+//!   を持つ。`editable` は `ColorPalette` 軸を持たないため
 //!   [`FocusRingColor::Token`] を使う（`docs/design/
 //!   pre-styled-ui-focus-ring-and-size-conventions.md` の canonical 形のみを
 //!   使う規約に従い、`:focus` 直書きはしない）。
 //! - **状態（`data-*`）**: headless が `input` へ出す `data-readonly`
-//!   （`fandhe_frontend_headless_ui::editable::input`）が非視覚だったため、
-//!   `cursor: default` を追加した（[`crate::date_input`] の `segment`
-//!   readonly 対応と同型）。**`input[data-disabled]` へ `opacity` は追加
-//!   しない**: `root[data-disabled]` が既に `opacity: 0.5`
-//!   （CSS の継承により `input` へも及ぶ）を担っており、`input` 側へも
-//!   同じ宣言を足すと実効 `opacity` が `0.5 * 0.5 = 0.25` へ二重適用
-//!   されてしまうため、disabled の視覚化は root 側の 1 箇所に分担を
+//!   （`fandhe_frontend_headless_ui::editable::input`）は `cursor: default`
+//!   で視覚化する（[`crate::date_input`] の `segment` readonly 対応と同型）。
+//!   **`input[data-disabled]` へ `opacity` は追加しない**: `root[data-disabled]`
+//!   が既に `opacity: 0.5`（CSS の継承により `input` へも及ぶ）を担っており、
+//!   `input` 側へも同じ宣言を足すと実効 `opacity` が `0.5 * 0.5 = 0.25` へ
+//!   二重適用されてしまうため、disabled の視覚化は root 側の 1 箇所に分担を
 //!   固定する。
-//! - **トランジション**: `input`/`preview` とも `transition` 宣言が
-//!   なかったため、[`transition_declarations`] を既存 `base` ブロックを
-//!   書き換えずに純追加した（`.base(slot, ...)` の複数回登録は同一 slot
-//!   への出力が連結される契約、[`crate::combobox`]/[`crate::date_input`]
-//!   と同型）。
+//! - **トランジション**: `input`（`border-color, background, color`）/`preview`
+//!   （`background, color`）とも [`transition_declarations`] を別の
+//!   `.base(slot, ...)` 呼び出しで足す（同一 slot への複数回登録は出力が連結される
+//!   契約、[`crate::combobox`]/[`crate::date_input`] と同型）。
 //! - **hover（`preview`、意図的に非採用）**: chakra-ui `Editable.Preview`
 //!   は参照ドキュメント（`.claude/skills/chakra-ui` 経由の公式リファレンス）
 //!   上も淡い hover 面を持たず、`docs/design/reference-screenshots/
@@ -99,72 +91,45 @@
 //! - **バリアント（variant 軸）**: chakra 相当の variant 軸追加は Forms
 //!   家族横断の語彙判断であり、部品単独で先行導入しない（combobox #1467・
 //!   checkbox #1454・date-input #1469 と同一の判断軸）。
-//! - **サイズ・余白・角丸・影・ダーク**: 既に規約準拠（`size` は root の
-//!   `--fandhe-editable-font-size` 経由で継承済み、トークンはダーク対応
-//!   済み）のため変更なし。`area` の Grid 重ね合わせレイアウト（PR #792）
-//!   も参照側の見た目契約を既に満たしており変更なし。
 //!
-//! # スタイル調整（イシュー #1477、分割 2/2。コントロール群
-//! `edit-trigger`/`submit-trigger`/`cancel-trigger` と、上記 1/2 が
-//! 先送りした `root`/`label`/`control` の点検）
+//! # スタイル調整（イシュー #1477）
 //!
-//! 親イシュー #1475 の分割 2/2。上記「スタイル調整（イシュー #1476）」節の
-//! 3 パートに続き、残りのコントロール群と `root`/`label`/`control` を
-//! 7 軸チェックリストと突合した。
+//! コントロール群 `edit-trigger`/`submit-trigger`/`cancel-trigger` と
+//! `root`/`label`/`control` の 7 軸チェックリストとの突合結果。
 //!
-//! - **色**: `edit-trigger`/`submit-trigger`/`cancel-trigger` はいずれも
-//!   `border: none; background: transparent` のみで前景色が UA 既定に
-//!   依存していたため、`color: var(--fandhe-color-fg-muted)` を追加した
-//!   （`date_picker::clear-trigger`〔#1747〕と同型。「テキストらしさ」を
-//!   保つ `preview` とは異なりボタン系パートのため muted 色を採用）。
-//!   ボタン要素は UA 既定でフォントサイズを継承しないため、
-//!   `font-size: var(--fandhe-editable-font-size, ...)` も併せて追加し、
-//!   `size` variant の寸法切り替えへ載せた。
+//! - **色**: トリガー 3 種は `color: var(--fandhe-color-fg-muted)`
+//!   （`date_picker::clear-trigger` と同型。「テキストらしさ」を保つ `preview`
+//!   とは異なりボタン系パートのため muted 色）。ボタン要素は UA 既定で
+//!   フォントサイズを継承しないため、`font-size: var(--fandhe-editable-font-size, ...)`
+//!   も宣言して `size` variant の寸法切り替えへ載せる。
 //! - **面・角丸**: `display: inline-flex` + 中央寄せ（`align-items`/
 //!   `justify-content: center`）・`padding: var(--fandhe-space-1)`・
-//!   `border-radius: var(--fandhe-radius-sm)` を追加し、小型アイコン
-//!   ボタンとしての枠を明示した（従来はテキストノードそのままの寸法に
-//!   依存していた）。
-//! - **hover**: 3 種とも [`hover_bg_muted`] で `--fandhe-hover-bg` を定義し、
-//!   `.state(slot, StateCondition::Hover, hover_surface_declarations())`
-//!   を追加した（面なし ghost 系ボタンの標準、`date_picker::trigger`/
-//!   `clear-trigger` と同型）。
-//! - **フォーカス**: 3 種とも `.state(slot, StateCondition::FocusVisible,
-//!   focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Outside))`
-//!   を追加した（`editable` は `ColorPalette` 軸を持たないため `input` と
-//!   同じ [`FocusRingColor::Token`]）。
-//! - **状態（`data-*`）・disabled の標準化**: 独自の
-//!   `cursor: not-allowed; opacity: 0.4` を [`disabled_declarations`]
-//!   （`opacity: 0.5` + `cursor: not-allowed`）へ置換した。`input` は
-//!   root の `opacity: 0.5` 継承へ一本化する分担だったが（イシュー #1476、
-//!   PR #1751 codex-review P1 対応）、トリガー 3 種は headless 層が
+//!   `border-radius: var(--fandhe-radius-sm)` で小型アイコンボタンとしての枠を明示する。
+//! - **hover・フォーカス**: 3 種とも [`hover_bg_muted`] の `--fandhe-hover-bg` +
+//!   `StateCondition::Hover`/`FocusVisible`（`focus_ring_declarations(FocusRingColor::Token,
+//!   FocusRingOffset::Outside)`、`input` と同じく `ColorPalette` 軸を持たないため）を
+//!   持つ（`date_picker::trigger`/`clear-trigger` と同型）。
+//! - **トランジション**: 3 種とも [`transition_declarations`]（`background, color`、
+//!   `MotionDuration::Fast`）を base へ別呼び出しで足す。
+//! - **状態（`data-*`）・disabled**: [`disabled_declarations`]
+//!   （`opacity: 0.5` + `cursor: not-allowed`）を使う。`input` は root の
+//!   `opacity: 0.5` 継承へ一本化しているが、トリガー 3 種は headless 層が
 //!   個別に `disabled`/`data-disabled` を付与し得る独立したボタンであり、
 //!   root 非 disabled のまま単独で disabled になり得るため、自前の
-//!   dimming を保持する判断とした。root と同時に disabled になった場合
+//!   dimming を保持する。root と同時に disabled になった場合
 //!   （継承 0.5 × 自前 0.5）実効 opacity が 0.25 まで沈むが、「全体無効時に
 //!   ボタンがさらに沈む」許容差として受け入れる（`input` とは異なり単独
 //!   disabled が主要ユースケースであるため）。
 //! - **`[hidden]` 上書き（最重要の落とし穴）**: headless 層はモードに応じて
 //!   `edit-trigger`（edit 時）/`submit-trigger`・`cancel-trigger`（preview
-//!   時）へ `hidden` 存在属性を出して排他表示する。base への
-//!   `display: inline-flex` 追加は UA 既定 `[hidden] { display: none }`
+//!   時）へ `hidden` 存在属性を出して排他表示する。base の
+//!   `display: inline-flex` は UA 既定 `[hidden] { display: none }`
 //!   （詳細度 (0,1,0)）を `[data-scope][data-part]`（(0,2,0)）で上書きして
-//!   しまうため、`preview`（イシュー #1476、PR #792 Bugbot 指摘対応と同型）
-//!   に倣い 3 パートすべてへ `[hidden] { display: none }` を明示追加した
-//!   （表示排他の回帰防止、[`stylesheet`] のテスト参照）。
-//! - **トランジション**: [`transition_declarations`] を base へ純追加した
-//!   （`background, color`、`MotionDuration::Fast`）。
-//! - **`root`（点検、変更なし）**: `display: inline-flex; flex-direction:
-//!   column; gap: space-1` + `[data-disabled] { opacity: 0.5 }` は
-//!   [`crate::number_input`] の `root` と同型であり既に規約準拠のため
-//!   変更なし。
-//! - **`label`（点検、変更なし）**: `font-size` のみの宣言は
-//!   [`crate::date_picker`]/[`crate::number_input`] の `label` と同水準で
-//!   あり変更なし。
-//! - **`control`（点検、`align-items: center` を追加）**: `display:
-//!   inline-flex; gap: space-1` に `align-items: center` を追加した
-//!   ([`crate::date_picker`] の `control` と同型）。トリガー間の高さの
-//!   わずかな差異による縦ズレを防ぐ。
+//!   しまうため、`preview` と同じく 3 パートすべてへ
+//!   `[hidden] { display: none }` を明示する（表示排他の回帰防止、
+//!   [`stylesheet`] のテスト参照）。
+//! - **`control`**: `align-items: center` を足し（[`crate::date_picker`] の `control` と
+//!   同型）、トリガー間の高さのわずかな差異による縦ズレを防ぐ。
 //!
 //! # 本イシューのスコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -172,11 +137,9 @@
 //!   スコープ外（`fandhe_frontend_headless_ui::editable` モジュール doc
 //!   参照）。
 //! - `examples/headless-pre-styled-ui`（crates.io バージョン依存）への
-//!   Editable 追加は、未公開の新バージョンを参照できないため本イシューの
-//!   スコープ外とする（[`crate::slider`] の先例どおり crates.io 公開後に
-//!   追随）。
-//! - headless 層の挙動・examples への Editable 追加は既存の記述どおり。
-//!   `crates/docs-site/tests/wrap_state.rs::extract_headless_refs` の
+//!   Editable 追加は、未公開の新バージョンを参照できないためスコープ外
+//!   とする（[`crate::slider`] の先例どおり crates.io 公開後に追随）。
+//! - `crates/docs-site/tests/wrap_state.rs::extract_headless_refs` の
 //!   コメント走査 panic 対策（コメント行を
 //!   `fandhe_frontend_headless_ui::` で終わらせない）はスキャナ本体の
 //!   修正を伴うため引き続き本モジュールのスコープ外とする。
@@ -261,16 +224,15 @@ fn recipe() -> SlotRecipe {
                 decl("color", "var(--fandhe-color-fg)"),
             ],
         )
-        // 別 `.base` 呼び出しでの純追加（イシュー #1476。combobox 1/2
-        // （PR #1744）の「既存 base ブロックを書き換えない」パターンを
-        // 踏襲する。本モジュール冒頭 rustdoc「スタイル調整」節参照）。
+        // 別 `.base` 呼び出しでの純追加（既存 base ブロックを書き換えない
+        // パターン。本モジュール冒頭 rustdoc「スタイル調整」節参照）。
         .base(
             "input",
             transition_declarations("border-color, background, color", MotionDuration::Fast),
         )
         // headless 層が `input` へ出す `data-readonly`
-        // （`fandhe_frontend_headless_ui::editable::input`）を視覚化する
-        // （イシュー #1476）。`opacity` は含めない: disabled の視覚化
+        // （`fandhe_frontend_headless_ui::editable::input`）を視覚化する。
+        // `opacity` は含めない: disabled の視覚化
         // （opacity 0.5）は root 側が継承で担う分担であり、`input` 側へも
         // 重ねると実効 opacity が二重適用される（本モジュール冒頭 rustdoc
         // 参照）。
@@ -281,9 +243,7 @@ fn recipe() -> SlotRecipe {
         // (0,3,0)）。このため本規則は disabled 規則より**先に**登録し、
         // `cursor: not-allowed`（disabled）が `cursor: default`
         // （readonly）を CSS のソース順で確実に上書きするようにする
-        // （disabled の視覚表現を優先。イシュー #1476 PR #1751
-        // codex-review P1 / Cursor Bugbot Medium 指摘「readonly 規則が
-        // disabled カーソルを上書きする」対応）。
+        // （disabled の視覚表現を優先する）。
         .state(
             "input",
             StateCondition::Attr("data-readonly"),
@@ -314,14 +274,14 @@ fn recipe() -> SlotRecipe {
                 decl("cursor", "text"),
             ],
         )
-        // 別 `.base` 呼び出しでの純追加（イシュー #1476。上記 `input` と
+        // 別 `.base` 呼び出しでの純追加（上記 `input` と
         // 同じ「既存 base ブロックを書き換えない」パターン）。hover は
         // 意図的に非採用（本モジュール冒頭 rustdoc「スタイル調整」節参照）。
         .base(
             "preview",
             transition_declarations("background, color", MotionDuration::Fast),
         )
-        // PR #792 Bugbot 指摘対応（High）: preview の base 規則が
+        // preview の base 規則が
         // `display: inline-block` を宣言しており、UA 既定の
         // `[hidden] { display: none }`（詳細度 (0,1,0)）を
         // `[data-scope][data-part]`（詳細度 (0,2,0)）が上書きしてしまう。
@@ -379,7 +339,7 @@ fn recipe() -> SlotRecipe {
         // する。base の `display: inline-flex`
         // （`[data-scope][data-part]`、詳細度 (0,2,0)）が UA 既定
         // `[hidden] { display: none }`（(0,1,0)）を上書きしてしまうため、
-        // `preview`（イシュー #1476、PR #792 Bugbot 指摘対応と同型）に
+        // `preview` と同型に
         // 倣い `[hidden]` 属性セレクタで明示的に上書きする（表示排他の
         // 回帰防止、モジュール冒頭 rustdoc 参照）。
         .state(
@@ -679,8 +639,6 @@ mod tests {
 
     #[test]
     fn input_disabled_cursor_wins_over_readonly_cursor_when_both_present() {
-        // イシュー #1476 PR #1751 codex-review P1 / Cursor Bugbot Medium
-        // 指摘「readonly 規則が disabled カーソルを上書きする」対応。
         // `EditableInputFlags` は `disabled` と `readonly` を同時に true に
         // でき、その場合 `input` へ `[data-disabled]`/`[data-readonly]`
         // （同じ specificity）が両方付与される。CSS のソース順で
@@ -718,7 +676,7 @@ mod tests {
 
     #[test]
     fn edit_mode_preview_hidden_attr_overrides_display_inline_block() {
-        // PR #792 Bugbot 指摘対応（High）: preview の base 規則
+        // preview の base 規則
         // `display: inline-block` が UA 既定の `[hidden] { display: none }`
         // を詳細度で上書きし、edit モードで headless 層が付与する `hidden`
         // 存在属性があっても preview が表示され続け、preview/edit の排他
