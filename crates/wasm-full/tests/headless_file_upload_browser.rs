@@ -1,6 +1,5 @@
-//! `fandhe_frontend_wasm_full::headless_file_upload`（イシュー #840、親
-//! トラッキング #520）の実ブラウザ統合テスト（`wasm-pack test --headless
-//! --chrome`）。
+//! `fandhe_frontend_wasm_full::headless_file_upload` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/headless_file_upload.rs`（native）は判定 → dispatch の
 //! 統合経路までを検証済みである。本ファイルはその先、
@@ -403,9 +402,8 @@ fn dispatch_drop_with_files(target: &Element, files: &[File]) {
 
 /// 無効化状態（`data-disabled` が Root/Dropzone に付与されている）の
 /// dropzone へ `drop` イベントを発火してもファイルが追加されないこと
-/// （PR #868 Cursor Bugbot 指摘の回帰テスト: ネイティブ `disabled` を
-/// 持てない `div`/`role="button"` の dropzone がドラッグ&ドロップを
-/// 無条件に受理してしまっていた不具合の修正確認）。
+/// （回帰テスト: ネイティブ `disabled` を持てない `div`/`role="button"` の
+/// dropzone がドラッグ&ドロップを無条件に受理してしまう不具合の防止）。
 #[wasm_bindgen_test]
 fn disabled_dropzone_drop_event_does_not_add_files() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -477,11 +475,10 @@ fn readonly_dropzone_drop_event_does_not_add_files() {
 }
 
 /// [`render_file_upload`] と異なり、rejected [`item_group`] を accepted
-/// より先（DOM 出現順で先頭）に描画したマークアップを組み立てる。イシュー
-/// #1609 Cursor Bugbot 指摘（`compute_item_index` が `data-type` を区別せず
-/// 数えていた）の回帰テストが、accepted/rejected 混在時の出現順ズレを
-/// 確実に再現するための専用ヘルパ。`required` を渡せるようにし、required
-/// 属性のネイティブ同期の回帰テストにも流用する。
+/// より先（DOM 出現順で先頭）に描画したマークアップを組み立てる。
+/// `compute_item_index` が `data-type` を区別せず数える不具合の回帰テストが、
+/// accepted/rejected 混在時の出現順ズレを確実に再現するための専用ヘルパ。
+/// `required` を渡せるようにし、required 属性のネイティブ同期の回帰テストにも流用する。
 fn render_file_upload_mixed(state: &FileUpload, required: bool) -> String {
     let props = FileUploadProps {
         required,
@@ -554,20 +551,15 @@ fn render_file_upload_mixed(state: &FileUpload, required: bool) -> String {
     render(&node)
 }
 
-/// イシュー #1609 Cursor Bugbot 指摘（Medium）・codex-review 再指摘（P1）の
-/// 回帰テスト:
-/// `compute_item_index` が `data-part="item"` を `data-type` 区別せず
-/// 数えていたため、rejected item（accepted より DOM 出現順で先）の
-/// `item-delete-trigger` をクリックすると誤って accepted ファイルが
-/// 削除され得た（Cursor Bugbot 指摘）。さらにその是正の初期実装
-/// （`compute_item_index` を `data-type="accepted"` へ固定）は、逆に
-/// rejected item の削除ボタンを恒常的な no-op にしてしまっていた
-/// （codex-review 再指摘）。最終是正は `item_type` を実測して
-/// `"remove"`（accepted）/`"remove-rejected"`（rejected）を使い分ける
-/// ため、rejected item のクリックでは accepted 一覧が変化せず
-/// `rejected` 一覧からその要素が正しく除去されること、かつ accepted
-/// item のクリックでは正しい（accepted 内での出現順）インデックスが
-/// 削除されることを固定する。
+/// 回帰テスト: `compute_item_index` が `data-part="item"` を `data-type`
+/// 区別せず数えると、rejected item（accepted より DOM 出現順で先）の
+/// `item-delete-trigger` をクリックしたとき誤って accepted ファイルが
+/// 削除され得る。`data-type="accepted"` へ固定すると逆に rejected item の
+/// 削除ボタンが恒常的な no-op になる。`item_type` を実測して
+/// `"remove"`（accepted）/`"remove-rejected"`（rejected）を使い分けるため、
+/// rejected item のクリックでは accepted 一覧が変化せず `rejected` 一覧から
+/// その要素が正しく除去されること、かつ accepted item のクリックでは正しい
+/// （accepted 内での出現順）インデックスが削除されることを固定する。
 #[wasm_bindgen_test]
 fn item_delete_trigger_click_indexes_accepted_and_rejected_items_independently() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -599,8 +591,7 @@ fn item_delete_trigger_click_indexes_accepted_and_rejected_items_independently()
     // rejected item（DOM 出現順で先頭）の削除トリガーをクリックすると、
     // accepted 一覧は変化せず（誤った accepted ファイル削除を起こさない）、
     // かつ `rejected` 一覧からその要素が正しく除去される
-    // （codex-review 再指摘の是正確認: 以前は `"remove"` 固定 dispatch の
-    // ため常に no-op だった）。
+    // （`"remove"` 固定 dispatch では常に no-op になる）。
     let rejected_delete_el = container
         .query_selector(
             "[data-scope='file-upload'][data-part='item-delete-trigger'][data-type='rejected']",
@@ -660,23 +651,17 @@ fn item_delete_trigger_click_indexes_accepted_and_rejected_items_independently()
         .iter()
         .any(|f| f.name == "remove-me.txt"));
 }
-/// イシュー #1609 codex-review 再指摘（P1、2 回目）の回帰テスト:
-/// [`hidden_input`] はネイティブ `required` 属性を一切出力しない
-/// （過去に実装していた `sync_hidden_input_required`、PR #1885
-/// 588fd4f/d9e846f、は「`accepted()` が非空ならネイティブ `required` を
-/// 除去する」同期を行っていたが、`change` ハンドラは処理直後に必ず
-/// `input.set_value("")` で hidden-input の実 `FileList` を破棄するため、
-/// required 除去後もネイティブフォーム送信には実ファイルが一切含まれず、
-/// 意図しない検証バイパスになっていた。続く是正〔2b5fbc1〕は同期処理を
-/// 撤去しネイティブ `required` を常時出力する形にしたが、これは
-/// 「required 指定時、正常にファイルを選択してもネイティブ `<form>`
-/// 送信が常にブロックされる」別の P1 を生んだ。最終是正は
-/// `crates/headless-ui/src/file_upload.rs::hidden_input` 側でネイティブ
-/// `required` 自体を出力しない設計へ変更し、`aria-required`/
-/// `data-required` のみで要求有無を提示する）。`wire_file_upload_component`
-/// は状態変化（`AddFiles`/`Remove`/マウント時点）のいずれでも
-/// `input.required()`（ネイティブ DOM プロパティ）が常に `false`
-/// のままであることを固定する。
+/// 回帰テスト: [`hidden_input`] はネイティブ `required` 属性を一切出力しない。
+/// `change` ハンドラは処理直後に必ず `input.set_value("")` で hidden-input の
+/// 実 `FileList` を破棄するため、`accepted()` が非空のとき `required` を
+/// 除去すると、ネイティブフォーム送信に実ファイルが含まれないまま検証が
+/// バイパスされる。常時出力すると、正常にファイルを選択してもネイティブ
+/// `<form>` 送信が常にブロックされる。このため
+/// `crates/headless-ui/src/file_upload.rs::hidden_input` は
+/// `aria-required`/`data-required` のみで要求有無を提示し、
+/// `wire_file_upload_component` は状態変化（`AddFiles`/`Remove`/マウント
+/// 時点）のいずれでも `input.required()`（ネイティブ DOM プロパティ）が
+/// 常に `false` のままであることを固定する。
 #[wasm_bindgen_test]
 fn hidden_input_never_carries_native_required_attribute() {
     let document = web_sys::window().unwrap().document().unwrap();

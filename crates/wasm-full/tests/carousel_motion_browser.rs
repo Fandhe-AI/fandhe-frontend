@@ -58,11 +58,11 @@ async fn sleep_ms(ms: i32) {
 /// `width: 100px`）を組み立てて返す。`drag_attr_value` が `None` なら
 /// opt-in 属性自体を付けない。`root` には実際の headless-ui 出力
 /// （`crates/headless-ui/src/carousel.rs::root`）と同じ
-/// `data-scope="carousel"`/`data-part="root"` を付与する（codex-review
-/// 指摘 是正 P1「入れ子 carousel の root/item-group 誤結合」の回帰検知
-/// （[`nested_carousel_...`] 系テスト）が `ANATOMY_ROOT_SELECTOR`
+/// `data-scope="carousel"`/`data-part="root"` を付与する（入れ子 carousel の
+/// root/item-group 誤結合の回帰検知（[`nested_carousel_...`] 系テスト）が
+/// `ANATOMY_ROOT_SELECTOR`
 /// （`[data-scope="carousel"][data-part="root"]`）による carousel root
-/// 解決へ依存するため、イシュー #2541 第 5 ラウンド）。
+/// 解決へ依存するため）。
 fn build_dom(document: &Document, drag_attr_value: Option<&str>) -> (Element, Element) {
     let root = document.create_element("div").unwrap();
     root.set_attribute("data-scope", "carousel").unwrap();
@@ -95,8 +95,8 @@ fn build_dom(document: &Document, drag_attr_value: Option<&str>) -> (Element, El
 /// true`）の pointer イベントを組み立てて配送する。`PointerEventInit` は
 /// これらの既定値を実ブラウザのマウス操作と異なり `0`/`false` のまま
 /// 残す（`is_primary` 未指定は `false`）ため、明示しないと
-/// `handle_pointerdown` の主ボタン・最初の接触点ガード（PR #2581 レビュー
-/// 是正「右クリック・中クリックでドラッグを開始しない」節参照）に
+/// `handle_pointerdown` の主ボタン・最初の接触点ガード（右クリック・
+/// 中クリックでドラッグを開始しない）に
 /// 弾かれてしまう（`drag_gesture_browser.rs` の同名ヘルパと同型の対応）。
 fn dispatch_pointer_event(target: &Element, kind: &str, client_x: i32, pointer_id: i32) {
     let init = PointerEventInit::new();
@@ -217,8 +217,6 @@ async fn carousel_without_opt_in_attribute_is_untouched() {
     assert!(dispatched.borrow().is_empty());
 }
 
-/// codex-review 指摘 是正（イシュー #2541 第 3 ラウンド、PR #2581 レビュー
-/// で「Suppressed click still cancels spring」是正に伴い前提を修正）の
 /// 回帰: `"goto"` dispatch は spring 収束を待たず release 時に同期実行
 /// される。release 直後の（`suppress_click` で抑止される）合成 click を
 /// 消費したあとで、著者が nav trigger を**改めて**操作すると進行中の
@@ -263,8 +261,7 @@ async fn nav_trigger_click_cancels_pending_settle_without_reverting_dispatch() {
     click_init.set_cancelable(true);
 
     // 実ブラウザが release 直後に発火する合成 click を模して先に消費する
-    // （`suppress_click` により抑止される最初の click。Cursor Bugbot 指摘
-    // 是正「Suppressed click still cancels spring」により、これ自体は
+    // （`suppress_click` により抑止される最初の click。これ自体は
     // 進行中の spring を打ち切らない）。
     let synthetic_release_click =
         MouseEvent::new_with_mouse_event_init_dict("click", &click_init).unwrap();
@@ -279,9 +276,8 @@ async fn nav_trigger_click_cancels_pending_settle_without_reverting_dispatch() {
     // 打ち切り直後、まだ 1 tick も走っていない spring は途中の小数
     // progress（この操作では 2.0 未満）を書いたままのはずだが、
     // `CarouselTrack::cancel_and_snap` が確定 index（dispatch した
-    // `"2"`）へ即座に書き戻す（codex-review 指摘 是正、イシュー #2541
-    // 第 6 ラウンド「同一 index への no-op 更新だと途中の小数 index が
-    // 復元されない」）。呼び出し側の action ハンドラがこの genuine click
+    // `"2"`）へ即座に書き戻す（同一 index への no-op 更新だと途中の小数
+    // index が復元されない）。呼び出し側の action ハンドラがこの genuine click
     // に対して何も再描画しない（no-op）構成でも、この書き込みだけで
     // 表示は確定 index と一致する。
     assert!(
@@ -306,7 +302,7 @@ async fn nav_trigger_click_cancels_pending_settle_without_reverting_dispatch() {
     );
 }
 
-/// codex-review 指摘 是正（イシュー #2541 第 3 ラウンド）の回帰: pointer
+/// 回帰: pointer
 /// capture が暗黙に失われ `pointerup`/`pointercancel` が一切届かなくても
 /// （root 外での release 等）、`lostpointercapture` だけでドラッグ終了処理
 /// （settle への goto dispatch・`DragMeta` の回収）が行われ、次の
@@ -345,8 +341,7 @@ async fn lostpointercapture_recovers_drag_state_when_pointerup_is_missed() {
     );
 }
 
-/// codex-review 指摘 是正（イシュー #2541 第 3 ラウンド）の回帰:
-/// [`CAROUSEL_GOTO_ACTION_ATTR`] を carousel root へ指定すると、ドラッグ
+/// 回帰: [`CAROUSEL_GOTO_ACTION_ATTR`] を carousel root へ指定すると、ドラッグ
 /// 確定時の dispatch はその名前を使う（複数 carousel を同一 Runtime 配下に
 /// 置いても `decode_action` 側でどの carousel の操作か判別できる）。
 #[wasm_bindgen_test]
@@ -374,8 +369,7 @@ async fn goto_action_attr_overrides_dispatched_action_name() {
     assert_eq!(actions[0].payload, "2");
 }
 
-/// codex-review/Cursor Bugbot 指摘 是正（PR #2581 レビュー）の回帰:
-/// `on_action` の同期 dispatch が（`Runtime::apply_subtree_swap` を
+/// 回帰: `on_action` の同期 dispatch が（`Runtime::apply_subtree_swap` を
 /// 模して）release 直後に `item-group` を丸ごと新規ノードへ差し替えても、
 /// 進行中の spring は新しい（表示中の）`item-group` へ retarget され、
 /// 不可視になった旧ノードを更新し続けたまま止まって見えることはない。
@@ -431,14 +425,13 @@ async fn redraw_during_dispatch_retargets_spring_to_new_dom() {
     );
 }
 
-/// codex-review 指摘 是正の回帰（イシュー #2541 第 4 ラウンド）:
-/// carousel root 自身が `Runtime` の mount root と**異なる**（`root` 配下に
-/// nest された）構成で redraw が起きると、`TrackRegistry` は旧
-/// carousel root をキーに持ち続けてしまう。是正前は、redraw 後に**別の**
+/// 回帰: carousel root 自身が `Runtime` の mount root と**異なる**（`root` 配下に
+/// nest された）構成で redraw が起きると、`TrackRegistry` のキーを新 root へ
+/// 移さない実装では、旧 carousel root をキーに持ち続ける。redraw 後に**別の**
 /// carousel への pointerdown が [`slot_for`] の遅延掃除
 /// （`retain(|(root,_,_)| root.is_connected())`）を誘発した時点で、旧
 /// （切断済み）キーのエントリが間引かれ、進行中の spring を保持する
-/// `TrackSlot` ごと drop されて `AnimationLoop` が中断していた
+/// `TrackSlot` ごと drop されて `AnimationLoop` が中断する
 /// （`redraw_during_dispatch_retargets_spring_to_new_dom` は carousel
 /// root == mount root の特別扱い経路〔`resolve_replacement` 参照〕を通る
 /// ため、この回帰を検知できない）。
@@ -517,7 +510,7 @@ async fn redraw_of_nested_carousel_root_survives_other_carousel_pointerdown() {
     );
 }
 
-/// codex-review 指摘 是正（PR #2581 レビュー）の回帰: 主ボタン
+/// 回帰: 主ボタン
 /// （`button() == 0`）以外の pointerdown（右クリック・中クリック等）は
 /// ドラッグを開始しない。
 #[wasm_bindgen_test]
@@ -557,8 +550,7 @@ async fn non_primary_button_does_not_start_drag() {
     );
 }
 
-/// Cursor Bugbot 指摘 是正（PR #2581 レビュー、「Suppressed click still
-/// cancels spring」）の回帰: ドラッグ確定後の release が偶然 nav trigger の
+/// 回帰: ドラッグ確定後の release が偶然 nav trigger の
 /// 上で起きても、それに続く合成 `click`（`suppress_click` で抑止される）は
 /// 進行中の spring を打ち切ってはならない（抑止対象の click は nav
 /// trigger の意図的な操作ではないため）。
@@ -629,9 +621,8 @@ async fn suppressed_click_over_nav_trigger_does_not_cancel_settle() {
     assert!(!root.has_attribute(CAROUSEL_DRAGGING_STATE_ATTR));
 }
 
-/// Cursor Bugbot 指摘 是正（PR #2581 レビュー、`drag_gesture.rs::
-/// wire_drag_gesture` の「`pointerup`/`pointercancel` は `window` にも
-/// 登録する」節と同型）の回帰: pointer capture が確定する前
+/// 回帰（`drag_gesture.rs::wire_drag_gesture` の「`pointerup`/
+/// `pointercancel` は `window` にも登録する」節と同型）: pointer capture が確定する前
 /// （[`CLICK_GUARD_PX`] 未満の移動しかしていない）に carousel の DOM
 /// 部分木の外で `pointerup` が発生しても、`window` への委譲登録により
 /// ドラッグ終了処理が確実に行われ、`DragMeta` が残留して以降の
@@ -660,8 +651,8 @@ async fn pointerup_outside_root_before_capture_is_recovered_via_window() {
     dispatch_pointer_event(&body, "pointerup", 2, 1);
 
     // `CLICK_GUARD_PX` 未満の移動しかしていないタップは `"goto"` を
-    // dispatch しない（イシュー #2541 codex-review 指摘 是正「ドラッグ
-    // していないタップでは goto を dispatch しない」）。window 経由の
+    // dispatch しない（ドラッグしていないタップでは goto を dispatch
+    // しない）。window 経由の
     // 回収自体は起きている——後続の `!root.has_attribute(...)` アサーション
     // が dragging 状態属性の除去（`track` 側の後始末）で「確実に処理
     // された」ことを検証する。
@@ -687,13 +678,13 @@ async fn pointerup_outside_root_before_capture_is_recovered_via_window() {
     );
 }
 
-/// codex-review 指摘 是正の回帰（イシュー #2541 第 4 ラウンド）: settle
+/// 回帰: settle
 /// アニメーション（収束中の spring）を移動なしのタップ（`pointerdown` →
 /// 即 `pointerup`）で中断しても、確定済みの着地 index（release 時に既に
 /// `"goto"` dispatch 済み）とは異なる index へ視覚的に収束してはならない。
-/// 是正前は `pointerdown` のたびに `CarouselTrack::attach` で新規
-/// インスタンスを生成しており、中断時点の途中経過進行度から最寄り index
-/// を再計算してしまっていた（`last_target` が失われるため）。
+/// `pointerdown` のたびに `CarouselTrack::attach` で新規インスタンスを
+/// 生成すると `last_target` が失われ、中断時点の途中経過進行度から最寄り
+/// index を再計算してしまう。
 #[wasm_bindgen_test]
 async fn tap_during_settle_resumes_to_committed_target() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -750,14 +741,14 @@ async fn tap_during_settle_resumes_to_committed_target() {
     );
 }
 
-/// codex-review 指摘 是正 P1 の回帰（イシュー #2541 第 5 ラウンド）:
+/// 回帰:
 /// opt-in（drag）していない carousel が、opt-in している別の carousel の
 /// `item` 内へ入れ子で存在する構成で、内側 carousel 上をドラッグしても
 /// 外側の opt-in・状態（`TrackSlot`/`slide_count`）を借用してはならない。
 /// `handle_pointerdown` の `carousel_root`（[`CAROUSEL_ROOT_SELECTOR`]、
 /// opt-in 属性を持つ最も近い祖先）と `item_group_el` の anatomy 上の
 /// carousel root（`ANATOMY_ROOT_SELECTOR`、opt-in の有無を問わない）が
-/// 一致することを検証してから操作を開始する是正の直接確認。
+/// 一致することを検証してから操作を開始することの直接確認。
 #[wasm_bindgen_test]
 async fn nested_non_opt_in_carousel_does_not_borrow_outer_drag_state() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -833,7 +824,7 @@ fn build_dom_with_item_count(
     (root, item_group)
 }
 
-/// codex-review 指摘 是正の回帰（イシュー #2541 第 6 ラウンド）: 再描画後の
+/// 回帰: 再描画後の
 /// carousel を文書順の位置だけで同一視すると、位置は同じでも構造が違う
 /// （＝別の）carousel を「同じ carousel の再描画」と誤認してしまう
 /// （例: 一覧をフィルタで絞り込み、同じ位置に枚数の異なる別 carousel が
@@ -884,7 +875,7 @@ async fn redraw_with_mismatched_slide_count_does_not_retarget_spring() {
     );
 }
 
-/// codex-review 指摘 是正の回帰（イシュー #2541 第 7 ラウンド）: 位置・
+/// 回帰: 位置・
 /// 枚数が同じでも `aria-label` が異なる（＝構造上別の）carousel へ
 /// 旧 spring を retarget してはならない（`resolve_replacement` の
 /// `aria-label` 突き合わせ、モジュール doc参照）。枚数一致チェックだけでは
@@ -938,7 +929,7 @@ async fn redraw_with_mismatched_aria_label_does_not_retarget_spring() {
     );
 }
 
-/// codex-review 指摘 是正の回帰（イシュー #2541 第 6 ラウンド）: 収束中の
+/// 回帰: 収束中の
 /// spring が、この `CarouselTrack` を経由しない別経路（例: 自動再生の
 /// `"goto"` が SSR 再描画で `item_group` のインライン style を直接書き
 /// 換える）による外部書き込みを検知した場合、古い着地先で毎フレーム

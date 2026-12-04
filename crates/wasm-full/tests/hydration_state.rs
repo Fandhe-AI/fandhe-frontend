@@ -1,5 +1,5 @@
-//! TASK-11.4c（#84、親 #81、REQ-11）: `wasm-full/src/hydration.rs`
-//! （TASK-11.4b・#83 でマージ済み）の統合レベル native テスト。
+//! TASK-11.4c、REQ-11: `wasm-full/src/hydration.rs`
+//! （TASK-11.4b）の統合レベル native テスト。
 //!
 //! `wasm-full/src/hydration.rs` 内のインラインテストは自作の最小
 //! `TestState` のみを対象にしている。本ファイルは実アプリ相当の
@@ -100,8 +100,8 @@ fn restore_state_roundtrips_japanese_and_emoji_items() {
 }
 
 /// 空リストと「空文字列 1 件のみを含むリスト」は異なるエンコードになり、
-/// 往復で区別できる（`codec::encode_list` 冒頭コメント、Bugbot 指摘対応済みの
-/// 前置区切り方式が `AppState` 経由の統合パスでも機能することの確認）。
+/// 往復で区別できる（`codec::encode_list` 冒頭コメントの前置区切り方式が
+/// `AppState` 経由の統合パスでも機能することの確認）。
 #[test]
 fn restore_state_distinguishes_empty_list_from_single_empty_string_item() {
     let mut empty_list = AppState::new();
@@ -194,11 +194,9 @@ fn restore_state_preserves_separator_char_embedded_via_legitimate_encode_path() 
 /// 生の区切り文字（U+001F）を `codec::encode_list` を経由せず `items` 属性値へ
 /// 直接注入した場合の挙動を固定する回帰テスト。
 ///
-/// Bugbot 指摘（PR #245）: 旧版は本テストで
-/// 「余分な項目境界が生まれないこと」を主張していたが、フィクスチャ
-/// `"\u{1f}legit\u{1f}\u{1f}extra"` は前置区切り方式のもとで実際には
+/// フィクスチャ `"\u{1f}legit\u{1f}\u{1f}extra"` は前置区切り方式のもとで
 /// `["legit", "", "extra"]` の 3 項目（ベースラインの 2 項目より 1 つ多い）
-/// にデコードされ、主張と逆の結果を裏付けてしまっていた。
+/// にデコードされるため、「余分な項目境界が生まれないこと」は主張できない。
 ///
 /// `codec` のエスケープ規約（不変条件 2）が防ぐのは「正規のエンコード経路
 /// （`encode_list`）を経由した場合に項目文字列中の区切り文字が境界として

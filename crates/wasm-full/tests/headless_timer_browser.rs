@@ -1,5 +1,5 @@
-//! `fandhe_frontend_wasm_full::headless_timer`（イシュー #836、親トラッキング
-//! #520）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::headless_timer` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/headless_timer.rs`（native）は hydration ラウンド
 //! トリップ・判定関数 → dispatch の統合経路までを検証済みである。本ファイル
@@ -19,51 +19,46 @@
 //!
 //! # `wait_for(|| false)` を短い猶予待機へ置き換えた理由（イシュー #886）
 //!
-//! 「interval 解除後に elapsed が変化しない」ことの確認には、恒偽条件で
-//! `wait_for` を呼び出し 500 回（名目 5 秒）のポーリングを全消費させる実装が
-//! 3 箇所あった。`start_pause_resume_and_complete_lifecycle_reflects_in_dom`
-//! はこれを 2 回含み名目だけで約 10.5 秒となり、`wasm-bindgen-test` の既定
-//! タイムアウト（20 秒/テスト）に対する余裕が乏しかった。headless Chrome は
+//! 「interval 解除後に elapsed が変化しない」ことの確認に、恒偽条件で
+//! `wait_for` を呼び 500 回（名目 5 秒）のポーリングを全消費させると、
+//! `start_pause_resume_and_complete_lifecycle_reflects_in_dom` は恒偽条件を
+//! 2 回含み名目だけで約 10.5 秒となり、`wasm-bindgen-test` の既定
+//! タイムアウト（20 秒/テスト）に対する余裕が乏しい。headless Chrome は
 //! 負荷下で `setTimeout` 解決が遅延しやすく、余裕の乏しさがタイムアウト
-//! 超過 → chromedriver 強制終了（SIGKILL）に直結していた（`nav_browser.rs`
-//! の PR #420 事例と同型の症状経路）。加えてファイル全体の実行時間が長い
-//! ほど Chrome インスタンスの生存時間が延び、共有 runner のメモリ圧による
-//! OOM 起因 SIGKILL への曝露も増えていた。
+//! 超過 → chromedriver 強制終了（SIGKILL）に直結する。加えてファイル全体の
+//! 実行時間が長いほど Chrome インスタンスの生存時間が延び、共有 runner の
+//! メモリ圧による OOM 起因 SIGKILL への曝露も増える。
 //!
-//! 是正として `sleep_ms` ヘルパー（`setTimeout` 1 回のみの単純な待機）を
-//! 導入し、`interval_ms`（30ms）の数個分（150ms）の猶予待機へ置き換えた。
-//! 検証能力は変わらない: これらの assert は「`setInterval` が解除されて
-//! おり elapsed が増えないこと」の確認が目的である。仮に interval が解除
-//! されていなければ、次の tick は `interval_ms`（30ms）以内にタイマー
-//! キューへ積まれる。タイマーキューは登録順に処理されるため、`sleep_ms
-//! (150)` の解決は pending の 30ms interval コールバックより**必ず後**に
-//! 実行される。したがって 150ms の猶予は誤検出なく違反 tick を観測でき、
-//! 5 秒の恒偽ポーリングは検証能力を一切追加していなかった。
+//! このため `sleep_ms`（`setTimeout` 1 回のみの待機）で `interval_ms`
+//! （30ms）の数個分（150ms）だけ待つ。検証能力は変わらない: interval が
+//! 解除されていなければ次の tick は 30ms 以内にタイマーキューへ積まれ、
+//! タイマーキューは登録順に処理されるため `sleep_ms(150)` の解決は pending
+//! の 30ms interval コールバックより**必ず後**に実行される。したがって
+//! 150ms の猶予は誤検出なく違反 tick を観測できる。
 //!
 //! # `Runtime::wire_timer` の dispatch 後再描画接続（イシュー #1959）
 //!
 //! 上記の検証はいずれも `headless_timer::wire_timer_events` を直接
 //! `container`（プレーンな div）へ配線しており、`fandhe_frontend_wasm_full::Runtime`
-//! を経由しない。`runtime_dirty_rerender` モジュールはその先、
-//! `Runtime::hydrate` 経由で配線した場合に、`C` 側の束縛点
-//! （`data-bind-text`）が dispatch 後に実際に再描画されること、かつ
-//! Timer 自身が書く `data-state` 属性が 1 クリックにつき 1 回のみ書かれる
-//! （`Runtime::wire_timer` の束縛点更新経路と二重に書かれない）ことを検証
-//! する（click 経由）。
+//! を経由しない。`runtime_dirty_rerender` モジュールは `Runtime::hydrate`
+//! 経由で配線した場合に、`C` 側の束縛点（`data-bind-text`）が dispatch 後に
+//! 再描画されること、かつ Timer 自身が書く `data-state` 属性が 1 クリックに
+//! つき 1 回のみ書かれる（`Runtime::wire_timer` の束縛点更新経路と二重に
+//! 書かれない）ことを click 経由で検証する。
 //!
 //! # tick 経由の束縛点更新（イシュー #1960）
 //!
 //! #1959 のケースは start/pause クリックのみを対象にしており、
-//! `interval_ms` を意図的に大きく（60,000ms）取って tick を事実上封じて
-//! いた。`runtime_dirty_rerender::runtime_hydrate_tick_rerenders_elapsed_binding_and_writes_data_elapsed_once`
-//! はその先、`setInterval` → `handle_tick` →
-//! `"timer:tick"` 通知 → `Runtime::wire_timer` → `C` 側の
-//! `apply_update_for_dirty` という tick 駆動の経路を実 DOM で固定する。
+//! `interval_ms` を意図的に大きく（60,000ms）取って tick を事実上封じている。
+//! `runtime_dirty_rerender::runtime_hydrate_tick_rerenders_elapsed_binding_and_writes_data_elapsed_once`
+//! は `setInterval` → `handle_tick` → `"timer:tick"` 通知 →
+//! `Runtime::wire_timer` → `C` 側の `apply_update_for_dirty` という tick
+//! 駆動の経路を実 DOM で固定する。
 //!
-//! 検証内容: (1) tick ごとに `C` 側の束縛点（`elapsed_label`）が実際に
-//! 再描画されること、(2) `write_timer` の `data-elapsed` 直書きと
-//! `apply_update_for_dirty` の束縛点更新が整合していること（同じ値が
-//! 1 回だけ書かれ、二重描画にならないこと）。件数の固定式は
+//! 検証内容: (1) tick ごとに `C` 側の束縛点
+//! （`elapsed_label`）が再描画されること、(2) `write_timer` の
+//! `data-elapsed` 直書きと束縛点更新が整合していること（同じ値が 1 回だけ
+//! 書かれ、二重描画にならないこと）。件数の固定式は
 //! `data-elapsed` への `MutationRecord` 件数 == `tick_count + 2`
 //! （start クリック 1 回 + tick ごと 1 回 + pause クリック 1 回。
 //! `write_timer` 以外に `data-elapsed` を書く経路が無いことの根拠）。
@@ -96,19 +91,18 @@
 //! `wait_for` は `condition()` を最初に同期的に評価し、既に真であれば
 //! `Promise`/`setTimeout` を一切経由せず即座に返る。`write_timer` は
 //! クリックハンドラ内で `data-state`/`data-elapsed` を同期的に書き換える
-//! ため、`dispatch_event` 直後の `wait_for` はこの「一度も `.await` しない」
-//! 経路を取りやすい。一方 `MutationObserver` の通知は microtask で配送
-//! されるため、`.await` が一度も発生しないと通知がまだキューに残った
-//! ままテストの次のコードへ進んでしまい、`MutationRecord` の件数を
-//! 数えるアサートが実際にはまだ配送されていない記録を見て失敗しうる
+//! ため、`dispatch_event` 直後の `wait_for` はこの経路を取りやすい。一方
+//! `MutationObserver` の通知は microtask で配送されるため、`.await` が
+//! 一度も発生しないと通知がキューに残ったまま次のコードへ進み、
+//! `MutationRecord` の件数を数えるアサートが未配送の記録を見て失敗しうる
 //! （`records.borrow().len()` が実際の変化回数より少なく観測される）。
 //! `runtime_hydrate_click_rerenders_host_binding_and_writes_data_state_once`
 //! はこの理由で各クリック後の `wait_for(...).await` に続けて
 //! `sleep_ms(0)`（`setTimeout(0)` という macrotask）を挟む。HTML/JS の
 //! イベントループ仕様上、macrotask の実行前に pending の microtask
 //! （`MutationObserver` 通知を含む）は必ず全てフラッシュされるため、
-//! `sleep_ms(0)` の解決後は該当クリックの `MutationRecord` 配送が
-//! 完了していることが保証される。
+//! `sleep_ms(0)` の解決後は該当クリックの `MutationRecord` 配送が完了
+//! していることが保証される。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -232,10 +226,9 @@ fn synthetic_click() -> MouseEvent {
 /// （`headless_clipboard_browser.rs::wait_for` と同型）。
 ///
 /// 500 回（名目 5 秒）のポーリング枠を使い切っても `condition` が真になら
-/// ない場合は、待機対象を示す `desc` を添えて `panic!` する（イシュー
-/// #886: 無言で return して後続 assert の不可解な失敗や次の待機への
-/// 突入を招く旧実装を、診断可能な即時失敗へ変換する。
-/// `nav_browser.rs` の fail-fast 化と同方針）。
+/// ない場合は、待機対象を示す `desc` を添えて `panic!` する（無言で
+/// return すると後続 assert の不可解な失敗や次の待機への突入を招くため、
+/// 診断可能な即時失敗にする。`nav_browser.rs` の fail-fast 化と同方針）。
 async fn wait_for(desc: &str, mut condition: impl FnMut() -> bool) {
     for _ in 0..500 {
         if condition() {

@@ -1,22 +1,20 @@
-//! `fandhe_frontend_wasm_full::Runtime::mount`/`hydrate` が SignaturePad
-//! （イシュー #843、親 #735/#520）を実際に配線することを確認する実ブラウザ
-//! 統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::Runtime::mount`/`hydrate` が SignaturePad を
+//! 実際に配線することを確認する実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
-//! # 検証動機（Bugbot 指摘の回帰固定）
+//! # 検証動機
 //!
 //! `crates/wasm-full/src/headless_signature_pad.rs`
 //! （native、`StrokeCollector` 単体・`wire_signature_pad_component` の
-//! ポインタ座標収集ロジック）は元々検証済みだったが、`Runtime::mount`/
+//! ポインタ座標収集ロジック）は検証済みだが、`Runtime::mount`/
 //! `Runtime::hydrate`（`crates/wasm-full/src/lib.rs`）が
 //! `wire_signature_pad_component`（または `wire_stroke_collector`）を
-//! 一切呼び出していなかったため、標準の `Runtime` 経路を使うアプリでは
-//! SignaturePad のポインタ/クリック配線が実行されない不具合があった
-//! （PR #872 に対する Cursor Bugbot 指摘「Runtime omits signature pad
-//! wiring」）。本ファイルは `Runtime::mount` 経由でこの配線が実際に成立する
-//! ことを検証し、同種の「新規 headless コンポーネント追加時に `Self::mount`/
-//! `Self::hydrate` への配線呼び出しを追加し忘れる」回帰を機械的に検知する
-//! （`crates/wasm-full/tests/headless_avatar_browser.rs` 「(g)〜(i)
-//! `Runtime::mount`/`hydrate` への統合」節と同じ検証層）。
+//! 呼び出さないと、標準の `Runtime` 経路を使うアプリでは SignaturePad の
+//! ポインタ/クリック配線が実行されない。本ファイルは `Runtime::mount` 経由で
+//! この配線が実際に成立することを検証し、同種の「新規 headless コンポーネント
+//! 追加時に `Self::mount`/`Self::hydrate` への配線呼び出しを追加し忘れる」
+//! 回帰を機械的に検知する（`crates/wasm-full/tests/headless_avatar_browser.rs`
+//! 「(g)〜(i) `Runtime::mount`/`hydrate` への統合」節と同じ検証層）。
 //!
 //! ポインタ座標収集（`wire_stroke_collector`）自体は `getBoundingClientRect`/
 //! `viewBox`/`setPointerCapture` の実レイアウト依存が大きく、本ファイルでは
@@ -49,7 +47,7 @@
 //!   `active_pointer_id` が stale 化した追跡が、`buttons == 0` の
 //!   `pointermove`（[`StrokeCollector::release_if_stale`]）で自己解除され、
 //!   別 pointer id での新規ストローク開始が恒久ブロックされないことを
-//!   検証する（イシュー #1992 の受け入れ条件）。
+//!   検証する。
 //!
 //! いずれも `angle_slider_browser.rs` の
 //! `pointer_drag_continues_across_structural_fallback`/
@@ -113,8 +111,7 @@ fn bubbling_event(kind: &str) -> Event {
 /// `SignaturePad` を `Runtime<C>` へ載せるための最小ホスト
 /// （`headless_avatar_browser.rs::TestAvatarHost` と同じ「dispatch/view を
 /// そのまま委譲するだけの薄いラッパー」パターン）。`DirtyTracked` は
-/// `SignaturePad::dirty_fields()` へそのまま委譲する（イシュー #843、Bugbot
-/// 指摘「Runtime skips stroke DOM updates」の回帰固定に `add-stroke` 経由の
+/// `SignaturePad::dirty_fields()` へそのまま委譲する（`add-stroke` 経由の
 /// keyed list 差分適用を使うテストがあるため、空実装のままでは
 /// `Runtime::wire_signature_pad` の dirty 駆動 DOM 更新経路自体が検証できない）。
 struct TestSignaturePadHost(SignaturePad);
@@ -160,12 +157,11 @@ impl fandhe_frontend_interactive::Hydrate for TestSignaturePadHost {
 }
 
 /// `Runtime::mount` 経由で配線した ClearTrigger の実クリックが SignaturePad
-/// の全ストロークを削除すること（受け入れ条件、Bugbot 指摘の回帰固定）。
+/// の全ストロークを削除すること（受け入れ条件）。
 ///
-/// 修正前（`Self::mount`/`Self::hydrate` が `wire_signature_pad_component` を
-/// 呼ばない状態）では、`wire_headless_component`（クリック配線）自体が
-/// 登録されないため本テストは `strokes().len()` が 1 のまま失敗し、
-/// 回帰を検知する。
+/// `Self::mount`/`Self::hydrate` が `wire_signature_pad_component` を呼ばない
+/// 状態では、`wire_headless_component`（クリック配線）自体が登録されないため
+/// 本テストは `strokes().len()` が 1 のまま失敗し、回帰を検知する。
 #[wasm_bindgen_test]
 fn runtime_mount_wires_clear_trigger_click_for_signature_pad() {
     let window = web_sys::window().expect("window must exist");
@@ -242,17 +238,15 @@ fn runtime_hydrate_csr_fallback_wires_clear_trigger_click_for_signature_pad() {
 
 /// `Runtime::mount` 経由で dispatch された `add-stroke` が、マウント済み DOM の
 /// `data-bind-list="strokes"` keyed list へ実際に新規 `<path>` を反映し、
-/// かつその `<path>` が SVG 名前空間で生成されること（イシュー #843、Bugbot
-/// 指摘「Runtime skips stroke DOM updates」の回帰固定）。
+/// かつその `<path>` が SVG 名前空間で生成されること。
 ///
-/// 修正前は 2 段階の不具合があった: (1) `SignaturePad` が `DirtyTracked` を
-/// 実装しておらず `Component::view` も静的な子ノード列を描画していたため
-/// `Runtime::wire_signature_pad` の dirty 駆動 DOM 反映が一切発火しなかった、
+/// 次の 2 つの不具合を通しで検証する: (1) `SignaturePad` が `DirtyTracked` を
+/// 実装せず `Component::view` も静的な子ノード列を描画すると、
+/// `Runtime::wire_signature_pad` の dirty 駆動 DOM 反映が一切発火しない、
 /// (2) 仮に発火しても `fandhe-frontend-wasm-client` の keyed list 挿入
-/// （`build_dom_node`）は `document.create_element` で HTML 名前空間の
-/// 要素を作るため、`<svg>` 配下へ挿入された `<path>` は SVG として描画
-/// されなかった（`crates/wasm-client/src/keyed_dom.rs` 側の是正）。本テストは
-/// 両方の是正を通しで検証する。
+/// （`build_dom_node`）が `document.create_element` で HTML 名前空間の
+/// 要素を作ると、`<svg>` 配下へ挿入された `<path>` は SVG として描画
+/// されない（`crates/wasm-client/src/keyed_dom.rs` 側で対処）。
 #[wasm_bindgen_test]
 fn runtime_mount_add_stroke_updates_keyed_list_dom_in_svg_namespace() {
     let window = web_sys::window().expect("window must exist");
@@ -315,15 +309,13 @@ fn runtime_mount_add_stroke_updates_keyed_list_dom_in_svg_namespace() {
 }
 
 /// `control`（`segment` を内包する外側コンテナ）上、かつ `segment`（SVG）の
-/// 外側にあたる余白部分での `pointerdown` でもストロークが開始されること
-/// （Cursor Bugbot 指摘「Control clicks skip stroke start」の回帰固定、
-/// イシュー #843 PR #872）。
+/// 外側にあたる余白部分での `pointerdown` でもストロークが開始されること。
 ///
-/// 修正前は `segment_rect_transform` が `closest` のみで `segment` 祖先を
-/// 探しており、`control`（`segment` の祖先ではなく親、つまり `segment` は
-/// `control` の子孫）上のイベントでは解決に失敗し `pointerdown` が早期
-/// リターンしていた（`is_drawable_part` が `control` を描画可能パーツとして
-/// 許可していたにもかかわらず）。本テストは `control` 要素自身へ
+/// `segment_rect_transform` が `closest` のみで `segment` 祖先を探すと、
+/// `control`（`segment` の祖先ではなく親、つまり `segment` は `control` の
+/// 子孫）上のイベントでは解決に失敗し `pointerdown` が早期リターンする
+/// （`is_drawable_part` が `control` を描画可能パーツとして許可している
+/// にもかかわらず）。本テストは `control` 要素自身へ
 /// `pointerdown`/`pointerup` を送り、`segment` 子要素を子孫探索
 /// （`query_selector`）で解決してストロークが確定することを検証する。
 #[wasm_bindgen_test]
@@ -411,18 +403,16 @@ fn pointer_event_at(
 /// SignaturePad の ClearTrigger（`Self::wire_signature_pad` 経路）が keyed
 /// list の構造変化を起こした直後、通常の `data-action` クリック
 /// （`Self::wire`/`events::wire_events` 経路）が新規挿入ノード内の
-/// `data-bind-text` 束縛点を正しく更新できること（PR #872 に対する Cursor
-/// Bugbot 指摘「Binding table cache desync」の回帰固定）。
+/// `data-bind-text` 束縛点を正しく更新できること。
 ///
-/// 修正前は `Self::wire_signature_pad` の `on_update` がローカルに
+/// `Self::wire_signature_pad` の `on_update` がローカルに
 /// `BindingTable::scan` を取り直すのみで、`Self::wire` 側がクロージャ内に
-/// 閉じ込めていた対応表キャッシュを更新しなかった。そのため
-/// ClearTrigger クリックで keyed list へ新規ノードが挿入された後、続けて
-/// `increment` ボタン（`Self::wire` 経由）をクリックしても、新規ノード内の
-/// `data-bind-text="total"` 要素は「ClearTrigger クリック時点より前」の
-/// 対応表にしか含まれておらず更新が反映されなかった
-/// （リストが空の初期状態から始めるため、修正前は対応表に 1 件も
-/// 登録されず更新が完全にスキップされる）。
+/// 閉じ込めた対応表キャッシュを更新しないと、ClearTrigger クリックで keyed
+/// list へ新規ノードが挿入された後に `increment` ボタン（`Self::wire` 経由）
+/// をクリックしても、新規ノード内の `data-bind-text="total"` 要素は
+/// 「ClearTrigger クリック時点より前」の対応表にしか含まれず更新が反映
+/// されない（リストが空の初期状態から始めるため、対応表に 1 件も登録されず
+/// 更新が完全にスキップされる）。
 mod binding_table_cache_desync {
     use super::*;
 
@@ -874,7 +864,7 @@ mod structural_fallback {
         );
 
         // 3. 差し替え後の非描画パーツ（clear-trigger）を target にして
-        // pointermove を 2 回送る（上記 doc「回帰判別性」節参照）。
+        // pointermove を 2 回送る（上記 doc の手順 3 の説明参照）。
         let (move1_x, move1_y) = point_in_segment(20.0, 20.0);
         clear_trigger()
             .dispatch_event(&pointer_event_at("pointermove", 1, move1_x, move1_y, 1))

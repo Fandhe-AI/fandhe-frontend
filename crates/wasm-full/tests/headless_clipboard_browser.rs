@@ -1,5 +1,5 @@
-//! `fandhe_frontend_wasm_full::headless_clipboard`（イシュー #773、親トラッ
-//! キング #520）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `fandhe_frontend_wasm_full::headless_clipboard` の実ブラウザ統合テスト
+//! （`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/tests/headless_clipboard.rs`（native）は hydration ラウンド
 //! トリップ・判定関数 → dispatch の統合経路までを検証済みである。本ファイル

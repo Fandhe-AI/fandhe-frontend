@@ -1,4 +1,4 @@
-//! `fandhe_frontend_wasm_full::headless`（イシュー #580）の native 統合テスト。
+//! `fandhe_frontend_wasm_full::headless` の native 統合テスト。
 //!
 //! [`fandhe_frontend_wasm_full::headless::action_for_part`] の静的マッピング表と
 //! `fandhe-frontend-headless-ui` 実出力の (`data-scope`, `data-part`) が
@@ -16,7 +16,7 @@
 //! 本ファイルでは検証できない（実ブラウザ回帰は
 //! `tests/headless_wiring_browser.rs` に委ねる）。
 //!
-//! イシュー #2327: 個々のテストは対象 scope の feature（`accordion`/
+//! 個々のテストは対象 scope の feature（`accordion`/
 //! `calendar`/`collapsible`/`combobox`/`dialog`/`menu`/`menubar`/
 //! `navigation-menu`/`popover`/`radio-group`/`select`/`sidebar`/`tabs`/
 //! `toggle-group`/`tooltip`/`tree-view`）で `#[cfg]` ゲートする。すべて
@@ -236,8 +236,8 @@ fn menu_trigger_click_toggles_open_closed() {
 /// する」契約（`crates/headless-ui/src/menu.rs`）であり、`trigger-item` も
 /// `trigger` と同じ `data-scope="menu"` を持つため、マッピング表に
 /// `menu`/`trigger-item` 行が無いと（`keynav.rs` のサブメニュー
-/// ArrowRight/ArrowLeft が合成する `click()` も含めて）no-op になっていた
-/// （イシュー #662 PR #674 Bugbot 指摘の回帰テスト）。
+/// ArrowRight/ArrowLeft が合成する `click()` も含めて）no-op になる
+/// （回帰テスト）。
 #[cfg(feature = "menu")]
 #[test]
 fn menu_trigger_item_click_toggles_submenu_open_closed() {
@@ -345,8 +345,7 @@ fn menu_checkbox_item_and_radio_item_disabled_are_noop() {
 /// 契約確認であり、実 DOM クリック配線の挙動ではない（実クリックは常に
 /// [`action_from_parts`]/`action_from_parts_scoped` 経由で解決され、以下の
 /// [`menu_checkbox_item_click_bubbled_to_outer_menu_root_does_not_resolve`]
-/// が示すとおり外側 Menu root への誤 dispatch は起きない、codex-review
-/// PR #2321 P1 指摘の是正）。
+/// が示すとおり外側 Menu root への誤 dispatch は起きない）。
 #[cfg(feature = "menu")]
 #[test]
 fn menu_checkbox_item_toggle_action_manually_dispatched_to_menu_disclosure_opens_it() {
@@ -365,7 +364,7 @@ fn menu_checkbox_item_toggle_action_manually_dispatched_to_menu_disclosure_opens
 /// 参照）。[`action_for_part`] 単体は `"toggle"` を返すが、
 /// [`action_from_parts`] は「解決に使われた part（checkbox-item）が wire
 /// された root（menu/root）自身ではない」ため `None` を返し、外側 Menu へ
-/// 誤って dispatch されない（codex-review PR #2321 P1 指摘の是正）。
+/// 誤って dispatch されない。
 #[test]
 fn menu_checkbox_item_click_bubbled_to_outer_menu_root_does_not_resolve() {
     let parts = vec![
@@ -547,8 +546,7 @@ fn menubar_radio_item_select_is_noop_for_menubar() {
 /// ガードが無いと [`action_from_parts`] が `Some` を返し、配線層が
 /// dispatch 成功の有無に関わらず `stop_propagation` を呼んでしまうため、
 /// checkbox-item/radio-item を独自の click ハンドラで管理している既存
-/// アプリのクリックが無言で握りつぶされる（codex-review PR #2321 P1
-/// 指摘・同種再発の予防的是正）。
+/// アプリのクリックが無言で握りつぶされる（同種再発の予防）。
 #[test]
 fn menubar_checkbox_item_click_bubbled_to_outer_menubar_root_does_not_resolve() {
     let parts = vec![
@@ -613,14 +611,14 @@ fn radio_group_item_click_selects_value() {
 /// の子孫 `[data-part="content"]` フォールバック」が示すとおり、自身の
 /// 子孫として子 `Menu` インスタンスの `content`/`item` を持ちうる（`content`
 /// が `trigger-item` の子孫として配置される DOM 構成）。この構成で子
-/// アイテムをクリックすると、`item`（`menu`/`item` はマッピング表に無く
-/// 常に `None`）から根方向へ辿る途中の `content` を素通りして外側の
+/// アイテムをクリックすると、`action_from_parts` が `content` を境界扱い
+/// しない場合は、`item`（`menu`/`item` はマッピング表に無く常に `None`）
+/// から根方向へ辿る途中の `content` を素通りして外側の
 /// `trigger-item`（`menu`/`trigger-item` → `"toggle"`）に誤って解決して
-/// しまう不具合があった（`content` はマッピング表に無いため
-/// `find_map` が素通りしてしまう）。`action_from_parts` は `content` を
-/// 探索の境界として扱い、`content` に達するまでに一致がなければ列全体を
-/// `None` とする（イシュー #662 PR #674 Bugbot 指摘の修正、
-/// `crates/wasm-full/tests/headless_wiring_browser.rs` の実 DOM 回帰と対）。
+/// しまう（`content` はマッピング表に無いため `find_map` が素通りして
+/// しまう）。`action_from_parts` は `content` を探索の境界として扱い、
+/// `content` に達するまでに一致がなければ列全体を `None` とする
+/// （`crates/wasm-full/tests/headless_wiring_browser.rs` の実 DOM 回帰と対）。
 #[test]
 fn nested_submenu_item_click_does_not_leak_to_ancestor_trigger_item_toggle() {
     use fandhe_frontend_wasm_full::headless::action_from_parts;

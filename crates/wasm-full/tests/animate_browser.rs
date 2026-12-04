@@ -74,8 +74,8 @@ async fn animate_finished_resolves_and_applies_forwards_fill() {
 
     // 要素の既定 opacity は 1（未適用時と区別が付かない値）のため、1 → 0 へ
     // アニメートして「fill: "forwards" が効いていなければ 1 のまま」との
-    // 差が assert で検出できるようにする（Bugbot 指摘: 旧版は 0 → 1 へ
-    // アニメートしており、fill 未適用でも既定値 1 と一致し常に pass していた）。
+    // 差が assert で検出できるようにする（0 → 1 へアニメートすると、fill
+    // 未適用でも既定値 1 と一致し常に pass してしまう）。
     let frames = vec![
         WaapiKeyframe {
             offset: 0.0,
@@ -139,7 +139,7 @@ async fn sleep_ms(duration_ms: i32) {
         .expect("setTimeout Promise must resolve");
 }
 
-/// codex-review 指摘（PR #2475）の回帰テスト: `keyframes_to_waapi` は
+/// 回帰テスト: `keyframes_to_waapi` は
 /// `Keyframes::at` の端点保持契約（区間外は端点値を保持する）を維持する
 /// ため、先頭・末尾 offset が 0.0/1.0 でない入力を offset 0.0/1.0 の
 /// keyframe で補完する。本テストはその補完済み出力を実際の

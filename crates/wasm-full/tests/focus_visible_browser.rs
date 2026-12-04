@@ -1,5 +1,5 @@
 //! `fandhe_frontend_wasm_full::focus_visible::wire_focus_visible`
-//!（hidden-input パターンのフォーカスリング配線・イシュー #709、親 #520）の
+//!（hidden-input パターンのフォーカスリング配線・イシュー #709）の
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/src/focus_visible.rs` の native テストは純粋層
@@ -292,12 +292,11 @@ fn hidden_input_outside_wired_root_is_ignored() {
     assert!(!other_control.has_attribute("data-focus-visible"));
 }
 
-/// 検証 4（イシュー #709 PR #720 Cursor Bugbot 指摘の配線確認テスト）:
-/// hidden-input がフォーカスを保持したまま pointerdown/mousedown/click を
-/// 受けても、`data-focus-visible` の有無は常にその時点の
-/// `:focus-visible` 実判定と一致し続ける（focusin/focusout のみに依存する
-/// 旧実装では、これらのイベントで判定が変化しても blur まで
-/// `data-focus-visible` が残留し不変条件が崩れ得た）。
+/// 検証 4（配線確認テスト）: hidden-input がフォーカスを保持したまま
+/// pointerdown/mousedown/click を受けても、`data-focus-visible` の有無は
+/// 常にその時点の `:focus-visible` 実判定と一致し続ける（focusin/focusout
+/// のみに依存すると、これらのイベントで判定が変化しても blur まで
+/// `data-focus-visible` が残留し不変条件が崩れ得る）。
 ///
 /// # このテストが実際に検証できる範囲（限界の明記）
 ///
@@ -308,12 +307,11 @@ fn hidden_input_outside_wired_root_is_ignored() {
 /// `pointerdown`/`mousedown`/`click` 発火後も `matches(":focus-visible")`
 /// は変化せず真のまま留まり、除去（stale → removed）が実際に発生する
 /// 経路は本テストでは再現できない。本テストが検証しているのは
-/// 「新規リスナーがクラッシュせず、`data-focus-visible` の状態を
+/// 「リスナーがクラッシュせず、`data-focus-visible` の状態を
 /// `:focus-visible` の実判定（変化の有無によらず）と矛盾なく保つ」という
 /// 配線の健全性（smoke）であり、除去方向の回帰そのものの証明ではない
 /// （trusted なポインタ入力の再現には Chrome DevTools Protocol 経由の
-/// マウス操作等、本クレートの `wasm-bindgen-test` ハーネスの外側の
-/// 検証手段が必要）。
+/// マウス操作等、`wasm-bindgen-test` ハーネスの外側の検証手段が必要）。
 #[wasm_bindgen_test]
 fn pointer_events_while_focus_retained_keep_data_focus_visible_in_sync_with_focus_visible_match() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -354,9 +352,8 @@ fn pointer_events_while_focus_retained_keep_data_focus_visible_in_sync_with_focu
 /// 除去される。単独 checkbox 用の `[data-scope="checkbox"][data-part="root"]`
 /// 祖先が存在しないグループ文脈で、`boundary_candidates_for` の
 /// フォールバック候補（`("checkbox-group", "item")`）が実際に選ばれ、
-/// 従来は no-op だった構成へ新たに反応することを検証する（回帰方向の
-/// 確認を兼ねる: フォールバック追加前は本テストの `item`/`item-control`
-/// いずれも `data-focus-visible` を得られなかった）。
+/// `item`/`item-control` のいずれも `data-focus-visible` を得ることを検証
+/// する。
 #[wasm_bindgen_test]
 fn checkbox_group_hidden_input_focus_and_blur_toggle_data_focus_visible_on_item_and_item_control() {
     let document = web_sys::window().unwrap().document().unwrap();

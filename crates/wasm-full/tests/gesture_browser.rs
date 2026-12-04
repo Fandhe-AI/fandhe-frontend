@@ -141,7 +141,7 @@ fn pointerover_ignores_touch_pointer() {
     );
 }
 
-/// codex-review 指摘の回帰固定（gesture.rs:203 付近）: `pointerout` の
+/// 回帰固定: `pointerout` の
 /// hover 解除に非タッチ判定がなかったため、マウスで hover 中の要素へ
 /// タッチが重なる（`pointerType: "touch"` の `pointerout` が発火する）と
 /// マウス由来の hover 状態まで誤って消えていた。`handle_pointerover` と
@@ -265,7 +265,7 @@ fn opted_out_element_never_receives_gesture_attributes() {
     assert!(!plain.has_attribute(PRESS_STATE_ATTR));
 }
 
-/// codex-review 指摘の回帰固定: 入れ子の opt-in 祖先（親・子とも
+/// 回帰固定: 入れ子の opt-in 祖先（親・子とも
 /// [`GESTURE_HOVER_ATTR`]）で子から真に離脱したとき、子だけでなく祖先
 /// （親）の [`HOVER_STATE_ATTR`] も解除されること。`closest_opted_in`
 /// （最も近い 1 件のみ）ではこの離脱で親の hover 状態が取り残されていた。
@@ -295,10 +295,10 @@ fn nested_opt_in_elements_both_update_hover_on_leave() {
     );
 }
 
-/// codex-review 指摘の回帰固定: keyboard（Enter/Space）由来の press 中に
+/// 回帰固定: keyboard（Enter/Space）由来の press 中に
 /// ポインタが要素外へ出ても（`pointerout`）、press 状態を誤って解除しない
-/// こと。従来実装は pointerout で無条件に press を解除しており、
-/// keyboard 由来の press まで消してしまっていた。
+/// こと。pointerout で無条件に press を解除すると、
+/// keyboard 由来の press まで消してしまう。
 #[wasm_bindgen_test]
 fn pointerout_does_not_clear_keyboard_activated_press() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -319,7 +319,7 @@ fn pointerout_does_not_clear_keyboard_activated_press() {
     assert!(!child.has_attribute(PRESS_STATE_ATTR));
 }
 
-/// codex-review 指摘の回帰固定: Space 押下（keydown）中にフォーカスが別
+/// 回帰固定: Space 押下（keydown）中にフォーカスが別
 /// 要素へ移動すると、後続の `keyup` は新しいフォーカス先へ発火し元要素の
 /// [`PRESS_STATE_ATTR`] が残り続けていた。`focusout` での即時解除で
 /// これを塞ぐ。
@@ -342,7 +342,7 @@ fn focusout_clears_press_state_left_by_keyboard_activation() {
     );
 }
 
-/// cursor(Bugbot) 指摘の是正確認: `handle_keydown` は `event.target()` を
+/// 確認: `handle_keydown` は `event.target()` を
 /// そのまま信頼し、`document.activeElement` による追加検証を行わない
 /// （かつて存在した `is_still_focused` ガードは、プログラム的な
 /// `dispatch_event`（実フォーカスを伴わない）で press が一切設定され
@@ -369,7 +369,7 @@ fn keydown_sets_press_based_on_event_target_regardless_of_actual_focus() {
     );
 }
 
-/// codex-review 指摘の回帰固定（gesture.rs:211 付近）: 親子とも press
+/// 回帰固定: 親子とも press
 /// opt-in の場合に親の余白で `pointerdown` してから子上へドラッグして
 /// `pointerup` すると、`pointerup` の `event.target()`（子）から祖先を
 /// 再計算すると子だけが解除され、実際に press された親が残留する。
@@ -401,8 +401,7 @@ fn pointerup_on_nested_child_clears_the_actually_pressed_parent() {
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Nested focusout clears live pointer press」）:
-/// `handle_focusout` は keyboard 押下源（`active_keyboard_press` の
+/// 回帰固定: `handle_focusout` は keyboard 押下源（`active_keyboard_press` の
 /// `origin`）との一致のみを見て解除するため、そもそも `keydown` が
 /// 一度も発火していない（keyboard 押下源が存在しない）この状況では
 /// 一切属性へ触れない。親を pointerdown した状態から、無関係な子
@@ -432,7 +431,7 @@ fn focusout_on_nested_child_does_not_clear_live_pointer_press_on_ancestor() {
     assert!(!parent.has_attribute(PRESS_STATE_ATTR));
 }
 
-/// codex-review 指摘の回帰固定: フォーカス移動を伴わずに複数ポインタ
+/// 回帰固定: フォーカス移動を伴わずに複数ポインタ
 /// （別指・別マウス）が別々の opt-in 要素を順に押下したとき、後発の
 /// pointerdown が先発の押下要素の状態を上書きして解放漏れを起こさない
 /// こと（`ActivePress` を `pointer_id` ごとに独立管理する）。
@@ -503,8 +502,7 @@ fn independent_pointers_press_and_release_without_clobbering_each_other() {
     );
 }
 
-/// Bugbot 指摘の回帰固定（`handle_focusout`、「Nested focusout clears
-/// live pointer press」）: press opt-in の複合ウィジェット自体（`root`
+/// 回帰固定（`handle_focusout`）: press opt-in の複合ウィジェット自体（`root`
 /// 直下の `container`）でポインタを押下したままなら、内部の子要素間の
 /// フォーカス移動はもちろん、`container` の外へフォーカスが完全に抜けても
 /// （`relatedTarget` なし。window blur 等）、pointer 由来の press は
@@ -566,8 +564,7 @@ fn dispatch_pointer_with_id(target: &Element, kind: &str, pointer_id: i32) {
         .expect("dispatch_event must not fail");
 }
 
-/// codex-review 指摘の回帰固定（gesture.rs:266 付近、同型: :216/:309）:
-/// 同一要素を 2 本指（別 `pointer_id`）で押下した状態から片方だけ離しても、
+/// 回帰固定: 同一要素を 2 本指（別 `pointer_id`）で押下した状態から片方だけ離しても、
 /// もう片方の `pointer_id` がまだ押下中なら press 状態を維持すること。
 /// 押下源を要素単位で集約し、全ポインタが解放されたときのみ解除する。
 #[wasm_bindgen_test]
@@ -594,7 +591,7 @@ fn two_pointers_on_same_element_require_both_to_release_before_clearing_press() 
     );
 }
 
-/// codex-review 指摘の回帰固定（gesture.rs:341 付近）: 親自身が press
+/// 回帰固定: 親自身が press
 /// opt-in で Space（keydown）を受けて press を持った状態から、フォーカスが
 /// 入れ子の子（同じく press opt-in）へ移動すると、`relatedTarget` が
 /// 依然親配下にあるという理由だけで親自身の press が残留していた。
@@ -621,7 +618,7 @@ fn focusout_clears_own_keyboard_press_even_when_related_target_stays_inside() {
     );
 }
 
-/// codex-review 指摘の回帰固定（gesture.rs:292 付近）: opt-in 要素の
+/// 回帰固定: opt-in 要素の
 /// keydown ハンドラ（アプリケーションコード）が同期的に別要素へ
 /// `focus()` すると、bubble フェーズ登録では target 自身のハンドラが
 /// 先に走って focusout が完了した後に press が設定され、二度と解除
@@ -670,11 +667,11 @@ fn keydown_handler_calling_focus_synchronously_does_not_leave_stale_press() {
     );
 }
 
-/// 状態モデル再設計（PR #2555 レビュー指摘の是正）の回帰固定: 同一要素を
+/// 回帰固定: 同一要素を
 /// pointer と keyboard の両方で押下した状態から、pointer 側だけ解放しても
 /// keyboard 側がまだ活性化中なら press 状態を維持し、keyboard 側の解放で
-/// 初めて解除すること（「押下状態をポインタとキーボードの両入力源から
-/// 集約する」の是正）。
+/// 初めて解除すること（押下状態をポインタとキーボードの両入力源から
+/// 集約する）。
 #[wasm_bindgen_test]
 fn pointer_release_does_not_clear_press_while_keyboard_still_active() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -702,8 +699,8 @@ fn pointer_release_does_not_clear_press_while_keyboard_still_active() {
 
 /// 上記と逆順（keyboard を先に押し、pointer を後から押す）でも同じ契約が
 /// 成り立つこと。keyup で pointer 側の press が誤って解除されないことを
-/// 確認する（従来実装は `handle_keyup` が pointer 側の状態を確認せず
-/// 無条件に解除していた）。
+/// 確認する（`handle_keyup` が pointer 側の状態を確認せず無条件に
+/// 解除してはならない）。
 #[wasm_bindgen_test]
 fn keyboard_release_does_not_clear_press_while_pointer_still_active() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -729,14 +726,14 @@ fn keyboard_release_does_not_clear_press_while_pointer_still_active() {
     );
 }
 
-/// codex-review 指摘の回帰固定（「子孫間のフォーカス移動でも元の
-/// キーボード押下を解除する」）: press opt-in の親 `container` 配下に、
+/// 回帰固定（子孫間のフォーカス移動でも元のキーボード押下を解除する）:
+/// press opt-in の親 `container` 配下に、
 /// opt-in なしの `item_a` と opt-in ありの `item_b` がある場合、`item_a`
 /// で Space を押すと `container` に press が設定される。そのまま
 /// `item_b` へフォーカスが移動しても、`item_a` 自身が focusout の対象
 /// （`origin`）である以上、`container` の press を確実に解除すること
-/// （旧実装は `relatedTarget`（`item_b`）が `container` 配下に留まる
-/// という理由だけで解除を省略していた）。
+/// （`relatedTarget`（`item_b`）が `container` 配下に留まるという
+/// 理由だけで解除を省略してはならない）。
 #[wasm_bindgen_test]
 fn focusout_on_non_opted_in_descendant_clears_ancestor_press_even_when_focus_moves_to_opted_in_sibling(
 ) {
@@ -769,8 +766,7 @@ fn focusout_on_non_opted_in_descendant_clears_ancestor_press_even_when_focus_mov
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Keydown capture leaves stale press」）:
-/// `keyup` も `keydown` と同じく capture フェーズで登録するため、子孫
+/// 回帰固定: `keyup` も `keydown` と同じく capture フェーズで登録するため、子孫
 /// （grandchild）が自前の `keyup` ハンドラで `stopPropagation()` を
 /// 呼んでバブルを止めても、root の capture リスナーは既に実行済みで
 /// あり press 状態が正しく解除されること。
@@ -803,8 +799,8 @@ fn keyup_capture_registration_still_clears_press_even_if_descendant_stops_propag
     );
 }
 
-/// codex-review 指摘の回帰固定（「focusout も capture フェーズで購読
-/// する」）: 中間祖先（`child`）自身の `focusout` ハンドラが
+/// 回帰固定（focusout も capture フェーズで購読する）: 中間祖先（`child`）自身の
+/// `focusout` ハンドラが
 /// `stopPropagation()` を呼ぶ状況でも、root の capture リスナーはその
 /// 中間祖先へ到達するより前に実行済みであり press が正しく解除される
 /// こと。
@@ -840,9 +836,8 @@ fn focusout_capture_registration_still_clears_press_even_if_descendant_stops_pro
     );
 }
 
-/// codex-review 指摘の回帰固定（「キーボード押下をキーごとに追跡
-/// する」）: 同一要素で Space と Enter を同時に押した状態から片方だけ
-/// 離しても、もう片方が活性化中なら press を解除しないこと。
+/// 回帰固定（キーボード押下をキーごとに追跡する）: 同一要素で Space と Enter を
+/// 同時に押した状態から片方だけ離しても、もう片方が活性化中なら press を解除しないこと。
 #[wasm_bindgen_test]
 fn space_and_enter_pressed_together_require_both_to_release_before_clearing_press() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -867,8 +862,7 @@ fn space_and_enter_pressed_together_require_both_to_release_before_clearing_pres
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Pointer press sticks after stop」）:
-/// 子孫（`grandchild`）自身の `pointerup` ハンドラが `stopPropagation()`
+/// 回帰固定: 子孫（`grandchild`）自身の `pointerup` ハンドラが `stopPropagation()`
 /// を呼んでバブルを止めても、root の capture リスナーは既に実行済みで
 /// あり press 状態が正しく解除されること（`keyup` の capture 化と対称）。
 #[wasm_bindgen_test]
@@ -900,8 +894,7 @@ fn pointerup_capture_registration_still_clears_press_even_if_descendant_stops_pr
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Pointer id reuse leaks press」）:
-/// `pointerup`/`pointercancel` を取りこぼした状態のまま同じ
+/// 回帰固定: `pointerup`/`pointercancel` を取りこぼした状態のまま同じ
 /// `pointer_id` が別の opt-in 要素へ再利用されると、`handle_pointerdown`
 /// が旧押下対象を解除せずに上書きしていたため、最初に押下した要素の
 /// press 状態が永続的に残留していた。新しい `pointerdown` が旧押下対象を
@@ -954,8 +947,8 @@ fn dispatch_pointermove_at(target: &Element, pointer_type: &str, client_x: i32, 
         .expect("dispatch_event must not fail");
 }
 
-/// codex-review 指摘の回帰固定（「タッチの暗黙 pointer capture 中も
-/// 要素外への離脱を検知する」）: `touch-action: none` を持つ opt-in
+/// 回帰固定（タッチの暗黙 pointer capture 中も要素外への離脱を検知
+/// する）: `touch-action: none` を持つ opt-in
 /// 要素をタッチで押下すると暗黙 pointer capture が働き、指を要素の外へ
 /// 動かしても境界イベント（`pointerout`）が発生しない。`pointermove`
 /// （`elementFromPoint` によるヒットテストは追跡中ポインタであれば
@@ -998,9 +991,8 @@ fn pointermove_outside_bounds_clears_press_during_implicit_capture() {
 /// （タッチ・ペン）と明示的 pointer capture（マウス、
 /// `set_pointer_capture` を子孫へ設定する既存部品を想定）の双方で
 /// `handle_pointermove` の子孫包含判定（`elementFromPoint`）が同じ結果
-/// になることを固定する（codex-review 再指摘「明示的 pointer capture
-/// 中のマウスも離脱判定する」の是正で pointer_type ゲートを撤去した
-/// ため、種別ごとに独立した回帰点を持つ）。
+/// になることを固定する（pointer_type ゲートを置かないため、種別ごとに
+/// 独立した回帰点を持つ）。
 fn pointermove_over_overflowing_descendant_keeps_press(pointer_type: &str, root_id: &str) {
     let document = web_sys::window().unwrap().document().unwrap();
     let root = document.create_element("div").unwrap();
@@ -1075,13 +1067,12 @@ fn pointermove_over_overflowing_descendant_keeps_press(pointer_type: &str, root_
     );
 }
 
-/// codex P1・Bugbot 指摘の回帰固定（「親の矩形外にある子孫上で press を
-/// 誤解除しない」「Pointermove clears press too early」）: `overflow:
+/// 回帰固定（親の矩形外にある子孫上で press を誤解除しない）: `overflow:
 /// visible` で押下対象（`parent`）の矩形からはみ出した子孫
 /// （`overflowing_child`）上に指がある状態で `pointermove` が発火しても、
 /// `elementFromPoint` が子孫自身（＝押下対象の子孫）をヒットする限り
-/// press を解除しないこと。矩形の内外比較（旧実装）ではこのケースを
-/// 「離脱」と誤判定していた。
+/// press を解除しないこと。矩形の内外比較ではこのケースを
+/// 「離脱」と誤判定する。
 #[wasm_bindgen_test]
 fn pointermove_over_overflowing_descendant_keeps_press_during_implicit_capture() {
     pointermove_over_overflowing_descendant_keeps_press(
@@ -1090,14 +1081,14 @@ fn pointermove_over_overflowing_descendant_keeps_press_during_implicit_capture()
     );
 }
 
-/// codex-review 再指摘の回帰固定（「明示的 pointer capture 中のマウスも
-/// 離脱判定する」）: マウスにも `set_pointer_capture` を明示的に呼ぶ
+/// 回帰固定（明示的 pointer capture 中のマウスも離脱判定する）: マウスにも
+/// `set_pointer_capture` を明示的に呼ぶ
 /// 既存部品（`angle_slider.rs`/`headless_signature_pad.rs` 等）が press
 /// に opt-in すると、押下対象の矩形からはみ出した子孫上でマウスカーソルが
 /// 動いても、暗黙 pointer capture のタッチ/ペンと同じ「境界イベントが
 /// 発火しない」状況になり得る。`handle_pointermove` の子孫包含判定は
 /// pointer_type を問わないため、マウスでも同じ結果（press 維持）になる
-/// ことを固定する（pointer_type ゲート撤去の回帰点）。
+/// ことを固定する（pointer_type ゲートを置かないことの回帰点）。
 #[wasm_bindgen_test]
 fn pointermove_over_overflowing_descendant_keeps_press_for_mouse() {
     pointermove_over_overflowing_descendant_keeps_press(
@@ -1106,8 +1097,7 @@ fn pointermove_over_overflowing_descendant_keeps_press_for_mouse() {
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Typing space triggers ancestor press」）:
-/// opt-in 親の内側に置かれた `input` へ通常のテキスト入力として Space を
+/// 回帰固定: opt-in 親の内側に置かれた `input` へ通常のテキスト入力として Space を
 /// 打つたびに、祖先の `PRESS_STATE_ATTR` が点滅してはならない。
 #[wasm_bindgen_test]
 fn keydown_on_editable_descendant_does_not_trigger_ancestor_press() {
@@ -1150,12 +1140,12 @@ fn keydown_on_editable_descendant_does_not_trigger_ancestor_press() {
     );
 }
 
-/// codex P1 指摘の回帰固定（「ペンの暗黙 pointer capture 中も離脱を
-/// 検知する」）: タッチスクリーンのペン（`pointer_type: "pen"`）で
+/// 回帰固定（ペンの暗黙 pointer capture 中も離脱を検知する）:
+/// タッチスクリーンのペン（`pointer_type: "pen"`）で
 /// 押したまま要素外へ移動しても、暗黙 pointer capture が働くため
 /// `pointerout` が発火しない。`handle_pointermove` の補完対象は現在
 /// ポインタ種別を問わない（追跡中の `pointer_id` であれば全種別が
-/// 対象）ため、当時タッチに限定していた実装が見逃していたペンでの
+/// 対象）ため、タッチに限定すると見逃すペンでの
 /// 領域外離脱も検知できることを固定する。
 #[wasm_bindgen_test]
 fn pointermove_outside_bounds_clears_press_for_pen_during_implicit_capture() {
@@ -1177,7 +1167,7 @@ fn pointermove_outside_bounds_clears_press_for_pen_during_implicit_capture() {
     );
 }
 
-/// Bugbot 指摘の回帰固定（「Keyup skip can stick press」）: 非編集要素
+/// 回帰固定: 非編集要素
 /// （opt-in 親内の通常の `button`）で Space を押した状態から、
 /// `focusout` を伴わずに（例: JS がプログラム的にフォーカスを移す等）
 /// 編集可能要素（`input`）上で同じキーの `keyup` が発火しても、
@@ -1214,13 +1204,13 @@ fn keyup_on_editable_element_still_releases_press_from_non_editable_origin() {
     );
 }
 
-/// codex-review 再指摘の回帰固定（「明示的 pointer capture 中のマウスも
-/// 離脱判定する」）: `angle_slider.rs`/`headless_signature_pad.rs` 等の
+/// 回帰固定（明示的 pointer capture 中のマウスも離脱判定する）:
+/// `angle_slider.rs`/`headless_signature_pad.rs` 等の
 /// 既存部品はマウスにも `set_pointer_capture` を設定するため、これらが
 /// press に opt-in すると capture 中は要素外へ移動しても `pointerout` が
 /// 発火しない。`handle_pointermove` の補完対象を pointer_type で限定
-/// していた旧実装（`is_implicit_capture_pointer`）はマウスを除外して
-/// おり、このケースで press が pointerup まで残留していた。追跡中の
+/// すると（旧実装の `is_implicit_capture_pointer`）マウスを除外してしまい、
+/// このケースで press が pointerup まで残留する。追跡中の
 /// `pointer_id` に対するマウスの `pointermove` でも、要素外座標なら
 /// `elementFromPoint` によるヒットテストで press が解除されることを
 /// 固定する。

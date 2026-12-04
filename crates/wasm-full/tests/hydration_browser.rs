@@ -1,4 +1,4 @@
-//! TASK-11.4c（#84、親 #81、REQ-11）: [`fandhe_frontend_wasm_full::hydration::read_hydration_attrs`]
+//! TASK-11.4c、REQ-11: [`fandhe_frontend_wasm_full::hydration::read_hydration_attrs`]
 //! の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `wasm-full/src/hydration.rs` のインラインテスト・

@@ -208,7 +208,7 @@ async fn repeated_click_replaces_loop_without_panicking() {
 
 #[wasm_bindgen_test]
 async fn repeated_click_keeps_canvas_size_stable_with_border() {
-    // PR #2564 codex-review P1 是正の回帰テスト: `fire()`
+    // 回帰テスト: `fire()`
     // （`fandhe-frontend-animation::confetti`）が `getBoundingClientRect()`
     // （border-box）をそのまま canvas の `width`/`height` content
     // attribute へ書き戻すと、border を持つ canvas で発火のたびに外寸が
@@ -263,7 +263,7 @@ async fn repeated_click_keeps_canvas_size_stable_with_border() {
 
 #[wasm_bindgen_test]
 async fn repeated_click_keeps_canvas_size_stable_with_padding() {
-    // PR #2564 codex-review P1 是正の回帰テスト: `clientWidth`/
+    // 回帰テスト: `clientWidth`/
     // `clientHeight` は CSSOM View 仕様上 padding を含むパディングボックス
     // を返すため、これをそのまま canvas の `width`/`height` content
     // attribute へ書き戻すと、padding を持つ canvas で発火のたびに

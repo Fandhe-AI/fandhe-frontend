@@ -158,7 +158,7 @@ fn bar_like_markup(container_id: &str) {
 
 /// 同一 `container` 配下に独立した 2 つの bar 相当チャート（`bar_like_
 /// markup` と同型の frame/svg/layer/hit-area/tooltip 一式）を並置する
-/// マークアップ（イシュー #2130 PR #2267 codex-review P1 回帰テスト用）。
+/// マークアップ（回帰テスト用）。
 /// `data-index` は両チャートとも `"0"`/`"1"` を再利用するため、呼び出し側
 /// は `container.query_selector_all("[data-scope=\"chart\"][data-part=
 /// \"frame\"]")` 等で個々の frame 要素へスコープしてから内部要素を
@@ -748,12 +748,12 @@ async fn await_next_tick() {
 
 #[wasm_bindgen_test]
 async fn wire_chart_events_without_initial_charts_still_wires_later_inserted_chart() {
-    // codex レビュー指摘（イシュー #2130 PR #2267）の回帰テスト: 初期表示に
+    // 回帰テスト: 初期表示に
     // チャート（hit-area）が 1 つも無い状態で `wire_chart_events` を呼んだ
     // 場合でも、`MutationObserver` は常に登録され、後から
     // `rerender_subtree` 相当でチャートが追加されたときに配線されることを
-    // 検証する（旧実装は hit-area が空なら早期リターンし、リスナー自体を
-    // 一切登録していなかった）。
+    // 検証する（hit-area が空なら早期リターンしてリスナー自体を一切登録
+    // しない実装は不可）。
     let document = web_sys::window().unwrap().document().unwrap();
     let container = create_container(&document, "chart-test-late-mount");
     let _guard = RemoveOnDrop(container.clone());
@@ -780,7 +780,7 @@ async fn wire_chart_events_without_initial_charts_still_wires_later_inserted_cha
 
 #[wasm_bindgen_test]
 fn focus_session_survives_unrelated_pointer_movement_and_closes_on_focusout() {
-    // codex/Bugbot レビュー指摘（イシュー #2130 PR #2267）の回帰テスト:
+    // 回帰テスト:
     // キーボードフォーカスで開いたツールチップは、hit-area 以外
     // （軸ラベル相当）への無関係なポインタ移動だけでは閉じない
     // （hover/focus は独立した「開いたままにする理由」であり、両方非活性
@@ -817,12 +817,12 @@ fn focus_session_survives_unrelated_pointer_movement_and_closes_on_focusout() {
 
 #[wasm_bindgen_test]
 async fn touch_sticky_session_discarded_after_svg_replacement_then_pointermove_recovers() {
-    // codex レビュー指摘（イシュー #2130 PR #2267）の回帰テスト: タッチで
+    // 回帰テスト: タッチで
     // 開いた sticky セッション中に構造再描画（`rerender_subtree` 相当、
     // 新しい `<svg>` 要素ごとの丸ごと差し替え）が起きると、セッションが
     // 削除済み `<svg>` を保持したままになり、以降 `pointermove` が
-    // （古いセッションの `sticky == true` に阻まれて）機能しなくなって
-    // いた不具合の是正を検証する。`MutationObserver` が古い `svg` の消失を
+    // （古いセッションの `sticky == true` に阻まれて）機能しなくなる
+    // ことの防止を検証する。`MutationObserver` が古い `svg` の消失を
     // 検知してセッションを破棄するため、新しい `<svg>` への通常の
     // `pointermove`（mouse）だけでツールチップが開けるようになる。
     let document = web_sys::window().unwrap().document().unwrap();
@@ -864,7 +864,6 @@ async fn touch_sticky_session_discarded_after_svg_replacement_then_pointermove_r
 
 #[wasm_bindgen_test]
 fn hover_exit_while_focus_holds_a_different_target_restores_focus_tooltip() {
-    // codex-review P1 / Cursor Bugbot 指摘（イシュー #2130 PR #2267）の
     // 回帰テスト: hit-area 0 をキーボードフォーカスしたまま hit-area 1 へ
     // ポインタを移し、その後ポインタが svg 外へ抜けると、hover 非活性化
     // （`deactivate_hover`）後もセッション自体は focus_active により
@@ -932,16 +931,14 @@ fn hover_exit_while_focus_holds_a_different_target_restores_focus_tooltip() {
 
 #[wasm_bindgen_test]
 fn focus_on_one_chart_survives_hover_on_a_different_chart() {
-    // codex-review P1 指摘（イシュー #2130 PR #2267、監視ラウンド）の
     // 回帰テスト: 同じ Runtime 配下でチャート A の hit-area にキーボード
-    // フォーカスしたまま、別チャート B をポインタでホバーすると、旧
-    // 実装は `begin_or_update_session` の svg 不一致分岐が無条件で
-    // `close_session` を呼び、A のセッション（focus_target を含む）を
-    // 丸ごと破棄していた。これにより B から離れても A の tooltip/
-    // 強調表示が復帰しなかった。本テストは A・B が独立したセッションと
+    // フォーカスしたまま、別チャート B をポインタでホバーしても、
+    // `begin_or_update_session` の svg 不一致分岐が無条件で
+    // `close_session` を呼んで A のセッション（focus_target を含む）を
+    // 丸ごと破棄してはならない（B から離れても A の tooltip/
+    // 強調表示が復帰しなくなる）。本テストは A・B が独立したセッションと
     // して共存し、B のホバーが終了しても A の表示が最初から一度も
-    // 消えていないことを検証する（`SessionHandle` を `Vec<Session>` 化
-    // した是正）。
+    // 消えていないことを検証する（`SessionHandle` は `Vec<Session>`）。
     let document = web_sys::window().unwrap().document().unwrap();
     let container = create_container(&document, "chart-test-cross-chart-focus-hover");
     let _guard = RemoveOnDrop(container.clone());
@@ -1015,15 +1012,14 @@ fn focus_on_one_chart_survives_hover_on_a_different_chart() {
 
 #[wasm_bindgen_test]
 fn sticky_pointerout_and_pointercancel_on_one_chart_do_not_close_another_charts_hover() {
-    // Cursor Bugbot "Sticky events close other hovers" 指摘（イシュー
-    // #2130 PR #2267）の回帰テスト: チャート A をタッチで sticky セッ
+    // 回帰テスト: チャート A をタッチで sticky セッ
     // ションにし、チャート B をマウスでホバーして開いたまま、A 側で
-    // `pointerout`（指を離す）・`pointercancel` を発生させる。旧実装は
+    // `pointerout`（指を離す）・`pointercancel` を発生させる。
     // `handle_pointerout`/`handle_pointercancel` が `hover_active_svg`
     // （Runtime 内のどこかで hover_active かつ非 sticky なセッション）を
-    // イベント発生元のチャートかどうか確認せず閉じていたため、A で
+    // イベント発生元のチャートかどうか確認せず閉じると、A で
     // 発生したこれらのイベントが無関係な B の hover tooltip まで閉じて
-    // いた。本テストは A・B 双方のイベント発生元判定（`event_origin_svg`）
+    // しまう。本テストは A・B 双方のイベント発生元判定（`event_origin_svg`）
     // により、A 由来のイベントが B のセッションへ波及しないことを検証
     // する。
     let document = web_sys::window().unwrap().document().unwrap();
@@ -1057,8 +1053,7 @@ fn sticky_pointerout_and_pointercancel_on_one_chart_do_not_close_another_charts_
 
     // チャート A から指が離れる（`related_target` は frame 外・チャート
     // 外の要素）。A はイベント発生元自身であり、かつ sticky のため
-    // no-op のはずだが、旧実装は無関係な B の hover セッションを閉じて
-    // いた。
+    // no-op のはずで、無関係な B の hover セッションを閉じてはならない。
     let out_init = web_sys::MouseEventInit::new();
     out_init.set_bubbles(true);
     out_init.set_related_target(Some(container.unchecked_ref::<EventTarget>()));

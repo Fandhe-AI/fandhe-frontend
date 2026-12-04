@@ -9,9 +9,8 @@
 //! 1. `headless.rs` の `MAPPING_TABLE` 内で `MappingRow { scope: "X", ... }`
 //!    が現れる各要素は、その行の範囲内に
 //!    `enabled: cfg!(feature = "X"),` フィールドを持つこと（X はその行が
-//!    持つ `scope` 値と一致する）。旧方式（行自体を配列要素へ
-//!    `#[cfg(feature = "X")]` で丸ごと除去する方式）はイシュー #2339
-//!    （codex-review P0 是正）で撤回済み: 行を除去すると
+//!    持つ `scope` 値と一致する）。行自体を配列要素へ
+//!    `#[cfg(feature = "X")]` で丸ごと除去する方式は採らない: 行を除去すると
 //!    `action_from_parts_scoped`（`headless.rs`）の祖先探索が「(scope,
 //!    part) が既知の操作対象境界か」の情報を失い、feature 無効時に
 //!    無関係な別 scope へ誤 dispatch する fail-open を生むため（詳細は
@@ -27,8 +26,8 @@
 //! 4. `lib.rs` の `keynav::wire_readonly_click_guard(root.clone())?;` 呼び
 //!    出しが `mount`/`hydrate` で 2 回現れ、いずれも直前行が
 //!    `#[cfg(` で始まらないこと（readonly RadioGroup の click capture
-//!    保護がいかなる feature にも依存しない常時配線であるという、
-//!    イシュー #2333 由来の不変条件を後退させない）。`keynav.rs` の
+//!    保護がいかなる feature にも依存しない常時配線であるという
+//!    不変条件を後退させない、イシュー #2333）。`keynav.rs` の
 //!    `pub fn wire_readonly_click_guard` 定義自体にも `#[cfg(feature`
 //!    が付与されていないこと。
 
@@ -87,12 +86,11 @@ fn keynav_arm_feature(arm_literal: &str) -> &'static str {
 
 #[test]
 fn headless_mapping_table_rows_carry_their_scope_feature_enabled_field() {
-    // 契約はイシュー #2339（codex-review P0 是正）で変更されている:
-    // 旧方式は行自体を `#[cfg(feature = "X")]` で配列要素から丸ごと
-    // 除去していたが、これは `action_from_parts_scoped` の祖先探索から
+    // 行自体を `#[cfg(feature = "X")]` で配列要素から丸ごと除去する方式は
+    // 採らない。`action_from_parts_scoped` の祖先探索から
     // 「(scope, part) が既知の操作対象境界である」という情報を feature
     // 無効時に失わせ、無効化した scope の祖先にある無関係な別 scope へ
-    // 誤 dispatch する fail-open を生んでいた（詳細は `src/headless.rs`
+    // 誤 dispatch する fail-open を生むため（詳細は `src/headless.rs`
     // モジュール doc §scope feature、`docs/design/wasm-full-architecture.md`
     // §34.7 参照）。現行方式は行を常に残したまま `enabled: bool` フィールド
     // （`cfg!(feature = "X")` で評価）を持たせるため、本テストは各行の

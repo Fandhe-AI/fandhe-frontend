@@ -1,4 +1,4 @@
-//! `fandhe_frontend_wasm_full::data_table`（イシュー #2126、親 #2124）の
+//! `fandhe_frontend_wasm_full::data_table`（イシュー #2126）の
 //! 実ブラウザ回帰テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `crates/wasm-full/src/data_table.rs` の native `#[cfg(test)] mod tests`
@@ -12,23 +12,23 @@
 //!    `data-sort` の同期、`"data-table:sort"` 通知
 //! 2. 別列の sort-trigger クリックで旧列が `none` に戻り新列が
 //!    `ascending` になること
-//! 3. 改ざん DOM（2 列が同時に非 `none`）での sort no-op
-//! 4. `data-disabled` 祖先を持つ sort-trigger クリックの no-op
-//! 5. 列表示切替（menu `checkbox-item`）クリック → 対象列の `hidden`/
+//! 3. 改ざん DOM（2 列が同時に非 `none`）と `data-disabled` 祖先を持つ
+//!    sort-trigger クリックでの sort no-op
+//! 4. 列表示切替（menu `checkbox-item`）クリック → 対象列の `hidden`/
 //!    `data-hidden` 付け外し・`data-state`/`aria-checked` 同期・
-//!    `"data-table:toggle-column"` 通知
-//! 6. `aria-disabled="true"` の checkbox-item クリックの no-op
-//! 7. 配線時の select-all `indeterminate` DOM プロパティ同期と、
+//!    `"data-table:toggle-column"` 通知、`aria-disabled="true"` の
+//!    checkbox-item クリックの no-op
+//! 5. 配線時の select-all `indeterminate` DOM プロパティ同期と、
 //!    `data-state` 変更後の `MutationObserver` 経由の再同期
-//! 8. pagination next/prev クリック → `item` の `data-selected` 移動、
+//! 6. pagination next/prev クリック → `item` の `data-selected` 移動、
 //!    境界到達時の `prev`/`first`/`next`/`last` トリガーの
 //!    `disabled`/`aria-disabled`/`data-disabled` 3 点セット、
-//!    `"data-table:page"` 通知
-//! 9. link モード（`<a href>`）の pagination item クリックは触らない
-//! 10. 同一 container 内の 2 インスタンスの独立性
-//! 11. `Runtime::hydrate` 統合（`questionnaire_browser.rs`
-//!     `runtime_dirty_rerender` と同型）: `"data-table:sort"` 通知を
-//!     `C` が受理して束縛点を再描画すること
+//!    `"data-table:page"` 通知。link モード（`<a href>`）の item
+//!    クリックは触らない
+//! 7. 同一 container 内の 2 インスタンスの独立性
+//! 8. `Runtime::hydrate` 統合（`questionnaire_browser.rs`
+//!    `runtime_dirty_rerender` と同型）: `"data-table:sort"` 通知を
+//!    `C` が受理して束縛点を再描画すること
 //!
 //! を検証する。
 
@@ -174,7 +174,7 @@ fn build_fixture(id: &str) -> Node {
     // `div` のため insertion mode が「in body」になる）で `th`/`td`
     // start tag がパースエラーとして無視され、`data-part="column-header"`
     // 等が DOM 上に一切現れない（`crates/docs-site/src/primitive_showcase/data_display_utilities.rs`
-    // の codex-review P1 是正、PR #2303 と同じ原因）。
+    // と同じ原因）。
     // `select_all`（`th`）も同じ理由で table 構造内へ置く必要がある
     // （配下の `checkbox::hidden_input` ごと HTML フラグメント解析で
     // 落とされないようにする）。
@@ -242,15 +242,14 @@ fn mount_fixture(document: &Document, container_id: &str, table_id: &str) -> Ele
         .expect("rendered data-table root must have the expected id")
 }
 
-/// codex-review P1 是正の回帰用フィクスチャ: `boundary_count == 0` かつ
+/// 回帰用フィクスチャ: `boundary_count == 0` かつ
 /// `count = 100`（`page_size = 1` のため `total_pages = 100`）の
 /// pagination のみを持つ最小構成（列・行は不要）。`total_attr` を
 /// `Some` にすると [`PAGINATION_TOTAL_PAGES_ATTR`] を `pagination_root`
 /// へ付与する。`page_entries()`（`page=1, sibling_count=1, boundary_count=0`）
 /// は `[Page(1), Page(2)]` のみを返すため、表示中 `item` の `data-index`
 /// 最大値は常に `2` であり、`total_attr: None` では
-/// `read_pagination_state` が誤って総ページ数を `2` と解決してしまう
-/// （PR #2352 codex-review P1 指摘の再現条件）。
+/// `read_pagination_state` が誤って総ページ数を `2` と解決してしまう。
 fn build_boundary_zero_fixture(id: &str, total_attr: Option<&str>) -> Node {
     let pagination = Pagination::new(100, 1, 1, 0, 1);
     let mut root_attrs: Vec<(&str, &str)> = Vec::new();
@@ -466,7 +465,7 @@ async fn column_toggle_item_click_hides_and_shows_matching_cells() {
     assert_eq!(actions.borrow()[0].action, ACTION_TOGGLE_COLUMN);
 }
 
-/// Cursor Bugbot 指摘（PR #2352）の回帰: 列表示切替トリガー
+/// 回帰: 列表示切替トリガー
 /// （`menu`/`checkbox-item`）は `crate::headless` の bubble フェーズ
 /// リスナーでも並行して解決され得り、そのリスナーが
 /// `event.stop_propagation()` を呼ぶ実装（headless の menu item クリック
@@ -556,7 +555,7 @@ async fn aria_disabled_checkbox_item_click_is_a_no_op() {
     assert!(actions.borrow().is_empty());
 }
 
-/// codex-review P1 指摘の回帰: data-table 内の全 `menu`/`checkbox-item` を
+/// 回帰: data-table 内の全 `menu`/`checkbox-item` を
 /// 列表示切替として無条件処理すると、対応する列の存在しない
 /// `checkbox-item`（行操作・フィルター用など）のクリックでも誤って
 /// 何らかの列を隠してしまう。`data-value` が実在しない列 id（`bogus`）の
@@ -616,7 +615,7 @@ async fn column_toggle_item_ignores_checkbox_item_with_unmatched_column() {
 
 #[wasm_bindgen_test]
 async fn column_toggle_item_ignores_unmarked_checkbox_item_with_coincidentally_matching_value() {
-    // codex-review P1 指摘の再現: 同じ data-table 内に列表示切替と無関係
+    // 再現: 同じ data-table 内に列表示切替と無関係
     // な menu checkbox-item（例: 通知方法選択メニュー）があり、その
     // `data-value` が偶然実在する列 id（"email"）と一致する場合でも、
     // `column_toggle_item`（headless-ui）由来ではない（＝
@@ -789,7 +788,7 @@ async fn pagination_last_click_disables_next_and_last_triggers() {
     assert!(item5.has_attribute("data-selected"));
 }
 
-/// codex-review P1 指摘の回帰: `item` クリックで `data-selected` だけでなく
+/// 回帰: `item` クリックで `data-selected` だけでなく
 /// `aria-current="page"` も同期すること（旧ページに `aria-current` が
 /// 残らないこと）。
 #[wasm_bindgen_test]
@@ -826,7 +825,7 @@ async fn pagination_next_click_syncs_aria_current() {
     assert_eq!(item1.get_attribute("aria-current"), None);
 }
 
-/// codex-review P1 指摘の回帰: 省略記号（ellipsis）で遷移先ページの
+/// 回帰: 省略記号（ellipsis）で遷移先ページの
 /// `item` が DOM 上に存在しない場合でも、その後の `prev`/`last` 操作が
 /// 機能し続けること（現在ページを見失わない）。フィクスチャの `item 2`
 /// を DOM から取り除いて「省略された」状態を模擬してから `next` を 2 回
@@ -892,7 +891,7 @@ async fn pagination_next_click_survives_missing_item_for_omitted_page() {
 
 #[wasm_bindgen_test]
 async fn pagination_next_click_prefers_dom_selected_item_over_stale_internal_attribute() {
-    // codex-review P1 指摘の再現: `pagination_root` を使い回したままアプリが
+    // 再現: `pagination_root` を使い回したままアプリが
     // `item` 群を再描画する構成（例: フィルター変更でページ 1 へ戻す）で、
     // 前回の `handle_page` が書き戻した内部属性（`data-current-page`）が
     // 再描画後の DOM 状態より古いまま残っていても、DOM 上に一意に存在する
@@ -965,7 +964,7 @@ async fn pagination_next_click_prefers_dom_selected_item_over_stale_internal_att
     assert_eq!(item2.get_attribute("aria-current").as_deref(), Some("page"));
 }
 
-/// PR #2352 codex-review P1 指摘の回帰: `boundary_count == 0` 構成
+/// 回帰: `boundary_count == 0` 構成
 /// （末尾ページの `item` が常に描画されるとは限らない）では、表示中
 /// `item` の `data-index` 最大値（本フィクスチャでは常に `2`）を総ページ数
 /// として扱うと `last` クリックが本来の総ページ数（`100`）ではなく `2`
@@ -1207,7 +1206,7 @@ mod runtime_dirty_rerender {
             // `handle_sort` の改ざん検知（sortable header 収集）が常に
             // 空集合を見て no-op になる（本ファイル冒頭 `build_fixture`
             // と同じ原因、`crates/docs-site/src/primitive_showcase/data_display_utilities.rs`
-            // の codex-review P1 是正、PR #2303 参照）。
+            // 参照）。
             let header_row = tr(
                 vec![],
                 vec![self.table.column_header("name", true, vec![], vec![])],
