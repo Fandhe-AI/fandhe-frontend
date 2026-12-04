@@ -3,44 +3,36 @@
 //!
 //! [`crate::css`] の低レベル宣言・検証を使い、`fandhe-frontend-headless-ui`
 //! の `data-scope` / `data-part` セレクタ（`crates/headless-ui/src/anatomy.rs`）
-//! と接続する CSS 規則を組み立てる。イシュー #550/#551 の styled 部品
-//! （Button・Dialog ラッパー等）はここで定義した [`SlotRecipe`] を通じて
-//! 「どの HTML 要素にどのクラスを付けるか」を決定する契約になる。
+//! と接続する CSS 規則を組み立てる。styled 部品（Button・Dialog ラッパー等）は
+//! ここで定義した [`SlotRecipe`] を通じて「どの HTML 要素にどのクラスを付けるか」
+//! を決定する契約になる。
 //!
 //! # 順序規約（決定性の根拠）
 //!
 //! 内部ストレージは `Vec` のみを使い、`HashMap`/`HashSet` は使わない
 //! （反復順序がプロセスごとに変わりうる型を持ち込まない）。[`SlotRecipe::css`]
 //! の出力順は「base（`slots` の宣言順）→ variants（登録順）→ compound variants
-//! （登録順、イシュー #604）→ states（登録順、イシュー #643）→
-//! pseudo-elements（登録順、イシュー #2201）→ breakpoints（[`Breakpoint`]
-//! の昇順、イシュー #2197）→ container query（[`ContainerBreakpoint`] の
-//! 昇順、イシュー #2199）→ hover（[`StateCondition::Hover`] 等の
-//! `@media (hover: hover)` ブロック、常に最後尾）」に固定し、同一 slot・
-//! 同一 axis/value への複数回登録は「後に登録された規則が CSS 中で後に
-//! 出力される」（CSS のカスケードにおいて後勝ちになる）という素直な規約に
-//! 従う。この規約より複雑な優先順位判定は行わない。states を
-//! variants/compound variants の直後（pseudo-elements・breakpoints・hover
-//! よりは前）に置くのは、各 styled 部品が従来 `state_css()`
+//! （登録順）→ states（登録順）→ pseudo-elements（登録順）→ breakpoints
+//! （[`Breakpoint`] の昇順）→ container query（[`ContainerBreakpoint`] の
+//! 昇順）→ hover（[`StateCondition::Hover`] 等の `@media (hover: hover)`
+//! ブロック、常に最後尾）」に固定し、同一 slot・同一 axis/value への複数回
+//! 登録は「後に登録された規則が CSS 中で後に出力される」（CSS のカスケードに
+//! おいて後勝ちになる）という素直な規約に従う。この規約より複雑な優先順位判定は
+//! 行わない。
+//!
+//! states を variants/compound variants の直後に置くのは、`state_css()`
 //! （`serialize_rule` 直呼び）で手書きしていた `data-state` 連動規則を
 //! [`SlotRecipe::state`] へ移行した際に、「`stylesheet() = recipe().css() +
-//! state_css()`（状態規則が常に最後）」という既存のカスケード上の性質を
-//! そのまま保存するため（イシュー #643）。pseudo-elements を states の
-//! 直後・breakpoints の前に置くのは、疑似要素セレクタは要素本体の規則とは
-//! カスケード上競合しない（別ボックスであり specificity 勝負にならない）
-//! ため相対位置そのものは挙動へ影響しないが、`@media` ブロック群
-//! （breakpoints・hover）が `css()` 出力全体の末尾に集約されることを固定
-//! する既存テスト（`hover_state_and_other_states_coexist_with_hover_block_emitted_once_at_end`）
-//! を壊さないよう、静的規則である pseudo-elements を media ブロックより前に
-//! 置く。breakpoints を pseudo-elements の後・hover の前に置くのは、
-//! `@media (min-width: ...)` によるレイアウト調整が通常の状態規則より
-//! 優先されるべきだが、タッチ端末の hover 貼り付き対策（イシュー #1425）で
-//! 集約している hover ブロックより手前に置くことでカスケード上の意味を
-//! 単純に保つため（[`SlotRecipe::breakpoint`] rustdoc 参照）。container
-//! query を breakpoints の後・hover の前に置くのも同じ理由（`@container`
-//! も viewport ではなく要素サイズに基づくレイアウト調整であり、hover の
-//! タッチ端末対策より手前に置く方がカスケード上の意味が単純、
-//! [`SlotRecipe::container_slot`] rustdoc 参照）。
+//! state_css()`（状態規則が常に最後）」というカスケード上の性質を保存するため。
+//! pseudo-elements を breakpoints・hover より前に置くのは、 `@media` ブロック群が
+//! `css()` 出力全体の末尾に集約されることを固定する既存テスト
+//! （`hover_state_and_other_states_coexist_with_hover_block_emitted_once_at_end`）
+//! を壊さないため（疑似要素は別ボックスで specificity 勝負にならず、相対位置
+//! 自体は挙動へ影響しない）。breakpoints と container query を hover より手前に
+//! 置くのは、 `@media (min-width: ...)`・`@container` によるレイアウト調整が通常の
+//! 状態規則より優先されるべきで、タッチ端末の hover 貼り付き対策で集約している
+//! hover ブロックより手前に置くとカスケード上の意味が単純になるため
+//! （[`SlotRecipe::breakpoint`]・[`SlotRecipe::container_slot`] rustdoc 参照）。
 //!
 //! # 疑似要素（イシュー #2201）
 //!
@@ -50,21 +42,18 @@
 //!
 //! # 状態条件付き規則（イシュー #643）
 //!
-//! [`SlotRecipe::state`] は `[data-highlighted]`（virtual focus の highlight
-//! 表示）・`:focus-visible`（キーボードフォーカスリング）・`data-state`
-//! （開閉等）のような、通常の variant 軸（ユーザーが選択する見た目のバリエー
-//! ション）ではなく実行時の状態に応じて切り替わる CSS を recipe 経由で表現
-//! するための API。[`StateCondition`] enum に条件の形を限定し、生のセレクタ
-//! 文字列を受け取る API は設けない（`slot`/属性名/属性値は他の builder と
-//! 同じ [`is_valid_identifier`] 検証を経由し、不正な入力は規則ごと出力から
-//! 除外する fail-closed 方針。既存 `state_css()` 群が個別に手書きしていた
-//! セレクタ組み立てをここへ一本化し、fail-closed 検証の迂回経路を増やさない）。
+//! [`SlotRecipe::state`] は `[data-highlighted]`・`:focus-visible`・
+//! `data-state` （開閉等）のような、variant 軸ではなく実行時の状態に応じて
+//! 切り替わる CSS を recipe 経由で表現するための API。[`StateCondition`] enum に
+//! 条件の形を限定し、生のセレクタ文字列を受け取る API は設けない（`slot`/属性名/
+//! 属性値は他の builder と同じ [`is_valid_identifier`] 検証を経由し、不正な入力は
+//! 規則ごと出力から除外する fail-closed 方針。セレクタ組み立てをここへ一本化し、
+//! 検証の迂回経路を増やさない）。
 //!
-//! 存在属性同士の AND 条件は [`StateCondition::AttrAll`]（イシュー #2203）が
-//! 担う。[`StateCondition::AttrEqAll`] は値付き属性専用のため、値なし存在
-//! 属性（例: `data-highlighted`）同士の組み合わせを表現しようとして値に
-//! 空文字列を渡すと [`is_valid_identifier`] に拒否され規則ごと無音で脱落
-//! する（[`crate::menu`] の `item` における `data-danger` × `data-highlighted`
+//! 存在属性同士の AND 条件は [`StateCondition::AttrAll`] が担う
+//! （[`StateCondition::AttrEqAll`] は値付き属性専用で、値なし存在属性に空文字列
+//! を渡すと [`is_valid_identifier`] に拒否され規則ごと無音で脱落する。
+//! [`crate::menu`] の `item` における `data-danger` × `data-highlighted`
 //! 背景色合成が最初の消費者）。
 //!
 //! compound variant（[`SlotRecipe::compound_variant`]）は複数軸の条件を
@@ -83,9 +72,7 @@
 //! `SlotRecipe::variant` として root slot へ登録すると、選択された palette に
 //! 応じて `--fandhe-palette`/`--fandhe-palette-emphasized`/`--fandhe-palette-fg`
 //! （chakra-ui の virtual token 方式に相当するローカル custom property）が
-//! 切り替わる。styled 部品側の色宣言は `var(--fandhe-palette)` 等を参照する
-//! だけでよく、palette 軸の追加を機に既存の `var(--fandhe-color-accent)` 直書き
-//! を書き換える（Button/Badge/Spinner/Alert、`crate` rustdoc 参照）。
+//! 切り替わる。styled 部品側は `var(--fandhe-palette)` 等を参照するだけでよい。
 //!
 //! # breakpoint 条件（イシュー #2197）
 //!
@@ -98,40 +85,35 @@
 //! [`crate::theme::Theme`] 側の同名トークン（`--fandhe-breakpoint-<段>`）は
 //! CSS custom property が `@media` プレリュードで使えない制約により
 //! **参照専用**（JS の `matchMedia`・利用者の独自スタイルシート向け）で
-//! [`SlotRecipe::css`] の出力には一切関与しない。両者の値は `Breakpoint`
-//! を唯一の定義元として構築するため手打ちドリフトが起きない
-//! （`crate::theme::DEFAULT_BREAKPOINTS` 参照）。
+//! [`SlotRecipe::css`] の出力には一切関与しない（`Breakpoint` を唯一の定義元と
+//! するため手打ちドリフトは起きない。`crate::theme::DEFAULT_BREAKPOINTS` 参照）。
 //!
 //! breakpoint × variant / breakpoint × state の複合条件（`@media` 内での
-//! `.fd-<scope>--<axis>-<value>` や `:hover` 規則）は本イシューのスコープ外
+//! `.fd-<scope>--<axis>-<value>` や `:hover` 規則）はスコープ外
 //! （`docs/design/pre-styled-ui-scale-tokens.md` §7 の再評価トリガー参照）。
 //!
 //! # container query 条件（イシュー #2199）
 //!
 //! [`SlotRecipe::container_slot`] は recipe が持つ 1 slot を「`container-type:
 //! inline-size` を持つ container」として宣言する（無名 `@container` は
-//! 採らず、`fd-<scope>-<slot>` という決定的な名前付き container のみを
-//! 生成する。理由は [`SlotRecipe::container_slot`] rustdoc 参照）。
+//! 採らず、決定的な名前付き container のみを生成する。理由は
+//! [`SlotRecipe::container_slot`] rustdoc 参照）。
 //! [`SlotRecipe::container`]/[`SlotRecipe::container_variant`] はこの
 //! container slot の inline サイズが [`ContainerBreakpoint`] の閾値を
-//! 満たしたときの宣言を登録する。`container` は base と同じ無条件セレクタ
-//! （詳細度 (0,2,0)）、`container_variant` は variant と同じクラス付き
-//! セレクタ（詳細度 (0,3,0)）を `@container` 内に出力する。**field の
-//! `orientation="responsive"`（[`crate::field`]）が両者を組み合わせた最初の
-//! 消費者**であり、`group` を container・`root` を `container_variant` の
-//! 対象 slot として使う。
+//! 満たしたときの宣言を登録する（セレクタと詳細度は各 rustdoc 参照）。
+//! **field の `orientation="responsive"`（[`crate::field`]）が両者を
+//! 組み合わせた最初の消費者**であり、`group` を container・`root` を
+//! `container_variant` の対象 slot として使う。
 //!
-//! [`ContainerBreakpoint`] は Theme トークンを持たない（[`crate::theme::
-//! Theme`] の `--fandhe-breakpoint-<段>` のような参照専用トークンの対応物を
-//! 設けない）: breakpoint トークンは `matchMedia` 等 JS からの参照用途を
-//! 持つが、container query には JS 側の等価 API（`ResizeObserver` は別物）
-//! が無く、CSS custom property は `@container` プレリュードでも使えない
-//! 制約は breakpoint と同じ。詳細な判断記録・再評価トリガーは
-//! `docs/design/pre-styled-ui-scale-tokens.md` §3.7/§7 参照。
+//! [`ContainerBreakpoint`] は Theme トークンを持たない: breakpoint トークンは
+//! `matchMedia` 等 JS からの参照用途を持つが、container query には JS 側の等価
+//! API（`ResizeObserver` は別物）が無く、CSS custom property が `@container`
+//! プレリュードで使えない制約は breakpoint と同じ。詳細な判断記録・再評価
+//! トリガーは `docs/design/pre-styled-ui-scale-tokens.md` §3.7/§7 参照。
 //!
 //! container × variant の複合条件は [`SlotRecipe::container_variant`] で
 //! 採用したが、container × state・`max-width`/range 構文・1 recipe に
-//! 複数 container slot は本イシューのスコープ外（同文書 §7 参照）。
+//! 複数 container slot はスコープ外（同文書 §7 参照）。
 
 use crate::css::{decl, is_valid_identifier, serialize_rule, Declaration};
 
@@ -495,24 +477,16 @@ pub fn palette_declarations(p: ColorPalette) -> Vec<Declaration> {
     }
 }
 
-/// `palette` が選択されたときに root slot へ登録する宣言列（6 役割版、
-/// イシュー #1678）。
+/// `palette` が選択されたときに root slot へ登録する宣言列（6 役割版）。
 ///
 /// [`palette_declarations`]（3 役割: base/emphasized/fg）は既存 styled 部品の
-/// golden CSS を守るため出力を変更していない。本関数は同じ 3 役割に加えて
-/// イシュー #1422 で追加された `-subtle`/`-muted`/`-fg-subtle` の 3 役割を
-/// 加えた 6 役割版で、返す宣言列の先頭 3 件は [`palette_declarations`] と
-/// 完全に同一の順序・同一の値になる（`recipe_css.rs` の
-/// `palette_scale_declarations_prefix_equals_palette_declarations` で固定）。
-/// Phase 1 の各部品 issue が golden 更新時にこちらへ移行する想定であり、
-/// イシュー #1679 で `mark` / `blockquote` が、イシュー #1681 で
-/// `pagination` / `splitter` / `steps` / `tabs` / `tour`（Interactive）・
-/// `badge` / `callout` / `spinner` / `status` / `tag` / `timeline`
-/// （Data Display）が既にこちらへ移行済み（他の styled 部品は今後の
-/// Phase で順次移行する）。`alert` はイシュー #1553 で移行済み（`status`
+/// golden CSS を守るため出力を変更していない。本関数は同じ 3 役割に
+/// `-subtle`/`-muted`/`-fg-subtle` の 3 役割を加えた 6 役割版で、返す宣言列の
+/// 先頭 3 件は [`palette_declarations`] と完全に同一の順序・同一の値になる
+/// （`recipe_css.rs` の `palette_scale_declarations_prefix_equals_palette_declarations`
+/// で固定）。palette 軸を持つ styled 部品はすべてこちらを使う。`alert` は `status`
 /// → [`ColorPalette`] 写像を内部で固定し、`ColorPalette` 軸自体は公開しない
-/// 設計を維持したまま `palette_scale_declarations` を使う、`crate::alert`
-/// 参照）。
+/// 設計を維持したまま本関数を使う（`crate::alert` 参照）。
 ///
 /// [`Declaration`] は `&'static str` のみを保持できる設計（`crate::css` の
 /// 型レベル不変条件、動的文字列混入経路を塞ぐ）のため、`format!` で値を
@@ -632,7 +606,7 @@ pub fn palette_scale_declarations(p: ColorPalette) -> Vec<Declaration> {
     }
 }
 
-/// フォーカスリング色の参照形（イシュー #1424、規約は
+/// フォーカスリング色の参照形（規約は
 /// `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` 参照）。
 ///
 /// [`focus_ring_declarations`] の第 1 引数として渡し、リング色を
@@ -644,9 +618,8 @@ pub enum FocusRingColor {
     /// `var(--fandhe-color-focus-ring, var(--fandhe-color-accent))` を
     /// 参照する（`palette` 軸を持たない部品、または hidden-input パターン
     /// の内側リング等）。`--fandhe-color-focus-ring` 未定義時（`Theme::empty()`
-    /// ベースの既存カスタムテーマ）は本イシュー以前から存在する
-    /// `--fandhe-color-accent` へフォールバックし、リングが消えない
-    /// （イシュー #1424 レビュー指摘対応、[`focus_ring_declarations`] 参照）。
+    /// ベースの既存カスタムテーマ）は `--fandhe-color-accent` へフォールバックし、
+    /// リングが消えない（[`focus_ring_declarations`] 参照）。
     Token,
     /// `var(--fandhe-palette, var(--fandhe-color-focus-ring, var(--fandhe-color-accent)))`
     /// を参照する（`ColorPalette` 軸を公開する部品。選択中の palette が
@@ -656,7 +629,7 @@ pub enum FocusRingColor {
     Palette,
 }
 
-/// フォーカスリングのオフセット方向（イシュー #1424）。
+/// フォーカスリングのオフセット方向。
 ///
 /// [`focus_ring_declarations`] の第 2 引数として渡し、リングを要素の外側
 /// （既定）に描くか、内側（`overflow: hidden` な祖先の中でリングが切れる
@@ -672,7 +645,7 @@ pub enum FocusRingOffset {
     Inset,
 }
 
-/// フォーカスリングの canonical 宣言列を組み立てる（イシュー #1424）。
+/// フォーカスリングの canonical 宣言列を組み立てる。
 ///
 /// `outline` + `outline-offset` の 2 宣言のみで構成し、`box-shadow` による
 /// リング表現は行わない（`forced-colors: active` で `outline` の色は
@@ -681,12 +654,10 @@ pub enum FocusRingOffset {
 /// §3 参照）。値はすべて [`crate::theme`] のトークン参照
 /// （`--fandhe-focus-ring-width`/`--fandhe-focus-ring-offset`/
 /// `--fandhe-color-focus-ring`）で構成され、テーマ側 1 箇所で太さ・
-/// オフセット・色を変更できる。各 `var()` はイシュー本文の 0.42.0
-/// バンプ根拠（「破壊的変更ではない純追加」）を成立させるため、いずれも
-/// 第 2 引数へ本イシュー以前の実際の既定値（`2px`・`--fandhe-color-accent`
-/// 系）をフォールバックとして持つ（`Theme::empty()` ベースの既存カスタム
-/// テーマがこれら新トークンを未定義でもキーボードフォーカス表示が消えない、
-/// イシュー #1424 レビュー指摘対応）。
+/// オフセット・色を変更できる。各 `var()` は第 2 引数へ実際の既定値（`2px`・
+/// `--fandhe-color-accent` 系）をフォールバックとして持つ（`Theme::empty()`
+/// ベースの既存カスタムテーマがこれらトークンを未定義でもキーボード
+/// フォーカス表示が消えない）。
 ///
 /// 呼び出し元は [`SlotRecipe::state`] の `declarations` 引数へそのまま渡す
 /// （`StateCondition::FocusVisible`/`FocusWithin`/`Attr("data-focus-visible")`
@@ -694,18 +665,13 @@ pub enum FocusRingOffset {
 /// 直書き）と組み合わせて使わない規約は上記設計文書 §3 参照）。
 #[must_use]
 pub fn focus_ring_declarations(color: FocusRingColor, offset: FocusRingOffset) -> Vec<Declaration> {
-    // フォールバック値（イシュー #1424 レビュー指摘対応）:
-    // `--fandhe-focus-ring-width`/`--fandhe-focus-ring-offset`/
-    // `--fandhe-color-focus-ring` は本イシューで新設したトークンであり、
-    // `Theme::empty()` から構築した既存カスタムテーマはこれらを定義して
-    // いない。フォールバックなしで直接参照すると `outline` 宣言全体が
-    // computed-value time に無効となりキーボードフォーカス表示が消える
-    // （0.42.0 を「破壊的変更ではない純追加」とする Cargo.toml のバンプ
-    // 理由と矛盾する）。旧実装（本イシュー以前）が使っていた
-    // `2px`/`var(--fandhe-color-accent)`（`--fandhe-color-accent` は
-    // `DEFAULT_COLORS` の一員として本イシュー以前から存在するため、既存
-    // カスタムテーマが定義している可能性が高い）を第 2 引数のフォール
-    // バックに据えることで、新トークン未定義時も旧来の見た目を再現する。
+    // フォールバック値: `--fandhe-focus-ring-width`/`--fandhe-focus-ring-offset`/
+    // `--fandhe-color-focus-ring` は `Theme::empty()` から構築した既存カスタム
+    // テーマが定義していない可能性がある。フォールバックなしで直接参照すると
+    // `outline` 宣言全体が computed-value time に無効となりキーボード
+    // フォーカス表示が消える。`DEFAULT_COLORS` の一員である
+    // `--fandhe-color-accent` と `2px` を第 2 引数のフォールバックに据え、
+    // トークン未定義時も既定の見た目を再現する。
     let outline = match color {
         FocusRingColor::Token => decl(
             "outline",
@@ -726,9 +692,8 @@ pub fn focus_ring_declarations(color: FocusRingColor, offset: FocusRingOffset) -
     vec![outline, outline_offset]
 }
 
-/// disabled / hover / transition の共通ビジュアル言語（イシュー #1425、
-/// 親 #1421）。Phase 1 以降の各部品 issue が本節のヘルパから選んで使う想定
-/// （適用手順・duration 写像表は
+/// disabled / hover / transition の共通ビジュアル言語。各部品が本節のヘルパ
+/// から選んで使う（適用手順・duration 写像表は
 /// `docs/design/pre-styled-ui-interaction-visual-language.md` 参照）。
 ///
 /// - **disabled**: [`disabled_declarations`] を `root`（や disabled になり得る
@@ -892,7 +857,7 @@ pub fn transition_declarations_allow_discrete(
 }
 
 /// wasm-full（#2397）/ アプリコードが各要素へ書き込む「起点からの距離」
-/// custom property 名（イシュー #2384、`motion` feature 配下）。
+/// custom property 名（`motion` feature 配下）。
 ///
 /// # 他クレートとの契約
 ///
@@ -920,19 +885,18 @@ pub fn transition_declarations_allow_discrete(
 /// を持ち、`syntax: "<integer>"` の登録がこれに抵触するため。加えて
 /// [`crate::theme::Theme::to_css`] は `motion` feature 有無で出力バイトを
 /// 変えないゼロコスト契約〔`tests/motion_zero_cost.rs`〕を持ち、`:root` への
-/// 登録追加はこの契約にも抵触する）。未登録カスタムプロパティは既定で
-/// 継承するため、[`stagger_delay_declaration`] の `var(..., 0)`
-/// フォールバックは「祖先も含めどこにも本 var が設定されていない」場合
-/// にのみ効く。ある stagger コンテナ（`index` を書いた要素）の DOM 部分木に、
-/// 本 var を設定しない別の stagger 消費要素（例: 入れ子の別リスト）を置くと、
-/// 祖先の `index` を意図せず継承する。入れ子コンテキストでは、継承を
-/// 切りたい境界の要素へ [`stagger_index_style`]`(0)` を明示的に書いて
-/// リセットすること（呼び出し側の責務、本モジュール冒頭の設計方針と同じ）。
+/// 登録追加もこれに抵触する）。未登録カスタムプロパティは既定で継承するため、
+/// [`stagger_delay_declaration`] の `var(..., 0)` フォールバックは「祖先も含め
+/// どこにも本 var が設定されていない」場合にのみ効く。stagger コンテナ
+/// （`index` を書いた要素）の DOM 部分木に、本 var を設定しない別の stagger
+/// 消費要素（例: 入れ子の別リスト）を置くと、祖先の `index` を意図せず継承
+/// する。入れ子では、継承を切りたい境界の要素へ [`stagger_index_style`]`(0)`
+/// を明示的に書いてリセットすること（呼び出し側の責務）。
 #[cfg(feature = "motion")]
 pub const STAGGER_INDEX_VAR: &str = "--fandhe-motion-stagger-index";
 
 /// `animation-delay: calc(var(--fandhe-motion-stagger-index, 0) * <step>)`
-/// を組み立てる（イシュー #2384）。`step` は [`MotionDuration`] トークン
+/// を組み立てる。`step` は [`MotionDuration`] トークン
 /// 参照であり、`prefers-reduced-motion: reduce` 下では
 /// [`crate::theme::Theme::to_css`] の既定出力がトークン自体を 0ms 化する
 /// ため、本宣言は追加の `@media` なしに遅延も消える。
@@ -1033,78 +997,68 @@ pub const CONTENT_HEIGHT_VAR: &str = "--fandhe-content-height";
 
 /// `var(--fandhe-content-height, auto)` 参照リテラル。フォールバックは
 /// 常に `auto`（wasm-full 未配線・JS 無効時に content の高さを `auto` へ
-/// 落として全文表示を保つ、イシュー #2192）。[`Declaration::value`] の
+/// 落として全文表示を保つ）。[`Declaration::value`] の
 /// `&'static str` 制約のため `format!(CONTENT_HEIGHT_VAR)` ではなく固定
 /// リテラルとして持つ。
 const CONTENT_HEIGHT_VAR_REF: &str = "var(--fandhe-content-height, auto)";
 
 /// [`content_height_open_declarations`] 専用の `transition-timing-function`
-/// 値（PR #2289 codex レビュー P1 是正、イシュー #2192）。開く遷移
-/// （base が終端スタイル）にのみ適用する（下記「開閉で非対称にする理由」
-/// 参照。閉じる遷移には [`CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING`] を使う）。
+/// 値。開く遷移（base が終端スタイル）にのみ適用する（下記「開閉で非対称に
+/// する理由」参照。閉じる遷移には [`CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING`]
+/// を使う）。
 ///
 /// `transition-property: height, padding-block, margin-block, display,
 /// overflow` の 5 項目に位置対応する 5 値のカンマ列。先頭 4 項目
-/// （`height`/`padding-block`/`margin-block`/`display`）は従来どおり共通
-/// easing（[`TRANSITION_EASING_VAR`]）を使うが、末尾の `overflow` だけは
-/// `step-end` を使う。理由: `overflow`（離散値プロパティ）の値切り替え
-/// タイミングをトランジション完了の瞬間に固定するため。`step-end` は
-/// 「進捗が 1（完了）に達するまで開始値のまま、完了と同時に終了値へ切り
-/// 替わる」ため、開く遷移（base が終端スタイル）の要件を満たせる: 終端値は
-/// `overflow: visible`。`step-end` によりトランジション進行中は開始値
-/// `hidden`（`[hidden]` state/`@starting-style` 側）のまま据え置かれ、
-/// 完了の瞬間にだけ `visible` へ切り替わる。これにより開いた定常状態
-/// （トランジション完了後）では常に `overflow: visible` となり、content
-/// 内の `position: absolute` な Popover 等（`top: 100%` で自身の高さの
+/// （`height`/`padding-block`/`margin-block`/`display`）は共通 easing
+/// （[`TRANSITION_EASING_VAR`]）を使うが、末尾の `overflow` だけは `step-end`
+/// を使う。理由: `overflow`（離散値プロパティ）の値切り替えタイミングを
+/// トランジション完了の瞬間に固定するため。`step-end` は「進捗が 1（完了）に
+/// 達するまで開始値のまま、完了と同時に終了値へ切り替わる」ため、終端値
+/// `overflow: visible` は進行中は開始値 `hidden`（`[hidden]` state/
+/// `@starting-style` 側）のまま据え置かれ、完了の瞬間にだけ `visible` へ
+/// 切り替わる。これにより開いた定常状態では常に `overflow: visible` となり、
+/// content 内の `position: absolute` な Popover 等（`top: 100%` で自身の高さの
 /// 外へはみ出す構成）が親のクリップで切り取られる回帰（calc-size() 対応
-/// ブラウザで発生、codex レビュー指摘）を解消する。
+/// ブラウザで発生）を避ける。
 ///
-/// # 開閉で非対称にする理由（PR #2289 codex レビュー第 2 ラウンド是正）
+/// # 開閉で非対称にする理由
 ///
-/// 閉じる遷移（`[hidden]` state が終端スタイル）へも同じ `step-end` を
-/// 適用すると、終端値 `overflow: hidden` への切り替えが完了の瞬間まで
-/// 遅延される。`calc-size()` 対応ブラウザでは `height`/`padding-block`
-/// が先に縮み始める一方 `overflow` は `visible` のまま据え置かれるため、
-/// 縮小中の content がクリップされず後続の Accordion 項目や Collapsible
-/// 下のコンテンツに重なって表示され、`display: none` 適用の瞬間に突然
-/// 消えるという表示回帰が生じる（height トランジション導入前にはなかった
-/// 見た目、codex レビュー指摘）。閉じる遷移では代わりに
-/// [`CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING`]（`overflow` に `step-start`）
-/// を使い、縮小開始の瞬間から `overflow: hidden` を有効にする。
+/// 閉じる遷移（`[hidden]` state が終端スタイル）へも同じ `step-end` を適用
+/// すると、終端値 `overflow: hidden` への切り替えが完了の瞬間まで遅延される。
+/// `calc-size()` 対応ブラウザでは `height`/`padding-block` が先に縮み始める
+/// 一方 `overflow` は `visible` のまま据え置かれるため、縮小中の content が
+/// クリップされず後続の Accordion 項目や Collapsible 下のコンテンツに重なって
+/// 表示され、`display: none` 適用の瞬間に突然消える。閉じる遷移では代わりに
+/// [`CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING`]（`overflow` に `step-start`）を
+/// 使い、縮小開始の瞬間から `overflow: hidden` を有効にする。
 ///
 /// [MDN `transition-behavior`]: https://developer.mozilla.org/en-US/docs/Web/CSS/transition-behavior
 const CONTENT_HEIGHT_TIMING_FUNCTION: &str = "var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), step-end";
 
 /// [`content_height_closed_transition_declarations`] 専用の
-/// `transition-timing-function` 値（PR #2289 codex レビュー第 2 ラウンド
-/// 是正、イシュー #2192）。閉じる遷移（`[hidden]` state が終端スタイル）
-/// にのみ適用する。
+/// `transition-timing-function` 値。閉じる遷移（`[hidden]` state が終端
+/// スタイル）にのみ適用する。
 ///
 /// [`CONTENT_HEIGHT_TIMING_FUNCTION`] と先頭 4 値（共通 easing）は同じだが、
 /// 末尾の `overflow` だけ `step-start` にする。`step-start` は「進捗が
-/// 0（開始）を超えた瞬間に終了値へ切り替わり、以降は終了値のまま」の
-/// ため、閉じる遷移の終端値 `overflow: hidden`（[`content_height_closed_
-/// declarations`]）が縮小開始の瞬間から有効になる。CSS Transitions Level 2
-/// の `transition-behavior: allow-discrete` は「離散値プロパティの値切り
-/// 替えを timing function 適用後の進捗に従って行う」仕様であり、
-/// `step-start` を使えば `[hidden]` state 規則（開閉遷移のうち閉じる方向の
-/// 終端スタイル）自身が宣言する `overflow` を、遷移開始と同時に有効化
-/// できる。これにより `height`/`padding-block` が `calc-size()` で縮み
-/// 始めるのと同時に `overflow: hidden` も有効になり、縮小中の content が
-/// 後続要素に重なって表示されてから突然消える表示回帰
+/// 0（開始）を超えた瞬間に終了値へ切り替わり、以降は終了値のまま」のため
+/// （`transition-behavior: allow-discrete` は離散値の切り替えを timing function
+/// 適用後の進捗に従って行う）、終端値 `overflow: hidden`
+/// （[`content_height_closed_declarations`]）が縮小開始の瞬間から有効になり、
+/// 縮小中の content が後続要素に重なって表示される回帰
 /// （[`CONTENT_HEIGHT_TIMING_FUNCTION`] rustdoc「開閉で非対称にする理由」
-/// 参照）を解消する。開く遷移（base が終端スタイル）には従来どおり
-/// [`CONTENT_HEIGHT_TIMING_FUNCTION`]（`step-end`）を使う。
+/// 参照）を避ける。開く遷移には [`CONTENT_HEIGHT_TIMING_FUNCTION`]
+/// （`step-end`）を使う。
 const CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING: &str = "var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), var(--fandhe-motion-easing-standard), step-start";
 
 /// [`SlotRecipe::content_height_transition`] が base（非 `hidden`）状態へ
-/// 登録する宣言（イシュー #2192、codex レビュー是正で追補）。
+/// 登録する宣言。
 /// `box-sizing: border-box` は wasm-full の実測値（`scrollHeight`、
 /// padding 込み）と齟齬なく `height` を適用するため必須。
 /// `overflow: visible` を終端値として登録し、`transition-property` に
 /// `overflow` を含めて `CONTENT_HEIGHT_TIMING_FUNCTION` の `step-end`
 /// でトランジション完了の瞬間にのみ切り替える（下記「開いた定常状態での
-/// クリップ対策」節参照。PR #2289 codex レビュー P1 是正）。
+/// クリップ対策」節参照）。
 /// `transition-property` に `display` を含めるため、共通ヘルパー
 /// [`transition_declarations_allow_discrete`] は使わず本関数で個別に
 /// 4 つの `transition-*` longhand を組み立てる（`overflow` だけ
@@ -1116,20 +1070,19 @@ const CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING: &str = "var(--fandhe-motion-easing
 /// # `--fandhe-content-height: initial` を各 content 要素で明示する理由
 ///
 /// CSS custom property は既定で継承される。wasm-full の測定・書き込みは
-/// `[data-scope="collapsible"][data-part="content"]` 等、対象要素**自身**
+/// 対象要素**自身**（`[data-scope="collapsible"][data-part="content"]` 等）
 /// への CSSOM `set_property`（インライン style）であり、祖先要素へ書く
 /// ことはない。しかし本 slot の base ブロックがこの宣言を持たないと、
 /// 入れ子の disclosure（例: accordion `item-content` の中に別の
-/// collapsible が入る構成）で未測定の子要素が `var(--fandhe-content-
-/// height, auto)` を評価する際、自身に値が無ければ祖先の実測値を
+/// collapsible が入る構成）で未測定の子要素が
+/// `var(--fandhe-content-height, auto)` を評価する際、祖先の実測値を
 /// **継承**してしまい、祖先の高さを誤って自身の高さとして適用する
-/// （`docs/design/collapsible-height-animation.md` §5.2、PR #2289 codex
-/// レビュー指摘）。`initial` をここで明示すると、この宣言はカスケード上
-/// 常に「祖先からの継承値」より後（同一要素・同一詳細度の中で最後）に
-/// 評価されるため一旦リセットされ、その後 JS が当該要素へ書き込む
-/// インライン style（詳細度が常に上回る）だけが実効値として残る。
-/// 測定前は `initial` → `var()` のフォールバック `auto` が効き、祖先の
-/// 値を誤って継承しない。
+/// （`docs/design/collapsible-height-animation.md` §5.2）。`initial` を
+/// ここで明示すると、この宣言はカスケード上「祖先からの継承値」より後
+/// （同一要素・同一詳細度の中で最後）に評価されて一旦リセットされ、
+/// その後 JS が当該要素へ書き込むインライン style（詳細度が常に上回る）
+/// だけが実効値として残る。測定前は `initial` → `var()` のフォールバック
+/// `auto` が効き、祖先の値を誤って継承しない。
 ///
 /// # 開いた定常状態でのクリップ対策（`calc-size()` progressive
 /// enhancement）
@@ -1137,46 +1090,36 @@ const CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING: &str = "var(--fandhe-motion-easing
 /// `height: var(--fandhe-content-height, auto)` は wasm-full が配線時・
 /// `on_update` 直後にしか測定しないため、開いた定常状態で内容が後から
 /// 伸びる（ウィンドウ幅変化による折り返し増加・画像の遅延読み込み等）と
-/// 固定 px 高さのまま `overflow: hidden` に切り取られる限界があった
+/// 固定 px 高さのまま `overflow: hidden` に切り取られる限界がある
 /// （`docs/design/collapsible-height-animation.md` §5.2「既知の限界
 /// （定常状態のクリップ）」。同節が対策として挙げる
 /// `interpolate-size: allow-keywords` の progressive enhancement を
-/// 具体化する）。`height: calc-size(auto, size)`
-/// を var 参照の直後に追加で登録する: `calc-size()` 未対応ブラウザでは
-/// この宣言全体が構文解析時点で無効となり同一規則内の直前の `height`
-/// 宣言（var 参照）がそのまま有効のまま残る（CSS の標準的な優雅な
-/// 劣化。未対応ブラウザは従来どおり固定 px + JS 測定に留まり、既知の
-/// 限界も従来どおり残る）。対応ブラウザでは非遷移時の定常状態の
-/// `calc-size(auto, size)` は `height: auto` と等価に評価され（内容の
-/// 変化に継続追従し、固定値へピン留めされない）、かつ `0 → 定常値` の
-/// トランジションも同時に成立する（`calc-size()` は自動的に
-/// `interpolate-size: allow-keywords` を当該宣言へ適用する仕様）。
-/// この経路では wasm-full の測定結果を待たずに開閉トランジション自体が
-/// 成立するため、対応ブラウザでは実質的に「JS 測定なしでも動く」上位
-/// 互換となる。
+/// 具体化する）。`height: calc-size(auto, size)` を var 参照の直後に追加で
+/// 登録する: `calc-size()` 未対応ブラウザではこの宣言全体が構文解析時点で
+/// 無効となり、直前の `height` 宣言（var 参照）がそのまま有効のまま残る
+/// （固定 px + JS 測定に留まり、既知の限界も残る）。対応ブラウザでは
+/// 非遷移時の定常状態の `calc-size(auto, size)` は `height: auto` と等価に
+/// 評価され（内容の変化に継続追従し、固定値へピン留めされない）、かつ
+/// `0 → 定常値` のトランジションも同時に成立する（`calc-size()` は自動的に
+/// `interpolate-size: allow-keywords` を当該宣言へ適用する）。この経路では
+/// wasm-full の測定結果を待たずに開閉トランジション自体が成立するため、対応
+/// ブラウザでは実質的に「JS 測定なしでも動く」上位互換となる。
 ///
-/// `calc-size()` 対応ブラウザで開閉トランジション自体が成立するように
-/// なった結果、`overflow: hidden` を base（開いた定常状態も含む）へ
-/// 恒常的に残すと新たな回帰が生じる: content 内に `position: absolute;
-/// top: 100%` で自身の境界の外へ意図的にはみ出す Popover 等（`portal`
-/// 未提供のため親のクリップ領域内に留まらざるを得ない構成）が、開閉
-/// 完了後の定常状態でも親のクリップで切り取られてしまう（PR #2289
-/// codex レビュー P1 指摘）。`content_height_transition` 導入前
-/// （`height: auto` を継続評価し `overflow` 宣言自体を持たなかった状態）
-/// と比べた表示回帰にあたるため、本関数は `overflow: hidden` を base の
-/// 恒常値としては持たない。代わりに `CONTENT_HEIGHT_TIMING_FUNCTION`
-/// （`step-end`）で `overflow` の値切り替えをトランジション完了の瞬間
-/// だけに限定し、`overflow: visible` を開いた定常状態の終端値として
-/// 登録する（このタイミング関数は開く遷移＝本関数が終端スタイルになる
-/// 方向にのみ適用する。閉じる遷移側の終端スタイル
-/// [`content_height_closed_transition_declarations`] は別の
-/// `step-start` タイミング関数を自前で宣言し、閉じる方向の overflow
-/// 切り替えタイミングを個別制御する。理由は
-/// `CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc「開閉で非対称にする理由」
-/// 節参照。PR #2289 codex レビュー第 2 ラウンド是正）。トランジション
-/// 進行中は開始値（`[hidden]` state/`@starting-style` 側の
-/// `overflow: hidden`）が `step-end` により維持されるため、開く方向の
-/// 遷移中に内容が切り取られる従来の効果は変わらず保たれる。
+/// `calc-size()` 対応ブラウザで開閉トランジションが成立する結果、
+/// `overflow: hidden` を base（開いた定常状態も含む）へ恒常的に残すと、
+/// content 内に `position: absolute; top: 100%` で自身の境界の外へ意図的に
+/// はみ出す Popover 等（`portal` 未提供のため親のクリップ領域内に留まらざる
+/// を得ない構成）が、開閉完了後の定常状態でも親のクリップで切り取られる。
+/// そのため本関数は `overflow: hidden` を base の恒常値としては持たず、
+/// `CONTENT_HEIGHT_TIMING_FUNCTION` （`step-end`）で `overflow` の切り替えを
+/// トランジション完了の瞬間だけに限定し、`overflow: visible` を開いた
+/// 定常状態の終端値として登録する。進行中は開始値（`[hidden]` state/
+/// `@starting-style` 側の `overflow: hidden`）が維持されるため、開く遷移中に
+/// 内容が切り取られる効果は保たれる。このタイミング関数は開く遷移（本関数が
+/// 終端スタイルになる方向）にのみ適用し、閉じる遷移側の終端スタイル
+/// [`content_height_closed_transition_declarations`] は別の `step-start` を
+/// 自前で宣言して閉じる方向の切り替えタイミングを個別制御する（理由は
+/// `CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc「開閉で非対称にする理由」節参照）。
 #[must_use]
 pub fn content_height_open_declarations(duration: MotionDuration) -> Vec<Declaration> {
     vec![
@@ -1196,8 +1139,7 @@ pub fn content_height_open_declarations(duration: MotionDuration) -> Vec<Declara
 }
 
 /// [`SlotRecipe::content_height_transition`] が `[hidden]` state・
-/// `@starting-style` の両方へ登録する縮小状態の宣言（イシュー #2192、
-/// Bugbot 指摘を受け `margin-block: 0` を追補）。
+/// `@starting-style` の両方へ登録する縮小状態の宣言。
 /// `padding-block: 0` も含めるのは、`height: 0` 単独だと閉じる途中で
 /// padding 分の高さが残ったまま `display: none` に落ちる見た目のジャンプ
 /// を避けるため（`docs/design/collapsible-height-animation.md` §5.2）。
@@ -1206,14 +1148,14 @@ pub fn content_height_open_declarations(duration: MotionDuration) -> Vec<Declara
 /// （`[hidden]`）・`@starting-style` の双方がこれを 0 へ縮めないと、
 /// `height`/`padding-block` が 0 へアニメーションし切った後も margin
 /// だけが残り、`display: none` 適用の瞬間に隙間が唐突に消える見た目の
-/// ジャンプが生じる（PR #2289 Bugbot 指摘）。`content_height_open_
-/// declarations` の `transition-property` に `margin-block` を含めて
-/// あるため、他部品（`margin-block` を宣言しない accordion
-/// `item-content` 等）では実質 no-op のまま安全に共有できる。
+/// ジャンプが生じる。`content_height_open_declarations` の
+/// `transition-property` に `margin-block` を含めてあるため、他部品
+/// （`margin-block` を宣言しない accordion `item-content` 等）では実質
+/// no-op のまま安全に共有できる。
 ///
-/// `overflow: hidden` を追補したのは PR #2289 codex レビュー P1 是正
-/// （[`content_height_open_declarations`] rustdoc「開いた定常状態での
-/// クリップ対策」節参照）の一部: `[hidden]` state・`@starting-style` の
+/// `overflow: hidden` は [`content_height_open_declarations`] rustdoc
+/// 「開いた定常状態での
+/// クリップ対策」節の一部: `[hidden]` state・`@starting-style` の
 /// 双方をトランジションの「開始値」として使うため、この関数が
 /// `overflow: hidden` を明示しないと縮む方向の遷移中に内容が切り取られ
 /// なくなってしまう。
@@ -1224,9 +1166,8 @@ pub fn content_height_open_declarations(duration: MotionDuration) -> Vec<Declara
 /// 代わりに [`content_height_closed_transition_declarations`] を使い、
 /// 閉じる遷移専用の `transition-timing-function`
 /// （`CONTENT_HEIGHT_TIMING_FUNCTION_CLOSING`）を自前で宣言する
-/// （PR #2289 codex レビュー第 2 ラウンド是正、理由は
-/// `CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc「開閉で非対称にする理由」
-/// 節参照）。
+/// （理由は `CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc「開閉で非対称にする
+/// 理由」節参照）。
 #[must_use]
 pub fn content_height_closed_declarations() -> Vec<Declaration> {
     vec![
@@ -1238,8 +1179,7 @@ pub fn content_height_closed_declarations() -> Vec<Declaration> {
 }
 
 /// [`SlotRecipe::content_height_transition`] が `[hidden]` state
-/// （閉じる遷移の終端スタイル）へ登録する宣言（PR #2289 codex レビュー
-/// 第 2 ラウンド是正、イシュー #2192）。
+/// （閉じる遷移の終端スタイル）へ登録する宣言。
 ///
 /// [`content_height_closed_declarations`] の 4 値宣言に加えて、閉じる
 /// 遷移専用の `transition-property`/`transition-duration`/
@@ -1257,12 +1197,12 @@ pub fn content_height_closed_declarations() -> Vec<Declaration> {
 /// のみ実効させたい。しかし `[hidden]` セレクタは base より詳細度が高い
 /// ため、本関数が `transition-*` を明示しなければ base の宣言がそのまま
 /// カスケードを通過し、閉じる遷移（`[hidden]` が遷移先）にも同じ
-/// `step-end` が適用されてしまう（表示回帰の原因、
-/// `CONTENT_HEIGHT_TIMING_FUNCTION` rustdoc 参照）。`[hidden]` 自身が
-/// `transition-timing-function` を宣言することで、閉じる遷移の実効値を
-/// `step-start` へ個別に固定できる（CSS カスケードは宣言単位＝longhand
-/// 単位で決まるため、他の longhand（`height` 等の値）は
-/// [`content_height_closed_declarations`] のまま変わらない）。
+/// `step-end` が適用されてしまう（`CONTENT_HEIGHT_TIMING_FUNCTION`
+/// rustdoc 参照）。`[hidden]` 自身が `transition-timing-function` を宣言
+/// することで、閉じる遷移の実効値を `step-start` へ個別に固定できる
+/// （CSS カスケードは宣言単位＝longhand 単位で決まるため、他の longhand
+/// （`height` 等の値）は [`content_height_closed_declarations`] のまま
+/// 変わらない）。
 #[must_use]
 pub fn content_height_closed_transition_declarations(duration: MotionDuration) -> Vec<Declaration> {
     let mut declarations = content_height_closed_declarations();
@@ -1356,8 +1296,7 @@ pub enum StateCondition {
     /// 複数 `<tr>` を持つ `thead` では 2 行目以降も対象になる（`crate::table`
     /// rustdoc 参照）。
     NthChildEven,
-    /// `:last-child` 擬似クラス（イシュー #752 PR #797 Bugbot レビュー
-    /// Medium severity 指摘「Last step item still stretches」対応）。
+    /// `:last-child` 擬似クラス。
     /// Steps の `item`（`<li>`）は呼び出し側が最後の `separator` を省略
     /// するのが典型的な利用パターンであり、最後の item だけは「後ろに
     /// 伸ばす対象（separator）」を持たない。headless 層は `index`/`count`
@@ -1367,25 +1306,20 @@ pub enum StateCondition {
     /// にのみ伸長・最小高さの指定を打ち消す。
     LastChild,
     /// 存在属性 1 個 と `:first-child` 擬似クラスの AND 条件
-    /// `[<name>]:first-child`（イシュー #3127 PR #3560 Codex レビュー P1
-    /// 指摘「先頭の body に淡色背景を付けると Card の上端からはみ出す」
-    /// 対応）。
+    /// `[<name>]:first-child`。
     ///
     /// [`crate::card`] の `data-subtle` opt-in（[`StateCondition::Attr`]）は
     /// 背景を敷いた body/footer が root の先頭または唯一の子になる構成で
-    /// 内側上端の角丸が必要になるが、[`StateCondition`] はそれまで
-    /// Attr と疑似クラスの AND を表現する手段を持たなかった
-    /// （[`LastChild`](StateCondition::LastChild) rustdoc・`card.rs`
-    /// モジュール rustdoc §「既知の制約」が明記していた欠落）。本 variant
-    /// はその専用 AND 条件として追加した（`AttrAll`/`AttrEqAll` と異なり
-    /// 属性同士ではなく属性×疑似クラスの組み合わせのため、既存 variant の
-    /// 再利用ではなく新設が必要だった）。`:first-child` は唯一の子にも
-    /// 一致するため「先頭または唯一の子」の両方を 1 条件で捕捉する。
+    /// 内側上端の角丸が必要になるが、属性と `:first-child` の AND を表現する
+    /// 手段は他に無い。本 variant はその専用 AND 条件である（`AttrAll`/
+    /// `AttrEqAll` と異なり属性同士ではなく属性×疑似クラスの組み合わせの
+    /// ため、既存 variant の再利用ではなく新設が必要）。`:first-child` は
+    /// 唯一の子にも一致するため「先頭または唯一の子」の両方を 1 条件で
+    /// 捕捉する。
     AttrFirstChild(&'static str),
     /// 存在属性 1 個 と `:last-child` 擬似クラスの AND 条件
     /// `[<name>]:last-child`（[`AttrFirstChild`](StateCondition::AttrFirstChild)
-    /// の下端版。イシュー #3142 PR #3583 Bugbot 指摘「列の最後のセルの角丸が
-    /// root の内側に収まらない」対応）。
+    /// の下端版）。
     ///
     /// [`crate::toast`] のアクション列は最後のセルの下端だけを root の
     /// 内側角丸へ合わせる必要があり、[`LastChild`](StateCondition::LastChild)
@@ -1394,27 +1328,25 @@ pub enum StateCondition {
     /// 一致する。
     AttrLastChild(&'static str),
     /// 複数の値付き属性の AND 条件
-    /// `[<name1>="<value1>"][<name2>="<value2>"]...`（イシュー #841 PR #870
-    /// Bugbot レビュー Medium severity 指摘「Positioner skips align
-    /// fallback」対応）。
+    /// `[<name1>="<value1>"][<name2>="<value2>"]...`。
     ///
     /// [`crate::tour`] の positioner 静的フォールバックは `data-side` と
     /// `data-align` の組み合わせで配置が決まる（例: `Left`+`Start` と
     /// `Left`+`Center` は異なる表示）。単一属性条件（[`StateCondition::AttrEq`]）
     /// だけでは片方の軸しか捕捉できず、もう片方の軸違いが無視されてしまう
-    /// ため、複数属性の AND を 1 セレクタで表現する本 variant を追加した。
+    /// ため、複数属性の AND を 1 セレクタで表現する本 variant を設ける。
     /// 要素は `(name, value)` の組。空スライスは無条件規則（`base` と同義）
     /// になる意味のない規則のため [`SlotRecipe::css`] が除外する。
     AttrEqAll(&'static [(&'static str, &'static str)]),
     /// 複数の存在属性（boolean 属性）の AND 条件
-    /// `[<name1>][<name2>]...`（イシュー #2203）。
+    /// `[<name1>][<name2>]...`。
     ///
     /// [`StateCondition::AttrEqAll`] は値付き属性専用であり、値なし
     /// 存在属性（例: `data-highlighted=""`）を渡そうとすると値に空文字列
     /// `""` を渡すことになるが [`is_valid_identifier`] が空文字列を拒否
     /// するため規則ごと無音に脱落してしまう（[`StateCondition::
     /// HoverExceptAttr`] rustdoc に記載の罠と同型）。本 variant は値なし
-    /// 存在属性同士の AND を表現する唯一の経路として追加した。
+    /// 存在属性同士の AND を表現する唯一の経路である。
     ///
     /// 要素はスライス順に連結される。空スライスは無条件規則（`base` と
     /// 同義）になる意味のない規則のため [`SlotRecipe::css`] が除外する
@@ -1438,9 +1370,7 @@ pub enum StateCondition {
     /// 追加する」前例に従う（本モジュール冒頭 doc 参照）。
     Hover,
     /// `:hover:not([data-disabled]):not([<name>="<value>"])`（`Hover`
-    /// の disabled 除外に加え、値付き属性 1 件も除外する。イシュー #1463
-    /// PR #1740 Bugbot レビュー Medium severity 指摘「Hover overrides open
-    /// border」対応）。
+    /// の disabled 除外に加え、値付き属性 1 件も除外する）。
     ///
     /// [`crate::color_picker`] の `trigger` は `open` 状態でアクセント色の
     /// 枠線（[`StateCondition::AttrEq`]）を表示するが、同じ slot へ素の
@@ -1457,9 +1387,7 @@ pub enum StateCondition {
     /// この規則が一切マッチせず、open 側の規則がそのまま残る。
     HoverExcept(&'static str, &'static str),
     /// `:hover:not([data-disabled]):not([<name>])`（`HoverExcept` の値付き
-    /// 属性版に対する、存在属性（boolean 属性）版。イシュー #1468 PR #1745
-    /// codex-review P1 / Bugbot Medium severity 指摘「Hover washes out
-    /// highlighted item contrast」対応）。
+    /// 属性版に対する、存在属性（boolean 属性）版）。
     ///
     /// `HoverExcept` は `[<name>="<value>"]` の値等価で除外対象を絞るが、
     /// headless 層が存在属性としてのみ出す状態（例:
@@ -1482,8 +1410,7 @@ pub enum StateCondition {
     HoverExceptAttr(&'static str),
     /// `:hover:not([data-disabled]):not([<attr_name>]):not([<eq_name>="<eq_value>"])`
     /// （`HoverExceptAttr` の存在属性除外と `HoverExcept` の値等価除外を
-    /// 1 つの hover 規則で両方適用する複合版。イシュー #1702 PR #1803
-    /// Bugbot Medium severity 指摘「Hover washes out open trigger」対応）。
+    /// 1 つの hover 規則で両方適用する複合版）。
     ///
     /// [`crate::menubar`] の `trigger` は highlight（`data-highlighted`、
     /// specificity (0,3,0)）と open（`[data-state="open"]`、同じく
@@ -1512,10 +1439,9 @@ struct StateRule {
 
 /// [`SlotRecipe::pseudo_element`] が受け付ける疑似要素の種類（イシュー #2201）。
 ///
-/// PR #2172（splitter の shadcn/ui `ResizableHandle` 突合）で、`::after` による
-/// 「見えないヒットエリア拡張」を実装しようとしたが当時の [`SlotRecipe`] が
-/// 疑似要素セレクタを表現する手段を持たず見送りになった（`crate::splitter`
-/// rustdoc 参照）。本 enum はその一次手段として、既存の
+/// splitter の shadcn/ui `ResizableHandle` 突合における `::after` による
+/// 「見えないヒットエリア拡張」（`crate::splitter` rustdoc 参照）のように、
+/// 疑似要素セレクタを要する見た目の一次手段として、既存の
 /// `[data-scope="<scope>"][data-part="<slot>"]` セレクタへ `::before` /
 /// `::after` を付加した規則を [`SlotRecipe::css`] から出力できるようにする。
 ///
@@ -1529,9 +1455,9 @@ struct StateRule {
 /// 疑似要素セレクタは結合子（子孫 ` ` / 子 `>` 等）を一切含まない、同一要素
 /// 上の複合セレクタの末尾に付与するだけの拡張である。[`SlotRecipe`] は
 /// 引き続き子孫 / 子 / 隣接結合子を生成する経路を持たない（#708 の非採用は
-/// 本イシューで変更しない）。[`crate::scroll_area`] の `stylesheet()` が固定
-/// 文字列で追記する `::-webkit-scrollbar` 系規則は本 enum が担う機構とは別物
-/// であり、本イシューでは recipe DSL 側へ移行しない。
+/// 変更しない）。[`crate::scroll_area`] の `stylesheet()` が固定文字列で
+/// 追記する `::-webkit-scrollbar` 系規則は本 enum が担う機構とは別物であり、
+/// recipe DSL 側へ移行しない。
 ///
 /// 生のセレクタ文字列を受け取る API は設けない（[`StateCondition`] と同じ
 /// 方針。追加できる疑似要素はソースコード中の固定リテラルのみ）。
@@ -1595,10 +1521,10 @@ struct ContainerRule {
 }
 
 /// slot 1 個・任意の状態条件への `@supports not (height: calc-size(auto,
-/// size))` 内規則登録（内部表現、イシュー #2192。Cursor Bugbot medium
-/// severity 指摘「`[hidden]` 規則が `transition-*` longhand を持つように
-/// なったため fallback の `transition: none` に勝ってしまう」是正で
-/// [`StartingStyleRule`] と同型へ拡張した）。`condition` が `None` の場合は
+/// size))` 内規則登録（内部表現、イシュー #2192）。`[hidden]` 規則が
+/// `transition-*` longhand を持つため fallback の `transition: none` に
+/// 勝ってしまうのを避けるべく、[`StartingStyleRule`] と同型に状態条件を
+/// 持てる。`condition` が `None` の場合は
 /// 無条件（base セレクタ）を表し、`Some` の場合は [`SlotRecipe::state`] と
 /// 同じ [`StateCondition`] 検証・セレクタ組み立て経路
 /// （`state_condition_selector`）を通る。[`SlotRecipe::
@@ -1966,7 +1892,7 @@ impl SlotRecipe {
         // 参照）が既存の（`Md` ではない）既定値を優先してしまい、「size
         // 軸を持つ styled 部品は既定が必ず `md`」という規約
         // （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
-        // §4）を満たせない（codex-review #1707 P1 指摘）。同一 axis の
+        // §4）を満たせない。同一 axis の
         // 既存エントリを退避してから追加することで、本メソッドが最後に
         // 呼ばれれば必ず `Md` が既定になることを保証する。
         let axis = Size::Md.axis();
@@ -1975,8 +1901,7 @@ impl SlotRecipe {
     }
 
     /// 複数 variant 軸の組み合わせ条件が満たされたときの `slot` への宣言を
-    /// 登録する（builder、自己消費。chakra-ui の `compoundVariants` 相当、
-    /// イシュー #604）。
+    /// 登録する（builder、自己消費。chakra-ui の `compoundVariants` 相当）。
     ///
     /// `conditions` は [`when()`] で作った [`VariantCondition`] の列（AND
     /// 条件、すべて満たされたときのみ適用される）。以下のいずれかに該当する
@@ -2036,8 +1961,8 @@ impl SlotRecipe {
         self
     }
 
-    /// 指定した `slot` の `pseudo`（`::before` / `::after`）への宣言を
-    /// 登録する（builder、自己消費。イシュー #2201）。
+    /// 指定した `slot` の `pseudo`（`::before` / `::after`）への宣言を登録する
+    /// （builder、自己消費）。
     ///
     /// `declarations` に `content` プロパティの宣言が 1 件も含まれない場合、
     /// [`SlotRecipe::css`] は `content: "";` を宣言列の先頭へ自動的に前置する
@@ -2047,19 +1972,15 @@ impl SlotRecipe {
     /// 差し替えない**: 呼び出し側の `content` 値が [`crate::css::is_valid_value`]
     /// に落ちる（`<`/`;`/`{`/`}`/制御文字を含む）場合、その宣言は
     /// [`serialize_rule`] が除外し `content` を持たない規則が出力される
-    /// （ブラウザは `content` の無い疑似要素のボックスを生成しないため、
-    /// 既定値を「親切に」再注入せず fail-closed のまま挙動させる）。
+    /// （既定値を「親切に」再注入せず fail-closed のまま挙動させる）。
     ///
-    /// `declarations` が空の場合は規則ごと [`SlotRecipe::css`] の出力から
-    /// 除外される（`::after { content: ""; }` だけの無意味な規則を混入させ
-    /// ない。`compound_variant` の「無意味な規則の除外」と同じ方針）。
-    ///
-    /// 以下のいずれかに該当する規則も [`SlotRecipe::css`] の出力から除外
+    /// 以下のいずれかに該当する規則は [`SlotRecipe::css`] の出力から除外
     /// される（fail-closed。既存 `base`/`variant`/`state` と同じ「不正入力は
     /// panic せず出力から除外する」方針）:
     ///
     /// - `slot` が `slots` に未宣言、または識別子として不正
-    /// - `declarations` が空
+    /// - `declarations` が空（`::after { content: ""; }` だけの無意味な規則を
+    ///   混入させない。`compound_variant` の「無意味な規則の除外」と同じ方針）
     #[must_use]
     pub fn pseudo_element(
         mut self,
@@ -2101,8 +2022,8 @@ impl SlotRecipe {
     }
 
     /// breakpoint 条件（[`Breakpoint`]）が満たされたときの `slot` への宣言を
-    /// 登録する（builder、自己消費、イシュー #2197）。`@media (min-width:
-    /// <bp.min_width()>)` ブロック配下へ出力される。
+    /// 登録する（builder、自己消費）。`@media (min-width: <bp.min_width()>)`
+    /// ブロック配下へ出力される。
     ///
     /// 以下のいずれかに該当する規則は [`SlotRecipe::css`] の出力から除外される
     /// （fail-closed。既存 `base`/`variant`/`state` と同じ「不正入力は
@@ -2114,13 +2035,12 @@ impl SlotRecipe {
     ///
     /// breakpoint 規則のセレクタは base と同じ
     /// `[data-scope="<scope>"][data-part="<slot>"]`（詳細度 (0,2,0)）で
-    /// あり、variant（(0,3,0)）より低い。同一 slot・同一プロパティを
-    /// variant が宣言していると、`@media` の内外に関わらず variant が
-    /// 常に勝つ（詳細度優先。呼び出し元は対象プロパティが variant で
-    /// 宣言されていないことを確認する契約）。breakpoint × variant /
-    /// breakpoint × state の複合条件（`@media` 内での `.fd-*`/`:hover`
-    /// セレクタ）は本メソッドでは表現できない（本イシューのスコープ外、
-    /// `crate` モジュール doc「breakpoint 条件」節参照）。
+    /// あり、variant（(0,3,0)）より低い。同一 slot・同一プロパティを variant が
+    /// 宣言していると、`@media` の内外に関わらず variant が常に勝つ（詳細度
+    /// 優先。呼び出し元は対象プロパティが variant で宣言されていないことを
+    /// 確認する契約）。breakpoint × variant / breakpoint × state の複合条件
+    /// （`@media` 内での `.fd-*`/`:hover` セレクタ）は本メソッドでは表現できない
+    /// （スコープ外、 `crate` モジュール doc「breakpoint 条件」節参照）。
     #[must_use]
     pub fn breakpoint(
         mut self,
@@ -2256,8 +2176,8 @@ impl SlotRecipe {
     }
 
     /// `slot` へ `@supports not (height: calc-size(auto, size))` 配下の
-    /// 上書き宣言を登録する（builder、自己消費。イシュー #2192、PR #2289
-    /// codex レビュー P1 是正）。[`SlotRecipe::css`] の出力末尾に
+    /// 上書き宣言を登録する（builder、自己消費。イシュー #2192）。
+    /// [`SlotRecipe::css`] の出力末尾に
     /// `@starting-style`・`@media (hover: hover)` と同様 1 個のブロックへ
     /// 集約される。セレクタは常に無条件の base セレクタ
     /// （`[data-scope="<scope>"][data-part="<slot>"]`）を用いる（`[hidden]`
@@ -2269,8 +2189,8 @@ impl SlotRecipe {
     /// （[`content_height_closed_transition_declarations`]）を fallback 環境
     /// でも無効化したい場合は
     /// [`SlotRecipe::supports_not_calc_size_height_state`] を併用する
-    /// （本メソッド単独では `[hidden]` の詳細度に負けて効かない。Cursor
-    /// Bugbot 指摘、`supports_not_calc_size_height_state` rustdoc 参照）。
+    /// （本メソッド単独では `[hidden]` の詳細度に負けて効かない。
+    /// `supports_not_calc_size_height_state` rustdoc 参照）。
     #[must_use]
     pub fn supports_not_calc_size_height(
         mut self,
@@ -2287,7 +2207,7 @@ impl SlotRecipe {
 
     /// `slot` へ状態条件付きの `@supports not (height: calc-size(auto,
     /// size))` 配下の上書き宣言を登録する（builder、自己消費。イシュー
-    /// #2192、Cursor Bugbot medium severity 指摘の是正で追加）。
+    /// #2192）。
     ///
     /// [`SlotRecipe::supports_not_calc_size_height`] の一般化で、
     /// `condition` により無条件の base セレクタではなく
@@ -2307,21 +2227,19 @@ impl SlotRecipe {
     /// が base 側の `transition: none` に**カスケード詳細度で**勝って
     /// しまい、`height` は `auto`⇄`0` 間の離散変化で即座にスナップする
     /// 一方で `padding-block`/`margin-block` だけは `[hidden]` 自身の
-    /// `transition-duration` に従ってアニメーションしてしまう（Cursor
-    /// Bugbot 指摘、Safari/Firefox で実際に観測。`content_height_
-    /// transition` 導入前にはなかった表示回帰）。本メソッドで `[hidden]`
-    /// と同じ詳細度 (0,3,0) の `transition: none` 規則を
-    /// `@supports not (...)` 配下へ追加すると、[`SlotRecipe::css`] の
-    /// 出力順（states → `@starting-style` → `@supports not (...)`）に
-    /// より本規則が `[hidden]` state 規則より**後**に現れる。詳細度が
-    /// 等しい 2 規則は CSS カスケードの記述順で後勝ちするため、fallback
-    /// 環境に限って `[hidden]` の `transition-*` 全 longhand を確実に
-    /// 無効化できる（`height`/`padding-block`/`margin-block`/`overflow`
-    /// の値そのものは [`content_height_closed_declarations`] のまま
-    /// 変わらず、即時〔無アニメーション〕の開閉になる）。対応ブラウザ
-    /// では `@supports not (...)` 自体が不成立のため本規則は一切適用
-    /// されず、`[hidden]` の `step-start` タイミング関数がそのまま有効
-    /// になる。
+    /// `transition-duration` に従ってアニメーションしてしまう（Safari/
+    /// Firefox で実際に観測される）。本メソッドで `[hidden]` と同じ
+    /// 詳細度 (0,3,0) の `transition: none` 規則を `@supports not (...)`
+    /// 配下へ追加すると、[`SlotRecipe::css`] の出力順（states →
+    /// `@starting-style` → `@supports not (...)`）により本規則が
+    /// `[hidden]` state 規則より**後**に現れる。詳細度が等しい 2 規則は
+    /// CSS カスケードの記述順で後勝ちするため、fallback 環境に限って
+    /// `[hidden]` の `transition-*` 全 longhand を確実に無効化できる
+    /// （`height`/`padding-block`/`margin-block`/`overflow` の値そのものは
+    /// [`content_height_closed_declarations`] のまま変わらず、即時
+    /// 〔無アニメーション〕の開閉になる）。対応ブラウザでは
+    /// `@supports not (...)` 自体が不成立のため本規則は一切適用されず、
+    /// `[hidden]` の `step-start` タイミング関数がそのまま有効になる。
     #[must_use]
     pub fn supports_not_calc_size_height_state(
         mut self,
@@ -2353,19 +2271,17 @@ impl SlotRecipe {
     /// - `[hidden]` state: [`content_height_closed_transition_declarations`]
     ///   （閉じる遷移専用の `transition-timing-function` を自前で宣言し、
     ///   `overflow` の切り替えタイミングを開く遷移と非対称にする。理由は
-    ///   同関数 rustdoc 参照、PR #2289 codex レビュー第 2 ラウンド是正）
+    ///   同関数 rustdoc 参照）
     /// - `@starting-style`: [`content_height_closed_declarations`]（開く
     ///   遷移の開始点を `height: 0` に固定する。`transition-*` は宣言
     ///   しない）
     /// - `@supports not (height: calc-size(auto, size))`（無条件）:
     ///   `height: auto` / `overflow: visible` / `transition: none`
-    ///   （PR #2289 codex レビュー P1 是正、下記「calc-size() 未対応
-    ///   ブラウザでの表示回帰対策」参照）
+    ///   （下記「calc-size() 未対応ブラウザでの表示回帰対策」参照）
     /// - `@supports not (height: calc-size(auto, size))`（`[hidden]`）:
-    ///   `transition: none`（Cursor Bugbot medium severity 是正。
-    ///   `[hidden]` 自身が持つ `transition-*` longhand が上記の無条件
-    ///   `transition: none` に詳細度で勝ってしまう問題の対策、
-    ///   [`SlotRecipe::supports_not_calc_size_height_state`] rustdoc
+    ///   `transition: none`（`[hidden]` 自身が持つ `transition-*` longhand
+    ///   が上記の無条件 `transition: none` に詳細度で勝ってしまう問題の
+    ///   対策、 [`SlotRecipe::supports_not_calc_size_height_state`] rustdoc
     ///   「`[hidden]` 側の `transition: none` を別規則にする理由」参照）
     ///
     /// 閉状態のキーに `[hidden]`（[`StateCondition::Attr`]）を採るのは、
@@ -2380,10 +2296,8 @@ impl SlotRecipe {
     /// size)` の progressive enhancement を持つが、これは対応ブラウザの
     /// みで有効になる宣言であり、未対応ブラウザでは直前の `height:
     /// var(--fandhe-content-height, auto)`（wasm-full の実測 px 固定値）が
-    /// そのまま残る。本メソッドが従来これを「既知の限界」として放置して
-    /// いたのは、本 PR（イシュー #2192）が height トランジションを導入
-    /// する**前**（`height: auto` を継続的に評価していた）と比べて表示
-    /// 回帰にあたる（PR #2289 codex レビュー P1 指摘）: 開いた後の画面幅
+    /// そのまま残る。これは height トランジション導入前（`height: auto` を
+    /// 継続的に評価していた）と比べて表示回帰にあたる: 開いた後の画面幅
     /// 縮小・画像の遅延読み込み等で内容が固定 px 高さを超えて伸びると、
     /// `overflow: hidden` により本文・操作要素が切り取られてしまう。
     /// [`SlotRecipe::supports_not_calc_size_height`] で登録する
@@ -2392,16 +2306,15 @@ impl SlotRecipe {
     /// `overflow: visible` へ強制的に戻し、`transition: none` で
     /// トランジション自体も無効化する。加えて
     /// [`SlotRecipe::supports_not_calc_size_height_state`] が `[hidden]`
-    /// 状態にも同じ詳細度で `transition: none` を登録するため（Cursor
-    /// Bugbot 指摘の是正、同メソッド rustdoc「`[hidden]` 側の
-    /// `transition: none` を別規則にする理由」参照）、`[hidden]` state
-    /// 規則自身が持つ `transition-*` longhand も fallback 環境では確実に
-    /// 無効化される。この結果、未対応ブラウザは本 PR 適用前と同じ
+    /// 状態にも同じ詳細度で `transition: none` を登録するため（同メソッド
+    /// rustdoc「`[hidden]` 側の `transition: none` を別規則にする理由」
+    /// 参照）、`[hidden]` state 規則自身が持つ `transition-*` longhand も
+    /// fallback 環境では確実に無効化される。この結果、未対応ブラウザは
     /// 「`auto` に継続追従し、開閉は即時（無アニメーション）」という
-    /// 安全な劣化へ戻る。対応ブラウザ（[`content_height_open_
-    /// declarations`] rustdoc 参照）では `@supports` 条件が不成立のため
-    /// これらのブロックは適用されず、`calc-size()` によるアニメーション
-    /// 付きの高さ追従がそのまま有効になる。
+    /// 安全な劣化になる。対応ブラウザ（[`content_height_open_declarations`]
+    /// rustdoc 参照）では `@supports` 条件が不成立のためこれらのブロックは
+    /// 適用されず、`calc-size()` によるアニメーション付きの高さ追従が
+    /// そのまま有効になる。
     #[must_use]
     pub fn content_height_transition(self, slot: &'static str, duration: MotionDuration) -> Self {
         self.base(slot, content_height_open_declarations(duration))
@@ -2430,9 +2343,8 @@ impl SlotRecipe {
     /// opacity/transform トランジションを 1 呼び出しで適用する（builder、
     /// 自己消費。イシュー #2383。判断記録は
     /// `docs/design/motion-reference-adoption-policy.md` §4・§5:
-    /// presence は A 群〔transition ベース〕であり、opt-in 機構（イシュー
-    /// #2416 の `motion` Cargo feature・#2381/#2382 の `Theme` opt-in API）
-    /// を経由しない既定出力）。
+    /// presence は A 群〔transition ベース〕であり、opt-in 機構（`motion`
+    /// Cargo feature・`Theme` の opt-in API）を経由しない既定出力）。
     ///
     /// [`SlotRecipe::base`]・[`SlotRecipe::state`]（[`StateCondition::Attr`]
     /// `"hidden"`）・[`SlotRecipe::starting_style`] の 3 登録を一括で行う:
@@ -2476,7 +2388,6 @@ impl SlotRecipe {
     /// ため、base の `transition-*` longhand がカスケードでそのまま
     /// `[hidden]` 規則にも届く（`[hidden]` 規則は `opacity`/`transform`
     /// のみ上書きし `transition-*` を上書きしないため無効化されない）。
-    /// 重複宣言を持たない最小形にする。
     ///
     /// # 適用範囲（content パート限定、positioner へは触れない）
     ///
@@ -2490,9 +2401,8 @@ impl SlotRecipe {
     /// 再評価トリガーに委ねる。navigation-menu `content`（positioner を
     /// 持たない）はそのまま本メソッドの効果を受けられる。
     ///
-    /// 本メソッド自体は各部品への適用（Phase 3、イシュー #2386 配下）を
-    /// 行わない共通 preset の追加のみであり、既存 `Theme::to_css` の
-    /// 出力はバイト不変。
+    /// 各部品への適用は行わない共通 preset であり、既存 `Theme::to_css` の
+    /// 出力はバイト不変（各部品への適用は Phase 3、イシュー #2386 配下）。
     #[must_use]
     pub fn presence_transition(self, slot: &'static str, duration: MotionDuration) -> Self {
         let mut open = vec![decl("opacity", "1")];
@@ -2533,18 +2443,16 @@ impl SlotRecipe {
     /// 対する複数回の呼び出しは常にバイト単位で同一の文字列を返す）。
     ///
     /// 出力順は「base（`slots` の宣言順）→ variants（登録順）→ compound
-    /// variants（登録順、イシュー #604）→ states（登録順、イシュー #643）→
-    /// pseudo-elements（登録順、イシュー #2201）→ `@starting-style`（登録順、
-    /// 1 個のブロックへ集約、イシュー #2192）→ `@supports not (height:
-    /// calc-size(auto, size))`（登録順、1 個のブロックへ集約、イシュー
-    /// #2192）→ `@supports (animation-timeline: view())` + `@media
+    /// variants（登録順）→ states（登録順）→ pseudo-elements（登録順）→
+    /// `@starting-style`（登録順、1 個のブロックへ集約）→ `@supports not
+    /// (height: calc-size(auto, size))`（登録順、1 個のブロックへ集約）→
+    /// `@supports (animation-timeline: view())` + `@media
     /// (prefers-reduced-motion: reduce)`（`motion` feature 有効時のみ、
-    /// `scroll_reveal()` 登録順を 1 個のブロックへ集約、イシュー #2385）→
-    /// breakpoints（[`Breakpoint`] の昇順、イシュー #2197）→
-    /// container query（[`ContainerBreakpoint`] の昇順、`container_slot` が
-    /// 有効な場合のみ、イシュー #2199）→ `@media (hover: hover) { ... }`
-    /// （`Hover` 系 states が存在する場合のみ、常に出力全体の末尾、イシュー
-    /// #1425）」。
+    /// `scroll_reveal()` 登録順を 1 個のブロックへ集約）→ breakpoints
+    /// （[`Breakpoint`] の昇順）→ container query（[`ContainerBreakpoint`]
+    /// の昇順、`container_slot` が有効な場合のみ）→ `@media (hover: hover)
+    /// { ... }` （`Hover` 系 states が存在する場合のみ、常に出力全体の
+    /// 末尾）」。
     /// セレクタは base が `[data-scope="<scope>"][data-part="<slot>"]`、
     /// variant が
     /// `[data-scope="<scope>"][data-part="<slot>"].fd-<scope>--<axis>-<value>`
@@ -2559,31 +2467,31 @@ impl SlotRecipe {
     /// `[data-scope="<scope>"][data-part="<slot>"][<name>="<value>"]`
     /// （`AttrEq`）・`[data-scope="<scope>"][data-part="<slot>"]:focus-visible`
     /// （`FocusVisible`）・`[data-scope="<scope>"][data-part="<slot>"]:focus-within`
-    /// （`FocusWithin`、イシュー #683）・
+    /// （`FocusWithin`）・
     /// `[data-scope="<scope>"][data-part="<slot>"]:last-child`
-    /// （`LastChild`、イシュー #752）・
+    /// （`LastChild`）・
     /// `[data-scope="<scope>"][data-part="<slot>"]:hover:not([data-disabled])`
-    /// （`Hover`、イシュー #847。イシュー #1425 でタッチ端末の hover
-    /// 貼り付き対策として `@media (hover: hover) { ... }` 配下へまとめて
-    /// 出力する形へ変更し、`:not([data-disabled])` を付与して disabled 規則
-    /// との勝敗を記述順に依存させない契約にした。この `@media` ブロックは
-    /// 通常の state 規則がすべて出力された後、pseudo-element 規則・
-    /// breakpoint ブロック（いずれも後述）よりさらに後、[`SlotRecipe::css`]
-    /// の出力の最後尾に 1 つだけ現れる）のいずれか（`Hover` 以外は出力順が
-    /// 最後尾のため CSS カスケードの後勝ちで variant/compound variant を
-    /// 上書きする。`LastChild` は同一 slot への他の state 規則より後に
-    /// 登録することで詳細度が同じでも記述順の後勝ちで上書きする契約、
-    /// `state()` の「登録順」規約参照）。pseudo-element（[`SlotRecipe::
-    /// pseudo_element`]、イシュー #2201）は
+    /// （`Hover`。タッチ端末の hover 貼り付き対策として
+    /// `@media (hover: hover) { ... }` 配下へまとめて出力し、
+    /// `:not([data-disabled])` を付与して disabled 規則との勝敗を記述順に
+    /// 依存させない契約。この `@media` ブロックは通常の state 規則がすべて
+    /// 出力された後、pseudo-element 規則・ breakpoint ブロック（いずれも
+    /// 後述）よりさらに後、[`SlotRecipe::css`] の出力の最後尾に 1 つだけ
+    /// 現れる）のいずれか（`Hover` 以外は出力順が最後尾のため CSS
+    /// カスケードの後勝ちで variant/compound variant を上書きする。
+    /// `LastChild` は同一 slot への他の state 規則より後に登録することで
+    /// 詳細度が同じでも記述順の後勝ちで上書きする契約、 `state()` の
+    /// 「登録順」規約参照）。pseudo-element
+    /// （[`SlotRecipe::pseudo_element`]）は
     /// `[data-scope="<scope>"][data-part="<slot>"]::before` /
     /// `[data-scope="<scope>"][data-part="<slot>"]::after`（[`PseudoElement`]
     /// rustdoc 参照。`content` プロパティが呼び出し側の宣言列に無い場合は
     /// `content: "";` を自動的に先頭へ前置する）であり、states の後・
     /// breakpoint の前に出力される。
     ///
-    /// breakpoint（[`SlotRecipe::breakpoint`]、イシュー #2197）は
-    /// pseudo-element の後・hover ブロックの前に出力される。[`Breakpoint`]
-    /// の昇順（`sm` → `xl`、mobile-first）で breakpoint ごとに 1 つの
+    /// breakpoint（[`SlotRecipe::breakpoint`]）は pseudo-element の後・hover
+    /// ブロックの前に出力される。[`Breakpoint`] の昇順（`sm` → `xl`、
+    /// mobile-first）で breakpoint ごとに 1 つの
     /// `@media (min-width: <bp.min_width()>) { ... }` ブロックへ集約し
     /// （同一 breakpoint 内は登録順）、有効な規則が 1 件もない breakpoint の
     /// ブロックは出力しない。セレクタは base と同じ `[data-scope="<scope>"]
@@ -2591,13 +2499,13 @@ impl SlotRecipe {
     /// プロパティを variant（(0,3,0)）が宣言していると variant が常に勝つ
     /// （[`SlotRecipe::breakpoint`] rustdoc 参照）。
     ///
-    /// container query（[`SlotRecipe::container`]/[`SlotRecipe::
-    /// container_variant`]、イシュー #2199）は breakpoint の後・hover
-    /// ブロックの前に出力される。`container_slot`（[`SlotRecipe::
-    /// container_slot`]）が未宣言・不正な場合は `containers` に登録された
-    /// 規則を一切出力しない（fail-closed、孤児 `@container` を出さない）。
-    /// 有効な場合、`container_slot` の base ブロック群の直後（本メソッドの
-    /// base ループ内）に `container-type: inline-size; container-name:
+    /// container query（[`SlotRecipe::container`]/
+    /// [`SlotRecipe::container_variant`]）は breakpoint の後・hover ブロックの
+    /// 前に出力される。`container_slot`（[`SlotRecipe::container_slot`]）が
+    /// 未宣言・不正な場合は `containers` に登録された規則を一切出力しない
+    /// （fail-closed、孤児 `@container` を出さない）。有効な場合、
+    /// `container_slot` の base ブロック群の直後（本メソッドの base
+    /// ループ内）に `container-type: inline-size; container-name:
     /// fd-<scope>-<slot>;` を出力したうえで、[`ContainerBreakpoint`] の昇順
     /// （`sm` → `xl`、mobile-first）で `@container fd-<scope>-<container_slot>
     /// (min-width: <cb.min_width()>) { ... }` ブロックへ集約する（同一段内は
@@ -2763,8 +2671,8 @@ impl SlotRecipe {
             );
             // `content` を呼び出し側が渡していない場合のみ、疑似要素が
             // ブラウザの既定で無効化されないよう `content: "";` を先頭へ
-            // 前置する（`pseudo_element` rustdoc の「content 既定注入」節
-            // 参照。渡された場合は二重化せずそのままの順序を使う）。
+            // 前置する（`pseudo_element` rustdoc の `content` 前置の説明参照。
+            // 渡された場合は二重化せずそのままの順序を使う）。
             let has_content = rule.declarations.iter().any(|d| d.property() == "content");
             if has_content {
                 if let Some(css) = serialize_rule(&selector, &rule.declarations) {
@@ -2819,8 +2727,7 @@ impl SlotRecipe {
         }
 
         // `@supports not (height: calc-size(auto, size))` ブロック
-        // （イシュー #2192、PR #2289 codex レビュー P1 是正。`[hidden]`
-        // 条件付き規則は Cursor Bugbot medium severity 是正で追加、
+        // （`[hidden]` 条件付き規則の理由は
         // `supports_not_calc_size_height_state` rustdoc「`[hidden]` 側の
         // `transition: none` を別規則にする理由」参照）。`condition` が
         // `None` の場合は無条件の base セレクタ、`Some` の場合は
@@ -3037,12 +2944,11 @@ impl SlotRecipe {
 /// 組み合わせて初めて成立する: `both` は `to` の値をアニメーション終了後も
 /// animation priority のまま保持し続けるため、`translate: none` へ
 /// 「戻した」つもりの宣言がむしろ恒久的な包含ブロックを固定してしまい、
-/// 後続の hover/state/variant の `opacity` 宣言にも永久に勝ってしまう
-/// （イシュー #2385 PR #2436 のレビュー指摘）。`backwards` は entry
-/// range 到達前（scroll 前）にのみ `from`（不可視）を適用し、range 終了後は
-/// 通常のカスケード値（宣言側で `opacity`/`translate` を指定しなければ
-/// 既定の可視・無変形）へ戻すため、終端リセットと「後続宣言に負ける」
-/// 両方の性質を同時に満たす。
+/// 後続の hover/state/variant の `opacity` 宣言にも永久に勝ってしまう。
+/// `backwards` は entry range 到達前（scroll 前）にのみ `from`（不可視）を
+/// 適用し、range 終了後は通常のカスケード値（宣言側で `opacity`/`translate`
+/// を指定しなければ既定の可視・無変形）へ戻すため、終端リセットと
+/// 「後続宣言に負ける」両方の性質を同時に満たす。
 ///
 /// この recipe 1 個だけの消費のため `@keyframes` を自己完結で持つ。
 /// 2 部品目の消費者が現れた時点で `motion::KEYFRAMES_CSS`（イシュー
@@ -3067,11 +2973,10 @@ impl SlotRecipe {
     /// 対象要素はレンダリング既定（可視）のまま追加の分岐なしに
     /// 安全側へ劣化する（受入基準: 非対応ブラウザで常に可視）。
     ///
-    /// `duration`・`easing`・距離を引数化しないのは YAGNI: scroll timeline
-    /// はスクロール位置に連動するため `duration` は無意味、`easing` は
-    /// `linear` 固定で十分（消費者が現れれば別引数を追加する）、距離は
-    /// CSS カスタムプロパティ（[`SCROLL_REVEAL_KEYFRAMES_CSS`] 参照）で
-    /// 呼び出し側から上書きできる。
+    /// `duration`・`easing`・距離を引数化しないのは YAGNI: scroll timeline は
+    /// スクロール位置に連動するため `duration` は無意味、`easing` は `linear`
+    /// 固定で十分（消費者が現れれば別引数を追加する）、距離は CSS カスタム
+    /// プロパティ（[`SCROLL_REVEAL_KEYFRAMES_CSS`] 参照）で上書きできる。
     #[must_use]
     pub fn scroll_reveal(mut self, slot: &'static str) -> Self {
         self.scroll_reveal_slots.push(slot);
@@ -3155,15 +3060,15 @@ impl SlotRecipe {
 /// range 終了後は通常のカスケードへ戻す」ために `backwards` を選んでいる
 /// （同定数 doc 参照）。parallax は `cover`（要素がビューポートに入り始め
 /// てから出終わるまでの全期間）という range 自体が「視差移動が意味を持つ
-/// 期間全体」と一致するため、range 終了後（要素が完全に通過し終えた後）
-/// も `to` の終端値（`translate` 済みの位置）を保持し続ける `both` が
-/// 意図どおりの挙動である（`backwards` だと通過完了と同時に `translate`
-/// が消え、要素が一瞬「戻る」ように見える）。`SCROLL_REVEAL_KEYFRAMES_CSS`
-/// が警告する「`position: fixed` な子孫の包含ブロックを作ってしまう」
-/// リスクは本ユーティリティでも変わらず存在するが、[`SlotRecipe::
-/// write_parallax_blocks`] の reduced-motion ブロックが `translate: none`
-/// を常に後勝ちで上書きするため、`prefers-reduced-motion: reduce` 環境
-/// では包含ブロックが恒久化しない（許容できるトレードオフとして受容）。
+/// 期間全体」と一致するため、range 終了後も `to` の終端値（`translate`
+/// 済みの位置）を保持し続ける `both` が意図どおりの挙動である
+/// （`backwards` だと通過完了と同時に `translate` が消え、要素が一瞬
+/// 「戻る」ように見える）。`SCROLL_REVEAL_KEYFRAMES_CSS` が警告する
+/// 「`position: fixed` な子孫の包含ブロックを作ってしまう」リスクは本
+/// ユーティリティでも存在するが、[`SlotRecipe::write_parallax_blocks`] の
+/// reduced-motion ブロックが `translate: none` を常に後勝ちで上書きする
+/// ため、`prefers-reduced-motion: reduce` 環境では包含ブロックが恒久化
+/// しない（許容できるトレードオフとして受容）。
 #[cfg(feature = "motion")]
 const PARALLAX_KEYFRAMES_CSS: &str = "@keyframes fandhe-motion-parallax {\n  from {\n    translate: 0 0;\n  }\n  to {\n    translate: 0 var(--fandhe-motion-parallax-distance, -4rem);\n  }\n}\n";
 
@@ -3175,34 +3080,32 @@ const PARALLAX_KEYFRAMES_CSS: &str = "@keyframes fandhe-motion-parallax {\n  fro
 /// [`SlotRecipe::sticky_progress`] doc の YAGNI 判断参照）。
 ///
 /// `animation-fill-mode` は [`SlotRecipe::write_sticky_progress_blocks`]
-/// が **`backwards`**（`both` ではない）を使う（Cursor Bugbot 指摘是正、
-/// PR #2563、threadId `PRRT_kwDOTarxgc6iTQVF`）。`both`/`forwards` で
+/// が **`backwards`**（`both` ではない）を使う。`both`/`forwards` で
 /// `contain` 区間終了後も `opacity: 1`/`scale: 1` を animation 優先度
 /// （通常のカスケード詳細度より強い）で保持し続けると、後続の hover/
 /// state/variant が宣言する `opacity`/`scale` ルールが常にこの animation
 /// 由来の値に負けてしまい（`scroll_reveal` が `entry` 区間で同じ理由
-/// から既に `both` を不採用にしている、[`SCROLL_REVEAL_KEYFRAMES_CSS`]
+/// から `both` を不採用にしている、[`SCROLL_REVEAL_KEYFRAMES_CSS`]
 /// doc 参照）、さらに `scale: 1`（非 `none` 値）が `position: fixed` な
 /// 子孫のための包含ブロックを恒久的に維持してしまう（`translate`/
 /// `scale` は CSS Transforms Level 2 の individual transform properties
-/// であり `transform` と同じ扱い、codex-review P1 是正、PR #2563）。
-/// `backwards` のみを使うことで、`contain` 区間に入る**前**（`from` の
-/// 0.6/0.96 で予告表示）は変わらず維持しつつ、区間**終了後**は animation
-/// が値を保持しない通常のカスケードへ戻り、hover/state/variant の
-/// `opacity`/`scale` ルールが正しく優先され、`scale` も非 `none` の
-/// animation 値を保持し続けない（結果として包含ブロック問題も同時に
-/// 解消する）。この構成では「強調表示を抜けたら通常表示へ戻る」という
-/// 意図は、`contain` 区間終了後に通常のカスケード（多くの場合 `opacity:
-/// 1`/`scale: none` が既定値）へ戻ることで実現され、animation の
+/// であり `transform` と同じ扱い）。`backwards` のみを使うことで、
+/// `contain` 区間に入る**前**（`from` の 0.6/0.96 で予告表示）は変わらず
+/// 維持しつつ、区間**終了後**は animation が値を保持しない通常のカスケード
+/// へ戻り、hover/state/variant の `opacity`/`scale` ルールが正しく優先され、
+/// `scale` も非 `none` の animation 値を保持し続けない（結果として
+/// 包含ブロック問題も同時に解消する）。「強調表示を抜けたら通常表示へ
+/// 戻る」という意図は、`contain` 区間終了後に通常のカスケード（多くの場合
+/// `opacity: 1`/`scale: none` が既定値）へ戻ることで実現され、animation の
 /// forwards fill には依存しない。
 ///
 /// `@media (prefers-reduced-motion: reduce)` ブロック（`animation: none`
 /// で個別無効化）は、非対応ブラウザ向け `calc()` フォールバック
 /// （progress が 1 未満なら `scale` が非 `none` のままになり得る）を
-/// reduced-motion 環境で確実に凍結するため、引き続きリセット値に
-/// `scale: 1` ではなく `scale: none` を使う（フォールバック経路限定の
-/// 対策であり、上記の `backwards` 採用とは独立に必要、
-/// [`PARALLAX_KEYFRAMES_CSS`] doc の `translate: none` と同じ理由）。
+/// reduced-motion 環境で確実に凍結するため、リセット値に `scale: 1` では
+/// なく `scale: none` を使う（フォールバック経路限定の対策であり、上記の
+/// `backwards` 採用とは独立に必要、 [`PARALLAX_KEYFRAMES_CSS`] doc の
+/// `translate: none` と同じ理由）。
 #[cfg(feature = "motion")]
 const STICKY_PROGRESS_KEYFRAMES_CSS: &str = "@keyframes fandhe-motion-sticky-progress {\n  from {\n    opacity: 0.6;\n    scale: 0.96;\n  }\n  to {\n    opacity: 1;\n    scale: 1;\n  }\n}\n";
 
@@ -3409,8 +3312,7 @@ impl SlotRecipe {
                 &[
                     decl("animation-name", "fandhe-motion-sticky-progress"),
                     decl("animation-timing-function", "linear"),
-                    // `both` ではなく `backwards`（Cursor Bugbot 指摘是正、
-                    // PR #2563、threadId `PRRT_kwDOTarxgc6iTQVF`）。詳細は
+                    // `both` ではなく `backwards`。詳細は
                     // [`STICKY_PROGRESS_KEYFRAMES_CSS`] doc 参照。
                     decl("animation-fill-mode", "backwards"),
                     decl("animation-timeline", "view()"),

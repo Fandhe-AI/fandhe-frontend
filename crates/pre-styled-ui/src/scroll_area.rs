@@ -1,10 +1,10 @@
 //! styled ScrollArea（headless ラッパー、イシュー #825、親 #520/#546）。
 //!
-//! `fandhe_frontend_headless_ui::scroll_area`（イシュー #825）の Root /
-//! Viewport / Content / Scrollbar / Thumb / Corner 6 anatomy パーツ関数を
-//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
-//! 状態機械を持たない自由関数のみの headless モジュールであるため、薄い
-//! 委譲の根拠は [`crate::breadcrumb`]/[`crate::nav_list`] と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::scroll_area` の Root / Viewport / Content /
+//! Scrollbar / Thumb / Corner 6 anatomy パーツ関数をそのまま再エクスポート
+//! し、[`stylesheet`] で既定 CSS を追加提供する。状態機械を持たない自由関数
+//! のみの headless モジュールであるため、薄い委譲の根拠は
+//! [`crate::breadcrumb`]/[`crate::nav_list`] と同じ方針に従う。
 //!
 //! # viewport の CSS `overflow` によるスクロール表現
 //!
@@ -19,45 +19,39 @@
 //! `viewport` には併せて `height: 100%`/`width: 100%` を付与し、`root` の
 //! サイズへ強制的に連動させる。利用側が `root` へ固定高さ（例:
 //! `crates/docs-site/src/showcase.rs` の `height: 8rem` 指定）を与えた場合
-//! でも、`viewport` がこの連動を持たなければ content に合わせて自然に
-//! サイズが伸びてしまい、`overflow: auto` が発火せずネイティブスクロール
-//! バーが表示されない不具合があった（PR #856 Bugbot 指摘）。
+//! でも、この連動が無いと `viewport` が content に合わせて伸び、
+//! `overflow: auto` が発火せずネイティブスクロールバーが表示されない。
 //!
 //! # scrollbar/thumb/corner は初期実装で非表示（イシュー #825 スコープ）
 //!
-//! headless 層のモジュール doc（`crates/headless-ui/src/scroll_area.rs`）が
-//! 明記する通り、JS によるスクロール位置追従・thumb drag は本イシューの
-//! スコープ外である。`scrollbar`/`thumb`/`corner` パーツ自体は将来 JS
-//! 追従を実装する際の受け皿として静的マークアップを提供するが、追従処理
-//! なしに表示するとスクロール位置と無関係な固定位置のつまみが誤解を招く
-//! ため、初期実装では `display: none` にしてネイティブスクロールバーの
-//! 標準プロパティ（後述）による装飾で代替する。JS 追従を実装する Issue が
-//! 起票された際に本 `display: none` を解除する想定。
+//! JS によるスクロール位置追従・thumb drag は headless 層のモジュール doc
+//! （`crates/headless-ui/src/scroll_area.rs`）が明記する通りスコープ外
+//! である。`scrollbar`/`thumb`/`corner` は将来 JS 追従を実装する際の受け皿
+//! として静的マークアップだけを提供し、追従処理なしに表示すると固定位置の
+//! つまみが誤解を招くため `display: none` にして、ネイティブスクロール
+//! バーの標準プロパティ（後述）による装飾で代替する。JS 追従を実装する
+//! Issue が起票された際に本 `display: none` を解除する想定。
 //!
 //! # ネイティブスクロールバーの装飾（`scrollbar-width`/`scrollbar-color`・`::-webkit-scrollbar`）
 //!
-//! `scrollbar`/`thumb`/`corner` を非表示にする代わりに、`viewport` へ
-//! 標準プロパティ `scrollbar-width: thin` + `scrollbar-color`（Firefox 等）
-//! を付与し、[`stylesheet`] が `recipe().css()` に続けて `::-webkit-scrollbar`
-//! 系規則（Chromium/WebKit 系）を固定文字列として追記することでカスタム
-//! スクロールバー表現の見た目を実現する（[`crate::spinner::css`] が
-//! `@keyframes` を固定文字列追記する precedent と同型。値はすべて固定
-//! リテラル + テーマ CSS 変数参照のみで構成され、動的入力は一切混入しない）。
+//! `viewport` へ標準プロパティ `scrollbar-width: thin` + `scrollbar-color`
+//! （Firefox 等）を付与し、[`stylesheet`] が `recipe().css()` に続けて
+//! `::-webkit-scrollbar` 系規則（Chromium/WebKit 系）を固定文字列として
+//! 追記する（[`crate::spinner::css`] と同型。値は固定リテラル + テーマ CSS
+//! 変数参照のみで、動的入力は混入しない）。
 //!
 //! # 参考サイト基準へのスタイル調整（イシュー #1584）
 //!
 //! chakra-ui / Radix Themes / Radix Primitives / ark-ui の Scroll Area と
-//! 比較し、以下を是正した（`docs/design/component-coverage-map.md` 参照）。
+//! 比較して調整している（`docs/design/component-coverage-map.md` 参照）。
 //!
-//! - **thumb 色のトークン化**: 固定値 `var(--fandhe-color-border)` を
-//!   直接参照するのではなく、custom property
-//!   `--fandhe-scroll-area-thumb-bg`（既定
-//!   `var(--fandhe-color-fg-subtle, var(--fandhe-color-border-emphasized,
+//! - **thumb 色のトークン化**: custom property `--fandhe-scroll-area-thumb-bg`
+//!   （既定 `var(--fandhe-color-fg-subtle, var(--fandhe-color-border-emphasized,
 //!   var(--fandhe-color-border)))`）を介して `scrollbar-color` と
-//!   `::-webkit-scrollbar-thumb` の双方が同じ値を参照する構成へ変更した
-//!   （既定値の選定根拠は下記「意図的に合わせなかった点」節参照）。
-//!   custom property は擬似要素へも継承されるため、variant 軸を新設せず
-//!   （下記「variant は非提供」節）利用側の上書き（例: `root` へ
+//!   `::-webkit-scrollbar-thumb` の双方が同じ値を参照する（既定値の選定
+//!   根拠は下記「意図的に合わせなかった点」節参照）。 custom property は
+//!   擬似要素へも継承されるため、variant 軸を新設せず（下記「variant は
+//!   非提供」節）利用側の上書き（例: `root` へ
 //!   `--fandhe-scroll-area-thumb-bg: transparent` を指定して chakra
 //!   `variant="hover"` 相当のホバー時出現を再現する）を 1 箇所の CSS
 //!   変数指定で完結させる。
@@ -68,34 +62,29 @@
 //!   （既定 `var(--fandhe-color-fg, var(--fandhe-color-fg-subtle,
 //!   var(--fandhe-color-border-emphasized, var(--fandhe-color-border))))`。
 //!   `fg` 未定義時も既定値と同じ `fg-subtle` → `border-emphasized` →
-//!   `border` の連鎖へフォールバックする、PR #1858 codex-review P1
-//!   再指摘対応）へ再定義する（P1 指摘対応: 従来は `Hover` のみの再定義で
-//!   キーボード操作時に強調へ到達しなかった）。hover-reveal（既定で thumb を隠し hover 時のみ
-//!   出現させる chakra `variant="hover"` の既定相当）は採用しない。
-//!   タッチ端末は `hover: hover` に一致せずこの再定義が発火しないため、
-//!   hover-reveal を既定にすると thumb が恒久的に不可視になり発見性を
-//!   損なう（常時表示 + hover/focus 強調の方が広い入力デバイスで安全）。
-//!   [`crate::recipe::hover_surface_declarations`] は使わない
+//!   `border` の連鎖へフォールバックする）へ再定義する（`Hover` のみの
+//!   再定義ではキーボード操作時に強調へ到達しないため）。hover-reveal
+//!   （既定で thumb を隠し hover 時のみ出現させる chakra `variant="hover"`
+//!   の既定相当）は採用しない: タッチ端末は `hover: hover` に一致せず
+//!   hover の再定義が発火しないため、thumb が恒久的に不可視になり発見性を
+//!   損なう。[`crate::recipe::hover_surface_declarations`] は使わない
 //!   （`background: var(--fandhe-hover-bg)` は面全体を塗る宣言であり、
 //!   変更したいのは thumb 色のみのため）。
-//! - **フォーカスリングの canonical 化**: 手書きの
-//!   `outline: 2px solid var(--fandhe-color-accent); outline-offset:
-//!   -2px` を [`crate::recipe::focus_ring_declarations`]
-//!   （`FocusRingColor::Token`・`FocusRingOffset::Inset`）へ置換した。
+//! - **フォーカスリングの canonical 化**:
+//!   [`crate::recipe::focus_ring_declarations`]
+//!   （`FocusRingColor::Token`・`FocusRingOffset::Inset`）を使う。
 //!   `palette` 軸を持たないため `Token`、`root` の `overflow: hidden`
 //!   内にリングを収めるため `Inset`（[`crate::splitter`]/[`crate::listbox`]
 //!   と同じ判断、`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
 //!   §3 参照）。
 //! - **thumb の見た目**: `border-radius: var(--fandhe-radius-full)` に
 //!   加え `border: 2px solid transparent; background-clip: content-box`
-//!   を付与し、トラック内側へ 2px inset した「細いつまみ」に寄せた
-//!   （参照サイトの Scrollbar 実装が持つ余白表現の近似）。
+//!   を付与し、トラック内側へ 2px inset した「細いつまみ」に寄せる。
 //! - **スクロールバー太さの調整余地**: `::-webkit-scrollbar` の
-//!   width/height を固定 `0.5rem` から custom property
-//!   `--fandhe-scroll-area-scrollbar-size`（既定 `0.5rem`）へ変更した。
-//!   `scrollbar-width: thin` は数値指定を受け付けない
-//!   （Firefox の仕様上の制約）ため、本 custom property は
-//!   Chromium/WebKit 系にのみ効く（利用側は認識しておくこと）。
+//!   width/height は custom property
+//!   `--fandhe-scroll-area-scrollbar-size`（既定 `0.5rem`）で決まる。
+//!   `scrollbar-width: thin` は数値指定を受け付けない（Firefox の仕様上の
+//!   制約）ため、本 custom property は Chromium/WebKit 系にのみ効く。
 //!
 //! 上記 3 個の custom property はすべて `--fandhe-scroll-area-` を
 //! プレフィックスとし、`crates/docs-site/tests/css_var_scope_prefix.rs`
@@ -106,19 +95,17 @@
 //! ## 意図的に合わせなかった点
 //!
 //! - **transition なし**: `scrollbar-color`・`::-webkit-scrollbar-*`・
-//!   custom property の再定義はブラウザによって値の補間（transition）が
-//!   行われないため、`transition` 宣言を追加しても実際には効果がない
-//!   dead CSS になる。参照サイトも thumb 色の transition を実質持たない。
+//!   custom property の再定義はブラウザによって補間されないため、
+//!   `transition` 宣言を追加しても効果がない dead CSS になる（参照サイトも
+//!   thumb 色の transition を実質持たない）。
 //! - **disabled 概念なし**: headless 層（`crates/headless-ui/src/scroll_area.rs`）
 //!   が `data-disabled` を出力しないため、disabled 状態表現は不要。
-//! - **thumb 既定色のコントラスト比**（PR #1858 codex-review P1 是正）:
-//!   初期実装の既定色 `border-emphasized`（light: #b3b3b3 on #ffffff ≈
-//!   2.0:1、dark: #525252 on #111111 ≈ 2.5:1）は WCAG の非テキスト
-//!   コントラスト基準 3:1 を下回っていたため、既定色を `fg-subtle`
+//! - **thumb 既定色のコントラスト比**: `border-emphasized`（light: #b3b3b3
+//!   on #ffffff ≈ 2.0:1、dark: #525252 on #111111 ≈ 2.5:1）は WCAG の
+//!   非テキストコントラスト基準 3:1 を下回るため既定色にせず、`fg-subtle`
 //!   （light: #767676 on #ffffff ≈ 4.5:1、dark: #a3a3a3 on #111111 ≈
-//!   7.5:1、いずれも 3:1 を満たす）へ変更した。hover・キーボード
-//!   フォーカス時にはさらに濃い `fg`（既定コントラストより一段強い
-//!   強調色）へ到達する。
+//!   7.5:1、いずれも 3:1 を満たす）を既定色とする。hover・キーボード
+//!   フォーカス時にはさらに濃い `fg` へ到達する。
 //!
 //! # variant は非提供（イシュー #825 判断、#1584 で再確認）
 //!
@@ -128,11 +115,10 @@
 //! で ScrollArea は「size を持たない」部品に分類済み）。`::-webkit-scrollbar`
 //! 系規則は [`crate::recipe::SlotRecipe`] の宣言 API（`{`/`}`/`;` を含む値を
 //! 拒否する）で表現できず固定文字列として追記する構成のため、variant ごとに
-//! 出し分けようとすると手書き定数が variant 分岐で分裂し、決定性・保守性が
-//! 悪化する。上記「参考サイト基準へのスタイル調整」節のとおり、custom
-//! property の上書きで chakra `variant` 相当を利用側から再現できる
-//! escape hatch を用意しているため、軸追加の必要性は低いと判断する。
-//! 必要になった時点で再評価する。
+//! 出し分けると手書き定数が分岐で分裂し、決定性・保守性が悪化する。
+//! 上記「参考サイト基準へのスタイル調整」節のとおり custom property の
+//! 上書きで chakra `variant` 相当を利用側から再現できる escape hatch が
+//! あるため、軸追加の必要性は低いと判断する。必要になった時点で再評価する。
 //!
 //! # shadcn/ui 突合（イシュー #2054）
 //!
@@ -165,9 +151,9 @@
 //!   本クレートは `<` を含む CSS リテラルを禁止する不変条件
 //!   （[`crate::css::is_valid_value`]、本モジュール・`tests/scroll_area_css.rs`
 //!   双方の `stylesheet_never_contains_style_breakout_sequences` が固定）を
-//!   持つため採用しない。結果として custom property の値は `@property` 登録
-//!   なしの既定（discrete）補間になり、`animation-range` の到達点でフェード
-//!   幅が離散的に切り替わる（連続的な滑らかさは持たない）。
+//!   持つため採用しない。結果として custom property の値は既定（discrete）
+//!   補間になり、`animation-range` の到達点でフェード幅が離散的に切り替わる
+//!   （連続的な滑らかさは持たない）。
 //! - **`-webkit-mask-image` の非付与**: [`crate::marquee`](mod@crate::marquee) の両端フェード
 //!   （イシュー #1582）と同じ判断で、unprefixed `mask-image` が現行ブラウザで
 //!   baseline サポート済みのため `-webkit-` 接頭辞は追加しない（未対応環境は
@@ -181,8 +167,7 @@
 //!   （書き込み対象は内部専用の `--fandhe-scroll-area-fade-start-driven`/
 //!   `-end-driven`）。CSS カスケード上アニメーションによる値は通常の
 //!   author 宣言より優先されるため、公開変数自体をアニメーション対象に
-//!   すると利用側の `0px` 上書きがスクロールのたびに再度上書きされてしまう
-//!   （PR #2240 codex-review/Cursor Bugbot 指摘、イシュー #2054 追補）。
+//!   すると利用側の `0px` 上書きがスクロールのたびに再度上書きされてしまう。
 //!   `mask-image` は `var(--fandhe-scroll-area-fade-start, var(--fandhe-scroll-area-fade-start-driven, 0px))`
 //!   の 2 段フォールバックで参照するため、利用側が公開変数を宣言していれば
 //!   常にその値が最優先で採用され、未宣言時のみ内部変数（＝アニメーション
@@ -226,7 +211,7 @@ use crate::recipe::{
 
 // REEXPORT-GLOB-REVIEWED: 本モジュールが定義する pub 項目は stylesheet() の
 // みで styled パーツ関数を再定義しない（規約 B-1）。上記「variant は非提供
-// （イシュー #825 判断、#1584・#2054 で再確認）」節のとおり variant 軸を
+// （イシュー #825 判断、#1584 で再確認）」節のとおり variant 軸を
 // 持たず（規約 B-2）、CSS 到達は [data-scope]/[data-part] 属性セレクタと
 // 呼び出し側が付与する data-orientation/data-fade（役割 B 亜種、上記
 // 「shadcn/ui 突合（イシュー #2054）」節）のみに依存する（規約 B-3、イシュー
@@ -254,12 +239,12 @@ fn recipe() -> SlotRecipe {
             vec![
                 decl("position", "relative"),
                 decl("overflow", "hidden"),
-                // 既定 thumb 色（イシュー #1584、PR #1858 codex-review P1
-                // 是正）。`border-emphasized`（light 約 2.0:1、dark 約
-                // 2.5:1）は WCAG 非テキストコントラスト基準 3:1 を下回って
-                // いたため `fg-subtle`（light #767676/bg #ffffff 約
-                // 4.5:1、dark #a3a3a3/bg #111111 約 7.5:1、いずれも 3:1 を
-                // 満たす）へ変更した。`fg-subtle` 未定義な `Theme::empty()`
+                // 既定 thumb 色（イシュー #1584）。`border-emphasized`
+                // （light 約 2.0:1、dark 約 2.5:1）は WCAG 非テキスト
+                // コントラスト基準 3:1 を下回るため `fg-subtle`
+                // （light #767676/bg #ffffff 約 4.5:1、dark #a3a3a3/bg
+                // #111111 約 7.5:1、いずれも 3:1 を満たす）を使う。
+                // `fg-subtle` 未定義な `Theme::empty()`
                 // ベースのカスタムテーマでは `border-emphasized` →
                 // `border` の順にフォールバックし、スクロールバーの視認性が
                 // 失われない。custom property は inherit されるため
@@ -299,21 +284,19 @@ fn recipe() -> SlotRecipe {
         .base("corner", vec![decl("display", "none")])
         // キーボード操作時のみのフォーカスリング（viewport は tabindex="0"
         // を固定付与するフォーカス可能領域、`crate::dialog`/`crate::tooltip`
-        // と同じ判断）。イシュー #1584 で canonical ヘルパへ移行（`Token`:
-        // palette 軸なし、`Inset`: `root` の `overflow: hidden` 内にリングを
-        // 収めるため、`crate::splitter`/`crate::listbox` と同じ判断）。
+        // と同じ判断）。canonical ヘルパを使う（`Token`: palette 軸なし、
+        // `Inset`: `root` の `overflow: hidden` 内にリングを収めるため、
+        // `crate::splitter`/`crate::listbox` と同じ判断）。
         .state(
             "viewport",
             StateCondition::FocusVisible,
             {
                 let mut decls =
                     focus_ring_declarations(FocusRingColor::Token, FocusRingOffset::Inset);
-                // キーボードフォーカス時にも thumb を強調する（イシュー
-                // #1584、PR #1858 codex-review P1 是正）。従来は
-                // `StateCondition::Hover` にしか再定義がなく、ポインタを
-                // 使わないキーボード操作時は既定色のまま（フォーカスリング
-                // のみでは thumb 自体の発見性が変わらない）だったため、
-                // 同じ `--fandhe-scroll-area-thumb-hover-bg` 変数を
+                // キーボードフォーカス時にも thumb を強調する。`Hover` のみの
+                // 再定義だとポインタを使わないキーボード操作時は既定色の
+                // まま（フォーカスリングのみでは thumb 自体の発見性が変わらない）
+                // のため、同じ `--fandhe-scroll-area-thumb-hover-bg` 変数を
                 // FocusVisible 側にも適用する（Hover と同一変数を共有する
                 // ことで、利用側が 1 箇所の custom property 上書きで両状態
                 // の強調色を揃って変更できる）。
@@ -324,21 +307,19 @@ fn recipe() -> SlotRecipe {
                 decls
             },
         )
-        // hover 時に thumb を強調する（イシュー #1584）。custom property の
-        // 再定義のみで、面全体を塗る `hover_surface_declarations()` は
-        // 使わない（本モジュール冒頭 doc「hover 強調」節参照）。既定色が
-        // `fg-subtle`（3:1 以上）へ変更されたことに伴い、hover/focus 側の
-        // 強調色も `fg-subtle` から一段濃い `fg` へ変更した（PR #1858
-        // codex-review P1 是正）。
+        // hover 時に thumb を強調する。custom property の再定義のみで、
+        // 面全体を塗る `hover_surface_declarations()` は使わない（本モジュール
+        // 冒頭 doc「参考サイト基準へのスタイル調整」節の hover・キーボード
+        // フォーカス強調の項参照）。既定色が `fg-subtle`（3:1 以上）のため、
+        // hover/focus 側の強調色は一段濃い `fg` とする。
         //
-        // PR #1858 codex-review P1 再指摘への追記: `fg` までしかフォール
-        // バックしない場合、`Theme::empty()` ベースのカスタムテーマで
-        // `--fandhe-color-fg` が未定義だと hover/focus 時に thumb が
-        // invalid value（不可視）になり得た。通常時（`--fandhe-scroll-
-        // area-thumb-bg` の既定値、上記 `root` 側の定義）と同じ
-        // `fg-subtle` → `border-emphasized` → `border` のフォールバック
-        // 連鎖を `fg` の後段に追加し、`fg` 未定義でも通常時と同等の
-        // 視認性まで確実にフォールバックするようにした。
+        // `fg` までしかフォールバックしないと、`Theme::empty()` ベースの
+        // カスタムテーマで `--fandhe-color-fg` が未定義のとき hover/focus 時に
+        // thumb が invalid value（不可視）になり得る。そのため通常時
+        // （`--fandhe-scroll-area-thumb-bg` の既定値、上記 `root` 側の定義）と
+        // 同じ `fg-subtle` → `border-emphasized` → `border` のフォールバック
+        // 連鎖を `fg` の後段に置き、`fg` 未定義でも通常時と同等の視認性まで
+        // 確実にフォールバックさせる。
         .state(
             "viewport",
             StateCondition::Hover,
@@ -398,19 +379,18 @@ pub fn stylesheet() -> String {
     // `<`（`</style` 脱出防止）・制御文字を含まない（本モジュールの
     // `stylesheet_never_contains_style_breakout_sequences` テストが固定）。
     out.push_str(
-        // イシュー #2240 レビュー是正: `@keyframes` の書き込み対象は公開
+        // `@keyframes` の書き込み対象は公開
         // 上書き変数 `--fandhe-scroll-area-fade-start`/`-end` そのものでは
         // なく、内部専用の `-driven` サフィックス変数にする。CSS カスケード
         // 上、アニメーションによる値は通常の author 宣言（`root`/`viewport`
         // への利用側の変数上書きを含む）より優先されるため、公開変数を直接
         // アニメーション対象にすると `animation-timeline: scroll()` 対応
         // ブラウザでスクロールするたびに利用側の `0px` 上書きが再び上書き
-        // されてしまい、モジュール doc「意図的に合わせなかった点」節が謳う
-        // 片端無効化契約を満たせなかった（PR #2240 codex-review P1 /
-        // Cursor Bugbot 指摘）。`mask-image` 側は
+        // され、モジュール doc「意図的に合わせなかった点」節が謳う片端
+        // 無効化契約を満たせなくなる。`mask-image` 側は
         // `var(公開変数, var(内部-driven変数, 0px))` の 2 段フォールバックで
         // 参照し、利用側が公開変数を宣言していれば内部変数・アニメーション
-        // の値に関わらずその宣言が最優先で採用される（宣言なしなら従来通り
+        // の値に関わらずその宣言が最優先で採用される（宣言なしなら
         // 内部変数＝アニメーション駆動値にフォールバックする）。
         "@keyframes fandhe-scroll-area-fade-reveal-start {\n  \
          from {\n    --fandhe-scroll-area-fade-start-driven: 0px;\n  }\n  \
@@ -483,11 +463,10 @@ mod tests {
     fn viewport_fills_root_so_overflow_auto_actually_triggers() {
         // `root` に固定高さ（例: ショーケースの `height: 8rem`）が設定された
         // 場合でも、`viewport` が `root` の高さへ連動していなければ
-        // `viewport` は content に合わせて自然にサイズが伸び、`overflow: auto`
-        // が発火せずネイティブスクロールバーが表示されない不具合があった
-        // （PR #856 Bugbot 指摘）。`height: 100%`/`width: 100%` により
-        // `viewport` が `root`（`position: relative` の containing block）の
-        // サイズへ強制的に連動することを固定する回帰テスト。
+        // `viewport` は content に合わせて伸び、`overflow: auto` が発火せず
+        // ネイティブスクロールバーが表示されない。`height: 100%`/`width: 100%`
+        // により `viewport` が `root`（`position: relative` の containing
+        // block）のサイズへ強制的に連動することを固定する回帰テスト。
         let css = stylesheet();
         assert!(css.contains("height: 100%;"));
         assert!(css.contains("width: 100%;"));
@@ -496,7 +475,7 @@ mod tests {
     #[test]
     fn root_provides_containing_block_and_clips_overflow() {
         let css = stylesheet();
-        // イシュー #1584 PR #1858 codex-review 指摘: 既定 thumb 色は
+        // 既定 thumb 色は
         // `viewport` ではなく `root` の base 宣言に含まれる（custom
         // property の inherit を利用側の `root` インライン style 上書きで
         // 妨げないため）。よって `root` のブロックはこの 3 行のみで
@@ -544,8 +523,7 @@ mod tests {
 
     #[test]
     fn viewport_base_block_does_not_redeclare_thumb_bg_default() {
-        // イシュー #1584 PR #1858 codex-review 指摘（Bugbot 同一箇所指摘）
-        // の回帰テスト: `viewport` の通常時（`:hover` を含まない）base
+        // 回帰テスト: `viewport` の通常時（`:hover` を含まない）base
         // 宣言が `--fandhe-scroll-area-thumb-bg` を再宣言すると、custom
         // property は最も詳細度の高い宣言が勝つため `root` のインライン
         // style での上書き（`showcase.rs` の hover-reveal 例が案内する
@@ -570,8 +548,7 @@ mod tests {
 
     #[test]
     fn root_thumb_bg_custom_property_has_theme_fallback() {
-        // イシュー #1584 PR #1858 codex-review 指摘: 既定 thumb 色は
-        // `root` の base 宣言（`viewport` ではない）。
+        // 既定 thumb 色は `root` の base 宣言（`viewport` ではない）。
         let css = stylesheet();
         assert!(css.contains(
             "[data-scope=\"scroll-area\"][data-part=\"root\"] {\n  position: relative;\n  overflow: hidden;\n  --fandhe-scroll-area-thumb-bg: var(--fandhe-color-fg-subtle, var(--fandhe-color-border-emphasized, var(--fandhe-color-border)));\n}\n"
@@ -580,10 +557,9 @@ mod tests {
 
     #[test]
     fn viewport_focus_visible_also_strengthens_thumb_color() {
-        // PR #1858 codex-review P1 指摘の回帰テスト: キーボードフォーカス
-        // 時にも thumb 色が hover と同じ強調色（fg）へ到達すること
-        // （従来は `StateCondition::Hover` にしか再定義がなく到達しな
-        // かった）。フォーカスリング宣言はメディアクエリでラップされない
+        // 回帰テスト: キーボードフォーカス時にも thumb 色が hover と同じ
+        // 強調色（fg）へ到達すること（`StateCondition::Hover` にしか
+        // 再定義が無いと到達しない）。フォーカスリング宣言はメディアクエリでラップされない
         // ため `:focus-visible` ブロック本文を直接切り出して確認する。
         let css = stylesheet();
         let block_start = css
