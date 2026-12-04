@@ -1,26 +1,25 @@
-//! ハイドレーション状態注入の実装（TASK-11.4b、イシュー #83）。
+//! ハイドレーション状態注入の実装（TASK-11.4b）。
 //!
-//! フォーマット規約は `docs/api/hydration-state-format.md`（TASK-11.4a・#82、正の
-//! 規範文書）が確定済みであり、本モジュールはその第 5 節が凍結した API 表面
+//! フォーマット規約は `docs/api/hydration-state-format.md`（正の規範文書）が
+//! 確定済みであり、本モジュールはその第 5 節が凍結した API 表面
 //! （`read_hydration_attrs`・[`restore_state`]）を実装するのみで、フォーマット
 //! 自体（属性命名・codec）を再定義・再実装しない。属性名プレフィックスは
 //! [`fandhe_frontend_interactive::HYDRATE_ATTR_PREFIX`] を単一の真実として扱う。
 //!
-//! `events.rs`（TASK-11.2b・#75）・`dom.rs`（TASK-11.2c・#76）と同じ 2 層構成を
-//! 踏襲する。
+//! `events.rs`・`dom.rs` と同じ 2 層構成を踏襲する。
 //!
 //! # ネスト構造対応（イシュー #163）
 //!
 //! `docs/api/hydration-state-format.md` が「単純な値（数値・文字列・文字列配列）
 //! のみ」に凍結した対象型を、ネスト構造・オブジェクト・マップ等の複雑な状態
-//! へ一般化する設計・実装はイシュー #163・`docs/design/hydration-nested-state.md`
-//! （正の規範文書）が担う。`fandhe_frontend_interactive::codec::Value`（型タグ付き再帰
-//! codec）を追加しただけであり、`read_hydration_attrs`・[`restore_state`]
-//! の API 表面・実装は本イシューでは変更していない（`C::from_hydration_attrs`
-//! への薄い委譲という契約はそのまま）。アプリの `Hydrate` 実装が
-//! `codec::Value`/`encode_value`/`decode_value` を使ってネスト構造を 1 属性値
-//! へ表現することを選択した場合でも、本モジュールを経由する復元経路
-//! （`restore_state` → `C::from_hydration_attrs`）は変わらず機能する。
+//! へ一般化する設計・実装は `docs/design/hydration-nested-state.md`
+//! （正の規範文書）が担う。`fandhe_frontend_interactive::codec::Value`
+//! （型タグ付き再帰 codec）を追加しただけであり、`read_hydration_attrs`・
+//! [`restore_state`] の API 表面・実装は変更していない
+//! （`C::from_hydration_attrs` への薄い委譲という契約はそのまま）。
+//! アプリの `Hydrate` 実装が `codec::Value`/`encode_value`/`decode_value` を
+//! 使ってネスト構造を 1 属性値へ表現する場合でも、本モジュールを経由する
+//! 復元経路（`restore_state` → `C::from_hydration_attrs`）は変わらず機能する。
 //!
 //! - **純粋ロジック層**（[`restore_state`]・`filter_hydration_attrs`）: DOM・
 //!   `web-sys` に依存せず、native の `cargo test` で検証できる。
@@ -35,15 +34,12 @@
 //! - `data-hydrate-*` 属性値は改ざんされうるクライアント入力として扱う。
 //!   復元は `restore_state` → `C::from_hydration_attrs` の `Result` 経路のみを
 //!   通し、`unwrap()`/`panic!` を使わない（不変条件 2・3）。
-//! - `Runtime::hydrate`（`crate::Runtime::hydrate`、TASK-11.2d・#77 で実装済み）
-//!   との結合: `docs/api/hydration-state-format.md` 第 5.1 節どおり
+//! - `Runtime::hydrate`（`crate::Runtime::hydrate`）との結合:
+//!   `docs/api/hydration-state-format.md` 第 5.1 節どおり
 //!   `read_hydration_attrs` → `restore_state` の順に呼び出し、`Err` 時は引数の
 //!   `component`（初期状態）のまま CSR 再描画（`Runtime::mount` 相当）へ
 //!   フォールバックする（`wasm-full/src/lib.rs` の `Runtime::hydrate` 実装参照）。
-//!   本モジュールは `Runtime` 型に依存しない関数群として設計されているため、
-//!   `Runtime::hydrate` からは `read_hydration_attrs`/`restore_state` を呼ぶ
-//!   だけの関係にとどまり、本モジュール自体に `Runtime` 固有のロジックは
-//!   持ち込まれていない。
+//!   本モジュールは `Runtime` 型に依存せず、`Runtime` 固有のロジックを持たない。
 
 use fandhe_frontend_interactive::{Hydrate, HydrateError, HYDRATE_ATTR_PREFIX};
 
@@ -155,8 +151,7 @@ mod wiring {
             if let Some(attr) = attrs.item(i) {
                 let name = attr.name();
                 // `data-hydrate-*` 以外の属性は `value()` を呼ばずに読み飛ばす
-                // （Bugbot 指摘対応: フィルタ前の全属性値コピーによる DoS
-                // 制限バイパスを避ける）。
+                // （フィルタ前の全属性値コピーによる DoS 制限バイパスを避ける）。
                 if name.starts_with(super::HYDRATE_ATTR_PREFIX) {
                     pairs.push((name, attr.value()));
                 }
