@@ -1,10 +1,10 @@
-//! Tabs コンポーネント（イシュー #528、Phase 2 #526〜#544 の一部）。
+//! Tabs コンポーネント。
 //!
 //! WAI-ARIA APG の Tabs パターン（`role="tablist"`/`"tab"`/`"tabpanel"`・
 //! `aria-selected`・`aria-controls`/`aria-labelledby` の相互参照・roving
 //! tabindex）に準拠したマークアップを、[`fandhe_frontend_core::Node`] 木として
 //! 組み立てる。anatomy は ark-ui 相当の `root` / `list` / `trigger` / `content` /
-//! `indicator`（#601、[`TabsProps::indicator`] で opt-in）の 5 パーツ構成。
+//! `indicator`（[`TabsProps::indicator`] で opt-in）の 5 パーツ構成。
 //! `indicator` は選択タブの位置を示す装飾パーツで、Phase 1 の positioner
 //! （`crate::popover` の判断: 位置決めロジック＝計測は SSR の責務外）と同じ
 //! 整理に基づき、SSR では `data-*` フックと CSS 変数の**初期値**のみを出力する
@@ -12,33 +12,27 @@
 //!
 //! # 呼び出し文脈
 //!
-//! - 上層の [`crate::anatomy::Anatomy`]（#523）・[`crate::aria`]（#523）・
-//!   [`crate::data_attrs`]（#523）へ薄く委譲するのみで、独自の出力経路・
-//!   独自のエスケープ処理は持たない。
+//! - 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`]・[`crate::data_attrs`]
+//!   へ薄く委譲するのみで、独自の出力経路・独自のエスケープ処理は持たない。
 //! - クリック/キーボード操作の実挙動・[`crate::state::SingleSelect`] との
-//!   状態機械連携は本イシューのスコープ外で、`fandhe-frontend-wasm-full`
-//!   の `headless::MAPPING_TABLE`（クリック→`select` dispatch、イシュー
-//!   #580）・`keynav`（キーボード操作、イシュー #581）が実装済みである。
-//!   [`tabs`] は SSR 時点の静的な選択状態（[`TabsProps::selected`]）から
-//!   決定的にマークアップを組み立てるのみである。
-//! - styled 層（`fandhe-frontend-pre-styled-ui`、#546）は本モジュールが
-//!   出力する `data-scope="tabs"`/`data-part="..."` セレクタを前提にスタイルを
-//!   当てる。イシュー #729 では `size`/`color-palette` variant クラスを
-//!   root 要素へ付与する必要があり、そのため [`tabs_with_root_attrs`]
-//!   （root への attrs 注入点）を追加した（下記「root への attrs 注入点」節参照）。
+//!   状態機械連携は本モジュールのスコープ外で、`fandhe-frontend-wasm-full`
+//!   の `headless::MAPPING_TABLE`（クリック→`select` dispatch）・`keynav`
+//!   （キーボード操作）が実装済みである。[`tabs`] は SSR 時点の静的な
+//!   選択状態（[`TabsProps::selected`]）から決定的にマークアップを組み立てるのみである。
+//! - styled 層（`fandhe-frontend-pre-styled-ui`）は本モジュールが出力する
+//!   `data-scope="tabs"`/`data-part="..."` セレクタを前提にスタイルを当てる。
+//!   `size`/`color-palette` variant クラスを root 要素へ付与するため
+//!   [`tabs_with_root_attrs`]（root への attrs 注入点）を持つ
+//!   （下記「root への attrs 注入点」節参照）。
 //!
 //! # root への attrs 注入点（イシュー #729、非破壊的な追加）
 //!
-//! 本モジュールは他 4 コンポーネント（accordion/dialog/menu/select）と異なり
-//! root への attrs 注入点を持たない非対称な API 形状だった（[`tabs`] は
-//! `TabsProps`/`items` のみを受け、root 自体へ呼び出し側属性を渡す経路が
-//! 存在しなかった）。styled 層が `size`/`color-palette` variant クラスを
-//! root へ付与するにはこの注入点が必須であるため、[`tabs_with_root_attrs`]
-//! を追加した。[`tabs`] は `root_attrs: vec![]` で
-//! [`tabs_with_root_attrs`] へ委譲する後方互換の薄いラッパーのままとし、
-//! 既存呼び出し側（`fandhe-frontend-docs-site` の直接利用等）を壊さない
-//! （`TabsProps` へのフィールド追加という破壊的変更ではなく、追加関数方式を
-//! 採ったため headless-ui 自体はパッチバンプで済む）。
+//! [`tabs`] は `TabsProps`/`items` のみを受け、root へ呼び出し側属性を渡す
+//! 経路は [`tabs_with_root_attrs`] である。[`tabs`] は
+//! `root_attrs: vec![]` で [`tabs_with_root_attrs`] へ委譲する
+//! 後方互換の薄いラッパーで、既存呼び出し側（`fandhe-frontend-docs-site` の
+//! 直接利用等）を壊さない（`TabsProps` へのフィールド追加という破壊的変更では
+//! なく追加関数方式のため、headless-ui 自体はパッチバンプで済む）。
 //!
 //! root のフレームワーク属性（`id`・`data-orientation`。`data-scope`/
 //! `data-part` は [`crate::anatomy::Anatomy::part`] が別途 fail-closed に
@@ -210,14 +204,13 @@ pub struct TabsProps<'a> {
 /// - `props.selected` と一致する最初の [`TabItem::value`] のみを active と
 ///   する。2 件目以降の重複 `value` はすべて inactive として描画する
 ///   （先勝ち）。
-/// - `id` の一意性（REQ 相当、レビュー指摘 PR #560）: 重複 `value` を持つ
-///   複数の [`TabItem`] がそのまま `"{id}-trigger-{value}"` から `id` を
-///   導出すると HTML 上で `id` が衝突し、`aria-controls`/`aria-labelledby`
-///   の参照先が曖昧になる。これを防ぐため、同一 `value` の 2 件目以降には
-///   その `value` 内での出現順インデックス（0 始まり、初回は付与しない）を
-///   `"{id}-trigger-{value}-{n}"`/`"{id}-content-{value}-{n}"` として
-///   付与し、`id` を一意に保つ（描画自体は先勝ち・fail-closed のまま拒否
-///   しない）。
+/// - `id` の一意性: 重複 `value` を持つ複数の [`TabItem`] がそのまま
+///   `"{id}-trigger-{value}"` から `id` を導出すると HTML 上で `id` が衝突し、
+///   `aria-controls`/`aria-labelledby` の参照先が曖昧になる。これを防ぐため、
+///   同一 `value` の 2 件目以降にはその `value` 内での出現順インデックス
+///   （0 始まり、初回は付与しない）を `"{id}-trigger-{value}-{n}"`/
+///   `"{id}-content-{value}-{n}"` として付与し、`id` を一意に保つ
+///   （描画自体は先勝ち・fail-closed のまま拒否しない）。
 /// - `props.selected` がどの `value` とも一致しない場合、全 trigger/content
 ///   が inactive として描画される。
 /// - `props.selected` が一致した item が disabled の場合も同様に「未選択」
@@ -225,7 +218,7 @@ pub struct TabsProps<'a> {
 ///   `data-state="inactive"`・全 panel `hidden`）として描画される。disabled
 ///   item を active のままにすると、パネルは表示され続けるのに roving
 ///   tabindex は別の trigger へ移り、selected-tab ↔ visible-panel ↔
-///   tabbable-tab の対応（WAI-ARIA APG）が崩れるため（レビュー指摘、PR #560）。
+///   tabbable-tab の対応（WAI-ARIA APG）が崩れるため。
 /// - roving tabindex（WAI-ARIA APG: tablist 内に常に `tabindex="0"` を
 ///   ちょうど 1 つ）は、active な trigger（上記の通り disabled では
 ///   あり得ない）があればそれに `tabindex="0"` を与える。active がない
@@ -288,7 +281,7 @@ pub fn tabs_with_root_attrs<'a>(
     let aria_orientation_attr = aria_orientation(props.orientation);
 
     // 選択判定: value が一致する最初の item のみ active（先勝ち、fail-closed）。
-    // ただしその item が disabled の場合は「未選択」として扱う（レビュー指摘、PR #560）:
+    // ただしその item が disabled の場合は「未選択」として扱う:
     // disabled item を selected のまま active/aria-selected="true" にすると、パネルは
     // 表示され続けるのに roving tabindex="0" は別の非 disabled trigger へ移る
     // （selected-tab ↔ visible-panel ↔ tabbable-tab の対応が崩れ、Tab 移動で到達する
@@ -308,7 +301,7 @@ pub fn tabs_with_root_attrs<'a>(
     let mut list_children: Vec<Node> = Vec::with_capacity(items.len());
     let mut root_extra_children: Vec<Node> = Vec::with_capacity(items.len());
     // `value` の出現回数を追跡し、重複 `value` の 2 件目以降に一意化サフィックスを
-    // 付与するために使う（レビュー指摘、PR #560）。初回出現（0 件目）はサフィックス
+    // 付与するために使う。初回出現（0 件目）はサフィックス
     // なしのまま既存の `id` 形式（"{id}-trigger-{value}"）を維持し、後方互換を保つ。
     let mut value_occurrence: HashMap<&str, u32> = HashMap::with_capacity(items.len());
 
@@ -513,7 +506,7 @@ mod tests {
 
     #[test]
     fn selected_matching_disabled_item_is_treated_as_unselected() {
-        // props.selected が disabled item の value と一致するケース（PR #560 レビュー指摘）:
+        // props.selected が disabled item の value と一致するケース:
         // disabled item を active のままにすると、パネルは表示され続けるのに
         // tabindex="0" は別の trigger へ移り、selected-tab ↔ visible-panel ↔
         // tabbable-tab の対応が崩れる。そのため「未選択」（全 inactive・全 panel
@@ -623,7 +616,7 @@ mod tests {
 
     #[test]
     fn duplicate_value_gets_unique_ids_via_occurrence_suffix() {
-        // レビュー指摘（PR #560, Cursor Bugbot）: 重複 value を持つ TabItem が
+        // 重複 value を持つ TabItem が
         // 同一 id を生成すると aria-controls/aria-labelledby の参照先が曖昧になる。
         // 2 件目以降には出現順インデックスを付与して id を一意に保つ。
         let node = tabs(&props("t", "a"), vec![item("a", false), item("a", false)]);

@@ -1,4 +1,4 @@
-//! Toast（一時的な通知の queue 表示、イシュー #760、親トラッキング #520）。
+//! Toast（一時的な通知の queue 表示）。
 //!
 //! ark-ui の Toast（`.claude/skills/ark-ui/references/components/overlays/toast.md`）
 //! を参考に、group（live region）/ root（通知 1 件）/ title / description /
@@ -32,26 +32,26 @@
 //! # 参照突合（イシュー #1643）
 //!
 //! Zag.js `toast.connect.ts`/`toast-group.connect.ts`（ark-ui の実体）・
-//! Radix Primitives Toast・chakra-ui v3 Toast と突合した。anatomy（6 パート:
+//! Radix Primitives Toast・chakra-ui v3 Toast と突合している。anatomy（6 パート:
 //! group/root/title/description/action-trigger/close-trigger）はいずれの参照
-//! 軸とも増減なしで一致する。是正した差分は次の 4 点:
+//! 軸とも増減なしで一致する。参照軸に合わせた差分は次の 4 点:
 //!
-//! 1. **root に `data-state="open"` を追加**: Zag・Radix 双方が持つ。固定値
+//! 1. **root に `data-state="open"` を持つ**: Zag・Radix 双方が持つ。固定値
 //!    `"open"` のみ発行し、`"closed"`（exit 遷移用）は発行しない（[`root`] の
 //!    doc コメント参照）。
-//! 2. **root に `tabindex="0"` を追加**: Zag・Radix 双方が持つ。フォーカス
+//! 2. **root に `tabindex="0"` を持つ**: Zag・Radix 双方が持つ。フォーカス
 //!    可能性のみで、キー処理配線は伴わない（[`root`] の doc コメント参照）。
-//! 3. **group に `tabindex="-1"` を追加**: Zag group・Radix viewport 双方が
+//! 3. **group に `tabindex="-1"` を持つ**: Zag group・Radix viewport 双方が
 //!    持つ（[`group`] の doc コメント参照）。
-//! 4. **[`Toaster::view`] の group ラベルを [`DEFAULT_GROUP_LABEL`] に変更**:
-//!    従来 `aria-label=""` を出していた不具合を是正。
+//! 4. **[`Toaster::view`] の group ラベルは [`DEFAULT_GROUP_LABEL`]**:
+//!    `aria-label=""` は出さない。
 //!
 //! `fandhe-frontend-pre-styled-ui` の `action-trigger` に `data-disabled` を
-//! 発行するかは本イシューで**発行しないことを確定**した（Zag の
+//! 発行するかについては**発行しない**（Zag の
 //! `getActionTriggerProps` は `type="button"` のみを発行し、ネイティブ
 //! `disabled` 属性を呼び出し側 attrs 経由で渡す運用を維持する）。
 //!
-//! 意図的に参照軸へ合わせなかった点（差分メモ、イシュー #1643 コメント参照）:
+//! 意図的に参照軸へ合わせなかった点（差分メモ）:
 //!
 //! - Zag のスタック・遷移・一時停止系 `data-*`（`data-mounted`/`data-paused`/
 //!   `data-first`/`data-sibling`/`data-stack`/`data-overlap`）と Radix の
@@ -94,8 +94,7 @@
 //!   自動 dismiss と hover/focus による一時停止・exit 遷移用
 //!   `data-state="closed"` は、いずれも `fandhe-frontend-wasm-full` の
 //!   dispatch 配線（`MAPPING_TABLE` に toast 行なし）が無いためキーボード
-//!   操作の文書化対象に含めず、後続イシューのスコープとする（イシュー
-//!   #1643）。
+//!   操作の文書化対象に含めず、後続イシューのスコープとする。
 //!
 //! # セキュリティ不変条件
 //!
@@ -124,7 +123,7 @@ const ANATOMY: Anatomy = anatomy("toast");
 
 /// [`group`] が固定付与する予約キー。呼び出し側 `attrs` からのなりすまし・
 /// 重複出力を [`drop_reserved`] で除去する（`crate::breadcrumb::drop_reserved`
-/// と同型、イシュー #1643 Review 指摘）。
+/// と同型）。
 const GROUP_RESERVED: &[&str] = &["role", "aria-label", "data-placement", "tabindex"];
 
 /// [`root`] が固定付与する予約キー。
@@ -144,7 +143,7 @@ const ROOT_RESERVED: &[&str] = &[
 /// 後勝ちになる描画経路間の不一致）や状態属性のなりすましを許してしまう
 /// （`crate::dialog::drop_tabindex_attr`/`crate::breadcrumb::drop_reserved`
 /// と同型のパターン。クレート API 表面を増やさないため再利用せずここへ
-/// 複製する、イシュー #1643 Review 指摘）。
+/// 複製する）。
 fn drop_reserved<'a>(
     attrs: Vec<(&'a str, &'a str)>,
     reserved: &'static [&'static str],
@@ -158,7 +157,7 @@ fn drop_reserved<'a>(
 /// [`Toaster::default`] が使う既定の最大表示件数（ark-ui の例に倣う）。
 pub const DEFAULT_MAX: usize = 24;
 
-/// [`Toaster::view`] が使う既定の group ラベル（イシュー #1643）。
+/// [`Toaster::view`] が使う既定の group ラベル。
 ///
 /// Zag.js `toast-group.connect.ts` の既定ラベル（`"Notifications"`、
 /// hotkey・placement 埋め込み部分は本クレート未配線のため除く）に倣う。
@@ -296,7 +295,7 @@ pub struct ToastEntry {
 /// `role="region"` + `aria-label`（`label` は必須引数。[`crate::avatar::image`]
 /// の `alt` 必須化と同じアクセシビリティ担保方針）+ `data-placement` を付与する。
 ///
-/// `tabindex="-1"`（イシュー #1643）: Zag.js `toast-group.connect.ts` の
+/// `tabindex="-1"`: Zag.js `toast-group.connect.ts` の
 /// group・Radix Primitives Toast Viewport の双方がプログラム的フォーカス
 /// （ホットキーによるリージョンフォーカス）の受け皿として持つ属性。本クレート
 /// はホットキー（Zag の `Alt+T`・Radix の `F8`）を未配線のため実際にフォーカス
@@ -305,8 +304,8 @@ pub struct ToastEntry {
 ///
 /// 呼び出し側 `attrs` に本関数が固定付与する属性（`GROUP_RESERVED`:
 /// `role`/`aria-label`/`data-placement`/`tabindex`、大文字小文字を無視）が
-/// 含まれる場合は `drop_reserved` で除去してから合成する（Review 指摘、
-/// イシュー #1643。`crate::dialog::content` の `tabindex` ガード先例と
+/// 含まれる場合は `drop_reserved` で除去してから合成する
+/// （`crate::dialog::content` の `tabindex` ガードと
 /// 同じく、除去しないと SSR は同名属性を重複出力して無効な HTML になる）。
 #[must_use]
 pub fn group<'a>(
@@ -330,7 +329,7 @@ pub fn group<'a>(
 /// `role="status"` + `aria-atomic="true"` + `aria-live`（[`ToastStatus::aria_live_urgency`]）
 /// + `data-type`（ark-ui 準拠の status フック）を付与する。
 ///
-/// `data-state="open"` / `tabindex="0"`（イシュー #1643、参照突合で追加）:
+/// `data-state="open"` / `tabindex="0"`（参照突合）:
 /// Zag.js `toast.connect.ts` の root・Radix Primitives Toast Root の双方が
 /// 持つ属性。`data-state` は固定で `"open"` のみを発行する（`Toaster` には
 /// 閉鎖・退出中間状態が存在せず、描画された root は構造上つねに open のため、
@@ -339,13 +338,13 @@ pub fn group<'a>(
 /// アニメーション）実装後に語彙を拡張する事項であり、本モジュール冒頭の
 /// 「スコープ外」節を参照。`tabindex="0"` はキーボード利用者が Tab で通知本体
 /// （root → action-trigger → close-trigger の順）へ到達できるようにする静的
-/// 属性で、dialog（#1910）の content が `tabindex="-1"` を固定付与した先例と
+/// 属性で、dialog の content が `tabindex="-1"` を固定付与した先例と
 /// 同型（クリック/キー処理の配線を伴わない属性のみの付与）。
 ///
 /// 呼び出し側 `attrs` に本関数が固定付与する属性（`ROOT_RESERVED`:
 /// `role`/`aria-atomic`/`aria-live`/`data-type`/`data-state`/`tabindex`、
 /// 大文字小文字を無視）が含まれる場合は `drop_reserved` で除去してから
-/// 合成する（Review 指摘、イシュー #1643。[`group`] と同じガード）。
+/// 合成する（[`group`] と同じガード）。
 #[must_use]
 pub fn root<'a>(status: ToastStatus, attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
     let mut merged: Vec<(&'a str, &'a str)> = vec![
@@ -729,7 +728,7 @@ mod tests {
         // 呼び出し側 attrs に tabindex（大文字小文字違い含む）や role/
         // aria-label/data-placement を渡しても、固定値のみが 1 つずつ
         // 出力される（`crate::dialog::content` の tabindex ガード先例と
-        // 同型、イシュー #1643 Review 指摘）。
+        // 同型）。
         let rendered = render(&group(
             ToastPlacement::TopStart,
             "Notifications",
@@ -758,7 +757,7 @@ mod tests {
     fn root_drops_caller_tabindex_and_data_state_to_keep_fixed_values() {
         // 呼び出し側 attrs に tabindex（大文字小文字違い含む）や
         // data-state（なりすまし "closed"）を渡しても、固定値のみが
-        // 1 つずつ出力される（イシュー #1643 Review 指摘）。
+        // 1 つずつ出力される。
         let rendered = render(&root(
             ToastStatus::Success,
             vec![
@@ -779,7 +778,7 @@ mod tests {
         assert!(!rendered.contains(r#"role="alert""#));
     }
 
-    /// 参照突合（イシュー #1643）で意図的に不採用と確定した属性が root/
+    /// 参照突合で意図的に不採用とした属性が root/
     /// action-trigger のいずれからも出力されないことを固定する（Zag の
     /// スタック/一時停止系 `data-*`・Radix のスワイプ系 `data-*`・
     /// action-trigger の `data-disabled`）。§3.25 規則 2 の非採用境界を
@@ -1021,8 +1020,8 @@ mod tests {
         assert!(rendered.contains(r#"data-part="group""#));
     }
 
-    /// イシュー #1643 是正: `Toaster::view` が `aria-label=""` を出していた
-    /// 不具合が [`DEFAULT_GROUP_LABEL`] で解消されていることを固定する。
+    /// `Toaster::view` が `aria-label=""` を出さず
+    /// [`DEFAULT_GROUP_LABEL`] を使うことを固定する。
     #[test]
     fn toaster_view_group_uses_default_label() {
         let rendered = render(&Toaster::default().view());

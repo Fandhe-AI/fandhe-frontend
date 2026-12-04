@@ -1,4 +1,4 @@
-//! TagsInput（タグ配列入力）headless コンポーネント（イシュー #744、親 #736/#726）。
+//! TagsInput（タグ配列入力）headless コンポーネント。
 //!
 //! ark-ui の TagsInput
 //!（`.claude/skills/ark-ui/references/components/form/tags-input.md`）を
@@ -31,54 +31,49 @@
 //! CSR/hydration は [`TagsInput`] を経由し、dispatch（`"add"`/`"remove"`/
 //! `"clear"`/`"edit-start"`/`"edit-submit"`/`"edit-cancel"`/`"highlight-prev"`/
 //! `"highlight-next"`/`"highlight-clear"`/`"delete-highlighted"`/
-//! `"backspace"`）で状態遷移する。`fandhe-frontend-pre-styled-ui`（#744〜）が
+//! `"backspace"`）で状態遷移する。`fandhe-frontend-pre-styled-ui` が
 //! 本モジュールを呼んでスタイル済み TagsInput を組み立てる想定である。
 //!
 //! # 参照突合（イシュー #1623）
 //!
 //! Zag.js `tags-input.connect.ts`（ark-ui 基盤）・ark-ui 公式 Data
-//! Attributes / Keyboard Support 表と突合し、以下を是正した:
+//! Attributes / Keyboard Support 表と突合し、以下を備える:
 //!
 //! - [`TagsInputProps`]（`disabled`/`readonly`/`invalid`/`required`）を
-//!   新設し、[`root`]/[`label`]/[`control`]/[`input`]/[`clear_trigger`]/
+//!   [`root`]/[`label`]/[`control`]/[`input`]/[`clear_trigger`]/
 //!   [`hidden_input`] へ `data-disabled`/`data-invalid`/`data-readonly`
-//!   （[`label`] にはさらに `data-required`）を反映した（旧実装は
-//!   `data-disabled` のみ）。[`input`] はネイティブ `readonly` も追加し、
-//!   `autocomplete="off"`/`autocorrect="off"`/`autocapitalize="none"`/
-//!   `enterkeyhint="done"` を固定付与した（[`crate::number_input`]（#1613）
-//!   と同種の固定属性）。
+//!   （[`label`] にはさらに `data-required`）として反映する。[`input`] は
+//!   ネイティブ `readonly` も持ち、`autocomplete="off"`/`autocorrect="off"`/
+//!   `autocapitalize="none"`/`enterkeyhint="done"` を固定付与する
+//!   （[`crate::number_input`] と同種の固定属性）。
 //! - タグ 1 個分の状態束 [`TagItem`]（`value`/`disabled`/`editing`/
-//!   `highlighted`）を新設し、[`item`]/[`item_preview`]/[`item_text`]/
-//!   [`item_input`]/[`item_delete_trigger`] の引数を統一した。
-//!   [`item`] に `data-value`（タグ文字列）を追加し、[`item_preview`] に
-//!   `value`/`disabled`（旧実装は `highlighted` のみ）を追加し、
-//!   [`item_text`] に `disabled`/`highlighted` を追加し、[`item_input`] に
-//!   `hidden`（非編集時）/`disabled` を追加し、[`item_delete_trigger`] に
-//!   `highlighted` を追加して `aria-label` を zag 既定訳
-//!   `"Delete tag {value}"` へ揃えた（旧実装は `"Delete {tag}"`）。
-//!   当初 [`item_input`]/[`item_delete_trigger`] へ ark-ui 公式表どおりの
-//!   `tabindex="-1"` も固定付与したが、対応する矢印キー操作・編集開始時の
-//!   フォーカス配線（DOM 配線、下記スコープ外節）が未実装のまま固定すると
-//!   従来 Tab で到達できていた削除ボタン・編集欄がキーボード操作不能に
-//!   なる回帰であったため撤回した（codex-review 指摘、#1623）。DOM 配線が
-//!   実装されるまでは `tabindex` を固定付与せず既定の Tab 到達性を
-//!   維持する。
+//!   `highlighted`）で [`item`]/[`item_preview`]/[`item_text`]/
+//!   [`item_input`]/[`item_delete_trigger`] の引数を統一する。
+//!   [`item`] は `data-value`（タグ文字列）、[`item_preview`] は
+//!   `value`/`disabled`、[`item_text`] は `disabled`/`highlighted`、
+//!   [`item_input`] は `hidden`（非編集時）/`disabled`、
+//!   [`item_delete_trigger`] は `highlighted` を持ち、`aria-label` は zag
+//!   既定訳 `"Delete tag {value}"` である。[`item_input`]/
+//!   [`item_delete_trigger`] へは ark-ui 公式表の `tabindex="-1"` を固定付与
+//!   しない: 対応する矢印キー操作・編集開始時のフォーカス配線（DOM 配線、
+//!   下記スコープ外節）が未実装のまま固定すると、Tab で到達できる削除
+//!   ボタン・編集欄がキーボード操作不能になるため、DOM 配線が実装される
+//!   までは既定の Tab 到達性を維持する。
 //! - **`role="listbox"`/`aria-orientation`（[`control`]）と
-//!   `role="option"`/`aria-selected`（[`item_preview`]）を撤去した**（元は
-//!   #744 本文の指定で付与していたが、zag/ark の control・item-preview は
-//!   いずれも `role` を持たない。`role="listbox"` の許容子は
-//!   `option`/`group` のみだが `control` は `<input type="text">` を
-//!   内包しており content model 違反であり、`item_preview` へ
-//!   `aria-selected="true"` を固定付与するのも「選択」意味論の誤用
-//!   だった）。アクセシブルネームは [`label`] の `for`（呼び出し側 `attrs`）
-//!   → [`input`] の関連付けで担う（ark の `htmlFor` と同型）。これに伴い
-//!   [`control`] は `aria_label` 引数を廃した。
-//! - 状態機械へ `highlighted: Option<usize>`（ephemeral、hydration では
-//!   運ばない）を追加し、[`TagsInputAction::HighlightPrev`]/
+//!   `role="option"`/`aria-selected`（[`item_preview`]）を持たない**
+//!   （zag/ark の control・item-preview はいずれも `role` を持たない。
+//!   `role="listbox"` の許容子は `option`/`group` のみだが `control` は
+//!   `<input type="text">` を内包しており content model 違反であり、
+//!   `item_preview` へ `aria-selected="true"` を固定付与するのも「選択」
+//!   意味論の誤用になる）。アクセシブルネームは [`label`] の `for`
+//!   （呼び出し側 `attrs`）→ [`input`] の関連付けで担う（ark の `htmlFor`
+//!   と同型）。そのため [`control`] は `aria_label` 引数を持たない。
+//! - 状態機械は `highlighted: Option<usize>`（ephemeral、hydration では
+//!   運ばない）を持ち、[`TagsInputAction::HighlightPrev`]/
 //!   [`TagsInputAction::HighlightNext`]/[`TagsInputAction::ClearHighlight`]/
 //!   [`TagsInputAction::DeleteHighlighted`]/[`TagsInputAction::Backspace`]
 //!   （dispatch トークン `"highlight-prev"`/`"highlight-next"`/
-//!   `"highlight-clear"`/`"delete-highlighted"`/`"backspace"`）を新設した
+//!   `"highlight-clear"`/`"delete-highlighted"`/`"backspace"`）を備える
 //!   （ark-ui Keyboard Support 表の ArrowLeft/ArrowRight/Escape/Delete/
 //!   Backspace 相当）。**DOM 配線（keydown ハンドラ・caret 位置判定）は
 //!   `fandhe-frontend-wasm-full` の別イシュー（下記スコープ外節）であり、
@@ -97,8 +92,7 @@
 //! - `readonly` の DOM 表現は zag（`control` の `tabindex="0"` 維持 +
 //!   `input` へネイティブ `disabled`）と異なり、`input` へネイティブ
 //!   `readonly` を採用する（`crate::pin_input`/`crate::password_input`/
-//!   `crate::file_upload` の直近精査（#1615/#1614/#1609）と同じ規約への
-//!   リポ内一貫性を優先した判断）。
+//!   `crate::file_upload` と同じ規約へのリポ内一貫性を優先した判断）。
 //! - `maxLength`（タグ文字数上限）・`validate` コールバック・`delimiter`/
 //!   `addOnPaste`/`blurBehavior`/`allowOverflow`/`autoFocus`/`dir` は
 //!   アプリロジック・クライアント配線の関心（下記スコープ外節、
@@ -122,9 +116,8 @@
 //! `aria-atomic="true"` 固定、[`crate::toast::root`] と同じ 3 点セット）。
 //! 緊急度は常に `polite` 固定で引数を取らない（安全側の判断、
 //! [`crate::combobox::live_region`] と同じ設計）。配置は [`root`] 直下を
-//! 推奨する（当初は [`control`] の `role="listbox"` 配下との子ロール衝突を
-//! 避けるため「[`control`] の兄弟」に限定していたが、#1623 で
-//! `role="listbox"` を撤去したためこの制約は解消した）。
+//! 推奨する（[`control`] は `role="listbox"` を持たないため、子ロール衝突を
+//! 避けて「[`control`] の兄弟」に限る制約は無い）。
 //! [`crate::visually_hidden::root`] への委譲はせず、視覚的に隠す CSS は
 //! 呼び出し側または `fandhe-frontend-pre-styled-ui` の責務とする。通知
 //! 文言は `children` として呼び出し側が渡し、タグ数整形ヘルパは提供しない
@@ -158,7 +151,7 @@
 //!   [`TagsInputAction::Add`] の空文字列・重複（完全一致）・カンマ含有・
 //!   max 到達は no-op、[`TagsInputAction::EditSubmit`] の空文字列・他タグ
 //!   との重複・カンマ含有は編集を確定せず元値を維持する）。**カンマ禁止の
-//!   理由（Cursor Bugbot 指摘 #744 review comment 3639762375）**:
+//!   理由**:
 //!   [`TagsInput::value`]/[`TagsInput::hidden_input`] はフォーム送信値として
 //!   タグ列を単純にカンマ結合する（区切り文字自体をエスケープしない）。
 //!   タグ文字列がカンマを含むことを許すと `["foo,bar"]` と `["foo", "bar"]`
@@ -168,9 +161,8 @@
 //!   [`Hydrate::from_hydration_attrs`] のすべての入口で拒否する（hydration の
 //!   内部搬送自体は [`fandhe_frontend_interactive::codec::encode_list`] が
 //!   カンマと無関係の区切り文字で安全に行うが、復元後の値がカンマ結合値へ
-//!   還元される契約のため入口で一貫して拒否する）。**空タグ拒否の理由
-//!   （Cursor Bugbot 指摘 #744 review comment、BUGBOT_BUG_ID:
-//!   83d9064b-d1f4-4f7c-9b06-26f3dcc21235）**: [`TagsInputAction::Add`]/
+//!   還元される契約のため入口で一貫して拒否する）。**空タグ拒否の理由**:
+//!   [`TagsInputAction::Add`]/
 //!   [`TagsInputAction::EditSubmit`] は空文字列タグを拒否するが、
 //!   [`TagsInput::new`]/[`Hydrate::from_hydration_attrs`] だけがこれを許すと
 //!   空タグ列（`vec![]`）と単一の空文字列タグ（`vec![""]`）が
@@ -207,7 +199,7 @@ fn data_editing(editing: bool) -> Option<(&'static str, &'static str)> {
 }
 
 /// TagsInput の disabled/invalid/readonly/required 状態束（ark-ui/zag
-/// Data Attributes 表との突合、イシュー #1623）。root/label/control/input/
+/// Data Attributes 表との突合）。root/label/control/input/
 /// clear-trigger/hidden-input の全パーツへ [`data_disabled`]/
 /// [`data_invalid`]/[`data_readonly`] を一律付与し、[`label`] にのみ
 /// [`data_required`] を追加で付与するために使う
@@ -337,8 +329,7 @@ pub fn control<'a>(
 /// タグ 1 個分の状態束（[`item`]/[`item_preview`]/[`item_text`]/
 /// [`item_input`]/[`item_delete_trigger`] が共有する）。独立した `bool`
 /// 引数のままだと clippy `too_many_arguments` を超えやすいため、
-/// [`crate::rating_group::RatingItemFlags`] と同型の薄い構造体としてまとめる
-/// （イシュー #1623）。
+/// [`crate::rating_group::RatingItemFlags`] と同型の薄い構造体としてまとめる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TagItem<'a> {
     /// タグ文字列そのもの（ユーザー入力、REQ-1 の重点対象）。
@@ -368,7 +359,7 @@ pub fn item<'a>(item: &TagItem<'a>, attrs: Vec<(&'a str, &'a str)>, children: Ve
 /// ItemPreview パーツ（`div`）。表示モードのタグチップ本体。編集中は
 /// `hidden` 存在属性を出力する（zag と同じく、編集中は [`item_input`] を
 /// 表示し本パーツを隠す）。`role` は持たない（モジュール doc「参照突合」
-/// 節参照。旧実装の `role="option"` + `aria-selected="true"` 固定は撤去）。
+/// 節参照）。
 #[must_use]
 pub fn item_preview<'a>(
     item: &TagItem<'a>,
@@ -405,10 +396,9 @@ pub fn item_text<'a>(
 /// ItemInput パーツ（`input`）。タグ編集モード時のネイティブ入力欄。
 /// `value` は編集中の暫定値（動的だが `render()` の既定エスケープ経由）。
 /// 非編集時は `hidden` 存在属性を出力する。`tabindex` は固定付与しない
-/// （codex-review 指摘: 矢印キー操作・編集開始時のフォーカス配線が
-/// 未実装の状態で `tabindex="-1"` を固定すると、従来 Tab で到達できていた
-/// 編集欄がキーボード操作不能になる。DOM 配線を実装するまでは既定の
-/// Tab 到達性を維持する）。`item.disabled` はネイティブ `disabled` +
+/// （矢印キー操作・編集開始時のフォーカス配線が未実装の状態で
+/// `tabindex="-1"` を固定すると、Tab で到達できる編集欄がキーボード操作不能に
+/// なる。DOM 配線を実装するまでは既定の Tab 到達性を維持する）。`item.disabled` はネイティブ `disabled` +
 /// `data-disabled` へ反映する。
 #[must_use]
 pub fn item_input<'a>(item: &TagItem<'a>, value: &'a str, attrs: Vec<(&'a str, &'a str)>) -> Node {
@@ -428,14 +418,13 @@ pub fn item_input<'a>(item: &TagItem<'a>, value: &'a str, attrs: Vec<(&'a str, &
 /// ItemDeleteTrigger パーツ（`button`）。当該タグを削除する操作。
 /// `aria-label` は `format!` で組み立てた「Delete tag {value}」（zag 既定訳、
 /// 動的値だが `render()` の既定エスケープを経由するため注入経路には
-/// ならない）。`tabindex` は固定付与しない（codex-review 指摘: ark-ui
+/// ならない）。`tabindex` は固定付与しない（ark-ui
 /// 公式 Data Attributes/Keyboard Support 表は `tabindex="-1"` + 矢印キー
 /// 配線の契約だが、矢印キー操作の DOM 配線が未実装の状態で固定すると
-/// 従来 Tab で到達できていた削除ボタンがキーボード操作不能になる。DOM
+/// Tab で到達できる削除ボタンがキーボード操作不能になる。DOM
 /// 配線を実装するまでは既定の Tab 到達性を維持する）。[`clear_trigger`]
 /// 等の他 trigger パーツと同様に `children` を受け取り、呼び出し側が ×
-/// アイコン・視覚ラベルを描画できる（Cursor Bugbot 指摘 #744 review
-/// comment 3639762362）。`aria-label` は children の有無に関わらず常に
+/// アイコン・視覚ラベルを描画できる。`aria-label` は children の有無に関わらず常に
 /// 付与する。
 #[must_use]
 pub fn item_delete_trigger<'a>(
@@ -761,9 +750,8 @@ impl TagsInput {
         children: Vec<Node>,
     ) -> Node {
         // max 到達時は input と同じく control にも data-invalid を反映する
-        // （codex-review 指摘: 上限到達時に input だけが invalid になり
-        // control の枠線表示等に反映されなかった、Cursor Bugbot 同一指摘
-        // "Control omits at-max invalid state"）。TagsInputProps は Copy
+        // （上限到達時に input だけが invalid になり control の枠線表示等に
+        // 反映されないのを防ぐ）。TagsInputProps は Copy
         // のため呼び出し元の props を書き換えず、invalid のみ合成した
         // ローカルコピーを free function control() へ渡す。
         let effective_props = TagsInputProps {
@@ -1237,7 +1225,7 @@ mod tests {
 
     #[test]
     fn control_no_longer_outputs_listbox_role() {
-        // #1623: zag/ark の control は role を持たない
+        // zag/ark の control は role を持たない
         // （モジュール doc「参照突合」節参照）。
         let html = render(&control(&TagsInputProps::default(), vec![], vec![]));
         assert!(html.contains(r#"data-scope="tags-input""#));
@@ -1275,7 +1263,7 @@ mod tests {
 
     #[test]
     fn item_preview_no_longer_outputs_option_role_or_aria_selected() {
-        // #1623: 旧実装の role="option" + aria-selected="true" 固定は撤去
+        // role="option" + aria-selected="true" は固定付与しない
         // （モジュール doc「参照突合」節参照）。
         let html = render(&item_preview(&tag_item("rust"), vec![], vec![]));
         assert!(html.contains(r#"data-part="item-preview""#));
@@ -1315,7 +1303,7 @@ mod tests {
         assert!(html.contains(r#"data-part="item-input""#));
         assert!(html.contains(r#"type="text""#));
         assert!(html.contains(r#"value="editing-value""#));
-        // #1623 codex-review: 矢印キー配線・編集開始時フォーカス配線が
+        // 矢印キー配線・編集開始時フォーカス配線が
         // 未実装のため tabindex="-1" は固定付与しない（既定 Tab 到達性を
         // 維持する）。
         assert!(!html.contains("tabindex"));
@@ -1334,7 +1322,7 @@ mod tests {
         assert!(html.contains(r#"data-part="item-delete-trigger""#));
         assert!(html.contains(r#"type="button""#));
         assert!(html.contains(r#"aria-label="Delete tag rust""#));
-        // #1623 codex-review: 矢印キー配線が未実装のため tabindex="-1" は
+        // 矢印キー配線が未実装のため tabindex="-1" は
         // 固定付与しない（既定 Tab 到達性を維持する）。
         assert!(!html.contains("tabindex"));
         assert!(!html.contains("disabled"));
@@ -1536,8 +1524,7 @@ mod tests {
     #[test]
     fn new_drops_initial_tags_containing_comma() {
         // カンマを含むタグは value()/hidden_input のカンマ結合値を曖昧にする
-        // ため、構築時点で除外する（モジュール doc「カンマ禁止の理由」節、
-        // Cursor Bugbot 指摘 #744 review comment 3639762375）。
+        // ため、構築時点で除外する（モジュール doc「カンマ禁止の理由」節）。
         let t = TagsInput::new(tags(&["a", "b,c", "d"]), None);
         assert_eq!(t.tags(), &tags(&["a", "d"]));
     }
@@ -1547,8 +1534,7 @@ mod tests {
         // 空文字列タグを許すと空タグ列と単一の空文字列タグが value()/
         // hidden_input を通じて同一の "" へ縮退し、フォーム送信値の
         // ラウンドトリップが曖昧になる（モジュール doc「空タグ拒否の理由」
-        // 節、Cursor Bugbot 指摘 #744、BUGBOT_BUG_ID:
-        // 83d9064b-d1f4-4f7c-9b06-26f3dcc21235）。Add/EditSubmit と同じ基準を
+        // 節）。Add/EditSubmit と同じ基準を
         // コンストラクタでも一貫適用することを固定する。
         let t = TagsInput::new(tags(&["a", "", "d"]), None);
         assert_eq!(t.tags(), &tags(&["a", "d"]));
@@ -1557,8 +1543,7 @@ mod tests {
     #[test]
     fn new_with_only_empty_string_tag_does_not_serialize_as_ambiguous_empty_value() {
         // 単一の空文字列タグだけを渡した場合、空タグ列と value() が区別
-        // できなくなる縮退を防ぐ（BUGBOT_BUG_ID:
-        // 83d9064b-d1f4-4f7c-9b06-26f3dcc21235）。
+        // できなくなる縮退を防ぐ。
         let t = TagsInput::new(tags(&[""]), None);
         assert!(t.is_empty());
         assert_eq!(t.value(), "");
@@ -1598,8 +1583,7 @@ mod tests {
     #[test]
     fn add_action_rejects_tag_containing_comma_as_no_op() {
         // カンマを含むタグを許すと value()/hidden_input のカンマ結合値が
-        // 曖昧になる（モジュール doc「カンマ禁止の理由」節、Cursor Bugbot
-        // 指摘 #744 review comment 3639762375）。
+        // 曖昧になる（モジュール doc「カンマ禁止の理由」節）。
         let mut t = TagsInput::default();
         assert!(dispatch(&mut t, "add", "foo,bar"));
         assert!(t.is_empty());
@@ -1894,8 +1878,7 @@ mod tests {
     fn from_hydration_attrs_tag_containing_comma_does_not_panic() {
         // 改ざんされた data-hydrate-tags がカンマを含むタグを運んできても、
         // value()/hidden_input のカンマ結合値が曖昧になる復元を許さない
-        // （fail-closed、モジュール doc「カンマ禁止の理由」節、Cursor Bugbot
-        // 指摘 #744 review comment 3639762375）。
+        // （fail-closed、モジュール doc「カンマ禁止の理由」節）。
         let attrs = vec![
             ("data-hydrate-max".to_string(), "none".to_string()),
             (
@@ -1911,9 +1894,7 @@ mod tests {
     fn from_hydration_attrs_empty_string_tag_does_not_panic() {
         // 改ざんされた data-hydrate-tags が空文字列タグを運んできても、
         // value()/hidden_input を通じて空タグ列と縮退して区別できなくなる
-        // 復元を許さない（fail-closed、モジュール doc「空タグ拒否の理由」節、
-        // Cursor Bugbot 指摘 #744、BUGBOT_BUG_ID:
-        // 83d9064b-d1f4-4f7c-9b06-26f3dcc21235）。
+        // 復元を許さない（fail-closed、モジュール doc「空タグ拒否の理由」節）。
         let attrs = vec![
             ("data-hydrate-max".to_string(), "none".to_string()),
             (
