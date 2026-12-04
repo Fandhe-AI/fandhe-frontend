@@ -188,7 +188,7 @@ fn nested_list_composed_via_div_stays_within_a_single_item_and_ordinal() {
 
 #[test]
 fn unordered_marker_aligns_to_first_line_not_whole_item_center() {
-    // Cursor Bugbot 指摘（イシュー #2717 レビュー）: `align-self: center` は
+    // `align-self: center` は
     // 項目全体（入れ子ブロックや複数行 `Node` を含む高さ）の縦中央に
     // マーカーを置いてしまい、複数行項目では行頭からズレる。マーカーを
     // 先頭行に揃えるため `align-self: flex-start` + 先頭行の中央へ寄せる
@@ -215,7 +215,7 @@ fn unordered_marker_aligns_to_first_line_not_whole_item_center() {
 
 #[test]
 fn ordered_marker_resets_margin_top_and_does_not_inherit_unordered_offset() {
-    // Cursor Bugbot 指摘（イシュー #2717 レビュー、Medium）: 箇条書き用
+    // 箇条書き用
     // `.fw-wire-list > .fw-wire-list-item::before { margin-top: ... }` は
     // `.fw-wire-list-ordered` 修飾がついた要素にもカスケードで適用され
     // （番号付き側のセレクタが `margin-top` を宣言しなければ上書きされず

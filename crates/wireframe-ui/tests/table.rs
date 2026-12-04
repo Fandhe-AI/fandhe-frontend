@@ -163,7 +163,7 @@ fn output_has_no_interactive_semantics_or_style() {
 
 #[test]
 fn headerless_table_body_first_row_removes_double_top_border() {
-    // Cursor Bugbot（Low）/ codex-review P2 の指摘: headers が空だと
+    // headers が空だと
     // `.fw-wire-table-row` の上罫線がルート外枠と二重になっていた。
     // `.fw-wire-table-body:first-child .fw-wire-table-row:first-child`
     // で headerless 時のみ body の先頭行の上罫線を除去し、ヘッダーありの

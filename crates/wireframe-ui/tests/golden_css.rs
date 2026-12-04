@@ -1,19 +1,13 @@
 //! wireframe-ui の全 golden CSS を「値ベースの全単射検証」で固定する
 //! 単一の integration test crate。
 //!
-//! かつての `golden_coverage.rs` はソーステキストを走査するヒューリス
-//! ティック（`assert_eq!` 呼び出しの構文的抽出）でカバレッジを判定して
-//! いたが、コメント・文字列リテラル中に `assert_eq!(...)` らしき文字列
-//! を書くだけでカバー済みと誤判定される迂回が、方式を強化するたびに
-//! 繰り返し指摘された（イシュー #2666 codex-review、4 ラウンド）。
-//!
 //! 本モジュールはソース走査を一切行わない。各エントリの `actual` は
 //! `fandhe_frontend_wireframe_ui::<mod>::<CONST>`（または `PARTS` を
 //! 経由しない基盤生成関数）への通常の Rust 参照であり、コンパイラが
 //! 名前解決する。存在しないシンボルへの参照やコメント中の偽装では
 //! 成立し得ず、テキストパーサのヒューリスティックに依存しない。
 //!
-//! 検証する不変条件（イシュー #2666 の要求どおり）:
+//! 検証する不変条件:
 //!
 //! 1. 各エントリで `actual`（実装が返す実際の CSS）と `expected`
 //!    （`tests/golden/<part>.rs` の独立した期待値リテラル）がバイト
@@ -23,8 +17,8 @@
 //!    （[`parts_values_and_in_parts_golden_actuals_are_the_same_multiset`]）。
 //!    これにより「`PARTS` に登録されているのに golden が無い」
 //!    （newly added part の golden 追加漏れ）と「golden はあるが
-//!    `PARTS` に対応する要素が無い」の両方向を検知する（要求の (2)(3)
-//!    を 1 つの多重集合比較として同時に満たす）。
+//!    `PARTS` に対応する要素が無い」の両方向を検知する（1 つの多重集合
+//!    比較として同時に満たす）。
 //! 3. `wireframe_css()` の連結順契約は既存の `wireframe_css_assembly.rs`
 //!    が独立に検証する（本ファイルでは扱わない、変更なし）。
 //!
@@ -483,9 +477,8 @@ fn parts_values_and_in_parts_golden_actuals_are_the_same_multiset() {
 // 「golden ファイル側で実装定数を再エクスポートするだけの別名」
 // （`const EXPECTED_CSS: &str = fandhe_frontend_wireframe_ui::button::
 // BUTTON_CSS;` のような、`expected` が独立した文字列リテラルではなく
-// 実装定数への単なる参照になっている迂回）を `ptr::eq` で検出する案を
-// 実装・実測したが、**採用を見送った**（コーディネータ指示に基づく
-// 明記）。
+// 実装定数への単なる参照になっている迂回）を `ptr::eq` で検出する案は
+// **採用を見送った**。
 //
 // 実測（本ファイルの初期実装時点、49 部品 + 基盤 1 件の全 `in_parts`
 // エントリで検証）の結果、`tests/golden/<part>.rs` の独立した文字列
@@ -504,9 +497,9 @@ fn parts_values_and_in_parts_golden_actuals_are_the_same_multiset() {
 // `expected` を必ず 2 つの異なる Rust アイテム（実装クレート側の
 // `pub const` とテスト側 `tests/golden/<part>.rs` の `pub const`）から
 // 独立に取得する本ファイルの構造そのものによって、`assert_eq!(X, X)`
-// のような**式レベルの**自己比較（旧 `golden_coverage.rs` が対象と
-// していた迂回）は既に構造的に成立しない。golden ファイル側が実装定数
-// への `use` 再エクスポートを書く残余リスクはコードレビューに委ねる
+// のような**式レベルの**自己比較は既に構造的に成立しない。golden
+// ファイル側が実装定数への `use` 再エクスポートを書く残余リスクは
+// コードレビューに委ねる
 // （`tests/golden/<part>.rs` は `pub const EXPECTED_CSS: &str = r#"..."#;`
 // 1 行のみを持つ規約とし、`use fandhe_frontend_wireframe_ui` 等の import
 // を書かないことを更新手順書で明示する）。

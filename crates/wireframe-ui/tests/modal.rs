@@ -39,7 +39,7 @@ fn renders_root_class_for_every_size() {
 
 #[test]
 fn root_class_is_modal_specific_and_does_not_leak_shared_size_class() {
-    // コードレビュー指摘（イシュー #2645）: 共有 `fw-wire-size-*` class を
+    // 共有 `fw-wire-size-*` class を
     // ルートへ付けると `--fw-wire-font-size` がパネル・タイトル・
     // `body`/`actions` スロットへ暗黙に継承されてしまう
     // （`crate::frame`/`crate::stack` が同種の問題を先に回避した前例と
@@ -184,7 +184,7 @@ fn modal_css_declares_expected_selectors_with_fw_wire_prefix_only_and_no_fixed_p
     assert!(!css.contains("position: absolute"));
     assert!(!css.contains("z-index"));
 
-    // コードレビュー指摘（イシュー #2645）: `.fw-wire-modal-panel` は
+    // `.fw-wire-modal-panel` は
     // 共有 `--fw-wire-font-size` を参照しない（パネル・スロットへの
     // タイポグラフィ暗黙継承を避ける、`MODAL_CSS` doc 参照）。
     assert!(!css.contains("fw-wire-font-size"));

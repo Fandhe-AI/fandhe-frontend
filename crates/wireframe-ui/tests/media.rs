@@ -99,7 +99,7 @@ fn output_has_no_interactive_semantics_style_or_media_elements() {
 /// 等の他スロット部品と同じ、rustdoc に明記した既知の限界）。ただし
 /// `on*` イベントハンドラ属性だけは content の出所によらず core の
 /// `render()` が構造的に出力を拒否する（不変条件 9）ことを、部品側の
-/// 追加対策なしに固定する回帰テスト（codex-review PR #2718 指摘対応）。
+/// 追加対策なしに固定する回帰テスト。
 #[test]
 fn content_slot_event_handler_attributes_are_stripped_by_core_structurally() {
     let malicious = el_owned(
@@ -191,7 +191,7 @@ fn media_css_selectors_use_fw_wire_prefix_and_reference_tokens_not_literals() {
     }
 }
 
-/// codex-review PR #2718 P1 指摘対応の回帰テスト:
+/// 回帰テスト:
 /// `.fw-wire-media .fw-wire-icon-glyph`（および disc パート）は
 /// `--fw-wire-control-size` を直接参照せず、ルート `.fw-wire-media` 上で
 /// 一度だけ確定させた `--fw-wire-media-control-size` のみを参照する。

@@ -178,7 +178,6 @@ fn tabs_css_declares_expected_selectors_with_fw_wire_prefix_only() {
 
 #[test]
 fn tabs_css_vertical_shrinks_to_content_width() {
-    // レビュー指摘（Cursor Bugbot, crates/wireframe-ui/src/tabs.rs#L78-L83）:
     // 縦向き tabs は display: flex（ブロックレベル）のまま align-self:
     // flex-start だけを持つと、親が flex/grid コンテナでない既定のブロック
     // 文脈（/wireframes/tabs/ デモ含む）では効果がなく全幅に伸びる。
