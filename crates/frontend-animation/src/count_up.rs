@@ -41,15 +41,14 @@ pub struct NumberText {
     /// [`render`](Self::render) が `value` を [`Self::value`] と完全一致で
     /// 受け取った（= 補間の最終フレーム）際、f64 変換の丸め・精度損失
     /// （例: `9007199254740993` は f64 で表現できない）を経由せず、この
-    /// 元テキストをそのまま返すために保持する（PR #2580 codex-review P1
-    /// 指摘の是正）。
+    /// 元テキストをそのまま返すために保持する。
     source: String,
     prefix: String,
     suffix: String,
     /// 元テキストが明示的な正符号 `+` を持つ（符号表示モード）。
     /// [`render`](Self::render) は正のとき `+`、負のとき `-` を付け、
-    /// `+-` を生成しない（PR #2580 codex-review P1 指摘: `+` を prefix と
-    /// して保存すると負の途中値が `+-100` と描画されていた）。
+    /// `+-` を生成しない（`+` を prefix として保存すると負の途中値が
+    /// `+-100` と描画されるため）。
     explicit_plus: bool,
     group_sep: Option<char>,
     decimal_sep: Option<char>,
@@ -66,7 +65,7 @@ fn is_sep(c: char) -> bool {
 
 /// 小数点区切りとして解釈し得る文字（`.`/`,` のみ。空白・`_` を小数点と
 /// みなすと `"12 34"` が 12.34 と解釈され途中値が `"6 17"` のように描画
-/// される、PR #2580 codex-review P1 指摘）。
+/// される）。
 fn is_decimal_candidate(c: char) -> bool {
     matches!(c, ',' | '.')
 }
@@ -77,8 +76,7 @@ fn is_decimal_candidate(c: char) -> bool {
 /// より、[`NumberText::render`] の `value * scale`（最大 `MAX_ABS_VALUE ×
 /// 10^MAX_DECIMALS`）と `Interpolate<f64>` の差分 `other - self`（最大
 /// `2 × MAX_ABS_VALUE`、逆符号の巨大値どうしの再補間）がいずれも有限に
-/// 収まる（PR #2580 codex-review P1 指摘 2 件の是正。`tests::
-/// bounds_keep_scaling_and_interpolation_finite` が固定する）。
+/// 収まる（`tests::bounds_keep_scaling_and_interpolation_finite` が固定する）。
 pub const MAX_ABS_VALUE: f64 = 9_007_199_254_740_992.0;
 
 /// [`MAX_ABS_VALUE`] の十進表記（整数部の桁列との辞書順比較に使う。f64 へ
@@ -86,8 +84,7 @@ pub const MAX_ABS_VALUE: f64 = 9_007_199_254_740_992.0;
 /// すり抜けるため、文字列のまま比較する）。
 const MAX_ABS_VALUE_DIGITS: &str = "9007199254740992";
 
-/// [`NumberText::parse`] が受理する小数桁数の上限（PR #2580 レビュー
-/// 是正・codex-review P1 指摘）。
+/// [`NumberText::parse`] が受理する小数桁数の上限。
 ///
 /// [`NumberText::render`] は `10f64.powi(self.decimals as i32)` で桁数を
 /// スケール係数へ変換するため、桁数が大きすぎる（例: `10f64.powi(309)`）
@@ -175,7 +172,7 @@ impl NumberText {
         // 地の文の句読点ではなく数値スパンの先頭小数点（例 ".5"/"-.5"/
         // "$.99"）とみなせる。空白・'_' は桁区切りとしての意味しか持たず
         // 小数点候補には含めない（`"No. 5"` のような地の文を誤って数値へ
-        // 取り込まないため）。PR #2580 レビュー是正（Bugbot Medium 指摘）。
+        // 取り込まないため）。
         let mut start = None;
         for (i, &c) in chars.iter().enumerate() {
             if c.is_ascii_digit() {
@@ -236,12 +233,10 @@ impl NumberText {
             span.char_indices().filter(|(_, c)| is_sep(*c)).collect();
 
         // 使用されている区切り文字の種類（出現順で重複除去）。「区切り文字
-        // 以降の桁数が 3 かどうか」だけで桁区切り/小数点区切りを判定する
-        // 旧実装は、小数点以下 3 桁の値（"0.125" 等）を桁区切りへ誤分類し
-        // （PR #2580 codex-review P1・Bugbot High 指摘）、かつ 2 種の区切り
-        // 文字が混在し最後の区切り以降がたまたま 3 桁の入力（"1,234.567"）
-        // を誤って拒否していた。区切り文字の**種類数**を優先判定に使う
-        // 構成へ改める。
+        // 以降の桁数が 3 かどうか」だけでは、小数点以下 3 桁の値（"0.125" 等）
+        // を桁区切りへ誤分類し、2 種の区切り文字が混在し最後の区切り以降が
+        // たまたま 3 桁の入力（"1,234.567"）を誤って拒否する。そのため区切り
+        // 文字の**種類数**を優先判定に使う。
         let mut distinct_seps: Vec<char> = Vec::new();
         for &(_, c) in &sep_positions {
             if !distinct_seps.contains(&c) {
@@ -275,9 +270,8 @@ impl NumberText {
                         }
                         // `before` が空（例 ".5"/"$.99"/"-.5"、整数部の暗黙の
                         // ゼロ）は許容する。整数部が非空なら数字のみで
-                        // 構成されていることを要求する（PR #2580 レビュー
-                        // 是正・Bugbot Medium 指摘: 先頭が小数点の入力が
-                        // 整数として誤解釈されていた回帰）。
+                        // 構成されていることを要求する（先頭が小数点の入力を
+                        // 整数として誤解釈しないため）。
                         if !before.is_empty() && !before.chars().all(|c| c.is_ascii_digit()) {
                             return None;
                         }
@@ -291,11 +285,10 @@ impl NumberText {
                         && after.chars().all(|c| c.is_ascii_digit())
                     {
                         // 標準的な 3 桁グルーピングではない `,`（例 "12,5"）。
-                        // 欧州式の小数点区切りとして解釈する（PR #2580
-                        // Bugbot Medium 指摘: グルーピング判定のみだと
-                        // 欧州式の小数表記が解析不能になる回帰の是正）。
+                        // 欧州式の小数点区切りとして解釈する（グルーピング判定
+                        // のみだと欧州式の小数表記が解析不能になるため）。
                         // 空白・`_` はこのフォールバックの対象外
-                        // （"12 34" を 12.34 と解釈しない、codex-review P1）。
+                        // （"12 34" を 12.34 と解釈しない）。
                         (None, Some(sep), after.chars().count())
                     } else {
                         return None;
@@ -332,8 +325,7 @@ impl NumberText {
         if decimals > MAX_DECIMALS {
             // 巨大な小数桁数は `render` の `10f64.powi(decimals)` が
             // オーバーフローして無限大になり、以降のフレームで
-            // `value * scale` が常に `NaN` になる入力（codex-review P1
-            // 指摘）。`MAX_DECIMALS` doc 参照。
+            // `value * scale` が常に `NaN` になる入力。`MAX_DECIMALS` doc 参照。
             return None;
         }
 
@@ -381,10 +373,10 @@ impl NumberText {
         // 一方、元テキストの整数部が 4 桁以上（1000 以上）なのに桁区切り
         // が無い場合（"5000.00" 等）は、著者が意図的に桁区切りなしを選んだ
         // ことが原文から判別できるため、既定を適用せず `None` を維持する
-        // （PR #2580 codex-review P1 指摘: 小数点の有無だけで既定適用すると
-        // 補間中は "4,999.00" のように桁区切り付きで表示され、最終フレーム
-        // のみ `source` 短絡で桁区切りなし "5000.00" へ戻り、著者の書式を
-        // 保存する契約に反して表示幅が変動していた）。桁区切りが元々無い
+        // （小数点の有無だけで既定適用すると補間中は "4,999.00" のように
+        // 桁区切り付きで表示され、最終フレームのみ `source` 短絡で桁区切りなし
+        // "5000.00" へ戻り、著者の書式を保存する契約に反して表示幅が変動する
+        // ため）。桁区切りが元々無い
         // 場合（"5000" 等、`sep_positions` が空）も同様に `None` を維持する
         // （既存挙動）。
         let int_digits = int_part.len();
@@ -413,7 +405,7 @@ impl NumberText {
     /// `value` が [`parse`](Self::parse) 直後の [`Self::value`] と完全一致
     /// する場合（= 補間の最終フレーム）は、f64 変換の丸め・精度損失
     /// （`i64::MAX` 近傍の整数等、f64 の 53bit 仮数部で表現しきれない値）を
-    /// 経由せず元テキストをそのまま返す（PR #2580 codex-review P1 指摘）。
+    /// 経由せず元テキストをそのまま返す。
     #[must_use]
     pub fn render(&self, value: f64) -> String {
         if value == self.value {
@@ -483,14 +475,13 @@ pub fn eased(t: f64) -> f64 {
 /// `stat::value_text` は `value_unit`（単位 `<span>`）・`up_indicator`/
 /// `down_indicator`（矢印 `<span aria-hidden>`）を数値テキストと並べて
 /// 子に持つ構成を公開契約とするため、要素全体の `textContent` を書き換える
-/// とこれらの子要素が削除されてしまう（PR #2580 codex-review P1 指摘）。
+/// とこれらの子要素が削除されてしまう。
 /// 本モジュールの書き込み（[`start`]/[`write_final`]）はこの関数で
 /// **配線時に 1 回だけ**解決した `Text` ノードを受け取り、その `data`
 /// のみを書き換える（兄弟の子要素へは触れない）。呼び出し側
 /// （`fandhe-frontend-wasm-full::count_up`）はこのノードの参照を保持し、
 /// 外部更新の判定も同じノードに対して行う（通知のたびに再検索すると、
-/// 数字を失った更新〔"N/A"〕や差し替え前ノードへの通知を取りこぼす、
-/// PR #2580 codex-review P1 再指摘）。
+/// 数字を失った更新〔"N/A"〕や差し替え前ノードへの通知を取りこぼす）。
 #[must_use]
 pub fn value_text_node(element: &web_sys::HtmlElement) -> Option<web_sys::Text> {
     let children = element.child_nodes();
@@ -520,13 +511,12 @@ impl Target<f64> for TextTarget {
     fn write(&mut self, value: f64) {
         self.node.set_data(&self.format.render(value));
         // 直近に書き込んだ**数値**を保持する。外部更新時の再補間の開始値
-        // は表示文字列の再解析ではなくこの値を使う（PR #2580 codex-review
-        // P1 指摘: 桁区切り `.` 書式の途中値 "123.456" を再解析すると小数
-        // 123.456 と誤解釈され、表示が急落してから再補間されていた）。
+        // は表示文字列の再解析ではなくこの値を使う（桁区切り `.` 書式の途中値
+        // "123.456" を再解析すると小数 123.456 と誤解釈され、表示が急落して
+        // から再補間されるため）。
         self.last_value.set(Some(value));
         // `wasm-full` の `MutationObserver` が自己書き込みと外部更新を
-        // 区別するための回数カウンタ（PR #2580 レビュー是正・codex-review
-        // P1 指摘）。真偽値 1 個（`self_write` フラグ）だと、自己書き込み
+        // 区別するための回数カウンタ。真偽値 1 個（`self_write` フラグ）だと、自己書き込み
         // と外部更新が同じ同期処理内で両方発生し `MutationObserver`
         // コールバックへ 1 回のバッチとして通知された場合に、フラグが
         // 立っているというだけで通知全体を「自己書き込みのみ」として
@@ -607,7 +597,7 @@ pub fn start(
         last_value,
         self_write_count,
     };
-    // SSR ハイドレーション直後の最終値ちらつき対策（Bugbot High 指摘）:
+    // SSR ハイドレーション直後の最終値ちらつき対策:
     // `RafDriver::tick` の最初の呼び出しは基準時刻の記録のみで `None` を
     // 返す契約のため、rAF ループの 1 フレーム目では textContent が
     // 書き換わらず、SSR が出力した最終値表示がそのまま一瞬見えてしまう。
@@ -625,7 +615,7 @@ pub fn start(
         // 最終フレームは補間の丸め誤差（f64 加減算が `to` と bit-exact に
         // ならない場合がある）を避け `to` をそのまま書く。`NumberText::
         // render` の `source` 短絡と合わせ、f64 で精度損失する大きな整数
-        // でも表示は最終的に元テキストへ収束する（PR #2580 P1 指摘）。
+        // でも表示は最終的に元テキストへ収束する。
         let value = if t >= 1.0 {
             to
         } else {
@@ -682,9 +672,8 @@ mod tests {
         roundtrip("1.234,5", 1234.5);
     }
 
-    /// PR #2580 Bugbot Medium 指摘: 桁区切りとして無効な単一 ',' 区切り
-    /// （標準的な 3 桁グルーピングではない）は欧州式の小数点区切りとして
-    /// 解析できる必要がある回帰。
+    /// 桁区切りとして無効な単一 ',' 区切り（標準的な 3 桁グルーピングでは
+    /// ない）は欧州式の小数点区切りとして解析できる。
     #[test]
     fn parses_single_comma_as_decimal_when_not_valid_grouping() {
         roundtrip("12,5", 12.5);
@@ -705,23 +694,22 @@ mod tests {
         assert!(NumberText::parse("1,23,456").is_none());
     }
 
-    /// PR #2580 codex-review P1・Bugbot High 指摘: 小数点以下 3 桁の値が
-    /// 桁区切りへ誤分類されていた回帰。
+    /// 小数点以下 3 桁の値を桁区切りへ誤分類しない。
     #[test]
     fn parses_decimal_point_with_three_fraction_digits() {
         roundtrip("0.125", 0.125);
         roundtrip("2.345%", 2.345);
     }
 
-    /// PR #2580 codex-review P1 指摘: 桁区切り + 小数点区切りが混在し、
-    /// 小数部がたまたま 3 桁の入力が誤って拒否されていた回帰。
+    /// 桁区切り + 小数点区切りが混在し、小数部がたまたま 3 桁の入力を
+    /// 拒否しない。
     #[test]
     fn parses_group_and_decimal_with_three_fraction_digits() {
         roundtrip("1,234.567", 1234.567);
     }
 
     /// 最終値の表示は f64 経由の整形ではなく元テキスト（`source`）を
-    /// そのまま返す（PR #2580 codex-review P1 指摘。上限 2^53 ちょうどは
+    /// そのまま返す（上限 2^53 ちょうどは
     /// 受理され、`+1` は `MAX_ABS_VALUE` 超過として非受理）。
     #[test]
     fn render_at_parsed_value_returns_source_and_max_abs_value_is_enforced() {
@@ -734,9 +722,9 @@ mod tests {
         assert!(NumberText::parse("0009007199254740992").is_some());
     }
 
-    /// PR #2580 codex-review P1 指摘: 元テキストに桁区切りが一切現れない
-    /// 場合、補間途中の表示にも既定の ',' 区切りを補ってはならない
-    /// （最終フレームの `source` 短絡と表示幅が食い違う回帰）。
+    /// 元テキストに桁区切りが一切現れない場合、補間途中の表示にも既定の
+    /// ',' 区切りを補ってはならない（最終フレームの `source` 短絡と表示幅が
+    /// 食い違うため）。
     #[test]
     fn does_not_add_default_grouping_when_source_has_no_separators() {
         let n = NumberText::parse("5000").unwrap();
@@ -744,10 +732,9 @@ mod tests {
         assert_eq!(n.render(n.value()), "5000");
     }
 
-    /// PR #2580 codex-review P1 再指摘: 小数点区切りがあるだけで既定の
-    /// ',' 区切りを補ってしまい、元テキストの整数部が 1000 以上で桁区切り
-    /// なしと判別できる場合（"5000.00" 等）でも補間途中にカンマが混入し、
-    /// 著者の書式を保存する契約に反していた回帰。
+    /// 小数点区切りがあるだけで既定の ',' 区切りを補ってはならない。元テキスト
+    /// の整数部が 1000 以上で桁区切りなしと判別できる場合（"5000.00" 等）に
+    /// 補間途中へカンマが混入すると、著者の書式を保存する契約に反する。
     #[test]
     fn does_not_add_default_grouping_for_decimals_when_source_has_no_group_separator() {
         let n = NumberText::parse("5000.00").unwrap();
@@ -781,10 +768,9 @@ mod tests {
         assert_eq!(eased(1.0), 1.0);
     }
 
-    // PR #2580 レビュー是正の回帰テスト。
+    // 数値テキストの解析・受理境界・外部更新検知の回帰テスト。
 
-    /// Bugbot Medium 指摘: 先頭が小数点の入力（`.5`/`$.99`/`-.5`）が整数
-    /// として誤解釈されていた回帰。
+    /// 先頭が小数点の入力（`.5`/`$.99`/`-.5`）を整数として誤解釈しない。
     #[test]
     fn parses_leading_decimal_point() {
         roundtrip(".5", 0.5);
@@ -800,7 +786,7 @@ mod tests {
         roundtrip("-.5", -0.5);
     }
 
-    /// codex-review P1 指摘: 「1.」+ ゼロ 309 個は f64 としては有限値だが
+    /// 「1.」+ ゼロ 309 個は f64 としては有限値だが
     /// `render` の `10f64.powi(decimals)` がオーバーフローし `value *
     /// scale` が常に NaN になる入力。解析自体を拒否する。
     #[test]
@@ -809,8 +795,8 @@ mod tests {
         assert!(NumberText::parse(&overflowing).is_none());
     }
 
-    /// codex-review P1 指摘 2 件（`value * scale` のオーバーフロー、逆符号
-    /// の巨大値間の `other - self` オーバーフロー）を上限で一括して塞ぐ。
+    /// `value * scale` のオーバーフローと、逆符号の巨大値間の
+    /// `other - self` オーバーフローを上限で一括して塞ぐ。
     /// 上限定数の整合をここで固定する。
     #[test]
     fn bounds_keep_scaling_and_interpolation_finite() {
@@ -825,14 +811,14 @@ mod tests {
         for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
             assert!((-MAX_ABS_VALUE).interpolate(&MAX_ABS_VALUE, t).is_finite());
         }
-        // 1e300 級の入力は受理しない（旧実装は受理して途中値が "inf" になった）。
+        // 1e300 級の入力は受理しない（受理すると途中値が "inf" になる）。
         let huge = format!("1{}.{}", "0".repeat(300), "0".repeat(15));
         assert!(NumberText::parse(&huge).is_none());
         assert!(NumberText::parse(&format!("-1{}", "0".repeat(308))).is_none());
     }
 
-    /// PR #2580 codex-review P1 指摘: 明示的な `+` は prefix ではなく符号
-    /// 表示モード。負の途中値に `+-` を生成しない。
+    /// 明示的な `+` は prefix ではなく符号表示モード。負の途中値に `+-` を
+    /// 生成しない。
     #[test]
     fn explicit_plus_is_sign_mode_not_prefix() {
         let n = roundtrip("+100", 100.0);
@@ -850,7 +836,7 @@ mod tests {
         assert!(NumberText::parse("-+1").is_none());
     }
 
-    /// PR #2580 codex-review P1 指摘: 空白・`_` は小数点候補にならない
+    /// 空白・`_` は小数点候補にならない
     /// （標準グルーピングの桁区切りとしてのみ受理）。
     #[test]
     fn space_and_underscore_are_never_decimal_separators() {
@@ -914,7 +900,7 @@ mod tests {
         assert!(NumberText::parse(&within_bound).is_some());
     }
 
-    /// codex-review P1 指摘: 自己書き込みと外部更新が同じ同期処理内で
+    /// 自己書き込みと外部更新が同じ同期処理内で
     /// 両方発生し `MutationObserver` へ 1 回のバッチとして通知された
     /// 場合でも、外部更新を取りこぼさないこと。
     #[test]

@@ -1,25 +1,23 @@
 //! カスタムカーソル（cursor 部品）の spring 追従演算・DOM 書き込み
 //! （イシュー #2542、親 #2530/#2476）。
 //!
-//! Motion+ の Cursor（premium library、ポインタに spring で追従する
-//! カスタムカーソル）に相当する効果のうち、「目標座標 → 追従位置」の
-//! spring 演算（[`CursorFollower`]）と、その位置を DOM の CSS カスタム
-//! プロパティへ書き込む rAF ループ駆動（[`CursorAnimator`]）のみを本
-//! モジュールが担う。ポインタイベントの購読・opt-in 属性判定・hover
-//! 対象の解決・`prefers-reduced-motion`/`pointer: coarse` 検出は
-//! `fandhe-frontend-wasm-full` の `cursor` モジュールの責務であり、本
-//! モジュールは持たない（3 層構成、`docs/design/
-//! motion-reference-adoption-policy.md` §6）。
+//! Motion+ の Cursor（ポインタに spring で追従するカスタムカーソル）に
+//! 相当する効果のうち、「目標座標 → 追従位置」の spring 演算
+//! （[`CursorFollower`]）と、その位置を DOM の CSS カスタムプロパティへ
+//! 書き込む rAF ループ駆動（[`CursorAnimator`]）のみを本モジュールが担う。
+//! ポインタイベントの購読・opt-in 属性判定・hover 対象の解決・
+//! `prefers-reduced-motion`/`pointer: coarse` 検出は
+//! `fandhe-frontend-wasm-full` の `cursor` モジュールの責務
+//! （3 層構成、`docs/design/motion-reference-adoption-policy.md` §6）。
 //!
 //! # `drag.rs::settle` と同型の spring 再構築パターン
 //!
 //! ポインタは連続的に動く（目標が動き続ける）ため、[`Spring`] の解析解
 //! （固定の `from`/`to`）をそのまま使い続けることはできない。
 //! [`CursorFollower::retarget`] は「現在値・現在速度」を新しい spring の
-//! 初期条件として使い、目標が更新されるたびに spring を作り直す
+//! 初期条件として、目標が更新されるたびに spring を作り直す
 //! （[`crate::drag::DragController::settle`] と同じ考え方だが、settle は
-//! release 時に 1 回だけ発火するのに対し、本モジュールは `pointermove`
-//! のたびに発火する点が異なる）。
+//! release 時に 1 回だけ、本モジュールは `pointermove` のたびに発火する）。
 //!
 //! # `prefers-reduced-motion: reduce` のフェイルセーフ方向
 //!
@@ -127,8 +125,7 @@ impl CursorFollower {
     /// spring を経由せず現在位置・追従先を `(x, y)` へ即座に一致させる
     /// （速度もゼロへ戻す）。[`CursorAnimator`] が初回 [`move_to`]
     /// （構築時の暫定原点 `(0.0, 0.0)` から実際のポインタ位置への
-    /// 「原点からの飛び出し」を防ぐ、イシュー #2542 レビュー指摘）で
-    /// 使う。
+    /// 「原点からの飛び出し」を防ぐ）で使う。
     ///
     /// [`move_to`]: CursorAnimator::move_to
     pub fn snap(&mut self, x: f64, y: f64) {
@@ -166,8 +163,7 @@ pub struct CursorAnimator {
     reduced: bool,
     /// 初回 [`move_to`] 呼び出しをまだ受けていないか（構築時の暫定原点
     /// `(0.0, 0.0)` から実ポインタ位置へ spring で飛んでくる「原点からの
-    /// 飛び出し」を防ぐための一度きりのスナップ判定、イシュー #2542
-    /// レビュー指摘）。
+    /// 飛び出し」を防ぐための一度きりのスナップ判定）。
     ///
     /// [`move_to`]: CursorAnimator::move_to
     initialized: Cell<bool>,
