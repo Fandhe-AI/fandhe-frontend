@@ -1,68 +1,54 @@
-//! Icon（イシュー #770）: 単一 recipe styled 部品。インライン SVG の寸法
-//! （`size` variant）・配色（`currentColor` 継承）を統一する `<svg>` ラッパー
-//! （chakra-ui `data-display/icon` 相当）。
+//! Icon: 単一 recipe styled 部品。インライン SVG の寸法（`size` variant）・配色（`currentColor` 継承）を
+//! 統一する `<svg>` ラッパー（chakra-ui `data-display/icon` 相当）。
 //!
-//! SVG 本体（`path`/`circle` 等の子ノード）は本モジュールでは持たず、
-//! 呼び出し側が [`fandhe_frontend_headless_ui::fandhe_frontend_core::el`]
-//! でノード木として構築したものを [`icon`] の `children` 引数へ渡す。この
-//! 子ノードの属性（`d`・`fill` 個別上書き等）にも
-//! `fandhe_frontend_core::render` の既定エスケープと URL 属性検証
-//! （`xlink:href` は `fandhe_frontend_core::URL_ATTRS` に収載済み）が
-//! そのまま適用される。本モジュール自身は外部リソースを一切参照しない
-//! （`href`/`xlink:href` を自ら出力しない）。
+//! SVG 本体（`path`/`circle` 等の子ノード）は本モジュールでは持たず、呼び出し側が
+//! [`fandhe_frontend_headless_ui::fandhe_frontend_core::el`] でノード木として構築したものを
+//! [`icon`] の `children` 引数へ渡す。この子ノードの属性（`d`・`fill` 個別上書き等）にも
+//! `fandhe_frontend_core::render` の既定エスケープと URL 属性検証（`xlink:href` は
+//! `fandhe_frontend_core::URL_ATTRS` に収載済み）がそのまま適用される。本モジュール自身は
+//! 外部リソースを一切参照しない（`href`/`xlink:href` を自ら出力しない）。
 //!
-//! `size`（[`crate::recipe::Size`]、寸法スケール）のみを variant として持ち、
-//! `color-palette` 軸は提供しない（アイコンの配色は `color: currentColor`
-//! 継承により祖先要素の文字色にそのまま追従させる設計判断であり、
-//! [`crate::spinner`](mod@crate::spinner)・[`crate::badge`](mod@crate::badge) のようにアイコン自身が状態/意味を
-//! 持つ palette 軸を必要としない。将来個別のアクセント色が必要になれば
-//! 非破壊的に追加できる）。
+//! `size`（[`crate::recipe::Size`]、寸法スケール）のみを variant として持ち、`color-palette` 軸は
+//! 提供しない（アイコンの配色は `color: currentColor` 継承により祖先要素の文字色にそのまま追従
+//! させる設計判断であり、[`crate::spinner`](mod@crate::spinner)・[`crate::badge`](mod@crate::badge)
+//! のようにアイコン自身が状態/意味を持つ palette 軸を必要としない。将来個別のアクセント色が必要に
+//! なれば非破壊的に追加できる）。
 //!
 //! # イシュー #1561 の参照サイト比較（7 軸チェック）
 //!
-//! chakra-ui（`Icon`、`iconRecipe` の `size` 軸: xs=3=0.75rem/
-//! sm=4=1rem/md=5=1.25rem/lg=6=1.5rem/xl=7=1.75rem/2xl=8=2rem、既定
-//! `inherit`。`variant`/`colorPalette` 軸なし。ark-ui / Radix Themes /
-//! Radix Primitives には対応部品がない。Radix `AccessibleIcon` は #1066 で
-//! 代替検証済みの別論点）とスクリーンショット
-//! （`docs/design/reference-screenshots/chakra-icon-{1,2,3}.png`・
+//! chakra-ui（`Icon`、`iconRecipe` の `size` 軸: xs=3=0.75rem/sm=4=1rem/md=5=1.25rem/lg=6=1.5rem/
+//! xl=7=1.75rem/2xl=8=2rem、既定 `inherit`。`variant`/`colorPalette` 軸なし。ark-ui / Radix Themes /
+//! Radix Primitives には対応部品がない。Radix `AccessibleIcon` は #1066 で代替検証済みの別論点）と
+//! スクリーンショット（`docs/design/reference-screenshots/chakra-icon-{1,2,3}.png`・
 //! `themes-icon.png`）を比較した結果を記録する。
 //!
-//! - **サイズ**: [`crate::recipe::Size`] の Xs〜Xl の実寸を、#1681 時点の
-//!   等差外挿（Xs=0.5rem/Sm=1rem/Md=1.5rem/Lg=2rem/Xl=2.5rem）から chakra
-//!   の同名段の実寸（Xs=0.75rem/Sm=1rem/Md=1.25rem/Lg=1.5rem/Xl=1.75rem）
-//!   へ是正した（color-swatch #1558 と同型の判断）。`SlotRecipe::size_variants`
-//!   経由にすることで既定 `Md` を構造的に保証する
-//!   （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
-//!   §4）。chakra の `2xl`（2rem）は共通語彙 `recipe::Size`（5 段）に
-//!   存在しないため採らない。chakra の既定 `inherit`（寸法宣言なしで
-//!   祖先フォントサイズへ追従）は「size 軸を持つ styled 部品は既定が
-//!   必ず `md`」という規約（同文書 §4）と衝突するため意図的に合わせず、
-//!   既定 `Md`（1.25rem 固定）を維持する。
-//! - **バリアント**: chakra `Icon` は `variant` 軸を持たない。増減なし。
-//! - **色**: `color: currentColor` 継承のみ（変更なし）。chakra の
-//!   `colorPalette`/`color` は recipe 外のスタイル prop であり、本部品も
-//!   palette 軸は非提供のまま（既存の設計判断を維持）。生の色リテラルは
-//!   持ち込まない。
-//! - **状態（`data-*`）**: 増減なし。`data-scope`/`data-part` のみ。
-//! - **ダーク**: 非適用（意図的）。`currentColor` 継承のため祖先の
-//!   文字色トークン再定義に自動追従し、部品固有の色宣言を持たない。
-//! - **フォーカス**: 非適用（意図的）。`focusable="false"` の
-//!   非インタラクティブ `<svg>` であり #1424 の適用対象外。
-//! - **余白・角丸・影**: 変更なし。参照にも無い。chakra base の
-//!   `line-height: 1em` は、本実装の root が常に `<svg>`（インライン
-//!   内容を持たない）であるため line box に影響せず、追加を見送る。
+//! - **サイズ**: [`crate::recipe::Size`] の Xs〜Xl の実寸は chakra の同名段に合わせる
+//!   （Xs=0.75rem/Sm=1rem/Md=1.25rem/Lg=1.5rem/Xl=1.75rem、color-swatch と同型の判断）。
+//!   `SlotRecipe::size_variants` 経由にすることで既定 `Md` を構造的に保証する
+//!   （`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4）。chakra の `2xl`（2rem）は
+//!   共通語彙 `recipe::Size`（5 段）に存在しないため採らない。chakra の既定 `inherit`（寸法宣言なしで
+//!   祖先フォントサイズへ追従）は「size 軸を持つ styled 部品は既定が必ず `md`」という規約
+//!   （同文書 §4）と衝突するため意図的に合わせず、既定 `Md`（1.25rem 固定）を維持する。
+//! - **バリアント**: chakra `Icon` は `variant` 軸を持たない。当部品も持たない。
+//! - **色**: `color: currentColor` 継承のみ。chakra の `colorPalette`/`color` は recipe 外の
+//!   スタイル prop であり、本部品も palette 軸は非提供。生の色リテラルは持ち込まない。
+//! - **状態（`data-*`）**: `data-scope`/`data-part` のみ。
+//! - **ダーク**: 非適用（意図的）。`currentColor` 継承のため祖先の文字色トークン再定義に自動追従し、
+//!   部品固有の色宣言を持たない。
+//! - **フォーカス**: 非適用（意図的）。`focusable="false"` の非インタラクティブ `<svg>` であり
+//!   focus-ring 規約の適用対象外。
+//! - **余白・角丸・影**: 持たない（参照にも無い）。chakra base の `line-height: 1em` は、本実装の
+//!   root が常に `<svg>`（インライン内容を持たない）であるため line box に影響せず、追加しない。
 //! - **hover / disabled / transition**: 非適用（意図的）。
-//!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 が
-//!   「表示専用には hover を付けない」と明記しており、disabled 概念・
-//!   遷移対象もない。
+//!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 が「表示専用には hover を付けない」
+//!   と明記しており、disabled 概念・遷移対象もない。
 //!
 //! ## スコープ外（変更しない点）
 //!
-//! [`crate::spinner`](mod@crate::spinner) の size 実寸（現在 icon と同じ旧等差外挿）は #1567
-//! が担当し、本イシューでは触らない。chakra `2xl`/`inherit` 段の追加は
-//! 共通語彙 `recipe::Size` の拡張論点であり本イシュー外（親 #1420 配下で
-//! 別途提案）。
+//! [`crate::spinner`](mod@crate::spinner) の size 実寸は #1567 で chakra 基準へ
+//! 揃え済みで、icon の Lg/Xl とは別の値を持つ（lg=2rem/xl=2.5rem）。chakra
+//! `2xl`/`inherit` 段の追加は共通語彙 `recipe::Size` の拡張論点であり本イシュー外
+//! （親 #1420 配下で別途提案）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;

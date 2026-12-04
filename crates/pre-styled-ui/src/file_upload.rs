@@ -1,138 +1,106 @@
-//! styled FileUpload（headless ラッパー、イシュー #840、親 #520/#546）。
+//! styled FileUpload（headless ラッパー）。
 //!
-//! `fandhe_frontend_headless_ui::file_upload`（イシュー #840）の
-//! Label / Dropzone / Trigger / ItemGroup / Item / ItemName / ItemSizeText /
-//! ItemDeleteTrigger / ClearTrigger / HiddenInput 10 anatomy パーツをそのまま
-//! 再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の
-//! 根拠は [`crate::tags_input`] の rustdoc と同じ方針に従う。
+//! `fandhe_frontend_headless_ui::file_upload` の Label / Dropzone / Trigger / ItemGroup / Item /
+//! ItemName / ItemSizeText / ItemDeleteTrigger / ClearTrigger / HiddenInput 10 anatomy パーツを
+//! そのまま再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。薄い委譲の根拠は
+//! [`crate::tags_input`] の rustdoc と同じ方針に従う。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`FileUpload` 型・
 //! headless `root` を再エクスポートしない理由）
 //!
-//! 本モジュールは `size` variant クラス付与のため styled `root`
-//! （[`crate::tags_input::root`] と同型）を本モジュールで再定義する。headless
-//! 自由関数 `root` と名前衝突するため、`pub use ...::*` ではなく必要な識別子
-//! （[`label`]/[`dropzone`]/[`trigger`]/[`item_group`]/[`item`]/[`item_name`]/
-//! [`item_size_text_node`]/[`item_delete_trigger`]/[`clear_trigger`]/
-//! [`hidden_input`]/[`FileUploadAction`]/[`FileUploadItem`]/
-//! [`FileRejectionReason`]）のみを選択的に再エクスポートする。
+//! 本モジュールは `size` variant クラス付与のため styled `root`（[`crate::tags_input::root`] と
+//! 同型）を本モジュールで再定義する。headless 自由関数 `root` と名前衝突するため、
+//! `pub use ...::*` ではなく必要な識別子（[`label`]/[`dropzone`]/[`trigger`]/[`item_group`]/
+//! [`item`]/[`item_name`]/[`item_size_text_node`]/[`item_delete_trigger`]/[`clear_trigger`]/
+//! [`hidden_input`]/[`FileUploadAction`]/[`FileUploadItem`]/[`FileRejectionReason`]）のみを
+//! 選択的に再エクスポートする。
 //!
-//! 状態機械 [`fandhe_frontend_headless_ui::file_upload::FileUpload`] は
-//! **あえて**再エクスポートしない（[`crate::tags_input`] の非再エクスポートと
-//! 同じ理由）。状態管理・hydration が必要な呼び出し側は
-//! `fandhe_frontend_headless_ui::file_upload::FileUpload` を直接 import し、
-//! 実際の描画は本モジュールの styled [`root`]（および再エクスポート済みの
-//! パーツ関数）を組み合わせて構築すること。
+//! 状態機械 [`fandhe_frontend_headless_ui::file_upload::FileUpload`] は**あえて**再エクスポート
+//! しない（[`crate::tags_input`] の非再エクスポートと同じ理由）。状態管理・hydration が必要な
+//! 呼び出し側は `fandhe_frontend_headless_ui::file_upload::FileUpload` を直接 import し、実際の
+//! 描画は本モジュールの styled [`root`]（および再エクスポート済みのパーツ関数）を組み合わせて
+//! 構築すること。
 //!
 //! # `hidden-input` に CSS を付与しない理由
 //!
-//! [`crate::tags_input`] の `hidden-input` と同じ理由（`<input type="file">`
-//! は視覚的に非表示にする構成を前提とする、モジュール doc の headless
-//! 側 rustdoc 参照）で、`recipe` は `hidden-input` slot へ一切の CSS を
-//! 登録しない（`hidden_input_slot_has_no_css_rules` テストで固定）。
+//! [`crate::tags_input`] の `hidden-input` と同じ理由（`<input type="file">` は視覚的に非表示に
+//! する構成を前提とする、モジュール doc の headless 側 rustdoc 参照）で、`recipe` は
+//! `hidden-input` slot へ一切の CSS を登録しない（`hidden_input_slot_has_no_css_rules`
+//! テストで固定）。
 //!
 //! # `size` variant
 //!
-//! [`crate::switch`] rustdoc「複合部品の variant 統一方針」節（#708）に従い、
-//! `size`（[`Size`]）は styled `root` へのみクラスを付与し、`recipe` が
-//! 登録する `--fandhe-file-upload-*` の root スコープ CSS custom property
-//! （通常の CSS 継承）経由で `item`/`trigger` の寸法・書体を切り替える。
-//! `base`/`variant` 規則の `var()` にはいずれも Md サイズ相当のフォールバック
-//! 値を書き、styled `root` を経由しない headless 直接利用マークアップでも
-//! 現行外観を維持する（fail-safe）。フォーム入力部品のため palette
-//! （color-palette 軸）は本イシューでは提供しない（[`crate::tags_input`]
-//! の先例に倣う）。
+//! [`crate::switch`] rustdoc「複合部品の variant 統一方針」節に従い、`size`（[`Size`]）は
+//! styled `root` へのみクラスを付与し、`recipe` が登録する `--fandhe-file-upload-*` の root
+//! スコープ CSS custom property（通常の CSS 継承）経由で `item`/`trigger` の寸法・書体を
+//! 切り替える。`base`/`variant` 規則の `var()` にはいずれも Md サイズ相当のフォールバック値を
+//! 書き、styled `root` を経由しない headless 直接利用マークアップでも外観を維持する
+//! （fail-safe）。フォーム入力部品のため palette（color-palette 軸）は提供しない
+//! （[`crate::tags_input`] の先例に倣う）。
 //!
 //! # フォーカスリング（`dropzone` がフォーカスを受ける構成）
 //!
-//! [`crate::tags_input`] の `input` と異なり、本コンポーネントの実操作対象は
-//! `dropzone`（`role="button"` + `tabindex="0"`）であるため、
-//! `StateCondition::FocusVisible`（`:focus-visible` 疑似クラス）を
-//! `dropzone` slot へ登録する。
+//! [`crate::tags_input`] の `input` と異なり、本コンポーネントの実操作対象は `dropzone`
+//! （`role="button"` + `tabindex="0"`）であるため、`StateCondition::FocusVisible`
+//! （`:focus-visible` 疑似クラス）を `dropzone` slot へ登録する。
 //!
-//! # 外枠パートのスタイル調整（イシュー #1696、親 #1478）
+//! # 外枠パートのスタイル調整
 //!
-//! 参照サイト（chakra-ui / ark-ui）基準の視覚調整のうち、**外枠パート
-//! （`root`/`label`/`dropzone`/`trigger`）のみ**を本イシューで扱う。
-//! `item-group` 以下の内部パート・`data-invalid` 表示・内部パートへの
-//! transition 適用は兄弟イシュー #1697 の担当であり、本モジュールでは
-//! 一切変更しない。
+//! 外枠パート（`root`/`label`/`dropzone`/`trigger`）は `crate::recipe` の共通ビジュアル言語
+//! ヘルパを使う。`item-group` 以下の内部パートは次節で扱う。
 //!
-//! 適用した変更（`crate::recipe` の共通ビジュアル言語ヘルパへの置換、
-//! イシュー #1424/#1425）:
-//!
-//! - `dropzone`: base へ [`hover_bg_muted`] +
-//!   [`transition_declarations`]（`background, border-color` /
-//!   [`MotionDuration::Fast`]）を追加し、
-//!   `StateCondition::HoverExceptAttr("data-dragging")` へ
-//!   [`hover_surface_declarations`] を登録した。`data-dragging` 中は
-//!   既存の強調表示（accent 枠 + bg-subtle）を優先し、hover の
-//!   bg-muted で洗い流されないようにするため（`:hover:not([data-disabled])
-//!   :not([data-dragging])` セレクタ、[`crate::checkbox_card`] 等の先例と
-//!   同型）。`FocusVisible` の直書き `outline`/`outline-offset` は
-//!   [`focus_ring_declarations`]（[`FocusRingColor::Token`] /
-//!   [`FocusRingOffset::Outside`]）の canonical 形へ置換した（出力値は
-//!   トークン参照 + 従来値フォールバックへ変わるのみで見た目は不変）。
-//! - `trigger`: `StateCondition::FocusVisible` へ
-//!   [`focus_ring_declarations`] を新規登録した（従来フォーカスリングが
-//!   一切なく、キーボード操作時に操作対象を視認できなかった不足の是正）。
-//!   base へ [`hover_bg_muted`] + [`transition_declarations`] を追加し、
-//!   `StateCondition::Hover` へ [`hover_surface_declarations`] を登録した。
-//!   `data-disabled` state は [`crate::recipe::disabled_declarations`] へ
-//!   置換せず、現状の `cursor: not-allowed` のみを意図的に維持する
-//!   （`trigger` は常に `root` 配下で使われ、`root` 側の `data-disabled`
-//!   state が既に `opacity: 0.5` を適用済みのため、`disabled_declarations`
-//!   を重ねると `0.5 * 0.5 = 0.25` の二重 opacity になってしまう）。
+//! - `dropzone`: base へ [`hover_bg_muted`] + [`transition_declarations`]
+//!   （`background, border-color` / [`MotionDuration::Fast`]）を置き、
+//!   `StateCondition::HoverExceptAttr("data-dragging")` へ [`hover_surface_declarations`] を
+//!   登録する。`data-dragging` 中は既存の強調表示（accent 枠 + bg-subtle）を優先し、hover の
+//!   bg-muted で洗い流されないようにするため（`:hover:not([data-disabled]):not([data-dragging])`
+//!   セレクタ、[`crate::checkbox_card`] 等の先例と同型）。`FocusVisible` は [`focus_ring_declarations`]
+//!   （[`FocusRingColor::Token`] / [`FocusRingOffset::Outside`]）の canonical 形を使う。
+//! - `trigger`: `StateCondition::FocusVisible` へ [`focus_ring_declarations`] を登録する
+//!   （キーボード操作時に操作対象を視認できるようにするため）。base へ [`hover_bg_muted`] +
+//!   [`transition_declarations`]、`StateCondition::Hover` へ [`hover_surface_declarations`]。
+//!   `data-disabled` state は [`crate::recipe::disabled_declarations`] ではなく
+//!   `cursor: not-allowed` のみを意図的に維持する（`trigger` は常に `root` 配下で使われ、
+//!   `root` 側の `data-disabled` state が既に `opacity: 0.5` を適用済みのため、重ねると
+//!   `0.5 * 0.5 = 0.25` の二重 opacity になる）。
 //! - `label`: `font-weight: var(--fandhe-font-font-weight-medium)` +
-//!   `color: var(--fandhe-color-fg)` を追加し、参照サイトの「ラベルの型
-//!   階層」（[`crate::checkbox`] 等の先例）に合わせた。
+//!   `color: var(--fandhe-color-fg)`（参照サイトの「ラベルの型階層」、[`crate::checkbox`]
+//!   等の先例）。
 //!
 //! 意図的に参照サイトへ合わせない点:
 //!
-//! - `clear-trigger` は #1696/#1697 いずれの対象列挙にも含まれないため
-//!   不変とする（親イシュー #1478 の差分メモとして PR 本文へ記載）。
-//! - variant 軸（chakra 相当の面バリアント）の追加は [`root`] のシグネ
-//!   チャ変更（破壊的変更）を伴うため対象外とする（[`crate::checkbox_card`]
-//!   の先例と同判断）。
-//! # 内部パート（`item-group` 以下）のスタイル調整（イシュー #1697、親 #1478）
+//! - `clear-trigger` は外枠・内部パートのどちらの調整対象にも含まれないため不変とする。
+//! - variant 軸（chakra 相当の面バリアント）の追加は [`root`] のシグネチャ変更（破壊的変更）を
+//!   伴うため対象外とする（[`crate::checkbox_card`] の先例と同判断）。
 //!
-//! 親イシュー #1478 の比較観点チェックリスト（hover / disabled /
-//! transition / 状態の視覚反映）を内部パート（`item-group`/`item`/
-//! `item-name`/`item-size-text`/`item-delete-trigger`）へ適用する。外枠パート
-//! （`root`/`label`/`dropzone`/`trigger`）は兄弟イシュー #1696 の担当であり
-//! 本節の対象外。
+//! # 内部パート（`item-group` 以下）のスタイル調整
 //!
-//! - **`item` の `data-invalid`（headless 未出力、`attrs` 経由でのみ付与
-//!   可能）**: [`crate::checkbox_group`] の同型記述に倣い、CSS 側は
-//!   `[data-invalid]` セレクタを常時出力するが、headless
-//!   `file_upload::item` はこの属性を出力しない。利用者が `item` の `attrs`
-//!   へ `("data-invalid", "")` を直接渡すことで有効化する（`border-color`
-//!   のみ danger 色化する Forms 家族共通の視覚言語、[`crate::checkbox`]/
-//!   [`crate::checkbox_card`]/[`crate::checkbox_group`] と統一）。
-//! - **`item` の `data-disabled` と `root` の disabled の opacity 重複を
-//!   許容する理由**: headless の API 上 `root` の disabled と `item` の
-//!   disabled は独立したフラグであり、両方 true にする構成は利用者判断に
-//!   委ねられている（`crate::checkbox` 家族と同型の挙動）。`item` 単体を
-//!   disabled にしても `root` は変化しないため、両方 disabled にした場合の
+//! hover / disabled / transition / 状態の視覚反映を内部パート（`item-group` 以下:
+//! `item-group`/`item`/`item-name`/`item-size-text`/`item-delete-trigger`）へ適用する。外枠パートは前節の対象。
+//!
+//! - **`item` の `data-invalid`（headless 未出力、`attrs` 経由でのみ付与可能）**:
+//!   [`crate::checkbox_group`] の同型記述に倣い、CSS 側は `[data-invalid]` セレクタを常時出力する
+//!   が、headless `file_upload::item` はこの属性を出力しない。利用者が `item` の `attrs` へ
+//!   `("data-invalid", "")` を直接渡すことで有効化する（`border-color` のみ danger 色化する
+//!   Forms 家族共通の視覚言語、[`crate::checkbox`]/[`crate::checkbox_card`]/
+//!   [`crate::checkbox_group`] と統一）。
+//! - **`item` の `data-disabled` と `root` の disabled の opacity 重複を許容する理由**:
+//!   headless の API 上 `root` の disabled と `item` の disabled は独立したフラグであり、両方
+//!   true にする構成は利用者判断に委ねられている（`crate::checkbox` 家族と同型の挙動）。
+//!   `item` 単体を disabled にしても `root` は変化しないため、両方 disabled にした場合の
 //!   opacity 二重適用（0.5 × 0.5）は意図的な許容であり、item 側の
-//!   disabled 宣言を独自に弱めない。ただし三重適用（`root`×`item`×
-//!   `item-delete-trigger`）までは許容しない: `item-delete-trigger` の
-//!   `data-disabled` state は兄弟イシュー #1696 の `trigger`
-//!   （`root` 配下で常用されるため `disabled_declarations` を使わず
-//!   `cursor: not-allowed` のみに留めた判断）と同じ理由で
-//!   `disabled_declarations()` を使わず `cursor: not-allowed` のみに
-//!   留める（`item-delete-trigger` は常に `item` 配下で使われ、`item` の
-//!   `data-disabled` state が既に `opacity: 0.5` を適用済みのため）。
-//! - **`item`（`<li>` コンテナ）・`item-group`・`item-name`・
-//!   `item-size-text` へ hover を付けない理由**: 表示専用の slot（クリック
-//!   可能な操作面を持たない）であり、[`crate::recipe`] の「hover 共通
-//!   ビジュアル言語」節が定める「インタラクティブ slot にのみ付ける」規則に
-//!   従う。参照 3 サイト（ark-ui/chakra-ui/Radix）も file item 自体に hover
-//!   背景変化を持たない。
-//! - **`item-preview` パートは本コンポーネントの anatomy に存在しない**:
-//!   headless `file_upload` の `SLOTS`（11 slot）は `item-preview` を持たず、
-//!   `tags_input` の同名パートからの類推による誤認と判断し実装しない
-//!   （親イシュー #1478 へ N/A として記録）。
+//!   disabled 宣言を独自に弱めない。ただし三重適用（`root`×`item`×`item-delete-trigger`）は
+//!   許容しない: `item-delete-trigger` の `data-disabled` state は `trigger` と同じ理由で
+//!   `disabled_declarations()` を使わず `cursor: not-allowed` のみに留める
+//!   （`item-delete-trigger` は常に `item` 配下で使われ、`item` の `data-disabled` state が
+//!   既に `opacity: 0.5` を適用済みのため）。
+//! - **`item`（`<li>` コンテナ）・`item-group`・`item-name`・`item-size-text` へ hover を付けない
+//!   理由**: 表示専用の slot（クリック可能な操作面を持たない）であり、[`crate::recipe`] の
+//!   「hover 共通ビジュアル言語」節が定める「インタラクティブ slot にのみ付ける」規則に従う。
+//!   参照 3 サイト（ark-ui/chakra-ui/Radix）も file item 自体に hover 背景変化を持たない。
+//! - **`item-preview` パートは本コンポーネントの anatomy に存在しない**: headless `file_upload`
+//!   の `SLOTS`（11 slot）は `item-preview` を持たず、`tags_input` の同名パートからの類推による
+//!   誤認と判断し実装しない。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -389,7 +357,7 @@ fn recipe() -> SlotRecipe {
             hover_surface_declarations(),
         )
         // `disabled_declarations()`（opacity 0.5 + cursor）ではなく
-        // `cursor: not-allowed` のみに留める（PR #1696 の `trigger` と同じ
+        // `cursor: not-allowed` のみに留める（`trigger` と同じ
         // 判断: `item-delete-trigger` は常に `item` 配下で使われ、`item` の
         // `data-disabled` state が既に `opacity: 0.5` を適用済みのため、
         // ここでも `disabled_declarations` を使うと `root`（0.5）×
@@ -474,8 +442,8 @@ pub fn stylesheet() -> String {
 /// styled root パーツを組み立てる。`size` に応じたクラスを付与する唯一の
 /// パーツ（`drop_class_attr` により呼び出し側の `class` は除去してから
 /// 合成する）。実体は [`fandhe_frontend_headless_ui::file_upload::root`] へ
-/// 委譲する。`props`/`dragging` は headless 側の署名変更（イシュー #1609、
-/// `FileUploadProps`/`data-dragging` 導入）にそのまま追随する。
+/// 委譲する。`props`/`dragging` は headless 側の署名
+/// （`FileUploadProps`/`data-dragging`）にそのまま追随する。
 ///
 /// # Examples
 ///
@@ -543,8 +511,8 @@ mod tests {
 
     #[test]
     fn stylesheet_links_trigger_to_focus_visible_outline() {
-        // イシュー #1696: `trigger` は従来フォーカスリングを一切持たず、
-        // キーボード操作時に操作対象を視認できなかった不足を是正した。
+        // `trigger` はキーボード操作時に操作対象を視認できるよう
+        // フォーカスリングを持つ。
         let css = stylesheet();
         assert!(css.contains(
             r#"[data-scope="file-upload"][data-part="trigger"]:focus-visible {
@@ -556,7 +524,7 @@ mod tests {
 
     #[test]
     fn stylesheet_links_dropzone_hover_excludes_dragging() {
-        // イシュー #1696: ドラッグ中は既存の強調表示（accent 枠 + bg-subtle）を
+        // ドラッグ中は既存の強調表示（accent 枠 + bg-subtle）を
         // hover の bg-muted で洗い流さない（モジュール rustdoc 参照）。
         let css = stylesheet();
         assert!(css.contains(
@@ -588,7 +556,7 @@ mod tests {
         assert!(!css.contains(r#"[data-part="hidden-input"]"#));
     }
 
-    // --- 内部パート（イシュー #1697） ---
+    // --- 内部パート ---
 
     #[test]
     fn stylesheet_links_item_to_invalid_state() {

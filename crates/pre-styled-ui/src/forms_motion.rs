@@ -1,102 +1,78 @@
-//! field / input の Motion+ 由来フォームアニメーション（opt-in、イシュー
-//! #2545、親 #2530 Phase 7、祖父トラッキング #2476）。
+//! field / input の Motion+ 由来フォームアニメーション（opt-in）。
 //!
-//! Motion+ `examples/forms`（購入者限定素材）が示す 4 種の振る舞い
-//! （フローティングラベル・エラー時の shake・フォーカス時の下線伸長・
-//! 検証結果表示の presence 遷移）を、[`crate::field`]/[`crate::input`] の
-//! 既存 anatomy へ**参照するだけ**の opt-in 追加 CSS として再実装する。
-//! Motion+ 側のソースコード・スクリーンショット・購入者限定詳細は一切
-//! 転写しない（本モジュールはイシュー本文が公開している振る舞いの記述
-//! のみを根拠にした独自の Rust/CSS 再実装である）。
+//! Motion+ `examples/forms`（購入者限定素材）が示す 4 種の振る舞い（フローティングラベル・
+//! エラー時の shake・フォーカス時の下線伸長・検証結果表示の presence 遷移）を、[`crate::field`]/
+//! [`crate::input`] の既存 anatomy へ**参照するだけ**の opt-in 追加 CSS として再実装する。
+//! Motion+ 側のソースコード・スクリーンショット・購入者限定詳細は一切転写しない（本モジュールは
+//! 公開されている振る舞いの記述のみを根拠にした独自の Rust/CSS 再実装である）。
 //!
 //! # `motion` feature 配下に置く理由・`field.rs`/`input.rs` を変更しない理由
 //!
-//! [`crate`]（lib.rs）冒頭 doc「Cargo feature `motion`」節の gating 契約
-//! （不使用時は crate サイズ・[`crate::theme::Theme::to_css`] の処理量・
-//! CSS 出力のいずれも増やさない）に従い、本モジュールは `#[cfg(feature =
-//! "motion")]` 配下にのみ存在する。
+//! [`crate`]（lib.rs）冒頭 doc「Cargo feature `motion`」節の gating 契約（不使用時は crate
+//! サイズ・[`crate::theme::Theme::to_css`] の処理量・CSS 出力のいずれも増やさない）に従い、
+//! 本モジュールは `#[cfg(feature = "motion")]` 配下にのみ存在する。
 //!
-//! `crates/pre-styled-ui/tests/motion_zero_cost.rs` は「motion feature off
-//! でも `Theme::to_css()` の全文バイトが不変」を golden で固定しており、
-//! これは [`crate::field::css`]/[`crate::input::css`] を**無条件に**呼ぶ。
-//! したがって両モジュールの `recipe()`/`css()` 関数本体を feature で分岐
-//! させることはできない（feature off でも同じ関数がコンパイル・実行される
-//! ため、分岐を入れると「feature を有効にするだけで CSS が変わる」という
-//! 別の不変条件違反を生む）。本モジュールは [`crate::border_beam`]・
-//! [`crate::motion`] と同型のパターンを踏襲する: 既存 `recipe()`/`css()` は
-//! 一切変更せず、別モジュールが追加の静的 CSS を生成し、呼び出し側が
-//! [`crate::theme::Theme::to_css_with_forms_motion`] で明示的に連結する。
+//! `crates/pre-styled-ui/tests/motion_zero_cost.rs` は「motion feature off でも
+//! `Theme::to_css()` の全文バイトが不変」を golden で固定しており、これは
+//! [`crate::field::css`]/[`crate::input::css`] を**無条件に**呼ぶ。したがって両モジュールの
+//! `recipe()`/`css()` 関数本体を feature で分岐させることはできない（feature off でも同じ関数が
+//! コンパイル・実行されるため、分岐を入れると「feature を有効にするだけで CSS が変わる」という
+//! 別の不変条件違反を生む）。本モジュールは [`crate::border_beam`]・[`crate::motion`] と同型の
+//! パターンを踏襲する: 既存 `recipe()`/`css()` は一切変更せず、別モジュールが追加の静的 CSS を
+//! 生成し、呼び出し側が [`crate::theme::Theme::to_css_with_forms_motion`] で明示的に連結する。
 //!
 //! # 4 スラッグの実装方針
 //!
-//! 1. **エラー時の shake**（[`SHAKE_CSS`]）: `input[data-invalid]` へ単発
-//!    シェイクアニメーションを適用する。headless `field::input` は既に
-//!    `data-invalid` を出力済み（新規配線不要）。既知の制約: CSS の
-//!    `animation` は「属性が変化した瞬間」を検知できないため、SSR 初回
-//!    描画時に既に `data-invalid` が真だと初回表示でも 1 回再生される
-//!    （JS 制御なしの CSS 単体トレードオフ、意図的に受け入れる）。
-//! 2. **フォーカス時の下線伸長**（[`UNDERLINE_GROW_CSS`]）:
-//!    [`crate::input::InputVariant::Flushed`] のクラス
-//!    （`fd-field--variant-flushed`）限定で、`background-image` の
-//!    `background-size` を `:focus-visible` で 0% → 100% へ遷移させる
-//!    （`<input>` は `::before`/`::after` を生成できないため疑似要素方式
-//!    は使わない）。
-//! 3. **フローティングラベル**（[`FLOATING_LABEL_CLASS`]・
-//!    [`FLOATING_LABEL_CSS`]）: [`crate::recipe::SlotRecipe`] は結合子
-//!    （`~`/`:has()`）を表現できないため、[`crate::field`] モジュール doc
-//!    「shadcn/ui 突合」節と同型の直接追記（生セレクタの静的 CSS 文字列）
-//!    で表す。**`field::root` 全体ではなく `input`/`label` の 2 要素だけ**
-//!    を素の `<div class="fd-field-floating-label">` でラップし、その
-//!    wrapper を `field::root` の 1 子として渡す（helper-text/error-text
-//!    は wrapper の外の兄弟のまま）。wrapper 自身が `position: relative`
-//!    の位置決め基準になるため、`top: 50%` は wrapper（= input の高さ）
-//!    だけを基準にし、helper-text/error-text の有無・行数で root 全体の
-//!    高さが変わってもラベル位置はずれない（PR #2567 レビュー是正、
-//!    P1-2/Bugbot「Floating label ignores extra field parts」）。すべての
-//!    状態セレクタを [`FLOATING_LABEL_CLASS`] の子孫として明示スコープ
-//!    することで、opt-in していない既存の `field`/`input` 呼び出しへは
-//!    一切影響しない（同レビュー是正、P1-1/Bugbot「Floating-label state
-//!    CSS leaks globally」）。フォーカス/入力済み時の文字色は
-//!    `label:not([data-invalid])` に限定し、[`crate::field::css`] が持つ
-//!    `label[data-invalid]`（エラー色）のほうへ自然に処理を譲る（同
-//!    レビュー是正、Bugbot「Floated label overrides invalid color」。
-//!    override セレクタの追加ではなく「マッチさせない」ことで詳細度勝負を
-//!    根本的に回避する）。（[`crate::border_beam`] と同型の「部品 anatomy
-//!    に触れない」設計）。**呼び出し側の責務（rustdoc 契約）**:
-//!    [`FLOATING_LABEL_CLASS`] rustdoc 参照。
-//! 4. **送信中→完了の状態遷移**（[`error_text_presence_css`]）:
-//!    「送信ボタンのスピナー→チェックマーク変化」は `field`/`input` の
-//!    headless anatomy に対応する `data-*` を持たず、新設するには
-//!    headless-ui 拡張（クレート跨ぎの semver カスケード）を要するため
-//!    本イシューのスコープ（`fandhe-frontend-pre-styled-ui` のみ）を超える。
-//!    加えて状態遷移の「決定」自体はバリデーション/送信処理であり
-//!    `docs/policy/intentional-non-adoption.md` §3.25 規則 1 のスコープ外。
-//!    本モジュールは検証結果（invalid ⇄ valid）表示の出現・消失を
-//!    `error-text` の presence 遷移として表現する読み替えを採る
-//!    （[`crate::recipe::SlotRecipe::presence_transition`]、既存 #2497 の
-//!    共通 preset をそのまま適用するのみで、新規セレクタ組み立てを持たない）。
+//! 1. **エラー時の shake**（[`SHAKE_CSS`]）: `input[data-invalid]` へ単発シェイクアニメーションを
+//!    適用する。headless `field::input` は既に `data-invalid` を出力済み（新規配線不要）。
+//!    既知の制約: CSS の `animation` は「属性が変化した瞬間」を検知できないため、SSR 初回描画時に
+//!    既に `data-invalid` が真だと初回表示でも 1 回再生される（JS 制御なしの CSS 単体の
+//!    トレードオフ、意図的に受け入れる）。
+//! 2. **フォーカス時の下線伸長**（[`UNDERLINE_GROW_CSS`]）: [`crate::input::InputVariant::Flushed`]
+//!    のクラス（`fd-field--variant-flushed`）限定で、`background-image` の `background-size` を
+//!    `:focus-visible` で 0% → 100% へ遷移させる（`<input>` は `::before`/`::after` を生成できない
+//!    ため疑似要素方式は使わない）。
+//! 3. **フローティングラベル**（[`FLOATING_LABEL_CLASS`]・[`FLOATING_LABEL_CSS`]）:
+//!    [`crate::recipe::SlotRecipe`] は結合子（`~`/`:has()`）を表現できないため、[`crate::field`]
+//!    モジュール doc「shadcn/ui 突合」節と同型の直接追記（生セレクタの静的 CSS 文字列）で表す
+//!    （[`crate::border_beam`] と同型の「部品 anatomy に触れない」設計）。**`field::root` 全体では
+//!    なく `input`/`label` の 2 要素だけ**を素の `<div class="fd-field-floating-label">` でラップし、
+//!    その wrapper を `field::root` の 1 子として渡す（helper-text/error-text は wrapper の外の
+//!    兄弟のまま）。wrapper 自身が `position: relative` の位置決め基準になるため、`top: 50%` は
+//!    wrapper（= input の高さ）だけを基準にし、helper-text/error-text の有無・行数で root 全体の
+//!    高さが変わってもラベル位置はずれない。すべての状態セレクタを [`FLOATING_LABEL_CLASS`] の
+//!    子孫として明示スコープすることで、opt-in していない既存の `field`/`input` 呼び出しへは
+//!    一切影響しない。フォーカス/入力済み時の文字色は `label:not([data-invalid])` に限定し、
+//!    [`crate::field::css`] が持つ `label[data-invalid]`（エラー色）のほうへ自然に処理を譲る
+//!    （override セレクタの追加ではなく「マッチさせない」ことで詳細度勝負を根本的に回避する）。
+//!    **呼び出し側の責務（rustdoc 契約）**: [`FLOATING_LABEL_CLASS`] rustdoc 参照。
+//! 4. **送信中→完了の状態遷移**（[`error_text_presence_css`]）: 「送信ボタンのスピナー→
+//!    チェックマーク変化」は `field`/`input` の headless anatomy に対応する `data-*` を持たず、
+//!    新設するには headless-ui 拡張（クレート跨ぎの semver カスケード）を要するため
+//!    `fandhe-frontend-pre-styled-ui` のみのスコープを超える。加えて状態遷移の「決定」自体は
+//!    バリデーション/送信処理であり `docs/policy/intentional-non-adoption.md` §3.25 規則 1 の
+//!    スコープ外。本モジュールは検証結果（invalid ⇄ valid）表示の出現・消失を `error-text` の
+//!    presence 遷移として表現する読み替えを採る（[`crate::recipe::SlotRecipe::presence_transition`]、
+//!    既存の共通 preset をそのまま適用するのみで、新規セレクタ組み立てを持たない）。
 //!
 //! # `prefers-reduced-motion: reduce`
 //!
-//! [`SHAKE_CSS`] はリテラル `animation`（`--fandhe-motion-duration-*`
-//! トークン非経由）で再生するため、[`crate::theme::Theme::to_css`] が
-//! 一括生成する reduced-motion ブロックの対象外である。[`crate::border_beam`]
-//! と同じ理由により本モジュール自身が個別の `@media (prefers-reduced-motion:
-//! reduce)` ブロックを持ち、`animation: none` へ縮退する（WCAG 2.3.3）。
-//! [`UNDERLINE_GROW_CSS`]・[`error_text_presence_css`] は
+//! [`SHAKE_CSS`] はリテラル `animation`（`--fandhe-motion-duration-*` トークン非経由）で再生する
+//! ため、[`crate::theme::Theme::to_css`] が一括生成する reduced-motion ブロックの対象外である。
+//! [`crate::border_beam`] と同じ理由により本モジュール自身が個別の
+//! `@media (prefers-reduced-motion: reduce)` ブロックを持ち、`animation: none` へ縮退する
+//! （WCAG 2.3.3）。[`UNDERLINE_GROW_CSS`]・[`error_text_presence_css`] は
 //! `var(--fandhe-motion-duration-*)` 経由の transition のみで構成され、
-//! [`crate::theme::Theme::to_css`] が既に `duration-*` トークンを reduced
-//! motion 下で `0ms` へ上書きするため、個別の `@media` ブロックを追加する
-//! 必要はない（[`crate::recipe::transition_declarations`] rustdoc 参照）。
+//! [`crate::theme::Theme::to_css`] が既に `duration-*` トークンを reduced motion 下で `0ms` へ
+//! 上書きするため、個別の `@media` ブロックを追加する必要はない
+//! （[`crate::recipe::transition_declarations`] rustdoc 参照）。
 //!
 //! # styled 部品の公開 CSS 関数を持たない
 //!
-//! [`crate::motion`]/[`crate::border_beam`] と同じ理由（各モジュール doc
-//! 「styled 部品の公開 CSS 関数を持たない」節参照）により、本モジュールは
-//! `crates/pre-styled-ui/src/stylesheet.rs` の
-//! `all_styled_component_css_covers_every_component_module` が要求する
-//! `pub fn css`/`stylesheet`（空引数）を持たない
-//! （[`forms_motion_css`]/[`error_text_presence_css`] という別名を使う）。
+//! [`crate::motion`]/[`crate::border_beam`] と同じ理由（各モジュール doc「styled 部品の公開 CSS
+//! 関数を持たない」節参照）により、本モジュールは `crates/pre-styled-ui/src/stylesheet.rs` の
+//! `all_styled_component_css_covers_every_component_module` が要求する `pub fn css`/`stylesheet`
+//! （空引数）を持たない（[`forms_motion_css`]/[`error_text_presence_css`] という別名を使う）。
 
 use crate::recipe::{MotionDuration, SlotRecipe};
 
@@ -179,8 +155,8 @@ pub const UNDERLINE_GROW_CSS: &str = concat!(
 /// error-text 等の他 slot は wrapper の外・root 直下の兄弟のまま）。
 /// wrapper 自身が [`FLOATING_LABEL_CSS`] の `position: relative` 基準に
 /// なるため、helper-text/error-text の有無・行数で root 全体の高さが
-/// 変わってもラベルの縦位置はずれない（PR #2567 レビュー是正、
-/// モジュール doc「フローティングラベル」節参照）。
+/// 変わってもラベルの縦位置はずれない（モジュール doc
+/// 「フローティングラベル」節参照）。
 ///
 /// # Examples
 ///
@@ -211,34 +187,22 @@ pub const FLOATING_LABEL_CLASS: &str = "fd-field-floating-label";
 
 /// フローティングラベルの CSS 全文（末尾改行付き）。
 ///
-/// 全セレクタが [`FLOATING_LABEL_CLASS`] 配下限定（無条件のグローバル
-/// 規則にしない。opt-in しない既存の `field`/`input` 呼び出しへは一切
-/// 影響しないための必須スコープ、PR #2567 レビュー是正）。wrapper 自身に
-/// `position: relative` を持たせ（[`FLOATING_LABEL_CLASS`] rustdoc の
-/// 契約により wrapper は `input`/`label` の 2 要素のみを子に持つため、
-/// helper-text/error-text の有無は無関係）、`label` を `position:
-/// absolute` で input の中央へ重ね、`input` が `:placeholder-shown` で
+/// 全セレクタが [`FLOATING_LABEL_CLASS`] 配下限定（無条件のグローバル規則にしない。opt-in
+/// しない既存の `field`/`input` 呼び出しへは一切影響しないための必須スコープ）。wrapper 自身に
+/// `position: relative` を持たせ（[`FLOATING_LABEL_CLASS`] rustdoc の契約により wrapper は
+/// `input`/`label` の 2 要素のみを子に持つため、helper-text/error-text の有無は無関係）、
+/// `label` を `position: absolute` で input の中央へ重ね、`input` が `:placeholder-shown` で
 /// ない（入力済み）または `:focus` のときに縮小・上方へ移動させる。
 ///
-/// wrapper には `display: flex` も持たせる（PR #2567 Cursor Bugbot
-/// 是正「Wrapper breaks input layout context」）。`label` は
-/// `position: absolute` でフローから外れるため、wrapper 内の通常フロー
-/// 内容物は `input` 1 要素のみになる。`display: flex` を持たない素の
-/// `div` のままだと `input`（UA 既定 `display: inline-block`）が
-/// inline-level のまま残り、`div` が生成する匿名 line box のフォント
-/// メトリクス（ascent/descent の余白）分だけ wrapper の高さが `input`
-/// 自身の高さより余分に高くなる（旧 `field::root` の `display: flex`
-/// 直下では `input` が flex item として block-level 化されこの余白は
-/// 生じなかった）。この余分な高さにより `label` の `top: 50%` が
-/// `input` の視覚的中心とずれ、`field::root` の `gap` に wrapper 側の
-/// 余白が上乗せされて helper-text/error-text との距離が意図より広がる
-/// 不具合があった。`display: flex` を wrapper に持たせることで `input`
-/// を再び flex item（block-level）化し、wrapper の高さを `input` の
-/// content box の高さに一致させて解消する。
-/// 文字色の変更は `label:not([data-invalid])` に限定し、`data-invalid`
-/// が立っている場合は [`crate::field::css`] の `label[data-invalid]`
-/// 規則（エラー色）が自然に適用される（override セレクタを追加せず、
-/// 「マッチさせない」ことで詳細度勝負を回避する設計）。
+/// wrapper には `display: flex` も持たせる。`label` は `position: absolute` でフローから外れる
+/// ため、wrapper 内の通常フロー内容物は `input` 1 要素のみになる。素の `div` のままだと `input`
+/// （UA 既定 `display: inline-block`）が inline-level のまま残り、匿名 line box のフォント
+/// メトリクス分だけ wrapper が `input` より高くなって `label` の `top: 50%` が `input` の視覚的
+/// 中心とずれ、`field::root` の `gap` に余白が上乗せされる。`display: flex` で `input` を flex
+/// item（block-level）化し、wrapper の高さを `input` の content box の高さに一致させる。
+/// 文字色の変更は `label:not([data-invalid])` に限定し、`data-invalid` が立っている場合は
+/// [`crate::field::css`] の `label[data-invalid]` 規則（エラー色）が自然に適用される
+/// （override セレクタを追加せず、「マッチさせない」ことで詳細度勝負を回避する設計）。
 pub const FLOATING_LABEL_CSS: &str = concat!(
     ".fd-field-floating-label {\n",
     "  position: relative;\n",
@@ -271,9 +235,9 @@ pub const FLOATING_LABEL_CSS: &str = concat!(
 /// `error-text` の presence（enter/exit）遷移 CSS を返す（決定的、
 /// モジュール doc「4 スラッグの実装方針」節 4 参照）。
 ///
-/// [`crate::recipe::SlotRecipe::presence_transition`]（既存 #2497 の共通
-/// preset。`Theme::to_css` 本体・feature 状況に関わらず常時利用可能な API
-/// であり、本イシュー固有の新規セレクタ組み立てを持たない）を
+/// [`crate::recipe::SlotRecipe::presence_transition`]（共通 preset。
+/// `Theme::to_css` 本体・feature 状況に関わらず常時利用可能な API であり、
+/// 固有の新規セレクタ組み立てを持たない）を
 /// `error-text` slot へ 1 回だけ適用する。headless [`fandhe_frontend_headless_ui::field::error_text`]
 /// は非表示時に `hidden` 属性を出す契約（[`crate::field`] モジュール doc
 /// 参照）であり、`presence_transition` の `[hidden]` state と一致する。
@@ -307,7 +271,7 @@ pub fn forms_motion_css() -> String {
     out
 }
 
-/// opt-in API（イシュー #2545）。[`crate::theme::Theme::to_css`] 本体は
+/// opt-in API。[`crate::theme::Theme::to_css`] 本体は
 /// 変更せず、その出力へ [`forms_motion_css`] を追記するだけの別 impl
 /// ブロックとして追加する（モジュール doc「`motion` feature 配下に置く
 /// 理由」節の契約。[`crate::theme::Theme::to_css_with_border_beam`] と
@@ -355,9 +319,7 @@ mod tests {
 
     #[test]
     fn floating_label_css_is_scoped_under_wrapper_class() {
-        // opt-in しない既存呼び出しに影響しないよう（PR #2567 レビュー是正、
-        // codex-review P1「フローティングラベルの状態セレクタも wrapper
-        // 配下に限定する」）、セレクタ行（`{` で終わる行・コンマで終わる
+        // opt-in しない既存呼び出しに影響しないよう、セレクタ行（`{` で終わる行・コンマで終わる
         // 継続行）は例外なく `.fd-field-floating-label`（wrapper class の
         // ドット付き完全形）を先頭に持つ必要がある。
         let dotted = format!(".{FLOATING_LABEL_CLASS}");
@@ -385,8 +347,7 @@ mod tests {
 
     #[test]
     fn floating_label_css_does_not_override_invalid_label_color() {
-        // Bugbot「Floated label overrides invalid color」是正の回帰確認:
-        // 文字色を変える規則は必ず `label:not([data-invalid])` に限定され、
+        // 回帰確認: 文字色を変える規則は必ず `label:not([data-invalid])` に限定され、
         // `data-invalid` なラベルの文字色（`crate::field::css` の danger
         // 色）へ override 規則で競り勝とうとしない。
         for block in FLOATING_LABEL_CSS.split("}\n") {
