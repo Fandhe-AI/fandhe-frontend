@@ -1,20 +1,17 @@
-//! ImageCropper（crop 矩形の決定的状態機械）headless コンポーネント
-//! （イシュー #844: `docs/policy/intentional-non-adoption.md` §3.22
-//! （イシュー #735）の意図的非採用の再導入。§4 再導入手続き準拠、直接の
-//! 先例は AngleSlider 再導入、イシュー #842）。
+//! ImageCropper（crop 矩形の決定的状態機械）headless コンポーネント。
+//! `docs/policy/intentional-non-adoption.md` §3.22 の意図的非採用の再導入
+//! （§4 再導入手続き準拠、直接の先例は AngleSlider の再導入）。
 //!
 //! # 非採用理由を設計で無効化する（§4 再導入手続き §2 の再評価）
 //!
 //! §3.22 は ImageCropper を「canvas ピクセル状態の暗黙性・ポインタ座標の
 //! 非決定性・機械検証困難・`web-sys` API サーフェス増」を理由に非採用と
-//! 確定した。本モジュールはそれらの理由そのものを設計から排除する形で
-//! 再導入する。
+//! 確定した。本モジュールはそれらの理由そのものを設計から排除する。
 //!
-//! - **明示性**: 本モジュールは **crop 矩形（`x`/`y`/`width`/`height` の
-//!   `u32`）の純粋状態機械のみ**を扱う。canvas 描画命令・変換行列・ピクセル
-//!   バッファは一切保持しない。クランプ・アスペクト比丸め・resize 端の
-//!   規則はすべて整数演算のみで本 rustdoc に明文化する（下記「決定的な
-//!   整数演算」参照）。
+//! - **明示性**: **crop 矩形（`x`/`y`/`width`/`height` の `u32`）の純粋状態
+//!   機械のみ**を扱い、canvas 描画命令・変換行列・ピクセルバッファは保持
+//!   しない。クランプ・アスペクト比丸め・resize 端の規則は整数演算のみで
+//!   本 rustdoc に明文化する（下記「決定的な整数演算」参照）。
 //! - **決定性**: 同一の dispatch 列（`"move"`/`"resize"`/`"set"`/`"reset"`）
 //!   からは常に同一の矩形が再現される。浮動小数点・デバイス依存の座標
 //!   （ポインタ位置・DPI）を一切扱わない。
@@ -22,9 +19,9 @@
 //!   resize の網羅表を `cargo test` の決定的アサーションで固定する
 //!   （`#[cfg(test)]` 参照）。canvas ピクセル出力・ポインタ座標ストリーム
 //!   を検証する視覚回帰基盤は本設計では不要になる。
-//! - **コンテキスト消費**: 本イシューは `web-sys` の Canvas/Pointer API を
-//!   一切追加しない（`fandhe-frontend-headless-ui` の外部依存は
-//!   `fandhe-frontend-core`/`fandhe-frontend-interactive` のみのまま）。
+//! - **コンテキスト消費**: `web-sys` の Canvas/Pointer API を追加しない
+//!   （`fandhe-frontend-headless-ui` の外部依存は
+//!   `fandhe-frontend-core`/`fandhe-frontend-interactive` のみ）。
 //!
 //! 「切り抜き結果」は crop 矩形の値そのものとして呼び出し側へ返す。canvas
 //! による実画像切り出し（ピクセルデータの生成）は本モジュールのスコープ外
@@ -48,14 +45,12 @@
 //!   `x + width <= image_width`（`y`/`height`/`image_height` も同様）。
 //! - アスペクト比固定時（`aspect = Some((aw, ah))`、`aw`/`ah` は正の整数）は
 //!   `height` を `width` から決定的な整数丸め
-//!   `(width * ah + aw / 2) / aw`（四捨五入相当の整数演算、浮動小数点を
-//!   一切使わない）で導出する。導出結果が `image_height` の範囲へ収まらない
-//!   場合は `width` 側を `ImageCropper::max_width_for_aspect` まで縮小して
-//!   から再導出する（fail-closed な再クランプ、`width` が主導で `height` が
-//!   従属という規則を固定する）。
+//!   `(width * ah + aw / 2) / aw`（四捨五入相当、浮動小数点を使わない）で
+//!   導出する。導出結果が `image_height` の範囲へ収まらない場合は `width`
+//!   側を `ImageCropper::max_width_for_aspect` まで縮小してから再導出する
+//!   （fail-closed な再クランプ、`width` が主導で `height` が従属）。
 //! - 中間演算はすべて `i64` で行い、`u32::MAX` 近傍の入力でも overflow を
-//!   起こさない（`as i64` で取り込み、最終的に `u32`/`i64::clamp` で
-//!   確定させる）。
+//!   起こさない（`as i64` で取り込み、最終的に `u32`/`i64::clamp` で確定）。
 //! - 正規化は [`ImageCropper::new`] に一元化する（[`crate::slider::Slider`]
 //!   の `snap_to_step_and_clamp` と同じ「正規化の単一入口」方針）。
 //!
@@ -75,15 +70,14 @@
 //!   `height` を導出する。`N`/`S` は `height` が主軸で `width` を
 //!   `ImageCropper::width_from_height_for_aspect` から導出する（本 rustdoc
 //!   「決定的な整数演算」と対称の丸め規則）。`Ne`/`Nw`（上辺の角）は
-//!   height が従属軸のため、dy から素朴に求めた高さと実際に導出される
-//!   height が一致するとは限らない。そのため導出後の height を用いて
-//!   「リサイズ前の底辺（対角の下側コーナー）を固定する」という不変条件
-//!   から `y` を再計算する。`Ne` は対角アンカーが左辺（`x`）のため `x` は
-//!   そのまま採用する（west 辺は動かない）。`Nw` は対角アンカーが右辺
-//!   （`x + width`）のため、width の reclamp で導出後の width が dx から
-//!   素朴に求めた値と一致するとは限らない。そのため導出後の width を
-//!   用いて「リサイズ前の右辺（`x + w`）を固定する」という不変条件から
-//!   `x` も再計算する（イシュー #844 Bugbot 指摘）。
+//!   height が従属軸のため、dy から素朴に求めた高さと導出後の height が
+//!   一致するとは限らない。そのため導出後の height で「リサイズ前の底辺
+//!   （対角の下側コーナー）を固定する」不変条件から `y` を再計算する。
+//!   `Ne` は対角アンカーが左辺（`x`）のため `x` はそのまま採用する
+//!   （west 辺は動かない）。`Nw` は対角アンカーが右辺（`x + width`）で、
+//!   width の reclamp 後は導出後の width が dx から素朴に求めた値と
+//!   一致するとは限らないため、導出後の width で「リサイズ前の右辺
+//!   （`x + w`）を固定する」不変条件から `x` も再計算する。
 
 //!
 //! # dispatch アクション
@@ -115,35 +109,27 @@
 //!
 //! 一次情報は ark-ui docs（Image Cropper ページ）と zag.js
 //! `packages/machines/image-cropper/src/*.ts`（`connect.ts`/`machine.ts`、
-//! main、2026-09-05 取得。Radix Primitives に同等部品は無い）。差分の是正・
-//! 意図的な非追随は以下のとおり（詳細は PR 本文の差分表を参照）:
+//! main、2026-09-05 取得。Radix Primitives に同等部品は無い）。
 //!
-//! - **是正（WAI-ARIA モデルの入れ替え）**: 参照実装はキーボード操作の
-//!   受け口を **[`selection`]**（focusable な `role="slider"` +
-//!   `aria-roledescription="2d slider"` + `aria-valuemin`/`aria-valuemax`/
-//!   `aria-valuenow`/`aria-valuetext`）へ集約し、[`handle`] は
-//!   `role="presentation"` + `aria-hidden="true"`（非 focusable）とする。
-//!   本モジュールも同じモデルへ入れ替えた（旧実装は handle 側が
-//!   focusable + 方位別 `aria-label` を持っていた。
-//!   [`HandlePosition::aria_label`] は公開 API として残すが handle からは
-//!   出力しない）。[`viewport`] は `role="presentation"`、[`grid`] は
-//!   `aria-hidden="true"` を新設。
-//! - **是正（`data-*` 語彙）**: `data-handle-position` → **`data-position`**
-//!   へ改名（参照実装の `data-position` 語彙と一致させる。値は
-//!   [`HandlePosition::as_str`] のまま不変）。[`ImageCropperProps`] を新設
-//!   し `data-disabled`（root/viewport/selection/handle）・`data-dragging`
+//! - **是正（WAI-ARIA モデル）**: 参照実装に合わせ、キーボード操作の受け口を
+//!   **[`selection`]** へ集約し、[`handle`] は非 focusable とする（各ロールは
+//!   下記「ARIA」）。[`HandlePosition::aria_label`] は公開 API として残すが
+//!   handle からは出力しない。
+//! - **是正（`data-*` 語彙）**: `data-handle-position` ではなく
+//!   **`data-position`** を出力する（参照実装の語彙。値は
+//!   [`HandlePosition::as_str`] のまま）。[`ImageCropperProps`] が
+//!   `data-disabled`（root/viewport/selection/handle）・`data-dragging`
 //!   （root/selection/grid、SSR 静的表現。[`crate::data_attrs::data_dragging`]
 //!   と同じ契約で状態機械のフィールドにはしない）・[`GridAxis`] 経由の
-//!   `data-axis`（grid）を追加。
-//! - **是正（キーボード対応表）**: [`action_for_key`] を追加し、Arrow =
+//!   `data-axis`（grid）を担う。
+//! - **是正（キーボード対応表）**: [`action_for_key`] が Arrow =
 //!   crop 移動（nudge）・Alt+Arrow = `se` ハンドル基準のリサイズ・
 //!   Shift/Ctrl(Cmd) で step 拡大（[`NUDGE_STEP`]/[`NUDGE_STEP_SHIFT`]/
-//!   [`NUDGE_STEP_CTRL`]）という参照実装の対応表を純粋関数として固定した。
+//!   [`NUDGE_STEP_CTRL`]）という参照実装の対応表を純粋関数として固定する。
 //!   **ただし** DOM への keydown 配線（`fandhe-frontend-wasm-full`）は
-//!   本コンポーネントに存在せず（本モジュール「スコープ外」節参照）、本
-//!   イシューでも追加しない。`action_for_key` はその受け皿として機能し、
-//!   結果の [`ImageCropperAction`] は既存の [`Component::update`] 正規化
-//!   （境界クランプ・アスペクト比・`min_size`）をそのまま経由する。
+//!   本コンポーネントに存在せず追加もしない（本モジュール「スコープ外」節
+//!   参照）。結果の [`ImageCropperAction`] は既存の [`Component::update`]
+//!   正規化（境界クランプ・アスペクト比・`min_size`）をそのまま経由する。
 //! - **意図的に追随しない**（理由付き）:
 //!   - `+`/`-`/`=`/`_`（zoom）は非対応（[`action_for_key`] は `None`）。
 //!     zoom は本モジュール「スコープ外」節のまま。
@@ -204,10 +190,9 @@
 //! - **pointer ドラッグ・キーボード nudge の DOM 配線**: 他コンポーネント
 //!   同様、クライアントランタイム（`fandhe-frontend-wasm-full`）側の
 //!   後続責務とする。本モジュールは SSR 静的マークアップと dispatch 契約
-//!   のみを提供する。イシュー #1610 で追加した [`action_for_key`] は
-//!   `KeyboardEvent.key` 相当の文字列を [`ImageCropperAction`] へ写す
-//!   純粋関数の受け皿のみを提供し、実際の DOM keydown 配線は本項の後続
-//!   責務のまま変わらない。
+//!   のみを提供する。[`action_for_key`] は `KeyboardEvent.key` 相当の
+//!   文字列を [`ImageCropperAction`] へ写す純粋関数の受け皿のみで、実際の
+//!   DOM keydown 配線は本項の後続責務のまま。
 //! - **zoom / rotation / flip / cropShape circle**（ark-ui のオプション群）。
 
 use crate::anatomy::{anatomy, Anatomy};
@@ -442,7 +427,7 @@ fn width_from_height_for_aspect(height: u32, aw: u32, ah: u32) -> u32 {
 /// `height_from_width_for_aspect` は `w` に対して単調非減少なので二分探索
 /// が成立する。[`width_from_height_for_aspect`] による一発導出は四捨五入の
 /// 丸め誤差により逆算結果を [`height_from_width_for_aspect`] へ通し直すと
-/// 再び `cap` を超えうる（イシュー #844 レビュー指摘の実バグの根本原因）。
+/// 再び `cap` を超えうる。
 /// 二分探索で「実際に導出した height が cap 以下」という条件そのものを
 /// 満たす `w` を直接探すことで、呼び出し側は必ず
 /// `height_from_width_for_aspect(戻り値, aw, ah) <= cap`（`low` において
@@ -526,12 +511,10 @@ fn normalize(
     let image_height = image_height.max(1);
     // min_size が image_width/image_height を超える異常入力は、実際に
     // 採用する width/height 側（`[min_size, image_dim]` へクランプ）と
-    // 整合するよう image_dim 側へ縮めてから返す。ここで縮めずに肥大化した
-    // min_size をそのまま返すと、hydration_attrs() が
-    // `min-size > width`（または `height`）を出力し、
+    // 整合するよう image_dim 側へ縮めてから返す。縮めずに返すと
+    // hydration_attrs() が `min-size > width`（または `height`）を出力し、
     // Hydrate::from_hydration_attrs の `width/height >= min-size` 検査に
-    // 自身が違反して InvalidValue で拒否される（hydration の往復が壊れる、
-    // イシュー #844 レビュー指摘）。
+    // 自身が違反して InvalidValue で拒否される（hydration の往復が壊れる）。
     let min_size = min_size.max(1).min(image_width).min(image_height);
 
     let aspect = aspect.filter(|(aw, ah)| *aw > 0 && *ah > 0);
@@ -546,25 +529,15 @@ fn normalize(
         if derived > image_height {
             // 導出結果が image_height を超える場合、height <= image_height を
             // 満たす最大の width を二分探索で直接求める（fail-closed。width
-            // が主軸という規則をここでも維持する）。
-            //
-            // 以前は width_from_height_for_aspect(image_height, ..) の一発
-            // 逆算のみで再クランプしていたが、四捨五入の丸め誤差により
-            // 逆算した width から height_from_width_for_aspect を再適用する
-            // と再び image_height を超えることがあり（例:
-            // image_width=2000, image_height=1000, width=800, aspect=2:3 で
-            // width=667 へ再クランプ後 height=1001 → 最終 clamp で 1000 に
-            // 潰され、height_from_width_for_aspect(667,2,3)=1001 != 1000 と
-            // いう自己矛盾状態が生成されていた）、その状態を
-            // `hydration_attrs()` で SSR 出力すると
-            // `Hydrate::from_hydration_attrs` の厳密等値検査
+            // が主軸という規則をここでも維持する）。一発逆算 + 事後 clamp では
+            // 四捨五入の丸め誤差で height_from_width_for_aspect(width, aw, ah)
+            // と最終 height が食い違い（例: image_width=2000,
+            // image_height=1000, width=800, aspect=2:3 は width=667 へ
+            // 再クランプ後 height=1001 が 1000 に潰される）、`hydration_attrs()`
+            // の出力が `Hydrate::from_hydration_attrs` の厳密等値検査
             // （height == height_from_width_for_aspect(width, aw, ah)）に
-            // 自身が違反し `InvalidValue` で拒否される実バグがあった
-            // （イシュー #844 レビュー指摘）。二分探索で「実際に導出した
-            // height が image_height 以下」という条件そのものを満たす
-            // width を求めることで、最終的に採用する (width, height) は
-            // 常に height == height_from_width_for_aspect(width, aw, ah) を
-            // 満たし、from_hydration_attrs の等値検証と自己無矛盾になる。
+            // 違反して `InvalidValue` で拒否される。二分探索なら採用する
+            // (width, height) は常にこの等値を満たす。
             width = max_width_with_height_at_most(min_width, max_width, image_height, aw, ah);
             derived = height_from_width_for_aspect(width, aw, ah);
         } else if derived < min_height_bound {
@@ -636,8 +609,7 @@ pub fn viewport<'a>(
 /// Image パーツ（`img`）。`src`/`alt` を必須引数とする（[`crate::avatar::image`]
 /// と同じくアクセシビリティ担保のため）。
 ///
-/// `draggable="false"` を既定で付与する（イシュー #1481 codex-review 指摘の
-/// 是正）。styled 層（`crates/pre-styled-ui/src/image_cropper.rs`）が
+/// `draggable="false"` を既定で付与する。styled 層（`crates/pre-styled-ui/src/image_cropper.rs`）が
 /// `image` パートへ宣言する `user-select: none` は CSS のテキスト/要素選択
 /// 制御に過ぎず、HTML5 Drag and Drop（ブラウザ既定のネイティブ画像
 /// ドラッグ・`dragstart` イベント）を抑止できない。ネイティブドラッグの
@@ -660,11 +632,11 @@ pub fn image<'a>(src: &'a str, alt: &'a str, attrs: Vec<(&'a str, &'a str)>) -> 
     ANATOMY.part("image", "img", merged, Vec::new())
 }
 
-/// Selection パーツ（`div`）。crop 矩形の視覚的な枠であり、イシュー #1610
-/// で参照実装（zag/ark-ui）の WAI-ARIA モデルへ突合し、キーボード操作の
-/// 受け口となる focusable な `role="slider"`（`aria-roledescription="2d
-/// slider"`）へ変わった（モジュール doc「参照突合」節参照。旧実装は
-/// [`handle`] が focusable だった）。位置・寸法は呼び出し側/styled 層が
+/// Selection パーツ（`div`）。crop 矩形の視覚的な枠であり、参照実装
+/// （zag/ark-ui）の WAI-ARIA モデルに合わせ、キーボード操作の受け口となる
+/// focusable な `role="slider"`（`aria-roledescription="2d slider"`）
+/// とする（モジュール doc「参照突合」節参照。[`handle`] は focusable に
+/// しない）。位置・寸法は呼び出し側/styled 層が
 /// [`ImageCropper::x_percent`] 等から `style` を組み立てて `attrs` 経由で
 /// 渡す（headless 中立、本関数自体は `style` を持たない）。
 ///
@@ -1216,8 +1188,8 @@ impl ImageCropper {
                 // は normalize が width から導出する（従属軸）。導出後の
                 // height は dy から素朴に求めた `new_h` と一致する保証が
                 // ないため、`new_y = y + dy` をそのまま採用すると対角の
-                // 底辺コーナー（Ne は左下 = x, y + height）が動いてしまう
-                // （イシュー #844 レビュー指摘）。まず x=0 で renormalize し
+                // 底辺コーナー（Ne は左下 = x, y + height）が動いてしまう。
+                // まず x=0 で renormalize し
                 // width/height のみを確定させてから、「リサイズ前の底辺
                 // （y + h）を固定する」という不変条件で y を再計算する。
                 // Ne の対角アンカーは左辺（x）で、west 辺は動かないため
@@ -1236,8 +1208,7 @@ impl ImageCropper {
                 // の移動対象になる。width が min_size/max_width_for_aspect
                 // で reclamp され `derived.width` が dx から素朴に求めた
                 // `new_w` と異なる場合、`new_x = x + dx` をそのまま採用すると
-                // 右辺（x + width）がドラッグ後にずれてしまう
-                // （イシュー #844 Bugbot 指摘 3f700ec5-2844-42d8-bfcf-aec6fa95add3）。
+                // 右辺（x + width）がドラッグ後にずれてしまう。
                 // そのため x=0 で renormalize して width/height を確定させた
                 // 上で、「リサイズ前の右辺（x + w）を固定する」不変条件から
                 // x を、「リサイズ前の底辺（y + h）を固定する」不変条件から
@@ -1535,7 +1506,7 @@ mod tests {
 
     #[test]
     fn image_outputs_draggable_false_by_default() {
-        // イシュー #1481 codex-review 指摘の是正: CSS の `user-select: none`
+        // CSS の `user-select: none`
         // だけでは HTML5 Drag and Drop（ネイティブ画像ドラッグ）を止められない
         // ため、headless 層が `draggable="false"` を既定で出力することを固定する。
         let html = render(&image("/a.png", "photo", vec![]));
@@ -1860,12 +1831,11 @@ mod tests {
     #[test]
     fn new_shrinks_width_when_asymmetric_aspect_height_exceeds_image_height() {
         // 非対称アスペクト比（2:3）+ width が image_height 側で再クランプ
-        // される境界条件（イシュー #844 レビュー指摘の実バグの再現ケース）。
-        // 丸め誤差により width_from_height_for_aspect の一発逆算だけでは
-        // height_from_width_for_aspect(width, aw, ah) と最終 height が
-        // 一致しない自己矛盾状態が生成されていた（width=667 へ再クランプ
-        // 後 height_from_width_for_aspect(667,2,3)=1001 が image_height=1000
-        // へ最終 clamp され height=1000 との不整合が生じる）。
+        // される境界条件。丸め誤差により width_from_height_for_aspect の
+        // 一発逆算だけでは height_from_width_for_aspect(width, aw, ah) と
+        // 最終 height が一致しない（width=667 へ再クランプ後
+        // height_from_width_for_aspect(667,2,3)=1001 が image_height=1000
+        // へ最終 clamp され不整合になる）ことの再現ケース。
         let c = ImageCropper::new(2000, 1000, 0, 0, 800, 800, Some((2, 3)), 1);
         assert!(c.height() <= 1000);
         assert_eq!(
@@ -1888,10 +1858,8 @@ mod tests {
 
     #[test]
     fn new_clamps_oversized_min_size_and_round_trips_hydration() {
-        // イシュー #844 レビュー指摘の再現ケース: min_size が
-        // image_width/image_height を超える異常入力を渡すと、以前は
-        // width/height 側だけが image_dim へクランプされ、min_size 自体は
-        // 肥大化した値のまま保持されていた。その結果 hydration_attrs() が
+        // min_size が image_width/image_height を超える異常入力でも
+        // min_size を image_dim へ縮める。縮めないと hydration_attrs() が
         // `min-size > width`（`height`）を出力し、
         // Hydrate::from_hydration_attrs の `width/height >= min-size` 検査に
         // 自身が違反して InvalidValue で拒否される（hydration の往復が
@@ -2053,7 +2021,7 @@ mod tests {
 
     #[test]
     fn dispatch_resize_ne_with_fixed_aspect_keeps_bottom_edge_anchored() {
-        // イシュー #844 レビュー指摘の再現ケース: Ne（上辺の角）はアスペクト
+        // Ne（上辺の角）はアスペクト
         // 比固定時 width が主軸で height は従属（width から導出）。dy から
         // 素朴に求めた高さ（h - dy = 55）と実際に導出される height（60）が
         // 一致しないため、`y` を dy でそのまま動かすと対角の底辺（Ne の場合
@@ -2091,8 +2059,7 @@ mod tests {
 
     #[test]
     fn dispatch_resize_nw_with_aspect_reclamp_keeps_right_edge_anchored() {
-        // イシュー #844 Bugbot 指摘（3f700ec5-2844-42d8-bfcf-aec6fa95add3）の
-        // 再現ケース: Nw の対角アンカーは右下（x + width, y + height）。
+        // Nw の対角アンカーは右下（x + width, y + height）。
         // dx が大きく width が min_size まで reclamp される場合、
         // `new_x = x + dx` をそのまま採用すると reclamp 後の width との
         // 組み合わせで右辺（x + width）がドラッグ後にずれてしまう。

@@ -1,10 +1,10 @@
-//! Input Group コンポーネント（イシュー #2062、親 #2061）。
+//! Input Group コンポーネント。
 //!
 //! shadcn/ui の Input Group（入力欄の前後にテキスト/アイコン/ボタンの addon
 //! を付ける複合パターン）に相当する anatomy パーツ関数群を提供する。
 //! chakra-ui の `InputGroup` は `input` 単体扱いで独立部品化されておらず、
 //! ark-ui にも直接の相当物が無いため、本モジュールは shadcn/ui のみを
-//! 参照元とする（イシュー #2062 計画「背景・目的」節）。
+//! 参照元とする。
 //!
 //! anatomy は `root` / `addon` / `text` / `button` の 4 パーツ構成。
 //! [`root`] は `role="group"` のコンテナであり、実際の `<input>`/`<textarea>`
@@ -18,31 +18,30 @@
 //!
 //! [`crate::field`]/[`crate::fieldset`] と同じ判断（両モジュール冒頭 doc
 //! 参照）: `disabled`/`invalid` は呼び出し側アプリケーションが決める SSR
-//! 静的な props であり、Input Group 自身が開閉のような内部状態遷移を持たない。
+//! 静的な props であり、Input Group 自身が内部状態遷移を持たない。
 //!
 //! # `merge_field_props` と `fieldset` の差分
 //!
 //! [`InputGroupProps::merge_field_props`] は `disabled` だけでなく `invalid`
-//! も OR 伝播する。[`crate::fieldset::FieldsetProps::merge_field_props`] が
-//! `invalid` を伝播しない（複数コントロールを束ねる 1 対多の構造であり、
-//! グループ全体のエラーを個別コントロールへ誤って波及させないための意図的
-//! な非伝播）のに対し、Input Group は「1 group = 1 control」（1 つの
-//! `<input>`/`<textarea>` を addon で装飾する 1 対 1 の構造）であるため、
-//! グループの `invalid` はそのまま唯一のコントロールの `invalid` と等価であり
-//! OR 伝播しても意味論の齟齬が生じない。
+//! も OR 伝播する。[`crate::fieldset::FieldsetProps::merge_field_props`] は
+//! 複数コントロールを束ねる 1 対多の構造のため、グループ全体のエラーを
+//! 個別コントロールへ波及させないよう `invalid` を意図的に伝播しない。
+//! Input Group は「1 group = 1 control」（1 つの `<input>`/`<textarea>` を
+//! addon で装飾する 1 対 1）で、グループの `invalid` が唯一のコントロールの
+//! `invalid` と等価なため、OR 伝播しても意味論の齟齬が生じない。
 //!
 //! # 参考サイトとの意図的な差分
 //!
 //! - shadcn の addon クリックで input へフォーカスを移動する JS 挙動は
 //!   `fandhe-frontend-wasm-full` の配線が担う領域であり、親 #2061 に
-//!   wasm-full 側の sub-issue が存在しないため本イシューのスコープ外とする
-//!   （out-of-scope-tracking 対応、PR 本文に記録）。
+//!   wasm-full 側の sub-issue が存在しないため本モジュールのスコープ外
+//!   とする。
 //! - shadcn `InputGroupButton` の `size`/`variant` は装飾軸であり、`.claude/
 //!   rules/coding-rust.md` §UI 部品の責務境界・規則 2 に従い上層の
 //!   `fandhe-frontend-pre-styled-ui`（#2063）の責務とする。
 //! - [`addon`] に `role="group"` を重ねない: [`root`] が既に `role="group"`
-//!   を持つため、その内側に addon 用の `group` ロールを重ねると支援技術へ
-//!   「入れ子のグループ」という冗長な情報を伝えてしまう。
+//!   を持つため、重ねると支援技術へ「入れ子のグループ」という冗長な情報を
+//!   伝えてしまう。
 //! - shadcn の `data-slot` 語彙は本リポジトリの `data-scope`/`data-part`
 //!   （[`crate::anatomy::Anatomy`]）へ写像する。
 //!
