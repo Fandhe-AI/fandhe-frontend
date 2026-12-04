@@ -1,106 +1,61 @@
-//! `content-split-image` block（イシュー #2755。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Phase 1（#2738、マーケティング A）
-//! に属する。見出しと本文を片側の列に、画像または画面画像を反対側の列に
-//! 置く 2 列コンテンツの合成例で、`content-columns-screenshot` に続く
-//! Marketing / Content カテゴリの 2 件目）。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限、対応表 ID は
-//! R0867（基準形）と R0872 のみを記す）。
+//! `content-split-image` block（Marketing / Content カテゴリ）。見出しと本文を片側の列に、画像または
+//! 画面画像を反対側の列に置く 2 列コンテンツの合成例。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限、
+//! 対応表 ID は R0867（基準形）と R0872 のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `image` / `icon` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `button` は使用しない（イシュー本文の使用部品一覧に含まれないため）。
+//! `badge` / `heading` / `text` / `image` / `icon` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。`button` は使用しない（使用部品一覧に含まれないため）。
 //!
 //! # 2 形を 1 つの Demo に並記する
 //!
-//! イシューが要求する 2 形（R0867 基準形の sticky 配置・R0872 の左半分
-//! 全高画像）を、`sidebar-07`/`footer-newsletter` と同型に 1 つの Demo
-//! （[`demo`]）内へ縦に並記する。各形の直前に短いラベル（[`variant_label`]）
-//! を置き、Demo 上でどちらがどちらかを読み取れるようにする。
+//! 2 形（R0867 基準形の sticky 配置・R0872 の左半分全高画像）を、`sidebar-07`/`footer-newsletter` と同型に
+//! 1 つの Demo（[`demo`]）内へ縦に並記する。各形の直前に短いラベル（[`variant_label`]）を置く。
 //!
 //! # ブレークポイントに lg（64rem）を使う理由
 //!
-//! `.docs-content` の `max-width` は `--fandhe-space-docs-max-content-width`
-//! （46rem）であり、Demo の実効幅はそれよりわずかに狭い。イシュー仕様の
-//! lg（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]、
-//! 1024px = 64rem）はビューポート幅で判定されるため、ビューポートが
-//! 64rem 以上であれば Demo 内の 2 列化は実際に発火する（`content-columns-
-//! screenshot` が md（47.99rem）へ逸脱したのとは異なり、本 block は逸脱
-//! しない）。テーマの breakpoint トークンは `@media` 条件式の中では解決
-//! できないため（CSS custom property は宣言側でのみ有効）、64rem の
-//! リテラル値を [`LAYOUT_CSS`] へ直書きする（`content-columns-screenshot`
-//! と同じ判断）。
+//! `.docs-content` の `max-width` は `--fandhe-space-docs-max-content-width`（46rem）で Demo の実効幅は
+//! それよりわずかに狭いが、lg（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]、1024px = 64rem）はビューポート幅で判定されるため、
+//! ビューポートが 64rem 以上なら Demo 内の 2 列化は発火する（`content-columns-screenshot` が md
+//! （47.99rem）へ逸脱したのとは異なり逸脱しない）。`@media` 内ではテーマ token を解決できないため
+//! 64rem のリテラルを [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # sticky を実際に見せるためのスクロール枠（R0867 基準形との差分）
 //!
-//! `.blocks-demo` は横スクロール用の `overflow-x: auto` を持ち、CSS
-//! Overflow 仕様上 `overflow-y` も省略時は同じ値へ強制されるため
-//! `.blocks-demo` 自体がスクロールコンテナになるが、高さの上限が無いため
-//! そのままでは sticky が一切効かない。本 block は形 A（sticky 配置）
-//! 全体を専用のスクロール枠（[`variant_sticky`] が返す
-//! `.blocks-content-split-image-scroller`）で包み、`max-height` +
-//! `overflow-y: auto` を明示することで sticky を発火させる
-//! （`footer-sticky-reveal` が Demo 枠自体を固定高スクロールコンテナに
-//! した前例とは異なり、本 block は形 A だけを包む点が差分。形 B は
-//! スクロール枠を持たない）。スクロール枠はキーボード操作者もスクロール
-//! できるよう `tabindex="0"` + `role="region"` + `aria-label` を持つ
-//! （原案差分メモ参照）。
+//! `.blocks-demo` は `overflow-x: auto` を持ち、CSS Overflow 仕様上 `overflow-y` も省略時は同じ値へ強制されてスクロールコンテナに
+//! なるが、高さの上限が無いためそのままでは sticky が効かない。形 A（sticky 配置）全体を専用の
+//! スクロール枠（[`variant_sticky`] が返す `.blocks-content-split-image-scroller`）で包み、`max-height` +
+//! `overflow-y: auto` を明示して sticky を発火させる（`footer-sticky-reveal` は Demo 枠自体を固定高に
+//! したが、本 block は形 A だけを包む。形 B は枠を持たない）。枠はキーボード操作者もスクロールできるよう
+//! `tabindex="0"` + `role="region"` + `aria-label` を持つ（原案差分メモ参照）。
 //!
 //! # R0872（全高画像）の簡略化
 //!
-//! 参照元が用いる画面左半分への絶対配置・`display: contents`・負の
-//! マージンは持ち込まず、[`variant_full_height`] はレイアウト root 内の
-//! 素直な 2 列 grid（`align-items: stretch`）へ簡略化する。画像は
-//! `object-fit: cover` + lg 以上で `height: 100%` により右列の本文と
-//! 同じ高さへ伸ばし、lg 未満では固定高で本文の上に置く（原案差分メモ
-//! 参照）。
+//! 参照元の画面左半分への絶対配置・`display: contents`・負のマージンは持ち込まず、[`variant_full_height`] は
+//! レイアウト root 内の 2 列 grid（`align-items: stretch`）へ簡略化する。画像は `object-fit: cover` +
+//! lg 以上で `height: 100%` により右列の本文と同じ高さへ伸ばし、lg 未満では固定高で本文の上に置く
+//! （原案差分メモ参照）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `badge::badge` / `heading::heading` / `text::text` / `image::image` /
-//! `icon::icon` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-content-split-image-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div`/`ul`/`li` には `class` が
-//! そのまま効くため、それらは従来どおり `.blocks-content-split-image-*`
-//! クラスセレクタを使う。レイアウト root の class
-//! （`blocks-content-split-image-layout`）は [`Block::demo_class`]
-//! （`blocks-content-split-image`）とは意図的に別名にする
-//! （`content-columns-screenshot` と同じ Bugbot 教訓の回避）。
+//! `drop_class_attr` が `badge`/`heading`/`text`/`image`/`icon` の `class` を除去するため、
+//! `data-blocks-content-split-image-*` 属性で渡し、[`LAYOUT_CSS`] も属性セレクタにする。素の
+//! `div`/`ul`/`li` は `.blocks-content-split-image-*` クラス。レイアウト root の class
+//! （`blocks-content-split-image-layout`）は [`Block::demo_class`] とは意図的に別名にする
+//! （`content-columns-screenshot` と同じ）。`text`・`image` の recipe（(0,2,0)）に勝つため、上書きは
+//! `[data-scope="text"][data-part="root"][data-blocks-content-split-image-*]` /
+//! `[data-scope="image"][data-part="root"][data-blocks-content-split-image-*]` の 3 セレクタ構成（(0,3,0)）。
 //!
-//! # 詳細度の罠（`text`/`image` recipe への勝ち方）
+//! # その他の方針
 //!
-//! `text::text`・`image::image` の recipe（詳細度 (0,2,0)）に確実に勝つ
-//! ため、上書きは `[data-scope="text"][data-part="root"][data-blocks-
-//! content-split-image-*]` / `[data-scope="image"][data-part="root"]
-//! [data-blocks-content-split-image-*]` の 3 セレクタ構成（詳細度
-//! (0,3,0)）で行う（`content-columns-screenshot` と同型の判断）。
-//!
-//! # 見出しレベルに `H3` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは
-//! `HeadingLevel::H3` にする（`content-columns-screenshot` と同じ判断）。
-//! 参照元にある小見出しの `h2` は出さない。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない・id を使わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。画像は [`crate::blocks::dummy_assets::SCREENSHOT_SRC`]
-//! （形 A）・[`crate::blocks::dummy_assets::BACKGROUND_SRC`]（形 B）
-//! （いずれもビルド時生成のプレースホルダー SVG）を使い、`alt=""`
-//! （装飾扱い）で出力する。Demo は 2 インスタンスを持つため `id` 属性は
-//! 一切使わない（重複 id 検知テスト対策）。
+//! 見出しは `HeadingLevel::H3`（ページ側が `h2`。参照元の小見出し `h2` は出さない）。styled 側 `text` は
+//! `styled_text` として取り込む。
+//! フォーム: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たず、データ取得/送信を行わない静的な合成例。文言は架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 画像は [`crate::blocks::dummy_assets::SCREENSHOT_SRC`]（形 A）・
+//! [`crate::blocks::dummy_assets::BACKGROUND_SRC`]（形 B）のプレースホルダー SVG を `alt=""` で出す。
+//! Demo は 2 インスタンスを持つため `id` 属性は使わない（重複 id 検知テスト対策）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -476,8 +431,8 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「CSS フックの選び方」節の
-    /// Bugbot 教訓の固定、`content-columns-screenshot` と同じ回帰）。
+    /// 実際に現れること（モジュール doc「CSS フックの選び方」節、
+    /// `content-columns-screenshot` と同じ回帰）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

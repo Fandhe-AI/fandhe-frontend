@@ -1,54 +1,37 @@
-//! `cta-banner-magnetic` block（イシュー #2550。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ `sections/cta-sections` 由来の合成例で、
-//! `crate::blocks` モジュール doc の契約を `login_01`〜`pricing_usage_slider`
-//! に続いて 10 件目に実装する）。
+//! `cta-banner-magnetic` block（Motion+ `sections/cta-sections` 由来の合成例）。
 //!
 //! # 使用部品
 //!
-//! `button`（CTA、`data-fandhe-magnetic` opt-in 属性を付与）のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。見出し・説明文は
-//! `heading`/素の `p` で構成し、`Part` には含めない（`login_04` 等の既存
-//! block と同じ「合成の主役になる部品のみ `parts` へ列挙する」方針）。
+//! `button`（CTA、`data-fandhe-magnetic` opt-in 属性を付与）のみ（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。見出し・説明文は
+//! `heading`/素の `p` で構成し `Part` には含めない（合成の主役になる部品のみ列挙する既存 block と同じ方針）。
 //!
 //! # magnetic 効果の実体（`fandhe-frontend-wasm-full` の `magnetic` feature）
 //!
-//! `data-fandhe-magnetic`（値なし存在属性）は
-//! `crates/wasm-full/src/magnetic.rs`（イシュー #2550）が消費する opt-in
-//! マーカーである。実アプリで `wasm-full` の `magnetic` feature（既定 on）
-//! を有効にすると、ポインタの移動に追従してボタンが吸い付くように動く
-//! （`fandhe_frontend_animation::magnetic::compute_pull`/`write_offset` が
-//! `--fandhe-motion-magnetic-x`/`-y` の 2 個の CSS カスタムプロパティを
-//! 書き込み、下記 [`LAYOUT_CSS`] の `transform: translate(var(..))` が
-//! それを消費する設計）。
+//! `data-fandhe-magnetic`（値なし存在属性）は `crates/wasm-full/src/magnetic.rs` が消費する opt-in
+//! マーカー。実アプリで `wasm-full` の `magnetic` feature（既定 on）を有効にすると、ポインタに追従してボタンが吸い付く
+//! （`fandhe_frontend_animation::magnetic::compute_pull`/`write_offset` が `--fandhe-motion-magnetic-x`/`-y`
+//! を書き込み、[`LAYOUT_CSS`] の `transform: translate(var(..))` が消費する）。
 //!
 //! # no-JS（docs サイト）での静的表示（重要な既知の制約）
 //!
-//! docs サイトは JS ハイドレーションを一切行わない
-//! （`crate::blocks` モジュール doc 参照）。このため本 Demo では
-//! `pointermove` が一切発生せず、実際のポインタ追従は起きない。本 Demo は
-//! マークアップと opt-in 属性の使い方（`data-fandhe-magnetic` の付与位置・
-//! `--fandhe-motion-magnetic-x`/`-y` を消費する CSS フックの書き方）を示す
-//! 静的な実例である。`sidebar_07`/`pricing_tiers_morph` のような「複数状態
-//! を静的に併記する」対処は、本 block では効果自体が離散的な状態を持たない
-//! （連続的なポインタ追従）ため適用できず、単一の静的インスタンスのみを
-//! 掲載する。
+//! docs サイトは JS ハイドレーションを行わない（`crate::blocks` モジュール doc 参照）ため `pointermove` は
+//! 発生せず、ポインタ追従は起きない。本 Demo はマークアップと opt-in 属性の使い方（付与位置・
+//! `--fandhe-motion-magnetic-x`/`-y` を消費する CSS フック）を示す静的な実例で、効果が連続的なポインタ追従で
+//! 離散的な状態を持たないため、`sidebar_07`/`pricing_tiers_morph` のような複数状態の静的併記は適用できず
+//! 単一インスタンスのみ掲載する。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` のまま
-//! 送信先を持たない静的な合成例である。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。CTA ボタンは `button::button` の
+//! 既定 `type="button"` のまま送信先を持たない。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `button::button` は `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、CTA ボタンの CSS フックは
-//! `data-blocks-cta-banner-magnetic-cta` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
-//! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。`heading::heading` も
-//! `drop_class_attr` を経由するため見出しの余白調整も同様に `data-*` で
-//! 渡す。素の `div`/`p` には `class` がそのまま効く。
+//! `drop_class_attr` が `button::button`・`heading::heading` の `class` を除去するため、CTA ボタンのフックは
+//! `data-blocks-cta-banner-magnetic-cta` 属性で渡し、見出しの余白調整も `data-*` で渡す。[`LAYOUT_CSS`] も
+//! 同じ属性セレクタにする（`crate::blocks` の `LAYOUT_CSS` doc「セレクタが `class` と `[data-*]` で混在する
+//! 理由」節参照）。素の `div`/`p` には `class` がそのまま効く。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

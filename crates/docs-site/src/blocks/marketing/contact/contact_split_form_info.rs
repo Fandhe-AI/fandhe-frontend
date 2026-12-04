@@ -1,147 +1,84 @@
-//! `contact-split-form-info` block（イシュー #2832。sub-issue #2833
-//! （骨格・主要領域・登録一式）・#2834（残りの領域・状態違いの並記・原稿の
-//! 仕上げ）。親トラッキング #2807「Blocks マーケティング B」、ルート #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下）。問い合わせフォーム + 連絡先
-//! 情報の 2 カラムレイアウトを、主参照 R0441（左フォーム + 連絡先リンク
-//! 3 件）・集約元 R0443（左右反転）・R0445（連絡先側 3 グループ + 区切り線）
-//! の構造（領域配置・部品構成）だけを取り込んで合成する。取得手段・
-//! ファイル名・出典名・内部識別子は記載しない（`contact_image_info`・
-//! `contact_info_columns` と同じライセンス上の転記制限、対応表 ID のみを
-//! 記す）。R0855（連絡先を `dl` で表示・格子模様の背景）は装飾（背景模様）
-//! と使用部品外の要素（`dl`）を含むため取り込まない（原稿「原案差分メモ」
-//! 参照）。
+//! `contact-split-form-info` block。問い合わせフォーム + 連絡先情報の 2 カラムレイアウトを、
+//! 主参照 R0441（左フォーム + 連絡先リンク 3 件）・集約元 R0443（左右反転）・R0445（連絡先側
+//! 3 グループ + 区切り線）の構造（領域配置・部品構成）だけを取り込んで合成する。取得手段・
+//! ファイル名・出典名・内部識別子は記載しない（`contact_image_info`・`contact_info_columns` と
+//! 同じライセンス上の転記制限、対応表 ID のみを記す）。R0855（連絡先を `dl` で表示・格子模様の背景）は
+//! 装飾（背景模様）と使用部品外の要素（`dl`）を含むため取り込まない（原稿「原案差分メモ」参照）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `field` / `input` / `textarea` /
-//! `checkbox` / `button` / `icon` / `separator` / `link` の 11 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `heading` / `text` / `badge` / `field` / `input` / `textarea` / `checkbox` / `button` / `icon` /
+//! `separator` / `link` の 11 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 1 つの Demo に 2 つの形を縦に並べる
 //!
-//! [`content_split_image`](super::super::content::content_split_image) と
-//! 同じ手法で、[`demo`] はルート `div.blocks-contact-split-form-info-stack`
-//! の中に「形ラベル + 形の本体」の組を 2 つ縦に並べる。
+//! [`content_split_image`](super::super::content::content_split_image) と同じ手法で、[`demo`] は
+//! ルート `div.blocks-contact-split-form-info-stack` に「形ラベル + 形の本体」を 2 組縦に並べる。
 //!
-//! - **形 A**（[`variant_form_start`]、主参照 R0441）: lg（`64rem`）以上で
-//!   「左にフォーム・右に連絡先情報（eyebrow badge + 見出し + 説明 +
-//!   アイコン付きリンク 3 件）」。
-//! - **形 B**（[`variant_form_end`]、集約元 R0443 の左右反転 + R0445 の
-//!   3 グループ）: lg 以上で「左に連絡先情報（見出し + 説明 + 拠点/メール/
-//!   SNS の 3 グループ、グループ間は区切り線）・右にフォーム」。
+//! - **形 A**（[`variant_form_start`]、R0441）: lg（`64rem`）以上で左にフォーム・右に連絡先情報
+//!   （eyebrow badge + 見出し + 説明 + アイコン付きリンク 3 件）。
+//! - **形 B**（[`variant_form_end`]、R0443 の左右反転 + R0445 の 3 グループ）: lg 以上で左に連絡先情報
+//!   （見出し + 説明 + 拠点/メール/SNS の 3 グループ、グループ間は区切り線）・右にフォーム。
 //!
-//! 形ごとの左右の違いは新しい列挙型を作らず、block ローカルの属性
-//! `data-blocks-contact-split-form-info-variant="form-start"|"form-end"` の
-//! 値だけで表す（`contact_info_columns` の `variant` 属性と同じ考え方）。
+//! 左右の違いは新しい列挙型を作らず、属性
+//! `data-blocks-contact-split-form-info-variant="form-start"|"form-end"` の値だけで表す（`contact_info_columns` の `variant` 属性と同じ考え方）。
 //!
 //! # DOM 順と視覚順（常に一致させる）
 //!
-//! 各形の DOM の順序は、lg 以上での視覚上の左右関係に揃える: 形 A
-//! （`form-start`）は**フォーム → 区切り線 → 連絡先情報**（左にフォーム
-//! を置くため）、形 B（`form-end`）は**連絡先情報 → 区切り線 →
-//! フォーム**（左に連絡先情報を置くため）。[`LAYOUT_CSS`] は lg 以上で
-//! 2 カラム grid へ切り替えるが、`grid-column`/`grid-row` による明示的な
-//! 列の入れ替えは行わない（区切り線は `display: none` で grid の並びから
-//! 除外されるため、残る 2 要素は grid の自動配置により DOM 順のまま
-//! 1 列目・2 列目へ収まり、常に「DOM 順＝視覚順（左→右）」になる）。
-//! 64rem 未満では両形とも `flex-direction: column` で DOM 順のまま縦へ
-//! 積まれるため、形 A は「フォーム → 区切り線 → 連絡先情報」、形 B は
-//! 「連絡先情報 → 区切り線 → フォーム」の順で表示される（形によって
-//! 狭幅での積み順が異なる。以前の実装は狭幅の積み順を両形で揃えるために
-//! lg 以上でのみ `grid-column`/`grid-row` を上書きしていたが、この上書きは
-//! 見た目の左右（フォームが左）と DOM 順（連絡先情報が先）を食い違わせ、
-//! 読み上げ順・Tab 順が視覚上の左→右と一致しない不具合
-//! （WCAG 2.4.3 Focus Order 相当）を生んでいたため撤去した）。
+//! DOM の順序は lg 以上の視覚上の左右関係に揃える: 形 A は**フォーム → 区切り線 → 連絡先情報**、
+//! 形 B は**連絡先情報 → 区切り線 → フォーム**。[`LAYOUT_CSS`] は lg 以上で 2 カラム grid にするが
+//! `grid-column`/`grid-row` による明示的な列の入れ替えは行わない（区切り線は `display: none` で grid から
+//! 除外され、残る 2 要素は自動配置で DOM 順のまま 1 列目・2 列目へ収まる）。64rem 未満は両形とも
+//! `flex-direction: column` で DOM 順のまま縦に積まれ、狭幅の積み順は形ごとに異なる。列の入れ替えは
+//! 読み上げ順・Tab 順を視覚上の左→右と食い違わせる（WCAG 2.4.3 Focus Order 相当）ため行わない。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各形の主見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] を使う
-//! （既存 block と同じ判断）。形 B の 3 グループ（拠点・メール・SNS）の
-//! 小見出しは `heading` にすると見出しレベルが揺れるため、
-//! `contact_info_columns` と同じ判断で `text`（`Sm`/`Medium`）へ意図的に
-//! 畳む。
-//!
-//! # 表示バリアントの表現方法
-//!
-//! カラムの左右（`form-start`/`form-end`）は `pre-styled-ui`・本クレートの
-//! いずれにも新しい列挙型を増やさず、block ローカルの
-//! `data-blocks-contact-split-form-info-variant` 属性の値のみで表す
-//! （`contact_info_columns` と同じ設計思想）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `heading`/`text`/`badge`/`field::root`/`input`/`textarea`/
-//! `checkbox::root`/`button`/`icon`/`separator`/`link::root` はいずれも
-//! `drop_class_attr`（または同型の固定属性マージ）により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-contact-split-form-info-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`ul`/`li` には
-//! `class` がそのまま効くため、レイアウトは従来どおり
-//! `.blocks-contact-split-form-info-*` クラスセレクタを使う。ルートの
-//! class（`blocks-contact-split-form-info-stack`）は [`Block::demo_class`]
-//! （`blocks-contact-split-form-info`）と意図的に別名にする（既存 block と
-//! 同じ Bugbot 教訓の回避）。
-//!
-//! # ブレークポイント（lg=64rem をリテラル直書きする理由）
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（
-//! `contact_info_columns` と同じ判断）。
+//! ページ側が `h2` を出すため、各形の主見出しは [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`]。形 B の 3 グループの小見出しは
+//! 見出しレベルが揺れるため、`contact_info_columns` と同じ判断で `text`（`Sm`/`Medium`）へ畳む。
 //!
 //! # フォームの id/name の一意性
 //!
-//! [`fandhe_frontend_pre_styled_ui::input::FieldProps::id`] から
-//! `-control`/`-label` の id が決まるため、形ごとに接頭辞を変える
-//! （`blocks-contact-split-form-info-a-*`/`-b-*`）。checkbox の
-//! `hidden_input` の `name` も形ごとに変える。`aria-describedby` 等が
-//! 存在しない id を指さないよう、両形とも `has_helper_text: false` に
-//! 固定する。
+//! [`fandhe_frontend_pre_styled_ui::input::FieldProps::id`] から `-control`/`-label` の id が決まるため、
+//! 形ごとに接頭辞を変える（`blocks-contact-split-form-info-a-*`/`-b-*`）。checkbox の `hidden_input` の
+//! `name` も形ごとに変える。`aria-describedby` 等が存在しない id を指さないよう、両形とも
+//! `has_helper_text: false` に固定する。
 //!
 //! # 連絡先の値とリンクの方針
 //!
-//! 電話は北米の架空番号用予約域 `555-01xx`、メールは RFC 2606 の予約
-//! ドメイン `example.com` を使う（[`fandhe_frontend_core::url::is_safe_url`]
-//! は `tel:`/`mailto:` の両スキームを許可する）。住所・拠点・SNS は
-//! [`REPO`]（固定外部 URL、`external: true`）へ遷移させる。`href="#"` の
-//! 死リンクは使わない。
+//! 電話は北米の架空番号用予約域 `555-01xx`、メールは RFC 2606 の予約ドメイン `example.com`
+//! （[`fandhe_frontend_core::url::is_safe_url`] は `tel:`/`mailto:` を許可する）。住所・拠点・SNS は
+//! [`REPO`]（固定外部 URL、`external: true`）へ遷移させる。`href="#"` の死リンクは使わない。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! 電話・メール・住所・SNS の各アイコンは `contact_image_info::geo_icon`・
-//! `contact_info_columns::geo_icon` と同型の私有ヘルパ（`path` に
-//! `fill="none"`・`stroke="currentColor"`・`stroke-width="2"`・丸い
-//! cap/join）を本ファイル内へ複製する（private 関数のため共有できない）。
-//! SNS アイコンは実在ブランドのグリフではなく抽象図形（3 つの円弧）に
-//! する。
+//! 電話・メール・住所・SNS は `contact_image_info::geo_icon`・`contact_info_columns::geo_icon` と同型の
+//! 私有ヘルパ（`path` に `fill="none"`・`stroke="currentColor"`・`stroke-width="2"`・丸い cap/join）を
+//! 本ファイル内へ複製する（private 関数のため共有できない）。SNS は実在ブランドのグリフではなく
+//! 抽象図形（3 つの円弧）にする。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である（`docs/policy/intentional-non-adoption.md` §3.25）。ボタンは
-//! すべて `button::button` の既定 `type="button"` のまま用いる。checkbox は
-//! [`fandhe_frontend_pre_styled_ui::checkbox::CheckedState::Unchecked`]
-//! 固定の静的表示であり、docs サイトは JS ハイドレーションを行わない設計
-//! （CLAUDE.md）のため状態遷移は扱わない。文言・連絡先はすべて架空のもの
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たない静的な合成例（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! ボタンは `button::button` の既定 `type="button"`、checkbox は `CheckedState::Unchecked` 固定の
+//! 静的表示（docs サイトは JS ハイドレーションを行わない設計〔CLAUDE.md〕）。文言・連絡先は架空
 //! （実企業名・実クレデンシャル・PII を含まない）。
 //!
-//! # `id` の重複回避
+//! # その他の方針
 //!
-//! `crate::blocks` モジュール doc「宙に浮いた ARIA 参照・id 重複を避ける」
-//! 契約に従い、checkbox には `id` を一切付与しない（`checkbox::root` 自体が
-//! `<label>` のため `for`/`id` の明示連結が不要、`contact_dialog_form` の
-//! ボタンと同じ判断）。フィールドの id は形ごとの接頭辞で一意にする。
+//! `id`: 「宙に浮いた ARIA 参照・id 重複を避ける」契約に従い checkbox に `id` を付けない
+//! （`checkbox::root` 自体が `<label>`）。フィールドの id は形ごとの接頭辞で一意にする。
+//! `text` の名前衝突: styled 側を `styled_text` として取り込む。
+//! CSS フック: `drop_class_attr`（または同型の固定属性マージ）が
+//! `heading`/`text`/`badge`/`field::root`/`input`/`textarea`/`checkbox::root`/`button`/`icon`/`separator`/`link::root`
+//! の `class` を除去するため、
+//! 部品へは `data-blocks-contact-split-form-info-*` 属性を渡し [`LAYOUT_CSS`] も属性セレクタにする。
+//! 素の `div`/`ul`/`li` は `.blocks-contact-split-form-info-*` クラス。ルート class
+//! `blocks-contact-split-form-info-stack` は [`Block::demo_class`] と別名にする。
+//! ブレークポイント（lg=64rem）: `@media` 内ではテーマ token を解決できないため、
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -717,10 +654,8 @@ mod tests {
 
     /// 形 A（`form-start`）・形 B（`form-end`）のいずれも、lg 以上での
     /// 視覚上の左→右の順と DOM 順が一致することを固定する（モジュール
-    /// doc「DOM 順と視覚順」節の回帰ガード。P1 修正: 以前は `form-start`
-    /// のみ視覚順〔フォームが左〕と DOM 順〔連絡先情報が先〕が食い違い、
-    /// 読み上げ順・Tab 順が見た目と一致しない不具合〔WCAG 2.4.3 相当〕が
-    /// あった）。形 A は「フォーム → 連絡先情報」、形 B は「連絡先情報 →
+    /// doc「DOM 順と視覚順」節の回帰ガード。視覚順と DOM 順が食い違うと
+    /// 読み上げ順・Tab 順が見た目と一致しない〔WCAG 2.4.3 相当〕）。形 A は「フォーム → 連絡先情報」、形 B は「連絡先情報 →
     /// フォーム」の順で出現するはずである。
     #[test]
     fn demo_dom_order_matches_visual_order_for_both_variants() {
@@ -819,10 +754,8 @@ mod tests {
 
     /// [`LAYOUT_CSS`] が `form-start`/`form-end` の列位置を
     /// `grid-column`/`grid-row` で明示的に上書きしないことを固定する
-    /// （モジュール doc「DOM 順と視覚順」節の回帰ガード。かつて `form-start`
-    /// のみをこの上書きで視覚上左へ移動しており、DOM 順〔連絡先情報が先〕
-    /// と視覚順〔フォームが左〕が食い違って Tab 順が見た目と一致しない
-    /// 不具合〔WCAG 2.4.3 相当〕があった。列位置は [`demo`] 側が
+    /// （モジュール doc「DOM 順と視覚順」節の回帰ガード。上書きすると DOM 順と視覚順が食い違い、
+    /// Tab 順が見た目と一致しない〔WCAG 2.4.3 相当〕。列位置は [`demo`] 側が
     /// `variant_layout` へ渡す `first`/`second` の順序〔grid 自動配置〕
     /// のみで決まる契約を、この文字列非存在で固定する）。
     #[test]
@@ -832,7 +765,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

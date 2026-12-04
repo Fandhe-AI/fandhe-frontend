@@ -1,116 +1,59 @@
-//! `content-article` block（イシュー #2751。親トラッキング #2738
-//! 「Blocks 目的別パーツ拡充ツリー」・区分 Marketing・カテゴリ Content の
-//! block）。
+//! `content-article` block（区分 Marketing・カテゴリ Content）。参照は対応表 ID のみで記す
+//! （購入者限定素材のライセンス上の転記制限。参照素材のファイル名・内部識別子・文言は記載せず、
+//! 構造〔領域配置・部品構成〕だけを取り、文言・配色・装飾・アイコンは持ち込まない）。
+//!
+//! - R0631（主参照）: 中央寄せ 1 列に、列幅のカバー画像 + 本文を並べる基準形。
+//! - R0632: カバー画像を外枠いっぱいの全幅にし、見出し・本文を読書幅で左寄せにするバリエーション。
+//! - R0873: 本文中の引用（出典 caption 付き）とキャプション付き図版。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `image` / `avatar` / `blockquote` /
-//! `separator` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は追加しない。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（購入者限定素材のライセンス上の転記制限、
-//! `crate::blocks::marketing::blog::blog_featured_article` と同じ方針）。
+//! `badge` / `heading` / `text` / `image` / `avatar` / `blockquote` / `separator` の 7 部品
+//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # 2 インスタンス併記の理由（無 JS での静的表示）
 //!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 中央寄せ 1 列の基準形と、カバー画像を外枠いっぱいの全幅にして本文を
-//! 左寄せにするバリエーションを、`blog-featured-article`/
-//! `footer-newsletter` と同型の**2 インスタンス併記**で示す（片方を選んで
-//! JS で切り替える機構は持たない）。
+//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、中央寄せ 1 列の基準形と、
+//! カバー画像を全幅にして本文を左寄せにするバリエーションを、`blog-featured-article`/
+//! `footer-newsletter` と同型の 2 インスタンス併記で示す（JS で切り替える機構は持たない）。
 //!
-//! # `drop_class_attr` を考慮した CSS フックの選び方
+//! # その他の方針
 //!
-//! `badge::badge` / `heading::heading` / `text::text`（`styled_text` として
-//! import）/ `image::image` / `avatar::root` / `blockquote::root` /
-//! `separator::separator` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去してから合成する契約を持つため、Demo
-//! 固有スタイルは `data-blocks-content-article-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。`blockquote::content`/
-//! `blockquote::caption`（`drop_class_attr` を経由しない）と素の `div`/
-//! `el("figure"/"figcaption")` には `class` がそのまま効くため、それらは
-//! `class` で渡す。
-//!
-//! # 見出しレベル（h3/h4）の理由
-//!
-//! Demo 内に `<h1>` を置くとページ本文の `<h1>`（Markdown 原稿の `# `）と
-//! 重複するため、記事見出しは `<h3>`、小見出しは `<h4>` にする（他の
-//! Blocks 実装と同じ判断）。
-//!
-//! # `<figure>`/`<figcaption>` を素の HTML 意味論で組む理由
-//!
-//! `image` パーツはキャプションを持たないため、図版のキャプションは
-//! `fandhe_frontend_core::el` でノード木の `<figure>`/`<figcaption>` を
-//! 直接組み立てる（`raw_html()`・文字列組み立てではなく、既存のノード木
-//! API のみを使う）。
-//!
-//! # 読書幅の `max-width` にリテラル rem 値を使う理由
-//!
-//! 記事本文として読みやすい行長（本ブロックでは 42rem 程度）に一致する
-//! `--fandhe-space-*` トークンの刻みが無いため、`testimonials_stack` の
-//! 積層オフセット・`blog_featured_article` の負のマージンと同じ判断で
-//! リテラル rem 値を直書きする。
-//!
-//! 参照は対応表 ID（R0631・R0632・R0873）のみで記す。参照素材のファイル
-//! 名・内部識別子・文言は記載しない（購入者限定素材のライセンス上の転記
-//! 制限、既存 block の doc と同じ方針）。
-//! - R0631（主参照）: 中央寄せ 1 列に、列幅のカバー画像 + 本文を並べる
-//!   基準形。
-//! - R0632: カバー画像を外枠いっぱいの全幅にし、見出し・本文を読書幅で
-//!   左寄せにするバリエーション。
-//! - R0873: 本文中の引用（出典 caption 付き）とキャプション付き図版。
-//!
-//! 参照元からは構造（領域配置・部品構成）だけを取り、文言・配色・装飾・
-//! アイコンは持ち込まない（デモ文言は独自の日本語）。
-//!
-//! # `[data-blocks-content-article-cover]`/`[data-blocks-content-article-quote]`
-//! の詳細度を recipe 以上にする
-//!
-//! `image::image` が出力する要素は `[data-scope="image"][data-part="root"]`
-//! （詳細度 (0,2,0)）に加え `ImageShape::Square`（既定値）の variant
-//! `.fd-image--shape-square`（詳細度 (0,3,0)）で `border-radius:
-//! var(--fandhe-radius-none)` を持つため、block 側セレクタを単独の
-//! `[data-blocks-content-article-cover]`（詳細度 (0,1,0)）のままにすると
-//! Image recipe に負けて角丸が適用されない（Cursor Bugbot 指摘、
-//! `crates/docs-site/src/blocks/application/auth/login_04.rs` の
-//! `[data-blocks-login-04-img]` と同型の問題）。`blockquote::root` も
-//! `[data-scope="blockquote"][data-part="root"]`（詳細度 (0,2,0)）で
-//! `margin: 0` を持ち、単独の `[data-blocks-content-article-quote]`
-//! （詳細度 (0,1,0)）では上書きできない。login_04 と同じ対策として、
-//! セレクタを `[data-scope="image"][data-part="root"]
-//! [data-blocks-content-article-cover]`（詳細度 (0,3,0)。variant と同詳細
-//! 度だが block CSS は component recipe より後段で連結されるためソース順
-//! で上書きされる）・`[data-scope="blockquote"][data-part="root"]
-//! [data-blocks-content-article-quote]`（詳細度 (0,3,0)。base より高い
-//! ため順序に依らず上書きする）へそれぞれ結合し、[`LAYOUT_CSS`] 側で
-//! recipe を確実に上書きする。
+//! CSS フック: `badge`/`heading`/`text`（`styled_text`）/`image`/`avatar::root`/`blockquote::root`/
+//! `separator` は `drop_class_attr` で `class` を除去するため `data-blocks-content-article-*` 属性で渡し、
+//! [`LAYOUT_CSS`] も属性セレクタにする。`blockquote::content`/`blockquote::caption` と素の
+//! `div`/`el("figure"/"figcaption")` は `class` で渡す。
+//! 見出し: Demo 内の `<h1>` はページ本文の `<h1>` と重複するため、記事見出しは `<h3>`、小見出しは `<h4>`。
+//! 図版: `image` パーツはキャプションを持たないため、`fandhe_frontend_core::el` で `<figure>`/
+//! `<figcaption>` のノード木を直接組む（`raw_html()`・文字列組み立ては使わない）。
+//! 読書幅の `max-width`: 約 42rem に一致する `--fandhe-space-*` が無いため、`testimonials_stack` や
+//! `blog_featured_article` と同じ判断でリテラル rem 値を直書きする。
+//! 詳細度（cover/quote）: `image::image` は `[data-scope="image"][data-part="root"]`（(0,2,0)）と
+//! `ImageShape::Square`（既定値）の variant
+//! `.fd-image--shape-square`（(0,3,0)）で `border-radius: var(--fandhe-radius-none)` を持ち、
+//! `blockquote::root` も (0,2,0) で `margin: 0` を持つため、単独の `[data-blocks-content-article-cover]`/
+//! `[data-blocks-content-article-quote]`（(0,1,0)）では上書きできない（`crates/docs-site/src/blocks/application/auth/login_04.rs` の
+//! `[data-blocks-login-04-img]` と同型）。セレクタを結合して [`LAYOUT_CSS`] 側で上書きする。
+//! cover は `[data-scope="image"][data-part="root"][data-blocks-content-article-cover]`
+//! （(0,3,0)。variant と同詳細度だが block CSS は component recipe より後段で連結されるためソース順で上書き）、
+//! quote は `[data-scope="blockquote"][data-part="root"][data-blocks-content-article-quote]`
+//! （(0,3,0)。base より高いため順序に依らず上書き）。
 //!
 //! # `blockquote::content`（素の `<blockquote>`）への `.docs-content
 //! blockquote` プローズスタイルの漏れ込みをリセットする
 //!
-//! [`pull_quote`] が呼ぶ `blockquote::content` は素の `<blockquote>` 要素
-//! （`[data-scope="blockquote"][data-part="content"]`）であり、Blockquote
-//! recipe は `content` slot へ `margin: 0` しか宣言しない。このため
-//! `crates/docs-site/src/site_theme.rs` の `.docs-content blockquote`
-//! （詳細度 (0,1,1)、`padding`/`border-inline-start`/`color`〔muted〕を
-//! 素の `blockquote` 要素へ直接宣言）がそのまま適用され、`root`（`<figure>`）
-//! 自身の padding・左ボーダーと二重になり、引用文字色も意図せず muted 化
-//! する（Cursor Bugbot 指摘、`crates/docs-site/src/showcase.rs` の
-//! `.pre-styled-showcase [data-scope="blockquote"][data-part="content"]`
-//! と同型の問題）。showcase 側は `.pre-styled-showcase` プレフィックスで
-//! 全 showcase 部品共通にリセットするが、本 block はこの 1 箇所にしか
-//! 引用を持たないため、既存の `[data-blocks-content-article-quote]`
-//! フックを祖先セレクタにした `[data-blocks-content-article-quote]
-//! [data-scope="blockquote"][data-part="content"]`（詳細度 (0,3,0)）へ
-//! スコープし、他 block の blockquote へ波及しないようにする。
-//!
-//! `blockquote::content` の子として渡す出典段落は素の `<p>` 要素であり、
-//! 上記リセットは `[data-part="content"]` 自身の padding/border/color の
-//! みを対象とするため、この内側の `<p>` には `.docs-content p`
-//! （詳細度 (0,1,1)、`margin: 0 0 1.05rem`）がそのまま適用され続けて
-//! いた（Cursor Bugbot 指摘）。`caption` パーツ側の `margin-block-start`
-//! と重なって引用文と出典の間に不要な余白が生じるため、`[data-blocks-
-//! content-article-quote] [data-scope="blockquote"][data-part="content"]
-//! p`（詳細度 (0,4,1)）で `margin: 0` へリセットする。
+//! [`pull_quote`] が呼ぶ `blockquote::content` は素の `<blockquote>`（`[data-scope="blockquote"]
+//! [data-part="content"]`）で、recipe は `margin: 0` しか宣言しない。そのため
+//! `crates/docs-site/src/site_theme.rs` の `.docs-content blockquote`（(0,1,1)、`padding`/`border-inline-start`/`color`〔muted〕）が適用され、
+//! `root`（`<figure>`）の padding・左ボーダーと二重になり引用文字色も muted 化する。showcase 側（`crates/docs-site/src/showcase.rs`）は
+//! `.pre-styled-showcase` プレフィックスで全 showcase 部品共通にリセットするが、本 block はこの 1 箇所にしか引用を持たないため、既存の
+//! `[data-blocks-content-article-quote]` を祖先にした `[data-blocks-content-article-quote]
+//! [data-scope="blockquote"][data-part="content"]`（(0,3,0)）へスコープし、他 block へ波及させない。
+//! 上記リセットは `[data-part="content"]` 自身の padding/border/color のみを対象とするため、内側の出典段落の素の
+//! `<p>` には `.docs-content p`（(0,1,1)、`margin: 0 0 1.05rem`）が適用され、`caption` パーツ側の
+//! `margin-block-start` と重なって引用文と出典の間に不要な余白が生じる。そのため
+//! `[data-blocks-content-article-quote] [data-scope="blockquote"][data-part="content"] p`
+//! （詳細度 (0,4,1)）で `margin: 0` へリセットする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -572,10 +515,9 @@ mod tests {
     /// blockquote`（詳細度 (0,1,1)、`crates/docs-site/src/site_theme.rs`）の
     /// padding/border/color が漏れ込まないよう、`[data-blocks-content-
     /// article-quote] [data-scope="blockquote"][data-part="content"]`
-    /// （詳細度 (0,3,0)）でリセットしていることを固定する（Cursor Bugbot
-    /// 指摘、モジュール doc「`blockquote::content`（素の `<blockquote>`）
-    /// への `.docs-content blockquote` プローズスタイルの漏れ込みをリセッ
-    /// トする」節の回帰防止）。単一属性セレクタ（詳細度 (0,1,0)）のみでは
+    /// （詳細度 (0,3,0)）でリセットしていることを固定する（モジュール doc
+    /// 「`blockquote::content`（素の `<blockquote>`）への `.docs-content
+    /// blockquote` プローズスタイルの漏れ込みをリセットする」節の回帰防止）。単一属性セレクタ（詳細度 (0,1,0)）のみでは
     /// 負けて二重の罫線・余分な余白・薄い文字色が残る。
     #[test]
     fn layout_css_quote_content_outranks_docs_content_blockquote() {
@@ -590,9 +532,8 @@ mod tests {
     /// `.docs-content p`（詳細度 (0,1,1)、`margin: 0 0 1.05rem`）が漏れ込ま
     /// ないよう、`[data-blocks-content-article-quote] [data-scope=
     /// "blockquote"][data-part="content"] p`（詳細度 (0,4,1)）で
-    /// `margin: 0` へリセットしていることを固定する（Cursor Bugbot 指摘、
-    /// モジュール doc「`blockquote::content`」節の回帰防止。このリセット
-    /// が無いと caption 側の `margin-block-start` と重なって引用文と出典
+    /// `margin: 0` へリセットしていることを固定する（モジュール doc「`blockquote::content`」節の
+    /// 回帰防止。このリセットが無いと caption 側の `margin-block-start` と重なって引用文と出典
     /// の間に不要な余白が残る）。
     #[test]
     fn layout_css_quote_content_paragraph_resets_docs_content_p_margin() {

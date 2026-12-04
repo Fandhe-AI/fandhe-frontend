@@ -1,56 +1,12 @@
-//! `contact-image-info` block（イシュー #2829。親トラッキング #2807
-//! 「Blocks マーケティング B」、ルート #2730「Blocks 目的別パーツ拡充
-//! ツリー」配下）。角丸画像 + タグライン・見出し・説明文・連絡先リンク
-//! 3 件（電話・メール・住所）の 2 列レイアウトを、主参照 R0444 の構造
-//! （領域配置・部品構成）だけを取り込んで合成する。取得手段・ファイル名・
-//! 出典名・内部識別子は記載しない（`super::super::cta::cta_split_image`
-//! と同じライセンス上の転記制限、対応表 ID のみを記す）。
+//! `contact-image-info` block。角丸画像 + タグライン・見出し・説明文・連絡先リンク 3 件
+//! （電話・メール・住所）の 2 列レイアウトを、主参照 R0444 の構造（領域配置・部品構成）
+//! だけを取り込んで合成する。取得手段・ファイル名・出典名・内部識別子は記載しない
+//! （`super::super::cta::cta_split_image` と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `icon` / `link` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
+//! `heading` / `text` / `image` / `icon` / `link` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・連絡先はすべて架空のもの（実企業名・実クレデンシャル・
-//! PII を含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成
-//! プレースホルダー SVG のみを使い、`alt=""`（装飾扱い）で出力する
-//! （`data:` URI は使わない）。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは `HeadingLevel::H3`
-//! を使う（既存 block と同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # `drop_class_attr` と CSS フックの選び方
-//!
-//! `heading::heading`/`text::text`/`image::image`/`icon::icon`/`link::root`
-//! はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-contact-image-info-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する。素の `div`/`ul`/`li` には `class` がそのまま
-//! 効くため、レイアウトは従来どおり `.blocks-contact-image-info-*` クラス
-//! セレクタを使う。レイアウト root の class（`blocks-contact-image-info-
-//! layout`）は [`Block::demo_class`]（`blocks-contact-image-info`）と
-//! 意図的に別名にする（既存 block と同じ Bugbot 教訓の回避）。
-//!
-//! # ブレークポイントをリテラルで直書きする理由
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px =
-//! 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。イシュー本文の「md 幅以上では 2 列」要件に対応する。
 //!
 //! # 連絡先リンクの `href` 方針
 //!
@@ -72,10 +28,26 @@
 //! 内へ複製する（private 関数のため共有できない）。形は単純な図形のみで、
 //! 参照元や外部アイコンセットのパスデータは複製しない。
 //!
-//! # `id` 属性を出力しない
+//! # その他の方針
 //!
-//! `crate::blocks` モジュール doc「宙に浮いた ARIA 参照・id 重複を避ける」
-//! 契約に従い、本 Demo は `id` 属性を一切使わない。
+//! フォーム: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
+//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例で、
+//! データ取得/送信を行わない。文言・連絡先はすべて架空のもの（実企業名・実クレデンシャル・
+//! PII を含まない）。画像は [`crate::blocks::dummy_assets`] のビルド時生成
+//! プレースホルダー SVG のみを使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
+//! `id`: `crate::blocks` モジュール doc「宙に浮いた ARIA 参照・id 重複を避ける」
+//! 契約に従い、`id` 属性を一切使わない。
+//! 見出し: ページ側が `## Demo` として `h2` を出すため、
+//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] を使う。
+//! styled 側 `text` は `styled_text` として取り込む（core の `text` と同名）。
+//! CSS フック: `drop_class_attr` が `heading::heading`/`text::text`/`image::image`/`icon::icon`/`link::root` の `class` を除去するため、これらへは
+//! `data-blocks-contact-image-info-*` 属性、素の `div`/`ul`/`li` へは `.blocks-contact-image-info-*`
+//! クラスを使い、[`LAYOUT_CSS`] も同じセレクタにする。root class `blocks-contact-image-info-layout`
+//! は [`Block::demo_class`]（`blocks-contact-image-info`）と別名にする。
+//! ブレークポイント: `@media` 内ではテーマ token を解決できないため、
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px = 48rem）と
+//! 一致するリテラルを [`LAYOUT_CSS`] へ直書きする。イシュー本文の「md 幅以上では 2 列」
+//! 要件に対応する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -325,7 +297,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

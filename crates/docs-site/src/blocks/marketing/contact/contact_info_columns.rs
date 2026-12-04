@@ -1,93 +1,44 @@
-//! `contact-info-columns` block（イシュー #2830。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0857（主参照）・R0856
-//! （集約元）の 2 件を構造の参照元とする合成例。連絡先カラム一覧）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `contact-info-columns` block。対応表 ID R0857（主参照）・R0856（集約元）の 2 件を構造の
+//! 参照元とする合成例（連絡先カラム一覧）。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `icon` / `link` の 4 部品のみを合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `heading` / `text` / `icon` / `link` の 4 部品のみ（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 2 段構成（集約元との差分）
 //!
-//! 主参照（R0857）は角丸アイコンタイル + 見出し + 説明 + 矢印リンクの
-//! 3 列、集約元（R0856）は左罫線付きの拠点住所 4 列という異なる見た目を
-//! 持つ。要件（上部に見出しと説明、その下に窓口/拠点をカラムで並べる）を
-//! 満たしつつ両方の構造を 1 つの Demo に収めるため、共通のヘッダー 1 つの
-//! 下へ「お問い合わせ窓口」（角丸アイコンタイル 3 列、[`CHANNELS`]）・
-//! 「拠点一覧」（左罫線 4 列、[`OFFICES`]）の 2 段を並べる。ヘッダーを
-//! 1 つに留めるのは見出しの重複を避けるためで、各段の小見出しは
-//! `heading` ではなく `text`（`Sm`/`Medium`）で表す（見出しレベルの
-//! 節参照）。
+//! 主参照（R0857）は角丸アイコンタイル + 見出し + 説明 + 矢印リンクの 3 列、集約元（R0856）は左罫線付きの拠点住所 4 列。
+//! 共通ヘッダー 1 つ（見出しの重複を避ける）の下へ「お問い合わせ窓口」（角丸アイコンタイル
+//! 3 列、[`CHANNELS`]）・「拠点一覧」（左罫線 4 列、[`OFFICES`]）の 2 段を並べる。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3`、各カラムの窓口名/拠点名は `HeadingLevel::H4` にする
-//! （`careers_card_grid`/`blog_list_image` と同じ判断）。段の小見出し
-//! （「お問い合わせ窓口」「拠点一覧」）は `heading` にすると見出しレベルが
-//! 揺れるため、意図的に `text` へ畳む。
+//! ページ側が `h2` を出すため、セクション見出しは `HeadingLevel::H3`、各カラムの窓口名/拠点名は
+//! `H4`。段の小見出しは見出しレベルが揺れるため、意図的に `heading` でなく `text`（`Sm`/`Medium`）にする。
 //!
-//! # 表示バリアントの表現方法
+//! # その他の方針
 //!
-//! カラムの見た目差（角丸アイコンタイル / 左罫線）は `pre-styled-ui`・
-//! 本クレートのいずれにも新しい列挙型を増やさず、block ローカルの
-//! `data-blocks-contact-info-columns-variant="tile"|"border"` 属性の値のみ
-//! で表す（`accordion`/`progress` 等のワイヤーフレーム部品が部品ローカル
-//! 列挙型で表示バリアントを表すのと同じ設計思想を、既存 UI 部品の合成例
-//! である Blocks へ適用したもの）。
-//!
-//! # ブレークポイント（sm=40rem/lg=64rem をリテラル直書きする理由）
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px =
-//! 40rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`careers_card_grid` の `Md` 直書きと同じ判断）。狭幅は 1 列、
-//! `sm` 以上で 2 列、`lg` 以上で「お問い合わせ窓口」3 列・「拠点一覧」4 列
-//! へ切り替える。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # 自作幾何アイコン（吹き出し・サポート・封筒・右矢印）
-//!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `careers_card_grid::geo_icon` と同型の自作ヘルパ [`geo_icon`] で描く。
-//! `path` へ `fill="none"` + `stroke="currentColor"` を明示し、
-//! `icon::icon` の `<svg>` 側が固定で持つ `fill="currentColor"`（塗り面）を
-//! 上書きして線画として描画する。いずれも隣に可視テキストがあるため装飾
-//! 扱い（`IconProps::label` は `None` のまま、`aria-hidden="true"`）とする。
-//!
-//! # 同名リンクが複数並ぶ問題への対処
-//!
-//! 各カラムのリンクへ「（可視テキスト）（窓口名/拠点名）」形式の
-//! `aria-label` を付与して区別する（可視テキストをアクセシブルネームに
-//! 含める形なので WCAG 2.5.3 label-in-name に適合、`careers_card_grid` と
-//! 同じ手段）。`id`/`aria-describedby` は出力しない（宙に浮いた ARIA
-//! 参照・id 重複を構造的に避けるための既存 block と同じ判断）。
-//!
-//! # リンク先を固定リポジトリ URL にする・mailto/tel を使わない理由
-//!
-//! `crate::blocks` の他 block と同じく `link::root` + 固定 URL（[`REPO`]）
-//! で「実際に押せる」導線を表す。`fandhe_frontend_core::is_safe_url` は
-//! `mailto:`/`tel:` を許可するが、本クレートの block に前例がなく、
-//! 架空とはいえ連絡先情報をリンク化しないことで安全側に倒す（連絡先の
-//! 提示自体は `text` によるプレーンテキストで行う）。`href="#"` も使わない。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・窓口名・拠点住所はすべて架空のもの（実企業名・実クレデン
-//! シャル・PII を含まない。住所の郵便番号はすべて `000-000X` の架空値）。
+//! 表示バリアント: 新しい列挙型を増やさず、block ローカルの
+//! `data-blocks-contact-info-columns-variant="tile"|"border"` 属性の値だけで表す（`accordion`/`progress` 等のワイヤーフレーム部品が部品ローカル列挙型で表示バリアントを
+//! 表すのと同じ設計思想を、既存 UI 部品の合成例である Blocks へ適用したもの）。
+//! ブレークポイント（sm=40rem/lg=64rem）: `@media` 内ではテーマ token を解決できないため、
+//! `Breakpoint` の `Sm`（640px）・`Lg`（1024px）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
+//! 狭幅は 1 列、`sm` 以上で 2 列、`lg` 以上で窓口 3 列・拠点 4 列。
+//! `text` の名前衝突: styled 側 `text` を `styled_text` として取り込む（core の `text` と同名）。
+//! アイコン: 吹き出し・サポート・封筒・右矢印は `careers_card_grid::geo_icon` と同型の自作
+//! ヘルパ [`geo_icon`]（既存アイコンセットの path は複製しない）。`path` へ `fill="none"` +
+//! `stroke="currentColor"` を明示して `icon::icon` の固定 `fill="currentColor"` を上書きし、
+//! 隣に可視テキストがあるため装飾扱い（`IconProps::label` は `None`、`aria-hidden="true"`）。
+//! 同名リンク: 各カラムのリンクへ「（可視テキスト）（窓口名/拠点名）」形式の `aria-label` を付けて
+//! 区別する（WCAG 2.5.3 label-in-name 適合）。`id`/`aria-describedby` は出力しない。
+//! リンク先: `link::root` + 固定 URL（[`REPO`]）で押せる導線を表す。`fandhe_frontend_core::is_safe_url` は `mailto:`/`tel:`
+//! を許可するが、本クレートの block に前例がなく、架空とはいえ連絡先情報を
+//! リンク化しないことで安全側に倒す（連絡先の提示自体は `text` によるプレーンテキストで行う）。`href="#"` も使わない。
+//! フォーム: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に
+//! 従い、フォーム・状態機械を持たず、データ取得/送信を行わない静的な合成例。文言・窓口名・拠点住所は架空（実企業名・
+//! 実クレデンシャル・PII を含まない。郵便番号は `000-000X` の架空値）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -442,9 +393,9 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-contact-info-columns` だが、
 /// `demo()` が返すルート `div` の class は `blocks-contact-info-columns-layout`
-/// という別名にする（`careers_card_grid`/`blog_list_image` と同じ
-/// Bugbot 教訓の回避。ページ側が `demo_class` を `.blocks-demo` の隣に
-/// 付与するラッパーと block 自身のレイアウトルートを区別するため）。
+/// という別名にする（`careers_card_grid`/`blog_list_image` と同じ）。
+/// ページ側が `demo_class` を `.blocks-demo` の隣に
+/// 付与するラッパーと block 自身のレイアウトルートを区別するため。
 const LAYOUT_CSS: &str = "\
 .blocks-contact-info-columns-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n}\n\
 .blocks-contact-info-columns-header {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-2);\n  max-width: 42rem;\n}\n\

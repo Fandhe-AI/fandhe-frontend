@@ -1,106 +1,65 @@
-//! `contact-split-info` block（イシュー #2835。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充」配下、対応表 ID R0854（主参照）・R0442
-//! （集約元）の 2 件を構造の参照元とする合成例。見出し左 + 連絡先情報右）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `contact-split-info` block。対応表 ID R0854（主参照）・R0442（集約元）の 2 件を構造の参照元と
+//! する合成例（見出し左 + 連絡先情報右）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `card` / `icon` / `link` の 5 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `heading` / `text` / `card` / `icon` / `link` の 5 部品のみ（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 2 行構成（集約元との差分）
 //!
-//! 主参照（R0854）は「連絡先」「拠点」の 2 段 × 右側に淡色カードを 2×2 に
-//! 並べる構成、集約元（R0442）は左に見出し + SNS 風リンク列・右に連絡先
-//! リンクという構成を持つ。要件（`lg` 以上で左見出し + 右情報の 2 カラム、
-//! カテゴリが複数あるときはペアを縦に繰り返す）を満たしつつ両方の構造を
-//! 1 つの Demo に収めるため、1 行目（「連絡先」）に集約元の SNS 風リンク列
-//! を左側へ組み込み、右側は主参照どおり窓口カード 2×2 とする。2 行目
-//! （「拠点」）は主参照の 2 段目（拠点情報）に対応し、SNS 列を持たない
-//! ことで「行ごとに左側の内容量が違う」ことを示す（[`split_row`]）。
+//! 主参照（R0854）は「連絡先」「拠点」の 2 段 × 右側に淡色カードを 2×2 に並べる構成、集約元（R0442）は左に見出し + SNS 風リンク列・右に連絡先
+//! リンク。要件（`lg` 以上で左見出し + 右情報の 2 カラム、カテゴリが複数ならペアを縦に繰り返す）を
+//! 満たすため、1 行目（「連絡先」）は SNS 風リンク列を左側へ組み込み、右側は窓口カード 2×2 とする。
+//! 2 行目（「拠点」）は主参照の 2 段目（拠点情報）に対応し、SNS 列を持たず「行ごとに左側の内容量が違う」ことを示す（[`split_row`]）。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、各行の左見出しは
-//! `HeadingLevel::H3` にする。カード内の項目名・拠点名は `card::title`
-//! （`<h3>` 固定）を使うと行見出しと同じレベルになって階層が崩れるため、
-//! 意図的に `card::body` の中で `heading(HeadingLevel::H4, …)` を使う
-//! （`contact_info_columns` の窓口名/拠点名と同じ判断）。
+//! ページ側が `h2` を出すため、各行の左見出しは `HeadingLevel::H3`。カード内の項目名・拠点名は
+//! `card::title`（`<h3>` 固定）だと行見出しと同じレベルで階層が崩れるため、意図的に `card::body` の中で
+//! `heading(HeadingLevel::H4, …)` を使う（`contact_info_columns` の窓口名/拠点名と同じ判断）。
 //!
 //! # SNS 風リンクの汎用化（R0442 からの意図的な逸脱）
 //!
-//! R0442 は実在 SNS ブランドのアイコン・名称を用いるが、本 block では
-//! 実在プラットフォーム名もロゴも一切使わず、「公式ブログ」「コミュニティ」
-//! 「ニュースレター」「開発者フォーラム」という汎用ラベルと自作の抽象幾何
-//! アイコン（[`geo_icon`]）で表す（実在ブランドのロゴ・商標を模した SVG を
-//! 持ち込まない不変条件、`wireframe-ui` の `brand`/`icon::brand` と同じ
-//! 判断軸）。
-//!
-//! # ブレークポイント（sm=40rem/lg=64rem をリテラル直書きする理由）
-//!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px =
-//! 40rem）・`Lg`（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`contact_info_columns` と同じ判断）。狭幅は左見出みの下へ
-//! 情報を 1 列に積み、`sm` 以上で右側カード列を 2 列、`lg` 以上で行全体を
-//! 「左見出し + 右情報」の 2 カラムへ切り替える。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # 自作幾何アイコン
-//!
-//! lucide 等の既存アイコンセットの path を複製しないため、
-//! `contact_info_columns::geo_icon` と同型の自作ヘルパ [`geo_icon`] で描く。
-//! `path` へ `fill="none"` + `stroke="currentColor"` を明示し、
-//! `icon::icon` の `<svg>` 側が固定で持つ `fill="currentColor"`（塗り面）を
-//! 上書きして線画として描画する。いずれも隣に可視テキストがあるため装飾
-//! 扱い（`IconProps::label` は `None` のまま、`aria-hidden="true"`）とする。
+//! R0442 は実在 SNS ブランドのアイコン・名称を用いるが、本 block では実在プラットフォーム名もロゴも使わず、「公式ブログ」「コミュニティ」「ニュースレター」
+//! 「開発者フォーラム」という汎用ラベルと自作の抽象幾何アイコン（[`geo_icon`]）で表す
+//! （実在ブランドのロゴ・商標を模した SVG を持ち込まない不変条件、`wireframe-ui` の
+//! `brand`/`icon::brand` と同じ判断軸）。
 //!
 //! # 同じ可視テキストのリンクが複数並ぶ問題への対処
 //!
-//! 拠点カードのリンクは 4 件とも同じ可視テキストのため、
-//! 「（可視テキスト）（拠点名）」形式の `aria-label` を付与して区別する
-//! （WCAG 2.5.3 label-in-name に適合、`contact_info_columns` と同じ手段）。
-//! SNS 風リンクは 4 件とも可視テキストが相異なるため `aria-label` は付与
-//! しない。`id`/`aria-describedby` は出力しない。
+//! 拠点カードのリンクは 4 件とも同じ可視テキストのため、「（可視テキスト）（拠点名）」形式の
+//! `aria-label` で区別する（WCAG 2.5.3 label-in-name、`contact_info_columns` と同じ手段）。
+//! SNS 風リンクは可視テキストが相異なるため `aria-label` を付けない。`id`/`aria-describedby` は出力しない。
 //!
 //! # リンク先を固定リポジトリ URL にする・mailto/tel を使わない理由
 //!
-//! `crate::blocks` の他 block と同じく `link::root` + 固定 URL（[`REPO`]）
-//! で「実際に押せる」導線を表す。連絡先カード（電話/メール/所在地/受付
-//! 時間）はプレーンテキストのみで表示しリンク化しない。`href="#"` も
-//! 使わない（`contact_info_columns` と同じ安全側判断）。
+//! `link::root` + 固定 URL（[`REPO`]）で「実際に押せる」導線を表す。連絡先カード（電話/メール/所在地/
+//! 受付時間）はプレーンテキストのみでリンク化しない。`href="#"` も使わない
+//! （`contact_info_columns` と同じ安全側判断）。
 //!
-//! # 表示文言と遷移先の食い違い是正（codex 再レビュー是正）
+//! # 表示文言と遷移先の食い違い是正
 //!
-//! 当初、拠点カードのリンクは「地図を見る」、SNS 風リンクは「公式ブログ」
-//! 等の可視テキストのまま [`REPO`] へ遷移していたが、拠点ごと・
-//! プラットフォームごとに異なる内容を示す複数のリンクがすべて同一の
-//! GitHub リポジトリへ遷移してしまい、表示内容と遷移先が食い違うという
-//! 指摘（codex 再レビュー）を受けた。架空の拠点・SNS それぞれに対応する
-//! 実在の個別 URL を捏造することはできない（`crate::blocks` モジュール doc
-//! の安全側判断）ため、`error_page_centered.rs`「「ホームへ戻る」の遷移先」節と
-//! 同じ方針（実在する destination を維持しつつ、表示文言を遷移先が
-//! わかる内容へ変更する）を採り、拠点カードのリンク文言を「GitHub で
-//! 見る」、SNS 風リンクの可視テキストへ「（GitHub）」を付記する形に変更
-//! した。`aria-label` も新しい可視テキストに合わせて更新済み。
+//! 拠点・プラットフォームごとに異なる内容を示す複数のリンクが同一の [`REPO`] へ遷移すると、表示内容と
+//! 遷移先が食い違う。架空の拠点・SNS に対応する実在の個別 URL は捏造できない（`crate::blocks`
+//! モジュール doc の安全側判断）ため、`error_page_centered.rs`「「ホームへ戻る」の遷移先」節と同じ
+//! 方針（実在する destination を維持し、表示文言を遷移先がわかる内容にする）で、拠点カードのリンク文言を
+//! 「GitHub で見る」、SNS 風リンクの可視テキストへ「（GitHub）」を付記する。`aria-label` も新しい
+//! 可視テキストに合わせる。
 //!
-//! # `<form>` を持たない・データ取得/送信を行わない
+//! # その他の方針
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・連絡先・拠点住所はすべて架空のもの（実企業名・実クレデン
-//! シャル・PII を含まない。住所の郵便番号はすべて `000-000X` の架空値）。
+//! ブレークポイント（sm=40rem/lg=64rem）: `@media` 内ではテーマ token を解決できないため、`Breakpoint` の
+//! `Sm`（640px）・`Lg`（1024px）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。狭幅は左見出しの下へ
+//! 情報を 1 列に積み、`sm` 以上で右側カード列を 2 列、`lg` 以上で行全体を 2 カラムへ切り替える。
+//! `text` の名前衝突: styled 側を `styled_text` として取り込む。
+//! アイコン: 既存アイコンセットの path を複製せず `contact_info_columns::geo_icon` と同型の自作ヘルパで描く。
+//! `path` へ `fill="none"` + `stroke="currentColor"` を明示して固定 `fill="currentColor"` を上書きし、
+//! 隣に可視テキストがあるため装飾扱い（`IconProps::label` は `None`、`aria-hidden="true"`）。
+//! フォーム: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たず、データ取得/送信を行わない静的な合成例。文言・連絡先・拠点住所は架空（実企業名・実クレデンシャル・
+//! PII を含まない。郵便番号は `000-000X` の架空値）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -527,9 +486,9 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-contact-split-info` だが、`demo()` が
 /// 返すルート `div` の class は `blocks-contact-split-info-layout` という
-/// 別名にする（`contact_info_columns` と同じ Bugbot 教訓の回避。ページ側が
+/// 別名にする（`contact_info_columns` と同じ）。ページ側が
 /// `demo_class` を `.blocks-demo` の隣に付与するラッパーと block 自身の
-/// レイアウトルートを区別するため）。
+/// レイアウトルートを区別するため。
 const LAYOUT_CSS: &str = "\
 .blocks-contact-split-info-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-contact-split-info-row] {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-6);\n}\n\

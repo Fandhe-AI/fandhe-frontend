@@ -1,81 +1,41 @@
-//! `content-image-tiles` block（イシュー #2754。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0869 の 1 件のみを
-//! 構造の参照元とする合成例。見出し + 本文/画像タイルの 2 列 + 下段の
-//! 数値指標）。取得手段・ファイル名・内部コンポーネント識別子は記載
-//! しない（`content_columns_screenshot` モジュール doc と同じライセンス
-//! 上の転記制限）。
+//! `content-image-tiles` block。対応表 ID R0869 の 1 件のみを構造の参照元とする合成例
+//! （見出し + 本文/画像タイルの 2 列 + 下段の数値指標）。取得手段・ファイル名・内部コンポーネント識別子は
+//! 記載しない（`content_columns_screenshot` モジュール doc と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `image` / `stat` の 4 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `image` / `stat` の 4 部品（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウトとブレークポイント（lg = 64rem を境に列数を切り替える）
 //!
-//! `>= 64rem` で本文列と画像タイル列の 2 列、`< 64rem` で 1 列（本文の
-//! 後にタイルが続く）にする。テーマの breakpoint トークンは `@media`
-//! 条件式の中では解決できないため（CSS custom property は宣言側でのみ
-//! 有効）、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]
-//! （1024px = 64rem）と一致するリテラル値 `63.99rem` を [`LAYOUT_CSS`] へ
-//! 直書きする（`content_columns_screenshot`/`login_04`/`footer_newsletter`
-//! と同じ判断）。ルート grid の class
-//! （`blocks-content-image-tiles-layout`）は [`Block::demo_class`]
-//! （`blocks-content-image-tiles`）とは意図的に別名にする
-//! （`content_columns_screenshot` と同じ Bugbot 教訓の回避）。DOM 順は
-//! 「本文 → タイル」であり、1 列化時に `order` 指定なしでタイルが本文の
-//! 後へ流れる。
+//! `>= 64rem` で本文列と画像タイル列の 2 列、`< 64rem` で 1 列（本文の後にタイル）にする。テーマの
+//! breakpoint token は `@media` 内では解決できないため、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と一致する
+//! リテラル `63.99rem` を [`LAYOUT_CSS`] へ直書きする（`content_columns_screenshot`/`login_04`/
+//! `footer_newsletter` と同じ判断）。ルート grid の class（`blocks-content-image-tiles-layout`）は
+//! [`Block::demo_class`] とは意図的に別名にする（`content_columns_screenshot` と同じ）。DOM 順は
+//! 「本文 → タイル」で、1 列化時に `order` 指定なしでタイルが本文の後へ流れる。
 //!
 //! # タイルの配置（2 × 2、偶数番目を下へずらす）
 //!
 //! 4 枚のタイルは 2 列 × 2 段の grid に並べ、2・4 枚目（偶数番目）だけ
-//! `data-blocks-content-image-tiles-offset` を明示的に付与して
-//! `margin-top` でずらす。`:nth-child(even)` の CSS でも表現できるが、
-//! テストで数えやすくするため属性を明示する側を採る。
+//! `data-blocks-content-image-tiles-offset` を明示的に付与して `margin-top` でずらす
+//! （`:nth-child(even)` でも書けるが、テストで数えやすくするため属性を明示する）。
 //!
-//! # 角丸をテーマトークンで揃える
+//! # その他の方針
 //!
-//! タイル画像は [`fandhe_frontend_pre_styled_ui::image::ImageShape::Rounded`]
-//! （recipe が `var(--fandhe-radius-md)` を宣言する）を指定するだけで
+//! 角丸: タイル画像は [`fandhe_frontend_pre_styled_ui::image::ImageShape::Rounded`]（recipe が `var(--fandhe-radius-md)` を宣言）を指定するだけで
 //! 揃うため、[`LAYOUT_CSS`] 側で独自の `border-radius` は書かない。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading::heading` / `text::text` / `image::image` / `stat::root` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-content-image-tiles-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div` には `class` がそのまま
-//! 効くため、それらは従来どおり `.blocks-content-image-tiles-*`
-//! クラスセレクタを使う。
-//!
-//! # 詳細度の罠（`text` recipe への勝ち方）
-//!
-//! `text::text`（`data-scope="text" data-part="root"`）の recipe は
-//! margin を持つため、段落の `margin: 0` 上書きは
-//! `[data-scope="text"][data-part="root"][data-blocks-content-image-tiles-paragraph]`
-//! （詳細度 (0,3,0)）で行う（`content_columns_screenshot` と同じ判断）。
-//!
-//! # 見出しレベルに `H3` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは
-//! `HeadingLevel::H3` にする（`content_columns_screenshot` と同じ判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む
-//! （`crate::blocks` 内の他 block と同じ回避方法）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・数値指標はすべて架空のもの（実企業名・実クレデンシャル・
-//! PII を含まない）。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]
-//! （ビルド時生成の、viewBox が正方形の商品プレースホルダー SVG）を使い、
-//! `alt=""`（装飾扱い）で出力する。
+//! CSS フック: `drop_class_attr` が `heading`/`text`/`image`/`stat::root` の `class` を除去するため
+//! `data-blocks-content-image-tiles-*` 属性で渡し、[`LAYOUT_CSS`] も属性セレクタにする。
+//! 素の `div` は `.blocks-content-image-tiles-*` クラス。
+//! 詳細度: `text::text` の recipe は margin を持つため、段落の `margin: 0` 上書きは
+//! `[data-scope="text"][data-part="root"][data-blocks-content-image-tiles-paragraph]`（(0,3,0)）で行う。
+//! 見出しは `HeadingLevel::H3`（ページ側が `h2`）。styled 側 `text` は `styled_text` として取り込む。
+//! フォーム: `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! フォーム・状態機械を持たず、データ取得/送信を行わない静的な合成例。文言・数値指標は架空（実企業名・実クレデンシャル・PII を
+//! 含まない）。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]（ビルド時生成の正方形 viewBox の
+//! 商品プレースホルダー SVG）を `alt=""`（装飾扱い）で出す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -287,8 +247,8 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「レイアウトとブレークポイント」
-    /// 節の Bugbot 教訓の固定、`content_columns_screenshot` と同じ回帰）。
+    /// 実際に現れること（モジュール doc「レイアウトとブレークポイント」節、
+    /// `content_columns_screenshot` と同じ回帰）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
