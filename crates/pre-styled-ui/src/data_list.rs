@@ -1,55 +1,46 @@
-//! styled DataList（イシュー #767）: slot recipe 静的部品。root/item/
+//! styled DataList: slot recipe 静的部品。root/item/
 //! item-label/item-value の 4 パーツで `dl`/`dt`/`dd` の定義リスト意味論を
 //! そのまま尊重する（chakra-ui `data-display/data-list` 相当）。
 //!
 //! [`crate::card`]・[`crate::table`] と同型の「状態機械を持たない静的
 //! styled 部品」であり、`fandhe-frontend-headless-ui` 側に対応する anatomy は
 //! 存在しない（本クレートで新規 anatomy `data-scope="data-list"` を定義する）。
-//! コンビニ関数（全部入り `data_list(...)`）は提供せず、各パーツを個別に
-//! 呼び出して組み立てる契約とする（[`crate::card`] と同じ判断、呼び出し例は
-//! 各関数の rustdoc `# Examples` を参照）。
+//! 全部入りの `data_list(...)` は提供せず、各パーツを個別に呼び出して
+//! 組み立てる（[`crate::card`] と同じ判断、例は各関数の `# Examples`）。
 //!
 //! # `item` に `<div>` を使う理由
 //!
 //! `dl` の直接の子として許容される要素は `dt`/`dd`（グルーピング用
-//! `<div>` も HTML Standard で明示的に許容されている）のみである。1 組の
-//! ラベル・値をまとめる `item` パーツには `<div>` を使い、内部に
-//! `item_label`（`<dt>`）と `item_value`（`<dd>`）を子として置く（`li` 等
-//! `dl` に不正な要素は使わない）。
+//! `<div>` も HTML Standard で許容）のみ。1 組のラベル・値をまとめる
+//! `item` には `<div>` を使い、内部に `item_label`（`<dt>`）と
+//! `item_value`（`<dd>`）を置く（`li` 等 `dl` に不正な要素は使わない）。
 //!
 //! # 参考サイト基準への調整（イシュー #1559）
 //!
-//! 導入当初（#767）は [`DataListOrientation`] のみを持つ 1 軸 variant
-//! だったが、参照 2 サイト（chakra-ui `DataList`・Radix Themes
-//! `DataList`）の視覚水準に照らし、[`crate::alert`]（#1553）・
-//! [`crate::callout`]（#1556）と同じ設計判断で以下を是正した。
+//! 参照 2 サイト（chakra-ui `DataList`・Radix Themes `DataList`）の視覚水準に
+//! 照らし、[`crate::alert`]・[`crate::callout`] と同じ設計判断で次を持つ。
 //!
-//! - **サイズ**: [`crate::recipe::Size`] 5 段（Xs〜Xl、既定
-//!   `Md`）を追加。alert と同じ「chakra `sm`/`md`/`lg` を Sm/Md/Lg の基準に
-//!   据え、Xs/Xl を外挿する」規則に従う（`Sm` は chakra `sm` と同じく
-//!   `font-size-xs`。`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
-//!   §4）。
-//! - **バリアント**: [`DataListVariant`]（`Subtle`/`Bold`）を追加。chakra-ui
-//!   の `subtle`（ラベル muted・値 fg、既定）/`bold`（ラベル fg + medium
-//!   太字・値 muted）に対応する。`Subtle` は本クレート共通の語彙（既存 15
-//!   部品で使用）、`Bold` は [`crate::recipe`] の `font-weight-medium`
-//!   トークンに対応する既存語彙であり、参照サイト固有名の持ち込みには
-//!   当たらない。
-//! - **文字サイズの統一**: ラベル・値が別サイズ（`font-size-sm`/
-//!   `font-size-md`）だったのを、参照 2 サイトに合わせ `root` の
-//!   `--fandhe-data-list-font-size` を共有する 1 段に統一した。
-//! - **整列**: `item-label`/`item-value` に `display: flex; align-items:
-//!   center; gap: var(--fandhe-space-2)` を付与し、値セル内へバッジ・
-//!   リンク・アイコンを横並びで置けるようにした（Radix Themes の値スロット
-//!   と同じ想定用途）。
+//! - **サイズ**: [`crate::recipe::Size`] 5 段（Xs〜Xl、既定 `Md`）。alert と
+//!   同じ「chakra `sm`/`md`/`lg` を Sm/Md/Lg の基準に据え、Xs/Xl を外挿する」
+//!   規則に従う（`Sm` は chakra `sm` と同じく `font-size-xs`。
+//!   `docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §4）。
+//! - **バリアント**: [`DataListVariant`]（`Subtle`/`Bold`）。chakra-ui の
+//!   `subtle`（ラベル muted・値 fg、既定）/`bold`（ラベル fg + medium 太字・
+//!   値 muted）に対応する。`Subtle` は本クレート共通の語彙、`Bold` は
+//!   [`crate::recipe`] の `font-weight-medium` トークンに対応する既存語彙で
+//!   あり、参照サイト固有名の持ち込みには当たらない。
+//! - **文字サイズ**: ラベル・値は `root` の `--fandhe-data-list-font-size` を
+//!   共有する 1 段に統一する。
+//! - **整列**: `item-label`/`item-value` は `display: flex; align-items:
+//!   center; gap: var(--fandhe-space-2)` で、値セル内へバッジ・リンク・
+//!   アイコンを横並びで置ける（Radix Themes の値スロットと同じ想定用途）。
 //! - **横並び時のラベル幅**: `Horizontal` の `item-label` に
-//!   `min-width: 7.5rem`（= 120px）を付与し、ラベル列を揃える（chakra
+//!   `min-width: 7.5rem`（= 120px）を付与しラベル列を揃える（chakra
 //!   `minW="120px"`・Radix Themes `Label` の `minWidth: 120px` の両方と
 //!   一致。`--fandhe-space-*` スケール外の寸法のためリテラル値を使う。
-//!   [`crate::menubar`]/[`crate::floating_panel`] の `min-width` リテラル
-//!   先例と同型）。
-//! - **余白のトークン化**: `root` の `gap`・`item` の `gap` に残っていた
-//!   生値（`0.75rem`/`0.125rem`/`0.5rem`）を `--fandhe-space-*` へ置換した。
+//!   [`crate::menubar`]/[`crate::floating_panel`] の `min-width` リテラルと
+//!   同型）。
+//! - **余白**: `root` の `gap`・`item` の `gap` は `--fandhe-space-*`。
 //!
 //! クラスは `root` パーツのみへ付与する（複合部品の variant 統一方針、
 //! `crates/pre-styled-ui/src/lib.rs` §「複合部品の variant 統一方針」参照）。
@@ -65,15 +56,14 @@
 //!   表示専用の静的部品であり、フォーカス可能要素・状態遷移を持たない
 //!   （`docs/design/pre-styled-ui-interaction-visual-language.md` §3 の
 //!   「表示専用 slot には付けない」方針、[`crate::callout`] と同じ判断）。
-//! - **`data-*` 状態**: headless 側に対応する anatomy を持たない
-//!   （導入時からの判断のまま）。
+//! - **`data-*` 状態**: headless 側に対応する anatomy を持たない。
 //! - **色（`color-palette` 軸）**: chakra `colorPalette` は既定 `gray`
 //!   固定で意味のある色差を持たず、Radix Themes にも palette 軸はない。
 //!   `--fandhe-color-fg`/`-fg-muted` のトークン経由で足りるため見送り。
 //! - **Radix Themes の `trim`（行頭末の leading trim）・per-item `align`
 //!   軸・`highContrast`**、chakra-ui の `divideY`（区切り線ユーティリティ）:
 //!   いずれも装飾・レイアウト計測寄りの関心でトークン体系・責務境界外の
-//!   ため非採用（PR 本文にも記録）。
+//!   ため非採用。
 //!
 //! # セキュリティ不変条件
 //!

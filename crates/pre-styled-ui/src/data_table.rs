@@ -1,12 +1,10 @@
-//! styled Data Table（shadcn/ui `Data Table` 相当。イシュー #2127、親
-//! #2124、祖父トラッキング参照軸 #2001。headless 側 anatomy は #2125）。
+//! styled Data Table（shadcn/ui `Data Table` 相当）。
 //!
-//! `fandhe_frontend_headless_ui::data_table`（#2125）が出力する
+//! `fandhe_frontend_headless_ui::data_table` が出力する
 //! `data-scope="data-table"` の 8 slot（`root`/`toolbar`/`column-header`/
 //! `sort-trigger`/`select-all`/`select-row`/`footer`/`selection-count`）へ、
 //! shadcn/ui `Data Table` 相当（toolbar・ソート可能列ヘッダー・行選択・
-//! 非表示列・footer のページング/件数表示）の意匠を重ねる薄い委譲層で
-//! ある。
+//! 非表示列・footer のページング/件数表示）の意匠を重ねる薄い委譲層。
 //!
 //! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
 //!
@@ -30,8 +28,8 @@
 //!
 //! # 軸を持たない理由
 //!
-//! `ColorPalette`/`Size` 等の見た目 variant を公開しない（本イシューの
-//! スコープ外、モジュール doc 末尾「out-of-scope」節参照）。`data-loading`/
+//! `ColorPalette`/`Size` 等の見た目 variant を公開しない（スコープ外、
+//! モジュール doc 末尾「out-of-scope」節参照）。`data-loading`/
 //! `data-empty`/`data-sort`/`data-state`/`data-hidden` は headless の出力を
 //! [`StateCondition::Attr`]/[`StateCondition::AttrEq`] で**参照するのみ**
 //! とし（`docs/design/pre-styled-ui-data-attr-vocabulary.md` §2.2「役割 B」）、
@@ -61,17 +59,17 @@
 //! （`[data-sort="ascending"]::after`）を DSL で表現できない
 //! （`SlotRecipe::pseudo_element` は状態条件と合成できない設計、
 //! `docs/api/pre-styled-ui-api.md` §4f-11 参照）。[`crate::message_scroller::stylesheet`]
-//! と同型に、[`crate::css::serialize_rule`] を使った raw CSS 追記で
-//! `sort-trigger` の `[data-sort="ascending"|"descending"|"none"]::after`
-//! を [`stylesheet`] へ連結する。`content` 値はすべて `&'static str`
-//! リテラル（本モジュール冒頭「セキュリティ不変条件」節参照）。
+//! と同型に、[`crate::css::serialize_rule`] による raw CSS で `sort-trigger` の
+//! `[data-sort="ascending"|"descending"|"none"]::after` を [`stylesheet`] へ
+//! 連結する。`content` 値はすべて `&'static str` リテラル（下記「セキュリティ
+//! 不変条件」節参照）。
 //!
 //! # 選択行背景を自前で持たない理由
 //!
-//! [`row_attrs`] が付与する `data-selected` は [`crate::table`] の `row`
-//! slot が既に持つ state 規則（イシュー #2052、`background:
-//! var(--fandhe-color-accent-subtle)`）がそのまま適用される。本モジュール
-//! は `row` slot を持たない（`table::row` をそのまま使う設計のため）。
+//! [`row_attrs`] が付与する `data-selected` には [`crate::table`] の `row`
+//! slot が持つ state 規則（`background: var(--fandhe-color-accent-subtle)`）が
+//! そのまま適用される。本モジュールは `row` slot を持たない（`table::row` を
+//! そのまま使うため）。
 //!
 //! # `select-all`/`select-row` が `--fandhe-table-*` を参照しない理由
 //!
@@ -80,8 +78,8 @@
 //! theme token・共有変数のいずれかであることを要求する。`select-all`/
 //! `select-row` は `data-scope="data-table"` の要素であり `table` scope
 //! ではないため、独自の `--fandhe-data-table-*` 変数のみを参照する（パ
-//! ディング・境界線・幅を [`crate::table`] のセル規則と視覚的に揃えたい
-//! 場合は呼び出し側で `--fandhe-data-table-cell-padding` 等を上書きする）。
+//! ディング・境界線・幅を [`crate::table`] のセル規則と揃えたい場合は
+//! 呼び出し側で `--fandhe-data-table-cell-padding` 等を上書きする）。
 //!
 //! # `empty`/`skeleton` の本体を持たない理由
 //!
@@ -111,8 +109,8 @@
 //! - `ColorPalette`/`Size` 軸の追加、`column-header` slot と
 //!   `table::column-header` の統合（同一要素 2 scope 禁止のため現設計を
 //!   維持）は必要になれば別イシューとする。
-//! - 並べ替え・フィルタ・ページング処理そのもの、選択結果の保持/送信/
-//!   永続化、列定義/列順の永続化はアプリケーション責務（責務境界規則 1）。
+//! - 並べ替え・フィルタ・ページング処理そのもの、選択結果の保持/送信/永続化、
+//!   列定義/列順の永続化はアプリケーション責務（上記「責務境界」節）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::{decl, serialize_rule};
