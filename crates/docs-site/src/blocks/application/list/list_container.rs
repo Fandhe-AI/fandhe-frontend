@@ -1,79 +1,51 @@
-//! `list-container` block（イシュー #3227。Application/List カテゴリ）。
-//! 主参照は対応表 ID R1047（区切り線付きの単純リスト）。R1048/R1052/R1050
-//! を別インスタンスとして併記し、`item`/`card`/`separator` の 3 部品のみで
-//! 「容器」バリエーションの一覧を組む。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`list-title-meta`〔イシュー #3370〕と同じ扱い）。
+//! `list-container` block（Application/List）。主参照は対応表 ID R1047（区切り線付きの単純リスト）。
+//! R1048/R1052/R1050 を別インスタンスとして併記し、`item`/`card`/`separator` の 3 部品のみで
+//! 「容器」バリエーションの一覧を組む。原稿には対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
-//! `item` / `card` / `separator` の 3 部品を合成する（[`BLOCK`] の `parts`
-//! に一致させる契約）。新しい UI 部品は追加しない。
+//! `item` / `card` / `separator` の 3 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 4 形態と対応表 ID
 //!
-//! 1. **区切り線付きの単純リスト**（R1047、主参照）: `item::group` の中で
-//!    `item::root` を [`separator::separator`] で区切って並べる。
-//! 2. **外枠付きカード内のリスト**（R1048）: 1 と同じ骨格を
-//!    `card::root(CardVariant::Elevated)` の中に収める。
-//! 3. **枠線のみのカード内リスト**（R1052）: 2 と同じ骨格を
-//!    `CardVariant::Outline` に差し替える（狭幅対応の集約元がないため
-//!    インスタンスは 1 つのみ）。
-//! 4. **項目ごとに独立したカード**（R1050）: `item::group` の中で各行を
-//!    個別の `card::root(CardVariant::Elevated)` に包み、区切り線の代わりに
-//!    `gap` で間隔を空ける。
+//! 1. **区切り線付きの単純リスト**（R1047、主参照）: `item::group` の中で `item::root` を
+//!    [`separator::separator`] で区切って並べる。
+//! 2. **外枠付きカード内のリスト**（R1048）: 1 と同じ骨格を `card::root(CardVariant::Elevated)` に収める。
+//! 3. **枠線のみのカード内リスト**（R1052）: 2 の骨格を `CardVariant::Outline` に差し替える
+//!    （狭幅対応の集約元がないためインスタンスは 1 つのみ）。
+//! 4. **項目ごとに独立したカード**（R1050）: `item::group` の中で各行を個別の
+//!    `card::root(CardVariant::Elevated)` に包み、区切り線の代わりに `gap` で間隔を空ける。
 //!
 //! # 狭幅差分を `@container` + 幅制限インスタンスで静的に併記する理由
-//! （R1049/R1051/R1053）
 //!
-//! 本 docs サイトは JS ハイドレーションを行わない静的出力のため、実際の
-//! コンテナ幅リサイズは示せない。1・2・4 の各セクションは「通常幅」と
-//! 「狭幅」（`.blocks-list-container-narrow` で `max-width` を制限した
-//! パネル）の 2 インスタンスを並べ、[`LAYOUT_CSS`] の
-//! `@container blocks-list-container (max-width: 30rem)` 規則が両方へ
-//! 一貫して適用されることで狭幅時の見た目差分（角丸解除・全幅化・左右
-//! 余白解除）を静的に併記する。3（R1052）は狭幅対応の集約元がないため
-//! 単一インスタンスのみとする。通常幅パネルには `min-width: min(31rem,
-//! 100%)`（コンテナクエリのしきい値 30rem を上回る値。ただし `100%` と
-//! の `min()` で実ビューポート幅が 31rem を下回る場合は縮小を許す）を
-//! 明示し、`flex-wrap` によるパネル自体の収縮でしきい値を割り込んで
-//! 狭幅スタイルが誤適用されないよう固定する（`@container` はパネル自身
-//! の実測幅を見るため、`flex-basis` だけでは収縮時にしきい値を下回り得
-//! る）。Demo 枠の実効幅は `.docs-content` の `max-width: 46rem` から
-//! `.blocks-demo` の左右 padding 3rem を引いた 43rem 程度（他 block の
-//! 同種算出と同じ基準、`grid_list_logo_cards` 参照）。通常幅パネル
-//! （30.5rem、30rem のコンテナクエリしきい値を上回る値）+ 狭幅パネル
-//! （10rem）+ 間隔（1rem）の合計 41.5rem はこの 43rem に収まり、
-//! `flex-wrap` による意図しない折り返しを起こさない（イシュー #3227
-//! PR #3403 のレビュー指摘 P1 再対応）。`min-width: min(..., 100%)` は
-//! 同時に、画面幅が 41.5rem を下回る場合に通常幅パネルが固定下限で横
-//! スクロールを強制する問題（同 P2 指摘）も避ける。
+//! 静的出力でコンテナ幅のリサイズは示せないため、1・2・4 は「通常幅」と「狭幅」
+//! （`.blocks-list-container-narrow` で `max-width` を制限したパネル）の 2 インスタンスを並べ、
+//! [`LAYOUT_CSS`] の `@container blocks-list-container (max-width: 30rem)`（R1049/R1051/R1053）が
+//! 両方へ適用されることで角丸解除・全幅化・左右余白解除の差を併記する。
+//! 通常幅パネルは `min-width: min(31rem, 100%)` で固定し、`flex-wrap` による収縮で 30rem のしきい値を
+//! 割り込む誤適用を防ぐ（`@container` はパネル自身の実測幅を見る）。`100%` との `min()` は、画面幅が
+//! 31rem を下回る場合に固定下限が横スクロールを強制しないためである。Demo 枠の実効幅は 43rem 程度
+//! （`.docs-content` の `max-width: 46rem` − `.blocks-demo` の左右 padding 3rem。`grid_list_logo_cards` と同基準）で、
+//! 通常幅 30.5rem + 狭幅 10rem + 間隔 1rem = 41.5rem が収まり、意図しない折り返しは起きない。
 //!
 //! # `card::body` の padding を 0 にする理由
 //!
-//! `card::body` は既定で `--fandhe-card-padding` 分の内側余白を持つが、
-//! 本 block はカード内側の余白を `item::root` 自身の既定 padding に委ね、
-//! 区切り線がカード内壁まで到達する密なリストを志向するため、
+//! 区切り線がカード内壁まで届く密なリストにするため、余白は `item::root` 自身の既定 padding に委ね、
 //! `[data-blocks-list-container-body]` フックで `padding: 0` に上書きする。
 //!
 //! # `item::root` の既定角丸を解除する理由
 //!
-//! `item::root` は既定で `border-radius: var(--fandhe-radius-md)` を持つが、
-//! 隣接行を区切り線でつなげる本 block の構成では角丸が不要（かつ
-//! カード内では二重の角丸に見え得る）ため、`[data-blocks-list-container-row]`
-//! フックで `border-radius: 0` に上書きする。左右余白の解除（R1053）は
-//! 単純リストの行（`data-blocks-list-container-row="plain"`）のみに限定する
-//! （カード内の行はカード自体の外枠が余白の境界を担うため対象外）。
+//! 隣接行を区切り線でつなぐ構成では角丸が不要（カード内では二重の角丸に見える）ため、
+//! `[data-blocks-list-container-row]` フックで `border-radius: 0` に上書きする。左右余白の解除（R1053）は
+//! 単純リストの行（`data-blocks-list-container-row="plain"`）のみに限る（カード内の行はカードの外枠が境界を担う）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。対話要素（ボタン・リンク）も持たない静的な表示例である。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。対話要素も持たない静的な表示例。
 //!
 //! # ダミー素材について
 //!
-//! 行のタイトル・説明文はすべて独自に書いた架空の文言であり、実在の
-//! 人物・企業・プロジェクトとは無関係。
+//! 行のタイトル・説明文は独自の架空の文言で、実在の人物・企業・プロジェクトとは無関係。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

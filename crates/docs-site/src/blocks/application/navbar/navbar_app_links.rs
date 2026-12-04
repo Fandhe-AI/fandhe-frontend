@@ -1,26 +1,20 @@
-//! `navbar-app-links` block（イシュー #2926。親トラッキング #2892
-//! 「Blocks アプリケーション A（phase:3）」配下）。対応表 ID R1087（主参照）
-//! を軸に、集約元 8 件（R1084/R1085/R1086/R1087/R1088/R1089/R0578/R0579）の
-//! 差分を、本 Demo の 3 インスタンス並記と原稿の「集約元との差分メモ」節
-//! （取得手段・ファイル名は記載しない、`motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）で読み取れるようにする。
+//! `navbar-app-links` block（Application/Navbar）。対応表 ID R1087（主参照）を軸に、集約元 8 件
+//! （R1084/R1085/R1086/R1087/R1088/R1089/R0578/R0579）の差分を、本 Demo の 3 インスタンス並記と原稿の
+//! 「集約元との差分メモ」節で読み取れるようにする（取得手段・ファイル名は記載しない。
+//! `motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 構成（1 段のアプリ用ナビバー）
 //!
-//! 左にロゴとメインナビのリンク群、右に主操作ボタン（任意）・通知ボタン・
-//! アバターのメニューを置く。狭幅ではリンク群をハンバーガーで開く常時展開の
-//! 縦パネルへ畳む（狭幅到達性は
-//! [`super::super::app_shell::app_shell_stacked`] と同じ確定パターン）。
+//! 左にロゴとメインナビのリンク群、右に主操作ボタン（任意）・通知ボタン・アバターのメニュー。
+//! 狭幅ではリンク群をハンバーガーで開く常時展開の縦パネルへ畳む
+//! （狭幅到達性は [`super::super::app_shell::app_shell_stacked`] と同じ確定パターン）。
 //!
 //! # 使用部品
 //!
-//! `navigation-menu` / `button` / `avatar` / `menu` / `badge` / `icon` の
-//! 6 部品に加え、`collapsible` を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。`collapsible` は
-//! イシュー本文の指定にないが使用する: ハンバーガー + 常時展開パネルの
-//! 組み合わせは `header_simple_bar`/`app_shell_stacked` で確立済みのパターン
-//! であり、`aria-expanded`/`aria-controls` を部品が正しく出すため、button に
-//! ARIA 属性を手で付けて同じものを再実装する必要がない。
+//! `navigation-menu` / `button` / `avatar` / `menu` / `badge` / `icon` の 6 部品に加え `collapsible`
+//! （[`BLOCK`] の `parts` に一致させる契約。`blocks_nav.rs` / `blocks_contract.rs` が検証する）。
+//! `collapsible` は `header_simple_bar`/`app_shell_stacked` で確立済みのハンバーガー + 常時展開パネルの
+//! 組み合わせで、`aria-expanded`/`aria-controls` を部品が正しく出すため button に ARIA を手で付けて再実装しない。
 //!
 //! # 3 インスタンスの並記
 //!
@@ -30,38 +24,30 @@
 //! | `underline` | 下線型（block CSS で accent 背景を打ち消し `border-block-end` で表す） | 通知 + アバターメニューのみ、件数バッジなし | R0579（現在地リンクの見せ方の違い）+ R1086/R1088（ナビのみ） |
 //! | `narrow` | ピル型（`pill` と同じ構成） | 通知 + アバターメニューのみ | 狭幅でハンバーガーパネルを常時展開した状態を示す |
 //!
-//! 暗色系（R1084/R1085/R1086）と明色系（R1087/R1088/R1089）の違いは
-//! トークン体系のテーマ切り替えで吸収される配色差にすぎないため Demo には
-//! 並べず、原稿の「集約元との差分メモ」節に書く（参照元の配色は持ち込まない）。
+//! 暗色系（R1084/R1085/R1086）と明色系（R1087/R1088/R1089）の違いはテーマ切り替えで吸収される配色差のため
+//! Demo には並べず、原稿の「集約元との差分メモ」節に書く（参照元の配色は持ち込まない）。
 //!
 //! # `narrow` は Demo 枠を狭めて container query を発火させる
 //!
-//! `narrow` インスタンスのみラッパーへ
-//! `data-blocks-navbar-app-links-frame="narrow"` を付け、[`LAYOUT_CSS`] が
-//! `max-inline-size` で約 22rem に絞る。閲覧者の画面幅に関係なく
-//! container query が狭幅側に倒れ、ハンバーガーと常時展開パネルが見える。
+//! `narrow` のみラッパーへ `data-blocks-navbar-app-links-frame="narrow"` を付け、[`LAYOUT_CSS`] が
+//! `max-inline-size` で約 22rem に絞る。閲覧者の画面幅に関係なく container query が狭幅側に倒れる。
 //!
 //! # id と ARIA の一意性
 //!
 //! `menu` の `content_id` とハンバーガーパネルの id は variant ごとに
-//! `blocks-navbar-app-links-user-menu-{variant}` / `nal-panel-{variant}` と
-//! 一意にする。ナビの `aria-label` も `メインナビゲーション（{variant}）` で
-//! 一意にする。パネルへはナビ（id を持たない）のみを clone し、`menu` は
-//! バー内へ常時表示のまま clone しない（`id` を持つ trigger の重複を避ける、
-//! `app_shell_stacked` と同じ判断）。
+//! `blocks-navbar-app-links-user-menu-{variant}` / `nal-panel-{variant}` と一意にし、ナビの `aria-label` も
+//! `メインナビゲーション（{variant}）` で一意にする。パネルへはナビ（id を持たない）のみを clone し、
+//! `menu` はバー内へ常時表示のまま clone しない（`id` を持つ trigger の重複を避ける）。
 //!
 //! # 無 JS のため全アクションを disabled 固定
 //!
-//! ハンバーガー・通知・主操作・プロフィール trigger はいずれも
-//! `disabled: true` で押しても何も起きないことを明示し、[`LAYOUT_CSS`] の
-//! `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に
-//! 中和して通常状態と同じ見た目に保つ。
+//! ハンバーガー・通知・主操作・プロフィール trigger は `disabled: true` で押しても何も起きないことを明示し、
+//! [`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に中和して通常状態と同じ見た目に保つ。
 //!
 //! # `<form>`/`href="#"`/`data:` を持たない
 //!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な
-//! 合成例。`href` は自リポジトリ・自組織の実在 URL とサイト内相対パス
-//! （現在地リンクの `./`）に限る。文言はすべて架空の日本語。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従う静的な合成例。`href` は自リポジトリ・
+//! 自組織の実在 URL とサイト内相対パス（現在地リンクの `./`）に限る。文言はすべて架空の日本語。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

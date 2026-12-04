@@ -1,182 +1,119 @@
-//! `list-people` block（イシュー #2923。Application/List カテゴリ、
-//! 親トラッキング #2892「Blocks 目的別パーツ拡充」配下）。区切り線で
-//! 仕切った縦のスタックリストに、人物 1 件ずつ（アバター・名前・メール +
-//! 右側の役職・最終ログイン状態）を並べる合成例。対応表 ID R1283（主参照・
-//! 代表構成）を軸に、R1284（行全体リンク）/ R1286（インラインリンク +
-//! 三点メニュー）/ R1288（カード枠）/ R1289・R1294（2 カラム + 行末ボタン）/
-//! R1290（ホバー面色・段階的余白）を 5 例へ集約する。`_/blocks-intake/`
-//! の対応ファイルは本イシュー着手時点で本 worktree に存在しないため、原稿・
-//! 本コメントには対応表 ID のみを記す（`card-form-footer`〔イシュー #2899〕
-//! と同じ扱い）。R1291（最大幅の制限だけが違う）・R1292（役職・最終ログイン
-//! 欄がない）は原稿の差分メモのみで扱う（実装は集約しない）。
+//! `list-people` block（Application/List）。区切り線で仕切った縦のスタックリストに、人物 1 件ずつ
+//! （アバター・名前・メール + 右側の役職・最終ログイン状態）を並べる合成例。対応表 ID R1283（主参照・代表構成）
+//! を軸に、R1284（行全体リンク）/ R1286（インラインリンク + 三点メニュー）/ R1288（カード枠）/
+//! R1289・R1294（2 カラム + 行末ボタン）/ R1290（ホバー面色・段階的余白）を 5 例へ集約する。
+//! R1291（最大幅の制限だけが違う）・R1292（役職・最終ログイン欄がない）は原稿の差分メモのみで扱う。
+//! 原稿には対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
-//! `list` / `avatar` / `link` / `link-overlay` / `button` / `menu` / `card` /
-//! `status` / `visually-hidden` の 9 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs`
-//! が検証する）。新しい UI 部品は追加しない。
+//! `list` / `avatar` / `link` / `link-overlay` / `button` / `menu` / `card` / `status` / `visually-hidden`
+//! の 9 部品のみ（[`BLOCK`] の `parts` に一致させる契約。`tests/blocks_nav.rs` / `blocks_contract.rs` が検証する）。
 //!
 //! # 狭幅で回り込む理由（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@media` ではなく
-//! `form_layout_two_column`/`description_list_horizontal` と同型の
-//! `@container` を使う。各パネル（`.blocks-list-people-panel`）へ
-//! `container-type: inline-size; container-name: blocks-list-people;` を
-//! 宣言し、`(min-width: 40rem)` のときだけメタ欄（役職 + 最終ログイン）を
-//! 右寄せへ切り替える。既定（狭幅）は名前の下にメタ欄が縦積みになる
-//! （隠さず回り込ませる、イシュー本文の要件）。2 カラム例（例 5）のパネル
-//! は列幅がコンテナ幅の約半分になるため `container-name: blocks-list-people`
-//! を持たせず（`.blocks-list-people-panel-columns`）、この 40rem クエリの
-//! 対象外として常に縦積み（コンパクト形）に固定する（codex P1 指摘）。
+//! Demo 枠の幅はビューポート幅と一致しないため `@media` ではなく `@container` を使う。各パネル
+//! （`.blocks-list-people-panel`）に `container-type: inline-size; container-name: blocks-list-people;` を
+//! 宣言し、`(min-width: 40rem)` のときだけメタ欄（役職 + 最終ログイン）を右寄せへ切り替える。既定（狭幅）は
+//! 名前の下にメタ欄を縦積みにし、隠さず回り込ませる。2 カラム例（例 5）のパネル
+//! （`.blocks-list-people-panel-columns`）は列幅がコンテナ幅の約半分のため `container-name` を持たせず、
+//! 40rem クエリの対象外として常に縦積み（コンパクト形）に固定する。
 //!
 //! # list recipe の item 余白を上書きする理由
 //!
-//! `list::root(_, ListVariant::Plain, ..)` は recipe 側で
-//! `[data-scope="list"][data-part="item"] { margin-block: var(--fandhe-space-1) }`
-//! と `[data-part="root"].fd-list--variant-plain > [data-part="item"] {
-//! align-items: flex-start }`（詳細度 (0,2,0)/(0,5,0)）を持つため、単一
-//! class（(0,1,0)）の `.blocks-list-people-row` 規則はこれらに負け、行の
-//! 余白が二重になり広幅でも縦中央揃えが効かない不具合があった
-//! （Bugbot 指摘）。是正として行の基本規則（`margin-block: 0`・
-//! `display: flex`・`flex-direction: column` 等）を
+//! recipe は `[data-scope="list"][data-part="item"] { margin-block: var(--fandhe-space-1) }` と
+//! `[data-part="root"].fd-list--variant-plain > [data-part="item"] { align-items: flex-start }`
+//! （詳細度 (0,2,0)/(0,5,0)）を持つ。単一 class（(0,1,0)）の `.blocks-list-people-row` 規則では負けて
+//! 行の余白が二重になり縦中央揃えも効かないため、行の基本規則（`margin-block: 0`・`display: flex`・
+//! `flex-direction: column` 等）は
 //! `:is(.blocks-list-people-panel, .blocks-list-people-panel-columns)
-//! [data-scope="list"][data-part="root"].fd-list--variant-plain >
-//! .blocks-list-people-row`（詳細度 (0,5,0)、list recipe と同着でも
-//! `assets/pre-styled-ui.css` より後段の `assets/blocks.css` で宣言される
-//! ため後勝ちする）へ書き直した。
+//! [data-scope="list"][data-part="root"].fd-list--variant-plain > .blocks-list-people-row`（(0,5,0)）で宣言する。
+//! recipe と同着でも `assets/pre-styled-ui.css` より後段の `assets/blocks.css` にあるため後勝ちする。
 //!
 //! # 広幅時（40rem 以上）の横並び規則も同じ詳細度まで引き上げる理由
 //!
-//! 上記の是正で行の基本規則が詳細度 (0,5,0) になった一方、`@container
-//! blocks-list-people (min-width: 40rem)` 内の横並び規則は単一 class
-//! （`.blocks-list-people-row`、詳細度 (0,1,0)）のままだったため、基本規則
-//! （(0,5,0)）にも list recipe の item 規則（`align-items: flex-start`、
-//! 詳細度 (0,3,0)）にも詳細度で負け、広幅でも縦積みのまま崩れなかった
-//! （Codex P1 指摘・Cursor High 指摘）。是正として横並び規則のセレクタを
-//! 基本規則と同じ `.blocks-list-people-panel [data-scope="list"]
-//! [data-part="root"].fd-list--variant-plain > .blocks-list-people-row`
-//! （詳細度 (0,5,0)）へ書き直し、CSS ソース順で基本規則より後段に置くこと
-//! で両方に打ち勝たせた。
+//! `@container blocks-list-people (min-width: 40rem)` 内の横並び規則が単一 class（(0,1,0)）だと、
+//! 基本規則（(0,5,0)）にも recipe の item 規則（`align-items: flex-start`、(0,3,0)）にも負けて縦積みのままになる。
+//! セレクタを `.blocks-list-people-panel [data-scope="list"][data-part="root"].fd-list--variant-plain >
+//! .blocks-list-people-row`（(0,5,0)）にし、CSS ソース順で基本規則より後段に置いて両方に勝たせる。
 //!
 //! # メールアドレスの省略記号が効かない理由
 //!
-//! `.blocks-list-people-email` は `overflow: hidden` + `text-overflow:
-//! ellipsis` のみで `white-space: nowrap` を欠いていたため、長いメール
-//! アドレスは省略されず折り返してしまっていた（Cursor Low 指摘）。
-//! `white-space: nowrap` を追加した。
+//! `.blocks-list-people-email` は `overflow: hidden` + `text-overflow: ellipsis` に加え
+//! `white-space: nowrap` が必要（無いと長いアドレスは省略されず折り返す）。
 //!
 //! # グリッド時（例 5）の区切り線を先頭視覚行だけ消す理由
 //!
-//! 48rem 以上でグリッド化すると DOM 順の `.row + .row` セレクタでは各
-//! グリッドセルの右列にだけ上罫線が付いてしまう（第 1 視覚行の右セルに
-//! 誤って罫線が出る、Bugbot 指摘）。是正として 48rem クエリ内で
-//! `.blocks-list-people-panel-columns .blocks-list-people-row + .blocks-list-people-row`
-//! を一旦無効化し、`:nth-child(n+3)` で 3 件目以降の行にのみ上罫線を
-//! 再適用する（5 人・奇数でも DOM 順 1,2 / 3,4 / 5 の配置で左右の罫線が
-//! 揃う）。
+//! 48rem 以上でグリッド化すると DOM 順の `.row + .row` では各セルの右列にだけ上罫線が付き、第 1 視覚行の
+//! 右セルにも罫線が出る。48rem クエリ内で
+//! `.blocks-list-people-panel-columns .blocks-list-people-row + .blocks-list-people-row` を無効化し、
+//! `:nth-child(n+3)` の行にのみ上罫線を再適用する（5 人・奇数でも 1,2 / 3,4 / 5 で左右が揃う）。
 //!
 //! # 行全体リンク（例 2）と インラインリンク + menu（例 3）を分ける理由
 //!
-//! `<a>` の内側に `menu::trigger`（対話要素）を入れ子にすると HTML の
-//! interactive content 制約に反するため、行全体リンク（[`link_overlay`]）と
-//! インラインリンク + 三点メニューは同一行へ同居させず別 example にする
-//! （`card_media_footer` の「`menu` の id をページ内で 1 つに限る理由」と
-//! 同型の判断軸を、ここでは「同一行に押し込まない」へ適用したもの）。
+//! `<a>` の内側に `menu::trigger`（対話要素）を入れ子にすると HTML の interactive content 制約に反するため、
+//! 行全体リンク（[`link_overlay`]）とインラインリンク + 三点メニューは同一行へ同居させず別 example にする。
 //!
 //! # `menu`/ボタンを disabled に固定する理由
 //!
-//! 本 Demo は無 JS の docs サイトで静的な初期状態のみを示す（JS
-//! ハイドレーションを行わない）。押しても何も起きない要素を操作可能に
-//! 見せないため、`menu::trigger` の `disabled: true`（第 2 引数）・行末
-//! 「表示」ボタンの `ButtonProps { disabled: true, .. }` を固定する。
-//! `[data-disabled]` の既定 `opacity: 0.5; cursor: not-allowed;` は
-//! 中和しない（無効な操作を有効に見せてはならないため。以前の版は
-//! `opacity: 1; cursor: default;` で打ち消していたが、これは「押しても
-//! 何も起きない要素を操作可能に見せない」という本節冒頭の意図と矛盾する
-//! codex レビュー指摘であり削除した。`list_title_meta`〔イシュー #3370〕の
-//! 同型判断を踏襲する）。
+//! 無 JS の静的な初期状態のみを示し、押しても何も起きない要素を操作可能に見せないため、`menu::trigger` の
+//! `disabled: true`（第 2 引数）・行末「表示」ボタンの `ButtonProps { disabled: true, .. }` を固定する。
+//! `[data-disabled]` の既定 `opacity: 0.5; cursor: not-allowed;` は中和しない
+//! （無効な操作を有効に見せない。`list_title_meta` と同型の判断）。
 //!
 //! # `menu`/ボタンの id をページ内で一意にする理由
 //!
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! （`crates/docs-site/tests/blocks_contract.rs`）が id 重複を fail-closed に
-//! 検知するため、`menu::trigger`/`menu::content` の id・行末ボタンの
-//! アクセシブル名（[`visually_hidden::root`] で「、{名前}」を追加して一意化
-//! する）は行ごとに一意にする（`card_media_footer`/`form_layout_two_column`
-//! と同型）。
+//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids`（`tests/blocks_contract.rs`）が id 重複を
+//! fail-closed に検知するため、`menu::trigger`/`menu::content` の id と行末ボタンのアクセシブル名
+//! （[`visually_hidden::root`] で「、{名前}」を足す）は行ごとに一意にする。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは `button::button` の既定 `type="button"` のまま
-//! 用い、送信処理・送信先は一切持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。ボタンは `button::button` の既定
+//! `type="button"` のままで、送信処理・送信先を持たない。
 //!
 //! # ダミー素材について
 //!
-//! 人名・役職は `crate::blocks::dummy_assets::PERSON_NAMES`/`JOB_TITLES`
-//! （架空セット）を、アバター画像は `dummy_assets::AVATAR_SRC` を使う。
-//! メールアドレスは `example.com`（IANA 予約ドメイン）固定のリテラルで
-//! 組み立て、実在の人物・企業・PII を含まない。
+//! 人名・役職は `crate::blocks::dummy_assets::PERSON_NAMES`/`JOB_TITLES`（架空セット）、アバター画像は
+//! `dummy_assets::AVATAR_SRC`。メールアドレスは `example.com`（IANA 予約ドメイン）固定のリテラルで、
+//! 実在の人物・企業・PII を含まない。
 //!
 //! # 参照について
 //!
-//! 主参照は対応表 ID R1283、集約元は R1284/R1286/R1288/R1289/R1290/R1291/
-//! R1292/R1294（詳細は `site/blocks/list-people.md` の「集約元との差分
-//! メモ」節）。文言・配色・アイコンは独自に書く（他 block と同じライセンス
-//! 上の転記制限）。実在の人物・企業名・PII は使わない。
+//! 主参照は対応表 ID R1283、集約元は R1284/R1286/R1288/R1289/R1290/R1291/R1292/R1294
+//! （詳細は `site/blocks/list-people.md` の「集約元との差分メモ」節）。文言・配色・アイコンは独自に書く
+//! （他 block と同じライセンス上の転記制限）。
 //!
-//! # chevron が行クリックを奪う理由（Bugbot 指摘）
+//! # chevron が行クリックを奪う理由
 //!
-//! 例 2・4 の chevron（`.blocks-list-people-chevron`）は装飾用の絶対配置
-//! `<span aria-hidden>` だが、`link_overlay::overlay` より DOM 順で後に
-//! あるため描画スタック上は overlay より手前に来て、chevron の矩形内の
-//! クリックが overlay の `<a>` ではなく chevron 自身に当たり行クリック
-//! ナビゲーションが機能しなかった。`pointer-events: none;` を追加し、
-//! chevron を常にクリック透過にした。
+//! 例 2・4 の chevron（`.blocks-list-people-chevron`）は装飾用の絶対配置 `<span aria-hidden>` だが、
+//! `link_overlay::overlay` より DOM 順で後にあるため描画上は overlay より手前に来る。クリックが overlay の
+//! `<a>` ではなく chevron に当たらないよう `pointer-events: none;` でクリック透過にする。
 //!
-//! # 3 要素構成の行が広幅で中央分離する理由（Bugbot 指摘）
+//! # 3 要素構成の行が広幅で中央分離する理由
 //!
-//! 40rem クエリの `justify-content: space-between` は行の直接の flex
-//! 子要素すべてへ等間隔配置を適用するため、例 3（body/meta/menu の 3
-//! 要素構成）では meta と menu が両端へ引き離され、右寄せグループとして
-//! まとまらなかった（`justify-content: space-between` は子要素数に依らず
-//! 先頭と末尾を両端へ、残りを均等配置する仕様上の帰結）。是正として
-//! meta と menu を `.blocks-list-people-trailing` 1 つの子要素へまとめ、
-//! 行の直接の子を常に 2 つ（本体・trailing）に固定する。狭幅では
-//! trailing 自体を縦積み（既定の `flex-direction: column`）にし、40rem
-//! 以上でのみ横並びへ切り替える。
+//! 40rem クエリの `justify-content: space-between` は行の直接の flex 子すべてに効くため、例 3
+//! （body/meta/menu の 3 要素）では meta と menu が両端へ離れる。meta と menu を
+//! `.blocks-list-people-trailing` 1 つにまとめて行の直接の子を常に 2 つ（本体・trailing）に固定する。
+//! 狭幅では trailing を縦積み（既定の `flex-direction: column`）、40rem 以上でのみ横並びにする。
 //!
 //! # 行全体リンクの余白・クリック領域・chevron 重なりを root 側へ集約する
-//! 理由（Bugbot 指摘・codex P1 指摘、2 回目の是正）
+//! 理由
 //!
-//! 当初は「行（`<li>`、`.blocks-list-people-row-link`）に
-//! `align-items: stretch` と `padding-inline-end` を持たせ、
-//! `link-overlay::root` はその内側に収まる」構成だったが、3 つの不具合を
-//! 生んでいた: (1) `align-items: stretch` が行の**全**子要素へ及ぶため、
-//! 例 5（2 カラム）の「表示」ボタンまで行幅へ全幅化してしまう
-//! （`.blocks-list-people-panel-columns` は 40rem クエリの対象外で
-//! `flex-direction: row` へ切り替わらず、常にこの stretch の影響を受け
-//! 続ける）。(2) `padding-inline-end` が行側にあると、`link-overlay::root`
-//! はその内側（行の content box）に収まるため `inset: 0` の overlay も
-//! root 幅までしか覆わず、予約余白（chevron の矩形がある領域）をクリック
-//! しても overlay の `<a>` に当たらない。(3) chevron は root の子で
-//! `position: relative` な root 自身の box 内に留まるが、root 自身は
-//! 予約余白を持たないため、meta のテキストが root の右端（chevron が
-//! `inset-inline-end` で陣取る位置のすぐ内側）まで届いてしまい重なる。
+//! `align-self: stretch`（行の `align-items` に依存せず行幅へ揃う）と `padding-inline-end: space-8`
+//! （メタ情報の予約余白）は、行（`<li>`、`.blocks-list-people-row-link`）ではなく `link-overlay::root`
+//! 自身に持たせる。行側に置くと次の不具合が出る。
 //!
-//! 是正として `align-self: stretch`（行の `align-items` に依存せず常に
-//! 行幅へ揃う）と `padding-inline-end: space-8`（メタ情報の予約余白）を
-//! いずれも `link-overlay::root` 自身へ移した。`inset: 0` の overlay は
-//! `root` の padding edge（＝ root の border box 全体）を覆うため、この
-//! 予約余白ごとクリック可能になり (2) を解消する。meta は root の
-//! content box（予約余白を除いた領域）までしか描画されないため chevron
-//! と重ならず (3) も解消する。行自身は `align-items` を宣言しなくなり
-//! list recipe の既定（`align-items: flex-start`）に委ねるため、例 5 の
-//! ボタンは自然な幅のまま (1) も解消する。hover/focus-within 規則
-//! （`.blocks-list-people-row-link` 側の `padding-inline` ショートハンド）
-//! は別要素（`<li>` 自身、装飾用の背景余白）を触るだけになり、root の
-//! `padding-inline-end` とは競合しなくなった。
+//! - `align-items: stretch` が行の全子要素に及び、例 5（2 カラム。`.blocks-list-people-panel-columns` は
+//!   40rem クエリ対象外で常に row のまま）の「表示」ボタンまで全幅化する。
+//! - `padding-inline-end` が行側だと root は行の content box 内に収まり、`inset: 0` の overlay も root 幅
+//!   までしか覆わず、予約余白（chevron の領域）のクリックが `<a>` に当たらない。
+//!
+//! root 側に置くと、overlay は root の border box 全体（予約余白を含む）を覆い、meta は予約余白を除いた
+//! content box までで描画されて chevron と重ならない。行自身は `align-items` を宣言せず list recipe の既定
+//! （`flex-start`）に委ねるため、ボタンは自然な幅のままになる。hover/focus-within 規則
+//! （`.blocks-list-people-row-link` 側の `padding-inline` ショートハンド）は別要素（`<li>` 自身）の
+//! 背景余白だけを触り、root の `padding-inline-end` と競合しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -744,11 +681,9 @@ mod tests {
     fn layout_css_row_rule_outranks_list_recipe_plain_item_rule() {
         // list recipe の item 規則（`[data-part="root"].fd-list--variant-plain >
         // [data-part="item"] { align-items: flex-start }`、詳細度 (0,5,0)）に
-        // 行の余白（margin-block 二重化）を上書きされないための回帰
-        // （Bugbot 指摘）。`align-items` は行自身では宣言せず list recipe の
-        // 既定（`flex-start`）へ委ねる（2 カラム例のボタン全幅化を防ぐ、
-        // Medium 指摘。クリック領域の確保は `link-overlay::root` 自身の
-        // `align-self: stretch` が担う、下記テスト参照）。
+        // 行の余白（margin-block 二重化）を上書きされないこと。`align-items` は行自身では
+        // 宣言せず list recipe の既定（`flex-start`）へ委ねる（2 カラム例のボタン全幅化を防ぐ。
+        // クリック領域の確保は `link-overlay::root` 自身の `align-self: stretch` が担う）。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"list\"][data-part=\"root\"].fd-list--variant-plain > .blocks-list-people-row {\n  margin-block: 0;\n  display: flex;\n  flex-direction: column;\n  gap:"
         ));
@@ -762,10 +697,8 @@ mod tests {
         // 基本規則（`.blocks-list-people-panel [data-scope="list"]
         // [data-part="root"].fd-list--variant-plain > .blocks-list-people-row`、
         // 詳細度 (0,5,0)）にも list recipe の item 規則（`align-items:
-        // flex-start`、詳細度 (0,3,0)）にも負けて横並びへ切り替わらない
-        // （Codex P1 指摘・Cursor High 指摘、Bugbot 指摘と同根）。基本規則と
-        // 同じ詳細度 (0,5,0) のセレクタへ書き直し、CSS ソース順で後勝ちさせる
-        // ことで両方に打ち勝つ回帰。
+        // flex-start`、詳細度 (0,3,0)）にも負けて横並びへ切り替わらない。
+        // 基本規則と同じ詳細度 (0,5,0) のセレクタにし、CSS ソース順で後勝ちさせて両方に勝つこと。
         assert!(LAYOUT_CSS.contains(
             "@container blocks-list-people (min-width: 40rem) {\n  .blocks-list-people-panel [data-scope=\"list\"][data-part=\"root\"].fd-list--variant-plain > .blocks-list-people-row {\n    flex-direction: row;"
         ));
@@ -774,7 +707,7 @@ mod tests {
     #[test]
     fn layout_css_email_truncates_with_nowrap() {
         // `white-space: nowrap` が無いと折り返してしまい `overflow: hidden` +
-        // `text-overflow: ellipsis` が効かない（Cursor Low 指摘）。
+        // `text-overflow: ellipsis` が効かない。
         assert!(LAYOUT_CSS.contains(
             ".blocks-list-people-email {\n  font-size: var(--fandhe-font-font-size-sm);\n  color: var(--fandhe-color-fg-muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}"
         ));
@@ -788,7 +721,7 @@ mod tests {
         // 合わせて縮む。すると email の `overflow: hidden` +
         // `text-overflow: ellipsis` の前提（コンテナ幅 < 内容幅）が成立せず、
         // stacked レイアウト（例 5 は常時 stacked）で長いメールアドレスが
-        // はみ出す（Cursor Bugbot Medium 指摘）。
+        // はみ出す。
         assert!(LAYOUT_CSS.contains(
             ".blocks-list-people-body {\n  display: flex;\n  align-items: center;\n  align-self: stretch;\n  gap: var(--fandhe-space-3);\n  min-width: 0;\n}"
         ));
@@ -797,7 +730,7 @@ mod tests {
     #[test]
     fn layout_css_two_column_grid_has_first_row_border_exception() {
         // 48rem 以上のグリッドで先頭視覚行（1・2 番目のセル）にだけ上罫線が
-        // 付かないための回帰（Bugbot 指摘）。
+        // 付かないこと。
         assert!(LAYOUT_CSS.contains("@container blocks-list-people-two-column (min-width: 48rem)"));
         assert!(LAYOUT_CSS.contains(".blocks-list-people-row:nth-child(n+3)"));
     }
@@ -805,8 +738,7 @@ mod tests {
     #[test]
     fn two_column_example_panel_is_not_the_narrow_wrap_container() {
         // 2 カラム例のパネルは `container-name: blocks-list-people`（40rem
-        // クエリの対象）を持たず、幅に依らず常に縦積みへ固定される
-        // ための回帰（codex P1 指摘）。
+        // クエリの対象）を持たず、幅に依らず常に縦積みへ固定されること。
         let html = render(&example_two_column());
         assert!(html.contains("blocks-list-people-panel-columns\""));
         assert!(!html.contains("blocks-list-people-panel\""));
@@ -815,8 +747,7 @@ mod tests {
     #[test]
     fn layout_css_chevron_is_click_transparent() {
         // 装飾用 chevron が overlay より DOM 順で後にあり、pointer-events:
-        // none がないと行クリックナビゲーションを奪ってしまう
-        // （Bugbot 指摘）。
+        // none がないと行クリックナビゲーションを奪ってしまう。
         assert!(LAYOUT_CSS.contains(
             ".blocks-list-people-chevron {\n  position: absolute;\n  inset-inline-end: var(--fandhe-space-2);\n  top: 50%;\n  transform: translateY(-50%);\n  color: var(--fandhe-color-fg-muted);\n  pointer-events: none;\n}"
         ));
@@ -825,11 +756,9 @@ mod tests {
     #[test]
     fn layout_css_row_link_reserves_space_for_chevron_on_root() {
         // chevron の絶対配置矩形が末尾のメタ情報と重ならないよう、
-        // `link-overlay::root` 自身に予約余白（`padding-inline-end`）を
-        // 持たせる回帰（Bugbot 指摘・codex P1 指摘、2 回目の是正）。
-        // 行（`<li>`）側に持たせると overlay の `inset: 0` が root 幅までしか
-        // 覆わず余白部分がクリックできない不具合があったため、root 自身へ
-        // 移した（モジュール doc「行全体リンクの余白・クリック領域・chevron
+        // `link-overlay::root` 自身に予約余白（`padding-inline-end`）を持たせる。
+        // 行（`<li>`）側だと overlay の `inset: 0` が root 幅までしか覆わず余白部分が
+        // クリックできない（モジュール doc「行全体リンクの余白・クリック領域・chevron
         // 重なりを root 側へ集約する理由」節）。`align-self: stretch` も同じ
         // 規則内で root に付与し、行の `align-items` に依存せず常に行幅へ
         // 揃える。hover/focus-within 規則（`<li>` 側の `padding-inline`
@@ -843,8 +772,7 @@ mod tests {
     #[test]
     fn inline_link_menu_example_groups_meta_and_menu_into_trailing_wrapper() {
         // 例 3 の行は body/trailing の 2 要素構成に固定し、meta と menu が
-        // 3 要素の space-between で中央分離しないようにする回帰
-        // （Bugbot 指摘）。
+        // 3 要素の space-between で中央分離しないようにする。
         let html = render(&example_inline_link_menu());
         assert!(html.contains("class=\"blocks-list-people-trailing\""));
     }
@@ -853,7 +781,7 @@ mod tests {
     fn two_column_example_button_does_not_stretch_full_width() {
         // 行が `align-items` を宣言しなくなった（list recipe の既定
         // `flex-start` に委ねる）ことで、例 5 の「表示」ボタンが行幅へ
-        // 全幅化しない回帰（Medium 指摘）。
+        // 全幅化しないこと。
         assert!(!LAYOUT_CSS.contains("align-items: stretch"));
         let html = render(&example_two_column());
         assert!(html.contains("data-scope=\"button\""));
@@ -862,7 +790,7 @@ mod tests {
     #[test]
     fn inline_link_menu_example_trigger_labels_are_unique_per_row() {
         // 5 件の menu::trigger が同一 aria-label だとスクリーンリーダー
-        // 利用時に区別できない回帰（Low 指摘）。氏名を含めて一意にする。
+        // 利用時に区別できない。氏名を含めて一意にする。
         let html = render(&example_inline_link_menu());
         let mut labels: Vec<&str> = Vec::new();
         for chunk in html.split("aria-label=\"").skip(1) {

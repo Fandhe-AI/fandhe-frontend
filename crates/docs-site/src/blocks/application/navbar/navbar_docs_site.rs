@@ -1,25 +1,18 @@
-//! `navbar-docs-site` block（イシュー #2927。Application / Navbar
-//! カテゴリ）。
-//!
-//! ドキュメントサイト用のナビバー。左にロゴとドキュメント系リンク、
-//! 検索トリガー、右端に外部リポジトリへのリンク・テーマ切替・主操作
-//! ボタンを組み合わせた合成例（`narrow` variant の右端項目群のみ、幅
-//! 超過時に折り返す。詳細は下記 `narrow` 行と [`narrow`] 関数 doc 参照）。
+//! `navbar-docs-site` block（Application / Navbar）。ドキュメントサイト用のナビバー。左にロゴと
+//! ドキュメント系リンク、検索トリガー、右端に外部リポジトリへのリンク・テーマ切替・主操作ボタンを
+//! 組み合わせた合成例（`narrow` variant の右端項目群のみ、幅超過時に折り返す。下記 `narrow` 行と
+//! [`narrow`] 関数 doc 参照）。
 //!
 //! # 使用部品
 //!
-//! `navigation-menu` / `input-group` / `input` / `kbd` / `link` / `button` /
-//! `icon` / `tab-nav` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新しい UI 部品は作らない。`field` は `parts` に含めない
-//! （`FieldProps` 型を [`input::input`] 呼び出しに使うのみで、可視ラベルは
-//! 出さず `aria-label` で代える。`app_shell_sidebar_header` と同型の判断）。
+//! `navigation-menu` / `input-group` / `input` / `kbd` / `link` / `button` / `icon` / `tab-nav` の 8 部品のみ
+//! （[`BLOCK`] の `parts` に一致させる契約）。`field` は `parts` に含めない（`FieldProps` 型を
+//! [`input::input`] 呼び出しに使うのみで、可視ラベルは出さず `aria-label` で代える）。
 //!
 //! # 3 variant を 1 つの Demo に縦並記する
 //!
-//! 検索トリガーの位置違い・リンクのボタン化という「項目配置の差」を、
-//! Demo を増やさず 3 variant の並記で読み取れるようにする（対応表 ID の
-//! 対応は `site/blocks/navbar-docs-site.md` の「集約元との差分メモ」節、
-//! 対応表 ID のみを記す契約）。
+//! 検索トリガーの位置違い・リンクのボタン化という「項目配置の差」を 3 variant の並記で読み取れるようにする
+//! （対応表 ID の対応は `site/blocks/navbar-docs-site.md` の「集約元との差分メモ」節、対応表 ID のみを記す契約）。
 //!
 //! | variant | 左 | 検索 | 右端 |
 //! |---|---|---|---|
@@ -27,74 +20,53 @@
 //! | `end-search` | ロゴ + `tab_nav`（`current` はどの項目にも立てない。下記 [`docs_tab_nav`] doc 参照） | 右寄せのボタン型検索トリガー（`button` + `kbd::group`） | リポジトリ + テーマ切替 + 主操作 |
 //! | `narrow` | ロゴのみ | アイコンボタンに縮めた検索トリガー | [`nav_items`] 3 件（ガイド・API・コンポーネント）を個別アイコンリンク化 + リポジトリ・テーマ切替・主操作（すべてアイコンボタン、`Size::Sm`） |
 //!
-//! `narrow` はビューポート幅にもリサイズにも連動しない、**状態を固定した
-//! 静的な variant** である（`app_shell_sidebar_header` の narrow と同じ
-//! 判断）。リンクはアイコン化しても実在 `href` を持つ `<a>` のままなので、
-//! 到達性は保たれる（レスポンシブでの自動縮小・非表示は行わない。狭幅で
-//! ナビへ到達できなくなる回帰を構造的に避ける、
-//! `header_simple_bar`/`header_floating_pill` と同じ教訓）。
+//! `narrow` はビューポート幅にもリサイズにも連動しない**状態を固定した静的な variant**。リンクはアイコン化しても
+//! 実在 `href` を持つ `<a>` のままで到達性は保たれる（レスポンシブでの自動縮小・非表示は行わず、狭幅でナビへ
+//! 到達できなくなる回帰を構造的に避ける。`header_simple_bar`/`header_floating_pill` と同じ）。
 //!
 //! # 検索 input はどこにも送信しない・`<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
-//! 検索欄・検索ボタン・テーマ切替・主操作ボタンはいずれも静的な初期状態を
-//! 表示するのみで、検索処理・送信・永続化・認証は行わない
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。ブランド名は架空
-//! （実企業名・実クレデンシャル・PII を含まない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。検索欄・各ボタンは静的な初期状態を
+//! 表示するのみで、検索処理・送信・永続化・認証は行わない（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! ブランド名は架空（実企業名・実クレデンシャル・PII を含まない）。
 //!
 //! # 無 JS のため検索ボタン・テーマ切替・主操作ボタンは disabled 固定
 //!
-//! 検索欄本体（`input_group`/`input`）は文字入力自体は可能な素の
-//! text input のため `disabled: false` のまま保つが、押しても何も起きない
-//! ボタン（[`search_button`]/[`search_icon_button`]/[`theme_toggle`]/
-//! [`primary`]/[`primary_icon_button`]）はいずれも `disabled: true` で
-//! ネイティブ `disabled`・`data-disabled`・`aria-disabled="true"` を付与し、
-//! 無 JS であることを支援技術・視覚の双方に明示する（`navbar_with_search`
-//! の通知ボタン・アバターメニュー trigger と同じ判断）。[`LAYOUT_CSS`] の
-//! `[data-disabled]` 複合セレクタで opacity/cursor を通常のボタンと同じ
-//! 見た目に中和する（Cursor Bugbot 指摘、イシュー #2927 PR #3373 レビュー）。
+//! 検索欄本体（`input_group`/`input`）は入力可能な素の text input のため `disabled: false` のまま。押しても
+//! 何も起きないボタン（[`search_button`]/[`search_icon_button`]/[`theme_toggle`]/[`primary`]/
+//! [`primary_icon_button`]）は `disabled: true` でネイティブ `disabled`・`data-disabled`・`aria-disabled="true"`
+//! を付け、無 JS であることを支援技術・視覚の双方に明示する。[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで
+//! opacity/cursor を通常のボタンと同じ見た目に中和する。
 //!
 //! # `site.js` のセレクタと衝突しない
 //!
-//! `crates/docs-site` の `assets/site.js`（`src/script.rs`）は
-//! `.docs-theme-toggle` / `.docs-search-input` / `.docs-search` /
-//! `#docs-search-results` を `document.querySelector` で掴む。本 Demo は
-//! これらの class/id を一切使わない（使うと本物のサイト JS が Demo 要素へ
-//! 誤って配線されてしまう）。CSS フックはすべて
-//! `data-blocks-navbar-docs-site-*` 属性、素の `div`/`p` のみ
-//! `.blocks-navbar-docs-site-*` クラスで配置する。
+//! `crates/docs-site` の `assets/site.js`（`src/script.rs`）は `.docs-theme-toggle` / `.docs-search-input` /
+//! `.docs-search` / `#docs-search-results` を `document.querySelector` で掴む。本 Demo はこれらの class/id を
+//! 使わない（使うと本物のサイト JS が Demo 要素へ誤配線される）。CSS フックは `data-blocks-navbar-docs-site-*`
+//! 属性、素の `div`/`p` のみ `.blocks-navbar-docs-site-*` クラスで配置する。
 //!
 //! # `id`/`aria-label` は variant ごとに一意にする
 //!
-//! 3 variant を 1 Demo へ並記するため、検索 input の id・ナビ/タブの
-//! `aria-label` はすべて variant 名の suffix で分ける
-//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、
-//! `crate::blocks` モジュール doc 参照）。
+//! 3 variant を 1 Demo へ並記するため、検索 input の id・ナビ/タブの `aria-label` は variant 名の suffix で分ける
+//! （`demo_output_has_no_dangling_aria_references_or_duplicate_ids` 契約、`crate::blocks` モジュール doc 参照）。
 //!
 //! # アイコンは自作の単純幾何図形
 //!
-//! lucide 等の実アイコンセット由来の path は複製せず、単純な矩形/円/線の
-//! 幾何図形を自作する（装飾用途のため `label: None`）。
+//! lucide 等の実アイコンセット由来の path は複製せず、単純な矩形/円/線を自作する（装飾用途のため `label: None`）。
 //!
 //! # href の方針
 //!
-//! ドキュメント系リンクはサイト内に実在する `/guides/`/`/api/`/`/themes/`、
-//! ロゴは `/`、外部リポジトリは実在の自リポジトリ URL（`header_simple_bar`
-//! の `REPO` 定数と同じ URL）。`href="#"` は使わない（`linkcheck` が拒否
-//! する死リンクのため）。
+//! ドキュメント系リンクはサイト内に実在する `/guides/`/`/api/`/`/themes/`、ロゴは `/`、外部リポジトリは
+//! 実在の自リポジトリ URL（`header_simple_bar` の `REPO` 定数と同じ）。`href="#"` は使わない
+//! （`linkcheck` が拒否する死リンクのため）。
 //!
 //! # CSS フックの選び方
 //!
-//! `navigation_menu`/`input_group`/`input`/`kbd`/`link`/`button`/`icon`/
-//! `tab_nav` の各パーツは `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-navbar-docs-site-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! styled パーツの `[data-scope][data-part]` base 宣言（詳細度 `(0,2,0)`）
-//! に対抗できるよう同じ属性を含む複合セレクタで対応する（
-//! `header_simple_bar` の「CSS フックに data 属性を使う理由」節と同じ
-//! 教訓）。素の `div`/`p` には `class` がそのまま効くため、配置は
-//! `.blocks-navbar-docs-site-*` クラスセレクタで行う。DOM 順は「左 →
-//! 検索 → 右端」で固定し `order` は使わない。
+//! 各パーツは `drop_class_attr` で呼び出し側 `attrs` の `class` を除去するため、フックは
+//! `data-blocks-navbar-docs-site-*` 属性で渡し、[`LAYOUT_CSS`] も styled パーツの `[data-scope][data-part]`
+//! base 宣言（詳細度 `(0,2,0)`）に対抗できるよう同じ属性を含む複合セレクタにする
+//! （`header_simple_bar` の「CSS フックに data 属性を使う理由」節と同じ）。素の `div`/`p` の配置は
+//! `.blocks-navbar-docs-site-*` クラスで行う。DOM 順は「左 → 検索 → 右端」で固定し `order` は使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -725,8 +697,7 @@ mod tests {
     }
 
     /// 無 JS の no-op ボタン（検索・テーマ切替・主操作）が `data-disabled`
-    /// を持ち、実在の検索 input は disabled にならないこと
-    /// （Cursor Bugbot 指摘、イシュー #2927 PR #3373 レビュー）。
+    /// を持ち、実在の検索 input は disabled にならないこと。
     #[test]
     fn no_op_buttons_are_disabled_but_search_input_is_not() {
         for html in [
@@ -750,8 +721,7 @@ mod tests {
 
     /// [`crate::blocks::insert_generated_sections`] が渡す `base_path` が
     /// このブロックのロゴ・ナビリンクへ反映されること（ビルド対象の
-    /// `base_path` と食い違わない、イシュー #2927 PR #3373 レビュー
-    /// 〔codex〕指摘の回帰）。
+    /// `base_path` と食い違わない）。
     #[test]
     fn demo_links_follow_the_base_path_passed_by_build_site() {
         let html_with_prefix = render(&fandhe_frontend_core::div(
