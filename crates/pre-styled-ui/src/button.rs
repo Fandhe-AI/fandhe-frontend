@@ -1,162 +1,124 @@
-//! Button（イシュー #550）: 単一 recipe styled 部品。`<button type="button">`
-//! を組み立てる。
+//! Button: 単一 recipe styled 部品。`<button type="button">` を組み立てる。
 //!
-//! `loading: true` のとき [`crate::spinner::spinner_decorative`]（`role`/
-//! `aria-label` を持たない装飾用途の Spinner）を子ノード先頭へ埋め込む
-//! （呼び出し先の契約: Spinner は状態機械を要しない静的部品であり、Button の
-//! 内部でのみ組み立てて返す。ボタン自身の `aria-busy` が既に読み上げ状態を
-//! 伝えるため、公開 API の [`crate::spinner::spinner`] が持つ
-//! `role="status"` + `aria-label` のライブリージョンを二重に埋め込まない）。
-//! ただし [`icon_button`]/[`close_button`]（icon-only）は例外で、Spinner を
-//! アイコンの手前へ追加せず**置換**する（子ノードが常に 1 個の前提で正方形
-//! を保つため、モジュール内 rustdoc「size スケール・icon-only・loading」
-//! 節・`assemble` rustdoc 参照、イシュー #1449 Cursor Bugbot 指摘の是正）。
-//! また `loading: true` のときは `disabled: true` と同様に `disabled` 属性・
-//! `data-disabled`・`aria-disabled="true"` も付与し、読み込み中のクリック・
-//! 暗黙 submit による重複アクションの発火を防ぐ（Medium severity のバグ
-//! 指摘の是正、`aria-busy`/`data-loading` だけでは操作を止められないため）。
-//! 呼び出し側 `attrs` は `class_attr::drop_class_attr` を経由して `class` を
-//! 除去してから合成し、recipe が生成するクラスが常に唯一の `class` 属性値に
-//! なる。
+//! `loading: true` のとき [`crate::spinner::spinner_decorative`]（`role`/`aria-label` を
+//! 持たない装飾用途の Spinner）を子ノード先頭へ埋め込む（呼び出し先の契約: Spinner は
+//! 状態機械を要しない静的部品であり、Button の内部でのみ組み立てて返す。ボタン自身の
+//! `aria-busy` が既に読み上げ状態を伝えるため、公開 API の [`crate::spinner::spinner`] が
+//! 持つ `role="status"` + `aria-label` のライブリージョンを二重に埋め込まない）。
+//! ただし [`icon_button`]/[`close_button`]（icon-only）は例外で、Spinner をアイコンの手前へ
+//! 追加せず**置換**する（子ノードが常に 1 個の前提で正方形を保つため、モジュール内
+//! rustdoc「size スケール・icon-only・loading」節・`assemble` rustdoc 参照）。
+//! また `loading: true` のときは `disabled: true` と同様に `disabled` 属性・`data-disabled`・
+//! `aria-disabled="true"` も付与し、読み込み中のクリック・暗黙 submit による重複アクションの
+//! 発火を防ぐ（`aria-busy`/`data-loading` だけでは操作を止められないため）。
+//! 呼び出し側 `attrs` は `class_attr::drop_class_attr` を経由して `class` を除去してから
+//! 合成し、recipe が生成するクラスが常に唯一の `class` 属性値になる。
 //!
 //! # CloseButton / IconButton（イシュー #830）
 //!
 //! chakra-ui の `CloseButton`/`IconButton` に相当する部品は、
-//! `docs/policy/intentional-non-adoption.md` §7・
-//! `docs/design/component-coverage-map.md` で「保留（Button variant で近似
-//! 可能、需要待ち）」と記録されていた。イシュー #830 で再評価トリガー
-//! （`Button` variant 拡張要望 issue の起票）が充足したため保留を解除するが、
-//! **専用 anatomy・新規状態機械を持つ独立部品としては新設しない**。
-//! [`icon_button`]/[`close_button`] はどちらも本モジュールの `recipe()`
-//! （非公開の `icon` 修飾 variant 軸を追加しただけ）と [`button`] 本体の
-//! 組み立てロジックを共有する Button variant 拡張であり、`data-scope` は
-//! 引き続き `"button"` のまま、専用の `data-scope="close-button"` 等は
-//! 持たない（chakra 対応表 §7 の保留解除に対する Rust 最適化形の実装判断）。
+//! `docs/policy/intentional-non-adoption.md` §7・`docs/design/component-coverage-map.md` で
+//! 「保留（Button variant で近似可能、需要待ち）」と記録され、再評価トリガー（`Button`
+//! variant 拡張要望 issue の起票）の充足で保留を解除したが、**専用 anatomy・新規状態機械を
+//! 持つ独立部品としては新設しない**。[`icon_button`]/[`close_button`] はどちらも本モジュールの
+//! `recipe()`（非公開の `icon` 修飾 variant 軸を追加しただけ）と [`button`] 本体の組み立て
+//! ロジックを共有する Button variant 拡張であり、`data-scope` は引き続き `"button"` のまま、
+//! 専用の `data-scope="close-button"` 等は持たない（chakra 対応表 §7 の保留解除に対する
+//! Rust 最適化形の実装判断）。
 //!
 //! # `data-*` 語彙（イシュー #1063）
 //!
-//! `data-loading`: 存在属性（値は常に空文字列）。`loading: true` のときのみ
-//! 付与する。`fandhe-frontend-headless-ui` に `button` に対応する部品は
-//! 存在しないため、本モジュール（pre-styled-only 部品）固有の語彙として
-//! 定義する（`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B）。
-//! 現在の recipe（`recipe`）はこの属性を `StateCondition` として参照
-//! しない（CSS 消費者なし）。AT 向けの読み上げ意味論は併記する
-//! `aria-busy="true"` が担い、`data-loading` は利用者側 CSS/JS が任意で
-//! フックするための存在表示に留まる。イシュー #1449 でこの判断を再確認
-//! 済み（disabled 視覚は `data-disabled` 併記経由で loading 時も成立する
+//! `data-loading`: 存在属性（値は常に空文字列）。`loading: true` のときのみ付与する。
+//! `fandhe-frontend-headless-ui` に `button` に対応する部品は存在しないため、本モジュール
+//! （pre-styled-only 部品）固有の語彙として定義する
+//! （`docs/design/pre-styled-ui-data-attr-vocabulary.md` 規約 B）。現在の recipe（`recipe`）は
+//! この属性を `StateCondition` として参照しない（CSS 消費者なし）。AT 向けの読み上げ意味論は
+//! 併記する `aria-busy="true"` が担い、`data-loading` は利用者側 CSS/JS が任意でフックする
+//! ための存在表示に留まる（disabled 視覚は `data-disabled` 併記経由で loading 時も成立する
 //! ため、新規セレクタは追加しない）。
 //!
 //! # size スケール・icon-only・loading（イシュー #1449）
 //!
-//! `recipe_with_scope` の `size` variant（xs〜xl の 5 段）は
-//! [`crate::theme`] の `--fandhe-size-control-{height,padding-x,font-size}-*`
-//! トークン（イシュー #1678 で新設、3 系統 × 5 段）を参照する。button が
-//! このトークン系統の最初の消費者であり、縦方向は `height` トークンを
-//! 下限とする `min-height` で表現し（縦 padding は 0）、水平方向は
-//! `padding-x` トークンのみを使う（値はいずれもソースコード内
-//! `&'static str` リテラルの `var()` 参照であり、`format!` による動的
-//! 合成は行わない）。**codex-review #1731 P1 指摘の是正**: 当初 `height`
-//! （固定）で表現していたが、ブラウザの既定フォントサイズ拡大・
-//! `--fandhe-size-control-font-size-*` の利用者上書き・ラベル折り返しで
-//! 内容が固定高さを超えるとラベルがボタン外へあふれる不具合があった
-//! ため、ラベル付きボタン（[`button`]）は `min-height` へ変更し、内容が
-//! 下限を超える場合はボックス自体が自然に伸長するようにした。
-//! `ButtonIcon::Only` は子ノードが常にアイコン 1 個（固定サイズ・
-//! 折り返し要因なし、モジュール冒頭 rustdoc 参照）であり `min-height` の
-//! ままでは `aspect-ratio: 1 / 1` が確定サイズを得られず正方形を保証
-//! できないため、`recipe` が `icon`×`size` の compound variant として
-//! 5 段ぶんの確定 `height` を追加登録し、icon-only の場合のみ正方形を
-//! 復元する（正方形の成立条件は「icon-only 時の確定 `height` +
-//! `aspect-ratio: 1 / 1`」であり、padding では担わない。詳細は
-//! `recipe` rustdoc 参照）。`ButtonIcon::Only` の通常 variant は
-//! 5 段の均等 padding リテラルをやめて `padding: 0`
-//! （`aspect-ratio: 1 / 1` は不変）へ簡約したまま変更していない。
-//! `recipe_with_scope` を共有する [`crate::download_trigger`] にも同じ
-//! size 宣言（min-height/padding-x/font-size のトークン化）が波及する
-//! （意図的、golden テスト参照。icon×size の compound variant は
-//! `recipe`（button 専用の公開 API）にのみ追加するため download_trigger
-//! へは波及しない）。
-//! `assemble` が埋め込む loading 中の Spinner サイズはボタンの `size`
-//! から決定的に写像する（`xs`/`sm`/`md` → `Size::Sm`、`lg`/`xl` →
-//! `Size::Md`。ボタンの `font-size` に近い視覚サイズへ追随させるための
-//! 単純な 2 分割であり、Spinner 自体は 5 段の `size` 軸を持たないため
-//! 全段を写像先に持たない）。フォーカスリングは `recipe_with_scope` が
-//! `palette` 軸を公開する部品向けの canonical 形
+//! `recipe_with_scope` の `size` variant（xs〜xl の 5 段）は [`crate::theme`] の
+//! `--fandhe-size-control-{height,padding-x,font-size}-*` トークン（3 系統 × 5 段）を参照する。
+//! button がこのトークン系統の最初の消費者であり、縦方向は `height` トークンを下限とする
+//! `min-height` で表現し（縦 padding は 0）、水平方向は `padding-x` トークンのみを使う
+//! （値はいずれもソースコード内 `&'static str` リテラルの `var()` 参照であり、`format!` に
+//! よる動的合成は行わない）。固定 `height` では、ブラウザの既定フォントサイズ拡大・
+//! `--fandhe-size-control-font-size-*` の利用者上書き・ラベル折り返しで内容が固定高さを
+//! 超えるとラベルがボタン外へあふれるため、ラベル付きボタン（[`button`]）は `min-height` とし、
+//! 内容が下限を超える場合はボックス自体が自然に伸長する。
+//! `ButtonIcon::Only` は子ノードが常にアイコン 1 個（固定サイズ・折り返し要因なし、モジュール
+//! 冒頭 rustdoc 参照）であり、`min-height` のままでは `aspect-ratio: 1 / 1` が確定サイズを
+//! 得られず正方形を保証できないため、`recipe` が `icon`×`size` の compound variant として
+//! 5 段ぶんの確定 `height` を追加登録し、icon-only の場合のみ正方形を成立させる（正方形の
+//! 成立条件は「icon-only 時の確定 `height` + `aspect-ratio: 1 / 1`」であり、padding では担わ
+//! ない。詳細は `recipe` rustdoc 参照）。`ButtonIcon::Only` の通常 variant は `padding: 0`
+//! （`aspect-ratio: 1 / 1` は不変）。
+//! `recipe_with_scope` を共有する [`crate::download_trigger`] にも同じ size 宣言
+//! （min-height/padding-x/font-size のトークン化）が波及する（意図的、golden テスト参照。
+//! icon×size の compound variant は `recipe`（button 専用の公開 API）にのみ登録するため
+//! download_trigger へは波及しない）。
+//! `assemble` が埋め込む loading 中の Spinner サイズはボタンの `size` から決定的に写像する
+//! （`xs`/`sm`/`md` → `Size::Sm`、`lg`/`xl` → `Size::Md`。ボタンの `font-size` に近い視覚
+//! サイズへ追随させるための単純な 2 分割であり、Spinner 自体は 5 段の `size` 軸を持たない
+//! ため全段を写像先に持たない）。フォーカスリングは `recipe_with_scope` が `palette` 軸を
+//! 公開する部品向けの canonical 形
 //! （[`focus_ring_declarations`]`(`[`FocusRingColor::Palette`]`,`
 //! [`FocusRingOffset::Outside`]`)`、`docs/design/
-//! pre-styled-ui-focus-ring-and-size-conventions.md` 準拠）で新規追加した
+//! pre-styled-ui-focus-ring-and-size-conventions.md` 準拠）で持つ
 //! （`link.rs`/`radio_group.rs`/`angle_slider.rs` と同型）。
 //!
-//! **Outline / Solid の高さ一致（イシュー #1756）**: `recipe_with_scope` の
-//! base（`box-sizing: border-box`、上記の是正参照）により、`border-box` の
-//! 下では `border`/`padding` は指定した `height`/`min-height` の**内側**に
-//! 含まれるため、border の有無だけでは外寸（描画高さ）が変化しない
-//! （`content-box` のままだと Outline のみ border 分（上下合計 2px）外寸が
-//! 大きくなっていた不具合の是正）。ただし本モジュールの size variant は
-//! `height` ではなく `min-height`（ラベル付きボタン、上記の是正参照）で
-//! あるため、この一致が保証されるのは (1) ラベルの内容が `min-height` の
-//! 下限に収まり、ボックスの実高さが `min-height` の値そのものに固定される
-//! 場合（この場合のみ border-box が border/padding を内側へ収め、
-//! Outline/Solid の外寸が一致する）、または (2) 確定 `height` を持つ
-//! `ButtonIcon::Only`（icon-only）の場合に限られる。**この一致が保証
-//! されない範囲（codex-review #1756 P2 指摘の是正）**: ラベルの内容が
-//! `min-height` の下限を超えると、ボックスは `min-height` に縛られず
-//! 内容 + padding + border の合計まで自然に伸長するため、border の有無
-//! （Outline: 1px、Solid: none）がそのまま外寸差（上下合計 2px）として
-//! 再度現れる。すなわち `box-sizing: border-box` は「border/padding を
-//! `height`/`min-height` の内側に含める」という、ボックスの実高さが
-//! ちょうど `min-height` に等しい間だけ効く前提条件であり、内容量に
-//! よらない任意ケースでの外寸完全一致を意味しない。ラベル付きボタンで
-//! 内容が下限を超えるケースは意図的に保証対象外とし（アプリケーション
-//! ロジックであるラベル文字列の折り返し・長さ制御は本コンポーネント層の
-//! 責務外）、本モジュールが不変条件として固定するのは確定 `height` を
-//! 持つ icon-only ケースのみである。この不変条件は
-//! `crates/pre-styled-ui/tests/button_css.rs` の意味的回帰テストで固定する
-//! （xs/sm/md/lg/xl の 5 size 全段を検証、下記参照）。
+//! **Outline / Solid の高さ一致（イシュー #1756）**: `recipe_with_scope` の base
+//! （`box-sizing: border-box`）により、`border`/`padding` は指定した `height`/`min-height` の
+//! **内側**に含まれるため、border の有無だけでは外寸（描画高さ）が変化しない
+//! （`content-box` のままだと Outline のみ border 分（上下合計 2px）外寸が大きくなる）。
+//! ただし本モジュールの size variant は `height` ではなく `min-height`（ラベル付きボタン）で
+//! あるため、この一致が保証されるのは (1) ラベルの内容が `min-height` の下限に収まり、
+//! ボックスの実高さが `min-height` の値そのものに固定される場合、または (2) 確定 `height` を
+//! 持つ `ButtonIcon::Only`（icon-only）の場合に限られる。**この一致が保証されない範囲**:
+//! ラベルの内容が `min-height` の下限を超えると、ボックスは内容 + padding + border の合計まで
+//! 自然に伸長するため、border の有無（Outline: 1px、Solid: none）がそのまま外寸差（上下合計
+//! 2px）として現れる。すなわち `box-sizing: border-box` は、ボックスの実高さがちょうど
+//! `min-height` に等しい間だけ効く前提条件であり、内容量によらない任意ケースでの外寸完全一致を
+//! 意味しない。ラベル付きボタンで内容が下限を超えるケースは意図的に保証対象外とし
+//! （ラベル文字列の折り返し・長さ制御は本コンポーネント層の責務外）、本モジュールが不変条件
+//! として固定するのは確定 `height` を持つ icon-only ケースのみである。この不変条件は
+//! `crates/pre-styled-ui/tests/button_css.rs` の意味的回帰テストで固定する（xs/sm/md/lg/xl の
+//! 5 size 全段を検証）。
 //!
 //! # 参照サイト比較（イシュー #1674、icon-only 変種）
 //!
-//! chakra-ui `IconButton`/`CloseButton`（`packages/react/src/theme/recipes/
-//! button.ts`）・Radix Themes `IconButton` と icon-only 変種
-//! （[`icon_button`]/[`close_button`]）を突合した結果を、`icon.rs` の
-//! イシュー #1561 節と同型の 7 観点で記す。
+//! chakra-ui `IconButton`/`CloseButton`（`packages/react/src/theme/recipes/button.ts`）・
+//! Radix Themes `IconButton` と icon-only 変種（[`icon_button`]/[`close_button`]）を突合した
+//! 結果を、`icon.rs` のイシュー #1561 節と同型の 7 観点で記す。
 //!
-//! - **サイズ**: 是正した。ボタン size に対するアイコン寸法の写像
-//!   （[`icon_size_for`]）が無く、`close_button` はボタン `size` を
-//!   そのままアイコンへ渡していたため、Xs（2rem 角）で 0.75rem、Xl
-//!   （3rem 角）で 1.75rem という chakra/Radix いずれとも乖離した極端な
-//!   アイコンサイズになっていた。[`icon_size_for`] を追加し、
-//!   `close_button` へ内蔵、`icon_button` は呼び出し側が使うことを rustdoc
-//!   で推奨した。
-//! - **バリアント**: 変更なし。5 variant（Solid/Outline/Subtle/Surface/
-//!   Ghost、#1448）は icon-only でも共有し、chakra/Radix いずれの
-//!   variant 集合とも実質的に対応する（#1448 で判断済み）。
-//! - **色**: 変更なし。`color-palette` 軸を icon-only でも共有（#1448）。
-//! - **状態（disabled/loading）**: 変更なし。`loading` 時の Spinner 置換
-//!   （#1449）が chakra `IconButton`/Radix `IconButton` の `loading` 挙動
-//!   （アイコンを Spinner で置換）と同型であることを #1449 で確認済み。
-//! - **ダーク対応**: 変更なし。トークン再定義経由（`color-palette`
-//!   軸・[`crate::theme`]）でライト/ダーク双方に配色が追随する既存挙動を
+//! - **サイズ**: ボタン size に対するアイコン寸法の写像 [`icon_size_for`] を持つ。
+//!   `close_button` は [`icon_size_for`] を内蔵し、`icon_button` は呼び出し側が使うことを rustdoc で推奨する
+//!   （写像が無いと、Xs（2rem 角）で 0.75rem、Xl（3rem 角）で 1.75rem という chakra/Radix
+//!   いずれとも乖離した極端なアイコンサイズになる）。
+//! - **バリアント**: 5 variant（Solid/Outline/Subtle/Surface/Ghost、#1448）は icon-only でも
+//!   共有し、chakra/Radix いずれの variant 集合とも実質的に対応する。
+//! - **色**: `color-palette` 軸を icon-only でも共有する（#1448）。
+//! - **状態（disabled/loading）**: `loading` 時の Spinner 置換（#1449）は chakra
+//!   `IconButton`/Radix `IconButton` の `loading` 挙動（アイコンを Spinner で置換）と同型。
+//! - **ダーク対応**: トークン再定義経由（`color-palette` 軸・[`crate::theme`]）でライト/
+//!   ダーク双方に配色が追随する既存挙動を icon-only も共有する。
+//! - **フォーカスリング**: `recipe_with_scope` 共通の canonical フォーカスリング（上記参照）を
 //!   icon-only も共有する。
-//! - **フォーカスリング**: 変更なし。`recipe_with_scope` 共通の
-//!   canonical フォーカスリング（上記参照）を icon-only も共有する。
-//! - **余白・角丸・影／hover／disabled／transition**: 変更なし。
-//!   icon-only は `padding: 0` + `aspect-ratio: 1 / 1`
-//!   （size×icon の確定 height、#1449）のみを追加登録し、角丸・影・
+//! - **余白・角丸・影／hover／disabled／transition**: icon-only は `padding: 0` +
+//!   `aspect-ratio: 1 / 1`（size×icon の確定 height、#1449）のみを追加登録し、角丸・影・
 //!   hover・transition は非 icon-only と同じ recipe 宣言を共有する。
 //!
 //! 意図的に合わせなかった点:
 //!
-//! - chakra-ui `CloseButton` の既定 variant は `ghost` だが、
-//!   [`close_button`] の既定は [`ButtonProps::default`]（`Solid`）を維持
-//!   する（[`close_button`] rustdoc の「暗黙の既定差し替えをしない」判断、
-//!   0.x とはいえ破壊的な見た目変更を理由なく行わないため）。
-//! - chakra `_icon` の `2xs`/`2xl` 段、Radix `radius`/`highContrast`/
-//!   `classic`/`soft` 軸は、本リポジトリの共通 `Size` 5 段語彙・#1448 の
-//!   既存判断を踏襲し、不採用のまま。
-//! - `SlotRecipe` の子孫セレクタによる `svg` 寸法強制（chakra `_icon`
-//!   相当の CSS 機構）は #708 の方針により追加しない。[`icon_size_for`]
-//!   という Rust 側の決定的写像関数で代替する。
+//! - chakra-ui `CloseButton` の既定 variant は `ghost` だが、[`close_button`] の既定は
+//!   [`ButtonProps::default`]（`Solid`）を維持する（[`close_button`] rustdoc の「暗黙の既定
+//!   差し替えをしない」判断、0.x とはいえ破壊的な見た目変更を理由なく行わないため）。
+//! - chakra `_icon` の `2xs`/`2xl` 段、Radix `radius`/`highContrast`/`classic`/`soft` 軸は、
+//!   本リポジトリの共通 `Size` 5 段語彙・#1448 の既存判断を踏襲し、不採用のまま。
+//! - `SlotRecipe` の子孫セレクタによる `svg` 寸法強制（chakra `_icon` 相当の CSS 機構）は
+//!   #708 の方針により追加しない。[`icon_size_for`] という Rust 側の決定的写像関数で代替する。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -185,8 +147,7 @@ const ICON_BUTTON_FALLBACK_LABEL: &str = "unlabeled button";
 ///
 /// 値が空文字・空白のみの場合はキーが存在してもフォールバックさせる
 /// （呼び出し側が `aria-label=""` を渡した場合に、アイコンオンリーボタンが
-/// 空のアクセシブルネームのまま出力される fail-closed 保証の穴を防ぐ。
-/// イシュー #830 PR #863 Bugbot 指摘）。
+/// 空のアクセシブルネームのまま出力される fail-closed 保証の穴を防ぐ）。
 fn has_caller_aria_label(attrs: &[(&str, &str)]) -> bool {
     attrs
         .iter()
@@ -353,38 +314,25 @@ impl Default for ButtonProps {
 /// class 出力・golden CSS を不変に保つため `default_variant` は登録しない
 /// （[`ButtonIcon`] rustdoc 参照）。
 fn recipe() -> SlotRecipe {
-    // イシュー #1449: size variant が `--fandhe-size-control-height-*`
-    // トークンで高さを固定するようになったため、icon-only の正方形は
-    // 「高さ固定 + `aspect-ratio: 1 / 1`」で成立し、5 段の均等 padding
-    // リテラル（旧実装）は不要になった。`padding: 0` へ簡約し、水平方向も
-    // 高さと同じ長さへ揃える（モジュール冒頭 rustdoc「size スケール・
-    // icon-only・loading」節参照）。
+    // icon-only の正方形は「確定 `height` + `aspect-ratio: 1 / 1`」で成立するため
+    // `padding: 0` とし、水平方向も高さと同じ長さへ揃える（モジュール冒頭 rustdoc
+    // 「size スケール・icon-only・loading」節参照）。
     //
-    // `.fd-button--icon-only` と `.fd-button--size-*` はセレクタ specificity
-    // が同値（(0,3,0)、`data-scope`/`data-part`/単一クラス）のため、この
-    // `padding: 0` が size 側の `padding` を上書きできるのは specificity
-    // ではなく **CSS 出力順（後勝ち）** による（`SlotRecipe::css` は
-    // variant を登録順に出力し、本 `recipe()` は `recipe_with_scope` が
-    // size variant を登録し終えた後にのみ icon-only を追加する）。size
-    // variant の登録順序を icon-only より後へ動かす変更は本規則を静かに
-    // 破壊するため、`recipe_with_scope` 側を変更する際はこの出力順依存を
-    // 意識すること（golden テスト `button_css.rs` がバイト一致で固定）。
+    // `.fd-button--icon-only` と `.fd-button--size-*` はセレクタ specificity が同値
+    // （(0,3,0)、`data-scope`/`data-part`/単一クラス）のため、この `padding: 0` が size 側の
+    // `padding` を上書きできるのは specificity ではなく **CSS 出力順（後勝ち）** による
+    // （`SlotRecipe::css` は variant を登録順に出力し、本 `recipe()` は `recipe_with_scope` が
+    // size variant を登録し終えた後にのみ icon-only を追加する）。size variant の登録順序を
+    // icon-only より後へ動かす変更は本規則を静かに破壊するため、`recipe_with_scope` 側を
+    // 変更する際はこの出力順依存を意識すること（golden テスト `button_css.rs` がバイト一致で
+    // 固定）。
     //
-    // イシュー #1449 codex-review P1 指摘の是正: `recipe_with_scope` の
-    // size variant は固定 `height` から `min-height` へ変更した（ラベル
-    // 付きボタンがブラウザの既定フォントサイズ拡大・
-    // `--fandhe-size-control-font-size-*` の利用者上書き・ラベル折り返しで
-    // 内容が `height` を超えても、ボタンが `min-height` を下限として自然に
-    // 伸長し、内容が枠外へあふれる/隣接要素と重なることを防ぐ）。ただし
-    // icon-only（[`ButtonIcon::Only`]）は子ノードが常にアイコン 1 個
-    // （固定サイズ・折り返し要因なし、モジュール冒頭 rustdoc 参照）で
-    // あるため `min-height` だけでは正方形が保証できない（`aspect-ratio`
-    // は `min-height` のような制約でなく確定サイズを要求するため、
-    // コンテンツ幅次第で正方形が崩れうる）。ここで `ButtonIcon::Only` と
-    // 各 `Size` の compound variant として明示的な固定 `height` を追加登録
-    // し、icon-only の各 size だけ正方形の確定サイズを復元する
-    // （`compound_variant` はクラス 2 個分のセレクタで size variant 単体
-    // より詳細度が高いため出力順に依存せず必ず上書きする）。
+    // `recipe_with_scope` の size variant は `min-height` を下限とするため、icon-only
+    // （[`ButtonIcon::Only`]）は `min-height` だけでは正方形が保証できない（`aspect-ratio` は
+    // 確定サイズを要求するため、コンテンツ幅次第で正方形が崩れうる）。そこで
+    // `ButtonIcon::Only` と各 `Size` の compound variant として固定 `height` を追加登録し、
+    // icon-only の各 size だけ正方形の確定サイズを成立させる（`compound_variant` はクラス 2 個分
+    // のセレクタで size variant 単体より詳細度が高いため出力順に依存せず必ず上書きする）。
     recipe_with_scope("button")
         .variant(
             ButtonIcon::Only,
@@ -467,15 +415,13 @@ pub(crate) fn recipe_with_scope(scope: &'static str) -> SlotRecipe {
             "root",
             vec![
                 decl("display", "inline-flex"),
-                // イシュー #1449 codex-review P1 指摘の是正: size variant が
-                // `height` をトークンで固定する公開 CSS 契約（モジュール冒頭
-                // rustdoc 参照）を border 付き variant（Outline）でも成立させる
-                // ため `box-sizing: border-box` を base へ追加する。UA 既定の
-                // `content-box` のままだと Outline の `border: 1px solid` が
-                // `height` の外側に積み増され、実際の外寸が
-                // `--fandhe-size-control-height-*` トークン値より上下合計 2px
-                // 大きくなってしまう（`download_trigger` は recipe を共有する
-                // ため同じ是正が及ぶ）。
+                // size variant が `height` をトークンで固定する公開 CSS 契約（モジュール
+                // 冒頭 rustdoc 参照）を border 付き variant（Outline）でも成立させる
+                // ため `box-sizing: border-box` を base へ置く。UA 既定の `content-box`
+                // のままだと Outline の `border: 1px solid` が `height` の外側に積み
+                // 増され、実際の外寸が `--fandhe-size-control-height-*` トークン値より
+                // 上下合計 2px 大きくなる（`download_trigger` は recipe を共有するため
+                // 同じ指定が及ぶ）。
                 decl("box-sizing", "border-box"),
                 decl("align-items", "center"),
                 decl("justify-content", "center"),
@@ -483,10 +429,9 @@ pub(crate) fn recipe_with_scope(scope: &'static str) -> SlotRecipe {
                 decl("border-radius", "var(--fandhe-radius-md)"),
                 decl("font-family", "var(--fandhe-font-font-body)"),
                 decl("cursor", "pointer"),
-                // `<button>` は UA 既定で text-decoration を持たないため従来は
-                // 無指定でも問題なかったが、本 recipe を `<a>` へ流用する
-                // `download_trigger`（イシュー #828、scope 切替のみで宣言は
-                // 完全共有、モジュール冒頭 rustdoc 参照）では UA のリンク下線が
+                // `<button>` は UA 既定で text-decoration を持たないが、本 recipe を
+                // `<a>` へ流用する `download_trigger`（イシュー #828、scope 切替のみで
+                // 宣言は完全共有、モジュール冒頭 rustdoc 参照）では UA のリンク下線が
                 // 残ってしまう（`link`/`nav_list`/`breadcrumb` の a ベース部品が
                 // 同じ理由でリセット済み）。Button recipe を 1 箇所で共有する
                 // 設計上、ここでリセットして両方の実体（button/a）へ一律適用する。
@@ -504,25 +449,20 @@ pub(crate) fn recipe_with_scope(scope: &'static str) -> SlotRecipe {
                 MotionDuration::Fast,
             ),
         )
-        // イシュー #1449: size variant を `--fandhe-size-control-*`
-        // トークン（イシュー #1678 新設、`crate::theme::DEFAULT_SIZES`）で
-        // 表現する。button が本トークン系統の最初の消費者。縦方向は
-        // `height` で固定し（縦 padding は 0）、水平方向のみ `padding-x`
-        // トークンを使う（モジュール冒頭 rustdoc 参照）。値はすべて
-        // ソースコード内 `&'static str` リテラルの `var()` 参照。
+        // size variant を `--fandhe-size-control-*` トークン（`crate::theme::DEFAULT_SIZES`）で
+        // 表現する。button が本トークン系統の最初の消費者。縦方向は `height` トークンを下限と
+        // する `min-height` で表現し（縦 padding は 0）、水平方向のみ `padding-x` トークンを
+        // 使う（モジュール冒頭 rustdoc 参照）。値はすべてソースコード内 `&'static str`
+        // リテラルの `var()` 参照。
         //
-        // 各 `var()` は第 2 引数へ `DEFAULT_SIZES` の既定値をそのまま
-        // フォールバックとして持つ（`focus_ring_declarations` の rustdoc・
-        // イシュー #1424 レビュー指摘と同じ理由）。`--fandhe-size-control-*`
-        // は本イシュー以前には存在しなかったトークンであり、`Theme::empty()`
-        // ベースの既存カスタムテーマはこれらを定義していない。フォール
-        // バックなしで直接参照すると `height`/`padding`/`font-size` の
-        // computed-value time 無効化により無効な最終値（`auto`/`0`/
-        // 初期値）へ落ち、パッチバンプ（0.54.2 → 0.54.3、§3.1）の
-        // 「破壊的変更ではない CSS 実体変更」という前提と矛盾する。
-        // `control-font-size-*` の既定値自体が
-        // `var(--fandhe-font-font-size-<段>)` 参照のため、フォールバックは
-        // その参照をそのまま埋め込む（`DEFAULT_SIZES` 定義と同値）。
+        // 各 `var()` は第 2 引数へ `DEFAULT_SIZES` の既定値をそのままフォールバックとして
+        // 持つ（`focus_ring_declarations` の rustdoc と同じ理由）。`--fandhe-size-control-*` は
+        // 後から追加したトークンであり、`Theme::empty()` ベースの既存カスタムテーマはこれらを
+        // 定義していない。フォールバックなしで直接参照すると `height`/`padding`/`font-size` の
+        // computed-value time 無効化により無効な最終値（`auto`/`0`/初期値）へ落ち、
+        // 「破壊的変更ではない CSS 実体変更」という前提（§3.1）と矛盾する。
+        // `control-font-size-*` の既定値自体が `var(--fandhe-font-font-size-<段>)` 参照のため、
+        // フォールバックはその参照をそのまま埋め込む（`DEFAULT_SIZES` 定義と同値）。
         .variant(
             Size::Xs,
             "root",
@@ -820,31 +760,27 @@ fn spinner_size_for(size: Size) -> Size {
     }
 }
 
-/// [`icon_button`]/[`close_button`] が内包・推奨するアイコンの [`Size`] を、
-/// ボタンの [`Size`]（5 段）から決定的に写像する（イシュー #1674）。
+/// [`icon_button`]/[`close_button`] が内包・推奨するアイコンの [`Size`] を、ボタンの [`Size`]
+/// （5 段）から決定的に写像する（イシュー #1674）。
 ///
-/// 参照サイト一次情報（実装時点で確認済み）:
-/// - chakra-ui の button recipe（`packages/react/src/theme/recipes/button.ts`）
-///   の `_icon` 段は `xs`/`sm` → `4`（1rem）、`md`/`lg`/`xl` → `5`
-///   （1.25rem）。本リポジトリの [`crate::icon`](mod@crate::icon) は `Size::Sm` = 1rem、
-///   `Size::Md` = 1.25rem のトークンを持ち、この 2 値に完全一致する
-///   （`2xs`/`2xl` は本リポジトリの 5 段語彙に無いため対応しない）。
-/// - Radix Themes `IconButton` はサイズ 1/2/3 に対しアイコンを
-///   15/18/22px とサブリニアに拡大する。本写像も `Xs`/`Sm` の 2 段を
-///   `Size::Sm` に丸め、`Md`/`Lg`/`Xl` を `Size::Md` へまとめる非線形な
-///   段階になっており、同じ「ボタンより控えめに拡大する」傾向を持つ。
+/// 参照サイト一次情報:
+/// - chakra-ui の button recipe（`packages/react/src/theme/recipes/button.ts`）の `_icon` 段は
+///   `xs`/`sm` → `4`（1rem）、`md`/`lg`/`xl` → `5`（1.25rem）。本リポジトリの
+///   [`crate::icon`](mod@crate::icon) は `Size::Sm` = 1rem、`Size::Md` = 1.25rem のトークンを
+///   持ち、この 2 値に完全一致する（`2xs`/`2xl` は 5 段語彙に無いため対応しない）。
+/// - Radix Themes `IconButton` はサイズ 1/2/3 に対しアイコンを 15/18/22px とサブリニアに拡大
+///   する。本写像も `Xs`/`Sm` を `Size::Sm` に丸め、`Md`/`Lg`/`Xl` を `Size::Md` へまとめる
+///   非線形な段階で、同じ「ボタンより控えめに拡大する」傾向を持つ。
 ///
-/// `spinner_size_for` と写像先が異なる（本関数は `Xs`/`Sm` のみを
-/// `Size::Sm` にまとめるが、`spinner_size_for` は `Xs`/`Sm`/`Md` を
-/// `Size::Sm` にまとめる）のは意図的: [`crate::spinner`](mod@crate::spinner) は `icon` と
-/// トークン尺度が異なる別部品であり（#1449 の等差外挿）、実寸が一致しない
-/// ため統合しない（イシュー #1674 スコープ外、将来 #1567 で再検討）。
+/// `spinner_size_for` と写像先が異なる（本関数は `Xs`/`Sm` のみを `Size::Sm` にまとめ、
+/// `spinner_size_for` は `Xs`/`Sm`/`Md` を
+/// `Size::Sm` にまとめる）のは意図的: [`crate::spinner`](mod@crate::spinner)
+/// は `icon` とトークン尺度が異なる別部品であり（#1449 の等差外挿）、実寸が一致しないため
+/// 統合しない（イシュー #1674 スコープ外、将来 #1567 で再検討）。
 ///
-/// `SlotRecipe`（[`crate::recipe`]）は子孫セレクタ機構を持たない（#708 で
-/// 追加しない方針を確定済み）ため、chakra の `_icon`（`& svg` 子孫
-/// セレクタ）に相当する CSS 側の強制はできない。本関数は Rust 側の
-/// 決定的な写像関数としてこの制約を担う（`recipe()` の CSS 宣言は変更
-/// しない）。
+/// `SlotRecipe`（[`crate::recipe`]）は子孫セレクタ機構を持たない（#708 で追加しない方針）ため、
+/// chakra の `_icon`（`& svg` 子孫セレクタ）に相当する CSS 側の強制はできない。本関数は Rust
+/// 側の決定的な写像関数としてこの制約を担う（`recipe()` の CSS 宣言は変更しない）。
 #[must_use]
 pub fn icon_size_for(size: Size) -> Size {
     match size {
@@ -853,24 +789,19 @@ pub fn icon_size_for(size: Size) -> Size {
     }
 }
 
-/// `button()`/[`icon_button`]/[`close_button`] 共有の組み立てロジック
-/// （内部専用）。`type="button"` 固定・`disabled`/`loading` の三点セット・
-/// `loading` 時の spinner 埋め込み・`drop_class_attr` による `class` 一意化を
-/// 一箇所へ集約し、3 つの公開関数がこの契約を完全に共有することを保証する
-/// （イシュー #830。挙動の分岐は `icon_only` による class 選択への
+/// `button()`/[`icon_button`]/[`close_button`] 共有の組み立てロジック（内部専用）。
+/// `type="button"` 固定・`disabled`/`loading` の三点セット・`loading` 時の spinner 埋め込み・
+/// `drop_class_attr` による `class` 一意化を一箇所へ集約し、3 つの公開関数がこの契約を完全に
+/// 共有することを保証する（挙動の分岐は `icon_only` による class 選択への
 /// `("icon", "only")` 追加のみ）。
 ///
-/// `icon_only && loading` の子ノード置換（イシュー #1449 Cursor Bugbot
-/// Medium 指摘の是正）: icon-only の正方形は `padding: 0` +
-/// `aspect-ratio: 1 / 1`（[`recipe`] 参照）で成立し、内容量に依存しない
-/// 前提で保たれている。テキストボタン（非 icon-only）と同じく Spinner を
-/// 呼び出し側アイコンの手前へ**追加**すると、`gap` を挟んで 2 個の
-/// 子要素（Spinner + アイコン）が横並びになり、コンテンツ幅が正方形の幅を
-/// 超えて横長化してしまう（アイコンボタンは元々アイコン 1 個分の内容量を
-/// 前提にしている）。icon-only かつ loading のときは呼び出し側 `children`
-/// （アイコン）を描画せず Spinner のみへ**置換**し、常に子ノード 1 個の
-/// まま正方形の前提を保つ（chakra-ui `IconButton` の `loading` 実装と同型:
-/// アイコンと Spinner を並べず Spinner がアイコンの代役を務める）。
+/// `icon_only && loading` の子ノード置換: icon-only の正方形は `padding: 0` +
+/// `aspect-ratio: 1 / 1`（[`recipe`] 参照）で成立し、内容量に依存しない前提で保たれている。
+/// テキストボタン（非 icon-only）と同じく Spinner を呼び出し側アイコンの手前へ**追加**すると、
+/// `gap` を挟んで 2 個の子要素（Spinner + アイコン）が横並びになり、コンテンツ幅が正方形の幅を
+/// 超えて横長化してしまう。icon-only かつ loading のときは呼び出し側 `children`（アイコン）を
+/// 描画せず Spinner のみへ**置換**し、常に子ノード 1 個のまま正方形の前提を保つ
+/// （chakra-ui `IconButton` の `loading` 実装と同型: Spinner がアイコンの代役を務める）。
 fn assemble<'a>(
     props: &ButtonProps,
     icon_only: bool,
@@ -923,26 +854,22 @@ fn assemble<'a>(
     ANATOMY.part("root", "button", merged, node_children)
 }
 
-/// IconButton（イシュー #830）: アイコンのみを表示する正方形の Button
-/// variant 拡張。`children` へ呼び出し側が構築したアイコンノード
-/// （[`crate::icon::icon`] 等）を渡す。
+/// IconButton（イシュー #830）: アイコンのみを表示する正方形の Button variant 拡張。
+/// `children` へ呼び出し側が構築したアイコンノード（[`crate::icon::icon`] 等）を渡す。
 ///
-/// `label` はアクセシブルネームとして必須の `aria-label` を組み立てる
-/// （視覚的にテキストラベルを持たないボタンのため）。`label.trim()` が
-/// 空文字の場合は固定フォールバック（`"unlabeled button"`）へ置換し、
-/// 空の `aria-label=""` を決して出力しない（fail-closed、安全側既定）。
-/// ただし `attrs` に呼び出し側が既に `aria-label`（大文字小文字を無視）を
-/// 指定している場合はそちらを優先し、既定/フォールバック値は追加しない
-/// （`aria-label` の重複出力による無効な HTML・後勝ちの非決定的な描画を
-/// 防ぐ、`fandhe_frontend_headless_ui::number_input` の
+/// `label` はアクセシブルネームとして必須の `aria-label` を組み立てる（視覚的にテキスト
+/// ラベルを持たないボタンのため）。`label.trim()` が空文字の場合は固定フォールバック
+/// （`"unlabeled button"`）へ置換し、空の `aria-label=""` を決して出力しない（fail-closed、
+/// 安全側既定）。ただし `attrs` に呼び出し側が既に `aria-label`（大文字小文字を無視）を指定して
+/// いる場合はそちらを優先し、既定/フォールバック値は追加しない（`aria-label` の重複出力による
+/// 無効な HTML・後勝ちの非決定的な描画を防ぐ、`fandhe_frontend_headless_ui::number_input` の
 /// `increment_trigger`/`decrement_trigger` と同型の dedup 契約）。
 ///
 /// `children` へ渡すアイコンの [`crate::icon::IconProps::size`] は
-/// [`icon_size_for`]`(props.size)` で選ぶことを推奨する（イシュー
-/// #1674）。呼び出し側がアイコンノードを自前で構築する都合上
-/// [`close_button`] のように内蔵はできないが、両者を揃えないとボタン
-/// size とアイコン寸法の追随が chakra-ui/Radix Themes の IconButton から
-/// 乖離する（[`icon_size_for`] rustdoc 参照）。
+/// [`icon_size_for`]`(props.size)` で選ぶことを推奨する（イシュー #1674）。呼び出し側がアイコン
+/// ノードを自前で構築する都合上 [`close_button`] のように内蔵はできないが、両者を揃えないと
+/// ボタン size とアイコン寸法の追随が chakra-ui/Radix Themes の IconButton から乖離する
+/// （[`icon_size_for`] rustdoc 参照）。
 ///
 /// # Examples
 ///
@@ -1245,11 +1172,10 @@ mod tests {
         assert!(html.contains(r#"aria-hidden="true""#));
     }
 
-    /// Bugbot 指摘（PR #628）の回帰テスト: 非 accent palette かつ
-    /// `loading: true` のボタンで、埋め込まれる装飾用途 Spinner が
-    /// ボタン自身の `colorPalette` 軸を継承すること（`variant_classes` が
-    /// `color-palette` 軸未指定時に既定の accent へ補完し、親ボタンの
-    /// palette を上書きしてしまう不具合の是正）。
+    /// 非 accent palette かつ `loading: true` のボタンで、埋め込まれる装飾用途 Spinner が
+    /// ボタン自身の `colorPalette` 軸を継承すること（`variant_classes` は `color-palette`
+    /// 軸未指定時に既定の accent へ補完するため、親ボタンの palette を上書きしてしまわない
+    /// ことを固定する）。
     #[test]
     fn loading_spinner_inherits_button_palette_instead_of_default_accent() {
         let props = ButtonProps {
@@ -1325,10 +1251,9 @@ mod tests {
         assert!(html.contains(r#"data-scope="spinner" data-part="root""#));
     }
 
-    /// イシュー #1449 Cursor Bugbot（Medium）指摘の是正: icon-only +
-    /// `loading: true` のとき、呼び出し側アイコンを Spinner の隣へ
-    /// 追加せず Spinner のみへ置換する（正方形の前提である「子ノード
-    /// 1 個」を保つ、`assemble` rustdoc 参照）。
+    /// icon-only + `loading: true` のとき、呼び出し側アイコンを Spinner の隣へ追加せず
+    /// Spinner のみへ置換する（正方形の前提である「子ノード 1 個」を保つ、`assemble` rustdoc
+    /// 参照）。
     #[test]
     fn icon_button_loading_replaces_icon_with_spinner_instead_of_appending() {
         let props = ButtonProps {
@@ -1383,8 +1308,7 @@ mod tests {
         assert!(html.contains("aria-label=\"&lt;script&gt;alert(1)&lt;/script&gt;\""));
     }
 
-    /// Review 指摘の是正回帰: 呼び出し側が `attrs` 経由で既に `aria-label`
-    /// を指定している場合、`icon_button` の既定 `aria-label` を二重に
+    /// 呼び出し側が `attrs` 経由で既に `aria-label` を指定している場合、`icon_button` の既定 `aria-label` を二重に
     /// 出力しない（`aria-label` は高々 1 個。`number_input::increment_trigger`
     /// と同じ dedup 契約）。
     #[test]
@@ -1417,7 +1341,7 @@ mod tests {
         assert!(html.contains(r#"Aria-Label="custom label""#));
     }
 
-    /// Review 指摘の是正回帰: `close_button` も同様に呼び出し側指定の
+    /// `close_button` も同様に呼び出し側指定の
     /// `aria-label` を優先し、既定値 `"Close"` と重複させない。
     #[test]
     fn close_button_does_not_duplicate_caller_supplied_aria_label() {
@@ -1431,8 +1355,7 @@ mod tests {
         assert!(!html.contains(r#"aria-label="Close""#));
     }
 
-    /// Bugbot 指摘の是正回帰（PR #863）: 呼び出し側が `aria-label=""`
-    /// （空文字）を渡した場合、`has_caller_aria_label` はキーの存在のみで
+    /// 呼び出し側が `aria-label=""`（空文字）を渡した場合、`has_caller_aria_label` はキーの存在のみで
     /// 判定してはならない。フォールバック `aria-label`（`"Search"` 相当の
     /// 正規化ラベル）へ必ず差し替え、空のアクセシブルネームを出力しない
     /// （icon-only ボタンの fail-closed 保証）。
@@ -1490,8 +1413,7 @@ mod tests {
     /// `aspect-ratio: 1 / 1` + `padding: 0` のみを持ち、正方形の確定
     /// `height` は icon×size の compound variant 側が担う
     /// （[`css_output_icon_only_size_compound_declares_fixed_height`]
-    /// 参照。codex-review #1731 P1 是正後の役割分担、`recipe()` rustdoc
-    /// 参照）。
+    /// 参照。役割分担は `recipe()` rustdoc 参照）。
     #[test]
     fn css_output_contains_icon_only_variant_rule() {
         let out = css();
@@ -1502,17 +1424,15 @@ mod tests {
 
     /// イシュー #1449: size variant の `min-height`/`padding`/`font-size` が
     /// `--fandhe-size-control-*` トークン（イシュー #1678 新設）を参照する
-    /// ことを固定する。**codex-review #1731 P1 指摘の是正**: ラベル折り返し・
-    /// フォント拡大時にラベルがボタン外へあふれないよう、固定 `height` から
-    /// `min-height` へ変更した（モジュール冒頭 rustdoc「size スケール・
+    /// ことを固定する。ラベル折り返し・フォント拡大時にラベルがボタン外へあふれないよう、
+    /// 固定 `height` ではなく `min-height` を使う（モジュール冒頭 rustdoc「size スケール・
     /// icon-only・loading」節参照）。
     #[test]
     fn css_output_declares_size_control_tokens() {
         let out = css();
         // `(suffix, height フォールバック, padding-x フォールバック)`。
-        // `crate::theme::DEFAULT_SIZES` の既定値と同値（イシュー #1424
-        // レビュー指摘と同型のフォールバック契約、モジュール冒頭 rustdoc
-        // 参照）。
+        // `crate::theme::DEFAULT_SIZES` の既定値と同値（フォールバック契約、モジュール冒頭
+        // rustdoc 参照）。
         for (suffix, height_fallback, padding_x_fallback) in [
             ("xs", "2rem", "0.625rem"),
             ("sm", "2.25rem", "0.75rem"),
@@ -1541,11 +1461,10 @@ mod tests {
         }
     }
 
-    /// **codex-review #1731 P1 指摘の是正の回帰テスト**: icon-only は
-    /// `min-height` だけでは `aspect-ratio: 1 / 1` が確定サイズを得られず
+    /// icon-only は `min-height` だけでは `aspect-ratio: 1 / 1` が確定サイズを得られず
     /// 正方形を保証できないため、`icon`×`size` の compound variant
-    /// （`.fd-button--icon-only.fd-button--size-<suffix>`）が 5 段ぶんの
-    /// 確定 `height` を追加することを固定する（`recipe()` rustdoc 参照）。
+    /// （`.fd-button--icon-only.fd-button--size-<suffix>`）が 5 段ぶんの確定 `height` を
+    /// 追加することを固定する（`recipe()` rustdoc 参照）。
     #[test]
     fn css_output_icon_only_size_compound_declares_fixed_height() {
         let out = css();
@@ -1608,9 +1527,8 @@ mod tests {
 
     /// イシュー #1674: `close_button` が内蔵するアイコンの size が
     /// `icon_size_for` 経由でボタン size から写像されることを固定する
-    /// （是正前は `props.size` をそのまま渡していたため、Xs で
-    /// `fd-icon--size-xs`、Xl で `fd-icon--size-xl` という chakra/Radix と
-    /// 乖離した極端な寸法になっていた）。
+    /// （`props.size` をそのまま渡すと、Xs で `fd-icon--size-xs`、Xl で
+    /// `fd-icon--size-xl` という chakra/Radix と乖離した極端な寸法になる）。
     #[test]
     fn close_button_icon_size_follows_button_size_via_icon_size_for() {
         let html_xs = render(&close_button(

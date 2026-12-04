@@ -1,29 +1,25 @@
-//! Blockquote（イシュー #771）: slot recipe styled 部品。root（`<figure>`）/
-//! content（`<blockquote>`）/ caption（`<figcaption>`）の 3 パーツで構成する
-//! 引用ブロック（[`crate::card`] と同型のパーツ関数群パターン）。
+//! Blockquote: slot recipe styled 部品。root（`<figure>`）/ content（`<blockquote>`）/
+//! caption（`<figcaption>`）の 3 パーツで構成する引用ブロック（[`crate::card`] と同型の
+//! パーツ関数群パターン）。
 //!
-//! anatomy 上 content パーツが素の `<blockquote>` 要素になることで、
-//! 引用テキストの HTML 意味論（スクリーンリーダー・検索エンジンが引用として
-//! 認識する）をそのまま保つ（本イシュー冒頭「素の HTML 意味論をそのまま
-//! styled 化する」方針）。
+//! anatomy 上 content パーツが素の `<blockquote>` 要素になることで、引用テキストの
+//! HTML 意味論（スクリーンリーダー・検索エンジンが引用として認識する）をそのまま保つ。
 //!
-//! 文中に埋め込む短いインライン引用（`<q>`）は [`crate::quote`](mod@crate::quote) が担う
-//! （イシュー #995）。`blockquote` はブロックレベルの構造・出典表示
-//! （`caption` パーツ）を持つ点で `quote` と役割が異なる。
+//! 文中に埋め込む短いインライン引用（`<q>`）は [`crate::quote`](mod@crate::quote) が担う。
+//! `blockquote` はブロックレベルの構造・出典表示（`caption` パーツ）を持つ点で `quote` と
+//! 役割が異なる。
 //!
 //! ## イシュー #2056 の shadcn/ui 突合
 //!
-//! `docs/design/reference-screenshots/shadcn-typography-{1,2,3}.png` と
-//! 突合した結果、CSS 出力は変更していない。shadcn は
-//! `mt-6 border-l-2 pl-6 italic`（左罫線 2px / padding-left 1.5rem /
-//! italic）を持つが、本部品の `Subtle` 既定は左罫線 4px /
-//! `padding-inline-start` 1rem（イシュー #1431 で chakra-ui 基準に是正済み）
-//! である。参照競合の判定: blockquote の罫線幅・余白は chakra-ui の値を
-//! 採る。理由: #1431 の既存 golden を維持するため。italic 装飾は chakra-ui /
+//! `docs/design/reference-screenshots/shadcn-typography-{1,2,3}.png` と突合した結果、
+//! CSS 出力は変更していない。shadcn は `mt-6 border-l-2 pl-6 italic`（左罫線 2px /
+//! padding-left 1.5rem / italic）を持つが、本部品の `Subtle` 既定は左罫線 4px /
+//! `padding-inline-start` 1rem（chakra-ui 基準）である。blockquote の罫線幅・余白は
+//! chakra-ui の値を採る（既存 golden を維持するため）。italic 装飾は chakra-ui /
 //! Radix Themes のいずれにも対応物がなく shadcn 単独の値であり、
-//! `root(variant, palette, attrs, children)` の位置引数 API へ bool を
-//! 足すと全呼び出し元を壊す破壊的変更になるため本イシューでは非採用とする
-//! （再評価トリガー: 複数部品で `font-style` 軸の要求が出た時点）。
+//! `root(variant, palette, attrs, children)` の位置引数 API へ bool を足すと全呼び出し元を
+//! 壊す破壊的変更になるため非採用とする（再評価トリガー: 複数部品で `font-style` 軸の
+//! 要求が出た時点）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -75,43 +71,29 @@ impl VariantValue for BlockquoteVariant {
 
 /// Blockquote の recipe（scope `"blockquote"`、[`SLOTS`] の 3 パーツ）。
 ///
-/// variant/colorPalette クラスは `root` のみへ付与する（複合部品の variant
-/// 統一方針、`crate` 冒頭 rustdoc「クラスは root slot のみに付与する」）。
-/// 装飾（背景・罫線色）も `root` 自身が直接宣言する（子孫セレクタ機構は
-/// 追加しない）。
-///
-/// `caption` の文字色は `--fandhe-blockquote-caption-fg`（既定
-/// `var(--fandhe-color-fg-muted)`）というローカル custom property 経由で
-/// 参照する（[`crate::recipe::palette_scale_declarations`] と同型のパターン）。custom property は
-/// クラスの有無に関わらず DOM の継承で子要素（`caption` は `root` の子）へ
-/// 伝わるため、`caption` 自身にクラスを付けなくても `root` 側の variant
-/// 宣言で上書きできる（palette 宣言はイシュー #1679 で
-/// [`crate::recipe::palette_scale_declarations`]（6 役割版）へ移行済み）。`Solid` variant は `root` の背景を `--fandhe-palette`
-/// で塗る（`caption` はその子孫）ため、`--fandhe-blockquote-caption-fg` を
-/// `var(--fandhe-palette-fg)` へ上書きし、muted な前景色が solid 背景の上で
-/// コントラスト不足になることを防ぐ（Bugbot 指摘）。
+/// variant/colorPalette クラスは `root` のみへ付与する（複合部品の variant 統一方針、`crate`
+/// 冒頭 rustdoc「クラスは root slot のみに付与する」）。装飾（背景・罫線色）も `root` 自身が
+/// 直接宣言する（子孫セレクタ機構は追加しない）。`caption` の文字色は
+/// `--fandhe-blockquote-caption-fg`（既定 `var(--fandhe-color-fg-muted)`）という root の
+/// custom property 経由で参照する（[`crate::recipe::palette_scale_declarations`]（6 役割版）と
+/// 同型）。継承で `caption` へ伝わるため、`caption` にクラスを付けなくても `root` の variant
+/// 宣言で上書きできる。`Solid` は `root` の背景を `--fandhe-palette` で塗るため、
+/// `--fandhe-blockquote-caption-fg` を `var(--fandhe-palette-fg)` へ上書きし、muted な前景色のコントラスト不足を防ぐ。
 ///
 /// ## variant 別の参照サイト対応関係（イシュー #1431 の視覚比較・7 軸チェック）
 ///
-/// - **Subtle（既定）**: 背景・角丸を廃し、`border-inline-start`
-///   のみを `--fandhe-palette-muted`（6 役割 palette 宣言の淡色ロール）で
-///   描く。chakra-ui の blockquote 既定（背景なし・muted 調の左罫線）に
-///   一致させた。旧宣言（`bg-subtle` 背景 + 強い accent 罫線 + 角丸）は
-///   参照 2 サイトのいずれにも無い装飾であり、#1711 が新設した
-///   `-muted` ロールの未消化分をここで解消する。
-/// - **Solid**: 塗りつぶし表現を維持する（意図的差分）。参照 2 サイトに
-///   塗りつぶし variant は無いが、リポジトリ横断で `solid` = 塗りつぶし
-///   という語彙の一貫性を優先した。
-/// - **Plain**: 背景なし・強い accent 罫線を維持する。Radix Themes の
-///   既定（背景なし・accent 罫線）に相当する対応関係として記録する。
+/// - **Subtle（既定）**: 背景・角丸を持たず `border-inline-start` のみを
+///   `--fandhe-palette-muted`（[`crate::recipe::palette_scale_declarations`] の 6 役割 palette
+///   宣言の淡色ロール）で描く（chakra-ui 既定）。
+/// - **Solid**: 塗りつぶし（意図的差分）。参照 2 サイトに塗りつぶし variant は無いが、
+///   リポジトリ横断で `solid` = 塗りつぶしという語彙の一貫性を優先した。
+/// - **Plain**: 背景なし・強い accent 罫線（Radix Themes の既定に相当）。
 ///
 /// `size` 軸は追加しない（Typography 周辺部品は size 軸を持たない方針、
-/// `docs/design/pre-styled-ui-size-and-color-palette-axes.md` 保有判定
-/// 基準 (c)）。`hover`/`disabled`/`transition`/フォーカスリングも、
-/// blockquote が非インタラクティブ・非フォーカス対象の表示専用部品で
-/// あるため適用しない（`docs/design/pre-styled-ui-interaction-visual-language.md`
-/// §3/§5、`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md`
-/// §3）。
+/// `docs/design/pre-styled-ui-size-and-color-palette-axes.md` 保有判定基準 (c)）。
+/// `hover`/`disabled`/`transition`/フォーカスリングも、非インタラクティブ・非フォーカス対象の
+/// 表示専用部品であるため適用しない（`docs/design/pre-styled-ui-interaction-visual-language.md`
+/// §3/§5、`docs/design/pre-styled-ui-focus-ring-and-size-conventions.md` §3）。
 fn recipe() -> SlotRecipe {
     let mut recipe = SlotRecipe::new("blockquote", SLOTS)
         .base(
@@ -346,7 +328,7 @@ mod tests {
 
     /// Solid variant では `caption` の文字色が muted 固定ではなく
     /// `--fandhe-palette-fg`（solid 背景の上で読める前景色）へ切り替わる
-    /// ことを確認する（Bugbot 指摘の contrast 不足の回帰防止）。
+    /// ことを確認する（contrast 不足の回帰防止）。
     #[test]
     fn solid_variant_overrides_caption_color_for_contrast() {
         let out = css();

@@ -1,7 +1,6 @@
-//! Badge（イシュー #550。イシュー #1555 で参照サイト基準（chakra-ui/Radix
-//! Themes）へスタイル調整済み）: 単一 recipe styled 部品。ステータス表示・
-//! ラベル装飾のための `<span>` を組み立てる。装飾的テキストであり、追加の
-//! `role`/`aria-*` は付与しない（chakra-ui v3 準拠の最小サブセット）。
+//! Badge: 単一 recipe styled 部品。ステータス表示・ラベル装飾のための `<span>` を
+//! 組み立てる。装飾的テキストであり、追加の `role`/`aria-*` は付与しない
+//! （chakra-ui v3 準拠の最小サブセット）。
 //!
 //! # イシュー #1555 の参照サイト比較（7 軸チェック）
 //!
@@ -9,92 +8,72 @@
 //! `plain`）+ `size`（`xs`〜`lg`）+ `colorPalette`、既定 `gray`）・Radix
 //! Themes（Badge、`variant`（`soft`(既定)/`solid`/`surface`/`outline`）+
 //! `size`（1〜3）+ `color`）とスクリーンショット
-//! （`docs/design/reference-screenshots/{chakra,radixt}-badge-*.png`）を
-//! 比較した結果を記録する。
+//! （`docs/design/reference-screenshots/{chakra,radixt}-badge-*.png`）の比較結果。
 //!
-//! - **サイズ**: 共通 [`crate::recipe::Size`] の 5 段（Xs〜Xl、#1681 の
-//!   進行則）を維持する。chakra の 4 段・Radix の 3 段は共通語彙の 5 段へ
-//!   丸める（avatar/kbd/code と同じ判断）。padding の生値（4px 格子外）は
-//!   kbd（#1436）/code（#1717）が「badge/tag/code と同一進行則」として
-//!   据え置いた先例に揃え、本イシューでは変更しない（トークン化は横断課題）。
-//! - **バリアント**: [`BadgeVariant`] へ `Surface` を追加し 4 値へ拡張した
-//!   （`Solid`/`Subtle`(既定)/`Outline`/`Surface`）。`surface` は chakra・
-//!   Radix Themes 双方に存在し、本リポジトリ既存語彙
-//!   `ButtonVariant::Surface`（#1448）と同名で持ち込める。chakra `plain` は
-//!   最小サブセット方針（badge #768 以来、code/kbd/avatar で見送り済み）を
-//!   継続する。
-//! - **色**: `Subtle` を `--fandhe-color-bg-subtle`（中立色）+
-//!   `--fandhe-palette`（文字）の旧 3 役割配色から
-//!   `--fandhe-palette-subtle`（背景）+ `--fandhe-palette-fg-subtle`
-//!   （文字）の 6 役割 palette（[`crate::recipe::palette_scale_declarations`]）
-//!   へ移行した（chakra `subtle` = `colorPalette.subtle` 背景 +
-//!   `colorPalette.fg` 文字、Radix `soft` = accent-3 背景 + accent-11 文字
-//!   に相当）。`Outline` は文字色を palette 非連動の `--fandhe-palette` から
-//!   `--fandhe-palette-fg-subtle` へ、枠線を palette 非連動の
-//!   `--fandhe-color-border` から `--fandhe-palette-muted` へそれぞれ
-//!   移行した（code/kbd が Phase 1 で既に済ませていた移行に追随。
-//!   `Outline` = `--fandhe-palette-fg-subtle` 文字 + `--fandhe-palette-muted`
-//!   枠線という配色パターンは code.rs/kbd.rs と一致する）。新設 `Surface` は
-//!   `--fandhe-palette-subtle` 背景 + `--fandhe-palette-fg-subtle` 文字 +
-//!   `--fandhe-palette-muted` 枠線。`Solid` は不変。既定 palette は
-//!   `Accent` を維持する（Radix Themes の accent 既定と一致し、badge は
-//!   ステータス表示部品のため中立色既定〔avatar/kbd/code〕は採らない）。
-//! - **状態（`data-*`）**: 増減なし。headless を持たない静的部品で
-//!   `data-scope`/`data-part` のみ（`ANATOMY`）。
-//! - **ダーク**: 追加宣言はすべてトークン参照のため
-//!   `write_dark_declarations` へ自動追従する。コントラストは `theme.rs`
-//!   の既存テストが固定済みでありトークン追加はない。
-//! - **フォーカス**: 非適用（意図的）。フォーカス不能な `<span>` であり
-//!   #1424 の適用対象外。
-//! - **余白・角丸・影**: base へ `gap`（アイコン併用時、chakra
-//!   `gap: 1` 相当）・`white-space: nowrap`・
-//!   `font-variant-numeric: tabular-nums`・
-//!   `line-height: var(--fandhe-font-line-height-tight)` を追加した
-//!   （chakra base の圧縮行高・折り返し禁止に合わせる）。角丸は
-//!   `--fandhe-radius-sm`（密なインライン部品、#1423）を維持し影は付けない。
-//!   chakra の `user-select: none` はテキスト選択・コピーを妨げるため
+//! - **サイズ**: 共通 [`crate::recipe::Size`] の 5 段（Xs〜Xl）を維持する。chakra の
+//!   4 段・Radix の 3 段は共通語彙の 5 段へ丸める（avatar/kbd/code と同じ判断）。
+//!   padding の生値（4px 格子外）は kbd/code が「badge/tag/code と同一進行則」として
+//!   据え置いた先例に揃えて変更しない（トークン化は横断課題）。
+//! - **バリアント**: [`BadgeVariant`] の `Surface` は chakra・Radix Themes 双方に存在し、
+//!   既存語彙 `ButtonVariant::Surface` と同名で持ち込める。chakra `plain` は最小サブセット
+//!   方針（code/kbd/avatar でも見送り）によりこの比較では採らず、`Plain` は下の
+//!   shadcn/ui 突合で追加した。
+//! - **色**: `Subtle` は `--fandhe-palette-subtle`（背景）+ `--fandhe-palette-fg-subtle`
+//!   （文字）の 6 役割 palette（[`crate::recipe::palette_scale_declarations`]）で、
+//!   chakra `subtle` = `colorPalette.subtle` 背景 + `colorPalette.fg` 文字、Radix
+//!   `soft` = accent-3 背景 + accent-11 文字に相当する。`Outline` は
+//!   `--fandhe-palette-fg-subtle` 文字 + `--fandhe-palette-muted` 枠線で、code.rs/kbd.rs と
+//!   一致する。`Surface` は `--fandhe-palette-subtle` 背景 + `--fandhe-palette-fg-subtle`
+//!   文字 + `--fandhe-palette-muted` 枠線。`Solid` は不変。既定 palette は `Accent`
+//!   （Radix Themes の accent 既定と一致し、badge はステータス表示部品のため中立色既定
+//!   〔avatar/kbd/code〕は採らない）。
+//! - **状態（`data-*`）**: 増減なし。headless を持たない静的部品で `data-scope`/`data-part`
+//!   のみ（`ANATOMY`）。
+//! - **ダーク**: 追加宣言はすべてトークン参照のため `write_dark_declarations` へ自動追従
+//!   する。コントラストは `theme.rs` の既存テストが固定済みでトークン追加はない。
+//! - **フォーカス**: 非適用（意図的）。フォーカス不能な `<span>` であり #1424 の適用対象外。
+//! - **余白・角丸・影**: base へ `gap`（アイコン併用時、chakra `gap: 1` 相当）・
+//!   `white-space: nowrap`・`font-variant-numeric: tabular-nums`・
+//!   `line-height: var(--fandhe-font-line-height-tight)` を置く（chakra base の圧縮行高・
+//!   折り返し禁止に合わせる）。角丸は `--fandhe-radius-sm`（密なインライン部品、#1423）で
+//!   影は付けない。chakra の `user-select: none` はテキスト選択・コピーを妨げるため
 //!   採らない。
 //! - **hover / disabled / transition**: 非適用（意図的）。
-//!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 が
-//!   「表示専用（badge/alert/card/stat 等）には hover を付けない」と
-//!   明記しており、disabled 概念・遷移対象もない。
+//!   `docs/design/pre-styled-ui-interaction-visual-language.md` §3 が「表示専用
+//!   （badge/alert/card/stat 等）には hover を付けない」と明記しており、disabled 概念・
+//!   遷移対象もない。
 //!
 //! # イシュー #2045 の shadcn/ui 突合（7 軸）
 //!
-//! shadcn/ui Badge（`https://ui.shadcn.com/docs/components/base/badge`、
-//! スクショ `docs/design/reference-screenshots/shadcn-badge-{1,2,3}.png`）
-//! と突合し、`docs/design/shadcn-reference-adoption-policy.md` §8（純追加
-//! 原則）に従って欠落分のみを補完した。
+//! shadcn/ui Badge（`https://ui.shadcn.com/docs/components/base/badge`、スクショ
+//! `docs/design/reference-screenshots/shadcn-badge-{1,2,3}.png`）と突合し、
+//! `docs/design/shadcn-reference-adoption-policy.md` §8（純追加原則）に従って
+//! 欠落分のみを補完した。
 //!
-//! - **バリアント**: shadcn の `ghost`（背景・枠線なし・palette 文字色）に
-//!   相当する [`BadgeVariant::Plain`] を新設した。名称は chakra-ui の
-//!   既存語彙 `plain`（`ButtonVariant::Plain`〔#1448〕と同名）を採用する
-//!   （参照競合の判定: 見た目は shadcn `ghost` / chakra `plain` で一致する
-//!   ため、shadcn 固有の variant 名をそのまま持ち込まず既存語彙へ揃える、
-//!   §8 第 4 項）。`link`（`render` prop・asChild 相当で `<a>` として
-//!   利用する variant）は variant 軸ではなく専用コンストラクタ [`link`]
-//!   として提供する（`asChild`/Slot は
+//! - **バリアント**: shadcn の `ghost`（背景・枠線なし・palette 文字色）に相当する
+//!   [`BadgeVariant::Plain`] を持つ。名称は chakra-ui の既存語彙 `plain`
+//!   （`ButtonVariant::Plain` と同名）を採用する（見た目は shadcn `ghost` / chakra `plain`
+//!   で一致するため、shadcn 固有の variant 名でなく既存語彙へ揃える、§8 第 4 項）。
+//!   `link`（`render` prop・asChild 相当で `<a>` として利用する variant）は variant 軸では
+//!   なく専用コンストラクタ [`link`] で提供する（`asChild`/Slot は
 //!   `docs/design/component-coverage-map.md` §5 Part D で保留確定のため、
-//!   `download_trigger`/`tab_nav` と同じ専用 `<a>` コンストラクタの先例に
-//!   倣う）。
-//! - **状態（`<a>` 限定）**: `link` が出力する `<a>` にのみ発火する
-//!   `[href]`（`cursor: pointer`・下線解除）と `:focus-visible`
-//!   （[`crate::recipe::focus_ring_declarations`]、#1424 規約）を追加した。
-//!   `badge` が出す既存 4 variant は `<span>`（`href` 属性を持たない）を
-//!   出力するため、これらの state は一度も発火せず既存表示は不変。
-//! - **角丸**: 既定（`shape: None`）は chakra-ui / Radix Themes の値
-//!   〔`--fandhe-radius-sm`〕のまま変えない（純追加原則により既存 golden を
-//!   バイト同一に保つ）。shadcn の pill 形状（`rounded-full`）は
-//!   `BadgeProps { shape: Some(Shape::Pill), .. }` で opt-in できる
-//!   （共通 shape 軸、イシュー #3117/#3119）。
-//! - **意図的に合わせない点（他）**: `<a>` 時の hover 変化は追加しない
-//!   （`SlotRecipe` は要素種別条件と `Hover` の複合条件を持たず、`Hover`
-//!   state を root へ置くと表示専用の `<span>` にも当たり
-//!   `pre-styled-ui-interaction-visual-language.md` §3 に反する。複合状態
-//!   機構は #2203 が追跡中）。`data-icon` 属性・子孫 `svg` 寸法強制
-//!   （`[&>svg]:size-3`、#708 の方針により不採用）・size 軸（shadcn に
-//!   なし）・`aria-invalid` リング・RTL は対象外（badge に invalid 概念が
-//!   ない、または既存 5 段 size を維持するため）。
+//!   `download_trigger`/`tab_nav` と同じ専用 `<a>` コンストラクタの先例に倣う）。
+//! - **状態（`<a>` 限定）**: `link` が出力する `<a>` にのみ発火する `[href]`
+//!   （`cursor: pointer`・下線解除）と `:focus-visible`
+//!   （[`crate::recipe::focus_ring_declarations`]、#1424 規約）を持つ。`badge` が出す
+//!   既存 4 variant は `<span>`（`href` 属性を持たない）を出力するため、これらの state は
+//!   発火せず既存表示は不変。
+//! - **角丸**: 既定（`shape: None`）は chakra-ui / Radix Themes の値〔`--fandhe-radius-sm`〕
+//!   のまま（純追加原則により既存 golden をバイト同一に保つ）。shadcn の pill 形状
+//!   （`rounded-full`）は `BadgeProps { shape: Some(Shape::Pill), .. }` で opt-in できる
+//!   （共通 shape 軸）。
+//! - **意図的に合わせない点（他）**: `<a>` 時の hover 変化は追加しない（`SlotRecipe` は
+//!   要素種別条件と `Hover` の複合条件を持たず、`Hover` state を root へ置くと表示専用の
+//!   `<span>` にも当たり `pre-styled-ui-interaction-visual-language.md` §3 に反する。
+//!   複合状態機構は #2203 が追跡中）。`data-icon` 属性・子孫 `svg` 寸法強制
+//!   （`[&>svg]:size-3`、#708 の方針により不採用）・size 軸（shadcn になし）・`aria-invalid`
+//!   リング・RTL は対象外（badge に invalid 概念がない、または既存 5 段 size を維持する
+//!   ため）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -369,42 +348,27 @@ pub fn badge<'a>(props: &BadgeProps, attrs: Vec<(&'a str, &'a str)>, children: V
     ANATOMY.part("root", "span", merged, children)
 }
 
-/// Badge を `<a>` として組み立てる（イシュー #2045。shadcn/ui `link`
-/// variant・`render` prop / asChild 相当）。[`badge`] が常に `<span>` を
-/// 出す設計であるため、リンクとして使う用途は variant 軸ではなく専用の
-/// コンストラクタで提供する（`asChild`/Slot 機構は
+/// Badge を `<a>` として組み立てる（shadcn/ui `link` variant 相当）。[`badge`] は常に `<span>`
+/// を出すため、リンク用途は variant 軸ではなく専用コンストラクタで提供する（`asChild`/Slot は
 /// `docs/design/component-coverage-map.md` §5 Part D で保留確定のため、
-/// `crate::download_trigger::root`/`crate::tab_nav` と同じ専用 `<a>`
-/// コンストラクタの先例に倣う）。`crate::link`（ナビゲーション部品）・
-/// [`crate::button::ButtonVariant::Link`]（ボタン）とは意味論が異なり、
-/// あくまで Badge の見た目のまま `<a>` を発行する。
+/// `crate::download_trigger::root`/`crate::tab_nav` の先例に倣う）。`crate::link`・
+/// [`crate::button::ButtonVariant::Link`] とは意味論が異なり、Badge の見た目のまま `<a>` を出す。
 ///
-/// `external` が `true` のとき `target="_blank"` + `rel="noopener
-/// noreferrer"` を不可分に付与する（`fandhe_frontend_headless_ui::link::root`
-/// と同じ reverse tabnabbing 対策）。`href` は
-/// [`fandhe_frontend_headless_ui::fandhe_frontend_core::is_safe_url`] の
-/// 検証対象属性であり、`javascript:` 等の危険なスキームは属性ごと出力
-/// されない（core の既定エスケープ経由、REQ-1）。
+/// `external` が `true` のとき `target="_blank"` + `rel="noopener noreferrer"` を不可分に付与
+/// する（`fandhe_frontend_headless_ui::link::root` と同じ reverse tabnabbing 対策）。`href` は
+/// [`fandhe_frontend_headless_ui::fandhe_frontend_core::is_safe_url`] の検証対象属性であり、
+/// `javascript:` 等の危険なスキームは属性ごと出力されない（core の既定エスケープ経由、REQ-1）。
 ///
 /// # 予約属性（`href`/`target`/`rel`、イシュー #2045 codex-review P1 是正）
 ///
-/// `href`/`target`/`rel`（大文字小文字を無視）は呼び出し側 `attrs` からの
-/// 上書きを許さない予約属性として扱う（`drop_class_attr` が `class` を
-/// 除去するのと同型の判断）。`href`/`target` は本関数の引数・`external`
-/// フラグのみが権威であり、`attrs` に同名キーが含まれていても無視して
-/// 除去する。`rel` は `external` の reverse tabnabbing 対策
-/// （`noopener noreferrer`）を保護トークンとして常に保持したうえで、
-/// `attrs` に渡された追加の `rel` トークンをその後ろへ 1 つの `rel`
-/// 属性として統合する（`opener` トークンは `noopener` 保護を無効化する
-/// ため、統合対象から明示的に除外する）。`external` が `false` のときは
-/// 保護トークンを持たないため、`attrs` の `rel` トークンをそのまま単一の
-/// `rel` 属性として出力する。
-///
-/// この統合を行わず `attrs` を無条件に後続連結すると、CSR 側
-/// （`fandhe_frontend_wasm_client::keyed_dom`）は属性を宣言順に
-/// `set_attribute` するため後勝ちで `noopener noreferrer` が消え、
-/// SSR（重複属性は先勝ち）と CSR とで実効値が食い違ったうえに
-/// reverse tabnabbing 対策自体が無効化され得る。
+/// `href`/`target`/`rel`（大文字小文字を無視）は `attrs` からの上書きを許さない
+/// （`drop_class_attr` が `class` を除去するのと同型）。`href`/`target` は引数・`external` のみが
+/// 権威で、`attrs` の同名キーは除去する。`rel` は `external` の保護トークン
+/// （`noopener noreferrer`）を常に保持し、`attrs` の追加トークンをその後ろへ 1 つの `rel` 属性
+/// として統合する（`opener` は `noopener` を無効化するため除外）。`external` が `false` なら
+/// `attrs` の `rel` トークンをそのまま単一の `rel` 属性として出す。統合せず後続連結すると、
+/// CSR 側（`fandhe_frontend_wasm_client::keyed_dom`）は属性を宣言順に `set_attribute` する
+/// ため後勝ちで保護トークンが消え、SSR（重複属性は先勝ち）と実効値が食い違い、reverse tabnabbing 対策も無効化され得る。
 ///
 /// # Examples
 ///
@@ -715,7 +679,7 @@ mod tests {
         assert!(out.contains(":focus-visible"));
     }
 
-    // --- イシュー #2045 PR #2225 codex-review P1: 予約属性の上書き防止 ---
+    // --- 予約属性の上書き防止 ---
 
     /// `external=true` のとき、`attrs` に `rel`/`href`/`target` を渡しても
     /// `noopener noreferrer` 保護が上書き・重複されず、`href`/`target` も
