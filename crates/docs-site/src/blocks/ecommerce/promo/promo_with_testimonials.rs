@@ -1,66 +1,53 @@
-//! `promo-with-testimonials` block（イシュー #3086。Ecommerce / Promo
-//! カテゴリ、`promo_offers_split` に続く本カテゴリ 4 件目）。
+//! `promo-with-testimonials` block（Ecommerce / Promo カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R1195（集約元も R1195 の 1 件のみ）。`_/blocks-intake/`
-//! はメイン worktree に存在せず参照ファイルは未参照のため、構造はイシューの
-//! レイアウト仕様のみを根拠に独自実装する（並記すべき差分なし）。
+//! 主参照は対応表 ID R1195（集約元も R1195 の 1 件のみ）。`_/blocks-intake/` は実装時点で参照できないため、
+//! 構造はイシューのレイアウト仕様のみを根拠に独自実装する（並記すべき差分なし）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `image` / `blockquote` / `icon` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI
-//! 部品は追加しない。
+//! `heading` / `text` / `button` / `image` / `blockquote` / `icon` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `styled_text::text` / `button::button` /
-//! `image::image` / `blockquote::root` / `icon::icon` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、本 block 固有のフックは `data-blocks-promo-with-
-//! testimonials-*` 属性で渡す。素の `div`/`section` には `class` がそのまま
-//! 効くため `.blocks-promo-with-testimonials-*` クラスセレクタを使う
-//! （`promo_offers_split` と同じ判断軸）。
+//! `heading::heading` / `styled_text::text` / `button::button` / `image::image` /
+//! `blockquote::root` / `icon::icon` は `drop_class_attr` により呼び出し側 `attrs` の `class` を
+//! 黙って除去する契約を持つため、本 block 固有のフックは
+//! `data-blocks-promo-with-testimonials-*` 属性で渡す。素の `div`/`section` には `class` が効く
+//! ため `.blocks-promo-with-testimonials-*` クラスセレクタを使う（`promo_offers_split` と同じ判断軸）。
 //!
 //! # 覆いを bg ベースの `color-mix` にした理由
 //!
-//! 背景画像の上に淡い覆い（veil）を重ね、上段の見出し・説明・CTA と下段の
-//! 引用カードを読みやすくする。暗幕側を暗くするのではなく
-//! `--fandhe-color-bg` を 85% 混ぜた淡い面にするのは、文字色を通常の
-//! `--fandhe-color-fg`（反転なし）のまま保てるからである
-//! （`testimonial_background_image` の反転ペア方式とは逆の設計判断。
-//! 本 block は背景画像を装飾の薄いテクスチャ程度に留め、カード面で主な
-//! コントラストを作る構成のため、全面反転は不要と判断した）。
+//! 背景画像の上に淡い覆い（veil）を重ね、上段の見出し・説明・CTA と下段の引用カードを
+//! 読みやすくする。暗幕側を暗くせず `--fandhe-color-bg` を 85% 混ぜた淡い面にするのは、
+//! 文字色を通常の `--fandhe-color-fg`（反転なし）のまま保てるからである
+//! （`testimonial_background_image` の反転ペア方式とは逆の設計判断。本 block は背景画像を
+//! 装飾の薄いテクスチャ程度に留め、カード面で主なコントラストを作る構成のため全面反転は不要）。
 //!
 //! # 詳細度を上げて上書きする方針
 //!
-//! `image::image`/`blockquote::root` の recipe base 宣言（詳細度 0,2,0）に
-//! 勝たせるため、本 block 固有フックは同じ属性セレクタへ前置し
-//! （`[data-scope="image"][data-part="root"][data-blocks-promo-with-
-//! testimonials-*]` 等、詳細度 0,3,0 以上）、ソース順
-//! （`blocks.css` は `pre-styled-ui.css` より後に読み込まれる）ではなく
-//! 詳細度そのもので上書きを確定させる（`testimonial_background_image` と
-//! 同じ教訓）。
+//! `image::image`/`blockquote::root` の recipe base 宣言（詳細度 0,2,0）に勝たせるため、
+//! 本 block 固有フックは同じ属性セレクタへ前置し
+//! （`[data-scope="image"][data-part="root"][data-blocks-promo-with-testimonials-*]` 等、
+//! 詳細度 0,3,0 以上）、ソース順（`blocks.css` は `pre-styled-ui.css` より後に読み込まれる）
+//! ではなく詳細度そのもので上書きを確定させる（`testimonial_background_image` と同じ）。
 //!
 //! # `48rem` のリテラルを直書きする理由
 //!
-//! `pre-styled-ui` の breakpoint トークン
-//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]、768px =
-//! 48rem）は `SlotRecipe` 経由の変数生成専用であり、docs-site の生 CSS へ
-//! 直接参照する経路を持たないため、一致するリテラル値を直書きする
-//! （既存 Blocks 全件と同じ判断）。md 未満は引用カードを 1 列、`48rem`
-//! 以上で 3 列へ切り替える。
+//! `pre-styled-ui` の breakpoint トークン（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]、
+//! 768px = 48rem）は `SlotRecipe` 経由の変数生成専用で、docs-site の生 CSS へ直接参照する経路を
+//! 持たないため、一致するリテラル値を直書きする（既存 Blocks 全件と同じ判断）。md 未満は
+//! 引用カードを 1 列、`48rem` 以上で 3 列へ切り替える。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。状態を持たない静的な表示のみで、送信処理・データ取得は
-//! 一切行わない。キャンペーン文言・引用・人名・役職はすべて架空のもので
-//! あり、実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーンプレースホルダー
-//! SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。CTA ボタンは
+//! `button::button` の既定 `type="button"` のまま用いる。状態を持たない静的な表示のみで、
+//! 送信処理・データ取得は行わない。キャンペーン文言・引用・人名・役職はすべて架空で、
+//! 実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は
+//! `dummy_assets::BACKGROUND_SRC`（ビルド時生成のモノトーンプレースホルダー SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

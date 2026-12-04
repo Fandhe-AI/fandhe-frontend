@@ -1,64 +1,55 @@
-//! `reviews-card-grid` block（イシュー #3088。親トラッキング #3024。
-//! 対応表 ID R0214（主参照・集約元ともに R0214 の 1 件のみ）を構造の
-//! 参照元とする合成例。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
+//! `reviews-card-grid` block。対応表 ID R0214（主参照・集約元ともに R0214 の 1 件のみ）を構造の
+//! 参照元とする合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `rating-group` / `button` / `separator` / `card` / `text` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `rating-group` / `button` / `separator` / `card` / `text` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証）。
 //!
 //! # レイアウト（ヘッダ行 + 区切り線 + カードグリッド + もっと見る）
 //!
-//! ヘッダ行（見出し + 平均評価 + 投稿ボタン）→ 区切り線 → レビューカード
-//! 6 枚のグリッド → 末尾中央の「さらに読み込む」ボタンの順。狭幅では
-//! ヘッダ行が折り返し、カードグリッドは 1 列に畳む。
+//! ヘッダ行（見出し + 平均評価 + 投稿ボタン）→ 区切り線 → レビューカード 6 枚のグリッド →
+//! 末尾中央の「さらに読み込む」ボタンの順。狭幅ではヘッダ行が折り返し、カードグリッドは
+//! 1 列に畳む。
 //!
 //! # 列数は `@container` で切り替える
 //!
-//! `product_list_rich_cards`「列数は `@container` で切り替える」節と同型の
-//! 判断。Demo 枠（`.docs-content`、最大 46rem。`.blocks-demo` の左右
-//! padding `1.5rem`×2 を差し引くと実効上限は約 43rem）の幅はビューポート幅
-//! と一致しないため、`@media` ではなくコンテナクエリで判定する。境界値
-//! `32rem` は実効上限 43rem 以下に収め、Demo 内で実際に切り替わる値を選ぶ。
-//! `container-type`/`container-name` はレイアウトルートへ宣言し、
-//! `@container` では名前付きコンテナを介してグリッドを判定対象にする。
+//! `product_list_rich_cards`「列数は `@container` で切り替える」節と同型の判断。Demo 枠
+//! （`.docs-content`、最大 46rem。`.blocks-demo` の左右 padding `1.5rem`×2 を差し引くと実効上限は
+//! 約 43rem）の幅はビューポート幅と一致しないため、`@media` ではなくコンテナクエリで判定する。
+//! 境界値 `32rem` は実効上限 43rem 以下に収め、Demo 内で実際に切り替わる値を選ぶ。
+//! `container-type`/`container-name` はレイアウトルートへ宣言し、`@container` では名前付き
+//! コンテナを介してグリッドを判定対象にする。
 //!
 //! # 評価を `rating-group`（readonly）+ 件数込みラベルで表現する理由
 //!
-//! `product_list_rich_cards.rs::rating_row` と同型。ヘッダ行の平均評価・
-//! カードごとの個別評価のいずれも、現在の評価と件数をラベルで明文化し、
-//! ラベル `id` はカードごとに一意にする
+//! `product_list_rich_cards.rs::rating_row` と同型。ヘッダ行の平均評価・カードごとの個別評価の
+//! いずれも、現在の評価と件数をラベルで明文化し、ラベル `id` はカードごとに一意にする
 //! （`crates/docs-site/tests/blocks_contract.rs` の重複 id 検査対応）。
 //!
 //! # 投稿ボタン・もっと見るボタンは disabled の静的表示
 //!
-//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的表示」
-//! 節と同じ判断。無 JS のため押しても何も起きないボタンを操作可能なまま
-//! 残さない。
+//! `product_overview_gallery_split.rs`「購入ボタンは disabled の静的表示」節と同じ判断。
+//! 無 JS のため押しても何も起きないボタンを操作可能なまま残さない。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。`href="#"` は使わない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、
+//! 本 Demo はフォーム・状態機械を持たない静的な合成例である。`href="#"` は使わない。
 //!
 //! # ダミー素材について
 //!
-//! 投稿者名は [`dummy_assets::PERSON_NAMES`] を流用する。レビュー件名・
-//! 本文・日付はすべて独自に書いた架空の内容であり、実在の企業名・人物・
-//! PII・有料アセット名を含まない。
+//! 投稿者名は [`dummy_assets::PERSON_NAMES`] を流用する。レビュー件名・本文・日付はすべて
+//! 独自に書いた架空の内容であり、実在の企業名・人物・PII・有料アセット名を含まない。
 //!
 //! # 原案差分メモ・スコープ外
 //!
-//! R0214（ヘッダ + 6 件グリッド + もっと見る）の構成をそのまま採用した。
-//! ボタン（投稿・もっと見る）は無 JS のため disabled の静的表示にした。
-//! `_/blocks-intake/` の参照ファイルは本イシュー着手時点で worktree に
-//! 存在しないため、対応表 ID のみを記して実装した（見た目の細部調整は
-//! スコープ外、`site/blocks/reviews-card-grid.md` の「原案差分メモ」節も
-//! 参照）。
+//! R0214（ヘッダ + 6 件グリッド + もっと見る）の構成をそのまま採用した。ボタン（投稿・
+//! もっと見る）は無 JS のため disabled の静的表示にした。`_/blocks-intake/` の参照ファイルは実装時点で
+//! 存在しないため、対応表 ID のみを記して実装した（見た目の細部調整はスコープ外、
+//! `site/blocks/reviews-card-grid.md` の「原案差分メモ」節も参照）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

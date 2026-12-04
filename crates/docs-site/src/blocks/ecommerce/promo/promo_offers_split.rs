@@ -1,10 +1,8 @@
-//! `promo-offers-split` block（イシュー #3082。Ecommerce / Promo カテゴリ、
-//! `promo_collection_cards` に続く本カテゴリ 2 件目）。
+//! `promo-offers-split` block（Ecommerce / Promo カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R1200（集約元も R1200 の 1 件のみ、取得手段・
-//! ファイル名は記載しない）。
+//! 主参照は対応表 ID R1200（集約元も R1200 の 1 件のみ、取得手段・ファイル名は記載しない）。
 //!
 //! # 使用部品
 //!
@@ -13,61 +11,48 @@
 //!
 //! # オファー見出しを `heading` ではなく `text` で表す理由
 //!
-//! 上段のオファー帯は 3 件のリンクを横に並べる構成である。各リンク内の
-//! 「短い見出し + 説明」を `heading` 要素にすると、`## Demo` 自体が
-//! `h2`・下段の本見出しが `h3` の文書構造の中へ `h4` 級の見出しが 3 つ
-//! 連続して現れ、文書の見出し構造が騒がしくなる。本 block はオファーの
-//! 短い見出しを `TextWeight::Semibold` の `text` で表し、`heading` は
-//! 下段の 1 個（H3）のみに絞る。
+//! 上段のオファー帯は 3 件のリンクを横に並べる構成である。各リンク内の「短い見出し + 説明」を
+//! `heading` 要素にすると、`## Demo` が `h2`・下段の本見出しが `h3` の文書構造の中へ `h4` 級の
+//! 見出しが 3 つ連続して現れ、見出し構造が騒がしくなる。本 block はオファーの短い見出しを
+//! `TextWeight::Semibold` の `text` で表し、`heading` は下段の 1 個（H3）のみに絞る。
 //!
 //! # 区切り線を横・縦の 2 個で切り替える理由
 //!
-//! `separator` は `role="separator"` と `aria-orientation` を常時出力し、
-//! 装飾専用のオプションは持たない（`separator` モジュール rustdoc）。
-//! 見た目だけを CSS で回転させると `aria-orientation` が表示と食い違う
-//! ため、本 block は隣り合うオファーの間へ横向き・縦向きの区切り線を
-//! それぞれ 1 個ずつ出力し、`display: none` で表示/非表示を切り替える
-//! （`testimonial_two_up` と同じ手段。非表示側は支援技術からも除外される
-//! ため、表示中の向きと aria は常に一致する）。
+//! `separator` は `role="separator"` と `aria-orientation` を常時出力し、装飾専用のオプションは
+//! 持たない（`separator` モジュール rustdoc）。見た目だけを CSS で回転させると
+//! `aria-orientation` が表示と食い違うため、隣り合うオファーの間へ横向き・縦向きの区切り線を
+//! それぞれ 1 個ずつ出力し、`display: none` で表示/非表示を切り替える（`testimonial_two_up` と
+//! 同じ手段。非表示側は支援技術からも除外されるため、表示中の向きと aria は常に一致する）。
 //!
 //! # レスポンシブ（`64rem` のリテラルを直書きする理由）
 //!
-//! `pre-styled-ui` の breakpoint トークン
-//! （[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]、1024px =
-//! 64rem）は `SlotRecipe` 経由の変数生成専用であり、docs-site の生 CSS
-//! へ直接参照する経路を持たないため、一致するリテラル値を直書きする
-//! （既存 block 全件と同じ判断）。既定（狭幅）はオファー帯を縦積み +
-//! 横区切り線・下段を 1 列（テキスト → 画像の順で画像が下へ回る）、
-//! `64rem` 以上でオファー帯を 3 列 + 縦区切り線・下段を 2 列へ切り替える。
+//! `pre-styled-ui` の breakpoint トークン（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]、
+//! 1024px = 64rem）は `SlotRecipe` 経由の変数生成専用で、docs-site の生 CSS へ直接参照する
+//! 経路を持たないため、一致するリテラル値を直書きする（既存 block 全件と同じ判断）。
+//! 既定（狭幅）はオファー帯を縦積み + 横区切り線・下段を 1 列（テキスト → 画像の順で画像が
+//! 下へ回る）、`64rem` 以上でオファー帯を 3 列 + 縦区切り線・下段を 2 列へ切り替える。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `styled_text::text` / `image::image` /
-//! `link::root` / `separator::separator` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! 本 block 固有のフックは `data-blocks-promo-offers-split-*` 属性で渡す。
-//! 素の `div`/`section` には `class` がそのまま効くため
-//! `.blocks-promo-offers-split-*` クラスセレクタを使う。
+//! `heading::heading` / `styled_text::text` / `image::image` / `link::root` /
+//! `separator::separator` は `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
+//! 除去する契約を持つため、本 block 固有のフックは `data-blocks-promo-offers-split-*` 属性で
+//! 渡す。素の `div`/`section` には `class` が効くため `.blocks-promo-offers-split-*` を使う。
 //!
 //! # リンク先の方針・CTA をボタン風リンクにする理由
 //!
-//! 既存 block と同じく、外部の絶対 URL
-//! `https://github.com/Fandhe-AI/fandhe-frontend` をオファーリンク・CTA
-//! の行き先として使う。`href="#"` の死リンクは使わない。`button::button`
-//! は `<button type="button">` のみを出力し `href` を持たない
-//! （`button` モジュール rustdoc）ため、実際に遷移させる CTA は
-//! `footer_cta_columns::cta_section` と同じ解法で `link::root` を
-//! ボタン風の外見（[`LAYOUT_CSS`] の `[data-blocks-promo-offers-split-cta]`）
-//! で装飾して描く。
+//! 既存 block と同じく、外部の絶対 URL `https://github.com/Fandhe-AI/fandhe-frontend` を
+//! オファーリンク・CTA の行き先として使う。`href="#"` の死リンクは使わない。`button::button` は
+//! `<button type="button">` のみを出力し `href` を持たない（`button` モジュール rustdoc）ため、
+//! 実際に遷移させる CTA は `footer_cta_columns::cta_section` と同じ解法で `link::root` を
+//! ボタン風の外見（[`LAYOUT_CSS`] の `[data-blocks-promo-offers-split-cta]`）で装飾して描く。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。状態を持たない静的な表示のみで、送信処理・データ取得は
-//! 一切行わない。オファー文言・リード文はすべて架空のものであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー
-//! SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。状態を持たない静的な
+//! 表示のみで、送信処理・データ取得は行わない。オファー文言・リード文はすべて架空で、
+//! 実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は `dummy_assets::PRODUCT_SRC`
+//! （ビルド時生成のモノトーンプレースホルダー SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

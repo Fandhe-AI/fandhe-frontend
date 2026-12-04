@@ -1,88 +1,62 @@
-//! `product-overview-image-grid` block（イシュー #3071/#3072、親 #3070
-//! 「商品詳細（複数画像グリッド + 購入パネル）」。Ecommerce / Product
-//! Overview カテゴリ）。上段に商品画像グリッド、下段または横に購入パネル
-//! （商品名・価格・評価・色/サイズ選択・カート追加ボタン・説明）を持つ
-//! 商品詳細画面を、集約元 2 件の差分・選択状態違いを並記して実装する。
-//! 主参照は対応表 ID R1178（集約元 R1175: 段差配置 + 右に購入パネル /
-//! R0612: 2 列グリッド・左右反転）。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記し、レイアウトは親 issue #3070 の仕様文に従って独自に
-//! 組む（`cart-two-column-summary` #3033 と同じ扱い）。
+//! `product-overview-image-grid` block（Ecommerce / Product Overview カテゴリ）。
+//! 上段に商品画像グリッド、下段または横に購入パネル（商品名・価格・評価・色/サイズ選択・
+//! カート追加ボタン・説明）を持つ商品詳細画面を、集約元 2 件の差分・選択状態違いを
+//! 並記して実装する。主参照は対応表 ID R1178（集約元 R1175: 段差配置 + 右に購入パネル /
+//! R0612: 2 列グリッド・左右反転）。`_/blocks-intake/` の対応ファイルは実装時点で存在しないため、
+//! 原稿・本コメントには対応表 ID のみを記し、レイアウトは親 issue #3070 の仕様文に従う。
 //!
 //! # 使用部品
 //!
-//! `breadcrumb` / `image` / `heading` / `text` / `rating-group` /
-//! `radio-card` / `color-swatch` / `button` の 8 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。レビュー件数は実在するレビュー領域を
-//! 持たない（下記「レビュー件数はリンクにしない」節参照）ため `link` は
-//! 使わず、`text` の可視テキストとして表示する。
+//! `breadcrumb` / `image` / `heading` / `text` / `rating-group` / `radio-card` /
+//! `color-swatch` / `button` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は
+//! 追加しない。レビュー件数は実在するレビュー領域を持たない（「レビュー件数はリンクに
+//! しない」節参照）ため `link` は使わず、`text` の可視テキストとして表示する。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! [`fandhe_frontend_pre_styled_ui::breadcrumb::root`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`]・
-//! [`fandhe_frontend_pre_styled_ui::rating_group::root`]・
-//! [`fandhe_frontend_pre_styled_ui::radio_card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-product-overview-image-grid-*`、`cart_two_column_summary`
-//! と同型の判断）。レイアウト用ラッパー（グリッド・パネル・行・版の並記）は
-//! 素の `<div>` のため `class="blocks-product-overview-image-grid-*"` を
-//! 使う。
+//! `breadcrumb::root`・`image::image`・`rating_group::root`・`radio_card::root`・
+//! `button::button`（いずれも `fandhe_frontend_pre_styled_ui`）は `drop_class_attr` で
+//! 呼び出し側 `class` を除去してから内部 variant クラスと合成するため、CSS フックは
+//! `data-*` 属性（`data-blocks-product-overview-image-grid-*`）で渡す。レイアウト用
+//! ラッパー（グリッド・パネル・行・版の並記）は素の `<div>` のため
+//! `class="blocks-product-overview-image-grid-*"` を使う。
 //!
 //! # 狭幅では画像 1 列積み・パネルがその下へ回る（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`cart_two_column_summary` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-product-overview-image-grid-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `40rem` 未満のとき次をすべて戻す:
-//! 画像グリッドを 1 カラムへ（1 枚目の段差 `grid-column`/`grid-row` の
-//! span・最後の 1 枚の全幅 `grid-column` もいずれも `auto` へ）、2 列
-//! 均等グリッド（`-gallery-uniform`）も 1 カラムへ、2 カラム配置
-//! （`-body-side`）も縦積みへ。しきい値は全版で `40rem` の 1 つに統一し、
-//! 版ごとに別のクエリは増やさない。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。[`LAYOUT_CSS`] の
+//! `.blocks-product-overview-image-grid-stack` に `container-type: inline-size` を宣言し、
+//! コンテナ幅が `40rem` 未満のとき次をすべて戻す: 画像グリッドを 1 カラムへ（段差の
+//! `grid-column`/`grid-row` の span・最後の 1 枚の全幅 `grid-column` も `auto`）、
+//! 2 列均等グリッド（`-gallery-uniform`）も 1 カラムへ、2 カラム配置（`-body-side`）も縦積みへ。
+//! しきい値は全版で `40rem` の 1 つに統一し、版ごとに別のクエリは増やさない。
 //!
 //! # 色/サイズ選択は `disabled` の静的表示（無 JS）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、選択操作を実行時に
-//! 反映できない。`card_form_footer` の支払方法 radio card と同じ判断で、
-//! 色・サイズ選択はどちらも [`fandhe_frontend_pre_styled_ui::radio_card`]
-//! を `disabled: true` + `aria-disabled="true"` で描き、版ごとに異なる
-//! 初期選択（下記「3 版の並記」節の表）のみを固定表示する。
+//! docs サイトは JS ハイドレーションを行わないため、選択操作を反映できない。色・サイズ選択は
+//! どちらも `radio_card` を `disabled: true` + `aria-disabled="true"` で描き、版ごとの
+//! 初期選択（「3 版の並記」節の表）のみを固定表示する（`card_form_footer` と同じ判断）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。カート追加
-//! ボタンは [`fandhe_frontend_pre_styled_ui::button::button`] の既定
-//! `type="button"` のまま用いる。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力せず、送信処理・送信先は
+//! 持たない。カート追加ボタンは `button::button` の既定 `type="button"` のまま用いる。
 //!
 //! # 評価のアクセシブルネーム・radio グループ名の版ごとの一意化
 //!
-//! [`fandhe_frontend_pre_styled_ui::rating_group::label`] の `id`、
-//! [`fandhe_frontend_pre_styled_ui::radio_card::label`] の `id`、パンくずの
-//! `aria-label` はいずれも [`Variant::suffix`] を連結した版固有の値にする
-//! （`crates/docs-site/tests/blocks_contract.rs` の重複 id・宙ぶらりん
-//! aria 参照検査、および `ai_chat_code_preview` で Bugbot が同名 landmark
-//! を指摘した前例への対応）。**radio の hidden input の `name`
-//! （[`fandhe_frontend_pre_styled_ui::radio_card::item_hidden_input`]）も
-//! 同様に版ごとに一意にする**: `<form>` のない文書では同じ `name` の
-//! radio が 1 つのグループとして扱われ、3 版それぞれの `checked` のうち
-//! 最後の 1 件しか残らない（前の版の初期選択表示が消える）ため、
-//! `blocks-product-overview-image-grid-color-{suffix}` のように
-//! 名前空間を付ける（`product_overview_gallery_split` の `COLOR_NAME` と
-//! 同じ判断）。
+//! `rating_group::label` の `id`、`radio_card::label` の `id`、パンくずの `aria-label` は
+//! [`Variant::suffix`] を連結した版固有の値にする（`blocks_contract.rs` の重複 id・宙ぶらりん
+//! aria 参照検査、`ai_chat_code_preview` の同名 landmark 前例への対応）。**radio の hidden
+//! input の `name`（`radio_card::item_hidden_input`）も版ごとに一意にする**: `<form>` の
+//! ない文書では同じ `name` が 1 グループとなり、3 版の `checked` のうち最後の 1 件しか
+//! 残らないため、`blocks-product-overview-image-grid-color-{suffix}` のように名前空間を
+//! 付ける（`product_overview_gallery_split` の `COLOR_NAME` と同じ判断）。
 //!
-//! # 3 版の並記（集約元差分・状態違い、イシュー #3072）
+//! # 3 版の並記（集約元差分・状態違い）
 //!
-//! [`demo`] は [`VARIANTS`] の 3 版をキャプション付きで縦に並べる
-//! （`product_overview_tabs_below`・`ai_chat_code_preview` と同型の
-//! 判断）。各版の差分は [`Variant`] 1 つで表し、`shell`/`caption` の 2 関数
-//! だけで組み立てる（enum・builder は作らない）。
+//! [`demo`] は [`VARIANTS`] の 3 版をキャプション付きで縦に並べる（`product_overview_tabs_below`・
+//! `ai_chat_code_preview` と同型）。各版の差分は [`Variant`] 1 つで表し、`shell`/`caption` の
+//! 2 関数だけで組み立てる（enum・builder は作らない）。
 //!
 //! | 版 | キャプション（要旨） | レイアウト | 画像グリッド | 状態 |
 //! |---|---|---|---|---|
@@ -90,53 +64,38 @@
 //! | `side` | R1175: 段差配置 + 右パネル | 2 カラム（画像が左・パネルが右） | 段差配置（hero/wide） | 在庫あり・シルバー/L |
 //! | `reverse` | R0612: 2 列グリッド・左右反転・在庫切れ | 2 カラム反転（パネルが左・画像が右） | 2 列均等グリッド | 在庫切れ・ネイビー/S |
 //!
-//! 左右反転（`reverse`）は CSS の `grid-template-areas` のみで行い、DOM
-//! 順は常に画像 → パネルに保つ。読み上げ順の意味は変わらない
-//! （WCAG 1.3.2 の観点で可、視覚順の入れ替えは 2 カラム時のみ）。
+//! 左右反転（`reverse`）は CSS の `grid-template-areas` のみで行い、DOM 順は常に画像 → パネル
+//! に保つ（WCAG 1.3.2、視覚順の入れ替えは 2 カラム時のみ）。
 //!
-//! 見出し階層は `crate::blocks::insert_generated_sections` が出す
-//! H1 → H2「Demo」→（本 Demo）→ H2「使用部品」の中に、版キャプション
-//! （[`caption`]、`<h3>`）→ 商品名（[`purchase_panel`]、`HeadingLevel::H4`）
-//! の 2 段を持つ。キャプションを H2 にすると「Demo」H2 と同列になり構造が
-//! 崩れるため、キャプションは `<h3>` のまま商品名を H4 に下げている
-//! （PR #3522 Codex レビューの是正）。
+//! 見出し階層は `insert_generated_sections` の H1 → H2「Demo」の中に、版キャプション
+//! （[`caption`]、`<h3>`）→ 商品名（[`purchase_panel`]、`HeadingLevel::H4`）の 2 段を持つ。
+//! キャプションを H2 にすると「Demo」H2 と同列になり構造が崩れるため、キャプションは `<h3>` のまま
+//! 商品名を H4 に下げる。商品名は全版共通のため、キャプションを `section` のアクセシブルネームにして版を区別する。
 //!
 //! # レビュー件数はリンクにしない
 //!
-//! 当初はレビュー詳細ページへのリンクとして実装したが、レビュー詳細ページ
-//! （Ecommerce / Reviews カテゴリ）は本イシュー時点で block 未登録のため
-//! 実在せず、リンク先が単なる自己参照（`href="./"`）になり遷移として機能
-//! しない指摘（PR #3468 レビュー）を受けて、実在しないリンク先を作らず
-//! [`fandhe_frontend_pre_styled_ui::text`] の可視テキストとして表示する
-//! よう改めた。親 issue #3070 の使用部品リストには `link` も挙げられて
-//! いるが、上記の理由で意図的に不採用とする（[`BLOCK`] の `parts` は
-//! 8 部品のまま変えない）。実在の Reviews block が追加され次第、その
-//! 相対パスへの `link` へ版ごと差し替える（本 PR のスコープ外、追跡は
-//! `out-of-scope-tracking.md` の手順に従う）。
+//! レビュー詳細ページ（Ecommerce / Reviews カテゴリ）は作成時点で block 未登録のため実在せず、リンク先が
+//! 自己参照（`href="./"`）になり遷移として機能しないため、`text` の可視テキストにする。
+//! 親 issue #3070 の使用部品リストの `link` は意図的に不採用（[`BLOCK`] の `parts` は 8 部品の
+//! まま）。実在の Reviews block が追加され次第、その相対パスへの `link` へ版ごと差し替える
+//! （スコープ外、追跡は `out-of-scope-tracking.md` の手順に従う）。
 //!
 //! # 下段の全幅画像は行サイズ計算から独立させる
 //!
-//! [`LAYOUT_CSS`] の `.blocks-product-overview-image-grid-gallery` は
-//! `grid-auto-rows: minmax(0, 1fr) minmax(0, 1fr) auto;` とし、1・2 行目
-//! （hero が span する 2 行）のみ `1fr` を共有させ、3 行目（`wide` タイル）
-//! は `auto` にする。全行を単一の `minmax(0, 1fr)` にすると、正方形
-//! `aspect_ratio` の全幅画像（3 列分の幅）が要求する高さへ他の行も
-//! 揃ってしまい、意図した 2×2 の段差配置が崩れる（PR #3468 レビュー P1
-//! 指摘）。`auto` にした 3 行目は `fr` の使用可能領域分配（flex fraction）
-//! に加わらないため、1・2 行目のサイズ計算から切り離される。この配置は
-//! `uniform_gallery` 版（2 列均等グリッド）には適用しない
-//! （[`LAYOUT_CSS`] の `.blocks-product-overview-image-grid-gallery-uniform`
-//! が base の `grid-auto-rows` を上書きする）。
+//! `.blocks-product-overview-image-grid-gallery` は
+//! `grid-auto-rows: minmax(0, 1fr) minmax(0, 1fr) auto;` とし、1・2 行目（hero が span する
+//! 2 行）のみ `1fr` を共有させ、3 行目（`wide`）は `auto` にする。全行を `minmax(0, 1fr)` に
+//! すると、正方形 `aspect_ratio` の全幅画像（3 列分）が要求する高さへ他の行も揃い、2×2 の
+//! 段差配置が崩れる。`auto` の行は flex fraction の分配に加わらず 1・2 行目から独立する。
+//! `uniform_gallery` 版（2 列均等）には適用しない（`-gallery-uniform` が `grid-auto-rows` を上書き）。
 //!
 //! # ダミー素材について
 //!
-//! 商品名・価格・レビュー件数・色/サイズ・説明・在庫注記はすべて本ファイル
-//! 内の架空データ（実在のブランド・商品・PII を含まない）。商品画像は
-//! ビルド時生成の同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を各版 4 枚使う
-//! （外部 URL・`data:` URI は使わない）。4 枚とも同一画像のため、内容と
-//! 一致する `alt`（商品名）を持てるのは各版の代表画像（1 枚目）のみとし、
-//! 残りは代表画像の重複描画として空 `alt`（装飾扱い）にする（PR #3468
-//! レビュー P2 指摘の是正、詳細は [`gallery_tile`] のコメント参照）。
+//! 商品名・価格・レビュー件数・色/サイズ・説明・在庫注記はすべて架空データ（実在のブランド・
+//! 商品・PII を含まない）。商品画像はビルド時生成の同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を
+//! 各版 4 枚使う（外部 URL・`data:` URI は使わない）。4 枚とも同一画像のため、内容と一致する
+//! `alt`（商品名）を持てるのは代表画像（1 枚目）のみとし、残りは重複描画として空 `alt`
+//! （装飾扱い）にする（詳細は [`gallery_tile`] のコメント参照）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -708,43 +667,33 @@ pub const BLOCK: Block = Block {
 /// `product_overview_image_grid` 固有のレイアウト規則
 /// （`crate::blocks` モジュール doc「CSS の置き場」節と同型）。
 /// `data-blocks-product-overview-image-grid-tile` は `image` 部品が生成する
-/// `<img>` 自体に付与されるため、グリッド配置の対象要素と幅制約の対象
-/// 要素が同一である。`image` 部品の既定 CSS（`max-width: 100%; height: auto`）
-/// は画像の縮小のみを保証し、hero（2 列×2 行）・wide（3 列全幅）のような
-/// 複数トラックにまたがるグリッド領域を画像が自動的に埋めることは保証
-/// しないため、両セレクタへ `width: 100%` を明示する（PR #3468 レビュー
-/// P1 是正）。
+/// `<img>` 自体に付与されるため、グリッド配置の対象と幅制約の対象が同一になる。
+/// `image` の既定 CSS（`max-width: 100%; height: auto`）は縮小のみを保証し、
+/// hero（2 列×2 行）・wide（3 列全幅）の領域を埋めないため `width: 100%` を明示する。
 ///
 /// `-body-side`/`-body-reverse` は `grid-template-areas` で画像グリッドと
-/// 購入パネルの左右配置・反転を切り替える（モジュール doc「3 版の並記」
-/// 節参照）。`body` コンテナ（ギャラリー・購入パネルの共通親）が
-/// `blocks-product-overview-image-grid-stack` の flex スタックから独立する
-/// ため、`gap` は `body`（既定の縦積み・`-body-side` 共通の基準値）と
-/// `-body-side`（グリッド）・狭幅時の flex リセットの双方へ個別に明示する
-/// （PR #3522 Bugbot 指摘の是正。`stack` 側の `gap` は継承されない）。
-/// docs 本文幅（`--docs-max-content-width: 46rem`）の制約上
-/// `@container` の 2 カラム化しきい値は実質発火しないため、2 カラム化は
-/// 既定スタイルで行い、既存の `@container blocks-product-overview-image-grid
-/// (max-width: 40rem)` 内で縦積みへ戻す（新しいクエリは足さない）。
+/// 購入パネルの左右配置・反転を切り替える（モジュール doc「3 版の並記」節参照）。
+/// `body` は `stack` の flex スタックから独立するため（`stack` 側の `gap` は
+/// 継承されない）、`gap` は `body`・`-body-side`・狭幅時の flex リセットへ個別に明示する。
+/// docs 本文幅（`--docs-max-content-width: 46rem`）では `@container` の 2 カラム化
+/// しきい値は実質発火しないため、2 カラム化は既定スタイルで行い、既存の
+/// `@container blocks-product-overview-image-grid (max-width: 40rem)` 内で
+/// 縦積みへ戻す（新しいクエリは足さない）。
 ///
-/// 色・サイズ選択の radio card は無 JS で選択を実配線できないため
-/// ネイティブ disabled で固定しているだけで、選択肢自体は「利用不可」では
-/// ない。styled radio-card の既定 `disabled_declarations()`（`opacity: 0.5`
-/// と `cursor: not-allowed`、`item` disabled 規則の詳細度 (0,3,0)）で
-/// 減光されないよう、`.blocks-product-overview-image-grid-options` 祖先の
-/// 子孫セレクタ（詳細度 (0,4,0)）で中和する
-/// （`product_overview_gallery_split.rs`・`card_form_footer.rs` と同型、
-/// PR #3468 Bugbot 指摘の是正）。
+/// 色・サイズ選択の radio card は無 JS のためネイティブ disabled で固定しているだけで
+/// 「利用不可」ではない。styled radio-card の `disabled_declarations()`
+/// （`opacity: 0.5`・`cursor: not-allowed`、詳細度 (0,3,0)）で減光されないよう、
+/// `.blocks-product-overview-image-grid-options` 祖先の子孫セレクタ
+/// （詳細度 (0,4,0)）で中和する（`product_overview_gallery_split.rs`・
+/// `card_form_footer.rs` と同型）。
 ///
-/// `.blocks-product-overview-image-grid-options [data-scope="radio-card"]
-/// [data-part="root"]` へ `flex-wrap: wrap` を明示するのは、2 カラム配置
-/// （`-body-side`、パネル幅は約 20rem）だと横並び
+/// 同祖先配下の `[data-scope="radio-card"][data-part="root"]` へ `flex-wrap: wrap` を
+/// 明示するのは、2 カラム配置（パネル幅は約 20rem）で横並び
 /// （`Orientation::Horizontal`）のサイズ選択肢 4 件・色選択肢 3 件が
-/// 折り返さずパネル外へはみ出すため（PR #3522 Codex 指摘の是正）。
-/// `radio_card::root` の recipe（`crates/pre-styled-ui/src/radio_card.rs`）
-/// は horizontal のとき `display: flex; flex-direction: row` のみで
-/// `flex-wrap` を指定しないため、block 側のセレクタ（詳細度 (0,3,0)）が
-/// 上書きする。部品本体や `Orientation` の切り替えはしない。
+/// パネル外へはみ出すため。`radio_card::root` の recipe
+/// （`crates/pre-styled-ui/src/radio_card.rs`）は horizontal で `flex-wrap` を
+/// 指定しないため、block 側のセレクタ（詳細度 (0,3,0)）が上書きする。
+/// 部品本体や `Orientation` の切り替えはしない。
 const LAYOUT_CSS: &str = "\
 .blocks-product-overview-image-grid-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-product-overview-image-grid;\n}\n\
 .blocks-product-overview-image-grid-demo {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
@@ -948,8 +897,7 @@ mod tests {
         ));
     }
 
-    /// 商品名（H2）が全版共通で見出し/領域ナビゲーションでは版を区別
-    /// できない指摘（Codex レビュー、PR #3522）の回帰防止。各版の
+    /// 商品名（H2）が全版共通で版を区別できないため、各版の
     /// `section` が版固有のキャプション見出し `<h3>` を内部に持ち、
     /// `aria-labelledby` でそれを参照していることを固定する。
     #[test]
@@ -996,15 +944,14 @@ mod tests {
     #[test]
     fn disabled_radio_cards_are_not_dimmed() {
         // 無 JS 固定のためのネイティブ disabled で選択肢が減光表示され
-        // ないことを固定する（PR #3468 Bugbot 指摘の回帰防止）。
+        // ないことを固定する。
         assert!(LAYOUT_CSS.contains(
             ".blocks-product-overview-image-grid-options [data-scope=\"radio-card\"][data-part=\"item\"][data-disabled] {\n  opacity: 1;\n  cursor: default;\n}"
         ));
     }
 
     /// 商品名見出しが版キャプション（`<h3>`）の下位（`<h4>`）であること
-    /// （PR #3522 Codex レビューの回帰防止。見出し階層はモジュール doc
-    /// 「3 版の並記」節参照）。
+    /// （見出し階層はモジュール doc「3 版の並記」節参照）。
     #[test]
     fn product_name_heading_is_below_caption() {
         let html = demo_html();
@@ -1013,8 +960,7 @@ mod tests {
         assert_eq!(html.matches("<h4").count(), VARIANTS.len());
     }
 
-    /// 2 カラム配置時に選択肢（radio-card）が折り返すこと（はみ出し禁止、
-    /// PR #3522 Codex レビューの回帰防止）。
+    /// 2 カラム配置時に選択肢（radio-card）が折り返すこと（はみ出し禁止）。
     #[test]
     fn options_radio_cards_wrap() {
         assert!(LAYOUT_CSS.contains(

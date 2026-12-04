@@ -1,98 +1,79 @@
-//! `product-overview-tabs-below` block（前半骨格はイシュー #3074〔PR
-//! #3470〕、残り領域・状態違いの並記・原稿仕上げは #3075。親 #3073「Blocks
-//! ecommerce/Product Overview カテゴリ新設」配下、対応表 ID R1179 を主参照
-//! とする合成例。取得手段・ファイル名・内部コンポーネント識別子は記載
-//! しない契約〔`faq_tabbed_accordion` モジュール doc冒頭と同型〕）。
+//! `product-overview-tabs-below` block（Ecommerce / Product Overview カテゴリ、対応表 ID
+//! R1179 を主参照とする合成例）。取得手段・ファイル名・内部コンポーネント識別子は記載
+//! しない契約（`faq_tabbed_accordion` モジュール doc 冒頭と同型）。
 //!
 //! # 使用部品
 //!
-//! `image` / `heading` / `text` / `rating-group` / `button` / `list` /
-//! `link` / `avatar` の 8 部品のみを合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。「よくある質問」「利用条件」パネルも
-//! 既存 8 部品（`heading`/`text`/`list`）のみで組み立て、新規部品は
-//! 追加しない。
+//! `image` / `heading` / `text` / `rating-group` / `button` / `list` / `link` / `avatar` の
+//! 8 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約、
+//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証）。「よくある質問」
+//! 「利用条件」パネルも既存 8 部品（`heading`/`text`/`list`）のみで組み立て、新規部品は追加しない。
 //!
 //! # 実物の `tabs::tabs` を使わない（`faq_tabbed_accordion`/
 //! `feature_tabs_panel` と同じ判断）
 //!
-//! docs サイトは無 JS のため、実物の `tabs::tabs` を置くと「操作できる
-//! ように見えて切り替わらない」トリガーと `hidden` パネルが残る
-//! （既存 block が Codex/Bugbot 指摘を受けて是正済みの経路）。本 block も
-//! [`static_tab_list`] で `role`/`tabindex`/`<button>` を持たない非対話の
-//! `div` 列を置き、選択中の「レビュー」パネルはタブ列とは別に可視見出し
-//! （`H3`）を持つ節として直下に描画する。残り 2 タブ（「よくある質問」
-//! 「利用条件」）は [`panel_preview`] が `faq_tabbed_accordion` の
-//! `category_preview` と同型の「『〜』タブを選択した場合のプレビュー」
-//! キャプション付きで常時可視・縦積みに併記する（`hidden` は一切
-//! 使わない）。[`BLOCK::parts`] に `Tabs` は含めない（実際に呼ばない部品を
-//! 掲げない、`faq_tabbed_accordion`/`feature_tabs_panel` と同じ判断）。
+//! docs サイトは無 JS のため、実物の `tabs::tabs` を置くと「操作できるように見えて
+//! 切り替わらない」トリガーと `hidden` パネルが残る。本 block は [`static_tab_list`] で
+//! `role`/`tabindex`/`<button>` を持たない非対話の `div` 列を置き、選択中の「レビュー」
+//! パネルはタブ列とは別に可視見出し（`H3`）を持つ節として直下に描画する。残り 2 タブ
+//! （「よくある質問」「利用条件」）は [`panel_preview`] が `faq_tabbed_accordion` の
+//! `category_preview` と同型の「『〜』タブを選択した場合のプレビュー」キャプション付きで
+//! 常時可視・縦積みに併記する（`hidden` は一切使わない）。[`BLOCK::parts`] に `Tabs` は
+//! 含めない（実際に呼ばない部品を掲げない）。
 //!
 //! # 状態違いの並記（原案差分・集約元差分の扱い）
 //!
-//! 対応表の主参照 R1179 は 1 件のみで参照由来の差分は無い
-//! （`_/blocks-intake/` は本イシュー着手時点でも worktree に存在せず、
-//! `ai_chat_code_preview`/`page_heading_avatar` と同じ扱いで対応表 ID の
-//! みを記す）。[`demo`] は `ai_chat_code_preview` の `demo` と同型に
-//! [`caption`] 付きで 2 版を縦に並べる。版は本 block 固有の**状態違い**で
-//! ある:
+//! 主参照 R1179 は 1 件のみで参照由来の差分は無い（`_/blocks-intake/` は実装時点で存在せず、
+//! `ai_chat_code_preview`/`page_heading_avatar` と同じ扱いで対応表 ID のみを記す）。
+//! [`demo`] は `ai_chat_code_preview` の `demo` と同型に [`caption`] 付きで 2 版を縦に並べる。
+//! 版は本 block 固有の**状態違い**である:
 //!
 //! 1. **代表構成**（[`Variant`] の `in_stock: true, rated: true`）:
-//!    在庫あり・評価 4.0（86 件）・レビュー 3 件（前半 PR の Demo と同一）。
-//! 2. **在庫切れ・評価なし**（`in_stock: false, rated: false`）: 購入
-//!    ボタンのラベルを「在庫切れ」に差し替え、上段へ在庫注記を追加。評価
-//!    行は「まだ評価はありません」に差し替え、レビューパネルは「レビュー
-//!    はまだありません。」に差し替える。特徴リストの配送目安も「お届け
-//!    目安：入荷後 3〜5 営業日」に差し替え、在庫あり版の「お届け目安：
-//!    3〜5 営業日」と矛盾しないようにする（Codex レビュー指摘、PR #3473）。
-//!    「よくある質問」「利用条件」のプレビューは両版で同一。
+//!    在庫あり・評価 4.0（86 件）・レビュー 3 件。
+//! 2. **在庫切れ・評価なし**（`in_stock: false, rated: false`）: 購入ボタンのラベルを
+//!    「在庫切れ」に差し替え、上段へ在庫注記を追加。評価行は「まだ評価はありません」、
+//!    レビューパネルは「レビューはまだありません。」に差し替える。特徴リストの配送目安も
+//!    「お届け目安：入荷後 3〜5 営業日」に差し替え、在庫あり版の「お届け目安：3〜5 営業日」と
+//!    矛盾しないようにする。「よくある質問」「利用条件」のプレビューは両版で同一。
 //!
-//! 3 つ目の案（狭幅版の並記）は採らない: 本 block の 2 カラム切替は
-//! `LAYOUT_CSS` の `@media (min-width: 48rem)` viewport クエリであり、
-//! `ai_chat_code_preview` の `@container` クエリと異なりページ内の並記
-//! （リサイズなしでの視覚確認）では再現できないため。
+//! 3 つ目の案（狭幅版の並記）は採らない: 本 block の 2 カラム切替は `LAYOUT_CSS` の
+//! `@media (min-width: 48rem)` viewport クエリであり、`ai_chat_code_preview` の `@container`
+//! クエリと異なりページ内の並記（リサイズなしでの視覚確認）では再現できないため。
 //!
-//! 版 2（[`Variant`] の `rated: false`）は `rating_group::root` を
-//! 一切出力しないため id が発生せず、`ai_chat_code_preview` の
-//! `suffix` 接尾辞方式は不要（`rating_label_ids_are_unique` テストが各 id
-//! ちょうど 1 件のままであることで衝突なしを証明する）。将来 3 版目で
-//! 評価付き版を増やす場合は `suffix` 方式の導入を検討すること。
+//! 版 2（`rated: false`）は `rating_group::root` を出力せず id が発生しないため、
+//! `ai_chat_code_preview` の `suffix` 接尾辞方式は不要（`rating_label_ids_are_unique`
+//! テストが各 id ちょうど 1 件であることで衝突なしを証明する）。将来評価付きの版を
+//! 増やす場合は `suffix` 方式の導入を検討すること。
 //!
 //! # 購入ボタンは disabled の静的表示
 //!
 //! 無 JS のため押しても何も起きないボタンを操作可能なまま残さない
-//! （`feature_tabs_panel` の CTA と同じ判断）。`ButtonProps { disabled:
-//! true, .. }` で固定する。
+//! （`feature_tabs_panel` の CTA と同じ判断）。`ButtonProps { disabled: true, .. }` で固定する。
 //!
 //! # 共有リンクは架空の固定 href
 //!
-//! 実在 SNS サービス名を持ち込まず「共有 A」「共有 B」の架空ラベルにし、
-//! href は本リポジトリの固定 URL（`REPO` 定数、他 block と同型）にする。
+//! 実在 SNS サービス名を持ち込まず「共有 A」「共有 B」の架空ラベルにし、href は
+//! 本リポジトリの固定 URL（`REPO` 定数、他 block と同型）にする。
 //!
 //! # id を block 固有定数にする理由
 //!
-//! 商品の評価ラベル・レビュー各件の評価ラベルはいずれも
-//! `rating_group::label` の `id` を持つため、`crates/docs-site/tests/
-//! blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_
-//! duplicate_ids` の「id の非重複」検証のため block 固有の接頭辞付き定数
-//! （[`RATING_LABEL_ID`]）とレビュー件別の動的 id（[`review_rating_label_id`]）
-//! にする。
+//! 商品の評価ラベル・レビュー各件の評価ラベルはいずれも `rating_group::label` の `id` を
+//! 持つため、`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
+//! の id 非重複検証のため、block 固有の接頭辞付き定数（[`RATING_LABEL_ID`]）と
+//! レビュー件別の動的 id（[`review_rating_label_id`]）にする。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading`/`text`/`image`/`button`/`avatar`/`link::root`/`list::root`/
-//! `rating_group::root` はいずれも `drop_class_attr` により呼び出し側
-//! `class` を黙って除去する契約を持つため、これらへの CSS フックは
-//! `data-*` 属性で渡し、素の `div` には `class` をそのまま使う
-//! （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節参照）。
+//! `heading`/`text`/`image`/`button`/`avatar`/`link::root`/`list::root`/`rating_group::root` は
+//! `drop_class_attr` により呼び出し側 `class` を黙って除去する契約を持つため、CSS フックは
+//! `data-*` 属性で渡し、素の `div` には `class` をそのまま使う（`crate::blocks` モジュール doc
+//! 「CSS フックが `class` と `[data-*]` で混在する理由」節参照）。
 //!
 //! # `<form>` を持たない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo
-//! はフォーム・送信処理・状態機械を持たない静的な合成例である。商品名・
-//! レビュー本文・人名はすべて架空のもの（実企業・PII・クレデンシャルを
-//! 含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo はフォーム・送信処理・
+//! 状態機械を持たない静的な合成例である。商品名・レビュー本文・人名はすべて架空のもの
+//! （実企業・PII・クレデンシャルを含まない）。
 
 use crate::blocks::dummy_assets;
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
@@ -666,7 +647,7 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
 /// ルート class（`-layout`）は [`Block::demo_class`] と意図的に別名にする
-/// （`faq_tabbed_accordion`/`card_meta_cta` と同じ Bugbot 教訓の回避）。
+/// （`faq_tabbed_accordion`/`card_meta_cta` と同じ回避）。
 /// 上段は既定 1 カラム、`min-width: 48rem` で 2 カラムへ切り替える
 /// （ブレークポイントトークンは `@media` 内で解決できないため rem 直書き、
 /// `contact_image_info` と同じ判断）。タブ列は下線型で `overflow-x: auto`

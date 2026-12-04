@@ -1,78 +1,65 @@
-//! `promo-sale-categories` block（イシュー #3083。親 #3024。Ecommerce /
-//! Promo カテゴリ）。
+//! `promo-sale-categories` block（Ecommerce / Promo カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R0639（集約元も R0639 の 1 件のみ、取得手段・
-//! ファイル名は記載しない）。
+//! 主参照は対応表 ID R0639（集約元も R0639 の 1 件のみ、取得手段・ファイル名は記載しない）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `timer` / `badge` / `card` / `image` / `link-overlay` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `heading` / `timer` / `badge` / `card` / `image` / `link-overlay` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # カウントダウンは固定値（tick 駆動しない）
 //!
-//! `Timer::countdown` で 2 日 13 時間 45 分 20 秒の残り時間を固定表示する
-//! だけの静的掲示であり、`control`（Start/Pause/Reset 等）・
-//! `action_trigger` は置かない。無 JS 制約下でボタンを押しても何も起きない
-//! 操作子を出さないための判断（`crate::blocks` モジュール doc「`<form>` を
-//! 持たない」不変条件と同じ考え方の一般化）。実 tick 駆動（`setInterval`）
-//! は `fandhe-frontend-wasm-full::headless_timer` のスコープで、本 block の
-//! スコープ外。
+//! `Timer::countdown` で 2 日 13 時間 45 分 20 秒の残り時間を固定表示するだけの静的掲示であり、
+//! `control`（Start/Pause/Reset 等）・`action_trigger` は置かない。無 JS 制約下で押しても何も
+//! 起きない操作子を出さないための判断（`crate::blocks` モジュール doc「`<form>` を持たない」
+//! 不変条件と同じ考え方の一般化）。実 tick 駆動（`setInterval`）は
+//! `fandhe-frontend-wasm-full::headless_timer` のスコープで、本 block のスコープ外。
 //!
-//! `area` の既定 `aria-label`（`Timer::area_label`、英語固定書式）は
-//! 本サイトの日本語文脈に合わないため、固定の日本語文字列で上書きする
-//! （`Timer::area` は呼び出し側 `attrs` に `aria-label` があれば上書きしない
-//! dedup 契約を持つ、`timer.rs` doc 参照）。
+//! `area` の既定 `aria-label`（`Timer::area_label`、英語固定書式）は本サイトの日本語文脈に
+//! 合わないため、固定の日本語文字列で上書きする（`Timer::area` は呼び出し側 `attrs` に
+//! `aria-label` があれば上書きしない dedup 契約を持つ、`timer.rs` doc 参照）。
 //!
 //! # カウントダウンのピル
 //!
-//! 見出し行の右側に `badge`（ラベル）+ `timer`（セグメント表示）を並べた
-//! 素の `div` をピル状（`border-radius: 9999px` + 枠線 + 淡色背景）にする。
-//! ピル自体は装飾用の `div` であり部品ではないため `class` をそのまま使う。
-//! `--fandhe-timer-value-font-size` をこのピルのスコープ内でのみ縮小し、
-//! ピル内に収まる大きさへ調整する（`timer` 部品側の CSS は変更しない）。
+//! 見出し行の右側に `badge`（ラベル）+ `timer`（セグメント表示）を並べた素の `div` を
+//! ピル状（`border-radius: 9999px` + 枠線 + 淡色背景）にする。ピル自体は部品ではなく
+//! 装飾用の `div` のため `class` をそのまま使う。`--fandhe-timer-value-font-size` をこのピルの
+//! スコープ内でのみ縮小し、ピル内に収まる大きさへ調整する（`timer` 部品側の CSS は変更しない）。
 //!
 //! # カテゴリカードは全面リンク化（`promo_collection_cards` と同型）
 //!
-//! `card::root` の内側に `link_overlay::root` を置き、画像 + カテゴリ名を
-//! 通常フローで積み、`link_overlay::overlay` でカード全体をクリック可能に
-//! する。`card::root` は画像の角丸クリップのため `overflow: hidden` を
-//! 持つ（[`LAYOUT_CSS`] 参照）ため、`link_overlay::overlay` 既定の
-//! `FocusRingOffset::Outside` がカード境界で切れてしまう。
-//! `blog_overlay_cards`/`promo_collection_cards` と同じ是正
-//! （`outline-offset` を内側へ上書き）を行う。
+//! `card::root` の内側に `link_overlay::root` を置き、画像 + カテゴリ名を通常フローで積み、
+//! `link_overlay::overlay` でカード全体をクリック可能にする。`card::root` は画像の角丸クリップの
+//! ため `overflow: hidden` を持つ（[`LAYOUT_CSS`] 参照）ので、`link_overlay::overlay` 既定の
+//! `FocusRingOffset::Outside` がカード境界で切れる。`blog_overlay_cards`/
+//! `promo_collection_cards` と同じ是正（`outline-offset` を内側へ上書き）を行う。
 //!
 //! # グリッドの列数（1 → 48rem で 2 → 64rem で 4）
 //!
-//! Issue のビューポート基準（md=48rem/lg=64rem）をそのまま
-//! [`LAYOUT_CSS`] へリテラル値として直書きする（`fandhe_frontend_pre_styled_ui::recipe::Breakpoint`
-//! には md/lg の定数がなく 48rem/64rem が本 block 固有の基準であるため、
-//! `promo_collection_cards` の sm=40rem と同じくリテラル直書きとする）。
+//! Issue のビューポート基準（md=48rem/lg=64rem）を [`LAYOUT_CSS`] へリテラル値として直書きする
+//! （`fandhe_frontend_pre_styled_ui::recipe::Breakpoint` には md/lg の定数がなく 48rem/64rem が
+//! 本 block 固有の基準であるため、`promo_collection_cards` の sm=40rem と同じくリテラル直書き）。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `badge::badge` / `card::root` / `image::image` /
-//! `link_overlay::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、本 block 固有の
-//! フックは `data-blocks-promo-sale-categories-*` 属性で渡す。素の
-//! `div`（見出し行・ピル・グリッド）には `class` がそのまま効くため
-//! `.blocks-promo-sale-categories-*` クラスセレクタを使う。
+//! `heading::heading` / `badge::badge` / `card::root` / `image::image` / `link_overlay::root` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! 本 block 固有のフックは `data-blocks-promo-sale-categories-*` 属性で渡す。素の `div`
+//! （見出し行・ピル・グリッド）には `class` が効くため `.blocks-promo-sale-categories-*` を使う。
 //!
 //! # リンク先の方針
 //!
 //! `promo_collection_cards` 等の前例と同じく、外部の絶対 URL
-//! `https://github.com/Fandhe-AI/fandhe-frontend` をカードのリンク先として
-//! 使う。`href="#"` の死リンクは使わない。
+//! `https://github.com/Fandhe-AI/fandhe-frontend` をカードのリンク先として使う。
+//! `href="#"` の死リンクは使わない。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。カテゴリ名・残り時間はすべて架空のものであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー
-//! SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。カテゴリ名・残り時間は
+//! すべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は
+//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

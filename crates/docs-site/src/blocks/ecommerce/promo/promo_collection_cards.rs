@@ -1,103 +1,85 @@
-//! `promo-collection-cards` block（イシュー #3078/#3079。親 #3077 を骨格 +
-//! 主要領域（#3078）とカード hover/focus 等の仕上げ（#3079）へ 2 分割。
-//! Ecommerce / Promo カテゴリ）。仕上げ
-//! （カード hover/focus の視覚状態・補助行・secondary CTA・原稿の差分
-//! メモ）は #3079 で完了している。
+//! `promo-collection-cards` block（Ecommerce / Promo カテゴリ。ヒーロー + コレクションカード、
+//! カード hover/focus の視覚状態・補助行・secondary CTA を含む）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R1199（集約元も R1199 の 1 件のみ、取得手段・
-//! ファイル名は記載しない）。
+//! 主参照は対応表 ID R1199（集約元も R1199 の 1 件のみ、取得手段・ファイル名は記載しない）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `card` / `image` / `link-overlay` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約）。
+//! `heading` / `text` / `button` / `card` / `image` / `link-overlay` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 暗幕は `color-mix` + トークンで作る（`hero_background_media` と同型）
 //!
-//! ヒーロー部の背景画像へ `--fandhe-color-fg` を `color-mix()` で半透明化
-//! したスクリムを重ね、見出し・リード文は `--fandhe-color-bg` トークンで
-//! 描く。色リテラル（`#`/`white` 等）は使わず、ライトテーマでは
-//! 「暗幕 + 明るい文字」、ダークテーマでは前景/背景の意味が反転し
-//! 「明るい幕 + 暗い文字」になる既知の挙動である（原稿の差分メモに明記、
-//! `hero_background_media` と同じ判断）。
+//! ヒーロー部の背景画像へ `--fandhe-color-fg` を `color-mix()` で半透明化したスクリムを重ね、
+//! 見出し・リード文は `--fandhe-color-bg` トークンで描く。色リテラル（`#`/`white` 等）は使わず、
+//! ライトテーマでは「暗幕 + 明るい文字」、ダークテーマでは前景/背景の意味が反転し
+//! 「明るい幕 + 暗い文字」になる既知の挙動である（原稿の差分メモに明記）。
 //!
 //! # secondary CTA の反転色に詳細度対策が要る
 //!
-//! `[data-blocks-promo-collection-cards-cta-secondary]` 単体（属性
-//! セレクタ 1 個、詳細度 0,1,0）では `button::button` の Outline variant
-//! セレクタ `[data-scope="button"][data-part="root"].fd-button--variant-
-//! outline`（属性 2 個 + クラス 1 個、詳細度 0,3,0）に確実に負け、暗幕上で
-//! secondary ボタンが `--fandhe-palette`（既定 accent）のまま残って
-//! しまう。`hero_background_media` と同じ解法で、`[data-scope="button"]
-//! [data-part="root"]` を前置して詳細度 0,3,0 に揃える（同値のため
-//! `!important` は使わない。CSS 出力順は showcase → blocks の順で
-//! `<link>` するため同値セレクタは後勝ちで確実に本 block 側が勝つ）。
+//! `[data-blocks-promo-collection-cards-cta-secondary]` 単体（詳細度 0,1,0）では
+//! `button::button` の Outline variant セレクタ
+//! `[data-scope="button"][data-part="root"].fd-button--variant-outline`（詳細度 0,3,0）に負け、
+//! 暗幕上で secondary ボタンが `--fandhe-palette`（既定 accent）のまま残る。
+//! `hero_background_media` と同じ解法で `[data-scope="button"][data-part="root"]` を前置して
+//! 詳細度 0,3,0 に揃える（同値のため `!important` は使わない。CSS 出力順は showcase → blocks
+//! の順で `<link>` するため同値セレクタは本 block 側が後勝ち）。
 //!
 //! # カード hover/focus は合成側で持つ
 //!
-//! `card` は hover を意図的に持たず、`link_overlay` も hover 演出を
-//! 意図的に非採用としている（両者の rustdoc）。リンク化した card の
-//! hover/focus は合成側（block）の責務という規約整合のため、本 block が
-//! `[data-scope="card"][data-part="root"][data-blocks-promo-collection-
-//! cards-card]:hover`/`:focus-within` で枠色と影を変える。`card` の
-//! base 宣言 `border: 1px solid transparent` を踏まえ `border-color` の
-//! みを上書きし、ボックス高さは変えない。
+//! `card` は hover を意図的に持たず、`link_overlay` も hover 演出を意図的に非採用としている。
+//! リンク化した card の hover/focus は合成側（block）の責務のため、本 block が
+//! `[data-scope="card"][data-part="root"][data-blocks-promo-collection-cards-card]:hover`/
+//! `:focus-within` で枠色と影を変える。`card` の base 宣言 `border: 1px solid transparent` を
+//! 踏まえ `border-color` のみを上書きし、ボックス高さは変えない。
 //!
 //! # 補助行（eyebrow・カード点数表示）
 //!
-//! ヒーロー見出しの前に eyebrow（小さめの `text`）、カード名の後ろに
-//! 点数の補助行（`TextVariant::Muted` の `text`）を追加する。いずれも
-//! 架空の文言・データであり、実在の在庫数量を示すものではない。
+//! ヒーロー見出しの前に eyebrow（小さめの `text`）、カード名の後ろに点数の補助行
+//! （`TextVariant::Muted` の `text`）を追加する。いずれも架空の文言・データであり、
+//! 実在の在庫数量を示すものではない。
 //!
 //! # コレクションカードをヒーロー下端へ重ねる
 //!
-//! カードグリッドへ負の `margin-top` を与え、ヒーロー部の下端へ食い込ま
-//! せる（`page_heading_cover` のアバター重なりと同型の判断）。
+//! カードグリッドへ負の `margin-top` を与え、ヒーロー部の下端へ食い込ませる
+//! （`page_heading_cover` のアバター重なりと同型）。
 //!
 //! # sm 未満では縦積み（`blog_overlay_cards` と同じ 1 列 → N 列反転）
 //!
-//! グリッドは既定 1 列（縦積み）、`40rem`（sm）以上で 3 列へ切り替える。
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`（640px = 40rem）
-//! と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と同じ
-//! 判断）。
+//! グリッドは既定 1 列、`40rem`（sm）以上で 3 列へ切り替える。breakpoint トークンは `@media`
+//! 条件式の中では解決できないため、`Breakpoint::Sm`（`fandhe_frontend_pre_styled_ui::recipe`、
+//! 640px = 40rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と同じ判断）。
 //!
 //! # カード全体をリンク化（`blog_overlay_cards` と同型）
 //!
-//! 各カードは `card::root` の内側に `link_overlay::root` を置き、画像 +
-//! コレクション名を通常フローで積み、`link_overlay::overlay` でカード
-//! 全体をクリック可能にする。`card::root` の `overflow: hidden`（画像の
-//! 角丸クリップ用）により `link_overlay::overlay` 既定の
-//! `FocusRingOffset::Outside` がカード境界でクリップされるため、
-//! `blog_overlay_cards` と同じ是正（`outline-offset` を内側へ上書き）を
-//! 適用する。
+//! 各カードは `card::root` の内側に `link_overlay::root` を置き、画像 + コレクション名を
+//! 通常フローで積み、`link_overlay::overlay` でカード全体をクリック可能にする。`card::root` の
+//! `overflow: hidden`（画像の角丸クリップ用）により `link_overlay::overlay` 既定の
+//! `FocusRingOffset::Outside` がカード境界でクリップされるため、`blog_overlay_cards` と
+//! 同じ是正（`outline-offset` を内側へ上書き）を適用する。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `styled_text::text` / `button::button` /
-//! `card::root` / `image::image` / `link_overlay::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、本 block 固有のフックは `data-blocks-promo-collection-
-//! cards-*` 属性で渡す。素の `div`/`section` と `card::body` には `class`
-//! がそのまま効くため `.blocks-promo-collection-cards-*` クラスセレクタを
-//! 使う。
+//! `heading::heading` / `styled_text::text` / `button::button` / `card::root` / `image::image` /
+//! `link_overlay::root` は `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去
+//! する契約を持つため、本 block 固有のフックは `data-blocks-promo-collection-cards-*` 属性で
+//! 渡す。素の `div`/`section` と `card::body` には `class` が効くため
+//! `.blocks-promo-collection-cards-*` クラスセレクタを使う。
 //!
 //! # リンク先の方針
 //!
 //! `blog_overlay_cards` 等の前例と同じく、外部の絶対 URL
-//! `https://github.com/Fandhe-AI/fandhe-frontend` をカードのリンク先として
-//! 使う。`href="#"` の死リンクは使わない。
+//! `https://github.com/Fandhe-AI/fandhe-frontend` をカードのリンク先として使う。
+//! `href="#"` の死リンクは使わない。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用いる。コレクション名・文言はすべて架空のものであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::BACKGROUND_SRC`/`PRODUCT_SRC`（ビルド時生成のモノトーン
-//! プレースホルダー SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。CTA ボタンは
+//! `button::button` の既定 `type="button"` のまま用いる。コレクション名・文言はすべて架空で、
+//! 実企業名・実サービス名・実クレデンシャル・PII を含まない。画像は
+//! `dummy_assets::BACKGROUND_SRC`/`PRODUCT_SRC`（ビルド時生成のモノトーン SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

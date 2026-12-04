@@ -1,58 +1,49 @@
-//! `promo-sale-products` block（イシュー #3084。親 #3024 配下、Ecommerce /
-//! Promo カテゴリ。カテゴリ初出の `promo-collection-cards` に続く 2 件目）。
+//! `promo-sale-products` block（Ecommerce / Promo カテゴリ）。
 //!
 //! # 出典に関する注記
 //!
-//! 主参照は対応表 ID R0039（集約元も R0039 の 1 件のみ、取得手段・
-//! ファイル名は記載しない）。参照元の文言・配色・装飾・アイコンは
-//! 持ち込まず、トークン配色と独自の架空文言で組み直している。
+//! 主参照は対応表 ID R0039（集約元も R0039 の 1 件のみ、取得手段・ファイル名は記載しない）。
+//! 参照元の文言・配色・装飾・アイコンは持ち込まず、トークン配色と独自の架空文言で組み直す。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `button` / `image` / `card` / `strong` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。`strong` は
-//! pre-styled-ui の `strong::strong`（`data-scope="strong"` の `<strong>`）を使う。
+//! `heading` / `text` / `button` / `image` / `card` / `strong` の 6 部品を合成する
+//! （[`BLOCK`] の `parts` に一致させる契約）。`strong` は pre-styled-ui の `strong::strong`
+//! （`data-scope="strong"` の `<strong>`）を使う。
 //!
 //! # レイアウト（告知面 + 商品グリッドの 2 カラム）
 //!
-//! ルート（`.blocks-promo-sale-products-layout`）を `container-type:
-//! inline-size` の container にし、その直下の子 `.blocks-promo-sale-products-columns`
-//! が既定で `grid-template-columns: minmax(0,1fr) minmax(0,1.5fr)` を持ち、
-//! 左に告知面、右に 2×2 の商品グリッドを置く。CSS Container Queries は
-//! コンテナ自身のサイズクエリでコンテナ自身のプロパティを変更できない
-//! 仕様のため、`container-name` を持つ要素と `grid-template-columns` を
-//! 切り替える要素は別の要素にする必要がある（`cart_two_column_summary` の
-//! `stack`/`columns` 分離と同型）。`@container`（`40rem` 未満）で
+//! ルート（`.blocks-promo-sale-products-layout`）を `container-type: inline-size` の container に
+//! し、直下の `.blocks-promo-sale-products-columns` が既定で
+//! `grid-template-columns: minmax(0,1fr) minmax(0,1.5fr)` を持ち、左に告知面、右に 2×2 の
+//! 商品グリッドを置く。Container Queries はコンテナ自身のプロパティを変更できないため、
+//! `container-name` を持つ要素と `grid-template-columns` を切り替える要素は別にする
+//! （`cart_two_column_summary` の `stack`/`columns` 分離と同型）。`@container`（`40rem` 未満）で
 //! `.blocks-promo-sale-products-columns` と商品グリッドを 1 列に畳み、DOM 順
-//! （告知 → グリッド）のまま縦積みにする（`promo_collection_cards` の sm
-//! ブレークポイントと同じ判断軸だが、本 block はメディアクエリではなく
-//! コンテナクエリで切り替える）。
+//! （告知 → グリッド）のまま縦積みにする（`promo_collection_cards` の sm と同じ判断軸だが、
+//! メディアクエリではなくコンテナクエリで切り替える）。
 //!
 //! # 割引前価格の取り消し線に平文の「通常」を添える理由（a11y）
 //!
-//! `<s>`（打ち消し線）は読み上げで区別されにくいため、`pricing_seats_split`
-//! と同じ判断で直前へ平文の「通常」を置き、視覚に依存しない形で割引前
-//! 価格であることを伝える。セール価格は `strong` で強調する。
+//! `<s>`（打ち消し線）は読み上げで区別されにくいため、`pricing_seats_split` と同じ判断で
+//! 直前へ平文の「通常」を置き、視覚に依存しない形で割引前価格であることを伝える。
+//! セール価格は `strong` で強調する。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
-//! `heading::heading` / `styled_text::text` / `button::button` /
-//! `card::root` / `image::image` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、本 block
-//! 固有のフックは `data-blocks-promo-sale-products-*` 属性で渡す。素の
-//! `div` のラッパー（レイアウト・告知面・グリッド・価格行）には `class`
-//! がそのまま効くため、ルート class（`blocks-promo-sale-products-layout`）
-//! は [`Block::demo_class`]（`blocks-promo-sale-products`）とは意図的に
-//! 別名にする（`blog_list_image` 等と同じ Bugbot 教訓の回避）。
+//! `heading::heading` / `styled_text::text` / `button::button` / `card::root` / `image::image` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! 本 block 固有のフックは `data-blocks-promo-sale-products-*` 属性で渡す。素の `div` の
+//! ラッパー（レイアウト・告知面・グリッド・価格行）には `class` が効くため、ルート class
+//! （`blocks-promo-sale-products-layout`）は [`Block::demo_class`]
+//! （`blocks-promo-sale-products`）とは意図的に別名にする（`blog_list_image` 等と同じ回避）。
 //!
 //! # `<form>` を持たない・ボタンはリンクでも送信でもない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA ボタンは `button::button` の既定 `type="button"` の
-//! まま用い、`href="#"` の死リンクも作らない。商品名・価格はすべて架空の
-//! ものであり、実企業名・実サービス名・実クレデンシャル・PII を含まない。
-//! 画像は `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーン
-//! プレースホルダー SVG）を使い回す。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` は出力しない。CTA ボタンは
+//! `button::button` の既定 `type="button"` のまま用い、`href="#"` の死リンクも作らない。
+//! 商品名・価格はすべて架空で、実企業名・実サービス名・実クレデンシャル・PII を含まない。
+//! 画像は `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー SVG）を使い回す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
