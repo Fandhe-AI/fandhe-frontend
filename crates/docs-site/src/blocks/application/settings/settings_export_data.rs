@@ -1,98 +1,23 @@
-//! `settings-export-data` block（イシュー #2987。Application / Settings
-//! カテゴリ）。エクスポート対象のチェックボックス一覧・
-//! 形式選択欄・実行ボタンを上段に置き、下段に過去のエクスポート履歴
-//! テーブルを並べる。主参照 R0243（代表構成、集約元 1 件）を軸とする。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile-detail-datalist`〔#2937〕・`list-title-meta`〔#2925〕と
-//! 同じ扱い）。
+//! `settings-export-data` block（Application / Settings）。上段にエクスポート対象のチェックボックス一覧・形式選択欄・実行ボタン、下段に履歴テーブル。主参照 R0243（対応表 ID のみ記す）。
+//! 部品は `checkbox`/`native-select`/`field`/`button`/`table`/`badge`/`heading` の 7 つ（[`BLOCK`] の `parts` と一致させる契約）。
 //!
-//! # 使用部品
-//!
-//! `checkbox` / `native-select` / `field` / `button` / `table` / `badge` /
-//! `heading` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 見出しは `heading::heading` で意味づける（`data-scope` 祖先を持たせる）
-//!
-//! 「エクスポート対象」「エクスポート履歴」の見出しを素の `el("h3", ...)`
-//! で出力すると `data-scope` 祖先を持たないため、
-//! `crate::layout::with_heading_anchors` の `h2`/`h3` 収集対象になり、
-//! Demo 見出しが permalink アンカー付与・右目次（`.docs-toc`）へ混入する
-//! （`auth-split-photo-testimonial`〔#3418〕で修正した同種のリーク）。
-//! `heading::heading` は `data-scope="heading"` を持つため同関数の
-//! 「`data-scope` を持つ要素の部分木は収集除外」規則に構造的に乗る。
+//! - 見出しは `heading::heading`: 素の `el("h3")` は `data-scope` 祖先を持たず `with_heading_anchors` の収集対象になり、右目次へ混入する。
+//! - フック: `field::root`/`button::button`/`checkbox::root`/`table::root`/`native_select::native_select` は `drop_class_attr` で
+//!   `class` を除去するため `data-blocks-settings-export-data-*` で渡す。素の `div` は `.blocks-settings-export-data-*` クラス。
+//! - 狭幅: `.blocks-settings-export-data-stack` の `container-type: inline-size` と `@container` で、幅 `36rem` 未満のとき
+//!   チェックボックス一覧を 1 列にする。
+//! - `<form>` を持たない静的表示で、ボタンは既定 `type="button"`・実処理も状態を切り替える JS 配線もない
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。ダウンロード列は無 JS で死にリンクになる `href="#"` を避けボタンを使う。履歴は架空データ。
 //!
 //! # checkbox をネイティブ `disabled` にする理由
-//!
-//! `checkbox::hidden_input` は有効なネイティブ `<input>` であり、`disabled`
-//! を渡さない構成では docs サイトが JS ハイドレーションを行わなくても
-//! クリックでブラウザが `checked` をネイティブに切り替えてしまう。一方
-//! `control`/`indicator` の見た目（`data-state`）は SSR 時の `checked`
-//! 引数から固定生成されるため追従せず、クリック後に選択状態とチェック
-//! 表示が食い違う（Codex 指摘対応）。全 checkbox へ `disabled: true` を
-//! 共有し、ネイティブ `disabled` 属性でフォーカス・操作を不能にして状態が
-//! 二度と変化しないことを構造的に保証する（`onboarding_checklist.rs`/
-//! `form_layout_stacked.rs` と同型の判断）。`disabled_declarations()`
-//! （既定 `opacity: 0.5` + `cursor: not-allowed`）はそのまま有効にし、
-//! 無効な操作であることを視覚的にも示す（[`LAYOUT_CSS`] で中和しない。
-//! 中和すると選択可能に見えるが実際は反応しない死んだ操作面になる、
-//! Codex 指摘対応 #3439）。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。実行ボタン・ダウンロードボタンは
-//! [`fandhe_frontend_pre_styled_ui::button::button`] の既定 `type="button"`
-//! のまま送信先・実処理を一切持たない（`docs/policy/intentional-non-adoption.md`
-//! §3.25）。エクスポート対象・形式・履歴はいずれも初期状態を固定した
-//! 静的表示であり（docs サイトは無 JS）、状態を切り替える JS 配線は
-//! 含まない。
+//! `checkbox::hidden_input` はネイティブ `<input>` で、`disabled` なしだと無 JS でもクリックで `checked` が切り替わる一方、
+//! `control`/`indicator` の `data-state` は SSR 時の `checked` で固定のため追従せず、選択状態とチェック表示が食い違う。
+//! 全 checkbox を `disabled: true` にして状態を固定する。`disabled_declarations()`（`opacity: 0.5` + `cursor: not-allowed`）は
+//! [`LAYOUT_CSS`] で中和しない（選択可能に見えて反応しない死んだ操作面になるため）。
 //!
 //! # 実行ボタン・ダウンロードボタンをネイティブ `disabled` にする理由
-//!
-//! 前節のとおり実処理を持たないため、有効表示のまま置くと押しても何も
-//! 起きない死んだボタンになる（Codex 指摘対応）。`checkbox`（本 doc
-//! 「checkbox をネイティブ `disabled` にする理由」節）・
-//! `settings_org_switcher.rs` の操作ボタン（イシュー #2999）と同じ判断で、
-//! 「エクスポートを開始」ボタンと全履歴行の「ダウンロード」ボタン
-//! （完了行も含め、実際にはファイルを取得しない）を `disabled: true` で
-//! 揃える。`disabled_declarations()`（既定 `opacity: 0.5` +
-//! `cursor: not-allowed`）はそのまま有効にし、押しても反応しない操作で
-//! あることを視覚的に示す（checkbox 同様 [`LAYOUT_CSS`] で中和しない、
-//! Codex 指摘対応 #3439）。処理中行のみを区別する視覚的手掛かりは
-//! 状態バッジ（`badge`）に一元化する。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! `field::root`/`button::button`/`checkbox::root`/`table::root`/
-//! `native_select::native_select` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-settings-export-data-*` 属性で渡す。
-//! 素の `div` には `class` がそのまま効くため
-//! `.blocks-settings-export-data-*` クラスセレクタを使う。
-//!
-//! # 狭い幅ではチェックボックス一覧を 1 列にする（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile-detail-datalist` 等と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-settings-export-data-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `36rem` 未満のときチェックボックス一覧の
-//! `grid-template-columns` を 1 列へ切り替える。
-//!
-//! # ダウンロード列にリンクではなくボタンを使う理由
-//!
-//! `href="#"` は無 JS 環境で死にリンクになるため使わず、
-//! `button::button`（既定 `type="button"`）を使う。全行のボタンは前節
-//! 「実行ボタン・ダウンロードボタンをネイティブ `disabled` にする理由」
-//! のとおりネイティブ `disabled` で固定する。
-//!
-//! # ダミー素材について
-//!
-//! 履歴の日時・ファイル名相当の情報はいずれも架空データであり、実在の
-//! 人物・企業・PII は含まない。
+//! 実処理を持たず、有効表示だと押しても何も起きない死んだボタンになる。「エクスポートを開始」ボタンと全履歴行（完了行も含む）の
+//! 「ダウンロード」ボタンを `disabled: true` に揃え、checkbox 同様 [`LAYOUT_CSS`] で中和しない。処理中行は状態バッジで区別する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -499,8 +424,7 @@ mod tests {
     /// 「エクスポート対象」「エクスポート履歴」の見出しが `heading` 部品
     /// （`data-scope="heading"` を持つ h3）で意味づけられ、素の
     /// `<h3>`（`data-scope` 祖先を持たない見出し）を出力しないことの単体
-    /// 回帰（Bugbot 指摘対応・`auth-split-photo-testimonial`〔PR #3418〕と
-    /// 同型の TOC 混入回帰固定）。`heading::heading` 自体は h3 タグを
+    /// 回帰（TOC 混入の固定）。`heading::heading` 自体は h3 タグを
     /// 出力するため `<h3` の不在ではなく、出現する全 `<h3` が
     /// `data-scope="heading"` を伴うことを固定する。
     #[test]
@@ -524,7 +448,7 @@ mod tests {
         // `data-disabled=""` も部分文字列として `disabled=""` を含むため、
         // 前方に空白を要求してネイティブ `disabled` 属性のみを数える。
         // 6 件のエクスポート対象 checkbox + ファイル形式 native_select
-        // 1 件（Codex 指摘対応 #3439、`format_field` doc 参照）+
+        // 1 件（`format_field` doc 参照）+
         // 「エクスポートを開始」ボタン 1 件 + 履歴行の全ダウンロードボタン
         // 4 件（モジュール doc「実行ボタン・ダウンロードボタンをネイティブ
         // `disabled` にする理由」節）= 12。
@@ -550,7 +474,7 @@ mod tests {
     }
 
     /// disabled な checkbox・ボタンの見た目を通常表示へ戻す中和規則を
-    /// [`LAYOUT_CSS`] へ再導入しないことの回帰（Codex 指摘対応 #3439）。
+    /// [`LAYOUT_CSS`] へ再導入しないことの回帰。
     /// 中和すると操作可能に見えるが実際は反応しない死んだ操作面になる。
     #[test]
     fn layout_css_does_not_neutralize_disabled_styling() {
@@ -565,8 +489,7 @@ mod tests {
         assert!(html.contains(r#"aria-labelledby="blocks-settings-export-data-targets-heading""#));
     }
 
-    /// ダウンロードボタンのアクセシブル名が行ごとに一意であることの回帰
-    /// （Codex 指摘対応）。全 4 行が `row.date`/`row.format` を含む
+    /// ダウンロードボタンのアクセシブル名が行ごとに一意であることの回帰。全 4 行が `row.date`/`row.format` を含む
     /// `aria-label` を持ち、可視ラベルの「ダウンロード」だけに頼らないこと
     /// を固定する。
     #[test]
@@ -586,7 +509,7 @@ mod tests {
     }
 
     /// 履歴テーブルのスクロール領域がキーボード操作・スクリーンリーダー
-    /// 双方に対応することの回帰（Cursor Bugbot 指摘対応）。
+    /// 双方に対応することの回帰。
     /// `role="region"` + `aria-labelledby`（見出し）+ `tabindex="0"` を
     /// scroll-area へ、`caption` でテーブル自体にアクセシブル名を付与する。
     #[test]
@@ -602,8 +525,7 @@ mod tests {
     }
 
     /// 「エクスポートを開始」ボタン・全履歴行の「ダウンロード」ボタンが
-    /// ネイティブ `disabled` で操作不能であることの回帰（Codex 指摘対応、
-    /// イシュー #2987）。実処理を持たない静的合成例で有効表示のまま
+    /// ネイティブ `disabled` で操作不能であることの回帰。実処理を持たない静的合成例で有効表示のまま
     /// 置かれた死んだボタンを防ぐ（モジュール doc「実行ボタン・
     /// ダウンロードボタンをネイティブ `disabled` にする理由」節）。
     #[test]

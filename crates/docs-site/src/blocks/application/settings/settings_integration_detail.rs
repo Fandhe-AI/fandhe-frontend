@@ -1,126 +1,23 @@
-//! `settings-integration-detail` block（イシュー #2989/#2990。親 #2988
-//! 「連携アプリの詳細画面」。#2989 で骨格・主要領域を実装し、本イシュー
-//! （#2990）で状態違いの並記〔接続済み/未接続〕・利点領域・関連連携カード
-//! の充実・原稿の原案差分メモ仕上げを追加した）。Application / Settings
-//! カテゴリ 2 件目の block（1 件目は `settings_billing_overview.rs`、
-//! イシュー #2984）。
-//!
-//! # 使用部品
-//!
-//! `badge` / `button` / `link` / `list` / `separator` / `card` / `heading` /
-//! `image` の 8 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 状態並記・利点領域・関連連携カードの充実はいずれもこの 8 部品の中で
-//! 組めるため、`parts` は #2989 から変更しない。新しい UI 部品は追加しない。
-//!
-//! # 対応表 ID（`_/blocks-intake/` 不在の記録）
-//!
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`settings_billing_overview.rs`・`profile_detail_datalist.rs` と同じ
-//! 扱い）。
+//! `settings-integration-detail` block（Application / Settings）。連携アプリの詳細画面で接続済み・未接続の 2 版を並記する（対応表 ID のみ記す）。
+//! 部品は `badge`/`button`/`link`/`list`/`separator`/`card`/`heading`/`image` の 8 つ（[`BLOCK`] の `parts` と一致させる契約）。`data-list` は含めない。
 //!
 //! # 2 版と集約元 ID の対応
-//!
-//! - **版 A（[`version_connected`]）**: R0249（主参照・代表構成）に対応。
-//!   接続済み状態のバッジ・操作 2 個（「接続を解除」「設定を開く」）・
-//!   最終同期を含むメタ情報・導入手順 section を持つ。
-//! - **版 B（[`version_disconnected`]）**: R0256（利点 + 関連連携 + 作成
-//!   導線）に対応。未接続状態のバッジ・操作 1 個（「接続する」）・
-//!   最終同期を持たないメタ情報・「導入手順」の代わりに「利点」section を
-//!   持つ。「導入手順」は接続後にしか意味を持たず、「利点」は接続前の
-//!   説明として位置付けが異なるため、section の入れ替えで状態差と集約元差
-//!   の両方を Demo から読み取れるようにしている。
-//!
-//! 関連する連携・作成導線の 2 section は両版で共有する（[`related_integrations_section`]・
-//! [`create_cta_section`]）。
-//!
+//! - **版 A（[`version_connected`]）**: R0249（主参照）。接続済みバッジ・操作 2 個（「接続を解除」「設定を開く」）・最終同期付きメタ情報・導入手順 section。
+//! - **版 B（[`version_disconnected`]）**: R0256。未接続バッジ・操作 1 個（「接続する」）・最終同期なし・導入手順（接続後にしか意味を持たない）の代わりに「利点」section。
 //! # 2 版の並記と見出し階層
-//!
-//! `table_with_toolbar.rs`（複数版並記の先例）と同型で、版キャプション
-//! （[`caption`]、`h2`）→ アプリ名（`h3`）→ section 見出し・作成導線表題
-//! （`h4`）→ 関連連携カードの表題（`h5`）の 4 階層で構造化する。
-//! カード表題に [`fandhe_frontend_pre_styled_ui::card::title`]（`<h3>`
-//! 固定）を使うと section 見出し（`h4`）より上位の階層になってしまうため、
-//! `settings_integrations_grid.rs` が `card::title` を避けて
-//! `heading(level, ..)` を使う判断と同型で、本 block も `card::title` を
-//! 使わず [`heading`] で明示する。作成導線（[`create_cta_section`]）は
-//! 「関連する連携」（h4）と対等な独立導線であり、その子項目ではないため
-//! 表題を `h4` にする（`h5` のままだと直前の h4 の下位見出しに読めてしまう、
-//! Codex 指摘・PR #3458）。関連連携カードの表題のみ「関連する連携」（h4）の
-//! 子として `h5` のままとする。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`]・
-//! [`fandhe_frontend_pre_styled_ui::list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-integration-detail-*`）。レイアウト用ラッパー
-//! （素の `<div>`/`<dl>`/`<section>`）と `card::header`/`body`/`footer`/
-//! `description`（variant を持たず `class` をそのまま連結する）は素の
-//! `class="blocks-settings-integration-detail-*"` を使う
-//! （`settings_billing_overview.rs`・`settings_integrations_grid.rs` と
-//! 同型の判断）。
-//!
+//! 版キャプション（[`caption`]、`h2`）→ アプリ名（`h3`）→ section 見出し・作成導線表題（`h4`）→ 関連連携カード表題（`h5`）の 4 階層。
+//! `card::title`（`<h3>` 固定）は section 見出しより上位になるため使わず [`heading`] で明示する。作成導線は「関連する連携」と対等な独立導線のため `h4`。
 //! # メタ情報は `<dl>` + ラベル・値ペアを包む `<div>` で組む
-//!
-//! HTML5 の `<dl>` content model は「1 個以上の `<dt>` に 1 個以上の
-//! `<dd>` が続く組」を `<div>` で包むことを許容するため、横並び・狭幅での
-//! 縦積み切り替えを 1 ペア単位の `<div>`（`meta_item`）で行う
-//! （`data_list` 部品は使わず素の `<dl>` を直接組み立てる、モジュール doc
-//! 冒頭「使用部品」に `data-list` を含めない理由）。未接続版（[`meta_row`]
-//! の `connected: false`）は「最終同期」ペア自体を出力しない（値を
-//! 「—」にする代替は採らない。未接続状態では同期が一度も発生していない
-//! ため、項目の不在で状態を表す）。
-//!
+//! `<dl>` は `<dt>`/`<dd>` の組を `<div>` で包むことを許容する（HTML5 content model）ため、`data-list` 部品でなく素の `<dl>` を組み、横並び・狭幅の縦積み切り替えを 1 ペア単位の `<div>`（`meta_item`）で行う。
+//! 未接続版（[`meta_row`] の `connected: false`）は「最終同期」ペアを出さず、「—」で埋めない（同期が起きていない状態は項目の不在で表す）。
 //! # 関連連携カード
-//!
-//! `card::header` にロゴ（[`logo`]、`image` + `dummy_assets::LOGO_SRC`）+
-//! アプリ名（`h5`）、`card::body` に分類バッジ（`Subtle`）+ 説明文、
-//! `card::footer` に外部リンクを配置する。ロゴは [`logo`] を名前引数化して
-//! ヘッダーと共用し、[`Related`] の `const` 配列（3 件、両版で共有）から
-//! [`related_card`] で組み立てる。
-//!
-//! # 狭幅では操作ボタン群を折り返し・メタ情報を縦積み・関連連携を 1 列にする
-//! （`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist.rs`・
-//! `settings_billing_overview.rs` と同型のパターン）。[`LAYOUT_CSS`] の
-//! ラッパー `.blocks-settings-integration-detail-stack` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅が `40rem` 未満の
-//! とき、(1) ヘッダー右端の操作ボタン群の `margin-inline-start: 0`
-//! を解除して全幅で下段へ折り返し、(2) メタ情報 `<dl>` を
-//! `flex-direction: column` へ切り替えて各ラベル・値ペアを見出しの下へ
-//! 縦積みにし、(3) 関連連携の grid を 1 列にする。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。両版とも静的固定
-//! 表示（無 JS）で、状態の切り替え自体はできない。
-//!
+//! `card::header` にロゴ（[`logo`]）+ アプリ名（`h5`）、`card::body` に分類バッジ（`Subtle`）+ 説明、`card::footer` に外部リンクを置く。[`Related`]（3 件、両版共有）から [`related_card`] で組む。
 //! # 関連連携・作成導線のリンクは実在の外部 URL を使う
+//! `href="#"` は使わず、外部リンクは [`REPO`] を指しラベルは「GitHub で見る」に統一する（実在しない特定ページを指すと誤認させない）。
 //!
-//! `href="#"` は使わない。`page_heading_avatar.rs`（イシュー #2931 codex
-//! レビュー是正）と同型の判断で、可視テキストが遷移先を過大に主張しない
-//! よう、関連連携カード・作成導線の外部リンクはいずれも本フレームワーク
-//! リポジトリ（[`REPO`]）を指し、ラベルは統一して「GitHub で見る」とする
-//! （「詳細を見る」「開発者ドキュメント」のような、実在しない特定ページを
-//! 指すと誤認させるラベルは使わない）。
-//!
-//! # ダミー素材について
-//!
-//! アプリ名・開発元・分類・最終同期日時・対応プラン・機能一覧・導入手順・
-//! 利点・関連連携の文言はすべて本ファイル内の架空値であり、実在の企業・
-//! 製品・商標・PII を含まない。ロゴ画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::LOGO_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
+//! - フック: `badge`/`button`/`link::root`/`list::root`/`card::root`/`image::image` は `class` を除去するため `data-blocks-settings-integration-detail-*` で渡す。
+//! - 狭幅: `.blocks-settings-integration-detail-stack` の `container-type: inline-size` と `@container` で、幅 `40rem` 未満のとき操作群を折り返し、メタ `<dl>` を縦積み、関連連携 grid を 1 列にする。
+//! - `<form>` を使わず送信処理を持たない（ボタンは既定 `type="button"`）。素材は架空値・同梱 SVG（[`dummy_assets::LOGO_SRC`]）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -733,7 +630,7 @@ mod tests {
         // section() の見出し（h4）: 版 A（概要・主な機能・導入手順・
         // 関連する連携 = 4）+ 版 B（概要・主な機能・利点・関連する連携 = 4）
         // + 作成導線表題（h4、両版で共有 = 2）。作成導線は「関連する連携」
-        // と対等な独立導線のため h4 に揃える（Codex 指摘・PR #3458）。
+        // と対等な独立導線のため h4 に揃える。
         assert_eq!(html.matches("<h4").count(), 10);
         // 関連連携カード表題（3 枚）を版ごとに heading(H5) で出力
         // （`card::title` は使わない）。
@@ -818,9 +715,9 @@ mod tests {
 
     /// `.docs-content h2`（`site_theme.rs` の文書タイポグラフィ、
     /// `border-top`/`padding-top`/`margin`/`font-size: 2xl`）が版キャプション
-    /// へ漏れ出さないことを固定する（`title_row` に対する PR #3440 の対策の
-    /// 版キャプション版、モジュール doc「2 版の並記と見出し階層」節参照）。
-    /// `font-size` は Cursor Bugbot 指摘（PR #3458）の是正: `caption()` は
+    /// へ漏れ出さないことを固定する（`title_row` と同じ対策の版キャプション版、
+    /// モジュール doc「2 版の並記と見出し階層」節参照）。
+    /// `font-size`: `caption()` は
     /// `HeadingSize::Sm` を指定するが、`fd-heading--size-sm` クラス
     /// （specificity 0,1,0）は `.docs-content h2`（要素+クラス、specificity
     /// 0,1,1）に負けて `2xl` のまま残ってしまうため、本 block 固有の
@@ -836,8 +733,7 @@ mod tests {
 
     /// `.docs-content h3`/`.docs-content p`（`site_theme.rs` の文書
     /// タイポグラフィ、`margin`）がヘッダー識別行（ロゴ + アプリ名）へ
-    /// 漏れ出さないことを固定する（Bugbot 指摘、PR #3440。アプリ名は
-    /// #2990 で H2 から H3 へ 1 段下げたが、セレクタ自体は変更不要）。
+    /// 漏れ出さないことを固定する。
     #[test]
     fn header_heading_and_summary_override_docs_content_typography() {
         assert!(LAYOUT_CSS.contains(
@@ -850,9 +746,7 @@ mod tests {
 
     /// `.docs-content h4`（`site_theme.rs` の文書タイポグラフィ、
     /// `margin-top: 1.4rem`）が節見出し（概要・主な機能・導入手順・利点・
-    /// 関連する連携）へ漏れ出さないことを固定する（Codex 指摘、PR #3440。
-    /// section 見出しは #2990 で H3 から H4 へ 1 段下げたが、セレクタ自体は
-    /// 変更不要）。
+    /// 関連する連携）へ漏れ出さないことを固定する。
     #[test]
     fn section_heading_overrides_docs_content_h4_margin() {
         assert!(LAYOUT_CSS.contains(
@@ -875,7 +769,7 @@ mod tests {
 
     /// 関連連携カードのヘッダー（ロゴ + アプリ名）が `card::header` 既定の
     /// `flex-direction: column` のまま縦積みにならず横並びになることを
-    /// 固定する（Cursor Bugbot 指摘、PR #3458。`[data-scope="card"]
+    /// 固定する（`[data-scope="card"]
     /// [data-part="header"]` 基底規則（specificity 0,2,0）に対し、本
     /// block 固有の上書きセレクタも `[data-scope="card"][data-part="header"]`
     /// を明示して同格以上の specificity を確保する、`page_heading_welcome_stats.rs`

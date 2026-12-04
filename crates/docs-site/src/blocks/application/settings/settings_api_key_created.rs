@@ -1,88 +1,23 @@
-//! `settings-api-key-created` block（イシュー #2982。Application / Settings
-//! カテゴリ）。API キーを発行した直後に「一度しか表示しない」
-//! 注意とともにキー値・コピー操作を提示するカードを合成する。主参照 R0241
-//! （代表構成、単一キー）を軸に、R0242（複数キー行表示）を集約する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist`〔イシュー #2937〕と同じ扱い）。
+//! `settings-api-key-created` block（Application / Settings）。API キー発行直後に「一度しか表示しない」注意と
+//! キー値・コピー操作を提示するカード。主参照 R0241（単一キー）に R0242（複数キー行表示）を集約する（対応表 ID のみ記す）。
 //!
-//! # 使用部品
+//! - 部品: `card`/`callout`/`clipboard`/`input-group`/`field`/`input`/`button` の 7 部品（[`BLOCK`] の `parts` と一致）。
+//! - 版 A（R0241）: 単一キーを 1 個の `clipboard` で提示。`mount`/`hydrate` 時に `navigator.clipboard.writeText` を
+//!   配線し、`copied: false`（idle）で初期化する。無 JS の docs サイトは静的表示のみ。
+//! - 版 B（R0242）: 3 キーを行ごとに `field` + `input_group`（`input` は `readonly`・`addon` は `InlineEnd`・`button`）で表示。
+//!   コピー状態は持たず、ボタンは `disabled: true`。キー値は選択して手動コピーする。
+//! - 「完了」ボタンは遷移先・クリック処理を持たず既定 `type="button"`（`disabled` にしない）。`<form>` は使わない。
+//! - フック: `drop_class_attr` が `class` を除去するため `data-blocks-settings-api-key-created-*` で渡す（素の `div` はクラス）。
 //!
-//! `card` / `callout` / `clipboard` / `input-group` / `field` / `input` /
-//! `button` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成）**: R0241。単一キーを 1 個の
-//!   [`fandhe_frontend_pre_styled_ui::clipboard`] で提示する。実アプリへ
-//!   組み込めばコピー操作が機能する。
-//! - **B（複数キー行表示）**: R0242。3 個のキーを行ごとに `field::root` +
-//!   `input_group::root` + `input::input`（`readonly`）+
-//!   `input_group::addon`（`InlineEnd`）+ `input_group::button` で行表示
-//!   する（`hero_install_command` の版 B と同じ構成）。コピー状態は持たず、
-//!   コピーボタンは `disabled: true` で押下不能を明示する（下記「Demo 内の
-//!   `clipboard` root は 1 個に限る」節参照）。
-//!
-//! # Demo 内の `clipboard` root は 1 個に限る（1 root : 1 状態機械契約、
-//! レビュー指摘対応 P1、イシュー #2982 codex 指摘）
-//!
-//! `fandhe-frontend-wasm-full` の `headless_clipboard` 配線は「1 root : 1
-//! 状態機械契約」という簡略化を持ち、`data-copied` と indicator の反映を
-//! `Runtime::mount`/`hydrate` に渡されたマウントルート配下の**全**
-//! `clipboard` パーツへ及ぼす（`crates/wasm-full/src/headless_clipboard.rs`
-//! モジュール doc 同名節）。当初は版 B の 3 行もそれぞれ `clipboard` root に
-//! していたため、この Demo を 1 回でマウントすると 1 つのキーをコピーした
-//! だけで他のキーまで「コピーしました」表示に連動した。そこで `clipboard`
-//! root は版 A の 1 個だけとし、版 B の各行は `clipboard` scope の外側の
-//! `input_group::button` を `disabled: true` で置く（`hero_install_command`
-//! の版 B〔addon ボタンを `clipboard` scope の外側へ置き `disabled: true`
-//! にする〕と同じ判断）。版 B は複数キーの行レイアウト見本であり、実アプリで
-//! 行ごとにコピーさせる場合は版 A の `clipboard` を行ごとに別々のマウント
-//! ルートへ置いて個別に `mount`/`hydrate` する。`headless_clipboard` 自体の
-//! 「1 root : 1 状態機械契約」を変更する提案は本 block のスコープ外である
-//! （cross-cutting な変更は個別 Issue で評価する）。
-//!
-//! # コピー配線の範囲（A は実アプリで機能する・B は機能しない）
-//!
-//! 版 A のキー値は [`fandhe_frontend_pre_styled_ui::clipboard`] の
-//! `root`/`control`/`input`/`trigger` を組み合わせているため、
-//! `headless_clipboard` 配線が `mount`/`hydrate` 時に自動で
-//! `navigator.clipboard.writeText` を配線する。無 JS の docs サイト自体では
-//! 他の全部品と同じく静的表示に留まる（`site/primitives/clipboard.md` が
-//! 明記する既存の site 全体の制約）。`clipboard::root` は `copied: false`
-//! （idle）で初期化する。版 B のキー値は `readonly` の入力欄であり、選択して
-//! 手動でコピーできる。
-//!
-//! # `<form>` を使わない・完了ボタンは静的表示
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。「完了」
-//! ボタン（[`fandhe_frontend_pre_styled_ui::button::button`]）は遷移先・
-//! クリック処理を持たない合成例のボタンであり、既定の `type="button"` の
-//! まま用いる（`disabled` にはしない。`profile_detail_datalist` の操作
-//! ボタンと同型の扱い）。
+//! # Demo 内の `clipboard` root は 1 個に限る
+//! `wasm-full` の `headless_clipboard` は 1 root : 1 状態機械契約で、`data-copied` と indicator をマウントルート
+//! 配下の全 `clipboard` パーツへ及ぼす。版 B の各行を root にすると 1 キーのコピーで他の行も連動するため、root は
+//! 版 A の 1 個だけにし、版 B は scope 外のボタンを `disabled: true` にする。実アプリで行ごとにコピーさせる場合は、
+//! 版 A の `clipboard` を行ごとに別々のマウントルートへ置き、個別に `mount`/`hydrate` する。契約変更は本 block のスコープ外。
 //!
 //! # ダミー値は明白な架空パターン
-//!
-//! キー値は `fd_demo_` 接頭辞 + 規則的な 16 進風の並びとし、実在サービスの
-//! シークレット形式（`sk_live_`/`ghp_`/`AKIA`/`xoxb` 等）を模さない。
-//! gitleaks・GitHub push protection の誤検知を避けつつ、値自体が架空である
-//! ことを一目で示す（`crates/pre-styled-ui/src/clipboard.rs` モジュール doc
-//! 「セキュリティ不変条件」節: コピー対象値は機微情報を含みうるため CSS・
-//! ログへは出力しない、という headless 層の既存不変条件を継承するのみで、
-//! 本 block 自身はダミー文字列を扱う）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `card::root`/`callout::root`/`clipboard::root`/`field::root`/
-//! `input_group::root`/`input::input`/
-//! `button::button` はいずれも `drop_class_attr` により呼び出し側 `attrs`
-//! の `class` を黙って除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-settings-api-key-created-*` 属性で渡す。素の `div` は
-//! `class` がそのまま効くため `.blocks-settings-api-key-created-*` クラス
-//! セレクタを使う（`hero_install_command` と同型の判断）。
+//! キー値は `fd_demo_` + 規則的な 16 進風で、`sk_live_`/`ghp_`/`AKIA`/`xoxb` 等の実在形式を模さない（誤検知回避）。
+//! pre-styled-ui の `clipboard` モジュール doc「セキュリティ不変条件」を継承し、コピー対象値を CSS・ログへ出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -392,8 +327,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("--fandhe-space-"));
     }
 
-    /// レビュー指摘対応（P1、イシュー #2982 codex 指摘）の回帰テスト:
-    /// Demo 内の `clipboard` root は版 A の 1 個だけで、版 B の 3 行の
+    /// 回帰テスト: Demo 内の `clipboard` root は版 A の 1 個だけで、版 B の 3 行の
     /// コピーボタンは `disabled` であること（1 root : 1 状態機械契約による
     /// 表示連動を避ける）。
     #[test]

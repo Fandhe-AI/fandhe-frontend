@@ -1,68 +1,21 @@
-//! `profile-header-follow` block（イシュー #2939。Application / Profile
-//! カテゴリ、[`super::profile_detail_datalist`] に続く 2 件目）。
-//! アバター・氏名・認証バッジ・所属・自己紹介・フォロワー数を束ねる
-//! プロフィール見出しと、フォロー操作ボタン群を合成する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには Issue 本文のレイアウト仕様のみを
-//! 根拠とする（`list-title-meta`〔イシュー #2925〕と同じ扱い）。
+//! `profile-header-follow` block（Application / Profile）。アバター・氏名・認証バッジ・所属・自己紹介・
+//! フォロワー数を束ねるプロフィール見出しと、フォロー操作ボタン群を合成する。
+//! 根拠は Issue 本文のレイアウト仕様のみ（`_/blocks-intake/` の対応ファイルは未配置）。
 //!
-//! # 使用部品
-//!
-//! `avatar` / `badge` / `heading` / `text` / `button` / `stat` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! - 部品: `avatar`/`badge`/`heading`/`text`/`button`/`stat` の 6 部品（[`BLOCK`] の `parts` に一致させる
+//!   契約。`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は足さない。
+//! - 狭幅は縦積み・広幅は横並び: [`LAYOUT_CSS`] のヘッダーは既定でアバター・本文・操作群を縦積みにし、
+//!   `@media (min-width: 40rem)`（主流ブレークポイント）から `grid-template-areas` で横並びへ切り替える。
+//! - フック: `avatar::root`/`heading`/`text`/`badge`/`button`/`stat::root` は呼び出し側 `class` を除去するため
+//!   `data-blocks-profile-header-follow-*` で渡す。素の `<div>` のラッパーは `class` を使う。
+//! - `<form>` を使わず送信処理を持たない（ボタンは既定 `type="button"`）。`id`/`aria-controls`/
+//!   `aria-labelledby` を出力しないため、2 インスタンスを並べても重複・宙に浮いた参照は生じない。
+//! - `text` は styled パート関数とノード生成関数が同名のため、前者を `styled_text` へ別名 import する。
+//! - ダミー素材は `dummy_assets`（架空の氏名・数値・同梱 SVG。外部 URL・`data:` は不使用）。
 //!
 //! # 2 インスタンス（アバター位置の左右反転）
 //!
-//! Demo は `avatar-start`（アバター左・既定の縦積み → 横並び）と
-//! `avatar-end`（アバター右）の 2 インスタンスを並記する。両者とも
-//! フォロー状態は「未フォロー」で固定する（状態違いを混ぜるとレイアウト
-//! 差分の比較が読み取りにくくなるため）。
-//!
-//! # 狭幅では縦積み・広幅で横並び（`@media (min-width: 40rem)`）
-//!
-//! [`LAYOUT_CSS`] のヘッダーラッパーは既定でアバター・本文・操作群を
-//! 縦積みにし、`min-width: 40rem`（本リポの主流ブレークポイント）から
-//! `grid-template-areas` でアバター・本文を横並びへ切り替える。
-//! `avatar-end` インスタンスはアバターを右列へ配置する。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::avatar::root`]・
-//! [`fandhe_frontend_pre_styled_ui::heading::heading`]・
-//! [`fandhe_frontend_pre_styled_ui::text::text`]・
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::stat::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは
-//! `data-blocks-profile-header-follow-*` 属性で渡す
-//! （`list_narrow_activity`/`profile_detail_datalist` と同型の判断）。
-//! レイアウト用ラッパー（見出し行・本文・操作群）は素の `<div>` のため
-//! `class="blocks-profile-header-follow-*"` を使う。
-//!
-//! # `<form>` を使わない・`id` 属性を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。2 インスタンスを
-//! 同一ページへ並べるが `id`/`aria-controls`/`aria-labelledby` を一切出力
-//! しないため重複・宙に浮いた参照は発生しない。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、`list_narrow_activity` と同じく前者を `styled_text` へ
-//! 別名 import する。
-//!
-//! # ダミー素材について
-//!
-//! 氏名・役職・社名は `crate::blocks::dummy_assets`（架空セット）を使う。
-//! フォロワー数・フォロー中の数値は架空の固定値とし、実在の人物・企業・
-//! PII は含まない。アバター画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
+//! `avatar-start`（左）と `avatar-end`（右）を並記する。比較しやすいよう両者とも「未フォロー」で固定する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -348,8 +301,7 @@ mod tests {
         assert!(LAYOUT_CSS.contains("avatar-end"));
     }
 
-    /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

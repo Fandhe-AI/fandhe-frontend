@@ -1,89 +1,23 @@
-//! `settings-api-keys-table` block（イシュー #2983。Application / Settings
-//! カテゴリの block で、`settings_billing_overview` 等と同じく
-//! `settings/mod.rs` の `blocks()` へ登録する、
-//! `docs/design/docs-site-blocks-section.md` §18 参照）。API キー一覧テーブル（名前・伏せ字の値・権限・作成日・
-//! 最終使用日・失効操作）+ 作成ダイアログ + 失効確認ダイアログを併記する
-//! 合成例。
-//!
+//! `settings-api-keys-table` block（Application / Settings。`docs/design/docs-site-blocks-section.md` §18）。API キー一覧テーブルと作成・失効確認ダイアログの合成例。
+//! R0232 が主参照・代表構成、R0233 が作成ダイアログのみ・失効なし（差分は `site/blocks/settings-api-keys-table.md` の「原案差分メモ」節）。取り込むのは
+//! Issue 本文のレイアウト仕様のみで、文言・配色・アイコンは独自に書く。
 //! # 使用部品
+//! `table`/`badge`/`button`/`dialog`/`field`/`input`/`native_select`/`segment_group`/`heading` の 9 部品（[`BLOCK`] の `parts`）。
+//! `native_select` の Demo 出力上の scope 文字列は `select`。見出しは `heading::heading`（一覧は H2、補助は H3）。素の `el("h2"/"h3")` は `with_heading_anchors` が収集し右目次へ混入する。
 //!
-//! `table` / `badge` / `button` / `dialog` / `field` / `input` /
-//! `native_select`（実体は `field` の `select` パート、下記「native_select
-//! と field の関係」節参照）/ `segment_group` / `heading` の 9 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。見出しは pre-styled-ui
-//! `heading::heading`（一覧見出し「API キー」は `HeadingLevel::H2`、各
-//! パネル補助見出しは `HeadingLevel::H3`）で組み立てる（Bugbot 指摘
-//! PRRT_kwDOTarxgc6nYVEr 対応・`auth_split_photo_testimonial.rs` と同型の
-//! 判断: 素の `el("h2"/"h3", ...)` は `data-scope` 祖先を持たないため
-//! `crate::layout::with_heading_anchors` の収集対象になり、Demo 見出しが
-//! ページ右目次〔`.docs-toc`〕へ混入していた。`heading` は
-//! `data-scope="heading"` を持つため同関数の「`data-scope` を持つ要素の
-//! 部分木は収集除外」規則に構造的に乗る。一覧パネル内で h3「一覧」が
-//! h2「API キー」より先に出ていた見出し階層逆転は本対応とは別件で、
-//! `list_panel` 側で見出しの出現順を入れ替えて是正した（codex 指摘
-//! PRRT_kwDOTarxgc6nYvWS 対応、詳細は `list_panel` の doc 参照）。
+//! # 3 パネルを静的併記する
+//! docs は JS ハイドレーションを行わないため、一覧・作成・失効確認の 3 パネルを縦に並べ、ダイアログ 2 件は「既に開いた」初期状態のみ描く。
+//! `dialog::trigger`/`close_trigger` は無 JS で意味を持たないため置かない。`aria-modal` は `false`（外側の見出し・コードを支援技術が無視しないよう）。
+//! 失効確認は破壊的操作のため `DialogRole::Alertdialog`（`description` に対象キー名）、作成は `Dialog`。
+//! `<form>` は出力せず全ボタンは既定 `type="button"`。実処理を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
-//! # native_select と field の関係
+//! # 伏せ字の値は架空
+//! `el("code", ...)` の値は架空の接頭辞 + `•` 5 個 + 末尾 4 桁で、`sk-`/`ghp_`/`AKIA` 等の実形式を模さない。
 //!
-//! [`fandhe_frontend_pre_styled_ui::native_select::native_select`] は内部で
-//! `data-scope="field" data-part="select"` を出力する（`field` anatomy の
-//! 1 パートを styled 化したもの）ため、テーマページの掲載先は `/themes/
-//! native-select/` だが、Demo 出力上の scope 文字列は `select` として現れる
-//! （ユニットテスト `demo_composes_expected_parts` 参照）。
-//!
-//! # 3 パネルを静的併記する（無 JS のため開閉トリガーを置かない）
-//!
-//! docs サイトは JS ハイドレーションを行わない設計のため、一覧・作成
-//! ダイアログ・失効確認ダイアログの 3 パネルを縦に並べ、ダイアログ 2 件は
-//! いずれも「既に開いた静的な初期状態」のみを描く
-//! （`contact_dialog_form.rs`/`game_ui_modal.rs` と同型の設計判断）。
-//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`]/`close_trigger` は
-//! 無 JS 下では開閉を切り替えられず表示上の意味を持たないため置かない。
-//! `aria-modal` はいずれも `false` にする（静的デモは閉じる機構を持たず、
-//! ダイアログの外側に見出し・コードがあるため、支援技術が外側を無視
-//! しないよう表示の実態に合わせる、`contact_dialog_form.rs` と同じ判断）。
-//!
-//! # 失効確認ダイアログは `role="alertdialog"`
-//!
-//! 破壊的操作（失効）の確認であるため `DialogRole::Alertdialog` を使う
-//! （`description` に対象キー名を含める）。作成ダイアログは通常の
-//! `DialogRole::Dialog`。
-//!
-//! # `<form>` を使わない・送信先を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。全ボタンは `button::button` の既定 `type="button"` のまま
-//! 用いる。作成・失効の実処理（送信先・検証・永続化）は一切持たない静的な
-//! 合成例である（`docs/policy/intentional-non-adoption.md` §3.25、UI
-//! コンポーネント層はアプリケーションロジックを内包しない）。
-//!
-//! # 伏せ字の値は架空・実クレデンシャル形式を模さない
-//!
-//! `el("code", ...)` で示す値は架空の接頭辞 + `•` 5 個 + 末尾 4 桁の
-//! 架空文字列であり、実在サービスのキー形式（`sk-`/`ghp_`/`AKIA` 等）を
-//! 模倣しない（ユニットテスト `masked_key_does_not_look_like_a_real_credential`
-//! で回帰を固定する）。
-//!
-//! # 狭幅では副次列を隠す（操作列は隠さない）
-//!
-//! `作成日`/`最終使用` の 2 列は `data-blocks-settings-api-keys-table-secondary`
-//! を持つ `th`/`td` にのみ適用される `@container
-//! blocks-settings-api-keys-table (max-width: 47.99rem)` の `display: none` で
-//! 狭幅時に隠す。判定対象はビューポートではなく Demo 枠内のレイアウトルート
-//! （`container-type: inline-size`）の幅であり、ビューポートが広くても Demo 枠
-//! が狭ければ隠れる（`action_panel_inline.rs`・`navbar_two_row.rs` と同型）。`名前`/`キー`/`権限`/`操作` の 4 列は
-//! 常に到達可能なまま残す（`page_heading_avatar.rs`「狭幅では操作列を
-//! 折り返す（非表示にはしない）」節と同じ判断軸: 操作到達性を優先する）。
-//!
-//! # 参照について
-//!
-//! `_/blocks-intake/` の対応表 ID R0232（主参照・代表構成）・R0233（作成
-//! ダイアログのみ・失効なし）の対応ファイルは、本イシュー着手時点で本
-//! worktree に存在しないため参照ファイルは未閲覧（`page_heading_avatar.rs`
-//! と同じ扱い）。取り込むのはイシュー本文のレイアウト仕様（一覧 + 作成
-//! ダイアログ + 失効確認ダイアログの構成）のみであり、文言・配色・
-//! アイコンは独自に書く。R0232/R0233 の差分は `site/blocks/
-//! settings-api-keys-table.md` の「原案差分メモ」節に記す。
+//! # 狭幅では副次列を隠す
+//! `作成日`/`最終使用` の列（`data-blocks-settings-api-keys-table-secondary`）は
+//! `@container blocks-settings-api-keys-table (max-width: 47.99rem)` の `display: none` で隠す。
+//! 判定は Demo 枠のレイアウトルート（`container-type: inline-size`）の幅。`名前`/`キー`/`権限`/`操作` は常に残す。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -756,7 +690,7 @@ mod tests {
         );
     }
 
-    /// Bugbot 指摘 PRRT_kwDOTarxgc6nYVEr の回帰ガード: 素の `<h2>`/`<h3>` は
+    /// 回帰ガード: 素の `<h2>`/`<h3>` は
     /// `crate::layout::with_heading_anchors` の収集対象になり、ページ右目次
     /// （`.docs-toc`）へ Demo 見出しが混入する。`heading` 部品の
     /// `data-scope="heading"` により当該部分木が収集除外されることを、
@@ -808,8 +742,7 @@ mod tests {
 
     #[test]
     fn secondary_columns_are_hidden_only_on_narrow_width_and_action_column_is_not() {
-        // ビューポートではなく Demo 枠内のレイアウトルート幅で判定する
-        // （Bugbot 指摘 PRRT_kwDOTarxgc6nZ1hI の回帰ガード）。
+        // ビューポートではなく Demo 枠内のレイアウトルート幅で判定する。
         assert!(!LAYOUT_CSS.contains("@media"));
         assert!(LAYOUT_CSS.contains("container-type: inline-size;"));
         assert!(LAYOUT_CSS.contains("container-name: blocks-settings-api-keys-table;"));
@@ -853,7 +786,7 @@ mod tests {
         assert!(html.contains("失効済み"));
     }
 
-    /// codex 指摘 PRRT_kwDOTarxgc6nYvWS の回帰ガード: 一覧パネルの
+    /// 回帰ガード: 一覧パネルの
     /// h2「API キー」が h3「一覧」より先に出現すること（見出し階層逆転の
     /// 再発防止）。
     #[test]
@@ -869,7 +802,7 @@ mod tests {
         );
     }
 
-    /// cursor Bugbot 指摘 PRRT_kwDOTarxgc6nYykE の回帰ガード: 「権限」
+    /// 回帰ガード: 「権限」
     /// segment group の item 系パーツが disabled になっており、無 JS で
     /// 隠しラジオをクリックしても選択状態が変化しない（＝視覚的
     /// インジケータとの desync が起きない）ことを固定する。
@@ -890,7 +823,7 @@ mod tests {
         );
     }
 
-    /// codex 指摘 PRRT_kwDOTarxgc6nZBJh の回帰ガード: 「権限」segment
+    /// 回帰ガード: 「権限」segment
     /// group の root（`role="radiogroup"`）自体にも `aria-disabled`/
     /// `data-disabled` が反映されていること（item 系のみでは支援技術が
     /// root の role しか読まず無効化状態が伝わらない）。
@@ -912,7 +845,7 @@ mod tests {
         );
     }
 
-    /// cursor Bugbot 指摘 PRRT_kwDOTarxgc6nZBwS の回帰ガード: disabled に
+    /// 回帰ガード: disabled に
     /// した「権限」segment group の item 系パーツが薄く見えないよう、
     /// `LAYOUT_CSS` が `form_layout_property_panel.rs` と同型の不透明度
     /// 中和セレクタ（`opacity: 1`）を持つこと。
@@ -926,7 +859,7 @@ mod tests {
         );
     }
 
-    /// codex 指摘 PRRT_kwDOTarxgc6nZQ9L の回帰ガード: root へも
+    /// 回帰ガード: root へも
     /// `data-disabled` を反映させた結果 pre-styled-ui 既定 CSS の
     /// `opacity: 0.5` が root 自身に適用されるようになったため、
     /// `LAYOUT_CSS` は root の `[data-disabled]` に対しても

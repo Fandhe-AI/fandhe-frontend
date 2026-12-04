@@ -1,86 +1,21 @@
-//! `profile-detail-datalist` block（イシュー #2937。Application / Profile
-//! カテゴリ）。上段のアバター・氏名・役職・操作ボタン群と、
-//! 下段の連絡先・経歴の定義リストを合成する。主参照 R0219（代表構成）を
-//! 軸に、R0221（操作 4 個 + 横並び定義リスト）を集約する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`list-title-meta`〔イシュー #2925〕と同じ扱い）。
+//! `profile-detail-datalist` block（Application / Profile）。アバター・氏名・役職・操作ボタン群と、
+//! 連絡先・経歴の定義リストを合成する。主参照 R0219（代表構成）に R0221（操作 4 個 + 横並び）を集約する。
+//! 部品は `avatar`/`heading`/`text`/`button`/`data-list`/`badge`/`icon` の 7 つ（[`BLOCK`] の `parts` と一致させる契約）。
 //!
-//! # 使用部品
-//!
-//! `avatar` / `heading` / `text` / `button` / `data-list` / `badge` /
-//! `icon` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
-//!
-//! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成）**: R0219。操作ボタン 2 個（通話・メッセージ）+
-//!   縦積み（[`fandhe_frontend_pre_styled_ui::data_list::DataListOrientation::Vertical`]）
-//!   の定義リスト 2 セクション（連絡先・経歴）
-//! - **B（操作 4 個 + 横並び定義リスト）**: R0221。操作ボタン 4 個
-//!   （通話・メッセージ・予定を追加・共有）+ 横並び
-//!   （[`fandhe_frontend_pre_styled_ui::data_list::DataListOrientation::Horizontal`]）
-//!   の定義リスト 1 本に統合
-//!
-//! # 区切り線・狭幅の縦積みは block 側 CSS が描く理由
-//!
-//! [`fandhe_frontend_pre_styled_ui::data_list`] は `divideY`
-//! （区切り線ユーティリティ）を意図的に非採用としている（同モジュール doc
-//! 「意図的に追随しない点」節）。本 block は版 B の横並び定義リストへ行間
-//! 罫線を求めるため、[`LAYOUT_CSS`] 側で `data-blocks-profile-detail-
-//! datalist-list` 配下の `[data-part="item"]` へ罫線を宣言する
-//! （`description_list_horizontal` と同型の判断）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::avatar::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-profile-detail-datalist-*`）。レイアウト用ラッパー
-//! （見出し行・操作群・セクション）は素の `<div>` のため
-//! `class="blocks-profile-detail-datalist-*"` を使う
-//! （`description_list_horizontal` と同型の判断）。
-//!
-//! # 狭い幅では操作ボタン群を折り返し・横並びリストを縦積みにする（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`description_list_horizontal` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-profile-detail-datalist-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `36rem` 未満のとき操作群の
-//! `margin-inline-start: auto` を解除して下段へ折り返し、版 B の横並び
-//! リストの `item`/`item-label` を詳細度 0,3,0 の上書きで縦積みへ切り替える。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
+//! - 版 A（R0219）: 操作 2 個（通話・メッセージ）+ 縦積みの定義リスト 2 セクション（連絡先・経歴）。
+//!   版 B（R0221）: 操作 4 個（通話・メッセージ・予定を追加・共有）+ 横並びの定義リスト 1 本。
+//! - 罫線: `data_list` は `divideY` を意図的に非採用のため、版 B の行間罫線は [`LAYOUT_CSS`] が
+//!   `[data-part="item"]` へ宣言する（`description_list_horizontal` と同型）。
+//! - フック: `avatar::root`・`button::button`・`data_list::root` は呼び出し側 `class` を除去するため
+//!   `data-blocks-profile-detail-datalist-*` で渡す。素の `<div>` のラッパーは `class` を使う。
+//! - 狭幅: `.blocks-profile-detail-datalist-stack` の `container-type: inline-size` と `@container` で、
+//!   幅 `36rem` 未満のとき操作群の `margin-inline-start: auto` を解除し、版 B の `item`/`item-label` を詳細度 0,3,0 の上書きで縦積みにする。
+//! - `<form>` を使わず送信処理を持たない（ボタンは既定 `type="button"`）。アバターは `<img alt>` が氏名を担う。
+//! - ダミー素材は `dummy_assets`（架空の氏名・`example.com`・架空電話番号・同梱 SVG。外部 URL・`data:` は不使用）。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! `icon::icon` + `el("path", ...)` による線画（`stroke="currentColor"`,
-//! `fill="none"`）のみで構成する（`contact_image_info` と同型の判断）。
-//! 各操作ボタンはアイコンとテキストラベルを併記するため、アイコン自体は
-//! 装飾用途（`IconProps::default()` の `label: None` → `aria-hidden`）とし、
-//! アクセシブルネームはボタンの可視テキストが担う。
-//!
-//! # アバターの `alt` が氏名を担う
-//!
-//! [`fandhe_frontend_headless_ui::avatar::image`] は `<img>` として
-//! `alt` 属性を出力するため、`role="img"`/`aria-label` の追加供給は不要
-//! （`ImageStatus::Loaded` のとき画像が可視、`fallback` は不可視になる）。
-//!
-//! # ダミー素材について
-//!
-//! 氏名・役職・社名は `crate::blocks::dummy_assets`（架空セット）を使う。
-//! メールアドレスは `example.com` ドメイン、電話番号は架空パターンとし、
-//! 実在の人物・企業・PII は含まない。アバター画像はビルド時生成の同梱
-//! SVG（[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・`data:` URI は
-//! 使わない）。
+//! `icon::icon` + `el("path", ...)` の線画（`stroke="currentColor"`, `fill="none"`）。可視ラベル併記のため装飾（`aria-hidden`）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

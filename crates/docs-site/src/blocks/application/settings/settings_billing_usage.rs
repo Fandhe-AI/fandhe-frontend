@@ -1,92 +1,22 @@
-//! `settings-billing-usage` block（イシュー #2985。Application / Settings
-//! カテゴリ）。現在プランの定義リスト → 使用量・残席数の
-//! 進捗バー → 支払方法と請求詳細を縦に積んだ版（A）と、残席数 + 請求履歴
-//! テーブルを添えた版（B）を並記する。主参照は対応表 ID R0239（代表構成）と
-//! R0238（残席数 + 請求履歴テーブル）。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`profile-detail-datalist`〔#2937〕と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `data-list` / `progress` / `badge` / `button` / `card` / `table` /
-//! `toggle-tip` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `settings-billing-usage` block（Application / Settings）。現在プラン・使用量・残席数・支払方法・請求詳細を示す版 A と、残席数 +
+//! 請求履歴テーブルの版 B を並記する。部品は `data-list`/`progress`/`badge`/`button`/`card`/`table`/`toggle-tip` の 7 つ（[`BLOCK`] の `parts` と一致）。
 //!
 //! # 2 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成）**: R0239。現在プラン（`data-list` 横並び + バッジ）→
-//!   使用量（`progress` 3 本 + toggle tip 補足）→ 支払方法と請求詳細
-//!   （`data-list` 縦積み）の 3 `card` を縦に積む
-//! - **B（残席数 + 請求履歴テーブル）**: R0238。残席数の `progress` 1 本を
-//!   持つ `card` + 請求履歴の `table` の 2 ブロックで構成する
+//! - **A（R0239）**: 現在プラン → 使用量（`progress` 3 本 + toggle tip）→ 支払方法・請求詳細の 3 `card` 縦積み。`[data-variant="a"] > .blocks-settings-billing-usage-cards` で常時 1 列。
+//! - **B（R0238）**: 残席数 `progress` 1 本の `card` + 請求履歴 `table`。`.blocks-settings-billing-usage-stack` の `container-type: inline-size` と `@container` で広幅 2 列 → 狭幅 1 列。
 //!
 //! # 警告色の進捗バー（しきい値 [`WARN_THRESHOLD`]）
+//! 消費率が [`WARN_THRESHOLD`]（80%）以上の `progress` は `ColorPalette::Warning`、未満は既定の `Accent` を使う。
 //!
-//! 上限に近い使用量を視覚的に示すため、消費率が [`WARN_THRESHOLD`]（80%）
-//! 以上の `progress` は [`fandhe_frontend_pre_styled_ui::recipe::ColorPalette::Warning`]
-//! を、それ未満は既定の `Accent` を使う（`feature_tabs_panel.rs` の
-//! `trigger_with_progress` と同じ `Progress::new` + styled `root`/`range`
-//! の組み方を踏襲）。
-//!
-//! # `aria-label` の明示（Codex P1 是正の踏襲）
-//!
-//! [`fandhe_frontend_pre_styled_ui::progress::root`] は
-//! `aria-labelledby` を自動配線しないため、`marketing/feature/feature_tabs_panel.rs`
-//! の是正と同じく呼び出し側で `aria-label` を明示する（無地の
-//! `role="progressbar"` だけでは支援技術から進捗の意味が読めないため）。
+//! # `aria-label` の明示
+//! `progress::root` は `aria-labelledby` を自動配線しないため、呼び出し側で `aria-label` を明示する（`role="progressbar"` だけでは意味が読めない）。
 //!
 //! # toggle tip は `OpenState::Open` 固定・`disabled` トリガー
+//! headless 層の `positioner`/`content` は `Closed` で `hidden` を付けるため、無 JS の静的 Demo で常時可視にするには `Open` 固定が要る。
+//! `trigger` は `disabled: true`（`aria-controls`/`aria-expanded` は disabled でも出力される）。[`LAYOUT_CSS`] は positioner を `position: static` へ中和する。
 //!
-//! 使用量カードの見出し横に補足（集計更新タイミング）を添える toggle tip
-//! は、`marketing/pricing/pricing_tiers_extra_row.rs` の `feature_note` と
-//! 異なり `OpenState::Open` 固定とする（headless 層の `positioner`/`content`
-//! は `Closed` のとき `hidden` を付与するため、無 JS 静的 Demo で常時可視の
-//! 補足文にするには `Open` 固定が必要）。開閉操作自体は無 JS では意味を
-//! 持たないため `trigger` は `disabled: true` で無効化する
-//! （`aria-controls`/`aria-expanded` は disabled でも出力される、
-//! headless 層の契約どおり）。[`LAYOUT_CSS`] は positioner を
-//! `position: static` へ中和し、通常のドキュメントフローに乗せる
-//! （`pricing_tiers_extra_row.rs` と同型の判断）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::table::root`]・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-billing-usage-*`）。レイアウト用ラッパー
-//! （素の `<div>`）は `class="blocks-settings-billing-usage-*"` を使う
-//! （`profile_detail_datalist` と同型の判断）。
-//!
-//! # 版 A は常時 1 列・版 B のみ狭幅で 1 列へ切り替え（`@container`）
-//!
-//! `.blocks-settings-billing-usage-cards` は両版で共有するが、版 A
-//! （3 `card` 縦積み、モジュール doc冒頭「2 版と集約元の対応」節参照）は
-//! `[data-variant="a"] > .blocks-settings-billing-usage-cards` の
-//! grid-template-columns 上書きで常時 1 列固定とする。版 B（`card` +
-//! `table` の 2 ブロック）のみ、`@container`（コンテナクエリ）で広幅
-//! 2 列 → 狭幅 1 列へ切り替える。Demo 枠の幅はビューポート幅と一致
-//! しないため `@container` で判定し、[`LAYOUT_CSS`] のラッパー
-//! `.blocks-settings-billing-usage-stack` へ `container-type:
-//! inline-size` を宣言する。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。
-//!
-//! # ダミー素材について
-//!
-//! プラン名・価格は `crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`、
-//! 請求先名は `dummy_assets::COMPANY_NAMES` を使う。金額・日付・件数は
-//! 本ファイル内 `const` の架空値であり、カード番号・請求先住所・メール
-//! アドレス・実在ブランド名は含まない（`pricing_tiers_extra_row.rs` と
-//! 同じ基準）。
+//! - フック: `drop_class_attr` が `class` を除去するため `data-blocks-settings-billing-usage-*` で渡す（素の `<div>` は `class`）。
+//! - `<form>` は使わず送信処理を持たない（ボタンは既定 `type="button"`）。ダミーは `SAMPLE_PRICE_TIERS`・`COMPANY_NAMES` と架空の定数のみ。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

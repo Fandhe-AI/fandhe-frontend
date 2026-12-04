@@ -1,61 +1,23 @@
-//! `settings-event-accordion` block（イシュー #2986。Application / Settings
-//! カテゴリ）。Webhook 配信のイベントログを想定した合成例:
-//! イベント 1 件 = accordion 1 項目とし、見出し行に状態バッジ・種類・
-//! 日時を並べ、展開部にリクエスト/レスポンスのペイロードをタブ風に切り
-//! 替えて表示する。主参照 R0378。`_/blocks-intake/` の対応ファイルは本
-//! イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（[`super::super::profile::profile_detail_datalist`]
-//! と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `accordion` / `code` / `badge` / `heading` / `text` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。新しい UI 部品は追加しない。
+//! `settings-event-accordion` block（Application / Settings）。Webhook 配信のイベントログ。イベント 1 件 = accordion 1 項目で、
+//! 見出し行に状態バッジ・種類・日時、展開部にリクエスト/レスポンスのペイロードをタブ風に表示する。主参照 R0378（対応表 ID のみ記す）。
+//! 部品は `accordion`/`code`/`badge`/`heading`/`text` の 5 つ（[`BLOCK`] の `parts` と一致させる契約）。
 //!
 //! # アコーディオンは全件 open + disabled（原案との差分）
-//!
-//! [`super::super::faq::faq_tabbed_accordion`]・
-//! [`super::super::changelog::changelog_accordion`] と同じ判断で、3 件の
-//! イベントすべてを `OpenState::Open` + `AccordionProps { disabled: true,
-//! .. }` で固定描画する。イシューの「先頭 1 件のみ展開」表示は、無 JS の
-//! docs サイトでは閉じた項目の本文が `hidden` で到達不能になり、かつ
-//! 押しても開かないボタンを残すことになるため採らない（件数を 3 件に
-//! 抑えて全件展開でも読める分量にした）。差分は
-//! `site/blocks/settings-event-accordion.md` の「原案差分メモ」節にも記す。
+//! `faq_tabbed_accordion`/`changelog_accordion` と同じ判断で、3 件すべてを `OpenState::Open` + `AccordionProps { disabled: true, .. }`
+//! で固定描画する。「先頭 1 件のみ展開」は、無 JS の docs では閉じた項目が `hidden` で到達不能になり、開かないボタンも残るため採らない。
+//! 差分は `site/blocks/settings-event-accordion.md` の「原案差分メモ」節にも記す。
 //!
 //! # 実物の `tabs::tabs` は使わない
-//!
-//! [`super::super::faq::faq_tabbed_accordion`]（PR #3268 レビュー是正）と
-//! 同じ理由で、リクエスト/レスポンスの切り替えに実物の `tabs::tabs` を
-//! 使わない。非選択パネルが `hidden` で到達不能になるためである。代わりに
-//! [`static_tab_list`] が `role`/`tabindex`/`<button>` を一切持たない
-//! 非対話な `div` 列で選択状態を装飾として示し（`data-state="active|
-//! inactive"`、`aria-hidden="true"`）、リクエスト・レスポンス両方の
-//! ペイロードを見出し付きで常時可視にする。実物を呼ばない `tabs` は
-//! `Block.parts` に含めない。
-//!
-//! # id の一意性
-//!
-//! accordion の id は
-//! `blocks-settings-event-accordion-{index}-{trigger|content}`、静的タブ
-//! 列の id は `blocks-settings-event-accordion-{index}-tablist` とし、3 件
-//! を通じて重複しない（`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全 block
-//! 横断で検証する）。
+//! 非選択パネルが `hidden` で到達不能になるため、リクエスト/レスポンスの切り替えに使わない。[`static_tab_list`] が
+//! `role`/`tabindex`/`<button>` を持たない非対話な `div` 列で選択状態を装飾として示し（`data-state="active|inactive"`、
+//! `aria-hidden="true"`）、両ペイロードを見出し付きで常時可視にする。実物を呼ばない `tabs` は `Block.parts` に含めない。
 //!
 //! # ダミーデータについて
+//! イベント id（`evt_0001` 等）・`example.com` のエンドポイント・金額はすべて架空で、API キー・署名・トークンを模した文字列は含まない
+//! （`crate::blocks` モジュール doc「セキュリティ不変条件」節。REQ-1 とは独立にペイロード内容自体を無害化する）。
 //!
-//! イベント id（`evt_0001` 等）・エンドポイント（`example.com` ドメイン）・
-//! 金額はすべて架空である。API キー・署名・トークンを模した文字列は
-//! 一切含まない（`crate::blocks` モジュール doc「セキュリティ不変条件」
-//! 節、REQ-1 とは独立にペイロード内容自体を無害化する判断）。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
+//! - id: accordion は `blocks-settings-event-accordion-{index}-{trigger|content}`、静的タブ列は `...-{index}-tablist` とし、
+//!   3 件を通じて重複しない（`blocks_contract.rs` が全 block 横断で検証する）。`<form>` は持たず送信処理も持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -465,7 +427,7 @@ mod tests {
 
     #[test]
     fn layout_css_overrides_inline_code_chip_inside_pre() {
-        // Bugbot Medium 是正: JSON ペイロードの `code` はインライン片用
+        // JSON ペイロードの `code` はインライン片用
         // recipe のままだと複数行が行ごとに分断されたチップとして表示
         // されるため、`data-blocks-settings-event-accordion-code` フック
         // を block 表示へ上書きする CSS が存在することを固定する。

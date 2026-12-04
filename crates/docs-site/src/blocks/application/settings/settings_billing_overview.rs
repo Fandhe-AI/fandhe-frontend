@@ -1,85 +1,23 @@
-//! `settings-billing-overview` block（イシュー #2984。Application / Settings
-//! カテゴリ）。上段の請求関連統計 3 件、中段の現在プラン・
-//! 候補プランのカード 2 枚、下段のサブスクリプション一覧テーブルを合成する。
-//! 主参照 R0240（代表構成）。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記す（`profile-detail-datalist`〔イシュー #2937〕・
-//! `list-title-meta`〔イシュー #2925〕と同じ扱い）。
+//! `settings-billing-overview` block（Application / Settings）。請求関連統計 3 件、現在プラン・候補プランの
+//! カード 2 枚、サブスクリプション一覧テーブルを合成する。主参照 R0240（単一構成。対応表 ID のみ記す）。
 //!
-//! # 使用部品
-//!
-//! `stat` / `card` / `badge` / `button` / `table` / `toggle-tip` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 集約元は R0240 の単一構成
-//!
-//! 他の block（`profile-detail-datalist` 等）が持つ「版 A/B の複数構成」を
-//! 束ねる作りとは異なり、本 block は主参照 R0240 のみを対象とする単一構成
-//! である。
+//! - 部品: `stat`/`card`/`badge`/`button`/`table`/`toggle-tip` の 6 部品（[`BLOCK`] の `parts` と一致させる契約）。
+//! - フック: `card::root`/`stat::root`/`badge`/`button`/`table::root` は `drop_class_attr` で `class` を除去する
+//!   ため `data-blocks-settings-billing-overview-*` で渡す。ラッパー・`card::header`/`body`/`footer`/`title`・
+//!   `stat::label`/`value_text`/`help_text`・`table::row`/`cell` は素の `blocks-settings-billing-overview-*` クラス。
+//! - 強調・狭幅: [`LAYOUT_CSS`] が `[data-blocks-settings-billing-overview-plan-card][data-current]` へ
+//!   `border-color: var(--fandhe-color-accent)` を宣言する。`.blocks-settings-billing-overview-stack` の
+//!   `container-type: inline-size` と `@container` で、幅 `40rem` 未満のとき統計・プランを 1 列にする。
+//!   table は `.blocks-demo` の `overflow-x: auto` に任せる。
+//! - `<form>` を使わず送信処理を持たない（ボタンは既定 `type="button"`）。決済情報・送信先 URL は含めない。
+//! - ダミー素材: `dummy_assets::SAMPLE_PRICE_TIERS`（Starter $9 / Growth $29 / Scale $79。Growth を現在、Scale を候補）。他の値は架空。
 //!
 //! # 現在プランの強調は toggle-tip を `Open` 固定で常時可視にする
-//!
-//! headless 層 `toggle_tip` の `positioner`/`content` は `OpenState::Closed`
-//! のとき `hidden` 存在属性を付与するため（`crates/headless-ui/src/
-//! toggle_tip.rs`）、docs サイトの無 JS 静的 Demo で `Closed` のまま使うと
-//! 補足ヒントを一切閲覧できない（`pricing_tiers_extra_row` の既存判断と
-//! 同型）。本 block は現在プランカードの補足ヒント 1 個だけを持つため、
-//! `OpenState::Open` 固定で常時可視にする（`Closed` 併記による補足文の
-//! 別経路は不要）。`trigger` は `disabled: true`（静的表示のため開閉自体を
-//! 提供しない）。headless 層の `positioner` は既定 `position: absolute` の
-//! ため、`Open` 固定のままだとプラン価格・説明の上へ重なって表示される。
-//! [`LAYOUT_CSS`] で `.blocks-settings-billing-overview-stack
-//! [data-scope="toggle-tip"][data-part="positioner"]` を `position: static`
-//! へ中和し、通常のドキュメントフローへ乗せて重なりを解消する
-//! （`pricing_tiers_extra_row` の既存判断と同型）。このセレクタは block
-//! ルート class で限定する（`blocks.css` は全 block ページ共通で読み込ま
-//! れるため、限定しないと他 block の toggle-tip も `position: static` に
-//! なりオーバーレイ表示が崩れる）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::stat::root`]・
-//! [`fandhe_frontend_pre_styled_ui::badge::badge`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::table::root`] はいずれも `drop_class_attr`
-//! で呼び出し側 `class` を除去してから内部 variant クラスと合成するため、
-//! これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-settings-billing-overview-*`）。レイアウト用ラッパー
-//! （統計・プランのグリッド）・`card::header`/`body`/`footer`/`title`・
-//! `stat::label`/`value_text`/`help_text`・`table::row`/`cell` は素の
-//! `class="blocks-settings-billing-overview-*"` を使う。
-//!
-//! # 現在プランの強調・狭幅の 1 列化は block 側 CSS が描く
-//!
-//! [`LAYOUT_CSS`] の `[data-blocks-settings-billing-overview-plan-card]
-//! [data-current]` へ `border-color: var(--fandhe-color-accent)` を宣言し
-//! 強調する（`pricing_tiers_extra_row` の featured カード強調と同型の
-//! トークン参照）。Demo 枠の幅はビューポート幅と一致しないため、
-//! `@container`（コンテナクエリ）で判定し（`profile_detail_datalist` 等と
-//! 同型のパターン）、`.blocks-settings-billing-overview-stack` へ
-//! `container-type: inline-size` を宣言したうえで、コンテナ幅が `40rem`
-//! 未満のとき統計・プランの各グリッドを 1 列へ切り替える。table は
-//! `.blocks-demo` 側の `overflow-x: auto` に任せ、本 block 固有の CSS は
-//! 持たない。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。操作ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。請求・決済処理、
-//! 送信先 URL、カード番号・請求先住所などの決済情報は一切含めない
-//! （表示は金額・プラン名・請求日のみ、すべて架空）。
-//!
-//! # ダミー素材について
-//!
-//! プラン名・価格は `crate::blocks::dummy_assets::SAMPLE_PRICE_TIERS`
-//! （Starter $9 / Growth $29 / Scale $79）を使い、Growth を現在プラン・
-//! Scale を候補プランとする。統計値（今月の請求額・利用シート数・次回
-//! 請求日）・サブスクリプション一覧の行はすべて本ファイル内の架空値で、
-//! 実在の企業・人物・メールアドレス・クレデンシャル・PII は含まない。
+//! headless 層 `toggle_tip` の `positioner`/`content` は `OpenState::Closed` で `hidden` を付けるため、無 JS の
+//! 静的 Demo では補足ヒントを閲覧できない。ヒントは現在プランカードの 1 個だけなので `Open` 固定にし、
+//! `trigger` は `disabled: true`。`positioner` は既定 `position: absolute` で価格・説明に重なるため、
+//! [`LAYOUT_CSS`] で `.blocks-settings-billing-overview-stack [data-scope="toggle-tip"][data-part="positioner"]`
+//! を `position: static` へ中和する（`blocks.css` は全ページ共通のため、block ルート class で限定する）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
