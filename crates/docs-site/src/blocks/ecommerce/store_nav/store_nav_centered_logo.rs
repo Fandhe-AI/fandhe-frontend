@@ -1,144 +1,24 @@
-//! `store-nav-centered-logo` block（親トラッキング #3093、対応表 ID R1316
-//! を主参照とする合成例。前半 #3094 で骨格・主要領域・Blocks 登録一式を
-//! 仕上げ、本イシュー #3095（後半）で狭幅（メニュー展開時）状態の並記を
-//! 仕上げる）。上部帯を持たない 1 行バーの中央にロゴ、左にカテゴリナビ、
-//! 右に通貨・検索・アカウント・カートを配置するストアナビゲーション。
-//!
-//! # 使用部品
-//!
-//! `navigation-menu` / `link` / `button` / `icon` / `image` / `drawer` の
-//! 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! `drawer` は狭幅インスタンスの並記（下記「狭幅インスタンスの並記」節）
-//! でのみ使う。
-//!
-//! # 静的表示（無 JS、唯一のドロップダウンを常時 open で固定）
-//!
-//! [`super::super::header::header_mega_menu`] と同じ判断軸を踏襲する。
-//! ドロップダウンを持つトップ項目は「レディース」1 件のみとし、
-//! [`OpenState::Open`] で固定する。トリガーは押しても状態が変わらない
-//! no-op になるため `disabled: true`（ネイティブ `disabled` 属性 +
-//! `data-disabled`）にしてフォーカス・クリック不能を明示し、
-//! `disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で
-//! 中和して通常のトリガーと同じ見た目に保つ。残りのトップ項目
-//! （メンズ・ホーム用品）は [`navigation_menu::trigger`] を持たず
-//! [`navigation_menu::item`] + [`navigation_menu::link`] のリンク項目
-//! のみで構成する（閉じたままフォーカス可能だが操作しても何も起きない
-//! trigger を作らないため）。
-//!
-//! # 全幅パネルの配置方法（`position: static` 上書きと包含ブロック）
-//!
-//! [`super::super::header::header_mega_menu`] と同型の判断。
-//! [`fandhe_frontend_pre_styled_ui::navigation_menu`] の recipe は
-//! `root`/`item` に `position: relative` を、`content` に `position:
-//! absolute; top: 100%; left: 0;` を宣言するため、そのままではパネルが
-//! ヘッダー全幅まで広がらない。[`LAYOUT_CSS`] は本 block のスコープ内に
-//! 限定して `root`/`item` の `position` を `static` へ上書きし、
-//! `.blocks-store-nav-centered-logo-bar-wrap`（`position: relative`）を
-//! `content` の包含ブロックへ格上げする（`layout` 自身ではなく
-//! `bar-wrap` を選ぶ理由は `header_mega_menu` と同じ: `layout` はバーの下に
-//! ダミー本文まで含むため、`top: 100%` の基準がずれる）。`content` 自身は
-//! `inset-inline: 0; min-width: 0;` を追加宣言してヘッダー全幅へ広げる。
-//!
+//! `store-nav-centered-logo` block（対応表 ID R1316 を主参照）。上部帯なしの 1 行バーの中央にロゴ、左にカテゴリナビ、右に通貨・検索・アカウント・カートを置き、狭幅（メニュー展開時）状態も並記する。
+//! 使用部品は `navigation-menu` / `link` / `button` / `icon` / `image` / `drawer` の 6 部品で、[`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs`）。`drawer` は [`mobile_preview`] でのみ使う。
+//! 全幅パネル（`header_mega_menu` と同型）: [`LAYOUT_CSS`] が `root`/`item` を `position: static` へ上書きし、`.blocks-store-nav-centered-logo-bar-wrap` を `content` の包含ブロックにして `inset-inline: 0; min-width: 0;` で全幅にする。
+//! # 静的表示（無 JS）
+//! 「レディース」1 件だけを [`OpenState::Open`] で固定する。トリガーは no-op のため `disabled: true`（ネイティブ `disabled` + `data-disabled`）で、`disabled_declarations()` の `opacity: 0.5` は [`LAYOUT_CSS`] で中和する。
+//! 残りのトップ項目は [`navigation_menu::trigger`] を持たず [`navigation_menu::item`] + [`navigation_menu::link`] のみ。通貨・検索・アカウント・カートのボタンも no-op のため `disabled: true`。
 //! # id 接頭辞
-//!
-//! `id`/`aria-controls`/`aria-labelledby` は開いたドロップダウン（幅広・
-//! 狭幅の各インスタンスの「レディース」1 件ずつ）と、狭幅の展開済み
-//! drawer にのみ必要であり、`blocks-store-nav-centered-logo-women-
-//! {trigger|content}`（幅広）・`blocks-store-nav-centered-logo-mobile-
-//! women-{trigger|content}`（狭幅）・`blocks-store-nav-centered-logo-
-//! mobile-drawer`（drawer の `content` 自体）・`blocks-store-nav-centered-
-//! logo-mobile-drawer-title` の固定文字列で一意にする（項目が 1 件のみの
-//! ため `format!` は使わない。`crate::blocks` モジュール doc「HTML 文字列
-//! の直接組み立て禁止」節参照）。
-//!
+//! `id`/`aria-controls`/`aria-labelledby` は固定文字列で一意にする（`blocks-store-nav-centered-logo-{women,mobile-women}-{trigger|content}`・`...-mobile-drawer`・`...-mobile-drawer-title`）。`format!` の添字展開は行わない。
 //! # href の方針
-//!
-//! `href="#"` は使わない（横断テストが禁止する）。パネル項目・中央ロゴは
-//! サイト内に実在する索引ページへの相対パス（`../../`・`../../guides/`・
-//! `../../themes/`・`../../primitives/`・`../../api/`・`../../examples/`）を
-//! 使う（[`super::super::header::header_mega_menu`] と同型の判断）。
-//!
-//! # 狭幅インスタンスの並記（[`mobile_preview`]）
-//!
-//! 無 JS のため開閉するメニューボタンは作れない
-//! （[`super::super::header::header_mega_menu`] モジュール doc「狭幅
-//! インスタンスの並記」節と同じ制約）。本イシューでは、狭幅ビューポート
-//! での見え方を「メニュー展開時」の状態として常時表示する第 2 の
-//! インスタンスを並記する（`@media` によるビューポート幅連動の
-//! `display` 切り替えは一切行わないため、`hidden` 属性も持たない）。
-//! 親トラッキング #3093 の使用部品一覧に `drawer` が含まれ、かつ前半
-//! #3094 のモジュール doc が「後半でドロワーを使って並記を追加する」旨を
-//! 既に宣言していたため、狭幅の展開済みメニューは
-//! [`super::super::header::header_mega_menu`] のような素の `nav`
-//! 直置きではなく [`fandhe_frontend_pre_styled_ui::drawer`] の anatomy
-//! （root/trigger/backdrop/positioner/content/title/close-trigger）で
-//! 組む（[`mobile_drawer`]）。メニューボタン（[`mobile_bar`]）は
-//! [`drawer::trigger`](fandhe_frontend_pre_styled_ui::drawer::trigger) を
-//! 使い、押しても状態が変わらない no-op のため
-//! `disabled: true`（ネイティブ `disabled` 属性 + `data-disabled`）に
-//! する。`trigger` は `state`/`controls` 引数から `aria-haspopup="dialog"`
-//! ・`aria-expanded`・`aria-controls` を自動で出力するため、これらを
-//! 呼び出し側 `attrs` へ重複して渡さない。close-trigger も同じ理由で
-//! `disabled: true` にする。`content` の `modal` 引数は `false` にする
-//! （静的デモは閉じる機構を持たず外側に説明・コード・ナビゲーションが
-//! あるため、表示実態と一致させる。
-//! [`super::super::contact::contact_dialog_form`] と同じ判断）。狭幅の
-//! カテゴリナビは幅広と同じ [`category_nav`] を
-//! [`Orientation::Vertical`] で呼び出す（実際の縦並びは [`LAYOUT_CSS`]
-//! の `flex-direction: column` 上書きが担い、`data-orientation` は SSR
-//! 静的属性のみで視覚は担わない。`nav` ランドマークの `aria-label` は
-//! 幅広側「カテゴリ」と重複しないよう「カテゴリ（狭幅）」にする）。
-//! 命名に `hamburger` の語は使わない（`class`/`data-*` は `menu-toggle`/
-//! `mobile` を使う。[`super::super::header::header_mega_menu`] と同型の
-//! 判断）。
-//!
-//! # `.blocks-demo` のはみ出し対策
-//!
-//! `crate::blocks::stylesheet` の `.blocks-demo` は `overflow-x: auto` を
-//! 持つ（`blocks_stylesheet_declares_demo_frame_overflow` 契約）。幅広時は
-//! 絶対配置パネルがフローに寄与しないため、`.blocks-store-nav-centered-logo-page`
-//! （ダミー本文枠）へ `min-block-size: 30rem` を持たせ、展開済みパネルが
-//! レイアウトボックスの内側に収まるようにする。狭幅
-//! （`@media (max-width: 47.99rem)`）では画像 1 列 + リンク列の実高さが
-//! 固定枠を超えてはみ出し得るレビュー指摘（PR #3472）を踏まえ、`content`
-//! パートを `position: static` へ上書きしてパネルをフロー内に戻す
-//! （固定 `min-block-size` の当て推量に頼らず、実内容の高さぶんだけ
-//! `.blocks-store-nav-centered-logo-page` の手前へ自然に積み増す構造）。
-//!
+//! `href="#"` は使わない（横断テストが禁止する）。パネル項目・中央ロゴはサイト内に実在する索引ページへの相対パスを使う。
+//! # 狭幅インスタンスの並記
+//! 無 JS では開閉するメニューボタンを作れないため、「メニュー展開時」を常時表示する第 2 インスタンスを並記する（`@media` 連動も `hidden` 属性もなし）。展開済みメニュー（[`mobile_drawer`]）は [`fandhe_frontend_pre_styled_ui::drawer`] の anatomy で組む。
+//! メニューボタン（[`mobile_bar`]）の trigger と close-trigger は no-op のため `disabled: true`。trigger が自動出力する `aria-haspopup`・`aria-expanded`・`aria-controls` は `attrs` に重複して渡さない。`content` の `modal` は `false`。
+//! 狭幅のカテゴリナビは [`category_nav`] を [`Orientation::Vertical`] で呼び（縦並びは `flex-direction: column` が担う）、`nav` の `aria-label` は幅広側と重複しない「カテゴリ（狭幅）」。
+//! 命名に `hamburger` の語は使わない（`class`/`data-*` は `menu-toggle`/`mobile` を使う）。
+//! `.blocks-demo`（`overflow-x: auto`）では絶対配置パネルがフローに寄与しないため `.blocks-store-nav-centered-logo-page` に `min-block-size: 30rem` を持たせ、狭幅（`max-width: 47.99rem`）は `content` を `position: static` へ戻す。
 //! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `navigation_menu` のパート関数は呼び出し側 `attrs` の `class` を除去
-//! しないため `.blocks-store-nav-centered-logo-*` の class フックがそのまま
-//! 使える。一方 `button::button`/`button::icon_button`/`link::root`/
-//! `icon::icon`/`image::image` は `drop_class_attr` で `class` を常に除去
-//! する契約のため、これらへのフックは `data-blocks-store-nav-centered-logo-*`
-//! 属性で渡す（`header_mega_menu` と同型の判断）。
-//! [`fandhe_frontend_pre_styled_ui::drawer::root`] も `size` variant クラス
-//! 付与のため呼び出し側 `attrs` の `class` を `drop_class_attr` で常に除去
-//! する契約（`crates/pre-styled-ui/src/drawer.rs` の `root` rustdoc参照）
-//! のため、`.blocks-store-nav-centered-logo-mobile` の class フックは
-//! `drawer::root` の外側に置く `div` ラッパー（[`mobile_preview`]）へ付け、
-//! `drawer::root` 自身へは渡さない。`drawer::trigger`/`backdrop`/
-//! `positioner`/`content`/`title`/`close_trigger`（headless 直の再
-//! エクスポート）は `class` を除去しないため、`content`/`positioner` の
-//! CSS 上書きセレクタは `[data-scope="drawer"][data-part="..."]` 属性
-//! セレクタで書く（[`super::super::contact::contact_dialog_form`] の
-//! dialog 版と同型の判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）は本 block では使わないため衝突しない
-//! （`fandhe_frontend_core::text` のみを import する）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンは既定の `type="button"`（`navigation_menu::trigger`
-//! も `type="button"` 固定）のまま送信先を持たない。通貨・検索・
-//! アカウント・カートは送信先・処理を持たない no-op のため
-//! `disabled: true` にする。
+//! `navigation_menu` のパート関数は `class` を除去しないため class フック。`button::*`/`link::root`/`icon::icon`/`image::image`/`drawer::root` は `drop_class_attr` で除去するため `data-blocks-store-nav-centered-logo-*` 属性で渡す。
+//! `.blocks-store-nav-centered-logo-mobile` は `drawer::root` の外側の `div` へ付け、drawer の `content`/`positioner` の上書きは `[data-scope="drawer"][data-part="..."]` で書く。
+//! # `<form>` を持たない
+//! `<form>` は出力しない（`crate::blocks` モジュール doc の不変条件）。ボタンは既定 `type="button"`（`navigation_menu::trigger` も固定）で送信先を持たない。
 
 use crate::blocks::{dummy_assets, Block, BlockCategory, LayoutCss, Part};
 
@@ -704,7 +584,7 @@ pub const BLOCK: Block = Block {
 /// `.blocks-store-nav-centered-logo-*`、`[data-blocks-store-nav-centered-logo-*]`、
 /// および `.blocks-store-nav-centered-logo-layout` を祖先に持つ
 /// `[data-scope="navigation-menu"]` 系セレクタへの子孫結合子付き上書き
-/// （全幅パネル化、モジュール冒頭 rustdoc「全幅パネルの配置方法」節）
+/// （全幅パネル化、モジュール冒頭 rustdoc）
 /// のみを用い、他 block や部品の素のセレクタへ影響させない。値はすべて
 /// `var(--fandhe-*)` トークンで書き、生の色リテラルは使わない。
 const LAYOUT_CSS: &str = "\

@@ -1,90 +1,21 @@
-//! `reviews-write-form` block（イシュー #3091。親トラッキング #2730 系
-//! 「Blocks 目的別パーツ拡充」の一件）。対応表 ID R0213（主参照・集約元
-//! ともに R0213 の 1 件のみ）を構造の参照元とする合成例。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `reviews-write-form` block。対応表 ID R0213（主参照・集約元とも R0213 の 1 件のみ）を構造の参照元とする合成例。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! 文言・配色・装飾は独自で、見出しを `h3`、評価を既存の rating-group（clip-path 星）に置き換えた（差分は `site/blocks/reviews-write-form.md` の「原案差分メモ」節）。
 //!
-//! # 使用部品
+//! 使用部品は `heading` / `field` / `input` / `textarea` / `rating-group` / `button` の 6 部品で、[`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! 見出しの下に名前・メール・評価・タイトル・本文を縦 1 列に並べ、最後に投稿ボタンを置く（コンテナクエリ・メディアクエリは持たず、狭幅でも常に 1 列）。見出しは `h2` の `## Demo` の下なので [`HeadingLevel::H3`]。
+//! `<form>` もフォーム状態機械も持たない静的な合成例で、ボタンは `button::button`（既定 `type="button"`）のまま送信先・バリデーションを持たない。送信処理は利用者の Rust/JS で実装する（`docs/policy/intentional-non-adoption.md` §3.25）。
 //!
-//! `heading` / `field` / `input` / `textarea` / `rating-group` / `button`
-//! の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! # 評価は `rating-group`（readonly、既定値 4 の静的表示）
 //!
-//! # レイアウト（見出し → 名前 → メール → 評価 → タイトル → 本文 → 投稿）
-//!
-//! 見出しの下に、名前・メールアドレス・評価・タイトル・本文の入力欄を
-//! 縦 1 列に並べ、最後に投稿ボタンを置く。コンテナクエリ・メディアクエリ
-//! は持たず、常に 1 列（狭幅でも列replace が起きない）。
-//!
-//! # `<form>` を持たない・送信処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。ボタンは `button::button`
-//! （既定 `type="button"`）のまま送信先・バリデーションを持たず、実際の
-//! 送信処理は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。
-//!
-//! # 評価は `rating-group`（readonly、既定値 4 の静的表示）で表現する
-//!
-//! 「投稿フォーム」という性質上、本来は評価値を編集できる
-//! `rating-group` が自然だが、本 block は `<form>`/送信処理を持たない
-//! 無 JS の静的合成例であり、`item` は `tabindex` を出力しない仕様で
-//! 実際のクリック・キーボード操作による値変更も配線しない
-//! （`crates/headless-ui/src/rating_group.rs` 参照）。`readonly: false` の
-//! まま `required: true` を付与すると、支援技術へ「操作可能な必須項目」
-//! という実態と異なる状態を伝えてしまう（Codex レビュー指摘、イシュー
-//! #3091 PR）。そのため `reviews_card_grid.rs::rating_row` と同じ
-//! `readonly: true` を使い、`aria-readonly`/`data-readonly` で「値はある
-//! が今は変更できない」という実態どおりの状態を伝えつつ、
-//! `required: true` は維持して投稿フォームとしての意味（評価必須）を保つ
-//! （readonly と required は独立した軸、`RatingGroupProps` doc 参照）。
-//! 既定値は `RatingGroup::new(5, Some(4), true)` で固定する。`disabled` は
-//! 付与しない（`consent_checkbox` 系 block のように誤操作でネイティブ
-//! 状態が変わる要素を持たないため）。
+//! `RatingGroup::new(5, Some(4), true)`、`readonly: true`。クリック・キーボード操作による値変更は配線しない（`item` は `tabindex` を出力しない。`crates/headless-ui/src/rating_group.rs` 参照）ため、
+//! `readonly: false` のまま `required: true` を付けると支援技術へ「操作可能な必須項目」という実態と異なる状態を伝える。`aria-readonly`/`data-readonly` で「値はあるが変更できない」を伝えつつ
+//! `required: true` は維持する（readonly と required は独立した軸、`RatingGroupProps` doc 参照）。`disabled` は付けない。`rating_group::hidden_input` は `name="rating"` で現在値（`"4"`）を保持する。
 //!
 //! # 評価に `field::root` を使わない理由
 //!
-//! `field::label` は `<label for>` を出すが、rating の control は
-//! labelable 要素ではないため dangling 参照になる。評価は
-//! `rating_group::label` で名前を付け、`div` で包んで他フィールドと
-//! 縦並びの見た目を揃える（`contact_centered_form.rs` の
-//! `field::root`/`label` とは別経路で統一する）。
-//!
-//! # hidden input の送信値
-//!
-//! `rating_group::hidden_input` は `name="rating"` で現在値（`"4"`）を
-//! 保持する。`<form>` を持たないため実際の送信経路はないが、利用者が
-//! 本 block を実フォームへ組み込む際にそのまま送信値として使える構造を
-//! 示す。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_core::text`（テキストノード生成関数）のみを使い、
-//! styled `text::text` は使わない（本 block は見出し・ラベル・ボタン文言
-//! のみで `<p>` を必要としないため）。
-//!
-//! # 見出しレベル（`H3`）
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（`contact_centered_form.rs` 等と同型の
-//! 判断）。
-//!
-//! # ダミー素材について
-//!
-//! 名前・メールアドレス・タイトル・本文の placeholder はすべて独自に
-//! 書いた架空の内容であり、実在の企業名・人物・PII・有料アセット名を
-//! 含まない。メールの placeholder は `example.com` 系を使う。
-//!
-//! # 原案差分メモ・スコープ外
-//!
-//! R0213（名前・メール・評価・題名・本文 + 投稿）の構成をそのまま採用
-//! した。見出しを `h3` にし、`<form>`/送信処理を持たず、評価を既存の
-//! rating-group（clip-path 星）へ置き換えた。文言・配色・装飾は参照元
-//! から持ち込まず独自に書いた（詳細は `site/blocks/reviews-write-form.md`
-//! の「原案差分メモ」節参照）。`_/blocks-intake/` の参照ファイルは本
-//! イシュー着手時点で worktree に存在しないため、対応表 ID のみを記して
-//! 実装した。
+//! `field::label` の `<label for>` は labelable でない rating の control を指して dangling 参照になる。`rating_group::label` で名前を付け `div` で包む。`text` は `fandhe_frontend_core::text`（テキストノード生成）のみを使い、
+//! styled `text::text` は使わない。placeholder は独自の架空内容（実在の企業名・人物・PII・有料アセット名を含まない）で、メールは `example.com` 系を使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -317,8 +248,7 @@ pub const BLOCK: Block = Block {
 /// は `rating_field()` のラッパー `div`（label 自体ではなくその親）にのみ
 /// 付与されるため、セレクタは子孫結合子で地続きにする
 /// （`[data-blocks-reviews-write-form-field] [data-scope="rating-group"]...`。
-/// 同一要素への同時付与を要求する書き方は実在要素に一度もマッチしない、
-/// Cursor Bugbot 指摘の是正）。
+/// 同一要素への同時付与を要求する書き方は実在要素にマッチしない）。
 const LAYOUT_CSS: &str = "\
 .blocks-reviews-write-form-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  max-width: 36rem;\n  margin-inline: auto;\n}\n\
 [data-blocks-reviews-write-form-field] [data-scope=\"rating-group\"][data-part=\"label\"] {\n  font-size: var(--fandhe-font-font-size-sm);\n  font-weight: var(--fandhe-font-font-weight-medium);\n  color: var(--fandhe-color-fg);\n  margin-bottom: var(--fandhe-space-2);\n}\n\
@@ -395,9 +325,8 @@ mod tests {
         assert!(html.contains(r#"value="4""#));
         assert!(html.contains(r#"name="rating""#));
         // readonly（操作配線のない静的表示）であることを aria-readonly/
-        // data-readonly の存在で固定する（Codex 指摘の是正: readonly:false
-        // + required:true は「操作可能な必須項目」という実態と異なる状態を
-        // 支援技術へ伝えてしまうため、実態どおり readonly へ揃えた）。
+        // data-readonly の存在で固定する（readonly:false + required:true は
+        // 「操作可能な必須項目」という実態と異なる状態を支援技術へ伝える）。
         assert!(html.contains(r#"aria-readonly="true""#));
         assert!(html.contains("data-readonly"));
     }

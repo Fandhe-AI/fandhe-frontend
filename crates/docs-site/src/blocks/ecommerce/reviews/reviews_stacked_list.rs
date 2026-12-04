@@ -1,78 +1,23 @@
-//! `reviews-stacked-list` block（Ecommerce / Reviews カテゴリの block）。
-//! レビューを区切り線で仕切り縦に並べる一覧の合成例。
+//! `reviews-stacked-list` block（Ecommerce / Reviews）。レビューを区切り線で仕切り縦に並べる一覧の合成例。
 //!
-//! # 使用部品
+//! 使用部品は `heading` / `avatar` / `rating-group` / `text` / `separator` / `input-group` / `input` / `badge` /
+//! `button` / `visually-hidden` の 10 部品で、[`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。
+//! 新しい UI 部品は追加しない。docs サイトは JS ハイドレーションを行わない（CLAUDE.md）ため、3 variant を 1 ページに縦へ併記する。
 //!
-//! `heading` / `avatar` / `rating-group` / `text` / `separator` /
-//! `input-group` / `input` / `badge` / `button` / `visually-hidden` の
-//! 10 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
-//!
-//! # 3 variant 併記（無 JS での静的表示）
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! 3 つの構成を 1 ページに縦へ併記する（`testimonial_split_image.rs` と
-//! 同型）。
-//!
-//! - `three-column`: 視覚的に隠した見出し + 広幅で「投稿者・日付」/
-//!   「星評価」/「タイトル・本文」の 3 列、狭幅で縦積みにする行。
-//! - `author-split`: 視覚的に隠した見出し + アバター付きの行。左に
-//!   アバター・投稿者名・日付、右に星評価・タイトル・本文を置く。
-//! - `search-header`: 中央寄せの可視見出し + 平均評価 + 検索欄を上部に
-//!   持つ行。行には購入者バッジを付ける。
+//! - `three-column`: 隠し見出し + 広幅で「投稿者・日付」/「星評価」/「タイトル・本文」の 3 列、狭幅で縦積み。
+//! - `author-split`: 隠し見出し + アバター付き。左にアバター・投稿者名・日付、右に星評価・タイトル・本文。
+//! - `search-header`: 中央寄せの可視見出し + 平均評価 + 検索欄を上部に持つ行。行に購入者バッジを付ける。
 //!
 //! # 見出しの可視・非可視の使い分け
 //!
-//! `three-column`/`author-split` は一覧の直前に文脈（商品ページ等）がある
-//! 想定のため見出しを `visually_hidden::root` で隠す。`search-header` は
-//! 集計・検索欄を伴う独立した区画のため見出しを可視のまま中央寄せにする
-//! （`card_heading_toolbar.rs` の判断と対称）。
+//! 直前に文脈がある `three-column`/`author-split` は見出しを `visually_hidden::root` で隠し、集計・検索欄を伴う独立区画の `search-header` は可視のまま中央寄せにする（`card_heading_toolbar.rs` と対称）。
 //!
 //! # 星評価は readonly、label id は行ごとに一意化
 //!
-//! `rating_group` は他ユーザーが付けた評価を表す静的表示であり、
-//! `testimonial_split_image.rs::rating` と同型で `readonly: true`。
-//! 1 ページに複数行出現するため label id は `variant` と行番号で一意化する
-//! （[`rating_label_id`]、`blocks_contract.rs` の重複 id・ダングリング aria
-//! 参照検査に適合させる）。
-//!
-//! # 検索欄は `aria-label`、送信処理を持たない
-//!
-//! `card_heading_toolbar.rs` と同型で、`field`/`visually_hidden` を検索欄の
-//! アクセシブル名には使わず `aria-label` で確保する。検索ボタンは
-//! `button::button` の既定 `type="button"` のまま送信先を持たない静的表示
-//! （`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・送信
-//! 処理は UI コンポーネント層の責務外）。
-//!
-//! # アバターは装飾扱い（`alt=""`）
-//!
-//! 隣に投稿者名のテキストが常に出力されるため、アバター画像は装飾画像
-//! として扱う（`testimonial_split_image.rs::instance_author_column` と
-//! 同じ判断）。
-//!
-//! # レスポンシブはコンテナクエリ（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する
-//! （`quickview_image_split.rs`/`promo_sale_products.rs` と同型）。ルート
-//! `.blocks-reviews-stacked-list-stack` へ `container-type: inline-size` を
-//! 宣言し、`40rem` 未満では各行を縦積みにする。
-//!
-//! # `<form>` を持たない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。文言はすべて独自の架空の日本語ダミー（実企業名・実
-//! クレデンシャル・PII を含まない）で、投稿者名・アバターのみ
-//! `crate::blocks::dummy_assets` を使う。
-//!
-//! # 参照について
-//!
-//! 主参照は対応表 ID R1218（広幅で投稿者・評価・本文の 3 列化）。集約元は
-//! R1220（投稿者と本文の左右分離）・R1221（アバター付き）・R0216（中央
-//! 見出し + 平均評価 + 検索欄）。取得手段・ファイル名・出典名・内部識別子は
-//! 記載しない（他 block と同じライセンス上の転記制限）。取り込むのは領域の
-//! 配置と部品構成という構造のみで、文言・配色は独自に書く。参照との差分は
-//! `site/blocks/reviews-stacked-list.md` の「原案差分メモ」節に記載する。
+//! `rating_group` は他ユーザーの評価の静的表示なので `readonly: true`、label id は `variant` と行番号で一意化する（[`rating_label_id`]。`blocks_contract.rs` の重複 id・ダングリング aria 参照検査に適合）。
+//! 検索欄のアクセシブル名は `aria-label`（`field`/`visually_hidden` は使わない）、検索ボタンは既定 `type="button"` のまま送信先を持たない（`docs/policy/intentional-non-adoption.md` §3.25）。アバターは隣に投稿者名が常にあるため `alt=""`。
+//! ルート `.blocks-reviews-stacked-list-stack` の `container-type: inline-size` で `40rem` 未満を縦積みにする。`<form>` は出力しない。文言は架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）で、投稿者名・アバターのみ `crate::blocks::dummy_assets`。
+//! 主参照は対応表 ID R1218、集約元は R1220・R1221・R0216。取得手段・ファイル名・出典名・内部識別子は記載しない（ライセンス上の転記制限）。取り込むのは配置と部品構成のみで、文言・配色は独自。差分は `site/blocks/reviews-stacked-list.md` の「原案差分メモ」節。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -617,8 +562,7 @@ pub const BLOCK: Block = Block {
 
 /// `reviews_stacked_list` 固有のレイアウト規則（`--fandhe-*` トークンの
 /// みを使用）。既定（狭幅）は縦積み、`40rem` 以上でコンテナクエリにより
-/// `three-column`/`author-split` を grid 化する（モジュール doc
-/// 「レスポンシブはコンテナクエリ」節参照）。
+/// `three-column`/`author-split` を grid 化する（モジュール冒頭 doc 参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-reviews-stacked-list-stack {\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 .blocks-reviews-stacked-list-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\

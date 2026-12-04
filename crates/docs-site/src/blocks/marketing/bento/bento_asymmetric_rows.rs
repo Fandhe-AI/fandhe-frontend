@@ -1,108 +1,23 @@
-//! `bento-asymmetric-rows` block（イシュー #2745/#2746。親トラッキング
-//! #2744「Blocks 目的別パーツ拡充ツリー」・Marketing/Bento カテゴリ配下、
-//! 規模 L のため前半 #2745（骨格・基準形）と後半 #2746（本コミット、
-//! 残りのバリエーション・状態表示・原稿仕上げ）へ分割済み）。
-//!
-//! # 使用部品
-//!
-//! `badge` / `heading` / `text` / `card` / `image` / `icon` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
+//! `bento-asymmetric-rows` block（Marketing/Bento カテゴリ）。使用部品は `badge` / `heading` / `text` / `card` / `image` / `icon` の 6 部品で、[`BLOCK`] の `parts` と一致させる契約（新しい UI 部品は追加しない）。
 //!
 //! # 4 バリエーションと対応表 ID の対応
-//!
-//! Demo は共通の見出しエリア 1 つの下に、キャプション付きで 4 つの
-//! バリエーションを縦に並べる（`banner_full_width_bar` の複数インスタンス
-//! 並記と同じ型）。本 block には開閉・切替の状態が無い（無 JS の静的
-//! bento）ため、「状態違いの並記」はカードの見た目・列構成が異なる
-//! バリエーションをキャプション付きで並べることとして扱う。
-//!
+//! Demo は共通の見出しエリア 1 つの下に、キャプション付きで 4 バリエーションを縦に並べる。開閉・切替の状態を持たない無 JS の静的 bento のため、「状態違いの並記」は見た目・列構成の違いで扱う。
 //! 1. 基準形（R0769）: 6 列グリッドで 1 行目 4+2・2 行目 2+4（[`BASE_CELLS`]）。
-//! 2. 分割形（R0412/R0770）: 6 列グリッドで 1 行目 3+3（`half` 2 枚）・
-//!    2 行目 2+2+2（`narrow` 3 枚、[`SPLIT_CELLS`]）。
-//! 3. ジグザグ形（R0411/R0415）: 3 列グリッドで 1 行目 2+1・2 行目 1+2、
-//!    枠なし淡色カード（[`ZIGZAG_CELLS`]、[`card::CardVariant::Subtle`]）。
-//!    R0411 の枠あり版は構造が枠なし版（R0415）と同じであるため 1
-//!    インスタンスへ集約し、淡色側で見せる。
-//! 4. 混在形（R0108）: 6 列グリッドで 4/2/3/3（`wide`/`narrow`/`half`/
-//!    `half`、[`MIXED_CELLS`]）の上段 + 下段に 4 列の小さな feature 一覧
-//!    （[`features`]）。元の並び（本文が先・画像が後、淡色カード）は
-//!    親仕様の「画像が上」と [`card::CardVariant::Outline`] に統一する
-//!    判断を採る。
+//! 2. 分割形（R0412/R0770）: 6 列グリッドで 1 行目 3+3（`half` 2 枚）・2 行目 2+2+2（`narrow` 3 枚、[`SPLIT_CELLS`]）。
+//! 3. ジグザグ形（R0411/R0415）: 3 列グリッドで 1 行目 2+1・2 行目 1+2、枠なし淡色カード（[`ZIGZAG_CELLS`]、[`card::CardVariant::Subtle`]）。R0411 の枠あり版は構造が R0415 と同じため 1 インスタンスに集約する。
+//! 4. 混在形（R0108）: 6 列グリッドで 4/2/3/3（`wide`/`narrow`/`half`/`half`、[`MIXED_CELLS`]）の上段 + 下段に 4 列の小さな feature 一覧（[`features`]）。元の並び（本文が先・画像が後、淡色カード）は、画像が上・[`card::CardVariant::Outline`] に統一する。
 //!
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（購入者
-//! 限定素材のライセンス上の転記制限、`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じ方針。記載してよいのは対応表 ID のみ）。
-//!
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（購入者限定素材のライセンス上の転記制限、`docs/design/motion-reference-adoption-policy.md` §9 と同じ方針。記載してよいのは対応表 ID のみ）。
 //! # 列モードと `wide`/`narrow`/`half` の意味づけ
-//!
-//! [`CellWidth`] の 3 値は列モード（[`GridColumns`]）に対する相対幅であり、
-//! 属性値自体は列モードに関わらず同じ文字列
-//! （`data-blocks-bento-asymmetric-rows-cell="wide"|"narrow"|"half"`）を
-//! 使う。6 列モードでは `wide`=span 4・`narrow`=span 2・`half`=span 3、
-//! 3 列モードでは `wide`=span 2・`narrow`=span 1（`half` は 3 列モードの
-//! バリエーションでは使わない）に解決する。実際の `grid-column: span`
-//! 切替は [`LAYOUT_CSS`] 側が `data-blocks-bento-asymmetric-rows-columns`
-//! 属性を祖先セレクタへ併記することで行う（本 block ローカルの型のみで
-//! 表現し `props::*` へは昇格しない、`alert::Severity`/
-//! `progress::ProgressShape` と同じ判断軸）。
+//! [`CellWidth`] の 3 値は列モード（[`GridColumns`]）に対する相対幅で、属性値は列モードに関わらず同じ（`data-blocks-bento-asymmetric-rows-cell="wide"|"narrow"|"half"`）。6 列では `wide`=span 4・`narrow`=span 2・`half`=span 3、3
+//! 列では `wide`=span 2・`narrow`=span 1（`half` は使わない）に解決する。`grid-column: span` の切替は [`LAYOUT_CSS`] が `data-blocks-bento-asymmetric-rows-columns` を祖先セレクタへ併記して行う。
 //!
 //! # feature 一覧と `icon` の扱い
-//!
-//! 混在形（4 番目のバリエーション）の下段は `card` を使わない軽い一覧
-//! （[`features`]）とし、各項目は `icon::icon`（自作の抽象チェックマーク
-//! 図形。装飾用途のため `label: None` で `aria-hidden`）+ 太字の短い
-//! タイトル + 説明文を縦に並べる。タイトルは見出し要素にせず
-//! `styled_text::text`（[`TextWeight::Semibold`]）で表現し、文書アウト
-//! ライン（`h3`/`h4`）を汚さない。
-//!
-//! # `drop_class_attr` を考慮した CSS フックの選び方
-//!
-//! `card::root` / `badge::badge` / `heading::heading` / `text::text`
-//! （`styled_text` として import、`fandhe_frontend_core::text` との名前
-//! 衝突を避けるため `blog_featured_article` と同じ判断）/ `image::image` /
-//! `icon::icon` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去してから合成する契約を持つため、セルの幅区分・
-//! 列モード・キャプション・feature 項目はすべて
-//! `data-blocks-bento-asymmetric-rows-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。`card::cover`/`card::body`・素の
-//! `div`/`p` には `class` がそのまま効くため、それらは `class` で渡す。
-//!
-//! # セル本文の見出し・説明文の間隔
-//!
-//! `card::body` は `card::header` と異なり `gap` を持たない base スタイル
-//! （`fandhe_frontend_pre_styled_ui::card` 参照）のため、`heading::heading`
-//! と `card::description` をそのまま入れると余白なしで密着表示になる。
-//! `card::title` を使わず素の `heading::heading` を消費する本 block では
-//! `card::header` へ差し替える判断は採らず、`card::body` に
-//! `blocks-bento-asymmetric-rows-body` class を付与して `gap` を持たせる
-//! （[`LAYOUT_CSS`] 参照。Bugbot 指摘 #3162 で是正）。
-//!
-//! # 見出しレベル（H3/H4）の理由
-//!
-//! Demo は本文の `h2`「Demo」配下に挿入されるため、block 側の最上位見出しは
-//! `<h3>` にする（`heading::heading` を素通しで消費）。`card::title` は
-//! `<h3>` 固定でセル見出しに使うと文書アウトラインが重複するため、セルの
-//! 見出しは `heading::heading(HeadingLevel::H4, ...)` にする（`card::title`
-//! を使わない判断。`blog_featured_article` のグリッドカード見出しと同じ
-//! 判断軸）。バリエーション間のキャプション（[`caption`]）は `h2`/`h3` を
-//! 使わない素の `p`（右目次・折りたたみ目次に拾われないため、
-//! `banner_full_width_bar`/`footer_newsletter` と同じ判断）。
-//!
-//! # レスポンシブをモバイルファースト（`min-width`）で書く理由
-//!
-//! 本 block の仕様は「md 未満 1 列・md 以上 2 列・lg 以上 6 列（または
-//! 3 列ジグザグ）」という段階的な拡張であり、`max-width` 型の縮小記述より
-//! `min-width` 型の拡張記述のほうが意図に忠実に読める。48rem/64rem は
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`/`Lg` の
-//! `min_width()`（768px/1024px、16px 基準の rem 換算）と一致する値であり、
-//! 本ファイル末尾の `#[cfg(test)]` がドリフトを検知する。
-//!
-//! # `<form>` を使わない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。機能名・説明文はすべて架空のものであり、実企業名・実サービス
-//! 名・実クレデンシャル・PII を含まない。
+//! 混在形の下段は `card` を使わず、`icon::icon`（自作の抽象チェックマーク。装飾用途のため `label: None` で `aria-hidden`）+ 太字の短いタイトル + 説明文を縦に並べる。タイトルは見出しにせず `styled_text::text`（[`TextWeight::Semibold`]）で表し文書アウトラインを汚さない。CSS
+//! フック: `card::root`/`badge::badge`/`heading::heading`/`text::text`/`image::image`/`icon::icon` は `drop_class_attr` で `class` を除去するため、セルの幅区分・列モード・キャプション・feature 項目は
+//! `data-blocks-bento-asymmetric-rows-*` 属性で渡す。`card::body` は `gap` を持たず `heading::heading` と `card::description` が密着するため、`card::body` に `blocks-bento-asymmetric-rows-body` class を付けて
+//! `gap` を持たせる（`card::header` へは差し替えない）。Demo は本文の `h2`「Demo」配下なので最上位見出しは `<h3>`、セル見出しは `heading::heading(HeadingLevel::H4, ...)`（`card::title` は `<h3>` 固定で使わない）。キャプション（[`caption`]）
+//! は右目次に拾われない素の `p`。レスポンシブはモバイルファースト（`min-width`）で、48rem/64rem は `Breakpoint::Md`/`Lg` の `min_width()` と一致する値（末尾の `#[cfg(test)]` が検知）。`<form>` は出力せず、機能名・説明文は架空（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -560,9 +475,9 @@ pub const BLOCK: Block = Block {
 
 /// `bento_asymmetric_rows` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節。他 block と同型で `super::stylesheet`
-/// から連結される）。48rem/64rem の根拠はモジュール doc「レスポンシブを
-/// モバイルファーストで書く理由」節参照（本ファイル末尾の `#[cfg(test)]`
-/// が `Breakpoint::Md`/`Lg` とのドリフトを検知する）。
+/// から連結される）。48rem/64rem の根拠はモジュール冒頭 doc 参照（本
+/// ファイル末尾の `#[cfg(test)]` が `Breakpoint::Md`/`Lg` とのドリフトを
+/// 検知する）。
 ///
 /// 3 列モードの `wide`/`narrow` 上書き（`.blocks-bento-asymmetric-rows-
 /// grid[data-blocks-bento-asymmetric-rows-columns="three"]
@@ -595,8 +510,8 @@ mod tests {
     /// `fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`/`Lg` の
     /// `min_width()`（768px/1024px、16px 基準で 48rem/64rem）と実際に
     /// 一致し、6 列（span 4/2/3）・3 列（`repeat(3, ...)`・span 2/1）の
-    /// 両方の規則を含むこと（モジュール doc「レスポンシブをモバイル
-    /// ファーストで書く理由」節が参照する対応のドリフト検知）。
+    /// 両方の規則を含むこと（モジュール冒頭 doc が参照する対応の
+    /// ドリフト検知）。
     #[test]
     fn layout_css_declares_both_breakpoints_and_spans() {
         assert_eq!(Breakpoint::Md.min_width(), "768px");

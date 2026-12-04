@@ -1,73 +1,23 @@
-//! `banner-floating-card` block（イシュー #2742。親トラッキング #2738
-//! 「Phase 1: Blocks マーケティング A」配下、Marketing / Banner カテゴリの
-//! 2 件目。対応表 ID R0761 を基準形とし、R0409（上端配置）・R0762（中央
-//! 寄せ）の 2 件を同じ Demo の中へ並べて集約する）。
+//! `banner-floating-card` block（Marketing / Banner カテゴリ）。対応表 ID R0761 を基準形とし、R0409（上端配置）・R0762（中央寄せ）の 2 件を同じ Demo の中へ並べて集約する。
 //!
-//! # 使用部品
+//! 使用部品は `callout`（カード外枠）+ `icon`（先頭アイコン・末尾矢印アイコン、いずれも自作の単純幾何図形）+ `link`（「Read the notes」リンク）+ `button`（閉じるボタン）で、
+//! [`BLOCK`] の `parts` と一致させる契約。新規 UI 部品は作らない。`<form>` は出力せず（`crate::blocks` モジュール doc の不変条件）、閉じるボタンは `button::close_button`（固定で `type="button"`）のまま
+//! 送信先・削除処理を持たない。開閉・表示の永続化は利用者の Rust/JS で実装する（`docs/policy/intentional-non-adoption.md` §3.25）。リンク先は実在 URL（[`REPO`]）の定数のみで `href="#"` は使わない。
 //!
-//! `callout`（カード外枠）+ `icon`（先頭アイコン・末尾矢印アイコン、
-//! いずれも自作の単純幾何図形）+ `link`（「Read the notes」リンク）+
-//! `button`（閉じるボタン）を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新規 UI 部品は作らない。
-//!
-//! # `<form>` を使わない・開閉処理を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。閉じるボタンは `button::close_button`（固定で
-//! `type="button"`）のまま送信先・削除処理を持たず、実際の開閉・表示の
-//! 永続化は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。リンク先は本
-//! リポジトリの実在 URL（[`REPO`]）の定数のみで、`href="#"` は使わない。
-//!
-//! # 固定配置は Demo 枠内の相対配置（`position: absolute`）で表す
-//!
-//! 実運用では `position: fixed` + ページ端の padding を利用者が用意する
-//! ことを想定するが、docs サイトの Demo 枠は複数インスタンスを同一
-//! ページへ並べて掲示する構造（`crate::blocks` モジュール doc 参照）の
-//! ため、`position: fixed` はビューポート全体を基準にしてしまい Demo 枠を
-//! はみ出す。そこで各インスタンスを「疑似ビューポート」
-//! （`.blocks-banner-floating-card-viewport`、`position: relative` +
-//! `overflow: hidden` の固定高ボックス）の中へ置き、その内側でのみ
-//! `position: absolute` の浮動レイヤ（`.blocks-banner-floating-card-layer`）
-//! で上端/下端に貼り付ける。`position: fixed` は本ファイル・
-//! [`LAYOUT_CSS`] のいずれにも登場しない。
-//!
+//! 固定配置は Demo 枠内の相対配置で表す。実運用では `position: fixed` + ページ端の padding を利用者が用意するが、Demo 枠は複数インスタンスを同一ページに並べる構造のため、
+//! `fixed` はビューポート全体を基準にして枠をはみ出す。各インスタンスを「疑似ビューポート」（`.blocks-banner-floating-card-viewport`、`position: relative` + `overflow: hidden` の固定高ボックス）に置き、
+//! その内側だけで `position: absolute` の浮動レイヤ（`.blocks-banner-floating-card-layer`）により上端/下端へ貼り付ける。`position: fixed` は本ファイル・[`LAYOUT_CSS`] のいずれにも登場しない。
+//! CSS フック: `callout::root`/`link::root`/`button::close_button`/`icon::icon` は `drop_class_attr` で呼び出し側 `class` を除去するため、Demo 固有スタイルは `data-blocks-banner-floating-card-*` 属性で渡し、
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する（`banner_email_signup` と同型の判断）。`callout::icon`/`callout::text`（`ANATOMY.part` 経由で `class` を連結）と素の `div`/`span` には `class` が効く。
 //! # ランドマーク role を付けない
-//!
-//! 1 ページに複数（3 件）の告知カードを並べて掲示するため、`role="banner"`
-//! 等のランドマーク role は付けない（`site_07`/`sidebar_03` と同様、
-//! 単一ページに複数存在し得るデモへランドマークを重複させない判断）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `callout::root`/`link::root`/`button::close_button`/`icon::icon` は
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有スタイルは `data-blocks-banner-floating-card-*`
-//! 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する
-//! （`banner_email_signup` と同型の判断）。一方 `callout::icon`/
-//! `callout::text`（`ANATOMY.part` 経由で `class` をそのまま連結する）と
-//! 素の `div`/`span` には `class` がそのまま効く。
+//! 1 ページに 3 件の告知カードを並べるため、`role="banner"` 等のランドマーク role は付けない（`site_07`/`sidebar_03` と同じ判断）。
 //!
 //! # 詳細度の罠（callout root の角丸・影の上書き）
-//!
-//! callout root の角丸は recipe の base
-//! `[data-scope="callout"][data-part="root"]`（詳細度 0,2,0）が
-//! `border-radius: var(--fandhe-callout-radius, ...)` として宣言済みで、
-//! `box-shadow` は宣言していない（base に無い新規プロパティ）。角丸の
-//! 上書き（sm 未満で全幅化する際の `border-radius: 0`）は属性 1 個だけの
-//! セレクタ（0,1,0）では `blocks.css`/`pre-styled-ui.css` の読み込み順に
-//! 依存してしまうため、カード root の上書きは
-//! `[data-scope="callout"][data-part="root"][data-blocks-banner-floating-card-card]`
-//! （0,3,0）の複合セレクタで書く（`box-shadow` の新規宣言自体は詳細度に
-//! 関わらず効くが、角丸上書きと同じセレクタへまとめて宣言性を揃える）。
-//!
-//! # sm 未満（40rem 未満）で全幅・角丸なしにする
-//!
-//! [`LAYOUT_CSS`] は `@media (max-width: 39.99rem)`（`Breakpoint::Sm` は
-//! 40rem、`bento_staggered`/`signup_05` と同じ書き方）で、浮動レイヤの
-//! 内側余白を 0 にし、カード root の角丸・影を外して画面端いっぱいに
-//! 貼り付く見た目にする。判定基準は Demo 枠の幅ではなくビューポート幅
-//! である（`banner_email_signup` の「差分メモ」節と同様の注記）。
+//! callout root の角丸は recipe の base `[data-scope="callout"][data-part="root"]`（0,2,0）が `border-radius: var(--fandhe-callout-radius, ...)` として宣言済みで、`box-shadow` は宣言していない。
+//! 角丸の上書き（sm 未満の全幅化で `border-radius: 0`）を属性 1 個（0,1,0）にすると `blocks.css`/`pre-styled-ui.css` の読み込み順に依存するため、カード root の上書きは
+//! `[data-scope="callout"][data-part="root"][data-blocks-banner-floating-card-card]`（0,3,0）の複合セレクタで書く（`box-shadow` も宣言性を揃えて同じセレクタにまとめる）。
+//! [`LAYOUT_CSS`] は `@media (max-width: 39.99rem)`（`Breakpoint::Sm` は 40rem、`bento_staggered`/`signup_05` と同じ書き方）で浮動レイヤの内側余白を 0 にし、カード root の角丸・影を外して画面端いっぱいに貼り付ける。
+//! 判定基準は Demo 枠の幅ではなくビューポート幅（`banner_email_signup` の「差分メモ」節と同様の注記）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

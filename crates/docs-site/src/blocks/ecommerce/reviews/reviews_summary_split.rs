@@ -1,82 +1,23 @@
-//! `reviews-summary-split` block（イシュー #3090。親トラッキング #3024。
-//! Ecommerce / Reviews カテゴリ 2 件目）。左列に評価サマリ（平均評価・
-//! 星別割合バー・導線）、右列にレビュー一覧を置く 2 カラム構成。
+//! `reviews-summary-split` block（Ecommerce / Reviews）。左列に評価サマリ（平均評価・星別割合バー・導線）、右列にレビュー一覧を置く 2 カラム構成。
 //!
-//! # 使用部品
+//! 使用部品は `heading` / `rating-group` / `progress` / `avatar` / `text` / `link` / `button` / `image` / `card` の 9 部品で、
+//! [`BLOCK`] の `parts` と一致させる契約（`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は追加しない。
 //!
-//! `heading` / `rating-group` / `progress` / `avatar` / `text` / `link` /
-//! `button` / `image` / `card` の 9 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs`
-//! が検証する）。新しい UI 部品は追加しない。
+//! - 版 A（代表構成、対応表 ID R1219）: 星別割合バー 5 本 + レビュー 3 件（区切り線のみ、`card` は使わない）。
+//! - 版 B（集約元、対応表 ID R0215）: 版 A のサマリにサムネイル画像 8 枚のグリッドを追加し、レビュー 6 件を `card` に収める。
 //!
-//! # 2 版の対応（原稿「原案差分メモ」節と対になる索引）
+//! 原稿・本コメントには対応表 ID のみを記す。`card` / `button` / `avatar` / `progress` は `drop_class_attr` で呼び出し側 `class` を除去して内部 variant クラスと合成するため、
+//! CSS フックは `data-blocks-reviews-summary-split-*` で渡す。レイアウト用ラッパーは素の `<div>` なので `class` を使う。Demo 枠の幅はビューポート幅と一致しないため `@container` で 2 カラムを縦積みにする（DOM 順は常にサマリ → 一覧）。
 //!
-//! - **版 A（代表構成、対応表 ID R1219）**: 星別割合バー 5 本 + レビュー
-//!   3 件（区切り線のみ、`card` は使わない）
-//! - **版 B（集約元、対応表 ID R0215）**: 版 A のサマリにサムネイル画像
-//!   8 枚のグリッドを追加し、レビュー 6 件を `card` に収める
-//!
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`reviews-card-grid` #3088 と同じ扱い）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::avatar::root`]・
-//! [`fandhe_frontend_pre_styled_ui::progress::root`] はいずれも
-//! `drop_class_attr` により呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-reviews-summary-split-*`、`reviews-card-grid` と同型の
-//! 判断）。レイアウト用ラッパー（スタック・2 カラム・割合バー行・
-//! サムネイルグリッド）は素の `<div>` のため `class` をそのまま使う。
-//!
-//! # 狭い幅では 2 カラムを縦積みにする（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile_detail_datalist` と同型の
-//! パターン）。DOM 順は常にサマリ → レビュー一覧のため、縦積み時も
-//! `order` 指定なしでサマリが先に積まれる。
-//!
-//! # 平均評価は数値テキスト + 整数丸めの `rating-group`（readonly）
-//!
-//! [`fandhe_frontend_headless_ui::rating_group`] の API には半星の表現が
-//! ないため、平均評価（4.3 等の小数）は星を切り捨ての整数（4）で表しつつ、
-//! 隣に正確な数値テキストを並べて正確な値を示す。`rating_group::label` の
-//! 可視テキストへ平均値・件数を明文化する方式は `reviews_card_grid.rs::
-//! rating_row` と同型（`visually_hidden` は使わず、本 block の `parts` を
-//! 9 件のまま保つ）。全 `rating-group` の label id は版・行ごとに一意にする
-//! （`blocks_contract.rs` の重複 id 検査・`aria-labelledby` 参照先検査への
-//! 適合）。
-//!
+//! # 平均評価は数値テキスト + 整数丸めの `rating-group`
+//! `rating_group` に半星の表現がないため、平均評価（4.3 等）は星を切り捨ての整数（4）で表し、隣に正確な数値テキストを並べる。`rating_group::label` の可視テキストへ平均値・件数を明文化する
+//! （`visually_hidden` は使わず `parts` を 9 件のまま保つ）。全 `rating-group` の label id は版・行ごとに一意にする（`blocks_contract.rs` の重複 id・`aria-labelledby` 参照先検査）。
 //! # 星別割合バーは `progress`（linear）+ 明示 `aria-label`
-//!
-//! `feature_tabs_panel.rs::trigger_with_progress` と同型のパターン。
-//! `aria-labelledby` の自動配線は headless/styled いずれの層の責務でもない
-//! ため、各行で `aria-label`（例: 「5 つ星の割合」）を明示する。割合値は
-//! 架空の固定値（5 本の合計が 100% になるよう固定）。
-//!
-//! # `<form>` を持たない・ボタンは disabled の静的表示
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。「レビューを書く」ボタンは無 JS のため押しても何も起きない
-//! ことを明示する `disabled` の静的ボタン（`reviews_card_grid` と同型の
-//! 判断）。`link` は実在の自リポジトリ URL のみとし `href="#"` は使わない。
+//! `aria-labelledby` の自動配線は無いため各行に `aria-label`（例: 「5 つ星の割合」）を明示する。割合値は 5 本の合計が 100% になる架空の固定値。`<form>` は出力せず（`crate::blocks` モジュール doc の不変条件）、「レビューを書く」ボタンは `disabled` の静的ボタン。
 //!
 //! # ダミー素材について
-//!
-//! 投稿者名は [`dummy_assets::PERSON_NAMES`] を流用する。レビュー本文・
-//! 評価内訳の割合・平均評価・件数はすべて独自に書いた架空の内容であり、
-//! 実在の企業名・人物・PII・有料アセット名を含まない。サムネイル画像は
-//! ビルド時生成の同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を使う（外部
-//! URL・`data:` URI は使わない）。8 枚とも同一の抽象図形プレースホルダー
-//! であり実際の購入者写真ではないため、「購入者が投稿した写真」のような
-//! 実態と異なる `alt` は付けない（PR #3538 レビュー P2 指摘の是正）。
-//! 8 枚とも同一画像の重複描画（装飾目的）として空 `alt` にする
-//! （`product_overview_image_grid` の `gallery_tile` と異なり、こちらは
-//! 代表画像についても実態と一致する固有の説明文を持てないため、全枚数を
-//! 装飾 `alt=""` にする判断）。
+//! `link` は実在の自リポジトリ URL のみで `href="#"` は使わない。投稿者名は [`dummy_assets::PERSON_NAMES`]、本文・割合・平均・件数は独自の架空内容（実在の企業名・人物・PII・有料アセット名を含まない）。サムネイルは同梱 SVG（[`dummy_assets::PRODUCT_SRC`]。外部 URL・`data:` URI なし）。
+//! 8 枚とも同一の抽象図形で実際の購入者写真ではなく、代表画像にも実態と一致する固有の説明文を持てないため、全枚数を装飾 `alt=""` にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -496,7 +437,7 @@ pub const BLOCK: Block = Block {
 
 /// `reviews_summary_split` 固有のレイアウト規則（`--fandhe-*` トークンの
 /// みを使用）。`40rem` のコンテナ幅境界で 2 カラム → 縦積みを切り替える
-/// （モジュール doc「狭い幅では 2 カラムを縦積みにする」節参照）。
+/// （モジュール冒頭 doc 参照）。
 const LAYOUT_CSS: &str = "\
 .blocks-reviews-summary-split-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n  container-type: inline-size;\n  container-name: blocks-reviews-summary-split;\n}\n\
 .blocks-reviews-summary-split-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm);\n  color: var(--fandhe-color-fg-muted);\n}\n\
