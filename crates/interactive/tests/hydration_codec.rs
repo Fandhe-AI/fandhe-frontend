@@ -278,10 +278,9 @@ fn reset_counter_recovers_from_extreme_restored_value() {
 
 // --- hydration_attrs のキー集合固定（wasm-full/TASK-11.4 との契約） --------
 
-// イシュー #345 レビュー指摘の是正で `data-hydrate-item-ids` を追加した
-// ため、契約するキー集合を 3 件から 4 件へ更新する（下記
+// 契約するキー集合は 4 件（`data-hydrate-item-ids` を含む）。下記
 // `item_ids_hydration_attr_roundtrips_and_matches_ssr_data_key` が
-// 追加属性の往復・SSR `data-key` との一致を検証する）。
+// `data-hydrate-item-ids` の往復・SSR `data-key` との一致を検証する。
 #[test]
 fn hydration_attrs_key_set_is_fixed_to_four_entries() {
     let s = AppState::new();
@@ -299,7 +298,7 @@ fn hydration_attrs_key_set_is_fixed_to_four_entries() {
     );
 }
 
-// --- item_ids の往復・SSR data-key との一致（イシュー #345 レビュー指摘） -
+// --- item_ids の往復・SSR data-key との一致 ----------------------------
 
 /// 中間削除で `item_ids` に欠番が生じた状態
 /// （`AddItem` × 3 → 中間の `RemoveItem` 相当）を組み立てるヘルパー。
@@ -316,7 +315,7 @@ fn state_with_gappy_item_ids() -> AppState {
 /// これが失敗する（`0..items.len()` へ再割当てされる）と、SSR が
 /// keyed list の `data-key` として出力した実 id とクライアント側
 /// `item_ids` が食い違い、ハイドレーション後の最初の構造変化で
-/// 既存ノードを誤って破棄・再生成してしまう（レビュー指摘の再現条件）。
+/// 既存ノードを誤って破棄・再生成してしまう（このテストの再現条件）。
 #[test]
 fn item_ids_hydration_attr_roundtrips_and_matches_ssr_data_key() {
     let s = state_with_gappy_item_ids();
