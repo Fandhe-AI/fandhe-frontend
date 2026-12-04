@@ -1,100 +1,23 @@
-//! `blog-list-image` block（イシュー #2812。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0776 の 1 件のみを構造の
-//! 参照元とする合成例。見出し + 画像横並びの記事リスト）。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `badge` / `image` / `avatar` / `separator` /
-//! `link` / `link-overlay` の 8 部品を合成する（[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `blog-list-image` block。見出し + 画像横並びの記事リスト（対応表 ID R0776 のみが構造の参照元）。画像は正方形（[`AspectRatio::Square`]）で、狭い幅で巨大化しないよう `max-width` の上限を付ける。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! 部品は `heading`/`text`/`badge`/`image`/`avatar`（イニシャル fallback のみ）/`separator`/`link`/`link-overlay` の 8 部品で [`BLOCK`] の `parts` に一致させる契約。
+//! `<form>`・データ取得/送信は持たず、文言・人名は架空（実企業名・実クレデンシャル・PII を含まない）。見出しは H3、記事タイトルは H4（ページ側が `h2`）。 `text::text` は `core::text` と同名のため `styled_text` として import する。
+//! `drop_class_attr` が `class` を除去する部品のフックは `data-blocks-blog-list-image-*` 属性（[`LAYOUT_CSS`] も同じ）、素の `div`/`article`/`time` は `.blocks-blog-list-image-*` クラス。
 //!
 //! # レイアウト（lg = 64rem をブレークポイントとする理由）
-//!
-//! `< 64rem` は画像が上・本文が下の縦積み、`>= 64rem` で画像が左・本文が
-//! 右の横並びへ切り替える。テーマの breakpoint トークンは `@media` 条件式の
-//! 中では解決できないため（CSS custom property は宣言側でのみ有効）、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Lg`（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`blog_featured_with_list` と同じ判断）。ルート grid class は [`demo`]
-//! 直下の `blocks-blog-list-image-layout` へ適用し、[`Block::demo_class`]
-//! （`blocks-blog-list-image`）とは意図的に別名にする（`blog_featured_
-//! with_list` モジュール doc「レイアウト」節と同じ Bugbot 教訓の回避）。
+//! `< 64rem` は画像が上・本文が下の縦積み、`>= 64rem` で画像が左・本文が右の横並び。`@media` 内ではトークンを解決できないため `Breakpoint::Lg`（1024px = 64rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
+//! ルート grid class は [`demo`] 直下の `blocks-blog-list-image-layout` で、[`Block::demo_class`] とは別名にする（同名だと Demo ラッパーが grid の 1 トラックになる）。
 //!
 //! # 記事リンクの入れ子を避ける 2 段構成（`link_overlay` + 著者リンク）
-//!
-//! `link_overlay::overlay` は `z-index: 0` で記事本文全面に重なるため、
-//! 著者リンクを `overlay` と同じ `link_overlay::root` の内側に置くと
-//! `overlay` の下に隠れてクリックできなくなる。そのため記事本文
-//! （`[data-blocks-blog-list-image-body]`）の直下へ「`link_overlay::root`
-//! （メタ行・見出し・抜粋・overlay）」と「区切り線 + 著者行」を**兄弟**
-//! として並べ、著者リンクには `position: relative; z-index: 1` を付けて
-//! overlay より前面に出す（`blog_featured_with_list` と同じ 2 段構成）。
-//! 画像はクリック範囲に含めない（`alt=""` の装飾扱いのため、クリック範囲
-//! から外れても情報は失われない）。カテゴリは `badge::badge`（リンクでは
-//! ない）にする。overlay の内側に 3 つ目のクリック可能要素を重ねない
-//! ためである（参照元はカテゴリがリンクだったが構造のみ取り込む）。
+//! `link_overlay::overlay` は `z-index: 0` で記事本文全面に重なり、著者リンクを `link_overlay::root` の内側に置くと隠れる。記事本文（`[data-blocks-blog-list-image-body]`）直下に
+//! `root`（メタ行・見出し・抜粋・overlay）と「区切り線 + 著者行」を兄弟に並べ、著者リンクは `position: relative; z-index: 1` で前面に出す。
+//! 画像は `alt=""` の装飾でクリック範囲に含めない。カテゴリはリンクでなく `badge::badge`（overlay 内に 3 つ目のクリック可能要素を重ねないため）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節と同じ判断軸で、
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない。
-//! `linkcheck::check_links` は外部リンクを検証対象外とするため、記事・
-//! 著者のリンク先はすべて [`REPO`]（実在する GitHub リポジトリへの外部
-//! 絶対 URL）に固定する（`blog_featured_with_list` と同じ先例判断）。
+//! [`Block::demo`] は `base_path` を受け取れないため、記事・著者のリンク先は [`REPO`]（実在する GitHub リポジトリの外部絶対 URL。`linkcheck::check_links` は外部を検証しない）に固定し、死リンク `href="#"` は使わない。
 //!
 //! # `<time datetime>` と表示日付の一致
-//!
-//! 各記事は機械可読な ISO 8601 日付（`datetime` 属性）と表示用の日本語
-//! 表記を別々のフィールドとして持つが、常に同じ日を指す値を組にする
-//! （`blog_featured_with_list` と同じ不変条件）。
-//!
-//! # アバターをイニシャル fallback にする理由
-//!
-//! `dummy_assets::AVATAR_SRC` 等の画像アセットへ依存せず最小構成にする
-//! ため、`avatar::fallback(ImageStatus::Error, …)` のみを使う
-//! （`blog_featured_with_list`/`testimonials_stack` と同じ判断）。イニシャル
-//! は氏名から機械的に導く（`blog_featured_article::byline` と同型）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading::heading` / `text::text` / `badge::badge` / `image::image` /
-//! `avatar::root` / `separator::separator` / `link::root` /
-//! `link_overlay::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-blog-list-image-*` 属性で渡し、[`LAYOUT_CSS`] 側も
-//! 同じ属性セレクタで対応する。素の `div`/`article`/`time` には `class` が
-//! そのまま効くため、それらは従来どおり `.blocks-blog-list-image-*`
-//! クラスセレクタを使う。
-//!
-//! # 見出しレベルに `H3`/`H4` を使う理由
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3`、記事タイトルは `HeadingLevel::H4` にする
-//! （`blog_featured_article` と同じ判断）。
-//!
-//! # 正方形画像（参照元との差分）
-//!
-//! 参照元は狭い幅で 16:9、広い幅で 2:1 だったが、本実装は狭い幅・広い幅
-//! いずれでも正方形（[`AspectRatio::Square`]）を保つ（原稿「原案差分メモ」
-//! 参照）。狭い幅で画像が巨大化しないよう `max-width` の上限を付ける。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・人名はすべて架空のもの（実企業名・実クレデンシャル・PII
-//! を含まない）。
+//! 機械可読な ISO 8601 日付（`datetime`）と表示用の日本語表記は別フィールドだが、常に同じ日を指す値を組にする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -440,8 +363,8 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「レイアウト」節の Bugbot 教訓の
-    /// 固定、`blog_featured_with_list` と同じ回帰）。
+    /// 実際に現れること（モジュール doc「レイアウト」節。
+    /// `blog_featured_with_list` と同じ回帰）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

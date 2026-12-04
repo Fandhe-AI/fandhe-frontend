@@ -1,87 +1,22 @@
-//! `bento-two-column` block（イシュー #2750。親トラッキング #2738 →
-//! #2730「Blocks 目的別パーツ拡充ツリー」配下、Marketing / Bento カテゴリ
-//! に 2 列の bento カードを追加する）。
-//!
-//! # 使用部品
-//!
-//! `badge`（eyebrow）+ `heading`（見出し帯 H3）+ `text`（リード文・小見出し・
-//! カード説明）+ `card`（カード本体）+ `image`（各カードのメディア）の
-//! 5 部品を合成する（[`BLOCK`] の `parts` に一致させる契約。新規 UI 部品は
-//! 追加しない）。
+//! `bento-two-column` block。Marketing / Bento カテゴリの 2 列 bento カード。
+//! 使用部品は `badge`・`heading`（帯 H3）・`text`・`card`・`image` の 5 部品で、[`BLOCK`] の `parts` に一致させる契約（新規 UI 部品は追加しない）。
 //!
 //! # レイアウト（`>= 48rem` で 2 列、先頭カードのみ全幅の形を併記）
 //!
-//! 各カードは「見出しと説明」が上・「画像」が下の縦積みで、既定（`< 48rem`）
-//! では 1 列に積む。`>= 48rem`（`fandhe_frontend_pre_styled_ui::recipe::
-//! Breakpoint::Md` = 768px と一致するリテラル値。テーマの breakpoint
-//! トークンは `@media` 条件式の中では解決できないため直書きする、
-//! `blog_list_image` 等と同じ判断）で 2 列グリッドへ切り替える。
+//! 各カードは見出しと説明が上・画像が下の縦積みで、`< 48rem` は 1 列。`>= 48rem`（`Breakpoint::Md` = 768px と一致する
+//! リテラル。`@media` 内では breakpoint トークンを解決できない）で 2 列にし、2 形を Demo 内に上下 2 段で並記する。
 //!
-//! 集約元には 2 つの形があり、両方を Demo 内に上下 2 段で並記する:
-//! - 基準形: 4 枚のカードがすべて同じ幅（2 列 × 2 行）。
-//! - 先頭カードを全幅にした形: 1 枚目のカードだけ `grid-column: 1 / -1` で
-//!   グリッド全幅に広がり、`>= 48rem` では見出しと画像を横に並べる。残り
-//!   2 枚（基準形の先頭 2 件を再利用）は通常幅のまま。
+//! - 基準形: 4 枚すべて同じ幅（2 列 × 2 行）。
+//! - 先頭全幅形: 1 枚目だけ `grid-column: 1 / -1` で、`>= 48rem` では見出しと画像を横に並べる。残り 2 枚は通常幅。
 //!
-//! `< 48rem` では `grid-column`/`flex-direction: row` のいずれも効かない
-//! ため、全幅カードも自動的に通常の縦積みカードへ戻る（明示的な打ち消し
-//! 宣言は不要）。
-//!
-//! # 小見出しに `heading` を使わない理由
-//!
-//! ページ側が `## Demo` として `h2` を、見出し帯が `HeadingLevel::H3` を
-//! 使うため、Demo 内の 2 形を区別する小見出しを `heading(H4, ...)` に
-//! すると `card::title`（`<h3>` 固定）より下位でカード見出し
-//! （こちらも `H4`）と同階層になり、スクリーンリーダーで区別しにくくなる
-//! （両者とも見出しレベル 4 の異なる意味の要素が並ぶ）。この曖昧さを避け、
-//! 小見出しは `styled_text::text`（[`TextSize::Sm`] + [`TextVariant::Muted`]）
-//! の段落として出力する。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `badge::badge`/`heading::heading`/`text::text`/`image::image`/
-//! `card::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の
-//! `class` を黙って除去する契約を持つため、カードの配置区分（`base`/
-//! `featured`）は `data-blocks-bento-two-column-cell` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`（`intro`/
-//! `variant`/`grid`/`header`/`cover` ラッパー）には `class` がそのまま
-//! 効くため、`.blocks-bento-two-column-*` クラスセレクタを使う
-//! （`crate::blocks` モジュール doc「CSS フックが `class` と `[data-*]` で
-//! 混在する理由」節と同じ判断軸）。`card::header`/`card::cover` も
-//! variant を持たないパーツのため呼び出し側 `attrs` の `class` がそのまま
-//! 効く。
-//!
-//! # cover の角丸を末尾側へ切り替える理由
-//!
-//! `card::cover` は「root の先頭に置く」前提で上端 2 角のみを丸める
-//! （`fandhe_frontend_pre_styled_ui::card` のモジュール doc「cover パーツ」
-//! 節参照）。本 block では cover を `header` の後（カード末尾）に置くため、
-//! [`LAYOUT_CSS`] 側で上端の丸めを打ち消し下端 2 角を丸める上書きを行う
-//! （属性 3 つのセレクタで recipe 側〔属性 2 つ〕より詳細度を高くする、
-//! `login_04`/`pricing_tiers_morph` と同型の判断）。全幅カード
-//! （`cell="featured"`）は `>= 48rem` で横並びになるため、その場合のみ
-//! 右側 2 角だけを丸める上書きへさらに切り替える。
-//!
-//! # `id` 属性・aria 参照を持たない
-//!
-//! `crates/docs-site/tests/blocks_contract.rs` の
-//! `demo_output_has_no_dangling_aria_references_or_duplicate_ids` が
-//! 全 block 横断で検証するため、本 Demo は `id`/`aria-controls`/
-//! `aria-labelledby`/`aria-describedby` のいずれも出力しない。
-//!
-//! # `<form>` を持たない・実データを持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。文言は架空のもの、画像は `crate::blocks::dummy_assets` の
-//! ビルド時生成プレースホルダーであり、実企業名・実クレデンシャル・PII を
-//! 含まない。
+//! `< 48rem` では `grid-column`/`flex-direction: row` が効かず、全幅カードも縦積みへ戻る（打ち消し宣言は不要）。
+//! 小見出しは `heading(H4, ...)` にせず `styled_text::text`（[`TextSize::Sm`] + [`TextVariant::Muted`]）の段落にする。
+//! ページが `h2`・帯が H3 のため H4 だと、`card::title`（`<h3>` 固定）より下位でカード見出し（H4）と同階層になり区別しにくい。
+//! `drop_class_attr` が `class` を除去するため、配置区分（`base`/`featured`）は `data-blocks-bento-two-column-cell` で渡し、`text::text`（styled）は `core::text`（ノード生成）と同名のため `styled_text` として import する。
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div` と variant なしの `card::header`/`card::cover` は `.blocks-bento-two-column-*` クラスを使う。
+//! `card::cover` は root 先頭前提で上端 2 角を丸めるが、本 block は末尾に置くため [`LAYOUT_CSS`] で下端 2 角へ切り替える
+//! （属性 3 つのセレクタで recipe 側〔属性 2 つ〕より詳細度を高くする。`login_04`/`pricing_tiers_morph` と同型）。`featured` は横並び時に右側 2 角だけを丸める。
+//! `id`・aria 参照・`<form>` は出力しない（`tests/blocks_contract.rs` が全 block 横断で検証）。文言は架空、画像は `dummy_assets` のプレースホルダーで、実企業名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

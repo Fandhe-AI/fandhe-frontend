@@ -1,123 +1,24 @@
-//! `careers-split-photo-list` block（イシュー #2817。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0778 の 1 件のみを構造の
-//! 参照元とする合成例。写真付き見出し + 求人リスト）。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。参照元の分類は blog だが、右列が求人一覧のため careers
-//! として扱う（構造のみ参照し、文言・配色・装飾・アイコンは持ち込まない）。
-//!
-//! # 使用部品
-//!
-//! `heading` / `text` / `image` / `separator` / `link` / `link-overlay` /
-//! `visually-hidden` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! `careers-split-photo-list` block。写真付き見出し + 求人リスト（対応表 ID R0778 のみが構造の参照元）。参照元の分類は blog だが右列が求人一覧のため careers とし、構造のみ参照する。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。文言・配色・装飾・アイコンは持ち込まない。
+//! 部品は `heading`/`text`/`image`/`separator`/`link`/`link-overlay`/`visually-hidden` の 7 部品で [`BLOCK`] の `parts` に一致させる契約。見出しは H3、職種名は H4。
+//! `drop_class_attr` が `class` を除去する部品のフックは `data-blocks-careers-split-photo-list-*` 属性（[`LAYOUT_CSS`] も同じ）、素の `div`/`span` は `.blocks-careers-split-photo-list-*` クラス。
+//! `text::text` は `core::text` と同名のため `styled_text` として import する。
+//! [`link_overlay::overlay`] の `aria-label` は可視の職種名と一致させ、行内に他のクリック要素は置かない（overlay は `z-index: 0` で覆う）。「すべての募集を見る」`link` は [`link_overlay::root`] の外（兄弟）に置く。
+//! 写真は [`AspectRatio::Landscape`]（4:3）を両幅で固定し `width: 100%`。参照元の 6:5・固定高 34.5rem は再現しない（`AspectRatio` に 6:5 は無く、固定高は狭い親で比率を崩す。原稿「原案差分メモ」参照）。
+//! `src` は [`dummy_assets::BACKGROUND_SRC`]（`data:` URI は使わない）、`alt=""` の装飾扱い。`id`/`aria-describedby` は出さない。`<form>`・送信処理は持たず応募処理は利用者側の責務（`intentional-non-adoption.md` §3.25）。文言・給与・勤務地は架空。
 //!
 //! # レイアウト（lg = 64rem をブレークポイントとする理由）
-//!
-//! `< 64rem` は見出し・説明・写真の下に求人リストが続く 1 カラム、
-//! `>= 64rem` で左に見出し・説明・写真、右に求人リストの 2 カラムへ切り
-//! 替える。テーマの breakpoint トークンは `@media` 条件式の中では解決
-//! できないため（CSS custom property は宣言側でのみ有効）、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Lg`（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`blog_list_image` と同じ判断）。ルート grid class は [`demo`] 直下の
-//! `blocks-careers-split-photo-list-layout` へ適用し、[`Block::demo_class`]
-//! （`blocks-careers-split-photo-list`）とは意図的に別名にする
-//! （`blog_list_image` モジュール doc「レイアウト」節と同じ Bugbot 教訓の
-//! 回避）。
+//! `< 64rem` は 1 カラム、`>= 64rem` で左に見出し・説明・写真、右に求人リストの 2 カラム。`@media` 内ではトークンを解決できず `Lg`（1024px）のリテラルを直書きする。grid class は `demo_class` と別名（同名だと Demo ラッパーが 1 トラックになる）。
 //!
 //! # `dl`/`dt`/`dd` を再現しない（原稿「原案差分メモ」参照）
-//!
-//! 参照元は `dl` に sr-only の `dt` を置く構造だが、
-//! [`visually_hidden::root`] は `<span>`（phrasing content）のため、`dt`
-//! や見出しの子だけを隠すと親要素が flow 内に残り、flex の gap や見出しの
-//! 余白が生じる。そこで求人 1 件は `div` と [`link_overlay::root`] で組み、
-//! `visually_hidden::root` は可視の給与・勤務地テキストの内側に置いて
-//! スクリーンリーダー向けのラベル（「給与：」「勤務地：」）を補う。
-//! sr-only のリスト見出し（参照元の「求人一覧」の h3 相当）は作らない
-//! （空の見出し要素による余白を避けるため。左列の見出しがセクション全体の
-//! 見出しを担う）。
+//! [`visually_hidden::root`] は `<span>`（phrasing content）のため、sr-only の `dt` や見出しの子だけを隠すと親が flow に残り gap や余白が生じる。求人 1 件は `div` と [`link_overlay::root`] で組み、
+//! 可視の給与・勤務地の内側に `visually_hidden::root` で「給与：」「勤務地：」を補う。sr-only のリスト見出しは作らない（空見出しの余白を避ける。左列の見出しが全体の見出し）。
 //!
 //! # 罫線 = `separator`（`<hr>`）を求人の間に 2 本
-//!
-//! `role="list"` の直接の子は `role="listitem"` の求人行のみとし
-//! （WAI-ARIA の `list` は `listitem`/`group` 以外を所有できない不変条件、
-//! `docs/policy/intentional-non-adoption.md` §3.25「UI 部品の責務境界
-//! （アクセシビリティ）」と同じ判断軸）、`<hr>` は各求人行（末尾を除く）の
-//! **末尾の子要素**として `role="listitem"` の内側に置く（`role="list"` の
-//! 直下ではなく listitem の子孫であれば ARIA 上の制約を受けないため）。
-//! `<hr>` を `role="list"` と同階層の兄弟に置く旧構成は、支援技術が一覧
-//! 構造・項目数を正しく解釈できない不整合を招くため採らない
-//! （イシュー #2817 のレビュー指摘で是正）。
-//!
-//! # 全面リンク = `link_overlay`
-//!
-//! [`link_overlay::overlay`] の `aria-label` は可視の職種名と一致させる。
-//! 行の内側に他のクリック要素は置かない（overlay は `z-index: 0` で
-//! 子要素を覆うため）。
-//!
-//! # `link` はリスト下の「すべての募集を見る」フッターリンク
-//!
-//! [`link_overlay::root`] の**外**、兄弟の位置に置く（overlay に覆われ
-//! ないため）。参照元にある「すべての募集を見る」フッターに相当する
-//! 構造である。
-//!
-//! # 写真（参照元との差分）
-//!
-//! [`AspectRatio::Landscape`]（4:3）を狭い幅・広い幅の両方で固定し、
-//! `width: 100%` で列幅に合わせて縮める。参照元の 6:5 と lg 時の固定高
-//! 34.5rem は再現しない（`AspectRatio` に 6:5 は無く、固定高は狭い親で
-//! 比率を崩すため。原稿「原案差分メモ」参照）。`src` は
-//! [`dummy_assets::BACKGROUND_SRC`]（`data:` URI は使わない、
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節）。`alt=""`
-//! の装飾扱いとする（抽象図形のプレースホルダーで情報を持たず、クリック
-//! 範囲にも含めない）。
-//!
-//! # 見出しレベル
-//!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`]、職種名は [`HeadingLevel::H4`] にする
-//! （`blog_list_image` と同じ判断）。
+//! `list` の直接の子は `listitem` の求人行のみ（`list` は `listitem`/`group` 以外を所有できない）。`<hr>` は各求人行（末尾を除く）の末尾の子として `listitem` 内に置き、`list` と兄弟にしない（`intentional-non-adoption.md` §3.25 と同じ判断軸）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節と同じ判断軸で、
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない。
-//! `linkcheck::check_links` は外部リンクを検証対象外とするため、リンク先は
-//! すべて [`REPO`]（実在する GitHub リポジトリへの外部絶対 URL）に固定する
-//! （`blog_list_image` と同じ先例判断）。
-//!
-//! # `text` の名前衝突
-//!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
-//!
-//! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `heading::heading` / `text::text` / `image::image` /
-//! `separator::separator` / `link::root` / `link_overlay::root` /
-//! `visually_hidden::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-careers-split-photo-list-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`span` には
-//! `class` がそのまま効くため、それらは従来どおり
-//! `.blocks-careers-split-photo-list-*` クラスセレクタを使う。
-//!
-//! # `id`/`aria-describedby` を出力しない
-//!
-//! 宙に浮いた ARIA 参照や id 重複を構造的に避けるため、求人・給与・
-//! 勤務地・写真のいずれも `id` を持たない。
-//!
-//! # `<form>` を持たない・応募処理を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・送信処理・データ取得を持たない
-//! 静的な合成例である。応募処理等のアプリケーションロジックは利用者側の
-//! 責務（`docs/policy/intentional-non-adoption.md` §3.25）。文言・給与・
-//! 勤務地はすべて架空のもの（実企業名・実クレデンシャル・PII を含まない）。
+//! [`Block::demo`] は `base_path` を受け取れないため、リンク先はすべて [`REPO`]（実在する GitHub リポジトリの外部絶対 URL）に固定し、死リンク `href="#"` は使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -435,8 +336,8 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（モジュール doc「レイアウト」節の Bugbot 教訓の
-    /// 固定、`blog_list_image` と同じ回帰）。
+    /// 実際に現れること（モジュール doc「レイアウト」節。
+    /// `blog_list_image` と同じ回帰）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
