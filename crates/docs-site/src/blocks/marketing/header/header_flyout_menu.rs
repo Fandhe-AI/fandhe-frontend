@@ -1,10 +1,7 @@
-//! `header-flyout-menu` block（前半 #2855 で骨格・主要領域を実装済み、
-//! 本ファイルは後半 #2856 が担当する残り領域・原稿仕上げまでを含む。
-//! 親トラッキング #2854「Marketing / Header block 追加」配下、対応表 ID
-//! R0981 を主参照とする合成例。集約元の差分（R0575/R0576/R0577/R0987/
-//! R0988）の扱いは「3 形の並記」節・`site/blocks/header-flyout-menu.md`
-//! の「原案差分メモ」節を参照（取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない契約、対応表 ID のみを記す）。
+//! `header-flyout-menu` block（対応表 ID R0981 を主参照とする合成例。集約元の
+//! 差分（R0575/R0576/R0577/R0987/R0988）の扱いは「3 形の並記」節・
+//! `site/blocks/header-flyout-menu.md` の「原案差分メモ」節を参照（取得手段・
+//! ファイル名・内部コンポーネント識別子は記載しない契約、対応表 ID のみを記す）。）
 //!
 //! # 使用部品
 //!
@@ -12,15 +9,15 @@
 //! （[`BLOCK`] の `parts` に一致させる契約、
 //! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
-//! # 3 形の並記（イシュー #2856）
+//! # 3 形の並記
 //!
-//! Demo は集約元のバリエーションを 1 ページに縦に並べて示す
-//! （`footer_inline_nav` 前例と同型、caption `p` + 本体を組で繰り返す）。
-//! 各形のルートには `data-blocks-header-flyout-menu-variant` を付与し、
-//! フライアウトの value 名（trigger/content の id 導出元）を形ごとに
-//! 一意にすることで、id 重複・宙に浮いた aria 参照を防いでいる
-//! （`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` 参照）。
+//! Demo は集約元のバリエーションを 1 ページに縦に並べる（`footer_inline_nav` 前例と
+//! 同型、caption `p` + 本体を組で繰り返す）。各形のルートには
+//! `data-blocks-header-flyout-menu-variant` を付与し、フライアウトの value 名
+//! （trigger/content の id 導出元）を形ごとに一意にして、id 重複・宙に浮いた aria
+//! 参照を防ぐ（
+//! `crates/docs-site/tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
+//! 参照）。
 //!
 //! | variant | 集約元 | 内容 |
 //! |---|---|---|
@@ -28,98 +25,86 @@
 //! | simple | R0575 | ナビ項目 1 件がテキストのみのドロップダウン（Open）、アクションはボタン 2 個（Outline + 既定、両方 disabled） |
 //! | centered | R0577 | 48rem 以上でナビを中央寄せ、フライアウトは項目をアイコン付き 2 列グリッドで並べ末尾に補助 CTA |
 //!
-//! Demo に描画しない差分（`site/blocks/header-flyout-menu.md` の
-//! 「原案差分メモ」節に記載）:
-//! - R0576/R0988: モバイル drawer トリガー。狭幅ハンバーガーはこの相当だが
+//! Demo に描画しない差分（`site/blocks/header-flyout-menu.md` の「原案差分メモ」節に記載）:
+//! - R0576/R0988: モバイル drawer トリガー。狭幅ハンバーガーはこの相当だが、
 //!   開いた先の drawer 自体は無 JS のため描画しない。
-//! - R0987: 2 項目のフライアウト。standard 形の「リソース」（2 項目・
-//!   閉状態）と同じ構造のため独立インスタンス化しない。
+//! - R0987: 2 項目のフライアウト。standard 形の「リソース」（2 項目・閉状態）と
+//!   同じ構造のため独立インスタンス化しない。
 //!
 //! # 静的表示（無 JS、各 variant で 1 フライアウトを開いた状態で固定）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、Demo は各 variant で
-//! 主要なナビ項目のフライアウトを開いた状態のまま固定描画する。トリガーは
-//! 押しても何も起きない no-op になるため、[`super::super::faq::
-//! faq_accordion_centered`] 等の前例と同じ判断で `disabled: true`
-//! （ネイティブ `disabled` 属性 + `aria-disabled="true"`）にしてフォーカス
-//! 不能・操作不能であることを支援技術・キーボード双方に明示する。
-//! `disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で
-//! 中和し、通常のナビ項目と同じ見た目に保つ（ハンバーガーボタン・主 CTA
-//! ボタンの disabled も同様に中和する。主 CTA も遷移先・処理を持たない
-//! ため同じ理由で `disabled: true` にする）。
+//! docs サイトは JS ハイドレーションを行わないため、各 variant で主要なナビ項目の
+//! フライアウトを開いた状態のまま固定描画する。トリガーは押しても何も起きない
+//! no-op のため、[`super::super::faq::faq_accordion_centered`] 等と同じ判断で
+//! `disabled: true`（ネイティブ `disabled` + `aria-disabled="true"`）にして
+//! フォーカス不能・操作不能を支援技術・キーボード双方に明示する。
+//! `disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で中和し、
+//! 通常のナビ項目と同じ見た目に保つ（ハンバーガーボタン・主 CTA ボタンも同様。
+//! 主 CTA も遷移先・処理を持たないため `disabled: true`）。
 //!
-//! standard 形の「Resources」項目は閉じた状態（[`OpenState::Closed`]）で
-//! 併記する。`content` は headless 層の fail-safe により `hidden` 属性が
-//! 自動で付くが、`aria-controls`/`aria-labelledby` の参照先を欠落させない
-//! ため、閉じていても content 自体は必ず描画する（showcase の修正ラウンド
-//! と同じ教訓）。
+//! standard 形の「Resources」項目は閉じた状態（[`OpenState::Closed`]）で併記する。
+//! `content` は headless 層の fail-safe により `hidden` が自動で付くが、
+//! `aria-controls`/`aria-labelledby` の参照先を欠落させないため、閉じていても
+//! content 自体は必ず描画する。
 //!
-//! # 補助 CTA 行（イシュー #2856）
+//! # 補助 CTA 行
 //!
-//! standard 形の「製品」フライアウト・centered 形のフライアウトは、項目
-//! リストの末尾に `[data-blocks-header-flyout-menu-panel-footer]` の行を
-//! 持つ。中はアイコン付きの `link::root` 2 本（架空の文言）で、送信・
-//! 遷移先の処理は持たない静的リンクである。
+//! standard 形の「製品」フライアウト・centered 形のフライアウトは、項目リスト末尾に
+//! `[data-blocks-header-flyout-menu-panel-footer]` の行を持つ。中はアイコン付きの
+//! `link::root` 2 本（架空の文言）で、送信・遷移先の処理は持たない静的リンク。
 //!
 //! # フライアウトの高さ確保（`.blocks-demo` の overflow-x: auto 対策）
 //!
-//! `crate::blocks` の `.blocks-demo` ラッパは横方向のみ `overflow-x: auto`
-//! だが縦方向はブロック要素の自然な高さで確定するため、絶対配置される
-//! フライアウトパネル（styled navigation-menu の `content` recipe が
-//! `position: absolute; top: 100%` を持つ）がラッパの外へはみ出すと縦方向に
-//! クリップされる。[`LAYOUT_CSS`] は `>= 48rem` でルートへ
-//! `min-block-size` を与えてこれを防ぐ（狭い幅ではフライアウト自体を
-//! 表示しないハンバーガー畳み構成のため不要）。値は `28rem`
-//! （Bugbot 指摘の是正、PR #3276）: 項目リスト（5 項目）に加えて
-//! `panel_footer` の行（border・padding・リンク文字列で約 2.5rem）が
-//! 追加されたため、旧 `24rem`（`panel_footer` 導入前の見積り）では
-//! 開いたパネルがこの予約枠を超えて次のキャプション・後続 variant の
-//! header（`z-index: 10`）の上に描画され得た。
+//! `.blocks-demo` は横方向のみ `overflow-x: auto` だが縦方向は自然な高さで確定する
+//! ため、絶対配置されるフライアウトパネル（styled navigation-menu の `content`
+//! recipe の `position: absolute; top: 100%`）がラッパの外へはみ出すと縦方向に
+//! クリップされる。[`LAYOUT_CSS`] は `>= 48rem` でルートへ `min-block-size` を与えて
+//! 防ぐ（狭い幅はフライアウト自体を表示しないため不要）。値は `28rem`: 項目リスト
+//! （5 項目）に加えて `panel_footer` の行（border・padding・リンク文字列で約
+//! 2.5rem）があり、`24rem` では開いたパネルがこの予約枠を超えて次のキャプション・
+//! 後続 variant の header（`z-index: 10`）の上に描画され得る。
 //!
 //! # レスポンシブ（48rem 境界、mobile-first 直書き）
 //!
-//! 既存 block（例: [`super::super::contact::contact_split_form_image`]）と
-//! 同じ mobile-first の `@media (min-width: 48rem)` 直書きを使う
-//! （[`fandhe_frontend_pre_styled_ui::theme::Breakpoint::Md`] と同じ値）。
-//! 既定（狭い幅）はナビ・アクションを隠しハンバーガーのみを表示し、
-//! `>= 48rem` で反転する。centered 形のみ、この `@media` に加えて
-//! `@container`（コンテナクエリ）も使う（[`LAYOUT_CSS`] doc「centered 形の
-//! レイアウト最終設計」節参照。`.blocks-demo` の実効幅がビューポート幅と
-//! 乖離するため、ビューポート基準の `@media` だけでは中央寄せ形の水平
-//! オーバーフローを避けられなかった）。
+//! 既存 block（例: [`super::super::contact::contact_split_form_image`]）と同じ
+//! mobile-first の `@media (min-width: 48rem)` 直書き（
+//! [`fandhe_frontend_pre_styled_ui::theme::Breakpoint::Md`] と同じ値）。既定（狭い
+//! 幅）はナビ・アクションを隠しハンバーガーのみを表示し、`>= 48rem` で反転する。
+//! centered 形のみ `@container` も使う（[`LAYOUT_CSS`] doc「centered 形の
+//! レイアウト最終設計」節参照。`.blocks-demo` の実効幅がビューポート幅と乖離する
+//! ため、`@media` だけでは中央寄せ形の水平オーバーフローを避けられない）。
 //!
 //! # CSS フックに data 属性を使う理由
 //!
 //! `button::button`/`button::icon_button`/`link::root`/`icon::icon` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って
-//! 除去する契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-header-flyout-menu-*` 属性で渡す（headless 由来の
+//! `drop_class_attr` により呼び出し側 `class` を黙って除去するため、Demo 固有の
+//! フックは `data-blocks-header-flyout-menu-*` 属性で渡す（headless 由来の
 //! `navigation_menu::root`/`list`/`item`/`trigger`/`content`/`link` は
-//! `drop_class_attr` を経由しないため `class` も使えるが、本 block では
-//! 一貫性のため同じく data 属性に寄せる）。素の `header`/`div`/`span`/`p`
-//! には `class` がそのまま効くため、それらは `.blocks-header-flyout-menu-*`
-//! クラスセレクタを使う。
+//! `drop_class_attr` を経由しないため `class` も使えるが、一貫性のため同じく
+//! data 属性に寄せる）。
+//! 素の `header`/`div`/`span`/`p` には `class` がそのまま効くため、それらは
+//! `.blocks-header-flyout-menu-*` クラスセレクタを使う。
 //!
 //! # id 接頭辞
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-header-flyout-menu-{value}-{trigger|content}` の形で項目値から
-//! 一意に導出する（`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全 block
-//! 横断で id 重複・宙に浮いた参照を検査する）。
+//! `id`/`aria-controls`/`aria-labelledby` は
+//! `blocks-header-flyout-menu-{value}-{trigger|content}` の形で項目値から一意に導出する
+//! （
+//! `crates/docs-site/tests/blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids`
+//! が全 block 横断で id 重複・宙に浮いた参照を検査する）。
 //!
 //! # `href` の方針・文言
 //!
-//! `href` は実在する自リポジトリ・組織の URL に限る（`linkcheck` が
-//! fail-closed で検証する死リンク `href="#"` を使わない）。ナビ・
-//! フライアウトの文言は架空の日本語（実在の企業名・個人情報は含まない）。
+//! `href` は実在する自リポジトリ・組織の URL に限る（`linkcheck` が fail-closed で
+//! 検証する死リンク `href="#"` を使わない）。文言は架空の日本語（実在の企業名・
+//! 個人情報は含まない）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。アクション行のボタンは `button::button` の既定
-//! `type="button"` のまま送信先を持たない。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。
+//! アクション行のボタンは `button::button` の既定 `type="button"` のまま送信先を
+//! 持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -657,94 +642,65 @@ pub const BLOCK: Block = Block {
 /// （disabled 中和・レスポンシブ切り替え、モジュール doc「静的表示」節）
 /// のみを用い、他 block や部品の素のセレクタへ影響させない。
 ///
-/// # CSS 特異性（Bugbot 指摘の是正、モジュール doc「レスポンシブ」節）
+/// # CSS 特異性
 ///
-/// `navigation-menu`/`button` の recipe は `root`/`link` slot へ
-/// `[data-scope="..."][data-part="..."]`（属性セレクタ 2 個、詳細度
-/// `(0,2,0)`）の無条件 base 宣言・`(0,3,0)` の disabled state 宣言を持つ
-/// （`crates/pre-styled-ui/src/navigation_menu.rs`/`button.rs` 参照）。
-/// これらは `styled navigation-menu`/`styled button` を素通しする本 Demo
-/// では headless 由来の `data-scope`/`data-part` と Demo 固有の
-/// `data-blocks-header-flyout-menu-*` が同一要素に併記されるため、
-/// 単一属性セレクタ（詳細度 `(0,1,0)`）の上書きは常にこれらへ負ける
-/// （後勝ちの記述順に関係なく詳細度が低いため）。本 CSS は
-/// `data-scope`/`data-part` を明示的に含めた複合セレクタ（recipe 側より
-/// 属性セレクタ数を必ず 1 個以上多くする）でこれを解決する。対象は
-/// レスポンシブ切り替え（nav の `[data-part="root"]`・ハンバーガーの
-/// `[data-part="root"]`）・disabled 中和（ハンバーガー・主 CTA・
-/// フライアウトトリガーの各 `[data-disabled]` state）・フライアウト項目の
-/// アイコン縦位置（`link` の `align-items` base 宣言）・centered 形の
-/// nav 中央寄せ（次節）の 5 種。
+/// モジュール doc「レスポンシブ」節に従う。`navigation-menu`/`button` の recipe は
+/// `root`/`link` slot へ `[data-scope="..."][data-part="..."]`（詳細度 `(0,2,0)`）の
+/// base 宣言・`(0,3,0)` の disabled state 宣言を持つ（
+/// `crates/pre-styled-ui/src/navigation_menu.rs`/`button.rs` 参照）。本 Demo では headless 由来の
+/// `data-scope`/`data-part` と Demo 固有の `data-blocks-header-flyout-menu-*` が
+/// 同一要素に併記されるため、単一属性セレクタ（`(0,1,0)`）の上書きは記述順に関係なく
+/// 負ける。そこで `data-scope`/`data-part` を明示した複合セレクタ（recipe 側より
+/// 属性セレクタ数を 1 個以上多くする）で上書きする。対象はレスポンシブ切り替え
+/// （nav・ハンバーガーの `[data-part="root"]`）・disabled 中和（ハンバーガー・主 CTA・
+/// フライアウトトリガーの `[data-disabled]`）・フライアウト項目のアイコン縦位置
+/// （`link` の `align-items`）・centered 形の nav 中央寄せ（次節）の 5 種。
 ///
-/// # centered 形のレイアウト最終設計（PR #3276 codex(P1) 再指摘の是正、
-/// イシュー #2856）
+/// # centered 形のレイアウト最終設計
 ///
-/// 過去の試行（`justify-content: center`・`flex: 1` の nav・
-/// `grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)` の
-/// 単一行グリッド）はいずれも同じ根本原因で失敗した: `.blocks-demo` の
-/// 実効幅は `.docs-content` の制約でビューポート幅と無関係に約 43rem に
-/// 頭打ちになる一方、`@media`/単一行グリッドはビューポート幅でしか
-/// 評価できないため、実際に描画される幅（狭い）と評価対象の幅（広い）が
-/// 乖離し、狭い実効幅では中央列に十分な空間がなく両端列が潰れてロゴ・
-/// アクションがナビと重なる（`minmax(0, 1fr)` は重なりをオーバーフロー
-/// クリップへ変えるだけで解消しない）。
-///
-/// 是正として、実際の描画幅で評価できる **コンテナクエリ** へ切り替えた
-/// （`.blocks-header-flyout-menu-stack` に `container-type: inline-size`
-/// を宣言、[`LAYOUT_CSS`] 冒頭）。
+/// `.blocks-demo` の実効幅は `.docs-content` の制約でビューポート幅と無関係に約
+/// 43rem に頭打ちになるが、`@media`/単一行グリッドはビューポート幅でしか評価できない。
+/// このため `justify-content: center`・`flex: 1` の nav・
+/// `grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)` の単一行グリッドでは、狭い実効幅で両端列が
+/// 潰れてロゴ・アクションがナビと重なる（`minmax(0, 1fr)` は重なりをオーバーフロー
+/// クリップへ変えるだけで解消しない）。そこで実際の描画幅で評価できる
+/// **コンテナクエリ** を使う（`.blocks-header-flyout-menu-stack` に
+/// `container-type: inline-size`、[`LAYOUT_CSS`] 冒頭）。
 ///
 /// - **既定（`@media (min-width: 48rem)`）は 2 段 grid**
-///   （`grid-template-areas: "logo actions" "nav nav"`）。ロゴ・アクション
-///   は 1 行目の 2 列に収まり、ナビは 2 行目を全幅で占めて
-///   `justify-self: center` によりヘッダー全体の幅を基準に中央へ置かれる
-///   （ロゴ・アクションの実際の幅に関わらず、2 行目という全幅の行の中で
-///   nav 自身の中心がヘッダー中心と一致する）。どの幅でも列が潰れて
-///   重なる余地が構造的にない。
-/// - **コンテナ幅が閾値以上のときだけ** `@container
-///   blocks-header-flyout-menu (min-width: 52rem)` で
-///   `grid-template-columns: 1fr auto 1fr; grid-template-areas: "logo nav
-///   actions";` の単一行へ切り替える（R0577 が意図する本来の 1 段中央
-///   寄せ）。閾値は実測（本 Demo の内容・トークン値での測定、`gap:
-///   var(--fandhe-space-8)` = 2rem）による: 単一行で重なりなく収まる
-///   最小幅は 797px（49.8125rem）であり、フォント差・将来のトークン
-///   変更に対する安全余裕を見て `52rem` を採用した。閾値未満のコンテナ幅
-///   では引き続き 2 段 grid のまま留まる（`1fr` トラックの既定
-///   `min-width: auto` により、たとえ閾値付近でも列が潰れて重なることは
+///   （`grid-template-areas: "logo actions" "nav nav"`）。ロゴ・アクションは 1 行目の
+///   2 列に収まり、ナビは 2 行目を全幅で占めて `justify-self: center` によりヘッダー
+///   全体の幅を基準に中央へ置かれる。どの幅でも列が潰れて重なる余地が構造的にない。
+/// - **コンテナ幅が閾値以上のときだけ**
+///   `@container blocks-header-flyout-menu (min-width: 52rem)` で
+///   `grid-template-columns: 1fr auto 1fr; grid-template-areas: "logo nav actions";` の単一行へ切り替える（R0577 が
+///   意図する 1 段中央寄せ）。単一行で重なりなく収まる最小幅は実測 797px
+///   （49.8125rem、`gap: var(--fandhe-space-8)` = 2rem）で、フォント差・将来の
+///   トークン変更への余裕を見て `52rem` とした。閾値未満のコンテナ幅では 2 段 grid の
+///   まま留まる（`1fr` トラックの既定 `min-width: auto` により列が潰れて重なることは
 ///   なく、必要なら折り返す側へ倒れる）。
-/// - 2 列パネルの絶対配置（次節「centered 2 列パネルの配置基準」）は
-///   この 2 層構成のいずれでも独立して機能する。
+/// - 2 列パネルの絶対配置（次節）はこの 2 層構成のいずれでも独立して機能する。
 ///
-/// # centered 2 列パネルの配置基準（PR #3276 codex(P1) 再指摘の是正、
-/// イシュー #2856）
+/// # centered 2 列パネルの配置基準
 ///
-/// `navigation-menu::content`（フライアウトパネル）は
-/// `position: absolute; left: 0; top: 100%;`（トリガー項目 `<li>` 基準の
-/// 左端揃え）で伸びる（`crates/pre-styled-ui/src/navigation_menu.rs`
-/// 参照）。centered 形のみ nav がヘッダー中心へ動くため、トリガーの
-/// 左端はヘッダー左端よりも右寄りになり、そこから右へ 2 列グリッド
-/// パネル（`min(36rem, 90vw)`）を伸ばすと表示領域右端を越えやすい。
-/// 前節のとおりグリッド自体の水平オーバーフローは 2 段既定・
-/// コンテナクエリのいずれでも構造的に起きないが、パネルの絶対配置は
-/// 独立した問題として残るため、centered 形の 2 列パネルに限り最大幅を
-/// `min(28rem, 90vw)`（1 列パネルの `26rem` に近い控えめな値へ縮小）へ
-/// 引き下げ、かつトリガー中心を基準にした `left: 50%; transform:
-/// translateX(-50%);` で左右対称に配置する（左端基準で右へ伸び続ける
-/// 一方向の overflow ではなく、余剰があれば左右へ均等に分散させる）。
+/// `navigation-menu::content` は `position: absolute; left: 0; top: 100%;`
+/// （トリガー項目 `<li>` 基準の左端揃え）で伸びる（
+/// `crates/pre-styled-ui/src/navigation_menu.rs` 参照）。centered 形のみ nav が
+/// ヘッダー中心へ動くため、トリガーの左端はヘッダー左端よりも右寄りになり、そこから右へ 2 列パネル（`min(36rem, 90vw)`）を伸ばすと表示領域右端を越えやすい。
+/// そこで centered 形の 2 列パネルに限り最大幅を `min(28rem, 90vw)`（1 列パネルの
+/// `26rem` に近い値）へ下げ、トリガー中心基準の
+/// `left: 50%; transform: translateX(-50%);` で左右対称に配置する。
 ///
-/// # centered 形の垂直基準線（Bugbot 指摘の是正、PR #3276）
+/// # centered 形の垂直基準線
 ///
-/// `.blocks-header-flyout-menu-layout`（`[data-blocks-header-flyout-menu-root]`
-/// と同一要素）は 48rem 共有ブロック内で `align-items: flex-start;
-/// min-block-size: 28rem;` を宣言し、フライアウトパネルが伸びる下方向へ
-/// `min-block-size` 分の空間を確保している（前節「フライアウトの高さ
-/// 確保」参照）。当初 centered 形の grid 切替がこの同一要素へ
-/// `align-items: center` を再宣言しており、行全体（トリガー含む）が
-/// `28rem` の箱の中央へ沈み、そこから下へ伸びるパネルの残り高さが半減
-/// して `.blocks-demo`（`overflow-x: auto` でブロック軸も clip）から
-/// はみ出し得た。是正として centered grid 側の `align-items: center` を
-/// 削除し、共有ブロックの `flex-start` をそのまま継承させる（列内の水平
-/// 配置は前節の `justify-self` が個別に担うため、`align-items`
-/// （ブロック軸）の中央寄せは不要）。
+/// `.blocks-header-flyout-menu-layout`（`[data-blocks-header-flyout-menu-root]` と
+/// 同一要素）は 48rem 共有ブロックで `align-items: flex-start; min-block-size: 28rem;`
+/// を宣言し、パネルが伸びる下方向の空間を確保している（モジュール doc「フライアウトの
+/// 高さ確保」節）。centered の grid 切替で `align-items: center` を再宣言すると行全体
+/// （トリガー含む）が `28rem` の箱の中央へ沈み、パネルの残り高さが半減して
+/// `.blocks-demo`（`overflow-x: auto` でブロック軸も clip）からはみ出し得る。
+/// そのため centered grid 側では宣言せず `flex-start` を継承する（列内の水平配置は
+/// `justify-self` が担う）。
 const LAYOUT_CSS: &str = "\
 .blocks-header-flyout-menu-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-6);\n  container-type: inline-size;\n  container-name: blocks-header-flyout-menu;\n}\n\
 .blocks-header-flyout-menu-caption {\n  margin: 0;\n  font-size: var(--fandhe-font-font-size-sm, 0.875rem);\n  color: var(--fandhe-color-fg-muted);\n}\n\
@@ -960,9 +916,8 @@ mod tests {
         ));
     }
 
-    /// centered 形の 2 段既定レイアウト（PR #3276 codex(P1) 再指摘の是正
-    /// 回帰、イシュー #2856、[`LAYOUT_CSS`] doc「centered 形のレイアウト
-    /// 最終設計」節）。`.blocks-header-flyout-menu-stack` が
+    /// centered 形の 2 段既定レイアウト（[`LAYOUT_CSS`] doc「centered 形の
+    /// レイアウト最終設計」節）。`.blocks-header-flyout-menu-stack` が
     /// `container-type: inline-size` を持つこと（コンテナクエリの評価
     /// 基盤）、`@media (min-width: 48rem)` 内の centered root が
     /// `"logo actions" "nav nav"` の 2 段 `grid-template-areas` を持つ
@@ -996,9 +951,8 @@ mod tests {
         );
     }
 
-    /// centered 形の `@container` フォールバック（PR #3276 codex(P1) 再指摘
-    /// の是正回帰、イシュー #2856、[`LAYOUT_CSS`] doc「centered 形の
-    /// レイアウト最終設計」節）。`@container blocks-header-flyout-menu
+    /// centered 形の `@container` フォールバック（[`LAYOUT_CSS`] doc
+    /// 「centered 形のレイアウト最終設計」節）。`@container blocks-header-flyout-menu
     /// (min-width: 52rem)` 規則が `1fr auto 1fr` の単一行
     /// `grid-template-areas: "logo nav actions"` を持ち、かつ `@media
     /// (min-width: 48rem)` ブロックより**後ろ**（同一セレクタの後勝ちで
@@ -1025,8 +979,7 @@ mod tests {
     }
 
     /// centered 形の grid は `align-items: center` を再宣言しないこと
-    /// （Bugbot 指摘の是正回帰、PR #3276、[`LAYOUT_CSS`] doc「centered 形の
-    /// 垂直基準線」節）。同一要素（`.blocks-header-flyout-menu-layout` ＝
+    /// （[`LAYOUT_CSS`] doc「centered 形の垂直基準線」節）。同一要素（`.blocks-header-flyout-menu-layout` ＝
     /// `[data-blocks-header-flyout-menu-root]`）へ 48rem 共有ブロック内で
     /// 先に `align-items: flex-start` が宣言されているため、centered
     /// grid 側で `center` を宣言すると `min-block-size: 28rem` の箱の
@@ -1058,9 +1011,8 @@ mod tests {
     }
 
     /// centered 形の 2 列パネルが最大幅を縮小し、トリガー中心基準の
-    /// 左右対称配置（`translateX(-50%)`）へ切り替わったこと（codex(P1)
-    /// 再指摘の是正回帰、PR #3276、[`LAYOUT_CSS`] doc「centered 2 列
-    /// パネルの配置基準」節）。
+    /// 左右対称配置（`translateX(-50%)`）へ切り替わったこと
+    /// （[`LAYOUT_CSS`] doc「centered 2 列パネルの配置基準」節）。
     #[test]
     fn centered_two_column_panel_is_narrower_and_center_anchored() {
         assert!(LAYOUT_CSS.contains(
@@ -1076,7 +1028,7 @@ mod tests {
     }
 
     /// 閉じた 2 列パネル（`columns="2"` かつ `hidden`）で `hidden` が
-    /// 実際に勝つこと（Codex(P1) 再指摘の是正回帰、PR #3276）。
+    /// 実際に勝つこと。
     /// `[data-blocks-header-flyout-menu-panel][data-blocks-header-flyout-menu-columns=\"2\"]`
     /// の `display: grid` 宣言と同じ詳細度の `[hidden]` 単独ルールでは
     /// 後勝ちで負けてしまうため、`columns` 属性の有無を問わず
@@ -1099,7 +1051,7 @@ mod tests {
     }
 
     /// centered 形の 2 列グリッドで `panel_footer` が両列にまたがること
-    /// （codex/Bugbot 指摘の是正回帰）。
+    /// （回帰ガード）。
     #[test]
     fn centered_panel_footer_spans_both_grid_columns() {
         assert!(LAYOUT_CSS.contains(
@@ -1120,8 +1072,7 @@ mod tests {
 
     /// [`LAYOUT_CSS`] が recipe の `[data-scope]`/`[data-part]` セレクタと
     /// 同等以上の詳細度でレスポンシブ切り替え・disabled 中和・アイコン
-    /// 縦位置を上書きすること（Bugbot 指摘の是正回帰、[`LAYOUT_CSS`] doc
-    /// 「CSS 特異性」節）。
+    /// 縦位置を上書きすること（[`LAYOUT_CSS`] doc「CSS 特異性」節）。
     #[test]
     fn layout_css_overrides_have_sufficient_specificity() {
         assert!(LAYOUT_CSS.contains(
@@ -1141,7 +1092,7 @@ mod tests {
     }
 
     /// 主 CTA（「使ってみる」）が `disabled` で描画され、フォーカス・
-    /// クリック不能であること（codex P1 指摘の是正回帰）。
+    /// クリック不能であること。
     #[test]
     fn cta_button_is_disabled() {
         let html = render(&demo());
@@ -1171,7 +1122,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること（デモ枠と配置レイアウトの class を分離する）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

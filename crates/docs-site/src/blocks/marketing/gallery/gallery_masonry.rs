@@ -1,75 +1,64 @@
-//! `gallery-masonry` block（イシュー #2779。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、Marketing/Gallery カテゴリの
-//! 2 件目。対応表 ID R0504（比率の違う 9 枚の段組み）を参照元とする合成
-//! 例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`gallery_image_grid` 等と同じライセンス上の転記制限）。
+//! `gallery-masonry` block（Marketing/Gallery カテゴリ。対応表 ID R0504
+//! （比率の違う 9 枚の段組み）を参照元とする合成例。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（`gallery_image_grid` 等と同じ
+//! ライセンス上の転記制限）。）
 //!
 //! # 使用部品
 //!
 //! `badge`（見出し上のタグライン）/ `heading` / `text` / `image` の 4 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は
-//! 追加しない。
+//! 合成する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
 //!
 //! # masonry の実装方式（CSS `column-count`）
 //!
-//! JS を使わない無 JS 制約下で比率の異なる画像を段組みへ流し込むため、
-//! CSS の `column-count`（複数段カラム）を使う。段内の画像は上から下へ
-//! 詰められてから次の段へ移る（グリッドのような行揃えにはならない）
-//! 素朴な masonry 風の見え方であり、実際の masonry ライブラリのような
-//! 最短列への割り当て最適化は行わない。この挙動は原稿側の差分メモにも
-//! 明記する。
+//! 無 JS で比率の異なる画像を段組みへ流し込むため CSS の `column-count` を使う。
+//! 段内の画像は上から下へ詰められてから次の段へ移る（グリッドのような行揃えには
+//! ならない）素朴な masonry 風で、最短列への割り当て最適化は行わない。この挙動は
+//! 原稿側の差分メモにも明記する。
 //!
 //! # 比率の与え方（image variant + ラッパ側オーバーライドの併用）
 //!
-//! イシューの要件どおり、各画像の比率は 2 つの手段を併用して与える。
+//! 要件どおり、各画像の比率は 2 つの手段を併用して与える。
 //!
-//! 1. 7 枚は [`AspectRatio`] の variant（`Portrait`/`Landscape`/`Square`/
-//!    `Video`）で与える。
-//! 2. 残り 2 枚は [`AspectRatio::Auto`] にしたうえで、ラッパ `div` の
-//!    `data-blocks-gallery-masonry-ratio="tall"`（2:3）/`"wide"`（3:2）
-//!    属性を介して [`LAYOUT_CSS`] 側の `aspect-ratio` 直接指定で上書きする
-//!    （既存 variant では表現できない比率を追加する手段の実例）。
+//! 1. 7 枚は [`AspectRatio`] の variant（`Portrait`/`Landscape`/`Square`/`Video`）。
+//! 2. 残り 2 枚は [`AspectRatio::Auto`] にし、ラッパ `div` の
+//!    `data-blocks-gallery-masonry-ratio="tall"`（2:3）/`"wide"`（3:2）属性を介して
+//!    [`LAYOUT_CSS`] の `aspect-ratio` 直接指定で上書きする（既存 variant で
+//!    表現できない比率を追加する手段の実例）。
 //!
 //! # breakpoint は sm/lg の 2 段（md は置かない）
 //!
-//! イシューが明示する境界は「`sm`（640px）未満で 1 段」「最大 3 段」の
-//! 2 点のみで、中間段の境界は指定されていない。過剰なブレークポイント
-//! 設計をしない判断（`gallery_image_grid` が `md` 単一境界に単純化した
-//! のと同型の判断軸）から、2 段目を
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]（640px）、
-//! 3 段目を同 [`Breakpoint::Lg`]（1024px）に割り当て、`md` 境界は新設
-//! しない。
+//! 要件が明示する境界は「`sm`（640px）未満で 1 段」「最大 3 段」の 2 点のみで、
+//! 中間段の境界は指定されていない。過剰なブレークポイント設計をしない判断
+//! （`gallery_image_grid` が `md` 単一境界に単純化したのと同型）から、2 段目を
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Sm`]（640px）、3 段目を
+//! 同 [`Breakpoint::Lg`]（1024px）に割り当て、`md` 境界は新設しない。
 //!
 //! # `alt=""` にする理由
 //!
-//! 同一プレースホルダー画像を 9 枚並べる際、内容を伝えない同一文言の
-//! `alt` を繰り返すとスクリーンリーダーで同じ文言が連呼される（WCAG
-//! 1.1.1、`gallery_image_grid` 等で Bugbot 指摘済みの教訓）ため、装飾
-//! 用途として `alt=""` を使う。
+//! 同一プレースホルダー画像を 9 枚並べる際、内容を伝えない同一文言の `alt` を
+//! 繰り返すとスクリーンリーダーで連呼される（WCAG 1.1.1）ため、装飾用途として
+//! `alt=""` を使う。
 //!
 //! # `width: 100%` を明示する理由
 //!
-//! `image` の base CSS は `max-width: 100%` のみで `width` を固定しない
-//! ため、`column-count` のカラム幅いっぱいにタイル化するには
-//! [`LAYOUT_CSS`] 側で明示的に `width: 100%` を当てる必要がある
-//! （`gallery_image_grid` の同種オーバーライドと同じ理由）。
+//! `image` の base CSS は `max-width: 100%` のみで `width` を固定しないため、
+//! `column-count` のカラム幅いっぱいにタイル化するには [`LAYOUT_CSS`] で
+//! `width: 100%` を当てる（`gallery_image_grid` の同種オーバーライドと同じ理由）。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 送信処理・データ取得を持たない静的な合成例である。文言はすべて
-//! 架空のものであり、実企業名・実クレデンシャル・PII を含まない。
-//! 画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]（ビルド時生成の
-//! 商品プレースホルダー SVG）を使う。
+//! `crate::blocks` モジュール doc の不変条件どおり、フォーム・送信処理・データ取得を
+//! 持たない静的な合成例である。文言はすべて架空で、実企業名・実クレデンシャル・
+//! PII を含まない。画像は [`crate::blocks::dummy_assets::PRODUCT_SRC`]
+//! （ビルド時生成の商品プレースホルダー SVG）を使う。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
 //! `badge::badge`/`heading::heading`/`text::text`/`image::image` は
-//! いずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を
-//! 黙って除去する契約を持つため、比率オーバーライドの指定は
-//! `data-blocks-gallery-masonry-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ
-//! 属性セレクタで対応する。素の `div` には `class` がそのまま効くため、
-//! 段組み本体・見出しエリア・スタックのラッパはクラスセレクタを使う。
+//! `drop_class_attr` により呼び出し側 `class` を黙って除去するため、比率
+//! オーバーライドの指定は `data-blocks-gallery-masonry-*` 属性で渡し、
+//! [`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div` には `class` が効く
+//! ため、段組み本体・見出しエリア・スタックのラッパはクラスセレクタを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

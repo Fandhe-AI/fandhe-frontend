@@ -1,70 +1,50 @@
-//! `gallery-split-carousel` block（イシュー #2780。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0503（見出しと
-//! カルーセルの横並びレイアウト）を構造の参照元とする合成例。取得手段・
-//! ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じ
-//! ライセンス上の転記制限）。集約元差分は R0503 の 1 件のみのため、
+//! `gallery-split-carousel` block（対応表 ID R0503（見出しとカルーセルの
+//! 横並びレイアウト）を構造の参照元とする合成例。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
+//! §9 と同じライセンス上の転記制限）。集約元差分は R0503 の 1 件のみのため、
 //! [`gallery_carousel`] のような複数バリアント（A/B/C/D 形）ではなく
-//! 単一インスタンスの Demo で足りる。
+//! 単一インスタンスの Demo で足りる。）
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `carousel` / `image` / `button` の 6 部品
-//! に加え、[`chevron`] の前後トリガーが空ボタンにならないよう `icon` も
-//! 合成する（[`gallery_carousel`] と同じ判断。[`BLOCK`] の `parts` に
-//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `badge` / `heading` / `text` / `carousel` / `image` / `button` の 6 部品に加え、
+//! [`chevron`] の前後トリガーが空ボタンにならないよう `icon` も合成する
+//! （[`gallery_carousel`] と同じ判断。[`BLOCK`] の `parts`（基本の 6 部品 + Icon の
+//! 7 種）に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
 //! `blocks_contract.rs` が検証する）。
 //!
 //! # レイアウト構造
 //!
-//! `>= 64rem`（[`LAYOUT_CSS`] 参照）で 2 列 grid にし、左列へ左寄せの
-//! 見出し群（`badge` + `heading H3` + `text` + `button` CTA）、右列へ
-//! `carousel` を置く。`64rem` 未満では 1 列 grid にフォールバックし、
-//! 見出し群の下へカルーセルを縦積みする。
+//! `>= 64rem`（[`LAYOUT_CSS`] 参照）で 2 列 grid にし、左列へ左寄せの見出し群
+//! （`badge` + `heading H3` + `text` + `button` CTA）、右列へ `carousel` を置く。
+//! `64rem` 未満では 1 列 grid にフォールバックし、見出し群の下へ縦積みする。
 //!
 //! # peek（次の画像の端を覗かせる）
 //!
 //! [`gallery_carousel`] の D 形（R0502）と同じ機構
-//! （`--fandhe-carousel-item-basis: 83.3333%` の固定）を流用する。
-//! 半透明の減光（`dim`）は本イシューの要件にないため持ち込まない。
+//! （`--fandhe-carousel-item-basis: 83.3333%` の固定）を流用する。半透明の減光（`dim`）は要件にないため持ち込まない。
 //!
 //! # 前後ボタンを viewport の下へ配置する理由
 //!
-//! [`gallery_carousel`] は「prev | viewport | next」を横一列に並べるが、
-//! 本 block は 2 列構成で右列の幅が狭く、横並びにすると peek 領域を
-//! 圧迫する。viewport の下に右寄せで並べるレイアウトへ変更する
-//! （headless `control` パーツはこの並び替えを縦の `flex-direction:
-//! column` へ切り替えるだけで許容する。パーツの入れ子構造自体は
-//! [`gallery_carousel`] と同じ）。
+//! [`gallery_carousel`] は「prev | viewport | next」を横一列に並べるが、本 block は
+//! 2 列構成で右列の幅が狭く、横並びだと peek 領域を圧迫する。viewport の下に右寄せで
+//! 並べる（headless `control` パーツは縦の `flex-direction: column` へ切り替える
+//! だけで許容し、パーツの入れ子構造は [`gallery_carousel`] と同じ）。
 //!
 //! # indicator を持たない理由
 //!
-//! イシュー本文が明示する使用部品（badge / heading / text / carousel /
-//! image / button）に indicator は含まれず、必須要件でもないため
-//! 出力しない。
-//!
-//! # `icon` を [`BLOCK`] の `parts` へ含める理由
-//!
-//! 前後トリガーの子要素として実際に山形アイコンを描画するため
-//! （[`gallery_carousel`] と同じ判断）、使用部品はイシュー本文記載の
-//! 6 部品 + Icon の 7 種になる。
-//!
-//! # 単一インスタンスで足りる理由
-//!
-//! 集約元の対応表 ID は R0503 の 1 件のみで、[`gallery_carousel`]
-//! （4 件の集約元差分）のような複数バリアント提示を必要としない。
+//! 要件が明示する使用部品（badge / heading / text / carousel / image / button）に
+//! indicator は含まれず、必須要件でもないため出力しない。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。画像は [`dummy_assets`] のビルド時生成 SVG（相対パス）のみを
-//! 使い、`data:` URI・外部 URL は使わない。文言はすべて架空のもの
-//! （実在の企業名・人名・PII を含まない）。無 JS のためスライド送りを
-//! 実際には配線できず、操作可能に見えるボタンが動作しないと誤解を招く
-//! （[`gallery_carousel`] と同じレビュー教訓の継承）ため、CTA `button`・
-//! `prev-trigger`・`next-trigger` はいずれも `disabled: true` を伴い、
-//! 常時操作不能な状態で描画される。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。画像は
+//! [`dummy_assets`] のビルド時生成 SVG（相対パス）のみで、`data:` URI・外部 URL は
+//! 使わない。文言はすべて架空（実在の企業名・人名・PII を含まない）。無 JS の
+//! ためスライド送りは配線できず、操作可能に見えるボタンは誤解を招くため、CTA
+//! `button`・`prev-trigger`・`next-trigger` はいずれも `disabled: true` を伴い、
+//! 常時操作不能で描画される。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -290,16 +270,15 @@ pub const BLOCK: Block = Block {
 /// （モジュール doc「レイアウト構造」「peek」「前後ボタンを viewport の
 /// 下へ配置する理由」節参照）。セレクタは全て block 固有クラス/属性で
 /// スコープし、兄弟 Gallery block（`gallery_carousel` 等）へ波及させない
-/// （`gallery_carousel::LAYOUT_CSS` doc の Bugbot 教訓の継承）。
+/// （`gallery_carousel::LAYOUT_CSS` doc と同じ判断）。
 ///
 /// `control` は `carousel` の base レシピが `align-items: center` を
 /// 持つため、`flex-direction: column` だけを上書きすると交差軸
 /// （column 化後は横方向）で子（viewport・triggers）が shrink-wrap
 /// する。結果として viewport がダミー画像の内在サイズへ収縮して
 /// peek 幅が効かず、triggers も自身の内容幅に縮むため
-/// `justify-content: flex-end` による右寄せが無効化される
-/// （PR #3232 レビュー指摘）。`align-items: stretch` を明示して
-/// 両者を control の全幅へ広げ、この収縮を防ぐ。
+/// `justify-content: flex-end` による右寄せが無効化される。
+/// `align-items: stretch` を明示して両者を control の全幅へ広げ、この収縮を防ぐ。
 const LAYOUT_CSS: &str = "\
 .blocks-gallery-split-carousel-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: var(--fandhe-space-6);\n  align-items: center;\n}\n\
 .blocks-gallery-split-carousel-header {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: var(--fandhe-space-3);\n}\n\
@@ -388,9 +367,8 @@ mod tests {
         assert!(!LAYOUT_CSS.contains('<'));
     }
 
-    /// `control` が `align-items: stretch` を明示すること（PR #3232
-    /// レビュー指摘: base レシピ由来の `align-items: center` が column
-    /// 化後の交差軸に残ると viewport/triggers が shrink-wrap し、peek
+    /// `control` が `align-items: stretch` を明示すること（base レシピ由来の
+    /// `align-items: center` が column 化後の交差軸に残ると viewport/triggers が shrink-wrap し、peek
     /// 幅・prev/next の右寄せが効かなくなるため）。
     #[test]
     fn control_stretches_viewport_and_triggers_to_full_width() {
@@ -401,8 +379,7 @@ mod tests {
 
     /// レイアウト用ルート class（`.blocks-gallery-split-carousel-layout`）
     /// が `demo_class`（`blocks-gallery-split-carousel`）と異なること
-    /// （既存 block と同じ Bugbot 教訓: デモ枠と配置レイアウトの class を
-    /// 分離する）。
+    /// （デモ枠と配置レイアウトの class を分離する）。
     #[test]
     fn block_demo_class_differs_from_layout_root_class() {
         assert_ne!(BLOCK.demo_class, "blocks-gallery-split-carousel-layout");

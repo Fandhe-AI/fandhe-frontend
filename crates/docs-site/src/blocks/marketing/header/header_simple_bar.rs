@@ -1,28 +1,23 @@
-//! `header-simple-bar` block（イシュー #2860）。親トラッキング #2807
-//! 「Blocks 目的別パーツ拡充（phase:2）」配下、対応表 ID R0982 を主参照
-//! とする合成例。集約元 12 件の差分（R0572/R0573/R0159/R0985/R0986/
-//! R0989/R0990/R0991/R0571 等）を 4 variant の並記で読み取れるように
-//! する（詳細は `site/blocks/header-simple-bar.md` の「集約元との差分
-//! メモ」節、対応表 ID のみを記す契約）。
+//! `header-simple-bar` block（対応表 ID R0982 を主参照とする合成例。集約元 12 件の
+//! 差分（R0572/R0573/R0159/R0985/R0986/R0989/R0990/R0991/R0571 等）を 4 variant の
+//! 並記で読み取れるようにする（詳細は `site/blocks/header-simple-bar.md` の
+//! 「集約元との差分メモ」節、対応表 ID のみを記す契約）。）
 //!
 //! # 使用部品
 //!
 //! `navigation-menu` / `button` / `icon` / `link` / `collapsible` の 5 部品を
 //! 合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。`navigation-menu`/`button`/`icon`/
-//! `link` の組み合わせは既存の [`super::header_flyout_menu`] を雛形にし、
-//! 狭幅で常時展開のドロップダウンパネルとして到達可能にする `collapsible`
-//! の使い方は [`super::header_floating_pill`] を雛形にした。
+//! `blocks_contract.rs` が検証する）。`navigation-menu`/`button`/`icon`/`link` は
+//! [`super::header_flyout_menu`]、狭幅で常時展開のドロップダウンパネルとして
+//! 到達可能にする `collapsible` は [`super::header_floating_pill`] を雛形にした。
 //!
 //! # 4 variant の並記
 //!
-//! ナビ・アクションの配置だけが異なる 4 variant を 1 ページに縦に並べる
-//! （`header_flyout_menu` の「3 形の並記」と同型）。`logo-center` 以外は
-//! DOM 順（ロゴ・ナビ・アクション）と視覚順が一致するため CSS の grid
-//! 配置のみで見た目を変えるが、`logo-center` は視覚上ナビが左・ロゴが
-//! 中央に来るため、[`bar`] が DOM 順自体をナビ・ロゴ・アクションへ
-//! 並べ替える（`order` によるキーボード操作順と視覚順の食い違いを避ける、
-//! イシュー #2860 PR #3297 codex-review P1 指摘の是正）。
+//! ナビ・アクションの配置だけが異なる 4 variant を縦に並べる（`header_flyout_menu`
+//! の「3 形の並記」と同型）。`logo-center` 以外は DOM 順（ロゴ・ナビ・アクション）と
+//! 視覚順が一致するため CSS の grid 配置のみで見た目を変えるが、`logo-center` は
+//! 視覚上ナビが左・ロゴが中央に来るため、[`bar`] が DOM 順自体をナビ・ロゴ・
+//! アクションへ並べ替える（`order` によるキーボード操作順と視覚順の食い違いを避ける）。
 //!
 //! | variant | 配置 | アクション | 幅・装飾 |
 //! |---|---|---|---|
@@ -33,53 +28,47 @@
 //!
 //! # 静的表示（無 JS、disabled 固定）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、登録ボタンは
-//! 押しても何も起きない no-op になる。[`super::header_flyout_menu`] と
-//! 同じ判断で `disabled: true`（ネイティブ `disabled` + `aria-disabled`）
-//! にしてフォーカス不能・操作不能を明示し、[`LAYOUT_CSS`] で
-//! `opacity: 1; cursor: default;` に中和して通常と同じ見た目に保つ。
+//! docs サイトは JS ハイドレーションを行わないため、登録ボタンは押しても何も起きない
+//! no-op になる。[`super::header_flyout_menu`] と
+//! 同じ判断で `disabled: true`（ネイティブ `disabled` + `aria-disabled`）にして
+//! フォーカス不能・操作不能を明示し、[`LAYOUT_CSS`] で `opacity: 1; cursor: default;`
+//! に中和して通常と同じ見た目に保つ。
 //!
 //! # ハンバーガーは常時展開のドロップダウンパネルとして到達可能
 //!
-//! 狭い幅ではデスクトップ用のナビ・アクションを隠す（イシュー仕様）が、
-//! `button::icon_button` の `disabled: true` のみで操作不能にすると、開いた
-//! 先のパネルを一切描画しないため狭幅ではナビへ到達できなくなる
-//! （イシュー #2860 PR #3297 codex-review P1 指摘）。[`super::header_floating_pill`]
-//! と同じ判断で、ハンバーガーは `collapsible::trigger`（`OpenState::Open` +
-//! `disabled: true` 固定 = 常時展開でクリックしても何も起きない）とし、
-//! `collapsible::content` の常時展開パネル（[`mobile_panel`]）へ
-//! `aria-controls` で関連付ける。パネルは [`bar`] のデスクトップ用ナビ・
-//! アクションを `Node::clone()` して再利用し（検索インデックス容量の制約、
-//! `header_floating_pill` と同じ理由）、[`LAYOUT_CSS`] で 48rem 未満のみ
-//! 表示する。デスクトップ側は clone 元を専用ラッパー div
-//! （`data-blocks-header-simple-bar-nav-wrap`/`-actions-wrap`）で包み、この
-//! ラッパーの表示切り替えのみを CSS が担う（clone 先のパネル内ノード自身の
-//! `data-*` 属性へはセレクタを到達させないため、同一属性を持つ 2 コピーが
-//! 互いの表示を奪い合わない）。同一 `aria-label` の重複は、非表示側が
-//! `display: none` で a11y ツリーから除外されるため実害を持たない
-//! （`header_floating_pill` のモジュール doc と同じ根拠）。
+//! 狭い幅ではデスクトップ用のナビ・アクションを隠す（要件）が、`button::icon_button`
+//! の `disabled: true` のみだと開いた先のパネルを描画しないため狭幅でナビへ到達
+//! できなくなる。[`super::header_floating_pill`] と同じ判断で、ハンバーガーは
+//! `collapsible::trigger`（`OpenState::Open` + `disabled: true` 固定）とし、
+//! `collapsible::content` の常時展開パネル（[`mobile_panel`]）へ `aria-controls` で
+//! 関連付ける。パネルは [`bar`] のナビ・アクションを `Node::clone()` して再利用し
+//! （検索インデックス容量の制約、`header_floating_pill` と同じ理由）、
+//! [`LAYOUT_CSS`] で 48rem 未満のみ表示する。デスクトップ側は clone 元を専用
+//! ラッパー div（`data-blocks-header-simple-bar-nav-wrap`/`-actions-wrap`）で包み、
+//! このラッパーの表示切り替えのみを CSS が担う（clone 先のノードの `data-*` へは
+//! セレクタが到達しないため、同一属性を持つ 2 コピーが互いの表示を奪い合わない）。
+//! 同一 `aria-label` の重複は、非表示側が `display: none` で a11y ツリーから
+//! 除外されるため実害を持たない。
 //!
 //! # CSS フックに data 属性を使う理由・詳細度対策
 //!
 //! `button::button`/`button::icon_button`/`link::root`/`icon::icon` は
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! ため、Demo 固有のスタイルフックは `data-blocks-header-simple-bar-*`
-//! 属性で渡す。styled navigation-menu/button の recipe が持つ
-//! `[data-scope][data-part]`（詳細度 `(0,2,0)`）・disabled state
-//! （`(0,3,0)`）の base 宣言に単一属性セレクタでは詳細度で負けるため、
-//! [`LAYOUT_CSS`] は `[data-scope="..."][data-part="..."][data-<hook>]`
-//! の複合セレクタで上書きする（`header_flyout_menu` の「CSS 特異性」節と
-//! 同じ教訓）。
+//! `drop_class_attr` により呼び出し側 `class` を黙って除去するため、Demo 固有の
+//! スタイルフックは `data-blocks-header-simple-bar-*` 属性で渡す。styled
+//! navigation-menu/button の recipe の `[data-scope][data-part]`（詳細度 `(0,2,0)`）・
+//! disabled state（`(0,3,0)`）の base 宣言には単一属性セレクタでは負けるため、
+//! [`LAYOUT_CSS`] は `[data-scope="..."][data-part="..."][data-<hook>]` の複合
+//! セレクタで上書きする（`header_flyout_menu` の「CSS 特異性」節と同じ判断）。
 //!
 //! # `href` の方針・文言
 //!
-//! `href` は実在する自リポジトリ・組織の URL に限る（`href="#"` は
-//! `linkcheck` が拒否する死リンクのため使わない）。文言は架空の日本語。
+//! `href` は実在する自リポジトリ・組織の URL に限る（`href="#"` は `linkcheck` が
+//! 拒否する死リンクのため使わない）。文言は架空の日本語。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従い、本
-//! Demo はフォーム・状態機械を持たない静的な合成例である。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節に従い、フォーム・
+//! 状態機械を持たない静的な合成例である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -405,8 +394,7 @@ mod tests {
     }
 
     /// ハンバーガーが 4 個で、`aria-label` を持ち、常時展開の [`super::mobile_panel`]
-    /// を `aria-controls` で指すこと（狭幅でもナビへ到達可能、イシュー #2860
-    /// PR #3297 codex-review P1 指摘の是正）。
+    /// を `aria-controls` で指すこと（狭幅でもナビへ到達可能）。
     #[test]
     fn hamburgers_have_label_and_control_a_panel() {
         let html = render(&demo());
@@ -480,9 +468,9 @@ mod tests {
     /// center variant はロゴ・ナビ・アクションを `grid-template-columns:
     /// 1fr auto 1fr` の 3 列に配置し、ナビ（中央列、`auto` 幅）がバー全体の
     /// 中心に来ること。`nav-wrap` を `flex: 1`（ロゴ・アクションの残り幅）
-    /// にして内側の `list` だけを `justify-content: center` する旧実装は、
-    /// ロゴとアクションの幅が非対称だとナビ列自体がバー全体の中心からずれる
-    /// （イシュー #2860 PR #3297 codex-review P2 指摘）。3 列 grid はロゴ列・
+    /// にして内側の `list` だけを `justify-content: center` する方式は、
+    /// ロゴとアクションの幅が非対称だとナビ列自体がバー全体の中心からずれる。
+    /// 3 列 grid はロゴ列・
     /// アクション列を等幅（`1fr`）にすることで、ナビ列の左右余白が幅に
     /// 関わらず必ず釣り合う。
     #[test]
@@ -501,8 +489,8 @@ mod tests {
 
     /// `logo-center` variant の DOM 順がナビ・ロゴ・アクションであり、
     /// 視覚順（CSS grid 列順）と一致すること。CSS `order` でのみ視覚順を
-    /// 変える旧実装は、キーボード操作の Tab 順（DOM 順）と視覚順が食い違う
-    /// （イシュー #2860 PR #3297 codex-review P1 指摘の是正）。他 3 variant
+    /// 変える方式は、キーボード操作の Tab 順（DOM 順）と視覚順が食い違う。
+    /// 他 3 variant
     /// は従来どおりロゴ・ナビ・アクションの DOM 順を維持する。
     #[test]
     fn logo_center_dom_order_matches_visual_order() {
@@ -538,7 +526,7 @@ mod tests {
     /// center variant のロゴが grid の 1fr 列いっぱいに `stretch` せず、
     /// コンテンツ幅にとどまること（`justify-self: stretch` の既定のまま
     /// だと `link` がロゴ〜ナビ間の余白まで覆いクリックターゲットが不当に
-    /// 広がる、イシュー #2860 PR #3297 cursor[bot] 指摘の是正）。
+    /// 広がる）。
     #[test]
     fn center_variant_logo_does_not_stretch_click_target() {
         assert!(LAYOUT_CSS.contains(
