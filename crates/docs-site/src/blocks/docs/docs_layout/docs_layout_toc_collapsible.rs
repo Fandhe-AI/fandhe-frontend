@@ -1,91 +1,22 @@
-//! `docs-layout-toc-collapsible` block（イシュー #3111。親トラッキング
-//! #3099「Blocks docs（phase:6）」配下、Docs Layout カテゴリ）。主参照
-//! R0366（モバイル向け開閉式目次）のみを集約する。
-//! `_/blocks-intake/` の対応ファイルは本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す（`docs_layout_page_header.rs`
-//! と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `collapsible` / `link` / `button` / `icon` / `heading`（本文見出し
-//! [`article_body`] が使用）の 5 部品を合成する（[`BLOCK`] の `parts`
-//! に一致させる契約）。新しい UI 部品は追加しない。
+//! `docs-layout-toc-collapsible` block（Docs Layout）。モバイル向け開閉式目次（対応表 ID R0366）。原稿・コメントには対応表 ID のみを記す。
+//! 使用部品は `collapsible` / `link` / `button` / `icon` / `heading`（本文見出し [`article_body`]）の 5 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 2 インスタンスで開閉状態を併記する（無 JS のため静的表示）
+//! - 例 A（[`toc`]`("a", OpenState::Open)`）: 狭い画面でトリガーを押した直後の開いた状態。
+//! - 例 B（[`toc`]`("b", OpenState::Closed)`）: 閉じた状態。`hidden` が付いても `aria-controls` の参照先を欠かさないよう `content` は描画する（`filter_expandable_panel::sort_menu` と同型）。
 //!
-//! - **例 A**（[`toc`]`("a", OpenState::Open)`）: 開いた状態。狭い画面で
-//!   目次トリガーを押して開いた直後の見た目を表す代表構成。
-//! - **例 B**（[`toc`]`("b", OpenState::Closed)`）: 閉じた状態。headless
-//!   層が `content` へ `hidden` 存在属性を付与する。`aria-controls` の
-//!   参照先を欠落させないため、閉じていても `content` は描画し続ける
-//!   （`filter_expandable_panel::sort_menu` と同型の確定パターン）。
-//!
-//! 節一覧・現在の節・本文見出し `id` は [`SECTIONS`]/[`CURRENT`] のみを
-//! 単一の真実源として導出する。リンク先の本文（[`article_body`]）は
-//! 例 A にのみ置き、例 B の節リンクは同じ `href` を共有する。
+//! 節一覧・現在の節・本文見出し `id` は [`SECTIONS`]/[`CURRENT`] のみから導出する。リンク先の本文（[`article_body`]）は例 A にのみ置き、例 B の節リンクは同じ `href` を共有する。
 //!
 //! # トリガー・「ページの先頭へ」ボタンは `disabled: true` で固定する
-//!
-//! 無 JS では押しても状態が変わらないため、操作不能な状態へ固定する
-//! （`filter_expandable_panel`/`app_shell_sidebar` と同じ判断）。トリガー
-//! 直下にある「ページの先頭へ」ボタンも同じ理由で `disabled: true` にする
-//! （有効描画のまま送信先を持たないと、無 JS では押下・キーボード操作の
-//! いずれにも反応しない死んだ操作に見えてしまうため）。既定の
-//! `opacity: 0.5` と `cursor: not-allowed`（`disabled_declarations`）は
-//! 見本として読みにくくなるため [`LAYOUT_CSS`] で打ち消す（`collapsible`
-//! recipe・`button` recipe いずれも `[data-scope][data-part][data-disabled]`
-//! の 3 属性セレクタで登録されるため、打ち消し側は `data-scope`/`data-part`
-//! を含めて同等以上の詳細度にする）。一方 `content` は `disabled: false`
-//! にする。`true` にするとリンク一覧全体が半透明になってしまう
-//! （`app_shell_sidebar` の教訓）。
-//!
-//! トリガーの子は 2 つに限る（ラベル `span` + indicator）。styled
-//! `collapsible` recipe の `trigger` が `justify-content: space-between`
-//! を前提にしているため（`api_reference_param_accordion` と同じ判断）。
-//! indicator の中に下向き矢印の [`icon::icon`] を入れ、開いた状態では
-//! recipe の `[data-state="open"] { transform: rotate(180deg) }` が
-//! 上向きへ回転させる。
+//! 無 JS では押しても変わらないため操作不能に固定する（`filter_expandable_panel`/`app_shell_sidebar` と同じ）。既定の `opacity: 0.5`/`cursor: not-allowed`（`disabled_declarations`）は [`LAYOUT_CSS`] で打ち消す。
+//! `collapsible`/`button` recipe は `[data-scope][data-part][data-disabled]` の 3 属性のため、打ち消し側も `data-scope`/`data-part` を含め同等以上の詳細度にする。`content` は `disabled: false`（`true` だとリンク一覧が半透明になる）。
+//! トリガーの子はラベル `span` + indicator の 2 つに限る（recipe の `trigger` が `justify-content: space-between` 前提）。indicator の下向き矢印 [`icon::icon`] は open で `rotate(180deg)`。
 //!
 //! # `link` の `current` ではなく `aria-current="location"` を使う
-//!
-//! [`link::LinkProps::current`] は `aria-current="page"`（ページ単位の
-//! 現在地）用であり、ページ内の節は「ページ」ではないため使わない。
-//! 現在の節のリンクにだけ `attrs` で直接 `aria-current="location"` を
-//! 渡し、強調（文字色・太字・左罫線）は [`LAYOUT_CSS`] の
-//! `[aria-current="location"]` セレクタで表現する。`content_article_toc`
-//! は scroll spy 前提のため `current` を付けていないが、本 block は
-//! Issue の仕様が「現在の節を固定で示す静的な見本」のため付ける
-//! （原稿の「原案差分メモ」にこの違いを明記する）。
-//!
-//! # `position: sticky` を使わない
-//!
-//! `.blocks-demo`（`crate::blocks::LAYOUT_CSS`）が `overflow-x: auto` を
-//! 持ち Demo 枠自体がスクロールコンテナになるため、`sticky` を付けても
-//! 期待どおりには効かない（`content_article_toc` と同じ判断。実アプリ
-//! では `sticky` を付けられる旨を原稿へ注記する）。
-//!
-//! # `class="docs-toc"` を使わない
-//!
-//! docs サイト本体のスクロールスパイが唯一のセレクタとして専有する
-//! class のため、巻き込まないよう本 block では使わない。
-//!
-//! # 見出しレベル
-//!
-//! 本文の節見出しは `H3`（`## Demo` の `h2` の下）。目次のラベルは
-//! 見出しにせず `span` にする（`nav_list::heading` 相当の固定 `h2` を
-//! 持ち込まない判断、`content_article_toc` 参照）。
-//!
-//! # `<form>` を持たない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 送信処理・状態機械を持たない静的な合成例である。トリガー・本文末尾の
-//! 「ページの先頭へ」ボタンはいずれも `type="button"` のまま送信先を
-//! 持たず、かつ `disabled: true` で固定するため、押下・キーボード操作の
-//! いずれにも反応しない（`filter_expandable_panel` の menu trigger 等と
-//! 同じ扱い。「すべて解除」ボタンのみ有効のまま残す判断とは異なり、本
-//! block はトリガー直下に並ぶ「ページの先頭へ」を disabled で揃えて
-//! 操作可能に見えないようにする）。文言はすべて独自の架空の日本語ダミー
-//! （実企業名・実クレデンシャル・PII を含まない）。
+//! [`link::LinkProps::current`] は `aria-current="page"` 用でページ内の節に合わないため、現在の節のリンクにだけ `attrs` で `aria-current="location"` を渡し、強調（文字色・太字・左罫線）は `[aria-current="location"]` で表す。
+//! `content_article_toc` は scroll spy 前提で付けないが、本 block は現在の節を固定で示す静的な見本のため付ける（原稿「原案差分メモ」に明記）。
+//! `position: sticky` は `.blocks-demo`（`overflow-x: auto`）がスクロールコンテナのため使わない。`class="docs-toc"` は docs サイトの scroll spy が専有するため使わない。本文の節見出しは `H3`（`## Demo` の `h2` の下）、目次ラベルは `span`。
+//! `<form>` を持たない（`crate::blocks` モジュール doc）。トリガー・「ページの先頭へ」は `type="button"` かつ `disabled: true` で押下・キー操作に反応しない。文言は架空のダミー（実企業名・実クレデンシャル・PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -455,8 +386,7 @@ mod tests {
 
     /// 「ページの先頭へ」ボタンが両インスタンスとも `disabled`/
     /// `data-disabled`/`aria-disabled="true"` の三点セットで無効化されて
-    /// いること（codex レビュー指摘: 有効描画のまま送信先を持たないと
-    /// 死んだ操作に見える、の回帰防止）。
+    /// いること（有効描画のまま送信先を持たないと死んだ操作に見える）。
     #[test]
     fn back_to_top_button_is_disabled_in_both_instances() {
         let html = render(&demo());
@@ -491,8 +421,8 @@ mod tests {
 
     /// [`LAYOUT_CSS`] の disabled 打ち消しセレクタが `data-scope`/
     /// `data-part` を含み、recipe 側（3 属性セレクタ）と同等以上の詳細度
-    /// を持つこと（Bugbot 指摘: 2 属性セレクタでは recipe に負けて
-    /// opacity/cursor が打ち消されない、の回帰防止）。
+    /// を持つこと（2 属性セレクタでは recipe に負けて opacity/cursor が
+    /// 打ち消されない）。
     #[test]
     fn layout_css_disabled_overrides_have_scope_and_part_for_specificity() {
         assert!(LAYOUT_CSS.contains(

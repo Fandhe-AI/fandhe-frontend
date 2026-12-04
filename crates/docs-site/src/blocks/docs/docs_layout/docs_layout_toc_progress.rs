@@ -1,87 +1,21 @@
-//! `docs-layout-toc-progress` block。ページ内目次を先頭 10 項目の番号付き
-//! 縦リストとして表示し、現在節までの進捗を左の縦トラックで示す実例。
-//! Docs Layout カテゴリの block 登録点は `docs_layout/mod.rs` を正とする。
-//! `_/blocks-intake/` の対応ファイルは本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す（`docs_layout_page_header.rs`
-//! 等と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `link` / `text` / `heading` の 3 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約）。目次の構造自体（`nav`/`ol`/`li`/`span`）は
-//! `fandhe_frontend_core` のノード木 API で直接組み立てる。
-//!
-//! # 対応表 ID
-//!
-//! 対応表 ID R0367（主参照、集約元は同 1 件のため Demo は 1 インスタンス）。
+//! `docs-layout-toc-progress` block（Docs Layout）。ページ内目次を先頭 10 項目の番号付き縦リストで表示し、現在節までの進捗を左の縦トラックで示す実例。
+//! 対応表 ID R0367（主参照。集約元は同 1 件のため Demo は 1 インスタンス）。原稿・コメントには対応表 ID のみを記す。
+//! 使用部品は `link` / `text` / `heading` の 3 部品（[`BLOCK`] の `parts` に一致させる契約）。構造（`nav`/`ol`/`li`/`span`）は `fandhe_frontend_core` のノード木 API で組み立てる。
 //!
 //! # 構成（本文列 + 目次列）
-//!
-//! `linkcheck::check_links` は `#fragment` リンクを同一ページの id 集合と
-//! 突合し、fail-closed で落とす（兄弟 `docs-layout-toc` と同じ制約）。この
-//! ため Demo には目次の遷移先となる本文プレースホルダー列を置き、各節の
-//! 先頭要素（`heading` 部品の `h3`）に `id` を付ける。`heading` 部品の
-//! root は `data-scope="heading"` を持ち、`layout::with_heading_anchors`
-//! は `data-scope` 属性を持つ要素の部分木を走査対象外にするため、見出し
-//! として意味論的に正しい `h3` を使いながら docs サイト右目次への誤収集
-//! は起きない（`crates/docs-site/src/layout.rs` の headless-ui anatomy
-//! 除外規則を転用）。
-//!
-//! # 先頭 10 項目への打ち切り
-//!
-//! 本文は [`SECTIONS`] 12 件を持つが、目次は [`TOC_LIMIT`]（10）で先頭
-//! 10 件だけを表示する。11・12 項目目は目次に現れず、本文列にのみ残る
-//! （打ち切りが Demo から読み取れるようにするため）。
+//! `linkcheck::check_links` は `#fragment` を同一ページの id 集合と突合し fail-closed で落とす（兄弟 `docs-layout-toc` と同じ）ため、遷移先の本文プレースホルダー列を置き、各節の先頭 `h3`（`heading` 部品）に `id` を付ける。
+//! `heading` root は `data-scope="heading"` を持ち `with_heading_anchors` の走査対象外のため、右目次へ誤収集されない。
+//! 本文は [`SECTIONS`] 12 件、目次は [`TOC_LIMIT`]（10）で先頭 10 件に打ち切り、11・12 項目目は本文列にのみ残す。目次は可視見出しを持たず `nav` の `aria-label` だけを与える。
 //!
 //! # 現在位置の表現（静的固定）
-//!
-//! [`CURRENT_INDEX`]（3、4 項目目）を現在位置として固定する。各 `li` に
-//! `data-blocks-docs-layout-toc-progress-item-state` を `done`/`current`/
-//! `upcoming` で付与し、現在項目のリンクにのみ `aria-current="location"`
-//! を付ける（`LinkProps.current` は `aria-current="page"` 固定のため使わ
-//! ず、`attrs` 経由で直接渡す。兄弟 `docs-layout-toc` と同じ規約）。実際の
-//! スクロール追従（scroll spy）による動的更新は、無 JS の docs サイトでは
-//! 行わない（配線層の責務、本 Demo のスコープ外）。
-//!
-//! 縦トラック（`::before`）の塗り幅は「現在項目のマーカー中心まで」を
-//! 不変条件とする。各 `li::before` はその項目のマーカーから次項目の
-//! マーカーまでの区間を表すため、`done` 項目の線（＝現在マーカーより
-//! 手前の区間）のみを `--fandhe-color-accent` で塗り、`current` 項目の
-//! 線（＝現在マーカーから次項目への区間、まだ到達していない）は既定の
-//! `--fandhe-color-border`（未進行色）のままにする。`current` 側を
-//! グラデーションで塗ると現在マーカーを越えて進捗が表示されてしまう
-//! （CI `codex / review` P2 指摘、回帰防止テスト
-//! [`tests::current_item_line_does_not_overshoot_marker`]）。
-//!
-//! `::before` の `top`/`bottom` はマーカー中心（マーカー本体
-//! `1.5rem` + 上下 `border: 2px` の content-box 加算で実寸
-//! `1.75rem`、中心は上端から `0.875rem`）に一致させる。`top: 0.875rem`
-//! は自項目のマーカー中心に合うが、`bottom: -0.125rem` は次項目の
-//! マーカー中心（次 `li` の上端から同じく `0.875rem`）まで届かず、
-//! 項目間で線が途切れて見えていた（CI `codex / review` P2 指摘、
-//! 回帰防止テスト [`tests::line_reaches_next_marker_center`]）。
-//! `bottom: -0.875rem` で `top` と対称にし、両端をマーカー中心へ
-//! つなぐ。
-//!
-//! 水平位置（`left`）もマーカー中心（グリッド列 `1.75rem` の中央
-//! ＝左端から `0.875rem`）に一致させる。線幅 `2px` の中心に対する
-//! `left` は「マーカー中心 − 線幅の半分」で求まり、`0.875rem −
-//! 0.0625rem = 0.8125rem` が正しい値である。`left: 0.75rem` のままだと
-//! 線の中心が `0.8125rem` となり、マーカー中心から `1px` 左へずれて
-//! 見えていた（CI `codex / review` P3 指摘、回帰防止テスト
-//! [`tests::line_is_horizontally_centered_on_marker`]）。
-//!
-//! # 可視の目次見出しを持たない
-//!
-//! 目次自体は「このページの内容」等の可視見出しを持たず、`nav` の
-//! `aria-label` でアクセシブルネームのみを与える。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である（`docs/policy/intentional-non-adoption.md` §3.25）。文言はすべて
-//! 独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! [`CURRENT_INDEX`]（3、4 項目目）を現在位置に固定する。各 `li` に `data-blocks-docs-layout-toc-progress-item-state`（`done`/`current`/`upcoming`）を付け、
+//! 現在項目のリンクにのみ `attrs` で `aria-current="location"` を付ける（`LinkProps.current` は `"page"` 固定）。scroll spy による動的更新は配線層の責務でスコープ外。
+//! 縦トラック（`::before`）の塗りは現在項目のマーカー中心まで。各 `li::before` は自項目から次項目のマーカーまでの区間のため、`done` の線だけ `--fandhe-color-accent`、
+//! `current` の線は未進行色 `--fandhe-color-border` のままにする（グラデーションだと現在マーカーを越える。[`tests::current_item_line_does_not_overshoot_marker`]）。
+//! `::before` の `top`/`bottom` はマーカー中心（本体 `1.5rem` + 上下 `border: 2px` で実寸 `1.75rem`、上端から `0.875rem`）に合わせ、`top: 0.875rem` に対し
+//! `bottom: -0.875rem` で対称にする（`-0.125rem` では次マーカーに届かない。[`tests::line_reaches_next_marker_center`]）。
+//! `left` はグリッド列 `1.75rem` の中央 `0.875rem` から線幅 `2px` の半分を引いた `0.8125rem`（`0.75rem` だと 1px 左へずれる。[`tests::line_is_horizontally_centered_on_marker`]）。
+//! `<form>` を持たずデータ取得/送信もしない（`crate::blocks` モジュール doc「セキュリティ不変条件」節、`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空のダミー（実企業名・実クレデンシャル・PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -339,8 +273,8 @@ pub const BLOCK: Block = Block {
 ///
 /// セレクタは `.blocks-docs-layout-toc-progress-*` と
 /// `[data-blocks-docs-layout-toc-progress-*]` のみを用いる。ルート class を
-/// `demo_class` と別名にする（`docs_layout_page_header` 等と同じ Bugbot
-/// 教訓の回避）。`docs-toc` トークンは出力しない（`site.js` の scroll spy が
+/// `demo_class` と別名にする（`docs_layout_page_header` 等と同じ）。
+/// `docs-toc` トークンは出力しない（`site.js` の scroll spy が
 /// 誤って掴むため）。`position: sticky` も使わない（`.blocks-demo` が
 /// スクロールコンテナになるため。実アプリでの sticky 想定は原稿の差分メモ
 /// に書く）。
@@ -350,7 +284,7 @@ pub const BLOCK: Block = Block {
 /// （`.blocks-docs-layout-toc-progress-layout`）はその子要素にする。
 /// 両方を同一要素へ重ねると、その要素は自身の確立するコンテナに対して
 /// 常に非選択（コンテナクエリは子孫を評価する仕様）になり、2 列化が
-/// 永久に発火しない（CI `codex / review` P1・Cursor Bugbot 指摘）。
+/// 永久に発火しない。
 const LAYOUT_CSS: &str = "\
 .blocks-docs-layout-toc-progress-frame {\n  container-type: inline-size;\n  container-name: blocks-docs-layout-toc-progress;\n}\n\
 .blocks-docs-layout-toc-progress-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: var(--fandhe-space-6);\n}\n\
@@ -384,9 +318,8 @@ mod tests {
     }
 
     /// 各節見出しは意味論的な `<h3>`（`heading` 部品）として出力される
-    /// （P2: 旧実装は `<p>` のため支援技術の見出しナビゲーションから
-    /// 認識されなかった）。`heading` の root は `data-scope="heading"` を
-    /// 持つため docs サイト右目次へは収集されない（モジュール doc参照）。
+    /// （`<p>` では支援技術の見出しナビゲーションから認識されない）。
+    /// `heading` の root は `data-scope="heading"` を持つため docs サイト右目次へは収集されない（モジュール doc参照）。
     #[test]
     fn section_titles_are_real_headings() {
         let html = render(&demo());
@@ -529,8 +462,7 @@ mod tests {
     /// `.blocks-docs-layout-toc-progress-frame` に宣言され、
     /// `.blocks-docs-layout-toc-progress-layout` 自身には重ねられない
     /// （同一要素への重ね書きはコンテナクエリの仕様上常に非選択になり
-    /// 2 列化が発火しない。CI `codex / review` P1・Cursor Bugbot 指摘の
-    /// 回帰テスト）。`@container` の列数切り替え規則は `.layout` を選択
+    /// 2 列化が発火しない）。`@container` の列数切り替え規則は `.layout` を選択
     /// する（`.frame` の子孫）。
     #[test]
     fn container_type_is_declared_on_frame_not_on_layout() {
@@ -561,10 +493,9 @@ mod tests {
     }
 
     /// current 項目の `::before`（現在マーカーから次項目への未到達区間）
-    /// はグラデーションを使わず未進行色のみで塗る（CI `codex / review`
-    /// P2: 旧実装は上半分をアクセント色にしており、進捗が現在マーカーを
-    /// 越えて見えた。進捗は done 項目の線が既に表現しているため、current
-    /// 項目の線は常に未進行であるべき）。
+    /// はグラデーションを使わず未進行色のみで塗る（グラデーションだと進捗が
+    /// 現在マーカーを越えて見える。進捗は done 項目の線が既に表現しているため、
+    /// current 項目の線は常に未進行であるべき）。
     #[test]
     fn current_item_line_does_not_overshoot_marker() {
         assert!(!LAYOUT_CSS.contains("linear-gradient"));
@@ -585,9 +516,8 @@ mod tests {
 
     /// `li::before` の `top`/`bottom` は自項目・次項目のマーカー中心
     /// （マーカー実寸 `1.75rem`＝本体 `1.5rem` + 上下 border 2px、中心は
-    /// 上端から `0.875rem`）に対称に一致する（CI `codex / review` P2:
-    /// `bottom` が `-0.125rem` のままで次項目のマーカー中心まで届かず、
-    /// 項目間で線が途切れて見えた）。
+    /// 上端から `0.875rem`）に対称に一致する（`bottom` が `-0.125rem` だと
+    /// 次項目のマーカー中心まで届かず、項目間で線が途切れて見える）。
     #[test]
     fn line_reaches_next_marker_center() {
         let selector = "[data-blocks-docs-layout-toc-progress-item]::before {";
@@ -610,9 +540,8 @@ mod tests {
     }
 
     /// `li::before` の水平位置（`left`）がマーカー中心（グリッド列
-    /// `1.75rem` の中央＝左端から `0.875rem`）に一致すること（CI
-    /// `codex / review` P3: `left: 0.75rem` だと線の中心が
-    /// `0.8125rem` となり `1px` ずれる）。
+    /// `1.75rem` の中央＝左端から `0.875rem`）に一致すること（`left: 0.75rem`
+    /// だと線の中心が `0.8125rem` となり `1px` ずれる）。
     #[test]
     fn line_is_horizontally_centered_on_marker() {
         let selector = "[data-blocks-docs-layout-toc-progress-item]::before {";

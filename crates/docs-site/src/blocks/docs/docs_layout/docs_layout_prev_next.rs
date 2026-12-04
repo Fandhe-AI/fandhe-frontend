@@ -1,82 +1,22 @@
-//! `docs-layout-prev-next` block（イシュー #3107。Docs / Docs Layout
-//! カテゴリ）。ドキュメント本文の末尾に置く前後ページ導線の合成例。
-//! 主参照 R0083（方向ラベル + タイトルの縦積み）を軸に、R0081（前後 1 件
-//! ずつの 2 ボタン）・R0082（淡色帯 + 次側に概要文）を集約する。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile-detail-datalist` と同じ扱い）。
+//! `docs-layout-prev-next` block（Docs / Docs Layout）。ドキュメント本文の末尾に置く前後ページ導線の合成例。
+//! 主参照 R0083（方向ラベル + タイトルの縦積み）を軸に、R0081（前後 1 件ずつの 2 ボタン）・R0082（淡色帯 + 次側に概要文）を集約する。
+//! 使用部品は `pagination` / `link` / `text` / `icon` / `card` の 5 部品（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証）。
 //!
-//! # 使用部品
+//! 3 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）:
 //!
-//! `pagination` / `link` / `text` / `icon` / `card` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! - **A（R0083）**: `pagination::prev_trigger`/`next_trigger`（`ItemMode::Link`）の中へ矢印アイコン + 方向ラベル・タイトルの縦積み。
+//! - **B（R0081）**: 同じトリガーで方向ラベルを省き、アイコン + タイトルの 1 行。
+//! - **C（R0082）**: `CardVariant::Subtle` の帯の中へ `pagination::root` + `link::root` を前後 2 件置き、次側のみ概要文を添える。
 //!
-//! # 3 版と集約元の対応（原稿「原案差分メモ」節と対になる索引）
-//!
-//! - **A（代表構成）**: R0083。`pagination::prev_trigger`/`next_trigger`
-//!   （[`fandhe_frontend_pre_styled_ui::pagination::ItemMode::Link`]）の中へ
-//!   矢印アイコン + 方向ラベル・タイトルの縦積みを置く
-//! - **B（前後 1 件ずつの 2 ボタン）**: R0081。同じトリガーだが方向ラベルを
-//!   省き、アイコン + タイトルのみの 1 行にする
-//! - **C（淡色帯 + 次側に概要文）**: R0082。
-//!   [`fandhe_frontend_pre_styled_ui::card::CardVariant::Subtle`] の帯の中へ
-//!   `pagination::root` + [`fandhe_frontend_pre_styled_ui::link::root`] を
-//!   前後 2 件置く。次側のみ概要文を添える
-//!
-//! # 入れ子アンカーを作らない
-//!
-//! トリガー（版 A/B）・`link::root`（版 C）はいずれも `<a>` を出力する。
-//! 版ごとに一方の実装だけを使い、互いの内側へ入れ子にしない。
-//!
-//! # ランドマークの一意なラベル
-//!
-//! 3 つの `pagination::root`（`<nav>`）はいずれも版固有の `aria-label` を
-//! 持ち、ページ自体の前後ナビ（`crate::nav` の `prev_next_nav`）や互いと
-//! 同名ランドマークが重複しないようにする。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::pagination::root`]・
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`] はいずれも `drop_class_attr`
-//! で呼び出し側 `class` を除去してから内部 variant クラスと合成するため、
-//! これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-docs-layout-prev-next-*`、`profile-detail-datalist` と
-//! 同型の判断）。素のラッパー（縦積み・帯・方向ラベル行）は素の `<div>` の
-//! ため `class="blocks-docs-layout-prev-next-*"` を使う。
-//!
-//! # 狭い幅では縦積みにする（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`
-//! （コンテナクエリ）で判定する（`profile-detail-datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-docs-layout-prev-next-stack` へ `container-type: inline-size`
-//! を宣言し、コンテナ幅が `32rem` 未満のとき各 `nav` を縦積みへ切り替える。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。
+//! 入れ子アンカーを作らない（トリガーと `link::root` は共に `<a>`。版ごとに一方だけを使う）。3 つの `pagination::root`（`<nav>`）は
+//! 版固有の `aria-label` を持ち、ページの `prev_next_nav` や互いと同名にしない。`pagination`/`card`/`link` の root は `drop_class_attr`
+//! で `class` を除去するため CSS フックは `data-blocks-docs-layout-prev-next-*`、素の `<div>` は `class`。`.blocks-docs-layout-prev-next-stack`
+//! の `container-type: inline-size` で、コンテナ幅 `32rem` 未満は各 `nav` を縦積み。`<form>` なし。`href` はサイト内の実在ページ（`linkcheck` が検証、`href="#"` 不使用）。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! `icon::icon` + `el("path", ...)` による線画（`stroke="currentColor"`,
-//! `fill="none"`）のみで構成する（`profile-detail-datalist` と同型の
-//! 判断）。各矢印アイコンは装飾用途（`IconProps::default()` の
-//! `label: None` → `aria-hidden`）とし、アクセシブルネームは可視テキスト
-//! （方向ラベル・タイトル）が担う。
-//!
-//! # リンク先はサイト内の実在ページ
-//!
-//! `href` はすべて本サイト内の相対パス（`linkcheck` が fail-closed で実在を
-//! 検証する）。`href="#"` は使わない。
-//!
-//! # ダミー素材について
-//!
-//! ページタイトル・概要文は独自の架空文言であり、実在の人物・企業・PII は
-//! 含まない。
+//! `icon::icon` + `el("path", ...)` の線画（`stroke="currentColor"`, `fill="none"`）。矢印は装飾（`label: None` → `aria-hidden`）で、
+//! アクセシブルネームは可視テキストが担う。ページタイトル・概要文は架空文言（実在の人物・企業・PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

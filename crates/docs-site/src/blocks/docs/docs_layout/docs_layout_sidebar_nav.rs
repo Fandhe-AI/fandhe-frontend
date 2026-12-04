@@ -1,122 +1,24 @@
-//! `docs-layout-sidebar-nav` block（イシュー #3109、親 #3099）。
-//!
-//! # 使用部品
-//!
-//! `nav-list`（ナビグループの構造）/ `button`（検索トリガー・メニュー
-//! ボタン）/ `kbd`（検索トリガーのショートカット表示）/ `menu`（ドキュメント
-//! バージョン切替）/ `accordion`（塗り型インスタンスのナビグループ開閉）/
-//! `collapsible`（線型インスタンスのナビグループ開閉）/ `switch`（カラー
-//! モード切替）/ `link`（外部リンク）/ `icon`（ロゴ・検索・外部リンクの
-//! 幾何アイコン）/ `drawer`（狭幅インスタンスのオーバーレイ）の 10 部品を
-//! 合成する（`crate::blocks::Block::parts` に一致させる契約）。
-//!
+//! `docs-layout-sidebar-nav` block（Docs Layout）。サイドバーナビの合成例（`line`/`filled`/`narrow` の 3 インスタンス）。使用部品は `nav-list` / `button` / `kbd` /
+//! `menu` / `accordion` / `collapsible` / `switch` / `link` / `icon` / `drawer` の 10 部品（`Block::parts` に一致させる契約）。`<form>` は出さず、ボタンは `type="button"`。
+//! ブランド名・バージョン名・ナビ項目名は架空（実企業名・実在人物・実クレデンシャル・PII なし）。
 //! # 無 JS のため 2 つの開閉機構・3 インスタンスを静的に並置する
-//!
-//! docs サイトは JS ハイドレーションを行わない（CLAUDE.md）ため、本 Demo は
-//! 開閉状態を実際に切り替えられない。アクティブ項目の示し方（線 / 塗り）と
-//! 開閉機構（`collapsible` / `accordion`）の組み合わせを変えた 2 インスタンス
-//! （`line`/`filled`）と、狭幅時に `drawer` でナビへ到達する形を示す
-//! インスタンス（`narrow`）を縦に並べる（`sidebar-07`/`game-ui-modal` と
-//! 同じ設計判断）。いずれも先頭のナビグループのみ開いた初期状態を描く。
-//!
-//! # `<form>` を使わない・全データが架空
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて `type="button"`。ブランド名・ドキュメント
-//! バージョン名・ナビ項目名はすべて架空のものであり、実企業名・実在人物・
-//! 実クレデンシャル・PII を含まない。
-//!
+//! 無 JS では開閉を切り替えられないため、線 / 塗りの示し方と開閉機構（`collapsible` / `accordion`）を変えた 2 インスタンスと、狭幅で `drawer` に到達する `narrow` を並べる。いずれも先頭のナビグループのみ開いた初期状態。
 //! # CSS フックの選び方（`drop_class_attr` の契約）
-//!
-//! `nav_list::root`/`button::button`/`menu::root`/`accordion::root`/
-//! `switch::root`/`link::root`/`icon::icon`/`drawer::root` はいずれも
-//! 呼び出し側 `attrs` の `class` を `drop_class_attr` により黙って除去する
-//! （`crate::blocks::mod` モジュール doc「CSS フック」節参照）。これらへの
-//! Demo 固有 CSS フックは `data-blocks-docs-layout-sidebar-nav-*` 属性で
-//! 渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`/`span`・
-//! `collapsible::*`（`class` 除去対象外）は `class` を使う。
-//!
+//! `nav_list::root`・`button::button`・`menu::root`・`accordion::root`・`switch::root`・`link::root`・`icon::icon`・`drawer::root` は `class` を除去するため、
+//! フックは `data-blocks-docs-layout-sidebar-nav-*`（`crate::blocks::mod` の「CSS フック」節）。素の `div`/`span`・`collapsible::*` は `class`。
 //! # `narrow` インスタンスの `drawer` 配置（`game-ui-modal` と同型）
-//!
-//! `drawer::positioner`/`backdrop` は本来 `position: fixed; inset: 0` の
-//! ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-//! 収める必要がある。本 block スコープに限定した属性セレクタで
-//! `position: absolute; inset: 0` へ差し替え、`[data-blocks-docs-layout-
-//! sidebar-nav-frame="narrow"]`（`position: relative` を持つ）を包含
-//! ブロックにする（[`LAYOUT_CSS`] 参照）。メニューボタンは常時展開の
-//! `button::icon_button` とし（`app_shell_sidebar.rs` の「ハンバーガーは
-//! 常時展開の trigger」と同じ判断）、`aria-expanded="true"` を固定で
-//! 付与する静的表示に留める。
-//!
-//! # 狭幅フレーム（`18rem`）に対する `drawer::content` 幅の中和
-//!
-//! `drawer::content`（start placement）の既定 CSS は `width:
-//! var(--fandhe-drawer-size, 20rem)` の固定幅を持つが、`narrow` インスタンス
-//! の `[data-blocks-docs-layout-sidebar-nav-frame="narrow"]` は `18rem`・
-//! `overflow: hidden` のため、そのままでは content の右端約 `2rem` が
-//! 表示枠からはみ出して切れる（CI/codex(P1) 指摘）。[`LAYOUT_CSS`] の
-//! `[data-blocks-docs-layout-sidebar-nav-frame="narrow"]
-//! [data-scope="drawer"][data-part="content"]` へ `max-width: 100%` を
-//! 追加し、フレーム幅を上限として収める（`--fandhe-drawer-size` 自体は
-//! 変更せず、上限のみ掛ける）。高さ方向は `drawer::content` を flex column
-//! にし、`drawer::title` の下に残る高さだけをサイドバー本体
-//! （`[data-blocks-docs-layout-sidebar-nav-panel]`）へ `flex: 1 1 auto;
-//! min-height: 0; overflow-y: auto;` で割り当てる。本体へ `height: 100%` を
-//! 与えると title 分だけフレーム（`min-height: 24rem` + `overflow: hidden`）
-//! からはみ出し、下段のナビグループが切れる。
-//!
-//! # `drawer::title` のサイト共通 `h2` 装飾を中和する
-//!
-//! [`drawer::title`] は `h2` を描画するため、`.docs-content h2`
-//! （`site_theme.rs`）の `border-top`/`padding-top`/`letter-spacing` を
-//! 素のまま継承すると「Navigation」見出しに本文節区切りの罫線が漏れ出る
-//! （`cart_drawer`/`settings_page_aside_nav` 等と同型の cursor(Medium)
-//! 指摘）。[`LAYOUT_CSS`] は `[data-blocks-docs-layout-sidebar-nav-narrow-
-//! content] [data-scope="drawer"][data-part="title"]` へ既存パターンと
-//! 同じ `border-top: none; padding-top: 0; letter-spacing: normal;`
-//! （+ `margin: 0`）を当てる。
-//!
+//! `drawer::positioner`/`backdrop` の `position: fixed` を、`frame="narrow"`（`position: relative`・`18rem`・`overflow: hidden`）内の `position: absolute; inset: 0` へ差し替える。
+//! メニューボタンは常時展開の `button::icon_button`（`app_shell_sidebar.rs` の「ハンバーガーは常時展開の trigger」と同判断）で、`aria-expanded="true"` 固定の静的表示。
+//! `drawer::content` は既定幅 `var(--fandhe-drawer-size, 20rem)` が枠を超えるため `max-width: 100%`（変数は変えない）、サイドバー本体は `flex: 1 1 auto; min-height: 0; overflow-y: auto;`
+//! （`height: 100%` は title 分はみ出す）。`drawer::title`（`h2`）は `.docs-content h2` の罫線が漏れるため `border-top: none; padding-top: 0; letter-spacing: normal; margin: 0` で中和。
 //! # ナビグループは `h3 > button` で統一する（`docs_layout_sidebar_api` と同型）
-//!
-//! `line`/`narrow`（`collapsible`）・`filled`（`accordion`）のいずれも、
-//! グループ見出しは素の `h3`（`data-blocks-docs-layout-sidebar-nav-group-heading`）
-//! で開閉ボタン（`collapsible::trigger`/`accordion::item_trigger`）を包む
-//! `h3 > button` 構造にそろえる。`<button>` の内側に見出しを置かない
-//! （button の内容モデルは phrasing content のみ）。`nav_list::heading` は
-//! `h2` 固定（headless 層の anatomy）で、block ページの「Demo」節見出し
-//! （`h2`）と同じアウトライン階層へ 3 インスタンス分の「Guides」「API」が
-//! 並んでしまうため使わない（`docs_layout_sidebar_api` が同じ理由で
-//! `h3` に統一した判断に合わせる）。
-//!
+//! グループ見出しは素の `h3` で開閉ボタンを包む。`nav_list::heading` は `h2` 固定で「Demo」節の `h2` と階層が衝突するため使わない。
 //! # 現在地の項目は自ページ（`href="./"`）を指し `aria-current="page"` を付ける
-//!
-//! 本 Demo は `/blocks/docs-layout-sidebar-nav/` 上に掲示される。実在する
-//! 別ページ（`../../guides/` 等）へのリンクに `aria-current="page"` を
-//! 付けると支援技術へ偽の現在地を伝え、逆に線／塗りの視覚強調だけで
-//! `aria-current` を省くと視覚と読み上げで現在地の情報量が食い違う。
-//! このため各インスタンスの現在地項目は 1 件だけ、本ページ自身を指す
-//! `href="./"` とし、`nav_list::link` の `current: true` が出力する
-//! `aria-current="page"` を視覚強調のセレクタにもそのまま使う
-//! （`settings_page_tabs` のナビ「設定」項目と同型の判断。block 固有の
-//! 現在地フック属性は持たない）。他の項目は `current: false`。
-//!
+//! 自ページを指す 1 件のみ `nav_list::link` の `current: true` とし視覚強調のセレクタにも使う。別ページへ付けると偽の現在地、省くと視覚と読み上げが食い違う。
 //! # レシピ既定スタイルの上書き（`docs_layout_sidebar_api` と同じ方式）
-//!
-//! `collapsible`/`accordion` レシピの base 規則
-//! （`[data-scope="…"][data-part="…"]`、詳細度 `(0,2,0)`）と state 規則
-//! （同 + `[data-state="open"]` 等、詳細度 `(0,3,0)`）を上書きするため、
-//! [`LAYOUT_CSS`] は block 固有のフック属性とレシピ属性を同じ要素上で
-//! 連結した `[data-scope="collapsible"][data-part="trigger"][data-blocks-…]`
-//! 形（詳細度 `(0,3,0)` 以上）で書く。フック属性単体（詳細度 `(0,1,0)`）
-//! ではレシピに負けて効かない。
-//!
+//! `collapsible`/`accordion` の base `(0,2,0)`・state `(0,3,0)` に勝つよう、フック属性とレシピ属性を同じ要素上で連結して `(0,3,0)` 以上で書く（フック単体 `(0,1,0)` は負ける）。
 //! # キャプション・グループ見出しのサイト本文タイポグラフィ中和
-//!
-//! `.docs-content p`/`.docs-content h3`（`site_theme.rs`、詳細度 `(0,1,1)`）
-//! がキャプション（`<p>`）・グループ見出し（`<h3>`）へ漏れ出さないよう、
-//! [`LAYOUT_CSS`] は `.blocks-docs-layout-sidebar-nav-layout` を前置した
-//! 子孫セレクタ（詳細度 `(0,2,0)`）で上書きする
-//! （`settings_integration_detail` 等と同型）。
+//! `.docs-content p`/`h3`（`site_theme.rs`、`(0,1,1)`）の漏れを `.blocks-docs-layout-sidebar-nav-layout` 前置の子孫セレクタ `(0,2,0)` で上書きする。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

@@ -1,102 +1,21 @@
-//! `cart-dialog` block（イシュー #3025。Ecommerce / Cart カテゴリ）。
-//! カートを開くボタンと、画面中央に出るダイアログ（タイトル・閉じる
-//! ボタン・数量選択/削除付き商品行・淡い面の集計・右寄せの次へボタン）を
-//! 無 JS の静的開状態で示す。主参照は対応表 ID R1251（集約元 R0680）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記し、レイアウトは
-//! issue のレイアウト仕様に従って独自に組む
-//! （`cart_two_column_summary.rs` と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `dialog` / `button` / `image` / `text` / `native-select` / `separator` /
-//! `data-list` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `cart-dialog` block（Ecommerce / Cart）。カートを開くボタンと、画面中央のダイアログ（タイトル・閉じるボタン・数量選択/削除付き商品行・淡い面の集計・右寄せの次へボタン）を無 JS の静的開状態で示す。
+//! 主参照は対応表 ID R1251（集約元 R0680）。レイアウトは issue の仕様に従って独自に組み、原稿・コメントには対応表 ID のみを記す（`cart_two_column_summary.rs` と同じ扱い）。
+//! 使用部品は `dialog` / `button` / `image` / `text` / `native-select` / `separator` / `data-list` の 7 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 開く・閉じる・削除・レジに進むは無 JS で no-op のため `disabled`
-//!
-//! docs サイトは JS ハイドレーションを行わない設計（CLAUDE.md）のため、
-//! [`fandhe_frontend_pre_styled_ui::dialog::trigger`]/[`close_trigger`] を
-//! 押しても開閉は切り替わらない。本 block は issue のレイアウト仕様で
-//! 「開くボタン」「閉じるボタン」の明示を求めているため、
-//! `contact_dialog_form.rs`（trigger/close-trigger を置かない判断）ではなく
-//! `store_nav_centered_logo.rs` の判断を採り、両ボタンを置いたうえで
-//! ネイティブ `disabled` 属性 + `data-disabled` でフォーカス・クリック
-//! 不能を明示する（押せない操作をキーボード・支援技術利用者に実行可能な
-//! ものとして提示しない）。
-//!
-//! 同じ理由で「削除」「レジに進む」ボタンも `disabled` にする。送信先・
-//! 削除処理を持たない静的デモで押下可能なまま残すと無反応になり、
-//! 開く・閉じるボタンに適用した上記の判断と矛盾するため
-//! （[`fandhe_frontend_pre_styled_ui::native_select`] の数量選択を
-//! `disabled` にする判断は次節を参照）。
-//!
+//! 無 JS では [`fandhe_frontend_pre_styled_ui::dialog::trigger`]/[`close_trigger`] を押しても開閉しない。issue が「開く」「閉じる」ボタンの明示を求めるため、`contact_dialog_form.rs`（置かない判断）ではなく
+//! `store_nav_centered_logo.rs` の判断で両ボタンを置き、ネイティブ `disabled` + `data-disabled` で押せないことを示す。「削除」「レジに進む」も送信先・削除処理を持たないため同じく `disabled`。
 //! # 数量 `select` も `disabled`（集計再計算を持たないため）
-//!
-//! 数量 `select` は操作可能なままだと、無 JS の静的デモでは選択を変えても
-//! [`SUMMARY_ROWS`] の小計・合計が追随せず表示が矛盾する。
-//! `cart_two_column_summary.rs::qty_control` が入荷待ち商品で
-//! `FieldProps::disabled = true` にする判断と同型で、本 block は全行を
-//! `disabled` にして集計との矛盾を避ける。
-//!
+//! 操作可能だと選択を変えても [`SUMMARY_ROWS`] の小計・合計が追随せず表示が矛盾する。`cart_two_column_summary.rs::qty_control` が入荷待ち商品で `FieldProps::disabled = true` にするのと同型で、全行を `disabled` にする。
 //! # `aria-modal` を false にする理由
-//!
-//! 静的なデモは閉じる機構を実際には持たず、ダイアログの外側に説明・
-//! コード・ナビゲーションがある。支援技術が外側を無視しないよう、表示の
-//! 実態と一致させて `aria-modal` は false にする
-//! （`contact_dialog_form.rs`/`game_ui_modal.rs` と同じ判断）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。数量選択は
-//! `select` の初期選択値のみを示す静的表示で、削除・次へ進むの各ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。リンクは置かず、
-//! `href="#"` も使わない。
-//!
-//! # 数量 `select` の id・アクセシブルネーム
-//!
-//! 商品行ごとに `FieldProps::id` を一意にし（`.../qty-<n>`）、
-//! `aria-label` も商品名を含めて行ごとに区別する
-//! （`cart_two_column_summary.rs` と同型の判断）。実際に出力される
-//! `<select>` の `id` は `fandhe_frontend_headless_ui::field` の派生規則に
-//! より `"{id}-control"` になる。
-//!
-//! # ダミー素材について
-//!
-//! 商品名・属性・価格は本ファイル内の架空データ（実在のブランド・商品・
-//! PII を含まない）で持つ。商品画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は
-//! 使わない）。`alt` は空文字列（`""`）とし、商品名テキストが隣接して
-//! 可視のためアクセシブルネームは商品名テキストが担う
-//! （`cart_two_column_summary.rs` と同型の判断）。
-//!
-//! # 集計は淡い背景面の `data_list`
-//!
-//! 小計・送料・合計の 3 行を `data_list::root`（横並び）で組み、合計行は
-//! `data-blocks-cart-dialog-total` で罫線 + 太字強調する
-//! （`cart_two_column_summary.rs::summary_totals` と同型のパターン）。
-//! 集計面全体は `[data-blocks-cart-dialog-summary]` へ淡い背景色・角丸を
-//! 当てる。
-//!
-//! # 狭幅ではダイアログが全幅に近づく（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`cart_two_column_summary.rs` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー `.blocks-cart-dialog-stack` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅が `36rem` 未満の
-//! とき `positioner` の padding を縮め、`content` の `max-width` を全幅へ
-//! 近づけ、商品行コントロールと次へボタンを縦積み・全幅にする。
-//!
+//! 静的なデモは閉じる機構を持たず、ダイアログの外側に説明・コード・ナビゲーションがあるため、表示の実態に合わせて `aria-modal` は false（`contact_dialog_form.rs`/`game_ui_modal.rs` と同じ）。
+//! `<form>` は出さず、ボタンは既定 `type="button"`、リンクは置かず `href="#"` も使わない。数量 `select` は `FieldProps::id` を行ごとに一意（`.../qty-<n>`）にし `aria-label` に商品名を含める（実際の `id` は `field` の派生規則で `"{id}-control"`）。
+//! 商品名・属性・価格は架空データ（実在のブランド・商品・PII なし）、画像は同梱 SVG（[`dummy_assets::PRODUCT_SRC`]。外部 URL・`data:` URI は使わない）で `alt=""`（隣接する商品名テキストがアクセシブルネームを担う）。
+//! 集計は淡い背景面の `data_list::root`（小計・送料・合計。合計行は `data-blocks-cart-dialog-total` で罫線 + 太字、面は `[data-blocks-cart-dialog-summary]` の淡色・角丸）。
+//! 狭幅は `@container`: `.blocks-cart-dialog-stack` の `container-type: inline-size` で、幅 `36rem` 未満は `positioner` の padding を縮め `content` の `max-width` を全幅へ近づけ、商品行コントロールと次へボタンを縦積み・全幅にする。
 //! # 固定オーバーレイのデモ枠内中和
-//!
-//! `dialog::backdrop`/`positioner` は本来 `position: fixed; inset: 0` の
-//! ビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ
-//! 収める必要がある。本 block スコープ（`.blocks-cart-dialog` 配下）に
-//! 限定した属性セレクタで中和する（`contact_dialog_form.rs` と同型。
-//! `positioner`（実コンテンツ側）の高さで共通の位置指定祖先の高さを決め、
-//! `backdrop` をそれに追随させる構成も同型）。
+//! `dialog::backdrop`/`positioner` は本来 `position: fixed; inset: 0` のビューポート全体オーバーレイだが、Blocks の掲示は `.blocks-demo` 枠内へ収める必要がある。
+//! 本 block スコープ（`.blocks-cart-dialog` 配下）に限定した属性セレクタで中和する（`contact_dialog_form.rs` と同型。`positioner` の高さで共通の位置指定祖先の高さを決め `backdrop` を追随させる構成も同型）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

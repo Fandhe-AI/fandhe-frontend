@@ -1,141 +1,44 @@
-//! `docs-layout-sidebar-api` block（イシュー #3108。親トラッキング #3099
-//! 「Phase 6」配下）。
+//! `docs-layout-sidebar-api` block（Docs Layout）。API ドキュメント用サイドバーの合成例で、上端の検索欄・中央のスクロール領域
+//! （カテゴリ見出し + メソッドバッジ付きエンドポイント行）・下端の固定フッター（外部リンク 3 件）を 2 variant で並記する。
+//! 使用部品は `input-group` / `input` / `scroll-area` / `nav-list` / `badge` / `collapsible` / `link` / `button` / `icon` の 9 部品（[`BLOCK`] の `parts` に一致させる契約）。
 //!
-//! API ドキュメント用サイドバーの合成例。上端の検索欄・中央のスクロール
-//! 領域（カテゴリ見出し + HTTP メソッドバッジ付きエンドポイントリンク）・
-//! 下端の固定フッター（外部リンク 3 件）の 3 段構成を 2 variant で並記する。
+//! # 2 variant の構成（対応表 ID R0089/R0090 の差分、`site/blocks/docs-layout-sidebar-api.md` の「集約元との差分メモ」節参照）
+//! - `search-input`（R0089 代表）: `input_group` 内の検索 `input`（`type="search"`）+ カテゴリごとの `h3`（[`category_heading`]）+ 常時展開の `nav_list::list`。
+//! - `search-ai`（R0090）: 検索 `button` + AI 質問 `button::icon_button`（共に `disabled: true`）+ カテゴリごとに `collapsible`（trigger を `h3` で包む）。
 //!
-//! # 使用部品
+//! # 見出しレベルの統一
+//! 並記する両 variant の見出し階層を揃える。`nav_list::heading` は `h2` 固定で `search-ai` の `h3` と混在するため使わず、[`category_heading`]（素の `h3`）に統一する。
 //!
-//! `input-group` / `input` / `scroll-area` / `nav-list` / `badge` /
-//! `collapsible` / `link` / `button` / `icon` の 9 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! # 静的表示・全 disabled 固定
+//! 無 JS では何も起きないため `search-ai` の 2 ボタンと各 trigger は `disabled: true`（クリック・Enter/Space は no-op）で固定し、[`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで `opacity: 1; cursor: default;` に中和する。
+//! グループは [`OpenState::Open`] 固定（無 JS では開閉できず、閉じると内容に到達できなくなるのを避ける。`api_reference_param_accordion` と同じ）。
 //!
-//! # 2 variant の構成（対応表 ID R0089/R0090 の差分、`site/blocks/
-//! docs-layout-sidebar-api.md` の「集約元との差分メモ」節参照）
+//! # `search-input` の検索欄も disabled 固定にする
+//! 検索は機能しないため `input`/`input_group` も `disabled: true`（上と同じ中和）。
 //!
-//! | variant | 上端 | 中央 | 対応 ID |
-//! |---|---|---|---|
-//! | `search-input` | `input_group` 内に検索アイコン + `input`（`type="search"`） | カテゴリごとに `h3` 見出し（[`category_heading`]） + `nav_list::list` を常時展開で並べる | R0089（代表） |
-//! | `search-ai` | 検索トリガー `button` + AI 質問 `button::icon_button`（いずれも `disabled: true`） | カテゴリごとに `collapsible` で包み、trigger を `h3` 見出しで包む | R0090 |
+//! # 固定フッター
+//! 外枠 `[data-blocks-docs-layout-sidebar-api-shell]` を固定高の flex column、`scroll_area::root` を `flex: 1; min-block-size: 0;` にして中央だけスクロールさせる。枠内下端への固定が目的のため `position: fixed` は使わない。
 //!
-//! # 見出しレベルの統一（Bugbot 指摘、PR #3548）
-//!
-//! 両 variant とも同一ページ上に並記されるため、カテゴリ見出しの階層
-//! （heading outline）は variant 間で揃える必要がある。`nav_list::heading`
-//! は `h2` 固定（headless 層の anatomy、レベル可変化は非対応）のため、
-//! `search-ai` の `collapsible` trigger 見出し（素の `h3`）と混在させると
-//! ページ内で h2 → h3 → h2 → h3 の非単調な見出し階層になる。このため
-//! `search-input` 側も [`nav_list::heading`] は使わず
-//! [`category_heading`]（素の `h3`）に統一する。
-//!
-//! # 静的表示・全 disabled 固定（無 JS）
-//!
-//! docs サイトは JS ハイドレーションを行わないため、`search-ai` の 2
-//! ボタン（検索トリガー・AI 質問）は押しても何も起きないことを明示する
-//! `disabled: true` で固定し、[`LAYOUT_CSS`] の `[data-disabled]` 複合
-//! セレクタで `opacity: 1; cursor: default;` に中和する（`navbar_with_search`
-//! と同じ判断）。`search-ai` の開閉式グループはすべて [`OpenState::Open`]
-//! 固定で静的に展開した状態を示す（無 JS では開閉自体が機能しないため、
-//! `api_reference_param_accordion` と同じく閉じた内容へ到達不能になるのを
-//! 避ける）。`trigger` 自体も `disabled: true` にし、クリック・Enter/Space
-//! が no-op であることを示す。
-//!
-//! # `search-input` の検索欄も disabled 固定にする（Codex 指摘、PR #3548）
-//!
-//! 当初案は `search-input` variant の `input::input` のみ `disabled` を
-//! 付けていなかった。しかし docs サイトは JS ハイドレーションを行わないため
-//! 検索は実際には機能せず、`disabled: false` の表示は「操作可能だが実は
-//! 何も起きない」状態を利用者に誤って伝える（`search-ai` の 2 ボタンに
-//! 対する「静的表示・全 disabled 固定」節と同じ判断軸）。このため
-//! `search-input` の `input`/`input_group` も `disabled: true` で固定し、
-//! [`LAYOUT_CSS`] の `[data-disabled]` 複合セレクタで中和する（`search-ai`
-//! の 2 ボタンと同じ処理）。
-//!
-//! # 固定フッター（`position: fixed` は使わない）
-//!
-//! 外枠（[`LAYOUT_CSS`] の `[data-blocks-docs-layout-sidebar-api-shell]`）を
-//! 固定高の flex column にし、上端・フッターを `flex: none`、中央の
-//! `scroll_area::root` を `flex: 1; min-block-size: 0;` にすることで、中央
-//! だけがスクロールしフッターは外枠の下端に常に見える（`position: fixed`
-//! はビューポート基準の配置であり本 Demo の意図〔枠内下端への固定〕とは
-//! 異なるため使わない）。
-//!
-//! # `search-ai` の collapsible 既定スタイルの上書き（Bugbot 指摘、PR #3548）
-//!
-//! `search-ai` の全グループは [`OpenState::Open`] + `disabled: true` 固定
-//! （「静的表示・全 disabled 固定」節参照）のため、`collapsible` レシピの
-//! base 規則（`[data-scope="collapsible"][data-part="…"]`、詳細度 2）と
-//! open/disabled の state 規則（同 + `[data-state="open"]`/`[data-disabled]`、
-//! 詳細度 3）が常時適用される。block 側のフック属性だけを書いた
-//! `[data-blocks-docs-layout-sidebar-api-group-trigger]`（詳細度 1）は
-//! これらすべてに負けるため、trigger の `color`/`display`/`padding` も
-//! content の枠線・パディング・角丸・`[data-disabled]` 時のミュート文字色
-//! も上書きできず、カテゴリ見出しだけ accent 色になり、開いたグループが
-//! 積み重なった disclosure カードに見えていた。
-//!
-//! このため [`LAYOUT_CSS`] の collapsible 各パーツ（trigger / indicator /
-//! content）への上書きは、**同一要素上で** レシピ属性と block フック属性を
-//! 連結する形に統一する（`filter_expandable_panel`・
-//! `docs_layout_toc_collapsible`・`notification_tray` と同じ流儀）:
-//!
-//! - base 上書き: `[data-scope="collapsible"][data-part="<part>"][data-blocks-docs-layout-sidebar-api-group-<part>]`（詳細度 3 > レシピ base の 2）
-//! - state 上書き: 上記 + `[data-state="open"]` / `[data-disabled]`（詳細度 4 > レシピ state の 3）
-//!
-//! フック属性のみの単独セレクタで collapsible パーツを狙う規則は置かない
-//! （置くとレシピに負けて no-op になる）。この不変条件は
-//! `collapsible_overrides_chain_recipe_attributes_on_the_same_element`
-//! テストが [`LAYOUT_CSS`] のセレクタ全件に対して固定する。
+//! # `search-ai` の collapsible 既定スタイルの上書き
+//! 上書きは同一要素でレシピ属性とフック属性を連結（詳細度 3 > レシピ base 2、state は 4 > 3）し、単独のフック属性規則は置かない（レシピに負けて no-op）。
+//! 固定は `collapsible_overrides_chain_recipe_attributes_on_the_same_element` テスト。
 //!
 //! # 検索欄のアクセシブルネーム
-//!
-//! `input::input` の `extra_attrs` へ直接 `aria-label` を渡す（headless
-//! `field::input`/`control_attrs` はこのキーを予約・除去しないため、
-//! `navbar_with_search` のような `Field` + `visually_hidden` + `label` の
-//! 3 層構成を経由せずに済む。[`BLOCK`] の `parts` に `Field` を含めない
-//! 理由）。
+//! `input::input` の `extra_attrs` へ `aria-label` を直接渡す（headless の `field::input` はこのキーを予約・除去しないため、
+//! `navbar_with_search` の `Field` + `visually_hidden` + `label` の 3 層を経由せず、[`BLOCK`] の `parts` に `Field` を含めない）。
 //!
 //! # id と ARIA の一意性
+//! collapsible content の id と scroll viewport の `aria-label` は variant を含め、2 variant 間で重複させない（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`）。
 //!
-//! collapsible content の id は `blocks-docs-layout-sidebar-api-group-
-//! {key}-{variant}`、scroll viewport の `aria-label`（「API エンドポイント
-//! 一覧（{variant}）」）は variant を含める形にし、2 variant 間で重複しない
-//! ようにする（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`
-//! 契約）。
+//! # カテゴリ一覧を `nav` ランドマークで包まない
+//! [`endpoint_item`] は `href` のない静的表示のため、`nav` で包むとリンクを辿れる領域を期待する支援技術の利用者の期待と食い違う。素の `div` で包み、ランドマークは `scroll_area::viewport` の `role="region"` + `aria-label` に一本化する。
 //!
-//! # カテゴリ一覧を `nav` ランドマークで包まない（Codex 指摘、PR #3548）
-//!
-//! 当初案はカテゴリ一覧全体を `nav_list::root`（`nav` + `aria-label`）で
-//! 包んでいたが、[`endpoint_item`] は前節のとおり `href` を持たない静的な
-//! 表示要素であり、`nav` ランドマークは「リンクを辿って移動できる領域」を
-//! 期待する支援技術の利用者の期待と食い違う（`nav_list` モジュール doc
-//! 「文書ナビ向け Link リスト」の用途外使用）。そのため [`sidebar`] は
-//! カテゴリ一覧を素の `div`（ランドマークなし）で包み、ランドマークは
-//! 外側の `scroll_area::viewport` が既に持つ `role="region"` + `aria-label`
-//! （「API エンドポイント一覧（{variant}）」）のみに一本化する。カテゴリ
-//! ごとの `nav_list::list`/`nav_list::item`（`ul`/`li`、ランドマークを
-//! 持たない中立な構造ロール）は引き続き使う。
-//!
-//! # エンドポイント行はリンクにしない（非ブロック指摘対応、PR #3548）
-//!
-//! エンドポイント名は架空の API（実在サービス名を含まない）であり、
-//! 1 件 1 ページの実在する個別ドキュメントページを持たない。当初案は
-//! 各行を自リポジトリ `docs/api` ディレクトリ URL への `#<slug>` フラグ
-//! メント付きリンクにしていたが、ディレクトリ表示側にそのアンカーへ
-//! 対応する要素がなく、リンク先が実際には存在しない見出しへ遷移できない
-//! 状態だった（codex-review P1 指摘）。そのため本 Demo のエンドポイント行は
-//! `href` を持たない静的な表示要素（[`endpoint_item`]）とする。
-//! フッターリンクのみ実在する自リポジトリ・仕様リポジトリの URL
-//! （[`REPO`]/[`SPEC_REPO`]）を指すリンクを持つ（`#` だけの値・`data:` を
-//! 使わない契約は `block_pages_never_contain_a_form_element_or_data_uri`
-//! が検証する）。
+//! # エンドポイント行はリンクにしない
+//! エンドポイント名は架空 API で個別ページを持たないため、行は `href` なしの静的要素（[`endpoint_item`]）。フッターリンクのみ実在 URL（[`REPO`]/[`SPEC_REPO`]）を指し、`#` だけの値・`data:` は使わない
+//! （`block_pages_never_contain_a_form_element_or_data_uri` が検証）。
 //!
 //! # `<form>` を使わない・データの取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従う静的な合成例。検索欄は飾りの入力であり、入力値は
-//! どこにも送信しない（原稿側にも明記する）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従う静的な合成例。検索欄は飾りの入力で、入力値はどこにも送信しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -745,9 +648,8 @@ mod tests {
     }
 
     /// エンドポイント行は実在しないページへのリンクを持たない静的表示
-    /// 要素であること（codex-review P1 指摘対応）。`aria-current="page"`
-    /// も付与しない（codex-review P2 指摘対応、現在ページという概念を
-    /// 静的 Demo に持ち込まない）。
+    /// 要素であること。`aria-current="page"` も付与しない（現在ページという
+    /// 概念を静的 Demo に持ち込まない）。
     #[test]
     fn endpoint_items_are_static_without_current_marking() {
         let html = render(&demo());
@@ -756,8 +658,7 @@ mod tests {
     }
 
     /// `search-input`/`search-ai` 両 variant のカテゴリ見出しが `h3` に
-    /// 統一されていること（Bugbot 指摘対応、見出し階層の非単調な混在を
-    /// 防ぐ）。
+    /// 統一されていること（見出し階層の非単調な混在を防ぐ）。
     #[test]
     fn category_headings_are_unified_at_h3() {
         let html = render(&demo());
@@ -787,8 +688,7 @@ mod tests {
     }
 
     /// `search-input` variant の検索欄が disabled 固定であること
-    /// （Codex 指摘対応、PR #3548。無 JS では機能しない検索欄を操作可能に
-    /// 見せない）。
+    /// （無 JS では機能しない検索欄を操作可能に見せない）。
     #[test]
     fn search_input_field_is_disabled() {
         let html = render(&demo());
@@ -804,8 +704,7 @@ mod tests {
     }
 
     /// カテゴリ一覧がリンクを持たない静的表示であるため `nav` ランドマーク
-    /// を使わないこと（Codex 指摘対応、PR #3548。`nav_list::root` の用途外
-    /// 使用をやめ、ランドマークは `scroll_area::viewport` の
+    /// を使わないこと（ランドマークは `scroll_area::viewport` の
     /// `role="region"` のみに一本化する）。
     #[test]
     fn category_list_does_not_use_nav_landmark() {
@@ -842,8 +741,8 @@ mod tests {
 
     /// collapsible パーツを狙う規則はすべて、同一要素上でレシピ属性
     /// `[data-scope="collapsible"][data-part="<part>"]` と block フック属性を
-    /// 連結していること（Bugbot 指摘対応、PR #3548。フック属性だけの
-    /// セレクタはレシピ base〔詳細度 2〕に負けて no-op になるため禁止）。
+    /// 連結していること（フック属性だけのセレクタはレシピ base〔詳細度 2〕に
+    /// 負けて no-op になるため禁止）。
     #[test]
     fn collapsible_overrides_chain_recipe_attributes_on_the_same_element() {
         let parts = [
@@ -887,7 +786,7 @@ mod tests {
 
     /// trigger の open 状態上書きがレシピの accent 色（詳細度 3）より高い
     /// 詳細度でミュート色を宣言し、`search-input` 側の
-    /// [`category_heading`] と見出し色が揃うこと（Bugbot 指摘対応）。
+    /// [`category_heading`] と見出し色が揃うこと。
     #[test]
     fn open_trigger_color_override_outranks_recipe_accent() {
         let selector = "[data-scope=\"collapsible\"][data-part=\"trigger\"]\
@@ -923,8 +822,8 @@ mod tests {
     }
 
     /// content の disclosure カード風の既定（枠線・パディング・角丸・
-    /// `[data-disabled]` 時のミュート文字色）がサイドバーへ漏れないこと
-    /// （Bugbot 指摘対応）。content 要素にはフック属性が実際に付く。
+    /// `[data-disabled]` 時のミュート文字色）がサイドバーへ漏れないこと。
+    /// content 要素にはフック属性が実際に付く。
     #[test]
     fn content_override_neutralizes_recipe_card_chrome() {
         let base = "[data-scope=\"collapsible\"][data-part=\"content\"]\

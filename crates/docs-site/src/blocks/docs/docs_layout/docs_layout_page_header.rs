@@ -1,56 +1,35 @@
-//! `docs-layout-page-header` block。ドキュメントページ上部のヘッダーを
-//! 合成する実例で、Docs Layout カテゴリの block 登録点は
-//! `docs_layout/mod.rs` を正とする。
-//! `_/blocks-intake/` の対応ファイルは本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID のみを記す（`page_heading_meta.rs` 等と
-//! 同じ扱い）。
+//! `docs-layout-page-header` block。ドキュメントページ上部のヘッダーの合成例（Docs Layout の登録点は `docs_layout/mod.rs`）。
+//! 対応表 ID R0080（パンくず + 編集・ソース操作 + 説明）を主参照に、R0091（小見出し + タイトル + コピー）・
+//! R0079（メソッドバッジ + エンドポイント行）を集約する。原稿・コメントには対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
-//! `breadcrumb` / `heading` / `text` / `button` / `clipboard` / `badge` /
-//! `code` の 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる契約）。
-//! 新しい UI 部品は追加しない。
+//! `breadcrumb` / `heading` / `text` / `button` / `clipboard` / `badge` / `code` の 7 部品のみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 3 インスタンスで派生形を表現する（無 JS のため静的併記）
 //!
-//! 対応表 ID R0080（パンくず + 編集・ソース操作 + 説明）を主参照に、
-//! R0091（小見出し + タイトル + コピー）・R0079（メソッドバッジ +
-//! エンドポイント行）を集約する。
+//! - **A（R0080）**: パンくず → 見出し行（右に「編集する」「ソースを表示」）→ 説明文（`text` の `Muted`）。
+//! - **B（R0091）**: 小見出し（eyebrow）→ 見出し行（右に `clipboard` の「ページをコピー」）→ 説明文。
+//! - **C（R0079）**: パンくず → 見出し行（右に「ソースを表示」）→ エンドポイント行（`badge` + `clipboard` + `code`）→ 説明文。
 //!
-//! - **A（R0080・代表構成）**: パンくず → 見出し行（左に見出し、右に
-//!   「編集する」「ソースを表示」ボタン）→ 説明文（`text` の `Muted`）。
-//! - **B（R0091・小見出し + コピー）**: 小見出し（eyebrow）→ 見出し行
-//!   （右に `clipboard` の「ページをコピー」）→ 説明文。
-//! - **C（R0079・API ページ版）**: パンくず → 見出し行（右に「ソースを
-//!   表示」）→ エンドポイント行（`badge` の HTTP メソッド + `clipboard` +
-//!   `code` のパス表示）→ 説明文。
 //!
 //! # 狭幅では操作ボタンが見出しの下へ回る
 //!
-//! `header` は既定で縦積み（`flex-direction: column`）、`40rem` 以上で
-//! 左右配置（`row` + `space-between`）へ切り替える（`page_heading_meta`
-//! と同じリテラル値。テーマの breakpoint トークンは `@media` 条件式の中
-//! では解決できない）。
+//! `header` は既定で縦積み、`40rem` 以上で `row` + `space-between`（`page_heading_meta` と同じリテラル値。
+//! breakpoint トークンは `@media` 条件式で解決できない）。
 //!
 //! # 見出しレベルは `H2`
 //!
-//! ページ自身の `<h1>` との重複を避けるため、本 Demo の見出しは
-//! `HeadingLevel::H2`（見た目は `HeadingSize::Xl2`）で統一する。
+//! ページ自身の `<h1>` との重複を避けるため `HeadingLevel::H2`（`HeadingSize::Xl2`）で統一する。
 //!
 //! # クリップボードは未コピー（idle）状態の固定表示
 //!
-//! 実際のコピー動作はクライアント配線層（wasm-full）の責務であり、無 JS
-//! の docs サイトでは idle 状態の静的表示のみを描画する（`page_heading_meta`
-//! の clipboard 合成と同型）。
+//! 実際のコピー動作は配線層（wasm-full）の責務で、無 JS の docs サイトでは idle の静的表示のみを描画する。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。文言はすべて独自の架空の日本語
-//! ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! `crate::blocks` モジュール doc「セキュリティ不変条件」節・`docs/policy/intentional-non-adoption.md` §3.25 に従い、ボタンは既定 `type="button"`。
+//! 文言は架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -401,9 +380,8 @@ pub const BLOCK: Block = Block {
 /// `super::stylesheet` 経由の `push_css` で連結される）。
 ///
 /// セレクタは `.blocks-docs-layout-page-header-*` と
-/// `[data-blocks-docs-layout-page-header-*]` のみを用いる。ルート class を
-/// `demo_class` と別名にする（`page_heading_meta` 等と同じ Bugbot 教訓の
-/// 回避）。
+/// `[data-blocks-docs-layout-page-header-*]` のみを用いる。ルート class は
+/// `demo_class` と別名にする（`page_heading_meta` 等と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-docs-layout-page-header-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-docs-layout-page-header-instance] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n}\n\
