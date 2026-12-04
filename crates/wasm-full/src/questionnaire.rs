@@ -1,6 +1,5 @@
 //! Questionnaire（`fandhe-frontend-headless-ui` `questionnaire` モジュール）の
-//! back / next / skip クリックから `data-state` 更新への配線
-//! （イシュー #2118、親 #2117、祖父 #2116）。
+//! back / next / skip クリックから `data-state` 更新への配線。
 //!
 //! `crates/headless-ui/src/questionnaire.rs` は Root/Progress/Question/
 //! Prompt/Description/Options/Freeform/Actions/Back/Next/Skip の 11 anatomy
@@ -8,8 +7,8 @@
 //! `upcoming`）を導出する決定的状態機械
 //! [`fandhe_frontend_headless_ui::questionnaire::Questionnaire`] を提供する
 //! 一方、trigger click から dispatch への実配線は同モジュール冒頭 rustdoc
-//! 「out-of-scope」節が明記するとおり本クレート（wasm 層）の後続スコープ
-//! （#2118）とされていた。本モジュールがその配線を実装する。
+//! 「out-of-scope」節が明記するとおり本クレート（wasm 層）の責務であり、
+//! 本モジュールがその配線を実装する。
 //!
 //! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
 //!
@@ -62,9 +61,9 @@
 //! root の id 属性値（未設定時は空文字列）}"`）でエンコードし、アプリは
 //! [`decode_notification_payload`] で分割する。`step` を先頭に置くのは
 //! `step` が区切り文字 `|` を含み得ない `usize` の 10 進文字列であるのに
-//! 対し `instance_id` はアプリが任意の文字列を設定できるため（イシュー
-//! #2118 PR #2286 codex-review P1 指摘: 複数インスタンス時に通知だけでは
-//! どのインスタンスの遷移か判別できなかった）。headless-ui は「どの質問を
+//! 対し `instance_id` はアプリが任意の文字列を設定できるため。
+//! `instance_id` を含めるのは、複数インスタンス時に通知からどの
+//! インスタンスの遷移か判別できるようにするため。headless-ui は「どの質問を
 //! スキップしたか」を保持しない設計のため、アプリはこの通知で
 //! `QuestionProps::skipped`/`answered` を自身の状態へ記録できる。境界での
 //! no-op click（例: 完了状態で next）は DOM も書かず通知もしない（アプリが
@@ -104,7 +103,7 @@
 //! アプリは `questionnaire:*` 通知を受けて自身の状態で遷移先を決め、通常の
 //! 再描画（dirty field → 束縛点更新 / 構造フォールバック）で対象 question
 //! を active にする契約とする。`"goto"`（任意 step への直接移動）の DOM
-//! 配線は本イシューのスコープ外（trigger パーツが無い）。
+//! 配線は本モジュールのスコープ外（trigger パーツが無い）。
 //!
 //! # `Runtime` への統合
 //!
@@ -211,26 +210,22 @@ pub const ACTION_SKIP: &str = "questionnaire:skip";
 /// 変換（完全一致のみ）。`scope` が `"questionnaire"` でない、または `part`
 /// が back/next/skip のいずれでもない場合は `None`（fail-closed）。
 ///
-/// `has_explicit_action`（クリック対象から当該要素までの経路上に
-/// `data-action` を持つ要素が 1 つでもあるか。呼び出し元
-/// `wiring::resolve_trigger`（wasm32 のみ）が祖先方向へ辿りながら
-/// 累積して渡す）が `true` の場合も `None` を返す。`TRIGGER_RESERVED`
+/// `has_explicit_action`（クリック対象から当該要素までの経路上に `data-action`
+/// を持つ要素が 1 つでもあるか。呼び出し元 `wiring::resolve_trigger`（wasm32
+/// のみ）が祖先方向へ辿りながら累積して渡す）が `true` の場合も `None` を返す。
+/// `TRIGGER_RESERVED`
 /// （`crates/headless-ui/src/questionnaire.rs`）は `"type"`/`"disabled"`/
-/// `"data-disabled"` のみを予約し `"data-action"` を落とさないため、
-/// アプリは back/next/skip へ `data-action` を明示的に付与して
+/// `"data-disabled"` のみを予約し `"data-action"` を
+/// 落とさないため、アプリは back/next/skip へ `data-action` を明示的に付与して
 /// `crate::events::wire_events` の汎用配線（`closest("[data-action]")` →
 /// `C::decode_action`）に委ねることができる。この場合に本モジュールの
 /// 自動配線も反応すると、`root` へ登録された 2 個のクリックリスナー
 /// （`events::wire_events` と本モジュールの委譲リスナー）が同一クリックを
-/// 二重に処理し、`C` 側の遷移と本モジュールの DOM 直書き遷移が別々に
-/// 状態を進めて二重遷移になる（イシュー #2118 PR #2286 codex-review P1
-/// 指摘）。`data-action` の存在はアプリが手動配線を明示的に選んだ合図と
-/// みなし、本モジュールの自動配線はその要素に対しては諦める。
-/// `has_explicit_action` フラグは呼び出し元 `wiring::resolve_trigger`
-/// がクリック対象からの経路上で累積して渡すため、以後さらに外側の祖先に
-/// back/next/skip が存在してもこのフラグが立ったままであれば一致させない
-/// （子要素の明示 `data-action` を検出した以降の祖先探索も自動配線を
-/// 抑止し続ける、イシュー #2118 PR #2286 codex-review P1 指摘）。
+/// 二重に処理し、`C` 側の遷移と本モジュールの DOM 直書き遷移が別々に状態を
+/// 進めて二重遷移になるため、`data-action` の存在はアプリが手動配線を選んだ
+/// 合図とみなし、その要素に対する本モジュールの自動配線は諦める。フラグは経路上で
+/// 累積されるため、以後さらに外側の祖先に back/next/skip が存在してもフラグが
+/// 立ったままなら一致させない。
 #[must_use]
 pub fn trigger_action(
     scope: Option<&str>,
@@ -272,10 +267,10 @@ const NOTIFICATION_PAYLOAD_SEP: char = '|';
 /// への通知」節参照）。`step` を先頭に置くのは、`step` が区切り文字を
 /// 含み得ない `usize` の 10 進文字列であるのに対し `instance_id`
 /// （インスタンス root の `id` 属性値、未設定時は空文字列）はアプリが
-/// 任意の文字列を設定でき区切り文字を含み得るため（イシュー #2118
-/// PR #2286 codex-review P1 指摘: 複数インスタンス時に通知からどの
-/// インスタンスか判別できない）。`instance_id` を先頭に置く設計は
-/// `id` に区切り文字が含まれた場合に `step` 側の分割が曖昧になり得る。
+/// 任意の文字列を設定でき区切り文字を含み得るため。`instance_id` を含める
+/// のは、複数インスタンス時に通知からどのインスタンスか判別できるように
+/// するため。`instance_id` を先頭に置く設計は `id` に区切り文字が含まれた
+/// 場合に `step` 側の分割が曖昧になり得る。
 #[must_use]
 pub fn encode_notification_payload(step: usize, instance_id: &str) -> String {
     format!("{step}{NOTIFICATION_PAYLOAD_SEP}{instance_id}")
@@ -432,8 +427,7 @@ mod wiring {
         // なし）が back/next/skip として一致しても、経路上で既に明示
         // アクションが検出されているならアプリの手動配線
         // （`events::wire_events` の汎用配線）へ委譲すべきであり、本
-        // モジュールの自動配線は抑止する（イシュー #2118 PR #2286
-        // codex-review P1 指摘）。
+        // モジュールの自動配線は抑止する。
         let mut has_explicit_action = false;
         while let Some(element) = current {
             if !root.contains(Some(&element)) {
@@ -477,8 +471,9 @@ mod wiring {
     /// `instance_root` 配下（`instance_root` 自身を除く）から `data-scope`/
     /// `data-part` が一致する要素を document 順に収集し、各要素の最寄りの
     /// questionnaire root が `instance_root` 自身であるものだけへ絞り込む
-    /// （モジュール冒頭「同一 `root` 配下の複数インスタンス・入れ子
-    /// インスタンス」節参照。入れ子インスタンスの子要素を親側の集計へ
+    /// （モジュール冒頭「DOM を Questionnaire の一時的な真として扱う」節の
+    /// 「同一 `root` 配下の複数インスタンス・入れ子インスタンス」の段落参照。
+    /// 入れ子インスタンスの子要素を親側の集計へ
     /// 取りこぼさない・混入させないための不変条件）。
     fn collect_scoped(instance_root: &Element, part: &str) -> Vec<Element> {
         let selector = format!(r#"[data-scope="{QUESTIONNAIRE_SCOPE}"][data-part="{part}"]"#);
@@ -654,8 +649,7 @@ mod wiring {
         // ボタン内の子要素（例: アイコン用の `<span data-disabled>`）に
         // 付与された `data-disabled` を見逃す（モジュール冒頭
         // 「fail-closed 契約」節の「クリック対象またはインスタンス root
-        // までの祖先が disabled/data-disabled なら no-op」契約に反する、
-        // イシュー #2118 PR #2286 codex-review P1 指摘）。
+        // までの祖先が disabled/data-disabled なら no-op」契約に反する）。
         if has_disabled_ancestor(&instance_root, &target_element) {
             return;
         }
@@ -676,10 +670,9 @@ mod wiring {
         let _ = write_questionnaire(&instance_root, &before, &questionnaire);
         if let Some(notif) = notification_action(action) {
             // インスタンス root の `id` 属性を安定なインスタンス識別子として
-            // 通知へ含める（イシュー #2118 PR #2286 codex-review P1 指摘。
-            // 未設定時は空文字列 — 単一インスタンスのアプリはこれまでどおり
-            // 空の識別子で動作し、複数インスタンスを区別したいアプリは
-            // root へ `id` を設定する契約とする。`id` はアプリが authoring
+            // 通知へ含める（未設定時は空文字列 — 単一インスタンスのアプリは
+            // これまでどおり空の識別子で動作し、複数インスタンスを区別したい
+            // アプリは root へ `id` を設定する契約とする。`id` はアプリが authoring
             // 時に付与する属性でありクライアント改ざん入力ではないため、
             // そのまま通知へ転記して構わない（HTML/セレクタとしては解釈
             // しない、不透明な文字列として扱う）。
@@ -759,7 +752,7 @@ mod tests {
     fn trigger_action_yields_to_explicit_data_action() {
         // `data-action` を明示的に持つ back/next/skip は、アプリが手動配線
         // （`events::wire_events`）を選んだものとみなし自動配線を諦める
-        // （イシュー #2118 PR #2286 codex-review P1 指摘、二重遷移回帰）。
+        // （二重遷移の回帰防止）。
         assert_eq!(
             trigger_action(Some("questionnaire"), Some("back"), true),
             None
@@ -907,8 +900,7 @@ mod tests {
     #[test]
     fn progress_values_does_not_overflow_near_usize_max() {
         // u128 拡張により `step * 100` の usize オーバーフローが起きない
-        // ことを大きめの値で確認する（headless-ui 側 PR #1941 P1 指摘と
-        // 同型の境界確認）。
+        // ことを大きめの値で確認する（headless-ui 側と同型の境界確認）。
         let q = Questionnaire::new(usize::MAX, usize::MAX, Orientation::Horizontal);
         let (now, _text, complete) = progress_values(&q);
         assert_eq!(now, "100");
