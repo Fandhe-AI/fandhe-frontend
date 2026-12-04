@@ -40,39 +40,31 @@
 //!
 //! # 現状
 //!
-//! rAF Driver（[`raf_driver::RafDriver`]）・DOM Target
-//! （[`dom_target::DomTarget`]）を実装済み（イシュー #2403/#2517）。
-//! `animate`（`element.animate()` WAAPI 薄いラッパ、イシュー #2398）も
-//! 実装済み。scroll ドライバ（[`scroll_driver`]、`animation-timeline`
-//! 委譲の機能検出 + rAF フォールバックの計算・計測プリミティブ、イシュー
-//! #2521）も実装済み。layout FLIP アニメーション（[`flip`]、イシュー
-//! #2518）も実装済み。pointer capture ベースの汎用ドラッグ演算
-//! （[`drag::DragController`]、軸制約・範囲クランプ・離脱速度推定 +
-//! spring 復帰、イシュー #2535）・`prefers-reduced-motion` 判定ヘルパ
-//! （[`reduced_motion::prefers_reduced_motion`]）も実装済み。confetti
-//! （[`canvas_target::CanvasTarget`]・[`confetti::fire`]、canvas 2D
-//! 描画によるパーティクル発火、イシュー #2533）も実装済み。数値
-//! カウントアップ（[`count_up::NumberText`]・[`count_up::start`]、
-//! 書式保存の数値補間、イシュー #2539）も実装済み。SVG path
-//! drawing（[`svg_path::draw_path`]、`getTotalLength()` +
-//! `stroke-dashoffset` の WAAPI アニメーション、イシュー #2519）も
-//! 実装済み。magnetic（[`magnetic::compute_pull`]・
-//! [`magnetic::write_offset`]、ポインタ追従オフセットの計算・CSS
-//! カスタムプロパティ書き込み、イシュー #2550）も実装済み。text_animation
-//! （[`text_animation::typewriter_frame`]・[`text_animation::scramble_frame`]、
-//! typewriter/scramble のフレーム計算・DOM 書き込み、イシュー #2532）も
-//! 実装済み。ticker
-//! （[`ticker::Ticker`]、marquee の JS 駆動拡張——実測複製数・rAF offset
-//! 前進・hover/scroll 速度連動、イシュー #2540）も実装済み。cursor
-//! （[`cursor::CursorFollower`]・[`cursor::CursorAnimator`]、カスタム
-//! カーソルのポインタ追従 spring 演算・rAF 駆動、イシュー #2542）も
-//! 実装済み。共有レイアウト遷移（[`shared_layout`]、motion.dev `layoutId`
-//! 相当。旧要素→新要素の id 突合 + [`flip`] 再利用による FLIP、イシュー
-//! #2536）も実装済み。presence（[`presence::insert_exit_ghost`]・
-//! [`presence::remove_when_settled`]、keyed list 削除行の退場ゴースト
-//! 配置・実測 CSS アニメーション時間経過後の除去、イシュー #2544）も
-//! 実装済み。残りの実装は
-//! Phase 4 の各後続 issue で追加する
+//! 実装済み: rAF Driver（[`raf_driver::RafDriver`]）・DOM Target
+//! （[`dom_target::DomTarget`]）・`animate`（`element.animate()` WAAPI 薄い
+//! ラッパ）・scroll ドライバ（[`scroll_driver`]、`animation-timeline` 委譲の
+//! 機能検出 + rAF フォールバックの計算・計測プリミティブ）・layout FLIP
+//! アニメーション（[`flip`]）・pointer capture ベースの汎用ドラッグ演算
+//! （[`drag::DragController`]、軸制約・範囲クランプ・離脱速度推定 + spring
+//! 復帰）・`prefers-reduced-motion` 判定ヘルパ
+//! （[`reduced_motion::prefers_reduced_motion`]）・confetti
+//! （[`canvas_target::CanvasTarget`]・[`confetti::fire`]、canvas 2D 描画による
+//! パーティクル発火）・数値カウントアップ（[`count_up::NumberText`]・
+//! [`count_up::start`]、書式保存の数値補間）・SVG path drawing
+//! （[`svg_path::draw_path`]、`getTotalLength()` + `stroke-dashoffset` の WAAPI
+//! アニメーション）・magnetic（[`magnetic::compute_pull`]・
+//! [`magnetic::write_offset`]、ポインタ追従オフセットの計算・CSS カスタム
+//! プロパティ書き込み）・text_animation（[`text_animation::typewriter_frame`]・
+//! [`text_animation::scramble_frame`]、typewriter/scramble のフレーム計算・DOM
+//! 書き込み）・ticker（[`ticker::Ticker`]、marquee の JS 駆動拡張——実測複製数・
+//! rAF offset 前進・hover/scroll 速度連動）・cursor（[`cursor::CursorFollower`]・
+//! [`cursor::CursorAnimator`]、カスタムカーソルのポインタ追従 spring 演算・rAF
+//! 駆動）・共有レイアウト遷移（[`shared_layout`]、motion.dev `layoutId` 相当。
+//! 旧要素→新要素の id 突合 + [`flip`] 再利用による FLIP）・presence
+//! （[`presence::insert_exit_ghost`]・[`presence::remove_when_settled`]、keyed
+//! list 削除行の退場ゴースト配置・実測 CSS アニメーション時間経過後の除去）・
+//! carousel（[`carousel`]、spring スナップ + ポインタドラッグ演算）。
+//! 残りの実装は Phase 4 の各後続 issue で追加する
 //! （`docs/design/animation-core-architecture.md` §6.2 参照）。
 
 pub mod animate;
