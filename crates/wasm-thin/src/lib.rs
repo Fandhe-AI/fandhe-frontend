@@ -1,5 +1,5 @@
 //! `fandhe-frontend-wasm-thin`: REQ-11（`docs/spec/04-requirements.md`）が定める「薄い JS
-//! グルー方式」のオプトイン実装クレート（TASK-11.3、親イシュー #78）。
+//! グルー方式」のオプトイン実装クレート（TASK-11.3）。
 //!
 //! WASM 完全方式（`fandhe-frontend-wasm-full`、既定実装）はイベント配線・DOM 更新まで
 //! safe Rust の範囲に閉じ込めるのに対し、本クレートはそれらを JS グルー側へ
@@ -7,7 +7,7 @@
 //! （状態遷移＋既定エスケープ済み HTML 描画）に限定する。この責務限定こそが
 //! 本方式の制約であり利点でもある（軽量・既存 DOM ヘルパーとの段階的併用が
 //! 可能）。制約の詳細な警告文書（JS グルー実装ガイド）は本タスク（11.3a）の
-//! スコープ外であり、TASK-11.3b（#80）の `docs/design/opt-in-thin-js-glue.md` が担当する。
+//! スコープ外であり、TASK-11.3b の `docs/design/opt-in-thin-js-glue.md` が担当する。
 //!
 //! # 2 層構造
 //!
@@ -32,7 +32,7 @@
 //! 2. JS グルーとの契約: グルーは戻り値の HTML 文字列を**そのまま**
 //!    `innerHTML` へ設定するのみとし、連結・加工をしない。この保証が
 //!    グルー側（JS）に委ねられること自体が薄いグルー方式固有の制約であり、
-//!    詳細な注意点は TASK-11.3b（#80）の `docs/design/opt-in-thin-js-glue.md` に譲る。
+//!    詳細な注意点は TASK-11.3b の `docs/design/opt-in-thin-js-glue.md` に譲る。
 //! 3. `action`/`payload`/ハイドレーション属性値はクライアント側で改ざん
 //!    されうる信頼できない入力として扱う。未知アクションは
 //!    `fandhe_frontend_interactive::dispatch` の仕様どおり no-op とし、ハイドレーション
