@@ -1,9 +1,8 @@
-//! `category-grid-captioned` block（イシュー #3037。親 #3024「Phase 5:
-//! Blocks EC」配下、Ecommerce / Category カテゴリ）。
+//! `category-grid-captioned` block（Ecommerce / Category）。
 //!
-//! カテゴリ一覧（画像の下に名称と説明）を、既存の Themes 部品だけで合成
-//! した実例。取得元の文言・配色・装飾は持ち込まず、文言・データはすべて
-//! 架空のものを独自に書く。
+//! カテゴリ一覧（画像の下に名称と説明）を、既存の Themes 部品だけで合成した
+//! 実例。取得元の文言・配色・装飾は持ち込まず、文言・データはすべて架空のものを
+//! 独自に書く。
 //!
 //! # 使用部品
 //!
@@ -12,65 +11,61 @@
 //!
 //! # 2 インスタンスで示す差分（対応表 ID の集約元 5 件を 2 件へ畳み込む）
 //!
-//! Demo は静的な 2 インスタンスを縦に並べる（主参照は対応表 ID
-//! R0824「見出しの下に説明段落」）。
+//! Demo は静的な 2 インスタンスを縦に並べる（主参照は対応表 ID R0824
+//! 「見出しの下に説明段落」）。
 //!
-//! - **インスタンス A**（R0824 + R0822「3 列、名称と説明」相当）: 左寄せの
-//!   見出し・説明段落・「すべてのカテゴリを見る」リンクを導入部に置き、
-//!   角丸矩形画像（[`ImageShape::Rounded`]）のカードを 6 枚、2〜3 列で
-//!   並べる。各カードは画像の下に名称（H4）と短い説明を持つ。
-//! - **インスタンス B**（R0609「円形画像 6 枚、中央見出し」+ R0040「中央
-//!   見出し、正方形 4 枚、名称のみ」相当）: 中央寄せの見出しのみを導入部に
-//!   置き、真円画像（[`ImageShape::Circle`]）のカードを 6 枚、2〜6 列で
-//!   並べる。各カードは名称のみで説明は持たない。
+//! - **インスタンス A**（R0824 + R0822「3 列、名称と説明」相当）: 左寄せの見出し・
+//!   説明段落・「すべてのカテゴリを見る」リンクを導入部に置き、角丸矩形画像
+//!   （[`ImageShape::Rounded`]）のカードを 6 枚、2〜3 列で並べる。各カードは
+//!   画像の下に名称（H4）と短い説明を持つ。
+//! - **インスタンス B**（R0609「円形画像 6 枚、中央見出し」+ R0040「中央見出し、
+//!   正方形 4 枚、名称のみ」相当）: 中央寄せの見出しのみを導入部に置き、真円画像
+//!   （[`ImageShape::Circle`]）のカードを 6 枚、2〜6 列で並べる。各カードは名称
+//!   のみで説明は持たない。
 //!
-//! R0607「縦長画像と下段テキスト」は Demo に並記せず、原稿の「差分メモ」
-//! 節で `AspectRatio::Portrait` への差し替えとして説明する（インスタンスを
-//! 3 つにすると冗長になるため）。
+//! R0607「縦長画像と下段テキスト」は Demo に並記せず（3 インスタンスは冗長）、
+//! 原稿の「差分メモ」節で `AspectRatio::Portrait` への差し替えとして説明する。
 //!
 //! # `link_overlay` の使い方（`blog_grid_image`/`promo_collection_cards`
 //! と同型）
 //!
 //! カード全体をクリック領域にするため、各カードは
-//! [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、画像・
-//! 名称・（インスタンス A のみ）説明で `root` の高さを確立する。`overlay`
-//! 自身は絶対配置で全面に広がるため可視テキストは入れず、`aria-label` に
-//! カテゴリ名を渡してアクセシブルネームを与える。画像は装飾扱いで
-//! `alt=""` にする（`promo_collection_cards` と同じ判断）。
+//! [`fandhe_frontend_pre_styled_ui::link_overlay::root`] で囲み、画像・名称・
+//! （インスタンス A のみ）説明で `root` の高さを確立する。`overlay` 自身は
+//! 絶対配置で全面に広がるため可視テキストは入れず、`aria-label` にカテゴリ名を
+//! 渡してアクセシブルネームを与える。画像は装飾扱いで `alt=""`
+//! （`promo_collection_cards` と同じ）。
 //!
 //! # リンク先の方針
 //!
-//! `promo_collection_cards`/`blog_grid_image` 等の前例と同じく、外部の
-//! 絶対 URL `https://github.com/Fandhe-AI/fandhe-frontend` を各カード・
-//! 「すべてのカテゴリを見る」リンクの両方の遷移先として使う。`href="#"`
-//! の死リンクは使わない。
+//! `promo_collection_cards`/`blog_grid_image` 等と同じく、外部の絶対 URL
+//! `https://github.com/Fandhe-AI/fandhe-frontend` を各カード・「すべての
+//! カテゴリを見る」リンクの遷移先として使う。`href="#"` の死リンクは使わない。
 //!
 //! # `drop_class_attr` を踏まえた CSS フックの選び方
 //!
 //! `heading::heading`/`text::text`/`image::image`/`link::root`/
-//! `link_overlay::root` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、本 block 固有の
-//! フックは `data-blocks-category-grid-captioned-*` 属性で渡す
-//! （`promo_collection_cards` モジュール doc と同じ判断軸）。素の `div`
-//! には `class` がそのまま効くため `.blocks-category-grid-captioned-*`
-//! クラスセレクタを使う。
+//! `link_overlay::root` は `drop_class_attr` により呼び出し側 `attrs` の
+//! `class` を除去する契約を持つため、本 block 固有のフックは
+//! `data-blocks-category-grid-captioned-*` 属性で渡す（`promo_collection_cards`
+//! モジュール doc と同じ）。素の `div` には `class` が効くため
+//! `.blocks-category-grid-captioned-*` クラスセレクタを使う。
 //!
 //! # `[data-scope="link-overlay"][data-part="root"]` への 3 属性セレクタ
 //!
-//! `link_overlay` の `root` base（属性セレクタ 2 つ、`border-radius:
-//! inherit` 宣言を持つ）に対し、単一属性セレクタの角丸上書きは詳細度で
-//! 負ける（`blog_grid_image`/`banner_floating_card` と同じ教訓）。本
-//! block のカードフック（`[data-blocks-category-grid-captioned-item]`）は
-//! `[data-scope="link-overlay"][data-part="root"][data-blocks-...]` の
-//! 3 属性セレクタで詳細度を揃えて角丸・hover 装飾を確実に適用する。
+//! `link_overlay` の `root` base（属性セレクタ 2 つ、`border-radius: inherit`
+//! 宣言を持つ）に対し、単一属性セレクタの角丸上書きは詳細度で負ける
+//! （`blog_grid_image`/`banner_floating_card` と同じ）。本 block のカードフック
+//! （`[data-blocks-category-grid-captioned-item]`）は
+//! `[data-scope="link-overlay"][data-part="root"][data-blocks-...]` の 3 属性
+//! セレクタで詳細度を揃え、角丸・hover 装飾を確実に適用する。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。カテゴリ名・説明文はすべて架空のものであり、実企業名・
-//! 実サービス名・実クレデンシャル・PII を含まない。画像は
-//! `dummy_assets::PRODUCT_SRC`（ビルド時生成のモノトーンプレースホルダー
-//! SVG）を使い回す。状態を持たない静的な合成例である。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! カテゴリ名・説明文はすべて架空で、実企業名・実サービス名・実クレデンシャル・
+//! PII を含まない。画像は `dummy_assets::PRODUCT_SRC`（ビルド時生成の
+//! モノトーンプレースホルダー SVG）を使い回す。状態を持たない静的な合成例である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -354,21 +349,19 @@ pub const BLOCK: Block = Block {
 /// ブレークポイントは [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::
 /// Sm`]（640px = 40rem）・[`fandhe_frontend_pre_styled_ui::recipe::
 /// Breakpoint::Lg`]（1024px = 64rem）と一致するリテラル値を直書きする
-/// （`@media` 条件式の中ではテーマトークンを解決できないため、既存 block
-/// と同じ判断）。
+/// （`@media` 条件式の中ではテーマトークンを解決できないため）。
 ///
 /// # `image::image` root への `width`/`display` 上書きは block 専用属性で限定する
 ///
-/// `blocks::stylesheet()` は全 block の [`LAYOUT_CSS`] を連結して単一の
-/// 共有 `assets/blocks.css` を生成する契約（`crate::blocks` モジュール doc
-/// 参照）のため、`[data-scope="image"][data-part="root"]` を単独セレクタ
-/// のまま `width: 100%; display: block;` を宣言すると、他 block の
-/// `image::image` 利用箇所（固定幅サムネイル等）にまで波及してしまう
-/// （PR #3495 codex-review / Cursor Bugbot 指摘）。`login_04.rs` 等と同型
-/// の対処として [`category_card`] が `image::image` へ本 block 専用の
-/// `data-blocks-category-grid-captioned-image` 属性を渡し、セレクタを
-/// `[data-scope="image"][data-part="root"][data-blocks-category-grid-
-/// captioned-image]`へ結合して本 block 内の画像のみに限定する。
+/// `blocks::stylesheet()` は全 block の [`LAYOUT_CSS`] を連結して単一の共有
+/// `assets/blocks.css` を生成する契約（`crate::blocks` モジュール doc 参照）。
+/// `[data-scope="image"][data-part="root"]` を単独セレクタのまま `width: 100%;
+/// display: block;` と宣言すると、他 block の `image::image` 利用箇所（固定幅
+/// サムネイル等）へ波及する。`login_04.rs` 等と同型に、[`category_card`] が
+/// `image::image` へ本 block 専用の `data-blocks-category-grid-captioned-image`
+/// 属性を渡し、セレクタを `[data-scope="image"][data-part="root"]
+/// [data-blocks-category-grid-captioned-image]` へ結合して本 block 内の画像のみに
+/// 限定する。
 const LAYOUT_CSS: &str = "\
 .blocks-category-grid-captioned {\n  display: flex;\n  flex-direction: column;\n  gap: 1.5rem;\n}\n\
 .blocks-category-grid-captioned-instance {\n  display: flex;\n  flex-direction: column;\n  gap: 1.5rem;\n}\n\

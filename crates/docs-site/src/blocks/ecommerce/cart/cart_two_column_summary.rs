@@ -1,10 +1,8 @@
-//! `cart-two-column-summary` block（イシュー #3033 が骨格・#3034 が残り領域を
-//! 実装、親 #3032）。左に商品行の
-//! リスト、右に注文サマリの 2 カラムで構成するカート画面。主参照は対応表
-//! ID R1247（集約元 R0324/R0681/R0682）。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記し、レイアウトは親 issue #3032 の仕様文に従って独自に
-//! 組む（`profile-detail-datalist` #2937 と同じ扱い）。
+//! `cart-two-column-summary` block（Ecommerce / Cart）。左に商品行のリスト、
+//! 右に注文サマリの 2 カラムで構成するカート画面。主参照は対応表 ID R1247
+//! （集約元 R0324/R0681/R0682）。`_/blocks-intake/` に対応ファイルは無く、
+//! 原稿・本コメントには対応表 ID のみを記し、レイアウトは仕様文に従って
+//! 独自に組む（`profile-detail-datalist` と同じ）。
 //!
 //! # 使用部品
 //!
@@ -16,119 +14,97 @@
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! [`fandhe_frontend_pre_styled_ui::card::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::native_select::native_select`]（内部で
-//! `fandhe_frontend_headless_ui::field::select` を呼ぶ）・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-cart-two-column-summary-*`）。レイアウト用ラッパー
-//! （見出し・カラム・商品行）は素の `<div>` のため
-//! `class="blocks-cart-two-column-summary-*"` を使う
-//! （`profile-detail-datalist` と同型の判断）。
+//! `card::root`・`button::button`・`native_select::native_select`（内部で
+//! `fandhe_frontend_headless_ui::field::select` を呼ぶ）・`data_list::root`・
+//! `image::image`・`link::root`（いずれも `fandhe_frontend_pre_styled_ui`）は
+//! `drop_class_attr` で呼び出し側 `class` を除去してから variant クラスと
+//! 合成するため、CSS フックは `data-blocks-cart-two-column-summary-*` 属性で
+//! 渡す。レイアウト用ラッパー（見出し・カラム・商品行）は素の `<div>` のため
+//! `class="blocks-cart-two-column-summary-*"` を使う（`profile-detail-datalist` と同型）。
 //!
 //! # 狭幅ではサマリが商品一覧の下へ回る（`@container`）
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する（`profile-detail-datalist` と同型の
-//! パターン）。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-cart-two-column-summary-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `48rem` 未満のとき 2 カラムの
-//! `grid-template-columns` を 1 カラムへ切り替える。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。
+//! [`LAYOUT_CSS`] のラッパー `.blocks-cart-two-column-summary-stack` に
+//! `container-type: inline-size` を宣言し、コンテナ幅が `48rem` 未満のとき
+//! 2 カラムの `grid-template-columns` を 1 カラムへ切り替える。
 //!
 //! # Demo 内では `position: sticky` を使わない
 //!
-//! `.blocks-demo` は `overflow-x: auto` の横スクロールコンテナのため、
-//! Demo 内で右カラムを `position: sticky` 追従させても意図どおりに機能
-//! しない（`content_article_toc` の判断を踏襲）。実アプリで組み込む際は
-//! 呼び出し側で `sticky` を付与してよい旨を原稿の「原案差分メモ」節へ
-//! 注記する。
+//! `.blocks-demo` は `overflow-x: auto` の横スクロールコンテナのため、右カラムを
+//! `position: sticky` で追従させても機能しない（`content_article_toc` と同じ）。
+//! 実アプリでは呼び出し側で `sticky` を付与してよい旨を原稿の「原案差分メモ」節
+//! へ注記する。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。数量選択は
-//! `select` の初期選択値のみを示す静的表示で、削除・購入手続きの各ボタンは
-//! `button::button` の既定 `type="button"` のまま用いる。リンクはすべて
-//! 固定のリポジトリ URL（[`REPO_URL`]）を指し、`href="#"` は使わない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない静的
+//! 表示のみで、送信処理・送信先は持たない。数量選択は `select` の初期選択値
+//! のみを示し、削除・購入手続きの各ボタンは `button::button` の既定
+//! `type="button"` のまま用いる。リンクは固定のリポジトリ URL（[`REPO_URL`]）
+//! を指し、`href="#"` は使わない。
 //!
 //! # 数量 `select` の id・アクセシブルネーム
 //!
-//! 商品行ごとに `FieldProps::id` を一意にし（`.../qty-<n>`）、
-//! `aria-label` も商品名を含めて行ごとに区別する
-//! （`format!("{name} の数量")`、`extra_attrs` で付与。
-//! `settings_api_keys_table` の失効ボタン `aria-label` と同型の判断）。
-//! 実際に出力される `<select>` の `id` は
-//! `fandhe_frontend_headless_ui::field` の派生規則により
+//! 商品行ごとに `FieldProps::id` を一意にし（`.../qty-<n>`）、`aria-label` も
+//! 商品名を含めて行ごとに区別する（`format!("{name} の数量")`、`extra_attrs`
+//! で付与。`settings_api_keys_table` の失効ボタン `aria-label` と同型）。出力される
+//! `<select>` の `id` は `fandhe_frontend_headless_ui::field` の派生規則で
 //! `"{id}-control"` になる。
 //!
 //! # ダミー素材について
 //!
-//! 商品名・属性・価格・在庫状態は本ファイル内の架空データ（実在の
-//! ブランド・商品・PII を含まない）で持つ。商品画像はビルド時生成の
-//! 同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:`
-//! URI は使わない）。`alt` は空文字列（`""`）とし、商品名テキストが
-//! 隣接して可視のためアクセシブルネームは商品名テキストが担う
-//! （`profile-detail-datalist` のアバター画像 `alt` と異なり、
-//! 装飾寄りのサムネイルのため空 `alt` を選ぶ判断は W3C の画像代替
-//! テキスト決定木「隣接テキストが同じ情報を担うなら装飾扱い」に従う）。
+//! 商品名・属性・価格・在庫状態は本ファイル内の架空データ（実在のブランド・
+//! 商品・PII を含まない）。商品画像はビルド時生成の同梱 SVG
+//! （[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は使わない）。
+//! `alt` は空文字列（`""`）で、隣接して可視の商品名テキストがアクセシブル
+//! ネームを担う（W3C の画像代替テキスト決定木「隣接テキストが同じ情報を担う
+//! なら装飾扱い」に従う。`profile-detail-datalist` のアバター画像とは異なる）。
 //!
-//! # 送料無料までの進捗バー（イシュー #3034、対応表 ID R0682）
+//! # 送料無料までの進捗バー（対応表 ID R0682）
 //!
-//! 左カラム上部に `progress` を 1 本置き、小計（[`SUBTOTAL_TEXT`]）と
-//! 送料無料ライン（[`SHIPPING_FREE_THRESHOLD`]）から算出した消費率を示す。
-//! `settings_billing_usage.rs` の `usage_bar` と同型に
-//! `Progress::new` + styled `root`/`range` を組み、`aria-label` を明示する
-//! （`fandhe_frontend_pre_styled_ui::progress::root` は
-//! `aria-labelledby` を自動配線しないため）。「あと ¥3,400」の文言は
-//! [`SUMMARY_ROWS`] の小計・送料無料ラインと整合させた固定値であり、
-//! 実アプリでは呼び出し側が動的に計算する。
+//! 左カラム上部に `progress` を 1 本置き、小計（[`SUBTOTAL_TEXT`]）と送料無料
+//! ライン（[`SHIPPING_FREE_THRESHOLD`]）から算出した消費率を示す。
+//! `settings_billing_usage.rs` の `usage_bar` と同型に `Progress::new` +
+//! styled `root`/`range` を組み、`aria-label` を明示する（`pre_styled_ui::
+//! progress::root` は `aria-labelledby` を自動配線しない）。「あと ¥3,400」は
+//! [`SUMMARY_ROWS`] と整合させた固定値で、実アプリでは呼び出し側が動的に計算する。
 //!
-//! # 数量選択のヘルプ吹き出し（イシュー #3034、対応表 ID R0681）
+//! # 数量選択のヘルプ吹き出し（対応表 ID R0681）
 //!
-//! 1 行目の数量 `select` の隣にのみ `tooltip` を添える
-//! （`form_layout_property_panel.rs` の行間欄 tooltip と同型に
-//! `OpenState::Open` 固定 + `trigger` を `disabled: true` にし、無 JS の
-//! 静的 Demo で常時可視にする）。3 行すべてに常時 open の吹き出しを出すと
-//! 縦に重なって読めなくなるため、代表として 1 行目のみに絞る（原稿
-//! 「原案差分メモ」節に明記）。`select` 側には `aria-describedby` で
-//! tooltip の `content` id を関連付ける（`form_layout_property_panel.rs`
-//! イシュー #2914 是正と同型の判断）。tooltip の `positioner` は
-//! pre-styled-ui 既定で `position: absolute; bottom: 100%` のため、常時
-//! 表示の静的 Demo では価格・削除ボタンと重ならないよう
-//! `.blocks-cart-two-column-summary-qty` スコープ内で `position: static`
-//! へ中和し、select の直下にインライン表示する
-//! （`settings_billing_usage.rs` の toggle tip 中和と同型）。
+//! 1 行目の数量 `select` の隣にのみ `tooltip` を添える（`form_layout_property_
+//! panel.rs` の行間欄 tooltip と同型に `OpenState::Open` 固定 + `trigger` を
+//! `disabled: true` にし、無 JS で常時可視にする）。3 行すべてだと縦に重なって
+//! 読めないため代表として 1 行目のみ（原稿「原案差分メモ」節に明記）。`select` は
+//! `aria-describedby` で tooltip の `content` id と関連付ける。tooltip の
+//! `positioner` は既定で `position: absolute; bottom: 100%` のため、価格・削除
+//! ボタンと重ならないよう `.blocks-cart-two-column-summary-qty` スコープ内で
+//! `position: static` へ中和し select の直下に出す（`settings_billing_usage.rs`
+//! の toggle tip 中和と同型）。
 //!
 //! # 入荷待ち行は数量変更不可（状態違いの並記）
 //!
-//! [`CART_ITEMS`] 3 行目（「ステンレス タンブラー」）は入荷待ちのため、
-//! 数量 `select` を `FieldProps::disabled = true` で無効化する（ネイティブ
-//! `disabled` 属性がそのまま操作不能化する、`native_select.rs` の
-//! `disabled_declarations` 参照）。在庫テキストには
-//! `data-blocks-cart-two-column-summary-stock` を、行ルートには
-//! `data-blocks-cart-two-column-summary-item-state="backorder"` を付与し、
+//! [`CART_ITEMS`] 3 行目（「ステンレス タンブラー」）は入荷待ちのため、数量
+//! `select` を `FieldProps::disabled = true` で無効化する（ネイティブ
+//! `disabled` が操作不能化する。`native_select.rs` の `disabled_declarations`
+//! 参照）。在庫テキストに `data-blocks-cart-two-column-summary-stock`、行ルートに
+//! `data-blocks-cart-two-column-summary-item-state="backorder"` を付け、
 //! [`LAYOUT_CSS`] が警告色（`--fandhe-color-warning-fg-subtle`）を当てる。
 //!
 //! # 集計行ごとのヘルプリンク・買い物継続リンク（対応表 ID R1247 の残り・R0324）
 //!
-//! 小計・送料・税の各集計行ラベルの隣に `link`（`?`、対応表 ID R1247）を
-//! 添える。合計行には付けない（合計に説明は不要なため）。サマリカードの
-//! `footer` には購入手続きボタンの下へ「買い物を続ける」`link`
-//! （R0324、`LinkVariant::Underline`）を積む。いずれも固定のリポジトリ
-//! URL（[`REPO_URL`]、`external: true`）を指す（`footer_newsletter.rs` 等
-//! 既存 block と同じ判断、`href="#"` は使わない）。
+//! 小計・送料・税の各集計行ラベルの隣に `link`（`?`、R1247）を添える。合計行には
+//! 付けない（合計に説明は不要）。サマリカードの `footer` には購入手続きボタンの
+//! 下へ「買い物を続ける」`link`（R0324、`LinkVariant::Underline`）を積む。いずれも
+//! 固定のリポジトリ URL（[`REPO_URL`]、`external: true`）を指し、`href="#"` は
+//! 使わない。
 //!
 //! # 空カート状態の並記
 //!
-//! [`demo`] は通常のカート（形 A）に続けて空カート状態（形 B）を縦に並記
-//! する（`contact_split_form_info.rs` の 2 分割と同型のパターン、形ラベル
-//! は [`variant_label`]）。空カートでは見出しを共有せず、`card` 1 枚に
-//! 「カートに商品はありません。」の文言と「買い物を続ける」`link` のみを
-//! 置き、2 カラムのサマリは出さない。
+//! [`demo`] は通常のカート（形 A）に続けて空カート状態（形 B）を縦に並記する
+//! （`contact_split_form_info.rs` と同型、形ラベルは [`variant_label`]）。空カート
+//! では見出しを共有せず、`card` 1 枚に「カートに商品はありません。」の文言と
+//! 「買い物を続ける」`link` のみを置き、2 カラムのサマリは出さない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

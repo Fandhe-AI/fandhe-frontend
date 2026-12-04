@@ -1,5 +1,4 @@
-//! `category-featured-banner` block（イシュー #3036。親トラッキング #3024
-//! 「Blocks EC」配下、`crate::blocks::ecommerce::category_listing` カテゴリ）。
+//! `category-featured-banner` block（Ecommerce / Category listing）。
 //!
 //! 1 カテゴリだけを大きく扱う横長バナーを、主参照 R0823（全面画像 +
 //! 半透明パネル）に集約元 R0608（画像 + テキストの左右分割カード）を
@@ -11,10 +10,10 @@
 //!
 //! `heading` / `text` / `image` / `link` の 4 部品を合成する
 //! （[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。CTA はリンクとして描く節の理由により
-//! `button::button`（`<button type="button">` のみを出力し href を持つ形を
-//! 公開していない）は使わないため `parts` へは含めない
-//! （`super::super::marketing::footer::footer_cta_columns` と同じ判断）。
+//! `blocks_contract.rs` が検証する）。CTA はリンクとして描くため、
+//! `<button type="button">` のみを出力し href を持つ形を公開していない
+//! `button::button` は使わず `parts` へ含めない
+//! （`super::super::marketing::footer::footer_cta_columns` と同じ）。
 //!
 //! # 2 形を 1 つの Demo に並記する
 //!
@@ -29,108 +28,95 @@
 //! # A: 絶対配置を使わず `grid-area` の重ね合わせで画像とパネルを重ねる
 //!
 //! 狭幅（通常フロー）では画像の下にパネルが来るだけでよいため、広幅
-//! （`40rem` 以上）でのみ root を `display: grid` にし、画像・パネルの
-//! 両方へ同じ `grid-area: 1 / 1` を与えて同一セルへ重ねる
-//! （`position: absolute` を使わないため、狭幅での「画像の下へ回す」
-//! 挙動が素の通常フローのままで成立する）。
+//! （`40rem` 以上）でのみ root を `display: grid` にし、画像・パネルの両方へ
+//! 同じ `grid-area: 1 / 1` を与えて同一セルへ重ねる（`position: absolute` を
+//! 使わないので、狭幅での「画像の下へ回す」挙動が素の通常フローで成立する）。
 //!
 //! # A: パネルの反転配色
 //!
-//! [`super::super::marketing::testimonial::testimonial_background_image`]
-//! と同じ反転ペアを採用する: パネル背景を `--fandhe-color-fg` ベースの
-//! 半透明、文字を `--fandhe-color-bg` ベースにする。色リテラル
-//! （`#…`/`white`/`black`）は使わず `--fandhe-*` トークンと `color-mix()`
-//! のみで表現する。
+//! [`super::super::marketing::testimonial::testimonial_background_image`] と
+//! 同じ反転ペア: パネル背景を `--fandhe-color-fg` ベースの半透明、文字を
+//! `--fandhe-color-bg` ベースにする。色リテラル（`#…`/`white`/`black`）は使わず
+//! `--fandhe-*` トークンと `color-mix()` のみで表現する。
 //!
 //! # A: パネル上の CTA・リンクの反転上書き
 //!
-//! [`link::root`] はどの `LinkVariant`/`ColorPalette` でも独自の `color` を
-//! 持つため、CTA（ボタン風リンク）は `[data-scope="link"][data-part="root"]
+//! [`link::root`] はどの `LinkVariant`/`ColorPalette` でも独自の `color` を持つ
+//! ため、CTA（ボタン風リンク）は `[data-scope="link"][data-part="root"]
 //! [data-blocks-category-featured-banner-cta]
 //! [data-blocks-category-featured-banner-cta-inverted]` へ `background:
 //! var(--fandhe-color-bg); color: var(--fandhe-color-fg);` を明示上書きし、
-//! パネルの暗い半透明面でもコントラストを確保する（`cta_split_image` の
-//! B と同じ判断）。誘導リンクも同様に `[data-scope="link"][data-part="root"]
-//! [data-blocks-category-featured-banner-link]` へ `color:
-//! var(--fandhe-color-bg);` を明示上書きする。
+//! 暗い半透明面でもコントラストを確保する（`cta_split_image` の B と同じ）。
+//! 誘導リンクも `[data-scope="link"][data-part="root"]
+//! [data-blocks-category-featured-banner-link]` へ `color: var(--fandhe-color-bg);`
+//! を明示上書きする。
 //!
-//! `styled_text::text` の [`TextVariant::Muted`] は `color:
-//! var(--fandhe-color-fg-muted)` を明示宣言しており、パネルの
-//! `color: var(--fandhe-color-bg)` 継承では上書きできない（Bugbot 指摘
-//! #3496: 反転パネル上で eyebrow が暗い文字のまま残りコントラスト不足に
-//! なる）。`copy_column` の eyebrow（[`variant_label`] 呼び出し）は
-//! `inverted` のとき `data-blocks-category-featured-banner-eyebrow-inverted`
-//! を付与し、`[data-scope="text"][data-part="root"]
-//! [data-blocks-category-featured-banner-eyebrow-inverted]` へ `color:
-//! var(--fandhe-color-bg);` を明示上書きする。
+//! `styled_text::text` の [`TextVariant::Muted`] は `color: var(--fandhe-color-
+//! fg-muted)` を明示宣言し、パネルの `color: var(--fandhe-color-bg)` 継承では
+//! 上書きできず、反転パネル上で eyebrow が暗い文字のまま残る。`copy_column` の
+//! eyebrow（[`variant_label`] 呼び出し）は `inverted` のとき
+//! `data-blocks-category-featured-banner-eyebrow-inverted` を付け、
+//! `[data-scope="text"][data-part="root"]
+//! [data-blocks-category-featured-banner-eyebrow-inverted]` へ
+//! `color: var(--fandhe-color-bg);` を明示上書きする。
 //!
 //! # 詳細度: `[data-scope]` を含めた 3 セレクタ構成
 //!
 //! [`image::image`] の recipe（詳細度 (0,2,0) 程度）・[`link::root`] 自身の
-//! `color` 宣言に確実に勝つため、上書きは `data-scope`/`data-part` を含めた
-//! 3 セレクタ以上の構成（詳細度 (0,3,0) 以上）で行う（既存 block と同じ
-//! 判断軸）。CTA のレイアウト（`padding`/`background`/`border-radius` 等）は
-//! `link` 側に競合する既定宣言がないため、`data-blocks-category-featured-
-//! banner-cta` 単体（詳細度 (0,1,0)）で足りる（`footer_cta_columns` と
-//! 同じ判断）。
+//! `color` 宣言に勝つため、上書きは `data-scope`/`data-part` を含めた 3 セレクタ
+//! 以上（詳細度 (0,3,0) 以上）で行う。CTA のレイアウト（`padding`/`background`/
+//! `border-radius` 等）は `link` 側に競合する既定宣言がないため、
+//! `data-blocks-category-featured-banner-cta` 単体（詳細度 (0,1,0)）で足りる
+//! （`footer_cta_columns` と同じ）。
 //!
 //! # link の `href` を固定の外部絶対 URL にする・可視テキストとの整合
 //!
 //! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない
-//! （`cta_split_image` と同じ制約）。CTA・誘導リンクともに実在する GitHub
+//! （`cta_split_image` と同じ制約）。CTA・誘導リンクとも実在する GitHub
 //! リポジトリへの外部絶対 URL（[`REPO`] とその配下パス）に固定し、
-//! `external: true` で `rel="noopener noreferrer"` を付与する。死リンク
-//! `href="#"` は使わない。可視テキストは遷移先と矛盾しない文言にする
-//! （`footer_cta_columns` と同じ判断）: CTA は repository ルートへの
-//! 「GitHub で見る」、誘導リンクは `{REPO}/releases` への「リリースを見る」
-//! とし、「カテゴリ一覧」を指すかのような文言（遷移先が実在しない架空の
-//! カテゴリ一覧ページであるかのように誤認させる表現）は使わない。
+//! `external: true` で `rel="noopener noreferrer"` を付ける。`href="#"` は使わない。
+//! 可視テキストは遷移先と矛盾させない（`footer_cta_columns` と同じ）: CTA は
+//! repository ルートへの「GitHub で見る」、誘導リンクは `{REPO}/releases` への
+//! 「リリースを見る」とし、実在しない「カテゴリ一覧」ページを指すかのような
+//! 文言は使わない。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@container`/`@media` 条件式の中では
-//! 解決できない（CSS custom property は宣言側でのみ有効）ため、`40rem` を
-//! リテラルで直書きする（既存 block と同じ判断）。値は docs サイト上の
-//! Demo 枠（`.docs-content` の `max-width: 46rem` から `.blocks-demo` 左右
-//! padding `1.5rem` ずつを引いた実測コンテナ幅、上限約 `43rem`）でも
-//! 閾値へ到達し、2 列レイアウトが docs サイト上で実際に有効化されるよう
-//! 選んでいる（Bugbot 指摘 #3496: 旧 `48rem` では docs サイト上のどの
-//! ビューポートでも実測幅がこの上限 `43rem` を超えず到達せず、オーバー
-//! レイ・2 列レイアウトが一度も有効化されなかった）。
+//! テーマの breakpoint トークンは `@container`/`@media` 条件式の中では解決
+//! できない（CSS custom property は宣言側でのみ有効）ため、`40rem` をリテラルで
+//! 直書きする。値は docs サイト上の Demo 枠（`.docs-content` の `max-width:
+//! 46rem` から `.blocks-demo` 左右 padding `1.5rem` ずつを引いた実測コンテナ幅、
+//! 上限約 `43rem`）でも閾値へ到達し、2 列レイアウトが実際に有効化されるよう選ぶ
+//! （`48rem` だと上限 `43rem` を超えず到達しない）。
 //!
 //! # レイアウト切り替えに `@media` ではなく `@container` を使う理由
 //!
-//! `@media (min-width: …)` はビューポート幅を判定するため、本 block を
-//! サイドバー付きレイアウト等の幅の狭いコンテンツ領域へ埋め込むと、表示
-//! 領域が `40rem` 未満でも（ビューポート自体は広いため）形 A が重なり
-//! 配置へ戻らず 2 列配置のままになり、狭幅時の挙動が成立しない（codex
-//! 指摘 #3496）。[`crate::blocks::ecommerce::category_listing::
-//! category_grid_overlay`]/`store_nav_mega_menu` と同じ判断で、Demo の
-//! ルート（`.blocks-category-featured-banner-layout`）へ
-//! `container-type: inline-size` を宣言し、実際の表示領域幅を基準に
-//! 判定する `@container` クエリへ置き換える。
+//! `@media (min-width: …)` はビューポート幅を判定するため、サイドバー付き
+//! レイアウト等の狭いコンテンツ領域へ埋め込むと、表示領域が `40rem` 未満でも
+//! 形 A が重なり配置へ戻らず 2 列配置のままになる。
+//! [`crate::blocks::ecommerce::category_listing::category_grid_overlay`]/
+//! `store_nav_mega_menu` と同じく、Demo のルート
+//! （`.blocks-category-featured-banner-layout`）へ `container-type: inline-size`
+//! を宣言し、実際の表示領域幅を基準に `@container` クエリで判定する。
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `heading::heading`/`text::text`/`image::image`/`link::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-category-featured-banner-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div` には
-//! `class` がそのまま効くため、レイアウト用の入れ子は従来どおり
-//! `.blocks-category-featured-banner-*` クラスセレクタを使う。レイアウト
-//! root の class（`blocks-category-featured-banner-layout`）は
-//! [`Block::demo_class`]（`blocks-category-featured-banner`）と意図的に
-//! 別名にする（既存 block と同じ Bugbot 教訓の回避）。
+//! `heading::heading`/`text::text`/`image::image`/`link::root` は
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を除去する契約を持つ
+//! ため、Demo 固有のスタイルフックは `data-blocks-category-featured-banner-*`
+//! 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div` には
+//! `class` が効くため、レイアウト用の入れ子は `.blocks-category-featured-banner-*`
+//! クラスセレクタを使う。レイアウト root の class
+//! （`blocks-category-featured-banner-layout`）は [`Block::demo_class`]
+//! （`blocks-category-featured-banner`）と意図的に別名にする。
 //!
 //! # `<form>` を持たない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。CTA・誘導リンクはいずれも `link::root` の通常のナビゲーション
-//! リンクであり、送信処理は持たない。文言はすべて架空のもの（実
-//! 企業名・実クレデンシャル・PII を含まない）。画像は
-//! [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG の
-//! みを使い、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! CTA・誘導リンクは `link::root` の通常のナビゲーションリンクで、送信処理は
+//! 持たない。文言はすべて架空（実企業名・実クレデンシャル・PII を含まない）。
+//! 画像は [`crate::blocks::dummy_assets`] のビルド時生成プレースホルダー SVG
+//! のみで、`alt=""`（装飾扱い）で出力する（`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -387,8 +373,7 @@ mod tests {
         }
         assert_eq!(html.matches("<img").count(), 2);
         // CTA（ボタン風リンク）・誘導リンクはいずれも実在する GitHub
-        // リポジトリへ遷移する（codex 指摘 #3496 の回帰: 送信先のない
-        // 無反応な `<button>` を使わない）。
+        // リポジトリへ遷移する（送信先のない無反応な `<button>` を使わない）。
         assert_eq!(
             html.matches("data-blocks-category-featured-banner-cta=\"\"")
                 .count(),
@@ -403,7 +388,7 @@ mod tests {
         );
         assert!(html.contains(&format!("href=\"{REPO}\"")));
         assert!(html.contains(&format!("href=\"{REPO}/releases\"")));
-        // Bugbot 指摘 #3496 の回帰: 反転パネル上の eyebrow は
+        // 反転パネル上の eyebrow は
         // `TextVariant::Muted` の既定色のままにせず、専用フックで
         // コントラストを上書きする（CSS 側は
         // `layout_css_overrides_inverted_eyebrow_contrast` で固定）。
@@ -440,7 +425,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains("black"));
     }
 
-    /// codex 指摘 #3496 の回帰: レイアウト切り替えはビューポート幅判定の
+    /// レイアウト切り替えはビューポート幅判定の
     /// `@media` ではなく、Demo 枠自身の実測幅を基準にする `@container` を
     /// 使うこと（狭いコンテンツ領域へ埋め込んでも狭幅時の重なり配置が
     /// 成立するための固定）。
@@ -454,7 +439,7 @@ mod tests {
         assert!(!LAYOUT_CSS.contains("@media"));
     }
 
-    /// Bugbot 指摘 #3496 の回帰: 反転パネル上の eyebrow フックが
+    /// 反転パネル上の eyebrow フックが
     /// `--fandhe-color-bg` へ明示上書きされること（`TextVariant::Muted`
     /// の既定色のまま残らないことの固定）。
     #[test]
@@ -466,7 +451,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

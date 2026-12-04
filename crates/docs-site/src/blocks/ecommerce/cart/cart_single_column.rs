@@ -1,10 +1,8 @@
-//! `cart-single-column` block（イシュー #3031、親 #3032。Ecommerce / Cart
-//! カテゴリ）。1 カラム構成のカート画面。主参照は対応表 ID R1248（小計のみの
-//! 集計 + 削除テキストボタン）、集約元は R1249（淡い面で囲った 4 行の集計:
-//! 小計・送料・税・合計）。`_/blocks-intake/` の対応ファイルは本イシュー
-//! 着手時点で本 worktree に存在しないため、原稿・本コメントには対応表 ID
-//! のみを記し、レイアウトはイシューの仕様文に従って独自に組む
-//! （`cart-two-column-summary` #3033 と同じ扱い）。
+//! `cart-single-column` block（Ecommerce / Cart）。1 カラム構成のカート画面。
+//! 主参照は対応表 ID R1248（小計のみの集計 + 削除テキストボタン）、集約元は
+//! R1249（淡い面で囲った 4 行の集計: 小計・送料・税・合計）。`_/blocks-intake/`
+//! に対応ファイルは無く、原稿・本コメントには対応表 ID のみを記し、レイアウトは
+//! 仕様文に従って独自に組む（`cart-two-column-summary` と同じ）。
 //!
 //! # 使用部品
 //!
@@ -15,63 +13,54 @@
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::native_select::native_select`]（内部で
-//! `fandhe_frontend_headless_ui::field::select` を呼ぶ）・
-//! [`fandhe_frontend_pre_styled_ui::data_list::root`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`]・
-//! [`fandhe_frontend_pre_styled_ui::link::root`] はいずれも `drop_class_attr`
-//! で呼び出し側 `class` を除去してから内部 variant クラスと合成するため、
-//! これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-cart-single-column-*`）。レイアウト用ラッパー（見出し・
-//! 商品行・集計パネル）は素の `<div>` のため
-//! `class="blocks-cart-single-column-*"` を使う
-//! （`cart-two-column-summary` と同型の判断）。
+//! `button::button`・`native_select::native_select`（内部で
+//! `fandhe_frontend_headless_ui::field::select` を呼ぶ）・`data_list::root`・
+//! `image::image`・`link::root`（いずれも `fandhe_frontend_pre_styled_ui`）は
+//! `drop_class_attr` で呼び出し側 `class` を除去してから variant クラスと
+//! 合成するため、CSS フックは `data-blocks-cart-single-column-*` 属性で渡す。
+//! レイアウト用ラッパー（見出し・商品行・集計パネル）は素の `<div>` のため
+//! `class="blocks-cart-single-column-*"` を使う（`cart-two-column-summary` と同型）。
 //!
 //! # `@container` による幅判定・広幅での字下げ
 //!
-//! Demo 枠の幅はビューポート幅と一致しないため、`@container`
-//! （コンテナクエリ）で判定する。[`LAYOUT_CSS`] のラッパー
-//! `.blocks-cart-single-column-stack` へ `container-type: inline-size` を
-//! 宣言し、コンテナ幅が `36rem` 以上のときのみ集計パネルをサムネイル幅ぶん
-//! 字下げする（狭幅では字下げしない）。グリッドによる多カラム化は一切
-//! 行わず、どの幅でも 1 列構成を保つ。
+//! Demo 枠の幅はビューポート幅と一致しないため `@container` で判定する。
+//! [`LAYOUT_CSS`] のラッパー `.blocks-cart-single-column-stack` に
+//! `container-type: inline-size` を宣言し、コンテナ幅が `36rem` 以上のときのみ
+//! 集計パネルをサムネイル幅ぶん字下げする（狭幅では字下げしない）。
+//! グリッドによる多カラム化は行わず、どの幅でも 1 列構成を保つ。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。数量に応じた
-//! 小計・合計の再計算は持たないため、数量 `select`・削除ボタン・購入手続き
-//! ボタンはいずれもネイティブ `disabled`（+ ボタン側は `data-disabled`）で
-//! 無効化し、操作しても `SUMMARY_ROWS_*` と矛盾しないようにする
-//! （`cart_dialog.rs`/`cart_line_item_table.rs`/`cart_two_column_summary.rs`
-//! と同型の判断、P2 指摘対応）。リンクはすべて固定のリポジトリ URL
-//! （[`REPO_URL`]）を指し、`href="#"` は使わない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない静的
+//! 表示のみで、送信処理・送信先は持たない。数量に応じた小計・合計の再計算は
+//! 持たないため、数量 `select`・削除ボタン・購入手続きボタンはネイティブ
+//! `disabled`（ボタン側は `data-disabled` も）で無効化し、操作しても
+//! `SUMMARY_ROWS_*` と矛盾しないようにする（`cart_dialog.rs`/
+//! `cart_line_item_table.rs`/`cart_two_column_summary.rs` と同型）。
+//! リンクは固定のリポジトリ URL（[`REPO_URL`]）を指し、`href="#"` は使わない。
 //!
 //! # 数量 `select` の id・アクセシブルネーム
 //!
 //! 商品行ごとに `FieldProps::id` を一意にする（`blocks-cart-single-column-
-//! {a|b}-qty-<n>`。形 A・B の双方に同じ商品行を描くため、形のキーを含めて
-//! id 衝突を避ける）。`aria-label` も商品名を含めて行ごとに区別する
-//! （`format!("{name} の数量")`、`extra_attrs` で付与）。実際に出力される
-//! `<select>` の `id` は `fandhe_frontend_headless_ui::field` の派生規則に
-//! より `"{id}-control"` になる。
+//! {a|b}-qty-<n>`。形 A・B の双方に同じ商品行を描くため形のキーを含めて id
+//! 衝突を避ける）。`aria-label` も商品名を含めて行ごとに区別する
+//! （`format!("{name} の数量")`、`extra_attrs` で付与）。出力される `<select>`
+//! の `id` は `fandhe_frontend_headless_ui::field` の派生規則で `"{id}-control"`。
 //!
 //! # ダミー素材について
 //!
-//! 商品名・属性・価格は本ファイル内の架空データ（実在のブランド・商品・
-//! PII を含まない）で持つ。商品画像はビルド時生成の同梱 SVG
-//! （[`dummy_assets::PRODUCT_SRC`]）を使う（外部 URL・`data:` URI は使わ
-//! ない）。`alt` は空文字列（`""`）とし、商品名テキストが隣接して可視の
-//! ためアクセシブルネームは商品名テキストが担う（装飾寄りのサムネイルの
-//! ため空 `alt` を選ぶ判断は `cart-two-column-summary` と同型）。
+//! 商品名・属性・価格は本ファイル内の架空データ（実在のブランド・商品・PII を
+//! 含まない）。商品画像はビルド時生成の同梱 SVG（[`dummy_assets::PRODUCT_SRC`]）
+//! を使う（外部 URL・`data:` URI は使わない）。`alt` は空文字列（`""`）で、
+//! 隣接して可視の商品名テキストがアクセシブルネームを担う（装飾寄りの
+//! サムネイルのため。`cart-two-column-summary` と同型）。
 //!
 //! # 形 A（R1248）・形 B（R1249）の並記
 //!
 //! [`demo`] は形 A（小計のみの集計 + 削除テキストボタン）と形 B（淡い面で
-//! 囲った 4 行の集計）を縦に並記する（`contact_split_form_info.rs` の
-//! 2 分割と同型のパターン、形ラベルは [`variant_label`]）。商品行・見出しは
-//! 両形で共通のものを使い、集計部分だけを差し替える。
+//! 囲った 4 行の集計）を縦に並記する（`contact_split_form_info.rs` の 2 分割と
+//! 同型、形ラベルは [`variant_label`]）。商品行・見出しは共通で、集計部分だけを
+//! 差し替える。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -545,8 +534,8 @@ mod tests {
         }
     }
 
-    /// P1 指摘回帰: 削除ボタンのアクセシブルネームが商品名ごとに区別される
-    /// ことを固定する（修正前はどの商品行も `aria-label="削除"` で同一だった）。
+    /// 削除ボタンのアクセシブルネームが商品名ごとに区別される（どの商品行も
+    /// `aria-label="削除"` で同一にならない）ことを固定する。
     #[test]
     fn remove_buttons_have_per_item_aria_label() {
         let html = demo_html();
@@ -566,7 +555,7 @@ mod tests {
         assert!(html.contains("小計のみの集計（R1248）"));
         assert!(html.contains("淡色面に 4 行の集計（R1249）"));
         assert!(html.contains("blocks-cart-single-column-summary-panel"));
-        // P2 指摘回帰: 形 B は送料・税を計上済みの確定合計を表示するため、
+        // 形 B は送料・税を計上済みの確定合計を表示するため、
         // 「購入手続き時に計算されます」という未確定を示す注記文言を持たない。
         assert!(html.contains("送料と税は購入手続き時に計算されます。"));
         assert!(html.contains("送料と税を含む確定金額です。"));
@@ -598,9 +587,9 @@ mod tests {
         }
     }
 
-    /// Bugbot 指摘回帰: 数量 select・削除・購入手続きの各操作可能要素が
-    /// 送信処理・再計算を持たない静的 Demo で操作可能なまま残ると、操作
-    /// しても `SUMMARY_ROWS_*` の表示額と矛盾する。`cart_dialog.rs` と
+    /// 数量 select・削除・購入手続きの各操作可能要素が、送信処理・再計算を
+    /// 持たない静的 Demo で操作可能なまま残ると、操作しても
+    /// `SUMMARY_ROWS_*` の表示額と矛盾する。`cart_dialog.rs` と
     /// 同型の判断で全て `disabled` にする（モジュール doc「`<form>` を
     /// 使わない」節参照）。
     #[test]

@@ -1,10 +1,8 @@
-//! `cart-mini-panel` block（イシュー #3030、親 #3024「Blocks EC」配下）。
-//! 店舗ヘッダーのカートボタン直下に開くミニカートパネルの合成例。主参照は
-//! 対応表 ID R1252（店舗ヘッダ + カートのポップオーバー）。集約元は R0326
-//! （数量ステッパー + 合計込みボタン）・R0327（合計表示 + 2 ボタン）。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`cart_two_column_summary` と同じ扱い）。
+//! `cart-mini-panel` block（Ecommerce / Cart）。店舗ヘッダーのカートボタン
+//! 直下に開くミニカートパネルの合成例。主参照は対応表 ID R1252（店舗ヘッダ +
+//! カートのポップオーバー）、集約元は R0326（数量ステッパー + 合計込みボタン）・
+//! R0327（合計表示 + 2 ボタン）。`_/blocks-intake/` に対応ファイルは無く、
+//! 原稿・本コメントには対応表 ID のみを記す（`cart_two_column_summary` と同じ）。
 //!
 //! # 使用部品
 //!
@@ -15,71 +13,63 @@
 //!
 //! # 2 インスタンスの並記（静的表示、無 JS）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、パネルの開閉・数量
-//! 変更は表現できない。[`demo`] は次の 2 インスタンスを縦に並記する
-//! （`cart_two_column_summary::cart_with_items`/`empty_cart` と同型の並記
-//! パターン）。
+//! docs サイトは JS ハイドレーションを行わず、パネルの開閉・数量変更は表現
+//! できない。[`demo`] は 2 インスタンスを縦に並記する（`cart_two_column_summary::
+//! cart_with_items`/`empty_cart` と同型）。
 //!
-//! - **basic**（主参照 R1252 + 集約元 R0327）: 商品行は [`CART_ITEMS`] の
-//!   数量をそのまま固定テキストで表示するのみで、小計・補足・購入手続き/
-//!   カートを見るの 2 操作を置く。
-//! - **stepper**（集約元 R0326）: 各商品行の数量を readonly の数量
-//!   ステッパーにする。購入ボタンの文言は送料・税が未確定である旨と
-//!   矛盾しないよう basic と同一にし、確定額は含めない。
+//! - **basic**（R1252 + R0327）: 商品行は [`CART_ITEMS`] の数量を固定テキストで
+//!   表示し、小計・補足・購入手続き/カートを見るの 2 操作を置く。
+//! - **stepper**（R0326）: 各商品行の数量を readonly の数量ステッパーにする。
+//!   購入ボタンの文言は送料・税が未確定である旨と矛盾しないよう basic と同一に
+//!   し、確定額は含めない。
 //!
-//! いずれも `popover::root` を `OpenState::Open` 固定で描き、無 JS の静的
-//! Demo として「パネルが開いた状態」のみを示す（`trigger` 自体は enabled の
-//! まま、`page_heading_avatar` 等と同じ判断）。
+//! いずれも `popover::root` を `OpenState::Open` 固定で描き、パネルが開いた状態
+//! のみを示す（`trigger` は enabled のまま、`page_heading_avatar` 等と同じ）。
 //!
 //! # `positioner` を通常フローへ戻す理由
 //!
 //! [`fandhe_frontend_pre_styled_ui::popover`] の `positioner` は既定で
-//! `position: absolute; top: 100%; left: 0` のドロップダウン型オーバーレイ
-//! だが、`.blocks-demo` は `overflow-x: auto` の横スクロールコンテナのため
-//! 絶対配置のままだと縦方向にも切り取られる（`contact_dialog_form` の
-//! dialog positioner 中和と同型の問題）。本 block スコープに限定した属性
-//! セレクタで `position: static` へ中和し、トリガー直下の通常フローへ戻す
-//! （[`LAYOUT_CSS`] 参照）。
+//! `position: absolute; top: 100%; left: 0` だが、`.blocks-demo` は
+//! `overflow-x: auto` の横スクロールコンテナで、絶対配置のままだと縦方向にも
+//! 切り取られる（`contact_dialog_form` の dialog positioner 中和と同型）。
+//! 本 block スコープの属性セレクタで `position: static` へ中和し、トリガー直下の
+//! 通常フローへ戻す（[`LAYOUT_CSS`] 参照）。
 //!
 //! # `number_input` を readonly + トリガー disabled にする理由
 //!
-//! stepper インスタンスの数量ステッパーは、無 JS では押しても何も起きない
-//! ため `NumberInputFlags::readonly` を `true` にし、増減トリガーも
-//! `disabled: true` にする（`pricing_seats_split`/`header_flyout_menu` 等の
-//! 前例と同じ判断）。`aria-valuenow`/表示値は固定値のまま変化しない。
+//! 無 JS では押しても何も起きないため、stepper の `NumberInputFlags::readonly`
+//! を `true`、増減トリガーを `disabled: true` にする（`pricing_seats_split`/
+//! `header_flyout_menu` 等と同じ）。`aria-valuenow`/表示値は固定のまま。
 //!
 //! # 「カートを見る」リンク先
 //!
 //! `href="#"` は使わない（REQ-1 不変条件）。サイト内に実在する Cart 一覧
-//! block `/blocks/cart-two-column-summary/` へ、[`crate::layout::asset_href`]
-//! で base_path を反映したうえでリンクする（`navbar_docs_site` と同型の
-//! 判断。linkcheck で参照整合が検証される）。
+//! block `/blocks/cart-two-column-summary/` へ [`crate::layout::asset_href`] で
+//! base_path を反映してリンクする（`navbar_docs_site` と同型。linkcheck が
+//! 参照整合を検証する）。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。ボタンは
-//! すべて `button::button` の既定 `type="button"` のまま用いる。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない静的
+//! 表示のみで、送信処理・送信先は持たない。ボタンはすべて `button::button` の
+//! 既定 `type="button"` のまま用いる。
 //!
 //! # `class` と `data-*` の使い分け
 //!
 //! `button::button`/`image::image`/`text::text`/`heading::heading`/
-//! `number_input::root`/`separator::separator`/`link::root` はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去するため、これらへの CSS
-//! フックは `data-blocks-cart-mini-panel-*` 属性で渡す（`cart_two_column_
-//! summary` と同じ判断）。`popover` の各パーツ・素の `div`/`p` は
-//! `drop_class_attr` を経由しないため `class="blocks-cart-mini-panel-*"` を
-//! 使う。行のメタ情報（属性・金額）は `text` 部品ではなく `el("p", ...)` で
-//! 組み、`class` フックを直接付与する（`page_heading_avatar` と同じ判断。
-//! ただし使用部品契約を満たすため `text` 部品も商品名・小計等で最低 1 回は
-//! 使う）。
+//! `number_input::root`/`separator::separator`/`link::root` は `drop_class_attr`
+//! で呼び出し側 `class` を除去するため、これらへの CSS フックは
+//! `data-blocks-cart-mini-panel-*` 属性で渡す（`cart_two_column_summary` と同じ）。
+//! `popover` の各パーツ・素の `div`/`p` は `drop_class_attr` を経由しないため
+//! `class="blocks-cart-mini-panel-*"` を使う。行のメタ情報（属性・金額）は
+//! `el("p", ...)` で組み `class` フックを直接付与する（`page_heading_avatar` と
+//! 同じ）。ただし使用部品契約のため `text` 部品も商品名・小計等で最低 1 回は使う。
 //!
 //! # ダミー素材
 //!
-//! 店名は [`dummy_assets::COMPANY_NAMES`]、商品画像は
-//! [`dummy_assets::PRODUCT_SRC`]（ビルド時生成の同梱 SVG、`data:` URI は
-//! 使わない）を使う。商品名・金額は本ファイル内の架空データ（実在の
-//! ブランド・商品・PII を含まない）。
+//! 店名は [`dummy_assets::COMPANY_NAMES`]、商品画像は [`dummy_assets::PRODUCT_SRC`]
+//! （ビルド時生成の同梱 SVG、`data:` URI は使わない）。商品名・金額は本ファイル
+//! 内の架空データ（実在のブランド・商品・PII を含まない）。
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
 // blocks-code:begin
@@ -597,12 +587,9 @@ mod tests {
 
     #[test]
     fn qty_stepper_css_hook_survives_drop_class_attr() {
-        // Codex/Cursor Bugbot 指摘（PR #3524）の回帰テスト:
-        // `number_input::root`（pre-styled-ui）は `drop_class_attr` で呼び
-        // 出し側 `class` を除去するため、`class="blocks-cart-mini-panel-qty"`
-        // を渡しても LAYOUT_CSS の規則が適用されなかった。CSS フックを
-        // `data-blocks-cart-mini-panel-qty` へ切り替え、`root` へ実際に
-        // その属性が出力されることを固定する。
+        // `number_input::root`（pre-styled-ui）は `drop_class_attr` で呼び出し側
+        // `class` を除去するため、CSS フックは `data-blocks-cart-mini-panel-qty`
+        // で渡す。`root` へ実際にその属性が出力されることを固定する。
         let html = demo_html();
         let qty_count = CART_ITEMS.len();
         assert_eq!(
@@ -614,9 +601,8 @@ mod tests {
 
     #[test]
     fn stepper_qty_labels_have_distinct_accessible_names() {
-        // Cursor Bugbot 指摘（PR #3524）の回帰テスト: 各商品行の数量入力
-        // ラベルが固定文言「数量」のみだと全行で同一になりアクセシブル
-        // ネームで区別できないため、商品名を含めて一意にする。
+        // 各商品行の数量入力ラベルが固定文言「数量」のみだと全行で同一になり
+        // アクセシブルネームで区別できないため、商品名を含めて一意にする。
         let html = demo_html();
         for (name, ..) in CART_ITEMS {
             let needle = format!("{name} の数量");

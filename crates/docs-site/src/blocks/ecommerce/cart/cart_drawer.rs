@@ -1,9 +1,7 @@
-//! `cart-drawer` block（イシュー #3026。親 #3024「Blocks EC 系」配下）。
-//! Ecommerce / Cart カテゴリ 3 件目の block。画面右端（inline-end）から
-//! 出るカートドロワーの合成例（主参照 R1250: ヘッダ・スクロール本文・
-//! 固定フッタの 3 段構成、集約元 R0679: 右からスライドするカート。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、`cart_line_item_table.rs` と同じく対応表 ID のみを記す）。
+//! `cart-drawer` block（Ecommerce / Cart）。画面右端（inline-end）から出る
+//! カートドロワーの合成例（主参照 R1250: ヘッダ・スクロール本文・固定フッタの
+//! 3 段構成、集約元 R0679）。`_/blocks-intake/` に対応ファイルは無く、
+//! `cart_line_item_table.rs` と同じく対応表 ID のみを記す。
 //!
 //! # 使用部品
 //!
@@ -13,93 +11,73 @@
 //!
 //! # 静的開状態で固定する理由
 //!
-//! docs サイトは無 JS のため、スライドイン等の開閉アニメーションを
-//! 実演できない（`fandhe-frontend-wasm-full` は drawer scope を未配線
-//! でもある、`crates/pre-styled-ui/src/drawer.rs` rustdoc 参照）。本 Demo
-//! は**開いた状態のみ**を静的に描く（`contact_dialog_form`/`game_ui_modal`
-//! と同じ設計判断）。
+//! docs サイトは無 JS で開閉アニメーションを実演できず、wasm-full も drawer
+//! scope は未配線（`crates/pre-styled-ui/src/drawer.rs` rustdoc 参照）。
+//! **開いた状態のみ**を静的に描く（`contact_dialog_form`/`game_ui_modal` と同じ）。
 //!
 //! # trigger の `aria-expanded`/`aria-controls`
 //!
-//! [`drawer::trigger`] に `OpenState::Open` を渡すことで `aria-expanded="true"`
-//! が出力される。無 JS 下でも「開いた状態」という表示の実態と一致するため
-//! 嘘にならない。`controls` に content の id を渡し `aria-controls` で
-//! 関連付ける。
+//! [`drawer::trigger`] に `OpenState::Open` を渡して `aria-expanded="true"` を
+//! 出す。無 JS でも開いた表示と一致するため嘘にならない。`controls` に
+//! content の id を渡して `aria-controls` で関連付ける。
 //!
 //! # 閉じるボタンを置く理由・`drawer::close_trigger` を使わない理由
 //!
-//! Issue のレイアウト仕様（ヘッダー行に閉じるボタンを含む）に従い、
-//! [`button::close_button`]（`fandhe-frontend-pre-styled-ui` の通常のボタン
-//! 部品）を置く。`drawer::close_trigger` ではなくこちらを使うのは、
-//! アイコン子要素を自作する必要がなく既存部品をそのまま再利用できるため。
-//! 押しても閉じない静的な見本であることは、他の購入手続きボタン等と同じ
-//! 扱い（`contact_dialog_form` が close trigger 自体を省いた判断とは異なる
-//! ケース。本 block は Issue がレイアウト仕様として閉じるボタンの配置を
-//! 明示しているため、inert なボタンとして配置する）。
+//! ヘッダー行に閉じるボタンを含むレイアウト仕様に従い、
+//! [`button::close_button`] を置く。`drawer::close_trigger` はアイコン子要素の
+//! 自作が要るため使わない。押しても閉じない inert なボタンで、
+//! `contact_dialog_form` が close trigger 自体を省いたのとは異なる。
 //!
 //! # `aria-modal` を false にする理由
 //!
 //! 静的デモの外側に本文・ナビゲーションがあるため、表示の実態と一致させ
-//! `aria-modal="false"` にする（`contact_dialog_form`/`game_ui_modal` と
-//! 同じ判断）。
+//! `aria-modal="false"` にする（`contact_dialog_form`/`game_ui_modal` と同じ）。
 //!
 //! # fixed オーバーレイの中和
 //!
-//! `drawer::backdrop`/`drawer::positioner` の既定 CSS は
-//! `position: fixed; inset: 0` のビューポート全体オーバーレイだが、Blocks
-//! の掲示は [`LAYOUT_CSS`] の `.blocks-cart-drawer-stage` 枠内へ収める
-//! 必要がある。本 block スコープに限定した属性セレクタで `position:
-//! absolute; inset: 0; z-index: auto` へ差し替え、stage 自身を
-//! `position: relative; overflow: hidden` にして受け皿にする
-//! （`contact_dialog_form` と同型の手法）。
+//! `drawer::backdrop`/`drawer::positioner` の既定 CSS は `position: fixed;
+//! inset: 0` のビューポート全体オーバーレイ。[`LAYOUT_CSS`] の
+//! `.blocks-cart-drawer-stage` 枠内へ収めるため、本 block スコープの属性
+//! セレクタで `position: absolute; inset: 0; z-index: auto` へ差し替え、stage を
+//! `position: relative; overflow: hidden` にする（`contact_dialog_form` と同型）。
 //!
 //! # サイト共通の `h2` 見出しスタイルをドロワー見出しでリセットする
 //!
-//! [`drawer::title`] は `h2` を描画するため、`.docs-content h2`
-//! （`site_theme.rs`）の `border-top`/`padding-top`/`letter-spacing` を
-//! 素のまま継承するとカートヘッダーに本文見出しの装飾が漏れ出る
-//! （`settings_item_cards`・`store_nav_centered_logo` 等と同型の Bugbot
-//! 指摘）。[`LAYOUT_CSS`] は `.blocks-cart-drawer
-//! [data-scope="drawer"][data-part="title"]` へ既存パターンと同じ
+//! [`drawer::title`] は `h2` を描画するため、`.docs-content h2`（`site_theme.rs`）
+//! の `border-top`/`padding-top`/`letter-spacing` が漏れる。[`LAYOUT_CSS`] は
+//! `.blocks-cart-drawer [data-scope="drawer"][data-part="title"]` へ
 //! `border-top: none; padding-top: 0; letter-spacing: normal;` を当てる。
 //!
 //! # 3 段固定レイアウトを block 側 div で組む理由
 //!
-//! `drawer` の anatomy には header/body/footer パートが存在しない
-//! （`crates/pre-styled-ui/src/drawer.rs` rustdoc「本イシューのスコープ外」
-//! 節に記録済みの既知の制約）。このため「ヘッダー固定・本文のみスクロール・
-//! フッター固定」という Issue のレイアウト仕様は、`content` を `display:
-//! flex; flex-direction: column` にした上で、ヘッダー・フッターに相当する
-//! 素の `div`（`flex: none`）と、本文スクロール領域の `div`（`flex: 1 1
-//! auto; min-height: 0; overflow-y: auto`）を block 側で組み立てることで
-//! 実現する。headless/pre-styled 側の anatomy は変更しない。
+//! `drawer` の anatomy に header/body/footer パートは無い（`crates/pre-styled-ui/
+//! src/drawer.rs` rustdoc「本イシューのスコープ外」節）。`content` を `display:
+//! flex; flex-direction: column` にし、ヘッダー・フッター相当の素の `div`
+//! （`flex: none`）と本文スクロール領域の `div`（`flex: 1 1 auto; min-height: 0;
+//! overflow-y: auto`）を block 側で組む。headless/pre-styled の anatomy は変えない。
 //!
 //! # 狭幅でのコンテナクエリ
 //!
-//! Issue のレイアウト仕様「狭い幅ではドロワーを全幅にする」に対し、
-//! `@media` ではなく `@container`（`.blocks-cart-drawer-stage` が
-//! `container-type: inline-size`）を使う。Demo 枠の幅はビューポート幅と
-//! 一致しないため（`product_overview_*`/`page_heading_*` 等と同じ判断）。
+//! 「狭い幅ではドロワーを全幅にする」仕様は `@media` でなく `@container`
+//! （`.blocks-cart-drawer-stage` が `container-type: inline-size`）で実現する。
+//! Demo 枠の幅はビューポート幅と一致しないため（`product_overview_*` 等と同じ）。
 //!
 //! # スクロール領域のアクセシブルネーム
 //!
-//! 商品行のスクロール領域には `role="region"`・`aria-label`・
-//! `tabindex="0"` を付与し、キーボード操作でスクロール位置にフォーカスを
-//! 移せるようにする（支援技術の利用者がスクロール可能な領域の境界と役割を
-//! 把握できるようにする目的）。
+//! 商品行のスクロール領域に `role="region"`・`aria-label`・`tabindex="0"` を
+//! 付け、キーボードでフォーカスを移せるようにする（スクロール可能な領域の
+//! 境界と役割を支援技術に伝える）。
 //!
 //! # ダミー素材について
 //!
 //! 商品画像は [`dummy_assets::PRODUCT_SRC`]（モノトーン抽象図形の SVG、
-//! `build.rs` がビルド時に書き出す）を使う。商品名・バリエーション・価格は
-//! 独自に書いた架空の文言であり、実在の商品・企業とは無関係。小計は各行の
-//! 単価 × 数量の和と手で一致させている。
+//! `build.rs` がビルド時に書き出す）。商品名・バリエーション・価格は架空で
+//! 実在の商品・企業と無関係。小計は各行の単価 × 数量の和と手で一致させる。
 //!
 //! # `<form>` を使わない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて既定の `type="button"` のまま用い、送信処理・
-//! 送信先は一切持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! ボタンは既定の `type="button"` のまま、送信処理・送信先は持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

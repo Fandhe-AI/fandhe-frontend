@@ -1,72 +1,63 @@
-//! `category-carousel` block（イシュー #3035。親トラッキング #3024
-//! 「Blocks EC」配下、対応表 ID R0604（基準形・主参照）/ R0638（見出し +
-//! すべて見るリンク + カテゴリカードのカルーセル）/ R0606（狭幅カルーセル・
-//! 広幅グリッド）/ R0825（横スクロール 5 枚・広幅 5 列）の 4 件を構造の
-//! 参照元とする合成例。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と
-//! 同じライセンス上の転記制限）。
+//! `category-carousel` block（Ecommerce / Category listing）。対応表 ID R0604
+//! （基準形・主参照）/ R0638（見出し + すべて見るリンク + カテゴリカードの
+//! カルーセル）/ R0606（狭幅カルーセル・広幅グリッド）/ R0825（横スクロール
+//! 5 枚・広幅 5 列）の 4 件を構造の参照元とする合成例。取得手段・ファイル名・
+//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-
+//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! イシュー本文指定の `heading` / `link` / `carousel` / `card` / `image` /
-//! `button` / `link-overlay` の 7 部品に加え、[`chevron`]（前後トリガーが
-//! 空ボタンにならないようにする目的、`gallery_carousel` と同じ判断）用に
-//! `icon` も合成し、計 8 部品になる（[`BLOCK`] の `parts` と一致させる
-//! 契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
-//! 検証する）。
+//! `heading` / `link` / `carousel` / `card` / `image` / `button` /
+//! `link-overlay` の 7 部品に加え、[`chevron`]（前後トリガーが空ボタンに
+//! ならないようにする。`gallery_carousel` と同じ）用に `icon` も合成し、計 8
+//! 部品（[`BLOCK`] の `parts` と一致させる契約、`crates/docs-site/tests/
+//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 3 形の差分（集約元の対応表 ID を並記する理由）
 //!
 //! 静的な docs サイトのため、実際の横送り・ドラッグ挙動は示せない
 //! （`crate::blocks` モジュール doc「静的表示」節）。見出し行（[`header`]、
-//! R0638）は全形共通とし、その下のカルーセル表現だけを 3 形並べて見た目の
-//! 差分で挙動の違いを読み取れるようにする:
+//! R0638）は全形共通で、その下のカルーセル表現だけを 3 形並べ、見た目の差分で
+//! 挙動の違いを読み取れるようにする:
 //!
 //! - **A 基準形（R0604）**: `carousel` を「prev-trigger | viewport |
-//!   next-trigger」の横一列で配置し、下段に `indicator_group`（6 個）を
-//!   添える。表示枚数は既定 `basis: 50%`（2 枚）、`>= 64rem` で
-//!   `basis: 33.3333%`（3 枚）へ切り替える。前後トリガー・indicator は
-//!   無 JS のため常時 `disabled` であり操作できないため、viewport
-//!   自体を `overflow-x: auto`（スクロール可能）にして、先頭以外の
-//!   カテゴリへもネイティブの横スクロールで到達できるようにする
-//!   （C 形と同じ `scroll-snap-type: x mandatory` を併用）。
-//! - **B 狭幅カルーセル・広幅グリッド（R0606）**: `< 64rem` は A と同じ
-//!   2 枚表示 + 横スクロール可能なカルーセルだが、`>= 64rem` では
-//!   [`LAYOUT_CSS`] が `item-group` を `display: grid`（3 列）へ切り替え、
-//!   前後トリガー・`indicator-group` を `display: none` にする。グリッド
-//!   下には、無 JS では動作しない `button::button`（`disabled: true`）の
-//!   CTA を添える（`gallery_carousel` 基準形の CTA と同じ判断）。
-//! - **C 横スクロール（R0825）**: `carousel` 部品は使わない。素の
-//!   `div`（`overflow-x: auto; scroll-snap-type: x mandatory`）へタイル
-//!   5 件を `flex: 0 0 <幅>` で並べ、前後ボタン・ドットは置かずスクロール
-//!   バーだけで送る。`>= 64rem` では `display: grid`（5 列）へ切り替える。
-//!   領域には `role="region"` + `aria-label` を付け、ランドマーク名を
-//!   与える（スクロール可能なことを支援技術へ伝える唯一の手段）。
+//!   next-trigger」の横一列で配置し、下段に `indicator_group`（6 個）を添える。
+//!   表示枚数は既定 `basis: 50%`（2 枚）、`>= 64rem` で `basis: 33.3333%`
+//!   （3 枚）。前後トリガー・indicator は無 JS のため常時 `disabled` なので、
+//!   viewport を `overflow-x: auto` にし、先頭以外へもネイティブの横スクロール
+//!   で到達できるようにする（C 形と同じ `scroll-snap-type: x mandatory` を併用）。
+//! - **B 狭幅カルーセル・広幅グリッド（R0606）**: `< 64rem` は A と同じ 2 枚表示 + 横スクロールのカルーセル。
+//!   `>= 64rem` では [`LAYOUT_CSS`] が `item-group`
+//!   を `display: grid`（3 列）へ切り替え、前後トリガー・`indicator-group` を
+//!   `display: none` にする。グリッド下に `button::button`（`disabled: true`）の
+//!   CTA を添える（`gallery_carousel` 基準形の CTA と同じ）。
+//! - **C 横スクロール（R0825）**: `carousel` 部品は使わない。素の `div`
+//!   （`overflow-x: auto; scroll-snap-type: x mandatory`）へタイル 5 件を
+//!   `flex: 0 0 <幅>` で並べ、前後ボタン・ドットは置かずスクロールバーだけで送る。
+//!   `>= 64rem` では `display: grid`（5 列）へ切り替える。領域には
+//!   `role="region"` + `aria-label` を付け、スクロール可能なことを支援技術へ
+//!   伝える唯一の手段とする。
 //!
 //! # 静的表示の不変条件（`gallery_carousel` と同じ）
 //!
-//! A/B の各 carousel インスタンスでは、`item`/`indicator` とも index 0
-//! のみが `data-current`/`data-inview`/`aria-current` を持つ。「表示中」の
-//! 属性は画面幅で出し分けない（無 JS の静的 SSR のため）。`id=`/
-//! `aria-labelledby` は出力しない（[`carousel::root`] の `label` 引数が
-//! `aria-label` を直接出力するため、複数インスタンスを 1 ページに置いても
-//! id 重複が起きない）。
+//! A/B の各 carousel インスタンスでは、`item`/`indicator` とも index 0 のみが
+//! `data-current`/`data-inview`/`aria-current` を持つ（無 JS の静的 SSR のため
+//! 画面幅で出し分けない）。`id=`/`aria-labelledby` は出力しない
+//! （[`carousel::root`] の `label` 引数が `aria-label` を直接出力するため、複数
+//! インスタンスでも id 重複が起きない）。
 //!
 //! # 無 JS のため全操作要素を常時無効化する
 //!
-//! `gallery_carousel` の `gallery` 関数 doc と同じ理由（動作しない
-//! インタラクション要素をクリック可能に見せない）で、A/B の
-//! `prev-trigger`/`next-trigger`/`indicator`、B の CTA `button` は
-//! いずれも常時 `disabled` の状態で描画する。C はそもそも操作ボタンを
-//! 持たないため対象外（支援技術からはネイティブのスクロール領域として
-//! 常に操作可能）。
+//! `gallery_carousel` の `gallery` 関数 doc と同じ理由（動作しない要素をクリック
+//! 可能に見せない）で、A/B の `prev-trigger`/`next-trigger`/`indicator`、B の
+//! CTA `button` は常時 `disabled` で描画する。C は操作ボタンを持たないため対象外
+//! （ネイティブのスクロール領域として常に操作可能）。
 //!
 //! # `alt` を空文字列にする理由
 //!
-//! カテゴリ名はタイル内の `heading` 見出しと `overlay` の `aria-label`
-//! の両方でテキストとして存在するため、画像自体は装飾として扱い
-//! `alt` を空文字列にする（`blog_overlay_cards::overlay_card` の背景画像と
-//! 同じ判断）。
+//! カテゴリ名はタイル内の `heading` と `overlay` の `aria-label` の両方に
+//! テキストとして存在するため、画像は装飾として `alt` を空文字列にする
+//! （`blog_overlay_cards::overlay_card` の背景画像と同じ）。
 //!
 //! # フォーカスリングをカード内側へ寄せる理由
 //!
@@ -78,10 +69,9 @@
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。画像は [`dummy_assets`] のビルド時生成 SVG（相対パス）のみを
-//! 使い、`data:` URI・外部 URL は使わない。文言はすべて架空のもの
-//! （実在の企業名・人名・PII を含まない）。
+//! 不変条件」節に従い、フォーム・状態機械を持たない静的な合成例である。画像は
+//! [`dummy_assets`] のビルド時生成 SVG（相対パス）のみで、`data:` URI・外部
+//! URL は使わない。文言はすべて架空（実在の企業名・人名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -574,8 +564,7 @@ mod tests {
     }
 
     /// レイアウト用ルート class（`.blocks-category-carousel-layout`）が
-    /// `demo_class`（`blocks-category-carousel`）と異なること（既存 block と
-    /// 同じ Bugbot 教訓）。
+    /// `demo_class`（`blocks-category-carousel`）と異なること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         assert_ne!(BLOCK.demo_class, "blocks-category-carousel-layout");
