@@ -1,25 +1,24 @@
 //! Timer（`fandhe-frontend-headless-ui` `timer` モジュール）の `setInterval`
-//! 実 tick 駆動配線（イシュー #836、親トラッキング #520）。
+//! 実 tick 駆動配線。
 //!
 //! `crates/headless-ui/src/timer.rs` は Root/Area/Item/ItemValue/ItemLabel/
 //! Separator/Control/ActionTrigger の 8 anatomy パーツと、tick（経過ミリ秒）
 //! を外部から明示的に注入する決定的状態機械 [`fandhe_frontend_headless_ui::timer::Timer`]
 //! を提供する一方、実時間計測（`setInterval`/`Date.now()`）によるクライアント
 //! 側の実 tick 駆動は同モジュール冒頭 rustdoc「スコープ外」節が明記する
-//! とおり本クレート（wasm 層）の後続スコープとされていた。本モジュールが
-//! その配線を実装する。
+//! とおり本クレート（wasm 層）のスコープとされている。本モジュールがその
+//! 配線を実装する。
 //!
 //! # `fandhe_frontend_headless_ui::timer::Timer` を直接利用する（文字列複製
 //! しない）理由
 //!
 //! `crates/wasm-full/Cargo.toml` は `fandhe-frontend-headless-ui` を通常の
-//! `[dependencies]`（製品依存）として持つ（イシュー #590 で `position`
-//! モジュールが追加した経緯）。そのため `headless_clipboard`（イシュー
-//! #773）が「クレートの製品依存にないため文字列で複製する」と判断した
-//! 制約は本モジュールには当てはまらず、`Timer::from_hydration_attrs`/
-//! `Timer::update`（`fandhe_frontend_interactive::dispatch` 経由）を直接
-//! 呼んで完了判定・セグメント分解のロジックを一切複製しない。ドリフトの
-//! 心配自体が構造的に生じない設計である。
+//! `[dependencies]`（製品依存）として持つ。そのため `headless_clipboard`
+//! が「クレートの製品依存にないため文字列で複製する」と判断した制約は本
+//! モジュールには当てはまらず、`Timer::from_hydration_attrs`/`Timer::update`
+//! （`fandhe_frontend_interactive::dispatch` 経由）を直接呼んで完了判定・
+//! セグメント分解のロジックを一切複製しない。ドリフトの心配自体が構造的に
+//! 生じない設計である。
 //!
 //! # DOM 属性を Timer の一時的な永続化先として扱う
 //!
@@ -33,13 +32,13 @@
 //! どうかに関わらず本モジュールが DOM 上の表示更新を完結できる設計であり、
 //! [`crate::headless_avatar`]/[`crate::headless_clipboard`] より一段疎結合
 //! である。`C` への dispatch 成功後は `crate::lib::Runtime::wire_timer` が
-//! `dirty_fields()` 非空時に束縛点更新（`apply_update_for_dirty`）を行う
-//! （イシュー #1959）。本モジュール内部の `write_timer`（`wiring` サブ
-//! モジュール）が先に Timer の `data-*` を書き、その後に `C` 側の束縛点が
-//! 更新される順序であり、両者の書き込み先が重なる場合も同一アクション
-//! 由来の同値再書き込みで冪等となるため二重描画にはならない（詳細な根拠
-//! は `crate::lib::Runtime::wire_timer` rustdoc「Timer 自身の `data-*`
-//! 直書きとの二重描画にならない根拠」節参照）。
+//! `dirty_fields()` 非空時に束縛点更新（`apply_update_for_dirty`）を行う。
+//! 本モジュール内部の `write_timer`（`wiring` サブモジュール）が先に Timer
+//! の `data-*` を書き、その後に `C` 側の束縛点が更新される順序であり、両者
+//! の書き込み先が重なる場合も同一アクション由来の同値再書き込みで冪等と
+//! なるため二重描画にはならない（詳細な根拠は
+//! `crate::lib::Runtime::wire_timer` rustdoc「Timer 自身の `data-*` 直書きと
+//! の二重描画にならない根拠」節参照）。
 //!
 //! # `Runtime` への統合
 //!
@@ -53,8 +52,7 @@
 //! ある。`Runtime::hydrate` で `root_id` 要素自身が Timer root である構成
 //! でのみ click/tick 経路（本再描画接続を含む）が成立し、`Runtime::mount`
 //! （`set_inner_html` で `C.view()` を子として流し込む）では Timer root が
-//! 子要素になるため `read_timer` が `None` を返し no-op になる
-//! （`crates/wasm-full/tests/headless_timer_browser.rs` 既存注記の本文化）。
+//! 子要素になるため `read_timer` が `None` を返し no-op になる。
 //!
 //! # `data-action` の allowlist 変換
 //!
@@ -76,7 +74,7 @@
 //! が要求する `i32` へキャストする直前に上限を設けないと、`2^31` 以上
 //! `2^32` 未満の値が `u64 as i32` で負値へラップし、ブラウザ側で
 //! `setInterval(cb, <負数>)` が `0` へ再クランプされて下限クランプの意図
-//! （dispatch ストーム防止）が無効化される（イシュー #836 レビュー指摘）。
+//! （dispatch ストーム防止）が無効化される。
 //!
 //! # 実時間の計測は本モジュール（wasm 境界）に隔離する
 //!
@@ -557,7 +555,7 @@ mod wiring {
         // `timer:restart` は `elapsed_ms` を 0 へ巻き戻すが、`running` 継続時
         // （restart 前から `pending` が張られている経路）は `sync_interval` の
         // 「`pending` 既存なら早期 return」により `last_tick_ms` が更新され
-        // ないままになる（レビュー指摘）。次回 tick の delta 計算
+        // ないままになる。次回 tick の delta 計算
         // （`handle_tick` の `now - last_tick_ms`）が restart 前の経過時間を
         // 含んでしまい、カウントダウンが早期完了する不整合が生じるため、
         // `sync_interval` を呼ぶ前にここで明示的に現在時刻へ揃える。
@@ -693,14 +691,13 @@ mod tests {
     fn clamp_interval_ms_enforces_maximum() {
         // 上限クランプがないと `u64 as i32` キャストで負値へラップし、
         // ブラウザ側で `setInterval(cb, 0)` へ再クランプされて下限クランプの
-        // 意図（dispatch ストーム防止）が無効化される（イシュー #836
-        // レビュー指摘）。
+        // 意図（dispatch ストーム防止）が無効化される。
         assert_eq!(clamp_interval_ms(MAX_INTERVAL_MS), MAX_INTERVAL_MS);
         assert_eq!(clamp_interval_ms(MAX_INTERVAL_MS + 1), MAX_INTERVAL_MS);
         // 2^31（i32::MAX 超過・u32 範囲内）: クランプなしでは
         // `u64 as i32` で負値へラップする代表的な改ざん値。
         assert_eq!(clamp_interval_ms(1u64 << 31), MAX_INTERVAL_MS);
-        // 2^32（レビュー指摘の具体例）: クランプなしでは下位 32bit のみ
+        // 2^32: クランプなしでは下位 32bit のみ
         // 保持され `0` へラップする。
         assert_eq!(clamp_interval_ms(1u64 << 32), MAX_INTERVAL_MS);
         assert_eq!(clamp_interval_ms(u64::MAX), MAX_INTERVAL_MS);

@@ -1,5 +1,4 @@
-//! ビューポート進入検出（in-view、`IntersectionObserver` 配線、イシュー
-//! #2396、親 #2394）。
+//! ビューポート進入検出（in-view、`IntersectionObserver` 配線）。
 //!
 //! `docs/design/motion-reference-adoption-policy.md` §4 が inView を
 //! 「群 B: 小さな DOM 配線」に分類するとおり、[`fandhe_frontend_animation`]
@@ -96,29 +95,28 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-in-view]` 要素へ `IntersectionObserver` 配線を
-    /// マウント時に 1 回だけ登録する（[`crate::lib::Runtime::wire_in_view`]
-    /// から呼ばれる）。
+    /// マウント時に 1 回だけ登録する（[`crate::lib::Runtime::wire_in_view`] 経由）。
     ///
     /// 非対応ブラウザ（`supports_intersection_observer` が `false`）では
-    /// プログレッシブエンハンスメントとして現時点の候補全件へ即座に
-    /// `data-in-view` を付与して終了する（JS 非対応でも常に可視という
-    /// 安全側デフォルト、`nav.rs::start_view_transition_prop` の同期フォール
-    /// バックと同じ方針。動的追加要素の追随は行わない、既知の制約）。
+    /// 現時点の候補全件へ即座に `data-in-view` を付与して終了する（JS 非対応
+    /// でも常に可視という安全側デフォルト、`nav.rs::start_view_transition_prop`
+    /// の同期フォールバックと同じ方針。動的追加要素の追随は行わない、既知の
+    /// 制約）。
     ///
-    /// 対応ブラウザでは単一 `IntersectionObserver` インスタンスで初期候補を
-    /// `observe()` したうえで、`root` を対象に `childList: true` +
-    /// `subtree: true` の `MutationObserver`（[`wire_in_view_mutation_observer`]）
-    /// を追加登録する。`Runtime::rerender_subtree` の DOM 一括差し替え・
-    /// keyed list の Insert はいずれも `root` 配下のノード追加・削除として
-    /// 現れるため、`IntersectionObserver` 自体を毎回作り直さず「`root` を
-    /// 監視し続ける 1 個の `MutationObserver` が新規要素の `observe()`・
-    /// 消失要素の `unobserve()` を追随する」設計で対応する
-    /// （`headless_avatar.rs::wire_avatar_src_observer` が `root` に
+    /// 対応ブラウザでは単一 `IntersectionObserver` で初期候補を `observe()`
+    /// したうえで、`root` を対象に `childList: true` + `subtree: true` の
+    /// `MutationObserver`（[`wire_in_view_mutation_observer`]）を追加登録する。
+    /// `Runtime::rerender_subtree` の DOM 一括差し替え・
+    /// keyed list の Insert
+    /// は `root` 配下のノード追加・削除として現れるため、`IntersectionObserver`
+    /// 自体を毎回作り直さず「`root` を監視し続ける 1 個の `MutationObserver`
+    /// が新規要素の `observe()`・消失要素の `unobserve()` を追随する」設計で
+    /// 対応する（`headless_avatar.rs::wire_avatar_src_observer` が `root` に
     /// `subtree: true` で 1 個の `MutationObserver` を張り続けることで
     /// DOM 差し替えに追随する方針と同型。個々の要素ではなく `root` を
     /// 監視対象にすることで、`Runtime::wire_in_view` を再呼び出しする
-    /// 契約変更なしに追随できる）。両 observer とも「マウント時 1 回・
-    /// 定数個リーク」契約（`Closure::forget()` は各 1 回のみ）を維持する。
+    /// 契約変更なしに追随できる）。両 observer とも「マウント時
+    /// 1 回・定数個リーク」契約（`Closure::forget()` は各 1 回のみ）を維持する。
     ///
     /// # Errors
     ///
@@ -159,33 +157,28 @@ mod wiring {
         Ok(())
     }
 
-    /// `root` 配下の追加・削除ノードを追跡し、`observer`（[`wire_in_view`]
-    /// が生成した唯一の `IntersectionObserver`）への `observe()`/`unobserve()`
-    /// を追随させる（イシュー #2396 codex-review P1 是正、および同 P1/
-    /// Bugbot High/Medium 4 件の再指摘を受けた是正）。
+    /// `root` 配下の追加・削除ノードを追跡し、[`wire_in_view`] が生成した
+    /// 唯一の `IntersectionObserver` への `observe()`/`unobserve()` を追随させる。
     ///
     /// # 監視状態を `data-in-view` 属性の有無から独立させる不変条件
     ///
     /// [`handle_intersections`] は交差状態に応じて `data-in-view` を
     /// 付け外しするため、この属性は「監視中かどうか」の判定に**使えない**
-    /// （非交差時に属性が消え、それを「監視対象外になった」と誤読すると、
-    /// 削除ノード側の `unobserve()` が対象を見失いリークする。逆に once
-    /// 進入済み要素は属性が付いたまま残るため、それを「新規候補」と
-    /// 誤読すると once 契約が破れる）。このため監視状態は 3 個の
-    /// `js_sys::WeakSet`（要素識別ベース、`data-in-view` の値に一切依存
-    /// しない）で独立に追跡する: `opted_in`（一度でも opt-in マーカー
-    /// 一致で候補になった要素、永続）・`observed`（現在
-    /// `observer.observe()` 登録中の要素）・`once_done`（once 進入済みで
-    /// 今後一切再 observe しない要素、永続）。
+    /// （非交差時に属性が消えたのを「監視対象外」と誤読すると削除ノード側の
+    /// `unobserve()` が対象を見失いリークする。逆に once 進入済み要素は属性
+    /// が付いたまま残るため「新規候補」と誤読すると once 契約が破れる）。
+    /// このため監視状態は 3 個の `js_sys::WeakSet`（要素識別ベース、
+    /// `data-in-view` の値に一切依存しない）で独立に追跡する: `opted_in`
+    /// （opt-in 一致で一度でも候補になった要素、永続）・`observed`（現在
+    /// `observe()` 登録中）・`once_done`（once 進入済みで今後一切再 observe
+    /// しない要素、永続）。
     ///
-    /// 追加ノード側は自身と子孫の**全要素**（属性の有無を問わない、
-    /// [`all_elements_of`]）を対象に、`once_done` 未登録かつ
-    /// （現在 `[data-in-view]` に一致する、または過去に `opted_in` 済み）
-    /// の要素だけを `observed` へ追加のうえ `observe()` する（`opted_in`
-    /// 済み要素の再取り込みは keyed-list の Move — 同一ノードの
-    /// remove→add — で非交差中〔属性なし〕の要素が再挿入される場合に
-    /// 対応する）。削除ノード側も同様に全要素を対象に `observed` 登録
-    /// 済みの要素だけを `unobserve()` して `observed` から外す。
+    /// 追加ノード側は自身と子孫の**全要素**（[`all_elements_of`]、属性の有無を
+    /// 問わない）を対象に、`once_done` 未登録かつ（現在 `[data-in-view]` に一致、
+    /// または `opted_in` 済み）の要素だけを `observed` へ追加して `observe()`
+    /// する（再取り込みは keyed-list の Move で非交差中〔属性なし〕の要素が
+    /// 再挿入される場合に対応）。削除ノード側も全要素を対象に `observed`
+    /// 登録済みの要素だけを `unobserve()` する。
     fn wire_in_view_mutation_observer(
         root: &Element,
         observer: IntersectionObserver,
@@ -217,8 +210,7 @@ mod wiring {
                             // されたミューテーションをまとめて非同期にまとめて
                             // 配送するため、record の時点と処理時点の DOM 状態が
                             // 一致しない）。root.contains() で現在の実際の所属を
-                            // 確認してから observe() する（イシュー #2396
-                            // codex-review P1 是正）。
+                            // 確認してから observe() する。
                             if (opts_in_now || opted_in.has(&el))
                                 && !observed.has(&el)
                                 && root_for_callback.contains(Some(&el))
@@ -312,8 +304,7 @@ mod wiring {
             // 済みでも、この entries ループでは同じ target の退出 entry が
             // 後続に残っている。`unobserve()` は配送済み entries を取り消さ
             // ないため、entry ごとに `once_done` を確認してスキップしないと
-            // 退出処理が `data-in-view` を誤って削除する（イシュー #2396
-            // codex-review P1 是正）。
+            // 退出処理が `data-in-view` を誤って削除する。
             if once_done.has(&target) {
                 continue;
             }

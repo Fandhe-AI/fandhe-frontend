@@ -1,18 +1,17 @@
 //! SignaturePad（`fandhe-frontend-headless-ui` `signature_pad` モジュール）の
-//! ポインタ座標収集グルー（イシュー #843、親 #735/#520）。
+//! ポインタ座標収集グルー。
 //!
 //! `crates/headless-ui/src/signature_pad.rs` は「ストローク（座標列）の列 →
-//! SVG path 文字列」の決定的な純粋関数のみを持ち、ポインタイベントから座標を
-//! 収集する処理は同モジュール冒頭 rustdoc が明記するとおり本クレート
-//! （wasm 層）の責務としている。本モジュールがその収集処理を実装する。
+//! SVG path 文字列」の決定的な純粋関数のみを持ち、ポインタイベントからの
+//! 座標収集は同モジュール冒頭 rustdoc が明記するとおり本クレート（wasm 層）
+//! の責務である。本モジュールがその収集処理を実装する。
 //!
 //! # 2 層構成（`headless_avatar.rs`/`headless_timer.rs` と同型）
 //!
 //! - 純粋ロジック層（[`StrokeCollector`]）は web-sys に依存せず、native の
-//!   `cargo test` で検証できる。ポインタ座標（`x`/`y`）を明示的な引数として
-//!   受け取るのみで、実際の `PointerEvent`/DOM からは独立している
-//!   （計画書「座標アサーション（合成座標列 + 合成 PointerEvent）による
-//!   決定的検証」に対応する設計）。
+//!   `cargo test` で検証できる。ポインタ座標（`x`/`y`）を引数として受け取る
+//!   のみで `PointerEvent`/DOM からは独立している（計画書「座標アサーション
+//!   （合成座標列 + 合成 PointerEvent）による決定的検証」に対応する設計）。
 //! - 配線層（`wiring::wire_signature_pad_component`）のみ
 //!   `#[cfg(target_arch = "wasm32")]` でゲートし、native ビルドへ web-sys
 //!   依存を混入させない。
@@ -21,10 +20,10 @@
 //! しない）理由
 //!
 //! `crates/wasm-full/Cargo.toml` は `fandhe-frontend-headless-ui` を通常の
-//! `[dependencies]`（製品依存）として持つ（イシュー #590 以降）。そのため
-//! `StrokeCollector::finish` は `fandhe_frontend_headless_ui::signature_pad::Stroke`/
-//! `stroke_to_payload` を直接呼び、座標列の直列化フォーマット（丸め規則を
-//! 含む）を一切複製しない（ドリフトの心配が構造的に生じない設計）。
+//! `[dependencies]`（製品依存）として持つ。そのため `StrokeCollector::finish`
+//! は `fandhe_frontend_headless_ui::signature_pad::Stroke`/`stroke_to_payload`
+//! を直接呼び、座標列の直列化フォーマット（丸め規則を含む）を一切複製しない
+//! （ドリフトの心配が構造的に生じない設計）。
 //!
 //! # 単一ストローク・単一ポインタの追跡モデル
 //!
@@ -37,20 +36,16 @@
 //! で `Runtime::wire_headless` へ分離）
 //!
 //! ClearTrigger のクリックは `data-scope`/`data-part` から文字列アクションへの
-//! 静的マッピング（`crate::headless::MAPPING_TABLE` へ
-//! `("signature-pad", "clear-trigger") -> "clear"` 行を追加）と
-//! `crate::headless::wire_headless_component`（イシュー #580）を再利用する。
-//! ただし `wire_headless_component` は `MAPPING_TABLE` 全行（Dialog/
-//! Collapsible/Popover/Tooltip/Menu 等、signature-pad と無関係な全
-//! headless-ui 部品のクリック dispatch）を一括で担う汎用配線であり、
-//! signature-pad 固有の関心ではない。そのため本モジュールの
+//! 静的マッピング（`crate::headless::MAPPING_TABLE` の
+//! `("signature-pad", "clear-trigger") -> "clear"` 行）と
+//! `crate::headless::wire_headless_component` を再利用する。ただし
+//! `wire_headless_component` は `MAPPING_TABLE` 全行（signature-pad と無関係な
+//! 全 headless-ui 部品のクリック dispatch）を一括で担う汎用配線のため
 //! `wiring::wire_signature_pad_component` からは呼ばず、`lib.rs` の
 //! `Runtime::wire_headless`（`events::wire_events` と同じくどの feature にも
-//! ゲートされない常時配線）が 1 回だけ登録する（イシュー #2326
-//! codex-review/Bugbot 是正: `signature-pad` feature を無効化すると他の
-//! headless-ui 部品のクリック配線まで失われる不具合の是正）。
-//! `wiring::wire_signature_pad_component` はポインタ座標収集配線のみを
-//! 組み込む。
+//! ゲートされない常時配線）が 1 回だけ登録する。`signature-pad` feature を
+//! 無効化しても他の headless-ui 部品のクリック配線は失われない。
+//! `wiring::wire_signature_pad_component` はポインタ座標収集配線のみを組み込む。
 //!
 //! # セキュリティ不変条件
 //!
@@ -72,10 +67,10 @@
 //! `wiring::wire_stroke_collector` は `pointerdown` 時に描画要素
 //! （`event.target()`）へ `set_pointer_capture` を掛けるが、signature-pad は
 //! `pointermove` では dispatch しない（`pointerup` でのみ `add-stroke` を
-//! dispatch する）ため、ストローク中の再描画は本モジュール自身の配線では
-//! なく外部要因（同じ `root` 配下の別配線の `on_update`・`Runtime::rerender`
-//! の明示呼び出し等）で起きる。`crate::lib::Runtime::rerender_subtree`
-//! による構造フォールバックは `root` 配下の全子ノードを作り直すため、
+//! dispatch する）ため、ストローク中の再描画は外部要因（同じ `root` 配下の
+//! 別配線の `on_update`・`Runtime::rerender` の明示呼び出し等）で起きる。
+//! `crate::lib::Runtime::rerender_subtree` による構造フォールバックは
+//! `root` 配下の全子ノードを作り直すため、
 //! capture を持っていた要素が detach され、ブラウザ側の capture は暗黙に
 //! 失われる。capture 喪失後は `pointermove` の `event.target()` が新しい
 //! DOM の要素（非描画パーツを含む）になり、`segment_rect_transform` が
@@ -86,11 +81,11 @@
 //! 保持するため再描画をまたいでも失われない。失われるのは「どの DOM 要素へ
 //! capture を掛け直すか」の再解決手段のみであり、`wiring` は追跡開始時に
 //! 採取した SignaturePad Root（`[data-part="root"]`）の `id` を安定識別子
-//! （`angle_slider.rs` の `PartKey::RootId` 分岐と同型のパターン。ただし
-//! 共通化はせず本モジュール内に閉じた private 実装とする）として保持し、
-//! 以後の `pointermove` で `event.target()` が capture を保持していない
-//! （＝喪失した）と判定した場合にこの Root `id` から Control 要素を再解決
-//! して `set_pointer_capture` を掛け直す。
+//! （`angle_slider.rs` の `PartKey::RootId` 分岐と同型。共通化はせず本
+//! モジュール内に閉じた private 実装とする）として保持し、以後の
+//! `pointermove` で `event.target()` が capture を保持していない（＝喪失した）
+//! と判定した場合にこの Root `id` から Control 要素を再解決して
+//! `set_pointer_capture` を掛け直す。
 //!
 //! **Root `id` が無い構成では再解決を開始しない**（fail-closed。位置ベースの
 //! 識別（文書順の添字・要素数）は `angle_slider.rs::PartKey` doc と同じ理由
@@ -126,16 +121,16 @@ pub const ACTION_ADD_STROKE: &str = "add-stroke";
 /// `wiring::wire_stroke_collector` は `pointerdown` 時に描画要素へ
 /// `set_pointer_capture` を掛けるが、構造フォールバックによる要素差し替え等
 /// で capture が暗黙に失われることがある。capture 喪失中に `root` 外で
-/// ポインタボタンが離されると `pointerup`/`pointercancel` を取り逃し、
-/// `active_pointer_id` が `Some` のまま stale 化する。`on_pointer_down` は
-/// 追跡中なら新規 `pointerdown` を無視する設計のため、放置すると以後
+/// ポインタボタンが離されると `pointerup`/`pointercancel` を取り
+/// 逃し、`active_pointer_id` が `Some` のまま stale 化する。`on_pointer_down`
+/// は追跡中なら新規 `pointerdown` を無視する設計のため、放置すると以後
 /// すべての新規ストローク開始が恒久的にブロックされてしまう。
 ///
 /// [`StrokeCollector::release_if_stale`] は `angle_slider.rs` の
 /// `DragState`（`handle_pointermove` の「stale な追跡の自己解除」節）と
-/// 同型のパターンを適用し、pointermove 経路で毎回 `buttons` を確認する
-/// ことでこの恒久ブロックを次の pointermove 1 件で自己修復する
-/// （fail-closed。座標列は破棄し dispatch しない）。
+/// 同型で、pointermove 毎の `buttons` 確認によりこの恒久ブロックを次の
+/// pointermove 1 件で自己修復する（fail-closed。座標列は破棄し dispatch
+/// しない）。
 #[derive(Debug, Default)]
 pub struct StrokeCollector {
     /// 現在追跡中のポインタ ID（`None` = 追跡していない）。
@@ -160,7 +155,7 @@ impl StrokeCollector {
     /// 現在追跡中の `pointer_id`（追跡していなければ `None`）。
     ///
     /// `wiring::wire_stroke_collector` の pointermove 配線が capture 再付与
-    /// （イシュー #1993、struct doc「pointer capture の再付与」節参照）の
+    /// （イシュー #1993、モジュール doc「pointer capture の再付与」節参照）の
     /// 対象を限定するために使う: `set_pointer_capture` は「このイベントの
     /// pointer が追跡中の pointer と一致する場合」にのみ掛けなければならず、
     /// [`Self::on_pointer_move`] が既に行っている `pointer_id` 不一致判定を
@@ -224,35 +219,28 @@ impl StrokeCollector {
     /// pointer capture 喪失時の自己回復ガード（struct doc「pointer capture
     /// 喪失時の自己回復」節参照、イシュー #1992）。
     ///
-    /// 追跡中の `pointer_id` と一致し（`active_pointer_id ==
-    /// Some(pointer_id)`）、かつ `buttons == 0`（どのボタンも押されていない・
-    /// ペン/指が接触していない）の場合のみ、座標列を破棄して追跡を終了する
-    /// （[`Self::on_pointer_cancel`] と同じ「破棄して静かに終了する」契約。
-    /// dispatch しない）。それ以外（非追跡中、`pointer_id` が追跡中のものと
-    /// 不一致、またはいずれかのボタンが押されたまま追跡継続中）は何もせず
-    /// `false` を返す。
+    /// 追跡中の `pointer_id` と一致し、かつ `buttons == 0`（どのボタンも
+    /// 押されていない・ペン/指が接触していない）の場合のみ、座標列を破棄して
+    /// 追跡を終了する（[`Self::on_pointer_cancel`] と同じ「破棄して静かに終了する」契約。
+    /// dispatch しない）。
+    /// それ以外（非追跡中・`pointer_id` 不一致・ボタン押下中）は何もせず `false`。
     ///
-    /// `pointer_id` の一致確認が必須な理由（PR #1999 レビュー指摘）:
-    /// 単一ポインタ追跡モデル（struct doc「単一ストローク・単一ポインタの
-    /// 追跡モデル」節参照）では、指/ペンで描画中に別デバイス（マウス等）が
-    /// `root` 上で hover しても `buttons == 0` の pointermove イベントが
-    /// 発火し得る。`pointer_id` を確認せず `buttons` のみで stale 判定する
-    /// と、この無関係な別ポインタの hover により描画中の正当なストローク
-    /// まで誤って破棄してしまう（[`Self::on_pointer_move`] が本来担う
-    /// `pointer_id` 不一致イベントの無視より本ガードが先に実行されるため、
-    /// その保護を迂回してしまう）。
+    /// `pointer_id` の一致確認が必須な理由: 単一ポインタ追跡モデル（モジュール
+    /// doc「単一ストローク・単一ポインタの追跡モデル」節参照）では、指/ペンで
+    /// 描画中に別デバイス（マウス等）が `root` 上で hover しても `buttons == 0`
+    /// の pointermove が発火し得る。`buttons` のみで判定すると描画中の正当な
+    /// ストロークまで破棄し、先に実行される本ガードが
+    /// [`Self::on_pointer_move`] の不一致無視を迂回する。
     ///
-    /// 呼び出し元は `wiring::wire_stroke_collector` の pointermove
-    /// クロージャで、`PointerEvent::pointer_id()`/`PointerEvent::buttons()`
-    /// を毎回渡すことで capture 喪失中に `root` 外で取り逃した
-    /// `pointerup`/`pointercancel` を次の pointermove 1 件で自己修復する
-    /// （`document` への追加リスナーは張らない fail-closed 設計。
-    /// `angle_slider.rs::handle_pointermove` と同型のパターン。同関数も
-    /// `pointer_id` 一致確認後に `buttons` を判定する）。
+    /// 呼び出し元は pointermove クロージャで、`PointerEvent::pointer_id()`/
+    /// `PointerEvent::buttons()` を毎回渡すことで capture 喪失中に `root` 外で
+    /// 取り逃した `pointerup`/`pointercancel` を次の pointermove 1 件で自己修復
+    /// する（`document` への追加リスナーは張らない fail-closed 設計。
+    /// `angle_slider.rs::handle_pointermove` と同型で、同関数も `pointer_id`
+    /// 一致確認後に `buttons` を判定する）。
     ///
-    /// 戻り値 `true` は stale な追跡を実際に解除したことを示す。呼び出し側
-    /// はこの場合、当該 pointermove イベント自体の座標を追加せず早期
-    /// リターンする（解除直後の座標は信頼できないため）。
+    /// 戻り値 `true`: 解除した。呼び出し側は当該 pointermove の座標を追加せず
+    /// 早期リターンする（解除直後の座標は信頼できないため）。
     pub fn release_if_stale(&mut self, pointer_id: i32, buttons: u16) -> bool {
         if self.active_pointer_id != Some(pointer_id) || buttons != 0 {
             return false;
@@ -306,27 +294,22 @@ fn parse_view_box_dimensions(view_box: &str) -> Option<(f64, f64)> {
 /// SVG `viewBox` のユーザー単位への軸ごとの倍率を計算する純粋関数（DOM 非依存、
 /// native `cargo test` で検証可能）。
 ///
-/// pre-styled 側で `width: 100%` 等により表示サイズが `viewBox` の
-/// `width`/`height` と異なる場合、CSS ピクセルのポインタ座標をそのまま
-/// ユーザー単位として扱うとストロークが実際のカーソル位置からずれる
-/// （Bugbot 指摘、イシュー #843 PR #872）。`rect_dim` の要素が非有限・0 以下
-/// （レイアウト未確定・display:none 等）の場合は等倍（`1.0`）にフォール
-/// バックする（fail-closed。座標を欠落させるより歪みなく描画を継続する
-/// ほうを優先する設計）。
+/// pre-styled 側で `width: 100%` 等により表示サイズが `viewBox` と異なる場合、
+/// CSS ピクセルのポインタ座標をそのままユーザー単位として扱うとストローク
+/// がカーソル位置からずれる。`rect_dim` の要素が非有限・0 以下（レイアウト
+/// 未確定・display:none 等）の場合は等倍（`1.0`）にフォールバックする
+/// （fail-closed。座標を欠落させるより歪みなく描画を継続するほうを優先する）。
 ///
 /// # 前提（`preserveAspectRatio` 非指定）
 ///
 /// `fandhe_frontend_headless_ui::signature_pad::segment` は `svg` 要素に
 /// `preserveAspectRatio` を指定しない（SVG 既定 `xMidYMid meet`）。かつ
 /// `pre-styled-ui::signature_pad::stylesheet` が付与する CSS は `width: 100%`
-/// のみで `height` を独立指定しない（イシュー #843）ため、実際の運用では
-/// 表示上の縦横比が常に `viewBox` の縦横比と一致する（ブラウザの置換要素の
-/// 既定挙動により、明示 `height` 未指定時は `viewBox` の縦横比を保って高さが
-/// 決まる）。本関数は軸ごとに独立した倍率を返すため、呼び出し元が
-/// `viewBox` と異なる縦横比で明示的に `width`/`height` を独立指定する構成
-/// （本関数の前提が崩れる構成）を許す場合、letterbox/pillarbox オフセット
-/// を考慮しない歪みが生じ得る（現状の pre-styled-ui スタイルシートは
-/// この構成を作らないため、Bugbot 指摘のシナリオでは影響しない）。
+/// のみで `height` を独立指定しないため、実際の運用では表示上の縦横比が常に
+/// `viewBox` の縦横比と一致する（置換要素の既定挙動）。本関数は軸ごとに独立
+/// した倍率を返すため、`viewBox` と異なる縦横比で明示的に `width`/`height`
+/// を独立指定する構成（前提が崩れる構成）では letterbox/pillarbox オフセット
+/// を考慮しない歪みが生じ得る（現状のスタイルシートはこの構成を作らない）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[must_use]
 fn scale_factors(view_box_dim: (f64, f64), rect_dim: (f64, f64)) -> (f64, f64) {
@@ -361,30 +344,20 @@ mod wiring {
     use web_sys::{Element, PointerEvent};
 
     /// `event.target()` から `[data-scope="signature-pad"][data-part="segment"]`
-    /// 要素を探し、見つかった場合はその `getBoundingClientRect()` 原点
-    /// （`viewBox` の `(0, 0)` に対応する画面座標）と、CSS ピクセルから
-    /// `viewBox` ユーザー単位への軸ごとの倍率（`(origin_x, origin_y,
-    /// scale_x, scale_y)`）を返す。見つからない場合（描画領域外、例:
-    /// ClearTrigger 上）は `None`（fail-closed）。
+    /// 要素を探し、その `getBoundingClientRect()` 原点（`viewBox` の `(0, 0)`
+    /// に対応する画面座標）と、CSS ピクセルから `viewBox` ユーザー単位への
+    /// 軸ごとの倍率 `(origin_x, origin_y, scale_x, scale_y)` を返す。
+    /// 描画領域外（例: ClearTrigger 上）は `None`（fail-closed）。
     ///
     /// 探索は 2 段階（`closest` → `query_selector`）で行う。`segment`/
-    /// `segment-path`（ストローク自体）上のイベントは `closest` が祖先の
-    /// `segment` を辿って解決するが、`control`（`segment` を内包する外側
-    /// コンテナ、`fandhe_frontend_headless_ui::signature_pad::control`
-    /// 参照）の余白部分（SVG の外側だが `control` 内側）でのクリックは
-    /// `segment` がイベントターゲットの祖先ではなく子孫であるため
-    /// `closest` では解決できない（[`is_drawable_part`] は `control` を
-    /// 描画可能パーツとして許可しているにもかかわらず、`pointerdown` が
-    /// 早期リターンしてストローク開始を取りこぼす不具合、Bugbot 指摘・
-    /// イシュー #843 PR #872）。そのため `closest` が失敗した場合、
-    /// `target` 自身を起点に子孫方向へ `segment` を探す `query_selector`
-    /// へフォールバックする（`control` 上のクリックは高々 1 つの
-    /// `segment` 子を持つ想定のため、最初に見つかった要素を採用する）。
+    /// `segment-path` 上は `closest` で解決するが、`control`（`segment` を
+    /// 内包する外側コンテナ、`fandhe_frontend_headless_ui::signature_pad::control`
+    /// 参照）の余白部分では `segment` が子孫のため解決できず、
+    /// [`is_drawable_part`] が `control` を許可している以上 `pointerdown` が
+    /// 早期リターンしてストローク開始を取りこぼす。そのため `target` の子孫から
+    /// `segment` を探す `query_selector` へフォールバックする（`control` は
+    /// 高々 1 つの `segment` 子を持つ想定のため最初の要素を採用）。
     ///
-    /// pre-styled 側で `width: 100%` 等により表示上の bounding box が
-    /// `viewBox="0 0 {width} {height}"` の寸法と異なる場合、CSS ピクセルの
-    /// ポインタ座標をそのままユーザー単位として扱うとストロークが実際の
-    /// カーソル位置からずれる（Bugbot 指摘、イシュー #843 PR #872）。
     /// `viewBox` 属性が想定外の形式・bounding box が非有限/0 以下の場合は
     /// [`parse_view_box_dimensions`]/[`scale_factors`] がそれぞれ `None`/
     /// 等倍にフォールバックする（fail-closed）。
@@ -476,26 +449,21 @@ mod wiring {
 
     /// `root` 配下の SignaturePad 描画領域へ `pointerdown`/`pointermove`/
     /// `pointerup`/`pointercancel` を配線し、確定したストロークを
-    /// `on_action`（`ActionRef { action: "add-stroke", payload }`）へ
-    /// 橋渡しする。
+    /// `on_action`（`ActionRef { action: "add-stroke", payload }`）へ橋渡しする。
     ///
     /// ポインタ座標は [`is_drawable_part`] が描画領域と判定した要素上の
-    /// イベントのみを扱い、[`segment_rect_transform`] が返す `segment`
-    /// 要素の左上を原点とし、CSS ピクセルから `viewBox` ユーザー単位へ
-    /// スケーリングしたローカル座標へ変換する
-    /// （`fandhe_frontend_headless_ui::signature_pad::segment` の `viewBox`
-    /// 原点 `(0, 0)` と一致させ、表示上の bounding box が `viewBox` の
-    /// 寸法と異なる場合でもカーソル位置とストロークの追随を一致させる。
-    /// Bugbot 指摘、イシュー #843 PR #872）。
+    /// イベントのみを扱い、[`segment_rect_transform`] が返す `segment` 要素の
+    /// 左上を原点に CSS ピクセルから `viewBox` ユーザー単位へスケーリングした
+    /// ローカル座標へ変換する（`fandhe_frontend_headless_ui::signature_pad::segment`
+    /// の `viewBox` 原点 `(0, 0)` と一致させ、bounding box が `viewBox` の寸法と
+    /// 異なる場合でもカーソル位置とストロークの追随を一致させる）。
     ///
     /// `Closure::forget` は `pointerdown`/`pointermove`/`pointerup`/
     /// `pointercancel` の **4 回のみ**に限定する（`events.rs`/
     /// `headless_avatar.rs` と同じ「マウント時 1 回・定数個リーク」契約、
     /// A04 対策）。
     ///
-    /// pointermove 配線は [`StrokeCollector::release_if_stale`] による
-    /// stale 自己解錠ガードに加え、capture 再付与（イシュー #1993、
-    /// モジュール doc「pointer capture の再付与」節参照）を含む。
+    /// pointermove 配線は stale 自己解錠ガードと capture 再付与を含む。
     ///
     /// # Errors
     ///
@@ -720,14 +688,12 @@ mod wiring {
     /// # `Runtime` を経由せず本関数を直接呼ぶ利用者への移行手順（イシュー
     /// #2326、破壊的変更）
     ///
-    /// 本関数はもはや ClearTrigger のクリック配線を含まない
-    /// （上記「ClearTrigger クリック配線を分離」参照）。`Runtime::mount`/
-    /// `Runtime::hydrate` を使わず本関数を直接呼ぶ利用者は、従来どおり
-    /// ClearTrigger のクリックを配線するために
-    /// `crate::headless::wire_headless_component` を同じ `root`/
-    /// `component` へ追加で呼ぶ必要がある（詳細は `crate` ルート doc の
-    /// 「`wire_signature_pad_component` を `Runtime` 経由せず直接呼ぶ
-    /// 利用者への移行手順」節を参照）。
+    /// 本関数は ClearTrigger のクリック配線を含まない。`Runtime::mount`/
+    /// `Runtime::hydrate` を使わず本関数を直接呼ぶ利用者は、ClearTrigger の
+    /// クリックを配線するために `crate::headless::wire_headless_component`
+    /// を同じ `root`/`component` へ追加で呼ぶ必要がある（詳細は `crate`
+    /// ルート doc の「`wire_signature_pad_component` を `Runtime` 経由せず
+    /// 直接呼ぶ利用者への移行手順」節を参照）。
     ///
     /// # Errors
     ///
@@ -924,7 +890,7 @@ mod tests {
 
     #[test]
     fn release_if_stale_ignores_mismatched_pointer_id() {
-        // PR #1999 レビュー指摘の回帰: 別デバイス（例: マウス）が root 上で
+        // 回帰: 別デバイス（例: マウス）が root 上で
         // hover するだけで buttons == 0 の pointermove が発火し得るため、
         // 追跡中の pointer_id と異なる ID では stale 判定してはならない
         // （描画中の正当なストロークを誤って破棄しない）。
@@ -959,8 +925,8 @@ mod tests {
         assert!(!is_drawable_part(None, None));
     }
 
-    // --- parse_view_box_dimensions / scale_factors（Bugbot 指摘、イシュー
-    // #843 PR #872: viewBox スケーリング未考慮によるポインタ座標ずれ） ---
+    // --- parse_view_box_dimensions / scale_factors（viewBox スケーリング
+    // 未考慮によるポインタ座標ずれの防止） ---
 
     #[test]
     fn parse_view_box_dimensions_reads_width_and_height() {
@@ -984,7 +950,7 @@ mod tests {
     fn scale_factors_computes_ratio_when_displayed_size_differs_from_view_box() {
         // pre-styled で `width: 100%` により表示が 600x300（viewBox の 2 倍）
         // に拡大された場合、CSS ピクセル座標は 0.5 倍してユーザー単位へ
-        // 変換する必要がある（Bugbot 指摘のシナリオそのもの）。
+        // 変換する必要がある。
         let (scale_x, scale_y) = scale_factors((300.0, 150.0), (600.0, 300.0));
         assert!((scale_x - 0.5).abs() < f64::EPSILON);
         assert!((scale_y - 0.5).abs() < f64::EPSILON);

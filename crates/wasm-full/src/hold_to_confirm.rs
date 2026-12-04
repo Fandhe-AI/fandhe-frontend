@@ -1,5 +1,5 @@
-//! hold-to-confirm（長押し確定）ボタンの DOM 配線層（イシュー #2538、親
-//! button の Motion+ 由来 variant）。
+//! hold-to-confirm（長押し確定）ボタンの DOM 配線層（button の Motion+ 由来
+//! variant）。
 //!
 //! # 責務境界
 //!
@@ -7,7 +7,7 @@
 //! （`Target::write`）自体のロジックは `fandhe-frontend-animation`
 //! （[`fandhe_frontend_animation::raf_driver::RafDriver`]・
 //! [`fandhe_frontend_animation::raf_driver::AnimationLoop`]・
-//! [`fandhe_frontend_animation::dom_target::DomTarget`]、#2403/#2517）の
+//! [`fandhe_frontend_animation::dom_target::DomTarget`]）の
 //! 既存実装をそのまま消費する（`docs/design/motion-reference-adoption-policy.md`
 //! §4「C 群: フレームループ必須」）。本モジュールは以下のみを担う（3 層
 //! 構成、`scroll_driver.rs`/`confetti.rs` と同型）:
@@ -34,16 +34,15 @@
 //! であり、途中で離した短いクリックが `events.rs` の `data-action` 委譲へ
 //! 素通りして意図しない確定として扱われてはならない。このため
 //! `wiring::wire_hold_to_confirm`（本ファイル内部実装）は root で
-//! **capture フェーズ**の
-//! `click` リスナーを登録し、`[data-fandhe-hold-to-confirm]` に一致する
-//! （`closest()` で判定）要素上の `click` のうち `Event::is_trusted()` が
-//! 真のもの（＝実際のポインタ/キーボード活性化由来）を
-//! `stop_immediate_propagation()` で常に止める。進行度 100% 到達時に本
-//! モジュール自身が発火する合成 `click()`（[`web_sys::HtmlElement::click`]）
-//! は仕様上 `isTrusted: false` を返すため、このガードの対象外として
-//! bubble し続け `events.rs` の `data-action` 委譲へ届く。`prevent_default`
-//! は呼ばない（`gesture.rs` の既存方針を踏襲。フォーム送信抑止は下記
-//! `type="button"` 前提に委ねる）。
+//! **capture フェーズ**の `click` リスナーを登録し、
+//! `[data-fandhe-hold-to-confirm]` に一致する（`closest()` で判定）要素上の
+//! `click` のうち `Event::is_trusted()` が真のもの（＝実際のポインタ/
+//! キーボード活性化由来）を `stop_immediate_propagation()` で常に止める。
+//! 進行度 100% 到達時に本モジュール自身が発火する合成 `click()`
+//! （[`web_sys::HtmlElement::click`]）は仕様上 `isTrusted: false` を返す
+//! ため、このガードの対象外として bubble し続け `events.rs` の
+//! `data-action` 委譲へ届く。`prevent_default` は呼ばない（`gesture.rs` の
+//! 既存方針を踏襲。フォーム送信抑止は下記 `type="button"` 前提に委ねる）。
 //!
 //! # `type="button"` の前提
 //!
@@ -60,9 +59,9 @@
 //! `data-fandhe-*` 内部プレフィックス（`gesture.rs`/`scroll_driver.rs` と
 //! 同型）。進行度は `--fandhe-motion-hold-progress`（CSS カスタム
 //! プロパティ、`fandhe_frontend_pre_styled_ui::button_motion` 側の
-//! `calc()` 消費契約は同モジュール
-//! doc 参照）。確定状態は各部品共通の `data-state`（値 `"confirmed"`）を
-//! 用いる（`headless_clipboard.rs` 等の既存部品状態機械と語彙を揃える）。
+//! `calc()` 消費契約は同モジュール doc 参照）。確定状態は各部品共通の
+//! `data-state`（値 `"confirmed"`）を用いる（`headless_clipboard.rs` 等の
+//! 既存部品状態機械と語彙を揃える）。
 //!
 //! # Runtime への統合
 //!
@@ -245,7 +244,7 @@ mod wiring {
         /// 設定、`cancel`/確定で `None` へ戻す）。pointerdown 起点の
         /// 保持では `None` のまま。保持を開始したキーとは無関係の
         /// `keyup`（例: 起点が Enter のまま Space の keyup が届く）で
-        /// 誤って中断しないための対応付け（codex-review P2 指摘）。
+        /// 誤って中断しないための対応付け。
         active_key: Rc<RefCell<Option<String>>>,
     }
 
@@ -288,8 +287,7 @@ mod wiring {
             // 突然進行度が 0 へ巻き戻る（`schedule_confirmed_reset` rustdoc
             // 参照）。ここで明示的に解除してから新しいループを始める。
             //
-            // `data-state="confirmed"` も同時に即座へ除去する必要がある
-            // （codex-review P1 指摘・Cursor Bugbot 同根指摘）: この
+            // `data-state="confirmed"` も同時に即座へ除去する必要がある: この
             // タイマーだけが `data-state` を消す唯一の予約であり、単に
             // `clear_timeout_with_handle` で止めるとタイマー自体が発火し
             // なくなるため `data-state="confirmed"` が誰にも消されず
@@ -309,7 +307,7 @@ mod wiring {
             let reset_timer = Rc::clone(&self.reset_timer);
             let loop_handle_for_start = Rc::clone(&self.loop_handle);
             // 確定時にも早期離脱（`cancel()`）と同じく `pointer_id`/
-            // `active_key` を解放する（codex-review P1 指摘）: 確定は
+            // `active_key` を解放する: 確定は
             // `cancel()` を経由せず直接 `active.set(false)` するため、
             // これらをクリアしないと、確定直後にもう一方の入力手段
             // （例: Enter 長押しで確定した直後にポインタで新しい保持を
@@ -386,8 +384,8 @@ mod wiring {
     /// 発火しない（capture 中は全イベントが capture 先要素へ配送され
     /// 続けるため）。このため [`wire_candidate`] の `pointerleave`
     /// リスナーだけでは、要素外へ離脱してもタッチ/ペンでの長押しが中断
-    /// されず進行度が 100% に達して誤確定してしまう（codex-review P1
-    /// 指摘）。`gesture.rs::handle_pointermove` と同型の対策として、
+    /// されず進行度が 100% に達して誤確定してしまう。
+    /// `gesture.rs::handle_pointermove` と同型の対策として、
     /// `pointermove` を購読し `Document::element_from_point()` による
     /// ヒットテストで実際にポインタ直下にある要素が保持対象自身か
     /// どうかを判定する（matrix 変換・`overflow: visible` の子孫要素にも
@@ -436,8 +434,8 @@ mod wiring {
         let pointerdown = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
             if let Ok(pointer_event) = event.dyn_into::<PointerEvent>() {
                 if pointer_event.button() == 0 {
-                    // 保持中（`active`）の追加 pointerdown は無視する
-                    // （codex-review P1 指摘）: 別の指/ポインタが同じ
+                    // 保持中（`active`）の追加 pointerdown は無視する:
+                    // 別の指/ポインタが同じ
                     // 要素へ重ねて pointerdown すると、`start()` 自身は
                     // 既に `active` のため no-op で経過時間計測を継続する
                     // 一方、ここで無条件に `pointer_id` を新しいポインタ
@@ -477,11 +475,11 @@ mod wiring {
 
         // pointerup/pointercancel/pointerleave: 保持を開始したポインタと
         // 無関係な入力の終了イベントで誤って中断しないため、追跡中の
-        // `pointer_id` と一致する場合のみキャンセルする（codex-review P2
-        // 指摘）。マルチタッチで 2 本目の指が同じ要素へ pointerdown
-        // すると（上記 pointerdown ハンドラの「保持中の追加 pointerdown
-        // は無視する」節参照）、暗黙 pointer capture によりその指自身の
-        // `pointerup`/`pointercancel` も当該要素へ配送されるが、
+        // `pointer_id` と一致する場合のみキャンセルする。
+        // マルチタッチで 2 本目の指が同じ要素へ pointerdown
+        // すると（上記 pointerdown ハンドラの「保持中（`active`）の追加
+        // pointerdown は無視する」コメント参照）、暗黙 pointer capture により
+        // その指自身の `pointerup`/`pointercancel` も当該要素へ配送されるが、
         // 追跡対象は最初の指のままのため一致せず無視される（2 本目の
         // 指の終了イベントで最初の指の保持を誤中断しない）。keydown
         // 起点の保持（`pointer_id` が `None`）は本ガードの対象外——
@@ -505,7 +503,7 @@ mod wiring {
             closure.forget();
         }
 
-        // "blur" を早期離脱イベントへ加える理由（codex-review P1 指摘）:
+        // "blur" を早期離脱イベントへ加える理由:
         // 保持中に Tab で別要素へフォーカス移動すると、ポインタは離されず
         // keyup も届かないため上記 3 イベントだけでは中断できず、進行度が
         // 100% に達して合成 click が発火してしまう（「一定時間押し続けた
@@ -550,8 +548,8 @@ mod wiring {
         let keyup = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
             if let Ok(keyboard_event) = event.dyn_into::<KeyboardEvent>() {
                 if is_press_activation_key(&keyboard_event.key()) {
-                    // 保持を開始したキーと同じ場合のみキャンセルする
-                    // （codex-review P2 指摘）: 例えば Enter 押下中に
+                    // 保持を開始したキーと同じ場合のみキャンセルする:
+                    // 例えば Enter 押下中に
                     // 無関係な Space の keyup が届いても、起点キーが
                     // Enter のままなら保持を継続する。pointerdown 起点の
                     // 保持（`active_key` が `None`）は本ガードの対象外。
@@ -604,7 +602,7 @@ mod wiring {
 
     /// `window` の `blur`（ウィンドウ全体のフォーカス喪失、Alt+Tab
     /// 等）・`document` の `visibilitychange`（タブ切替・最小化）で
-    /// 全セッションを無条件に中断する（codex-review P1 指摘）。
+    /// 全セッションを無条件に中断する。
     ///
     /// 要素単位の `blur` リスナー（[`wire_candidate`] 参照）は Tab 移動
     /// 等の**フォーカス先が別要素へ移る**経路をカバーするが、ウィンドウ
