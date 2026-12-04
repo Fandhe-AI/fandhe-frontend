@@ -1,8 +1,7 @@
 //! styled Message Scroller（shadcn/ui `Message Scroller` 相当。イシュー
-//! #2123、親 #2120、祖父トラッキング参照軸 #2001。headless 側 anatomy は
-//! #2121）。
+//! #2123）。
 //!
-//! `fandhe_frontend_headless_ui::message_scroller`（#2121）が出力する
+//! `fandhe_frontend_headless_ui::message_scroller` が出力する
 //! `data-scope="message-scroller"` の 6 slot（`root`/`viewport`/`content`/
 //! `anchor`/`jump-to-latest`/`load-more`）へ、会話ログを収める AI チャット
 //! UI のスクロールコンテナ（高さ確保・ネイティブスクロール・端フェード・
@@ -59,15 +58,12 @@
 //! - `viewport`: `flex: 1 1 auto; min-height: 0` で `root` の残り高さを
 //!   埋め、`overflow-y: auto`（ネイティブスクロール、JS 不要）+
 //!   `overscroll-behavior: contain`（祖先ページへのスクロール伝播防止）+
-//!   `scroll-behavior: smooth`（`prefers-reduced-motion: reduce` 環境での
-//!   無効化は下記「`prefers-reduced-motion` 対応」節参照）。
-//!   `scrollbar-width`/`scrollbar-color` は
-//!   [`crate::scroll_area`] と同じフォールバック連鎖を
-//!   `--fandhe-message-scroller-thumb-bg` 経由で参照する。
+//!   `scroll-behavior: smooth`（無効化は「`prefers-reduced-motion` 対応」節
+//!   参照）。`scrollbar-width`/`scrollbar-color` は [`crate::scroll_area`] と
+//!   同じ連鎖を `--fandhe-message-scroller-thumb-bg` 経由で参照する。
 //!   [`focus_ring_declarations`]（[`FocusRingColor::Token`]・
 //!   [`FocusRingOffset::Inset`]、`root` の `overflow: hidden` 内にリングを
-//!   収めるため [`crate::scroll_area`] と同じ判断）。**端フェード**は
-//!   既定 on（下記「端フェードの採否」節参照）。
+//!   収めるため）。**端フェード**は既定 on（「端フェードの採否」節参照）。
 //! - `content`: `display: flex; flex-direction: column; gap; padding`
 //!   ([`crate::message::group`] を入れ子にする前提の縦積み)。
 //! - `anchor`: `flex: none; height: 1px; width: 100%`（`aria-hidden` の
@@ -75,94 +71,79 @@
 //!   するため）。
 //! - `jump-to-latest`: `position: absolute` の浮遊ボタン（`viewport` の
 //!   下端付近に中央寄せ）。[`focus_ring_declarations`]（`Token`・
-//!   `Outside`）+ hover（[`hover_bg_muted`] + [`hover_surface_declarations`]、
-//!   `@media (hover: hover)` 配下へ自動集約）+ [`transition_declarations`]。
-//!   `visible=false` のとき headless が出力する `hidden` 存在属性を確実に
-//!   非表示化するため `.state("jump-to-latest", Attr("hidden"), [display:
-//!   none])` を明示登録する（下記「`hidden` 属性の上書き」節参照）。
+//!   `Outside`）・hover（[`hover_bg_muted`]・[`hover_surface_declarations`]、
+//!   `@media (hover: hover)` 配下へ自動集約）・
+//!   [`transition_declarations`]。`hidden` 存在属性の非表示化は「`hidden`
+//!   属性の上書き」節参照。
 //! - `load-more`: `display: flex` + `width: fit-content` +
 //!   `margin-inline: auto` で水平中央寄せする控えめな履歴読み込みトリガー
-//!   （下記「load-more のセンタリング」「load-more と端フェードの重なり
-//!   回避」節参照）。
-//!   `data-disabled` で [`disabled_declarations`]、`data-loading` で
-//!   `cursor: progress`。`loading=true` のとき styled [`load_more`] が
+//!   （「load-more のセンタリング」「load-more と端フェードの重なり回避」
+//!   節参照）。`data-disabled` で [`disabled_declarations`]、`data-loading`
+//!   で `cursor: progress`。`loading=true` のとき styled [`load_more`] が
 //!   [`crate::spinner::spinner_decorative`] を children 先頭へ埋め込む
-//!   （下記「load-more の spinner」節参照）。
+//!   （「load-more の spinner」節参照）。
 //!
 //! # `hidden` 属性の上書き（[`crate::command`]/[`crate::bubble`] と同型）
 //!
 //! `jump-to-latest` の base 宣言が `display: inline-flex` を持つため、
 //! `[data-scope="message-scroller"][data-part="jump-to-latest"][hidden]`
 //! （属性セレクタ 3 個）は UA スタイルシートの `[hidden] { display: none }`
-//! （属性セレクタ 1 個）より詳細度が高く、base のまま放置すると `hidden`
-//! 属性が付いていても常時表示されてしまう。[`SlotRecipe::state`] で
-//! `StateCondition::Attr("hidden")` に対し明示的に `display: none` を
-//! 登録することで、詳細度で UA の既定を上書きしてしまう問題を回避する
-//! （`crates/pre-styled-ui/src/command.rs`・`crates/pre-styled-ui/src/bubble.rs`
-//! と同じ論法）。
+//! （属性セレクタ 1 個）より詳細度が高く、そのままでは `hidden` 属性が
+//! 付いていても常時表示されてしまう。[`SlotRecipe::state`] で
+//! `StateCondition::Attr("hidden")` に `display: none` を明示登録して回避
+//! する（`crates/pre-styled-ui/src/command.rs`・
+//! `crates/pre-styled-ui/src/bubble.rs` と同じ論法）。
 //!
 //! # 端フェードの採否（既定 on）
 //!
-//! shadcn/ui の Message Scroller は会話ログの最上部・最下部（未読メッセージ
-//! が隠れていることを示唆する）を `mask-image` の線形グラデーションで
-//! フェードする。[`crate::scroll_area`] の `data-fade` は opt-in（既存
-//! 部品の見た目を変えない純追加原則）だが、本部品は会話ログ専用の新規
-//! 部品であり既定挙動を変える対象となる既存利用者が存在しないため、
-//! [`crate::scroll_area`] と同じ `mask-image` 表現（custom property
+//! shadcn/ui の Message Scroller は会話ログの最上部・最下部を `mask-image`
+//! の線形グラデーションでフェードする。[`crate::scroll_area`] の
+//! `data-fade` は opt-in（既存部品の見た目を変えない純追加原則）だが、
+//! 本部品は会話ログ専用の新規部品で既定挙動を変える既存利用者が存在
+//! しないため、同じ `mask-image` 表現（custom property
 //! `--fandhe-message-scroller-fade-start`/`-end` 経由、いずれかを `0px`
 //! へ利用側が上書きすれば片端無効化できる契約）を `viewport` の base
 //! 宣言として既定 on にする。`root[data-stuck="bottom"] > viewport` の
-//! raw CSS 規則で `--fandhe-message-scroller-fade-end` を `0px` へ
-//! 上書きし、利用者が最下部に張り付いている（＝最新メッセージが `content`
-//! 末尾に見えている）ときは末尾側のフェードを解除して最新メッセージを
-//! 霞ませない。
-//!
-//! [`crate::scroll_area`] が採用する `@supports (animation-timeline:
-//! scroll())` によるスクロール量連動アニメーションは本モジュールでは
-//! 採用しない（意図的非採用、下記「スコープ外」節参照）。フェードは
-//! `data-stuck` の 2 値に連動する静的な 2 段階のみで表現する。
+//! raw CSS 規則が `--fandhe-message-scroller-fade-end` を `0px` へ上書き
+//! し、最下部に張り付いている（最新メッセージが `content` 末尾に見えて
+//! いる）ときは末尾側のフェードを解除して最新メッセージを霞ませない。
+//! [`crate::scroll_area`] の `@supports (animation-timeline: scroll())`
+//! によるスクロール量連動アニメーションは採用しない（意図的非採用、
+//! 「スコープ外」節参照）。フェードは `data-stuck` の 2 値に連動する静的な
+//! 2 段階のみで表現する。
 //!
 //! # load-more のセンタリング
 //!
 //! `load-more` は `viewport` の直接の子（`content`・`anchor` と並ぶ通常の
-//! ブロックフロー子要素）として配置される（Themes 側の想定配置は
+//! ブロックフロー子要素。想定配置は
 //! `crates/docs-site/src/showcase.rs::message_scroller_section` 参照）。
-//! `viewport` 自体は flex/grid コンテナではないため、`align-self`
-//! （flex/grid アイテムにのみ作用）は無効であり、`display: inline-flex`
-//! の要素に対する `margin: auto` もインラインレベルボックスの水平中央
-//! 寄せには作用しない（block-level ボックスにのみ有効）。このため
-//! `load-more` base 宣言は `display: flex`（block-level flex コンテナ）＋
-//! `width: fit-content`（shrink-to-fit させないと `margin-inline: auto`
-//! が効かない）＋ 横 `margin: auto` の組み合わせで水平中央寄せする
-//! （イシュー #2123 PR #2318 レビュー指摘）。
+//! `viewport` は flex/grid コンテナではないため `align-self` は無効で、
+//! `display: inline-flex` への `margin: auto` もインラインレベルボックスの
+//! 水平中央寄せには作用しない（block-level ボックスにのみ有効）。このため
+//! `display: flex` ＋ `width: fit-content`（shrink-to-fit させないと
+//! `margin-inline: auto` が効かない）＋ 横 `margin: auto` で中央寄せする。
 //!
 //! # load-more と端フェードの重なり回避
 //!
-//! 上記「端フェードの採否」の `mask-image` は `viewport` 全体（＝スクロール
-//! 可能領域の可視端）へ適用されるため、`load-more` が `viewport` の先頭
-//! 子として配置される Themes 側の想定構成（会話履歴を遡り切った直後の
-//! 先頭にトリガーを常設する一般的な chat UI の慣習）では、利用者が
-//! 最上部までスクロールしたときに `load-more` 自体が先頭フェード帯域
-//! （既定 `--fandhe-message-scroller-fade-start` = `1.5rem`）に入り込み
-//! 霞んで見えてしまう。`mask-image` はボックス全体へ適用されるアルファ
-//! マスクであり、`z-index` 等で子孫要素だけをマスクから除外する手段は
-//! ない（構造を変えず解決できる CSS はこの手段に限られる）。本部品は
-//! `load-more` base 宣言の上マージンへ同じ `--fandhe-message-scroller-
-//! fade-start` トークンを流用し、`load-more` の上端がフェードの不透明
-//! 開始点（`mask-image` が完全不透明へ遷移し終える位置）と揃うようにする
-//! ことで、この重なりを回避する（イシュー #2123 PR #2318 レビュー指摘）。
-//! 利用者が `--fandhe-message-scroller-fade-start` を上書きした場合も
-//! 上マージンは追随するため、重なり回避の不変条件は保たれる。
+//! `mask-image` は `viewport` 全体へ適用されるため、`load-more` が先頭子
+//! として配置される想定構成では、最上部までスクロールしたときに
+//! `load-more` 自体が先頭フェード帯域（既定
+//! `--fandhe-message-scroller-fade-start` = `1.5rem`）に入り込み霞んで
+//! しまう。`mask-image` はボックス全体へ適用されるアルファマスクで、
+//! `z-index` 等で子孫要素だけをマスクから除外する手段はない（構造を変えず
+//! 解決できる CSS はこの手段に限られる）。そこで `load-more` base 宣言の
+//! 上マージンへ同じ `--fandhe-message-scroller-fade-start` トークンを流用
+//! し、上端がフェードの不透明開始点と揃うようにして重なりを回避する。
+//! 利用者がこのトークンを上書きしても上マージンは追随する。
 //!
 //! # `prefers-reduced-motion` 対応
 //!
-//! `viewport` base 宣言の `scroll-behavior: smooth` は
-//! `--fandhe-motion-duration-*` トークンを参照しないブラウザネイティブの
-//! スクロールアニメーションであり、`Theme::to_css` が担う
-//! `--fandhe-motion-duration-*` 一括 0ms 化（`docs/design/pre-styled-ui-
-//! interaction-visual-language.md` 参照）の対象外である（[`crate::scroll_area`]
-//! はそもそも `scroll-behavior: smooth` を使わないため前例がなく、本モジュール
-//! が独立に対応する）。[`crate::marquee`](mod@crate::marquee) の `css()` と同型のパターンで、
+//! `viewport` の `scroll-behavior: smooth` は `--fandhe-motion-duration-*`
+//! トークンを参照しないブラウザネイティブのスクロールアニメーションで
+//! あり、`Theme::to_css` が担う一括 0ms 化（
+//! `docs/design/pre-styled-ui-interaction-visual-language.md` 参照）の対象外
+//! である（[`crate::scroll_area`] は `scroll-behavior: smooth` を使わず前例がないため、
+//! 本モジュールが独立に対応する）。[`crate::marquee`](mod@crate::marquee) の `css()` と同型のパターンで、
 //! [`stylesheet`] が `@media (prefers-reduced-motion: reduce) { viewport {
 //! scroll-behavior: auto; } }` を末尾へ追記し、前庭障害のあるユーザー
 //! （WCAG 2.3.3 Animation from Interactions）向けにスクロールアニメーション
@@ -173,14 +154,13 @@
 //! [`SlotRecipe::pseudo_element`]（イシュー #2201）は状態条件と合成できない
 //! （`docs/api/pre-styled-ui-api.md` 該当節参照）ため `[data-loading]::before`
 //! による spinner 表現は DSL で書けない。かわりに `crates/pre-styled-ui/src/button.rs`
-//! （`loading` 時に [`crate::spinner::spinner_decorative`] を children 先頭へ
-//! 埋め込むパターン）と同型で、styled [`load_more`] が `loading == true` の
-//! とき `spinner_decorative(Size::Sm, ColorPalette::Neutral)`（`aria-hidden`
+//! と同型で、styled [`load_more`] が `loading == true` のとき
+//! `spinner_decorative(Size::Sm, ColorPalette::Neutral)`（`aria-hidden`
 //! のみ、`role`/`aria-label` を持たない装飾的 spinner）を children 先頭へ
 //! 埋め込む。spinner は `data-scope="spinner"` のため Themes ページの
-//! Anatomy / `data-*` 表（scope フィルタ）を汚さない。`aria-busy` は付けない
-//! （headless 判断の継承、`crates/headless-ui/src/message_scroller.rs`
-//! 「`aria-live`/`aria-busy` を付けない理由」参照）。
+//! Anatomy / `data-*` 表（scope フィルタ）を汚さない。`aria-busy` は付けない（headless 判断の継承、
+//! `crates/headless-ui/src/message_scroller.rs`「`aria-live`/`aria-busy` を
+//! 付けない理由」参照）。
 //!
 //! # raw CSS 追記の理由（[`SlotRecipe`] が子結合子を表現できないため）
 //!
