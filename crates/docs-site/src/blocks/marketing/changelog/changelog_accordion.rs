@@ -1,106 +1,56 @@
-//! `changelog-accordion` block（イシュー #2818。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0046 の 1 件のみを構造の
-//! 参照元とする合成例。左寄せの見出し + リード文の下にリリース単位の
-//! アコーディオン項目を縦に並べる changelog）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! `changelog-accordion` block（対応表 ID R0046 の 1 件のみを構造の参照元とする合成例。左寄せの見出し + リード文の下にリリース単位のアコーディオン項目を縦に並べる changelog）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `accordion` / `list` / `image` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `accordion` / `list` / `image` の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 静的表示（無 JS、全項目を常時 open + disabled で固定）
 //!
-//! docs サイトは JS ハイドレーションを行わないため、`Accordion`（状態機械）
-//! を経由せず [`fandhe_frontend_pre_styled_ui::accordion`] の自由関数を
-//! 直接呼び、[`RELEASES`] の全件を [`OpenState::Open`] として固定描画する
-//! （`component_specs_overlay.rs::ex_accordion_multiple` と同型の「状態機械
-//! を介さない複数項目同時 open」前例に倣う）。開閉操作はできない。
-//!
-//! 当初は先頭 2 件のみ open・残りを `OpenState::Closed`（`hidden` 属性で
-//! 本文が到達不能）としていたが、`item_trigger` が `disabled: false` の
-//! フォーカス可能な `<button>` として出力されるため、クリック・
-//! Enter/Space が no-op になるうえ、閉じた項目の本文が事実上読めなくなる
-//! （イシュー #2818 レビュー指摘、`docs/policy/intentional-non-adoption.md`
-//! の UI 部品責務境界にある「アクセシビリティ（WAI-ARIA・キーボード操作）」
-//! に反する）。是正として `AccordionProps { disabled: true, .. }` を
-//! `item`/`item_trigger`/`item_indicator`/`item_content` へ共有し、
-//! ネイティブ `disabled` 属性・`aria-disabled="true"`（[`item_trigger`]）を
-//! 出力してフォーカス不能・操作不能であることを支援技術・キーボード双方に
-//! 明示する（`game_ui_modal`（`crates/docs-site/src/blocks/application/
-//! dialog/game_ui_modal.rs`）が「無 JS 下では開閉を切り替えられず表示上の
-//! 意味を持たない `trigger` を置かない」とした判断と同じ思想の適用で、本
-//! block はトリガー自体を除去できない〔version/date/title を担う〕ため
-//! 代わりに disabled 化する）。`disabled_declarations()`（既定
-//! `opacity: 0.5`）は [`LAYOUT_CSS`] で中和し、通常の changelog 見出しと
-//! 同じ見た目に保つ。
+//! docs サイトは JS ハイドレーションを行わないため、`Accordion`（状態機械）を経由せず [`fandhe_frontend_pre_styled_ui::accordion`] の自由関数で [`RELEASES`] の全件を
+//! [`OpenState::Open`] 固定で描く（`component_specs_overlay.rs::ex_accordion_multiple` と同型の前例）。開閉操作はできない。閉じた項目は `hidden` で本文が到達不能になり、
+//! `item_trigger` は `disabled: false` のフォーカス可能な `<button>` として no-op になるため、
+//! `OpenState::Closed` の項目と非 disabled のトリガーは使わない。`AccordionProps { disabled: true, .. }` を `item`/`item_trigger`/`item_indicator`/
+//! `item_content` へ共有し、ネイティブ `disabled` と `aria-disabled="true"`（[`item_trigger`]）でフォーカス不能・操作不能を支援技術・キーボードへ明示する
+//! （`docs/policy/intentional-non-adoption.md` の UI 部品責務境界「アクセシビリティ（WAI-ARIA・キーボード操作）」に従う。`game_ui_modal` が無 JS 下で意味を持たない `trigger` を置かないのと同じ思想だが、
+//! 本 block のトリガーは version/date/title を担い除去できないため disabled 化する）。`disabled_declarations()`（既定 `opacity: 0.5`）は [`LAYOUT_CSS`] で中和し、通常の changelog 見出しと同じ見た目に保つ。
 //!
 //! # 項目ごとに枠を付けるための recipe 上書きと詳細度
 //!
-//! styled `accordion::root` の既定 recipe は「root 全体を 1 枠で囲む」
-//! 構成（root に border、item に border-bottom、`item:last-child` で
-//! 二重線を打ち消す）だが、本 block は「項目ごとに個別の枠」を要件とする
-//! ため、[`LAYOUT_CSS`] で `.blocks-changelog-accordion-list [data-scope=
-//! "accordion"][data-part="item"]` 系セレクタを子孫結合子付き（詳細度
-//! 0,3,0 以上）で上書きする。`accordion::root` は `drop_class_attr` に
-//! より呼び出し側 `attrs` の `class` を除去するため、ルート自身へ直接
-//! フックを足すことはできず、レイアウト側の `.blocks-changelog-accordion-
-//! list` からの子孫セレクタで上書きする必要がある（`testimonials_stack`
-//! 等、他 block の recipe 上書きと同じ判断）。`item:last-child` の
-//! `border-bottom: 0`（recipe 側 0,3,0）に対しては、読み込み順に依存せず
-//! 確実に勝たせるため 0,4,0 の `.blocks-changelog-accordion-list
-//! [data-scope="accordion"][data-part="item"]:last-child` を明示的に書く。
+//! styled `accordion::root` の既定 recipe は root に border・item に border-bottom・`item:last-child` で二重線を打ち消す「root 全体で 1 枠」構成だが、本 block は項目ごとの個別の枠を要件とするため、
+//! [`LAYOUT_CSS`] で `.blocks-changelog-accordion-list [data-scope="accordion"][data-part="item"]` 系を子孫結合子付き（詳細度 0,3,0 以上）で上書きする。`accordion::root` は `drop_class_attr` により
+//! `class` を除くためルートへ直接フックを足せず、`.blocks-changelog-accordion-list` からの子孫セレクタで上書きする必要がある（`testimonials_stack` 等と同じ判断）。
+//! recipe 側 `item:last-child` の `border-bottom: 0`（0,3,0）には、読み込み順に依存せず確実に勝つよう 0,4,0 の `.blocks-changelog-accordion-list [data-scope="accordion"][data-part="item"]:last-child` を書く。
 //!
 //! # トリガーの子を 2 個に保つ理由
 //!
-//! recipe の item-trigger は `justify-content: space-between` を前提に
-//! 「直接の子 2 個」のレイアウトを取る。そのため [`item_trigger`] の
-//! children はラベル領域（`span.blocks-changelog-accordion-trigger-label`）
-//! と `item_indicator` の 2 個に固定し、間に `div` 等を挟まない。
+//! recipe の item-trigger は `justify-content: space-between` 前提で直接の子 2 個を取るため、[`item_trigger`] の children はラベル領域（`span.blocks-changelog-accordion-trigger-label`）と
+//! `item_indicator` の 2 個に固定し、間に `div` 等を挟まない。
 //!
 //! # id 接頭辞と ARIA 対応
 //!
-//! `id`/`aria-controls`/`aria-labelledby` はいずれも
-//! `blocks-changelog-accordion-{index}-{trigger|content}` の形でリリース
-//! 添字から一意に導出する（`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全
-//! block 横断で id 重複・宙に浮いた参照を検査する）。
+//! `id`/`aria-controls`/`aria-labelledby` は `blocks-changelog-accordion-{index}-{trigger|content}` の形でリリース添字から一意に導出する
+//! （`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` が全 block 横断で id 重複・宙に浮いた参照を検査する）。
 //!
 //! # 見出しレベル（`H3`/`h4`）
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする。各トリガーは WAI-ARIA APG のアコーディオン
-//! パターンに合わせて `<h4>` で包む（[`fandhe_frontend_core::el`] で
-//! 直接組み立て、`heading::heading` は使わない。ページ本文の見出し階層に
-//! 割り込ませない部品固有の構造要素であるため）。
+//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは [`HeadingLevel::H3`] にする。各トリガーは WAI-ARIA APG のアコーディオンパターンに合わせて `<h4>` で包む
+//! （[`fandhe_frontend_core::el`] で直接組み立て、`heading::heading` は使わない。ページ本文の見出し階層に割り込ませない部品固有の構造要素であるため）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `accordion::root` /
-//! `list::root` / `image::image` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-changelog-accordion-*` 属性で渡す
-//! （`accordion::item`/`item_trigger`/`item_content`/`item_indicator` は
-//! `drop_class_attr` を経由しないため子孫セレクタでの上書きに寄せる、
-//! 前項参照）。素の `div`/`h4`/`time`/`span` には `class` がそのまま効く
-//! ため、それらは `.blocks-changelog-accordion-*` クラスセレクタを使う。
+//! `heading::heading` / `text::text` / `badge::badge` / `accordion::root` / `list::root` / `image::image` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-changelog-accordion-*` 属性で渡す（`accordion::item`/`item_trigger`/`item_content`/`item_indicator` は `drop_class_attr` を経由しないため子孫セレクタでの上書きに寄せる、前項参照）。
+//! 素の `div`/`h4`/`time`/`span` には `class` がそのまま効くため `.blocks-changelog-accordion-*` クラスセレクタを使う。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・バージョン番号・日付・変更点はすべて架空のもの（実在の
-//! 製品・企業名・PII を含まない）。リンク（`a[href]`）は使用部品にリンクが
-//! ないため一切出力しない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。
+//! 文言・バージョン番号・日付・変更点はすべて架空のもの（実在の製品・企業名・PII を含まない）。使用部品にリンクがないため `a[href]` は一切出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -443,10 +393,9 @@ mod tests {
     /// 検査と重複し過ぎない範囲での個別固定）。
     ///
     /// 全件 open・全件 disabled（`hidden`/`data-state="closed"` を一切
-    /// 出力しない）ことを固定する。これは無 JS の docs サイトで
+    /// 出力しない）ことを固定する（無 JS の docs サイトでは
     /// `item_trigger` が no-op のフォーカス可能なボタンとなり、閉じた
-    /// 項目の本文が事実上到達不能になっていた指摘（イシュー #2818 レビュー
-    /// 指摘）の是正を回帰させる。
+    /// 項目の本文が事実上到達不能になるため）。
     #[test]
     fn demo_composes_expected_parts_and_states() {
         let html = render(&demo());
@@ -491,7 +440,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

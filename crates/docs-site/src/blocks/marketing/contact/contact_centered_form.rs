@@ -1,123 +1,62 @@
-//! `contact-centered-form` block（イシュー #2826。親トラッキング #2730/#2731
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0066 を主参照とし
-//! R0440・R0853 の構造を集約した合成例。中央寄せの見出し + リード文の下に、
-//! 幅を絞った問い合わせフォーム（氏名・メール・会社・電話・本文 + 同意
-//! チェック + 送信ボタン）を配置する）。取得手段・ファイル名・内部
-//! コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! `contact-centered-form` block（対応表 ID R0066 を主参照とし R0440・R0853 の構造を集約した合成例。中央寄せの見出し + リード文の下に、幅を絞った問い合わせフォーム（氏名・メール・会社・電話・本文 + 同意チェック + 送信ボタン）を配置する）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `field` / `input` / `textarea` /
-//! `checkbox` / `native-select` / `button` の 9 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `field` / `input` / `textarea` / `checkbox` / `native-select` / `button` の 9 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # `<form>` を持たない・送信処理を持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・
-//! 状態機械を持たない静的な合成例である。送信ボタンは `button::button`
-//! （既定 `type="button"`）のまま送信先・バリデーションを持たず、実際の
-//! 送信処理は利用者自身の Rust/JS コードで実装する
-//! （`docs/policy/intentional-non-adoption.md` §3.25）。同意チェックは
-//! SSR 初期状態（未チェック、`CheckedState::Unchecked`）を描画するのみと
-//! しつつ、`site/blocks/contact-centered-form.md` が「会社名・電話番号
-//! 以外は必須」と記載する契約に合わせて `required: true` を固定指定する
-//! （`checkbox::hidden_input` の `required` 属性・`data-required` に
-//! 反映される）。状態機械は持たない。
+//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo はフォーム・状態機械を持たない静的な合成例である。送信ボタンは `button::button`（既定 `type="button"`）のまま送信先・バリデーションを持たず、実際の送信処理は利用者自身の Rust/JS コードで実装する
+//! （`docs/policy/intentional-non-adoption.md` §3.25）。同意チェックは SSR 初期状態（未チェック、`CheckedState::Unchecked`）を描画するのみとしつつ、`site/blocks/contact-centered-form.md` が「会社名・電話番号以外は必須」と記載する契約に合わせて
+//! `required: true` を固定指定する（`checkbox::hidden_input` の `required` 属性・`data-required` に反映される）。状態機械は持たない。
 //!
-//! # 同意チェックをネイティブ disabled にする理由（レビュー是正）
+//! # 同意チェックをネイティブ disabled にする理由
 //!
-//! `checkbox::hidden_input` は有効なネイティブ `<input type="checkbox">`
-//! であり、`disabled` を渡さない構成では docs サイトが JS ハイドレーション
-//! を行わなくてもラベルクリック・キーボード操作でブラウザが `checked` を
-//! ネイティブに切り替えてしまう。一方 `control`/`indicator` の見た目
-//! （`data-state="unchecked"`・`hidden`）は SSR 時の `checked` 引数から
-//! 固定生成されるため追従せず、利用者が同意をオンにしてもチェックマークで
-//! 結果を確認できない（「常に未チェックの静的表示」という契約にも反する）。
-//! `contact_split_form_image`（`crates/docs-site/src/blocks/marketing/
-//! contact/contact_split_form_image.rs`）が radio group の同種の問題を
-//! `RadioGroupProps { disabled: true, .. }` で解決した判断を踏襲し、
-//! [`CheckboxProps`] の `disabled: true` を渡してネイティブ `disabled`
-//! 属性でフォーカス・操作を不能にし、状態が二度と変化しないことを構造的に
-//! 保証する（クライアント側の状態配線を追加する代替案・CSS の
-//! `:has(:checked)` による見た目同期案〔`indicator` の `hidden` 属性意味論
-//! を上書きすることになる〕はいずれも採らない。無 JS の静的合成例という
-//! block 全体の設計方針に反するため）。`disabled: true` と `required: true`
-//! は HTML 仕様上両立する（disabled 要素は制約検証の対象外になるだけで
-//! `required` 属性自体は保持され、本 Demo はそもそも `<form>` を持たず
-//! 実行時のネイティブ検証が発生しない）。`disabled_declarations()`（既定
-//! `opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和し、
-//! 通常の checkbox と同じ見た目に保つ（`contact_split_form_image`・
-//! `changelog_accordion` と同型の中和パターン）。
-//!
-//! 文言はすべて架空のもの（実在の人物・企業・PII を含まない）。
+//! `checkbox::hidden_input` は有効なネイティブ `<input type="checkbox">` であり、`disabled` を渡さない構成では docs サイトが JS ハイドレーションを行わなくてもラベルクリック・キーボード操作でブラウザが `checked` をネイティブに切り替えてしまう。
+//! 一方 `control`/`indicator` の見た目（`data-state="unchecked"`・`hidden`）は SSR 時の `checked` 引数から固定生成されるため追従せず、利用者が同意をオンにしてもチェックマークで結果を確認できない（「常に未チェックの静的表示」という契約にも反する）。
+//! `contact_split_form_image`（`crates/docs-site/src/blocks/marketing/contact/contact_split_form_image.rs`）
+//! が radio group の同種の問題を `RadioGroupProps { disabled: true, .. }` で解決した判断を踏襲し、[`CheckboxProps`] の `disabled: true` を渡して
+//! ネイティブ `disabled` 属性でフォーカス・操作を不能にし、状態が二度と変化しないことを構造的に保証する（クライアント側の状態配線を追加する代替案・CSS の `:has(:checked)` による見た目同期案〔`indicator` の `hidden` 属性意味論を上書きすることになる〕は
+//! いずれも採らない。無 JS の静的合成例という block 全体の設計方針に反するため）。`disabled: true` と `required: true` は HTML 仕様上両立する（disabled 要素は制約検証の対象外になるだけで `required` 属性自体は保持され、本 Demo はそもそも `<form>` を持たず実行時のネイティブ検証が発生しない）。
+//! `disabled_declarations()`（既定 `opacity: 0.5` + `cursor: not-allowed`）は [`LAYOUT_CSS`] で中和し、
+//! 通常の checkbox と同じ見た目に保つ（`contact_split_form_image`・`changelog_accordion` と同型の中和パターン）。文言はすべて架空のもの（実在の人物・企業・PII を含まない）。
 //!
 //! # 集約元 3 件の統合
 //!
-//! - R0066（主参照）: タグライン + 見出し + 説明 + 氏名・メール・本文の
-//!   シンプルな中央寄せフォーム構造をベースにする。
-//! - R0440: 同意チェックボックスを取り込む。ただし参照元の「プライバシー
-//!   ポリシーへのリンク」は死にリンクを避けるため出力せず、テキストのみの
-//!   同意文言にする（本節末尾で詳述）。
-//! - R0853: 会社名・電話番号（国番号付き）を含む項目の多い構成と、同意
-//!   トグルの存在を取り込む。トグルは checkbox（[`checkbox::root`]）へ
-//!   置き換える（UI 部品を追加せず既存部品で合成する制約のため）。
+//! R0066（主参照）はタグライン + 見出し + 説明 + 氏名・メール・本文のシンプルな中央寄せフォーム構造をベースにする。R0440 は同意チェックボックスを取り込むが、参照元の「プライバシーポリシーへのリンク」は死にリンクを避けるため出力せず、テキストのみの同意文言にする（下記「プライバシーポリシーへのリンクを出さない判断」節）。
+//! R0853 は会社名・電話番号（国番号付き）を含む項目の多い構成と同意トグルの存在を取り込み、トグルは checkbox（[`checkbox::root`]）へ置き換える（UI 部品を追加せず既存部品で合成する制約のため）。
 //!
 //! # 全幅セルと 2 列グリッド
 //!
-//! [`LAYOUT_CSS`] の `.blocks-contact-centered-form-grid` は
-//! `repeat(2, minmax(0, 1fr))` の 2 列グリッドを敷き、氏・名の 2 フィールド
-//! のみ 1 列ずつ占有する。会社名・メール・電話番号・本文は
-//! `data-blocks-contact-centered-form-wide` を付けた `field::root` に対し
-//! `grid-column: 1 / -1` を適用して全幅にする。`field::root` は
-//! `drop_class_attr` により呼び出し側 `class` を除去するため、CSS フックは
-//! `class` ではなく `data-*` 属性で渡す（次項参照）。狭い画面
-//! （`@media (max-width: 47.99rem)`）ではグリッド自体を 1 列へ戻す。
+//! [`LAYOUT_CSS`] の `.blocks-contact-centered-form-grid` は `repeat(2, minmax(0, 1fr))` の 2 列グリッドを敷き、氏・名の 2 フィールドのみ 1 列ずつ占有する。
+//! 会社名・メール・電話番号・本文は `data-blocks-contact-centered-form-wide` を付けた `field::root` に対し
+//! `grid-column: 1 / -1` を適用して全幅にする。`field::root` は `drop_class_attr` により呼び出し側 `class` を除去するため、CSS フックは `class` ではなく `data-*` 属性で渡す。狭い画面（`@media (max-width: 47.99rem)`）ではグリッド自体を 1 列へ戻す。
 //!
 //! # 電話番号（国番号付き）の横並び表現
 //!
-//! R0853 の「国別の電話番号」要件を、`native_select::native_select`
-//! （国番号、幅固定）+ `input::input`（電話番号本体、残り幅を占有）の横並び
-//! flex（`.blocks-contact-centered-form-phone`）として表現する。`<label
-//! for>` は電話番号入力（[`FieldProps`] のうち電話番号用の id）だけに
-//! 対応付け、国番号 select は `<label>` を持たないため `aria-label="国番号"`
-//! を直接付与する（`FieldIds` を分けずに 2 つの独立した `FieldProps`
-//! （id が異なる）を使うことで、id 衝突・二重 `<label for>` を避ける）。
+//! R0853 の「国別の電話番号」要件を、`native_select::native_select`（国番号、幅固定）+ `input::input`（電話番号本体、残り幅を占有）の横並び flex（`.blocks-contact-centered-form-phone`）として表現する。
+//! `<label for>` は電話番号入力（[`FieldProps`] のうち電話番号用の id）だけに対応付け、国番号 select は `<label>` を持たないため `aria-label="国番号"` を直接付与する（`FieldIds` を分けずに 2 つの独立した `FieldProps`（id が異なる）
+//! を使うことで、id 衝突・二重 `<label for>` を避ける）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `field::root` /
-//! `input::input` / `textarea::textarea` / `native_select::native_select` /
-//! `button::button` / `checkbox::root` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-contact-centered-form-*` 属性で渡す。
-//! 素の `div` には `class` がそのまま効くため、それらは
-//! `.blocks-contact-centered-form-*` クラスセレクタを使う。base 宣言
-//! （詳細度 0,2,0）を上書きする箇所は
-//! `[data-scope=...][data-part=...][data-blocks-contact-centered-form-*]`
-//! （詳細度 0,4,0 以上）まで詳細度を上げて書く
-//! （`changelog_timeline_subscribe` と同型の判断）。
+//! `heading::heading` / `text::text` / `badge::badge` / `field::root` / `input::input` / `textarea::textarea` / `native_select::native_select` / `button::button` /
+//! `checkbox::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-contact-centered-form-*` 属性で渡す。素の `div` には `class` がそのまま効くため `.blocks-contact-centered-form-*` クラスセレクタを使う。base 宣言（詳細度 0,2,0）を上書きする箇所は
+//! `[data-scope=...][data-part=...][data-blocks-contact-centered-form-*]`（詳細度 0,4,0 以上）まで詳細度を上げて書く（`changelog_timeline_subscribe` と同型の判断）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む
-//! （`crate::blocks` 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # 見出しレベル（`H3`）
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! [`HeadingLevel::H3`] にする（`changelog_timeline_subscribe` 等と同型の
-//! 判断）。
+//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは [`HeadingLevel::H3`] にする（`changelog_timeline_subscribe` 等と同型の判断）。
 //!
 //! # プライバシーポリシーへのリンクを出さない判断
 //!
-//! R0440 の同意文言は本来プライバシーポリシーへのリンクを伴うが、`href`
-//! を出力すると遷移先を持たない死にリンクになる（`crate::blocks` の login/
-//! signup 系 block と同じ制約）。本 Demo は同意チェックのラベルを平文の
-//! テキストのみとし、リンクを持たない。
+//! R0440 の同意文言は本来プライバシーポリシーへのリンクを伴うが、`href` を出力すると遷移先を持たない死にリンクになる（`crate::blocks` の login/signup 系 block と同じ制約）。本 Demo は同意チェックのラベルを平文のテキストのみとし、リンクを持たない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -562,7 +501,7 @@ mod tests {
 
     /// 同意チェックがネイティブ `disabled` により操作不能であること、
     /// つまり `checked`/視覚表示が永続的に食い違わないことを固定する
-    /// （codex-review P1 是正、モジュール doc「同意チェックをネイティブ
+    /// （モジュール doc「同意チェックをネイティブ
     /// disabled にする理由」節）。
     #[test]
     fn consent_checkbox_is_natively_disabled() {
@@ -603,8 +542,7 @@ mod tests {
     /// （`data-part="root"`）へ付け違えると、セレクタが要求する
     /// `data-part="textarea"` を持つ要素と一致せず `min-height` が適用
     /// されない配線ミスになるため、単に属性・part の存在を別々に確認する
-    /// だけでなく、同一タグ内での共起を固定する（イシュー #2826 PR #3193
-    /// レビュー指摘）。
+    /// だけでなく、同一タグ内での共起を固定する。
     #[test]
     fn message_hook_attribute_is_on_the_textarea_part_element() {
         let html = render(&demo());

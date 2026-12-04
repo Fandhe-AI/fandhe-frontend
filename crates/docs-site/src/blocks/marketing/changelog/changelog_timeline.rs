@@ -1,98 +1,54 @@
-//! `changelog-timeline` block（イシュー #2820。親トラッキング #2807
-//! 「Blocks マーケティング B」配下、対応表 ID R0043/R0047/R0048/R0041 の
-//! 4 件を構造の参照元とする合成例。中央寄せの見出し + リード文の下に、
-//! リリースを縦のタイムラインで並べる changelog）。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
-//!
-//! **Marketing / Changelog カテゴリで 2 番目の block**（最初は
-//! `changelog_accordion`、`super`（`changelog/mod.rs`）参照）。
+//! `changelog-timeline` block（対応表 ID R0043/R0047/R0048/R0041 の 4 件を構造の参照元とする合成例。中央寄せの見出し + リード文の下にリリースを縦のタイムラインで並べる changelog）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `timeline` / `list` / `image` / `link` の
-//! 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `timeline` / `list` / `image` / `link` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 4 参照 ID の畳み込み方（Demo は 2 インスタンス）
 //!
-//! - **boxed インスタンス**（R0043 が主参照。R0047 は同じ 3 列構造で JS
-//!   駆動のスクロール進捗バーを持つが、無 JS の docs サイトでは再現しない）:
-//!   左列（日付 + version の枠）・中央のコネクタ（indicator + 縦線）・
-//!   右列（本文）の 3 列構成。
-//! - **pill インスタンス**（R0048）: indicator 自体を日付入りのピルに
-//!   した outline 表現。左列を持たず 2 列（indicator | 本文）。
-//! - R0041（version 列 + 変更一覧の 2 列構成）は独立した 3 つ目の Demo
-//!   インスタンスとしては並べない。boxed インスタンスの狭幅表示（下記
-//!   「狭い幅では左列を隠す」節）が「version + 変更一覧が主体の 2 列」に
-//!   収束するため、この構造は狭幅表示と pill インスタンスの組み合わせで
-//!   示す（[`site/blocks/changelog-timeline.md`] の「原案差分メモ」に明記）。
+//! boxed インスタンス（R0043 が主参照。R0047 は同じ 3 列構造で JS 駆動のスクロール進捗バーを持つが、無 JS の docs サイトでは再現しない）は左列（日付 + version の枠）・中央のコネクタ（indicator + 縦線）・右列（本文）の 3 列構成。
+//! pill インスタンス（R0048）は indicator 自体を日付入りのピルにした outline 表現で、左列を持たず 2 列（indicator | 本文）。R0041（version 列 + 変更一覧の 2 列構成）は独立した 3 つ目の Demo にせず、
+//! boxed の狭幅表示（下記「狭い幅では左列を隠す」節）が「version + 変更一覧が主体の 2 列」に収束するため、その構造を狭幅表示と pill インスタンスの組み合わせで示す（[`site/blocks/changelog-timeline.md`] の「原案差分メモ」に明記）。
 //!
 //! # 静的表示（無 JS、架空データ固定）
 //!
-//! [`RELEASES`] は呼び出しごとに同一の `Node` を生成する純関数
-//! （[`demo`]）が参照するだけの固定配列であり、状態機械・フォーム・
-//! データ取得を一切持たない。
+//! [`RELEASES`] は呼び出しごとに同一の `Node` を生成する純関数（[`demo`]）が参照するだけの固定配列であり、状態機械・フォーム・データ取得を一切持たない。
 //!
 //! # タイトルに `timeline::title` ではなく `heading` H4 を使う理由
 //!
-//! [`fandhe_frontend_pre_styled_ui::timeline::title`] は `<span>` を組み立てる
-//! ため、見出し要素（`<h4>`）を内包できない。本 block はリリースタイトルを
-//! 文書構造上の見出しとして扱いたいため、`timeline::title` は使わず
-//! [`fandhe_frontend_pre_styled_ui::heading::heading`]（[`HeadingLevel::H4`]）
-//! を直接 `timeline::content` の子として置く。
+//! [`fandhe_frontend_pre_styled_ui::timeline::title`] は `<span>` を組み立てるため見出し要素（`<h4>`）を内包できない。リリースタイトルは文書構造上の見出しとして扱いたいため、
+//! `timeline::title` は使わず [`fandhe_frontend_pre_styled_ui::heading::heading`]（[`HeadingLevel::H4`]）を `timeline::content` の直接の子として置く。
 //!
 //! # 狭い幅では左列を隠す（`data-blocks-changelog-timeline-inline-meta`）
 //!
-//! boxed インスタンスは広い幅で日付 + version を専用の左列に表示するが、
-//! `@media (max-width: 47.99rem)`（`login_04` 等の前例と同じ閾値、
-//! [`LAYOUT_CSS`] 参照）では左列を `display: none` にし、代わりに本文側
-//! （`data-blocks-changelog-timeline-body`）内に同じ内容を複製した
-//! `data-blocks-changelog-timeline-inline-meta` を表示へ切り替える。DOM 上は
-//! 常に両方が存在するが、どの幅でも常に片方は `display: none` で支援技術
-//! からも隠れるため、重複読み上げは起きない。
+//! boxed インスタンスは広い幅で日付 + version を専用の左列に表示するが、`@media (max-width: 47.99rem)`（`login_04` 等と同じ閾値、[`LAYOUT_CSS`] 参照）では左列を `display: none` にし、
+//! 本文側（`data-blocks-changelog-timeline-body`）内に複製した `data-blocks-changelog-timeline-inline-meta` を表示へ切り替える。DOM 上は両方あるが常に片方は `display: none` で支援技術からも隠れ、重複読み上げは起きない。
 //!
 //! # separator を最後のエントリで省く理由
 //!
-//! [`fandhe_frontend_pre_styled_ui::timeline`] モジュール doc
-//! 「`showLastSeparator` 相当は実装しない」節のとおり、最終 item の
-//! separator 非表示は呼び出し側の構成責務である。本 block も最後の
-//! リリースでは [`timeline::separator`] を connector の子へ含めない。
+//! [`fandhe_frontend_pre_styled_ui::timeline`] モジュール doc「`showLastSeparator` 相当は実装しない」節のとおり、最終 item の separator 非表示は呼び出し側の構成責務である。
+//! 本 block も最後のリリースでは [`timeline::separator`] を connector の子へ含めない。
 //!
 //! # id 属性を出力しない理由
 //!
-//! 2 インスタンス（boxed/pill）を同一ページへ並べるため、`id`/
-//! `aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた
-//! ARIA 参照を生みやすい。本 block はいずれの部品も `id` を要さない
-//! 構成のため一切出力しない（`crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
+//! boxed/pill の 2 インスタンスを同一ページへ並べるため、`id`/`aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた ARIA 参照を生みやすい。いずれの部品も `id` を要さない構成のため一切出力しない
+//! （`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`changelog_
-//! accordion` 等、`crate::blocks` 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`changelog_accordion` 等、`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `timeline::root` /
-//! `list::root` / `image::image` / `link::root` はいずれも `drop_class_attr`
-//! により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
-//! Demo 固有のスタイルフックは `data-blocks-changelog-timeline-*` 属性で
-//! 渡す。`timeline` の非 root パーツ（`item`/`connector`/`separator`/
-//! `indicator`/`content`）は `drop_class_attr` を経由しないため、こちらも
-//! 同じ data-* 属性方式へ統一する（root/非 root で異なる手段を混在させない
-//! ための判断）。素の `div`/`time` には `.blocks-changelog-timeline-*`
-//! クラスセレクタを使う。
+//! `heading::heading` / `text::text` / `badge::badge` / `timeline::root` / `list::root` / `image::image` / `link::root` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-changelog-timeline-*` 属性で渡す。`timeline` の非 root パーツ（`item`/`connector`/`separator`/`indicator`/`content`）は `drop_class_attr` を経由しないが、
+//! root/非 root で異なる手段を混在させないため同じ data-* 属性方式へ統一する。素の `div`/`time` には `.blocks-changelog-timeline-*` クラスセレクタを使う。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・バージョン番号・日付・変更点はすべて架空のもの（実在の
-//! 製品・企業名・PII を含まない）。リンク先は固定の外部リポジトリ URL の
-//! みで、ユーザー入力・動的な値は一切使わない。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。
+//! 文言・バージョン番号・日付・変更点はすべて架空のもの（実在の製品・企業名・PII を含まない）。リンク先は固定の外部リポジトリ URL のみで、ユーザー入力・動的な値は一切使わない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -452,31 +408,22 @@ pub const BLOCK: Block = Block {
     demo,
 };
 
-/// `changelog_timeline` 固有のレイアウト規則（`crate::blocks`
-/// モジュール doc「CSS の置き場」節）。
+/// `changelog_timeline` 固有のレイアウト規則（`crate::blocks` モジュール doc「CSS の置き場」節）。
 ///
 /// # 3 列化（boxed インスタンス限定）
 ///
-/// styled `timeline::item` の既定 recipe は 2 列
-/// （`indicator-size 1fr`、[`timeline`] モジュール doc「variant 3 軸」
-/// 節参照）だが、boxed インスタンスは「日付+version 枠 | connector |
-/// 本文」の 3 列を要件とする。子孫結合子付きセレクタ（詳細度 0,4,0）で
-/// 確実に recipe（0,2,0）へ勝たせる。
+/// styled `timeline::item` の既定 recipe は 2 列（`indicator-size 1fr`、[`timeline`] モジュール doc「variant 3 軸」節参照）だが、
+/// boxed は「日付+version 枠 | connector | 本文」の 3 列を要件とする。子孫結合子付きセレクタ（詳細度 0,4,0）で recipe（0,2,0）に確実に勝たせる。
 ///
 /// # 狭幅（`@media (max-width: 47.99rem)`）
 ///
-/// `login_04` 等の前例と同じ閾値。boxed インスタンスを 2 列（indicator |
-/// 本文）へ戻し、左列（`data-blocks-changelog-timeline-side`）を隠し
-/// 本文内複製（`data-blocks-changelog-timeline-inline-meta`）を表示へ
-/// 切り替える。
+/// `login_04` 等と同じ閾値。boxed を 2 列（indicator | 本文）へ戻し、左列（`data-blocks-changelog-timeline-side`）を隠して
+/// 本文内複製（`data-blocks-changelog-timeline-inline-meta`）を表示する。
 ///
 /// # pill インスタンス（`data-blocks-changelog-timeline-variant="pill"`）
 ///
-/// `item` の `grid-template-columns` を `auto minmax(0, 1fr)` へ上書きし
-/// （既定の `indicator-size 1fr` では固定幅の第 1 トラックへ日付ラベルが
-/// 収まらない）、indicator を「幅・高さ自動 + 横長 padding + 角丸全周」の
-/// ピル形状へ上書きし、日付ラベル用に `white-space: nowrap` と小さめの
-/// font-size を与える。
+/// `item` の `grid-template-columns` を `auto minmax(0, 1fr)` へ上書きし（既定の `indicator-size 1fr` では固定幅の第 1 トラックに日付ラベルが収まらない）、
+/// indicator を幅・高さ自動 + 横長 padding + 角丸全周のピルにし、日付ラベル用に `white-space: nowrap` と小さめの font-size を与える。
 const LAYOUT_CSS: &str = "\
 .blocks-changelog-timeline-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-10);\n  width: 100%;\n}\n\
 .blocks-changelog-timeline-header {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: var(--fandhe-space-2);\n}\n\
@@ -558,7 +505,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

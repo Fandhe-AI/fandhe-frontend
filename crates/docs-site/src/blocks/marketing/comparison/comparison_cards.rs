@@ -1,110 +1,58 @@
-//! `comparison-cards` block（イシュー #2822。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0435/R0436 の 2 件を
-//! 構造の参照元とする合成例。中央寄せの見出し領域の下に、自社製品と
-//! 競合製品のカードを横並びで並べ、機能ごとの可否をアイコンで示す製品
-//! 比較 UI）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `comparison-cards` block（対応表 ID R0435/R0436 の 2 件を構造の参照元とする合成例。中央寄せの見出し領域の下に、自社製品と競合製品のカードを横並びで並べ、機能ごとの可否をアイコンで示す製品比較 UI）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `card` / `list` / `icon` の 6 部品を合成
-//! する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `card` / `list` / `icon` の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 2 参照 ID の畳み込み方（Demo は 2 インスタンス）
 //!
-//! - **2 枚インスタンス**（R0435 が主参照）: 自社カード + 競合 1 社の
-//!   計 2 枚。
-//! - **3 枚インスタンス**（R0436 が主参照）: 自社カード + 競合 2 社の
-//!   計 3 枚（可否パターンを 2 枚インスタンスと変え、比較として読める
-//!   ようにする）。
-//!
-//! `changelog_timeline`/`content_columns_screenshot` と同じく、集約元の
-//! 差分は Demo の縦並記で示す（[`site/blocks/comparison-cards.md`] の
-//! 「原案差分メモ」参照）。
+//! 2 枚インスタンス（R0435 が主参照）は自社カード + 競合 1 社の計 2 枚、3 枚インスタンス（R0436 が主参照）は自社カード + 競合 2 社の計 3 枚（可否パターンを 2 枚インスタンスと変え、比較として読めるようにする）。
+//! `changelog_timeline`/`content_columns_screenshot` と同じく、集約元の差分は Demo の縦並記で示す（[`site/blocks/comparison-cards.md`] の「原案差分メモ」参照）。
 //!
 //! # レイアウトとブレークポイント
 //!
-//! カード列は既定で 1 列（縦積み）とし、[`fandhe_frontend_pre_styled_ui::
-//! recipe::Breakpoint::Md`]（768px = 48rem）以上で 2 枚インスタンスを
-//! 2 列へ、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]
-//! （1024px = 64rem）以上で 3 枚インスタンスを 3 列へ切り替える
-//! mobile-first の `min-width` メディアクエリで書く（`login_04` 等の
-//! 既存 block が使う `max-width: 47.99rem` 形式とは意図的に逆方向にする
-//! 判断。段数が増えるほど広い幅を要求する構造のため「基本 1 列、広がったら
-//! 増やす」の方が素直に書けると判断した。閾値の値〔48rem/64rem〕自体は
-//! テーマ breakpoint トークンと一致させる）。
+//! カード列は既定で 1 列（縦積み）とし、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]（768px = 48rem）以上で 2 枚インスタンスを 2 列へ、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）以上で
+//! 3 枚インスタンスを 3 列へ切り替える mobile-first の `min-width` メディアクエリで書く（`login_04` 等の既存 block が使う `max-width: 47.99rem` 形式とは意図的に逆方向。段数が増えるほど広い幅を要求する構造のため
+//! 「基本 1 列、広がったら増やす」の方が素直に書けると判断した。閾値の値〔48rem/64rem〕自体はテーマ breakpoint トークンと一致させる）。
 //!
 //! # 自社カードの強調
 //!
-//! 自社カードは [`fandhe_frontend_pre_styled_ui::card::CardVariant::
-//! Elevated`] + `data-blocks-comparison-cards-card="highlight"`（
-//! [`LAYOUT_CSS`] が accent 色の 2px 枠を追加）+ 見出し badge
-//! （「おすすめ」）で強調する。競合カードは
-//! [`fandhe_frontend_pre_styled_ui::card::CardVariant::Outline`] + 同属性
-//! `"default"` のみを持つ。
+//! 自社カードは [`fandhe_frontend_pre_styled_ui::card::CardVariant::Elevated`] + `data-blocks-comparison-cards-card="highlight"`（[`LAYOUT_CSS`] が accent 色の 2px 枠を追加）+ 見出し badge（「おすすめ」）で強調する。
+//! 競合カードは [`fandhe_frontend_pre_styled_ui::card::CardVariant::Outline`] + 同属性 `"default"` のみを持つ。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため変種見出しは
-//! [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする
-//! （`content_columns_screenshot` 等と同じ判断）。製品名は [`crate::blocks::
-//! marketing::comparison::comparison_cards`] 内で `card::title`（`<h3>`
-//! 固定）を使わず [`fandhe_frontend_pre_styled_ui::heading::heading`]
-//! （[`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H4`]）を直接
-//! 呼ぶことで、H3 の下の見出しレベルとして正しく 1 段深くする
-//! （`changelog_timeline` が `timeline::title` の代わりに `heading` H4 を
-//! 使う判断と同型）。
+//! ページ側が `## Demo` として `h2` を出すため変種見出しは [`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H3`] にする（`content_columns_screenshot` 等と同じ判断）。
+//! 製品名は `card::title`（`<h3>` 固定）を使わず [`fandhe_frontend_pre_styled_ui::heading::heading`]（[`fandhe_frontend_pre_styled_ui::heading::HeadingLevel::H4`]）を直接呼び、H3 の下の見出しレベルとして正しく 1 段深くする
+//! （`changelog_timeline` が `timeline::title` の代わりに `heading` H4 を使う判断と同型）。
 //!
 //! # 可否アイコンに `list::indicator` を使わない理由（a11y）
 //!
-//! [`fandhe_frontend_pre_styled_ui::list::indicator`] は常に
-//! `aria-hidden="true"` を強制する装飾用パーツであり、中に可否アイコンを
-//! 入れるとその情報がスクリーンリーダーに一切伝わらない（可否は本 block の
-//! 中核情報であり装飾ではない）。そのため可否アイコンは `list::item` の
-//! 直下に置き、[`fandhe_frontend_pre_styled_ui::icon::IconProps::label`]
-//! （`Some("含まれる")`/`Some("含まれない")`）を指定して `role="img"` +
-//! `aria-label` による意味のある代替テキストを付与する
-//! （`bento_asymmetric_rows::feature_icon` の自作アイコンと同じ着想だが、
-//! 本 block は装飾ではなく情報を運ぶため `label` を `None` にしない点が
-//! 異なる）。
+//! [`fandhe_frontend_pre_styled_ui::list::indicator`] は常に `aria-hidden="true"` を強制する装飾用パーツであり、中に可否アイコンを入れるとその情報（本 block の中核）がスクリーンリーダーに一切伝わらない。
+//! そのため可否アイコンは `list::item` の直下に置き、[`fandhe_frontend_pre_styled_ui::icon::IconProps::label`]（`Some("含まれる")`/`Some("含まれない")`）を指定して `role="img"` + `aria-label` による意味のある代替テキストを付与する
+//! （`bento_asymmetric_rows::feature_icon` の自作アイコンと同じ着想だが、本 block は装飾ではなく情報を運ぶため `label` を `None` にしない点が異なる）。
 //!
 //! # `id`/`aria-labelledby` を出力しない理由
 //!
-//! 2 インスタンス（2 枚/3 枚）を同一ページへ並記するため、`id`/
-//! `aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた
-//! ARIA 参照を生みやすい。本 block はいずれの部品も `id` を要さない構成
-//! のため一切出力しない（`changelog_timeline` と同じ判断、
-//! `crates/docs-site/tests/blocks_contract.rs::
-//! demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
+//! 2 インスタンスを同一ページへ並記するため、`id`/`aria-controls`/`aria-labelledby` を出力すると id 重複や宙に浮いた ARIA 参照を生みやすい。いずれの部品も `id` を要さない構成のため一切出力しない
+//! （`changelog_timeline` と同じ判断、`blocks_contract.rs::demo_output_has_no_dangling_aria_references_or_duplicate_ids` の対象）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `card::root` /
-//! `list::root` / `icon::icon` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-comparison-cards-*` 属性で渡す。
-//! `card::header`/`card::body`/`list::item` は `drop_class_attr` を経由
-//! しないため `class` がそのまま効くが、他 block と同じく名前空間分離の
-//! ため `.blocks-comparison-cards-*` クラスを使う。ルート class
-//! （`blocks-comparison-cards-layout`）は [`Block::demo_class`]
-//! （`blocks-comparison-cards`）とは意図的に別名にする（`blog_list_image`
-//! 等と同じ Bugbot 教訓の回避）。
+//! `heading::heading` / `text::text` / `badge::badge` / `card::root` / `list::root` / `icon::icon` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-comparison-cards-*` 属性で渡す。`card::header`/`card::body`/`list::item` は `drop_class_attr` を経由しないため `class` がそのまま効くが、
+//! 他 block と同じく名前空間分離のため `.blocks-comparison-cards-*` クラスを使う。
+//! ルート class（`blocks-comparison-cards-layout`）は [`Block::demo_class`]（`blocks-comparison-cards`）とは意図的に別名にする。
+//! 同名にすると `crate::blocks::insert_generated_sections` が付与する Demo ラッパー（子要素 1 個の `div`）にもグリッド class が当たり、ラッパー自身がグリッドの 1 トラックへ押し込まれて残りが空白になる（`cta_feature_links` と同じ理由）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。製品名・機能名・説明はすべて架空のもの（実在の企業名・
-//! サービス名・PII を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。製品名・機能名・説明はすべて架空のもの（実在の企業名・サービス名・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -640,7 +588,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（`blog_list_image` 等と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

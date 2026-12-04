@@ -1,92 +1,56 @@
-//! `changelog-stacked-list` block（イシュー #2819。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0045（下線区切りの
-//! 縦積み changelog）を主参照、R0044（カード + 全面リンク化）を副参照と
-//! する合成例。取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `changelog-stacked-list` block（対応表 ID R0045（下線区切りの縦積み changelog）を主参照、R0044（カード + 全面リンク化）を副参照とする合成例）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `card` / `list` / `link-overlay` /
-//! `separator` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `card` / `list` / `link-overlay` / `separator` の 7 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # 2 つの表示例を並べる理由
 //!
-//! Issue が要求する区切り方（罫線区切り／カード化）は互いに排他な選択肢
-//! だが、`card`・`link-overlay` を Demo 上に実際に出力する契約
-//! （`blocks_contract.rs` の「使用部品と一致」検証）を満たすため、主参照
-//! （R0045: 罫線区切り、`.blocks-changelog-stacked-list-rows`）と副参照
-//! （R0044: カード + 全面リンク、`.blocks-changelog-stacked-list-cards`）の
-//! 両方を同一データから並べて示す。カード版は変更点リストと「最新」badge
-//! を省く（原稿「原案差分メモ」参照）。
+//! 罫線区切りとカード化は互いに排他な選択肢だが、`card`・`link-overlay` を Demo 上に実際に出力する契約（`blocks_contract.rs` の「使用部品と一致」検証）を満たすため、
+//! 主参照（R0045: 罫線区切り、`.blocks-changelog-stacked-list-rows`）と副参照（R0044: カード + 全面リンク、`.blocks-changelog-stacked-list-cards`）の両方を同一データから並べる。
+//! カード版は変更点リストと「最新」badge を省く（原稿「原案差分メモ」参照）。
 //!
 //! # 狭い幅でも日付を折り返さない（CSS）
 //!
-//! `.blocks-changelog-stacked-list-title-row` を `flex` + `justify-content:
-//! space-between` にし、タイトル側（`[data-blocks-changelog-stacked-list-
-//! title]`）へ `flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;`、
-//! 日付側（`.blocks-changelog-stacked-list-date`）へ `flex-shrink: 0;
-//! white-space: nowrap;` を与える。幅が縮んでもタイトル側が折り返し・
-//! 縮小し、日付は 1 行のまま右端に留まる。
+//! `.blocks-changelog-stacked-list-title-row` を `flex` + `justify-content: space-between` にし、タイトル側（`[data-blocks-changelog-stacked-list-title]`）へ
+//! `flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;`、日付側（`.blocks-changelog-stacked-list-date`）へ `flex-shrink: 0; white-space: nowrap;` を与える。幅が縮んでもタイトル側が折り返し・縮小し、日付は 1 行のまま右端に留まる。
 //!
 //! # `link_overlay` の配置（`card::root` の直接の子）
 //!
-//! `link_overlay::root` の `border-radius: inherit` は 1 段先の親要素の
-//! 計算値しか継承できないため、`card::root` の**直接の子**として置く
-//! （`blog_list_image` 等の先例と同じ 2 段連鎖の判断軸）。
+//! `link_overlay::root` の `border-radius: inherit` は 1 段先の親要素の計算値しか継承できないため、`card::root` の**直接の子**として置く（`blog_list_image` 等の先例と同じ 2 段連鎖の判断軸）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（styled パート関数）と
-//! `fandhe_frontend_core::text`（テキストノード生成関数）が同名のため、
-//! styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block
-//! と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # `<time datetime>` と表示日付の一致
 //!
-//! 各リリースは機械可読な ISO 8601 日付（`datetime` 属性）と表示用の
-//! 日本語表記を別々のフィールドとして持つが、常に同じ日を指す値を組に
-//! する（`blog_list_image` と同じ不変条件）。
+//! 各リリースは機械可読な ISO 8601 日付（`datetime` 属性）と表示用の日本語表記を別フィールドとして持つが、常に同じ日を指す値を組にする（`blog_list_image` と同じ不変条件）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `card::root` /
-//! `list::root` / `separator::separator` / `link_overlay::root` はいずれも
-//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する
-//! 契約を持つため、Demo 固有のスタイルフックは
-//! `data-blocks-changelog-stacked-list-*` 属性で渡す。素の `div`/`article`/
-//! `time` には `class` がそのまま効くため、それらは
-//! `.blocks-changelog-stacked-list-*` クラスセレクタを使う。`card::body`
-//! （variant を持たないパート）にも `class` がそのまま効く。
+//! `heading::heading` / `text::text` / `badge::badge` / `card::root` / `list::root` / `separator::separator` / `link_overlay::root` はいずれも `drop_class_attr` により呼び出し側
+//! `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-changelog-stacked-list-*` 属性で渡す。素の `div`/`article`/`time` には `class` がそのまま効くため `.blocks-changelog-stacked-list-*` クラスセレクタを使う。
+//! `card::body`（variant を持たないパート）にも `class` がそのまま効く。
 //!
 //! # 見出しレベルに `H3`/`H4` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは
-//! `HeadingLevel::H3`、リリースタイトルは `HeadingLevel::H4` にする
-//! （`blog_list_image` と同じ判断）。
+//! ページ側が `## Demo` として `h2` を出すため、セクション見出しは `HeadingLevel::H3`、リリースタイトルは `HeadingLevel::H4` にする（`blog_list_image` と同じ判断）。
 //!
 //! # `href="#"` を使わない・`base_path` を受け取れない制約
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節と同じ判断軸で、
-//! [`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない。
-//! `linkcheck::check_links` は外部リンクを検証対象外とするため、リンク先は
-//! すべて [`REPO`]（実在する GitHub リポジトリへの外部絶対 URL）に固定
-//! する（`blog_list_image` と同じ先例判断）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節と同じ判断軸で、[`Block::demo`] は `fn() -> Node` のため `base_path` を受け取れない。`linkcheck::check_links` は外部リンクを検証対象外とするため、
+//! リンク先はすべて [`REPO`]（実在する GitHub リポジトリへの外部絶対 URL）に固定する（`blog_list_image` と同じ先例判断）。
 //!
 //! # id を出力しない
 //!
-//! 全 block を横断する契約テスト（`demo_output_has_no_dangling_aria_
-//! references_or_duplicate_ids`）が id の重複を検知するため、id は出力
-//! しない。カード版のアクセシブルな名前は `overlay` の `aria-label` で
-//! 付ける。
+//! 全 block を横断する契約テスト（`demo_output_has_no_dangling_aria_references_or_duplicate_ids`）が id の重複を検知するため、id は出力しない。カード版のアクセシブルな名前は `overlay` の `aria-label` で付ける。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言・バージョン番号・日付はすべて架空のもの（実企業名・実
-//! クレデンシャル・PII を含まない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。文言・バージョン番号・日付はすべて架空のもの（実企業名・実クレデンシャル・PII を含まない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -464,7 +428,7 @@ mod tests {
     }
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
-    /// 実際に現れること（`blog_list_image` 等と同じ Bugbot 教訓の固定）。
+    /// 実際に現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

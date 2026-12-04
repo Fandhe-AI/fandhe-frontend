@@ -1,141 +1,72 @@
-//! `comparison-split-table` block（イシュー #2824。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0437（1 件）を構造の
-//! 参照元とする合成例。見出しブロックの下に自社/他社を比べる表を続ける
-//! 構成ではなく、**左に見出しブロック（タグライン・見出し・説明・
-//! アクション）・右に比較表**を並べる「見出し左 + 比較表右」レイアウト）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
-//!
-//! **Marketing / Comparison カテゴリで 3 番目の block**（`super`
-//! （`comparison/mod.rs`）参照）。
+//! `comparison-split-table` block（対応表 ID R0437（1 件）を構造の参照元とする合成例。見出しブロックの下に自社/他社を比べる表を続ける構成ではなく、**左に見出しブロック（タグライン・見出し・説明・アクション）・右に比較表**を並べる
+//! 「見出し左 + 比較表右」レイアウト）。取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `badge` / `button` / `table` / `icon` の 6 部品を
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `badge` / `button` / `table` / `icon` の 6 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウト構造（`## Demo` 見出しに続く 1 インスタンス）
 //!
-//! 既定（狭い幅）は縦積みで、上から「見出しブロック（タグライン `badge` +
-//! セクション見出し `heading H3` + リード文 `text` + アクション `button` ×
-//! 2）」→「比較表（`table::scroll_area` で包んだ `table::root`）」の順に
-//! 並べる。`>= 64rem`（lg）で 2 カラム grid（左: 見出しブロック / 右: 比較
-//! 表）へ切り替える（下記「レスポンシブ」節参照）。
+//! 既定（狭い幅）は縦積みで、上から「見出しブロック（タグライン `badge` + セクション見出し `heading H3` + リード文 `text` + アクション `button` × 2）」→「比較表（`table::scroll_area` で包んだ `table::root`）」の順に並べる。
+//! `>= 64rem`（lg）で 2 カラム grid（左: 見出しブロック / 右: 比較表）へ切り替える（下記「レスポンシブ」節参照）。
 //!
-//! 比較表は列見出しを「機能」「自社」「他社」の 3 列とし、本文行は
-//! [`ROWS`] の件数だけ並べる。各セルは [`CellValue::Yes`]/[`CellValue::No`]
-//! （自作の幾何アイコン + アクセシブルネーム）と [`CellValue::Text`]
-//! （テキスト値）が混在する。機能名セルには機能名の下に補足説明を常時
-//! 表示する（下記「補足説明の表示方法」節参照）。
+//! 比較表は列見出しを「機能」「自社」「他社」の 3 列とし、本文行は [`ROWS`] の件数だけ並べる。各セルは [`CellValue::Yes`]/[`CellValue::No`]（自作の幾何アイコン + アクセシブルネーム）と [`CellValue::Text`]（テキスト値）が混在する。
+//! 機能名セルには機能名の下に補足説明を常時表示する（下記「補足説明の表示方法」節参照）。
 //!
 //! # レスポンシブ（`LAYOUT_CSS` 参照）
 //!
-//! 既定は 1 カラム grid（縦積み）。`>= 64rem`（lg）で 2 カラム grid
-//! （左: 見出しブロック `minmax(0, 1fr)` / 右: 比較表 `minmax(0, 1.5fr)`）
-//! へ切り替える。ブレークポイントのリテラル rem 値は
-//! [`fandhe_frontend_pre_styled_ui`] の `Breakpoint`（lg=1024px）に合わせて
-//! いる（`@media` 内ではトークン変数を使えないため）。狭い幅では比較表を
-//! [`fandhe_frontend_pre_styled_ui::table::scroll_area`] で包み、`min-width`
-//! を明示した `table::root` を横スクロールさせる（`.blocks-demo` 自身の
-//! `overflow-x` には頼らない）。
+//! 既定は 1 カラム grid（縦積み）。`>= 64rem`（lg）で 2 カラム grid（左: 見出しブロック `minmax(0, 1fr)` / 右: 比較表 `minmax(0, 1.5fr)`）へ切り替える。
+//! ブレークポイントのリテラル rem 値は [`fandhe_frontend_pre_styled_ui`] の `Breakpoint`（lg=1024px）に合わせている
+//! （`@media` 内ではトークン変数を使えないため）。狭い幅では比較表を [`fandhe_frontend_pre_styled_ui::table::scroll_area`] で包み、`min-width` を明示した `table::root` を横スクロールさせる（`.blocks-demo` 自身の `overflow-x` には頼らない）。
 //!
 //! # 補足説明の表示方法（参照元との意図的な差分）
 //!
-//! 参照元は機能名の隣に情報アイコン + ツールチップで補足説明を出すが、
-//! docs サイトは無 JS のためホバー起動のツールチップを実装できない
-//! （`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ無 JS
-//! 制約）。本 block では補足説明を機能名セル内の常時表示テキスト
-//! （[`styled_text::text`]、[`TextVariant::Muted`] + [`TextSize::Sm`]）へ
-//! 置き換える。
+//! 参照元は機能名の隣に情報アイコン + ツールチップで補足説明を出すが、docs サイトは無 JS のためホバー起動のツールチップを実装できない（`crate::blocks` モジュール doc「`<form>` を使わない」節と同じ無 JS 制約）。
+//! 本 block では補足説明を機能名セル内の常時表示テキスト（[`styled_text::text`]、[`TextVariant::Muted`] + [`TextSize::Sm`]）へ置き換える。
 //!
 //! # アイコンは独自の抽象図形のみ・アクセシブルネームを持つ
 //!
-//! 参照元の SVG path 文字列は一切コピーしない。[`icon_check`]/
-//! [`icon_cross`] は `comparison_feature_rows::glyph_circle` 等と同型の
-//! 判断で、単純なチェックマーク・バツ印を自前の `d`（`fill="none"` +
-//! `stroke="currentColor"`）で描く。色だけで対応/非対応を区別しない
-//! （WCAG 1.4.1）ため、形も変えたうえで [`IconProps::label`] へ
-//! `Some("対応")`/`Some("非対応")` を渡し `role="img"` + `aria-label` を
-//! 付与する（`icon::icon` の契約、[`crate::blocks::icon`] ではなく
-//! [`fandhe_frontend_pre_styled_ui::icon`] を直接使う）。強調色は
-//! [`props::Primary`] のような部品固有の新型を新設せず、CSS フック
-//! （[`YES_ATTR`]/[`NO_ATTR`]）で `--fandhe-color-*` トークンを塗り分ける。
-//! `icon::icon` は呼び出し側 `attrs` の `class` を `drop_class_attr` で
-//! 黙って除去する契約（下記「CSS フックの選び方」節参照）のため、フックは
-//! `class` ではなく `data-*` 属性で渡す（`class` で渡すとスタイルが一切
-//! 適用されない）。
-//!
-//! 塗り分けの色トークンは `--fandhe-color-accent-fg`（アクセント色の
-//! 背景に載せるコントラスト色）ではなく `--fandhe-color-accent`
-//! （`crate::theme` の `LARGE_TEXT_UI_PAIRS` で `bg`/`bg-muted` 背景上の
-//! 大字・UI 要素として WCAG 3:1 を満たすと検証済みのトークン）を使う。
-//! 通常のセル背景（`bg`/`bg-muted`）の上に直接アイコンを描くため、
-//! `accent-fg` を使うと両テーマでチェックマークが背景と同化して見えなく
-//! なる（`docs/design/color-token-system.md` 参照）。
+//! 参照元の SVG path 文字列は一切コピーしない。[`icon_check`]/[`icon_cross`] は `comparison_feature_rows::glyph_circle` 等と同型の判断で、単純なチェックマーク・バツ印を自前の `d`（`fill="none"` + `stroke="currentColor"`）で描く。
+//! 色だけで対応/非対応を区別しない（WCAG 1.4.1）ため、形も変えたうえで [`IconProps::label`] へ `Some("対応")`/`Some("非対応")` を渡し `role="img"` + `aria-label` を付与する（`icon::icon` の契約、
+//! [`crate::blocks::icon`] ではなく [`fandhe_frontend_pre_styled_ui::icon`] を直接使う）。
+//! 強調色は [`props::Primary`] のような部品固有の新型を新設せず、CSS フック（[`YES_ATTR`]/[`NO_ATTR`]）で `--fandhe-color-*` トークンを塗り分ける。`icon::icon` は `class` を `drop_class_attr` で黙って除去するため、
+//! フックは `class` ではなく `data-*` 属性で渡す。
+//! 塗り分けの色トークンは `--fandhe-color-accent-fg` ではなく `--fandhe-color-accent`（`crate::theme` の `LARGE_TEXT_UI_PAIRS` で `bg`/`bg-muted` 背景上の大字・UI 要素として WCAG 3:1 を満たすと検証済み）を使う。通常のセル背景の上に直接描くため、
+//! `accent-fg` では両テーマでチェックマークが背景と同化する（`docs/design/color-token-system.md` 参照）。
 //!
 //! # 自社・他社ラベルは `badge` で表す
 //!
-//! 列見出し（自社/他社）は [`fandhe_frontend_pre_styled_ui::badge::badge`]
-//! で表現し、`props.rs` へ新型を追加しない。自社側は
-//! [`BadgeVariant::Solid`] + [`ColorPalette::Accent`]（強調）、他社側は
-//! [`BadgeVariant::Outline`] + [`ColorPalette::Neutral`]（中立）で視覚的に
-//! 区別する（`comparison_feature_rows` と同じ判断）。実在の企業名・製品名・
-//! 競合名は使わず、中立的な「自社」「他社」ラベルに固定する。
+//! 列見出し（自社/他社）は [`fandhe_frontend_pre_styled_ui::badge::badge`] で表現し、`props.rs` へ新型を追加しない。自社側は [`BadgeVariant::Solid`] + [`ColorPalette::Accent`]（強調）、
+//! 他社側は [`BadgeVariant::Outline`] + [`ColorPalette::Neutral`]（中立）で視覚的に区別する
+//! （`comparison_feature_rows` と同じ判断）。実在の企業名・製品名・競合名は使わず、中立的な「自社」「他社」ラベルに固定する。
 //!
 //! # `table` の合成方法
 //!
-//! [`fandhe_frontend_pre_styled_ui::table`] はコンビニ関数を提供せず各
-//! パーツを個別に呼び出す契約（`crate::table` モジュール doc「コンビニ
-//! 関数」節参照）のため、`root`/`header`/`body`/`row`/`column_header`/
-//! `cell`/`scroll_area` を個別に組み立てる。列見出し・セル整列には
-//! `data-align`（`table` モジュール doc「`data-align` セル整列」節の共有
-//! 語彙）を使い、自社/他社列を `center` 揃えにする。
+//! [`fandhe_frontend_pre_styled_ui::table`] はコンビニ関数を提供せず各パーツを個別に呼び出す契約（`crate::table` モジュール doc「コンビニ関数」節参照）のため、`root`/`header`/`body`/`row`/`column_header`/`cell`/`scroll_area` を個別に組み立てる。
+//! 列見出し・セル整列には `data-align`（`table` モジュール doc「`data-align` セル整列」節の共有語彙）を使い、自社/他社列を `center` 揃えにする。
 //!
-//! 行見出し（`th scope="row"`）に対応するパーツは `table` に存在しないが、
-//! `crate::table` モジュール doc の CSS 出力契約（`[data-scope="table"]
-//! [data-part="<slot>"]` はタグ名に依存しない属性セレクタ、同モジュール
-//! doc「セキュリティ不変条件」節近傍の recipe 実装参照）により、`cell`
-//! スロットのスタイルは要素のタグ名を問わず適用される。この性質を使い、
-//! 機能名セルは `table::cell`（`<td>`）を呼ぶ代わりに
-//! [`fandhe_frontend_core::el`] で直接 `<th scope="row"
-//! data-scope="table" data-part="cell">` を組み立て（[`feature_cell`]
-//! 参照）、`cell` と同一の見た目を保ったままスクリーンリーダーが値セルを
-//! 対応する機能名へ関連付けられるようにする（`pre-styled-ui` 側へ新規
-//! パーツを追加せずに済む、本 block 側の安全なノード API 構築による対応）。
+//! 行見出し（`th scope="row"`）に対応するパーツは `table` に存在しないが、`crate::table` モジュール doc の CSS 出力契約（`[data-scope="table"][data-part="<slot>"]` はタグ名に依存しない属性セレクタ）により、`cell` スロットのスタイルは要素のタグ名を問わず適用される。
+//! この性質を使い、機能名セルは `table::cell`（`<td>`）を呼ぶ代わりに [`fandhe_frontend_core::el`] で直接 `<th scope="row" data-scope="table" data-part="cell">` を組み立て（[`feature_cell`] 参照）、`cell` と同一の見た目を保ったまま
+//! スクリーンリーダーが値セルを対応する機能名へ関連付けられるようにする（`pre-styled-ui` 側へ新規パーツを追加せずに済む、本 block 側の安全なノード API 構築による対応）。
 //!
 //! # `id` 属性を出力しない理由
 //!
-//! `id`/`aria-labelledby` を持つ部品を使わないため、宙に浮いた ARIA 参照や
-//! id 重複を防ぐための出力自体を行わない（`comparison_feature_rows` と
-//! 同じ判断）。横スクロール枠のキーボード到達可能性は
-//! `role="region"` + `aria-label` + `tabindex="0"`（[`scroll_area`] の
-//! `attrs` 経由）で確保し、id 参照を経由しない。
+//! `id`/`aria-labelledby` を持つ部品を使わないため、宙に浮いた ARIA 参照や id 重複を防ぐための出力自体を行わない（`comparison_feature_rows` と同じ判断）。
+//! 横スクロール枠のキーボード到達可能性は `role="region"` + `aria-label` + `tabindex="0"`（[`scroll_area`] の `attrs` 経由）で確保し、id 参照を経由しない。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
-//! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む
-//! （`comparison_feature_rows` と同じ回避方法）。
+//! core の `text`（テキストノード生成）と styled の `text::text`（`<p>`）が同名のため、styled 側を `styled_text` として取り込む（`comparison_feature_rows` と同じ回避方法）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `badge::badge` / `button::button` /
-//! `table::root` / `icon::icon` はいずれも `drop_class_attr` により
-//! 呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、Demo
-//! 固有のスタイルフックは `data-blocks-comparison-split-table-*` 属性で
-//! 渡す。素の `div` には `.blocks-comparison-split-table-*` クラス
-//! セレクタを使う。
+//! `heading::heading` / `text::text` / `badge::badge` / `button::button` / `table::root` / `icon::icon` はいずれも `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-comparison-split-table-*` 属性で渡す。素の `div` には `.blocks-comparison-split-table-*` クラスセレクタを使う。
 //!
 //! # `<form>` を持たない・送信先を持たないボタン
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo は
-//! フォーム・状態機械を持たない静的な合成例である。2 個の `button` は
-//! いずれも既定の `type="button"` のまま用い、送信先・クリック配線を
-//! 持たない。文言はすべて架空のもの（実在の製品・企業名・PII を含まない）
-//! である。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。2 個の `button` はいずれも既定の `type="button"` のまま用い、送信先・クリック配線を持たない。
+//! 文言はすべて架空のもの（実在の製品・企業名・PII を含まない）である。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

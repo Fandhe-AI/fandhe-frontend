@@ -1,100 +1,56 @@
-//! `contact-form-testimonial` block（イシュー #2828。親トラッキング #2730
-//! 「Blocks 目的別パーツ拡充ツリー」配下、区分は marketing、カテゴリは
-//! Contact）。問い合わせフォームの列と推薦文の列を横に
-//! 並べる 2 列コンテンツの合成例（対応表 ID R0858 の 1 件のみを参照元と
-//! する。取得手段・ファイル名・内部コンポーネント識別子は記載しない、
-//! `docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `contact-form-testimonial` block（区分は marketing、カテゴリは Contact）。問い合わせフォームの列と推薦文の列を横に並べる 2 列コンテンツの合成例（対応表 ID R0858 の 1 件のみを参照元とする。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない、`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `field` / `input` / `textarea` / `button` /
-//! `blockquote` / `image` / `icon` の 9 部品を合成する（[`BLOCK`] の
-//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。
+//! `heading` / `text` / `field` / `input` / `textarea` / `button` / `blockquote` / `image` / `icon` の 9 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、`blocks_nav.rs`/`blocks_contract.rs` が検証する）。
 //!
 //! # レイアウトとブレークポイント
 //!
-//! `>= 64rem` でフォーム列と推薦文列の 2 列、`< 64rem` でフォーム →
-//! 推薦文の順の 1 列にする。DOM 順は両形とも「フォーム → 推薦文」であり、
-//! 1 列表示時の読み順は DOM 順とそのまま一致する（`order` プロパティは
-//! 使わない）。テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できないため（CSS custom property は宣言側でのみ有効）、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
-//! （`content_with_testimonial` と同じ判断）。ルート grid の class
-//! （`blocks-contact-form-testimonial-layout`）は [`Block::demo_class`]
-//! （`blocks-contact-form-testimonial`）とは意図的に別名にする
-//! （`content_columns_screenshot`/`content_with_testimonial` と同じ
-//! Bugbot 教訓の回避）。
+//! `>= 64rem` でフォーム列と推薦文列の 2 列、`< 64rem` でフォーム → 推薦文の順の 1 列にする。DOM 順は両形とも「フォーム → 推薦文」であり、1 列表示時の読み順は DOM 順とそのまま一致する（`order` プロパティは使わない）。
+//! テーマの breakpoint トークンは `@media` 条件式の中では解決できないため（CSS custom property は宣言側でのみ有効）、[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする
+//! （`content_with_testimonial` と同じ判断）。ルート grid の class（`blocks-contact-form-testimonial-layout`）は [`Block::demo_class`]（`blocks-contact-form-testimonial`）とは意図的に別名にする。
+//! 同名にすると `crate::blocks::insert_generated_sections` が付与する Demo ラッパー（子要素 1 個の `div`）にもグリッド class が当たり、ラッパー自身がグリッドの 1 トラックへ押し込まれて残りが空白になる（`cta_feature_links` と同じ理由）。
 //!
-//! 入力欄グリッド（`.fields`）は `>= 48rem`（
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]）で 2 列に
-//! なる。名・姓の 2 欄は横に並び、それ以外（予算・Web サイト）も同じ
-//! 2 列グリッドへ自然に収まる。本文欄（`textarea`）と送信ボタンのみ
-//! `data-blocks-contact-form-testimonial-field-wide` を付与して 2 列へ
-//! またがらせる（全幅）。
+//! 入力欄グリッド（`.fields`）は `>= 48rem`（[`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Md`]）で 2 列になる。名・姓の 2 欄は横に並び、それ以外（予算・Web サイト）も同じ 2 列グリッドへ自然に収まる。
+//! 本文欄（`textarea`）と送信ボタンのみ `data-blocks-contact-form-testimonial-field-wide` を付与して 2 列へまたがらせる（全幅）。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
-//! `heading::heading` / `text::text` / `field::root` / `input::input` /
-//! `textarea::textarea` / `button::button` / `blockquote::root` /
-//! `image::image` / `icon` はいずれも `drop_class_attr` により呼び出し側
-//! `attrs` の `class` を黙って除去する契約を持つため、Demo 固有のスタイル
-//! フックは `data-blocks-contact-form-testimonial-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`・
-//! `blockquote::content`/`caption` には `class` がそのまま効くため、それら
-//! は `.blocks-contact-form-testimonial-*` クラスセレクタを使う。
+//! `heading::heading` / `text::text` / `field::root` / `input::input` / `textarea::textarea` / `button::button` / `blockquote::root` / `image::image` / `icon` はいずれも
+//! `drop_class_attr` により呼び出し側 `attrs` の `class` を黙って除去する契約を持つため、
+//! Demo 固有のスタイルフックは `data-blocks-contact-form-testimonial-*` 属性で渡し、[`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div`・`blockquote::content`/`caption` には `class` がそのまま効くため、
+//! それらは `.blocks-contact-form-testimonial-*` クラスセレクタを使う。
 //!
 //! # 詳細度の罠（recipe への勝ち方）
 //!
-//! 部品 recipe（詳細度 (0,2,0)）に確実に勝つため、上書きは
-//! `[data-scope="…"][data-part="…"][data-blocks-contact-form-testimonial-*]`
-//! の 3 セレクタ構成（詳細度 (0,3,0)）で行う
-//! （`content_with_testimonial` と同型の判断）。
+//! 部品 recipe（詳細度 (0,2,0)）に確実に勝つため、上書きは `[data-scope="…"][data-part="…"][data-blocks-contact-form-testimonial-*]` の 3 セレクタ構成（詳細度 (0,3,0)）で行う（`content_with_testimonial` と同型の判断）。
 //!
 //! # 見出しレベルに `H3` を使う理由
 //!
-//! ページ側が `## Demo` として `h2` を出すため、見出しは
-//! `HeadingLevel::H3` にする（他 block と同じ判断）。
+//! ページ側が `## Demo` として `h2` を出すため、見出しは `HeadingLevel::H3` にする（他 block と同じ判断）。
 //!
 //! # `text` の名前衝突
 //!
-//! `fandhe_frontend_pre_styled_ui::text::text` と
-//! `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text`
-//! として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
+//! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text` が同名のため、styled 側を `styled_text` として取り込む（`crate::blocks` 内の他 block と同じ回避方法）。
 //!
 //! # `<form>` を持たない・データ取得/送信を行わない
 //!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を
-//! 含まない）。送信ボタンは `button::button` の既定 `type="button"` の
-//! まま使い、暗黙の submit は起きない。同意文はプレーンテキストのみで
-//! リンクにしない（`href="#"` は `linkcheck::check_links` が broken として
-//! 検知するため使わない。`link` 部品も使用部品一覧に含まれない）。
+//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例である。文言はすべて架空のもの（実企業名・実クレデンシャル・PII を含まない）。
+//! 送信ボタンは `button::button` の既定 `type="button"` のまま使い、暗黙の submit は起きない。同意文はプレーンテキストのみでリンクにしない（`href="#"` は `linkcheck::check_links` が broken として検知するため使わない。`link` 部品も使用部品一覧に含まれない）。
 //!
 //! # ロゴ相当のマーク
 //!
-//! 実在ブランドのロゴ・商標を模した SVG は持ち込まず、抽象的な六角形の
-//! 幾何図形を [`icon`] で描く（`login_04::geo_icon` と同型の判断）。
+//! 実在ブランドのロゴ・商標を模した SVG は持ち込まず、抽象的な六角形の幾何図形を [`icon`] で描く（`login_04::geo_icon` と同型の判断）。
 //!
 //! # 写真
 //!
-//! [`crate::blocks::dummy_assets::AVATAR_SRC`]（人物アバター、ビルド時
-//! 生成のモノトーン SVG）を使い、`alt=""`（装飾扱い）で出力する。隣接する
-//! 氏名テキストが同じ情報を伝えるため、代替テキストの重複を避ける。
+//! [`crate::blocks::dummy_assets::AVATAR_SRC`]（人物アバター、ビルド時生成のモノトーン SVG）を使い、`alt=""`（装飾扱い）で出力する。隣接する氏名テキストが同じ情報を伝えるため、代替テキストの重複を避ける。
 //!
-//! # 原案との差分（対応表 ID R0858 からの差分、ライセンス上の理由に加え
-//! 独自の判断も含む）
+//! # 原案との差分（対応表 ID R0858 からの差分、ライセンス上の理由に加え独自の判断も含む）
 //!
-//! - 背景装飾（グリッド模様等の装飾レイヤ）は持ち込まない。
-//! - 同意文はリンクにしない（プレーンテキストのみ）。
-//! - ロゴは抽象的な `icon` で置き換える。
-//! - 写真は共通のダミー素材（[`crate::blocks::dummy_assets::AVATAR_SRC`]）
-//!   を使う。
-//! - 配色・文言は既存のトーンに揃えた。
-//! - `<form>` を出力しない。
+//! 背景装飾（グリッド模様等の装飾レイヤ）は持ち込まない。同意文はリンクにしない（プレーンテキストのみ）。ロゴは抽象的な `icon` で置き換える。写真は共通のダミー素材（[`crate::blocks::dummy_assets::AVATAR_SRC`]）を使う。
+//! 配色・文言は既存のトーンに揃えた。`<form>` を出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -482,7 +438,7 @@ mod tests {
 
     /// ルート grid class（`demo_class` とは別名）が `demo()` の出力へ
     /// 実際に現れること（モジュール doc「レイアウトとブレークポイント」
-    /// 節の Bugbot 教訓の固定）。
+    /// 節参照）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());
