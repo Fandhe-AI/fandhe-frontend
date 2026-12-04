@@ -27,13 +27,11 @@
 //! - 配線層（`wiring::wire_message_scroller_events`）のみ
 //!   `#[cfg(target_arch = "wasm32")]` でゲートする。
 //!
-//! # サポートするレイアウト（会話リスト本体の境界、コーディネータ指摘
-//! PR #2312 再指摘）
+//! # サポートするレイアウト（会話リスト本体の境界）
 //!
 //! 会話リスト本体（`content` 配下でメッセージの追加・先頭挿入を検知する
 //! 基準点、`wiring::conversation_list` が解決する）として**サポートする
-//! のは `content` 自身、または `content` の直接の子（1 段のみ）に限る**。
-//! 具体的には次の 2 パターンのいずれかである:
+//! のは `content` 自身、または `content` の直接の子（1 段のみ）に限る**:
 //!
 //! 1. `content` 自身が `fandhe_frontend_core::keyed::keyed_list()` の
 //!    出力する `data-bind-list` を持つ（フラットな keyed list 構成）。
@@ -41,17 +39,13 @@
 //!    （`content` → keyed list というラップされた構成）。
 //!
 //! `content` から**2 階層以上深い** `data-bind-list`（メッセージ要素の
-//! 内部にある添付・リアクション等の二次的なリスト）は、上記のどちらの
-//! パターンでも会話リスト本体の候補にならず、常にネストした二次的な
-//! リストとして扱われる（`scrollTop` 補正・`data-has-new` 付与の対象
-//! 外）。`content` 直下に `data-bind-list` を持たない素のメッセージ要素
-//! を置き、その**内部だけ**で添付リストの keyed list を使う構成
-//! （会話リスト自体は `data-bind-list` を持たない）でも、この境界は
-//! 変わらない: 会話リスト本体は `content` 自身（`wiring::conversation_list`
-//! のフォールバック）になり、メッセージ内部の添付リストは常にネスト
-//! 扱いになる。旧実装は「`content` 配下で最も浅い `data-bind-list`」を
-//! 幅優先探索で機械的に選んでいたため、この構成で `content` の孫要素
-//! （添付リスト）まで潜ってそれを会話リスト本体と誤認していた。
+//! 内部にある添付・リアクション等の二次的なリスト）は会話リスト本体の
+//! 候補にならず、常にネストした二次的なリストとして扱われる
+//! （`scrollTop` 補正・`data-has-new` 付与の対象外）。`content` 直下に
+//! `data-bind-list` を持たない素のメッセージ要素を置き、その**内部だけ**
+//! で添付リストの keyed list を使う構成でも境界は変わらない: 会話リスト
+//! 本体は `content` 自身（`wiring::conversation_list` のフォールバック）
+//! になり、メッセージ内部の添付リストは常にネスト扱いになる。
 //!
 //! # 最下部判定（しきい値付き `scrollTop` 算術）
 //!
@@ -80,10 +74,10 @@
 //! （`overflow-anchor: none` と同じ箇所）、アプリ側 CSS が
 //! `scroll-behavior: smooth` を指定していてもインラインスタイル
 //! （最高詳細度）で上書きすることで、`wiring::scroll_viewport_to_top`
-//! の `Element::set_scroll_top` を常に即時にする（`ScrollToOptions`/
-//! `ScrollBehavior` 型を呼び出しごとに経由する構成から、配線時 1 回の
-//! CSS 固定へ変更。バンドルサイズ抑制、レビュー指摘 #2122: REQ-11 gzip
-//! 上限超過の是正）。smooth なジャンプ演出はスコープ外。
+//! の `Element::set_scroll_top` を常に即時にする（呼び出しごとに
+//! `ScrollToOptions`/`ScrollBehavior` 型を経由せず配線時 1 回の CSS 固定
+//! とするのはバンドルサイズ抑制のため。REQ-11 gzip 上限）。smooth な
+//! ジャンプ演出はスコープ外。
 //!
 //! # 構造フォールバック（`rerender_subtree`）で viewport が丸ごと
 //! 差し替えられた場合の方針
@@ -219,13 +213,12 @@ pub enum ContentChange {
 ///
 /// 判定は `MutationRecord.previousSibling`/`nextSibling` という DOM
 /// 構造情報のみで行い、viewport のジオメトリ
-/// （`getBoundingClientRect`）には依存しない（レビュー指摘 #2122:
-/// `content` に上部 padding があると Free 状態で scrollTop=0 でも
-/// 先頭挿入した要素が viewport 上端より下に位置し `Grow` へ誤分類され、
-/// scrollTop 未補正・新着誤通知が起きる旧実装の問題を回避する）。
-/// `nextSibling` の要求は、空リストへの初回追加を先頭挿入と誤判定して
-/// Free 状態で位置を動かし `data-has-new` を付与しない不具合を防ぐ
-/// （codex-review 指摘 #2122 line 789）。
+/// （`getBoundingClientRect`）には依存しない。`content` に上部 padding が
+/// あると Free 状態で scrollTop=0 でも先頭挿入した要素が viewport 上端
+/// より下に位置し `Grow` へ誤分類され、 scrollTop 未補正・新着誤通知が
+/// 起きるため。`nextSibling` の要求は、空リストへの初回追加を先頭挿入と
+/// 誤判定して Free 状態で位置を動かし `data-has-new` を付与しない事態を
+/// 防ぐ。
 #[must_use]
 pub fn classify_change(
     first_added_is_prepend: bool,
@@ -333,12 +326,11 @@ mod wiring {
     /// `ROOT_SELECTOR` と同じ方針）。呼び出し先パートは本モジュール内
     /// すべて `&'static str` リテラルで決まるため、`format!` によるセレクタ
     /// 組み立て（実行時コスト・コードサイズ増）を避け、パートごとに固定
-    /// リテラル定数を用意する（バンドルサイズ抑制の一部、レビュー指摘
-    /// #2122: REQ-11 gzip 上限超過対応の一環。[`scoped_parts`] も本方針に
-    /// 合わせ、呼び出し元が渡す `part` 文字列ではなく事前組み立て済みの
-    /// `*_SELECTOR` 定数を受け取る形へ変更した。この変更単独では上限
-    /// 超過を解消しない — 残るギャップの扱いはユーザー判断待ち、PR 本文
-    /// 参照）。
+    /// リテラル定数を用意する（バンドルサイズ抑制、REQ-11 gzip 上限）。
+    /// [`scoped_parts`] も呼び出し元が渡す `part` 文字列ではなく事前
+    /// 組み立て済みの `*_SELECTOR` 定数を受け取る。この方針単独では
+    /// REQ-11 gzip 上限超過は解消しない（残るギャップの扱いはユーザー
+    /// 判断待ち）。
     const ROOT_SELECTOR: &str = "[data-scope=\"message-scroller\"][data-part=\"root\"]";
     /// `[data-part="viewport"]` セレクタの固定リテラル。
     const VIEWPORT_SELECTOR: &str = "[data-scope=\"message-scroller\"][data-part=\"viewport\"]";
@@ -349,9 +341,9 @@ mod wiring {
         "[data-scope=\"message-scroller\"][data-part=\"jump-to-latest\"]";
 
     /// `crate::dom::set_dom_attribute` を本モジュールの語彙で再エクスポート
-    /// する（イシュー #2122 レビュー指摘: REQ-11 gzip バンドルサイズ抑制の
-    /// ため、`sidebar`/`focus_visible`/`focus_trap`/`position` 等と重複
-    /// していた実装を `crate::dom` へ共通化した）。本モジュールが書き込む
+    /// する（REQ-11 gzip バンドルサイズ抑制のため、`sidebar`/
+    /// `focus_visible`/`focus_trap`/`position` 等と共通の実装を
+    /// `crate::dom` に置く）。本モジュールが書き込む
     /// 属性（`data-stuck`/`data-has-new`/`data-visible`/`hidden`）はいずれも
     /// `&'static str` リテラルで固定された非 URL・非イベントハンドラ属性
     /// であり実害はないが、共通化後もガードは経由し続ける。
@@ -359,8 +351,8 @@ mod wiring {
 
     /// `crate::dom::closest_matching` を `scope = SCOPE` 固定で呼ぶ薄い
     /// ラッパー（呼び出し元は本モジュール内すべて `SCOPE` 固定のため、
-    /// 3 引数の従来シグネチャを維持したまま `crate::dom` の共通実装へ
-    /// 委譲する。REQ-11 gzip バンドルサイズ抑制、イシュー #2122）。
+    /// 3 引数のシグネチャを保ったまま `crate::dom` の共通実装へ委譲する。
+    /// REQ-11 gzip バンドルサイズ抑制）。
     fn closest_matching(root: &Element, start: &Element, part: &str) -> Option<Element> {
         crate::dom::closest_matching(root, start, SCOPE, part)
     }
@@ -478,10 +470,9 @@ mod wiring {
     /// `scroll-behavior: auto` を固定設定し（[`overflow-anchor`]
     /// 設定と同じ箇所・同じ理由）、アプリ側 CSS が `scroll-behavior:
     /// smooth` を指定していてもインラインスタイル（最高詳細度）で
-    /// 上書きして常に即時にする。`ScrollToOptions`/`ScrollBehavior`
-    /// 型を経由する構成（呼び出しごとに behavior を明示する設計）から、
-    /// 配線時 1 回の CSS 固定へ変更した（バンドルサイズ抑制、レビュー
-    /// 指摘 #2122: REQ-11 gzip 上限超過の是正）。
+    /// 上書きして常に即時にする。呼び出しごとに `ScrollToOptions`/
+    /// `ScrollBehavior` 型で behavior を明示せず配線時 1 回の CSS 固定と
+    /// するのはバンドルサイズ抑制のため（REQ-11 gzip 上限）。
     fn scroll_viewport_to_top(viewport: &Element, top: i32) {
         viewport.set_scroll_top(top);
     }
@@ -572,11 +563,10 @@ mod wiring {
     /// （`handle_mutations` の冒頭専用）ならスナップショット未登録の
     /// viewport（構造フォールバック再描画で新規に現れたインスタンス）
     /// のみへ適用し、既存インスタンスの `prev_scroll_top`/
-    /// `prev_scroll_height` を後続の変化判定用に温存する（Review 指摘
-    /// #2122: 無条件で呼ぶと既存インスタンス分の prev 値がミューテーション
-    /// 適用後の現在値で上書きされ、`classify_change` が常に
-    /// `ContentChange::None` を返してしまい、新着検知・履歴読み込み時の
-    /// 位置維持が機能しなくなる退行があった）。
+    /// `prev_scroll_height` を後続の変化判定用に温存する（無条件で呼ぶと
+    /// 既存インスタンス分の prev 値がミューテーション適用後の現在値で
+    /// 上書きされ、`classify_change` が常に `ContentChange::None` を返して
+    /// 新着検知・履歴読み込み時の位置維持が機能しなくなるため）。
     fn initial_sync(root: &Element, snapshots: &SnapshotList, only_new: bool) {
         let selector = VIEWPORT_SELECTOR;
         let Ok(nodes) = root.query_selector_all(selector) else {
@@ -660,12 +650,11 @@ mod wiring {
             let Some(instance_root) = closest_matching(root, &jump, PART_ROOT) else {
                 return;
             };
-            // codex-review 指摘（PR #2312）: 境界に `jump` 自身を渡すと、
-            // インスタンス root や root と jump の間にあるラッパーへ
-            // `data-disabled` が付いていても無効化を見逃す（load-more と
-            // 挙動が不一致になる）。load-more 側（下記）と同じく、まず
-            // instance root を解決してからそれを境界にクリック対象からの
-            // 無効化祖先を判定する。
+            // 境界に `jump` 自身を渡すと、インスタンス root や root と jump
+            // の間にあるラッパーへ `data-disabled` が付いていても無効化を
+            // 見逃す（load-more と挙動が不一致になる）。load-more 側（下記）
+            // と同じく、まず instance root を解決してからそれを境界に
+            // クリック対象からの無効化祖先を判定する。
             if has_disabled_ancestor(&instance_root, &target_element, false) {
                 return;
             }
@@ -731,9 +720,7 @@ mod wiring {
     }
 
     /// 会話リスト本体を解決する。**サポートするレイアウトは `content`
-    /// 自身、または `content` の直接の子（1 段のみ）に限る**（コーディ
-    /// ネータ指摘、PR #2312 再指摘: 探索ヒューリスティックを廃止し境界を
-    /// 明示する）:
+    /// 自身、または `content` の直接の子（1 段のみ）に限る**:
     ///
     /// 1. `content` 自身が `data-bind-list` を持てば `content` 自身
     ///    （フラットな keyed list 構成）。
@@ -744,16 +731,12 @@ mod wiring {
     ///    テストフィクスチャ等）。
     ///
     /// `content` から 2 階層以上深い `data-bind-list`（メッセージ要素の
-    /// **内部**にある `attachments`・`reactions` 等）は、上記のいずれの
-    /// 段階でも会話リストの候補にならず、常に [`classify_target`] の
-    /// ネスト除外対象になる。旧実装（幅優先探索で「最も浅い
-    /// `data-bind-list`」を機械的に選ぶ）は、`content` 直下に素の
-    /// メッセージ要素を置きその**内部だけ**で `attachments` の keyed
-    /// list を使う構成（会話リスト自体は `data-bind-list` を持たない）
-    /// で、探索が `content` の孫要素（`attachments`）まで潜ってそれを
-    /// 会話リストと誤認していた。本関数は探索を `content` の直接の子
-    /// までに固定し、これより深い階層を一切候補にしないことでこの
-    /// 誤認を構造的に排除する。
+    /// **内部**にある `attachments`・`reactions` 等）は、いずれの段階でも
+    /// 会話リストの候補にならず、常に [`classify_target`] のネスト除外対象
+    /// になる。`content` 直下の素のメッセージ要素の**内部だけ**で
+    /// `attachments` の keyed list を使う構成でも、探索を `content` の
+    /// 直接の子までに固定し、これより深い階層を一切候補にしないことで、
+    /// 孫要素（`attachments`）を会話リストと誤認しない。
     fn conversation_list(content: &Element) -> Element {
         if content.has_attribute(fandhe_frontend_core::keyed::BIND_LIST_ATTR) {
             return content.clone();
@@ -786,33 +769,24 @@ mod wiring {
     /// `target_element` 自身・`content` 自身の属性も確認する）、この変更が
     /// scroller レベルの `Prepend`/`Grow` 判定対象かを分類する。
     ///
-    /// 判定は 1 回の祖先歩行で完結する: `target_element` から `content`
-    /// （含む）まで歩きながら、(a) ネストした message-scroller インスタンス
-    /// の `root`（`data-scope="message-scroller"`/`data-part="root"`）を
-    /// 跨げば `None`（別インスタンスの変異、`scoped_parts` と同じネスト
-    /// 分離パターン）、(b) [`conversation_list`] **以外**の `data-bind-list`
-    /// を跨げば `None`（会話リストより深いネストした二次的なリスト
-    /// 〔添付・リアクション・ツールステップ等〕への変更、閲覧中の会話とは
-    /// 無関係な二次的コンテンツのため `scrollTop` 補正・`data-has-new` の
-    /// 根拠にしない）。どちらにも該当しなければ対象とし、`target_element`
-    /// が会話リスト本体そのものなら
-    /// [`TargetRelevance::ConversationList`]、そうでなければ
+    /// 判定は 1 回の祖先歩行（`target_element` から `content`（含む）まで）
+    /// で完結し、`content` 自身の属性も判定に含める: (a) ネストした
+    /// message-scroller インスタンスの `root`（`data-scope="message-scroller"`/
+    /// `data-part="root"`）を跨げば `None`（別インスタンスの変異、
+    /// `scoped_parts` と同じネスト分離パターン）、(b) [`conversation_list`]
+    /// **以外**の `data-bind-list` を跨げば `None`（添付・リアクション・
+    /// ツールステップ等の二次的なリストへの変更は閲覧中の会話と無関係の
+    /// ため `scrollTop` 補正・`data-has-new` の根拠にしない）。どちらにも
+    /// 該当しなければ対象とし、`target_element` が会話リスト本体そのもの
+    /// なら [`TargetRelevance::ConversationList`]、そうでなければ
     /// [`TargetRelevance::Other`] を返す。
     ///
     /// **`childList`（target がリスト要素自身、または `data-bind-list` を
-    /// 持たない任意の子孫要素）と `characterData`（target が `Text` ノード
-    /// の親要素）の両方から、record の種類・target の種類を問わず
-    /// この 1 つの関数を呼ぶ**（コーディネータ指摘、PR #2312 再指摘 3 件の
-    /// 根本原因: 経路ごとに別のヒューリスティックを持っていたため、
-    /// (1) childList で `data-bind-list` を持たない target〔ネストした
-    /// `attachments` 内の `span` を `set_text_content` で更新する等〕は
-    /// ネスト除外を経由せず Grow 扱いになり、同じ要素を `characterData`
-    /// 〔`appendData`〕で更新した場合と挙動が食い違っていた。(2)(3)
-    /// フラット構成〔`content` 自身が `data-bind-list`〕で、祖先歩行が
-    /// `content` に到達した時点で `content` 自身の属性を確認せず打ち切る
-    /// 2 段階ヒューリスティックが、メッセージ内の `attachments` を会話
-    /// リスト本体と誤認していた。単一の祖先歩行で `content` 自身の属性も
-    /// 含めて判定する本関数はこの 3 件すべてを構造的に解消する）。
+    /// 持たない任意の子孫要素）と `characterData` の両方から、record の
+    /// 種類・target の種類を問わずこの 1 つの関数を呼ぶ**。
+    /// 経路ごとに別のヒューリスティックを持つと、ネストした `attachments`
+    /// 内の `span` を `set_text_content`（childList）で更新した場合と
+    /// `appendData`（characterData）で更新した場合で挙動が食い違う。
     fn classify_target(content: &Element, target_element: &Element) -> Option<TargetRelevance> {
         if target_element != content && !content.contains(Some(target_element)) {
             return None;
@@ -854,42 +828,34 @@ mod wiring {
     /// （[`classify_change`] の `first_added_is_prepend` 引数用）。
     ///
     /// 戻り値は 3 通り:
-    /// - `Some(true)`: 会話リスト本体（[`conversation_list`]）へ、
-    ///   追加ノード群がその親の先頭（`previousSibling` が無い位置）へ
-    ///   **既存ノードの前に**挿入された（先頭挿入 = Prepend）。viewport の
-    ///   ジオメトリには依存しない（`content` の上部 padding の影響を
-    ///   受けない、レビュー指摘 #2122 line 196）。
-    /// - `Some(false)`: 会話リスト本体への追加だが先頭挿入ではない
-    ///   （末尾追記等）、または [`TargetRelevance::Other`]（会話リストの
-    ///   内側の子孫・`bind_text` によるストリーミング本文のテキスト置換・
-    ///   `characterData` によるテキスト更新等）で、高さ増分は正当な成長
-    ///   （`Grow`）として扱ってよい。
+    /// - `Some(true)`: 会話リスト本体（[`conversation_list`]）へ、追加
+    ///   ノード群がその親の先頭（`previousSibling` が無い位置）へ**既存
+    ///   ノードの前に**挿入された（Prepend）。viewport のジオメトリには
+    ///   依存しない。
+    /// - `Some(false)`: 会話リスト本体への追加だが先頭挿入ではない（末尾
+    ///   追記等）、または
+    ///   [`TargetRelevance::Other`]（会話リストの内側の子孫・`bind_text`
+    ///   によるストリーミング本文のテキスト置換・ `characterData` 等）で、
+    ///   高さ増分は正当な成長（`Grow`）として扱ってよい。
     /// - `None`: 今回のバッチに、scroller レベルの分類対象となる変更が
-    ///   一切無い（ネストした message-scroller インスタンス・会話リストより
-    ///   深いネストした `data-bind-list` のみへの変更だった等、
-    ///   [`classify_target`] がすべての record で `None` を返した場合）。
-    ///   呼び出し側は `scrollTop` 補正・`data-has-new` 付与のいずれも
-    ///   行わないこと（`ContentChange::None` 相当）。
+    ///   一切無い（[`classify_target`] がすべての record で `None` を返した
+    ///   場合）。呼び出し側は `scrollTop` 補正・`data-has-new` 付与の
+    ///   いずれも行わないこと
+    ///   （`ContentChange::None` 相当）。
     ///
-    /// `previousSibling` が無いことに加えて `nextSibling` が存在する
-    /// ことも要求する: 空リスト（または空の `data-bind-list`）への
-    /// 初回追加は追加ノード群の前後どちらにも既存ノードが無いため
-    /// `previousSibling`/`nextSibling` がともに `None` になり、この
-    /// 場合は先頭挿入ではなく初期成長（Grow）として扱う。Free 状態の
+    /// Prepend は `previousSibling` が無く `nextSibling` が存在する場合に
+    /// 限る: 空リスト（または空の `data-bind-list`）への初回追加は前後に
+    /// 既存ノードが無く、ともに `None` になり、初期成長（Grow）として扱う
+    /// （Prepend 扱いにすると、Free 状態の
     /// 空リストへ viewport より高い新着メッセージを追加した場合に
-    /// scrollTop 補正で位置を動かしてしまい `data-has-new` も
-    /// 付与されない（Free 状態は位置を維持して新着を通知する契約に
-    /// 反する）不具合を修正する（codex-review 指摘 #2122 line 789）。
+    /// `scrollTop` 補正で位置を動かし、`data-has-new` も付かない。Free 状態は
+    /// 位置を維持して新着を通知する契約に反する）。
     ///
-    /// `characterData` レコード（既存 `Text` ノードの `nodeValue`/
-    /// `appendData` によるストリーミング本文更新）の `target` は `Text`
-    /// ノードであり `Element` へダウンキャストできないため、
-    /// [`resolve_instance_from_record`] と同じパターンで `parent_element()`
-    /// により要素へ解決してから [`classify_target`] へ渡す。`characterData`
-    /// レコードは `added_nodes()` が常に空（`childList` レコードのみが
-    /// 要素追加を持つ）であるため、`added.length() == 0` による除外より
-    /// 前に判定を完結させ、[`classify_target`] が対象と判定した場合は
-    /// 常に成長根拠（`has_growth_evidence`）へ合流させる。
+    /// `characterData` の `target` は `Text` ノードのため `parent_element()`
+    /// で要素へ解決して [`classify_target`] へ渡し（[`resolve_instance_from_record`]
+    /// と同じパターン）、`added_nodes()` が常に空のため
+    /// `added.length() == 0` による除外より前に判定を完結させ、対象なら常に
+    /// 成長根拠（`has_growth_evidence`）へ合流させる。
     fn first_relevant_change(records: &[MutationRecord], content: &Element) -> Option<bool> {
         // 会話リスト本体以外（例: ストリーミング本文のテキスト置換）で、
         // 高さ増分を正当な成長として扱ってよい変更を確認したかどうか。
@@ -955,8 +921,7 @@ mod wiring {
     /// message-scroller インスタンスの `root` を、直近の祖先から順に
     /// すべて列挙する（多重ネスト対応）。[`handle_mutations`] の末尾で、
     /// 内側インスタンスの変異により外側インスタンスの計測スナップショット
-    /// が古いまま残る不具合（コーディネータ指摘 PR #2312 再指摘、round 8）
-    /// を是正するための祖先探索専用ヘルパー。
+    /// が古いまま残ることを防ぐための祖先探索専用ヘルパー。
     fn ancestor_instance_roots(root: &Element, instance_root: &Element) -> Vec<Element> {
         let mut result = Vec::new();
         let mut current = instance_root.parent_element();
@@ -990,14 +955,13 @@ mod wiring {
         // 読む `prev_scroll_top`/`prev_scroll_height` がミューテーション
         // 適用後の現在値で上書きされてしまい、`classify_change` が
         // 常に `ContentChange::None` を返す（`new <= prev` 恒真）ため
-        // 新着検知・履歴読み込み時の位置維持が機能しなくなる
-        // （Review 指摘 #2122）。
+        // 新着検知・履歴読み込み時の位置維持が機能しなくなる。
         initial_sync(root, snapshots, true);
 
         let mut seen_viewports: Vec<Element> = Vec::new();
         // 今回のバッチで変異を観測した（最も内側の）インスタンス集合。
         // バッチ末尾で祖先方向へスナップショット同期するための起点集合
-        // として使う（コーディネータ指摘 PR #2312 再指摘、round 8）。
+        // として使う。
         let mut mutated_instance_roots: Vec<Element> = Vec::new();
         for record in &record_list {
             let Some((instance_root, viewport)) = resolve_instance_from_record(root, record) else {
@@ -1030,8 +994,8 @@ mod wiring {
             // `None`（今回のバッチに scroller レベルの分類対象となる変更が
             // 無い、ネストした keyed list への変更のみだった等）の場合は
             // `scrollTop` 補正・`data-has-new` のいずれも行わない
-            // （`ContentChange::None` 相当。Bugbot 指摘 PR #2312、
-            // `first_relevant_change` doc 参照）。
+            // （`ContentChange::None` 相当。`first_relevant_change` doc
+            // 参照）。
             let change = match first_relevant_change(&record_list, &content) {
                 Some(is_prepend) => {
                     classify_change(is_prepend, prev_scroll_height, new_scroll_height)
@@ -1069,8 +1033,7 @@ mod wiring {
         // 外側インスタンスの `last_scroll_height` が本バッチの内側成長分
         // だけ古いまま残り、後続バッチで外側自身に Free 状態の履歴先頭
         // 挿入があった際 `corrected_scroll_top` がその古い差分まで
-        // 加算してしまい、閲覧位置が過補正でずれる（コーディネータ指摘
-        // PR #2312 再指摘、round 8）。
+        // 加算してしまい、閲覧位置が過補正でずれる。
         let mut resynced_ancestors: Vec<Element> = Vec::new();
         for instance_root in &mutated_instance_roots {
             for ancestor in ancestor_instance_roots(root, instance_root) {

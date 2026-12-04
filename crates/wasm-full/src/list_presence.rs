@@ -5,17 +5,16 @@
 //!
 //! 座標計測・ゴースト配置・除去タイマーは
 //! `fandhe_frontend_animation::presence` の責務であり、本モジュールは
-//! それを keyed list の構造変化コミット前後という「いつ呼ぶか」にのみ
-//! 関与する（`layout_flip.rs`・`docs/design/animation-core-architecture.md`
-//! と同じ層分離）。DOM 計測・アニメーション時間計算のロジックは一切
-//! 持たない。
+//! keyed list の構造変化コミット前後という「いつ呼ぶか」にのみ関与する
+//! （`layout_flip.rs`・`docs/design/animation-core-architecture.md`
+//! と同じ層分離）。DOM 計測・アニメーション時間計算のロジックは
+//! 一切持たない。
 //!
 //! # 対象リストの明示的オプトイン
 //!
 //! [`PRESENCE_AUTO_ATTR`] を持つ keyed list にのみ適用する
 //! （`layout_flip::FLIP_AUTO_ATTR`/`stagger_index::STAGGER_AUTO_FIRST_ATTR`
-//! と同じ設計）。この属性を持たないリストは、keyed list 構造変化のたびに
-//! 無条件で計測・ゴースト化されることがない。
+//! と同じ設計）。
 //!
 //! # ゴーストがフレームワーク配線から見えないようにする理由
 //!
@@ -24,11 +23,10 @@
 //! （イベント委譲）を [`strip_selector`] で剥がす。これにより:
 //!
 //! - `Runtime::apply_update_for_dirty` の次回コミットで `dom_item_keys`/
-//!   `ensure_children_cache` がゴーストを「現在の keyed 行」として誤認
-//!   しない（`data-key` 無し要素は無視される既存契約）。
+//!   `ensure_children_cache` がゴーストを「現在の keyed 行」と誤認しない
+//!   （`data-key` 無し要素は無視される既存契約）。
 //! - `layout_flip::flip_lists_containing`/`capture_before` がゴーストを
-//!   FLIP 対象として拾わない（同じく `data-key` 無し要素を無視する既存
-//!   契約）。
+//!   FLIP 対象として拾わない（同じく `data-key` 無し要素を無視する契約）。
 //! - `BindingTable::scan`・イベント委譲がゴースト（またはその子孫）を
 //!   束縛点・アクション起点として再スキャンしない。
 //!
@@ -59,14 +57,13 @@ pub const STRIPPED_ATTRS: &[&str] = &[
     fandhe_frontend_core::BIND_CLASS_ATTR,
     fandhe_frontend_core::keyed::BIND_LIST_ATTR,
     "data-action",
-    // Bugbot 指摘是正（イシュー #2544）: `data-action` は click 委譲
-    // （`events::action_from_click`）のみを剥がし、`input`/`change`
-    // イベント委譲（`events::ACTION_INPUT_ATTR`/`ACTION_CHANGE_ATTR`）は
-    // 別属性のため剥がれずに残っていた。退場ゴースト内の `input`/
-    // `select` はフォーム送信からは `disable_form_controls`
-    // （`presence.rs`）で除外済みだが、イベント委譲対象からは除外され
-    // ないままだったため、ゴーストへの入力操作が
-    // `Runtime`/`interactive` の action ディスパッチへ誤って届いていた。
+    // `data-action` は click 委譲（`events::action_from_click`）のみを
+    // 対象とし、`input`/`change` イベント委譲
+    // （`events::ACTION_INPUT_ATTR`/`ACTION_CHANGE_ATTR`）は別属性のため
+    // 別途剥がす。ゴースト内の `input`/`select` はフォーム送信からは
+    // `disable_form_controls` （`presence.rs`）で除外済みだが、剥がさないと
+    // イベント委譲経由で `Runtime`/`interactive` の action ディスパッチへ
+    // 入力操作が届く。
     crate::events::ACTION_INPUT_ATTR,
     crate::events::ACTION_CHANGE_ATTR,
 ];
@@ -86,13 +83,12 @@ pub fn strip_selector() -> String {
 /// スナップショットを撮る。属性を持たないリストは `None`
 /// （モジュール doc「対象リストの明示的オプトイン」参照）。
 ///
-/// `ensure_positioned` をスナップショット撮影**より前**に呼ぶ
-/// （codex-review/Bugbot 指摘是正）。`offsetTop`/`offsetLeft` は
-/// `offsetParent`（直近の `position` が `static` でない祖先）基準の値
-/// であり、以前は `play_exit_after` 側で `ensure_positioned`（`list` を
-/// `position: relative` 化）を撮影の**後**に呼んでいたため、`position:
-/// static` 時点の座標を `position: relative` 化後に絶対配置で使う
-/// 基準ズレが生じ、初回削除時のみゴーストが元位置からずれていた。
+/// `ensure_positioned` をスナップショット撮影**より前**に呼ぶ。
+/// `offsetTop`/`offsetLeft` は `offsetParent`（直近の `position` が
+/// `static` でない祖先）基準の値であり、撮影後に `list` を
+/// `position: relative` 化すると `position: static` 時点の座標を
+/// 別の基準で絶対配置に使うことになり、初回削除時のみゴーストが元位置
+/// からずれるため。
 /// `ensure_positioned` は冪等（`position` を明示済みなら上書きしない）
 /// のため、ここで先に呼んでも [`play_exit_after`] 側の呼び出しは無害な
 /// 二重呼び出しになるだけで安全である。
@@ -130,11 +126,11 @@ pub fn play_exit_after(list: &Element, before: Vec<RowSnapshot>) {
     };
     fandhe_frontend_animation::presence::ensure_positioned(list_html);
 
-    // codex-review 指摘是正（イシュー #2544）: `list` は構造変化コミット
-    // 済みのライブ要素であり、ここで現在の `data-key` 集合を走査して
-    // おくことで、`before` の各行が「実際に削除された（キー自体が消滅
-    // した）」のか「同じキーのまま要素がタグ変更等で置換された」のかを
-    // 区別できる（`insert_exit_ghost` doc「`key_still_present`」参照）。
+    // `list` は構造変化コミット済みのライブ要素であり、ここで現在の
+    // `data-key` 集合を走査しておくことで、`before` の各行が「実際に
+    // 削除された（キー自体が消滅した）」のか「同じキーのまま要素がタグ
+    // 変更等で置換された」のかを区別できる
+    // （`insert_exit_ghost` doc「`key_still_present`」参照）。
     let current_keys: std::collections::HashSet<String> =
         fandhe_frontend_animation::presence::snapshot_rows(
             list,

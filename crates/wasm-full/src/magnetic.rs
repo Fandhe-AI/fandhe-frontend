@@ -19,24 +19,22 @@
 //!    同じ「wire 時に検出し、reduced なら配線しない」方針。ポインタ移動の
 //!    たびに判定するより安全でコストも低い）
 //!
-//! # 静止位置の中心のキャッシュ（codex-review P1 指摘の是正、イシュー #2550）
+//! # 静止位置の中心のキャッシュ
 //!
-//! `getBoundingClientRect()` は要素へ現在適用中の `transform`
+//! `getBoundingClientRect()` は適用中の `transform`
 //! （`--fandhe-motion-magnetic-x`/`-y` が駆動する）を含んだ矩形を返す。
-//! CSS `transition` が完了する前に `pointermove` が発火すると、矩形は
-//! 「補間途中の描画位置」を反映するため、`getComputedStyle` で読んだ
-//! 「今の実際の移動量」を引いても静止位置には戻らない場合がある——
-//! ただし新しい対象へ**進入した瞬間**であれば、その時点の実際の移動量
-//! （[`fandhe_frontend_animation::magnetic::rendered_offset`]、
-//! transition 完了前でも常に「今描画されている値」を返す）を 1 回だけ
-//! 使って静止位置の中心を計算し、以降の `pointermove` ではこのキャッシュ
-//! された中心を再利用する（矩形を再計測しない）ことで、イベントの
-//! タイミングに依存しない決定的な計算にできる。resize・スクロールで
-//! 静止位置自体が変わる可能性はあるが、追跡セッション（進入から離脱まで）
-//! は通常数百 ms 程度であり、その間の resize/スクロールは実用上の
-//! 頻度が低いため許容する既知の制約とする（`docs/design/
-//! motion-reference-adoption-policy.md` に想定する Motion+ 参照実装も
-//! 同様の割り切りを置く）。
+//! CSS `transition` 完了前に `pointermove` が発火すると、矩形は補間途中の
+//! 描画位置を反映し、`getComputedStyle` で読んだ移動量を引いても静止位置
+//! に戻らない場合がある。ただし新しい対象へ**進入した瞬間**であれば、
+//! その時点の実際の移動量（[`fandhe_frontend_animation::magnetic::rendered_offset`]、
+//! transition 完了前でも「今描画されている値」を返す）を 1 回だけ使って
+//! 静止位置の中心を計算し、以降の `pointermove` ではそのキャッシュを再利用
+//! する（矩形を再計測しない）。これでイベントのタイミングに依存しない
+//! 決定的な計算になる。追跡セッション（進入から離脱まで）は通常数百 ms 程度
+//! であり、その間の resize・スクロールによる静止位置の変化は実用上の頻度が
+//! 低いため許容する既知の制約とする
+//! （`docs/design/motion-reference-adoption-policy.md` に想定する Motion+
+//! 参照実装も同様の割り切りを置く）。
 //!
 //! # `pointerenter`/`pointerleave` を使わない理由
 //!
@@ -51,20 +49,21 @@
 //! （`gesture.rs::handle_pointerover`/`handle_pointerout` と同じ判定）。
 //! タッチでは `pointerdown` → `pointermove`（指の物理的な微動を含む）→
 //! `pointerup` → `click` の順でイベントが発火するため、除外しない場合
-//! タップの最中にボタンがポインタ追従で移動し、`click` が発火する場所が
-//! タップ開始位置からずれてしまう（実用上のタップ操作を阻害する）。
-//! `crate::gesture` は feature 非依存で常時コンパイルされるため、
-//! `magnetic` feature のみでも `is_touch_pointer` を安全に参照できる。
+//! タップの最中にボタンが追従で動き、`click` の発火位置がタップ開始位置
+//! からずれてタップ操作を阻害する。`crate::gesture` は feature 非依存で
+//! 常時コンパイルされるため、 `magnetic` feature のみでも
+//! `is_touch_pointer` を安全に参照できる。
 //!
 //! # Runtime への統合
 //!
 //! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
 //! `Self::wire_add_to_basket` の直後で `Self::wire_magnetic` を呼ぶ
-//! （feature `magnetic`、既定 on。`lib.rs` クレートドキュメントの対応表は
-//! `mount`/`hydrate` の呼び出し順 = `Cargo.toml` の `default` 配列の順を
-//! 不変条件とするため、既存配線群の末尾へ追加する）。`dispatch` チャネルを
-//! 持たない属性専用配線のため（`Self::wire_gesture`/`Self::wire_confetti`
-//! と同型）、`Component`/`binding_table`/`keyed_list_cache` は必要としない。
+//! （feature `magnetic`、既定 on。`lib.rs` の対応表は `mount`/`hydrate` の
+//! 呼び出し順 = `Cargo.toml` の `default` 配列の順を不変条件とするため、
+//! 既存配線群の末尾へ追加する）。
+//! `dispatch` チャネルを持たない属性専用配線のため（`Self::wire_gesture`/
+//! `Self::wire_confetti` と同型）、`Component`/`binding_table`/
+//! `keyed_list_cache` は必要としない。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
@@ -226,8 +225,7 @@ mod wiring {
     /// オフセットをリセットし追跡を解除する。タッチ由来のポインタは除外
     /// する（モジュール doc「タッチ除外」節。除外しない場合、マウスで
     /// 追従中の要素へタッチが重なると無関係なマウス追従までリセットして
-    /// しまう——`gesture.rs::handle_pointerout` が同種の理由で行う判定と
-    /// 同型）。
+    /// しまう。`gesture.rs::handle_pointerout` と同型）。
     fn handle_pointerout(event: &Event, active: &ActiveMagnetic) {
         if event
             .dyn_ref::<PointerEvent>()
@@ -250,8 +248,7 @@ mod wiring {
     /// から呼ばれる）。`reduced_motion` が `true`
     /// （`fandhe_frontend_animation::magnetic::detect_reduced_motion()`
     /// の結果、または呼び出し側の明示注入）なら何も登録せず返す
-    /// （モジュール doc「`prefers-reduced-motion: reduce` 時は配線自体を
-    /// 行わない」節）。
+    /// （モジュール doc「責務境界」節の項目 4）。
     ///
     /// # Errors
     ///

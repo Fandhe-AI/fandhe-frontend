@@ -1,6 +1,6 @@
 //! NumberInput（`fandhe-frontend-headless-ui` `number_input` モジュール）の
-//! keydown / click → dispatch 配線（イシュー #1613、PR #1881 codex-review
-//! P1 是正／イシュー #1962: IncrementTrigger/DecrementTrigger の click 配線を追加）。
+//! keydown / click → dispatch 配線（イシュー #1613、IncrementTrigger/
+//! DecrementTrigger の click 配線はイシュー #1962）。
 //!
 //! # 背景
 //!
@@ -8,19 +8,9 @@
 //! IncrementTrigger/DecrementTrigger/ValueText の 7 anatomy パーツと
 //! `"increment"`/`"decrement"`/`"set"`/`"clear"`/`"home"`/`"end"` dispatch
 //! 契約を提供する一方、実際に `input`（`role="spinbutton"`）上のキー入力を
-//! dispatch へ接続する DOM 配線は同モジュール冒頭 rustdoc が「クライアント
-//! ランタイム側の後続責務」と申し送っていた。本モジュールがその配線を
-//! 実装する。
-//!
-//! この申し送り文言（「本イシューでも新設しない」）は、同時に参考サイト
-//! 突合された [`crate::angle_slider`]（イシュー #1601、Arrow キーのみ配線
-//! 済み）・`crate::keynav`（Combobox、イシュー #1071）が実際には自身の
-//! イシュー内で keydown 配線を新設した実績と矛盾しており、PR #1881
-//! codex-review（P1）が「`crates/docs-site/src/primitive_specs/forms_b.rs`
-//! の keyboard 一覧が対応済みとして表示する ArrowUp/ArrowDown/Home/End/
-//! Enter がいずれも実配線を持たず操作不能」と指摘した。本モジュールは
-//! その是正として keydown 配線を新設する（headless-ui 側の rustdoc も
-//! 追随して更新済み）。
+//! dispatch へ接続する DOM 配線は「クライアントランタイム側の後続責務」と
+//! している。本モジュールがその配線を実装する（keydown と、
+//! IncrementTrigger/DecrementTrigger の click）。
 //!
 //! # 設計（`angle_slider.rs`/`headless_signature_pad.rs` と同型の 2 層構成）
 //!
@@ -29,7 +19,7 @@
 //! - 配線層（`wire_number_input_events`/`wire_number_input_component`）
 //!   のみ `#[cfg(target_arch = "wasm32")]` でゲートする。
 //!
-//! IncrementTrigger/DecrementTrigger の click（イシュー #1962）も、
+//! IncrementTrigger/DecrementTrigger の click も、
 //! `crate::headless::MAPPING_TABLE`（クリック委譲の静的マッピング表）へは
 //! 乗せない。`MAPPING_TABLE` 方式は解決したアクションの payload に
 //! `data-value` 属性値を使う契約だが、NumberInput は複数インスタンスの
@@ -38,8 +28,9 @@
 //! 乗せるには headless-ui 側に `data-value` 相当の新規属性出力が要る
 //! （親イシュー #1961 の方針）。keydown・click いずれも
 //! [`crate::angle_slider`]/[`crate::splitter`] と同じく独立配線モジュールと
-//! して切り出し、両イベントとも本モジュールの純粋関数
-//! [`resolve_dispatches`] を共有する。
+//! して切り出す。
+//!
+//! 両イベントとも本モジュールの純粋関数 [`resolve_dispatches`] を共有する。
 //!
 //! # dispatch とアクションの対応
 //!
@@ -54,26 +45,24 @@
 //! | IncrementTrigger click | （同期）`"set"`（または後述の上書き名） → `"increment"` | `input.value` → Input の `name` 属性値 |
 //! | DecrementTrigger click | （同期）`"set"`（または後述の上書き名） → `"decrement"` | `input.value` → Input の `name` 属性値 |
 //!
-//! # 複数インスタンスの識別（PR #1881 codex-review P1 是正）
+//! # 複数インスタンスの識別
 //!
 //! `Runtime::mount`/`Runtime::hydrate`（`crate::lib::Runtime`）はアプリ全体の
 //! root へ 1 回だけ本モジュールの keydown リスナーを登録するため、同一
 //! root 配下に複数の NumberInput（例: 数量と価格）がある場合、アプリの
 //! 単一 `Component::decode_action` は dispatch された `(action, payload)`
-//! だけで更新先を区別できなければならない。当初の実装は
-//! `"set"`/`"increment"` 等の固定アクション名のみを dispatch しており、
-//! どちらの Input で ArrowUp を押しても同一の `(action, payload)` になり
-//! 区別不能だった（codex-review P1 指摘）。本モジュールは以下の 2 つの
-//! **既存契約**を再利用してこれを解消する（新しい payload エンコーディング
-//! は発明しない）:
+//! だけで更新先を区別できなければならない。固定アクション名のみでは
+//! どちらの Input で ArrowUp を押しても同一の `(action, payload)` に
+//! なるため、以下の 2 つの**既存契約**を再利用する（新しい payload
+//! エンコーディングは発明しない）:
 //!
 //! - **Set**（Enter 確定・Arrow 前の同期 `"set"`）: Input パーツに
 //!   `data-action-input` 属性（[`crate::events::ACTION_INPUT_ATTR`]、
 //!   `crate::events` の input イベント配線と同じ属性契約）があれば、その
 //!   値をアプリ定義のアクション名としてそのまま使う（例:
-//!   `data-action-input="price_set"`）。無ければ従来どおり固定名
-//!   [`ACTION_SET`] のまま（単一インスタンスモード、後方互換）。payload は
-//!   いずれの場合も `input.value` そのもの。
+//!   `data-action-input="price_set"`）。無ければ固定名 [`ACTION_SET`] の
+//!   まま（単一インスタンスモード、後方互換）。payload はいずれの場合も
+//!   `input.value` そのもの。
 //! - **Increment/Decrement/Home/End/Clear**: アクション名は固定のまま
 //!   変えず、payload へ Input パーツの `name` 属性値を載せる
 //!   （[`crate::splitter`] が trigger index を payload に載せて複数
@@ -103,28 +92,22 @@
 //! 参照）では、`fandhe_frontend_headless_ui::number_input::NumberInput::decode_action`
 //! がこれらの payload をすべて無視するため挙動は変わらない（後方互換）。
 //!
-//! `ArrowUp`/`ArrowDown` は、キャレット確定前にタイプ中の `input.value` が
-//! 状態値と食い違っているケース（例: 状態値 5 のまま入力欄を 8 に書き換えて
-//! ArrowUp）で編集前の状態値を基準に増減すると実利用者の目に見える表示値と
-//! 矛盾する（PR #1881 codex-review P1 是正その 1）。これを避けるため、
-//! 増減アクションの **直前** に `input.value` を `"set"` として同期
-//! dispatch してから増減する（1 回のキー操作で 2 アクションを dispatch
-//! する）。`input.value` が数値としてパース不能・非有限な場合、`"set"` は
+//! `ArrowUp`/`ArrowDown` は、タイプ中の `input.value` が状態値と食い違って
+//! いる場合（例: 状態値 5 のまま入力欄を 8 に書き換えて ArrowUp）に編集前の
+//! 状態値を基準に増減すると表示値と矛盾する。これを避けるため、増減の
+//! **直前** に `input.value` を `"set"` として同期 dispatch する（1 回の
+//! キー操作で 2 アクション）。`input.value` がパース不能・非有限な場合、
+//! `"set"` は
 //! `fandhe_frontend_headless_ui::number_input::NumberInput::decode_action`
 //! が no-op（`None`）として fail-closed に無視するため、増減は編集前の
 //! 状態値のまま行われる（「不正な入力は破棄し状態値基準で増減する」契約）。
-//! `Home`/`End` は同期を行わない（`min`/`max` への絶対設定であり、タイプ中
-//! の値に依存しないため元々矛盾が生じない）。
+//!
+//! `Home`/`End` は同期を行わない（`min`/`max` への絶対設定でタイプ中の値に
+//! 依存しないため）。
 //!
 //! `Enter` は、`input.value` を trim した結果が空文字列であれば未入力状態
-//! （`NumberInputAction::Clear`）へ、それ以外は従来どおり `"set"` へ分岐
-//! する（PR #1881 codex-review P1 是正その 2。空欄確定時に旧値が残留する
-//! 不具合の是正）。
-//!
-//! `"set"` の payload はキャレット確定前のテキストそのものであり、
-//! `fandhe_frontend_headless_ui::number_input::NumberInput::decode_action`
-//! が改めて `str::parse::<f64>()` + 有限性検証で fail-closed に扱う
-//! （不正な文字列は no-op、多層防御）。
+//! （`NumberInputAction::Clear`）へ、それ以外は `"set"` へ分岐する
+//! （空欄確定時に旧値が残留しないため）。
 //!
 //! # スコープ外（`.claude/rules/out-of-scope-tracking.md` 対応）
 //!
@@ -132,9 +115,6 @@
 //!   `fandhe_frontend_headless_ui::number_input::NumberInput` の状態機械
 //!   自体が倍率 API を持たない（`crates/headless-ui/src/number_input.rs`
 //!   モジュール doc「非追随」節）ため、本モジュールも対応しない。
-//! - **IncrementTrigger/DecrementTrigger ボタンのクリック配線**:
-//!   イシュー #1962（親 #1961）で回収済み（`wiring::wire_number_input_events`
-//!   が keydown と同一 root へ click リスナーも登録する）。
 //! - **クリック後の Input へのフォーカス復帰**: 参考実装（ark-ui）はトリガー
 //!   の `pointerdown` を `preventDefault` して Input のフォーカスを維持する
 //!   挙動を持つが、本モジュールは対応しない（別事象として追跡）。
@@ -156,8 +136,7 @@
 //!   は最寄りの NumberInput Root までに判定スコープを限定する
 //!   （`has_readonly_ancestor`、headless-ui の「readonly は同一インス
 //!   タンス限定」契約。readonly な外側 NumberInput に編集可能な内側
-//!   NumberInput をネストしても内側の操作を誤って無効化しない、PR #1982
-//!   codex-review P1 是正）。
+//!   NumberInput をネストしても内側の操作を誤って無効化しない）。
 //! - click 経路は Trigger 要素・Input パーツがいずれも解決できた場合のみ
 //!   dispatch する（`wiring::handle_click`）。トリガー要素が見つからない・
 //!   Input パーツが見つからない・`data-part` が未知の値であるケースは
@@ -172,9 +151,8 @@
 //! - IME 変換中（`KeyboardEvent::is_composing()` が `true`、または互換
 //!   シグナル `key_code() == 229`）の keydown は
 //!   `wiring::handle_keydown` が早期 return で除外し、`prevent_default()`
-//!   も `on_action` dispatch も一切行わない（PR #1881 codex-review P1
-//!   是正その 3。変換中の候補選択キーで数値が意図せず上書きされることを
-//!   防ぐ）。
+//!   も `on_action` dispatch も一切行わない（変換中の候補選択キーで数値が
+//!   意図せず上書きされることを防ぐ）。
 
 use crate::events::{ActionRef, AttrSource, ACTION_INPUT_ATTR};
 use crate::keynav::Modifiers;
@@ -190,7 +168,7 @@ pub const ACTION_END: &str = "end";
 /// dispatch アクション名 `"set"`。
 pub const ACTION_SET: &str = "set";
 /// dispatch アクション名 `"clear"`（Enter 確定時に `input.value` が
-/// trim 後空文字の場合に使う、PR #1881 codex-review P1 是正）。
+/// trim 後空文字の場合に使う）。
 pub const ACTION_CLEAR: &str = "clear";
 
 /// keydown から決定される操作種別（純粋層、web-sys 非依存）。
@@ -246,11 +224,11 @@ pub fn action_for_key(key: &str, modifiers: Modifiers) -> Option<KeyAction> {
 
 /// IncrementTrigger パーツの `data-part` 属性値
 /// （`fandhe_frontend_headless_ui::number_input::increment_trigger`
-/// が出力する固定値と一致、イシュー #1962）。
+/// が出力する固定値と一致）。
 pub const INCREMENT_TRIGGER_PART: &str = "increment-trigger";
 /// DecrementTrigger パーツの `data-part` 属性値
 /// （`fandhe_frontend_headless_ui::number_input::decrement_trigger`
-/// が出力する固定値と一致、イシュー #1962）。
+/// が出力する固定値と一致）。
 pub const DECREMENT_TRIGGER_PART: &str = "decrement-trigger";
 
 /// クリックされたトリガーパーツの `data-part` 値から [`KeyAction`] を
@@ -306,7 +284,7 @@ fn set_action_name(input: &impl AttrSource) -> String {
 /// 1 件）。
 ///
 /// `raw_value` の前後空白は本関数内で trim してから空欄判定・`"set"`
-/// payload の双方に使う（PR #1881 codex P1 / Bugbot Medium 是正）。
+/// payload の双方に使う。
 /// `NumberInput::decode_action` の `parse::<f64>()` は前後空白を含む
 /// 文字列を受理しないため、配線側で trim してから同期しないと
 /// 「空白付きの値を貼り付けて増減キーを押しても反映されない」不具合が
@@ -320,17 +298,14 @@ pub fn resolve_dispatches(
     input: &impl AttrSource,
     raw_value: &str,
 ) -> Vec<ActionRef> {
-    // PR #1881 codex P1 / Bugbot Medium 是正: `decode_action` の
-    // `parse::<f64>()` は前後空白を含む文字列を拒否する（Rust の
-    // `f64::from_str` 仕様）ため、`"set"` へ渡す payload は必ずここで
-    // trim 済みの値を使う。空欄判定（下記 `KeyAction::Set` 分岐）と
-    // 同じ trim 済み値を共有することで、判定に使った値と実際に
-    // dispatch する値が食い違わないようにする（前後空白を含む値を
-    // 貼り付けて ArrowUp/ArrowDown/Enter を押しても "set" の同期が
-    // no-op にならず正しく反映される）。
+    // `decode_action` の `parse::<f64>()` は前後空白を含む文字列を拒否する
+    // （Rust の `f64::from_str` 仕様）ため、`"set"` へ渡す payload は必ず
+    // ここで trim 済みの値を使う。空欄判定（下記 `KeyAction::Set` 分岐）と
+    // 同じ trim 済み値を共有することで、判定に使った値と実際に dispatch
+    // する値が食い違わないようにする。
     let trimmed_value = raw_value.trim();
     match key_action {
-        // PR #1881 codex-review P1 是正その 1: 増減の直前にタイプ中の
+        // 増減の直前にタイプ中の
         // `input.value` を `"set"`（または上書き名）として同期 dispatch
         // する。値がパース不能・非有限な場合は `decode_action` が no-op
         // として無視するため、増減は編集前の状態値のまま安全に行われる
@@ -363,7 +338,7 @@ pub fn resolve_dispatches(
             action: ACTION_END.to_string(),
             payload: instance_payload(input),
         }],
-        // PR #1881 codex-review P1 是正その 2: trim 後空文字は `"set"`
+        // trim 後空文字は `"set"`
         // （`decode_action` が空文字列パース失敗で no-op にし旧値が残留
         // する）ではなく `"clear"` へ分岐し、未入力状態へ正しく同期する。
         KeyAction::Set => {
@@ -438,8 +413,8 @@ mod wiring {
     /// has_noninteractive_ancestor` と同型の fail-closed 判定）。`disabled`
     /// はフィールドセット等 NumberInput の外側からの伝播を意図的に許容する
     /// ため `readonly`（[`has_readonly_ancestor`]）とは異なり `root` まで
-    /// 全域を走査する（PR #1982 codex-review P1 是正: readonly のみ判定
-    /// スコープを分離、下記 doc 参照）。
+    /// 全域を走査する（readonly のみ判定スコープを分離している、下記 doc
+    /// 参照）。
     use crate::dom::has_disabled_ancestor;
 
     /// `start` から祖先方向を辿り、`data-readonly` を持つ要素が 1 つでも
@@ -454,9 +429,9 @@ mod wiring {
     /// であり、`disabled`（[`has_disabled_ancestor`]）と異なり外側からの
     /// 伝播を意図しない。`root` まで無条件に走査すると、readonly な外側
     /// NumberInput に編集可能な内側 NumberInput をネストした構成で、内側の
-    /// 増減操作が外側の `data-readonly` を誤って継承してしまう（PR #1982
-    /// codex-review P1 是正、同型箇所は [`wiring::handle_click`] の
-    /// トリガー判定・Input 判定の 2 箇所）。
+    /// 増減操作が外側の `data-readonly` を誤って継承してしまう
+    /// （同型箇所は [`wiring::handle_click`] のトリガー判定・Input 判定の
+    /// 2 箇所）。
     fn has_readonly_ancestor(start: &Element) -> bool {
         let mut current = Some(start.clone());
         while let Some(element) = current {
@@ -485,7 +460,7 @@ mod wiring {
     /// `root` 配下の NumberInput Input パーツへ keydown 配線を、
     /// IncrementTrigger/DecrementTrigger パーツへ click 配線を、それぞれ
     /// 1 回だけ登録する（マウント時 1 回契約、`angle_slider.rs`/
-    /// `splitter.rs` と同型。イシュー #1962 で click リスナーを追加）。
+    /// `splitter.rs` と同型）。
     ///
     /// `on_action` は `"increment"`/`"decrement"`/`"home"`/`"end"`/`"set"` の
     /// dispatch 依頼を呼び出し側へ渡すのみで、状態更新・DOM 反映は行わない
@@ -543,7 +518,7 @@ mod wiring {
             return;
         }
 
-        // PR #1881 codex-review P1 是正その 3: IME 変換中（`isComposing`）の
+        // IME 変換中（`isComposing`）の
         // keydown は候補選択の ArrowUp/ArrowDown・変換確定の Enter を意味し、
         // NumberInput の増減/確定操作ではない。ここで除外しないと、変換中
         // 文字列が `decode_action` のパースに失敗しても increment/decrement
@@ -583,10 +558,10 @@ mod wiring {
         keyboard_event.prevent_default();
 
         // dispatch すべき `ActionRef` 列の決定は純粋関数
-        // `super::resolve_dispatches` に委ねる（PR #1881 codex-review P1
-        // 是正: 複数インスタンス識別のためのアクション名上書き
-        // （`data-action-input`）・payload への `name` 属性値埋め込みは
-        // モジュール冒頭 doc「複数インスタンスの識別」節参照）。ここでは
+        // `super::resolve_dispatches` に委ねる（複数インスタンス識別の
+        // ためのアクション名上書き（`data-action-input`）・payload への
+        // `name` 属性値埋め込みはモジュール冒頭 doc「複数インスタンスの
+        // 識別」節参照）。ここでは
         // Element を `AttrSource` へ橋渡ししてから呼び出すだけに留める。
         let source = ElementAttrSource(target_element);
         for action_ref in resolve_dispatches(key_action, &source, &raw_value) {
@@ -598,7 +573,7 @@ mod wiring {
 
     /// `start` から `root` まで祖先方向を辿り、`data-scope="number-input"`
     /// かつ `data-part` が [`INCREMENT_TRIGGER_PART`]/[`DECREMENT_TRIGGER_PART`]
-    /// の最寄り要素（トリガー要素）を返す（内側優先。イシュー #1962）。
+    /// の最寄り要素（トリガー要素）を返す（内側優先）。
     /// 見つからなければ `None`（fail-closed。トリガー以外の click は
     /// 一切 dispatch しない）。
     fn find_trigger_ancestor(root: &Element, start: &Element) -> Option<Element> {
@@ -622,7 +597,7 @@ mod wiring {
 
     /// `trigger` から祖先方向に最寄りの Control（無ければ Root）パーツを
     /// 探し、その配下の Input パーツ（`data-scope="number-input"`
-    /// `data-part="input"`）を 1 件返す（イシュー #1962）。
+    /// `data-part="input"`）を 1 件返す。
     ///
     /// `aria-controls` 経由の `get_element_by_id` ではなく祖先 + 部分木
     /// 探索を主経路とする（`aria-controls` の対象 id は
@@ -630,14 +605,12 @@ mod wiring {
     /// 任意引数であり欠落しうるため）。Control/Root いずれも見つからない、
     /// または配下に Input が無い場合は `None`（fail-closed）。
     fn find_input_within_control(root: &Element, trigger: &Element) -> Option<Element> {
-        // Control/Root の探索範囲を最寄りの NumberInput Root 配下へ限定する
-        // （イシュー #1962 codex-review P1 是正）。`root`（配線登録時の
-        // ルート）をそのまま境界に使うと、Control を省略した NumberInput が
-        // 別の NumberInput にネストされている場合に外側インスタンスの
-        // Root/Control まで祖先探索が及び、内側トリガーの操作が外側
-        // インスタンスの Input を誤って更新してしまう（PR #1982
-        // codex-review 指摘）。最寄り Root が見つからない場合は
-        // fail-closed（`None`）。
+        // Control/Root の探索範囲を最寄りの NumberInput Root 配下へ限定する。
+        // `root`（配線登録時のルート）をそのまま境界に使うと、Control を
+        // 省略した NumberInput が別の NumberInput にネストされている場合に
+        // 外側インスタンスの Root/Control まで祖先探索が及び、内側トリガーの
+        // 操作が外側インスタンスの Input を誤って更新してしまう。最寄り Root
+        // が見つからない場合は fail-closed（`None`）。
         let nearest_root = find_nearest_root(root, trigger)?;
 
         let mut current = Some(trigger.clone());
@@ -670,14 +643,12 @@ mod wiring {
         // `query_selector`（単一マッチ）は部分木内の最初の一致だけを返し
         // 内側/外側の区別をしないため、`query_selector_all` で候補を
         // すべて列挙し、各候補の最寄り Root が `trigger` の
-        // `nearest_root` と一致する最初の 1 件を選ぶ（PR #1982
-        // codex-review P1 是正その 2: 先頭候補を検証して不一致なら
-        // 即 `None` で打ち切る実装は、内側 Root/Input・外側 Input・外側
-        // Trigger の順に配置されると `query_selector_all` の先頭が内側
-        // Input になり、正しい外側 Input が存在しても探索が終了して
-        // 外側トリガーが常に無反応になっていた。候補を最後まで走査し、
-        // 一致するものが 1 件も無い場合だけ fail-closed で `None` を
-        // 返す）。
+        // `nearest_root` と一致する最初の 1 件を選ぶ（先頭候補だけを検証して
+        // 不一致なら `None` で打ち切ると、内側 Root/Input・外側 Input・外側
+        // Trigger の順に配置された場合に先頭が内側 Input になり、正しい
+        // 外側 Input が存在しても外側トリガーが常に無反応になる。候補を
+        // 最後まで走査し、一致するものが 1 件も無い場合だけ fail-closed で
+        // `None` を返す）。
         let candidates = container
             .query_selector_all(r#"[data-scope="number-input"][data-part="input"]"#)
             .ok()?;
@@ -696,15 +667,14 @@ mod wiring {
     }
 
     /// `start` から `root` まで祖先方向を辿り、最寄りの NumberInput Root
-    /// （`data-scope="number-input"` `data-part="root"`）を返す（イシュー
-    /// #1962 codex-review P1 是正）。見つからなければ `None`。
+    /// （`data-scope="number-input"` `data-part="root"`）を返す。
+    /// 見つからなければ `None`。
     ///
     /// [`find_input_within_control`] の探索範囲をこの最寄り Root 配下へ
     /// 限定するために使う。Control を省略した NumberInput が別の
     /// NumberInput にネストされている場合、祖先探索を最寄り Root で
     /// 打ち切らないと外側インスタンスの Root/Control まで遡ってしまい、
-    /// 内側トリガーの操作が外側インスタンスの Input を誤って更新する
-    /// （PR #1982 codex-review 指摘）。
+    /// 内側トリガーの操作が外側インスタンスの Input を誤って更新する。
     fn find_nearest_root(root: &Element, start: &Element) -> Option<Element> {
         let mut current = Some(start.clone());
         while let Some(element) = current {
@@ -724,7 +694,7 @@ mod wiring {
     /// click: IncrementTrigger/DecrementTrigger（`data-scope="number-input"`
     /// `data-part="increment-trigger"`/`"decrement-trigger"`）上でのみ反応
     /// する（[`action_for_trigger_part`]、モジュール冒頭 doc「dispatch と
-    /// アクションの対応」節参照。イシュー #1962、親 #1961）。
+    /// アクションの対応」節参照）。
     ///
     /// `event.target()` がテキストノード（ボタン内テキスト・SVG アイコン
     /// 等）の場合は [`Node::parent_element`] で直近の親要素まで遡ってから
@@ -776,10 +746,10 @@ mod wiring {
         };
         // Trigger 自体・その祖先が非対話状態（`data-disabled`/
         // `data-readonly`）でなくても、公開 API で Input のみに
-        // readonly/disabled を指定した構成では Input 側で非対話が成立する
-        // （イシュー #1962 codex-review P1 是正）。keydown 経路と同様に
-        // Input 解決後も改めて確認し、成立していれば dispatch しない
-        // （fail-closed。モジュール冒頭 doc「セキュリティ不変条件」節参照）。
+        // readonly/disabled を指定した構成では Input 側で非対話が成立する。
+        // keydown 経路と同様に Input 解決後も改めて確認し、成立していれば
+        // dispatch しない（fail-closed。モジュール冒頭 doc「セキュリティ
+        // 不変条件」節参照）。
         if has_noninteractive_ancestor(root, &input_element) {
             return;
         }
@@ -936,7 +906,7 @@ mod tests {
         );
     }
 
-    // --- action_for_trigger_part（イシュー #1962）---
+    // --- action_for_trigger_part ---
 
     #[test]
     fn increment_trigger_part_is_increment() {
@@ -1026,7 +996,7 @@ mod tests {
         assert_eq!(KeyAction::Set.action_name(), "set");
     }
 
-    // --- ACTION_CLEAR（PR #1881 codex-review P1 是正その 2） ---
+    // --- ACTION_CLEAR ---
 
     /// [`ACTION_CLEAR`] は
     /// [`fandhe_frontend_headless_ui::number_input::NumberInput::decode_action`]
@@ -1037,8 +1007,7 @@ mod tests {
         assert_eq!(ACTION_CLEAR, "clear");
     }
 
-    // --- resolve_dispatches（PR #1881 codex-review P1 是正: 複数
-    // インスタンス識別）---
+    // --- resolve_dispatches（複数インスタンス識別）---
 
     /// native `cargo test` 用のテストダブル（`overlay.rs`/`events.rs` の
     /// `FakeElement` と同型）。
@@ -1189,7 +1158,7 @@ mod tests {
 
     /// `data-action-input` があっても Enter 確定時の trim 後空文字は
     /// `"clear"`（固定名 + `name` payload）へ分岐し、`"set"` 上書き名は
-    /// 使われない（PR #1881 codex-review P1 是正その 2 との整合。空欄
+    /// 使われない（空欄
     /// 確定を上書きアクション名の `"set"` へ回すと `decode_action` 側で
     /// クリア専用の分岐が必要になり複数インスタンス契約が破綻するため）。
     #[test]
@@ -1206,8 +1175,8 @@ mod tests {
     }
 
     /// 2 インスタンス（qty/price）で dispatch 列が完全に異なることを固定する
-    /// 回帰テスト（PR #1881 codex-review P1 「片方の ArrowUp が同じ
-    /// `(action, payload)` になり区別できない」の是正確認）。
+    /// 回帰テスト（片方の ArrowUp が同じ `(action, payload)` になり
+    /// 区別できない事態の再発防止）。
     #[test]
     fn resolve_dispatches_distinguishes_two_instances_end_to_end() {
         let qty = input_with(&[("name", "qty"), ("data-action-input", "qty_set")]);
@@ -1245,8 +1214,7 @@ mod tests {
         );
     }
 
-    // --- resolve_dispatches（PR #1881 codex P1 / Bugbot Medium 是正:
-    // "set" payload の前後空白除去）---
+    // --- resolve_dispatches（"set" payload の前後空白除去）---
 
     /// 前後空白付きの値（`" 8"`）を Increment/Decrement/Set いずれで同期
     /// しても、`"set"` payload は trim 済み文字列（`"8"`）になること。
