@@ -3,9 +3,8 @@
 //!
 //! ark-ui 相当の headless（unstyled）UI コンポーネント層を提供する。
 //! anatomy（部品構成）・`data-*` 属性・WAI-ARIA 属性付与のための共通 API を
-//! 本クレートで整備し、その上に styled 層（`fandhe-frontend-pre-styled-ui`、
-//! イシュー #546）が重なる 2 層構造の下層を担う（親トラッキング #520、
-//! Phase 1 親 #521）。
+//! 本クレートで整備し、その上に styled 層（`fandhe-frontend-pre-styled-ui`）
+//! が重なる 2 層構造の下層を担う。
 //!
 //! # 本クレートの不変条件（REQ-1・REQ-2・REQ-5、`.claude/rules/coding-rust.md`）
 //!
@@ -43,7 +42,7 @@
 //!   対象外である。判別根拠は同モジュールのモジュールレベル rustdoc を
 //!   参照。
 //!
-//! # 再エクスポート契約（イシュー #550・#712）
+//! # 再エクスポート契約
 //!
 //! [`fandhe_frontend_core`]・[`fandhe_frontend_interactive`] はクレートその
 //! ものを再エクスポートする（型/値単位の個別再エクスポートではない）。これに
@@ -53,128 +52,122 @@
 //! 含む hydration API まで単独依存で到達できる（`docs/api/headless-ui-api.md`
 //! 参照）。ルート直下への個別型再エクスポート（例: `pub use
 //! fandhe_frontend_interactive::Component;`）は、実利用パスが確認できるまで
-//! 見送る判断とした（`dispatch` 等の汎用名を UI クレートのルートへ置くと
+//! 見送る（`dispatch` 等の汎用名を UI クレートのルートへ置くと
 //! 名前衝突・責務の混濁を招くため）。
 //!
-//! # 実装済み API（イシュー #523/#524）
+//! # 実装済み API
 //!
 //! - [`anatomy`](mod@anatomy): `data-scope` / `data-part` を付与してパーツノードを組み立てる
 //!   [`anatomy::Anatomy`]（全コンポーネント共通の anatomy 基盤）。
-//! - [`data_attrs`]: `data-state` / `data-disabled` 等の状態属性ヘルパ（#523）。
-//! - [`aria`]: `role` / `aria-*` の WAI-ARIA 属性ヘルパ（#523）。
+//! - [`data_attrs`] — `data-state` / `data-disabled` 等の状態属性ヘルパ。
+//! - [`aria`] — `role` / `aria-*` の WAI-ARIA 属性ヘルパ。
 //! - [`state`]: `fandhe-frontend-interactive` の
 //!   [`fandhe_frontend_interactive::Component`]/[`fandhe_frontend_interactive::Hydrate`]
 //!   抽象へ乗る状態機械（[`state::Disclosure`]/[`state::SingleSelect`]/
-//!   [`state::MultiSelect`]/[`state::Checkable`]、#524・#594・#595）。
-//!   Dialog / Accordion / Tabs / Collapsible / Popover / Tooltip（Phase 2 の
-//!   #526〜#533）が共通で使う「open/closed・selected」の dispatch 契約・
-//!   `data-state` 整合・SSR/hydration 契約、および Switch / Checkbox /
-//!   RadioGroup が共通で使う「checked/unchecked」の同契約をここに一度だけ
-//!   実装し、各コンポーネントはフィールドとして埋め込んで再利用する。
-//!   [`state::MultiSelect`]（#594）は 0 個以上の同時選択
+//!   [`state::MultiSelect`]/[`state::Checkable`]）。
+//!   Dialog / Accordion / Tabs / Collapsible / Popover / Tooltip が共通で使う
+//!   「open/closed・selected」の dispatch 契約・`data-state` 整合・SSR/hydration
+//!   契約、および Switch / Checkbox / RadioGroup が共通で使う「checked/unchecked」
+//!   の同契約をここに一度だけ実装し、各コンポーネントはフィールドとして
+//!   埋め込んで再利用する。[`state::MultiSelect`] は 0 個以上の同時選択
 //!   （[`accordion::MultiAccordion`] の multiple モード）向けに
 //!   [`state::SingleSelect`]（高々 1 個選択）を補完する。[`state::Checkable`]
-//!   はイシュー #595 で [`switch`](mod@switch) から共通化昇格した。[`state::TextInput`]
-//!   （#749）は自由入力文字列 1 個を持つ状態機械であり、[`combobox`](mod@combobox) が
-//!   埋め込む。
+//!   は [`switch`](mod@switch) から共通化した。[`state::TextInput`] は自由入力文字列 1 個を
+//!   持つ状態機械であり、[`combobox`](mod@combobox) が埋め込む。
 //! - [`tabs`](mod@tabs): WAI-ARIA APG の Tabs パターンに準拠したマークアップを組み立てる
-//!   [`tabs::tabs`]（#528）。SSR 時点の静的な選択状態のみを扱い、クリック操作・
+//!   [`tabs::tabs`]。SSR 時点の静的な選択状態のみを扱い、クリック操作・
 //!   状態機械連携は `fandhe-frontend-wasm-full` の `headless::MAPPING_TABLE`
-//!   （クリック→`select` dispatch、イシュー #580）・`keynav`（キーボード操作、
-//!   イシュー #581）が実装済み。[`tabs::TabsProps`] の
-//!   `activation_mode`/`loop_focus`（イシュー #582）は `list` パーツへ
+//!   （クリック→`select` dispatch）・`keynav`（キーボード操作）が実装済み。
+//!   [`tabs::TabsProps`] の `activation_mode`/`loop_focus` は `list` パーツへ
 //!   `data-activation-mode`/`data-loop-focus` として出力され、
 //!   `fandhe-frontend-wasm-full` の `keynav` モジュールがキーボード操作時の
 //!   活性化タイミング・フォーカス循環を分岐するために読む契約。
-//!   [`tabs::TabsProps::indicator`]（イシュー #601、既定 `false` の opt-in）
-//!   は選択タブの位置を示す `indicator` パーツを追加し、SSR では
-//!   `data-*` フックと CSS 変数（`--left`/`--top`/`--width`/`--height`）の
-//!   初期値のみを出力する（動的計測は wasm/CSR 層の後続責務）。
+//!   [`tabs::TabsProps::indicator`]（既定 `false` の opt-in）は選択タブの位置を示す
+//!   `indicator` パーツを追加し、SSR では `data-*` フックと CSS 変数
+//!   （`--left`/`--top`/`--width`/`--height`）の初期値のみを出力する
+//!   （動的計測は wasm/CSR 層の後続責務）。
 //! - [`collapsible`](mod@collapsible): Root/Trigger/Indicator/Content の anatomy パーツ関数群と、
-//!   [`state::Disclosure`] を埋め込んだ [`collapsible::Collapsible`] 状態機械
-//!   （#529、親 #526）。Phase 2 で [`state`] を具象コンポーネントへ適用する最初の例。
+//!   [`state::Disclosure`] を埋め込んだ [`collapsible::Collapsible`] 状態機械。
+//!   [`state`] を具象コンポーネントへ適用する最初の例。
 //! - [`accordion`](mod@accordion): Root / Item / ItemTrigger / ItemIndicator / ItemContent の
 //!   5 anatomy パーツと [`state::SingleSelect`] を埋め込んだ single モード
-//!   Accordion（[`accordion::Accordion`]、#527）、および
+//!   Accordion（[`accordion::Accordion`]）、および
 //!   [`state::MultiSelect`] を埋め込んだ multiple モード Accordion
-//!   （[`accordion::MultiAccordion`]、#594）。ark-ui/Radix との参考サイト突合
-//!   （イシュー #1636）で `AccordionProps`（`orientation`/`disabled`）を
-//!   新設し、全パーツへ `data-orientation` を、item-trigger へ
+//!   （[`accordion::MultiAccordion`]）。`AccordionProps`（`orientation`/`disabled`）
+//!   が全パーツへ `data-orientation` を、item-trigger へ
 //!   `aria-disabled`、item-indicator へ常時 `aria-hidden="true"`、
-//!   item-indicator/item-content へ `data-disabled` を追加した。
+//!   item-indicator/item-content へ `data-disabled` を付与する。
 //! - [`tooltip`](mod@tooltip): Root/Trigger/Positioner/Content/Arrow/ArrowTip の anatomy
 //!   パーツ関数群と、[`state::Disclosure`] を埋め込んだ [`tooltip::Tooltip`]
-//!   状態機械（#533、親 #530）。WAI-ARIA tooltip パターンに従い `aria-describedby`
+//!   状態機械。WAI-ARIA tooltip パターンに従い `aria-describedby`
 //!   を使う点が [`collapsible`](mod@collapsible) との違い。
 //! - [`dialog`](mod@dialog): [`dialog::Dialog`] — Root / Trigger / Backdrop /
 //!   Positioner / Content / Title / Description / CloseTrigger の 8 anatomy
-//!   パーツと [`state::Disclosure`] を埋め込んだモーダルダイアログ（#531）。
+//!   パーツと [`state::Disclosure`] を埋め込んだモーダルダイアログ。
 //!   CloseTrigger は [`dialog::close_trigger_with_variant`] で
 //!   `data-variant`（[`dialog::CloseTriggerVariant`]、`icon`/`text`）を
-//!   選択でき、footer 内の平文ボタンとしても再利用できる（イシュー #2193）。
+//!   選択でき、footer 内の平文ボタンとしても再利用できる。
 //! - [`drawer`](mod@drawer): Dialog パターンの変種（画面端からスライドインするパネル）
 //!   である [`drawer::Drawer`]。dialog と同じ 8 anatomy パーツ（`data-scope="drawer"`）
 //!   を持つが、開閉状態機械は新設せず [`dialog::Dialog`] へ全委譲する
 //!   （[`segment_group::SegmentGroup`] が [`radio_group::RadioGroup`] へ
 //!   全委譲するのと同型のパターン）。固有に持つのは画面端の方向を表す
-//!   [`drawer::DrawerPlacement`]（`data-placement`）のみ（#758）。`content`
-//!   は `tabindex="-1"` 固定（イシュー #1639、参考サイト突合）。CloseTrigger
+//!   [`drawer::DrawerPlacement`]（`data-placement`）のみ。`content`
+//!   は `tabindex="-1"` 固定。CloseTrigger
 //!   は dialog と対称に [`drawer::close_trigger_with_variant`] を持つが、
 //!   `fandhe-frontend-wasm-full` が drawer scope 自体を未配線のため
-//!   text variant を置いても現状 inert（イシュー #2193、#1639）。
-//! - [`download_trigger`](mod@download_trigger): `root`（`a[download]`）1 anatomy パーツ
-//!   （イシュー #828）。ark-ui/chakra-ui の DownloadTrigger（JS の `Blob`
+//!   text variant を置いても現状 inert（#2193）。
+//! - [`download_trigger`](mod@download_trigger): `root`（`a[download]`）1 anatomy パーツ。
+//!   ark-ui/chakra-ui の DownloadTrigger（JS の `Blob`
 //!   生成前提）を `a[download]` 属性による宣言的トリガーとして静的部品化
 //!   したもので、[`link`](mod@link)/[`breadcrumb`](mod@breadcrumb) と同型の状態機械なし純粋
 //!   関数のみで構成する。
 //! - [`radio_group`](mod@radio_group): Root / Label / Item / ItemControl / ItemText /
 //!   ItemHiddenInput の 6 anatomy パーツと [`state::SingleSelect`] を埋め込んだ
-//!   [`radio_group::RadioGroup`]（#536、親 #534）。クライアント由来の文字列
+//!   [`radio_group::RadioGroup`]。クライアント由来の文字列
 //!   dispatch は `"select"` のみを受理する（WAI-ARIA radio パターンに選択解除
 //!   ジェスチャは存在しないため、型付き API の `Deselect` のみプログラム的な
 //!   選択解除を許す）。[`radio_group::RadioGroupProps`]（`disabled`/
 //!   `readonly`/`invalid`/`required`）が各パーツの `data-*`/ARIA 属性を
-//!   決定する（イシュー #1616 の ark-ui / Radix Primitives 参照突合で新設）。
+//!   決定する。
 //! - [`segment_group`](mod@segment_group): Root / Indicator / Item / ItemText / ItemControl /
 //!   ItemHiddenInput の 6 anatomy パーツと、状態機械・dispatch・hydration の
 //!   すべてを [`radio_group::RadioGroup`] へ全委譲する
-//!   [`segment_group::SegmentGroup`]（#743、親トラッキング #520）。segmented
+//!   [`segment_group::SegmentGroup`]。segmented
 //!   control は WAI-ARIA radio パターンそのものであるため独自の状態機械を
 //!   新設しない。固有に持つのは segment 用 anatomy と、選択項目の
 //!   `(index, count)` から CSS カスタムプロパティ 2 種を導出する
 //!   [`segment_group::indicator`] の SSR 決定的な位置表現のみ（詳細は
 //!   [`segment_group`](mod@segment_group) module doc 参照）。[`segment_group::SegmentGroupProps`]
 //!   （`disabled`/`readonly`/`invalid`/`required`）が各パーツの `data-*`/
-//!   ARIA 属性を決定する（イシュー #1618 の ark-ui 参照突合で新設、
-//!   [`radio_group::RadioGroupProps`] と同じパート別反映契約）。
+//!   ARIA 属性を決定する（[`radio_group::RadioGroupProps`] と同じパート別反映契約）。
 //! - [`popover`]: Root / Trigger / Anchor / Positioner / Arrow / ArrowTip /
 //!   Content / Title / Description / CloseTrigger / Indicator の 11 anatomy
 //!   パーツと [`state::Disclosure`] を埋め込んだ [`popover::Popover`] を提供する
-//!   headless Popover コンポーネント（#532）。イシュー #1642 で ark-ui /
-//!   Radix Primitives / chakra-ui と参照突合し、`content` に
-//!   `tabindex="-1"` を固定付与した。
+//!   headless Popover コンポーネント。`content` に
+//!   `tabindex="-1"` を固定付与する。
 //! - [`field`](mod@field): Root / Label / Input / Textarea / Select / HelperText /
 //!   ErrorText / RequiredIndicator の 8 anatomy パーツ関数群
-//!   （[`field::FieldProps`] から決定的に描画する純粋関数、#538）。
+//!   （[`field::FieldProps`] から決定的に描画する純粋関数）。
 //!   `invalid`/`disabled`/`required`/`readonly` は SSR 静的な props であり、
 //!   開閉のような時間変化する内部状態を持たないため [`state`](mod@state) の状態機械を
 //!   適用しない（[`tabs`](mod@tabs) と同型の判断）。[`field::FieldProps::ids`]
 //!   （[`field::FieldIds`]）による派生 id の個別上書き、[`field::textarea`]
 //!   の `autoresize` 引数（`data-autoresize` フックのみ）、[`field::select`]
 //!   の readonly 解消（`<select readonly>` は無効な HTML のためネイティブ
-//!   属性を出力しない）はイシュー #602 で追加。
+//!   属性を出力しない）を持つ。
 //! - [`fieldset`](mod@fieldset): Root / Legend / HelperText / ErrorText の 4 anatomy
-//!   パーツ関数群（[`fieldset::FieldsetProps`] から決定的に描画する純粋関数、
-//!   #602、親 #578）。[`fieldset::FieldsetProps::merge_field_props`] で
+//!   パーツ関数群（[`fieldset::FieldsetProps`] から決定的に描画する純粋関数）。
+//!   [`fieldset::FieldsetProps::merge_field_props`] で
 //!   `disabled` を内包する [`field::FieldProps`] へ OR 伝播する（`invalid` は
 //!   伝播しない）。[`field`](mod@field) と同じく状態機械を適用しない。
 //!   [`fieldset::legend_with_variant`] で `data-variant`
 //!   （[`fieldset::LegendVariant`]、`legend`/`label`）を出力し、
-//!   shadcn/ui `FieldLegend` の 2 段見出しサイズと突合する（#2214、
-//!   既存 [`fieldset::legend`] は不変）。
+//!   shadcn/ui `FieldLegend` の 2 段見出しサイズと突合する
+//!   （[`fieldset::legend`] は `data-variant` を出力しない）。
 //! - [`input_group`](mod@input_group): Root / Addon / Text / Button の 4 anatomy パーツ
-//!   関数群（[`input_group::InputGroupProps`] から決定的に描画する純粋関数、
-//!   #2062、親 #2061）。shadcn/ui の Input Group 相当で、実際の
+//!   関数群（[`input_group::InputGroupProps`] から決定的に描画する純粋関数）。
+//!   shadcn/ui の Input Group 相当で、実際の
 //!   `<input>`/`<textarea>` は本モジュールが出力せず [`field`](mod@field) の
 //!   [`field::input`]/[`field::textarea`] を呼び出し側が合成する契約。
 //!   [`input_group::InputGroupProps::merge_field_props`] は `disabled`・
@@ -185,45 +178,41 @@
 //!   Item / ItemText / ItemIndicator / ValueText の 9 anatomy パーツと、
 //!   single モード [`state::SingleSelect`] を埋め込んだ
 //!   [`listbox::Listbox`]、multiple モード [`state::MultiSelect`] を
-//!   埋め込んだ [`listbox::MultiListbox`]（#750、親 #748）。
+//!   埋め込んだ [`listbox::MultiListbox`]。
 //!   [`select`](mod@select)（ポップアップ型、`Disclosure` + trigger/positioner/
 //!   hidden-select を持つ）とは異なり、Listbox は常時展開で開閉状態を
 //!   持たない（責務境界の詳細は [`listbox`](mod@listbox) module doc 参照）。
 //! - [`menu`](mod@menu): Root / Trigger / Indicator / Positioner / Content / Arrow /
 //!   ArrowTip / Item / ItemText / ItemIndicator / ItemGroup / ItemGroupLabel /
 //!   Separator / TriggerItem / ContextTrigger / CheckboxItem /
-//!   RadioItemGroup / RadioItem の 18 anatomy パーツ（ItemText/ItemIndicator
-//!   はイシュー #1651 で参考サイトと突合し追加）と [`state::Disclosure`]
-//!   を埋め込んだ [`menu::Menu`]
-//!   （headless Menu コンポーネント、#540/#598）。構造上最も近い先行例は
+//!   RadioItemGroup / RadioItem の 18 anatomy パーツと [`state::Disclosure`]
+//!   を埋め込んだ [`menu::Menu`]（headless Menu コンポーネント）。構造上最も近い先行例は
 //!   [`popover::Popover`]（trigger 起点のオーバーレイ + `Disclosure` 埋め込み）
 //!   であり、本モジュールはそのパターンに完全準拠する。CheckboxItem/
-//!   RadioItemGroup/RadioItem（#597）は checked 状態を [`state::Checkable`]/
+//!   RadioItemGroup/RadioItem は checked 状態を [`state::Checkable`]/
 //!   [`state::SingleSelect`] を埋め込んだ [`menu::MenuCheckboxItem`]/
 //!   [`menu::MenuRadioItemGroup`] で表現し、`Menu` の開閉状態とは独立させる。
 //! - [`select`](mod@select): Root / Label / Control / Trigger / ValueText /
 //!   ClearTrigger / Indicator / Positioner / Content / ItemGroup /
 //!   ItemGroupLabel / Item / ItemText / ItemIndicator / HiddenSelect の 15
 //!   anatomy パーツと、[`state::Disclosure`]（listbox 開閉）+
-//!   [`state::SingleSelect`]（選択値）を合成した [`select::Select`] 状態機械
-//!   （#541、親 #539）。Disclosure と SingleSelect を 1 コンポーネントに
+//!   [`state::SingleSelect`]（選択値）を合成した [`select::Select`] 状態機械。
+//!   Disclosure と SingleSelect を 1 コンポーネントに
 //!   合成する初の例。[`select::item`] の `highlighted`/`id` 引数と
 //!   [`select::content`] の `activedescendant` 引数が `data-highlighted`/
-//!   `aria-activedescendant` の SSR 静的表現を提供する（イシュー #599）。
-//!   [`select::SelectProps`]（`disabled`/`readonly`/`invalid`/`required`）が
-//!   ark-ui/Radix との参照突合（イシュー #1619）を反映し、trigger の
-//!   `data-placeholder-shown`・item の root disabled 伝播と `data-selected`・
-//!   item-text の 3 状態属性を追加する。
+//!   `aria-activedescendant` の SSR 静的表現を提供する。
+//!   [`select::SelectProps`]（`disabled`/`readonly`/`invalid`/`required`）は
+//!   trigger の `data-placeholder-shown`・item の root disabled 伝播と
+//!   `data-selected`・item-text の 3 状態属性を決定する。
 //! - [`switch`](mod@switch): Root / Control / Thumb / Label / HiddenInput の 5 anatomy
-//!   パーツと、[`state::Checkable`] を埋め込んだ [`switch::Switch`] 状態機械
-//!   （#537、親 #534）。ark-ui 準拠の `"checked"`/`"unchecked"` 値語彙が
+//!   パーツと、[`state::Checkable`] を埋め込んだ [`switch::Switch`] 状態機械。
+//!   ark-ui 準拠の `"checked"`/`"unchecked"` 値語彙が
 //!   [`state::Disclosure`] の `"open"`/`"closed"` と異なるため
 //!   [`state::Checkable`]（[`state::Disclosure`] とは別の共通機械）を
-//!   埋め込む点が [`collapsible`](mod@collapsible) との違い（#595 で共通化昇格するまでは
-//!   本モジュール内に個別実装していた）。
+//!   埋め込む点が [`collapsible`](mod@collapsible) との違い。
 //! - [`avatar`](mod@avatar): Root / Image / Fallback の 3 anatomy パーツと、画像読み込み
 //!   ステータス（`"loading"`/`"loaded"`/`"error"`）の [`avatar::Avatar`] 状態
-//!   機械（#543、親 #542）。[`switch`](mod@switch) と同様、[`state`] を埋め込まず
+//!   機械。[`switch`](mod@switch) と同様、[`state`] を埋め込まず
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する（3 値ステータス
 //!   が [`state::Disclosure`]/[`state::SingleSelect`] のいずれにも写像
@@ -231,18 +220,17 @@
 //!   のみに付与し、ark-ui 準拠で Root には付与しない。
 //! - [`progress`](mod@progress): Root / Label / ValueText / Track / Range の 5 anatomy
 //!   パーツと、数値 `value`（`min`..=`max`、または indeterminate を表す
-//!   `None`）を持つ [`progress::Progress`] 状態機械（#544、親 #542）。
-//!   [`switch`](mod@switch) と同じく `data-state` 値語彙（`"indeterminate"`/
-//!   `"loading"`/`"complete"`）が [`state::Disclosure`] と異なるため、
-//!   [`state`] を埋め込まず [`fandhe_frontend_interactive::Component`]/
+//!   `None`）を持つ [`progress::Progress`] 状態機械。
+//!   `data-state` 値語彙（`"indeterminate"`/`"loading"`/`"complete"`）が
+//!   [`state::Disclosure`] と異なるため、[`state`] を埋め込まず
+//!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。加えて
-//!   Circular（SVG）用の Circle/CircleTrack/CircleRange の 3 パーツ
-//!   （#600、親 #542）を持つ。CSS 変数（`--size`/`--thickness`）参照の
-//!   固定 `style` で描画し、状態機械・hydration フォーマットへの追加は
-//!   ない（詳細は [`progress`] モジュール doc の circular 節を参照）。
+//!   Circular（SVG）用の Circle/CircleTrack/CircleRange の 3 パーツを持つ。
+//!   CSS 変数（`--size`/`--thickness`）参照の固定 `style` で描画し、状態機械・
+//!   hydration フォーマットへの追加はない（詳細は [`progress`] モジュール doc
+//!   の circular 節を参照）。
 //! - [`number_input`](mod@number_input): Root / Label / Control / Input / IncrementTrigger /
-//!   DecrementTrigger / ValueText の 7 anatomy パーツ（#738、親 #736。
-//!   ValueText はイシュー #1613 の参考サイト突合で追加）と、数値 `value`
+//!   DecrementTrigger / ValueText の 7 anatomy パーツと、数値 `value`
 //!   （`min`..=`max`、または未入力を表す `None`）を持つ
 //!   [`number_input::NumberInput`] 値状態機械。[`progress`](mod@progress) と同じく
 //!   `data-state` を持たず、[`fandhe_frontend_interactive::Component`]/
@@ -251,98 +239,88 @@
 //!   （[`number_input`] モジュール doc 参照）。
 //! - [`rating_group`](mod@rating_group): Root / Label / Control / Item / HiddenInput の 5
 //!   anatomy パーツと、`1..=count` の数値評価値（未評価は `None`）+ hover
-//!   プレビューを持つ [`rating_group::RatingGroup`] 状態機械（#742、親
-//!   #736）。`hover` は SSR 非活性・hydration 非直列化（[`rating_group`]
+//!   プレビューを持つ [`rating_group::RatingGroup`] 状態機械。
+//!   `hover` は SSR 非活性・hydration 非直列化（[`rating_group`]
 //!   モジュール doc 参照）。`allow_half`（0.5 刻み）・hover/クリック/
-//!   キーボードナビの DOM 配線は本イシューのスコープ外。
+//!   キーボードナビの DOM 配線はスコープ外。
 //! - [`pin_input`](mod@pin_input): Root / Label / Control / Input / HiddenInput の 5
 //!   anatomy パーツと、固定桁数の文字配列 + フォーカス位置を持つ
-//!   [`pin_input::PinInput`] 状態機械（#739、親 #736/#726）。[`switch`](mod@switch)/
-//!   [`progress`](mod@progress) と同じく [`state`] の既存語彙に収まらないため、
+//!   [`pin_input::PinInput`] 状態機械。[`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。
 //!   [`pin_input::PinInputProps`]（disabled/readonly/invalid/required）・
-//!   `data-index`/`data-filled`・dispatch `"delete"`/`"prev"`/`"next"`の
-//!   追加、`"backspace"` 挙動の是正は ark-ui/Radix 参照突合（イシュー
-//!   #1615）による。
+//!   `data-index`/`data-filled`・dispatch `"delete"`/`"prev"`/`"next"` を持つ。
 //! - [`editable`](mod@editable): Root / Label / Area / Input / Preview / Control /
 //!   EditTrigger / SubmitTrigger / CancelTrigger の 9 anatomy パーツと、
-//!   `preview`/`edit` の 2 モードを持つ [`editable::Editable`] 状態機械
-//!   （#745、親 #736）。[`switch`](mod@switch)/[`progress`](mod@progress)/[`pin_input`](mod@pin_input)
-//!   と同じく [`state`] の既存語彙に収まらないため、
+//!   `preview`/`edit` の 2 モードを持つ [`editable::Editable`] 状態機械。
+//!   [`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。activationMode/
-//!   submitMode の実挙動・autoResize は本イシューのスコープ外
-//!   （[`editable`] モジュール doc 参照）。イシュー #1606 で ark-ui との
-//!   参照突合を行い、`label`/`area`/`preview`/`input` へ
+//!   submitMode の実挙動・autoResize はスコープ外
+//!   （[`editable`] モジュール doc 参照）。`label`/`area`/`preview`/`input` は
 //!   [`editable::EditableInputFlags::invalid`]/`required` 由来の
-//!   `data-invalid`/`data-required` を、`preview` へ `tabindex`/`aria-*` を
-//!   追加した（詳細は [`editable`] モジュール doc「参照突合」節参照）。
+//!   `data-invalid`/`data-required` を、`preview` は `tabindex`/`aria-*` を
+//!   出力する（詳細は [`editable`] モジュール doc「参照突合」節参照）。
 //! - [`combobox`](mod@combobox): Root / Label / Control / Input / Trigger /
 //!   ClearTrigger / Positioner / Content / ItemGroup / ItemGroupLabel /
 //!   Item / ItemText / ItemIndicator / LiveRegion の 14 anatomy パーツと、
 //!   [`state::Disclosure`]（listbox 開閉）と [`state::SingleSelect`]（選択値）
-//!   と [`state::TextInput`]（入力値、本イシューで新設）を合成した
-//!   [`combobox::Combobox`] 状態機械（#749、親トラッキング #520）。候補列は
+//!   と [`state::TextInput`]（入力値）を合成した
+//!   [`combobox::Combobox`] 状態機械。候補列は
 //!   [`select`](mod@select) と同じ `(value, label)` タプル列で表現し、
 //!   [`combobox::filter_options`] が大文字小文字非区別の部分一致フィルタを
 //!   提供する。ARIA 1.2 combobox パターンに準拠し `aria-activedescendant`
 //!   は `content`（[`select`](mod@select)）ではなく `input` 側に配線する
 //!   （[`combobox`] モジュール doc 参照）。フィルタの実 DOM 配線・
 //!   キーボードナビゲーションは wasm 層の後続イシューのスコープ。
-//!   `live_region` は候補件数の変化を通知する live region（`role="status"`
-//!   + `aria-live="polite"` + `aria-atomic="true"` 固定、イシュー #1069）。
+//!   `live_region` は候補件数の変化を通知する live region
+//!   （`role="status"`、`aria-live="polite"`、`aria-atomic="true"` 固定）。
 //! - [`tags_input`](mod@tags_input): Root / Label / Control / Input / Item / ItemPreview /
 //!   ItemText / ItemInput / ItemDeleteTrigger / ClearTrigger / HiddenInput /
 //!   LiveRegion の 12 anatomy パーツと、可変長タグ文字列リスト + 編集中/
-//!   強調中インデックスを持つ [`tags_input::TagsInput`] 状態機械（#744、親
-//!   #736/#726。参照突合はイシュー #1623）。[`pin_input`](mod@pin_input)/
-//!   [`number_input`](mod@number_input) と同じく [`state`] の既存語彙に収まらないため、
+//!   強調中インデックスを持つ [`tags_input::TagsInput`] 状態機械。
+//!   [`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。`control`/
-//!   `item_preview` は `role` を持たない（#1623 で zag/ark 準拠へ是正、
-//!   旧実装の `role="listbox"`/`role="option"` は撤去）。`live_region` は
+//!   `item_preview` は `role` を持たない（zag/ark 準拠）。`live_region` は
 //!   タグ数の変化を通知する live region（[`combobox`](mod@combobox) の
-//!   `live_region` と同型、イシュー #1069）。
+//!   `live_region` と同型）。
 //! - [`file_upload`](mod@file_upload): Root / Label / Dropzone / Trigger / ItemGroup /
 //!   Item / ItemName / ItemSizeText / ItemDeleteTrigger / ClearTrigger /
 //!   HiddenInput の 11 anatomy パーツと、ファイルメタデータ（[`file_upload::FileUploadItem`]:
 //!   name / size_bytes / mime_type、`File` オブジェクト自体は非保持）の
 //!   受理済み一覧 + 直近拒否履歴を持つ [`file_upload::FileUpload`] 状態機械
-//!   （#840、`docs/policy/intentional-non-adoption.md` §7 の保留解除）。
-//!   [`tags_input`](mod@tags_input) と同じく [`state`] の既存語彙に収まらないため、
+//!   （`docs/policy/intentional-non-adoption.md` §7 の保留解除済み）。
+//!   [`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。実 `File` API
 //!   接触は `fandhe-frontend-wasm-full` 側に隔離する（[`file_upload`](mod@file_upload)
 //!   モジュール doc 参照）。disabled/readonly/invalid/required の状態束は
 //!   [`file_upload::FileUploadProps`] が担い、item 系パーツの受理/拒否種別は
-//!   [`file_upload::ItemType`] 固定語彙が `data-type` として表す
-//!   （参照突合、イシュー #1609）。
+//!   [`file_upload::ItemType`] 固定語彙が `data-type` として表す。
 //! - [`steps`](mod@steps): Root / List / Item / Trigger / Indicator / Separator /
 //!   Content / CompletedContent / PrevTrigger / NextTrigger / Progress の
-//!   11 anatomy パーツ（Progress はイシュー #1665 の参照突合で新設）と、
+//!   11 anatomy パーツと、
 //!   `count`（全 step 数）+ `step`（現在位置、`0..=count`）を持つ
-//!   [`steps::Steps`] 状態機械（#752、`docs/api/headless-ui-api.md` §4b.3
-//!   の保留解除）。[`progress`](mod@progress)/[`pin_input`](mod@pin_input) と同じく [`state`] の
+//!   [`steps::Steps`] 状態機械（`docs/api/headless-ui-api.md` §4b.3
+//!   の保留解除済み）。[`state`] の
 //!   既存語彙に収まらないため、[`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。item は
 //!   complete/current/incomplete の 3 状態を持ち、current な item の
 //!   trigger のみ `aria-current="step"` を付与する。`linear`（順序強制）・
-//!   `isStepValid`/`isStepSkippable`・キーボード操作/roving focus は本
-//!   イシューのスコープ外（[`steps`] モジュール doc §out-of-scope 参照）。
+//!   `isStepValid`/`isStepSkippable`・キーボード操作/roving focus は
+//!   スコープ外（[`steps`] モジュール doc §out-of-scope 参照）。
 //! - [`carousel`](mod@carousel): Root / Control / PrevTrigger / NextTrigger /
 //!   ItemGroup / Item / IndicatorGroup / Indicator の 8 anatomy パーツと、
 //!   `0..slide_count` を循環し得る index 値を持つ [`carousel::Carousel`]
-//!   状態機械（#754、親 #748/#520）。[`slider`](mod@slider)/[`number_input`](mod@number_input) と
-//!   同じく [`state`] の既存語彙に収まらないため、
+//!   状態機械。[`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
-//!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。`item` は
-//!   `role="group"` + `aria-roledescription="slide"` + 位置ラベル
-//!   （`"{n} of {m}"`）、`indicator` は `aria-current`（現在位置のみ）を
-//!   出力する ARIA carousel パターン準拠。zag.js との参照突合（#1660）を
-//!   経て `data-orientation` を全 8 パーツへ拡張し、`item`/`indicator` に
-//!   `data-index`（0-origin）、`item` に `data-inview` を追加、dispatch に
-//!   Home/End 相当の `"first"`/`"last"` を追加した。autoplay（play/pause/
+//!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。ARIA carousel
+//!   パターン準拠で、`item` は `role="group"` + `aria-roledescription="slide"` +
+//!   位置ラベル（`"{n} of {m}"`）、`indicator` は `aria-current`（現在位置のみ）
+//!   を出力する。`data-orientation` は全 8 パーツ、`data-index`（0-origin）は
+//!   `item`/`indicator`、`data-inview` は `item` が持つ。dispatch は Home/End
+//!   相当の `"first"`/`"last"` を含む（zag.js 準拠）。autoplay（play/pause/
 //!   `aria-live` 切替）・pointer ドラッグ/キーボード操作の DOM 配線は
 //!   スコープ外（[`carousel`] モジュール doc 参照）。
 //! - [`pagination`](mod@pagination): Root / Item / Ellipsis / PrevTrigger / NextTrigger /
@@ -351,26 +329,25 @@
 //!   sibling/boundary 件数から省略記号を含むページ列を導出する決定的な
 //!   純粋関数）、および [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する
-//!   [`pagination::Pagination`] 値状態機械を提供する（#751、
-//!   `docs/api/headless-ui-api.md` §4b.3 の保留を解除、先行判断は #716。
+//!   [`pagination::Pagination`] 値状態機械を提供する
+//!   （`docs/api/headless-ui-api.md` §4b.3 の保留解除済み。
 //!   FirstTrigger/LastTrigger と [`pagination::item`] の `data-index` は
-//!   ark-ui との参照突合〔#1655〕で追加）。
+//!   ark-ui との参照突合に基づく）。
 //!   [`number_input`](mod@number_input)/[`progress`](mod@progress) と同じく `data-state` を持たず、
 //!   現在ページは `aria-current="page"`/`data-selected` で、端到達は
 //!   `disabled`/`data-disabled` で表現する。ページ列生成は
 //!   `O(boundary_count + sibling_count)` で `total_pages` を全列挙しない
 //!   （巨大 `count` でも有界、モジュール doc 参照）。wasm 層のクリック配線は
-//!   本イシューのスコープ外（キーボードナビゲーションは ark-ui もネイティブ
-//!   `<button>`/`<a>` の既定操作に委ねる契約のため未実装、#1655 で参照突合
-//!   済み）。
+//!   スコープ外（キーボードナビゲーションは ark-ui もネイティブ
+//!   `<button>`/`<a>` の既定操作に委ねる契約のため未実装）。
 //! - [`action_bar`](mod@action_bar): Root / Positioner / Content / SelectionTrigger /
 //!   Separator / CloseTrigger の 6 anatomy パーツと [`state::Disclosure`] を
 //!   埋め込んだ [`action_bar::ActionBar`] 状態機械（複数選択時に画面下部へ
-//!   表示される操作バー、#762、親トラッキング #520）。構造上最も近い先行例は
+//!   表示される操作バー）。構造上最も近い先行例は
 //!   [`dialog::Dialog`]（`Disclosure` 埋め込み + positioner/close-trigger
 //!   構成）であり、本モジュールはそのパターンに完全準拠する。`content` は
-//!   `role="dialog"`（非モーダル、参照基準の chakra-ui/Ark Popover に合わせ
-//!   イシュー #1647 で `"toolbar"` から是正済み） + `aria-label` +
+//!   `role="dialog"`（非モーダル、参照基準の chakra-ui/Ark Popover に合わせる。
+//!   `"toolbar"` ではない） + `aria-label` +
 //!   開状態のみの `data-expanded` + `tabindex="-1"`、`separator` は
 //!   `role="separator"` + `aria-orientation="vertical"` を出力する。
 //!   `close-trigger` は呼び出し側が `aria-label` を指定せず、かつ
@@ -381,7 +358,7 @@
 //!   open を導出する糖衣 API は持たない 参照）。
 //! - [`hover_card`](mod@hover_card): Root/Trigger/Positioner/Content/Arrow/ArrowTip の
 //!   6 anatomy パーツ関数群と、[`state::Disclosure`] を埋め込んだ
-//!   [`hover_card::HoverCard`] 状態機械（#759、親トラッキング #726）。
+//!   [`hover_card::HoverCard`] 状態機械。
 //!   [`tooltip`](mod@tooltip) に最も近い構造だが、trigger がリンク先プレビュー用途の
 //!   `a` 要素である点が異なる。`openDelay`/`closeDelay`
 //!   （[`hover_card::HoverCardDelays`]、ark-ui 既定 600ms/300ms）は
@@ -391,41 +368,39 @@
 //!   （[`hover_card`] モジュール doc §スコープ外参照）。
 //! - [`toast`](mod@toast): group（live region）/ root / title / description /
 //!   action-trigger / close-trigger の 6 anatomy パーツと、有界なキュー
-//!   （`max` 超過時に最古を押し出す）を管理する [`toast::Toaster`] 状態機械
-//!   （#760、親トラッキング #520）。[`avatar`](mod@avatar)/[`progress`](mod@progress) と同じく
+//!   （`max` 超過時に最古を押し出す）を管理する [`toast::Toaster`] 状態機械。
 //!   [`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。`aria-live` は
 //!   [`toast::ToastStatus`] から決定的に導出し（`Error` のみ `"assertive"`）、
 //!   タイマーによる自動 dismiss の実配線・`"push"` の文字列 dispatch は
-//!   `fandhe-frontend-wasm-full` の後続イシューのスコープ。参照突合（#1643）
-//!   で root へ `data-state="open"`（固定値のみ）/`tabindex="0"`、group へ
-//!   `tabindex="-1"` を追加し、`Toaster::view` の group ラベル既定値
-//!   [`toast::DEFAULT_GROUP_LABEL`] を新設した（詳細は [`toast`](mod@toast) モジュール
+//!   `fandhe-frontend-wasm-full` の後続イシューのスコープ。root は
+//!   `data-state="open"`（固定値のみ）/`tabindex="0"`、group は
+//!   `tabindex="-1"` を出力し、`Toaster::view` の group ラベル既定値は
+//!   [`toast::DEFAULT_GROUP_LABEL`]（詳細は [`toast`](mod@toast) モジュール
 //!   doc「参照突合」節参照）。
 //! - [`toggle_tip`](mod@toggle_tip): Root / Trigger / Positioner / Content / Arrow /
 //!   ArrowTip の 6 anatomy パーツと、[`state::Disclosure`] を埋め込んだ
-//!   [`toggle_tip::ToggleTip`] 状態機械（#761、親トラッキング #520）。
+//!   [`toggle_tip::ToggleTip`] 状態機械。
 //!   chakra-ui の ToggleTip（「見た目は Tooltip・挙動は Popover」の変種）に
 //!   倣い、[`toggle_tip::trigger`] は `aria-expanded`/`aria-controls` を持つが
 //!   `aria-haspopup` は付与せず、[`toggle_tip::content`] は `role="tooltip"`
 //!   を持たない（[`tooltip`](mod@tooltip)・[`popover`](mod@popover) との 3 者境界は
 //!   [`toggle_tip`](mod@toggle_tip) モジュール doc §3 者境界参照）。click-outside
-//!   dismiss・Escape 閉鎖の DOM 配線は本イシューのスコープ外。
-//! - [`visually_hidden`](mod@visually_hidden): `root`（`span`）1 anatomy パーツ（イシュー #776、
-//!   親 #766）。視覚的には隠すが支援技術には読ませ続けるテキストコンテナで、
+//!   dismiss・Escape 閉鎖の DOM 配線はスコープ外。
+//! - [`visually_hidden`](mod@visually_hidden): `root`（`span`）1 anatomy パーツ。
+//!   視覚的には隠すが支援技術には読ませ続けるテキストコンテナで、
 //!   [`field`](mod@field)/[`link`](mod@link) と同型の状態機械なし純粋関数。`aria-hidden` を
 //!   一切出力しない不変条件がある（[`visually_hidden`] モジュール doc §`aria-hidden`
 //!   を付けない不変条件 参照）。
-//! - [`skip_nav`](mod@skip_nav): `link`（`a`）/ `content`（`div`）の 2 anatomy パーツ
-//!   （イシュー #776、親 #766）。WCAG 2.1 SC 2.4.1 Bypass Blocks 対応の
+//! - [`skip_nav`](mod@skip_nav): `link`（`a`）/ `content`（`div`）の 2 anatomy パーツ。
+//!   WCAG 2.1 SC 2.4.1 Bypass Blocks 対応の
 //!   「本文へスキップ」リンク。[`skip_nav::link`] は呼び出し側から任意の
 //!   URL を受け取らず常に `#<id>` のみを組み立てるため、スキーム注入経路を
 //!   構造的に持たない（[`skip_nav`](mod@skip_nav) モジュール doc §href の構成 参照）。
 //! - [`clipboard`](mod@clipboard): Root / Label / Control / Input / Trigger / Indicator /
 //!   ValueText の 7 anatomy パーツと、コピー済みかどうかの 2 値状態機械
-//!   [`clipboard::Clipboard`]（#773、親トラッキング #520）。[`avatar`](mod@avatar)/
-//!   [`switch`](mod@switch) と同じく [`state`] の既存語彙に収まらないため、
+//!   [`clipboard::Clipboard`]。[`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。コピー済み
 //!   表示は `data-state` 値語彙ではなく `data-copied`
@@ -434,16 +409,15 @@
 //!   [`clipboard::root`]の `data-value` 属性としてのみ出力する（[`clipboard`] モジュール doc
 //!   「`value` は状態機械に持たせない」節参照）。`navigator.clipboard`
 //!   実配線・タイムアウトによる自動リセットは
-//!   `fandhe-frontend-wasm-full`（#773 後続）のスコープ。参考実装
-//!   （ark-ui/Zag.js）との突合（#1631）で [`clipboard::label`] に `for`
-//!   （`input_id` 引数）と `data-copied`、[`clipboard::input`] に
-//!   `data-readonly`、[`clipboard::trigger`] に既定 `aria-label`
-//!   （呼び出し側 `attrs` で上書き可）を追加した。
+//!   `fandhe-frontend-wasm-full` の後続のスコープ。
+//!   [`clipboard::label`] は `for`（`input_id` 引数）と `data-copied`、
+//!   [`clipboard::input`] は `data-readonly`、[`clipboard::trigger`] は既定
+//!   `aria-label`（呼び出し側 `attrs` で上書き可）を出力する（ark-ui/Zag.js 準拠）。
 //! - [`splitter`](mod@splitter): Root / Panel / ResizeTrigger / ResizeTriggerIndicator の
 //!   4 anatomy パーツと、パネルサイズ状態機械 [`splitter::Splitter`]
-//!   （#826、`docs/policy/intentional-non-adoption.md` §7・
-//!   `docs/design/component-coverage-map.md` の「保留」を解除）。
-//!   [`slider`](mod@slider) と同じく [`state`] の既存語彙に収まらないため、
+//!   （`docs/policy/intentional-non-adoption.md` §7・
+//!   `docs/design/component-coverage-map.md` の「保留」を解除済み）。
+//!   [`state`] の既存語彙に収まらないため
 //!   [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。
 //!   `resize-trigger` は `role="separator"` + `aria-valuemin`/`aria-valuemax`/
@@ -452,24 +426,21 @@
 //!   参照）+ `aria-controls`（隣接 2 パネルの id）+ `data-id`
 //!   （`"<leading>:<trailing>"`）を出力する WAI-ARIA Window Splitter
 //!   パターン準拠。`panel` は `data-index`/`data-id` を出力する。パネル構成の
-//!   正規化は fail-closed（[`splitter::Splitter::new`] 参照）。**イシュー
-//!   #1664 で ark-ui docs/zag.js/APG と参照突合済み**: `panel` の
-//!   `data-index`/`data-id`・`resize_trigger` の隣接 2 パネル
-//!   `aria-controls`/`data-id`（いずれも自由関数の引数変更を伴う破壊的
-//!   変更）を追加し、`SplitterAction::IncrementLarge`/`DecrementLarge`
+//!   正規化は fail-closed（[`splitter::Splitter::new`] 参照）。ark-ui docs/zag.js/
+//!   APG と参照突合済みで、`SplitterAction::IncrementLarge`/`DecrementLarge`
 //!   （zag.js `keyboardResizeBy` 既定値 ×10 相当の状態機械のみ、DOM 配線は
 //!   未実装）と `drop_reserved`（呼び出し側 `attrs` からの予約キーなりすまし
-//!   除去）を追加した。`data-focus`/`data-dragging`・Enter（collapse/expand）・
-//!   F6（フォーカス循環）は意図的に非採用のまま（`splitter` モジュール doc
-//!   「参照突合」節参照）。Arrow/Home/End キーの DOM 配線はイシュー #1074 で
+//!   除去）を持つ。`data-focus`/`data-dragging`・Enter（collapse/expand）・
+//!   F6（フォーカス循環）は意図的に非採用（`splitter` モジュール doc
+//!   「参照突合」節参照）。Arrow/Home/End キーの DOM 配線は
 //!   `fandhe-frontend-wasm-full` が実装済み、Shift+Arrow・F6 は未配線
 //!   （[`splitter`](mod@splitter) モジュール doc §スコープ外参照）。
 //! - [`floating_panel`](mod@floating_panel): Root / Trigger / Positioner / Content / Header /
 //!   Title / Control / StageTrigger / CloseTrigger / Body の 10 anatomy
 //!   パーツと、[`state::Disclosure`]（開閉）+ 独自 [`floating_panel::Stage`]
 //!   （default/minimized/maximized）+ 座標（x, y）を持つ
-//!   [`floating_panel::FloatingPanel`] 状態機械（#827、`docs/policy/intentional-non-adoption.md`
-//!   §7 の保留解除）。[`popover`](mod@popover) と同じく [`state::Disclosure`] を
+//!   [`floating_panel::FloatingPanel`] 状態機械（`docs/policy/intentional-non-adoption.md`
+//!   §7 の保留解除済み）。[`popover`](mod@popover) と同じく [`state::Disclosure`] を
 //!   埋め込みつつ、`stage` は既存語彙に収まらないため独自 enum とする
 //!   （[`steps`](mod@steps) と同型の判断）。座標出力（[`floating_panel::FloatingPanel::position_style`]）は
 //!   [`positioning`](mod@positioning) の `--fandhe-x`/`--fandhe-y` 変数名を再利用するが、
@@ -478,7 +449,7 @@
 //!   `fandhe-frontend-wasm-full` の将来イシューのスコープ（詳細は
 //!   [`floating_panel`] モジュール doc §スコープ外参照）。
 //!
-//! # `fandhe-frontend-core` の再エクスポート（イシュー #550）
+//! # `fandhe-frontend-core` の再エクスポート
 //!
 //! `fandhe-frontend-pre-styled-ui` は方針上 `fandhe-frontend-core` を直接の
 //! ランタイム依存に持たず（`crates/pre-styled-ui/Cargo.toml` 参照。`core` は
@@ -494,138 +465,134 @@
 //! （`docs/api/component-api.md` 不変条件準拠）。`data-state` 属性名自体は
 //! [`data_attrs::data_state`] が一元管理し、[`state`] モジュールはそれを
 //! 呼び出して値（`"open"`/`"closed"`）を決める側に徹する（属性名の重複定義を
-//! 避ける）。各コンポーネントの anatomy 定義（Accordion / Dialog 等の parts
-//! 一覧）は Phase 2（#526〜#544）のスコープ。
+//! 避ける）。
 //!
-//! - [`checkbox`](mod@checkbox): ark-ui Checkbox 相当の anatomy（イシュー #535）と、
+//! - [`checkbox`](mod@checkbox): ark-ui Checkbox 相当の anatomy と、
 //!   [`state::Checkable`] を埋め込んだ [`checkbox::Checkbox`] 状態機械
-//!   （dispatch 統合、#595）。indeterminate（3 値目）は
+//!   （dispatch 統合）。indeterminate（3 値目）は
 //!   [`state::Checkable`] のスコープ外のため SSR 静的 props
 //!   （[`checkbox::CheckedState`]）としてのみ表現する。
 //! - [`checkbox_group`](mod@checkbox_group): Root / Label / Item / ItemControl /
 //!   ItemIndicator / ItemText の 6 anatomy パーツと [`state::MultiSelect`]
-//!   を埋め込んだ [`checkbox_group::CheckboxGroup`]（複数選択グループ、
-//!   #997、親 #534）。[`radio_group`](mod@radio_group) と対称の構造だが、ネイティブ
+//!   を埋め込んだ [`checkbox_group::CheckboxGroup`]（複数選択グループ）。
+//!   [`radio_group`](mod@radio_group) と対称の構造だが、ネイティブ
 //!   `<input type="checkbox">` は自前パーツを持たず [`checkbox::hidden_input`]
 //!   の再利用で賄う。クライアント由来の文字列 dispatch は `"select"`/
 //!   `"deselect"`/`"toggle"` の 3 語彙を受理する（WAI-ARIA checkbox パターン
 //!   には選択解除ジェスチャが実在するため、[`radio_group::RadioGroup`] が
 //!   `"select"` のみに絞るのとは意図的に異なる）。root/item 系パーツ共通の
 //!   disabled/readonly/invalid 状態束は [`checkbox_group::CheckboxGroupProps`]
-//!   が担う（イシュー #1603、参照突合で ark-ui `Checkbox.Group` props 相当を
-//!   追加）。
+//!   が担う（ark-ui `Checkbox.Group` props 相当）。
 //! - [`positioning`](mod@positioning): anchor positioning の位置計算純粋関数モジュール
-//!   （[`positioning::compute_position`]、イシュー #590、親 #588、正の規範
+//!   （[`positioning::compute_position`]、正の規範
 //!   文書は `docs/design/anchor-positioning-design.md`）。12 placement 語彙
 //!   （[`positioning::Placement`]）・flip/shift/sameWidth・CSS 変数出力
 //!   （[`positioning::css_vars_style`]）を提供し、Popover/Tooltip/Menu/Select
-//!   の `positioner`/`arrow`/`arrow_tip` が「CSS フックのみ」だったスコープ
-//!   外事項を解消する。実 DOM 計測は `fandhe-frontend-wasm-full`（`position`
-//!   モジュール）の責務であり、本クレートは `web-sys` 非依存のまま維持する。
+//!   の `positioner`/`arrow`/`arrow_tip` の位置を決める。実 DOM 計測は
+//!   `fandhe-frontend-wasm-full`（`position` モジュール）の責務であり、
+//!   本クレートは `web-sys` 非依存のまま維持する。
 //! - [`autocomplete`](mod@autocomplete): `autocomplete` 属性値の固定語彙型
 //!   [`autocomplete::AutocompleteToken`]（field 名〔`one-time-code` を含む〕+ 任意の `webauthn` トークン、または単独の `off`。`field::input_with_autocomplete` でも利用、
-//!   任意文字列は受け付けない。#3815）。
+//!   任意文字列は受け付けない）。
 //! - [`password_input`](mod@password_input): Root / Label / Control / Input /
 //!   VisibilityTrigger / Indicator の 6 anatomy パーツと、表示切替
-//!   （`"visible"`/`"hidden"`）の [`password_input::PasswordInput`] 状態機械
-//!   （#740、親 #736）。[`switch`](mod@switch)/[`avatar`](mod@avatar) と同じく、既存の
+//!   （`"visible"`/`"hidden"`）の [`password_input::PasswordInput`] 状態機械。
+//!   [`switch`](mod@switch)/[`avatar`](mod@avatar) と同じく、既存の
 //!   [`state::Checkable`]/[`state::Disclosure`] のいずれとも値語彙が一致
 //!   しないため [`state`] を埋め込まず個別実装する。**パスワード値そのもの
 //!   は一切扱わない**（`value` を出力する API を持たない。セキュリティ
 //!   不変条件はモジュール doc 参照）。
 //! - [`toggle`](mod@toggle): ark-ui Toggle 相当の Root/Indicator anatomy と、
-//!   [`state::Checkable`] を埋め込んだ [`toggle::Toggle`] 状態機械
-//!   （イシュー #746）。Switch と同じ [`state::Checkable`] を再利用しつつ
+//!   [`state::Checkable`] を埋め込んだ [`toggle::Toggle`] 状態機械。
+//!   Switch と同じ [`state::Checkable`] を再利用しつつ
 //!   `data-state` 語彙は `"on"`/`"off"`（[`state::pressed_data_state`]）で
 //!   分離する（意味論差はモジュール doc 参照）。
 //! - [`toggle_group`](mod@toggle_group): Root/Item anatomy と、[`state::SingleSelect`] を
 //!   埋め込んだ single モード [`toggle_group::ToggleGroup`]、
 //!   [`state::MultiSelect`] を埋め込んだ multiple モード
-//!   [`toggle_group::MultiToggleGroup`]（イシュー #746）。
+//!   [`toggle_group::MultiToggleGroup`]。
 //!   [`toggle_group::ToggleGroupProps::roving_focus`]（既定 `false`）で
-//!   SSR 側の roving tabindex を opt-in 出力できる（イシュー #1630）が、
+//!   SSR 側の roving tabindex を opt-in 出力できるが、
 //!   矢印キーの実 DOM 配線は引き続き wasm keynav 層のスコープ
 //!   （モジュール doc §out-of-scope 参照）。
 //! - [`tree_view`](mod@tree_view): Root / Label / Tree / Branch / BranchControl /
 //!   BranchIndicator / BranchText / BranchContent / BranchIndentGuide / Item /
 //!   ItemText / ItemIndicator の 12 anatomy パーツと、[`state::MultiSelect`]
 //!   （展開中のブランチ値の集合）+ [`state::SingleSelect`]（選択中のノード値）
-//!   を合成した [`tree_view::TreeView`] 状態機械（#753、親トラッキング
-//!   #748/#520）。ツリーデータは [`tree_view::TreeNode`]（決定的な静的
+//!   を合成した [`tree_view::TreeView`] 状態機械。ツリーデータは [`tree_view::TreeNode`]（決定的な静的
 //!   コレクション）で表現し、[`tree_view::TreeView::render_nodes`] が深さ・
 //!   `aria-posinset`/`aria-setsize` を再帰的に計算しながら描画する。両埋め込み
 //!   状態機械がともに `"selected"` フィールド名を使うため、hydration 属性名の
 //!   衝突回避（展開集合側のみ `"expanded"` へ書き換え）を行う点が
 //!   [`combobox`](mod@combobox) 以前の合成例と異なる（[`tree_view`] モジュール doc
 //!   §hydration フィールド名 参照）。checkbox モード・複数選択・
-//!   lazy loading は本イシューのスコープ外だが、キーボードナビゲーション
+//!   lazy loading はスコープ外だが、キーボードナビゲーション
 //!   （矢印キー・Home/End・Enter/Space・typeahead）の DOM 配線は
-//!   `fandhe-frontend-wasm-full` `keynav.rs` §TreeView で実装済み（イシュー
-//!   #1072）。ark-ui docs / zag.js との参照突合（イシュー #1667）で
-//!   [`tree_view::TreeItemProps`] を新設し、`data-branch`/`branch-control`
+//!   `fandhe-frontend-wasm-full` `keynav.rs` §TreeView で実装済み。
+//!   [`tree_view::TreeItemProps`] が `data-branch`/`branch-control`
 //!   の `data-value`/`data-depth`/インジケータ・テキスト系の
-//!   `data-selected`/`data-disabled`/`data-state` を追加した（詳細は
-//!   [`tree_view`](mod@tree_view) モジュール doc「参照突合（イシュー #1667）」節）。
+//!   `data-selected`/`data-disabled`/`data-state` を決める（ark-ui docs / zag.js
+//!   との参照突合。詳細は [`tree_view`](mod@tree_view) モジュール doc「参照突合（イシュー #1667）」節）。
 //! - [`breadcrumb`](mod@breadcrumb): `root`（`nav`）/ `list`（`ol`）/ `item`（`li`）/
 //!   `link`（`a`）/ `current-link`（`span`）/ `separator`（`li`）/
 //!   `ellipsis`（`li`）の 7 anatomy パーツと利便ビルダー
-//!   [`breadcrumb::breadcrumb`]（イシュー #755、`docs/api/headless-ui-api.md`
-//!   §4b の追加候補消化）。[`field`](mod@field)/[`tabs`](mod@tabs) と同じく SSR 静的な
+//!   [`breadcrumb::breadcrumb`]（`docs/api/headless-ui-api.md`
+//!   §4b の追加候補）。[`field`](mod@field)/[`tabs`](mod@tabs) と同じく SSR 静的な
 //!   意味論ナビであり状態機械を持たない。現在位置は `aria-current="page"`
 //!   （[`aria::AriaCurrent`]）+ `data-current`（[`data_attrs::data_current`]）
 //!   の併用で表現する。
-//! - [`link`](mod@link): `root`（`a`）1 anatomy パーツ（イシュー #756、
-//!   `docs/api/headless-ui-api.md` §4b の追加候補消化）。`external`
+//! - [`link`](mod@link): `root`（`a`）1 anatomy パーツ（`docs/api/headless-ui-api.md`
+//!   §4b の追加候補）。`external`
 //!   オプトインは `target="_blank"` + `rel="noopener noreferrer"` を不可分に
 //!   付与する（reverse tabnabbing 対策）。`current` は [`breadcrumb`](mod@breadcrumb) と
 //!   同じ `aria-current`/`data-current` 語彙を共有する。
 //! - [`link_overlay`](mod@link_overlay): `root`（`div`）/ `overlay`（`a`）の 2 anatomy
-//!   パーツ（イシュー #756）。chakra-ui の LinkBox/LinkOverlay パターンに
+//!   パーツ。chakra-ui の LinkBox/LinkOverlay パターンに
 //!   倣い、カード全面クリック化を提供する。`::before` 疑似要素の代わりに
 //!   `overlay` 自身を `position: absolute; inset: 0;` で展開する方式を採る
 //!   （styled 層の CSS 責務、モジュール doc「全面拡張の実装方針」参照）。
 //! - [`nav_list`](mod@nav_list): `root`（`nav`）/ `heading`（`h2`）/ `list`（`ul`）/
-//!   `item`（`li`）/ `link`（`a`）の 5 anatomy パーツ（イシュー #756、#716
-//!   最優先候補）。`docs/design/docs-site-styled-ui-adoption.md` §3.1 が
-//!   指摘した「`menu` ロールの文書ナビへの誤転用」を解消するため、**`role`
+//!   `item`（`li`）/ `link`（`a`）の 5 anatomy パーツ。
+//!   `docs/design/docs-site-styled-ui-adoption.md` §3.1 が
+//!   指摘した「`menu` ロールの文書ナビへの誤転用」を避けるため、**`role`
 //!   を一切付与しない**（モジュール doc 参照）。
 //! - [`json_tree_view`](mod@json_tree_view): JSON 風データ構造 [`json_tree_view::JsonValue`]
-//!   （外部依存ゼロの自前 enum）をツリー表示する（イシュー #829、[`tree_view`](mod@tree_view)
-//!   （#753）の派生）。構造部は [`tree_view`](mod@tree_view) の既存パーツ関数・
+//!   （外部依存ゼロの自前 enum）をツリー表示する（[`tree_view`](mod@tree_view)
+//!   の派生）。構造部は [`tree_view`](mod@tree_view) の既存パーツ関数・
 //!   [`tree_view::TreeView`] 状態機械をそのまま再利用し、JSON 固有の `key`/
 //!   `colon`/`value`（`data-scope="json-tree-view"`）の 3 パーツを
-//!   `branch-text`/`item-text` の内側へ入れ子にして追加する（`colon` は
-//!   イシュー #1661 の ark-ui/zag 突合で追加。`data-kind` 語彙は
+//!   `branch-text`/`item-text` の内側へ入れ子にして追加する
+//!   （`data-kind` 語彙は
 //!   `"null"`/`"boolean"`/`"number"`/`"string"`/`"array"`/`"object"` の
 //!   6 値）。ノード識別子は RFC 6901 JSON Pointer で決定的に導出する
 //!   （[`json_tree_view::render_json`] モジュール doc 参照）。
 //! - [`scroll_area`](mod@scroll_area): Root / Viewport / Content / Scrollbar / Thumb /
-//!   Corner の 6 anatomy パーツ（イシュー #825、`docs/design/component-coverage-map.md`
-//!   保留解除）。[`breadcrumb`](mod@breadcrumb)/[`nav_list`](mod@nav_list) と同じく状態機械を持たない
+//!   Corner の 6 anatomy パーツ（`docs/design/component-coverage-map.md`
+//!   保留解除済み）。[`breadcrumb`](mod@breadcrumb)/[`nav_list`](mod@nav_list) と同じく状態機械を持たない
 //!   自由関数のみで構成する。`viewport` は WAI 慣行に従い `tabindex="0"` を
 //!   固定付与し、`scrollbar`/`corner` はネイティブスクロールバーと意味が
 //!   重複する装飾要素のため `aria-hidden="true"` を固定付与する。JS による
-//!   スクロール位置追従・thumb drag は本イシューのスコープ外（モジュール doc
+//!   スクロール位置追従・thumb drag はスコープ外（モジュール doc
 //!   参照）。
 //! - [`color`](mod@color): RGB / HSL / HSV / HEX の相互変換を提供する外部依存ゼロ・
-//!   整数演算のみの純粋関数モジュール（イシュー #838、`docs/design/
-//!   component-coverage-map.md` の ColorSwatch 保留解除）。`qr_encode`
-//!   （#774）と同型の「標準ライブラリのみで完結する決定的アルゴリズム
+//!   整数演算のみの純粋関数モジュール
+//!   （`docs/design/component-coverage-map.md` の ColorSwatch 保留解除済み）。`qr_encode`
+//!   と同型の「標準ライブラリのみで完結する決定的アルゴリズム
 //!   モジュール」であり、ブラウザ API 依存がなく wasm 境界隔離の対象外
 //!   （純粋計算のみ）。`fandhe-frontend-pre-styled-ui::color_swatch`
-//!   （ColorSwatch、#838）と後続の ColorPicker（#837 配下）が本モジュールの
+//!   （ColorSwatch）と ColorPicker（#837 配下）が本モジュールの
 //!   型・変換関数を土台にする。anatomy を持たない（headless 列は
 //!   coverage-map 上も「—」）。
-//! - [`date`](mod@date): 決定的な暦計算コア（proleptic Gregorian・date-only、
-//!   イシュー #833、親トラッキング #832）。[`date::PlainDate`]（年月日）・
+//! - [`date`](mod@date): 決定的な暦計算コア（proleptic Gregorian・date-only）。
+//!   [`date::PlainDate`]（年月日）・
 //!   [`date::Weekday`]・[`date::month_grid`] を提供し、現在時刻を一切取得
 //!   しない（「今日」は常に呼び出し側が明示的に渡す）。date-time 系 4 部品
-//!   （Calendar / DatePicker / DateInput / Timer、#834 以降）が描画前の
+//!   （Calendar / DatePicker / DateInput / Timer）が描画前の
 //!   暦計算に共通で使う先行前提であり、本モジュール自体は非描画の純計算
 //!   モジュールで anatomy・状態機械を持たない。
 //! - [`color_picker`](mod@color_picker): HSV + アルファ + [`state::Disclosure`] を埋め込んだ
-//!   ColorPicker（イシュー #839、親 #837、`docs/design/component-coverage-map.md`
-//!   保留解除）。Root / Label / Control / Trigger / Positioner / Content /
+//!   ColorPicker（`docs/design/component-coverage-map.md`
+//!   保留解除済み）。Root / Label / Control / Trigger / Positioner / Content /
 //!   Area / AreaBackground / AreaThumb / ChannelSlider(+Track/+Thumb) /
 //!   ChannelInput / ValueText / HiddenInput の各 anatomy パーツを提供する。
 //!   [`color`](mod@color) の型・変換関数（外部依存ゼロ・整数演算のみ）のみを土台に
@@ -635,39 +602,37 @@
 //!   再評価トリガー充足）。
 //! - [`date_input`](mod@date_input): Root / Label / Control / SegmentGroup / Segment /
 //!   HiddenInput の 6 anatomy パーツと、年/月/日セグメント + フォーカス位置を
-//!   持つ [`date_input::DateInput`] 状態機械（イシュー #834、
-//!   `docs/policy/intentional-non-adoption.md` §7・
+//!   持つ [`date_input::DateInput`] 状態機械
+//!   （`docs/policy/intentional-non-adoption.md` §7・
 //!   `docs/design/component-coverage-map.md` の「保留」を DateInput 分のみ
-//!   解除）。[`date`](mod@date) の [`date::PlainDate::new`]/[`date::PlainDate::parse_iso`]/
+//!   解除済み）。[`date`](mod@date) の [`date::PlainDate::new`]/[`date::PlainDate::parse_iso`]/
 //!   [`date::days_in_month`] を利用し、3 セグメント充足時のみ実在日付として
 //!   検証する fail-closed 契約（[`date_input::DateInput::value`]）を持つ。
 //!   `date_input::segment_group` は [`segment_group`](mod@segment_group)（segmented control）
 //!   とは無関係の別 anatomy スコープ（[`date_input`](mod@date_input) モジュール doc
-//!   参照）。granularity（時分秒）・range 選択・locale 依存整形は本イシューの
-//!   スコープ外（[`date_input`] モジュール doc §スコープ外参照）。イシュー
-//!   #1626 で ark-ui（zag.js `date-input` machine）の Data Attributes 表・
-//!   キーボード操作・WAI-ARIA と突合し、`DateInputProps`（旧
-//!   `DateSegmentFlags` を全パーツ共通の 4 フィールド版へ置換）・
-//!   `data-type`/`data-value`/`data-editable`/`data-placeholder-shown`
-//!   （旧 `data-placeholder`）・`data-focus`（control/segment-group）・
+//!   参照）。granularity（時分秒）・range 選択・locale 依存整形は
+//!   スコープ外（[`date_input`] モジュール doc §スコープ外参照）。
+//!   ark-ui（zag.js `date-input` machine）の Data Attributes 表・
+//!   キーボード操作・WAI-ARIA と突合済みで、`DateInputProps`（全パーツ共通の
+//!   4 フィールド）・`data-type`/`data-value`/`data-editable`/
+//!   `data-placeholder-shown`・`data-focus`（control/segment-group）・
 //!   `role="group"`（segment-group）・wrap-around な Increment/Decrement・
 //!   PageUp/PageDown・Home/End・矢印キーによるセグメント間フォーカス移動・
-//!   Backspace を是正・追加した（キーボード操作の実 DOM 配線は引き続き
+//!   Backspace を持つ（キーボード操作の実 DOM 配線は引き続き
 //!   `fandhe-frontend-wasm-full` 側のスコープ外）。
 //! - [`timer`](mod@timer): Root / Area / Item / ItemValue / ItemLabel / Separator /
 //!   Control / ActionTrigger の 8 anatomy パーツと、idle/running/paused/
-//!   completed の 4 値状態機械 [`timer::Timer`]（イシュー #836、
-//!   `docs/design/component-coverage-map.md` 保留解除）。tick（経過ミリ秒）を
+//!   completed の 4 値状態機械 [`timer::Timer`]（`docs/design/component-coverage-map.md`
+//!   保留解除済み）。tick（経過ミリ秒）を
 //!   外部から明示的に注入する決定的状態機械であり、`std::time`/`Instant`
 //!   等の時計 API に一切依存しない（[`timer`](mod@timer) モジュール doc 参照）。
 //!   実 tick 駆動（`setInterval`）は `fandhe-frontend-wasm-full` の
-//!   `headless_timer` モジュールの責務。イシュー #1632 で zag.js
-//!   `timer.connect.ts` と突合し、`area` の `role="timer"`/`aria-atomic`/
-//!   `aria-label`・`separator` の `aria-hidden`・`action_trigger` の
-//!   `phase` 引数による `hidden` 導出（`TimerControl` は 5 値、`Restart`
-//!   を意図的に追加）を是正した。
+//!   `headless_timer` モジュールの責務。zag.js `timer.connect.ts` と突合済みで、
+//!   `area` は `role="timer"`/`aria-atomic`/`aria-label`、`separator` は
+//!   `aria-hidden`、`action_trigger` は `phase` 引数による `hidden` 導出を持つ
+//!   （`TimerControl` は 5 値、`Restart` を意図的に追加）。
 //! - [`format`](mod@format): byte / number / time / relative-time の Format 系
-//!   ユーティリティ（イシュー #853、親 Phase 5 #852）。ark-ui `format-byte`/
+//!   ユーティリティ。ark-ui `format-byte`/
 //!   `format-number`/`format-time`/`format-relative-time` 相当を、JS の
 //!   `Intl` API に依存せず外部依存ゼロの決定的純関数として実装する
 //!   （`docs/policy/intentional-non-adoption.md` §3.23 の非採用判断を
@@ -675,21 +640,21 @@
 //!   関数であり anatomy を持たない（coverage-map 上も「—」）。現在時刻 API
 //!   を一切呼ばず、[`format::format_relative_time`] の基準時刻は呼び出し側
 //!   が明示的に注入する（[`timer`](mod@timer)/[`date`](mod@date) と同型の「時刻を渡さ
-//!   れる」設計）。ロケールは [`format::Locale`]（en/ja、イシュー #854）を
+//!   れる」設計）。ロケールは [`format::Locale`]（en/ja）を
 //!   各 `Format*Options::locale` フィールド経由で呼び出し側が明示的に渡す
 //!   値型として実装し、`LocaleProvider` の Context/Provider 機構・グローバ
 //!   ル既定ロケールは持たない。
 //! - [`toolbar`](mod@toolbar): Root / Button / Link / Separator / ToggleGroup /
 //!   ToggleItem の 6 anatomy パーツと、roving tabindex（`focused`/
 //!   `item_count`/`loop_focus`/`orientation`）の状態機械 [`toolbar::Toolbar`]
-//!   （イシュー #991、`docs/design/component-coverage-map.md` 保留解除、
+//!   （`docs/design/component-coverage-map.md` 保留解除済み、
 //!   Radix Primitives Toolbar 相当）。押下状態の管理は独自実装せず
 //!   [`toggle_group::ToggleGroup`]/[`toggle_group::MultiToggleGroup`] を
 //!   [`toolbar`](mod@toolbar) から再エクスポートして再利用する（[`toolbar`](mod@toolbar)
 //!   モジュール doc 参照）。矢印キーの実 DOM 配線は
 //!   `fandhe-frontend-wasm-full` の後続責務。
 //! - [`button_group`](mod@button_group): Root / Separator / Text の 3 anatomy パーツ
-//!   （イシュー #2059、shadcn/ui Button Group 相当、参照軸 #2001）。
+//!   （shadcn/ui Button Group 相当）。
 //!   `role="group"` の**静的な**グループ化であり、[`toolbar`](mod@toolbar) の
 //!   roving tabindex 状態機械とは異なりネイティブ Tab 順序に委ねる
 //!   （[`fieldset`](mod@fieldset) と同じく状態機械を持たない）。`role="group"` へ
@@ -698,8 +663,8 @@
 //!   委ねる（`.claude/rules/coding-rust.md` §3.25 の責務境界）。ネスト
 //!   （グループ内グループ）を許容する。
 //! - [`item`](mod@item): Root / Media / Content / Title / Description / Actions /
-//!   Header / Footer / Group / Separator の 10 anatomy パーツ（イシュー
-//!   #2065、shadcn/ui `Item` 相当、参照軸 #2001）。media（アイコン・画像）
+//!   Header / Footer / Group / Separator の 10 anatomy パーツ
+//!   （shadcn/ui `Item` 相当）。media（アイコン・画像）
 //!   と title/description と actions からなる汎用リスト行を表現する。
 //!   [`button_group`](mod@button_group) と同じく状態機械を持たない静的部品。
 //!   [`item::root`] は `href` 指定時に `a` として描画し（[`link`](mod@link) と
@@ -709,12 +674,11 @@
 //! - [`menubar`](mod@menubar): Root / Menu / Trigger / Positioner / Content / Arrow /
 //!   ArrowTip / Item / ItemText / ItemIndicator / ItemGroup /
 //!   ItemGroupLabel / Separator / SubTrigger / SubContent / CheckboxItem /
-//!   RadioItemGroup / RadioItem の 18 anatomy パーツ（Arrow/ArrowTip/
-//!   ItemText/ItemIndicator/CheckboxItem/RadioItemGroup/RadioItem はイシュー
-//!   #1652 で Radix Primitives Menubar と突合し追加、11 → 18 パーツ）と、
+//!   RadioItemGroup / RadioItem の 18 anatomy パーツ（Radix Primitives
+//!   Menubar と突合済み）と、
 //!   roving tabindex + 単一開閉（`focused`/`trigger_count`/`open`/
 //!   `loop_focus`/`orientation`）の状態機械 [`menubar::Menubar`]
-//!   （イシュー #992、`docs/design/component-coverage-map.md` 保留解除、
+//!   （`docs/design/component-coverage-map.md` 保留解除済み、
 //!   Radix Primitives Menubar 相当）。複数 [`menu`](mod@menu) を水平（または
 //!   垂直）に並べ、開いている Menu を跨いだ左右移動を提供する
 //!   （[`menubar`](mod@menubar) モジュール doc「開いている Menu を跨いだ左右移動」
@@ -725,8 +689,7 @@
 //!   「参考サイトとの意図的な差分（イシュー #1652 で Radix Primitives
 //!   Menubar と参照突合）」参照）。
 //! - [`message`](mod@message): Root / Avatar / Header / Content / Footer / Group の
-//!   6 anatomy パーツ（イシュー #2105、親 #2104、shadcn/ui `Message` 相当、
-//!   参照軸 #2001）。AI チャット UI の「会話 1 発言」を表現し、
+//!   6 anatomy パーツ（shadcn/ui `Message` 相当）。AI チャット UI の「会話 1 発言」を表現し、
 //!   [`item`](mod@item)/[`button_group`](mod@button_group) と同じく状態機械を持たない静的
 //!   部品。[`message::root`] は `role="listitem"` を固定付与し、
 //!   [`message::group`] は required context を満たす `role="list"` +
@@ -741,8 +704,7 @@
 //!   `aria-busy` は付けない（ストリーミング通知・応答待ちの読み上げは
 //!   アプリ責務、[`message`](mod@message) モジュール doc参照）。
 //! - [`message_scroller`](mod@message_scroller): Root / Viewport / Content / Anchor /
-//!   JumpToLatest / LoadMore の 6 anatomy パーツ（イシュー #2121、親
-//!   #2120、shadcn/ui `Message Scroller` 相当、参照軸 #2001）。会話ログの
+//!   JumpToLatest / LoadMore の 6 anatomy パーツ（shadcn/ui `Message Scroller` 相当）。会話ログの
 //!   スクロールコンテナを表現し、[`message`](mod@message) と同じく状態機械を持た
 //!   ない静的部品。最下部追従・新着検知・スクロール位置の計測・復元は
 //!   一切内包しない（`.claude/rules/coding-rust.md` §3.25 規則 2、
@@ -756,8 +718,7 @@
 //!   スロット（[`message`](mod@message) と同じくストリーミング通知はアプリ責務、
 //!   [`message_scroller`](mod@message_scroller) モジュール doc参照）。
 //! - [`bubble`](mod@bubble): Root / Content / Reactions / Reaction / CollapseTrigger /
-//!   CollapseContent の 6 anatomy パーツ（イシュー #2108、親 #2107、
-//!   shadcn/ui `Bubble` 相当、参照軸 #2001）。[`message`](mod@message) と同じく
+//!   CollapseContent の 6 anatomy パーツ（shadcn/ui `Bubble` 相当）。[`message`](mod@message) と同じく
 //!   状態機械を持たない静的部品。`data-align` は
 //!   [`crate::message::MessageAlign`] を再利用し（[`message`](mod@message)
 //!   モジュール doc「会話系 4 部品の共通語彙」の正を継承）、
@@ -772,8 +733,7 @@
 //!   まま再利用する。`fandhe-frontend-wasm-full` の折りたたみクリック配線は
 //!   未整備（[`bubble`](mod@bubble) モジュール doc「wasm-full 未配線」参照）。
 //! - [`attachment`](mod@attachment): Root / Media / Content / Name / Meta / Progress /
-//!   Actions / Action の 8 anatomy パーツ（イシュー #2111、親 #2110、
-//!   shadcn/ui `Attachment` 相当、参照軸 #2001）。「添付ファイル 1 件の
+//!   Actions / Action の 8 anatomy パーツ（shadcn/ui `Attachment` 相当）。「添付ファイル 1 件の
 //!   表示」を表現し、[`message`](mod@message)/[`bubble`](mod@bubble) と同じく状態機械を
 //!   持たない静的部品。イシュータイトルの 7 パーツに加え、削除等の個別
 //!   操作を担う [`attachment::action`]（`button` + 任意 `aria-label`）を
@@ -788,8 +748,7 @@
 //!   入れ子にするスロットであり、`data-scope="progress"` を内包しない
 //!   （[`attachment`](mod@attachment) モジュール doc「`progress` は attachment scope
 //!   のスロット」参照）。
-//! - [`marker`](mod@marker): Root / Icon / Content の 3 anatomy パーツ（イシュー
-//!   #2114、親 #2113、shadcn/ui `Marker` 相当、参照軸 #2001）。会話
+//! - [`marker`](mod@marker): Root / Icon / Content の 3 anatomy パーツ（shadcn/ui `Marker` 相当）。会話
 //!   スレッド内のインライン注記行を表現し、[`message`](mod@message)/[`bubble`](mod@bubble)/
 //!   [`attachment`](mod@attachment) と同じく状態機械を持たない静的部品。
 //!   `data-variant`（`note`/`divider`/`label`）・`data-tone`
@@ -805,11 +764,10 @@
 //! - [`navigation_menu`](mod@navigation_menu): Root / List / Item / Trigger / ItemIndicator /
 //!   Content / Link / Indicator の 8 anatomy パーツと、
 //!   [`crate::state::SingleSelect`] を埋め込んだ「高々 1 個の Trigger だけが
-//!   開く」状態機械 [`navigation_menu::NavigationMenu`]（イシュー #993、
-//!   `docs/design/component-coverage-map.md` 実装対象、Radix Primitives
-//!   Navigation Menu 相当。ItemIndicator はイシュー #1654、ルートレベルの
-//!   Indicator（スライドポインタ、構造 + `data-state` のみ）はイシュー
-//!   #2187 で追加）。Radix が primitives 層に持ち込んでいる viewport 寸法
+//!   開く」状態機械 [`navigation_menu::NavigationMenu`]
+//!   （`docs/design/component-coverage-map.md` 実装対象、Radix Primitives
+//!   Navigation Menu 相当。ルートレベルの Indicator はスライドポインタで、
+//!   構造 + `data-state` のみ）。Radix が primitives 層に持ち込んでいる viewport 寸法
 //!   測定・`data-motion`（アニメーション方向の露出）は
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 2（層の割り当て）
 //!   により本クレートへは持ち込まない（[`navigation_menu`](mod@navigation_menu) モジュール
@@ -818,11 +776,12 @@
 //!   doc「`nav_list` との使い分け」参照）。
 //! - [`questionnaire`](mod@questionnaire): Root / Progress / Question / Prompt /
 //!   Description / Options / Freeform / Actions / Back / Next / Skip の
-//!   11 anatomy パーツ（イシュー #2117、親 #2116、祖父 #2057、shadcn/ui
-//!   `Questionnaire` 相当、参照軸 #2001）と、[`steps`](mod@steps) と同型に
+//!   11 anatomy パーツ（shadcn/ui
+//!   `Questionnaire` 相当）と、[`steps`](mod@steps) と同型に
 //!   `count`/`step` から 3 状態を導出する状態機械
-//!   [`questionnaire::Questionnaire`]。イシュータイトルの 6 パーツ
-//!   （root/progress/question/options/freeform/actions）に、親 #2116 が
+//!   [`questionnaire::Questionnaire`]。
+//!   イシュータイトルの 6 パーツ
+//!   （root/progress/question/options/freeform/actions）に、親イシューが
 //!   列挙する prompt/description/back/next/skip を加えた 11 パーツを持つ
 //!   （[`questionnaire`](mod@questionnaire) モジュール doc「イシュータイトルとの差分」
 //!   参照）。`data-state` は [`steps`](mod@steps) とは異なる値語彙
@@ -838,8 +797,7 @@
 //!   doc「out-of-scope」参照）。
 //! - [`data_table`](mod@data_table): Root / Toolbar / ColumnHeader / SortTrigger /
 //!   SelectAll / SelectRow / Footer / SelectionCount の 8 anatomy パーツ
-//!   （イシュー #2125、親 #2124、祖父 #2057、shadcn/ui `Data Table`
-//!   相当、参照軸 #2001）と、ソート方向・非表示列の**表示状態のみ**を
+//!   （shadcn/ui `Data Table` 相当）と、ソート方向・非表示列の**表示状態のみ**を
 //!   持つ最小の状態機械 [`data_table::DataTable`]。`<table>`/`<thead>`/
 //!   `<tbody>`/`<tr>` は本クレートで生成せず（`crates/pre-styled-ui/src/`
 //!   にのみ表組みの anatomy がある）、セル単位の表示状態は
@@ -894,11 +852,10 @@ pub mod file_upload;
 pub mod floating_panel;
 pub mod format;
 pub mod hover_card;
-// イシュー #1610: 参照実装（ark-ui/zag.js）との突合で `ImageCropperProps`
-// （`data-disabled`/`data-dragging`）・キーボード操作の受け口が selection
-// （`role="slider"` の 2D slider 意味論）へ移った変更・`action_for_key`
-// （キー → アクションの純粋関数）を追加した。詳細は `image_cropper`
-// モジュール doc「参照突合」節参照。
+// `image_cropper` は `ImageCropperProps`（`data-disabled`/`data-dragging`）を持ち、
+// キーボード操作の受け口は selection（`role="slider"` の 2D slider 意味論）にある。
+// `action_for_key`（キー → アクションの純粋関数）を提供する。詳細は
+// `image_cropper` モジュール doc「参照突合」節参照。
 pub mod image_cropper;
 pub mod input_group;
 pub mod item;
@@ -956,17 +913,15 @@ pub use autocomplete::{AutocompleteField, AutocompleteToken};
 // 適用されないため doc コメントは不要（rustc の既定挙動）。
 pub use fandhe_frontend_core;
 
-// `pub use fandhe_frontend_interactive;` も同型のクレート再エクスポート
-// （イシュー #712）。[`state`] モジュールが `fandhe_frontend_interactive::Component`/
-// `Hydrate` を internal に利用しているが、hydration/dispatch まで書く利用者が
-// `Component`/`Hydrate`/`dispatch`/`HydrateError`/`render_for_hydration` へ
-// 到達するには、これまで本クレートを経由する手段がなく
-// `fandhe-frontend-interactive` への直接依存を強いていた（半端な状態、
-// PR #699/#695 の out-of-scope 節で検出）。クレート再エクスポートにすることで、
-// 依存元の `fandhe-frontend-interactive` バージョン指定が本クレート内部の
+// `pub use fandhe_frontend_interactive;` も同型のクレート再エクスポート。
+// [`state`] モジュールが `fandhe_frontend_interactive::Component`/`Hydrate` を内部で
+// 利用しており、hydration/dispatch まで書く利用者が `Component`/`Hydrate`/
+// `dispatch`/`HydrateError`/`render_for_hydration` へ本クレート経由で到達できる
+// ようにする（`fandhe-frontend-interactive` への直接依存を強いない）。再エクスポート
+// により、依存元の `fandhe-frontend-interactive` バージョン指定が本クレート内部の
 // 依存（`Cargo.toml` 参照）とズレて「別バージョンの `Component` を実装している」
-// というトレイト不一致エラーを踏む余地を無くす（core 再エクスポートと同じ動機、
-// #550 に倣う）。`fandhe_frontend_interactive` は `raw_html()` を公開せず、
+// というトレイト不一致エラーを踏む余地を無くす（core 再エクスポートと同じ動機）。
+// `fandhe_frontend_interactive` は `raw_html()` を公開せず、
 // `Component::view`/`render_for_hydration` の戻り値は `Node` のみで既定
 // エスケープを必ず経由するため、この再エクスポートは新たなエスケープ迂回
 // 経路を作らない（REQ-1 を弱めない）。

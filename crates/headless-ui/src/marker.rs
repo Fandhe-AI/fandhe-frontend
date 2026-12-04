@@ -1,7 +1,6 @@
-//! Marker（shadcn/ui `Marker` 相当）headless コンポーネント（イシュー
-//! #2114、親 #2113、参照軸 #2001。2026-09-07 ユーザー判断（#2153）で確定した
-//! shadcn/ui 主基準 3 者体制のもと `docs/design/component-coverage-map.md`
-//! の会話系部品として実装対象になった）。
+//! Marker（shadcn/ui `Marker` 相当）headless コンポーネント。
+//! `docs/design/component-coverage-map.md` の会話系部品（shadcn/ui 主基準
+//! 3 者体制）として実装対象になっている。
 //!
 //! 会話スレッド内のインライン注記行（システム注記・日付等の区切り・
 //! ラベル付きセパレータ）を表す表示専用の静的部品。[`root`] / [`icon`] /
@@ -31,7 +30,7 @@
 //! `border` | `separator`）に対応する: `Note` ↔ `default`（インライン
 //! 注記）、`Divider` ↔ `border`（行の下に境界線）、`Label` ↔
 //! `separator`（中央ラベル + 左右の線）。shadcn/ui の変種名をそのまま
-//! 採らず親イシューの語彙（`note`/`divider`/`label`）へ正規化する。
+//! 採らず `note`/`divider`/`label` の語彙へ正規化する。
 //!
 //! # `data-tone`（`neutral` | `info` | `warning` | `danger`）
 //!
@@ -39,19 +38,17 @@
 //! `recipe::ColorPalette` の `neutral`/`info`/`warning`/`danger`（`callout`
 //! が color-palette 軸として使う語）の部分集合であり、新語（`error` 等）
 //! を作らない（`crates/pre-styled-ui/tests/data_attr_vocabulary.rs` に
-//! 新しい値語彙を持ち込まない、というイシュー要件の実装）。`alert` が使う
-//! `error` は採らず `callout` 系の `danger` を採る。
+//! 新しい値語彙を持ち込まない要件）。`alert` が使う `error` は採らず
+//! `callout` 系の `danger` を採る。
 //!
 //! # 会話系 4 部品の共通語彙への不追随（意図的）
 //!
-//! 会話系 4 部品（message（#2105）/ bubble（#2108）/ attachment（#2111）/
-//! marker（本モジュール））の共通語彙の正は [`crate::message`](mod@crate::message)
-//! モジュール doc「会話系 4 部品の共通語彙」である。本モジュールは
-//! `data-role`/`data-align` のいずれも持たない: 親イシュー（#2113）が
-//! 列挙する表示状態は `data-variant`/`data-tone` のみであり、注記行は
-//! ブロックの整列を持たない設計とするため、新語彙を割らない
-//! （[`crate::attachment`](mod@crate::attachment) モジュール doc「会話系 4 部品の共通語彙
-//! への不追随」と同型の判断）。
+//! 会話系 4 部品（message / bubble / attachment / marker）の共通語彙の正は
+//! [`crate::message`](mod@crate::message) モジュール doc「会話系 4 部品の共通語彙」である。
+//! 本モジュールは `data-role`/`data-align` のいずれも持たない: 表示状態は
+//! `data-variant`/`data-tone` のみで、注記行はブロックの整列を持たない
+//! 設計とするため、新語彙を割らない（[`crate::attachment`](mod@crate::attachment)
+//! モジュール doc「会話系 4 部品の共通語彙への不追随」と同型の判断）。
 //!
 //! # アクセシビリティ
 //!
@@ -83,7 +80,7 @@
 //! 上層の [`crate::anatomy::Anatomy`]・[`crate::aria`] へ薄く委譲する
 //! のみ。`fandhe-frontend-pre-styled-ui` が本モジュールを呼んでスタイル
 //! 済み Marker（recipe・golden、`separator` パーツの再利用を含む）を
-//! 組み立てる想定（#2115、本イシューのスコープ外）。
+//! 組み立てる想定。
 //!
 //! # セキュリティ不変条件
 //!
@@ -107,13 +104,9 @@
 //! - `fandhe-frontend-pre-styled-ui` 側の recipe・golden テスト・
 //!   `site/themes/marker.md`・Themes ページ・
 //!   `docs/design/component-coverage-map.md` の「実装済み」化は #2115。
-//! - `divider`/`label` の区切り線描画における `separator::separator`/
-//!   `group`/`label` の再利用は #2115（本モジュールは線要素を出力しない、
+//!   `divider`/`label` の区切り線描画における `separator::separator`/
+//!   `group`/`label` の再利用も同じ #2115（本モジュールは線要素を出力しない、
 //!   上記「区切り線は headless で描かない」参照）。
-//! - wasm-full 側の配線: 不要（静的部品、状態機械なし）。
-//! - shadcn `render`（polymorphic root）/`shimmer`/`Spinner` 連携/
-//!   `role="status"` の固定付与: 意図的非採用（呼び出し側 `attrs` で
-//!   `role="status"` を付与可能）。
 //! - 会話系共通語彙（`data-role`/`data-align`）への追随: 意図的不追随。
 
 use crate::anatomy::{anatomy, Anatomy};
