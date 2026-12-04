@@ -1,6 +1,5 @@
-//! `pricing-upgrade-card` block（イシュー #2878。親トラッキング「Blocks
-//! 目的別パーツ拡充」配下、対応表 ID R0199 を主参照とし集約元は無い合成
-//! 例。上位プランへのアップグレードを促す単一カードを中央に 1 枚だけ置く。
+//! `pricing-upgrade-card` block（対応表 ID R0199 が主参照、集約元は無い合成
+//! 例）。上位プランへのアップグレードを促す単一カードを中央に 1 枚だけ置く。
 //!
 //! # 使用部品
 //!
@@ -26,8 +25,7 @@
 //! # `text` の名前衝突
 //!
 //! `fandhe_frontend_pre_styled_ui::text::text` と `fandhe_frontend_core::text`
-//! が同名のため、styled 側を `styled_text` として取り込む（既存 block と
-//! 同じ回避方法）。
+//! が同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # CSS フックの選び方（`drop_class_attr` の契約）
 //!
@@ -38,13 +36,12 @@
 //! `class` がそのまま効くため、レイアウトは
 //! `.blocks-pricing-upgrade-card-*` クラスセレクタを使う。ルート class
 //! （`blocks-pricing-upgrade-card-layout`）は [`Block::demo_class`]
-//! （`blocks-pricing-upgrade-card`）と意図的に別名にする（既存 block と
-//! 同じ Bugbot 教訓の回避）。
+//! （`blocks-pricing-upgrade-card`）と意図的に別名にする。
 //!
 //! # 見出しレベル
 //!
 //! ページ側が `## Demo` として `h2` を出すため、カードタイトルは
-//! `HeadingLevel::H3` を使う（既存 block と同じ判断）。
+//! `HeadingLevel::H3` を使う。
 //!
 //! # サポートリンク
 //!
@@ -62,10 +59,10 @@
 //! # 参照について
 //!
 //! 主参照は対応表 ID R0199、集約元は無い。取得手段・ファイル名・出典名・
-//! 内部識別子は記載しない（他 block と同じライセンス上の転記制限、対応表
-//! ID のみを記す）。取り込むのは領域の配置と部品構成という構造のみで、
-//! 文言・配色・装飾・アイコンは独自に書く。参照との差分は
-//! `site/blocks/pricing-upgrade-card.md` の「原案差分メモ」節に記載する。
+//! 内部識別子は記載しない（ライセンス上の転記制限、対応表 ID のみを記す）。
+//! 取り込むのは領域の配置と部品構成という構造のみで、文言・配色・装飾・
+//! アイコンは独自に書く。参照との差分は `site/blocks/pricing-upgrade-card.md`
+//! の「原案差分メモ」節に記載する。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -356,7 +353,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が [`demo`] の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = demo_html();

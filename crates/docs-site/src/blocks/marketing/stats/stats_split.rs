@@ -1,10 +1,8 @@
-//! `stats-split` block（イシュー #2804。親トラッキング #2730「Blocks
-//! 目的別パーツ拡充ツリー」配下、対応表 ID R0337（主参照。左見出し + 右に
-//! 2 列で 6 指標）を構造の参照元とする合成例。集約元は R0339（横並びの
-//! 導入行 + 左罫線 4 指標）・R0708（2×2 の 4 指標）・R1306（左に本文 2
-//! 段落 + 右に 3 指標）。取得手段・ファイル名・内部コンポーネント識別子は
-//! 記載しない（`contact_split_info` モジュール doc と同じライセンス上の
-//! 転記制限）。
+//! `stats-split` block。対応表 ID R0337（主参照。左見出し + 右に 2 列で
+//! 6 指標）を構造の参照元とする合成例。集約元は R0339（横並びの導入行 +
+//! 左罫線 4 指標）・R0708（2×2 の 4 指標）・R1306（左に本文 2 段落 + 右に
+//! 3 指標）。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`contact_split_info` モジュール doc と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
@@ -28,9 +26,8 @@
 //! インスタンス化しない（Demo を 2 件に留める判断）。前者は基準形の
 //! グリッドが `sm` 未満で 1 列 6 段へ折り返るため（2×2 と同一レイアウト
 //! ではないが）罫線表現を共有でき、後者は左列を本文 2 段落・右列の
-//! `stat` 件数を 3 件に
-//! 差し替えるだけで基準形のヘルパをそのまま再利用できる（`site/blocks/
-//! stats-split.md` の「原案差分メモ」節で説明する）。
+//! `stat` 件数を 3 件に差し替えるだけで基準形のヘルパをそのまま再利用
+//! できる（`site/blocks/stats-split.md` の「原案差分メモ」節で説明する）。
 //!
 //! # 見出しレベル
 //!
@@ -41,8 +38,7 @@
 //!
 //! `fandhe_frontend_pre_styled_ui::text::text`（`<p>` を組み立てる styled
 //! パート関数）と `fandhe_frontend_core::text`（テキストノード生成関数）が
-//! 同名のため、styled 側を `styled_text` として取り込む（`crate::blocks`
-//! 内の他 block と同じ回避方法）。
+//! 同名のため、styled 側を `styled_text` として取り込む。
 //!
 //! # ブレークポイント（40rem=sm/48rem=md をリテラル直書きする理由）
 //!
@@ -50,9 +46,9 @@
 //! （CSS custom property は宣言側でのみ有効）ため、
 //! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px =
 //! 40rem）・`Md`（768px = 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`contact_split_info` と同じ判断）。`md` 未満は基準形の左右
-//! 2 列・導入行をいずれも 1 列（縦積み）にし、`md` 以上で横並びへ切り替
-//! える。導入行の指標グリッドのみ `sm` 以上で 2 列の中間段を挟む。
+//! 直書きする。`md` 未満は基準形の左右 2 列・導入行をいずれも 1 列
+//! （縦積み）にし、`md` 以上で横並びへ切り替える。導入行の指標グリッドのみ
+//! `sm` 以上で 2 列の中間段を挟む。
 //!
 //! # 数値・文言は架空
 //!
@@ -275,8 +271,7 @@ pub const BLOCK: Block = Block {
 /// # ルート class を `demo_class` と別名にする理由
 ///
 /// [`Block::demo_class`] は `blocks-stats-split` だが、`demo()` が返す
-/// ルート `div` の class は `blocks-stats-split-layout` という別名にする
-/// （`contact_split_info` と同じ Bugbot 教訓の回避）。
+/// ルート `div` の class は `blocks-stats-split-layout` という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-stats-split-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-stats-split-row] {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: var(--fandhe-space-6);\n}\n\

@@ -1,7 +1,5 @@
-//! `pricing-usage-slider` block（イシュー #2547。親 #2530「Phase 7: Motion+
-//! 部品化」配下、Motion+ `sections/pricing-sections` 由来の合成例で、
-//! `crate::blocks` モジュール doc の契約を `pricing_tiers_morph` に続いて
-//! 9 件目に実装する）。
+//! `pricing-usage-slider` block（Motion+ `sections/pricing-sections` 由来の
+//! 合成例。`crate::blocks` モジュール doc の契約に従う）。
 //!
 //! # 使用部品
 //!
@@ -13,8 +11,8 @@
 //! docs サイトは JS ハイドレーションを一切行わないため、`slider` は他の
 //! block と同様に常に固定値で描画される（`fandhe-frontend-wasm-full` を
 //! ハイドレートしない限り操作できない）。本 block は「slider の値と stat
-//! の価格表示が同じ値を指し示す静的な組」を SSR で描画するのみであり、
-//! 「slider の値を実行時に stat へ反映する」ライブ連動そのものは実装しない。
+//! の価格表示が同じ値を指し示す静的な組」を SSR で描画するのみで、
+//! 「slider の値を実行時に stat へ反映する」ライブ連動は実装しない。
 //! これは `docs/policy/intentional-non-adoption.md` §3.25 の責務境界（UI
 //! コンポーネント層はバリデーション・データ整形等のアプリケーションロジック
 //! を内包しない。数値・日時整形は UI コンポーネント層の責務外という判断軸
@@ -41,8 +39,7 @@
 //! 同じ属性セレクタで対応する（`crate::blocks` の `LAYOUT_CSS`
 //! doc「セレクタが `class` と `[data-*]` で混在する理由」節参照）。一方
 //! `stat::label`/`value_text`/`help_text`・素の `div` には呼び出し側
-//! `attrs` がそのまま連結されるため、それらは従来どおりクラスセレクタを
-//! 使う。
+//! `attrs` がそのまま連結されるため、それらはクラスセレクタを使う。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

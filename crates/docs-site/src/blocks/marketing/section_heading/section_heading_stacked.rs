@@ -1,109 +1,86 @@
-//! `section-heading-stacked` block（イシュー #2799。親トラッキング #2738
-//! 「Blocks 目的別パーツ拡充ツリー・Phase 1（マーケティング A）」配下。
-//! 対応表 ID R0513（主参照）と、R0193/R0186/R0994/R0995/R0524/R0997/R0998/
-//! R0528/R0526/R0527/R0529/R0999/R1000/R0459/R0460/R0230 の集約元 17 件を
-//! 1 つの Demo にまとめた「先頭要素（badge/eyebrow/breadcrumb/なし）→
-//! 大見出し → 説明文」の縦積みセクション見出し。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`docs/design/motion-reference-
-//! adoption-policy.md` §9 と同じライセンス上の転記制限）。
+//! `section-heading-stacked` block。対応表 ID R0513（主参照）と、
+//! R0193/R0186/R0994/R0995/R0524/R0997/R0998/R0528/R0526/R0527/R0529/R0999/
+//! R1000/R0459/R0460/R0230 の集約元 17 件を 1 つの Demo にまとめた
+//! 「先頭要素（badge/eyebrow/breadcrumb/なし）→ 大見出し → 説明文」の
+//! 縦積み。取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `breadcrumb` の 4 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `badge` / `heading` / `text` / `breadcrumb` の 4 部品のみ（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
 //!
 //! # 6 形を 1 つの Demo へ並べる
 //!
-//! - **A（基準形、R0513/R0193/R0186）**: タグライン badge + 見出し +
-//!   説明文、中央寄せ。
+//! - **A（基準形、R0513/R0193/R0186）**: タグライン badge + 見出し + 説明文、中央寄せ。
 //! - **B（最小形、R0994）**: 見出し + 説明文のみ、中央寄せ。
-//! - **C（eyebrow 付き・レスポンシブ、R0995/R0524/R0997/R0998）**:
-//!   eyebrow（アクセント色の強調テキスト）+ 見出し + 説明文。48rem 未満は
-//!   中央寄せ、48rem 以上で左寄せに切り替える。
+//! - **C（eyebrow 付き・レスポンシブ、R0995/R0524/R0997/R0998）**: eyebrow
+//!   （アクセント色の強調テキスト）+ 見出し + 説明文。48rem 未満は中央寄せ、
+//!   48rem 以上で左寄せ。
 //! - **D（パンくず付き・左寄せ、R0528）**: breadcrumb + 見出し + 説明文。
 //! - **E（暗色固定背景・中央寄せ、R0526）**: eyebrow + 見出し + 説明文。
-//!   badge は反転面での可読性を保証しないため置かない（下記「暗色面と
-//!   badge を置かない理由」参照）。
+//!   badge は置かない（下記「暗色面と badge を置かない理由」参照）。
 //! - **F（暗色固定背景・左寄せ・パンくず付き、R0527/R0529）**。
 //!
-//! 集約元のうち以下は独立の形として実装せず、本節または原稿の差分メモで
-//! 扱う（`site/blocks/section-heading-stacked.md` 「原案差分メモ」節）。
+//! 次の集約元は独立の形にせず、`site/blocks/section-heading-stacked.md`
+//! 「原案差分メモ」節で扱う。
 //!
-//! - **R0999/R0230（背景画像・装飾ブラー、h2 版見出し）**: 背景画像・
-//!   装飾ブラーは持ち込まず、テーマの面色（暗色面は E/F、明色面は
-//!   A〜D）だけで表現する。h1/h2 の切り替えは [`HeadingLevel`] 引数の
-//!   差し替えのみで表せる（下記「見出しレベル」節）ため独立の形にしない。
-//! - **R0459/R0460（下に置く空の内容枠）**: 本 block は見出しセクション
-//!   単体の合成例であり、下部の空カード・プレースホルダー枠は持ち込まない
-//!   （イシュー本文「持ち込まないもの」節）。
+//! - **R0999/R0230（背景画像・装飾ブラー、h2 版見出し）**: 背景画像・装飾
+//!   ブラーは持ち込まず面色（暗色は E/F、明色は A〜D）だけで表す。h1/h2 は
+//!   [`HeadingLevel`] 引数の差し替えのみで表せる。
+//! - **R0459/R0460（下に置く空の内容枠）**: 本 block は見出しセクション単体の
+//!   合成例であり、空カード・プレースホルダー枠は持ち込まない（イシュー本文「持ち込まないもの」節）。
 //!
 //! # 見出しレベル（h1/h2 の違いはレベルだけ）
 //!
-//! ページ側が `## Demo`（h2）を出すため、各形の見出しは
-//! [`HeadingLevel::H3`] にする（`h1`/`h2` の重複を避ける契約、
-//! `blocks_contract.rs` の signup-05 と同型）。実際にページ見出し（h1）・
+//! ページ側が `## Demo`（h2）を出すため、各形の見出しは [`HeadingLevel::H3`]
+//! （h2 との重複を避ける契約、`blocks_contract.rs` の signup-05 と同型）。ページ見出し（h1）・
 //! セクション見出し（h2）として使うときは `level` 引数だけを
-//! `HeadingLevel::H1`/`H2` へ差し替え、`size`/`weight` 等の見た目は変えない
-//! （イシュー本文「ページ見出しとセクション見出しの違いは見出しレベルだけ」
-//! 節）。
+//! `HeadingLevel::H1`/`H2` へ差し替え、`size`/`weight` は変えない
+//! （イシュー本文「ページ見出しとセクション見出しの違いは見出しレベルだけ」節）。
 //!
 //! # 暗色面と badge を置かない理由
 //!
-//! `feature_large_screenshot`（暗色パネル）と同型の判断（badge は全
-//! variant が自前の配色〔`--fandhe-palette-*`〕を持ち反転面での可読性を
-//! 保証しないため置かない）。E/F は eyebrow（プレーンテキスト + アクセント
-//! 色）と breadcrumb のみを使う。
+//! `feature_large_screenshot`（暗色パネル）と同型の判断。badge は全 variant
+//! が自前の配色〔`--fandhe-palette-*`〕を持ち反転面での可読性を保証しない
+//! ため、E/F は eyebrow（プレーンテキスト + アクセント色）と breadcrumb のみ。
 //!
 //! # 暗色面の色継承（`color: inherit` の上書き対象）
 //!
-//! E/F は `background: var(--fandhe-color-fg); color:
-//! var(--fandhe-color-bg);` の div で包む。`heading` は個別の色宣言を
-//! 持たないため `color: inherit` の恩恵をそのまま受けるが、
-//! `styled_text::text`（説明文、[`fandhe_frontend_pre_styled_ui::text::TextVariant::Muted`]）
-//! は `color: var(--fandhe-color-fg-muted)` を明示指定しており、E/C で使う
-//! `eyebrow()` ヘルパも `color: var(--fandhe-color-accent)` を明示指定して
-//! おり、F の `breadcrumb::link`/`current-link`/`separator` も各々明示の
-//! 色宣言を持つため、これらは反転後の親の色より優先されコントラストが
-//! 低下する（`feature_large_screenshot`/`sidebar_07` と同じ既知パターン。
-//! eyebrow の `--fandhe-color-accent` は明色面向けの配色で、暗色面
-//! （`background: var(--fandhe-color-fg)`）に対しては単独でコントラスト
-//! 保証がない）。このため暗色面（`[data-blocks-section-heading-stacked-
-//! tone="dark"]`）配下に限定して `color: inherit` で上書きする（`eyebrow`
-//! は詳細度 (0,2,0)、`text`/`breadcrumb` 各部は (0,3,0)。`breadcrumb::link`
-//! はホバー時に pre-styled-ui のレシピ側 hover ルール（詳細度 (0,4,0)、
-//! `color: var(--fandhe-color-fg)`）に上書きされ暗色面と同色化するため、
-//! `:hover:not([data-disabled])` 付きセレクタで詳細度 (0,5,0)
-//! （pre-styled-ui 側より 1 段高い詳細度）の上書きを別途宣言する。
-//! 当初は同詳細度 (0,4,0) で宣言していたが、blocks.css と
-//! pre-styled-ui.css の読み込み順に上書きの成否が依存してしまう
-//! （codex-review 指摘、PR #3251）ため、`:not([data-disabled])` を
-//! 追加して常に上書きが効くようにした。暗色面の外側へは影響させない
-//! スコープ限定）。
+//! E/F は `background: var(--fandhe-color-fg); color: var(--fandhe-color-bg);`
+//! の div で包む。`heading` は色宣言を持たず継承するが、説明文
+//! （[`fandhe_frontend_pre_styled_ui::text::TextVariant::Muted`]、
+//! `--fandhe-color-fg-muted`）・`eyebrow()`（`--fandhe-color-accent`、暗色面
+//! では単独でコントラスト保証がない）・F の `breadcrumb::link`/`current-link`/
+//! `separator` は明示の色を持ち、反転後の親より優先されて低コントラストに
+//! なる（`feature_large_screenshot`/`sidebar_07` と同じ既知パターン）。
+//! そこで `[data-blocks-section-heading-stacked-tone="dark"]` 配下に限って
+//! `color: inherit` で上書きする（`eyebrow` は詳細度 (0,2,0)、`text`/
+//! `breadcrumb` 各部は (0,3,0)）。`breadcrumb::link` のホバーは pre-styled-ui
+//! のレシピ側ルール（(0,4,0)、`color: var(--fandhe-color-fg)`）で暗色面と
+//! 同色化するため、`:hover:not([data-disabled])` 付きで (0,5,0) の上書きを
+//! 別に宣言する（読み込み順に依存せず効かせる）。
 //!
 //! # ブレークポイント（48rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、既存 block と同じく
-//! `@media (min-width: 48rem)` をリテラルで直書きする（イシュー本文の
-//! 「md 以上で左寄せ」表現をそのまま満たす値）。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため `@media (min-width: 48rem)` を直書きする
+//! （イシュー本文の「md 以上で左寄せ」に一致する値）。
 //!
 //! # breadcrumb のリンク先
 //!
-//! D/F の breadcrumb は文言どおりの実在先を指す。「Home」はサイトの
-//! ホーム（`"../../"`）、「Blocks」は Blocks 索引（`"../"`）、末尾は
-//! `current_link`（本ページ自身のためリンクを持たない）。`href="#"` は
-//! 使わない。D/F の 2 インスタンスは `aria-label` を互いに区別できる値
+//! D/F は文言どおりの実在先を指す。「Home」はサイトのホーム（`"../../"`）、
+//! 「Blocks」は Blocks 索引（`"../"`）、末尾は `current_link`（リンクなし）。
+//! `href="#"` は使わない。D/F の 2 インスタンスの `aria-label` は互いに区別できる値
 //! （`"Breadcrumb example"`/`"Breadcrumb example (dark)"`）にする。
 //!
 //! # `<form>`/`<button>`/`id` を持たない
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はボタン・フォーム・状態機械を持たない
-//! 静的な合成例である。CTA ボタンは持ち込まない（イシュー本文「持ち込まない
-//! もの」節、`hero-editorial-stagger` が別途担当）。文言はすべて架空の
-//! ダミーであり、実企業名・ブランド名・参照元の文言は含めない。
+//! 不変条件」節に従い、ボタン・フォームを持たない静的な合成例。CTA ボタンは持ち込まない（イシュー本文
+//! 「持ち込まないもの」節、`hero-editorial-stagger` が担当）。文言は架空の
+//! ダミーで、実企業名・ブランド名・参照元の文言は含めない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -342,8 +319,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-section-heading-stacked` だが、
 /// `demo()` が返すルート `div` の class は
-/// `blocks-section-heading-stacked-layout` という別名にする
-/// （`contact_split_info` と同じ Bugbot 教訓の回避）。
+/// `blocks-section-heading-stacked-layout` という別名にする。
 const LAYOUT_CSS: &str = "\
 .blocks-section-heading-stacked-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-12);\n}\n\
 [data-blocks-section-heading-stacked-align] {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: var(--fandhe-space-3);\n  max-width: 40rem;\n  margin: 0 auto;\n}\n\
@@ -449,14 +425,12 @@ mod tests {
         ));
     }
 
-    /// レビュー指摘（暗色面のコントラスト崩れ）の回帰固定。E/F の暗色面
-    /// では eyebrow が `--fandhe-color-accent` のまま残らないこと、
-    /// breadcrumb link のホバー時上書きが `:hover:not([data-disabled])`
-    /// 付き詳細度 (0,5,0) のセレクタとして存在すること（pre-styled-ui の
-    /// レシピ側 hover ルール `:hover:not([data-disabled])`〔詳細度
-    /// (0,4,0)〕より 1 段高い詳細度にして、blocks.css の読み込み順に
-    /// 依存せず常に上書きが効く契約。codex-review 指摘、PR #3251）を
-    /// 固定する。
+    /// 暗色面のコントラスト崩れの回帰固定。E/F の暗色面では eyebrow が
+    /// `--fandhe-color-accent` のまま残らないこと、breadcrumb link の
+    /// ホバー時上書きが `:hover:not([data-disabled])` 付き詳細度 (0,5,0) の
+    /// セレクタとして存在すること（pre-styled-ui のレシピ側 hover ルール
+    /// 〔詳細度 (0,4,0)〕より 1 段高くし、blocks.css の読み込み順に依存せず
+    /// 常に上書きが効く契約）を固定する。
     #[test]
     fn layout_css_overrides_dark_tone_eyebrow_and_breadcrumb_link_hover() {
         assert!(LAYOUT_CSS.contains(
@@ -469,7 +443,7 @@ mod tests {
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
     /// 現れること（モジュール doc「ルート class を `demo_class` と別名に
-    /// する理由」節の固定、`contact_split_info` と同じ回帰）。
+    /// する理由」節の固定）。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

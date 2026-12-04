@@ -1,22 +1,20 @@
-//! `stats-with-image` block（イシュー #2806。親トラッキング #2731「Blocks
-//! 目的別パーツ拡充ツリー」配下、`crate::blocks::marketing::stats`
-//! カテゴリ 2 件目の block）。画像と数値指標 2〜4 件を 2 列で組み合わせる
-//! セクションを、主参照 R0702（基準形: 画像 + 見出し + 指標 2 件）に
-//! R0704（画像を左に置く反転版）・R1302（上部に全幅画像、`lg` 以上で
-//! 左半分へ回す形）を集約した 3 形として合成する。取得手段・ファイル名・
-//! 内部コンポーネント識別子は記載しない（`super::stats_background_image`
-//! 等と同じライセンス上の転記制限、対応表 ID のみを記す）。
+//! `stats-with-image` block（`crate::blocks::marketing::stats` カテゴリ）。
+//! 画像と数値指標 2〜4 件を 2 列で組み合わせるセクションを、主参照 R0702
+//! （基準形: 画像 + 見出し + 指標 2 件）に R0704（画像を左に置く反転版）・
+//! R1302（上部に全幅画像、`lg` 以上で左半分へ回す形）を集約した 3 形で合成する。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
+//! （`super::stats_background_image` 等と同じライセンス上の転記制限、対応表 ID のみを記す）。
 //!
 //! # 使用部品
 //!
-//! `badge` / `heading` / `text` / `stat` / `image` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。
+//! `badge` / `heading` / `text` / `stat` / `image` の 5 部品（[`BLOCK`] の
+//! `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
+//! `blocks_contract.rs` が検証する）。
 //!
 //! # 3 形を 1 つの Demo に並記する
 //!
-//! [`super::super::hero::hero_split_image`] と同型に、3 形を
-//! [`variant_label`] で見出しを付けながら [`demo`] 1 つの中へ縦に並べる。
+//! [`super::super::hero::hero_split_image`] と同型に、3 形を [`variant_label`]
+//! で見出しを付けて [`demo`] 1 つの中へ縦に並べる。
 //!
 //! | 形 | 対応 ID | 内容 |
 //! |----|---------|------|
@@ -27,56 +25,49 @@
 //! # DOM 順を固定し、`lg` 以上でのみ画像位置を反転する
 //!
 //! 3 形とも DOM 順は「画像 → コピー列」で固定する（`lg` 未満の 1 列表示で
-//! 画像がテキストより上に来る要件を満たすため。画像は装飾扱いで
-//! `alt=""` のため読み上げ順への影響はない）。形 A は `grid-column`
-//! 指定のみで見た目上コピー列を左・画像を右に入れ替える（DOM 順は
-//! 変えない）。形 B・C は DOM 順どおり画像が左のままになる。
+//! 画像がテキストより上に来る要件のため。画像は装飾扱いの `alt=""` で読み上げ
+//! 順への影響はない）。形 A は `grid-column` 指定のみで見た目上コピー列を左・
+//! 画像を右に入れ替え、形 B・C は DOM 順どおり画像が左のまま。
 //!
 //! # 詳細度: `[data-scope]` を含めた 3 セレクタ構成
 //!
-//! [`super::super::hero::hero_split_image`] と同じ判断軸で、`image::image`
-//! の recipe に確実に勝つため、上書きは `[data-scope="image"][data-part=
-//! "root"][data-blocks-stats-with-image-image]` のように `data-scope`/
-//! `data-part` を含めた 3 セレクタ構成（詳細度 (0,3,0) 以上）で行う。
+//! [`super::super::hero::hero_split_image`] と同じ判断軸で、`image::image` の
+//! recipe に勝つため、`data-scope`/`data-part` を含む 3 セレクタ構成（詳細度
+//! (0,3,0) 以上）で上書きする。
+//! 例: `[data-scope="image"][data-part="root"][data-blocks-stats-with-image-image]`
 //!
 //! # `drop_class_attr` と CSS フックの選び方
 //!
-//! `badge::badge`/`heading::heading`/`text::text`/`image::image`/
-//! `stat::root`/`stat::label` はいずれも `drop_class_attr` により呼び出し
-//! 側 `attrs` の `class` を黙って除去する契約を持つため、Demo 固有の
-//! スタイルフックは `data-blocks-stats-with-image-*` 属性で渡し、
-//! [`LAYOUT_CSS`] 側も同じ属性セレクタで対応する。素の `div` には `class`
-//! がそのまま効くため、骨格は従来どおり `.blocks-stats-with-image-*`
-//! クラスセレクタを使う。レイアウト root の class
+//! `badge::badge`/`heading::heading`/`text::text`/`image::image`/`stat::root`/
+//! `stat::label` は `drop_class_attr` で呼び出し側 `attrs` の `class` を
+//! 黙って除去するため、Demo 固有のフックは `data-blocks-stats-with-image-*`
+//! 属性で渡し、[`LAYOUT_CSS`] も同じ属性セレクタで対応する。素の `div` には `class`
+//! がそのまま効くため、骨格は `.blocks-stats-with-image-*` クラスを使う。レイアウト root の class
 //! （`blocks-stats-with-image-layout`）は [`Block::demo_class`]
-//! （`blocks-stats-with-image`）と意図的に別名にする（既存 block と同じ
-//! Bugbot 教訓の回避）。
+//! （`blocks-stats-with-image`）と意図的に別名にする。
 //!
 //! # 見出しレベル
 //!
-//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは
-//! `HeadingLevel::H3` を使う。
+//! ページ側が `## Demo` として `h2` を出すため、全ての見出しは `HeadingLevel::H3`。
 //!
 //! # ブレークポイントをリテラルで直書きする理由
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px =
-//! 64rem）と一致するリテラル値を [`LAYOUT_CSS`] へ直書きする（既存 block と
-//! 同じ判断）。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! [`fandhe_frontend_pre_styled_ui::recipe::Breakpoint::Lg`]（1024px = 64rem）
+//! と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
 //!
 //! # 画像は共通ダミー素材
 //!
-//! [`crate::blocks::dummy_assets::PRODUCT_SRC`]（ビルド時生成 SVG）を使う。
-//! `data:` URI は `is_safe_url`（REQ-1）が拒否するため使わない（イシュー
-//! #1562 の教訓）。装飾扱いとして `alt=""` を渡す。
+//! [`crate::blocks::dummy_assets::PRODUCT_SRC`]（ビルド時生成 SVG）を使い、
+//! 装飾扱いの `alt=""` を渡す。`data:` URI は `is_safe_url`（REQ-1）が拒否する
+//! ため使わない。
 //!
 //! # `<form>` を使わない・実データを持たない
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。静的表示のみで送信処理・データ取得は一切持たない。文言は
-//! すべて架空のものであり、実企業名・実サービス名・実クレデンシャル・
-//! PII を含まない。
+//! `crate::blocks` モジュール doc の不変条件どおり `<form>` を出力しない。
+//! 静的表示のみで送信処理・データ取得は持たない。文言はすべて架空で、実企業名・
+//! 実サービス名・実クレデンシャル・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -361,7 +352,7 @@ mod tests {
     }
 
     /// ルート class（`demo_class` とは別名）が `demo()` の出力へ実際に
-    /// 現れること（既存 block と同じ Bugbot 教訓の固定）。
+    /// 現れること。
     #[test]
     fn layout_root_class_differs_from_demo_class() {
         let html = render(&demo());

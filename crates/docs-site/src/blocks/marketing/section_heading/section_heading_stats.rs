@@ -1,74 +1,67 @@
-//! `section-heading-stats` block（イシュー #2800。親トラッキング #2730/
-//! #2738「Blocks 目的別パーツ拡充（マーケティング A）」配下、対応表 ID
-//! R0993 の 1 件を構造の参照元とする合成例。統計とリンク列付きの見出し）。
-//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス
-//! 上の転記制限）。
+//! `section-heading-stats` block（対応表 ID R0993 の 1 件を構造の参照元とする
+//! 合成例。統計とリンク列付きの見出し）。取得手段・ファイル名・内部
+//! コンポーネント識別子は記載しない
+//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。
 //!
 //! # 使用部品
 //!
-//! `heading` / `text` / `link` / `stat` の 4 部品のみを合成する（[`BLOCK`]
-//! の `parts` に一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/
-//! `blocks_contract.rs` が検証する）。新しい UI 部品は追加しない。
+//! `heading` / `text` / `link` / `stat` の 4 部品のみ（[`BLOCK`] の `parts` に
+//! 一致させる契約、`crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が
+//! 検証する）。新しい UI 部品は追加しない。
 //!
 //! # レイアウト
 //!
-//! 上から「大見出し → リード文 → 矢印付きリンク 4 点の列 → 数値指標
-//! 4 件」の順に縦積みする。ページ側が `## Demo` として `h2` を出すため、
-//! 大見出しは `h3`（[`heading::HeadingLevel::H3`]）にする。背景画像は使わず
-//! （持ち込むと参照元の装飾を再現することになるため）、テーマの面色
-//! トークン（`--fandhe-color-bg-muted`）で層を見せる。
+//! 上から「大見出し → リード文 → 矢印付きリンク 4 点の列 → 数値指標 4 件」の
+//! 縦積み。ページ側が `## Demo` として `h2` を出すため、大見出しは `h3`
+//! （[`heading::HeadingLevel::H3`]）。背景画像は使わず（持ち込むと参照元の装飾を
+//! 再現することになるため）、面色トークン `--fandhe-color-bg-muted` で層を見せる。
 //!
 //! # 矢印を文字で表す理由
 //!
-//! `icon` 部品を使うと使用部品が 5 つに増えイシューの指定（4 部品のみ）を
-//! 超えるため、`aria-hidden="true"` を付けた `<span>` の文字「→」で表す
-//! （`blog_featured_with_list::read_more_footer` / `careers_split_photo_list`
-//! と同じ手段）。
+//! `icon` 部品を使うと使用部品が 5 つに増え 4 部品のみの指定を超えるため、
+//! `aria-hidden="true"` の `<span>` の文字「→」で表す
+//! （`blog_featured_with_list::read_more_footer` / `careers_split_photo_list` と同じ）。
 //!
-//! # リンク先と文言（既存 block の codex 指摘を踏まえた安全側判断）
+//! # リンク先と文言
 //!
-//! `href="#"` は使わず、架空の URL も作らない。4 件は本リポジトリ配下の
-//! 実在する異なる GitHub URL（トップ・Issues・Pull Requests・Releases）を
-//! 指し、可視テキストは遷移先が分かる文言にする（`contact_split_info`
-//! 「表示文言と遷移先の食い違い是正」節と同じ判断軸）。4 件とも可視
-//! テキストが相異なるため `aria-label` は付与しない。`id` は出力しない。
+//! `href="#"` と架空 URL は使わない。4 件は本リポジトリ配下の実在する異なる
+//! GitHub URL（トップ・Issues・Pull Requests・Releases）を指し、可視テキストは
+//! 遷移先が分かる文言にする（`contact_split_info`「表示文言と遷移先の食い違い
+//! 是正」節と同じ判断軸）。可視テキストが 4 件とも相異なるため `aria-label` は
+//! 付けず、`id` は出力しない。
 //!
 //! # 数値指標
 //!
-//! 架空の数値 4 件（稼働率・平均対応時間・導入チーム数・満足度）を置く。
-//! 実企業名・PII・実データは含まない（原稿の導入文にも明記する）。
-//! コードフェンス単体でのコンパイルを保つため `dummy_assets` は参照せず、
-//! 文言はすべてリテラルで直接持つ。
+//! 架空の数値 4 件（稼働率・平均対応時間・導入チーム数・満足度）。実企業名・
+//! PII・実データを含まない（原稿の導入文にも明記する）。コードフェンス単体の
+//! コンパイルを保つため `dummy_assets` は参照せずリテラルで持つ。
 //!
 //! # ブレークポイント（40rem/48rem をリテラル直書きする理由）
 //!
-//! テーマの breakpoint トークンは `@media` 条件式の中では解決できない
-//! （CSS custom property は宣言側でのみ有効）ため、
-//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px =
-//! 40rem）・`Md`（768px = 48rem）と一致するリテラル値を [`LAYOUT_CSS`] へ
-//! 直書きする（`contact_split_info`/`contact_info_columns` と同じ判断）。
-//! 狭幅ではリンク・指標とも 1〜2 列、`sm` 以上でリンクが 2 列、`md` 以上で
-//! リンク・指標とも 4 列にする。
+//! breakpoint トークンは `@media` 条件式の中では解決できない（CSS custom
+//! property は宣言側でのみ有効）ため、
+//! `fandhe_frontend_pre_styled_ui::recipe::Breakpoint` の `Sm`（640px = 40rem）・
+//! `Md`（768px = 48rem）と一致するリテラルを [`LAYOUT_CSS`] へ直書きする。
+//! 狭幅ではリンク・指標とも 1〜2 列、`sm` 以上でリンク 2 列、`md` 以上で
+//! リンク・指標とも 4 列。
 //!
 //! # `drop_class_attr` と詳細度
 //!
 //! `heading` / `text` / `link::root` / `stat::root` は `drop_class_attr` で
-//! `class` を黙って除去するため、これらの部品には
-//! `data-blocks-section-heading-stats-*` の data 属性フックを使う。素の
-//! `div`/`ul`/`li` には `.blocks-section-heading-stats-*` の class を使う。
-//! `link::root`・`stat::root` は `[data-scope=…][data-part="root"]`
-//! （詳細度 0,2,0）の base 宣言を持つため、これを上書きする宣言（`link` の
-//! `display:inline-flex`/`gap`、`stat` の `gap`）には
+//! `class` を黙って除去するため `data-blocks-section-heading-stats-*` の data
+//! 属性フックを使い、素の `div`/`ul`/`li` には `.blocks-section-heading-stats-*`
+//! の class を使う。`link::root`・`stat::root` は
+//! `[data-scope=…][data-part="root"]`（詳細度 0,2,0）の base 宣言を持つため、
+//! 上書きする宣言（`link` の `display:inline-flex`/`gap`、`stat` の `gap`）は
 //! `[data-scope="link"][data-part="root"][data-blocks-section-heading-stats-link]`
-//! のように前置して詳細度を揃える（`error_page_popular_links.rs` の
-//! モジュール doc にある既知の落とし穴への対策）。
+//! のように前置して詳細度を揃える（`error_page_popular_links.rs` のモジュール
+//! doc にある既知の落とし穴への対策）。
 //!
 //! # `<form>` を持たない・静的表示
 //!
 //! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である（本 block はそもそも開閉状態を持たない）。
+//! 不変条件」節に従い、フォーム・状態機械（開閉状態を含む）を持たない静的な
+//! 合成例。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -260,8 +253,7 @@ pub const BLOCK: Block = Block {
 ///
 /// [`Block::demo_class`] は `blocks-section-heading-stats` だが、`demo()` が
 /// 返すルート `div` の class は `blocks-section-heading-stats-layout` という
-/// 別名にする（`contact_split_info`/`contact_info_columns` と同じ Bugbot
-/// 教訓の回避。ページ側が `demo_class` を `.blocks-demo` の隣に付与する
+/// 別名にする（ページ側が `demo_class` を `.blocks-demo` の隣に付与する
 /// ラッパーと block 自身のレイアウトルートを区別するため）。
 const LAYOUT_CSS: &str = "\
 .blocks-section-heading-stats-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n  background: var(--fandhe-color-bg-muted);\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n  padding: var(--fandhe-space-8);\n}\n\
