@@ -15,41 +15,33 @@
 //! （`themes-list.png`）を比較した結果を記録する。
 //!
 //! - **マーカー色**: chakra は箇条書きの点・番号を本文より淡いグレー
-//!   （`fg.muted` 相当）で描く。旧実装はマーカー色の指定がなく本文色と
-//!   同一だったため、`css()` に item の `::marker` を対象とした固定 CSS
-//!   規則を追記して是正した（`::marker` は擬似要素であり
+//!   （`fg.muted` 相当）で描く。`css()` に item の `::marker` を対象とした
+//!   固定 CSS 規則を追記して合わせる（`::marker` は擬似要素であり
 //!   [`crate::recipe::StateCondition`] では表現できないため、
 //!   [`crate::scroll_area::stylesheet`] が `::-webkit-scrollbar` 系規則を
 //!   固定文字列で追記する precedent と同型の手法を採る）。
 //! - **indicator の間隔・整列**: chakra はアイコンとテキストの間に一定の
-//!   ギャップを保ち行頭で揃える。旧実装は `display: inline-block` のみで
-//!   余白・整列指定がなかったため、`margin-inline-end`
-//!   （`--fandhe-space-2` スケールトークン）・`vertical-align: middle`・
-//!   `flex-shrink: 0` を追加した。
+//!   ギャップを保ち行頭で揃える。`display: inline-block` に加え
+//!   `margin-inline-end`（`--fandhe-space-2` スケールトークン）・
+//!   `vertical-align: middle`・`flex-shrink: 0` を持つ。
 //! - **`Plain` variant の item**: chakra は `plain` 使用時（indicator 併用
 //!   前提）に item を flex 化し `align-items: flex-start` を与え、
-//!   複数行テキストでもアイコンと行頭が揃うようにする。旧実装は root の
-//!   `list-style: none` のみで item 側の宣言がなかったため、
-//!   `ListVariant::Plain` の item slot 宣言を新設した。item の間隔は
-//!   indicator 側の `margin-inline-end`（前項）が既に担っているため、
-//!   ここでは `gap` を追加しない（flex の `gap` と `margin-inline-end` を
-//!   併用すると加算されてしまい、indicator とテキストの間隔が意図の
-//!   2 倍になるため。レビュー指摘で是正）。当初 `display: inline-flex`
-//!   を指定していたが、`inline-flex` は item 自体をインラインレベルの
-//!   ボックスにしてしまい、複数の短い item が縦に積まれず同じ行へ横並び
-//!   してしまう不具合があった（イシュー #1438 codex-review P1 /
-//!   Cursor Bugbot 指摘）。root 側に列方向の flex コンテナ宣言を追加する
-//!   のではなく、item 側を block-level の flex コンテナである
-//!   `display: flex` へ是正した（`<li>` は既定で block レベルのため、
-//!   `flex` にしても通常のブロック配置のまま縦に積まれ、item 内部の
-//!   indicator とテキストだけが横並びになる）。
+//!   複数行テキストでもアイコンと行頭が揃うようにする。
+//!   `ListVariant::Plain` の item slot 宣言で合わせる。item の間隔は
+//!   indicator 側の `margin-inline-end`（前項）が担うため `gap` を追加
+//!   しない（flex の `gap` と併用すると加算され、indicator とテキストの
+//!   間隔が意図の 2 倍になるため）。`display: inline-flex` は item 自体を
+//!   インラインレベルのボックスにし、複数の短い item が縦に積まれず同じ行
+//!   へ横並びするため使わない。root 側に列方向の flex コンテナ宣言を
+//!   追加せず、item 側を block-level の flex コンテナである `display: flex`
+//!   とする（`<li>` は既定で block レベルのため、通常のブロック配置のまま
+//!   縦に積まれ、item 内部の indicator とテキストだけが横並びになる）。
 //! - **サイズ軸**: 追加しない（意図的）。chakra List に size prop はなく、
 //!   Radix Themes には List 部品自体が存在しない（周囲の typography を
 //!   継承する設計）。既存の中立部品としての位置づけを変えない。
 //! - **colorPalette 軸**: 追加しない（意図的）。chakra はマーカーを中立色
 //!   `fg.muted` 固定で描き、palette 連動は行わない。indicator の色は
-//!   引き続き呼び出し側指定という既存契約を維持する（モジュール冒頭で
-//!   既記載の設計判断を本節で再掲）。
+//!   引き続き呼び出し側指定という既存契約を維持する。
 //! - **状態（hover/disabled/focus-visible/transition）・`data-*`**: 適用
 //!   しない（意図的）。list は非インタラクティブな表示専用部品であり、
 //!   `docs/design/pre-styled-ui-interaction-visual-language.md`・
@@ -58,10 +50,10 @@
 //!   `data-*` の増減もなし。
 //! - **余白**: item の `margin-block: 0.25rem` は `--fandhe-space-1`、root
 //!   Marker variant の `padding-inline-start: 1.5rem` は `--fandhe-space-6`
-//!   と厳密に一致するため、両方ともスケールトークン参照へ載せ替えた
-//!   （実効値は不変、`docs/design/pre-styled-ui-scale-tokens.md` が示す
+//!   と厳密に一致するため、両方ともスケールトークン参照とする
+//!   （実効値は同一、`docs/design/pre-styled-ui-scale-tokens.md` が示す
 //!   トークン移行の方針に合わせる）。
-//! - **ダーク**: 追加した `::marker` 規則もトークン参照
+//! - **ダーク**: `::marker` 規則もトークン参照
 //!   （`var(--fandhe-color-fg-muted)`）のみで構成されるため、
 //!   `write_dark_declarations` の一元機構に自動追従する。
 //!
@@ -192,10 +184,8 @@ fn recipe() -> SlotRecipe {
 ///    variant クラスを実際に持つのは [`root`] が返す要素のみで、`item`
 ///    （常に `ANATOMY.part("item", ...)` のみで組み立て、variant を引数に
 ///    取らない）は持たない。そのため recipe の `.variant(_, "item", _)`
-///    登録では一致しないセレクタが生成され、Plain variant でも item に
-///    整列規則が適用されない不具合があった（イシュー #1438 codex-review
-///    P1 / Cursor Bugbot 指摘）。是正として `.variant(_, "item", _)` 登録は
-///    削除し、`root` 自身を祖先条件としたセレクタ
+///    登録では一致しないセレクタが生成され、item に整列規則が適用されない。
+///    `root` 自身を祖先条件としたセレクタ
 ///    （`[data-part="root"].fd-list--variant-plain` 直下の
 ///    `[data-part="item"]`）を手書きし、root の variant クラスを持つ
 ///    要素の直接の子である item へ子コンビネータ（`>`）で適用する。
@@ -203,48 +193,39 @@ fn recipe() -> SlotRecipe {
 ///    Plain root 配下にネストした別リスト（例: Marker variant の
 ///    ネストリスト）の item にも意図せずマッチし、ネスト側の
 ///    `display: list-item` を上書きして `::marker`（bullet/番号）を
-///    消してしまうため（イシュー #1438 Cursor Bugbot 指摘）。
+///    消してしまうため。
 ///    `tests::plain_variant_root_and_item_dom_matches_plain_item_selector`
 ///    が root(Plain) と item() の実際の DOM 出力からこのセレクタが一致
 ///    することを検証する。
 /// 3. `Plain` variant の item にネストした別リスト（`root` を子孫として
 ///    含む場合。例: item 内に indicator + label を横並びさせつつ、その
-///    下にネストした sub-list を続ける構成）が横並びのまま留まってしまう
-///    不具合の是正（イシュー #1438 Cursor Bugbot Medium 指摘）。上記 2 の
-///    item 規則は `display: flex` のみで `flex-wrap` を指定していなかった
-///    ため、item の直接の子（indicator・テキスト・ネストした
-///    `root`〔`<ul>`/`<ol>`〕）がすべて既定の `flex-wrap: nowrap` で
-///    横一列に並び、ネストリストが縦積みされなかった。是正として item
-///    の直接の子である
-///    ネスト `root` へ `flex-basis: 100%; width: 100%;` を宣言する規則を
-///    追加した。これによりネスト `root` は常に自身の行いっぱいの幅を
-///    要求するため、indicator・テキストの直後で強制的に折り返され、
-///    見た目上は縦積み（次の行）として描画される。セレクタは規則 2 と
-///    同じく子コンビネータ（`>`）で 1 段階のみに限定しており、
-///    ネストしたリストの**孫**にあたる item（ネストリスト自身が Plain
-///    variant で入れ子になった場合の item）へは波及しない
+///    下にネストした sub-list を続ける構成）を縦積みにする規則。item
+///    の直接の子（indicator・テキスト・ネストした `root`〔`<ul>`/`<ol>`〕）
+///    は既定の `flex-wrap: nowrap` で横一列に並ぶため、item の直接の子
+///    であるネスト `root` へ `flex-basis: 100%; width: 100%;` を宣言する。
+///    ネスト `root` は常に自身の行いっぱいの幅を要求するため、
+///    indicator・テキストの直後で強制的に折り返され、次の行へ描画される。
+///    セレクタは規則 2 と同じく子コンビネータ（`>`）で 1 段階のみに限定
+///    しており、ネストしたリストの**孫**にあたる item（ネストリスト自身が
+///    Plain variant で入れ子になった場合の item）へは波及しない
 ///    （`tests::plain_variant_nested_root_child_gets_full_width_wrap`
 ///    が css() のセレクタ文字列からこれを検証する）。
 /// 4. `flex-wrap: wrap` は item 自身へ常時適用せず、`:has(> [data-part="root"])`
-///    でネスト `root` を直接の子として**持つ** item のみへ限定する
-///    是正（イシュー #1438 PR #1724 Cursor Bugbot Medium 再指摘）。規則
-///    3 導入時は item 規則へ `flex-wrap: wrap` を無条件に付与していた
-///    ため、ネストリストを持たない通常の Plain item（indicator +
-///    長いテキストのみ）でも flex-wrap が働き、テキストが匿名 flex item
-///    として折り返す際に indicator と同じ行に留まらず次の行へ丸ごと
-///    送られてしまう（indicator とテキストが視覚的に分離する）不具合が
-///    あった。是正として `flex-wrap: wrap` を item 基本規則から外し、
-///    ネスト `root` の存在を検知する `:has()` 条件付き規則へ切り出した。
-///    ネストリストを持たない item は既定の `flex-wrap: nowrap` のまま
-///    残るため、テキスト自体はインライン折り返し（通常の word-wrap）で
-///    複数行になっても indicator と同じ行（flex item 内）に留まる。
+///    でネスト `root` を直接の子として**持つ** item のみへ限定する。
+///    無条件に付与すると、ネストリストを持たない通常の Plain item
+///    （indicator + 長いテキストのみ）でもテキストが匿名 flex item として
+///    折り返す際に indicator と同じ行に留まらず次の行へ丸ごと送られ、
+///    indicator とテキストが視覚的に分離する。ネストリストを持たない
+///    item は既定の `flex-wrap: nowrap` のまま残るため、テキスト自体は
+///    インライン折り返し（通常の word-wrap）で複数行になっても indicator
+///    と同じ行（flex item 内）に留まる。
 ///    `:has()` は全モダンブラウザで既定サポート済みの標準機能であり、
 ///    `SlotRecipe`（[`crate::recipe::StateCondition`]）の状態遷移機構を
 ///    拡張するものではなく本 CSS 文字列への直接追記に留まるため、
 ///    `crate::switch` rustdoc が言及する「関係セレクタを状態機械へ
 ///    持ち込まない」方針とは抵触しない（あちらは `data-*` 属性の
 ///    付け外しをクライアントランタイムに委ねる設計判断であり、本件は
-///    単一の静的 CSS 規則の適用範囲を絞るだけの変更）。
+///    単一の静的 CSS 規則の適用範囲を絞るだけ）。
 ///    `tests::plain_variant_item_without_nested_root_does_not_wrap` が
 ///    ネストなし item 規則に `flex-wrap: wrap` が現れないことを、
 ///    `tests::plain_variant_nested_root_child_gets_full_width_wrap` が
@@ -447,7 +428,7 @@ mod tests {
         assert!(out.contains("align-items: flex-start;"));
     }
 
-    /// イシュー #1438 Cursor Bugbot（Medium）指摘の回帰テスト。
+    /// ネスト root の縦積み規則の回帰テスト。
     ///
     /// Plain variant の item にネストした別リスト（`root`）が、item の
     /// 直接の子として横並びのまま留まらず、`:has(> [data-part="root"])`
@@ -460,9 +441,8 @@ mod tests {
 
         // ネスト root を直接の子として持つ item にのみ折り返しが許可
         // されること（indicator・テキストの後段にネスト root を強制的に
-        // 次の行へ送るための前提）。PR #1724 Cursor Bugbot 再指摘により
-        // 無条件の item 規則ではなく `:has()` 限定規則へ切り出した
-        // （`plain_variant_item_without_nested_root_does_not_wrap` 参照）。
+        // 次の行へ送るための前提）。無条件の item 規則ではなく `:has()`
+        // 限定規則（`plain_variant_item_without_nested_root_does_not_wrap` 参照）。
         let has_selector = r#"[data-scope="list"][data-part="root"].fd-list--variant-plain > [data-scope="list"][data-part="item"]:has(> [data-scope="list"][data-part="root"]) {"#;
         let item_rule_start = out
             .find(has_selector)
@@ -492,7 +472,7 @@ mod tests {
         assert!(nested_rule.contains("width: 100%;"), "out={nested_rule}");
     }
 
-    /// イシュー #1438 PR #1724 Cursor Bugbot（Medium）再指摘の回帰テスト。
+    /// ネストなし Plain item に `flex-wrap: wrap` が現れないことの回帰テスト。
     ///
     /// ネストした別リストを持たない通常の Plain item（indicator +
     /// テキストのみ）に適用される基本規則には `flex-wrap: wrap` が
@@ -521,7 +501,7 @@ mod tests {
         assert!(base_rule.contains("display: flex;"), "out={base_rule}");
     }
 
-    /// イシュー #1438 codex-review P1 指摘の回帰テスト。
+    /// Plain item が block-level の flex コンテナであることの回帰テスト。
     ///
     /// Plain variant の item セレクタが `display: inline-flex`
     /// （インラインレベルのボックス）ではなく `display: flex`
@@ -544,7 +524,7 @@ mod tests {
         assert!(plain_rule.contains("display: flex;"), "out={out}");
     }
 
-    /// イシュー #1438 Cursor Bugbot（Low）指摘の回帰テスト。
+    /// Plain item セレクタが子コンビネータで限定されることの回帰テスト。
     ///
     /// Plain root の item 整列セレクタが子コンビネータ（`>`）で
     /// 限定されており、子孫結合子（半角スペース）でネストした別リストの
@@ -567,7 +547,7 @@ mod tests {
         );
     }
 
-    /// イシュー #1438 codex-review P1 指摘の回帰テスト。
+    /// Plain item が縦積みを維持することの回帰テスト。
     ///
     /// Plain variant の root 配下に複数の item を並べたとき、item 自身が
     /// インラインレベルのボックスにならない（＝縦積みのブロック配置を
@@ -601,7 +581,7 @@ mod tests {
         );
     }
 
-    /// イシュー #1438 codex-review P1 / Cursor Bugbot 指摘の回帰テスト。
+    /// Plain item セレクタが実 DOM と一致することの回帰テスト。
     ///
     /// `css()` が Plain variant の item 整列に使うセレクタ
     /// （`[data-part="root"].fd-list--variant-plain > [data-part="item"]`）が、

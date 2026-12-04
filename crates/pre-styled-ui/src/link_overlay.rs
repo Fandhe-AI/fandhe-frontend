@@ -1,7 +1,6 @@
-//! styled LinkOverlay（headless ラッパー、イシュー #756、#716 追加候補の
-//! 消化）。
+//! styled LinkOverlay（headless ラッパー、イシュー #756）。
 //!
-//! `fandhe_frontend_headless_ui::link_overlay`（イシュー #756）の Root /
+//! `fandhe_frontend_headless_ui::link_overlay` の Root /
 //! Overlay 2 anatomy パーツを薄く再利用し、[`stylesheet`] で「カード全面
 //! クリック化」の既定 CSS を追加提供する。薄い委譲の根拠・スコープ外事項は
 //! [`crate::breadcrumb`]/[`crate::avatar`] の rustdoc と同じ方針に従う。
@@ -31,8 +30,8 @@
 //! - **サイズ / バリアント / 色 / 状態 `data-*`**: chakra の `LinkOverlay`
 //!   自身はいずれの軸も持たない（見た目はコンテナ `LinkBox` 側の責務）ため
 //!   本部品でも追加しない。
-//! - **フォーカス（是正）**: `overlay` に `:focus-visible` のリングが
-//!   未定義（UA 既定 outline 任せ）だったため是正する。本部品は
+//! - **フォーカス**: `overlay` に `:focus-visible` のリングを定義する
+//!   （UA 既定 outline 任せにしない）。本部品は
 //!   `ColorPalette` 軸を持たないため
 //!   [`crate::recipe::FocusRingColor::Token`] を使う（`docs/design/
 //!   pre-styled-ui-focus-ring-and-size-conventions.md` §6 手順 2）。
@@ -61,18 +60,15 @@
 //!   イシュー側のスコープ。
 //! - `root` 内に `overlay` 以外の対話要素を配置する場合の z-index 調整は
 //!   呼び出し側の責務（headless 層 rustdoc 参照）。
-//! - 入れ子リンクの前面化（chakra `LinkBox` 相当）: `SlotRecipe` の子孫
-//!   セレクタ非対応により構造的に表現不可（上記 7 軸チェック参照）。
-//! - **追補（Bugbot 指摘、PR #1853。並行 PR #1852 とのマージで統合）**: 上記
-//!   「余白・角丸・影」の `overlay` への `border-radius: inherit` は CSS の
-//!   継承規則上 `root` の計算値を参照するため、`root` 自身が角丸を持たない
-//!   （既定 0）ままでは、角丸な祖先（`card::root` 等）にラップされていても
-//!   `root` の計算値が 0 のまま `overlay` へ継承されフォーカスリングが
-//!   角丸に追従しない。`root` base にも `border-radius: inherit` を追加し、
-//!   `root` の直接の親要素が持つ角丸を `root` → `overlay` の 2 段で
-//!   連鎖させた（`inherit` は 1 段先の直接の親要素の計算値しか参照
-//!   できないため、`root` と角丸要素の間にさらに角丸を持たない要素が
-//!   挟まる構成には届かない）。
+//! - 入れ子リンクの前面化（chakra `LinkBox` 相当）: `SlotRecipe` の子孫セレクタ非対応により
+//!   構造的に表現不可（上記 7 軸チェック参照）。
+//! - **角丸の連鎖**: 上記「余白・角丸・影」の `overlay` への
+//!   `border-radius: inherit` は `root` の計算値を参照するため、`root` が
+//!   角丸を持たない（既定 0）と角丸な祖先（`card::root` 等）の角丸に
+//!   フォーカスリングが追従しない。`root` base にも `border-radius: inherit`
+//!   を置き、`root` の直接の親要素の角丸を `root` → `overlay` の 2 段で
+//!   連鎖させる（`inherit` は 1 段先の親要素の計算値しか参照できないため、
+//!   `root` と角丸要素の間に角丸を持たない要素が挟まる構成には届かない）。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -94,15 +90,10 @@ fn recipe() -> SlotRecipe {
             "root",
             vec![
                 decl("position", "relative"),
-                // イシュー #1580 Bugbot 指摘: `overlay` の
-                // `border-radius: inherit` は CSS の継承規則上 `root` の
-                // 計算値を参照するため、`root` 自身が角丸を持たない
-                // （既定 0）ままでは、`root` の直接の親要素が角丸
-                // （`card::root` 等）を持っていてもフォーカスリングの
-                // `outline` が角丸へ追従しない。`root` にも `inherit` を
-                // 連鎖させ、直接の親要素が持つ角丸を `overlay` まで
-                // 伝播させる（`inherit` は 1 段先までしか参照できないため、
-                // さらに祖先を挟む構成には届かない）。
+                // `overlay` の `border-radius: inherit` は `root` の計算値を
+                // 参照するため、`root` にも `inherit` を置いて直接の親要素の
+                // 角丸を `overlay` まで伝播させる（`inherit` は 1 段先までしか
+                // 参照できないため、さらに祖先を挟む構成には届かない）。
                 decl("border-radius", "inherit"),
             ],
         )
