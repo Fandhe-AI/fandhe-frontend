@@ -1,141 +1,23 @@
-//! `example-preview-tabs` block（イシュー #3113。親トラッキング #3099
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0092 を主参照とし
-//! R0093 の構成差分を集約した合成例。部品のコード例を、プレビュー/コード
-//! 切替タブで見せるカード）。取得手段・ファイル名・内部コンポーネント
-//! 識別子は記載しない（`docs/design/motion-reference-adoption-policy.md`
-//! §9 と同じライセンス上の転記制限）。`_/blocks-intake/` の対応ファイルは
-//! 本イシュー着手時点で本 worktree に存在しないため、原稿・本コメントには
-//! 対応表 ID のみを記す（`notification_tray_tabs` と同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `tabs` / `card` / `code` / `clipboard` / `button` の 5 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//!
+//! `example-preview-tabs` block（Docs / Example Preview）。部品のコード例をプレビュー/コード切替タブで見せるカードの合成例（対応表 ID R0092 を主参照、R0093 の差分を集約）。
+//! 取得手段・ファイル名・内部コンポーネント識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じライセンス上の転記制限）。原稿・コメントには対応表 ID のみを記す。
+//! 使用部品は `tabs` / `card` / `code` / `clipboard` / `button` の 5 部品（[`BLOCK`] の `parts` に一致させる契約）。R0093 の差分は `site/blocks/example-preview-tabs.md` の「原案差分メモ」節へ記す（3 つ目のインスタンスは足さない）。
 //! # 実物 `tabs::tabs` を使い、選択状態違いの 2 インスタンスを並べる
-//!
-//! docs サイトは JS ハイドレーションを行わないため、`tabs::tabs` は
-//! 非選択パネルへ `hidden` を付与したままになる。プレビュー選択の
-//! 1 インスタンスだけではコードパネルを一度も可視化できないため、
-//! `notification_tray_tabs`/`table_with_toolbar::status_tabs` と同じ判断で
-//! 次の 2 インスタンスを並べる（1 版あたりトリガー 2 個、合計 4 個に収まる
-//! ため `component_specs_overlay::feature_tabs_panel` が避けた「トリガーが
-//! 多数に膨れる」懸念には当たらない）。
-//!
-//! - **A（R0092・主参照）**: `selected: "preview"`（静的表示の既定）。
-//! - **B（R0092・状態違い）**: `selected: "code"`（コードパネルを実際に
-//!   見られるようにするための版）。
-//!
-//! 各インスタンスとも非選択タブは `disabled: true` で固定する
-//! （`table_with_toolbar::status_tabs`・`notification_tray_tabs` と同型。
-//! 押しても選択状態・パネルが変わらない dead control を `disabled: false`
-//! のまま放置しない）。選択中のタブは disabled にしない
-//! （headless の仕様上、選択中タブを disabled にすると未選択扱いに落ちる）。
-//!
-//! # R0093 の差分は原稿の「原案差分メモ」で扱う
-//!
-//! R0093（タブ + 右寄せの外部リンク）の差分は基本仕様（右端の外部で開く
-//! ボタン）にすでに含まれ、コピー操作が無い程度の小さな差分のため、
-//! 3 つ目のインスタンス（コードパネルを隠した版の再発）は追加せず、
-//! 差分は `site/blocks/example-preview-tabs.md` の「原案差分メモ」節へ記す。
-//!
+//! 無 JS では非選択パネルが `hidden` のままのため、A（`selected: "preview"`）と B（`selected: "code"`）でコードパネルも可視にする（`notification_tray_tabs` と同じ）。非選択タブは `disabled: true` で固定し、選択中は disabled にしない（未選択扱いに落ちるため）。
 //! # ヘッダー行のレイアウト（タブ列 + 右端の操作を 1 行に収める）
-//!
-//! [`fandhe_frontend_pre_styled_ui::tabs::tabs`] は headless 層が root へ
-//! 呼び出し側 attrs を渡す引数を持たないため（`tabs` rustdoc 参照）、
-//! タブ列と同じ行の右端へ操作を差し込む場所が無い。そこでカード root
-//! （[`card::root`]。フォーカスリング分の余白として `padding: 0.25rem`
-//! のみ持つ）をグリッドの入れ物にし、tabs root を `display: contents`
-//! にして、タブ列（1 列目・1 行目）・操作 div（[`LAYOUT_CSS`] の
-//! `data-blocks-example-preview-tabs-actions`、2 列目・1 行目）・パネル
-//! （`grid-column: 1 / -1` で 2 行目）をカードのグリッドへ直接並べる
-//! （`hidden` の付いたパネルは `display: none` でグリッドの枠を取らない）。
-//! tabs root は role を持たない素の `div` のため、`display: contents`
-//! によるアクセシビリティ上の副作用は無い。tabs root は属性を受け取れない
-//! ため、カード側の `data-blocks-example-preview-tabs-frame` 属性から
-//! 子結合子（`>`）で選択する。カードのグリッド宣言自体は `card` recipe の
-//! `[data-scope="card"][data-part="root"]`（詳細度 2）が出す
-//! `display: flex` に上書きされないよう、同じ要素が持つ
-//! `data-scope="card"`/`data-part="root"`/`data-blocks-example-preview-
-//! tabs-frame` の 3 属性を束ねたセレクタ（詳細度 3）で宣言する。
-//!
-//! DOM の順序は「タブ列 → 操作 div」で、フォーカス順は「タブ → パネル →
-//! 操作」になる。コピーは内容に付随する操作のため、この順序で問題ない。
-//!
+//! `tabs::tabs` は root へ attrs を渡せず、タブ列と同じ行に操作を置けない。そこで [`card::root`] をグリッドにし、role を持たない素の `div` の tabs root を `display: contents` にして（a11y 上の副作用なし）、タブ列・操作 div・パネル（`grid-column: 1 / -1`）を直接並べる。
+//! `card` 側の `data-blocks-example-preview-tabs-frame` から子結合子 `>` で選び、`card` recipe の `display: flex`（詳細度 2）に負けないよう `data-scope`/`data-part`/frame の 3 属性（詳細度 3）で宣言する。フォーカス順は「タブ → パネル → 操作」。
 //! # パネルの中身
-//!
-//! - **プレビュー**: [`button::button`] を 2 つ（「保存する」/
-//!   「キャンセル」）。どちらもクリック処理を持たないため `disabled: true`
-//!   にする（`code_block_header` の補助ボタンと同じ判断）。
-//! - **コード**: 素の `pre` の中に [`code::code`] を置き、プレビューを
-//!   組み立てる短い Rust コード片（[`SNIPPET`]）を表示する。内容はプレビュー
-//!   関数と一致させ `disabled: true` も含める（コピーした片だけで成り立つ
-//!   自己完結の例、`code_block_header` のレビュー是正と同じ判断）。
-//!   [`code::code`] は本来インラインコード片用の recipe（既定 `Subtle`
-//!   variant で背景色・padding・角丸を持つ「pill」の見た目）のため、複数行
-//!   スニペットをそのまま包むとコードブロックではなく巨大なピルに見える。
-//!   `code_block_header` と同じ是正として、`[data-blocks-example-preview-
-//!   tabs-code]` フックへ `display: block`/`background: transparent`/
-//!   `border: 0`/`padding: 0`/`color: inherit` を [`LAYOUT_CSS`] 側から
-//!   直接宣言し、Subtle variant のインライン装飾を打ち消す（PR #3552
-//!   Bugbot Medium「Code panel keeps inline styles」対応）。コード
-//!   パネル自体（`[data-scope="tabs"][data-part="content"]`）に
-//!   `overflow-x: auto` を宣言して長い行を枠内で横スクロールする。
-//!   headless 層が既にパネルへ `tabindex="0"` を付与しているため、この
-//!   横スクロールはキーボードから直接到達できる（内側の `pre`
-//!   〔`data-blocks-example-preview-tabs-code-panel`〕側に `tabindex` を
-//!   重ねて二重のタブ停止を作らない）。カード root の `overflow: hidden`
-//!   でフォーカスリングが切れないよう、パネルの `:focus-visible` は
-//!   inset の outline（負の `outline-offset`）にする（`code_block_header`
-//!   と同じ是正）。同じ理由でタブトリガー・コピー操作の各トリガーも
-//!   `:focus-visible` を `outline-offset: -2px` の inset へ揃える
-//!   （[`LAYOUT_CSS`] 末尾のルール）。
-//! - **操作**: [`clipboard::root`] は未コピー（idle）状態で固定し
-//!   `data-copied` は出さない。docs サイトは JS ハイドレーションを行わず
-//!   `navigator.clipboard` の配線を持たないため、[`clipboard::trigger`]
-//!   自体に `disabled`/`data-disabled`/`aria-disabled="true"` を直接付与し
-//!   押せない状態にする（「id」節の下、ヘッダー節末尾の指摘対応）。headless
-//!   層の `trigger` は `data-disabled` を CSS 側で消費しない設計（§「意図的
-//!   非採用」の disabled 視覚）なので、`[data-blocks-example-preview-tabs-
-//!   actions]` スコープで `[data-scope="clipboard"][data-part="trigger"]
-//!   [data-disabled]` に `opacity: 0.5`/`cursor: not-allowed` を
-//!   [`LAYOUT_CSS`] 側から直接宣言し、`button::button` が使う
-//!   `disabled_declarations`（`crates/pre-styled-ui/src/recipe.rs`）と同じ
-//!   値で見た目も押せない状態に揃える（PR #3552 Bugbot Medium「Copy
-//!   trigger lacks disabled styling」対応）。
-//!   [`button::button`]（Ghost/Sm/`disabled: true`）で「外部で開く」を
-//!   置く。`href`/`target` は一切出さず、リンク先の無い合成例のため
-//!   disabled のボタンにする（死にリンク・reverse tabnabbing を避ける、
-//!   `code_block_header` B と同じ判断）。
-//!
+//! - **プレビュー**: [`button::button`] 2 つ（「保存する」「キャンセル」）。クリック処理を持たないため `disabled: true`。
+//! - **コード**: 素の `pre` 内に [`code::code`] でプレビューと一致する Rust 片（[`SNIPPET`]、`disabled: true` を含む自己完結の例）を表示する。既定 `Subtle` のインライン pill は
+//!   `[data-blocks-example-preview-tabs-code]` の `display: block`/`background: transparent`/`border: 0`/`padding: 0`/`color: inherit` で打ち消す。パネルは `overflow-x: auto`
+//!   （headless の `tabindex="0"` で到達でき `pre` へ重ねない）。カードの `overflow: hidden` でリングが切れないよう、パネル・タブ・コピーの `:focus-visible` は `outline-offset: -2px`。
+//! - **操作**: [`clipboard::root`] は idle 固定（`data-copied` なし）。無 JS では配線がないため [`clipboard::trigger`] へ `disabled`/`data-disabled`/`aria-disabled="true"` を付け、
+//!   `[data-blocks-example-preview-tabs-actions]` 内の `[data-disabled]` に `opacity: 0.5`/`cursor: not-allowed`（`button::button` と同値）を宣言する（headless `trigger` は `data-disabled` を CSS で消費しない）。
+//!   「外部で開く」は Ghost/Sm/`disabled: true` で `href`/`target` を出さない（死にリンク・reverse tabnabbing を避ける）。
 //! # id（1 root : 1 状態機械契約への対応）
-//!
-//! [`fandhe_frontend_pre_styled_ui::clipboard`] は「1 マウントルート :
-//! 1 状態機械」契約を持つため、A/B の外枠それぞれへ一意の `id`
-//! （`blocks-example-preview-tabs-a`/`-b`）を付与する
-//! （`code_block_header`・`notification_tray_tabs` と同型の判断）。
-//! `blocks_contract.rs` の id 重複禁止にも従う。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`card::root`]/[`code::code`]/[`button::button`]/[`clipboard::root`] は
-//! いずれも `drop_class_attr` で呼び出し側 `class` を除去する契約のため、
-//! 部品への CSS フックは `data-blocks-example-preview-tabs-*` 属性で渡す。
-//! 素の `div`/`pre` は `class` がそのまま効くため
-//! `.blocks-example-preview-tabs-*` クラスを使う
-//! （`code_block_header`/`notification_tray_tabs` と同型の判断）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて `type="button"`（`button::button`/
-//! `tabs::tabs` いずれも既定・固定で `type="button"`）。
-//!
-//! # コード・文言はすべて無害
-//!
-//! コード片は本フレームワーク自身のノード木 API を使う短い Rust のみで、
-//! 実在の秘密情報・トークンらしき文字列・実企業名・個人情報を含まない。
+//! [`clipboard`] は「1 マウントルート : 1 状態機械」契約のため、A/B の外枠へ一意の `id`（`blocks-example-preview-tabs-a`/`-b`）を付ける（`blocks_contract.rs` の id 重複禁止にも従う）。
+//! `card::root`/`code::code`/`button::button`/`clipboard::root` は `class` を除去するためフックは `data-blocks-example-preview-tabs-*`、素の `div`/`pre` は `.blocks-example-preview-tabs-*`。
+//! `<form>` は出さずボタンはすべて `type="button"`。コード片はノード木 API を使う短い Rust のみで、実在の秘密情報・トークンらしき文字列・実企業名・個人情報を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -346,8 +228,7 @@ pub const BLOCK: Block = Block {
 /// スクロール領域に下線の描画余地を確保する。`margin-bottom` による相殺は
 /// 行わない（align-items: end はマージンボックス基準で揃えるため、list
 /// 側だけ負マージンを足すと罫線が actions 側より 2px 下にずれ、かつ下線
-/// （padding 拡張前の位置に留まる）と罫線の間に隙間が生じていた、PR #3552
-/// Codex/Bugbot 指摘）。actions 側にも同じ `padding-bottom: 2px` を足して
+/// 〔padding 拡張前の位置に留まる〕と罫線の間に隙間が生じる）。actions 側にも同じ `padding-bottom: 2px` を足して
 /// 両アイテムのボーダーボックス高さを揃えることで、align-items: end の
 /// 基準（マージンボックス下端）のまま罫線の高さが一致する。
 const LAYOUT_CSS: &str = "\
@@ -439,7 +320,7 @@ mod tests {
 
     /// コピーの clipboard トリガーが disabled であること（A/B 合わせて 2 個、
     /// モジュール doc「パネルの中身」節「操作」項。JS ハイドレーションなしで
-    /// 機能しない操作を押せる状態にしない、PR #3552 codex P1 対応）。
+    /// 機能しない操作を押せる状態にしない）。
     #[test]
     fn clipboard_triggers_are_disabled() {
         let html = demo_html();
@@ -477,21 +358,19 @@ mod tests {
         );
         // frame のグリッド宣言は `card` recipe の `[data-scope="card"]
         // [data-part="root"]`（詳細度 2）が出す `display: flex` に負けない
-        // よう、3 属性束ねで詳細度 3 にする（PR #3552 Bugbot High 対応）。
+        // よう、3 属性束ねで詳細度 3 にする。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"card\"][data-part=\"root\"][data-blocks-example-preview-tabs-frame] {\n  display: grid;"
         ));
         // タブトリガー・clipboard トリガーの `:focus-visible` も inset に
         // 揃え、カード root の `overflow: hidden` でリングが切れないように
-        // する（PR #3552 Bugbot Medium「Overflow clips header focus rings」
-        // 対応）。
+        // する。
         assert!(LAYOUT_CSS.matches("outline-offset: -2px;").count() >= 1);
         assert!(!LAYOUT_CSS.contains('<'));
     }
 
     /// disabled にした clipboard トリガーが `[data-disabled]` で
-    /// `opacity`/`cursor` を是正されていること（PR #3552 Bugbot Medium
-    /// 「Copy trigger lacks disabled styling」対応。headless 層が
+    /// `opacity`/`cursor` を是正されていること（headless 層が
     /// `data-disabled` を CSS 側で消費しない設計のため、block 固有 CSS
     /// 側で直接宣言する）。
     #[test]
@@ -504,8 +383,7 @@ mod tests {
     /// コードタブの `[data-blocks-example-preview-tabs-code]` フックが
     /// `code::code`（既定 Subtle variant）のインライン装飾（背景色・
     /// padding・角丸）を打ち消し、複数行スニペットがピルではなくコード
-    /// ブロックとして表示されること（PR #3552 Bugbot Medium「Code panel
-    /// keeps inline styles」対応）。
+    /// ブロックとして表示されること。
     #[test]
     fn layout_css_resets_code_inline_chrome() {
         assert!(LAYOUT_CSS.contains(

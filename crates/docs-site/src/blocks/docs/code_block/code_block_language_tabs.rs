@@ -1,81 +1,23 @@
-//! `code-block-language-tabs` block（Docs / Code Block カテゴリ、対応表 ID
-//! R0058 を主参照、R0059/R0060 を構成差分として集約した合成例）。
-//! 「ヘッダー帯（任意のタイトル・言語切替タブ・コピー操作）＋選択中言語の
-//! コード表示」を持つコードブロックの合成例。
-//!
-//! # 使用部品
-//!
-//! `tabs` / `code` / `clipboard` / `text` の 4 部品のみを合成する
-//! （[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加しない。
+//! `code-block-language-tabs` block（Docs / Code Block、対応表 ID R0058 を主参照、R0059/R0060 を構成差分として集約）。
+//! ヘッダー帯（任意のタイトル・言語切替タブ・コピー操作）と選択中言語のコード表示を持つ合成例。
+//! 使用部品は `tabs` / `code` / `clipboard` / `text` の 4 つのみ（[`BLOCK`] の `parts` に一致させる契約）。
 //!
 //! # 3 インスタンスの併記
 //!
-//! 各インスタンスで選択言語・ヘッダー構成を変え、3 言語すべてのパネルが
-//! どこかで可視になるようにする。
-//!
-//! - **A（タイトルなし、R0058 基準形）**: 選択言語 Rust。`tabs`
-//!   （[`fandhe_frontend_pre_styled_ui::tabs::TabsVariant::Line`]）とコピー
-//!   操作だけの最小構成。
-//! - **B（大文字タイトル + 控えめなタブ、R0059）**: 選択言語 TOML。タイトルは
-//!   `text` を大文字・字間広め・小さめ・muted に装飾する。タブは
-//!   [`fandhe_frontend_pre_styled_ui::tabs::TabsVariant::Enclosed`] +
-//!   `Size::Sm` で控えめにする。
-//! - **C（淡色ヘッダー帯 + 両端寄せ、R0060）**: 選択言語 Shell。ヘッダー帯を
-//!   `--fandhe-color-bg-subtle` 系トークンの淡色面にし、タイトルを左・タブと
-//!   コピーを右へ両端寄せする。
+//! 3 言語のパネルがどこかで可視になるよう選択言語とヘッダー構成を変える。
+//! A（R0058）: Rust 選択・タイトルなし・`TabsVariant::Line` とコピーだけ。B（R0059）: TOML 選択・大文字タイトル・
+//! `TabsVariant::Enclosed` + `Size::Sm`。C（R0060）: Shell 選択・`--fandhe-color-bg-subtle` 系の淡色ヘッダー帯・タイトル左／タブとコピー右。
 //!
 //! # 無 JS での扱い（選択されていないタブは disabled 固定）
 //!
-//! docs サイトは無 JS のため `tabs::tabs` は非選択パネルへ `hidden` を
-//! 付与し、閲覧者はタブを切り替えられない。`notification_tray_tabs` と
-//! 同型の判断で、選択されていない言語の trigger は `disabled: true` に
-//! 固定し、押しても何も起きない dead control を残さない。タブが切り替わ
-//! らないため、ヘッダーのコピー値（`clipboard::root` の `data-value`）は
-//! 表示中のコードと常に一致する。
+//! 無 JS では非選択パネルが `hidden` のまま切り替えられないため、非選択言語の trigger は `disabled: true` に固定する
+//! （`notification_tray_tabs` と同型）。`clipboard::root` の `data-value` は常に表示中のコードと一致する。
+//! この固定は本 demo 専用で、JS が有効な実アプリへ移すときは `disabled: *value != selected` を外し `data-value` を選択中タブへ追従させる。
 //!
-//! この `disabled` 固定は本 demo（[`demo`] が返す静的 HTML）専用の措置で
-//! あり、`frame` 自体は非公開ヘルパーで配布 API ではない。JS が有効な実
-//! アプリへこの構成を移植する際は `disabled: *value != selected` の行を
-//! 削除し、`tabs::tabs` 通常のクライアント側切替に任せる。その場合
-//! `clipboard::root` の `data-value` は本 demo のように描画時の `selected`
-//! へ固定せず、選択中タブの変化に追従させて同期を保つこと（固定したまま
-//! 移植すると、タブ切替後もコピー値だけが初期選択言語のまま取り残され、
-//! このレビュー指摘が懸念する食い違いが実際に起こる）。
-//!
-//! # `display: contents` によるグリッド配置
-//!
-//! [`fandhe_frontend_pre_styled_ui::tabs::tabs`] の root は役割を持たない
-//! `div`（`data-scope="tabs" data-part="root"`）であり、[`LAYOUT_CSS`] は
-//! これへ `display: contents` を与えて list/content を [`frame`] の
-//! グリッドへ直接の子として展開する（root 自体は `role` を持たないため
-//! アクセシビリティ上の副作用はない）。ヘッダー帯（任意のタイトル・タブ列・
-//! コピー操作）とコード表示をそれぞれ `grid-template-areas` の
-//! `title`/`tabs`/`copy`/`code` 領域へ割り当て、狭い幅
-//! （`@container (max-width: 30rem)`）ではタブ列をヘッダーの 2 行目へ
-//! 折り返す。コンテナクエリは対象要素自身ではなく祖先のコンテインメント
-//! コンテキストを参照する仕様のため、`container-type: inline-size` は
-//! `@container` の対象である [`frame`]（`.blocks-code-block-language-tabs-frame`）
-//! 自身ではなく、その親 `.blocks-code-block-language-tabs-layout`（[`demo`]
-//! の最外周 `div`）へ置く。3 インスタンスはいずれも layout 幅いっぱいに
-//! 広がるため、幅の基準を frame から layout へ変えても折り返し挙動は
-//! 変わらない。
-//!
-//! # フォーカスリングと `overflow: hidden`
-//!
-//! [`frame`] は角丸のグリッド枠を `overflow: hidden` でクリップする
-//! （[`LAYOUT_CSS`] 参照）。既定の `outline-offset`（pre-styled-ui の
-//! フォーカスリング規約、正方向オフセット）のままだと、frame の縁に接する
-//! tabs trigger・clipboard trigger の `:focus-visible` アウトラインが縁の
-//! 外側へはみ出し、この `overflow: hidden` にクリップされてキーボード
-//! フォーカス時に見えなくなる。[`LAYOUT_CSS`] は両 trigger の
-//! `:focus-visible` のみ `outline-offset: -2px`（内側）へ上書きし、
-//! アウトラインを frame の内側に収めてクリップを避ける（他部品・他ページの
-//! 既定 `outline-offset` には影響しない、本 block 限定の上書き）。
-//!
-//! # `<form>` を持たない
-//!
-//! 本 Demo は `<form>` を出力しない。ボタンは `tabs::tabs`/
-//! `clipboard::trigger` の既定 `type="button"` のまま用いる。
+//! `tabs` root は role を持たない素の `div` のため、[`LAYOUT_CSS`] で `display: contents` にしても a11y 上の副作用はなく、list/content を [`frame`] のグリッドへ展開する。
+//! `@container (max-width: 30rem)` でタブ列を 2 行目へ折り返す。コンテナクエリは対象要素自身ではなく祖先のコンテインメントコンテキストを参照するため、
+//! `container-type: inline-size` は `frame` ではなく親 `.blocks-code-block-language-tabs-layout` へ置く（3 インスタンスとも layout 幅いっぱいなので折り返し挙動は変わらない）。
+//! `frame` の `overflow: hidden` でクリップされないよう、両 trigger の `:focus-visible` だけ `outline-offset: -2px` へ上書きする。`<form>` は出力しない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 

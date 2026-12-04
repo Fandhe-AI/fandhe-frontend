@@ -1,119 +1,38 @@
-//! `example-preview-toolbar` block（イシュー #3114。親トラッキング #3099
-//! 「Blocks 目的別パーツ拡充ツリー」配下、対応表 ID R0094 を主参照とする
-//! 合成例。部品のコード例を「プレビュー + ツールバー + コード」の 3 段
-//! 構成 1 枠で見せる）。取得手段・ファイル名・内部識別子は記載しない
-//! （`docs/design/motion-reference-adoption-policy.md` §9 と同じ転記
-//! 制限）。集約元は R0094 の 1 件のみのため、差分インスタンスの併記は
-//! 行わない（原案との差分は原稿「原案差分メモ」節で扱う）。
-//!
-//! # 構成（3 段 1 枠）
-//!
-//! - **上段（プレビュー）**: 部品の実演。本 block では開いた状態の
-//!   `popover` を表示する。
-//! - **中段（ツールバー）**: コード種別タブ（[`toolbar_tabs`]）+
-//!   スタイル選択・外部実行・コピーの操作群（[`toolbar_actions`]）。
-//! - **下段（コード）**: コード種別タブのパネルとして表示する
-//!   （タブの一部であり、中段と下段を分ける素の `div` は持たない）。
-//!
-//! 3 段は [`LAYOUT_CSS`] の flex レイアウトで 1 つの枠へまとめ、狭い幅では
-//! ツールバー内の操作群が折り返す（モジュール doc「DOM 順と視覚順の分離」
-//! 節参照）。
-//!
-//! # 使用部品
-//!
-//! `tabs` / `select` / `button` / `clipboard` / `code` / `popover` の 6
-//! 部品を合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証
-//! する）。新しい UI 部品は追加しない。
-//!
+//! `example-preview-toolbar` block（Docs / Example Preview）。部品のコード例を「プレビュー + ツールバー + コード」の 3 段 1 枠で見せる合成例。
+//! 対応表 ID R0094 を主参照とし、集約元が 1 件のため差分インスタンスは併記しない（原案との差分は原稿「原案差分メモ」節）。
+//! 取得手段・ファイル名・内部識別子は記載しない（`docs/design/motion-reference-adoption-policy.md` §9 と同じ転記制限）。
+//! 使用部品は `tabs` / `select` / `button` / `clipboard` / `code` / `popover` の 6 部品（[`BLOCK`] の `parts` に一致させる契約）。上段は開いた状態の `popover`、
+//! 中段はコード種別タブ（[`toolbar_tabs`]）+ 操作群（[`toolbar_actions`]）、下段はタブのパネル。3 段は [`LAYOUT_CSS`] の flex で 1 枠にまとめ、狭幅では操作群が折り返す。
 //! # DOM 順と視覚順の分離（`order` プロパティ）
-//!
-//! [`fandhe_frontend_pre_styled_ui::tabs::tabs`] は root 1 ノードの中へ
-//! タブ列（`[data-part="list"]`）とパネル（`[data-part="content"]`）を
-//! 子として内包するため、呼び出し側からは分離できない。本 block は
-//! tabs root を [`LAYOUT_CSS`] で `display: contents` にして、タブ列・
-//! パネルを枠の直接の flex item として扱えるようにし、DOM 順
-//! （プレビュー → タブ列 + パネル → 操作群）とは異なる視覚順
-//! （プレビュー → タブ列 → 操作群 → パネル）を `order` プロパティで
-//! 実現する。フォーカス順は DOM 順のまま「タブ → パネル → 操作」になる
-//! （コピーは内容に付随する操作であるため許容する判断、
-//! `code_block_header` と同型）。
-//!
+//! `tabs::tabs` は root にタブ列とパネルを内包し分離できないため、tabs root を `display: contents` にして直接の flex item とし、DOM 順（プレビュー → タブ列 + パネル → 操作群）と
+//! 異なる視覚順（プレビュー → タブ列 → 操作群 → パネル）を `order` で実現する。フォーカス順は DOM 順のまま「タブ → パネル → 操作」（コピーは内容に付随するため許容。`code_block_header` と同型）。
 //! # プレビューを開いた状態で固定する理由
-//!
-//! docs サイトは JS ハイドレーションを行わないため、`popover` は
-//! `OpenState::Open` 固定で中身を常時表示し、トリガーは
-//! `disabled: true`（無 JS で押しても何も起きないため）にする
-//! （`notification_tray` と同型の判断）。[`LAYOUT_CSS`] で positioner を
-//! `position: static` へ中和し、通常のドキュメントフローへ戻す。
-//!
+//! 無 JS のため `popover` は `OpenState::Open` 固定で中身を常時表示し、トリガーは `disabled: true`（`notification_tray` と同型）。positioner は `position: static` へ中和して通常フローへ戻す。
 //! # コード種別タブ・スタイル選択を固定状態で置く理由
-//!
-//! 同じく無 JS 制約のため、コード種別タブは先頭（Rust）を選択状態に
-//! 固定し非選択タブ（CSS）は `disabled: true` にする
-//! （`notification_tray_tabs` と同型）。スタイル選択（`select`）は
-//! 閉じた状態（`OpenState::Closed`）+ `disabled: true` で固定する
-//! （`card_form_footer::closed_select` と同型の判断。呼び出しヘルパーは
-//! private なため、`blocks-code` マーカー内で自己完結させるべく本ファイル
-//! に再実装する）。
-//!
+//! 無 JS のため、コード種別タブは先頭（Rust）を選択に固定し非選択（CSS）は `disabled: true`（`notification_tray_tabs` と同型）。`select` は `OpenState::Closed` + `disabled: true`
+//! （`card_form_footer::closed_select` と同型。ヘルパーが private のため `blocks-code` マーカー内で自己完結させるべく再実装する）。
 //! # 「外部で実行」・コピー操作
-//!
-//! 「外部で実行」ボタンは遷移先・クリック処理を持たない合成例のため
-//! `disabled: true` で押下不能を明示する（`href`/`target` は持たせず、
-//! 死にリンク・reverse tabnabbing を避ける）。コピーは
-//! [`fandhe_frontend_pre_styled_ui::clipboard`] の `root`/`control`/
-//! `trigger`/`indicator` を正規の構成で組み合わせているため、
-//! `fandhe-frontend-wasm-full` の `headless_clipboard` 配線
-//! （`crates/wasm-full/src/headless_clipboard.rs`）が実アプリの
-//! `mount`/`hydrate` 時に `navigator.clipboard.writeText` を自動配線する
-//! （`hero_install_command` モジュール doc「コピー配線の範囲」節と同型の
-//! 構成）。無 JS の docs サイト自体では他の全部品と同じく静的表示に
-//! 留まり（idle 固定、`data-copied` を持たない）、Trigger はクリック
-//! しても無反応になるが、これは `headless-ui`/`clipboard` が SSR
-//! マークアップのみを提供しクライアントランタイム側がコピー実行を担う
-//! という `site/primitives/clipboard.md` 既定の site 全体の制約であり、
-//! 本 block 固有の欠陥ではない（`clipboard::trigger` は `copied` 状態の
-//! みを引数に持ち `disabled` を表現できないため、「外部で実行」ボタンと
-//! 異なり無効化はしない）。実アプリへ組み込めばコピー操作は実際に
-//! 機能する。
+//! 「外部で実行」は遷移先・クリック処理を持たないため `disabled: true`（`href`/`target` なし。死にリンク・reverse tabnabbing を避ける）。コピーは [`fandhe_frontend_pre_styled_ui::clipboard`] の
+//! `root`/`control`/`trigger`/`indicator` を正規構成で組み、wasm-full の `headless_clipboard`（`crates/wasm-full/src/headless_clipboard.rs`）が実アプリで `navigator.clipboard.writeText` を配線する
+//! （`hero_install_command` モジュール doc「コピー配線の範囲」節と同型）。無 JS の docs サイトでは idle 固定（`data-copied` なし）で無反応だが `site/primitives/clipboard.md` 既定のサイト全体の制約で、
+//! `clipboard::trigger` は `disabled` を表現できないため無効化しない。
 //!
 //! # `class` と `data-*` の使い分け
 //!
-//! `button::button`/`code::code`/`clipboard::root`/`select::root` 等の
-//! pre-styled パーツはいずれも `drop_class_attr` で呼び出し側 `class` を
-//! 除去するため、CSS フックは `data-blocks-example-preview-toolbar-*` で
-//! 渡す。素の `div`/`pre` には `.blocks-example-preview-toolbar-*`
-//! クラスセレクタを使う（`code_block_header`/`notification_tray` と同型）。
-//! pre-styled パーツの見た目を上書きする規則は、block 固有のフック属性と
-//! レシピ属性（`[data-scope][data-part]`）を同じ要素上で連結し、レシピより
-//! 詳細度を上げる（`docs_layout_sidebar_api` と同じ流儀）。
+//! pre-styled の root 系は `class` を除去するためフックは `data-blocks-example-preview-toolbar-*`、素の `div`/`pre` は `.blocks-example-preview-toolbar-*`。
+//! 上書き規則はフック属性とレシピ属性を同じ要素で連結して詳細度を上げる（`docs_layout_sidebar_api` と同じ）。
 //!
 //! # 下段コードパネルの `code` 装飾リセット
 //!
-//! `code::code` は既定（`Subtle`）でインラインコード用のピル背景・
-//! padding・角丸を持つ。複数行スニペットを包む本 block では、
-//! `data-blocks-example-preview-toolbar-code` を付けた `code` に限って
-//! それらをリセットし、`pre` の地に溶け込むブロック表示にする
-//! （`example_preview_tabs`/`code_block_header` と同型）。
+//! `code::code`（既定 `Subtle` のピル）は `data-blocks-example-preview-toolbar-code` 付きだけ背景・padding・角丸をリセットする。
 //!
 //! # 枠の `overflow: hidden` とフォーカスリング
 //!
-//! 枠は角丸の内側へ子を収めるため `overflow: hidden` を持つ。端に接する
-//! タブ・コードパネル・コピー操作の外側へ描くフォーカスリングが切れない
-//! よう、それらの `:focus-visible` は `outline-offset: -2px`（内側描画）に
-//! 揃える（`example_preview_tabs` と同型）。
+//! 端に接するタブ・コードパネル・コピーの `:focus-visible` は `outline-offset: -2px`（内側描画）に揃える。
 //!
-//! # `<form>` を使わない
+//! # `<form>` を使わない・コード・文言はすべて無害
 //!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない。ボタンはすべて既定 `type="button"` のまま用いる。
-//!
-//! # コード・文言はすべて無害
-//!
-//! コード片は本フレームワーク自身のノード木 API を使う短い自己完結の
-//! Rust/CSS のみで、実在の秘密情報・トークンらしき文字列を含まない。
-//! 文言はすべて独自に作成した架空のものである。
+//! ボタンは既定 `type="button"`。コード片は短い自己完結の Rust/CSS のみで秘密情報を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -393,22 +312,13 @@ pub const BLOCK: Block = Block {
 ///
 /// # 全 block 共通 CSS への連結に対する `[data-scope="..."]` セレクタのスコープ限定
 ///
-/// 本 CSS は `crate::blocks::STYLESHEET_REL_PATH`（`assets/blocks.css`）へ
-/// 全 block 共通で連結される（モジュール doc「CSS の置き場」節）。
-/// `tabs::tabs` は headless 層に呼び出し側 attrs を受け取る引数を持たず
-/// root/list/content へ block 固有属性を注入できないため、tabs 系 3 セレクタ
-/// は `.blocks-example-preview-toolbar`（Demo ラッパへ付与される
-/// `Block::demo_class`、popover の `h2` 補正規則と同じ祖先セレクタ）で
-/// 限定する。button/select の disabled 中和規則は呼び出し側 attrs 経由で
-/// 付与できるため、`data-blocks-example-preview-toolbar-run`/
-/// `-select-trigger` を複合セレクタへ併記して限定する。select は
-/// `disabled_declarations()`（`opacity`/`cursor`）を root ではなく trigger
-/// へ付けるため、中和規則も trigger を対象にする（`filter_dropdown_bar`
-/// の `collapsed_filter_button` と同型の判断）。祖先・属性いずれの限定も
-/// 持たない生の `[data-scope="tabs"/"button"/"select"]` 複合セレクタを
-/// 本 CSS に残すと、他 block の Tabs（`display: contents`/`order`）や
-/// disabled Button/Select（`opacity`/`cursor`）の見た目まで書き換えてしまう
-/// （Cursor Bugbot/codex-review P1 指摘の是正）。
+/// 本 CSS は `crate::blocks::STYLESHEET_REL_PATH`（`assets/blocks.css`）へ全 block 共通で連結される（モジュール doc「CSS の置き場」節）。
+/// `tabs::tabs` は呼び出し側 attrs を受け取れないため、tabs 系 3 セレクタは `.blocks-example-preview-toolbar`
+/// （`Block::demo_class`、popover の `h2` 補正規則と同じ祖先セレクタ）で限定する。
+/// button/select の disabled 中和は attrs 経由で `data-blocks-example-preview-toolbar-run`/`-select-trigger` を複合セレクタへ併記して限定する。
+/// select は `disabled_declarations()`（`opacity`/`cursor`）を root ではなく trigger へ付けるため、中和も trigger を対象にする
+/// （`filter_dropdown_bar` の `collapsed_filter_button` と同型）。祖先・属性いずれの限定も無い生の `[data-scope="tabs"/"button"/"select"]` は、
+/// 他 block の Tabs（`display: contents`/`order`）や disabled Button/Select（`opacity`/`cursor`）の見た目まで書き換えてしまう。
 const LAYOUT_CSS: &str = "\
 .blocks-example-preview-toolbar-frame {\n  display: flex;\n  flex-wrap: wrap;\n  border: 1px solid var(--fandhe-color-border);\n  border-radius: var(--fandhe-radius-lg);\n  overflow: hidden;\n  min-width: 0;\n}\n\
 .blocks-example-preview-toolbar-preview {\n  flex-basis: 100%;\n  padding: var(--fandhe-space-4);\n  border-bottom: 1px solid var(--fandhe-color-border);\n}\n\

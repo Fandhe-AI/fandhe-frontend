@@ -1,105 +1,22 @@
-//! `docs-layout-toc` block（イシュー #3110。親トラッキング #3099
-//! 「Blocks docs（phase:6）」配下、Docs Layout カテゴリ）。サイドバー用の
-//! ページ内目次（最も基本的な形。開閉式の兄弟 [`super::docs_layout_toc_collapsible`]・
-//! 番号付き進捗表示の兄弟 [`super::docs_layout_toc_progress`] に対する基本形）。
-//! `_/blocks-intake/` の対応ファイルは本 worktree に存在しないため、
-//! 原稿・本コメントには対応表 ID（R0364/R0365）のみを記す（兄弟 block と
-//! 同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `link` / `nav_list` / `heading` / `text` の 4 部品を合成する（[`BLOCK`]
-//! の `parts` に一致させる契約）。目次の階層構造自体（`nav` > `ul` > `li`
-//! の入れ子）は [`fandhe_frontend_pre_styled_ui::nav_list`] の
-//! `root`/`list`/`item` を使う。
-//!
-//! # 2 版を併記する（対応表 ID R0364・R0365）
-//!
-//! - **インスタンス A**（`variant="rail"`、R0364 主参照）: 各階層の `ul` に
-//!   縦線を引き、階層と現在位置をその線で示す。
-//! - **インスタンス B**（`variant="plain"`、R0365）: 縦線を持たない簡素版。
-//!   字下げのみで階層を示す。
+//! `docs-layout-toc` block（Docs Layout）。サイドバー用ページ内目次の基本形（開閉式の [`super::docs_layout_toc_collapsible`]・番号付き進捗の [`super::docs_layout_toc_progress`] の基準）。対応表 ID は R0364/R0365 のみ記す。
+//! 使用部品は `link` / `nav_list` / `heading` / `text` の 4 部品（[`BLOCK`] の `parts` に一致させる契約）。階層は [`nav_list`] の `root`/`list`/`item`（`nav` > `ul` > `li`）。
+//! A（`variant="rail"`、R0364 主参照）は各階層の `ul` に縦線を引き階層と現在位置を示す。B（`variant="plain"`、R0365）は縦線なしで字下げのみ。
 //!
 //! # `nav_list::link` ではなく styled `link::root` を使う理由
-//!
-//! `fandhe_frontend_headless_ui::nav_list::link` は `aria-current`/
-//! `data-current` を予約キーとして無条件に除去する（`current` 引数経由の
-//! `aria-current="page"` のみ出力可能）。本 block の目次リンクは**ページ内
-//! の節**を指すため、ページ単位の現在地を表す `"page"` ではなく
-//! `"location"` を付けたい。`docs_layout_toc_collapsible`/
-//! `docs_layout_toc_progress` と同じ理由で、`nav_list::link` は使わず
-//! styled [`link::root`] へ `attrs` 経由で直接 `aria-current="location"` を
-//! 渡す。
-//!
-//! # 目次ラベルに `nav_list::heading`（固定 `h2`）を使わない理由
-//!
-//! `nav_list::heading` は headless 側で `h2` 固定であり、`## Demo` の `h2`
-//! とアウトライン階層が衝突する（`content_article_toc` と同じ判断）。
-//! 目次ラベル「このページの内容」は [`styled_text::text`]（`Sm`/`Muted`）
-//! で表す。
+//! `nav_list::link` は `aria-current`/`data-current` を除去し `current` 経由の `"page"` しか出せない。目次はページ内の節を指すため `"location"` が要り、`link::root` へ `attrs` で直接渡す（兄弟 block と同じ）。
+//! 目次ラベル「このページの内容」は `nav_list::heading`（headless 側で `h2` 固定、`## Demo` の `h2` と階層が衝突する。`content_article_toc` と同じ判断）ではなく [`styled_text::text`]（`Sm`/`Muted`）。
 //!
 //! # リンク先・`id`/`href` の単一情報源
-//!
-//! 目次の遷移先は本文プレースホルダー列（[`body`]）に置き、節見出しへ
-//! [`heading::heading`] の `attrs` で `("id", …)` を付与する
-//! （`linkcheck::check_links` が `#fragment` を fail-closed で検証するため、
-//! 実在する遷移先が必須。`heading` の root は `data-scope="heading"` を持ち
-//! `crate::layout::with_heading_anchors` の走査対象外のため、docs サイト
-//! 右目次への誤収集は起きない）。
-//!
-//! `id`/`href` はインスタンスごとに独立した `'static` 定数テーブル
-//! （[`TOC_A`]/[`TOC_B`]）を単一の真実源とし、`format!` では組み立てない
-//! （インスタンス間・[`crate::layout::RESERVED_LAYOUT_IDS`]・Markdown 見出し
-//! の自動採番 slug・兄弟 block の `blocks-docs-layout-toc-collapsible-*`/
-//! `blocks-docs-layout-toc-progress-*` のいずれとも衝突しない接頭辞
-//! `blocks-docs-layout-toc-{a,b}-` を持つ）。
+//! 遷移先は本文プレースホルダー列（[`body`]）の節見出しへ [`heading::heading`] の `attrs` で `("id", …)` を付ける（`linkcheck::check_links` が `#fragment` を fail-closed で検証する）。
+//! `heading` root は `data-scope="heading"` で `with_heading_anchors` の走査対象外のため、右目次へ誤収集されない。
+//! `id`/`href` は [`TOC_A`]/[`TOC_B`] の `'static` 定数を単一の真実源とし `format!` で組み立てない。接頭辞 `blocks-docs-layout-toc-{a,b}-` で他インスタンス・[`crate::layout::RESERVED_LAYOUT_IDS`]・自動 slug・兄弟 block と衝突させない。
 //!
 //! # 現在位置の表現（静的固定）
-//!
-//! 各インスタンスは第 2 階層の 1 件（「設定」節の子「環境変数」）を現在
-//! 位置として固定する（[`CURRENT_A_ID`]/[`CURRENT_B_ID`]）。階層と現在
-//! 位置を同時に示す構成を実演するための選択であり、実際のスクロール追従
-//! （scroll spy）は行わない（無 JS の docs サイトの制約、スコープ外節
-//! 参照）。
-//!
-//! # レスポンシブ（本文列 + 目次列）
-//!
-//! `.blocks-docs-layout-toc-frame`（コンテナクエリの祖先コンテナ）と
-//! `.blocks-docs-layout-toc-layout`（列数を切り替える対象）を別要素に
-//! 分離する（`docs_layout_toc_progress` と同じ理由。CSS Containment の
-//! 仕様上、要素は自身が確立するサイズコンテナに対しては `@container` で
-//! 選択されないため、同一要素へ両方を重ねると 2 列化が永久に発火しない）。
-//! 既定は 1 列（目次も隠さず本文の下に表示する。目次がこの block の主題の
-//! ため、狭い幅でも非表示にはしない）、`@container (min-width: 40rem)` で
-//! `minmax(0,1fr) 12rem` の 2 列へ切り替える。
-//!
-//! # `position: sticky` を使わない
-//!
-//! `.blocks-demo`（`crate::blocks::LAYOUT_CSS`）が `overflow-x: auto` を
-//! 持ち Demo 枠自体がスクロールコンテナになるため `sticky` は意図どおりに
-//! 機能しない（`content_article_toc`/`docs_layout_toc_progress` と同じ
-//! 判断）。実アプリでは目次に `sticky` を付けられる旨を原稿の「原案差分
-//! メモ」へ注記する。
-//!
-//! # 名前空間
-//!
-//! class・データ属性フックはすべて `blocks-docs-layout-toc-*`/
-//! `data-blocks-docs-layout-toc-*` に収め、`docs-toc`（docs サイト本体の
-//! scroll spy が唯一のセレクタとして専有する class）・`-collapsible-`/
-//! `-progress-` で始まる名前は一切使わない。
-//!
-//! # 既存部品へのフックは data 属性で付ける
-//!
-//! `nav_list::root`/`link::root`/`heading::heading` はいずれも呼び出し側
-//! `class` を `drop_class_attr` で除去する（それぞれの rustdoc 参照）ため、
-//! これらへのフックは data 属性（`data-blocks-docs-layout-toc-*`）で渡す。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「セキュリティ不変条件」節・
-//! `docs/policy/intentional-non-adoption.md` §3.25 に従い、本 Demo は
-//! フォーム・送信処理・状態機械を持たない静的な合成例である。文言はすべて
-//! 独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! 各インスタンスは第 2 階層の 1 件（「設定」の子「環境変数」、[`CURRENT_A_ID`]/[`CURRENT_B_ID`]）を現在位置に固定する。scroll spy による追従は無 JS の docs サイトでは行わない（スコープ外）。
+//! `.blocks-docs-layout-toc-frame`（コンテナクエリの祖先）と `.blocks-docs-layout-toc-layout`（列数の切替対象）は別要素にする（同一要素だと自身のサイズコンテナに `@container` が効かず 2 列化が発火しない）。
+//! 既定は 1 列（目次は主題のため狭幅でも隠さない）、`@container (min-width: 40rem)` で `minmax(0,1fr) 12rem` の 2 列。`position: sticky` は `.blocks-demo`（`overflow-x: auto`）がスクロールコンテナのため使わない（実アプリでは可。原稿へ注記）。
+//! class・データ属性は `blocks-docs-layout-toc-*` に収め、`docs-toc`（サイト本体の scroll spy が専有）と `-collapsible-`/`-progress-` 始まりは使わない。root 系部品は `class` を除去するためフックは data 属性。
+//! `<form>` なし・データ取得/送信なし（`crate::blocks` モジュール doc「セキュリティ不変条件」節、`docs/policy/intentional-non-adoption.md` §3.25）。文言は架空のダミー（実企業名・実クレデンシャル・PII なし）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -419,35 +336,23 @@ pub const BLOCK: Block = Block {
 /// `docs_layout_toc` 固有のレイアウト規則（`crate::blocks`
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
-/// セレクタは `.blocks-docs-layout-toc-*` と `[data-blocks-docs-layout-toc-*]`
-/// のみを用いる。
+/// セレクタは `.blocks-docs-layout-toc-*` と `[data-blocks-docs-layout-toc-*]` のみを用いる。
 ///
-/// # 現在項目の強調ルールが当たるためのセレクタ（前回試行からの是正）
+/// # 現在項目の強調ルールが当たるためのセレクタ
 ///
-/// ルート `nav`（[`nav_list::root`]）は `data-blocks-docs-layout-toc-nav`
-/// を持つが、素の `class` ではない（`nav_list::root` が呼び出し側 `class`
-/// を除去するため）。このため現在項目の強調は
+/// `nav_list::root` は `class` を除去するため、ルート `nav` は `data-blocks-docs-layout-toc-nav` を持つ。現在項目の強調は
 /// `[data-blocks-docs-layout-toc-nav] [data-scope="link"][data-part="root"][aria-current="location"]`
-/// （属性セレクタ 4 個、詳細度 `(0,4,0)`）とし、`link` recipe の palette
-/// 規則（`(0,3,0)`）を上回るようにする。
+/// （詳細度 `(0,4,0)`）とし、`link` recipe の palette 規則（`(0,3,0)`）を上回らせる。
 ///
-/// # `link::root` を `display: block` にする
-///
-/// 既定の `link::root` は inline のため、目次内では行全体をクリック/
-/// フォーカスできるよう `display: block` + 縦余白 + `position: relative`
-/// （rail 版の現在マーカー `::before` の基準）を与える。
+/// `link::root` は既定 inline のため、行全体を操作できるよう `display: block` + 縦余白 + `position: relative`（rail 版の現在マーカー `::before` の基準）を与える。
 ///
 /// # rail 版の縦線とマーカーの位置合わせ
 ///
-/// 各階層の `ul`（[`nav_list::list`]。ネストしても同じ
-/// `data-scope="nav-list" data-part="list"` を持つ）に
-/// `border-inline-start: 1px` + `padding-inline-start: var(--fandhe-space-3)`
-/// を揃え、入れ子（子節の `ul`）の字下げは `margin-inline-start` で別途
-/// 付ける。現在マーカー（`::before`、`left: calc(-1 * space-3 - 1px)`）は
-/// こうすることで常に直近の `ul` の縦線に重なる（前回試行はネストした
-/// `ul` に別途 `padding-inline-start: 1rem` が強く当たり、字下げの基準が
-/// ずれてマーカーが縦線から外れていた）。plain 版は縦線を持たず、字下げは
-/// `padding-inline-start: var(--fandhe-space-4)` のみで表す。
+/// 各階層の `ul`（[`nav_list::list`]。ネストしても同じ `data-scope="nav-list" data-part="list"`）に
+/// `border-inline-start: 1px` + `padding-inline-start: var(--fandhe-space-3)` を揃え、入れ子の字下げは
+/// `margin-inline-start` で別途付ける。現在マーカー（`::before`、`left: calc(-1 * space-3 - 1px)`）が
+/// 常に直近の `ul` の縦線に重なる（ネストした `ul` へ別の `padding-inline-start` を当てると基準がずれる）。
+/// plain 版は縦線を持たず `padding-inline-start: var(--fandhe-space-4)` のみで字下げする。
 const LAYOUT_CSS: &str = "\
 .blocks-docs-layout-toc-stack {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 .blocks-docs-layout-toc-caption {\n  margin: 0 0 var(--fandhe-space-3);\n  color: var(--fandhe-color-fg-muted);\n  font-size: var(--fandhe-font-font-size-sm);\n}\n\
