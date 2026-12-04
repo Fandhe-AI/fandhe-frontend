@@ -1,48 +1,14 @@
-//! `page-heading-cover` block（イシュー #2932。親トラッキング #2892
-//! 配下、phase:3）。上部に横長カバー画像、その下端に重なる円形アバター、
-//! 右に名前、さらに右に連絡系ボタン 2 個を配置するプロフィール見出しの
-//! 合成例。
-//!
-//! # 使用部品
-//!
-//! `image` / `avatar` / `heading` / `button` / `icon` の 5 部品のみを合成
-//! する（[`BLOCK`] の `parts` に一致させる契約）。新しい UI 部品は追加
-//! しない。
-//!
-//! # 狭幅ではアバター・名前・ボタンを縦積みにし、ボタンを全幅にする
-//!
-//! `header` は既定で縦積み（`flex-direction: column`）、`40rem` 以上で
-//! 左右配置（`row` + `align-items: flex-end`）へ切り替える（他の block と
-//! 同じリテラル値。テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できない）。ボタン列（`actions`）は狭幅で `flex-direction: column`
-//! + `width: 100%` の全幅、`40rem` 以上で横並び + 自然幅に戻す。
-//!
-//! # アバターをカバー画像下端へ重ねる
-//!
-//! `avatar` に負の `margin-top` を与えてカバー画像の下端へ食い込ませ、
-//! 背景色と同色の `box-shadow` を縁取りとして付与する（`border` は
-//! avatar recipe 自身の枠線宣言と競合するため使わない）。
+//! `page-heading-cover` block。上部に横長カバー画像、下端に重なる円形アバター、右に名前、さらに右に連絡系ボタン 2 個を置くプロフィール見出しの合成例。
+//! 部品は `image`/`avatar`/`heading`/`button`/`icon` の 5 種のみ（[`BLOCK`] の `parts` と一致させる契約。新しい UI 部品は足さない）。
+//! `header` は既定で縦積み、`40rem` 以上で `row` + `align-items: flex-end`（`@media` 内ではテーマの breakpoint トークンを解決できずリテラル値）。
+//! ボタン列（`actions`）は狭幅で `column` + `width: 100%` の全幅、`40rem` 以上で横並び + 自然幅に戻す。
+//! アバターは負の `margin-top` でカバー画像の下端に食い込ませ、背景色と同色の `box-shadow` で縁取る（`border` は avatar recipe の枠線宣言と競合するため使わない）。
+//! カバー・アバター・名前は `dummy_assets` の `BACKGROUND_SRC`・`AVATAR_SRC`・`PERSON_NAMES[0]`。画像は装飾のため `alt=""` で、名前見出しがアクセシブル名を担う。
 //!
 //! # アイコンは自作の単純幾何図形
 //!
-//! `page_heading_actions.rs::geo_icon` と同型で、`icon::icon` へ独自の
-//! `<path d="...">` を渡すのみ（実在ブランドのアイコンセットは使わない）。
-//! ボタンはアイコン + 可視テキストの組で、`aria-label` を別途必要としない。
-//!
-//! # ダミー素材
-//!
-//! カバー画像は `crate::blocks::dummy_assets::BACKGROUND_SRC`、アバターは
-//! 同 `AVATAR_SRC`、名前は同 `PERSON_NAMES[0]` を使う（いずれも装飾/
-//! プレースホルダーのため `alt=""`。名前見出しがアクセシブル名を担う）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。文言・人名はすべて独自の架空
-//! ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! `page_heading_actions.rs::geo_icon` と同型で、`icon::icon` へ独自の `<path d="...">` を渡す（実在ブランドのアイコンセットは使わない）。ボタンはアイコン + 可視テキストの組で `aria-label` は不要。
+//! フォームは持たず、ボタンは既定 `type="button"` で送信先なし（`docs/policy/intentional-non-adoption.md` §3.25）。ダミーは外部 URL・`data:` URI を使わず、文言は独自の架空で実在の人物・企業・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -199,8 +165,7 @@ pub const BLOCK: Block = Block {
 /// セレクタは `.blocks-page-heading-cover-*` と
 /// `[data-blocks-page-heading-cover-*]` のみを用いる。ルート class は
 /// `demo_class`（`blocks-page-heading-cover`）とは別名の
-/// `blocks-page-heading-cover-layout` にする（`page_heading_actions` 等と
-/// 同じ Bugbot 教訓の回避）。
+/// `blocks-page-heading-cover-layout` にする（`page_heading_actions` 等と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-page-heading-cover-layout {\n  display: flex;\n  flex-direction: column;\n}\n\
 [data-blocks-page-heading-cover-cover] {\n  height: 8rem;\n  overflow: hidden;\n  border-radius: var(--fandhe-radius-lg);\n}\n\

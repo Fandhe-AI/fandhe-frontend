@@ -1,130 +1,22 @@
-//! `onboarding-vertical-steps` block（イシュー #2981。親 #2951
-//! 「Blocks アプリケーション B」配下、Application / Onboarding カテゴリ）。
-//! 左に縦向きのステップ一覧、右に現在ステップの内容
-//! （動画枠 + 見出し + 説明文 + 前へ/次へ操作）を並べる 2 カラム構成を
-//! 合成する。`_/blocks-intake/` の対応ファイルは本イシュー着手時点で本
-//! worktree に存在しないため、原稿・本コメントには対応表 ID（R0178）の
-//! みを記す（`help_center_article_list.rs`/`profile_detail_datalist.rs` と
-//! 同じ扱い）。
-//!
-//! # 使用部品
-//!
-//! `steps` / `button` / `image` / `heading` / `text` の 5 部品のみを
-//! 合成する（[`BLOCK`] の `parts` に一致させる契約、
-//! `crates/docs-site/tests/blocks_nav.rs`/`blocks_contract.rs` が検証する）。
-//! 新しい UI 部品は追加しない。
+//! `onboarding-vertical-steps` block（Application / Onboarding、R0178）。左に縦ステップ一覧、右に現在ステップの内容（動画枠 + 見出し + 説明文 + 前へ/次へ）。部品は `steps`/`button`/`image`/`heading`/`text` の 5 種で [`BLOCK`] の `parts` と一致させる契約。
+//! `drop_class_attr` する部品（`steps::root`・`button`・`image`・`heading`・`text`）への CSS フックは `data-blocks-onboarding-vertical-steps-*`、素の `<div>` は `class`。
+//! `steps::content` は既定で `display`/`gap` を持たないため [`LAYOUT_CSS`] で縦 `flex` + `gap: var(--fandhe-space-4)` を与える。画像は同梱 SVG（外部 URL・`data:` URI は使わない）、文言は独自の架空で実在の企業・PII を含まない。
 //!
 //! # 前へ/次へを右カラム（`body` 側）に置く理由
 //!
-//! [`fandhe_frontend_pre_styled_ui::steps::root`] は縦向き
-//! （`Orientation::Vertical`）で `root` 自体が `flex-direction: row` に
-//! 切り替わり、`list`（左）と `body`（右）の 2 要素のみを直下に置く契約を
-//! 持つ（`root`/`body` の rustdoc、PR #1814 codex-review 対応）。`root` は
-//! 自身の属性しか条件化できず祖先・子孫関係を見られないため、`list` 以外を
-//! 直接 `root` の子として複数並べると全て横並びに崩れる（過去の同型回帰は
-//! PR #1814 で是正済み）。参照構成（R0178）は前へ/次へをステップ一覧側
-//! （左）に描くが、本 block は既存部品の契約を優先し、前へ/次へ
-//! （[`fandhe_frontend_pre_styled_ui::steps::prev_trigger`]/
-//! [`next_trigger`]）を [`fandhe_frontend_pre_styled_ui::steps::body`]
-//! （右カラム、内容の下）へ配置する。この配置差分は原稿「原案差分メモ」
-//! 節にも明記する。
+//! 縦向きの `steps::root` は直下に `list`（左）と `body`（右）の 2 要素だけを置く契約で、`root` は子孫を見て条件化できず、`list` 以外を直下に並べると横並びに崩れる。
+//! 参照構成（R0178）は前へ/次へを左に描くが、既存部品の契約を優先して [`fandhe_frontend_pre_styled_ui::steps::prev_trigger`]/[`next_trigger`] を `body`（右、内容の下）へ置く（原稿「原案差分メモ」節にも明記）。
 //!
 //! # 状態は固定（無 JS docs サイトの静的表示）
 //!
-//! `Steps::new(4, 2, Orientation::Vertical)` で固定する: step 0・1 が
-//! 完了（`data-state="complete"`）、step 2 が現在（`aria-current="step"`）、
-//! step 3 が未着手。開いている step 2 の [`fandhe_frontend_pre_styled_ui::steps::content`]
-//! のみを描画し（閉じた content は `hidden` が付くだけの無駄な出力になる
-//! ため描画しない、`showcase::steps_demo` と同型の判断）、状態遷移・
-//! クリック配線は行わない。
+//! `Steps::new(4, 2, Orientation::Vertical)`: step 0・1 が完了、step 2 が現在（`aria-current="step"`）、step 3 は未着手。step 2 の `steps::content` のみ描画（閉じた content は `hidden` が付くだけの無駄な出力。`showcase::steps_demo` と同型）。
 //!
 //! # 動画は 16:9 の静止画枠 + 再生ボタンで代替する
 //!
-//! 動画ソース資産を持たず、無 JS の docs サイトへ `<video>` の再生 UI を
-//! 持ち込まない設計方針（`crate::blocks` モジュール doc の不変条件）に
-//! 従い、[`fandhe_frontend_pre_styled_ui::image::image`]（`AspectRatio::Video`
-//! の 16:9 枠）を「手順動画のプレビュー（静止画）」として提示し、直下に
-//! 装飾的な「動画を再生」ボタン（`button::button`、`ButtonVariant::Outline`、
-//! `type="button"` 既定）を置く。実際の再生処理・送信処理は持たない。
-//!
-//! # `content` 直下の縦積み間隔
-//!
-//! [`fandhe_frontend_pre_styled_ui::steps::content`] は既定で
-//! `display`/`gap` を持たない素の `<div>` のため、直下に並べる
-//! 動画枠・見出し・説明文が間隔なしで密着してしまう。[`LAYOUT_CSS`] で
-//! `[data-scope="steps"][data-part="content"]` へ `display: flex;
-//! flex-direction: column; gap: var(--fandhe-space-4)` を明示し、
-//! `help_center_article_list` 等の他 block と同じ縦積み間隔を持たせる
-//! （Bugbot #2981 指摘の是正）。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::steps::root`]・
-//! [`fandhe_frontend_pre_styled_ui::button::button`]・
-//! [`fandhe_frontend_pre_styled_ui::image::image`]・
-//! [`fandhe_frontend_pre_styled_ui::heading::heading`]・
-//! [`fandhe_frontend_pre_styled_ui::text::text`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-onboarding-vertical-steps-*`）。素の `<div>` ラッパーは
-//! `class="blocks-onboarding-vertical-steps-*"` を使う
-//! （`help_center_article_list` と同型の判断）。
-//!
-//! # 狭幅では一覧を内容の上に横並びで置く（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`（コンテナ
-//! クエリ）で判定する（`profile_detail_datalist`/`help_center_article_list`
-//! と同型のパターン）。最外ラッパー
-//! `.blocks-onboarding-vertical-steps-stack` へ `container-type:
-//! inline-size` を宣言し、コンテナ幅が `40rem` 未満のとき
-//! `[data-scope="steps"][data-part="root"][data-orientation="vertical"]` を
-//! `flex-direction: column` に、`list` を `flex-direction: row; flex-wrap:
-//! wrap` に、`separator` を `display: none` に切り替える。`root` 既定の
-//! `align-items: flex-start`（cross-axis 縮小フィット）のままだと
-//! `list`/`body` が内容幅にしか広がらず `flex-wrap` が機能しないため、
-//! この幅でのみ `root` の `align-items` を `stretch` へ上書きし、
-//! `list` がコンテナ幅いっぱいに広がって折り返せるようにする
-//! （Bugbot #2981 指摘の是正）。この上書きセレクタは
-//! `[data-blocks-onboarding-vertical-steps-root]` 単独（詳細度 (0,1,0)）
-//! ではなく、`root` が同時に持つ `[data-scope="steps"][data-part="root"]
-//! [data-orientation="vertical"]` を連結した詳細度 (0,4,0) で書く。
-//! `crates/pre-styled-ui/src/steps.rs` の `root` 既定 CSS が縦向きで
-//! `align-items: flex-start` を詳細度 (0,3,0) で宣言しており、
-//! `@container` はカスケードの詳細度に影響しない（適用条件を絞るだけ）
-//! ため、詳細度で下回る単独セレクタでは狭幅でも上書きが効かず
-//! `stretch` に切り替わらなかった（Codex #2981 指摘の是正）。
-//!
-//! # 狭幅で `item` が折り返さず題名が潰れる不具合の是正
-//!
-//! `steps` の `item` 既定 CSS（`crates/pre-styled-ui/src/steps.rs`）は
-//! `flex: 1`（= `flex-basis: 0%`）を持つ。狭幅で `list` を
-//! `flex-wrap: wrap` に切り替えても、折り返し判定に使う各 `item` の
-//! 仮定主寸法（flex-basis）が 0 のままだと、ブラウザは 4 件すべてが
-//! 1 行に収まると判定してから `flex-grow` で残り幅を均等分配するため、
-//! 実際には折り返さず題名だけが極端に細く潰れる（Codex #2981 指摘）。
-//! `@container` 内で `item` に `flex: 1 1 10rem; min-width: 10rem;` を
-//! 上書きし、仮定主寸法を実寸に近づけて折り返し判定を機能させる
-//! （セレクタは `[data-blocks-onboarding-vertical-steps-root]
-//! [data-scope="steps"][data-part="item"]` の詳細度 (0,3,0) で `item`
-//! 既定 CSS の (0,2,0) を上回る）。
-//!
-//! # 狭幅の `root` `gap` 上書きが効かない不具合の是正
-//!
-//! [`LAYOUT_CSS`] 冒頭の `root` 用ルール（`gap: var(--fandhe-space-8)`）は
-//! 元は `[data-blocks-onboarding-vertical-steps-root]` 単独（詳細度
-//! (0,1,0)）で書かれており、`steps` `root` 既定 CSS の `gap:
-//! var(--fandhe-space-4)`（`[data-scope="steps"][data-part="root"]`、
-//! 詳細度 (0,2,0)）に負けて `list`/`body` の間隔が縮まったままになって
-//! いた（Cursor Bugbot #2981 指摘）。上記「`align-items` 上書き」と同じ
-//! 理由でカスケード順にも頼れないため、`data-scope`/`data-part` を連結
-//! した詳細度 (0,3,0) のセレクタへ書き換えて確実に上回るようにする。
-//!
-//! # ダミー素材について
-//!
-//! ステップの題名・見出し・説明文はすべて独自の架空ダミーであり、実企業名・
-//! 実クレデンシャル・PII は含まない。画像は
-//! [`crate::blocks::dummy_assets::SCREENSHOT_SRC`]（ビルド時生成の同梱 SVG。
-//! 外部 URL・`data:` URI は使わない）を使う。
+//! 動画資産と `<video>` の再生 UI を持ち込まない（`crate::blocks` モジュール doc の不変条件）ため、`image::image`（`AspectRatio::Video`）を静止画プレビューとし、直下に装飾的な「動画を再生」ボタン（`ButtonVariant::Outline`、`type="button"`）を置く。
+//! 狭幅（`40rem` 未満。最外 `-stack` の `container-type: inline-size`）: `root` を `column` + `align-items: stretch`、`list` を `row` + `wrap`、`separator` を `display: none`（既定の `flex-start` では `list` が内容幅で止まる）。
+//! `root` の `gap`（(0,3,0)）と `align-items`（(0,4,0)）は `[data-scope="steps"][data-part="root"]`（縦は `[data-orientation="vertical"]` も）を連結し、`steps.rs` 既定（(0,2,0)/(0,3,0)）に勝たせる。`@container` は詳細度に影響しない。
+//! `item` は既定 `flex: 1`（basis 0）だと折り返さず題名が潰れるため `flex: 1 1 10rem; min-width: 10rem` で上書きする（(0,3,0) で既定 (0,2,0) を上回る）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -423,10 +315,9 @@ mod tests {
             LAYOUT_CSS.contains("@container blocks-onboarding-vertical-steps (max-width: 40rem)")
         );
         assert!(LAYOUT_CSS.contains("flex-direction: column;"));
-        // 狭幅で list が折り返せるよう root の align-items を上書きする
-        // （Bugbot #2981 指摘の是正）。
+        // 狭幅で list が折り返せるよう root の align-items を上書きする。
         assert!(LAYOUT_CSS.contains("align-items: stretch;"));
-        // content 直下の縦積み間隔（Bugbot #2981 指摘の是正）。
+        // content 直下の縦積み間隔。
         assert!(LAYOUT_CSS.contains(
             "[data-scope=\"steps\"][data-part=\"content\"] {\n  display: flex;\n  flex-direction: column;\n  gap:"
         ));
@@ -436,8 +327,7 @@ mod tests {
     fn all_step_controls_are_natively_disabled() {
         // 無 JS の静的 Demo では押しても状態遷移しないため、trigger /
         // prev-trigger / next-trigger / 再生ボタンをすべてネイティブ
-        // `disabled` で操作不能にする（dead control 回避、Codex #2981
-        // 指摘の是正）。
+        // `disabled` で操作不能にする（dead control 回避）。
         let html = demo_html();
         for part in ["trigger", "prev-trigger", "next-trigger"] {
             let needle = format!("data-part=\"{part}\"");
@@ -460,8 +350,8 @@ mod tests {
     #[test]
     fn narrow_container_stretch_override_beats_root_default_specificity() {
         // 詳細度 (0,4,0) の上書きセレクタが root 既定（詳細度 (0,3,0)）を
-        // 上回ることを固定する（Codex #2981 指摘の是正）。単独属性
-        // セレクタ（詳細度 (0,1,0)）へ後退させない回帰防止。
+        // 上回ることを固定する。単独属性セレクタ（詳細度 (0,1,0)）へ
+        // 後退させない回帰防止。
         assert!(LAYOUT_CSS.contains(
             "[data-blocks-onboarding-vertical-steps-root][data-scope=\"steps\"][data-part=\"root\"][data-orientation=\"vertical\"] {\n    align-items: stretch;\n  }"
         ));
@@ -473,7 +363,7 @@ mod tests {
         // `StateCondition::Hover` が自動生成する
         // `:hover:not([data-disabled])`）はネイティブ `disabled` 属性を
         // 条件に含まないため、`data-disabled` 併記がないとホバー表示が
-        // 無効ステップに残る（Codex #2981 指摘の是正）。
+        // 無効ステップに残る。
         let html = demo_html();
         let needle = "data-part=\"trigger\"";
         let mut search_from = 0;
@@ -497,8 +387,7 @@ mod tests {
     fn narrow_container_item_gets_basis_so_it_can_wrap_per_item() {
         // `item` 既定は `flex: 1`（flex-basis 0%）のため、`list` を
         // `flex-wrap: wrap` にしただけでは折り返し判定が機能せず
-        // 4 件が 1 行に押し込まれて題名が潰れる（PR #3433 Codex 指摘の
-        // 是正）。狭幅では実寸に近い flex-basis/min-width を与え、
+        // 4 件が 1 行に押し込まれて題名が潰れる。狭幅では実寸に近い flex-basis/min-width を与え、
         // item 単位で折り返させる。詳細度 (0,3,0) が item 既定
         // （詳細度 (0,2,0)）を確実に上回ることも固定する。
         assert!(LAYOUT_CSS.contains(
@@ -510,9 +399,8 @@ mod tests {
     fn root_gap_override_beats_steps_root_default_specificity() {
         // root の gap 上書き（`var(--fandhe-space-8)`）が単独属性セレクタ
         // （詳細度 (0,1,0)）のままだと steps root 既定の gap（詳細度
-        // (0,2,0)）に負けて縮まったままになる（PR #3433 Cursor Bugbot
-        // 指摘の是正）。`data-scope`/`data-part` を連結した詳細度
-        // (0,3,0) へ後退させない回帰防止。
+        // (0,2,0)）に負けて縮まったままになる。`data-scope`/`data-part` を
+        // 連結した詳細度 (0,3,0) へ後退させない回帰防止。
         assert!(LAYOUT_CSS.contains(
             "[data-blocks-onboarding-vertical-steps-root][data-scope=\"steps\"][data-part=\"root\"] {\n  gap: var(--fandhe-space-8);"
         ));

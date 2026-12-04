@@ -1,65 +1,21 @@
-//! `page-heading-welcome-stats` block（イシュー #2935。親トラッキング
-//! #2892「Blocks 目的別パーツ拡充」配下）。統計付きウェルカム見出し
-//! カード。上段にアバター・挨拶文・名前・役職とプロフィール導線ボタン、
-//! 下段に区切り線で区切った統計値 3 件を並べる。
-//!
-//! 対応表 ID R1131（`_/blocks-intake/` は本 worktree に存在しないため
-//! 参照ファイルとの突合は行っていない。原稿・本 doc にはこの対応表 ID
-//! のみを記録する。他の block と同じ扱い）。集約元は主参照と同一の 1 件
-//! のみで、差分はない。
-//!
-//! # 使用部品
-//!
-//! `card` / `avatar` / `heading` / `text` / `button` / `stat` /
-//! `separator` の 7 部品のみを合成する（[`BLOCK`] の `parts` に一致させる
-//! 契約）。新しい UI 部品は追加しない。
+//! `page-heading-welcome-stats` block。統計付きウェルカム見出しカード（対応表 ID R1131・主参照のみで集約差分なし）。上段にアバター・挨拶・名前・役職とプロフィール導線ボタン、下段に区切り線で区切った統計値 3 件。
+//! 部品は `card`/`avatar`/`heading`/`text`/`button`/`stat`/`separator` の 7 種のみ（[`BLOCK`] の `parts` と一致させる契約。新しい UI 部品は足さない）。`avatar::image` の `alt` は空文字（直後に名前テキストが続くため装飾扱い。`team_avatar_grid.rs` と同じ判断）。
 //!
 //! # 統計帯の区切りは `separator` ではなく CSS の罫線で表現する
 //!
-//! 統計 3 件の境界線は `stat` パーツ間の CSS 罫線（狭幅は
-//! `border-block-start`、`40rem` 以上は `border-inline-start`）で表す。
-//! `separator`（`Orientation::Vertical`）を統計間へ静的に挿入する案は
-//! 採らなかった: 静的な `Node` は幅に応じて `aria-orientation` を
-//! 切り替えられず、狭幅で縦並びになったときに水平の区切りを
-//! `aria-orientation="vertical"` のまま出力する意味論の食い違いが生じる
-//! ため。`separator` 部品自体は上段/下段を区切る水平の 1 本として使い、
-//! `parts` 契約（demo 出力に `data-scope="separator"` が現れること）を
-//! 満たす。
+//! 統計 3 件の境界線は `stat` 間の CSS 罫線（狭幅は `border-block-start`、`40rem` 以上は `border-inline-start`）で表す。`separator`（`Orientation::Vertical`）を統計間へ静的に挿入する案は、
+//! 静的な `Node` が幅に応じて `aria-orientation` を切り替えられず、狭幅の縦並びで水平の区切りが `aria-orientation="vertical"` のまま出る食い違いが生じるため採らない。
+//! `separator` は上段/下段を区切る水平の 1 本として使い、`parts` 契約（demo 出力に `data-scope="separator"` が現れること）を満たす。
 //!
 //! # 狭幅では上段を縦積み・統計帯を 1 列にする
 //!
-//! `header` は既定で縦積み（`flex-direction: column`）、統計帯は 1 列
-//! グリッド。`40rem` 以上で `header` を横並び（`row` +
-//! `justify-content: space-between`）へ、統計帯を 3 列グリッドへ切り替え、
-//! 罫線も `border-block-start` から `border-inline-start` へ切り替える
-//! （他の block と同じリテラル値。テーマの breakpoint トークンは `@media`
-//! 条件式の中では解決できない）。
-//!
-//! # `avatar::image` の `alt` は空文字
-//!
-//! 直後に名前テキストが続くため装飾扱いとする
-//! （`team_avatar_grid.rs` と同じ判断）。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。文言・数値はすべて独自の
-//! 架空のダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! `header` は既定で縦積み、統計帯は 1 列グリッド。`40rem` 以上で `header` を `row` + `justify-content: space-between`、統計帯を 3 列グリッド、罫線を `border-inline-start` へ切り替える（`@media` 内ではテーマの breakpoint トークンを解決できずリテラル値）。
 //!
 //! # 「プロフィールを見る」ボタンは `disabled: true`
 //!
-//! 他の page-heading 系 block（`page_heading_actions`/`page_heading_cover`/
-//! `page_heading_meta`）の操作ボタンは「公開する」「設定を開く」等、その場の
-//! 状態を変える操作動詞のラベルであり、押しても何も起きなくても導線として
-//! 誤解を招かない。一方このボタンは「見る」（=遷移先へ移動する）という
-//! リンク相当の意味論を持つラベルでありながら遷移先を持たないため、押下が
-//! 無反応であることが利用者に伝わらない（イシュー #2935 PR #3387 の指摘）。
-//! `ButtonProps::disabled` で `disabled` 属性・`data-disabled`・
-//! `aria-disabled="true"` を付与し、静的な表示例であることを見た目・
-//! 支援技術の双方に明示する。
+//! 他の page-heading 系 block の操作ボタンは「公開する」等の操作動詞で、押して何も起きなくても導線と誤解されない。このボタンは「見る」（遷移）の意味論なのに遷移先を持たず、無反応が伝わらない。
+//! `ButtonProps::disabled` で `disabled` 属性・`data-disabled`・`aria-disabled="true"` を付与し、静的な表示例であることを見た目・支援技術の双方に明示する。フォームは持たず、既定 `type="button"`（`docs/policy/intentional-non-adoption.md` §3.25）。
+//! ダミーは外部 URL・`data:` URI を使わず、文言は独自の架空で実在の人物・企業・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -246,7 +202,7 @@ pub const BLOCK: Block = Block {
 /// [`Block::demo_class`] は `blocks-page-heading-welcome-stats` だが、
 /// `demo()` が返すルート `div` の class は
 /// `blocks-page-heading-welcome-stats-layout` という別名にする
-/// （`page_heading_actions` 等と同じ Bugbot 教訓の回避）。
+/// （`page_heading_actions` 等と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-page-heading-welcome-stats-layout {\n  display: flex;\n  flex-direction: column;\n}\n\
 [data-scope=\"card\"][data-part=\"header\"][data-blocks-page-heading-welcome-stats-header] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-4);\n  padding: var(--fandhe-space-6);\n}\n\

@@ -1,113 +1,23 @@
-//! `notification-tray-tabs` block（イシュー #2977。Application /
-//! Notification カテゴリ）。ベルボタンから開くポップオーバー
-//! の中にタブ（すべて・未読）を置き、タブごとの通知一覧を静的に並記する。
-//! 主参照 R0169（代表構成）を軸に、R0168（空の状態）を Demo の 2 版並記
-//! （`variant`: `"empty"`/`"filled"`）で読み取れるようにする。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`profile_detail_datalist`〔イシュー #2937〕と同じ扱い）。
+//! `notification-tray-tabs` block（Application / Notification）。ベルから開くポップオーバー内にタブ（すべて・未読）を置き、
+//! タブごとの通知一覧を静的に並記する。主参照 R0169（代表構成）に R0168（空の状態）を `variant` で加えた計 3 インスタンス。
+//! - `"empty"`（R0168）: 両タブとも [`fandhe_frontend_pre_styled_ui::empty_state`] の 1 インスタンス（同一の空表示のため並記しない）。
+//! - `"filled"`/`"filled-unread"`（R0169）: 通知 4 件（未読 3 件）を `selected: "all"`/`"unread"` の 2 インスタンスで並記する。
+//!   無 JS では `tabs::tabs` が非選択パネルへ `hidden` を付けるため、1 つだと「未読」パネルが可視化されない（`pricing_tiers_comparison` と同じ判断）。
+//!   非選択タブは dead control を避けて `disabled: true` 固定（`table_with_toolbar::status_tabs` と同型）。
 //!
-//! # 使用部品
-//!
-//! `popover` / `tabs` / `badge` / `button` / `avatar` / `menu` /
-//! `empty-state` / `visually-hidden` / `icon` の 9 部品を合成する
-//! （[`BLOCK`] の `parts` に一致させる契約、`crates/docs-site/tests/
-//! blocks_nav.rs`/`blocks_contract.rs` が検証する）。新しい UI 部品は
-//! 追加しない。
-//!
-//! # 2 版・計 3 インスタンスの並記（`variant` サフィックス）
-//!
-//! - **A（`"empty"`）**: R0168。「すべて」「未読」いずれのタブ内も
-//!   [`fandhe_frontend_pre_styled_ui::empty_state`] を表示する（1 インス
-//!   タンス。両タブとも同一の空表示のため `selected` 違いを並記する意味
-//!   がなく、1 枚のみ）
-//! - **B（`"filled"`/`"filled-unread"`、代表構成）**: R0169。通知 4 件
-//!   （うち未読 3 件）を、`selected: "all"`（`"filled"`）・
-//!   `selected: "unread"`（`"filled-unread"`）の 2 インスタンスへ分けて
-//!   並記する。docs サイトは無 JS のため `tabs::tabs` は非選択パネルへ
-//!   `hidden` を付与し、閲覧者はタブを切り替えられない。1 インスタンス
-//!   のみだと「未読」パネル（3 件）が一度も可視化されないため、
-//!   `pricing_tiers_comparison`/`pricing_tiers_morph` と同じ「2 インスタ
-//!   ンス併記」で両パネルを可視化する（レビュー指摘、PR #3429）。加えて
-//!   各インスタンスとも非選択タブは `disabled: true` の静的固定にする
-//!   （`table_with_toolbar::status_tabs` と同型の判断。押しても選択状態・
-//!   パネルが変わらない dead control のまま `disabled: false` で放置しな
-//!   い。Codex レビュー指摘 PR #3429 是正）
-//!
-//! 全版とも同じ `tray` 関数から組み立て、全 id・`aria-controls`/
-//! `aria-labelledby` の参照先を `variant` でサフィックスして一意にする
-//! （`demo()` は 3 インスタンスを連結して返すため、`demo_output_has_no_
-//! dangling_aria_references_or_duplicate_ids` が demo 全体で id 重複を
-//! 禁止する契約に従う）。
-//!
-//! # 無 JS での扱い（popover は開状態固定、menu は閉状態固定）
-//!
-//! docs サイトは無 JS のため、ベルボタン（[`fandhe_frontend_pre_styled_ui::
-//! popover::trigger`]）・ヘッダー行の操作メニュー
-//! （[`fandhe_frontend_pre_styled_ui::menu`]）とも `disabled: true` 固定
-//! とし、押しても何も起きないが常に到達可能にする
-//! （`navbar_two_row::profile_menu` と同じ判断）。popover 自体は
-//! `OpenState::Open` 固定で中身を常時表示し、menu は `OpenState::Closed`
-//! 固定（headless 層が `hidden` を付与）にする。
-//!
-//! # 実物 `tabs::tabs` を使う判断
-//!
-//! `crate::component_specs_overlay` の `feature_tabs_panel` は同種トリガー
-//! が 13 個に膨れる懸念から実物 `tabs::tabs` を避けたが、本 block は
-//! 1 版につき 1 インスタンス・2 トリガー（両版合計 4 トリガー）に収まり、
-//! 同じ懸念には当たらない。Issue の使用部品指定（`/themes/tabs/`）にも
-//! 従い、[`fandhe_frontend_pre_styled_ui::tabs::tabs`] を使う
-//! （`dashboard_01::tabs_and_table_card` と同型の呼び出し）。
-//!
-//! # positioner のフロー内中和
-//!
-//! `popover::positioner` は既定で `position: absolute` のオーバーレイ配置
-//! を持つが、掲示用の Demo では [`LAYOUT_CSS`] で `position: static` へ
-//! 中和し、`.blocks-demo`（`overflow-x: auto`）内でクリップされず常に
-//! 可視のフローへ配置する（`crate::showcase` の
-//! `.pre-styled-showcase … positioner { position: static }` と同じ判断）。
-//!
-//! # 狭幅での全幅化（`@container`）
-//!
-//! Demo 枠の幅はビューポート幅と一致しないため `@container`
-//! （コンテナクエリ）で判定する（`description_list_horizontal` と同型）。
-//! [`LAYOUT_CSS`] のラッパー `.blocks-notification-tray-tabs-stack` へ
-//! `container-type: inline-size` を宣言し、コンテナ幅が `30rem` 未満の
-//! とき `popover::content` の `width` を `100%` へ切り替える。
-//!
-//! # `class` と `data-*` の使い分け
-//!
-//! [`fandhe_frontend_pre_styled_ui::popover::content`]・[`badge::badge`]・
-//! [`button::button`]・[`fandhe_frontend_pre_styled_ui::tabs::tabs`]・
-//! [`menu::root`]・[`empty_state::root`]・[`avatar::root`] はいずれも
-//! `drop_class_attr` で呼び出し側 `class` を除去してから内部 variant
-//! クラスと合成するため、これらへの CSS フックは `data-*` 属性で渡す
-//! （`data-blocks-notification-tray-tabs-*`）。素の `<div>` ラッパーは
-//! `class="blocks-notification-tray-tabs-*"` を使う
-//! （`profile_detail_datalist` と同型の判断）。
-//!
-//! # `<form>` を使わない
-//!
-//! `crate::blocks` モジュール doc の不変条件どおり、本 Demo は `<form>` を
-//! 出力しない静的表示のみで、送信処理・送信先は一切持たない。全ボタンは
-//! `button::button`/`popover::trigger`/`menu::trigger`/`tabs::tabs` の
-//! 既定 `type="button"` のまま用いる。
+//! 全 id・`aria-controls`/`aria-labelledby` は `variant` のサフィックスで一意にする（demo 全体で id 重複を禁止する契約）。
+//! 部品 9 種（`popover`/`tabs`/`badge`/`button`/`avatar`/`menu`/`empty-state`/`visually-hidden`/`icon`）は [`BLOCK`] の `parts` と一致させる契約
+//! （`blocks_nav.rs`/`blocks_contract.rs` が検証）。新しい UI 部品は足さない。実物 `tabs::tabs` を使う（`feature_tabs_panel` はトリガー 13 個を避けたが、
+//! 本 block は 1 版 2 トリガーで当たらない）。無 JS のためベル（`popover::trigger`）・ヘッダーの menu は `disabled: true`、popover は `OpenState::Open`、menu は `Closed` 固定。
+//! `popover::positioner` は [`LAYOUT_CSS`] で `position: static` へ中和し、`.blocks-demo`（`overflow-x: auto`）内でクリップされない。
+//! `.blocks-notification-tray-tabs-stack` の `container-type: inline-size` で、`30rem` 未満のとき `popover::content` の `width` を `100%` にする。
+//! `drop_class_attr` する部品（`popover::content`・`badge`・`button`・`tabs`・`menu::root`・`empty_state::root`・`avatar::root`）へのフックは
+//! `data-blocks-notification-tray-tabs-*`、素の `<div>` は `class`。`<form>` は出力せず、ボタンは既定の `type="button"`。
 //!
 //! # アイコンは自作の単純図形
 //!
-//! `icon::icon` + `el("path", ...)` による線画（`stroke="currentColor"`,
-//! `fill="none"`）のみで構成する（`profile_detail_datalist` と同型の
-//! 判断）。ベルアイコン・メニューアイコンはいずれも装飾用途
-//! （`IconProps::default()` の `label: None` → `aria-hidden`）とし、
-//! アクセシブルネームは [`fandhe_frontend_pre_styled_ui::visually_hidden::
-//! root`] （ベル）・`aria-label`（メニュー）が担う。
-//!
-//! # ダミー素材について
-//!
-//! 人名は `crate::blocks::dummy_assets`（架空セット）を使う。文言は独自に
-//! 作成し、参照元の文言・配色・装飾は持ち込まない。アバター画像はビルド
-//! 時生成の同梱 SVG（[`dummy_assets::AVATAR_SRC`]）を使う（外部 URL・
-//! `data:` URI は使わない）。
+//! `icon::icon` + `el("path", ...)` の線画（`stroke="currentColor"`, `fill="none"`）で装飾扱い（`aria-hidden`）。名前はベルが
+//! [`fandhe_frontend_pre_styled_ui::visually_hidden::root`]、メニューが `aria-label`。人名は `dummy_assets`、画像は同梱 SVG（外部 URL・`data:` URI は使わない）。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -608,7 +518,7 @@ mod tests {
 
     #[test]
     fn unread_panel_is_visible_in_filled_unread_instance() {
-        // レビュー指摘（PR #3429）: 無 JS では非選択タブの content に
+        // 無 JS では非選択タブの content に
         // `hidden` が付くため、1 インスタンスのみだと「未読」パネルが
         // 一度も可視化されない。`filled-unread` インスタンスでは「未読」
         // タブを選択し、対応する content が hidden でないことを固定する。

@@ -1,67 +1,21 @@
-//! `page-heading-meta` block（イシュー #2933。親トラッキング #2892
-//! 「Blocks 目的別パーツ拡充」配下、phase:3）。見出しの下へアイコン付き
-//! メタ情報を横一列に並べ、右側に操作ボタン群を置くページ見出しの合成例。
-//! `_/blocks-intake/` の対応ファイルは本イシュー着手時点で本 worktree に
-//! 存在しないため、原稿・本コメントには対応表 ID のみを記す
-//! （`page_heading_actions.rs`〔イシュー #2930〕と同じ扱い）。
+//! `page-heading-meta` block。見出しの下へアイコン付きメタ情報を横一列に並べ、右側に操作ボタン群を置くページ見出しの合成例。
+//! 部品は `heading`/`badge`/`status`/`icon`/`button`/`button_group`/`breadcrumb`/`clipboard`/`menu` の 9 種のみ（[`BLOCK`] の `parts` と一致させる契約）。新しい UI 部品は足さない。
+//! 主参照 R1128（代表構成）に R1132・R0187 を集約した 3 インスタンスを無 JS で静的併記する:
+//! - **A（R1128・代表構成）**: 見出し → メタ行（状態 `status` + 幾何アイコン付きの場所・日付・担当）→ 右側に `button_group`（編集・複製）+ 主操作ボタン + 三点メニュー。
+//! - **B（R1132・常時パンくず付き）**: 上段にパンくず、見出し → メタ行（状態は `badge` で示し `status` との使い分けを可視化）→ 単発ボタン 2 個 + 三点メニュー。
+//! - **C（R0187・上段ラベル + バッジ + 共有 URL）**: 上段に小さなラベル + `badge` → 見出し → メタ行（日付・担当）→ 右側に `clipboard`（共有 URL）+ 主操作ボタン。
 //!
-//! # 使用部品
-//!
-//! `heading` / `badge` / `status` / `icon` / `button` / `button_group` /
-//! `breadcrumb` / `clipboard` / `menu` の 9 部品のみを合成する（[`BLOCK`] の
-//! `parts` に一致させる契約）。新しい UI 部品は追加しない。
-//!
-//! # 3 インスタンスで派生形を表現する（無 JS のため静的併記）
-//!
-//! 対応表 ID R1128（代表構成）を主参照に、R1132（常時表示のパンくず付き）・
-//! R0187（上段ラベル + バッジ + 共有 URL）を集約する。
-//!
-//! - **A（R1128・代表構成）**: 見出し → メタ行（状態 `status` + 幾何アイコン
-//!   付きの場所・日付・担当の 3 項目）→ 右側に `button_group`（編集・複製）
-//!   + 主操作ボタン + 三点メニュー。
-//! - **B（R1132・常時パンくず付き）**: 上段にパンくず、見出し → メタ行
-//!   （状態は `badge` で示し `status` との使い分けを可視化）→ 右側は単発
-//!   ボタン 2 個 + 三点メニュー。
-//! - **C（R0187・上段ラベル + バッジ + 共有 URL）**: 上段に小さなラベル +
-//!   `badge` → 見出し → メタ行（日付・担当）→ 右側に `clipboard`（共有
-//!   URL）+ 主操作ボタン。
-//!
-//! # 狭幅ではメタ情報が折り返し、ボタン群は見出しの下へ回る
-//!
-//! `header` は既定で縦積み（`flex-direction: column`）、`40rem` 以上で
-//! 左右配置（`row` + `space-between`）へ切り替える（`page_heading_actions`
-//! と同じリテラル値。テーマの breakpoint トークンは `@media` 条件式の中では
-//! 解決できない）。メタ行自体は `flex-wrap: wrap` で常に折り返す。
+//! `header` は既定で縦積み、`40rem` 以上で `row` + `space-between`（`@media` 内ではテーマの breakpoint トークンを解決できずリテラル値）。メタ行は `flex-wrap: wrap` で常に折り返す。
+//! `clipboard` は `section_heading_split.rs` と同型（`root` → `label` + `control`〔`input` readonly + `trigger`〔`indicator` idle/copied〕〕）で、実際の書き込みは配線層の責務のため idle の静的表示のみ。
+//! フォームは持たず、ボタンは既定 `type="button"` で送信先なし（`docs/policy/intentional-non-adoption.md` §3.25）。リンクは使わない。
 //!
 //! # メニューは無 JS のため閉じた状態で固定する
 //!
-//! 開閉状態機械・実際のポップアップ表示はクライアント配線層（wasm-full）の
-//! 責務であり、無 JS の docs サイトでは `OpenState::Closed` の静的表示のみを
-//! 描画する（`page_heading_actions.rs::overflow_menu` と同型）。三点メニュー
-//! 2 件（A・B）の `content` id はインスタンスごとに一意にする（id 重複・
-//! 宙ぶらりん `aria-controls` 参照の回避、`blocks_contract.rs` の汎用
-//! チェック参照）。
+//! 開閉状態機械は wasm-full の責務で、無 JS では `OpenState::Closed` の静的表示のみ（`page_heading_actions.rs::overflow_menu` と同型）。三点メニュー 2 件（A・B）の `content` id はインスタンスごとに一意にする。
 //!
 //! # アイコンは自作の単純幾何図形
 //!
-//! `page_heading_actions.rs::geo_icon` と同型で、`icon::icon` へ独自の
-//! `<path d="...">` を渡すのみ（実在ブランドのアイコンセットは使わない）。
-//!
-//! # `clipboard` は可視ラベル・trigger の 2 状態表示で構成する
-//!
-//! `section_heading_split.rs` と同型の合成（`root` → `label` + `control`
-//! （`input` readonly + `trigger`（`indicator` idle/copied の 2 変種）））。
-//! 実際のクリップボード書き込みはクライアント配線層の責務であり、本 Demo
-//! は idle 状態の静的表示のみを描画する。
-//!
-//! # `<form>` を持たない・データ取得/送信を行わない
-//!
-//! `crate::blocks` モジュール doc「`<form>` を使わない」節・「セキュリティ
-//! 不変条件」節に従い、本 Demo はフォーム・状態機械を持たない静的な合成例
-//! である。ボタンは `button::button` の既定 `type="button"` のまま送信先を
-//! 持たない（`docs/policy/intentional-non-adoption.md` §3.25：バリデーション・
-//! 送信処理は UI コンポーネント層の責務外）。リンクは使わない。文言はすべて
-//! 独自の架空の日本語ダミー（実企業名・実クレデンシャル・PII を含まない）。
+//! `page_heading_actions.rs::geo_icon` と同型で、`icon::icon` へ独自の `<path d="...">` を渡す（実在ブランドのアイコンセットは使わない）。ダミーは外部 URL・`data:` URI を使わず、文言は独自の架空で実在の人物・企業・PII を含まない。
 
 use crate::blocks::{Block, BlockCategory, LayoutCss, Part};
 
@@ -484,8 +438,7 @@ pub const BLOCK: Block = Block {
 ///
 /// セレクタは `.blocks-page-heading-meta-*` と
 /// `[data-blocks-page-heading-meta-*]` のみを用いる。ルート class を
-/// `demo_class` と別名にする（`page_heading_actions` 等と同じ Bugbot 教訓の
-/// 回避）。
+/// `demo_class` と別名にする（`page_heading_actions` 等と同じ）。
 const LAYOUT_CSS: &str = "\
 .blocks-page-heading-meta-layout {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-8);\n}\n\
 [data-blocks-page-heading-meta-instance] {\n  display: flex;\n  flex-direction: column;\n  gap: var(--fandhe-space-3);\n}\n\
