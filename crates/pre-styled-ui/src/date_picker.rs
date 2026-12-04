@@ -1,4 +1,4 @@
-//! styled DatePicker（headless ラッパー、イシュー #835、親 #520/#546）。
+//! styled DatePicker（headless ラッパー、イシュー #835）。
 //!
 //! `fandhe_frontend_headless_ui::date_picker` の Root / Label / Control /
 //! Input / Trigger / ClearTrigger / Positioner / Content 8 anatomy パーツを
@@ -17,16 +17,13 @@
 //! # スタイル調整（イシュー #1471、control/input/trigger/clear-trigger
 //! パートのみ）
 //!
-//! 親 #1470（chakra-ui / ark-ui 基準への調整、Phase 2 / ルート #1420）のうち
-//! `control`/`input`/`trigger`/`clear-trigger` の 4 パートを担当する分割
-//! 1/3。分割 2/3（カレンダーグリッド、#1472）・3/3（ビュー切り替え・
-//! ポジショナ、#1473）とはファイルを共有するため、以下は本イシューが
-//! 確定した意図的差分である（combobox 1/2、PR #1744・イシュー #1467 と
-//! 同型の記録方針）:
+//! `control`/`input`/`trigger`/`clear-trigger` の 4 パートの意図的差分
+//! （combobox 1/2・イシュー #1467 と同型の記録方針）。他のパートは下記
+//! #1472・#1473 の節が担当し、ファイルを共有する:
 //!
 //! - **radius トークン化**: `input`/`trigger` の `border-radius`（生
 //!   `0.375rem`）を `var(--fandhe-radius-md)` へ置換した。`root`/`label`/
-//!   `positioner`/`content` は 2/3・3/3 のスコープのため変更しない
+//!   `positioner`/`content` は #1472・#1473 のスコープのため変更しない
 //! - **canonical フォーカスリング**: `input`/`trigger` の
 //!   `:focus-visible` を [`crate::recipe::focus_ring_declarations`]
 //!   （`FocusRingColor::Token`、date-picker は palette 軸を持たないため）
@@ -42,28 +39,24 @@
 //!   にのみ [`crate::recipe::hover_bg_muted`]（`--fandhe-hover-bg` 定義）+
 //!   `.state(slot, StateCondition::Hover,
 //!   crate::recipe::hover_surface_declarations())`（実適用）を付ける
-//! - **disabled 視覚は `input`/`trigger` のみに付ける**: 本イシュー
-//!   （#1471）着手当時、headless（`crates/headless-ui/src/date_picker.rs`）が
+//! - **disabled 視覚は本節では `input`/`trigger` のみに付ける**: 本節（#1471）
+//!   の時点では headless（`crates/headless-ui/src/date_picker.rs`）が
 //!   `data-disabled` を出すのは `input`/`trigger` のみで、`control`/
-//!   `clear-trigger` へは出さないため本 CSS 側でも対象外としていた
-//!   （消費できない属性へ規則を書かない、combobox 1/2 と同じ判断）。
-//!   headless-ui 0.41.0（イシュー #1627）以降は root/label/control/
-//!   clear-trigger にも `data-disabled`、全 6 パーツに `data-invalid`/
-//!   `data-readonly`、label に `data-required` が出るようになったが、
-//!   これらの CSS 消費（`control`/`clear-trigger` への disabled 視覚追加を
-//!   含む）は Themes 側の後続判断に委ね、本 PR では recipe を変更しない
-//!   （イシュー #1470 へコメントで追跡）。
+//!   `clear-trigger` へは出さないため対象外とする（消費できない属性へ規則を
+//!   書かない、combobox 1/2 と同じ判断）。headless-ui
+//!   0.41.0（イシュー #1627）以降は root/label/control/clear-trigger にも
+//!   `data-disabled`、全 6 パーツに `data-invalid`/`data-readonly`、label に
+//!   `data-required` が出る。これらの CSS 消費は下記 #2013・#2195 の節が扱う
 //! - **`control` は変更しない**: border を持たない純レイアウトコンテナで
-//!   あり、7 軸チェックリスト上で是正対象がない（上記のとおり `data-*`
-//!   消費の追加判断自体は #1470 側へ先送り）
+//!   あり、7 軸チェックリスト上で是正対象がない
 //! - `clear-trigger`（`<button>`）にブラウザ既定のボタン装飾（border・
 //!   背景）が露出していた実不具合を是正し、`trigger` と同じリセット
 //!   （`display: inline-flex`/`align-items: center`/`justify-content:
 //!   center`/`background: transparent`/`border: none`）+
 //!   `border-radius: var(--fandhe-radius-sm)` + `hover_bg_muted()` を
-//!   追加した（combobox 1/2 の `clear-trigger` 是正と同型）。headless が
-//!   `clear-trigger` へ `data-disabled` を出さないため disabled 視覚は
-//!   付けない
+//!   追加した（combobox 1/2 の `clear-trigger` 是正と同型）。headless が当時
+//!   `clear-trigger` へ `data-disabled` を出さないため本節では disabled 視覚は
+//!   付けない（#2195 の節で追加）
 //! - **transition は純追加**: `input`/`trigger`/`clear-trigger` へ
 //!   [`crate::recipe::transition_declarations`] を `base` の 2 個目登録
 //!   （同一 slot への複数回 `.base()` 登録は出力順で連結される）として
@@ -77,12 +70,12 @@
 //!
 //! # スタイル調整（イシュー #1472、カレンダーグリッド）
 //!
-//! 分割 2/3。イシュー本文の担当範囲名（`table`/`table-cell`/
-//! `table-cell-trigger`）は ark-ui の date-picker anatomy 名であり、本実装の
-//! `date_picker` 8 パーツには存在しない。本実装ではカレンダーグリッドを
-//! [`crate::calendar`] の styled パーツ（`table`/`table-header`/`table-row`/
-//! `table-head-cell`/`table-body`/`table-cell`/`day-trigger`）を `content`
-//! 内へ合成する設計であり、ark-ui `table`→calendar `table`、
+//! イシュー本文の担当範囲名（`table`/`table-cell`/`table-cell-trigger`）は
+//! ark-ui の date-picker anatomy 名であり、本実装の `date_picker` 8
+//! パーツには存在しない。本実装ではカレンダーグリッドを
+//! [`crate::calendar`] の styled パーツ（`table`/`table-header`/
+//! `table-row`/`table-head-cell`/`table-body`/`table-cell`/`day-trigger`）を
+//! `content` 内へ合成する設計であり、ark-ui `table`→calendar `table`、
 //! `table-cell`→calendar `table-cell`、`table-cell-trigger`→calendar
 //! `day-trigger` に対応する。
 //!
@@ -93,37 +86,34 @@
 //!   集約）・[`crate::recipe::focus_ring_declarations`]・transition が
 //!   `crate::calendar::recipe` に揃っており、`[data-scope="calendar"]`
 //!   セレクタで当たるため date-picker への合成先でも自動的に適用される。
-//!   `calendar.rs` 本体は他イシュー担当済みのため本イシューでは変更しない
-//!   （二重管理の回避）
+//!   二重管理を避けるため `calendar.rs` 本体は本イシューでは変更しない
 //! - **是正対象は date-picker 側の size 連動の欠落のみ**: `calendar::root`
 //!   の size variant は `--fandhe-calendar-day-size`（xs〜xl で
 //!   `--fandhe-space-4`〜`--fandhe-space-12`）を定義するが、date-picker の
 //!   合成では `calendar::root` を使わず `content` 直下へ `calendar::table`
-//!   を置くためこの custom property が未定義になり、日セルが常に既定
-//!   `var(--fandhe-space-8)`（md 相当）へ固定されていた。本イシューで
-//!   `date-picker` の `root` size variant（5 段）へ同スケールの
-//!   `--fandhe-calendar-day-size` を追加定義し、CSS custom property の
-//!   継承で入れ子の calendar グリッドへ届くようにした
-//!   （`--fandhe-date-picker-input-padding` と同型のパターン）
-//! - **`content` の padding 等は変更しない**: 3/3（#1473）のスコープのため
+//!   を置くため未定義となり、日セルが既定 `var(--fandhe-space-8)`（md 相当）
+//!   へ固定される。そこで `date-picker` の `root` size variant（5 段）が
+//!   同スケールの `--fandhe-calendar-day-size` を定義し、CSS custom
+//!   property の継承で入れ子の calendar グリッドへ届く（
+//!   `--fandhe-date-picker-input-padding` と同型のパターン）
+//! - **`content` の padding 等は変更しない**: #1473 のスコープのため
 //!   触らない
 //! - **バリアント軸（chakra の `outline`/`subtle` 相当）の追加は見送る**:
-//!   1/3 と同じく `root()` シグネチャ変更を伴う Forms 家族横断の軸判断の
+//!   #1471 と同じく `root()` シグネチャ変更を伴う Forms 家族横断の軸判断の
 //!   ため部品単独で先行しない
 //!
 //! # スタイル調整（イシュー #1473、ビュー切り替えとポジショナ）
 //!
-//! 分割 3/3（最終回）。イシュー本文の担当範囲名 `view-control`/
-//! `view-trigger`/月・年ビューは ark-ui の date-picker anatomy 名であり、
-//! 本実装の `date_picker`（8 パーツ: root/label/control/input/trigger/
-//! clear-trigger/positioner/content）には存在しない。月表示の切り替え UI
-//! は本実装では `content` 内へ合成する [`crate::calendar`] の
-//! `heading`/`prev-trigger`/`next-trigger` が担い、これらは calendar 担当
-//! イシュー（#1451 系）で是正済み（`[data-scope="calendar"]` セレクタで
-//! 合成先にも自動適用される）。月・年ビューへの切り替え状態機械そのものは
-//! headless 側に存在せず、headless anatomy 突合はオープンイシュー #1627 が
-//! 追跡する。したがって本イシューで実際に是正したパートは `positioner`/
-//! `content` の 2 つである。
+//! イシュー本文の担当範囲名 `view-control`/`view-trigger`/月・年ビューは
+//! ark-ui の date-picker anatomy 名であり、本実装の `date_picker`（8
+//! パーツ: root/label/control/input/trigger/clear-trigger/positioner/
+//! content）には存在しない。月表示の切り替え UI は本実装では `content` 内へ
+//! 合成する [`crate::calendar`] の `heading`/`prev-trigger`/`next-trigger`
+//! が担い、これらは calendar 担当イシュー（#1451 系）で是正済み
+//! （`[data-scope="calendar"]` セレクタで合成先にも自動適用される）。月・年
+//! ビューへの切り替え状態機械そのものは headless 側に存在せず、headless
+//! anatomy 突合はオープンイシュー #1627 が追跡する。したがって本節で実際に
+//! 是正したパートは `positioner`/`content` の 2 つである。
 //!
 //! - **`content` の色トークン化（角丸・影）**: `border-radius`（生
 //!   `0.375rem`）を `var(--fandhe-radius-md)` へ、`box-shadow`（生
@@ -158,54 +148,44 @@
 //! - **`root`/`label` は 7 軸上の是正対象なし**: `label` は全宣言が
 //!   トークン参照済み、`root` は `position: relative` のみで是正の余地
 //!   がない
-//! - **バリアント軸・size 連動 `font-size` の追加は見送る**: 1/3・2/3 と
-//!   同じ理由（`root()` シグネチャ変更を伴う Forms 家族横断判断）で見送り
-//!   継続する
+//! - **バリアント軸・size 連動 `font-size` の追加は見送る**: #1471・#1472
+//!   と同じ理由（`root()` シグネチャ変更を伴う Forms 家族横断判断）
 //!
 //! # スタイル調整（イシュー #2013、shadcn/ui 突合）
 //!
-//! ルート #2001「shadcn/ui を 4 本目の参照軸にする」ツリー Phase 1（#2008）の
-//! 1 部品として、shadcn/ui date-picker
+//! shadcn/ui date-picker
 //! (<https://ui.shadcn.com/docs/components/base/date-picker>) と突合した。
 //! shadcn/ui は補完参照であり主基準（chakra-ui / Radix Themes）の視覚言語を
-//! 置き換えない（#2002 で確定済みの適用原則。2026-09-07 のユーザー判断
-//! 〔イシュー #2153、`docs/design/shadcn-reference-adoption-policy.md`
-//! §8〕で shadcn/ui は主基準の 1 つへ改訂されたが、この判断は改訂後も
-//! 不変）。
+//! 置き換えない（#2002 で確定した適用原則。
+//! `docs/design/shadcn-reference-adoption-policy.md` §8 で shadcn/ui が
+//! 主基準の 1 つへ改訂された後も不変）。
 //!
-//! - **是正した項目**: 上記イシュー #1471 の記述のとおり、headless-ui
-//!   0.41.0（#1627）以降が全 6 パーツへ出す `data-invalid`/`data-readonly`
-//!   の CSS 消費が未実装のまま残っていたギャップを本イシューで埋めた。
+//! - **是正した項目**: headless-ui 0.41.0（#1627）以降が全 6 パーツへ出す
+//!   `data-invalid`/`data-readonly` の CSS 消費を追加した。
 //!   `input`/`trigger` の `[data-invalid]` へ `border-color:
 //!   var(--fandhe-color-danger)`（`date_input.rs` の
-//!   `segment-group[data-invalid]` と同一トークン）を追加した。`state()`
+//!   `segment-group[data-invalid]` と同一トークン）を付ける。`state()`
 //!   の登録順は invalid → disabled とし、同時に真となる場合でも
-//!   `disabled_declarations()` が最終適用されるようにした（`date_input.rs`
-//!   の #1469/PR #1746 教訓と同型のカスケード順序配慮）
-//! - **`input` の `data-readonly` 視覚化は見送る（PR #2177 Cursor Bugbot
-//!   指摘を受けた是正）**: 当初 `date_input.rs::segment`（非ネイティブ
-//!   `<span>` セグメント）と同一判断軸で `[data-readonly]` へ
-//!   `cursor: default` を追加していたが、date-picker の `input` パートは
+//!   `disabled_declarations()` が最終適用されるようにする（`date_input.rs`
+//!   の disabled を readonly より後段に登録する規則と同型のカスケード順序
+//!   配慮）
+//! - **`input` の `data-readonly` 視覚化は見送る**: `date_input.rs::segment`
+//!   （非ネイティブ `<span>` セグメント）は `[data-readonly]` へ
+//!   `cursor: default` を付けるが、date-picker の `input` パートは
 //!   ネイティブ `<input type="text" readonly>` であり、選択・キャレット
 //!   操作が可能なテキストフィールドに `cursor: default` を適用すると
 //!   I-beam カーソルが隠れ操作可能な値を操作不能に見せてしまう。
 //!   [`crate::input`](mod@crate::input)・[`crate::number_input`] の「readonly（意図的
 //!   非採用）」節と同型の判断軸（ネイティブ `<input>` には
 //!   `data-readonly` の視覚宣言を追加せず既定の `cursor: text` のまま
-//!   とする）へ揃え、追加した宣言を削除した
-//! - **`label` の `data-required` 視覚化は見送る**: 同じ headless-ui
-//!   バージョンから `label` に `data-required` が出力されているが、
-//!   同クレート内の [`crate::field`] も同種の `data-required` を
-//!   「headless の `required_indicator`（`hidden` 属性フリップ）が表示切替を
-//!   担い、pre-styled-ui 側は `[hidden]` の CSS のみを持つ」という設計で
-//!   扱っており、date-picker の `label` 単体に `*` 等の視覚マーカーを
-//!   追加する独立実装は他 Forms 部品の慣行と整合しない。Forms 家族横断の
-//!   軸判断が必要なため部品単独では追加しない
-//! - **`control`/`clear-trigger` への `data-disabled` 視覚追加は見送る**:
-//!   #1471 が「Themes 側の後続判断に委ね #1470 へ追跡」としていた積み残し
-//!   であり、chakra/ark 基準からの継続課題であって shadcn/ui との比較で
-//!   新たに判明した差分ではないため、scope 混同を避け #1470 側へ委ねる
-//!   （#2195 で是正済み、次節参照）
+//!   とする）に従う
+//! - **`label` の `data-required` 視覚化は見送る**: 同クレート内の
+//!   [`crate::field`] は `data-required` を「headless の
+//!   `required_indicator`（`hidden` 属性フリップ）が表示切替を担い、
+//!   pre-styled-ui 側は `[hidden]` の CSS のみを持つ」という設計で扱って
+//!   おり、date-picker の `label` 単体に `*` 等の視覚マーカーを追加する
+//!   独立実装は他 Forms 部品の慣行と整合しない。Forms 家族横断の軸判断が
+//!   必要なため部品単独では追加しない（#2195 の節でも見送りを確定）
 //! - **range 選択・複数月表示・presets 行・自然言語入力・date+time 合成は
 //!   実装しない**: shadcn/ui の Examples（Range / Natural Language /
 //!   Date & Time / Presets 等）はいずれも (a) headless
@@ -214,31 +194,30 @@
 //!   拡張を要する、または (b) 自然言語入力パースのような
 //!   `docs/policy/intentional-non-adoption.md` §3.25 規則 1（アプリケー
 //!   ションロジックを内包する部品・機能は実装しない）に該当するため、
-//!   本イシュー（Themes 限定）のスコープ外である。presets 行（Today/
-//!   Clear 等）は [`crate::calendar`] 担当イシュー #2010 が同型の判断
-//!   （専用パート化は不要、既存 `input`/`trigger`/`clear-trigger` と
-//!   呼び出し側 `button` の組み合わせで表現可能）を採ったのに倣う
+//!   本イシュー（Themes 限定）のスコープ外である。presets 行（Today/Clear 等）は [`crate::calendar`]
+//!   担当イシュー #2010 が同型の判断（専用パート化は不要、既存
+//!   `input`/`trigger`/`clear-trigger` と呼び出し側 `button` の組み合わせで
+//!   表現可能）を採ったのに倣う
 //! - **ダークモード・トークン整合**: 新規トークンを追加していないため
 //!   無変更（既存 `--fandhe-color-danger` はダーク再定義済み、
 //!   `docs/design/pre-styled-ui-scale-tokens.md` 準拠）
 //!
 //! # スタイル調整（イシュー #2195、Forms 家族横断の disabled / required 規則）
 //!
-//! #1471・#2013 が「Themes 側の後続判断に委ねる」として見送っていた
 //! `control`/`clear-trigger` への `data-disabled` 視覚追加を、Forms 家族
-//! 横断の規則として確定し是正した。詳細な決定根拠・対応表は
+//! 横断の規則として確定した。詳細な決定根拠・対応表は
 //! `docs/design/pre-styled-ui-forms-disabled-required-matrix.md` を正とする
 //! （二重管理回避のため本節では結論のみ記す）。
 //!
 //! - **`control[data-disabled]` は `cursor: not-allowed` のみ**: headless
 //!   （`crates/headless-ui/src/date_picker.rs::control`）が
-//!   `data-disabled` を出すようになったため消費するが、date-picker は
+//!   `data-disabled` を出すため消費するが、date-picker は
 //!   `input`/`trigger` という「葉」パーツが `disabled_declarations()`
 //!   （opacity 0.5 を含む）を既に適用する葉所有型であり、レイアウトのみの
 //!   `control` へ重ねて opacity を足すと二重減光になる（`tags_input.rs`
 //!   の `control`/`item` と同じ判断軸）
 //! - **`clear-trigger[data-disabled]` は `disabled_declarations()`**:
-//!   headless（`clear_trigger`）が `data-disabled` を出すようになった。
+//!   headless（`clear_trigger`）が `data-disabled` を出す。
 //!   `clear-trigger` は `trigger` と同じく単独で操作されるクリック可能な
 //!   `<button>` （葉）であり、`control` の内側 slot ではなく `input`/
 //!   `trigger` と同格の要素であるため `disabled_declarations()` を適用する
@@ -403,9 +382,8 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-invalid"),
             vec![decl("border-color", "var(--fandhe-color-danger)")],
         )
-        // `input` の `data-readonly` へは視覚宣言を追加しない（PR #2177
-        // Cursor Bugbot 指摘を受けた是正、モジュール rustdoc「`input` の
-        // `data-readonly` 視覚化は見送る」節参照）。ネイティブ
+        // `input` の `data-readonly` へは視覚宣言を追加しない（モジュール
+        // rustdoc「`input` の `data-readonly` 視覚化は見送る」節参照）。ネイティブ
         // `<input readonly>` は選択・キャレット操作が可能なため既定の
         // `cursor: text` のままが適切であり、[`crate::input`]・
         // [`crate::number_input`] の「readonly（意図的非採用）」節と
@@ -414,8 +392,8 @@ fn recipe() -> SlotRecipe {
         // 登録順は invalid → disabled の意図的な並びである。`state()` は
         // 同じ詳細度 `[data-part="..."][data-attr]` (0,2,0) の規則同士を
         // 登録順（後勝ち）で解決するため（`crate::recipe::SlotRecipe::css`
-        // rustdoc「LastChild」節、`date_input.rs` の #1469/PR #1746 教訓と
-        // 同型）、disabled かつ invalid が同時に真の要素で
+        // rustdoc の出力順、`date_input.rs` の同型の登録順配慮）、disabled かつ
+        // invalid が同時に真の要素で
         // `disabled_declarations()`（`cursor: not-allowed` 等）が確実に
         // 最終適用されるよう最後に置く。headless
         // （`crates/headless-ui/src/date_picker.rs`）が `input`/`trigger`
@@ -749,7 +727,7 @@ mod tests {
 
     #[test]
     fn input_does_not_style_data_readonly() {
-        // PR #2177 Cursor Bugbot 指摘の回帰テスト: date-picker の `input`
+        // 回帰テスト: date-picker の `input`
         // パートはネイティブ `<input type="text" readonly>` であり、
         // `data-readonly` へ `cursor: default` 等の視覚宣言を追加すると
         // I-beam カーソルが隠れ操作可能な値を操作不能に見せてしまう

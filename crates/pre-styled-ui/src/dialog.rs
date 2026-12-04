@@ -1,18 +1,16 @@
-//! styled Dialog（headless ラッパー第 1 弾、イシュー #551、親 #520/#545。
-//! `size` variant 展開はイシュー #729、親 #708）。
+//! styled Dialog（headless ラッパー第 1 弾、イシュー #551。
+//! `size` variant 展開はイシュー #729）。
 //!
-//! `fandhe_frontend_headless_ui::dialog`（イシュー #531）の Root / Trigger /
+//! `fandhe_frontend_headless_ui::dialog` の Root / Trigger /
 //! Backdrop / Positioner / Content / Title / Description / CloseTrigger
 //! 8 anatomy パーツを再エクスポートし、[`stylesheet`] で既定 CSS を追加提供する。
-//! イシュー #1690（親 #1675）で `footer`（pre-styled-only レイアウトパート、
-//! alert-dialog 構成のアクション列）を追加し、`SLOTS` は headless 8 パート +
-//! pre-styled-only 1 パートの計 9 件になった（詳細は下記「alert-dialog 構成」節）。
-//! イシュー #2030（親 #2025、shadcn/ui〔Base UI スタイル〕突合）で
-//! `body`（pre-styled-only スクロール可能コンテンツパート）を追加し、
-//! `SLOTS` は計 10 件になった（詳細は下記「pre-styled-only `body` パート」節）。
+//! pre-styled-only パートとして `footer`（alert-dialog 構成のアクション列、
+//! イシュー #1690、下記「alert-dialog 構成」節）と `body`（スクロール可能
+//! コンテンツパート、イシュー #2030、下記「pre-styled-only `body` パート」節）
+//! を持ち、`SLOTS` は headless 8 パート + pre-styled-only 2 パートの計 10 件になる。
 //!
 //! # 選択的 re-export（`pub use ...::*` を使わない理由、`Dialog` 型・headless
-//! `root` を再エクスポートしない理由、イシュー #729）
+//! `root` を再エクスポートしない理由）
 //!
 //! `size` variant クラス付与のため styled [`root`]（[`crate::switch::root`]
 //! と同型）を本モジュールで新設する。headless 自由関数 `root` と名前が
@@ -23,16 +21,15 @@
 //!
 //! 状態機械 [`fandhe_frontend_headless_ui::dialog::Dialog`] は**あえて**
 //! 再エクスポートしない（[`crate::switch`] の `Switch` 非再エクスポートと
-//! 同じ理由、イシュー #684/PR #695 Bugbot 指摘の一般化）。`Dialog` は
-//! `.root(attrs, children)` という inherent メソッドを持つが、これは
-//! headless 自由関数 `root` へそのまま委譲するのみで `size` variant クラス
-//! を一切付与しない未スタイルの実体である。本モジュールが `Dialog` を丸ごと
-//! 再エクスポートすると、呼び出し側が（styled 層のつもりで）
-//! `dialog_instance.root(...)` を呼んでしまい、`size` が付与されず見た目が
-//! 静かに崩れる事故を誘発する。`Dialog` による状態管理・hydration が必要な
-//! 呼び出し側は `fandhe_frontend_headless_ui::dialog::Dialog` を直接 import
-//! し、実際の描画は本モジュールの styled [`root`]（および再エクスポート済み
-//! のパーツ関数）を組み合わせて構築すること。
+//! 同じ理由）。`Dialog` は `.root(attrs, children)` という inherent メソッドを
+//! 持つが、これは headless 自由関数 `root` へそのまま委譲するのみで `size`
+//! variant クラスを一切付与しない未スタイルの実体である。丸ごと再エクスポート
+//! すると、呼び出し側が（styled 層のつもりで）`dialog_instance.root(...)` を
+//! 呼んでしまい、`size` が付与されず見た目が静かに崩れる事故を誘発する。
+//! `Dialog` による状態管理・hydration が必要な呼び出し側は
+//! `fandhe_frontend_headless_ui::dialog::Dialog` を直接 import し、実際の描画は
+//! 本モジュールの styled [`root`]（および再エクスポート済みのパーツ関数）を
+//! 組み合わせて構築すること。
 //!
 //! # 薄い委譲の根拠（本モジュールが新たな出力経路を持たない理由）
 //!
@@ -44,23 +41,21 @@
 //! パーツ関数へ手を加えず再エクスポートするだけで既定スタイルを効かせられる
 //! （クラス名注入を必要としない）。
 //!
-//! # data-state とスタイルの連動（イシュー #551 受け入れ条件）
+//! # data-state とスタイルの連動
 //!
 //! [`fandhe_frontend_headless_ui::state::Disclosure`] が出力する
 //! `data-state="open"`/`"closed"`（headless 側の既存保証）に応じて
 //! backdrop/content の見た目を切り替える CSS を `recipe` へ登録する。
-//! [`crate::recipe::SlotRecipe::state`]（イシュー #643）を通じて登録し、
-//! `data-state` を含むセレクタも `SlotRecipe` の識別子検証・fail-closed
-//! 除外を経由させる（`serialize_rule` を直接呼ぶ手書きセレクタ機構は
-//! 廃止した）。
+//! [`crate::recipe::SlotRecipe::state`] を通じて登録し、`data-state` を含む
+//! セレクタも `SlotRecipe` の識別子検証・fail-closed 除外を経由させる。
 //!
-//! # キーボード操作系スタイル（イシュー #643）
+//! # キーボード操作系スタイル
 //!
 //! `trigger`/`close-trigger` はフォーカス可能なボタン要素であり、
 //! キーボード操作時のみフォーカスリングを表示する `:focus-visible`
 //! （[`crate::recipe::StateCondition::FocusVisible`]）を `recipe` へ登録する。
 //!
-//! # `size` variant（イシュー #729）
+//! # `size` variant
 //!
 //! `size`（[`Size`]）は [`root`] へのみクラスを付与し、`recipe` が登録する
 //! `--fandhe-dialog-content-padding`/`-content-max-width`/`-title-font-size`
@@ -80,7 +75,7 @@
 //!   headless 層のドキュメント（`crates/headless-ui/src/dialog.rs`）の
 //!   スコープ外方針を継承する）。
 //!
-//! # overlay の stacking context（PR #575 Bugbot 指摘対応）
+//! # overlay の stacking context
 //!
 //! `backdrop`/`positioner` は `position: fixed; inset: 0` のビューポート全体
 //! オーバーレイだが、`z-index` を宣言しないとページ内の他の position 指定 UI
@@ -91,18 +86,15 @@
 //!
 //! # 内部パートのスタイル調整（イシュー #1693、親 #1520）
 //!
-//! 参照サイト基準の意匠調整として、`title`/`description`/`close-trigger`
-//! （内部パート）のスタイルを本イシューで追加する。兄弟イシュー #1692 が
-//! 担う `trigger`/`backdrop`/`positioner`/`content` の枠・影・サイズ
-//! （border/box-shadow/max-width 等）には触れない。開閉トランジション
-//! （CSS `transition-property` による fade/scale アニメーション）は、
-//! 下記「開閉トランジションを追加しない理由」のとおり本イシューでは
-//! 見送る。
+//! `title`/`description`/`close-trigger`（内部パート）のスタイルを参照サイト
+//! 基準の意匠で調整する。兄弟イシュー #1692 が担う `trigger`/`backdrop`/
+//! `positioner`/`content` の枠・影・サイズ（border/box-shadow/max-width 等）
+//! には触れない。開閉トランジションは、下記「開閉トランジションを追加しない
+//! 理由」のとおり本節では追加しない。
 //!
 //! - **`content` の `position: relative`**: 絶対配置する `close-trigger`
 //!   （後述）の配置基準。枠・影・サイズの変更ではないため #1692 側ではなく
-//!   本イシューで追加する（`content` base 宣言を両イシューが編集するため、
-//!   マージ順によっては手動 conflict 解消が必要になる点に注意）。
+//!   本節で追加する。
 //! - **`title`/`description` の行送り**: [`crate::recipe`] のタイポグラフィ
 //!   トークン（`--fandhe-font-line-height-tight`/`-normal`）を追加し、
 //!   `description` の下余白を広げて後続のアクション行（footer 相当）との
@@ -110,48 +102,45 @@
 //! - **`close-trigger` を content 右上のゴーストボタン化**: `position:
 //!   absolute` で右上に固定し、hover 時のみ背景が付く（[`hover_bg_muted`] +
 //!   [`hover_surface_declarations`]）ghost ボタンの見た目にする。focus-visible
-//!   リングは [`focus_ring_declarations`]（イシュー #1424 共通トークン）へ
-//!   移行する（`trigger` 側のフォーカスリングは #1692 のスコープのため
-//!   本イシューでは変更しない）。
+//!   リングは [`focus_ring_declarations`]（イシュー #1424 共通トークン）を
+//!   使う（`trigger` 側のフォーカスリングは #1692 のスコープ）。
 //!
-//! ## `close-trigger` はアイコン専用契約（codex-review #1795 P1 指摘対応、0.59.0 破壊的変更）
+//! ## `close-trigger` はアイコン専用契約（0.59.0 破壊的変更）
 //!
-//! 上記の絶対配置化に伴い、`close-trigger` の公開契約を**アイコン専用**
+//! 上記の絶対配置化に伴い、`close-trigger` の公開契約は**アイコン専用**
 //! （1〜2 文字のグリフ相当の短い children、支援技術向けラベルは
-//! `("aria-label", "...")` 属性で付与）へ明示的に変更した。従来
-//! `text("Close")` のような複数文字テキストを children に渡す使用例が
-//! 存在したが、絶対配置 + `title` 側の固定ガター
+//! `("aria-label", "...")` 属性で付与）である。`text("Close")` のような
+//! 複数文字テキストは、絶対配置 + `title` 側の固定ガター
 //! （`calc(var(--fandhe-space-8) + var(--fandhe-space-2))`）の組み合わせでは
-//! 長いテキストが `title` と重なるため、この使い方は
-//! 0.59.0 以降サポート外とする（`recipe()` の `close-trigger` base が
-//! `width`/`height` を固定し `overflow: hidden` で視覚上の重なりを防ぐが、
-//! これは緩和策であり正式な使用法ではない）。呼び出し側は
+//! `title` と重なるため 0.59.0 以降サポート外とする（`recipe()` の
+//! `close-trigger` base が `width`/`height` を固定し `overflow: hidden` で
+//! 視覚上の重なりを防ぐが、これは緩和策であり正式な使用法ではない）。
+//! 呼び出し側は
 //! `close_trigger(vec![("aria-label", "Close")], vec![text("×")])` の形へ
 //! 移行すること（`crates/docs-site/src/showcase.rs`・
 //! `examples/headless-pre-styled-ui` の同型呼び出しを参照）。公開 API
 //! シグネチャ（`close_trigger` の引数型）自体は変更しないため、コンパイル
 //! エラーにはならない静的検知不能な破壊的変更である点に注意する。
 //!
-//! ## 開閉トランジションを追加しない理由（codex-review #1795 P1 指摘対応）
+//! ## 開閉トランジションを追加しない理由
 //!
-//! 当初 `backdrop`/`content` の base へ [`transition_declarations`]
-//! （`MotionDuration::Slow`）を追加し、`content` の `data-state` 連動規則へ
-//! `opacity` を加えて fade + scale の複合遷移を試みたが、headless 層
+//! `backdrop`/`content` の base へ [`transition_declarations`]
+//! （`MotionDuration::Slow`）を加え、`content` の `data-state` 連動規則へ
+//! `opacity` を加えて fade + scale の複合遷移を宣言しても、headless 層
 //! （`crates/headless-ui/src/dialog.rs`）は open/closed の切り替え時に
 //! `positioner`/`backdrop`/`content` へ `hidden` 存在属性を**同一フレームで
 //! 即時**付与・除去する契約になっている。ブラウザは `[hidden]` による
 //! `display: none` ⇔ 表示の切り替えを離散的に即座に適用するため、
 //! `opacity`/`transform` の遷移前フレームが一切描画されず、**開く方向・
-//! 閉じる方向のいずれも**視覚上トランジションは発火しない（閉じる側のみの
-//! 制約とする従来の記述は不正確だった）。この状態で `transition-property`
-//! だけを宣言すると、実際には効果のない CSS を「開閉トランジション」という
-//! 機能として謳うことになり契約不整合となるため、本イシューでは
-//! `transition_declarations` の追加そのものを取り下げる（`backdrop` の
-//! opacity 状態切り替え・`content` の transform 状態切り替え自体は #551 から
-//! 存在する記述であり、開閉トランジションの機能追加を主張しない限りは
-//! 従来どおり残す）。真に機能させるには次のいずれかが必要であり、いずれも
-//! 本イシュー（pre-styled-ui の CSS 調整）のスコープを超える設計変更を伴う
-//! ため、別イシュー・ユーザー承認が必要な対象外事項として記録する
+//! 閉じる方向のいずれも**視覚上トランジションは発火しない。この状態で
+//! `transition-property` だけを宣言すると、実際には効果のない CSS を
+//! 「開閉トランジション」という機能として謳うことになり契約不整合となる
+//! ため、`transition_declarations` は追加しない（`backdrop` の opacity
+//! 状態切り替え・`content` の transform 状態切り替え自体は #551 から存在する
+//! 記述であり、開閉トランジションの機能追加を主張しない限りは従来どおり
+//! 残す）。真に機能させるには次のいずれかが必要であり、いずれも
+//! pre-styled-ui の CSS 調整のスコープを超える設計変更を伴うため、別イシュー・
+//! ユーザー承認が必要な対象外事項として記録する
 //! （`.claude/rules/out-of-scope-tracking.md` 対応）:
 //!
 //! - headless 層と協調し、閉じる際は退場アニメーション完了まで `hidden`
@@ -166,24 +155,17 @@
 //!   `[hidden]` state をキーに使える [`crate::collapsible`]/[`crate::accordion`]
 //!   の content 高さトランジション）。dialog への適用は、上記機構が
 //!   `hidden` 属性の付け外しタイミング自体は変えない（headless 層が
-//!   同一フレームで即時付け外しする契約は #2192 でも不変）ため本節冒頭の
-//!   制約は解消しておらず、別途「headless 層と協調したタイミング制御」
-//!   （本節 1 番目の代替案）との組み合わせ要否を含めた棚卸し
-//!   （イシュー #2283）の対象として残す。
-//! - **footer 相当のアクション配置**: 当時は headless anatomy に `footer`
-//!   パートが存在せず、[`crate::recipe::SlotRecipe`] は子孫セレクタ機構を
-//!   持たない（イシュー #708 で不採用確定）ため、専用 footer パートの CSS を
-//!   pre-styled 側だけで新設することはできなかった。イシュー #1690（親
-//!   #1675）で、headless-ui へは手を加えず**本モジュールが独自に**
-//!   `data-scope="dialog"` 配下へ `footer` パートを新設することで解消した
-//!   （詳細は下記「alert-dialog 構成」節）。
+//!   同一フレームで即時付け外しする契約は不変）ため本節冒頭の制約は
+//!   解消しておらず、「headless 層と協調したタイミング制御」（上記 1 番目の
+//!   代替案）との組み合わせ要否を含めた棚卸し（イシュー #2283）の対象として
+//!   残す。
 //!
 //! ## 開閉トランジションの実現（イシュー #2387、依存 #2383）
 //!
 //! 上記「開閉トランジションを追加しない理由」節が却下した時点では
 //! `@starting-style`/`allow-discrete` は [`crate::recipe::SlotRecipe`] に
-//! 未実装だった。イシュー #2383 で [`crate::recipe::SlotRecipe::presence_transition`]
-//! として実装済みになったため、本イシューで `content`（scale + fade）・
+//! 未実装だった。[`crate::recipe::SlotRecipe::presence_transition`]
+//! （イシュー #2383）として実装済みになったため、`content`（scale + fade）・
 //! `backdrop`（fade のみ）へ適用する。
 //!
 //! `transition-behavior: allow-discrete` は `display` を離散遷移対象に含め、
@@ -197,15 +179,14 @@
 //! §12.3 の再評価トリガー待ち。祖先 `positioner[hidden]` の `display: none`
 //! により、仮に content/backdrop 同様の機構を適用しても描画されないため）。
 //!
-//! **閉じる演出（exit）は本イシューのスコープでは成立しない**（[`crate::popover`]
-//! と同型の制約、codex レビュー指摘・PR #2443/#2444）: headless 層は閉じる際に
-//! `content`/`backdrop` と祖先 `positioner` の両方へ `hidden` を付与するが、
-//! `positioner` 自身は上記のとおり対象外のため UA 既定 `display: none` が
-//! 即座に適用され、子孫である `content`/`backdrop` の opacity/transform 遷移は
-//! 描画される前に祖先ごと非表示になる。本イシューが実際に実現するのは**開く
-//! 演出（enter）のみ**であり、上記コード内コメントの「presence（enter/exit）」
-//! という表現は `SlotRecipe::presence_transition` という機構名の言及であって
-//! 視覚効果の両方向成立を意味しない。
+//! **閉じる演出（exit）は本節の範囲では成立しない**（[`crate::popover`] と同型の制約）:
+//! headless 層は閉じる際に `content`/`backdrop` と祖先 `positioner` の両方へ
+//! `hidden` を付与するが、`positioner` 自身は上記のとおり対象外のため UA
+//! 既定 `display: none` が即座に適用され、子孫である `content`/`backdrop` の
+//! opacity/transform 遷移は描画される前に祖先ごと非表示になる。実現するのは
+//! **開く演出（enter）のみ**であり、コード内コメントの「presence
+//! （enter/exit）」という表現は `SlotRecipe::presence_transition` という機構名
+//! の言及であって視覚効果の両方向成立を意味しない。
 //!
 //! `backdrop` を `presence_transition` ではなく手書きの opacity 限定 3 登録
 //! にする理由: [`crate::recipe::SlotRecipe::presence_transition`] は
@@ -213,7 +194,7 @@
 //! フルビューポートの暗幕（`backdrop`）へそのまま適用すると遷移中に画面端
 //! から背景ページが透けて見える視覚的な破綻を招くため。
 //!
-//! # closed 時の `positioner` は必ず非表示化する（PR #575 Bugbot 指摘対応、High）
+//! # closed 時の `positioner` は必ず非表示化する
 //!
 //! headless 層（`crates/headless-ui/src/dialog.rs`）は dialog が closed の
 //! とき `positioner`（`backdrop`/`content` も同様）に `hidden` 存在属性を
@@ -249,7 +230,7 @@
 //!   [`crate::recipe::FocusRingOffset::Outside`]）の canonical 形へ置換した
 //!   （出力される値は従来と同一、トークン参照 + 旧来値フォールバックへの
 //!   置換のみで見た目は不変）。**`close-trigger` の `FocusVisible` は兄弟
-//!   イシュー #1693（内部パート）の担当のため本イシューでは変更しない**。
+//!   イシュー #1693（内部パート）の担当のため本節では変更しない**。
 //! - **backdrop**: `background: rgba(0, 0, 0, 0.4)`（生値）を
 //!   `var(--fandhe-color-bg-overlay, rgba(0, 0, 0, 0.4))`
 //!   （イシュー #1422、light 0.4 / dark 0.6）へ、`z-index: 1000`（生値）を
@@ -266,8 +247,7 @@
 //!   角丸が失われる後方互換性破壊を避けるため）へ置換し、
 //!   `box-shadow: var(--fandhe-shadow-lg)` を新規追加した
 //!   （`docs/design/pre-styled-ui-scale-tokens.md` §3.2 が dialog/drawer
-//!   content へ割り当てる影。参照サイトはいずれも面パネルに影を持つが
-//!   本モジュールにはこれまで欠落していた）。
+//!   content へ割り当てる影。参照サイトはいずれも面パネルに影を持つ）。
 //! - **size**: イシュー #729/#1681 で整備済みの Xs〜Xl 5 段 variant は
 //!   点検の結果、過不足なしのため変更しない。
 //!
@@ -277,7 +257,7 @@
 //!   追加はしない（視覚調整を超える挙動変更のため）。`root()` シグネチャを
 //!   変える variant 軸の追加はしない。title / description / close-trigger /
 //!   `data-state` 開閉トランジション・`prefers-reduced-motion` 対応は
-//!   兄弟イシュー #1693 の担当であり本イシューでは触れない。
+//!   兄弟イシュー #1693 の担当であり本節では触れない。
 //!
 //! # alert-dialog 構成（イシュー #1690、親 #1675）
 //!
@@ -296,7 +276,7 @@
 //! 2. 外側クリックで閉じない: `role="alertdialog"` の dialog に対し
 //!    `crates/wasm-full/src/overlay.rs` が `close_on_interact_outside` を
 //!    既定で false にする（wasm-full 層の既存責務）。
-//! 3. アクション列のレイアウト: 本イシューで新設する [`footer`]（下記
+//! 3. アクション列のレイアウト: 新設する [`footer`]（下記
 //!    「pre-styled-only `footer` パート」節参照）。
 //! 4. アクション強調の型: 既存の [`crate::button::button`] を
 //!    `ButtonVariant::Solid` + `ColorPalette::Danger`（破壊的確認アクション）
@@ -354,17 +334,16 @@
 //! Examples には「Scrollable Content」「Sticky Footer」の 2 デモがあり、
 //! 見出し（title/description）とアクション列（[`footer`]）を固定したまま
 //! 本文だけを縦スクロールさせる合成パターンを示す。chakra-ui の
-//! `Dialog.Body`（`Dialog.Content` の子パート）・`scrollBehavior:
-//! "inside" | "outside"` prop（主基準 #1420 が既に持つ同種の関心）も
-//! この欠落を裏付ける。[`body`] は本モジュールが独自に追加する
-//! **レイアウト専用**パートで、`data-scope="dialog"` 配下の 10 番目の
+//! `Dialog.Body`・`scrollBehavior: "inside" | "outside"` prop（主基準 #1420
+//! が既に持つ同種の関心）も同じ関心を示す。[`body`] は本モジュールが独自に
+//! 追加する**レイアウト専用**パートで、`data-scope="dialog"` 配下の 10 番目の
 //! part になる（headless 由来の 8 パート + pre-styled-only 2 パート
 //! 〔`footer`/`body`〕）。
 //!
 //! **`content`/`positioner` 自体は無変更のまま維持する**: 本モジュール
 //! 冒頭「外枠パート」節（イシュー #1692）に「`positioner` への
 //! `overflow: auto` / `content` の `max-height` 追加はしない（視覚調整を
-//! 超える挙動変更のため）」という既存の不採用記述がある。これは
+//! 超える挙動変更のため）」という不採用記述がある。これは
 //! `content`（面パネル全体）・`positioner`（フルビューポート層）へ
 //! 直接 overflow/max-height を付与し、ダイアログ自体の挙動を変える案を
 //! 却下したものである。[`body`] はそれとは対象が異なり、呼び出し側が
@@ -385,22 +364,20 @@
 //! ## close-trigger のフッター内再利用（text variant、イシュー #2193）
 //!
 //! shadcn の「Custom Close Button」デモ（footer に平文 "Close" ボタンを
-//! 併設する Share リンクダイアログ）は、当初は既存の [`footer`] +
+//! 併設する Share リンクダイアログ）は、既存の [`footer`] +
 //! [`crate::button::button`]（`ButtonVariant::Outline`）の組み合わせ
-//! （見た目のみ、閉じる配線を持たない）でしか表現できなかった。
+//! （見た目のみ、閉じる配線を持たない）では閉じる配線を共有できない。
 //! [`close_trigger`] を footer 内で機能配線済みの close ボタンとして
-//! 再利用する案は、(1) `close-trigger` が content 右上のアイコン専用
+//! 再利用するには、(1) `close-trigger` が content 右上のアイコン専用
 //! ゴーストボタンとして絶対配置・固定正方形・`overflow: hidden` を持つ
-//! 契約に固定されている（codex-review #1795 P1 指摘対応）ことと、
-//! (2) [`crate::recipe::SlotRecipe`] が子孫セレクタ機構を持たない
-//! （イシュー #708 で不採用確定）ため `data-part="close-trigger"` に
-//! 対する CSS を配置コンテキスト（content 右上 vs footer 内）で
-//! 出し分けられないことの 2 点により未解決だった。
+//! 契約に固定されていることと、(2) [`crate::recipe::SlotRecipe`] が
+//! 子孫セレクタ機構を持たない（イシュー #708 で不採用確定）ため
+//! `data-part="close-trigger"` に対する CSS を配置コンテキスト（content
+//! 右上 vs footer 内）で出し分けられないことの 2 点を解く必要がある。
 //!
-//! イシュー #2193 で、`headless-ui` 側に `data-variant`
-//! （[`CloseTriggerVariant`]、`icon`/`text`）を追加し、`recipe()` へ
-//! `[data-variant="text"]` 属性条件付きの `state` 規則を追加することで
-//! 解決した。子孫セレクタは依然として追加していない（属性セレクタの
+//! `headless-ui` 側の `data-variant`（[`CloseTriggerVariant`]、`icon`/
+//! `text`）と、`recipe()` の `[data-variant="text"]` 属性条件付きの `state`
+//! 規則でこれを解決する。子孫セレクタは追加していない（属性セレクタの
 //! specificity 差（3 属性 > 2 属性）で base を上書きするのみ、#708 の
 //! 決定を維持）。呼び出し側は
 //! `close_trigger_with_variant(CloseTriggerVariant::Text, vec![], vec![text("Cancel")])`
@@ -419,10 +396,8 @@
 //!
 //! ## nested dialog（比較対象なし）
 //!
-//! イシュー起票時点では shadcn の「nested dialog」パターンとの突合が
-//! 候補に挙がっていたが、shadcn/ui の実際の Examples 一覧
-//! （`apps/v4/content/docs/components/base/dialog.mdx`）には該当デモが
-//! 存在しないため、本イシューでは比較対象なしとして記録するに留める。
+//! shadcn/ui の Examples 一覧（`apps/v4/content/docs/components/base/dialog.mdx`）
+//! に nested dialog のデモは存在しないため、比較対象なしとして記録する。
 
 use crate::class_attr::drop_class_attr;
 use crate::css::decl;
@@ -556,8 +531,7 @@ fn recipe() -> SlotRecipe {
                 decl("font-weight", "var(--fandhe-font-font-weight-semibold)"),
                 decl("line-height", "var(--fandhe-font-line-height-tight)"),
                 decl("margin", "0 0 var(--fandhe-space-2) 0"),
-                // Medium 指摘（イシュー #1693 レビュー、codex-review/Bugbot
-                // PR #1795 再指摘）: close-trigger を content 右上へ絶対配置
+                // close-trigger を content 右上へ絶対配置
                 // で重ねているため、title 側にインライン終端方向のガターを
                 // 確保しないと、title が折り返す/長い場合にテキストと
                 // close-trigger が重なる。参照サイト実装（Radix 等）が
@@ -638,11 +612,10 @@ fn recipe() -> SlotRecipe {
         // 統一する（`inset-block-start`/`inset-inline-end`、一貫性のため
         // 物理プロパティの `top` は使わない）。
         //
-        // codex-review（PR #1795）P1 指摘対応: 呼び出し側が children に
-        // `text("Close")` 等の複数文字テキストを渡すと、絶対配置 + `title`
-        // 側の固定ガター（`calc(var(--fandhe-space-8) + var(--fandhe-space-2))`）を
-        // 超えて `title` と
-        // 視覚的に重なる。本パーツは **アイコン専用**（1〜2 文字のグリフ
+        // 呼び出し側が children に `text("Close")` 等の複数文字テキストを
+        // 渡すと、絶対配置 + `title` 側の固定ガター
+        // （`calc(var(--fandhe-space-8) + var(--fandhe-space-2))`）を超えて
+        // `title` と視覚的に重なる。本パーツは **アイコン専用**（1〜2 文字のグリフ
         // 相当）契約であることを `width`/`height` の明示固定と
         // `overflow: hidden` で強制する（誤ってテキストを渡しても正方形の
         // 枠内で切り詰められ、`title` への重なりを防ぐ）。この契約変更は
@@ -661,8 +634,7 @@ fn recipe() -> SlotRecipe {
                     decl("display", "inline-flex"),
                     decl("align-items", "center"),
                     decl("justify-content", "center"),
-                    // codex-review/Bugbot 指摘（PR #1795）: `box-sizing` 未
-                    // 指定だと既定の `content-box` になり、`padding`
+                    // `box-sizing` 未指定だと既定の `content-box` になり、`padding`
                     // （`--fandhe-space-1`）が `width`/`height`
                     // （`--fandhe-space-8`）に加算されて実描画サイズが
                     // documented な 2rem square（`--fandhe-space-8`）を
@@ -701,7 +673,7 @@ fn recipe() -> SlotRecipe {
         // は content に限り解消済み）。ただし実際に視覚効果として成立する
         // のは開く演出（enter）のみで、閉じる演出（exit）は祖先 positioner
         // の即時 `display: none` により描画されない（モジュール冒頭
-        // rustdoc「閉じる演出（exit）は本イシューのスコープでは成立しない」
+        // rustdoc「閉じる演出（exit）は本節の範囲では成立しない」
         // 節参照）。
         .presence_transition("content", MotionDuration::Slow)
         // backdrop はフェードのみ（`presence_transition` は `transform:
@@ -723,7 +695,7 @@ fn recipe() -> SlotRecipe {
             vec![decl("opacity", "0")],
         )
         .starting_style("backdrop", vec![decl("opacity", "0")])
-        // PR #575 Bugbot 指摘対応（High）: positioner の base 規則が
+        // positioner の base 規則が
         // `display: flex` を宣言しており、UA 既定の `[hidden] { display: none }`
         // を詳細度で上書きしてしまう。closed 時に headless 層が付与する
         // `hidden` 属性を確実に非表示化として機能させるため、より詳細度の高い
@@ -1016,7 +988,7 @@ mod tests {
 
     #[test]
     fn backdrop_and_positioner_declare_stacking_order() {
-        // PR #575 Bugbot 指摘対応: backdrop/positioner が z-index を宣言し、
+        // backdrop/positioner が z-index を宣言し、
         // 他の position 指定 UI の下に隠れないことを固定する。
         let css = stylesheet();
         assert!(css.contains(r#"[data-scope="dialog"][data-part="backdrop"] {"#));
@@ -1040,8 +1012,7 @@ mod tests {
         // イシュー #1692: content の角丸をトークン化（計算値は旧生値
         // 0.5rem と同一）し、`docs/design/pre-styled-ui-scale-tokens.md`
         // §3.2 が割り当てる面パネルの影を新規追加する。フォールバックに
-        // 旧生値 0.5rem を残す（PR #1794 codex-review 指摘: 単独利用時の
-        // 後方互換性破壊防止）。
+        // 旧生値 0.5rem を残す（単独利用時の後方互換性破壊防止）。
         let css = stylesheet();
         assert!(css.contains("border-radius: var(--fandhe-radius-lg, 0.5rem);"));
         assert!(css.contains("box-shadow: var(--fandhe-shadow-lg);"));
@@ -1076,7 +1047,7 @@ mod tests {
 
     #[test]
     fn closed_positioner_hidden_attr_overrides_display_flex() {
-        // PR #575 Bugbot 指摘対応（High）: positioner の base 規則
+        // positioner の base 規則
         // `display: flex` が UA 既定の `[hidden] { display: none }` を
         // 上書きし、closed でもフルビューポート層が残存して背後のページの
         // クリックを遮断する不具合の回帰。`[hidden]` 属性セレクタでの
@@ -1327,8 +1298,7 @@ mod tests {
 
     #[test]
     fn close_trigger_uses_border_box_and_title_gutter_matches_occupied_space() {
-        // codex-review（PR #1795）P1 指摘 + Cursor Bugbot 指摘: close-trigger
-        // は `width`/`height`（`--fandhe-space-8`）と `padding`
+        // close-trigger は `width`/`height`（`--fandhe-space-8`）と `padding`
         // （`--fandhe-space-1`）を併せ持つため、`box-sizing: border-box` が
         // ないと content-box の既定で実描画サイズが documented な 2rem
         // square を超える（2rem + 0.5rem*2 = 2.5rem）。かつ、`title` 側の

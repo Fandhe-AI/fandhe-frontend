@@ -1,4 +1,4 @@
-//! styled DonutChart（イシュー #850、親 Phase #845）。
+//! styled DonutChart（イシュー #850）。
 //!
 //! chakra-ui `charts/donut-chart.md`（recharts `PieChart`/`Pie`
 //! `innerRadius`/`outerRadius` 依存）相当のドーナツグラフを、外部依存ゼロ・
@@ -26,12 +26,11 @@
 //! 退化するため、[`crate::charts::pie::annulus_full_ring_path`]（外周・内周
 //! それぞれ独立した閉円を `fill-rule="evenodd"` で組み合わせる、放射方向の
 //! 結合線を持たない単一 path）へ切り替えて描画する。半周ずつ 2 本の
-//! annulus path（外周半周 arc + 内周半周 arc）へ分割する旧方式は、既定の
+//! annulus path（外周半周 arc + 内周半周 arc）へ分割すると、既定の
 //! `segment` recipe が付与する `stroke`（`var(--fandhe-color-bg)`）が
 //! 2 本の path を結ぶ放射方向の線分（直径線）上にも描画され、本来
-//! シームレスであるべき 100% リングに継ぎ目が見えてしまう不具合があった
-//! （pie 側の `circle` 要素がシームレスに扱えているのと不整合、イシュー
-//! #850 レビュー指摘）。
+//! シームレスであるべき 100% リングに継ぎ目が見えてしまうため、単一 path
+//! にする（pie 側の `circle` 要素がシームレスに扱えているのと揃える）。
 //!
 //! # セキュリティ不変条件
 //!
@@ -70,10 +69,10 @@
 //! ## 是正した点
 //!
 //! - `label` slot に `dominant-baseline: central` を追加し、ラベルを
-//!   環帯の中心へ垂直方向にセンタリングした。従来は `text-anchor: middle`
-//!   のみでベースライン調整が無く、`inner_ratio` が大きい薄いリング
+//!   環帯の中心へ垂直方向にセンタリングした。`text-anchor: middle` のみ
+//!   でベースライン調整が無いと、`inner_ratio` が大きい薄いリング
 //!   （例: Demo の `0.85`）でラベルが環帯上端側へ寄り、外側へはみ出して
-//!   ページ背景側へ掛かっていた
+//!   ページ背景側へ掛かる
 //! - `label` slot へ背景色ハロー（`paint-order: stroke` /
 //!   `stroke: var(--fandhe-color-bg)` / `stroke-width: 1` /
 //!   `stroke-linejoin: round`）を追加した。dark モードでは `fill: var(--fandhe-color-fg)`
@@ -89,8 +88,8 @@
 //!   が miter で突出し隣接セグメントへ食い込む見え方を抑えた（先例:
 //!   [`crate::signature_pad`] / [`crate::area_chart`] `series-line`）
 //!
-//! 上記 3 点は [`crate::pie_chart`] にも同型に当てはまるが、本 PR は
-//! donut に閉じ、pie 側は兄弟イシュー #1596 に委ねる。
+//! 上記 3 点は [`crate::pie_chart`] にも同型に当てはまるが、pie 側は
+//! 兄弟イシュー #1596 に委ねる。
 //!
 //! ## 意図的に合わせなかった点
 //!
@@ -101,7 +100,7 @@
 //!   [`crate::pie_chart`] と線幅の見え方が乖離するため見送る
 //!   （[`crate::area_chart`] と同じ判断）
 //! - `Xs`（4rem）+ `show_labels` 時、`font-size: 6px` は実寸約 3.8px で
-//!   判読が難しくなるが、ラベル表示は呼び出し側の選択であり本 PR では
+//!   判読が難しくなるが、ラベル表示は呼び出し側の選択であり
 //!   制約しない
 //! - `label` の `font-weight` 引き上げ・`pointer-events: none` の付与は、
 //!   効果が限定的で pie-chart（#1596）との整合を崩すため見送る
@@ -151,8 +150,7 @@ const OUTSIDE_LABEL_OUTER_RADIUS: f64 = 34.0;
 /// [`OUTSIDE_LABEL_OUTER_RADIUS`] 縮小の下限（[`crate::pie_chart`] と
 /// 同一値。退化防止）。
 const MIN_OUTSIDE_LABEL_OUTER_RADIUS: f64 = 15.0;
-/// 外側ラベルの 1 文字あたり推定表示幅（[`crate::pie_chart`] と同一値、
-/// イシュー #2084 レビュー指摘）。
+/// 外側ラベルの 1 文字あたり推定表示幅（[`crate::pie_chart`] と同一値）。
 const AVG_LABEL_CHAR_WIDTH: f64 = 3.0;
 /// viewBox の幅（固定 100×100）。
 const VIEW_BOX_WIDTH: f64 = 100.0;
@@ -178,9 +176,8 @@ const DEFAULT_ARIA_LABEL: &str = "donut chart";
 /// 描画される外側ラベル文字列（[`PieLabelContent::Category`] ならカテゴリ
 /// 名、[`PieLabelContent::Value`] なら [`fmt_coord`] 後の値文字列）の最長
 /// 推定表示幅を考慮して縮小する（[`crate::pie_chart`] の同名ヘルパと同一
-/// 設計、イシュー #2084 レビュー指摘。当初カテゴリ名のみを見ており
-/// `label_content = Value` 表示時に値の桁数がはみ出すすり抜けがあった、
-/// 同イシュー PR #2257 レビュー指摘で修正）。
+/// 設計。`label_content = Value` 表示時は値の桁数がはみ出さないよう
+/// 値の文字列幅を見る）。
 fn resolve_outside_label_outer_radius(
     categories: &[String],
     values: &[f64],
@@ -259,8 +256,7 @@ pub struct DonutChartProps<'a> {
     /// しない index を指定してもエラーにしない（fail-soft）。
     pub hidden_categories: &'a [usize],
     /// `category_legend`（[`crate::charts::legend::category_legend`]）を
-    /// 併設していることの明示的 opt-in（既定 `false`、イシュー #2134
-    /// codex-review 指摘）。`show_tooltip: false` かつ `range`/
+    /// 併設していることの明示的 opt-in（既定 `false`）。`show_tooltip: false` かつ `range`/
     /// `hidden_categories` がいずれも初期状態を表せない（範囲指定なし・
     /// 非表示カテゴリなし＝凡例は使うが初期状態は全カテゴリ表示）構成を
     /// 救うための opt-in で、`true` のとき `identify_segments` が
@@ -291,7 +287,7 @@ impl Default for DonutChartProps<'_> {
 
 /// `segment`/`label`/`label-line`/`outside-label` へ凡例トグル・期間
 /// 切替の共有識別子（`data-index`）を出力するかどうかのゲート判定
-/// （内部ヘルパ、イシュー #2134 codex-review 指摘）。`show_tooltip`
+/// （内部ヘルパ）。`show_tooltip`
 /// 単独ではなく `show_tooltip || range.is_some() ||
 /// !hidden_categories.is_empty() || legend` で判定する:
 /// 凡例トグル・期間切替のいずれかが実際に使われているときは
@@ -447,7 +443,7 @@ fn recipe() -> SlotRecipe {
             StateCondition::Attr("data-hidden"),
             vec![decl("display", "none")],
         )
-        // イシュー #2133 codex-review P1 是正: 非表示セグメントに付随する
+        // 非表示セグメントに付随する
         // label / outside-label / label-line も同じ条件で隠す
         // （`crate::pie_chart::recipe` と同型、segment の data-hidden 伝搬と
         // 揃える）。
@@ -575,7 +571,7 @@ pub fn donut_chart<'a>(
         OUTER_RADIUS
     };
 
-    // レビュー指摘（イシュー #2084）: 外側ラベル使用時に外径だけが
+    // 外側ラベル使用時に外径だけが
     // `default_outer_radius` へ縮小され、内径が固定 `OUTER_RADIUS` 基準の
     // ままだと `r_outer > r_inner > 0`（`annulus_sector_path` 契約）が
     // 崩れリングが反転しうる。実際に使うセグメント外径
@@ -677,16 +673,14 @@ pub fn donut_chart<'a>(
                 ("d", leader_d.as_str()),
             ];
             if identify_segments(props) {
-                // `segment` と同じゲート・語彙（pie_chart::render_ring 同型、
-                // Cursor Bugbot 指摘「Donut labels lack shared identifiers」
-                // 対応。凡例トグルの共有セレクタ `[data-index]` から本要素も
-                // 一緒に非表示・復元できるようにする、イシュー #2133）。
+                // `segment` と同じゲート・語彙（pie_chart::render_ring 同型）。
+                // 凡例トグルの共有セレクタ `[data-index]` から本要素も
+                // 一緒に非表示・復元できるようにする（イシュー #2133）。
                 label_line_attrs.push(("data-index", cat_idx_str.as_str()));
             }
             if hidden {
-                // イシュー #2133: 非表示セグメントの引き出し線も伝搬して
-                // 隠す（`segment` の data-hidden 伝搬と同じ条件、
-                // codex-review P1 指摘の是正）。
+                // 非表示セグメントの引き出し線も伝搬して隠す
+                // （`segment` の data-hidden 伝搬と同じ条件、イシュー #2133）。
                 label_line_attrs.push(("data-hidden", ""));
             }
             nodes.push(el("path", label_line_attrs, vec![]));
@@ -768,7 +762,7 @@ pub fn donut_chart<'a>(
     // `OUTER_RADIUS`、他は `OUTER_RADIUS - ACTIVE_INSET`）で再算出する
     // （`charts::tooltip` モジュール doc「配置規則」参照）。
     let entries = if props.show_tooltip {
-        // イシュー #2129 codex-review 指摘: donut の実描画色は
+        // donut の実描画色は
         // `series_color_var(i)`（`i` はカテゴリ index。donut は
         // `Series::color` による個別上書きを持たない）であり、
         // `entries_from_chart_data` の既定（系列 index 基準）とは異なる。
@@ -946,8 +940,7 @@ mod tests {
     fn single_non_zero_segment_renders_as_seamless_full_ring() {
         // 全周（100%）は継ぎ目を避けるため単一 path（`annulus_full_ring_path`
         // + `fill-rule="evenodd"`）で描画する（放射方向の結合線を持たない、
-        // モジュール doc「全周セグメントの描画」節、イシュー #850 レビュー
-        // 指摘の回帰防止）。
+        // モジュール doc「全周セグメントの描画」節）。
         let data = ChartData::new(
             vec!["A".to_string(), "B".to_string()],
             vec![Series::new("total", vec![100.0, 0.0])],
@@ -1083,13 +1076,12 @@ mod tests {
 
     #[test]
     fn outside_labels_shrink_inner_radius_together_with_outer_radius_to_avoid_ring_inversion() {
-        // レビュー指摘（イシュー #2084、codex-review P1 / Cursor Bugbot）:
         // show_labels=true・label_position=Outside・active_index=None のとき
-        // 外径だけが OUTSIDE_LABEL_OUTER_RADIUS(34) へ縮小され、内径が旧
-        // `OUTER_RADIUS(45) * inner_ratio` のまま再計算されないと、
+        // 外径だけが OUTSIDE_LABEL_OUTER_RADIUS(34) へ縮小され、内径が
+        // `OUTER_RADIUS(45) * inner_ratio` のままだと、
         // inner_ratio=0.85 で内径 38.25 > 外径 34 となり
         // `annulus_sector_path` の `r_outer > r_inner > 0` 契約に違反して
-        // リングが反転する。修正後は縮小後の外径（34）を基準に内径
+        // リングが反転する。縮小後の外径（34）を基準に内径
         // （34 * 0.85 = 28.9）を計算し、常に外径 > 内径を維持することを
         // 確認する。
         let props = DonutChartProps {
@@ -1107,17 +1099,16 @@ mod tests {
             html.contains("28.9,28.9,0,"),
             "縮小後の外径基準の内径 28.9 が使われていない: {html}"
         );
-        // 旧実装（`OUTER_RADIUS * inner_ratio` = 45 * 0.85 = 38.25）由来の
+        // 外径固定基準（`OUTER_RADIUS * inner_ratio` = 45 * 0.85 = 38.25）の
         // 内径（外径 34 を超えてリングが反転する値）が残っていないこと。
         assert!(!html.contains("38.25"));
     }
 
     #[test]
     fn outside_labels_reserve_text_width_margin_for_longer_category_names() {
-        // レビュー指摘（イシュー #2084 codex-review P1、pie_chart.rs:503 と
-        // 同型）: 固定 OUTSIDE_LABEL_OUTER_RADIUS(34) のみでは通常長の
-        // カテゴリ名（"Chrome" 等）が viewBox 外へはみ出す。修正後は文字幅を
-        // 見込んで外径を縮小し、outside-label の x 座標が推定文字幅ぶんの
+        // pie_chart.rs の同名テストと同型: 固定 OUTSIDE_LABEL_OUTER_RADIUS(34)
+        // のみでは通常長のカテゴリ名（"Chrome" 等）が viewBox 外へはみ出す。
+        // 文字幅を見込んで外径を縮小し、outside-label の x 座標が推定文字幅ぶんの
         // 余白を viewBox 内に残すことを確認する。
         let data = ChartData::new(
             vec!["Chrome".to_string(), "Safari".to_string()],
@@ -1147,11 +1138,9 @@ mod tests {
 
     #[test]
     fn outside_labels_reserve_value_text_width_margin_when_label_content_is_value() {
-        // 回帰テスト（PR #2257 codex-review P1、pie_chart.rs の同名テストと
-        // 同型）: `label_content = Value` の場合、外径縮小の余白計算が
-        // カテゴリ名の文字数のみを見ており実際に描画される値の文字列幅を
-        // 無視していた。カテゴリ名が短く（"A"/"B"）値の桁数が大きい
-        // （100000.0）と余白を超えてはみ出す。修正後は Value 表示時に
+        // pie_chart.rs の同名テストと同型: `label_content = Value` の場合、
+        // カテゴリ名が短く（"A"/"B"）値の桁数が大きい（100000.0）と、
+        // カテゴリ名の文字数だけでは余白を超えてはみ出す。Value 表示時は
         // `fmt_coord` 後の文字列幅を見込んで外径を縮小し、余白が確保される
         // ことを確認する。
         let data = ChartData::new(
@@ -1302,7 +1291,7 @@ mod tests {
     #[test]
     fn legend_opt_in_emits_data_index_even_when_tooltip_and_range_and_hidden_categories_are_absent()
     {
-        // イシュー #2134 codex-review 指摘: `show_tooltip: false` のまま
+        // `show_tooltip: false` のまま
         // `category_legend` を併設し、かつ初期状態は全カテゴリ表示
         // （`hidden_categories` が空）・期間切替も使わない構成では、
         // `legend: true` の明示的 opt-in がないと `data-index` が一切
@@ -1340,7 +1329,7 @@ mod tests {
 
     #[test]
     fn hidden_categories_propagates_data_hidden_to_inside_label() {
-        // codex-review P1 是正（イシュー #2133）: segment だけでなく同じ
+        // segment だけでなく同じ
         // カテゴリの label にも data-hidden が伝搬することを確認する
         // （`crate::pie_chart` の同型テストと対、line/bar chart との整合）。
         let props = DonutChartProps {
@@ -1359,7 +1348,7 @@ mod tests {
 
     #[test]
     fn hidden_categories_propagates_data_hidden_to_outside_label_and_label_line() {
-        // codex-review P1 是正（イシュー #2133）: outside-label 配置時も
+        // outside-label 配置時も
         // label-line/outside-label の双方に data-hidden が伝搬することを
         // 確認する。
         let props = DonutChartProps {
