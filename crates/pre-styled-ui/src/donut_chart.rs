@@ -143,7 +143,7 @@ const CENTER_Y: f64 = 50.0;
 const OUTER_RADIUS: f64 = 45.0;
 
 /// [`crate::pie_chart::PieLabelPosition::Outside`] 使用時に縮小する外径の
-/// 上限（[`crate::pie_chart`] モジュール doc「幾何上の制約」節と同一定数、
+/// 上限（[`crate::pie_chart`] の `OUTSIDE_LABEL_OUTER_RADIUS` と同一定数、
 /// イシュー #2084）。ラベル文字列が短い場合はこの値まで使う
 /// （[`crate::charts::pie::outside_label_effective_outer_radius`] 参照）。
 const OUTSIDE_LABEL_OUTER_RADIUS: f64 = 34.0;
@@ -165,8 +165,7 @@ const LEADER_LABEL_GAP: f64 = 1.5;
 /// 縮める量。viewBox の外径 45 が上限のため活性セグメントを外側へ拡張
 /// できず、代わりに非活性セグメントを内側へ縮める逆転で「活性セグメントが
 /// 外側へ膨らんで見える」表現にする（[`crate::pie_chart`] モジュール doc
-/// 「幾何上の制約」節、`donut_chart` モジュール doc「意図的に合わせなかった
-/// 点」節参照）。
+/// 「幾何・角度計算」節の固定外径 r=45 参照）。
 const ACTIVE_INSET: f64 = 4.0;
 
 /// [`chart`] へ既定で付与する `aria-label`。
