@@ -158,7 +158,7 @@
 //! - **子孫セレクタを生 CSS 文字列で追記する理由**: `SlotRecipe` の
 //!   recipe API はスロット単位のフラットなセレクタしか生成できず、
 //!   「ある variant class が付いた root の子孫」という子孫結合子を表現
-//!   できない。[`crate::tabs::stylesheet`]/[`crate::list::stylesheet`] の
+//!   できない。[`crate::tabs::stylesheet`]/[`crate::list::css`] の
 //!   前例（`recipe().css()` の後段へ `const` の生 CSS リテラルを追記する
 //!   パターン）に倣い、`CELL_SIZE_LARGE_CSS` を `stylesheet()` で追記する。
 //! - **詳細度の根拠**: `CELL_SIZE_LARGE_CSS` の `table-cell` 規則
@@ -269,7 +269,7 @@ impl VariantValue for CalendarCellSize {
 /// `CalendarCellSize::Large` 指定時に効く子孫規則（イシュー #3132）。
 /// `SlotRecipe` のスロット単位セレクタ生成 API では「variant class が
 /// 付いた root の子孫」という子孫結合子を表現できないため、
-/// [`crate::tabs::stylesheet`]/[`crate::list::stylesheet`] と同じパターン
+/// [`crate::tabs::stylesheet`]/[`crate::list::css`] と同じパターン
 /// （`recipe().css()` の後段へ生 CSS リテラルを追記）で与える
 /// （モジュール冒頭 rustdoc「子孫セレクタを生 CSS 文字列で追記する理由」
 /// 節参照）。セレクタの属性セレクタ 4 つ分の詳細度 (0,4,0) が base の
@@ -613,7 +613,7 @@ fn recipe() -> SlotRecipe {
 
 /// この styled Calendar が生成する静的 CSS 全量を返す（決定的。
 /// [`crate::select::stylesheet`] と同じ契約）。`CalendarCellSize::Large` の
-/// 子孫規則（[`CELL_SIZE_LARGE_CSS`]）を末尾へ追記する（モジュール冒頭
+/// 子孫規則（`CELL_SIZE_LARGE_CSS`）を末尾へ追記する（モジュール冒頭
 /// rustdoc「純追加契約」節参照）。
 #[must_use]
 pub fn stylesheet() -> String {

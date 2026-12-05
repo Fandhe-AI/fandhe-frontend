@@ -20,7 +20,7 @@
 //!
 //! [`crate::motion`] モジュール doc「`motion` feature 配下に置く理由」節と
 //! 同じ契約: [`crate::theme::Theme::to_css`] 本体・走査ループは一切変更
-//! せず、[`Theme::to_css_with_button_motion`] を別 impl ブロックとして追加
+//! せず、[`Theme::to_css_with_button_motion`](crate::theme::Theme::to_css_with_button_motion) を別 impl ブロックとして追加
 //! し、`to_css()` の出力へ [`BUTTON_MOTION_CSS`] を追記するだけの opt-in
 //! メソッドにする（pure append）。
 //!
@@ -98,7 +98,7 @@ const BASKET_ICON_ADDING_PART: &str = "basket-icon-adding";
 /// add-to-basket の added アイコンレイヤーの `data-part` 値。
 const BASKET_ICON_ADDED_PART: &str = "basket-icon-added";
 
-/// [`crate::button`] 本体への opt-in 追加装飾 CSS（4 variant 分を集約）。
+/// [`crate::button`](mod@crate::button) 本体への opt-in 追加装飾 CSS（4 variant 分を集約）。
 ///
 /// セレクタは [`crate::recipe::SlotRecipe`] を経由せず
 /// `[data-scope="button"][data-part="..."]` を直接手書きする（モジュール
@@ -153,14 +153,14 @@ const BASKET_ICON_ADDED_PART: &str = "basket-icon-added";
 /// `duplicate` の初期位置（`translateY(100%)`）は `current` の**直下**（≒ 次の行の位置）に
 /// 来るが、複数行では `duplicate` の 1 行目が `current` の 2 行目の位置と重なってしまう
 /// （`current` 自身も hover 時に 2 行目が 1 行目の位置へせり上がる）。
-/// そこで [`ROLLING_TEXT_VIEWPORT_PART`] へ `white-space: nowrap` を付与し
+/// そこで `ROLLING_TEXT_VIEWPORT_PART` へ `white-space: nowrap` を付与し
 /// 折り返し自体を禁止する。既存の `overflow: hidden`（上記「`rolling-text-viewport`
 /// を挟む理由」節）と組み合わさり、単一行に収まらないラベルは折り返さず
 /// 超過分が clip される（複数行での重なりより安全な劣化）。
 ///
 /// # 文字 span の `white-space: pre`（空白文字が消える問題）
 ///
-/// [`char_spans`] は空白文字も 1 個の
+/// `char_spans` は空白文字も 1 個の
 /// `<span data-part="rolling-text-char" style="display: inline-block">`
 /// へ包む。CSS Text の空白折り畳みは「行（line box）の先頭・末尾の空白を
 /// 除去する」対象を各インライン要素の**内部フォーマッティングコンテキスト
@@ -171,20 +171,20 @@ const BASKET_ICON_ADDED_PART: &str = "basket-icon-added";
 /// 空白の折り畳み自体を無効化して幅を保持する（`transform`/`transition`
 /// の適用対象は変わらず、stagger の見た目には影響しない）。
 ///
-/// # `transform`/`transition` を文字 span（[`ROLLING_TEXT_CHAR_PART`]）へ
+/// # `transform`/`transition` を文字 span（`ROLLING_TEXT_CHAR_PART`）へ
 /// 適用する理由
 ///
 /// `transform`/`transition` を層（`rolling-text-current`/
 /// `rolling-text-duplicate`）自身へ適用すると、[`rolling_text_stagger_button`]
 /// が文字ごとに書き込む `--fandhe-motion-stagger-index` を無視する: 層全体が
-/// 単一の `transform` で一括して動くため、[`char_spans`] が付与した index は
+/// 単一の `transform` で一括して動くため、`char_spans` が付与した index は
 /// 見た目に反映されず全文字が同時に動き、`stagger_delay_declaration`
 /// （`animation-delay` を生成）もこの `transition` ベースの実装には作用しない
 /// （同一の `animation`/`transition` 混同は不成立）。そのため `current`/
 /// `duplicate` 自身は層の位置決め（`display: block`/
 /// `position: absolute; inset: 0;`）のみを担う静止コンテナとし、
 /// `transform`・`transition`・`transition-delay` は各層の**直接の子**である
-/// 文字 span（[`ROLLING_TEXT_CHAR_PART`]、[`char_spans`] が複数生成、非 stagger 版の
+/// 文字 span（`ROLLING_TEXT_CHAR_PART`、`char_spans` が複数生成、非 stagger 版の
 /// [`rolling_text_button`] は 1 個のみ生成）へ置く。`transition-delay` は
 /// `calc(var(--fandhe-motion-stagger-index, 0) * var(--fandhe-motion-
 /// duration-fast))`（[`crate::recipe::stagger_delay_declaration`] と同じ
@@ -350,7 +350,7 @@ impl crate::theme::Theme {
 /// `<span style="--fandhe-motion-stagger-index: N">` へ分割する
 /// （[`rolling_text_stagger_button`] 専用）。[`BUTTON_MOTION_CSS`] の
 /// `transform`/`transition`/`transition-delay` はこの `data-part`
-/// （[`ROLLING_TEXT_CHAR_PART`]）を持つ子要素へ適用されるため、ここで
+/// （`ROLLING_TEXT_CHAR_PART`）を持つ子要素へ適用されるため、ここで
 /// 属性を付けないと文字単位の変形が効かない（上記 [`BUTTON_MOTION_CSS`]
 /// rustdoc「`transform`/`transition` を文字 span へ適用する理由」節参照）。
 ///
@@ -380,7 +380,7 @@ fn char_spans(label: &str) -> Vec<Node> {
 /// `data-part="rolling-text-char"` `<span>` で包む。`--fandhe-motion-
 /// stagger-index` を書かないため [`BUTTON_MOTION_CSS`] の
 /// `transition-delay` 計算式は `var(--fandhe-motion-stagger-index, 0)`
-/// フォールバックにより常に `0` へ解決される（[`char_spans`] rustdoc・
+/// フォールバックにより常に `0` へ解決される（`char_spans` rustdoc・
 /// [`BUTTON_MOTION_CSS`] rustdoc 参照）。
 fn whole_label_char_span(label: &str) -> Node {
     el(
@@ -458,7 +458,7 @@ pub fn rolling_text_button<'a>(
 /// [`crate::recipe::stagger_delay_declaration`] を組み込む必要がある
 /// （本関数はマークアップの `style` 属性書き込みのみを担う）。
 ///
-/// [`char_spans`] rustdoc の既知の限界（Unicode grapheme cluster）を継承
+/// `char_spans` rustdoc の既知の限界（Unicode grapheme cluster）を継承
 /// する。
 ///
 /// # Examples

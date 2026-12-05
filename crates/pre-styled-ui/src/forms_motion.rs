@@ -2,7 +2,7 @@
 //!
 //! Motion+ `examples/forms`（購入者限定素材）が示す 4 種の振る舞い（フローティングラベル・
 //! エラー時の shake・フォーカス時の下線伸長・検証結果表示の presence 遷移）を、[`crate::field`]/
-//! [`crate::input`] の既存 anatomy へ**参照するだけ**の opt-in 追加 CSS として再実装する。
+//! [`crate::input`](mod@crate::input) の既存 anatomy へ**参照するだけ**の opt-in 追加 CSS として再実装する。
 //! Motion+ 側のソースコード・スクリーンショット・購入者限定詳細は一切転写しない（本モジュールは
 //! 公開されている振る舞いの記述のみを根拠にした独自の Rust/CSS 再実装である）。
 //!

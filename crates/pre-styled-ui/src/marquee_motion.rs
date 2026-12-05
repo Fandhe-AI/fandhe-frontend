@@ -8,10 +8,10 @@
 //! # `marquee.rs` 本体を変更しない理由
 //!
 //! [`crate::motion`]/[`crate::button_motion`] と同じ契約: 既存
-//! [`crate::marquee`] の recipe・`css()`・golden テスト（`tests/marquee_css.rs`）
+//! [`crate::marquee`](mod@crate::marquee) の recipe・`css()`・golden テスト（`tests/marquee_css.rs`）
 //! は一切変更しない。[`ticker`] は [`crate::marquee::marquee`] へ opt-in 属性
-//! を前置して委譲する薄いラッパであり、[`Theme::to_css_with_marquee_motion`]
-//! は [`Theme::to_css`] の出力へ [`MARQUEE_MOTION_CSS`] を追記するだけの
+//! を前置して委譲する薄いラッパであり、[`Theme::to_css_with_marquee_motion`](crate::theme::Theme::to_css_with_marquee_motion)
+//! は [`Theme::to_css`](crate::theme::Theme::to_css) の出力へ [`MARQUEE_MOTION_CSS`] を追記するだけの
 //! pure append（`Theme::to_css` 本体・走査ループは不変）。
 //!
 //! # 3 層構成（責務境界）
@@ -257,7 +257,7 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
 
 /// opt-in API。[`crate::theme::Theme::to_css`] の出力へ
 /// [`MARQUEE_MOTION_CSS`] を追記して返す（pure append、
-/// [`crate::button_motion::Theme::to_css_with_button_motion`] と同型）。
+/// [`crate::theme::Theme::to_css_with_button_motion`] と同型）。
 impl crate::theme::Theme {
     /// [`crate::theme::Theme::to_css`] の出力に marquee ticker 拡張 CSS
     /// （[`MARQUEE_MOTION_CSS`]）を追記して返す。

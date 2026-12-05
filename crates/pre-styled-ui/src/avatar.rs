@@ -15,7 +15,7 @@
 //! `data-*` は出さず、shadcn の `data-slot` 等は持ち込まない。`examples/headless-pre-styled-ui` は crates.io 依存のため `root` の変更に未追随。
 //!
 //! # イシュー #3130（badge 配置・group 重なり順・大サイズ）
-//! [`AvatarBadgePlacement`]（既定 `BottomEnd`）と [`AvatarGroupStacking`]（`FirstOnTop` は静的クラス [`AvatarStackOrder`]、厳格 CSP 対応）を純追加した。
+//! [`AvatarBadgePlacement`]（既定 `BottomEnd`）と [`AvatarGroupStacking`]（`FirstOnTop` は静的クラス `AvatarStackOrder`、厳格 CSP 対応）を純追加した。
 //! 56px 超は `size` の doc 参照。画像 `load`/`error` の wasm グルーは headless 層の記載済みスコープ外を継承する。
 
 use crate::class_attr::drop_class_attr;
@@ -184,7 +184,7 @@ pub enum AvatarGroupStacking {
     /// DOM 順のまま（既定）。
     #[default]
     LastOnTop,
-    /// 先頭の子が最前面（固定の重なり順クラス [`AvatarStackOrder`] を
+    /// 先頭の子が最前面（固定の重なり順クラス `AvatarStackOrder` を
     /// 付与する。[`group_with`] 参照）。
     FirstOnTop,
 }
@@ -212,7 +212,7 @@ impl VariantValue for AvatarGroupStacking {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AvatarStackOrder(u8);
 
-/// [`AvatarStackOrder`] が固定クラスとして持つ重なり順の上限（1 始まり）。
+/// `AvatarStackOrder` が固定クラスとして持つ重なり順の上限（1 始まり）。
 /// group 内の Avatar 枚数がこれを超える構成は稀であり、超えた分は
 /// 装飾上のつぶれ（上位側が並んで最前面）として許容する実用上の妥協
 /// （[`group_with`] rustdoc 参照）。
@@ -635,7 +635,7 @@ fn recipe() -> SlotRecipe {
         )
         // group 重なり順（`default_variant` を登録しない理由は上記と同じ）。
         // `isolation: isolate` は [`group_with`] が `FirstOnTop` のときに
-        // 付与する子の重なり順クラス（[`AvatarStackOrder`]）の `z-index` を
+        // 付与する子の重なり順クラス（`AvatarStackOrder`）の `z-index` を
         // この group 配下の stacking context に閉じ込める（ページ側の固定
         // ヘッダー等と干渉させないため）。
         .variant(
@@ -647,7 +647,7 @@ fn recipe() -> SlotRecipe {
     // `FirstOnTop` の重なり順を固定クラスで表現する。inline
     // `style="z-index: ..."` は `style-src-attr` を許可しない
     // 厳格 CSP 環境で無効化され、後続 Avatar が常に前面に残って
-    // しまうため使わない。[`AvatarStackOrder`]
+    // しまうため使わない。`AvatarStackOrder`
     // （`1..=MAX_STACK_ORDER` の固定 1-indexed 位置）ごとに `z-index` を
     // 固定した静的クラスを登録し、[`with_stack_order_class`] がそれを
     // 子の既存 `class` 属性へ追記する。
@@ -742,10 +742,10 @@ pub fn group<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 ///
 /// `FirstOnTop` のとき:
 /// - `group` 自身に `fd-avatar--stacking-first-on-top`（`isolation: isolate` で子の `z-index` を
-///   この group 配下へ閉じ込める）を付与する。呼び出し側 `class` は [`drop_class_attr`] で一旦除去し、
+///   この group 配下へ閉じ込める）を付与する。呼び出し側 `class` は `drop_class_attr` で一旦除去し、
 ///   `"<呼び出し側 class> fd-avatar--stacking-first-on-top"` として連結し直す（[`group`] と対称）。
 /// - [`root`] の出力（`data-scope="avatar"` かつ `data-part="root"`）の子へ、先頭ほど大きい重なり順クラス
-///   （[`AvatarStackOrder`]）を付与する。`n` を root の数、`effective_front = min(n, MAX_STACK_ORDER)`、
+///   （`AvatarStackOrder`）を付与する。`n` を root の数、`effective_front = min(n, MAX_STACK_ORDER)`、
 ///   0 始まりの位置を `i` として、`i < effective_front` は `effective_front - i`（降順・一意）、
 ///   `i >= effective_front` は固定値 `1`。それ以外の子（`Node::Text` 等）は CSS 規則が効かないためそのまま出力する。
 ///
@@ -855,7 +855,7 @@ fn is_avatar_root(node: &Node) -> bool {
     has("data-scope", "avatar") && has("data-part", "root")
 }
 
-/// `node` が [`Node::Element`] の場合、`recipe` が持つ [`AvatarStackOrder`]
+/// `node` が [`Node::Element`] の場合、`recipe` が持つ `AvatarStackOrder`
 /// 固定クラスを既存 `class` 属性へ追記する（`class` 属性がなければ新設）。
 /// CSP の `style-src-attr` 制限を受ける inline `style="z-index: ..."`
 /// ではなく、[`stylesheet`] が静的に持つクラスのみで重なり順を表現する。

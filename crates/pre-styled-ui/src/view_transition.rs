@@ -36,7 +36,7 @@
 //! `::view-transition-old(root)`/`::view-transition-new(root)` のみを
 //! 対象とする（ページ全体の root 遷移）。要素個別の named 遷移は
 //! `crate::recipe::view_transition_name_declaration`/
-//! [`crate::view_transition_name`] の責務であり、本モジュールの対象外。
+//! `crate::view_transition_name` の責務であり、本モジュールの対象外。
 //!
 //! # reduced-motion（WCAG 2.3.3）
 //!
