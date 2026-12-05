@@ -29,8 +29,8 @@
 //! 具体的な処理契約（`Runtime::apply_update_for_dirty` 側の実装）:
 //!
 //! 1. 内側リスト（またはその配下の束縛要素）が dirty のときは、
-//!    [`flip_lists_containing`] で祖先方向の [`FLIP_AUTO_ATTR`] 付き
-//!    リストを**全件**列挙し、そのすべてを [`capture_before`] で停止・
+//!    `flip_lists_containing` で祖先方向の [`FLIP_AUTO_ATTR`] 付き
+//!    リストを**全件**列挙し、そのすべてを `capture_before` で停止・
 //!    捕捉する（重複排除のみで、field の列挙順には依存しない）。
 //! 2. 列挙した祖先チェーンの**最後の要素**（root に最も近い、真の最外側）
 //!    だけを「実際に play する対象」として記録する。内側リストは停止・
@@ -69,31 +69,31 @@
 //! 要素自身の変形 `O` を解析して FLIP 補正へ補正項を積み増す方式は、
 //! 要素自身のサイズが変化する場合に収束しないため採らない（詳細な
 //! 導出・数値例は `fandhe_frontend_animation::flip` クレート doc
-//! 「計測・合成の再設計」節・[`flip::anchor_correct`] の rustdoc を正と
+//! 「計測・合成の再設計」節・`flip::anchor_correct` の rustdoc を正と
 //! する）。本モジュールが計測するタイミング・矩形の種類は次のとおり:
 //!
-//! - **First**（[`capture_before`]）: 進行中の FLIP 補正込みの「現在の
-//!   視覚矩形」（[`flip::measure`]）を測る。現在の視覚矩形を直接測る
+//! - **First**（`capture_before`）: 進行中の FLIP 補正込みの「現在の
+//!   視覚矩形」（`flip::measure`）を測る。現在の視覚矩形を直接測る
 //!   だけで連続性・スクロール反映の両方を自動的に満たすため、
 //!   `flip::measure_clearing_transform` による layout 矩形計測 +
 //!   `current_viewport_delta`/`apply_delta_to_rect` による引き継ぎ計算は
 //!   不要である。
-//! - **Last**（[`play_after`]）: 視覚矩形（`last_visual`、要素自身の
+//! - **Last**（`play_after`）: 視覚矩形（`last_visual`、要素自身の
 //!   変形を含む）と layout 矩形（`last_layout`、`flip::
 //!   measure_clearing_transform` で要素自身の変形を一時的に無効化して
 //!   測る）の**両方**を測る。後者は要素自身の変形の基準点のずれを補正
-//!   する [`flip::anchor_correct`] の入力として必要（詳細は同 rustdoc）。
+//!   する `flip::anchor_correct` の入力として必要（詳細は同 rustdoc）。
 //!
 //! # 4 パス走査（reflow 削減 + 旧アニメーションの決定的停止）
 //!
 //! `play_after` は対象行を 4 回走査する。
 //!
-//! **捕捉順の契約**: [`flip::OriginalStyle::capture`] と Last **視覚**
-//! 矩形（[`flip::measure`]）は必ず [`flip::measure_layout_batch`]
+//! **捕捉順の契約**: `flip::OriginalStyle::capture` と Last **視覚**
+//! 矩形（`flip::measure`）は必ず `flip::measure_layout_batch`
 //! （Last **layout** 矩形計測、パス 2）の**後**に取得する。
 //! `measure_layout_batch` は要素自身の `transform` を一時的に無効化・
 //! 復元する過程で進行中の transition を目標値へ確定（settle）させる
-//! 副作用を持つ（[`flip::measure_layout_batch`]/[`flip::
+//! 副作用を持つ（`flip::measure_layout_batch`/[`flip::
 //! measure_clearing_transform`] doc 参照）。対象行の要素自身の
 //! `transform` に CSS transition が進行中の場合、それより前に捕捉した
 //! `OriginalStyle::computed_transform`（Play の収束先）は settle 前の
@@ -102,7 +102,7 @@
 //!
 //! 1. **パス 0**（reflow なし）: 対象行を 1 パス走査して `(key,
 //!    HtmlElement)` を収集しつつ、進行中の旧 `AnimationLoop`（あれば）を
-//!    停止する。通常は [`capture_before`] が構造変化コミット前に停止
+//!    停止する。通常は `capture_before` が構造変化コミット前に停止
 //!    済みのため、ここでの `remove` は防御的な二重停止に留まる。
 //!    **`OriginalStyle::capture` はまだ行わない**（パス 2 の後、上記契約
 //!    参照）。旧アニメーションの停止は他の計測より先に行う必要がある:
@@ -110,7 +110,7 @@
 //!    これより後に測る Last 視覚矩形・layout 矩形が旧 FLIP 補正込みの
 //!    値になってしまわないようにする。
 //! 2. **パス 1**（reflow を伴う Last layout 矩形の一括計測）: パス 0 で
-//!    収集した `HtmlElement` をまとめて [`flip::measure_layout_batch`]
+//!    収集した `HtmlElement` をまとめて `flip::measure_layout_batch`
 //!    へ渡す（全対象行の `transform`/`transform-origin`/`transition` を
 //!    **先にすべてクリア**→**まとめて計測**→**まとめて復元**の 3 フェーズ
 //!    に分けて、対象行数に関わらず reflow を実質 1 回に抑える。
@@ -130,15 +130,15 @@
 //!    `transform-origin` を常にフレッシュ捕捉する（構造変化と同じ
 //!    コミットで行われた属性更新〔`Update` が `style`/`transform` を
 //!    書き換えていた場合〕を正しく反映するため）。
-//! 4. **パス 3**: `invert(first, last_visual)` → [`flip::anchor_correct`]
+//! 4. **パス 3**: `invert(first, last_visual)` → `flip::anchor_correct`
 //!    （`last_visual`/`last_layout` で基準点のずれを補正）→ Play。
 //!    `invert` の結果が `flip::IDENTITY`（並べ替えなしの内容のみ
 //!    `Update` 等、行の視覚矩形が変化していない）または `None` の場合は
-//!    Play を起動せず、パス 2 で確定した [`flip::OriginalStyle`] へ直接
+//!    Play を起動せず、パス 2 で確定した `flip::OriginalStyle` へ直接
 //!    復元する（旧ループはパス 0 で既に停止済みのため、Play を省略して
 //!    も古い補正が書き戻されることはない）。
 //!
-//! [`flip::play`] を本モジュールを経由せず直接呼ぶ利用者（本クレート
+//! `flip::play` を本モジュールを経由せず直接呼ぶ利用者（本クレート
 //! 単体 API 経路）も、同じ捕捉順の契約を守ること（[`flip::OriginalStyle::
 //! capture`] の rustdoc「呼び出し順」節参照）。
 //!
@@ -146,18 +146,18 @@
 //!
 //! [`fandhe_frontend_animation::raf_driver::AnimationLoop`] は `stop()`
 //! （または `Drop`）が呼ばれるまで rAF コールバックの `Closure` を保持し
-//! 続ける（`raf_driver.rs` doc 参照）。本モジュールは [`FLIP_LOOPS`]
-//! （`(リスト識別子, data-key)` → [`FlipEntry`]）に所有者を持たせ、
+//! 続ける（`raf_driver.rs` doc 参照）。本モジュールは `FLIP_LOOPS`
+//! （`(リスト識別子, data-key)` → `FlipEntry`）に所有者を持たせ、
 //! `play_after` が同じキーへ新しいアニメーションを開始する（あるいは
 //! 再生を省略する）たびに、パス 0 で旧エントリを `remove` して即座に
 //! drop する（`Drop::stop()`）。加えて、収束予定時刻（`settle_duration`
 //! 経過後）に `window.setTimeout` でエントリ自体を除去する自己クリーン
 //! アップをスケジュールし、二度と並べ替えられない `data-key` が
-//! [`FLIP_LOOPS`] へ無制限に蓄積しないようにする。除去はトークン一致を
+//! `FLIP_LOOPS` へ無制限に蓄積しないようにする。除去はトークン一致を
 //! 条件とする（タイムアウト発火前に同じキーへ新しいアニメーションが
 //! 始まっていた場合、古いタイムアウトが新しいエントリを誤って消さない
 //! ための版数チェック）。**この強制停止（タイムアウト発火）時にも、
-//! [`FlipEntry`] が保持する要素・[`flip::OriginalStyle`] を使って
+//! `FlipEntry` が保持する要素・`flip::OriginalStyle` を使って
 //! 明示的に元のスタイルへ復元する**（`AnimationLoop::drop` は rAF
 //! キャンセルのみで DOM の `transform` を消さないため、タブ非表示や
 //! メインスレッド長時間占有で rAF が spring 収束前に進まなくなった場合、
@@ -165,15 +165,15 @@
 //!
 //! # リスト識別子によるキー空間分離
 //!
-//! [`FLIP_LOOPS`] のキーを `data-key` の値のみにすると、[`FLIP_AUTO_ATTR`]
+//! `FLIP_LOOPS` のキーを `data-key` の値のみにすると、[`FLIP_AUTO_ATTR`]
 //! を持つ 2 つの独立したリストが同じ `data-key` 値集合（例:
 //! "1"/"2"/"3"）を使った場合、片方のリストの `start_flip` がもう片方の
 //! 進行中 `AnimationLoop` を誤って `insert` 置き換え・drop してしまう
 //! （`AnimationLoop::stop`/`Drop` は rAF キャンセルのみで DOM の
 //! `transform` を消さないため、settle 前に drop された要素は補正
 //! transform のまま固定表示され続ける）。これを避けるため、`list_element`
-//! ごとに一意な `u64` 識別子（[`list_instance_id`]、`js_sys::WeakMap` で
-//! DOM 要素の同一性から解決）を発行し、[`FLIP_LOOPS`] のキーを
+//! ごとに一意な `u64` 識別子（`list_instance_id`、`js_sys::WeakMap` で
+//! DOM 要素の同一性から解決）を発行し、`FLIP_LOOPS` のキーを
 //! `(list_instance_id, data_key)` の組にしてリストをまたいだキー衝突を
 //! 構造的に防ぐ。
 //!
@@ -181,7 +181,7 @@
 //!
 //! [`FLIP_AUTO_ATTR`] は存在のみを見る opt-in 属性であり値を使わない
 //! （`STAGGER_AUTO_FIRST_ATTR` と同型）。`data-key` の値は
-//! [`FLIP_LOOPS`] の `HashMap` キーとしてのみ使用し、CSS/セレクタへ
+//! `FLIP_LOOPS` の `HashMap` キーとしてのみ使用し、CSS/セレクタへ
 //! 混入しない。
 
 /// keyed list の親要素に付け、Before/After 計測 + FLIP 再生の対象である

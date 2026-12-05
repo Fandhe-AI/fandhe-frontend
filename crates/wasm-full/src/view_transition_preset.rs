@@ -3,13 +3,13 @@
 //! `fandhe-frontend-pre-styled-ui::view_transition`（`motion` feature 配下）
 //! が持つ named view transition CSS プリセット（fade/slide/wipe/iris/doors/
 //! shutter/blinds/strips/pixels/mask-wipe/mask-radial）を、
-//! [`crate::Runtime::apply_with_view_transition_named`] から選択できるように
+//! `crate::Runtime::apply_with_view_transition_named` から選択できるように
 //! する。両クレート間の契約は [`VIEW_TRANSITION_PRESET_ATTR`] という文字列
 //! リテラルの一致のみであり、直接の Cargo 依存は発生しない（`content_height`
 //! の `CONTENT_HEIGHT_VAR` と同型の共有定数パターン）。
 //!
 //! 純粋層（[`ViewTransitionPreset`]、native `cargo test` で検証可能）+
-//! 配線層（[`wiring`]、`#[cfg(target_arch = "wasm32")]`）の 2 層構成。
+//! 配線層（`wiring`、`#[cfg(target_arch = "wasm32")]`）の 2 層構成。
 //! [`ViewTransitionPreset`] は閉じた enum のため任意文字列を受け取らず、
 //! `view_transition_name` の許可リスト検証（実行時文字列を対象とする）とは
 //! 異なり、そもそも任意入力を DOM 属性へ書き込む経路を持たない
@@ -72,8 +72,8 @@ impl ViewTransitionPreset {
 
 /// `data-fandhe-view-transition` 属性名（`fandhe-frontend-pre-styled-ui`
 /// 側の `view_transition::VIEW_TRANSITION_PRESET_ATTR` と同一値）。
-/// [`crate::Runtime::apply_with_view_transition`]（unnamed）・
-/// [`crate::Runtime::apply_with_view_transition_named`] の双方から参照
+/// `crate::Runtime::apply_with_view_transition`（unnamed）・
+/// `crate::Runtime::apply_with_view_transition_named` の双方から参照
 /// するため feature ゲートなしで常時コンパイルする（`view_transition_name`
 /// の `is_valid_view_transition_name` と同型の方針）。
 pub const VIEW_TRANSITION_PRESET_ATTR: &str = "data-fandhe-view-transition";

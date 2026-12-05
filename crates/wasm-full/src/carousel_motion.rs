@@ -1,7 +1,7 @@
 //! carousel の Motion+ Carousel 相当拡張（ドラッグ + spring スナップ）配線層（feature `carousel-motion`）。
 //!
 //! 進行度 → 着地 index の計算・spring の rAF 実行・DOM 書き込みは
-//! [`fandhe_frontend_animation::carousel::CarouselTrack`] の責務
+//! `fandhe_frontend_animation::carousel::CarouselTrack` の責務
 //! （`docs/design/motion-reference-adoption-policy.md` §6）。本モジュールは opt-in 属性
 //! （[`CAROUSEL_DRAG_ATTR`]）を持つ carousel の配線を担う。リスナーは `pointerdown` が `root`、
 //! `pointermove` が `window` のみ、`pointerup`/`pointercancel`/`lostpointercapture` が `root` と `window`
@@ -9,13 +9,13 @@
 //!
 //! - 契約: [`CAROUSEL_DRAG_ATTR`]/[`CAROUSEL_DRAGGING_STATE_ATTR`] は `fandhe_frontend_pre_styled_ui::carousel_motion`
 //!   の同名定数の写し（型共有不可。ドリフトは `crates/pre-styled-ui/tests/motion_carousel_css.rs` が検知）。
-//! - 保持: settle 前の `CarouselTrack` drop で spring が止まるため、root ごとの [`TrackSlot`] を [`TrackRegistry`] に
+//! - 保持: settle 前の `CarouselTrack` drop で spring が止まるため、root ごとの `TrackSlot` を `TrackRegistry` に
 //!   保持して次の pointerdown まで残す（settle 完了コールバックは tick 内の自己 drop を避け slot に触れない）。
-//!   探索は [`slot_for`]/[`find_active_slot`] の線形で、件数が増えたら `js_sys::WeakMap` を検討する。
-//! - dispatch: 移動量が [`CLICK_GUARD_PX`] を超えた release でだけ `"goto"` を即実行する（着地 index は spring
+//!   探索は `slot_for`/`find_active_slot` の線形で、件数が増えたら `js_sys::WeakMap` を検討する。
+//! - dispatch: 移動量が `CLICK_GUARD_PX` を超えた release でだけ `"goto"` を即実行する（着地 index は spring
 //!   開始前に確定。無移動のタップは `on_tap_release`）。spring は見た目のみで、next/prev/indicator の
 //!   click で slot を `None` にして打ち切る。アクション名は [`CAROUSEL_GOTO_ACTION_ATTR`]、無ければ `"goto"`。
-//! - capture: [`CLICK_GUARD_PX`] 超の最初の `pointermove` まで遅延する。capture が失われると dragging 属性が
+//! - capture: `CLICK_GUARD_PX` 超の最初の `pointermove` まで遅延する。capture が失われると dragging 属性が
 //!   残り次の pointerdown が `drag.borrow().is_some()` で拒否され続けるため、`lostpointercapture` で回収する。
 //! - 入れ子: `carousel_root` と `item_group_el` の最も近い carousel root が違えば no-op。
 

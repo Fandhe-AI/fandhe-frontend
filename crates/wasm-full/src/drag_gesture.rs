@@ -8,7 +8,7 @@
 //! イベントから `(client_x, client_y, time_stamp)` を抽出して渡すのみで、
 //! 演算・rAF ループ・spring 計算は一切持たない。
 //!
-//! # 命名衝突の回避（[`crate::headless_file_upload::wire_drag_and_drop`] との区別）
+//! # 命名衝突の回避（`crate::headless_file_upload::wire_drag_and_drop` との区別）
 //!
 //! `headless_file_upload.rs` の `wire_drag_and_drop`（HTML5 `DragEvent`
 //! ベースのファイルドロップ）と本モジュール（Pointer Events ベースの
@@ -43,13 +43,13 @@
 //! （`docs/design/animation-core-architecture.md` §2/§6 の演算・DOM 適用
 //! は `fandhe-frontend-animation` の責務という分担どおり）。
 //!
-//! # 要素あたり 1 個の [`DragController`] を持続させる
+//! # 要素あたり 1 個の `DragController` を持続させる
 //!
 //! ドラッグの位置は複数回の pointerdown/pointerup セッションをまたいで
-//! 蓄積する累積オフセットのため、[`DragController`] は要素単位で持続させる
+//! 蓄積する累積オフセットのため、`DragController` は要素単位で持続させる
 //! 必要がある。`Element` は `Hash` を実装しないため、`sidebar.rs` の
 //! `REGISTERED_KEYDOWN_ROOTS`（`RefCell<Vec<(Element, Rc<..>)>>` +
-//! `is_same_node` 線形探索）と同じパターンを踏襲する（[`wiring::drag_controllers`]
+//! `is_same_node` 線形探索）と同じパターンを踏襲する（`wiring::drag_controllers`
 //! 参照）。
 //!
 //! # dispatch 非依存（`angle_slider.rs` との違い）

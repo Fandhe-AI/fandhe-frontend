@@ -5,7 +5,7 @@
 //!
 //! ポインタ座標からオフセットを計算する純粋関数
 //! （[`fandhe_frontend_animation::magnetic::compute_pull`]）と、CSS
-//! カスタムプロパティへの書き込み（[`fandhe_frontend_animation::magnetic::write_offset`]）
+//! カスタムプロパティへの書き込み（`fandhe_frontend_animation::magnetic::write_offset`）
 //! は `fandhe-frontend-animation` の責務であり、本モジュールは以下のみを
 //! 担う（3 層構成、`docs/design/motion-reference-adoption-policy.md` §6）:
 //!
@@ -26,7 +26,7 @@
 //! CSS `transition` 完了前に `pointermove` が発火すると、矩形は補間途中の
 //! 描画位置を反映し、`getComputedStyle` で読んだ移動量を引いても静止位置
 //! に戻らない場合がある。ただし新しい対象へ**進入した瞬間**であれば、
-//! その時点の実際の移動量（[`fandhe_frontend_animation::magnetic::rendered_offset`]、
+//! その時点の実際の移動量（`fandhe_frontend_animation::magnetic::rendered_offset`、
 //! transition 完了前でも「今描画されている値」を返す）を 1 回だけ使って
 //! 静止位置の中心を計算し、以降の `pointermove` ではそのキャッシュを再利用
 //! する（矩形を再計測しない）。これでイベントのタイミングに依存しない

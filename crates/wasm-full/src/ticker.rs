@@ -3,7 +3,7 @@
 //! # 責務境界
 //!
 //! 実測に基づく複製数決定・rAF による offset 前進・hover/scroll 速度連動
-//! の計算・DOM 適用は [`fandhe_frontend_animation::ticker::Ticker`] の責務
+//! の計算・DOM 適用は `fandhe_frontend_animation::ticker::Ticker` の責務
 //! であり、本モジュールは以下のみを担う（3 層構成、`docs/design/
 //! motion-reference-adoption-policy.md` §6、`crate::magnetic` と同型）:
 //!

@@ -4,7 +4,7 @@
 //! # 責務境界
 //!
 //! ポインタ追従位置の spring 演算・rAF 駆動・DOM 書き込み
-//! （[`fandhe_frontend_animation::cursor::CursorAnimator`]）は
+//! （`fandhe_frontend_animation::cursor::CursorAnimator`）は
 //! `fandhe-frontend-animation` の責務であり、本モジュールは以下のみを
 //! 担う（3 層構成、`docs/design/motion-reference-adoption-policy.md` §6）:
 //!
@@ -23,10 +23,10 @@
 //! タッチ端末は一般に `pointer: coarse` を報告するため
 //! `matchMedia("(pointer: coarse)")` だけでも大半のタッチ端末を除外
 //! できるが、タッチ対応の 2-in-1 デバイス等では `pointer: coarse` と
-//! `hover`/マウスが共存しうる。[`pointermove`]/[`pointerout`] ハンドラも
+//! `hover`/マウスが共存しうる。`pointermove`/`pointerout` ハンドラも
 //! `crate::gesture::is_touch_pointer` でタッチ由来のポインタイベントを
 //! 個別に除外する（`magnetic.rs` と同じ多重防御）。加えて
-//! [`crate::pre_styled_ui_cursor_css`]（`crates/pre-styled-ui/src/
+//! `crate::pre_styled_ui_cursor_css`（`crates/pre-styled-ui/src/
 //! cursor.rs` の `CURSOR_CSS`）側にも独立の `@media` フェイルセーフを
 //! 持たせる（Issue #2542 受け入れ条件「JS 側と CSS 側の二重のフェイル
 //! セーフ」）。
