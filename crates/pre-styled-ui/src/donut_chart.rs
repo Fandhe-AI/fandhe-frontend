@@ -204,7 +204,7 @@ fn resolve_outside_label_outer_radius(
 ///
 /// [`crate::radial_chart::RadialCenterText`]（#2079）と同型: 呼び出し側が
 /// 文字列を渡すのみで、合計値の算出・数値整形はコンポーネント側の責務外
-/// （`.claude/rules/coding-rust.md` §3.25）とする。
+/// （`docs/policy/intentional-non-adoption.md` §3.25）とする。
 #[derive(Debug, Clone, Copy)]
 pub struct PieCenterText<'a> {
     /// 中央（`(50, 50)`）に描く主要な値。

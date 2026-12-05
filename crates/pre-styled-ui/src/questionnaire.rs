@@ -99,7 +99,7 @@
 //! （本 [`stylesheet`] は item の基本規則を含まない。[`crate::marker`] の
 //! 「`stylesheet` が separator の基本 CSS を含まない理由」節と同型の判断）。
 //!
-//! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、
+//! # 責務境界（`.claude/rules/coding-rust.md`「UI 部品の責務境界」、
 //! `docs/policy/intentional-non-adoption.md` §3.25）
 //!
 //! headless [`fandhe_frontend_headless_ui::questionnaire`] モジュール doc

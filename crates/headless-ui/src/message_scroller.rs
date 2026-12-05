@@ -6,9 +6,9 @@
 //! [`load_more`]）と表示状態 `data-*` のみを提供する。
 //! [`crate::message`](mod@crate::message) と同じく状態機械（[`crate::state`]）を持たない
 //! 静的部品であり、最下部追従・新着検知・スクロール位置の計測・復元は
-//! 一切内包しない（`.claude/rules/coding-rust.md` §3.25 規則 2
-//! 「参照元が primitives 層へ持ち込んでいる装飾・アニメーション・レイアウト
-//! 計測の関心は headless-ui へ持ち込まない」の適用例。
+//! 一切内包しない（`docs/policy/intentional-non-adoption.md` §3.25 規則 2
+//! （参照元が primitives 層へ持ち込む装飾・アニメーション・レイアウト計測の
+//! 関心を headless-ui へ持ち込まない）の適用例。
 //! `docs/design/component-coverage-map.md` §12.1 参照）。
 //!
 //! # `data-stuck`/`data-has-new`（[`root`] の表示状態）
@@ -55,7 +55,7 @@
 //!
 //! [`crate::message`](mod@crate::message) と同じ判断軸: 通知の頻度・タイミングはアプリ
 //! 固有の UX 判断であり、本モジュールは anatomy・アクセシビリティ・表示
-//! 状態（`data-*`）までを責務とする（`.claude/rules/coding-rust.md`
+//! 状態（`data-*`）までを責務とする（`docs/policy/intentional-non-adoption.md`
 //! §3.25）。`data-stuck`/`data-has-new`/[`jump_to_latest`] の
 //! `data-visible`/[`load_more`] の `data-loading` は見た目・スタイル
 //! フックとしてのみ機能する。

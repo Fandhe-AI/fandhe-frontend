@@ -76,7 +76,7 @@
 //! - headless 層（`fandhe_frontend_headless_ui::image_cropper` モジュール doc「スコープ外」節）は
 //!   zoom / rotation / flip / cropShape circle を明示的にスコープ外と記録済みであり、対応する anatomy
 //!   パーツが存在しない。
-//! - UI コンポーネント層の責務境界（`.claude/rules/coding-rust.md` §3.25）により anatomy（構造）の
+//! - UI コンポーネント層の責務境界（`docs/policy/intentional-non-adoption.md` §3.25）により anatomy（構造）の
 //!   新設は headless 層の責務であり、pre-styled-ui 単独で新パートを発明しない。headless 側の
 //!   anatomy/`data-*` 突合は open イシュー #1610 が担当する。
 //!

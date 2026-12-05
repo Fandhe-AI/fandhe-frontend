@@ -20,7 +20,7 @@
 //! 持たない静的な自由関数群であるため、本モジュールもその設計をそのまま
 //! 継承する（[`crate::attachment`] モジュール doc と同型の判断）。
 //!
-//! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、
+//! # 責務境界（`.claude/rules/coding-rust.md`「UI 部品の責務境界」、
 //! `docs/policy/intentional-non-adoption.md` §3.25）
 //!
 //! ストリーミング中判定・注記の自動分類・タイムスタンプ整形といった
