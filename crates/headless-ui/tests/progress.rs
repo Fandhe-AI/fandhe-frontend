@@ -7,7 +7,7 @@
 //!
 //! Progress は [`switch::root`] のような自由関数を持たず、
 //! [`Progress`] のメソッド（[`Progress::root`] 等）のみを公開 API とする
-//! （`crates/headless-ui/src/progress.rs` モジュール doc §設計方針参照）。
+//! （`crates/headless-ui/src/progress.rs` モジュール doc「呼び出し文脈」節参照）。
 
 use fandhe_frontend_core::{render, text};
 use fandhe_frontend_headless_ui::data_attrs::Orientation;
