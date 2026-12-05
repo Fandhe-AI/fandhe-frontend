@@ -258,7 +258,7 @@ node bench/payload/measure.mjs
 
 ## 5. CI 非常設の理由と更新運用
 
-- 本ハーネスは CI へ常設しない。npm 依存導入経路が REQ-12 の allowlist
+- 本ハーネスの計測は CI へ常設しない。npm 依存導入経路が REQ-12 の allowlist
   方針と整合しないこと（`docs/ci/a11y-automation-evaluation.md` と同じ
   判断）、および相対比較は回帰検知でなくスナップショット用途であることに
   よる。fandhe 自身の回帰検知は常設 xtask ベンチ（`make bench`）と
@@ -267,6 +267,13 @@ node bench/payload/measure.mjs
   `npm install --ignore-scripts --save-exact <pkg>@latest` で更新し、
   package.json / package-lock.json の差分をコミットしてから全種を再計測する
 - lockfile 更新時は `npm audit`（ネットワーク到達可能な環境で）を確認する
+- `csr/fandhe/Cargo.lock` は workspace 内クレートを path 依存で参照する独立
+  ワークスペースの lock で、root の `--locked` では検査されない。workspace
+  内クレートの版を上げる PR では、
+  `cargo metadata --manifest-path bench/csr/fandhe/Cargo.toml --format-version 1`
+  を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
+  ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
+  が検知する
 - wasm-bindgen-cli / wasm-opt はバージョン一致検証のみで SHA256 検証は
   行わない（本ハーネスは CI 非常設のローカル専用ツールであり、
   `cargo install --locked` 経由で導入すれば crates.io のチェックサム検証を
