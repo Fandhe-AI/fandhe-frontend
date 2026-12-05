@@ -30,7 +30,7 @@
 //! - **`data-loading`**/**`data-error`**: [`crate::data_attrs::data_disabled`]
 //!   と同じ「存在で真を表す」存在属性（`bool` から `then_some` で生成）。
 //!   応答待ち・送信失敗の**表示のみ**を担い、判定・再送はアプリ責務
-//!   （`.claude/rules/coding-rust.md` §3.25）。[`crate::tree_view`](mod@crate::tree_view) の
+//!   （`docs/policy/intentional-non-adoption.md` §3.25）。[`crate::tree_view`](mod@crate::tree_view) の
 //!   `data-loading` + `aria-busy` 対とは意図的に異なり、**`aria-busy` は
 //!   付けない**（下記「`aria-live`/`aria-busy` を付けない理由」参照）。
 //!
@@ -56,7 +56,7 @@
 //! 応答待ちの読み上げ（`aria-busy`）はどちらも「いつ・どの頻度で読み上げる
 //! か」というアプリケーション固有の UX 判断を要求する。本モジュールは
 //! anatomy・アクセシビリティ・表示状態（`data-*`）までを責務とし
-//! （`.claude/rules/coding-rust.md` §3.25）、通知系の判断は内包しない。
+//! （`docs/policy/intentional-non-adoption.md` §3.25）、通知系の判断は内包しない。
 //! `data-loading`/`data-error` は見た目・スタイルフックとしてのみ機能し、
 //! 通知が必要な利用者は自前で `aria-live` リージョンを合成する。
 //!
@@ -78,8 +78,8 @@
 //! # `content` は中身を持たない（Markdown レンダリング結果等は利用者責務）
 //!
 //! [`content`] パーツはスロットであり、Markdown → HTML 変換・コードハイ
-//! ライト等は行わない（本クレートの責務外、`.claude/rules/coding-rust.md`
-//! §3.25 の「数値・日時整形は UI コンポーネント層の責務外」と同じ判断軸）。
+//! ライト等は行わない（本クレートの責務外、`docs/policy/intentional-non-adoption.md`
+//! §3.25 規則 1 が引く、数値・日時整形を UI コンポーネント層の責務外とする判断と同じ判断軸）。
 //!
 //! # 呼び出し文脈
 //!

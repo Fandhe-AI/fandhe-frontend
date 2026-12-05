@@ -10,7 +10,7 @@
 //! [`root`] は `role="group"` のコンテナであり、実際の `<input>`/`<textarea>`
 //! は本モジュールが出力せず、呼び出し側が [`crate::field::input`]/
 //! [`crate::field::textarea`] を `root` の子として合成する契約とする
-//! （`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1: 本クレートは
+//! （`docs/policy/intentional-non-adoption.md` §3.25 規則 1: 本クレートは
 //! anatomy・アクセシビリティ・表示状態のみを担い、コントロールの再実装は
 //! しない）。
 //!
@@ -36,8 +36,8 @@
 //!   `fandhe-frontend-wasm-full` の配線が担う領域であり、親 #2061 に
 //!   wasm-full 側の sub-issue が存在しないため本モジュールのスコープ外
 //!   とする。
-//! - shadcn `InputGroupButton` の `size`/`variant` は装飾軸であり、`.claude/
-//!   rules/coding-rust.md` §UI 部品の責務境界・規則 2 に従い上層の
+//! - shadcn `InputGroupButton` の `size`/`variant` は装飾軸であり、`docs/policy/intentional-non-adoption.md`
+//!   §3.25 規則 2 に従い上層の
 //!   `fandhe-frontend-pre-styled-ui`（#2063）の責務とする。
 //! - [`addon`] に `role="group"` を重ねない: [`root`] が既に `role="group"`
 //!   を持つため、重ねると支援技術へ「入れ子のグループ」という冗長な情報を

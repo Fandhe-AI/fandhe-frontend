@@ -89,7 +89,7 @@
 //!   `aria-invalid` と対になる CSS フックとして上位互換で維持する。
 //! - **hidden-input の `required`/`readonly`/`form`**: `type="hidden"` の
 //!   ネイティブ制約検証は無意味なため付与しない
-//!   （`.claude/rules/coding-rust.md` §UI 部品の責務境界）。
+//!   （`.claude/rules/coding-rust.md`「UI 部品の責務境界」）。
 //! - **PAGE_STEP の値**: zag ソースから grep で確認できなかったため、
 //!   react-aria `useDateSegment` の値（year=5/month=2/day=7）を暫定値として
 //!   採用する（`PAGE_STEP_YEAR`/`PAGE_STEP_MONTH`/`PAGE_STEP_DAY` の

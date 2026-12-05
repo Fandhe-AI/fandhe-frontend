@@ -215,7 +215,7 @@ pub fn data_expanded(expanded: bool) -> Option<(&'static str, &'static str)> {
 
 /// `data-answered` 存在属性（[`crate::questionnaire`] 用、イシュー #2117）。
 /// [`data_disabled`] と同じ「存在で真を表す」規約に従う。回答値そのものは
-/// アプリケーション責務（`.claude/rules/coding-rust.md` §UI 部品の責務境界）
+/// アプリケーション責務（`.claude/rules/coding-rust.md`「UI 部品の責務境界」）
 /// のため headless 層は保持せず、呼び出し側が渡す
 /// [`crate::questionnaire::QuestionProps::answered`] の表示状態のみを表す。
 #[must_use]

@@ -1,6 +1,6 @@
 //! DataTable（shadcn/ui `Data Table` 相当）headless コンポーネント。8 パーツと、ソート方向・非表示列だけを持つ [`DataTable`]。
 //!
-//! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
+//! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //! 並べ替え・選択結果の保持・列定義の永続化・データ取得はアプリケーション責務。行選択集合は持たない。
 //!
 //! # イシュータイトルとの差分（層の割り当て）
@@ -238,7 +238,7 @@ pub fn footer<'a>(attrs: Vec<(&'a str, &'a str)>, children: Vec<Node>) -> Node {
 
 /// SelectionCount パーツ（`div`）。「n of m row(s) selected」等の
 /// 整形済み文字列を受け取るスロット（数値・日時整形は UI コンポーネント
-/// 層の責務外、`.claude/rules/coding-rust.md` §3.23 と同じ判断軸）。
+/// 層の責務外、`docs/policy/intentional-non-adoption.md` §3.23 と同じ判断軸）。
 /// `aria-live` は付けない（頻繁に変わる件数の自動読み上げは冗長になり
 /// 得るため、必要なら呼び出し側の `attrs` に委ねる）。
 #[must_use]

@@ -9,7 +9,7 @@
 //! [`fandhe_frontend_interactive::Hydrate`] を直接実装する状態機械
 //! [`Questionnaire`] を提供する。
 //!
-//! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
+//! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
 //! 回答値の保持・検証（必須判定）・分岐（次にどの質問へ進むか）・送信は
 //! アプリケーション責務であり、本モジュールは持たない。部品が担うのは
