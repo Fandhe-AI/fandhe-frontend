@@ -4009,6 +4009,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: "Check bench path-dependency lockfiles are in sync"
+        # `bench/` 配下の独立ワークスペース（root の `members = ["crates/*"]`
+        # の外）は workspace 内クレートを path 依存で参照するが、root の
+        # `--locked` ビルドでは検査されないため、依存先の version を上げる
+        # たびに自身の Cargo.lock が古いまま残る（`bench/csr/fandhe` で
+        # 4 クレート分の版ずれが実際に発生）。検査と是正手順は
+        # `tools/ci/check-bench-locks.sh` を正とする（`cargo metadata
+        # --locked` は Cargo.lock を書き換えずに版ずれだけを検知する）。
+        # `if: always()`: 直前の check-dep-versions とは独立したゲート。
+        if: always()
+        run: bash tools/ci/check-bench-locks.sh
+
       - name: Run xtask check-ruleset-sync
         # イシュー #2325: ruleset `main-protection` の live
         # required_status_checks と .github/required-status-checks.json
