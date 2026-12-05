@@ -152,6 +152,7 @@ pub struct SeoHead {
     twitter_card: TwitterCard,
     twitter_account: Option<TwitterAccount>,
     image_alt: Option<String>,
+    image_size: Option<(u32, u32)>,
     noindex: bool,
 }
 
@@ -199,6 +200,7 @@ impl SeoHead {
             twitter_card: TwitterCard::Auto,
             twitter_account: None,
             image_alt: None,
+            image_size: None,
             noindex: false,
         })
     }
@@ -278,6 +280,17 @@ impl SeoHead {
         self
     }
 
+    /// `og:image:width` / `og:image:height` を設定する。
+    ///
+    /// 画像（[`SeoHead::image`]）があるときだけ、`og:image:alt`（なければ `og:image`）の
+    /// 直後に width・height の順で出す。`image()` とは独立のセッターで、呼ぶ順序は問わない。
+    /// Open Graph のプロパティなので `TwitterCard` の設定に関係なく出し、`twitter:*` は出さない。
+    /// 値は検査せず 10 進で出力する。
+    pub fn image_size(mut self, width: u32, height: u32) -> Self {
+        self.image_size = Some((width, height));
+        self
+    }
+
     /// `true` で `<meta name="robots" content="noindex">` を出す。
     pub fn noindex(mut self, noindex: bool) -> Self {
         self.noindex = noindex;
@@ -287,7 +300,8 @@ impl SeoHead {
     /// head へ差し込むノード列を返す。`<title>` は含まない。
     ///
     /// 順序は description・robots・canonical・og:*・twitter:* で決定的。`og:image:alt` は
-    /// `og:image` の直後、`twitter:site` / `twitter:site:id` は `twitter:card` の直後、
+    /// `og:image` の直後、`og:image:width` / `og:image:height` は `og:image:alt`（なければ
+    /// `og:image`）の直後、`twitter:site` / `twitter:site:id` は `twitter:card` の直後、
     /// `twitter:image:alt` は `twitter:image` の直後に出す（出す条件は各セッターを参照）。
     pub fn nodes(&self) -> Vec<Node> {
         let mut out = vec![meta("name", "description", &self.description)];
@@ -313,6 +327,10 @@ impl SeoHead {
             out.push(meta("property", "og:image", v));
             if let Some(alt) = &self.image_alt {
                 out.push(meta("property", "og:image:alt", alt));
+            }
+            if let Some((w, h)) = self.image_size {
+                out.push(meta("property", "og:image:width", &w.to_string()));
+                out.push(meta("property", "og:image:height", &h.to_string()));
             }
         }
         let card = match self.twitter_card {
@@ -805,6 +823,97 @@ mod tests {
         assert!(!h.contains("42"));
         let h = html(&base().twitter_site("@a").twitter_site("@b"));
         assert!(h.contains("@b") && !h.contains("@a"));
+    }
+
+    #[test]
+    fn image_size_follows_image_alt() {
+        let m = metas(&with_image().image_alt("A").image_size(1200, 630));
+        let i = m.iter().position(|t| t.contains("og:image:alt")).unwrap();
+        assert_eq!(
+            m[i + 1],
+            r#"<meta property="og:image:width" content="1200">"#
+        );
+        assert_eq!(
+            m[i + 2],
+            r#"<meta property="og:image:height" content="630">"#
+        );
+    }
+
+    #[test]
+    fn image_size_follows_image_without_alt() {
+        let m = metas(&with_image().image_size(1200, 630));
+        let i = m.iter().position(|t| t.contains(r#""og:image""#)).unwrap();
+        assert_eq!(
+            m[i + 1],
+            r#"<meta property="og:image:width" content="1200">"#
+        );
+        assert_eq!(
+            m[i + 2],
+            r#"<meta property="og:image:height" content="630">"#
+        );
+    }
+
+    #[test]
+    fn image_size_absent_by_default() {
+        let h = html(&with_image().image_alt("A"));
+        assert!(!h.contains("og:image:width") && !h.contains("og:image:height"));
+    }
+
+    #[test]
+    fn image_size_without_image_emits_nothing() {
+        let h = html(&base().image_size(1, 2));
+        assert!(!h.contains("og:image"));
+    }
+
+    #[test]
+    fn image_size_setter_order_relative_to_image_does_not_matter() {
+        let a = base()
+            .image_size(1, 2)
+            .image("https://e.com/i.png")
+            .unwrap();
+        assert_eq!(
+            a,
+            base()
+                .image("https://e.com/i.png")
+                .unwrap()
+                .image_size(1, 2)
+        );
+        let h = html(&a);
+        assert!(h.contains(r#"og:image:width" content="1""#));
+        assert!(h.contains(r#"og:image:height" content="2""#));
+    }
+
+    #[test]
+    fn image_size_last_call_wins_and_accepts_boundaries() {
+        let h = html(&with_image().image_size(1, 2).image_size(0, u32::MAX));
+        assert!(h.contains(r#"og:image:width" content="0""#));
+        assert!(h.contains(r#"og:image:height" content="4294967295""#));
+        assert!(!h.contains(r#"content="2""#));
+    }
+
+    #[test]
+    fn image_size_is_emitted_when_twitter_off() {
+        let h = html(
+            &with_image()
+                .twitter_card(TwitterCard::Off)
+                .image_size(1200, 630),
+        );
+        assert!(h.contains(r#"og:image:width" content="1200""#));
+        assert!(h.contains(r#"og:image:height" content="630""#));
+        assert!(!h.contains("twitter:"));
+    }
+
+    #[test]
+    fn image_size_does_not_change_twitter_tags() {
+        let tw = |s: &SeoHead| -> Vec<String> {
+            metas(s)
+                .into_iter()
+                .filter(|t| t.contains("twitter:"))
+                .collect()
+        };
+        let plain = with_image().image_alt("A");
+        assert!(!tw(&plain).is_empty());
+        assert_eq!(tw(&plain), tw(&plain.clone().image_size(1200, 630)));
     }
 
     #[test]
