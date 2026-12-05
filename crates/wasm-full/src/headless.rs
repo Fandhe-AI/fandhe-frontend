@@ -362,8 +362,8 @@ const MAPPING_TABLE: &[MappingRow] = &[
     },
     // Calendar（イシュー #1074）: prev-trigger/next-trigger は月移動
     // （`CalendarAction::PrevMonth`/`NextMonth`）。`crate::keynav` の
-    // PageUp/PageDown が合成する `HtmlElement::click()`（モジュール doc
-    // §Calendar 参照）はこの 2 行を経由して初めて dispatch へ到達する。
+    // PageUp/PageDown が合成する `HtmlElement::click()`（同モジュール doc
+    // 「Calendar のキーボード仕様」節参照）はこの 2 行を経由して初めて dispatch へ到達する。
     MappingRow {
         scope: "calendar",
         part: "prev-trigger",

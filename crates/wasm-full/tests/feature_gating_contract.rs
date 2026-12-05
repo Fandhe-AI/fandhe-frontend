@@ -14,7 +14,7 @@
 //!    `action_from_parts_scoped`（`headless.rs`）の祖先探索が「(scope,
 //!    part) が既知の操作対象境界か」の情報を失い、feature 無効時に
 //!    無関係な別 scope へ誤 dispatch する fail-open を生むため（詳細は
-//!    `docs/design/wasm-full-architecture.md` §34.7 参照）。
+//!    `docs/design/wasm-full-architecture.md` §35.7 参照）。
 //! 2. `keynav.rs` の `match scope { ... }` ブロック内の各 `"Y" => ...` arm
 //!    は、直前の非コメント・非空行が期待 feature（`radio` → `radio-group`、
 //!    `navigation-menu-trigger`/`navigation-menu-link` → `navigation-menu`、
@@ -92,7 +92,7 @@ fn headless_mapping_table_rows_carry_their_scope_feature_enabled_field() {
     // 無効時に失わせ、無効化した scope の祖先にある無関係な別 scope へ
     // 誤 dispatch する fail-open を生むため（詳細は `src/headless.rs`
     // モジュール doc §scope feature、`docs/design/wasm-full-architecture.md`
-    // §34.7 参照）。現行方式は行を常に残したまま `enabled: bool` フィールド
+    // §35.7 参照）。現行方式は行を常に残したまま `enabled: bool` フィールド
     // （`cfg!(feature = "X")` で評価）を持たせるため、本テストは各行の
     // `MappingRow {` 直後に `enabled: cfg!(feature = "X"),` が存在する
     // ことを検証する（cfg 属性自体はもう存在しないため確認しない）。

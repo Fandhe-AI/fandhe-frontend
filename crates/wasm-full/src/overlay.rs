@@ -68,8 +68,8 @@
 //!   Escape は no-op」既定と同じ fail-closed 経路）。
 //!
 //! Menubar 側の keynav Escape は「highlight の後始末のみ、閉鎖は overlay
-//! の責務」と明記されており（`crate::keynav` モジュール doc §Menubar「既知の
-//! ギャップ」節）、本モジュールの閉鎖と競合しない。
+//! の責務」と明記されており（`crate::keynav` モジュール doc「Menubar のキーボード仕様」
+//! 配下の「既知のギャップ」節）、本モジュールの閉鎖と競合しない。
 //!
 //! ## `ActionBar` の配線（イシュー #1647）
 //!

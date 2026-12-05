@@ -111,8 +111,8 @@ fn dispatch(target: &Element, kind: &str) {
 /// 単一の Tooltip（root/trigger/positioner/content）を `container` 配下へ
 /// 展開し、`(root, trigger, content)` を返す。`open_delay_ms`/`close_delay_ms`/
 /// `interactive` は root の `data-*` 属性へ付与する
-/// （呼び出し側 `attrs` 経由のオプトイン方式、`tooltip.rs` モジュール冒頭
-/// doc §契約参照）。
+/// （呼び出し側 `attrs` 経由のオプトイン方式、`tooltip.rs` モジュール doc
+/// 「他モジュール・他クレートとの契約」節参照）。
 fn mount_tooltip(
     document: &Document,
     container: &Element,
