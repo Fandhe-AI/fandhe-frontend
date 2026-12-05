@@ -842,7 +842,7 @@ mod tests {
     #[test]
     fn ssr_and_hydration_round_trip_via_headless_editable_state_machine() {
         // `Editable` は本モジュールから再エクスポートしない（本モジュール
-        // 冒頭の rustdoc「`Editable` 型を再エクスポートしない理由」参照）
+        // 冒頭の rustdoc「選択的 re-export」節参照）
         // ため、headless-ui から直接 import して state machine 契約のみ
         // 検証する。
         use fandhe_frontend_headless_ui::editable::Editable;

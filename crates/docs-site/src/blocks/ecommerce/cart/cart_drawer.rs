@@ -50,11 +50,13 @@
 //!
 //! # 3 段固定レイアウトを block 側 div で組む理由
 //!
-//! `drawer` の anatomy に header/body/footer パートは無い（`crates/pre-styled-ui/
-//! src/drawer.rs` rustdoc「本イシューのスコープ外」節）。`content` を `display:
-//! flex; flex-direction: column` にし、ヘッダー・フッター相当の素の `div`
-//! （`flex: none`）と本文スクロール領域の `div`（`flex: 1 1 auto; min-height: 0;
-//! overflow-y: auto`）を block 側で組む。headless/pre-styled の anatomy は変えない。
+//! `drawer` には pre-styled-only の `header`/`body`/`footer` パートがある
+//! （`crates/pre-styled-ui/src/drawer.rs` rustdoc「pre-styled-only `body` / `footer`
+//! パート」節・「pre-styled-only `header` パート」節）が、本 block は使わず
+//! block 側の素の `div` で組む。`content` を `display: flex;
+//! flex-direction: column` にし、ヘッダー・フッター相当の `div`（`flex: none`）と
+//! 本文スクロール領域の `div`（`flex: 1 1 auto; min-height: 0; overflow-y: auto`）
+//! を並べる。headless/pre-styled の anatomy は変えない。
 //!
 //! # 狭幅でのコンテナクエリ
 //!
