@@ -19,7 +19,7 @@
 //! `[data-variant]` 条件の CSS を用いて行う契約とし、本モジュールは線要素
 //! （`hr` / `role="separator"`）を一切出力しない。[`root`] は `div` の
 //! 単純なコンテナ、[`icon`]/[`content`] は `span` の単純なスロットに限定
-//! する（`.claude/rules/coding-rust.md` §3.25 規則 1 の装飾非内包の帰結。
+//! する（`docs/policy/intentional-non-adoption.md` §3.25 規則 2 の装飾非内包の帰結。
 //! 区切り線を `root` へ内包すると、Primitives showcase（headless 関数
 //! のみで供給、デモ執筆規約 1「対象部品の `data-scope` を最外殻」）へ
 //! 別 scope の装飾が混入してしまう）。
@@ -63,7 +63,7 @@
 //!   スピナーを付ける
 //!   shadcn の案内は、呼び出し側が `attrs` で `("role", "status")` を渡す
 //!   運用とする（「応答待ちの判定」はアプリケーションロジック、
-//!   `.claude/rules/coding-rust.md` §3.25 規則 1）。`role` は予約キーに
+//!   `docs/policy/intentional-non-adoption.md` §3.25 規則 1）。`role` は予約キーに
 //!   しない。
 //! - [`content`] は固定属性を持たない素の `span`。
 //!
@@ -72,7 +72,7 @@
 //! shadcn/ui `Marker` の polymorphic root（`render`/`asChild`）・
 //! `shimmer` ユーティリティ・`Spinner` 連携は不採用とする（装飾・
 //! アニメーションは headless へ持ち込まない、
-//! `.claude/rules/coding-rust.md` §3.25 規則 2）。`a`/`button` として
+//! `docs/policy/intentional-non-adoption.md` §3.25 規則 2）。`a`/`button` として
 //! 描く要件はない。
 //!
 //! # 呼び出し文脈

@@ -10,7 +10,7 @@
 //! 「out-of-scope」節が明記するとおり本クレート（wasm 層）の責務であり、
 //! 本モジュールがその配線を実装する。
 //!
-//! # 責務境界（`.claude/rules/coding-rust.md` §UI 部品の責務境界、規則 1）
+//! # 責務境界（`docs/policy/intentional-non-adoption.md` §3.25 規則 1）
 //!
 //! 回答値の保持・検証（必須判定）・送信・分岐（次にどの質問へ進むか）は
 //! アプリケーション責務であり、本モジュールは持たない。`data-answered`/

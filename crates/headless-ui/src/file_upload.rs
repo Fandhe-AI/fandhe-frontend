@@ -644,7 +644,7 @@ pub fn clear_trigger<'a>(
 /// であり、ネイティブ `required` を付けると受理済みファイルが存在しても
 /// ネイティブフォーム送信が constraint validation により常にブロックされて
 /// しまう。UI コンポーネント層はバリデーション・送信処理を内包しない
-/// （`.claude/rules/coding-rust.md` §UI 部品の責務境界）ため、要求有無を
+/// （`.claude/rules/coding-rust.md`「UI 部品の責務境界」）ため、要求有無を
 /// `aria-required`/`data-required` で提示するに留め、実際の必須検証は
 /// [`FileUpload::accepted`] を読んだ呼び出し側アプリケーションコードに委ねる。
 #[must_use]

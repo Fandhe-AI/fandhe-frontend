@@ -244,7 +244,7 @@ impl std::error::Error for RadialChartError {}
 /// 補足ラベル）。
 ///
 /// 呼び出し側が渡す文字列をそのまま描画する（合計・整形は行わない、
-/// `.claude/rules/coding-rust.md`「UI 部品の責務境界」§3.25 の一般化）。
+/// `docs/policy/intentional-non-adoption.md` §3.25 規則 1（§3.23 の判断の一般化））。
 #[derive(Debug, Clone, Copy)]
 pub struct RadialCenterText<'a> {
     /// 中央に大きく表示する値（例: `"1,260"`）。

@@ -3201,8 +3201,8 @@ where
     /// 認識しない場合でも他配線（DOM 書き戻し）は独立して成立する
     /// （`Self::wire_message_scroller` と同じ橋渡し方針）。行の実際の
     /// 並べ替え・絞り込み・ページ取得・選択集合の保持はアプリ責務であり
-    /// 本メソッドは持たない（`.claude/rules/coding-rust.md` §UI 部品の
-    /// 責務境界 規則 1）。
+    /// 本メソッドは持たない（`docs/policy/intentional-non-adoption.md` §3.25
+    /// 規則 1）。
     ///
     /// # Errors
     ///

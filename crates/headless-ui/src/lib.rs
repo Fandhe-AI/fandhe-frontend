@@ -660,7 +660,7 @@
 //!   （[`fieldset`](mod@fieldset) と同じく状態機械を持たない）。`role="group"` へ
 //!   `aria-orientation` は付与せず `data-orientation` のみで向きを表現し、
 //!   先頭/末尾ボタンの角丸連結は CSS（`:first-child`/`:last-child`）に
-//!   委ねる（`.claude/rules/coding-rust.md` §3.25 の責務境界）。ネスト
+//!   委ねる（`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。ネスト
 //!   （グループ内グループ）を許容する。
 //! - [`item`](mod@item): Root / Media / Content / Title / Description / Actions /
 //!   Header / Footer / Group / Separator の 10 anatomy パーツ
@@ -707,7 +707,7 @@
 //!   JumpToLatest / LoadMore の 6 anatomy パーツ（shadcn/ui `Message Scroller` 相当）。会話ログの
 //!   スクロールコンテナを表現し、[`message`](mod@message) と同じく状態機械を持た
 //!   ない静的部品。最下部追従・新着検知・スクロール位置の計測・復元は
-//!   一切内包しない（`.claude/rules/coding-rust.md` §3.25 規則 2、
+//!   一切内包しない（`docs/policy/intentional-non-adoption.md` §3.25 規則 2、
 //!   `fandhe-frontend-wasm-full` 側の配線は #2122）。[`message_scroller::root`]
 //!   は `data-stuck`（`bottom`/`free`）・`data-has-new`（存在属性）を、
 //!   [`message_scroller::viewport`] は [`scroll_area`](mod@scroll_area) と同じ
@@ -788,7 +788,7 @@
 //!   （`active`/`completed`/`upcoming`）を持つ（[`questionnaire`](mod@questionnaire)
 //!   モジュール doc参照）。回答値の保持・検証・分岐・送信は
 //!   アプリケーション責務であり本クレートへ持ち込まない
-//!   （`.claude/rules/coding-rust.md` §UI 部品の責務境界 規則 1）。
+//!   （`docs/policy/intentional-non-adoption.md` §3.25 規則 1）。
 //!   選択肢は [`radio_group`](mod@radio_group)/[`checkbox_group`](mod@checkbox_group)、自由記述は
 //!   [`crate::field::textarea`] を options/freeform スロットへ入れ子に
 //!   する契約とする。`fandhe-frontend-wasm-full` への配線・
@@ -807,8 +807,8 @@
 //!   `data-sort` の値域（none/ascending/descending/other）は
 //!   [`data_table::SortDirection`] が一元管理する。並べ替え・フィルタ・
 //!   ページング処理・行選択集合の保持はアプリケーション責務であり本
-//!   クレートへ持ち込まない（`.claude/rules/coding-rust.md` §UI 部品の
-//!   責務境界 規則 1）。`fandhe-frontend-wasm-full` への配線・
+//!   クレートへ持ち込まない（`docs/policy/intentional-non-adoption.md`
+//!   §3.25 規則 1）。`fandhe-frontend-wasm-full` への配線・
 //!   `fandhe-frontend-pre-styled-ui` の recipe/Themes ページはそれぞれ
 //!   後続イシュー #2126/#2127 のスコープ（[`data_table`](mod@data_table) モジュール
 //!   doc「out-of-scope」参照）。

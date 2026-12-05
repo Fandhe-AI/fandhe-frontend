@@ -14,7 +14,7 @@
 //! 3. 桁幅ジッタを抑える最小限の CSS（[`STAT_MOTION_CSS`]）
 //!
 //! 数値整形（桁区切り・単位・通貨）は本モジュールの責務外
-//! （`.claude/rules/coding-rust.md` UI 部品の責務境界、§3.23 の一般化）。
+//! （`docs/policy/intentional-non-adoption.md` §3.25 規則 1。§3.23 の判断の一般化）。
 //! 著者は整形済みの最終値を `count_up_value_text` の子テキストへ渡すだけ
 //! でよく、書式の保存・数値部分の補間は
 //! `fandhe-frontend-animation::count_up::NumberText` が担う。
