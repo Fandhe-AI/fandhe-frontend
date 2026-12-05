@@ -4017,8 +4017,9 @@ jobs:
         # 4 クレート分の版ずれが実際に発生）。検査と是正手順は
         # `tools/ci/check-bench-locks.sh` を正とする（`cargo metadata
         # --locked` は Cargo.lock を書き換えずに版ずれだけを検知する）。
-        # `if: always()`: 直前の check-dep-versions とは独立したゲート。
-        if: always()
+        # `!cancelled()`: 直前の check-dep-versions が失敗しても実行する独立した
+        # ゲート（`always()` と違い、run のキャンセル時には走らせない）。
+        if: ${{ !cancelled() }}
         run: bash tools/ci/check-bench-locks.sh
 
       - name: Run xtask check-ruleset-sync
