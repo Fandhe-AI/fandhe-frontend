@@ -96,7 +96,7 @@ pub struct AffectedFile {
 ///
 /// フィールド構成は PoC-7 の `cmd_impact` 戻り値（JSON キー）と互換を保ち、
 /// 製品固有の判断（多重定義の扱い）を `ambiguous` として追加する
-/// （`docs/design/impact-analysis-design.md` §3.3・§6.4 の対応表を参照）。
+/// （`docs/design/impact-analysis-design.md` §3.2 の表・§3.5 の JSON スキーマを参照）。
 /// JSON へのシリアライズは #136 が `json_out.rs` の方針
 /// （`escape_str` を通す・値をそのまま埋め込まない）に従って実装する。
 #[derive(Debug, Clone, PartialEq, Eq)]
