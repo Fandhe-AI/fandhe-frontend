@@ -85,7 +85,7 @@
 //!
 //! headless [`fandhe_frontend_headless_ui::data_table::DataTable::root`]
 //! と同じ理由（`empty-state`/`skeleton` の本体は [`crate::empty_state`]/
-//! [`crate::skeleton`] が担う。本モジュールは `root` の `data-empty`/
+//! [`crate::skeleton`](mod@crate::skeleton) が担う。本モジュールは `root` の `data-empty`/
 //! `data-loading`（+ `aria-busy="true"`）という表示状態のみを持つ）。
 //!
 //! # セキュリティ不変条件
@@ -93,12 +93,12 @@
 //! - 属性名（`data-*`/`aria-*`/`scope`/`type`）はすべて `&'static str`
 //!   リテラルで固定しており、動的値が属性名スロットへ混入する経路はない。
 //! - 動的値（列 id・attrs・children テキスト）は
-//!   [`fandhe_frontend_core::render`] の既定エスケープを必ず経由する。
+//!   [`fandhe_frontend_core::render`](crate::fandhe_frontend_core::render) の既定エスケープを必ず経由する。
 //!   `raw_html()` は使用せず、HTML 文字列を直接組み立てない。
 //! - raw CSS 追記は [`crate::css::serialize_rule`]（宣言の fail-closed
 //!   検証あり）経由のみで、`content` 値は静的リテラルであり利用者入力を
 //!   一切含まない。
-//! - 各パーツで呼び出し側 `class` を [`drop_class_attr`] により除去する
+//! - 各パーツで呼び出し側 `class` を `drop_class_attr` により除去する
 //!   （見た目クラスのなりすまし防止、A05 対策）。
 //!
 //! # out-of-scope（イシュー #2127）
@@ -293,7 +293,7 @@ pub fn stylesheet() -> String {
 }
 
 /// styled `root` パーツを組み立てる。見た目クラスは付与せず、呼び出し側
-/// `class` を [`drop_class_attr`] で除去してから
+/// `class` を `drop_class_attr` で除去してから
 /// [`fandhe_frontend_headless_ui::data_table::DataTable::root`] へそのまま
 /// 委譲する。
 #[must_use]

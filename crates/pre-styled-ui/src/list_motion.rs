@@ -44,7 +44,7 @@
 //!
 //! # `prefers-reduced-motion: reduce`
 //!
-//! [`ENTER_CSS`]/[`EXIT_CSS`] はいずれも `--fandhe-motion-duration-*`
+//! [`enter_css`]/[`exit_css`] はいずれも `--fandhe-motion-duration-*`
 //! トークン経由の `animation-duration`/`animation-delay` のみを使うため、
 //! [`crate::theme::Theme::to_css`] が一括生成する reduced-motion ブロック
 //! （`duration-*` トークンを `0ms` へ上書き）の対象に自然に含まれる

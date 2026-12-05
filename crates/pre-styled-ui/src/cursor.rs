@@ -21,7 +21,7 @@
 //! [`crate::theme::Theme::to_css`] 本体は変更せず、`to_css()` の出力へ
 //! [`CURSOR_CSS`] を追記する opt-in メソッド
 //! [`crate::theme::Theme::to_css_with_cursor`] を別 impl ブロックで足す
-//! （[`crate::border_beam::Theme::to_css_with_border_beam`] と同型）。
+//! （[`crate::theme::Theme::to_css_with_border_beam`] と同型）。
 //!
 //! # styled 部品の公開 CSS 関数を持たない
 //!
@@ -95,7 +95,7 @@ pub const CURSOR_Y_PROPERTY: &str = "--fandhe-motion-cursor-y";
 /// `attr()` で描画する、[`CURSOR_CSS`] 参照）。
 ///
 /// 呼び出し側の `attrs` に `class` を含めても無視される
-/// （[`crate::class_attr::drop_class_attr`]、既存 styled 部品と同じ契約）。
+/// （`crate::class_attr::drop_class_attr`、既存 styled 部品と同じ契約）。
 ///
 /// # Examples
 ///
@@ -191,7 +191,7 @@ pub const CURSOR_CSS: &str = concat!(
 /// opt-in API。[`crate::theme::Theme::to_css`] 本体は
 /// 変更せず、その出力へ [`CURSOR_CSS`] を追記するだけの別 impl ブロック
 /// として追加する（モジュール doc「`motion` feature 配下に置く理由」節の
-/// 契約。[`crate::border_beam::Theme::to_css_with_border_beam`] と同型）。
+/// 契約。[`crate::theme::Theme::to_css_with_border_beam`] と同型）。
 impl crate::theme::Theme {
     /// [`crate::theme::Theme::to_css`] の出力に cursor 装飾 CSS
     /// （[`CURSOR_CSS`]）を追記して返す。

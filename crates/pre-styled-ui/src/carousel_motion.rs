@@ -21,7 +21,7 @@
 //!
 //! [`crate::button_motion`] モジュール doc「`to_css()` 本体を変更しない
 //! 理由」節と同じ契約: 既存 [`crate::carousel`] の `recipe()`/`stylesheet()`
-//! 本体は一切変更せず、[`Theme::to_css_with_carousel_coverflow`] を別 impl
+//! 本体は一切変更せず、[`Theme::to_css_with_carousel_coverflow`](crate::theme::Theme::to_css_with_carousel_coverflow) を別 impl
 //! ブロックとして追加し [`carousel_motion_css()`] を追記するだけの opt-in
 //! メソッドにする（pure append）。
 //!
@@ -212,7 +212,7 @@ pub const CAROUSEL_SPRING_SNAP_CSS: &str = concat!(
 );
 
 /// [`CAROUSEL_COVERFLOW_CSS`] と [`CAROUSEL_SPRING_SNAP_CSS`] を連結した
-/// もの（[`Theme::to_css_with_carousel_coverflow`] が追記する CSS 全体）。
+/// もの（[`Theme::to_css_with_carousel_coverflow`](crate::theme::Theme::to_css_with_carousel_coverflow) が追記する CSS 全体）。
 #[must_use]
 pub fn carousel_motion_css() -> String {
     let mut out =

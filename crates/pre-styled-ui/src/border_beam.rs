@@ -4,7 +4,7 @@
 //! Issue #2531 本文参照）が動機だが、[`crate`] は**単体コンポーネントとして実装しない**。
 //! card / pricing 等の既存要素へ任意に付与できる opt-in 装飾として、[`BORDER_BEAM_CLASS`]（class 付与のみで完結）と [`BORDER_BEAM_CSS`]（周回する
 //! 光の CSS のみの演出）を提供する。部品 anatomy には一切触れない（例えば
-//! [`crate::card::root`] は呼び出し側の `class` 属性を [`crate::class_attr::drop_class_attr`]
+//! [`crate::card::root`] は呼び出し側の `class` 属性を `crate::class_attr::drop_class_attr`
 //! で破棄するため、border-beam は card 自体を改造せず外側を素の
 //! `<div class="fd-border-beam">` でラップして適用する。呼び出し例は
 //! [`BORDER_BEAM_CLASS`] の doc 参照）。
@@ -17,7 +17,7 @@
 //! [`crate::theme::Theme::to_css`] 本体は変更しない（走査ループへ本モジュール由来の分岐を
 //! 追加しない）。代わりに [`crate::theme::Theme::to_css_with_border_beam`] を「別 impl
 //! ブロック」として持ち、`to_css()` の出力へ静的 CSS を追記するだけの opt-in メソッドに
-//! する（[`crate::motion::Theme::to_css_with_keyframes`] と同型のパターン）。
+//! する（[`crate::theme::Theme::to_css_with_keyframes`] と同型のパターン）。
 //!
 //! # 技術選定: `@property` を使わない理由（意図的に合わせなかった点）
 //!
@@ -161,7 +161,7 @@ pub const BORDER_BEAM_CSS: &str = concat!(
 /// opt-in API（イシュー #2531）。[`crate::theme::Theme::to_css`] 本体は
 /// 変更せず、その出力へ [`BORDER_BEAM_CSS`] を追記するだけの別 impl
 /// ブロックとして追加する（モジュール doc「`motion` feature 配下に置く
-/// 理由」節の契約。[`crate::motion::Theme::to_css_with_keyframes`] と
+/// 理由」節の契約。[`crate::theme::Theme::to_css_with_keyframes`] と
 /// 同型）。
 impl crate::theme::Theme {
     /// [`crate::theme::Theme::to_css`] の出力に border-beam 装飾 CSS
