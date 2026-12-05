@@ -18,7 +18,7 @@
 //!
 //! # ゴーストがフレームワーク配線から見えないようにする理由
 //!
-//! [`play_exit_after`] は挿入したゴーストから `data-key`（keyed list の
+//! `play_exit_after` は挿入したゴーストから `data-key`（keyed list の
 //! 差分アルゴリズムが読む識別子）・`data-bind-*`（束縛点）・`data-action`
 //! （イベント委譲）を [`strip_selector`] で剥がす。これにより:
 //!
@@ -43,7 +43,7 @@ use fandhe_frontend_animation::presence::RowSnapshot;
 #[cfg(target_arch = "wasm32")]
 use web_sys::Element;
 
-/// keyed list の親要素に付け、[`capture_before`]/[`play_exit_after`] に
+/// keyed list の親要素に付け、`capture_before`/`play_exit_after` に
 /// よる削除行の退場アニメーション対象であることを明示するオプトイン
 /// 属性名。値は不問（存在のみを見る）。
 pub const PRESENCE_AUTO_ATTR: &str = "data-fandhe-presence-auto";

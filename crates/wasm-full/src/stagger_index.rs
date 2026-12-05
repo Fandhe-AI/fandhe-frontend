@@ -20,7 +20,7 @@
 //!
 //! # 対象リストの明示的オプトイン
 //!
-//! 上記の責務境界を DOM 上でも守るため、[`wiring::sync_stagger_index`] は
+//! 上記の責務境界を DOM 上でも守るため、`wiring::sync_stagger_index` は
 //! [`STAGGER_AUTO_FIRST_ATTR`] を持つ keyed list にのみ適用する。この属性
 //! を持たないリスト（`Center`/`Last` 起点をアプリ側が計算して
 //! `stagger_index_style` を直接書いているリスト）は、キー無関係の
@@ -50,7 +50,7 @@
 /// `crates/pre-styled-ui/tests/stagger_index_var_drift.rs`）。
 pub const STAGGER_INDEX_VAR: &str = "--fandhe-motion-stagger-index";
 
-/// keyed list の親要素に付け、[`wiring::sync_stagger_index`] による
+/// keyed list の親要素に付け、`wiring::sync_stagger_index` による
 /// `First` 起点（DOM 順位置）自動同期の対象であることを明示する
 /// オプトイン属性名。
 ///

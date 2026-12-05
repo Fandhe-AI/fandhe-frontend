@@ -256,10 +256,10 @@
 //! （上記対応表には含めない）。
 //!
 //! [`view_transition`] モジュールも `position`/`stagger` と
-//! 同型の別枠 feature を持つ。[`Runtime::apply_with_view_transition`]
+//! 同型の別枠 feature を持つ。`Runtime::apply_with_view_transition`
 //! （任意の状態更新を `document.startViewTransition()` でラップする新規公開
 //! API）のみを feature `"view-transitions"`（既定 on）でゲートし、
-//! `view_transition` モジュール自体・[`view_transition::with_view_transition`]
+//! `view_transition` モジュール自体・`view_transition::with_view_transition`
 //! （[`nav`] モジュールの router 経由 View Transitions が
 //! 使う共有実装）はゲート対象外のまま維持する。`nav.rs` 側の呼び出しは
 //! feature に関わらず無条件で動作し続ける（新規公開 API と既存配線の
@@ -270,7 +270,7 @@
 //! [`view_transition_name`] モジュールも別枠 feature
 //! `"view-transition-name"`（既定 on）を持つが、`position`/`stagger` とは
 //! ゲート対象が異なる: `Runtime` 内部の呼び出し箇所ではなく、
-//! [`view_transition_name::set_view_transition_name`]（`Runtime` を経由
+//! `view_transition_name::set_view_transition_name`（`Runtime` を経由
 //! しないアプリ直接利用 API）自体の存在をゲートする（`entry` モジュール
 //! と同型のパターン）。keyed list の `Insert`/`Move`/`Remove` に伴う
 //! 自動書き戻しは持たない（値が呼び出し側の業務キー由来で DOM 順位置と
@@ -557,7 +557,7 @@ pub fn dispatch_and_render_headless<C: Component>(
     component.view()
 }
 
-/// [`Runtime::dispatch_action`] の結果。DOM 非依存のため
+/// `Runtime::dispatch_action` の結果。DOM 非依存のため
 /// native からも参照できる（ゲートしない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchOutcome {

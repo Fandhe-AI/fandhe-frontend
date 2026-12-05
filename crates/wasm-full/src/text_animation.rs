@@ -38,7 +38,7 @@
 //!
 //! # `AnimationLoop` の所有権（A08 対策）
 //!
-//! 各要素の `play_typewriter`/`play_scramble` が返す [`AnimationLoop`] は、
+//! 各要素の `play_typewriter`/`play_scramble` が返す `AnimationLoop` は、
 //! マウント/ハイドレートの呼び出しフレームの外側（次フレーム以降）で
 //! 自然完了する（`step` が `false` を返して次フレーム予約を止めるのみで
 //! 自身は生存し続ける）。呼び出し元は `Rc<RefCell<Vec<AnimationLoop>>>` に

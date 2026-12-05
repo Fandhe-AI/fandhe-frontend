@@ -3,7 +3,7 @@
 //! [`nav`](crate::nav) モジュールがイシュー #404 で router 遷移専用に導入した
 //! `with_view_transition` を、本モジュールへ切り出して
 //! `Runtime::apply_with_view_transition`（任意の状態更新から呼べる新規公開
-//! API）と共有する。本モジュール自体・[`with_view_transition`] は feature
+//! API）と共有する。本モジュール自体・`with_view_transition` は feature
 //! ゲートを持たない（`nav.rs` 側の router 経由呼び出しが feature の有無に
 //! 関わらず無条件で動作し続けるという受け入れ条件のため。feature
 //! `"view-transitions"` でゲートされるのは呼び出し元の

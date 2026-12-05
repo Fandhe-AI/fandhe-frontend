@@ -25,7 +25,7 @@
 //!   [`sort_direction_from_attr`]・[`resolve_sort_state`]・
 //!   [`trigger_kind`]・[`page_transition`]・payload の
 //!   `encode_*`/`decode_*` 関数群。
-//! - 配線層（[`wiring::wire_data_table_events`]）のみ
+//! - 配線層（`wiring::wire_data_table_events`）のみ
 //!   `#[cfg(target_arch = "wasm32")]` でゲートする。
 //!
 //! # `headless::MAPPING_TABLE` へ登録しない理由
@@ -45,7 +45,7 @@
 //!
 //! # 搭載判定ゲート・遅延配線の非対応
 //!
-//! [`wiring::wire_data_table_events`] は `root` 配下（`root` 自身を含む）
+//! `wiring::wire_data_table_events` は `root` 配下（`root` 自身を含む）
 //! に `[data-scope="data-table"][data-part="root"]` が 1 件も無ければ
 //! リスナーを 1 つも登録せず `Ok(())` を返す（非搭載アプリへの副作用なし
 //! 契約、`message_scroller`/`sidebar` と同型）。マウント後に動的挿入
@@ -119,7 +119,7 @@ pub const MENU_CHECKBOX_ITEM_PART: &str = "checkbox-item";
 /// `checkbox-item`（例: 通知方法選択メニュー）が同居し、その
 /// `data-value` が偶然列 id と一致する場合でも、本マーカーの有無で
 /// 列表示切替トリガーであることを明示的に判別する（列の実在確認
-/// 〔[`wiring::column_header_exists`]〕だけでは無関係な
+/// 〔`wiring::column_header_exists`〕だけでは無関係な
 /// `checkbox-item` を誤って列表示切替として処理してしまうため、両者を
 /// 併用する）。
 pub const COLUMN_TOGGLE_MARKER: &str = "data-column-toggle";

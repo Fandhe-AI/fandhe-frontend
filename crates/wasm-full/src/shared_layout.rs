@@ -20,26 +20,26 @@
 //!
 //! # 呼び出しタイミング
 //!
-//! [`capture_before`] は構造変化が DOM へ適用される**前**、[`play_after`]
+//! `capture_before` は構造変化が DOM へ適用される**前**、`play_after`
 //! は適用された**後**に呼ぶ（`layout_flip::capture_before`/`play_after`
 //! と同じ契約）。`Runtime::apply_update_for_dirty`/`rerender`/
 //! `view_transition_swap` の該当箇所から呼ばれる。
 //!
 //! # ハンドル保持
 //!
-//! 再生中の [`fandhe_frontend_animation::flip::FlipAnimation`] は
-//! [`ACTIVE`]（`(root_id, id)` → ハンドル）で保持する。`insert` による
+//! 再生中の `fandhe_frontend_animation::flip::FlipAnimation` は
+//! `ACTIVE`（`(root_id, id)` → ハンドル）で保持する。`insert` による
 //! 置換で旧ハンドルが drop されれば、未収束時は [`fandhe_frontend_
 //! animation::flip::FlipAnimation`] の [`Drop`] が元のスタイルへ復元する
 //! （`layout_flip.rs` と同じ契約）。
 //!
 //! ## 収束後の自己回収
 //!
-//! [`ACTIVE`] の prune は [`capture_before`] からしか走らないが、
+//! `ACTIVE` の prune は `capture_before` からしか走らないが、
 //! `Runtime::apply_with_view_transition` の UA 委譲経路は
 //! `capture_before` を呼ばない。共有レイアウト遷移の再生後に VT 委譲
 //! 経路だけが続く構成では、収束済みハンドルが保持する切断済み要素への
-//! 強参照が回収されずに残る。そのため [`play_after_excluding`] は
+//! 強参照が回収されずに残る。そのため `play_after_excluding` は
 //! `insert` のたびに spring の `settle_duration`（+ 余裕）経過後に
 //! 同じ `token` のエントリだけを除去する `setTimeout` を仕掛ける
 //! （`layout_flip::schedule_cleanup` と同じ設計。復元の要否は
@@ -51,7 +51,7 @@
 //! 同じ id・同じ DOM 要素が旧要素・新要素の両方として残る更新（構造変化
 //! を伴わない更新、あるいは [`fandhe_frontend_animation::shared_layout::
 //! pair_by_id`] が `same_node` として除外する「id を維持したまま残る
-//! 要素」）では、[`play_after`]/[`play_after_excluding`] は当該 id の
+//! 要素」）では、`play_after`/`play_after_excluding` は当該 id の
 //! ハンドルを新規に `insert` しない。この場合、停止しなかった旧ハンドル
 //! は DOM 更新後も rAF ループで書き込みを続けてしまい、その間に構造変化
 //! コミット（`apply_dirty` 等）が同じ要素へ新しい `transform`/
@@ -59,8 +59,8 @@
 //! 次フレーム書き込みがそれを上書きし、収束時には `OriginalStyle::
 //! restore` が更新**前**の値を復元して更新後の状態を破壊してしまう。
 //!
-//! そのため呼び出し元は、[`capture_before`] で視覚矩形を捕捉した**後**・
-//! DOM 更新の**前**に [`stop_within`] を呼び、**この更新で書き換わる
+//! そのため呼び出し元は、`capture_before` で視覚矩形を捕捉した**後**・
+//! DOM 更新の**前**に `stop_within` を呼び、**この更新で書き換わる
 //! 範囲**（dirty field の keyed list 本体・束縛先要素。全再描画なら
 //! `root` 全体）の配下にある進行中ハンドルを停止・復元する。範囲を
 //! 限定するのは、無関係なテキスト/属性更新のたびに進行中の共有レイア
@@ -69,7 +69,7 @@
 //! のと同じ粒度）。`capture_before` 自体は全ルート横断で収束済み
 //! （`is_done()`）エントリを prune するだけで、進行中ハンドルには触れない。
 //!
-//! `root_id`（`u64`、[`wiring::root_scope_id`]）は `capture_before`/
+//! `root_id`（`u64`、`wiring::root_scope_id`）は `capture_before`/
 //! `play_after` に渡される `root`（`Runtime` のマウント先要素）の DOM
 //! 参照同一性から `js_sys::WeakMap` で発行する。`ACTIVE` はモジュール
 //! 単位のプロセス内唯一のマップであり、複数の `Runtime` ルートが同時に
@@ -82,7 +82,7 @@
 //! `root_id` も自然に回収対象になる）。
 
 /// 要素に付け、共有レイアウト遷移の対象であることを明示するオプトイン
-/// 属性名。値は id として [`ACTIVE`]/突合の `HashMap` キーに使う
+/// 属性名。値は id として `ACTIVE`/突合の `HashMap` キーに使う
 /// （`layout_flip::FLIP_AUTO_ATTR` と異なり値そのものを使う点に注意。
 /// CSS/セレクタへは混入しない、モジュール doc「対象要素の明示的
 /// オプトイン」参照）。

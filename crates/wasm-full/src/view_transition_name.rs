@@ -26,7 +26,7 @@
 //! `CSSStyleDeclaration::set_property` の第 2 引数へ渡す（`;`/`}` 等による
 //! 追加宣言の注入を許可リスト側で構造的に防ぐ）。
 
-/// [`set_view_transition_name`] が受理する識別子形式かどうかを判定する。
+/// `set_view_transition_name` が受理する識別子形式かどうかを判定する。
 ///
 /// `[a-z][a-z0-9-]*` の許可リストに加え、CSS 側で特別な意味を持つ予約語
 /// （`none`/CSS-wide keywords/`view-transition-name` 固有の予約値）を
