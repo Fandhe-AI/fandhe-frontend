@@ -163,14 +163,13 @@ const OUTER_RADIUS: f64 = 45.0;
 const LABEL_RADIUS_RATIO: f64 = 0.6;
 
 /// [`PieLabelPosition::Outside`] 使用時に縮小する外径の上限（引き出し線・
-/// ラベルを viewBox 内に収めるため。モジュール doc「幾何上の制約」節、
-/// イシュー #2084、shadcn `chart-pie-label` 突合）。ラベル文字列が短い場合
+/// ラベルを viewBox 内に収めるため。イシュー #2084、shadcn `chart-pie-label` 突合）。ラベル文字列が短い場合
 /// はこの値まで使う（[`crate::charts::pie::outside_label_effective_outer_radius`]
 /// 参照）。
 const OUTSIDE_LABEL_OUTER_RADIUS: f64 = 34.0;
 /// [`OUTSIDE_LABEL_OUTER_RADIUS`] 縮小の下限（退化防止。長いラベル文字列で
-/// クランプされた場合、テキストがはみ出しうる既知の限界はモジュール doc
-/// `outside_label_effective_outer_radius` rustdoc 参照）。
+/// クランプされた場合、テキストがはみ出しうる既知の限界は
+/// [`crate::charts::pie::outside_label_effective_outer_radius`] rustdoc 参照）。
 const MIN_OUTSIDE_LABEL_OUTER_RADIUS: f64 = 15.0;
 /// 外側ラベルの 1 文字あたり推定表示幅（`font-size: 5px` 相当、
 /// `bar_chart` モジュールの `AVG_LABEL_CHAR_WIDTH` と同じ等幅想定近似

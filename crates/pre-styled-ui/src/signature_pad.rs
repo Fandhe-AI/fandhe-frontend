@@ -239,8 +239,8 @@ fn recipe() -> SlotRecipe {
             vec![decl("touch-action", "auto"), decl("cursor", "default")],
         )
         // `data-readonly` 規則より後に登録する（同じ詳細度 `[data-*]`
-        // 同士のため、`state()` の「登録順」契約〔`crate::recipe` の
-        // `SlotRecipe::css` rustdoc の `LastChild` の出力順の説明と同型〕により後勝ちで
+        // 同士のため、`state()` の「登録順」契約〔`crate::recipe` モジュール doc
+        // 「順序規約（決定性の根拠）」〕により後勝ちで
         // 上書きさせる）。disabled かつ readonly の両方が真な control
         // （headless 側は独立した 2 属性として出しうる、
         // `crates/headless-ui/src/signature_pad.rs::control` 参照）で
@@ -436,7 +436,7 @@ mod tests {
     /// `data-readonly` 規則（`cursor: default`）ではなく `data-disabled`
     /// 規則（`cursor: not-allowed`）が最終的な表示カーソルとして勝つこと
     /// を検証する（date_input #1469 と同型の「登録順」契約、
-    /// `crate::recipe::SlotRecipe::css` rustdoc の `LastChild` の出力順の説明参照）。
+    /// `crate::recipe` モジュール doc「順序規約（決定性の根拠）」参照）。
     #[test]
     fn stylesheet_disabled_cursor_wins_over_readonly_cursor_when_both_present() {
         let css = stylesheet();
