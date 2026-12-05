@@ -188,7 +188,7 @@ pub struct FieldProps<'a> {
     /// パーツにネイティブ `readonly` 存在属性・`data-readonly` を付与する。
     /// ただし [`select`] は HTML 仕様上 `<select readonly>` が無効なため
     /// ネイティブ属性は出力しない（`data-readonly` は出力する。モジュール
-    /// doc 「select readonly 解消」節参照）。
+    /// doc「ids カスタマイズ / autoresize / select readonly 解消」節参照）。
     pub readonly: bool,
     /// `helper_text` パーツを併用するかどうか。`true` のとき
     /// `aria-describedby`（`invalid` なら error id を先頭に、続けて helper id

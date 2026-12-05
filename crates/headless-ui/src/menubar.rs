@@ -692,7 +692,8 @@ pub fn radio_item<'a>(
 pub enum MenubarAction {
     /// 次のトリガーへフォーカスを進める（末尾かつ `loop_focus` 無効なら
     /// no-op）。ある Menu が開いていれば、開く Menu も新しい `focused` へ
-    /// 追随する（モジュール doc「開いている Menu を跨いだ左右移動」参照）。
+    /// 追随する（モジュール doc
+    /// 「roving tabindex と『開いている Menu を跨いだ左右移動』」節参照）。
     Next,
     /// 前のトリガーへフォーカスを戻す（先頭かつ `loop_focus` 無効なら
     /// no-op）。[`Self::Next`] と同様に開いている Menu が追随する。

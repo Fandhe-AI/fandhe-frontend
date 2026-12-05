@@ -153,8 +153,7 @@ pub(crate) type FxBuildHasher = backend::FxBuildHasher;
 
 /// キー型を `&str` に限らない一般形。[`FxStrMap`]/[`FxStrSet`]
 /// （`keyed.rs` が実際に使う 64bit 一次ハッシュ間接テーブル）の内側実装
-/// として使われる（型 doc「内側 `HashMap<u64, ..>` のハッシャに追加防御が
-/// 不要な理由」節参照）。
+/// として使われる（`FxStrMap` の型 doc「設計上の前提」節参照）。
 pub(crate) type FxHashMap<K, V> = HashMap<K, V, FxBuildHasher>;
 
 /// 容量指定付きで空の [`FxHashMap`] を作る。

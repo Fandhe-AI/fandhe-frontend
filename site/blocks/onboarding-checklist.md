@@ -125,8 +125,8 @@ fn task_mark(index: usize, title: &'static str, complete: bool) -> Node {
 }
 
 /// 未完了タスクの説明 + 実行ボタン（`steps::content`。current
-/// のみ `open`、他は `hidden`。モジュール冒頭「先頭の未完了タスクだけ
-/// 展開」節参照）。実行ボタンの可視テキストは全タスク共通のため、
+/// のみ `open`、他は `hidden`。モジュール冒頭
+/// 「『先頭の未完了タスクだけ展開』を部品の意味論で表現」節参照）。実行ボタンの可視テキストは全タスク共通のため、
 /// `visually_hidden::root` でタスク名を不可視テキストとして補う。
 fn task_body(steps: &Steps, index: usize, title: &'static str, description: &'static str) -> Node {
     steps::content(

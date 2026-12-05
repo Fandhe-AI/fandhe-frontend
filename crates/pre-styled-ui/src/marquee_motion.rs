@@ -52,8 +52,8 @@ use crate::marquee::{marquee, MarqueeProps};
 
 /// opt-in（著者が SSR 出力に静的に付与）: JS 駆動（ticker）を有効化する
 /// マーカー（値なし存在属性）。`fandhe_frontend_wasm_full::ticker::
-/// TICKER_ATTR` と値が一致する必要がある（モジュール冒頭「他クレートとの
-/// 契約」節）。
+/// TICKER_ATTR` と値が一致する必要がある（モジュール冒頭
+/// 「`data-*` 属性・CSS カスタムプロパティの命名（他クレートとの契約）」節）。
 pub const TICKER_ATTR: &str = "data-fandhe-ticker";
 /// opt-in（任意）: 基準速度（px/s）を著者が上書きする属性。
 pub const TICKER_SPEED_ATTR: &str = "data-fandhe-ticker-speed";
@@ -174,7 +174,7 @@ pub fn ticker<'a>(
 ///    （JS が毎フレーム書き込む値で駆動する。縦方向は `translateY`）。
 /// 3. `@media (prefers-reduced-motion: reduce)`: 縦方向 content の
 ///    `@keyframes` を停止し、root の固定 `height` と両端フェードを解除する（`marquee.rs` の水平版縮退は既存のまま、
-///    モジュール doc「reduced-motion」節参照）。
+///    本モジュール doc「reduced-motion（WCAG 2.3.3）」節参照）。
 pub const MARQUEE_MOTION_CSS: &str = concat!(
     "\n[data-scope=\"marquee\"][data-part=\"root\"][data-axis=\"vertical\"] {\n",
     "  flex-direction: column;\n",
@@ -191,7 +191,8 @@ pub const MARQUEE_MOTION_CSS: &str = concat!(
     "  mask-image: linear-gradient(to bottom, transparent, black var(--fandhe-marquee-fade, 0px), black calc(100% - var(--fandhe-marquee-fade, 0px)), transparent);\n",
     "}\n",
     // `content` パーツは `[`ticker`]` から `data-axis` を受け取らない（root
-    // にのみ前置される、モジュール doc「他クレートとの契約」節）。よって
+    // にのみ前置される、モジュール doc
+    // 「`data-*` 属性・CSS カスタムプロパティの命名（他クレートとの契約）」節）。よって
     // `[data-part="content"][data-axis="vertical"]` の直接属性セレクタは
     // 生成 DOM と一致しないため、root 側の `data-axis` を起点にした
     // セレクタにする（下の `[data-fandhe-ticker-active]` ブロックと同型）。

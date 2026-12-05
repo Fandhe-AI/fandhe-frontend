@@ -192,8 +192,8 @@ impl CursorAnimator {
     /// 直接スナップする（[`CursorFollower::snap`]、doc コメント参照）。
     /// 以降の呼び出しは `reduced`（構築時に注入された
     /// `prefers-reduced-motion: reduce`）の場合は spring を経由せず
-    /// [`write_position`] で即時反映し（モジュール doc「フェイルセーフ
-    /// 方向」節）、それ以外は [`CursorFollower::retarget`] で目標を更新し、
+    /// [`write_position`] で即時反映し（モジュール doc
+    /// 「`prefers-reduced-motion: reduce` のフェイルセーフ方向」節）、それ以外は [`CursorFollower::retarget`] で目標を更新し、
     /// ループが未稼働（初回呼び出し、または前回の追従が収束してループが
     /// 自動停止した後）なら [`AnimationLoop`] を（再）起動する。
     /// `RafDriver::new()` が `None`（非ブラウザ環境）を返す場合は即時反映

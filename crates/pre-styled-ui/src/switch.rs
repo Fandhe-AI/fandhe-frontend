@@ -486,7 +486,7 @@ fn recipe() -> SlotRecipe {
         // thumb-size + 2 × padding`）を既に満たし、track-width は chakra の
         // xs/sm/md/lg（1.5/2/2.5/3rem）と一致済みのため据え置く（参考
         // スクショ比較で明確な乖離が見つからなかった、モジュール rustdoc
-        // 「イシュー #1509」節参照）。`--fandhe-switch-gap` は本イシューで
+        // 「`size` バリアントと `label` 配置の是正」節参照）。`--fandhe-switch-gap` は本イシューで
         // 新設した root 余白の size 連動 custom property で、checkbox と
         // 同じ spacing トークンを xs〜xl まで単調増加させる。
         .size_variants(
@@ -959,7 +959,7 @@ mod tests {
         // `@media (hover: hover)` 配下へ集約される 1 本のみの hover 規則。
         // `--fandhe-hover-bg` 経由の間接参照により unchecked/checked いずれの
         // 面色にも追従する（`checkbox`/`slider` と同型、モジュール
-        // rustdoc「イシュー #1508」節参照）。
+        // rustdoc「`control`/`thumb` の状態表現の是正」節参照）。
         let css = stylesheet();
         assert!(css.contains("@media (hover: hover) {"));
         assert!(css.contains(

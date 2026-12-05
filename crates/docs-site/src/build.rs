@@ -206,7 +206,7 @@ pub struct BuildReport {
     /// （メニュー集約ページ分、イシュー #3700）の恒等契約
     /// （`tests/site_build.rs`）・部品ページ件数固定を変えないための
     /// 意図的な分離であり、`crate::redirect` モジュール doc の
-    /// 「除外述語ゼロ」構造そのもの。
+    /// 「4 契約への例外が『除外述語ゼロ』で成立する構造」節そのもの。
     pub redirects: Vec<PathBuf>,
 }
 
@@ -605,7 +605,7 @@ pub fn build_site_with(
         }
         // Blocks ページ専用 CSS の配線（イシュー #2088）。`component_page::
         // generated_content`/`Layer` の判定とは独立に、`crate::blocks` の
-        // レジストリを直接照会する（モジュール doc「役割・呼び出し文脈」節
+        // レジストリを直接照会する（モジュール doc「Blocks ページ」節
         // 参照。`Layer::from_page_path` の全域判定に Blocks ページを
         // 通さないための構造的な分離）。
         if is_block_page {

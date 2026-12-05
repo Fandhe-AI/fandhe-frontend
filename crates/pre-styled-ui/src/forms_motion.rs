@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn shake_keyframes_name_does_not_collide_with_common_preset() {
-        // モジュール doc「実装方針」節 1: `crate::motion::SHAKE_KEYFRAMES_NAME`
+        // モジュール doc「4 スラッグの実装方針」節 1: `crate::motion::SHAKE_KEYFRAMES_NAME`
         // （"fd-motion-shake"）とは異なる専用名を使う。
         assert_ne!("fd-forms-motion-shake", crate::motion::SHAKE_KEYFRAMES_NAME);
     }

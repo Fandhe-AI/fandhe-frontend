@@ -238,8 +238,8 @@ pub const BLOCK: Block = Block {
 };
 
 /// `header_floating_pill` 固有のレイアウト規則。セレクタは `.hfp-*`/
-/// `[data-hfp-*]`（`demo()` 内で組み立てる短縮 class/data 属性、下記
-/// 「検索インデックス容量」節参照）のみを用いる。狭幅
+/// `[data-hfp-*]`（`demo()` 内で組み立てる短縮 class/data 属性、上記
+/// モジュール doc「マーカー内コードは最小限のコメントに留める」節参照）のみを用いる。狭幅
 /// （`max-width: 47.99rem`）ではデスクトップナビ・CTA を隠しハンバーガー
 /// トリガーのみをピルの水平 flex 行に残す。`.hfp-mobile-panel`（常時展開の
 /// `collapsible::content`）は `.hfp-bar` の**外**（`.hfp-layout` 直下の

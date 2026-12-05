@@ -53,7 +53,7 @@ struct ActionRow {
     date_label: &'static str,
     author_index: usize,
     /// `menu::trigger`/`menu::content` を紐づける一意 id（行固定の定数、
-    /// モジュール doc「id をページ内で一意にする理由」節）。
+    /// モジュール doc「`menu`/ボタンの id をページ内で一意にする理由」節）。
     menu_id: &'static str,
     menu_trigger_id: &'static str,
 }

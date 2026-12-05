@@ -236,8 +236,8 @@ pub struct DonutChartProps<'a> {
     /// （既定 `Inside`、イシュー #2084）。
     pub label_position: PieLabelPosition,
     /// 強調表示するセグメントのカテゴリ index（既定 `None`、shadcn
-    /// `chart-pie-donut-active`、イシュー #2084）。範囲外はエラー
-    /// （モジュール doc「意図的に合わせなかった点」節参照）。
+    /// `chart-pie-donut-active`、イシュー #2084）。範囲外は
+    /// `PieChartError::InvalidActiveIndex` を返す。
     pub active_index: Option<usize>,
     /// 中央テキスト（既定 `None`、shadcn `chart-pie-donut-text`、
     /// イシュー #2084）。
@@ -557,8 +557,7 @@ pub fn donut_chart<'a>(
         }
     }
     // `active_index` 未使用時のみ、外側ラベル（`PieLabelPosition::Outside`）
-    // の外径縮小を適用する（モジュール doc「意図的に合わせなかった点」節、
-    // 両機能の組み合わせは shadcn に存在せず本 API のスコープ外）。
+    // の外径縮小を適用する（両機能の組み合わせは shadcn に存在せず本 API のスコープ外）。
     // `active_index` が `Some` の場合は常に `OUTER_RADIUS`（縮小なし）に
     // なる分岐であるため、下記 `r_inner` の基準半径としてもそのまま使える。
     let default_outer_radius = if props.active_index.is_none()

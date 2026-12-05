@@ -131,8 +131,8 @@ fn task_mark(index: usize, title: &'static str, complete: bool) -> Node {
 }
 
 /// 未完了タスクの説明 + 実行ボタン（`steps::content`。current
-/// のみ `open`、他は `hidden`。モジュール冒頭「先頭の未完了タスクだけ
-/// 展開」節参照）。実行ボタンの可視テキストは全タスク共通のため、
+/// のみ `open`、他は `hidden`。モジュール冒頭
+/// 「『先頭の未完了タスクだけ展開』を部品の意味論で表現」節参照）。実行ボタンの可視テキストは全タスク共通のため、
 /// `visually_hidden::root` でタスク名を不可視テキストとして補う。
 fn task_body(steps: &Steps, index: usize, title: &'static str, description: &'static str) -> Node {
     steps::content(
@@ -257,7 +257,7 @@ pub const BLOCK: Block = Block {
 /// モジュール doc「CSS の置き場」節と同型）。
 ///
 /// - vertical な `steps::root` の既定（list 左・content 右の横並び、`steps.rs` モジュール doc「`body`」節参照）を、
-///   詳細度 0,4,0 の追加属性セレクタで縦積みへ打ち消す（モジュール冒頭「先頭の未完了タスクだけ展開」節参照）。
+///   詳細度 0,4,0 の追加属性セレクタで縦積みへ打ち消す（モジュール冒頭「『先頭の未完了タスクだけ展開』を部品の意味論で表現」節参照）。
 ///   vertical state は `align-items: flex-start` のままだと `list` が交差軸（幅）方向で shrink-wrap するため、
 ///   `flex-direction: column` に加えて `align-items: stretch` も打ち消し、`list` をチェックリスト全体の幅まで伸ばす。
 /// - 完了タスクの取り消し線・checkbox の disabled 中和はモジュール冒頭「checkbox をネイティブ `disabled` にする理由」節参照。

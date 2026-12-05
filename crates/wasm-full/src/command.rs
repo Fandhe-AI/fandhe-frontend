@@ -93,7 +93,8 @@
 //!   `typing_query_after_full_subtree_replacement_still_reflects_filter`
 //!   が固定する）。
 //!
-//! **既知の制限**: `data-action-input` を持つ input（上記「二重 dispatch
+//! **既知の制限**: `data-action-input` を持つ input（上記
+//! 「`"input"` dispatch と `crate::events::wire_events` の二重 dispatch
 //! 回避」節）の場合、`handle_input` が呼ばれる時点で
 //! `crate::events::wire_events` の同一イベントに対する dispatch が
 //! 既に走っている可能性がある。それが再描画を誘発していれば
@@ -542,7 +543,8 @@ mod wiring {
     /// `data-action-input` 属性セレクタ断片
     /// （[`crate::events::ACTION_INPUT_ATTR`] と同じ属性契約。`input` パーツが
     /// これを持つ場合は `crate::events::wire_events` が dispatch を担う、
-    /// モジュール冒頭 doc「二重 dispatch 回避」節参照）。
+    /// モジュール冒頭 doc「`"input"` dispatch と `crate::events::wire_events` の
+    /// 二重 dispatch 回避」節参照）。
     const ACTION_INPUT_ATTR: &str = crate::events::ACTION_INPUT_ATTR;
 
     /// `root` 配下の Command へ input（capture/bubble 各 1）・keydown・click・
@@ -1306,7 +1308,8 @@ mod wiring {
     /// `input` イベント: `INPUT_PART` 上でのみ反応する。`data-action-input`
     /// があれば dispatch は `crate::events::wire_events` に委ねて DOM 反映
     /// のみ行い、無ければ [`ACTION_INPUT`] を dispatch する（モジュール
-    /// 冒頭 doc「二重 dispatch 回避」節参照）。
+    /// 冒頭 doc「`"input"` dispatch と `crate::events::wire_events` の
+    /// 二重 dispatch 回避」節参照）。
     ///
     /// IME 変換確定時の補完 dispatch は [`handle_compositionend`] が担う。
     /// `composed_guard` はその補完 dispatch との二重 dispatch 回避に使う
@@ -1325,7 +1328,8 @@ mod wiring {
             return;
         };
         // `root.contains(target_element)` を先頭の早期リターンには使わない
-        // （既知の制限、モジュール冒頭 doc「二重 dispatch 回避」節参照）:
+        // （既知の制限、モジュール冒頭 doc「`"input"` dispatch と
+        // `crate::events::wire_events` の二重 dispatch 回避」節参照）:
         // `data-action-input` を持つ input の場合、本ハンドラが呼ばれる
         // 時点で既に `crate::events::wire_events`（同一 `root` へ先に登録
         // されたリスナー）の dispatch が走っている可能性があり、それが

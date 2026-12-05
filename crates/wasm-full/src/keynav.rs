@@ -455,7 +455,7 @@
 //!
 //! `crates/headless-ui/src/navigation_menu.rs` は `role="menu"` を持たない
 //! 文書ナビゲーション（`nav > ul > li > button[aria-expanded] + div>a` 複数）
-//! であるという既存判断（モジュール doc「スコープ外」節）を尊重し、
+//! であるという既存判断（モジュール doc「`role` を明示付与しない」節）を尊重し、
 //! Menu/Select/Menubar の highlight（`data-highlighted`/
 //! `aria-activedescendant`）方式は採らず、**実 DOM フォーカスを移動する**
 //! （Tabs と同じ設計）。
@@ -632,7 +632,7 @@
 //! `table_cell`（`role="gridcell"`）・`day_trigger`（ネイティブ `<button>`）
 //! までを提供する一方、矢印キーによる gridcell 間のフォーカス移動を本
 //! クレートの責務として明示的にスコープ外へ送っていた（同モジュール doc
-//! 「スコープ外」節）。本節は [`calendar_next_index`]/
+//! の冒頭が DOM キーボード配線を未対応と明記している）。本節は [`calendar_next_index`]/
 //! `wiring::handle_calendar_keydown` の設計を記す。
 //!
 //! - ArrowRight/ArrowLeft/ArrowDown/ArrowUp はそれぞれ `+1`/`-1`/

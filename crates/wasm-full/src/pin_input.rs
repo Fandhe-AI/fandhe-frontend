@@ -1171,7 +1171,7 @@ mod wiring {
             return;
         };
         // 所有者（アプリの action）がいる桁へはインスタンス情報のない汎用 "focus" を送らない
-        // （モジュール doc「アプリ所有の経路」）。
+        // （モジュール doc「`data-action-input` を持つ桁（アプリ所有の経路）」）。
         if has_input_action_owner(root, &target) {
             return;
         }

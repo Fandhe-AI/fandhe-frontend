@@ -265,8 +265,8 @@ pub enum PieLabelPosition {
     #[default]
     Inside,
     /// 扇形外側・引き出し線付き（shadcn `chart-pie-label`）。外径を
-    /// `OUTSIDE_LABEL_OUTER_RADIUS` へ縮小する（モジュール doc「幾何上の
-    /// 制約」節）。[`PieChartProps::stacked`] と併用した場合、引き出し
+    /// `OUTSIDE_LABEL_OUTER_RADIUS` へ縮小する（実効外径は
+    /// `crate::charts::pie::outside_label_effective_outer_radius` が決める）。[`PieChartProps::stacked`] と併用した場合、引き出し
     /// ラベルは最外周リングにのみ付く（他リングは `Inside` 相当の位置に
     /// 描画する。モジュール doc参照）。
     Outside,

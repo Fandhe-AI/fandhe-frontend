@@ -64,8 +64,8 @@ use crate::recipe::stagger_index_style;
 
 /// opt-in（著者が SSR 出力に静的に付与）: hold-to-confirm を有効化する
 /// ルート要素マーカー。`fandhe_frontend_wasm_full::hold_to_confirm::
-/// HOLD_TO_CONFIRM_ATTR` と値が一致する必要がある（モジュール冒頭「他
-/// クレートとの契約」節）。
+/// HOLD_TO_CONFIRM_ATTR` と値が一致する必要がある（モジュール冒頭
+/// 「`data-*` 属性・CSS カスタムプロパティの命名（他クレートとの契約）」節）。
 pub const HOLD_TO_CONFIRM_ATTR: &str = "data-fandhe-hold-to-confirm";
 /// opt-in（任意）: 保持時間（ミリ秒）を著者が上書きする属性。
 pub const HOLD_DURATION_MS_ATTR: &str = "data-fandhe-hold-duration-ms";

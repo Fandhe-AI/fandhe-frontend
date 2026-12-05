@@ -19,8 +19,8 @@
 //!
 //! イシュー #1508: `control`/`thumb` の状態表現は参考サイト
 //! （chakra-ui/Radix Themes/Radix Primitives/ark-ui）基準
-//! （`crates/pre-styled-ui/src/switch.rs` のモジュール doc「イシュー
-//! #1508」節参照）。角丸のトークン化（`999px` → `var(--fandhe-radius-full,
+//! （`crates/pre-styled-ui/src/switch.rs` のモジュール doc
+//! 「`control`/`thumb` の状態表現の是正」節参照）。角丸のトークン化（`999px` → `var(--fandhe-radius-full,
 //! 999px)`）・`transition` shorthand → `transition_declarations`
 //! （longhand 3 宣言・motion トークン化）・`thumb` への `box-shadow:
 //! var(--fandhe-shadow-sm)`・`control` の hover 規則
