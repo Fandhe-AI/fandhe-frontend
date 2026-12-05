@@ -1,7 +1,7 @@
 //! Link（汎用インラインリンク）headless コンポーネント。
 //!
-//! `docs/api/headless-ui-api.md` §4b の「分類 (b): SSR 静的な意味論ナビ
-//! （状態機械不要）」に該当する。chakra-ui の Link に倣い、素の `a` 要素 1
+//! `docs/internal/headless-ui-implementation-notes.md` §4b.2 の
+//! 「(b) SSR 静的な意味論ナビ」（状態機械不要）に該当する。chakra-ui の Link に倣い、素の `a` 要素 1
 //! パーツ（anatomy `root`）のみを提供する。[`crate::breadcrumb`](mod@crate::breadcrumb)/
 //! [`crate::field`](mod@crate::field) と同型で、時間変化する内部状態を持たないため自由関数のみで
 //! 構成する（[`crate::state`] の状態機械は適用しない）。

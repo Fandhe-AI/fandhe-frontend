@@ -102,7 +102,7 @@
 //!   実装済み（Arrow/Home/End・typeahead・Enter/Space の決定は content 直下
 //!   highlight 項目への click 合成）。`loopFocus` は content への
 //!   `data-loop-focus="true"` オプトインで有効になる（欠落時は非循環既定、
-//!   `keynav` モジュール doc §Listbox 参照）。本モジュールは引き続き
+//!   `keynav` モジュール doc「Listbox のキーボード仕様」節参照）。本モジュールは引き続き
 //!   [`item`] の `highlighted` 引数・[`content`] の `activedescendant` 引数を
 //!   通じて `data-highlighted`/`aria-activedescendant` の SSR 静的表現のみを
 //!   提供し、実 DOM 配線自体は持たない（責務境界は不変）。**Enter/Space →
@@ -268,7 +268,8 @@ pub fn label<'a>(
 /// `aria-activedescendant` を付与し、値は現在ハイライト中の [`item`] の
 /// `id` と対応させる（[`crate::select::content`] と同じ SSR 静的表現）。`tabindex="0"` を固定付与し、DOM フォーカスを
 /// 本パーツ自身が受ける（[`crate::select`] のように trigger が別途フォーカス
-/// を受けるポップアップ型とは異なる、モジュール doc §責務境界参照）。
+/// を受けるポップアップ型とは異なる、モジュール doc「[`crate::select::Select`]
+/// との責務境界」節参照）。
 /// [`ListboxProps::orientation`] を `data-orientation` へ反映する
 /// （常時出力。`fandhe-frontend-wasm-full` の keynav が ArrowLeft/ArrowRight
 /// を受理するかどうかの判定に使う）。[`ListboxProps::disabled`] を
