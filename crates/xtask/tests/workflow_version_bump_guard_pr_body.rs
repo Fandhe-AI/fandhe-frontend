@@ -5,8 +5,11 @@
 //! 外部 YAML パーサは使わない（REQ-3）。挙動テストは `bash` と `jq` を前提とする。
 
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -134,26 +137,47 @@ fn triggers_and_top_level_permissions_unchanged() {
     );
 }
 
-fn tmp_dir(name: &str) -> PathBuf {
-    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fetch-pr-body-{name}"));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).expect("mkdir");
-    d
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// スコープを抜けるとき（panic 時を含む）に自身を削除するフィクスチャガード。
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// プロセス ID と連番を含む一意なディレクトリを `create_dir`（既存ならエラー）で作る。
+fn tmp_dir(name: &str) -> ScratchDir {
+    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("fetch-pr-body-{name}-{}-{n}", std::process::id()));
+    fs::create_dir_all(d.parent().expect("parent")).expect("mkdir parent");
+    fs::create_dir(&d).expect("mkdir");
+    ScratchDir(d)
 }
 
 /// スタブ `gh` を置いた PATH でスクリプトを実行する。`gh_script` が None なら gh を置かない。
-fn run(name: &str, gh_script: Option<&str>, pr: &str) -> (std::process::Output, PathBuf) {
-    let dir = tmp_dir(name);
+fn run(
+    name: &str,
+    gh_script: Option<&str>,
+    pr: &str,
+) -> (std::process::Output, PathBuf, ScratchDir) {
+    let guard = tmp_dir(name);
+    let dir = guard.0.clone();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).expect("bin");
     if let Some(s) = gh_script {
         let gh = bin.join("gh");
-        fs::write(&gh, format!("#!/bin/sh\n{s}\n")).expect("gh");
-        Command::new("chmod")
-            .arg("+x")
-            .arg(&gh)
-            .status()
-            .expect("chmod");
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o755)
+            .open(&gh)
+            .expect("gh");
+        f.write_all(format!("#!/bin/sh\n{s}\n").as_bytes())
+            .expect("gh write");
     }
     // gh を除いた必要最小限のコマンドだけを PATH に置く（実 gh を拾わない）。
     for tool in [
@@ -193,7 +217,7 @@ fn run(name: &str, gh_script: Option<&str>, pr: &str) -> (std::process::Output, 
         .env("GH_TOKEN", "dummy-token")
         .output()
         .expect("run script");
-    (output, out_file)
+    (output, out_file, guard)
 }
 
 fn all_output(o: &std::process::Output) -> String {
@@ -206,7 +230,7 @@ fn all_output(o: &std::process::Output) -> String {
 
 #[test]
 fn writes_body_verbatim_and_logs_summary_only() {
-    let (o, f) = run("ok", Some(r#"printf '%s' '{"body":"hello\nline2"}'"#), "12");
+    let (o, f, _g) = run("ok", Some(r#"printf '%s' '{"body":"hello\nline2"}'"#), "12");
     assert!(o.status.success(), "{}", all_output(&o));
     assert_eq!(fs::read_to_string(&f).unwrap(), "hello\nline2");
     let log = all_output(&o);
@@ -217,7 +241,7 @@ fn writes_body_verbatim_and_logs_summary_only() {
 #[test]
 fn null_and_empty_body_yield_empty_file() {
     for (n, json) in [("null", r#"{"body":null}"#), ("empty", r#"{"body":""}"#)] {
-        let (o, f) = run(n, Some(&format!("printf '%s' '{json}'")), "3");
+        let (o, f, _g) = run(n, Some(&format!("printf '%s' '{json}'")), "3");
         assert!(o.status.success(), "{}", all_output(&o));
         assert_eq!(fs::read_to_string(&f).unwrap(), "");
     }
@@ -235,7 +259,7 @@ fn failures_are_fail_closed() {
         ("no-gh", None, "5"),
     ];
     for (name, gh, pr) in cases {
-        let (o, f) = run(name, gh, pr);
+        let (o, f, _g) = run(name, gh, pr);
         assert!(!o.status.success(), "{name}: 失敗すべき");
         assert!(
             all_output(&o).contains("environment error: "),
@@ -248,7 +272,7 @@ fn failures_are_fail_closed() {
 
 #[test]
 fn workflow_command_lines_in_body_are_not_echoed() {
-    let (o, _) = run(
+    let (o, _, _g) = run(
         "inject",
         Some(r#"printf '%s' '{"body":"::error::pwned\n::set-output name=x::y"}'"#),
         "9",
