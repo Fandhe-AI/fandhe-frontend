@@ -11,10 +11,11 @@
 //!
 //! 自動再描画（`Runtime::apply_update_for_dirty`、束縛点更新との統合）は
 //! 本ファイルのスコープ外（`headless_wiring_browser.rs` と同じ判断）。
-//! `on_update` コールバックは `NumberInput::formatted_value()` を
-//! `input` 要素の `value`/`aria-valuenow` へ手動反映し、実利用者が実際に
-//! 目にする DOM 属性が更新されることまでを検証する（実利用者が列挙された
-//! キーで値を変更できること）。
+//! `value`/`aria-valuenow` を書くのはテスト内の `on_update` クロージャ
+//! （`wire_with_dom_reflection`）で、配線が DOM 属性を自動更新することの
+//! 検証ではない。確かめるのは、keydown/click が `dispatch` を通って
+//! `NumberInput` の状態を遷移させ、`formatted_value()` が `on_update`
+//! へ渡ることまで。
 
 #![cfg(target_arch = "wasm32")]
 
@@ -201,8 +202,8 @@ fn build_number_input_dom_with_triggers(
 }
 
 /// 配線し、`on_update` で `formatted_value()` を `input` の `value`/
-/// `aria-valuenow` へ反映するクロージャを組み立てる（本ファイル冒頭 doc
-/// 「実利用者が実際に目にする DOM 属性が更新される」節参照）。
+/// `aria-valuenow` へ反映するクロージャを組み立てる（属性を書くのは本
+/// クロージャで、製品配線ではない）。
 fn wire_with_dom_reflection(
     root: Element,
     component: Rc<RefCell<NumberInput>>,
