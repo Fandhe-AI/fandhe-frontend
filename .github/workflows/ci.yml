@@ -3860,6 +3860,11 @@ jobs:
     # ホステッドランナーではジョブごとに xtask を毎回コールドビルドする分の
     # 余裕を見込み延長する（イシュー #1229）。
     timeout-minutes: 15
+    # PR 本文の API 取得に pull-requests: read が要る（ジョブ指定は既定を
+    # 置き換えるため checkout 用の contents: read も明示する）。
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout
         # actions/checkout（他ジョブと同一 SHA 固定）。docs/spec サブモジュールは
@@ -3880,16 +3885,17 @@ jobs:
         # 他ジョブと同一の `@latest` 参照。
         uses: Fandhe-AI/actions/rust-toolchain-setup@latest
 
-      - name: "prepare: write PR body to file"
-        # PR 本文はユーザー制御の信頼しない入力であり、シェルへ直接展開せず
-        # env 経由で受け取ってファイル化してから xtask へ渡す
-        # （script injection 対策、security.md A03）。免除宣言
-        # （version-bump-exempt: <crate-name>）の判定にのみ使う。
+      - name: "prepare: fetch latest PR body via GitHub API"
+        # 免除宣言（version-bump-exempt: <crate-name>）の判定にだけ使う。
+        # event payload の本文は run 起動時点で固定され「Re-run jobs」でも
+        # 更新されないため、実行時に API から取得する（イシュー #4125）。
+        # 取得失敗は payload へ戻さず fail-closed。本文はファイル経由で
+        # xtask へ渡し、トークンは本ステップだけに渡す（PR のコードを実行する
+        # xtask ステップへは渡さない）。
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          set -euo pipefail
-          printf '%s' "${PR_BODY}" > pr-body.txt
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash tools/ci/fetch-pr-body.sh pr-body.txt
 
       - name: "check-version-bump: 公開済みクレートのバージョンバンプ漏れ検知"
         # crates.io（https://index.crates.io）への到達性を前提とする
