@@ -9578,8 +9578,8 @@ fn splitter_section() -> Node {
         &horizontal_state,
         false,
         // イシュー #1537: `root` は既定で高さを強制しない（利用側の責務、
-        // `splitter` モジュール rustdoc「意図的に採らなかった変更」節
-        // 参照）ため、Demo 用途としてここで明示の高さを与える
+        // `splitter` モジュール rustdoc「イシュー #1537: root/panel の
+        // レイアウト・余白」節の `root` への `min-height` の項を参照）ため、Demo 用途としてここで明示の高さを与える
         // （垂直デモの `height: 16rem;` と同じ位置づけ。参照サイト
         // 〔chakra-ui〕が docs のデモで `minH` props を与えるのと同型）。
         vec![("style", "min-height: 12rem;")],

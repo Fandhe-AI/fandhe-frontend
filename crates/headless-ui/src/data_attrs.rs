@@ -96,8 +96,9 @@ pub fn data_highlighted(highlighted: bool) -> Option<(&'static str, &'static str
 /// hidden-input パターン（`switch::control` / `radio_group::item-control` 等、
 /// 実フォーカスが visually-hidden なネイティブ `<input>` にあり視覚上の
 /// パーツと分離している構成）でフォーカスリングを CSS だけで伝播できない
-/// 問題（イシュー #709、`crates/pre-styled-ui/src/switch.rs` module doc の
-/// out-of-scope 記述で先行して明記済み）に対応するための存在属性。
+/// 問題（イシュー #709）に対応するための存在属性。`:has()`・兄弟結合子ではなく本属性で解く
+/// 方針は `crates/pre-styled-ui/src/switch.rs` module doc「`hidden-input` フォーカス時の
+/// `control` へのフォーカスリング反映」節を参照。
 ///
 /// `focus_visible`（`:focus-visible` 判定＝キーボード操作等によるフォーカス）
 /// は `data_highlighted` 同様にクライアントランタイム（`fandhe-frontend-wasm-full`

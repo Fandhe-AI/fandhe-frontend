@@ -174,8 +174,8 @@ pub struct AreaChartProps<'a> {
     /// 表示範囲の不透明な識別子（イシュー #2133、親 #2132）。`Some(v)` の
     /// とき root へ `data-range="<v>"` を出力する（既定 `None`＝非出力）。
     /// [`crate::line_chart::LineChartProps::range`] と同一の契約
-    /// （`crate::charts` モジュール doc「期間切替・凡例トグルの SSR 構造」
-    /// 参照）。
+    /// （`crates/pre-styled-ui/src/charts/mod.rs` の「期間切替・凡例トグルの
+    /// SSR 構造」コメント参照）。
     pub range: Option<&'a str>,
     /// 非表示系列名の一覧（イシュー #2133）。[`super::charts::data::Series::name`]
     /// と完全一致する系列の `series-area`/`series-line`/`point` へ値なし

@@ -56,11 +56,11 @@
 //! 識別子は記載しない。取り込むのは構造（領域の配置と部品構成）のみで、文言・配色・装飾・アイコンは
 //! 独自に書く。
 //!
-//! # `drawer` に `body`/`footer` パートが無いことへの対応
+//! # パネル内のフィルタ群・アクション列を素の `div` で組む
 //!
-//! [`fandhe_frontend_pre_styled_ui::drawer`] の anatomy は dialog と異なり `body`/`footer` パートを
-//! 持たない（`crates/pre-styled-ui/src/drawer.rs` 冒頭 rustdoc「本イシューのスコープ外」節参照）。
-//! このためパネル内のフィルタ群・適用/解除ボタン列は `data-blocks-filter-overlay-panel-*` フック付きの
+//! [`fandhe_frontend_pre_styled_ui::drawer`] には pre-styled-only の `body`/`footer`/`header` があるが
+//! （`crates/pre-styled-ui/src/drawer.rs` rustdoc「pre-styled-only `body` / `footer` パート」節）、
+//! 本 block のフィルタ群・適用/解除ボタン列は `data-blocks-filter-overlay-panel-*` フック付きの
 //! 素の `div` で組む。
 //!
 //! # `dialog::content`/`dialog::body` の高さ制約とスクロール
