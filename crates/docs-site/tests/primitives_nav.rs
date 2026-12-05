@@ -139,7 +139,7 @@ fn primitives_markdown_files_match_catalog_exactly() {
 /// `site/primitives/*.md`（索引 `site/primitives.md` は対象外）が `## ` 見出しを
 /// 持たないこと（`tests/component_pages.rs::component_markdown_sources_have_no_h2_headings`
 /// と同型の契約。節は Rust 側 `ComponentPageSpec` から供給する設計、
-/// `docs/design/docs-site-component-pages.md` §7a.1）。
+/// `docs/design/docs-site-component-pages.md` §7a の項目 1）。
 #[test]
 fn primitives_markdown_sources_have_no_h2_headings() {
     let dir = repo_root().join("site/primitives");

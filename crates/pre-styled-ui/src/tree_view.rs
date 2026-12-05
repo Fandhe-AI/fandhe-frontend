@@ -135,8 +135,8 @@
 //! # キーボード操作系スタイル
 //!
 //! `branch-control`/`item` はクリック対象（`item` は `tabindex` 経由の
-//! フォーカス対象になりうる。実 DOM 配線は headless モジュール doc
-//! §out-of-scope 参照）であり、キーボード操作時のみのフォーカスリング
+//! フォーカス対象になりうる。実 DOM 配線は `fandhe_frontend_headless_ui::tree_view`
+//! モジュール doc「out-of-scope」節参照）であり、キーボード操作時のみのフォーカスリング
 //! （`:focus-visible`）を [`recipe::StateCondition::FocusVisible`](crate::recipe::StateCondition::FocusVisible) 経由で
 //! 登録する（[`crate::dialog`]/[`crate::popover`]/[`crate::tooltip`] と同じ判断）。
 

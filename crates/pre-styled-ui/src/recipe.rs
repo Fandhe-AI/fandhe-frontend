@@ -90,7 +90,7 @@
 //!
 //! breakpoint × variant / breakpoint × state の複合条件（`@media` 内での
 //! `.fd-<scope>--<axis>-<value>` や `:hover` 規則）はスコープ外
-//! （`docs/design/pre-styled-ui-scale-tokens.md` §7 の再評価トリガー参照）。
+//! （`docs/design/pre-styled-ui-scale-tokens.md` §9 の再評価トリガー参照）。
 //!
 //! # container query 条件（イシュー #2199）
 //!
@@ -109,11 +109,11 @@
 //! `matchMedia` 等 JS からの参照用途を持つが、container query には JS 側の等価
 //! API（`ResizeObserver` は別物）が無く、CSS custom property が `@container`
 //! プレリュードで使えない制約は breakpoint と同じ。詳細な判断記録・再評価
-//! トリガーは `docs/design/pre-styled-ui-scale-tokens.md` §3.7/§7 参照。
+//! トリガーは `docs/design/pre-styled-ui-scale-tokens.md` §3.7/§9 参照。
 //!
 //! container × variant の複合条件は [`SlotRecipe::container_variant`] で
 //! 採用したが、container × state・`max-width`/range 構文・1 recipe に
-//! 複数 container slot はスコープ外（同文書 §7 参照）。
+//! 複数 container slot はスコープ外（同文書 §9 参照）。
 
 use crate::css::{decl, is_valid_identifier, serialize_rule, Declaration};
 
