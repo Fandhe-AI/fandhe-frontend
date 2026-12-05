@@ -60,7 +60,7 @@
 //!     移動、open-follows-focus（open 中の未消費 ArrowRight/ArrowLeft で
 //!     トリガー間移動 + 新 Menu が開き旧 Menu が閉じる、離脱元 Menu の
 //!     highlight 消去を含む）、`aria-controls` 欠落時の `content_owner`
-//!     スコープ限定（他 Menu への誤爆防止、§ギャップ 1 回帰）、攻撃者制御
+//!     スコープ限定（他 Menu への誤爆防止、`content_owner` 回帰）、攻撃者制御
 //!     ラベルでの XSS 回帰
 //! 13. Combobox: `input`（`role="combobox"`）が実 DOM
 //!     フォーカスを保持し `trigger` は `tabindex="-1"` 固定、closed 時の
@@ -5926,7 +5926,7 @@ type MenubarMenuSpec<'a> = (&'a str, &'a str, bool, &'a [(&'a str, &'a str, bool
 /// `content_owner`）を持つ。`aria_controls` が `false` のときは
 /// `trigger`/`content` へ `aria-controls`/`id` の対応関係を意図的に
 /// 付けず、`resolve_menu_select_content` の `content_owner` フォール
-/// バック経路を検証できるようにする（§ギャップ 1 回帰、`id` 自体は
+/// バック経路を検証できるようにする（`content_owner` 回帰、`id` 自体は
 /// 一意性のため付与する）。戻り値は `(root, triggers, contents)`。
 #[allow(clippy::too_many_arguments)]
 fn build_menubar_dom(
@@ -6328,7 +6328,7 @@ fn menubar_vertical_closed_arrow_right_opens_via_synthesized_click_and_sets_init
     );
 }
 
-/// 検証 5（Menubar §`content_owner` スコープ限定、§ギャップ 1 回帰）:
+/// 検証 5（Menubar §`content_owner` スコープ限定）:
 /// `aria-controls` を持たない 2 番目のトリガーで ArrowDown を押しても、
 /// document 順で先頭の Menu（1 番目）の content を誤って開けない
 /// （`resolve_menu_select_content` が `content_owner`
@@ -7509,7 +7509,7 @@ async fn listbox_typeahead_buffers_within_timeout_and_resets_after() {
     assert!(!item_b.has_attribute("data-highlighted"));
 }
 
-/// 検証 9（計画書 §3.4）: Enter/Space は highlight 中の非 disabled 項目へ
+/// 検証 9: Enter/Space は highlight 中の非 disabled 項目へ
 /// `click()` を合成する。合成 click の発火をテストローカルのリスナーで検証
 /// し（`crate::headless::MAPPING_TABLE` が `listbox` 行を持たないため
 /// `aria-selected` の変化は assert しない）、disabled 項目が highlight 中の
@@ -7591,7 +7591,7 @@ fn listbox_enter_and_space_synthesize_click_on_highlighted_item() {
     );
 }
 
-/// 検証 10（計画書 §3.3）: Escape は Menu/Select と非対称に、typeahead
+/// 検証 10: Escape は Menu/Select と非対称に、typeahead
 /// バッファのみをリセットし highlight（`data-highlighted`/
 /// `aria-activedescendant`）は維持する。直後の文字入力は新規バッファとして
 /// 扱われる（Escape 前の入力と連結されない）。

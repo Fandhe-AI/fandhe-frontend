@@ -10,8 +10,8 @@
 //!
 //! - 純粋ロジック層（[`StrokeCollector`]）は web-sys に依存せず、native の
 //!   `cargo test` で検証できる。ポインタ座標（`x`/`y`）を引数として受け取る
-//!   のみで `PointerEvent`/DOM からは独立している（計画書「座標アサーション
-//!   （合成座標列 + 合成 PointerEvent）による決定的検証」に対応する設計）。
+//!   のみで `PointerEvent`/DOM からは独立している（合成座標列による決定的検証が
+//!   できる）。
 //! - 配線層（`wiring::wire_signature_pad_component`）のみ
 //!   `#[cfg(target_arch = "wasm32")]` でゲートし、native ビルドへ web-sys
 //!   依存を混入させない。
