@@ -225,7 +225,7 @@ fn radio_card_group(
 }
 
 /// checkbox-card 1 件（[`checkbox_card`] 6 パーツをまとめる）。常に
-/// `disabled: true` の静的表示固定（モジュール doc「原案からの差分」節）。
+/// `disabled: true` の静的表示固定（モジュール doc「参照元と原案からの差分」節）。
 fn checkbox_card_item(
     name: &'static str,
     checked: bool,

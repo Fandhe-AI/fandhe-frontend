@@ -279,7 +279,7 @@ fn rating_row(variant: &Variant) -> Node {
 /// 色選択肢 1 件（`radio_card::item` + `color_swatch` + ラベルテキスト）。
 /// `card_form_footer` の支払方法 radio card と同じく、常に `disabled:
 /// true` で静的表示にする。`name` は版ごとに一意な hidden input グループ名
-/// （モジュール doc「radio グループ名の版ごとの一意化」節参照）。
+/// （モジュール doc「評価のアクセシブルネーム・radio グループ名の版ごとの一意化」節参照）。
 fn color_item(
     checked: bool,
     value: &'static str,

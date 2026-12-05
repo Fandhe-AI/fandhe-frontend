@@ -103,8 +103,7 @@ pub struct DatePickerProps {
     pub disabled: bool,
     /// 読み取り専用状態。`true` で `data-readonly` を各パーツへ付与し、
     /// [`input`] にはネイティブ `readonly` 存在属性も追加する。操作自体の
-    /// 抑止は `fandhe-frontend-wasm-full` 側の責務（モジュール冒頭
-    /// 「スコープ外」節参照）。
+    /// 抑止は `fandhe-frontend-wasm-full` 側の責務。
     pub readonly: bool,
     /// 入力検証エラー状態。`true` で `data-invalid` を各パーツへ、
     /// [`input`] には追加で `aria-invalid="true"` を付与する。

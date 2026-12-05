@@ -354,7 +354,7 @@ fn example_row_link() -> Node {
 }
 
 /// 例 3: インラインリンク + 三点メニュー（R1286）。`menu` の id は行ごとに
-/// 一意にする（モジュール doc「id をページ内で一意にする理由」節）。
+/// 一意にする（モジュール doc「`menu`/ボタンの id をページ内で一意にする理由」節）。
 fn example_inline_link_menu() -> Node {
     let rows: Vec<Node> = PEOPLE
         .iter()

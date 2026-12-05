@@ -363,7 +363,7 @@ fn left_bar() -> Node {
 
 /// `narrow`: `left` と同じ構成を `max-inline-size: 22rem` のシェルで
 /// 再現し、`@container` でフィルタ群を畳みボタンへ切り替える（モジュール
-/// doc「`@container` の閾値の根拠」節参照）。畳みボタンの件数バッジは
+/// doc「3 variant を並べる理由と `@container` の閾値の根拠」節参照）。畳みボタンの件数バッジは
 /// [`SIZE_OPTIONS`] のチェック数（`left` と同一の正）から導出し、実際の
 /// 選択状態と常に一致させる。
 fn narrow_bar() -> Node {

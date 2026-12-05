@@ -139,8 +139,8 @@ pub struct SparklineProps<'a> {
     /// [`crate::line_chart::LineChartProps::range`] と同一の契約。単一
     /// 系列専用の部品のため `hidden_series` は持たない（凡例トグルの
     /// 対象は系列単位ではなく part 単位の表示/非表示になり本部品の対象外、
-    /// `crate::charts` モジュール doc「期間切替・凡例トグルの SSR 構造」
-    /// 参照）。
+    /// `crates/pre-styled-ui/src/charts/mod.rs` の「期間切替・凡例トグルの
+    /// SSR 構造」コメント参照）。
     pub range: Option<&'a str>,
 }
 

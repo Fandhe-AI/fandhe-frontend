@@ -149,7 +149,7 @@ fn recipe() -> SlotRecipe {
     SlotRecipe::new("toggle-tip", SLOTS)
         .base("root", vec![decl("position", "relative")])
         // イシュー #1546: 参考サイト（chakra InfoTip）と同じ ghost アイコン
-        // ボタン相当の見た目へ整える（モジュール doc「参照サイト比較」節）。
+        // ボタン相当の見た目へ整える（モジュール doc「イシュー #1546 の参照サイト比較」節）。
         .base(
             "trigger",
             [

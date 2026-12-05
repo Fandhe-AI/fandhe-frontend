@@ -198,7 +198,7 @@ mod wiring {
     ///
     /// `crate::headless::wire_headless_component` から (1) 配線時の
     /// 先行同期、(2) `on_update` 直後の再描画後同期、の 2 箇所で呼ばれる
-    /// （モジュール doc「`wire_headless_component` との統合」節）。
+    /// （モジュール doc「`crate::headless::wire_headless_component` との統合」節）。
     ///
     /// # 処理順序（モジュール doc の不変条件と対応）
     ///

@@ -280,7 +280,7 @@ fn has_accessible_name(attrs: &[(&str, &str)]) -> bool {
 /// 受理済み・拒否済みファイル 1 個分のメタデータ。
 ///
 /// `File` オブジェクトへの参照・内容は一切保持しない（モジュール doc
-/// 「保留解除」節参照）。`fandhe-frontend-wasm-full` の配線層が
+/// 「`docs/policy/intentional-non-adoption.md` §7 の保留解除」節参照）。`fandhe-frontend-wasm-full` の配線層が
 /// `File::name()`/`File::size()`/`File::type_()` から変換して生成する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileUploadItem {
