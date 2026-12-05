@@ -322,7 +322,7 @@ mod wiring {
     ///   （型付き dispatch）。
     ///
     /// # ネイティブ `required` を状態同期しない（`.claude/rules/coding-rust.md`
-    /// §UI 部品の責務境界）
+    /// 「UI 部品の責務境界」）
     ///
     /// 本モジュールはネイティブ `<input type="file">` の `File` オブジェクト
     /// を一切保持しない設計（モジュール冒頭 rustdoc「他クレート・他モジュール

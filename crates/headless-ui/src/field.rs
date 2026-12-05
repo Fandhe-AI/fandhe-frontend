@@ -115,7 +115,7 @@
 //!   `span`）とは別要素に分離する（WAI-ARIA `separator` ロールの子孫は
 //!   presentational であるため、テキストを同じ要素に載せると読み上げ上の
 //!   意味論が壊れる。[`crate::menu`](mod@crate::menu) の `separator` と同型判断）。線の
-//!   実描画（罫線の CSS）は `.claude/rules/coding-rust.md` §3.25 規則 2
+//!   実描画（罫線の CSS）は `docs/policy/intentional-non-adoption.md` §3.25 規則 2
 //!   （レイアウト計測・装飾は headless へ持ち込まない）に従い
 //!   `fandhe-frontend-pre-styled-ui` 側の責務とする。
 //! - 新規 `data-*`（`data-orientation` 等）は追加しない。既存 4 フラグ

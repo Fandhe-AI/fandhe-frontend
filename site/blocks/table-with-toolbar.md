@@ -102,7 +102,7 @@ struct InvoiceRow {
     customer_index: usize,
     /// 状態ラベル + バッジ配色。
     status: (&'static str, ColorPalette),
-    /// 金額（整形処理を書かず固定文字列、`.claude/rules/coding-rust.md`
+    /// 金額（整形処理を書かず固定文字列、`docs/policy/intentional-non-adoption.md`
     /// §3.23 相当の判断: 数値・日時整形は UI コンポーネント層/block の
     /// 責務外）。
     amount: &'static str,

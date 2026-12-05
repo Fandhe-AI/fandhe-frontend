@@ -267,7 +267,7 @@
 //!   （`--fandhe-tree-view-indent`）で表現し、DOM ネストにより深さ分が自然に
 //!   累積する（`size` では上書きしない）。
 //! - [`breadcrumb`](mod@breadcrumb): 状態機械を持たない静的意味論ナビ
-//!   （`docs/api/headless-ui-api.md` §4b の追加候補）。`size`/[`breadcrumb::BreadcrumbVariant`]
+//!   （`docs/internal/headless-ui-implementation-notes.md` §4b.3 の追加候補）。`size`/[`breadcrumb::BreadcrumbVariant`]
 //!   （`link` の下線表示切り替え）の 2 軸 variant を root のみへ付与し、`link` への
 //!   伝搬は root スコープ CSS custom property の継承で行う（[`switch`](mod@switch)
 //!   と同型のパターン、[`breadcrumb`](mod@breadcrumb) rustdoc 参照）。

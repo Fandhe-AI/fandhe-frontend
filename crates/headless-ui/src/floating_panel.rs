@@ -177,7 +177,8 @@ impl Stage {
 
 /// 決定的な既定初期座標（x, y）。`fandhe-frontend-wasm-full` のドラッグ配線
 /// 実装以前でも、SSR/初期描画が常に同じ位置へ決定的にパネルを置くための
-/// 固定値（rustdoc §状態モデル参照。ユーザー環境やロケールに依存しない）。
+/// 固定値（[`FloatingPanel`] の doc の既定初期座標の記述参照。ユーザー環境
+/// やロケールに依存しない）。
 const DEFAULT_X: f64 = 24.0;
 const DEFAULT_Y: f64 = 24.0;
 
@@ -399,7 +400,7 @@ pub enum FloatingPanelAction {
     /// パネルを開く（[`crate::state::Disclosure`] へ委譲）。
     Open,
     /// パネルを閉じる（[`crate::state::Disclosure`] へ委譲）。stage・座標は
-    /// 保持したまま閉じる（rustdoc §状態モデル「決定的往復」参照）。
+    /// 保持したまま閉じる（[`FloatingPanel`] の doc の「決定的往復」の記述参照）。
     Close,
     /// 開閉を反転する（[`crate::state::Disclosure`] へ委譲）。
     Toggle,

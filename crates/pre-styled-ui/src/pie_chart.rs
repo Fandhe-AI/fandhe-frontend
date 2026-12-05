@@ -253,7 +253,7 @@ pub enum PieLabelContent {
     Category,
     /// 値（[`crate::charts::svg::fmt_coord`] 固定書式、shadcn
     /// `chart-pie-label`。数値整形・単位付与はアプリ側の責務、
-    /// `.claude/rules/coding-rust.md` §3.25 と同じ判断軸）。
+    /// `docs/policy/intentional-non-adoption.md` §3.25 と同じ判断軸）。
     Value,
 }
 

@@ -364,8 +364,8 @@ fn recipe() -> SlotRecipe {
         // hidden` でクリップし、上端 2 角のみ root の内側半径に揃える
         // （下端は `StateCondition::LastChild`（#752 で追加済み）を使うと
         // 「cover が唯一の子」ケースで上下両方が丸まる副作用があるため
-        // 意図的に対象外、`card.rs` モジュール rustdoc §「意図的に合わせ
-        // ない点」参照）。`display: flex; flex-direction: column` は
+        // 意図的に対象外、`card.rs` モジュール doc「shadcn/ui 突合」節の
+        // 「意図的に合わせない点（追加分）」の記述参照）。`display: flex; flex-direction: column` は
         // 子の `<img>`（`image::image` は `width: 100%` を base に持たない）
         // を cross-axis stretch で全幅化するために採用する。
         .base(

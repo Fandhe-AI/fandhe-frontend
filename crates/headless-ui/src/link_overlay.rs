@@ -1,6 +1,6 @@
 //! LinkOverlay（カード全面クリック化）headless コンポーネント。
 //!
-//! `docs/api/headless-ui-api.md` §4b の追加候補。ark-ui には対応する headless
+//! `docs/internal/headless-ui-implementation-notes.md` §4b.3 の追加候補。ark-ui には対応する headless
 //! 実体がなく、chakra-ui の LinkBox/LinkOverlay パターン
 //! （`docs/design/docs-site-styled-ui-adoption.md` §3.2 が「pre-styled-ui の
 //! `card` はアンカー全面クリック化に非対応」と評価した課題を解消する部品）に

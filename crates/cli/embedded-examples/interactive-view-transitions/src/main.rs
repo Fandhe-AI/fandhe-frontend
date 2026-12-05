@@ -302,7 +302,7 @@ fn run_native_demo() {
 /// `("navigation-menu", "trigger")` → `"toggle"`（`crates/wasm-full/src/headless.rs`
 /// の `MAPPING_TABLE`）と `"deselect"`（`overlay::OverlayCloseController` の
 /// 閉鎖要求を受けた呼び出し側が dispatch するアクション、`overlay.rs`
-/// モジュール doc §イシュー #1173 参照）を native 側で実演する。
+/// モジュール doc「`NavigationMenu`/`Menubar` の閉鎖要求と呼び出し側の dispatch」節参照）を native 側で実演する。
 fn run_navigation_menu_demo() {
     let mut state = NavigationMenu::default();
     println!("=== navigation-menu state machine demo ===");
@@ -327,8 +327,8 @@ fn run_navigation_menu_demo() {
 ///
 /// `("menubar", "trigger")` → `"toggle"`（payload は Menu の index）と
 /// `"close"`（`OverlayCloseRequest` を受けた呼び出し側が dispatch する
-/// `MenubarAction::Close`、`overlay.rs` モジュール doc §イシュー #1173
-/// 参照）を native 側で実演する。
+/// `MenubarAction::Close`、`overlay.rs` モジュール doc「`NavigationMenu`/`Menubar` の閉鎖要求と呼び出し側の dispatch」
+/// 節参照）を native 側で実演する。
 fn run_menubar_demo() {
     let mut state = Menubar::new(0, 2, None, false, Orientation::Horizontal);
     println!("=== menubar state machine demo ===");

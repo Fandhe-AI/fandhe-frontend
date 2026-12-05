@@ -436,8 +436,8 @@ fn questionnaire_freeform_field_props() -> FieldProps<'static> {
 /// `data-required`/`data-invalid`/`aria-invalid="true"` を露出）・完了
 /// （`step == count` で `data-complete`・next/skip disabled）の 3
 /// インスタンスを並べる。回答値の保持・検証・分岐・送信はアプリ責務の
-/// ため本デモには含めない（`.claude/rules/coding-rust.md` §UI 部品の
-/// 責務境界）。
+/// ため本デモには含めない（`.claude/rules/coding-rust.md`「UI 部品の
+/// 責務境界」）。
 pub(super) fn questionnaire_section() -> Node {
     let in_progress = Questionnaire::new(3, 1, Orientation::Horizontal);
     let radio_props = radio_group::RadioGroupProps::default();

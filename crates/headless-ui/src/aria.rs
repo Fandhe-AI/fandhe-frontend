@@ -150,7 +150,7 @@ pub fn aria_invalid(invalid: bool) -> (&'static str, &'static str) {
 /// `change` 直後に値をクリアする）のため、ネイティブ `required` を使うと
 /// 受理済みファイルが存在してもネイティブ送信が常にブロックされてしまう
 /// （UI コンポーネント層はバリデーション・送信処理を内包しない、
-/// `.claude/rules/coding-rust.md` §UI 部品の責務境界）。[`aria_invalid`] と
+/// `.claude/rules/coding-rust.md`「UI 部品の責務境界」）。[`aria_invalid`] と
 /// 同じく WAI-ARIA 仕様上 `"true"`/`"false"` の明示 2 値を取るため、
 /// `Option` にせず常に属性を返す。
 #[must_use]

@@ -493,7 +493,7 @@ impl Component for DatePicker {
             DatePickerAction::Select(date) => {
                 self.calendar.update(CalendarAction::Select(date));
                 // ark-ui の closeOnSelect 既定 true に準拠する
-                // （モジュール doc §DatePickerAction 参照）。
+                // （`DatePickerAction` の doc の closeOnSelect の記述参照）。
                 self.disclosure.update(DisclosureAction::Close);
             }
             DatePickerAction::ClearSelection => {

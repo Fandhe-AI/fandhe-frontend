@@ -6,8 +6,8 @@
 //! Popover（[`crate::popover`]）/ Tooltip（[`crate::tooltip`]）/
 //! Menu（[`crate::menu`]）/ Select（[`crate::select`]）の `positioner`/
 //! `arrow`/`arrow_tip` パーツは、開閉状態を除けば「CSS フック（`data-*`
-//! セレクタ）のみ」を提供する（各コンポーネントのモジュール doc
-//! §スコープ外参照）。本モジュールは Floating UI 相当の
+//! セレクタ）のみ」を提供する（各コンポーネントのモジュール doc の
+//! スコープ外の節を参照）。本モジュールは Floating UI 相当の
 //! placement 計算を **外部依存ゼロの純粋関数** として提供する。
 //!
 //! - `headless-ui` は `web-sys` 非依存のまま維持する（本モジュールは実 DOM

@@ -1,4 +1,4 @@
-//! styled Pagination（イシュー #751、`docs/api/headless-ui-api.md` §4b.3
+//! styled Pagination（イシュー #751、`docs/internal/headless-ui-implementation-notes.md` §4b.3
 //! の保留解除）の決定的 CSS 出力ゴールデンテスト。
 //!
 //! `crates/pre-styled-ui/tests/radio_group_css.rs`/`toggle_group_css.rs` の

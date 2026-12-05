@@ -36,7 +36,7 @@
 //!   hover/active/focus 非追随と同じ判断で headless 層には持ち込まない。
 //! - **`pattern`/`aria-valuetext`**: zag の formatter（`Intl.NumberFormat`）に
 //!   結合した値であり、数値整形は UI コンポーネント層の責務外
-//!   （`.claude/rules/coding-rust.md` §3.23/§3.25）。`pattern` は負値・
+//!   （`docs/policy/intentional-non-adoption.md` §3.23/§3.25）。`pattern` は負値・
 //!   指数表記を `str::parse::<f64>` が受理する本実装の契約と衝突するため
 //!   採らない。
 //! - **修飾キー（Shift/Alt/Ctrl+Arrow）による step 倍率**: 状態機械へ

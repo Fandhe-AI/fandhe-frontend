@@ -302,8 +302,8 @@
 //!   Content / CompletedContent / PrevTrigger / NextTrigger / Progress の
 //!   11 anatomy パーツと、
 //!   `count`（全 step 数）+ `step`（現在位置、`0..=count`）を持つ
-//!   [`steps::Steps`] 状態機械（`docs/api/headless-ui-api.md` §4b.3
-//!   の保留解除済み）。[`state`] の
+//!   [`steps::Steps`] 状態機械（`docs/internal/headless-ui-implementation-notes.md`
+//!   §4b.3 の保留解除済み）。[`state`] の
 //!   既存語彙に収まらないため、[`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する。item は
 //!   complete/current/incomplete の 3 状態を持ち、current な item の
@@ -330,7 +330,8 @@
 //!   純粋関数）、および [`fandhe_frontend_interactive::Component`]/
 //!   [`fandhe_frontend_interactive::Hydrate`] を直接実装する
 //!   [`pagination::Pagination`] 値状態機械を提供する
-//!   （`docs/api/headless-ui-api.md` §4b.3 の保留解除済み。
+//!   （`docs/internal/headless-ui-implementation-notes.md`
+//!   §4b.3 の保留解除済み。
 //!   FirstTrigger/LastTrigger と [`pagination::item`] の `data-index` は
 //!   ark-ui との参照突合に基づく）。
 //!   [`number_input`](mod@number_input)/[`progress`](mod@progress) と同じく `data-state` を持たず、
@@ -354,8 +355,8 @@
 //!   `children` が空（可視テキストを持たないボタン）のときに限り既定値
 //!   `"close"` を出力する。選択件数から `open` を導出する
 //!   糖衣 API は持たず、開閉は呼び出し側が dispatch（`"open"`/`"close"`/
-//!   `"toggle"`）で制御する（[`action_bar`] モジュール doc §選択件数から
-//!   open を導出する糖衣 API は持たない 参照）。
+//!   `"toggle"`）で制御する（[`action_bar`] モジュール doc「選択件数から
+//!   open を導出する糖衣 API は持たない」節参照）。
 //! - [`hover_card`](mod@hover_card): Root/Trigger/Positioner/Content/Arrow/ArrowTip の
 //!   6 anatomy パーツ関数群と、[`state::Disclosure`] を埋め込んだ
 //!   [`hover_card::HoverCard`] 状態機械。
@@ -365,7 +366,7 @@
 //!   決定的な SSR 設定値として `root` の `data-open-delay`/
 //!   `data-close-delay` へ出力するのみで、実タイマー駆動・DOM 読み取り
 //!   配線は `fandhe-frontend-wasm-full` の後続イシューのスコープ
-//!   （[`hover_card`] モジュール doc §スコープ外参照）。
+//!   （[`hover_card`] モジュール doc「スコープ外（out-of-scope）」節参照）。
 //! - [`toast`](mod@toast): group（live region）/ root / title / description /
 //!   action-trigger / close-trigger の 6 anatomy パーツと、有界なキュー
 //!   （`max` 超過時に最古を押し出す）を管理する [`toast::Toaster`] 状態機械。
@@ -391,13 +392,13 @@
 //! - [`visually_hidden`](mod@visually_hidden): `root`（`span`）1 anatomy パーツ。
 //!   視覚的には隠すが支援技術には読ませ続けるテキストコンテナで、
 //!   [`field`](mod@field)/[`link`](mod@link) と同型の状態機械なし純粋関数。`aria-hidden` を
-//!   一切出力しない不変条件がある（[`visually_hidden`] モジュール doc §`aria-hidden`
-//!   を付けない不変条件 参照）。
+//!   一切出力しない不変条件がある（[`visually_hidden`] モジュール doc「`aria-hidden`
+//!   を付けない不変条件」節参照）。
 //! - [`skip_nav`](mod@skip_nav): `link`（`a`）/ `content`（`div`）の 2 anatomy パーツ。
 //!   WCAG 2.1 SC 2.4.1 Bypass Blocks 対応の
 //!   「本文へスキップ」リンク。[`skip_nav::link`] は呼び出し側から任意の
 //!   URL を受け取らず常に `#<id>` のみを組み立てるため、スキーム注入経路を
-//!   構造的に持たない（[`skip_nav`](mod@skip_nav) モジュール doc §href の構成 参照）。
+//!   構造的に持たない（[`skip_nav`](mod@skip_nav) モジュール doc「href の構成」節参照）。
 //! - [`clipboard`](mod@clipboard): Root / Label / Control / Input / Trigger / Indicator /
 //!   ValueText の 7 anatomy パーツと、コピー済みかどうかの 2 値状態機械
 //!   [`clipboard::Clipboard`]。[`state`] の既存語彙に収まらないため
@@ -514,7 +515,7 @@
 //!   [`toggle_group::ToggleGroupProps::roving_focus`]（既定 `false`）で
 //!   SSR 側の roving tabindex を opt-in 出力できるが、
 //!   矢印キーの実 DOM 配線は引き続き wasm keynav 層のスコープ
-//!   （モジュール doc §out-of-scope 参照）。
+//!   （[`toggle_group`](mod@toggle_group) モジュール doc「out-of-scope」節参照）。
 //! - [`tree_view`](mod@tree_view): Root / Label / Tree / Branch / BranchControl /
 //!   BranchIndicator / BranchText / BranchContent / BranchIndentGuide / Item /
 //!   ItemText / ItemIndicator の 12 anatomy パーツと、[`state::MultiSelect`]
@@ -536,13 +537,13 @@
 //! - [`breadcrumb`](mod@breadcrumb): `root`（`nav`）/ `list`（`ol`）/ `item`（`li`）/
 //!   `link`（`a`）/ `current-link`（`span`）/ `separator`（`li`）/
 //!   `ellipsis`（`li`）の 7 anatomy パーツと利便ビルダー
-//!   [`breadcrumb::breadcrumb`]（`docs/api/headless-ui-api.md`
-//!   §4b の追加候補）。[`field`](mod@field)/[`tabs`](mod@tabs) と同じく SSR 静的な
+//!   [`breadcrumb::breadcrumb`]（`docs/internal/headless-ui-implementation-notes.md`
+//!   §4b.3 の追加候補）。[`field`](mod@field)/[`tabs`](mod@tabs) と同じく SSR 静的な
 //!   意味論ナビであり状態機械を持たない。現在位置は `aria-current="page"`
 //!   （[`aria::AriaCurrent`]）+ `data-current`（[`data_attrs::data_current`]）
 //!   の併用で表現する。
-//! - [`link`](mod@link): `root`（`a`）1 anatomy パーツ（`docs/api/headless-ui-api.md`
-//!   §4b の追加候補）。`external`
+//! - [`link`](mod@link): `root`（`a`）1 anatomy パーツ（`docs/internal/headless-ui-implementation-notes.md`
+//!   §4b.3 の追加候補）。`external`
 //!   オプトインは `target="_blank"` + `rel="noopener noreferrer"` を不可分に
 //!   付与する（reverse tabnabbing 対策）。`current` は [`breadcrumb`](mod@breadcrumb) と
 //!   同じ `aria-current`/`data-current` 語彙を共有する。
@@ -611,7 +612,7 @@
 //!   `date_input::segment_group` は [`segment_group`](mod@segment_group)（segmented control）
 //!   とは無関係の別 anatomy スコープ（[`date_input`](mod@date_input) モジュール doc
 //!   参照）。granularity（時分秒）・range 選択・locale 依存整形は
-//!   スコープ外（[`date_input`] モジュール doc §スコープ外参照）。
+//!   スコープ外（[`date_input`] モジュール doc「スコープ外」節参照）。
 //!   ark-ui（zag.js `date-input` machine）の Data Attributes 表・
 //!   キーボード操作・WAI-ARIA と突合済みで、`DateInputProps`（全パーツ共通の
 //!   4 フィールド）・`data-type`/`data-value`/`data-editable`/
@@ -660,7 +661,7 @@
 //!   （[`fieldset`](mod@fieldset) と同じく状態機械を持たない）。`role="group"` へ
 //!   `aria-orientation` は付与せず `data-orientation` のみで向きを表現し、
 //!   先頭/末尾ボタンの角丸連結は CSS（`:first-child`/`:last-child`）に
-//!   委ねる（`.claude/rules/coding-rust.md` §3.25 の責務境界）。ネスト
+//!   委ねる（`docs/policy/intentional-non-adoption.md` §3.25 の責務境界）。ネスト
 //!   （グループ内グループ）を許容する。
 //! - [`item`](mod@item): Root / Media / Content / Title / Description / Actions /
 //!   Header / Footer / Group / Separator の 10 anatomy パーツ
@@ -707,7 +708,7 @@
 //!   JumpToLatest / LoadMore の 6 anatomy パーツ（shadcn/ui `Message Scroller` 相当）。会話ログの
 //!   スクロールコンテナを表現し、[`message`](mod@message) と同じく状態機械を持た
 //!   ない静的部品。最下部追従・新着検知・スクロール位置の計測・復元は
-//!   一切内包しない（`.claude/rules/coding-rust.md` §3.25 規則 2、
+//!   一切内包しない（`docs/policy/intentional-non-adoption.md` §3.25 規則 2、
 //!   `fandhe-frontend-wasm-full` 側の配線は #2122）。[`message_scroller::root`]
 //!   は `data-stuck`（`bottom`/`free`）・`data-has-new`（存在属性）を、
 //!   [`message_scroller::viewport`] は [`scroll_area`](mod@scroll_area) と同じ
@@ -788,7 +789,7 @@
 //!   （`active`/`completed`/`upcoming`）を持つ（[`questionnaire`](mod@questionnaire)
 //!   モジュール doc参照）。回答値の保持・検証・分岐・送信は
 //!   アプリケーション責務であり本クレートへ持ち込まない
-//!   （`.claude/rules/coding-rust.md` §UI 部品の責務境界 規則 1）。
+//!   （`docs/policy/intentional-non-adoption.md` §3.25 規則 1）。
 //!   選択肢は [`radio_group`](mod@radio_group)/[`checkbox_group`](mod@checkbox_group)、自由記述は
 //!   [`crate::field::textarea`] を options/freeform スロットへ入れ子に
 //!   する契約とする。`fandhe-frontend-wasm-full` への配線・
@@ -807,8 +808,8 @@
 //!   `data-sort` の値域（none/ascending/descending/other）は
 //!   [`data_table::SortDirection`] が一元管理する。並べ替え・フィルタ・
 //!   ページング処理・行選択集合の保持はアプリケーション責務であり本
-//!   クレートへ持ち込まない（`.claude/rules/coding-rust.md` §UI 部品の
-//!   責務境界 規則 1）。`fandhe-frontend-wasm-full` への配線・
+//!   クレートへ持ち込まない（`docs/policy/intentional-non-adoption.md`
+//!   §3.25 規則 1）。`fandhe-frontend-wasm-full` への配線・
 //!   `fandhe-frontend-pre-styled-ui` の recipe/Themes ページはそれぞれ
 //!   後続イシュー #2126/#2127 のスコープ（[`data_table`](mod@data_table) モジュール
 //!   doc「out-of-scope」参照）。

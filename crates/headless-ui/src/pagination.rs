@@ -1,5 +1,5 @@
 //! Pagination（ページ送り）headless コンポーネント（イシュー #751、
-//! `docs/api/headless-ui-api.md` §4b.3）。
+//! `docs/internal/headless-ui-implementation-notes.md` §4b.3）。
 //!
 //! ark-ui の Pagination
 //! （`.claude/skills/ark-ui/references/components/collections/pagination.md`
