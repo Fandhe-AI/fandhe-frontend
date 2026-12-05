@@ -506,8 +506,8 @@ mod nav_overlays {
             return;
         };
         // "close"（payload なし、MenubarAction::Close）は全 Menu を
-        // 閉じる冪等操作（`overlay.rs` モジュール doc §イシュー #1173
-        // 参照）。
+        // 閉じる冪等操作（`overlay.rs` モジュール doc「`NavigationMenu`/`Menubar` の閉鎖要求と呼び出し側の dispatch」
+        // 節参照）。
         if !dispatch(&mut *current, "close", "") {
             return;
         }

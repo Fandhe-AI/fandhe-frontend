@@ -211,8 +211,8 @@ fn navigation_menu_toggle_opens_then_closes_same_item() {
 /// 受けた呼び出し側が dispatch すべき `"deselect"`（payload なし）は、
 /// 既に閉じている状態へ再度送っても冪等 no-op（`applied` は decode 成功
 /// なので `true` を保ちつつ状態は不変）であることを固定する（`overlay.rs`
-/// モジュール doc §イシュー #1173「二重 dispatch されても no-op のまま
-/// 安全に収束する」の回帰）。
+/// モジュール doc「`NavigationMenu`/`Menubar` の閉鎖要求と呼び出し側の dispatch」節の「二重 dispatch されても no-op のまま
+/// 安全に収束する」の記述の回帰）。
 #[test]
 fn navigation_menu_deselect_is_idempotent_no_op_when_already_closed() {
     let mut state = NavigationMenu::default();
@@ -255,7 +255,7 @@ fn menubar_toggle_opens_target_menu() {
 /// `overlay::OverlayCloseController` の閉鎖要求を受けた呼び出し側が
 /// dispatch すべき `"close"`（payload なし、`MenubarAction::Close`）は
 /// 全 Menu を閉じる冪等操作であることを固定する（`overlay.rs` モジュール
-/// doc §イシュー #1173 参照）。
+/// doc「`NavigationMenu`/`Menubar` の閉鎖要求と呼び出し側の dispatch」節参照）。
 #[test]
 fn menubar_close_closes_open_menu_and_is_idempotent() {
     let mut state = Menubar::new(0, 2, Some(0), false, Orientation::Horizontal);
