@@ -6925,7 +6925,8 @@ pub(crate) mod wiring {
                 // 引き続き観測して実際の close 判定を行える必要がある。
                 // Menubar も同様に閉鎖自体は `overlay` の責務であり、本
                 // モジュールは highlight の後始末のみを担う。`crate::overlay`
-                // モジュール doc「keynav との二重処理の収束」節参照）。typeahead バッファも合わせてリセットする
+                // のモジュール doc「keynav との二重処理の収束」節参照）。
+                // typeahead バッファも合わせてリセットする
                 // （Escape 後の再入力は新規バッファから始まるべきため）。
                 clear_active_chain_highlights(root, &content, scope);
                 typeahead.reset();
