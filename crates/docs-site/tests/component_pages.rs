@@ -922,7 +922,7 @@ fn data_attrs_and_css_var_tables_are_deterministic_across_repeated_renders() {
 }
 
 /// 部品ページ原稿 `.md` の設計契約（`docs/design/docs-site-component-pages.md`
-/// §7a.1）を fail-closed で強制する: 原稿は H1（`# `）+ 導入文のみに保ち、
+/// §7a の項目 1）を fail-closed で強制する: 原稿は H1（`# `）+ 導入文のみに保ち、
 /// Features/Anatomy/API Reference/Accessibility 等の H2（`## `）節は増やさ
 /// ない（それらは `ComponentPageSpec`（Rust）から機械生成される、
 /// `crate::build::build_site` が「Markdown 本文 → Rust 生成コンテンツ」の

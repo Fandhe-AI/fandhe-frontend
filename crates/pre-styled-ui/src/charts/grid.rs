@@ -11,7 +11,7 @@ use crate::css::decl;
 use crate::recipe::{SlotRecipe, VariantValue};
 
 /// 本モジュールの anatomy scope（[`super::axis`] と共有、
-/// `crates/pre-styled-ui/src/charts/mod.rs` §「anatomy / recipe 設計」参照）。
+/// `docs/api/pre-styled-ui-api.md` §4j「anatomy / recipe」節参照）。
 const SCOPE: &str = "chart";
 
 /// [`recipe`] に渡す slot 一覧。
