@@ -1,5 +1,5 @@
 //! Steps（段階ナビゲーション、ウィザード）headless コンポーネント
-//! （`docs/api/headless-ui-api.md` §4b.3）。
+//! （`docs/internal/headless-ui-implementation-notes.md` §4b.3）。
 //!
 //! ark-ui の Steps
 //!（`.claude/skills/ark-ui/references/components/collections/steps.md`）を

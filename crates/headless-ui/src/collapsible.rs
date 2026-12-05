@@ -115,8 +115,7 @@ const CONTENT_RESERVED: &[&str] = &["data-state", "data-disabled", "id", "hidden
 ///
 /// closed のとき `hidden` 存在属性を付与し、JS なしの SSR でも閉状態を表現
 /// する（アニメーション対応の `open`/`visible` 分離・CSS 変数出力はスコープ外。
-/// 本モジュールのモジュール doc「§参考サイトとの意図的な差分（イシュー
-/// #1637）」参照）。`id` が `Some` のとき [`trigger`] の `controls` と対で
+/// 本モジュールのモジュール doc「参考実装との差分」節参照）。`id` が `Some` のとき [`trigger`] の `controls` と対で
 /// `aria-controls` 関連付けを成立させる。`data-disabled` は ark-ui/Radix の
 /// Content 双方の Data Attributes 表準拠で追加した（イシュー #1637。
 /// ネイティブ `disabled` 存在属性は `div` に無効なため付与しない）。

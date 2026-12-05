@@ -1,7 +1,7 @@
 //! Breadcrumb（パンくずナビゲーション）headless コンポーネント。
 //!
 //! `nav[aria-label="breadcrumb"]` + `ol`/`li` + `aria-current="page"`/`data-current` の静的意味論マークアップ（chakra-ui が参照実体。
-//! `docs/api/headless-ui-api.md` §4b）。`root`（`nav`）/`list`（`ol`）/`item`（`li`）/`link`（`a`）/`current-link`（`span`）/
+//! `docs/internal/headless-ui-implementation-notes.md` §4b.3）。`root`（`nav`）/`list`（`ol`）/`item`（`li`）/`link`（`a`）/`current-link`（`span`）/
 //! `separator`（`li`）/`ellipsis`（`li`）の 7 パーツで、状態機械はなく自由関数のみ。キーボード操作は持たず、対話要素は [`link`] のネイティブ `<a href>` だけ。
 //!
 //! - [`breadcrumb`] は [`BreadcrumbItem`] 列から `nav > ol > (li + li)*` を組み立て、末尾の項目のみ [`current_link`]（非対話 `span`）にする。

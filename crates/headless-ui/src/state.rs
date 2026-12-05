@@ -1291,7 +1291,7 @@ mod tests {
     fn pressed_data_state_is_distinct_from_checked_data_state() {
         // Toggle（on/off）と Switch（checked/unchecked）は共通機械
         // （Checkable）を埋め込みつつも公開語彙が異なることを固定する
-        // （crate::toggle モジュール doc §意味論差参照）。
+        // （crate::toggle モジュール doc「Switch との意味論差」節参照）。
         assert_ne!(pressed_data_state(true), checked_data_state(true));
         assert_ne!(pressed_data_state(false), checked_data_state(false));
     }
