@@ -8,7 +8,7 @@ publish = false
 
 # REQ-3 / coding-rust.md: fandhe-frontend-core / fandhe-frontend-app は crates.io 公開済み
 # （v0.1.0）のため、通常の crates.io バージョン依存を使う（イシュー #412 の
-# 切替手順、docs/design/template-vendor-to-version-switch.md）。
+# 切替手順、https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/design/template-vendor-to-version-switch.md）。
 # ビルドの決定性（同一入力 → 同一出力）は同梱の Cargo.lock が担保する
 # （バージョン要件自体は Cargo 既定のキャレット要件）。
 #

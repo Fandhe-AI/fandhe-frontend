@@ -65,4 +65,4 @@ API を使い、カスタムのデータ属性が必要な場合は `data-*` を
 
 本 README は要点の周知を目的とした簡略版です。検証ロジックの詳細・脅威モ
 デル・受け入れ基準等の正本は、フレームワーク本体リポジトリの
-`docs/policy/attribute-output-policy.md` を参照してください。
+`https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/policy/attribute-output-policy.md` を参照してください。

@@ -23,7 +23,7 @@
 # 「正しいが大きい出力のまま」で continue する）。CI（`ci.yml` の
 # `template-app-wasm-smoke` ジョブ）はバージョン固定 + SHA256 検証済み
 # wasm-opt を常設導入するため、この経路のドリフトはそちらで検知する
-# （詳細は `docs/ci/wasm-opt-adoption-evaluation.md`）。
+# （詳細は `https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/ci/wasm-opt-adoption-evaluation.md`）。
 #
 # プロジェクトルート（`fw new` が生成したディレクトリ、この build.sh の
 # 2 階層上）から実行する固定コマンド列。ユーザー入力を受け取らず、
@@ -182,7 +182,7 @@ wasm-bindgen --target web --out-dir "${out_dir}" --out-name fandhe_frontend_wasm
 # --- (e) wasm-opt によるサイズ最適化（イシュー #1327、soft-skip） ---
 # `wasm-bindgen` が出力した `_bg.wasm` に binaryen の `wasm-opt -Os` を
 # 適用し、意味論を変えずにサイズのみを削減する（採否判断・実測は
-# `docs/ci/wasm-opt-adoption-evaluation.md` 参照）。上記 (a)/(b) の前提と
+# `https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/ci/wasm-opt-adoption-evaluation.md` 参照）。上記 (a)/(b) の前提と
 # 異なり、wasm-opt は成果物の**正しさに影響しない**ため未導入環境でも
 # ビルドを止めない（soft-skip、`.claude/rules/ci.md` のツール前提明示に
 # 従い理由を明示コメント化）。
@@ -203,7 +203,7 @@ if command -v wasm-opt >/dev/null 2>&1; then
     exit 1
   fi
 else
-  echo "warning: wasm-opt not found on PATH; skipping size optimization (output correctness unaffected, but bundle size will be larger than optimized builds). See docs/ci/wasm-opt-adoption-evaluation.md for optional local installation." >&2
+  echo "warning: wasm-opt not found on PATH; skipping size optimization (output correctness unaffected, but bundle size will be larger than optimized builds). See https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/ci/wasm-opt-adoption-evaluation.md for optional local installation." >&2
 fi
 
 echo "wasm build complete: ${out_dir}/fandhe_frontend_wasm_client.js, ${out_dir}/fandhe_frontend_wasm_client_bg.wasm"
