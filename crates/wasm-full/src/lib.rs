@@ -289,9 +289,9 @@
 //! （`element.animate()` WAAPI 薄いラッパ）を
 //! 有効化するだけで、対応する `wire_*` 呼び出し自体が本クレートに存在
 //! しない（`data-*` 属性からの自動トリガー配線は後続 Phase 4 issue の
-//! 責務）。したがって上記対応表・配線群 16 件の一覧のいずれにも含めず、
+//! 責務）。したがって上記対応表のいずれにも含めず、
 //! `position`/`stagger`/`animation-driver`/`view-transitions`/
-//! `view-transition-name` と同じ「別枠 feature」の 6 例目として扱う。
+//! `view-transition-name` と同じ「別枠 feature」として扱う。
 //! optional 依存を有効化するだけ
 //! では推移的依存はアプリ側の名前解決に公開されないため、本クレートは
 //! `"animate"` feature
@@ -301,57 +301,29 @@
 //! `fandhe_frontend_wasm_full::fandhe_frontend_animation::animate::{animate, ...}`
 //! で呼び出せる。
 //!
-//! ## 破壊的変更（BREAKING CHANGE、0.19.0 で minor バンプ）
+//! ## `default-features = false` 利用者の契約
 //!
-//! `default-features = false` を使う利用者は上記 20 配線を失う
-//! （`docs/design/wasm-full-feature-gating-evaluation.md` §11 条件 5 の (ii)
-//! を採用）。従来どおりの挙動を維持するには `features = [
-//! "wasm-bindgen-exports", "keynav", "focus-visible", "avatar", "clipboard",
-//! "timer", "angle-slider", "splitter", "signature-pad", "number-input",
-//! "command", "sidebar", "chart", "chart-range", "questionnaire",
-//! "message-scroller", "data-table", "in-view", "gesture", "scroll-driver",
-//! "drag-gesture"]`
-//! （`entry` のエクスポートが不要なら `wasm-bindgen-exports` は省略可）を
-//! 明示すること。上記 20 件に加え、[`headless::wire_headless_component`] の
-//! 自動 positioning 呼び出しを維持するには `"position"` も列挙に含める
-//! こと（`position` はこの 20 配線とは別枠の feature であり、既定 21 件目
-//! として `Cargo.toml` の `default` 配列に列挙されている）。
-//! 同様に [`stagger_index::sync_stagger_index`] の keyed list 構造変化後
-//! 呼び出しを維持するには `"stagger"` も列挙に含めること（`position` と
-//! 同型の別枠 feature、`Cargo.toml` の `default` 配列内で `position` の
-//! 直後に列挙されている）。同様に [`animation_driver`] モジュールを
-//! 維持するには `"animation-driver"` も列挙に含めること（`position`/
-//! `stagger` と同型の別枠 feature、`default` 配列内では `stagger` の直後に
-//! 列挙されている）。同様に [`Runtime::apply_with_view_transition`]
-//! を維持するには `"view-transitions"` も列挙に含めること（`position`/
-//! `stagger`/`animation-driver` と同型の別枠 feature、`default` 配列内では
-//! `animation-driver` の直後に列挙されている）。
-//! [`view_transition_name::set_view_transition_name`] を維持するには
-//! `"view-transition-name"` も列挙に含めること
-//! （`position`/`stagger` とは異なりゲート対象が公開関数自体である点は
-//! 上記モジュール doc 参照。`default` 配列内では `view-transitions` の
-//! 直後に列挙されている）。
-//! `fandhe_frontend_wasm_full::fandhe_frontend_animation::animate`
-//! を呼べるようにするには `"animate"` も列挙に含めること（対応する
-//! `wire_*` 呼び出しは存在せず依存の有効化と再エクスポートのみを行う
-//! 別枠 feature として `default` 配列内では `view-transition-name` の
-//! 直後に列挙されている）。
+//! `default-features = false` を使う利用者は、上記対応表の配線群別
+//! feature（32 件）に対応する配線と、別枠 feature（`position`・`stagger`・
+//! `animation-driver`・`view-transitions`・`view-transition-name`・
+//! `view-transition-preset`・`animate`・`layout-animation`・`presence`）
+//! が有効にする機能を失う。従来どおりにするには、`Cargo.toml` の `default`
+//! 配列（正）にある feature を明示する。利用者向けの列挙と移行手順は
+//! `docs/guides/wasm-full-features.md` §7（`entry` のエクスポートが不要なら
+//! `wasm-bindgen-exports` は省略可）。
 //!
 //! ## `wire_signature_pad_component` を `Runtime` 経由せず直接呼ぶ利用者への移行手順
 //!
-//! `headless_signature_pad::wire_signature_pad_component` は、配線群別
-//! feature の導入前は SignaturePad のポインタ座標収集配線と ClearTrigger の
-//! クリック配線の両方を単独で組み込んでいたが、導入に伴い ClearTrigger
-//! クリック配線を `Self::wire_headless`（`headless::wire_headless_component`
-//! 経由、`default-features = false` でも feature ゲートされない常時配線）
-//! へ分離した。`Runtime::mount`/`Runtime::hydrate` を使う利用者は
-//! `Self::wire_headless` が自動的に呼ばれるため挙動は変わらないが、
-//! `Runtime` を経由せず
-//! `headless_signature_pad::wire_signature_pad_component` を直接呼んで
-//! いる利用者（自前のマウント処理を組み立てているアプリ）は、既定 feature
-//! 構成であっても ClearTrigger のクリック配線を失う。これは上記の
-//! `default-features = false` 節（14 配線を失う contract）とは別の変更で
-//! あり、そちらの feature 列挙を明示しても救済されない。
+//! `headless_signature_pad::wire_signature_pad_component` が配線するのは
+//! SignaturePad のポインタ座標収集のみで、ClearTrigger のクリック配線は
+//! `Self::wire_headless`（`headless::wire_headless_component` 経由、
+//! `default-features = false` でも feature ゲートされない常時配線）が担う。
+//! `Runtime::mount`/`Runtime::hydrate` を使う利用者は `Self::wire_headless`
+//! が自動的に呼ばれるため影響しないが、`Runtime` を経由せず
+//! `wire_signature_pad_component` を直接呼ぶ利用者（自前のマウント処理を
+//! 組み立てているアプリ）は、既定 feature 構成であっても ClearTrigger の
+//! クリック配線を得られない。上記 `default-features = false` 節の feature
+//! 列挙を明示しても補われない。
 //!
 //! 従来どおり ClearTrigger のクリックを配線するには、
 //! `wire_signature_pad_component` の呼び出しに加えて
@@ -387,7 +359,7 @@
 //! # scope feature（イシュー #2327）
 //!
 //! 上記の配線群別 feature（`wire_*` 呼び出し単位）とは独立の第 2 軸
-//! として、`headless::MAPPING_TABLE`（19 scope・33 行）の各行と
+//! として、`headless::MAPPING_TABLE`（33 行、行を持つ scope は 18）の各行と
 //! `keynav::wire_keynav` 内部の `match scope` 分岐（13 arm）を、
 //! 部品（scope）単位の feature 16 件（既定 on）で cfg ゲートしている。
 //! 配線群別 feature は「その配線を呼ぶか否か」を切り替えるのに対し、
@@ -419,9 +391,9 @@
 //! | `tooltip` | 1 | なし |
 //! | `tree-view` | 2 | `"tree-view"`・`initialize_tree_roving_tabindex`・capture/bubble の tree 復元 |
 //!
-//! （既存の配線群別 feature である `sidebar`・`signature-pad`・`pin-input` も、
-//! それぞれの MAPPING_TABLE 行〔2 行／1 行／1 行〕を同名 feature で追加ゲート
-//! する。新設 16 件との重複回避のため上表には含めない。）
+//! （配線群別 feature の `sidebar`・`signature-pad`・`pin-input` は、
+//! それぞれの MAPPING_TABLE 行〔2 行／1 行／1 行〕も同名 feature でゲート
+//! する。上表の 16 件とは別なので上表には含めない。）
 //!
 //! `tooltip`/`select`/`menu` 等の feature 名は MAPPING_TABLE 行・keynav
 //! 分岐のみを gate し、[`tooltip`]/[`headless_select`]/[`overlay`]/
@@ -436,12 +408,12 @@
 //! `radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav`
 //! が実測で固定する）。
 //!
-//! ## 破壊的変更（BREAKING CHANGE、0.20.0 で minor バンプ）
+//! ## `default-features = false` 利用者の契約（scope feature）
 //!
-//! `default-features = false` を使う利用者は、上記 16 feature が gate
-//! する MAPPING_TABLE 行・keynav 分岐を失う。従来どおりの挙動を維持
-//! するには、配線群別 14 feature に加えて上表の 16 feature（＋既存の
-//! `sidebar`・`signature-pad`・`pin-input`）をすべて明示すること。
+//! `default-features = false` を使う利用者は、上表の 16 feature が gate
+//! する MAPPING_TABLE 行・keynav 分岐を失う。従来どおりにするには、
+//! 上表の 16 feature に加え、配線群別 feature（`sidebar`・`signature-pad`・
+//! `pin-input` を含む）を明示する。
 //!
 //! ## 新規 MAPPING_TABLE 行・keynav match arm を追加する場合の規約
 //!
