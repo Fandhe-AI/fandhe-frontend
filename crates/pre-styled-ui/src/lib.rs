@@ -54,15 +54,15 @@
 //!   無条件で含む」と明示しており feature 配下には置かない**。
 //!   `@keyframes`/scroll-driven は同文書 §4 各行の採用方針に従う。
 //!   feature 配下の API:
-//!   stagger（[`recipe::STAGGER_INDEX_VAR`]・
-//!   [`recipe::stagger_delay_declaration`]・[`recipe::stagger_index_style`]・
-//!   [`recipe::SlotRecipe::stagger_delay`]、
+//!   stagger（`recipe::STAGGER_INDEX_VAR`・
+//!   `recipe::stagger_delay_declaration`・`recipe::stagger_index_style`・
+//!   `recipe::SlotRecipe::stagger_delay`、
 //!   `crates/pre-styled-ui/tests/motion_stagger_css.rs`）・
-//!   scroll-driven reveal（[`recipe::SlotRecipe::scroll_reveal`]、
+//!   scroll-driven reveal（`recipe::SlotRecipe::scroll_reveal`、
 //!   `crates/pre-styled-ui/tests/motion_scroll_reveal_css.rs`）・
 //!   scroll-linked parallax / sticky progress
-//!   （[`recipe::SlotRecipe::parallax`]・[`recipe::ParallaxSpeed`]・
-//!   [`recipe::SlotRecipe::sticky_progress`]、
+//!   （`recipe::SlotRecipe::parallax`・`recipe::ParallaxSpeed`・
+//!   `recipe::SlotRecipe::sticky_progress`、
 //!   `crates/pre-styled-ui/tests/motion_parallax_css.rs`・
 //!   `crates/pre-styled-ui/tests/motion_sticky_progress_css.rs`。
 //!   非対応ブラウザ向けフォールバックは
@@ -70,9 +70,9 @@
 //!   `scroll_driver` モジュール〔`--fandhe-motion-scroll-progress` custom
 //!   property〕を参照する）・
 //!   spring 近似 easing プリセット
-//!   （[`theme::Theme::push_spring_easing`]・
-//!   [`theme::SPRING_EASING_LINEAR`]/[`theme::SPRING_DURATION_MS`]/
-//!   [`theme::SPRING_SAMPLE_COUNT`]、
+//!   （`theme::Theme::push_spring_easing`・
+//!   `theme::SPRING_EASING_LINEAR`/`theme::SPRING_DURATION_MS`/
+//!   `theme::SPRING_SAMPLE_COUNT`、
 //!   `crates/pre-styled-ui/tests/motion_spring_css.rs`）。
 //! - **[`theme::Theme::to_css`] 本体・`write_reduced_motion_block` の不変
 //!   条件**: 走査ループへ `cfg!(feature = "motion")` 等の実行時分岐を
@@ -87,7 +87,7 @@
 //!   [`tests/motion_zero_cost.rs`](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/crates/pre-styled-ui/tests/motion_zero_cost.rs)
 //!   が固定する**（既定出力の golden 一致・`cargo tree` による依存グラフ
 //!   非出現/出現の双方向確認・`to_css` ソース走査による分岐不在確認）。
-//! - [`motion`] — 共通 `@keyframes` ライブラリ（opt-in、
+//! - `motion` — 共通 `@keyframes` ライブラリ（opt-in、
 //!   単一ファイル `src/motion.rs`。`src/motion/` ディレクトリは
 //!   `crates/docs-site/tests/wrap_state.rs` の `NESTED_MODULE_DIRS` 制約に
 //!   反するため採らない。同テストの `NON_PAGE_TOP_LEVEL` に `"motion"` を登録している）。`docs-site` が `motion` feature を有効化する

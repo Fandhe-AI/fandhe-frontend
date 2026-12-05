@@ -21,8 +21,8 @@
 //!
 //! # マークアップ契約（他クレートとの契約）
 //!
-//! reveal は SR 用の分割前テキスト（[`SR_CLASS`]、visually-hidden）+
-//! `aria-hidden="true"` の分割済み表示レイヤー（[`UNITS_CLASS`]）の 2 層。
+//! reveal は SR 用の分割前テキスト（`SR_CLASS`、visually-hidden）+
+//! `aria-hidden="true"` の分割済み表示レイヤー（`UNITS_CLASS`）の 2 層。
 //! typewriter/scramble も同型で、表示レイヤー（[`DISPLAY_CLASS`]）の
 //! `textContent` を wasm-full 側が [`crate::recipe::stagger_index_style`]
 //! と同じ「固定セレクタ + `set_text_content`」方式で書き換える前提
@@ -96,14 +96,14 @@ pub const TEXT_REVEAL_CSS: &str = concat!(
     // 内にこの visually-hidden span が置かれた場合、リセットが無いと
     // `overflow-wrap` を継承し、一部の支援技術が単語境界ではなく任意の
     // 文字位置で改行可能とみなして 1 文字ずつ読み上げる可能性がある。
-    // 唯一のアクセシブルなコピー（[`SR_CLASS`]）のため明示的に正規化する。
+    // 唯一のアクセシブルなコピー（`SR_CLASS`）のため明示的に正規化する。
     "  overflow-wrap: normal;\n",
     "  border: 0;\n",
     "}\n",
     // 空白を含まない CJK 文章は 1 単語全体がここへ収まる
     // （`split_whitespace` は CJK に語間空白がなく分割しない）。
     // `white-space: nowrap` を持たせると折り返し不能な 1 要素になり狭い
-    // 画面ではみ出すため持たせない。内部の [`UNIT_CLASS`] span 列は下位の
+    // 画面ではみ出すため持たせない。内部の `UNIT_CLASS` span 列は下位の
     // 文字（UAX #14 の行分割規則）に従って通常どおり折り返す。ラテン語の
     // 1 単語（内部に空白を含まない）はこの規則上もともと語中で改行
     // されないため、`nowrap` が無くても副作用はない。
@@ -132,7 +132,7 @@ pub const TEXT_REVEAL_CSS: &str = concat!(
     "}\n",
 );
 
-/// opt-in API（[`crate::border_beam::Theme::to_css_with_border_beam`] と
+/// opt-in API（[`crate::theme::Theme::to_css_with_border_beam`] と
 /// 同型の pure append）。
 impl crate::theme::Theme {
     /// [`crate::theme::Theme::to_css`] の出力に text-reveal 装飾 CSS
@@ -158,7 +158,7 @@ fn sr_span(content: &str) -> Node {
 /// 追加はユーザー承認事項のため本 PR では見送る）。
 ///
 /// 日本語の結合濁点・半濁点（U+3099/U+309A、例: `chars("か\u{3099}")`）も
-/// 対象にする。含めないと「か」+ 濁点が基底文字と別々の [`UNIT_CLASS`] span に
+/// 対象にする。含めないと「か」+ 濁点が基底文字と別々の `UNIT_CLASS` span に
 /// 分かれ、アニメーション終了後・ `prefers-reduced-motion: reduce` 下でも
 /// 「が」の字形へ復元されない。
 fn combines_with_previous(c: char) -> bool {
@@ -271,7 +271,7 @@ fn grapheme_clusters(word: &str) -> Vec<&str> {
     clusters
 }
 
-/// 1 クラスタ（[`grapheme_clusters`]）を [`UNIT_CLASS`] の `<span>` へ
+/// 1 クラスタ（[`grapheme_clusters`]）を `UNIT_CLASS` の `<span>` へ
 /// 包み、`index`（呼び出し側が単調増加させる非空白ユニットの通し番号）を
 /// [`stagger_index_style`] で `style` へ書き込む。
 fn char_unit(cluster: &str, index: usize) -> Node {
@@ -338,7 +338,7 @@ pub fn chars(content: &str) -> Node {
 }
 
 /// 単語単位で分割する reveal（イシュー #2532）。[`chars`] と同じ CSS
-/// （[`UNIT_CLASS`]）を単語単位で適用する。
+/// （`UNIT_CLASS`）を単語単位で適用する。
 ///
 /// # Examples
 ///
@@ -372,7 +372,7 @@ pub fn words(content: &str) -> Node {
     )
 }
 
-/// [`words`] 専用: 単語全体を 1 個の [`UNIT_CLASS`] `<span>` へ包む
+/// [`words`] 専用: 単語全体を 1 個の `UNIT_CLASS` `<span>` へ包む
 /// （[`char_unit`] と同じ class・`style` 契約だが中身は 1 文字でなく単語）。
 fn char_unit_word(word: &str, index: usize) -> Node {
     let style = stagger_index_style(index);

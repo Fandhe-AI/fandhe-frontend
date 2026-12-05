@@ -185,7 +185,7 @@ impl VariantValue for Size {
 /// 共通 `shape` 軸（pill / circle、イシュー #3117。input への適用は
 /// #3120）。button/badge/input/select が共有する opt-in 形状修飾で、
 /// `None`（props 側で表現）が既定形状を意味する。`Size`/[`ColorPalette`]
-/// と異なり `default_variant` を各部品側で登録しない契約（[`crate::button::ButtonIcon`]
+/// と異なり `default_variant` を各部品側で登録しない契約（`crate::button::ButtonIcon`
 /// の先例と同型）のため、`Shape` を一切指定しない既存呼び出し元の class
 /// 出力・golden CSS はバイト不変のまま保たれる。
 ///
@@ -2351,7 +2351,7 @@ impl SlotRecipe {
     ///
     /// - base: `opacity: 1` + [`transition_declarations_allow_discrete`]
     ///   （`opacity, transform, display`）
-    /// - `[hidden]` state・`@starting-style`: [`presence_closed_declarations`]
+    /// - `[hidden]` state・`@starting-style`: `presence_closed_declarations`
     ///   （`opacity: 0` + `transform: scale(0.95)`）
     ///
     /// [`SlotRecipe::content_height_transition`] と異なり `@supports not
@@ -2930,7 +2930,7 @@ impl SlotRecipe {
 
 /// scroll-driven reveal（イシュー #2385）専用 `@keyframes` の本文。
 ///
-/// [`SlotRecipe::write_scroll_reveal_blocks`] が `@supports
+/// `SlotRecipe::write_scroll_reveal_blocks` が `@supports
 /// (animation-timeline: view())` ブロック内へインデント付きでそのまま
 /// 埋め込む（呼び出し側から値を差し替える経路は持たない `const` リテラル
 /// のみ、`Declaration::value` の `&'static str` 制約と同じ設計）。
@@ -2968,7 +2968,7 @@ impl SlotRecipe {
     /// # プログレッシブエンハンスメント契約
     ///
     /// 生成する宣言は必ず `@supports (animation-timeline: view())` の
-    /// 内側にのみ出力される（[`SlotRecipe::write_scroll_reveal_blocks`]
+    /// 内側にのみ出力される（`SlotRecipe::write_scroll_reveal_blocks`
     /// 参照）。非対応ブラウザは本 `@supports` ブロックごと無視するため、
     /// 対象要素はレンダリング既定（可視）のまま追加の分岐なしに
     /// 安全側へ劣化する（受入基準: 非対応ブラウザで常に可視）。
@@ -2976,7 +2976,7 @@ impl SlotRecipe {
     /// `duration`・`easing`・距離を引数化しないのは YAGNI: scroll timeline は
     /// スクロール位置に連動するため `duration` は無意味、`easing` は `linear`
     /// 固定で十分（消費者が現れれば別引数を追加する）、距離は CSS カスタム
-    /// プロパティ（[`SCROLL_REVEAL_KEYFRAMES_CSS`] 参照）で上書きできる。
+    /// プロパティ（`SCROLL_REVEAL_KEYFRAMES_CSS` 参照）で上書きできる。
     #[must_use]
     pub fn scroll_reveal(mut self, slot: &'static str) -> Self {
         self.scroll_reveal_slots.push(slot);
@@ -3085,7 +3085,7 @@ const PARALLAX_KEYFRAMES_CSS: &str = "@keyframes fandhe-motion-parallax {\n  fro
 /// （通常のカスケード詳細度より強い）で保持し続けると、後続の hover/
 /// state/variant が宣言する `opacity`/`scale` ルールが常にこの animation
 /// 由来の値に負けてしまい（`scroll_reveal` が `entry` 区間で同じ理由
-/// から `both` を不採用にしている、[`SCROLL_REVEAL_KEYFRAMES_CSS`]
+/// から `both` を不採用にしている、`SCROLL_REVEAL_KEYFRAMES_CSS`
 /// doc 参照）、さらに `scale: 1`（非 `none` 値）が `position: fixed` な
 /// 子孫のための包含ブロックを恒久的に維持してしまう（`translate`/
 /// `scale` は CSS Transforms Level 2 の individual transform properties

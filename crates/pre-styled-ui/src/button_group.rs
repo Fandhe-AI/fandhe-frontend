@@ -107,8 +107,8 @@
 //! ## 接続辺の判定規則（PR #3569 レビュー対応）
 //!
 //! 外側 root の直接の子は 3 種に分かれる: 通常の子 N（button/input/text/menu/select、
-//! [`CONNECTABLE_CHILDREN`]）・attached 内側 root A（[`ATTACHED_ROOT`]）・間隔を保つ通常の
-//! 内側 root D（[`DETACHED_ROOT`]）。隣接する 2 兄弟の辺が**接続される（角丸・境界線幅を解除し
+//! `CONNECTABLE_CHILDREN`）・attached 内側 root A（`ATTACHED_ROOT`）・間隔を保つ通常の
+//! 内側 root D（`DETACHED_ROOT`）。隣接する 2 兄弟の辺が**接続される（角丸・境界線幅を解除し
 //! margin を打ち消す）のは、どちらも D でないときに限る**。D だけが接続を切る。
 //!
 //! | 前 \ 後 | N | A | D |
@@ -245,7 +245,7 @@ const ATTACHED_ROOT: &str = r#"[data-scope="button-group"][data-part="root"][dat
 /// の `:not()` 除外に使う（モジュール doc「接続辺の判定規則」節参照）。
 const DETACHED_ROOT: &str = r#"[data-scope="button-group"][data-part="root"]:not([data-attached])"#;
 
-/// [`CONNECTABLE_CHILDREN`] の各セレクタから、(1) `:not(:first-child)`/
+/// `CONNECTABLE_CHILDREN` の各セレクタから、(1) `:not(:first-child)`/
 /// `:not(:last-child)` を付与すべき**直接の子**セレクタと、(2) そこから
 /// 実際の描画・フォーカス対象（menu/select は 1 段深い `trigger`）へ降りる
 /// 子孫セレクタの接尾辞、の 2 つを返す。
@@ -327,7 +327,7 @@ pub fn stylesheet() -> String {
         let orientation_root = format!(r#"{ROOT}[data-orientation="{orientation}"]"#);
 
         // 接続辺の判定（モジュール doc「接続辺の判定規則」節）: 隣接する
-        // 兄弟が [`DETACHED_ROOT`]（間隔を保つ通常の内側 root）のときだけ
+        // 兄弟が `DETACHED_ROOT`（間隔を保つ通常の内側 root）のときだけ
         // `:not(:first-child)`/`:not(:last-child)` の角丸除去を除外する。
         //
         // - 先頭側は forward 結合子 `{DETACHED_ROOT} + {direct}` で直接表現
@@ -503,7 +503,7 @@ pub fn stylesheet() -> String {
     //
     // 接続辺の判定は上記 connectable child と**同一の規則**（モジュール
     // doc「接続辺の判定規則」節）: 外側リストでの位置（先頭/末尾）に加え、
-    // 隣接する兄弟が [`DETACHED_ROOT`]（間隔を保つ通常の内側 root）で
+    // 隣接する兄弟が `DETACHED_ROOT`（間隔を保つ通常の内側 root）で
     // **ない**ことを条件にする。入力欄・ボタン等の通常の子や別の attached
     // root とは接続し、間隔を保つ通常の内側 root に隣接する側だけは位置上先頭/末尾
     // でなくても角丸・境界線・margin を保つ。

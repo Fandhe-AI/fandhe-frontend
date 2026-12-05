@@ -50,7 +50,7 @@
 //!
 //! [`crate::motion`] モジュール doc・[`crate::button_motion`] モジュール
 //! doc と同じ契約: [`crate::theme::Theme::to_css`] 本体・走査ループは
-//! 一切変更せず、[`Theme::to_css_with_toast_motion`] を別 impl ブロックと
+//! 一切変更せず、[`Theme::to_css_with_toast_motion`](crate::theme::Theme::to_css_with_toast_motion) を別 impl ブロックと
 //! して追加し、`to_css()` の出力へ [`TOAST_STACK_CSS`] を追記するだけの
 //! opt-in メソッドにする（pure append）。
 //!
@@ -189,7 +189,7 @@ pub const TOAST_STACK_CSS: &str = concat!(
 
 /// opt-in API。[`crate::theme::Theme::to_css`] の出力へ
 /// [`TOAST_STACK_CSS`] を追記して返す（pure append、
-/// [`crate::button_motion::Theme::to_css_with_button_motion`] と同型）。
+/// [`crate::theme::Theme::to_css_with_button_motion`] と同型）。
 impl crate::theme::Theme {
     /// [`crate::theme::Theme::to_css`] の出力に積層表示用 CSS
     /// （[`TOAST_STACK_CSS`]）を追記して返す。
@@ -208,7 +208,7 @@ impl crate::theme::Theme {
 ///
 /// `attrs` に予約属性（`data-bind-list`/`data-key`）が含まれる場合や
 /// `items` がキー制約（非空・一意・上限）を満たさない場合は
-/// [`fandhe_frontend_core::keyed::keyed_list`] と同じ `Err` を返す。
+/// [`fandhe_frontend_core::keyed::keyed_list`](crate::fandhe_frontend_core::keyed::keyed_list) と同じ `Err` を返す。
 ///
 /// # Examples
 ///
@@ -234,7 +234,7 @@ impl crate::theme::Theme {
 /// # Errors
 ///
 /// `attrs`/`items` の制約違反は
-/// [`fandhe_frontend_core::keyed::KeyedListError`] を返す（`unwrap`
+/// [`fandhe_frontend_core::keyed::KeyedListError`](crate::fandhe_frontend_core::keyed::KeyedListError) を返す（`unwrap`
 /// しないこと、`crate::recipe`/`keyed.rs` 側の既存規約と同じ）。
 pub fn stack_group_keyed<'a>(
     placement: ToastPlacement,
