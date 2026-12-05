@@ -1518,8 +1518,8 @@ pub fn navigation_menu_link_next_index(
 /// （`data-part`/`aria-expanded`/`disabled`・`data-disabled`/`data-depth`）
 /// から都度変換して構築し、[`tree_visible_flags`]/[`tree_key_action`] へ
 /// 渡す。`TreeView` 自身（`fandhe_frontend_interactive::Component`）は複製
-/// 状態を持たず、[`crate::keynav`] モジュール doc §設計の「DOM 属性を単一
-/// 情報源とするステートレス配線」を踏襲する。
+/// 状態を持たず、[`crate::keynav`] モジュール doc「設計: DOM 属性を単一情報源と
+/// するステートレス配線」節を踏襲する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TreeItemMeta {
     /// `data-depth`（0 起点）。パース失敗時のフォールバックは
@@ -4736,8 +4736,8 @@ pub(crate) mod wiring {
     /// `root` 配下の `tree` 要素すべてを収集する（[`initialize_tree_roving_tabindex`]
     /// 専用）。`root` 自身が `tree` に一致する場合も含める（`collect_parts` は
     /// `query_selector_all` で `root` の子孫のみを対象にするため、`root` 自身は
-    /// 別途 `matches` で判定して先頭へ挿入する。モジュール doc §TreeView
-    /// 「マウント時のロービング tabindex 初期化」参照）。
+    /// 別途 `matches` で判定して先頭へ挿入する。`docs/design/wasm-full-architecture.md`
+    /// §20.1 参照）。
     #[cfg_attr(not(any(feature = "tree-view")), allow(dead_code))]
     fn collect_scope_trees(root: &Element) -> Vec<Element> {
         let mut trees = collect_parts(root, TREE_VIEW_TREE_SELECTOR);
@@ -6749,7 +6749,7 @@ pub(crate) mod wiring {
         // いない単層 Menu/Select では `resolve_active_content` が常に
         // `(content, None)` を返すため、`active_content` は従来の `content`
         // と同一になり、以下の各腕は #583/#641 時点の挙動と完全に一致する
-        // （モジュール doc §サブメニュー不変条件）。`buffer_active` も
+        // （モジュール doc「サブメニュー（`trigger-item`）の ArrowRight/ArrowLeft 開閉ナビゲーション」節）。`buffer_active` も
         // トップレベルの `content` ではなく `active_content` を基準に
         // 再判定する（typeahead はアクティブな階層の項目を対象にすべきため）。
         let (active_content, parent_trigger_item) = resolve_active_content(root, &content, scope);
@@ -7581,7 +7581,7 @@ pub(crate) mod wiring {
 
         if key == "Escape" {
             // reopen 契約が存在しない Listbox では highlight を維持したまま
-            // typeahead バッファのみをリセットする（本関数 doc §Escape 参照）。
+            // typeahead バッファのみをリセットする（本関数 doc の「Escape は Menu/Select と意図的に非対称」の記述参照）。
             typeahead.reset();
             return;
         }
@@ -8016,8 +8016,8 @@ pub(crate) mod wiring {
     /// 扱う。Menu/Select/RadioGroup/Menubar はいずれも keydown 時に実 DOM
     /// フォーカスがそのままターゲット（trigger button / radio input）上に
     /// あるため、Tabs/Accordion と同じく `closest` を介さず `target` 自身の
-    /// 一致判定のみで足りる（モジュール doc §Menu/Select/RadioGroup/Menubar
-    /// 参照）。Listbox は trigger を持たず content 自身
+    /// 一致判定のみで足りる（モジュール doc「Menu / Select のキーボード仕様」
+    /// 「RadioGroup のキーボード仕様」「Menubar のキーボード仕様」各節参照）。Listbox は trigger を持たず content 自身
     /// （`role="listbox"` + `tabindex="0"`）がフォーカス保持者であるため、
     /// 他 4 部品と異なり `content` セレクタで判定する（イシュー #1070）。
     fn matching_keydown_target(target: &Element) -> Option<(&'static str, Element)> {

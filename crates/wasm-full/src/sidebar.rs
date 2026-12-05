@@ -1474,8 +1474,8 @@ mod wiring {
 
     /// `root` へ pointerover/pointerout/focusin/focusout の 4 リスナーを
     /// 委譲登録する（`collapsible=icon` 折りたたみ時の `menu-button`
-    /// tooltip、モジュール doc「セキュリティ不変条件」§`Closure::forget`
-    /// 参照）。4 リスナーは呼び出し元（[`wire_sidebar_events_with_query`]）
+    /// tooltip、モジュール doc「セキュリティ不変条件」節の `Closure::forget`
+    /// の記述参照）。4 リスナーは呼び出し元（[`wire_sidebar_events_with_query`]）
     /// から渡された [`TooltipHoverState`] を共有し、ポインタとフォーカスの
     /// 入力チャネルを独立に追跡する。`hover_state` は同一 `root` の
     /// document keydown（Escape）配線（[`wire_keydown`]）とも共有され、

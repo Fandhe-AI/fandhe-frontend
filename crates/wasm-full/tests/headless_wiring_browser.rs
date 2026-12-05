@@ -10,7 +10,7 @@
 //! 実 DOM 検証パターンを踏襲する）。
 //!
 //! headless コンポーネントの自動再描画（束縛点更新との統合）は本イシューの
-//! スコープ外（`headless.rs` モジュール doc §out-of-scope 参照）のため、
+//! スコープ外（`headless.rs` の [`wire_headless_component`] の doc 参照）のため、
 //! `on_update` コールバックは状態変化の観測にのみ使う（DOM への `data-state`
 //! 反映は行わない）。
 

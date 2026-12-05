@@ -786,7 +786,7 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
 /// 固定する（`characterData` レコードが `Element` 判定で除外されたままだと
 /// 何も起こらない）。
 ///
-/// §31.8 がサポート経路とする正規のレイアウト（`content` →
+/// §38.8 がサポート経路とする正規のレイアウト（`content` →
 /// `data-bind-list="messages"` → メッセージ要素 → `span` → `Text`）を
 /// 使う: 会話リスト本体（`messages`）を経由した本文ストリーミングが、
 /// 会話リスト自身を「ネストした bind-list」と誤検出して除外されない
@@ -965,7 +965,7 @@ async fn prepend_into_keyed_list_wrapper_inside_content_is_detected() {
     let container = create_container(&document, "ms-keyed-list-prepend-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
-    // `docs/design/wasm-full-architecture.md` §31.8 がサポート経路とする
+    // `docs/design/wasm-full-architecture.md` §38.8 がサポート経路とする
     // 「`content` 配下を keyed list（`fandhe_frontend_core::keyed::
     // keyed_list`）で差分更新する」構成を再現する。`keyed_list` の出力は
     // `content` 自身ではなく、`data-bind-list` を持つ子要素（リストの

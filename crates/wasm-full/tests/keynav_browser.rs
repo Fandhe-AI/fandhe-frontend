@@ -1691,8 +1691,8 @@ fn menu_open_enter_and_space_click_highlighted_item_and_skip_disabled() {
 /// checkbox-item を highlight した状態で Enter/Space を押すと
 /// `MenuCheckboxItem` へ `"toggle"` が dispatch され、`on_update` を経由して
 /// DOM の `aria-checked`/`data-state` が反映されることを検証する（受け入れ
-/// 条件 A）。DOM への反映自体は headless.rs モジュール doc §out-of-scope
-/// のとおり呼び出し側の責務であり、本テストの `on_update` がその役割を
+/// 条件 A）。DOM への反映自体は `headless.rs` の `wire_headless_component` の
+/// doc のとおり呼び出し側の責務であり、本テストの `on_update` がその役割を
 /// 代行する。
 #[wasm_bindgen_test]
 fn menu_open_enter_and_space_toggle_highlighted_checkbox_item() {
