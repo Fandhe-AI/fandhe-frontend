@@ -3,7 +3,7 @@
 
 役割: `check_static_only.py --suggest-exempt` が出力する `[[exempt]]` 雛形を、
 **人間によるレビュー後**に allowlist.toml へ半自動で追記する独立コマンド
-（docs/guides/npm-asset-build.md §3.4）。
+（https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/guides/npm-asset-build.md §3.4）。
 
 背景: `--suggest-exempt` は「提案の出力のみ・allowlist.toml への自動書き込み
 なし」という fail-closed 方針を意図的に選んでいる（A08 観点: チェッカー自身が
@@ -128,7 +128,7 @@ def _load_toml_file(path: Path, *, label: str) -> dict[str, Any]:
         raise ApplyError(
             f"failed to parse {label} file {path} as TOML: {exc} "
             "(hint: raw --suggest-exempt output containing 'VIOLATION ...' lines "
-            "is not valid TOML — review and edit it first, per docs/guides/npm-asset-build.md §3.4)"
+            "is not valid TOML — review and edit it first, per https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/guides/npm-asset-build.md §3.4)"
         ) from exc
 
 

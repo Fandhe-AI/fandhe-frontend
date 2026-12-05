@@ -12,7 +12,7 @@ publish = false
 # とは意図的に別ワークスペースとして切り離す。wasm-bindgen / web-sys の
 # 取得にはビルド時ネットワークが必要であり、これを root クレートの依存
 # グラフへ混ぜると `cargo build`/`cargo test`/`fw gate` の既定経路（オフライン・
-# 自己完結が前提、docs/design/fw-new-design.md §3a）を壊してしまう。
+# 自己完結が前提、https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/design/fw-new-design.md §3a）を壊してしまう。
 #
 # `[workspace] members = ["."]` により、このディレクトリ（templates/app/wasm/）
 # を独立したワークスペースルートとして確定させる。これがないと cargo は
@@ -66,7 +66,7 @@ crate-type = ["cdylib"]
 # rustc 既定（opt-level=3 / lto=off / codegen-units=16）は wasm32-unknown-unknown
 # 出力の実行速度を優先しサイズを最適化しない。本クレートは glue（実処理は
 # fandhe-frontend-wasm-client）で実行時性能要求が薄いため、サイズ優先へ振る。
-# `docs/ci/wasm-opt-adoption-evaluation.md` の実測（本テンプレート crate 自体
+# `https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/ci/wasm-opt-adoption-evaluation.md` の実測（本テンプレート crate 自体
 # を用いた比較）で `opt-level = "s"` が `"z"`/`3` のいずれよりも小さい gzip
 # サイズを示したため `"s"` を採用する（`"z"` の方が小さくなる想定に反する
 # 逆転が実測で確認されており、憶測でなく実測に従う）。
