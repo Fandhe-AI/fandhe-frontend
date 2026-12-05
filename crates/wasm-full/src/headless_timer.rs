@@ -13,9 +13,9 @@
 //! しない）理由
 //!
 //! `crates/wasm-full/Cargo.toml` は `fandhe-frontend-headless-ui` を通常の
-//! `[dependencies]`（製品依存）として持つ。そのため `headless_clipboard`
-//! が「クレートの製品依存にないため文字列で複製する」と判断した制約は本
-//! モジュールには当てはまらず、`Timer::from_hydration_attrs`/`Timer::update`
+//! `[dependencies]`（製品依存）として持つ。`headless_avatar`/`headless_clipboard`
+//! は可視性規則を文字列語彙で持つのに対し、本モジュールは
+//! `Timer::from_hydration_attrs`/`Timer::update`
 //! （`fandhe_frontend_interactive::dispatch` 経由）を直接呼んで完了判定・
 //! セグメント分解のロジックを一切複製しない。ドリフトの心配自体が構造的に
 //! 生じない設計である。

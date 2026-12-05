@@ -54,10 +54,9 @@
 //! - [`image_visible_after_action`] は
 //!   `fandhe_frontend_headless_ui::avatar::ImageStatus::is_image_visible` と同一の
 //!   可視性規則を文字列語彙（`"loaded"`/`"error"`/`"reset"`）で表現する。
-//!   本クレートは `fandhe-frontend-headless-ui` を製品依存に持たない
-//!   （`[dependencies]` ではなく `[dev-dependencies]` のみ）ため、規則の複製を
-//!   native テスト側のドリフト検知（`wasm-full/tests/headless_avatar.rs`）で
-//!   固定する。
+//!   本クレートは `fandhe-frontend-headless-ui` を `[dependencies]` に持つが、
+//!   本関数は規則を文字列語彙で持ち、一致は native テスト
+//!   （`wasm-full/tests/headless_avatar.rs`）が固定する。
 //! - `wire_avatar_events`/`apply_avatar_visibility` は状態更新・DOM 反映の
 //!   いずれも HTML 文字列を組み立てない（REQ-1）。DOM 反映は
 //!   `set_attribute`/`remove_attribute` のみで、属性名・属性値はすべて
@@ -195,8 +194,7 @@ pub fn avatar_action_for_settled_image(complete: bool, natural_width: u32) -> Op
 /// アクション名から画像の可視性への変換。
 ///
 /// `fandhe_frontend_headless_ui::avatar::ImageStatus::is_image_visible` と同一の
-/// 可視性規則を文字列語彙で表現する（本クレートは `fandhe-frontend-headless-ui`
-/// を製品依存に持たないため文字列で複製し、ドリフトは
+/// 可視性規則を文字列語彙で表現する（ドリフトは
 /// `wasm-full/tests/headless_avatar.rs` の native テストで検知する）。
 ///
 /// - `"loaded"` → `Some(true)`（image 表示・fallback 非表示）

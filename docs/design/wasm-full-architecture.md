@@ -415,7 +415,7 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 
 - `avatar_action_for_image_event(event_type, scope, part) -> Option<ActionRef>`: ターゲットが `data-scope="avatar"` かつ `data-part="image"` の場合のみ `"load"` → `ActionRef { action: "loaded", .. }`・`"error"` → `ActionRef { action: "error", .. }` を返す（fail-closed、改ざん `data-*` を dispatch へ流さない）。
 - `avatar_action_for_settled_image(complete, natural_width) -> Option<&'static str>`: 配線時点で既に決着済みの画像に対する合成 dispatch 判定。`complete && natural_width > 0` → `"loaded"`、`complete && natural_width == 0` → `"error"`（ark-ui/Zag.js と同じヒューリスティック。SVG は `naturalWidth` が常に `0` を返し得る既知のエッジケース）、`!complete` → `None`。
-- `image_visible_after_action(action) -> Option<bool>`: `fandhe_frontend_headless_ui::avatar::ImageStatus::is_image_visible` と同一の可視性規則を文字列語彙（`"loaded"`/`"error"`/`"reset"`）で複製する。本クレートは `fandhe-frontend-headless-ui` を製品依存に持たず `[dev-dependencies]` のみのため文字列複製とし、ドリフトは `wasm-full/tests/headless_avatar.rs`/インラインテストのドリフト検知テストで固定する。
+- `image_visible_after_action(action) -> Option<bool>`: `fandhe_frontend_headless_ui::avatar::ImageStatus::is_image_visible` と同一の可視性規則を文字列語彙（`"loaded"`/`"error"`/`"reset"`）で表現する。本クレートは `fandhe-frontend-headless-ui` を `[dependencies]` に持つが、規則自体は文字列語彙で持ち、ドリフトは `wasm-full/tests/headless_avatar.rs`/インラインテストのドリフト検知テストで固定する。
 
 ### 13.3 配線層（wasm32 限定）
 
@@ -497,7 +497,7 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 
 ### 16.1 `fandhe_frontend_headless_ui::timer::Timer` を直接利用する設計（文字列複製しない）
 
-`crates/wasm-full/Cargo.toml` は `fandhe-frontend-headless-ui` を通常の `[dependencies]`（製品依存）として持つ（イシュー #590 で `position` モジュールが追加）。そのため `headless_clipboard`（§15.4）が「クレートの製品依存にないため文字列で複製する」と判断した制約は本モジュールには当てはまらず、`Timer::from_hydration_attrs`/`Timer::update`（`fandhe_frontend_interactive::dispatch` 経由）を直接呼んで完了判定・セグメント分解のロジックを一切複製しない。`root` の `data-state`/`data-elapsed`/`data-countdown`/`data-start-ms`/`data-target-ms`/`data-interval` 属性を `Timer::from_hydration_attrs` が読む `data-hydrate-*` 形式へその場で変換して `Timer` を都度再構築し（`timer_from_display_attrs`）、tick/click 処理後は `Timer::phase`/`Timer::elapsed_ms` を同じ属性へ書き戻す（`write_timer`）。アプリのルート状態機械 `C` が `Timer` 自身かどうかに関わらず本モジュールが DOM 上の表示更新を完結できる設計である。`C` への dispatch 成功後、`dirty_fields()` 非空なら `Runtime::wire_timer` が `apply_update_for_dirty` で束縛点を更新する（イシュー #1959、§16.3 参照）。
+`crates/wasm-full/Cargo.toml` は `fandhe-frontend-headless-ui` を通常の `[dependencies]`（製品依存）として持つ（イシュー #590 で `position` モジュールが追加）。`headless_avatar`・`headless_clipboard`（§15.4）は可視性規則を文字列語彙で持つのに対し、本モジュールは `Timer::from_hydration_attrs`/`Timer::update`（`fandhe_frontend_interactive::dispatch` 経由）を直接呼んで完了判定・セグメント分解のロジックを一切複製しない。`root` の `data-state`/`data-elapsed`/`data-countdown`/`data-start-ms`/`data-target-ms`/`data-interval` 属性を `Timer::from_hydration_attrs` が読む `data-hydrate-*` 形式へその場で変換して `Timer` を都度再構築し（`timer_from_display_attrs`）、tick/click 処理後は `Timer::phase`/`Timer::elapsed_ms` を同じ属性へ書き戻す（`write_timer`）。アプリのルート状態機械 `C` が `Timer` 自身かどうかに関わらず本モジュールが DOM 上の表示更新を完結できる設計である。`C` への dispatch 成功後、`dirty_fields()` 非空なら `Runtime::wire_timer` が `apply_update_for_dirty` で束縛点を更新する（イシュー #1959、§16.3 参照）。
 
 `headless::MAPPING_TABLE` には乗せない。ActionTrigger はパーツ 1 種に対しアクションが可変であり (scope, part) → 単一アクションの静的表に適合しないうえ、tick 予約という非同期副作用も伴うため、`headless_avatar`/`headless_clipboard` と同型の独立配線モジュールとして切り出す。
 
@@ -930,7 +930,7 @@ headless-ui マークアップには存在しないため実 DOM 上では発火
 | `input` 上の Enter | `"command:execute"` | なし |
 | item クリック（非 disabled） | `"select"` → `"command:execute"` | 選択同期 |
 | `input` 上の Escape（open な `dialog` パーツ内のみ） | `"close"` | なし |
-| document 上の Cmd/Ctrl+K | `"toggle"` | 再描画後 open なら `input` へ `focus()` |
+| window 上の Cmd/Ctrl+K | `"toggle"` | 再描画後 open なら `input` へ `focus()` |
 
 `"command:execute"` のみ名前空間付き（`crate::headless_clipboard` の `"clipboard:"` と同じ理由: Runtime が無条件配線するため裸の名前はアプリ独自のアクションと衝突しうる）。`Command::decode_action` は未知アクションとして `"command:execute"` を無視する（fail-closed の二重の安全網）。
 

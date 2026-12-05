@@ -161,9 +161,8 @@ pub fn is_clipboard_root(scope: Option<&str>, part: Option<&str>) -> bool {
 ///
 /// `fandhe_frontend_headless_ui::clipboard::indicator` の可視性規則
 /// （`is_copied_variant == copied` のとき可視）と同一の規則を文字列語彙で
-/// 表現する。本クレートは `fandhe-frontend-headless-ui` を製品依存に持たない
-/// ため文字列で複製し、ドリフトは `wasm-full/tests/headless_clipboard.rs`
-/// の native テストで検知する。未知の `data-variant` 値（`None` 含む）は
+/// 表現し、ドリフトは `wasm-full/tests/headless_clipboard.rs` の native
+/// テストで検知する。未知の `data-variant` 値（`None` 含む）は
 /// `None` を返し、呼び出し側は DOM 反映をスキップする（fail-closed）。
 #[must_use]
 pub fn indicator_visible_after_copied(variant: Option<&str>, copied: bool) -> Option<bool> {

@@ -29,7 +29,7 @@
 //! | `input` 上の Enter | [`ACTION_EXECUTE`]（`"command:execute"`） | なし |
 //! | item クリック（非 disabled） | [`ACTION_SELECT`] → [`ACTION_EXECUTE`] | 選択同期 |
 //! | `input` 上の Escape（open な `dialog` パーツ内・`data-close-on-escape="false"` でない場合のみ） | [`ACTION_CLOSE`] | なし |
-//! | document 上の Cmd/Ctrl+K | [`ACTION_TOGGLE`] | 再描画後 open なら `input` へ `focus()` |
+//! | window 上の Cmd/Ctrl+K | [`ACTION_TOGGLE`] | 再描画後 open なら `input` へ `focus()` |
 //!
 //! `MAPPING_TABLE`（[`crate::headless`]）へ `(command, item) → "select"` 行は
 //! **意図的に追加しない**（`docs/design/wasm-full-architecture.md` §12.3
@@ -183,11 +183,11 @@
 //! - `aria-controls`/`closest` 経由で解決した要素はすべて配線 `root` の
 //!   `contains` を検査してから採用する（改ざんされた `aria-controls` で
 //!   root 外の要素を操作しない、`crate::keynav` の「Stale root」教訓と
-//!   同型）。document 上の Cmd/Ctrl+K も `root` 配下に `dialog` パーツが
+//!   同型）。window 上の Cmd/Ctrl+K も `root` 配下に `dialog` パーツが
 //!   存在するときのみ発火する。
 //! - `Closure::forget` はマウント時の定数回（root 6〔input の capture/
 //!   bubble 各 1・keydown・click・mousedown（item のフォーカス維持用）・
-//!   compositionend（IME 確定時の補完 dispatch）〕+ document 1）に限定する
+//!   compositionend（IME 確定時の補完 dispatch）〕+ window 1）に限定する
 //!   （A04 対策、無制限リークの構造的回避）。
 //! - 未知キー・修飾キー付き（Shift 含む）・IME 変換中・`disabled`/
 //!   `data-disabled`・`data-value` 欠落・未選択 Enter・hidden な選択・
@@ -259,7 +259,7 @@ pub fn command_key_action(
     }
 }
 
-/// document 上の keydown が Cmd/Ctrl+K（dialog 開閉ショートカット）かどうか
+/// window 上の keydown が Cmd/Ctrl+K（dialog 開閉ショートカット）かどうか
 /// を判定する純粋関数。
 ///
 /// `key` が `"k"`/`"K"`（ASCII 大文字小文字無視）かつ `ctrl` と `meta` の
@@ -534,7 +534,7 @@ mod wiring {
     const SHORTCUT_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"shortcut\"]";
     /// `[data-scope="command"][data-part="dialog"]` セレクタ。
     const DIALOG_SELECTOR: &str = "[data-scope=\"command\"][data-part=\"dialog\"]";
-    /// `[data-scope="command"][data-part="list"]` セレクタ（`document` 上の
+    /// `[data-scope="command"][data-part="list"]` セレクタ（`window` 上の
     /// Cmd/Ctrl+K ハンドラが dispatch 前に `list_id` を保持していない経路
     /// 〔[`handle_document_keydown`]〕から、再描画後の `dialog` 配下の List
     /// パーツを直接解決するために使う）。
@@ -546,7 +546,7 @@ mod wiring {
     const ACTION_INPUT_ATTR: &str = crate::events::ACTION_INPUT_ATTR;
 
     /// `root` 配下の Command へ input（capture/bubble 各 1）・keydown・click・
-    /// mousedown・compositionend（計 6 回）、`document` へ keydown（1 回、
+    /// mousedown・compositionend（計 6 回）、`window` へ keydown（1 回、
     /// Cmd/Ctrl+K）を配線する（マウント時 1 回契約、`Closure::forget` は
     /// 本関数呼び出しにつき定数 7 回に限定する。内訳はモジュール冒頭 doc
     /// 「セキュリティ不変条件」節参照）。
@@ -2113,7 +2113,7 @@ mod wiring {
         Some(instance_root)
     }
 
-    /// document 上の keydown: Cmd/Ctrl+K を判定し、`root` 配下に `dialog`
+    /// window 上の keydown: Cmd/Ctrl+K を判定し、`root` 配下に `dialog`
     /// パーツが存在するときのみ [`ACTION_TOGGLE`] を dispatch する。発火後
     /// は生きた DOM で `dialog` を再解決し、open なら絞り込み・選択状態を
     /// [`reflect_filter`] で再同期してから配下の `input` へ `focus()` する
@@ -2124,7 +2124,7 @@ mod wiring {
         event: &Event,
         on_action: &std::rc::Rc<std::cell::RefCell<impl FnMut(ActionRef) + 'static>>,
     ) {
-        // `Closure::forget` で document へ登録したリスナーは `root`（マウント
+        // `Closure::forget` で window へ登録したリスナーは `root`（マウント
         // 時点の要素）を無期限に保持し続ける。`root` がその後の再描画で
         // document から切り離されても本リスナー自体は生き続けるため、
         // `root.is_connected()` を確認しないと detached subtree 内の
