@@ -197,7 +197,7 @@ mod tests {
             ]
         );
         // 単独 checkbox 用（同一 scope）の候補が先頭であることを固定する
-        // 契約（doc「順序契約」節参照）。
+        // 契約（`boundary_candidates_for` の doc、候補順序の段落参照）。
         assert_eq!(candidates[0].scope, "checkbox");
     }
 

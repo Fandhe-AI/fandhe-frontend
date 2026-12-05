@@ -6924,8 +6924,9 @@ pub(crate) mod wiring {
                 // （overlay.rs の document keydown リスナーが同じ Escape を
                 // 引き続き観測して実際の close 判定を行える必要がある。
                 // Menubar も同様に閉鎖自体は `overlay` の責務であり、本
-                // モジュールは highlight の後始末のみを担う。§ギャップ 3
-                // 参照）。typeahead バッファも合わせてリセットする
+                // モジュールは highlight の後始末のみを担う。`crate::overlay`
+                // のモジュール doc「keynav との二重処理の収束」節参照）。
+                // typeahead バッファも合わせてリセットする
                 // （Escape 後の再入力は新規バッファから始まるべきため）。
                 clear_active_chain_highlights(root, &content, scope);
                 typeahead.reset();
@@ -7536,7 +7537,7 @@ pub(crate) mod wiring {
     ///   既存の click → dispatch 経路へ委譲する」設計。ただし
     ///   `crate::headless::MAPPING_TABLE` は現時点で `listbox`/`item` 行を
     ///   持たないため、この合成 click は選択状態を書き換える経路には未接続
-    ///   — 詳細はモジュール doc §Listbox・計画書 §3.4 参照。本イシューの
+    ///   — 詳細はモジュール doc「Listbox のキーボード仕様」節参照。本イシューの
     ///   スコープはキーボード配線のみであり `MAPPING_TABLE` 拡張は別イシュー
     ///   とする）。highlight 不在・disabled は no-op（fail-closed）。
     /// - **Escape は Menu/Select と意図的に非対称**: typeahead バッファの

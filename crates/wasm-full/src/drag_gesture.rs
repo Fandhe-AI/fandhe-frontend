@@ -476,8 +476,7 @@ mod wiring {
     /// タッチのスクロール可否は UA が最初のタッチ接触を処理する時点で
     /// 確定するため、`pointerdown` ハンドラ内で `DragController::attach`
     /// が `touch-action: none` を設定するのでは遅く、最初のタッチドラッグが
-    /// スクロールに奪われて `pointercancel` になる
-    /// （モジュール doc「`touch-action: none`」節）。SSR 出力に静的付与
+    /// スクロールに奪われて `pointercancel` になる。SSR 出力に静的付与
     /// された opt-in 要素はマウント/ハイドレート時点で DOM に存在するため、
     /// 配線直後にここで先行 attach する。
     ///
