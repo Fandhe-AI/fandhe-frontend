@@ -23,7 +23,7 @@ use crate::recipe::SlotRecipe;
 use fandhe_frontend_headless_ui::fandhe_frontend_core::{text, Node};
 
 /// 本モジュールの anatomy scope（[`super::grid`] と共有、
-/// `crates/pre-styled-ui/src/charts/mod.rs` §「anatomy / recipe 設計」参照）。
+/// `docs/api/pre-styled-ui-api.md` §4j「anatomy / recipe」節参照）。
 const SCOPE: &str = "chart";
 
 /// [`recipe`] に渡す slot 一覧。

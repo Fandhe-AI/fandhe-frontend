@@ -9393,8 +9393,8 @@ fn pagination_section() -> Node {
 /// Steps 節（イシュー #752）: 3 step 中 2 番目（index=1）を current として
 /// 固定表示する静的掲示。indicator は complete/current/incomplete の 3
 /// 状態で塗り色を切り替え、separator は `data-complete` の有無で完了色に
-/// 変化する（[`crate::steps`] rustdoc §indicator/separator の状態連動色
-/// 参照）。current な item の trigger のみ `aria-current="step"` を持つ
+/// 変化する（`fandhe_frontend_pre_styled_ui::steps` モジュール doc
+/// 「indicator/separator の状態連動色」節参照）。current な item の trigger のみ `aria-current="step"` を持つ
 /// （クリック挙動は wasm 層のスコープ外、モジュール冒頭「インタラクティブ
 /// 部品の扱い」節参照）。
 /// `Steps` の Demo 1 件を組み立てる（`orientation` により horizontal/
