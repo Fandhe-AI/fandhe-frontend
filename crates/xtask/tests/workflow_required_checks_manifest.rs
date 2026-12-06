@@ -21,13 +21,14 @@
 //!   PR・push の双方に反応し HEAD sha へ check-run を報告するため、
 //!   `jobs:` 直下の全トップレベルジョブの `name:`（欠落時はジョブ id）を
 //!   `integration_id = 15368`（GitHub Actions app）として期待集合に含める。
-//! - `ai-review.yml`（旧 `codex-review.yml`）: reusable workflow を呼ぶだけの
-//!   wrapper で `jobs:` 直下のジョブ名は `codex` の 1 件のみだが、実際に
-//!   HEAD へ報告されるのは呼び出し先（`Fandhe-AI/actions` の
-//!   `ai-review.yml`）が生成する 3 つの子ジョブ名
-//!   `codex / preflight` / `codex / review` / `codex / post_feedback`
-//!   である。ワークフロー YAML の走査では導出できないため、本ファイル内の
-//!   定数 [`CODEX_REVIEW_REUSABLE_WORKFLOW_CONTEXTS`] として固定する。
+//! - `ai-review.yml`: `Fandhe-AI/actions` の `ai-review-multi.yml` を呼ぶ
+//!   ジョブ 1 件だけの wrapper。required にするのは集約の判定
+//!   `<呼び出しジョブ名> / ai-review-gate`（例 `ai-review / ai-review-gate`）
+//!   の 1 件だけで、provider ごとの子ジョブ（`ai-review / codex / review` 等）
+//!   は required にしない（provider の構成は actions 側が決めるため）。
+//!   接頭辞は wrapper の `jobs:` から導出し、`uses:` が `ai-review-multi.yml`
+//!   を指すことも確かめる。gate のジョブ名は呼び出し先にあり走査できないため
+//!   定数 [`AI_REVIEW_GATE_JOB_NAME`] として固定する。
 //! - `docs-site.yml`（`on: push` のみ、PR では起動しない）・
 //!   `release.yml`（`workflow_dispatch` のみ）・`update-external.yml`
 //!   （`schedule`/`workflow_dispatch` のみ）・`main-red-notify.yml`
@@ -66,16 +67,13 @@ const CURSOR_BUGBOT_INTEGRATION_ID: i64 = 1210556;
 /// context（本テスト冒頭 doc コメント参照）。
 const CURSOR_BUGBOT_CONTEXT: &str = "Cursor Bugbot";
 
-/// `ai-review.yml`（旧 `codex-review.yml`）が呼び出す reusable workflow
-/// （`Fandhe-AI/actions/.github/workflows/ai-review.yml`）が生成する
-/// 子ジョブ名。呼び出し元 YAML の `jobs:` 直下には `codex` の
-/// 1 件しか現れないため、ワークフロー走査では導出できず定数として固定する
-/// （本テスト冒頭 doc コメント参照）。
-const CODEX_REVIEW_REUSABLE_WORKFLOW_CONTEXTS: &[&str] = &[
-    "codex / preflight",
-    "codex / review",
-    "codex / post_feedback",
-];
+/// `ai-review.yml` の呼び出しジョブが `uses:` で指すべき reusable workflow
+/// （`@` 以降の ref は問わない）。
+const AI_REVIEW_MULTI_WORKFLOW: &str = "Fandhe-AI/actions/.github/workflows/ai-review-multi.yml@";
+
+/// `ai-review-multi.yml` の集約ジョブの `name:`。context は
+/// `<呼び出しジョブ名> / <これ>` になる（本テスト冒頭 doc コメント参照）。
+const AI_REVIEW_GATE_JOB_NAME: &str = "ai-review-gate";
 
 /// PR HEAD に報告されないため期待集合から除外するワークフローファイル名
 /// （本テスト冒頭 doc コメント参照）。
@@ -95,9 +93,9 @@ const JOB_ENUMERATED_WORKFLOW_FILES: &[&str] = &[
     "image-size.yml",
 ];
 
-/// reusable workflow 呼び出しのみで、子ジョブ名を定数から補う
-/// ワークフローファイル名。
-const REUSABLE_WORKFLOW_FILES: &[&str] = &["ai-review.yml"];
+/// `ai-review-multi.yml` を呼ぶ wrapper で、gate の context だけを期待集合に
+/// 含めるワークフローファイル名。
+const AI_REVIEW_MULTI_CALLER_FILES: &[&str] = &["ai-review.yml"];
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -301,13 +299,39 @@ fn extract_top_level_jobs(body: &str) -> Vec<(String, String)> {
     jobs
 }
 
+/// `ai-review-multi.yml` を呼ぶ wrapper から gate の context を導出する。
+/// `jobs:` 直下がちょうど 1 件で、その `uses:`（インデント 4）が
+/// [`AI_REVIEW_MULTI_WORKFLOW`] を指すときだけ受理し、それ以外はパニックする。
+fn ai_review_gate_context(body: &str) -> String {
+    let jobs = extract_top_level_jobs(body);
+    assert!(
+        jobs.len() == 1,
+        "ai-review.yml の jobs: 直下はちょうど 1 件であること（実際: {jobs:?}）"
+    );
+    let stripped: Vec<String> = body.lines().map(strip_comment).collect();
+    let jobs_start = find_jobs_section_start(&stripped).expect("jobs: が見つからない");
+    let uses: Vec<String> = stripped[jobs_start + 1..]
+        .iter()
+        .filter_map(|line| key_at_indent(line, 4))
+        .filter(|(key, _)| key == "uses")
+        .map(|(_, value)| strip_matching_quotes(&value).to_string())
+        .collect();
+    assert!(
+        uses.len() == 1 && uses[0].starts_with(AI_REVIEW_MULTI_WORKFLOW),
+        "ai-review.yml の呼び出しジョブの uses: は `{AI_REVIEW_MULTI_WORKFLOW}<ref>` \
+の 1 件であること（実際: {uses:?}）。呼び出し先を変えた場合は gate の context \
+と本テストを見直すこと。"
+    );
+    format!("{} / {AI_REVIEW_GATE_JOB_NAME}", jobs[0].1)
+}
+
 /// 1 ワークフローファイルの分類結果。
 enum Classification {
     /// `jobs:` 直下の全トップレベルジョブを期待集合に含める
     /// （`integration_id` は常に GitHub Actions app）。
     EnumerateJobs,
-    /// reusable workflow 呼び出しのみで、定数から子ジョブ名を補う。
-    ReusableWorkflow(&'static [&'static str]),
+    /// `ai-review-multi.yml` の呼び出しのみで、gate の context を導出する。
+    AiReviewMultiCaller,
     /// PR HEAD に報告されないため期待集合から除外する。
     Excluded,
 }
@@ -316,10 +340,8 @@ fn classify_workflow_file(file_name: &str) -> Option<Classification> {
     if JOB_ENUMERATED_WORKFLOW_FILES.contains(&file_name) {
         return Some(Classification::EnumerateJobs);
     }
-    if REUSABLE_WORKFLOW_FILES.contains(&file_name) {
-        return Some(Classification::ReusableWorkflow(
-            CODEX_REVIEW_REUSABLE_WORKFLOW_CONTEXTS,
-        ));
+    if AI_REVIEW_MULTI_CALLER_FILES.contains(&file_name) {
+        return Some(Classification::AiReviewMultiCaller);
     }
     if EXCLUDED_WORKFLOW_FILES.contains(&file_name) {
         return Some(Classification::Excluded);
@@ -368,10 +390,10 @@ fn derive_expected_checks() -> (Vec<String>, Vec<(String, i64)>) {
                     expected.push((context, GITHUB_ACTIONS_INTEGRATION_ID));
                 }
             }
-            Some(Classification::ReusableWorkflow(contexts)) => {
-                for c in contexts {
-                    expected.push((c.to_string(), GITHUB_ACTIONS_INTEGRATION_ID));
-                }
+            Some(Classification::AiReviewMultiCaller) => {
+                let body = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("{:?} の読み込みに失敗した: {e}", path));
+                expected.push((ai_review_gate_context(&body), GITHUB_ACTIONS_INTEGRATION_ID));
             }
             Some(Classification::Excluded) => {}
             None => unclassified.push(file_name),
@@ -475,7 +497,7 @@ fn all_workflow_files_are_classified() {
         unclassified.is_empty(),
         "分類表に無いワークフローファイルが見つかった: {unclassified:?}。\
 本テストファイル冒頭の分類表（JOB_ENUMERATED_WORKFLOW_FILES / \
-REUSABLE_WORKFLOW_FILES / EXCLUDED_WORKFLOW_FILES）へ追加すること。"
+AI_REVIEW_MULTI_CALLER_FILES / EXCLUDED_WORKFLOW_FILES）へ追加すること。"
     );
 }
 
