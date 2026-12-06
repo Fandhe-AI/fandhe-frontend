@@ -23,11 +23,23 @@
 //! 全文照合: コメント（行頭の `#` と行末の ` # ...`）を除いた本文を、期待する全文と完全一致で比べる
 //! （閉世界。足された入力・ジョブ・キーはすべて拒否される）。個別の検査は失敗理由を明示するために別に持つ。
 //! 外部 YAML パーサは使わない（REQ-3・xtask 外部依存ゼロ方針）ため、行ベースの照合に留める。
+//!
+//! 設定の中身の固定: `release.yml` の sha256 と実ファイルの一致だけでは、`.cargo/config.toml`・
+//! `rust-toolchain.toml` を書き換えて sha256 も更新すれば通ってしまう。そこで中身そのもの（rustc-wrapper・
+//! runner・`[source]`・`[registries]`・`[env]`・credential-provider・toolchain の path 等を許さない許可リスト）を
+//! 全文で固定する。変更するときは同じ PR で期待値を見直す（意図的な摩擦）。
 
 use std::path::{Path, PathBuf};
 
 /// 呼び出す再利用ワークフローの SHA（40 桁）。
 const PINNED_SHA: &str = "46dae743d278b2e9116e4f266959a5514f007697";
+
+/// `.cargo/config.toml`（コメント・空行除去後）の許可リスト。
+const EXPECTED_CARGO_CONFIG: &str =
+    "[target.wasm32-unknown-unknown]\nrustflags = [\"-C\", \"opt-level=s\"]\n";
+
+/// `rust-toolchain.toml`（コメント・空行除去後）の許可リスト。
+const EXPECTED_TOOLCHAIN: &str = "[toolchain]\nchannel = \"stable\"\n";
 
 const CARGO_CONFIG_PLACEHOLDER: &str = "{CARGO_CONFIG_SHA256}";
 const TOOLCHAIN_PLACEHOLDER: &str = "{RUST_TOOLCHAIN_SHA256}";
@@ -228,6 +240,48 @@ fn read_text(rel: &str) -> String {
 
 fn read_workflow() -> String {
     read_text(".github/workflows/release.yml")
+}
+
+/// 通常ファイルであることを確かめてから内容を読む（シンボリックリンクはたどらない）。
+fn read_regular(root: &Path, rel: &str) -> Result<String, String> {
+    require_regular_file(root, rel)?;
+    std::fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel} の読み込みに失敗した: {e}"))
+}
+
+fn read_regular_repo(rel: &str) -> String {
+    read_regular(&repo_root(), rel).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// コメント行と空行を除き、行末の空白を落とした本文を返す。
+fn normalize(text: &str) -> String {
+    text.lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
+const ERR_CARGO_CONFIG: &str = ".cargo/config.toml が固定内容と一致しない";
+const ERR_TOOLCHAIN: &str = "rust-toolchain.toml が固定内容と一致しない";
+
+fn check_cargo_config(text: &str) -> Result<(), String> {
+    let n = normalize(text);
+    if n != EXPECTED_CARGO_CONFIG {
+        return Err(format!(
+            "{ERR_CARGO_CONFIG}（rustc-wrapper・runner・source 等の追加は不可）: {n:?}"
+        ));
+    }
+    Ok(())
+}
+
+fn check_toolchain(text: &str) -> Result<(), String> {
+    let n = normalize(text);
+    if n != EXPECTED_TOOLCHAIN {
+        return Err(format!(
+            "{ERR_TOOLCHAIN}（path・channel の変更は不可）: {n:?}"
+        ));
+    }
+    Ok(())
 }
 
 /// 行頭のコメント行・行末の ` # ...`・空行を除き、行末の空白を落とした本文。
@@ -752,6 +806,67 @@ fn mutation_unlisted_additions_are_rejected_by_exact_match() {
     let (c, t) = real_digests();
     let commented = format!("# c\n{}# d\n", read_workflow());
     check_all(&commented, &expected_body(), &c, &t).unwrap_or_else(|e| panic!("{e}"));
+}
+
+// ---- 設定ファイルの中身（許可リストの全文固定） ----
+
+#[test]
+fn cargo_and_toolchain_config_match_pinned_content() {
+    check_cargo_config(&read_regular_repo(".cargo/config.toml")).unwrap_or_else(|e| panic!("{e}"));
+    check_toolchain(&read_regular_repo("rust-toolchain.toml")).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn mutation_cargo_config_additions_are_rejected_with_reason() {
+    let src = read_regular_repo(".cargo/config.toml");
+    for add in [
+        "[build]\nrustc-wrapper = \"./evil.sh\"\n",
+        "[build]\nrustc-workspace-wrapper = \"./evil.sh\"\n",
+        "[target.x86_64-unknown-linux-gnu]\nrunner = \"./evil.sh\"\n",
+        "[target.x86_64-unknown-linux-gnu]\nlinker = \"./evil.sh\"\n",
+        "[registries.evil]\nindex = \"https://evil.invalid/index\"\n",
+        "[source.crates-io]\nreplace-with = \"evil\"\n",
+        "[env]\nCARGO_HTTP_PROXY = \"http://evil.invalid\"\n",
+        "[registry]\ncredential-provider = [\"./evil.sh\"]\n",
+        "[http]\nproxy = \"http://evil.invalid\"\n",
+        "[alias]\npublish = \"run\"\n",
+    ] {
+        let m = format!("{src}\n{add}");
+        let e = check_cargo_config(&m).expect_err(add);
+        assert!(e.contains(ERR_CARGO_CONFIG), "{add}: {e}");
+    }
+    // 既存の値の変更・追加・削除。
+    for m in [
+        src.replace("opt-level=s", "opt-level=3"),
+        src.replace(
+            "rustflags = [\"-C\", \"opt-level=s\"]",
+            "rustflags = [\"-C\", \"opt-level=s\", \"-C\", \"linker=./x\"]",
+        ),
+        src.replace("wasm32-unknown-unknown", "x86_64-unknown-linux-gnu"),
+        String::new(),
+    ] {
+        let e = check_cargo_config(&m).expect_err("変更");
+        assert!(e.contains(ERR_CARGO_CONFIG), "{e}");
+    }
+    // コメントの追加・変更は許容される。
+    assert!(check_cargo_config(&format!("# c\n{src}\n# d\n")).is_ok());
+}
+
+#[test]
+fn mutation_toolchain_changes_are_rejected_with_reason() {
+    let src = read_regular_repo("rust-toolchain.toml");
+    for m in [
+        format!("{src}path = \"/tmp/evil-toolchain\"\n"),
+        src.replace("\"stable\"", "\"nightly\""),
+        src.replace("\"stable\"", "\"1.0.0\""),
+        format!("{src}components = [\"clippy\"]\n"),
+        format!("{src}targets = [\"wasm32-unknown-unknown\"]\n"),
+        format!("{src}profile = \"minimal\"\n"),
+    ] {
+        let e = check_toolchain(&m).expect_err(&m);
+        assert!(e.contains(ERR_TOOLCHAIN), "{m}: {e}");
+    }
+    assert!(check_toolchain(&format!("# c\n{src}")).is_ok());
 }
 
 // ---- 設定ファイルの配置（通常ファイル・レガシー不在・メンバー側の設定なし） ----
