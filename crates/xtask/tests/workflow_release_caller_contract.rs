@@ -10,6 +10,7 @@
 //!   本リポジトリの公開権限でそのまま動く。SHA の更新は release.yml と本ファイルの `PINNED_SHA` を同じ PR で変える。
 //! - 呼び出しのジョブは 1 つで、権限は `contents: read` と `id-token: write` だけ（ワークフロー直下は
 //!   `permissions: {}`）。`secrets:`（`inherit` を含む）は渡さない（認証は OIDC でトークンを持たない）。
+//!   呼ばれる側の publish ジョブは権限を宣言せずこの権限を引き継ぐため、ここが publish の権限の唯一の上限になる。
 //! - `with:` の受け渡し: `crates`・`version`・`mode`・`expected_sha` は dispatch 入力をそのまま渡す。
 //!   `auth: oidc`、`environment: crates-io-release`、設定 2 ファイルの sha256 を渡す。
 //!   sha256 は実ファイルの生バイトと一致していること（`.gitattributes` で LF に固定）。
@@ -32,7 +33,7 @@
 use std::path::{Path, PathBuf};
 
 /// 呼び出す再利用ワークフローの SHA（40 桁）。
-const PINNED_SHA: &str = "46dae743d278b2e9116e4f266959a5514f007697";
+const PINNED_SHA: &str = "69747d9afa096e65ef66671f8a962e554e3c26f6";
 
 /// `.cargo/config.toml`（コメント・空行除去後）の許可リスト。
 const EXPECTED_CARGO_CONFIG: &str =
