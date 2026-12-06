@@ -13,6 +13,8 @@
 //! - `with:` の受け渡し: `crates`・`version`・`mode`・`expected_sha` は dispatch 入力をそのまま渡す。
 //!   `auth: oidc`、`environment: crates-io-release`、設定 2 ファイルの sha256 を渡す。
 //!   sha256 は実ファイルの生バイトと一致していること（`.gitattributes` で LF に固定）。
+//!   2 ファイルは通常ファイル（リンク不可）で、レガシーの `.cargo/config`・`rust-toolchain` と
+//!   `crates/` 配下の `.cargo`・`rust-toolchain(.toml)` は無いこと（共通ワークフローのガードと同じ条件を早く止める）。
 //! - dispatch 入力: `crate`（choice 14 件）・`version`・`mode`（既定 `dry-run-only`）・`expected_sha`。
 //! - 同時実行は `release-<crate>` で直列化し、キャンセルしない。
 //! - ファイル名は `release.yml`。crates.io の登録がファイル名と environment で照合されるため、
@@ -22,7 +24,7 @@
 //! （閉世界。足された入力・ジョブ・キーはすべて拒否される）。個別の検査は失敗理由を明示するために別に持つ。
 //! 外部 YAML パーサは使わない（REQ-3・xtask 外部依存ゼロ方針）ため、行ベースの照合に留める。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 呼び出す再利用ワークフローの SHA（40 桁）。
 const PINNED_SHA: &str = "776e93e3a89364e1369b26f54005eb0ab49425bd";
@@ -101,6 +103,120 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+const ERR_NOT_REGULAR_DIR: &str = "通常のディレクトリでない";
+const ERR_NOT_REGULAR_FILE: &str = "通常のファイルでない";
+const ERR_LEGACY_EXISTS: &str = "レガシーの設定ファイル";
+const ERR_PACKAGE_LOCAL: &str = "パッケージ内の設定";
+
+/// `root` 直下の `rel` が通常のディレクトリ（シンボリックリンクでない）であること。
+fn require_regular_dir(root: &Path, rel: &str) -> Result<(), String> {
+    match std::fs::symlink_metadata(root.join(rel)) {
+        Ok(m) if m.file_type().is_dir() => Ok(()),
+        Ok(_) => Err(format!(
+            "{rel} が{ERR_NOT_REGULAR_DIR}（シンボリックリンク・ファイル等）"
+        )),
+        Err(e) => Err(format!(
+            "{rel} が{ERR_NOT_REGULAR_DIR}（取得できない: {e}）"
+        )),
+    }
+}
+
+/// `root` 直下の `rel` が通常のファイル（シンボリックリンクでない）であること。
+fn require_regular_file(root: &Path, rel: &str) -> Result<(), String> {
+    match std::fs::symlink_metadata(root.join(rel)) {
+        Ok(m) if m.file_type().is_file() => Ok(()),
+        Ok(_) => Err(format!(
+            "{rel} が{ERR_NOT_REGULAR_FILE}（シンボリックリンク・ディレクトリ等）"
+        )),
+        Err(e) => Err(format!(
+            "{rel} が{ERR_NOT_REGULAR_FILE}（取得できない: {e}）"
+        )),
+    }
+}
+
+/// `root` 直下の `rel` が存在しないこと。リンク切れのシンボリックリンクも存在とみなし、
+/// `NotFound` 以外の取得エラーは判定不能として失敗にする（fail-closed）。
+fn require_absent(root: &Path, rel: &str) -> Result<(), String> {
+    match std::fs::symlink_metadata(root.join(rel)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => Err(format!(
+            "{ERR_LEGACY_EXISTS} {rel} が存在する（リンク切れのシンボリックリンクを含む）"
+        )),
+        Err(e) => Err(format!("{rel} の有無を判定できない: {e}")),
+    }
+}
+
+/// `crates/` 配下の相対パス（ファイル・ディレクトリ・リンク）を再帰的に集める。
+/// シンボリックリンクはたどらず、リンク自体を一覧に含める。`target/` も除外しない
+/// （共通ワークフローのガードの `find -P` と同じ範囲）。
+fn collect_paths(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), String> {
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| format!("{} の走査に失敗した: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("ディレクトリエントリの取得に失敗した: {e}"))?;
+        let path = format!("{rel}/{}", entry.file_name().to_string_lossy());
+        out.push(path.clone());
+        let meta = std::fs::symlink_metadata(entry.path())
+            .map_err(|e| format!("{path} の種別を取得できない: {e}"))?;
+        if meta.file_type().is_dir() {
+            collect_paths(&entry.path(), &path, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// パッケージ内の `rust-toolchain`・`rust-toolchain.toml`・`.cargo` があれば拒否する。
+/// 検証ビルドは `target/package/<crate>-<ver>/` 以下で動き、rustup / cargo に読まれ得るため。
+fn check_no_package_local_config(paths: &[String]) -> Result<(), String> {
+    for p in paths {
+        let comps: Vec<&str> = p.split('/').collect();
+        let last = comps.last().copied().unwrap_or("");
+        if matches!(last, "rust-toolchain" | "rust-toolchain.toml") || comps.contains(&".cargo") {
+            return Err(format!(
+                "{ERR_PACKAGE_LOCAL} {p} が存在する（cargo publish の検証ビルドで rustup / cargo に読まれ得る）"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// ルート直下の設定の配置検査。sha256 を取る前に通す（リンク先の内容で固定値を通さないため）。
+/// - `.cargo` は通常のディレクトリ、`.cargo/config.toml`・`rust-toolchain.toml` は通常のファイル
+/// - レガシーの `.cargo/config`・`rust-toolchain` は不在
+fn check_root_config_layout(root: &Path) -> Result<(), String> {
+    require_regular_dir(root, ".cargo")?;
+    for rel in [".cargo/config.toml", "rust-toolchain.toml"] {
+        require_regular_file(root, rel)?;
+    }
+    for rel in [".cargo/config", "rust-toolchain"] {
+        require_absent(root, rel)?;
+    }
+    Ok(())
+}
+
+/// ルート直下の検査に加え、`crates/` が通常のディレクトリで配下に設定が無いこと。
+fn check_config_layout(root: &Path) -> Result<(), String> {
+    check_root_config_layout(root)?;
+    require_regular_dir(root, "crates")?;
+    let mut paths = Vec::new();
+    collect_paths(&root.join("crates"), "crates", &mut paths)?;
+    check_no_package_local_config(&paths)
+}
+
+/// 配置検査を通したうえで、2 設定ファイルの sha256（cargo config・rust-toolchain の順）を返す。
+fn pinned_config_digests(root: &Path) -> Result<(String, String), String> {
+    check_root_config_layout(root)?;
+    let digest = |rel: &str| {
+        std::fs::read(root.join(rel))
+            .map(|b| sha256_hex(&b))
+            .map_err(|e| format!("{rel} の読み込みに失敗した: {e}"))
+    };
+    Ok((
+        digest(".cargo/config.toml")?,
+        digest("rust-toolchain.toml")?,
+    ))
+}
+
 fn read_bytes(rel: &str) -> Vec<u8> {
     std::fs::read(repo_root().join(rel))
         .unwrap_or_else(|e| panic!("{rel} の読み込みに失敗した: {e}"))
@@ -129,10 +245,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn real_digests() -> (String, String) {
-    (
-        sha256_hex(&read_bytes(".cargo/config.toml")),
-        sha256_hex(&read_bytes("rust-toolchain.toml")),
-    )
+    pinned_config_digests(&repo_root()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// 実ファイルの sha256 で置換した期待全文。
@@ -639,6 +752,196 @@ fn mutation_unlisted_additions_are_rejected_by_exact_match() {
     let (c, t) = real_digests();
     let commented = format!("# c\n{}# d\n", read_workflow());
     check_all(&commented, &expected_body(), &c, &t).unwrap_or_else(|e| panic!("{e}"));
+}
+
+// ---- 設定ファイルの配置（通常ファイル・レガシー不在・メンバー側の設定なし） ----
+
+#[test]
+fn config_layout_matches_the_shared_guard() {
+    check_config_layout(&repo_root()).unwrap_or_else(|e| panic!("{e}"));
+    let mut paths = Vec::new();
+    collect_paths(&repo_root().join("crates"), "crates", &mut paths)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(!paths.is_empty(), "crates/ の走査結果が空");
+}
+
+#[test]
+fn mutation_package_local_config_names_are_rejected() {
+    for bad in [
+        "crates/foo/rust-toolchain.toml",
+        "crates/foo/.cargo/config.toml",
+        "crates/foo/.cargo",
+        "crates/foo/sub/rust-toolchain",
+    ] {
+        let paths = vec!["crates/foo/src/lib.rs".to_string(), bad.to_string()];
+        let e = check_no_package_local_config(&paths).expect_err(bad);
+        assert!(
+            e.contains(ERR_PACKAGE_LOCAL) && e.contains(bad),
+            "{bad}: {e}"
+        );
+    }
+    let ok: Vec<String> = [
+        "crates/foo/Cargo.toml",
+        "crates/foo/src/cargo.rs",
+        "crates/foo/rust-toolchain-notes.md",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert!(check_no_package_local_config(&ok).is_ok());
+}
+
+/// 変異テスト用の一時リポジトリ。drop 時に削除する（`remove_dir_all` はリンクをたどらない）。
+#[cfg(unix)]
+struct LayoutFixture(PathBuf);
+
+#[cfg(unix)]
+impl Drop for LayoutFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `CARGO_TARGET_TMPDIR` 配下に、検査を通る最小の配置を作る。既存のものは上書きせず失敗する。
+#[cfg(unix)]
+fn layout_fixture(label: &str) -> LayoutFixture {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(base).expect("一時領域を作れない");
+    let root = base.join(format!(
+        "release-caller-layout-{}-{}-{label}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    // 以前の異常終了で残っていても作り直せるよう、自分の名前のものだけ消す。
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir(&root).unwrap_or_else(|e| panic!("一時ディレクトリを作れない: {e}"));
+    let fixture = LayoutFixture(root);
+    let r = &fixture.0;
+    for dir in [".cargo", "crates", "crates/foo", "crates/foo/src"] {
+        std::fs::create_dir(r.join(dir)).unwrap_or_else(|e| panic!("{dir} を作れない: {e}"));
+    }
+    for file in [
+        ".cargo/config.toml",
+        "rust-toolchain.toml",
+        "crates/foo/src/lib.rs",
+    ] {
+        std::fs::write(r.join(file), "x").unwrap_or_else(|e| panic!("{file} を作れない: {e}"));
+    }
+    fixture
+}
+
+/// `root` 配下の `rel` へ、`target`（存在しなくてよい）を指すシンボリックリンクを作る。
+#[cfg(unix)]
+fn link(root: &Path, target: &Path, rel: &str) {
+    std::os::unix::fs::symlink(target, root.join(rel)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn mutation_config_layout_changes_are_rejected_with_reason() {
+    let base = layout_fixture("base");
+    check_config_layout(&base.0).unwrap_or_else(|e| panic!("基準の配置が通らない: {e}"));
+    drop(base);
+
+    // (ラベル, 基準の配置を 1 箇所だけ崩す変異, 期待する理由)
+    type Mutate = fn(&Path);
+    let cases: [(&str, Mutate, &str); 9] = [
+        (
+            "cargo-dir-symlink",
+            |r| {
+                std::fs::rename(r.join(".cargo"), r.join("real-cargo")).unwrap();
+                link(r, &r.join("real-cargo"), ".cargo");
+            },
+            ERR_NOT_REGULAR_DIR,
+        ),
+        (
+            "cargo-config-symlink",
+            |r| {
+                std::fs::rename(r.join(".cargo/config.toml"), r.join("real.toml")).unwrap();
+                link(r, &r.join("real.toml"), ".cargo/config.toml");
+            },
+            ERR_NOT_REGULAR_FILE,
+        ),
+        (
+            "toolchain-is-dir",
+            |r| {
+                std::fs::remove_file(r.join("rust-toolchain.toml")).unwrap();
+                std::fs::create_dir(r.join("rust-toolchain.toml")).unwrap();
+            },
+            ERR_NOT_REGULAR_FILE,
+        ),
+        (
+            "legacy-cargo-config-file",
+            |r| std::fs::write(r.join(".cargo/config"), "").unwrap(),
+            ERR_LEGACY_EXISTS,
+        ),
+        (
+            "legacy-toolchain-dangling-link",
+            |r| link(r, &r.join("missing"), "rust-toolchain"),
+            ERR_LEGACY_EXISTS,
+        ),
+        (
+            "crates-symlink",
+            |r| {
+                std::fs::rename(r.join("crates"), r.join("real-crates")).unwrap();
+                link(r, &r.join("real-crates"), "crates");
+            },
+            ERR_NOT_REGULAR_DIR,
+        ),
+        (
+            "member-toolchain-dangling-link",
+            |r| link(r, &r.join("missing"), "crates/foo/rust-toolchain.toml"),
+            ERR_PACKAGE_LOCAL,
+        ),
+        (
+            "member-cargo-dir-symlink",
+            |r| {
+                std::fs::create_dir(r.join("elsewhere")).unwrap();
+                link(r, &r.join("elsewhere"), "crates/foo/.cargo");
+            },
+            ERR_PACKAGE_LOCAL,
+        ),
+        (
+            "member-cargo-under-target",
+            |r| {
+                std::fs::create_dir_all(r.join("crates/foo/target/.cargo")).unwrap();
+            },
+            ERR_PACKAGE_LOCAL,
+        ),
+    ];
+    for (label, mutate, reason) in cases {
+        let fixture = layout_fixture(label);
+        mutate(&fixture.0);
+        let e = check_config_layout(&fixture.0).expect_err(label);
+        assert!(e.contains(reason), "{label}: {e}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn pinned_digests_are_not_taken_through_symlinks() {
+    // 通常ファイルならダイジェストを返す。
+    let ok = layout_fixture("digest-ok");
+    let (c, t) = pinned_config_digests(&ok.0).expect("通常ファイルは通る");
+    assert_eq!(c, sha256_hex(b"x"));
+    assert_eq!(t, sha256_hex(b"x"));
+
+    // リンク先の内容が同じでも、リンクならダイジェストを取らず拒否する。
+    let link_cfg = layout_fixture("digest-link-file");
+    let r = &link_cfg.0;
+    std::fs::rename(r.join("rust-toolchain.toml"), r.join("real.toml")).unwrap();
+    link(r, &r.join("real.toml"), "rust-toolchain.toml");
+    let e = pinned_config_digests(r).expect_err("ファイルのリンク");
+    assert!(e.contains(ERR_NOT_REGULAR_FILE), "{e}");
+
+    // `.cargo` ディレクトリ自体がリンクでも拒否する（配下のファイルは通常ファイルに見える）。
+    let link_dir = layout_fixture("digest-link-dir");
+    let r = &link_dir.0;
+    std::fs::rename(r.join(".cargo"), r.join("real-cargo")).unwrap();
+    link(r, &r.join("real-cargo"), ".cargo");
+    let e = pinned_config_digests(r).expect_err("ディレクトリのリンク");
+    assert!(e.contains(ERR_NOT_REGULAR_DIR), "{e}");
 }
 
 // ---- 設定 2 ファイルの sha256 ----
