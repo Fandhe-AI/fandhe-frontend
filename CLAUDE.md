@@ -75,7 +75,7 @@ fandhe-frontend/
 │   └── required-status-checks.json  # ruleset `main-protection` の required_status_checks の正のマニフェスト（`{context, integration_id}` の一覧。`gh api rulesets/<id>` の出力から生成、手書きしない。ワークフローとの整合は `crates/xtask/tests/workflow_required_checks_manifest.rs`、live ruleset との整合は `xtask check-ruleset-sync`〔`dep-version-check` ジョブ〕が検証する。イシュー #2325、`.claude/rules/ci.md` §「`ci-complete` 集約ジョブと ruleset 必須チェック」参照）
 ├── scripts/                    # Makefile から呼ぶ開発スクリプト（setup / lint / gate / bench / bench-cross / docs-preview / help と共通 lib.sh。`.claude/rules/makefile.md`）
 ├── tools/                      # CI・開発スクリプト
-│   ├── ci/                    # CI 用ブートストラップ（ensure-gate-tools.sh、docs-site-external-use-smoke.sh）と release.yml の各ステップの本体（release-*.sh。設定ガード・rustup・パッケージのダイジェスト・検証ビルド・verify の検査・publish、#3943）
+│   ├── ci/                    # CI 用ブートストラップ（ensure-gate-tools.sh、docs-site-external-use-smoke.sh）。crates.io 公開の検査本体は `release.yml` が呼ぶ `Fandhe-AI/actions` の `crates-release.yml`（固定 SHA）にあり、本リポジトリには置かない（Fandhe-AI/actions#411）
 │   └── hooks/                 # Git hooks スクリプト（lefthook 実行対象）
 │       └── commit-msg-check.sh # Conventional Commits 形式検証（npm 依存なし、REQ-12 整合）
 ├── templates/
