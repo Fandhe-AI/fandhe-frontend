@@ -33,10 +33,13 @@
 //!
 //! ## 契約と根拠
 //!
-//! **release.yml の専用 `CARGO_TARGET_DIR` 隔離（4 テスト）**:
+//! **release.yml の専用 `CARGO_TARGET_DIR` 隔離**:
 //! packaged コピー検証ビルドとワークスペースビルドの分離は runner 種別に
-//! 依存せず正しい。`actions/cache` 導入後は「汚染 rlib をキャッシュへ保存
-//! しない」保証としても機能する。
+//! 依存せず正しい。release.yml は共通ワークフロー（Fandhe-AI/actions の
+//! `crates-release.yml`）の呼び出しになったため、各ジョブの
+//! `CARGO_TARGET_DIR`（`RUNNER_TEMP` 配下）の宣言は共通ワークフロー側にあり、
+//! その検査は actions 側のテストが担う。本ファイルは release.yml が target を
+//! キャッシュしないことだけを固定する（下記の禁止契約）。
 //!
 //! **ci.yml 5 ジョブ（`forbid-unsafe`・`test`・`gate-self-apply`・
 //! `gate-self-apply-lint-wasm32`・`gate-self-apply-test`）のガードステップ
@@ -150,66 +153,6 @@ fn job_block<'a>(contents: &'a str, job_name: &str) -> &'a str {
         search_from = idx + 3;
     }
     &rest[..end]
-}
-
-/// release.yml の `job_name` ジョブが専用 `CARGO_TARGET_DIR`（`RUNNER_TEMP`
-/// 配下）を宣言していることを検証する純粋関数（ファイル I/O なし）。
-///
-/// `#[test]` から実ファイル読み込み経由で呼ばれるほか、下部の
-/// フィクスチャ単体テストが PASS/FAIL 双方向を機械的に裏付ける。
-fn check_release_job_isolates_cargo_target_dir(
-    contents: &str,
-    job_name: &str,
-) -> Result<(), String> {
-    let block = job_block(contents, job_name);
-    if block.contains("CARGO_TARGET_DIR:") && block.contains("runner.temp") {
-        Ok(())
-    } else {
-        Err(format!(
-            "release.yml の `{job_name}` ジョブに専用 CARGO_TARGET_DIR（RUNNER_TEMP 配下）\
-             の env 宣言が見つからない（イシュー #1192 の根本対策）。共有 \
-             CARGO_TARGET_DIR 上で `cargo publish`/`cargo publish --dry-run` を実行すると \
-             cdylib+rlib クレートの無ハッシュ rlib を registry 依存内容で \
-             上書きし、後続のワークスペーステストが flaky になる"
-        ))
-    }
-}
-
-/// package ジョブ（イシュー #3943。`cargo package --no-verify` でダイジェストを確定する）も
-/// cargo を実行するため、verify / publish と同じく専用 `CARGO_TARGET_DIR` を持つ。
-#[test]
-fn release_workflow_package_job_isolates_cargo_target_dir() {
-    let contents = read_release_workflow();
-    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "package") {
-        panic!("{msg}");
-    }
-}
-
-/// build ジョブ（照合済みの .crate を展開して検証ビルドする）も cargo を実行し、
-/// packaged コピー（registry 版の依存に解決される）をビルドするため、verify / publish と同じく専用
-/// `CARGO_TARGET_DIR` を持つ。
-#[test]
-fn release_workflow_build_job_isolates_cargo_target_dir() {
-    let contents = read_release_workflow();
-    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "build") {
-        panic!("{msg}");
-    }
-}
-
-#[test]
-fn release_workflow_verify_job_isolates_cargo_target_dir() {
-    let contents = read_release_workflow();
-    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "verify") {
-        panic!("{msg}");
-    }
-}
-
-#[test]
-fn release_workflow_publish_job_isolates_cargo_target_dir() {
-    let contents = read_release_workflow();
-    if let Err(msg) = check_release_job_isolates_cargo_target_dir(&contents, "publish") {
-        panic!("{msg}");
-    }
 }
 
 /// イシュー #1192 対策ガードステップの一意な識別マーカー。

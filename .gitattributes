@@ -2,9 +2,3 @@
 /.gitattributes text eol=lf
 /.github/workflows/release.yml text eol=lf
 /rust-toolchain.toml text eol=lf
-/tools/ci/release-config-guard.sh text eol=lf
-/tools/ci/release-package-build.sh text eol=lf
-/tools/ci/release-package-digest.sh text eol=lf
-/tools/ci/release-publish.sh text eol=lf
-/tools/ci/release-rustup-setup.sh text eol=lf
-/tools/ci/release-verify.sh text eol=lf
