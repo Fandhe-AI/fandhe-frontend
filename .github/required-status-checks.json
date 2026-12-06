@@ -63,6 +63,10 @@
       "integration_id": 15368
     },
     {
+      "context": "ai-review / ai-review-gate",
+      "integration_id": 15368
+    },
+    {
       "context": "check-dep-versions: workspace 内 path+version 併記依存の version 追随検知（issue #657）",
       "integration_id": 15368
     },
@@ -72,18 +76,6 @@
     },
     {
       "context": "ci-complete",
-      "integration_id": 15368
-    },
-    {
-      "context": "codex / post_feedback",
-      "integration_id": 15368
-    },
-    {
-      "context": "codex / preflight",
-      "integration_id": 15368
-    },
-    {
-      "context": "codex / review",
       "integration_id": 15368
     },
     {
