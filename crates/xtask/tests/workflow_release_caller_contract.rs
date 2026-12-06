@@ -813,8 +813,7 @@ fn layout_fixture(label: &str) -> LayoutFixture {
         std::process::id(),
         SEQ.fetch_add(1, Ordering::SeqCst)
     ));
-    // 以前の異常終了で残っていても作り直せるよう、自分の名前のものだけ消す。
-    let _ = std::fs::remove_dir_all(&root);
+    // 既にあれば消さずに失敗する（残骸や衝突したパスを上書きしない）。
     std::fs::create_dir(&root).unwrap_or_else(|e| panic!("一時ディレクトリを作れない: {e}"));
     let fixture = LayoutFixture(root);
     let r = &fixture.0;
@@ -826,9 +825,20 @@ fn layout_fixture(label: &str) -> LayoutFixture {
         "rust-toolchain.toml",
         "crates/foo/src/lib.rs",
     ] {
-        std::fs::write(r.join(file), "x").unwrap_or_else(|e| panic!("{file} を作れない: {e}"));
+        create_new_file(&r.join(file), b"x").unwrap_or_else(|e| panic!("{file} を作れない: {e}"));
     }
     fixture
+}
+
+/// 新しいファイルだけを作る。既にあれば上書きせず失敗する。
+#[cfg(unix)]
+fn create_new_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(contents)
 }
 
 /// `root` 配下の `rel` へ、`target`（存在しなくてよい）を指すシンボリックリンクを作る。
@@ -873,7 +883,7 @@ fn mutation_config_layout_changes_are_rejected_with_reason() {
         ),
         (
             "legacy-cargo-config-file",
-            |r| std::fs::write(r.join(".cargo/config"), "").unwrap(),
+            |r| create_new_file(&r.join(".cargo/config"), b"").unwrap(),
             ERR_LEGACY_EXISTS,
         ),
         (
