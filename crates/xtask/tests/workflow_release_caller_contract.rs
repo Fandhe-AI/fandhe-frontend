@@ -25,7 +25,7 @@
 use std::path::PathBuf;
 
 /// 呼び出す再利用ワークフローの SHA（40 桁）。
-const PINNED_SHA: &str = "6b1b8a53eab817dfb11a2e43b3f218f286b4317e";
+const PINNED_SHA: &str = "776e93e3a89364e1369b26f54005eb0ab49425bd";
 
 const CARGO_CONFIG_PLACEHOLDER: &str = "{CARGO_CONFIG_SHA256}";
 const TOOLCHAIN_PLACEHOLDER: &str = "{RUST_TOOLCHAIN_SHA256}";

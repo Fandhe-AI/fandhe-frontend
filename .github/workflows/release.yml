@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@6b1b8a53eab817dfb11a2e43b3f218f286b4317e # main 2026-12-06
+    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@776e93e3a89364e1369b26f54005eb0ab49425bd # main 2026-12-06
     with:
       crates: ${{ inputs.crate }}
       version: ${{ inputs.version }}
