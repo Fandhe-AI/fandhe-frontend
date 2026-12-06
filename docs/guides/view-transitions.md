@@ -1,6 +1,6 @@
 # View Transitions 機構（TASK-8.1／TASK-8.2／イシュー #404）
 
-本ドキュメントは REQ-8（`docs/spec/04-requirements.md` REQ-8 節「View Transitions API の
+本ドキュメントは REQ-8（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-8 節「View Transitions API の
 ネイティブ活用」）のうち、クロスドキュメントナビゲーション側（TASK-8.1・#59）の
 製品仕様を固定するものです。同一文書内（SPA 的）遷移側（TASK-8.2、`static/view-transitions.js`
 の `withViewTransition()`）は既にマージ済みであり、WASM（`wasm-full` の `nav` モジュール）
@@ -36,7 +36,7 @@ FFI 境界（wasm-full）」3 点目を参照してください。
 
 ## 2. `<meta name="view-transition">` から `@view-transition` at-rule への置換
 
-`docs/spec/04-requirements.md` REQ-8・`docs/spec/05-tasks.md` TASK-8.1 は、成果物として
+`docs/spec/archive/04-requirements.pre-behavior.md` REQ-8・`docs/spec/05-tasks.md` TASK-8.1 は、成果物として
 `<meta name="view-transition" content="same-origin">` を記載しています。しかしこれは
 View Transitions API の実験段階（Level 1 初期）で提案された構文であり、標準化過程で
 廃止されました。現行の標準（View Transitions Level 2）はクロスドキュメント遷移の

@@ -2,7 +2,7 @@
 """check_static_only.py
 
 役割: `tools/npm-asset-build/install.sh`（--ignore-scripts 強制の入口ラッパー）の
-後段ゲート。REQ-12（docs/spec/04-requirements.md）受け入れ基準 2「取り込んだ
+後段ゲート。REQ-12（docs/spec/archive/04-requirements.pre-behavior.md）受け入れ基準 2「取り込んだ
 パッケージに実行可能コードを含まないこと」を、インストール後の node_modules を
 走査して機械的に検証する。
 

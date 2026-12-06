@@ -1,4 +1,4 @@
-//! REQ-11（`docs/spec/04-requirements.md`）の受け入れ基準「最小インタラクティブ
+//! REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md`）の受け入れ基準「最小インタラクティブ
 //! コンポーネントの WASM バンドルサイズ（gzip 後）が 200KB 以内であること」
 //! （PoC-5 実績: WASM 完全方式 gzip 合計 27,703 B ≒ 27.1KB）を CI で継続計測する
 //! テスト（TASK-11.6）。

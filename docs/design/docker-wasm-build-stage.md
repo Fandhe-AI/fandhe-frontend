@@ -38,7 +38,7 @@
 
 - **関連要件**: REQ-10 受け入れ基準 4 点目「Docker マルチステージビルド内で
   WASM ターゲットの再ビルドが行われ、CI 環境での再現性が担保されること」
-  （`docs/spec/04-requirements.md` 132〜142 行目）。
+  （`docs/spec/archive/04-requirements.pre-behavior.md` 132〜142 行目）。
 - **親タスク**: TASK-10.3（#114、`docs/spec/05-tasks.md` 258〜263 行目）。
 - **サブタスク分割**:
 

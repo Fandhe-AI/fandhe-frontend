@@ -2,7 +2,7 @@
 name: Docker image size (REQ-9)
 
 # TASK-9.3b（イシュー #103）: REQ-9（単一バイナリ配布と Docker イメージ最小化、
-# docs/spec/04-requirements.md）の受け入れ基準「scratch / distroless ベースの
+# docs/spec/archive/04-requirements.pre-behavior.md）の受け入れ基準「scratch / distroless ベースの
 # Docker イメージサイズが 50MB 以内であること」を継続計測するワークフロー。
 #
 # ルート `Dockerfile`（TASK-9.3a／イシュー #102）をビルドし、

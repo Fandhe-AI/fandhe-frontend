@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-7（`docs/spec/04-requirements.md` REQ-7 節）が求める
+本ドキュメントは REQ-7（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-7 節）が求める
 「最小埋め込み〜フルスタックの共通コアとして、基本的なパスマッチングによる
 ルート解決を提供する」の受け入れ基準（PoC-3 の 3 ルート相当:
 `/`・`/items/:id`・`/search`）を満たす、v1 スコープのパスマッチング仕様を

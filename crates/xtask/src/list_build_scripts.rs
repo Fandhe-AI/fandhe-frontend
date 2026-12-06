@@ -1,4 +1,4 @@
-//! REQ-3（依存グラフ上限とともにサプライチェーン監査可能性を担う、`docs/spec/04-requirements.md` / PoC-2
+//! REQ-3（依存グラフ上限とともにサプライチェーン監査可能性を担う、`docs/spec/archive/04-requirements.pre-behavior.md` / PoC-2
 //! 脅威モデル）のうち、`build.rs` を保有するクレートの機械的列挙を担うモジュール（TASK-3.2a、親タスク TASK-3.2
 //! / イシュー #19）。`build.rs` はビルド時に任意コードを実行できるため、標準構成の依存グラフ上の保有クレートの
 //! 可視化が監査の前提になる。CI ワークフロー（`.github/workflows/deps-check.yml`、TASK-3.2b・イシュー #21）は

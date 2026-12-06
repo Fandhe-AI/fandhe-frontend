@@ -2,7 +2,7 @@
 
 `fandhe-frontend-core` は、コンポーネントをマクロ DSL（`view!`/`rsx!`/`html!` 相当）に依存させず、
 通常の Rust の関数・enum・`Vec` だけでノード木を組み立てる「純 Rust 方式」を採用しています
-（REQ-5、`docs/spec/04-requirements.md` 参照）。
+（REQ-5、`docs/spec/archive/04-requirements.pre-behavior.md` 参照）。
 
 このドキュメントは `fandhe-frontend-core` を使ってコンポーネントを書く利用者向けのチュートリアルと
 API リファレンスです。各クレートの公開 API・不変条件そのものは `crates/core/src/lib.rs` の
@@ -537,7 +537,7 @@ fn list_page_after(items: &[Item]) -> Node {
 
 ## 10. 関連ドキュメント
 
-- `docs/spec/04-requirements.md`（REQ-5: 独自 DSL に依存しないプレーン Rust
+- `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-5: 独自 DSL に依存しないプレーン Rust
   コンポーネント記述、REQ-1: 既定エスケープ）
 - `docs/spec/05-tasks.md`（TASK-5.1 系のタスク分解）
 - `docs/policy/unsafe-boundary.md`（`unsafe` 境界ポリシー。`fandhe-frontend-core` は

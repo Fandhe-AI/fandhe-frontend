@@ -2,7 +2,7 @@
 
 このディレクトリのファイルは **意図的にコンパイル不能** な `fandhe-frontend-core` 利用例です。
 TASK-5.3（`docs/design/compile-error-review.md`）のためのレビュー材料であり、
-`docs/spec/04-requirements.md` REQ-5 受け入れ基準 3「コンパイルエラーが
+`docs/spec/archive/04-requirements.pre-behavior.md` REQ-5 受け入れ基準 3「コンパイルエラーが
 マクロ展開後のコードを指す読みにくいメッセージではなく、通常の Rust の
 型エラーとして表示されること」を検証するために作成しました。
 

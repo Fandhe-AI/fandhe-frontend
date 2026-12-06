@@ -1,6 +1,6 @@
 # 最小埋め込みガイド（TASK-7.1b）
 
-本ドキュメントは REQ-7（`docs/spec/04-requirements.md` REQ-7 節「最小埋め込み〜
+本ドキュメントは REQ-7（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-7 節「最小埋め込み〜
 フルスタックの共通コア（思想のグラデーション）」）の受け入れ基準「最小埋め込み構成
 （既存 HTML ページの `<div>` へのマウント）とフルスタック構成（SSR＋ルーティング）が、
 コンポーネントロジックに一切分岐を持たない同一関数を呼び出すこと」を、利用者が
@@ -33,7 +33,7 @@
   避けたい
 - REQ-7 の受け入れ基準（分岐なしの共通コア）を具体的なコードで確認したい
 
-トレーサビリティ: REQ-7（`docs/spec/04-requirements.md`）／TASK-7.1（`docs/spec/05-tasks.md`）／
+トレーサビリティ: REQ-7（`docs/spec/archive/04-requirements.pre-behavior.md`）／TASK-7.1（`docs/spec/05-tasks.md`）／
 PoC-3（`docs/spec/03-poc/rendering-web-standards/`、差別化空白 E への対応）。
 
 ## 2. 仕組み — 共通コアと分岐なし契約
@@ -200,7 +200,7 @@ WASM モジュールのビルド手順の正式な確定はクレート実装（
 REQ-7 の受け入れ基準にあるとおり、v1 の共通コアはパスマッチングによる基本的な
 ルート解決（TASK-7.2）までを提供します。ネストレイアウト・データローディング・
 高度なルーティング等のフルスタック機能一式の完全実装は本要件の対象外です
-（`docs/spec/04-requirements.md` の対象外事項一覧と整合）。
+（`docs/spec/archive/04-requirements.pre-behavior.md` の対象外事項一覧と整合）。
 
 「最小埋め込みとフルスタックがコンポーネントロジックに分岐を持たない」ことの
 機械的検証（静的解析・テスト）は TASK-7.3（`crates/core/tests/no_branching_across_modes.rs`）
@@ -228,6 +228,6 @@ REQ-7 の受け入れ基準にあるとおり、v1 の共通コアはパスマ�
 - `mount_csr` / `hydrate` の実装（TASK-6.2b・#48）
 - `fandhe-frontend-server` の SSR/SSG エントリ（TASK-6.1c・#44）。server クレート自体のエントリは本書の対象外ですが、既存サーバーのハンドラから `Document` で SSR する方法は [SSR 組み込みガイド](./ssr-embedding.md) で扱います
 - 分岐なしの静的解析・テストによる機械検証（TASK-7.3）
-- View Transitions API の `<meta>` タグ・薄いラッパー（TASK-8.1、`docs/spec/04-requirements.md` REQ-8）
+- View Transitions API の `<meta>` タグ・薄いラッパー（TASK-8.1、`docs/spec/archive/04-requirements.pre-behavior.md` REQ-8）
 
 これらはいずれも既存タスク・Issue が存在するため、本書では新規の起票提案は行いません。

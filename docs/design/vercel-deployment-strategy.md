@@ -109,7 +109,7 @@ SSR が必要な場合の並置方式は、下記のとおり案 d（Container I
   したがって、この一時クレートでの実測は「`fandhe-frontend-dist-server`
   等の標準サーバー構成へ実際に組み込んだ場合の依存グラフ」の代理計測
   **ではなく**、REQ-3 が本来対象とする「標準サーバー構成」の定義
-  （`docs/spec/04-requirements.md` REQ-3、`docs/policy/dependency-graph-policy.md`
+  （`docs/spec/archive/04-requirements.pre-behavior.md` REQ-3、`docs/policy/dependency-graph-policy.md`
   §2）にも当てはまりません。`docs/policy/dependency-graph-policy.md` §4
   はこの点を明確化しており、本ポリシー・REQ-3 の適用範囲を examples へ
   拡張するものではありません

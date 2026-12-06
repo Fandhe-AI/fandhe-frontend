@@ -5,7 +5,7 @@
 > **本書の位置づけ**: 本書は TASK-13.6（親イシュー、`docs/spec/05-tasks.md` 376 行目）
 > の成果物であり、`docs/spec/03-poc/ai-self-maintenance/README.md`（PoC-7）が提案した
 > 「自動適用と人間承認の境界ルール」を、REQ-13 の受け入れ基準
-> （`docs/spec/04-requirements.md` REQ-13 節）が求める「フレームワークの標準ドキュメント」
+> （`docs/spec/archive/04-requirements.pre-behavior.md` REQ-13 節）が求める「フレームワークの標準ドキュメント」
 > として正式化・確定したものである。TASK-13.6 は 2 段階に分割されている。
 >
 > - **TASK-13.6a（Issue #152）**: 境界ルール草案の作成
@@ -52,7 +52,7 @@
 ## 1. 目的とトレーサビリティ
 
 - **関連要件**: REQ-13（AI 自己保守・改修のためのフック・ゲート機構、Must、
-  `docs/spec/04-requirements.md`）の受け入れ基準のうち、次の項目に対応する。
+  `docs/spec/archive/04-requirements.pre-behavior.md`）の受け入れ基準のうち、次の項目に対応する。
 
   > 自動適用と人間承認の境界ルール（ゲート未通過は無条件拒否、`breaking_risk: low`
   > かつ影響ルートなしは自動適用候補、それ以外は人間承認必須）が、フレームワークの
@@ -202,7 +202,7 @@ requires_human_approval =
   `docs/spec/05-tasks.md` TASK-13.2 の指示）。
 - 「自動適用候補」（ルール 2）は、あくまで機械的な安全弁を通過したという意味であり、
   自動適用を実行する AI エージェント本体の実装・運用判断は REQ-13 のスコープ外
-  （`docs/spec/04-requirements.md` REQ-13「制約・宿題」節）である。本書は機構
+  （`docs/spec/archive/04-requirements.pre-behavior.md` REQ-13「制約・宿題」節）である。本書は機構
   （フック・ゲート）が提示する判断材料と境界条件を定義するに留まり、実際に
   「自動適用する／しない」を実行するオペレーター（人間・AI エージェント運用主体）
   の最終判断を代替しない。

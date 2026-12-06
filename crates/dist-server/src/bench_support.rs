@@ -1,7 +1,7 @@
 //! `benches/rebuild_latency.rs`（TASK-10.4a、REQ-10）の判定・整形ロジック。
 //!
 //! REQ-10 の受け入れ基準「本番ビルドのアセット変更反映（差分ビルド）が 5 秒以内」
-//! （`docs/spec/04-requirements.md`、PoC-4 実測 0.571〜0.597 秒）を継続計測するベンチの純粋関数部分。
+//! （`docs/spec/archive/04-requirements.pre-behavior.md`、PoC-4 実測 0.571〜0.597 秒）を継続計測するベンチの純粋関数部分。
 //! ベンチ本体は `[[bench]] test = false` で `cargo test` では動かないため、しきい値判定・サマリ整形を
 //! ここへ分離して `cargo test -p fandhe-frontend-dist-server` で固定する。
 //!

@@ -50,7 +50,7 @@ readme = "../../README.md"
 keywords = ["frontend", "server", "ssr", "distribution"]
 categories = ["web-programming"]
 
-# REQ-3（依存グラフ上限 60 件/深さ 6, docs/spec/04-requirements.md）実測根拠:
+# REQ-3（依存グラフ上限 60 件/深さ 6, docs/spec/archive/04-requirements.pre-behavior.md）実測根拠:
 #
 # TASK-9.1 の課題名は「rust-embed ベース単一バイナリサーバー」だが、
 # rust-embed は rust-embed -> rust-embed-impl -> rust-embed-utils -> sha2 -> digest

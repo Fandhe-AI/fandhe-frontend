@@ -1,4 +1,4 @@
-//! REQ-9（単一バイナリ配布と Docker イメージ最小化、`docs/spec/04-requirements.md`）の
+//! REQ-9（単一バイナリ配布と Docker イメージ最小化、`docs/spec/archive/04-requirements.pre-behavior.md`）の
 //! 受け入れ基準「`scratch` または `distroless` ベースの Docker イメージサイズが
 //! 50MB 以内であること（PoC-4 実績: 2.19MB）」を CI で継続計測するモジュール
 //! （TASK-9.3b、イシュー #103）。

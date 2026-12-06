@@ -2,7 +2,7 @@
 
 ## 1. 目的・位置づけ
 
-本ドキュメントは REQ-4（AI 生成コード・依存の検証フック、`docs/spec/04-requirements.md`）・TASK-4.3
+本ドキュメントは REQ-4（AI 生成コード・依存の検証フック、`docs/spec/archive/04-requirements.pre-behavior.md`）・TASK-4.3
 （`docs/spec/05-tasks.md` 106〜111 行目）の成果物です。PoC-7（`docs/spec/03-poc/ai-self-maintenance/README.md`
 114 行目・122 行目）で判明した次の制約への対応として、`cargo deny check advisories`（既知脆弱性データベース
 照合）を CI 環境でネットワークアクセス前提のもと運用する手順を確定します。
@@ -207,4 +207,4 @@ jobs:
 - `templates/default/.github/workflows/deny.yml`（TASK-4.2・bans/licenses/sources の CI 強制）
 - `crates/xtask/tests/template_deny_config.rs` / `crates/xtask/tests/template_deny_workflow.rs`（テンプレートの回帰テスト）
 - `docs/spec/03-poc/ai-self-maintenance/README.md`（PoC-7・advisories オフライン実行不可の実測根拠）
-- `docs/spec/04-requirements.md`（REQ-4）・`docs/spec/05-tasks.md`（TASK-4.3）
+- `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-4）・`docs/spec/05-tasks.md`（TASK-4.3）

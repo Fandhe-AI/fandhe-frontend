@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-11（`docs/spec/04-requirements.md` REQ-11 節「WASM 完全方式に
+本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節「WASM 完全方式に
 よるクライアントインタラクション（既定）と薄い JS グルー（オプトイン）」）のうち、
 「薄い JS グルー」方式（`fandhe-frontend-wasm-thin`）をオプトインとして選択した場合に生じる
 制約事項（(c) XSS の保証一貫性・(d) AI 生成検証の到達範囲が Rust 側の設計に
@@ -36,7 +36,7 @@
 
 参照元:
 
-- REQ-11（`docs/spec/04-requirements.md` REQ-11 節）
+- REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）
 - TASK-11.3（`docs/spec/05-tasks.md:288-293`）
 - PoC-2（`docs/spec/03-poc/security-threat-model/README.md`「薄い JS グルーを
   許した場合の境界」節）— (c)(d) の境界定義の一次情報源

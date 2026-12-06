@@ -2,7 +2,7 @@
 # install.sh
 #
 # 役割: ビルド時に取り込む NPM パッケージ（静的アセット限定）のインストール入口。
-# REQ-12（docs/spec/04-requirements.md）の受け入れ基準 1「インストールが
+# REQ-12（docs/spec/archive/04-requirements.pre-behavior.md）の受け入れ基準 1「インストールが
 # `--ignore-scripts` を既定で使用すること」を、迂回不能な形で機械的に保証する。
 # 本スクリプトの標準フローには以下 2 点が組み込まれている:
 #   - install/ci 成功後に `npm audit` を既定実行し、既知 advisory を導入時に検出する

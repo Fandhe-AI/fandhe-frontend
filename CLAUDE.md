@@ -38,7 +38,8 @@ fandhe-frontend/
 │       ├── 01-brainstorm.md
 │       ├── 02-poc-plan.md
 │       ├── 03-poc/           # PoC-1〜7 成果物（rendering-web-standards が中核）
-│       ├── 04-requirements.md  # MoSCoW 要件・受け入れ基準
+│       ├── 04-behavior/        # ビヘイビア定義（振る舞いの正本・受け入れ基準）
+│       ├── archive/            # 旧要件定義（04-requirements.pre-behavior.md）の保存先
 │       ├── 05-tasks.md         # タスク分解（依存・工数）
 │       └── 06-roadmap.md       # MS-1〜MS-5・着手判定
 ├── site/                     # docs サイト原稿（crates/docs-site が SSG でビルド。site/assets/ は #905 で廃止済み、骨格 CSS はビルド生成）

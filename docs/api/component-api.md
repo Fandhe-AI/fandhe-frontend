@@ -3,7 +3,7 @@
 ## 1. 目的とトレーサビリティ
 
 本ドキュメントは REQ-5「独自 DSL に依存しないプレーン Rust コンポーネント記述」
-（`docs/spec/04-requirements.md` REQ-5 節）が求める「マクロ DSL を使わず、通常の Rust
+（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-5 節）が求める「マクロ DSL を使わず、通常の Rust
 関数・enum でノード木を組み立てる」記述方式について、公開 API の表面・命名・型・
 セキュリティ不変条件を**設計として確定**するための成果物です。
 

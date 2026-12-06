@@ -35,7 +35,7 @@ docs-site-api-reference-split.md` §3-5 S4 が受容を確定している）。
 ## 1. spec 未反映の注記（旧 §1）
 
 **spec 未反映の注記**: 本クレートに対応する REQ / TASK は
-`docs/spec/04-requirements.md` / `05-tasks.md` に存在しない（要件提案は
+`docs/spec/archive/04-requirements.pre-behavior.md` / `05-tasks.md` に存在しない（要件提案は
 fandhe-frontend-spec リポジトリの Issue #20 として起票済み、#520 参照）。
 本書は実装の現状を記録する位置づけであり、`docs/api/component-api.md`
 のような「凍結表」ではない。

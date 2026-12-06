@@ -20,7 +20,7 @@
   スコープ外）」の受け入れ基準 2「取り込んだパッケージが生成する成果物の
   うち、実行可能コード（`bin`/`main` 相当のエントリを持つ JS）を含まない
   ことを機械的に検証する仕組みを持つこと」
-  （`docs/spec/04-requirements.md` 163 行目）。
+  （`docs/spec/archive/04-requirements.pre-behavior.md` 163 行目）。
 - **背景**: PoC-6（`docs/spec/03-poc/npm-compat-feasibility/README.md`）は
   「`--ignore-scripts` はインストール時の暗黙実行（preinstall/install/
   postinstall）のみを防ぎ、パッケージ内の明示的な `require()`・ビルド

@@ -1,5 +1,5 @@
 //! REQ-3（依存グラフ上限: 標準サーバー構成で解決済み依存パッケージ 60 件以内・依存グラフ最大深さ 6 以内、
-//! `docs/spec/04-requirements.md`）の計測・判定・レポート層。
+//! `docs/spec/archive/04-requirements.pre-behavior.md`）の計測・判定・レポート層。
 //! - TASK-3.1a: 計測（[`DepGraph`] / [`measure`] / [`measure_from_cargo_metadata`] /
 //!   [`measure_many_from_cargo_metadata`]）。TASK-3.1b: 上限判定とレポート・終了コード制御
 //!   （[`DepsMetrics`] / [`judge`] / [`format_report`]）。TASK-3.1c: CI 組み込み（xtask/src/main.rs 参照）。
@@ -27,7 +27,7 @@ use std::process::Command;
 /// フレームワーク標準構成で許容する解決済み依存パッケージ数の上限。
 ///
 /// PoC-3 実測（純 Rust 方式・`fandhe-frontend-server` 相当構成: 52 件）を基準に、
-/// 実装拡張分の余裕を含めて設定する（REQ-3 / docs/spec/04-requirements.md 59 行目）。
+/// 実装拡張分の余裕を含めて設定する（REQ-3 / docs/spec/archive/04-requirements.pre-behavior.md 59 行目）。
 /// 上限緩和のための CLI 引数・環境変数は意図的に設けない
 /// （coding-rust.md「依存グラフ上限を弱めない」/ security.md 参照）。
 ///
@@ -42,7 +42,7 @@ pub const MAX_PACKAGES: usize = 60;
 /// フレームワーク標準構成で許容する依存グラフ最大深さの上限。
 ///
 /// PoC-3 実測（純 Rust 方式・`fandhe-frontend-server` 相当構成: 深さ 5）を基準に、
-/// 実装拡張分の余裕を含めて設定する（REQ-3 / docs/spec/04-requirements.md 59 行目）。
+/// 実装拡張分の余裕を含めて設定する（REQ-3 / docs/spec/archive/04-requirements.pre-behavior.md 59 行目）。
 ///
 /// この「深さ 5」は `cargo tree` 目視（`(*)` 重複省略あり）による旧基準値であり、
 /// 本モジュールのメモ化 DFS 計測では同一構成（axum + tokio）が深さ 9 になる

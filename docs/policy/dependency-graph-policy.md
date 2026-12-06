@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-3（依存グラフの浅さ・監査可能性、`docs/spec/04-requirements.md` の REQ-3 節）が求める
+本ドキュメントは REQ-3（依存グラフの浅さ・監査可能性、`docs/spec/archive/04-requirements.pre-behavior.md` の REQ-3 節）が求める
 「なぜその上限値か」「超過したらどうするか」「上限を守れても残るリスクは何か」を明文化するための成果物です。
 Conditional Go 条件 2（依存グラフ上限の要件化）に対応し、`docs/spec/05-tasks.md` の TASK-3.1〜TASK-3.3 系列のうち
 TASK-3.3（依存グラフ上限値運用ドキュメントの整備）を担います。
@@ -28,9 +28,9 @@ TASK-3.3 は 2 段階に分割されていました。
 
 | 構成 | パッケージ件数 | 最大深さ | 出典 |
 |------|--------------|---------|------|
-| PoC-2（マクロ DSL・Leptos 構成） | 202 | 14 | `docs/spec/04-requirements.md` REQ-3 詳細・概要（25 行目） |
-| PoC-3（純 Rust 方式・fandhe-frontend-server 相当構成） | 52 | 5 | `docs/spec/04-requirements.md` REQ-3 詳細・受け入れ基準、`docs/spec/03-poc/` |
-| 削減率（PoC-2 → PoC-3） | 約 74% 減 | 約 64% 減 | `docs/spec/04-requirements.md` REQ-3 詳細（PoC-2/PoC-3 実測差の記述） |
+| PoC-2（マクロ DSL・Leptos 構成） | 202 | 14 | `docs/spec/archive/04-requirements.pre-behavior.md` REQ-3 詳細・概要（25 行目） |
+| PoC-3（純 Rust 方式・fandhe-frontend-server 相当構成） | 52 | 5 | `docs/spec/archive/04-requirements.pre-behavior.md` REQ-3 詳細・受け入れ基準、`docs/spec/03-poc/` |
+| 削減率（PoC-2 → PoC-3） | 約 74% 減 | 約 64% 減 | `docs/spec/archive/04-requirements.pre-behavior.md` REQ-3 詳細（PoC-2/PoC-3 実測差の記述） |
 | **採用上限**（`MAX_PACKAGES` / `MAX_DEPTH`） | **60** | **6** | PoC-3 実測（52 件/深さ 5）に実装拡張分の余裕を加算。`crates/xtask/src/check_deps.rs` |
 
 コアクレート（`fandhe-frontend-core` / `fandhe-frontend-interactive` / `fandhe-animation`）は外部依存パッケージ数 0 件であることを別途受け入れ基準としています
@@ -119,7 +119,7 @@ CI 組み込みは `.github/workflows/deps-check.yml` が担い、fail-closed（
 **含めません**。理由は次のとおりです。
 
 - REQ-3 の受け入れ基準は「標準サーバー構成（SSR サーバー相当）の解決済み依存パッケージ数・依存グラフ最大深さ」を
-  対象と明記しており（`docs/spec/04-requirements.md` REQ-3 受け入れ基準 2 点目）、クライアント側で実行される
+  対象と明記しており（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-3 受け入れ基準 2 点目）、クライアント側で実行される
   WASM バインディング層はこの定義に含まれません
 - `wasm-bindgen` / `web-sys` に由来する依存グラフの深さは、ブラウザ API バインディングという領域の構造的特性
   であり、`fandhe-frontend-dist-server` のように代替クレート選定で回避できる性質のものではありません
@@ -144,7 +144,7 @@ deps-check: packages=13/60 depth=7/6 result=FAIL  (fandhe-frontend-wasm-thin)
 ### `examples/*` のスコープ（イシュー #3288 レビュー対応で明確化）
 
 `examples/*` は本節冒頭の計測対象 9 パッケージに含まれておらず、`.github/workflows/deps-check.yml` の
-計測対象にもなっていません。REQ-3 の受け入れ基準（`docs/spec/04-requirements.md` REQ-3）が対象とするのは
+計測対象にもなっていません。REQ-3 の受け入れ基準（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-3）が対象とするのは
 「標準サーバー構成（SSR サーバー相当）」であり、`examples/*` 配下の独立 workspace（`fandhe-frontend-server`
 等を path 依存ではなく crates.io 版で参照し、`crates/*` の依存グラフから隔離されたサンプル）はこの定義に
 含まれません。この既定は変更しません（本ポリシーの適用範囲を examples へ拡張する一般規則は設けません）。
@@ -208,7 +208,7 @@ build-scripts: target=fandhe-frontend-pre-styled-ui count=0
 
 - `build.rs`・手続きマクロによる任意コード実行は、Cargo エコシステム全体に共通する構造的リスクであり、
   本フレームワーク単体の実装方針では解消できません（PoC-1 の空白 B 判定、PoC-2 の逆転発見:
-  `docs/spec/04-requirements.md` 25 行目・28 行目）
+  `docs/spec/archive/04-requirements.pre-behavior.md` 25 行目・28 行目）
 - 「上限（60 件/深さ 6）を満たしていれば安全」という読み替えは誤りです。上限は監査対象の絶対量を
   抑制するものであり、個々の依存クレートに内在する暗黙実行リスクそのものを排除するものではありません
 - メモリ安全性の保証範囲は `core` / `interactive`（`#![forbid(unsafe_code)]` を設定したクレート）に
@@ -222,7 +222,7 @@ build-scripts: target=fandhe-frontend-pre-styled-ui count=0
 
 TASK-3.3b（Issue #22/#24）として、以下のレビュー観点を消化しました。
 
-- [x] 算出根拠（第 2 節の数値表）が `docs/spec/04-requirements.md` の記述と一致していることを確認した
+- [x] 算出根拠（第 2 節の数値表）が `docs/spec/archive/04-requirements.pre-behavior.md` の記述と一致していることを確認した
 - [x] 超過時の対応フロー（第 5 節）が実際の運用として実行可能であることを確認した（依存追加承認フロー
       `.claude/rules/coding-rust.md` / `.claude/rules/security.md` との整合を含む）
 - [x] TASK-3.2（build.rs 列挙）完了を受け、第 6 節を実コマンド名・出力形式・実行例で確定記述に更新した
@@ -279,7 +279,7 @@ TASK-9.1a（rust-embed 統合設計、`docs/design/dist-server-design.md` 4.3 �
    この区別を反映済みであり、齟齬の説明が欠けていたのは `crates/xtask/src/check_deps.rs` の
    `MAX_PACKAGES` / `MAX_DEPTH` 定数の rustdoc（PoC-3 値のみを根拠として記載）でした。
    本イシューにあわせて同 rustdoc にも旧基準/現行基準の区別を追記します
-4. **仕様（REQ-3）側への注記提案はユーザー承認事項に留めます**。`docs/spec/04-requirements.md`
+4. **仕様（REQ-3）側への注記提案はユーザー承認事項に留めます**。`docs/spec/archive/04-requirements.pre-behavior.md`
    の REQ-3 受け入れ基準にある「PoC-3 実績: 52 件/深さ 5 を基準に」という記述には
    計測基準の注記が望ましいですが、`docs/spec/` は編集禁止（サブモジュール）かつ
    Issue 起票は事前承認必須のため、fandhe-frontend-spec への計測基準注記 Issue の

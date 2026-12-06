@@ -1,6 +1,6 @@
 //! ルーティング統合テスト（TASK-7.2c）。
 //!
-//! REQ-7（`docs/spec/04-requirements.md`）の受け入れ基準と
+//! REQ-7（`docs/spec/archive/04-requirements.pre-behavior.md`）の受け入れ基準と
 //! `docs/api/router-path-matching.md` の v1 仕様を、`fandhe_frontend_server::router::Router` の
 //! 公開 API（外部クレートと同じ利用経路）で固定する。`server/src/router.rs` の unit テストと
 //! 重複させない。
