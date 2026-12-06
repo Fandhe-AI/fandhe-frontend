@@ -247,8 +247,8 @@ fn curl_available() -> bool {
 }
 
 /// crates.io sparse index の規約に従い、クレート名からインデックスパスを
-/// 算出する（`.github/workflows/release.yml` の既公開バージョン検証ステップと
-/// 同一規約。本モジュールへ移植し、ユニットテストで固定する）。
+/// 算出する（Fandhe-AI/actions の `crates-release` の verify（`release.yml` から
+/// 呼ぶ）と同一規約。本モジュールへ移植し、ユニットテストで固定する）。
 ///
 /// - 1〜2 文字: `<len>/<name>`
 /// - 3 文字: `3/<先頭1文字>/<name>`
@@ -328,8 +328,8 @@ fn split_curl_output(out: &[u8]) -> Option<(&[u8], &[u8])> {
 /// - 次はすべて [`CheckVersionBumpError::EnvironmentError`] として fail-closed に返す: curl 不在・
 ///   curl 自体の非 0 終了（ネットワーク不達等）・想定外 HTTP status（200・404 以外。206 など 200 以外の
 ///   2xx も含む）・応答本文の上限超過（[`MAX_BODY_BYTES`]。status によらず 404 にも適用）・HTTP 200 の
-///   本文の不正な UTF-8。判定順序は `release.yml` の既公開バージョン検証ステップと同じ（まず curl 存在
-///   チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と curl の終了コードを取り違えない）。
+///   本文の不正な UTF-8。判定順序は Fandhe-AI/actions の `crates-release` の verify（`release.yml` から呼ぶ）と
+///   同じ（まず curl 存在チェック → `-f` なし + `-w '%{http_code}'` で HTTP status と curl の終了コードを取り違えない）。
 ///   本文を解析するのは HTTP 200 だけで、上限内の 404 は本文の内容・エンコーディングを問わず `NotPublished`。
 /// - 本文と status は単一の curl 呼び出しで取得し、stdout 末尾に `\n%{http_code}` を追記させて最後の改行より
 ///   後ろを status 行として分離する（sparse index の応答は改行区切り JSON で、本文が末尾に生の 3 桁数字だけの
