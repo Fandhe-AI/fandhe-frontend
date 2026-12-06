@@ -906,26 +906,26 @@ stale lock を P1 として検知するようになったため、**同時公開
      # 結論・対象クレートの package ジョブと build ジョブと verify ジョブまで全部照合する。
      # package・build・verify は mode=publish の run でも成功するので、publish ジョブが
      # ちょうど 1 件あって skipped であること（手順 2 の dry-run-only の run であること）も
-     # 確かめる（codex round 17）。skipped のジョブ名は式が展開されず `(${{ inputs.crate }})`
-     # のまま残る（2026-11-26 に既存の dry-run の run で確認）ため、名前は前方一致で見る。
+     # 確かめる（codex round 17）。ジョブ名は「呼び出し側のジョブ名 / 共通ワークフローのジョブ名」で、
+     # build は runner ごとに `(ubuntu-latest)` が付く（2026-12-06 の dry-run の run で確認）。
      WF_ID=$(gh api repos/Fandhe-AI/fandhe-frontend/actions/workflows/release.yml --jq .id)
      RUN_JSON=$(gh run view "$DRY_RUN_ID" -R Fandhe-AI/fandhe-frontend \
        --json workflowDatabaseId,event,headBranch,headSha,conclusion,jobs)
      printf '%s' "$RUN_JSON" | jq -e \
-       --argjson wf "$WF_ID" --arg sha "$APPROVED_SHA" --arg crate "$CRATE" '
+       --argjson wf "$WF_ID" --arg sha "$APPROVED_SHA" '
        .workflowDatabaseId == $wf and
        .event == "workflow_dispatch" and
        .headBranch == "main" and
        .headSha == $sha and
        .conclusion == "success" and
-       ([.jobs[] | select(.name == ("package: cargo package --no-verify (" + $crate + ")")
+       ([.jobs[] | select(.name == "release / package"
                           and .conclusion == "success")] | length) == 1 and
-       ([.jobs[] | select(.name == ("build: 照合済みパッケージの検証ビルド (" + $crate + ")")
+       ([.jobs[] | select(.name == "release / build (ubuntu-latest)"
                           and .conclusion == "success")] | length) == 1 and
-       ([.jobs[] | select(.name == ("verify: guards + cargo publish --dry-run (" + $crate + ")")
+       ([.jobs[] | select(.name == "release / verify"
                           and .conclusion == "success")] | length) == 1 and
-       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))] | length) == 1 and
-       ([.jobs[] | select(.name | startswith("publish: cargo publish ("))
+       ([.jobs[] | select(.name == "release / publish")] | length) == 1 and
+       ([.jobs[] | select(.name == "release / publish")
                  | select(.conclusion == "skipped")] | length) == 1' >/dev/null
      # 承認 SHA 専用の新しい作業ツリーを使う（既存の作業ツリーの無視対象ファイルを避ける）。
      # checkout するのは run から読んだ値ではなく APPROVED_SHA（上で run と一致を確認済み）。
@@ -992,7 +992,7 @@ stale lock を P1 として検知するようになったため、**同時公開
      # 正規表現に回数指定（{64}）は使わない（macOS の awk でも動かすため）。64 桁の
      # 検査は下の bash の =~ で行う。
      CI_SHA="$(printf '%s\n' "$LOG" | tr -d '\r' |
-       awk -F '\t' -v job="$PKG_JOB_NAME" '$1 == job && $3 ~ /^[0-9TZ:.-]+ crates-release-sha256 [^ ]+ [^ ]+ [0-9a-f]+$/ { print $NF }' |
+       awk -F '\t' -v job="$PKG_JOB_NAME" -v crate="$CRATE" -v ver="$VERSION" '$1 == job && $3 ~ /^[0-9TZ:.-]+ crates-release-sha256 [^ ]+ [^ ]+ [0-9a-f]+$/ { n = split($3, f, " "); if (f[n-2] == crate && f[n-1] == ver) print f[n] }' |
        sort -u)"
      # 同じ値は 1 件に畳む（同じ値が複数行に出ても 1 件になる）。
      # 異なる値が 1 件だけであること、64 桁の小文字 16 進であること（0 件・複数の値は止まる）。
