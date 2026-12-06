@@ -123,7 +123,7 @@ jobs:
       - name: "cache: cargo registry + target（イシュー #1232、docs/ci/hosted-runner-migration.md §3.3/§3.4）"
         # actions/cache v6.1.0（GitHub 公式・フル SHA ピン、ci.yml clippy
         # ジョブと同一 SHA・同一パターン）。job family prefix `docs-site-`
-        # で release.yml の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache
+        # で release.yml が呼ぶ crates-release の検証ビルド（専用 CARGO_TARGET_DIR 隔離・cache
         # 不使用）や他ジョブ系統のキャッシュと分離し、イシュー #1192 型の
         # rlib 汚染がキャッシュ経由で流入する経路を作らない。miss 時は
         # フルビルドへ自然にフォールバックする fail-open 設計であり、
