@@ -1,6 +1,6 @@
 //! `fandhe-frontend-wasm-client`: 最小ハイドレーション方式のクライアントランタイム（TASK-6.2b）。
 //!
-//! REQ-6（`docs/spec/04-requirements.md`）の受け入れ基準「ハイドレーション
+//! REQ-6（`docs/spec/archive/04-requirements.pre-behavior.md`）の受け入れ基準「ハイドレーション
 //! （`hydrate()`）が、サーバー出力済み DOM を再構築せず、既存 DOM へ
 //! イベントリスナーを後付けする最小ハイドレーション方式で成立すること」を
 //! 満たす実装クレート。設計は `docs/api/hydration-api.md`（TASK-6.2a、凍結済み）

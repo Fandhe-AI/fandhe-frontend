@@ -4,7 +4,7 @@
 //!
 //! サブコマンド（判定ルール・1 行サマリの書式は各モジュールの doc を参照）:
 //! - `check-deps --package <NAME> [--package <NAME> ...]`: REQ-3（依存グラフ上限 60 件以内・深さ 6 以内、
-//!   `docs/spec/04-requirements.md`）の実測と判定（`check_deps`、TASK-3.1a〜c）。複数指定でも `cargo metadata` は
+//!   `docs/spec/archive/04-requirements.pre-behavior.md`）の実測と判定（`check_deps`、TASK-3.1a〜c）。複数指定でも `cargo metadata` は
 //!   1 回のみ。CI は `.github/workflows/deps-check.yml` が終了コードと 1 行サマリで判定する。
 //! - `list-build-scripts --package <NAME> [--package <NAME> ...]`: REQ-3（サプライチェーン監査可能性、
 //!   PoC-2 脅威モデル）のうち `build.rs` 保有クレートの列挙（TASK-3.2a、`list_build_scripts`）。

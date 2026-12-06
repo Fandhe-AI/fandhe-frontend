@@ -160,7 +160,7 @@ make docker-dev          # コンテナに入る
 
 ## 仕様
 
-仕様書（ブレスト〜PoC〜要件定義〜タスク分解〜ロードマップ）は [Fandhe-AI/fandhe-frontend-spec](https://github.com/Fandhe-AI/fandhe-frontend-spec) で管理し、`docs/spec/` にサブモジュールとして取り込んでいます。
+仕様書（ブレスト〜PoC〜ビヘイビア定義〜タスク分解〜ロードマップ）は [Fandhe-AI/fandhe-frontend-spec](https://github.com/Fandhe-AI/fandhe-frontend-spec) で管理し、`docs/spec/` にサブモジュールとして取り込んでいます。
 
 取得手順は「開発環境セットアップ」の「クローンと初期化」を参照してください（`update = none` のため明示的な `--checkout` が必要です）。
 
@@ -172,7 +172,8 @@ git submodule update --remote --checkout docs/spec && git add docs/spec
 
 | ドキュメント | 内容 |
 |-------------|------|
-| [`docs/spec/04-requirements.md`](./docs/spec/04-requirements.md) | MoSCoW 優先度付き要件・受け入れ基準 |
+| [`docs/spec/04-behavior/`](./docs/spec/04-behavior/README.md) | ビヘイビア定義（振る舞いの正本。優先度・ステータス付きで、前提・操作・期待を記述） |
+| [`docs/spec/archive/04-requirements.pre-behavior.md`](./docs/spec/archive/04-requirements.pre-behavior.md) | 旧要件定義（REQ-1〜REQ-18。歴史資料であり正本ではありません） |
 | [`docs/spec/05-tasks.md`](./docs/spec/05-tasks.md) | タスク分解（依存関係・工数） |
 | [`docs/spec/06-roadmap.md`](./docs/spec/06-roadmap.md) | マイルストーン MS-1〜MS-5・着手判定（Go・2026-07-08） |
 

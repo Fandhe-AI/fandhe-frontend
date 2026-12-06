@@ -1,5 +1,5 @@
 //! TASK-10.4a（REQ-10）: 本番ビルドのアセット変更反映（差分ビルド）が 5 秒以内であることを
-//! 継続計測する `[[bench]]`。基準は `docs/spec/04-requirements.md`、実測方法は PoC-4
+//! 継続計測する `[[bench]]`。基準は `docs/spec/archive/04-requirements.pre-behavior.md`、実測方法は PoC-4
 //! （`docs/spec/03-poc/single-binary-distribution/README.md`）。判定・サマリ整形は
 //! [`fandhe_frontend_dist_server::bench_support`] にあり、書式契約はそちらの `#[cfg(test)]` が固定する
 //! （本ファイルは `test = false`）。wasm ツールチェーンが無ければ `FANDHE_FRONTEND_WASM_BUILD=0`

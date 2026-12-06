@@ -1,7 +1,7 @@
 //! `FANDHE_FRONTEND_BIND_ADDR` によるバインドアドレス・ポート切り替えの受け入れ基準検証
 //! （イシュー #162）。
 //!
-//! `docs/spec/04-requirements.md`（REQ-9、PoC-4 踏襲）は、`FANDHE_FRONTEND_BIND_ADDR`
+//! `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-9、PoC-4 踏襲）は、`FANDHE_FRONTEND_BIND_ADDR`
 //! （またはフレームワーク標準の環境変数）でバインドアドレスを切り替えられることを要求する。
 //! 本ファイルは、`main.rs` が stderr へ出す `listening on <addr>` 行の `<addr>` が指定値と
 //! 一致し、実際にそのアドレス・ポートで接続を受け付けることを検証する。

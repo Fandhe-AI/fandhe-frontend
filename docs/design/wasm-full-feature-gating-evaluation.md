@@ -2,7 +2,7 @@
 
 ## 1. 背景・トレーサビリティ
 
-- REQ-11（`docs/spec/04-requirements.md`）: 「最小インタラクティブコンポーネント」の
+- REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md`）: 「最小インタラクティブコンポーネント」の
   WASM バンドル gzip 合計を 200,000 B 以内とする受け入れ基準。計測経路は
   `crates/wasm-full/tests/bundle_size.rs`（CI `bundle-size` ジョブ）で、
   `crates/dist-server/build.rs` のネストビルドと同一構成（同テストのモジュール
@@ -241,7 +241,7 @@ gating を採用しても、`crates/dist-server/build.rs` のネストビルド�
   `examples/interactive-view-transitions/wasm`）側の payload 削減にのみ
   効かせる。REQ-11 ゲート自体には寄与しない。
 
-上限値（200,000 B）自体は spec（`docs/spec/04-requirements.md`）所有で
+上限値（200,000 B）自体は spec（`docs/spec/archive/04-requirements.pre-behavior.md`）所有で
 あり本リポジトリでは変更しない（親 #1953 の既定方針）。自動運転のため
 本評価では (A)/(B) いずれかへの決定は行わず、推奨（§11）のみ記す。
 
@@ -641,7 +641,7 @@ PR #2341（#2329）・本イシュー #2330（利用者向けドキュメント�
 
 ## 15. 参照
 
-- `docs/spec/04-requirements.md`（REQ-11）
+- `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-11）
 - `crates/wasm-full/tests/bundle_size.rs`（計測契約・警告しきい値）
 - `docs/ci/wasm-opt-adoption-evaluation.md`（#1327、payload 削減の別レバー）
 - `docs/ci/wasm-allocator-adoption-evaluation.md`（#1389、アロケータ差し替え見送り）

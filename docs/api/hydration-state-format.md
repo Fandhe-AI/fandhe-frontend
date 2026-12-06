@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-11（`docs/spec/04-requirements.md` REQ-11 節）の受け入れ基準
+本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）の受け入れ基準
 「サーバー Rust（状態保持・ハイドレーション属性出力）とクライアント WASM（属性から
 の状態復元・イベント配線のみ）の責務分界に基づく状態注入が、追加の JSON 等の依存
 なしに成立すること」を満たすため、`fandhe-frontend-wasm-full` のハイドレーション状態注入
@@ -53,7 +53,7 @@ C: Component + Hydrate`）のみを前提とする。本書の `hydration.rs` AP
 
 ## 2. スコープの確認（REQ-11 / #163 との境界）
 
-`docs/spec/04-requirements.md:205` の制約に従い、状態注入の対象は
+`docs/spec/archive/04-requirements.pre-behavior.md:205` の制約に従い、状態注入の対象は
 **単純な値（数値・文字列・文字列配列）のみ**とする。ネスト構造・オブジェクト・
 マップ等の複雑な状態への一般化は、本タスクのスコープ外であり Issue #163
 （`feat(wasm-full): ハイドレーション状態注入の複雑な状態（ネスト構造等）への
@@ -119,7 +119,7 @@ C: Component + Hydrate`）のみを前提とする。本書の `hydration.rs` AP
 | # | 判断 | 根拠 |
 |---|------|------|
 | 1 | 属性命名は `data-hydrate-<field>`（`<field>` は ASCII 小文字英数字・ハイフンのみ）とし、`HYDRATE_ATTR_PREFIX` は `fandhe-frontend-interactive` 側の定数を単一の真実として再定義しない | `docs/api/interactive-api.md` 第 4 節・判断 3 の踏襲。属性名の生成主体（アプリ側 `Hydrate` 実装）と読み取り主体（`wasm-full`）が同一プレフィックスを共有する必要があり、複数箇所へのハードコードは規約の分岐（単一の真実の原則違反）を招く |
-| 2 | 数値は 10 進文字列（`i64`）、文字列はそのまま、文字列配列は既存 `codec` を利用する 3 種類のみをフォーマットの対象型とする | REQ-11 受け入れ基準・`docs/spec/04-requirements.md:205` の「単純な値（数値・文字列・文字列配列）のみ」制約を忠実に反映する。ネスト構造等の一般化は Issue #163 へ切り出し済みであり、本タスクでスコープを広げない |
+| 2 | 数値は 10 進文字列（`i64`）、文字列はそのまま、文字列配列は既存 `codec` を利用する 3 種類のみをフォーマットの対象型とする | REQ-11 受け入れ基準・`docs/spec/archive/04-requirements.pre-behavior.md:205` の「単純な値（数値・文字列・文字列配列）のみ」制約を忠実に反映する。ネスト構造等の一般化は Issue #163 へ切り出し済みであり、本タスクでスコープを広げない |
 | 3 | 数値パース失敗は `HydrateError::InvalidValue` として扱い、`unwrap()`/`panic!` を使わない | `.claude/rules/coding-rust.md` のエラーハンドリング規約・`docs/api/interactive-api.md` 第 4 節・判断 4 の踏襲。`data-hydrate-*` 属性値は改ざんされうるクライアント入力であり、パース失敗時に panic すると DoS（クラッシュ）につながる |
 | 4 | 文字列配列のエンコードにおける Unit Separator（U+001F）の HTML 属性内表現は、`fandhe-frontend-core::escape_html` が制御文字を素通しする現行仕様のまま凍結する（数値文字参照へのエスケープ変更は行わない） | ブラウザの HTML パーサは属性値中の U+001F をそのまま保持し、`element.getAttribute()` で取得した文字列にも U+001F がそのまま含まれることを PoC-5 が実証済み（`docs/spec/03-poc/wasm-runtime-split/`）。この方式により復元側（`decode_list`）は追加のデコード処理なしに DOM から取得した属性値をそのまま渡せる。HTML validator 上は生の制御文字を含む属性値が警告対象となり得るが、実行時のブラウザ挙動には影響しない。将来 `fandhe-frontend-core` 側で属性値中の U+001F を数値文字参照（`&#31;`）として出力するよう変更した場合でも、ブラウザの属性値取得 API は参照をデコード済みの文字として返すため、本書が定める復元側（`decode_list`）の処理には影響しない。この独立性を設計上の安全弁として記録する |
 | 5 | 属性値は改ざんされうるクライアント入力として扱い、復元は `from_hydration_attrs` → `Result<_, HydrateError>` の経路のみを許容する。未知の `data-hydrate-*` 属性は無視する | `docs/api/interactive-api.md` 第 6 節・不変条件 3 の踏襲。DOM は攻撃者（ブラウザ拡張・DevTools・XSS 経由の別スクリプト等）が改変可能な信頼境界外の入力源であり、パース・復元処理は防御的に書く |

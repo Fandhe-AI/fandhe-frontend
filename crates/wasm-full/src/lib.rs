@@ -1,6 +1,6 @@
 //! `fandhe-frontend-wasm-full`: WASM 完全方式のクライアントランタイム。
 //!
-//! REQ-11（`docs/spec/04-requirements.md`）が既定とする「クライアントの
+//! REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md`）が既定とする「クライアントの
 //! イベント処理・DOM 更新を Rust + WASM の safe な範囲に収める」方式の
 //! 実装クレート。
 //!

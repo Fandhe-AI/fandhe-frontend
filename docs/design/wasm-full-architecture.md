@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-11（`docs/spec/04-requirements.md` REQ-11 節）「WASM 完全方式
+本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）「WASM 完全方式
 によるクライアントインタラクション（既定）と薄い JS グルー（オプトイン）」のうち、
 PoC-5（`docs/spec/03-poc/wasm-runtime-split/wasm-full/src/lib.rs`）で実証済みの
 「イベント配線・DOM 更新をすべて Rust/web-sys 側で行う『WASM 完全方式』」を、

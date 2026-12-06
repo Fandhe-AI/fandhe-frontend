@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-6（`docs/spec/04-requirements.md` REQ-6 節）の受け入れ基準
+本ドキュメントは REQ-6（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-6 節）の受け入れ基準
 「ハイドレーション（`hydrate()`）が、サーバー出力済み DOM を再構築せず、既存 DOM へ
 イベントリスナーを後付けする方式で成立すること」を満たすため、WASM/CSR クレート
 `fandhe-frontend-wasm-client` の公開 API 表面・クレート構成・セキュリティ不変条件・CI 統合方針を

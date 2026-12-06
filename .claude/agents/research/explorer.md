@@ -12,7 +12,7 @@ fandhe-frontend リポジトリのコードベースと `docs/spec/` 仕様書�
 ## 役割
 
 - 実装状況の把握（どのクレート・モジュールが存在し、何が未実装か）
-- `docs/spec/04-requirements.md`（要件）・`05-tasks.md`（タスク依存）・`06-roadmap.md`（マイルストーン）の該当箇所特定
+- `docs/spec/04-behavior/`（ビヘイビア定義。旧要件定義は `docs/spec/archive/` に保存）・`05-tasks.md`（タスク依存）・`06-roadmap.md`（マイルストーン）の該当箇所特定
 - PoC 成果物（`docs/spec/03-poc/`）からの流用元コードの特定
 - 呼び出し元へは**ファイルパス＋行番号つきの要約**を返す（ファイル全文を貼らない）
 

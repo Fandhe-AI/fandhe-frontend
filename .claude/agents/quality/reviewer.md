@@ -11,7 +11,7 @@ tools: [Read, Grep, Glob, Bash]
 
 ## 観点
 
-- **仕様準拠**: `docs/spec/04-requirements.md` の該当 REQ・受け入れ基準との整合
+- **仕様準拠**: `docs/spec/04-behavior/` の該当ビヘイビア（前提・操作・期待）との整合（旧要件定義は `docs/spec/archive/` に保存）
 - **アーキテクチャ整合**: クレート責務境界（core は外部依存ゼロ・server は core のエスケープ経由 等）の維持
 - **Rust イディオム**: 所有権・エラーハンドリング（`Result` / `?`）・不要な `clone` / `unwrap` の検出
 - **テスト**: 変更に対応する回帰テストの有無

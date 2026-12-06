@@ -1624,7 +1624,7 @@ mod tests {
 
     /// REQ-1（既定エスケープ）の経路一貫性回帰テスト:
     /// イベント判定 → dispatch → `fandhe_frontend_core::render` の一連の経路を通しても
-    /// 生タグが出力に現れないこと（`docs/spec/04-requirements.md` の
+    /// 生タグが出力に現れないこと（`docs/spec/archive/04-requirements.pre-behavior.md` の
     /// 「イベント処理・DOM 更新経由の出力にも同一のエスケープ保証」対応）。
     #[test]
     fn event_to_dispatch_to_render_roundtrip_escapes_script_payload() {

@@ -39,7 +39,7 @@ enhancement（`@supports` 段階適用）のフォールバック設計案・非
 > だけで再導入を提案するリスク、および人間レビュアーが判断根拠を追えないリスク
 > を低減することを目的とする。関連 REQ: REQ-10（開発時 DX）・REQ-11（WASM
 > 完全方式によるクライアントインタラクション）・REQ-13（AI 自己保守・改修の
-> ためのフック・ゲート機構）（`docs/spec/04-requirements.md`）。
+> ためのフック・ゲート機構）（`docs/spec/archive/04-requirements.pre-behavior.md`）。
 
 ## 1. 目的とトレーサビリティ
 
@@ -259,7 +259,7 @@ AI エージェントが変更の影響範囲を判断するために読み込�
   - コンテキスト消費: HMR ランタイム自体が複雑な状態管理を持ち、AI が
     ビルドパイプラインの挙動を把握するための追加コンテキストとなる。
 - **本フレームワークでの代替**: REQ-10（開発時 DX、
-  `docs/spec/04-requirements.md`）が定める「本番差分ビルド反映 5 秒以内」
+  `docs/spec/archive/04-requirements.pre-behavior.md`）が定める「本番差分ビルド反映 5 秒以内」
   ゲート。`crates/dist-server/benches/rebuild_latency.rs` による rebuild latency
   計測が CI ジョブ（「REQ-10 rebuild latency (5s limit)」）として組み込まれ、
   実測値は `docs/reports/rebuild-latency-acceptance-report.md`
@@ -1479,7 +1479,7 @@ AI エージェントが変更の影響範囲を判断するために読み込�
 - `crates/cli/src/impact.rs` / `crates/cli/src/loaders.rs`（イシュー #379、`fw impact` の
   現行ヒューリスティック実装。`#[cfg(test)]` 内「#379 characterization
   tests」が §3.11 の判断根拠となった偽陽性・偽陰性の実例を固定する）
-- `docs/spec/04-requirements.md`（REQ-10・REQ-11・REQ-13）
+- `docs/spec/archive/04-requirements.pre-behavior.md`（REQ-10・REQ-11・REQ-13）
 - `crates/dist-server/benches/rebuild_latency.rs` /
   `docs/reports/rebuild-latency-acceptance-report.md`（rebuild latency
   実測）

@@ -6,7 +6,7 @@
 //! `cargo test` で検証済みである。本ファイルはその先、**実ブラウザ
 //! （headless Chromium、`wasm-pack test --headless --chrome`）上で
 //! `set_inner_html` による実 DOM 反映まで含めた製品経路**を検証する点に
-//! 付加価値がある（`docs/spec/04-requirements.md` REQ-1 受け入れ基準
+//! 付加価値がある（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-1 受け入れ基準
 //! 「クライアント WASM のイベント処理・DOM 更新を経由した出力にも同一の
 //! エスケープ保証が及ぶこと」）。
 //!

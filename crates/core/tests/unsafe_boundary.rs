@@ -1,6 +1,6 @@
 //! `unsafe` 境界（REQ-2）の回帰テスト（TASK-2.2a）。
 //!
-//! `docs/spec/04-requirements.md` の REQ-2 は「コアロジックを safe Rust に収め、
+//! `docs/spec/archive/04-requirements.pre-behavior.md` の REQ-2 は「コアロジックを safe Rust に収め、
 //! `unsafe` は WASM バインディング層・FFI 境界に限定する」ことを受け入れ基準とする。
 //!
 //! 1. **safe 域**（`UNSAFE_ALLOWED_MEMBERS` に含まれない全メンバー。`core` 等）:

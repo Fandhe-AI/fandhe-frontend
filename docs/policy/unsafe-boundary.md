@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-2（メモリ安全なコアランタイム）の受け入れ基準（`docs/spec/04-requirements.md`）が要求する
+本ドキュメントは REQ-2（メモリ安全なコアランタイム）の受け入れ基準（`docs/spec/archive/04-requirements.pre-behavior.md`）が要求する
 「`unsafe` を使用するコード（WASM バインディング層・FFI 依存クレート）が、コアクレートから分離された箇所に限定され、
 ドキュメント上で明示されること」を満たすための成果物です。TASK-2.2（親 Issue: TASK-2.2 系列）の一部として、
 TASK-2.2a（コード側の unsafe 使用箇所の洗い出し・WASM/FFI 境界への分離）と対をなし、
@@ -138,7 +138,7 @@ wasm-full 用コマンドと同等の検証を PR・main への push のたび�
 これらのクレート自体、および `build.rs`・手続きマクロに由来する任意コード実行リスクは、
 本フレームワークの実装方針（コアを safe Rust に収める・`forbid(unsafe_code)` を設定する）だけでは解消されません。
 
-`docs/spec/04-requirements.md` の制約に従い、本ドキュメントは「Rust だから完全にメモリ安全である」という
+`docs/spec/archive/04-requirements.pre-behavior.md` の制約に従い、本ドキュメントは「Rust だから完全にメモリ安全である」という
 一般化した安全性主張を行いません。メモリ安全性の保証範囲は `core` / `interactive`（`forbid(unsafe_code)` を
 設定したクレート）に限定され、WASM バインディング層・FFI 依存クレートは残存リスクとして利用者に開示されるべき
 対象です。

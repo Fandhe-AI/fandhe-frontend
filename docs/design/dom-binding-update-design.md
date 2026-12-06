@@ -24,7 +24,7 @@
 （ステータス・トレーサビリティ・凍結表・設計判断表・スコープ外表・
 セキュリティ不変条件・受け入れ基準対応表）に揃える。
 
-`docs/spec/04-requirements.md` の REQ-1（既定エスケープ）・REQ-11（WASM 完全
+`docs/spec/archive/04-requirements.pre-behavior.md` の REQ-1（既定エスケープ）・REQ-11（WASM 完全
 方式）に対応する。`docs/spec/` はサブモジュールのため編集禁止であり、
 仕様本文側の追随（v2 相当の要件反映）が必要と判断した項目は第 8 節の
 スコープ外表に fandhe-frontend-spec リポジトリへの Issue 提案として

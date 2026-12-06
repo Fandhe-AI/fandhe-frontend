@@ -1,6 +1,6 @@
 //! TASK-5.2b: 生成 HTML の「素直さ」回帰テスト。
 //!
-//! REQ-5（独自 DSL に依存しないプレーン Rust コンポーネント記述、`docs/spec/04-requirements.md`）
+//! REQ-5（独自 DSL に依存しないプレーン Rust コンポーネント記述、`docs/spec/archive/04-requirements.pre-behavior.md`）
 //! の受け入れ基準のうち、「生成される HTML が、観測用属性（`data-*`）以外にフレームワーク固有の
 //! カスタム要素・不透明なマーカーを含まないこと」を回帰として固定する（PoC-3
 //! `docs/spec/03-poc/rendering-web-standards/` で定性的に確認済み）。

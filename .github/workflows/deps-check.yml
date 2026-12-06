@@ -2,7 +2,7 @@
 name: deps-check
 
 # REQ-3（依存グラフ上限: 標準サーバー構成で依存パッケージ 60 件以内・深さ 6 以内、
-# docs/spec/04-requirements.md）を CI で強制するワークフロー（TASK-3.1c）。
+# docs/spec/archive/04-requirements.pre-behavior.md）を CI で強制するワークフロー（TASK-3.1c）。
 # 加えて TASK-3.2b で、同じ依存グラフ内の build.rs 保有クレート一覧
 # （xtask list-build-scripts、TASK-3.2a）を監査ログとして Step Summary に出力する。
 # こちらは security.md「依存追加時は build.rs の有無を確認する」の可視化が目的で

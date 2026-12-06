@@ -113,7 +113,7 @@ debug ビルドのままファイルシステム読み込み経路を無効化�
 
 ## 関連
 
-- REQ-10（`docs/spec/04-requirements.md`）
+- REQ-10（`docs/spec/archive/04-requirements.pre-behavior.md`）
 - TASK-10.1 / TASK-10.1a / TASK-10.1b（`docs/spec/05-tasks.md`）
 - イシュー #105（親）・#106（PR #215）・#107（PR #216）
 - `docs/design/dist-server-design.md` §4.5（設計当時の草案・実装済み注記）

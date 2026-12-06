@@ -20,7 +20,7 @@ el("a", vec![("href", user_url)], ...)
 
 本書は `crates/core/src/escape.rs` の rustdoc「スコープ外」節・イシュー #367 の
 out-of-scope 節で明示的に先送りされてきたこの領域について、脅威整理と
-対応方針を確定し、`docs/spec/04-requirements.md` REQ-1（既定エスケープ）
+対応方針を確定し、`docs/spec/archive/04-requirements.pre-behavior.md` REQ-1（既定エスケープ）
 の趣旨を「属性出力全体の安全性」へ拡張する形で記録する。関連イシュー:
 #367（既定エスケープの範囲確定）。
 

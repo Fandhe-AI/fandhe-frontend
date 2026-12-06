@@ -11,9 +11,9 @@
 ## 1. 目的とトレーサビリティ
 
 - **関連要件**: REQ-10「開発時 DX（アセット変更の即時反映・WASM ビルドチェーンの
-  cargo 統合）」（`docs/spec/04-requirements.md` 132〜142 行目）。
+  cargo 統合）」（`docs/spec/archive/04-requirements.pre-behavior.md` 132〜142 行目）。
 - **Conditional Go 条件 3**: 「WASM ビルドチェーンの cargo 統合」
-  （`docs/spec/04-requirements.md` 26 行目）。本書はこの条件解消に向けた設計・
+  （`docs/spec/archive/04-requirements.pre-behavior.md` 26 行目）。本書はこの条件解消に向けた設計・
   利用手順・セキュリティ考慮の文書化を担います。条件そのものの解消可否判定は
   後続の TASK-10.2e（#113）のスコープです。
 - **親タスク**: TASK-10.2【Conditional Go 条件 3】（#108、`docs/spec/05-tasks.md`
@@ -367,7 +367,7 @@ Docker マルチステージビルド内での WASM ターゲット再ビルド�
 
 - **A08 ソフトウェア・データ整合性（サプライチェーン）**:
   - `build.rs` はビルド時任意コード実行の経路です（PoC-1・PoC-2 の脅威
-    モデル、`docs/spec/04-requirements.md` 28 行目「制約事項」に明記済み）。
+    モデル、`docs/spec/archive/04-requirements.pre-behavior.md` 28 行目「制約事項」に明記済み）。
     WASM ビルドステップの追加により `build.rs` の責務が増えますが、外部
     `build-dependencies`（Cargo クレートとしての依存）はゼロを維持します。
     `wasm-bindgen-cli` は Cargo の `build-dependencies` としてではなく、
@@ -389,7 +389,7 @@ Docker マルチステージビルド内での WASM ターゲット再ビルド�
     条件）。
   - `build.rs` が保有するクレートの一覧は `xtask list-build-scripts`
     （`crates/xtask/src/list_build_scripts.rs`、TASK-3.2 系）で機械的に列挙可能な
-    状態を維持します（REQ-3「監査可能性」、`docs/spec/04-requirements.md`
+    状態を維持します（REQ-3「監査可能性」、`docs/spec/archive/04-requirements.pre-behavior.md`
     192 行目）。
 - **A03 インジェクション / XSS（REQ-1）**: WASM ビルド統合はビルド時の
   成果物生成経路の変更であり、実行時の HTML 生成・テキスト補間の経路には
@@ -427,7 +427,7 @@ Docker マルチステージビルド内での WASM ターゲット再ビルド�
 
 ## 9. 受け入れ基準対応表
 
-REQ-10（`docs/spec/04-requirements.md` 132〜142 行目）の受け入れ基準との
+REQ-10（`docs/spec/archive/04-requirements.pre-behavior.md` 132〜142 行目）の受け入れ基準との
 対応は次のとおりです。
 
 | REQ-10 受け入れ基準 | 対応状況 | 担当 |

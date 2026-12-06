@@ -2,7 +2,7 @@
 
 ## 1. 目的
 
-`docs/spec/04-requirements.md` REQ-5「独自 DSL に依存しないプレーン Rust コンポーネント記述」の受け入れ基準 3 点目——
+`docs/spec/archive/04-requirements.pre-behavior.md` REQ-5「独自 DSL に依存しないプレーン Rust コンポーネント記述」の受け入れ基準 3 点目——
 
 > コンパイルエラーが、マクロ展開後のコードを指す読みにくいメッセージではなく、通常の Rust の型エラーとして表示されること（PoC-3 の定性記録）
 

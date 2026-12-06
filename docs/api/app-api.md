@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-6（`docs/spec/04-requirements.md` REQ-6 節）が求める
+本ドキュメントは REQ-6（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-6 節）が求める
 「同一コンポーネント関数から SSR・CSR・SSG の 3 モードで描画できる共通コア」
 のうち、アプリケーション層クレート `fandhe-frontend-app` の公開 API 表面・モジュール構成・
 セキュリティ不変条件を**設計として確定**するための成果物です。PoC-3

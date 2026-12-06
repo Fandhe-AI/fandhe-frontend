@@ -6,7 +6,7 @@ description = "fandhe-frontend-docs-site: イシュー #465/#458。fandhe-fronte
 license = "MIT OR Apache-2.0"
 publish = false
 
-# REQ-3（依存グラフ上限 60 件/深さ 6, docs/spec/04-requirements.md）非影響の根拠:
+# REQ-3（依存グラフ上限 60 件/深さ 6, docs/spec/archive/04-requirements.pre-behavior.md）非影響の根拠:
 #
 # `.github/workflows/deps-check.yml` の check-deps は `--package fandhe-frontend-core
 # --package xtask --package fandhe-frontend-app --package fandhe-frontend-dist-server

@@ -20,7 +20,7 @@
 - **関連要件**: REQ-13（AI 自己保守・改修のためのフック・ゲート機構、Must）の
   4 要素のうち「(4) 検証・制約の強制」を担う。REQ-4（`cargo-deny` 等の既定
   同梱）・REQ-1（既定エスケープによる出力安全性）とも接続する
-  （`docs/spec/04-requirements.md` REQ-1/REQ-4/REQ-13）。
+  （`docs/spec/archive/04-requirements.pre-behavior.md` REQ-1/REQ-4/REQ-13）。
 - **親タスク**: TASK-13.3（#138、`docs/spec/05-tasks.md` 355 行目、前提タスク
   TASK-13.1・TASK-4.1・TASK-1.2）。
 
@@ -759,7 +759,7 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
 
 - **意味的脆弱性・ロジック誤りの検出**: `fw gate` が検出できるのは構文・
   ポリシー・エスケープ・テスト網羅の範囲に限定される。意味的な脆弱性・
-  ロジック誤りの検出はスコープ外（`docs/spec/04-requirements.md` REQ-13
+  ロジック誤りの検出はスコープ外（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-13
   「制約・宿題」節、PoC-2・PoC-7 の結論）。
 - **AI エージェント本体の実装**: REQ-13 は機構（フック・ゲート）の提供に
   限定され、AI エージェント本体の実装は対象外。

@@ -1,4 +1,4 @@
-//! REQ-12（NPM 互換、`docs/spec/04-requirements.md`）の受け入れ基準 3「クライアント実行時
+//! REQ-12（NPM 互換、`docs/spec/archive/04-requirements.pre-behavior.md`）の受け入れ基準 3「クライアント実行時
 //! （配布バイナリ・ブラウザ）に NPM パッケージのコード・Node ランタイムが一切含まれないこと」
 //! を固定する回帰テスト（TASK-12.3）。基準 1・2 は `tools/npm-asset-build/` 側で担保済み
 //! （`docs/guides/npm-asset-build.md`）で、本ファイルは配布物に対する最終ゲート。

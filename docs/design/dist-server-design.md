@@ -7,7 +7,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-9（`docs/spec/04-requirements.md` REQ-9 節「単一バイナリ配布と
+本ドキュメントは REQ-9（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-9 節「単一バイナリ配布と
 Docker イメージ最小化」）のうち、PoC-4（`docs/spec/03-poc/single-binary-distribution/`）
 で実証済みの `rust-embed` ＋ `axum` による単一バイナリ配布サーバーを、REQ-6・REQ-7 の
 共通コア API（`fandhe-frontend-app` / `fandhe-frontend-server`）と接続する製品版クレート `crates/dist-server/` の
@@ -337,7 +337,7 @@ PoC-4 は `axum::Router` で `/`・`/items/:id`・`/static/*path` を直接ル�
   TASK-9.1b の実装検討事項として記録する。
 - **A05 セキュリティ設定ミス**: 既定バインドは `127.0.0.1:3100`（ループバック、
   PoC-4 踏襲）とし、外部公開は `FANDHE_FRONTEND_BIND_ADDR` 環境変数の明示設定によるオプトイン
-  とする（`docs/spec/04-requirements.md` 200 行目と整合）。イシュー #3336（#3335 で
+  とする（`docs/spec/archive/04-requirements.pre-behavior.md` 200 行目と整合）。イシュー #3336（#3335 で
   確定した Vercel Container Images 対応）で `PORT` 環境変数経由の優先順位 2
   （`FANDHE_FRONTEND_BIND_ADDR` 未設定時、`0.0.0.0:$PORT`）を追加した。これは
   `0.0.0.0`（全インターフェース）へ bind する唯一の経路だが、`PORT` の明示設定に
@@ -370,7 +370,7 @@ PoC-4 は `axum::Router` で `/`・`/items/:id`・`/static/*path` を直接ル�
 
 - bind 先アドレスは次の優先順位で決定する（イシュー #3336、#3335 で確定）:
   1. `FANDHE_FRONTEND_BIND_ADDR`（既定 `127.0.0.1:3100`、PoC-4 踏襲。
-     `docs/spec/04-requirements.md` 200 行目と整合）が設定されていればその値
+     `docs/spec/archive/04-requirements.pre-behavior.md` 200 行目と整合）が設定されていればその値
   2. 未設定で `PORT` が設定されていれば `0.0.0.0:$PORT`（Vercel Container
      Images が既定で要求する契約への対応）
   3. どちらも未設定なら既定 `127.0.0.1:3100`

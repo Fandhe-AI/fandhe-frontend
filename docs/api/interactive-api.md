@@ -2,7 +2,7 @@
 
 ## 1. 目的とトレーサビリティ
 
-本ドキュメントは REQ-11（`docs/spec/04-requirements.md` REQ-11 節）「WASM 完全方式
+本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）「WASM 完全方式
 によるクライアントインタラクション（既定）と薄い JS グルー（オプトイン）」のうち、
 「サーバー Rust（状態保持・ハイドレーション属性出力）とクライアント WASM（属性から
 の状態復元・イベント配線のみ）の責務分界に基づく状態注入が、追加の JSON 等の依存

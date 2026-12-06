@@ -1,4 +1,4 @@
-//! `fandhe-frontend-wasm-thin`: REQ-11（`docs/spec/04-requirements.md`）が定める「薄い JS
+//! `fandhe-frontend-wasm-thin`: REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md`）が定める「薄い JS
 //! グルー方式」のオプトイン実装クレート（TASK-11.3）。
 //!
 //! WASM 完全方式（`fandhe-frontend-wasm-full`、既定実装）はイベント配線・DOM 更新まで

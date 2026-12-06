@@ -527,7 +527,7 @@ doc 参照）と実際に配布される Docker イメージが乖離する。�
 場合は FAIL にせず PASS のまま警告する経路を追加した
 （`CheckResult::PassWithWarning`、1 行サマリ末尾 `warn=above-95pct`、
 `.github/workflows/ci.yml` の `bundle-size` ジョブが `::warning::`
-アノテーションへ転記）。上限（200,000 B）自体は `docs/spec/04-requirements.md`
+アノテーションへ転記）。上限（200,000 B）自体は `docs/spec/archive/04-requirements.pre-behavior.md`
 REQ-11 が定める値であり本リポジトリ側で変更しない。
 
 ### 95% を選んだ根拠

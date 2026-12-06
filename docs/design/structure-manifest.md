@@ -14,7 +14,7 @@
 ## 1. 目的とトレーサビリティ
 
 - **関連要件**: REQ-13（AI 自己保守・改修のためのフック・ゲート機構、Must）が
-  第 1 要素として要求する「機械可読なプロジェクト構造」（`docs/spec/04-requirements.md`
+  第 1 要素として要求する「機械可読なプロジェクト構造」（`docs/spec/archive/04-requirements.pre-behavior.md`
   168 行目以降）。
 - **背景**: PoC-7（`docs/spec/03-poc/ai-self-maintenance/`）が
   `structure.toml` + `tools/poc7_tool.py structure` の Python プロトタイプで
@@ -310,7 +310,7 @@ $ cargo run -p fandhe-frontend-cli --bin fw -- structure
 - **impact/gate 用フィールド**（`breaking_risk` 等の付加）: 既存
   イシュー（#132 / #138）で追跡する。
 - **影響範囲判定の AST 精密化**: REQ-13 自体が現時点でスコープ外と
-  している制約（`docs/spec/04-requirements.md`）。
+  している制約（`docs/spec/archive/04-requirements.pre-behavior.md`）。
 - **抽出器の複数対応・正規表現ベース抽出の一般化**: 必要になった時点で
   fandhe-frontend-spec 側の仕様検討を提案する。
 - 仕様（`docs/spec/`）自体の変更は本リポジトリでは行わない
