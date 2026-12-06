@@ -20,10 +20,11 @@
 //!
 //! reusable workflow の呼び出しジョブ（job-level `uses:`）は `runs-on` を
 //! 持たないため、本テストの走査対象に現れない。`.claude/rules/ci.md` が
-//! 唯一の例外として承認している `ai-review.yml`（旧 `codex-review.yml`）の
-//! codex 実行ジョブ（runner は呼び出し先の `runner` 入力既定値で決まる）は、
-//! この射程外で成立している。`ubuntu-latest` 単一化は OS・イメージ
-//! 選択に関する規則であり、既承認の codex 例外を撤回するものではない。
+//! 唯一の例外として承認している `ai-review.yml`（旧 `codex-review.yml`）が
+//! 呼ぶ review ジョブ（provider: codex。multi 化の後は codex・antigravity。
+//! runner は呼び出し先で provider 名のラベルに決まる）は、この射程外で
+//! 成立している。`ubuntu-latest` 単一化は OS・イメージ選択に関する規則で
+//! あり、既承認の ai-review 例外を撤回するものではない。
 //!
 //! ## 契約の意味論（その 1: `self-hosted` 禁止）
 //!

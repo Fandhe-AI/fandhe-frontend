@@ -3,7 +3,7 @@
 ## 文書の位置づけ
 
 本リポジトリ（fandhe-frontend）で作業するすべての AI エージェント・開発者、および
-ai-review（provider: codex）による PR 自動レビュー（`.github/workflows/ai-review.yml`。
+ai-review（provider: codex。multi 化の後は codex・antigravity）による PR 自動レビュー（`.github/workflows/ai-review.yml`。
 Fandhe-AI/actions の reusable workflow を `@latest` で呼び出す薄い wrapper、イシュー
 #1275）が共通で用いる**レビュー観点集**である。ai-review の既定 prompt は PR の base
 コミットの本書をレビュー基準として読み込む。
@@ -111,7 +111,8 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
 - **テストの `#[ignore]` によるごまかし禁止**: 失敗テストへの `#[ignore]` 追加・
   テストフィルタでの恒久除外による問題の隠蔽: **P1**
 - **CI 規約（[ci.md](.claude/rules/ci.md)）**: GitHub ホステッドランナー既定。
-  `runs-on: self-hosted` は ai-review の codex 実行ジョブのみ例外（この方針は
+  `runs-on: self-hosted` は ai-review の review ジョブ（provider: codex。multi 化の
+  後は codex・antigravity で、今後 local LLM が gate の外で加わる）のみ例外（この方針は
   `crates/xtask/tests/workflow_runner_policy.rs` が機械強制）。larger runner 禁止。
   フィクスチャ用 `CARGO_TARGET_DIR`・生成物は `RUNNER_TEMP` 配下へ配置。
   `cargo package`/`cargo publish` の検証ビルドは専用 `CARGO_TARGET_DIR` で隔離。
