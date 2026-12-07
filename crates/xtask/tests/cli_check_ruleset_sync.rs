@@ -193,10 +193,16 @@ fn identical_manifest_and_live_ruleset_exits_zero() {
         eprintln!("curl 不在のため本シナリオをスキップする");
         return;
     }
-    let manifest = write_manifest(&[("ci-complete", 15368), ("Cursor Bugbot", 1210556)], false);
+    let manifest = write_manifest(
+        &[("ci-complete", 15368), ("external-app-check", 1210556)],
+        false,
+    );
     let server = FakeGithubServer::start(
         "200",
-        live_rules_body(&[("ci-complete", 15368), ("Cursor Bugbot", 1210556)], false),
+        live_rules_body(
+            &[("ci-complete", 15368), ("external-app-check", 1210556)],
+            false,
+        ),
     );
     let output = run_xtask_check_ruleset_sync(&manifest, &["--api-base-url", &server.base_url]);
     let stdout = String::from_utf8_lossy(&output.stdout);
