@@ -449,7 +449,7 @@ pub fn compare(manifest: &Manifest, live: &[CheckEntry]) -> Vec<EntryReport> {
 
 /// ログ・Step Summary への出力時に制御文字（改行・タブ等）を Rust の
 /// `\u{XXXX}` 表記へエスケープする。context 文字列は GitHub API・
-/// 外部 App（Cursor Bugbot 等）が提供する値であり、本モジュールのログ
+/// 外部 App が提供し得る値であり、本モジュールのログ
 /// 出力経路がそれらを無検査でターミナル制御シーケンスとして解釈させない
 /// ための防御的処理（security.md A03、ログ経由の注入面を作らない）。
 pub fn escape_control_chars(s: &str) -> String {
@@ -507,7 +507,7 @@ mod tests {
             "strict_required_status_checks_policy": false,
             "required_status_checks": [
                 {"context": "ci-complete", "integration_id": 15368},
-                {"context": "Cursor Bugbot", "integration_id": 1210556}
+                {"context": "external-app-check", "integration_id": 1210556}
             ]
         }"#;
         let manifest = parse_manifest(body).expect("well-formed body must parse");

@@ -35,8 +35,6 @@
 //!   （main の検査ワークフローの完了で動く `workflow_run` のみ）: PR HEAD
 //!   には報告されないため期待集合から除外する（required にすると永久
 //!   Expected でブロックする異常状態になる）。
-//! - `Cursor Bugbot`: ワークフロー YAML を持たない外部 GitHub App。
-//!   本ファイル内の定数 [`CURSOR_BUGBOT_CONTEXT`] として固定する。
 //!
 //! 上記分類表に無い `.github/workflows/*.yml` が新規追加された場合は
 //! FAIL する（[`classify_workflow_file`] が `None` を返す一覧を
@@ -59,13 +57,6 @@ use std::path::PathBuf;
 /// GitHub Actions app の `integration_id`（`.github/required-status-checks.json`
 /// 内の全 GitHub Actions 発行エントリと同一値）。
 const GITHUB_ACTIONS_INTEGRATION_ID: i64 = 15368;
-
-/// Cursor Bugbot app の `integration_id`。
-const CURSOR_BUGBOT_INTEGRATION_ID: i64 = 1210556;
-
-/// `Cursor Bugbot` はワークフロー YAML を持たない外部 GitHub App の
-/// context（本テスト冒頭 doc コメント参照）。
-const CURSOR_BUGBOT_CONTEXT: &str = "Cursor Bugbot";
 
 /// `ai-review.yml` の呼び出しジョブが `uses:` で指すべき reusable workflow
 /// （`@` 以降の ref は問わない）。
@@ -399,11 +390,6 @@ fn derive_expected_checks() -> (Vec<String>, Vec<(String, i64)>) {
             None => unclassified.push(file_name),
         }
     }
-
-    expected.push((
-        CURSOR_BUGBOT_CONTEXT.to_string(),
-        CURSOR_BUGBOT_INTEGRATION_ID,
-    ));
 
     (unclassified, expected)
 }
