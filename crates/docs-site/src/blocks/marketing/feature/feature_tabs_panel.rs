@@ -1352,7 +1352,7 @@ mod tests {
 
     /// 形 D（[`super::panel_alternating_rows`]）の `reverse` 規則が
     /// `copy`/`media` の class 割り当てそのものを入れ替えず、`grid-column`
-    /// の位置だけを鏡映しにすること（cursor Medium 是正の回帰テスト:
+    /// の位置だけを鏡映しにすること（レビューの Medium 是正の回帰テスト:
     /// 反転行で `copy`（5 列）/`media`（6 列）の列幅比が崩れないことを
     /// 固定する。DOM 順は常にテキスト → 画像で不変、`super::
     /// panel_row_reversible` 参照）。

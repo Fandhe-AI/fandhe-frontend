@@ -467,7 +467,7 @@ jobs:
           # in-flight ダウンロードはホスト公開ポート（`-p 127.0.0.1:...`）
           # 経由ではなく、`nsenter -t "$container_pid" -n` でコンテナの
           # ネットワーク名前空間へ入ったホスト側 curl から
-          # `127.0.0.1:${APP_PORT}` へ直接接続する（cursor[bot] 指摘:
+          # `127.0.0.1:${APP_PORT}` へ直接接続する（レビュー指摘:
           # ループバック `-p` 経由だと dockerd の userland `docker-proxy`
           # が中継し、そのプロセス自身のコピーバッファ・ホスト側 TCP
           # バッファがコンテナのカーネル送信バッファより先に WASM 資産
@@ -550,7 +550,7 @@ jobs:
           # 単一状態でフィルタすると iproute2 は State 列自体を出力しない
           # （列構成が Recv-Q, Send-Q, Local, Peer にずれる）。本ステップは
           # 単一状態フィルタを使っているため、Send-Q は 2 列目のままで
-          # 正しい（cursor[bot] の「フィールド 2 は Recv-Q」という指摘は
+          # 正しい（レビューの「フィールド 2 は Recv-Q」という指摘は
           # フィルタなし `ss -tn` の列構成に基づくもので、本呼び出しには
           # 当てはまらないことをローカル実測（Ubuntu 24.04 + iproute2、
           # `ss -tn state established` vs `ss -tn`）で確認済み）。次にこの

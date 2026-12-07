@@ -194,13 +194,13 @@ fn identical_manifest_and_live_ruleset_exits_zero() {
         return;
     }
     let manifest = write_manifest(
-        &[("ci-complete", 15368), ("external-app-check", 1210556)],
+        &[("ci-complete", 15368), ("external-app-check", 424242)],
         false,
     );
     let server = FakeGithubServer::start(
         "200",
         live_rules_body(
-            &[("ci-complete", 15368), ("external-app-check", 1210556)],
+            &[("ci-complete", 15368), ("external-app-check", 424242)],
             false,
         ),
     );

@@ -272,7 +272,7 @@ const TIMELINE_ENTRIES: &[TimelineEntry] = &[
 /// `stat::label` は `visually_hidden::root` で視覚的に隠し、見出しの
 /// 二重表示を避ける（`settings_share_link.rs::share_url_clipboard` と
 /// 同型の判断）。`stat::value_unit` は `stat::value_text`（`<dd>`）の
-/// children として内包し、`<dl>` 直下へ露出させない（cursor レビュー
+/// children として内包し、`<dl>` 直下へ露出させない（レビュー
 /// 指摘 #3481 Medium: 以前は `value_text` と同じ `dl` 直下へ並べており、
 /// dt/dd 外の裸 `<span>` となって定義リスト構造が崩れ、数値と単位が
 /// 分離していた）。
