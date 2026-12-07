@@ -283,7 +283,7 @@ struct ApiKeyRow {
 
 /// 発行済み API キーの操作メニュー（無 JS のため `disabled: true` 固定）。
 /// `aria-label` は行名（`row_name`）を含めて行ごとに一意にする（codex/
-/// Bugbot レビュー指摘: 全行「行の操作」では対象行をスクリーンリーダーが
+/// レビュー指摘: 全行「行の操作」では対象行をスクリーンリーダーが
 /// 区別できない）。
 fn key_actions_menu(content_id: &str, row_name: &str) -> Node {
     let trigger_label = format!("{row_name}の操作");

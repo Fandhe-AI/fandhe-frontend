@@ -1391,7 +1391,7 @@ fn escape_clears_focus_hover_channel_so_stray_pointerout_does_not_reshow_tooltip
 #[wasm_bindgen_test]
 fn escape_dismissed_tooltip_does_not_reshow_on_pointerover_between_children() {
     // 回帰テスト（`crates/wasm-full/src/sidebar.rs::handle_tooltip_hover_event`
-    // doc「PR #2248 Cursor Bugbot（Medium）是正」節参照）。
+    // doc「PR #2248 レビュー指摘（Medium）是正」節参照）。
     //
     // Escape で `close_open_menu_button_tooltips` が hover/focus 両
     // チャネルをクリアし tooltip を非表示にした後、同一 menu-button の

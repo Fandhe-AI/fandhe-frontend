@@ -1045,7 +1045,7 @@ Input Group 相当の見た目（コンテナ側 1 本の枠線・角丸・`:foc
   `serialize_rule` で追記する。`kbd` と説明文は同じ行にまとまったまま、
   ヒントがコンテナ幅を超えると説明文が折り返す（`overflow-wrap` は
   `white-space: nowrap` と同じ規則では効かないため分離する。#3143 Codex
-  P2 再指摘・PR #3582 Codex P2 / Cursor Bugbot 指摘対応）。
+  P2 再指摘・PR #3582 Codex P2 指摘対応）。
 - **バリデーション責務外**: 絞り込み配線・Enter 実行・Cmd/Ctrl+K の
   グローバルショートカット・フォーカストラップは `fandhe-frontend-wasm-full`
   の責務として実装しない（`docs/policy/intentional-non-adoption.md` §3.25

@@ -258,7 +258,7 @@ fn instance_subtle() -> Node {
 /// 祖先の `[data-blocks-cta-split-actions-tone="inverted"]` で
 /// `color: var(--fandhe-color-bg)` を与えるため、子側は継承させる必要が
 /// あり、`Muted` を使うと `fg-muted` で上書きされてコントラストが崩れる
-/// （codex/Bugbot 指摘、イシュー #2758 PR レビュー）。
+/// （codex 指摘、イシュー #2758 PR レビュー）。
 fn instance_inverted() -> Node {
     let copy_children = vec![
         heading(

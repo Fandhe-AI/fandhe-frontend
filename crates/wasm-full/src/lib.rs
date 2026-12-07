@@ -3784,8 +3784,8 @@ where
 #[cfg(test)]
 mod commit_keyed_list_result_with_resync_tests {
     //! [`commit_keyed_list_result_with_resync`] の DOM 非依存な判定・分岐
-    //! 本体を native `cargo test` から検証する（イシュー #1381。Cursor
-    //! Bugbot 指摘〔PR #1401〕対応でクリア終端を撤去して以降の契約を
+    //! 本体を native `cargo test` から検証する（イシュー #1381。
+    //! レビュー指摘〔PR #1401〕対応でクリア終端を撤去して以降の契約を
     //! 固定する）。`resync` はクロージャ注入のためライブ DOM を一切
     //! 必要としない。
 

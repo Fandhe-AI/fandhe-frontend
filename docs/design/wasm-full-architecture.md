@@ -285,9 +285,9 @@ WASM 完全方式固有の不変条件を追加する。
 | 操作 | 挙動 |
 |------|------|
 | `start_router` 起動時 | `scrollRestoration = "manual"` を設定（失敗は best-effort で無視）。現エントリの `history.state` が有効なスクロールレコードならその位置へ復元（リロード・クロスドキュメント traversal 後の復元。DOM は SSR 済みのまま変更しない §10 相当の凍結事項を維持し、state が無効/不在の通常初回ロードでは先頭 `(0, 0)` を強制しない） |
-| クリック遷移（`push_and_render`） | ①現在の `scroll_x`/`scroll_y` をエンコードし `replace_state`（第 3 引数 `None` で URL は維持）で**離脱元エントリ**へ保存 → ②`push_state`（state は従来どおり `JsValue::NULL`）→ ③`apply_render_with_post` を呼び、`scroll_to(0, 0)`（新規遷移は先頭表示）を `post_apply` として渡す。`post_apply` は DOM 差し替えが実際に成立した後（`with_view_transition` の update コールバック内、View Transitions 対応ブラウザでは非同期）に実行されるため、`prepare_render` 失敗時（`post_apply` 自体が登録されない）や View Transitions 連携（イシュー #404）との統合後も、旧ページがトップへスクロールされる不整合は生じない（Bugbot 指摘、PR #423 の意図を継承） |
+| クリック遷移（`push_and_render`） | ①現在の `scroll_x`/`scroll_y` をエンコードし `replace_state`（第 3 引数 `None` で URL は維持）で**離脱元エントリ**へ保存 → ②`push_state`（state は従来どおり `JsValue::NULL`）→ ③`apply_render_with_post` を呼び、`scroll_to(0, 0)`（新規遷移は先頭表示）を `post_apply` として渡す。`post_apply` は DOM 差し替えが実際に成立した後（`with_view_transition` の update コールバック内、View Transitions 対応ブラウザでは非同期）に実行されるため、`prepare_render` 失敗時（`post_apply` 自体が登録されない）や View Transitions 連携（イシュー #404）との統合後も、旧ページがトップへスクロールされる不整合は生じない（レビュー指摘、PR #423 の意図を継承） |
 | popstate（戻る/進む） | ルート解決成功時のみ: `navigate_render_with_post` が再描画し、`post_apply`（DOM 差し替え成立後に実行）として渡した `PopStateEvent::state()` のデコード結果に基づくスクロール（成功なら保存位置へ・失敗/`NULL` なら `(0, 0)`）を実行する。ルート未解決パスは `post_apply` 自体が呼ばれないため従来どおり完全 no-op（スクロールも触らない） |
-| `pagehide`（イシュー #406 追加分） | ドキュメント破棄直前（リロード・外部遷移・タブクローズ等、`popstate` を伴わない離脱を含む）に**現在エントリ**の `scroll_x`/`scroll_y` をエンコードし `replace_state` で書き戻す。`push_state` 直後のエントリは `push_and_render` の離脱元保存の対象外で `state` が `JsValue::NULL` のまま残るため、この書き戻しなしにはリロード後の復元先が存在しなかった（Bugbot 指摘、PR #423） |
+| `pagehide`（イシュー #406 追加分） | ドキュメント破棄直前（リロード・外部遷移・タブクローズ等、`popstate` を伴わない離脱を含む）に**現在エントリ**の `scroll_x`/`scroll_y` をエンコードし `replace_state` で書き戻す。`push_state` 直後のエントリは `push_and_render` の離脱元保存の対象外で `state` が `JsValue::NULL` のまま残るため、この書き戻しなしにはリロード後の復元先が存在しなかった（レビュー指摘、PR #423） |
 
 ### 11.4 既知の制限
 
@@ -355,7 +355,7 @@ click 委譲（`questionnaire::wire_questionnaire_events`）を別途 `root` へ
 
 `calendar` の 2 行（`prev-trigger`/`next-trigger`）はイシュー #1074（keynav へ Splitter/Calendar のキーボード操作配線を追加する）で追加した。`crates/wasm-full/src/keynav.rs`（§後述、モジュール doc §Calendar）が PageUp/PageDown で合成する `prev-trigger`/`next-trigger` への `HtmlElement::click()` は、この 2 行を経由して初めて `CalendarAction::PrevMonth`/`NextMonth` の dispatch へ到達する。`("calendar", "day-trigger") → "select"` 行はイシュー #1161 で追加した: headless-ui 0.28.0 で `calendar::day_trigger`（`crates/headless-ui/src/calendar.rs`）が `data-value`（ISO 8601 表記の日付）を出力するようになったため、`Calendar::decode_action` が `PlainDate` としてパースする payload を満たせるようになった（パース不能・範囲外は既存の fail-closed 契約のまま）。
 
-`menu`/`trigger-item` 行は当初欠落しており、`keynav.rs` のサブメニュー ArrowRight/ArrowLeft 開閉（§後述、イシュー #662）が合成する `click()` およびマウスでの実クリックの双方が no-op になっていた（イシュー #662 PR #674 Bugbot 指摘）。サブメニューは「子 `Menu` インスタンス由来の `trigger-item`/`positioner`/`content` を親 `content` 内に入れ子配置する」契約（`crates/headless-ui/src/menu.rs`）であり、`trigger-item` も `data-scope="menu"` を持つため、`trigger` と同じ `"toggle"` を割り当てて解決する。
+`menu`/`trigger-item` 行は当初欠落しており、`keynav.rs` のサブメニュー ArrowRight/ArrowLeft 開閉（§後述、イシュー #662）が合成する `click()` およびマウスでの実クリックの双方が no-op になっていた（イシュー #662 PR #674 のレビュー指摘）。サブメニューは「子 `Menu` インスタンス由来の `trigger-item`/`positioner`/`content` を親 `content` 内に入れ子配置する」契約（`crates/headless-ui/src/menu.rs`）であり、`trigger-item` も `data-scope="menu"` を持つため、`trigger` と同じ `"toggle"` を割り当てて解決する。
 
 `tree-view` の 2 行はイシュー #1072（keynav へ TreeView のキーボード配線を追加する、詳細は §19）で追加した。`branch-control`（クリック対象の要約行）は自身に `data-value` を持たずマッピング表にも無いため、`action_from_parts` の内側優先探索により祖先の `branch` 行（`"toggle"`）へフォールスルーする。この結果、ブランチノードは「選択」できず、Enter/Space は展開トグルとして働く（§19 §帰結参照。意図的な仕様であり、`branch-control` への別アクション割り当てはスコープ外）。
 
@@ -474,7 +474,7 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 - `is_clipboard_trigger(scope, part) -> bool` / `is_clipboard_root(scope, part) -> bool`: クリックターゲット（祖先探索結果を含む）が Clipboard trigger/root かどうかを判定する（fail-closed、改ざんされた `data-*` を持つ無関係要素を誤検知しない）。
 - `indicator_visible_after_copied(variant, copied) -> Option<bool>`: `fandhe_frontend_headless_ui::clipboard::indicator` が付与する `data-variant`（`"copied"`/`"idle"`）と現在の `copied` 状態から、その indicator が可視であるべきかを判定する。本クレートは `fandhe-frontend-headless-ui` を製品依存に持つが、規則自体は文字列語彙で複製し、ドリフトは `wasm-full/tests/headless_clipboard.rs` の native テストで固定する。
 
-### 15.3a アクション名の `"clipboard:"` 名前空間（イシュー #773 PR #816 Bugbot 指摘）
+### 15.3a アクション名の `"clipboard:"` 名前空間（イシュー #773 PR #816 のレビュー指摘）
 
 `Runtime::mount`/`Runtime::hydrate` はマウントされたページのルート状態機械 `C` の型に関わらず Avatar/Clipboard 双方のイベント配線を無条件に行う（§13・本節）。そのため `C` が `Clipboard` 自身ではなく独自の `AppState`（カウンタの `"reset"` アクション等）や Avatar であっても、同一ページに Clipboard の trigger が存在すればタイムアウト経過後の自動リセットが `C::decode_action` へ dispatch され、無関係な `C` の同名アクションと衝突しうる（コピー操作が後からカウンタをゼロにしたり Avatar を強制的に loading 状態へ戻す）。この衝突を構造的に防ぐため、Clipboard のアクション名は裸の `"copy"`/`"reset"` ではなく `"clipboard:copy"`/`"clipboard:reset"` を用いる（`crates/headless-ui/src/clipboard.rs::ClipboardAction::decode_action`・`crates/wasm-full/src/headless_clipboard.rs::{ACTION_COPY, ACTION_RESET}`）。
 
@@ -948,7 +948,7 @@ headless-ui マークアップには存在しないため実 DOM 上では発火
 
 修飾キー付き（Ctrl/Alt/Meta）は `command_key_action` が `Modifiers::any()` で no-op にする一方、Shift は `Modifiers`（`crate::keynav::Modifiers`、公開型）が持たないフィールドのため配線層（`handle_keydown`）が `KeyboardEvent::shift_key()` を直接見て `command_key_action` 呼び出し・`prevent_default()` より前に no-op へ倒す（codex-review P1 是正）。省略すると検索欄で Shift+Home/Shift+End/Shift+ArrowDown を押したときブラウザ既定のテキスト範囲選択が奪われ候補選択に化けてしまう。
 
-また、item 内に利用者が併設した独立インタラクティブ要素（`button`/`a[href]`/`input`/`select`/`textarea`）のクリックは、`handle_click` が `INDEPENDENT_INTERACTIVE_SELECTOR` に一致する祖先を検出した時点で何も dispatch せず即座に return する（`handle_mousedown` と同じ判定を共有、Cursor Bugbot Medium 是正）。これを怠ると item 内のボタン等をクリックしただけで祖先 item まで遡って `select`/`command:execute` が dispatch され `stop_propagation()` まで行われてしまう。
+また、item 内に利用者が併設した独立インタラクティブ要素（`button`/`a[href]`/`input`/`select`/`textarea`）のクリックは、`handle_click` が `INDEPENDENT_INTERACTIVE_SELECTOR` に一致する祖先を検出した時点で何も dispatch せず即座に return する（`handle_mousedown` と同じ判定を共有、レビュー指摘〔Medium〕 是正）。これを怠ると item 内のボタン等をクリックしただけで祖先 item まで遡って `select`/`command:execute` が dispatch され `stop_propagation()` まで行われてしまう。
 
 ### 24.6 `OverlayKind::Command` と既定値
 
@@ -966,7 +966,7 @@ headless-ui マークアップには存在しないため実 DOM 上では発火
 
 - native 単体テスト（`crates/wasm-full/src/command.rs` `#[cfg(test)]`）: `command_key_action`（Arrow/Home/End/Enter/Escape 判定表、修飾キー付き no-op）、`is_toggle_shortcut`（Ctrl/Meta XOR・Alt 排他）、`group_should_hide`。
 - native 単体テスト（`crates/wasm-full/src/overlay.rs`/`focus_trap.rs`）: `OverlayKind::from_scope("command")`・`Command` 既定値の列挙固定、`should_trap` の `data-scope="command"` 受理。
-- 実ブラウザ回帰テスト（`crates/wasm-full/tests/command_browser.rs`、新設）: 入力絞り込み（item/group/separator/`data-empty`）・shortcut テキスト除外・矢印キー選択（disabled スキップ・非循環）・IME 変換中/修飾キー付き no-op・Shift 付きキー操作の no-op（`shift_arrow_home_end_is_noop_and_does_not_prevent_default`、codex-review P1 是正の回帰）・Enter 実行（選択なし/disabled/hidden は no-op）・item クリック（`"select"` → `"command:execute"`）・item 内独立コントロールのクリックが dispatch しないこと（`clicking_independent_control_inside_item_does_not_dispatch`、Cursor Bugbot Medium 是正の回帰）・Escape（open dialog 内のみ）・Cmd/Ctrl+K（Alt/Ctrl+Meta 同時/dialog 不在は no-op、focus 移動）・`data-action-input` との二重 dispatch 回避・`aria-controls` 改ざんの fail-closed・XSS 回帰。
+- 実ブラウザ回帰テスト（`crates/wasm-full/tests/command_browser.rs`、新設）: 入力絞り込み（item/group/separator/`data-empty`）・shortcut テキスト除外・矢印キー選択（disabled スキップ・非循環）・IME 変換中/修飾キー付き no-op・Shift 付きキー操作の no-op（`shift_arrow_home_end_is_noop_and_does_not_prevent_default`、codex-review P1 是正の回帰）・Enter 実行（選択なし/disabled/hidden は no-op）・item クリック（`"select"` → `"command:execute"`）・item 内独立コントロールのクリックが dispatch しないこと（`clicking_independent_control_inside_item_does_not_dispatch`、レビュー指摘〔Medium〕 是正の回帰）・Escape（open dialog 内のみ）・Cmd/Ctrl+K（Alt/Ctrl+Meta 同時/dialog 不在は no-op、focus 移動）・`data-action-input` との二重 dispatch 回避・`aria-controls` 改ざんの fail-closed・XSS 回帰。
 - 実ブラウザ回帰テスト（`crates/wasm-full/tests/overlay_close_browser.rs`/`focus_trap_browser.rs` への追加）: command dialog の scope 認識（Escape・外側/内側 pointerdown・opt-out）、`push_trap` の Some/None 判定・Tab 循環。
 
 ### 24.10 スコープ外（out-of-scope-tracking）
@@ -1167,8 +1167,8 @@ closeDelay・位置計算の自動呼び出しはスコープ外（§25.7 参照
 原則）に反していた（例: menu-button にフォーカスを残したままポインタ
 だけ外す、または hover 中のフォーカス離脱だけで説明が消えていた）。
 
-**`related_target` ガードの対称化（PR #2248 base 取り込み時点の Cursor
-Bugbot（Medium）是正）**: `pointerout`（離脱）に加え `pointerover`
+**`related_target` ガードの対称化（PR #2248 base 取り込み時点の
+レビュー指摘（Medium）是正）**: `pointerout`（離脱）に加え `pointerover`
 （進入）にも「`related_target` が同じ menu-button 内であれば状態更新
 自体を行わない」ガードを適用する（`crates/wasm-full/src/
 sidebar.rs::handle_tooltip_hover_event` doc 参照）。当初はこのガードを
@@ -1179,7 +1179,7 @@ bubbling `pointerover` は無条件に新規進入として扱われ `hovering` 
 キーが再挿入され、Escape で閉じたはずの tooltip が再表示されて
 しまっていた。
 
-**状態変化時の tooltip 再判定（イシュー #2074 Cursor Bugbot 指摘
+**状態変化時の tooltip 再判定（イシュー #2074 のレビュー指摘
 「Tooltip stays open after expand」是正）**: `wire_sidebar_state_observer`
 （`MutationObserver`、`attributeFilter: ["data-state"]`、`subtree: true`）
 が sidebar 本体（`data-scope="sidebar"`）の `data-state` 変異を検知する
@@ -1223,7 +1223,7 @@ pointerover/pointerout/focusin/focusout 4・sidebar 状態変異検知用
 機能のみを無効化し、trigger/rail クリック・Cmd/Ctrl+B・tooltip hover
 配線は継続する（1 機能の失敗が他機能を道連れにしない多層防御）。
 
-**キーリピートの二重トグル防止（イシュー #2074 Cursor Bugbot 指摘
+**キーリピートの二重トグル防止（イシュー #2074 のレビュー指摘
 「Held shortcut repeatedly toggles sidebar」是正）**: Cmd/Ctrl+B を
 押しっぱなしにした場合の連続 `keydown`（`KeyboardEvent::repeat()` が
 真）はブラウザ既定動作の抑止（`prevent_default`、enabled な trigger/rail
@@ -1269,7 +1269,7 @@ base 取り込み（origin/main マージ、本イシューの実装自体に伴
   pointerover/pointerout/focusin/focusout、Escape で非表示にした
   tooltip が同一 menu-button 内の子要素間を移動する bubbling
   `pointerover`（真の再進入ではない）で再表示されないこと（PR #2248
-  base 取り込み時点の Cursor Bugbot（Medium）是正、§25.5「独立した
+  base 取り込み時点の レビュー指摘（Medium）是正、§25.5「独立した
   hover/focus 追跡」参照。`related_target` が menu-button 外の真の
   再進入では再表示されることも対照確認）、sidebar 非搭載 root への
   no-op。`mql` の `change` イベント実発火は headless Chrome で viewport
@@ -1321,7 +1321,7 @@ base 取り込み（origin/main マージ、本イシューの実装自体に伴
   場合の個別ショートカット割り当て（最初の 1 件のみ対象）。
 - `/themes/sidebar/` docs ページ・Demo・coverage-map 更新（#2075）。
 
-#### PR #2248 codex-review/Cursor Bugbot 是正（イシュー #2074 追記）
+#### PR #2248 codex-review 是正（イシュー #2074 追記）
 
 初回実装（本 PR の初回コミット）へのレビューで、trigger/rail クリックが
 実際には dispatch へ到達しない構造的欠落（§25.1）と 4 件の DOM 配線
@@ -1336,9 +1336,9 @@ base 取り込み（origin/main マージ、本イシューの実装自体に伴
   追加（§25.4）。
 - **P1**: tooltip の hover/focus を独立追跡し、片方の離脱だけで
   非表示にしないよう修正（§25.5）。
-- **Cursor Bugbot（Medium）**: Cmd/Ctrl+B のキーリピートで毎回トグル
+- **レビュー指摘（Medium）**: Cmd/Ctrl+B のキーリピートで毎回トグル
   しないよう修正（§25.6）。
-- **Cursor Bugbot（Low）**: sidebar の `data-state` 変異
+- **レビュー指摘（Low）**: sidebar の `data-state` 変異
   （collapsed → expanded 等）を検知して開いたままの tooltip を
   非表示に倒す `wire_sidebar_state_observer` を追加（§25.5）。
 
@@ -2432,7 +2432,7 @@ feature 無効時に配列から丸ごと除去する方式）は、
 区別不能）として `None` を返すため、探索は祖先方向へ継続し、無効化した
 scope の祖先に別 scope（例: `sidebar`）の行があればそちらへ誤って
 dispatch されてしまう（`crates/wasm-full/tests/feature_gating_contract.rs`
-とは独立に、Bugbot が `action_from_parts_scoped_rejects_when_innermost_match_is_a_different_scope`
+とは独立に、レビューが `action_from_parts_scoped_rejects_when_innermost_match_is_a_different_scope`
 テストの feature-gate 漏れとして副作用を指摘）。
 
 是正として、`MappingRow` へ `enabled: bool`（`cfg!(feature = "...")` で
@@ -2647,7 +2647,7 @@ no-op を検証。レビュー指摘是正で「選択中 trigger が見つか�
 の native 突合）・`crates/pre-styled-ui/tests/tabs_css.rs`（golden CSS。
 `indicator[data-orientation="vertical"]` state を追加）が担う。
 
-### 37.8 PR #2342 レビュー指摘是正（codex-review P1 ×2・Cursor Bugbot）
+### 37.8 PR #2342 レビュー指摘是正（codex-review P1 ×2）
 
 **指摘 1（表示位置ずれ、`crates/pre-styled-ui/src/tabs.rs`）**:
 `--width`/`--height` は wasm-full 側が `getBoundingClientRect()` で実測
@@ -2801,8 +2801,8 @@ P1 指摘 #2122）。対象レコードは、target から `content`
 子ノードを丸ごと入れ替える `childList` レコードを `content`/
 `data-bind-list` 要素ではない本文の子孫要素へ生み、置き換え後の唯一の
 子ノードが `previousSibling` を持たないため、この target 種別の判定を
-欠くと先頭挿入〔Prepend〕と誤判定していた。codex-review P1・
-Cursor Bugbot 双方の指摘）。`Prepend` は
+欠くと先頭挿入〔Prepend〕と誤判定していた。codex-review P1 の
+指摘）。`Prepend` は
 `corrected_scroll_top`（`prev_scroll_top + (new_height - prev_height)`、
 負値は 0 へクランプ）で `scrollTop` を補正する。
 

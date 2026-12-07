@@ -174,7 +174,7 @@ fn nav_item(
 /// インスタンス A は見出しなし、インスタンス B は `Workspace` 見出し付き）。
 ///
 /// アイコンの `path` はすべて `z` で閉じた矩形の組み合わせにする
-/// （Cursor Bugbot 指摘 threadId PRRT_kwDOTarxgc6m-xIf: `geo_icon` の
+/// （レビュー指摘 threadId PRRT_kwDOTarxgc6m-xIf: `geo_icon` の
 /// `icon()` は `<svg fill="currentColor">` のみで `stroke` を持たない
 /// ため、`M4 6h16` のような閉じていない直線パスは面積 0 で描画されない。
 /// 「開いた直線の集合」ではなく必ず閉じた矩形の集合として設計する）。
@@ -361,7 +361,7 @@ fn user_menu_footer(suffix: &str) -> Node {
 /// の実演、モジュール doc「無 JS のため 2 インスタンスを静的に並記する」
 /// 節参照）。名前・役職は `user_menu_footer` と同じ
 /// `data-blocks-sidebar-grouped-nav-label`（`flex-direction: column`）で
-/// 包み縦積みにする（codex P1・Cursor Bugbot 指摘 threadId
+/// 包み縦積みにする（codex P1 指摘 threadId
 /// PRRT_kwDOTarxgc6m-xIk: 2 つの `span` を横並びのまま `menu_button` の
 /// `nowrap` ラベル領域に直接渡すと 1 行に収まってしまうため）。
 fn profile_footer() -> Node {
@@ -403,7 +403,7 @@ fn profile_footer() -> Node {
 /// 左サイドバーの `root`（`provider` の直接の子として置く、`sidebar_03::
 /// app_sidebar` と同型）。`nav_label`/`rail_label` はインスタンスごとに
 /// 一意な文言を渡す（`demo_output_has_no_dangling_aria_references_or_
-/// duplicate_ids` 契約・Cursor Bugbot 指摘 threadId PRRT_kwDOTarxgc6m-xIq
+/// duplicate_ids` 契約・レビュー指摘 threadId PRRT_kwDOTarxgc6m-xIq
 /// 参照。2 つの `nav` landmark・rail トグルが同一アクセシブル名になると
 /// スクリーンリーダーで区別できないため、インスタンスごとに区別できる
 /// 文言にする）。

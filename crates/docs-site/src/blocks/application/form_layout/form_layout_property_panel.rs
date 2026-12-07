@@ -998,7 +998,7 @@ fn panel_card_font() -> Node {
                                         // `id` を持てても `label::for` の関連付け先になれない
                                         // （`for` はフォームコントロールのみを指す）ため、
                                         // 隣接する `label` の `for` が宙に浮いていた
-                                        // （イシュー #2914 コードレビュー是正、Bugbot 指摘）。
+                                        // （イシュー #2914 コードレビュー是正）。
                                         // A 版（`hero_install_command`）と同じ
                                         // `clipboard::input` パターンへ揃える。
                                         clipboard::input(

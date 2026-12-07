@@ -59,7 +59,7 @@ fn geo_icon(path_d: &'static str) -> Node {
 /// ストローク専用の幾何アイコン（`store_nav_mega_menu::stroke_icon` と
 /// 同型）。ハンバーガーメニューの `path` は面積を持たないストローク線
 /// データのため、常に `fill="currentColor"` で塗る [`geo_icon`] へ渡すと
-/// 不可視になる（Bugbot 指摘対応）。`fill="none"` + `stroke="currentColor"`
+/// 不可視になる（レビュー指摘対応）。`fill="none"` + `stroke="currentColor"`
 /// を明示し、`icon` 側の既定塗りを打ち消す。
 fn stroke_icon(path_d: &'static str) -> Node {
     icon(

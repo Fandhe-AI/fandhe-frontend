@@ -36,7 +36,7 @@ use fandhe_frontend_pre_styled_ui::{ColorPalette, Size};
 /// 外部の実在 URL（`href="#"` は使わない、他 block と同型の判断）。
 const REPO: &str = "https://github.com/Fandhe-AI/fandhe-frontend";
 /// [`REPO`] の accessible name（遷移先と食い違わない固定文字列、WCAG 2.4.4、
-/// PR #3271 の Bugbot 教訓）。
+/// PR #3271 のレビュー指摘の教訓）。
 const REPO_LABEL: &str = "fandhe-frontend の GitHub リポジトリ";
 
 /// 架空の肩書・所在地・自己紹介（[`dummy_assets::PERSON_NAMES`]/
@@ -148,7 +148,7 @@ fn avatar_node() -> Node {
 /// 氏名見出し + 「認証済み」badge（モジュール doc「認証済みを可視テキスト
 /// 付き badge で表す理由」節参照）。見出しレベルは [`section`] の
 /// variant タイトル（`h3`）配下として `H4`（`team_avatar_grid` の
-/// 変種見出し `H3`・メンバー氏名 `H4` と同じ階層、PR #3388 Bugbot 指摘）。
+/// 変種見出し `H3`・メンバー氏名 `H4` と同じ階層、PR #3388 のレビュー指摘）。
 fn name_row() -> Node {
     div(
         vec![("class", "blocks-profile-card-centered-name-row")],

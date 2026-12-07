@@ -144,7 +144,7 @@ fn instance(index: usize, with_action: bool) -> Node {
     )];
     // with_action が false のときは第 2 子（ボタン）を挿入しない。空の
     // div を置くと header の `gap` により見出し下へ余分な隙間が生じるため
-    // （Cursor Bugbot 指摘、PR #3350）。
+    // （レビュー指摘、PR #3350）。
     if with_action {
         header_children.push(button::button(
             &ButtonProps {

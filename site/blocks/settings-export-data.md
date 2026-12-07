@@ -271,7 +271,7 @@ fn history_row(row: &HistoryRow) -> Node {
 
 /// エクスポート履歴セクション（`table::scroll_area` + `table::root`）。
 /// スクロール領域はキーボード操作・スクリーンリーダー双方に対応させる
-/// （Cursor Bugbot 指摘対応）: `role="region"` + `aria-labelledby` で見出しへ
+/// （レビュー指摘対応）: `role="region"` + `aria-labelledby` で見出しへ
 /// 意味づけし、`tabindex="0"` でキーボードフォーカス・矢印キースクロールを
 /// 可能にする。テーブル自体のアクセシブル名は `table::caption`（視覚的には
 /// [`LAYOUT_CSS`] の `.blocks-settings-export-data-sr-only` で clip）で補う

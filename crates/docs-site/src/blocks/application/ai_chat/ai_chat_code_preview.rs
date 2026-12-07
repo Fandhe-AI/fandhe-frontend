@@ -230,12 +230,12 @@ fn chat_pane(suffix: &str, generating: bool) -> Node {
 
     // 高さは `message_scroller::root` recipe が持つ CSS カスタムプロパティ
     // `--fandhe-message-scroller-height`（既定 24rem）を `style` で上書きして
-    // 指定する（Bugbot 是正: block 固有属性セレクタ 1 個での `block-size`
+    // 指定する（レビュー指摘是正: block 固有属性セレクタ 1 個での `block-size`
     // 上書きは recipe 本体セレクタ `[data-scope="message-scroller"]
     // [data-part="root"]`〔属性 2 個〕より詳細度が低く、カスケードで負けて
     // 反映されなかった不具合。CSS カスタムプロパティは recipe が
     // `var(...)` で参照する側であり詳細度勝負にならないため確実に効く）。
-    // Bugbot 是正: `suffix` ごとに一意な aria-label を与える。demo() は
+    // レビュー指摘是正: `suffix` ごとに一意な aria-label を与える。demo() は
     // 3 版（代表構成/応答生成中/狭幅）を同一ページに並記するため、
     // 固定文言だと landmark navigation 上で 3 つの region が区別できない。
     let variant_label = match suffix {

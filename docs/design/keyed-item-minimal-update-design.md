@@ -255,7 +255,7 @@ codex-review 指摘 4 件対応。詳細・区別の理由は §6 参照）:
    〔`fandhe_frontend_core::keyed::BIND_LIST_ATTR`〕を持つ Element、
    §6.3 が扱うネスト keyed list のルート）である場合は例外とする。**この
    例外は、旧新の `data-bind-list` 値が一致する場合に限る**（本改訂で
-   条件を精緻化、PR #1395 codex-review 11 巡目 Bugbot Medium 対応。
+   条件を精緻化、PR #1395 codex-review 11 巡目 レビュー指摘（Medium） 対応。
    以前の版は値の一致を問わず常に予約扱いとしていたが、これは誤りで
    あり撤回する）:
    - **旧新の `data-bind-list` 値が一致する場合**（達成 Node キャッシュ
@@ -856,8 +856,8 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
    リスト全体の構造フォールバック）へ合流する。後退（成功済みの書き込み
    を個別に「戻す」処理）は一切行わない。
 3. **収束の範囲と時期の正直な区別**（本改訂で訂正、PR #1395 codex-review
-   10 巡目 P0・12 巡目 P0・13 巡目 Bugbot High・14 巡目
-   codex P0/Bugbot High/Bugbot Medium 対応）。**不変条件（正確化版、
+   10 巡目 P0・12 巡目 P0・13 巡目 レビュー指摘（High）・14 巡目
+   codex P0 対応）。**不変条件（正確化版、
    3 値）**: 呼び出し元（`crates/wasm-full` の `commit_keyed_list_result`
    相当）にとっての 1 回の更新サイクル（1 回の `dispatch`／
    `apply_update_for_dirty` 呼び出し）が終了した時点で、当該 keyed list
@@ -881,7 +881,7 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
    判明する契約外入力の拒否）に対してまで一括クリアを適用すると、破損
    していない健全なリスト
    を不必要に消去してしまう（本改訂で是正、PR #1395 codex-review 13 巡目
-   Bugbot High 対応。以前の版は `ResyncRequired` を無条件でクリア終端の
+   レビュー指摘（High） 対応。以前の版は `ResyncRequired` を無条件でクリア終端の
    対象としており、この区別を欠いていた）。以下、この不変条件が成立する
    経路を詳述する: 段 1→段 2 のエスカレーションは
    同一 `apply_ops_with_items` 呼び出し内で完結し、観測可能な中間状態は
@@ -910,7 +910,7 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
    を解消する（実装詳細・回帰テストは §7 参照）。
    - **`dom_mutated` 判定（本改訂で新設・14 巡目で「経路の静的分類」から
      「実測・試行基準の累積フラグ」へ全面改訂、PR #1395 codex-review
-     13 巡目 Bugbot High・14 巡目 codex P0/Bugbot High/Bugbot Medium
+     13 巡目 レビュー指摘（High）・14 巡目 codex P0
      対応）**: `dom_mutated` は「この適用試行で、ライブ DOM への書き込み
      操作（`insertBefore`/`removeChild`/`appendChild`/`replace`/
      `set_text_data`/`setAttribute`/`removeAttribute`/`clear_children`
@@ -922,7 +922,7 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
      いたが、これは誤りだった: cache-miss 経路であっても、保持キー
      すべての `replace_item_children` が detached 構築の時点で失敗すれば
      ライブ DOM への書き込みは 1 件も発行されず、実際には無傷のままで
-     あり得る〔Bugbot Medium 指摘〕。逆に with-previous 経路の段 1 が
+     あり得る〔レビュー指摘（Medium）〕。逆に with-previous 経路の段 1 が
      no-touch のまま終わっても、後続の即時再同期〔`apply_keyed_list`〕
      自体が一部アイテムを実際に書き込んだ後に失敗すれば、その時点で
      ライブ DOM は変更済みになる〔codex P0 指摘〕。経路単位の静的分類
@@ -959,7 +959,7 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
      ライブ DOM へ書き込んだ後に失敗する可能性がある。
    - **終端判定（累積論理和、本改訂で追加・14 巡目で「最初の試行の
      `dom_mutated` のみを見る」設計から改訂、PR #1395 codex-review
-     12 巡目 P0・13 巡目 Bugbot High・14 巡目 codex P0/Bugbot High 対応）**:
+     12 巡目 P0・13 巡目 レビュー指摘（High）・14 巡目 codex P0 対応）**:
      クリアするかどうかは**最初の適用試行の `dom_mutated` と、即時再同期
      試行自身の `dom_mutated` の論理和（OR）**で決める。**以前の版は
      最初の適用試行の `dom_mutated` だけを見て、それが `false`（no-touch）
@@ -1131,7 +1131,7 @@ item 全体の子ノード列を作り直す。新方式は二値原子性を過
    せず旧 view を温存したまま次回 dirty の自己修復へ委ねる**（本改訂で
    追加・13 巡目で `dom_mutated` 分岐を追加・14 巡目で「経路の静的分類」
    から「実測・試行基準の累積 OR」へ改訂、PR #1395 codex-review 12 巡目
-   P0・13 巡目 Bugbot High・14 巡目 codex P0/Bugbot High/Bugbot Medium
+   P0・13 巡目 レビュー指摘（High）・14 巡目 codex P0
    対応。詳細・設計根拠・トレードオフ・クリア終端自体が失敗した場合の
    残余は §6.1「収束の範囲と時期の正直な区別」参照）。**`stale_update_keys`
    （現行コードの `replace_item_children` 失敗時に `apply_ops_with_items`
@@ -1198,7 +1198,7 @@ item 全体の子ノード列を作り直す。新方式は二値原子性を過
 が呼ばれる場合、§3.2 規則 3 が定める `reserved_attr` 例外
 （旧新の `data-bind-list` 値が一致する場合に限り、`data-bind-list` を
 予約属性として扱い比較・書き換え対象から除外する。本改訂で条件を精緻化、
-PR #1395 codex-review 11 巡目 Bugbot Medium 対応）と対をなす: 旧新値が
+PR #1395 codex-review 11 巡目 レビュー指摘（Medium） 対応）と対をなす: 旧新値が
 一致し予約属性として除外される場合、`sync_attrs` 単体では
 `data-bind-list` の値は変更されず、ノードも再生成されないため、この
 スコープでの通常の属性同期（narrow fallback に至らない、下記 2.）では
@@ -1236,7 +1236,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
    値（達成 Node キャッシュ側 `old_attrs` から読み取れる旧 field 名）を
    明示的に `invalidated_nested_fields` へ追加する**（本改訂で§3.2 規則 3
    の訂正〔narrow fallback → 段 2 直行〕に合わせて紐づけ先を変更、
-   PR #1395 codex-review 11 巡目 Bugbot Medium・15 巡目 P1 対応。
+   PR #1395 codex-review 11 巡目 レビュー指摘（Medium）・15 巡目 P1 対応。
    `collect_nested_bind_list_fields` は新しい部分木のみを走査するため、
    旧 field 名は自動的には収集されない。この位置での値相違を検出した
    時点で旧 field 名を保持しておき、段 2 成功時に和集合として追加する
@@ -1263,7 +1263,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
    ライブ DOM への書き込みを 1 件も試行せず、クリア終端も発火しない）の
    場合は、この段 3 到達時点の「アイテム全体について保守的に無効化する」
    規則そのものを適用しない**（本改訂で追加・14 巡目で OR 判定へ改訂、
-   PR #1395 codex-review 13 巡目 Bugbot High・14 巡目対応。ライブ DOM が
+   PR #1395 codex-review 13 巡目 レビュー指摘（High）・14 巡目対応。ライブ DOM が
    一切変更されていない以上、そのアイテム配下の nested field のキャッシュ
    も実際のライブ DOM と乖離していないため、無効化する対象が存在しない。
    即時再同期が成功すれば通常どおり収束し、失敗しても §6.1 のとおりクリア
@@ -1432,8 +1432,8 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   `crates/wasm-full` 層の即時再同期テストとして別途固定する。下記
   「段 3 到達後の即時再同期（wasm-full 層）」参照）。
 - **段 3 到達後の即時再同期とクリア終端（wasm-full 層、本改訂で新設・
-  12 巡目 P0・13 巡目 Bugbot High・14 巡目 codex P0/Bugbot High/Bugbot
-  Medium で拡張、PR #1395 codex-review 10 巡目・12 巡目・13 巡目・14 巡目
+  12 巡目 P0・13 巡目 レビュー指摘（High）・14 巡目 codex P0
+  で拡張、PR #1395 codex-review 10 巡目・12 巡目・13 巡目・14 巡目
   対応）**: `crates/wasm-full/src/lib.rs::commit_keyed_list_result` の
   `KeyedListApplyResult::ResyncRequired` アームを、キャッシュ entry の
   `remove` のみで終える現行実装から、**同一呼び出し内で直ちに
@@ -1484,7 +1484,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   無条件でクリアをスキップする」設計はこのケースで 3 値不変条件を破って
   いたことの回帰）。
   (2b)（本改訂で追加・14 巡目で測定基準を明確化、PR #1395 codex-review
-  13 巡目 Bugbot High・14 巡目対応）**最初の適用試行・即時再同期試行の
+  13 巡目 レビュー指摘（High）・14 巡目対応）**最初の適用試行・即時再同期試行の
   いずれもライブ DOM への書き込みを 1 件も試行しない**ケース（例:
   最初の適用試行が契約外の非 `Element` view・上限超過・`list_element`
   親不在・コンテナタグ変更時の detached 構築失敗で `ResyncRequired` に
@@ -1497,7 +1497,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   まま子要素・属性ともに一切変更されていないことを固定する（無傷の健全な
   リストを誤って空にしてしまう回帰の防止。この確認が本テストの中核で
   ある）。
-  (2d)（本改訂で追加、PR #1395 codex-review 14 巡目 Bugbot Medium 対応。
+  (2d)（本改訂で追加、PR #1395 codex-review 14 巡目 レビュー指摘〔Medium〕 対応。
   cache-miss 経路が「経路の静的分類」で `dom_mutated = true` に固定
   されていた誤りの回帰）**cache-miss 経路（プレースホルダ `old_items`）
   で、保持キー**全件**の `replace_item_children` が detached 構築段階で
@@ -1570,8 +1570,8 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   の値が変更・削除されず（比較・書き換え対象から除外され）、ノードも
   再生成されないためこの単位単独では `invalidated_nested_fields` へ
   何も追加されないことを固定する（§6.3 の P1 契約固定）。(7)（本改訂で
-  追加・15 巡目で経路を訂正、PR #1395 codex-review 11 巡目 Bugbot
-  Medium・15 巡目 P1 対応）子孫（非ルート）Element が `data-bind-list`
+  追加・15 巡目で経路を訂正、PR #1395 codex-review 11 巡目 レビュー指摘
+  （Medium）・15 巡目 P1 対応）子孫（非ルート）Element が `data-bind-list`
   を持ち、旧新でその**値が異なる**（旧 `groupA`・新 `groupB` 等）ケースで、
   (a) `sync_attrs` はこの Element に対して呼ばれず `reserved_attr` 保護も
   適用されず、narrow fallback（`replace_item_children`、このスコープの

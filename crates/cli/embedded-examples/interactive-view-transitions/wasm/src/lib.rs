@@ -111,7 +111,7 @@ mod nav_overlays {
     //
     // `SHARED_OVERLAY` は navigation-menu・menubar の**両方**が 1 個の
     // `OverlayCloseController`（1 つの document keydown/pointerdown リスナー・
-    // 1 本のスタック）を共有する（イシュー #1200 Bugbot 指摘の修正）。
+    // 1 本のスタック）を共有する（イシュー #1200 のレビュー指摘の修正）。
     // 当初は各コンポーネントが独立した `OverlayCloseController` を持って
     // いたが、本デモは SSR 時点で両オーバーレイを同時に開いた状態にするため、
     // 独立スタックだとそれぞれが「自分のスタックの最上位＝自分」と誤判定し、
@@ -174,7 +174,7 @@ mod nav_overlays {
     /// root 要素自体（`id="nav-menu-root"` 等）は含めない。root は
     /// [`hydrate_navigation_menu`] が DOM 上に既に確保している要素であり、
     /// [`render_and_sync_nav_menu`] がこの戻り値を `root.set_inner_html` へ
-    /// 渡す（イシュー #1200 Bugbot 指摘の修正: 従来はここで root 要素込みの
+    /// 渡す（イシュー #1200 のレビュー指摘の修正: 従来はここで root 要素込みの
     /// `Node` を組み立てて `set_inner_html` していたため、既存の root 要素の
     /// 内側にもう一つ `id="nav-menu-root"` の要素がネストされ、再描画のたびに
     /// ID が重複する無効なマークアップになっていた）。
@@ -242,7 +242,7 @@ mod nav_overlays {
     /// [`Menubar`] 状態から menubar デモの**内容**（root 要素の子ノード列）
     /// を組み立てる（`src/main.rs::menubar_view` の `menus` 部分と同一の構造）。
     ///
-    /// [`nav_menu_content`] と同じ理由（イシュー #1200 Bugbot 指摘）で root
+    /// [`nav_menu_content`] と同じ理由（イシュー #1200 のレビュー指摘）で root
     /// 要素自体は含めない。
     fn menubar_content(state: &Menubar) -> Vec<Node> {
         MENUBAR_MENUS
@@ -342,7 +342,7 @@ mod nav_overlays {
     /// （navigation-menu/menubar のどちらの `hydrate_*` が先に呼ばれても、
     /// 2 個目の呼び出しでは既存のコントローラを再利用する）。callback は
     /// 種別（`request.kind`）で分岐し、対応する [`close_nav_menu_overlay`]/
-    /// [`close_menubar_overlay`] を呼ぶ（イシュー #1200 Bugbot 指摘の修正、
+    /// [`close_menubar_overlay`] を呼ぶ（イシュー #1200 のレビュー指摘の修正、
     /// `SHARED_OVERLAY` の thread_local doc 参照）。
     fn ensure_shared_overlay(document: &Document) -> Result<(), JsValue> {
         let already_initialized = SHARED_OVERLAY.with(|cell| cell.borrow().is_some());
@@ -396,7 +396,7 @@ mod nav_overlays {
     /// `root` は既に DOM 上に存在する要素（[`hydrate_navigation_menu`] が
     /// `get_element_by_id` で解決済み）であり、[`nav_menu_content`] の
     /// 戻り値（root 要素**を含まない**子ノード列）のみを `set_inner_html` へ
-    /// 渡す（イシュー #1200 Bugbot 指摘の修正: root 要素込みの `Node` を渡す
+    /// 渡す（イシュー #1200 のレビュー指摘の修正: root 要素込みの `Node` を渡す
     /// と、既存の root 要素の内側にもう一つ同じ `id` の要素がネストされて
     /// いた）。`data-hydrate-*` 属性は [`apply_root_hydrate_attrs`] で
     /// `root` 自身に直接反映する。
@@ -527,7 +527,7 @@ mod nav_overlays {
     }
 
     /// navigation-menu・menubar 双方の現在の開閉状態から `SHARED_OVERLAY` の
-    /// スタックを作り直す（イシュー #1200 Bugbot 指摘の修正）。
+    /// スタックを作り直す（イシュー #1200 のレビュー指摘の修正）。
     ///
     /// 当初はコンポーネントごとに「自分の push index 1 個」を
     /// `Option<usize>` で追跡していたが、これは各コンポーネントが**独立した**
@@ -629,7 +629,7 @@ mod nav_overlays {
     /// [`menubar_content`] で再描画し、[`sync_shared_overlays`] でオーバーレイ
     /// スタック・座標を同期する共通経路（[`render_and_sync_nav_menu`] と
     /// 同じ「root 要素自体は書き換えず子ノードのみ差し替える」契約、イシュー
-    /// #1200 Bugbot 指摘の修正）。
+    /// #1200 レビュー指摘の修正）。
     fn render_and_sync_menubar(root: &Element, state: &Menubar) {
         apply_root_hydrate_attrs(root, &state.hydration_attrs());
         root.set_inner_html(&render_nodes(&menubar_content(state)));
@@ -650,7 +650,7 @@ mod nav_overlays {
     /// `MENUBAR_MENUS` の 2 トリガーを描画するため、`trigger_count = 0` の
     /// ままだと `Menubar::normalize_open`/`decode_action` が全 index を
     /// 範囲外として no-op 扱いし、フォールバック後の menubar がクリック
-    /// しても一切開閉しなくなる（イシュー #1200 Bugbot 指摘の修正）。
+    /// しても一切開閉しなくなる（イシュー #1200 のレビュー指摘の修正）。
     ///
     /// [`hydrate_navigation_menu`] と同じ 3 配線（クリック・キーボード・
     /// Escape/外側クリック）に加え、`position::PositionController`

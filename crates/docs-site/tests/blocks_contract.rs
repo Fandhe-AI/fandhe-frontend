@@ -815,7 +815,7 @@ fn dashboard_01_composes_expected_parts() {
     assert!(
         !html.contains("aria-labelledby=\"blocks-dashboard-01-range-label\""),
         "dashboard-01 should not reference a range-toggle label id that has no matching element \
-         (regression: codex-review P1 / Cursor Bugbot Low on PR #2280)"
+         (regression: codex-review P1 on PR #2280)"
     );
 }
 

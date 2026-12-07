@@ -325,7 +325,7 @@ fn cell(item: &Cell, variant: CardVariant) -> Node {
                         // 全セルが同一のプレースホルダー画像を使い、内容を
                         // 伝えない同一文言の alt を持たせると支援技術で
                         // 同じ文言が繰り返し読み上げられる（WCAG 1.1.1
-                        // 違反、Bugbot 指摘 #3162）。装飾用途として空の
+                        // 違反、レビュー指摘 #3162）。装飾用途として空の
                         // alt にする（`blog_list_image` /
                         // `bento_three_column_tall` / `login_04` の
                         // 同型プレースホルダー画像と同じ判断）。

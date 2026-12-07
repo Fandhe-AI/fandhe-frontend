@@ -225,8 +225,8 @@ pub fn demo() -> Node {
   共通ダミー素材ヘルパの架空の社名を使っています。
 - 補助リンクの区切り点は DOM を増やさず CSS の疑似要素で描いています。
   リンク先は当初 3 リンクとも同一の固定リポジトリ URL でしたが、ラベルと
-  遷移先が一致せず利用者が期待する情報に到達できないとの指摘（Bugbot/
-  codex、イシュー #2841）を受け、Contact support は GitHub の Issues
+  遷移先が一致せず利用者が期待する情報に到達できないとの指摘（codex、
+  イシュー #2841）を受け、Contact support は GitHub の Issues
   ページ（`error-page-centered` と同じ判断。姉妹 block は既に是正済み
   だった）、Help center は docs サイト内の `/guides/`、System status は
   表示ラベルを「CI status」へ改め遷移先はリポジトリの GitHub Actions

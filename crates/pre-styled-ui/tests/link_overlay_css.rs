@@ -10,7 +10,7 @@
 //! 新規追加の必要性を指摘していた「golden 不在」の 1 件を埋める。
 //!
 //! 並行 PR #1852 とのマージ（イシュー #1580）で `root` への
-//! `border-radius: inherit`（Bugbot 指摘の是正）と `overlay` への
+//! `border-radius: inherit`（レビュー指摘の是正）と `overlay` への
 //! `cursor: pointer` の双方が統合されたため、golden fixture もその両方を
 //! 反映する。
 

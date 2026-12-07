@@ -197,7 +197,7 @@ fn radio_card_item(
 /// `radio_card::root` は `disabled` から `aria-disabled` を自動付与しない
 /// ため、常に `disabled: true` で呼ぶ本 block では明示付与する
 /// （`onboarding_centered_steps.rs::preference_radio_group` と同型、
-/// Cursor Bugbot 指摘・イシュー #2980）。
+/// レビュー指摘・イシュー #2980）。
 fn radio_card_group(
     labelled_by: &'static str,
     label_text: &'static str,
@@ -405,7 +405,7 @@ fn plan_cards() -> Node {
         // （`onboarding_centered_steps.rs::select_field` と同型判断。
         // native-select はネイティブ `readonly` を出力しないため
         // `readonly` は使えない。減光は [`LAYOUT_CSS`] で中和する、
-        // Cursor Bugbot 指摘・イシュー #2980）。
+        // レビュー指摘・イシュー #2980）。
         disabled: true,
         invalid: false,
         required: false,

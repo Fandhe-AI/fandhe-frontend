@@ -155,13 +155,13 @@ trigger 行を同期し、新規 `Shape::Pill` variant ブロックは
 variant 5 件を当初 `item` slot のクラスセレクタで宣言していたが、`item`/
 `item-indicator` は `root_with` が class を付与しない非スタイルパーツ
 （headless 再 export）のため一致せず、位置指定が効かない不具合だった
-（Bugbot High / codex P1 指摘、PR #3561）。`size` variant と同じ「`root`
+（レビュー指摘〔High〕 / codex P1 指摘、PR #3561）。`size` variant と同じ「`root`
 スコープで CSS custom property を宣言し子孫が `var()` で継承する」
 パターンへ是正し、5 件とも `[data-scope="select"][data-part="root"]`
 セレクタへ変更した〔セレクタのスコープのみの変更、宣言内容・観測可能な
 最終スタイルは当初意図どおり〕。その後、`item` の `padding-inline-start`
-上書きが既存フック `--fandhe-select-item-padding` を無視する不具合（Bugbot
-Medium 指摘、PR #3561）を受け、compound variant 5 件・size 別
+上書きが既存フック `--fandhe-select-item-padding` を無視する不具合（レビュー
+指摘〔Medium〕、PR #3561）を受け、compound variant 5 件・size 別
 `--fandhe-select-item-padding-inline` 5 件・`item` の
 `padding-inline-start` ブロックを撤去し、`item::before` の gutter
 〔既定 `display: none`〕+ インジケータの静的位置配置へ置き換えた。
@@ -200,7 +200,7 @@ property 間接参照）・`StateCondition::LastChild` state 1 個
 直前へ右端アクション列レイアウト（`data-actions-column`）の state 規則
 4 件（`root` の Attr・`action-trigger` の Attr・`AttrFirstChild`・
 `AttrLastChild`、登録順固定）を中間挿入。いずれも opt-in 属性付与時のみ発火
-する新規セレクタのため既存ブロックはバイト不変。PR #3583 Bugbot 指摘で
+する新規セレクタのため既存ブロックはバイト不変。PR #3583 のレビュー指摘で
 末尾セルを `LastChild` 単独から `AttrLastChild` へ変え、値を先頭セルと同じ
 `calc(var(--fandhe-radius-md) - 1px)` に揃えた）** /
 **toggle（イシュー #2023 で golden 新設）** /
@@ -232,7 +232,7 @@ menubar / navigation_menu / download_trigger はファイル名こそ
 | `charts_parts_css.rs` | charts 内部パーツ: `charts::axis` / `charts::grid` / `charts::legend` / `charts::tooltip`（イシュー #2086 で `charts::legend` の `align`/`marker` variant 規則 3 ブロックを golden 末尾へ純追加。イシュー #2133 で `charts::legend` の `trigger` base（`icon` base 直後へ中間挿入）+ `trigger[aria-pressed="false"]`/`trigger:focus-visible` state（既存 variant ブロック群の後段へ実出力位置で挿入）、`charts::tooltip` の `tooltip-item[data-hidden]` state（`hit-area:focus-visible` の直後・`@media` 直前へ純追加）。イシュー #2131 で `charts::tooltip` へ `tooltip-item`/`tooltip-indicator` の `indicator: Line/Dashed` variant 4 ブロック（`hit-area:focus-visible` の直前）と `frame[data-has-active]`/`datum[data-index]`/`datum[data-active]` state 3 ブロック（`tooltip-item[data-hidden]` の後・`@media` の直前）を純追加） |
 | `scatter_radar_chart_css.rs` | `charts::scatter_chart` / `charts::radar_chart`（イシュー #2085 で radar_chart の `point`/`axis-value`/`radius-label` base と `grid-fill: series` variant の 4 ブロックを末尾へ純追加。scatter_chart 分・radar_chart 既存 5 ブロックは不変。イシュー #2133 で scatter_chart の `point[data-hidden]`、radar_chart の `series[data-hidden]`/`point[data-hidden]` を各 golden 末尾へ純追加。イシュー #2131 で両 golden の `point[data-index]`/`point[data-active]` を末尾へ純追加〔hover 強調〕） |
 | `bar_chart_css.rs` | `charts::bar_chart`（イシュー #1590 で golden 新設。イシュー #2082 で `value-label`/`inside-label`/`bar[data-active]` の 3 ブロックを末尾へ純追加、`BAR_CHART_GOLDEN_CSS_BEFORE_2082` 定数 + `starts_with` の純追加固定テストを追加。イシュー #2133 で `bar[data-hidden]`/`value-label[data-hidden]`/`inside-label[data-hidden]` の 3 ブロックを末尾へ純追加。イシュー #2131 で `bar[data-index]`（減光）と 2 個目の `bar[data-active]`（`opacity: 1` のみ、#2082 の破線強調ブロックは不変）を末尾へ純追加） |
-| `radial_chart_css.rs` | `charts::radial_chart`（イシュー #2133 で `bar[data-hidden]` state を golden 末尾へ純追加。Cursor Bugbot 指摘是正〔`hidden_categories` によるリング単位非表示・`bar`/`label` の `data-index` 共有識別子追加〕で `label[data-hidden]` state を golden 末尾へ純追加。さらなる Cursor Bugbot 指摘是正〔`track`（リング背景）が非表示リングでも既定グレーのまま残る不具合〕で `track` にも `data-index`/`data-hidden` 伝搬を追加し `track[data-hidden]` state を golden 末尾へ純追加。イシュー #2131 で `root[data-has-active]`/`bar[data-index]`/`bar[data-active]` の 3 ブロックを golden 末尾へ純追加〔hover 強調〕） |
+| `radial_chart_css.rs` | `charts::radial_chart`（イシュー #2133 で `bar[data-hidden]` state を golden 末尾へ純追加。レビュー指摘是正〔`hidden_categories` によるリング単位非表示・`bar`/`label` の `data-index` 共有識別子追加〕で `label[data-hidden]` state を golden 末尾へ純追加。さらなる レビュー指摘是正〔`track`（リング背景）が非表示リングでも既定グレーのまま残る不具合〕で `track` にも `data-index`/`data-hidden` 伝搬を追加し `track[data-hidden]` state を golden 末尾へ純追加。イシュー #2131 で `root[data-has-active]`/`bar[data-index]`/`bar[data-active]` の 3 ブロックを golden 末尾へ純追加〔hover 強調〕） |
 | `bar_list_css.rs` | `charts::bar_list`（イシュー #1591 で新設） |
 | `tabs_css.rs` | tabs（`recipe_css.rs` は recipe 機構自体の golden であり tabs はその一実例として参照するのみ） |
 

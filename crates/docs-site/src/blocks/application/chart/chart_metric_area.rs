@@ -163,7 +163,7 @@ fn instance_switch() -> Node {
             // `size: Size::Lg` は plot の `--fandhe-area-chart-height`
             // トークンを 220px（viewBox の高さと一致）へ揃える。CSS 上書き
             // による特異性の上書き合戦はしない（モジュール doc「面グラフ
-            // 高さは size: Size::Lg で揃え…」節、Cursor Bugbot Medium 指摘
+            // 高さは size: Size::Lg で揃え…」節、レビュー指摘（Medium）
             // の是正）。
             size: Size::Lg,
             ..AreaChartProps::new(&data, "Sessions over the selected period")

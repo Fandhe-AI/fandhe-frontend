@@ -274,7 +274,7 @@ fn instance_author_column() -> Node {
     // 得る契約（`fandhe_frontend_pre_styled_ui::separator` 参照）。`.author`
     // （column flex）の子に置くと stretch が横方向に働き高さ 0 になるため、
     // `.layout` 直下（md 以上で row flex）の兄弟として置き、row 親の高さへ
-    // 正しく stretch させる（Bugbot 指摘、PR #3316）。
+    // 正しく stretch させる（レビュー指摘、PR #3316）。
     let sep = separator::separator(
         &SeparatorProps {
             orientation: Orientation::Vertical,

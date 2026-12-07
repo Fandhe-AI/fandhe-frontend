@@ -433,7 +433,7 @@ async fn blur_does_not_close_while_pointer_still_hovers_trigger() {
         requests.borrow().len(),
         1,
         "ポインタが trigger 上にまだある間は blur で非表示要求を発行しないこと\
-         （イシュー #587 Cursor Bugbot 指摘の回帰）"
+         （イシュー #587 のレビュー指摘の回帰）"
     );
 
     // 最後にポインタも離れれば closeDelay 経過後に非表示要求が発行される。
@@ -487,7 +487,7 @@ async fn pointer_leave_does_not_close_while_trigger_still_focused() {
         requests.borrow().len(),
         1,
         "trigger がまだフォーカスされている間は pointerleave で非表示要求を発行しないこと\
-         （イシュー #587 Cursor Bugbot 指摘の回帰）"
+         （イシュー #587 のレビュー指摘の回帰）"
     );
 
     // フォーカスも外れれば即時（フォーカス/blur は遅延なし）に非表示要求が発行される。

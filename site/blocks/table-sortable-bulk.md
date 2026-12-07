@@ -254,7 +254,7 @@ fn panel(variant: &'static str, selected_count: usize) -> Node {
     // `@container` 規則）。`visibility: hidden` は要素をフォーカス対象・
     // アクセシビリティツリーからも除外するため、可視状態とフォーカス
     // 可否が常に一致する（見えているのに Tab で届かない／届くのに
-    // 見えない状態を作らない。Codex/Cursor Bugbot 指摘、イシュー #2945
+    // 見えない状態を作らない。Codex 指摘、イシュー #2945
     // PR #3393）。
     let header_focusable = variant != "selected";
     // `tabindex="-1"` は Tab 移動からは外れるが、アクセシビリティツリーからは

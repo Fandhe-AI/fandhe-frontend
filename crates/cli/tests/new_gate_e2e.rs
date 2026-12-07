@@ -459,7 +459,7 @@ fn fw_new_output_passes_fw_gate() {
     }
 }
 
-/// PR #358 Bugbot 指摘（イシュー #351）の e2e 回帰テスト:
+/// PR #358 のレビュー指摘（イシュー #351）の e2e 回帰テスト:
 /// `fw_new_output_passes_fw_gate` の `default_escape_check == Some(true)` は
 /// 「未レビュー `raw_html()` が存在しないので PASS」と「走査対象パスが
 /// 実在せず走査自体がスキップされたので PASS（無意味な PASS）」を区別
@@ -504,7 +504,7 @@ fn fw_new_output_default_escape_check_detects_injected_violation_in_root_src() {
         Some(false),
         "src/ 直下（`root` 規約）に注入した未レビュー raw_html() 呼び出しが \
          default_escape_check で検出されなかった（走査がスキップされている \
-         疑い、PR #358 Bugbot 指摘のドリフト再発）: stdout={gate_stdout} \
+         疑い、PR #358 のレビュー指摘のドリフト再発）: stdout={gate_stdout} \
          stderr={gate_stderr}"
     );
     assert!(

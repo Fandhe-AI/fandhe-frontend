@@ -11,7 +11,7 @@ name: npm-asset-gate
 # package.json / package-lock.json / allowlist.toml / tools/npm-asset-build/**
 # のいずれかが変更された場合に発火する。
 #
-# 注意（イシュー #316 Bugbot 指摘対応）: tools/npm-asset-build/** は
+# 注意（イシュー #316 のレビュー指摘対応）: tools/npm-asset-build/** は
 # ツール自体の追従修正（本フレームワーク側の更新取り込み等）で変更され
 # 得るが、Rust プロジェクト等 package.json を持たないテンプレート利用者
 # では npm プロジェクトではない。そのため「package.json が存在するか」を
@@ -68,7 +68,7 @@ jobs:
         # 利用していない（Rust プロジェクト等）と判断し、後続の install.sh
         # 実行をスキップする。tools/npm-asset-build/** のみの変更（ツール
         # 追従更新）で非 npm プロジェクトの CI を誤って落とさないための
-        # ガード（イシュー #316 Bugbot 指摘対応）。
+        # ガード（イシュー #316 のレビュー指摘対応）。
         id: check-package-json
         run: |
           if [ -f package.json ]; then

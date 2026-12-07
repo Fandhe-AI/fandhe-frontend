@@ -407,7 +407,7 @@ body {\n\
  * （詳細度 0,2,0）は適用されない。よってこの class セレクタ（詳細度 0,1,0）\n\
  * だけで確定させてよい（メガパネル内は nav_list anatomy を使わないためプレフィックス\n\
  * も不要）\n\
- * （#908 Bugbot 指摘の再発防止コメント）。旧 button 要素用の\n\
+ * （#908 レビュー指摘の再発防止コメント）。旧 button 要素用の\n\
  * `background: none; border: none; cursor: pointer;` リセットは a 要素では\n\
  * 不要（`cursor: pointer` は `a[href]` の既定）なので削除し、a 要素の既定\n\
  * 下線を抑止する `text-decoration: none` を追加する。\n\
@@ -1114,7 +1114,7 @@ body {\n\
  * 対象）を本 hover 規則の一致対象から除外する。これを付けないと本規則\n\
  * が現在ページ強調規則に hover 時のみ競り勝ち、現在ページリンクを\n\
  * ホバーすると accent 表示が通常 hover 表示へ戻ってしまう\n\
- * （codex-review P1 / Cursor Bugbot(Medium) 指摘、PR #1805）。\n\
+ * （codex-review P1 指摘、PR #1805）。\n\
  */\n\
 .docs-sidebar nav.sidebar a:hover:hover:hover:hover:not([aria-current=\"page\"]) {\n\
   color: var(--fandhe-color-fg);\n\
@@ -1850,7 +1850,7 @@ nav.prev-next .next .docs-pager-meta {\n\
  * （`div.docs-container.docs-container--no-toc`、`crate::layout` が\n\
  * `aside.docs-toc-aside` 自体を出力しない場合に付与する修飾 class）では\n\
  * 右目次列のグリッドトラック自体を収縮させ、空の右カラムが残ったまま\n\
- * 中央カラムが狭くなる回帰を避ける（Bugbot 指摘 #916 是正）。\n\
+ * 中央カラムが狭くなる回帰を避ける（レビュー指摘 #916 是正）。\n\
  *\n\
  * `.docs-toc-aside` は `.docs-sidebar`（`min-width: 768px` ブロック、上記）と\n\
  * 同型の sticky 追従を持つ: `.docs-header` が `position: sticky; top: 0` で\n\
@@ -2041,7 +2041,7 @@ nav.prev-next .next .docs-pager-meta {\n\
  * GitHub リンクの可視ラベル（`.docs-github-label`）とテーマトグルの可視ラベルは\n\
  * clip で隠す（リンクは文字列がアクセシブル名として残り、トグルは aria-label で\n\
  * 名前を保つ）。アイコンのみになるため 2 段目の GitHub・トグル分 7rem に収まり\n\
- * 3 段化しない（PR #3666 の Bugbot 指摘）。DOM は\n\
+ * 3 段化しない（PR #3666 のレビュー指摘）。DOM は\n\
  * 変えず `.docs-header-actions` を `display: contents` にして子を\n\
  * `.docs-header-inner` の flex item へ繰り上げる。JS 無効時は\n\
  * `.docs-search[hidden]` が非表示のため 2 段目は存在せず、`min-height` は\n\

@@ -481,7 +481,7 @@ mod tests {
 
     /// ロゴの高さセレクタが image recipe の `[data-scope="image"][data-
     /// part="root"]`（属性セレクタ 2 個）と同数以上の詳細度を持つこと
-    /// （Bugbot 指摘の回帰固定）。
+    /// （レビュー指摘の回帰固定）。
     #[test]
     fn logo_height_selector_matches_image_recipe_specificity() {
         assert!(LAYOUT_CSS.contains(

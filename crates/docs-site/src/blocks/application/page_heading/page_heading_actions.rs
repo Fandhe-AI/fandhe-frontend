@@ -73,7 +73,7 @@ fn geo_icon(path_d: &'static str) -> Node {
 /// `data-blocks-page-heading-actions-collapsible` 付きボタンと同じ操作を
 /// 表す項目で、共通の書き出す/複製する/削除するより前に挿入する。狭幅では
 /// 三点メニュー経由でしか到達できないため、`export`/`duplicate`/`delete`
-/// のみを常時列挙する構成では狭幅操作が失われる（codex/bugbot 指摘）。
+/// のみを常時列挙する構成では狭幅操作が失われる（codex 指摘）。
 fn overflow_menu(
     content_id: &'static str,
     collapsed_items: &[(&'static str, &'static str)],

@@ -24,7 +24,7 @@ use fandhe_frontend_pre_styled_ui::Size;
 /// リンク先の固定外部 URL（モジュール doc「リンク先の方針」節参照）。
 /// 表示名と遷移先の対応が付く実在ページのみを使い、対応が付かない項目
 /// （SNS アカウント・Privacy Policy・Terms of Service 等）は非表示にする
-/// （Bugbot 指摘 PR #3271）。
+/// （レビュー指摘 PR #3271）。
 const REPO: &str = "https://github.com/Fandhe-AI/fandhe-frontend";
 /// docs サイト「Guide」の実在ページ（`site/nav.toml` `index_path = "/guides/"`）。
 const GUIDE_URL: &str = "https://fandhe-ai.github.io/fandhe-frontend/guides/";

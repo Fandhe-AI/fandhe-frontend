@@ -409,7 +409,7 @@ fn synthetic_dockerfile_with_copy(copy_line: &str) -> String {
     )
 }
 
-/// Bugbot 指摘 1（COPY path identity unchecked）に対する負例テスト:
+/// レビュー指摘 1（COPY path identity unchecked）に対する負例テスト:
 /// `--from=builder` かつ COPY 件数が 1 件であっても、送り元がディレクトリ
 /// （builder の作業ディレクトリ丸ごと）であれば検証は失敗しなければならない。
 /// この負例が通ることが、送り元パスの厳密一致チェック（[`BUILDER_ARTIFACT_PATH`]）
@@ -423,7 +423,7 @@ fn dockerfile_validation_rejects_directory_copy_source() {
     );
 }
 
-/// Bugbot 指摘 1 に対する負例テスト: COPY 送り先が ENTRYPOINT の実行パスと
+/// レビュー指摘 1 に対する負例テスト: COPY 送り先が ENTRYPOINT の実行パスと
 /// 一致しない場合（＝実際には実行されない別ファイルをコピーしている場合）は
 /// 検証が失敗しなければならない。
 #[test]
@@ -437,7 +437,7 @@ fn dockerfile_validation_rejects_copy_dest_entrypoint_mismatch() {
     );
 }
 
-/// Bugbot 指摘 2（Broad nodejs Dockerfile marker）に対する負例テスト（フェイル
+/// レビュー指摘 2（Broad nodejs Dockerfile marker）に対する負例テスト（フェイル
 /// クローズの証明・その 1）: 非コメント行（実行命令）に現れる `nodejs` は、
 /// コメント除外ロジック導入後も引き続き検出されなければならない。
 #[test]
@@ -451,7 +451,7 @@ fn dockerfile_validation_still_catches_noncomment_nodejs_install() {
     );
 }
 
-/// Bugbot 指摘 2 に対する負例テスト（フェイルクローズの証明・その 2、誤検知
+/// レビュー指摘 2 に対する負例テスト（フェイルクローズの証明・その 2、誤検知
 /// しないことの確認）: `# ... wasm-bindgen --target nodejs ...` のような
 /// コメント中の正当な技術用語言及は誤検知してはならない。
 #[test]

@@ -38,7 +38,7 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #1614: headless-ui 依存の version 要求を 0.33.0 へ追随。本クレート
 # の src/ は password_input の関数を参照しないため内部変更なしの patch
 # バンプ。
-# イシュー #1614（PR #1880 codex-review/Bugbot 指摘是正）: headless-ui 依存の
+# イシュー #1614（PR #1880 codex-review 指摘是正）: headless-ui 依存の
 # version 要求を 0.33.0 へ追随した際に本クレート自身の version をバンプし
 # 忘れていたため追加で patch バンプする。src/ 側の変更は引き続きなし。
 # イシュー #1606: headless-ui 依存の version 要求（`check-dep-versions
@@ -96,7 +96,7 @@ name = "fandhe-frontend-wasm-full"
 # と同じ「同一版数への偶発的衝突をそのまま採用しない」原則に従い 0.7.17
 # へさらに patch バンプする（headless-ui 依存も 0.33.0 へ追随）。
 # base ブランチ再取り込み（PR #1613, push フェーズ 2 回目, 2026-09-05）: 上記
-# 0.7.17 到達後、main は #1614（PR #1880 codex-review/Bugbot 指摘是正）で
+# 0.7.17 到達後、main は #1614（PR #1880 codex-review 指摘是正）で
 # 独立に同じ 0.7.17 へ到達していた。headless-ui 側の版数衝突（0.33.0 ->
 # 0.34.0、同クレート Cargo.toml 参照）と同様の理由により 0.7.18 へさらに
 # patch バンプする（本クレートの src/ は number_input/password_input の
@@ -611,7 +611,7 @@ name = "fandhe-frontend-wasm-full"
 # 変種削除のみで公開 API は不変。
 # イシュー #1996: `wire_splitter` を `wire_angle_slider` と同型の閉包配線へ
 # 差し替え。公開 API 追加なし・内部配線のみの変更のため patch バンプ。
-# イシュー #1996 追補（codex-review/Bugbot P1 是正、PR #2099）: 私有
+# イシュー #1996 追補（codex-review P1 是正、PR #2099）: 私有
 # `splitter::wiring::TriggerKey` の再描画後再解決を Splitter Root `id` +
 # document 順序（index）方式から resize-trigger の `data-id`（隣接パネル
 # `id` の組、headless-ui `resize_trigger` が常に出力）方式へ差し替え、
@@ -691,7 +691,7 @@ name = "fandhe-frontend-wasm-full"
 # base 再取り込み）: sidebar の trigger/rail 開閉・Cmd/Ctrl+B ショートカット・
 # モバイル drawer 切替（`data-mobile` 付け外し）・`collapsible=icon` 時の
 # menu-button tooltip hover/focus 配線を新規 `sidebar` モジュールとして追加
-# （公開 API 追加のみの非破壊的変更）。codex-review P1 2 件 + Cursor Bugbot
+# （公開 API 追加のみの非破壊的変更）。codex-review P1 2 件
 # 2 件（うち 1 件は本 base 取り込み時点で是正）を反映済み。並行 PR #2237
 # （Command、0.16.0）マージ後は回避理由が消滅したため、本ブランチが独自に
 # 到達していた 0.17.0 ではなく main の到達値（0.16.0）からの patch バンプ
@@ -1090,7 +1090,7 @@ name = "fandhe-frontend-wasm-full"
 # `data-index` 最大値を総ページ数として誤扱いし last/next が誤動作する
 # 不具合、`pagination_root` へ明示供給できる新規公開定数
 # `data_table::PAGINATION_TOTAL_PAGES_ATTR` を追加して是正）・
-# Cursor Bugbot 指摘（列表示切替の `click` リスナーを bubble フェーズから
+# レビュー指摘（列表示切替の `click` リスナーを bubble フェーズから
 # capture フェーズへ変更し、headless 側の `stop_propagation()` の有無に
 # 関わらず処理されるよう是正）を反映。新規公開定数の追加を伴うため
 # 0.20.9 から +1 して 0.20.10 とする。
@@ -1139,7 +1139,7 @@ name = "fandhe-frontend-wasm-full"
 # （`.claude/rules/coding-rust.md` #638 条項の「同一版数も衝突として +1」
 # 運用）。
 #
-# イシュー #2520（PR #2555 codex-review/Bugbot 指摘是正、1 回目の再バンプ）:
+# イシュー #2520（PR #2555 codex-review 指摘是正、1 回目の再バンプ）:
 # gesture 配線の press 状態モデルを要素単位の押下源集合（pointer_id 集合 +
 # keyboard 起点）へ再設計。origin/main（#2515 の 0.22.0）とのマージ後、
 # 同一 minor 到達値の競合を避けるため 0.22.0 から +1 して 0.23.0 とした。
@@ -1244,7 +1244,7 @@ name = "fandhe-frontend-wasm-full"
 # マージコミット注記（PR #2572、本マージで判明した並行差分）: origin/main
 # 側はイシュー #2550（magnetic pull、親 #2530/#2476）で magnetic 配線
 # （`magnetic` モジュール新設、`Self::wire_magnetic`・feature `magnetic`
-# 既定 on）を追加し、独立に 0.31.0 → 0.32.0 → 0.32.2（Bugbot・codex-review
+# 既定 on）を追加し、独立に 0.31.0 → 0.32.0 → 0.32.2（codex-review
 # 指摘是正の patch バンプ 2 回）へ到達していた。本ブランチの到達値
 # 0.33.0 は origin/main の到達値 0.32.2 をすでに上回っており同一版数の
 # 衝突には該当しないため、本ブランチの到達値 0.33.0 をそのまま維持する
@@ -1332,7 +1332,7 @@ name = "fandhe-frontend-wasm-full"
 # （入れ子祖先すべてを返す）へ置き換え、hover/focus の一時停止が
 # 入れ子 ticker の祖先すべてに正しく及ぶよう修正した。既存公開 API は
 # 不変の実装修正のため patch バンプする。
-# Cursor Bugbot 指摘対応（同 PR）: `wire_ticker_with_reduced_motion` が
+# レビュー指摘対応（同 PR）: `wire_ticker_with_reduced_motion` が
 # `querySelectorAll`（子孫のみ）しか走査せず配線ルート自身の
 # `[data-fandhe-ticker]` を起動しなかった不具合を修正した（実装修正のみ、
 # 0.40.2 に含める）。
@@ -1608,7 +1608,7 @@ categories = ["wasm", "web-programming"]
 # 外部クレート追加ゼロ、既存 web-sys の feature 追加のみ。`cargo metadata`
 # 実測（パッケージ数・依存グラフ深さ）に変化がないことを PR 本文に記録する。
 #
-# codex-review Bugbot 是正（イシュー #2019、PR #2165）:
+# codex-review レビュー指摘是正（イシュー #2019、PR #2165）:
 # `scroll_item_into_view_if_needed` が `Element::scroll_into_view_with_
 # scroll_into_view_options`（`block`/`inline` とも `nearest`）を使うと、
 # CSSOM View 仕様上 `nearest` は「対象を含む可視領域内に収まっていない
@@ -1652,7 +1652,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.2.10" }
 # 追随する（`cargo run -p xtask -- check-dep-versions --fix`）。本クレート
 # 自身は公開 API を追加していないため 0.7.3 → 0.7.4（内部変更のみ）。
 #
-# push 後の再レビュー（Bugbot Medium、イシュー #1340）の追加是正:
+# push 後の再レビュー（Medium、イシュー #1340）の追加是正:
 # `Runtime::apply_update_for_dirty` の「保持キャッシュが無い field」経路
 # （`keyed_list_cache` の `None` 分岐）が `apply_keyed_list`（wasm-client
 # 0.4.0 で戻り値を `bool` へ変更）の戻り値を見ずに常時キャッシュへ確定
@@ -1740,7 +1740,7 @@ js-sys = "0.3"
 #
 # マージコミット注記（PR #2572、本マージで判明した並行差分）:
 # origin/main 側はイシュー #2550（magnetic pull）で `fandhe-frontend-
-# animation` を独立に 0.6.0 → 0.7.0 → 0.8.0（Bugbot 指摘是正）→ 0.10.0
+# animation` を独立に 0.6.0 → 0.7.0 → 0.8.0（レビュー指摘是正）→ 0.10.0
 # （codex-review P1 指摘是正、`current_offset` 削除・`rendered_offset`
 # 新設）へバンプしていた。本ブランチの到達値 0.11.0 は origin/main の
 # 到達値 0.10.0 をすでに上回っており同一版数の衝突には該当しないため、

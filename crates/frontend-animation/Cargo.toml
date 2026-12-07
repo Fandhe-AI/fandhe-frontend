@@ -70,7 +70,7 @@ name = "fandhe-frontend-animation"
 # `compute_progress_for_range`/`update_element_progress_for_range`
 # 新設）・#2533（`canvas_target`/`confetti` モジュール新設、main との
 # 同一版数衝突で +1 して 0.6.0）・#2550（`magnetic` モジュール新設、
-# 本ブランチの並行到達値との衝突で +1 して 0.8.0）・PR #2572 の Bugbot・
+# 本ブランチの並行到達値との衝突で +1 して 0.8.0）・PR #2572 の
 # codex-review 指摘是正（`magnetic::current_offset` 追加 → 削除・
 # `magnetic::rendered_offset` 新設）を経て 0.10.0 へ到達していた。本
 # ブランチの到達値 0.11.0 は origin/main の到達値 0.10.0 をすでに
@@ -126,7 +126,7 @@ name = "fandhe-frontend-animation"
 # main の 0.16.1 には含まれない公開 API 追加）を統合するため、`.claude/
 # rules/coding-rust.md` #638 条項に従い origin/main の到達値から +1 して
 # 0.16.2 とする。
-# PR #2582 codex-review P1・Cursor Bugbot 是正（0.16.2 に含める、公開 API
+# PR #2582 codex-review P1 是正（0.16.2 に含める、公開 API
 # の追加のみ）: `ticker` の周期計測を `offsetWidth`/`offsetHeight` へ変更、
 # `read_gap_px` に `axis` 引数を追加して `column-gap`/`row-gap` longhand を
 # 読む、`ensure_copies` で追加複製内の radio 隔離・入れ子 ticker 静的化、
@@ -157,7 +157,7 @@ name = "fandhe-frontend-animation"
 # （数値カウントアップ、`NumberText`/`start`/`write_final` 等の新規公開
 # API）を新設。新規公開 API 追加のため minor バンプする（#638 条項）。
 #
-# PR #2580 レビュー是正（codex-review P1 指摘・Bugbot Medium 指摘）:
+# PR #2580 レビュー是正（codex-review P1 指摘）:
 # `TextTarget`/`write_final`/`start` の `self_write: Rc<Cell<bool>>` を
 # `self_write_count: Rc<Cell<u32>>` へ変更した（自己書き込みと外部更新が
 # 同じ同期処理内で両方発生した場合に外部更新を取りこぼす回帰の是正、新規
@@ -221,7 +221,7 @@ categories = ["graphics", "web-programming", "wasm"]
 #
 # 新規クレートを追加する場合は事前にユーザー承認を得ること。
 #
-# codex-review/Bugbot 指摘是正（イシュー #2544）: `presence::insert_exit_ghost`
+# codex-review 指摘是正（イシュー #2544）: `presence::insert_exit_ghost`
 # の DOM 属性 sink 呼び出し（`set_attribute`）に対して `fw gate` の
 # `url_validation_check`（U1）が要求する co-located ガード 4 種
 # （`is_url_attr`/`is_safe_url`/`is_safe_srcset`/`is_event_handler_attr`）を

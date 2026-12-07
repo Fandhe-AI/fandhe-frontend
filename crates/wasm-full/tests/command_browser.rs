@@ -574,7 +574,7 @@ fn typing_query_after_full_subtree_replacement_still_reflects_filter() {
     assert!(
         live_search.has_attribute("hidden"),
         "構造フォールバック後も生きた DOM の search へ hidden が反映される \
-         （codex-review P1・Bugbot High 是正の回帰）"
+         （codex-review P1 是正の回帰）"
     );
 }
 
@@ -698,7 +698,7 @@ fn arrow_key_after_dispatch_re_syncs_filter_across_full_subtree_replacement() {
     assert!(
         live_search.has_attribute("hidden"),
         "ArrowDown が誘発した構造フォールバック再描画後も、非一致候補 \
-         search は hidden のまま復元される（codex-review P1・Bugbot High \
+         search は hidden のまま復元される（codex-review P1 \
          是正の回帰。修正前は search が再表示され、次のキー操作で \
          選択・実行できてしまっていた）"
     );
@@ -812,7 +812,7 @@ fn clicking_item_after_filter_re_syncs_filter_across_full_subtree_replacement() 
     assert!(
         live_search.has_attribute("hidden"),
         "クリックが誘発した構造フォールバック再描画後も、非一致候補 \
-         search は hidden のまま復元される（codex-review P1・Bugbot High \
+         search は hidden のまま復元される（codex-review P1 \
          是正の回帰。修正前は search が再表示されていた）"
     );
 }
@@ -925,7 +925,7 @@ fn typing_further_while_selection_unchanged_restores_aria_activedescendant_after
         live_input.get_attribute("aria-activedescendant").as_deref(),
         Some(format!("{container_id}-item-calendar").as_str()),
         "Keep 分岐でも input の aria-activedescendant が選択中 item を \
-         指すよう復元される（codex-review P1・Bugbot Medium 是正の回帰。 \
+         指すよう復元される（codex-review P1 是正の回帰。 \
          修正前は Keep 分岐が no-op のため、再描画で失われた \
          aria-activedescendant が復元されなかった）"
     );

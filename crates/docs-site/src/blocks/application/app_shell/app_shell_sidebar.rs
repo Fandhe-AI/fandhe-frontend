@@ -53,7 +53,7 @@ fn geo_icon(path_d: &'static str) -> Node {
 
 /// ハンバーガーアイコン（3 本線）。`icon` は `fill="currentColor"` 固定
 /// （`stroke` を持たない）ため、面積を持たない線分パス（`M4 6h16` 等）は
-/// 描画されない（Bugbot 指摘、PR #3324）。3 本の細い矩形（塗り面）として
+/// 描画されない（レビュー指摘、PR #3324）。3 本の細い矩形（塗り面）として
 /// 描く（`header_simple_bar::hamburger_icon` と同型の対処）。
 fn hamburger_icon() -> Node {
     icon(
@@ -88,7 +88,7 @@ fn brand_header() -> Node {
 /// 折り返しもしない（`crate::pre_styled_ui::sidebar::menu_badge_base`
 /// 参照）。汎用 `badge::badge` を素の兄弟として置いていた旧実装は
 /// `menu_item` が flex コンテナでないため右寄せ・折り返し防止のいずれも
-/// 効かなかった（Bugbot 指摘、PR #3324）。
+/// 効かなかった（レビュー指摘、PR #3324）。
 fn nav_item(
     icon_path: &'static str,
     label: &'static str,
@@ -315,7 +315,7 @@ fn topbar(suffix: &str, panel_id: &str) -> Node {
 /// `Node::clone()` 方式は使わない）。[`LAYOUT_CSS`] は [`topbar`] と同じ
 /// `@container` 条件下でのみ表示する。
 ///
-/// `disabled` は `false` を渡す（PR #3324 Bugbot/codex 再指摘）。この
+/// `disabled` は `false` を渡す（PR #3324 codex 再指摘）。この
 /// パネル自体は常時展開の静的表示であり操作不能にする対象ではない。
 /// `disabled: true` にすると headless 層が `data-disabled` を出力し、
 /// pre-styled-ui の `[data-scope="collapsible"][data-part="content"]

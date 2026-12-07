@@ -1414,7 +1414,7 @@ mod wiring {
     /// `relatedTarget` 判定は行わない設計上の単純化、モジュール doc
     /// 「スコープ外」節参照）。
     ///
-    /// **PR #2248 Cursor Bugbot（Medium）是正**: このガードを
+    /// **PR #2248 レビュー指摘（Medium）是正**: このガードを
     /// `pointerout`（`!entering`）にのみ適用すると、
     /// [`close_open_menu_button_tooltips`]（Escape）が両チャネルから該当
     /// インスタンスのキーを除去して非表示にした直後でも、同一 menu-button
@@ -1526,7 +1526,7 @@ mod wiring {
     /// menu-button（`tooltip_instance_key` が `None`）は非表示化のみ行う。
     ///
     /// 本関数がチャネルからキーを除去してもなお再表示が起き得る経路は
-    /// [`handle_tooltip_hover_event`] doc の「PR #2248 Cursor Bugbot
+    /// [`handle_tooltip_hover_event`] doc の「PR #2248 レビュー指摘
     /// （Medium）是正」節を参照（同一 menu-button 内の子要素間を移動する
     /// bubbling `pointerover` が「新規進入」として誤って再挿入する問題。
     /// 本関数ではなく、呼び出し側のイベント判定を対称化する形で防いでいる）。

@@ -241,12 +241,12 @@ fn chat_pane(suffix: &str, generating: bool) -> Node {
 
     // 高さは `message_scroller::root` recipe が持つ CSS カスタムプロパティ
     // `--fandhe-message-scroller-height`（既定 24rem）を `style` で上書きして
-    // 指定する（Bugbot 是正: block 固有属性セレクタ 1 個での `block-size`
+    // 指定する（レビュー指摘是正: block 固有属性セレクタ 1 個での `block-size`
     // 上書きは recipe 本体セレクタ `[data-scope="message-scroller"]
     // [data-part="root"]`〔属性 2 個〕より詳細度が低く、カスケードで負けて
     // 反映されなかった不具合。CSS カスタムプロパティは recipe が
     // `var(...)` で参照する側であり詳細度勝負にならないため確実に効く）。
-    // Bugbot 是正: `suffix` ごとに一意な aria-label を与える。demo() は
+    // レビュー指摘是正: `suffix` ごとに一意な aria-label を与える。demo() は
     // 3 版（代表構成/応答生成中/狭幅）を同一ページに並記するため、
     // 固定文言だと landmark navigation 上で 3 つの region が区別できない。
     let variant_label = match suffix {
@@ -453,7 +453,7 @@ pub fn demo() -> Node {
   `_/blocks-intake/` の対応ファイルは本イシュー（#2959）着手時点でも本
   worktree に存在しないため、対応表 ID のみを記録しています
   （`page-heading-avatar.md` と同じ扱い）。
-- PR #3411（前半 #2958）レビュー（Codex P1/P2、Bugbot Medium）の是正
+- PR #3411（前半 #2958）レビュー（Codex P1/P2）の是正
   として、右列は実物の `tabs::tabs` の使用をやめ、静的タブ列 + 両パネル
   常時併記へ変更しました。狭幅専用の表示切替も `aria-pressed` を外し
   非対話 `span` へ変更しています。左列のメッセージスクローラーの高さ

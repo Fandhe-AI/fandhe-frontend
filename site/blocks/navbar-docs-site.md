@@ -86,7 +86,7 @@ fn nav_items() -> Vec<(&'static str, &'static str, String)> {
 /// 自作の単純な幾何アイコン（塗り。装飾用途のため `label: None`）。
 /// 閉じた領域（矩形・円等）を表す `d` にのみ使う。開いた線分（`M...L`
 /// のみで閉じない部分パス）を混在させると、その部分は面積 0 で
-/// `fill` が効かず描画されない（Bugbot 指摘、イシュー #2927 PR
+/// `fill` が効かず描画されない（レビュー指摘、イシュー #2927 PR
 /// レビュー）。線分を含むアイコンは [`stroke_icon`] を使うこと。
 fn geo_icon(d: &'static str) -> Node {
     icon(
@@ -100,7 +100,7 @@ fn geo_icon(d: &'static str) -> Node {
 /// 表現する `d`（例: ロゴの外枠 + 内側正方形）向けに `fill-rule="evenodd"`
 /// を付与する。既定の `fill-rule="nonzero"` では同方向に描いた 2 つの
 /// 閉領域が単純に合算され内側が塗りつぶされたまま見えなくなるため
-/// （Bugbot 指摘、イシュー #2927 PR #3373 レビュー）、[`geo_icon`] とは
+/// （レビュー指摘、イシュー #2927 PR #3373 レビュー）、[`geo_icon`] とは
 /// 分けて明示する。単一閉領域の [`geo_icon`] 呼び出し（例: GitHub
 /// アイコン・三角形）には影響しない。
 fn geo_icon_evenodd(d: &'static str) -> Node {
@@ -146,7 +146,7 @@ fn search_icon() -> Node {
 /// テキストを描画せず、代わりに `aria-label` でアクセシブルネームを保つ
 /// （`narrow` variant 専用。ワードマークがロゴ・検索・ドキュメント 3 件・
 /// リポジトリ・テーマ切替・主操作の計 7 項目と並んで 24rem を超えて
-/// はみ出していた、イシュー #2927 PR レビュー〔codex/Bugbot〕指摘）。
+/// はみ出していた、イシュー #2927 PR レビュー〔codex〕指摘）。
 fn logo(compact: bool) -> Node {
     let mut attrs = vec![("data-blocks-navbar-docs-site-logo", "")];
     let mut children = vec![geo_icon_evenodd("M4 4h16v16H4zM8 8h8v8H8z")];
@@ -317,7 +317,7 @@ fn repo_link() -> Node {
 /// セレクタ）とは別の class/id を持つ、無 JS のため `disabled: true` 固定
 /// で押しても何も起きないことを明示する静的表示）。
 /// 陽光線は開いた線分のため [`stroke_icon`] で描く（塗りでは不可視、
-/// Bugbot 指摘）。`size` は [`search_icon_button`] と同じ理由で呼び出し側の
+/// レビュー指摘）。`size` は [`search_icon_button`] と同じ理由で呼び出し側の
 /// variant に合わせる。
 fn theme_toggle(size: Size) -> Node {
     button::icon_button(
@@ -370,7 +370,7 @@ fn primary_icon_button(size: Size) -> Node {
 /// アイコン化しても到達性を落とさない、codex レビュー指摘: narrow が
 /// ガイドのみ残し API/Themes への導線を落としていた）。
 ///
-/// `key`（[`nav_items`] の値）ごとに固有アイコンへ切り替える（Bugbot
+/// `key`（[`nav_items`] の値）ごとに固有アイコンへ切り替える（レビュー
 /// 指摘、イシュー #2927 PR #3373 レビュー: 3 リンクが同一アイコン・
 /// 可視テキストなしで行き先を判別できなかった）。`aria-label` は
 /// 支援技術向けの名前を保つのみで、視覚的な判別はアイコン形状の違いが

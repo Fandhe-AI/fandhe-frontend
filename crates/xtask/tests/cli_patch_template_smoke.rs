@@ -440,7 +440,7 @@ fn partial_patch_within_manifest_extends_to_workspace_sibling_dependencies() {
             && stdout.contains("resolution=path-override"),
         "fandhe-frontend-core 単体は crates.io で解決可能でも、path override された \
 fandhe-frontend-app の兄弟 path 依存であるため resolution=path-override へ拡張される契約 \
-（部分パッチによるソース競合の回帰防止、イシュー #885 Bugbot 指摘）: {stdout}"
+（部分パッチによるソース競合の回帰防止、イシュー #885 のレビュー指摘）: {stdout}"
     );
     assert!(
         !stdout.contains("resolution=crates-io"),

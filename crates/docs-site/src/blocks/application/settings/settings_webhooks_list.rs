@@ -115,7 +115,7 @@ fn status_badge(status: &'static str) -> Node {
 /// visually-hidden ではない。各行で endpoint 名を `switch::label` の
 /// 文言へ直接含める実装（PR #3489 時点）は、アクセシブルネームこそ
 /// 一意になるものの、テーブルの「有効」列やカード/区切り線版の各行で
-/// 長い文言が並びレイアウトを圧迫していた（PR #3489 Cursor Bugbot
+/// 長い文言が並びレイアウトを圧迫していた（PR #3489 のレビュー
 /// 指摘）。本実装は `switch::label` を短い固定文言「有効」のまま可視
 /// 表示に残し、`switch::hidden_input`（`role="switch"` を持つ実体）へ
 /// `aria-labelledby` で `name_id`（呼び出し側の行名要素、`row_header`/

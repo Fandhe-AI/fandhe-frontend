@@ -388,7 +388,7 @@ fn variant_label(label: &'static str) -> Node {
 /// みで構成し、block 固有 class（`blocks-feature-vertical-tabs-tablist`/
 /// `-tab`/`-tab-active`）だけで見た目を独自に定義する（recipe の
 /// `cursor: pointer`/hover 面/フォーカスリング等インタラクティブ向け
-/// スタイルを一切継承しないため操作可能に見えない、Bugbot Medium 是正）。
+/// スタイルを一切継承しないため操作可能に見えない、レビュー指摘（Medium） 是正）。
 /// trigger 自体には `aria-hidden` を付与しない（codex-review P1 是正:
 /// `aria-hidden="true"` を trigger 全体へ付けると、[`FEATURES`] の
 /// `summary`（[`trigger_body`] が描画するタイトル・短い説明）まで支援
@@ -520,7 +520,7 @@ pub fn demo() -> Node {
   `-tab`/`-tab-active`/`-panel` という block 固有 class のみを持つ非対話な
   `<div>` でタブ列の見た目だけを模しています。`data-scope`/`data-part` 等
   `fandhe_frontend_pre_styled_ui::tabs` recipe と一致するセレクタは一切
-  使いません（Bugbot Medium 指摘の是正: セレクタが一致するだけで recipe
+  使いません（レビュー指摘〔Medium〕の是正: セレクタが一致するだけで recipe
   の `cursor: pointer`/hover 面まで意図せず継承し「クリックできそう」に
   見えてしまっていたため）。無 JS の docs サイトでは trigger をクリック
   しても実際には切り替わらないため、`role="tablist"`/`role="tab"`/

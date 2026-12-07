@@ -113,7 +113,7 @@ const GROUPS: &[Group] = &[
 /// (0,2,0)）に `height: auto`/`max-width: 100%` が乗るため、[`LAYOUT_CSS`]
 /// 側は `img[data-scope="image"][data-blocks-settings-integrations-list-logo]`
 /// （詳細度 (0,2,1)）で上回る（`page_heading_avatar::logo_image` と同じ
-/// 判断、イシュー #2931 Bugbot 指摘の再発形）。
+/// 判断、イシュー #2931 のレビュー指摘の再発形）。
 fn logo(name: &str) -> Node {
     image(
         &ImageProps {
@@ -228,7 +228,7 @@ fn row_with(item: &Integration, actions: Node, expanded: Option<Node>) -> Node {
 
     // 展開行（版 B の先頭行）のみ `expanded-row` 修飾クラスを併せて
     // 付与し、CSS 側で key トラックを持つ grid-template-areas を限定
-    // 適用する（PR #3447 Codex/Bugbot 指摘: 全行が key トラックを持つと
+    // 適用する（PR #3447 Codex 指摘: 全行が key トラックを持つと
     // 展開領域のない行にも空段の `gap` が乗り余分な余白が生じるため）。
     let class = if has_expanded {
         "blocks-settings-integrations-list-row blocks-settings-integrations-list-expanded-row"
