@@ -317,7 +317,7 @@ fn vertical_card(item: &Contact) -> Node {
 ///
 /// `list::item` recipe（`[data-scope="list"][data-part="item"]`）の既定
 /// `margin-block: var(--fandhe-space-1)` はリセットされておらず、grid の
-/// `gap`（行間隔）に上乗せされて先頭・末尾行に余分な余白を生む（Bugbot 指摘、
+/// `gap`（行間隔）に上乗せされて先頭・末尾行に余分な余白を生む（レビュー指摘、
 /// イシュー #3363 レビュー）。grid レイアウトでは行間隔は `gap` のみが担う
 /// べきのため、`[data-scope="list"][data-part="item"].blocks-grid-list-contact-cards-item`
 /// の複合セレクタ（recipe と同じ詳細度 (0,2,0,0)）で `margin-block: 0` を

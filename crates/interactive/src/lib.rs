@@ -1460,7 +1460,7 @@ mod tests {
         assert_eq!(restored, s);
     }
 
-    /// Bugbot 指摘の回帰テスト: 空リストと「空文字列 1 件のみを含むリスト」は
+    /// レビュー指摘の回帰テスト: 空リストと「空文字列 1 件のみを含むリスト」は
     /// 旧実装では同一のエンコード（`""`）に衝突していた。両者が区別できることを確認する。
     #[test]
     fn hydration_roundtrip_distinguishes_empty_list_from_single_empty_item() {
@@ -1506,7 +1506,7 @@ mod tests {
         assert!(matches!(err, HydrateError::MissingAttr(_)));
     }
 
-    /// Bugbot 指摘の回帰テスト（Medium Severity）: 削除ボタンは `dispatch`/
+    /// レビュー指摘の回帰テスト（Medium Severity）: 削除ボタンは `dispatch`/
     /// `decode_action` の WASM 境界契約（`data-action`/`data-payload`）に従い
     /// `data-payload` 属性で index を公開しなければならない。`data-idx` のみ
     /// では payload が空になり `remove_item` が常に no-op になっていた。

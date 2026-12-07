@@ -160,7 +160,7 @@ fn compare_card(input: CompareCard<'_>) -> Node {
         ],
     )
     .expect("chart-stat-cards の固定データは常に有効な ChartData を構成する");
-    // `input.title` を含めて aria_label を組む（codex/Bugbot 指摘、#3347）:
+    // `input.title` を含めて aria_label を組む（codex 指摘、#3347）:
     // 2 枚のカードが同一の `description`（"今期と前期の月次推移"）を持つため
     // `description` のみでは aria_label が重複し、スクリーンリーダーで
     // 月次売上/新規契約数のどちらのグラフかを区別できなかった。

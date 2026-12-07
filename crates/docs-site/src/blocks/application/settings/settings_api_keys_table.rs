@@ -276,7 +276,7 @@ fn list_panel() -> Node {
 /// 判断）。無 JS の静的デモでは `indicator` の選択位置
 /// （`Some((0, 2))`）を固定描画するしかなく、隠しラジオの `checked` を
 /// クリックで動かせる状態のまま残すと、視覚的インジケータと実際の選択
-/// 状態が乖離する（Bugbot 指摘 PRRT_kwDOTarxgc6nYvWS 対応）。
+/// 状態が乖離する（レビュー指摘 PRRT_kwDOTarxgc6nYvWS 対応）。
 /// `root_with_props` へも `disabled_props` を渡し、`radiogroup` 自体に
 /// `aria-disabled`/`data-disabled` を反映させる（codex 指摘
 /// PRRT_kwDOTarxgc6nZBJh 対応。item 系のみへ渡すと支援技術は root の

@@ -69,7 +69,7 @@ fn profile_avatar(name: &str) -> Node {
 /// （`[data-scope="image"][data-part="root"]`、詳細度 (0,2,0)）に
 /// `height: auto`/`max-width: 100%` が乗るため、[`LAYOUT_CSS`] 側は
 /// `img[data-scope="image"][data-blocks-page-heading-avatar-logo]`
-/// （詳細度 (0,2,1)）で上回る（イシュー #2931 Bugbot 指摘: 単一属性
+/// （詳細度 (0,2,1)）で上回る（イシュー #2931 のレビュー指摘: 単一属性
 /// セレクタでは詳細度が並び、flex item として縮小し得た）。
 fn logo_image(company: &str) -> Node {
     image::image(

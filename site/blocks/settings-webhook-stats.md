@@ -373,7 +373,7 @@ fn trend_bar(day: &TrendDay) -> Node {
 /// 持たない伏せ字のためコピー対象が存在せず、`trigger` は `disabled` で
 /// 操作不能にする。可視見出しはカード側の `card::title`（「署名シーク
 /// レット」）が既に担うため、`clipboard::label` は `visually_hidden::root`
-/// で視覚的に隠し、見出しの二重表示を避ける（Cursor Bugbot レビュー指摘
+/// で視覚的に隠し、見出しの二重表示を避ける（レビュー指摘
 /// #3481、`settings_share_link.rs::share_url_clipboard` と同型の判断）。
 fn secret_clipboard() -> Node {
     const SECRET_INPUT_ID: &str = "blocks-settings-webhook-stats-secret";

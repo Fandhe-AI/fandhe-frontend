@@ -169,13 +169,13 @@ fn header(title: &'static str, link_label: &'static str) -> Node {
 /// （content inset）を確保する。画像をそのまま `card::root` 直下へ置いて
 /// 名称・価格を無 padding の `div` にしていた旧実装は、両者がカードの
 /// 外枠（`CardVariant::Outline` のボーダー／`overflow: hidden` のクリップ
-/// 境界）へ接触する不具合があったため是正した（PR #3512 Bugbot 指摘）。
+/// 境界）へ接触する不具合があったため是正した（PR #3512 のレビュー指摘）。
 /// 商品名・価格・色見本を `card::body` でラップしたことで、これらは
 /// `card::root` の flex gap の対象外（`card::root` の直接の子は画像 +
 /// `card::body` の 2 件のみ）になる。[`LAYOUT_CSS`] は `card::root` 側の
 /// gap を撤去し（画像下の余白は `card::body` の padding のみに一本化し
 /// 二重取りしない）、`card::body` 側へ gap を付け替えて商品名・価格
-/// （・色見本）の行間を確保する（PR #3512 Bugbot 指摘の是正）。
+/// （・色見本）の行間を確保する（PR #3512 のレビュー指摘の是正）。
 /// `outline` が `true` のとき `CardVariant::Outline`（B 形、モジュール doc
 /// 「枠付きカード」節参照）、`false` のとき `CardVariant::Elevated`（A/C
 /// 形。`CardProps::default()` の既定 variant は `Outline` と同値のため、

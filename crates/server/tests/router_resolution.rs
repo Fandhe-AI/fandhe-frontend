@@ -90,7 +90,7 @@ fn xss_payload_in_path_param_is_captured_as_raw_string_by_router() {
 /// ルーティングされたパスパラメータが実際にレンダリングされる唯一の経路
 /// （`respond()` の 200 分岐）でエスケープが機能することを検証する
 /// （404 分岐は `detail_page(None)` の固定文言のみでパスパラメータを
-/// 一切含まないため、エスケープ検証としては空虚になる。Bugbot 指摘対応）。
+/// 一切含まないため、エスケープ検証としては空虚になる。レビュー指摘対応）。
 #[test]
 fn respond_escapes_xss_payload_carried_by_matched_route_param() {
     let known_xss_item = respond("/items/2").expect("\"/items/2\" should match a known item");

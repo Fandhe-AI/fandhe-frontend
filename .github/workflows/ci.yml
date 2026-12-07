@@ -308,7 +308,7 @@ jobs:
         # cargo-deny の導入状態がインスタンスごとに異なり、`fw gate` の
         # `lint` / `policy` チェックが間欠的に BLOCKED になっていた。バージョン
         # 固定 + SHA256 チェックサム検証 + atomic install（旧: 本ステップ直下、
-        # PR #291 Bugbot 指摘 BUGBOT_BUG_ID: 1c88c06e / コミット 64ecb28 対応）の
+        # PR #291 のレビュー指摘 / コミット 64ecb28 対応）の
         # ロジックは `tools/ci/ensure-gate-tools.sh` へ一元化し、`fw gate` を
         # ローカル・自己保守フックから直接呼ぶ経路とバージョン pin を共有する
         # （ci.yml 側と二重管理してドリフトさせない）。
@@ -544,8 +544,8 @@ jobs:
       # バージョン固定 + SHA256 検証 + atomic install の実装は
       # Fandhe-AI/actions/wasm-tool-install へ共通化した（イシュー #1274。
       # 旧実装の atomic install 経緯: 複数ジョブが共有 $HOME の同一固定パスへ
-      # 並列 install すると部分 install が生じ得る問題への対策、Cursor Bugbot
-      # 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291 / コミット 64ecb28）。pin の正は
+      # 並列 install すると部分 install が生じ得る問題への対策、レビュー
+      # 指摘、PR #291 / コミット 64ecb28）。pin の正は
       # ワークフロー冒頭の env ブロック。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, atomic install)
         # Fandhe-AI/actions は可変タグ latest（main へ自動追従）で参照する
@@ -915,15 +915,15 @@ jobs:
       # 常に完全な組を揃える（test ジョブと同一バージョン・同一チェックサム）。
       # なお現在はインストール先自体をバージョン付き不変パス
       # （$HOME/.local/share/wasm-bindgen/<version>/）へ変更し、atomic
-      # install（Cursor Bugbot 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291）で並列
+      # install（レビュー指摘、PR #291）で並列
       # 実行時の破損も防いでいる（詳細は下記ステップのコメント参照）。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified, provides wasm-bindgen-test-runner)
         if: steps.check.outputs.exists == 'true' || steps.check-wasm-full.outputs.exists == 'true'
-        # atomic install（Cursor Bugbot 指摘 BUGBOT_BUG_ID: 1c88c06e、PR #291）:
+        # atomic install（レビュー指摘、PR #291）:
         # バージョン付き不変パスへ、$HOME と同一ファイルシステム上の一時
         # ディレクトリで検証・展開してから `mv -T`（mv の終了コードには
-        # 依存しない。coreutils 9.2 以降の `mv -n` 非ゼロ終了対策、Cursor
-        # Bugbot 指摘 High/Medium、コミット 64ecb28 対応）で配置する。詳細は
+        # 依存しない。coreutils 9.2 以降の `mv -n` 非ゼロ終了対策、
+        # レビュー指摘（High/Medium）、コミット 64ecb28 対応）で配置する。詳細は
         # test ジョブの同名ステップのコメント参照。導入実装は
         # Fandhe-AI/actions/wasm-tool-install へ共通化した（イシュー #1274）。
         uses: Fandhe-AI/actions/wasm-tool-install@latest
@@ -1182,7 +1182,7 @@ jobs:
       # crates/wasm-full/src/lib.rs の apply_update_for_dirty 内）の実
       # ブラウザ統合テスト
       # （crates/wasm-full/tests/keyed_list_drag_gesture_resync_browser.rs）。
-      # Bugbot 指摘「Resync browser test skipped in CI」是正（PR #2565
+      # レビュー指摘「Resync browser test skipped in CI」是正（PR #2565
       # 第 2 ラウンド）: wasm-full の browser テストは明示 `--test` フィルタで
       # 個別列挙する運用のため、drag_gesture_browser の登録だけでは本テスト
       # は CI で実行されない。他の wasm-full ステップと同じ check-wasm-full
@@ -1209,7 +1209,7 @@ jobs:
       # "layout-animation"` 既定 on）: keyed list の構造変化前後で
       # `layout_flip::capture_before`/`play_after` が起動する FLIP 補正の
       # 実ブラウザ統合テスト（crates/wasm-full/tests/layout_flip_browser.rs）。
-      # codex-review 第 5 ラウンド是正（Bugbot 指摘）: 他の wasm-full
+      # codex-review 第 5 ラウンド是正（レビュー指摘）: 他の wasm-full
       # browser テストは本ジョブへ `--test <name>` で明示列挙されているが
       # 本ファイルのみ列挙が漏れており CI で実行されていなかった。他の
       # wasm-full ステップと同じ check-wasm-full 存在ガードを再利用し、
@@ -1251,7 +1251,7 @@ jobs:
           WASM_BINDGEN_TEST_TIMEOUT: "120"
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test shared_layout_browser
 
-      # PR #2578 レビュー指摘是正（イシュー #2536。Bugbot「FLIP lists
+      # PR #2578 レビュー指摘是正（イシュー #2536。レビュー指摘「FLIP lists
       # skip nested shared layout」）: `layout_flip`（keyed list の並べ
       # 替え FLIP）と `shared_layout`（別要素への引き継ぎ FLIP）が同一
       # 更新内で共存する際、新規挿入行へ引き継がれる
@@ -1431,7 +1431,7 @@ jobs:
       # イシュー #2519（親 #2508）: `wire_svg_path`（`data-fandhe-svg-path-draw`
       # 属性の走査・opt-in 判定、`crates/wasm-full/src/svg_path.rs`）の実
       # ブラウザ統合テスト（crates/wasm-full/tests/svg_path_browser.rs）。
-      # Bugbot 指摘是正: wasm-full の browser テストは他ステップと同様
+      # レビュー指摘是正: wasm-full の browser テストは他ステップと同様
       # 明示 `--test` フィルタで個別列挙する運用のため、テストファイルを
       # 追加しただけでは CI で実行されない。他の wasm-full ステップと同じ
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない
@@ -2174,8 +2174,8 @@ jobs:
       # `crates/dist-server/build.rs` の expected_wasm_bindgen_version が Cargo.lock
       # 解決済みバージョンとの完全一致を要求するため、更新時は両方を
       # 合わせて更新すること）。実装は Fandhe-AI/actions/wasm-tool-install へ
-      # 共通化した（イシュー #1274。atomic install の経緯は Cursor Bugbot 指摘
-      # BUGBOT_BUG_ID: 1c88c06e、PR #291）。ホステッドランナーはジョブごとに
+      # 共通化した（イシュー #1274。atomic install の経緯はレビュー指摘、
+      # PR #291）。ホステッドランナーはジョブごとに
       # クリーンな VM のため毎回導入する。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified)
         if: steps.paths.outputs.run != 'false'
@@ -2278,8 +2278,8 @@ jobs:
       # 導入する（`test`/`rebuild-latency` ジョブと同一バージョン・同一
       # チェックサム。バージョンアップ時は Cargo.lock 解決済み wasm-bindgen
       # と合わせて更新すること）。実装は Fandhe-AI/actions/wasm-tool-install へ
-      # 共通化した（イシュー #1274。atomic install の経緯は Cursor Bugbot 指摘
-      # BUGBOT_BUG_ID: 1c88c06e、PR #291）。ホステッドランナーはジョブごとに
+      # 共通化した（イシュー #1274。atomic install の経緯はレビュー指摘、
+      # PR #291）。ホステッドランナーはジョブごとに
       # クリーンな VM のため毎回導入する。
       - name: Install wasm-bindgen-cli (pinned + checksum-verified)
         if: steps.paths.outputs.run != 'false'
@@ -4041,7 +4041,7 @@ jobs:
         # `if: always()`: 本ステップは同一ジョブ内の先行ステップ
         # `check-dep-versions`（バージョン追随検知）とは独立したゲートで
         # あり、先行ステップが失敗しても ruleset drift 検知を止めては
-        # ならない（Cursor Bugbot 指摘、PR #2338）。既定の `if:` 省略は
+        # ならない（レビュー指摘、PR #2338）。既定の `if:` 省略は
         # 先行ステップ失敗時に自動的にスキップされるため、`always()` で
         # 明示的に無条件実行へ切り替える。
         if: always()

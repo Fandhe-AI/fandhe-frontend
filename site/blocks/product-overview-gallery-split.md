@@ -677,7 +677,7 @@ fn panel_preview(label: &str, body: Node) -> Node {
 /// とは見出し文言を分離する: 版 A のサイズガイドはタブ選択ではなく静的な
 /// `dialog` の開状態（モジュール doc「サイズガイドは静的な開状態・
 /// 非モーダル」節参照）であり、タブ用文言を流用すると実際の操作と見出しが
-/// 不一致になるため（Codex/Cursor Bugbot 指摘 是正）。
+/// 不一致になるため（Codex 指摘 是正）。
 fn dialog_preview(label: &str, body: Node) -> Node {
     div(
         vec![("class", "blocks-product-overview-gallery-split-preview")],

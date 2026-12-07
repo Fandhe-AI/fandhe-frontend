@@ -100,13 +100,13 @@ fn intro() -> Node {
 /// 見出し行（状態バッジ・種類・日時）。`item_trigger` が生成する
 /// `<button>` の内部に配置されるため、`<button>` の内容モデル
 /// （phrasing content 限定）を満たす `span` で組む（`div`・`styled_text::
-/// text`〔`<p>`〕は不可。Codex P1・Bugbot Medium 是正）。日時は
+/// text`〔`<p>`〕は不可。Codex P1 是正）。日時は
 /// `margin-inline-start: auto` で右寄せする（[`LAYOUT_CSS`] 参照）。
 /// `styled_text::text` は `drop_class_attr` で呼び出し側 `class` を除去
 /// するため（`faq_tabbed_accordion::category_caption` と同型の制約）、
 /// 日時のミュート色・右寄せクラスは素の `span` へ直接付与し、色は
 /// [`LAYOUT_CSS`] の `.blocks-settings-event-accordion-time` へ埋め込む
-/// （Bugbot Medium「クラスが届かず margin-inline-start:auto が効かない」
+/// （レビュー指摘〔Medium〕「クラスが届かず margin-inline-start:auto が効かない」
 /// 是正と同根）。
 fn event_header(event: &Event) -> Node {
     span(
@@ -168,7 +168,7 @@ fn static_tab_list(tablist_id: &str) -> Node {
 /// （padding 付きチップ・`display: inline`）を持つため、`data-blocks-
 /// settings-event-accordion-code` フックを [`LAYOUT_CSS`] 側で
 /// `display: block` + 背景/余白除去へ上書きし、複数行 JSON が 1 行ごと
-/// に分断されたチップとして表示されないようにする（Bugbot Medium 是正:
+/// に分断されたチップとして表示されないようにする（レビュー指摘〔Medium〕 是正:
 /// 「Inline code styles JSON payloads」）。
 fn payload_block(caption: &str, json: &'static str) -> Node {
     div(

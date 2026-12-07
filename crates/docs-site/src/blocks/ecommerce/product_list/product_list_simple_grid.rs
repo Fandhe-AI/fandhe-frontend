@@ -311,7 +311,7 @@ fn product_card_b(product: &Product) -> Node {
 /// インスタンス C の商品カード 1 件（枠付き・hover/フォーカスで閲覧ラベル
 /// 表示・カテゴリ/説明付き）。
 ///
-/// レビュー指摘対応（Cursor Bugbot Medium）: A/B は `card_node` 相当の要素に
+/// レビュー指摘対応（Medium）: A/B は `card_node` 相当の要素に
 /// 直接 `blocks-product-list-simple-grid-card` クラス（`height: 100%` 付き）
 /// を持たせているが、C は `card::root`（`pre-styled-ui` のレシピ由来クラスを
 /// 持ち `drop_class_attr` で呼び出し側 `class` を上書きできない）で枠を

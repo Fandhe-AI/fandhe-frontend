@@ -106,7 +106,7 @@ REQ-1 の唯一の許容迂回経路である `raw_html()` の呼び出しを検
    （[`scan_file_for_violations`]）。行コメント・ドキュメンテーションコメント・
    文字列リテラル内の言及は [`line_has_real_blanket_attribute`] /
    [`position_is_inside_string_literal`] の簡易判定で除外する（PR #263 の
-   Bugbot 指摘対応）。
+   レビュー指摘対応）。
 
 `default_escape_check` は `role = "core"` のディレクトリを走査対象から除外
 する（core は `raw_html()` 自体を提供する側であり、検査対象ではないため）。
@@ -174,7 +174,7 @@ security.md A05: 保険層の偽陰性ゼロを優先し、偽陽性の残存は
 各行の `#` 以降（TOML コメント）を [`crate::toml::strip_comment`] で除去した
 うえで `disallowed-methods` と `fandhe_frontend_core::raw_html` の両文字列を含むかで行う
 （コメントアウトされたエントリを「設定済み」と誤判定しないための対策、
-PR #263 の Bugbot 指摘対応）。`clippy.toml` の欠落・エントリ欠落は `cargo
+PR #263 のレビュー指摘対応）。`clippy.toml` の欠落・エントリ欠落は `cargo
 clippy` を起動せず即座に `lint` チェックを failed とする（§3 の fail-closed
 原則）。
 

@@ -259,7 +259,7 @@ fn category_accordion(category: &str, faqs: &[(&str, &str); 3]) -> Node {
 /// `TextVariant::Muted` 相当）を保ったまま見出しツリーへ載せる。
 fn category_caption(text_content: String) -> Node {
     // `heading()` は呼び出し側 `class` を `drop_class_attr` で除去するため
-    // （PR #3268 レビュー是正、Codex P2 + Bugbot Medium）、ミュート色付与用の
+    // （PR #3268 レビュー是正、Codex P2）、ミュート色付与用の
     // class は `heading()` へ直接渡さず、包む `div` へ付けて子孫セレクタで
     // 適用する（`LAYOUT_CSS` の `.blocks-faq-tabbed-accordion-caption`
     // セレクタ参照）。`heading()` 自体は色を明示しないため継承で反映される。
@@ -291,7 +291,7 @@ fn category_preview(label: &str, category: &str, faqs: &[(&str, &str); 3]) -> No
 }
 
 /// 先頭（選択中）カテゴリのキャプション付き accordion（PR #3268 レビュー
-/// 是正 2 件目・3 件目、Codex P1 + Bugbot Medium）。[`static_tab_list`] の
+/// 是正 2 件目・3 件目、Codex P1）。[`static_tab_list`] の
 /// ラベルは `aria-hidden` で装飾扱いにしているため、先頭カテゴリの本文を
 /// [`category_accordion`] のみで描画すると「料金・契約」の名称がどこにも
 /// 支援技術から読める形で存在しなくなる（後続 2 カテゴリは
@@ -337,7 +337,7 @@ pub fn demo() -> Node {
   しかしこの構成でも、無 JS の docs サイトでは非選択カテゴリのパネルが
   `hidden` のまま到達不能で、見出し下の案内文「知りたい内容のカテゴリを
   選んでください」が指す操作を実行する経路がありませんでした
-  （Codex P1 3 件・Bugbot Medium 1 件の指摘、PR #3268）。
+  （Codex P1 3 件の指摘、PR #3268）。
   `feature-tabs-panel` / `feature-vertical-tabs` が同種の指摘を受けて
   採った方針（実物の `tabs` を使わず非対話の視覚的タブ列 + 全カテゴリ
   本文の常時可視化）へ切り替え、3 カテゴリ全件の FAQ が常に到達可能な
@@ -356,7 +356,7 @@ pub fn demo() -> Node {
   先頭カテゴリ（「料金・契約」）だけがキャプションを持たず、カテゴリ名が
   `aria-hidden` なタブ列にしか存在しない状態だったため、残り 2 カテゴリと
   同様に可視キャプション「「{カテゴリ名}」の質問と回答」を付けました
-  （Codex P1 2 件・Bugbot Medium 1 件の指摘、PR #3268）。
+  （Codex P1 2 件の指摘、PR #3268）。
 - （4 回目のレビュー是正）カテゴリキャプション（「「{カテゴリ名}」の質問と
   回答」/「「{カテゴリ名}」タブを選択した場合のプレビュー」）が
   `styled_text::text` の段落のままで、支援技術の見出し一覧からカテゴリ名の

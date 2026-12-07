@@ -1,5 +1,5 @@
 //! styled HoverCard（イシュー #759。イシュー #1523 で参照サイト基準へ調整。
-//! PR #1799 codex-review/Bugbot 指摘を受け、headless 層の `hidden` 属性
+//! PR #1799 codex-review 指摘を受け、headless 層の `hidden` 属性
 //! ライフサイクルと競合し機能しなかった `content` の開閉フェード
 //! transition/opacity 宣言を一度削除したが、イシュー #2388 で
 //! `SlotRecipe::presence_transition`（`allow-discrete` による構造的

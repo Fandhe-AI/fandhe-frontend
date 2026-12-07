@@ -3921,7 +3921,7 @@ fn radio_group_readonly_item_anchor_link_click_is_not_suppressed_and_skips_selec
     assert!(
         !prevented,
         "readonly item 内の <a href> クリックは preventDefault で妨げられて \
-         はならない（HTML interactive content、Bugbot 指摘）"
+         はならない（HTML interactive content、レビュー指摘）"
     );
     assert!(
         actions.borrow().is_empty(),
@@ -4048,7 +4048,7 @@ fn radio_group_readonly_item_aria_role_button_click_does_not_change_selection() 
     assert!(
         prevented,
         "readonly item 内の role=button クリックは preventDefault で \
-         label activation behavior を阻止すべき（Bugbot 指摘）"
+         label activation behavior を阻止すべき（レビュー指摘）"
     );
     assert!(
         !input_b
@@ -6848,7 +6848,7 @@ fn combobox_open_enter_confirm_clears_highlight_and_activedescendant() {
     assert!(
         input.get_attribute("aria-activedescendant").is_none(),
         "確定後は input の aria-activedescendant がクリアされているべき\
-         （collapsed-combobox ルール、Bugbot 指摘）"
+         （collapsed-combobox ルール、レビュー指摘）"
     );
 }
 
@@ -7133,12 +7133,12 @@ fn combobox_closed_arrow_down_opens_after_full_subtree_replacement_still_sets_hi
     assert!(
         live_item_a.has_attribute("data-highlighted"),
         "detached になった旧 root からの再クエリではなく、生きた DOM 上へ \
-         初期 highlight が設定されるべき（Bugbot 指摘）"
+         初期 highlight が設定されるべき（レビュー指摘）"
     );
     assert_eq!(
         live_input.get_attribute("aria-activedescendant").as_deref(),
         Some(format!("{root_id}-item-a").as_str()),
-        "生きた input の aria-activedescendant が設定されるべき（Bugbot 指摘）"
+        "生きた input の aria-activedescendant が設定されるべき（レビュー指摘）"
     );
 }
 
@@ -9320,7 +9320,7 @@ fn navigation_menu_open_to_link_after_full_subtree_replacement_still_focuses_lin
         document.active_element().map(|el| el.id()),
         Some(format!("{root_id}-link-a-1")),
         "detached になった旧 nav_root ではなく、生きた DOM 上のリンクへ \
-         フォーカスが移るべき（Bugbot 指摘 \"Stale root blocks open focus\"）"
+         フォーカスが移るべき（レビュー指摘 \"Stale root blocks open focus\"）"
     );
 }
 

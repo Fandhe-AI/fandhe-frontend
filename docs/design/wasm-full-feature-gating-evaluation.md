@@ -477,7 +477,7 @@ RadioGroup 保護維持）は §14/`docs/design/wasm-full-architecture.md`
 §33.4/§34.3 のとおり満たされている。§13 項目 2 は実装済みへ更新する
 （下記）。
 
-**実装結果の追記（イシュー #2326、codex-review/Bugbot 是正）**: 条件 4 は
+**実装結果の追記（イシュー #2326、codex-review 是正）**: 条件 4 は
 `wire_keynav`（`keynav.rs`）から readonly RadioGroup の click capture 保護を
 `wire_readonly_click_guard`（新設、`keynav` feature に関わらず常時登録）へ
 分離する方式で実装した。加えてレビューで、`signature-pad` feature が

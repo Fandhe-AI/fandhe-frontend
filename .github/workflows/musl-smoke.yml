@@ -272,7 +272,7 @@ jobs:
           # サーバー側のトラバーサル拒否ではなく単なる正規化後パス不在の 404 しか
           # 検証できないため、`--path-as-is` で `../` を含む生パスをそのまま
           # 送信し、サーバー実装（routes.rs）が拒否することを確認する
-          # （Cursor Bugbot 指摘 #256 対応）。
+          # （レビュー指摘 #256 対応）。
           traversal_status="$(curl --silent --path-as-is --max-time 2 --output /dev/null --write-out '%{http_code}' \
             "${base_url}/static/../Cargo.toml")"
           if [ "${traversal_status}" != "404" ]; then

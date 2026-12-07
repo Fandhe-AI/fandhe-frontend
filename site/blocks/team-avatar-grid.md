@@ -50,7 +50,7 @@ use fandhe_frontend_pre_styled_ui::Size;
 /// には実在の SNS アカウントが無いため、全メンバー共通でこの URL へ揃える。
 const REPO: &str = "https://github.com/Fandhe-AI/fandhe-frontend";
 /// [`REPO`] の accessible name（遷移先と食い違わない固定文字列、WCAG 2.4.4、
-/// PR #3271 の Bugbot 教訓）。
+/// PR #3271 のレビュー指摘の教訓）。
 const REPO_LABEL: &str = "fandhe-frontend の GitHub リポジトリ";
 
 /// 自作の幾何パスによる装飾/SNS 兼用アイコン（`footer_link_columns::geo_icon`

@@ -259,7 +259,7 @@ fn actions(export: bool) -> Node {
 /// `variant()` によりタブの外に置かれていたため選択操作と表示内容が
 /// 構造的に不整合だった）の是正である。以前の実装は全パネルを空にし表を
 /// tabs の外側へ常時可視で置いていたが、これは選択中パネルが空のまま
-/// 可視化され（Cursor Bugbot レビュー指摘 #3404: 既定 padding で空白帯が
+/// 可視化され（レビュー指摘 #3404: 既定 padding で空白帯が
 /// 表示され `tabindex="0"` の空パネルが読み上げ対象になる）、かつ
 /// `aria-controls` の参照先に実体がない二重の不整合を生んでいた。表を
 /// 「すべて」パネルへ移すことで、選択中 trigger の `aria-controls` は
@@ -321,7 +321,7 @@ fn status_tabs(table_node: Node) -> Node {
 /// 呼び出し側（[`variant`]）が版ごとに一意な値を渡し、複数版並記時の
 /// `id` 重複（`tests/blocks_contract.rs`）を避ける。`label` は
 /// [`table_section`]/[`footer`] と同じ理由で検索欄の `aria-label` を版ごとに
-/// 一意化する（Cursor Bugbot レビュー指摘 #3404 是正: 4 版すべてが同一
+/// 一意化する（レビュー指摘 #3404 是正: 4 版すべてが同一
 /// `aria-label`「請求書を検索」を再利用し、支援技術上で区別できなかった）。
 fn toolbar(search_id: &'static str, label: &str, period: bool, export: bool) -> Node {
     let search_aria_label = format!("請求書を検索（{label}）");
@@ -423,7 +423,7 @@ fn body_row(row: &InvoiceRow) -> Node {
 
 /// テーブル本体（横スクロール対応の `scroll_area` 包み）。`label` は
 /// 呼び出し側（[`variant`]）が版ごとに一意な文言を渡し、複数版並記時の
-/// ランドマーク名重複・テーブル無名化（Cursor Bugbot レビュー指摘 #3404
+/// ランドマーク名重複・テーブル無名化（レビュー指摘 #3404
 /// 是正: 4 版が同一 `aria-label`「請求書一覧」を再利用し、テーブル自体は
 /// 無名のままだったため支援技術上区別できなかった）を避ける。`table::root`
 /// へも `aria-label` を付け、テーブル自体に固有の名前を持たせる。

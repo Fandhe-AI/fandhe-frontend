@@ -290,7 +290,7 @@ fn audience_item(checked: bool, value: &'static str, label: &'static str) -> Nod
 /// disabled な input を読み飛ばす環境では選択状態が伝わらない。
 /// `card_form_footer::payment_method_field` と同型に、radio card の外側へ
 /// 独立した文（[`styled_text::text`]）で現在の選択を明文化する
-/// （レビュー指摘是正、PR #3454 cursor Bugbot）。
+/// （レビュー指摘是正、PR #3454）。
 fn version_audience() -> Node {
     let id_prefix = "blocks-settings-share-link-audience";
     let label_id = format!("{id_prefix}-label");

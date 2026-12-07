@@ -163,7 +163,7 @@ jobs:
         # （イシュー #1234）で撤去済み（ジョブ冒頭コメント参照）。本ステップは
         # 動的ポート算出のみを担う。
         #
-        # イシュー #294 Bugbot 指摘1（Shared port allows false CI passes）対応:
+        # イシュー #294 のレビュー指摘1（Shared port allows false CI passes）対応:
         # コンテナ名は run_id/run_attempt で一意化済みだが、リスニングポートが
         # 固定だと、cancel-in-progress 等でクリーンアップされずに残った過去試行
         # のコンテナが同じポートを握っていた場合、curl がその「別コンテナ」に
@@ -201,7 +201,7 @@ jobs:
         # runner 自身がコンテナ化されていない使い捨て VM のため、DooD
         # （Docker-outside-of-Docker）対応は不要（撤去経緯はジョブ冒頭コメント参照）。
         #
-        # APP_PORT（イシュー #294 Bugbot 指摘1対応）: fandhe-frontend-dist-server の
+        # APP_PORT（イシュー #294 のレビュー指摘1対応）: fandhe-frontend-dist-server の
         # `FANDHE_FRONTEND_BIND_ADDR` 環境変数でリスニングポートを run 単位・rerun 単位の
         # 動的ポートに切り替える。固定ポートのままだと、cancel-in-progress 等で
         # 残置された過去試行のコンテナが同じ 127.0.0.1:PORT を握っていた場合に
@@ -713,7 +713,7 @@ jobs:
 
       - name: Cleanup fandhe-frontend-ci container (always)
         if: always() && steps.changes.outputs.relevant == 'true'
-        # イシュー #294 Bugbot 指摘2（Missing cleanup leaks containers）対応:
+        # イシュー #294 のレビュー指摘2（Missing cleanup leaks containers）対応:
         # "Verify WASM assets are served" ステップ内の `docker rm -f` は
         # 同ステップの成功パス・エラーパス（各 `exit 1` の直前）でのみ実行
         # されており、`cancel-in-progress`（本ワークフロー冒頭の

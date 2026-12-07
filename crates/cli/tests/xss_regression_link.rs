@@ -58,7 +58,7 @@ pub fn escape_html_content(input: &str) -> String {
 /// `test` チェックのみ failed になっていることを保証する基盤であり、
 /// 本テストが落ちる場合は負例側の失敗を環境要因と区別できない。
 ///
-/// Cursor Bugbot（PR #281, review 4727301533）指摘: 本テストは従来
+/// レビュー（PR #281, review 4727301533）指摘: 本テストは従来
 /// `type_check` / `default_escape_check` / `lint` / `test` の 4 チェックの
 /// `passed` のみをアサートし、`fw gate` 全体の終了コード（`gate_result`）を
 /// 見ていなかった。そのため cargo-deny 導入環境で `policy` チェックのみが

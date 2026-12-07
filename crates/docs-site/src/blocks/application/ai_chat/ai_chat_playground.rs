@@ -212,7 +212,7 @@ fn param_slider(spec: SliderSpec) -> Node {
 
 /// 生成設定の switch 1 件（`pricing_seats_split` と同型の構成）。
 ///
-/// `disabled: true` を指定する（Bugbot レビュー指摘）。docs サイトは JS
+/// `disabled: true` を指定する（レビュー指摘）。docs サイトは JS
 /// ハイドレーションを行わないため、`disabled` なしでは hidden checkbox が
 /// native トグル可能なまま残り、クリックで checked state だけが変化して
 /// track/thumb の SSR 時点 `data-state`（本 Demo は変化しない固定表示）と

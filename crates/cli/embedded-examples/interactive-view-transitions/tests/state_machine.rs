@@ -80,7 +80,7 @@ fn render_for_hydration_escapes_script_payload_in_draft_and_items() {
     );
 }
 
-/// `static/embed.html` の回帰テスト（PR #510 Bugbot 指摘、review comment
+/// `static/embed.html` の回帰テスト（PR #510 のレビュー指摘、review comment
 /// 3621300109 "Hydrate mount id collides"）。
 ///
 /// `#interactive-root` を空のまま `hydrate_interactive_demo("interactive-root")`
@@ -132,13 +132,13 @@ fn embed_html_interactive_root_has_hydrate_attrs_to_avoid_csr_fallback_id_collis
             tag_slice.contains(attr),
             "static/embed.html の #interactive-root に {attr} がありません。\
              空のまま hydrate() を呼ぶと CSR フォールバックが AppState::view() を \
-             二重に差し込み id 衝突が再発します（PR #510 Bugbot 指摘の回帰）。\
+             二重に差し込み id 衝突が再発します（PR #510 のレビュー指摘の回帰）。\
              tag_slice was: {tag_slice}"
         );
     }
 }
 
-/// `static/embed.html` の回帰テスト（PR #510 Bugbot 指摘「Hydrate list attrs
+/// `static/embed.html` の回帰テスト（PR #510 のレビュー指摘「Hydrate list attrs
 /// miss separator」、review thread 未解決分）。
 ///
 /// `data-hydrate-items` / `data-hydrate-item-ids` は `codec::decode_list`
@@ -177,7 +177,7 @@ fn embed_html_interactive_root_hydrate_list_attrs_roundtrip_via_codec() {
         vec!["最初の項目".to_string()],
         "data-hydrate-items must decode to the non-empty initial item list \
          (missing leading U+001F Unit Separator makes decode_list return an \
-         empty Vec, PR #510 Bugbot 指摘の回帰). raw value was: {items_value:?}"
+         empty Vec, PR #510 のレビュー指摘の回帰). raw value was: {items_value:?}"
     );
     assert_eq!(
         codec::decode_list(&item_ids_value),

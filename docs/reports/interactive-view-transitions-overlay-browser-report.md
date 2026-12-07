@@ -17,7 +17,7 @@ PR #1200（イシュー #1199）で `examples/interactive-view-transitions/wasm`
 本体のフィクスチャであり、example 側が自前実装するアプリ固有の統合コード
 （`nav_overlays::render_and_sync_nav_menu`/`render_and_sync_menubar`/
 `sync_shared_overlays`/`ensure_shared_overlay` 等、`SHARED_OVERLAY` を
-navigation-menu・menubar 双方で共有する example 固有の設計、#1200 Bugbot
+navigation-menu・menubar 双方で共有する example 固有の設計、#1200 のレビュー
 指摘対応）はカバーしない。本レポートはその統合コードを実 DOM で検証した
 一次記録である。
 

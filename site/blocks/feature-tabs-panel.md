@@ -250,7 +250,7 @@ fn panel_alternating_rows(items: &[PanelData]) -> Vec<Node> {
 /// （`.blocks-feature-tabs-panel-rows`）。選択中セット（`.variant` 直下）と
 /// プレビュー側セット（[`tab_preview`] でラップ）の双方が同じグループ
 /// class を経由することで、行間の間隔（[`LAYOUT_CSS`] の `gap`）が
-/// セット間で食い違わないようにする（Bugbot 指摘の是正: 束ねずに `.row` を
+/// セット間で食い違わないようにする（レビュー指摘の是正: 束ねずに `.row` を
 /// 直接並べると、選択中セットは `.variant` の `gap` + `.row` 自身の
 /// `padding-top` が二重に積み上がる一方、プレビュー側は `.preview` の
 /// `gap` のみで `padding-top` が打ち消されており、同じ見た目であるべき
@@ -299,7 +299,7 @@ fn panel_tab_labels() -> Vec<(&'static str, Vec<Node>)> {
 /// [`LAYOUT_CSS`] 側で見た目を独自に再現する。`data-scope="tabs"`/
 /// `data-part="list"`/`"trigger"` 等 pre-styled-ui の tabs recipe が使う
 /// セレクタとは意図的に一致しない属性構造にする（モジュール doc「CSS
-/// フックの選び方」節、Bugbot 再指摘の是正: recipe とセレクタを共有すると
+/// フックの選び方」節、レビュー再指摘の是正: recipe とセレクタを共有すると
 /// `:hover:not([data-disabled])` 規則が子孫〔形 F の進捗バー等〕を経由して
 /// も当たり続け、`pointer-events: none` による個別の打ち消しでは防ぎ
 /// きれなかった）。`role`/`tabindex`/`<button>` も一切持たないため操作
@@ -348,7 +348,7 @@ fn static_tab_list(
         // 節参照）を経由できず、pre-styled-ui の Enclosed 実装と同じトークン
         // （`--fandhe-color-bg-muted`/`--fandhe-radius-md`/`--fandhe-space-1`/
         // `--fandhe-color-bg`/`--fandhe-shadow-sm`）を [`LAYOUT_CSS`] 側で
-        // 直接再現する（Codex/Bugbot P2 是正: 形 C が下線型のまま変化
+        // 直接再現する（Codex P2 是正: 形 C が下線型のまま変化
         // していなかった不具合）。選択中タブは背景色 + `box-shadow` のみで
         // 表現しているが、Windows 強制配色モード（`forced-colors: active`）
         // は色をシステム色へ強制し `box-shadow` も `none` へ丸めるため、

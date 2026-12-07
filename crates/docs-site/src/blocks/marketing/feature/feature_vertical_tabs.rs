@@ -489,7 +489,7 @@ fn variant_label(label: &'static str) -> Node {
 /// みで構成し、block 固有 class（`blocks-feature-vertical-tabs-tablist`/
 /// `-tab`/`-tab-active`）だけで見た目を独自に定義する（recipe の
 /// `cursor: pointer`/hover 面/フォーカスリング等インタラクティブ向け
-/// スタイルを一切継承しないため操作可能に見えない、Bugbot Medium 是正）。
+/// スタイルを一切継承しないため操作可能に見えない、レビュー指摘（Medium） 是正）。
 /// trigger 自体には `aria-hidden` を付与しない（codex-review P1 是正:
 /// `aria-hidden="true"` を trigger 全体へ付けると、[`FEATURES`] の
 /// `summary`（[`trigger_body`] が描画するタイトル・短い説明）まで支援

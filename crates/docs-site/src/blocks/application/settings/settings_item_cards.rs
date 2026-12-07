@@ -131,7 +131,7 @@ fn item_card(item: &SettingItem) -> Node {
                 // （属性セレクタ 2 個、詳細度 0,2,0）で `display: flex;
                 // flex-direction: column` を既定持ちしており、`class`
                 // 1 個（詳細度 0,1,0）のグリッド化は詳細度で負けて
-                // 適用されない（Bugbot 指摘）。そのため body 直下へ
+                // 適用されない（レビュー指摘）。そのため body 直下へ
                 // 素の `div` を 1 枚はさみ、グリッド化はそちらへ適用する。
                 vec![("class", "blocks-settings-item-cards-row")],
                 vec![

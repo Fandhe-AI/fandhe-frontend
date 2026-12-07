@@ -6122,7 +6122,7 @@ mod tests {
              構成のはず（`new_items` が非空）。0 でなければ意図せず \
              clear 経路へ迂回しており、Remove op 適用ループの \
              find_by_key/remove_child が未検証のまま PASS してしまう \
-             （PR #1392 Bugbot Medium 指摘の再発検知）"
+             （PR #1392 レビュー指摘〔Medium〕の再発検知）"
         );
         assert_eq!(
             dom.calls.first_element_child + dom.calls.next_element_sibling + dom.calls.item_key,

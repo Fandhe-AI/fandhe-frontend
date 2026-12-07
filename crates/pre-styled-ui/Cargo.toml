@@ -105,14 +105,14 @@ name = "fandhe-frontend-pre-styled-ui"
 # 双方の実体変更を統合するため同一版数への偶発的衝突を避けて 0.53.2 へ
 # さらにパッチバンプする（0.x の破壊的変更ではない意匠調整の重複、
 # `docs/ci/style-refresh-version-bump-operation.md` §3.4a）。
-# イシュー #1438 codex-review P1 / Cursor Bugbot 指摘の是正: `list::css()`
+# イシュー #1438 codex-review P1 指摘の是正: `list::css()`
 # が Plain variant の item 整列に使うセレクタが root にしか付与されない
 # variant クラスを item 自身に要求しており、実際には一致せず整列規則が
 # 適用されなかった不具合を修正した（root を祖先条件とする子孫セレクタへ
 # 変更）。Rust API シグネチャ・data-* 属性は不変で CSS 出力のみの是正の
 # ため 0.53.3 へパッチバンプする
 # （`docs/ci/style-refresh-version-bump-operation.md` §3.4a）。
-# イシュー #1438 codex-review P1 再指摘・Cursor Bugbot（Medium/Low）指摘の
+# イシュー #1438 codex-review P1 再指摘の
 # 追加是正: 前項の子孫セレクタ化だけでは `display: inline-flex` が item を
 # インラインレベルのボックス化してしまい、複数の短い item が縦積みされず
 # 同じ行に横並びしてしまう不具合が残っていたため `display: flex`
@@ -134,7 +134,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 追加）を統合するため同一版数への偶発的衝突を避けて 0.53.5 へさらに
 # パッチバンプする（0.x の破壊的変更ではない意匠調整・rustdoc 追加の
 # 重複、`docs/ci/style-refresh-version-bump-operation.md` §3.4a）。
-# イシュー #1438 PR #1724 Cursor Bugbot（Medium）再指摘の是正:
+# イシュー #1438 PR #1724 レビュー（Medium）再指摘の是正:
 # `list::css()` の Plain variant item 規則が `flex-wrap: wrap` を無条件に
 # 付与していたため、ネストリストを持たない通常の item（indicator + 長い
 # テキスト）でも折り返し時にテキストが indicator と別の flex line へ
@@ -143,7 +143,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # Rust API シグネチャ・data-* 属性は不変で CSS 出力のみの是正のため
 # 0.53.6 へパッチバンプする
 # （`docs/ci/style-refresh-version-bump-operation.md` §3.4a）。
-# base 取り込み（イシュー #1442）: main 側は #1438 の list Bugbot 是正を経て
+# base 取り込み（イシュー #1442）: main 側は #1438 の list レビュー指摘是正を経て
 # 独立に 0.53.6 へ到達していたが、本ブランチは #1442 の enum variant / pub
 # フィールド追加によりマイナーバンプ済みの 0.54.0（> 0.53.6）へ到達している
 # ため、偶発的な同一版数衝突ではなく単純な採用としてそのまま 0.54.0 を維持する。
@@ -211,7 +211,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # バンプは行わず 0.55.0 をそのまま維持する
 # （0.x の破壊的変更はマイナーバンプの規約、
 # `docs/ci/style-refresh-version-bump-operation.md` §3.4a）。
-# PR #1731 レビュー指摘の是正（イシュー #1449、Cursor Bugbot Medium）:
+# PR #1731 レビュー指摘の是正（イシュー #1449、Medium）:
 # icon-only + `loading: true` のとき `assemble` が呼び出し側アイコンを
 # Spinner の隣へ追加していたため、`gap` を挟んだ 2 個の子要素で内容量が
 # 増え、icon-only の正方形（`padding: 0` + `aspect-ratio: 1 / 1`、内容量
@@ -233,7 +233,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 週表示是正）: `calendar::stylesheet()` の CSS 出力をさらに変更する実体
 # 変更のため、独立パッチバンプ運用（§3.4a）に従い 0.55.1 → 0.55.2 とする。
 # なお base 取り込み時点（イシュー #1449 / PR #1731）で、本ブランチは
-# button.rs（PR #1731 の Cursor Bugbot 指摘是正）、main 側は #1451
+# button.rs（PR #1731 のレビュー指摘是正）、main 側は #1451
 # （calendar.rs、月グリッド・日セルの状態表現是正）によりそれぞれ独立に
 # 0.55.1 へパッチバンプ済みだった（偶発的な同一版数衝突、対象ファイルは
 # 異なる）。本コミットはさらに calendar.rs の実体変更（#1452）を重ねる
@@ -247,7 +247,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 0.55.3 とする
 # （`docs/ci/style-refresh-version-bump-operation.md` §3.1/§3.4a/§5）。
 # base 取り込み（イシュー #1449 / PR #1731）: 本ブランチは PR #1731 の
-# Cursor Bugbot 指摘是正（button.rs、icon-only + loading の子ノード構成
+# レビュー指摘是正（button.rs、icon-only + loading の子ノード構成
 # 是正）により独立に 0.55.1 へパッチバンプ済みで、main 側も #1451
 # （calendar.rs、月グリッド・日セルの状態表現是正）により独立に 0.55.1 へ
 # パッチバンプ済みだった（偶発的な同一版数衝突。対象ファイルは button.rs
@@ -280,13 +280,13 @@ name = "fandhe-frontend-pre-styled-ui"
 # フォーカスリング/hover/transition の canonical 化）で checkbox_card.rs
 # の recipe を実体変更するため、0.55.4 → 0.55.5 へパッチバンプする
 # （Rust API は不変、CSS 出力のみの意匠調整）。
-# PR #1734 Cursor Bugbot 指摘是正（イシュー #1454）: checkbox.rs の
+# PR #1734 のレビュー指摘是正（イシュー #1454）: checkbox.rs の
 # hover_bg_solid_with_fallback() フォールバック連鎖を修正する実体変更の
 # ため、base 取り込み後の現在値 0.55.4 から独立にパッチを 1 つ進めて
 # 0.55.5 とする（`docs/ci/style-refresh-version-bump-operation.md` §3.1/§3.3）。
 # base 取り込み（イシュー #1457）: 本ブランチが取り込む main 側は checkbox-card
 # のスタイル調整 1/2（#1457、checkbox_card.rs の root 状態表現・フォーカス
-# リング是正、PR #1736）と PR #1734 Cursor Bugbot 指摘是正（checkbox.rs の
+# リング是正、PR #1736）と PR #1734 のレビュー指摘是正（checkbox.rs の
 # hover_bg_solid_with_fallback() 修正）を経て独立に 0.55.5 へパッチバンプ
 # 済みだった。本ブランチ（#1458、checkbox-card のスタイル調整 2/2、内部
 # レイアウト）は checkbox_card.rs の recipe をさらに実体変更するため、base
@@ -378,7 +378,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 「Rust API シグネチャが不変で意匠調整のみに留まる変更は patch、契約破壊は
 # minor」および `.claude/rules/coding-rust.md` の「0.x の破壊的変更は
 # マイナーバンプ」に従い、patch ではなくマイナーバンプとして 0.56.4 から
-# 0.57.0 とする（codex-review / Bugbot 指摘対応、イシュー #1468）。
+# 0.57.0 とする（codex-review 指摘対応、イシュー #1468）。
 #
 # date-input のスタイル調整（イシュー #1469）: `recipe::SlotRecipe` の
 # 意匠調整（focus ring の box-shadow → outline canonical 化・hover/
@@ -486,7 +486,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # そのまま採用しない規約）。
 # PR #1764 レビュー是正: `input` パートの `data-disabled` から `opacity`
 # を除去し `cursor: not-allowed` のみへ縮小（`root` と重ねた opacity の
-# 掛け算で約 25% まで減光する不整合を解消、Cursor Bugbot 指摘）。CSS
+# 掛け算で約 25% まで減光する不整合を解消、レビュー指摘）。CSS
 # セレクタの宣言内容変更のみで既存 CSS 変数名・Rust API シグネチャの変更は
 # ないため、patch バンプとして 0.57.16 から 0.57.17 とする
 # （`docs/ci/style-refresh-version-bump-operation.md` §3.1/§3.3）。
@@ -514,7 +514,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 取り込むが、本ブランチ側は既に 0.57.18 へ到達済みで main の 0.57.17 と
 # 数値が交差しない（0.57.18 > 0.57.17）ため、追加の patch バンプは不要と
 # 判断し 0.57.18 のまま維持した。
-# PR #1764 codex-review P1・Cursor Bugbot 指摘（イシュー #1485）の是正で
+# PR #1764 codex-review P1 指摘（イシュー #1485）の是正で
 # number_input.rs の実体を再度変更したため 0.57.19 へ追加 patch バンプする。
 # イシュー #1489: pin-input のスタイル調整（canonical focus ring / motion
 # トークン / disabled ヘルパ化 / hover 追加・角丸トークン化・size 段階の
@@ -523,7 +523,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 同型で patch バンプとして 0.57.17 から 0.57.18 とする
 # （`docs/ci/style-refresh-version-bump-operation.md` §3.1/§3.3）。
 # マージ統合（イシュー #1485/#1489 系、本マージ分）: 本ブランチ側（PR #1764
-# codex-review P1・Cursor Bugbot 指摘是正、0.57.13 から 0.57.19 へ独自に
+# codex-review P1 指摘是正、0.57.13 から 0.57.19 へ独自に
 # バンプ）と main 側（#1489 pin-input のスタイル調整、0.57.13 から
 # 0.57.18 へ独自にバンプ）は独立に別パートへ実体変更を加えたまま偶発的に
 # 版数が近接していたため、双方の実体変更を統合した結果としてさらに
@@ -720,8 +720,8 @@ name = "fandhe-frontend-pre-styled-ui"
 # イシュー #1517（breadcrumb のスタイルを参考サイト基準へ調整、PR #1791）は
 # 直前の #1516（action-bar）で使用済みの 0.58.4 のまま実体変更（`link` slot の
 # hover/フォーカスリング/transition の canonical ヘルパ追加・`list`/`item` の
-# `gap` トークン化）が版数に未反映だったため（codex-review P1 指摘・Cursor
-# Bugbot 指摘、PR #1791）、0.58.5 へさらに patch バンプする。既存セレクタ・
+# `gap` トークン化）が版数に未反映だったため（codex-review P1
+# 指摘、PR #1791）、0.58.5 へさらに patch バンプする。既存セレクタ・
 # 公開 Rust API シグネチャの削除/改名を伴わないため引き続き patch 相当。
 # イシュー #1519（clipboard のスタイルを参考サイト基準へ調整）は `trigger`
 # slot の hover/フォーカスリング/transition の canonical ヘルパ追加・
@@ -746,7 +746,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # ままでは clipboard.rs の CSS 実体変更（`trigger` の hover/フォーカスリング/
 # transition canonical 化・`label`/`trigger` のタイポグラフィ・`input`/
 # `value-text` の `font-family` トークン化・`input` 背景変更）に対する patch
-# バンプが相殺されてしまう（codex-review P1 指摘・Cursor Bugbot 指摘、
+# バンプが相殺されてしまう（codex-review P1 指摘、
 # PR #1793）。base 側で未使用の 0.58.7 へさらに patch バンプする。既存
 # セレクタ・公開 Rust API シグネチャの削除/改名を伴わないため引き続き
 # patch 相当。
@@ -809,12 +809,12 @@ name = "fandhe-frontend-pre-styled-ui"
 # イシュー #1702（menubar の外枠パート root/trigger のスタイル調整、親
 # #1528 の 2h 分割 1 本目）も同型の patch バンプ: recipe() への宣言追加・
 # トークン化のみで Rust API シグネチャ不変・既存セレクタ削除なし。
-# PR #1803 Bugbot 指摘対応（open な trigger への hover が accent-subtle
+# PR #1803 のレビュー指摘対応（open な trigger への hover が accent-subtle
 # 背景を洗い流す回帰の修正）は `StateCondition`（公開・exhaustive enum）へ
 # `HoverExceptAttrEq` variant を追加する。既存 variant を網羅的に match
 # している利用者コードを non-exhaustive にする観測可能な破壊的変更のため、
 # 0.x の破壊的変更はマイナーバンプとする規約（.claude/rules/coding-rust.md）
-# に従い minor バンプする（codex-review P1 指摘・Bugbot 指摘、PR #1803）。
+# に従い minor バンプする（codex-review P1 指摘、PR #1803）。
 # イシュー #1703（menubar の内部パート positioner 等のスタイル調整と状態
 # 遷移、親 #1528 の 2h 分割 2 本目）も同型の patch バンプ: recipe() への
 # 宣言追加・トークン化・既存 `StateCondition` variant（`HoverExceptAttr`/
@@ -827,7 +827,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # Rust API シグネチャ不変・既存 4 セレクタ（heading/list/link/
 # link[aria-current="page"]）削除なし・CSS 宣言のみの意匠調整のため
 # patch バンプする。
-# イシュー #1529（PR #1805 codex-review(P1)/Bugbot(Medium) 指摘「Hover
+# イシュー #1529（PR #1805 codex-review(P1) 指摘「Hover
 # washes out current page」是正）: `link` の hover を素の
 # `StateCondition::Hover` から既存 variant `StateCondition::HoverExcept`
 # （#1463 で追加済み、新規 variant 追加なし）へ差し替え、hover セレクタへ
@@ -1120,7 +1120,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # minor バンプが patch バンプを包含するため、0.75.1 への追随バンプは
 # 不要）。
 #
-# PR #1844 codex-review/Bugbot 是正（複数 tbody/tfoot の罫線不整合修正、
+# PR #1844 codex-review 是正（複数 tbody/tfoot の罫線不整合修正、
 # `table.rs` rustdoc 参照）: 公開 API・CSS 出力のセレクタ集合は不変
 # （既存バグの是正のみ）で、0.76.0 は crates.io 未公開のためこの修正は
 # 追加のバンプを要さずそのまま 0.76.0 に含める。
@@ -1179,7 +1179,7 @@ name = "fandhe-frontend-pre-styled-ui"
 #
 # イシュー #1580: link-overlay のスタイルを参考サイト基準（chakra-ui）へ
 # 調整。`overlay` base への `border-radius: inherit` / `cursor: pointer`
-# 追加、`root` base への `border-radius: inherit` 追加（Bugbot 指摘の
+# 追加、`root` base への `border-radius: inherit` 追加（レビュー指摘の
 # 是正、フォーカスリングを 2 段の `inherit` 連鎖で角丸祖先へ追従させる）、
 # `StateCondition::FocusVisible` 状態規則（`focus_ring_declarations`）の
 # 追加という CSS 出力の純追加（既存宣言は不変）のため
@@ -1320,7 +1320,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # `overflow-wrap: normal` 宣言の追加という CSS 出力変更のみで、Rust API
 # シグネチャ・セレクタは不変のため patch バンプとし、main の現在値
 # 0.79.0 の patch を +1 した 0.79.1 へバンプした。
-# PR #1862 codex-review P1 / Bugbot 指摘: 本ブランチの 0.79.1 バンプは
+# PR #1862 codex-review P1 指摘: 本ブランチの 0.79.1 バンプは
 # base（main、#1858 スクロールエリアのスタイル調整）が独立に到達していた
 # 0.79.1 と偶然一致し、マージ後も skip_nav.rs / visually_hidden.rs の CSS
 # 出力変更を新リリースとして識別できない状態のまま残っていた。
@@ -1432,7 +1432,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # （このバンプ履歴コメント末尾の中間値。実際の version フィールドは末尾の 0.79.14 のみ）
 # version = "0.79.13"
 # 再マージ（PR #1873, main 取り込み。イシュー #1590 レビュー是正対応）:
-# 本ブランチは codex P2/Bugbot 指摘の是正（rustdoc 訂正 + root の
+# 本ブランチは codex P2 指摘の是正（rustdoc 訂正 + root の
 # overflow: visible 追加、CSS 出力の実体変更）で独立に 0.79.13 へ到達して
 # いたが、main は #1865（bar-segment のスタイル調整）を経て独立に同じ
 # 0.79.13 へ到達していた。両者は別々の観測可能な CSS 出力変更を含むため、
@@ -1746,8 +1746,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # codex-review 指摘（PR #1915, イシュー #1642）の是正で headless-ui を
 # 0.53.2 → 0.54.0 へマイナーバンプしたため、依存先 version 要求追随のみで
 # patch バンプで 0.105.3 とする（本クレート自体の実体変更なし）。
-# codex-review 再指摘（PR #1915, イシュー #1642。Cursor Bugbot も同一問題を
-# 指摘）: `crates/pre-styled-ui/src/popover.rs` は headless-ui の
+# codex-review 再指摘（PR #1915, イシュー #1642）: `crates/pre-styled-ui/src/popover.rs` は headless-ui の
 # `popover::*` を glob 再公開しており、headless-ui 0.54.0 の破壊的変更
 # （`drop_tabindex_attr` による `tabindex="0"` 明示指定の `-1` への強制
 # 上書き）は pre-styled-ui 経由の利用者（styled `content` へ
@@ -1840,7 +1839,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 0.57.0（base 再取り込みで解決した最終版、`crates/headless-ui/Cargo.toml`
 # 参照）へ追随させつつ、両者の破壊的変更の和集合としてさらにマイナー
 # バンプで 0.109.0 とする。
-# PR #1926 レビュー是正（Cursor Bugbot 指摘、イシュー #1682）: 本ブランチは
+# PR #1926 レビュー是正（レビュー指摘、イシュー #1682）: 本ブランチは
 # `collapsible` モジュール新設（上記 #1682 コメント）で 0.108.0 → 0.109.0 へ
 # 独立にマイナーバンプ済みであり、上記 base 再取り込み（#1652）で main も
 # 独立に到達した 0.109.0 と同一版数へ偶発的に衝突していた（マージコミット
@@ -1855,7 +1854,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 0.57.0 依存 + `collapsible` 新設を統合した 0.110.0 に到達済みのため、
 # main のこの追随分は本ブランチの 0.110.0 に対する patch 差分（依存先を
 # 0.57.1 へ追随するのみで、他に実体変更なし）として吸収し 0.110.1 とする。
-# PR #1925 codex-review 指摘 是正（2 回目・P1 2 件 + Cursor Bugbot 指摘）:
+# PR #1925 codex-review 指摘 是正（2 回目・P1 2 件）:
 # 縦方向 `item-group[data-orientation="vertical"]` へ確定した高さ
 # （`--fandhe-carousel-height` トークン、既定 20rem）と `overflow: hidden`
 # を追加し、`item` の `flex: 0 0 100%` が正しく解決するよう是正した
@@ -1946,7 +1945,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # PR #1925 codex-review 指摘 是正（2 回目、0.111.0 到達）を経ていたが、
 # 本マージで両者の実体変更を統合するため、main の到達点（0.115.0）を
 # 土台に据える。
-# PR #1925 codex-review 指摘 是正（4 回目・P1 1 件 + Cursor Bugbot 指摘）:
+# PR #1925 codex-review 指摘 是正（4 回目・P1 1 件）:
 # `item` base へ `min-width: 0` を、縦方向
 # `item[data-orientation="vertical"]` へ `min-height: 0` と
 # `overflow: hidden` を追加し、内容が表示領域より大きい場合でも
@@ -2090,7 +2089,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # #2030（0.123.1）と同一到達値で衝突したため semver-same-version-is-conflict
 # の運用に倣い main の到達値からさらに +1 して 0.124.0 とする（下記の
 # error_text タグ変更追随バンプと統合）。
-# PR #2147 codex-review/Cursor Bugbot 指摘の是正（イシュー #2014）: 依存先
+# PR #2147 codex-review 指摘の是正（イシュー #2014）: 依存先
 # `fandhe-frontend-headless-ui` の `error_text` 出力タグを `span` から
 # `div` へ変更（0.65.0 → 0.66.0、破壊的変更）したことへの追随、および
 # `error-text > ul` の `display: flex` と `list-style: disc` 併用による
@@ -2305,7 +2304,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # `docs/ci/style-refresh-version-bump-operation.md` §5 の手順（同一版数
 # への偶発的衝突をそのまま採用しない）に倣い、main の到達値 0.131.0 から
 # 並行 PR #2167（0.132.0 予定）分も見込んでさらに +1 し 0.133.0 とする。
-# 再度の base 再取り込み（PR #2177 codex-review/Bugbot 修正ラウンド,
+# 再度の base 再取り込み（PR #2177 codex-review 修正ラウンド,
 # 2026-09-08）: main が並行して toast の shadcn/ui 突合（イシュー #2040、
 # rustdoc のみの記録追記で patch バンプ）を 0.131.1 として取り込んだが、
 # 本ブランチの到達値 0.133.0 は既にそれより大きいため追加のバンプは不要
@@ -2678,7 +2677,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # （`sidebar` モジュール新設・`DEFAULT_COLORS` への `sidebar-*` 7
 # ロール追加と `LineChartProps` 等の line-chart 突合フィールド純追加）
 # を統合した結果として 0.158.0 へさらにマイナーバンプする。
-# イシュー #2073 PR #2245 レビュー（Cursor Bugbot 指摘「Inset collapse
+# イシュー #2073 PR #2245 レビュー（指摘「Inset collapse
 # doubles panel gap」）対応: `variant="inset"` + `collapsible="icon"` の
 # 折りたたみ時に `inset` パネル側へ margin を復元していた規則を削除し、
 # `root` 自身が既に保持し続ける margin と二重加算されないよう修正した
@@ -2744,7 +2743,7 @@ name = "fandhe-frontend-pre-styled-ui"
 #
 # その後の origin/main 側の独立した進展（#2129 の `charts` hit-area・
 # data-index/data-series・SSR ツールチップ DOM 追加、実体変更に伴うマイナー
-# バンプ・PR #2261 の codex-review / Bugbot 指摘修正コミットに伴う再取り込み）
+# バンプ・PR #2261 の codex-review 指摘修正コミットに伴う再取り込み）
 # でも main は独立に 0.164.0 へ到達していた。本ブランチの `select` 変更
 # （イシュー #2186）と main の `charts` 変更は互いに異なる実体変更であり
 # ながら偶発的に同じ 0.164.0 を指す状態のため、`semver-same-version-is-
@@ -3197,7 +3196,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 本ブランチの変更は公開 API の純追加でありマイナーバンプ相当のため、
 # origin/main の到達値 0.180.2 を上回るよう 0.181.0 へマイナーバンプ
 # する。
-# Bugbot 指摘の是正（PR #2317、イシュー #2204）: 直前の統合判断は誤りだった。
+# レビュー指摘の是正（PR #2317、イシュー #2204）: 直前の統合判断は誤りだった。
 # origin/main の到達値 0.181.1（イシュー #2123 系）は `native_select::css()` の
 # option/optgroup system color 追記（本イシュー #2204 の実体変更）を含んでおらず、
 # 「既に統合済みだから追加バンプ不要」という直前の判断は事実誤認だった。本ブランチ
@@ -3276,8 +3275,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 純追加（既存パーツは `list` の 1 宣言のみ）のため patch バンプとし、
 # 0.183.3 を +1 した 0.183.4 とする。
 #
-# イシュー #2211 PR #2342 レビュー指摘是正（codex-review P1 / Cursor
-# Bugbot）: `indicator` の `base` に `box-sizing: border-box` を追加した。
+# イシュー #2211 PR #2342 レビュー指摘是正（codex-review P1）: `indicator` の `base` に `box-sizing: border-box` を追加した。
 # wasm-full 側が `getBoundingClientRect()` で実測するのはボーダーボックス
 # 寸法だが、`indicator` は既定の `content-box` のままで自身の
 # `border-bottom`（垂直時は `border-inline-end`）2px が実測寸法へ加算
@@ -3548,7 +3546,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # "vertical"]`）へ複製数から独立した固定 `height`（`--fandhe-marquee-
 # height` custom property + 既定 200px）を追加した。既存公開 API・golden
 # テストは不変の実装修正（CSS 追記のみ）のため patch バンプする。
-# Cursor Bugbot 指摘対応（同 PR）: reduced-motion 環境で静止 content が
+# レビュー指摘対応（同 PR）: reduced-motion 環境で静止 content が
 # 固定 height + `overflow: hidden` により切り落とされるため、`@media
 # (prefers-reduced-motion: reduce)` の縦方向 root 上書きへ `height: auto`
 # を追記した（CSS 追記のみ、0.212.1 に含める）。
@@ -3661,7 +3659,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 追加として minor バンプする。
 #
 # イシュー #3126 レビュー対応: PR #3564 のレビュー指摘（codex: 狭い幅で
-# Bar の末尾リンクがクリップされ操作不能になり得る / Cursor Bugbot:
+# Bar の末尾リンクがクリップされ操作不能になり得る / レビュー:
 # 区切り線の物理プロパティ `border-right` が `direction: rtl` で位置ずれ
 # する）を受け、`link` の区切り線を論理プロパティ（`border-inline-end`）
 # へ是正し、`min-width`/`overflow`/`text-overflow`/`white-space` の
@@ -3725,7 +3723,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 0.223.0 とする（`.claude/rules/coding-rust.md` #638 条項の同衝突運用）。
 #
 # イシュー #3126 レビュー対応: PR #3564 のレビュー指摘（codex: 狭い幅で
-# Bar の末尾リンクがクリップされ操作不能になり得る / Cursor Bugbot:
+# Bar の末尾リンクがクリップされ操作不能になり得る / レビュー:
 # 区切り線の物理プロパティ `border-right` が `direction: rtl` で位置ずれ
 # する）を受け、`link` の区切り線を論理プロパティ（`border-inline-end`）
 # へ是正し、`min-width`/`overflow`/`text-overflow`/`white-space` の
@@ -3924,13 +3922,13 @@ name = "fandhe-frontend-pre-styled-ui"
 # margin 間隔表現・既存出力バイトは不変で、golden CSS 末尾への純追加
 # （非破壊的な追加）のため patch バンプする。
 #
-# PR #3568 レビュー指摘是正（codex P2・Bugbot、イシュー #3132）: 上記の
+# PR #3568 レビュー指摘是正（codex P2、イシュー #3132）: 上記の
 # `> *` が `badge`（予定チップ）の `inline-flex` も `display: block` へ
 # 上書きし、セル幅いっぱいに広がっていた（codex P2）。`day-trigger` 限定の
 # 子孫セレクタへ絞り、`badge` 等ほかの子の display には触れないよう修正。
 # あわせて Large root variant に `width: 100%`/`box-sizing: border-box` を
 # 追加し、flex/grid の子として配置されても内容幅へ縮まず親幅いっぱいに
-# 広がるよう修正した（Bugbot「Large calendar misses full width」。観測可能
+# 広がるよう修正した（レビュー指摘「Large calendar misses full width」。観測可能
 # な CSS 出力の変更のため minor バンプ、version はそのまま 0.230.0 を維持
 # ＝未公開のため同一反復として扱う）。
 #
@@ -4163,7 +4161,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # （偶発的衝突）ため、そのまま採用せずさらに +1 して 0.236.0 とする
 # （`.claude/rules/coding-rust.md` #638 条項の同衝突運用）。
 #
-# PR #3569 レビュー対応（イシュー #3135、codex / Cursor Bugbot）: attached
+# PR #3569 レビュー対応（イシュー #3135、codex）: attached
 # 内側 root の接続辺の判定を「隣接兄弟も `data-attached`」から「隣接兄弟が
 # 間隔を保つ通常の内側 root でない」へ変更し、通常の子（入力欄・ボタン）
 # とも連結するようにした。既存 golden ブロックの出力バイトが変わる観測
@@ -4209,7 +4207,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # 独立に同一版数 0.239.0 へ到達していた（偶発的衝突）ため、そのまま採用せず
 # さらに +1 して 0.240.0 とする（`.claude/rules/coding-rust.md` #638 条項の同衝突運用）。
 #
-# PR #3582（イシュー #3143）codex-review P2 再指摘・Cursor Bugbot 指摘対応:
+# PR #3582（イシュー #3143）codex-review P2 再指摘 指摘対応:
 # `footer` の呼び出し側が渡すヒント `span` が `display: inline` のままで
 # `kbd` と説明文が別行に分かれ得る問題と、長いヒントが `root` の
 # `overflow: hidden` で切れる問題に対し、`stylesheet()` へ 2 つの raw CSS

@@ -13,7 +13,7 @@
          動的リスト状態機械）をマウントする。中身は `cargo run` が書き出す
          `dist/index.html` の同要素（`data-hydrate-*` 属性付き SSR 出力）を
          整形して転記した「初期状態がすでに描画済みの」マークアップであり、
-         意図的に空にしていない（Bugbot 指摘 #510 review comment
+         意図的に空にしていない（レビュー指摘 #510 review comment
          3621300109）。空のまま `hydrate_interactive_demo()` を呼ぶと `data-hydrate-*`
          属性が存在せず状態復元 (`restore_state`) が失敗し、CSR フォール
          バック（`dom::mount_initial`）が `AppState::view()`（自身も
@@ -95,7 +95,7 @@
       属性セレクタはどちらも「交差時のみ」一致するため、基底の
       opacity/transition は常時一致する data-testid セレクタへ置き、
       非交差時の上書き（フェード状態）のみ属性セレクタへ委ねる
-      （codex-review P1 / Bugbot 指摘、PR #2575 是正）。
+      （codex-review P1 指摘、PR #2575 是正）。
     */
     #motion-demo-root [data-testid="in-view-card"] { opacity: 1; transition: opacity 0.4s ease; }
     #motion-demo-root [data-testid="in-view-card"]:not([data-in-view]) { opacity: 0.35; }

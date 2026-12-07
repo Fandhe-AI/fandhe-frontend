@@ -418,7 +418,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.30.0 | `drag-gesture` feature（イシュー #2535。本 PR（#2535）と main（#2534）が独立に 0.28.0 から 0.29.0 へ同一版数バンプしており衝突。`.claude/rules/coding-rust.md` #638 条項の「同一版数も衝突として +1」運用に従い、さらに +1 して 0.30.0 とした） |
 | 0.31.0 | `hold-to-confirm`/`add-to-basket` feature（イシュー #2538。本 PR（#2535 到達の 0.30.0）と main（#2538 到達の 0.30.0）が独立に同一版数へバンプしており衝突。#638 条項に従いさらに +1 して 0.31.0 とする） |
 | 0.32.0 | feature 追加なし。イシュー #2518 の layout FLIP 視覚矩形ベース再設計に伴う `fandhe-frontend-animation` 依存 version 要求の更新（`layout-animation` feature 自体は #2518 で既に導入済み）。本 PR（#2518、`layout-animation` feature 追加で 0.30.0 → 0.31.0 へ到達）と main（#2538 到達の 0.31.0）が独立に同一版数へバンプしており衝突。#638 条項に従いさらに +1 して 0.32.0 とする（origin/main 側では `svg-path` feature〔イシュー #2519〕が同じ 0.32.0 へ独立到達しており、以降の各コミットは同一版数として記載する） |
-| 0.32.1 | main（PR #2572）: magnetic の中心計算を transform 込みの矩形から静止位置基準へ是正（イシュー #2550、Bugbot 指摘。公開 API は変更しないため patch バンプ） |
+| 0.32.1 | main（PR #2572）: magnetic の中心計算を transform 込みの矩形から静止位置基準へ是正（イシュー #2550、レビュー指摘。公開 API は変更しないため patch バンプ） |
 | 0.32.2 | main（PR #2572）: magnetic の中心計算を transition 中も決定的にする再是正（イシュー #2550、codex-review P1 指摘。公開 API は変更しないため patch バンプ） |
 | 0.33.0 | `svg-path` feature（イシュー #2519、origin/main）。origin/main 側は独立に 0.31.0 から 0.32.0 へ到達しており、本 PR（#2518、codex-review 第 6 ラウンド是正）の上記 0.32.0 と同一版数へ再度衝突した。#638 条項に従いさらに +1 して 0.33.0 とする。base main 取り込み時（PR #2572、magnetic feature・0.32.2 到達）、本 PR 側の到達値 0.33.0 が main の到達値 0.32.2 を上回るため、そのまま維持する（さらなる衝突バンプ不要） |
 | （merge） | base main 再取り込み時（イシュー #2518 codex-review 追加ラウンド是正、`view-transition-preset` feature 追加）: main 側はさらにイシュー #2516（`view-transition-preset` feature）で 0.32.2 → 0.32.3 へ独立にバンプしていた。本 PR 側の到達値 0.33.0 は main の到達値 0.32.3 をすでに上回っており同一版数の衝突には該当しないため、本 PR の到達値 0.33.0 をそのまま維持する（さらなる衝突バンプ不要） |

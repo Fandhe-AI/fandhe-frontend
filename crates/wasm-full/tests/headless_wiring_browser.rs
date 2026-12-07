@@ -628,7 +628,7 @@ fn nested_select_inside_dialog_click_does_not_cross_dispatch_to_outer_dialog() {
         !dialog_component.borrow().is_open(),
         "内側 Select の trigger クリックが bubble して外側 Dialog の \
          共有語彙（toggle）へ誤ってクロスディスパッチされてはならない \
-         （イシュー #580 PR #611 Bugbot 指摘の回帰）"
+         （イシュー #580 PR #611 のレビュー指摘の回帰）"
     );
 }
 
@@ -1249,7 +1249,7 @@ fn submenu_trigger_item_click_toggles_child_menu_and_does_not_cross_dispatch_to_
         child_component.borrow().is_open(),
         "trigger-item への実クリックは子 Menu インスタンス自身を開くこと \
          （修正前は menu/trigger-item のマッピング行欠落により no-op だった、\
-         イシュー #662 PR #674 Bugbot 指摘の回帰）"
+         イシュー #662 PR #674 のレビュー指摘の回帰）"
     );
     assert!(
         !parent_component.borrow().is_open(),
@@ -1263,7 +1263,7 @@ fn submenu_trigger_item_click_toggles_child_menu_and_does_not_cross_dispatch_to_
         child_component.borrow().is_open(),
         "content 配下の子アイテムクリックが親（同一子インスタンスの）\
          trigger-item の toggle として誤って解決され、開いたサブメニューが \
-         意図せず閉じてはならない（イシュー #662 PR #674 Bugbot 指摘の回帰、\
+         意図せず閉じてはならない（イシュー #662 PR #674 のレビュー指摘の回帰、\
          action_from_parts の content 境界修正を検証する）"
     );
     assert!(

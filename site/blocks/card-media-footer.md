@@ -135,7 +135,7 @@ fn author_footer(author_index: usize, date: &str) -> Node {
 /// 下端のメンバー群行（`avatar::group` に 3 名 + 「+2」fallback）。
 /// `avatar::group` へ包むだけでは重なり表示にならず、各 `avatar::root` へ
 /// 個別に `stacked: true` を渡す必要がある（`AvatarProps::default()` は
-/// `stacked: false`、Bugbot 指摘・レビュー是正）。
+/// `stacked: false`、レビュー是正）。
 fn members_footer() -> Node {
     let stacked_props = AvatarProps {
         stacked: true,
@@ -199,7 +199,7 @@ fn members_footer() -> Node {
 /// 側）。[`LAYOUT_CSS`] の無効化スタイルは trigger 自身を id セレクタで
 /// 狙う必要があるため、`content` の id（`blocks-card-media-footer-menu`）
 /// とは別の一意な `id` を trigger 自身へ明示付与する（同一 id を 2 要素へ
-/// 付けると HTML 上不正なため使い回さない。Bugbot 指摘 Medium 是正）。
+/// 付けると HTML 上不正なため使い回さない。レビュー指摘（Medium） 是正）。
 const TRIGGER_ID: &str = "blocks-card-media-footer-menu-trigger";
 
 fn media_actions() -> Node {

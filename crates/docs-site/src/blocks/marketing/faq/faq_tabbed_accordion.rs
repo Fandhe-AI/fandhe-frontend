@@ -301,7 +301,7 @@ fn category_accordion(category: &str, faqs: &[(&str, &str); 3]) -> Node {
 /// `TextVariant::Muted` 相当）を保ったまま見出しツリーへ載せる。
 fn category_caption(text_content: String) -> Node {
     // `heading()` は呼び出し側 `class` を `drop_class_attr` で除去するため
-    // （PR #3268 レビュー是正、Codex P2 + Bugbot Medium）、ミュート色付与用の
+    // （PR #3268 レビュー是正、Codex P2）、ミュート色付与用の
     // class は `heading()` へ直接渡さず、包む `div` へ付けて子孫セレクタで
     // 適用する（`LAYOUT_CSS` の `.blocks-faq-tabbed-accordion-caption`
     // セレクタ参照）。`heading()` 自体は色を明示しないため継承で反映される。
@@ -333,7 +333,7 @@ fn category_preview(label: &str, category: &str, faqs: &[(&str, &str); 3]) -> No
 }
 
 /// 先頭（選択中）カテゴリのキャプション付き accordion（PR #3268 レビュー
-/// 是正 2 件目・3 件目、Codex P1 + Bugbot Medium）。[`static_tab_list`] の
+/// 是正 2 件目・3 件目、Codex P1）。[`static_tab_list`] の
 /// ラベルは `aria-hidden` で装飾扱いにしているため、先頭カテゴリの本文を
 /// [`category_accordion`] のみで描画すると「料金・契約」の名称がどこにも
 /// 支援技術から読める形で存在しなくなる（後続 2 カテゴリは

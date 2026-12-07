@@ -179,7 +179,7 @@ headless-ui は不変（`hidden` 契約を維持）。pre-styled-ui の `content
   #2191 が記録する「縮んだ場合に前回値が残る」限界（§5.1）はブラウザ
   対応状況によらず不変。
 - **`@supports not (...)` fallback が `[hidden]` state 規則の詳細度に
-  負ける表示回帰の是正（Cursor Bugbot medium severity 指摘、PR #2289
+  負ける表示回帰の是正（レビューの medium severity 指摘、PR #2289
   マージ後の追加是正）**: 上記 fallback は当初、無条件 base セレクタ
   （詳細度 (0,2,0)）へのみ `transition: none` を登録していた。しかし
   `[hidden]` state 規則自身（`content_height_closed_transition_
@@ -378,7 +378,7 @@ bubble（`collapse_content`）は #2282 で共通機構を横展開済み（head
 
 | 部品・スロット | 判定 | 主な根拠 |
 |---|---|---|
-| tree-view `branch-content` | **適用提案** | `hidden` は content 自身に付き、祖先に `display: none` の positioner を持たない。wasm-full `headless.rs::MAPPING_TABLE` に `("tree-view", "branch", "toggle")` 行が既にあり、`wire_headless_component` 経由の in-place 開閉で `sync_content_height` が効く。ただし pre-styled-ui `tree_view.rs` は既に `.state("branch-content", Attr("hidden"), [display: none])` を持ち base が `display: flex`（`[hidden]` の UA 既定を詳細度で上書きするための既存規則、Bugbot 指摘 PR #798 由来）であるため、`content_height_transition` の `[hidden]` state 追加は §7 で述べた「同一 slot・同一条件の重複登録」に該当する。既存規則を削除せず共存させ、golden テストで固定することが適用条件（golden 純追加原則）。祖先 branch が閉じている入れ子ブランチは実測 0 → CSS 変数除去のフォールバック（`content_height.rs` の 0 除去仕様）で破綻しない |
+| tree-view `branch-content` | **適用提案** | `hidden` は content 自身に付き、祖先に `display: none` の positioner を持たない。wasm-full `headless.rs::MAPPING_TABLE` に `("tree-view", "branch", "toggle")` 行が既にあり、`wire_headless_component` 経由の in-place 開閉で `sync_content_height` が効く。ただし pre-styled-ui `tree_view.rs` は既に `.state("branch-content", Attr("hidden"), [display: none])` を持ち base が `display: flex`（`[hidden]` の UA 既定を詳細度で上書きするための既存規則、レビュー指摘 PR #798 由来）であるため、`content_height_transition` の `[hidden]` state 追加は §7 で述べた「同一 slot・同一条件の重複登録」に該当する。既存規則を削除せず共存させ、golden テストで固定することが適用条件（golden 純追加原則）。祖先 branch が閉じている入れ子ブランチは実測 0 → CSS 変数除去のフォールバック（`content_height.rs` の 0 除去仕様）で破綻しない |
 | floating-panel `body`（`Stage::Minimized`） | **条件付き適用提案** | `hidden` が body 自身に付き、最小化はヘッダのみ残す高さ折り畳みで意味論上妥当。ただし wasm-full `headless.rs::MAPPING_TABLE` に floating-panel の行が存在せず、stage 変更は headless イベント経由ではなくアプリ駆動（#2282/PR #2311 の bubble と同型の「アプリが開閉を駆動する」注記が必要）。pre-styled-ui 側の閉状態表現・maximized 時の `content` 宣言との整合確認を適用イシューの受け入れ条件とする |
 | navigation-menu `content` | **見送り（再評価トリガー付き）** | `hidden` は content のみで技術的には宣言適用可能だが、base が `position: absolute; top: 100%` でフローに参加せず、参照軸（Radix の `data-motion` によるスライド、shadcn のフェード）は高さ遷移ではなく位置/不透明度遷移を採る。§3.25 規則 2（viewport 計測等の装飾関心を headless へ持ち込まない）とも整合しない |
 | popover / tooltip / toggle-tip / hover-card / menu / menubar / select / combobox / date-picker / color-picker / action-bar / tour | **見送り** | (4) `positioner` にも `hidden` が付き、`position.rs::resolve_position` は `set_dom_attribute(positioner, "style", &result.style)` で `style` 属性を丸ごと上書きする。`positioner` を `TARGETS` に加えると、この上書きが `sync_content_height` の書き込んだ `--fandhe-content-height` インラインスタイルを消去する干渉がある。`content` 側のみを対象にしても、祖先 `positioner[hidden]` 配下（`display: none`）では高さが実測できず、`content_height.rs` の「`hidden` 要素はスキップ」仕様により機構が働かない。(2) 参照軸はフェード/スケール系トランジション（例: `--radix-*-content-transform-origin`）であり高さ遷移を採用していない。select/combobox の content は `overflow-y: auto` + `max-height` のスクロール要素であり、preset の `height`/`overflow` 宣言と衝突する |

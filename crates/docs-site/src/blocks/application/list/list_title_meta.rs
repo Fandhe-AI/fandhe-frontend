@@ -355,7 +355,7 @@ fn action_item(row: &ActionRow) -> Node {
 /// `aria-label` だけでは支援技術がアクセシブルネームとして採用しない
 /// （role なし要素の name computation の対象外になり得るため）ため、
 /// `role="img"` を明示付与して氏名全体をアクセシブルネームとして確実に
-/// 伝える（codex/Bugbot レビュー指摘、イシュー #2925）。
+/// 伝える（codex レビュー指摘、イシュー #2925）。
 fn initial_avatar(name: &str) -> Node {
     let initial: String = name.chars().take(1).collect();
     avatar::root(

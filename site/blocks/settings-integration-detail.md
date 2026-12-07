@@ -543,7 +543,7 @@ pub fn demo() -> Node {
   `card::body` に分類バッジ（Subtle）+ 説明文、`card::footer` に外部
   リンクを配置する。3 件のデータは両版で共有する。`card::body` は既定の
   column flex に gap がなく子要素の margin も 0 のため、バッジが説明文へ
-  密着し flex item として全幅に引き伸ばされ得た（Bugbot 指摘・PR #3458）。
+  密着し flex item として全幅に引き伸ばされ得た（レビュー指摘・PR #3458）。
   `blocks-settings-integration-detail-card-body` class を追加し、
   `gap: var(--fandhe-space-2)` とバッジの `align-self: flex-start`
   （幅を内容に固定）で解消した。

@@ -161,7 +161,7 @@ fn variant_c() -> Node {
 
 /// 形 C・D のカード/タイル内社名タグ用の折り返しマーカー。両形とも `lg`
 /// 6 カラム時にカード/タイル幅が縮むため、`tag` 既定の
-/// `white-space: nowrap` を上書きして折り返し可能にする（Bugbot 指摘
+/// `white-space: nowrap` を上書きして折り返し可能にする（レビュー指摘
 /// 「Tile shrink overflows company labels」・codex 指摘「形 C の社名
 /// タグが 6 列表示でカードからはみ出す」、PR #3244）。
 const TILE_LABEL_ATTR: &str = "data-blocks-logo-cloud-grid-tile-label";

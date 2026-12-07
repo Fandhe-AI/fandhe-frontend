@@ -194,7 +194,7 @@ fn runtime_mount_wires_clear_trigger_click_for_signature_pad() {
         runtime.component().0.is_empty(),
         "Runtime::mount が SignaturePad の ClearTrigger クリックを配線している場合、\
          クリック後は全ストロークが削除されていること \
-         （イシュー #843 Bugbot 指摘「Runtime omits signature pad wiring」の回帰）"
+         （イシュー #843 のレビュー指摘「Runtime omits signature pad wiring」の回帰）"
     );
 }
 
@@ -294,7 +294,7 @@ fn runtime_mount_add_stroke_updates_keyed_list_dom_in_svg_namespace() {
         .expect(
             "add-stroke 後、Runtime::wire_signature_pad の dirty 駆動 keyed list \
              差分適用でマウント済み DOM へ新規 <path data-key> が挿入されて \
-             いること（この要素が見つからない場合、Bugbot 指摘のとおり \
+             いること（この要素が見つからない場合、レビュー指摘のとおり \
              SignaturePad が dirty_fields を報告していないか、view() が \
              keyed list を描画していない）",
         );
@@ -356,7 +356,7 @@ fn pointerdown_on_control_container_starts_stroke_via_descendant_segment_lookup(
         runtime.component().0.strokes().len(),
         1,
         "control 要素上での pointerdown/pointerup でも 1 ストロークが確定して \
-         いること（イシュー #843 Bugbot 指摘「Control clicks skip stroke \
+         いること（イシュー #843 のレビュー指摘「Control clicks skip stroke \
          start」の回帰）"
     );
 }
@@ -584,7 +584,7 @@ mod binding_table_cache_desync {
             Some("1"),
             "ClearTrigger クリックで挿入された keyed list ノード内の \
              data-bind-text=\"total\" が increment クリック後に更新されている \
-             こと（イシュー #843 Bugbot 指摘「Binding table cache desync」の回帰）"
+             こと（イシュー #843 のレビュー指摘「Binding table cache desync」の回帰）"
         );
     }
 }

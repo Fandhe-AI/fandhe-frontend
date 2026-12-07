@@ -318,7 +318,7 @@ fn heading_band(variant: &str, heading_kind: Option<&str>, title: &'static str) 
     // 上段（見出し + アクション。`breadcrumb` kind はここへパンくずも含める）
     // と下段（`tabs` kind のみのタブ風ナビ）の 2 行へ分ける。狭幅で
     // タブナビが見出しと同一行に押し込まれて overflow: hidden により
-    // 切り取られるのを避けるため（Bugbot Medium/codex P1 是正）。
+    // 切り取られるのを避けるため（レビュー指摘〔Medium〕/codex P1 是正）。
     let mut top_row: Vec<Node> = Vec::new();
     if let Some(lead) = lead {
         top_row.push(lead);
@@ -348,8 +348,8 @@ fn heading_band(variant: &str, heading_kind: Option<&str>, title: &'static str) 
 
 /// メイン領域（`card` 1 枚。`no-heading-footer` のみ下部にフッターを持つ）。
 /// `aria-label` は variant ごとに一意にする（4 variant すべてが同一の
-/// 「メインコンテンツ」のままだとランドマークが区別できない、Cursor
-/// Bugbot 指摘の是正。`app-shell-navbar-columns` は単一インスタンスの
+/// 「メインコンテンツ」のままだとランドマークが区別できない、
+/// レビュー指摘の是正。`app-shell-navbar-columns` は単一インスタンスの
 /// ため同種の問題を持たない）。
 fn main_section(variant: &str, with_footer: bool) -> Node {
     let mut children = vec![card::root(

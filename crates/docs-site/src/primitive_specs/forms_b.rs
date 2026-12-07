@@ -540,7 +540,7 @@ const SELECT: ComponentPageSpec = ComponentPageSpec {
         "`hidden_select` はフォーム統合専用のネイティブ `<select>` であり `aria-hidden=\"true\"` + `tabindex=\"-1\"` を固定付与して視覚 UI（`trigger`/`content`）との二重露出を防ぐ。未選択時は非表示 placeholder option を自動挿入し、ブラウザの「先頭 option 自動選択」による誤送信を防ぐ。`props.required` はネイティブ `required` へ反映する（`readonly` は `<select readonly>` が無効な HTML のため非採用）。",
         "位置決め（`positioner` の `style`/`data-side`/`data-align`）は `crate::positioning`（#590）が算出した値を呼び出し側が渡す。Select は arrow を持たない。",
         "highlight 移動・typeahead・キーボードナビゲーション自体は CSR 挙動層のスコープであり、本モジュールは `item(highlighted)`/`content(activedescendant)` の SSR 静的表現のみを提供する。",
-        "`separator`（`div` + `aria-hidden=\"true\"`）・`scroll_up_button`/`scroll_down_button`（`div` + `aria-hidden=\"true\"`）の 3 パーツをイシュー #2186 で追加した。`separator` は当初 `role=\"separator\"` + `aria-orientation=\"horizontal\"` を固定付与していたが、親 `content`（`role=\"listbox\"`）は `option`/`group` のみを子に持てる `aria-required-children` 制約に違反するため、Radix `SelectSeparator` と同型の `aria-hidden` のみへ改めた（Bugbot 指摘対応）。可視性判定（スクロール可能かの計測）・押下時の実スクロールはいずれも本モジュールの責務外で `fandhe-frontend-wasm-full` の後続イシューが担う（SSR/静的描画では `style`/`hidden`/寸法系属性を一切出力せず常時描画する）。",
+        "`separator`（`div` + `aria-hidden=\"true\"`）・`scroll_up_button`/`scroll_down_button`（`div` + `aria-hidden=\"true\"`）の 3 パーツをイシュー #2186 で追加した。`separator` は当初 `role=\"separator\"` + `aria-orientation=\"horizontal\"` を固定付与していたが、親 `content`（`role=\"listbox\"`）は `option`/`group` のみを子に持てる `aria-required-children` 制約に違反するため、Radix `SelectSeparator` と同型の `aria-hidden` のみへ改めた（レビュー指摘対応）。可視性判定（スクロール可能かの計測）・押下時の実スクロールはいずれも本モジュールの責務外で `fandhe-frontend-wasm-full` の後続イシューが担う（SSR/静的描画では `style`/`hidden`/寸法系属性を一切出力せず常時描画する）。",
         "意図的に非追随: `data-state` の `checked`/`unchecked` 化・Radix 固有の Portal/Viewport（レイアウト計測の関心、headless 層へ持ち込まない）・Arrow（Select は arrow を持たない）・`data-focus`（DOM ローカル focus）・`data-placement`/`data-side`（`crate::positioning` 経由で既に提供）。",
     ],
     arguments: &[
@@ -597,7 +597,7 @@ const SELECT: ComponentPageSpec = ComponentPageSpec {
         AriaRow { attribute: "aria-hidden=\"true\" (item_indicator)", description: "装飾アイコンであり `item` 自身の `aria-selected` が選択状態を伝達するため、支援技術の二重読み上げを防ぐ（イシュー #1619）。" },
         AriaRow { attribute: "aria-disabled (item)", description: "`props.disabled || disabled`（root disabled 伝播）が `true` のとき付与する（イシュー #1619）。" },
         AriaRow { attribute: "aria-hidden=\"true\" / tabindex=\"-1\" (hidden_select)", description: "視覚 UI（`trigger`/`content`）との二重露出・二重フォーカスを防ぐため固定付与する。" },
-        AriaRow { attribute: "aria-hidden=\"true\" (separator)", description: "固定付与（イシュー #2186。`content` は listbox の `aria-required-children`〔`option`/`group` のみ子に持てる〕制約があるため `role`/`aria-orientation` は持たず、Radix `SelectSeparator` と同型の `aria-hidden` のみへ統一する、Bugbot 指摘対応）。" },
+        AriaRow { attribute: "aria-hidden=\"true\" (separator)", description: "固定付与（イシュー #2186。`content` は listbox の `aria-required-children`〔`option`/`group` のみ子に持てる〕制約があるため `role`/`aria-orientation` は持たず、Radix `SelectSeparator` と同型の `aria-hidden` のみへ統一する、レビュー指摘対応）。" },
         AriaRow { attribute: "aria-hidden=\"true\" (scroll_up_button / scroll_down_button)", description: "固定付与（イシュー #2186）。装飾要素であり可視性判定・実スクロールを持たないため支援技術から隠す。" },
     ],
     demo: None,
@@ -764,7 +764,7 @@ const SWITCH: ComponentPageSpec = ComponentPageSpec {
 const TAGS_INPUT: ComponentPageSpec = ComponentPageSpec {
     features: &[
         "Root / Label / Control / Input / Item / ItemPreview / ItemText / ItemInput / ItemDeleteTrigger / ClearTrigger / HiddenInput / LiveRegion の 12 anatomy パーツと、タグ文字列の可変長リスト + 重複拒否 + 上限 + 編集中/キーボード強調インデックスを持つ値状態機械を提供する。",
-        "不変条件「重複タグなし・`len() <= max`・カンマを含まない・空文字列を含まない」を破る入力は dispatch・hydration・コンストラクタのすべての入口で一貫して拒否する（カンマ・空文字列はフォーム送信値のカンマ結合時に曖昧さを生むため、Cursor Bugbot 指摘を踏まえ全入口で禁止）。",
+        "不変条件「重複タグなし・`len() <= max`・カンマを含まない・空文字列を含まない」を破る入力は dispatch・hydration・コンストラクタのすべての入口で一貫して拒否する（カンマ・空文字列はフォーム送信値のカンマ結合時に曖昧さを生むため、レビュー指摘を踏まえ全入口で禁止）。",
         "`TagsInputProps`（disabled/readonly/invalid/required）が root/label/control/input/clear_trigger/hidden_input の `data-*` を一元管理する。`control`/`item_preview` は `role` を持たない（イシュー #1623 で zag/ark 準拠へ是正、旧実装の `role=\"listbox\"`/`role=\"option\"` は撤去。アクセシブルネームは `label` の `for` 関連付けが担う）。",
         "`TagItem`（value/disabled/editing/highlighted）が item 系 5 パーツ共通の状態束。`item`/`item_preview` に `data-value`（タグ文字列）を出力する。",
         "`editing`/`highlighted`（編集中インデックス・キーボード強調インデックス）はいずれも ephemeral な DOM 状態のため hydration では運ばない。",
