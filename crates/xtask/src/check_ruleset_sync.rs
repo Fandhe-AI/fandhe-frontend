@@ -507,7 +507,7 @@ mod tests {
             "strict_required_status_checks_policy": false,
             "required_status_checks": [
                 {"context": "ci-complete", "integration_id": 15368},
-                {"context": "external-app-check", "integration_id": 1210556}
+                {"context": "external-app-check", "integration_id": 424242}
             ]
         }"#;
         let manifest = parse_manifest(body).expect("well-formed body must parse");

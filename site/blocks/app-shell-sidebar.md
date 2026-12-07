@@ -220,7 +220,7 @@ fn teams_group(suffix: &str) -> Node {
 }
 
 /// footer のプロフィール行（avatar フォールバック + 架空氏名・役職）。
-/// `SidebarMenuButtonSize::Lg`（`height: 3rem`）を指定する（cursor(Medium)
+/// `SidebarMenuButtonSize::Lg`（`height: 3rem`）を指定する（レビューの Medium
 /// 指摘、PR #3324。既定の `height: 2rem` では氏名 + 役職の 2 行
 /// （`line-height: 1.2` で約 2.1rem）と avatar がボタン内で欠落・はみ出す）。
 fn profile_footer() -> Node {
@@ -267,7 +267,7 @@ fn profile_footer() -> Node {
 }
 
 /// 常設サイドバー本体（header/content/footer、collapsible なし）。
-/// `nav_label` はインスタンスごとに一意にする（cursor(Medium) 指摘、
+/// `nav_label` はインスタンスごとに一意にする（レビューの Medium 指摘、
 /// PR #3324。Desktop/brand-surface の 2 インスタンスは同一
 /// container query 幅では両方可視のため、同一 aria-label だと
 /// ランドマーク名が重複する）。
@@ -374,7 +374,7 @@ fn main_area() -> Node {
                 // block ページ側が既に `## Demo` として h2 を出すため、
                 // アウトライン上はそれより 1 段下げた H3 にする
                 // （`contact_split_form_image`/`contact_image_info` 等
-                // 他 block と同じ判断、cursor(Low) 指摘 PR #3324）。
+                // 他 block と同じ判断、レビューの Low 指摘 PR #3324）。
                 HeadingLevel::H3,
                 &HeadingProps::default(),
                 vec![],
@@ -394,7 +394,7 @@ fn main_area() -> Node {
 /// [`LAYOUT_CSS`] がフレーム幅を固定して常に上部バー表示にする。
 /// `instance_label` は [`demo`] のキャプションと対応させ、常設サイドバー
 /// ・モバイルナビパネルいずれの `<nav>`/`sidebar::root` の `aria-label`
-/// にも使う一意な接尾辞（cursor(Medium) 指摘、PR #3324）。
+/// にも使う一意な接尾辞（レビューの Medium 指摘、PR #3324）。
 fn shell(suffix: &str, surface: &'static str, narrow: bool, instance_label: &str) -> Node {
     let state = Sidebar::new(SidebarState::Expanded);
     let props = SidebarProps {

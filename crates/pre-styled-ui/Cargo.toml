@@ -3252,7 +3252,7 @@ name = "fandhe-frontend-pre-styled-ui"
 # （関数シグネチャ非破壊）のため patch バンプとし、0.183.1 を +1 した
 # 0.183.2 とする。
 #
-# イシュー #2210 PR #2334 codex-review 再指摘（cursor bot、Medium）の是正:
+# イシュー #2210 PR #2334 codex-review 再指摘（Medium）の是正:
 # tooltip/popover の `positioner` base 規則へ `--fandhe-arrow-x`/`-y`
 # （wasm 実測座標）の `initial` 明示リセットを追加し、ネストした
 # Tooltip/Popover が自身の位置決め前に祖先の実座標を継承してしまう経路を
