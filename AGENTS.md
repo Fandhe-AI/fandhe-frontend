@@ -112,7 +112,7 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   テストフィルタでの恒久除外による問題の隠蔽: **P1**
 - **CI 規約（[ci.md](.claude/rules/ci.md)）**: GitHub ホステッドランナー既定。
   `runs-on: self-hosted` は ai-review の review ジョブ（provider: codex・
-  antigravity。今後 local LLM が gate の外で加わる）のみ例外（この方針は
+  antigravity・local LLM）のみ例外（この方針は
   `crates/xtask/tests/workflow_runner_policy.rs` が機械強制）。larger runner 禁止。
   フィクスチャ用 `CARGO_TARGET_DIR`・生成物は `RUNNER_TEMP` 配下へ配置。
   `cargo package`/`cargo publish` の検証ビルドは専用 `CARGO_TARGET_DIR` で隔離。
