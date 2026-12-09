@@ -452,7 +452,9 @@ fn find_light_runner_violations(file_name: &str, content: &str) -> Vec<(usize, S
 
     for (idx, raw) in stripped.iter().enumerate() {
         let probe = detection_probe(&stripped, idx);
-        if !probe.contains("gha-light") && !raw.contains("gha-light") {
+        // runner ラベルは大文字・小文字を区別せず照合されるため、検知は小文字化して行う
+        if !probe.to_lowercase().contains("gha-light") && !raw.to_lowercase().contains("gha-light")
+        {
             continue;
         }
         // 許可判定は生の行に対して行う（エスケープ・行継続で綴った形は許可しない）
@@ -822,4 +824,18 @@ fn detects_light_public_split_or_flow_forms() {
 fn does_not_flag_light_public_in_comment() {
     let content = "# post-feedback-runner: gha-light-public（承認済み 2026-12-09）\njobs: {}\n";
     assert!(find_light_runner_violations("ci.yml", content).is_empty());
+}
+
+#[test]
+fn detects_light_public_label_case_variants() {
+    for content in [
+        "      gate-runner: GHA-LIGHT-PUBLIC\n",
+        "      post-feedback-runner: Gha-Light-Public\n",
+        "    runs-on: [GHA-Light]\n",
+    ] {
+        assert!(
+            !find_light_runner_violations("ai-review.yml", content).is_empty(),
+            "{content}"
+        );
+    }
 }
