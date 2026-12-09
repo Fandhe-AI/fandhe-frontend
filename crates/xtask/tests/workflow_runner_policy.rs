@@ -30,7 +30,9 @@
 //! `gate-runner` に書く `gha-light-public`（AI レビューの preflight /
 //! post_feedback / gate 用の組織の軽量ランナー。ユーザー承認済み 2026-12-09）は
 //! `runs-on` でも `self-hosted` でもないため本テストの走査に掛からない。
-//! 本テストは緩めない（`runs-on: gha-light-public` は引き続き違反）。
+//! 上の 2 契約は緩めない（`runs-on: gha-light-public` は引き続き違反）。許可の
+//! 範囲（`ai-review.yml` の 2 キーの値 `gha-light-public` だけ）は専用の契約
+//! `light_public_label_only_in_ai_review_wrapper_inputs` が fail-closed に強制する。
 //!
 //! ## 契約の意味論（その 1: `self-hosted` 禁止）
 //!
@@ -420,6 +422,75 @@ fn workflows_run_only_on_ubuntu_latest() {
     );
 }
 
+/// AI レビューの gate / preflight / post_feedback 用に、組織の軽量ランナー
+/// （ラベル `gha-light-public`。ユーザー承認済み 2026-12-09）を明示してよい
+/// 唯一の場所は、`ai-review.yml` の `with:` の `post-feedback-runner` と
+/// `gate-runner` の 2 キー（値は `gha-light-public` のリテラル）。
+const LIGHT_PUBLIC_FILE: &str = "ai-review.yml";
+const LIGHT_PUBLIC_KEYS: [&str; 2] = ["post-feedback-runner", "gate-runner"];
+const LIGHT_PUBLIC_LABEL: &str = "gha-light-public";
+
+/// 1 行が許可形（`post-feedback-runner: gha-light-public` /
+/// `gate-runner: gha-light-public`。値のクォートのみ表記揺れとして許容）に
+/// 一致するかを判定する。
+fn is_allowed_light_public_line(line: &str) -> bool {
+    let Some((key, value)) = line.split_once(':') else {
+        return false;
+    };
+    LIGHT_PUBLIC_KEYS.contains(&key.trim()) && unquote(value.trim()) == LIGHT_PUBLIC_LABEL
+}
+
+/// 軽量ランナーのラベル（`gha-light` で始まるもの。private 用の `gha-light` と
+/// public 用の `gha-light-public` を含む）の非コメント出現箇所のうち、許可形
+/// （`ai-review.yml` の `post-feedback-runner` / `gate-runner` の 2 キーで、
+/// 値が `gha-light-public`）以外を返す。`runs-on`・`runner`・`runner-label`
+/// など他のキー、他のワークフロー、キーと値が別行に分かれた形、エスケープや
+/// 行継続で綴った形はすべて違反側へ倒れる（fail-closed）。
+fn find_light_runner_violations(file_name: &str, content: &str) -> Vec<(usize, String)> {
+    let stripped: Vec<String> = content.lines().map(strip_comment).collect();
+    let mut violations = Vec::new();
+
+    for (idx, raw) in stripped.iter().enumerate() {
+        let probe = detection_probe(&stripped, idx);
+        if !probe.contains("gha-light") && !raw.contains("gha-light") {
+            continue;
+        }
+        // 許可判定は生の行に対して行う（エスケープ・行継続で綴った形は許可しない）
+        let allowed = file_name == LIGHT_PUBLIC_FILE && is_allowed_light_public_line(raw);
+        if !allowed {
+            violations.push((idx + 1, content.lines().nth(idx).unwrap_or("").to_string()));
+        }
+    }
+
+    violations
+}
+
+#[test]
+fn light_public_label_only_in_ai_review_wrapper_inputs() {
+    let mut violations: Vec<String> = Vec::new();
+
+    for path in workflow_files() {
+        let content = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{path:?} の読み込みに失敗した: {e}"));
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("<unknown>");
+
+        for (line_no, line) in find_light_runner_violations(file_name, &content) {
+            violations.push(format!("{file_name}:{line_no}: {}", line.trim()));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "軽量ランナーのラベル（gha-light*）が許可された場所以外に現れた（\
+         `.claude/rules/ci.md` Runner 方針違反）。許可するのは `{LIGHT_PUBLIC_FILE}` の \
+         `post-feedback-runner` / `gate-runner` の値 `{LIGHT_PUBLIC_LABEL}` だけ:\n{}",
+        violations.join("\n")
+    );
+}
+
 /// 検知器自体が何も読まずに PASS してしまう退行（glob ミス・ディレクトリ
 /// 移動・`strip_comment` の暴走等）を防ぐための非空性チェック。
 #[test]
@@ -703,4 +774,52 @@ fn detects_light_public_runs_on() {
 fn detects_light_public_runs_on_list_form() {
     let content = "jobs:\n  verify:\n    runs-on: [gha-light-public]\n";
     assert_eq!(find_non_ubuntu_runs_on(content).len(), 1);
+}
+
+#[test]
+fn accepts_light_public_only_in_ai_review_wrapper_inputs() {
+    let content = "jobs:\n  ai-review:\n    with:\n      post-feedback-runner: gha-light-public\n      gate-runner: \"gha-light-public\"\n      gate-runner : 'gha-light-public' # 承認済み\n";
+    assert!(find_light_runner_violations("ai-review.yml", content).is_empty());
+}
+
+#[test]
+fn detects_light_public_in_other_workflow() {
+    let content = "      post-feedback-runner: gha-light-public\n";
+    assert_eq!(find_light_runner_violations("ci.yml", content).len(), 1);
+}
+
+#[test]
+fn detects_light_public_under_other_keys() {
+    for key in ["runner", "runner-label", "runs-on", "runner-json"] {
+        let content = format!("    with:\n      {key}: gha-light-public\n");
+        assert_eq!(
+            find_light_runner_violations("ai-review.yml", &content).len(),
+            1,
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn detects_light_public_split_or_flow_forms() {
+    for content in [
+        "      gate-runner:\n        gha-light-public\n",
+        "      gate-runner: [gha-light-public]\n",
+        "      gate-runner: gha-light-public-x\n",
+        "      gate-runner: gha-light\n",
+        "      gate-runner: gha-light-public extra\n",
+        "      gate-runner: \"gha\\x2dlight-public\"\n",
+        "      runs-on: [self-hosted, gha-light-public]\n",
+    ] {
+        assert!(
+            !find_light_runner_violations("ai-review.yml", content).is_empty(),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn does_not_flag_light_public_in_comment() {
+    let content = "# post-feedback-runner: gha-light-public（承認済み 2026-12-09）\njobs: {}\n";
+    assert!(find_light_runner_violations("ci.yml", content).is_empty());
 }
