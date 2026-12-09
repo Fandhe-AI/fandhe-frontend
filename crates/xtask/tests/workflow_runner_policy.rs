@@ -26,6 +26,12 @@
 //! OS・イメージ選択に関する規則であり、既承認の ai-review 例外を撤回する
 //! ものではない。
 //!
+//! 同様に、wrapper（`ai-review.yml`）の `with:` の `post-feedback-runner` /
+//! `gate-runner` に書く `gha-light-public`（AI レビューの preflight /
+//! post_feedback / gate 用の組織の軽量ランナー。ユーザー承認済み 2026-12-09）は
+//! `runs-on` でも `self-hosted` でもないため本テストの走査に掛からない。
+//! 本テストは緩めない（`runs-on: gha-light-public` は引き続き違反）。
+//!
 //! ## 契約の意味論（その 1: `self-hosted` 禁止）
 //!
 //! 「`.github/workflows/` 配下の全ワークフロー YAML について、コメントを
@@ -672,4 +678,29 @@ fn does_not_flag_workflow_without_self_hosted() {
         "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hello\n";
     let violations = find_self_hosted_violations(content);
     assert!(violations.is_empty());
+}
+
+#[test]
+fn accepts_light_public_wrapper_inputs() {
+    // AI レビューの wrapper が書く `with:` の入力（`post-feedback-runner` /
+    // `gate-runner` に `gha-light-public`。承認済み 2026-12-09）は、`runs-on` でも
+    // `self-hosted` でもないため、どちらの契約にも掛からない。
+    let content = "jobs:\n  ai-review:\n    uses: Fandhe-AI/actions/.github/workflows/ai-review-multi.yml@latest\n    with:\n      post-feedback-runner: gha-light-public\n      gate-runner: gha-light-public\n";
+    assert!(find_self_hosted_violations(content).is_empty());
+    assert!(find_non_ubuntu_runs_on(content).is_empty());
+}
+
+#[test]
+fn detects_light_public_runs_on() {
+    // `gha-light-public` を許すのは wrapper の入力だけで、`runs-on` に書くと違反のまま。
+    let content = "jobs:\n  verify:\n    runs-on: gha-light-public\n";
+    let violations = find_non_ubuntu_runs_on(content);
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0].0, 3);
+}
+
+#[test]
+fn detects_light_public_runs_on_list_form() {
+    let content = "jobs:\n  verify:\n    runs-on: [gha-light-public]\n";
+    assert_eq!(find_non_ubuntu_runs_on(content).len(), 1);
 }
