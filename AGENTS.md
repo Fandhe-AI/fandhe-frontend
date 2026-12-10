@@ -116,7 +116,10 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
   `crates/xtask/tests/workflow_runner_policy.rs` が機械強制）。これとは別枠で、
   AI レビューの gate / preflight / post_feedback に限り wrapper の
   `post-feedback-runner`・`gate-runner` に light-public（`gha-light-public`）を
-  書いてよい（承認済み 2026-12-09。`runs-on` など他の runner 宣言は不可）。larger runner 禁止。
+  書いてよい（承認済み 2026-12-09）。さらに別枠で、軽量の job（条件は Fandhe-AI/actions の
+  `docs/runner-policy.md` §3）は `runs-on: gha-light-public`（単独のラベル）可
+  （承認済み 2026-12-10。review ジョブの例外は広げない。`self-hosted` など他のセルフホストの
+  ラベルは不可）。larger runner 禁止。
   フィクスチャ用 `CARGO_TARGET_DIR`・生成物は `RUNNER_TEMP` 配下へ配置。
   `cargo package`/`cargo publish` の検証ビルドは専用 `CARGO_TARGET_DIR` で隔離。
   ワークフローのステップ名に「: 」を含める場合はクォート必須: **P1**
