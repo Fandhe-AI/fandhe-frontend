@@ -1,12 +1,15 @@
 //! `.claude/rules/ci.md` の Runner 方針（ホステッドランナー既定・
-//! `runs-on: self-hosted` 禁止。さらに `runs-on` は `ubuntu-latest`
-//! 単一に限定）を
+//! `runs-on: self-hosted` 禁止。さらに `runs-on` は `ubuntu-latest` と、
+//! 軽量ジョブ用の単独の `gha-light-public`（承認済み 2026-12-10）に限定）を
 //! `.github/workflows/*.yml` に対して fail-closed に機械強制する契約テスト。
 //!
-//! ## 契約の意味論（その 2: `runs-on` は `ubuntu-latest` のみ）
+//! ## 契約の意味論（その 2: `runs-on` は `ubuntu-latest` か単独の `gha-light-public`）
 //!
-//! 非コメント行の `runs-on` キーの値が、リテラル `ubuntu-latest`
-//! （クォート有無は不問）と完全一致することを契約とする。キーと `:` の
+//! 非コメント行の `runs-on` キーの値が、リテラル `ubuntu-latest`、または
+//! 軽量ジョブ用の単独のリテラル `gha-light-public`（組織の軽量ランナーの
+//! public 用。条件は Fandhe-AI/actions の `docs/runner-policy.md` §3。
+//! 承認済み 2026-12-10）と完全一致することを契約とする（クォート有無は不問）。
+//! `[self-hosted, gha-light-public]` のような配列・式・他のラベルは許さない。キーと `:` の
 //! 間の空白（`runs-on : windows-latest`。YAML では合法）も正規化して
 //! 検査する（正規化を怠ると空白 1 つで検知を回避できる fail-open に
 //! なる）。
@@ -30,9 +33,11 @@
 //! `gate-runner` に書く `gha-light-public`（AI レビューの preflight /
 //! post_feedback / gate 用の組織の軽量ランナー。ユーザー承認済み 2026-12-09）は
 //! `runs-on` でも `self-hosted` でもないため本テストの走査に掛からない。
-//! 上の 2 契約は緩めない（`runs-on: gha-light-public` は引き続き違反）。許可の
-//! 範囲（`ai-review.yml` の 2 キーの値 `gha-light-public` だけ）は専用の契約
-//! `light_public_label_only_in_ai_review_wrapper_inputs` が fail-closed に強制する。
+//! 軽量ジョブの `runs-on: gha-light-public`（承認済み 2026-12-10）は、その 2 契約のうち
+//! `runs-on` の契約が単独のリテラルだけを許す。`self-hosted` の契約は緩めない。許可の
+//! 範囲（`ai-review.yml` の 2 キーの値 `gha-light-public` と、任意のワークフローの
+//! 単独の `runs-on: gha-light-public`）は専用の契約
+//! `light_public_label_only_in_allowed_places` が fail-closed に強制する。
 //!
 //! ## 契約の意味論（その 1: `self-hosted` 禁止）
 //!
@@ -153,7 +158,8 @@ fn find_self_hosted_violations(content: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// 方針上唯一許容される runner ラベル（`.claude/rules/ci.md` Runner 方針）。
+/// 方針上許容される runner ラベル（`.claude/rules/ci.md` Runner 方針）。
+/// ホステッドの既定。
 const ALLOWED_RUNNER: &str = "ubuntu-latest";
 
 /// 先頭のクォート（`"` / `'`）で囲まれたトークンを剥がし、(中身, 残り) を
@@ -173,8 +179,7 @@ fn unquote(s: &str) -> &str {
         .unwrap_or(s)
 }
 
-/// 1 行が「唯一許容される runner 指定」`runs-on: ubuntu-latest` の正規形と
-/// 一致するかを判定する。
+/// 1 行が `runs-on` キーの正規形の行なら、そのスカラー値（クォートを剥がしたもの）を返す。
 ///
 /// 許容する表記揺れは以下に限定する（いずれも GitHub Actions が同一の
 /// `runs-on` キーとして解釈するもの）。
@@ -183,29 +188,33 @@ fn unquote(s: &str) -> &str {
 /// - キーと `:` の間の空白: `runs-on : ubuntu-latest`
 /// - 値のクォート: `"ubuntu-latest"` / `'ubuntu-latest'`
 ///
-/// これ以外はすべて非許容とする（下記 `find_non_ubuntu_runs_on` の
+/// これ以外（エスケープ・行継続・別行の値・配列・式など）は `None` で、
+/// 呼び出し側で非許容になる（下記 `find_non_ubuntu_runs_on` の
 /// 反転判定と組み合わせて fail-closed になる）。
-fn is_allowed_runs_on_line(line: &str) -> bool {
+fn runs_on_literal(line: &str) -> Option<&str> {
     let rest = line.trim_start();
     // キー部（クォート有無の両方）を剥がす。
     let rest = match split_quoted(rest, '"').or_else(|| split_quoted(rest, '\'')) {
         Some(("runs-on", rest)) => rest,
-        Some(_) => return false,
-        None => match rest.strip_prefix("runs-on") {
-            Some(rest) => rest,
-            None => return false,
-        },
+        Some(_) => return None,
+        None => rest.strip_prefix("runs-on")?,
     };
     let rest = rest.trim_start();
-    match rest.strip_prefix(':') {
-        Some(value) => unquote(value.trim()) == ALLOWED_RUNNER,
-        None => false,
-    }
+    rest.strip_prefix(':').map(|value| unquote(value.trim()))
+}
+
+/// 1 行が許容される runner 指定の正規形（`runs-on: ubuntu-latest`、または
+/// 軽量ジョブ用の単独の `runs-on: gha-light-public`）と一致するかを判定する。
+fn is_allowed_runs_on_line(line: &str) -> bool {
+    matches!(
+        runs_on_literal(line),
+        Some(value) if value == ALLOWED_RUNNER || value == LIGHT_PUBLIC_LABEL
+    )
 }
 
 /// ファイル内容から、非コメント部分に `runs-on`
-/// を含みながら唯一の許容形（`runs-on: ubuntu-latest`）
-/// に一致しない行を検出する。
+/// を含みながら許容形（`runs-on: ubuntu-latest` か単独の
+/// `runs-on: gha-light-public`）に一致しない行を検出する。
 ///
 /// 戻り値は (1-indexed 行番号, 元の行内容) のリスト。
 ///
@@ -415,25 +424,40 @@ fn workflows_run_only_on_ubuntu_latest() {
 
     assert!(
         violations.is_empty(),
-        "runs-on に `{ALLOWED_RUNNER}` 以外の指定を検知した（`.claude/rules/ci.md` \
-         Runner 方針違反）。windows-latest / macos-latest 等の他 OS・他イメージ、\
+        "runs-on に `{ALLOWED_RUNNER}` と単独の `{LIGHT_PUBLIC_LABEL}`（軽量ジョブ用）以外の指定を\
+         検知した（`.claude/rules/ci.md` Runner 方針違反）。windows-latest / macos-latest 等の他 OS・他イメージ、\
          および `${{{{ matrix.os }}}}` 等の非リテラル指定は使用しない:\n{}",
         violations.join("\n")
     );
 }
 
-/// AI レビューの gate / preflight / post_feedback 用に、組織の軽量ランナー
-/// （ラベル `gha-light-public`。ユーザー承認済み 2026-12-09）を明示してよい
-/// 唯一の場所は、`ai-review.yml` の `with:` の `post-feedback-runner` と
-/// `gate-runner` の 2 キー（値は `gha-light-public` のリテラル）。
+/// 組織の軽量ランナー（ラベル `gha-light-public`）を書いてよい場所は次の 2 つだけ。
+///
+/// 1. AI レビューの gate / preflight / post_feedback 用（ユーザー承認済み 2026-12-09）:
+///    `ai-review.yml` の `with:` の `post-feedback-runner` と `gate-runner` の 2 キー
+///    （値は `gha-light-public` のリテラル。表記揺れは値のクォートとコロン前の空白のみ）。
+/// 2. 軽量ジョブ用（承認済み 2026-12-10。条件は Fandhe-AI/actions の
+///    `docs/runner-policy.md` §3）: 任意のワークフローの単独の
+///    `runs-on: gha-light-public`（1 行の `キー: 値`。配列・式は不可。表記揺れは
+///    `runs_on_literal` と同じで、キーのクォート・コロン前の空白・値のクォートのみ）。
+///    ジョブが軽量の条件（ビルド・テスト・Docker・sudo・apt・`GITHUB_TOKEN` 以外の
+///    secrets を使わない等）を満たすかは本テストでは検証せず、変更のレビューで確かめる。
 const LIGHT_PUBLIC_FILE: &str = "ai-review.yml";
 const LIGHT_PUBLIC_KEYS: [&str; 2] = ["post-feedback-runner", "gate-runner"];
 const LIGHT_PUBLIC_LABEL: &str = "gha-light-public";
 
-/// 1 行が許可形（`post-feedback-runner: gha-light-public` /
-/// `gate-runner: gha-light-public`。値のクォートのみ表記揺れとして許容）に
-/// 一致するかを判定する。
-fn is_allowed_light_public_line(line: &str) -> bool {
+/// 1 行が許可形（`ai-review.yml` の `post-feedback-runner: gha-light-public` /
+/// `gate-runner: gha-light-public`、または任意のワークフローの
+/// `runs-on: gha-light-public`）に一致するかを判定する。許容する表記揺れは、
+/// wrapper の 2 キーが値のクォートとコロン前の空白、`runs-on` がキーのクォート・
+/// コロン前の空白・値のクォート（`runs_on_literal`）。
+fn is_allowed_light_public_line(file_name: &str, line: &str) -> bool {
+    if runs_on_literal(line) == Some(LIGHT_PUBLIC_LABEL) {
+        return true;
+    }
+    if file_name != LIGHT_PUBLIC_FILE {
+        return false;
+    }
     let Some((key, value)) = line.split_once(':') else {
         return false;
     };
@@ -442,10 +466,12 @@ fn is_allowed_light_public_line(line: &str) -> bool {
 
 /// 軽量ランナーのラベル（`gha-light` で始まるもの。private 用の `gha-light` と
 /// public 用の `gha-light-public` を含む）の非コメント出現箇所のうち、許可形
-/// （`ai-review.yml` の `post-feedback-runner` / `gate-runner` の 2 キーで、
-/// 値が `gha-light-public`）以外を返す。`runs-on`・`runner`・`runner-label`
-/// など他のキー、他のワークフロー、キーと値が別行に分かれた形、エスケープや
-/// 行継続で綴った形はすべて違反側へ倒れる（fail-closed）。
+/// （`ai-review.yml` の `post-feedback-runner` / `gate-runner` の 2 キーで値が
+/// `gha-light-public`、または単独の `runs-on: gha-light-public`）以外を返す。
+/// `runner`・`runner-label` など他のキー、`ai-review.yml` 以外での
+/// `post-feedback-runner` / `gate-runner`、配列・式、private 用の `gha-light`、
+/// キーと値が別行に分かれた形、エスケープや行継続で綴った形はすべて違反側へ
+/// 倒れる（fail-closed）。
 fn find_light_runner_violations(file_name: &str, content: &str) -> Vec<(usize, String)> {
     let stripped: Vec<String> = content.lines().map(strip_comment).collect();
     let mut violations = Vec::new();
@@ -458,7 +484,7 @@ fn find_light_runner_violations(file_name: &str, content: &str) -> Vec<(usize, S
             continue;
         }
         // 許可判定は生の行に対して行う（エスケープ・行継続で綴った形は許可しない）
-        let allowed = file_name == LIGHT_PUBLIC_FILE && is_allowed_light_public_line(raw);
+        let allowed = is_allowed_light_public_line(file_name, raw);
         if !allowed {
             violations.push((idx + 1, content.lines().nth(idx).unwrap_or("").to_string()));
         }
@@ -468,7 +494,7 @@ fn find_light_runner_violations(file_name: &str, content: &str) -> Vec<(usize, S
 }
 
 #[test]
-fn light_public_label_only_in_ai_review_wrapper_inputs() {
+fn light_public_label_only_in_allowed_places() {
     let mut violations: Vec<String> = Vec::new();
 
     for path in workflow_files() {
@@ -488,7 +514,8 @@ fn light_public_label_only_in_ai_review_wrapper_inputs() {
         violations.is_empty(),
         "軽量ランナーのラベル（gha-light*）が許可された場所以外に現れた（\
          `.claude/rules/ci.md` Runner 方針違反）。許可するのは `{LIGHT_PUBLIC_FILE}` の \
-         `post-feedback-runner` / `gate-runner` の値 `{LIGHT_PUBLIC_LABEL}` だけ:\n{}",
+         `post-feedback-runner` / `gate-runner` の値 `{LIGHT_PUBLIC_LABEL}` と、\
+         単独の `runs-on: {LIGHT_PUBLIC_LABEL}` だけ:\n{}",
         violations.join("\n")
     );
 }
@@ -764,18 +791,54 @@ fn accepts_light_public_wrapper_inputs() {
 }
 
 #[test]
-fn detects_light_public_runs_on() {
-    // `gha-light-public` を許すのは wrapper の入力だけで、`runs-on` に書くと違反のまま。
-    let content = "jobs:\n  verify:\n    runs-on: gha-light-public\n";
-    let violations = find_non_ubuntu_runs_on(content);
-    assert_eq!(violations.len(), 1);
-    assert_eq!(violations[0].0, 3);
+fn accepts_light_public_runs_on() {
+    // 軽量ジョブの単独の `runs-on: gha-light-public`（承認済み 2026-12-10）は、
+    // 3 契約のどれにも掛からない。クォート・コロン前の空白・行末コメントは表記揺れとして許容。
+    let content = "jobs:\n  a:\n    runs-on: gha-light-public\n  b:\n    runs-on: \"gha-light-public\"\n  c:\n    runs-on: 'gha-light-public'\n  d:\n    runs-on : gha-light-public # 軽量\n  e:\n    \"runs-on\": gha-light-public\n";
+    assert!(find_self_hosted_violations(content).is_empty());
+    assert!(find_non_ubuntu_runs_on(content).is_empty());
+    for file in ["ci.yml", "main-red-notify.yml", "ai-review.yml"] {
+        assert!(
+            find_light_runner_violations(file, content).is_empty(),
+            "{file}"
+        );
+    }
 }
 
 #[test]
-fn detects_light_public_runs_on_list_form() {
-    let content = "jobs:\n  verify:\n    runs-on: [gha-light-public]\n";
+fn detects_light_public_runs_on_non_literal_forms() {
+    // 単独のリテラル以外（配列・式・他のラベル・大文字・別行・エスケープ・行継続）は
+    // `runs-on` の契約か軽量ラベルの契約のどちらかが必ず違反にする。
+    for content in [
+        "jobs:\n  v:\n    runs-on: [gha-light-public]\n",
+        "jobs:\n  v:\n    runs-on: [self-hosted, gha-light-public]\n",
+        "jobs:\n  v:\n    runs-on:\n      - gha-light-public\n",
+        "jobs:\n  v:\n    runs-on:\n      labels: gha-light-public\n",
+        "jobs:\n  v:\n    runs-on: gha-light-public extra\n",
+        "jobs:\n  v:\n    runs-on: gha-light-public-x\n",
+        "jobs:\n  v:\n    runs-on: gha-light\n",
+        "jobs:\n  v:\n    runs-on: GHA-LIGHT-PUBLIC\n",
+        "jobs:\n  v:\n    runs-on: ${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}\n",
+        "jobs:\n  v:\n    runs-on: ${{ matrix.runner }}\n",
+        "jobs:\n  v:\n    runs-on:\n      gha-light-public\n",
+        "jobs:\n  v:\n    \"runs\\x2don\": gha-light-public\n",
+        "jobs:\n  v:\n    \"runs-\\\n    on\": gha-light-public\n",
+        "jobs:\n  v:\n    runs-on: \"gha\\x2dlight-public\"\n",
+    ] {
+        assert!(
+            !find_non_ubuntu_runs_on(content).is_empty()
+                || !find_light_runner_violations("ci.yml", content).is_empty(),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn detects_light_public_runs_on_with_private_label() {
+    // private 用の `gha-light` は `runs-on` の契約も軽量ラベルの契約も通さない。
+    let content = "jobs:\n  verify:\n    runs-on: gha-light\n";
     assert_eq!(find_non_ubuntu_runs_on(content).len(), 1);
+    assert_eq!(find_light_runner_violations("ci.yml", content).len(), 1);
 }
 
 #[test]
@@ -792,7 +855,12 @@ fn detects_light_public_in_other_workflow() {
 
 #[test]
 fn detects_light_public_under_other_keys() {
-    for key in ["runner", "runner-label", "runs-on", "runner-json"] {
+    for key in [
+        "runner",
+        "runner-label",
+        "runner-json",
+        "post-feedback-runners",
+    ] {
         let content = format!("    with:\n      {key}: gha-light-public\n");
         assert_eq!(
             find_light_runner_violations("ai-review.yml", &content).len(),
@@ -812,10 +880,26 @@ fn detects_light_public_split_or_flow_forms() {
         "      gate-runner: gha-light-public extra\n",
         "      gate-runner: \"gha\\x2dlight-public\"\n",
         "      runs-on: [self-hosted, gha-light-public]\n",
+        "      runs-on: [gha-light-public]\n",
+        "      runs-on: gha-light-public extra\n",
     ] {
         assert!(
             !find_light_runner_violations("ai-review.yml", content).is_empty(),
             "{content}"
+        );
+    }
+}
+
+#[test]
+fn detects_wrapper_keys_with_runs_on_label_outside_ai_review() {
+    // `post-feedback-runner` / `gate-runner` は ai-review.yml でだけ許す。
+    // 軽量ジョブの許可（`runs-on`）は、このキーを他のワークフローへ広げない。
+    for key in LIGHT_PUBLIC_KEYS {
+        let content = format!("    with:\n      {key}: gha-light-public\n");
+        assert_eq!(
+            find_light_runner_violations("ci.yml", &content).len(),
+            1,
+            "{key}"
         );
     }
 }
@@ -832,6 +916,8 @@ fn detects_light_public_label_case_variants() {
         "      gate-runner: GHA-LIGHT-PUBLIC\n",
         "      post-feedback-runner: Gha-Light-Public\n",
         "    runs-on: [GHA-Light]\n",
+        "    runs-on: GHA-LIGHT-PUBLIC\n",
+        "    runs-on: Gha-Light-Public\n",
     ] {
         assert!(
             !find_light_runner_violations("ai-review.yml", content).is_empty(),
