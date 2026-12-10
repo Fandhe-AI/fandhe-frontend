@@ -424,8 +424,8 @@ fn workflows_run_only_on_ubuntu_latest() {
 
     assert!(
         violations.is_empty(),
-        "runs-on に `{ALLOWED_RUNNER}` 以外の指定を検知した（`.claude/rules/ci.md` \
-         Runner 方針違反）。windows-latest / macos-latest 等の他 OS・他イメージ、\
+        "runs-on に `{ALLOWED_RUNNER}` と単独の `{LIGHT_PUBLIC_LABEL}`（軽量ジョブ用）以外の指定を\
+         検知した（`.claude/rules/ci.md` Runner 方針違反）。windows-latest / macos-latest 等の他 OS・他イメージ、\
          および `${{{{ matrix.os }}}}` 等の非リテラル指定は使用しない:\n{}",
         violations.join("\n")
     );
@@ -435,18 +435,22 @@ fn workflows_run_only_on_ubuntu_latest() {
 ///
 /// 1. AI レビューの gate / preflight / post_feedback 用（ユーザー承認済み 2026-12-09）:
 ///    `ai-review.yml` の `with:` の `post-feedback-runner` と `gate-runner` の 2 キー
-///    （値は `gha-light-public` のリテラル）。
+///    （値は `gha-light-public` のリテラル。表記揺れは値のクォートとコロン前の空白のみ）。
 /// 2. 軽量ジョブ用（承認済み 2026-12-10。条件は Fandhe-AI/actions の
 ///    `docs/runner-policy.md` §3）: 任意のワークフローの単独の
-///    `runs-on: gha-light-public`（1 行の `キー: 値`。配列・式は不可）。
+///    `runs-on: gha-light-public`（1 行の `キー: 値`。配列・式は不可。表記揺れは
+///    `runs_on_literal` と同じで、キーのクォート・コロン前の空白・値のクォートのみ）。
+///    ジョブが軽量の条件（ビルド・テスト・Docker・sudo・apt・`GITHUB_TOKEN` 以外の
+///    secrets を使わない等）を満たすかは本テストでは検証せず、変更のレビューで確かめる。
 const LIGHT_PUBLIC_FILE: &str = "ai-review.yml";
 const LIGHT_PUBLIC_KEYS: [&str; 2] = ["post-feedback-runner", "gate-runner"];
 const LIGHT_PUBLIC_LABEL: &str = "gha-light-public";
 
 /// 1 行が許可形（`ai-review.yml` の `post-feedback-runner: gha-light-public` /
 /// `gate-runner: gha-light-public`、または任意のワークフローの
-/// `runs-on: gha-light-public`。値のクォートのみ表記揺れとして許容）に
-/// 一致するかを判定する。
+/// `runs-on: gha-light-public`）に一致するかを判定する。許容する表記揺れは、
+/// wrapper の 2 キーが値のクォートとコロン前の空白、`runs-on` がキーのクォート・
+/// コロン前の空白・値のクォート（`runs_on_literal`）。
 fn is_allowed_light_public_line(file_name: &str, line: &str) -> bool {
     if runs_on_literal(line) == Some(LIGHT_PUBLIC_LABEL) {
         return true;
