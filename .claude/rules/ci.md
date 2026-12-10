@@ -144,7 +144,7 @@ paths:
 
 - [ ] 既存ワークフロー（`ci.yml`）へのジョブ追加を優先し、ワークフロー数を増やさない（ただし必須チェックの追加は ruleset 更新が前提。上記「ruleset 更新の運用手順」）。例外は起動条件が `ci.yml` と両立しないもの（`main-red-notify.yml` は `workflow_run` で動き、`ci.yml` に置くと PR の必須チェックに混ざる）。新規ファイルは `workflow_required_checks_manifest.rs` の分類表に追加する
 - [ ] `ci-complete` の `needs:` と `.github/required-status-checks.json` に追加する（ジョブ名を変える場合も ruleset 側の更新が必要）
-- [ ] `runs-on: ubuntu-latest` のみ（「Runner 方針」）
+- [ ] `runs-on: ubuntu-latest` のみ（軽量 job は単独の `gha-light-public` 可。「Runner 方針」）
 - [ ] 不要な `needs:` を作らない（現行の `ci.yml` はジョブ間依存が無く全ジョブ並列で、壁時計は最長ジョブで決まる）
 - [ ] `actions/checkout` は `submodules: false`・`persist-credentials: false`。必要なら `fetch-depth` を最小にする（changed-paths で step を飛ばすジョブは `fetch-depth: 2`。上記「発火条件の方針」）
 - [ ] キャッシュは `docs/ci/hosted-runner-migration.md` §3 に従う（`actions/cache` + フル SHA ピン、target を復元するジョブには #1192 ガードステップ）。PR でも走るジョブは `actions/cache/restore` + main push 限定の `actions/cache/save` に分割する（下記「キャッシュ」）。サードパーティのキャッシュ action は追加しない。キャッシュを追加・変更する場合は下記「キャッシュ」の効果測定・キー設計・サイズを確認し、PR 本文に書く
