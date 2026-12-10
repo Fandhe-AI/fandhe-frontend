@@ -4100,11 +4100,14 @@ jobs:
   # 定数への追加も必要（ci.yml 側だけの変更では同テストが FAIL する）。
   # deps-check.yml（別 workflow のため needs にできない）と ai-review は
   # 従来どおり単独の必須チェックとして ruleset に残す。
+  # 判定は jq だけの軽量ジョブなので、GitHub ホステッドの同時実行の枠を空けるため org の軽量ランナーの
+  # public 用（gha-light-public。Fandhe-AI/actions の docs/runner-policy.md §3。2026-12-10）で動かす。
+  # 動かない・割り当たらないときは ubuntu-latest に戻す（この行と workflow_ci_complete_needs.rs の雛形を同時に直す）。
   ci-complete:
     name: ci-complete
     if: always()
     permissions: {}
-    runs-on: ubuntu-latest
+    runs-on: gha-light-public
     needs:
       - forbid-unsafe
       - test
