@@ -17,6 +17,8 @@ if (process.argv.length > 2) {
 
 // 報告対象は CPU 01〜09 とサイズ 41・42（43 first paint は範囲外）。
 const REPORTED = /^(0[1-9]_|41_|42_)/;
+// 全 framework が各ランで必ず持つ benchmark の接頭辞（run.sh の 01〜09 + 40_sizes 由来の 41・42）。
+const REQUIRED_PREFIXES = ["01_", "02_", "03_", "04_", "05_", "06_", "07_", "08_", "09_", "41_", "42_"];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "results", "jfb");
 
@@ -45,6 +47,20 @@ function main() {
     console.error(`error: ${runDirs.length} run(s) found; at least 5 are required (PROTOCOL §7).`);
     process.exit(1);
   }
+  // 期待 framework 数は run.sh が env.txt に書いた frameworks 行から得る（実在結果からは導かない）。
+  let expectedFrameworks = 0;
+  try {
+    const line = readFileSync(join(root, "env.txt"), "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("frameworks="));
+    expectedFrameworks = line ? line.slice("frameworks=".length).split(/\s+/).filter(Boolean).length : 0;
+  } catch {
+    // 下で fail-closed にする
+  }
+  if (expectedFrameworks < 1) {
+    console.error("error: env.txt has no frameworks= line; cannot determine the expected framework set.");
+    process.exit(1);
+  }
   // key = framework\tbenchmark -> { type, perRun: [{p50, p95}] }
   const table = new Map();
   const seen = new Map(); // dir -> Map(key -> 件数)
@@ -67,7 +83,17 @@ function main() {
   // 全ランが同じ（framework × benchmark）集合を 1 件ずつ持つことを出力前に検証する（PROTOCOL §7）。
   const expected = new Set([...seen.values()].flatMap((m) => [...m.keys()]));
   const problems = [];
+  const frameworks = new Set([...expected].map((k) => k.split("\t")[0]));
+  if (frameworks.size !== expectedFrameworks) {
+    problems.push(`found ${frameworks.size} framework(s) in results, expected ${expectedFrameworks} (env.txt)`);
+  }
   for (const [dir, m] of seen) {
+    for (const fw of frameworks) {
+      for (const prefix of REQUIRED_PREFIXES) {
+        const has = [...m.keys()].some((k) => k.startsWith(`${fw}\t${prefix}`));
+        if (!has) problems.push(`${dir}: ${fw} has no ${prefix}* result`);
+      }
+    }
     for (const key of expected) {
       const n = m.get(key) ?? 0;
       if (n !== 1) problems.push(`${dir}: ${key.replace("\t", " / ")} has ${n} result(s), expected 1`);

@@ -27,8 +27,8 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 crate_dir="${script_dir}"
 # wasm-opt の版 pin（WASM_OPT_EXPECTED_VERSION）は bench/wasm-opt-pin.sh が唯一の定義。
-# shellcheck source=../wasm-opt-pin.sh
-. "${script_dir}/../wasm-opt-pin.sh"
+# shellcheck source=../../wasm-opt-pin.sh
+. "${script_dir}/../../wasm-opt-pin.sh"
 manifest="${crate_dir}/Cargo.toml"
 lock="${crate_dir}/Cargo.lock"
 # meta.json の version は計測対象クレート（path 依存で実際にリンクされる
