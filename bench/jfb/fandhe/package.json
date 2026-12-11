@@ -1,0 +1,16 @@
+{
+  "name": "js-framework-benchmark-fandhe-frontend",
+  "version": "1.0.0",
+  "description": "fandhe-frontend keyed implementation for js-framework-benchmark",
+  "license": "MIT",
+  "js-framework-benchmark": {
+    "frameworkVersion": "0.0.0",
+    "frameworkHomeURL": "https://github.com/Fandhe-AI/fandhe-frontend",
+    "customURL": "/dist",
+    "language": "Rust",
+    "repoURL": "https://github.com/Fandhe-AI/fandhe-frontend"
+  },
+  "scripts": {
+    "build-prod": "echo This is a no-op. The artifact in dist/ is built by bench/jfb/fandhe/build.sh."
+  }
+}

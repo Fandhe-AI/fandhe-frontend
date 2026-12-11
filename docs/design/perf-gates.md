@@ -59,8 +59,8 @@ B を採用します。
 | wasm gzip サイズ | 既存 | `crates/wasm-full/tests/bundle_size.rs`。上限 `REQ11_BUNDLE_SIZE_LIMIT_BYTES` = 200_000、警告 `REQ11_BUNDLE_SIZE_WARN_BYTES` = 190_000（上限の 95%）。PASS / PASS+警告 / FAIL の三値 | `bundle-size` | - |
 | keyed 適用の DOM 呼び出し回数 | 既存 | `crates/wasm-client/src/keyed_apply.rs` の `CountingDom` による `*_stays_linear` 6 本（create / prepend / append / update all / update one / remove all but last、いずれも 1,000 行）。例: 全件 Update は実測 4,000 回に対し上限 4,500 回（約 +12.5%）、O(n²) 化すると 500,000 回を超える | `test`（`cargo test --workspace`） | - |
 | SSR 出力バイト数 | 候補 | `xtask bench-ssr` の `html_bytes_1k` は CI 未接続。CI 化するなら固定入力のバイト数を golden または上限としてテスト化する | 未定 | #4186・後続 |
-| wasm→JS 境界呼び出し数 | 候補 | #4191 は CI 外の `bench/csr` で測る。CI 層の代替は native の `CountingDom` 経路の拡張 | 未定 | #4191 の結果後に起票 |
-| Rust 側の割り当て数 | 候補 | #4191 の計測ビルド限定アロケータは CI 外。CI 化の可否は #4193 後に判断する | 未定 | #4191 / #4193 の後続 |
+| wasm→JS 境界呼び出し数 | 候補 | #4191 は CI 外の `bench/csr` で測る（手順は `bench/PROTOCOL.md` §9）。CI 層の代替は native の `CountingDom` 経路の拡張 | 未定 | #4191 の結果後に起票 |
+| Rust 側の割り当て数 | 候補 | #4191 の計測ビルド限定アロケータは CI 外（`bench/PROTOCOL.md` §9）。CI 化の可否は #4193 後に判断する | 未定 | #4191 / #4193 の後続 |
 
 関連する既存の回数・サイズ系ゲート（参考）: `check-loc`（WASM-3 グルー JS の行数）、`check-deps` / `check-core-deps`（依存 60 件・深さ 6、core 依存ゼロ）、`check-image-size`（イメージの非圧縮サイズ）。いずれも決定的な指標で、本 ADR の CI 層と同じ方針です。
 

@@ -17,22 +17,38 @@
 # 再現性契約に違反するため。明示オプトアウト（BENCH_SKIP_WASM_OPT=1）のときのみ最適化なしで継続し、
 # meta.json の "wasm_opt" へ "skipped" を記録して payload/measure.mjs が条件の差を明示できるようにする。
 #
+# 診断用の割り当て数カウンタ（bench/PROTOCOL.md §10）: BENCH_ALLOC_COUNTER=1 のとき feature
+# `alloc-counter` 付きで bench/csr/dist/fandhe-counters/ へ出力する（dist/fandhe/ は触らない。時間・payload
+# 計測の対象外）。meta.json に "alloc_counter":"enabled" を記録する。0・1 以外の値は停止する。
+#
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
 
-# wasm-opt（binaryen）の要求バージョン pin。`wasm-opt --version` の
-# 第 3 フィールド（例: "wasm-opt version 116 (version_116)" の "116"）と
-# 完全一致を要求する。pin の更新手順は bench/PROTOCOL.md §5 を参照。
-WASM_OPT_EXPECTED_VERSION="116"
-
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 crate_dir="${script_dir}"
+# wasm-opt の版 pin（WASM_OPT_EXPECTED_VERSION）は bench/wasm-opt-pin.sh が唯一の定義。
+# shellcheck source=../../wasm-opt-pin.sh
+. "${script_dir}/../../wasm-opt-pin.sh"
 manifest="${crate_dir}/Cargo.toml"
 lock="${crate_dir}/Cargo.lock"
 # meta.json の version は計測対象クレート（path 依存で実際にリンクされる
 # fandhe-frontend-wasm-client）の現行バージョンを報告する
 wasm_client_manifest="${crate_dir}/../../../crates/wasm-client/Cargo.toml"
 out_dir="${script_dir}/../dist/fandhe"
+cargo_features=()
+alloc_counter_meta=""
+case "${BENCH_ALLOC_COUNTER:-}" in
+  "" | 0) ;;
+  1)
+    out_dir="${script_dir}/../dist/fandhe-counters"
+    cargo_features=(--features alloc-counter)
+    alloc_counter_meta=',"alloc_counter":"enabled"'
+    ;;
+  *)
+    echo "error: BENCH_ALLOC_COUNTER must be unset, 0 or 1 (got: ${BENCH_ALLOC_COUNTER})." >&2
+    exit 1
+    ;;
+esac
 # `CARGO_TARGET_DIR` が呼び出し側で設定されている場合はそれを尊重する
 # （.claude/rules/ci.md の共有 CARGO_TARGET_DIR 対策と同じ配慮）。未設定時は
 # cargo の既定挙動（manifest と同階層の target/）に合わせる。
@@ -116,7 +132,8 @@ fi
 cargo build \
   --manifest-path "${manifest}" \
   --target wasm32-unknown-unknown \
-  --release
+  --release \
+  ${cargo_features[@]+"${cargo_features[@]}"}
 
 wasm_artifact="${target_dir}/wasm32-unknown-unknown/release/fandhe_bench_csr_wasm.wasm"
 if [ ! -f "${wasm_artifact}" ]; then
@@ -226,6 +243,6 @@ if [ -z "${wasm_client_version}" ]; then
   echo "error: could not determine fandhe-frontend-wasm-client version from ${wasm_client_manifest}" >&2
   exit 1
 fi
-printf '{"framework":"fandhe-frontend","version":"%s","wasm_opt":"%s"}\n' "${wasm_client_version}" "${wasm_opt_meta}" >"${out_dir}/meta.json"
+printf '{"framework":"fandhe-frontend","version":"%s","wasm_opt":"%s"%s}\n' "${wasm_client_version}" "${wasm_opt_meta}" "${alloc_counter_meta}" >"${out_dir}/meta.json"
 
 echo "fandhe-frontend CSR bench build complete: ${out_dir}"
