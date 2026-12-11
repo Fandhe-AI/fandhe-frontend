@@ -31,9 +31,11 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | Vue | ✔ vue/server-renderer | ✔（render 関数、SFC 不使用） | ✔ | |
 | Svelte | ✔ svelte/server | ✔（svelte/compiler → esbuild） | ✔ | |
 | Lit | ✔ @lit-labs/ssr | ✔ lit-html + repeat | ✔ | |
+| leptos | ✔（`ssr-rust/`、`to_html`） | —（対象外） | — | Rust 製。SSR のみ。隔離 workspace で root の依存グラフへ入れない。版は `ssr-rust/Cargo.lock` |
+| dioxus | ✔（`ssr-rust/`、`dioxus-ssr::render`） | —（対象外） | — | 同上。rsx に `html` 要素がなく `body` を根にする（§8.3） |
 | Solid | ✔ solid-js/web renderToString | —（対象外） | — | CSR は JSX 変換（babel-preset-solid）必須のため対象外。idiomatic でない hyperscript 実装で比較するのは公平でないという判断。再評価トリガー: esbuild 系で Solid 変換が公式サポートされたとき |
 
-SSR 8 種・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 10 種（うち Rust 製の leptos・dioxus は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -201,6 +203,10 @@ cd ../csr && npm ci --ignore-scripts
 # 1) SSR（fandhe は xtask、他は Node ハーネス）
 cargo run -p xtask --release --locked -- bench-ssr   # fandhe の JSON 1 行
 node bench/ssr/run_ssr.mjs                            # 他 7 種の JSON 7 行
+# leptos / dioxus（隔離 workspace。メンバー単位で実行し JSON 1 行を出す。
+# `--dump` で 1k 出力の先頭を stderr へ出す。検証失敗は終了コード 1）
+cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-leptos
+cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-dioxus
 
 # 2) CSR（fandhe wasm のビルド → JS 各種のビルド → 計測）
 bash bench/csr/fandhe/build.sh
@@ -333,7 +339,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 
 | 指標 | 定義（タイマー内の範囲） | 出力キー | 主・副 | 備考 |
 |------|------------------------|----------|--------|------|
-| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢は既存の `rows1k` / `rows10k`。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する。**例外**: 描画 API がビューを値渡しで消費する framework（leptos の `to_html(self)`）は、ビュー本体の解放が計測区間に含まれる。その値は解放を含む上界であり、leptos に不利な方向へ偏る。偏りの大きさは診断系列で示す。fandhe と leptos の比較で勝ちを判定するときは、この偏りを差し引いても成り立つかを確認する。どの framework が該当するか、偏りの大きさの診断系列は §8 に記載する |
+| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する。**例外**: 描画 API がビューを値渡しで消費する framework（leptos の `to_html(self)`）は、ビュー本体の解放が計測区間に含まれる。その値は解放を含む上界であり、leptos に不利な方向へ偏る。偏りの大きさは診断系列で示す。fandhe と leptos の比較で勝ちを判定するときは、この偏りを差し引いても成り立つかを確認する。どの framework が該当するか、偏りの大きさの診断系列は §8 に記載する |
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の `rows1k` / `rows10k`（意味は不変） | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
@@ -419,9 +425,14 @@ done
 | solid | `renderToString` のコールバック内の `buildPage`（ラベル生成、`ssrElement` による文字列片の組み立て、`escape` 呼び出し）。vnode 木は存在しない |
 | svelte | コンパイルはモジュール読み込み時の 1 回で計測外。`render()` 内での `items` 配列の生成（ラベル生成込み）とテンプレート出力 |
 | lit | `page(rows)`（ラベル生成と `TemplateResult` の生成）、`@lit-labs/ssr` の `render`、チャンクの文字列連結 |
+| leptos | `Owner` 生成、ラベル生成、`view!` による木構築、`to_html()`（分岐マーカーなし）。`to_html` はビューを値渡しで消費するため、ビューが所有する `String` を持たせず、ラベルとフッター文字列は呼び出し側が所有して `&str` で借用させる。`Owner`・ラベル・フッター文字列の drop は計測外（ビュー本体は `to_html` 内で消費されるためその解放は計測内に残る）。診断系列として出力へ `drop_only_rows1k` / `drop_only_rows10k`（`rows1k` / `rows10k` と同じ統計・反復数）を足す。行ビューを本計測と同じ手順で作り（計測外）、描画せず `drop(view)` だけを測る。描画後に内部で解放される量とは一致しない近似値で、leptos のみの任意キー（`workload_schema_version` は 1 のまま） |
+| dioxus | `VirtualDom::new_with_props`、`rebuild_in_place`（コンポーネント実行・ラベル生成・仮想木構築）、`dioxus_ssr::render`（`pre_render` ではない）。`VirtualDom` の drop は計測外 |
 | fandhe | `rows*` は `render(&node)` のみ。`with_tree_rows*` は `page(rows)`（ラベルの `format!` を含む木構築）と `render(&node)`。いずれも `node` の drop は計測外 |
 
-結論: Node 勢の数値は §6 の「木構築込み」に相当し、fandhe では
+leptos / dioxus の計測コードは `ssr-rust/common`（定数・統計・検証・JSON）と
+メンバーごとの `main.rs` にある【コード読解】。
+
+結論: Node 勢と leptos / dioxus の数値は §6 の「木構築込み」に相当し、fandhe では
 `with_tree_rows*` が対応し、`rows*` は「描画のみ」に相当する。
 両者を同じ表で比べるときは系列名を明示する。
 
@@ -458,6 +469,30 @@ done
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する
+
+### 8.3 leptos / dioxus の出力差
+
+`ssr-rust/` の実出力（leptos 0.8.23・dioxus 0.7.10、2026-12-12、1k 出力の
+先頭と末尾の観察と `html_bytes_1k`）【実測】。ラベルの 1 行あたりのエスケープ
+による増分は、fandhe が 36 B（`&amp;` 4・`&quot;` 5×2・`&#x27;` 5×2・`&lt;` 3×2・
+`&gt;` 3×2）である。
+
+| framework | `html_bytes_1k` | 差の内訳 |
+|-----------|-----------------|----------|
+| leptos | 98,934 | テキストで `&` `<` `>` のみエスケープし `"` `'` は生のまま（増分 16 B/行、fandhe より -20,000 B）。`collect_view` が行リスト末尾へコメント `<!>`（3 B）を 1 件出す。`<html>` は出力される。ハイドレーション用の属性・コメントは `to_html` では出ない（`to_html_branching` は未使用） |
+| dioxus | 118,918 | 5 文字すべてを数値文字参照（`&#38;` `&#34;` `&#39;` `&#60;` `&#62;`、各 +4 B）でエスケープし、増分は fandhe と同じ 36 B/行。rsx に `html` 要素がなく `body` を根にするため fandhe より 13 B 少ない。`render` はハイドレーション用マーカーを出さない（`pre_render` の `data-node-hydration` 等は未使用・未観察） |
+
+- 検証（`ssr-rust/common`）は許可タグ集合を §2.1 と同じにし、許可コメントは
+  フレームワーク別に完全一致形のみ列挙する（leptos は `<!>` だけ。dioxus はなし）
+- leptos の数値と fandhe の `rows1k` / `rows10k`（描画のみ）は系列が
+  異なる。並べる場合は §6 に従い系列名を明示する
+- 同日・同環境（Apple M4 Max、AC 電源、`rustc 1.100.1`）の 7 ラン【実測】
+  での `p50_ms` の中央値（fandhe は描画のみ、他は木構築込み）: leptos
+  rows1k 0.19 ms・rows10k 1.89 ms、dioxus rows1k 0.42 ms・rows10k 4.26 ms
+  （fandhe 描画のみ 0.11 ms・1.09 ms）。正式な表への掲載は #4193 で行う
+- leptos の診断系列 `drop_only_rows1k` / `drop_only_rows10k`【実測】は 2026-12-12 の 1 ラン
+  で `p50_ms` が 0.0001 ms 未満（ビューは `&str` 借用のため、解放は行ビューの Vec バッファ程度）。
+  値渡し消費による偏りは本ワークロードでは無視できる大きさだが、近似値である点は §8.1 のとおり
 
 ## 9. js-framework-benchmark（JFB）keyed 移植
 

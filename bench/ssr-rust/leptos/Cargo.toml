@@ -1,0 +1,11 @@
+[package]
+name = "bench-ssr-leptos"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "bench/PROTOCOL.md §2.1 の SSR ワークロードを leptos で計測する（木構築込み）。"
+
+[dependencies]
+bench-ssr-rust-common = { path = "../common" }
+# `ssr` のみ有効化（hydrate / csr は不要）。
+leptos = { version = "=0.8.23", features = ["ssr"] }
