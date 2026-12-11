@@ -13,6 +13,8 @@ cd "${ROOT_DIR}"
 
 cargo run -p xtask --release --locked -- bench-ssr
 node bench/ssr/run_ssr.mjs
+cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-leptos
+cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-dioxus
 bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs

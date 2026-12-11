@@ -1,0 +1,8 @@
+[package]
+name = "bench-ssr-rust-common"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "bench/ssr-rust の共通部（ワークロード定数・統計・fail-closed 検証・JSON 出力）。外部依存なし。"
+
+[dependencies]

@@ -1,0 +1,12 @@
+[package]
+name = "bench-ssr-dioxus"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "bench/PROTOCOL.md §2.1 の SSR ワークロードを dioxus で計測する（木構築込み）。"
+
+[dependencies]
+bench-ssr-rust-common = { path = "../common" }
+# SSR に要る最小構成。`rsx!` が `dioxus_signals` を参照するため signals / hooks は必要。launch / web / document 等は無効。
+dioxus = { version = "=0.7.10", default-features = false, features = ["html", "macro", "signals", "hooks"] }
+dioxus-ssr = "=0.7.10"
