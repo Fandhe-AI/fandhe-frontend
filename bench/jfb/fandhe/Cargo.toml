@@ -1,0 +1,33 @@
+[package]
+name = "fandhe-bench-jfb"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "js-framework-benchmark（keyed）向けの fandhe-frontend 実装。Runtime::mount と委譲リスナーだけを通る通常運用と同じ経路で動く（bench/PROTOCOL.md §9）。"
+
+# 独立ワークスペース。root の依存グラフ（REQ-3）・`fw gate` の計測対象へ波及させない。
+[workspace]
+members = ["."]
+
+# path 依存で workspace の現行コードを計測する（bench/PROTOCOL.md §1）。
+[dependencies]
+fandhe-frontend-core = { path = "../../../crates/core" }
+fandhe-frontend-interactive = { path = "../../../crates/interactive" }
+fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false }
+wasm-bindgen = "0.2"
+
+# `Runtime::mount` と click 委譲配線（`events::wire_events`）を使う。追加配線は不要なため
+# default-features を切る（採用 feature は PROTOCOL §9）。native テストでは不要。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+fandhe-frontend-wasm-full = { path = "../../../crates/wasm-full", default-features = false }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# bench/csr/fandhe と同じ配布プロファイル。
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

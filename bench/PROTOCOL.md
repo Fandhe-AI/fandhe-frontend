@@ -36,6 +36,15 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 SSR 8 種・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
+js-framework-benchmark（JFB）は上表とは別系統の比較である。
+
+| 対象 | 計測 | 備考 |
+|------|------|------|
+| fandhe-frontend（JFB keyed、`jfb/fandhe/`） | CPU 01〜09、サイズ 41・42 | `Runtime::mount` と委譲リスナーだけを通る通常運用と同じ経路。workspace 現行コード（path 依存） |
+| JFB 内の比較相手（既定 `vanillajs` `wasm-bindgen` `solid` `leptos`） | 同上 | 固定コミットの JFB から取得。`JFB_REFERENCES` で増減できる。`--skip-references` で fandhe 単独でも測れる |
+
+手順と公平性注記は §9 を正とする。
+
 ## 2. ワークロード定義
 
 ### 2.1 SSR（`ssr/run_ssr.mjs`、xtask bench-ssr と同一ワークロード）
@@ -205,6 +214,9 @@ node bench/payload/measure.mjs
 許可リスト外の未知引数（`--rows-10k-skip` 等の各スクリプトが明示宣言した
 フラグを除く）もエラー終了する（fail-closed）。
 
+JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
+（`bash bench/jfb/setup.sh` → `bash bench/jfb/run.sh` → `node bench/jfb/aggregate.mjs`）。
+
 結果（stdout の JSON 行）は `docs/reports/` の該当レポートへ手動転記する
 （計測日・環境・本プロトコルのコミットハッシュを添える）。中間生成物を
 残す場合は `bench/results/`（git 管理外）に置く。
@@ -294,7 +306,15 @@ node bench/payload/measure.mjs
   同一コミット・同一環境で**全フレームワークを再計測する**（wasm-opt の
   バージョン差は fandhe の配布物サイズを変えるため、pin 更新前後の
   payload 値を同じ表へ混ぜない）。pin と実環境の不一致は build.sh が
-  エラー停止で検知する（§2.3）
+  エラー停止で検知する（§2.3）。`jfb/fandhe/build.sh` も同じ pin を持つため、
+  両方を同じコミットで更新する
+- JFB の固定コミット（`bench/jfb/lib.sh` の `JFB_COMMIT`）を更新するときは、
+  新しい 40 桁 SHA を書いてコミットし、全 framework を再計測する（JFB 側の
+  ハーネスの版が変わると結果が比べられなくなるため）
+- `jfb/fandhe/Cargo.lock` も `csr/fandhe/Cargo.lock` と同じ運用で、
+  `cargo metadata --manifest-path bench/jfb/fandhe/Cargo.toml --format-version 1`
+  で再生成する（`check-bench-locks.sh` が自動で対象にする）。wasm-bindgen の版は
+  `csr/fandhe/Cargo.lock` と揃える
 
 ## 6. 指標定義（スコアボードとの対応）
 
@@ -308,12 +328,14 @@ node bench/payload/measure.mjs
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の既存 `rows1k` / `rows10k` | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
+| JFB CPU | JFB 01〜09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
+| JFB size | JFB 41（非圧縮）・42（brotli）。読み込んだ実装ファイルの合計（`/css` を除く） | `value_kb` | 主（WASM を送る構成と送らない構成を区別して読む） | 決定的なので 1 値 |
 | payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip | 主は gzip | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
 
 - SSG 時間とナビゲーション遅延（ADR §3.3 #3・#4）は本ハーネスの範囲外で
   ある（それぞれ #4192 と dist-server の example の担当）
-- §1 の比較対象表への Rust 勢（#4187）・JFB（#4190）の追加は、§1 の規則に
-  従い、各実装を追加する PR で表の更新とワンセットで行う
+- §1 の比較対象表への Rust 勢（#4187）の追加は、§1 の規則に従い、実装を
+  追加する PR で表の更新とワンセットで行う。JFB（#4190）は §1 と §9 に反映済み
 
 ## 7. 複数回計測と環境記録の手順
 
@@ -427,3 +449,76 @@ fandhe の木構築込み系列は #4186 で追加する。
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する
+
+## 9. js-framework-benchmark（JFB）keyed 移植
+
+公開ベンチ（js-framework-benchmark）と同じ尺度で CSR とサイズを比べるため、
+fandhe の keyed 実装（`bench/jfb/fandhe/`）をローカルの JFB 本体へ配置して
+測る。ADR-1（`docs/design/perf-scoreboard.md`）の表 #5・#8 に対応する。
+CI へは常設しない（§5）。
+
+### 9.1 前提
+
+- Node 24+ / npm、Rust stable + wasm32-unknown-unknown、wasm-bindgen-cli
+  （`jfb/fandhe/Cargo.lock` の版と一致）、wasm-opt 116（§5）、システムの
+  Chrome / Chromium（`BENCH_CHROMIUM` で指定。未指定なら既知パスを探す。
+  ブラウザはダウンロードしない）
+- `cd bench/csr && npm ci --ignore-scripts`（`jfb/fandhe/build.sh` が esbuild を
+  ここから使う）
+- 比較相手を測る場合は、JFB README の各 framework の前提（Rust 系の追加
+  ツール等）。不足しているものは `setup.sh` がその framework だけを明示的な
+  エラーにする。`--skip-references` なら不要
+
+### 9.2 手順
+
+```bash
+# 1) JFB を固定コミットで取得し、fandhe をビルドして配置する
+bash bench/jfb/setup.sh --skip-references     # 比較相手も測るなら --skip-references を外す
+
+# 2) keyed 判定 → N ラン（既定 5、5 未満は拒否）。結果は bench/results/jfb/run<k>/
+bash bench/jfb/run.sh --runs 5 --skip-references
+
+# 3) 集計（JSON 行を標準出力へ）
+node bench/jfb/aggregate.mjs
+```
+
+- JFB 本体は `JFB_DIR`（既定 `_/jfb/js-framework-benchmark`、git 管理外）へ、
+  `bench/jfb/lib.sh` の `JFB_COMMIT`（40 桁 SHA）で取得し、`rev-parse` が
+  一致しなければ停止する。`bench/` 配下には置かない
+  （`check-bench-locks.sh` が JFB 側の Cargo.lock を拾わないため）
+- npm は JFB の `server/` と `webdriver-ts/` で `npm ci --ignore-scripts`（REQ-12）。
+  webdriver-ts のコンパイル（`npm run compile`）は lifecycle script ではなく
+  明示実行である
+- JFB server は既定で localhost のみで待ち受ける。ポートは `JFB_PORT`
+  （既定 8080）。信頼できないネットワークで動かさない
+- 計測対象は CPU 01〜09 とサイズ 41・42。メモリ系（21〜25）と first paint
+  （43）は範囲外である。サイズは JFB の `40_sizes` が 41〜43 をまとめて出す
+  ため 43 も出力されるが、集計は報告しない
+
+### 9.3 集計規則と環境記録
+
+- §7 に従う。ラン内は JFB が出すサンプル（CPU は `total`）の `floor(q*(n-1))`
+  番目で p50・p95 を取り、ラン間は p50 の中央値と p95 の中央値、p50 の最小〜最大を出す
+- `run.sh` は `bench/results/jfb/env.txt` に OS・CPU・rustc・Node・Chrome の版と
+  `JFB_COMMIT` を書く。wasm-bindgen-cli と wasm-opt の版、計測日、電源条件は
+  §7 の項目として手で併記する。ホスト名・ユーザー名・絶対パスは書かない
+- 結果は `docs/reports/` へ転記する（再ベースラインは #4193）
+
+### 9.4 公平性注記
+
+- **公開 API だけを使う**: `Component` + `DirtyTracked` + `BindingSource` を実装して
+  `Runtime::mount` に渡し、操作は JFB の実クリックが `data-action` の委譲
+  リスナーを通って起きる。ベンチ専用の `__bench` 呼び出しや `dispatch_action` の
+  外部起動は使わない。採用 feature は `fandhe-frontend-wasm-full` の
+  `default-features = false`（click 委譲と keyed list 更新は feature の対象外）
+- **07（10,000 行）は非 keyed のフォールバック経路で測る**: keyed list の上限
+  （`MAX_KEYED_LIST_ITEMS` = 4,096）を超えるため、`data-bind-list` を持たない
+  通常の `tbody` へ切り替わり、更新のたびに root 配下を作り直す
+  （`docs/guides/wasm-full-features.md` §12.2）。07 の値は keyed 差分更新の
+  性能ではない。上限の見直しは別 issue で扱う
+- ラベルは自前の xorshift による擬似乱数で生成する（JFB の語彙表は同じ）。
+  乱数クレートは使わない
+- ラベルと id は常に `text()`（既定エスケープ）を通す（REQ-1）
+- 本節の値は JFB の公式の重み付き集計や公開結果とは別物で、同じ環境の他
+  framework との相対比較にだけ使う
+- wasm-opt を使わない `BENCH_SKIP_WASM_OPT=1` のビルドは、サイズが本番相当にならない
