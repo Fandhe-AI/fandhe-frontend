@@ -279,7 +279,18 @@ pub struct Spec<'a> {
 
 /// 引数は `--dump`（1k 出力の先頭を stderr へ出す観察用）のみ許可し（他は終了コード 2）、
 /// 1k / 10k を計測して JSON 1 行を stdout へ出す。検証失敗は終了コード 1。
-pub fn run<D>(spec: &Spec<'_>, mut render: impl FnMut(usize) -> (String, D)) -> ExitCode {
+pub fn run<D>(spec: &Spec<'_>, render: impl FnMut(usize) -> (String, D)) -> ExitCode {
+    run_with_drop_probe(spec, render, None)
+}
+
+/// 診断用の `drop_only_rows1k` / `drop_only_rows10k` を足して出す `run`。`drop_probe(rows)` は
+/// 行ビューを計測外で作り、`drop` だけをタイマーで測った所要時間（ms）を返す。ウォームアップ・
+/// 反復回数は 1k / 10k とも本計測と同じ。描画後に内部で解放される量とは一致しない近似値。
+pub fn run_with_drop_probe<D>(
+    spec: &Spec<'_>,
+    mut render: impl FnMut(usize) -> (String, D),
+    mut drop_probe: Option<&mut dyn FnMut(usize) -> f64>,
+) -> ExitCode {
     let mut dump = false;
     for a in std::env::args().skip(1) {
         if a == "--dump" {
@@ -303,6 +314,21 @@ pub fn run<D>(spec: &Spec<'_>, mut render: impl FnMut(usize) -> (String, D)) -> 
 
     let (r1k, html_1k) = measure(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS, &mut render);
     let (r10k, html_10k) = measure(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS, &mut render);
+    let drop_json = drop_probe.as_mut().map_or(String::new(), |probe| {
+        let mut sample = |rows: usize, warmup: usize, iters: usize| {
+            for _ in 0..warmup {
+                black_box(probe(black_box(rows)));
+            }
+            stats_from((0..iters).map(|_| probe(black_box(rows))).collect())
+        };
+        let d1 = sample(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS);
+        let d10 = sample(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS);
+        format!(
+            ",\"drop_only_rows1k\":{},\"drop_only_rows10k\":{}",
+            stats_json(&d1),
+            stats_json(&d10)
+        )
+    });
     if dump {
         let head: String = html_1k.chars().take(600).collect();
         eprintln!("{head}");
@@ -322,12 +348,13 @@ pub fn run<D>(spec: &Spec<'_>, mut render: impl FnMut(usize) -> (String, D)) -> 
     );
     println!(
         "{{\"framework\":\"{}\",\"version\":\"{}\",\"mode\":\"ssr\",\"workload_schema_version\":{},\
-         \"rows1k\":{},\"rows10k\":{},\"html_bytes_1k\":{},\"escape_ok\":{},\"row_count_ok\":{},\"notes\":\"{}\"}}",
+         \"rows1k\":{},\"rows10k\":{}{},\"html_bytes_1k\":{},\"escape_ok\":{},\"row_count_ok\":{},\"notes\":\"{}\"}}",
         json_escape(spec.framework),
         json_escape(&version),
         WORKLOAD_SCHEMA_VERSION,
         stats_json(&r1k),
         stats_json(&r10k),
+        drop_json,
         html_1k.len(),
         escape_ok,
         row_count_ok,
