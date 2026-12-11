@@ -200,26 +200,57 @@ fn forms(toks: &[Tok]) -> Vec<(char, String)> {
 mod tests {
     use super::*;
 
-    /// テスト用の出力フィクスチャ（エンジンの出力を模した固定文字列）。
-    fn good(rows: usize, esc: &str) -> String {
-        let mut s = String::from(
-            "<html><body><header><h1>Benchmark</h1></header><table id=\"bench-table\"><tbody>",
-        );
-        for i in 0..rows {
-            s.push_str(&format!("<tr><td>{i}</td><td>Row {i} {esc}</td></tr>"));
-        }
-        s.push_str(&format!(
-            "</tbody></table><footer><p>generated {rows} rows</p></footer></body></html>"
-        ));
-        s
+    // テスト用の出力フィクスチャ（エンジンの出力を模した固定文字列）。
+    // HTML を実行時に組み立てず、行数ごとの固定リテラルとして持つ。
+    /// 検証器の入力に使う固定フィクスチャ（行数 1〜3、行 i のラベル末尾に `esc` 相当を含む）。
+    macro_rules! fixture {
+        (1, $($esc:tt)+) => {
+            concat!(
+                "<html><body><header><h1>Benchmark</h1></header><table id=\"bench-table\"><tbody>",
+                "<tr><td>0</td><td>Row 0 ",
+                $($esc)+,
+                "</td></tr>",
+                "</tbody></table><footer><p>generated 1 rows</p></footer></body></html>"
+            )
+        };
+        (2, $($esc:tt)+) => {
+            concat!(
+                "<html><body><header><h1>Benchmark</h1></header><table id=\"bench-table\"><tbody>",
+                "<tr><td>0</td><td>Row 0 ",
+                $($esc)+,
+                "</td></tr>",
+                "<tr><td>1</td><td>Row 1 ",
+                $($esc)+,
+                "</td></tr>",
+                "</tbody></table><footer><p>generated 2 rows</p></footer></body></html>"
+            )
+        };
+        (3, $($esc:tt)+) => {
+            concat!(
+                "<html><body><header><h1>Benchmark</h1></header><table id=\"bench-table\"><tbody>",
+                "<tr><td>0</td><td>Row 0 ",
+                $($esc)+,
+                "</td></tr>",
+                "<tr><td>1</td><td>Row 1 ",
+                $($esc)+,
+                "</td></tr>",
+                "<tr><td>2</td><td>Row 2 ",
+                $($esc)+,
+                "</td></tr>",
+                "</tbody></table><footer><p>generated 3 rows</p></footer></body></html>"
+            )
+        };
     }
 
-    const FULL: &str =
-        "&amp; &quot;quoted&quot; &#39;single&#39; &lt;script&gt;alert(1)&lt;/script&gt;";
+    macro_rules! full {
+        () => {
+            "&amp; &quot;quoted&quot; &#39;single&#39; &lt;script&gt;alert(1)&lt;/script&gt;"
+        };
+    }
 
     #[test]
     fn accepts_good_output() {
-        let v = verify(&good(3, FULL), 3);
+        let v = verify(fixture!(3, full!()), 3);
         assert!(v.all_ok(), "{v:?}");
         assert_eq!(v.escape_forms[0], ('&', "&amp;".to_string()));
         assert_eq!(v.escape_forms[4], ('\'', "&#39;".to_string()));
@@ -228,9 +259,9 @@ mod tests {
     #[test]
     fn accepts_unescaped_quotes_and_gt() {
         let v = verify(
-            &good(
+            fixture!(
                 2,
-                "&amp; \"quoted\" 'single' &lt;script>alert(1)&lt;/script>",
+                "&amp; \"quoted\" 'single' &lt;script>alert(1)&lt;/script>"
             ),
             2,
         );
@@ -241,9 +272,9 @@ mod tests {
     #[test]
     fn detects_partial_leak_opening_tag_only() {
         let v = verify(
-            &good(
+            fixture!(
                 2,
-                "&amp; \"quoted\" 'single' <script>alert(1)&lt;/script&gt;",
+                "&amp; \"quoted\" 'single' <script>alert(1)&lt;/script&gt;"
             ),
             2,
         );
@@ -253,13 +284,12 @@ mod tests {
 
     #[test]
     fn rejects_unknown_entity_and_wrong_rows() {
-        assert!(!verify(&good(2, "&nbsp;"), 2).structure_ok);
-        assert!(!verify(&good(2, FULL), 3).row_count_ok);
+        assert!(!verify(fixture!(2, "&nbsp;"), 2).structure_ok);
+        assert!(!verify(fixture!(2, full!()), 3).row_count_ok);
     }
 
     #[test]
     fn rejects_extra_whitespace() {
-        let s = good(1, FULL) + "\n";
-        assert!(!verify(&s, 1).structure_ok);
+        assert!(!verify(concat!(fixture!(1, full!()), "\n"), 1).structure_ok);
     }
 }
