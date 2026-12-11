@@ -32,8 +32,12 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | Svelte | ✔ svelte/server | ✔（svelte/compiler → esbuild） | ✔ | |
 | Lit | ✔ @lit-labs/ssr | ✔ lit-html + repeat | ✔ | |
 | Solid | ✔ solid-js/web renderToString | —（対象外） | — | CSR は JSX 変換（babel-preset-solid）必須のため対象外。idiomatic でない hyperscript 実装で比較するのは公平でないという判断。再評価トリガー: esbuild 系で Solid 変換が公式サポートされたとき |
+| sailfish | ✔（`ssr-rust/`） | — | — | Rust テンプレートエンジン。版の正は `ssr-rust/Cargo.lock` |
+| maud | ✔（`ssr-rust/`） | — | — | 同上 |
+| askama | ✔（`ssr-rust/`） | — | — | 同上 |
+| hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 8 種・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 12 種（Rust テンプレートエンジン 4 種を含む）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 ## 2. ワークロード定義
@@ -64,6 +68,16 @@ SSR 8 種・CSR 7 種・payload 7 種。リストの増減は本表の更新 + �
   出現すること」の 2 層で判定し、部分的なエスケープ漏れ（開始タグのみ生
   等）も検出する（実装・詳細契約は `ssr/lib/verify.mjs`、セルフテストは
   `node bench/ssr/lib/verify.test.mjs`）
+
+- Rust テンプレートエンジン勢（sailfish / maud / askama / hypertext）は
+  `ssr-rust/`（独立 workspace、`crates/*` への path 依存なし）で同じ
+  ワークロードを再現する。ラベルは各エンジンの既定エスケープ経路（sailfish の
+  `<%- %>`、maud の `PreEscaped`、askama の `|safe`、hypertext の `Raw` 系は
+  使わない）で出力する。検証は上記 2 層判定に `structure_ok`（出力を字句分割し、
+  実体参照をデコードしたトークン列が §2.1 から生成した期待列と完全一致する
+  こと）を加えた fail-closed 判定で、1 つでも偽なら終了コード 1 になる。
+  追加出力 `escape_forms` は行 0 のラベルで 5 文字がどの形で出力されたかを
+  記録する（§8.2 の根拠）。キーは `run_ssr.mjs` と互換（`rows1k` / `rows10k` 等）
 
 ### 2.2 CSR（`csr/run_csr.mjs`、v2 新規定義）
 
@@ -187,6 +201,8 @@ cd ../csr && npm ci --ignore-scripts
 # 1) SSR（fandhe は xtask、他は Node ハーネス）
 cargo run -p xtask --release --locked -- bench-ssr   # fandhe の JSON 1 行
 node bench/ssr/run_ssr.mjs                            # 他 7 種の JSON 7 行
+cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -- --runs 5
+                                                      # Rust テンプレート 4 種。生行 + 集計行（§7）
 
 # 2) CSR（fandhe wasm のビルド → JS 各種のビルド → 計測）
 bash bench/csr/fandhe/build.sh
@@ -284,6 +300,11 @@ node bench/payload/measure.mjs
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
+- `ssr-rust/Cargo.lock` は path 依存を持たないため、workspace 内クレートの
+  版上げでは再生成不要である。エンジンの版を上げるときは
+  `cargo update --manifest-path bench/ssr-rust/Cargo.toml -p <engine> --precise <版>`
+  で lock を更新し、同じ PR に含めて全種を再計測する（Cargo.toml は `=` で
+  pin している）。`cargo run` には必ず `--locked` を付ける
 - wasm-bindgen-cli / wasm-opt はバージョン一致検証のみで SHA256 検証は
   行わない（本ハーネスは CI 非常設のローカル専用ツールであり、
   `cargo install --locked` 経由で導入すれば crates.io のチェックサム検証を
@@ -304,7 +325,7 @@ node bench/payload/measure.mjs
 
 | 指標 | 定義（タイマー内の範囲） | 出力キー | 主・副 | 備考 |
 |------|------------------------|----------|--------|------|
-| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢は既存の `rows1k` / `rows10k`。fandhe は未実装で #4186 が追加する | 主（ADR §3.3 #2。後続施策の主指標） | fandhe のキー名は #4186 がキーを追加する PR で本表を更新する。出力スキーマが変わるため `workload_schema_version` の扱いも #4186 が判断する。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する |
+| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢は既存の `rows1k` / `rows10k`。fandhe は未実装で #4186 が追加する | 主（ADR §3.3 #2。後続施策の主指標） | fandhe のキー名は #4186 がキーを追加する PR で本表を更新する。出力スキーマが変わるため `workload_schema_version` の扱いも #4186 が判断する。Rust のテンプレート勢（`ssr-rust/`）は木を持たないため、範囲は「行データ（ラベル `format!` 込み）の生成 + 描画（`String` 化）」で、drop は計測外。木構築という独立工程がない非対称がある点を併記する。出力キーは Node 勢と同じ `rows1k` / `rows10k` |
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の既存 `rows1k` / `rows10k` | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
@@ -358,6 +379,14 @@ done
 ```
 
   SSR と CSR それぞれ、各ランで全 framework を 1 周する構成である。
+- **Rust テンプレート勢の入口**: `ssr-rust/` は上記の集計規則を実装済みで、
+  `cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -- --runs N`
+  （N >= 5、未満は終了コード 2）が、自身を `--single-run --engine <name>` の
+  子プロセスとして（ラン × エンジン）数だけ起動する（ラン番号ごとにエンジン順を
+  回転）。子の生 JSON 行をそのまま転送し、最後にエンジンごとの集計行
+  （`"kind":"aggregate"`: `median_p50_ms` / `median_p95_ms` / `p50_min_ms` /
+  `p50_max_ms` を `rows1k` / `rows10k` 別に出力。中央値は下側中央値）を出す。
+  生行を `bench/results/` へ残してレポートへ添付する
 - **環境記録**: レポートへ次を記す。OS 種別と版（`uname -sr`）、CPU 種別
   （macOS は `sysctl -n machdep.cpu.brand_string`、Linux は `lscpu` の
   Model name）、`rustc -V`、`cargo -V`、`node -v`、chromium の
@@ -389,10 +418,11 @@ done
 | svelte | コンパイルはモジュール読み込み時の 1 回で計測外。`render()` 内での `items` 配列の生成（ラベル生成込み）とテンプレート出力 |
 | lit | `page(rows)`（ラベル生成と `TemplateResult` の生成）、`@lit-labs/ssr` の `render`、チャンクの文字列連結 |
 | fandhe（現行） | `render(&node)` のみ。`page(rows)`（ラベルの `format!` を含む木構築）は反復ごとにタイマーの前で行い、`node` の drop もループ末尾で計測外 |
+| sailfish / maud / askama / hypertext | 行データ生成（ラベル `format!` を含む `Vec` 構築）と、各エンジンの描画（`String` 化）全体。木・vnode は存在しない。出力 `String` と行データの drop は計測外 |
 
 結論: Node 勢の数値は §6 の「木構築込み」に相当し、fandhe の現行数値は
 「描画のみ」に相当する。両者を同じ表で比べるときは系列名を明示する。
-fandhe の木構築込み系列は #4186 で追加する。
+fandhe の木構築込み系列は #4186 で追加する。Rust テンプレート勢は §6 の「木構築込み」に最も近い範囲（ラベル生成 + 描画）を測る。
 
 ### 8.2 出力バイト差（公平性注記）
 
@@ -417,6 +447,10 @@ fandhe の木構築込み系列は #4186 で追加する。
 | solid | 95,938 | `"` `'` `>` をテキストではエスケープしない（fandhe より 26 B 少ない）。一方、属性なしタグを `<tr >` のように出力し 1 行 3 B（`tr` と `td` 2 個）、固定部 7 B が加わる。差は 26 × 1,000 - 3,007 = 22,993 B で記録値と一致 |
 | svelte | 92,965 | エスケープは solid と同じ。`<tr >` の余分な空白がなく（-3,007 B）、ハイドレーション用コメントと空白が固定部へ加わる（+34 B。先頭 `<!--[-->`・末尾 `<!--]-->` と要素間の空白を観察。34 B 全体の内訳は未確認） |
 | lit | 223,037 | エスケープは vanilla と同じ。値の差し込みごとに `<!--lit-part-->` と `<!--/lit-part-->`（計 31 B）が入る。1 行に 2 か所で 62 B 相当。差の残り（約 44 B/行）の内訳は未確認 |
+| sailfish 0.11.9 | 118,931 | エスケープは fandhe と同じ 5 文字だが `'` は `&#039;`（6 B）で、出力バイト数は fandhe と一致【実測】 |
+| maud 0.27.0 | 108,931 | `'` をエスケープしない（`'` 2 個で 10 B 少ない -10,000 B）。他の 4 文字は `&amp;` `&lt;` `&gt;` `&quot;`【実測】 |
+| askama 0.16.1 | 118,931 | 5 文字すべてを数値参照（`&#38;` `&#60;` `&#62;` `&#34;` `&#39;`）で出力。各 5 B で fandhe と総バイト数が一致【実測】 |
+| hypertext 0.12.1 | 98,931 | `"` と `'` をエスケープしない。`&` `<` `>` は `&amp;` `&lt;` `&gt;`（-20,000 B）【実測】 |
 
 - fandhe の出力が solid より約 24%（22,993 B）大きいのは、テキスト中の
   `" ' >` もエスケープする既定方針と、solid の `<tr >` 等の余分な空白の

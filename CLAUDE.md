@@ -21,9 +21,10 @@ fandhe-frontend/
 ├── Makefile                  # 開発タスク（setup / build / test / fmt / lint / gate / bench / bench-cross / docs / docs-preview / docker-dev-build / docker-dev）の入口
 ├── lefthook.yml              # pre-commit / commit-msg フック定義（npm 非依存）。lefthook 導入済み環境で `make setup` が有効化、ローカル検証用
 ├── skills-lock.json          # npx skills add の導入記録
-├── bench/                    # フレームワーク横断ベンチハーネス v2（正は bench/PROTOCOL.md。旧 _/bench/ が git 管理外で喪失した教訓から git 管理下に再構築。SSR 8 種 / CSR 7 種 / payload。npm 依存は --ignore-scripts + lockfile 固定、CI 非常設〔REQ-12、PROTOCOL §5〕、実行入口は make bench-cross）
+├── bench/                    # フレームワーク横断ベンチハーネス v2（正は bench/PROTOCOL.md。旧 _/bench/ が git 管理外で喪失した教訓から git 管理下に再構築。SSR 8 種 + Rust テンプレート 4 種 / CSR 7 種 / payload。npm 依存は --ignore-scripts + lockfile 固定、CI 非常設〔REQ-12、PROTOCOL §5〕、実行入口は make bench-cross）
 │   ├── PROTOCOL.md           # 比較対象リスト・ワークロード定義・実行手順・公平性注記の正
 │   ├── ssr/                  # SSR render-to-string 比較（xtask bench-ssr と同一ワークロード。fandhe は xtask、他 7 種は run_ssr.mjs）
+│   ├── ssr-rust/             # Rust テンプレートエンジン 4 種（sailfish / maud / askama / hypertext）の SSR 比較（独立 workspace・Cargo.lock コミット・`crates/*` への path 依存なし。入口は `cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -- --runs 5`、#4188）
 │   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存）
 │   └── payload/              # 配布物 gzip サイズ計測（measure.mjs）
 ├── docs/
