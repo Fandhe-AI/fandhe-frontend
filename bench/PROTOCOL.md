@@ -304,7 +304,7 @@ node bench/payload/measure.mjs
 
 | 指標 | 定義（タイマー内の範囲） | 出力キー | 主・副 | 備考 |
 |------|------------------------|----------|--------|------|
-| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化・解放までを含む `renderRows(rows)` 全体 | Node 勢は既存の `rows1k` / `rows10k`。fandhe は未実装で #4186 が追加する | 主（ADR §3.3 #2。後続施策の主指標） | fandhe のキー名は #4186 がキーを追加する PR で本表を更新する。出力スキーマが変わるため `workload_schema_version` の扱いも #4186 が判断する。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する |
+| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢は既存の `rows1k` / `rows10k`。fandhe は未実装で #4186 が追加する | 主（ADR §3.3 #2。後続施策の主指標） | fandhe のキー名は #4186 がキーを追加する PR で本表を更新する。出力スキーマが変わるため `workload_schema_version` の扱いも #4186 が判断する。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する |
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の既存 `rows1k` / `rows10k` | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
