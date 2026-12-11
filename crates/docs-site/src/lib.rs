@@ -134,4 +134,5 @@ pub mod skip_nav;
 #[cfg(test)]
 mod test_scratch;
 pub mod themes_catalog;
+pub mod timing;
 pub mod wireframes;

@@ -29,6 +29,11 @@
 //!   `--out` / `--root` の値の位置に書いた場合も値として消費せず usage を優先する
 //!   ため、`--help` / `-h` という名前のディレクトリは `./-h` のように指定する）
 //!
+//! 環境変数 `FANDHE_DOCS_SITE_TIMINGS`（未設定・`0` は無効、`1` で有効、他の値は
+//! ビルド前にエラー）を `1` にすると、通常の出力行の後に工程別の時間を JSON 1 行で
+//! 出す（生成物は不変。`crate::timing`）。複数ランの集計は「プロセス起動 1 回 = 1 ラン」
+//! を ウォームアップ 1 回の後に N >= 5 回繰り返し、各キーの中央値と p95 を取る。
+//!
 //! `--out` 欠落・未知の引数は usage を stderr に出して非 0 終了する
 //! （黙って既定値へフォールバックしない、fail-closed。`security.md` A05）。
 //!
@@ -40,8 +45,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use fandhe_frontend_docs_site::build::{build_site, build_site_with};
-use fandhe_frontend_docs_site::page_sections::EMPTY_REGISTRY;
+use fandhe_frontend_docs_site::build::{build_site, build_site_timed, build_site_with};
+use fandhe_frontend_docs_site::page_sections::{EMPTY_REGISTRY, REGISTRY};
 
 /// パース済み CLI 引数。
 #[derive(Debug)]
@@ -117,6 +122,16 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Parsed, String>
     }))
 }
 
+/// 計測用環境変数の値を解釈する。`0`・未設定・空は無効、`1` は有効、他は不正。
+/// 非 UTF-8 の値も不正として扱い、黙って無効にしない。
+fn parse_timings_env(value: Option<&std::ffi::OsStr>) -> Result<bool, String> {
+    match value.map(|v| v.to_str()) {
+        None | Some(Some("")) | Some(Some("0")) => Ok(false),
+        Some(Some("1")) => Ok(true),
+        Some(_) => Err("invalid FANDHE_DOCS_SITE_TIMINGS value (expected 0 or 1)".to_string()),
+    }
+}
+
 fn main() -> ExitCode {
     // `args().skip(1)`: 先頭要素（実行ファイルパス）は引数パースの対象外。
     let parsed = match parse_args(std::env::args().skip(1)) {
@@ -132,14 +147,31 @@ fn main() -> ExitCode {
         }
     };
 
+    // 引数解析（`--help` の成功終了を含む）の後、ビルド開始前に検証する。
+    let timings_env = std::env::var_os("FANDHE_DOCS_SITE_TIMINGS");
+    let timings = match parse_timings_env(timings_env.as_deref()) {
+        Ok(v) => v,
+        Err(message) => {
+            eprintln!("fandhe-frontend-docs-site: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+
     // フラグなしは従来どおり `build_site` を呼び、本サイトの経路を一切変えない。
-    let result = if parsed.no_page_sections {
-        build_site_with(&parsed.root, &parsed.out, &EMPTY_REGISTRY)
+    let result = if timings {
+        let registry = if parsed.no_page_sections {
+            &EMPTY_REGISTRY
+        } else {
+            &REGISTRY
+        };
+        build_site_timed(&parsed.root, &parsed.out, registry).map(|(r, t)| (r, Some(t)))
+    } else if parsed.no_page_sections {
+        build_site_with(&parsed.root, &parsed.out, &EMPTY_REGISTRY).map(|r| (r, None))
     } else {
-        build_site(&parsed.root, &parsed.out)
+        build_site(&parsed.root, &parsed.out).map(|r| (r, None))
     };
     match result {
-        Ok(report) => {
+        Ok((report, timing)) => {
             println!(
                 "fandhe-frontend-docs-site: wrote {} page(s), {} redirect(s) and {} asset(s) to {}",
                 report.written.len(),
@@ -147,6 +179,9 @@ fn main() -> ExitCode {
                 report.assets.len(),
                 parsed.out.display()
             );
+            if let Some(t) = timing {
+                println!("{}", t.to_json_line());
+            }
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -167,6 +202,25 @@ mod tests {
             Parsed::Run(args) => Ok(args),
             Parsed::Help => Err("unexpected help".to_string()),
         }
+    }
+
+    #[test]
+    fn timings_env_parsing() {
+        use std::ffi::OsStr;
+        for v in [None, Some(""), Some("0")] {
+            assert_eq!(parse_timings_env(v.map(OsStr::new)), Ok(false));
+        }
+        assert_eq!(parse_timings_env(Some(OsStr::new("1"))), Ok(true));
+        assert!(parse_timings_env(Some(OsStr::new("yes"))).is_err());
+        assert!(parse_timings_env(Some(OsStr::new("2"))).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timings_env_rejects_non_utf8() {
+        use std::os::unix::ffi::OsStrExt;
+        let v = std::ffi::OsStr::from_bytes(b"1\xff");
+        assert!(parse_timings_env(Some(v)).is_err());
     }
 
     #[test]

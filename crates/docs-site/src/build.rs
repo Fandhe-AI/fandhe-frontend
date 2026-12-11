@@ -157,6 +157,7 @@ use crate::showcase;
 use crate::site_footer;
 use crate::site_theme::{self, SiteThemeError};
 use crate::skip_nav;
+use crate::timing::{self, BuildTimings, Phase, PhaseTimer};
 use crate::wireframes;
 
 /// `site/assets/` 配下に存在すると [`BuildError::ReservedAssetName`] で
@@ -394,6 +395,34 @@ pub fn build_site_with(
     out_dir: &Path,
     registry: &Registry,
 ) -> Result<BuildReport, BuildError> {
+    build_site_impl(repo_root, out_dir, registry, &mut PhaseTimer::disabled())
+}
+
+/// [`build_site_with`] と同一の生成物に加え、工程別の時間（[`crate::timing`]）を返す。
+///
+/// 計測専用の描画パス（`render_only_ms_est`）は書き出し後に実行し、ファイルへは書かない。
+///
+/// # Errors
+///
+/// [`build_site_with`] と同じ。
+pub fn build_site_timed(
+    repo_root: &Path,
+    out_dir: &Path,
+    registry: &Registry,
+) -> Result<(BuildReport, BuildTimings), BuildError> {
+    let _scope = timing::HighlightScope::enter();
+    let mut timer = PhaseTimer::enabled();
+    let report = build_site_impl(repo_root, out_dir, registry, &mut timer)?;
+    let timings = timer.into_timings().unwrap_or_default();
+    Ok((report, timings))
+}
+
+fn build_site_impl(
+    repo_root: &Path,
+    out_dir: &Path,
+    registry: &Registry,
+    timer: &mut PhaseTimer,
+) -> Result<BuildReport, BuildError> {
     let nav_path = repo_root.join("site/nav.toml");
     let nav_input = fs::read_to_string(&nav_path).map_err(|source| BuildError::Io {
         path: PathBuf::from("site/nav.toml"),
@@ -506,6 +535,7 @@ pub fn build_site_with(
     let footer_node = site_footer::site_footer(&nav);
     // `[site]` の任意キー（lang・version_badge、#3721）。全ページで同一なので 1 回だけ作る。
     let site_chrome = nav.site.chrome();
+    timer.lap(Phase::Setup);
     for page in nav.all_pages() {
         let source_path = repo_root.join(&page.source);
         let markdown_input =
@@ -513,10 +543,12 @@ pub fn build_site_with(
                 path: PathBuf::from(&page.source),
                 source: source_err,
             })?;
+        timer.lap(Phase::ReadSources);
 
         // フェンスコードへコピーボタン骨格を付与する（イシュー #3605、`crate::code_copy`）。
         // Markdown 由来の `pre` のみが対象で、後続の生成節挿入より前に適用する。
         let markdown_blocks = crate::code_copy::wrap_code_blocks(render_markdown(&markdown_input));
+        timer.lap(Phase::Markdown);
         // Blocks ページ（イシュー #2088）専用の途中挿入。`component_page`
         // の「後方追記」（下の `generated`/`body_children` 節）とは独立した
         // 分岐であり、`crate::blocks::Block::path` に一致しないページでは
@@ -652,12 +684,14 @@ pub fn build_site_with(
         // `href` は下の `docs_page_with_assets` が使う `layout::asset_href`
         // と同一の単一実装点で生成し、URL 組み立てロジックを二重実装しない。
         let index_body = div(vec![], body_children.clone());
+        timer.lap(Phase::PageTree);
         let entry = search_index::page_entry(
             &layout::asset_href(&nav.site.base_path, &page.path),
             &page.title,
             &index_body,
             is_block_page,
         );
+        timer.lap(Phase::SearchIndex);
         // `all_pages()` が返すページは必ずいずれかのセクションに属し、
         // `index_path` はセクション間で一意（`index_path ⊆` 自セクションの
         // `page.path` 集合、かつ `page.path` は全体で重複なし）なので、
@@ -691,6 +725,7 @@ pub fn build_site_with(
         );
 
         pages.push((page.path.clone(), document));
+        timer.lap(Phase::PageTree);
     }
 
     // メニュー集約ページ（`/assets/` 等、イシュー #3700）。セクションに属さない
@@ -705,7 +740,9 @@ pub fn build_site_with(
                 path: PathBuf::from(&page.source),
                 source: source_err,
             })?;
+        timer.lap(Phase::ReadSources);
         let markdown_blocks = crate::code_copy::wrap_code_blocks(render_markdown(&markdown_input));
+        timer.lap(Phase::Markdown);
         // メニューのカードは登録表ではなく `nav.menus` から共通に生成する
         // （新メニューの追加に登録表の編集を要求しない）。
         let mut markdown_blocks = markdown_blocks;
@@ -735,12 +772,14 @@ pub fn build_site_with(
         {
             used_page_stylesheets.push(sheet);
         }
+        timer.lap(Phase::PageTree);
         let entry = search_index::page_entry(
             &layout::asset_href(&nav.site.base_path, &page.path),
             &page.title,
             &rewritten_body,
             false,
         );
+        timer.lap(Phase::SearchIndex);
         search_index_sections[nav.sections.len() + menu_idx]
             .entries
             .push(entry);
@@ -758,6 +797,7 @@ pub fn build_site_with(
             layout::PageLayout::Landing,
         );
         pages.push((page.path.clone(), document));
+        timer.lap(Phase::PageTree);
     }
 
     let mut extra_reserved: Vec<&str> = registry
@@ -902,8 +942,10 @@ pub fn build_site_with(
     let body_page_count = pages.len();
     pages.push((not_found::OUTPUT_PATH.to_string(), not_found::page(&nav)));
 
+    timer.lap(Phase::Stylesheets);
     let mut link_check_broken = linkcheck::check_links(&pages, &nav.site.base_path, &asset_hrefs);
     broken.append(&mut link_check_broken);
+    timer.lap(Phase::Linkcheck);
 
     if !broken.is_empty() {
         // fail-closed: 書き出しより前に打ち切る。`generate_pages` にも
@@ -918,6 +960,7 @@ pub fn build_site_with(
     // 汚さない（`BuildError::SearchIndex` への変換は上の `From` 実装参照）。
     let search_index_files =
         search_index::build_files(&nav.site.base_path, &search_index_sections)?;
+    timer.lap(Phase::SearchIndex);
 
     // テーマ初期化 JS（イシュー #3676）の安全性検証も書き出し前に済ませる。
     // layout は `<script src>` を無条件に出すため、本検証が唯一のゲートになる。
@@ -932,8 +975,10 @@ pub fn build_site_with(
     // 上書きされる」ではなく「リダイレクトが上書きされる（実ページが勝つ）」
     // 側へ倒すため、先に書き出す（後続の本体ページ書き出しが同名ファイルを
     // 上書きする）。
+    timer.lap(Phase::Stylesheets);
     let redirects_written = ssg::generate_pages(&redirect_pages, out_dir)?;
     let written = ssg::generate_pages(&pages[..body_page_count], out_dir)?;
+    timer.lap(Phase::GeneratePages);
     let mut assets = copy_assets(repo_root, out_dir, &extra_reserved)?;
 
     // ビルド時生成アセット（CSS 5 種・JS 1 種・検索インデックス JSON
@@ -1036,6 +1081,11 @@ pub fn build_site_with(
 
     let mut generated_written = ssg::generate_assets(&generated_assets, out_dir)?;
     assets.append(&mut generated_written);
+    timer.lap(Phase::AssetsWrite);
+    timer.finish(written.len(), redirects_written.len(), assets.len());
+    if timer.is_enabled() {
+        timer.probe_render(&[&redirect_pages, &pages[..body_page_count]]);
+    }
 
     Ok(BuildReport {
         written,
