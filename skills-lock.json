@@ -95,7 +95,7 @@
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github",
       "skillPath": "skills/engineer-architecture/SKILL.md",
-      "computedHash": "17e757d6d75e92ed84822acefbea540b1ed15e6f252392171cd71a9abc8aec06"
+      "computedHash": "31cf8ed43ab3d3fd20ed370312e56d3da8f60cadfaaa99f293668c31c1d45bb7"
     },
     "github-docs": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -137,7 +137,7 @@
       "source": "Fandhe-AI/agent-specialist-skills",
       "sourceType": "github",
       "skillPath": "skills/init-claude-specialist/SKILL.md",
-      "computedHash": "2373e748885a2cbf6b3f57fbe24b9a117fdab4325629a59bbce13298d306071c"
+      "computedHash": "7c50b860b36a437d005510630af6cea494a2b108733fdcd51572315c3343934c"
     },
     "lefthook": {
       "source": "Fandhe-AI/agent-reference-skills",
