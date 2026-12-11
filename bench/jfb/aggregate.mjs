@@ -50,12 +50,12 @@ function main() {
   for (const dir of runDirs) {
     for (const file of readdirSync(join(root, dir)).filter((f) => f.endsWith(".json"))) {
       const result = JSON.parse(readFileSync(join(root, dir, file), "utf8"));
+      if (!REPORTED.test(result.benchmark)) continue;
       const samples = samplesOf(result);
       if (samples === null) {
         console.error(`error: unreadable result in ${dir}/${file}`);
         process.exit(1);
       }
-      if (!REPORTED.test(result.benchmark)) continue;
       const key = `${result.framework}\t${result.benchmark}`;
       if (!table.has(key)) table.set(key, { type: result.type, perRun: [] });
       table.get(key).perRun.push({ p50: quantile(samples, 0.5), p95: quantile(samples, 0.95) });

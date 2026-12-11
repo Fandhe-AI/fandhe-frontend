@@ -10,7 +10,7 @@
 #![deny(unsafe_code)]
 
 use fandhe_frontend_core::{
-    button, div, h1,
+    a, button, div, h1,
     keyed::{keyed_list, MAX_KEYED_LIST_ITEMS},
     span, table, tbody, td, text, tr, Node,
 };
@@ -271,14 +271,14 @@ impl JfbApp {
                 td(vec![("class", "col-md-1")], vec![text(id.clone())]),
                 td(
                     vec![("class", "col-md-4")],
-                    vec![fandhe_frontend_core::a(
+                    vec![a(
                         vec![("data-action", "select"), ("data-payload", &id)],
                         vec![text(row.label.clone())],
                     )],
                 ),
                 td(
                     vec![("class", "col-md-1")],
-                    vec![fandhe_frontend_core::a(
+                    vec![a(
                         vec![("data-action", "remove"), ("data-payload", &id)],
                         vec![span(
                             vec![
