@@ -129,6 +129,9 @@ dependencies = [
 [[package]]
 name = "bench-ssr-rust-common"
 version = "0.1.0"
+dependencies = [
+ "fandhe-frontend-core",
+]
 
 [[package]]
 name = "bitflags"
@@ -626,6 +629,10 @@ dependencies = [
  "event-listener",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "fandhe-frontend-core"
+version = "0.4.6"
 
 [[package]]
 name = "fnv"
