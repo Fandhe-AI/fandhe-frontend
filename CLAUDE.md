@@ -21,10 +21,10 @@ fandhe-frontend/
 ├── Makefile                  # 開発タスク（setup / build / test / fmt / lint / gate / bench / bench-cross / docs / docs-preview / docker-dev-build / docker-dev）の入口
 ├── lefthook.yml              # pre-commit / commit-msg フック定義（npm 非依存）。lefthook 導入済み環境で `make setup` が有効化、ローカル検証用
 ├── skills-lock.json          # npx skills add の導入記録
-├── bench/                    # フレームワーク横断ベンチハーネス v2（正は bench/PROTOCOL.md。旧 _/bench/ が git 管理外で喪失した教訓から git 管理下に再構築。SSR 10 種 / CSR 7 種 / payload。npm 依存は --ignore-scripts + lockfile 固定、CI 非常設〔REQ-12、PROTOCOL §5〕、実行入口は make bench-cross。`jfb/` は js-framework-benchmark keyed 移植で手順は PROTOCOL §9、#4190）
+├── bench/                    # フレームワーク横断ベンチハーネス v2（正は bench/PROTOCOL.md。旧 _/bench/ が git 管理外で喪失した教訓から git 管理下に再構築。SSR 14 種 / CSR 7 種 / payload。npm 依存は --ignore-scripts + lockfile 固定、CI 非常設〔REQ-12、PROTOCOL §5〕、実行入口は make bench-cross。`jfb/` は js-framework-benchmark keyed 移植で手順は PROTOCOL §9、#4190）
 │   ├── PROTOCOL.md           # 比較対象リスト・ワークロード定義・実行手順・公平性注記の正
 │   ├── ssr/                  # SSR render-to-string 比較（xtask bench-ssr と同一ワークロード。fandhe は xtask、他 7 種は run_ssr.mjs）
-│   ├── ssr-rust/             # Rust 製 SSR 比較（leptos / dioxus、隔離 workspace・`--locked`・root の依存グラフへ入れない、#4189）
+│   ├── ssr-rust/             # Rust 製 SSR 比較（leptos / dioxus〔#4189〕・sailfish / maud / askama / hypertext〔#4188〕の 6 メンバー + 共通 `common/`、隔離 workspace・`--locked`・root の依存グラフへ入れない。入口は `cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-<name>`）
 │   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存）
 │   ├── payload/              # 配布物 gzip サイズ計測（measure.mjs）
 │   └── jfb/                  # js-framework-benchmark（JFB）keyed 移植（fandhe/ 実装・setup.sh・run.sh・aggregate.mjs。JFB 本体は固定コミットで `_/` へ取得、手順は PROTOCOL §9）

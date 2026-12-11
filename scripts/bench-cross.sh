@@ -15,6 +15,9 @@ cargo run -p xtask --release --locked -- bench-ssr
 node bench/ssr/run_ssr.mjs
 cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-leptos
 cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-dioxus
+for e in sailfish maud askama hypertext; do
+  cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p "bench-ssr-${e}"
+done
 bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs

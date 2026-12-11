@@ -1,5 +1,5 @@
 [workspace]
-members = ["common", "leptos", "dioxus"]
+members = ["common", "leptos", "dioxus", "sailfish", "maud", "askama", "hypertext"]
 resolver = "2"
 
 # 独立ワークスペース（bench/csr/fandhe と同じ方針）: root の依存グラフ・REQ-3 の

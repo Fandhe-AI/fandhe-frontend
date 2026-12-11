@@ -34,8 +34,12 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | leptos | ✔（`ssr-rust/`、`to_html`） | —（対象外） | — | Rust 製。SSR のみ。隔離 workspace で root の依存グラフへ入れない。版は `ssr-rust/Cargo.lock` |
 | dioxus | ✔（`ssr-rust/`、`dioxus-ssr::render`） | —（対象外） | — | 同上。rsx に `html` 要素がなく `body` を根にする（§8.3） |
 | Solid | ✔ solid-js/web renderToString | —（対象外） | — | CSR は JSX 変換（babel-preset-solid）必須のため対象外。idiomatic でない hyperscript 実装で比較するのは公平でないという判断。再評価トリガー: esbuild 系で Solid 変換が公式サポートされたとき |
+| sailfish | ✔（`ssr-rust/`） | — | — | Rust テンプレートエンジン。版の正は `ssr-rust/Cargo.lock` |
+| maud | ✔（`ssr-rust/`） | — | — | 同上 |
+| askama | ✔（`ssr-rust/`） | — | — | 同上 |
+| hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 10 種（うち Rust 製の leptos・dioxus は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -77,6 +81,16 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   出現すること」の 2 層で判定し、部分的なエスケープ漏れ（開始タグのみ生
   等）も検出する（実装・詳細契約は `ssr/lib/verify.mjs`、セルフテストは
   `node bench/ssr/lib/verify.test.mjs`）
+
+- Rust テンプレートエンジン勢（sailfish / maud / askama / hypertext）は
+  `ssr-rust/`（独立 workspace、`crates/*` への path 依存なし）で同じ
+  ワークロードを再現する。ラベルは各エンジンの既定エスケープ経路（sailfish の
+  `<%- %>`、maud の `PreEscaped`、askama の `|safe`、hypertext の `Raw` 系は
+  使わない）で出力する。検証は `ssr-rust/common` の `verify`（上記 2 層判定に
+  補助検査を加えた fail-closed 判定）を leptos / dioxus と共用し、1 つでも偽なら
+  終了コード 1 になる。`common` のテストは期待 HTML を文字列組み立てではなく
+  `fandhe-frontend-core` のノード木 API で生成し、不正出力は生成後の限定置換で作る。
+  出力キーは `run_ssr.mjs` と互換（`rows1k` / `rows10k` 等）
 
 ### 2.2 CSR（`csr/run_csr.mjs`、v2 新規定義）
 
@@ -207,6 +221,9 @@ node bench/ssr/run_ssr.mjs                            # 他 7 種の JSON 7 行
 # `--dump` で 1k 出力の先頭を stderr へ出す。検証失敗は終了コード 1）
 cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-leptos
 cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-dioxus
+for e in sailfish maud askama hypertext; do   # Rust テンプレートエンジン 4 種（同じ形式）
+  cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-$e
+done
 
 # 2) CSR（fandhe wasm のビルド → JS 各種のビルド → 計測）
 bash bench/csr/fandhe/build.sh
@@ -311,6 +328,18 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
+- `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
+  （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
+  記録される。core の版を上げる PR では
+  `cargo update --manifest-path bench/ssr-rust/Cargo.toml -p fandhe-frontend-core`
+  （または `cargo metadata --manifest-path bench/ssr-rust/Cargo.toml --format-version 1`）
+  で lock を再生成し同じ PR に含める。怠ると `--locked` で拒否される。
+  `tools/ci/check-bench-locks.sh` が `bench/` 配下の全 `Cargo.lock`（`ssr-rust` を含む）を
+  `cargo metadata --locked` で検査するため、CI の `dep-version-check` ジョブが検知する。
+  エンジンの版を上げるときは
+  `cargo update --manifest-path bench/ssr-rust/Cargo.toml -p <engine> --precise <版>`
+  で lock を更新し、同じ PR に含めて全種を再計測する（Cargo.toml は `=` で
+  pin している）。`cargo run` には必ず `--locked` を付ける
 - wasm-bindgen-cli / wasm-opt はバージョン一致検証のみで SHA256 検証は
   行わない（本ハーネスは CI 非常設のローカル専用ツールであり、
   `cargo install --locked` 経由で導入すれば crates.io のチェックサム検証を
@@ -339,7 +368,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 
 | 指標 | 定義（タイマー内の範囲） | 出力キー | 主・副 | 備考 |
 |------|------------------------|----------|--------|------|
-| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する。**例外**: 描画 API がビューを値渡しで消費する framework（leptos の `to_html(self)`）は、ビュー本体の解放が計測区間に含まれる。その値は解放を含む上界であり、leptos に不利な方向へ偏る。偏りの大きさは診断系列で示す。fandhe と leptos の比較で勝ちを判定するときは、この偏りを差し引いても成り立つかを確認する。どの framework が該当するか、偏りの大きさの診断系列は §8 に記載する |
+| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus / Rust テンプレート 4 種（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（sailfish / maud / askama / hypertext）は木・vnode を持たず木構築にあたる独立工程がないため、範囲は「行データ（ラベル `format!` 込み）の生成 + 描画（`String` 化）」となり、比較が非対称になる点を併記する（`notes` の `mode` に `no-tree` を付ける）。**例外**: 描画 API がビューを値渡しで消費する framework（leptos の `to_html(self)`）は、ビュー本体の解放が計測区間に含まれる。その値は解放を含む上界であり、leptos に不利な方向へ偏る。偏りの大きさは診断系列で示す。fandhe と leptos の比較で勝ちを判定するときは、この偏りを差し引いても成り立つかを確認する。どの framework が該当するか、偏りの大きさの診断系列は §8 に記載する |
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の `rows1k` / `rows10k`（意味は不変） | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
@@ -350,7 +379,8 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 - SSG 時間とナビゲーション遅延（ADR §3.3 #3・#4）は本ハーネスの範囲外で
   ある（それぞれ #4192 と dist-server の example の担当）
 - §1 の比較対象表への Rust 勢（#4187）の追加は、§1 の規則に従い、実装を
-  追加する PR で表の更新とワンセットで行う。JFB（#4190）は §1 と §9 に反映済み
+  追加する PR で表の更新とワンセットで行う（leptos / dioxus は #4189、Rust
+  テンプレート 4 種は #4188 で反映済み）。JFB（#4190）は §1 と §9 に反映済み
 
 ## 7. 複数回計測と環境記録の手順
 
@@ -395,6 +425,21 @@ done
 ```
 
   SSR と CSR それぞれ、各ランで全 framework を 1 周する構成である。
+- **Rust 勢（`ssr-rust/`）**: メンバー単位の 1 プロセスが 1 ラン分の JSON 1 行を
+  出す（集計は上記の規則を手順側で適用する）。ラン番号ごとにメンバー順を
+  回転させて全種を 1 周する:
+
+```bash
+RUST_BENCH=(leptos dioxus sailfish maud askama hypertext)
+for k in $(seq 1 "$N"); do
+  for j in "${!RUST_BENCH[@]}"; do
+    e="${RUST_BENCH[$(( (j + k) % ${#RUST_BENCH[@]} ))]}"
+    cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p "bench-ssr-$e" \
+      >> "bench/results/ssr-run${k}.jsonl"
+  done
+done
+```
+
 - **環境記録**: レポートへ次を記す。OS 種別と版（`uname -sr`）、CPU 種別
   （macOS は `sysctl -n machdep.cpu.brand_string`、Linux は `lscpu` の
   Model name）、`rustc -V`、`cargo -V`、`node -v`、chromium の
@@ -425,16 +470,20 @@ done
 | solid | `renderToString` のコールバック内の `buildPage`（ラベル生成、`ssrElement` による文字列片の組み立て、`escape` 呼び出し）。vnode 木は存在しない |
 | svelte | コンパイルはモジュール読み込み時の 1 回で計測外。`render()` 内での `items` 配列の生成（ラベル生成込み）とテンプレート出力 |
 | lit | `page(rows)`（ラベル生成と `TemplateResult` の生成）、`@lit-labs/ssr` の `render`、チャンクの文字列連結 |
+| sailfish / maud / askama / hypertext | 行データ生成（ラベル `format!` を含む `Vec` 構築）と、各エンジンの描画（`String` 化）全体。木・vnode は存在しない。出力 `String` と行データの drop は計測外 |
 | leptos | `Owner` 生成、ラベル生成、`view!` による木構築、`to_html()`（分岐マーカーなし）。`to_html` はビューを値渡しで消費するため、ビューが所有する `String` を持たせず、ラベルとフッター文字列は呼び出し側が所有して `&str` で借用させる。`Owner`・ラベル・フッター文字列の drop は計測外（ビュー本体は `to_html` 内で消費されるためその解放は計測内に残る）。診断系列として出力へ `drop_only_rows1k` / `drop_only_rows10k`（`rows1k` / `rows10k` と同じ統計・反復数）を足す。行ビューを本計測と同じ手順で作り（計測外）、描画せず `drop(view)` だけを測る。描画後に内部で解放される量とは一致しない近似値で、leptos のみの任意キー（`workload_schema_version` は 1 のまま） |
 | dioxus | `VirtualDom::new_with_props`、`rebuild_in_place`（コンポーネント実行・ラベル生成・仮想木構築）、`dioxus_ssr::render`（`pre_render` ではない）。`VirtualDom` の drop は計測外 |
 | fandhe | `rows*` は `render(&node)` のみ。`with_tree_rows*` は `page(rows)`（ラベルの `format!` を含む木構築）と `render(&node)`。いずれも `node` の drop は計測外 |
 
-leptos / dioxus の計測コードは `ssr-rust/common`（定数・統計・検証・JSON）と
+`ssr-rust/` の 6 種の計測コードは `ssr-rust/common`（定数・統計・検証・JSON）と
 メンバーごとの `main.rs` にある【コード読解】。
 
-結論: Node 勢と leptos / dioxus の数値は §6 の「木構築込み」に相当し、fandhe では
+結論: Node 勢と leptos / dioxus / Rust テンプレート 4 種の数値は §6 の「木構築込み」に相当し、fandhe では
 `with_tree_rows*` が対応し、`rows*` は「描画のみ」に相当する。
 両者を同じ表で比べるときは系列名を明示する。
+Rust テンプレート勢は木構築という独立工程を持たず、§6 の「木構築込み」に最も近い
+範囲（ラベル生成 + 描画）を測る。ラベル生成と描画だけの範囲であり、木構築を含む
+フレームワークとの比較は非対称（テンプレート勢に有利な方向）である点を併記する。
 
 ### 8.2 出力バイト差（公平性注記）
 
@@ -459,6 +508,10 @@ leptos / dioxus の計測コードは `ssr-rust/common`（定数・統計・検�
 | solid | 95,938 | `"` `'` `>` をテキストではエスケープしない（fandhe より 26 B 少ない）。一方、属性なしタグを `<tr >` のように出力し 1 行 3 B（`tr` と `td` 2 個）、固定部 7 B が加わる。差は 26 × 1,000 - 3,007 = 22,993 B で記録値と一致 |
 | svelte | 92,965 | エスケープは solid と同じ。`<tr >` の余分な空白がなく（-3,007 B）、ハイドレーション用コメントと空白が固定部へ加わる（+34 B。先頭 `<!--[-->`・末尾 `<!--]-->` と要素間の空白を観察。34 B 全体の内訳は未確認） |
 | lit | 223,037 | エスケープは vanilla と同じ。値の差し込みごとに `<!--lit-part-->` と `<!--/lit-part-->`（計 31 B）が入る。1 行に 2 か所で 62 B 相当。差の残り（約 44 B/行）の内訳は未確認 |
+| sailfish 0.11.9 | 118,931 | エスケープは fandhe と同じ 5 文字だが `'` は `&#039;`（6 B）で、出力バイト数は fandhe と一致【実測】 |
+| maud 0.27.0 | 108,931 | `'` をエスケープしない（`'` 2 個で 10 B 少ない -10,000 B）。他の 4 文字は `&amp;` `&lt;` `&gt;` `&quot;`【実測】 |
+| askama 0.16.1 | 118,931 | 5 文字すべてを数値参照（`&#38;` `&#60;` `&#62;` `&#34;` `&#39;`）で出力。各 5 B で fandhe と総バイト数が一致【実測】 |
+| hypertext 0.12.1 | 98,931 | `"` と `'` をエスケープしない。`&` `<` `>` は `&amp;` `&lt;` `&gt;`（-20,000 B）【実測】 |
 
 - fandhe の出力が solid より約 24%（22,993 B）大きいのは、テキスト中の
   `" ' >` もエスケープする既定方針と、solid の `<tr >` 等の余分な空白の

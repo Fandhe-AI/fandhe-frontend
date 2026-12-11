@@ -1,0 +1,1 @@
+<html><body><header><h1>Benchmark</h1></header><table id="bench-table"><tbody><% for r in rows { %><tr><td><%= r.0 %></td><td><%= r.1 %></td></tr><% } %></tbody></table><footer><p>generated <%= rows.len() %> rows</p></footer></body></html>
