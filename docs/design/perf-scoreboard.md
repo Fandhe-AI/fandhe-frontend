@@ -146,7 +146,7 @@ A は計測機の差で再現できません。C は実時間の優位を主張�
 
 ### 3.7 spec への性能基準の追加（D5）
 
-spec に性能基準を追加します。提案は #4194 で行い、`docs/spec/` は本リポジトリでは編集しません。
+spec に性能基準を追加します。提案は #4194 で行い、`docs/spec/` は本リポジトリでは編集しません。提案 issue は https://github.com/Fandhe-AI/fandhe-frontend-spec/issues/39 です。
 
 ### 3.8 Speculation Rules（D8）
 
