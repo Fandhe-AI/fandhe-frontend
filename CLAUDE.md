@@ -189,6 +189,14 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | quality | linter | haiku | rustfmt / clippy / frontmatter の機械的チェック |
 | docs | docs-writer | haiku | README / CLAUDE.md / docs/（spec 除く）/ `site/` 原稿 `*.md` の更新 |
 
+## Specialist Agents
+
+`.claude/agents/specialists/<name>.md` に定義（`init-claude-specialist` が生成、1 agent 1 skill）。専門領域の相談は main が直接答えず該当 agent へ委譲する（`.claude/rules/specialist-delegation.md`）。
+
+| subagent_type | model | effort | 対応 skill | 相談領域 |
+|---------------|-------|--------|-----------|---------|
+| engineer-architecture | sonnet | medium | engineer-architecture | モジュール境界・品質特性のトレードオフ・ADR・C4・段階的な移行・技術選定 |
+
 ## Rules
 
 `.claude/rules/` に定義。
@@ -205,6 +213,7 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | `out-of-scope-tracking.md` | 実装対象外の追跡規約（スコープ外事項を Issue 化して放置しない） |
 | `git-hooks.md` | Git hooks（lefthook）編集ルール（pre-commit は staged 限定で 1 秒未満・CI と重複する重い検査はフックに置かない。frontmatter の `paths` により `lefthook.yml`・`tools/hooks/**`・`.claude/settings.json` を読んだときだけ読み込まれる） |
 | `makefile.md` | Makefile / scripts 編集ルール（Makefile は薄い入口・レシピは `scripts/*.sh` か言語ネイティブ 1 行・ターゲット追加時の `.PHONY` / `## ` / `scripts/help.sh` 同期。frontmatter の `paths` により `Makefile`・`scripts/**` を読んだときだけ読み込まれる） |
+| `specialist-delegation.md` | スペシャリスト委譲規約（専門領域の相談は `.claude/agents/specialists/` の該当 agent へ委譲し、main は統合・報告のみ） |
 | `ci.md` | CI 規約（ワークフロー編集ガイド・棚卸し結果を含む。GitHub ホステッドランナー既定・`runs-on` は `ubuntu-latest` 単一〔軽量 job の単独の `gha-light-public` を除く〕・ai-review の review ジョブ〔codex・antigravity〕のみ self-hosted 例外・AI レビューの gate / preflight / post_feedback は別枠で light-public〔`gha-light-public`〕可〔承認済み 2026-12-09、wrapper の `post-feedback-runner`・`gate-runner`〕・軽量 job の `runs-on: gha-light-public` も別枠で可〔承認済み 2026-12-10、条件は Fandhe-AI/actions `docs/runner-policy.md` §3〕・共有 CARGO_TARGET_DIR 対策・キャッシュ方針〔上限 10GB・保存は main push のみ・キー設計・効果測定〕・ツール前提の明示。frontmatter の `paths` により `.github/**`・`crates/**`・`site/**`・`templates/**`・`examples/**`・`Cargo.toml`・`docs/ci/**` 等を読んだときだけ読み込まれる） |
 
 ## Current Skills
@@ -215,8 +224,9 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 - **Issue**: create-issue / create-issue-tree / update-issue-tree / implement-issue / implement-issue-tree
 - **計画・ドキュメント**: create-plan / update-docs / comment-code
 - **Project v2**: project-init / project-add-items / project-create-issues / project-update-items / project-view-status / project-sync-issues / project-archive-done
-- **.claude 体系**: init-claude / update-claude / sync-skills-lock / contribute-skill / update-reference
+- **.claude 体系**: init-claude / update-claude / sync-skills-lock / contribute-skill / update-reference / init-claude-specialist
 - **リファレンス**: rust / github-docs / commitlint / lefthook / editorconfig / make
+- **スペシャリスト**（`npx skills add Fandhe-AI/agent-specialist-skills`）: engineer-architecture
 
 ## Conventions
 
