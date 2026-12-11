@@ -123,24 +123,16 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Parsed, String>
 }
 
 /// 計測用環境変数の値を解釈する。`0`・未設定・空は無効、`1` は有効、他は不正。
-fn parse_timings_env(value: Option<&str>) -> Result<bool, String> {
-    match value {
-        None | Some("") | Some("0") => Ok(false),
-        Some("1") => Ok(true),
+/// 非 UTF-8 の値も不正として扱い、黙って無効にしない。
+fn parse_timings_env(value: Option<&std::ffi::OsStr>) -> Result<bool, String> {
+    match value.map(|v| v.to_str()) {
+        None | Some(Some("")) | Some(Some("0")) => Ok(false),
+        Some(Some("1")) => Ok(true),
         Some(_) => Err("invalid FANDHE_DOCS_SITE_TIMINGS value (expected 0 or 1)".to_string()),
     }
 }
 
 fn main() -> ExitCode {
-    let timings_env = std::env::var("FANDHE_DOCS_SITE_TIMINGS").ok();
-    let timings = match parse_timings_env(timings_env.as_deref()) {
-        Ok(v) => v,
-        Err(message) => {
-            eprintln!("fandhe-frontend-docs-site: {message}");
-            return ExitCode::FAILURE;
-        }
-    };
-
     // `args().skip(1)`: 先頭要素（実行ファイルパス）は引数パースの対象外。
     let parsed = match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(args)) => args,
@@ -149,6 +141,16 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
+        Err(message) => {
+            eprintln!("fandhe-frontend-docs-site: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // 引数解析（`--help` の成功終了を含む）の後、ビルド開始前に検証する。
+    let timings_env = std::env::var_os("FANDHE_DOCS_SITE_TIMINGS");
+    let timings = match parse_timings_env(timings_env.as_deref()) {
+        Ok(v) => v,
         Err(message) => {
             eprintln!("fandhe-frontend-docs-site: {message}");
             return ExitCode::FAILURE;
@@ -204,12 +206,21 @@ mod tests {
 
     #[test]
     fn timings_env_parsing() {
+        use std::ffi::OsStr;
         for v in [None, Some(""), Some("0")] {
-            assert_eq!(parse_timings_env(v), Ok(false));
+            assert_eq!(parse_timings_env(v.map(OsStr::new)), Ok(false));
         }
-        assert_eq!(parse_timings_env(Some("1")), Ok(true));
-        assert!(parse_timings_env(Some("yes")).is_err());
-        assert!(parse_timings_env(Some("2")).is_err());
+        assert_eq!(parse_timings_env(Some(OsStr::new("1"))), Ok(true));
+        assert!(parse_timings_env(Some(OsStr::new("yes"))).is_err());
+        assert!(parse_timings_env(Some(OsStr::new("2"))).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timings_env_rejects_non_utf8() {
+        use std::os::unix::ffi::OsStrExt;
+        let v = std::ffi::OsStr::from_bytes(b"1\xff");
+        assert!(parse_timings_env(Some(v)).is_err());
     }
 
     #[test]

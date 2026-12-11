@@ -143,3 +143,41 @@ fn invalid_env_value_fails_before_writing() {
     assert!(err.contains("invalid FANDHE_DOCS_SITE_TIMINGS"));
     assert!(!err.contains("yes"));
 }
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_env_value_fails_before_writing() {
+    use std::os::unix::ffi::OsStrExt;
+    let out = TempDir::new("bin-nonutf8");
+    let target = out.0.join("never");
+    let o = Command::new(env!("CARGO_BIN_EXE_docs-site"))
+        .arg("--no-page-sections")
+        .arg("--root")
+        .arg(fixture_root("site-ok"))
+        .arg("--out")
+        .arg(&target)
+        .env(
+            "FANDHE_DOCS_SITE_TIMINGS",
+            std::ffi::OsStr::from_bytes(b"1\xff"),
+        )
+        .output()
+        .expect("run docs-site");
+    assert!(!o.status.success());
+    assert!(!target.exists());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("invalid FANDHE_DOCS_SITE_TIMINGS"));
+}
+
+#[test]
+fn help_succeeds_even_with_invalid_env_value() {
+    for flag in ["--help", "-h"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_docs-site"))
+            .arg(flag)
+            .env("FANDHE_DOCS_SITE_TIMINGS", "yes")
+            .output()
+            .expect("run docs-site");
+        assert!(o.status.success(), "{flag}");
+        assert!(!o.stdout.is_empty(), "{flag}");
+        assert!(o.stderr.is_empty(), "{flag}");
+    }
+}
