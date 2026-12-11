@@ -170,6 +170,9 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `wasm_opt: "skipped"` を付与し stderr へ警告を出す（未最適化条件での
 計測であることを結果自体に明示し、最適化済みビルドとの直接比較への
 誤用を防ぐ）。
+`dist/fandhe-counters/`（§9 の割り当てカウンタ入りビルド）は `ALL_FRAMEWORKS` に含まれず、
+payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
+`payload/measure.mjs` と `csr/run_csr.mjs` がエラー終了で拒否する。
 
 ## 3. 実行手順
 
@@ -195,6 +198,10 @@ node bench/csr/run_csr.mjs                            # 7 種の JSON
 
 # 3) payload
 node bench/payload/measure.mjs
+
+# 4) 境界呼び出し数・割り当て数（診断用、§9）
+BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # dist/fandhe-counters/ へ出力
+node bench/csr/run_counters.mjs                        # 7 種の JSON
 ```
 
 各スクリプトの CLI 引数契約（`bench/csr/frameworks.mjs` の
@@ -427,3 +434,63 @@ fandhe の木構築込み系列は #4186 で追加する。
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する
+
+## 9. 境界呼び出し数・割り当て数カウンタ（診断用、#4191）
+
+CSR update が遅い原因の見立て（100 行の更新で 1,000 行分の木を作り直して全件を比較している、
+深いコピーと DOM 読み出しが重なっている）を実測で確かめるための診断である。スコアボード指標では
+なく、`docs/design/perf-gates.md`（ADR-2）の CI 層候補（境界呼び出し数・割り当て数）を判断する
+材料として使う。時間は出力しない（カウンタ込みの時間は信頼できないため）。
+
+### 9.1 実行
+
+```bash
+BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # feature alloc-counter 付き、dist/fandhe-counters/
+node bench/csr/build.mjs
+node bench/csr/run_counters.mjs [--framework <name>]   # 1 フレームワーク 1 行の JSON
+node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テスト
+```
+
+`BENCH_ALLOC_COUNTER` は未設定・`0`・`1` のみ受け付ける。未設定のビルドは従来と同一（`.wasm` の
+バイト列も不変）で、feature は既定 off、製品クレート（`crates/*`）には入らない。
+
+### 9.2 数える対象と計測窓
+
+- DOM 呼び出し数: ページ側で `Node` / `Element` / `CharacterData` / `Document` / `DocumentFragment` /
+  `NodeList` / `HTMLCollection` / `NamedNodeMap` / `Attr` / `HTMLTemplateElement` の主要メソッドと
+  accessor を包んで数える。キーは `<iface>.<name>`、accessor は `:get` / `:set` 付き。対象一覧の正は
+  `csr/lib/dom-counters.mjs` の `DOM_COUNTER_TARGETS`。`page.addInitScript` で全フレームワーク共通に
+  アプリより前へ注入する。包めなかった対象は `unwrapped` に出力する
+- 割り当て数（fandhe のみ。他は `alloc: null`、JS の GC 割り当ては対象外）: 数える global allocator
+  （`csr/fandhe/src/alloc_counter.rs`）が `allocs`（alloc + alloc_zeroed）/ `deallocs` / `reallocs` /
+  `bytes`（alloc の size + realloc の new_size の合計）を数える
+- 計測窓は `__bench[op]()` の実行中だけ。validate・状態リセット・`offsetHeight` 読み出しは数えない。
+  リセットは時間計測（§2.2）と同じ手順（create は clear の後、update と clear は create の後）
+
+### 9.3 出力と読み方
+
+`{framework, version, mode:"csr-counters", counters_schema_version, reps, create, update, clear,
+deterministic, unwrapped, rows_ok, escape_ok, notes}`。各操作は `dom_total`、`dom_by_category`
+（`read` / `write` / `create`）、`dom`（キー別。回数 0 のキーは省略）、`alloc` を持ち、値は
+`{median, p95, min, max}`（percentile は §2 と同じ `floor(p*(n-1))`、既定 5 反復）。
+
+- update で `read` が `write` より桁違いに多ければ、「全件比較・DOM 読み出し」仮説の材料になる
+- `deterministic` は全反復で全カウンタが一致したか。回数は決定的であることが期待されるため、
+  false のときは報告にその旨を書く
+- native の `CountingDom`（`crates/wasm-client/src/keyed_apply.rs`）との対応例:
+  `first_element_child` は `Element.firstElementChild:get`、`next_element_sibling` は
+  `Element.nextElementSibling:get`、`insert_before_batch` は `Node.insertBefore` / `Node.appendChild`、
+  `remove_child` は `Node.removeChild`、`sync_attrs` は `Element.attributes:get` / `NamedNodeMap.*` /
+  `Attr.*` / `Element.setAttribute`、`create_item` は `Node.cloneNode` と `Document.create*`
+
+### 9.4 既知の限界
+
+- DOM API の呼び出し数は wasm→JS 境界の全部ではない。wasm-bindgen 内部の import（文字列の受け渡し、
+  ハンドルの drop、`instanceof` 判定等）は数えない。wasm の import を直接包む厳密計測は未実施
+- `nodeList[i]` のような添字アクセスは捕捉できない
+- 割り当て数は fandhe のみで、JS フレームワークとの割り当て数比較はできない
+
+### 9.5 報告時の扱い
+
+§7 に従い 5 ラン以上の中央値・p95 と環境（OS・CPU・rustc・chromium・wasm-bindgen・wasm-opt の版）を
+併記する。ホスト名・ユーザー名・絶対パスは書かない。
