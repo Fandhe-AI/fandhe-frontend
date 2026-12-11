@@ -8,7 +8,7 @@
 //! - 終了コード 1: 検証 FAIL・環境エラー（`--baseline` 読み取り/パース失敗を含む）
 //! - 終了コード 2: 引数不備
 //! - stdout に JSON 1 行（`framework`/`version`/`mode`/`rows1k`/`rows10k`/
-//!   `html_bytes_1k`/`escape_ok`/`row_count_ok`/`notes` を含む）
+//!   `with_tree_rows1k`/`with_tree_rows10k`/`html_bytes_1k`/`escape_ok`/`row_count_ok`/`notes` を含む）
 //! - `--baseline <FILE>` 指定時は `bench-ssr-compare:` 行群が追加出力される
 //!
 //! フィクスチャ（baseline ファイル）は `CARGO_TARGET_TMPDIR`（イシュー #637 の
@@ -83,6 +83,8 @@ fn bench_ssr_exits_zero_and_reports_expected_json_shape() {
         "\"mode\":\"ssr\"",
         "\"rows1k\":",
         "\"rows10k\":",
+        "\"with_tree_rows1k\":",
+        "\"with_tree_rows10k\":",
         "\"html_bytes_1k\":",
         "\"escape_ok\":true",
         "\"row_count_ok\":true",
@@ -181,8 +183,8 @@ fn bench_ssr_with_valid_baseline_emits_compare_lines_and_exits_zero() {
         .collect();
     assert_eq!(
         compare_lines.len(),
-        9,
-        "9 指標分の比較行が出力されるはず: {second_stdout}"
+        17,
+        "17 指標分の比較行が出力されるはず: {second_stdout}"
     );
     for line in &compare_lines {
         assert!(line.contains("metric="));

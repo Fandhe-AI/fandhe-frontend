@@ -75,6 +75,10 @@ function readFandheWasmOptState(dir) {
   if (typeof meta.wasm_opt !== "string" || meta.wasm_opt === "") {
     return { error: `fandhe meta.json lacks the "wasm_opt" field: ${metaPath} — the artifact predates the wasm-opt contract (bench/PROTOCOL.md §2.3); rebuild with bench/csr/fandhe/build.sh` };
   }
+  // 割り当てカウンタ入りビルド（bench/PROTOCOL.md §10）は payload 計測へ混ぜない。
+  if (meta.alloc_counter !== undefined) {
+    return { error: `fandhe meta.json marks an alloc-counter build: ${metaPath} — payload must be measured on the plain build (bench/csr/fandhe/build.sh without BENCH_ALLOC_COUNTER)` };
+  }
   return { wasmOpt: meta.wasm_opt };
 }
 

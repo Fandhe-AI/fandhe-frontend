@@ -91,6 +91,11 @@ duck-typing extern バインディング、`wasm-full/src/nav.rs`「判断10」�
 の `UNSAFE_ALLOWED_MEMBERS` に `wasm-client` が既に登録済みで、CI の `forbid-unsafe` ジョブは
 本クレート追加後も `RUSTFLAGS='-F unsafe_code' cargo check --workspace` の通過を維持している）。
 
+適用範囲（ワークスペース）の外にある `bench/csr/fandhe`（`publish = false` の独立ワークスペース）は、
+feature `alloc-counter`（既定 off）有効時に限り `src/alloc_counter.rs` に `unsafe impl GlobalAlloc` を持つ
+（`System` へそのまま委譲して回数を数えるだけ、各 `unsafe` に `// SAFETY:` 付き、`bench/PROTOCOL.md` §9）。
+製品クレート・既定ビルド・CI の走査範囲（`crates/`）のいずれにも含まれず、上記の 0 件の記述とは矛盾しない。
+
 ### 一覧テーブル雛形
 
 クレートが増え `unsafe` ブロックが導入された際は、以下の形式で追記します。
