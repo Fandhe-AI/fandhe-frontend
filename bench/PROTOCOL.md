@@ -424,7 +424,7 @@ done
 | solid | `renderToString` のコールバック内の `buildPage`（ラベル生成、`ssrElement` による文字列片の組み立て、`escape` 呼び出し）。vnode 木は存在しない |
 | svelte | コンパイルはモジュール読み込み時の 1 回で計測外。`render()` 内での `items` 配列の生成（ラベル生成込み）とテンプレート出力 |
 | lit | `page(rows)`（ラベル生成と `TemplateResult` の生成）、`@lit-labs/ssr` の `render`、チャンクの文字列連結 |
-| leptos | `Owner` 生成、`Page` コンポーネントの実行（ラベル生成と `view!` による木構築）、`to_html()`（分岐マーカーなし）。`Owner` の drop は計測外 |
+| leptos | `Owner` 生成、ラベル生成、`view!` による木構築、`to_html()`（分岐マーカーなし）。`to_html` はビューを値渡しで消費するため、ビューが所有する `String` を持たせず、ラベルとフッター文字列は呼び出し側が所有して `&str` で借用させる。`Owner`・ラベル・フッター文字列の drop は計測外（ビュー本体は `to_html` 内で消費され、行ごとの `String` の解放は内側に残らない） |
 | dioxus | `VirtualDom::new_with_props`、`rebuild_in_place`（コンポーネント実行・ラベル生成・仮想木構築）、`dioxus_ssr::render`（`pre_render` ではない）。`VirtualDom` の drop は計測外 |
 | fandhe | `rows*` は `render(&node)` のみ。`with_tree_rows*` は `page(rows)`（ラベルの `format!` を含む木構築）と `render(&node)`。いずれも `node` の drop は計測外 |
 
@@ -483,7 +483,7 @@ leptos / dioxus の計測コードは `ssr-rust/common`（定数・統計・検�
 
 - 検証（`ssr-rust/common`）は許可タグ集合を §2.1 と同じにし、許可コメントは
   フレームワーク別に完全一致形のみ列挙する（leptos は `<!>` だけ。dioxus はなし）
-- leptos の数値と fandhe の現行 `rows1k` / `rows10k`（描画のみ）は系列が
+- leptos の数値と fandhe の `rows1k` / `rows10k`（描画のみ）は系列が
   異なる。並べる場合は §6 に従い系列名を明示する
 - 同日・同環境（Apple M4 Max、AC 電源、`rustc 1.100.1`）の 7 ラン【実測】
   での `p50_ms` の中央値（fandhe は描画のみ、他は木構築込み）: leptos
