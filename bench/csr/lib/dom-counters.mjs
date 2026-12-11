@@ -1,4 +1,4 @@
-// DOM API 呼び出し数カウンタ（bench/PROTOCOL.md §9、#4191）。
+// DOM API 呼び出し数カウンタ（bench/PROTOCOL.md §10、#4191）。
 //
 // ページの prototype の主要メソッド・accessor を計測用に包み、計測窓（enable〜disable）中の
 // 呼び出し回数を "<iface>.<name>[:get|:set]" 単位で数える。全フレームワーク共通に注入し、

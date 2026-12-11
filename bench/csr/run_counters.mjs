@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CSR 境界呼び出し数・割り当て数カウンタの実行スクリプト（bench/PROTOCOL.md §9、#4191）。
+// CSR 境界呼び出し数・割り当て数カウンタの実行スクリプト（bench/PROTOCOL.md §10、#4191）。
 //
 // 診断用。create/update/clear の 1 操作ごとに DOM API 呼び出し数（種類別）と、fandhe のみ Rust 側の
 // 割り当て数を数えて 1 フレームワーク 1 行の JSON で出力する。時間は出力しない（カウンタ込みの時間は
