@@ -142,6 +142,9 @@ fn median(v: &mut [f64]) -> f64 {
 }
 
 fn aggregate(runs: &[Json], key: &str) -> Option<String> {
+    if runs.is_empty() {
+        return None;
+    }
     let get = |k: &str| -> Option<Vec<f64>> {
         runs.iter().map(|r| r.get(key)?.get(k)?.as_f64()).collect()
     };
@@ -283,6 +286,11 @@ mod tests {
         assert!(args(&["--single-run", "--single-run"]).is_err());
         assert!(args(&["--single-run", "--runs", "5"]).is_err());
         assert!(args(&["--single-run", "--engine", "maud"]).is_ok());
+    }
+
+    #[test]
+    fn aggregate_of_no_runs_is_none() {
+        assert!(aggregate(&[], "rows1k").is_none());
     }
 
     #[test]
