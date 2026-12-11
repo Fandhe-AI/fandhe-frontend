@@ -185,6 +185,16 @@ pub fn tokenize(src: &str, lang: Language) -> Option<Vec<Token<'_>>> {
 /// 1 本にする。「未対応言語」と「トークナイズ失敗」を区別する必要が
 /// 呼び出し元にはない）。
 pub fn highlight_children(src: &str, lang_token: &str) -> Option<Vec<Node>> {
+    if !crate::timing::highlight_active() {
+        return highlight_children_inner(src, lang_token);
+    }
+    let begin = std::time::Instant::now();
+    let out = highlight_children_inner(src, lang_token);
+    crate::timing::highlight_add(begin.elapsed());
+    out
+}
+
+fn highlight_children_inner(src: &str, lang_token: &str) -> Option<Vec<Node>> {
     let lang = Language::from_token(lang_token)?;
     let tokens = tokenize(src, lang)?;
     Some(
