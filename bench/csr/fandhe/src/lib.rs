@@ -16,8 +16,8 @@
 //! `rows` 1 field 分だけ呼ぶ。キャッシュ無しは `apply_keyed_list`、有りは
 //! `apply_keyed_list_with_previous`、`ResyncRequired` は破棄して次回前者へ戻る。
 //!
-//! 自作コードは safe Rust のみで `#![deny(unsafe_code)]` を採用する（`#[wasm_bindgen]` 展開コードが
-//! 内部に含むため `forbid` は不採用。`docs/policy/unsafe-boundary.md` 第 2 節）。
+//! 自作コードは safe Rust のみ（例外は feature `alloc-counter`〔既定 off、PROTOCOL §9〕限定の `alloc_counter`）で
+//! `#![deny(unsafe_code)]` を採用する（`#[wasm_bindgen]` 展開コードが含むため `forbid` 不採用。`docs/policy/unsafe-boundary.md` 第 2 節）。
 
 #![deny(unsafe_code)]
 
@@ -206,3 +206,7 @@ pub fn bench_clear() -> Result<(), JsValue> {
     let new_node = build_tbody_node(&[])?;
     apply_and_commit(new_node)
 }
+
+#[cfg(feature = "alloc-counter")]
+#[allow(unsafe_code)]
+mod alloc_counter;

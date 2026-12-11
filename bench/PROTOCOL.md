@@ -56,6 +56,8 @@ SSR 10 種（うち Rust 製の leptos・dioxus は `ssr-rust/`）・CSR 7 種�
   ラベル生成・コンポーネント実行・木（vnode / テンプレート）の生成を
   タイマー内に含む。framework ごとの範囲は §8.1、指標上の位置付けは §6、
   公平性は §4 を参照
+- fandhe（xtask）は 1 反復で 2 系列を出す。`rows1k` / `rows10k` は描画のみ、
+  `with_tree_rows1k` / `with_tree_rows10k` は木構築込み（Node 勢と並べる系列）
 - 統計（ラン内統計）: mean / min、p50・p95 は「ソート済み配列の
   `floor(p*(n-1))` 番目」（線形補間なし、xtask と同一アルゴリズム）。
   ラン間の集計は §7 に定義する
@@ -172,6 +174,9 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `wasm_opt: "skipped"` を付与し stderr へ警告を出す（未最適化条件での
 計測であることを結果自体に明示し、最適化済みビルドとの直接比較への
 誤用を防ぐ）。
+`dist/fandhe-counters/`（§9 の割り当てカウンタ入りビルド）は `ALL_FRAMEWORKS` に含まれず、
+payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
+`payload/measure.mjs` と `csr/run_csr.mjs` がエラー終了で拒否する。
 
 ## 3. 実行手順
 
@@ -201,6 +206,10 @@ node bench/csr/run_csr.mjs                            # 7 種の JSON
 
 # 3) payload
 node bench/payload/measure.mjs
+
+# 4) 境界呼び出し数・割り当て数（診断用、§9）
+BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # dist/fandhe-counters/ へ出力
+node bench/csr/run_counters.mjs                        # 7 種の JSON
 ```
 
 各スクリプトの CLI 引数契約（`bench/csr/frameworks.mjs` の
@@ -218,9 +227,9 @@ node bench/payload/measure.mjs
 ## 4. 方法論の限界・公平性注記
 
 - 現行ハーネスでは React を含む Node 勢 7 種すべてが、ラベル生成・木構築
-  をタイマー内に含む（§8.1）。一方 fandhe の現行 `rows1k` / `rows10k` は
+  をタイマー内に含む（§8.1）。一方 fandhe の `rows1k` / `rows10k` は
   構築済みの木を `render()` する時間だけである。したがって fandhe と
-  Node 勢を並べられるのは木構築込み系列（§6、#4186 で追加）であり、
+  Node 勢を並べられるのは木構築込み系列（`with_tree_rows1k` / `with_tree_rows10k`、§6）であり、
   旧記録（`docs/reports/perf-improvement-before-after-report.md` §14.2）
   の fandhe 対 Node 勢の倍率（rows1k で約 3.6 倍）は計測範囲が非対称な
   比較である。系列名を明示せずに両者を並べない
@@ -310,8 +319,8 @@ node bench/payload/measure.mjs
 
 | 指標 | 定義（タイマー内の範囲） | 出力キー | 主・副 | 備考 |
 |------|------------------------|----------|--------|------|
-| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は未実装で #4186 が追加する | 主（ADR §3.3 #2。後続施策の主指標） | fandhe のキー名は #4186 がキーを追加する PR で本表を更新する。出力スキーマが変わるため `workload_schema_version` の扱いも #4186 が判断する。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する |
-| SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の既存 `rows1k` / `rows10k` | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
+| SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（#4187）は木構築にあたる工程を持たないため、比較が非対称になる点を併記する |
+| SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の `rows1k` / `rows10k`（意味は不変） | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
 | payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip | 主は gzip | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
@@ -396,14 +405,15 @@ done
 | lit | `page(rows)`（ラベル生成と `TemplateResult` の生成）、`@lit-labs/ssr` の `render`、チャンクの文字列連結 |
 | leptos | `Owner` 生成、`Page` コンポーネントの実行（ラベル生成と `view!` による木構築）、`to_html()`（分岐マーカーなし）。`Owner` の drop は計測外 |
 | dioxus | `VirtualDom::new_with_props`、`rebuild_in_place`（コンポーネント実行・ラベル生成・仮想木構築）、`dioxus_ssr::render`（`pre_render` ではない）。`VirtualDom` の drop は計測外 |
-| fandhe（現行） | `render(&node)` のみ。`page(rows)`（ラベルの `format!` を含む木構築）は反復ごとにタイマーの前で行い、`node` の drop もループ末尾で計測外 |
+| fandhe | `rows*` は `render(&node)` のみ。`with_tree_rows*` は `page(rows)`（ラベルの `format!` を含む木構築）と `render(&node)`。いずれも `node` の drop は計測外 |
+
 
 leptos / dioxus の計測コードは `ssr-rust/common`（定数・統計・検証・JSON）と
 メンバーごとの `main.rs` にある【コード読解】。
 
-結論: Node 勢と leptos / dioxus の数値は §6 の「木構築込み」に相当し、fandhe の現行数値は
-「描画のみ」に相当する。両者を同じ表で比べるときは系列名を明示する。
-fandhe の木構築込み系列は #4186 で追加する。
+結論: Node 勢と leptos / dioxus の数値は §6 の「木構築込み」に相当し、fandhe では
+`with_tree_rows*` が対応し、`rows*` は「描画のみ」に相当する。
+両者を同じ表で比べるときは系列名を明示する。
 
 ### 8.2 出力バイト差（公平性注記）
 
@@ -459,3 +469,63 @@ fandhe の木構築込み系列は #4186 で追加する。
   での `p50_ms` の中央値（fandhe は描画のみ、他は木構築込み）: leptos
   rows1k 0.19 ms・rows10k 1.89 ms、dioxus rows1k 0.42 ms・rows10k 4.26 ms
   （fandhe 描画のみ 0.11 ms・1.09 ms）。正式な表への掲載は #4193 で行う
+
+## 9. 境界呼び出し数・割り当て数カウンタ（診断用、#4191）
+
+CSR update が遅い原因の見立て（100 行の更新で 1,000 行分の木を作り直して全件を比較している、
+深いコピーと DOM 読み出しが重なっている）を実測で確かめるための診断である。スコアボード指標では
+なく、`docs/design/perf-gates.md`（ADR-2）の CI 層候補（境界呼び出し数・割り当て数）を判断する
+材料として使う。時間は出力しない（カウンタ込みの時間は信頼できないため）。
+
+### 9.1 実行
+
+```bash
+BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # feature alloc-counter 付き、dist/fandhe-counters/
+node bench/csr/build.mjs
+node bench/csr/run_counters.mjs [--framework <name>]   # 1 フレームワーク 1 行の JSON
+node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テスト
+```
+
+`BENCH_ALLOC_COUNTER` は未設定・`0`・`1` のみ受け付ける。未設定のビルドは従来と同一（`.wasm` の
+バイト列も不変）で、feature は既定 off、製品クレート（`crates/*`）には入らない。
+
+### 9.2 数える対象と計測窓
+
+- DOM 呼び出し数: ページ側で `Node` / `Element` / `CharacterData` / `Document` / `DocumentFragment` /
+  `NodeList` / `HTMLCollection` / `NamedNodeMap` / `Attr` / `HTMLTemplateElement` の主要メソッドと
+  accessor を包んで数える。キーは `<iface>.<name>`、accessor は `:get` / `:set` 付き。対象一覧の正は
+  `csr/lib/dom-counters.mjs` の `DOM_COUNTER_TARGETS`。`page.addInitScript` で全フレームワーク共通に
+  アプリより前へ注入する。包めなかった対象は `unwrapped` に出力する
+- 割り当て数（fandhe のみ。他は `alloc: null`、JS の GC 割り当ては対象外）: 数える global allocator
+  （`csr/fandhe/src/alloc_counter.rs`）が `allocs`（alloc + alloc_zeroed）/ `deallocs` / `reallocs` /
+  `bytes`（alloc の size + realloc の new_size の合計）を数える
+- 計測窓は `__bench[op]()` の実行中だけ。validate・状態リセット・`offsetHeight` 読み出しは数えない。
+  リセットは時間計測（§2.2）と同じ手順（create は clear の後、update と clear は create の後）
+
+### 9.3 出力と読み方
+
+`{framework, version, mode:"csr-counters", counters_schema_version, reps, create, update, clear,
+deterministic, unwrapped, rows_ok, escape_ok, notes}`。各操作は `dom_total`、`dom_by_category`
+（`read` / `write` / `create`）、`dom`（キー別。回数 0 のキーは省略）、`alloc` を持ち、値は
+`{median, p95, min, max}`（percentile は §2 と同じ `floor(p*(n-1))`、既定 5 反復）。
+
+- update で `read` が `write` より桁違いに多ければ、「全件比較・DOM 読み出し」仮説の材料になる
+- `deterministic` は全反復で全カウンタが一致したか。回数は決定的であることが期待されるため、
+  false のときは報告にその旨を書く
+- native の `CountingDom`（`crates/wasm-client/src/keyed_apply.rs`）との対応例:
+  `first_element_child` は `Element.firstElementChild:get`、`next_element_sibling` は
+  `Element.nextElementSibling:get`、`insert_before_batch` は `Node.insertBefore` / `Node.appendChild`、
+  `remove_child` は `Node.removeChild`、`sync_attrs` は `Element.attributes:get` / `NamedNodeMap.*` /
+  `Attr.*` / `Element.setAttribute`、`create_item` は `Node.cloneNode` と `Document.create*`
+
+### 9.4 既知の限界
+
+- DOM API の呼び出し数は wasm→JS 境界の全部ではない。wasm-bindgen 内部の import（文字列の受け渡し、
+  ハンドルの drop、`instanceof` 判定等）は数えない。wasm の import を直接包む厳密計測は未実施
+- `nodeList[i]` のような添字アクセスは捕捉できない
+- 割り当て数は fandhe のみで、JS フレームワークとの割り当て数比較はできない
+
+### 9.5 報告時の扱い
+
+§7 に従い 5 ラン以上の中央値・p95 と環境（OS・CPU・rustc・chromium・wasm-bindgen・wasm-opt の版）を
+併記する。ホスト名・ユーザー名・絶対パスは書かない。

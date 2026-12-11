@@ -4,19 +4,21 @@
 //!   (table#bench-table > tbody > tr×N) + (footer > p "generated N rows")`、各行 `td(連番) + td(ラベル)`。
 //!   ラベル `Row <i> & "quoted" 'single' <script>alert(1)</script>` はエスケープ対象 5 文字を全て含み、既定エスケープ
 //!   （REQ-1）を経由する [`fandhe_frontend_core::text`] のみで出力する（`format!` 直組みは `coding-rust.md` で禁止）。乱数なし。
-//! - 計測: rows=1,000 はウォームアップ 20 + 計測 100 回、rows=10,000 は 2 + 10 回。[`fandhe_frontend_core::render`]
-//!   の HTML 文字列化だけを [`std::time::Instant`] でミリ秒計測し、`page(rows)` の木構築はタイマー前に行って除外する。
-//!   `rows` と `render()` の戻り値に [`std::hint::black_box`] を通す（`bench_binding_update` と同じ対策）。
+//! - 計測: rows=1,000 はウォームアップ 20 + 計測 100 回、rows=10,000 は 2 + 10 回。1 反復で 2 系列を同時に得る。
+//!   描画のみ（`rows*`）は [`fandhe_frontend_core::render`] の HTML 文字列化だけ、木構築込み（`with_tree_rows*`）は
+//!   `page(rows)` の木構築と `render()` を [`std::time::Instant`] でミリ秒計測する。木と HTML の drop は
+//!   どちらの系列にも含めない（`bench/PROTOCOL.md` §6）。`rows` と `render()` の戻り値に
+//!   [`std::hint::black_box`] を通す（`bench_binding_update` と同じ対策）。
 //! - 出力（stdout・JSON 1 行）: `framework` / `version`（core の実バージョン。[`resolve_core_version`] が
 //!   `cargo metadata --no-deps` のみで解決しネットワークに触れない）/ `mode`（常に `"ssr"`）/
-//!   `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]）/ `rows1k`・`rows10k`（各 `iters`/`mean_ms`/
-//!   `p50_ms`/`p95_ms`/`min_ms`）/ `html_bytes_1k` / `escape_ok` / `row_count_ok` / `notes`（`profile=debug`
+//!   `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]）/ `rows1k`・`rows10k`（描画のみ）/
+//!   `with_tree_rows1k`・`with_tree_rows10k`（木構築込み。各系列とも `iters`/`mean_ms`/`p50_ms`/`p95_ms`/`min_ms`）/ `html_bytes_1k` / `escape_ok` / `row_count_ok` / `notes`（`profile=debug`
 //!   か `profile=release`、`cfg!(debug_assertions)` で判定）。
 //! - 検証（fail-closed）: `escape_ok`（1k 出力に生の `<script>alert(1)</script>` が無い）か `row_count_ok`（`<tr` が 1,000 件）が
 //!   `false` なら JSON 行を出力したうえで終了コード 1（緩和手段なし）。終了コードは性能数値に依存せず CI 閾値ゲート化もしない。
 //! - 回帰比較（report-only）: 任意の `--baseline <FILE>`（[`compare`] へ渡す）で
 //!   `bench-ssr-compare: metric=<name> baseline=<b> current=<c> delta_pct=<±x.xx>` の行群を追加出力する。
-//!   比較前に [`validate_baseline_workload`] が `framework`/`mode`/`notes`/`workload_schema_version`/各 `iters` の
+//!   比較前に [`validate_baseline_workload`] が `framework`/`mode`/`notes`/`workload_schema_version`/各系列の `iters` の
 //!   完全一致を要求し（`version` のみ版間比較を許容）、不一致は [`BenchSsrError::InvalidBaseline`] で拒否する。
 
 use std::fmt;
@@ -59,7 +61,7 @@ const XSS_MARKER: &str = "<script>alert(1)</script>";
 /// 追加/削除/意味変更のいずれか）。インクリメントし忘れると、異なる
 /// ワークロード間の比較が `InvalidBaseline` で拒否されず「同一ワーク
 /// ロードの回帰比較」として誤って report-only 出力されてしまう。
-const WORKLOAD_SCHEMA_VERSION: u32 = 1;
+const WORKLOAD_SCHEMA_VERSION: u32 = 2;
 
 /// 本モジュール専用のエラー型。`cargo metadata` の失敗・baseline JSON の
 /// 不正入力を fail-closed に扱う（security.md A08: 非信頼入力の防御的処理）。
@@ -99,6 +101,9 @@ pub struct Report {
     pub version: String,
     pub rows1k: Stats,
     pub rows10k: Stats,
+    /// 木構築込み（`page(rows)` + `render`）の系列。Node 勢と並べる主指標。
+    pub with_tree_rows1k: Stats,
+    pub with_tree_rows10k: Stats,
     pub html_bytes_1k: usize,
     pub escape_ok: bool,
     pub row_count_ok: bool,
@@ -122,12 +127,16 @@ impl Report {
         format!(
             "{{\"framework\":\"fandhe-frontend\",\"version\":\"{version}\",\"mode\":\"ssr\",\
              \"workload_schema_version\":{workload_schema_version},\
-             \"rows1k\":{rows1k},\"rows10k\":{rows10k},\"html_bytes_1k\":{html_bytes_1k},\
+             \"rows1k\":{rows1k},\"rows10k\":{rows10k},\
+             \"with_tree_rows1k\":{with_tree_rows1k},\"with_tree_rows10k\":{with_tree_rows10k},\
+             \"html_bytes_1k\":{html_bytes_1k},\
              \"escape_ok\":{escape_ok},\"row_count_ok\":{row_count_ok},\"notes\":\"{notes}\"}}",
             version = json_escape(&self.version),
             workload_schema_version = WORKLOAD_SCHEMA_VERSION,
             rows1k = stats_to_json(&self.rows1k),
             rows10k = stats_to_json(&self.rows10k),
+            with_tree_rows1k = stats_to_json(&self.with_tree_rows1k),
+            with_tree_rows10k = stats_to_json(&self.with_tree_rows10k),
             html_bytes_1k = self.html_bytes_1k,
             escape_ok = self.escape_ok,
             row_count_ok = self.row_count_ok,
@@ -237,34 +246,51 @@ fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
     }
 }
 
+/// 1 rows 設定の 2 系列（描画のみ・木構築込み）の統計サマリ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SeriesStats {
+    render_only: Stats,
+    with_tree: Stats,
+}
+
 /// `rows` 件のワークロードを `warmup` 回のウォームアップの後 `iters` 回計測し、
-/// 統計サマリと最終回の HTML（[`verify`] 用。ワークロードは決定的なため
+/// 2 系列の統計サマリと最終回の HTML（[`verify`] 用。ワークロードは決定的なため
 /// どの回の出力も同一）を返す。
 ///
-/// `black_box` を入力（`rows`）・出力（`render` 結果）双方に通し、
-/// 最適化器によるループ不変コード移動（LICM）・定数畳み込みを防ぐ
-/// （`bench_binding_update::measure` と同じ対策）。
-fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (Stats, String) {
+/// 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、
+/// 描画のみは `t1..t2`、木構築込みは `t0..t2` とする。木と HTML の drop は `t2` の後
+/// （計測外）に行う。`black_box` を入力（`rows`）・出力（`render` 結果）双方に通し、
+/// 最適化器による LICM・定数畳み込みを防ぐ（`bench_binding_update::measure` と同じ対策）。
+fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (SeriesStats, String) {
     for _ in 0..warmup {
         let node = page(black_box(rows));
         black_box(render(&node));
     }
 
-    let mut durations_ms = Vec::with_capacity(iters);
+    let mut render_only_ms = Vec::with_capacity(iters);
+    let mut with_tree_ms = Vec::with_capacity(iters);
     let mut last_html = String::new();
     for _ in 0..iters {
+        let t0 = Instant::now();
         let node = page(black_box(rows));
-        let start = Instant::now();
+        let t1 = Instant::now();
         let html = render(&node);
-        let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
-        durations_ms.push(elapsed_ms);
-        // ループ内・毎回 black_box へ通し、最適化器が「戻り値は最終回のみ
-        // 観測される」と証明してループ不変コード移動（LICM）を行うのを防ぐ
-        // （`bench_binding_update::measure` と同型の対策）。
+        let t2 = Instant::now();
+        render_only_ms.push((t2 - t1).as_secs_f64() * 1000.0);
+        with_tree_ms.push((t2 - t0).as_secs_f64() * 1000.0);
+        // 毎回 black_box へ通し、戻り値が最終回のみ観測されると最適化器に証明されるのを防ぐ。
+        // 前回分の HTML の drop はここ（計測外）で起きる。
         last_html = black_box(html);
+        drop(black_box(node));
     }
 
-    (stats_from_durations(durations_ms), last_html)
+    (
+        SeriesStats {
+            render_only: stats_from_durations(render_only_ms),
+            with_tree: stats_from_durations(with_tree_ms),
+        },
+        last_html,
+    )
 }
 
 /// 検証結果 `(escape_ok, row_count_ok)` を返す。
@@ -327,15 +353,17 @@ pub fn resolve_core_version() -> Result<String, BenchSsrError> {
 /// 解決した値を渡す（本関数自体は cargo プロセスを起動しない）。
 #[must_use]
 pub fn run(version: String) -> Report {
-    let (rows1k, html_1k) = measure_rows(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS);
-    let (rows10k, _html_10k) = measure_rows(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS);
+    let (series_1k, html_1k) = measure_rows(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS);
+    let (series_10k, _html_10k) = measure_rows(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS);
 
     let (escape_ok, row_count_ok) = verify(&html_1k, ROWS_1K);
 
     Report {
         version,
-        rows1k,
-        rows10k,
+        rows1k: series_1k.render_only,
+        rows10k: series_10k.render_only,
+        with_tree_rows1k: series_1k.with_tree,
+        with_tree_rows10k: series_10k.with_tree,
         html_bytes_1k: html_1k.len(),
         escape_ok,
         row_count_ok,
@@ -379,6 +407,17 @@ pub fn compare(current: &Report, baseline_json: &str) -> Result<Vec<String>, Ben
         ("rows10k.p50_ms", current.rows10k.p50_ms),
         ("rows10k.p95_ms", current.rows10k.p95_ms),
         ("rows10k.min_ms", current.rows10k.min_ms),
+        ("with_tree_rows1k.mean_ms", current.with_tree_rows1k.mean_ms),
+        ("with_tree_rows1k.p50_ms", current.with_tree_rows1k.p50_ms),
+        ("with_tree_rows1k.p95_ms", current.with_tree_rows1k.p95_ms),
+        ("with_tree_rows1k.min_ms", current.with_tree_rows1k.min_ms),
+        (
+            "with_tree_rows10k.mean_ms",
+            current.with_tree_rows10k.mean_ms,
+        ),
+        ("with_tree_rows10k.p50_ms", current.with_tree_rows10k.p50_ms),
+        ("with_tree_rows10k.p95_ms", current.with_tree_rows10k.p95_ms),
+        ("with_tree_rows10k.min_ms", current.with_tree_rows10k.min_ms),
         ("html_bytes_1k", current.html_bytes_1k as f64),
     ] {
         let baseline_value = lookup_metric(&root, metric)?;
@@ -404,7 +443,7 @@ pub fn compare(current: &Report, baseline_json: &str) -> Result<Vec<String>, Ben
 /// `to_json_line`（[`Report::to_json_line`]）が出力する `framework`（常に
 /// `"fandhe-frontend"`）・`mode`（常に `"ssr"`）に加え、[`Report`] が保持する
 /// `notes`（ビルドプロファイル `profile=debug`/`profile=release`）・
-/// `rows1k.iters`/`rows10k.iters`（本モジュール内で固定される計測回数）・
+/// `rows*.iters`/`with_tree_rows*.iters`（本モジュール内で固定される計測回数）・
 /// `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]。行数・DOM 構造・
 /// ラベル内容・エスケープ対象文字集合・出力スキーマの fingerprint で、個別フィールドの
 /// 一致検証では検知できないワークロード変更を遮断する）の完全一致を要求する。
@@ -427,6 +466,16 @@ fn validate_baseline_workload(current: &Report, root: &Json) -> Result<(), Bench
     )?;
     lookup_usize_exact(root, "rows1k.iters", current.rows1k.iters)?;
     lookup_usize_exact(root, "rows10k.iters", current.rows10k.iters)?;
+    lookup_usize_exact(
+        root,
+        "with_tree_rows1k.iters",
+        current.with_tree_rows1k.iters,
+    )?;
+    lookup_usize_exact(
+        root,
+        "with_tree_rows10k.iters",
+        current.with_tree_rows10k.iters,
+    )?;
     Ok(())
 }
 
@@ -620,6 +669,20 @@ mod tests {
                 p95_ms: 19.9,
                 min_ms: 9.9,
             },
+            with_tree_rows1k: Stats {
+                iters: 100,
+                mean_ms: 2.5,
+                p50_ms: 2.4,
+                p95_ms: 3.0,
+                min_ms: 2.0,
+            },
+            with_tree_rows10k: Stats {
+                iters: 10,
+                mean_ms: 25.0,
+                p50_ms: 24.0,
+                p95_ms: 30.0,
+                min_ms: 20.0,
+            },
             html_bytes_1k: 123_456,
             escape_ok: true,
             row_count_ok: true,
@@ -644,6 +707,16 @@ mod tests {
         ));
         assert!(matches!(
             parsed.get("rows10k").and_then(|v| v.get("mean_ms")),
+            Some(Json::Number(_))
+        ));
+        assert!(matches!(
+            parsed.get("with_tree_rows1k").and_then(|v| v.get("iters")),
+            Some(Json::Number(n)) if *n == 100.0
+        ));
+        assert!(matches!(
+            parsed
+                .get("with_tree_rows10k")
+                .and_then(|v| v.get("p95_ms")),
             Some(Json::Number(_))
         ));
         assert!(matches!(
@@ -681,6 +754,20 @@ mod tests {
                 p95_ms: 150.0,
                 min_ms: 80.0,
             },
+            with_tree_rows1k: Stats {
+                iters: 100,
+                mean_ms: 20.0,
+                p50_ms: 18.0,
+                p95_ms: 30.0,
+                min_ms: 16.0,
+            },
+            with_tree_rows10k: Stats {
+                iters: 10,
+                mean_ms: 200.0,
+                p50_ms: 180.0,
+                p95_ms: 300.0,
+                min_ms: 160.0,
+            },
             html_bytes_1k: 1000,
             escape_ok: true,
             row_count_ok: true,
@@ -689,16 +776,58 @@ mod tests {
     }
 
     #[test]
-    fn compare_reports_all_nine_metrics_with_delta() {
+    fn compare_reports_all_seventeen_metrics_with_delta() {
         let current = sample_report();
         let baseline = current.to_json_line();
         let lines =
             compare(&current, &baseline).expect("baseline は自分自身の出力なので成功するはず");
-        assert_eq!(lines.len(), 9);
+        assert_eq!(lines.len(), 17);
         for line in &lines {
             assert!(line.starts_with("bench-ssr-compare: metric="));
             assert!(line.contains("delta_pct=+0.00") || line.contains("delta_pct=-0.00"));
         }
+    }
+
+    #[test]
+    fn compare_includes_with_tree_metrics() {
+        let current = sample_report();
+        let lines = compare(&current, &current.to_json_line()).expect("成功するはず");
+        for metric in ["with_tree_rows1k.p50_ms", "with_tree_rows10k.p95_ms"] {
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l.contains(&format!("metric={metric} "))),
+                "{metric} の行があるはず: {lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn compare_rejects_mismatched_with_tree_iters() {
+        let current = sample_report();
+        let mut baseline_report = sample_report();
+        baseline_report.with_tree_rows1k.iters = 50;
+        let err = compare(&current, &baseline_report.to_json_line())
+            .expect_err("with_tree_rows1k.iters 不一致は拒否されるはず");
+        assert!(matches!(err, BenchSsrError::InvalidBaseline(_)));
+    }
+
+    #[test]
+    fn compare_rejects_v1_baseline_without_with_tree_keys() {
+        let current = sample_report();
+        let baseline = r#"{"framework":"fandhe-frontend","version":"0.2.0","mode":"ssr","workload_schema_version":1,"rows1k":{"iters":100,"mean_ms":1.0,"p50_ms":1.0,"p95_ms":1.0,"min_ms":1.0},"rows10k":{"iters":10,"mean_ms":1.0,"p50_ms":1.0,"p95_ms":1.0,"min_ms":1.0},"html_bytes_1k":1000,"escape_ok":true,"row_count_ok":true,"notes":"profile=release"}"#;
+        let err = compare(&current, baseline).expect_err("v1 baseline は拒否されるはず");
+        assert!(matches!(err, BenchSsrError::InvalidBaseline(_)));
+    }
+
+    #[test]
+    fn measure_rows_reports_both_series_with_same_iters() {
+        let (series, html) = measure_rows(5, 0, 3);
+        assert_eq!(series.render_only.iters, 3);
+        assert_eq!(series.with_tree.iters, 3);
+        // 同一反復内で t2-t0 >= t2-t1 のため、合計は木構築込みが描画のみ以上になる。
+        assert!(series.with_tree.mean_ms >= series.render_only.mean_ms);
+        assert_eq!(verify(&html, 5), (true, true));
     }
 
     #[test]
@@ -743,7 +872,7 @@ mod tests {
         let baseline = baseline_report.to_json_line();
         let lines =
             compare(&current, &baseline).expect("version のみの不一致は許容され成功するはず");
-        assert_eq!(lines.len(), 9);
+        assert_eq!(lines.len(), 17);
     }
 
     #[test]
