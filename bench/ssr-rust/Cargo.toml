@@ -1,20 +1,13 @@
-[package]
-name = "fandhe-bench-ssr-rust"
-version = "0.1.0"
-edition = "2021"
-publish = false
-description = "フレームワーク横断 SSR ベンチ（bench/PROTOCOL.md §2.1）の Rust テンプレートエンジン勢。"
-
-# 独立ワークスペース: root の依存グラフ（REQ-3）へ比較用依存を波及させない。
-# `[workspace]` を明示して親ディレクトリへの探索も止める。
-# workspace 内クレートへの path 依存は持たない（core の版上げで lock が
-# ずれて CI の dep-version-check が落ちるのを避けるため）。
 [workspace]
-members = ["."]
+members = ["common", "leptos", "dioxus", "sailfish", "maud", "askama", "hypertext"]
+resolver = "2"
 
-# 比較用エンジン。版は完全一致で pin し、更新手順は PROTOCOL.md §5。
-[dependencies]
-sailfish = "=0.11.9"
-maud = "=0.27.0"
-askama = "=0.16.1"
-hypertext = "=0.12.1"
+# 独立ワークスペース（bench/csr/fandhe と同じ方針）: root の依存グラフ・REQ-3 の
+# 計測対象へ leptos / dioxus を波及させない。実行は `-p <member>` でメンバー単位に
+# 行い、feature 統一がフレームワーク間で波及しないようにする。
+# 外部依存は `=x.y.z` で固定し、Cargo.lock をコミットして `--locked` で使う。
+
+# xtask（root の release。codegen-units = 1 は core 等が指定）と条件を近づける。
+# LTO は root の release と同じく既定のまま。
+[profile.release]
+codegen-units = 1

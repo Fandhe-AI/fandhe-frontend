@@ -17,20 +17,18 @@
 # 再現性契約に違反するため。明示オプトアウト（BENCH_SKIP_WASM_OPT=1）のときのみ最適化なしで継続し、
 # meta.json の "wasm_opt" へ "skipped" を記録して payload/measure.mjs が条件の差を明示できるようにする。
 #
-# 診断用の割り当て数カウンタ（bench/PROTOCOL.md §9）: BENCH_ALLOC_COUNTER=1 のとき feature
+# 診断用の割り当て数カウンタ（bench/PROTOCOL.md §10）: BENCH_ALLOC_COUNTER=1 のとき feature
 # `alloc-counter` 付きで bench/csr/dist/fandhe-counters/ へ出力する（dist/fandhe/ は触らない。時間・payload
 # 計測の対象外）。meta.json に "alloc_counter":"enabled" を記録する。0・1 以外の値は停止する。
 #
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
 
-# wasm-opt（binaryen）の要求バージョン pin。`wasm-opt --version` の
-# 第 3 フィールド（例: "wasm-opt version 116 (version_116)" の "116"）と
-# 完全一致を要求する。pin の更新手順は bench/PROTOCOL.md §5 を参照。
-WASM_OPT_EXPECTED_VERSION="116"
-
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 crate_dir="${script_dir}"
+# wasm-opt の版 pin（WASM_OPT_EXPECTED_VERSION）は bench/wasm-opt-pin.sh が唯一の定義。
+# shellcheck source=../../wasm-opt-pin.sh
+. "${script_dir}/../../wasm-opt-pin.sh"
 manifest="${crate_dir}/Cargo.toml"
 lock="${crate_dir}/Cargo.lock"
 # meta.json の version は計測対象クレート（path 依存で実際にリンクされる

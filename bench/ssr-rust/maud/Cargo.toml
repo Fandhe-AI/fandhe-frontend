@@ -1,0 +1,10 @@
+[package]
+name = "bench-ssr-maud"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "bench/PROTOCOL.md §2.1 の SSR ワークロードを maud で計測する（木を持たないテンプレート系。行データ生成 + 描画）。"
+
+[dependencies]
+bench-ssr-rust-common = { path = "../common" }
+maud = "=0.27.0"

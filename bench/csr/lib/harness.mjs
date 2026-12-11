@@ -251,7 +251,7 @@ export function readMeta(distDir) {
 export function assertNoAllocCounter(meta, distDir) {
   if (meta.alloc_counter !== undefined) {
     throw new Error(
-      `${distDir} is an alloc-counter build; timing runs must use a plain build (bench/PROTOCOL.md §9)`,
+      `${distDir} is an alloc-counter build; timing runs must use a plain build (bench/PROTOCOL.md §10)`,
     );
   }
 }

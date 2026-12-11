@@ -30,7 +30,7 @@ wasm-bindgen = "0.2"
 version = "0.3"
 features = ["Document", "Element", "Window"]
 
-# 割り当て数カウンタ（bench/PROTOCOL.md §9）。既定 off で、有効時のみ数える
+# 割り当て数カウンタ（bench/PROTOCOL.md §10）。既定 off で、有効時のみ数える
 # global allocator を組み込む。依存は増やさない。
 [features]
 alloc-counter = []
