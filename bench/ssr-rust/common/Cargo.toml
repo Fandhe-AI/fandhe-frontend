@@ -3,6 +3,10 @@ name = "bench-ssr-rust-common"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "bench/ssr-rust の共通部（ワークロード定数・統計・fail-closed 検証・JSON 出力）。外部依存なし。"
+description = "bench/ssr-rust の共通部（ワークロード定数・統計・fail-closed 検証・JSON 出力）。本体の外部依存なし。"
 
 [dependencies]
+
+# テストのみ: 検証用 HTML をノード木 API（既定エスケープ）で生成する（HTML 文字列の直接組み立て禁止）。
+[dev-dependencies]
+fandhe-frontend-core = { path = "../../../crates/core" }

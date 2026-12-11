@@ -343,57 +343,72 @@ pub fn run<D>(spec: &Spec<'_>, mut render: impl FnMut(usize) -> (String, D)) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fandhe_frontend_core::{el, footer, h1, header, p, render, table, tbody, td, text, tr};
 
-    fn page(rows: usize, esc: impl Fn(&str) -> String) -> String {
-        let mut s = String::from(
-            "<html><body><header><h1>Benchmark</h1></header><table id=\"bench-table\"><tbody>",
+    /// 正常系はノード木 API（既定エスケープ）で生成する。不正出力は生成後の限定置換で作る。
+    fn page(rows: usize) -> String {
+        let body = el(
+            "body",
+            vec![],
+            vec![
+                header(vec![], vec![h1(vec![], vec![text("Benchmark")])]),
+                table(
+                    vec![("id", "bench-table")],
+                    vec![tbody(
+                        vec![],
+                        (0..rows)
+                            .map(|i| {
+                                tr(
+                                    vec![],
+                                    vec![
+                                        td(vec![], vec![text(i.to_string())]),
+                                        td(vec![], vec![text(label(i))]),
+                                    ],
+                                )
+                            })
+                            .collect(),
+                    )],
+                ),
+                footer(vec![], vec![p(vec![], vec![text("generated rows")])]),
+            ],
         );
-        for i in 0..rows {
-            s.push_str(&format!("<tr><td>{i}</td><td>{}</td></tr>", esc(&label(i))));
-        }
-        s.push_str("</tbody></table><footer><p>generated rows</p></footer></body></html>");
-        s
-    }
-
-    fn esc(s: &str) -> String {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-            .replace('\'', "&#x27;")
+        render(&el("html", vec![], vec![body]))
     }
 
     #[test]
     fn accepts_escaped_output() {
-        assert_eq!(verify(&page(5, esc), 5, &[]), (true, true));
+        assert_eq!(verify(&page(5), 5, &[]), (true, true));
     }
 
     #[test]
     fn rejects_raw_script() {
-        assert!(!verify(&page(5, |s| s.to_string()), 5, &[]).0);
+        let bad = page(5)
+            .replace("&lt;script&gt;", "<script>")
+            .replace("&lt;/script&gt;", "</script>");
+        assert!(!verify(&bad, 5, &[]).0);
     }
 
     #[test]
     fn rejects_start_tag_only_raw() {
-        let bad = page(3, |s| esc(s).replace("&lt;script&gt;", "<script>"));
+        let bad = page(3).replace("&lt;script&gt;", "<script>");
         assert!(!verify(&bad, 3, &[]).0);
     }
 
     #[test]
     fn accepts_raw_apostrophe_after_decode() {
-        let bad = page(3, |s| esc(s).replace("&#x27;", "'"));
+        let bad = page(3).replace("&#x27;", "'");
         assert!(verify(&bad, 3, &[]).0);
     }
 
     #[test]
     fn rejects_unescaped_ampersand() {
-        let bad = page(3, |s| esc(s).replace("&amp;", "&"));
+        let bad = page(3).replace("&amp;", "&");
         assert!(!verify(&bad, 3, &[]).0);
     }
 
     #[test]
     fn rejects_missing_and_duplicate_rows() {
-        let good = page(3, esc);
+        let good = page(3);
         assert!(!verify(&good, 4, &[]).0);
         assert!(!verify(&good, 2, &[]).0);
         assert!(!verify(&good, 4, &[]).1);
@@ -401,7 +416,7 @@ mod tests {
 
     #[test]
     fn unknown_comment_rejected_known_token_accepted() {
-        let with = page(2, esc).replace("<tbody>", "<tbody><!--x-->");
+        let with = page(2).replace("<tbody>", "<tbody><!--x-->");
         assert!(!verify(&with, 2, &[]).0);
         assert!(!verify(&with, 2, &["<!--y-->"]).0);
         assert!(verify(&with, 2, &["<!--x-->"]).0);
