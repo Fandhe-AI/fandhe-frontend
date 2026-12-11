@@ -39,7 +39,7 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | askama | ✔（`ssr-rust/`） | — | — | 同上 |
 | hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 12 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -328,8 +328,15 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
-- `ssr-rust/Cargo.lock` は path 依存を持たないため、workspace 内クレートの
-  版上げでは再生成不要である。エンジンの版を上げるときは
+- `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
+  （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
+  記録される。core の版を上げる PR では
+  `cargo update --manifest-path bench/ssr-rust/Cargo.toml -p fandhe-frontend-core`
+  （または `cargo metadata --manifest-path bench/ssr-rust/Cargo.toml --format-version 1`）
+  で lock を再生成し同じ PR に含める。怠ると `--locked` で拒否される。
+  `tools/ci/check-bench-locks.sh` が `bench/` 配下の全 `Cargo.lock`（`ssr-rust` を含む）を
+  `cargo metadata --locked` で検査するため、CI の `dep-version-check` ジョブが検知する。
+  エンジンの版を上げるときは
   `cargo update --manifest-path bench/ssr-rust/Cargo.toml -p <engine> --precise <版>`
   で lock を更新し、同じ PR に含めて全種を再計測する（Cargo.toml は `=` で
   pin している）。`cargo run` には必ず `--locked` を付ける
