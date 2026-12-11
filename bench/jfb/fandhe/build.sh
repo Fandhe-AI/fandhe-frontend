@@ -5,15 +5,15 @@
 # 独立ワークスペース（fandhe-bench-jfb）を wasm32 へビルドし、wasm-bindgen・wasm-opt・
 # esbuild（minify）を通して dist/ へ index.html・bootstrap.js・glue JS・.wasm を置く。
 # 正しさに関わる前提は fail-closed（wasm-bindgen-cli は Cargo.lock と版一致、wasm-opt は
-# WASM_OPT_EXPECTED_VERSION と一致。BENCH_SKIP_WASM_OPT=1 の明示時のみ skip）。
+# bench/wasm-opt-pin.sh の WASM_OPT_EXPECTED_VERSION と一致。BENCH_SKIP_WASM_OPT=1 の明示時のみ skip）。
 # esbuild は bench/csr/node_modules のものを使う。
 # 環境変数: BENCH_SKIP_WASM_OPT, CARGO_TARGET_DIR。シェル変数はすべてクォートする。
 set -euo pipefail
 
-# bench/csr/fandhe/build.sh の同名 pin と同じ値。更新時は両方を同時に書き換える（PROTOCOL §5）。
-WASM_OPT_EXPECTED_VERSION="116"
-
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+# wasm-opt の版 pin は bench/wasm-opt-pin.sh が唯一の定義（csr/fandhe/build.sh と共有）。
+# shellcheck source=../../wasm-opt-pin.sh
+. "${script_dir}/../../wasm-opt-pin.sh"
 manifest="${script_dir}/Cargo.toml"
 lock="${script_dir}/Cargo.lock"
 out_dir="${script_dir}/dist"

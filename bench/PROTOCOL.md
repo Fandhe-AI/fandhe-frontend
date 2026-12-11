@@ -168,7 +168,7 @@ wasm-bindgen glue JS（`fandhe_bench.js`）と `bootstrap.js` は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
 production 相当ビルドを正とする。他フレームワークの minify 済み bundle と
 同一条件で比較するため、build.sh は wasm-opt を**必須**とし、バージョンを
-`WASM_OPT_EXPECTED_VERSION`（build.sh 内の定数、現在 116）へ pin する。
+`WASM_OPT_EXPECTED_VERSION`（`bench/wasm-opt-pin.sh` の定数、現在 116。CSR・JFB の両 build.sh が source する）へ pin する。
 未導入・pin 不一致はエラー停止する（実行環境によって fandhe の配布物
 サイズが変わる soft-skip は再現性契約違反のため廃止。PR #1370 codex
 第 4 巡レビュー指摘）。例外は環境変数 `BENCH_SKIP_WASM_OPT=1` による
@@ -190,7 +190,7 @@ payload 計測の対象外である。`meta.json` に `alloc_counter` がある�
 前提: Node 24+ / npm、Rust stable + wasm32-unknown-unknown target、
 wasm-bindgen-cli（バージョンは `csr/fandhe/` の Cargo.lock に自動整合、
 不一致時は build.sh が是正コマンドを提示して停止）、wasm-opt
-（binaryen。バージョンは build.sh の `WASM_OPT_EXPECTED_VERSION` に pin、
+（binaryen。バージョンは `bench/wasm-opt-pin.sh` の `WASM_OPT_EXPECTED_VERSION` に pin、
 未導入・不一致は停止。§2.3 参照）、システム chromium。
 
 ```bash
@@ -310,13 +310,13 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   `cargo install --locked` 経由で導入すれば crates.io のチェックサム検証を
   受けるため。cargo-deny 等の「SHA256 検証済みプリビルトバイナリ」パターン
   〔`.claude/rules/ci.md`〕との意図的な非対称）
-- wasm-opt（binaryen）を更新するときは、`csr/fandhe/build.sh` の
+- wasm-opt（binaryen）を更新するときは、`bench/wasm-opt-pin.sh` の
   `WASM_OPT_EXPECTED_VERSION` pin を新バージョンへ書き換えてコミットし、
   同一コミット・同一環境で**全フレームワークを再計測する**（wasm-opt の
   バージョン差は fandhe の配布物サイズを変えるため、pin 更新前後の
   payload 値を同じ表へ混ぜない）。pin と実環境の不一致は build.sh が
-  エラー停止で検知する（§2.3）。`jfb/fandhe/build.sh` も同じ pin を持つため、
-  両方を同じコミットで更新する
+  エラー停止で検知する（§2.3）。CSR・JFB の両 build.sh は
+  この 1 か所を source する
 - JFB の固定コミット（`bench/jfb/lib.sh` の `JFB_COMMIT`）を更新するときは、
   新しい 40 桁 SHA を書いてコミットし、全 framework を再計測する（JFB 側の
   ハーネスの版が変わると結果が比べられなくなるため）

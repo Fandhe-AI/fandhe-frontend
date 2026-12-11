@@ -24,13 +24,11 @@
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
 
-# wasm-opt（binaryen）の要求バージョン pin。`wasm-opt --version` の
-# 第 3 フィールド（例: "wasm-opt version 116 (version_116)" の "116"）と
-# 完全一致を要求する。pin の更新手順は bench/PROTOCOL.md §5 を参照。
-WASM_OPT_EXPECTED_VERSION="116"
-
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 crate_dir="${script_dir}"
+# wasm-opt の版 pin（WASM_OPT_EXPECTED_VERSION）は bench/wasm-opt-pin.sh が唯一の定義。
+# shellcheck source=../wasm-opt-pin.sh
+. "${script_dir}/../wasm-opt-pin.sh"
 manifest="${crate_dir}/Cargo.toml"
 lock="${crate_dir}/Cargo.lock"
 # meta.json の version は計測対象クレート（path 依存で実際にリンクされる

@@ -47,7 +47,9 @@ function main() {
   }
   // key = framework\tbenchmark -> { type, perRun: [{p50, p95}] }
   const table = new Map();
+  const seen = new Map(); // dir -> Map(key -> 件数)
   for (const dir of runDirs) {
+    seen.set(dir, new Map());
     for (const file of readdirSync(join(root, dir)).filter((f) => f.endsWith(".json"))) {
       const result = JSON.parse(readFileSync(join(root, dir, file), "utf8"));
       if (!REPORTED.test(result.benchmark)) continue;
@@ -57,9 +59,23 @@ function main() {
         process.exit(1);
       }
       const key = `${result.framework}\t${result.benchmark}`;
+      seen.get(dir).set(key, (seen.get(dir).get(key) ?? 0) + 1);
       if (!table.has(key)) table.set(key, { type: result.type, perRun: [] });
       table.get(key).perRun.push({ p50: quantile(samples, 0.5), p95: quantile(samples, 0.95) });
     }
+  }
+  // 全ランが同じ（framework × benchmark）集合を 1 件ずつ持つことを出力前に検証する（PROTOCOL §7）。
+  const expected = new Set([...seen.values()].flatMap((m) => [...m.keys()]));
+  const problems = [];
+  for (const [dir, m] of seen) {
+    for (const key of expected) {
+      const n = m.get(key) ?? 0;
+      if (n !== 1) problems.push(`${dir}: ${key.replace("\t", " / ")} has ${n} result(s), expected 1`);
+    }
+  }
+  if (problems.length > 0) {
+    console.error(`error: incomplete or duplicated results:\n${problems.join("\n")}`);
+    process.exit(1);
   }
   for (const [key, { type, perRun }] of [...table].sort()) {
     const [framework, benchmark] = key.split("\t");
