@@ -704,8 +704,10 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 
 #### 6.1.1 children キャッシュの持ち越し（#4199）の見込みと計測状況
 
-- 見込み: update の `nextElementSibling` 約 1,000 回が 0 になり、`getAttribute` は約 1,001 回が約 101 回になる。
-  代わりに `Node.parentNode:get` が約 100 回、`Element.childElementCount:get` が 2 回増える（ヒットした 100 行の照合と、適用の開始・終了の子要素数）
+- 見込み: 持ち越したキャッシュが未検証のまま終わる適用（Update のみ等）は、`Achieved` を返す前の `verify_final` が `LiveElement::scan` で全行を 1 回走査するため、`nextElementSibling`・`getAttribute` の約 1,000 回ずつは**減らない**（従来の `ensure_children_cache` の走査が終了時の照合へ移るだけで、同等と見込む）。
+  加えて、ヒットした行の照合（`Node.parentNode:get` 約 100 回）と `Element.childElementCount:get` 2 回が増える。
+  走査が省けるのは、適用中に構造操作の参照解決（`child_at`）が先に照合を済ませる場合だけで、その場合も走査は 1 回である。
+  境界呼び出しの削減は、検証コストを減らす設計（ミューテーション検知等）へ変えるまで見込まない
 - 計測: 本変更の作成環境では `bench/csr` の npm 依存（playwright-core）が未導入で、境界呼び出し数・op 時間の前後差は**未計測**（数値を推定しない）。
   手順は §7（`BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` → `node bench/csr/build.mjs` → `node bench/csr/run_counters.mjs --framework fandhe`〔`--stages` を併用〕と `node bench/csr/run_csr.mjs` の 5 ラン以上）
 - カウンタの対象に `Element.childElementCount:get` を追加したため、この呼び出しは従来の値には現れない（従来値との比較は 0 件として読む）

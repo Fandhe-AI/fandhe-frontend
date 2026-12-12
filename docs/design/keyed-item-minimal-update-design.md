@@ -1307,7 +1307,11 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   「既に正位置」判定は `pos >= adjusted` のとき `child_at` で照合してから位置を引き直して
   判定し、`pos == adjusted` も照合前の持ち越し位置では skip しない。それでも適用終了時に
   未検証のままなら（構造操作が走らない・`Update`／`Remove` のみの適用）、`Achieved` を返す前に
-  実 DOM を 1 回走査して並びを照合し、外れていれば `ResyncRequired` を返す（状態は空のまま）
+  実 DOM を 1 回走査して並びを照合し、外れていれば `ResyncRequired` を返す（状態は空のまま）。
+  適用の途中で照合により作り直した場合も、op 列は外れる前の並びで計画済みのため
+  達成と見なさず `ResyncRequired` を返す。このため `Update` のみの適用は終了時の全行走査が残り、
+  `nextElementSibling`・`getAttribute` の呼び出し数は従来と同等である（削減見込みは
+  `docs/reports/perf-baseline-2026-12.md` §6.1.1）
 - 不採用: MutationObserver（Closure の寿命管理・非同期配信・create/clear のレコード生成費用・
   サイズ）、先頭・末尾だけの指紋（外された行への `Update` を見逃す）
 

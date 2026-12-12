@@ -58,6 +58,10 @@ pub(crate) struct KeyedChildrenCache<H> {
     /// [`Self::find`]/[`Self::remove`] の前方走査フェーズがここから開始する
     /// 単調増加カーソル（モジュール doc「計算量保証」参照）。
     cursor: usize,
+    /// 適用の途中で持ち越しの並びが実 DOM と外れて作り直されたか。op 列は外れる前の
+    /// 並びを前提に計画されているため、立っている適用は達成と見なさない
+    /// （[`verify_final`] が `false` を返す）。
+    diverged: bool,
     /// [`Self::compact`]/[`Self::remove`] のフォールバック経路が実際に
     /// 移動させた要素数の累計（native テストで計算量保証を実測するための
     /// 計測専用フィールド、本番コードパスの挙動には影響しない）。
@@ -81,6 +85,7 @@ impl<H: Clone> KeyedChildrenCache<H> {
             slots: items.into_iter().map(Some).collect(),
             dead: 0,
             cursor: 0,
+            diverged: false,
             #[cfg(test)]
             moved: 0,
             #[cfg(test)]
@@ -364,7 +369,9 @@ pub(crate) fn find_verified<L: LiveChildren>(
     if *unverified {
         if let Some((_, handle)) = &hit {
             if !live.is_keyed_child(handle, key) {
-                *children = Some(KeyedChildrenCache::from_items(live.scan()));
+                let mut rebuilt = KeyedChildrenCache::from_items(live.scan());
+                rebuilt.diverged = true;
+                *children = Some(rebuilt);
                 *unverified = false;
                 return children.as_mut()?.find(key);
             }
@@ -390,6 +397,7 @@ pub(crate) fn get_verified<L: LiveChildren>(
         let scanned = live.scan();
         if !cache.matches(&scanned) {
             *cache = KeyedChildrenCache::from_items(scanned);
+            cache.diverged = true;
         }
         *unverified = false;
         return cache.get(index);
@@ -401,7 +409,9 @@ pub(crate) fn get_verified<L: LiveChildren>(
 /// 確かめる。構造操作が 1 件も走らなかった適用（目標順が持ち越し順と同じ等）では
 /// 並びを照合する機会がなく、件数を保つ外部の並べ替えを `Achieved` と誤判定する
 /// ため、`Achieved` を返す前に 1 回だけ走査して照合する。検証済み・未構築なら
-/// 走査せず `true`。`false` のときは実 DOM が目標順に達していない。
+/// 走査せず `true`。適用の途中で並びが外れて作り直されていた場合も `false`
+/// （計画済みの op 列が実 DOM の並びと食い違うため）。`false` のときは実 DOM が
+/// 目標順に達していない。
 pub(crate) fn verify_final<L: LiveChildren>(
     children: &mut Option<KeyedChildrenCache<L::Handle>>,
     unverified: &mut bool,
@@ -410,6 +420,9 @@ pub(crate) fn verify_final<L: LiveChildren>(
 where
     L::Handle: PartialEq,
 {
+    if children.as_ref().is_some_and(|c| c.diverged) {
+        return false;
+    }
     if !*unverified {
         return true;
     }
@@ -598,6 +611,22 @@ mod carry_tests {
             find_verified(&mut children, &mut unverified, &fake, "k2"),
             Some((0, 2))
         );
+    }
+
+    #[test]
+    fn rebuild_during_apply_is_not_accepted_by_verify_final() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().reverse();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        // 参照ノード解決で作り直されて検証済みになっても、計画済みの op 列は
+        // 外れる前の並びが前提のため達成と見なさない。
+        assert_eq!(
+            get_verified(&mut children, &mut unverified, &fake, 0),
+            Some(2)
+        );
+        assert!(!unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
     }
 
     #[test]
