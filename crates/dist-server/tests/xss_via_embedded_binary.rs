@@ -112,9 +112,11 @@ fn http_body_matches_in_process_ssr_output_byte_for_byte() {
         let in_process = fandhe_frontend_server::ssr::respond(path)
             .unwrap_or_else(|| panic!("in-process ssr::respond must resolve path {path}"));
 
+        // Embedded モードのみ、論理 URL がハッシュ付き URL へ書き換わる（それ以外は同一）。
+        let expected = fandhe_frontend_dist_server::assets::rewrite_asset_refs(&in_process.body);
         assert_eq!(
             http_body.as_bytes(),
-            in_process.body.as_bytes(),
+            expected.as_bytes(),
             "HTTP body for {path} must match in-process SSR output byte-for-byte"
         );
     }

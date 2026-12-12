@@ -96,7 +96,11 @@ fn ssg_generated_files_include_view_transition_at_rule() {
         "少なくとも 1 ファイルは書き出されるはず"
     );
 
-    for file_path in &written {
+    // HTML ページのみが対象（配信アセット static/hydrate.js は at-rule を持たない）。
+    for file_path in written
+        .iter()
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("html"))
+    {
         let contents = fs::read_to_string(file_path)
             .unwrap_or_else(|_| panic!("{file_path:?} should be readable as UTF-8"));
         assert!(

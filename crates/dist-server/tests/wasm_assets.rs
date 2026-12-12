@@ -49,6 +49,18 @@ fn wasm_bindgen_js_glue_still_exports_hydrate_under_the_minimal_feature_set() {
 }
 
 #[test]
+fn wasm_bindgen_js_glue_exports_start_router_for_hydrate_js() {
+    // イシュー #4260: `static/hydrate.js` が import する `start_router` が glue JS に残ること。
+    let response = route_request("/static/wasm/fandhe_frontend_wasm_full.js");
+    assert_eq!(response.status, 200);
+    let body = std::str::from_utf8(&response.body).expect("glue JS is valid UTF-8");
+    assert!(
+        body.contains("export function start_router"),
+        "glue JS is missing the `start_router` entry export"
+    );
+}
+
+#[test]
 fn wasm_binary_is_served_with_wasm_content_type() {
     let response = route_request("/static/wasm/fandhe_frontend_wasm_full_bg.wasm");
     assert_eq!(response.status, 200);

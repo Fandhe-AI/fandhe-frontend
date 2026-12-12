@@ -139,14 +139,14 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-app"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "fandhe-frontend-core",
 ]
 
 [[package]]
 name = "fandhe-frontend-cli"
-version = "0.5.15"
+version = "0.5.16"
 
 [[package]]
 name = "fandhe-frontend-core"
@@ -154,7 +154,7 @@ version = "0.5.3"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "brotli",
  "fandhe-frontend-app",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-server"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",

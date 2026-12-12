@@ -28,10 +28,15 @@ use std::fs;
 ///   `withViewTransition` ラッパー（REQ-8）
 /// - `static/wasm-full-init.js`: `wasm-full/src/entry.rs` の既定方式向け
 ///   アプリ側 JS グルー参照実装（REQ-11 受け入れ基準 3、イシュー #156）
+/// - `static/hydrate.js`: `page_shell` が参照する `start_router` 起動グルー（イシュー #4260）
 ///
 /// 将来的に他のグルー JS へ対象を広げる場合は、勝手に追加せず別イシューとして
 /// 提案すること（`out-of-scope-tracking.md`）。
-pub const LOC_CHECK_TARGETS: &[&str] = &["static/view-transitions.js", "static/wasm-full-init.js"];
+pub const LOC_CHECK_TARGETS: &[&str] = &[
+    "static/view-transitions.js",
+    "static/wasm-full-init.js",
+    "static/hydrate.js",
+];
 
 /// REQ-8 / REQ-11 の受け入れ基準が定める実効 LOC の上限（コメント・空行を除く）。
 ///
@@ -220,7 +225,8 @@ mod tests {
         // 唯一の正としてループするため、脱落は検証漏れに直結する）。
         assert!(LOC_CHECK_TARGETS.contains(&"static/view-transitions.js"));
         assert!(LOC_CHECK_TARGETS.contains(&"static/wasm-full-init.js"));
-        assert_eq!(LOC_CHECK_TARGETS.len(), 2);
+        assert!(LOC_CHECK_TARGETS.contains(&"static/hydrate.js"));
+        assert_eq!(LOC_CHECK_TARGETS.len(), 3);
     }
 
     #[test]

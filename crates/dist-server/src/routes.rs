@@ -326,9 +326,10 @@ mod tests {
     #[test]
     fn page_bodies_match_ssr_respond_byte_for_byte() {
         for p in ["/", "/items/1", "/items/999"] {
-            let expected = fandhe_frontend_server::ssr::respond(p)
-                .expect("page resolves")
-                .body
+            // Embedded モードでは論理 URL がハッシュ付き URL へ書き換わるため、同じ書き換えを経た値と比べる。
+            let ssr = fandhe_frontend_server::ssr::respond(p).expect("page resolves");
+            let expected = crate::assets::rewrite_asset_refs(&ssr.body)
+                .into_owned()
                 .into_bytes();
             assert_eq!(route_request(p).body, expected, "{p}");
         }

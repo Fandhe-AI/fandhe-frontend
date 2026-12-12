@@ -13,7 +13,7 @@
 //!   workspace メンバーの積集合について `Normal`/`Dev`/`Build` すべての辺を辿り、第一者（path dependency）を除く
 //!   外部依存が 1 件でもあれば FAIL にする専用ゲート（`check-deps` の 60/6 判定とは別）。判定対象は CLI 引数で差し替え不可。
 //! - `check-loc`（引数なし）: TASK-8.2b（イシュー #62, REQ-8）と REQ-11 受け入れ基準 3（イシュー #156）の共用。
-//!   `check_loc::LOC_CHECK_TARGETS`（`static/view-transitions.js` / `static/wasm-full-init.js`）の実効 LOC が
+//!   `check_loc::LOC_CHECK_TARGETS`（`static/view-transitions.js` / `static/wasm-full-init.js` / `static/hydrate.js`）の実効 LOC が
 //!   `MAX_EFFECTIVE_LOC`（10 行）以内か。対象不在・読み取り失敗も超過と同様に fail-closed。判定対象・しきい値は
 //!   CLI 引数で差し替え不可。
 //! - `check-image-size --image <TAG> [--limit-mb <N>]`: TASK-9.3b（イシュー #103, REQ-9）。非圧縮サイズが既定 50MB

@@ -18,7 +18,9 @@
 //! - `unwrap`/`panic!` は使わず、失敗はすべて [`SsgError`] で返す。
 
 use crate::ssr::respond_with_profile;
-use fandhe_frontend_app::{DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
+use fandhe_frontend_app::{
+    DemoItemDetailLoader, DemoItemsLoader, Item, Loader, HYDRATE_JS, HYDRATE_JS_PATH,
+};
 use fandhe_frontend_core::{estimated_html_len, render_with, EscapeProfile, HtmlWriter, Node};
 use std::collections::HashSet;
 use std::fmt;
@@ -170,6 +172,7 @@ where
 ///
 /// 各ページは [`crate::ssr::respond_with_profile`] の本文をそのまま書くため、同じ `profile` の SSR と
 /// バイト単位で一致する。`Strict` は [`generate_with`] と同一。
+/// ページに加え、`page_shell` が参照する `/static/hydrate.js`（[`HYDRATE_JS`]）を末尾に書き出す。
 pub fn generate_with_profile<L, D>(
     list_loader: &L,
     detail_loader: &D,
@@ -210,6 +213,10 @@ where
             profile,
         )?);
     }
+
+    // page_shell が参照する script の実体。静的ホスティングでも 200 で返るよう出力へ含める。
+    let hydrate_path = normalize_asset_path(HYDRATE_JS_PATH)?;
+    written.push(write_file(out_dir, &hydrate_path, HYDRATE_JS)?);
 
     Ok(written)
 }
@@ -697,8 +704,9 @@ mod tests {
         let dir = TempDir::new("basic");
         let written = generate(&dir.0).expect("generate should succeed");
 
-        // ルート表: index.html + demo_items() 件数分の items/{id}/index.html。
-        assert_eq!(written.len(), 1 + demo_items().len());
+        // ルート表: index.html + demo_items() 件数分の items/{id}/index.html + static/hydrate.js。
+        assert_eq!(written.len(), 1 + demo_items().len() + 1);
+        assert!(written.contains(&dir.0.join("static/hydrate.js")));
 
         let index_body = fs::read_to_string(dir.0.join("index.html")).unwrap();
         assert_eq!(index_body, respond("/").unwrap().body);
