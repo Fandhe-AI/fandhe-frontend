@@ -41,7 +41,7 @@
 - `fandhe-frontend-wasm-full` クレートの現状（`crates/wasm-full/src/lib.rs`・`events.rs`・`dom.rs`。
   `hydration` モジュールは本書執筆時点で未作成・TASK-11.4 に予約済み、
   `docs/design/wasm-full-architecture.md` 第 3.1 節）
-- `fandhe-frontend-core` の属性エスケープ（`crates/core/src/escape.rs:109-115`。`& < > " '` の 5 文字
+- `fandhe-frontend-core` の属性エスケープ（`crates/core/src/escape.rs`。`& < > " '` の 5 文字
   のみを対象とし、U+001F 等の制御文字は素通しする）
 
 `Runtime<C>` / `Runtime::hydrate`（TASK-11.2d #77）は本書執筆時点で **未マージ・
@@ -107,7 +107,7 @@ C: Component + Hydrate`）のみを前提とする。本書の `hydration.rs` AP
 
 ### 3.4 U+001F の HTML 属性内表現に関する設計判断
 
-`fandhe-frontend-core::escape_html`（`crates/core/src/escape.rs:109-115`）は `& < > " '` の 5 文字
+`fandhe-frontend-core::escape_html`（`crates/core/src/escape.rs`）は `& < > " '` の 5 文字
 のみを対象としており、Unit Separator（U+001F）を含む制御文字は素通しする。
 このため SSR/SSG が出力する `data-hydrate-*` 属性値には、文字列配列を含む
 フィールドについて U+001F がエスケープされずそのまま埋め込まれる。

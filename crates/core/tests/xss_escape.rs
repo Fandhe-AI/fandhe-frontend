@@ -120,7 +120,7 @@ mod csr {
     fn assert_fragment_is_safe(payload: &str, html: &str, context_label: &str) {
         let expected_escaped = escape_html(payload);
         assert!(
-            html.contains(&expected_escaped),
+            html.contains(expected_escaped.as_ref()),
             "CSR 断片レンダリングの{context_label}で期待されるエスケープ済み表現が出力に見当たらない \
              （render() が内容自体を出力しなくなる偽陰性リグレッションの疑い）: \
              payload={payload:?}, expected_escaped={expected_escaped:?}, html={html}"
@@ -239,12 +239,12 @@ mod csr {
             // してしまう。
             let expected_escaped = escape_html(payload);
             assert!(
-                csr_like_output.contains(&expected_escaped),
+                csr_like_output.contains(expected_escaped.as_ref()),
                 "CSR 相当出力に期待されるエスケープ済み表現が見当たらない（空出力リグレッションの疑い）: \
                  payload={payload:?}, expected_escaped={expected_escaped:?}, csr={csr_like_output}"
             );
             assert!(
-                ssr_like_output.contains(&expected_escaped),
+                ssr_like_output.contains(expected_escaped.as_ref()),
                 "SSR 相当出力に期待されるエスケープ済み表現が見当たらない（空出力リグレッションの疑い）: \
                  payload={payload:?}, expected_escaped={expected_escaped:?}, ssr={ssr_like_output}"
             );
@@ -437,7 +437,7 @@ fn assert_text_payload_neutralized(html: &str, payload: &str) {
     // 見逃しうる。`escape_html`（公開 API）が生成する完全エスケープ済み
     // 文字列がそのまま出力に含まれることを陽性側でも固定する。
     assert!(
-        html.contains(&escape_html(payload)),
+        html.contains(escape_html(payload).as_ref()),
         "escape_html の期待出力が render() 結果に含まれていない（payload: {payload:?}）: {html}"
     );
 }
