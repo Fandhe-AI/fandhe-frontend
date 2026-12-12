@@ -391,6 +391,120 @@ T1-5（高速版エスケープ、オプトイン）の実装前に、時間へ�
 - LTO は `[profile.release]` のため、ネスト WASM ビルドにも効く。上の `bundle_size` は不変（-47 B）で、WASM だけを分ける手段は無い
 - 不採用のため、LTO 導入時に検討した `crates/dist-server/build.rs` の `rerun-if-changed` 追加は行っていない
 
+### 3.12 Node の属性・テキストを借用化した場合の木構築（#4235）
+
+木構築込み（0.1804 ms）と描画のみ（0.1076 ms）の差は約 0.07 ms で、主因は文字列の割り当てと推測されていた。Node の内部表現を `Cow` で借用できる形にした場合に、木構築の時間と割り当て数がどれだけ変わるかをプロトタイプで測った。プロトタイプは `bench/node-borrow/`（独立ワークスペース、`publish = false`、外部依存なし）にあり、製品コード（`crates/*`）と既定エスケープ（REQ-1）は変えていない。
+
+プロトタイプの形は次のとおり。
+
+- `GNode<S>` は core の `Node` と同じ形（`Element { tag, attrs, children }` / `Text` / `RawHtml`）で、文字列型だけを `S` に抜いた。`S = String` が所有版（`owned_copy`、写しの忠実性の対照）、`S = Cow<'a, str>` が借用版（`proto`）である。同じ描画・構築コードを両方で使うため、差は文字列の持ち方と容量指定だけになる
+- `proto` は属性名・値・テキストを `Cow::Borrowed` で持てる。`'static` で使えば静的リテラルだけを借用し、寿命 `'a` 付きで使えば呼び出し側のデータも借用する。属性 `Vec` は後で足す要素数ぶんの容量を先に確保する
+- 描画は core の `render_into` を origin/main `ecff7be5` 時点（#4244 の検証巻き上げと #4249 のエスケープ変更を含む）で写した。エスケープ・URL 検証は core の公開関数をそのまま呼び、非エスケープの出力点は `RawHtml` の腕だけである。`keyed_list` も写し、検証順序・上限・出力は core と同じにした。重複検出だけは core 非公開の `FxStrMap` の代わりに std の `HashSet` を使う
+
+系列は次のとおり（xtask `bench-ssr` と同じワークロードと反復回数。同一プロセス・同一反復で系列の順番を巡回させた。木・HTML の drop は計測外）。
+
+| 系列 | 中身 |
+|------|------|
+| `*_tree` | 木構築だけ（`core` / `owned` / `proto`）。撤退基準の分母 |
+| `*_render` | 構築済みの木の描画だけ |
+| `*_with_tree` | 構築 + 描画（bench-ssr の木構築込みに対応） |
+| `rowdata_only` | ラベル・id 文字列の生成だけ（Node の表現では縮められない下限） |
+| `data_core_tree` / `data_proto_tree` | 借用データ版。行データを計測窓の外で先に作り、core は `clone()`、proto は `Cow::Borrowed` で渡す（診断系列） |
+| CSR 形 | `bench/csr/fandhe` の `build_tbody_node` と同じ構造（1,000 行の `tr > td + td` を `keyed_list` で包む）。`core` / `owned` / `proto_static`（静的リテラルと容量だけ借用、ラベルは複製）/ `proto_borrowed`（ラベルも行データから借用） |
+
+- 環境: macOS 27.2.1（arm64）、rustc 1.100.1、コミット `ecff7be5`。**他のワークフローと並列で実行した**。計測開始時の load average（1・5・15 分）は 12.71・11.45・9.76 で、静かな状態ではない。したがって比だけを正式な値とし、絶対値は参考にとどめる。計測固定機（Mac mini）での再計測は要対応とする
+- 集計規則は §2.2 と同じ（p50 は 5 ランの下側中央値、範囲は最小〜最大、比はランごとに求めた値の中央値）
+
+#### SSR 規定ワークロード（p50、ms）
+
+| 系列 | rows1k | 範囲 | rows10k | 範囲 |
+|------|------|------|------|------|
+| `core_tree` | 0.0658 | 0.0657〜0.0676 | 0.6631 | 0.6464〜0.6729 |
+| `owned_tree` | 0.0654 | 0.0648〜0.0663 | 0.6557 | 0.6538〜0.6683 |
+| `proto_tree` | 0.0612 | 0.0606〜0.0620 | 0.6177 | 0.6150〜0.6270 |
+| `core_render` | 0.1076 | 0.1037〜0.1111 | 1.0916 | 1.0761〜1.1217 |
+| `owned_render` | 0.1095 | 0.1074〜0.1113 | 1.1102 | 1.1084〜1.1323 |
+| `proto_render` | 0.1108 | 0.1077〜0.1119 | 1.1150 | 1.1055〜1.1647 |
+| `core_with_tree` | 0.1738 | 0.1715〜0.1762 | 1.7692 | 1.7527〜1.7848 |
+| `owned_with_tree` | 0.1754 | 0.1727〜0.1780 | 1.7858 | 1.7516〜1.7948 |
+| `proto_with_tree` | 0.1718 | 0.1689〜0.1728 | 1.7438 | 1.7180〜1.7829 |
+| `rowdata_only` | 0.0372 | 0.0358〜0.0382 | 0.3728 | 0.3599〜0.3798 |
+
+| 比（p50） | rows1k 中央値 | rows1k 範囲 | rows10k 中央値 | rows10k 範囲 |
+|------|------|------|------|------|
+| `proto_tree / owned_tree`（主結果） | 0.9327 | 0.9208〜0.9502 | 0.9406 | 0.9359〜0.9490 |
+| `proto_tree / core_tree` | 0.9266 | 0.9174〜0.9346 | 0.9318 | 0.9296〜0.9626 |
+| `owned_tree / core_tree`（写しの忠実性） | 0.9937 | 0.9655〜1.0063 | 0.9952 | 0.9861〜1.0144 |
+| `proto_with_tree / owned_with_tree` | 0.9778 | 0.9712〜0.9843 | 0.9769 | 0.9655〜0.9956 |
+| `proto_render / owned_render` | 1.0050 | 1.0031〜1.0118 | 1.0051 | 0.9937〜1.0286 |
+
+- 木構築の短縮率 `1 − proto_tree / owned_tree` は rows1k で 6.7%（範囲 5.0〜7.9%）、rows10k で 5.9%（範囲 5.1〜6.4%）である。木構築込み全体では約 2.2〜2.3% である。描画は借用版が約 0.5% 遅い（`Cow` の分岐のぶん）
+- `rowdata_only`（0.0372 ms）は `core_tree`（0.0658 ms）の約 57% を占める。ラベルの `format!` と id の `to_string()` は Node の表現を変えても残る
+- 0.1804 ms − 0.1076 ms の差に対しては、木構築込みの短縮が約 2% にとどまるため、差の縮小はほぼ見込めない
+
+#### 借用データ版（診断）と CSR 形
+
+| 系列 | rows1k p50（ms） | 範囲 | 比 |
+|------|------|------|------|
+| `data_core_tree` | 0.0532 | 0.0521〜0.0539 | |
+| `data_proto_tree` | 0.0243 | 0.0241〜0.0248 | `data_proto / data_core` 0.4667（範囲 0.4478〜0.4760） |
+
+rows10k は `data_core_tree` 0.5444 ms、`data_proto_tree` 0.2505 ms で、比は 0.4596 である。
+
+| CSR 形（1,000 行 create、p50 ms） | 値 | 範囲 | 比 |
+|------|------|------|------|
+| `core_tree` | 0.1141 | 0.1136〜0.1161 | |
+| `owned_tree` | 0.0965 | 0.0949〜0.0993 | `owned / core` 0.8421 |
+| `proto_static_tree` | 0.0873 | 0.0858〜0.0894 | `static / owned` 0.9043（範囲 0.9009〜0.9109） |
+| `proto_borrowed_tree` | 0.0753 | 0.0744〜0.0771 | `borrowed / owned` 0.7796（範囲 0.7764〜0.7863） |
+| `rowdata_only` | 0.0263 | 0.0254〜0.0268 | |
+
+- CSR 形の時間は参考値である。`owned_tree` は core 本体より約 16% 速い。写しの `keyed_list` は重複検出に std の `HashSet` を使い、core は専用の `FxStrMap` を使うなど実装が違うため、core 本体との比には実装差が入る。主比較は同じ骨格どうし（`proto_*` と `owned`）である
+- `update`（`i % 10 == 0` の行のラベルへ ` !!!` を追記）は create と同じ構造で、割り当て回数は create と同じである（下表）
+
+#### 割り当て数
+
+native の計数アロケータ（feature `alloc-counter`、`System` へ委譲して回数を数える）で、1 回の構築の窓（drop を含まない）を数えた。3 回の実行で全値が一致した（`deterministic: true`）。SSR の行あたりは 1,000 行と 2,000 行の差から求めた（固定費が相殺される）。
+
+| 工程 | 実装 | 全体の allocs | 行あたり allocs | 行あたり bytes |
+|------|------|------|------|------|
+| SSR 規定 rows1k 構築 | `core` | 5,014 | 5 | 424 |
+| | `owned` | 5,014 | 5 | 424 |
+| | `proto` | 5,010 | 5 | 424 |
+| SSR 借用データ版 rows1k 構築 | `data_core` | 5,014 | 5 | 378 |
+| | `data_proto` | 3,010 | 3 | 320 |
+| 行データ生成 | `rowdata_only` | 2,002 | 2 | 152 |
+| SSR 規定 rows1k 描画 | `core` / `owned` / `proto` | 各 1（realloc 1） | 0 | 255（累計確保バイト。alloc + realloc の new_size。出力 HTML は 118,931 B で約 119 B/行） |
+| CSR 形 create 構築 | `core` | 8,009 | 約 8 | |
+| | `owned` | 8,008 | 約 8 | |
+| | `proto_static` | 7,004 | 約 7 | |
+| | `proto_borrowed` | 6,004 | 約 6 | |
+
+CSR 形の update 構築は create と同数（`core` 8,009、`owned` 8,008、`proto_static` 7,004、`proto_borrowed` 6,004）である。バイト数は `core` 734,564 B、`owned` 701,764 B、`proto_static` 549,590 B、`proto_borrowed` 496,700 B（64 ビット、create）である。
+
+**発生源の内訳**（行あたり。手で数えた見込みと計数値が一致した）:
+
+| 発生源 | SSR `core` / `owned` | SSR `proto` | CSR `core` | CSR `proto_static` | CSR `proto_borrowed` |
+|------|------|------|------|------|------|
+| 動的文字列（ラベルの `format!`・id の `to_string()`） | 2 | 2 | 3（key・td 用 id・`label.clone()`） | 3 | 2（ラベルは借用） |
+| 静的リテラルの文字列化（`KEY_ATTR.to_string()`） | 0 | 0 | 1 | 0 | 0 |
+| `Vec`（td の children ×2、tr の children） | 3 | 3 | 3 | 3 | 3 |
+| 行の attrs `Vec`（`core` は `push` による成長、`proto` は容量を先に確保） | 0 | 0 | 1 | 1 | 1 |
+| 合計 | 5 | 5 | 8 | 7 | 6 |
+
+`proto` の attrs `Vec` は `with_capacity(1)` の 1 割り当てで、`core` の `push` による成長と同数になる。減るのは `KEY_ATTR.to_string()` の 1 件（`proto_static`）と、ラベルの複製の 1 件（`proto_borrowed`）である。SSR 規定ワークロードの属性は `vec![]`（割り当てなし）で静的リテラルの属性は `id="bench-table"` 1 組だけのため、`Cow` にしても減るのは 1 回の構築で 4 件（全体 5,014 → 5,010）にとどまる。children は `vec![..]` と `collect()` ですでに容量が正確である。
+
+- CSR create の割り当て 33,053 回（§3.6、wasm 側の計数）のうち、木構築工程が占める回数は native の `core` で 8,009 回（約 24%）である。割り当ての回数は wasm32 でも変わらないが、バイト数はポインタ幅の違いで変わる（上の表は 64 ビット）
+- **CSR の DOM 経路では測れない**: `wasm-client` の `apply_keyed_list*` は core の `Node` を受け取るため、プロトタイプの型を通すには製品コードの変更が要る。そこで木構築工程だけを native で数える代替とした。DOM 適用工程の割り当ては対象外である
+
+#### バイト一致の検証と型の大きさ
+
+- `proto`・`owned` の SSR 出力（rows1k・rows10k、規定と借用データ版）と、CSR 形 4 実装の出力（create・update 後）は、core の `render` とバイト単位で一致した（全ランの `verify` が true。`bench/node-borrow/tests/equivalence.rs` でも固定）。生の `<script>alert(1)</script>` は出ず、`<tr` の件数は行数と一致する。HTML は rows1k で 118,931 B である
+- `crates/core/tests/xss_escape.rs` 系のペイロード 12 件を本文と二重引用符の属性値に入れ、写しの描画が `core::render` と完全に一致することを `tests/xss_corpus.rs` で確認した。属性名・タグ名・URL・イベントハンドラ属性の除外も同様に一致する
+- `size_of`: core の `Node` は 64 B、`GNode<Cow<str>>` も 64 B、`GNode<String>` も 64 B で、`Cow` にしても型の大きさは変わらない（`Cow<str>` は `String` と同じ 24 B）
+- 生データは `assets/perf-baseline-2026-12/node-borrow-4235-run1〜5.jsonl`（時間）と `node-borrow-4235-allocs.jsonl`（割り当て）。再現は §7 を参照
+
+
 ## 4. 公平性の注記
 
 ### 4.1 Rust テンプレート勢の比較は非対称である
@@ -499,6 +613,16 @@ T1-1 を前倒しするかは **要判断** である。
 - 採用する場合の API 設計（`'` を残してよい文脈の型による保証、REQ-1 を既定のまま保つこと）は、別のイシューの対象である。安全の前提は §3.10 に記した
 - 撤退基準の判定に、採用の可否は含まれない。採用するかは **要判断** である
 
+### 6.7 Node の借用化の撤退基準との照合（#4235）
+
+- 撤退基準は「木構築の時間が 30% 未満しか縮まなければ、本実装は見送る」である。判定には SSR 規定ワークロードの `tree_only` の短縮率 `1 − proto / owned_copy` を使う。§3.12 の値は rows1k で 6.7%（範囲 5.0〜7.9%）、rows10k で 5.9%（範囲 5.1〜6.4%）で、全ランが 30% を下回る。core 本体との比（`1 − proto / core`）でも 7.3%（rows1k）・6.8%（rows10k）である。**撤退基準に該当し、本実装は見送りとなる**
+- 理由は割り当て数で説明できる。SSR 規定ワークロードの 1 行あたりの割り当て 5 件は、動的文字列 2 件と children の `Vec` 3 件で、属性は空かつ静的リテラルが 1 組だけのため、`Cow` と容量指定では減らない（5,014 → 5,010）。ワークロードを変えて基準を満たすことはしない
+- 判断材料として、基準の分母ではない系列を示す。呼び出し側のデータを借用できる場合（借用データ版）は木構築が約 53% 短縮し（`data_proto / data_core` 0.4667）、割り当ては 1 行あたり 5 → 3 件になる。CSR 形では、静的リテラルと容量だけの借用化（`proto_static`）で約 10%、ラベルまで借用する場合（`proto_borrowed`）で約 22% の短縮、割り当ては 1 行あたり 8 → 7 → 6 件である。いずれも、寿命付きの借用で呼び出し側のデータを木に渡せることが効果の源泉であり、`Cow<'static>` だけでは効果は小さい
+- `Node<'a>` を製品に入れた場合の API への波及は次のとおりで、いずれも小さくない。(1) 寿命パラメータが `Node` を扱う全上位クレート（app・server・wasm-client・wasm-full・headless-ui・pre-styled-ui・docs-site 等）の型・関数へ広がる。(2) CSR の Runtime は前回の木をキャッシュするため、借用した木をそのまま保持できず、保持のための `into_owned` で割り当てが戻る。(3) `el` の引数型の変更は破壊的変更である（破壊的変更は許可されている）。(4) 描画は `Cow` の分岐のぶん約 0.5% 遅くなる
+- 0.1804 ms に対しては、規定ワークロードの木構築込みの短縮は約 2% にとどまる。借用データ版の効果は実アプリの SSR（DB などから得たデータを描く形）に近いが、この計測は 1 種類の構造の木での値である
+- 計測は他のワークフローと並列で、load average が約 12.7 の状態で行った。比は同じプロセス・同じ反復で巡回計測したが、絶対値は参考である。Mac mini での再計測は要対応とする
+- 採否の判定は **要判断** である。撤退基準には該当するが、借用データ版の効果を別の設計（例えば `Node` の型は変えず、呼び出し側のデータを複製しない構築 API だけを足す）で得る可否は、別のイシューの対象である
+
 ## 7. 再現手順
 
 - 手順の正は `bench/PROTOCOL.md` である。複数回計測と環境記録は §7、SSR の計測範囲と出力差は §8、境界呼び出し数・割り当て数カウンタは §10（実行は §10.1）、指標定義は §6 を参照する
@@ -510,3 +634,4 @@ T1-1 を前倒しするかは **要判断** である。
 - #4234 の計測は `cargo run --release --locked --manifest-path bench/escape-narrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じである。XSS コーパスの判定表は `--xss-table` で出せる。添付は `escape-narrow-4234-run1〜5.jsonl` の 5 ファイルで、上の 17 ファイルとは別である。絶対パス・ホスト名・利用者名は含まない
 - #4204 の計測は §3.11 の手順で行い、`xtask bench-ssr` の JSON 1 行に案を示す `lto` キーを足して `ssr-lto-4204-run1〜5.jsonl` に保存した（他の添付とは別。絶対パス・ホスト名・利用者名は含まない）。wasm の比較は `CARGO_ENCODED_RUSTFLAGS` で `-Copt-level=s` と `-Cpanic=abort` を渡して行った
 - 添付データから集計値を再計算できる。fandhe の SSR rows1k の `p50_ms` は 5 ラン分が 0.1035・0.1031・0.1076・0.1460・0.1111 で、中央値は 0.1076、範囲は 0.1031〜0.1460 となり、§3.1 の表と一致する
+- #4235 の時間計測は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。割り当て数は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml --features alloc-counter --bin allocs`（時間は出さない、同一プロセスで 3 回繰り返し一致を `deterministic` に出す）である。添付は `node-borrow-4235-run1〜5.jsonl` と `node-borrow-4235-allocs.jsonl` の 6 ファイルで、絶対パス・ホスト名・利用者名は含まない
