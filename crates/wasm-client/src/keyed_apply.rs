@@ -2052,9 +2052,10 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // ことを、呼び出し 1 回分のコストより優先する）。
                 //
                 // 参照ノードの解決（`child_at`）は持ち越したキャッシュの並びを照合し、
-                // 外れていれば作り直す。作り直されると `pos` も変わるため、`pos` を
-                // 使う判定は参照ノード解決の後に実位置で行う。
-                let (pos, existing, reference) = if pos > adjusted {
+                // 外れていれば作り直す。`pos == adjusted` もこの照合を経てから
+                // skip を判定する（件数を保つ外部の並べ替えを見逃さないため）。
+                // 作り直されると `pos` も変わるため、判定は実位置で行う。
+                let (pos, existing, reference) = if pos >= adjusted {
                     let reference = dom.child_at(adjusted);
                     match dom.find_by_key(&key) {
                         Some((pos, existing)) => (pos, existing, reference),
@@ -6715,8 +6716,8 @@ mod tests {
             dom.calls
         );
         assert_eq!(
-            dom.calls.child_at, 0,
-            "skip 時は参照ノード解決（child_at）自体も呼ばれないはず \
+            dom.calls.child_at, 1,
+            "skip 前に実位置の照合（child_at）が 1 回だけ呼ばれるはず \
              （内訳: {:?}）",
             dom.calls
         );

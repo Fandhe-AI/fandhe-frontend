@@ -28,6 +28,12 @@ impl KeyedDomState {
         self.inner.take()
     }
 
+    /// 持ち越す状態が無いか（テスト用）。
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.inner.is_none()
+    }
+
     /// 適用が `Achieved` で終わった時点の状態を書き戻す。
     pub(crate) fn set(&mut self, list_element: Element, carried: Carried<Element>) {
         self.inner = Some((list_element, carried));

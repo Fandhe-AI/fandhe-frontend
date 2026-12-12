@@ -4036,7 +4036,7 @@ mod tests {
     }
 
     fn is_empty_state(state: &KeyedDomState) -> bool {
-        format!("{state:?}").contains("empty")
+        state.is_empty()
     }
 
     /// 持ち越した状態で連続 update が反映され、行ノードの同一性が保たれる。
@@ -4250,6 +4250,54 @@ mod tests {
             assert_eq!(texts, ["a1", "c", "b"], "Achieved なら実 DOM は目標順");
         } else {
             assert!(is_empty_state(&state));
+        }
+    }
+
+    /// 件数を保った外部並べ替え（キャッシュ [a,b,c]・実 DOM [c,b,a]）の後は、
+    /// どの目標順でも Achieved なら実 DOM が目標順になる。
+    #[wasm_bindgen_test]
+    fn external_reorder_never_yields_wrong_achieved_order_for_any_target() {
+        let targets: [[&str; 3]; 5] = [
+            ["a", "b", "c"],
+            ["a", "c", "b"],
+            ["b", "a", "c"],
+            ["b", "c", "a"],
+            ["c", "a", "b"],
+        ];
+        for target in targets {
+            let document = doc();
+            let list = make_list_element(&document, &["a", "b", "c"]);
+            let mut state = KeyedDomState::new();
+            let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+            let v1 = labeled(&[("a", "a"), ("b", "b"), ("c", "c1")]);
+            let n1 = achieved_node(apply_keyed_list_with_previous(
+                &document, &list, v0, v1, &mut state,
+            ));
+            let a = list.children().item(0).unwrap();
+            let c = list.children().item(2).unwrap();
+            list.insert_before(&c, Some(a.as_ref())).unwrap();
+            list.append_child(&a).unwrap();
+
+            let items: Vec<(&str, &str)> = target
+                .iter()
+                .map(|k| (*k, if *k == "c" { "c1" } else { *k }))
+                .collect();
+            let v2 = labeled(&items);
+            let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+            if matches!(result, KeyedListApplyResult::Achieved { .. }) {
+                let keys: Vec<_> = (0..3)
+                    .map(|i| {
+                        list.children()
+                            .item(i)
+                            .unwrap()
+                            .get_attribute(KEY_ATTR)
+                            .unwrap()
+                    })
+                    .collect();
+                assert_eq!(keys, target, "Achieved なら実 DOM は目標順");
+            } else {
+                assert!(is_empty_state(&state));
+            }
         }
     }
 
