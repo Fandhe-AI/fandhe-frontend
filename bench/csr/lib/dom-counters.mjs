@@ -29,7 +29,8 @@ export const DOM_COUNTER_TARGETS = [
   ]),
   ...t("Element", "method", "read", ["getAttribute", "hasAttribute"]),
   ...t("Element", "get", "read", [
-    "tagName", "attributes", "children", "firstElementChild", "nextElementSibling", "innerHTML",
+    "tagName", "attributes", "children", "firstElementChild", "nextElementSibling", "childElementCount",
+    "innerHTML",
   ]),
   ...t("Element", "set", "write", ["innerHTML"]),
   ...t("CharacterData", "get", "read", ["data"]),
