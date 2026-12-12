@@ -83,7 +83,7 @@ fn embedded_assets_do_not_reference_npm_or_node() {
         "embedded assets table must not be empty (build.rs must have embedded at least static/view-transitions.js)"
     );
 
-    for (path, _hashed, bytes) in EMBEDDED_ASSETS {
+    for (path, _hashed, _etag, bytes) in EMBEDDED_ASSETS {
         assert!(
             !path.contains("node_modules"),
             "embedded asset path must not originate from node_modules: {path}"
