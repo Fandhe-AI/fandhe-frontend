@@ -721,15 +721,14 @@ pub(crate) enum ChildDiffResult {
 ///    する。1 箇所でも崩れていれば、このスコープ（`scope`）へ narrow
 ///    （子ノード列のみを対象とする） detached 構築 + 交換フォールバック
 ///    （[`KeyedListDom::replace_item_children`]）を試みる。
-/// 2. 新旧が等しく、セキュリティ属性・`data-bind-*`・`RawHtml` を含まない
-///    部分木（`allow_skip` 有効時）は境界呼び出しを一切行わない。それ以外の
-///    Text↔Text は値が同値なら `set_text_data` を省くが、`live_check_text` による
-///    検証は行う（`allow_skip` 無効時と、スキップ対象外の部分木）。検証に
+/// 2. 新旧が等しい Text（`allow_skip` 有効時）は境界呼び出しを一切行わない。
+///    `allow_skip` 無効時の Text↔Text は値が同値なら `set_text_data` を省くが、
+///    `live_check_text` による検証は行う。検証に
 ///    失敗したら narrow fallback へ委ねる。値が不一致なら検証後に
 ///    `set_text_data` を 1 回呼ぶ。
 /// 3. Element↔同タグ Element は `sync_attrs`（既存の属性検証規則を再利用、
 ///    規則を複製しない）を呼んだうえで、同じ規則を子ノード列へ再帰
-///    適用する。属性が同値で除外条件が無ければ `sync_attrs` は省略する。
+///    適用する。属性が同値でも `sync_attrs` は呼ぶ（ライブ側の余分な危険属性の除去）。
 ///    `sync_attrs` の戻り値が「ポリシー拒否を除いた期待
 ///    achieved 集合」（[`attrs_write_achieved`]、設計書 §3.2「(B) 書き込み
 ///    失敗」）と一致しない場合、この Element 自身への narrow fallback は
@@ -748,8 +747,8 @@ pub(crate) enum ChildDiffResult {
 /// **直前**に、[`ChildNodeDom::child_handles`] を呼び直し、対象スコープの
 /// 子数・対象位置の種別・タグ（Element）・Text 値がキャッシュ前提と一致
 /// することを検証する（stale ハンドル対策）。乖離があればこのスコープを
-/// narrow fallback へフォールバックする。書き込みを伴わない変更なしの
-/// ノードは検証しない（外部改ざんは自己修復しない、除外条件は設計書 §6.6）。
+/// narrow fallback へフォールバックする。同値の Text だけは
+/// 検証しない（Element は同値でも `sync_attrs` を通す、設計書 §6.6）。
 ///
 /// # ネストした binding ルートの扱い（設計書 §3.2 規則 3）
 ///
@@ -875,10 +874,11 @@ fn diff_children_core<D: ChildNodeDom>(
     let mut achieved = Vec::with_capacity(new_children.len());
 
     for (i, (old_child, new_child)) in old_children.iter().zip(new_children.iter()).enumerate() {
-        // 変更のない部分木は境界呼び出しを行わない。達成 Node キャッシュは
+        // 変更のない Text は境界呼び出しを行わない。達成 Node キャッシュは
         // 書き込んで読み戻した値の記録であり、外部改ざんが無い限り live と
-        // 一致する。書き込みを伴わない部分木だけを対象とし、書き込み先への
-        // 経路検証は変更のある位置で従来どおり行う。
+        // 一致する。Text は属性を持たず、ライブ側にだけ足された危険属性
+        // （onclick・`javascript:` URL 等）を取りこぼさない。Element は
+        // 同値でも `sync_attrs` のライブ属性列挙を通し、余分な属性を除去する。
         if allow_skip && old_child == new_child && is_inert_subtree(new_child) {
             achieved.push(new_child.clone());
             continue;
@@ -886,17 +886,12 @@ fn diff_children_core<D: ChildNodeDom>(
         match (old_child, new_child) {
             (Node::Text(old_text), Node::Text(new_text)) => {
                 if old_text == new_text {
-                    // 値が同じでもライブ DOM を検証せず素通りすると、外部要因で
-                    // ライブ DOM がキャッシュ済みの `old_text` から乖離
-                    // している場合（改ざん・別経路の直接 DOM 操作等）に
-                    // その乖離が固定され、以後この位置は「同値」判定で
-                    // 恒久的にスキップされ続けて自己修復しない収束バグに
-                    // なる。値が同じ場合も `live_check_text` でライブ DOM
-                    // の構造（期待長・Text ノードであること・実テキストが
+                    // `allow_skip` 無効時のみ到達する（有効時は上のスキップで
+                    // 抜ける）。従来どおり `live_check_text` でライブ DOM の
+                    // 構造（期待長・Text ノードであること・実テキストが
                     // `old_text` と一致すること）を検証し、一致しなければ
-                    // narrow fallback（この scope の子ノード列を丸ごと
-                    // detached 再構築）で修復する。一致していれば内容は
-                    // 既に正しいため `set_text_data` の呼び出しは不要。
+                    // narrow fallback で修復する。一致していれば
+                    // `set_text_data` は不要。
                     let Some(_handle) = live_check_text(dom, scope, expected_len, i, old_text)
                     else {
                         return narrow_fallback(
@@ -982,18 +977,12 @@ fn diff_children_core<D: ChildNodeDom>(
                     (old_attrs.clone(), new_attrs.clone())
                 };
 
-                // 属性が同値で再検証が要る属性（セキュリティ・binding）を
-                // 含まないときは `sync_attrs` を呼ばない。
-                let attrs_inert = allow_skip
-                    && filtered_old == filtered_new
-                    && !attrs_need_live_check(old_attrs)
-                    && !attrs_need_live_check(new_attrs);
-                let synced = if attrs_inert {
-                    filtered_new.clone()
-                } else {
-                    *dom_mutated = true;
-                    dom.sync_attrs(&elem_handle, reserved_attr, &filtered_old, &filtered_new)
-                };
+                // 同値でも `sync_attrs` を省かない。ライブ側にだけ足された
+                // 危険属性（onclick・`javascript:` URL 等）はキャッシュに
+                // 無く、属性列挙を通さないと除去できない。
+                *dom_mutated = true;
+                let synced =
+                    dom.sync_attrs(&elem_handle, reserved_attr, &filtered_old, &filtered_new);
 
                 // 設計書 §3.2「(B) 書き込み失敗」: `sync_attrs` の戻り値が
                 // 「ポリシー拒否を除いた期待 achieved 集合」と一致しない
@@ -1115,14 +1104,6 @@ fn same_shape(old_children: &[Node], new_children: &[Node]) -> bool {
         })
 }
 
-/// 同値でも live 検証・書き戻しを省けない属性（イベントハンドラ / URL /
-/// `srcset`）か。`WebSysKeyedDom::sync_attrs` の同値スキップ除外と共通。
-pub(crate) fn is_security_sensitive_attr(name: &str) -> bool {
-    fandhe_frontend_core::is_event_handler_attr(name)
-        || fandhe_frontend_core::is_url_attr(name)
-        || name.eq_ignore_ascii_case("srcset")
-}
-
 fn is_binding_attr(name: &str) -> bool {
     name.get(..10)
         .is_some_and(|p| p.eq_ignore_ascii_case("data-bind-"))
@@ -1132,22 +1113,10 @@ fn attrs_need_binding(attrs: &[(String, String)]) -> bool {
     attrs.iter().any(|(n, _)| is_binding_attr(n))
 }
 
-fn attrs_need_live_check(attrs: &[(String, String)]) -> bool {
-    attrs
-        .iter()
-        .any(|(n, _)| is_binding_attr(n) || is_security_sensitive_attr(n))
-}
-
-/// 部分木のどこにもセキュリティ属性・`data-bind-*`・`RawHtml` が無いか
-/// （境界呼び出しを伴わない純粋判定）。
+/// 同値ならライブ読み出しを省ける節点か（Text のみ）。Element は属性を
+/// 持ち、ライブ側にだけ足された危険属性を除去する必要があるため対象外。
 fn is_inert_subtree(node: &Node) -> bool {
-    match node {
-        Node::Text(_) => true,
-        Node::Element {
-            attrs, children, ..
-        } => !attrs_need_live_check(attrs) && children.iter().all(is_inert_subtree),
-        _ => false,
-    }
+    matches!(node, Node::Text(_))
 }
 
 fn attr_value<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -1802,7 +1771,8 @@ pub(crate) struct ApplyOutcome {
 /// キー → `&Node` の検索（`apply_ops_with_items` 内、1 回の適用で使い捨て）。
 ///
 /// 位置の手がかりが当たれば O(1)、外れたときだけ `HashMap` を 1 度構築して
-/// 引く。重複キーは最初の出現を返す（`iter().find` と同じ）。構築は
+/// 引く。キー一意前提で `iter().find` と等価。重複キー時は手がかりが当たればその位置、
+/// 外れて索引へフォールバックした場合のみ最初の出現を返す。構築は
 /// `diff_keyed_items` の件数・キー長上限を通った入力に限られる。
 struct ItemIndex<'a> {
     items: &'a [(String, Node)],
@@ -2427,21 +2397,15 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                             }
                         }
                         ChildDiffResult::Ok(achieved_children) => {
-                            // 属性が同値で、再検証が要る属性を含まないルートは
-                            // `sync_attrs` を呼ばない（達成属性は新 view の値）。
-                            let root_inert = filtered_old_attrs == filtered_attrs
-                                && !attrs_need_live_check(&filtered_attrs);
-                            let synced = if root_inert {
-                                filtered_attrs.clone()
-                            } else {
-                                dom_mutated = true;
-                                dom.sync_attrs(
-                                    &existing,
-                                    fandhe_frontend_core::keyed::KEY_ATTR,
-                                    &filtered_old_attrs,
-                                    &filtered_attrs,
-                                )
-                            };
+                            // 同値でも `sync_attrs` を省かない（ライブ側にだけ
+                            // 足された危険属性を属性列挙で除去するため）。
+                            dom_mutated = true;
+                            let synced = dom.sync_attrs(
+                                &existing,
+                                fandhe_frontend_core::keyed::KEY_ATTR,
+                                &filtered_old_attrs,
+                                &filtered_attrs,
+                            );
                             let key_attr_entry = new_attrs
                                 .iter()
                                 .find(|(name, _)| name == fandhe_frontend_core::keyed::KEY_ATTR)
@@ -4136,8 +4100,8 @@ mod tests {
             "全 op が計画どおり適用できたはずなので再同期は不要のはず"
         );
         assert_eq!(
-            dom.calls.sync_attrs, 0,
-            "ルート属性が同値なら sync_attrs を呼ばない"
+            dom.calls.sync_attrs, 1,
+            "ルート属性が同値でも余分なライブ属性除去のため sync_attrs を呼ぶ"
         );
         assert_eq!(dom.calls.replace_item_children, 1);
         assert_eq!(dom.calls.create_item, 0);
@@ -7238,7 +7202,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_ops_with_items_skips_root_sync_attrs_only_when_attrs_are_inert() {
+    fn apply_ops_with_items_always_syncs_root_attrs() {
         let mk = |href: &str, label: &str| {
             (
                 "a".to_string(),
@@ -7254,7 +7218,10 @@ mod tests {
             ..Default::default()
         };
         apply_ops_with_items(&mut dom, &[mk("t", "old")], &[mk("t", "new")]);
-        assert_eq!(dom.calls.sync_attrs, 0);
+        assert_eq!(
+            dom.calls.sync_attrs, 1,
+            "同値でもライブ側の余分な属性を除去するため sync_attrs を呼ぶ"
+        );
 
         let mk_href = |label: &str| {
             (
@@ -7423,9 +7390,8 @@ mod tests {
     }
 
     /// ベンチ形状（`tr > td, td` の 2 つ目のテキストだけ変更）の読み出し
-    /// 回数を固定する: 経路検証 4 回（`child_handles`・`child_kind`・
-    /// `as_element`・`tag_name`）と変更 Text の検証 3 回（`child_handles`・
-    /// `child_kind`・`text_data`）のみ。
+    /// 回数を固定する。Element は同値でも経路検証と `sync_attrs` を通す
+    /// （危険属性除去の維持）ため 11 回。同値 Text の検証だけを省く。
     #[test]
     fn diff_children_reads_only_along_changed_path() {
         let mut dom = MockChildDom::default();
@@ -7455,11 +7421,11 @@ mod tests {
 
         assert!(matches!(result, ChildDiffResult::Ok(_)));
         assert_eq!(
-            dom.calls.sync_attrs, 0,
-            "属性が同値なら sync_attrs を呼ばない"
+            dom.calls.sync_attrs, 2,
+            "属性が同値でも各 Element で sync_attrs を呼ぶ"
         );
         assert_eq!(dom.calls.set_text_data, 1);
-        assert_eq!(dom.calls.reads, 4 + 3);
+        assert_eq!(dom.calls.reads, 11);
     }
 
     /// 変更のない子孫が URL 属性を持つ部分木はスキップせず、`sync_attrs`
