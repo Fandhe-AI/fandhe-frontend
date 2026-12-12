@@ -135,3 +135,21 @@ fn node_matches_core_including_raw_html_boundary() {
     w.node(&tree);
     assert_eq!(w.finish(), render(&tree));
 }
+
+#[test]
+fn xtask_replica_variants_escape_label() {
+    use bench_direct_writer::xpath;
+    let escaped =
+        "Row 0 &amp; &quot;quoted&quot; &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;";
+    let data = xpath::make_data(3);
+    for out in [
+        xpath::xw(3),
+        xpath::xw_fmt(3),
+        xpath::xw_reuse(3),
+        xpath::xw_nocap(3),
+        xpath::xw_predata(&data),
+    ] {
+        assert!(!out.contains("<script>alert(1)</script>"));
+        assert!(out.contains(escaped));
+    }
+}

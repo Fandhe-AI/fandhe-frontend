@@ -3,6 +3,7 @@ name = "bench-direct-writer"
 version = "0.1.0"
 edition = "2021"
 publish = false
+default-run = "bench-direct-writer"
 description = "ノード木を作らず直接書き出すライター型で SSR 木構築込みを測るプロトタイプ（イシュー #4233）。製品コードには組み込まない。"
 
 # 独立ワークスペース。root の依存グラフ（REQ-3）へ波及させない。
