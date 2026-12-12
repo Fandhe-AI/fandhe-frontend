@@ -801,3 +801,33 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
 - 並列ラン中の絶対値は参考にならない。比率（占有率・spread）だけを使い、絶対値は計測固定機で再計測する
 - 圧縮・条件付きリクエスト（ETag）の経路は通らない
 - 環境記録は §7 と同じ。ホスト名・ユーザー名・絶対パスは書かない
+
+## 12. ナビゲーション（Speculation Rules / bfcache、#4210）
+
+`bench/nav/run_nav.mjs` が、dist-server の `FANDHE_FRONTEND_SPECULATION_RULES`（`off` / `prefetch` / `prerender`）ごとに、
+一覧ページ `/` から `/items/1` へのリンクのホバー → クリック遷移と、戻る遷移を測る。`make bench` と CI には含めない（§5）。
+
+### 12.1 構成
+
+- サーバー: `fandhe-frontend-dist-server` を `FANDHE_FRONTEND_WASM_BUILD=0` で専用 target-dir（`target/bench-nav`）へ release ビルドし、
+  モードごとに `127.0.0.1:0` で起動する。loopback 以外なら中止する
+- ブラウザ: `playwright-core`（`bench/csr` の固定版を `createRequire` で解決。別の場所は `BENCH_NAV_PW_FROM`）と `BENCH_CHROMIUM`。
+  `BENCH_NAV_HEADED=1` で headed にできる。毎反復で新しいコンテキストを使い、組（モード × シナリオ）ごとにブラウザを起動し直す
+- 1 反復: `/` を load → リンクへホバーして 1,000 ms 待つ（`moderate` の発火待ち）→ 実クリック → 遷移先の
+  `activationStart`・`deliveryType`・LCP を取る → `goBack` して `pageshow.persisted` と `notRestoredReasons` を取る
+- シナリオ: `rtt0`（loopback 生）と `rtt100`（CDP `Network.emulateNetworkConditions`、latency 100 ms・throughput 無制限）
+
+### 12.2 指標
+
+- `transition_ms`: 遷移先 LCP。prerender 命中時は `max(0, LCP - activationStart)`
+- `hit`: `activationStart > 0`（prerender）または `deliveryType === "navigational-prefetch"`（prefetch）
+- `bytes_total`: ページセッションの `Network.loadingFinished.encodedDataLength` の合計
+- `bfcache_restored`: 戻る遷移で `persisted === true`。復元されないときは `notRestoredReasons` を `not_restored` へ記録する
+
+### 12.3 集計と限界
+
+- 集計は `bench/nav/aggregate.mjs`（§7 と同じ: 各ランの p50 の下側中央値、p95 の中央値、p50 の min〜max）。ラン数 N は 5 以上、
+  ラン内はウォームアップ 3・計測 30 反復を標準とする
+- 別プロセス（prerender 用ターゲット）の転送量は CDP の対象外になりうる。`bytes_total` は下限として扱う
+- headless Chrome では prerender が prefetch へ縮退して `activationStart` が常に 0 になることがある。その場合は `prerender` の
+  効果を主張せず、headed での再計測を行うか限界として記録する

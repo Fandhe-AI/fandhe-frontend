@@ -5,6 +5,8 @@
 //! 環境変数を読まない純粋関数 [`resolve_bind_addr`] で、プロセス環境を読むのは `run()` だけ。接続は 1 件ごとに `hyper`
 //! （HTTP/1.1）で処理し、ルーティングは `routes::route_request` に委譲する薄いトランスポート層。
 //!
+//! - Speculation Rules（#4210）: `FANDHE_FRONTEND_SPECULATION_RULES`（`off` 既定・`prefetch`・`prerender`、空文字は未設定扱い）
+//!   を起動時に 1 回だけ読む。それ以外の値や非 UTF-8 は起動失敗（fail-closed、文言は固定で値を含めない）。
 //! - graceful shutdown: Vercel Container Images はスケールイン時に `SIGTERM` を送り 30 秒後に強制終了する。accept
 //!   ループは新規接続と [`ShutdownSignals`] を `std::future::poll_fn` で手動 race し、`SIGTERM`・`SIGINT`（Unix）か
 //!   非 Unix の Ctrl-C で `listener` を drop して新規接続を拒否する。続く `hyper_util::server::graceful::GracefulShutdown`
@@ -26,9 +28,10 @@ use fandhe_frontend_dist_server::assets::{active_mode, AssetMode};
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::etag::if_none_match_matches;
 use fandhe_frontend_dist_server::routes::route_request;
+use fandhe_frontend_dist_server::speculation::{SpeculationMode, SpeculationModeError};
 use http_body_util::Full;
 use hyper::body::Bytes;
-use hyper::header::{HeaderMap, HeaderValue};
+use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
@@ -331,6 +334,21 @@ async fn run() -> ExitCode {
         }
     };
 
+    let speculation = match std::env::var_os("FANDHE_FRONTEND_SPECULATION_RULES") {
+        None => Ok(SpeculationMode::Off),
+        Some(value) => match value.to_str() {
+            Some(text) => SpeculationMode::from_env_value(Some(text)),
+            None => Err(SpeculationModeError),
+        },
+    };
+    let speculation = match speculation {
+        Ok(mode) => mode,
+        Err(err) => {
+            eprintln!("fandhe-frontend-dist-server: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
     let bind_addr = match resolve_bind_addr(bind_addr_env.as_deref(), port_env.as_deref()) {
         Ok(bind_addr) => bind_addr,
         Err(err) => {
@@ -372,6 +390,11 @@ async fn run() -> ExitCode {
         }
     );
 
+    eprintln!(
+        "fandhe-frontend-dist-server: speculation-rules={}",
+        speculation.as_str()
+    );
+
     let graceful = GracefulShutdown::new();
 
     // シグナル受信と新規接続の到着を手動 race させる（`tokio::select!` を
@@ -402,7 +425,10 @@ async fn run() -> ExitCode {
         // `tokio::spawn` に渡す「前」にここで呼ぶ必要がある（spawn 後に watch
         // すると、spawn されたタスクが初めて poll されるまでの間 shutdown の
         // 対象から漏れる可能性がある）。
-        let conn = graceful.watch(http1::Builder::new().serve_connection(io, service_fn(handle)));
+        let conn = graceful.watch(
+            http1::Builder::new()
+                .serve_connection(io, service_fn(move |req| handle(req, speculation))),
+        );
         tokio::spawn(async move {
             if let Err(err) = conn.await {
                 eprintln!("fandhe-frontend-dist-server: connection error: {err}");
@@ -441,9 +467,12 @@ async fn run() -> ExitCode {
 /// 基盤（新規依存追加を要する）を導入しなくても `response_for` を直接
 /// ユニットテストできるようにするための分離である
 /// （`routes::route_request` と同じ「同期コア／非同期シェル」の分離方針）。
-async fn handle(req: Request<hyper::body::Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+async fn handle(
+    req: Request<hyper::body::Incoming>,
+    speculation: SpeculationMode,
+) -> Result<Response<Full<Bytes>>, Infallible> {
     let path = req.uri().path_and_query().map_or("/", |pq| pq.as_str());
-    Ok(response_for(req.method(), path, req.headers()))
+    Ok(response_for(req.method(), path, req.headers(), speculation))
 }
 
 /// `handle` の同期コア。メソッドとパスから `Response<Full<Bytes>>` を組み立てる。
@@ -453,7 +482,12 @@ async fn handle(req: Request<hyper::body::Incoming>) -> Result<Response<Full<Byt
 /// 組み立てず先に 405 で弾く（Review 指摘: メソッド無検証で全メソッドに
 /// 200 を返していたギャップの解消）。HEAD は GET と同じ本文を返してよい
 /// （hyper 側で HEAD のボディ送出有無は扱わないため、ここでは GET と同列に許可する）。
-fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Full<Bytes>> {
+fn response_for(
+    method: &Method,
+    path: &str,
+    headers: &HeaderMap,
+    speculation: SpeculationMode,
+) -> Response<Full<Bytes>> {
     if method != Method::GET && method != Method::HEAD {
         return Response::builder()
             .status(405)
@@ -474,7 +508,7 @@ fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Fu
             .iter()
             .map(HeaderValue::as_bytes),
     );
-    let route_response = route_request(path, accept);
+    let route_response = route_request(path, accept, speculation);
 
     // ETag を持つ 200 に限り、`If-None-Match` 一致で 304 へ置き換える（RFC 9110 §13.1.2）。
     // 304 は本文・`Content-Type` を持たず、`ETag` と `Cache-Control` を 200 と同じ値で返す。
@@ -522,6 +556,13 @@ fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Fu
                 HeaderValue::from_static(coding),
             );
         }
+        // 200 と 304 で同じ値を返す（再検証でヘッダが食い違わないように）。値は固定文言のみ。
+        if let Some(rules) = route_response.speculation_rules {
+            out.insert(
+                HeaderName::from_static("speculation-rules"),
+                HeaderValue::from_static(rules),
+            );
+        }
         // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
         if let Some(cache_control) = route_response.cache_control {
             out.insert(
@@ -549,11 +590,58 @@ fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Fu
 #[cfg(test)]
 mod tests {
     use super::{
-        drain_within, resolve_bind_addr, response_for, BindAddrError, HeaderMap, HeaderValue,
-        Method, DEFAULT_BIND_ADDR,
+        drain_within, resolve_bind_addr, BindAddrError, HeaderMap, HeaderValue, Method,
+        SpeculationMode, DEFAULT_BIND_ADDR,
     };
     use hyper_util::server::graceful::GracefulShutdown;
     use std::time::Duration;
+
+    fn response_for(
+        method: &Method,
+        path: &str,
+        headers: &HeaderMap,
+    ) -> hyper::Response<http_body_util::Full<hyper::body::Bytes>> {
+        super::response_for(method, path, headers, SpeculationMode::Off)
+    }
+
+    fn speculative(
+        method: &Method,
+        path: &str,
+        headers: &HeaderMap,
+    ) -> hyper::Response<http_body_util::Full<hyper::body::Bytes>> {
+        super::response_for(method, path, headers, SpeculationMode::Prerender)
+    }
+
+    const SPEC: &str = "speculation-rules";
+
+    #[test]
+    fn speculation_header_is_set_on_200_and_304_only_when_enabled() {
+        let ok = speculative(&Method::GET, "/", &HeaderMap::new());
+        assert_eq!(
+            ok.headers().get(SPEC).unwrap(),
+            "\"/speculation-rules.json\""
+        );
+        let etag = ok.headers().get(hyper::header::ETAG).unwrap().clone();
+        let mut h = HeaderMap::new();
+        h.insert(hyper::header::IF_NONE_MATCH, etag);
+        let nm = speculative(&Method::GET, "/", &h);
+        assert_eq!(nm.status(), 304);
+        assert!(nm.headers().get(SPEC).is_some());
+
+        assert!(response_for(&Method::GET, "/", &HeaderMap::new())
+            .headers()
+            .get(SPEC)
+            .is_none());
+        let asset = speculative(
+            &Method::GET,
+            "/static/view-transitions.js",
+            &HeaderMap::new(),
+        );
+        assert!(asset.headers().get(SPEC).is_none());
+        let post = speculative(&Method::POST, "/", &HeaderMap::new());
+        assert_eq!(post.status(), 405);
+        assert!(post.headers().get(SPEC).is_none());
+    }
 
     // `resolve_bind_addr` はプロセス環境変数を読まない純粋関数のため、以下は
     // 環境変数を書き換えずに全分岐を検証できる（イシュー #3336）。

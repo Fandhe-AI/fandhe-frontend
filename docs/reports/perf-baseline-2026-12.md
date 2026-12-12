@@ -852,6 +852,26 @@ T1-1 を前倒しするかは **要判断** である。
 - 撤退基準に従い、効いた書き方である `text_display` / `text_fmt` を要素 API の推奨形とする。`list_page` / `detail_page` は REQ-7（CSR との関数共有）のため `Node` のままで、製品の既存経路で効くのは `Document::render` の本文複製と最終コピーの除去、SSG の `format!` コピーの除去（出力不変）である
 - 固定機（Mac mini）での再計測は未実施
 
+### 6.13 Speculation Rules と bfcache（#4210）
+
+dist-server に `FANDHE_FRONTEND_SPECULATION_RULES`（`off` 既定 / `prefetch` / `prerender`）を追加した。`Speculation-Rules` ヘッダでルール JSON（`/speculation-rules.json`、`moderate`）を参照させ、インライン script は使わない。docs-site は対象外（D8）。
+
+- **examples の読み替え**: `examples/dist-server-docker` と `examples/vercel-ssr` は crates.io の dist-server 0.3.4 に固定され、自前の hyper 層から `route_request` を呼ぶため新機能を使えない。計測はワークスペース内でビルドした dist-server が配るデモページ（`/` → `/items/1`）で行った。examples の追随は crates.io 公開後に別対応とする
+- **bfcache の点検**: `crates/*/src`・`static`・`templates` で `unload` / `beforeunload` / `onunload` / `BroadcastChannel` / `WebSocket` は 0 件。wasm-full の `nav.rs` は `pagehide` を使う。HTML 文書に `Cache-Control: no-store` は無く（ページは `no-cache`）、開発モードの論理 URL アセットの `no-store` はメイン文書ではないため阻害しない。実測でも戻る遷移はすべて復元された（下表）
+- **prerender 中のハイドレーション**: 参照グルー `static/wasm-full-init.js` は、wasm の取得を prerender 中に進め、`hydrate` を `prerenderingchange` まで遅らせる。dist-server のデモページは `/static/hydrate.js` が 404 のため（#4260、#4270 で対応中）、現状ではハイドレーション自体が走らない。`start_router` を使うページでは `data-nav` クリックがクライアント側で横取りされるため prerender した文書は使われない（MPA 遷移だけが対象）
+- **計測**（`bench/nav`、PROTOCOL §12。Chrome 158 headless、macOS、load average 約 10〜13 の高負荷下）: ラン 1〜2 を完走できた分のみ記録した。計画の標準（5 ラン以上・30 反復）には届かず、**予備値**である。生データは `assets/perf-baseline-2026-12/speculation-4210-run{1,2}.jsonl`
+
+| シナリオ | モード | ラン | p50 transition（ms） | 命中率 | 転送量（B） | bfcache 復元率 |
+|----------|--------|------|----------------------|--------|-------------|----------------|
+| rtt0 | off | 2 | 52.0 | 0.00 | 1916 | 1.00 |
+| rtt0 | prefetch | 2 | 48.0（48.0〜52.0） | 1.00 | 3580 | 1.00 |
+| rtt0 | prerender | 2 | 52.0 | 1.00（prefetch へ縮退） | 3581 | 1.00 |
+| rtt100 | off | 1 | 252.0 | 0.00 | 1916 | 1.00 |
+| rtt100 | prerender | 1 | 152.0 | 1.00（prefetch へ縮退） | 3581 | 1.00 |
+
+- 読み取り: rtt100 では往復 1 回分（約 100 ms）短くなる。rtt0 では差は誤差の範囲で、転送量は約 1.9 倍（投機分）になる。headless では prerender の命中（`activationStart > 0`）が 0 件で、prefetch に縮退した。headed の run は反復が完了せず（Chrome の異常終了・高負荷）、prerender の実効果は**未検証**
+- rtt100 の prefetch と、ラン 3〜5 は異常終了と高負荷のため未取得。撤退基準（命中率が低く転送量だけ増えるなら prefetch のみへ縮退）に対しては、prefetch を最初から単独モードで持ち、docs では prefetch からの導入を推奨する。再計測は計測固定機で行う
+
 ## 7. 再現手順
 
 - 手順の正は `bench/PROTOCOL.md` である。複数回計測と環境記録は §7、SSR の計測範囲と出力差は §8、境界呼び出し数・割り当て数カウンタは §10（実行は §10.1）、指標定義は §6 を参照する

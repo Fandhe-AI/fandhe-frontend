@@ -11,9 +11,10 @@
 
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes;
+use fandhe_frontend_dist_server::speculation::SpeculationMode;
 
 fn route_request(path: &str) -> routes::RouteResponse {
-    routes::route_request(path, AcceptEncoding::IDENTITY)
+    routes::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
 }
 
 #[test]

@@ -30,6 +30,11 @@
 //! 本文・ETag・`content_encoding` をその表現にする。表現を持つアセットはどの表現でも `vary` を付ける（共有キャッシュが表現を
 //! 取り違えないため）。開発モード・SSR ページ・404・計測ルートは常に無圧縮で、`vary` も `content_encoding` も付けない。
 //!
+//! Speculation Rules と bfcache（#4210）: [`SpeculationMode`] が `Off` 以外のとき、200 の HTML ページにだけ
+//! `Speculation-Rules` ヘッダ値（[`RouteResponse::speculation_rules`]）を付け、ルール JSON を [`speculation::RULES_PATH`]
+//! で配る。`Off` では本文・ヘッダとも従来と同一。ページは常に `no-cache` で、bfcache を阻害する `no-store` にしない
+//! （`no-store` は開発モードの論理 URL アセットだけ）。
+//!
 //! 論理 URL を残すのは、アセット内部の固定名参照（ESM import・wasm-bindgen glue の `_bg.wasm`）が解決できる必要があるため。
 //!
 //! 既定エスケープの引き継ぎ（REQ-1）: ページ本文は `ssr::respond` 経由で [`fandhe_frontend_app::list_page`] /
@@ -41,6 +46,7 @@ use crate::assets::{self, EmbeddedAsset};
 use crate::encoding::{AcceptEncoding, ContentCoding};
 use crate::etag::etag_for;
 use crate::mime::content_type_for_path;
+use crate::speculation::{self, SpeculationMode};
 use fandhe_frontend_server::ssr::respond;
 use std::borrow::Cow;
 
@@ -91,6 +97,11 @@ pub struct RouteResponse {
     pub content_encoding: Option<&'static str>,
     /// 事前圧縮表現を持つアセットでは `Some("Accept-Encoding")`（無圧縮を返す場合も含む）。固定文言のみ。
     pub vary: Option<&'static str>,
+    /// `Speculation-Rules` ヘッダ値。モードが有効な 200 の HTML ページにだけ `Some`（[`speculation::HEADER_VALUE`] 固定）。
+    ///
+    /// 値はコンパイル時固定の `&'static str` のみで、リクエスト・環境変数の文字列をヘッダへ流さない
+    /// （ヘッダインジェクション対策、`security.md`）。
+    pub speculation_rules: Option<&'static str>,
 }
 
 /// `Vary` の固定値。
@@ -101,18 +112,45 @@ const VARY_ACCEPT_ENCODING: &str = "Accept-Encoding";
 /// を返す。`main.rs` の hyper サービス関数から 1 リクエストにつき 1 回呼ばれる。
 ///
 /// `accept` は埋め込みアセットの表現選択にだけ使う（[`AcceptEncoding::IDENTITY`] で常に無圧縮）。
-pub fn route_request(path: &str, accept: AcceptEncoding) -> RouteResponse {
-    let mut response = resolve(path, accept);
+/// `speculation` は Speculation Rules の配信モード（[`SpeculationMode::Off`] で従来と同一の応答）。
+pub fn route_request(
+    path: &str,
+    accept: AcceptEncoding,
+    speculation: SpeculationMode,
+) -> RouteResponse {
+    #[cfg(feature = "bench-route")]
+    if path == crate::bench_route::PATH {
+        return finish(crate::bench_route::response());
+    }
+    let mut response = finish(resolve(path, accept, speculation));
+    if response.status == 200 && response.content_type.starts_with("text/html") {
+        response.speculation_rules = speculation.header_value();
+    }
+    response
+}
+
+/// 200 で ETag が未設定なら本文から計算する。
+fn finish(mut response: RouteResponse) -> RouteResponse {
     if response.status == 200 && response.etag.is_none() {
         response.etag = Some(Cow::Owned(etag_for(&response.body)));
     }
     response
 }
 
-fn resolve(path: &str, accept: AcceptEncoding) -> RouteResponse {
-    #[cfg(feature = "bench-route")]
-    if path == crate::bench_route::PATH {
-        return crate::bench_route::response();
+fn resolve(path: &str, accept: AcceptEncoding, speculation: SpeculationMode) -> RouteResponse {
+    if path.split('?').next() == Some(speculation::RULES_PATH) {
+        if let Some(json) = speculation.rules_json() {
+            return RouteResponse {
+                status: 200,
+                content_type: speculation::RULES_CONTENT_TYPE,
+                body: json.as_bytes().to_vec(),
+                cache_control: Some(CACHE_REVALIDATE),
+                etag: None,
+                content_encoding: None,
+                vary: None,
+                speculation_rules: None,
+            };
+        }
     }
     let mode = assets::active_mode();
     if let Some(asset_path) = path.split('?').next().filter(|p| p.starts_with("/static/")) {
@@ -134,6 +172,7 @@ fn resolve(path: &str, accept: AcceptEncoding) -> RouteResponse {
                     cache_control: Some(cache_policy(RouteKind::Asset, mode)),
                     content_encoding: None,
                     vary: None,
+                    speculation_rules: None,
                 },
                 None => not_found(),
             },
@@ -161,6 +200,7 @@ fn resolve(path: &str, accept: AcceptEncoding) -> RouteResponse {
                 etag: None,
                 content_encoding: None,
                 vary: None,
+                speculation_rules: None,
             }
         }
         None => not_found(),
@@ -178,6 +218,7 @@ fn not_found() -> RouteResponse {
         etag: None,
         content_encoding: None,
         vary: None,
+        speculation_rules: None,
     }
 }
 
@@ -205,6 +246,7 @@ fn embedded_asset_response(
         etag: Some(Cow::Borrowed(etag)),
         content_encoding,
         vary: (asset.br.is_some() || asset.gzip.is_some()).then_some(VARY_ACCEPT_ENCODING),
+        speculation_rules: None,
     }
 }
 
@@ -214,13 +256,28 @@ mod tests {
     use crate::assets;
     use crate::encoding::AcceptEncoding;
     use crate::etag::etag_for;
+    use crate::speculation::{self, SpeculationMode};
+
+    fn with_mode(path: &str, mode: SpeculationMode) -> super::RouteResponse {
+        super::route_request(path, AcceptEncoding::IDENTITY, mode)
+    }
+
+    const MODES: [SpeculationMode; 3] = [
+        SpeculationMode::Off,
+        SpeculationMode::Prefetch,
+        SpeculationMode::Prerender,
+    ];
 
     fn route_request(path: &str) -> super::RouteResponse {
-        super::route_request(path, AcceptEncoding::IDENTITY)
+        super::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
     }
 
     fn route_with(path: &str, accept: &str) -> super::RouteResponse {
-        super::route_request(path, AcceptEncoding::parse([accept.as_bytes()]))
+        super::route_request(
+            path,
+            AcceptEncoding::parse([accept.as_bytes()]),
+            SpeculationMode::Off,
+        )
     }
 
     fn body_as_string(bytes: &[u8]) -> String {
@@ -455,5 +512,93 @@ mod tests {
             assert_eq!((r.content_encoding, r.vary), (None, None), "{p}");
             assert_eq!(r.body, route_request(p).body, "{p}");
         }
+    }
+
+    #[test]
+    fn off_never_sets_speculation_header_and_rules_path_is_404() {
+        for p in [
+            "/",
+            "/items/1",
+            "/items/999",
+            "/static/view-transitions.js",
+            "/no-such-page",
+        ] {
+            assert_eq!(
+                with_mode(p, SpeculationMode::Off).speculation_rules,
+                None,
+                "{p}"
+            );
+        }
+        assert_eq!(
+            with_mode(speculation::RULES_PATH, SpeculationMode::Off).status,
+            404
+        );
+    }
+
+    #[test]
+    fn enabled_modes_tag_only_html_200_pages() {
+        for mode in [SpeculationMode::Prefetch, SpeculationMode::Prerender] {
+            for p in ["/", "/items/1"] {
+                assert_eq!(
+                    with_mode(p, mode).speculation_rules,
+                    Some(speculation::HEADER_VALUE),
+                    "{p}"
+                );
+            }
+            for p in [
+                "/items/999",
+                "/static/view-transitions.js",
+                "/no-such-page",
+                speculation::RULES_PATH,
+            ] {
+                assert_eq!(with_mode(p, mode).speculation_rules, None, "{p}");
+            }
+        }
+    }
+
+    #[test]
+    fn rules_json_response_is_fixed_and_revalidated() {
+        for mode in [SpeculationMode::Prefetch, SpeculationMode::Prerender] {
+            for p in [speculation::RULES_PATH, "/speculation-rules.json?x=1"] {
+                let r = with_mode(p, mode);
+                assert_eq!(r.status, 200);
+                assert_eq!(r.content_type, speculation::RULES_CONTENT_TYPE);
+                assert_eq!(r.body, mode.rules_json().unwrap().as_bytes());
+                assert_eq!(r.cache_control, Some("no-cache"));
+                assert_eq!(r.etag.as_deref(), Some(etag_for(&r.body).as_str()));
+                assert!(r.vary.is_none() && r.content_encoding.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn pages_stay_bfcache_eligible_in_every_mode() {
+        for mode in MODES {
+            for p in ["/", "/items/1", "/items/999", speculation::RULES_PATH] {
+                let r = with_mode(p, mode);
+                assert_ne!(r.cache_control, Some("no-store"), "{p} {mode:?}");
+            }
+            assert_eq!(with_mode("/", mode).cache_control, Some("no-cache"));
+        }
+    }
+
+    #[test]
+    fn page_bodies_are_identical_across_modes() {
+        for p in ["/", "/items/1"] {
+            let base = with_mode(p, SpeculationMode::Off);
+            for mode in MODES {
+                let r = with_mode(p, mode);
+                assert_eq!(r.body, base.body, "{p} {mode:?}");
+                assert_eq!(r.etag, base.etag, "{p} {mode:?}");
+            }
+        }
+    }
+
+    #[cfg(feature = "bench-route")]
+    #[test]
+    fn bench_route_never_gets_speculation_header() {
+        let r = with_mode("/__bench/ssr-rows-1k", SpeculationMode::Prerender);
+        assert_eq!(r.status, 200);
+        assert_eq!(r.speculation_rules, None);
     }
 }

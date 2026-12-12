@@ -11,6 +11,7 @@
 //! - [`routes`]: HTTP に依存しないルート解決層（[`routes::route_request`]）。ページは
 //!   `fandhe_frontend_server::ssr::respond`（TASK-6.1c の SSR コア）へ委譲し、静的アセットは `assets::lookup` で解決する。
 //! - [`encoding`]: `Accept-Encoding` の解釈。埋め込みアセットは build 時に br / gzip へ事前圧縮し、リクエストに応じて表現を選ぶ（#4209）。
+//! - [`speculation`]: `Speculation-Rules` ヘッダとルール JSON の配信設定（既定 off、#4210）。
 //! - `main.rs`: hyper 接続処理（テスト容易性のため HTTP 層と純粋なルーティング層を分離）。起動時にアセット配信
 //!   モードを 1 行ログ出力し（[`assets::active_mode`]）、`SIGTERM`/`SIGINT` 受信時は graceful shutdown の各段を出力する。
 //!
@@ -44,6 +45,8 @@ pub mod mime;
 #[doc(hidden)]
 pub mod precompress_policy;
 pub mod routes;
+/// Speculation Rules の配信設定（オプトイン、`src/speculation.rs` 冒頭参照、#4210）。
+pub mod speculation;
 /// `build.rs` の `OUT_DIR` から `CARGO_TARGET_DIR` を逆算する純粋関数
 /// （`PATH` 監視ループで Cargo 生成物ディレクトリを除外するために使う）。`wasm_stage_cache`・`workspace_detect` と同様に
 /// `build.rs` から `#[path]` でソースレベル共有する

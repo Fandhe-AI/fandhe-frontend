@@ -5,9 +5,10 @@
 use fandhe_frontend_app::{demo_items, HYDRATE_JS, HYDRATE_JS_PATH};
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes;
+use fandhe_frontend_dist_server::speculation::SpeculationMode;
 
 fn get(path: &str) -> routes::RouteResponse {
-    routes::route_request(path, AcceptEncoding::IDENTITY)
+    routes::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
 }
 
 fn script_srcs(html: &str) -> Vec<String> {
