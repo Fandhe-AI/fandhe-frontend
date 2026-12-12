@@ -6,16 +6,22 @@
 //!
 //! - 契約: 適用が `Achieved` で終わったときだけ書き戻され、`ResyncRequired`・
 //!   親タグ置換・cache-miss フォールバックでは関数の戻り時点で必ず空になる。
+//! - 同じコンテナの外部変更を検知する [`ChildListWatch`] も持ち越す（作れなければなし）。
+//!   状態を drop すると監視は `disconnect` される。
 //! - native ではハンドルを作らないため常に空。
 
+use crate::child_list_watch::ChildListWatch;
 use crate::keyed_children_cache::Carried;
 use web_sys::Element;
 
 /// 前回の適用結果から持ち越す children ハンドルキャッシュ（不透明な型）。
 #[derive(Default)]
 pub struct KeyedDomState {
-    inner: Option<(Element, Carried<Element>)>,
+    inner: Option<CarriedState>,
 }
+
+/// 持ち越す一式（コンテナ・キャッシュ・外部変更の監視）。
+pub(crate) type CarriedState = (Element, Carried<Element>, Option<ChildListWatch>);
 
 impl KeyedDomState {
     /// 空の状態を作る（初回・破棄後）。
@@ -24,7 +30,7 @@ impl KeyedDomState {
     }
 
     /// 状態を取り出して空にする。
-    pub(crate) fn take(&mut self) -> Option<(Element, Carried<Element>)> {
+    pub(crate) fn take(&mut self) -> Option<CarriedState> {
         self.inner.take()
     }
 
@@ -35,15 +41,20 @@ impl KeyedDomState {
     }
 
     /// 適用が `Achieved` で終わった時点の状態を書き戻す。
-    pub(crate) fn set(&mut self, list_element: Element, carried: Carried<Element>) {
-        self.inner = Some((list_element, carried));
+    pub(crate) fn set(
+        &mut self,
+        list_element: Element,
+        carried: Carried<Element>,
+        watch: Option<ChildListWatch>,
+    ) {
+        self.inner = Some((list_element, carried, watch));
     }
 }
 
 impl std::fmt::Debug for KeyedDomState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.inner {
-            Some((_, c)) => write!(f, "KeyedDomState(warm, elements={})", c.element_count),
+            Some((_, c, _)) => write!(f, "KeyedDomState(warm, elements={})", c.element_count),
             None => f.write_str("KeyedDomState(empty)"),
         }
     }

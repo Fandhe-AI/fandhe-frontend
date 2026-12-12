@@ -137,6 +137,14 @@ mod keyed_children_cache;
 mod keyed_apply_result;
 pub use keyed_apply_result::KeyedListApplyResult;
 
+/// keyed list コンテナの外部変更を検知する `MutationObserver` 監視。
+/// `KeyedDomState` が保持する型のため native でもコンパイルする（生成は wasm32 のみ）。
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(dead_code, reason = "生成と判定は wasm32 の keyed_dom だけが呼ぶ")
+)]
+mod child_list_watch;
+
 /// keyed 適用系のハッシャと入れ子 field 名集合の型。
 mod keyed_hash;
 pub use keyed_hash::{KeyedBuildHasher, NestedFieldSet};
