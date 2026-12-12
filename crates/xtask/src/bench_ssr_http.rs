@@ -9,7 +9,7 @@
 //! - 終了コード: 0=正常 / 1=検証失敗・環境エラー / 2=引数不備・debug ビルド。
 //!   ばらつき（spread）超過は警告のみで終了コードに影響しない。定義は `bench/PROTOCOL.md` §11。
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -87,7 +87,13 @@ fn read_response<R: BufRead>(r: &mut R, body: &mut Vec<u8>) -> Result<(), &'stat
     let mut first = true;
     loop {
         line.clear();
-        let n = r.read_line(&mut line).map_err(|_| "read error")?;
+        // 読み取り自体を残り許容量 + 1 に制限し、改行なしの巨大ヘッダでも上限超の確保をしない。
+        let limit = (MAX_HEADER_BYTES - header_bytes + 1) as u64;
+        let n = r
+            .by_ref()
+            .take(limit)
+            .read_line(&mut line)
+            .map_err(|_| "read error")?;
         if n == 0 {
             return Err("connection closed");
         }
