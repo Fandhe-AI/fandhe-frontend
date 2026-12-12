@@ -273,7 +273,7 @@ fn escape_preserved_after_reaction_resync() {
 /// 再同期の途中で reaction が再発火しても panic せず、エスケープも保たれる。
 /// 再同期は行の子を作り直すので、接続時に動く要素（`on_connect`）で再発火させる。
 #[wasm_bindgen_test]
-fn reaction_refiring_during_resync_never_creates_elements_from_text() {
+fn escape_preserved_when_reaction_refires_during_resync() {
     let ul = mount("sync-refire");
     let payload = "<img src=x onerror=alert(1)>";
     let model_new: Model = vec![("a", "A1"), ("b", payload), ("c", payload)];
