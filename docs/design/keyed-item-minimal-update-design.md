@@ -1363,7 +1363,6 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
 #1381・#1382 の実装時に満たすべき検証観点（本書は設計文書のため実装は
 含まない）。
 
-- **適用中の同期 reaction（#4287）**: `crates/wasm-client/tests/keyed_sync_reaction_browser.rs`（§6.7）。
 - **native 単体テスト（適用計画の決定的固定）**: `ChildExchangeDom` と
   同型のトレイト抽象、および §3.2a で新設する `ChildNodeDom` と同型の
   トレイト抽象へモックを注入し、次の入力に対する適用計画
@@ -1667,6 +1666,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   §6.2 のとおり段 3（`resync_required`）へ進み、§6.1・§6.2 が定める
   即時再同期・（`dom_mutated` の OR に応じた）クリア終端の対象になる
   ことを確認する（14 巡目までの改訂との整合）。
+- **適用中の同期 reaction（#4287）**: `crates/wasm-client/tests/keyed_sync_reaction_browser.rs`（§6.7）。
 
 ## 8. 受け入れ基準対応表
 

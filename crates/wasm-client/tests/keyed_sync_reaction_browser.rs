@@ -154,8 +154,6 @@ fn settle(ul: &Element, v2: &Node, result: KeyedListApplyResult) -> (Node, bool)
             let node = node_of(apply_keyed_list(&doc(), ul, v2.clone(), &mut fresh));
             (node, true)
         }
-        #[allow(unreachable_patterns)]
-        other => panic!("unexpected result {other:?}"),
     }
 }
 
@@ -171,7 +169,7 @@ fn updated() -> Model {
 fn assert_converges(ul: &Element, kept: Node) {
     let next: Model = vec![("a", "A3"), ("b", "B3"), ("c", "C3")];
     let v3 = view(&next, "a", "1", false);
-    let node = node_of(apply_keyed_list_with_previous(
+    node_of(apply_keyed_list_with_previous(
         &doc(),
         ul,
         kept,
@@ -179,7 +177,6 @@ fn assert_converges(ul: &Element, kept: Node) {
         &mut KeyedDomState::new(),
     ));
     assert_matches(ul, &next);
-    drop(node);
 }
 
 #[wasm_bindgen_test]
@@ -223,9 +220,8 @@ fn connect_reaction_on_insert_rewrites_key_then_resync_matches_model() {
         matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
         "key rewrite must be detected: {result:?}"
     );
-    let (kept, _) = settle(&ul, &v2, result);
+    let _ = settle(&ul, &v2, result);
     assert_matches(&ul, &with_x());
-    let _ = kept;
 }
 
 #[wasm_bindgen_test]
@@ -234,7 +230,7 @@ fn connect_reaction_on_insert_reorders_then_resync_matches_model() {
     let v1 = view(&base(), "x", "0", true);
     let v2 = view(&with_x(), "x", "0", true);
     let result = apply_v2_with_reaction(&ul, &v1, &v2, "reorder", &mut KeyedDomState::new());
-    let (_, _) = settle(&ul, &v2, result);
+    let _ = settle(&ul, &v2, result);
     assert_matches(&ul, &with_x());
 }
 
@@ -244,12 +240,13 @@ fn reaction_detaches_victim_row_then_resync_restores_list() {
     let v1 = view(&base(), "a", "0", false);
     let v2 = view(&updated(), "a", "1", false);
     let result = apply_v2_with_reaction(&ul, &v1, &v2, "detach", &mut KeyedDomState::new());
-    let (_, _) = settle(&ul, &v2, result);
+    let _ = settle(&ul, &v2, result);
     // reaction が足した data-key の無い要素は外部の DOM で、再同期は消さない。
-    let foreign = ul.query_selector(":scope > li:not([data-key])").unwrap();
-    if let Some(foreign) = foreign {
-        foreign.remove();
-    }
+    let foreign = ul
+        .query_selector(":scope > li:not([data-key])")
+        .unwrap()
+        .expect("foreign element added by the reaction must survive resync");
+    foreign.remove();
     assert_matches(&ul, &updated());
     // 持ち出された行は再同期の対象外。後始末だけ行い内容は検証しない。
     if let Some(stray) = doc().body().unwrap().last_element_child() {
@@ -268,19 +265,20 @@ fn escape_preserved_after_reaction_resync() {
     let v1 = view(&model_base, "a", "0", false);
     let v2 = view(&model_new, "a", "1", false);
     let result = apply_v2_with_reaction(&ul, &v1, &v2, "swap-keys", &mut KeyedDomState::new());
-    let (_, _) = settle(&ul, &v2, result);
+    let _ = settle(&ul, &v2, result);
     assert_matches(&ul, &model_new);
     assert!(ul.query_selector("img").unwrap().is_none());
 }
 
 /// 再同期の途中で reaction が再発火しても panic せず、エスケープも保たれる。
+/// 再同期は行の子を作り直すので、接続時に動く要素（`on_connect`）で再発火させる。
 #[wasm_bindgen_test]
 fn reaction_refiring_during_resync_never_creates_elements_from_text() {
     let ul = mount("sync-refire");
     let payload = "<img src=x onerror=alert(1)>";
     let model_new: Model = vec![("a", "A1"), ("b", payload), ("c", payload)];
-    let v1 = view(&base(), "a", "0", false);
-    let v2 = view(&model_new, "a", "1", false);
+    let v1 = view(&base(), "a", "0", true);
+    let v2 = view(&model_new, "a", "1", true);
     let mut state = KeyedDomState::new();
     let first = apply_keyed_list_with_previous(&doc(), &ul, empty_view(), v1, &mut state);
     let v1 = node_of(first);
@@ -291,5 +289,6 @@ fn reaction_refiring_during_resync_never_creates_elements_from_text() {
         KeyedListApplyResult::ResyncRequired { .. }
     ));
     let _ = settle(&ul, &v2, result);
+    assert!(sync_hook_fired() >= 2, "reaction must re-fire during resync");
     assert!(ul.query_selector("img").unwrap().is_none());
 }
