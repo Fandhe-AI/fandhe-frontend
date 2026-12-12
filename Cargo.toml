@@ -13,6 +13,18 @@ members = ["crates/*"]
 # `.cargo/config.toml` の `[target.wasm32-unknown-unknown]` 側（wasm ターゲット
 # のみへ限定）に置き、native ビルドへ波及させない（同評価文書が明記する
 # 「native SSR 性能を損なわない」制約を維持する設計）。
+# イシュー #4204: release の LTO と panic 戦略の決定。
+# - lto = "thin" を採用する。木構築込み SSR の p50 が約 5〜6% 短くなり、REQ-10 の
+#   差分再ビルド中央値は 0.73 秒から 2.16 秒（上限 5.0 秒）、REQ-11 の gzip は不変。
+#   "fat" は効果が thin と同程度で、再ビルドが 4.56 秒と REQ-10 の余裕を失うため不採用。
+#   実測は `docs/reports/perf-baseline-2026-12.md` の「release の lto と panic 戦略」節。
+# - native に `panic = "abort"` は入れない。dist-server は 1 ハンドラの panic が
+#   プロセス全体を落とすため、可用性と DoS 耐性が下がる。
+# - wasm32-unknown-unknown は target 既定が panic=abort で、明示しても出力が
+#   バイト一致したため `.cargo/config.toml` へは足さない。
+[profile.release]
+lto = "thin"
+
 [profile.release.package.fandhe-frontend-core]
 codegen-units = 1
 [profile.release.package.fandhe-frontend-interactive]

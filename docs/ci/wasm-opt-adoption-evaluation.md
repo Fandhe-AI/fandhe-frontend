@@ -1144,3 +1144,13 @@ CI と異なる成果物を生む」という設計上の留意点として記�
 - gzip 以外の配布経路（例: Brotli 配信、非圧縮配信）が REQ-11 の計測
   経路として採用され、raw サイズ削減（`wasm-opt` の得意領域）が
   直接の評価指標になった場合
+
+## 追記（イシュー #4204）: wasm32 の panic 戦略
+
+`panic = "abort"` が出力を減らすという上の記述は、独立 workspace の glue クレート
+（`bench/csr/fandhe` 等）のように profile で panic を指定する場合の話である。
+wasm32-unknown-unknown は target の既定が `panic="abort"` で、ルート workspace の
+`wasm-full`（配布構成）に `-C panic=abort` を明示しても生 `.wasm` は 1,434,169 B・
+sha256 とも一致した。このため `.cargo/config.toml` へは足していない。native への
+`panic = "abort"` は dist-server の可用性を損なうため入れない。詳細は
+`docs/reports/perf-baseline-2026-12.md` §3.11。
