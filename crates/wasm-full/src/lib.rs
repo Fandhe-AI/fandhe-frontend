@@ -1116,7 +1116,7 @@ where
     /// （モジュールトップレベル、native `cargo test` から到達可能にするため
     /// `Runtime<C>` から独立させている）。再同期も失敗した場合でもコンテナ全体は
     /// `clear` しない。`commit_keyed_list_result_with_resync` doc「# 契約」参照）。
-    /// `document`/`list_element`/`list_node` は即時再同期の実行に必要な
+    /// `document`/`list_element`/`state` は即時再同期の実行に必要な
     /// 引数（`apply_update_for_dirty` の呼び出し元が既に解決済みのものを
     /// そのまま渡す）。
     fn commit_keyed_list_result(
@@ -1127,10 +1127,21 @@ where
         >,
         document: &web_sys::Document,
         list_element: &web_sys::Element,
-        list_node: &fandhe_frontend_core::Node,
+        state: &C,
     ) {
+        // 即時再同期は失敗時のみの稀な経路のため、新しい view を作り直して
+        // 該当 field の部分木を所有で取り出す（初回適用で消費済みのため）。
         commit_keyed_list_result_with_resync(field, result, keyed_list_cache, || {
-            fandhe_frontend_wasm_client::apply_keyed_list(document, list_element, list_node)
+            let mut view = state.view();
+            match fandhe_frontend_wasm_client::take_keyed_list_node(&mut view, field) {
+                Some(list_node) => {
+                    fandhe_frontend_wasm_client::apply_keyed_list(document, list_element, list_node)
+                }
+                None => fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
+                    invalidated_nested_fields: std::collections::HashSet::new(),
+                    dom_mutated: false,
+                },
+            }
         });
     }
 
@@ -1436,9 +1447,9 @@ where
                 for field in dirty {
                     match fandhe_frontend_wasm_client::find_list_element(root, field) {
                         Ok(Some(list_element)) => {
-                            let view = state.view();
+                            let mut view = state.view();
                             if let Some(list_node) =
-                                fandhe_frontend_wasm_client::find_keyed_list_node(&view, field)
+                                fandhe_frontend_wasm_client::take_keyed_list_node(&mut view, field)
                             {
                                 // 保持キャッシュが有る field は内容比較付き
                                 // Update 経路（イシュー #1324）、無い field
@@ -1453,14 +1464,16 @@ where
                                 // Last 計測・Invert・Play はすべて全 dirty field の
                                 // 構造変化コミット完了後へ延期する（本メソッド
                                 // 冒頭の走査コメント・下記フラッシュ処理参照）。
-                                let previous = keyed_list_cache.borrow().get(*field).cloned();
+                                // 所有で取り出して渡す（適用後は Achieved で上書き、
+                                // ResyncRequired で削除されるため複製しない）。
+                                let previous = keyed_list_cache.borrow_mut().remove(*field);
                                 match previous {
                                     Some(previous_node) => {
                                         let result =
                                             fandhe_frontend_wasm_client::apply_keyed_list_with_previous(
                                                 &document,
                                                 &list_element,
-                                                &previous_node,
+                                                previous_node,
                                                 list_node,
                                             );
                                         Self::commit_keyed_list_result(
@@ -1469,7 +1482,7 @@ where
                                             keyed_list_cache,
                                             &document,
                                             &list_element,
-                                            list_node,
+                                            state,
                                         );
                                     }
                                     None => {

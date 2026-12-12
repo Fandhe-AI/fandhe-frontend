@@ -127,8 +127,8 @@ fn tbody_element() -> Result<web_sys::Element, JsValue> {
 /// キャッシュしないことで、diff 基準がライブ DOM の実際の内容と乖離した
 /// まま固定化されるのを防ぐ。
 ///
-/// 前回木は複製せず `take()` で取り出して借用で渡し、`Achieved` のときだけ書き戻す
-/// （Runtime は複製するため、この点はハーネスと Runtime で異なる）。
+/// 前回木・新木とも複製せず所有で渡し、`Achieved` のときだけ書き戻す
+/// （Runtime も同じく所有で渡す）。
 fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
     let element = tbody_element()?;
     let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
@@ -139,11 +139,11 @@ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
     STATE.with(|cell| {
         // 借用ガードを文末で捨てるため独立した let にする。
         let previous = cell.borrow_mut().previous.take();
-        let result = match previous.as_ref() {
+        let result = match previous {
             Some(previous_node) => {
-                apply_keyed_list_with_previous(&document, &element, previous_node, &new_node)
+                apply_keyed_list_with_previous(&document, &element, previous_node, new_node)
             }
-            None => apply_keyed_list(&document, &element, &new_node),
+            None => apply_keyed_list(&document, &element, new_node),
         };
         if let KeyedListApplyResult::Achieved { node, .. } = result {
             cell.borrow_mut().previous = Some(node);
