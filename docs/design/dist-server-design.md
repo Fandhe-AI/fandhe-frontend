@@ -263,6 +263,21 @@ debug ビルドのまま本番相当の `Embedded` モード（ファイルシ�
 コードが構造的に含まれない経路）を検証し続けます。詳細は
 `docs/guides/dev-asset-reload.md` を参照してください。
 
+### 4.6 build 時だけの依存（イシュー #4209）
+
+事前圧縮のため `[build-dependencies]` に `brotli`（8 系、`std` のみ）と `flate2`（`rust_backend`）を追加した。
+実行時の依存グラフ（`xtask check-deps` が辿る Normal 辺）には入らない。
+
+| 項目 | 変更前 | 変更後 |
+|---|---|---|
+| `check-deps` | packages=23 / depth=6 | packages=23 / depth=6（不変） |
+| 追加パッケージ（build のみ） | - | brotli, brotli-decompressor, alloc-no-stdlib, alloc-stdlib, flate2, miniz_oxide, adler2, simd-adler32, crc32fast |
+| `list-build-scripts` | 3 件 | 4 件（`crc32fast` が増加。他は httparse, libc, 本クレート） |
+| `cargo deny check` | - | advisories / bans / licenses / sources とも ok |
+
+`rebuild_latency`（REQ-10）の中央値は 0.85 秒（上限 5.0 秒）。圧縮結果は `OUT_DIR/precompressed/` に内容キーで再利用するため、
+`static/` の無関係な変更では再圧縮しない。
+
 ## 5. 共通コア API との接続（REQ-6・REQ-7）
 
 PoC-4 は `axum::Router` で `/`・`/items/:id`・`/static/*path` を直接ルーティング
@@ -457,8 +472,9 @@ TASK-9.1c・#97 のスコープ、本節は観点の列挙のみ）。
   TASK-9.1b は本 Issue の解決状況（4.4 節の一次設計 vs. フォールバック案の
   いずれを採るか）に応じて着手内容を決めること。
 - **graceful shutdown・TLS・圧縮（gzip/br）・キャッシュヘッダ（`ETag`/
-  `Cache-Control`）**: v1 対象外。**【追記】** `Cache-Control` のみイシュー #4207 で
-  実装済み（`docs/guides/dist-server-asset-caching.md`）。
+  `Cache-Control`）**: v1 対象外。**【追記】** `Cache-Control` はイシュー #4207、
+  `ETag` と 304 応答はイシュー #4208、アセットの事前圧縮（br / gzip）はイシュー #4209 で実装済み
+  （`docs/guides/dist-server-asset-caching.md`、4.6 節）。SSR ページの動的圧縮は対象外のまま。
 - **`/search` ルート（REQ-7 が示す 3 ルート目）**: 対応する `fandhe-frontend-app` 公開関数が
   現行 API に存在しないため、5 節の設計は `/`・`/items/:id` の 2 ルートのみを
   前提とする。`/search` 追加要否は 9.1b 以降で `fandhe-frontend-app` 側の対応関数の有無を

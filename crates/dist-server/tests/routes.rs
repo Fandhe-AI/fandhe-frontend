@@ -9,7 +9,12 @@
 //! スコープであり、本テストはハンドラレベル（`route_request` 呼び出し）に
 //! 留める。
 
-use fandhe_frontend_dist_server::routes::route_request;
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
+use fandhe_frontend_dist_server::routes;
+
+fn route_request(path: &str) -> routes::RouteResponse {
+    routes::route_request(path, AcceptEncoding::IDENTITY)
+}
 
 #[test]
 fn root_path_serves_list_page_with_escaped_xss_payload() {
@@ -39,6 +44,18 @@ fn static_asset_is_served_with_expected_content_type() {
 fn path_traversal_attempts_against_static_assets_return_404() {
     assert_eq!(route_request("/static/../Cargo.toml").status, 404);
     assert_eq!(route_request("/static/..%2FCargo.toml").status, 404);
+}
+
+#[test]
+fn ok_responses_carry_a_strong_etag_and_404_does_not() {
+    for path in ["/", "/items/2", "/static/view-transitions.js"] {
+        let etag = route_request(path).etag.expect("200 carries ETag");
+        assert!(
+            etag.starts_with('"') && etag.ends_with('"'),
+            "{path}: {etag}"
+        );
+    }
+    assert!(route_request("/totally/unknown/path").etag.is_none());
 }
 
 #[test]

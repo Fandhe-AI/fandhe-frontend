@@ -25,8 +25,8 @@ publish = false
 # のみ・公開 API 不変）に追随する。
 # イシュー #3976: core 0.4.7・app 0.2.13 へバージョン指定を追随する。
 [dependencies]
-fandhe-frontend-core = "0.5.0"
-fandhe-frontend-app = "0.3.0"
+fandhe-frontend-core = "0.5.3"
+fandhe-frontend-app = "0.3.3"
 
 [dev-dependencies]
 

@@ -642,6 +642,36 @@ T1-1（ノード木を作らず直接書き出す方式）で木構築込みが�
 - **受け入れ条件 (b)**: 全 5 ラン・両行数で `verify` が真だった。`writer`・`writer_fmt`・`writer_node` の出力は `fandhe_frontend_core::render(&page(rows))` とバイト単位で一致し（rows 0・1・2・1000・10000 は `tests/byte_identity.rs` でも固定）、独立に組み立てた固定リテラル `Row {i} &amp; &quot;quoted&quot; &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;` が全行にあり、生のラベルは無く、`<tr` の件数が行数と一致し、`html_bytes` は rows1k が 118,931 B、rows10k が 1,207,932 B だった
 - 生データは `assets/perf-baseline-2026-12/direct-writer-4233-run1〜5.jsonl`（各ラン 3 行）。再現は §7 を参照
 
+### 3.14 高速版エスケープの製品経路での計測（#4255）
+
+§3.10 の絞り込み版を `EscapeProfile::Minimal`（`render_with`）として製品に入れ、本物の関数で測り直した。`bench/escape-narrow/` に系列 `core_minimal`（`fandhe_frontend_core::render_with(node, EscapeProfile::Minimal)`）を足し、4 系列を同一プロセス・同一反復で巡回計測した（全順列 24 通り）。
+
+- 環境: macOS 27.2（arm64）、rustc 1.100.1。**他のワークフローと並列で実行した**（開始時の 1 分間 load average は 14.92）。比だけを正式な値とし、絶対値は参考にとどめる
+- 集計規則は §2.2 と同じ（比は 5 ランそれぞれの p50 比の中央値）
+
+| 比（p50） | rows1k 中央値 | rows1k 範囲 | rows10k 中央値 | rows10k 範囲 |
+|------|------|------|------|------|
+| `core_minimal / core_render` | 0.7647 | 0.7525〜0.7790 | 0.7618 | 0.7399〜0.8044 |
+
+- 短縮率 `1 − core_minimal / core_render` は rows1k で 23.5%、rows10k で 23.8%。全ランが 10% を上回る
+- 出力は rows1k で 118,931 B（`core_render`、変更前と同じ）、`core_minimal` は 98,931 B で §3.10 の `narrow` とバイト単位で一致する（verify の `minimal_eq_narrow`）
+- Strict の非退行: 同じラン内の `strict_copy / core_render` は 1.0484（§3.10 の 1.0491 と同水準）。`core_render` の出力は 118,931 B のまま
+- 生データは `assets/perf-baseline-2026-12/escape-profile-4255-run1〜5.jsonl`。再現は §7 を参照
+
+### 3.15 要素 API の適用（#4259）
+
+`HtmlWriter`（#4258）の要素 API を使う書き方を `bench-ssr`（workload_schema_version 3）の系列として足し、木構築込みと同じラン・同じ反復の中で測った。1 反復で 3 経路（木構築込み・`writer`・`writer_fmt`）を巡回順で実行する。`writer` は行ごとに `String`（番号とラベル）を割り当ててから `text` で書く。`writer_fmt` は `text_display` / `text_fmt` で割り当てなしに書く。容量は行数に比例した固定式（`rows * 128 + 256`）で渡した。
+
+| 指標（`with_tree` の p50 ÷ 系列の p50、5 ラン） | rows1k 中央値 | rows1k 範囲 | rows10k 中央値 | rows10k 範囲 |
+|---|---|---|---|---|
+| `with_tree / writer` | 1.19 | 1.18〜1.21 | 1.18 | 1.15〜1.22 |
+| `with_tree / writer_fmt` | 1.92 | 1.89〜1.96 | 1.92 | 1.81〜2.00 |
+
+- 計測時の load average は約 12（並列ラン中）。絶対値は使わず比だけを正式な値とする。固定機での再計測は未実施
+- 全 5 ラン・両行数で `escape_ok`・`row_count_ok`・`writer_identical_ok`（`writer`・`writer_fmt` の出力が `render(&page(rows))` とバイト一致）が真だった
+- 生データは `assets/perf-baseline-2026-12/writer-api-4259-run1〜5.jsonl`（各ラン 1 行）
+- `workload_schema_version` を 2 から 3 に上げたため、旧版の baseline JSON は `--baseline` で拒否される
+
 ## 4. 公平性の注記
 
 ### 4.1 Rust テンプレート勢の比較は非対称である
@@ -712,6 +742,16 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 - 呼び出し回数だけでは update の差を説明できない。preact は update で `Node.nextSibling:get` を 5,000 回読むが、update は 1.8 ms で最速級である。読み出しの種類（`NodeList` や属性文字列の生成を伴う `childNodes`・`getAttribute` など）と、wasm 側の木再構築・割り当てのどちらが update の差を作っているかは、時間のプロファイルを取るまで確定しない
 - ADR-1 §3.3 #6 の撤退条件は、T0-1（#4196 配下）のフレームワーク側だけの op 改善が 30% 未満ならプロファイル取得へ戻る。今回の update_op は 1.6 ms で、30% 改善の目安は約 1.1 ms 以下である。react・preact の 0.3 ms は、この 30% 改善の先にある
 - create は総呼び出し数（10,011）が react（14,002）や lit（20,000）より少ないのに、total が 7 種中最長である。呼び出しの回数以外（割り当て 33,053 回など）に原因がある可能性があり、ADR-1 の create の目標（1 位か最速勢と同率）との差は 2.0 ms（vanilla 比）である。#4196〜#4200 の範囲に create の改善が含まれるかは、本レポートでは確認していない。工程別の内訳は §3.9、改善の issue 案は §6.9 にある
+
+#### 6.1.1 children キャッシュの持ち越し（#4199）の見込みと計測状況
+
+- 見込み: 持ち越したキャッシュが未検証のまま終わる適用（Update のみ等）は、`Achieved` を返す前の `verify_final` が `LiveElement::scan` で全行を 1 回走査するため、`nextElementSibling`・`getAttribute` の約 1,000 回ずつは**減らない**（従来の `ensure_children_cache` の走査が終了時の照合へ移るだけで、同等と見込む）。
+  加えて、ヒットした行の照合（`Node.parentNode:get` 約 100 回）と `Element.childElementCount:get` 2 回が増える。
+  走査が省けるのは、適用中に構造操作の参照解決（`child_at`）が先に照合を済ませる場合だけで、その場合も走査は 1 回である。
+  境界呼び出しの削減は、検証コストを減らす設計（ミューテーション検知等）へ変えるまで見込まない
+- 計測: 本変更の作成環境では `bench/csr` の npm 依存（playwright-core）が未導入で、境界呼び出し数・op 時間の前後差は**未計測**（数値を推定しない）。
+  手順は §7（`BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` → `node bench/csr/build.mjs` → `node bench/csr/run_counters.mjs --framework fandhe`〔`--stages` を併用〕と `node bench/csr/run_csr.mjs` の 5 ラン以上）
+- カウンタの対象に `Element.childElementCount:get` を追加したため、この呼び出しは従来の値には現れない（従来値との比較は 0 件として読む）
 
 ### 6.2 SSR のホットパス（#4201〜#4204）
 
@@ -800,6 +840,18 @@ T1-1 を前倒しするかは **要判断** である。
 
 属性書き込み（`data-key`、+1,000）と複製（+999）は create の構造そのもの（複製して属性を付ける）に由来する。3 件の次点とし、1 と 2 の結果を見てから判断する。
 
+### 6.11 高速版エスケープの撤退基準との照合（#4255）
+
+- 撤退基準は「製品の経路で描画時間の短縮が 10% 未満なら製品 API は入れない」である。§3.14 の短縮率は rows1k で 23.5%、rows10k で 23.8% で、撤退基準には該当しない。`EscapeProfile::Minimal` を製品に入れた（設計は `docs/design/escape-profile-opt-in.md`）
+- 既定は Strict のまま。CSR・dist-server・docs-site は Strict のままで、Minimal の採用は別の判断とする
+- 計測は並列ラン（load average 約 15）で行った。Mac mini での再計測は要対応とする
+
+### 6.12 T1-1 の撤退基準との照合（#4259）
+
+- 受け入れ基準「木構築込みに対して 1.25 倍以上」は、割り当てなしの `writer_fmt`（`text_display` / `text_fmt`）が rows1k・rows10k とも 1.9 倍前後で満たした。行ごとに `String` を割り当てる `writer` は 1.18〜1.19 倍で、1.25 倍に届かなかった（§3.13 の 1.27〜1.34 倍より低い。ライターが木と同じ要素検査を行うことと、ラベルのエスケープ走査が支配的であることによる）
+- 撤退基準に従い、効いた書き方である `text_display` / `text_fmt` を要素 API の推奨形とする。`list_page` / `detail_page` は REQ-7（CSR との関数共有）のため `Node` のままで、製品の既存経路で効くのは `Document::render` の本文複製と最終コピーの除去、SSG の `format!` コピーの除去（出力不変）である
+- 固定機（Mac mini）での再計測は未実施
+
 ## 7. 再現手順
 
 - 手順の正は `bench/PROTOCOL.md` である。複数回計測と環境記録は §7、SSR の計測範囲と出力差は §8、境界呼び出し数・割り当て数カウンタは §10（実行は §10.1）、指標定義は §6 を参照する
@@ -813,3 +865,4 @@ T1-1 を前倒しするかは **要判断** である。
 - #4233 の計測は `cargo run --release --locked --manifest-path bench/direct-writer/Cargo.toml` を 5 回実行し、各ランで `bench-ssr-sailfish`・`bench-ssr-hypertext`（`bench/ssr-rust/`）も同じ形で実行した。ラン番号ごとに 3 者の順番を回転させ、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じで、sailfish・hypertext との比は同じラン内の p50 どうしで求める。添付は `direct-writer-4233-run1〜5.jsonl` の 5 ファイル（各 3 行）で、他の添付とは別である。絶対パス・ホスト名・利用者名を含む値が無いことを `grep` で確認した（除去・置換は無い）
 - 添付データから集計値を再計算できる。fandhe の SSR rows1k の `p50_ms` は 5 ラン分が 0.1035・0.1031・0.1076・0.1460・0.1111 で、中央値は 0.1076、範囲は 0.1031〜0.1460 となり、§3.1 の表と一致する
 - #4235 の時間計測は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。割り当て数は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml --features alloc-counter --bin allocs`（時間は出さない、同一プロセスで 3 回繰り返し一致を `deterministic` に出す）である。添付は `node-borrow-4235-run1〜5.jsonl` と `node-borrow-4235-allocs.jsonl` の 6 ファイルで、絶対パス・ホスト名・利用者名は含まない
+- #4255 の計測は `cargo run --release --locked --manifest-path bench/escape-narrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を `escape-profile-4255-run1〜5.jsonl` に保存した。`ratio_p50.core_minimal_over_core` が主結果で、絶対パス・ホスト名・利用者名は含まない

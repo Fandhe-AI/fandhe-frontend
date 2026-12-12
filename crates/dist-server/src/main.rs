@@ -23,9 +23,12 @@
 #![forbid(unsafe_code)]
 
 use fandhe_frontend_dist_server::assets::{active_mode, AssetMode};
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
+use fandhe_frontend_dist_server::etag::if_none_match_matches;
 use fandhe_frontend_dist_server::routes::route_request;
 use http_body_util::Full;
 use hyper::body::Bytes;
+use hyper::header::{HeaderMap, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
@@ -440,7 +443,7 @@ async fn run() -> ExitCode {
 /// （`routes::route_request` と同じ「同期コア／非同期シェル」の分離方針）。
 async fn handle(req: Request<hyper::body::Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
     let path = req.uri().path_and_query().map_or("/", |pq| pq.as_str());
-    Ok(response_for(req.method(), path))
+    Ok(response_for(req.method(), path, req.headers()))
 }
 
 /// `handle` の同期コア。メソッドとパスから `Response<Full<Bytes>>` を組み立てる。
@@ -450,7 +453,7 @@ async fn handle(req: Request<hyper::body::Incoming>) -> Result<Response<Full<Byt
 /// 組み立てず先に 405 で弾く（Review 指摘: メソッド無検証で全メソッドに
 /// 200 を返していたギャップの解消）。HEAD は GET と同じ本文を返してよい
 /// （hyper 側で HEAD のボディ送出有無は扱わないため、ここでは GET と同列に許可する）。
-fn response_for(method: &Method, path: &str) -> Response<Full<Bytes>> {
+fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Full<Bytes>> {
     if method != Method::GET && method != Method::HEAD {
         return Response::builder()
             .status(405)
@@ -465,45 +468,89 @@ fn response_for(method: &Method, path: &str) -> Response<Full<Bytes>> {
             });
     }
 
-    let route_response = route_request(path);
+    let accept = AcceptEncoding::parse(
+        headers
+            .get_all(hyper::header::ACCEPT_ENCODING)
+            .iter()
+            .map(HeaderValue::as_bytes),
+    );
+    let route_response = route_request(path, accept);
 
-    let mut builder = Response::builder().status(route_response.status);
-    if let Some(headers) = builder.headers_mut() {
-        headers.insert(
-            hyper::header::CONTENT_TYPE,
-            // `content_type` は固定表由来の `&'static str`（`mime.rs` 参照）で
-            // あり、リクエスト由来の文字列をヘッダへ反映することはない
-            // （ヘッダインジェクション対策、`security.md`）。
-            hyper::header::HeaderValue::from_static(route_response.content_type),
-        );
+    // ETag を持つ 200 に限り、`If-None-Match` 一致で 304 へ置き換える（RFC 9110 §13.1.2）。
+    // 304 は本文・`Content-Type` を持たず、`ETag` と `Cache-Control` を 200 と同じ値で返す。
+    let not_modified = route_response.status == 200
+        && route_response.etag.as_deref().is_some_and(|etag| {
+            if_none_match_matches(
+                headers
+                    .get_all(hyper::header::IF_NONE_MATCH)
+                    .iter()
+                    .map(HeaderValue::as_bytes),
+                etag,
+            )
+        });
+
+    let mut builder = Response::builder().status(if not_modified {
+        304
+    } else {
+        route_response.status
+    });
+    if let Some(out) = builder.headers_mut() {
+        // 値は本文ハッシュ由来の `"` `0-9a-f` `-` のみ（`RouteResponse::etag` の doc 参照）。変換に失敗したら付けない。
+        if let Some(value) = route_response
+            .etag
+            .as_deref()
+            .and_then(|etag| HeaderValue::from_str(etag).ok())
+        {
+            out.insert(hyper::header::ETAG, value);
+        }
+        // `content_type` は固定表由来の `&'static str`（`mime.rs` 参照）で、リクエスト由来の文字列を
+        // ヘッダへ反映しない（ヘッダインジェクション対策、`security.md`）。
+        if !not_modified {
+            out.insert(
+                hyper::header::CONTENT_TYPE,
+                HeaderValue::from_static(route_response.content_type),
+            );
+        }
+        // `Vary` は 304 にも付ける（RFC 9110 §15.4.5）。`Content-Encoding` は本文の表現を示すので 304 には付けない。
+        // どちらも `routes` が返す固定文言のみで、`Accept-Encoding` の値は反映しない。
+        if let Some(vary) = route_response.vary {
+            out.insert(hyper::header::VARY, HeaderValue::from_static(vary));
+        }
+        if let (false, Some(coding)) = (not_modified, route_response.content_encoding) {
+            out.insert(
+                hyper::header::CONTENT_ENCODING,
+                HeaderValue::from_static(coding),
+            );
+        }
         // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
-        // リクエスト由来文字列をヘッダへ流し込むことはない。
         if let Some(cache_control) = route_response.cache_control {
-            headers.insert(
+            out.insert(
                 hyper::header::CACHE_CONTROL,
-                hyper::header::HeaderValue::from_static(cache_control),
+                HeaderValue::from_static(cache_control),
             );
         }
     }
 
-    // `Response::builder()` はステータスコードが不正な場合のみ失敗するが、
-    // `route_response.status` は本クレート内部で 200/404 のみを組み立てる
-    // 定数的な値であるため `unwrap_or_else` でフォールバックし `panic!` は
-    // しない（`coding-rust.md` のエラー処理規約）。
-    builder
-        .body(Full::new(Bytes::from(route_response.body)))
-        .unwrap_or_else(|_| {
-            Response::builder()
-                .status(500)
-                .body(Full::new(Bytes::from_static(b"500 Internal Server Error")))
-                .expect("fallback response with fixed, valid status/body must build")
-        })
+    // ステータスは本クレート内部で 200/304/404 のみを組み立てる定数的な値のため、
+    // 失敗時は `panic!` せず固定の 500 へフォールバックする（`coding-rust.md`）。
+    let body = if not_modified {
+        Bytes::new()
+    } else {
+        Bytes::from(route_response.body)
+    };
+    builder.body(Full::new(body)).unwrap_or_else(|_| {
+        Response::builder()
+            .status(500)
+            .body(Full::new(Bytes::from_static(b"500 Internal Server Error")))
+            .expect("fallback response with fixed, valid status/body must build")
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        drain_within, resolve_bind_addr, response_for, BindAddrError, Method, DEFAULT_BIND_ADDR,
+        drain_within, resolve_bind_addr, response_for, BindAddrError, HeaderMap, HeaderValue,
+        Method, DEFAULT_BIND_ADDR,
     };
     use hyper_util::server::graceful::GracefulShutdown;
     use std::time::Duration;
@@ -586,15 +633,21 @@ mod tests {
     #[test]
     fn get_and_head_are_routed_to_route_request() {
         // GET: `/` は一覧ページ（200）を返す（`routes::route_request` の契約）。
-        assert_eq!(response_for(&Method::GET, "/").status(), 200);
+        assert_eq!(
+            response_for(&Method::GET, "/", &HeaderMap::new()).status(),
+            200
+        );
         // HEAD も GET と同列に許可され、`route_request` へ委譲される。
-        assert_eq!(response_for(&Method::HEAD, "/").status(), 200);
+        assert_eq!(
+            response_for(&Method::HEAD, "/", &HeaderMap::new()).status(),
+            200
+        );
     }
 
     #[test]
     fn non_get_head_methods_return_405_with_allow_header() {
         for method in [Method::POST, Method::PUT, Method::DELETE, Method::PATCH] {
-            let response = response_for(&method, "/");
+            let response = response_for(&method, "/", &HeaderMap::new());
             assert_eq!(response.status(), 405, "method={method}");
             assert_eq!(
                 response.headers().get(hyper::header::ALLOW).unwrap(),
@@ -606,7 +659,7 @@ mod tests {
     #[test]
     fn page_response_revalidates_via_cache_control_header() {
         for method in [Method::GET, Method::HEAD] {
-            let response = response_for(&method, "/");
+            let response = response_for(&method, "/", &HeaderMap::new());
             assert_eq!(
                 response
                     .headers()
@@ -624,7 +677,11 @@ mod tests {
     #[cfg(all(debug_assertions, not(feature = "force-embed")))]
     #[test]
     fn static_asset_response_sets_no_store_cache_control_header_in_dev_filesystem_mode() {
-        let response = response_for(&Method::GET, "/static/view-transitions.js");
+        let response = response_for(
+            &Method::GET,
+            "/static/view-transitions.js",
+            &HeaderMap::new(),
+        );
         assert_eq!(response.status(), 200);
         assert_eq!(
             response
@@ -639,7 +696,7 @@ mod tests {
     #[test]
     fn embedded_mode_asset_cache_control_headers() {
         let cache_control = |path: &str| {
-            let response = response_for(&Method::GET, path);
+            let response = response_for(&Method::GET, path, &HeaderMap::new());
             assert_eq!(response.status(), 200, "{path}");
             response
                 .headers()
@@ -656,6 +713,179 @@ mod tests {
             cache_control(hashed).as_deref(),
             Some("public, max-age=31536000, immutable")
         );
+    }
+
+    fn inm(value: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            hyper::header::IF_NONE_MATCH,
+            HeaderValue::from_str(value).unwrap(),
+        );
+        h
+    }
+
+    fn etag_of(path: &str) -> String {
+        let r = response_for(&Method::GET, path, &HeaderMap::new());
+        assert_eq!(r.status(), 200, "{path}");
+        r.headers()
+            .get(hyper::header::ETAG)
+            .expect("200 carries ETag")
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn matching_if_none_match_yields_304_without_body_or_content_type() {
+        let paths = ["/", "/items/1", "/static/view-transitions.js"];
+        for path in paths {
+            let etag = etag_of(path);
+            for method in [Method::GET, Method::HEAD] {
+                for value in [
+                    etag.clone(),
+                    format!("W/{etag}"),
+                    format!("\"x\", {etag}"),
+                    "*".to_string(),
+                ] {
+                    let r = response_for(&method, path, &inm(&value));
+                    assert_eq!(r.status(), 304, "{method} {path} {value}");
+                    assert_eq!(r.headers().get(hyper::header::ETAG).unwrap(), etag.as_str());
+                    assert!(r.headers().get(hyper::header::CACHE_CONTROL).is_some());
+                    assert!(r.headers().get(hyper::header::CONTENT_TYPE).is_none());
+                    assert!(hyper::body::Body::is_end_stream(r.body()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn non_matching_if_none_match_yields_200_with_body() {
+        for value in ["\"deadbeef\"", "garbage", ""] {
+            let r = response_for(&Method::GET, "/", &inm(value));
+            assert_eq!(r.status(), 200, "{value}");
+            assert!(r.headers().get(hyper::header::ETAG).is_some());
+            assert!(!hyper::body::Body::is_end_stream(r.body()));
+        }
+    }
+
+    #[test]
+    fn if_none_match_never_turns_404_or_405_into_304() {
+        assert_eq!(
+            response_for(&Method::GET, "/no-such-page", &inm("*")).status(),
+            404
+        );
+        assert!(
+            response_for(&Method::GET, "/no-such-page", &HeaderMap::new())
+                .headers()
+                .get(hyper::header::ETAG)
+                .is_none()
+        );
+        assert_eq!(response_for(&Method::POST, "/", &inm("*")).status(), 405);
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_hashed_asset_supports_304() {
+        let hashed =
+            fandhe_frontend_dist_server::assets::hashed_url("/static/view-transitions.js").unwrap();
+        let etag = etag_of(hashed);
+        assert_eq!(etag, etag_of("/static/view-transitions.js"));
+        assert_eq!(
+            response_for(&Method::GET, hashed, &inm(&etag)).status(),
+            304
+        );
+    }
+
+    fn accepting(value: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            hyper::header::ACCEPT_ENCODING,
+            HeaderValue::from_str(value).unwrap(),
+        );
+        h
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_negotiates_content_encoding_and_vary() {
+        let path = "/static/view-transitions.js";
+        let identity = response_for(&Method::GET, path, &HeaderMap::new());
+        assert!(identity
+            .headers()
+            .get(hyper::header::CONTENT_ENCODING)
+            .is_none());
+        assert_eq!(
+            identity.headers().get(hyper::header::VARY).unwrap(),
+            "Accept-Encoding"
+        );
+        for method in [Method::GET, Method::HEAD] {
+            let r = response_for(&method, path, &accepting("br"));
+            assert_eq!(r.status(), 200);
+            assert_eq!(
+                r.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+                "br"
+            );
+            assert_eq!(
+                r.headers().get(hyper::header::VARY).unwrap(),
+                "Accept-Encoding"
+            );
+            assert_ne!(
+                r.headers().get(hyper::header::ETAG),
+                identity.headers().get(hyper::header::ETAG)
+            );
+        }
+        let gz = response_for(&Method::GET, path, &accepting("gzip"));
+        assert_eq!(
+            gz.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn conditional_get_matches_the_selected_representation_only() {
+        let path = "/static/view-transitions.js";
+        let br_etag = response_for(&Method::GET, path, &accepting("br"))
+            .headers()
+            .get(hyper::header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let mut h = accepting("br");
+        h.insert(
+            hyper::header::IF_NONE_MATCH,
+            HeaderValue::from_str(&br_etag).unwrap(),
+        );
+        let r = response_for(&Method::GET, path, &h);
+        assert_eq!(r.status(), 304);
+        assert_eq!(
+            r.headers().get(hyper::header::VARY).unwrap(),
+            "Accept-Encoding"
+        );
+        assert!(r.headers().get(hyper::header::CONTENT_ENCODING).is_none());
+        assert!(r.headers().get(hyper::header::CONTENT_TYPE).is_none());
+
+        // 無圧縮の ETag を送っても br の要求には br の 200 が返る。
+        let mut h = accepting("br");
+        h.insert(
+            hyper::header::IF_NONE_MATCH,
+            HeaderValue::from_str(&etag_of(path)).unwrap(),
+        );
+        let r = response_for(&Method::GET, path, &h);
+        assert_eq!(r.status(), 200);
+        assert_eq!(
+            r.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+            "br"
+        );
+    }
+
+    #[test]
+    fn pages_never_get_content_encoding_or_vary() {
+        let r = response_for(&Method::GET, "/", &accepting("br, gzip"));
+        assert_eq!(r.status(), 200);
+        assert!(r.headers().get(hyper::header::CONTENT_ENCODING).is_none());
+        assert!(r.headers().get(hyper::header::VARY).is_none());
     }
 
     /// `#[tokio::test]` は `macros` feature を要求するため使わず、`main()` と

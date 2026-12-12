@@ -3,8 +3,11 @@
 //! ワークスペース直下 `static/` を走査して `(URL パス, ファイル内容)` の静的テーブルを `OUT_DIR` に生成し、`src/assets.rs` が
 //! `include!` して配信に使う。埋め込みは debug/release を問わず常時有効で、配信元は `assets.rs::lookup` の `cfg` 分岐が選ぶ。
 //!
-//! - 外部依存ゼロ（REQ-3）: `rust-embed` は依存グラフの深さが 8 になり REQ-3（深さ 6 以内）に違反するため、
-//!   std のみで実装し `build-dependencies` を足さない。
+//! - 実行時依存ゼロ増（REQ-3）: `rust-embed` は依存グラフの深さが 8 になり REQ-3（深さ 6 以内）に違反するため、
+//!   埋め込みは自前実装とする。事前圧縮用の `brotli` / `flate2` は `build-dependencies` のみで、実行時の依存グラフに入らない。
+//! - 事前圧縮（#4209）: 対象（`precompress_policy::is_compressible`）を brotli と gzip で圧縮し、元より小さい表現だけを
+//!   [`EMBEDDED_ASSETS`] に持たせる。圧縮するのは release と `force-embed` のビルドだけ。結果は `OUT_DIR/precompressed/`
+//!   に内容キーで保存して再利用し、新規圧縮は展開して元と一致しなければ panic する（fail-closed）。
 //! - WASM ステージ（REQ-10 条件 3）: [`wasm_build_enabled`] → [`run_wasm_stage`]（[`expected_wasm_bindgen_version`]
 //!   で整合検証 → [`run_wasm_build`] → [`run_wasm_bindgen`]）。生成物は `/static/wasm/<ファイル名>` で
 //!   [`EMBEDDED_ASSETS`] へ合流し `OUT_DIR` 完結（`static/` は監視対象なので書くと再ビルドが止まらない）。
@@ -36,6 +39,15 @@ mod wasm_stage_cache;
 // ハッシュ付き URL の生成規則。`lib.rs` のモジュールと同一ソースを共有する。
 #[path = "src/asset_hash.rs"]
 mod asset_hash;
+
+// 強い ETag の生成規則（ランタイムと同一ソース）。判定側の関数は build.rs では使わない。
+#[allow(dead_code)]
+#[path = "src/etag.rs"]
+mod etag;
+
+// 事前圧縮の対象判定とパラメータ版（ランタイムと同一ソース）。
+#[path = "src/precompress_policy.rs"]
+mod precompress_policy;
 
 // WASM ビルドステージの有効・無効判定（`FANDHE_FRONTEND_WASM_BUILD`）。
 // `wasm_stage_cache` と同型のパターンでソースレベル共有する
@@ -144,13 +156,19 @@ fn main() {
     // ようにするため。lookup 自体は線形走査で順不同でも正しく動く）。
     entries.sort();
 
+    let compress = precompression_enabled();
+    let cache_dir = out_dir.join("precompressed");
+    let mut used_keys: Vec<String> = Vec::new();
+    if compress {
+        fs::create_dir_all(&cache_dir).expect("create OUT_DIR/precompressed");
+    }
+
     let mut generated = String::new();
     generated.push_str(
-        "/// build.rs が `static/`（および有効時は WASM ビルドステージ）から\n\
-         /// 生成した埋め込みテーブル。`(論理 URL パス, ハッシュ付き URL パス, ファイル内容)` の組。\n\
-         /// ハッシュ付き URL は内容の FNV-1a 64bit から決まり、HTML 属性へ安全に差し込めない\n\
-         /// パスでは `None`。`assets.rs` からのみ参照される。\n\
-         pub static EMBEDDED_ASSETS: &[(&str, Option<&str>, &[u8])] = &[\n",
+        "/// build.rs が `static/`（および有効時は WASM ビルドステージ）から生成した埋め込みテーブル。\n\
+         /// ETag は内容から決まる強い ETag。ハッシュ付き URL は内容の FNV-1a 64bit から決まり、HTML 属性へ安全に\n\
+         /// 差し込めないパスでは `None`。事前圧縮表現は release / `force-embed` のビルドで対象アセットにだけ付く。\n\
+         pub static EMBEDDED_ASSETS: &[EmbeddedAsset] = &[\n",
     );
     let mut seen_urls: std::collections::HashSet<String> =
         entries.iter().map(|(url, _)| url.clone()).collect();
@@ -170,15 +188,28 @@ fn main() {
             );
             None
         };
+        let (br, gzip) = if compress && precompress_policy::is_compressible(url_path) {
+            let (key, variants) = precompress(&cache_dir, url_path, &bytes);
+            used_keys.push(key);
+            variants
+        } else {
+            (None, None)
+        };
         // `include_bytes!` はこの生成ファイル（OUT_DIR 側）からの相対パス解決に
         // なるため、埋め込み元ファイルは絶対パスで記述する（相対パスのまま
         // 埋め込むと `dist-server/` 基準と `OUT_DIR` 基準がずれてビルドが壊れる）。
         generated.push_str(&format!(
-            "    ({url_path:?}, {hashed:?}, include_bytes!({abs_path:?}) as &[u8]),\n",
+            "    EmbeddedAsset {{ path: {url_path:?}, hashed: {hashed:?}, etag: {etag:?}, bytes: include_bytes!({abs_path:?}), br: {br}, gzip: {gzip} }},\n",
+            etag = etag::etag_for(&bytes),
             abs_path = abs_path.display().to_string(),
+            br = variant_literal(br),
+            gzip = variant_literal(gzip),
         ));
     }
     generated.push_str("];\n");
+    if compress {
+        remove_unused_cache_entries(&cache_dir, &used_keys);
+    }
 
     fs::write(&dest_path, generated).expect("write OUT_DIR/embedded_assets.rs");
 
@@ -213,6 +244,130 @@ fn main() {
         workspace_root.join("Cargo.lock").display()
     );
     println!("cargo:rerun-if-env-changed=FANDHE_FRONTEND_WASM_BUILD");
+}
+
+/// 圧縮済み表現 1 件（出力ファイルの絶対パスと、その本文から決めた ETag）。
+type Variant = (PathBuf, String);
+
+/// 事前圧縮を行うか。`assets::active_mode()` と同じ条件（debug かつ `force-embed` なしは開発モードで配信に使わない）。
+/// 環境変数が読めないときは圧縮しない側に倒す（`PROFILE` が `release` と確認できたときだけ圧縮）。
+fn precompression_enabled() -> bool {
+    precompress_policy::precompression_decision(
+        env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some(),
+        env::var_os("CARGO_FEATURE_FORCE_EMBED").is_some(),
+        env::var("PROFILE").ok().as_deref(),
+    )
+}
+
+fn variant_literal(variant: Option<Variant>) -> String {
+    match variant {
+        Some((path, etag)) => format!(
+            "Some(EncodedVariant {{ etag: {etag:?}, bytes: include_bytes!({path:?}) }})",
+            path = path.display().to_string()
+        ),
+        None => "None".to_string(),
+    }
+}
+
+/// `bytes` を brotli・gzip へ圧縮して（または内容キーのキャッシュから）返す。元より厳密に小さい表現だけ `Some`。
+///
+/// キャッシュ項目は `<key>.br` / `<key>.gz` / `<key>.src`（元バイト列の写し）。`.src` は最後に置くので、存在すれば項目は完成
+/// している。再利用は `.src` が元とバイト一致するときだけ（FNV の衝突・破損は作り直す）。
+fn precompress(
+    cache_dir: &Path,
+    url_path: &str,
+    bytes: &[u8],
+) -> (String, (Option<Variant>, Option<Variant>)) {
+    let key = format!(
+        "{:016x}-{:x}-{}",
+        wasm_stage_cache::fnv1a_hash(bytes),
+        bytes.len(),
+        precompress_policy::PARAMS_VERSION
+    );
+    let (br_path, gz_path, src_path) = (
+        cache_dir.join(format!("{key}.br")),
+        cache_dir.join(format!("{key}.gz")),
+        cache_dir.join(format!("{key}.src")),
+    );
+    let cached = fs::read(&src_path)
+        .ok()
+        .filter(|src| src == bytes)
+        .and_then(|_| Some((fs::read(&br_path).ok()?, fs::read(&gz_path).ok()?)));
+    let (br, gz) = cached.unwrap_or_else(|| {
+        let br = brotli_compress(bytes);
+        let gz = gzip_compress(bytes);
+        verify_round_trip(url_path, bytes, &br, &gz);
+        let _ = fs::remove_file(&src_path);
+        write_atomic(&br_path, &br);
+        write_atomic(&gz_path, &gz);
+        write_atomic(&src_path, bytes);
+        (br, gz)
+    });
+    let variant = |compressed: Vec<u8>, path: PathBuf| {
+        (compressed.len() < bytes.len()).then(|| (path, etag::etag_for(&compressed)))
+    };
+    (key, (variant(br, br_path), variant(gz, gz_path)))
+}
+
+fn brotli_compress(bytes: &[u8]) -> Vec<u8> {
+    let params = brotli::enc::BrotliEncoderParams {
+        quality: 11,
+        lgwin: 22,
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    brotli::BrotliCompress(&mut &bytes[..], &mut out, &params).expect("brotli compression");
+    out
+}
+
+fn gzip_compress(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    // mtime と OS バイトを固定して出力を決定的にする。
+    let mut enc = flate2::GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(Vec::new(), flate2::Compression::new(9));
+    enc.write_all(bytes).expect("gzip compression");
+    enc.finish().expect("gzip finish")
+}
+
+/// 展開結果が元と一致しなければビルドを失敗させる。メッセージは固定文言と URL パスだけ。
+fn verify_round_trip(url_path: &str, bytes: &[u8], br: &[u8], gz: &[u8]) {
+    use std::io::Read;
+    let mut from_br = Vec::new();
+    let br_ok = brotli::BrotliDecompress(&mut &br[..], &mut from_br).is_ok() && from_br == bytes;
+    let mut from_gz = Vec::new();
+    let gz_ok = flate2::read::GzDecoder::new(gz)
+        .read_to_end(&mut from_gz)
+        .is_ok()
+        && from_gz == bytes;
+    if !br_ok || !gz_ok {
+        panic!("precompressed asset does not round-trip to the original bytes: {url_path}");
+    }
+}
+
+/// 一時ファイルへ書いて rename する（読み手に書きかけを見せない）。
+fn write_atomic(path: &Path, bytes: &[u8]) {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes).expect("write precompressed cache entry");
+    fs::rename(&tmp, path).expect("publish precompressed cache entry");
+}
+
+/// 今回参照しなかったキャッシュ項目を消し、内容の書き換えで溜まらないようにする。
+fn remove_unused_cache_entries(cache_dir: &Path, used_keys: &[String]) {
+    let Ok(read_dir) = fs::read_dir(cache_dir) else {
+        return;
+    };
+    for entry in read_dir.flatten() {
+        let path = entry.path();
+        let used = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| used_keys.iter().any(|k| k == stem));
+        if !used {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 /// WASM ビルドステージが有効かどうかを環境変数 `FANDHE_FRONTEND_WASM_BUILD` から

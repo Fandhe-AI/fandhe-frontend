@@ -974,7 +974,7 @@ fn xss_payloads_in_title_headings_and_sidebar_are_escaped() {
     assert!(html.contains("&quot;&gt;&lt;img"));
 
     // 悪意ある見出しから生成した slug は英数字と `-` のみに正規化され、
-    // 属性値エスケープを経由する（id 属性は render_into 側で常に
+    // 属性値エスケープを経由する（id 属性は HtmlWriter 側で常に
     // escape_html_into を通る。生成 slug 自体に `"` `<` `>` を含まない）。
     let (_, entries) = with_heading_anchors(fandhe_frontend_core::div(
         vec![],

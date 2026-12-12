@@ -183,8 +183,8 @@ fn bench_ssr_with_valid_baseline_emits_compare_lines_and_exits_zero() {
         .collect();
     assert_eq!(
         compare_lines.len(),
-        17,
-        "17 指標分の比較行が出力されるはず: {second_stdout}"
+        33,
+        "33 指標分の比較行が出力されるはず: {second_stdout}"
     );
     for line in &compare_lines {
         assert!(line.contains("metric="));

@@ -21,6 +21,15 @@
 //! | 論理 URL のアセット | [`CACHE_REVALIDATE`] | [`CACHE_DEV_NO_STORE`]（REQ-10 即時反映） |
 //! | SSR ページ・404 | [`CACHE_REVALIDATE`] | [`CACHE_REVALIDATE`] |
 //!
+//! ETag: status 200 の応答はすべて本文由来の強い ETag（[`crate::etag`]）を持つ。埋め込みアセットは build 時に確定した値、
+//! それ以外（SSR ページ・開発モードのアセット・計測ルート）は最終本文から毎回計算する。ページはパスから決定的に生成され
+//! 本文が変われば値も変わるため、`no-cache` の再検証で転送量を省ける。描画後でないと値が定まらないので、304 でも描画時間は
+//! 減らない。404 などの非 200 には付けない。
+//!
+//! 事前圧縮（#4209）: 埋め込みアセットが br / gzip 表現を持つとき、[`AcceptEncoding`] から [`AcceptEncoding::select`] で表現を選び、
+//! 本文・ETag・`content_encoding` をその表現にする。表現を持つアセットはどの表現でも `vary` を付ける（共有キャッシュが表現を
+//! 取り違えないため）。開発モード・SSR ページ・404・計測ルートは常に無圧縮で、`vary` も `content_encoding` も付けない。
+//!
 //! 論理 URL を残すのは、アセット内部の固定名参照（ESM import・wasm-bindgen glue の `_bg.wasm`）が解決できる必要があるため。
 //!
 //! 既定エスケープの引き継ぎ（REQ-1）: ページ本文は `ssr::respond` 経由で [`fandhe_frontend_app::list_page`] /
@@ -28,9 +37,12 @@
 //! エスケープ済み）だけを呼び、本モジュールが独自に `format!` で HTML を組み立てることはない
 //! （`coding-rust.md`「HTML 文字列の直接組み立て禁止」）。
 
-use crate::assets;
+use crate::assets::{self, EmbeddedAsset};
+use crate::encoding::{AcceptEncoding, ContentCoding};
+use crate::etag::etag_for;
 use crate::mime::content_type_for_path;
 use fandhe_frontend_server::ssr::respond;
+use std::borrow::Cow;
 
 /// ハッシュ付きアセット用。URL が内容で変わるため再検証を要さない。
 pub const CACHE_IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -72,36 +84,59 @@ pub struct RouteResponse {
     /// 値は [`cache_policy`] が返す固定の `&'static str` のみで、リクエスト由来文字列をヘッダへ流さない
     /// （ヘッダインジェクション対策、`security.md`）。経路別の方針はモジュール doc の表を参照。
     pub cache_control: Option<&'static str>,
+    /// status 200 のとき `Some`。本文のハッシュと長さだけから作る強い ETag（引用符込み・文字種は `"` `0-9a-f` `-` のみ）で、
+    /// リクエスト由来文字列を含まない。
+    pub etag: Option<Cow<'static, str>>,
+    /// 事前圧縮表現を返すときの `Content-Encoding` の固定値（`br` / `gzip`）。無圧縮では `None`。
+    pub content_encoding: Option<&'static str>,
+    /// 事前圧縮表現を持つアセットでは `Some("Accept-Encoding")`（無圧縮を返す場合も含む）。固定文言のみ。
+    pub vary: Option<&'static str>,
 }
+
+/// `Vary` の固定値。
+const VARY_ACCEPT_ENCODING: &str = "Accept-Encoding";
 
 /// リクエストパス（クエリ文字列を含んでよい。`fandhe_frontend_server::ssr::respond` 内部
 /// の `Router::resolve` が `?` 以降を切り落とす）を解決し、[`RouteResponse`]
 /// を返す。`main.rs` の hyper サービス関数から 1 リクエストにつき 1 回呼ばれる。
-pub fn route_request(path: &str) -> RouteResponse {
+///
+/// `accept` は埋め込みアセットの表現選択にだけ使う（[`AcceptEncoding::IDENTITY`] で常に無圧縮）。
+pub fn route_request(path: &str, accept: AcceptEncoding) -> RouteResponse {
+    let mut response = resolve(path, accept);
+    if response.status == 200 && response.etag.is_none() {
+        response.etag = Some(Cow::Owned(etag_for(&response.body)));
+    }
+    response
+}
+
+fn resolve(path: &str, accept: AcceptEncoding) -> RouteResponse {
     #[cfg(feature = "bench-route")]
     if path == crate::bench_route::PATH {
         return crate::bench_route::response();
     }
     let mode = assets::active_mode();
     if let Some(asset_path) = path.split('?').next().filter(|p| p.starts_with("/static/")) {
-        if let Some(bytes) = assets::lookup_hashed(asset_path) {
-            return RouteResponse {
-                status: 200,
-                content_type: content_type_for_path(asset_path),
-                body: bytes.to_vec(),
-                cache_control: Some(cache_policy(RouteKind::HashedAsset, mode)),
-            };
+        if let Some(asset) = assets::lookup_hashed_entry(asset_path) {
+            return embedded_asset_response(asset, RouteKind::HashedAsset, accept);
         }
-        // `assets::lookup` は `Cow<'static, [u8]>` を返す（埋め込みモードは借用、開発モードは所有）。
-        // `RouteResponse::body` は `Vec<u8>` 固定のため `into_owned()` で両モードを同一に扱う。
-        return match assets::lookup(asset_path) {
-            Some(bytes) => RouteResponse {
-                status: 200,
-                content_type: content_type_for_path(asset_path),
-                body: bytes.into_owned(),
-                cache_control: Some(cache_policy(RouteKind::Asset, mode)),
+        return match mode {
+            assets::AssetMode::Embedded => assets::embedded_entry(asset_path)
+                .map_or_else(not_found, |asset| {
+                    embedded_asset_response(asset, RouteKind::Asset, accept)
+                }),
+            // 開発モードは常に無圧縮。ETag は最新バイト列から `route_request` が計算する（REQ-10）。
+            assets::AssetMode::DevFilesystem => match assets::lookup(asset_path) {
+                Some(bytes) => RouteResponse {
+                    etag: None,
+                    status: 200,
+                    content_type: content_type_for_path(asset_path),
+                    body: bytes.into_owned(),
+                    cache_control: Some(cache_policy(RouteKind::Asset, mode)),
+                    content_encoding: None,
+                    vary: None,
+                },
+                None => not_found(),
             },
-            None => not_found(),
         };
     }
 
@@ -123,6 +158,9 @@ pub fn route_request(path: &str) -> RouteResponse {
                 content_type: ssr_response.content_type,
                 body,
                 cache_control: Some(cache_policy(RouteKind::Page, mode)),
+                etag: None,
+                content_encoding: None,
+                vary: None,
             }
         }
         None => not_found(),
@@ -137,14 +175,53 @@ fn not_found() -> RouteResponse {
         content_type: "text/plain; charset=utf-8",
         body: b"404 Not Found".to_vec(),
         cache_control: Some(cache_policy(RouteKind::NotFound, assets::active_mode())),
+        etag: None,
+        content_encoding: None,
+        vary: None,
+    }
+}
+
+/// 埋め込みアセットの 200 応答。事前圧縮表現を持つなら `accept` で表現を選び、ETag も表現ごとの値にする。
+fn embedded_asset_response(
+    asset: &'static EmbeddedAsset,
+    kind: RouteKind,
+    accept: AcceptEncoding,
+) -> RouteResponse {
+    let coding = accept.select(asset.br.is_some(), asset.gzip.is_some());
+    let variant = match coding {
+        ContentCoding::Br => asset.br,
+        ContentCoding::Gzip => asset.gzip,
+        ContentCoding::Identity => None,
+    };
+    let (etag, bytes, content_encoding) = match variant {
+        Some(v) => (v.etag, v.bytes, coding.as_header_value()),
+        None => (asset.etag, asset.bytes, None),
+    };
+    RouteResponse {
+        status: 200,
+        content_type: content_type_for_path(asset.path),
+        body: bytes.to_vec(),
+        cache_control: Some(cache_policy(kind, assets::active_mode())),
+        etag: Some(Cow::Borrowed(etag)),
+        content_encoding,
+        vary: (asset.br.is_some() || asset.gzip.is_some()).then_some(VARY_ACCEPT_ENCODING),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::route_request;
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     use crate::assets;
+    use crate::encoding::AcceptEncoding;
+    use crate::etag::etag_for;
+
+    fn route_request(path: &str) -> super::RouteResponse {
+        super::route_request(path, AcceptEncoding::IDENTITY)
+    }
+
+    fn route_with(path: &str, accept: &str) -> super::RouteResponse {
+        super::route_request(path, AcceptEncoding::parse([accept.as_bytes()]))
+    }
 
     fn body_as_string(bytes: &[u8]) -> String {
         String::from_utf8(bytes.to_vec()).expect("HTML body is UTF-8")
@@ -220,6 +297,30 @@ mod tests {
         for p in ["/", "/items/1", "/items/999", "/no-such-page"] {
             assert_eq!(route_request(p).cache_control, Some("no-cache"), "{p}");
         }
+    }
+
+    #[test]
+    fn ok_responses_have_content_etag_and_404_has_none() {
+        for p in ["/", "/items/1", "/static/view-transitions.js"] {
+            let r = route_request(p);
+            assert_eq!(r.etag.as_deref(), Some(etag_for(&r.body).as_str()), "{p}");
+            assert_eq!(route_request(p).etag, r.etag, "{p}");
+        }
+        assert_ne!(route_request("/").etag, route_request("/items/1").etag);
+        assert!(route_request("/no-such-page").etag.is_none());
+        assert!(route_request("/static/nope.js").etag.is_none());
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_logical_and_hashed_assets_share_etag() {
+        let logical = route_request("/static/view-transitions.js");
+        let hashed_url = assets::hashed_url("/static/view-transitions.js").expect("hashed alias");
+        assert_eq!(route_request(hashed_url).etag, logical.etag);
+        assert_eq!(
+            logical.etag.as_deref(),
+            Some(etag_for(&logical.body).as_str())
+        );
     }
 
     #[test]
@@ -303,5 +404,55 @@ mod tests {
         assert_eq!(html.matches("<tr").count(), 1000);
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert_eq!(
+            response.etag.as_deref(),
+            Some(etag_for(&response.body).as_str())
+        );
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_serves_negotiated_precompressed_variants() {
+        let logical = "/static/view-transitions.js";
+        let hashed = assets::hashed_url(logical).expect("hashed alias");
+        let identity = route_request(logical);
+        assert_eq!(identity.vary, Some("Accept-Encoding"));
+        assert_eq!(identity.content_encoding, None);
+        for path in [logical, hashed] {
+            let br = route_with(path, "br");
+            assert_eq!(br.content_encoding, Some("br"), "{path}");
+            assert_eq!(br.vary, Some("Accept-Encoding"), "{path}");
+            assert_eq!(br.etag.as_deref(), Some(etag_for(&br.body).as_str()));
+            assert_ne!(br.etag, identity.etag);
+            assert!(br.body.len() < identity.body.len());
+            assert_eq!(br.content_type, identity.content_type);
+            assert_eq!(br.cache_control, route_request(path).cache_control);
+
+            let gz = route_with(path, "gzip, deflate");
+            assert_eq!(gz.content_encoding, Some("gzip"), "{path}");
+            assert_eq!(&gz.body[..3], &[0x1f, 0x8b, 0x08]);
+            assert_ne!(gz.etag, br.etag);
+
+            let refused = route_with(path, "br;q=0, gzip;q=0");
+            assert_eq!(refused.body, identity.body);
+            assert_eq!(refused.vary, Some("Accept-Encoding"));
+        }
+    }
+
+    #[cfg(all(debug_assertions, not(feature = "force-embed")))]
+    #[test]
+    fn dev_mode_assets_are_never_compressed() {
+        let r = route_with("/static/view-transitions.js", "br, gzip");
+        assert_eq!(r.status, 200);
+        assert_eq!((r.content_encoding, r.vary), (None, None));
+    }
+
+    #[test]
+    fn pages_and_404_ignore_accept_encoding() {
+        for p in ["/", "/items/1", "/items/999", "/no-such-page"] {
+            let r = route_with(p, "br, gzip");
+            assert_eq!((r.content_encoding, r.vary), (None, None), "{p}");
+            assert_eq!(r.body, route_request(p).body, "{p}");
+        }
     }
 }

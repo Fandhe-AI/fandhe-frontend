@@ -17,9 +17,9 @@
 //! - loader 失敗は [`SsgError::LoaderError`] で即失敗とし、`Loader::Error` の値は `SsgError::Display` に含めない。
 //! - `unwrap`/`panic!` は使わず、失敗はすべて [`SsgError`] で返す。
 
-use crate::ssr::respond_with;
+use crate::ssr::respond_with_profile;
 use fandhe_frontend_app::{DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
-use fandhe_frontend_core::{render, Node};
+use fandhe_frontend_core::{estimated_html_len, render_with, EscapeProfile, HtmlWriter, Node};
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
@@ -163,6 +163,23 @@ where
     L: Loader<Input = (), Output = Vec<Item>>,
     D: Loader<Input = String, Output = Option<Item>>,
 {
+    generate_with_profile(list_loader, detail_loader, out_dir, EscapeProfile::Strict)
+}
+
+/// [`generate_with`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+///
+/// 各ページは [`crate::ssr::respond_with_profile`] の本文をそのまま書くため、同じ `profile` の SSR と
+/// バイト単位で一致する。`Strict` は [`generate_with`] と同一。
+pub fn generate_with_profile<L, D>(
+    list_loader: &L,
+    detail_loader: &D,
+    out_dir: &Path,
+    profile: EscapeProfile,
+) -> Result<Vec<PathBuf>, SsgError>
+where
+    L: Loader<Input = (), Output = Vec<Item>>,
+    D: Loader<Input = String, Output = Option<Item>>,
+{
     let items = list_loader.load(&()).map_err(|_| SsgError::LoaderError {
         path: "/".to_string(),
     })?;
@@ -175,6 +192,7 @@ where
         out_dir,
         "/",
         "index.html",
+        profile,
     )?);
 
     for item in items {
@@ -189,6 +207,7 @@ where
             out_dir,
             &request_path,
             &relative,
+            profile,
         )?);
     }
 
@@ -207,12 +226,13 @@ fn write_route<L, D>(
     out_dir: &Path,
     request_path: &str,
     relative_path: &str,
+    profile: EscapeProfile,
 ) -> Result<PathBuf, SsgError>
 where
     L: Loader<Input = (), Output = Vec<Item>>,
     D: Loader<Input = String, Output = Option<Item>>,
 {
-    let response = respond_with(list_loader, detail_loader, request_path)
+    let response = respond_with_profile(list_loader, detail_loader, request_path, profile)
         .ok_or_else(|| SsgError::RouteNotFound(request_path.to_string()))?;
     if response.status == 500 {
         return Err(SsgError::LoaderError {
@@ -297,7 +317,7 @@ fn normalize_page_path(path: &str) -> Result<String, SsgError> {
 ///
 /// # 契約
 ///
-/// - HTML は `format!("<!DOCTYPE html>\n{}", fandhe_frontend_core::render(node))` で作る。`render()` 経由のため
+/// - HTML は `<!DOCTYPE html>\n` に続けて [`HtmlWriter::node`]（`render()` と同一出力）で書く。そのため
 ///   `Node::Text`・属性値は既定エスケープを通る（REQ-1）。`<!DOCTYPE html>` は固定リテラルの前置のみで、
 ///   [`fandhe_frontend_app::page_shell`] と同一の許容済みパターン。
 /// - 全件のパスを先に `normalize_page_path` で検証し、正規化後の出力先の重複も検出する。1 件でも不正・重複が
@@ -313,9 +333,55 @@ fn normalize_page_path(path: &str) -> Result<String, SsgError> {
 /// - [`SsgError::DuplicatePagePath`][]: 正規化後の出力先が重複した。
 /// - [`SsgError::CreateDir`][]/[`SsgError::WriteFile`][]: I/O エラー。
 pub fn generate_pages(pages: &[(String, Node)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError> {
-    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-    generate_pages_with_workers(pages, out_dir, workers)
+    generate_pages_with_profile(pages, out_dir, EscapeProfile::Strict)
 }
+
+/// [`generate_pages`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+///
+/// `Strict` は [`generate_pages`] とバイト単位で同一。検証・並列化・エラーの契約も同じ。
+pub fn generate_pages_with_profile(
+    pages: &[(String, Node)],
+    out_dir: &Path,
+    profile: EscapeProfile,
+) -> Result<Vec<PathBuf>, SsgError> {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    generate_pages_with_workers(pages, out_dir, workers, profile)
+}
+
+/// [`generate_pages`] の writer 版。ノード木を作らず、各ページを [`HtmlWriter`] で直接書く。
+///
+/// 各要素は `(リクエストパス, 容量ヒント, 書き込み関数)`。書き込み関数には `<!DOCTYPE html>\n` を書いた
+/// 後のライターが渡され、`<html>` 以降を書く。容量ヒントは出力バイト数の見積もりで、初期容量にだけ使う。
+/// パス検証・重複判定・並列化・fail-closed の契約と戻り値は [`generate_pages`] と同じで、
+/// 同じ HTML を書く Node 版と生成物がバイト一致する。
+///
+/// # Errors
+///
+/// [`generate_pages`] と同じ。
+pub fn generate_pages_with_writer<F>(
+    pages: &[(String, usize, F)],
+    out_dir: &Path,
+) -> Result<Vec<PathBuf>, SsgError>
+where
+    F: Fn(&mut HtmlWriter) + Sync,
+{
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    generate_with_workers(
+        pages,
+        |(path, _, _)| path,
+        |(_, hint, write)| {
+            let mut w = HtmlWriter::with_capacity(hint.saturating_add(DOCTYPE_LEN));
+            w.doctype();
+            write(&mut w);
+            w.finish()
+        },
+        out_dir,
+        workers,
+    )
+}
+
+/// `<!DOCTYPE html>\n` のバイト数。
+const DOCTYPE_LEN: usize = 16;
 
 /// ワーカー 1 本あたりの最小ページ数。これ未満なら逐次で処理する。
 const MIN_PAGES_PER_WORKER: usize = 16;
@@ -329,13 +395,43 @@ fn generate_pages_with_workers(
     pages: &[(String, Node)],
     out_dir: &Path,
     workers: usize,
+    profile: EscapeProfile,
+) -> Result<Vec<PathBuf>, SsgError> {
+    generate_with_workers(
+        pages,
+        |(path, _)| path,
+        |(_, node)| match profile {
+            EscapeProfile::Strict => {
+                let mut w =
+                    HtmlWriter::with_capacity(estimated_html_len(node).saturating_add(DOCTYPE_LEN));
+                w.doctype();
+                w.node(node);
+                w.finish()
+            }
+            EscapeProfile::Minimal => {
+                format!("<!DOCTYPE html>\n{}", render_with(node, profile))
+            }
+        },
+        out_dir,
+        workers,
+    )
+}
+
+/// ページ表現に依存しない書き出し本体。`path_of` でパス、`render_page` で HTML 全体を得る。
+fn generate_with_workers<P: Sync>(
+    pages: &[P],
+    path_of: impl Fn(&P) -> &String + Sync,
+    render_page: impl Fn(&P) -> String + Sync,
+    out_dir: &Path,
+    workers: usize,
 ) -> Result<Vec<PathBuf>, SsgError> {
     // fail-closed: 書き出し前に全ページのパスを検証・重複判定する。
     let mut relative_paths: Vec<String> = Vec::with_capacity(pages.len());
     let mut seen = HashSet::with_capacity(pages.len());
     let mut seen_lower = HashSet::with_capacity(pages.len());
     let mut case_collision = false;
-    for (path, _) in pages {
+    for page in pages {
+        let path = path_of(page);
         let relative = normalize_page_path(path)?;
         if !seen.insert(relative.clone()) {
             return Err(SsgError::DuplicatePagePath(path.clone()));
@@ -360,6 +456,7 @@ fn generate_pages_with_workers(
             0,
             out_dir,
             &AtomicUsize::new(usize::MAX),
+            &render_page,
         );
         return match failure {
             Some((_, e)) => Err(e),
@@ -378,13 +475,21 @@ fn generate_pages_with_workers(
         {
             let base = n * chunk_len;
             let first_failed = &first_failed;
+            let render_page = &render_page;
             let spawned = std::thread::Builder::new().spawn_scoped(s, move || {
-                write_chunk(rels, chunk, base, out_dir, first_failed)
+                write_chunk(rels, chunk, base, out_dir, first_failed, render_page)
             });
             match spawned {
                 Ok(h) => pending.push(Ok(h)),
                 // スレッドを起動できないときは呼び出しスレッドで処理する（panic しない）。
-                Err(_) => pending.push(Err(write_chunk(rels, chunk, base, out_dir, first_failed))),
+                Err(_) => pending.push(Err(write_chunk(
+                    rels,
+                    chunk,
+                    base,
+                    out_dir,
+                    first_failed,
+                    render_page,
+                ))),
             }
         }
         pending
@@ -414,20 +519,21 @@ fn generate_pages_with_workers(
 
 /// 担当範囲（全体でのインデックスは `base` 始まり）を入力順に描画・書き出しする。
 /// 自分より小さいインデックスで失敗が出ていれば着手しない。
-fn write_chunk(
+fn write_chunk<P>(
     relative_paths: &[String],
-    pages: &[(String, Node)],
+    pages: &[P],
     base: usize,
     out_dir: &Path,
     first_failed: &AtomicUsize,
+    render_page: &impl Fn(&P) -> String,
 ) -> ChunkResult {
     let mut written = Vec::with_capacity(pages.len());
-    for (offset, (relative, (_, node))) in relative_paths.iter().zip(pages.iter()).enumerate() {
+    for (offset, (relative, page)) in relative_paths.iter().zip(pages.iter()).enumerate() {
         let index = base + offset;
         if index > first_failed.load(Ordering::Relaxed) {
             break;
         }
-        let body = format!("<!DOCTYPE html>\n{}", render(node));
+        let body = render_page(page);
         match write_file(out_dir, relative, &body) {
             Ok(p) => written.push(p),
             Err(e) => {
@@ -627,6 +733,7 @@ mod tests {
             &dir.0,
             "/items/does-not-exist",
             "items/does-not-exist/index.html",
+            EscapeProfile::Strict,
         )
         .expect_err("404 route should be rejected before writing");
 
@@ -857,12 +964,50 @@ mod tests {
     }
 
     #[test]
+    fn writer_pages_are_byte_identical_to_node_pages() {
+        let pages = par_pages(40);
+        let writer_pages: Vec<(String, usize, _)> = (0..40)
+            .map(|i| {
+                let label = format!("p{i}");
+                let f = move |w: &mut HtmlWriter| {
+                    w.element("html", &[], |w| {
+                        w.element("body", &[], |w| {
+                            w.text_fmt(format_args!("<script>{label}&\"x\""));
+                        });
+                    });
+                };
+                (format!("/s{}/p{i}/", i % 5), 64, f)
+            })
+            .collect();
+        let a = TempDir::new("w-node");
+        let b = TempDir::new("w-writer");
+        generate_pages(&pages, &a.0).unwrap();
+        generate_pages_with_writer(&writer_pages, &b.0).unwrap();
+        assert_eq!(read_tree(&a.0), read_tree(&b.0));
+    }
+
+    #[test]
+    fn writer_pages_with_unsafe_path_write_nothing() {
+        let write: fn(&mut HtmlWriter) = |w| w.text("a");
+        let pages = vec![
+            ("/ok/".to_string(), 0, write),
+            ("/../x/".to_string(), 0, write),
+        ];
+        let d = TempDir::new("w-unsafe");
+        assert!(matches!(
+            generate_pages_with_writer(&pages, &d.0),
+            Err(SsgError::UnsafePagePath(_))
+        ));
+        assert!(!d.0.exists() || read_tree(&d.0).is_empty());
+    }
+
+    #[test]
     fn parallel_output_is_byte_identical_to_sequential_and_ordered() {
         let pages = par_pages(100);
         let seq = TempDir::new("par-seq");
         let par = TempDir::new("par-par");
-        let w1 = generate_pages_with_workers(&pages, &seq.0, 1).unwrap();
-        let w6 = generate_pages_with_workers(&pages, &par.0, 6).unwrap();
+        let w1 = generate_pages_with_workers(&pages, &seq.0, 1, EscapeProfile::Strict).unwrap();
+        let w6 = generate_pages_with_workers(&pages, &par.0, 6, EscapeProfile::Strict).unwrap();
         assert_eq!(w1.len(), 100);
         let rel = |v: &[PathBuf], root: &Path| -> Vec<PathBuf> {
             v.iter()
@@ -873,7 +1018,7 @@ mod tests {
         let tree = read_tree(&par.0);
         assert_eq!(tree, read_tree(&seq.0));
         for (i, (path, node)) in pages.iter().enumerate() {
-            let expected = format!("<!DOCTYPE html>\n{}", render(node));
+            let expected = format!("<!DOCTYPE html>\n{}", fandhe_frontend_core::render(node));
             let body = fs::read_to_string(&w6[i]).unwrap();
             assert_eq!(body, expected, "{path}");
             assert!(body.contains("&lt;script&gt;"));
@@ -886,7 +1031,8 @@ mod tests {
             let dir = TempDir::new("par-failclosed");
             let mut pages = par_pages(100);
             pages.push((bad.to_string(), par_page("bad")));
-            let err = generate_pages_with_workers(&pages, &dir.0, 6).unwrap_err();
+            let err =
+                generate_pages_with_workers(&pages, &dir.0, 6, EscapeProfile::Strict).unwrap_err();
             assert!(matches!(
                 err,
                 SsgError::UnsafePagePath(_) | SsgError::DuplicatePagePath(_)
@@ -905,7 +1051,8 @@ mod tests {
             let mut pages = par_pages(200);
             pages[10].0 = "/b10/x/".to_string();
             pages[150].0 = "/b150/x/".to_string();
-            match generate_pages_with_workers(&pages, &dir.0, 8).unwrap_err() {
+            match generate_pages_with_workers(&pages, &dir.0, 8, EscapeProfile::Strict).unwrap_err()
+            {
                 SsgError::CreateDir { path, .. } => assert_eq!(path, dir.0.join("b10").join("x")),
                 other => panic!("unexpected error: {other:?}"),
             }
@@ -918,7 +1065,7 @@ mod tests {
         let mut pages = vec![("/A".to_string(), par_page("upper"))];
         pages.extend((0..100).map(|i| (format!("/q{i}"), par_page("q"))));
         pages.push(("/a".to_string(), par_page("lower")));
-        generate_pages_with_workers(&pages, &dir.0, 8).unwrap();
+        generate_pages_with_workers(&pages, &dir.0, 8, EscapeProfile::Strict).unwrap();
         let body = fs::read_to_string(dir.0.join("a/index.html")).unwrap();
         assert!(body.contains("lower"));
     }

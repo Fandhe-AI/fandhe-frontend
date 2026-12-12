@@ -10,6 +10,7 @@
 //!   `build.rs` 生成テーブルの完全一致検索に切り替える（TASK-10.1a）。
 //! - [`routes`]: HTTP に依存しないルート解決層（[`routes::route_request`]）。ページは
 //!   `fandhe_frontend_server::ssr::respond`（TASK-6.1c の SSR コア）へ委譲し、静的アセットは `assets::lookup` で解決する。
+//! - [`encoding`]: `Accept-Encoding` の解釈。埋め込みアセットは build 時に br / gzip へ事前圧縮し、リクエストに応じて表現を選ぶ（#4209）。
 //! - `main.rs`: hyper 接続処理（テスト容易性のため HTTP 層と純粋なルーティング層を分離）。起動時にアセット配信
 //!   モードを 1 行ログ出力し（[`assets::active_mode`]）、`SIGTERM`/`SIGINT` 受信時は graceful shutdown の各段を出力する。
 //!
@@ -33,7 +34,15 @@ pub mod bench_route;
 /// `#[doc(hidden)]` とし、クレートの公開 API 面には含めない。
 #[doc(hidden)]
 pub mod bench_support;
+/// `Accept-Encoding` の解釈と応答表現の選択（`src/encoding.rs` 冒頭参照）。
+pub mod encoding;
+/// 強い ETag の生成と `If-None-Match` 判定（`build.rs` と `#[path]` で共有、`src/etag.rs` 冒頭参照）。
+#[doc(hidden)]
+pub mod etag;
 pub mod mime;
+/// 事前圧縮の対象判定（`build.rs` と `#[path]` で共有、`src/precompress_policy.rs` 冒頭参照）。
+#[doc(hidden)]
+pub mod precompress_policy;
 pub mod routes;
 /// `build.rs` の `OUT_DIR` から `CARGO_TARGET_DIR` を逆算する純粋関数
 /// （`PATH` 監視ループで Cargo 生成物ディレクトリを除外するために使う）。`wasm_stage_cache`・`workspace_detect` と同様に
