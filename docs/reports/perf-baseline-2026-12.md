@@ -631,6 +631,20 @@ T1-1（ノード木を作らず直接書き出す方式）で木構築込みが�
 - **受け入れ条件 (b)**: 全 5 ラン・両行数で `verify` が真だった。`writer`・`writer_fmt`・`writer_node` の出力は `fandhe_frontend_core::render(&page(rows))` とバイト単位で一致し（rows 0・1・2・1000・10000 は `tests/byte_identity.rs` でも固定）、独立に組み立てた固定リテラル `Row {i} &amp; &quot;quoted&quot; &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;` が全行にあり、生のラベルは無く、`<tr` の件数が行数と一致し、`html_bytes` は rows1k が 118,931 B、rows10k が 1,207,932 B だった
 - 生データは `assets/perf-baseline-2026-12/direct-writer-4233-run1〜5.jsonl`（各ラン 3 行）。再現は §7 を参照
 
+### 3.14 要素 API の適用（#4259）
+
+`HtmlWriter`（#4258）の要素 API を使う書き方を `bench-ssr`（workload_schema_version 3）の系列として足し、木構築込みと同じラン・同じ反復の中で測った。1 反復で 3 経路（木構築込み・`writer`・`writer_fmt`）を巡回順で実行する。`writer` は行ごとに `String`（番号とラベル）を割り当ててから `text` で書く。`writer_fmt` は `text_display` / `text_fmt` で割り当てなしに書く。容量は行数に比例した固定式（`rows * 128 + 256`）で渡した。
+
+| 指標（`with_tree` の p50 ÷ 系列の p50、5 ラン） | rows1k 中央値 | rows1k 範囲 | rows10k 中央値 | rows10k 範囲 |
+|---|---|---|---|---|
+| `with_tree / writer` | 1.19 | 1.18〜1.21 | 1.18 | 1.15〜1.22 |
+| `with_tree / writer_fmt` | 1.92 | 1.89〜1.96 | 1.92 | 1.81〜2.00 |
+
+- 計測時の load average は約 12（並列ラン中）。絶対値は使わず比だけを正式な値とする。固定機での再計測は未実施
+- 全 5 ラン・両行数で `escape_ok`・`row_count_ok`・`writer_identical_ok`（`writer`・`writer_fmt` の出力が `render(&page(rows))` とバイト一致）が真だった
+- 生データは `assets/perf-baseline-2026-12/writer-api-4259-run1〜5.jsonl`（各ラン 1 行）
+- `workload_schema_version` を 2 から 3 に上げたため、旧版の baseline JSON は `--baseline` で拒否される
+
 ## 4. 公平性の注記
 
 ### 4.1 Rust テンプレート勢の比較は非対称である
@@ -788,6 +802,12 @@ T1-1 を前倒しするかは **要判断** である。
    - 撤退条件: 削減しても時間が vanilla に近づかない場合
 
 属性書き込み（`data-key`、+1,000）と複製（+999）は create の構造そのもの（複製して属性を付ける）に由来する。3 件の次点とし、1 と 2 の結果を見てから判断する。
+
+### 6.9 T1-1 の撤退基準との照合（#4259）
+
+- 受け入れ基準「木構築込みに対して 1.25 倍以上」は、割り当てなしの `writer_fmt`（`text_display` / `text_fmt`）が rows1k・rows10k とも 1.9 倍前後で満たした。行ごとに `String` を割り当てる `writer` は 1.18〜1.19 倍で、1.25 倍に届かなかった（§3.13 の 1.27〜1.34 倍より低い。ライターが木と同じ要素検査を行うことと、ラベルのエスケープ走査が支配的であることによる）
+- 撤退基準に従い、効いた書き方である `text_display` / `text_fmt` を要素 API の推奨形とする。`list_page` / `detail_page` は REQ-7（CSR との関数共有）のため `Node` のままで、製品の既存経路で効くのは `Document::render` の本文複製と最終コピーの除去、SSG の `format!` コピーの除去（出力不変）である
+- 固定機（Mac mini）での再計測は未実施
 
 ## 7. 再現手順
 

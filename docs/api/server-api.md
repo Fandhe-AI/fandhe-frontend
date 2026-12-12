@@ -12,6 +12,7 @@
 |---|---|---|
 | `generate(out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 既定 loader（`DemoItemsLoader` / `DemoItemDetailLoader`）で固定ルート表（`/`・`/items/{id}`）を書き出す | `<out_dir>/index.html`・`<out_dir>/items/<id>/index.html` |
 | `generate_with(list_loader, detail_loader, out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | loader を差し替え可能なジェネリック版。`crate::ssr::respond_with` の 200 応答ボディをそのまま書き出す | 同上 |
+| `generate_pages_with_writer<F: Fn(&mut HtmlWriter) + Sync>(pages: &[(String, usize, F)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | `generate_pages` の writer 版。`(パス, 容量ヒント, 書き込み関数)` を受け、`<!DOCTYPE html>\n` の後を関数が書く。検証・並列化・fail-closed と生成物は Node 版と同一 | `<path>/index.html` 固定 |
 | `generate_pages(pages: &[(String, Node)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, `Node`) 列を `fandhe_frontend_core::render` 経由で HTML 化して書き出す汎用 SSG API | `<path>/index.html` 固定 |
 | `generate_assets(assets: &[(String, String)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, コンテンツ文字列) 列を無加工で書き出す汎用アセット API | 任意のファイル名（拡張子の有無を問わない） |
 | `SsgError` | 上記 4 API 共通のエラー型 | — |

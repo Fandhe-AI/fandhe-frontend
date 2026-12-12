@@ -15,7 +15,7 @@
 //! エスケープ処理を追加しない。`data-key`/`data-bind-list` の属性値は [`crate::render`] の既定エスケープを
 //! 必ず経由する。diff 関数はキー列・`Node` 木の比較のみで HTML を組み立てない。サブモジュール [`template`] は
 //! Insert 対象アイテム群の構造同型判定と束縛点パス導出を担う（詳細は [`template`] の doc）。
-use crate::Node;
+use crate::{classify_tag, HtmlWriter, Node, TagClass};
 
 pub mod template;
 
@@ -376,6 +376,158 @@ fn reject_reserved_attr_owned(
 ) -> Result<(), KeyedListError> {
     if attrs.iter().any(|(k, _)| k.eq_ignore_ascii_case(reserved)) {
         return Err(KeyedListError::ReservedAttr { attr: reserved });
+    }
+    Ok(())
+}
+
+/// [`write_keyed_list`] の 1 項目ぶんの書き込み口。項目は要素ちょうど 1 つでなければならない。
+pub struct KeyedItem<'a> {
+    w: &'a mut HtmlWriter,
+    key: &'a str,
+    index: usize,
+    elements: usize,
+    error: Option<KeyedListError>,
+}
+
+impl KeyedItem<'_> {
+    /// 項目の要素を書く。末尾に `data-key` を付ける。
+    ///
+    /// 呼び出しは 1 回だけ。`attrs` に予約属性（`data-key`・`data-bind-list`、大文字小文字無視）が
+    /// あるとき、または 2 回目以降の呼び出しは何も書かず、`write_keyed_list` が `Err` にする。
+    pub fn element(
+        &mut self,
+        tag: &'static str,
+        attrs: &[(&'static str, &str)],
+        children: impl FnOnce(&mut HtmlWriter),
+    ) {
+        if self.error.is_some() {
+            return;
+        }
+        self.elements += 1;
+        if self.elements > 1 {
+            self.error = Some(KeyedListError::NonElementItem { index: self.index });
+            return;
+        }
+        let reserved = [KEY_ATTR, BIND_LIST_ATTR]
+            .into_iter()
+            .find(|r| attrs.iter().any(|(k, _)| k.eq_ignore_ascii_case(r)));
+        if let Some(attr) = reserved {
+            self.error = Some(KeyedListError::ReservedAttr { attr });
+            return;
+        }
+        self.w
+            .element_ext(tag, attrs, None, Some((KEY_ATTR, self.key)), children);
+    }
+}
+
+/// [`keyed_list`] の writer 版。木を作らず `w` へ直接書く。
+///
+/// 成功時の出力は、同じ内容の [`keyed_list`] を `render` した結果とバイト単位で一致する。
+/// 検証（親の予約属性 → 件数・キー総バイト数の上限 → 項目ごとに空キー・重複キー・
+/// 要素 1 個・子の予約属性）は [`keyed_list`] と同じ順序で行い、同じ [`KeyedListError`] を返す。
+/// 失敗時は `w` を呼び出し前の長さへ戻すため、部分的な HTML は残らない。
+///
+/// `item` は各項目で [`KeyedItem::element`] をちょうど 1 回呼ぶ。
+///
+/// # Examples
+///
+/// ```
+/// use fandhe_frontend_core::keyed::write_keyed_list;
+/// use fandhe_frontend_core::HtmlWriter;
+///
+/// let rows = [("a", "A"), ("b", "B")];
+/// let mut w = HtmlWriter::new();
+/// write_keyed_list(&mut w, "ul", &[], "rows", &rows, |r| r.0, |it, r| {
+///     it.element("li", &[], |w| w.text(r.1));
+/// })
+/// .unwrap();
+/// assert_eq!(
+///     w.finish(),
+///     r#"<ul data-bind-list="rows"><li data-key="a">A</li><li data-key="b">B</li></ul>"#
+/// );
+/// ```
+#[allow(clippy::too_many_arguments)]
+pub fn write_keyed_list<T>(
+    w: &mut HtmlWriter,
+    tag: &'static str,
+    attrs: &[(&'static str, &str)],
+    field: &'static str,
+    items: &[T],
+    key: impl Fn(&T) -> &str,
+    mut item: impl FnMut(&mut KeyedItem<'_>, &T),
+) -> Result<(), KeyedListError> {
+    reject_reserved_attr(attrs, BIND_LIST_ATTR)?;
+    reject_reserved_attr(attrs, KEY_ATTR)?;
+    let total_key_bytes: usize = items.iter().map(|it| key(it).len()).sum();
+    enforce_key_limits(items.len(), total_key_bytes)?;
+
+    let mark = w.mark();
+    let result = write_items(w, tag, attrs, field, items, &key, &mut item);
+    if result.is_err() {
+        w.rollback(mark);
+    }
+    result
+}
+
+fn write_items<T>(
+    w: &mut HtmlWriter,
+    tag: &'static str,
+    attrs: &[(&'static str, &str)],
+    field: &'static str,
+    items: &[T],
+    key: &impl Fn(&T) -> &str,
+    item: &mut impl FnMut(&mut KeyedItem<'_>, &T),
+) -> Result<(), KeyedListError> {
+    let mut result = Ok(());
+    // 親が不正タグ・void のとき `element_ext` は子を呼ばないため、検証だけ捨て先へ書いて行う。
+    let writes_children = classify_tag(tag) == TagClass::Normal;
+    let mut scratch = HtmlWriter::new();
+    let mut run = |w: &mut HtmlWriter| {
+        result = write_item_list(w, items, key, item);
+    };
+    if writes_children {
+        w.element_ext(tag, attrs, None, Some((BIND_LIST_ATTR, field)), run);
+    } else {
+        run(&mut scratch);
+        w.element_ext(tag, attrs, None, Some((BIND_LIST_ATTR, field)), |_| {});
+    }
+    result
+}
+
+fn write_item_list<T>(
+    w: &mut HtmlWriter,
+    items: &[T],
+    key: &impl Fn(&T) -> &str,
+    item: &mut impl FnMut(&mut KeyedItem<'_>, &T),
+) -> Result<(), KeyedListError> {
+    let mut first_index_of: crate::fx_hash::FxStrMap<'_, usize> =
+        crate::fx_hash::FxStrMap::with_capacity(items.len());
+    for (index, it) in items.iter().enumerate() {
+        let k = key(it);
+        if k.is_empty() {
+            return Err(KeyedListError::EmptyKey { index });
+        }
+        if let Some(&first_index) = first_index_of.get(k)? {
+            return Err(KeyedListError::DuplicateKey {
+                first_index,
+                duplicate_index: index,
+            });
+        }
+        first_index_of.insert(k, index)?;
+        let mut slot = KeyedItem {
+            w: &mut *w,
+            key: k,
+            index,
+            elements: 0,
+            error: None,
+        };
+        item(&mut slot, it);
+        if let Some(e) = slot.error {
+            return Err(e);
+        }
+        if slot.elements == 0 {
+            return Err(KeyedListError::NonElementItem { index });
+        }
     }
     Ok(())
 }

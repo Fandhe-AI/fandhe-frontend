@@ -16,7 +16,7 @@
 //! - CSP meta の値も `el` の属性出力を通り、`"` `<` `>` `'` `&` は必ずエスケープされる。
 //! - 文字列でヘッドを差し込む API はなく、`Node` のみ受け付ける。
 
-use fandhe_frontend_core::{el, is_safe_url, render, text, Node};
+use fandhe_frontend_core::{el, estimated_html_len, is_safe_url, text, HtmlWriter, Node};
 
 /// `@view-transition { navigation: auto; }` の固定リテラル（`page_shell` と同値）。
 ///
@@ -126,6 +126,11 @@ impl Document {
         }
     }
 
+    /// 本文なしの builder を作る。本文は [`Document::render_with`] で書く。
+    pub fn shell(title: impl Into<String>) -> Self {
+        Self::new(title, text(""))
+    }
+
     /// CSP を `meta http-equiv="Content-Security-Policy"` として出す（後から呼んだ値で上書き）。
     ///
     /// 値は任意文字列で、`el` の属性出力により既定エスケープされる。型で組まないのは、
@@ -196,6 +201,18 @@ impl Document {
     /// [`Document::head_node`] に渡された `Node::RawHtml`（`raw_html()`）はエスケープされず、
     /// そのまま出力される。信頼できない入力を body・head のどちらでも `raw_html` に渡してはならない。
     pub fn to_node(&self) -> Node {
+        let (head, scripts) = self.head_and_scripts();
+        let mut body_children = vec![self.body.clone()];
+        body_children.extend(scripts);
+        el(
+            "html",
+            vec![("lang", self.lang.as_str())],
+            vec![el("head", vec![], head), el("body", vec![], body_children)],
+        )
+    }
+
+    /// `head` の子と、body 末尾へ出す `script` 要素を組み立てる（本文は含まない）。
+    fn head_and_scripts(&self) -> (Vec<Node>, Vec<Node>) {
         let mut head = vec![
             el("meta", vec![("charset", "utf-8")], vec![]),
             el(
@@ -243,20 +260,19 @@ impl Document {
         }
         head.extend(self.head_nodes.iter().cloned());
 
-        let mut body_children = vec![self.body.clone()];
-        for (kind, src) in self.scripts.iter().filter(|(_, s)| is_safe_url(s)) {
-            let attrs = match kind {
-                ScriptKind::Module => vec![("type", "module"), ("src", src.as_str())],
-                ScriptKind::Classic => vec![("src", src.as_str())],
-            };
-            body_children.push(el("script", attrs, vec![]));
-        }
-
-        el(
-            "html",
-            vec![("lang", self.lang.as_str())],
-            vec![el("head", vec![], head), el("body", vec![], body_children)],
-        )
+        let scripts = self
+            .scripts
+            .iter()
+            .filter(|(_, s)| is_safe_url(s))
+            .map(|(kind, src)| {
+                let attrs = match kind {
+                    ScriptKind::Module => vec![("type", "module"), ("src", src.as_str())],
+                    ScriptKind::Classic => vec![("src", src.as_str())],
+                };
+                el("script", attrs, vec![])
+            })
+            .collect();
+        (head, scripts)
     }
 
     /// DOCTYPE 付きの完全な HTML 文字列を返す。同一入力に対し常に同一出力。
@@ -265,16 +281,62 @@ impl Document {
     /// （`raw_html` はエスケープされない）。前置する `<!DOCTYPE html>\n` は利用者入力を
     /// 含まない固定リテラルで、新たなエスケープ迂回経路ではない。
     pub fn render(&self) -> String {
-        let html = self.to_node();
-        let mut out = String::from("<!DOCTYPE html>\n");
-        out.push_str(&render(&html));
-        out
+        let hint = estimated_html_len(&self.body).saturating_add(HEAD_CAPACITY_HINT);
+        self.write(hint, |w| w.node(&self.body))
+    }
+
+    /// 本文を [`HtmlWriter`] で直接書き、DOCTYPE 付きの完全な HTML 文字列を返す。
+    ///
+    /// `body` は `<body>` の内容を書く。保持している本文ノードは使わない（[`Document::shell`] を想定）。
+    /// 外枠・head・script の出力は [`Document::render`] と同一で、DOCTYPE の前置も含めて出力全体を
+    /// 1 本のバッファへ書く。`capacity_hint` は本文の見積もりバイト数で、初期容量にだけ使い出力には影響しない
+    /// （巨大な値はそのぶんのメモリを先に確保するため、呼び出し側が妥当な値を渡す）。
+    ///
+    /// `hydrate.js` の自動判定（[`crate::page_shell`]）は行わない。束縛点を使う本文では、
+    /// 呼び出し側が [`Document::script_module`] で明示する。
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fandhe_frontend_app::Document;
+    ///
+    /// let html = Document::shell("T").render_with(32, |w| {
+    ///     w.element("p", &[], |w| w.text_display(1));
+    /// });
+    /// assert!(html.ends_with("<body><p>1</p></body></html>"));
+    /// ```
+    pub fn render_with(&self, capacity_hint: usize, body: impl FnOnce(&mut HtmlWriter)) -> String {
+        self.write(capacity_hint.saturating_add(HEAD_CAPACITY_HINT), body)
+    }
+
+    fn write(&self, capacity: usize, body: impl FnOnce(&mut HtmlWriter)) -> String {
+        let (head, scripts) = self.head_and_scripts();
+        let mut w = HtmlWriter::with_capacity(capacity);
+        w.doctype();
+        w.element("html", &[("lang", self.lang.as_str())], |w| {
+            w.element("head", &[], |w| {
+                for n in &head {
+                    w.node(n);
+                }
+            });
+            w.element("body", &[], |w| {
+                body(w);
+                for n in &scripts {
+                    w.node(n);
+                }
+            });
+        });
+        w.finish()
     }
 }
+
+/// 外枠（DOCTYPE・head・script）の出力サイズの目安。初期容量のヒントにだけ使う。
+const HEAD_CAPACITY_HINT: usize = 512;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fandhe_frontend_core::render;
 
     fn body() -> Node {
         el("p", vec![], vec![text("hi")])
@@ -445,5 +507,30 @@ mod tests {
             base(nav()).script_module("/static/hydrate.js").render()
         );
         assert_eq!(crate::page_shell("T", body()), base(body()).render());
+    }
+
+    #[test]
+    fn render_with_matches_node_body_render() {
+        let cfg = |d: Document| {
+            d.content_security_policy("default-src 'self'")
+                .stylesheet("/a.css")
+                .script_module("/m.js")
+                .script("javascript:alert(1)")
+        };
+        let node_body = el(
+            "ul",
+            vec![("class", "<x>")],
+            vec![el("li", vec![], vec![text("<script>1</script>")])],
+        );
+        let via_node = cfg(Document::new("T<&", node_body)).render();
+        let via_writer = cfg(Document::shell("T<&")).render_with(64, |w| {
+            w.element("ul", &[("class", "<x>")], |w| {
+                w.element("li", &[], |w| {
+                    w.text_fmt(format_args!("<script>{}</script>", 1))
+                });
+            });
+        });
+        assert_eq!(via_node, via_writer);
+        assert!(!via_writer.contains("<script>1"));
     }
 }

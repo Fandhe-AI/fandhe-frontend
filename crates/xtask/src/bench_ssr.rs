@@ -25,7 +25,9 @@ use std::fmt;
 use std::hint::black_box;
 use std::time::Instant;
 
-use fandhe_frontend_core::{el, footer, h1, header, p, render, table, tbody, td, text, tr};
+use fandhe_frontend_core::{
+    el, footer, h1, header, p, render, table, tbody, td, text, tr, HtmlWriter,
+};
 
 use crate::check_dep_versions;
 use crate::json::{parse, Json, JsonError};
@@ -61,7 +63,7 @@ const XSS_MARKER: &str = "<script>alert(1)</script>";
 /// 追加/削除/意味変更のいずれか）。インクリメントし忘れると、異なる
 /// ワークロード間の比較が `InvalidBaseline` で拒否されず「同一ワーク
 /// ロードの回帰比較」として誤って report-only 出力されてしまう。
-const WORKLOAD_SCHEMA_VERSION: u32 = 2;
+const WORKLOAD_SCHEMA_VERSION: u32 = 3;
 
 /// 本モジュール専用のエラー型。`cargo metadata` の失敗・baseline JSON の
 /// 不正入力を fail-closed に扱う（security.md A08: 非信頼入力の防御的処理）。
@@ -104,9 +106,17 @@ pub struct Report {
     /// 木構築込み（`page(rows)` + `render`）の系列。Node 勢と並べる主指標。
     pub with_tree_rows1k: Stats,
     pub with_tree_rows10k: Stats,
+    /// core の `HtmlWriter` 要素 API で行データの生成から書き出す系列（行ごとに `String` を割り当てる）。
+    pub writer_rows1k: Stats,
+    pub writer_rows10k: Stats,
+    /// 行ごとの割り当てなし（`text_display` / `text_fmt`）の系列。
+    pub writer_fmt_rows1k: Stats,
+    pub writer_fmt_rows10k: Stats,
     pub html_bytes_1k: usize,
     pub escape_ok: bool,
     pub row_count_ok: bool,
+    /// writer 系列 2 つの出力が `render(&page(rows))` とバイト一致したか。
+    pub writer_identical_ok: bool,
     pub notes: String,
 }
 
@@ -116,7 +126,7 @@ impl Report {
     /// 両方が真のときのみ `true`（fail-closed: どちらか一方でも偽なら偽）。
     #[must_use]
     pub fn self_check_ok(&self) -> bool {
-        self.escape_ok && self.row_count_ok
+        self.escape_ok && self.row_count_ok && self.writer_identical_ok
     }
 
     /// JSON 1 行へ整形する。文字列フィールド（`version`/`notes`）は
@@ -129,17 +139,25 @@ impl Report {
              \"workload_schema_version\":{workload_schema_version},\
              \"rows1k\":{rows1k},\"rows10k\":{rows10k},\
              \"with_tree_rows1k\":{with_tree_rows1k},\"with_tree_rows10k\":{with_tree_rows10k},\
+             \"writer_rows1k\":{writer_rows1k},\"writer_rows10k\":{writer_rows10k},\
+             \"writer_fmt_rows1k\":{writer_fmt_rows1k},\"writer_fmt_rows10k\":{writer_fmt_rows10k},\
              \"html_bytes_1k\":{html_bytes_1k},\
-             \"escape_ok\":{escape_ok},\"row_count_ok\":{row_count_ok},\"notes\":\"{notes}\"}}",
+             \"escape_ok\":{escape_ok},\"row_count_ok\":{row_count_ok},\
+             \"writer_identical_ok\":{writer_identical_ok},\"notes\":\"{notes}\"}}",
             version = json_escape(&self.version),
             workload_schema_version = WORKLOAD_SCHEMA_VERSION,
             rows1k = stats_to_json(&self.rows1k),
             rows10k = stats_to_json(&self.rows10k),
             with_tree_rows1k = stats_to_json(&self.with_tree_rows1k),
             with_tree_rows10k = stats_to_json(&self.with_tree_rows10k),
+            writer_rows1k = stats_to_json(&self.writer_rows1k),
+            writer_rows10k = stats_to_json(&self.writer_rows10k),
+            writer_fmt_rows1k = stats_to_json(&self.writer_fmt_rows1k),
+            writer_fmt_rows10k = stats_to_json(&self.writer_fmt_rows10k),
             html_bytes_1k = self.html_bytes_1k,
             escape_ok = self.escape_ok,
             row_count_ok = self.row_count_ok,
+            writer_identical_ok = self.writer_identical_ok,
             notes = json_escape(&self.notes),
         )
     }
@@ -246,51 +264,129 @@ pub(crate) fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
     }
 }
 
-/// 1 rows 設定の 2 系列（描画のみ・木構築込み）の統計サマリ。
+/// writer 系列の 1 ページ分。`direct_fmt` が真なら行ごとの割り当てなし（`text_display` / `text_fmt`）。
+///
+/// 出力は `render(&page(rows))` と同一。容量ヒントは行数に比例した固定式で渡す。
+pub(crate) fn writer_page(rows: usize, direct_fmt: bool) -> String {
+    let mut w = HtmlWriter::with_capacity(rows.saturating_mul(128).saturating_add(256));
+    w.element("html", &[], |w| {
+        w.element("body", &[], |w| {
+            w.element("header", &[], |w| {
+                w.element("h1", &[], |w| w.text("Benchmark"))
+            });
+            w.element("table", &[("id", "bench-table")], |w| {
+                w.element("tbody", &[], |w| {
+                    for i in 0..rows {
+                        w.element("tr", &[], |w| {
+                            if direct_fmt {
+                                w.element("td", &[], |w| w.text_display(i));
+                                w.element("td", &[], |w| {
+                                    w.text_fmt(format_args!(
+                                        "Row {i} & \"quoted\" 'single' {XSS_MARKER}"
+                                    ));
+                                });
+                            } else {
+                                let num = i.to_string();
+                                let label = format!("Row {i} & \"quoted\" 'single' {XSS_MARKER}");
+                                w.element("td", &[], |w| w.text(&num));
+                                w.element("td", &[], |w| w.text(&label));
+                            }
+                        });
+                    }
+                });
+            });
+            w.element("footer", &[], |w| {
+                w.element("p", &[], |w| w.text(&format!("generated {rows} rows")));
+            });
+        });
+    });
+    w.finish()
+}
+
+/// 1 rows 設定の系列別統計サマリ。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SeriesStats {
     pub(crate) render_only: Stats,
     pub(crate) with_tree: Stats,
+    pub(crate) writer: Stats,
+    pub(crate) writer_fmt: Stats,
 }
 
-/// `rows` 件のワークロードを `warmup` 回のウォームアップの後 `iters` 回計測し、
-/// 2 系列の統計サマリと最終回の HTML（[`verify`] 用。ワークロードは決定的なため
-/// どの回の出力も同一）を返す。
+/// `measure_rows` の結果。`html` は木経由の最終回の出力、`writer_identical` は writer 系列
+/// 2 つの全反復の出力が `html` と一致したか。
+pub(crate) struct RowsMeasurement {
+    pub(crate) series: SeriesStats,
+    pub(crate) html: String,
+    pub(crate) writer_identical: bool,
+}
+
+/// `rows` 件のワークロードを `warmup` 回のウォームアップの後 `iters` 回計測する。
 ///
 /// 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、
-/// 描画のみは `t1..t2`、木構築込みは `t0..t2` とする。木と HTML の drop は `t2` の後
-/// （計測外）に行う。`black_box` を入力（`rows`）・出力（`render` 結果）双方に通し、
-/// 最適化器による LICM・定数畳み込みを防ぐ（`bench_binding_update::measure` と同じ対策）。
-pub(crate) fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (SeriesStats, String) {
+/// 描画のみは `t1..t2`、木構築込みは `t0..t2` とする。同じ反復の中で writer 系列 2 つも
+/// 測り、3 つの経路の実行順は反復ごとに巡回させる（順序・キャッシュ状態の偏りを避け、
+/// 同一ラン内の比を取れるようにする）。出力の drop は計測外。`black_box` を入力・出力双方に通す。
+pub(crate) fn measure_rows(rows: usize, warmup: usize, iters: usize) -> RowsMeasurement {
     for _ in 0..warmup {
         let node = page(black_box(rows));
         black_box(render(&node));
+        black_box(writer_page(black_box(rows), false));
+        black_box(writer_page(black_box(rows), true));
     }
 
     let mut render_only_ms = Vec::with_capacity(iters);
     let mut with_tree_ms = Vec::with_capacity(iters);
+    let mut writer_ms = Vec::with_capacity(iters);
+    let mut writer_fmt_ms = Vec::with_capacity(iters);
     let mut last_html = String::new();
-    for _ in 0..iters {
-        let t0 = Instant::now();
-        let node = page(black_box(rows));
-        let t1 = Instant::now();
-        let html = render(&node);
-        let t2 = Instant::now();
-        render_only_ms.push((t2 - t1).as_secs_f64() * 1000.0);
-        with_tree_ms.push((t2 - t0).as_secs_f64() * 1000.0);
-        // 毎回 black_box へ通し、戻り値が最終回のみ観測されると最適化器に証明されるのを防ぐ。
-        // 前回分の HTML の drop はここ（計測外）で起きる。
-        last_html = black_box(html);
-        drop(black_box(node));
+    let mut identical = true;
+    for iter in 0..iters {
+        let mut tree_html = String::new();
+        let mut writer_html = String::new();
+        let mut writer_fmt_html = String::new();
+        for slot in 0..3 {
+            match (iter + slot) % 3 {
+                0 => {
+                    let t0 = Instant::now();
+                    let node = page(black_box(rows));
+                    let t1 = Instant::now();
+                    let html = render(&node);
+                    let t2 = Instant::now();
+                    render_only_ms.push((t2 - t1).as_secs_f64() * 1000.0);
+                    with_tree_ms.push((t2 - t0).as_secs_f64() * 1000.0);
+                    tree_html = black_box(html);
+                    drop(black_box(node));
+                }
+                1 => {
+                    let t0 = Instant::now();
+                    let html = writer_page(black_box(rows), false);
+                    let t1 = Instant::now();
+                    writer_ms.push((t1 - t0).as_secs_f64() * 1000.0);
+                    writer_html = black_box(html);
+                }
+                _ => {
+                    let t0 = Instant::now();
+                    let html = writer_page(black_box(rows), true);
+                    let t1 = Instant::now();
+                    writer_fmt_ms.push((t1 - t0).as_secs_f64() * 1000.0);
+                    writer_fmt_html = black_box(html);
+                }
+            }
+        }
+        identical &= writer_html == tree_html && writer_fmt_html == tree_html;
+        last_html = tree_html;
     }
 
-    (
-        SeriesStats {
+    RowsMeasurement {
+        series: SeriesStats {
             render_only: stats_from_durations(render_only_ms),
             with_tree: stats_from_durations(with_tree_ms),
+            writer: stats_from_durations(writer_ms),
+            writer_fmt: stats_from_durations(writer_fmt_ms),
         },
-        last_html,
-    )
+        html: last_html,
+        writer_identical: identical,
+    }
 }
 
 /// 検証結果 `(escape_ok, row_count_ok)` を返す。
@@ -353,8 +449,10 @@ pub fn resolve_core_version() -> Result<String, BenchSsrError> {
 /// 解決した値を渡す（本関数自体は cargo プロセスを起動しない）。
 #[must_use]
 pub fn run(version: String) -> Report {
-    let (series_1k, html_1k) = measure_rows(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS);
-    let (series_10k, _html_10k) = measure_rows(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS);
+    let m1k = measure_rows(ROWS_1K, ROWS_1K_WARMUP, ROWS_1K_ITERS);
+    let m10k = measure_rows(ROWS_10K, ROWS_10K_WARMUP, ROWS_10K_ITERS);
+    let (series_1k, html_1k) = (m1k.series, m1k.html);
+    let series_10k = m10k.series;
 
     let (escape_ok, row_count_ok) = verify(&html_1k, ROWS_1K);
 
@@ -364,9 +462,14 @@ pub fn run(version: String) -> Report {
         rows10k: series_10k.render_only,
         with_tree_rows1k: series_1k.with_tree,
         with_tree_rows10k: series_10k.with_tree,
+        writer_rows1k: series_1k.writer,
+        writer_rows10k: series_10k.writer,
+        writer_fmt_rows1k: series_1k.writer_fmt,
+        writer_fmt_rows10k: series_10k.writer_fmt,
         html_bytes_1k: html_1k.len(),
         escape_ok,
         row_count_ok,
+        writer_identical_ok: m1k.writer_identical && m10k.writer_identical,
         notes: format!(
             "profile={}",
             if cfg!(debug_assertions) {
@@ -547,6 +650,14 @@ fn lookup_metric(root: &Json, dotted_path: &str) -> Result<f64, BenchSsrError> {
 mod tests {
     use super::*;
 
+    const ST: Stats = Stats {
+        iters: 1,
+        mean_ms: 1.0,
+        p50_ms: 1.0,
+        p95_ms: 1.0,
+        min_ms: 1.0,
+    };
+
     #[test]
     fn percentile_matches_known_vectors() {
         // n=5, 0-indexed: [10,20,30,40,50]
@@ -683,9 +794,14 @@ mod tests {
                 p95_ms: 30.0,
                 min_ms: 20.0,
             },
+            writer_rows1k: ST,
+            writer_rows10k: ST,
+            writer_fmt_rows1k: ST,
+            writer_fmt_rows10k: ST,
             html_bytes_1k: 123_456,
             escape_ok: true,
             row_count_ok: true,
+            writer_identical_ok: true,
             notes: "profile=debug".to_string(),
         };
         let line = report.to_json_line();
@@ -768,9 +884,14 @@ mod tests {
                 p95_ms: 300.0,
                 min_ms: 160.0,
             },
+            writer_rows1k: ST,
+            writer_rows10k: ST,
+            writer_fmt_rows1k: ST,
+            writer_fmt_rows10k: ST,
             html_bytes_1k: 1000,
             escape_ok: true,
             row_count_ok: true,
+            writer_identical_ok: true,
             notes: "profile=release".to_string(),
         }
     }
@@ -822,7 +943,11 @@ mod tests {
 
     #[test]
     fn measure_rows_reports_both_series_with_same_iters() {
-        let (series, html) = measure_rows(5, 0, 3);
+        let m = measure_rows(5, 0, 3);
+        let (series, html) = (m.series, m.html);
+        assert!(m.writer_identical);
+        assert_eq!(series.writer.iters, 3);
+        assert_eq!(series.writer_fmt.iters, 3);
         assert_eq!(series.render_only.iters, 3);
         assert_eq!(series.with_tree.iters, 3);
         // 同一反復内で t2-t0 >= t2-t1 のため、合計は木構築込みが描画のみ以上になる。
@@ -974,6 +1099,10 @@ mod tests {
 
         report.escape_ok = false;
         report.row_count_ok = false;
+        assert!(!report.self_check_ok());
+
+        let mut report = sample_report();
+        report.writer_identical_ok = false;
         assert!(!report.self_check_ok());
     }
 }
