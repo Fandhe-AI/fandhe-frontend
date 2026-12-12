@@ -1,7 +1,7 @@
 [package]
 name = "fandhe-frontend-core"
 # イシュー #3976: SeoHead に og:image:width / og:image:height のビルダー（image_size）を追加した（追加のみ・公開 API 互換、patch バンプ 0.4.5 から 0.4.6）。
-version = "0.4.6"
+version = "0.4.7"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
