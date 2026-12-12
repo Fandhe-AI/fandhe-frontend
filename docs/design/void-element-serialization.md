@@ -63,9 +63,10 @@ void 要素（HTML では終了タグを持たない要素）も `<br></br>` / `
 
 ## 3. 実装箇所
 
-- `crates/core/src/writer.rs`: `write_node` に `classify_tag(tag)` の分類を
-  追加し、void 要素は start tag 出力後に即座 return（children ループ・終了タグ
-  出力をスキップ）。`TagClass` 列挙・`classify_tag` を追加
+- `crates/core/src/writer.rs`: `HtmlWriter::node` が `classify_tag(tag)` の
+  分類に従い、void 要素は start tag 出力後に即座 return（children ループ・
+  終了タグ出力をスキップ）
+- `crates/core/src/lib.rs`: `TagClass` 列挙・`classify_tag` を追加
 - `crates/core/src/tags.rs`: `input`/`img`/`br`/`hr` ショートカットの rustdoc
   を更新。テストを新仕様の期待値へ書き換え
 - `crates/headless-ui/` / `crates/pre-styled-ui/`: 終了タグ付き void 出力を

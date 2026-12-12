@@ -457,8 +457,8 @@ TASK-9.1c・#97 のスコープ、本節は観点の列挙のみ）。
   TASK-9.1b は本 Issue の解決状況（4.4 節の一次設計 vs. フォールバック案の
   いずれを採るか）に応じて着手内容を決めること。
 - **graceful shutdown・TLS・圧縮（gzip/br）・キャッシュヘッダ（`ETag`/
-  `Cache-Control`）**: v1 対象外。**【追記】** `Cache-Control` のみイシュー #4207 で
-  実装済み（`docs/guides/dist-server-asset-caching.md`）。
+  `Cache-Control`）**: v1 対象外。**【追記】** `Cache-Control` はイシュー #4207、
+  `ETag` と 304 応答はイシュー #4208 で実装済み（`docs/guides/dist-server-asset-caching.md`）。
 - **`/search` ルート（REQ-7 が示す 3 ルート目）**: 対応する `fandhe-frontend-app` 公開関数が
   現行 API に存在しないため、5 節の設計は `/`・`/items/:id` の 2 ルートのみを
   前提とする。`/search` 追加要否は 9.1b 以降で `fandhe-frontend-app` 側の対応関数の有無を

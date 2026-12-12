@@ -480,7 +480,7 @@ fn ssr_response_body_escapes_attribute_payloads() {
         // 陰性チェック（原文が属性値としてそのまま出現しない）だけでは、
         // `render()` が属性自体を丸ごと欠落させる・誤った形でエスケープする
         // といった回帰を素通りさせてしまう（vacuous pass）。属性シリアライズ
-        // （`core/src/lib.rs` の `HtmlWriter`: ` {属性名}="{escape_html(値)}"`）が
+        // （`core/src/writer.rs` の `HtmlWriter`: ` {属性名}="{escape_html(値)}"`）が
         // 期待どおりの完全エスケープ済み文字列を生成していることを陽性側でも固定する。
         let expected_attr = format!("=\"{}\"", escape_html(payload));
         assert!(
