@@ -767,25 +767,23 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    ため、URL スキーム・イベントハンドラ・`srcset` の検証・除去は
     ///    不変条件のまま継承される）。プロトタイプ自身を `items[0]` の
     ///    成果物として使う（clone 1 回を節約）。
-    /// 2. `items[1..]` は `Node::clone_node_with_deep(true)`（DOM 標準の
-    ///    ノード複製、`innerHTML` は経由しない）1 回のみで複製し、ルート
-    ///    要素の [`KEY_ATTR`]（`data-key`）をそのアイテム自身のキーへ
-    ///    上書きしたうえで、`template.text_paths()`（core
-    ///    `fandhe_frontend_core::keyed::template`）が示す束縛点へ
-    ///    `fandhe_frontend_core::keyed::template::text_values` が返す
-    ///    テキスト値を [`web_sys::CharacterData::set_data`] で書き込む
-    ///    （`innerHTML`/`insertAdjacentHTML` は一切使わない、モジュール
-    ///    冒頭 doc 不変条件 1・2 の継承）。
+    /// 2. 束縛点（`template.text_paths()`）のハンドルをプロトタイプ上で
+    ///    1 回だけ解決する（`resolve_child_path` + `dyn_into::<CharacterData>`）。
+    /// 3. `items[1..]` は行ごとに、プロトタイプの束縛点へ
+    ///    `fandhe_frontend_core::keyed::template::text_values` の値を
+    ///    `set_data`、ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
+    ///    `set_attribute` で書いてから `Node::clone_node_with_deep(true)` で
+    ///    複製する。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
+    ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
+    ///    不変条件 1・2 の継承）。
     ///
     /// # fail-safe（全ノードが detached のまま破棄可能）
     ///
-    /// プロトタイプ構築失敗・複製失敗・束縛点パスが期待どおり `Text`
-    /// ノードへ解決できない（[`resolve_bind_path`] が `None`）のいずれか
-    /// が起きた時点で `None` を返す。ここまで構築した全ノードはいずれも
-    /// `list_element` へ未接続（detached）のままであり、実 DOM への副作用
-    /// はゼロ（呼び出し元 [`crate::keyed_apply::apply_ops_with_items`] は
-    /// `None` を受けて区間全体を [`Self::create_item`] による個別生成へ
-    /// フォールバックする）。
+    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・値/属性
+    /// の書き込み失敗・複製失敗のいずれかで `None` を返す。構築した全ノード
+    /// は `list_element` へ未接続のため実 DOM への副作用はなく、呼び出し元
+    /// [`crate::keyed_apply::apply_ops_with_items`] は区間全体を
+    /// [`Self::create_item`] による個別生成へフォールバックする。
     ///
     /// # 名前空間の継承
     ///
