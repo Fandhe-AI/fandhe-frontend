@@ -20,6 +20,7 @@ for e in sailfish maud askama hypertext; do
 done
 bash bench/csr/fandhe/build.sh
 bash bench/csr/fandhe-thin/build.sh
+bash bench/csr/leptos/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs
 node bench/payload/measure.mjs

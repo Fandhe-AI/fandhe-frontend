@@ -31,7 +31,7 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | Vue | ✔ vue/server-renderer | ✔（render 関数、SFC 不使用） | ✔ | |
 | Svelte | ✔ svelte/server | ✔（svelte/compiler → esbuild） | ✔ | |
 | Lit | ✔ @lit-labs/ssr | ✔ lit-html + repeat | ✔ | |
-| leptos | ✔（`ssr-rust/`、`to_html`） | —（対象外） | — | Rust 製。SSR のみ。隔離 workspace で root の依存グラフへ入れない。版は `ssr-rust/Cargo.lock` |
+| leptos | ✔（`ssr-rust/`、`to_html`） | —（実行時間は対象外。同一 UI の検証のみ `run_csr.mjs --framework leptos`） | ✔（`csr/leptos/`、wasm + glue） | Rust 製。SSR は `ssr-rust/`、payload は `csr/leptos/`（#4230）。いずれも隔離 workspace で root の依存グラフへ入れない。版は各 `Cargo.lock` |
 | dioxus | ✔（`ssr-rust/`、`dioxus-ssr::render`） | —（対象外） | — | 同上。rsx に `html` 要素がなく `body` を根にする（§8.3） |
 | Solid | ✔ solid-js/web renderToString | —（対象外） | — | CSR は JSX 変換（babel-preset-solid）必須のため対象外。idiomatic でない hyperscript 実装で比較するのは公平でないという判断。再評価トリガー: esbuild 系で Solid 変換が公式サポートされたとき |
 | sailfish | ✔（`ssr-rust/`） | — | — | Rust テンプレートエンジン。版の正は `ssr-rust/Cargo.lock` |
@@ -39,7 +39,7 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | askama | ✔（`ssr-rust/`） | — | — | 同上 |
 | hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 9 種（CSR 7 種 + leptos + fandhe-thin）。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -165,10 +165,11 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   stderr へ列挙して終了コード 1 にする。`--framework <name>` を明示した
   ときだけ、その 1 件のみの部分実行・成功を許可する（PR #1370 codex
   再レビュー指摘 P1 x2 の是正）
+  payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
 ### 2.3 payload（`payload/measure.mjs`）
 
-`csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の raw / gzip
+`csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
 （zlib level 9）バイト数。index.html は全フレームワーク共通骨格（起動
 コードを持たないマークアップのみ）のため対象外。fandhe の起動コード
 （wasm 初期化 + `window.__bench` 束縛）は inline `<script>` ではなく独立
@@ -185,9 +186,9 @@ DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時�
 `CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
 入れない。`run_csr.mjs`（検証のみ）と `payload/measure.mjs` は `--framework fandhe-thin` の
 明示指定のときだけ受理する。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
-結果は `docs/reports/perf-baseline-2026-12.md` §3.7.1。
+結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
 
-**fandhe の wasm-opt 契約（fail-closed）**: fandhe の .wasm は
+**fandhe・leptos の wasm-opt 契約（fail-closed。以下は fandhe の記述。leptos も `csr/leptos/build.sh` と `meta.json` の検証が同じ契約に従う）**: fandhe の .wasm は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
 production 相当ビルドを正とする。他フレームワークの minify 済み bundle と
 同一条件で比較するため、build.sh は wasm-opt を**必須**とし、バージョンを
@@ -243,7 +244,9 @@ bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs                            # 7 種の JSON
 
-# 3) payload
+# 3) payload（既定は CSR 7 種 + leptos + fandhe-thin の 9 種。leptos・fandhe-thin は先に build.sh が要る）
+bash bench/csr/leptos/build.sh
+bash bench/csr/fandhe-thin/build.sh
 node bench/payload/measure.mjs
 
 # 4) 境界呼び出し数・割り当て数（診断用、§10）
@@ -312,6 +315,14 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   fail-closed であり、`BENCH_SKIP_WASM_OPT=1` で意図的に未最適化ビルドを
   計測した結果（`wasm_opt: "skipped"` 付き）は最適化済みビルドの結果と
   同じ表へ混ぜない
+- leptos の payload（`csr/leptos/`、#4230）は fandhe と同条件の `--release`
+  （`opt-level="s"`・`lto`・`codegen-units=1`・`panic="abort"`・`strip="debuginfo"`）+
+  wasm-opt `-Os`（pin）+ glue/bootstrap JS の esbuild minify で作る。leptos が
+  推奨する `opt-level="z"` は採らない（採ると leptos の値は小さくなり得る）。
+  アプリは `csr` feature のみ（`default-features = false`）でハイドレーションを
+  持たない CSR 専用構成であり、各 export は leptos のエフェクト反映
+  （`leptos::task::tick()`）を待ってから解決する。値は payload のみ報告し、
+  leptos の CSR 実行時間は報告しない
 - 各アプリは「そのフレームワークで普通に書いた場合」の実装とし、
   フレームワーク固有の高度な最適化 API（手動 memo 化の作り込み等）は
   使わない。fandhe は keyed_list + `apply_keyed_list_with_previous`

@@ -20,7 +20,7 @@
 | 5 | CSR create（total） | 8.0 ms | 自前ハーネス 7 種で最も遅い |
 | 6 | CSR update（total） | 3.1 ms | vanilla（7.0 ms）を除き最も遅い |
 | 7 | CSR clear（total） | 0.9 ms | react と同値。vanilla 0.5 ms が最速（lit は異常値で参考扱い） |
-| 8 | payload | 44,524 B（gzip、wasm 41,519 B を含む） | JS の preact 5,022 B の約 8.9 倍。Rust/WASM 勢との比較は未計測（JFB を省いたため） |
+| 8 | payload | 44,524 B（gzip、wasm 41,519 B を含む） | JS の preact 5,022 B の約 8.9 倍。Rust/WASM 勢のうち leptos の同一 CSR アプリとは §3.7.1 で比べた（leptos より大きい）。それ以外の Rust/WASM 勢は未計測（JFB を省いたため） |
 
 ## 2. 計測環境と手順
 
@@ -224,7 +224,20 @@ fandhe の割り当て数（wasm 側の global allocator の計数。JS の GC �
 | **fandhe** | 107,071 | **44,524** | wasm 98,705 raw / 41,519 gzip、`fandhe_bench.js` 7,945 / 2,801、`bootstrap.js` 421 / 204 |
 | react | 195,009 | 60,773 | |
 
-### 3.7.1 wasm-thin 構成（#4231）
+#### 3.7.1 leptos との同一手順比較（#4230）
+
+`bench/csr/leptos/` の leptos CSR アプリ（同じ create・update・clear の行 UI。`run_csr.mjs --framework leptos` で `rows_ok`・`escape_ok` とも true）を、fandhe と同じ手順（`measure.mjs`、zlib level 9）で測った。ビルド条件は両者で同一である（`opt-level="s"`・`lto`・`codegen-units=1`・`panic="abort"`・`strip="debuginfo"`、wasm-opt 116 `-Os`、glue と bootstrap は esbuild minify）。leptos は推奨の `opt-level="z"` ではない。ハイドレーションなしの `csr` feature のみである。
+
+| framework | raw (B) | gzip (B) | 内訳（raw / gzip） |
+|-----------|---------|----------|--------------------|
+| leptos 0.8.23 | 105,963 | **41,111** | wasm 94,297 / 37,064、`leptos_bench.js` 11,225 / 3,834、`bootstrap.js` 441 / 213 |
+| fandhe 0.6.7 | 106,503 | **44,379** | wasm 98,137 / 41,374、`fandhe_bench.js` 7,945 / 2,801、`bootstrap.js` 421 / 204 |
+
+- fandhe は上の表の 44,524 B を再現しなかった。同じランの値（44,379 B）を並べている。差は wasm だけ（41,519 → 41,374 B、JS は一致）で、ツールチェーンの違いによる。今回の環境は rustc 1.100.1、wasm-bindgen CLI 0.2.127、wasm-opt 116、macOS、コミット `01f9a40d`（計測コミット `8708ec3c` とは異なる）。Mac mini での再確認は要対応とする
+- leptos の gzip は fandhe より 3,268 B（約 7%）小さい。wasm では leptos が小さく、glue JS では fandhe が小さい。この結果は fandhe に不利な方向である
+- 生データは `assets/perf-baseline-2026-12/payload-leptos-4230.jsonl`。CSR の実行時間は報告しない
+
+#### 3.7.2 wasm-thin 構成（#4231）
 
 `fandhe-frontend-wasm-thin` 0.2.9 を使う最小アプリ（`bench/csr/fandhe-thin/`）を、上の fandhe（wasm-client 版）と同じワークロードでビルドし、payload だけを測った。ADR-1 指標 8 の「thin 級なら 2 倍の削減は可能【推測】」を確かめる基準値である。実行時間は報告しない。生データは `assets/perf-baseline-2026-12/payload-wasm-thin-4231.jsonl`。
 
@@ -319,7 +332,7 @@ CSR の時間は 0.1 ms 刻みである。clear の 0.5〜0.9 ms や update_op �
 
 ### 4.6 その他
 
-- Rust 勢のうち、CSR 側の leptos・dioxus・sycamore は未計測。JS 最速勢の ivi・blockdom・Vue Vapor・Inferno・Marko は JFB を省いたため未計測である（ADR-1 §3.1）
+- Rust 勢のうち、CSR 側の dioxus・sycamore は未計測（leptos は payload のみ §3.7.1。CSR 実行時間は未計測）。JS 最速勢の ivi・blockdom・Vue Vapor・Inferno・Marko は JFB を省いたため未計測である（ADR-1 §3.1）
 - 境界カウンタは呼び出し回数であり、時間ではない。呼び出し 1 回あたりのコストは種類で異なる（§6.1）
 
 ## 5. 過去の値との関係
