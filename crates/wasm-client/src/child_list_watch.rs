@@ -8,46 +8,56 @@
 //! 自前の更新はレコードを残さず、全行照合を省ける。
 //!
 //! 作成・`observe` が失敗したら `None`（呼び出し側は監視なしの照合経路へ戻る）。
+//! コールバックは `Array.prototype.fill` を長さ 1 の sink に束縛した関数で、配送のたびに
+//! sink を直近 1 バッチで上書きする（`Closure` を使わず glue の増加を避ける。保持は常に
+//! 1 バッチで、適用の間に外部変更が続いても増えない）。options は定数 JSON から作る。
 //! drop で `disconnect` する（キューも空になる）。
 
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
+use web_sys::js_sys::{Array, Function, Reflect, JSON};
 use web_sys::{Element, MutationObserver, MutationObserverInit};
 
-use std::cell::Cell;
-use std::rc::Rc;
+/// 直下の `childList` のみ。
+const CHILDREN_INIT: &str = r#"{"childList":true}"#;
+/// `data-key` 属性の変更（`subtree`）のみ。`attributeFilter` を指定すると `attributes` は
+/// 暗黙に有効になる。`data-key` は `KEY_ATTR`（テストで一致を固定）。
+const KEYS_INIT: &str = r#"{"subtree":true,"attributeFilter":["data-key"]}"#;
+
+/// 定数 JSON から `observe` の options を作る。
+fn parse_init(json: &str) -> Option<MutationObserverInit> {
+    JSON::parse(json).ok().map(JsCast::unchecked_into)
+}
 
 /// `list_element` の直下の並びと各子の `data-key` の変更を記録する監視。
 pub(crate) struct ChildListWatch {
     children: MutationObserver,
     keys: MutationObserver,
-    /// コールバックがレコードを配送したとき立つ。配送済みのレコードは
-    /// `takeRecords` から消えるため、両方を見ないと検知が漏れる。
-    delivered: Rc<Cell<bool>>,
-    _callback: Closure<dyn FnMut()>,
+    /// 長さ 1。未配送は `null`、配送後は直近のレコード配列（`fill` を束縛した関数が上書き）。
+    /// 配送済みのレコードは `takeRecords` から消えるため、両方を見ないと検知が漏れる。
+    delivered: Array,
 }
 
 impl ChildListWatch {
     /// `list_element` の監視を始める。失敗したら `None`（fail-closed）。
     pub(crate) fn new(list_element: &Element) -> Option<Self> {
-        let delivered = Rc::new(Cell::new(false));
-        let flag = Rc::clone(&delivered);
-        let callback = Closure::<dyn FnMut()>::new(move || flag.set(true));
-        let function = callback.as_ref().unchecked_ref();
-        let children = MutationObserver::new(function).ok()?;
-        let keys = MutationObserver::new(function).ok()?;
+        let delivered = Array::of1(&JsValue::NULL);
+        // 配送は `fill(records, observer)` になり、`observer` は start へ渡る。オブジェクトの
+        // `ToNumber` は NaN で start は 0 になるため、長さ 1 の全体を `records` で上書きする。
+        let fill = Reflect::get(&delivered, &JsValue::from_str("fill"))
+            .ok()?
+            .dyn_into::<Function>()
+            .ok()?;
+        let function = fill.bind0(&delivered);
+        let children = MutationObserver::new(&function).ok()?;
+        let keys = MutationObserver::new(&function).ok()?;
 
-        let init = MutationObserverInit::new();
-        init.set_child_list(true);
-        children.observe_with_options(list_element, &init).ok()?;
+        let children_init = parse_init(CHILDREN_INIT)?;
+        let keys_init = parse_init(KEYS_INIT)?;
+        children
+            .observe_with_options(list_element, &children_init)
+            .ok()?;
 
-        let init = MutationObserverInit::new();
-        init.set_attributes(true);
-        init.set_subtree(true);
-        let filter: Box<[JsValue]> =
-            Box::new([JsValue::from_str(fandhe_frontend_core::keyed::KEY_ATTR)]);
-        init.set_attribute_filter(&JsValue::from(filter));
-        if keys.observe_with_options(list_element, &init).is_err() {
+        if keys.observe_with_options(list_element, &keys_init).is_err() {
             // `Self` 未構築で Drop が走らないため、先に始めた監視を自分で止める。
             children.disconnect();
             return None;
@@ -57,14 +67,14 @@ impl ChildListWatch {
             children,
             keys,
             delivered,
-            _callback: callback,
         })
     }
 
     /// 前回の呼び出し以降に変更があったかを返し、記録を空にする。
     /// 自前の書き込みも含む。両方のキューを必ず空にする。
     pub(crate) fn take_changed(&self) -> bool {
-        let delivered = self.delivered.replace(false);
+        let delivered = !self.delivered.get(0).is_null();
+        self.delivered.fill(&JsValue::NULL, 0, 1);
         let in_children = self.children.take_records().length() > 0;
         let in_keys = self.keys.take_records().length() > 0;
         delivered || in_children || in_keys
@@ -75,5 +85,16 @@ impl Drop for ChildListWatch {
     fn drop(&mut self) {
         self.children.disconnect();
         self.keys.disconnect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_init_names_the_key_attribute() {
+        let expected = format!(r#"["{}"]"#, fandhe_frontend_core::keyed::KEY_ATTR);
+        assert!(KEYS_INIT.contains(&expected));
     }
 }
