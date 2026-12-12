@@ -36,9 +36,12 @@ function startServer(bin, mode) {
     let buf = "";
     child.stderr.on("data", (d) => {
       buf += d;
-      const m = buf.match(/listening on (127\.0\.0\.1:\d+)/);
+      // チャンク分割で行の途中を判定しないよう、行末まで揃ってからアドレスを見る。
+      const line = buf.match(/listening on ([^\n]+)\n/);
+      if (!line) return;
+      const m = line[1].match(/^(127\.0\.0\.1:\d+)\s*$/);
       if (m) resolve({ child, origin: `http://${m[1]}` });
-      else if (/listening on/.test(buf)) { child.kill(); reject(new Error("non-loopback bind")); }
+      else { child.kill(); reject(new Error("non-loopback bind")); }
     });
     child.on("exit", () => reject(new Error("server exited")));
   });
@@ -52,14 +55,22 @@ const INIT = `
 `;
 
 const ITER_TIMEOUT_MS = 30000;
-function iteration(browser, origin, scenario) {
+// ctx はここで所有し、成功・失敗・タイムアウトのいずれでも finally で閉じる（閉じると残った body は reject する）。
+async function iteration(browser, origin, scenario) {
+  const ctx = await browser.newContext();
   let timer;
   const limit = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("iteration timeout")), ITER_TIMEOUT_MS); });
-  return Promise.race([iterationBody(browser, origin, scenario), limit]).finally(() => clearTimeout(timer));
+  const body = iterationBody(ctx, origin, scenario);
+  body.catch(() => {});
+  try {
+    return await Promise.race([body, limit]);
+  } finally {
+    clearTimeout(timer);
+    await ctx.close().catch(() => {});
+  }
 }
 
-async function iterationBody(browser, origin, scenario) {
-  const ctx = await browser.newContext();
+async function iterationBody(ctx, origin, scenario) {
   ctx.setDefaultTimeout(10000);
   await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
@@ -90,7 +101,6 @@ async function iterationBody(browser, origin, scenario) {
     persisted: window.__persisted.at(-1) === true,
     reasons: performance.getEntriesByType("navigation")[0]?.notRestoredReasons ?? null,
   })).catch(() => ({ persisted: false, reasons: "evaluate-failed" }));
-  await ctx.close();
   return {
     transition_ms: transition, prerender_hit: nav.activationStart > 0,
     prefetch_hit: nav.deliveryType === "navigational-prefetch", hit,
