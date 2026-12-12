@@ -1189,11 +1189,26 @@ fn showcase_css_cache() -> &'static Option<String> {
 /// （例: `/themes/image/`）が長い方の scope（`image-cropper`）の変数を
 /// 誤って列挙してしまう。
 fn collect_css_vars_for_scope(scope: &str) -> Vec<CssVarRow> {
-    let Some(css) = showcase_css_cache().as_deref() else {
-        return Vec::new();
-    };
+    css_var_index()
+        .and_then(|index| index.get(scope))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// 集約 CSS から scope 別の CSS 変数表をプロセス内で一度だけ導出する。
+/// CSS を組み立てられなかった場合は `None`（表を省略する fail-closed）。
+fn css_var_index() -> Option<&'static BTreeMap<String, Vec<CssVarRow>>> {
+    static INDEX: OnceLock<Option<BTreeMap<String, Vec<CssVarRow>>>> = OnceLock::new();
+    INDEX
+        .get_or_init(|| showcase_css_cache().as_deref().map(build_css_var_index))
+        .as_ref()
+}
+
+/// `css` を 1 パス走査し、所有 scope（最長一致）ごとに変数名昇順の行を作る。
+/// 同名変数は最初に出現した既定値を採用する。
+fn build_css_var_index(css: &str) -> BTreeMap<String, Vec<CssVarRow>> {
     let scopes = known_data_scopes(css);
-    let mut found: BTreeMap<String, String> = BTreeMap::new();
+    let mut found: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
     let mut search_from = 0usize;
     while let Some(rel) = css[search_from..].find("var(") {
         let var_start = search_from + rel + "var(".len();
@@ -1201,22 +1216,32 @@ fn collect_css_vars_for_scope(scope: &str) -> Vec<CssVarRow> {
         let name_end = rest.find([',', ')']).unwrap_or(rest.len());
         let name = rest[..name_end].trim();
         if let Some(after_name) = rest.as_bytes().get(name_end) {
-            if owning_data_scope(name, &scopes) == Some(scope) {
+            if let Some(owner) = owning_data_scope(name, &scopes) {
                 let default = if *after_name == b',' {
                     extract_balanced_default(&rest[name_end + 1..])
                 } else {
                     String::new()
                 };
-                found.entry(name.to_string()).or_insert(default);
+                found
+                    .entry(owner)
+                    .or_default()
+                    .entry(name.to_string())
+                    .or_insert(default);
             }
         }
-        // 次の探索は現在の変数名末尾より後ろから再開する（無限ループ防止・
-        // ネストした `var(...)` の取りこぼしを防ぐため、`)` までは進めない）。
+        // 次の探索は変数名末尾より後ろから再開する（無限ループ防止・
+        // ネストした `var(...)` の取りこぼし防止のため `)` までは進めない）。
         search_from = var_start + name_end.max(1);
     }
     found
         .into_iter()
-        .map(|(name, default)| CssVarRow { name, default })
+        .map(|(scope, vars)| {
+            let rows = vars
+                .into_iter()
+                .map(|(name, default)| CssVarRow { name, default })
+                .collect();
+            (scope.to_string(), rows)
+        })
         .collect()
 }
 
@@ -1249,12 +1274,13 @@ fn owning_data_scope<'a>(
     name: &str,
     scopes: &'a std::collections::BTreeSet<String>,
 ) -> Option<&'a str> {
+    let rest = name.strip_prefix("--fandhe-")?;
     scopes
         .iter()
         .filter(|scope| {
-            let exact = format!("--fandhe-{scope}");
-            let prefixed = format!("--fandhe-{scope}-");
-            name == exact || name.starts_with(&prefixed)
+            let scope = scope.as_str();
+            rest == scope
+                || (rest.starts_with(scope) && rest.as_bytes().get(scope.len()) == Some(&b'-'))
         })
         .max_by_key(|scope| scope.len())
         .map(String::as_str)
@@ -1479,6 +1505,25 @@ mod tests {
         assert_eq!(rows[0].part, "item-trigger");
         assert_eq!(rows[0].attr, "data-state");
         assert_eq!(rows[0].values, vec!["closed", "open"]);
+    }
+
+    #[test]
+    fn css_var_index_uses_longest_scope_first_default_and_sorted_names() {
+        let css = r#"[data-scope="image"]{} [data-scope="image-cropper"]{}
+            a{x:var(--fandhe-image-z, 1px)} b{x:var(--fandhe-image-a)}
+            c{x:var(--fandhe-image-cropper-k, 2px)} d{x:var(--fandhe-image-z, 9px)}
+            e{x:var(--fandhe-image"#;
+        let index = build_css_var_index(css);
+        let image: Vec<_> = index["image"]
+            .iter()
+            .map(|r| (r.name.as_str(), r.default.as_str()))
+            .collect();
+        assert_eq!(
+            image,
+            vec![("--fandhe-image-a", ""), ("--fandhe-image-z", "1px")]
+        );
+        assert_eq!(index["image-cropper"].len(), 1);
+        assert_eq!(index["image-cropper"][0].name, "--fandhe-image-cropper-k");
     }
 
     #[test]
