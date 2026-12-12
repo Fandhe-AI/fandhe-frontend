@@ -15,7 +15,7 @@
 | `generate_pages_with_writer<F: Fn(&mut HtmlWriter) + Sync>(pages: &[(String, usize, F)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | `generate_pages` の writer 版。`(パス, 容量ヒント, 書き込み関数)` を受け、`<!DOCTYPE html>\n` の後を関数が書く。検証・並列化・fail-closed と生成物は Node 版と同一 | `<path>/index.html` 固定 |
 | `generate_pages(pages: &[(String, Node)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, `Node`) 列を `fandhe_frontend_core::render` 経由で HTML 化して書き出す汎用 SSG API | `<path>/index.html` 固定 |
 | `generate_assets(assets: &[(String, String)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, コンテンツ文字列) 列を無加工で書き出す汎用アセット API | 任意のファイル名（拡張子の有無を問わない） |
-| `SsgError` | 上記 4 API 共通のエラー型 | — |
+| `SsgError` | 上記 5 API 共通のエラー型 | — |
 
 いずれも `std::fs` のみで完結し、外部クレート（`tempfile` 等）に依存し
 ません。戻り値は書き出したファイルの絶対パス一覧です。

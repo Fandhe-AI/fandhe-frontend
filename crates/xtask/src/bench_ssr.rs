@@ -500,29 +500,26 @@ pub fn compare(current: &Report, baseline_json: &str) -> Result<Vec<String>, Ben
 
     validate_baseline_workload(current, &root)?;
 
-    let mut lines = Vec::new();
-    for (metric, current_value) in [
-        ("rows1k.mean_ms", current.rows1k.mean_ms),
-        ("rows1k.p50_ms", current.rows1k.p50_ms),
-        ("rows1k.p95_ms", current.rows1k.p95_ms),
-        ("rows1k.min_ms", current.rows1k.min_ms),
-        ("rows10k.mean_ms", current.rows10k.mean_ms),
-        ("rows10k.p50_ms", current.rows10k.p50_ms),
-        ("rows10k.p95_ms", current.rows10k.p95_ms),
-        ("rows10k.min_ms", current.rows10k.min_ms),
-        ("with_tree_rows1k.mean_ms", current.with_tree_rows1k.mean_ms),
-        ("with_tree_rows1k.p50_ms", current.with_tree_rows1k.p50_ms),
-        ("with_tree_rows1k.p95_ms", current.with_tree_rows1k.p95_ms),
-        ("with_tree_rows1k.min_ms", current.with_tree_rows1k.min_ms),
-        (
-            "with_tree_rows10k.mean_ms",
-            current.with_tree_rows10k.mean_ms,
-        ),
-        ("with_tree_rows10k.p50_ms", current.with_tree_rows10k.p50_ms),
-        ("with_tree_rows10k.p95_ms", current.with_tree_rows10k.p95_ms),
-        ("with_tree_rows10k.min_ms", current.with_tree_rows10k.min_ms),
-        ("html_bytes_1k", current.html_bytes_1k as f64),
+    let mut metrics: Vec<(String, f64)> = Vec::new();
+    for (name, stats) in [
+        ("rows1k", &current.rows1k),
+        ("rows10k", &current.rows10k),
+        ("with_tree_rows1k", &current.with_tree_rows1k),
+        ("with_tree_rows10k", &current.with_tree_rows10k),
+        ("writer_rows1k", &current.writer_rows1k),
+        ("writer_rows10k", &current.writer_rows10k),
+        ("writer_fmt_rows1k", &current.writer_fmt_rows1k),
+        ("writer_fmt_rows10k", &current.writer_fmt_rows10k),
     ] {
+        metrics.push((format!("{name}.mean_ms"), stats.mean_ms));
+        metrics.push((format!("{name}.p50_ms"), stats.p50_ms));
+        metrics.push((format!("{name}.p95_ms"), stats.p95_ms));
+        metrics.push((format!("{name}.min_ms"), stats.min_ms));
+    }
+    metrics.push(("html_bytes_1k".to_string(), current.html_bytes_1k as f64));
+
+    let mut lines = Vec::new();
+    for (metric, current_value) in metrics.iter().map(|(m, v)| (m.as_str(), *v)) {
         let baseline_value = lookup_metric(&root, metric)?;
         let delta_pct = if baseline_value == 0.0 {
             // 0 除算を避ける。基準値が 0 の場合、変化率は定義できないため
@@ -578,6 +575,18 @@ fn validate_baseline_workload(current: &Report, root: &Json) -> Result<(), Bench
         root,
         "with_tree_rows10k.iters",
         current.with_tree_rows10k.iters,
+    )?;
+    lookup_usize_exact(root, "writer_rows1k.iters", current.writer_rows1k.iters)?;
+    lookup_usize_exact(root, "writer_rows10k.iters", current.writer_rows10k.iters)?;
+    lookup_usize_exact(
+        root,
+        "writer_fmt_rows1k.iters",
+        current.writer_fmt_rows1k.iters,
+    )?;
+    lookup_usize_exact(
+        root,
+        "writer_fmt_rows10k.iters",
+        current.writer_fmt_rows10k.iters,
     )?;
     Ok(())
 }
@@ -897,12 +906,12 @@ mod tests {
     }
 
     #[test]
-    fn compare_reports_all_seventeen_metrics_with_delta() {
+    fn compare_reports_all_thirty_three_metrics_with_delta() {
         let current = sample_report();
         let baseline = current.to_json_line();
         let lines =
             compare(&current, &baseline).expect("baseline は自分自身の出力なので成功するはず");
-        assert_eq!(lines.len(), 17);
+        assert_eq!(lines.len(), 33);
         for line in &lines {
             assert!(line.starts_with("bench-ssr-compare: metric="));
             assert!(line.contains("delta_pct=+0.00") || line.contains("delta_pct=-0.00"));
@@ -930,6 +939,25 @@ mod tests {
         baseline_report.with_tree_rows1k.iters = 50;
         let err = compare(&current, &baseline_report.to_json_line())
             .expect_err("with_tree_rows1k.iters 不一致は拒否されるはず");
+        assert!(matches!(err, BenchSsrError::InvalidBaseline(_)));
+    }
+
+    #[test]
+    fn compare_includes_writer_metrics_and_rejects_writer_iters_mismatch() {
+        let current = sample_report();
+        let lines = compare(&current, &current.to_json_line()).expect("成功するはず");
+        for metric in ["writer_rows1k.mean_ms", "writer_fmt_rows10k.min_ms"] {
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l.contains(&format!("metric={metric} "))),
+                "{metric} の行があるはず: {lines:?}"
+            );
+        }
+        let mut baseline_report = sample_report();
+        baseline_report.writer_fmt_rows10k.iters = 50;
+        let err = compare(&current, &baseline_report.to_json_line())
+            .expect_err("writer_fmt_rows10k.iters 不一致は拒否されるはず");
         assert!(matches!(err, BenchSsrError::InvalidBaseline(_)));
     }
 
@@ -997,7 +1025,7 @@ mod tests {
         let baseline = baseline_report.to_json_line();
         let lines =
             compare(&current, &baseline).expect("version のみの不一致は許容され成功するはず");
-        assert_eq!(lines.len(), 17);
+        assert_eq!(lines.len(), 33);
     }
 
     #[test]
