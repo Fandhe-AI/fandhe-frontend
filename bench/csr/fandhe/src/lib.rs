@@ -126,6 +126,9 @@ fn tbody_element() -> Result<web_sys::Element, JsValue> {
 /// バック、ライブ DOM 読み出し基準で自己修復する）へ委ねる。未達成状態を
 /// キャッシュしないことで、diff 基準がライブ DOM の実際の内容と乖離した
 /// まま固定化されるのを防ぐ。
+///
+/// 前回木は複製せず `take()` で取り出して借用で渡し、`Achieved` のときだけ書き戻す
+/// （Runtime は複製するため、この点はハーネスと Runtime で異なる）。
 fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
     let element = tbody_element()?;
     let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
@@ -134,20 +137,16 @@ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
         .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
 
     STATE.with(|cell| {
-        let previous = cell.borrow().previous.clone();
-        let result = match previous {
+        // 借用ガードを文末で捨てるため独立した let にする。
+        let previous = cell.borrow_mut().previous.take();
+        let result = match previous.as_ref() {
             Some(previous_node) => {
-                apply_keyed_list_with_previous(&document, &element, &previous_node, &new_node)
+                apply_keyed_list_with_previous(&document, &element, previous_node, &new_node)
             }
             None => apply_keyed_list(&document, &element, &new_node),
         };
-        match result {
-            KeyedListApplyResult::Achieved { node, .. } => {
-                cell.borrow_mut().previous = Some(node);
-            }
-            KeyedListApplyResult::ResyncRequired { .. } => {
-                cell.borrow_mut().previous = None;
-            }
+        if let KeyedListApplyResult::Achieved { node, .. } = result {
+            cell.borrow_mut().previous = Some(node);
         }
     });
     Ok(())
@@ -180,17 +179,15 @@ pub fn bench_create() -> Result<(), JsValue> {
 /// `Err` を返す。
 #[wasm_bindgen]
 pub fn bench_update() -> Result<(), JsValue> {
-    let rows = STATE.with(|cell| {
-        let mut rows = cell.borrow().rows.clone();
-        for (id, label) in rows.iter_mut() {
+    let new_node = STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        for (id, label) in state.rows.iter_mut() {
             if *id % 10 == 0 {
                 label.push_str(" !!!");
             }
         }
-        cell.borrow_mut().rows = rows.clone();
-        rows
-    });
-    let new_node = build_tbody_node(&rows)?;
+        build_tbody_node(&state.rows)
+    })?;
     apply_and_commit(new_node)
 }
 

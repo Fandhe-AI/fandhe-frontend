@@ -476,11 +476,7 @@ fn response_for(method: &Method, path: &str) -> Response<Full<Bytes>> {
             // （ヘッダインジェクション対策、`security.md`）。
             hyper::header::HeaderValue::from_static(route_response.content_type),
         );
-        // 開発モード（DevFilesystem）の静的アセット応答のみ `cache_control`
-        // が `Some` になる（`routes::RouteResponse::cache_control` の doc・
-        // TASK-10.1b・イシュー #107 参照）。ブラウザキャッシュにより
-        // ディスクの即時反映が体感上無効化されるのを防ぐ。値は
-        // `route_request` 側で固定文言のみを設定する契約のため、ここでも
+        // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
         // リクエスト由来文字列をヘッダへ流し込むことはない。
         if let Some(cache_control) = route_response.cache_control {
             headers.insert(
@@ -608,14 +604,17 @@ mod tests {
     }
 
     #[test]
-    fn page_response_never_sets_cache_control_header() {
-        // ページ応答は開発 / 本番モードによらず `Cache-Control` を付与しない
-        // （`routes::RouteResponse::cache_control` の doc 参照）。
-        let response = response_for(&Method::GET, "/");
-        assert!(response
-            .headers()
-            .get(hyper::header::CACHE_CONTROL)
-            .is_none());
+    fn page_response_revalidates_via_cache_control_header() {
+        for method in [Method::GET, Method::HEAD] {
+            let response = response_for(&method, "/");
+            assert_eq!(
+                response
+                    .headers()
+                    .get(hyper::header::CACHE_CONTROL)
+                    .unwrap(),
+                "no-cache"
+            );
+        }
     }
 
     // 静的アセット応答への `Cache-Control: no-store` 付与はビルド構成
@@ -638,13 +637,25 @@ mod tests {
 
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     #[test]
-    fn static_asset_response_has_no_cache_control_header_in_embedded_mode() {
-        let response = response_for(&Method::GET, "/static/view-transitions.js");
-        assert_eq!(response.status(), 200);
-        assert!(response
-            .headers()
-            .get(hyper::header::CACHE_CONTROL)
-            .is_none());
+    fn embedded_mode_asset_cache_control_headers() {
+        let cache_control = |path: &str| {
+            let response = response_for(&Method::GET, path);
+            assert_eq!(response.status(), 200, "{path}");
+            response
+                .headers()
+                .get(hyper::header::CACHE_CONTROL)
+                .map(|v| v.to_str().unwrap().to_owned())
+        };
+        assert_eq!(
+            cache_control("/static/view-transitions.js").as_deref(),
+            Some("no-cache")
+        );
+        let hashed =
+            fandhe_frontend_dist_server::assets::hashed_url("/static/view-transitions.js").unwrap();
+        assert_eq!(
+            cache_control(hashed).as_deref(),
+            Some("public, max-age=31536000, immutable")
+        );
     }
 
     /// `#[tokio::test]` は `macros` feature を要求するため使わず、`main()` と

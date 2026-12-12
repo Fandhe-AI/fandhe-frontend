@@ -111,6 +111,8 @@ debug ビルドのままファイルシステム読み込み経路を無効化�
   実装は `dev_fs` を一切参照しない別関数であり、release バイナリに開発時
   専用の攻撃面が構造的に持ち込まれないことをコンパイラが保証します。
 
+本番（Embedded）モードのキャッシュ方針とハッシュ付き URL は `docs/guides/dist-server-asset-caching.md` を参照。
+
 ## 関連
 
 - REQ-10（`docs/spec/archive/04-requirements.pre-behavior.md`）

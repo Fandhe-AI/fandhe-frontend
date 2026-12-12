@@ -33,6 +33,10 @@ use std::process::Command;
 #[path = "src/wasm_stage_cache.rs"]
 mod wasm_stage_cache;
 
+// ハッシュ付き URL の生成規則。`lib.rs` のモジュールと同一ソースを共有する。
+#[path = "src/asset_hash.rs"]
+mod asset_hash;
+
 // WASM ビルドステージの有効・無効判定（`FANDHE_FRONTEND_WASM_BUILD`）。
 // `wasm_stage_cache` と同型のパターンでソースレベル共有する
 // （`src/wasm_build_gate.rs` 冒頭コメント参照）。
@@ -143,17 +147,34 @@ fn main() {
     let mut generated = String::new();
     generated.push_str(
         "/// build.rs が `static/`（および有効時は WASM ビルドステージ）から\n\
-         /// 生成した埋め込みテーブル。`(URL パス, ファイル内容)` の組。\n\
-         /// `assets.rs::lookup` からのみ参照される。\n\
-         pub static EMBEDDED_ASSETS: &[(&str, &[u8])] = &[\n",
+         /// 生成した埋め込みテーブル。`(論理 URL パス, ハッシュ付き URL パス, ファイル内容)` の組。\n\
+         /// ハッシュ付き URL は内容の FNV-1a 64bit から決まり、HTML 属性へ安全に差し込めない\n\
+         /// パスでは `None`。`assets.rs` からのみ参照される。\n\
+         pub static EMBEDDED_ASSETS: &[(&str, Option<&str>, &[u8])] = &[\n",
     );
+    let mut seen_urls: std::collections::HashSet<String> =
+        entries.iter().map(|(url, _)| url.clone()).collect();
     for (url_path, abs_path) in &entries {
+        let bytes = fs::read(abs_path).expect("read embedded asset for hashing");
+        let hashed = if asset_hash::is_rewritable_url_path(url_path) {
+            let hashed =
+                asset_hash::hashed_url_path(url_path, wasm_stage_cache::fnv1a_hash(&bytes));
+            // 論理 URL・他アセットのハッシュ付き URL との衝突は配信の取り違えになるため fail-closed。
+            if !seen_urls.insert(hashed.clone()) {
+                panic!("hashed asset URL collides with another embedded asset URL: {hashed}");
+            }
+            Some(hashed)
+        } else {
+            println!(
+                "cargo:warning=asset URL is not eligible for a hashed alias and is served by its logical URL only: {url_path}"
+            );
+            None
+        };
         // `include_bytes!` はこの生成ファイル（OUT_DIR 側）からの相対パス解決に
         // なるため、埋め込み元ファイルは絶対パスで記述する（相対パスのまま
         // 埋め込むと `dist-server/` 基準と `OUT_DIR` 基準がずれてビルドが壊れる）。
         generated.push_str(&format!(
-            "    ({url_path:?}, include_bytes!({abs_path:?}) as &[u8]),\n",
-            url_path = url_path,
+            "    ({url_path:?}, {hashed:?}, include_bytes!({abs_path:?}) as &[u8]),\n",
             abs_path = abs_path.display().to_string(),
         ));
     }
