@@ -8,8 +8,9 @@
 //! 自前の更新はレコードを残さず、全行照合を省ける。
 //!
 //! 作成・`observe` が失敗したら `None`（呼び出し側は監視なしの照合経路へ戻る）。
-//! コールバックは `Array.prototype.push` を sink に束縛した関数で、配送を sink に積むだけ
-//! （`Closure` を使わず glue の増加を避ける）。options は定数 JSON から作る。
+//! コールバックは `Array.prototype.fill` を長さ 1 の sink に束縛した関数で、配送のたびに
+//! sink を直近 1 バッチで上書きする（`Closure` を使わず glue の増加を避ける。保持は常に
+//! 1 バッチで、適用の間に外部変更が続いても増えない）。options は定数 JSON から作る。
 //! drop で `disconnect` する（キューも空になる）。
 
 use wasm_bindgen::{JsCast, JsValue};
@@ -31,19 +32,21 @@ fn parse_init(json: &str) -> Option<MutationObserverInit> {
 pub(crate) struct ChildListWatch {
     children: MutationObserver,
     keys: MutationObserver,
-    /// コールバック（`push` を束縛した関数）が受けた配送を積む。配送済みのレコードは
-    /// `takeRecords` から消えるため、両方を見ないと検知が漏れる。
+    /// 長さ 1。未配送は `null`、配送後は直近のレコード配列（`fill` を束縛した関数が上書き）。
+    /// 配送済みのレコードは `takeRecords` から消えるため、両方を見ないと検知が漏れる。
     delivered: Array,
 }
 
 impl ChildListWatch {
     /// `list_element` の監視を始める。失敗したら `None`（fail-closed）。
     pub(crate) fn new(list_element: &Element) -> Option<Self> {
-        let delivered = Array::new();
-        let push: Function = Reflect::get(&delivered, &JsValue::from_str("push"))
+        let delivered = Array::of1(&JsValue::NULL);
+        // 配送は `fill(records, observer)` になり、`observer` は start へ渡る。オブジェクトの
+        // `ToNumber` は NaN で start は 0 になるため、長さ 1 の全体を `records` で上書きする。
+        let fill: Function = Reflect::get(&delivered, &JsValue::from_str("fill"))
             .ok()?
             .unchecked_into();
-        let function = push.bind0(&delivered);
+        let function = fill.bind0(&delivered);
         let children = MutationObserver::new(&function).ok()?;
         let keys = MutationObserver::new(&function).ok()?;
 
@@ -67,8 +70,8 @@ impl ChildListWatch {
     /// 前回の呼び出し以降に変更があったかを返し、記録を空にする。
     /// 自前の書き込みも含む。両方のキューを必ず空にする。
     pub(crate) fn take_changed(&self) -> bool {
-        let delivered = self.delivered.length() > 0;
-        self.delivered.set_length(0);
+        let delivered = !self.delivered.get(0).is_null();
+        self.delivered.fill(&JsValue::NULL, 0, 1);
         let in_children = self.children.take_records().length() > 0;
         let in_keys = self.keys.take_records().length() > 0;
         delivered || in_children || in_keys

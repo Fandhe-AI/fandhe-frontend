@@ -1415,12 +1415,13 @@ wasm は `apply_keyed_list_core` が正味で約 850 B（opt 前）増えたの�
 |------|------|------------|------|
 | #4283 のまま | 48,071 | — | — |
 | options を定数 JSON の `JSON.parse` 1 回に集約し、`attributes` の指定を省く | 47,764 | −307 | 採用 |
-| `Closure` をやめ、`Array.prototype.push` を束縛した関数を sink に積む | 47,525 | −239 | 採用 |
+| `Closure` をやめ、`Array.prototype.fill` を束縛した関数で長さ 1 の sink を上書きする（当初は `push` の積み上げ、保持が無制限になるためレビューで差し替え） | 47,525 | −239 | 採用 |
 | `#4282` 直後（参考） | 46,492 | — | — |
 
 - options の JSON 化で setter 4 種・`new Object()`・配列受け渡しの import が消える。`attributeFilter` の指定は `attributes` を暗黙に有効にするため `attributes: true` を省いた。JSON 中の `data-key` と `KEY_ATTR` の一致は単体テストで固定した
 - `Closure` の除去で `makeMutClosure`・`FinalizationRegistry`・adapter が glue から消える。bench の構成でこれを引き込んでいたのは `ChildListWatch` だけである
-- 差は合計で −546 B（#4283 の増分 1,579 B のうち 35 %）。検知の網羅性は変えていない（配送済みレコードは sink の長さで、未配送は 2 つの `takeRecords` で見る）
+- sink の保持は常に直近 1 バッチ（`MutationRecord` と、それが参照する追加・削除ノード）に限る。`push` では適用の間の外部変更が続くと配送のたびに積み上がるため、上書きにした。`take_changed` で `null` へ戻す。未適用の間に積む配送の量は MutationObserver 自身のキューと同程度で、1 バッチ分が増えるだけである
+- 差は合計で −546 B（`push` 版の測定値。`fill` へ変えた後の再測定は未実施）（#4283 の増分 1,579 B のうち 35 %）。検知の網羅性は変えていない（配送済みレコードは sink が `null` でないことで、未配送は 2 つの `takeRecords` で見る）
 
 #### 残した増分とその理由
 
@@ -1431,7 +1432,7 @@ wasm は `apply_keyed_list_core` が正味で約 850 B（opt 前）増えたの�
 
 - update の DOM 読み出し（`run_counters.mjs --stages`、alloc-counter 入りビルド）は bulk で 2,513 回。#4283 の値と同じで増えていない
 - wasm-client のブラウザテスト 57 件（#4283 で追加した 4 件を含む）と native テストは通った（Chrome for Testing 159）
-- **未検証**: pin 環境（Mac mini・wasm-opt 116）での payload の絶対値と、PROTOCOL §7 の create / update / clear の時間。コールバックが `Array.prototype.push` の呼び出しに変わっただけで DOM 呼び出しは増えていないが、時間は測っていない
+- **未検証**: pin 環境（Mac mini・wasm-opt 116）での payload の絶対値と、PROTOCOL §7 の create / update / clear の時間。コールバックが `Array.prototype.fill` の呼び出しに変わっただけで DOM 呼び出しは増えていないが、時間は測っていない
 
 ### 12.7 docs-site
 
