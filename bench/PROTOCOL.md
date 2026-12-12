@@ -714,6 +714,43 @@ deterministic, unwrapped, rows_ok, escape_ok, notes}`。各操作は `dom_total`
 §7 に従い 5 ラン以上の中央値・p95 と環境（OS・CPU・rustc・chromium・wasm-bindgen・wasm-opt の版）を
 併記する。ホスト名・ユーザー名・絶対パスは書かない。
 
+### 10.6 工程別の内訳（#4229）
+
+create・clear（update も同じ手順）の境界呼び出しと割り当てを、工程別に数える。診断用で、時間は出さない。
+製品クレート（`crates/*`）は変えない。工程の分割は計測ビルド（feature `alloc-counter`）の
+`csr/fandhe/src/stage_counter.rs` とハーネスだけで行う。
+
+```bash
+BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh
+node bench/csr/build.mjs
+node bench/csr/run_counters.mjs --stages [--framework <name>]   # mode:"csr-counters-stages"、stages_schema_version:2
+node bench/csr/lib/stage-stats.test.mjs                         # 工程の分類・集計の自己テスト
+```
+
+- 出力は 1 フレームワーク 1 行。`create` / `update` / `clear` が `bulk`（一括窓の `summarize`）と
+  `bulk_classes`（DOM 呼び出しの工程分類、`{median, p95, min, max}`）を持つ。fandhe は加えて `stages`
+  （工程名 → `summarize`）を持ち、トップレベルに `stage_sum_matches` を出す。トップレベルの `unwrapped` は §10.2 と同じく包めなかった対象の一覧で、
+  工程合計の一致だけでは見えない計測漏れを確かめるために出す（version 2 で追加。version 1 の出力には無い）。既定（`--stages` なし）の出力は変わらない
+- fandhe の工程は Rust 側が正で、既存入口（`bench_create` 等）と同じ操作・順序・drop 時点を 1 工程ずつ実行する。
+  create は `rows`（行データ生成）→ `tree`（ノード木）→ `store_rows` → `lookup`（tbody 解決）→ `prev_take`
+  （反映済み木を複製せず取り出す）→ `apply`（DOM 適用）→ `commit`（キャッシュ確定）→ `drop_temps`。update と clear は `store_rows` を持たない
+- 不変条件: 全工程のカウンタの合計が、同じ反復の一括窓と DOM（キー別）・割り当て（4 項目）とも完全一致する。
+  不一致なら `stage_sum_matches: false` で終了コード 1 になる。許容値は置かない。工程の引数は割り当てを起こさない整数で渡す
+- `apply` の中の Rust 割り当て（キャッシュ照合・木の組み立て等）は、製品コードを変えずには分割できない
+- DOM 呼び出しは受け手の区分で工程へ割り付ける。`--stages` のときだけ `dom-counters.mjs` が全フレームワーク共通に
+  キーへ `@fragment` / `@connected` / `@detached` を付ける。区分の判定では、包まない `Node.prototype.isConnected` の
+  元の getter だけを読む（包んだ対象ではないので再帰せず、計数にも入らない）。`Attr` は自身が常に非接続のため、
+  `ownerElement` の接続状態で区分する。`textContent` / `innerHTML` の setter は空文字・null の設定だけ `#empty` を足し、
+  `@connected#empty` のみ「一括削除」、`@connected` は通常のテキスト更新（「テキスト書き込み」/「子の組み立て」）にする。分類表の正は `csr/lib/stages.mjs`
+  で、表に無いキーは「未分類」に入れる。受け手区分の無いキーのうち曖昧なもの（`appendChild` 等）も未分類になる
+- 割り付けの対応例: `create_items_from_template` の `cloneNode(true)` は「複製」、`write_template_text_paths` の
+  `firstChild` / `nextSibling`（`@detached`）は「束縛点の走査」、`CharacterData.data:set` は「テキスト書き込み」、
+  `insert_before_batch` の `appendChild@fragment` は「子の組み立て」・`insertBefore@connected` は「挿入」、
+  `clear_children` の `Node.textContent:set@connected#empty` は「一括削除」、`apply_keyed_list_with_previous` の
+  `getAttribute` / `nextElementSibling` / `childNodes` 等（`@connected`）は「差分のための読み出し」
+- 限界は §10.4 を引き継ぐ（wasm-bindgen 内部の import は数えない）。工程名は Rust の固定一覧で、`bench_stage_name` が
+  計測窓の外で返す
+
 ## 11. HTTP 込み SSR（dist-server 経由、#4228）
 
 `bench-ssr` は描画時間だけを測る。1 リクエストに占める描画の割合を知るため、実際の配信経路（hyper + tokio +

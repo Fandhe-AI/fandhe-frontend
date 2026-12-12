@@ -4,7 +4,7 @@
 // 診断用。create/update/clear の 1 操作ごとに DOM API 呼び出し数（種類別）と、fandhe のみ Rust 側の
 // 割り当て数を数えて 1 フレームワーク 1 行の JSON で出力する。時間は出力しない（カウンタ込みの時間は
 // 信頼できないため）。fandhe は BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh が作る
-// dist/fandhe-counters/ を配信する。
+// dist/fandhe-counters/ を配信する。--stages で工程別の内訳も出す（PROTOCOL §10.6）。
 import { chromium } from "playwright-core";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import {
 } from "./lib/harness.mjs";
 import { CATEGORY_BY_KEY, domCountersInitScript } from "./lib/dom-counters.mjs";
 import { summarize } from "./lib/counter-stats.mjs";
+import { summarizeStages } from "./lib/stage-stats.mjs";
 
 const REPS = 5;
 // 配信 root の対応表（固定値のみ。外部入力からパスを組み立てない）。
@@ -60,7 +61,41 @@ async function measureWindow(page, op, hasAlloc) {
   );
 }
 
-async function runFramework(browser, name, chromiumNote) {
+const OPS = ["create", "update", "clear"];
+
+// 1 工程ぶんの計測窓（--stages、PROTOCOL §10.6）。工程名は Rust 側（bench_stage_name）が正。
+async function measureStages(page, opIndex) {
+  return page.evaluate(async (opIndex) => {
+    const c = window.__benchCounters;
+    const mod = await import(new URL("fandhe_bench.js", location.href).href);
+    const names = [];
+    for (let i = 0; ; i += 1) {
+      const n = mod.bench_stage_name(opIndex, i);
+      if (n === "") break;
+      names.push(n);
+    }
+    const stages = {};
+    for (let i = 0; i < names.length; i += 1) {
+      mod.bench_alloc_reset();
+      c.reset();
+      c.enable();
+      mod.bench_stage_run(opIndex, i);
+      c.disable();
+      stages[names[i]] = {
+        dom: c.snapshot().dom,
+        alloc: {
+          allocs: mod.bench_alloc_allocs(),
+          deallocs: mod.bench_alloc_deallocs(),
+          reallocs: mod.bench_alloc_reallocs(),
+          bytes: mod.bench_alloc_bytes(),
+        },
+      };
+    }
+    return stages;
+  }, opIndex);
+}
+
+async function runFramework(browser, name, chromiumNote, withStages) {
   const isFandhe = name === "fandhe";
   const distDir = isFandhe ? frameworkDistDir(COUNTER_DIST.fandhe) : frameworkDistDir(name);
   if (!existsSync(join(distDir, "index.html"))) {
@@ -81,13 +116,53 @@ async function runFramework(browser, name, chromiumNote) {
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
-    await page.addInitScript({ content: domCountersInitScript() });
+    await page.addInitScript({ content: domCountersInitScript({ receiver: withStages }) });
     await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "load" });
     await waitBench(page);
     const { rowsOk, escapeOk } = await validate(page);
     await warmup(page, 5);
 
     const before = { create: "clear", update: "create", clear: "create" };
+    if (withStages) {
+      const stagesOut = {};
+      let unwrapped = [];
+      for (const [opIndex, op] of OPS.entries()) {
+        const reps = [];
+        for (let i = 0; i < REPS; i += 1) {
+          await settleOp(page, before[op]);
+          const bulk = await measureWindow(page, op, isFandhe);
+          unwrapped = bulk.unwrapped;
+          let stages = null;
+          if (isFandhe) {
+            await settleOp(page, before[op]);
+            stages = await measureStages(page, opIndex);
+          }
+          reps.push({ bulk: { dom: bulk.dom, alloc: bulk.alloc }, stages });
+        }
+        if (isFandhe) {
+          stagesOut[op] = summarizeStages(reps, CATEGORY_BY_KEY);
+        } else {
+          const only = summarizeStages(
+            reps.map((r) => ({ bulk: r.bulk, stages: { all: r.bulk } })),
+            CATEGORY_BY_KEY,
+          );
+          stagesOut[op] = { bulk_classes: only.bulk_classes, bulk: only.bulk };
+        }
+      }
+      return {
+        framework: name,
+        version: meta.version,
+        mode: "csr-counters-stages",
+        stages_schema_version: 2,
+        reps: REPS,
+        ...stagesOut,
+        stage_sum_matches: isFandhe ? OPS.every((op) => stagesOut[op].stage_sum_matches) : null,
+        unwrapped,
+        rows_ok: rowsOk,
+        escape_ok: escapeOk,
+        notes: chromiumNote,
+      };
+    }
     const result = {};
     let unwrapped = [];
     for (const op of ["create", "update", "clear"]) {
@@ -126,7 +201,7 @@ async function runFramework(browser, name, chromiumNote) {
 }
 
 async function main() {
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS);
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS, { extraFlags: ["--stages"] });
   if (parsed.error) {
     console.error(`[counters] ${parsed.error}`);
     process.exitCode = 1;
@@ -145,9 +220,9 @@ async function main() {
   try {
     for (const name of targets) {
       try {
-        const r = await runFramework(browser, name, chromiumNote);
+        const r = await runFramework(browser, name, chromiumNote, parsed.flags.has("--stages"));
         console.log(JSON.stringify(r));
-        if (!r.rows_ok || !r.escape_ok) anyFailed = true;
+        if (!r.rows_ok || !r.escape_ok || r.stage_sum_matches === false) anyFailed = true;
       } catch (err) {
         console.error(`[counters] ${name}: FAILED (${err.message ?? err})`);
         anyFailed = true;

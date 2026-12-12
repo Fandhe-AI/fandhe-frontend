@@ -200,7 +200,7 @@ fandhe の update の読み出し 4,508 回の内訳は次のとおり。
 | `NamedNodeMap.item` | 101 |
 | `Document.getElementById`、`Element.firstElementChild:get` | 各 1 |
 
-write は `CharacterData.data:set` の 100 回である。
+write は `CharacterData.data:set` の 100 回である。create・clear の工程別の内訳は §3.9 を参照する。
 
 fandhe の割り当て数（wasm 側の global allocator の計数。JS の GC 割り当ては対象外）は次のとおり。
 
@@ -296,6 +296,83 @@ node bench/payload/measure.mjs --framework fandhe-thin
 | **`total_ms`** | **6744.44** | 6761.59 | 6603.69 | 6818.03 | 100% |
 
 内訳の推定は `render_only_ms_est` 86.85 ms と `write_ms_est` 56.49 ms で、合計は `generate_pages_ms` に近い。`render_write_share` は 0.0214 である。各工程の中央値の合計は `total_ms` の中央値と一致しない（工程ごとに別のランが中央値になるため）。`page_tree` の内部は今回分解していない。
+
+### 3.9 create・clear の工程別内訳（#4229）
+
+§3.6 の合計を、工程別に分解した値である（PROTOCOL §10.6、`node bench/csr/run_counters.mjs --stages`）。時間ではなく回数で、5 回すべて同値だった（`deterministic: true`）。全工程の合計は一括窓と DOM（キー別）・割り当て 4 項目とも完全に一致した（`stage_sum_matches: true`）。製品クレートは変えておらず、既定ビルドの `.wasm` の sha256 は変更前後で一致した（`18b17df7ae60ca2f609669c1da0588442df4c73054bf95cdd8c57618e9efb5e5`）。
+
+- 計測コミットは `27061605`（§2.1 の `8708ec3c` とは異なる）。macOS 27.2.1、Apple M4 Max、Google Chrome 158.0.8127.108、rustc 1.100.1、wasm-bindgen 0.2.127
+- wasm-opt は PATH のものが version 129 で pin（116）と合わないため、`BENCH_SKIP_WASM_OPT=1` で最適化なしのビルドを使った。回数は決定的で、DOM 呼び出しは create 10,011 回・clear 8 回と §3.6 の値と一致した。割り当ては create 33,048 回・clear 9,025 回で §3.6（33,053 回・17,031 回）と異なる。§3.6 の後に #4240 がハーネスの前回木の複製を除いたためで、工程別の入口も同じ操作（`previous.take()`、`STATE.rows` のその場更新）に揃えて再計測した。なお最適化の有無で割り当て数が変わらないことまでは別途確認していない
+- 割り当ては wasm 側の global allocator の計数で、JS の GC 割り当ては含まない。`apply` の中の Rust 割り当ては製品コードを変えずには分割できないため、1 工程として報告する。プローブによる推定は行っていない（必須でなく、公開 API の単独実行は `apply` 内の実際の呼び出し経路と一致する保証がないため）
+
+**表 1: 工程 × 操作の DOM 呼び出し数と割り当て数**（update は §3.6 と同じ表に揃えるために併記）
+
+| 操作 | 工程 | DOM | allocs | deallocs | reallocs | bytes |
+|------|------|-----|--------|----------|----------|-------|
+| create | `rows` | 0 | 1,001 | 0 | 0 | 116,000 |
+| create | `tree` | 0 | 8,009 | 3 | 1 | 418,044 |
+| create | `store_rows` | 0 | 0 | 0 | 0 | 0 |
+| create | `lookup` | 1 | 0 | 0 | 0 | 0 |
+| create | `prev_take` | 0 | 0 | 0 | 0 | 0 |
+| create | `apply` | 10,010 | 24,038 | 16,037 | 50 | 1,031,162 |
+| create | `commit` | 0 | 0 | 0 | 0 | 0 |
+| create | `drop_temps` | 0 | 0 | 8,006 | 0 | 0 |
+| create | **合計** | **10,011** | **33,048** | **24,046** | **51** | **1,565,206** |
+| update | `rows` | 0 | 0 | 0 | 0 | 0 |
+| update | `tree` | 0 | 8,009 | 3 | 1 | 418,444 |
+| update | `lookup` | 1 | 0 | 0 | 0 | 0 |
+| update | `prev_take` | 0 | 0 | 0 | 0 | 0 |
+| update | `apply` | 4,607 | 30,332 | 30,332 | 46 | 1,154,736 |
+| update | `commit` | 0 | 0 | 0 | 0 | 0 |
+| update | `drop_temps` | 0 | 0 | 8,006 | 0 | 0 |
+| update | **合計** | **4,608** | **38,341** | **38,341** | **47** | **1,573,180** |
+| clear | `rows` | 0 | 0 | 1,001 | 0 | 0 |
+| clear | `tree` | 0 | 6 | 1 | 1 | 166 |
+| clear | `lookup` | 1 | 0 | 0 | 0 | 0 |
+| clear | `prev_take` | 0 | 0 | 0 | 0 | 0 |
+| clear | `apply` | 7 | 9,019 | 17,020 | 9 | 338,556 |
+| clear | `commit` | 0 | 0 | 0 | 0 | 0 |
+| clear | `drop_temps` | 0 | 0 | 5 | 0 | 0 |
+| clear | **合計** | **8** | **9,025** | **18,027** | **10** | **338,722** |
+
+工程の定義は PROTOCOL §10.6 のとおり。`prev_take` は反映済みの木を複製せずに取り出す工程で（ハーネスの `apply_and_commit` と同じ）、割り当ては無い。DOM 呼び出しは `lookup`（`getElementById` 1 回）と `apply` にしか無い。
+
+**表 2: DOM 呼び出しの工程分類（受け手区分つき、全フレームワーク共通の分類表）**
+
+create:
+
+| 工程 | vanilla | react | preact | vue | svelte | lit | fandhe |
+|------|---------|-------|--------|-----|--------|-----|--------|
+| 要素の解決 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| 要素・テキストの新規生成 | 3,000 | 3,000 | 5,000 | 3,000 | 0 | 5,000 | 5 |
+| 複製 | 0 | 0 | 0 | 0 | 1,000 | 0 | 999 |
+| 属性書き込み | 0 | 0 | 0 | 0 | 0 | 0 | 1,000 |
+| 束縛点の走査 | 0 | 2,000 | 4,000 | 0 | 7,000 | 7,000 | 4,995 |
+| テキスト書き込み | 2,000 | 2,000 | 0 | 2,000 | 2,000 | 0 | 1,998 |
+| 子の組み立て | 3,001 | 2,000 | 4,000 | 2,000 | 1,000 | 2,000 | 1,005 |
+| 挿入 | 1 | 1,000 | 1,000 | 1,000 | 1,000 | 3,000 | 1 |
+| 一括削除 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 差分のための読み出し | 0 | 4,002 | 1,000 | 2 | 0 | 3,000 | 7 |
+| **合計** | 8,003 | 14,002 | 15,000 | 8,002 | 12,000 | 20,000 | 10,011 |
+
+clear（回数 0 の行は省略）:
+
+| 工程 | vanilla | react | preact | vue | svelte | lit | fandhe |
+|------|---------|-------|--------|-----|--------|-----|--------|
+| 要素の解決 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| 子の組み立て | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 挿入 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 一括削除 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| 個別削除 | 0 | 1,000 | 1,000 | 1,000 | 1,000 | 2,000 | 0 |
+| 差分のための読み出し | 0 | 1,002 | 2,000 | 1,002 | 0 | 2,000 | 6 |
+| **合計** | 3 | 2,002 | 3,000 | 2,002 | 1,000 | 4,000 | 8 |
+
+読み取れること:
+
+- 分類の注意: 接続済み要素への `textContent` 設定は空文字（全消去）だけを「一括削除」にし、通常のテキスト更新（vue の update 100 回等）は「テキスト書き込み」にする。ライブ属性 `Attr` の読み出しは持ち主の要素の接続状態で区分する（fandhe の `Attr.name:get` は「差分のための読み出し」）。`counters-stages.jsonl` は上の分類規則と工程別の入口で再計測した値である（並列ランの環境のため、固定機での再計測は別途要対応）
+- create の fandhe は、新規生成が 5 回と少なく、複製（999 回）・属性書き込み（`data-key`、1,000 回）・束縛点の走査（4,995 回）に置き換わっている。vanilla との差は走査が +4,995、属性書き込みが +1,000、複製が +999 である。走査は `firstChild`（3,996 回）と `nextSibling`（999 回）で、`write_template_text_paths` が各行を辿る回数に当たる
+- clear の DOM 呼び出しは 8 回で vanilla（3 回）に近い。一方、割り当ては 9,025 回あり、うち `apply`（9,019 回）がほぼ全てを占める。clear の 0.9 ms の差は DOM ではなく wasm 側の照合・drop にあると読める（時間は未測定）
+- create の割り当て 33,048 回のうち `apply` が 24,038 回（73%）、`tree` が 8,009 回（24%）である
 
 ### 3.10 エスケープ集合を絞った版の描画時間（#4234）
 
@@ -623,7 +700,7 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 - 割り当てが update で 48,349 回・約 1.97 MB あり、100 行の更新に対して多い（ADR-1 §3.3 #6 の「木の再構築と深いコピー」の見立てと整合する）。ただし DOM 読み出しの寄与と分離できていない
 - 呼び出し回数だけでは update の差を説明できない。preact は update で `Node.nextSibling:get` を 5,000 回読むが、update は 1.8 ms で最速級である。読み出しの種類（`NodeList` や属性文字列の生成を伴う `childNodes`・`getAttribute` など）と、wasm 側の木再構築・割り当てのどちらが update の差を作っているかは、時間のプロファイルを取るまで確定しない
 - ADR-1 §3.3 #6 の撤退条件は、T0-1（#4196 配下）のフレームワーク側だけの op 改善が 30% 未満ならプロファイル取得へ戻る。今回の update_op は 1.6 ms で、30% 改善の目安は約 1.1 ms 以下である。react・preact の 0.3 ms は、この 30% 改善の先にある
-- create は総呼び出し数（10,011）が react（14,002）や lit（20,000）より少ないのに、total が 7 種中最長である。呼び出しの回数以外（割り当て 33,053 回など）に原因がある可能性があり、ADR-1 の create の目標（1 位か最速勢と同率）との差は 2.0 ms（vanilla 比）である。#4196〜#4200 の範囲に create の改善が含まれるかは、本レポートでは確認していない
+- create は総呼び出し数（10,011）が react（14,002）や lit（20,000）より少ないのに、total が 7 種中最長である。呼び出しの回数以外（割り当て 33,053 回など）に原因がある可能性があり、ADR-1 の create の目標（1 位か最速勢と同率）との差は 2.0 ms（vanilla 比）である。#4196〜#4200 の範囲に create の改善が含まれるかは、本レポートでは確認していない。工程別の内訳は §3.9、改善の issue 案は §6.9 にある
 
 ### 6.2 SSR のホットパス（#4201〜#4204）
 
@@ -684,6 +761,34 @@ T1-1 を前倒しするかは **要判断** である。
   - 残る論点: SSG、ハイドレーションの束縛点・keyed との接続（束縛点は `Node` 木を前提にしている）、ストリーミング出力、容量ヒント（木が無いと見積もれず `String` の再確保が増える）
 - 木構築を避けても得られる倍率が 1.3〜1.5 倍にとどまる主因は、行データの `String` 割り当て（`writer` と `writer_fmt` の差）と、書き出し側の呼び出しコストである。木構築の占有率（約 4 割）が上限であり、描画のみの時間は縮まらない
 
+### 6.9 create・clear の改善の issue 案（#4229）
+
+§3.9 の工程別の値から、差の大きい順に 3 件を挙げる。起票は行っていない（案のみ）。値は回数で、時間ではない。
+
+順位付けの規則: DOM は工程別の「fandhe − vanilla」の呼び出し数差、Rust は工程別の割り当て数の絶対値（JS 勢に対応値が無いため）で並べる。単位が異なるため 2 系列の上位を併記し、3 件は両系列の上位から選んだ。
+
+| 系列 | 上位 |
+|------|------|
+| DOM（create、fandhe − vanilla） | 束縛点の走査 +4,995、属性書き込み +1,000、複製 +999 |
+| Rust 割り当て（create / clear） | create `apply` 24,038、create `tree` 8,009、clear `apply` 9,019 |
+
+1. create の `apply` 内の割り当て（24,038 回、create の 73%）の内訳を取り、削減する
+   - 対象工程: `apply`。どの関数が割り当てるか（`derive_item_template`・`text_values`・`sanitize_keyed_list_node_for_achieved`・`collect_keyed_list_nodes` 等）は本計測では分割できていない
+   - 見込み: 1,000 行で 24 回 / 行の割り当てを減らせば、Rust 側の create_op（2.3 ms）の短縮材料になる。時間への効果は未確認
+   - 前提: `crates/wasm-client` に計測用 feature を足す案は製品クレートの変更と semver バンプを伴う。先にスタックトレースやプローブで帰属を取るか判断する
+   - 撤退条件: 内訳が特定の 1 関数に集中せず、削減しても割り当て数が 10% 未満しか減らない場合
+2. create の束縛点の走査（`firstChild` / `nextSibling`、4,995 回）を減らす
+   - 対象工程: `write_template_text_paths`。行あたり 5 回の読み出しで、vanilla は 0 回
+   - 見込み: 走査は `@detached` の読み出しで 1 回ずつ境界を越える。走査を減らす構造（例: テキストノードを複製と同時に得る、走査を行間で共有する）で最大 4,995 回を減らせる。時間への効果は未確認
+   - 関連: #4199 / #4200（読み出しの削減）の create 版に当たる
+   - 撤退条件: 減らした分の境界呼び出しが別の呼び出し（`createTextNode` 等）で相殺される場合
+3. clear の `apply`（9,019 回）の割り当てを減らす
+   - 対象工程: `apply` は空のノード木に対し 9,019 回割り当てる点を調べる（旧木の照合・sanitize の経路）
+   - 見込み: clear の DOM は 8 回しかないため、clear の 0.9 ms は割り当て（9,025 回）と drop（18,027 回）が支配していると見込まれる。時間への効果は未確認
+   - 撤退条件: 削減しても時間が vanilla に近づかない場合
+
+属性書き込み（`data-key`、+1,000）と複製（+999）は create の構造そのもの（複製して属性を付ける）に由来する。3 件の次点とし、1 と 2 の結果を見てから判断する。
+
 ## 7. 再現手順
 
 - 手順の正は `bench/PROTOCOL.md` である。複数回計測と環境記録は §7、SSR の計測範囲と出力差は §8、境界呼び出し数・割り当て数カウンタは §10（実行は §10.1）、指標定義は §6 を参照する
@@ -691,7 +796,7 @@ T1-1 を前倒しするかは **要判断** である。
 - docs-site のビルド時間は、環境変数 `FANDHE_DOCS_SITE_TIMINGS=1` を付けて release の `docs-site` を `--out` 付きで実行する。ウォームアップを 1 回行い、5 ラン計測する
 - macOS で再現する場合は、§2.4 の差（`mktemp --suffix` の代替、bash 3.2 での連想配列の代替）に注意する
 - 今回の計測ドライバー（zsh）と集計スクリプトはリポジトリに入れていない。集計規則は §2.2 のとおりで、PROTOCOL §7 と同一である
-- 生データ（PROTOCOL §7 の「全ランの生 JSON 行」）は [`docs/reports/assets/perf-baseline-2026-12/`](assets/perf-baseline-2026-12/) に添付している（ssr-run1〜5.jsonl・csr-run1〜5.jsonl・docs-site-run1〜5.jsonl・payload.jsonl・counters.jsonl の 17 ファイル、計 92,914 バイト）。docs-site-run*.jsonl は元の出力のうち JSON の行だけを残した。除去したのは、csr-run*.jsonl と counters.jsonl の `notes` キーに含まれていた Chrome 実行ファイルの絶対パスで、`/Applications/Google Chrome.app/Contents/MacOS/` を空文字へ置き換えた（`jq` でキーを指定して置換し、他の値は変えていない）。ホスト名・ユーザー名・メールアドレスを含む値は元から無い。quiet.log・events.log・env.txt・実行ログは利用者名やプロセス名を含むため添付しない
+- 生データ（PROTOCOL §7 の「全ランの生 JSON 行」）は [`docs/reports/assets/perf-baseline-2026-12/`](assets/perf-baseline-2026-12/) に添付している（ssr-run1〜5.jsonl・csr-run1〜5.jsonl・docs-site-run1〜5.jsonl・payload.jsonl・counters.jsonl の 17 ファイル、計 92,914 バイト）。工程別の生データ（#4229）は counters-stages.jsonl に添付している（`notes` の Chrome 実行ファイルの絶対パスは同じ方法で除去した。`stages_schema_version` 1 の出力のため、version 2 で足した `unwrapped` は含まない。包めなかった対象は同じハーネスの counters.jsonl の `unwrapped` で確かめられる）。docs-site-run*.jsonl は元の出力のうち JSON の行だけを残した。除去したのは、csr-run*.jsonl と counters.jsonl の `notes` キーに含まれていた Chrome 実行ファイルの絶対パスで、`/Applications/Google Chrome.app/Contents/MacOS/` を空文字へ置き換えた（`jq` でキーを指定して置換し、他の値は変えていない）。ホスト名・ユーザー名・メールアドレスを含む値は元から無い。quiet.log・events.log・env.txt・実行ログは利用者名やプロセス名を含むため添付しない
 - #4234 の計測は `cargo run --release --locked --manifest-path bench/escape-narrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じである。XSS コーパスの判定表は `--xss-table` で出せる。添付は `escape-narrow-4234-run1〜5.jsonl` の 5 ファイルで、上の 17 ファイルとは別である。絶対パス・ホスト名・利用者名は含まない
 - #4204 の計測は §3.11 の手順で行い、`xtask bench-ssr` の JSON 1 行に案を示す `lto` キーを足して `ssr-lto-4204-run1〜5.jsonl` に保存した（他の添付とは別。絶対パス・ホスト名・利用者名は含まない）。wasm の比較は `CARGO_ENCODED_RUSTFLAGS` で `-Copt-level=s` と `-Cpanic=abort` を渡して行った
 - #4233 の計測は `cargo run --release --locked --manifest-path bench/direct-writer/Cargo.toml` を 5 回実行し、各ランで `bench-ssr-sailfish`・`bench-ssr-hypertext`（`bench/ssr-rust/`）も同じ形で実行した。ラン番号ごとに 3 者の順番を回転させ、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じで、sailfish・hypertext との比は同じラン内の p50 どうしで求める。添付は `direct-writer-4233-run1〜5.jsonl` の 5 ファイル（各 3 行）で、他の添付とは別である。絶対パス・ホスト名・利用者名を含む値が無いことを `grep` で確認した（除去・置換は無い）

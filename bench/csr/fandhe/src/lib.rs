@@ -207,3 +207,6 @@ pub fn bench_clear() -> Result<(), JsValue> {
 #[cfg(feature = "alloc-counter")]
 #[allow(unsafe_code)]
 mod alloc_counter;
+
+#[cfg(feature = "alloc-counter")]
+mod stage_counter;
