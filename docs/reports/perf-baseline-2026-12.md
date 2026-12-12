@@ -1164,7 +1164,7 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 
 - 機種: Apple M4 Max、macOS 27.2.1、rustc 1.100.1、基準コミット 3910d922。固定機の Mac mini では未検証である
 - 並列ラン中の開発機で測った。各ラン直前の 1 分平均の load average は、診断が 17.0〜29.8、codegen-units 16 の診断が 14.0〜22.6、xtask が 16.9 だった。絶対値は参考にとどめ、比だけを根拠にした
-- 検証: 診断は全 5 ラン（3 条件）で `verify` が真だった。xtask は全 5 ラン（2 条件）で `escape_ok`・`row_count_ok`・`writer_identical_ok` が真だった。診断の関数は、rows 0・1・2・1000・10000 で `render(&page(rows))` とのバイト一致を `bench/direct-writer/tests/byte_identity.rs` が固定し、`xss_writer.rs` が生の `<script>` の不在とエスケープ済みラベルを固定する
+- 検証: 診断は全 5 ラン（2 条件）で `verify` が真だった。xtask は全 5 ラン（2 条件）で `escape_ok`・`row_count_ok`・`writer_identical_ok` が真だった。診断の関数は、rows 0・1・2・1000・10000 で `render(&page(rows))` とのバイト一致を `bench/direct-writer/tests/byte_identity.rs` が固定し、`xss_writer.rs` が生の `<script>` の不在とエスケープ済みラベルを固定する
 - 再現
   - 診断: `cargo run --release --locked --manifest-path bench/direct-writer/Cargo.toml --bin ssr_path_diag`
   - codegen-units 16: 上の環境変数 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` を付けて、別の `CARGO_TARGET_DIR` へ実行する
