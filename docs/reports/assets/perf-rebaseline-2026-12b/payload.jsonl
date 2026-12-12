@@ -1,0 +1,9 @@
+{"framework":"fandhe","mode":"payload","files":[{"file":"bootstrap.js","raw":421,"gzip":204},{"file":"fandhe_bench.js","raw":8089,"gzip":2849},{"file":"fandhe_bench_bg.wasm","raw":105211,"gzip":45726}],"total_raw":113721,"total_gzip":48779}
+{"framework":"fandhe-thin","mode":"payload","files":[{"file":"bootstrap.js","raw":555,"gzip":253},{"file":"fandhe_thin_bench.js","raw":2948,"gzip":1158},{"file":"fandhe_thin_bench_bg.wasm","raw":32568,"gzip":15484}],"total_raw":36071,"total_gzip":16895}
+{"framework":"leptos","mode":"payload","files":[{"file":"bootstrap.js","raw":441,"gzip":213},{"file":"leptos_bench.js","raw":11226,"gzip":3832},{"file":"leptos_bench_bg.wasm","raw":95264,"gzip":37566}],"total_raw":106931,"total_gzip":41611}
+{"framework":"lit","mode":"payload","files":[{"file":"bundle.js","raw":19059,"gzip":7423}],"total_raw":19059,"total_gzip":7423}
+{"framework":"preact","mode":"payload","files":[{"file":"bundle.js","raw":11910,"gzip":5022}],"total_raw":11910,"total_gzip":5022}
+{"framework":"react","mode":"payload","files":[{"file":"bundle.js","raw":195009,"gzip":60773}],"total_raw":195009,"total_gzip":60773}
+{"framework":"svelte","mode":"payload","files":[{"file":"bundle.js","raw":59239,"gzip":21966}],"total_raw":59239,"total_gzip":21966}
+{"framework":"vanilla","mode":"payload","files":[{"file":"bundle.js","raw":1174,"gzip":570}],"total_raw":1174,"total_gzip":570}
+{"framework":"vue","mode":"payload","files":[{"file":"bundle.js","raw":63521,"gzip":25566}],"total_raw":63521,"total_gzip":25566}
