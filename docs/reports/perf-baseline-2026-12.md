@@ -1220,18 +1220,18 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 - 期待値は、create の read が 7,005 回から約 5,003 回に戻ること（`getAttribute` 約 1 回、`nextElementSibling` 0 回）である。静かな環境での `run_counters.mjs --stages` と PROTOCOL §7 の 5 ラン計測が必要である
 - 束縛点走査の接頭辞共有とキー複製の削減は、内訳の計測が無いため見送った
 
-## 10. keyed update の全行照合の削減（#4278）
+## 11. keyed update の全行照合の削減（#4278）
 
 §8.5 で残った `verify_final` の読み出しを、`MutationObserver` による外部変更の監視で省いた（設計は `docs/design/keyed-item-minimal-update-design.md` §6.7）。
 
-### 10.1 計測条件
+### 11.1 計測条件
 
 - 前: main（`3910d922`）、後: 本変更。同じ機械・同じ Chrome 158 で、5 ラン交互に計測した。fandhe の配布 wasm は wasm-opt なし（`BENCH_SKIP_WASM_OPT=1`。環境の wasm-opt が 129 で、ハーネスの pin 116 と異なるため）。
   そのため絶対値は §8 と比較できず、前後の比較だけが有効である
 - 機械は Mac mini ではない。Mac mini での値は未計測である
 - bundle-size テスト（`bundle_size.rs`）はこの環境では main でも失敗したため、payload の前後は未検証である
 
-### 10.2 DOM 呼び出し数（fandhe、`run_counters.mjs`、5 反復で同値）
+### 11.2 DOM 呼び出し数（fandhe、`run_counters.mjs`、5 反復で同値）
 
 | 操作 | read（前→後） | write | 備考 |
 |------|---------------|-------|------|
@@ -1241,7 +1241,7 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 
 - 対象に `MutationObserver` の `takeRecords`（read）・`observe`/`disconnect`（write）を追加した。他のフレームワークは使わないため値は変わらない
 
-### 10.3 時間（ms、p50 の 5 ラン中央値、p95 の範囲）
+### 11.3 時間（ms、p50 の 5 ラン中央値、p95 の範囲）
 
 | 操作 | 前 | 後 |
 |------|----|----|
