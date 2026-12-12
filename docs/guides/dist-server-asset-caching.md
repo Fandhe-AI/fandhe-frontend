@@ -47,7 +47,7 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
   FNV-1a は暗号学的ハッシュではないため、利用者データを含むページで敵対的な衝突を懸念する場合は ETag 方針を別途検討する。
 - 埋め込みアセットは build 時に確定した値で、論理 URL とハッシュ付き URL は同じ値になる。開発モードのアセットは毎回読んだ内容から計算し、即時反映（REQ-10）を保つ。
 - SSR ページにも付ける。本文がパスから決定的に生成され、`no-cache` の再検証で転送量を省けるため。ETag は描画後に決まるので、304 でも描画時間は減らない。
-- `If-None-Match` は複数ヘッダ行・カンマ区切りを許し、`*` は一致、`W/` は外した弱比較。引用符のない要素や空要素は無視する。`If-Modified-Since` は扱わない。
+- `If-None-Match` は複数ヘッダ行・カンマ区切り（引用符内のカンマは分割しない）を許し、`*` は一致、`W/` は外した弱比較。引用符のない要素や空要素は無視する。`If-Modified-Since` は扱わない。
 - 304 は `ETag` と `Cache-Control` を 200 と同じ値で返し、`Content-Type` と本文は付けない。
 - 圧縮した表現の ETag と `Vary` は事前圧縮（#4209）の範囲。
 
@@ -65,5 +65,5 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
 curl -sI http://127.0.0.1:3100/static/view-transitions.<hash16>.js   # immutable
 curl -sI http://127.0.0.1:3100/                                      # no-cache
 curl -sI http://127.0.0.1:3100/static/view-transitions.js            # no-cache
-curl -sI -H 'If-None-Match: "<ETag>"' http://127.0.0.1:3100/        # 304（<ETag> は上の ETag ヘッダの値）
+curl -sI -H 'If-None-Match: <ETag>' http://127.0.0.1:3100/        # 304（<ETag> は上の ETag ヘッダの値）
 ```
