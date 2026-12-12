@@ -47,7 +47,7 @@ name = "fandhe-frontend-cli"
 # PR #4148: 同梱テンプレート・examples のコメントが引く docs/ 文書の相対パスを、生成先で辿れる URL 形式へ置換したことに伴う patch バンプ（0.5.7 から 0.5.8）。公開 API は不変だが `include_str!` で埋め込まれる `fw` バイナリの内容が変わる。
 # イシュー #4232: 同梱テンプレートの app 0.3.0 / wasm-client 0.7.0 追随に伴う patch バンプ（0.5.8 から 0.5.9）。
 # イシュー #4198: 同梱テンプレートの wasm-client 0.8.0 追随に伴う patch バンプ（0.5.9 から 0.5.10）。
-version = "0.5.10"
+version = "0.5.11"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"

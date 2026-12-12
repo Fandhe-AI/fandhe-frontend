@@ -108,6 +108,100 @@ fn escape_tail(input: &str, start: usize, out: &mut String) {
     out.push_str(&input[last_end..]);
 }
 
+/// 描画時のエスケープ範囲。既定は [`EscapeProfile::Strict`]（全経路で 5 文字）。
+///
+/// [`EscapeProfile::Minimal`] は呼び出しごとの明示オプトインで、`render_with` にだけ渡せる。
+/// 本文は `& < >`、二重引用符で囲んだ属性値は `& " < >` だけを置換する（`'` は通す）。
+/// 前提: 属性値は常に二重引用符で囲む（レンダラが保証）。出力を単一引用符・引用符なしの属性値や
+/// JS / CSS 文脈へ埋め込む用途には使えない。URL・srcset・`on*`・属性名・タグ名の扱いは両者で同一。
+/// 設計判断は `docs/design/escape-profile-opt-in.md`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EscapeProfile {
+    /// 既定。`& < > " '` の 5 文字を本文・属性値の両方で置換する。
+    #[default]
+    Strict,
+    /// 本文 `& < >`、二重引用符属性値 `& " < >` のみ置換する。
+    Minimal,
+}
+
+/// 本文（要素の子テキスト）への書き込み先。属性値用の関数へは渡せない。
+pub(crate) struct TextSink<'a>(&'a mut String);
+
+/// 二重引用符で囲んだ属性値への書き込み先。本文用の関数へは渡せない。
+pub(crate) struct DqAttrSink<'a>(&'a mut String);
+
+/// プロファイルごとの文脈別エスケープ。非公開・封印（利用者は実装も呼び出しもできない）。
+pub(crate) trait EscapeCtx {
+    /// 本文を書き込む。
+    fn text(input: &str, sink: &mut TextSink<'_>);
+    /// 二重引用符属性値の中身を書き込む。
+    fn dq_attr(input: &str, sink: &mut DqAttrSink<'_>);
+}
+
+/// [`EscapeProfile::Strict`] の実装。両文脈で [`escape_html_into`] と同一の規則。
+pub(crate) struct StrictCtx;
+
+/// [`EscapeProfile::Minimal`] の実装。
+pub(crate) struct MinimalCtx;
+
+const MINIMAL_TEXT_MASK: u64 = (1 << b'&') | (1 << b'<') | (1 << b'>');
+const MINIMAL_DQ_ATTR_MASK: u64 = (1 << b'&') | (1 << b'<') | (1 << b'>') | (1 << b'"');
+
+impl EscapeCtx for StrictCtx {
+    #[inline]
+    fn text(input: &str, sink: &mut TextSink<'_>) {
+        escape_html_into(input, sink.0);
+    }
+    #[inline]
+    fn dq_attr(input: &str, sink: &mut DqAttrSink<'_>) {
+        escape_html_into(input, sink.0);
+    }
+}
+
+impl EscapeCtx for MinimalCtx {
+    #[inline]
+    fn text(input: &str, sink: &mut TextSink<'_>) {
+        escape_masked::<MINIMAL_TEXT_MASK>(input, sink.0);
+    }
+    #[inline]
+    fn dq_attr(input: &str, sink: &mut DqAttrSink<'_>) {
+        escape_masked::<MINIMAL_DQ_ATTR_MASK>(input, sink.0);
+    }
+}
+
+/// 本文を `P` の規則で `out` へ追記する。
+#[inline]
+pub(crate) fn push_text<P: EscapeCtx>(out: &mut String, input: &str) {
+    P::text(input, &mut TextSink(out));
+}
+
+/// ` name=` に続く `="値"` を書く。開き引用符・エスケープ・閉じ引用符を 1 箇所にまとめ、
+/// [`DqAttrSink`] をここでしか作らないことで本文用規則の属性値への流用を型で防ぐ。
+#[inline]
+pub(crate) fn push_dq_attr_value<P: EscapeCtx>(out: &mut String, input: &str) {
+    out.push_str("=\"");
+    P::dq_attr(input, &mut DqAttrSink(out));
+    out.push('"');
+}
+
+/// `MASK` に立つ ASCII バイトだけを置換する走査（区間一括コピー）。`MASK` は 0x40 未満のバイトのみ。
+#[inline]
+fn escape_masked<const MASK: u64>(input: &str, out: &mut String) {
+    let bytes = input.as_bytes();
+    let mut last_end = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b < 64 && (MASK >> b) & 1 == 1 {
+            out.push_str(&input[last_end..i]);
+            out.push_str(entity_for(b));
+            last_end = i + 1;
+        }
+        i += 1;
+    }
+    out.push_str(&input[last_end..]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,5 +473,80 @@ mod tests {
         assert!(matches!(escape_html(""), Cow::Borrowed("")));
         assert!(matches!(escape_html("日本語🎉"), Cow::Borrowed(_)));
         assert!(matches!(escape_html("a'b"), Cow::Owned(_)));
+    }
+    fn min_text(s: &str) -> String {
+        let mut o = String::new();
+        push_text::<MinimalCtx>(&mut o, s);
+        o
+    }
+
+    fn min_attr(s: &str) -> String {
+        let mut o = String::new();
+        push_dq_attr_value::<MinimalCtx>(&mut o, s);
+        o
+    }
+
+    /// Minimal 本文は `& < >` のみ置換し、`"` と `'` は通す。
+    #[test]
+    fn minimal_text_escapes_only_amp_lt_gt() {
+        assert_eq!(min_text("&<>\"'"), "&amp;&lt;&gt;\"'");
+        assert_eq!(min_text("日本語<🎉>"), "日本語&lt;🎉&gt;");
+        assert_eq!(min_text(""), "");
+        assert_eq!(min_text("<<&&"), "&lt;&lt;&amp;&amp;");
+    }
+
+    /// Minimal 属性値は `& " < >` を置換し、`'` は通す。引用符で囲む。
+    #[test]
+    fn minimal_attr_escapes_amp_quote_lt_gt_and_wraps() {
+        assert_eq!(min_attr("&<>\"'"), "=\"&amp;&lt;&gt;&quot;'\"");
+        assert_eq!(
+            min_attr("\" onmouseover=\"x"),
+            "=\"&quot; onmouseover=&quot;x\""
+        );
+        assert_eq!(min_attr(""), "=\"\"");
+    }
+
+    /// 陰性対照: 本文用の出力は属性値として使うと `"` が生で残り判定に落ちる。
+    #[test]
+    fn minimal_text_rule_is_unsafe_in_attribute_negative_control() {
+        let wrongly = format!("=\"{}\"", min_text("a\" b=\"c"));
+        assert_eq!(wrongly, "=\"a\" b=\"c\"");
+        assert_ne!(wrongly, min_attr("a\" b=\"c"));
+    }
+
+    /// ASCII 全値を含む入力で、参照実装（1 文字ずつの match）と一致する。
+    #[test]
+    fn minimal_matches_reference_over_ascii_and_pseudo_random() {
+        fn reference(s: &str, quote: bool) -> String {
+            let mut o = String::new();
+            for c in s.chars() {
+                match c {
+                    '&' => o.push_str("&amp;"),
+                    '<' => o.push_str("&lt;"),
+                    '>' => o.push_str("&gt;"),
+                    '"' if quote => o.push_str("&quot;"),
+                    c => o.push(c),
+                }
+            }
+            o
+        }
+        let all: String = (0u8..128).map(char::from).collect();
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut inputs = vec![all, "é&<日>\"'本".to_string()];
+        for _ in 0..200 {
+            let mut s = String::new();
+            for _ in 0..40 {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let pool = ['&', '<', '>', '"', '\'', 'a', 'é', '日', '🎉', ' '];
+                s.push(pool[(seed % pool.len() as u64) as usize]);
+            }
+            inputs.push(s);
+        }
+        for s in &inputs {
+            assert_eq!(min_text(s), reference(s, false));
+            assert_eq!(min_attr(s), format!("=\"{}\"", reference(s, true)));
+        }
     }
 }

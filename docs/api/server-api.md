@@ -13,6 +13,8 @@
 | `generate(out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 既定 loader（`DemoItemsLoader` / `DemoItemDetailLoader`）で固定ルート表（`/`・`/items/{id}`）を書き出す | `<out_dir>/index.html`・`<out_dir>/items/<id>/index.html` |
 | `generate_with(list_loader, detail_loader, out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | loader を差し替え可能なジェネリック版。`crate::ssr::respond_with` の 200 応答ボディをそのまま書き出す | 同上 |
 | `generate_pages(pages: &[(String, Node)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, `Node`) 列を `fandhe_frontend_core::render` 経由で HTML 化して書き出す汎用 SSG API | `<path>/index.html` 固定 |
+| `generate_with_profile(list_loader, detail_loader, out_dir, profile: EscapeProfile)` | `generate_with` のエスケープ範囲を指定する版。同じ `profile` の `ssr::respond_with_profile` とバイト単位で一致する（イシュー #4255） | 同上 |
+| `generate_pages_with_profile(pages, out_dir, profile: EscapeProfile)` | `generate_pages` のエスケープ範囲を指定する版。`Strict` は `generate_pages` と同一 | `<path>/index.html` 固定 |
 | `generate_assets(assets: &[(String, String)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError>` | 任意の (リクエストパス, コンテンツ文字列) 列を無加工で書き出す汎用アセット API | 任意のファイル名（拡張子の有無を問わない） |
 | `SsgError` | 上記 4 API 共通のエラー型 | — |
 

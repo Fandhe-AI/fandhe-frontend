@@ -5,8 +5,10 @@
 //!
 //! # 不変条件（REQ-1・REQ-2）
 //!
-//! 1. `Node::Text` の内容と属性値は `render()` で必ず [`escape_html`] / [`escape_html_into`] を経由する。
+//! 1. `Node::Text` の内容と属性値は `render()` / [`render_with`] で必ずエスケープを経由する（`render()` は
+//!    [`escape_html`] / [`escape_html_into`] と同一の厳格な規則、[`render_with`] は [`EscapeProfile`] の規則）。
 //! 2. エスケープを迂回できる経路は `Node::RawHtml`（[`raw_html`]）のみ。新たな迂回経路を作らない。
+//!    既定は `EscapeProfile::Strict` で、`Minimal` は `render_with` への明示指定でのみ有効になる。
 //! 3. HTML 文字列の直接組み立て（`format!("<div>{}</div>", user_input)` 等）を内部にも作らない。
 //! 4. 属性名は出力前にホワイトリスト検証し、不正な名前（空白・`=`・`"` 等）は panic せず出力からスキップする。
 //! 5. タグ名は `&'static str` に限定し、出力前に `is_valid_tag_name` でも検証する。不正なタグ名の要素は出力全体をスキップする。
@@ -36,7 +38,8 @@ mod tags;
 mod url;
 
 pub use bind::*;
-pub use escape::{escape_html, escape_html_into};
+pub use escape::{escape_html, escape_html_into, EscapeProfile};
+use escape::{push_dq_attr_value, push_text, EscapeCtx, MinimalCtx, StrictCtx};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
@@ -357,8 +360,37 @@ pub fn render(node: &Node) -> String {
     // 参照）。見積もりが不足すれば `String` が通常どおり成長し、過大でも
     // `render()` の出力バイトは本変更の前後で不変（回帰テストで固定）。
     let mut out = String::with_capacity(estimated_html_len(node));
-    render_into(node, &mut out);
+    render_into::<StrictCtx>(node, &mut out);
     out
+}
+
+/// [`EscapeProfile`] を指定してノード木を HTML 文字列へレンダリングする。
+///
+/// `EscapeProfile::Strict` は [`render`] とバイト単位で同一。`Minimal` は本文 `& < >`、二重引用符
+/// 属性値 `& " < >` のみを置換する（前提と適用できない文脈は [`EscapeProfile`] を参照）。
+/// URL・srcset・`on*`・属性名・タグ名の検証と `raw_html` の扱いは両プロファイルで同じ。
+///
+/// # Examples
+///
+/// ```
+/// use fandhe_frontend_core::{el, text, render, render_with, EscapeProfile};
+///
+/// let tree = el("p", vec![("title", "a\"b'c")], vec![text("<i>'q'</i>")]);
+/// assert_eq!(render_with(&tree, EscapeProfile::Strict), render(&tree));
+/// assert_eq!(
+///     render_with(&tree, EscapeProfile::Minimal),
+///     "<p title=\"a&quot;b'c\">&lt;i&gt;'q'&lt;/i&gt;</p>"
+/// );
+/// ```
+pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
+    match profile {
+        EscapeProfile::Strict => render(node),
+        EscapeProfile::Minimal => {
+            let mut out = String::with_capacity(estimated_html_len(node));
+            render_into::<MinimalCtx>(node, &mut out);
+            out
+        }
+    }
 }
 
 /// [`render`] が使う出力サイズの近似見積もり（容量事前確保のヒント）。
@@ -408,9 +440,9 @@ fn estimated_html_len(node: &Node) -> usize {
 /// `push_str`/`push` の直接呼び出しで行う（イシュー #1326、fmt 機構の
 /// オーバーヘッド回避）。エスケープ経由の出力（`escape_html_into`）・
 /// 検証順序・適用対象はこの置換の前後で一切変えない。
-fn render_into(node: &Node, out: &mut String) {
+fn render_into<P: EscapeCtx>(node: &Node, out: &mut String) {
     match node {
-        Node::Text(s) => escape_html_into(s, out),
+        Node::Text(s) => push_text::<P>(out, s),
         // ここが唯一の非エスケープ出力点（raw_html オプトイン境界）。
         Node::RawHtml(s) => out.push_str(s),
         Node::Element {
@@ -456,9 +488,7 @@ fn render_into(node: &Node, out: &mut String) {
                 }
                 out.push(' ');
                 out.push_str(k);
-                out.push_str("=\"");
-                escape_html_into(v, out);
-                out.push('"');
+                push_dq_attr_value::<P>(out, v);
             }
             out.push('>');
             if class == TagClass::Void {
@@ -475,7 +505,7 @@ fn render_into(node: &Node, out: &mut String) {
                 return;
             }
             for child in children {
-                render_into(child, out);
+                render_into::<P>(child, out);
             }
             out.push_str("</");
             out.push_str(tag);

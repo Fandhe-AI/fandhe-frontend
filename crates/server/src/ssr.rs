@@ -20,8 +20,9 @@
 
 use fandhe_frontend_app::routes::{resolve as resolve_route, title as route_title, AppRoute};
 use fandhe_frontend_app::{
-    detail_page, list_page, page_shell, DemoItemDetailLoader, DemoItemsLoader, Item, Loader,
+    detail_page, list_page, page_shell_with, DemoItemDetailLoader, DemoItemsLoader, Item, Loader,
 };
+use fandhe_frontend_core::EscapeProfile;
 
 /// [`respond`] の返り値。「HTTP レスポンス文字列化」（TASK-6.1 の SSR 定義）
 /// の最小表現。HTTP ソケット層への変換は呼び出し元（`fandhe-frontend-dist-server` 等）の
@@ -63,6 +64,23 @@ where
     L: Loader<Input = (), Output = Vec<Item>>,
     D: Loader<Input = String, Output = Option<Item>>,
 {
+    respond_with_profile(list_loader, detail_loader, path, EscapeProfile::Strict)
+}
+
+/// [`respond_with`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+///
+/// `Strict` は [`respond_with`] とバイト単位で同一。`Minimal` の前提は [`EscapeProfile`] を参照。
+/// ルート解決・ステータス・500 固定文言の契約は [`respond_with`] と同じ。
+pub fn respond_with_profile<L, D>(
+    list_loader: &L,
+    detail_loader: &D,
+    path: &str,
+    profile: EscapeProfile,
+) -> Option<SsrResponse>
+where
+    L: Loader<Input = (), Output = Vec<Item>>,
+    D: Loader<Input = String, Output = Option<Item>>,
+{
     // ルート解決は `fandhe_frontend_app::routes::resolve`（イシュー #407 の単一定義）へ
     // 委譲する。パターンリテラル・意味論（クエリ除去・末尾スラッシュ厳格
     // 一致等）は本ファイルで再定義しない。
@@ -72,9 +90,9 @@ where
             Ok(items) => SsrResponse {
                 status: 200,
                 content_type: "text/html; charset=utf-8",
-                body: page_shell(route_title(AppRoute::List), list_page(&items)),
+                body: page_shell_with(route_title(AppRoute::List), list_page(&items), profile),
             },
-            Err(_) => loader_error_response(),
+            Err(_) => loader_error_response(profile),
         },
         AppRoute::Detail => {
             // `resolved.id` は `fandhe_frontend_app::routes::resolve` の契約どおり生文字列
@@ -88,7 +106,8 @@ where
                 // に対する防御として 404 応答（機微情報を含まない）に
                 // フォールバックする。
                 None => {
-                    let html = page_shell(route_title(AppRoute::Detail), detail_page(None));
+                    let html =
+                        page_shell_with(route_title(AppRoute::Detail), detail_page(None), profile);
                     return Some(SsrResponse {
                         status: 404,
                         content_type: "text/html; charset=utf-8",
@@ -98,7 +117,11 @@ where
             };
             match detail_loader.load(&id) {
                 Ok(Some(item)) => {
-                    let html = page_shell(route_title(AppRoute::Detail), detail_page(Some(&item)));
+                    let html = page_shell_with(
+                        route_title(AppRoute::Detail),
+                        detail_page(Some(&item)),
+                        profile,
+                    );
                     SsrResponse {
                         status: 200,
                         content_type: "text/html; charset=utf-8",
@@ -110,14 +133,15 @@ where
                     // そのまま描画し、ステータス 404 と HTML ボディを一致させる
                     // （見つからない、は loader の `Error` ではなく `Output` の
                     // 一部。設計書 §3.3）。
-                    let html = page_shell(route_title(AppRoute::Detail), detail_page(None));
+                    let html =
+                        page_shell_with(route_title(AppRoute::Detail), detail_page(None), profile);
                     SsrResponse {
                         status: 404,
                         content_type: "text/html; charset=utf-8",
                         body: html,
                     }
                 }
-                Err(_) => loader_error_response(),
+                Err(_) => loader_error_response(profile),
             }
         }
     };
@@ -130,10 +154,10 @@ where
 /// ネチャに含めない）。`Display`/`Debug` を一切経由しない構造にすることで、
 /// loader 実装が `Error` に内部パス・接続情報等を含めていても応答本文へ
 /// 混入する経路が型レベルで存在しない（`security.md`「機微情報の露出」・
-/// 設計書 §9-5）。body はノード木 API（[`page_shell`]）経由で組み立て、
+/// 設計書 §9-5）。body はノード木 API（[`fandhe_frontend_app::page_shell_with`]）経由で組み立て、
 /// `format!` によるタグ文字列の直接組み立ては行わない（REQ-1）。
-fn loader_error_response() -> SsrResponse {
-    let body = page_shell(
+fn loader_error_response(profile: EscapeProfile) -> SsrResponse {
+    let body = page_shell_with(
         "Internal Server Error",
         fandhe_frontend_core::p(
             vec![],
@@ -141,6 +165,7 @@ fn loader_error_response() -> SsrResponse {
                 "An internal error occurred while loading data.",
             )],
         ),
+        profile,
     );
     SsrResponse {
         status: 500,

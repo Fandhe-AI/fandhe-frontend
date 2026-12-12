@@ -2,7 +2,7 @@
 name = "fandhe-frontend-core"
 # イシュー #4203: escape_html の戻り値を Cow<str> にした破壊的変更（0.x のためマイナーバンプ 0.4.7 から 0.5.0）。
 # イシュー #3976: SeoHead に og:image:width / og:image:height のビルダー（image_size）を追加した（追加のみ・公開 API 互換、patch バンプ 0.4.5 から 0.4.6）。
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"

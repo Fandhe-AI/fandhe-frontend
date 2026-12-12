@@ -36,6 +36,8 @@ out-of-scope 節で明示的に先送りされてきたこの領域について�
 
 ## 3. 採用した対策
 
+属性値は常に二重引用符で囲んで出力する。`EscapeProfile::Minimal`（オプトイン）は二重引用符の属性値で `'` を置換しない。単一引用符・引用符なしの属性値には使えない（`docs/design/escape-profile-opt-in.md`）。
+
 ### 3.1 URL 属性の許可スキーム検証
 
 **実装**: `crates/core/src/url.rs`（`fandhe_frontend_core::is_safe_url` / `fandhe_frontend_core::URL_ATTRS`
