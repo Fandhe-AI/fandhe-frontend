@@ -26,18 +26,18 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-core"
-version = "0.4.6"
+version = "0.4.7"
 
 [[package]]
 name = "fandhe-frontend-interactive"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "fandhe-frontend-core",
 ]
 
 [[package]]
 name = "fandhe-frontend-wasm-thin"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "fandhe-frontend-core",
  "fandhe-frontend-interactive",
