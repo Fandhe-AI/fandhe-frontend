@@ -31,9 +31,9 @@ use crate::check_dep_versions;
 use crate::json::{parse, Json, JsonError};
 
 /// rows=1,000 側のウォームアップ回数（計測に含めない）。
-const ROWS_1K: usize = 1_000;
-const ROWS_1K_WARMUP: usize = 20;
-const ROWS_1K_ITERS: usize = 100;
+pub(crate) const ROWS_1K: usize = 1_000;
+pub(crate) const ROWS_1K_WARMUP: usize = 20;
+pub(crate) const ROWS_1K_ITERS: usize = 100;
 
 /// rows=10,000 側のウォームアップ回数（計測に含めない）。
 const ROWS_10K: usize = 10_000;
@@ -162,7 +162,7 @@ fn stats_to_json(s: &Stats) -> String {
 /// 固定文字列）はいずれも本質的にエスケープ対象文字を含まない想定だが、
 /// 将来のバージョン文字列変化・notes 拡張に備えて防御的に適用する
 /// （security.md A08 と同じ判断軸）。
-fn json_escape(s: &str) -> String {
+pub(crate) fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -198,7 +198,7 @@ fn row(i: usize) -> fandhe_frontend_core::Node {
 ///
 /// `fandhe_frontend_core::tags` は `html`/`body` タグの専用ヘルパを持たない
 /// ため、汎用 [`el`] を使う。
-fn page(rows: usize) -> fandhe_frontend_core::Node {
+pub(crate) fn page(rows: usize) -> fandhe_frontend_core::Node {
     let body = el(
         "body",
         vec![],
@@ -220,7 +220,7 @@ fn page(rows: usize) -> fandhe_frontend_core::Node {
 /// ソート済み `durations_ms` から百分位を求める（`floor(p * (n-1))` 番目）。
 /// 空スライスは 0.0 を返す（呼び出し元は `iters >= 1` を保証するため実運用では
 /// 到達しないが、防御的に扱う）。
-fn percentile(sorted_ms: &[f64], p: f64) -> f64 {
+pub(crate) fn percentile(sorted_ms: &[f64], p: f64) -> f64 {
     let Some(&last) = sorted_ms.last() else {
         return 0.0;
     };
@@ -228,7 +228,7 @@ fn percentile(sorted_ms: &[f64], p: f64) -> f64 {
     sorted_ms.get(idx).copied().unwrap_or(last)
 }
 
-fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
+pub(crate) fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
     let iters = durations_ms.len();
     // `f64` は全順序でないため `partial_cmp` の `unwrap()` は避け、
     // NaN が混入しない前提（`Instant::elapsed` 由来なので常に非負・有限）
@@ -248,9 +248,9 @@ fn stats_from_durations(mut durations_ms: Vec<f64>) -> Stats {
 
 /// 1 rows 設定の 2 系列（描画のみ・木構築込み）の統計サマリ。
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct SeriesStats {
-    render_only: Stats,
-    with_tree: Stats,
+pub(crate) struct SeriesStats {
+    pub(crate) render_only: Stats,
+    pub(crate) with_tree: Stats,
 }
 
 /// `rows` 件のワークロードを `warmup` 回のウォームアップの後 `iters` 回計測し、
@@ -261,7 +261,7 @@ struct SeriesStats {
 /// 描画のみは `t1..t2`、木構築込みは `t0..t2` とする。木と HTML の drop は `t2` の後
 /// （計測外）に行う。`black_box` を入力（`rows`）・出力（`render` 結果）双方に通し、
 /// 最適化器による LICM・定数畳み込みを防ぐ（`bench_binding_update::measure` と同じ対策）。
-fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (SeriesStats, String) {
+pub(crate) fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (SeriesStats, String) {
     for _ in 0..warmup {
         let node = page(black_box(rows));
         black_box(render(&node));
@@ -309,7 +309,7 @@ fn measure_rows(rows: usize, warmup: usize, iters: usize) -> (SeriesStats, Strin
 ///   - `verify` は計測ループの外（`run`）から 1 回だけ呼ばれるため、行数分のループ・
 ///     文字列確保のコストは許容できる。
 /// - `row_count_ok`: `<tr` の出現回数が `expected_rows` と一致すること
-fn verify(html: &str, expected_rows: usize) -> (bool, bool) {
+pub(crate) fn verify(html: &str, expected_rows: usize) -> (bool, bool) {
     let escape_ok = (0..expected_rows).all(|i| {
         // 検証対象（`row`/`render`）が経由する `escape_html` を呼ばず、
         // 期待するエスケープ済み文字列を独立したリテラルとして組み立てる。
