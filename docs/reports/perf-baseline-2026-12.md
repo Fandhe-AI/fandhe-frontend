@@ -1003,7 +1003,7 @@ fandhe の値である。5 回の反復はすべて同値だった（`determinis
 - update_op は 1.6 → 0.9 ms に短くなったが、DOM 呼び出しは増えている。読み取りとして、短縮の主因は DOM 読み出しではなく割り当ての削減と考えられる。この点は時間のプロファイルで確かめていない
 - 他の 6 フレームワークの DOM 呼び出し数は、前回と完全に一致した
 
-工程別（`--stages`）の結果は次のとおりである。7 行すべて `stages_schema_version` 2 で、`unwrapped` は空、`stage_sum_matches` は true だった。
+工程別（`--stages`）の結果は次のとおりである。7 行すべて `stages_schema_version` 2 で、`unwrapped` は空だった。`stage_sum_matches` は fandhe の行が true で、他の 6 種は対象外（null）である。
 
 - create の割り当ては、`rows` 1,001 ＋ `tree` 8,009 ＋ `apply` 8,036 = 17,046 回である
 - `apply` の割り当ては、create が 24,038 → 8,036、update が 30,332 → 5,429、clear が 9,019 → 1,018 である
@@ -1044,7 +1044,7 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 
 ### 8.8 出力検証と外れ値
 
-- SSR は全 5 ラン・各 14 行で `escape_ok`・`row_count_ok`・`rows_ok`・`writer_identical_ok` がすべて true だった
+- SSR は全 5 ラン・各 14 行で `escape_ok`・`row_count_ok` がすべて true だった。`writer_identical_ok` は fandhe-frontend の行にだけあり、全ランで true だった（SSR の出力に `rows_ok` は無い）
 - CSR は全 5 ラン・各 7 行で `rows_ok`・`escape_ok` がすべて true だった
 - counters と counters-stages は全種で `rows_ok`・`escape_ok` が true で、`unwrapped` は 0 件だった
 - 外れ値は次のとおりである。前回 §4.5 と同じ型で、中央値の 2〜2.5 倍になるランが出た
