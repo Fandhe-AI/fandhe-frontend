@@ -161,17 +161,21 @@ fn run_conn(
     expected: &[u8],
     barrier: &Barrier,
 ) -> Result<ConnResult, &'static str> {
-    let (mut stream, mut reader) = connect(addr)?;
-    let req = request_bytes();
-    let mut body = Vec::with_capacity(expected.len());
-    for _ in 0..warmup {
-        stream.write_all(&req).map_err(|_| "write failed")?;
-        read_response(&mut reader, &mut body)?;
-        if body != expected {
-            return Err("body mismatch");
+    // ウォームアップの失敗でも barrier を必ず通す（他スレッドを待たせ続けない）。
+    let warm = connect(addr).and_then(|(mut stream, mut reader)| {
+        let req = request_bytes();
+        let mut body = Vec::with_capacity(expected.len());
+        for _ in 0..warmup {
+            stream.write_all(&req).map_err(|_| "write failed")?;
+            read_response(&mut reader, &mut body)?;
+            if body != expected {
+                return Err("body mismatch");
+            }
         }
-    }
+        Ok((stream, reader, req, body))
+    });
     barrier.wait();
+    let (mut stream, mut reader, req, mut body) = warm?;
     let mut latencies_ms = Vec::with_capacity(iters);
     let mut compare = Duration::ZERO;
     let begin = Instant::now();
@@ -718,5 +722,28 @@ mod tests {
             run_scenario(addr, 1, 1, 1, &wrong).unwrap_err(),
             "body mismatch"
         );
+    }
+
+    #[test]
+    fn warmup_failure_in_one_thread_does_not_deadlock() {
+        // limit=2: ウォームアップ 3 回目で接続が閉じられ全スレッドが失敗する。
+        let addr = fake_server(b"hello", 2);
+        let expected = Arc::new(b"hello".to_vec());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(run_scenario(addr, 4, 5, 5, &expected));
+        });
+        let r = rx.recv_timeout(Duration::from_secs(30)).expect("deadlock");
+        assert!(r.is_err());
+        // 一部スレッドだけ失敗（不一致サーバーへ別本文を期待）でも戻る。
+        let wrong = Arc::new(b"HELLO".to_vec());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(run_scenario(addr, 4, 1, 1, &wrong));
+        });
+        assert!(rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("deadlock")
+            .is_err());
     }
 }
