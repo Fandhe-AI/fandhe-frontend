@@ -114,7 +114,14 @@ for (const scenario of Object.keys(SCENARIOS)) {
     await browser.close().catch(() => {});
     browser = await chromium.launch(launch);
     try {
-      for (let i = 0; i < WARMUP; i++) await iteration(browser, origin, scenario);
+      for (let i = 0; i < WARMUP; i++) {
+        try {
+          await iteration(browser, origin, scenario);
+        } catch (e) {
+          if (!browser.isConnected()) browser = await chromium.launch(launch);
+          console.error(`warmup failed mode=${mode} scenario=${scenario} iter=${i}: ${String(e.message).split("\n")[0]}`);
+        }
+      }
       for (let i = 0; i < ITERS; i++) {
         try {
           const r = await iteration(browser, origin, scenario);
