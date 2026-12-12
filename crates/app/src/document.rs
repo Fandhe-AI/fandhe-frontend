@@ -343,10 +343,14 @@ mod tests {
 
     #[test]
     fn page_shell_output_unchanged() {
-        let s = crate::page_shell("T", body());
+        let nav = el("a", vec![("data-nav", "/")], vec![text("hi")]);
         assert_eq!(
-            s,
-            "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>T</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><p>hi</p><script type=\"module\" src=\"/static/hydrate.js\"></script></body></html>"
+            crate::page_shell("T", nav),
+            "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>T</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><a data-nav=\"/\">hi</a><script type=\"module\" src=\"/static/hydrate.js\"></script></body></html>"
+        );
+        assert_eq!(
+            crate::page_shell("T", body()),
+            "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>T</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><p>hi</p></body></html>"
         );
     }
 
@@ -430,11 +434,16 @@ mod tests {
 
     #[test]
     fn page_shell_delegates_to_document() {
-        let d = Document::new("T", body())
-            .view_transitions(ViewTransitions::InlineStyle)
-            .stylesheet("/static/style.css")
-            .script_module("/static/hydrate.js")
-            .render();
-        assert_eq!(crate::page_shell("T", body()), d);
+        let base = |b: Node| {
+            Document::new("T", b)
+                .view_transitions(ViewTransitions::InlineStyle)
+                .stylesheet("/static/style.css")
+        };
+        let nav = || el("a", vec![("data-nav", "/")], vec![text("hi")]);
+        assert_eq!(
+            crate::page_shell("T", nav()),
+            base(nav()).script_module("/static/hydrate.js").render()
+        );
+        assert_eq!(crate::page_shell("T", body()), base(body()).render());
     }
 }

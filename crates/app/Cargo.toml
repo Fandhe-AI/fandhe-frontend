@@ -2,7 +2,8 @@
 name = "fandhe-frontend-app"
 # イシュー #3901: Document::to_node（DOCTYPE なしの html 要素を返す追加 API）を追加したことに伴う patch バンプ（0.2.8 から 0.2.9）。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.2.11 から 0.2.12）。
-version = "0.2.12"
+# イシュー #4232: page_shell が対話部品の無い本文では hydrate.js を出さなくなったため patch バンプ（0.2.12 から 0.2.14。0.2.13 は open PR #4244 が使用）。
+version = "0.2.14"
 edition = "2021"
 description = "fandhe-frontend-app: SSR/SSG/CSR 三モード共通のモード非依存コンポーネントライブラリ（fandhe-frontend-core のみに依存）。"
 license = "MIT OR Apache-2.0"

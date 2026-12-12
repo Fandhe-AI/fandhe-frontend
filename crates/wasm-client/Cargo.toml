@@ -22,7 +22,8 @@ name = "fandhe-frontend-wasm-client"
 # rules/coding-rust.md` #638 条項に従い patch バンプする。
 # イシュー #3901: 依存先 app 0.2.9 へ version 要求を追随（実装変更なし、patch バンプ 0.6.3 から 0.6.4）。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.6.6 から 0.6.7）。
-version = "0.6.7"
+# イシュー #4232: 依存先 fandhe-frontend-app 0.2.14 への version 要求追随に伴う patch バンプ（0.6.7 から 0.6.9。中間版は open PR #4244 が使用）。
+version = "0.6.9"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -237,7 +238,7 @@ categories = ["wasm", "web-programming"]
 # 未公開ウィンドウ内）。
 [dependencies]
 fandhe-frontend-core = { path = "../core", version = "0.4.6" }
-fandhe-frontend-app = { path = "../app", version = "0.2.12" }
+fandhe-frontend-app = { path = "../app", version = "0.2.14" }
 fandhe-frontend-interactive = { path = "../interactive", version = "0.2.10" }
 wasm-bindgen = "0.2"
 
