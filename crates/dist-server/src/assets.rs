@@ -60,8 +60,16 @@ pub const fn active_mode() -> AssetMode {
 pub fn embedded_lookup(url_path: &str) -> Option<&'static [u8]> {
     EMBEDDED_ASSETS
         .iter()
-        .find(|(path, _, _)| *path == url_path)
-        .map(|(_, _, bytes)| *bytes)
+        .find(|(path, _, _, _)| *path == url_path)
+        .map(|(_, _, _, bytes)| *bytes)
+}
+
+/// 論理 URL に対応する埋め込みアセットの強い ETag（build 時に内容から確定済み）。固定テーブルの完全一致のみ。
+pub fn embedded_etag(url_path: &str) -> Option<&'static str> {
+    EMBEDDED_ASSETS
+        .iter()
+        .find(|(path, _, _, _)| *path == url_path)
+        .map(|(_, _, etag, _)| *etag)
 }
 
 /// 論理 URL に対応するハッシュ付き URL を返す（[`AssetMode::Embedded`] のみ）。
@@ -74,20 +82,25 @@ pub fn hashed_url(logical: &str) -> Option<&'static str> {
     }
     EMBEDDED_ASSETS
         .iter()
-        .find(|(path, _, _)| *path == logical)
-        .and_then(|(_, hashed, _)| *hashed)
+        .find(|(path, _, _, _)| *path == logical)
+        .and_then(|(_, hashed, _, _)| *hashed)
 }
 
 /// ハッシュ付き URL の完全一致でバイト列を引く（[`AssetMode::Embedded`] のみ。開発モードは常に `None`）。
 /// 固定テーブルの完全一致のみで FS に触れず、トラバーサル形のパスはどのキーにも一致しない。
 pub fn lookup_hashed(url_path: &str) -> Option<&'static [u8]> {
+    lookup_hashed_with_etag(url_path).map(|(_, bytes)| bytes)
+}
+
+/// [`lookup_hashed`] と同じ条件で、強い ETag と本文の組を返す。
+pub fn lookup_hashed_with_etag(url_path: &str) -> Option<(&'static str, &'static [u8])> {
     if matches!(active_mode(), AssetMode::DevFilesystem) {
         return None;
     }
     EMBEDDED_ASSETS
         .iter()
-        .find(|(_, hashed, _)| *hashed == Some(url_path))
-        .map(|(_, _, bytes)| *bytes)
+        .find(|(_, hashed, _, _)| *hashed == Some(url_path))
+        .map(|(_, _, etag, bytes)| (*etag, *bytes))
 }
 
 /// HTML 中の `src="…"` / `href="…"` のうち、値が論理 URL と完全一致するものをハッシュ付き URL へ置き換える
@@ -525,7 +538,7 @@ mod tests {
         ));
         let hashed = super::EMBEDDED_ASSETS
             .iter()
-            .find_map(|(_, h, _)| *h)
+            .find_map(|(_, h, _, _)| *h)
             .expect("at least one hashed asset");
         assert!(super::lookup_hashed(hashed).is_none());
     }
@@ -533,7 +546,8 @@ mod tests {
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     mod embedded_hashing {
         use super::super::{
-            embedded_lookup, hashed_url, lookup_hashed, rewrite_asset_refs, EMBEDDED_ASSETS,
+            embedded_etag, embedded_lookup, hashed_url, lookup_hashed, lookup_hashed_with_etag,
+            rewrite_asset_refs, EMBEDDED_ASSETS,
         };
         use crate::asset_hash::hashed_url_path;
         use crate::wasm_stage_cache::fnv1a_hash;
@@ -542,9 +556,12 @@ mod tests {
         #[test]
         fn hashed_urls_resolve_to_the_same_bytes_and_match_content_hash() {
             let mut seen = 0;
-            for (logical, hashed, bytes) in EMBEDDED_ASSETS {
+            for (logical, hashed, etag, bytes) in EMBEDDED_ASSETS {
+                assert_eq!(*etag, crate::etag::etag_for(bytes), "{logical}");
+                assert_eq!(embedded_etag(logical), Some(*etag));
                 let Some(hashed) = hashed else { continue };
                 seen += 1;
+                assert_eq!(lookup_hashed_with_etag(hashed), Some((*etag, *bytes)));
                 assert_eq!(lookup_hashed(hashed), Some(*bytes));
                 assert_eq!(lookup_hashed(hashed), embedded_lookup(logical));
                 assert_eq!(*hashed, hashed_url_path(logical, fnv1a_hash(bytes)));

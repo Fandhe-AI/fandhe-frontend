@@ -42,6 +42,18 @@ fn path_traversal_attempts_against_static_assets_return_404() {
 }
 
 #[test]
+fn ok_responses_carry_a_strong_etag_and_404_does_not() {
+    for path in ["/", "/items/2", "/static/view-transitions.js"] {
+        let etag = route_request(path).etag.expect("200 carries ETag");
+        assert!(
+            etag.starts_with('"') && etag.ends_with('"'),
+            "{path}: {etag}"
+        );
+    }
+    assert!(route_request("/totally/unknown/path").etag.is_none());
+}
+
+#[test]
 fn unmatched_path_returns_404() {
     assert_eq!(route_request("/totally/unknown/path").status, 404);
 }

@@ -155,7 +155,7 @@ mod keyed_dom;
 pub use keyed_dom::{
     apply_keyed_list, apply_keyed_list_with_previous, build_dom_node, clear_keyed_list_container,
     collect_keyed_list_nodes, find_keyed_list_node, find_list_element,
-    sanitize_keyed_list_node_for_achieved, take_keyed_list_node,
+    sanitize_keyed_list_node_for_achieved, take_keyed_list_node, take_keyed_list_nodes_for_cache,
 };
 
 /// view 外パラメータ付き部分描画（サブツリー再マウント）の safe ヘルパ

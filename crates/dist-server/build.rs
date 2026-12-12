@@ -37,6 +37,11 @@ mod wasm_stage_cache;
 #[path = "src/asset_hash.rs"]
 mod asset_hash;
 
+// 強い ETag の生成規則（ランタイムと同一ソース）。判定側の関数は build.rs では使わない。
+#[allow(dead_code)]
+#[path = "src/etag.rs"]
+mod etag;
+
 // WASM ビルドステージの有効・無効判定（`FANDHE_FRONTEND_WASM_BUILD`）。
 // `wasm_stage_cache` と同型のパターンでソースレベル共有する
 // （`src/wasm_build_gate.rs` 冒頭コメント参照）。
@@ -147,10 +152,10 @@ fn main() {
     let mut generated = String::new();
     generated.push_str(
         "/// build.rs が `static/`（および有効時は WASM ビルドステージ）から\n\
-         /// 生成した埋め込みテーブル。`(論理 URL パス, ハッシュ付き URL パス, ファイル内容)` の組。\n\
+         /// 生成した埋め込みテーブル。`(論理 URL パス, ハッシュ付き URL パス, ETag, ファイル内容)` の組。ETag は内容から決まる強い ETag。\n\
          /// ハッシュ付き URL は内容の FNV-1a 64bit から決まり、HTML 属性へ安全に差し込めない\n\
          /// パスでは `None`。`assets.rs` からのみ参照される。\n\
-         pub static EMBEDDED_ASSETS: &[(&str, Option<&str>, &[u8])] = &[\n",
+         pub static EMBEDDED_ASSETS: &[(&str, Option<&str>, &str, &[u8])] = &[\n",
     );
     let mut seen_urls: std::collections::HashSet<String> =
         entries.iter().map(|(url, _)| url.clone()).collect();
@@ -174,7 +179,8 @@ fn main() {
         // なるため、埋め込み元ファイルは絶対パスで記述する（相対パスのまま
         // 埋め込むと `dist-server/` 基準と `OUT_DIR` 基準がずれてビルドが壊れる）。
         generated.push_str(&format!(
-            "    ({url_path:?}, {hashed:?}, include_bytes!({abs_path:?}) as &[u8]),\n",
+            "    ({url_path:?}, {hashed:?}, {etag:?}, include_bytes!({abs_path:?}) as &[u8]),\n",
+            etag = etag::etag_for(&bytes),
             abs_path = abs_path.display().to_string(),
         ));
     }

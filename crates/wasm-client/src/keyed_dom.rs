@@ -111,6 +111,16 @@ pub fn sanitize_keyed_list_node_for_achieved(node: &Node) -> Node {
     crate::keyed_apply::sanitize_node_for_achieved(node)
 }
 
+/// `view` を所有で受け取り、[`collect_keyed_list_nodes`] +
+/// [`sanitize_keyed_list_node_for_achieved`] と同値の `(field, Node)` 列を返す
+/// （`Runtime::mount`/`Runtime::hydrate` の `keyed_list_cache` 種付け用）。
+///
+/// 入れ子を含まない keyed list の部分木は複製せず移動する。入れ子を含む外側のみ
+/// 内側を含めるため複製する。順序は [`collect_keyed_list_nodes`] と同じ pre-order。
+pub fn take_keyed_list_nodes_for_cache(view: Node) -> Vec<(String, Node)> {
+    crate::keyed_apply::take_keyed_list_nodes_sanitized(view)
+}
+
 fn collect_keyed_list_nodes_into(node: &Node, out: &mut Vec<(String, Node)>) {
     let Node::Element {
         attrs, children, ..

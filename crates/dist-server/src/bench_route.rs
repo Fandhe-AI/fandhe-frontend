@@ -51,6 +51,7 @@ pub fn response() -> RouteResponse {
         content_type: "text/html; charset=utf-8",
         body: render(&page(ROWS)).into_bytes(),
         cache_control: None,
+        etag: None,
     }
 }
 

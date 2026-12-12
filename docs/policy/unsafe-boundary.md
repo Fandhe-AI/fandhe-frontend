@@ -69,7 +69,7 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
 
 ## 3. unsafe 使用箇所一覧（インベントリ）
 
-**現時点（2026-07-17 時点）: ワークスペース内の自作 `unsafe` 使用箇所は 0 件。**
+**現時点（2026-12-12 時点）: 製品コード（各クレートの `src/`）の自作 `unsafe` 使用箇所は 0 件。ワークスペース内の例外は計測専用の統合テスト 1 ファイルのみ（下記）。**
 
 `core` / `interactive` / `animation` / `wireframe-ui` に `#![forbid(unsafe_code)]` が設定されているため、これらのクレート内での `unsafe` 使用は
 コンパイルエラーとして機械的に禁止されています。`app` / `server` は本ドキュメント更新時点で
@@ -97,6 +97,20 @@ feature `alloc-counter`（既定 off）有効時に限り `src/alloc_counter.rs`
 同様に `bench/node-borrow`（`publish = false` の独立ワークスペース）も、feature `alloc-counter`（既定 off）の bin `src/bin/allocs.rs` に限り
 `unsafe impl GlobalAlloc` を持つ（`System` へ委譲して回数を数えるだけ、各 `unsafe` に `// SAFETY:` 付き。lib と時間計測の bin は `forbid(unsafe_code)`）。
 製品クレート・既定ビルド・CI の走査範囲（`crates/`）のいずれにも含まれず、上記の 0 件の記述とは矛盾しない。
+
+`crates/wasm-full/tests/runtime_alloc_counts_browser.rs`（イシュー #4257、`wasm-pack test --headless --chrome` 専用の統合テスト）は、
+`Runtime` の割り当て回数を測るため `unsafe impl GlobalAlloc for CountingAlloc` と `System` への委譲 4 箇所を持つ（計 5 箇所、
+各 `unsafe` に `// SAFETY:` 付き。`System` へそのまま委譲して回数を数えるだけで `Layout` 契約を変えない）。
+テストバイナリ専用で製品ビルド・配布 WASM には含まれず、CI の走査範囲（`crates/*/src/`）の外にある。
+一覧は次のとおり（監査日 2026-12-12）。
+
+| クレート | ファイル:行 | SAFETY 根拠概要 | 監査日 | 監査者 |
+|---------|------------|-----------------|--------|--------|
+| wasm-full（tests） | `crates/wasm-full/tests/runtime_alloc_counts_browser.rs:35` | `unsafe impl GlobalAlloc`。`System` へ委譲しカウンタを加算するだけで契約を変えない | 2026-12-12 | reviewer |
+| wasm-full（tests） | `crates/wasm-full/tests/runtime_alloc_counts_browser.rs:40` | `System.alloc`。契約は呼び出し側から引き継ぐ | 2026-12-12 | reviewer |
+| wasm-full（tests） | `crates/wasm-full/tests/runtime_alloc_counts_browser.rs:47` | `System.alloc_zeroed`。契約は呼び出し側から引き継ぐ | 2026-12-12 | reviewer |
+| wasm-full（tests） | `crates/wasm-full/tests/runtime_alloc_counts_browser.rs:53` | `System.dealloc`。ptr と layout は alloc 系と同じ組で渡される | 2026-12-12 | reviewer |
+| wasm-full（tests） | `crates/wasm-full/tests/runtime_alloc_counts_browser.rs:60` | `System.realloc`。契約は呼び出し側から引き継ぐ | 2026-12-12 | reviewer |
 
 ### 一覧テーブル雛形
 

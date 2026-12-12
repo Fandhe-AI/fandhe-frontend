@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-cli"
-version = "0.5.11"
+version = "0.5.12"
 
 [[package]]
 name = "fandhe-frontend-core"
@@ -103,7 +103,7 @@ version = "0.5.0"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-full"
-version = "0.49.2"
+version = "0.49.3"
 dependencies = [
  "fandhe-frontend-animation",
  "fandhe-frontend-app",
