@@ -52,6 +52,8 @@ pub fn response() -> RouteResponse {
         body: render(&page(ROWS)).into_bytes(),
         cache_control: None,
         etag: None,
+        content_encoding: None,
+        vary: None,
     }
 }
 

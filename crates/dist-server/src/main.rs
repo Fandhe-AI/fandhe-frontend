@@ -23,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 use fandhe_frontend_dist_server::assets::{active_mode, AssetMode};
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::etag::if_none_match_matches;
 use fandhe_frontend_dist_server::routes::route_request;
 use http_body_util::Full;
@@ -467,7 +468,13 @@ fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Fu
             });
     }
 
-    let route_response = route_request(path);
+    let accept = AcceptEncoding::parse(
+        headers
+            .get_all(hyper::header::ACCEPT_ENCODING)
+            .iter()
+            .map(HeaderValue::as_bytes),
+    );
+    let route_response = route_request(path, accept);
 
     // ETag を持つ 200 に限り、`If-None-Match` 一致で 304 へ置き換える（RFC 9110 §13.1.2）。
     // 304 は本文・`Content-Type` を持たず、`ETag` と `Cache-Control` を 200 と同じ値で返す。
@@ -502,6 +509,17 @@ fn response_for(method: &Method, path: &str, headers: &HeaderMap) -> Response<Fu
             out.insert(
                 hyper::header::CONTENT_TYPE,
                 HeaderValue::from_static(route_response.content_type),
+            );
+        }
+        // `Vary` は 304 にも付ける（RFC 9110 §15.4.5）。`Content-Encoding` は本文の表現を示すので 304 には付けない。
+        // どちらも `routes` が返す固定文言のみで、`Accept-Encoding` の値は反映しない。
+        if let Some(vary) = route_response.vary {
+            out.insert(hyper::header::VARY, HeaderValue::from_static(vary));
+        }
+        if let (false, Some(coding)) = (not_modified, route_response.content_encoding) {
+            out.insert(
+                hyper::header::CONTENT_ENCODING,
+                HeaderValue::from_static(coding),
             );
         }
         // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
@@ -776,6 +794,98 @@ mod tests {
             response_for(&Method::GET, hashed, &inm(&etag)).status(),
             304
         );
+    }
+
+    fn accepting(value: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            hyper::header::ACCEPT_ENCODING,
+            HeaderValue::from_str(value).unwrap(),
+        );
+        h
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_negotiates_content_encoding_and_vary() {
+        let path = "/static/view-transitions.js";
+        let identity = response_for(&Method::GET, path, &HeaderMap::new());
+        assert!(identity
+            .headers()
+            .get(hyper::header::CONTENT_ENCODING)
+            .is_none());
+        assert_eq!(
+            identity.headers().get(hyper::header::VARY).unwrap(),
+            "Accept-Encoding"
+        );
+        for method in [Method::GET, Method::HEAD] {
+            let r = response_for(&method, path, &accepting("br"));
+            assert_eq!(r.status(), 200);
+            assert_eq!(
+                r.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+                "br"
+            );
+            assert_eq!(
+                r.headers().get(hyper::header::VARY).unwrap(),
+                "Accept-Encoding"
+            );
+            assert_ne!(
+                r.headers().get(hyper::header::ETAG),
+                identity.headers().get(hyper::header::ETAG)
+            );
+        }
+        let gz = response_for(&Method::GET, path, &accepting("gzip"));
+        assert_eq!(
+            gz.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn conditional_get_matches_the_selected_representation_only() {
+        let path = "/static/view-transitions.js";
+        let br_etag = response_for(&Method::GET, path, &accepting("br"))
+            .headers()
+            .get(hyper::header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let mut h = accepting("br");
+        h.insert(
+            hyper::header::IF_NONE_MATCH,
+            HeaderValue::from_str(&br_etag).unwrap(),
+        );
+        let r = response_for(&Method::GET, path, &h);
+        assert_eq!(r.status(), 304);
+        assert_eq!(
+            r.headers().get(hyper::header::VARY).unwrap(),
+            "Accept-Encoding"
+        );
+        assert!(r.headers().get(hyper::header::CONTENT_ENCODING).is_none());
+        assert!(r.headers().get(hyper::header::CONTENT_TYPE).is_none());
+
+        // 無圧縮の ETag を送っても br の要求には br の 200 が返る。
+        let mut h = accepting("br");
+        h.insert(
+            hyper::header::IF_NONE_MATCH,
+            HeaderValue::from_str(&etag_of(path)).unwrap(),
+        );
+        let r = response_for(&Method::GET, path, &h);
+        assert_eq!(r.status(), 200);
+        assert_eq!(
+            r.headers().get(hyper::header::CONTENT_ENCODING).unwrap(),
+            "br"
+        );
+    }
+
+    #[test]
+    fn pages_never_get_content_encoding_or_vary() {
+        let r = response_for(&Method::GET, "/", &accepting("br, gzip"));
+        assert_eq!(r.status(), 200);
+        assert!(r.headers().get(hyper::header::CONTENT_ENCODING).is_none());
+        assert!(r.headers().get(hyper::header::VARY).is_none());
     }
 
     /// `#[tokio::test]` は `macros` feature を要求するため使わず、`main()` と
