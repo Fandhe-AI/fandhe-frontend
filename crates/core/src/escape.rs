@@ -19,34 +19,58 @@
 //! - 対象外: JavaScript / CSS コンテキスト、タグ名・属性名の検証。URL の危険スキームはここでは防げず
 //!   [`crate::is_safe_url`]（`docs/policy/attribute-output-policy.md`）が扱う。
 
-/// 入力文字列を既定のエスケープ規則に従って HTML エンティティ化した新しい
-/// `String` を返す。
+use std::borrow::Cow;
+
+/// 対象 5 文字（いずれも 0x40 未満）のビット集合。bit `b` が立つバイト `b` がエスケープ対象。
+const TARGET_MASK: u64 = (1 << b'&') | (1 << b'<') | (1 << b'>') | (1 << b'"') | (1 << b'\'');
+
+/// バイトが対象 5 文字のいずれかか。分岐のない 1 回のビット判定で行う。
+#[inline(always)]
+fn is_target(b: u8) -> bool {
+    b < 64 && (TARGET_MASK >> b) & 1 == 1
+}
+
+/// 対象バイトに対応するエンティティを返す。`is_target` が真のバイトにだけ呼ぶ。
+#[inline(always)]
+fn entity_for(b: u8) -> &'static str {
+    match b {
+        b'&' => "&amp;",
+        b'<' => "&lt;",
+        b'>' => "&gt;",
+        b'"' => "&quot;",
+        _ => "&#x27;",
+    }
+}
+
+/// 入力を既定のエスケープ規則で HTML エンティティ化する。
 ///
-/// テキストノード・属性値の両コンテキストで安全に埋め込める文字列を返す
-/// （上表 5 文字を置換し、それ以外の文字はそのまま透過する）。
-///
-/// `fandhe-frontend-core` のノード木 API（TASK-1.1b）が、ユーザー由来の文字列を
-/// テキストノード・属性値としてシリアライズする際に呼び出すことを想定する。
+/// - 戻り値: 対象 5 文字を 1 つも含まない入力は `Cow::Borrowed`（確保なし）、含む入力は `Cow::Owned`。
+/// - どちらも、テキストノード・属性値の両コンテキストへ安全に埋め込める文字列を表す。
 ///
 /// # Examples
 ///
 /// ```
+/// use std::borrow::Cow;
 /// use fandhe_frontend_core::escape_html;
 ///
 /// assert_eq!(escape_html("<script>"), "&lt;script&gt;");
-/// assert_eq!(escape_html("plain text"), "plain text");
+/// assert!(matches!(escape_html("plain text"), Cow::Borrowed("plain text")));
 /// ```
-pub fn escape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    escape_html_into(input, &mut out);
-    out
+pub fn escape_html(input: &str) -> Cow<'_, str> {
+    let bytes = input.as_bytes();
+    let Some(first) = bytes.iter().position(|&b| is_target(b)) else {
+        return Cow::Borrowed(input);
+    };
+    let mut out = String::with_capacity(input.len() + input.len() / 8 + 8);
+    out.push_str(&input[..first]);
+    escape_tail(input, first, &mut out);
+    Cow::Owned(out)
 }
 
 /// [`escape_html`] の書き込み先を呼び出し側の `String` バッファに委ねる版。
 ///
-/// `render_into` のような呼び出し元が、ノード木のシリアライズ中に確保済みの
-/// バッファへ直接追記できるようにし、中間 `String` の割り当てを避けるための
-/// 契約を提供する。エスケープ規則・処理順序は [`escape_html`] と同一。
+/// `render_into` のように確保済みバッファへ追記する呼び出し元向けで、中間 `String` を作らない。
+/// エスケープ規則・処理順序は [`escape_html`] と同一。
 ///
 /// # Examples
 ///
@@ -58,46 +82,28 @@ pub fn escape_html(input: &str) -> String {
 /// assert_eq!(buf, "prefix:&lt;b&gt;");
 /// ```
 pub fn escape_html_into(input: &str, out: &mut String) {
-    // エスケープ不要文字が続く区間はまとめて push_str し、置換が必要な
-    // 1 文字ごとに都度 push_str するオーバーヘッドを避ける（区間一括コピー方式）。
-    //
-    // 走査自体は `char_indices` による UTF-8 デコードを伴う文字単位ではなく、
-    // バイト列に対する対象 5 バイトの位置検索（`iter().position`）で行う
-    // （イシュー #1325）。対象 5 文字（`&` `<` `>` `"` `'`）はすべて ASCII で
-    // あり、UTF-8 の構造上マルチバイト文字を構成するバイトは先頭・継続バイト
-    // ともに必ず 0x80 以上になる（ASCII バイトは常に 0x00〜0x7F）。したがって
-    // 対象バイトへの一致はマルチバイト文字の内部バイトと偽陽性を起こさず、
-    // 一致した位置 `idx` は常に char boundary（ASCII 1 文字の先頭かつ終端）
-    // であるため `&input[last_end..idx]` のスライスは panic しない
-    // （`unsafe` 不使用・`forbid(unsafe_code)` 維持）。
-    //
-    // `&` を最初に判定することが仕様上重要: 他の分岐が生成するエンティティ
-    // （例: `&lt;`）自体を後から再エスケープしてしまう（二重エスケープ）
-    // 事態を避けるため、判定順序ではなく元入力の走査順で `&` を検出した
-    // 時点でそのまま `&amp;` に置換する（走査は 1 パスなので二重エスケープは
-    // 発生しない）。この性質はバイト走査に置換しても不変（走査順序自体は
-    // 変えていないため）。
+    escape_tail(input, 0, out);
+}
+
+/// `input[start..]` を走査し、対象バイトの手前までを一括コピーしてエンティティへ置換する。
+///
+/// - 前提: `input[..start]` は呼び出し側が出力済みで、`start` は char boundary。
+/// - 対象 5 文字は ASCII で、UTF-8 の多バイト文字を構成するバイトは常に 0x80 以上。
+///   一致位置は必ず char boundary になるため、スライスは panic しない。
+/// - 入力順の 1 パスで置換するため、生成したエンティティの `&` を再エスケープしない。
+#[inline]
+fn escape_tail(input: &str, start: usize, out: &mut String) {
     let bytes = input.as_bytes();
-    let mut last_end = 0;
-    while let Some(offset) = bytes[last_end..]
-        .iter()
-        .position(|&b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
-    {
-        let idx = last_end + offset;
-        let entity = match bytes[idx] {
-            b'&' => "&amp;",
-            b'<' => "&lt;",
-            b'>' => "&gt;",
-            b'"' => "&quot;",
-            // `position` の述語が対象 5 バイトに限定済みのため、上記 4 分岐に
-            // 一致しなければ残るのは `'` のみ。
-            _ => "&#x27;",
-        };
-        out.push_str(&input[last_end..idx]);
-        out.push_str(entity);
-        // 対象 5 文字はいずれも ASCII（1 バイト）であるため `idx + 1` で
-        // 次の走査開始位置へ進める（`ch.len_utf8()` 相当の可変長考慮は不要）。
-        last_end = idx + 1;
+    let mut last_end = start;
+    let mut i = start;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if is_target(b) {
+            out.push_str(&input[last_end..i]);
+            out.push_str(entity_for(b));
+            last_end = i + 1;
+        }
+        i += 1;
     }
     out.push_str(&input[last_end..]);
 }
@@ -287,5 +293,91 @@ mod tests {
                 "mismatch for input: {case:?}"
             );
         }
+    }
+
+    /// 決定的 LCG（外部依存なし）。
+    fn lcg(state: &mut u64) -> u64 {
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        *state >> 33
+    }
+
+    fn has_target(s: &str) -> bool {
+        s.chars().any(|c| matches!(c, '&' | '<' | '>' | '"' | '\''))
+    }
+
+    /// 1 入力について参照実装・`escape_html_into`・Cow の契約を一括検証する。
+    fn check(input: &str) {
+        let got = escape_html(input);
+        assert_eq!(got, reference_escape_html(input), "input: {input:?}");
+        let mut buf = String::new();
+        escape_html_into(input, &mut buf);
+        assert_eq!(buf, got, "into mismatch: {input:?}");
+        match got {
+            Cow::Borrowed(b) => {
+                assert!(!has_target(input), "borrowed with target: {input:?}");
+                assert_eq!(b.as_ptr(), input.as_ptr());
+                assert_eq!(b.len(), input.len());
+            }
+            Cow::Owned(_) => assert!(has_target(input), "owned without target: {input:?}"),
+        }
+    }
+
+    /// 全 ASCII 値を各長さ・各オフセットに置く網羅差分（8 バイト境界の前後を通す）。
+    #[test]
+    fn exhaustive_ascii_placement_matches_reference() {
+        for len in 0..=33usize {
+            for offset in 0..len.min(17) {
+                for v in 0u8..128 {
+                    let mut bytes = vec![b'a'; len];
+                    bytes[offset] = v;
+                    check(std::str::from_utf8(&bytes).unwrap());
+                }
+            }
+        }
+    }
+
+    /// 多バイト文字が境界をまたぐ配置・対象文字との隣接を網羅する。
+    #[test]
+    fn multibyte_placements_match_reference() {
+        for mb in ["日", "🎉", "é"] {
+            for pre in 0..=17usize {
+                for target in ["", "&", "<", ">", "\"", "'"] {
+                    for post in 0..=9usize {
+                        let s = format!("{}{mb}{target}{mb}{}", "a".repeat(pre), "b".repeat(post));
+                        check(&s);
+                        let s = format!("{}{target}{mb}{}", "a".repeat(pre), "b".repeat(post));
+                        check(&s);
+                    }
+                }
+            }
+        }
+    }
+
+    /// 5 文字・ASCII・制御文字・多バイトを混ぜた擬似乱数入力で参照実装と一致する。
+    #[test]
+    fn pseudo_random_inputs_match_reference() {
+        let pool = [
+            "&", "<", ">", "\"", "'", "a", "Z", "0", " ", "\n", "\t", "\u{0}", "\u{7f}", "日",
+            "🎉", "é",
+        ];
+        let mut state = 0x1234_5678_9abc_def0u64;
+        for _ in 0..5000 {
+            let len = (lcg(&mut state) % 48) as usize;
+            let mut s = String::new();
+            for _ in 0..len {
+                s.push_str(pool[(lcg(&mut state) % pool.len() as u64) as usize]);
+            }
+            check(&s);
+        }
+    }
+
+    /// 対象を含まない入力は借用で返り、含む入力は所有で返る。
+    #[test]
+    fn cow_borrows_only_when_no_target() {
+        assert!(matches!(escape_html(""), Cow::Borrowed("")));
+        assert!(matches!(escape_html("日本語🎉"), Cow::Borrowed(_)));
+        assert!(matches!(escape_html("a'b"), Cow::Owned(_)));
     }
 }

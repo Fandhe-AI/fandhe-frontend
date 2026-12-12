@@ -7,11 +7,14 @@
 // fail-open を招くため、正本をここへ一元化する。
 export const ALL_FRAMEWORKS = ["vanilla", "react", "preact", "vue", "svelte", "lit", "fandhe"];
 
-// payload 計測だけが追加で対象にする CSR アプリ（#4230）。CSR 実行時間は報告しないため
-// ALL_FRAMEWORKS（run_csr.mjs / run_counters.mjs の既定実行で全種必須）には入れない。
-export const CSR_PAYLOAD_ONLY_FRAMEWORKS = ["leptos"];
+// payload 計測だけが対象にする CSR アプリ。CSR 実行時間は報告しないため ALL_FRAMEWORKS
+// （run_csr.mjs / run_counters.mjs の既定実行で全種必須）には入れない。
+// `--framework <name>` の明示指定では run_csr.mjs（同一 UI の検証）も受理する。
+// leptos: 同一 UI の leptos CSR（#4230）。
+// fandhe-thin: wasm-thin 構成（#4231、bench/PROTOCOL.md §2.3）。
+export const CSR_PAYLOAD_ONLY_FRAMEWORKS = ["leptos", "fandhe-thin"];
 
-// payload/measure.mjs の対象（既定実行で全種必須）。
+// `--framework` に指定できる全名前（既定実行の対象 + payload 専用）。payload/measure.mjs の既定実行は全種必須。
 export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEWORKS];
 
 // bench 各スクリプト（csr/build.mjs / csr/run_csr.mjs / payload/measure.mjs /

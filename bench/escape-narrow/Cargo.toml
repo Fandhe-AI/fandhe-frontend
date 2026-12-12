@@ -1,0 +1,17 @@
+[package]
+name = "bench-escape-narrow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "エスケープ文字集合を絞った場合の描画時間差を測るプロトタイプ（イシュー #4234）。製品コードには組み込まない。"
+
+# 独立ワークスペース。root の依存グラフ（REQ-3）へ波及させない。
+[workspace]
+members = ["."]
+
+# 外部クレートは使わない。core の path 依存のみ。
+[dependencies]
+fandhe-frontend-core = { path = "../../crates/core" }
+
+[profile.release]
+codegen-units = 1

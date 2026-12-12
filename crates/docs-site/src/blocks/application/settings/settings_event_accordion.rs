@@ -407,11 +407,11 @@ mod tests {
             let escaped_request = fandhe_frontend_core::escape_html(event.request_json);
             let escaped_response = fandhe_frontend_core::escape_html(event.response_json);
             assert!(
-                html.contains(&escaped_request),
+                html.contains(escaped_request.as_ref()),
                 "html should contain escaped request payload"
             );
             assert!(
-                html.contains(&escaped_response),
+                html.contains(escaped_response.as_ref()),
                 "html should contain escaped response payload"
             );
         }

@@ -80,7 +80,7 @@ mod payloads {
 fn assert_html_is_safe(payload: &str, html: &str, context_label: &str) {
     let expected_escaped = fandhe_frontend_core::escape_html(payload);
     assert!(
-        html.contains(&expected_escaped),
+        html.contains(expected_escaped.as_ref()),
         "{context_label}: 期待されるエスケープ済み表現が出力に見当たらない \
          （render() がペイロードごと出力しなくなる偽陰性リグレッションの疑い）: \
          payload={payload:?}, expected_escaped={expected_escaped:?}, html={html}"
