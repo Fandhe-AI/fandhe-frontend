@@ -569,6 +569,23 @@ pub enum DispatchOutcome {
     Reentrant,
 }
 
+/// field ごとの保持エントリ。`node` は直前に DOM へ反映した内容、`dom_state` は
+/// 適用間で持ち越す DOM 側の状態。エントリの破棄と同時に状態も破棄される。
+#[cfg(any(test, target_arch = "wasm32"))]
+struct KeyedListCacheEntry {
+    node: fandhe_frontend_core::Node,
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "読み書きは wasm32 の Runtime だけが行う")
+    )]
+    dom_state: fandhe_frontend_wasm_client::KeyedDomState,
+}
+
+/// `Runtime::keyed_list_cache` の型（field 名 → 保持エントリ）。
+#[cfg(any(test, target_arch = "wasm32"))]
+type KeyedListCache =
+    std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, KeyedListCacheEntry>>>;
+
 /// [`fandhe_frontend_wasm_client::KeyedListApplyResult`] を
 /// `keyed_list_cache` へ反映する共通処理の DOM 非依存な判定・分岐本体
 /// （呼び出し元は `Runtime::commit_keyed_list_result`。
@@ -632,10 +649,12 @@ pub enum DispatchOutcome {
 fn commit_keyed_list_result_with_resync(
     field: &'static str,
     result: fandhe_frontend_wasm_client::KeyedListApplyResult,
-    keyed_list_cache: &std::rc::Rc<
-        std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-    >,
-    resync: impl FnOnce() -> fandhe_frontend_wasm_client::KeyedListApplyResult,
+    dom_state: fandhe_frontend_wasm_client::KeyedDomState,
+    keyed_list_cache: &KeyedListCache,
+    resync: impl FnOnce() -> (
+        fandhe_frontend_wasm_client::KeyedListApplyResult,
+        fandhe_frontend_wasm_client::KeyedDomState,
+    ),
 ) {
     match result {
         fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
@@ -644,7 +663,7 @@ fn commit_keyed_list_result_with_resync(
         } => {
             keyed_list_cache
                 .borrow_mut()
-                .insert(field.to_string(), node);
+                .insert(field.to_string(), KeyedListCacheEntry { node, dom_state });
             for nested_field in invalidated_nested_fields {
                 keyed_list_cache.borrow_mut().remove(&nested_field);
             }
@@ -664,14 +683,19 @@ fn commit_keyed_list_result_with_resync(
             // 同設計書 §6.1/§6.2 段 3: 次回の dispatch を待たず、同一更新サイクル内で
             // 直ちに 1 回だけライブ DOM 直接読み出しの構造フォールバック
             // （[`fandhe_frontend_wasm_client::apply_keyed_list`]）を試みる。
-            match resync() {
+            let (resync_result, resync_state) = resync();
+            match resync_result {
                 fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
                     node,
                     invalidated_nested_fields: resync_nested,
                 } => {
-                    keyed_list_cache
-                        .borrow_mut()
-                        .insert(field.to_string(), node);
+                    keyed_list_cache.borrow_mut().insert(
+                        field.to_string(),
+                        KeyedListCacheEntry {
+                            node,
+                            dom_state: resync_state,
+                        },
+                    );
                     for nested_field in resync_nested {
                         keyed_list_cache.borrow_mut().remove(&nested_field);
                     }
@@ -765,9 +789,8 @@ fn commit_keyed_list_result_with_resync(
 fn commit_keyed_list_result_cache_miss(
     field: &'static str,
     result: fandhe_frontend_wasm_client::KeyedListApplyResult,
-    keyed_list_cache: &std::rc::Rc<
-        std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-    >,
+    dom_state: fandhe_frontend_wasm_client::KeyedDomState,
+    keyed_list_cache: &KeyedListCache,
 ) {
     match result {
         fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
@@ -776,7 +799,7 @@ fn commit_keyed_list_result_cache_miss(
         } => {
             keyed_list_cache
                 .borrow_mut()
-                .insert(field.to_string(), node);
+                .insert(field.to_string(), KeyedListCacheEntry { node, dom_state });
             for nested_field in invalidated_nested_fields {
                 keyed_list_cache.borrow_mut().remove(&nested_field);
             }
@@ -868,9 +891,7 @@ pub struct Runtime<C: Component> {
     /// ベースの構造変化のみの適用、`Update` は発行されない）へフォール
     /// バックし、適用後にキャッシュへ新規登録する
     /// （[`Self::apply_update_for_dirty`] 参照）。
-    keyed_list_cache: std::rc::Rc<
-        std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-    >,
+    keyed_list_cache: KeyedListCache,
     /// typewriter/scramble の実行中 [`fandhe_frontend_animation::raf_driver::
     /// AnimationLoop`] 群（[`Self::wire_text_animation`]）。
     /// `Runtime` 自体が保持し続けないと、`mount`/`hydrate` 呼び出しフレーム
@@ -971,9 +992,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> impl FnMut(events::ActionRef) + 'static {
         move |action_ref: events::ActionRef| {
             let _ = Self::dispatch_and_apply(
@@ -1000,9 +1019,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
         name: &str,
         payload: &str,
     ) -> DispatchOutcome {
@@ -1098,9 +1115,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
     ) {
         let dirty: Vec<&'static str> = state.dirty_fields().to_vec();
         if dirty.is_empty() {
@@ -1122,26 +1137,31 @@ where
     fn commit_keyed_list_result(
         field: &'static str,
         result: fandhe_frontend_wasm_client::KeyedListApplyResult,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        dom_state: fandhe_frontend_wasm_client::KeyedDomState,
+        keyed_list_cache: &KeyedListCache,
         document: &web_sys::Document,
         list_element: &web_sys::Element,
         state: &C,
     ) {
         // 即時再同期は失敗時のみの稀な経路のため、新しい view を作り直して
         // 該当 field の部分木を所有で取り出す（初回適用で消費済みのため）。
-        commit_keyed_list_result_with_resync(field, result, keyed_list_cache, || {
+        // 持ち越し状態は信用せず、空の状態から実 DOM を読み直す。
+        commit_keyed_list_result_with_resync(field, result, dom_state, keyed_list_cache, || {
+            let mut resync_state = fandhe_frontend_wasm_client::KeyedDomState::new();
             let mut view = state.view();
-            match fandhe_frontend_wasm_client::take_keyed_list_node(&mut view, field) {
-                Some(list_node) => {
-                    fandhe_frontend_wasm_client::apply_keyed_list(document, list_element, list_node)
-                }
+            let result = match fandhe_frontend_wasm_client::take_keyed_list_node(&mut view, field) {
+                Some(list_node) => fandhe_frontend_wasm_client::apply_keyed_list(
+                    document,
+                    list_element,
+                    list_node,
+                    &mut resync_state,
+                ),
                 None => fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
                     invalidated_nested_fields: std::collections::HashSet::new(),
                     dom_mutated: false,
                 },
-            }
+            };
+            (result, resync_state)
         });
     }
 
@@ -1177,9 +1197,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
         dirty: &[&'static str],
     ) {
         // 入れ子 FLIP リストの扱いは、個別の停止/捕捉ロジックを積み増すのではなく
@@ -1468,17 +1486,22 @@ where
                                 // ResyncRequired で削除されるため複製しない）。
                                 let previous = keyed_list_cache.borrow_mut().remove(*field);
                                 match previous {
-                                    Some(previous_node) => {
+                                    Some(KeyedListCacheEntry {
+                                        node: previous_node,
+                                        mut dom_state,
+                                    }) => {
                                         let result =
                                             fandhe_frontend_wasm_client::apply_keyed_list_with_previous(
                                                 &document,
                                                 &list_element,
                                                 previous_node,
                                                 list_node,
+                                                &mut dom_state,
                                             );
                                         Self::commit_keyed_list_result(
                                             field,
                                             result,
+                                            dom_state,
                                             keyed_list_cache,
                                             &document,
                                             &list_element,
@@ -1525,10 +1548,13 @@ where
                                         // 収束しない。`Some` 分岐と同じ「実際に DOM
                                         // へ反映できた内容（`achieved`）のみを
                                         // キャッシュへ確定させる」契約へ揃える。
+                                        let mut dom_state =
+                                            fandhe_frontend_wasm_client::KeyedDomState::new();
                                         let result = fandhe_frontend_wasm_client::apply_keyed_list(
                                             &document,
                                             &list_element,
                                             list_node,
+                                            &mut dom_state,
                                         );
                                         // `commit_keyed_list_result`（即時再同期、
                                         // `docs/design/keyed-item-minimal-update-design.md`
@@ -1544,6 +1570,7 @@ where
                                         commit_keyed_list_result_cache_miss(
                                             field,
                                             result,
+                                            dom_state,
                                             keyed_list_cache,
                                         );
                                     }
@@ -1777,9 +1804,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
     ) {
         let Ok(document) = Self::document() else {
             web_sys::console::warn_1(
@@ -1817,9 +1842,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
     ) {
         while let Some(child) = root.first_child() {
             let _ = root.remove_child(&child);
@@ -1909,6 +1932,15 @@ where
         let keyed_list_cache = std::rc::Rc::new(std::cell::RefCell::new(
             fandhe_frontend_wasm_client::take_keyed_list_nodes_for_cache(initial_view)
                 .into_iter()
+                .map(|(field, node)| {
+                    (
+                        field,
+                        KeyedListCacheEntry {
+                            node,
+                            dom_state: fandhe_frontend_wasm_client::KeyedDomState::new(),
+                        },
+                    )
+                })
                 .collect::<std::collections::HashMap<_, _>>(),
         ));
 
@@ -2134,6 +2166,15 @@ where
         let keyed_list_cache = std::rc::Rc::new(std::cell::RefCell::new(
             fandhe_frontend_wasm_client::take_keyed_list_nodes_for_cache(initial_view)
                 .into_iter()
+                .map(|(field, node)| {
+                    (
+                        field,
+                        KeyedListCacheEntry {
+                            node,
+                            dom_state: fandhe_frontend_wasm_client::KeyedDomState::new(),
+                        },
+                    )
+                })
                 .collect::<std::collections::HashMap<_, _>>(),
         ));
 
@@ -2470,9 +2511,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         // `wire_timer_events` のコールバックは `ActionRef` のみを渡すため、
         // `apply_update_for_dirty` へ渡す DOM ルートはここで複製して保持する
@@ -2614,9 +2653,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         angle_slider::wire_angle_slider_events(
             root.clone(),
@@ -2692,9 +2729,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         splitter::wire_splitter_events(
             root.clone(),
@@ -2726,9 +2761,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         headless::wire_headless_component(
             root,
@@ -2789,9 +2822,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         headless_signature_pad::wire_signature_pad_component(
             root,
@@ -2845,9 +2876,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         number_input::wire_number_input_component(
             root,
@@ -2888,9 +2917,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         pin_input::wire_pin_input_component(
             root,
@@ -2931,9 +2958,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         command::wire_command_component(
             root,
@@ -3099,9 +3124,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         // `wire_questionnaire_events` のコールバックは `ActionRef` のみを
         // 渡すため、`apply_dirty_if_any` へ渡す DOM ルートはここで複製して
@@ -3157,9 +3180,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         let message_scroller_root = root.clone();
         message_scroller::wire_message_scroller_events(
@@ -3217,9 +3238,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         let data_table_root = root.clone();
         data_table::wire_data_table_events(root, move |action_ref: events::ActionRef| {
@@ -3424,9 +3443,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         events::wire_keydown(
             root.clone(),
@@ -3450,9 +3467,7 @@ where
         binding_table: std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: KeyedListCache,
     ) -> Result<(), wasm_bindgen::JsValue> {
         carousel_motion::wire_carousel_motion_events(
             root.clone(),
@@ -3676,9 +3691,7 @@ where
         binding_table: &std::rc::Rc<
             std::cell::RefCell<Option<fandhe_frontend_wasm_client::BindingTable>>,
         >,
-        keyed_list_cache: &std::rc::Rc<
-            std::cell::RefCell<std::collections::HashMap<String, fandhe_frontend_core::Node>>,
-        >,
+        keyed_list_cache: &KeyedListCache,
         document: &web_sys::Document,
         #[cfg_attr(not(feature = "layout-animation"), allow(unused_variables))] shared_flip: bool,
     ) {
@@ -3790,19 +3803,21 @@ mod commit_keyed_list_result_with_resync_tests {
     //! 固定する）。`resync` はクロージャ注入のためライブ DOM を一切
     //! 必要としない。
 
-    use super::commit_keyed_list_result_with_resync;
+    use super::{commit_keyed_list_result_with_resync, KeyedListCache, KeyedListCacheEntry};
+    use fandhe_frontend_wasm_client::KeyedDomState;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
 
-    fn cache_with(
-        entries: &[(&str, &str)],
-    ) -> Rc<RefCell<HashMap<String, fandhe_frontend_core::Node>>> {
+    fn cache_with(entries: &[(&str, &str)]) -> KeyedListCache {
         let mut map = HashMap::new();
         for (key, text) in entries {
             map.insert(
                 (*key).to_string(),
-                fandhe_frontend_core::Node::Text((*text).to_string()),
+                KeyedListCacheEntry {
+                    node: fandhe_frontend_core::Node::Text((*text).to_string()),
+                    dom_state: KeyedDomState::new(),
+                },
             );
         }
         Rc::new(RefCell::new(map))
@@ -3830,9 +3845,13 @@ mod commit_keyed_list_result_with_resync_tests {
             ("other", "unrelated-cached"),
         ]);
 
-        commit_keyed_list_result_with_resync("items", resync_required(true), &cache, || {
-            resync_required(true)
-        });
+        commit_keyed_list_result_with_resync(
+            "items",
+            resync_required(true),
+            KeyedDomState::new(),
+            &cache,
+            || (resync_required(true), KeyedDomState::new()),
+        );
 
         // `field`（"items"）自身の entry は ResyncRequired アームの
         // 冒頭で無条件 remove されるため残らないが、無関係な
@@ -3864,9 +3883,13 @@ mod commit_keyed_list_result_with_resync_tests {
             ("other", "unrelated-cached"),
         ]);
 
-        commit_keyed_list_result_with_resync("items", resync_required(false), &cache, || {
-            resync_required(false)
-        });
+        commit_keyed_list_result_with_resync(
+            "items",
+            resync_required(false),
+            KeyedDomState::new(),
+            &cache,
+            || (resync_required(false), KeyedDomState::new()),
+        );
 
         assert!(!cache.borrow().contains_key("items"));
         assert!(
@@ -3886,15 +3909,24 @@ mod commit_keyed_list_result_with_resync_tests {
     fn resync_achieved_commits_node_to_cache() {
         let cache = cache_with(&[("other", "unrelated-cached")]);
 
-        commit_keyed_list_result_with_resync("items", resync_required(true), &cache, || {
-            fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
-                node: fandhe_frontend_core::Node::Text("resynced".to_string()),
-                invalidated_nested_fields: std::collections::HashSet::new(),
-            }
-        });
+        commit_keyed_list_result_with_resync(
+            "items",
+            resync_required(true),
+            KeyedDomState::new(),
+            &cache,
+            || {
+                (
+                    fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
+                        node: fandhe_frontend_core::Node::Text("resynced".to_string()),
+                        invalidated_nested_fields: std::collections::HashSet::new(),
+                    },
+                    KeyedDomState::new(),
+                )
+            },
+        );
 
         assert_eq!(
-            cache.borrow().get("items"),
+            cache.borrow().get("items").map(|e| &e.node),
             Some(&fandhe_frontend_core::Node::Text("resynced".to_string())),
             "resync が Achieved を返した場合はその Node をキャッシュへ確定させるはず"
         );
@@ -3909,19 +3941,21 @@ mod commit_keyed_list_result_cache_miss_tests {
     //! `keyed_insert_skip_resync_browser.rs` で実測した実ブラウザ回帰の
     //! 再発防止固定）。
 
-    use super::commit_keyed_list_result_cache_miss;
+    use super::{commit_keyed_list_result_cache_miss, KeyedListCache, KeyedListCacheEntry};
+    use fandhe_frontend_wasm_client::KeyedDomState;
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
 
-    fn cache_with(
-        entries: &[(&str, &str)],
-    ) -> Rc<RefCell<HashMap<String, fandhe_frontend_core::Node>>> {
+    fn cache_with(entries: &[(&str, &str)]) -> KeyedListCache {
         let mut map = HashMap::new();
         for (key, text) in entries {
             map.insert(
                 (*key).to_string(),
-                fandhe_frontend_core::Node::Text((*text).to_string()),
+                KeyedListCacheEntry {
+                    node: fandhe_frontend_core::Node::Text((*text).to_string()),
+                    dom_state: KeyedDomState::new(),
+                },
             );
         }
         Rc::new(RefCell::new(map))
@@ -3951,6 +3985,7 @@ mod commit_keyed_list_result_cache_miss_tests {
                     invalidated_nested_fields: std::collections::HashSet::new(),
                     dom_mutated,
                 },
+                KeyedDomState::new(),
                 &cache,
             );
 
@@ -3987,6 +4022,7 @@ mod commit_keyed_list_result_cache_miss_tests {
                 ]),
                 dom_mutated: true,
             },
+            KeyedDomState::new(),
             &cache,
         );
 
@@ -4007,11 +4043,12 @@ mod commit_keyed_list_result_cache_miss_tests {
                     "items.0.tags".to_string()
                 ]),
             },
+            KeyedDomState::new(),
             &cache,
         );
 
         assert_eq!(
-            cache.borrow().get("items"),
+            cache.borrow().get("items").map(|e| &e.node),
             Some(&fandhe_frontend_core::Node::Text("fresh".to_string()))
         );
         assert!(!cache.borrow().contains_key("items.0.tags"));

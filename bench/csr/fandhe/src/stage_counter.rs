@@ -8,7 +8,7 @@
 use super::{build_label, build_tbody_node, tbody_element, STATE};
 use fandhe_frontend_core::Node;
 use fandhe_frontend_wasm_client::{
-    apply_keyed_list, apply_keyed_list_with_previous, KeyedListApplyResult,
+    apply_keyed_list, apply_keyed_list_with_previous, KeyedDomState, KeyedListApplyResult,
 };
 use std::cell::RefCell;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -50,6 +50,7 @@ struct Pending {
     node: Option<Node>,
     target: Option<(web_sys::Document, web_sys::Element)>,
     prev_copy: Option<Option<Node>>,
+    dom_state: KeyedDomState,
     result: Option<KeyedListApplyResult>,
 }
 
@@ -120,21 +121,30 @@ pub fn bench_stage_run(op: u32, idx: u32) -> Result<(), JsValue> {
             "prev_take" => {
                 // 一括入口と同じく前回木は複製せず取り出す（Achieved のときだけ commit で戻す）。
                 p.prev_copy = Some(STATE.with(|s| s.borrow_mut().previous.take()));
+                p.dom_state = STATE.with(|s| std::mem::take(&mut s.borrow_mut().dom_state));
             }
             "apply" => {
                 let prev = p.prev_copy.take().ok_or_else(out_of_order)?;
-                let (document, element) = p.target.as_ref().ok_or_else(out_of_order)?;
-                let new_node = p.node.as_ref().ok_or_else(out_of_order)?;
+                let (document, element) = p.target.clone().ok_or_else(out_of_order)?;
+                let new_node = p.node.take().ok_or_else(out_of_order)?;
+                let mut dom_state = std::mem::take(&mut p.dom_state);
                 let result = match prev {
-                    Some(previous_node) => {
-                        apply_keyed_list_with_previous(document, element, &previous_node, new_node)
-                    }
-                    None => apply_keyed_list(document, element, new_node),
+                    Some(previous_node) => apply_keyed_list_with_previous(
+                        &document,
+                        &element,
+                        previous_node,
+                        new_node,
+                        &mut dom_state,
+                    ),
+                    None => apply_keyed_list(&document, &element, new_node, &mut dom_state),
                 };
+                p.dom_state = dom_state;
                 p.result = Some(result);
             }
             "commit" => {
                 let result = p.result.take().ok_or_else(out_of_order)?;
+                let dom_state = std::mem::take(&mut p.dom_state);
+                STATE.with(|s| s.borrow_mut().dom_state = dom_state);
                 STATE.with(|s| match result {
                     KeyedListApplyResult::Achieved { node, .. } => {
                         s.borrow_mut().previous = Some(node);
