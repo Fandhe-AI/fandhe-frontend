@@ -4,6 +4,8 @@
 //! 出力できる未エスケープ文字列は `Node::RawHtml` の 1 腕と、固定リテラル・
 //! 検証済みのタグ名・属性名だけである。
 
+use std::fmt;
+
 use super::escape::{push_dq_attr_value, push_text, EscapeCtx, StrictCtx};
 use super::{
     classify_tag, is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr,
@@ -15,7 +17,8 @@ use super::{
 /// - タグ名・属性名は `&'static str` に限り、出力前に検証する（不正なら出力しない）。
 /// - テキストと属性値は必ずエスケープする。生の HTML を書ける経路は
 ///   [`Node::RawHtml`]（[`raw_html`](crate::raw_html)）を [`node`](Self::node) に渡す場合だけ。
-/// - `fmt::Write` は実装しない（生の文字列を書く口になるため）。
+/// - `HtmlWriter` 自体は `fmt::Write` を実装しない（生の文字列を書く口になるため）。
+///   書式化は [`text_display`](Self::text_display) / [`text_fmt`](Self::text_fmt) が全断片をエスケープして書く。
 ///
 /// # Examples
 ///
@@ -86,12 +89,30 @@ impl HtmlWriter {
         attrs: &[(&'static str, &str)],
         children: impl FnOnce(&mut Self),
     ) {
+        self.element_ext(tag, attrs, None, None, children);
+    }
+
+    /// [`element`](Self::element) の拡張版。`skip` と完全一致する属性を除き、`extra` を末尾に足す。
+    /// 束縛点・keyed の属性付加で属性列の複製を避けるための crate 内専用口。
+    pub(crate) fn element_ext(
+        &mut self,
+        tag: &'static str,
+        attrs: &[(&'static str, &str)],
+        skip: Option<&'static str>,
+        extra: Option<(&'static str, &str)>,
+        children: impl FnOnce(&mut Self),
+    ) {
         let class = classify_tag(tag);
         if class == TagClass::Invalid {
             return;
         }
         open_tag(&mut self.buf, tag);
         for (k, v) in attrs {
+            if skip != Some(*k) {
+                write_attr::<StrictCtx>(&mut self.buf, k, v);
+            }
+        }
+        if let Some((k, v)) = extra {
             write_attr::<StrictCtx>(&mut self.buf, k, v);
         }
         self.buf.push('>');
@@ -100,6 +121,36 @@ impl HtmlWriter {
         }
         children(self);
         close_tag(&mut self.buf, tag);
+    }
+
+    /// 現在の書き込み位置。[`rollback`](Self::rollback) に渡す。
+    pub(crate) fn mark(&self) -> usize {
+        self.buf.len()
+    }
+
+    /// `mark` より後に書いた内容を捨てる（fail-closed の巻き戻し）。
+    pub(crate) fn rollback(&mut self, mark: usize) {
+        self.buf.truncate(mark);
+    }
+
+    /// 追加で `additional` バイト分の容量を確保する。出力内容には影響しない。
+    pub fn reserve(&mut self, additional: usize) {
+        self.buf.reserve(additional);
+    }
+
+    /// 文書型宣言 `<!DOCTYPE html>` と改行を書く（固定リテラル）。
+    pub fn doctype(&mut self) {
+        self.buf.push_str("<!DOCTYPE html>\n");
+    }
+
+    /// `Display` な値の文字列表現をエスケープして書く。中間 `String` を作らない。
+    pub fn text_display<D: fmt::Display>(&mut self, value: D) {
+        let _ = fmt::write(&mut EscapingSink(&mut self.buf), format_args!("{value}"));
+    }
+
+    /// `format_args!` の結果をエスケープして書く。書式文字列のリテラル部も引数もすべてテキスト扱い。
+    pub fn text_fmt(&mut self, args: fmt::Arguments<'_>) {
+        let _ = fmt::write(&mut EscapingSink(&mut self.buf), args);
     }
 
     /// テキストをエスケープして書く。
@@ -116,6 +167,16 @@ impl HtmlWriter {
     /// 書き込み済みの HTML を取り出す。
     pub fn finish(self) -> String {
         self.buf
+    }
+}
+
+/// 書式化の出力先。全断片をテキストとしてエスケープする（`HtmlWriter` 自体は `fmt::Write` にしない）。
+struct EscapingSink<'a>(&'a mut String);
+
+impl fmt::Write for EscapingSink<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        push_text_escaped::<StrictCtx>(self.0, s);
+        Ok(())
     }
 }
 
@@ -248,6 +309,53 @@ mod tests {
             |_| {},
         );
         assert_eq!(w.finish(), "<a title=\"t&quot;&lt;\"></a>");
+    }
+
+    #[test]
+    fn text_display_and_fmt_escape_every_fragment() {
+        let mut w = HtmlWriter::new();
+        w.text_display("<i>");
+        w.text_display(42);
+        w.text_fmt(format_args!("<b>{}</b>&{}", "<script>", 1));
+        assert_eq!(
+            w.finish(),
+            "&lt;i&gt;42&lt;b&gt;&lt;script&gt;&lt;/b&gt;&amp;1"
+        );
+    }
+
+    #[test]
+    fn doctype_and_reserve_do_not_change_output() {
+        let mut w = HtmlWriter::new();
+        w.reserve(1024);
+        w.doctype();
+        w.element("p", &[], |w| w.text("x"));
+        assert_eq!(w.finish(), "<!DOCTYPE html>\n<p>x</p>");
+    }
+
+    #[test]
+    fn element_ext_skips_and_appends() {
+        let mut w = HtmlWriter::new();
+        w.element_ext(
+            "span",
+            &[("a", "1"), ("data-x", "old"), ("b", "2")],
+            Some("data-x"),
+            Some(("data-x", "n\"")),
+            |w| w.text("t"),
+        );
+        assert_eq!(
+            w.finish(),
+            "<span a=\"1\" b=\"2\" data-x=\"n&quot;\">t</span>"
+        );
+    }
+
+    #[test]
+    fn rollback_discards_output_after_mark() {
+        let mut w = HtmlWriter::new();
+        w.text("a");
+        let m = w.mark();
+        w.text("b");
+        w.rollback(m);
+        assert_eq!(w.finish(), "a");
     }
 
     #[test]

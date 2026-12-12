@@ -389,11 +389,12 @@ fn ratio(a: f64, b: f64) -> f64 {
 }
 
 fn run_once(binary: &Path, expected: &Arc<Vec<u8>>) -> Result<RunResult, String> {
-    let (series, _html) = bench_ssr::measure_rows(
+    let series = bench_ssr::measure_rows(
         bench_ssr::ROWS_1K,
         bench_ssr::ROWS_1K_WARMUP,
         bench_ssr::ROWS_1K_ITERS,
-    );
+    )
+    .series;
     let (_guard, addr) = spawn_server(binary)?;
 
     // 検証用リクエスト（計測外）。

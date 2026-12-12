@@ -394,6 +394,7 @@ pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
 }
 
 /// [`render`] が使う出力サイズの近似見積もり（容量事前確保のヒント）。
+/// [`HtmlWriter::with_capacity`] に渡す値の算出にも使える。
 ///
 /// タグ名を開始・終了タグ分の 2 回、山括弧・スラッシュに 5 文字
 /// （`<`/`>`/`</`/`>`相当）、属性ごとに `名前+値+区切り文字 4 個
@@ -409,7 +410,7 @@ pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
 /// 通常どおり成長し、過大でも `render()` の出力バイトには一切影響しない
 /// （回帰テストで固定）。整数オーバーフローは `saturating_add` で防御し、
 /// 巨大な木でも panic しない（OWASP A04 DoS 対策の一環）。
-fn estimated_html_len(node: &Node) -> usize {
+pub fn estimated_html_len(node: &Node) -> usize {
     match node {
         Node::Text(s) | Node::RawHtml(s) => s.len(),
         Node::Element {

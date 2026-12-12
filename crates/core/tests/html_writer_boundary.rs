@@ -34,6 +34,10 @@ fn writer_public_methods_are_exactly_the_reviewed_set() {
             "pub fn new() -> Self {",
             "pub fn with_capacity(capacity: usize) -> Self {",
             "pub fn element(",
+            "pub fn reserve(&mut self, additional: usize) {",
+            "pub fn doctype(&mut self) {",
+            "pub fn text_display<D: fmt::Display>(&mut self, value: D) {",
+            "pub fn text_fmt(&mut self, args: fmt::Arguments<'_>) {",
             "pub fn text(&mut self, s: &str) {",
             "pub fn node(&mut self, node: &Node) {",
             "pub fn finish(self) -> String {",
@@ -54,6 +58,7 @@ fn writer_raw_push_sites_are_exactly_the_reviewed_set() {
         got,
         vec![
             "self.buf.push('>');",
+            "self.buf.push_str(\"<!DOCTYPE html>\\n\");",
             "buf.push('<');",
             "buf.push_str(tag);",
             "buf.push_str(\"</\");",
@@ -88,12 +93,21 @@ fn writer_has_no_fmt_write_impl() {
     let impls = matching(&prod_lines(&src), |l| {
         l.starts_with("impl") && l.contains("Write for")
     });
-    assert!(impls.is_empty(), "{impls:?}");
+    // 書式化の出力先は全断片をエスケープする私有アダプタだけ。`HtmlWriter` 自体には実装しない。
+    assert_eq!(impls, ["impl fmt::Write for EscapingSink<'_> {"]);
 }
 
 #[test]
 fn lib_has_no_output_push_sites() {
     let lines = prod_lines(&read_src("lib.rs"));
     let got = matching(&lines, |l| l.contains(".push_str("));
+    assert!(got.is_empty(), "{got:?}");
+}
+
+#[test]
+fn keyed_has_no_raw_string_push_sites() {
+    let got = matching(&prod_lines(&read_src("keyed.rs")), |l| {
+        l.contains(".push_str(")
+    });
     assert!(got.is_empty(), "{got:?}");
 }

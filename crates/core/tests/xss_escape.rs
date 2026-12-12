@@ -1037,3 +1037,16 @@ mod html_writer {
         assert_eq!(w.finish(), "&lt;b&gt;x&lt;/b&gt;");
     }
 }
+
+#[test]
+fn writer_text_fmt_escapes_literal_and_arguments() {
+    let mut w = fandhe_frontend_core::HtmlWriter::new();
+    w.text_fmt(format_args!("<b>{}</b>", "<script>alert(1)</script>"));
+    w.text_display("\"'&");
+    let out = w.finish();
+    assert!(!out.contains('<') && !out.contains('"') && !out.contains('\''));
+    assert_eq!(
+        out,
+        "&lt;b&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;/b&gt;&quot;&#x27;&amp;"
+    );
+}

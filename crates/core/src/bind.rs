@@ -18,7 +18,7 @@
 //! `data-bind-list` / `data-key`（keyed list）、対応表の構築と DOM への適用、トークン中の
 //! 属性名の実行時検証（`on*` 属性・URL スキーム等）は消費側の契約で、本モジュールは扱わない。
 
-use crate::{el, text, Node};
+use crate::{el, text, HtmlWriter, Node};
 
 /// テキスト束縛のマーカー属性名（SSR 出力に現れる契約値、設計書 §3.1 で凍結）。
 pub const BIND_TEXT_ATTR: &str = "data-bind-text";
@@ -178,6 +178,37 @@ pub fn bind_text(
     attrs.retain(|(name, _)| *name != BIND_TEXT_ATTR);
     attrs.push((BIND_TEXT_ATTR, field));
     el(tag, attrs, vec![text(value)])
+}
+
+/// [`bind_text`] の writer 版。木を作らず `w` へ直接書く。出力は `render(&bind_text(..))` と
+/// バイト単位で一致する（呼び出し側 `attrs` の `data-bind-text` は除かれ、末尾に 1 つだけ付く）。
+///
+/// # Examples
+///
+/// ```
+/// use fandhe_frontend_core::{write_bind_text, HtmlWriter};
+///
+/// let mut w = HtmlWriter::new();
+/// write_bind_text(&mut w, "span", &[("class", "count")], "counter", "0");
+/// assert_eq!(
+///     w.finish(),
+///     r#"<span class="count" data-bind-text="counter">0</span>"#
+/// );
+/// ```
+pub fn write_bind_text(
+    w: &mut HtmlWriter,
+    tag: &'static str,
+    attrs: &[(&'static str, &str)],
+    field: &'static str,
+    value: &str,
+) {
+    w.element_ext(
+        tag,
+        attrs,
+        Some(BIND_TEXT_ATTR),
+        Some((BIND_TEXT_ATTR, field)),
+        |w| w.text(value),
+    );
 }
 
 #[cfg(test)]
