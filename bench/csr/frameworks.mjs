@@ -7,6 +7,13 @@
 // fail-open を招くため、正本をここへ一元化する。
 export const ALL_FRAMEWORKS = ["vanilla", "react", "preact", "vue", "svelte", "lit", "fandhe"];
 
+// payload 計測だけが追加で対象にする CSR アプリ（#4230）。CSR 実行時間は報告しないため
+// ALL_FRAMEWORKS（run_csr.mjs / run_counters.mjs の既定実行で全種必須）には入れない。
+export const CSR_PAYLOAD_ONLY_FRAMEWORKS = ["leptos"];
+
+// payload/measure.mjs の対象（既定実行で全種必須）。
+export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEWORKS];
+
 // bench 各スクリプト（csr/build.mjs / csr/run_csr.mjs / payload/measure.mjs /
 // ssr/run_ssr.mjs）共通の CLI 引数パーサ。契約（bench/PROTOCOL.md §3）:
 //
