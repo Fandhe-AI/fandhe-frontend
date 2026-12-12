@@ -137,6 +137,10 @@ mod keyed_children_cache;
 mod keyed_apply_result;
 pub use keyed_apply_result::KeyedListApplyResult;
 
+/// keyed 適用系のハッシャと入れ子 field 名集合の型。
+mod keyed_hash;
+pub use keyed_hash::{KeyedBuildHasher, NestedFieldSet};
+
 /// 適用間で持ち越す children ハンドルキャッシュ。`web-sys` の型を持つだけで
 /// native でもコンパイルでき（常に空）、`wasm-full` の native テストが使う。
 #[cfg_attr(

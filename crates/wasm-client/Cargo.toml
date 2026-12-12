@@ -32,7 +32,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4259: 依存先 core 0.5.3 へ追随（内部実装のみ）に伴う patch バンプ（0.9.1 から 0.9.2）。
 # イシュー #4200: 変更のないノードの live 読み出し省略とキー索引化（内部実装のみ、main の 0.9.2 から 0.9.3）。
 # イシュー #4260: 依存先 app 0.3.4 へ追随（内部実装のみ）に伴う patch バンプ（main の 0.9.3 から 0.9.4）。
-version = "0.9.4"
+# イシュー #4276: keyed 適用系のハッシャを wasm32 で軽量化し公開型 `KeyedListApplyResult` のフィールド型が変わる（破壊的、main の 0.9.4 から 0.10.0）。
+version = "0.10.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"

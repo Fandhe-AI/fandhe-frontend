@@ -1157,7 +1157,7 @@ where
                     &mut resync_state,
                 ),
                 None => fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
-                    invalidated_nested_fields: std::collections::HashSet::new(),
+                    invalidated_nested_fields: Default::default(),
                     dom_mutated: false,
                 },
             };
@@ -3825,7 +3825,7 @@ mod commit_keyed_list_result_with_resync_tests {
 
     fn resync_required(dom_mutated: bool) -> fandhe_frontend_wasm_client::KeyedListApplyResult {
         fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: Default::default(),
             dom_mutated,
         }
     }
@@ -3918,7 +3918,7 @@ mod commit_keyed_list_result_with_resync_tests {
                 (
                     fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
                         node: fandhe_frontend_core::Node::Text("resynced".to_string()),
-                        invalidated_nested_fields: std::collections::HashSet::new(),
+                        invalidated_nested_fields: Default::default(),
                     },
                     KeyedDomState::new(),
                 )
@@ -3982,7 +3982,7 @@ mod commit_keyed_list_result_cache_miss_tests {
             commit_keyed_list_result_cache_miss(
                 "items",
                 fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
-                    invalidated_nested_fields: std::collections::HashSet::new(),
+                    invalidated_nested_fields: Default::default(),
                     dom_mutated,
                 },
                 KeyedDomState::new(),
@@ -4017,9 +4017,7 @@ mod commit_keyed_list_result_cache_miss_tests {
         commit_keyed_list_result_cache_miss(
             "items",
             fandhe_frontend_wasm_client::KeyedListApplyResult::ResyncRequired {
-                invalidated_nested_fields: std::collections::HashSet::from([
-                    "items.0.tags".to_string()
-                ]),
+                invalidated_nested_fields: ["items.0.tags".to_string()].into_iter().collect(),
                 dom_mutated: true,
             },
             KeyedDomState::new(),
@@ -4039,9 +4037,7 @@ mod commit_keyed_list_result_cache_miss_tests {
             "items",
             fandhe_frontend_wasm_client::KeyedListApplyResult::Achieved {
                 node: fandhe_frontend_core::Node::Text("fresh".to_string()),
-                invalidated_nested_fields: std::collections::HashSet::from([
-                    "items.0.tags".to_string()
-                ]),
+                invalidated_nested_fields: ["items.0.tags".to_string()].into_iter().collect(),
             },
             KeyedDomState::new(),
             &cache,
