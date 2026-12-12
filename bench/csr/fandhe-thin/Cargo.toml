@@ -1,0 +1,28 @@
+[package]
+name = "fandhe-bench-csr-thin-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "wasm-thin 構成（文字列 in・文字列 out、DOM 適用は JS グルー）の payload 参考アプリ（bench/PROTOCOL.md §2.2）。CSR 時間の比較対象ではない。"
+
+# 独立ワークスペース（bench/csr/fandhe/Cargo.toml と同じ理由で root の依存グラフから隔離する）。
+[workspace]
+members = ["."]
+
+# path 依存で workspace の現行コードを計測する（PROTOCOL §1）。thin の設計どおり web-sys には依存しない。
+[dependencies]
+fandhe-frontend-core = { path = "../../../crates/core" }
+fandhe-frontend-interactive = { path = "../../../crates/interactive" }
+fandhe-frontend-wasm-thin = { path = "../../../crates/wasm-thin" }
+wasm-bindgen = "0.2"
+
+[lib]
+crate-type = ["cdylib"]
+
+# bench/csr/fandhe と同一の配布プロファイル。
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

@@ -39,7 +39,7 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | askama | ✔（`ssr-rust/`） | — | — | 同上 |
 | hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 8 種（CSR 7 種 + leptos）。リストの増減は本表の更新 + 該当
+SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 9 種（CSR 7 種 + leptos + fandhe-thin）。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -165,11 +165,11 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   stderr へ列挙して終了コード 1 にする。`--framework <name>` を明示した
   ときだけ、その 1 件のみの部分実行・成功を許可する（PR #1370 codex
   再レビュー指摘 P1 x2 の是正）
-  payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos の 8 種）で、既定実行では leptos の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
+  payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
 ### 2.3 payload（`payload/measure.mjs`）
 
-`csr/dist/<framework>/` の JS（fandhe・leptos は .wasm 含む）の raw / gzip
+`csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
 （zlib level 9）バイト数。index.html は全フレームワーク共通骨格（起動
 コードを持たないマークアップのみ）のため対象外。fandhe の起動コード
 （wasm 初期化 + `window.__bench` 束縛）は inline `<script>` ではなく独立
@@ -180,6 +180,13 @@ wasm-bindgen glue JS（`fandhe_bench.js`）と `bootstrap.js` は
 `csr/fandhe/build.sh` が他 6 種と同じ esbuild で minify（`--minify
 --format=esm`）してから配置する（JS 系の esbuild minify:true と同一条件）。
 既定実行の fail-closed 契約は §2.2 末尾を参照。
+
+**payload 専用の参考構成（`csr/fandhe-thin/`、#4231）**: wasm-thin 構成（文字列 in・文字列 out、
+DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時間の比較対象ではない。
+`CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
+入れない。`run_csr.mjs`（検証のみ）は `--framework fandhe-thin` の明示指定のときだけ受理する。
+`payload/measure.mjs` は `PAYLOAD_FRAMEWORKS` に含まれ、既定実行の対象（dist 必須、§2.2）である。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
+結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
 
 **fandhe・leptos の wasm-opt 契約（fail-closed。以下は fandhe の記述。leptos も `csr/leptos/build.sh` と `meta.json` の検証が同じ契約に従う）**: fandhe の .wasm は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
@@ -237,8 +244,9 @@ bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs                            # 7 種の JSON
 
-# 3) payload（既定は CSR 7 種 + leptos の 8 種。leptos は先に build.sh が要る）
+# 3) payload（既定は CSR 7 種 + leptos + fandhe-thin の 9 種。leptos・fandhe-thin は先に build.sh が要る）
 bash bench/csr/leptos/build.sh
+bash bench/csr/fandhe-thin/build.sh
 node bench/payload/measure.mjs
 
 # 4) 境界呼び出し数・割り当て数（診断用、§10）
@@ -344,6 +352,9 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
+- `csr/fandhe-thin/Cargo.lock` も同じ運用で、
+  `cargo metadata --manifest-path bench/csr/fandhe-thin/Cargo.toml --format-version 1`
+  で再生成する（wasm-bindgen は `csr/fandhe/Cargo.lock` と揃える）
 - `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
   （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
   記録される。core の版を上げる PR では

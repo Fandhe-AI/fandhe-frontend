@@ -237,6 +237,45 @@ fandhe の割り当て数（wasm 側の global allocator の計数。JS の GC �
 - leptos の gzip は fandhe より 3,268 B（約 7%）小さい。wasm では leptos が小さく、glue JS では fandhe が小さい。この結果は fandhe に不利な方向である
 - 生データは `assets/perf-baseline-2026-12/payload-leptos-4230.jsonl`。CSR の実行時間は報告しない
 
+#### 3.7.2 wasm-thin 構成（#4231）
+
+`fandhe-frontend-wasm-thin` 0.2.9 を使う最小アプリ（`bench/csr/fandhe-thin/`）を、上の fandhe（wasm-client 版）と同じワークロードでビルドし、payload だけを測った。ADR-1 指標 8 の「thin 級なら 2 倍の削減は可能【推測】」を確かめる基準値である。実行時間は報告しない。生データは `assets/perf-baseline-2026-12/payload-wasm-thin-4231.jsonl`。
+
+**構成**
+
+- 依存は `fandhe-frontend-core`・`fandhe-frontend-interactive`・`fandhe-frontend-wasm-thin`（いずれも path）と `wasm-bindgen` 0.2.127。web-sys には依存しない
+- WASM 側は `ThinRuntime<Rows>` が既定エスケープ済み HTML 文字列を返し、`bootstrap.js` が `table.innerHTML` へそのまま代入する。操作のたびに tbody 全体を置き換え、keyed 差分は持たない
+- プロファイルは `opt-level="s"`・`lto`・`codegen-units=1`・`panic="abort"`・`strip="debuginfo"`。wasm-opt 116 `-Os`、glue と `bootstrap.js` は esbuild minify（fandhe と同じ）
+- 同じアプリであることの確認として、`run_csr.mjs --framework fandhe-thin` の検証で `rows_ok` と `escape_ok` がともに true になった（1,000 行の作成、100 行の更新、全削除、`<script>` が文字のまま残ること）
+
+**結果**（同じランで測った fandhe との比較。gzip は zlib level 9）
+
+| 構成 | raw (B) | gzip (B) | gzip 比（÷ fandhe） | 内訳（raw / gzip） |
+|------|---------|----------|---------------------|---------------------|
+| fandhe（wasm-client） | 106,639 | 44,427 | 1.00 | wasm 98,273 / 41,422、`fandhe_bench.js` 7,945 / 2,801、`bootstrap.js` 421 / 204 |
+| **fandhe-thin（wasm-thin、製品版クレートのまま）** | 62,723 | **28,575** | **0.64** | wasm 57,454 / 26,525、`fandhe_thin_bench.js` 4,714 / 1,797、`bootstrap.js` 555 / 253 |
+| 参考: `ThinRuntime` 相当をアプリ内に置いた派生（`demo` 無し） | 36,169 | 17,060 | 0.38 | wasm 32,698 / 15,659、glue 2,916 / 1,148、`bootstrap.js` 555 / 253 |
+
+**環境**: Apple M4 Max 搭載機（Mac mini ではない）、rustc 1.100.1、wasm-bindgen-cli 0.2.127、wasm-opt 116、計測コミット `9a13f0d2`（#4231 の変更を載せて測定）。wasm の sha256 は fandhe が `53bfcc04470756604747c3fab58962cd851ee32c0fbef61ee5bd4cc06376efd5`、fandhe-thin が `9bf7cac7fb97a253e62b732996a5603cf60bf046edf58079635cc4424345c62d`。
+
+**読み方**
+
+- wasm-thin の `demo` モジュール（`AppState` に束縛した `initial_html` / `apply` / `hydrate_from_attrs` の `#[wasm_bindgen]` エクスポート）は feature で外せず、このクレートに依存するだけで wasm と glue に混入した。glue の export に `initial_html`・`apply`・`hydrate_from_attrs` が残っている。表の 2 行目はこの混入を含む「製品版クレートの構成」の値である
+- 3 行目は混入の寄与を見る参考値である。`ThinRuntime` の数行をアプリ内に写し、`demo` を持たない派生を一時的にビルドした（コミットしていない。gzip の差は約 11.5 KB）。製品版クレートでは再現できない
+- ADR-1 指標 8 の推測に対して、製品版のままの実測比は 0.64（約 1.55 倍の削減）、`demo` を除いた参考派生は 0.38（約 2.6 倍の削減）だった。採否の判断はここでは行わない
+- 値は Mac mini の基準値（fandhe 44,524 B。rustc 1.100.0）と環境が違う。同じランの比率だけを読むこと。Mac mini での再計測が必要である（今回の fandhe は 44,427 B で、基準値と 97 B 違う）
+- PoC-5 の 20,550 B はアプリとツールチェーンの版が違うため、参考扱いにする
+
+**再現**
+
+```sh
+bash bench/csr/fandhe/build.sh
+bash bench/csr/fandhe-thin/build.sh
+node bench/csr/run_csr.mjs --framework fandhe-thin   # rows_ok / escape_ok のみを見る
+node bench/payload/measure.mjs --framework fandhe
+node bench/payload/measure.mjs --framework fandhe-thin
+```
+
 ### 3.8 docs-site のビルド
 
 `FANDHE_DOCS_SITE_TIMINGS=1` で release ビルドの工程別時間を取った。出力は 622 ページ・リダイレクト 125 件・アセット 31 件。値は 5 ランの値の中央値と 4 番目の値で、単位は ms である。割合は `total_ms` の中央値に対する各工程の中央値である。

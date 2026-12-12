@@ -19,6 +19,7 @@ for e in sailfish maud askama hypertext; do
   cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p "bench-ssr-${e}"
 done
 bash bench/csr/fandhe/build.sh
+bash bench/csr/fandhe-thin/build.sh
 bash bench/csr/leptos/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs

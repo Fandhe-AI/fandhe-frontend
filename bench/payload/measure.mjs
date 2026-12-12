@@ -13,7 +13,7 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 // 比較対象一覧は run_csr.mjs と共有する正本（bench/csr/frameworks.mjs）を
 // import して使う。dist に現存するディレクトリを動的列挙する方式は、
-// 8 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
+// 9 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
 import { PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -55,12 +55,12 @@ function collectTargetFiles(dir) {
   return results;
 }
 
-// wasm 系（fandhe・leptos）の dist/<name>/meta.json から wasm-opt 適用状態を読む。
-// 各 build.sh が書く契約フィールド "wasm_opt"（適用時はバージョン文字列、
-// BENCH_SKIP_WASM_OPT=1 ビルド時は "skipped"）を検証し、meta.json 不在・パース不能・
-// フィールド不在は fail-closed でエラー文字列を返す（wasm-opt の有無で計測条件が
-// 変わることを見過ごさないため。bench/PROTOCOL.md §2.3）。
-const WASM_FRAMEWORKS = ["fandhe", "leptos"];
+// wasm を配る構成（fandhe / fandhe-thin / leptos）の dist/<name>/meta.json から wasm-opt 適用状態を読む。
+// 各 build.sh が書く契約フィールド "wasm_opt"（適用時はバージョン文字列、BENCH_SKIP_WASM_OPT=1
+// ビルド時は "skipped"）を検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
+// エラー文字列を返す（wasm-opt の有無で payload の計測条件が変わることをサイレントに
+// 見過ごさないため。bench/PROTOCOL.md §2.3）。
+const WASM_FRAMEWORKS = ["fandhe", "fandhe-thin", "leptos"];
 
 function readWasmOptState(name, dir) {
   const metaPath = join(dir, "meta.json");
@@ -156,7 +156,7 @@ function main() {
     measured.push(name);
   }
 
-  // 既定実行（--framework 未指定）では PAYLOAD_FRAMEWORKS 全 8 種の dist と
+  // 既定実行（--framework 未指定）では PAYLOAD_FRAMEWORKS 全 9 種の dist と
   // 各 1 件以上の計測対象ファイルが揃うことを必須とする。1 件でも欠落が
   // あれば fail-closed で終了コード 1 にする（run_csr.mjs と同じ契約、
   // bench/PROTOCOL.md §2.2 参照）。--framework <name> による明示的な
@@ -164,7 +164,7 @@ function main() {
   if (!only && missing.length > 0) {
     console.error(
       `[payload] missing framework(s) under default full run (${measured.length}/${PAYLOAD_FRAMEWORKS.length} built): ` +
-        `${missing.join(", ")} — build them first (bench/csr/build.mjs, bench/csr/fandhe/build.sh, bench/csr/leptos/build.sh), ` +
+        `${missing.join(", ")} — build them first (bench/csr/build.mjs, bench/csr/fandhe/build.sh, bench/csr/fandhe-thin/build.sh, bench/csr/leptos/build.sh), ` +
         `or pass --framework <name> for an explicit partial run`,
     );
     process.exitCode = 1;
