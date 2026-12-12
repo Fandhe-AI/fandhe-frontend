@@ -690,7 +690,7 @@ name = "fandhe-frontend-headless-ui"
 # イシュー #3832: pin_input の Paste が区切り文字（ハイフン・空白類）を除去してから
 # 桁へ分配するようになり、従来は拒否されていた入力が受理される挙動変更のためマイナーバンプする。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.73.2 から 0.73.3）。
-version = "0.73.3"
+version = "0.73.4"
 edition = "2021"
 description = "fandhe-frontend-headless-ui: headless UI コンポーネント層（anatomy・data-* 属性・WAI-ARIA。イシュー #520/#522/#524）。外部依存は fandhe-frontend-core / fandhe-frontend-interactive（いずれも path）のみ。"
 license = "MIT OR Apache-2.0"
@@ -706,5 +706,5 @@ categories = ["web-programming", "gui"]
 # クレートではなく本 workspace 内部の path 依存。structure.toml の
 # depends_on = ["core", "interactive"] と完全一致させること、fw gate が検証する）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.4.6" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.2.10" }
+fandhe-frontend-core = { path = "../core", version = "0.4.7" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.2.11" }
