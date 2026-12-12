@@ -1660,18 +1660,21 @@ fn collect_nested_bind_list_fields_into(node: &Node, out: &mut std::collections:
 #[derive(Debug, Default)]
 pub(crate) struct ApplyOutcome {
     /// 適用後にライブ DOM 上へ実際に存在するキー列（新しい並び順）。
-    /// `Insert` の構築に失敗して未反映のまま skip されたキーは含まない。
+    /// 検証用の導出値で、本番経路は保持しない（`new_items` のキー列から
+    /// [`Self::failed_inserts`] を除いた列と等価）。
+    #[cfg(test)]
+    pub(crate) final_keys: Vec<String>,
+    /// `Insert` の構築に失敗して未反映のまま skip されたキーの集合
+    /// （通常は空）。[`compose_achieved_children`] が新アイテム列から除外する。
     ///
-    /// [`Self::resync_required`] が `true` の場合、この列は「未達成 op が
-    /// 無かった前提で index 補正した上での最良推定」に過ぎず、呼び出し元
-    /// （[`crate::keyed_dom::apply_keyed_list_with_previous`]）はこの列を
+    /// [`Self::resync_required`] が `true` の場合、これを使って合成した列は
     /// 「達成 Node」としてキャッシュへ確定させてはならない
     /// （[`Self::resync_required`] doc 参照）。
-    pub(crate) final_keys: Vec<String>,
+    pub(crate) failed_inserts: std::collections::HashSet<String>,
     /// `Update` の子ノード構築に失敗し、旧内容のまま据え置かれたキーの
     /// 集合（「達成 Node」合成時にこの集合のキーは新内容ではなく旧内容を
     /// 使う）。ノード参照・位置は保たれたまま内容だけが据え置かれるため
-    /// [`Self::final_keys`]/「達成 Node」で正しく表現でき、
+    /// `final_keys`/「達成 Node」で正しく表現でき、
     /// [`Self::resync_required`] の対象にはしない。この集合を実際に埋めるのは
     /// **cache-miss forced 経路**（`old_children_for_diff` が `None`、
     /// forced に `replace_item_children` を呼ぶ経路）のみである。
@@ -1686,7 +1689,7 @@ pub(crate) struct ApplyOutcome {
     /// あった場合に `true`。
     ///
     /// これらは「op が実行されなかった」ケースであり、その対象キーが
-    /// 最終的にライブ DOM 上のどの位置・状態にあるかを [`Self::final_keys`]
+    /// 最終的にライブ DOM 上のどの位置・状態にあるかを `final_keys`
     /// だけから正確に再構成できる保証がない（`apply_ops` 側の
     /// `index_offset` 補正は「以降の op の参照ノード解決」を実際のライブ
     /// DOM に一致させる目的の補正であり、未達成キー自身の最終位置の
@@ -1780,7 +1783,6 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
         // （成功不問、`ApplyOutcome::dom_mutated` doc 参照）。
         let ok = dom.clear_children();
         return ApplyOutcome {
-            final_keys: Vec::new(),
             resync_required: !ok,
             dom_mutated: true,
             ..Default::default()
@@ -2392,6 +2394,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
         }
     }
 
+    #[cfg(test)]
     let final_keys: Vec<String> = new_items
         .iter()
         .map(|(k, _)| k.clone())
@@ -2399,7 +2402,9 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
         .collect();
 
     ApplyOutcome {
+        #[cfg(test)]
         final_keys,
+        failed_inserts,
         stale_update_keys,
         resync_required,
         achieved_nodes,
@@ -2419,40 +2424,52 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
 /// それ以外のキーは新内容を使うが、[`sanitize_node_for_achieved`] を経由
 /// して「実際に DOM へ書き込まれた属性値」へ正規化する。
 pub(crate) fn compose_achieved_children(
-    old_items: &[(String, Node)],
-    new_items: &[(String, Node)],
-    outcome: &ApplyOutcome,
+    old_items: Vec<(String, Node)>,
+    new_items: Vec<(String, Node)>,
+    stale_update_keys: &std::collections::HashSet<String>,
+    failed_inserts: &std::collections::HashSet<String>,
+    mut achieved_nodes: std::collections::HashMap<String, Node>,
 ) -> Vec<Node> {
-    let old_by_key: std::collections::HashMap<&str, &Node> =
-        old_items.iter().map(|(k, n)| (k.as_str(), n)).collect();
-    let new_by_key: std::collections::HashMap<&str, &Node> =
-        new_items.iter().map(|(k, n)| (k.as_str(), n)).collect();
+    // stale のキーが無ければ旧側の索引は不要（with-previous 経路の通常ケース）。
+    // 重複キーは後勝ち、取り出し済みの重複は新ノードの正規化へ退避する。
+    let mut old_slots: Vec<Option<Node>> = Vec::new();
+    let mut old_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    if !stale_update_keys.is_empty() {
+        old_slots.reserve(old_items.len());
+        for (i, (k, n)) in old_items.into_iter().enumerate() {
+            old_index.insert(k, i);
+            old_slots.push(Some(n));
+        }
+    }
 
-    outcome
-        .final_keys
-        .iter()
-        .filter_map(|key| {
-            if outcome.stale_update_keys.contains(key) {
-                return old_by_key.get(key.as_str()).map(|n| (*n).clone());
+    let mut out = Vec::with_capacity(new_items.len());
+    for (key, mut node) in new_items {
+        if !failed_inserts.is_empty() && failed_inserts.contains(&key) {
+            continue;
+        }
+        if !stale_update_keys.is_empty() && stale_update_keys.contains(&key) {
+            let old = old_index
+                .get(&key)
+                .and_then(|&i| old_slots.get_mut(i)?.take());
+            if let Some(old) = old {
+                out.push(old);
+                continue;
             }
-            let new_node = new_by_key.get(key.as_str())?;
-            if let Some(achieved) = outcome.achieved_nodes.get(key) {
-                // in-place 更新（per-child diff・cache-miss forced 更新の
-                // いずれか）: ライブ DOM から実測した「達成 Node」全体を
-                // そのまま使う（ポリシー拒否・実行時失敗のいずれも織り込み
-                // 済み、モジュール冒頭 doc「`sync_attrs` の実行時失敗と
-                // 「達成 Node」の整合」参照）。
-                Some(achieved.clone())
-            } else {
-                // 新規構築経路（`Insert`・タグ変更を伴う `replace_root`）:
-                // `sync_attrs` を経由しないため実測値がなく、ポリシー
-                // 拒否のみを再計算する fresh 扱い（実行時失敗は
-                // `build_dom_node_with_namespace` の `.ok()?` が要素構築
-                // 全体を失敗させるため、ここへは到達しない）。
-                Some(sanitize_node_for_achieved(new_node))
-            }
-        })
-        .collect()
+        }
+        if let Some(achieved) = achieved_nodes.remove(&key) {
+            // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）:
+            // ライブ DOM から実測した「達成 Node」全体をそのまま使う
+            // （ポリシー拒否・実行時失敗とも織り込み済み、モジュール冒頭 doc
+            // 「`sync_attrs` の実行時失敗と「達成 Node」の整合」参照）。
+            out.push(achieved);
+        } else {
+            // 新規構築経路（`Insert`・タグ変更を伴う `replace_root`）および
+            // 変更なしの保持行: 実測値がないためポリシー拒否のみを再計算する。
+            sanitize_node_in_place(&mut node);
+            out.push(node);
+        }
+    }
+    out
 }
 
 /// keyed list の親要素（`list_element` 自身）の属性を `old_parent_attrs`
@@ -2576,6 +2593,20 @@ pub(crate) fn sanitize_node_for_achieved(node: &Node) -> Node {
     }
 }
 
+/// [`sanitize_node_for_achieved`] の所有・その場版（同値で、拒否属性が無ければ
+/// 割り当てを行わない）。
+pub(crate) fn sanitize_node_in_place(node: &mut Node) {
+    if let Node::Element {
+        attrs, children, ..
+    } = node
+    {
+        attrs.retain(|(name, value)| !is_attr_write_rejected(name, value));
+        for child in children {
+            sanitize_node_in_place(child);
+        }
+    }
+}
+
 /// `build_dom_node_with_namespace` の書き込み拒否判定と同一の述語
 /// （イベントハンドラ属性・危険 URL スキーム・不正 `srcset`）。
 /// `crate::keyed_dom::WebSysKeyedDom::sync_attrs` も同一の述語を使うが、
@@ -2661,6 +2692,48 @@ fn attrs_write_achieved(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 所有版 [`super::compose_achieved_children`] を借用入力で呼ぶテスト用アダプタ。
+    fn compose_achieved_children(
+        old_items: &[(String, Node)],
+        new_items: &[(String, Node)],
+        outcome: &ApplyOutcome,
+    ) -> Vec<Node> {
+        super::compose_achieved_children(
+            old_items.to_vec(),
+            new_items.to_vec(),
+            &outcome.stale_update_keys,
+            &outcome.failed_inserts,
+            outcome.achieved_nodes.clone(),
+        )
+    }
+
+    /// 所有版へ置き換える前の実装（`final_keys` 駆動・全行 clone）。差分テストの参照実装。
+    fn legacy_compose_achieved_children(
+        old_items: &[(String, Node)],
+        new_items: &[(String, Node)],
+        outcome: &ApplyOutcome,
+    ) -> Vec<Node> {
+        let old_by_key: std::collections::HashMap<&str, &Node> =
+            old_items.iter().map(|(k, n)| (k.as_str(), n)).collect();
+        let new_by_key: std::collections::HashMap<&str, &Node> =
+            new_items.iter().map(|(k, n)| (k.as_str(), n)).collect();
+        outcome
+            .final_keys
+            .iter()
+            .filter_map(|key| {
+                if outcome.stale_update_keys.contains(key) {
+                    return old_by_key.get(key.as_str()).map(|n| (*n).clone());
+                }
+                let new_node = new_by_key.get(key.as_str())?;
+                if let Some(achieved) = outcome.achieved_nodes.get(key) {
+                    Some(achieved.clone())
+                } else {
+                    Some(sanitize_node_for_achieved(new_node))
+                }
+            })
+            .collect()
+    }
 
     /// `Vec<(key, value)>` を土台にした `KeyedListDom` の native モック。
     ///
@@ -7498,5 +7571,160 @@ mod tests {
             "危険な href は書き込まれず旧安全値が達成 Node に反映される \
              はず: {attrs:?}"
         );
+    }
+
+    fn li_item(key: &str, extra: Vec<(&str, &str)>, kids: Vec<Node>) -> (String, Node) {
+        let mut attrs = vec![("data-key", key)];
+        attrs.extend(extra);
+        (key.to_string(), el("li", attrs, kids))
+    }
+
+    fn seed_dom(old_items: &[(String, Node)]) -> CountingDom {
+        let mut dom = CountingDom {
+            items: old_items.iter().map(|(k, _)| k.clone()).collect(),
+            ..Default::default()
+        };
+        for (k, n) in old_items {
+            if let Node::Element { attrs, .. } = n {
+                let live = attrs
+                    .iter()
+                    .filter(|(name, _)| name != "data-key")
+                    .cloned()
+                    .collect();
+                dom.attrs.insert(k.clone(), live);
+            }
+        }
+        dom
+    }
+
+    /// 旧実装との差分テスト: 実 op 適用を通した結果が参照実装と一致する。
+    #[test]
+    fn compose_matches_legacy_across_op_mixes() {
+        let nested = || {
+            el(
+                "span",
+                vec![("onclick", "x()"), ("href", "javascript:1"), ("title", "t")],
+                vec![el("a", vec![("href", "data:text/html,x")], vec![text("l")])],
+            )
+        };
+        let old_items = vec![
+            li_item("a", vec![("class", "x")], vec![text("1")]),
+            li_item("b", vec![("class", "x")], vec![text("2")]),
+            li_item("c", vec![], vec![text("3")]),
+            li_item("d", vec![], vec![text("4")]),
+        ];
+        let scenarios: Vec<Vec<(String, Node)>> = vec![
+            old_items.clone(),
+            vec![
+                li_item("a", vec![("class", "x")], vec![text("1")]),
+                li_item("b", vec![("class", "y")], vec![text("2")]),
+                li_item("c", vec![("href", "javascript:alert(1)")], vec![nested()]),
+                li_item("d", vec![], vec![text("4")]),
+            ],
+            vec![
+                li_item("d", vec![], vec![text("4")]),
+                li_item("e", vec![("onclick", "x()")], vec![nested()]),
+                li_item("a", vec![("class", "x")], vec![text("1")]),
+            ],
+            vec![],
+            vec![li_item(
+                "z",
+                vec![("srcset", "javascript:1 1x")],
+                vec![nested()],
+            )],
+        ];
+        for new_items in scenarios {
+            for from in [old_items.clone(), vec![]] {
+                let mut dom = seed_dom(&from);
+                let outcome = apply_ops_with_items(&mut dom, &from, &new_items);
+                if outcome.resync_required {
+                    continue;
+                }
+                assert_eq!(
+                    compose_achieved_children(&from, &new_items, &outcome),
+                    legacy_compose_achieved_children(&from, &new_items, &outcome),
+                );
+                assert_eq!(
+                    outcome.final_keys,
+                    new_items.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+
+    /// stale・failed insert・in-place 実測値を含む合成 outcome でも参照実装と一致する。
+    #[test]
+    fn compose_matches_legacy_with_stale_failed_and_achieved() {
+        let old_items = vec![
+            li_item("a", vec![("class", "old")], vec![text("old-a")]),
+            li_item("b", vec![], vec![text("old-b")]),
+        ];
+        let new_items = vec![
+            li_item("a", vec![("class", "new")], vec![text("new-a")]),
+            li_item("b", vec![("onclick", "x()")], vec![text("new-b")]),
+            li_item("c", vec![("href", "javascript:1")], vec![text("new-c")]),
+            li_item("d", vec![("title", "ok")], vec![text("new-d")]),
+        ];
+        let mut outcome = ApplyOutcome {
+            final_keys: vec!["a".into(), "b".into(), "d".into()],
+            ..Default::default()
+        };
+        outcome.stale_update_keys.insert("a".to_string());
+        outcome.failed_inserts.insert("c".to_string());
+        outcome.achieved_nodes.insert(
+            "b".to_string(),
+            el("li", vec![("data-key", "b")], vec![text("achieved-b")]),
+        );
+        assert_eq!(
+            compose_achieved_children(&old_items, &new_items, &outcome),
+            legacy_compose_achieved_children(&old_items, &new_items, &outcome),
+        );
+    }
+
+    /// `sanitize_node_in_place` は `sanitize_node_for_achieved` と同値。
+    #[test]
+    fn sanitize_in_place_equals_clone_version() {
+        let nodes = vec![
+            text("t"),
+            Node::RawHtml("<b>".to_string()),
+            el(
+                "div",
+                vec![
+                    ("onclick", "x()"),
+                    ("href", "javascript:1"),
+                    ("id", "i"),
+                    ("srcset", "javascript:1 1x"),
+                ],
+                vec![
+                    text("a"),
+                    el(
+                        "svg",
+                        vec![("onload", "x()")],
+                        vec![el("a", vec![("href", "/ok")], vec![])],
+                    ),
+                ],
+            ),
+        ];
+        for n in nodes {
+            let mut m = n.clone();
+            sanitize_node_in_place(&mut m);
+            assert_eq!(m, sanitize_node_for_achieved(&n));
+        }
+    }
+
+    /// 契約外の重複キーでも panic せず、失敗していない新アイテム数と同じ長さを返す。
+    #[test]
+    fn compose_with_duplicate_keys_keeps_length_without_panic() {
+        let old_items = vec![li_item("a", vec![], vec![text("o")])];
+        let new_items = vec![
+            li_item("a", vec![], vec![text("1")]),
+            li_item("a", vec![("onclick", "x()")], vec![text("2")]),
+        ];
+        let mut outcome = ApplyOutcome::default();
+        outcome.stale_update_keys.insert("a".to_string());
+        let out = compose_achieved_children(&old_items, &new_items, &outcome);
+        assert_eq!(out.len(), 2);
+        // 2 件目は取り出し済みのため新ノードの正規化（拒否属性は除去）へ退避する。
+        assert_eq!(out[1], el("li", vec![("data-key", "a")], vec![text("2")]));
     }
 }

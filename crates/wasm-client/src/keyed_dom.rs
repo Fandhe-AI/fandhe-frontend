@@ -189,22 +189,47 @@ fn warn_replace_root_rollback_failed() {
     );
 }
 
-fn owned_list_item_nodes(list_node: &Node) -> Vec<(String, Node)> {
-    let Node::Element { children, .. } = list_node else {
-        return Vec::new();
-    };
+/// keyed list の子ノード列を消費し、`data-key` を持つ要素を `(キー, ノード)` 列へ
+/// 移す（子ノードは複製せずムーブする。キー文字列のみ複製する）。
+fn list_items_from_children(children: Vec<Node>) -> Vec<(String, Node)> {
     children
-        .iter()
+        .into_iter()
         .filter_map(|child| {
-            let Node::Element { attrs, .. } = child else {
-                return None;
+            let key = {
+                let Node::Element { attrs, .. } = &child else {
+                    return None;
+                };
+                attrs
+                    .iter()
+                    .find(|(k, _)| k == KEY_ATTR)
+                    .map(|(_, key)| key.clone())?
             };
-            attrs
-                .iter()
-                .find(|(k, _)| k == KEY_ATTR)
-                .map(|(_, key)| (key.clone(), child.clone()))
+            Some((key, child))
         })
         .collect()
+}
+
+/// `node` が keyed list の field（`data-bind-list` 属性値 `field`）を持つ
+/// 要素を含むとき、その部分木をムーブして取り出す（跡地は空の
+/// `Node::Text`）。`find_keyed_list_node` の所有版で、呼び出し側が
+/// 新しい view 木を捨てる前提で全体の複製を避けるために使う。
+pub fn take_keyed_list_node(node: &mut Node, field: &str) -> Option<Node> {
+    let is_match = matches!(
+        node,
+        Node::Element { attrs, .. }
+            if attrs
+                .iter()
+                .any(|(k, v)| k == fandhe_frontend_core::keyed::BIND_LIST_ATTR && v == field)
+    );
+    if is_match {
+        return Some(std::mem::replace(node, Node::Text(String::new())));
+    }
+    let Node::Element { children, .. } = node else {
+        return None;
+    };
+    children
+        .iter_mut()
+        .find_map(|child| take_keyed_list_node(child, field))
 }
 
 /// `fandhe_frontend_core::Node` から実 DOM 要素をプログラム的に構築する
@@ -443,7 +468,7 @@ struct WebSysKeyedDom<'a> {
     list_element: &'a Element,
     /// `new_list_node`（`component.view()` 側の `Node` 木）から抽出した
     /// `(key, Node)` 列。`create_item`/`KeyedOp::Update` 適用の双方が
-    /// キー引きでノードを探す（所有版 [`owned_list_item_nodes`] の結果）。
+    /// キー引きでノードを探す（所有版 [`list_items_from_children`] の結果）。
     new_items: &'a [(String, Node)],
     /// 挿入先 `list_element` の実際の名前空間（[`build_dom_node_with_namespace`]
     /// rustdoc 参照。SVG keyed list への挿入で HTML 名前空間の要素が生成
@@ -1335,7 +1360,7 @@ impl crate::keyed_apply::RootReplaceDom for ParentNodeRootReplace<'_> {
 fn replace_list_element_for_tag_change(
     document: &Document,
     list_element: &Element,
-    new_list_node: &Node,
+    mut new_list_node: Node,
 ) -> KeyedListApplyResult {
     let Some(parent) = list_element.parent_node() else {
         // DOM に一切触れていない（`parent_node()` の読み出しのみ）。
@@ -1347,7 +1372,7 @@ fn replace_list_element_for_tag_change(
 
     let namespace = list_element.namespace_uri();
     let Some(new_container) =
-        build_dom_node_with_namespace(document, new_list_node, namespace.as_deref())
+        build_dom_node_with_namespace(document, &new_list_node, namespace.as_deref())
     else {
         // detached 構築の失敗のみ（ライブ DOM への書き込みは未試行）。
         return KeyedListApplyResult::ResyncRequired {
@@ -1376,15 +1401,16 @@ fn replace_list_element_for_tag_change(
     // 戻り値の `node` で直接キャッシュ更新するため自己無効化は不要かつ
     // 有害）ため、子要素（アイテム）から走査する。
     let mut invalidated_nested_fields = std::collections::HashSet::new();
-    if let Node::Element { children, .. } = new_list_node {
+    if let Node::Element { children, .. } = &new_list_node {
         for child in children {
             invalidated_nested_fields
                 .extend(crate::keyed_apply::collect_nested_bind_list_fields(child));
         }
     }
 
+    crate::keyed_apply::sanitize_node_in_place(&mut new_list_node);
     KeyedListApplyResult::Achieved {
-        node: crate::keyed_apply::sanitize_node_for_achieved(new_list_node),
+        node: new_list_node,
         invalidated_nested_fields,
     }
 }
@@ -1412,14 +1438,14 @@ fn apply_keyed_list_core(
     document: &Document,
     list_element: &Element,
     old_parent_attrs: &[(String, String)],
-    old_items: &[(String, Node)],
+    old_items: Vec<(String, Node)>,
     old_items_are_placeholders: bool,
-    new_list_node: &Node,
+    new_list_node: Node,
 ) -> KeyedListApplyResult {
     let Node::Element {
         tag: new_tag,
         attrs: new_parent_attrs,
-        ..
+        children: new_children,
     } = new_list_node
     else {
         return KeyedListApplyResult::ResyncRequired {
@@ -1430,10 +1456,18 @@ fn apply_keyed_list_core(
 
     let live_tag = list_element.tag_name().to_ascii_lowercase();
     if !live_tag.eq_ignore_ascii_case(new_tag) {
-        return replace_list_element_for_tag_change(document, list_element, new_list_node);
+        return replace_list_element_for_tag_change(
+            document,
+            list_element,
+            Node::Element {
+                tag: new_tag,
+                attrs: new_parent_attrs,
+                children: new_children,
+            },
+        );
     }
 
-    let new_items = owned_list_item_nodes(new_list_node);
+    let new_items = list_items_from_children(new_children);
     let namespace = list_element.namespace_uri();
 
     let mut dom = WebSysKeyedDom {
@@ -1443,7 +1477,7 @@ fn apply_keyed_list_core(
         namespace: namespace.as_deref(),
         children: None,
     };
-    let outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, old_items, &new_items);
+    let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_items, &new_items);
 
     if outcome.resync_required {
         // 1 件でも op が計画どおりに適用できなかった（`ApplyOutcome::
@@ -1509,8 +1543,6 @@ fn apply_keyed_list_core(
     // 不正 `srcset`）は実際に DOM へ書き込まれた値（in-place 更新なら旧値、
     // 新規構築なら不在）へ正規化されるため、`new_list_node` をそのまま使う
     // 場合と違い拒否済みの危険値がキャッシュへ紛れ込むことはない。
-    let achieved_children =
-        crate::keyed_apply::compose_achieved_children(old_items, &new_items, &outcome);
 
     // 親要素自身（`list_element`）の属性同期: 子アイテムの `KeyedOp::Update` と同じ `sync_attrs`
     // （実 DOM 読み戻し + 決定的正規化契約、`KeyedListDom::sync_attrs` doc
@@ -1528,7 +1560,17 @@ fn apply_keyed_list_core(
         &mut dom,
         &list_element_handle,
         old_parent_attrs,
-        new_parent_attrs,
+        &new_parent_attrs,
+    );
+
+    // 親属性の同期（DOM 書き込み）は純粋な合成より先に行う。合成は
+    // `new_items` を消費するため、`dom` の借用を手放してから呼ぶ。
+    let achieved_children = crate::keyed_apply::compose_achieved_children(
+        old_items,
+        new_items,
+        &outcome.stale_update_keys,
+        &outcome.failed_inserts,
+        std::mem::take(&mut outcome.achieved_nodes),
     );
 
     KeyedListApplyResult::Achieved {
@@ -1622,7 +1664,7 @@ fn apply_keyed_list_core(
 pub fn apply_keyed_list(
     document: &Document,
     list_element: &Element,
-    new_list_node: &Node,
+    new_list_node: Node,
 ) -> KeyedListApplyResult {
     if !matches!(new_list_node, Node::Element { .. }) {
         return KeyedListApplyResult::ResyncRequired {
@@ -1639,7 +1681,7 @@ pub fn apply_keyed_list(
         children: None,
     };
     let old_items = crate::keyed_apply::synthesize_live_placeholder_items(&mut probe);
-    apply_keyed_list_core(document, list_element, &[], &old_items, true, new_list_node)
+    apply_keyed_list_core(document, list_element, &[], old_items, true, new_list_node)
 }
 
 /// [`fandhe_frontend_core::keyed::diff_keyed_items`] が計画した操作列
@@ -1666,7 +1708,7 @@ pub fn apply_keyed_list(
 /// 渡された場合は DOM に一切触れず [`KeyedListApplyResult::ResyncRequired`]
 /// を返す（fail-closed）。検証を「達成 Node」合成時（DOM 操作が完了した
 /// 後）まで遅延させると、`new_list_node` が非 `Element` の場合に
-/// `owned_list_item_nodes` が空列を返し、旧アイテムの `Remove` を実際に
+/// `list_items_from_children` が空列を返し、旧アイテムの `Remove` を実際に
 /// ライブ DOM へ適用したうえで、実 DOM の親要素と一致しない
 /// `new_list_node` をそのまま `Achieved` として返してしまい、呼び出し元が
 /// これをそのままキャッシュするため実 DOM とキャッシュが恒久的に乖離する。
@@ -1711,11 +1753,12 @@ pub fn apply_keyed_list(
 pub fn apply_keyed_list_with_previous(
     document: &Document,
     list_element: &Element,
-    previous_list_node: &Node,
-    new_list_node: &Node,
+    previous_list_node: Node,
+    new_list_node: Node,
 ) -> KeyedListApplyResult {
     let Node::Element {
         attrs: old_parent_attrs,
+        children: old_children,
         ..
     } = previous_list_node
     else {
@@ -1731,12 +1774,12 @@ pub fn apply_keyed_list_with_previous(
         };
     }
 
-    let old_items = owned_list_item_nodes(previous_list_node);
+    let old_items = list_items_from_children(old_children);
     apply_keyed_list_core(
         document,
         list_element,
-        old_parent_attrs,
-        &old_items,
+        &old_parent_attrs,
+        old_items,
         false,
         new_list_node,
     )
@@ -1802,7 +1845,7 @@ mod tests {
         let existing_first = list_element.first_element_child().unwrap();
 
         let new_tree = keyed_items(&["a", "b", "c"]);
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         assert_eq!(list_element.children().length(), 3);
         assert!(existing_first.is_same_node(Some(&list_element.first_element_child().unwrap())));
@@ -1817,7 +1860,7 @@ mod tests {
         let list_element = make_list_element(&document, &["a", "b", "c"]);
 
         let new_tree = keyed_items(&["a", "c"]);
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         assert_eq!(list_element.children().length(), 2);
         let keys: Vec<Option<String>> = (0..2)
@@ -1841,7 +1884,7 @@ mod tests {
         let node_b = list_element.children().item(1).unwrap();
 
         let new_tree = keyed_items(&["b", "a"]);
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         let first = list_element.first_element_child().unwrap();
         assert!(first.is_same_node(Some(&node_b)));
@@ -1859,7 +1902,7 @@ mod tests {
         let malicious = "<script>alert(1)</script>";
         let items: Vec<(String, Node)> = vec![("x".to_string(), li(vec![], vec![text(malicious)]))];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         assert_eq!(list_element.children().length(), 1);
         assert_eq!(list_element.query_selector("script").unwrap(), None);
@@ -1890,7 +1933,7 @@ mod tests {
             ),
         )];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         let img = list_element.query_selector("img").unwrap().unwrap();
         assert!(
@@ -1915,7 +1958,7 @@ mod tests {
             ),
         )];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         let img = list_element.query_selector("img").unwrap().unwrap();
         assert_eq!(
@@ -1945,7 +1988,7 @@ mod tests {
             el("path", vec![("d", "M0.00,0.00 L1.00,1.00")], vec![]),
         )];
         let new_tree = keyed_list("svg", vec![], "strokes", items).unwrap();
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         let path = list_element.query_selector("path").unwrap().unwrap();
         assert_eq!(
@@ -2050,7 +2093,7 @@ mod tests {
         )
         .expect("valid keyed list");
 
-        let result = apply_keyed_list(&document, &list_element, &new_tree);
+        let result = apply_keyed_list(&document, &list_element, new_tree.clone());
 
         assert!(
             matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
@@ -2087,7 +2130,7 @@ mod tests {
         let existing_b = list_element.children().item(1).unwrap();
 
         let new_tree = keyed_items(&["a", "x", "y", "z", "b"]);
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         assert_eq!(list_element.children().length(), 5);
         let keys: Vec<Option<String>> = (0..5)
@@ -2174,7 +2217,12 @@ mod tests {
         // "x"/"y" の Insert のみが起きる）。
         let previous = keyed_items(&["a", "b"]);
         let new_tree = keyed_items(&["a", "x", "y", "b"]);
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
             "全 op が計画どおり適用できたはず: {result:?}"
@@ -2233,7 +2281,7 @@ mod tests {
         );
 
         let new_tree = keyed_items(&["a", "x", "y", "b"]);
-        let result = apply_keyed_list(&document, &list_element, &new_tree);
+        let result = apply_keyed_list(&document, &list_element, new_tree.clone());
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
             "全 op が計画どおり適用できたはず（内容再構築自体は成功する、\
@@ -2277,7 +2325,7 @@ mod tests {
             ),
         ];
         let new_tree = keyed_list("svg", vec![], "strokes", items).unwrap();
-        apply_keyed_list(&document, &list_element, &new_tree);
+        apply_keyed_list(&document, &list_element, new_tree.clone());
 
         let paths = list_element.query_selector_all("path").unwrap();
         assert_eq!(paths.length(), 2, "2 件の <path> がいずれも挿入されるはず");
@@ -2307,7 +2355,12 @@ mod tests {
             vec![("a".to_string(), li(vec![], vec![text("new-label")]))];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         let li_el = list_element.first_element_child().unwrap();
         assert_eq!(li_el.text_content().as_deref(), Some("new-label"));
@@ -2329,7 +2382,12 @@ mod tests {
         let previous = keyed_items(&["a", "b", "c"]);
         let updated = keyed_list("ul", vec![], "items", vec![]).unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         assert_eq!(
             list_element.child_element_count(),
@@ -2381,7 +2439,12 @@ mod tests {
         .unwrap();
         let updated = keyed_list("ul", vec![("class", "new")], "items", vec![]).unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         assert_eq!(
             list_element.child_element_count(),
@@ -2408,12 +2471,16 @@ mod tests {
 
         let previous = keyed_items(&["a", "b"]);
         let cleared = keyed_list("ul", vec![], "items", vec![]).unwrap();
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &cleared);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), cleared.clone());
         assert_eq!(list_element.child_element_count(), 0);
 
         let reinserted = keyed_items(&["x", "y"]);
-        let result =
-            apply_keyed_list_with_previous(&document, &list_element, &cleared, &reinserted);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            cleared.clone(),
+            reinserted.clone(),
+        );
 
         assert_eq!(list_element.child_element_count(), 2);
         let keys: Vec<Option<String>> = (0..2)
@@ -2445,7 +2512,7 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         let current_first = list_element.first_element_child().unwrap();
         assert!(
@@ -2468,7 +2535,7 @@ mod tests {
             vec![("a".to_string(), li(vec![], vec![text(malicious)]))];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         assert_eq!(list_element.query_selector("script").unwrap(), None);
         let li_el = list_element.first_element_child().unwrap();
@@ -2489,7 +2556,7 @@ mod tests {
         let previous = keyed_list("ul", vec![], "items", previous_items).unwrap();
         // 初回反映（apply_keyed_list、Insert のみ）でライブ DOM を previous
         // 内容へ揃えてから Update を試みる。
-        apply_keyed_list(&document, &list_element, &previous);
+        apply_keyed_list(&document, &list_element, previous.clone());
 
         let updated_items: Vec<(String, Node)> = vec![(
             "a".to_string(),
@@ -2501,7 +2568,7 @@ mod tests {
         )];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         let a_el = list_element.query_selector("a").unwrap().unwrap();
         assert_eq!(
@@ -2527,7 +2594,7 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         assert_eq!(list_element.children().length(), 2);
         let first = list_element.first_element_child().unwrap();
@@ -2563,7 +2630,12 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         assert_eq!(list_element.children().length(), 2);
         let first = list_element.first_element_child().unwrap();
@@ -2595,7 +2667,12 @@ mod tests {
 
         // 収束確認: 達成 Node を previous として同じ view を再適用しても
         // 安定している（冪等性。以後の再適用でも収束することの確認）。
-        let result2 = apply_keyed_list_with_previous(&document, &list_element, &achieved, &updated);
+        let result2 = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            achieved.clone(),
+            updated.clone(),
+        );
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
         assert_eq!(list_element.children().length(), 2);
         let first_after_reapply = list_element.first_element_child().unwrap();
@@ -2609,7 +2686,7 @@ mod tests {
     /// `new_list_node` が契約外の形状（`Node::Element` でない）の
     /// 場合、DOM に一切触れず（旧アイテムの `Remove` も実行しない）
     /// `KeyedListApplyResult::ResyncRequired` を返すこと（この検証が無いと
-    /// `owned_list_item_nodes` が空列を生成し旧アイテムの `Remove` を実際
+    /// `list_items_from_children` が空列を生成し旧アイテムの `Remove` を実際
     /// に適用したうえで、実 DOM の親要素と一致しない `new_list_node` を
     /// そのまま `Achieved` として返してしまう）。
     #[wasm_bindgen_test]
@@ -2622,8 +2699,12 @@ mod tests {
         // トップレベルとして渡す誤用を模す）。
         let malformed_new = text("not-a-keyed-list-element");
 
-        let result =
-            apply_keyed_list_with_previous(&document, &list_element, &previous, &malformed_new);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            malformed_new.clone(),
+        );
 
         assert!(
             matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
@@ -2653,8 +2734,12 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        let result =
-            apply_keyed_list_with_previous(&document, &list_element, &malformed_previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            malformed_previous.clone(),
+            updated.clone(),
+        );
 
         assert!(matches!(
             result,
@@ -2697,8 +2782,8 @@ mod tests {
         let result = apply_keyed_list_with_previous(
             &document,
             &list_element,
-            &previous,
-            &updated_with_new_parent_tag,
+            previous.clone(),
+            updated_with_new_parent_tag.clone(),
         );
 
         let new_container = wrapper.first_element_child().expect("新コンテナがあるはず");
@@ -2749,8 +2834,8 @@ mod tests {
         let result2 = apply_keyed_list_with_previous(
             &document,
             &new_container,
-            &achieved,
-            &updated_with_new_parent_tag,
+            achieved.clone(),
+            updated_with_new_parent_tag.clone(),
         );
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
     }
@@ -2776,8 +2861,8 @@ mod tests {
         let result = apply_keyed_list_with_previous(
             &document,
             &list_element,
-            &previous,
-            &updated_with_new_parent_tag,
+            previous.clone(),
+            updated_with_new_parent_tag.clone(),
         );
 
         assert!(
@@ -2833,8 +2918,12 @@ mod tests {
         )
         .expect("valid keyed list");
 
-        let result1 =
-            apply_keyed_list_with_previous(&document, &list_element, &previous, &stale_update_view);
+        let result1 = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            stale_update_view.clone(),
+        );
         assert!(
             matches!(result1, KeyedListApplyResult::ResyncRequired { .. }),
             "ライブ DOM に存在しない \"b\" への Update は解決できないため \
@@ -2847,7 +2936,7 @@ mod tests {
         // view（"b" を含まない、乖離が解消された状態）をフォールバック
         // 経由で適用する。
         let converged_view = keyed_items(&["a"]);
-        let result2 = apply_keyed_list(&document, &list_element, &converged_view);
+        let result2 = apply_keyed_list(&document, &list_element, converged_view.clone());
 
         let KeyedListApplyResult::Achieved { node: achieved, .. } = result2 else {
             panic!("フォールバック経路は完全達成するはず: {result2:?}");
@@ -2895,8 +2984,12 @@ mod tests {
         )
         .expect("valid keyed list");
 
-        let result1 =
-            apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tag_view);
+        let result1 = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tag_view.clone(),
+        );
         assert!(
             matches!(result1, KeyedListApplyResult::ResyncRequired { .. }),
             "detached な親タグ変更は置換できないため ResyncRequired のはず: \
@@ -2918,7 +3011,7 @@ mod tests {
         let wrapper = document.create_element("div").unwrap();
         wrapper.append_child(&list_element).unwrap();
 
-        let result2 = apply_keyed_list(&document, &list_element, &new_tag_view);
+        let result2 = apply_keyed_list(&document, &list_element, new_tag_view.clone());
 
         let new_container = wrapper.first_element_child().expect("新コンテナがあるはず");
         assert_eq!(
@@ -2966,7 +3059,12 @@ mod tests {
         )
         .unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         assert_eq!(
             list_element.get_attribute("class").as_deref(),
@@ -3092,7 +3190,12 @@ mod tests {
 
         let observer = observe_attribute_mutations(&item_element);
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         let attribute_names = taken_attribute_names(&observer);
         assert_eq!(
@@ -3145,7 +3248,7 @@ mod tests {
 
         let observer = observe_attribute_mutations(&item_element);
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         let attribute_names = taken_attribute_names(&observer);
         assert!(
@@ -3183,7 +3286,12 @@ mod tests {
         // 外部コード（他スクリプト等）によるライブ値ドリフトを模す。
         item_element.set_attribute("class", "drifted").unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+        );
 
         assert_eq!(
             item_element.get_attribute("class").as_deref(),
@@ -3260,7 +3368,7 @@ mod tests {
         let observer_a = observe_attribute_mutations(&item_a);
         let observer_b = observe_attribute_mutations(&item_b);
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &updated);
+        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
 
         assert!(
             taken_attribute_names(&observer_a).is_empty(),
@@ -3287,7 +3395,12 @@ mod tests {
         let previous = keyed_items(&[]);
         let new_tree = keyed_items(&["a", "b", "c", "d", "e"]);
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
             "同型 5 行の一括挿入は全 op 達成のはず: {result:?}"
@@ -3337,7 +3450,12 @@ mod tests {
         let new_tree =
             keyed_list("ul", vec![], "items", vec![row("a"), row("b"), row("c")]).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
 
         let children = list_element.children();
         assert_eq!(children.length(), 3);
@@ -3391,7 +3509,12 @@ mod tests {
         )
         .unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
 
         let children = list_element.children();
         assert_eq!(children.length(), 3);
@@ -3434,7 +3557,12 @@ mod tests {
         )
         .unwrap();
 
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
         assert!(matches!(result, KeyedListApplyResult::Achieved { .. }));
 
         let children = list_element.children();
@@ -3483,7 +3611,12 @@ mod tests {
         )
         .unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
 
         assert_eq!(list_element.children().length(), 3);
         assert_eq!(
@@ -3532,7 +3665,12 @@ mod tests {
         let new_tree =
             keyed_list("ul", vec![], "items", vec![row("a"), row("b"), row("c")]).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
 
         let children = list_element.children();
         assert_eq!(children.length(), 3);
@@ -3577,7 +3715,12 @@ mod tests {
         let new_tree =
             keyed_list("svg", vec![], "strokes", vec![row("0"), row("1"), row("2")]).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
 
         let paths = list_element.query_selector_all("path").unwrap();
         assert_eq!(paths.length(), 3);
@@ -3610,7 +3753,12 @@ mod tests {
 
         let previous = keyed_items(&["a", "z"]);
         let new_tree = keyed_items(&["a", "x", "y", "w", "z"]);
-        let result = apply_keyed_list_with_previous(&document, &list_element, &previous, &new_tree);
+        let result = apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            new_tree.clone(),
+        );
         assert!(matches!(result, KeyedListApplyResult::Achieved { .. }));
 
         let children = list_element.children();
@@ -3633,5 +3781,25 @@ mod tests {
                 Some(*expected_key)
             );
         }
+    }
+
+    /// `take_keyed_list_node` は該当 field の部分木をムーブし、跡地を空テキストにする。
+    #[wasm_bindgen_test]
+    fn take_keyed_list_node_moves_subtree_and_leaves_placeholder() {
+        let list = keyed_list(
+            "ul",
+            vec![],
+            "rows",
+            vec![("a".to_string(), li(vec![], vec![text("x")]))],
+        )
+        .unwrap();
+        let mut view = el("div", vec![], vec![el("p", vec![], vec![]), list.clone()]);
+        assert!(take_keyed_list_node(&mut view, "other").is_none());
+        let taken = take_keyed_list_node(&mut view, "rows").unwrap();
+        assert_eq!(taken, list);
+        let Node::Element { children, .. } = &view else {
+            panic!("要素のはず");
+        };
+        assert_eq!(children[1], Node::Text(String::new()));
     }
 }
