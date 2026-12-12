@@ -9,7 +9,12 @@
 //! スコープであり、本テストはハンドラレベル（`route_request` 呼び出し）に
 //! 留める。
 
-use fandhe_frontend_dist_server::routes::route_request;
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
+use fandhe_frontend_dist_server::routes;
+
+fn route_request(path: &str) -> routes::RouteResponse {
+    routes::route_request(path, AcceptEncoding::IDENTITY)
+}
 
 #[test]
 fn root_path_serves_list_page_with_escaped_xss_payload() {
