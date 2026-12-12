@@ -1426,7 +1426,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4198: 依存先 wasm-client 0.8.0（keyed 適用 API が所有渡し）へ追随（patch バンプ 0.49.0 から 0.49.1）。
 # イシュー #4257: 種付けを所有の移動へ変更し wasm-client 0.8.1 へ追随（内部実装のみ、0.49.1 から 0.49.2）。
 # イシュー #4199: 依存先 wasm-client 0.9.0（keyed 適用が持ち越し状態を受け取る）へ追随（patch バンプ 0.49.3 から 0.49.4）。
-version = "0.49.4"
+# イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.49.4 から 0.49.5）。
+version = "0.49.5"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1639,8 +1640,8 @@ categories = ["wasm", "web-programming"]
 # `cargo metadata` 実測（パッケージ数・依存グラフ深さ）に変化がないことを
 # PR 本文に記録する。
 [dependencies]
-fandhe-frontend-app = { path = "../app", version = "0.3.1" }
-fandhe-frontend-core = { path = "../core", version = "0.5.1" }
+fandhe-frontend-app = { path = "../app", version = "0.3.2" }
+fandhe-frontend-core = { path = "../core", version = "0.5.2" }
 fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.73.6" }
 fandhe-frontend-interactive = { path = "../interactive", version = "0.2.13" }
 # `default-features = false`: 本クレート独自の `wasm_bindgen` エクスポート
@@ -1664,7 +1665,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.2.13" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.9.0", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.9.1", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 

@@ -5,8 +5,11 @@
 //!
 //! # 不変条件（REQ-1・REQ-2）
 //!
-//! 1. `Node::Text` の内容と属性値は `render()`・[`HtmlWriter`] で必ず [`escape_html`] / [`escape_html_into`] を経由する。
+//! 1. `Node::Text` の内容と属性値は `render()`・[`render_with`]・[`HtmlWriter`] で必ずエスケープを経由する
+//!    （`render()` と `HtmlWriter` は [`escape_html`] / [`escape_html_into`] と同一の厳格な規則、
+//!    [`render_with`] は [`EscapeProfile`] の規則）。
 //! 2. エスケープを迂回できる経路は `Node::RawHtml`（[`raw_html`]）のみ。新たな迂回経路を作らない。
+//!    既定は `EscapeProfile::Strict` で、`Minimal` は `render_with` への明示指定でのみ有効になる。
 //!    出力の書き込みは [`HtmlWriter`]（`writer.rs`）に閉じ、生の文字列を受ける公開メソッドと `fmt::Write` 実装を持たない。
 //! 3. HTML 文字列の直接組み立て（`format!("<div>{}</div>", user_input)` 等）を内部にも作らない。
 //! 4. 属性名は出力前にホワイトリスト検証し、不正な名前（空白・`=`・`"` 等）は panic せず出力からスキップする。
@@ -38,7 +41,8 @@ mod url;
 mod writer;
 
 pub use bind::*;
-pub use escape::{escape_html, escape_html_into};
+use escape::MinimalCtx;
+pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
@@ -362,6 +366,31 @@ pub fn render(node: &Node) -> String {
     let mut w = HtmlWriter::with_capacity(estimated_html_len(node));
     w.node(node);
     w.finish()
+}
+
+/// [`EscapeProfile`] を指定してノード木を HTML 文字列へレンダリングする。
+///
+/// `EscapeProfile::Strict` は [`render`] とバイト単位で同一。`Minimal` は本文 `& < >`、二重引用符
+/// 属性値 `& " < >` のみを置換する（前提と適用できない文脈は [`EscapeProfile`] を参照）。
+/// URL・srcset・`on*`・属性名・タグ名の検証と `raw_html` の扱いは両プロファイルで同じ。
+///
+/// # Examples
+///
+/// ```
+/// use fandhe_frontend_core::{el, text, render, render_with, EscapeProfile};
+///
+/// let tree = el("p", vec![("title", "a\"b'c")], vec![text("<i>'q'</i>")]);
+/// assert_eq!(render_with(&tree, EscapeProfile::Strict), render(&tree));
+/// assert_eq!(
+///     render_with(&tree, EscapeProfile::Minimal),
+///     "<p title=\"a&quot;b'c\">&lt;i&gt;'q'&lt;/i&gt;</p>"
+/// );
+/// ```
+pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
+    match profile {
+        EscapeProfile::Strict => render(node),
+        EscapeProfile::Minimal => writer::render_node::<MinimalCtx>(node, estimated_html_len(node)),
+    }
 }
 
 /// [`render`] が使う出力サイズの近似見積もり（容量事前確保のヒント）。

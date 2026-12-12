@@ -4293,5 +4293,5 @@ motion = ["dep:fandhe-animation"]
 # 通常の [dependencies] のみを対象とするため、structure.toml の depends_on には
 # 現れない（docs/design/structure-manifest.md §3）。
 [dev-dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.1" }
+fandhe-frontend-core = { path = "../core", version = "0.5.2" }
 fandhe-frontend-interactive = { path = "../interactive", version = "0.2.13" }

@@ -38,6 +38,7 @@ fandhe-frontend-spec リポジトリで行う）。
 | `text` | `fn text(s: impl Into<String>) -> Node` | テキストノードを組み立てる（既定エスケープ対象） |
 | `raw_html` | `fn raw_html(s: impl Into<String>) -> Node` | 生 HTML ノードを組み立てる（唯一の明示的オプトイン） |
 | `render` | `fn render(node: &Node) -> String` | ノード木を HTML 文字列へレンダリングする（SSR/SSG/CSR 共通） |
+| `render_with` / `EscapeProfile` | `fn render_with(node: &Node, profile: EscapeProfile) -> String` / `enum EscapeProfile { Strict（既定）, Minimal }`（イシュー #4255 で追加） | エスケープ範囲を呼び出しごとに明示して描画する。`Strict` は `render` とバイト単位で同一。`Minimal` は本文 `& < >`・二重引用符属性値 `& " < >` のみ置換し、URL・`on*`・属性名・タグ名の検証は同一。設計は `docs/design/escape-profile-opt-in.md` |
 | `HtmlWriter` | `writer` モジュール re-export | 出力の唯一の書き込み口。`render()` はこの上に載る。タグ名・属性名は `&'static str` かつ検証付き、テキスト・属性値は常にエスケープ。未エスケープ出力は `Node::RawHtml`（`raw_html()`）経由のみで、`fmt::Write` は実装しない。契約は `crates/core/tests/html_writer_boundary.rs` が固定 |
 | `escape_html` / `escape_html_into` | `escape` モジュール re-export | HTML エンティティエスケープの実装（`escape_html` の戻り値は `Cow<str>`） |
 | `json_ld` | `fn json_ld(json: impl Into<String>) -> Node`（イシュー #1117 で追加） | JSON-LD（構造化データ）を安全に `<script type="application/ld+json">` として埋め込む正規 API。既存シグネチャは変更せず追加のみ（`bind`/`keyed` 系と同型の凍結表拡張、#164/#342/#344 の先例） |
@@ -119,7 +120,7 @@ div, p, ul, li, a, h1, main_tag（"main" タグへの薄い委譲）
 そのまま再掲・固定する。
 
 1. `Node::Text` の内容・`Element` の属性値は `render()` 内で必ず `escape_html`/`escape_html_into`
-   を経由して出力する。
+   を経由して出力する（`render_with` は指定した `EscapeProfile` の規則で必ずエスケープする。既定は Strict）。
 2. エスケープを迂回できる経路は `Node::RawHtml`（コンストラクタ `raw_html`）のみとする。
    **タグショートカットを含むいかなる API 拡張も、新たなエスケープ迂回経路を作らない**
    （第 4 節・定義規則 2）。

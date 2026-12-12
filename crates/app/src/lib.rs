@@ -22,7 +22,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use fandhe_frontend_core::{a, div, el, h1, li, main_tag, p, text, ul, Node};
+use fandhe_frontend_core::{a, div, el, h1, li, main_tag, p, text, ul, EscapeProfile, Node};
 use std::convert::Infallible;
 
 pub mod document;
@@ -291,14 +291,21 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 出力するため、既定エスケープ経路を迂回しない。フレームワーク固有の
 /// JS ラッパーを必要としない（PoC-3 の検証結果）。
 pub fn page_shell(title: &str, body: Node) -> String {
+    page_shell_with(title, body, EscapeProfile::Strict)
+}
+
+/// [`page_shell`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+///
+/// `Strict` は [`page_shell`] とバイト単位で同一。構成・ハイドレーション判定は共通の実装を使う。
+pub fn page_shell_with(title: &str, body: Node, profile: EscapeProfile) -> String {
     let hydrate = has_hydration_targets(&body);
     let doc = Document::new(title, body)
         .view_transitions(ViewTransitions::InlineStyle)
         .stylesheet("/static/style.css");
     if hydrate {
-        doc.script_module("/static/hydrate.js").render()
+        doc.script_module("/static/hydrate.js").render_with(profile)
     } else {
-        doc.render()
+        doc.render_with(profile)
     }
 }
 

@@ -4,9 +4,10 @@
 //! 出力できる未エスケープ文字列は `Node::RawHtml` の 1 腕と、固定リテラル・
 //! 検証済みのタグ名・属性名だけである。
 
+use super::escape::{push_dq_attr_value, push_text, EscapeCtx, StrictCtx};
 use super::{
-    classify_tag, escape_html_into, is_event_handler_attr, is_safe_srcset, is_safe_url,
-    is_url_attr, is_valid_attr_name, Node, TagClass,
+    classify_tag, is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr,
+    is_valid_attr_name, Node, TagClass,
 };
 
 /// エスケープ済みの HTML を組み立てるライター。
@@ -91,7 +92,7 @@ impl HtmlWriter {
         }
         open_tag(&mut self.buf, tag);
         for (k, v) in attrs {
-            write_attr(&mut self.buf, k, v);
+            write_attr::<StrictCtx>(&mut self.buf, k, v);
         }
         self.buf.push('>');
         if class == TagClass::Void {
@@ -103,13 +104,13 @@ impl HtmlWriter {
 
     /// テキストをエスケープして書く。
     pub fn text(&mut self, s: &str) {
-        push_text_escaped(&mut self.buf, s);
+        push_text_escaped::<StrictCtx>(&mut self.buf, s);
     }
 
     /// ノード木を書く。[`render`](crate::render) と同一の出力になる。
     #[inline]
     pub fn node(&mut self, node: &Node) {
-        write_node(&mut self.buf, node);
+        write_node::<StrictCtx>(&mut self.buf, node);
     }
 
     /// 書き込み済みの HTML を取り出す。
@@ -118,16 +119,17 @@ impl HtmlWriter {
     }
 }
 
-/// 本文テキストのエスケープ点。
-#[inline]
-fn push_text_escaped(buf: &mut String, s: &str) {
-    escape_html_into(s, buf);
+/// `P` の規則でノード木を描画する（`render_with` の `Minimal` 用）。
+pub(crate) fn render_node<P: EscapeCtx>(node: &Node, capacity: usize) -> String {
+    let mut buf = String::with_capacity(capacity);
+    write_node::<P>(&mut buf, node);
+    buf
 }
 
-/// 二重引用符で囲む属性値のエスケープ点。
+/// 本文テキストのエスケープ点。
 #[inline]
-fn push_attr_value_escaped(buf: &mut String, v: &str) {
-    escape_html_into(v, buf);
+fn push_text_escaped<P: EscapeCtx>(buf: &mut String, s: &str) {
+    push_text::<P>(buf, s);
 }
 
 #[inline]
@@ -147,7 +149,7 @@ fn close_tag(buf: &mut String, tag: &str) {
 ///
 /// URL 判定はエスケープ前の raw な値に対して行う。
 #[inline]
-fn write_attr(buf: &mut String, k: &str, v: &str) {
+fn write_attr<P: EscapeCtx>(buf: &mut String, k: &str, v: &str) {
     if !is_valid_attr_name(k) {
         return;
     }
@@ -163,14 +165,13 @@ fn write_attr(buf: &mut String, k: &str, v: &str) {
     }
     buf.push(' ');
     buf.push_str(k);
-    buf.push_str("=\"");
-    push_attr_value_escaped(buf, v);
-    buf.push('"');
+    // 開き引用符・エスケープ・閉じ引用符は `push_dq_attr_value` が 1 箇所で書く。
+    push_dq_attr_value::<P>(buf, v);
 }
 
-fn write_node(buf: &mut String, node: &Node) {
+fn write_node<P: EscapeCtx>(buf: &mut String, node: &Node) {
     match node {
-        Node::Text(s) => push_text_escaped(buf, s),
+        Node::Text(s) => push_text_escaped::<P>(buf, s),
         // 唯一の非エスケープ出力点（raw_html オプトイン境界）。
         Node::RawHtml(s) => buf.push_str(s),
         Node::Element {
@@ -184,7 +185,7 @@ fn write_node(buf: &mut String, node: &Node) {
             }
             open_tag(buf, tag);
             for (k, v) in attrs {
-                write_attr(buf, k, v);
+                write_attr::<P>(buf, k, v);
             }
             buf.push('>');
             if class == TagClass::Void {
@@ -193,7 +194,7 @@ fn write_node(buf: &mut String, node: &Node) {
                 return;
             }
             for child in children {
-                write_node(buf, child);
+                write_node::<P>(buf, child);
             }
             close_tag(buf, tag);
         }

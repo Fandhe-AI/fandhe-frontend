@@ -13,10 +13,11 @@
 //!   （許可リスト方式）で判定し、不合格なら **その要素ごと出力しない**（fail-closed）。
 //! - `<script>` 本文（inline script）を渡す経路はなく、`src` 参照のみ。既定で inline `<style>` も
 //!   出さないため厳格 CSP と両立する。
-//! - CSP meta の値も `el` の属性出力を通り、`"` `<` `>` `'` `&` は必ずエスケープされる。
+//! - CSP meta の値も `el` の属性出力を通る。既定の `render()` は `"` `<` `>` `'` `&` の 5 文字、
+//!   `render_with(EscapeProfile::Minimal)` は `'` を除く 4 文字をエスケープする。
 //! - 文字列でヘッドを差し込む API はなく、`Node` のみ受け付ける。
 
-use fandhe_frontend_core::{el, is_safe_url, render, text, Node};
+use fandhe_frontend_core::{el, is_safe_url, render_with, text, EscapeProfile, Node};
 
 /// `@view-transition { navigation: auto; }` の固定リテラル（`page_shell` と同値）。
 ///
@@ -265,9 +266,16 @@ impl Document {
     /// （`raw_html` はエスケープされない）。前置する `<!DOCTYPE html>\n` は利用者入力を
     /// 含まない固定リテラルで、新たなエスケープ迂回経路ではない。
     pub fn render(&self) -> String {
+        self.render_with(EscapeProfile::Strict)
+    }
+
+    /// [`Document::render`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+    ///
+    /// `Strict` は [`Document::render`] とバイト単位で同一。`Minimal` の前提は [`EscapeProfile`] を参照。
+    pub fn render_with(&self, profile: EscapeProfile) -> String {
         let html = self.to_node();
         let mut out = String::from("<!DOCTYPE html>\n");
-        out.push_str(&render(&html));
+        out.push_str(&render_with(&html, profile));
         out
     }
 }
@@ -275,6 +283,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fandhe_frontend_core::render;
 
     fn body() -> Node {
         el("p", vec![], vec![text("hi")])
