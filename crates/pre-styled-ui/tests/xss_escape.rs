@@ -54,7 +54,7 @@ mod payloads {
 fn assert_payload_is_escaped(payload: &str, html: &str, context_label: &str) {
     let expected_escaped = escape_html(payload);
     assert!(
-        html.contains(&expected_escaped),
+        html.contains(expected_escaped.as_ref()),
         "{context_label}で期待されるエスケープ済み表現が出力に見当たらない: \
          payload={payload:?}, expected_escaped={expected_escaped:?}, html={html}"
     );

@@ -95,7 +95,7 @@ fn typed_autocomplete_paths_escape_payloads_and_drop_untyped_autocomplete() {
             token,
             vec![("data-testid", payload)],
         ));
-        assert!(html.contains(&escaped), "html={html}");
+        assert!(html.contains(escaped.as_ref()), "html={html}");
         assert!(!html.contains(payload), "html={html}");
 
         let html = render(&input::input_with_autocomplete(
@@ -114,7 +114,7 @@ fn typed_autocomplete_paths_escape_payloads_and_drop_untyped_autocomplete() {
             pw_token,
             vec![("data-testid", payload)],
         ));
-        assert!(html.contains(&escaped), "html={html}");
+        assert!(html.contains(escaped.as_ref()), "html={html}");
         assert!(!html.contains(payload), "html={html}");
 
         let html = render(&password_input::input_with_autocomplete(
