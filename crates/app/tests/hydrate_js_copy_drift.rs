@@ -14,5 +14,5 @@ fn bundled_copy_matches_workspace_static() {
 
 #[test]
 fn glue_targets_layout_root() {
-    assert!(HYDRATE_JS.contains(&format!("start_router(\"{APP_ROOT_ID}\")")));
+    assert!(HYDRATE_JS.contains(&format!("wire_hydrate(\"{APP_ROOT_ID}\")")));
 }
