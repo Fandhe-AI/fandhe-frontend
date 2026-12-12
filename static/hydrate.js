@@ -12,7 +12,7 @@
  * 一切行わない。DOM 更新の XSS 安全性は Rust 側の既定エスケープ（REQ-1）に閉じる。
  *
  * LOC ルーブリック: 実効行数 10 行以内（REQ-8 / REQ-11、`xtask check-loc`）。
- * 同梱コピー `crates/app/src/hydrate.js` とバイト一致させる（ドリフトテストが固定）。
+ * `static/hydrate.js` と `crates/app/src/hydrate.js` はバイト一致させる（ドリフトテストが固定）。
  */
 import init, { start_router } from "/static/wasm/fandhe_frontend_wasm_full.js";
 await init();
