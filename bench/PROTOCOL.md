@@ -208,6 +208,10 @@ wasm-bindgen-cli（バージョンは `csr/fandhe/` の Cargo.lock に自動整�
 不一致時は build.sh が是正コマンドを提示して停止）、wasm-opt
 （binaryen。バージョンは `bench/wasm-opt-pin.sh` の `WASM_OPT_EXPECTED_VERSION` に pin、
 未導入・不一致は停止。§2.3 参照）、システム chromium。
+`bench/` のシェルスクリプトは macOS（標準の bash 3.2・BSD userland）と
+Linux（GNU）の両方でラッパーなしに動く。GNU 専用オプション（`mktemp --suffix`・
+`readlink -f`・`date -d` 等）と bash 4 以降の機能（連想配列等）は持ち込まない。
+本書のシェル例は bash で実行する。
 
 ```bash
 # 0) 依存導入（初回・lockfile 更新時のみ。--ignore-scripts 必須）
@@ -439,6 +443,10 @@ for k in $(seq 1 "$N"); do
   done
 done
 ```
+
+  この例は添字配列だけを使い、bash 3.2 で動く。zsh（macOS の既定シェル）へ
+  直接貼ると `${!RUST_BENCH[@]}` が bad substitution で失敗するため、
+  スクリプトファイルにして `bash <file>` で実行する。
 
 - **環境記録**: レポートへ次を記す。OS 種別と版（`uname -sr`）、CPU 種別
   （macOS は `sysctl -n machdep.cpu.brand_string`、Linux は `lscpu` の

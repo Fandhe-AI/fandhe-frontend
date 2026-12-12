@@ -205,10 +205,13 @@ if [ ! -x "${esbuild_bin}" ]; then
   exit 1
 fi
 
-# 一時ファイルは .js サフィックス必須（esbuild は入力の loader を拡張子で
-# 推論するため。GNU mktemp の --suffix を使う）。
+# esbuild は入力の loader を拡張子で推論するため一時ファイルは .js 名が要る。
+# `mktemp --suffix` は GNU 専用なので、`mktemp -d` の作業ディレクトリ（dist の
+# 外）に固定名で置く（macOS / Linux 共通）。
+work_dir="$(mktemp -d)"
+trap 'rm -rf "${work_dir:?}"' EXIT
 glue_js="${out_dir}/fandhe_bench.js"
-glue_min_tmp="$(mktemp --suffix=.js "${out_dir}/.fandhe_bench.min.XXXXXX")"
+glue_min_tmp="${work_dir}/glue.min.js"
 if "${esbuild_bin}" "${glue_js}" --minify --format=esm --outfile="${glue_min_tmp}" --allow-overwrite --log-level=warning; then
   chmod 644 "${glue_min_tmp}"
   mv "${glue_min_tmp}" "${glue_js}"
@@ -220,7 +223,7 @@ fi
 
 # bootstrap.js: __WASM_GLUE__ プレースホルダを wasm-bindgen --out-name
 # （fandhe_bench.js）へ置換してから minify して配置する。
-bootstrap_tmp="$(mktemp --suffix=.js "${out_dir}/.bootstrap.XXXXXX")"
+bootstrap_tmp="${work_dir}/bootstrap.js"
 sed 's/__WASM_GLUE__/fandhe_bench.js/' "${script_dir}/bootstrap.js" >"${bootstrap_tmp}"
 if "${esbuild_bin}" "${bootstrap_tmp}" --minify --format=esm --outfile="${out_dir}/bootstrap.js" --log-level=warning; then
   chmod 644 "${out_dir}/bootstrap.js"
