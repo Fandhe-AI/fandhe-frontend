@@ -14,7 +14,7 @@
 
 /// URL 値を受け取り得る属性名の正リスト。
 ///
-/// `HtmlWriter`（`lib.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs` の双方が
+/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs` の双方が
 /// 本定数を単一の情報源として参照する（コピーを作らない）。属性名の照合は
 /// ASCII 大文字小文字非依存で行う（[`is_url_attr`] 参照）。
 pub const URL_ATTRS: &[&str] = &[
@@ -143,7 +143,7 @@ fn extract_scheme(s: &str) -> Option<&str> {
 /// 検証し、1 候補でも不合格なら属性全体を不合格として扱う（部分的な
 /// 書き換えは決定性を損なうため行わない）。
 ///
-/// `HtmlWriter`（`lib.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs`・
+/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs`・
 /// `keyed_dom.rs` の 3 経路すべてが本関数を単一の情報源として参照する
 /// 契約とする（wasm-client の実 DOM 直接更新経路〔`apply_one`/`build_element`〕でも同じ検証を通すため）。
 ///

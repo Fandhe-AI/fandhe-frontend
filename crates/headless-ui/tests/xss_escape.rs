@@ -316,7 +316,7 @@ fn attribute_value_paths_are_escaped_for_all_payloads() {
 /// `render()` の許可リスト方式（deny by default）が headless-ui コンポーネント
 /// 経由でも貫通することを固定する。
 ///
-/// core の `render_into`（`crates/core/src/lib.rs`）は `is_url_attr` に該当する
+/// core の `HtmlWriter`（`crates/core/src/writer.rs`）は `is_url_attr` に該当する
 /// 属性値が `is_safe_url` 不合格のとき、属性そのものをスキップして出力する
 /// （`src="..."` が丸ごと出力から消える）。headless-ui 層は URL スキーム検証を
 /// 行わない（`crates/headless-ui/src/avatar.rs` 冒頭コメント参照）が、これは
