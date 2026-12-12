@@ -22,6 +22,10 @@
 #![warn(missing_docs)]
 
 pub mod assets;
+/// 計測専用ルート（feature `bench-route`、既定 off）。`src/bench_route.rs` 冒頭参照。
+#[cfg(feature = "bench-route")]
+#[doc(hidden)]
+pub mod bench_route;
 /// TASK-10.4a（イシュー #119、REQ-10）: `benches/rebuild_latency.rs` の判定・
 /// サマリ整形ロジック。ベンチ本体からのみ利用する内部ユーティリティのため
 /// `#[doc(hidden)]` とし、クレートの公開 API 面には含めない。
