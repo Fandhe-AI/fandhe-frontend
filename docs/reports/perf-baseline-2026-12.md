@@ -1026,6 +1026,34 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 - ※ leptos と fandhe-thin の前回値は、別機種・別コミットで測った値である。同条件の比較ではない
 - JS 6 種（vanilla・preact・lit・svelte・vue・react）は前回と完全に同じだった
 
+### 8.6.1 fandhe の wasm 増分の内訳と削減（#4276）
+
+計測は手元（wasm-bindgen 0.2.128・wasm-opt 129・`gzip -9`）で、`bench/csr/fandhe` の wasm 単体を `wasm-bindgen --target web` と `wasm-opt -Os` に通して測った。ツール版が §8.6 と違う（bench の lock は 0.2.127、pin は wasm-opt 116）ため、絶対値は §8.6 より約 400 B 小さい。比較してよいのは差だけである。
+
+増分の内訳（計測コミット `8708ec3c` 起点、wasm 単体の gzip）:
+
+| コミット | 差（B） | 内容 |
+|----------|---------|------|
+| #4254 keyed 適用の全行 clone 除去 | +1,006 | `apply_keyed_list_core` へのインライン展開 |
+| #4266 children キャッシュの使い回し | +1,341 | `keyed_children_cache` の新設 |
+| #4269 live DOM 読み出しとキーの線形検索の削減 | +2,016 | `ItemIndex`（std `HashMap<&str, usize>`）の構築と lookup |
+| #4249・#4270 ほか | 約 +100 ずつ | 小さいため残す |
+
+関数単位では、`apply_keyed_list_core` が +5.5 KB（raw）、`ItemIndex::get` が +3.1 KB（raw）だった。後者に SipHash 系のコードが約 7 KB（raw）リンクされていた。core は wasm32 で SipHash を外していたが、wasm-client の keyed 系マップは std 既定の `RandomState` のままだったためである。
+
+対応: wasm-client の keyed 系マップ・集合（`ItemIndex`・`ApplyOutcome` の各集合・`collect_nested_bind_list_fields` と公開フィールド `invalidated_nested_fields`）を、wasm32-unknown-unknown でだけ軽量ハッシャ、それ以外は `RandomState` に切り替える型（`keyed_hash`）へ替えた。公開フィールドだけを std のままにすると両方の実体が残り、かえって +321 B 悪化したため、公開フィールドも含めてすべて替えている。
+
+| | wasm raw | wasm gzip |
+|---|---|---|
+| 変更前（main） | 103,677 | 45,254 |
+| 変更後 | 100,367 | **43,768**（−1,486） |
+
+- 変更後の wasm には `sip`・`RandomState` の符号が残っていない
+- 同じ差を §8.6 の値へ当てると fandhe の合計は約 47.3 KB になり、§8.6 の 48,779 B を下回る（実測は `make bench-cross` 相当の再計測で更新する）
+- 残る約 2.5 KB は #4254・#4266・#4269 による update 3.1 から 2.5 ms、clear 0.9 から 0.7 ms、割り当て数の減少（create −48%・update −65%・clear −89%、§8.4・§8.5）と引き換えの増分として残す
+- 未検証: 静かな環境での 5 ラン以上の CSR 時間（PROTOCOL §7）と割り当て数の再計測。ハッシャの差し替えで走査順・DOM 呼び出し数・割り当て数は変わらない設計だが、数値では確認していない
+- スコープ外: `registry.rs`・`timer.rs` の std `HashMap` は keyed とは別用途で、このベンチではリンクされないため変えていない
+
 ### 8.7 docs-site
 
 工程別の中央値（ms）である。括弧内は 4 番目の値である。ページ数は 622 である。

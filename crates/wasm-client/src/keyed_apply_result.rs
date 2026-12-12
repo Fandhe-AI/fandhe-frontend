@@ -3,7 +3,7 @@
 //! [`crate::keyed_dom::apply_keyed_list`]/
 //! [`crate::keyed_dom::apply_keyed_list_with_previous`]（wasm32 配線層、
 //! `web-sys` 呼び出しを伴う実 DOM 適用）の戻り値型だが、型自体のフィールド
-//! （`fandhe_frontend_core::Node`・`HashSet<String>`・`bool`）は
+//! （`fandhe_frontend_core::Node`・`NestedFieldSet`・`bool`）は
 //! `web-sys` に一切依存しないため、`keyed_dom` モジュール本体
 //! （`#[cfg(target_arch = "wasm32")]`）とは独立にゲートせず常時コンパイル
 //! する。これにより、`fandhe-frontend-wasm-full` 側の判定ロジック
@@ -14,6 +14,7 @@
 //! （`keyed_apply`/`keyed_diff` と同じ「DOM 非依存の純粋ロジック層 +
 //! `#[cfg(target_arch = "wasm32")]` 配線層」の 2 層構成方針）。
 
+use crate::keyed_hash::NestedFieldSet;
 use fandhe_frontend_core::Node;
 
 /// `crate::keyed_dom::apply_keyed_list_with_previous` の適用結果（イシュー #1324）。
@@ -46,7 +47,7 @@ pub enum KeyedListApplyResult {
         /// を `keyed_list_cache` から remove し、次回はライブ DOM 読み
         /// 出し基準の cache-miss フォールバックへ委ねて自己修復させる
         /// こと。
-        invalidated_nested_fields: std::collections::HashSet<String>,
+        invalidated_nested_fields: NestedFieldSet,
     },
     /// 「要再同期」（設計書 §4.2a）。
     ///
@@ -79,7 +80,7 @@ pub enum KeyedListApplyResult {
         /// 戻した早期 `ResyncRequired`（契約検証失敗・ detached 親タグ
         /// 変更・`replace_root_node`/`insert_before_batch`/`move_before`/
         /// `remove_child` の実 DOM 操作失敗）は空集合を返す。
-        invalidated_nested_fields: std::collections::HashSet<String>,
+        invalidated_nested_fields: NestedFieldSet,
         /// この適用試行でライブ DOM への書き込み操作を**最初に試行した
         /// 時点**で `true` になる実測フラグ（成功不問。イシュー #1381
         /// 設計 §6.1「`dom_mutated` 判定」、

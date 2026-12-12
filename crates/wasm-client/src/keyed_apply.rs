@@ -195,6 +195,7 @@
 //! 正しく判定できる（同メソッド doc 参照）。
 
 use crate::keyed_diff::{diff_keyed_items, KeyedOp};
+use crate::keyed_hash::{KeyedHashMap, KeyedHashSet, NestedFieldSet};
 // `diff_keys`（キー列のみの構造 diff）は `apply_ops`（`#[cfg(test)]`、
 // 「本番非到達」doc 参照）専用の依存であるため import 自体も
 // `#[cfg(test)]` にする（本番ビルドでの未使用 import 警告を避ける）。
@@ -805,7 +806,7 @@ pub(crate) fn diff_children<D: ChildNodeDom>(
     old_children: &[Node],
     new_children: &[Node],
     dom_mutated: &mut bool,
-    nested_fields: &mut std::collections::HashSet<String>,
+    nested_fields: &mut NestedFieldSet,
 ) -> ChildDiffResult {
     // 呼び出し元は「narrow fallback がどこかで発火したか」を知る必要が
     // ないため使い捨てのローカル値を渡す（`diff_children_core` doc
@@ -849,7 +850,7 @@ fn diff_children_core<D: ChildNodeDom>(
     old_children: &[Node],
     new_children: &[Node],
     dom_mutated: &mut bool,
-    nested_fields: &mut std::collections::HashSet<String>,
+    nested_fields: &mut NestedFieldSet,
     rebuilt_via_narrow_fallback: &mut bool,
 ) -> ChildDiffResult {
     if !same_shape(old_children, new_children) {
@@ -1161,7 +1162,7 @@ fn narrow_fallback<D: ChildNodeDom>(
     old_children: &[Node],
     new_children: &[Node],
     dom_mutated: &mut bool,
-    nested_fields: &mut std::collections::HashSet<String>,
+    nested_fields: &mut NestedFieldSet,
     rebuilt_via_narrow_fallback: &mut bool,
 ) -> ChildDiffResult {
     *dom_mutated = true;
@@ -1626,13 +1627,13 @@ fn apply_ops_list<D: KeyedListDom>(dom: &mut D, ops: Vec<KeyedOp>) -> bool {
 /// [`collect_keyed_list_nodes`]（`crate::keyed_dom`、wasm32 専用）と同種の
 /// 走査だが、本関数は field 名の集合のみを返す DOM 非依存の純粋関数
 /// （native `cargo test` から到達可能）である。
-pub(crate) fn collect_nested_bind_list_fields(node: &Node) -> std::collections::HashSet<String> {
-    let mut out = std::collections::HashSet::new();
+pub(crate) fn collect_nested_bind_list_fields(node: &Node) -> NestedFieldSet {
+    let mut out = NestedFieldSet::default();
     collect_nested_bind_list_fields_into(node, &mut out);
     out
 }
 
-fn collect_nested_bind_list_fields_into(node: &Node, out: &mut std::collections::HashSet<String>) {
+fn collect_nested_bind_list_fields_into(node: &Node, out: &mut NestedFieldSet) {
     let Node::Element {
         attrs, children, ..
     } = node
@@ -1669,7 +1670,7 @@ pub(crate) struct ApplyOutcome {
     /// [`Self::resync_required`] が `true` の場合、これを使って合成した列は
     /// 「達成 Node」としてキャッシュへ確定させてはならない
     /// （[`Self::resync_required`] doc 参照）。
-    pub(crate) failed_inserts: std::collections::HashSet<String>,
+    pub(crate) failed_inserts: KeyedHashSet<String>,
     /// `Update` の子ノード構築に失敗し、旧内容のまま据え置かれたキーの
     /// 集合（「達成 Node」合成時にこの集合のキーは新内容ではなく旧内容を
     /// 使う）。ノード参照・位置は保たれたまま内容だけが据え置かれるため
@@ -1681,7 +1682,7 @@ pub(crate) struct ApplyOutcome {
     /// narrow fallback（[`ChildDiffResult::Failed`]）失敗時は設計書 §6.2
     /// 段2 のアイテム丸ごと差し替えへ直行するため、この集合の終端として
     /// 使われない（§6.2 末尾参照）。
-    pub(crate) stale_update_keys: std::collections::HashSet<String>,
+    pub(crate) stale_update_keys: KeyedHashSet<String>,
     /// op 列中に 1 件でも「計画どおりに適用できなかった」もの（`Insert` の
     /// `create_item` 失敗、`Move`/`Update` の対象キーがライブ DOM 上に
     /// 見つからない、`Update` の新ノードが `Node::Element` でない）が
@@ -1707,7 +1708,7 @@ pub(crate) struct ApplyOutcome {
     /// `Insert` 等はここに含まれない。[`compose_achieved_children`] は
     /// このキーの有無で「in-place 更新の実測値を使う」か「新規構築の
     /// ポリシー再計算〔[`sanitize_node_for_achieved`]〕を使う」かを分岐する。
-    pub(crate) achieved_nodes: std::collections::HashMap<String, Node>,
+    pub(crate) achieved_nodes: KeyedHashMap<String, Node>,
     /// この適用試行でライブ DOM への書き込み操作
     /// （`insertBefore`/`removeChild`/`appendChild`/`replace`/
     /// `set_text_data`/`setAttribute`/`removeAttribute`/`clear_children`
@@ -1728,7 +1729,7 @@ pub(crate) struct ApplyOutcome {
     /// 別 field の keyed list マーカー名の集合。構築が失敗した op（対象
     /// 部分木は旧内容のまま据え置かれ、ネストした field のライブ DOM も
     /// 変化していない）は含めない。
-    pub(crate) invalidated_nested_fields: std::collections::HashSet<String>,
+    pub(crate) invalidated_nested_fields: NestedFieldSet,
 }
 
 /// キー → `&Node` の検索（`apply_ops_with_items` 内、1 回の適用で使い捨て）。
@@ -1739,7 +1740,7 @@ pub(crate) struct ApplyOutcome {
 /// `diff_keyed_items` の件数・キー長上限を通った入力に限られる。
 struct ItemIndex<'a> {
     items: &'a [(String, Node)],
-    map: Option<std::collections::HashMap<&'a str, usize>>,
+    map: Option<KeyedHashMap<&'a str, usize>>,
 }
 
 impl<'a> ItemIndex<'a> {
@@ -1755,7 +1756,7 @@ impl<'a> ItemIndex<'a> {
             }
         }
         let map = self.map.get_or_insert_with(|| {
-            let mut m = std::collections::HashMap::with_capacity(items.len());
+            let mut m = KeyedHashMap::with_capacity_and_hasher(items.len(), Default::default());
             for (i, (k, _)) in items.iter().enumerate() {
                 m.entry(k.as_str()).or_insert(i);
             }
@@ -1841,13 +1842,12 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
     let mut old_index = ItemIndex::new(old_items);
     // 直前に解決した `Update` 対象の次の位置（`find_by_key_from` の手がかり）。
     let mut update_from: usize = 0;
-    let mut failed_inserts: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut stale_update_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut failed_inserts: KeyedHashSet<String> = KeyedHashSet::default();
+    let mut stale_update_keys: KeyedHashSet<String> = KeyedHashSet::default();
     // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）が
     // 成功したキーごとの「達成 Node」全体の記録
     // （[`ApplyOutcome::achieved_nodes`] doc 参照）。
-    let mut achieved_nodes: std::collections::HashMap<String, Node> =
-        std::collections::HashMap::new();
+    let mut achieved_nodes: KeyedHashMap<String, Node> = KeyedHashMap::default();
     // ライブ DOM 上の実際の位置と `diff_keyed_items` が計画した `index` との
     // 累計ズレ（[`apply_ops`] doc「未達成スロットの index 補正」と同じ目的・
     // 同じ補正規則）。
@@ -1858,8 +1858,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
     // [`ApplyOutcome::dom_mutated`] doc 参照。
     let mut dom_mutated = false;
     // [`ApplyOutcome::invalidated_nested_fields`] doc 参照。
-    let mut invalidated_nested_fields: std::collections::HashSet<String> =
-        std::collections::HashSet::new();
+    let mut invalidated_nested_fields: NestedFieldSet = KeyedHashSet::default();
 
     // `ops` を 1 件ずつ消費しつつ、`Insert` の直後を先読みして極大の連続
     // 区間を検出する。`apply_ops_list`（`#[cfg(test)]`、本番非到達）の
@@ -2478,14 +2477,14 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
 pub(crate) fn compose_achieved_children(
     old_items: Vec<(String, Node)>,
     new_items: Vec<(String, Node)>,
-    stale_update_keys: &std::collections::HashSet<String>,
-    failed_inserts: &std::collections::HashSet<String>,
-    mut achieved_nodes: std::collections::HashMap<String, Node>,
+    stale_update_keys: &KeyedHashSet<String>,
+    failed_inserts: &KeyedHashSet<String>,
+    mut achieved_nodes: KeyedHashMap<String, Node>,
 ) -> Vec<Node> {
     // stale のキーが無ければ旧側の索引は不要（with-previous 経路の通常ケース）。
     // 重複キーは後勝ち、取り出し済みの重複は新ノードの正規化へ退避する。
     let mut old_slots: Vec<Option<Node>> = Vec::new();
-    let mut old_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut old_index: KeyedHashMap<String, usize> = KeyedHashMap::default();
     if !stale_update_keys.is_empty() {
         old_slots.reserve(old_items.len());
         for (i, (k, n)) in old_items.into_iter().enumerate() {
@@ -4103,7 +4102,7 @@ mod tests {
         let found = collect_nested_bind_list_fields(&item_with_nested);
         assert_eq!(
             found,
-            std::collections::HashSet::from(["children".to_string()]),
+            NestedFieldSet::from_iter(["children".to_string()]),
             "アイテムの子孫に現れた別 field のマーカーを検出するはず"
         );
 
@@ -4122,7 +4121,7 @@ mod tests {
         let found_from_root = collect_nested_bind_list_fields(&root_itself);
         assert_eq!(
             found_from_root,
-            std::collections::HashSet::from(["groups".to_string(), "children".to_string()]),
+            NestedFieldSet::from_iter(["groups".to_string(), "children".to_string()]),
             "本関数自体はルート自身のマーカーも含めて検出する（除外は \
              呼び出し元の責務）"
         );
@@ -4152,7 +4151,7 @@ mod tests {
         assert!(!outcome.resync_required);
         assert_eq!(
             outcome.invalidated_nested_fields,
-            std::collections::HashSet::from(["children".to_string()]),
+            NestedFieldSet::from_iter(["children".to_string()]),
             "新規挿入されたアイテムの子孫に含まれる別 field のマーカーが \
              記録されるはず"
         );
@@ -4196,7 +4195,7 @@ mod tests {
         assert_eq!(dom.calls.replace_item_children, 1);
         assert_eq!(
             outcome.invalidated_nested_fields,
-            std::collections::HashSet::from(["children".to_string()]),
+            NestedFieldSet::from_iter(["children".to_string()]),
             "内容変更の Update で再構築されたアイテムの子孫に含まれる別 \
              field のマーカーが記録されるはず"
         );
@@ -4244,7 +4243,7 @@ mod tests {
         );
         assert_eq!(
             outcome.invalidated_nested_fields,
-            std::collections::HashSet::from(["children".to_string()]),
+            NestedFieldSet::from_iter(["children".to_string()]),
             "g1 の Update は g2 より先に成功しており、その時点でライブ \
              DOM は既に変化している。後続の g2 の未達成によって \
              resync_required が立っても、g1 が記録した \
@@ -4300,7 +4299,7 @@ mod tests {
         );
         assert_eq!(
             outcome.invalidated_nested_fields,
-            std::collections::HashSet::from(["children".to_string()]),
+            NestedFieldSet::from_iter(["children".to_string()]),
             "段2 でアイテム全体が新規構築されるため、ネストした keyed list \
              field も新しい状態になっているはず: {:?}",
             outcome.invalidated_nested_fields
@@ -5276,7 +5275,7 @@ mod tests {
         assert_eq!(dom.calls.replace_root, 1);
         assert_eq!(
             outcome.invalidated_nested_fields,
-            std::collections::HashSet::from(["old_children".to_string()]),
+            NestedFieldSet::from_iter(["old_children".to_string()]),
             "旧タグの部分木にのみ存在した別 field も invalidate される \
              はず: {:?}",
             outcome.invalidated_nested_fields
@@ -7225,7 +7224,7 @@ mod tests {
         let old_children = vec![text(String::from("old"))];
         let new_children = vec![text(String::from("new"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7263,7 +7262,7 @@ mod tests {
         let old_children = vec![text(String::from("same"))];
         let new_children = vec![text(String::from("same"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7294,7 +7293,7 @@ mod tests {
         let old_children = vec![text(String::from("same"))];
         let new_children = vec![text(String::from("same"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7330,7 +7329,7 @@ mod tests {
         ];
         let new_children = old_children.clone();
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7357,7 +7356,7 @@ mod tests {
         let old_children = vec![text(String::from("same"))];
         let new_children = vec![text(String::from("same"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7392,7 +7391,7 @@ mod tests {
         let old_children = vec![td("1"), td("old")];
         let new_children = vec![td("1"), td("new")];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7425,7 +7424,7 @@ mod tests {
 
         let anchor = || el("a", vec![("href", "/ok")], vec![text("x".to_string())]);
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7458,7 +7457,7 @@ mod tests {
             )
         };
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7489,7 +7488,7 @@ mod tests {
         let old_children = vec![text(String::from("old"))];
         let new_children = vec![text(String::from("new"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7520,7 +7519,7 @@ mod tests {
         let old_children = vec![text(String::from("a"))];
         let new_children = vec![text(String::from("a")), text(String::from("b"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7561,7 +7560,7 @@ mod tests {
         // 子数不一致で `same_shape` を崩し、narrow fallback を強制する。
         let new_children = vec![text(String::from("a")), text(String::from("b"))];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7604,7 +7603,7 @@ mod tests {
             vec![text(String::from("new-text"))],
         )];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7660,7 +7659,7 @@ mod tests {
             vec![text(String::from("new"))],
         )];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7719,7 +7718,7 @@ mod tests {
         )];
         let new_children = old_children.clone();
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7784,7 +7783,7 @@ mod tests {
         // DOM は上記のとおり乖離している。
         let new_children = old_children.clone();
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7840,7 +7839,7 @@ mod tests {
             vec![text(String::from("new-text"))],
         )];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7907,7 +7906,7 @@ mod tests {
             vec![text(String::from("new-text"))],
         )];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
@@ -7967,7 +7966,7 @@ mod tests {
             vec![text(String::from("new-text"))],
         )];
         let mut dom_mutated = false;
-        let mut nested = std::collections::HashSet::new();
+        let mut nested = NestedFieldSet::default();
 
         let result = diff_children(
             &mut dom,
