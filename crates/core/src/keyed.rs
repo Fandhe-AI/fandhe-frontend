@@ -461,13 +461,16 @@ pub fn write_keyed_list<T>(
     // 借用キーは同一バッファを指せるため合計が usize を超えうる。件数を先に検証し、
     // 総バイト数は飽和加算で集計して折り返しによる上限すり抜けを防ぐ。
     enforce_key_limits(items.len(), 0)?;
-    let total_key_bytes = items
+    // `key` は `Fn` で内部状態を変えうるため、項目ごとに 1 度だけ呼んで検証済みの借用を保持し、
+    // 以降の重複検査・出力はこの値だけを使う（再呼び出しによる上限すり抜けを防ぐ）。
+    let keys: Vec<&str> = items.iter().map(&key).collect();
+    let total_key_bytes = keys
         .iter()
-        .fold(0usize, |acc, it| acc.saturating_add(key(it).len()));
+        .fold(0usize, |acc, k| acc.saturating_add(k.len()));
     enforce_key_limits(items.len(), total_key_bytes)?;
 
     let mark = w.mark();
-    let result = write_items(w, tag, attrs, field, items, &key, &mut item);
+    let result = write_items(w, tag, attrs, field, items, &keys, &mut item);
     if result.is_err() {
         w.rollback(mark);
     }
@@ -480,7 +483,7 @@ fn write_items<T>(
     attrs: &[(&'static str, &str)],
     field: &'static str,
     items: &[T],
-    key: &impl Fn(&T) -> &str,
+    keys: &[&str],
     item: &mut impl FnMut(&mut KeyedItem<'_>, &T),
 ) -> Result<(), KeyedListError> {
     let mut result = Ok(());
@@ -488,7 +491,7 @@ fn write_items<T>(
     let writes_children = classify_tag(tag) == TagClass::Normal;
     let mut scratch = HtmlWriter::new();
     let mut run = |w: &mut HtmlWriter| {
-        result = write_item_list(w, items, key, item);
+        result = write_item_list(w, items, keys, item);
     };
     if writes_children {
         w.element_ext(tag, attrs, None, Some((BIND_LIST_ATTR, field)), run);
@@ -502,13 +505,12 @@ fn write_items<T>(
 fn write_item_list<T>(
     w: &mut HtmlWriter,
     items: &[T],
-    key: &impl Fn(&T) -> &str,
+    keys: &[&str],
     item: &mut impl FnMut(&mut KeyedItem<'_>, &T),
 ) -> Result<(), KeyedListError> {
     let mut first_index_of: crate::fx_hash::FxStrMap<'_, usize> =
         crate::fx_hash::FxStrMap::with_capacity(items.len());
-    for (index, it) in items.iter().enumerate() {
-        let k = key(it);
+    for (index, (it, &k)) in items.iter().zip(keys).enumerate() {
         if k.is_empty() {
             return Err(KeyedListError::EmptyKey { index });
         }
@@ -1211,6 +1213,39 @@ mod tests {
         let err =
             write_keyed_list(&mut w, "ul", &[], "rows", &items, |k| *k, |_, _| {}).unwrap_err();
         assert!(matches!(err, KeyedListError::KeyBytesExceeded { .. }));
+    }
+
+    /// 状態を変える key クロージャが 2 回目に巨大キーを返しても、key は項目ごとに
+    /// 1 度しか呼ばれず、検証済みのキーだけが出力される（#4259）。
+    #[test]
+    fn write_keyed_list_calls_key_once_per_item() {
+        use std::cell::Cell;
+        let huge = "k".repeat(MAX_KEYED_LIST_KEY_BYTES + 1);
+        let calls = Cell::new(0usize);
+        let items = ["a"];
+        let mut w = HtmlWriter::new();
+        let r = write_keyed_list(
+            &mut w,
+            "ul",
+            &[],
+            "rows",
+            &items,
+            |k| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 {
+                    *k
+                } else {
+                    huge.as_str()
+                }
+            },
+            |it, _| it.element("li", &[], |_| {}),
+        );
+        assert!(r.is_ok());
+        assert_eq!(calls.get(), 1);
+        assert_eq!(
+            w.finish(),
+            r#"<ul data-bind-list="rows"><li data-key="a"></li></ul>"#
+        );
     }
 
     /// 異常系（HashDoS 追加防御、イシュー #1375）: 項目数は少なくても
