@@ -13,7 +13,8 @@
 //!   （許可リスト方式）で判定し、不合格なら **その要素ごと出力しない**（fail-closed）。
 //! - `<script>` 本文（inline script）を渡す経路はなく、`src` 参照のみ。既定で inline `<style>` も
 //!   出さないため厳格 CSP と両立する。
-//! - CSP meta の値も `el` の属性出力を通り、`"` `<` `>` `'` `&` は必ずエスケープされる。
+//! - CSP meta の値も `el` の属性出力を通る。既定の `render()` は `"` `<` `>` `'` `&` の 5 文字、
+//!   `render_with(EscapeProfile::Minimal)` は `'` を除く 4 文字をエスケープする。
 //! - 文字列でヘッドを差し込む API はなく、`Node` のみ受け付ける。
 
 use fandhe_frontend_core::{el, is_safe_url, render_with, text, EscapeProfile, Node};

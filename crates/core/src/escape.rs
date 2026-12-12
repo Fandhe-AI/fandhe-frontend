@@ -113,7 +113,8 @@ fn escape_tail(input: &str, start: usize, out: &mut String) {
 /// [`EscapeProfile::Minimal`] は呼び出しごとの明示オプトインで、`render_with` にだけ渡せる。
 /// 本文は `& < >`、二重引用符で囲んだ属性値は `& " < >` だけを置換する（`'` は通す）。
 /// 前提: 属性値は常に二重引用符で囲む（レンダラが保証）。出力を単一引用符・引用符なしの属性値や
-/// JS / CSS 文脈へ埋め込む用途には使えない。URL・srcset・`on*`・属性名・タグ名の扱いは両者で同一。
+/// JS / CSS 文脈へ埋め込む用途には使えない。
+/// `Node::Text` 単体の出力（`"` を通す）は、二重引用符を含むどの属性値文脈にも流用できない。URL・srcset・`on*`・属性名・タグ名の扱いは両者で同一。
 /// 設計判断は `docs/design/escape-profile-opt-in.md`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EscapeProfile {
