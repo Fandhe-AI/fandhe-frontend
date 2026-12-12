@@ -31,6 +31,7 @@
 //! （個別ノード単位ではなくアイテム単位の skip、イシュー #1121）。
 
 use crate::keyed_apply_result::KeyedListApplyResult;
+use crate::keyed_hash::NestedFieldSet;
 use fandhe_frontend_core::keyed::KEY_ATTR;
 use fandhe_frontend_core::Node;
 use wasm_bindgen::JsCast;
@@ -1398,7 +1399,7 @@ fn replace_list_element_for_tag_change(
     let Some(parent) = list_element.parent_node() else {
         // DOM に一切触れていない（`parent_node()` の読み出しのみ）。
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     };
@@ -1409,7 +1410,7 @@ fn replace_list_element_for_tag_change(
     else {
         // detached 構築の失敗のみ（ライブ DOM への書き込みは未試行）。
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     };
@@ -1420,7 +1421,7 @@ fn replace_list_element_for_tag_change(
         // `replace_root_node` はライブ DOM への `insert_before`/`remove` を
         // 試行済み（成否は不問、`dom_mutated` は試行基準）。
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: true,
         };
     }
@@ -1433,7 +1434,7 @@ fn replace_list_element_for_tag_change(
     // 持つ）は対象に含めない（現在処理中の field は呼び出し元がこの
     // 戻り値の `node` で直接キャッシュ更新するため自己無効化は不要かつ
     // 有害）ため、子要素（アイテム）から走査する。
-    let mut invalidated_nested_fields = std::collections::HashSet::new();
+    let mut invalidated_nested_fields = NestedFieldSet::default();
     if let Node::Element { children, .. } = &new_list_node {
         for child in children {
             invalidated_nested_fields
@@ -1484,7 +1485,7 @@ fn apply_keyed_list_core(
     } = new_list_node
     else {
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     };
@@ -1762,7 +1763,7 @@ pub fn apply_keyed_list(
     let mut discarded = crate::KeyedDomState::new();
     if !matches!(new_list_node, Node::Element { .. }) {
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     }
@@ -1880,13 +1881,13 @@ pub fn apply_keyed_list_with_previous(
     } = previous_list_node
     else {
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     };
     if !matches!(new_list_node, Node::Element { .. }) {
         return KeyedListApplyResult::ResyncRequired {
-            invalidated_nested_fields: std::collections::HashSet::new(),
+            invalidated_nested_fields: NestedFieldSet::default(),
             dom_mutated: false,
         };
     }
