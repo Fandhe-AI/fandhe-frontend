@@ -50,7 +50,7 @@
 //!   等、その他すべてのスキームを拒否する。core の許可集合から一部を除く
 //!   デナイリスト方式にはしない — core 側の許可集合が広がっても本関数の許可範囲は
 //!   自己完結して変わらない）→ core の [`fandhe_frontend_core::is_safe_url`]
-//!   （第 2 層、`render_into` が属性出力時に独立に適用）の多層で検証する。
+//!   （第 2 層、`HtmlWriter` が属性出力時に独立に適用）の多層で検証する。
 //!   不合格の URL は `<a>` を生成せずリンクテキストのみを出力する（fail-closed）。
 //!   属性値自体も core が出力時にエスケープするため、`"` によるリンクテキスト/URL
 //!   からの属性 breakout は core 側でも遮断される
@@ -526,7 +526,7 @@ fn find_char(chars: &[char], start: usize, target: char) -> Option<usize> {
 /// 必ず正規化後の値でスキーム抽出・判定する。
 ///
 /// 「許可スキームのみを列挙する」実装であることが本関数の安全性の核心。
-/// core の [`is_safe_url`]（`fandhe_frontend_core::is_safe_url`、`render_into` が
+/// core の [`is_safe_url`]（`fandhe_frontend_core::is_safe_url`、`HtmlWriter` が
 /// `href` 等の属性出力時に適用する第 2 層、`crates/core/src/url.rs`）を先に通し
 /// `mailto:` / `tel:` のみ追加拒否するデナイリスト方式にはしない。core が許可する
 /// 集合から一部を除いたものになり、core 側で新スキームが許可されると本関数も

@@ -69,7 +69,7 @@ pub fn escape_html(input: &str) -> Cow<'_, str> {
 
 /// [`escape_html`] の書き込み先を呼び出し側の `String` バッファに委ねる版。
 ///
-/// `render_into` のように確保済みバッファへ追記する呼び出し元向けで、中間 `String` を作らない。
+/// `HtmlWriter` のように確保済みバッファへ追記する呼び出し元向けで、中間 `String` を作らない。
 /// エスケープ規則・処理順序は [`escape_html`] と同一。
 ///
 /// # Examples
@@ -161,7 +161,7 @@ mod tests {
     }
 
     /// `escape_html_into` が呼び出し側バッファへの追記として機能し、
-    /// 既存内容を破壊しないことを確認する（render_into からの利用契約）。
+    /// 既存内容を破壊しないことを確認する（HtmlWriter からの利用契約）。
     #[test]
     fn escape_html_into_appends_to_existing_buffer() {
         let mut buf = String::from("prefix:");

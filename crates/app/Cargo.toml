@@ -3,7 +3,7 @@ name = "fandhe-frontend-app"
 # イシュー #3901: Document::to_node（DOCTYPE なしの html 要素を返す追加 API）を追加したことに伴う patch バンプ（0.2.8 から 0.2.9）。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.2.11 から 0.2.12）。
 # イシュー #4232: page_shell が対話部品の無い本文では hydrate.js を出さなくなった出力契約の変更（0.x の破壊的変更）によるマイナーバンプ（0.2.14 から 0.3.0）。
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "fandhe-frontend-app: SSR/SSG/CSR 三モード共通のモード非依存コンポーネントライブラリ（fandhe-frontend-core のみに依存）。"
 license = "MIT OR Apache-2.0"
@@ -15,6 +15,6 @@ categories = ["web-programming"]
 # REQ-3 / coding-rust.md: 依存クレート追加は事前承認が必要。
 # fandhe-frontend-app は fandhe-frontend-core（path 依存）のみを持ち、外部クレートは追加しない。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.0" }
+fandhe-frontend-core = { path = "../core", version = "0.5.1" }
 
 [dev-dependencies]

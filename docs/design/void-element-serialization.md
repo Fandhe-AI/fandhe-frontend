@@ -44,10 +44,10 @@ void 要素（HTML では終了タグを持たない要素）も `<br></br>` / `
 
 `el("br", vec![], vec![text("x")])` のような呼び出しでは children を一切
 出力しない。既存の「不正なら出力しない」安全側方針（不正タグ名・不正属性名の
-スキップ、`crates/core/src/lib.rs` の `render_into`）と同型の fail-closed 挙動
+スキップ、`crates/core/src/writer.rs` の `write_node`）と同型の fail-closed 挙動
 とする。`RawHtml` の children も同様にドロップされる（エスケープ迂回経路を
 新設しない。不変条件 2 が定める「エスケープ迂回経路は `raw_html` のみ」を破ら
-ない — void 要素の子として渡された `RawHtml` は render_into へ到達しても出力
+ない — void 要素の子として渡された `RawHtml` は HtmlWriter へ到達しても出力
 されないだけであり、`raw_html` 自体は依然として唯一の非エスケープ出力点の
 まま）。
 
@@ -63,9 +63,10 @@ void 要素（HTML では終了タグを持たない要素）も `<br></br>` / `
 
 ## 3. 実装箇所
 
-- `crates/core/src/lib.rs`: `render_into` に `classify_tag(tag)` の分類を
-  追加し、void 要素は start tag 出力後に即座 return（children ループ・終了タグ
-  出力をスキップ）。`TagClass` 列挙・`classify_tag` を追加
+- `crates/core/src/writer.rs`: `HtmlWriter::node` が `classify_tag(tag)` の
+  分類に従い、void 要素は start tag 出力後に即座 return（children ループ・
+  終了タグ出力をスキップ）
+- `crates/core/src/lib.rs`: `TagClass` 列挙・`classify_tag` を追加
 - `crates/core/src/tags.rs`: `input`/`img`/`br`/`hr` ショートカットの rustdoc
   を更新。テストを新仕様の期待値へ書き換え
 - `crates/headless-ui/` / `crates/pre-styled-ui/`: 終了タグ付き void 出力を
@@ -109,7 +110,7 @@ workspace 内 `path + version` 併記依存は `cargo run -p xtask -- check-dep-
 
 ## 6. セキュリティ考慮（OWASP Top 10 観点）
 
-- **A03 インジェクション / XSS**: 変更箇所は既定エスケープの中核 `render_into`
+- **A03 インジェクション / XSS**: 変更箇所は既定エスケープの中核 `HtmlWriter`（`writer.rs`）
   そのもの。非エスケープ出力点は従来どおり `Node::RawHtml` の腕のみで、新たな
   エスケープ迂回経路は追加していない。void 判定はホワイトリスト検証済み
   `&'static str` タグ名に対する固定 13 要素の完全一致であり、ユーザー入力が

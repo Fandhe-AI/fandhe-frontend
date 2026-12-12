@@ -7,7 +7,7 @@
 //!   （fail-closed、既存の `build_dom_node` 契約の継承）。
 //! - `<script>` 相当の文字列は `Node::Text` として渡された場合、実 DOM 上でも
 //!   `<script>` 要素化せずテキストノードのまま現れること（XSS 回帰、
-//!   `render_into`/`build_dom_node` と同じ既定エスケープ相当の保証を
+//!   `HtmlWriter`/`build_dom_node` と同じ既定エスケープ相当の保証を
 //!   `create_text_node` 経由の DOM 直接構築でも確認する）。
 //! - `href="javascript:..."` のような危険スキームは属性として書き込まれないこと。
 
