@@ -101,6 +101,11 @@ impl<H: Clone> KeyedChildrenCache<H> {
         self.cursor = 0;
     }
 
+    /// 生存エントリが 0 件か（tombstone は数えない）。
+    pub(crate) fn is_empty(&self) -> bool {
+        self.slots.len() == self.dead
+    }
+
     /// 前回の適用から持ち越したキャッシュを新しい適用の先頭状態へ戻す
     /// （tombstone を詰め、`cursor` を 0 に戻す）。`Remove` の昇順前方走査の
     /// 不変条件（モジュール doc「計算量保証」）を適用ごとに成立させる。
@@ -353,7 +358,8 @@ pub(crate) trait LiveChildren {
 
 /// 持ち越したキャッシュを引き継ぐ。子要素数が一致しなければ捨てる（外部の
 /// 挿入・削除・退場ゴーストの検知）。戻り値の `bool` は「未検証」で、立って
-/// いる間は [`find_verified`] がヒットごとに実 DOM と照合する。
+/// いる間は [`find_verified`] がヒットごとに実 DOM と照合する。持ち越しが 0 件で
+/// 子要素も 0 個なら照合対象が無いので検証済みで返す。
 pub(crate) fn adopt<L: LiveChildren>(
     carried: Option<Carried<L::Handle>>,
     live: &L,
@@ -362,7 +368,8 @@ pub(crate) fn adopt<L: LiveChildren>(
         Some(c) if c.element_count == live.child_element_count() => {
             let mut cache = c.cache;
             cache.rewind();
-            (Some(cache), true)
+            let nothing_to_verify = cache.is_empty() && c.element_count == 0;
+            (Some(cache), !nothing_to_verify)
         }
         _ => (None, false),
     }
@@ -543,6 +550,40 @@ mod carry_tests {
         let (children, unverified) = adopt(Some(carried), &fake);
         assert!(children.is_some() && unverified);
         assert_eq!(fake.scans.get(), scans, "引き継ぎでは走査しない");
+    }
+
+    #[test]
+    fn empty_carried_into_empty_container_is_verified() {
+        let fake = Fake::new(0);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(children.is_some() && !unverified);
+        let cache = children.as_mut().unwrap();
+        cache.insert(0, "a".into(), 1);
+        fake.rows.borrow_mut().push(("a".into(), 1));
+        let scans = fake.scans.get();
+        assert!(verify_final(&mut children, &mut unverified, &fake));
+        assert_eq!(fake.scans.get(), scans, "照合の走査は 0 回");
+    }
+
+    #[test]
+    fn empty_carried_with_live_children_is_discarded() {
+        let fake = Fake::new(0);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().push(("ghost".into(), 9));
+        let (children, unverified) = adopt(Some(carried), &fake);
+        assert!(children.is_none() && !unverified);
+    }
+
+    #[test]
+    fn tombstone_only_carried_into_empty_container_is_verified() {
+        let fake = Fake::new(2);
+        let mut carried = carried_from(&fake);
+        assert!(carried.cache.remove("k0") && carried.cache.remove("k1"));
+        fake.rows.borrow_mut().clear();
+        carried.element_count = 0;
+        let (children, unverified) = adopt(Some(carried), &fake);
+        assert!(children.is_some_and(|c| c.is_empty()) && !unverified);
     }
 
     #[test]
