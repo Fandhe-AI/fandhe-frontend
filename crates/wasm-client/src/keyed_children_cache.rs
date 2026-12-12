@@ -203,10 +203,9 @@ impl<H: Clone> KeyedChildrenCache<H> {
     /// 昇順に並んだ `Update` の解決を全体 O(n) にするための入口で、
     /// `cursor` は進めない。
     pub(crate) fn find_from(&mut self, key: &str, from: usize) -> Option<(usize, H)> {
-        // スロット位置は生存順位置以上なので、`from` 未満のスロットに
-        // 位置 `from` 以降の生存要素は無い。`cursor` 以降なら
-        // tombstone 総数は `dead` で確定する。
-        let mut i = self.cursor.max(from);
+        // tombstone はすべて `cursor` より前にあるため、`cursor` 以降では
+        // 生存順位置 `p` のスロットは `p + dead`。`from` をスロットへ換算する。
+        let mut i = self.cursor.max(from.saturating_add(self.dead));
         while i < self.slots.len() {
             #[cfg(test)]
             {
@@ -575,6 +574,22 @@ mod carry_tests {
             from = pos + 1;
         }
         assert!(cache.scanned <= 1100, "scanned = {}", cache.scanned);
+    }
+
+    #[test]
+    fn find_from_after_front_removals_scans_linearly() {
+        let mut cache = cache_of(1000);
+        for i in 0..500u32 {
+            assert!(cache.remove(&format!("k{i}")));
+        }
+        cache.scanned = 0;
+        let mut from = 0;
+        for i in 500..1000u32 {
+            let (pos, h) = cache.find_from(&format!("k{i}"), from).unwrap();
+            assert_eq!((pos, h), ((i - 500) as usize, i));
+            from = pos + 1;
+        }
+        assert!(cache.scanned <= 600, "scanned = {}", cache.scanned);
     }
 
     #[test]

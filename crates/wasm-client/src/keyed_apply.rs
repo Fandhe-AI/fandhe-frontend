@@ -721,8 +721,9 @@ pub(crate) enum ChildDiffResult {
 ///    する。1 箇所でも崩れていれば、このスコープ（`scope`）へ narrow
 ///    （子ノード列のみを対象とする） detached 構築 + 交換フォールバック
 ///    （[`KeyedListDom::replace_item_children`]）を試みる。
-/// 2. 新旧が等しい Text（`allow_skip` 有効時）は境界呼び出しを一切行わない。
-///    `allow_skip` 無効時の Text↔Text は値が同値なら `set_text_data` を省くが、
+/// 2. 新旧が等しい Text（`allow_skip` 有効時）は文字列の読み出しと書き込みを省く。
+///    実ノードの子数と種別（Text）だけは検証し、不一致なら narrow fallback へ委ねる
+///    （書き込みのたびにスナップショットは取り直す）。`allow_skip` 無効時の Text↔Text は値が同値なら `set_text_data` を省くが、
 ///    `live_check_text` による検証は行う。検証に
 ///    失敗したら narrow fallback へ委ねる。値が不一致なら検証後に
 ///    `set_text_data` を 1 回呼ぶ。
@@ -747,8 +748,8 @@ pub(crate) enum ChildDiffResult {
 /// **直前**に、[`ChildNodeDom::child_handles`] を呼び直し、対象スコープの
 /// 子数・対象位置の種別・タグ（Element）・Text 値がキャッシュ前提と一致
 /// することを検証する（stale ハンドル対策）。乖離があればこのスコープを
-/// narrow fallback へフォールバックする。同値の Text だけは
-/// 検証しない（Element は同値でも `sync_attrs` を通す、設計書 §6.6）。
+/// narrow fallback へフォールバックする。同値の Text は文字列の読み出しだけを
+/// 省き、子数と種別は検証する（Element は同値でも `sync_attrs` を通す、設計書 §6.6）。
 ///
 /// # ネストした binding ルートの扱い（設計書 §3.2 規則 3）
 ///
@@ -900,6 +901,9 @@ fn diff_children_core<D: ChildNodeDom>(
             achieved.push(new_child.clone());
             continue;
         }
+        // 以降の分岐は DOM へ書き込む（同期コールバックで子が変わりうる）ため、
+        // スナップショットを捨てて次の同値 Text で子数・種別を取り直す。
+        live_handles = None;
         match (old_child, new_child) {
             (Node::Text(old_text), Node::Text(new_text)) => {
                 if old_text == new_text {
@@ -2193,6 +2197,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     continue;
                 };
                 // 旧側は 1 回だけ解決し、無効化・属性・子の各用途で使い回す。
+                // `pos` は new 側の位置。構造 op 後は old 側とずれて索引へ落ちるのが通常。
                 let old_node = old_index.get(&key, Some(pos));
                 // 段2（item 丸ごと差し替え）で旧部分木が丸ごと破棄される
                 // 際、旧部分木の子孫に含まれていた別 field の keyed list
@@ -6947,6 +6952,9 @@ mod tests {
         /// `sync_attrs` はこのエントリの削除を skip し、旧値を `synced`
         /// へ残存させる（イシュー #1381 §6.2 (B) 回帰、判定 (ii) 用）。
         fail_remove_attribute_for: std::collections::HashSet<(String, String)>,
+        /// `sync_attrs` 内の同期コールバックを模す注入。呼ばれた時点で
+        /// `(親 id, 子の位置, 置換後の子 id)` に従い親の子を差し替える。
+        replace_child_on_sync: Option<(String, usize, String)>,
         calls: MockChildDomCalls,
     }
 
@@ -7050,6 +7058,11 @@ mod tests {
             new_attrs: &[(String, String)],
         ) -> Vec<(String, String)> {
             self.calls.sync_attrs += 1;
+            if let Some((parent, idx, new_id)) = self.replace_child_on_sync.take() {
+                if let Some(e) = self.elements.get_mut(&parent) {
+                    e.2[idx] = new_id;
+                }
+            }
             let entry = self.elements.get_mut(child).unwrap();
             let reserved: Vec<(String, String)> = entry
                 .1
@@ -7403,6 +7416,41 @@ mod tests {
         assert!(matches!(result, ChildDiffResult::Ok(_)));
         assert_eq!(dom.calls.replace_item_children, 1);
         assert!(dom_mutated);
+    }
+
+    /// 同期コールバックが書き込み中に末尾の同値 Text を Element へ置換しても、
+    /// スナップショットを使い回さず narrow fallback で再構築する。
+    #[test]
+    fn diff_children_revalidates_after_write_when_callback_replaces_later_text() {
+        let mut dom = MockChildDom::default();
+        let root = dom.push_element("li", vec![]);
+        let t0 = dom.push_text("a");
+        let mid = dom.push_element("span", vec![]);
+        let t2 = dom.push_text("b");
+        let evil = dom.push_element("img", vec![("onerror", "x")]);
+        dom.set_children(&root, vec![t0, mid, t2]);
+        dom.replace_child_on_sync = Some((root.clone(), 2, evil));
+
+        let old_children = vec![
+            text(String::from("a")),
+            el("span", vec![], vec![]),
+            text(String::from("b")),
+        ];
+        let new_children = old_children.clone();
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &root,
+            &old_children,
+            &new_children,
+            &mut dom_mutated,
+            &mut nested,
+        );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.replace_item_children, 1);
     }
 
     /// `allow_skip = false` では従来どおり同値テキストも live を検証し、

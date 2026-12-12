@@ -1331,8 +1331,9 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   ルートの `tag_name` と `verify_final` も残す
 - 失う性質: 同値 Text の外部改ざんは、変更のない間は自己修復しない。keyed list 配下の DOM は
   フレームワークの所有とする契約による
-- 採らなかった案: スコープごとの `child_handles` スナップショットの使い回し。`setAttribute` 起点の同期コールバックで
-  書き込み中に DOM が変わりうるため、§3.2a の書き込み単位ごとの再検証を維持する
+- スナップショットの扱い: 同値 Text の検証用 `child_handles` は連続する同値 Text の間だけ使い回し、
+  `set_text_data`・`sync_attrs` などの書き込みを伴う分岐に入った時点で破棄する。
+  `setAttribute` 起点の同期コールバックで書き込み中に DOM が変わりうるため、次の同値 Text では子数・種別を取り直し、§3.2a の書き込み単位ごとの再検証を維持する
 
 キー検索は `ItemIndex`（位置の手がかりが当たれば O(1)、外れたときだけ `HashMap` を 1 度構築。キー一意前提で `iter().find` と等価。重複キー時は手がかりが当たればその位置、外れて索引へ落ちたときだけ最初の出現）に置き換える。
 構築は `diff_keyed_items` の件数・キー長の上限を通った入力に限る。キャッシュ側は `KeyedChildrenCache::find_from`
