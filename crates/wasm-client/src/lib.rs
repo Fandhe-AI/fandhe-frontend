@@ -120,7 +120,13 @@ mod keyed_apply;
 /// `keyed_apply` と同じ理由（wasm32 ゲート配下の
 /// `keyed_dom` からは native `cargo test` で計算量保証を検証できない）で
 /// `target_arch = "wasm32"` に加え `test` cfg でも有効化する。
-#[cfg(any(test, target_arch = "wasm32"))]
+#[cfg_attr(
+    not(any(test, target_arch = "wasm32")),
+    allow(
+        dead_code,
+        reason = "native 非 test では `keyed_dom_state` の型だけが参照する"
+    )
+)]
 mod keyed_children_cache;
 
 /// [`KeyedListApplyResult`] の DOM 非依存な定義（イシュー #1381）。
@@ -130,6 +136,18 @@ mod keyed_children_cache;
 /// （モジュール doc 参照）。
 mod keyed_apply_result;
 pub use keyed_apply_result::KeyedListApplyResult;
+
+/// 適用間で持ち越す children ハンドルキャッシュ。`web-sys` の型を持つだけで
+/// native でもコンパイルでき（常に空）、`wasm-full` の native テストが使う。
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(
+        dead_code,
+        reason = "取り出し・書き戻しは wasm32 の keyed_dom だけが呼ぶ"
+    )
+)]
+mod keyed_dom_state;
+pub use keyed_dom_state::KeyedDomState;
 
 #[cfg(target_arch = "wasm32")]
 mod keyed_dom;

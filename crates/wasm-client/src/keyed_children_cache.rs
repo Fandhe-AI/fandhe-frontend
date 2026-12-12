@@ -96,6 +96,14 @@ impl<H: Clone> KeyedChildrenCache<H> {
         self.cursor = 0;
     }
 
+    /// 前回の適用から持ち越したキャッシュを新しい適用の先頭状態へ戻す
+    /// （tombstone を詰め、`cursor` を 0 に戻す）。`Remove` の昇順前方走査の
+    /// 不変条件（モジュール doc「計算量保証」）を適用ごとに成立させる。
+    pub(crate) fn rewind(&mut self) {
+        self.compact();
+        self.cursor = 0;
+    }
+
     /// tombstone を取り除き `slots` を「生存エントリのみ」へ詰め直す。
     /// `dead == 0`（tombstone なし）なら実 DOM に触れない no-op。
     fn compact(&mut self) {
@@ -277,6 +285,237 @@ impl<H: Clone> KeyedChildrenCache<H> {
     #[cfg(test)]
     pub(crate) fn scanned(&self) -> usize {
         self.scanned
+    }
+}
+
+/// 適用をまたいで持ち越すキャッシュと、その時点のコンテナの子要素数。
+#[derive(Debug)]
+pub(crate) struct Carried<H> {
+    pub(crate) cache: KeyedChildrenCache<H>,
+    pub(crate) element_count: u32,
+}
+
+/// 実 DOM の問い合わせ口（`WebSysKeyedDom` が `Element` で実装し、native
+/// テストは偽実装で呼び出し回数を固定する）。
+pub(crate) trait LiveChildren {
+    type Handle: Clone;
+    /// コンテナの子要素数（`data-key` の有無を問わない）。
+    fn child_element_count(&self) -> u32;
+    /// `handle` が現在もコンテナ直下にあり、`data-key` が `key` に一致するか。
+    fn is_keyed_child(&self, handle: &Self::Handle, key: &str) -> bool;
+    /// コンテナ直下の `(data-key, 要素)` を並び順に全件走査する。
+    fn scan(&self) -> Vec<(String, Self::Handle)>;
+}
+
+/// 持ち越したキャッシュを引き継ぐ。子要素数が一致しなければ捨てる（外部の
+/// 挿入・削除・退場ゴーストの検知）。戻り値の `bool` は「未検証」で、立って
+/// いる間は [`find_verified`] がヒットごとに実 DOM と照合する。
+pub(crate) fn adopt<L: LiveChildren>(
+    carried: Option<Carried<L::Handle>>,
+    live: &L,
+) -> (Option<KeyedChildrenCache<L::Handle>>, bool) {
+    match carried {
+        Some(c) if c.element_count == live.child_element_count() => {
+            let mut cache = c.cache;
+            cache.rewind();
+            (Some(cache), true)
+        }
+        _ => (None, false),
+    }
+}
+
+/// 未構築なら実 DOM を 1 回走査して構築する。
+pub(crate) fn ensure_cache<L: LiveChildren>(
+    children: &mut Option<KeyedChildrenCache<L::Handle>>,
+    unverified: &mut bool,
+    live: &L,
+) {
+    if children.is_none() {
+        *children = Some(KeyedChildrenCache::from_items(live.scan()));
+        *unverified = false;
+    }
+}
+
+/// `key` のハンドルを引く。未検証の間はヒットしたハンドルが実 DOM と一致
+/// するかを確かめ、外れていればキャッシュを捨てて走査し直す（fail-closed）。
+pub(crate) fn find_verified<L: LiveChildren>(
+    children: &mut Option<KeyedChildrenCache<L::Handle>>,
+    unverified: &mut bool,
+    live: &L,
+    key: &str,
+) -> Option<(usize, L::Handle)> {
+    ensure_cache(children, unverified, live);
+    let hit = children.as_mut()?.find(key);
+    if *unverified {
+        if let Some((_, handle)) = &hit {
+            if !live.is_keyed_child(handle, key) {
+                *children = Some(KeyedChildrenCache::from_items(live.scan()));
+                *unverified = false;
+                return children.as_mut()?.find(key);
+            }
+        }
+    }
+    hit
+}
+
+/// 適用終了時の状態を持ち越し用へ変換する（未構築なら `None`）。
+pub(crate) fn finish<L: LiveChildren>(
+    children: Option<KeyedChildrenCache<L::Handle>>,
+    live: &L,
+) -> Option<Carried<L::Handle>> {
+    children.map(|cache| Carried {
+        cache,
+        element_count: live.child_element_count(),
+    })
+}
+
+#[cfg(test)]
+mod carry_tests {
+    use super::{
+        adopt, ensure_cache, find_verified, finish, Carried, KeyedChildrenCache, LiveChildren,
+    };
+    use std::cell::{Cell, RefCell};
+
+    /// 偽の実 DOM。`rows` が現在の子要素（`data-key`, ハンドル id）。
+    struct Fake {
+        rows: RefCell<Vec<(String, u32)>>,
+        scans: Cell<u32>,
+        counts: Cell<u32>,
+        checks: Cell<u32>,
+    }
+
+    impl Fake {
+        fn new(n: u32) -> Self {
+            Self {
+                rows: RefCell::new((0..n).map(|i| (format!("k{i}"), i)).collect()),
+                scans: Cell::new(0),
+                counts: Cell::new(0),
+                checks: Cell::new(0),
+            }
+        }
+    }
+
+    impl LiveChildren for Fake {
+        type Handle = u32;
+        fn child_element_count(&self) -> u32 {
+            self.counts.set(self.counts.get() + 1);
+            self.rows.borrow().len() as u32
+        }
+        fn is_keyed_child(&self, handle: &u32, key: &str) -> bool {
+            self.checks.set(self.checks.get() + 1);
+            self.rows
+                .borrow()
+                .iter()
+                .any(|(k, h)| h == handle && k == key)
+        }
+        fn scan(&self) -> Vec<(String, u32)> {
+            self.scans.set(self.scans.get() + 1);
+            self.rows.borrow().clone()
+        }
+    }
+
+    fn carried_from(fake: &Fake) -> Carried<u32> {
+        let mut children = None;
+        let mut unverified = false;
+        ensure_cache(&mut children, &mut unverified, fake);
+        finish(children, fake).expect("構築済み")
+    }
+
+    #[test]
+    fn matching_count_adopts_without_scanning() {
+        let fake = Fake::new(10);
+        let carried = carried_from(&fake);
+        let scans = fake.scans.get();
+        let (children, unverified) = adopt(Some(carried), &fake);
+        assert!(children.is_some() && unverified);
+        assert_eq!(fake.scans.get(), scans, "引き継ぎでは走査しない");
+    }
+
+    #[test]
+    fn count_mismatch_discards_and_rescans_lazily() {
+        let fake = Fake::new(10);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().push(("ghost".into(), 99));
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(children.is_none() && !unverified);
+        let scans = fake.scans.get();
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "k3"),
+            Some((3, 3))
+        );
+        assert_eq!(fake.scans.get(), scans + 1);
+    }
+
+    #[test]
+    fn detached_hit_triggers_rescan_and_resolves_to_none() {
+        let fake = Fake::new(10);
+        let carried = carried_from(&fake);
+        // 外部で k3 を外し、別要素を足して件数だけ合わせる。
+        fake.rows.borrow_mut().remove(3);
+        fake.rows.borrow_mut().push(("k99".into(), 99));
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(unverified);
+        let scans = fake.scans.get();
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "k3"),
+            None
+        );
+        assert_eq!(fake.scans.get(), scans + 1, "走査し直しは 1 回");
+        assert!(!unverified);
+    }
+
+    #[test]
+    fn rewritten_data_key_is_rejected() {
+        let fake = Fake::new(5);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut()[2].0 = "other".into();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "k2"),
+            None
+        );
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "other"),
+            Some((2, 2))
+        );
+    }
+
+    #[test]
+    fn no_verification_after_rescan() {
+        let fake = Fake::new(5);
+        let mut children: Option<KeyedChildrenCache<u32>> = None;
+        let mut unverified = false;
+        assert!(find_verified(&mut children, &mut unverified, &fake, "k1").is_some());
+        assert!(find_verified(&mut children, &mut unverified, &fake, "k2").is_some());
+        assert_eq!(fake.checks.get(), 0);
+    }
+
+    #[test]
+    fn adopted_cache_keeps_ascending_remove_linear() {
+        const N: u32 = 500;
+        let fake = Fake::new(N);
+        let mut carried = carried_from(&fake);
+        // 前回の適用で tombstone と cursor が残った状態を作る。
+        for i in 0..10 {
+            assert!(carried.cache.remove(&format!("k{i}")));
+        }
+        fake.rows.borrow_mut().drain(0..10);
+        carried.element_count = fake.rows.borrow().len() as u32;
+        let (children, _) = adopt(Some(carried), &fake);
+        let mut cache = children.expect("引き継ぎ");
+        let moved = cache.moved();
+        let scanned = cache.scanned();
+        for i in 10..N {
+            assert!(cache.remove(&format!("k{i}")));
+        }
+        assert_eq!(cache.moved(), moved, "rewind 後の昇順削除は要素移動 0");
+        assert!(cache.scanned() - scanned <= N as usize, "走査量は O(N)");
+    }
+
+    #[test]
+    fn unbuilt_cache_is_not_carried() {
+        let fake = Fake::new(3);
+        assert!(finish::<Fake>(None, &fake).is_none());
     }
 }
 

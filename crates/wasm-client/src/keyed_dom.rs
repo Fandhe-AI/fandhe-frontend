@@ -478,7 +478,7 @@ struct WebSysKeyedDom<'a> {
     /// （[`crate::keyed_children_cache::KeyedChildrenCache`]、`(data-key,
     /// Element)` の順序付きハンドルキャッシュ）。`None` は未構築（初回
     /// `child_at` 呼び出しで実 DOM を 1 度だけ sibling 走査して埋める）を
-    /// 表す。
+    /// 表す。前回の適用から持ち越した場合は構築済みで始まる（`KeyedDomState`）。
     ///
     /// [`crate::keyed_apply::apply_ops`] は [`crate::keyed_diff::diff_keys`]
     /// が生成した操作列（`Remove` が必ず先頭にまとまり、続く `Move`/
@@ -496,6 +496,46 @@ struct WebSysKeyedDom<'a> {
     /// キャッシュを丸ごと `None` に無効化する方式は採らない（全削除
     /// ワークロードで O(N²) になるため。`remove_child` の doc 参照）。
     children: Option<crate::keyed_children_cache::KeyedChildrenCache<Element>>,
+    /// `children` が前回の適用から持ち越したもので、ヒットしたハンドルを
+    /// 実 DOM と照合する必要があるか（[`crate::keyed_children_cache::find_verified`]）。
+    children_unverified: bool,
+}
+
+/// `apply_keyed_list_core` へ渡す持ち越し状態。`carried` は入口で取り出した
+/// 前回分、`out` は `Achieved` のときだけ書き戻す先（それ以外は空のまま）。
+struct CarrySlot<'a> {
+    carried: Option<(Element, crate::keyed_children_cache::Carried<Element>)>,
+    out: &'a mut crate::KeyedDomState,
+}
+
+/// `list_element` を [`crate::keyed_children_cache::LiveChildren`] として
+/// 問い合わせる実 DOM 実装。
+struct LiveElement<'a>(&'a Element);
+
+impl crate::keyed_children_cache::LiveChildren for LiveElement<'_> {
+    type Handle = Element;
+
+    fn child_element_count(&self) -> u32 {
+        self.0.child_element_count()
+    }
+
+    fn is_keyed_child(&self, handle: &Element, key: &str) -> bool {
+        let container: &web_sys::Node = self.0.as_ref();
+        handle.parent_node().is_some_and(|p| p == *container)
+            && handle.get_attribute(KEY_ATTR).as_deref() == Some(key)
+    }
+
+    fn scan(&self) -> Vec<(String, Element)> {
+        let mut items = Vec::new();
+        let mut maybe_child = self.0.first_element_child();
+        while let Some(child) = maybe_child {
+            maybe_child = child.next_element_sibling();
+            if let Some(key) = child.get_attribute(KEY_ATTR) {
+                items.push((key, child));
+            }
+        }
+        items
+    }
 }
 
 impl WebSysKeyedDom<'_> {
@@ -515,21 +555,11 @@ impl WebSysKeyedDom<'_> {
     /// 走査は初回 1 回に抑えられ、以降は `children` への添字/線形走査
     /// （実 DOM 呼び出しを伴わない純粋なメモリ操作）のみで完結する。
     fn ensure_children_cache(&mut self) {
-        if self.children.is_some() {
-            return;
-        }
-        let list_element = self.list_element;
-        let mut items = Vec::new();
-        let mut maybe_child = list_element.first_element_child();
-        while let Some(child) = maybe_child {
-            maybe_child = child.next_element_sibling();
-            if let Some(key) = child.get_attribute(KEY_ATTR) {
-                items.push((key, child));
-            }
-        }
-        self.children = Some(crate::keyed_children_cache::KeyedChildrenCache::from_items(
-            items,
-        ));
+        crate::keyed_children_cache::ensure_cache(
+            &mut self.children,
+            &mut self.children_unverified,
+            &LiveElement(self.list_element),
+        );
     }
 }
 
@@ -1097,8 +1127,12 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// `Remove`/`Move` の対象解決もここへ統合されており、全削除ワーク
     /// ロードの O(N²) 退行を避ける。
     fn find_by_key(&mut self, key: &str) -> Option<(usize, Element)> {
-        self.ensure_children_cache();
-        self.children.as_mut()?.find(key)
+        crate::keyed_children_cache::find_verified(
+            &mut self.children,
+            &mut self.children_unverified,
+            &LiveElement(self.list_element),
+            key,
+        )
     }
 
     /// `new`（[`crate::keyed_apply::KeyedListDom::create_item`] が構築済みの
@@ -1441,7 +1475,9 @@ fn apply_keyed_list_core(
     old_items: Vec<(String, Node)>,
     old_items_are_placeholders: bool,
     new_list_node: Node,
+    carry: CarrySlot<'_>,
 ) -> KeyedListApplyResult {
+    let CarrySlot { carried, out } = carry;
     let Node::Element {
         tag: new_tag,
         attrs: new_parent_attrs,
@@ -1470,12 +1506,19 @@ fn apply_keyed_list_core(
     let new_items = list_items_from_children(new_children);
     let namespace = list_element.namespace_uri();
 
+    // 同一コンテナの持ち越しだけを引き継ぐ。子要素数の不一致は破棄して遅延再走査。
+    let carried = carried
+        .filter(|(owner, _)| owner == list_element)
+        .map(|(_, c)| c);
+    let (children, children_unverified) =
+        crate::keyed_children_cache::adopt(carried, &LiveElement(list_element));
     let mut dom = WebSysKeyedDom {
         document,
         list_element,
         new_items: &new_items,
         namespace: namespace.as_deref(),
-        children: None,
+        children,
+        children_unverified,
     };
     let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_items, &new_items);
 
@@ -1562,6 +1605,13 @@ fn apply_keyed_list_core(
         old_parent_attrs,
         &new_parent_attrs,
     );
+
+    // 通常経路で達成したときだけ children キャッシュを次の適用へ持ち越す。
+    if let Some(c) =
+        crate::keyed_children_cache::finish(dom.children.take(), &LiveElement(list_element))
+    {
+        out.set(list_element.clone(), c);
+    }
 
     // 親属性の同期（DOM 書き込み）は純粋な合成より先に行う。合成は
     // `new_items` を消費するため、`dom` の借用を手放してから呼ぶ。
@@ -1665,7 +1715,10 @@ pub fn apply_keyed_list(
     document: &Document,
     list_element: &Element,
     new_list_node: Node,
+    dom_state: &mut crate::KeyedDomState,
 ) -> KeyedListApplyResult {
+    // 自己修復経路は持ち越しを信用せず、常に実 DOM から読み直す。
+    drop(dom_state.take());
     if !matches!(new_list_node, Node::Element { .. }) {
         return KeyedListApplyResult::ResyncRequired {
             invalidated_nested_fields: std::collections::HashSet::new(),
@@ -1679,9 +1732,21 @@ pub fn apply_keyed_list(
         new_items: &[],
         namespace: namespace.as_deref(),
         children: None,
+        children_unverified: false,
     };
     let old_items = crate::keyed_apply::synthesize_live_placeholder_items(&mut probe);
-    apply_keyed_list_core(document, list_element, &[], old_items, true, new_list_node)
+    apply_keyed_list_core(
+        document,
+        list_element,
+        &[],
+        old_items,
+        true,
+        new_list_node,
+        CarrySlot {
+            carried: None,
+            out: dom_state,
+        },
+    )
 }
 
 /// [`fandhe_frontend_core::keyed::diff_keyed_items`] が計画した操作列
@@ -1755,7 +1820,10 @@ pub fn apply_keyed_list_with_previous(
     list_element: &Element,
     previous_list_node: Node,
     new_list_node: Node,
+    dom_state: &mut crate::KeyedDomState,
 ) -> KeyedListApplyResult {
+    // 先に取り出して空にする。`Achieved` 以外の全経路で状態は空のまま戻る。
+    let carried = dom_state.take();
     let Node::Element {
         attrs: old_parent_attrs,
         children: old_children,
@@ -1782,6 +1850,10 @@ pub fn apply_keyed_list_with_previous(
         old_items,
         false,
         new_list_node,
+        CarrySlot {
+            carried,
+            out: dom_state,
+        },
     )
 }
 
@@ -1809,6 +1881,7 @@ pub fn clear_keyed_list_container(list_element: &Element) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::KeyedDomState;
     use fandhe_frontend_core::{el, keyed::keyed_list, li, text};
     use wasm_bindgen_test::*;
 
@@ -1845,7 +1918,12 @@ mod tests {
         let existing_first = list_element.first_element_child().unwrap();
 
         let new_tree = keyed_items(&["a", "b", "c"]);
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.children().length(), 3);
         assert!(existing_first.is_same_node(Some(&list_element.first_element_child().unwrap())));
@@ -1860,7 +1938,12 @@ mod tests {
         let list_element = make_list_element(&document, &["a", "b", "c"]);
 
         let new_tree = keyed_items(&["a", "c"]);
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.children().length(), 2);
         let keys: Vec<Option<String>> = (0..2)
@@ -1884,7 +1967,12 @@ mod tests {
         let node_b = list_element.children().item(1).unwrap();
 
         let new_tree = keyed_items(&["b", "a"]);
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let first = list_element.first_element_child().unwrap();
         assert!(first.is_same_node(Some(&node_b)));
@@ -1902,7 +1990,12 @@ mod tests {
         let malicious = "<script>alert(1)</script>";
         let items: Vec<(String, Node)> = vec![("x".to_string(), li(vec![], vec![text(malicious)]))];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.children().length(), 1);
         assert_eq!(list_element.query_selector("script").unwrap(), None);
@@ -1933,7 +2026,12 @@ mod tests {
             ),
         )];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let img = list_element.query_selector("img").unwrap().unwrap();
         assert!(
@@ -1958,7 +2056,12 @@ mod tests {
             ),
         )];
         let new_tree = keyed_list("ul", vec![], "items", items).unwrap();
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let img = list_element.query_selector("img").unwrap().unwrap();
         assert_eq!(
@@ -1988,7 +2091,12 @@ mod tests {
             el("path", vec![("d", "M0.00,0.00 L1.00,1.00")], vec![]),
         )];
         let new_tree = keyed_list("svg", vec![], "strokes", items).unwrap();
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let path = list_element.query_selector("path").unwrap().unwrap();
         assert_eq!(
@@ -2093,7 +2201,12 @@ mod tests {
         )
         .expect("valid keyed list");
 
-        let result = apply_keyed_list(&document, &list_element, new_tree.clone());
+        let result = apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert!(
             matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
@@ -2130,7 +2243,12 @@ mod tests {
         let existing_b = list_element.children().item(1).unwrap();
 
         let new_tree = keyed_items(&["a", "x", "y", "z", "b"]);
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.children().length(), 5);
         let keys: Vec<Option<String>> = (0..5)
@@ -2222,6 +2340,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
@@ -2281,7 +2400,12 @@ mod tests {
         );
 
         let new_tree = keyed_items(&["a", "x", "y", "b"]);
-        let result = apply_keyed_list(&document, &list_element, new_tree.clone());
+        let result = apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
             "全 op が計画どおり適用できたはず（内容再構築自体は成功する、\
@@ -2325,7 +2449,12 @@ mod tests {
             ),
         ];
         let new_tree = keyed_list("svg", vec![], "strokes", items).unwrap();
-        apply_keyed_list(&document, &list_element, new_tree.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            new_tree.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let paths = list_element.query_selector_all("path").unwrap();
         assert_eq!(paths.length(), 2, "2 件の <path> がいずれも挿入されるはず");
@@ -2360,6 +2489,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let li_el = list_element.first_element_child().unwrap();
@@ -2387,6 +2517,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(
@@ -2444,6 +2575,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(
@@ -2471,7 +2603,13 @@ mod tests {
 
         let previous = keyed_items(&["a", "b"]);
         let cleared = keyed_list("ul", vec![], "items", vec![]).unwrap();
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), cleared.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            cleared.clone(),
+            &mut KeyedDomState::new(),
+        );
         assert_eq!(list_element.child_element_count(), 0);
 
         let reinserted = keyed_items(&["x", "y"]);
@@ -2480,6 +2618,7 @@ mod tests {
             &list_element,
             cleared.clone(),
             reinserted.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(list_element.child_element_count(), 2);
@@ -2512,7 +2651,13 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let current_first = list_element.first_element_child().unwrap();
         assert!(
@@ -2535,7 +2680,13 @@ mod tests {
             vec![("a".to_string(), li(vec![], vec![text(malicious)]))];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.query_selector("script").unwrap(), None);
         let li_el = list_element.first_element_child().unwrap();
@@ -2556,7 +2707,12 @@ mod tests {
         let previous = keyed_list("ul", vec![], "items", previous_items).unwrap();
         // 初回反映（apply_keyed_list、Insert のみ）でライブ DOM を previous
         // 内容へ揃えてから Update を試みる。
-        apply_keyed_list(&document, &list_element, previous.clone());
+        apply_keyed_list(
+            &document,
+            &list_element,
+            previous.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let updated_items: Vec<(String, Node)> = vec![(
             "a".to_string(),
@@ -2568,7 +2724,13 @@ mod tests {
         )];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let a_el = list_element.query_selector("a").unwrap().unwrap();
         assert_eq!(
@@ -2594,7 +2756,13 @@ mod tests {
         ];
         let updated = keyed_list("ul", vec![], "items", updated_items).unwrap();
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert_eq!(list_element.children().length(), 2);
         let first = list_element.first_element_child().unwrap();
@@ -2635,6 +2803,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(list_element.children().length(), 2);
@@ -2672,6 +2841,7 @@ mod tests {
             &list_element,
             achieved.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
         assert_eq!(list_element.children().length(), 2);
@@ -2704,6 +2874,7 @@ mod tests {
             &list_element,
             previous.clone(),
             malformed_new.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert!(
@@ -2739,6 +2910,7 @@ mod tests {
             &list_element,
             malformed_previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert!(matches!(
@@ -2784,6 +2956,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated_with_new_parent_tag.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let new_container = wrapper.first_element_child().expect("新コンテナがあるはず");
@@ -2836,6 +3009,7 @@ mod tests {
             &new_container,
             achieved.clone(),
             updated_with_new_parent_tag.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(matches!(result2, KeyedListApplyResult::Achieved { .. }));
     }
@@ -2863,6 +3037,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated_with_new_parent_tag.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert!(
@@ -2923,6 +3098,7 @@ mod tests {
             &list_element,
             previous.clone(),
             stale_update_view.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(
             matches!(result1, KeyedListApplyResult::ResyncRequired { .. }),
@@ -2936,7 +3112,12 @@ mod tests {
         // view（"b" を含まない、乖離が解消された状態）をフォールバック
         // 経由で適用する。
         let converged_view = keyed_items(&["a"]);
-        let result2 = apply_keyed_list(&document, &list_element, converged_view.clone());
+        let result2 = apply_keyed_list(
+            &document,
+            &list_element,
+            converged_view.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let KeyedListApplyResult::Achieved { node: achieved, .. } = result2 else {
             panic!("フォールバック経路は完全達成するはず: {result2:?}");
@@ -2989,6 +3170,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tag_view.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(
             matches!(result1, KeyedListApplyResult::ResyncRequired { .. }),
@@ -3011,7 +3193,12 @@ mod tests {
         let wrapper = document.create_element("div").unwrap();
         wrapper.append_child(&list_element).unwrap();
 
-        let result2 = apply_keyed_list(&document, &list_element, new_tag_view.clone());
+        let result2 = apply_keyed_list(
+            &document,
+            &list_element,
+            new_tag_view.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let new_container = wrapper.first_element_child().expect("新コンテナがあるはず");
         assert_eq!(
@@ -3064,6 +3251,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(
@@ -3195,6 +3383,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let attribute_names = taken_attribute_names(&observer);
@@ -3248,7 +3437,13 @@ mod tests {
 
         let observer = observe_attribute_mutations(&item_element);
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         let attribute_names = taken_attribute_names(&observer);
         assert!(
@@ -3291,6 +3486,7 @@ mod tests {
             &list_element,
             previous.clone(),
             updated.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(
@@ -3368,7 +3564,13 @@ mod tests {
         let observer_a = observe_attribute_mutations(&item_a);
         let observer_b = observe_attribute_mutations(&item_b);
 
-        apply_keyed_list_with_previous(&document, &list_element, previous.clone(), updated.clone());
+        apply_keyed_list_with_previous(
+            &document,
+            &list_element,
+            previous.clone(),
+            updated.clone(),
+            &mut KeyedDomState::new(),
+        );
 
         assert!(
             taken_attribute_names(&observer_a).is_empty(),
@@ -3400,6 +3602,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(
             matches!(result, KeyedListApplyResult::Achieved { .. }),
@@ -3455,6 +3658,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let children = list_element.children();
@@ -3514,6 +3718,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let children = list_element.children();
@@ -3562,6 +3767,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(matches!(result, KeyedListApplyResult::Achieved { .. }));
 
@@ -3616,6 +3822,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
 
         assert_eq!(list_element.children().length(), 3);
@@ -3670,6 +3877,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let children = list_element.children();
@@ -3720,6 +3928,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
 
         let paths = list_element.query_selector_all("path").unwrap();
@@ -3758,6 +3967,7 @@ mod tests {
             &list_element,
             previous.clone(),
             new_tree.clone(),
+            &mut KeyedDomState::new(),
         );
         assert!(matches!(result, KeyedListApplyResult::Achieved { .. }));
 
@@ -3801,5 +4011,211 @@ mod tests {
             panic!("要素のはず");
         };
         assert_eq!(children[1], Node::Text(String::new()));
+    }
+
+    // --- 適用間の children キャッシュ持ち越し ---
+
+    fn labeled(rows: &[(&str, &str)]) -> Node {
+        let items: Vec<(String, Node)> = rows
+            .iter()
+            .map(|(k, label)| (k.to_string(), li(vec![], vec![text(*label)])))
+            .collect();
+        keyed_list("ul", vec![], "items", items).expect("valid keyed list")
+    }
+
+    fn achieved_node(result: KeyedListApplyResult) -> Node {
+        let KeyedListApplyResult::Achieved { node, .. } = result else {
+            panic!("Achieved のはず: {result:?}");
+        };
+        node
+    }
+
+    fn is_empty_state(state: &KeyedDomState) -> bool {
+        format!("{state:?}").contains("empty")
+    }
+
+    /// 持ち越した状態で連続 update が反映され、行ノードの同一性が保たれる。
+    #[wasm_bindgen_test]
+    fn carried_state_is_reused_across_consecutive_updates() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let first_row = list.first_element_child().unwrap();
+        let mut state = KeyedDomState::new();
+
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b"), ("c", "c")]);
+        let v2 = labeled(&[("a", "a1"), ("b", "b2"), ("c", "c")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        assert!(!is_empty_state(&state), "Achieved 後は状態が持ち越される");
+        let n2 = achieved_node(apply_keyed_list_with_previous(
+            &document,
+            &list,
+            n1,
+            v2.clone(),
+            &mut state,
+        ));
+        assert!(!is_empty_state(&state));
+        assert_eq!(n2, v2);
+        assert_eq!(
+            list.children().item(0).unwrap().text_content().as_deref(),
+            Some("a1")
+        );
+        assert_eq!(
+            list.children().item(1).unwrap().text_content().as_deref(),
+            Some("b2")
+        );
+        assert!(first_row.is_same_node(list.first_element_child().as_deref()));
+    }
+
+    /// 外部で行を外して件数だけ合わせた場合、検証で外れて ResyncRequired になり
+    /// 状態は空になる。続く自己修復で収束する。
+    #[wasm_bindgen_test]
+    fn external_removal_with_same_count_is_detected_and_resyncs() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a"), ("b", "b"), ("c", "c1")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+
+        let removed = list.children().item(1).unwrap();
+        list.remove_child(&removed).unwrap();
+        list.append_child(&document.create_element("li").unwrap())
+            .unwrap();
+
+        let v2 = labeled(&[("a", "a"), ("b", "b2"), ("c", "c1")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2.clone(), &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+            "{result:?}"
+        );
+        assert!(is_empty_state(&state), "ResyncRequired 後は状態が空");
+        assert_ne!(
+            removed.text_content().as_deref(),
+            Some("b2"),
+            "外れた要素へは書かない"
+        );
+
+        let healed = apply_keyed_list(&document, &list, v2, &mut state);
+        assert!(
+            matches!(healed, KeyedListApplyResult::Achieved { .. }),
+            "{healed:?}"
+        );
+    }
+
+    /// 外部の挿入で件数が変わると持ち越しを捨てて走査し直し、正しく適用する。
+    #[wasm_bindgen_test]
+    fn external_insert_changes_count_and_rescans() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+
+        let ghost = document.create_element("li").unwrap();
+        list.insert_before(
+            &ghost,
+            list.first_element_child().as_ref().map(|e| e.as_ref()),
+        )
+        .unwrap();
+
+        let v2 = labeled(&[("a", "a1"), ("b", "b2")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::Achieved { .. }),
+            "{result:?}"
+        );
+        assert_eq!(
+            list.children().item(2).unwrap().text_content().as_deref(),
+            Some("b2")
+        );
+    }
+
+    /// `data-key` が外部で書き換わった行は対象にならず ResyncRequired になる。
+    #[wasm_bindgen_test]
+    fn rewritten_data_key_is_detected() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+
+        list.children()
+            .item(1)
+            .unwrap()
+            .set_attribute(KEY_ATTR, "zzz")
+            .unwrap();
+        let v2 = labeled(&[("a", "a1"), ("b", "b2")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+            "{result:?}"
+        );
+        assert!(is_empty_state(&state));
+    }
+
+    /// 別コンテナには持ち越しを引き継がない。
+    #[wasm_bindgen_test]
+    fn state_is_not_adopted_by_a_different_container() {
+        let document = doc();
+        let first = make_list_element(&document, &["a", "b"]);
+        let second = make_list_element(&document, &["a", "b"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &first, v0, v1, &mut state,
+        ));
+
+        let v2 = labeled(&[("a", "a1"), ("b", "b2")]);
+        let result = apply_keyed_list_with_previous(&document, &second, n1, v2, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::Achieved { .. }),
+            "{result:?}"
+        );
+        assert_eq!(
+            second.children().item(1).unwrap().text_content().as_deref(),
+            Some("b2")
+        );
+        assert_eq!(
+            first.children().item(1).unwrap().text_content().as_deref(),
+            Some("b")
+        );
+    }
+
+    /// 親タグ変更でコンテナを置換した適用の後、状態は空になる。
+    #[wasm_bindgen_test]
+    fn tag_replacement_leaves_state_empty() {
+        let document = doc();
+        let wrapper = document.create_element("div").unwrap();
+        let list = make_list_element(&document, &["a"]);
+        wrapper.append_child(&list).unwrap();
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a")]);
+        let v1 = labeled(&[("a", "a1")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        assert!(!is_empty_state(&state));
+
+        let ol = keyed_list(
+            "ol",
+            vec![],
+            "items",
+            vec![("a".to_string(), li(vec![], vec![text("a2")]))],
+        )
+        .unwrap();
+        let _ = apply_keyed_list_with_previous(&document, &list, n1, ol, &mut state);
+        assert!(is_empty_state(&state));
     }
 }

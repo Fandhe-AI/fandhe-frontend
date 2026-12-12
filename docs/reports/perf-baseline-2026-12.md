@@ -702,6 +702,14 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 - ADR-1 §3.3 #6 の撤退条件は、T0-1（#4196 配下）のフレームワーク側だけの op 改善が 30% 未満ならプロファイル取得へ戻る。今回の update_op は 1.6 ms で、30% 改善の目安は約 1.1 ms 以下である。react・preact の 0.3 ms は、この 30% 改善の先にある
 - create は総呼び出し数（10,011）が react（14,002）や lit（20,000）より少ないのに、total が 7 種中最長である。呼び出しの回数以外（割り当て 33,053 回など）に原因がある可能性があり、ADR-1 の create の目標（1 位か最速勢と同率）との差は 2.0 ms（vanilla 比）である。#4196〜#4200 の範囲に create の改善が含まれるかは、本レポートでは確認していない。工程別の内訳は §3.9、改善の issue 案は §6.9 にある
 
+#### 6.1.1 children キャッシュの持ち越し（#4199）の見込みと計測状況
+
+- 見込み: update の `nextElementSibling` 約 1,000 回が 0 になり、`getAttribute` は約 1,001 回が約 101 回になる。
+  代わりに `Node.parentNode:get` が約 100 回、`Element.childElementCount:get` が 2 回増える（ヒットした 100 行の照合と、適用の開始・終了の子要素数）
+- 計測: 本変更の作成環境では `bench/csr` の npm 依存（playwright-core）が未導入で、境界呼び出し数・op 時間の前後差は**未計測**（数値を推定しない）。
+  手順は §7（`BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` → `node bench/csr/build.mjs` → `node bench/csr/run_counters.mjs --framework fandhe`〔`--stages` を併用〕と `node bench/csr/run_csr.mjs` の 5 ラン以上）
+- カウンタの対象に `Element.childElementCount:get` を追加したため、この呼び出しは従来の値には現れない（従来値との比較は 0 件として読む）
+
 ### 6.2 SSR のホットパス（#4201〜#4204）
 
 - 描画のみで fandhe は JS 勢の中で最速だが、sailfish・hypertext に約 13% 及ばない（0.1076 / 0.0954 ≒ 1.13）。maud とは仮置きの「同率」基準の範囲内である

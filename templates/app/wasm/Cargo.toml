@@ -56,7 +56,7 @@ members = ["."]
 # のみ・公開 API 不変）で wasm-client 0.6.0 → 0.6.1 へパッチバンプされた
 # ため、本テンプレート側も追随する。
 # イシュー #3976: wasm-client 0.6.7 へバージョン指定を追随する。
-fandhe-frontend-wasm-client = "0.8.0"
+fandhe-frontend-wasm-client = "0.9.0"
 
 [lib]
 crate-type = ["cdylib"]
