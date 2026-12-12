@@ -188,7 +188,7 @@ where
     Ok(detail_page(loader.load(input)?.as_ref()))
 }
 
-/// [`layout`] が出すルート要素の `id`。`hydrate.js` が `start_router` へ渡す値と一致させる。
+/// [`layout`] が出すルート要素の `id`。`hydrate.js` が `wire_hydrate` へ渡す値と一致させる。
 pub const APP_ROOT_ID: &str = "app-root";
 
 /// [`page_shell`] が対話部品のあるページへ出す script の URL パス。
@@ -201,7 +201,7 @@ pub const HYDRATE_DEPENDENCY_PATHS: [&str; 2] = [
     "/static/wasm/fandhe_frontend_wasm_full_bg.wasm",
 ];
 
-/// [`HYDRATE_JS_PATH`] の実体（wasm-full の `start_router` を起動する薄いグルー）。
+/// [`HYDRATE_JS_PATH`] の実体（wasm-full の `wire_hydrate` で初期 DOM の配線のみを行う薄いグルー。ルーター（`start_router`）は起動しないため、遷移の配線が必要なら利用者が自分の script で明示的に起動する）。
 /// SSG（`generate` / `generate_with` / `generate_with_profile`）がこの内容を `static/hydrate.js` へ書き出す。
 /// dist-server はワークスペース直下の正本 `static/hydrate.js` を `build.rs` で埋め込む。正本とのバイト一致はテストで固定する。
 pub const HYDRATE_JS: &str = include_str!("hydrate.js");
