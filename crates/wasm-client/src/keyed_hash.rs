@@ -71,7 +71,6 @@ mod fx {
             self.hash
         }
     }
-
 }
 
 /// ハッシャの選択（wasm32-unknown-unknown は `fx`、それ以外は `RandomState`）。
