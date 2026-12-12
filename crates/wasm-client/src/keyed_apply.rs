@@ -617,7 +617,7 @@ pub(crate) trait KeyedListDom {
     fn create_items_from_template(
         &mut self,
         template: &ItemTemplate,
-        items: &[(String, &Node)],
+        items: &[(&str, &Node)],
     ) -> Option<Vec<(String, Self::NewNode)>> {
         let _ = (template, items);
         None
@@ -1917,7 +1917,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // （`apply_ops_with_items` 全体としては O(n²) 相当）を避ける。
                 // `items`（`create_items_from_template` の戻り値）と同順・
                 // 同数であることは呼び出し直後の長さ検証で確定済み。
-                let mut used_template_run_nodes: Vec<(String, &Node)> = Vec::new();
+                let mut used_template_run_nodes: Vec<(&str, &Node)> = Vec::new();
 
                 // 区間長 2 以上のときのみ行プロトタイプ clone 経路を試みる
                 // （区間長 1 は clone の利得がなく `derive_item_template` の
@@ -1929,13 +1929,13 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     // `fandhe_frontend_core::keyed::KeyedOp` doc 参照）で
                     // O(1) 解決し、キー不一致（重複キー等の縁辺ケース）の
                     // ときのみ従来の線形 find へフォールバックする。
-                    let mut run_nodes: Vec<(String, &Node)> = Vec::with_capacity(run_len);
+                    let mut run_nodes: Vec<(&str, &Node)> = Vec::with_capacity(run_len);
                     let mut all_resolved = true;
                     for (offset, k) in run_keys.iter().enumerate() {
                         let planned_idx = start_index + offset;
                         let resolved = new_index.get(k, Some(planned_idx));
                         match resolved {
-                            Some(n) => run_nodes.push((k.clone(), n)),
+                            Some(n) => run_nodes.push((k.as_str(), n)),
                             None => {
                                 all_resolved = false;
                                 break;
@@ -1962,7 +1962,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                                 // 実装が将来追加された場合に長さ不一致の
                                 // まま `index_offset` がライブ DOM と乖離
                                 // するのを防ぐ（同モジュールの
-                                // `write_template_text_paths` と同様の
+                                // `create_items_from_template` 実装と同様の
                                 // fail-safe skip）。
                                 if built.len() == run_nodes.len() {
                                     items = built;
@@ -1994,7 +1994,14 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 if !items.is_empty() {
                     let adjusted_start = start_index.saturating_sub(index_offset);
                     let reference = dom.child_at(adjusted_start);
-                    let inserted_keys: Vec<String> = items.iter().map(|(k, _)| k.clone()).collect();
+                    // テンプレート経路の成功時は `used_template_run_nodes` が同順・
+                    // 同数のキーを借用で持つため、所有キー列は経路外でのみ作る。
+                    let inserted_keys: Vec<String> = if used_template {
+                        Vec::new()
+                    } else {
+                        items.iter().map(|(k, _)| k.clone()).collect()
+                    };
+                    let inserted_len = items.len();
                     let inserted_hint = start_index;
                     dom_mutated = true;
                     if !dom.insert_before_batch(adjusted_start, items, reference.as_ref()) {
@@ -2002,9 +2009,15 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         // 契約により DOM・内部キャッシュとも無変更のまま）。
                         // 区間内で構築済みだった全アイテムを未達成スロット
                         // として扱う（`apply_ops_list` と同じ扱い）。
-                        failed_in_run += inserted_keys.len();
-                        for k in inserted_keys {
-                            failed_inserts.insert(k);
+                        failed_in_run += inserted_len;
+                        if used_template {
+                            for (k, _) in &used_template_run_nodes {
+                                failed_inserts.insert((*k).to_string());
+                            }
+                        } else {
+                            for k in inserted_keys {
+                                failed_inserts.insert(k);
+                            }
                         }
                     } else {
                         // 新規挿入成功。この部分木の子孫に別 field の keyed
@@ -3099,13 +3112,18 @@ mod tests {
         fn create_items_from_template(
             &mut self,
             _template: &fandhe_frontend_core::keyed::template::ItemTemplate,
-            items: &[(String, &Node)],
+            items: &[(&str, &Node)],
         ) -> Option<Vec<(String, Self::NewNode)>> {
             self.calls.create_items_from_template += 1;
             if self.force_template_path_unavailable {
                 return None;
             }
-            Some(items.iter().map(|(k, _)| (k.clone(), k.clone())).collect())
+            Some(
+                items
+                    .iter()
+                    .map(|(k, _)| (k.to_string(), k.to_string()))
+                    .collect(),
+            )
         }
 
         fn insert_before_batch(
