@@ -5,9 +5,9 @@
 //! 本ファイルが固定するのは、呼び出し側だけで決まり、崩れると公開の安全性や
 //! crates.io の Trusted Publishing の照合が壊れる次の事項である。
 //!
-//! - `uses:` は `Fandhe-AI/actions` の `crates-release.yml` を 40 桁の小文字 16 進のコミット SHA で固定する。
-//!   Trusted Publishing は呼ばれる側のワークフローを区別しないため、可変参照だと呼ばれる側の変更が
-//!   本リポジトリの公開権限でそのまま動く。SHA の更新は release.yml と本ファイルの `PINNED_SHA` を同じ PR で変える。
+//! - `uses:` は `Fandhe-AI/actions` の `crates-release.yml` を `@latest` で参照する。
+//!   Fandhe-AI/actions への参照は組織方針で `@latest` に統一している（2026-12-11 に SHA 固定の例外を撤回）。
+//!   SHA・ブランチ・別のタグへ変える差分と、別のワークフローを指す差分は拒否する。
 //! - 呼び出しのジョブは 1 つで、権限は `contents: read` と `id-token: write` だけ（ワークフロー直下は
 //!   `permissions: {}`）。`secrets:`（`inherit` を含む）は渡さない（認証は OIDC でトークンを持たない）。
 //!   呼ばれる側の publish ジョブは権限を宣言せずこの権限を引き継ぐため、ここが publish の権限の唯一の上限になる。
@@ -32,8 +32,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// 呼び出す再利用ワークフローの SHA（40 桁）。
-const PINNED_SHA: &str = "69747d9afa096e65ef66671f8a962e554e3c26f6";
+/// 呼び出す再利用ワークフローの参照（組織方針で `@latest`）。
+const EXPECTED_REF: &str = "latest";
 
 /// `.cargo/config.toml`（コメント・空行除去後）の許可リスト。
 const EXPECTED_CARGO_CONFIG: &str =
@@ -96,7 +96,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@{PINNED_SHA}
+    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@{EXPECTED_REF}
     with:
       crates: ${{ inputs.crate }}
       version: ${{ inputs.version }}
@@ -307,7 +307,7 @@ fn real_digests() -> (String, String) {
 fn expected_body() -> String {
     let (c, t) = real_digests();
     EXPECTED_BODY
-        .replace("{PINNED_SHA}", PINNED_SHA)
+        .replace("{EXPECTED_REF}", EXPECTED_REF)
         .replace(CARGO_CONFIG_PLACEHOLDER, &c)
         .replace(TOOLCHAIN_PLACEHOLDER, &t)
 }
@@ -322,8 +322,8 @@ const ERR_INPUTS: &str = "dispatch 入力が";
 const ERR_CONCURRENCY: &str = "concurrency が";
 const ERR_EXACT: &str = "全文が期待と一致しない";
 
-/// `uses:` 行がちょうど 1 行で、`Fandhe-AI/actions` の `crates-release.yml` を 40 桁の小文字 16 進 SHA で
-/// 固定していること（`PINNED_SHA` と一致）。
+/// `uses:` 行がちょうど 1 行で、`Fandhe-AI/actions` の `crates-release.yml` を `@latest`
+/// （`EXPECTED_REF`）で参照していること。
 fn check_uses(body: &str) -> Result<(), String> {
     let uses: Vec<&str> = body
         .lines()
@@ -335,18 +335,9 @@ fn check_uses(body: &str) -> Result<(), String> {
             let sha = one.strip_prefix(prefix).ok_or(format!(
                 "{ERR_USES} Fandhe-AI/actions の crates-release.yml を指していない: {one:?}"
             ))?;
-            let is_full_sha = sha.len() == 40
-                && sha
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-            if !is_full_sha {
+            if sha != EXPECTED_REF {
                 return Err(format!(
-                    "{ERR_USES} 40 桁の小文字 16 進 SHA で固定されていない: {sha:?}"
-                ));
-            }
-            if sha != PINNED_SHA {
-                return Err(format!(
-                    "{ERR_USES} 本テストの PINNED_SHA（{PINNED_SHA}）と異なる: {sha}（更新は同じ PR で両方を変える）"
+                    "{ERR_USES} `@{EXPECTED_REF}` で参照していない（組織方針）: {sha:?}"
                 ));
             }
             Ok(())
@@ -572,24 +563,20 @@ fn reject(f: impl Fn(&str) -> String) -> String {
 }
 
 #[test]
-fn mutation_unpinned_or_changed_uses_is_rejected() {
+fn mutation_not_latest_or_changed_uses_is_rejected() {
     let base = "Fandhe-AI/actions/.github/workflows/crates-release.yml@";
     for (label, to) in [
-        ("可変参照 latest", format!("{base}latest")),
+        ("40 桁の SHA 固定", format!("{base}{}", "0".repeat(40))),
         ("ブランチ", format!("{base}main")),
-        ("タグ", format!("{base}v1")),
-        ("短い SHA", format!("{base}{}", &PINNED_SHA[..39])),
-        (
-            "大文字の SHA",
-            format!("{base}{}", PINNED_SHA.to_uppercase()),
-        ),
-        ("別の SHA", format!("{base}{}", "0".repeat(40))),
+        ("別のタグ", format!("{base}v1")),
+        ("大文字の Latest", format!("{base}Latest")),
+        ("参照なし", base.trim_end_matches('@').to_string()),
         (
             "別のワークフロー",
-            format!("Fandhe-AI/actions/.github/workflows/other.yml@{PINNED_SHA}"),
+            format!("Fandhe-AI/actions/.github/workflows/other.yml@{EXPECTED_REF}"),
         ),
     ] {
-        let e = reject(|raw| raw.replace(&format!("{base}{PINNED_SHA}"), &to));
+        let e = reject(|raw| raw.replace(&format!("{base}{EXPECTED_REF}"), &to));
         assert!(e.contains(ERR_USES), "{label}: {e}");
     }
 }
@@ -598,7 +585,7 @@ fn mutation_unpinned_or_changed_uses_is_rejected() {
 fn mutation_extra_job_or_second_uses_is_rejected() {
     let e = reject(|raw| {
         format!(
-            "{raw}  other:\n    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@{PINNED_SHA}\n"
+            "{raw}  other:\n    uses: Fandhe-AI/actions/.github/workflows/crates-release.yml@{EXPECTED_REF}\n"
         )
     });
     assert!(e.contains(ERR_USES), "{e}");

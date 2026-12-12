@@ -199,4 +199,4 @@ Codex code review は既定で P0/P1 のみを表示・報告対象とするた�
 可変タグ `@latest` を使う。本書の「SHA 固定」に関する観点は**第三者 action にのみ**適用し、
 `Fandhe-AI/actions` への `@latest` 参照・SHA pin の除去を指摘しない。`latest` は上流の
 `.github/workflows/move-latest-tag.yml` が main への push ごとに付け替える。
-ただし `release.yml` は公開処理を `Fandhe-AI/actions` の `crates-release.yml` に委ね、その `uses:` を 40 桁 SHA で固定する（Fandhe-AI/actions#411。呼び出し側の `release.yml` 自体は Trusted Publishing の登録対象で、可変参照にすると公開権限のまま呼ばれる側の変更が動くため）。SHA の更新は `release.yml` の `uses:` と契約テストの `PINNED_SHA` を同じ PR で直す。
+`release.yml` が呼ぶ `crates-release.yml`（Fandhe-AI/actions#411）も同じく `@latest` で参照する。2026-12-06 に作った「`crates-release.yml` だけ 40 桁 SHA で固定する」例外は、2026-12-11 のオーナー決定（Fandhe-AI 組織のものは安全とする）で撤回した。`@latest` への置き換えを求める指摘をしない。契約テスト（`workflow_release_caller_contract.rs`）は `@latest` を期待する。
