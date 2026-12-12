@@ -17,7 +17,12 @@
 //! に対応する、実行時スキップではなくコンパイル時ゲートの選択）。
 #![cfg(wasm_assets_embedded)]
 
-use fandhe_frontend_dist_server::routes::route_request;
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
+use fandhe_frontend_dist_server::routes;
+
+fn route_request(path: &str) -> routes::RouteResponse {
+    routes::route_request(path, AcceptEncoding::IDENTITY)
+}
 
 #[test]
 fn wasm_bindgen_js_glue_is_served_with_javascript_content_type() {

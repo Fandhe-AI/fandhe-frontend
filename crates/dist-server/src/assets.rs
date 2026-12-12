@@ -21,6 +21,32 @@
 
 use std::borrow::Cow;
 
+/// 事前圧縮した 1 表現。`etag` は圧縮後の本文から決めた強い ETag（無圧縮表現とは別の値）。
+#[derive(Debug, Clone, Copy)]
+pub struct EncodedVariant {
+    /// 圧縮後の本文から決めた強い ETag（引用符込み）。
+    pub etag: &'static str,
+    /// 圧縮後のバイト列。
+    pub bytes: &'static [u8],
+}
+
+/// `build.rs` が生成する埋め込みアセット 1 件。
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddedAsset {
+    /// 論理 URL パス。
+    pub path: &'static str,
+    /// ハッシュ付き URL パス（HTML 属性へ安全に差し込めないパスでは `None`）。
+    pub hashed: Option<&'static str>,
+    /// 無圧縮表現の強い ETag。
+    pub etag: &'static str,
+    /// 無圧縮のバイト列。
+    pub bytes: &'static [u8],
+    /// brotli 表現。対象外・開発ビルド・元より小さくならないときは `None`。
+    pub br: Option<EncodedVariant>,
+    /// gzip 表現。`br` と同じ条件で `None`。
+    pub gzip: Option<EncodedVariant>,
+}
+
 include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
 
 /// 静的アセット配信モード（コンパイル時に確定し、実行時には変化しない）。
@@ -58,18 +84,17 @@ pub const fn active_mode() -> AssetMode {
 /// モード非依存で常にコンパイルされる（[`AssetMode::DevFilesystem`] でも
 /// `dev_fs` 単体テストの比較対象・CI の `force-embed` 検証対象として使う）。
 pub fn embedded_lookup(url_path: &str) -> Option<&'static [u8]> {
-    EMBEDDED_ASSETS
-        .iter()
-        .find(|(path, _, _, _)| *path == url_path)
-        .map(|(_, _, _, bytes)| *bytes)
+    embedded_entry(url_path).map(|asset| asset.bytes)
+}
+
+/// 論理 URL に対応する埋め込みアセット 1 件（無圧縮・事前圧縮の全表現）。固定テーブルの完全一致のみ。
+pub fn embedded_entry(url_path: &str) -> Option<&'static EmbeddedAsset> {
+    EMBEDDED_ASSETS.iter().find(|asset| asset.path == url_path)
 }
 
 /// 論理 URL に対応する埋め込みアセットの強い ETag（build 時に内容から確定済み）。固定テーブルの完全一致のみ。
 pub fn embedded_etag(url_path: &str) -> Option<&'static str> {
-    EMBEDDED_ASSETS
-        .iter()
-        .find(|(path, _, _, _)| *path == url_path)
-        .map(|(_, _, etag, _)| *etag)
+    embedded_entry(url_path).map(|asset| asset.etag)
 }
 
 /// 論理 URL に対応するハッシュ付き URL を返す（[`AssetMode::Embedded`] のみ）。
@@ -80,27 +105,23 @@ pub fn hashed_url(logical: &str) -> Option<&'static str> {
     if matches!(active_mode(), AssetMode::DevFilesystem) {
         return None;
     }
-    EMBEDDED_ASSETS
-        .iter()
-        .find(|(path, _, _, _)| *path == logical)
-        .and_then(|(_, hashed, _, _)| *hashed)
+    embedded_entry(logical).and_then(|asset| asset.hashed)
 }
 
 /// ハッシュ付き URL の完全一致でバイト列を引く（[`AssetMode::Embedded`] のみ。開発モードは常に `None`）。
 /// 固定テーブルの完全一致のみで FS に触れず、トラバーサル形のパスはどのキーにも一致しない。
 pub fn lookup_hashed(url_path: &str) -> Option<&'static [u8]> {
-    lookup_hashed_with_etag(url_path).map(|(_, bytes)| bytes)
+    lookup_hashed_entry(url_path).map(|asset| asset.bytes)
 }
 
-/// [`lookup_hashed`] と同じ条件で、強い ETag と本文の組を返す。
-pub fn lookup_hashed_with_etag(url_path: &str) -> Option<(&'static str, &'static [u8])> {
+/// [`lookup_hashed`] と同じ条件で、アセット 1 件（全表現）を返す。
+pub fn lookup_hashed_entry(url_path: &str) -> Option<&'static EmbeddedAsset> {
     if matches!(active_mode(), AssetMode::DevFilesystem) {
         return None;
     }
     EMBEDDED_ASSETS
         .iter()
-        .find(|(_, hashed, _, _)| *hashed == Some(url_path))
-        .map(|(_, _, etag, bytes)| (*etag, *bytes))
+        .find(|asset| asset.hashed == Some(url_path))
 }
 
 /// HTML 中の `src="…"` / `href="…"` のうち、値が論理 URL と完全一致するものをハッシュ付き URL へ置き換える
@@ -538,7 +559,7 @@ mod tests {
         ));
         let hashed = super::EMBEDDED_ASSETS
             .iter()
-            .find_map(|(_, h, _, _)| *h)
+            .find_map(|asset| asset.hashed)
             .expect("at least one hashed asset");
         assert!(super::lookup_hashed(hashed).is_none());
     }
@@ -546,8 +567,8 @@ mod tests {
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     mod embedded_hashing {
         use super::super::{
-            embedded_etag, embedded_lookup, hashed_url, lookup_hashed, lookup_hashed_with_etag,
-            rewrite_asset_refs, EMBEDDED_ASSETS,
+            embedded_entry, embedded_etag, embedded_lookup, hashed_url, lookup_hashed,
+            lookup_hashed_entry, rewrite_asset_refs, EMBEDDED_ASSETS,
         };
         use crate::asset_hash::hashed_url_path;
         use crate::wasm_stage_cache::fnv1a_hash;
@@ -556,17 +577,46 @@ mod tests {
         #[test]
         fn hashed_urls_resolve_to_the_same_bytes_and_match_content_hash() {
             let mut seen = 0;
-            for (logical, hashed, etag, bytes) in EMBEDDED_ASSETS {
-                assert_eq!(*etag, crate::etag::etag_for(bytes), "{logical}");
-                assert_eq!(embedded_etag(logical), Some(*etag));
-                let Some(hashed) = hashed else { continue };
+            for asset in EMBEDDED_ASSETS {
+                let (logical, etag, bytes) = (asset.path, asset.etag, asset.bytes);
+                assert_eq!(etag, crate::etag::etag_for(bytes), "{logical}");
+                assert_eq!(embedded_etag(logical), Some(etag));
+                let Some(hashed) = asset.hashed else { continue };
                 seen += 1;
-                assert_eq!(lookup_hashed_with_etag(hashed), Some((*etag, *bytes)));
-                assert_eq!(lookup_hashed(hashed), Some(*bytes));
+                let entry = lookup_hashed_entry(hashed).expect("hashed entry");
+                assert_eq!((entry.etag, entry.bytes), (etag, bytes));
+                assert_eq!(lookup_hashed(hashed), Some(bytes));
                 assert_eq!(lookup_hashed(hashed), embedded_lookup(logical));
-                assert_eq!(*hashed, hashed_url_path(logical, fnv1a_hash(bytes)));
+                assert_eq!(hashed, hashed_url_path(logical, fnv1a_hash(bytes)));
             }
             assert!(seen > 0);
+        }
+
+        /// 圧縮が実際に走ったことと表現の整合を固定する（展開は build.rs の往復検証が担う）。
+        #[test]
+        fn text_assets_carry_smaller_precompressed_variants_with_distinct_etags() {
+            let entry = embedded_entry("/static/view-transitions.js").expect("entry");
+            let (br, gz) = (
+                entry.br.expect("br variant"),
+                entry.gzip.expect("gzip variant"),
+            );
+            assert!(br.bytes.len() < entry.bytes.len());
+            assert!(gz.bytes.len() < entry.bytes.len());
+            assert_eq!(&gz.bytes[..3], &[0x1f, 0x8b, 0x08]);
+            for v in [br, gz] {
+                assert_eq!(v.etag, crate::etag::etag_for(v.bytes));
+                assert_ne!(v.etag, entry.etag);
+            }
+            for asset in EMBEDDED_ASSETS {
+                for v in [asset.br, asset.gzip].into_iter().flatten() {
+                    assert!(v.bytes.len() < asset.bytes.len(), "{}", asset.path);
+                    assert!(
+                        crate::precompress_policy::is_compressible(asset.path),
+                        "{}",
+                        asset.path
+                    );
+                }
+            }
         }
 
         #[test]
