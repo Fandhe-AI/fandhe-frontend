@@ -1595,6 +1595,19 @@ fn apply_keyed_list_core(
         &new_parent_attrs,
     );
 
+    // 未検証のままの持ち越しキャッシュは、件数を保つ外部の並べ替えを見逃さない
+    // よう `Achieved` の前に実 DOM の並びと照合する。外れていれば達成していない。
+    if !crate::keyed_children_cache::verify_final(
+        &mut dom.children,
+        &mut dom.children_unverified,
+        &LiveElement(list_element),
+    ) {
+        return KeyedListApplyResult::ResyncRequired {
+            invalidated_nested_fields: outcome.invalidated_nested_fields,
+            dom_mutated: outcome.dom_mutated,
+        };
+    }
+
     // 通常経路で達成したときだけ children キャッシュを次の適用へ持ち越す。
     if let Some(c) =
         crate::keyed_children_cache::finish(dom.children.take(), &LiveElement(list_element))

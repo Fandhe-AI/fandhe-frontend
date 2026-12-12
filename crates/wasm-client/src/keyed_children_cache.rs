@@ -397,6 +397,31 @@ pub(crate) fn get_verified<L: LiveChildren>(
     hit
 }
 
+/// 適用終了時点でまだ未検証の持ち越しキャッシュが、実 DOM の並びと一致するかを
+/// 確かめる。構造操作が 1 件も走らなかった適用（目標順が持ち越し順と同じ等）では
+/// 並びを照合する機会がなく、件数を保つ外部の並べ替えを `Achieved` と誤判定する
+/// ため、`Achieved` を返す前に 1 回だけ走査して照合する。検証済み・未構築なら
+/// 走査せず `true`。`false` のときは実 DOM が目標順に達していない。
+pub(crate) fn verify_final<L: LiveChildren>(
+    children: &mut Option<KeyedChildrenCache<L::Handle>>,
+    unverified: &mut bool,
+    live: &L,
+) -> bool
+where
+    L::Handle: PartialEq,
+{
+    if !*unverified {
+        return true;
+    }
+    let Some(cache) = children.as_mut() else {
+        return true;
+    };
+    let scanned = live.scan();
+    let ok = cache.matches(&scanned);
+    *unverified = false;
+    ok
+}
+
 /// 適用終了時の状態を持ち越し用へ変換する（未構築なら `None`）。
 pub(crate) fn finish<L: LiveChildren>(
     children: Option<KeyedChildrenCache<L::Handle>>,
@@ -411,8 +436,8 @@ pub(crate) fn finish<L: LiveChildren>(
 #[cfg(test)]
 mod carry_tests {
     use super::{
-        adopt, ensure_cache, find_verified, finish, get_verified, Carried, KeyedChildrenCache,
-        LiveChildren,
+        adopt, ensure_cache, find_verified, finish, get_verified, verify_final, Carried,
+        KeyedChildrenCache, LiveChildren,
     };
     use std::cell::{Cell, RefCell};
 
@@ -598,6 +623,28 @@ mod carry_tests {
         assert_eq!(get_verified(&mut children, &mut unverified, &fake, 3), None);
         assert_eq!(fake.scans.get(), scans, "末尾追記は照合しない");
         assert!(unverified);
+    }
+
+    #[test]
+    fn verify_final_detects_same_count_reorder_without_ops() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().reverse();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
+        assert!(!unverified);
+    }
+
+    #[test]
+    fn verify_final_accepts_unchanged_order_and_skips_when_verified() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(verify_final(&mut children, &mut unverified, &fake));
+        let scans = fake.scans.get();
+        assert!(verify_final(&mut children, &mut unverified, &fake));
+        assert_eq!(fake.scans.get(), scans, "検証済みは走査しない");
     }
 
     #[test]
