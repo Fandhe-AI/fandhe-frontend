@@ -9,7 +9,11 @@ import { summarizeStages, sumMatches, sumSnapshots } from "./stage-stats.mjs";
 assert.equal(classifyKey("Node.appendChild@detached"), "子の組み立て");
 assert.equal(classifyKey("Node.appendChild@fragment"), "子の組み立て");
 assert.equal(classifyKey("Node.appendChild@connected"), "挿入");
-assert.equal(classifyKey("Node.textContent:set@connected"), "一括削除");
+assert.equal(classifyKey("Node.textContent:set@connected#empty"), "一括削除");
+assert.equal(classifyKey("Node.textContent:set@connected"), "テキスト書き込み");
+assert.equal(classifyKey("Element.innerHTML:set@connected#empty"), "一括削除");
+assert.equal(classifyKey("Element.innerHTML:set@connected"), "子の組み立て");
+assert.equal(classifyKey("Attr.name:get@connected"), "差分のための読み出し");
 assert.equal(classifyKey("Node.textContent:set@detached"), "テキスト書き込み");
 assert.equal(classifyKey("Node.firstChild:get@detached"), "束縛点の走査");
 assert.equal(classifyKey("Node.firstChild:get@connected"), "差分のための読み出し");
@@ -22,7 +26,7 @@ assert.equal(classifyKey("Foo.bar"), UNCLASSIFIED);
 // 全ターゲットが（区分有無とも）既知の工程名へ分類され、未分類は区分なしの曖昧キーに限る。
 for (const tg of DOM_COUNTER_TARGETS) {
   const k = counterKey(tg);
-  for (const r of ["", "@detached", "@connected", "@fragment"]) assert.ok(STAGE_NAMES.includes(classifyKey(k + r)));
+  for (const r of ["", "@detached", "@connected", "@fragment", "@connected#empty"]) assert.ok(STAGE_NAMES.includes(classifyKey(k + r)));
 }
 
 // 分類の合計は入力の合計と一致する（捨てない）。

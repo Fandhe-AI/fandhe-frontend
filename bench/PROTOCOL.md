@@ -712,12 +712,14 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
 - `apply` の中の Rust 割り当て（キャッシュ照合・木の組み立て等）は、製品コードを変えずには分割できない
 - DOM 呼び出しは受け手の区分で工程へ割り付ける。`--stages` のときだけ `dom-counters.mjs` が全フレームワーク共通に
   キーへ `@fragment` / `@connected` / `@detached` を付ける。区分の判定では、包まない `Node.prototype.isConnected` の
-  元の getter だけを読む（包んだ対象ではないので再帰せず、計数にも入らない）。分類表の正は `csr/lib/stages.mjs`
+  元の getter だけを読む（包んだ対象ではないので再帰せず、計数にも入らない）。`Attr` は自身が常に非接続のため、
+  `ownerElement` の接続状態で区分する。`textContent` / `innerHTML` の setter は空文字・null の設定だけ `#empty` を足し、
+  `@connected#empty` のみ「一括削除」、`@connected` は通常のテキスト更新（「テキスト書き込み」/「子の組み立て」）にする。分類表の正は `csr/lib/stages.mjs`
   で、表に無いキーは「未分類」に入れる。受け手区分の無いキーのうち曖昧なもの（`appendChild` 等）も未分類になる
 - 割り付けの対応例: `create_items_from_template` の `cloneNode(true)` は「複製」、`write_template_text_paths` の
   `firstChild` / `nextSibling`（`@detached`）は「束縛点の走査」、`CharacterData.data:set` は「テキスト書き込み」、
   `insert_before_batch` の `appendChild@fragment` は「子の組み立て」・`insertBefore@connected` は「挿入」、
-  `clear_children` の `Node.textContent:set@connected` は「一括削除」、`apply_keyed_list_with_previous` の
+  `clear_children` の `Node.textContent:set@connected#empty` は「一括削除」、`apply_keyed_list_with_previous` の
   `getAttribute` / `nextElementSibling` / `childNodes` 等（`@connected`）は「差分のための読み出し」
 - 限界は §10.4 を引き継ぐ（wasm-bindgen 内部の import は数えない）。工程名は Rust の固定一覧で、`bench_stage_name` が
   計測窓の外で返す

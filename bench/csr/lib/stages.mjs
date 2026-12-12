@@ -1,7 +1,8 @@
 // DOM 呼び出しキー（受け手区分つき）→ 工程名の分類表（#4229、bench/PROTOCOL.md §10.6）。純関数。
 //
 // 全フレームワーク共通の分類で、表に無いキーは UNCLASSIFIED へ入れる（捨てない）。
-// 受け手区分（`@fragment` / `@connected` / `@detached`）は dom-counters.mjs の receiver オプトインが付ける。
+// 受け手区分（`@fragment` / `@connected` / `@detached`、空文字設定の `#empty`）は dom-counters.mjs の
+// receiver オプトインが付ける。
 
 export const UNCLASSIFIED = "未分類";
 export const STAGE_NAMES = [
@@ -21,7 +22,10 @@ export const STAGE_NAMES = [
 
 export function splitKey(key) {
   const at = key.indexOf("@");
-  return at < 0 ? { base: key, recv: "" } : { base: key.slice(0, at), recv: key.slice(at + 1) };
+  if (at < 0) return { base: key, recv: "", empty: false };
+  const rest = key.slice(at + 1);
+  const empty = rest.endsWith("#empty");
+  return { base: key.slice(0, at), recv: empty ? rest.slice(0, -"#empty".length) : rest, empty };
 }
 
 const CREATE_API = new Set([
@@ -48,15 +52,15 @@ function isRead(base) {
 }
 
 export function classifyKey(key) {
-  const { base, recv } = splitKey(key);
+  const { base, recv, empty } = splitKey(key);
   if (base === "Document.getElementById") return "要素の解決";
   if (CREATE_API.has(base)) return "要素・テキストの新規生成";
   if (base === "Document.createDocumentFragment") return "子の組み立て";
   if (base === "Node.cloneNode") return "複製";
   if (base === "Element.setAttribute" || base === "Element.removeAttribute") return "属性書き込み";
   if (TEXT_SET.has(base)) return "テキスト書き込み";
-  if (base === "Node.textContent:set") return recv === "connected" ? "一括削除" : "テキスト書き込み";
-  if (base === "Element.innerHTML:set") return recv === "connected" ? "一括削除" : "子の組み立て";
+  if (base === "Node.textContent:set") return recv === "connected" && empty ? "一括削除" : "テキスト書き込み";
+  if (base === "Element.innerHTML:set") return recv === "connected" && empty ? "一括削除" : "子の組み立て";
   if (base === "Element.replaceChildren") return "一括削除";
   if (REMOVE_ONE.has(base)) return "個別削除";
   if (ADD_API.has(base)) {
