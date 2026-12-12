@@ -4,6 +4,10 @@
 // 呼び出し回数を "<iface>.<name>[:get|:set]" 単位で数える。全フレームワーク共通に注入し、
 // fandhe 専用の分岐は持たない（公平性）。対象一覧の正は DOM_COUNTER_TARGETS。
 // ラッパー自身は DOM API を呼ばない（再帰防止）。
+//
+// オプトイン `receiver`（#4229、PROTOCOL §10.6）: キーへ受け手の区分 `@fragment` / `@connected` /
+// `@detached` を付ける。区分の判定のため、包まない `Node.prototype.isConnected` の元の getter
+// だけを読む（包んだ対象ではないので再帰せず、計数にも入らない）。既定ではキーも出力も変えない。
 
 // kind: "method" | "get" | "set"。category: "read" | "write" | "create"。
 const t = (iface, kind, category, names) => names.map((name) => ({ iface, name, kind, category }));
@@ -55,7 +59,9 @@ export const CATEGORY_BY_KEY = Object.fromEntries(
 );
 
 // ページ内で実行される（toString で注入する）ため、外側のスコープを参照しない自己完結の関数。
-export function installDomCounters(targets) {
+export function installDomCounters(targets, opts) {
+  const receiver = !!(opts && opts.receiver);
+  const isConnected = Object.getOwnPropertyDescriptor(Node.prototype, "isConnected").get;
   const counts = Object.create(null);
   let counting = false;
   const unwrapped = [];
@@ -72,7 +78,13 @@ export function installDomCounters(targets) {
     }
     const orig = desc[slot];
     const wrapped = function (...args) {
-      if (counting) counts[k] = (counts[k] || 0) + 1;
+      if (counting) {
+        let ck = k;
+        if (receiver && this instanceof Node && !(this instanceof Document)) {
+          ck += this instanceof DocumentFragment ? "@fragment" : isConnected.call(this) ? "@connected" : "@detached";
+        }
+        counts[ck] = (counts[ck] || 0) + 1;
+      }
       return Reflect.apply(orig, this, args);
     };
     Object.defineProperty(proto, tg.name, { ...desc, [slot]: wrapped });
@@ -86,6 +98,6 @@ export function installDomCounters(targets) {
 }
 
 // addInitScript へ渡す文字列（アプリのスクリプトより前に実行させる）。
-export function domCountersInitScript() {
-  return `(${installDomCounters.toString()})(${JSON.stringify(DOM_COUNTER_TARGETS)});`;
+export function domCountersInitScript({ receiver = false } = {}) {
+  return `(${installDomCounters.toString()})(${JSON.stringify(DOM_COUNTER_TARGETS)}, ${JSON.stringify({ receiver })});`;
 }
