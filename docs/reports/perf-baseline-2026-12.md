@@ -1385,7 +1385,53 @@ gzip の値（B）である。前は §8.6 の値である。
 
 - #4280 の増分は 11 B で、ほぼ動いていない
 - #4282 で wasm が 1,643 B 減った（wasm 45,737 → 44,094）
-- #4283 で wasm が 1,121 B、glue が 597 B 増えた。最後の増分 +1,718 B はすべて #4283 によるものである。#4281 は crates/ を変えていないため、切り分けの対象から外した。glue の増分の内訳は確認していない
+- #4283 で wasm が 1,121 B、glue が 597 B 増えた。最後の増分 +1,718 B はすべて #4283 によるものである。#4281 は crates/ を変えていないため、切り分けの対象から外した。glue の増分の内訳は §12.6.2 に記録した
+
+### 12.6.2 #4283 の増分の内訳と削減（#4285）
+
+計測条件は §12.6.1 と異なる。機種は Mac mini ではなく `Mac16,6`、wasm-bindgen-cli は 0.2.127（lock と一致、一時ディレクトリへ導入）、wasm-opt は pin の 116 ではなく 129 である。ビルド手順は bench/csr/fandhe/build.sh と同じ（`wasm-bindgen --target web`、`wasm-opt -Os`、esbuild minify、gzip -9）。絶対値は §12.6.1 と比べられず、下の値は同一環境での相対差だけを見る。
+
+#### 内訳（`04ee8a4d` → `86ae6254`、同一環境）
+
+| 区分 | 増分（gzip） |
+|------|--------------|
+| wasm | +975 B（43,631 → 44,606） |
+| glue | +604 B（2,861 → 3,465） |
+| 合計 | +1,579 B |
+
+glue の追加要素（minify 前の差分）は次のとおり。
+
+- `MutationObserver` の `new`・`observe`・`takeRecords`・`disconnect` の import
+- `MutationObserverInit` 用の `new Object()` と setter 4 種（`childList`・`attributes`・`subtree`・`attributeFilter`）の import
+- `Array.length` の import
+- `Closure` の仕組み一式（`makeMutClosure`・`FinalizationRegistry` による `CLOSURE_DTORS`・`_wbg_cb_unref`・invoke adapter・cast 2 種）
+- `attributeFilter` の `Box<[JsValue]>` 受け渡し（`getArrayJsValueFromWasm0` と cast）
+
+wasm は `apply_keyed_list_core` が正味で約 850 B（opt 前）増えたのが最大で、`keyed_dom.rs` / `keyed_children_cache.rs` の `Watch` 分岐・`reopen_if_changed` に由来する。`child_list_watch` 自体の関数は小さい。
+
+#### 試した候補と結果（同一環境の gzip 合計）
+
+| 状態 | 合計 | 直前との差 | 採否 |
+|------|------|------------|------|
+| #4283 のまま | 48,071 | — | — |
+| options を定数 JSON の `JSON.parse` 1 回に集約し、`attributes` の指定を省く | 47,764 | −307 | 採用 |
+| `Closure` をやめ、`Array.prototype.push` を束縛した関数を sink に積む | 47,525 | −239 | 採用 |
+| `#4282` 直後（参考） | 46,492 | — | — |
+
+- options の JSON 化で setter 4 種・`new Object()`・配列受け渡しの import が消える。`attributeFilter` の指定は `attributes` を暗黙に有効にするため `attributes: true` を省いた。JSON 中の `data-key` と `KEY_ATTR` の一致は単体テストで固定した
+- `Closure` の除去で `makeMutClosure`・`FinalizationRegistry`・adapter が glue から消える。bench の構成でこれを引き込んでいたのは `ChildListWatch` だけである
+- 差は合計で −546 B（#4283 の増分 1,579 B のうち 35 %）。検知の網羅性は変えていない（配送済みレコードは sink の長さで、未配送は 2 つの `takeRecords` で見る）
+
+#### 残した増分とその理由
+
+- 残りの +1,033 B（wasm の大半）は `keyed_dom.rs` / `keyed_children_cache.rs` 側の分岐で、update の DOM 読み出し約 2,200 回減を成り立たせる分である。#4287 が同じファイルを触るため、このイシューでは縮めていない
+- observer を 1 つにまとめる案は採らなかった。同じ target への 2 回目の `observe` は options を置き換えるため、直下の `childList` と subtree の `data-key` を 1 つで覆えない。subtree の `childList` を受け入れる設計変更になり、自前更新がレコードを残して全行照合へ戻る
+
+#### 非退行と未検証
+
+- update の DOM 読み出し（`run_counters.mjs --stages`、alloc-counter 入りビルド）は bulk で 2,513 回。#4283 の値と同じで増えていない
+- wasm-client のブラウザテスト 57 件（#4283 で追加した 4 件を含む）と native テストは通った（Chrome for Testing 159）
+- **未検証**: pin 環境（Mac mini・wasm-opt 116）での payload の絶対値と、PROTOCOL §7 の create / update / clear の時間。コールバックが `Array.prototype.push` の呼び出しに変わっただけで DOM 呼び出しは増えていないが、時間は測っていない
 
 ### 12.7 docs-site
 
