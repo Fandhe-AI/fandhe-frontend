@@ -1,4 +1,4 @@
-//! `fandhe-frontend-wasm-thin` の汎用層・境界層（demo）の回帰テスト（TASK-11.3a、#79）。
+//! `fandhe-frontend-wasm-thin` の汎用層の回帰テスト（境界層 `demo` は `demo_boundary.rs`）（TASK-11.3a、#79）。
 //!
 //! ここでの検証対象は「WASM 境界を越える HTML 文字列が既定エスケープ済みで
 //! あること」「未知アクション・改ざんハイドレーション属性に対して panic
@@ -6,7 +6,6 @@
 //! TASK-11.5/11.6 系列のスコープ（`docs/spec/05-tasks.md`）。
 
 use fandhe_frontend_interactive::{AppState, Hydrate, HydrateError};
-use fandhe_frontend_wasm_thin::demo;
 use fandhe_frontend_wasm_thin::ThinRuntime;
 
 /// XSS 回帰（薄いグルー経路、REQ-1）: `apply` に script タグ相当の payload を
@@ -117,29 +116,4 @@ fn hydrate_from_attrs_rejects_invalid_input_without_panicking() {
         .expect_err("invalid counter must fail");
     assert!(matches!(err, HydrateError::InvalidValue { .. }));
     assert_eq!(runtime.html(), before);
-}
-
-/// demo 境界層のスモークテスト: `initial_html`/`apply`/`hydrate_from_attrs`
-/// の連続呼び出しで状態が一貫すること（`#[wasm_bindgen]` エクスポートは
-/// native 上でも通常の Rust 関数として呼び出せる）。
-#[test]
-fn demo_boundary_layer_smoke() {
-    // カウンター値はイシュー #345 で束縛点（`<span data-bind-text="counter">`）
-    // に分離出力されるため「カウント: N」は連続部分文字列にならない
-    // （`interactive/src/lib.rs` の `render_with_root_attrs` 参照）。
-    let initial = demo::initial_html();
-    assert!(initial.contains(r#"data-bind-text="counter">0</span>"#));
-
-    let after_increment = demo::apply("increment", "");
-    assert!(after_increment.contains(r#"data-bind-text="counter">1</span>"#));
-
-    // 不正な attrs（names/values の長さ不一致）は false を返し panic しない。
-    let ok = demo::hydrate_from_attrs(vec!["only-one".to_string()], Vec::new());
-    assert!(!ok);
-
-    // XSS 回帰: demo 経路でも script タグはエスケープされる。
-    demo::apply("set_draft", "<script>alert(1)</script>");
-    let after_add = demo::apply("add_item", "");
-    assert!(!after_add.contains("<script>alert"));
-    assert!(after_add.contains("&lt;script&gt;alert"));
 }

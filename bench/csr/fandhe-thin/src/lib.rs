@@ -2,7 +2,7 @@
 //!
 //! 各エクスポートは `ThinRuntime` が返す既定エスケープ済み HTML を返す。JS グルー（`bootstrap.js`）は
 //! 戻り値を加工せず `innerHTML` へ代入する（`docs/design/opt-in-thin-js-glue.md` §3.1）。
-//! エクスポート名は wasm-thin の `demo` エクスポートとの衝突を避けるため `bench_` 接頭辞を付ける。
+//! エクスポート名は wasm-thin の `demo` feature 有効時のエクスポートとの衝突を避けるため `bench_` 接頭辞を付ける。
 //! `raw_html` と HTML 文字列の直接組み立ては使わない（REQ-1）。
 //!
 //! `#[wasm_bindgen]` 展開コードが `unsafe` を含むため `forbid` ではなく `deny` とする
