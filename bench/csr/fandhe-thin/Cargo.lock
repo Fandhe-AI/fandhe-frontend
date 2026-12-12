@@ -41,7 +41,6 @@ version = "0.3.0"
 dependencies = [
  "fandhe-frontend-core",
  "fandhe-frontend-interactive",
- "wasm-bindgen",
 ]
 
 [[package]]

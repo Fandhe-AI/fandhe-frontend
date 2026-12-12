@@ -284,7 +284,6 @@ jobs:
         # ジョブ・browser-test ジョブの XSS を含む step が、xss_via_embedded_binary.rs の
         # Embedded モードは dist-server-embedded-mode ジョブが、docs-site の
         # primitive_showcase_xss.rs は test-docs-site ジョブが PR でも常に実行する。
-        # wasm-thin の demo 境界（既定 off の `demo` feature、#4256）は最終行で有効化して実行する。
         run: |
           cargo test -p fandhe-frontend-core --test xss_escape --locked
           cargo test -p fandhe-frontend-headless-ui --test xss_escape --test checkbox_escape --test helpers_escape --locked
@@ -292,7 +291,6 @@ jobs:
           cargo test -p fandhe-frontend-wireframe-ui --locked -- xss escape
           cargo test -p fandhe-frontend-interactive --test xss_escape --locked
           cargo test -p fandhe-frontend-app --test document_xss --locked
-          cargo test -p fandhe-frontend-wasm-thin --features demo --locked
 
       # TASK-13.3c（#141）: `fw gate`（crates/cli/src/gate.rs）の `policy` チェックは
       # `cargo deny check bans licenses sources` を実際に起動する。cargo-deny
