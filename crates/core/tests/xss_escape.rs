@@ -6,7 +6,7 @@
 //!   PoC-3（`docs/spec/03-poc/rendering-web-standards/`）の実測を元にした独自のペイロード定数を持つ
 //!
 //! `fandhe-frontend-core::render()` は SSR・SSG・CSR のいずれからも共通で呼ばれる
-//! （`core/src/lib.rs` 冒頭の不変条件）。SSR は `render()` の戻り値を HTTP レスポンスボディ相当、
+//! （`HtmlWriter` は `core/src/writer.rs`、冒頭の不変条件は `core/src/lib.rs`）。SSR は `render()` の戻り値を HTTP レスポンスボディ相当、
 //! SSG は同じ出力を実ファイルへ書き出して読み戻した内容として検証する。CSR は、部分ノードの
 //! 断片レンダリングを `innerHTML` へ設定し状態更新のたびに再レンダリングする文脈を、
 //! `render()` の出力が常にエスケープ済みという契約のレベルでネイティブに検証する
