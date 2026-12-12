@@ -36,6 +36,9 @@ use std::process::Command;
 /// `wasm-thin/Cargo.toml` 参照）。CLI 引数での差し替えは意図的にサポートしない。
 pub const PACKAGE_NAME: &str = "fandhe-frontend-wasm-thin";
 
+/// 参照実装のエクスポート（`initial_html`/`apply`）を含めるための feature（既定 off、#4256）。
+const DEMO_FEATURE: &str = "demo";
+
 /// `cargo build` が生成する `.wasm` ファイル名（クレート名のハイフンが
 /// アンダースコアに正規化される cargo の既定挙動に一致させる）。
 pub const WASM_ARTIFACT_STEM: &str = "fandhe_frontend_wasm_thin";
@@ -263,7 +266,7 @@ fn wasm_bindgen_out_dir(target_directory: &Path) -> PathBuf {
     target_directory.join("wasm-node").join("thin")
 }
 
-/// `cargo build --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin`
+/// `cargo build --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin --features demo`
 /// （debug プロファイル、§6.4 の実績コマンド踏襲）を実行する。
 fn run_wasm32_build() -> Result<(), SmokeError> {
     let cargo_bin = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
@@ -274,16 +277,18 @@ fn run_wasm32_build() -> Result<(), SmokeError> {
             "wasm32-unknown-unknown",
             "-p",
             PACKAGE_NAME,
+            "--features",
+            DEMO_FEATURE,
         ])
         .status()
         .map_err(|e| {
             SmokeError::new(format!(
-                "failed to spawn `cargo build -p {PACKAGE_NAME}`: {e}"
+                "failed to spawn `cargo build -p {PACKAGE_NAME} --features {DEMO_FEATURE}`: {e}"
             ))
         })?;
     if !status.success() {
         return Err(SmokeError::new(format!(
-            "`cargo build --target wasm32-unknown-unknown -p {PACKAGE_NAME}` failed. \
+            "`cargo build --target wasm32-unknown-unknown -p {PACKAGE_NAME} --features {DEMO_FEATURE}` failed. \
              Ensure the wasm32-unknown-unknown target is installed: \
              rustup target add wasm32-unknown-unknown"
         )));

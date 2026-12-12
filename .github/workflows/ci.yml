@@ -284,6 +284,7 @@ jobs:
         # ジョブ・browser-test ジョブの XSS を含む step が、xss_via_embedded_binary.rs の
         # Embedded モードは dist-server-embedded-mode ジョブが、docs-site の
         # primitive_showcase_xss.rs は test-docs-site ジョブが PR でも常に実行する。
+        # wasm-thin の demo 境界（既定 off の `demo` feature、#4256）は最終行で有効化して実行する。
         run: |
           cargo test -p fandhe-frontend-core --test xss_escape --locked
           cargo test -p fandhe-frontend-headless-ui --test xss_escape --test checkbox_escape --test helpers_escape --locked
@@ -291,6 +292,7 @@ jobs:
           cargo test -p fandhe-frontend-wireframe-ui --locked -- xss escape
           cargo test -p fandhe-frontend-interactive --test xss_escape --locked
           cargo test -p fandhe-frontend-app --test document_xss --locked
+          cargo test -p fandhe-frontend-wasm-thin --features demo --locked
 
       # TASK-13.3c（#141）: `fw gate`（crates/cli/src/gate.rs）の `policy` チェックは
       # `cargo deny check bans licenses sources` を実際に起動する。cargo-deny
@@ -603,6 +605,10 @@ jobs:
         # （AGENTS.md「PR で検査を省く例外」(3)・.claude/rules/ci.md）。
         # changed-paths の skip・`if:`・`continue-on-error:` を付けない。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked
+
+      - name: "test: wasm-thin demo feature の全テスト（issue #4256）"
+        # 既定 off の `demo` feature 配下のテスト（demo_boundary.rs）は既定では実行されない。
+        run: cargo test -p fandhe-frontend-wasm-thin --features demo --locked
 
   # イシュー #2299: fandhe-frontend-docs-site 単独のテストを test ジョブから
   # 分離した専用ジョブ。docs-site テストが workspace テスト実行時間の大半を
@@ -2783,6 +2789,9 @@ jobs:
         # 依存（既定 off）のため `--workspace` 系ジョブ・本コマンドの他 3 クレート
         # feature unification のいずれからも自動網羅されず、明示指定が必要。
         run: cargo clippy -p fandhe-frontend-wasm-full -p fandhe-frontend-wasm-client -p fandhe-frontend-wasm-thin -p fandhe-frontend-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
+
+      - name: "cargo clippy (wasm32-unknown-unknown, wasm-thin demo feature, issue #4256)"
+        run: cargo clippy -p fandhe-frontend-wasm-thin --features demo --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: tabs only, issue #2327)"
         # イシュー #2327 レビュー是正: `keynav.rs::wiring` の個別関数・

@@ -151,7 +151,7 @@ REQ-11 の受け入れ基準「アプリ側 JS グルーの実効行数が 10 �
 
 ```bash
 # wasm32 ターゲットへのビルド
-cargo build -p fandhe-frontend-wasm-thin --target wasm32-unknown-unknown --release
+cargo build -p fandhe-frontend-wasm-thin --features demo --target wasm32-unknown-unknown --release
 
 # wasm-bindgen でブラウザ配布用の JS グルーを生成
 wasm-bindgen --target web \
@@ -161,12 +161,12 @@ wasm-bindgen --target web \
 
 ### 4.2 公開 API 凍結表
 
-**凍結の基準点**: 本表の正は製品版 `crates/wasm-thin/src/lib.rs` の `demo` モジュール
+**凍結の基準点**: 本表の正は製品版 `crates/wasm-thin/src/lib.rs` の `demo` モジュール（`demo` feature、既定 off）
 （`#[wasm_bindgen]` エクスポート）であり、表はそのシグネチャを転記したもの
 です（実装が正、文書が従。第 1 節参照）。**変更手続き**: エクスポート関数の
 シグネチャ変更は破壊的変更として扱い、実装 PR と同一 PR で本表を更新してく
 ださい。文書のみ・実装のみの単独変更で乖離させないでください。**検証手段**:
-`crates/wasm-thin/tests/thin_runtime.rs` の `demo_boundary_layer_smoke` が 3 関数の
+`crates/wasm-thin/tests/demo_boundary.rs`（`demo` feature 有効時）の `demo_boundary_layer_smoke` が 3 関数の
 呼び出し形（`demo::hydrate_from_attrs(vec![...], Vec::new()) -> bool` 等）を
 コンパイル時に固定しており、本表の読者はこのテストで実シグネチャを裏取り
 できます。

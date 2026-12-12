@@ -2,7 +2,7 @@
 name = "fandhe-frontend-wasm-thin"
 # イシュー #1388: fandhe-frontend-core 0.4.3 依存追随（check-dep-versions --fix）に伴う patch バンプ。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.2.8 から 0.2.9）。
-version = "0.2.11"
+version = "0.3.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-thin: REQ-11 の薄い JS グルー方式（オプトイン）向け WASM ランタイム。イベント配線・DOM 更新は JS グルーに委ね、WASM 側は文字列 in・文字列 out の純粋計算（状態遷移＋既定エスケープ済み HTML 描画）に限定する。"
 license = "MIT OR Apache-2.0"
@@ -35,7 +35,19 @@ categories = ["wasm", "web-programming"]
 [dependencies]
 fandhe-frontend-interactive = { path = "../interactive", version = "0.2.12" }
 fandhe-frontend-core = { path = "../core", version = "0.5.0" }
-wasm-bindgen = "0.2"
+wasm-bindgen = { version = "0.2", optional = true }
+
+# イシュー #4256: 参照実装 `demo`（#[wasm_bindgen] エクスポート 3 件）を既定 off の feature へ分離した（破壊的変更）。
+[features]
+default = []
+demo = ["dep:wasm-bindgen"]
+
+[package.metadata.docs.rs]
+features = ["demo"]
+
+[[test]]
+name = "demo_boundary"
+required-features = ["demo"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
