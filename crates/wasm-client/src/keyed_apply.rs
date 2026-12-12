@@ -489,6 +489,14 @@ pub(crate) trait KeyedListDom {
     /// に使う。
     fn find_by_key(&mut self, key: &str) -> Option<(usize, Self::Handle)>;
 
+    /// [`Self::find_by_key`] の走査開始位置の手がかり付き版（`from` は直前に
+    /// 解決した位置の次）。キーが一意である前提で `find_by_key` と等価
+    /// （実 DOM 側に同じキーが重複している場合は `from` 以降の出現を返し
+    /// うる）。既定は委譲のみ。
+    fn find_by_key_from(&mut self, key: &str, _from: usize) -> Option<(usize, Self::Handle)> {
+        self.find_by_key(key)
+    }
+
     /// `old`（キー `key` の既存要素）を `new`（[`Self::create_item`] が
     /// 構築済みの新規ノード）へ置き換える（[`KeyedOp::Update`] のうち
     /// **ルート要素のタグ自体が変わる**ケース専用）。
@@ -713,16 +721,13 @@ pub(crate) enum ChildDiffResult {
 ///    する。1 箇所でも崩れていれば、このスコープ（`scope`）へ narrow
 ///    （子ノード列のみを対象とする） detached 構築 + 交換フォールバック
 ///    （[`KeyedListDom::replace_item_children`]）を試みる。
-/// 2. Text↔Text は `PartialEq` で旧新の値が同値なら `set_text_data` 呼び
-///    出しを省略する（境界呼び出しゼロ）が、`live_check_text` によるライブ
-///    DOM 検証（期待長・Text ノードであること・実テキストが `old_text` と
-///    一致すること）は同値時も省略しない（省略すると、外部要因でライブ DOM
-///    が乖離していても「同値」判定により恒久的に見逃され続ける収束バグに
-///    なるため）。検証に失敗した場合は narrow fallback へ委ねる。値が
-///    不一致の場合は検証後 `set_text_data` を 1 回呼ぶ。
+/// 2. Text↔Text は値が同値なら `set_text_data` を省くが、`live_check_text` による
+///    ライブ検証は常に行う。検証に失敗したら narrow fallback へ委ねる。値が不一致なら検証後に
+///    `set_text_data` を 1 回呼ぶ。
 /// 3. Element↔同タグ Element は `sync_attrs`（既存の属性検証規則を再利用、
 ///    規則を複製しない）を呼んだうえで、同じ規則を子ノード列へ再帰
-///    適用する。`sync_attrs` の戻り値が「ポリシー拒否を除いた期待
+///    適用する。属性が同値でも `sync_attrs` は呼ぶ（ライブ側の余分な危険属性の除去）。
+///    `sync_attrs` の戻り値が「ポリシー拒否を除いた期待
 ///    achieved 集合」（[`attrs_write_achieved`]、設計書 §3.2「(B) 書き込み
 ///    失敗」）と一致しない場合、この Element 自身への narrow fallback は
 ///    試みず（Element 自身の子ノード列交換では属性に触れられないため）、
@@ -739,9 +744,9 @@ pub(crate) enum ChildDiffResult {
 /// 各書き込み単位（`set_text_data`・`sync_attrs`）を実際に開始する
 /// **直前**に、[`ChildNodeDom::child_handles`] を呼び直し、対象スコープの
 /// 子数・対象位置の種別・タグ（Element）・Text 値がキャッシュ前提と一致
-/// することを検証する（stale ハンドル対策。1 度だけの検証ではなく
-/// 書き込み単位ごとに毎回再検証する）。1 点でも乖離が検出された場合は
-/// このスコープを narrow fallback へフォールバックする。
+/// することを検証する（stale ハンドル対策）。乖離があればこのスコープを
+/// narrow fallback へフォールバックする。同値の Text も実テキストまで検証する
+/// （Element は同値でも `sync_attrs` を通す、設計書 §6.6）。
 ///
 /// # ネストした binding ルートの扱い（設計書 §3.2 規則 3）
 ///
@@ -783,9 +788,9 @@ pub(crate) enum ChildDiffResult {
 /// 基準がライブ DOM と乖離する。一方、上記いずれの signal も発生しない
 /// （内容が完全に同一かつライブ DOM も乖離していない）場合は per-child
 /// 規則がこのスコープ配下で 1 件も書き込みを行わない（設計書 §6.3.2
-/// 規則 2）ため追加しない（`sync_attrs` はこの Element 自身に差分が
-/// なくても常に呼ばれるため、`dom_mutated`〔下記〕の「試行基準」は
-/// この判定には使えない）。
+/// 規則 2）ため追加しない（`dom_mutated`〔下記〕は旧新が同一でも
+/// 全 Element で `sync_attrs` が試行されて立つため、「内容が変わったか」の
+/// 判定には使えない）。
 ///
 /// # `dom_mutated` への記録
 ///
@@ -834,10 +839,10 @@ pub(crate) fn diff_children<D: ChildNodeDom>(
 /// `narrow_fallback` は対象スコープの子ノード列を丸ごと破棄・再構築する
 /// ため、配下の別 field の `Runtime::keyed_list_cache` エントリは無効化が
 /// 必要なのに値比較だけでは検知できない。`dom_mutated` は使えない:
-/// `sync_attrs` は Element 自身に差分がなくても常に「試行」されるため、
-/// 子孫に Element が 1 つでもあればほぼ常に `true` になり、「内容が実際に
-/// 変わったか」を判別できない。narrow fallback は構造不一致・ライブ観測
+/// 旧新が同一でも全 Element で `sync_attrs` が試行されて `true` に
+/// なるため、「内容が実際に変わったか」を判別できない。narrow fallback は構造不一致・ライブ観測
 /// 不一致でのみ発火する疎な signal であり、ゲート条件として安全に使える。
+#[allow(clippy::too_many_arguments)]
 fn diff_children_core<D: ChildNodeDom>(
     dom: &mut D,
     scope: &D::Handle,
@@ -861,22 +866,13 @@ fn diff_children_core<D: ChildNodeDom>(
 
     let expected_len = old_children.len();
     let mut achieved = Vec::with_capacity(new_children.len());
-
     for (i, (old_child, new_child)) in old_children.iter().zip(new_children.iter()).enumerate() {
         match (old_child, new_child) {
             (Node::Text(old_text), Node::Text(new_text)) => {
                 if old_text == new_text {
-                    // 値が同じでもライブ DOM を検証せず素通りすると、外部要因で
-                    // ライブ DOM がキャッシュ済みの `old_text` から乖離
-                    // している場合（改ざん・別経路の直接 DOM 操作等）に
-                    // その乖離が固定され、以後この位置は「同値」判定で
-                    // 恒久的にスキップされ続けて自己修復しない収束バグに
-                    // なる。値が同じ場合も `live_check_text` でライブ DOM
-                    // の構造（期待長・Text ノードであること・実テキストが
-                    // `old_text` と一致すること）を検証し、一致しなければ
-                    // narrow fallback（この scope の子ノード列を丸ごと
-                    // detached 再構築）で修復する。一致していれば内容は
-                    // 既に正しいため `set_text_data` の呼び出しは不要。
+                    // 同値でも `live_check_text` でライブ DOM（期待長・Text・
+                    // 実テキストが `old_text` と一致）を検証し、乖離は
+                    // narrow fallback で修復する。一致なら書き込みは不要。
                     let Some(_handle) = live_check_text(dom, scope, expected_len, i, old_text)
                     else {
                         return narrow_fallback(
@@ -962,6 +958,9 @@ fn diff_children_core<D: ChildNodeDom>(
                     (old_attrs.clone(), new_attrs.clone())
                 };
 
+                // 同値でも `sync_attrs` を省かない。ライブ側にだけ足された
+                // 危険属性（onclick・`javascript:` URL 等）はキャッシュに
+                // 無く、属性列挙を通さないと除去できない。
                 *dom_mutated = true;
                 let synced =
                     dom.sync_attrs(&elem_handle, reserved_attr, &filtered_old, &filtered_new);
@@ -1021,8 +1020,8 @@ fn diff_children_core<D: ChildNodeDom>(
                     // 規則 2（narrow fallback に至らなかった `set_text_data`／
                     // `sync_attrs` は既存 DOM ノードを再生成しない）の一般則を
                     // 適用する（`invalidated_nested_fields` へ何も追加しない）。
-                    // `sync_attrs` は差分がなくても常に呼ばれるため
-                    // `dom_mutated` では判別できない。
+                    // `dom_mutated` は全 Element の `sync_attrs` で同値でも立つため、
+                    // 内容変化の判別には使えない。
                     // (2) `local_rebuilt`（上記）— `old_kids == new_kids`
                     // でもライブ DOM の乖離（`live_check_text`/
                     // `live_check_element` の不一致）で narrow fallback へ
@@ -1732,6 +1731,41 @@ pub(crate) struct ApplyOutcome {
     pub(crate) invalidated_nested_fields: std::collections::HashSet<String>,
 }
 
+/// キー → `&Node` の検索（`apply_ops_with_items` 内、1 回の適用で使い捨て）。
+///
+/// 位置の手がかりが当たれば O(1)、外れたときだけ `HashMap` を 1 度構築して
+/// 引く。キーは `keyed_list` が一意を保証する前提で `iter().find` と等価。
+/// 重複キー時は手がかりが当たればその位置、外れた場合のみ最初の出現を返す。構築は
+/// `diff_keyed_items` の件数・キー長上限を通った入力に限られる。
+struct ItemIndex<'a> {
+    items: &'a [(String, Node)],
+    map: Option<std::collections::HashMap<&'a str, usize>>,
+}
+
+impl<'a> ItemIndex<'a> {
+    fn new(items: &'a [(String, Node)]) -> Self {
+        Self { items, map: None }
+    }
+
+    fn get(&mut self, key: &str, hint: Option<usize>) -> Option<&'a Node> {
+        let items = self.items;
+        if let Some((k, n)) = hint.and_then(|h| items.get(h)) {
+            if k == key {
+                return Some(n);
+            }
+        }
+        let map = self.map.get_or_insert_with(|| {
+            let mut m = std::collections::HashMap::with_capacity(items.len());
+            for (i, (k, _)) in items.iter().enumerate() {
+                m.entry(k.as_str()).or_insert(i);
+            }
+            m
+        });
+        let i = *map.get(key)?;
+        items.get(i).map(|(_, n)| n)
+    }
+}
+
 /// `old_items`/`new_items`（`(キー, Node)` 列）から
 /// [`fandhe_frontend_core::keyed::diff_keyed_items`] で内容比較付き op 列
 /// （`Update` を含む）を計画し、`dom` へ適用する。
@@ -1803,6 +1837,10 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
             ..ApplyOutcome::default()
         };
     };
+    let mut new_index = ItemIndex::new(new_items);
+    let mut old_index = ItemIndex::new(old_items);
+    // 直前に解決した `Update` 対象の次の位置（`find_by_key_from` の手がかり）。
+    let mut update_from: usize = 0;
     let mut failed_inserts: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut stale_update_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
     // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）が
@@ -1896,11 +1934,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     let mut all_resolved = true;
                     for (offset, k) in run_keys.iter().enumerate() {
                         let planned_idx = start_index + offset;
-                        let resolved = new_items
-                            .get(planned_idx)
-                            .filter(|(nk, _)| nk == k)
-                            .map(|(_, n)| n)
-                            .or_else(|| new_items.iter().find(|(nk, _)| nk == k).map(|(_, n)| n));
+                        let resolved = new_index.get(k, Some(planned_idx));
                         match resolved {
                             Some(n) => run_nodes.push((k.clone(), n)),
                             None => {
@@ -1962,6 +1996,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     let adjusted_start = start_index.saturating_sub(index_offset);
                     let reference = dom.child_at(adjusted_start);
                     let inserted_keys: Vec<String> = items.iter().map(|(k, _)| k.clone()).collect();
+                    let inserted_hint = start_index;
                     dom_mutated = true;
                     if !dom.insert_before_batch(adjusted_start, items, reference.as_ref()) {
                         // 実 DOM への挿入自体が失敗（`insert_before_batch`
@@ -1988,9 +2023,9 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                                     .extend(collect_nested_bind_list_fields(source_node));
                             }
                         } else {
-                            for k in &inserted_keys {
-                                if let Some((_, source_node)) =
-                                    new_items.iter().find(|(nk, _)| nk == k)
+                            for (offset, k) in inserted_keys.iter().enumerate() {
+                                if let Some(source_node) =
+                                    new_index.get(k, Some(inserted_hint + offset))
                                 {
                                     invalidated_nested_fields
                                         .extend(collect_nested_bind_list_fields(source_node));
@@ -2083,11 +2118,12 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 }
             }
             KeyedOp::Update { key } => {
-                // `Remove`/`Move` と共通のハンドルキャッシュ経由
-                // `KeyedListDom::find_by_key` を使う（O(n²) 退行防止、
+                // `Remove`/`Move` と共通のハンドルキャッシュ経由で
+                // `KeyedListDom::find_by_key_from` を使う（O(n²) 退行防止、
                 // `find_by_key` doc・本モジュール doc「Update op の DOM
-                // 適用」参照）。現在位置は Update では未使用のため破棄する。
-                let Some((_pos, existing)) = dom.find_by_key(&key) else {
+                // 適用」参照）。解決位置 `pos` は次の `update_from` と
+                // `new_index` / `old_index` の手がかりに使う。
+                let Some((pos, existing)) = dom.find_by_key_from(&key, update_from) else {
                     // 保持キーのはずが実 DOM 上に見つからない（改ざん等の
                     // 異常系）。`Update` は構造（位置）を変えない op のため
                     // `index_offset` は増やさないが、対象キーの内容が
@@ -2097,10 +2133,15 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     resync_required = true;
                     continue;
                 };
-                let Some((_, new_node)) = new_items.iter().find(|(k, _)| k == &key) else {
+                update_from = pos + 1;
+                let Some(new_node) = new_index.get(&key, Some(pos)) else {
                     resync_required = true;
                     continue;
                 };
+                // 旧側は 1 回だけ解決し、無効化・属性・子の各用途で使い回す。
+                // `pos` はライブ DOM 上の位置で、items 上の索引とは別物。手がかりに過ぎず、
+                // 外れれば索引へ落ちる。重複キーは `keyed_list` が拒否済みで到達しない前提。
+                let old_node = old_index.get(&key, Some(pos));
                 // 段2（item 丸ごと差し替え）で旧部分木が丸ごと破棄される
                 // 際、旧部分木の子孫に含まれていた別 field の keyed list
                 // マーカーも `invalidated_nested_fields` へ記録するために
@@ -2109,8 +2150,6 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // field しか捕捉できず、旧側だけに存在した field 名が漏れて
                 // `Runtime::keyed_list_cache` に破棄済み DOM を指す stale
                 // エントリが残置される）。
-                let old_node_for_invalidation =
-                    old_items.iter().find(|(k, _)| k == &key).map(|(_, n)| n);
                 let Node::Element {
                     tag: new_tag,
                     attrs: new_attrs,
@@ -2179,7 +2218,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         // 旧ルート要素の部分木も丸ごと破棄されたため、旧側
                         // にのみ存在した別 field の keyed list マーカーも
                         // 同様に invalidate する（上記コメント参照）。
-                        if let Some(old_node) = old_node_for_invalidation {
+                        if let Some(old_node) = old_node {
                             invalidated_nested_fields
                                 .extend(collect_nested_bind_list_fields(old_node));
                         }
@@ -2214,10 +2253,8 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // 末尾へ追加する」ために必要とする、直前に反映済みの
                 // （`data-key` を除く）属性集合。`old_tag_matches` の判定と
                 // 同じ `old_items` 引き当てを再利用する。
-                let filtered_old_attrs: Vec<(String, String)> = old_items
-                    .iter()
-                    .find(|(k, _)| k == &key)
-                    .and_then(|(_, old_node)| match old_node {
+                let filtered_old_attrs: Vec<(String, String)> = old_node
+                    .and_then(|old_node| match old_node {
                         Node::Element { attrs, .. } => Some(
                             attrs
                                 .iter()
@@ -2238,14 +2275,10 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // ため、forced に `replace_item_children` を呼ぶ契約のまま
                 // 据え置く（設計書 §6.2「cache-miss 経路...本書§3.2・§6のラダーの
                 // 対象外」）。
-                let old_children_for_diff =
-                    old_items
-                        .iter()
-                        .find(|(k, _)| k == &key)
-                        .and_then(|(_, old_node)| match old_node {
-                            Node::Element { children, .. } => Some(children.as_slice()),
-                            _ => None,
-                        });
+                let old_children_for_diff = old_node.and_then(|old_node| match old_node {
+                    Node::Element { children, .. } => Some(children.as_slice()),
+                    _ => None,
+                });
 
                 if let Some(old_children) = old_children_for_diff {
                     // with-previous 経路: per-child diff エンジンで子ノード
@@ -2320,13 +2353,15 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                                 // ため、旧側にのみ存在した別 field の keyed
                                 // list マーカーも同様に invalidate する
                                 // （上記タグ不一致分岐のコメント参照）。
-                                if let Some(old_node) = old_node_for_invalidation {
+                                if let Some(old_node) = old_node {
                                     invalidated_nested_fields
                                         .extend(collect_nested_bind_list_fields(old_node));
                                 }
                             }
                         }
                         ChildDiffResult::Ok(achieved_children) => {
+                            // 同値でも `sync_attrs` を省かない（ライブ側にだけ
+                            // 足された危険属性を属性列挙で除去するため）。
                             dom_mutated = true;
                             let synced = dom.sync_attrs(
                                 &existing,
@@ -4027,7 +4062,10 @@ mod tests {
             !outcome.resync_required,
             "全 op が計画どおり適用できたはずなので再同期は不要のはず"
         );
-        assert_eq!(dom.calls.sync_attrs, 1);
+        assert_eq!(
+            dom.calls.sync_attrs, 1,
+            "ルート属性が同値でも余分なライブ属性除去のため sync_attrs を呼ぶ"
+        );
         assert_eq!(dom.calls.replace_item_children, 1);
         assert_eq!(dom.calls.create_item, 0);
         assert_eq!(dom.calls.insert_before_batch, 0);
@@ -6855,6 +6893,9 @@ mod tests {
         /// `sync_attrs` はこのエントリの削除を skip し、旧値を `synced`
         /// へ残存させる（イシュー #1381 §6.2 (B) 回帰、判定 (ii) 用）。
         fail_remove_attribute_for: std::collections::HashSet<(String, String)>,
+        /// `sync_attrs` 内の同期コールバックを模す注入。呼ばれた時点で
+        /// `(親 id, 子の位置, 置換後の子 id)` に従い親の子を差し替える。
+        replace_child_on_sync: Option<(String, usize, String)>,
         calls: MockChildDomCalls,
     }
 
@@ -6863,6 +6904,9 @@ mod tests {
         set_text_data: usize,
         sync_attrs: usize,
         replace_item_children: usize,
+        /// 読み出し（`child_handles`・`child_kind`・`as_element`・`text_data`・
+        /// `tag_name`）の合計。
+        reads: usize,
     }
 
     impl MockChildDom {
@@ -6941,6 +6985,7 @@ mod tests {
             unreachable!("diff_children はこのメソッドを呼ばない")
         }
         fn tag_name(&mut self, child: &Self::Handle) -> String {
+            self.calls.reads += 1;
             self.elements
                 .get(child)
                 .map(|(tag, _, _)| tag.clone())
@@ -6954,6 +6999,11 @@ mod tests {
             new_attrs: &[(String, String)],
         ) -> Vec<(String, String)> {
             self.calls.sync_attrs += 1;
+            if let Some((parent, idx, new_id)) = self.replace_child_on_sync.take() {
+                if let Some(e) = self.elements.get_mut(&parent) {
+                    e.2[idx] = new_id;
+                }
+            }
             let entry = self.elements.get_mut(child).unwrap();
             let reserved: Vec<(String, String)> = entry
                 .1
@@ -7065,6 +7115,7 @@ mod tests {
         type ChildHandle = String;
 
         fn child_handles(&mut self, parent: &Self::Handle) -> Vec<Self::ChildHandle> {
+            self.calls.reads += 1;
             self.elements
                 .get(parent)
                 .map(|(_, _, children)| children.clone())
@@ -7072,6 +7123,7 @@ mod tests {
         }
 
         fn child_kind(&mut self, node: &Self::ChildHandle) -> ChildNodeKind {
+            self.calls.reads += 1;
             if self.elements.contains_key(node) {
                 ChildNodeKind::Element
             } else if self.texts.contains_key(node) {
@@ -7082,6 +7134,7 @@ mod tests {
         }
 
         fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle> {
+            self.calls.reads += 1;
             if self.elements.contains_key(node) {
                 Some(node.clone())
             } else {
@@ -7099,8 +7152,64 @@ mod tests {
         }
 
         fn text_data(&mut self, node: &Self::ChildHandle) -> String {
+            self.calls.reads += 1;
             self.texts.get(node).cloned().unwrap_or_default()
         }
+    }
+
+    #[test]
+    fn item_index_uses_hint_falls_back_and_prefers_first_duplicate() {
+        let items = vec![item("a", "1"), item("b", "2"), item("a", "dup")];
+        let mut idx = ItemIndex::new(&items);
+        assert_eq!(idx.get("b", Some(1)), Some(&items[1].1));
+        assert_eq!(idx.get("b", Some(0)), Some(&items[1].1));
+        assert_eq!(
+            idx.get("a", Some(2)),
+            Some(&items[2].1),
+            "手がかりが当たれば位置を返す"
+        );
+        assert_eq!(idx.get("a", None), Some(&items[0].1), "索引は最初の出現");
+        assert_eq!(idx.get("zz", Some(9)), None);
+    }
+
+    #[test]
+    fn apply_ops_with_items_always_syncs_root_attrs() {
+        let mk = |href: &str, label: &str| {
+            (
+                "a".to_string(),
+                el(
+                    "li",
+                    vec![("data-key", "a"), ("title", href)],
+                    vec![text(label.to_string())],
+                ),
+            )
+        };
+        let mut dom = CountingDom {
+            items: vec!["a".to_string()],
+            ..Default::default()
+        };
+        apply_ops_with_items(&mut dom, &[mk("t", "old")], &[mk("t", "new")]);
+        assert_eq!(
+            dom.calls.sync_attrs, 1,
+            "同値でもライブ側の余分な属性を除去するため sync_attrs を呼ぶ"
+        );
+
+        let mk_href = |label: &str| {
+            (
+                "a".to_string(),
+                el(
+                    "li",
+                    vec![("data-key", "a"), ("href", "/x")],
+                    vec![text(label.to_string())],
+                ),
+            )
+        };
+        let mut dom = CountingDom {
+            items: vec!["a".to_string()],
+            ..Default::default()
+        };
+        apply_ops_with_items(&mut dom, &[mk_href("old")], &[mk_href("new")]);
+        assert_eq!(dom.calls.sync_attrs, 1, "URL 属性は同値でも再検証する");
     }
 
     /// ハッピーパスの核心（イシュー #1381 受入基準 (a)）: テキストのみの
@@ -7173,18 +7282,75 @@ mod tests {
         );
     }
 
-    /// 回帰固定: 旧新のテキスト値が
-    /// `old_text == new_text` で同値であっても、ライブ DOM が
-    /// キャッシュ済みの `old_text` から乖離している場合（外部要因による
-    /// 直接 DOM 操作等を想定）は narrow fallback（この scope の子ノード列
-    /// 丸ごと再構築）で自己修復すること。`live_check_text` を呼ばずに
-    /// 素通りすると、この乖離が固定され以後永久に修復されない収束バグになる。
+    /// 同値 Text 位置の実ノードが Element に置換されていたら narrow fallback で
+    /// 再構築する（危険属性を持つ Element を取りこぼさない）。
+    #[test]
+    fn diff_children_rebuilds_when_same_value_text_slot_is_live_element() {
+        let mut dom = MockChildDom::default();
+        let root = dom.push_element("li", vec![]);
+        let evil = dom.push_element("img", vec![("onerror", "x")]);
+        dom.set_children(&root, vec![evil]);
+
+        let old_children = vec![text(String::from("same"))];
+        let new_children = vec![text(String::from("same"))];
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &root,
+            &old_children,
+            &new_children,
+            &mut dom_mutated,
+            &mut nested,
+        );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.replace_item_children, 1);
+        assert!(dom_mutated);
+    }
+
+    /// 同期コールバックが書き込み中に末尾の同値 Text を Element へ置換しても、
+    /// スナップショットを使い回さず narrow fallback で再構築する。
+    #[test]
+    fn diff_children_revalidates_after_write_when_callback_replaces_later_text() {
+        let mut dom = MockChildDom::default();
+        let root = dom.push_element("li", vec![]);
+        let t0 = dom.push_text("a");
+        let mid = dom.push_element("span", vec![]);
+        let t2 = dom.push_text("b");
+        let evil = dom.push_element("img", vec![("onerror", "x")]);
+        dom.set_children(&root, vec![t0, mid, t2]);
+        dom.replace_child_on_sync = Some((root.clone(), 2, evil));
+
+        let old_children = vec![
+            text(String::from("a")),
+            el("span", vec![], vec![]),
+            text(String::from("b")),
+        ];
+        let new_children = old_children.clone();
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &root,
+            &old_children,
+            &new_children,
+            &mut dom_mutated,
+            &mut nested,
+        );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.replace_item_children, 1);
+    }
+
+    /// 同値テキストでも `diff_children` は実テキストを検証し、
+    /// 乖離を narrow fallback で修復する（自己修復を失わない）。
     #[test]
     fn diff_children_recovers_when_same_value_text_has_drifted_live_dom() {
         let mut dom = MockChildDom::default();
         let root = dom.push_element("li", vec![]);
-        // ライブ DOM 側は「same」ではなく「drifted」（キャッシュされた
-        // `old_text` とは無関係な外部改変を想定）。
         let text_id = dom.push_text("drifted");
         dom.set_children(&root, vec![text_id]);
 
@@ -7203,15 +7369,109 @@ mod tests {
         );
 
         assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.replace_item_children, 1);
+        assert!(dom_mutated);
+    }
+
+    /// ベンチ形状（`tr > td, td` の 2 つ目のテキストだけ変更）の読み出し
+    /// 回数を固定する。Element は同値でも経路検証と `sync_attrs` を通す
+    /// （危険属性除去の維持）ため 14 回。同値 Text も実テキストまで検証する。
+    #[test]
+    fn diff_children_reads_only_along_changed_path() {
+        let mut dom = MockChildDom::default();
+        let tr = dom.push_element("tr", vec![]);
+        let td1 = dom.push_element("td", vec![]);
+        let t1 = dom.push_text("1");
+        dom.set_children(&td1, vec![t1]);
+        let td2 = dom.push_element("td", vec![]);
+        let t2 = dom.push_text("old");
+        dom.set_children(&td2, vec![t2]);
+        dom.set_children(&tr, vec![td1, td2]);
+
+        let td = |s: &str| el("td", vec![], vec![text(s.to_string())]);
+        let old_children = vec![td("1"), td("old")];
+        let new_children = vec![td("1"), td("new")];
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &tr,
+            &old_children,
+            &new_children,
+            &mut dom_mutated,
+            &mut nested,
+        );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
         assert_eq!(
-            dom.calls.replace_item_children, 1,
-            "ライブ DOM 乖離を検出した場合は narrow fallback で修復する \
-             はず"
+            dom.calls.sync_attrs, 2,
+            "属性が同値でも各 Element で sync_attrs を呼ぶ"
         );
-        assert!(
-            dom_mutated,
-            "narrow fallback は書き込みを試行するため true のはず"
+        assert_eq!(dom.calls.set_text_data, 1);
+        assert_eq!(dom.calls.reads, 14);
+    }
+
+    /// 変更のない子孫が URL 属性を持つ部分木はスキップせず、`sync_attrs`
+    /// で安全値を書き戻す。
+    #[test]
+    fn diff_children_does_not_skip_unchanged_subtree_with_security_attr() {
+        let mut dom = MockChildDom::default();
+        let root = dom.push_element("li", vec![]);
+        let a = dom.push_element("a", vec![("href", "/ok")]);
+        let t = dom.push_text("x");
+        dom.set_children(&a, vec![t]);
+        dom.set_children(&root, vec![a]);
+
+        let anchor = || el("a", vec![("href", "/ok")], vec![text("x".to_string())]);
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &root,
+            &[anchor()],
+            &[anchor()],
+            &mut dom_mutated,
+            &mut nested,
         );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.sync_attrs, 1);
+    }
+
+    /// `data-bind-text` を持つ要素の子はスキップしない（別経路が更新する）。
+    #[test]
+    fn diff_children_does_not_skip_children_of_binding_scope() {
+        let mut dom = MockChildDom::default();
+        let root = dom.push_element("li", vec![]);
+        let span = dom.push_element("span", vec![("data-bind-text", "f")]);
+        let t = dom.push_text("x");
+        dom.set_children(&span, vec![t]);
+        dom.set_children(&root, vec![span]);
+
+        let node = || {
+            el(
+                "span",
+                vec![("data-bind-text", "f")],
+                vec![text("x".to_string())],
+            )
+        };
+        let mut dom_mutated = false;
+        let mut nested = std::collections::HashSet::new();
+
+        let result = diff_children(
+            &mut dom,
+            &root,
+            &[node()],
+            &[node()],
+            &mut dom_mutated,
+            &mut nested,
+        );
+
+        assert!(matches!(result, ChildDiffResult::Ok(_)));
+        assert_eq!(dom.calls.sync_attrs, 1);
+        assert!(dom.calls.reads > 0);
     }
 
     /// (B) 書き込み失敗（イシュー #1381 §3.2/§6.2）: `set_text_data` が

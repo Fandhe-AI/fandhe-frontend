@@ -1124,6 +1124,16 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         )
     }
 
+    fn find_by_key_from(&mut self, key: &str, from: usize) -> Option<(usize, Element)> {
+        crate::keyed_children_cache::find_verified_from(
+            &mut self.children,
+            &mut self.children_unverified,
+            &LiveElement(self.list_element),
+            key,
+            from,
+        )
+    }
+
     /// `new`（[`crate::keyed_apply::KeyedListDom::create_item`] が構築済みの
     /// 新規ノード）を `old` の直前へ挿入したうえで `old` を取り除く
     /// （`replace_root` トレイト doc 参照）。`old` 自身を参照ノードとして使う
