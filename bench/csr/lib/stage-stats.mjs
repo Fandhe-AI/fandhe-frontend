@@ -7,7 +7,7 @@ import { classifyCounts } from "./stages.mjs";
 export function withReceiverKeys(categoryByKey) {
   const out = { ...categoryByKey };
   for (const [k, v] of Object.entries(categoryByKey)) {
-    for (const r of ["@fragment", "@connected", "@detached"]) out[k + r] = v;
+    for (const r of ["@fragment", "@connected", "@detached", "@fragment#empty", "@connected#empty", "@detached#empty"]) out[k + r] = v;
   }
   return out;
 }

@@ -705,8 +705,8 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
   `bulk_classes`（DOM 呼び出しの工程分類、`{median, p95, min, max}`）を持つ。fandhe は加えて `stages`
   （工程名 → `summarize`）を持ち、トップレベルに `stage_sum_matches` を出す。既定（`--stages` なし）の出力は変わらない
 - fandhe の工程は Rust 側が正で、既存入口（`bench_create` 等）と同じ操作・順序・drop 時点を 1 工程ずつ実行する。
-  create は `rows`（行データ生成）→ `tree`（ノード木）→ `store_rows` → `lookup`（tbody 解決）→ `prev_clone`
-  （反映済み木の複製）→ `apply`（DOM 適用）→ `commit`（キャッシュ確定）→ `drop_temps`。update と clear は `store_rows` を持たない
+  create は `rows`（行データ生成）→ `tree`（ノード木）→ `store_rows` → `lookup`（tbody 解決）→ `prev_take`
+  （反映済み木を複製せず取り出す）→ `apply`（DOM 適用）→ `commit`（キャッシュ確定）→ `drop_temps`。update と clear は `store_rows` を持たない
 - 不変条件: 全工程のカウンタの合計が、同じ反復の一括窓と DOM（キー別）・割り当て（4 項目）とも完全一致する。
   不一致なら `stage_sum_matches: false` で終了コード 1 になる。許容値は置かない。工程の引数は割り当てを起こさない整数で渡す
 - `apply` の中の Rust 割り当て（キャッシュ照合・木の組み立て等）は、製品コードを変えずには分割できない

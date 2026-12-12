@@ -19,7 +19,7 @@ const CREATE: &[&str] = &[
     "tree",
     "store_rows",
     "lookup",
-    "prev_clone",
+    "prev_take",
     "apply",
     "commit",
     "drop_temps",
@@ -28,7 +28,7 @@ const UPDATE: &[&str] = &[
     "rows",
     "tree",
     "lookup",
-    "prev_clone",
+    "prev_take",
     "apply",
     "commit",
     "drop_temps",
@@ -83,27 +83,25 @@ pub fn bench_stage_run(op: u32, idx: u32) -> Result<(), JsValue> {
         let mut p = cell.borrow_mut();
         match *name {
             "rows" => {
-                p.rows = Some(match op {
-                    0 => (0..1000u32).map(|id| (id, build_label(id))).collect(),
+                // update は一括入口と同じく STATE.rows をその場で更新し、clear は旧行を捨てる。
+                // tree 工程は STATE.rows を借用する（行データを複製しない）。
+                match op {
+                    0 => p.rows = Some((0..1000u32).map(|id| (id, build_label(id))).collect()),
                     1 => STATE.with(|s| {
-                        let mut rows = s.borrow().rows.clone();
-                        for (id, label) in rows.iter_mut() {
+                        for (id, label) in s.borrow_mut().rows.iter_mut() {
                             if *id % 10 == 0 {
                                 label.push_str(" !!!");
                             }
                         }
-                        s.borrow_mut().rows = rows.clone();
-                        rows
                     }),
-                    _ => {
-                        STATE.with(|s| s.borrow_mut().rows = Vec::new());
-                        Vec::new()
-                    }
-                });
+                    _ => STATE.with(|s| s.borrow_mut().rows = Vec::new()),
+                }
             }
             "tree" => {
-                let rows = p.rows.as_ref().ok_or_else(out_of_order)?;
-                let node = build_tbody_node(rows)?;
+                let node = match op {
+                    0 => build_tbody_node(p.rows.as_ref().ok_or_else(out_of_order)?)?,
+                    _ => STATE.with(|s| build_tbody_node(&s.borrow().rows))?,
+                };
                 p.node = Some(node);
             }
             "store_rows" => {
@@ -119,8 +117,9 @@ pub fn bench_stage_run(op: u32, idx: u32) -> Result<(), JsValue> {
                     .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
                 p.target = Some((document, element));
             }
-            "prev_clone" => {
-                p.prev_copy = Some(STATE.with(|s| s.borrow().previous.clone()));
+            "prev_take" => {
+                // 一括入口と同じく前回木は複製せず取り出す（Achieved のときだけ commit で戻す）。
+                p.prev_copy = Some(STATE.with(|s| s.borrow_mut().previous.take()));
             }
             "apply" => {
                 let prev = p.prev_copy.take().ok_or_else(out_of_order)?;

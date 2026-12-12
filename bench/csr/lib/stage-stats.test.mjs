@@ -53,5 +53,15 @@ const ok = summarizeStages([rep(), rep()], CATEGORY_BY_KEY);
 assert.equal(ok.stage_sum_matches, true);
 assert.equal(ok.stages.x.dom_by_category.create.median, 3);
 assert.equal(ok.bulk_classes["複製"].median, 3);
+// #empty 付きキーも category を引け、dom_by_category.write へ計上される（dom_total と一致する）。
+const repEmpty = () => ({
+  bulk: { dom: { "Node.textContent:set@connected#empty": 1 }, alloc: null },
+  stages: { x: { dom: { "Node.textContent:set@connected#empty": 1 }, alloc: null } },
+});
+const emp = summarizeStages([repEmpty(), repEmpty()], CATEGORY_BY_KEY);
+assert.equal(emp.stage_sum_matches, true);
+assert.equal(emp.stages.x.dom_total.median, 1);
+assert.equal(emp.stages.x.dom_by_category.write.median, 1);
+assert.equal(emp.bulk.dom_by_category.write.median, 1);
 assert.equal(summarizeStages([rep(), rep(1)], CATEGORY_BY_KEY).stage_sum_matches, false);
 console.log("stage-stats tests passed");
