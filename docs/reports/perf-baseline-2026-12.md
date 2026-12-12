@@ -51,7 +51,7 @@
   - 範囲: 5 ラン分の `p50_ms` の最小〜最大
 - docs-site は 1 ランに 1 回のビルドで、値は 5 ランの値そのものの中央値と 4 番目の値（`floor(0.95*(N-1))` 番目）。ビルド前にウォームアップを 1 回行い、記録しない
 - payload は成果物のバイト数で決定的なため、ビルド 1 回の値である（PROTOCOL §7）
-- 境界カウンタ（§3.5）は `alloc-counter` feature 付きの別ビルドで測り、時間は出力しない。5 回の反復で全値が一致した（`deterministic: true`）
+- 境界カウンタ（§3.6）は `alloc-counter` feature 付きの別ビルドで測り、時間は出力しない。5 回の反復で全値が一致した（`deterministic: true`）
 - 全フレームワークで出力の検証（`rows_ok`・`escape_ok`）は通っている
 
 ### 2.3 静かさの基準
@@ -167,7 +167,7 @@ op は `__bench[op]()` の完了（DOM 反映まで）までで、layout flush �
 | lit | 1.5 | 0.65 | 0.1 | 0.06 | 808.5 | 898.33 |
 | **fandhe** | **2.3** | 1.00 | **1.6** | 1.00 | **0.9** | 1.00 |
 
-p95 と範囲は計測時の集計ファイル（ローカル保管・非公開）にある。fandhe の update_op は p95 1.9 ms、範囲 1.5〜1.7 ms である。
+p95 と範囲は添付の生データ（`assets/perf-baseline-2026-12/csr-run*.jsonl`）から求められる。fandhe の update_op は p95 1.9 ms、範囲 1.5〜1.7 ms である。
 
 ### 3.6 境界呼び出し数と割り当て数
 
@@ -351,4 +351,5 @@ T1-1 を前倒しするかは **要判断** である。
 - docs-site のビルド時間は、環境変数 `FANDHE_DOCS_SITE_TIMINGS=1` を付けて release の `docs-site` を `--out` 付きで実行する。ウォームアップを 1 回行い、5 ラン計測する
 - macOS で再現する場合は、§2.4 の差（`mktemp --suffix` の代替、bash 3.2 での連想配列の代替）に注意する
 - 今回の計測ドライバー（zsh）と集計スクリプトはリポジトリに入れていない。集計規則は §2.2 のとおりで、PROTOCOL §7 と同一である
-- 生データ（ssr-run*.jsonl・csr-run*.jsonl・docs-site-run*.out・payload.jsonl・counters.jsonl・quiet.log・events.log）はローカル（git 管理外）に保管している。ホスト名・ユーザー名・絶対パスを含むため、そのままは公開しない
+- 生データ（PROTOCOL §7 の「全ランの生 JSON 行」）は [`docs/reports/assets/perf-baseline-2026-12/`](assets/perf-baseline-2026-12/) に添付している（ssr-run1〜5.jsonl・csr-run1〜5.jsonl・docs-site-run1〜5.jsonl・payload.jsonl・counters.jsonl の 17 ファイル、計 92,914 バイト）。docs-site-run*.jsonl は元の出力のうち JSON の行だけを残した。除去したのは、csr-run*.jsonl と counters.jsonl の `notes` キーに含まれていた Chrome 実行ファイルの絶対パスで、`/Applications/Google Chrome.app/Contents/MacOS/` を空文字へ置き換えた（`jq` でキーを指定して置換し、他の値は変えていない）。ホスト名・ユーザー名・メールアドレスを含む値は元から無い。quiet.log・events.log・env.txt・実行ログは利用者名やプロセス名を含むため添付しない
+- 添付データから集計値を再計算できる。fandhe の SSR rows1k の `p50_ms` は 5 ラン分が 0.1035・0.1031・0.1076・0.1460・0.1111 で、中央値は 0.1076、範囲は 0.1031〜0.1460 となり、§3.1 の表と一致する
