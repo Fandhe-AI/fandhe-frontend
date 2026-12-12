@@ -43,7 +43,10 @@ name = "fandhe-frontend-dist-server"
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.3.10 から 0.3.11）。
 # イシュー #4205: fandhe-frontend-server 0.2.13 への依存要求追随に伴う patch バンプ（0.3.11 から 0.3.12）。
 # イシュー #4207: `EMBEDDED_ASSETS` の要素型変更とキャッシュ応答ヘッダの既定変更（0.x の破壊的変更）によるマイナーバンプ（0.3.12 から 0.4.0）。
-version = "0.4.0"
+# イシュー #4228: 計測専用の既定 off feature `bench-route` を追加（配布物の挙動は不変、0.4.0 から 0.4.1）。
+# イシュー #4232: 依存先 fandhe-frontend-app 0.3.0 の出力契約変更への追随に伴うマイナーバンプ（0.4.3 から 0.5.0）。
+# イシュー #4202（core 0.4.7 追随の 0.4.2）は本マイナーバンプに包含する。
+version = "0.5.0"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"
@@ -86,9 +89,9 @@ categories = ["web-programming"]
 # 実測（2026-09-28、cargo metadata 経由、xtask check-deps と同じ定義）:
 #   packages: 23（上限 60）/ max depth: 6（上限 6）→ result: PASS
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.4.6" }
-fandhe-frontend-app = { path = "../app", version = "0.2.12" }
-fandhe-frontend-server = { path = "../server", version = "0.2.13" }
+fandhe-frontend-core = { path = "../core", version = "0.5.0" }
+fandhe-frontend-app = { path = "../app", version = "0.3.0" }
+fandhe-frontend-server = { path = "../server", version = "0.3.0" }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["http1", "server", "tokio", "server-graceful"] }
 http-body-util = { version = "0.1", default-features = false }
@@ -106,6 +109,10 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 # （23 件/深さ 6、上記コメント参照）に影響しない。
 [features]
 force-embed = []
+
+# イシュー #4228: `xtask bench-ssr-http` 専用。1k 行ページの計測ルートを足す空 feature で、
+# 既定 off・配布物では有効にしない。依存を追加しないため REQ-3 の実測値に影響しない。
+bench-route = []
 
 [[bin]]
 name = "dist-server"

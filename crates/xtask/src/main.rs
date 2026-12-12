@@ -25,6 +25,7 @@
 //!   Cargo.lock 解決済み `wasm-bindgen` と CLI の完全一致検証 → wasm32 ビルド → `--target nodejs` バインディング生成 →
 //!   （`--build-only` を除き）node 実行・既定エスケープ（REQ-1）回帰検証。CI は `ci.yml` の `wasm-node-smoke` ジョブ。
 //!   判定対象クレート・出力先は定数固定。
+//! - `bench-ssr-http [--runs <N>]`: イシュー #4228。dist-server（feature `bench-route`）を子プロセスで起動し、SSR を HTTP 込みで計測する（release 専用、`bench_ssr_http`）。
 //! - `bench-ssr [--baseline <FILE>]`: イシュー #1317。SSR 性能計測（`bench_ssr`。描画のみ `rows*` と木構築込み `with_tree_rows*` の 2 系列）。JSON 1 行を stdout へ出力し、既定
 //!   エスケープ（REQ-1）回帰検知（`escape_ok`）・行数一致検知（`row_count_ok`）が `false` なら終了コード 1（fail-closed）。
 //!   `--baseline` を渡すと `bench-ssr-compare:` 行群で回帰比較を追加出力する（report-only、終了コードへ影響しない）。
@@ -61,6 +62,7 @@
 
 mod bench_binding_update;
 mod bench_ssr;
+mod bench_ssr_http;
 mod bench_state_update;
 mod check_dep_versions;
 mod check_deps;
@@ -87,6 +89,7 @@ fn main() -> ExitCode {
         Some("wasm-node-smoke") => run_wasm_node_smoke(&args[2..]),
         Some("bench-binding-update") => run_bench_binding_update(&args[2..]),
         Some("bench-ssr") => run_bench_ssr(&args[2..]),
+        Some("bench-ssr-http") => bench_ssr_http::run_cli(&args[2..]),
         Some("bench-state-update") => run_bench_state_update(&args[2..]),
         Some("check-version-bump") => run_check_version_bump(&args[2..]),
         Some("check-dep-versions") => run_check_dep_versions(&args[2..]),
@@ -144,6 +147,7 @@ fn print_usage() {
     eprintln!("      Measure full re-render vs dirty-tracked update cost (native, report-only,");
     eprintln!("      no threshold judgement) for AppState/Disclosure/SingleSelect dispatch");
     eprintln!("      (issue #592). Takes no arguments by design.");
+    eprintln!("  bench-ssr-http [--runs <N>]   (release build only; builds dist-server)");
     eprintln!("  bench-ssr [--baseline <FILE>]");
     eprintln!("      Measure SSR render()-only and tree-build+render series (native,");
     eprintln!("      rows=1,000/10,000 tables) and emit a single JSON line (issue #1317). Exits non-zero if the default-");

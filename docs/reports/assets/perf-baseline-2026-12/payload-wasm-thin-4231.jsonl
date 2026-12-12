@@ -1,0 +1,3 @@
+{"framework":"fandhe","mode":"payload","files":[{"file":"bootstrap.js","raw":421,"gzip":204},{"file":"fandhe_bench.js","raw":7945,"gzip":2801},{"file":"fandhe_bench_bg.wasm","raw":98273,"gzip":41422}],"total_raw":106639,"total_gzip":44427}
+{"framework":"fandhe-thin","mode":"payload","files":[{"file":"bootstrap.js","raw":555,"gzip":253},{"file":"fandhe_thin_bench.js","raw":4714,"gzip":1797},{"file":"fandhe_thin_bench_bg.wasm","raw":57454,"gzip":26525}],"total_raw":62723,"total_gzip":28575}
+{"framework":"fandhe-thin-nodemo","mode":"payload-reference","files":[{"file":"bootstrap.js","raw":555,"gzip":253},{"file":"glue.js","raw":2916,"gzip":1148},{"file":"glue_bg.wasm","raw":32698,"gzip":15659}],"total_raw":36169,"total_gzip":17060}

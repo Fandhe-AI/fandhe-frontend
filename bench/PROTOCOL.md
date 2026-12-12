@@ -24,14 +24,14 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 
 | フレームワーク | SSR | CSR | payload | 備考 |
 |---------------|-----|-----|---------|------|
-| fandhe-frontend | ✔（xtask bench-ssr） | ✔（wasm、`csr/fandhe/`） | ✔（wasm + glue） | workspace 現行コード |
+| fandhe-frontend | ✔（xtask bench-ssr。HTTP 込みは §11） | ✔（wasm、`csr/fandhe/`） | ✔（wasm + glue） | workspace 現行コード |
 | vanilla JS | ✔（最小ノード木 + 既定エスケープ経由シリアライズ） | ✔（素の DOM API） | ✔ | ベースライン。SSR も HTML 文字列直接組み立てはしない（リポジトリ規約準拠） |
 | React | ✔ react-dom/server | ✔ | ✔ | |
 | Preact | ✔ preact-render-to-string | ✔ | ✔ | |
 | Vue | ✔ vue/server-renderer | ✔（render 関数、SFC 不使用） | ✔ | |
 | Svelte | ✔ svelte/server | ✔（svelte/compiler → esbuild） | ✔ | |
 | Lit | ✔ @lit-labs/ssr | ✔ lit-html + repeat | ✔ | |
-| leptos | ✔（`ssr-rust/`、`to_html`） | —（対象外） | — | Rust 製。SSR のみ。隔離 workspace で root の依存グラフへ入れない。版は `ssr-rust/Cargo.lock` |
+| leptos | ✔（`ssr-rust/`、`to_html`） | —（実行時間は対象外。同一 UI の検証のみ `run_csr.mjs --framework leptos`） | ✔（`csr/leptos/`、wasm + glue） | Rust 製。SSR は `ssr-rust/`、payload は `csr/leptos/`（#4230）。いずれも隔離 workspace で root の依存グラフへ入れない。版は各 `Cargo.lock` |
 | dioxus | ✔（`ssr-rust/`、`dioxus-ssr::render`） | —（対象外） | — | 同上。rsx に `html` 要素がなく `body` を根にする（§8.3） |
 | Solid | ✔ solid-js/web renderToString | —（対象外） | — | CSR は JSX 変換（babel-preset-solid）必須のため対象外。idiomatic でない hyperscript 実装で比較するのは公平でないという判断。再評価トリガー: esbuild 系で Solid 変換が公式サポートされたとき |
 | sailfish | ✔（`ssr-rust/`） | — | — | Rust テンプレートエンジン。版の正は `ssr-rust/Cargo.lock` |
@@ -39,7 +39,7 @@ git 管理外（`.gitignore` の `/_/`）だったため喪失し、比較対象
 | askama | ✔（`ssr-rust/`） | — | — | 同上 |
 | hypertext | ✔（`ssr-rust/`、maud 風構文） | — | — | 同上 |
 
-SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 7 種。リストの増減は本表の更新 + 該当
+SSR 14 種（うち Rust 製の leptos・dioxus・sailfish・maud・askama・hypertext は `ssr-rust/`）・CSR 7 種・payload 9 種（CSR 7 種 + leptos + fandhe-thin）。リストの増減は本表の更新 + 該当
 ハーネスへの実装追加をワンセットで行う（表と実装の乖離を作らない）。
 
 js-framework-benchmark（JFB）は上表とは別系統の比較である。
@@ -165,10 +165,11 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   stderr へ列挙して終了コード 1 にする。`--framework <name>` を明示した
   ときだけ、その 1 件のみの部分実行・成功を許可する（PR #1370 codex
   再レビュー指摘 P1 x2 の是正）
+  payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
 ### 2.3 payload（`payload/measure.mjs`）
 
-`csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の raw / gzip
+`csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
 （zlib level 9）バイト数。index.html は全フレームワーク共通骨格（起動
 コードを持たないマークアップのみ）のため対象外。fandhe の起動コード
 （wasm 初期化 + `window.__bench` 束縛）は inline `<script>` ではなく独立
@@ -180,7 +181,14 @@ wasm-bindgen glue JS（`fandhe_bench.js`）と `bootstrap.js` は
 --format=esm`）してから配置する（JS 系の esbuild minify:true と同一条件）。
 既定実行の fail-closed 契約は §2.2 末尾を参照。
 
-**fandhe の wasm-opt 契約（fail-closed）**: fandhe の .wasm は
+**payload 専用の参考構成（`csr/fandhe-thin/`、#4231）**: wasm-thin 構成（文字列 in・文字列 out、
+DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時間の比較対象ではない。
+`CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
+入れない。`run_csr.mjs`（検証のみ）は `--framework fandhe-thin` の明示指定のときだけ受理する。
+`payload/measure.mjs` は `PAYLOAD_FRAMEWORKS` に含まれ、既定実行の対象（dist 必須、§2.2）である。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
+結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
+
+**fandhe・leptos の wasm-opt 契約（fail-closed。以下は fandhe の記述。leptos も `csr/leptos/build.sh` と `meta.json` の検証が同じ契約に従う）**: fandhe の .wasm は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
 production 相当ビルドを正とする。他フレームワークの minify 済み bundle と
 同一条件で比較するため、build.sh は wasm-opt を**必須**とし、バージョンを
@@ -221,6 +229,8 @@ cd ../csr && npm ci --ignore-scripts
 # 1) SSR（fandhe は xtask、他は Node ハーネス）
 cargo run -p xtask --release --locked -- bench-ssr   # fandhe の JSON 1 行
 node bench/ssr/run_ssr.mjs                            # 他 7 種の JSON 7 行
+# fandhe の HTTP 込み（dist-server 経由、§11）。専用 target-dir で dist-server を release ビルドするため単独で実行する
+cargo run -p xtask --release --locked -- bench-ssr-http   # `--runs N`（5..=51、既定 5）
 # leptos / dioxus（隔離 workspace。メンバー単位で実行し JSON 1 行を出す。
 # `--dump` で 1k 出力の先頭を stderr へ出す。検証失敗は終了コード 1）
 cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-leptos
@@ -234,7 +244,9 @@ bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs                            # 7 種の JSON
 
-# 3) payload
+# 3) payload（既定は CSR 7 種 + leptos + fandhe-thin の 9 種。leptos・fandhe-thin は先に build.sh が要る）
+bash bench/csr/leptos/build.sh
+bash bench/csr/fandhe-thin/build.sh
 node bench/payload/measure.mjs
 
 # 4) 境界呼び出し数・割り当て数（診断用、§10）
@@ -303,6 +315,14 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   fail-closed であり、`BENCH_SKIP_WASM_OPT=1` で意図的に未最適化ビルドを
   計測した結果（`wasm_opt: "skipped"` 付き）は最適化済みビルドの結果と
   同じ表へ混ぜない
+- leptos の payload（`csr/leptos/`、#4230）は fandhe と同条件の `--release`
+  （`opt-level="s"`・`lto`・`codegen-units=1`・`panic="abort"`・`strip="debuginfo"`）+
+  wasm-opt `-Os`（pin）+ glue/bootstrap JS の esbuild minify で作る。leptos が
+  推奨する `opt-level="z"` は採らない（採ると leptos の値は小さくなり得る）。
+  アプリは `csr` feature のみ（`default-features = false`）でハイドレーションを
+  持たない CSR 専用構成であり、各 export は leptos のエフェクト反映
+  （`leptos::task::tick()`）を待ってから解決する。値は payload のみ報告し、
+  leptos の CSR 実行時間は報告しない
 - 各アプリは「そのフレームワークで普通に書いた場合」の実装とし、
   フレームワーク固有の高度な最適化 API（手動 memo 化の作り込み等）は
   使わない。fandhe は keyed_list + `apply_keyed_list_with_previous`
@@ -332,6 +352,9 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
+- `csr/fandhe-thin/Cargo.lock` も同じ運用で、
+  `cargo metadata --manifest-path bench/csr/fandhe-thin/Cargo.toml --format-version 1`
+  で再生成する（wasm-bindgen は `csr/fandhe/Cargo.lock` と揃える）
 - `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
   （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
   記録される。core の版を上げる PR では
@@ -374,6 +397,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 |------|------------------------|----------|--------|------|
 | SSR 木構築込み | 木（vnode / テンプレート / ノード木）の構築・HTML 文字列化を含む `renderRows(rows)` 全体。木の解放は計測境界に含めない（Node 勢は `await renderRows(rows)` 直後にタイマーを止め GC による解放完了を待たず、Rust 側の drop も計測区間の外に置く） | Node 勢と leptos / dioxus / Rust テンプレート 4 種（`ssr-rust/`）は既存の `rows1k` / `rows10k`（`notes` に `series=tree-inclusive`）。fandhe は `with_tree_rows1k` / `with_tree_rows10k` | 主（ADR §3.3 #2。後続施策の主指標） | fandhe は 1 反復で `t0`（木構築前）・`t1`（`render` 前）・`t2`（`render` 後）を取り、木構築込みは `t0..t2`、描画のみは `t1..t2` とする。キー追加で出力スキーマが変わるため `workload_schema_version` を 1 から 2 に上げた（v1 の baseline は `--baseline` が拒否する）。Rust のテンプレート勢（sailfish / maud / askama / hypertext）は木・vnode を持たず木構築にあたる独立工程がないため、範囲は「行データ（ラベル `format!` 込み）の生成 + 描画（`String` 化）」となり、比較が非対称になる点を併記する（`notes` の `mode` に `no-tree` を付ける）。**例外**: 描画 API がビューを値渡しで消費する framework（leptos の `to_html(self)`）は、ビュー本体の解放が計測区間に含まれる。その値は解放を含む上界であり、leptos に不利な方向へ偏る。偏りの大きさは診断系列で示す。fandhe と leptos の比較で勝ちを判定するときは、この偏りを差し引いても成り立つかを確認する。どの framework が該当するか、偏りの大きさの診断系列は §8 に記載する |
 | SSR 描画のみ | 構築済みの木を HTML 文字列にする処理だけ（fandhe は `render(&node)` のみ） | fandhe の `rows1k` / `rows10k`（意味は不変） | 副（fandhe の自己比の改善追跡） | Node 勢では分離できないため N/A（Svelte / Solid には木が存在せず、Vue / React はコンポーネント実行が render 呼び出しの内側にある。§8.1） |
+| SSR HTTP 込み | dist-server（hyper + tokio）へ loopback の keep-alive で `GET` し、要求の書き込み開始から本文末尾の読了まで（§11） | `bench-ssr-http` の `conn1` / `conn4`（`req_per_s`・`p50_ms`・`p95_ms`・`p99_ms`）。ラン間集計は `ssr-http-summary` 行 | 副（配信経路込みの現在値） | 描画占有率は `render_share_with_tree`（= 木構築込み p50 ÷ conn1 p50）と `render_share_render_only` |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
 | JFB CPU | JFB 01〜09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
@@ -525,8 +549,10 @@ Rust テンプレート勢は木構築という独立工程を持たず、§6 �
   `" ' >` もエスケープする既定方針と、solid の `<tr >` 等の余分な空白の
   差し引きによる。`'` と `"` だけに帰属させない
 - バイト数が多いことは既定エスケープの保守性の対価である。SSR 時間の
-  比較では fandhe にとって不利な方向の差である（時間への寄与の大きさは
-  未計測）
+  比較では fandhe にとって不利な方向の差である（時間への寄与は
+  `docs/reports/perf-baseline-2026-12.md` §3.10 で測った）
+- 木構築の内訳（Node の属性・テキストを借用化した場合の時間・割り当て数）は
+  `docs/reports/perf-baseline-2026-12.md` §3.12 を参照する
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する
@@ -723,3 +749,54 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
   `getAttribute` / `nextElementSibling` / `childNodes` 等（`@connected`）は「差分のための読み出し」
 - 限界は §10.4 を引き継ぐ（wasm-bindgen 内部の import は数えない）。工程名は Rust の固定一覧で、`bench_stage_name` が
   計測窓の外で返す
+
+## 11. HTTP 込み SSR（dist-server 経由、#4228）
+
+`bench-ssr` は描画時間だけを測る。1 リクエストに占める描画の割合を知るため、実際の配信経路（hyper + tokio +
+`route_request`）を loopback で測る。実行は §3 のとおり単独で行い、`make bench` には含めない
+（dist-server の release ビルドを伴うため）。
+
+### 11.1 構成
+
+- サーバー: `fandhe-frontend-dist-server` を feature `bench-route`（既定 off、依存追加なし）付きで、専用の
+  target-dir（`target/bench-ssr-http`）へ `FANDHE_FRONTEND_WASM_BUILD=0` で release ビルドする。通常の配布バイナリは上書きしない
+- ルート: `GET /__bench/ssr-rows-1k`。本文は §2.1 と同一ワークロード（1,000 行）を毎リクエスト「木構築 + 描画」で生成する
+- クライアント: std のみ。keep-alive・`TCP_NODELAY`・読み書き 10 秒。送るのは `Host` だけで、`Accept-Encoding`・
+  `If-None-Match`・`Connection: close` は送らない（ETag・事前圧縮が入っても同じ条件で比べるため）
+- 応答の解析は上限付き（ヘッダ 16 KiB・本文 1 MiB）。`Content-Length` 必須、chunked と `Connection: close` はエラー
+- listening アドレスが loopback でなければ中止する。`PORT` は子プロセスの環境から外す
+
+### 11.2 固定パラメータ
+
+| シナリオ | 接続 | ウォームアップ | 計測 |
+|----------|------|---------------|------|
+| conn1（描画占有率の主） | 1 接続を逐次 | 500 | 5,000 |
+| conn4（並行） | 4 スレッド、各自の接続 | 各 200 | 各 2,500（計 10,000） |
+
+ラン数 N は dist-server のプロセス起動回数（§7 のラン）で、`--runs`（5..=51、既定 5）で指定する。
+パラメータの変更は `workload_schema_version`（現行 1）を上げる。
+
+### 11.3 指標
+
+- `req_per_s`: 計測リクエスト総数 ÷ 計測区間の壁時計（本文比較の時間は除く。conn4 は最も長い接続の区間）
+- `p50_ms` / `p95_ms` / `p99_ms`: 1 リクエストのレイテンシ（要求書き込み開始から本文末尾の読了まで）。
+  分位点は `floor(p*(n-1))` 番目（`bench-ssr` と同じ。conn4 は全スレッドを合わせる）
+- 描画占有率: 同じランで測った `bench-ssr` と同じ系列の p50 ÷ conn1 の `p50_ms`
+  （`render_share_with_tree` = 木構築込み、`render_share_render_only` = 描画のみ）。サーバーを起動する前に測るため並走しない
+- ラン間集計（`ssr-http-summary` 行）: 各ランの値の下側中央値（`floor(0.5*(N-1))` 番目）、`p50_ms` の min〜max、
+  p95・p99 は各ランの値の下側中央値。報告は §7 に従い 5 ラン以上の中央値と p95
+
+### 11.4 検証と撤退基準
+
+- 検証（fail-closed、終了コード 1）: `body_ok`（応答本文が xtask 内の `render(page(1000))` とバイト一致。dist-server 側と
+  xtask 側にワークロードが 2 つあるため、ずれはここで検知する）、`escape_ok`、`row_count_ok`。計測中の全応答も本文を比較する
+- ばらつき（範囲 ÷ 中央値）が 30% を超えたら `spread_exceeds_30pct: true` を出し stderr に警告する。ラン数を増やすか条件を固定し、
+  記録に留める。終了コードには反映しない
+- conn1 の `p50_ms` が 20 ms 以上なら Nagle と遅延 ACK を疑う（stderr に警告）。サーバー側の `set_nodelay` は製品挙動のため本計測では変えない
+
+### 11.5 既知の限界
+
+- loopback なのでネットワーク遅延を含まない。クライアントとサーバーが同じ CPU を取り合う
+- 並列ラン中の絶対値は参考にならない。比率（占有率・spread）だけを使い、絶対値は計測固定機で再計測する
+- 圧縮・条件付きリクエスト（ETag）の経路は通らない
+- 環境記録は §7 と同じ。ホスト名・ユーザー名・絶対パスは書かない

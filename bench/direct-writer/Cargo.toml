@@ -1,0 +1,17 @@
+[package]
+name = "bench-direct-writer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "ノード木を作らず直接書き出すライター型で SSR 木構築込みを測るプロトタイプ（イシュー #4233）。製品コードには組み込まない。"
+
+# 独立ワークスペース。root の依存グラフ（REQ-3）へ波及させない。
+[workspace]
+members = ["."]
+
+# 外部クレートは使わない。core の path 依存のみ。
+[dependencies]
+fandhe-frontend-core = { path = "../../crates/core" }
+
+[profile.release]
+codegen-units = 1

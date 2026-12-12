@@ -267,13 +267,13 @@ REQ-1（既定エスケープ）の入口 API です。ユーザー由来の文�
 いずれもこの関数を共通で使うモード非依存レンダラです。出力は既定エスケープ
 済みであることを呼び出し側の各層（`fandhe-frontend-server` 等）が前提とします。
 
-### `fn escape_html(input: &str) -> String` / `fn escape_html_into(input: &str, out: &mut String)`
+### `fn escape_html(input: &str) -> Cow<'_, str>` / `fn escape_html_into(input: &str, out: &mut String)`
 
 `render()` が内部で使うエスケープ関数そのものです。通常はコンポーネント
 記述者が直接呼ぶ必要はありません（`text()`/`el()` の属性値経由で自動的に
 適用されます）。次の 5 文字を、テキスト・属性値どちらのコンテキストでも
 同一規則でエンティティ化します（OWASP XSS Prevention Cheat Sheet Rule #1
-準拠）。
+準拠）。対象文字を含まない入力は `Cow::Borrowed`（確保なし）で返ります。
 
 | 文字 | 置換後 |
 |------|--------|

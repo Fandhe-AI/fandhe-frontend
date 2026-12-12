@@ -418,7 +418,8 @@ fn render_into(node: &Node, out: &mut String) {
             attrs,
             children,
         } => {
-            if !is_valid_tag_name(tag) {
+            let class = classify_tag(tag);
+            if class == TagClass::Invalid {
                 // 不正なタグ名は panic させず要素全体の出力をスキップする
                 // （タグ名スロット経由の breakout を防ぐ多層防御。ライブラリ
                 // コードでの panic 回避規約に従い、属性名検証と同様に
@@ -460,7 +461,7 @@ fn render_into(node: &Node, out: &mut String) {
                 out.push('"');
             }
             out.push('>');
-            if is_void_element(tag) {
+            if class == TagClass::Void {
                 // void 要素（HTML Standard 13.1.2 の 13 要素）は終了タグを
                 // 持たない。start tag のみで自己終端させ、children は出力しない
                 // （イシュー #1139）。`<br />` のような trailing slash は
@@ -483,22 +484,30 @@ fn render_into(node: &Node, out: &mut String) {
     }
 }
 
-/// HTML Standard 13.1.2 が定める void 要素（終了タグを持たない要素）の一覧。
-///
-/// [`render_into`] が終了タグ省略・自己終端出力の判定に使う唯一の情報源。
-/// 小文字の完全一致で判定する（`is_valid_tag_name` が大文字タグ名を
-/// 拒否済みのため、フレームワーク経由で到達するタグ名は常に小文字）。
-const VOID_ELEMENTS: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
-    "wbr",
-];
+/// タグ名の分類結果。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TagClass {
+    /// 検証に失敗した名前（要素ごと出力しない）。
+    Invalid,
+    /// void 要素（終了タグ・children を出さない）。
+    Void,
+    /// 有効な非 void 要素。
+    Normal,
+}
 
-/// `tag` が void 要素かどうかを判定する。
+/// タグ名の検証と void 判定を 1 回で行う。
 ///
-/// [`VOID_ELEMENTS`] に対する完全一致のみで判定し、ヒューリスティックは
-/// 持たない（SVG/MathML の非 void 要素との誤判定を避けるため）。
-fn is_void_element(tag: &str) -> bool {
-    VOID_ELEMENTS.contains(&tag)
+/// void は HTML Standard 13.1.2 の 13 要素への小文字完全一致のみ（大文字
+/// 混在の `BR` 等は有効な非 void。SVG/MathML との誤判定を避けヒューリス
+/// ティックは持たない）。13 リテラルはいずれも [`is_valid_tag_name`] を
+/// 満たす。それ以外は [`is_valid_tag_name`] で検証する。
+fn classify_tag(tag: &str) -> TagClass {
+    match tag {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta"
+        | "source" | "track" | "wbr" => TagClass::Void,
+        _ if is_valid_tag_name(tag) => TagClass::Normal,
+        _ => TagClass::Invalid,
+    }
 }
 
 #[cfg(test)]
@@ -921,5 +930,78 @@ mod tests {
         assert!(html_a.contains(r#"<li data-idx="0" data-key="0">item-0</li>"#));
         assert!(html_a.contains(r#"<li data-idx="999" data-key="999">item-999</li>"#));
         assert!(html_a.ends_with("</ul>"));
+    }
+
+    /// HTML Standard 13.1.2 の void 要素 13 件（`classify_tag` の照合用）。
+    const VOID_LIST: [&str; 13] = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+        "track", "wbr",
+    ];
+
+    #[test]
+    fn classify_tag_void_set_is_exact_and_valid() {
+        for t in VOID_LIST {
+            assert!(is_valid_tag_name(t), "{t}");
+            assert_eq!(classify_tag(t), TagClass::Void, "{t}");
+        }
+    }
+
+    #[test]
+    fn classify_tag_is_case_sensitive_and_rejects_invalid() {
+        for t in ["BR", "Img", "INPUT", "div", "my-el", "td"] {
+            assert_eq!(classify_tag(t), TagClass::Normal, "{t}");
+        }
+        for t in ["", "1a", "a b", "a>", "a/b", "-a", "a=b", "brx "] {
+            assert_eq!(classify_tag(t), TagClass::Invalid, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn classify_tag_matches_validity_for_all_short_ascii() {
+        // 旧実装（is_valid_tag_name → 13 件の線形探索）との同値性を総当たりで固定する。
+        let chars = ['a', 'b', 'r', 'Z', '0', '-', ' ', '>', '/'];
+        let mut cases = vec![String::new()];
+        for _ in 0..3 {
+            let prev = cases.clone();
+            for c in &prev {
+                for ch in chars {
+                    cases.push(format!("{c}{ch}"));
+                }
+            }
+        }
+        for t in cases.iter().map(String::as_str).chain(VOID_LIST) {
+            let old = if !is_valid_tag_name(t) {
+                TagClass::Invalid
+            } else if VOID_LIST.contains(&t) {
+                TagClass::Void
+            } else {
+                TagClass::Normal
+            };
+            assert_eq!(classify_tag(t), old, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn invalid_leaked_tag_is_dropped_every_time() {
+        let bad: &'static str = Box::leak("a b".to_string().into_boxed_str());
+        let node = el(
+            "div",
+            vec![],
+            vec![
+                Node::Element {
+                    tag: bad,
+                    attrs: vec![],
+                    children: vec![text("x")],
+                },
+                Node::Element {
+                    tag: bad,
+                    attrs: vec![],
+                    children: vec![text("y")],
+                },
+                el("br", vec![], vec![text("z")]),
+                el("BR", vec![], vec![text("w")]),
+            ],
+        );
+        assert_eq!(render(&node), "<div><br><BR>w</BR></div>");
     }
 }

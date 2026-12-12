@@ -195,7 +195,7 @@ name = "fandhe-frontend-wireframe-ui"
 # main 取り込み時点で 0.51.0 まで進んでいたため main セッションが本 PR
 # 用に一意採番した 0.52.0 を採用する。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.52.2 から 0.52.3）。
-version = "0.52.3"
+version = "0.52.5"
 edition = "2021"
 description = "fandhe-frontend-wireframe-ui: blocks.pm 参照のローファイ・モノクロワイヤーフレーム UI コンポーネント層（イシュー #2599/#2600/#2603）。SSR 専用・非インタラクティブ。外部依存は fandhe-frontend-core（path）のみ。"
 license = "MIT OR Apache-2.0"
@@ -209,6 +209,6 @@ categories = ["web-programming", "gui"]
 # docs/design/wireframe-ui-architecture.md §1）。
 # 新規クレートを追加する場合は事前にユーザー承認を得ること。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.4.6" }
+fandhe-frontend-core = { path = "../core", version = "0.5.0" }
 
 [dev-dependencies]

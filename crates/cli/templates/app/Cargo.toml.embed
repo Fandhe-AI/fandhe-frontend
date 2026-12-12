@@ -23,10 +23,10 @@ publish = false
 # イシュー #1388: fandhe-frontend-core 0.4.2 → 0.4.3 / fandhe-frontend-app
 # 0.2.5 → 0.2.6 へのバンプ連鎖（依存元 core の panic 整形機構縮減、内部実装
 # のみ・公開 API 不変）に追随する。
-# イシュー #3976: core 0.4.6（SeoHead の image_size 追加）・app 0.2.12 へバージョン指定を追随する。
+# イシュー #3976: core 0.4.7・app 0.2.13 へバージョン指定を追随する。
 [dependencies]
-fandhe-frontend-core = "0.4.6"
-fandhe-frontend-app = "0.2.12"
+fandhe-frontend-core = "0.5.0"
+fandhe-frontend-app = "0.3.0"
 
 [dev-dependencies]
 
