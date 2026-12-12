@@ -6,7 +6,7 @@
 //!   PoC-3（`docs/spec/03-poc/rendering-web-standards/`）の実測を元にした独自のペイロード定数を持つ
 //!
 //! `fandhe-frontend-core::render()` は SSR・SSG・CSR のいずれからも共通で呼ばれる
-//! （`core/src/lib.rs` 冒頭の不変条件）。SSR は `render()` の戻り値を HTTP レスポンスボディ相当、
+//! （`HtmlWriter` は `core/src/writer.rs`、冒頭の不変条件は `core/src/lib.rs`）。SSR は `render()` の戻り値を HTTP レスポンスボディ相当、
 //! SSG は同じ出力を実ファイルへ書き出して読み戻した内容として検証する。CSR は、部分ノードの
 //! 断片レンダリングを `innerHTML` へ設定し状態更新のたびに再レンダリングする文脈を、
 //! `render()` の出力が常にエスケープ済みという契約のレベルでネイティブに検証する
@@ -480,7 +480,7 @@ fn ssr_response_body_escapes_attribute_payloads() {
         // 陰性チェック（原文が属性値としてそのまま出現しない）だけでは、
         // `render()` が属性自体を丸ごと欠落させる・誤った形でエスケープする
         // といった回帰を素通りさせてしまう（vacuous pass）。属性シリアライズ
-        // （`core/src/lib.rs` の `render_into`: ` {属性名}="{escape_html(値)}"`）が
+        // （`core/src/writer.rs` の `HtmlWriter`: ` {属性名}="{escape_html(値)}"`）が
         // 期待どおりの完全エスケープ済み文字列を生成していることを陽性側でも固定する。
         let expected_attr = format!("=\"{}\"", escape_html(payload));
         assert!(
@@ -818,7 +818,7 @@ mod keyed_list_xss {
 /// （イシュー #373）。`escape_html` は属性値コンテキストからの breakout
 /// （`"` 等）を防ぐが、脱出を伴わない `javascript:` 等の URL スキーム
 /// 経由の XSS は別の防御（`fandhe_frontend_core::is_safe_url` の許可リスト判定・
-/// `render_into` での属性スキップ）が必要になる。本モジュールは
+/// `HtmlWriter` での属性スキップ）が必要になる。本モジュールは
 /// SSR（`render()` 戻り値）・SSG（ファイル書き出し読み戻し）・CSR
 /// （部分ノードの断片レンダリング）の 3 経路すべてで、危険スキームの
 /// URL 属性値・`on*` 属性が出力に一切現れないこと、および安全な URL
@@ -975,5 +975,65 @@ mod url_scheme_xss {
             );
             assert!(html.contains("class=\"safe\""));
         }
+    }
+}
+
+/// `HtmlWriter` 経路の XSS 回帰（`render()` と出力が一致し、生ペイロードが出ないこと）。
+mod html_writer {
+    use super::{assert_text_payload_neutralized, XSS_PAYLOADS};
+    use fandhe_frontend_core::{el, raw_html, render, text, HtmlWriter};
+
+    #[test]
+    fn text_payloads_are_neutralized_and_match_render() {
+        for payload in XSS_PAYLOADS {
+            let mut w = HtmlWriter::new();
+            w.text(payload);
+            let html = w.finish();
+            assert_eq!(html, render(&text(*payload)));
+
+            let mut w = HtmlWriter::new();
+            w.element("div", &[], |w| w.element("p", &[], |w| w.text(payload)));
+            let html = w.finish();
+            assert_text_payload_neutralized(&html, payload);
+            assert_eq!(
+                html,
+                render(&el(
+                    "div",
+                    vec![],
+                    vec![el("p", vec![], vec![text(*payload)])]
+                ))
+            );
+
+            let mut w = HtmlWriter::new();
+            w.node(&text(*payload));
+            assert_eq!(w.finish(), render(&text(*payload)));
+        }
+    }
+
+    #[test]
+    fn attribute_payloads_match_render() {
+        for payload in XSS_PAYLOADS {
+            for name in ["class", "title", "href", "srcset"] {
+                let mut w = HtmlWriter::new();
+                w.element("a", &[(name, payload)], |_| {});
+                assert_eq!(w.finish(), render(&el("a", vec![(name, *payload)], vec![])));
+            }
+        }
+    }
+
+    #[test]
+    fn raw_output_only_via_raw_html_node() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "ESCAPE-REVIEWED: HtmlWriter の唯一の生出力経路を検証するテスト。固定の信頼済み文字列のみ"
+        )]
+        let raw = raw_html("<b>x</b>");
+        let mut w = HtmlWriter::new();
+        w.node(&raw);
+        assert_eq!(w.finish(), "<b>x</b>");
+
+        let mut w = HtmlWriter::new();
+        w.text("<b>x</b>");
+        assert_eq!(w.finish(), "&lt;b&gt;x&lt;/b&gt;");
     }
 }
