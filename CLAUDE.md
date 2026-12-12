@@ -25,7 +25,7 @@ fandhe-frontend/
 │   ├── PROTOCOL.md           # 比較対象リスト・ワークロード定義・実行手順・公平性注記の正
 │   ├── ssr/                  # SSR render-to-string 比較（xtask bench-ssr と同一ワークロード。fandhe は xtask、他 7 種は run_ssr.mjs）
 │   ├── ssr-rust/             # Rust 製 SSR 比較（leptos / dioxus〔#4189〕・sailfish / maud / askama / hypertext〔#4188〕の 6 メンバー + 共通 `common/`、隔離 workspace・`--locked`・root の依存グラフへ入れない。入口は `cargo run --release --locked --manifest-path bench/ssr-rust/Cargo.toml -p bench-ssr-<name>`）
-│   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存）
+│   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存。csr/fandhe-thin/ は wasm-thin の payload 専用参考構成、#4231）
 │   ├── payload/              # 配布物 gzip サイズ計測（measure.mjs）
 │   └── jfb/                  # js-framework-benchmark（JFB）keyed 移植（fandhe/ 実装・setup.sh・run.sh・aggregate.mjs。JFB 本体は固定コミットで `_/` へ取得、手順は PROTOCOL §9）
 ├── docs/

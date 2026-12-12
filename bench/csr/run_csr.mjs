@@ -22,7 +22,7 @@
 import { chromium } from "playwright-core";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ALL_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
+import { ALL_FRAMEWORKS, PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
 import {
   assertNoAllocCounter,
   callBench,
@@ -176,7 +176,7 @@ async function main() {
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。配信 root のパス構築・
   // ブラウザ起動より前に不正値を拒否することがパストラバーサル遮断の
   // 主防御になる。
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS);
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), PAYLOAD_FRAMEWORKS);
   if (parsed.error) {
     console.error(`[run] ${parsed.error}`);
     process.exitCode = 1;

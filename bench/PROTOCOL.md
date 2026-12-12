@@ -180,6 +180,13 @@ wasm-bindgen glue JS（`fandhe_bench.js`）と `bootstrap.js` は
 --format=esm`）してから配置する（JS 系の esbuild minify:true と同一条件）。
 既定実行の fail-closed 契約は §2.2 末尾を参照。
 
+**payload 専用の参考構成（`csr/fandhe-thin/`、#4231）**: wasm-thin 構成（文字列 in・文字列 out、
+DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時間の比較対象ではない。
+`CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
+入れない。`run_csr.mjs`（検証のみ）と `payload/measure.mjs` は `--framework fandhe-thin` の
+明示指定のときだけ受理する。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
+結果は `docs/reports/perf-baseline-2026-12.md` §3.7.1。
+
 **fandhe の wasm-opt 契約（fail-closed）**: fandhe の .wasm は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
 production 相当ビルドを正とする。他フレームワークの minify 済み bundle と
@@ -334,6 +341,9 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   を実行して lock を再生成し同じ PR に含める。版ずれは CI の `dep-version-check`
   ジョブ（`tools/ci/check-bench-locks.sh`。ハーネスの計測は走らせず lock の整合のみ見る）
   が検知する
+- `csr/fandhe-thin/Cargo.lock` も同じ運用で、
+  `cargo metadata --manifest-path bench/csr/fandhe-thin/Cargo.toml --format-version 1`
+  で再生成する（wasm-bindgen は `csr/fandhe/Cargo.lock` と揃える）
 - `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
   （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
   記録される。core の版を上げる PR では

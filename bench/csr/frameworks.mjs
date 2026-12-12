@@ -7,6 +7,14 @@
 // fail-open を招くため、正本をここへ一元化する。
 export const ALL_FRAMEWORKS = ["vanilla", "react", "preact", "vue", "svelte", "lit", "fandhe"];
 
+// payload 専用の参考構成。CSR 時間の比較対象ではなく、既定の全件実行（ALL_FRAMEWORKS）には入れない。
+// `--framework <name>` の明示指定のときだけ run_csr.mjs（検証）・payload/measure.mjs（計測）が受理する。
+// fandhe-thin: wasm-thin 構成（#4231、bench/PROTOCOL.md §2.3）。
+export const CSR_PAYLOAD_ONLY_FRAMEWORKS = ["fandhe-thin"];
+
+// `--framework` に指定できる全名前（既定実行の対象 + payload 専用）。
+export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEWORKS];
+
 // bench 各スクリプト（csr/build.mjs / csr/run_csr.mjs / payload/measure.mjs /
 // ssr/run_ssr.mjs）共通の CLI 引数パーサ。契約（bench/PROTOCOL.md §3）:
 //

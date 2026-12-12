@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 // 比較対象一覧は run_csr.mjs と共有する正本（bench/csr/frameworks.mjs）を
 // import して使う。dist に現存するディレクトリを動的列挙する方式は、
 // 7 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
-import { ALL_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
+import { ALL_FRAMEWORKS, PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DIST = join(ROOT, "..", "csr", "dist");
@@ -55,29 +55,31 @@ function collectTargetFiles(dir) {
   return results;
 }
 
-// fandhe の dist/fandhe/meta.json から wasm-opt 適用状態を読む。
-// bench/csr/fandhe/build.sh が書く契約フィールド "wasm_opt"（適用時は
-// バージョン文字列、BENCH_SKIP_WASM_OPT=1 ビルド時は "skipped"）を
-// 検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
-// エラー文字列を返す（wasm-opt の有無で fandhe の payload 計測条件が
-// 変わることをサイレントに見過ごさないため。bench/PROTOCOL.md §2.3）。
-function readFandheWasmOptState(dir) {
+// wasm を配る構成（fandhe / fandhe-thin）の dist/<name>/meta.json から wasm-opt 適用状態を読む。
+// 各 build.sh が書く契約フィールド "wasm_opt"（適用時はバージョン文字列、BENCH_SKIP_WASM_OPT=1
+// ビルド時は "skipped"）を検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
+// エラー文字列を返す（wasm-opt の有無で payload の計測条件が変わることをサイレントに
+// 見過ごさないため。bench/PROTOCOL.md §2.3）。
+const WASM_FRAMEWORKS = ["fandhe", "fandhe-thin"];
+
+function readWasmOptState(name, dir) {
   const metaPath = join(dir, "meta.json");
+  const script = `bench/csr/${name}/build.sh`;
   if (!existsSync(metaPath)) {
-    return { error: `fandhe meta.json not found: ${metaPath} — rebuild with bench/csr/fandhe/build.sh (it records the wasm-opt state required by bench/PROTOCOL.md §2.3)` };
+    return { error: `${name} meta.json not found: ${metaPath} — rebuild with ${script} (it records the wasm-opt state required by bench/PROTOCOL.md §2.3)` };
   }
   let meta;
   try {
     meta = JSON.parse(readFileSync(metaPath, "utf8"));
   } catch {
-    return { error: `fandhe meta.json is not valid JSON: ${metaPath} — rebuild with bench/csr/fandhe/build.sh` };
+    return { error: `${name} meta.json is not valid JSON: ${metaPath} — rebuild with ${script}` };
   }
   if (typeof meta.wasm_opt !== "string" || meta.wasm_opt === "") {
-    return { error: `fandhe meta.json lacks the "wasm_opt" field: ${metaPath} — the artifact predates the wasm-opt contract (bench/PROTOCOL.md §2.3); rebuild with bench/csr/fandhe/build.sh` };
+    return { error: `${name} meta.json lacks the "wasm_opt" field: ${metaPath} — the artifact predates the wasm-opt contract (bench/PROTOCOL.md §2.3); rebuild with ${script}` };
   }
   // 割り当てカウンタ入りビルド（bench/PROTOCOL.md §10）は payload 計測へ混ぜない。
   if (meta.alloc_counter !== undefined) {
-    return { error: `fandhe meta.json marks an alloc-counter build: ${metaPath} — payload must be measured on the plain build (bench/csr/fandhe/build.sh without BENCH_ALLOC_COUNTER)` };
+    return { error: `${name} meta.json marks an alloc-counter build: ${metaPath} — payload must be measured on the plain build (${script} without BENCH_ALLOC_COUNTER)` };
   }
   return { wasmOpt: meta.wasm_opt };
 }
@@ -110,7 +112,7 @@ function main() {
   // 引数検証は共通パーサへ委譲する（値必須・ALL_FRAMEWORKS との完全一致・
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。パス構築より前に不正値を
   // 拒否することがパストラバーサル遮断の主防御になる。
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS);
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), PAYLOAD_FRAMEWORKS);
   if (parsed.error) {
     console.error(`[payload] ${parsed.error}`);
     process.exitCode = 1;
@@ -131,7 +133,7 @@ function main() {
   // stderr へ警告のみ出す（測定結果には含めない）。
   const knownDirNames = new Set(readdirSync(DIST, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name));
   for (const dirName of knownDirNames) {
-    if (!ALL_FRAMEWORKS.includes(dirName)) {
+    if (!PAYLOAD_FRAMEWORKS.includes(dirName)) {
       console.error(`[payload] warning: ignoring unlisted directory under dist: ${dirName}`);
     }
   }
@@ -174,24 +176,22 @@ function main() {
     return;
   }
 
-  // fandhe を計測対象に含む実行（既定・--framework fandhe のいずれも）では
-  // meta.json の wasm-opt 状態検証を出力前に fail-closed で通す。
+  // wasm 構成を計測対象に含む実行では meta.json の wasm-opt 状態検証を出力前に fail-closed で通す。
   // "skipped"（BENCH_SKIP_WASM_OPT=1 ビルド）の場合は計測自体は続行するが、
   // 未最適化条件での計測であることを結果 JSON の wasm_opt フィールドと
-  // stderr 警告の双方で明示する（他フレームワークの production 相当
-  // ビルドとの直接比較には使えないため）。
-  let fandheWasmOpt = null;
-  if (measured.includes("fandhe")) {
-    const state = readFandheWasmOptState(frameworkDistDir("fandhe"));
+  // stderr 警告の双方で明示する（production 相当ビルドとの直接比較には使えないため）。
+  const wasmOptByName = new Map();
+  for (const name of measured.filter((n) => WASM_FRAMEWORKS.includes(n))) {
+    const state = readWasmOptState(name, frameworkDistDir(name));
     if (state.error) {
       console.error(`[payload] ${state.error}`);
       process.exitCode = 1;
       return;
     }
-    fandheWasmOpt = state.wasmOpt;
-    if (fandheWasmOpt === "skipped") {
+    wasmOptByName.set(name, state.wasmOpt);
+    if (state.wasmOpt === "skipped") {
       console.error(
-        "[payload] warning: fandhe was built with BENCH_SKIP_WASM_OPT=1 (wasm-opt skipped). " +
+        `[payload] warning: ${name} was built with BENCH_SKIP_WASM_OPT=1 (wasm-opt skipped). ` +
           "Its payload is NOT production-equivalent and must not be compared against the optimized builds (bench/PROTOCOL.md §2.3).",
       );
     }
@@ -200,7 +200,7 @@ function main() {
   for (const name of measured.sort()) {
     const dir = frameworkDistDir(name);
     const result = measureFramework(name, dir);
-    if (name === "fandhe" && fandheWasmOpt === "skipped") {
+    if (wasmOptByName.get(name) === "skipped") {
       result.wasm_opt = "skipped";
     }
     console.log(JSON.stringify(result));
