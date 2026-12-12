@@ -274,9 +274,13 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// `title` は [`fandhe_frontend_core::el`] の `<title>` 子ノードとして [`text`] 経由で
 /// 渡すため既定エスケープされる（PoC-3 の手動 `escape_html` 呼び出しより
 /// 安全な構造。`text()` を経由しない独自のエスケープ処理を持たない）。
-/// 実装は [`Document`] への委譲（`ViewTransitions::InlineStyle` + `/static/style.css` +
-/// `/static/hydrate.js`）で、出力は委譲前と 1 バイトも変わらない（`tests/page_shell_golden.rs`
-/// が固定）。`<!DOCTYPE html>` の前置は [`Document::render`] 内の固定リテラルのみで、
+/// 実装は [`Document`] への委譲（`ViewTransitions::InlineStyle` + `/static/style.css`）。
+/// `/static/hydrate.js` は本文にハイドレーション対象があるときだけ出す。対象は
+/// `data-*` 属性（ルート印 `data-fandhe-frontend` とテスト識別子 `data-testid` を除く。名前の ASCII 大文字小文字は区別しない）と
+/// [`fandhe_frontend_core::raw_html`] ノード（中身を解析せず対象ありとみなす）。`id` 単独は対象にしない。判定は本文の木だけに依存し、
+/// モードには依存しない。対象のあるページの出力は `tests/page_shell_golden.rs` がバイト単位で固定する。
+/// `data-scope`/`data-part` 等の配線は本関数の script では起動しないため、必要なら [`Document`] に script を明示する。
+/// `<!DOCTYPE html>` の前置は [`Document::render`] 内の固定リテラルのみで、
 /// 新たなエスケープ迂回経路ではない。inline `<style>` を伴うため `style-src 'self'` 等の
 /// 厳格な CSP の下では [`Document`] を直接使うこと。
 ///
@@ -287,11 +291,44 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 出力するため、既定エスケープ経路を迂回しない。フレームワーク固有の
 /// JS ラッパーを必要としない（PoC-3 の検証結果）。
 pub fn page_shell(title: &str, body: Node) -> String {
-    Document::new(title, body)
+    let hydrate = has_hydration_targets(&body);
+    let doc = Document::new(title, body)
         .view_transitions(ViewTransitions::InlineStyle)
-        .stylesheet("/static/style.css")
-        .script_module("/static/hydrate.js")
-        .render()
+        .stylesheet("/static/style.css");
+    if hydrate {
+        doc.script_module("/static/hydrate.js").render()
+    } else {
+        doc.render()
+    }
+}
+
+/// ハイドレーション配線ではない `data-*` 属性名（小文字）。ルート印・テスト識別子のみ。
+const INERT_DATA_ATTRS: &[&str] = &["data-testid", "data-fandhe-frontend"];
+
+/// 属性名がハイドレーション対象を示すか。見落とし（偽陰性）は配線の黙った無効化になるため、
+/// 許可リストではなく「`data-*` のうち不活性と明示したもの以外はすべて対象」とする安全側の判定にする。
+/// 大文字小文字は無視する。`id` は全ページに現れるため単独では対象とみなさない
+/// （`id` を契約点にする部品は `data-hydrate` 等の `data-*` を併記する）。
+fn is_hydration_attr(name: &str) -> bool {
+    name.get(..5)
+        .is_some_and(|h| h.eq_ignore_ascii_case("data-"))
+        && !INERT_DATA_ATTRS
+            .iter()
+            .any(|i| name.eq_ignore_ascii_case(i))
+}
+
+/// 本文にハイドレーション対象（または中身を解析できない `RawHtml`）があるか。読み取り専用。
+fn has_hydration_targets(node: &Node) -> bool {
+    match node {
+        Node::Element {
+            attrs, children, ..
+        } => {
+            attrs.iter().any(|(k, _)| is_hydration_attr(k))
+                || children.iter().any(has_hydration_targets)
+        }
+        Node::Text(_) => false,
+        Node::RawHtml(_) => true,
+    }
 }
 
 #[cfg(test)]
@@ -446,5 +483,80 @@ mod tests {
         );
         assert!(!detail_html.contains("<script>alert"));
         assert!(detail_html.contains("&lt;script&gt;alert"));
+    }
+
+    fn shell_has_script(body: Node) -> bool {
+        let html = page_shell("T", body);
+        assert_eq!(
+            html.contains("<script"),
+            html.contains("/static/hydrate.js")
+        );
+        assert!(!html.contains("modulepreload") && !html.contains(".wasm"));
+        html.contains("<script")
+    }
+
+    #[test]
+    fn page_shell_omits_script_without_hydration_targets() {
+        for body in [
+            text("plain"),
+            div(vec![], vec![]),
+            div(
+                vec![("data-testid", "x"), ("id", "a"), ("class", "b")],
+                vec![],
+            ),
+            div(
+                vec![("data-fandhe-frontend", "root")],
+                vec![p(vec![], vec![])],
+            ),
+            detail_page(None),
+        ] {
+            assert!(!shell_has_script(body));
+        }
+    }
+
+    #[test]
+    fn page_shell_keeps_script_with_hydration_targets() {
+        let attrs = [
+            "data-hydrate",
+            "data-hydrate-x",
+            "data-nav",
+            "data-action",
+            "data-bind-text",
+            "data-bind-attr",
+            "data-bind-class",
+            "data-bind-list",
+            "DATA-NAV",
+            // wasm-client / wasm-full が実際に読む配線属性。未掲載で script が黙って消える退行を防ぐ。
+            "data-scope",
+            "data-part",
+            "data-keydown-prevent-default",
+            "data-keydown-ignore-repeat",
+            "data-action-keydown",
+            "data-action-input",
+            "data-action-change",
+            "data-overlay-trigger",
+            "data-sidebar-trigger",
+            "data-command-item",
+            "data-fandhe-count-up",
+            "data-hydr",
+            fandhe_frontend_core::BIND_TEXT_ATTR,
+            fandhe_frontend_core::BIND_ATTR_ATTR,
+            fandhe_frontend_core::BIND_CLASS_ATTR,
+        ];
+        for a in attrs {
+            let b = div(vec![], vec![div(vec![(a, "v")], vec![])]);
+            let expected = Document::new("T", b.clone())
+                .view_transitions(ViewTransitions::InlineStyle)
+                .stylesheet("/static/style.css")
+                .script_module("/static/hydrate.js")
+                .render();
+            assert_eq!(page_shell("T", b), expected, "{a}");
+        }
+        assert!(shell_has_script(div(
+            vec![],
+            vec![Node::RawHtml("<b>x</b>".to_string())]
+        )));
+        assert!(shell_has_script(list_page(&demo_items())));
+        assert!(shell_has_script(detail_page(Some(&demo_items()[0]))));
     }
 }

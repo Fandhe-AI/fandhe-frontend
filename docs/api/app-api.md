@@ -96,7 +96,7 @@ PoC-3 実績シグネチャをそのまま標準 API として凍結する。TAS
 |---|------|------|
 | 1 | コンポーネントは「`Node` を返す通常の Rust 関数」として記述する | `docs/api/component-api.md` 第 2 節の標準規約を継承。マクロ・トレイト・特別な戻り値型は導入しない |
 | 2 | `page_shell` は静的テンプレート文字列 + `format!` による補間を許容する例外とする。許容条件は「補間値が `fandhe_frontend_core::escape_html(title)` と `fandhe_frontend_core::render(body)`（既定エスケープ済み出力）のみであること」とする | PoC-3 実装を踏襲しつつ、`format!("<div>{}</div>", user_input)` 型の直接組み立て禁止（`.claude/rules/coding-rust.md`）との関係を「未エスケープのユーザー入力を補間しない固定文書骨格」として整理する。この不変条件は rustdoc とテストで固定することを TASK-6.1b の要件とする |
-| 3 | 静的アセットパス（`/static/style.css`・`/static/hydrate.js`）と `<meta name="view-transition">` の既定同梱を v1 では固定値として凍結する | PoC-3 の実装をそのまま踏襲。パラメータ化は TASK-7.1/8.1 の設計余地として記録する。**追記（TASK-8.1・#59）**: `<meta name="view-transition">` は View Transitions Level 2 の標準化過程で廃止されたため、実装は `@view-transition { navigation: auto; }`（CSS at-rule）へ置換済み。採用経緯・標準テンプレートへの既定同梱の詳細は `docs/guides/view-transitions.md` を参照 |
+| 3 | 静的アセットパス（`/static/style.css`・`/static/hydrate.js`）と `<meta name="view-transition">` の既定同梱を v1 では固定値として凍結する | PoC-3 の実装をそのまま踏襲。パラメータ化は TASK-7.1/8.1 の設計余地として記録する。**追記（TASK-8.1・#59）**: `<meta name="view-transition">` は View Transitions Level 2 の標準化過程で廃止されたため、実装は `@view-transition { navigation: auto; }`（CSS at-rule）へ置換済み。採用経緯・標準テンプレートへの既定同梱の詳細は `docs/guides/view-transitions.md` を参照。**追記（#4232）**: `/static/hydrate.js` は本文にハイドレーション対象があるときだけ出す。対象は `data-*` 属性（ルート印 `data-fandhe-frontend` とテスト識別子 `data-testid` を除く。名前の ASCII 大文字小文字は区別しない。配線属性の未掲載で script が黙って消えないよう許可リストを持たない）と `raw_html` ノード。`id` 単独は対象にしないため、`id` を契約点にする部品（`LIKE_BUTTON_ID` 等）は `data-hydrate` 等の `data-*` を併記する。対象の無いページ（404・500 の固定本文など）は script を出さず、対象のあるページの出力は従来とバイト一致。`data-scope`/`data-part` 等の配線は本 script では起動しないため、必要なら `Document` に script を明示する |
 | 4 | デモデータ（`items()`）を製品クレートに残し、`data` モジュールに隔離する | XSS 回帰テスト（REQ-1）・SSR/SSG 完全一致テスト（TASK-6.4）・三モード統合テスト（TASK-6.1d）の共通フィクスチャであるため v1 では公開のまま維持し、将来の feature 分離余地を記録する |
 | 5 | `crates/server/src/main.rs`（SSR）・`crates/server/src/bin/ssg.rs`（SSG）・`wasm-client`（CSR、TASK-6.2）は本クレートの同一関数を**分岐なく**呼び出す | REQ-6/REQ-7 受け入れ基準。SSG 出力 = SSR 出力の文字列完全一致（`ssg_output_equals_ssr_output_for_list_and_detail`）を TASK-6.1d・TASK-6.4 の回帰テスト対象として明記する |
 
@@ -141,7 +141,7 @@ PoC-3 実績シグネチャをそのまま標準 API として凍結する。TAS
 | SSR/SSG の出力文字列が完全一致すること | `page_shell` / `list_page` / `detail_page` を SSR・SSG エントリが分岐なく共有（第 4 節・判断 5） | TASK-6.1c（#44）・TASK-6.1d（#45）・TASK-6.4 |
 | CSR が同一コンポーネント関数を呼び出すこと | `list_page` / `detail_page` / `layout` は `wasm-client` からも同一シグネチャで呼び出し可能（第 3 節の凍結表） | TASK-6.2 |
 | 最小ハイドレーションが機能すること | `LIKE_BUTTON_ID` を契約点として凍結（第 3 節） | TASK-6.2 |
-| 実ブラウザでの実証 | `page_shell` が同梱する `/static/hydrate.js` 経由のハイドレーション（第 4 節・判断 3） | TASK-6.2・TASK-6.1d |
+| 実ブラウザでの実証 | `page_shell` がハイドレーション対象のあるページで同梱する `/static/hydrate.js` 経由のハイドレーション（第 4 節・判断 3） | TASK-6.2・TASK-6.1d |
 
 ## 8. `docs/api/component-api.md` との整合確認
 
