@@ -13,6 +13,26 @@ fandhe-frontend の配布形態は主に 2 通りです。
 静的配置（SSG）と SSR（Vercel Container Images 経由）の 2 通りの方式が
 あります。
 
+## Speculation Rules（dist-server、オプトイン）
+
+`fandhe-frontend-dist-server` 0.8.0 以降は、環境変数 `FANDHE_FRONTEND_SPECULATION_RULES` で投機的読み込みを有効にできます。
+
+| 値 | 動作 |
+|----|------|
+| 未設定・空文字・`off`（既定） | 何も出さない。本文・ヘッダは従来と同一 |
+| `prefetch` | 次の遷移先を先読みする（まずこちらを推奨） |
+| `prerender` | 次の遷移先を先に描画する |
+
+- 有効時は 200 の HTML ページに `Speculation-Rules: "/speculation-rules.json"` が付き、ルール JSON は同じオリジンの
+  `/speculation-rules.json`（`application/speculationrules+json`）で配られます。`curl -I http://127.0.0.1:3100/` で確認できます
+- ルールは `moderate`（ホバーかポインタ押下で発火）で、`/static/*`・`/__bench/*`・`rel=nofollow` のリンクを除きます
+- それ以外の値は起動に失敗します（黙って無効にはしません）
+- 投機リクエストは GET です。状態を変える GET を持つアプリでは有効にしないでください（dist-server 自体は GET / HEAD だけで副作用はありません）
+- `prerender` 中は、グルー JS の `hydrate` を `document.prerendering` が false になる（`prerenderingchange`）まで遅らせてください。
+  参照実装は `static/wasm-full-init.js` です。`data-nav` を `start_router` で横取りするページでは prerender した文書は使われません
+- 命中率が低く転送量だけが増えるときは `prefetch` へ戻します。ページは常に `Cache-Control: no-cache` で、bfcache を阻害しません
+- 計測結果は `docs/reports/perf-baseline-2026-12.md` §6.13 を参照してください。docs-site（GitHub Pages）は HTTP ヘッダを付けられないため対象外です
+
 ## Vercel
 
 ### 方式の選び方

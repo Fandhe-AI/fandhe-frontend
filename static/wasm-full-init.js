@@ -11,6 +11,9 @@
  * `/static/wasm/fandhe_frontend_wasm_full.js` に固定し、外部 CDN を参照しない
  * （`.claude/rules/security.md` サプライチェーン対策）。
  *
+ * prerender 契約（Speculation Rules）: wasm の取得・コンパイルは prerender 中に進めてよいが、
+ * イベント配線を伴う `hydrate` は文書が有効化される（`prerenderingchange`）まで遅らせる。
+ *
  * セキュリティ不変条件: 本ファイルは `innerHTML` / `document.write` / HTML
  * 文字列組み立てを一切行わない。DOM 更新の XSS 安全性は Rust 側
  * （fandhe-frontend-core の既定エスケープ、REQ-1）に閉じたままとする契約を維持する。
@@ -23,4 +26,7 @@
  */
 import init, { hydrate } from "/static/wasm/fandhe_frontend_wasm_full.js";
 await init();
+if (document.prerendering) {
+  await new Promise((r) => document.addEventListener("prerenderingchange", r, { once: true }));
+}
 hydrate("app");

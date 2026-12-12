@@ -86,9 +86,21 @@ pub fn spawn_with_bind_addr(
     cwd: Option<&Path>,
     bind_addr: &str,
 ) -> (ChildGuard, String) {
+    spawn_with_bind_addr_and_env(binary, cwd, bind_addr, &[])
+}
+
+/// [`spawn_with_bind_addr`] に追加の環境変数を渡す版（`tests/speculation_rules.rs` 用）。
+#[allow(dead_code)]
+pub fn spawn_with_bind_addr_and_env(
+    binary: &Path,
+    cwd: Option<&Path>,
+    bind_addr: &str,
+    envs: &[(&str, &str)],
+) -> (ChildGuard, String) {
     let mut command = Command::new(binary);
     command
         .env("FANDHE_FRONTEND_BIND_ADDR", bind_addr)
+        .envs(envs.iter().copied())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     if let Some(dir) = cwd {

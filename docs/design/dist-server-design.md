@@ -395,6 +395,11 @@ PoC-4 は `axum::Router` で `/`・`/items/:id`・`/static/*path` を直接ル�
   `PORT` の値を一切検証しない（優先順位 1 が常に勝つ）。`PORT` が不正値
   （非数値・`0`・65535 超・非 UTF-8）の場合は起動を失敗させ、`PORT` の実際の
   値を含まない固定の英語メッセージを stderr へ出力する。
+- **Speculation Rules（イシュー #4210）**: 環境変数 `FANDHE_FRONTEND_SPECULATION_RULES`（`off` 既定・`prefetch`・`prerender`、
+  空文字は未設定扱い）で有効化するオプトイン機能。有効時は 200 の HTML ページにだけ `Speculation-Rules: "/speculation-rules.json"` を付け、
+  ルール JSON を `application/speculationrules+json` で配る（インライン `<script>` は使わず CSP と衝突しない）。ヘッダ値・JSON は
+  コンパイル時固定で、環境変数はモードの選択にだけ使う。不正値は値を含まない固定文言で起動失敗（fail-closed）。ページは常に `no-cache` で
+  bfcache を阻害しない（`unload` 系・`no-store` の文書は無い）。`off` では従来と本文・ヘッダがバイト一致する。
 - bind 失敗時は `panic!`/`unwrap()`/`expect()` を使わず、`main() -> Result<(), ..>`
   として `?` で伝播し、`Err` はプロセス終了コード非 0 で終える（`coding-rust.md`
   のライブラリコード規約はバイナリの `main` にも安全側で適用し、PoC-4 の
