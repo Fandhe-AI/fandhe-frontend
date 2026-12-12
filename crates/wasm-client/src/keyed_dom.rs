@@ -391,51 +391,24 @@ fn build_dom_node_with_namespace(
     }
 }
 
-/// `root`（`build_dom_node_with_namespace`/`clone_node_with_deep(true)` で
-/// 構築済みの行プロトタイプまたはその複製）から `template.text_paths()`
-/// が示す束縛点（アイテムルートからの子インデックス列、
-/// `fandhe_frontend_core::keyed::template::ItemTemplate` doc「クレート間
-/// 契約」参照）を `first_child`/`next_sibling` の走査で解決し、`values`
-/// （文書順のテキスト値列、`text_paths` と同数・同順の契約）を
-/// [`web_sys::CharacterData::set_data`] で書き込む（イシュー #1385、
-/// [`WebSysKeyedDom::create_items_from_template`] の実装本体）。
-///
-/// パス上の各位置が `web_sys::CharacterData`（`instanceof Text` 相当の
-/// `dyn_ref` 検証）へ解決できなかった場合は書き込みを一切行わず `false` を
-/// 返す（呼び出し元はこれを「テンプレートと実際の複製構造が食い違った」
-/// fail-safe シグナルとして扱い、区間全体を個別生成へフォールバックする。
-/// `root` はまだ `list_element` に未接続の detached ノードのため、途中まで
-/// 書き込んでも実 DOM への副作用は残らない）。`childNodes` の添字アクセス
-/// は使わず `first_child`/`next_sibling`（ブラウザが隣接ポインタで実装する
-/// O(1) 操作）のみで到達する（`KeyedListDom::child_at` doc と同じ計算量
-/// 契約の踏襲）。
-fn write_template_text_paths(
-    root: &web_sys::Node,
-    text_paths: &[Vec<usize>],
-    values: &[&str],
-) -> bool {
-    if text_paths.len() != values.len() {
-        // `text_values` は `template.text_paths()` と同数を返す契約
-        // （`fandhe_frontend_core::keyed::template::text_values` doc
-        // 参照）。ここへ到達するのは呼び出し元契約違反時のみだが、
-        // 添字アクセスの範囲外パニックを避けるため fail-safe に `false`
-        // を返す。
+/// 行プロトタイプの束縛点ハンドル列へ `values`（`text_paths` と同数・同順の
+/// 契約）を [`web_sys::CharacterData::set_data`] で書き込む（`innerHTML` は
+/// 使わない）。長さ不一致は書き込まず `false`（呼び出し元が個別生成へ
+/// フォールバックする。ノードは detached のため副作用は残らない）。
+fn write_handles(handles: &[web_sys::CharacterData], values: &[&str]) -> bool {
+    if handles.len() != values.len() {
+        // `text_values` は `template.text_paths()` と同数を返す契約。
+        // 範囲外パニックを避けるため fail-safe に `false` を返す。
         return false;
     }
-    for (path, value) in text_paths.iter().zip(values.iter()) {
-        let Some(target) = resolve_child_path(root, path) else {
-            return false;
-        };
-        let Some(char_data) = target.dyn_ref::<web_sys::CharacterData>() else {
-            return false;
-        };
-        char_data.set_data(value);
+    for (h, v) in handles.iter().zip(values.iter()) {
+        h.set_data(v);
     }
     true
 }
 
 /// `node` から `path`（子インデックス列）を `first_child`/`next_sibling`
-/// で辿って到達するノードを返す（[`write_template_text_paths`] 専用の
+/// で辿って到達するノードを返す（[`WebSysKeyedDom::create_items_from_template`] 専用の
 /// 走査ヘルパー）。`childNodes` の添字アクセス（ライブ collection の
 /// `item(index)`）は使わない（`KeyedListDom::child_at` doc と同じ計算量
 /// 契約の踏襲）。範囲外・未接続等で辿れない場合は `None`。
@@ -794,25 +767,23 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    ため、URL スキーム・イベントハンドラ・`srcset` の検証・除去は
     ///    不変条件のまま継承される）。プロトタイプ自身を `items[0]` の
     ///    成果物として使う（clone 1 回を節約）。
-    /// 2. `items[1..]` は `Node::clone_node_with_deep(true)`（DOM 標準の
-    ///    ノード複製、`innerHTML` は経由しない）1 回のみで複製し、ルート
-    ///    要素の [`KEY_ATTR`]（`data-key`）をそのアイテム自身のキーへ
-    ///    上書きしたうえで、`template.text_paths()`（core
-    ///    `fandhe_frontend_core::keyed::template`）が示す束縛点へ
-    ///    `fandhe_frontend_core::keyed::template::text_values` が返す
-    ///    テキスト値を [`web_sys::CharacterData::set_data`] で書き込む
-    ///    （`innerHTML`/`insertAdjacentHTML` は一切使わない、モジュール
-    ///    冒頭 doc 不変条件 1・2 の継承）。
+    /// 2. 束縛点（`template.text_paths()`）のハンドルをプロトタイプ上で
+    ///    1 回だけ解決する（`resolve_child_path` + `dyn_into::<CharacterData>`）。
+    /// 3. `items[1..]` は行ごとに、プロトタイプの束縛点へ
+    ///    `fandhe_frontend_core::keyed::template::text_values` の値を
+    ///    `set_data`、ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
+    ///    `set_attribute` で書いてから `Node::clone_node_with_deep(true)` で
+    ///    複製する。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
+    ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
+    ///    不変条件 1・2 の継承）。
     ///
     /// # fail-safe（全ノードが detached のまま破棄可能）
     ///
-    /// プロトタイプ構築失敗・複製失敗・束縛点パスが期待どおり `Text`
-    /// ノードへ解決できない（[`resolve_bind_path`] が `None`）のいずれか
-    /// が起きた時点で `None` を返す。ここまで構築した全ノードはいずれも
-    /// `list_element` へ未接続（detached）のままであり、実 DOM への副作用
-    /// はゼロ（呼び出し元 [`crate::keyed_apply::apply_ops_with_items`] は
-    /// `None` を受けて区間全体を [`Self::create_item`] による個別生成へ
-    /// フォールバックする）。
+    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・値/属性
+    /// の書き込み失敗・複製失敗のいずれかで `None` を返す。構築した全ノード
+    /// は `list_element` へ未接続のため実 DOM への副作用はなく、呼び出し元
+    /// [`crate::keyed_apply::apply_ops_with_items`] は区間全体を
+    /// [`Self::create_item`] による個別生成へフォールバックする。
     ///
     /// # 名前空間の継承
     ///
@@ -824,36 +795,46 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     fn create_items_from_template(
         &mut self,
         template: &fandhe_frontend_core::keyed::template::ItemTemplate,
-        items: &[(String, &Node)],
+        items: &[(&str, &Node)],
     ) -> Option<Vec<(String, web_sys::Node)>> {
         let (first_key, first_node) = items.first()?;
         let proto = build_dom_node_with_namespace(self.document, first_node, self.namespace)?;
+        // ルートは常に Element（`derive_item_template` が非 Element ルートを
+        // 事前に不成立とする契約、core `keyed::template` モジュール doc
+        // 「クレート間契約」参照）。
+        let proto_elem: Element = proto.clone().unchecked_into();
+        // 束縛点はプロトタイプ上で 1 度だけ解決し、行ごとの走査を省く。
+        // 1 つでも解決できなければ書き込み前に `None`（detached のため無害）。
+        let mut handles: Vec<web_sys::CharacterData> =
+            Vec::with_capacity(template.text_paths().len());
+        for path in template.text_paths() {
+            let target = resolve_child_path(&proto, path)?;
+            handles.push(target.dyn_into::<web_sys::CharacterData>().ok()?);
+        }
 
         let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
-        // イシュー #1388 の deny(clippy::indexing_slicing) に整合させるため、
-        // 先頭要素（プロトタイプ元）を除く残りはスライスではなくイテレータで
-        // 走査する（`items.first()?` 通過済みでも機械検証を優先する）。
         for (key, node) in items.iter().skip(1) {
+            let values = fandhe_frontend_core::keyed::template::text_values(node, template)?;
+            if !write_handles(&handles, &values) {
+                return None;
+            }
+            if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
+                return None;
+            }
             let Ok(cloned) = proto.clone_node_with_deep(true) else {
                 return None;
             };
-            // ルートは常に Element（`derive_item_template` が非 Element
-            // ルートを事前に不成立とする契約、core `keyed::template`
-            // モジュール doc「クレート間契約」参照）であり、
-            // `build_dom_node_with_namespace` が `Node::Element` から
-            // 構築した要素の複製へのダウンキャストは安全。
-            let elem: Element = cloned.clone().unchecked_into();
-            if elem.set_attribute(KEY_ATTR, key).is_err() {
-                return None;
-            }
-            let values = fandhe_frontend_core::keyed::template::text_values(node, template)?;
-            if !write_template_text_paths(&cloned, template.text_paths(), &values) {
-                return None;
-            }
-            built.push((key.clone(), cloned));
+            built.push(((*key).to_string(), cloned));
         }
 
-        built.insert(0, (first_key.clone(), proto));
+        // プロトタイプ自身を先頭行へ戻す。
+        let values = fandhe_frontend_core::keyed::template::text_values(first_node, template)?;
+        if !write_handles(&handles, &values)
+            || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
+        {
+            return None;
+        }
+        built.insert(0, ((*first_key).to_string(), proto));
         Some(built)
     }
 
