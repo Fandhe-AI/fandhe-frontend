@@ -64,7 +64,14 @@ pub fn render_component_html<C: Component>(component: &C) -> String {
 /// [`render_component_html`] 側に閉じている。
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn mount_initial<C: Component>(root: &web_sys::Element, component: &C) {
-    root.set_inner_html(&render_component_html(component));
+    mount_initial_view(root, &component.view());
+}
+
+/// 構築済みの `view` を [`fandhe_frontend_core::render`]（既定エスケープ）で
+/// 描画して `root` へ反映する（[`mount_initial`] と同じ契約）。
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn mount_initial_view(root: &web_sys::Element, view: &fandhe_frontend_core::Node) {
+    root.set_inner_html(&fandhe_frontend_core::render(view));
 }
 
 /// `element.set_attribute(name, value)` の薄いガード付きラッパー

@@ -1884,7 +1884,8 @@ where
     /// （`add_event_listener_with_callback`）が失敗した場合に `Err` を返す。
     pub fn mount(root_id: &str, component: C) -> Result<Self, wasm_bindgen::JsValue> {
         let root = Self::get_root(root_id)?;
-        dom::mount_initial(&root, &component);
+        let initial_view = component.view();
+        dom::mount_initial_view(&root, &initial_view);
 
         // イシュー #1324: マウント直後の内容を `keyed_list_cache` の初期
         // baseline として種付けする。マウント時点では `dirty_fields()` が
@@ -1905,16 +1906,9 @@ where
         // 扱いになり、マウント時点から既にキャッシュが実 DOM と乖離した
         // 状態で始まってしまう（`keyed_list_cache` doc・
         // `sanitize_keyed_list_node_for_achieved` doc 参照）。
-        let initial_view = component.view();
         let keyed_list_cache = std::rc::Rc::new(std::cell::RefCell::new(
-            fandhe_frontend_wasm_client::collect_keyed_list_nodes(&initial_view)
+            fandhe_frontend_wasm_client::take_keyed_list_nodes_for_cache(initial_view)
                 .into_iter()
-                .map(|(field, node)| {
-                    (
-                        field,
-                        fandhe_frontend_wasm_client::sanitize_keyed_list_node_for_achieved(&node),
-                    )
-                })
                 .collect::<std::collections::HashMap<_, _>>(),
         ));
 
@@ -2138,14 +2132,8 @@ where
         // （`render` doc 参照）。
         let initial_view = component.view();
         let keyed_list_cache = std::rc::Rc::new(std::cell::RefCell::new(
-            fandhe_frontend_wasm_client::collect_keyed_list_nodes(&initial_view)
+            fandhe_frontend_wasm_client::take_keyed_list_nodes_for_cache(initial_view)
                 .into_iter()
-                .map(|(field, node)| {
-                    (
-                        field,
-                        fandhe_frontend_wasm_client::sanitize_keyed_list_node_for_achieved(&node),
-                    )
-                })
                 .collect::<std::collections::HashMap<_, _>>(),
         ));
 
