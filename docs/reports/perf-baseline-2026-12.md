@@ -755,9 +755,8 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 
 #### 6.1.2 live 読み出しの省略とキー索引化（#4200）の見込みと計測状況
 
-- 見込み（計測値ではない）: ベンチの 1 行（`tr > td, td`）でラベルだけ変わる更新 1 回あたりの読み出しは、約 25 回から約 13 回に減る。
-  ネイティブのモックで読み出し回数（経路検証 4 + 同値テキストの子数・種別検証 2 + 変更テキスト 3 + sync_attrs 等の残り 4）を固定したテストがある（`diff_children_reads_only_along_changed_path`）。
-  `verify_final` の全行走査（update で約 2,000 回の読み出し）は残り、100 行の update の読み出しは約 4,508 回から約 3,300 回程度と見込む
+- 見込み: 同値 Text の検証は読み出しを省かないため、1 行あたりの読み出し削減は経路検証の整理に限られる。固定値はテスト（`diff_children_reads_only_along_changed_path`）を正とし、数値は計測まで推定しない。
+  `verify_final` の全行走査（update で約 2,000 回の読み出し）は残り、削減量は未計測
 - 計測: 作成環境に `bench/csr`・JFB の npm 依存と chromium が無く、境界呼び出し数・op 時間・順位の前後差は**未計測**（数値を推定しない）。
   手順は §7 と `bench/PROTOCOL.md` §9（5 ラン以上の中央値と p95）
 - 残課題（要判断）: `verify_final` の全行走査の削減は、#4199 で再評価事項とした MutationObserver 等の設計変更を要する。
