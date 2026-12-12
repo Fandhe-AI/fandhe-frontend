@@ -5,10 +5,12 @@
 //!
 //! # 不変条件（REQ-1・REQ-2）
 //!
-//! 1. `Node::Text` の内容と属性値は `render()` / [`render_with`] で必ずエスケープを経由する（`render()` は
-//!    [`escape_html`] / [`escape_html_into`] と同一の厳格な規則、[`render_with`] は [`EscapeProfile`] の規則）。
+//! 1. `Node::Text` の内容と属性値は `render()`・[`render_with`]・[`HtmlWriter`] で必ずエスケープを経由する
+//!    （`render()` と `HtmlWriter` は [`escape_html`] / [`escape_html_into`] と同一の厳格な規則、
+//!    [`render_with`] は [`EscapeProfile`] の規則）。
 //! 2. エスケープを迂回できる経路は `Node::RawHtml`（[`raw_html`]）のみ。新たな迂回経路を作らない。
 //!    既定は `EscapeProfile::Strict` で、`Minimal` は `render_with` への明示指定でのみ有効になる。
+//!    出力の書き込みは [`HtmlWriter`]（`writer.rs`）に閉じ、生の文字列を受ける公開メソッドと `fmt::Write` 実装を持たない。
 //! 3. HTML 文字列の直接組み立て（`format!("<div>{}</div>", user_input)` 等）を内部にも作らない。
 //! 4. 属性名は出力前にホワイトリスト検証し、不正な名前（空白・`=`・`"` 等）は panic せず出力からスキップする。
 //! 5. タグ名は `&'static str` に限定し、出力前に `is_valid_tag_name` でも検証する。不正なタグ名の要素は出力全体をスキップする。
@@ -36,14 +38,16 @@ pub mod keyed;
 mod seo;
 mod tags;
 mod url;
+mod writer;
 
 pub use bind::*;
+use escape::MinimalCtx;
 pub use escape::{escape_html, escape_html_into, EscapeProfile};
-use escape::{push_dq_attr_value, push_text, EscapeCtx, MinimalCtx, StrictCtx};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
+pub use writer::HtmlWriter;
 
 /// HTML ノード木。マクロ DSL に依存しない素の Rust 値として組み立てる。
 ///
@@ -52,7 +56,7 @@ pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, U
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Node {
     /// 要素ノード。タグ名は `&'static str` に固定し、動的文字列によるタグ名
-    /// 注入を型で防ぐ。属性値・子ノードは `render_into`（内部実装）で再帰的に処理する。
+    /// 注入を型で防ぐ。属性値・子ノードは `HtmlWriter`（内部実装）で再帰的に処理する。
     Element {
         /// タグ名。`&'static str` に固定し動的文字列を受け付けない（不変条件 5）。
         /// 出力前にホワイトリスト検証（`is_valid_tag_name`、内部実装）も通す多層防御。
@@ -61,7 +65,7 @@ pub enum Node {
         /// 属性名はホワイトリスト検証（`is_valid_attr_name`、内部実装）を通過したもの
         /// だけが書き出される（不変条件 4）。
         attrs: Vec<(String, String)>,
-        /// 子ノード列。`render_into` が出現順に再帰的に処理する。
+        /// 子ノード列。`HtmlWriter` が出現順に再帰的に処理する。
         children: Vec<Node>,
     },
     /// テキストノード。`render()` 時に必ず [`escape_html_into`] を経由する
@@ -75,7 +79,7 @@ pub enum Node {
 
 /// 要素ノードを組み立てる素の Rust 関数（マクロではない）。
 ///
-/// `attrs` は `(属性名, 属性値)` のペア列。属性値は `render_into`（内部実装）が
+/// `attrs` は `(属性名, 属性値)` のペア列。属性値は `HtmlWriter`（内部実装）が
 /// [`escape_html_into`] を経由して出力する。属性名は出力時にホワイトリスト検証を
 /// 通過したものだけが書き出される（不変条件 4）。
 ///
@@ -236,7 +240,7 @@ pub fn raw_html(s: impl Into<String>) -> Node {
 /// ような追加属性の割り込み）を別途遮断する必要がある。
 ///
 /// 英数字・`-`・`_`・`:` のみを許可するホワイトリスト方式とし、空文字列は
-/// 拒否する。判定に失敗した属性名は [`render_into`] が出力をスキップする
+/// 拒否する。判定に失敗した属性名は [`HtmlWriter`] が出力をスキップする
 /// （panic させない。ライブラリコードでの panic 回避規約に従う防御的実装）。
 fn is_valid_attr_name(name: &str) -> bool {
     !name.is_empty()
@@ -251,7 +255,7 @@ fn is_valid_attr_name(name: &str) -> bool {
 /// 値の**有効期間**を保証するのみで文字内容までは保証しない。
 /// `Box::leak` 等で動的に生成した文字列を `'static` に昇格させれば、
 /// 空白・`=`・`<`・`>`・`/` のようなタグ名スロットからの breakout に使える
-/// 文字を含む値が型検査をすり抜けて `render_into` に届き得る。属性名の
+/// 文字を含む値が型検査をすり抜けて `HtmlWriter` に届き得る。属性名の
 /// [`is_valid_attr_name`] と対になる防御として、タグ名にも出力前の
 /// ホワイトリスト検証を課す（型レベルの制約への多層防御であり、通常の
 /// リテラルタグ運用では常に true になる）。
@@ -359,9 +363,9 @@ pub fn render(node: &Node) -> String {
     // 実出力サイズと厳密には一致しない（`estimated_html_len` のヒント条件を
     // 参照）。見積もりが不足すれば `String` が通常どおり成長し、過大でも
     // `render()` の出力バイトは本変更の前後で不変（回帰テストで固定）。
-    let mut out = String::with_capacity(estimated_html_len(node));
-    render_into::<StrictCtx>(node, &mut out);
-    out
+    let mut w = HtmlWriter::with_capacity(estimated_html_len(node));
+    w.node(node);
+    w.finish()
 }
 
 /// [`EscapeProfile`] を指定してノード木を HTML 文字列へレンダリングする。
@@ -385,11 +389,7 @@ pub fn render(node: &Node) -> String {
 pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
     match profile {
         EscapeProfile::Strict => render(node),
-        EscapeProfile::Minimal => {
-            let mut out = String::with_capacity(estimated_html_len(node));
-            render_into::<MinimalCtx>(node, &mut out);
-            out
-        }
+        EscapeProfile::Minimal => writer::render_node::<MinimalCtx>(node, estimated_html_len(node)),
     }
 }
 
@@ -401,7 +401,7 @@ pub fn render_with(node: &Node, profile: EscapeProfile) -> String {
 /// 素の文字列長をそのまま加算する。
 ///
 /// **厳密な下限ではない**: テキストのエスケープ膨張分（`<`/`&`等）は
-/// 下回る一方、void 要素（`render_into` が children を出力しない、
+/// 下回る一方、void 要素（`HtmlWriter` が children を出力しない、
 /// イシュー #1139）・出力からスキップされる不正属性/危険 URL 属性
 /// （不変条件 4・8）・不正タグ名の要素（要素全体が出力から脱落）では
 /// 実出力サイズを上回ることがある。いずれの方向へ外れても
@@ -428,88 +428,6 @@ fn estimated_html_len(node: &Node) -> usize {
                 len = len.saturating_add(estimated_html_len(child));
             }
             len
-        }
-    }
-}
-
-/// [`render`] の内部実装。エスケープを経由しない `push_str` は
-/// `Node::RawHtml` の腕（唯一の非エスケープ出力点）と、フレームワーク制御下
-/// のタグ名・山括弧・属性名（ホワイトリスト検証済み）に限定する。
-/// `format!` によるトップレベル HTML 文字列組み立ては行わない
-/// （不変条件 3）。タグ・属性名の書き出しは `write!`（`fmt` 機構）ではなく
-/// `push_str`/`push` の直接呼び出しで行う（イシュー #1326、fmt 機構の
-/// オーバーヘッド回避）。エスケープ経由の出力（`escape_html_into`）・
-/// 検証順序・適用対象はこの置換の前後で一切変えない。
-fn render_into<P: EscapeCtx>(node: &Node, out: &mut String) {
-    match node {
-        Node::Text(s) => push_text::<P>(out, s),
-        // ここが唯一の非エスケープ出力点（raw_html オプトイン境界）。
-        Node::RawHtml(s) => out.push_str(s),
-        Node::Element {
-            tag,
-            attrs,
-            children,
-        } => {
-            let class = classify_tag(tag);
-            if class == TagClass::Invalid {
-                // 不正なタグ名は panic させず要素全体の出力をスキップする
-                // （タグ名スロット経由の breakout を防ぐ多層防御。ライブラリ
-                // コードでの panic 回避規約に従い、属性名検証と同様に
-                // 「不正なら出力しない」で安全側に倒す）。
-                return;
-            }
-            out.push('<');
-            out.push_str(tag);
-            for (k, v) in attrs {
-                if !is_valid_attr_name(k) {
-                    // 不正な属性名は panic させず出力からスキップする（不変条件 4）。
-                    continue;
-                }
-                if is_event_handler_attr(k) {
-                    // イベントハンドラ属性は値によらず出力しない（不変条件 9）。
-                    continue;
-                }
-                if is_url_attr(k) {
-                    // URL 属性は許可スキーム検証を通過した値のみ出力する
-                    // （不変条件 8）。検証は raw な属性値に対して行う
-                    // （エスケープ後の文字列は判定対象にしない。エスケープは
-                    // 別コンテキスト向けの変換であり、スキーム判定を歪める）。
-                    if !is_safe_url(v) {
-                        continue;
-                    }
-                } else if k.eq_ignore_ascii_case("srcset") {
-                    // srcset はカンマ区切りの URL 候補を持つ特殊構文。
-                    // is_safe_srcset（url.rs）が候補分割と検証を行う。
-                    // wasm-client の binding_dom.rs / keyed_dom.rs も同一
-                    // 関数を参照し、3 経路で判定ロジックを重複させない。
-                    if !is_safe_srcset(v) {
-                        continue;
-                    }
-                }
-                out.push(' ');
-                out.push_str(k);
-                push_dq_attr_value::<P>(out, v);
-            }
-            out.push('>');
-            if class == TagClass::Void {
-                // void 要素（HTML Standard 13.1.2 の 13 要素）は終了タグを
-                // 持たない。start tag のみで自己終端させ、children は出力しない
-                // （イシュー #1139）。`<br />` のような trailing slash は
-                // HTML パーサーが無視するノイズであり付与しない
-                // （`docs/design/void-element-serialization.md` 判断 1）。
-                // children を渡す呼び出しは不正な用法だが panic させず
-                // 「出力しない」で安全側に倒す（不正タグ名・不正属性名と
-                // 同型の fail-closed 方針、`docs/design/void-element-serialization.md`
-                // 判断 3。`Node::RawHtml` の child であっても同様にドロップし、
-                // 既定エスケープ迂回経路を新設しない）。
-                return;
-            }
-            for child in children {
-                render_into::<P>(child, out);
-            }
-            out.push_str("</");
-            out.push_str(tag);
-            out.push('>');
         }
     }
 }
@@ -709,7 +627,7 @@ mod tests {
     }
 
     /// 要素で包まない `Node::Text` 単体を直接 `render` に渡すケース。
-    /// `render`/`render_into` が `Node::Element` を経由しなくても
+    /// `render`/`HtmlWriter` が `Node::Element` を経由しなくても
     /// エスケープ経路を通ることを確認する。
     #[test]
     fn render_text_node_directly() {
@@ -724,7 +642,7 @@ mod tests {
     }
 
     /// 深いネスト（10 段）でもスタックオーバーフローや panic なく再帰的に
-    /// レンダリングできることを確認する（`render_into` の再帰呼び出しの
+    /// レンダリングできることを確認する（`HtmlWriter` の再帰呼び出しの
     /// 健全性を回帰的に担保する）。
     #[test]
     fn deeply_nested_tree_renders_without_panic() {
@@ -787,7 +705,7 @@ mod tests {
 
     /// `el_owned` へ渡した不正な属性名も `el` と同じホワイトリスト検証を
     /// 経由し、panic せず出力からスキップされることを確認する
-    /// （`is_valid_attr_name` は `Node::Element` 共通のため `render_into` 側で
+    /// （`is_valid_attr_name` は `Node::Element` 共通のため `HtmlWriter` 側で
     /// 経路を問わず適用される契約の回帰）。
     #[test]
     fn el_owned_invalid_attribute_name_is_skipped_without_panic() {

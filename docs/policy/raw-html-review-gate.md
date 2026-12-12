@@ -1,6 +1,7 @@
 # `raw_html()` レビューゲート運用ガイド（イシュー #157/#159/#299/#315）
 
 `fandhe_frontend_core::raw_html()` は REQ-1（既定エスケープ）の唯一の許容迂回経路である。
+`HtmlWriter`（`crates/core/src/writer.rs`）も同じ境界に従う。未エスケープの出力点は `Node::RawHtml` の腕 1 行だけで、`raw_html()` で作った `Node` を `HtmlWriter::node` に渡す場合に限り生の文字列が出る。`fmt::Write` 実装と生の文字列を受ける公開メソッドは持たない（`crates/core/tests/html_writer_boundary.rs` が固定する）。
 本ドキュメントは、その使用をレビュー済みとして宣言する手順と、`fw gate` /
 CI が構成する 3 層の検出体制を説明する。方式選定の背景・脅威モデルは
 `docs/design/raw-html-lint-design.md` を参照。CI `clippy` ジョブの `--all-targets`

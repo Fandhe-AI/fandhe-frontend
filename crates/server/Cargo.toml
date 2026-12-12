@@ -4,7 +4,8 @@ name = "fandhe-frontend-server"
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.2.11 から 0.2.12）。
 # イシュー #4205: generate_pages の並列化（公開 API 互換）に伴う patch バンプ（0.2.12 から 0.2.13）。
 # イシュー #4232: 依存先 fandhe-frontend-app 0.3.0 への追随に伴うマイナーバンプ（0.2.15 から 0.3.0）。
-version = "0.3.1"
+# イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.3.1 から 0.3.2）。
+version = "0.3.2"
 edition = "2021"
 description = "fandhe-frontend-server: パスマッチングルーティング（router.rs）+ SSR/SSG エントリ（ssr.rs/ssg.rs）。外部依存ゼロ。HTTP 配信は fandhe-frontend-dist-server へ委譲する。"
 license = "MIT OR Apache-2.0"

@@ -26,8 +26,9 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4198: `apply_keyed_list`/`apply_keyed_list_with_previous` が `Node` を所有で受け取る
 # 形へ変更（破壊的、0.7.0 から 0.8.0）。`take_keyed_list_node` を追加。
 # イシュー #4257: `take_keyed_list_nodes_for_cache` を追加（公開 API 追加のみ、0.8.0 から 0.8.1）。
-# イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.8.1 から 0.8.2）。
-version = "0.8.2"
+# イシュー #4258: 依存先 core 0.5.1 へ追随（内部実装のみ、0.8.1 から 0.8.2）。
+# イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.8.2 から 0.8.3）。
+version = "0.8.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
