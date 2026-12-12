@@ -5,7 +5,7 @@
 //! - 出力: [`BuildTimings::to_json_line`] の平坦な JSON 1 行（数値と固定文字列のみ）。
 //! - 契約: ハイライトの時間は `highlight_ms` へ排他的に集計する（他工程から差し引く）。
 //!   `render_only_ms_est` は書き出し後の計測専用パスによる推定値で、total には含めない。
-//! - 前提: ビルドは逐次実行。ハイライト積算は thread-local のため、並列化するときは見直す。
+//! - 前提: `generate_pages` は並列だが他工程は逐次。ハイライト積算は thread-local で `PageTree` 工程に属する。
 
 use std::cell::Cell;
 use std::time::{Duration, Instant};
@@ -68,6 +68,9 @@ impl BuildTimings {
     }
 
     /// `generate_pages` のうち描画以外（書き出し）の推定値。
+    ///
+    /// `generate_pages` は並列実行で `render_only_est` は逐次の推定のため、差は 0 へ飽和し得る。
+    /// 前後比較には `generate_pages` と `total` を使う。
     pub fn write_est(&self) -> Duration {
         self.generate_pages.saturating_sub(self.render_only_est)
     }

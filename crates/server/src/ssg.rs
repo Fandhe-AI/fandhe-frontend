@@ -3,7 +3,7 @@
 //! - 呼び出し元は `server/src/bin/ssg.rs`。独自の HTML 組み立て・エスケープはしない（REQ-6）。
 //! - ルート列挙は一覧 loader（[`fandhe_frontend_app::Loader::load`]）で行うため、loader は 1 回の
 //!   [`generate_with`] で複数回呼ばれる。決定的であることは呼び出し側の責務（`server/tests/ssr_ssg_parity.rs` で固定）。
-//! - `std::fs` のみ使用する（REQ-3）。
+//! - `std::fs` と `std::thread` のみ使用する（REQ-3）。
 //! - [`generate_pages`]: 任意の (パス, [`fandhe_frontend_core::Node`]) 列を `render` してファイル化する汎用 API。
 //! - [`generate_assets`]: 任意のファイル名（`sitemap.xml` 等）へ文字列をそのまま書く。HTML の組み立てには使わない。
 //!
@@ -20,9 +20,11 @@
 use crate::ssr::respond_with;
 use fandhe_frontend_app::{DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
 use fandhe_frontend_core::{render, Node};
+use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// [`generate`] の失敗理由。
 #[derive(Debug)]
@@ -301,6 +303,9 @@ fn normalize_page_path(path: &str) -> Result<String, SsgError> {
 /// - 全件のパスを先に `normalize_page_path` で検証し、正規化後の出力先の重複も検出する。1 件でも不正・重複が
 ///   あれば**ファイルを 1 つも書き出さずに**エラーを返す（fail-closed）。
 /// - `pages` が空なら `Ok(vec![])` を返し、何も書き出さない。
+/// - 描画と書き出しは `std::thread::scope` で並列に行う。戻り値は入力順で、生成物のバイト列は逐次と同一。
+///   小さい入力と、大文字小文字だけが違うパスを含む入力は逐次で処理する。
+/// - I/O エラー時は入力順で最小のインデックスのエラーを返す。その時点で残るファイルの集合は保証しない。
 ///
 /// # Errors
 ///
@@ -308,25 +313,130 @@ fn normalize_page_path(path: &str) -> Result<String, SsgError> {
 /// - [`SsgError::DuplicatePagePath`][]: 正規化後の出力先が重複した。
 /// - [`SsgError::CreateDir`][]/[`SsgError::WriteFile`][]: I/O エラー。
 pub fn generate_pages(pages: &[(String, Node)], out_dir: &Path) -> Result<Vec<PathBuf>, SsgError> {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    generate_pages_with_workers(pages, out_dir, workers)
+}
+
+/// ワーカー 1 本あたりの最小ページ数。これ未満なら逐次で処理する。
+const MIN_PAGES_PER_WORKER: usize = 16;
+
+/// 1 ワーカーの結果: 成功分の出力パス（担当範囲の先頭から連続）と、最初の失敗（インデックス, エラー）。
+type ChunkResult = (Vec<PathBuf>, Option<(usize, SsgError)>);
+
+/// [`generate_pages`] の本体。`workers` は上限であり、入力が小さい・大文字小文字だけが違う
+/// パスを含む場合は 1（逐次）へ落とす。
+fn generate_pages_with_workers(
+    pages: &[(String, Node)],
+    out_dir: &Path,
+    workers: usize,
+) -> Result<Vec<PathBuf>, SsgError> {
     // fail-closed: 書き出し前に全ページのパスを検証・重複判定する。
-    // 途中まで書き出してからエラーで打ち切ると、失敗時に「一部だけ更新
-    // された dist/」が残り部分成功を招く（設計書 §5 と同じ方針）。
-    let mut relative_paths = Vec::with_capacity(pages.len());
+    let mut relative_paths: Vec<String> = Vec::with_capacity(pages.len());
+    let mut seen = HashSet::with_capacity(pages.len());
+    let mut seen_lower = HashSet::with_capacity(pages.len());
+    let mut case_collision = false;
     for (path, _) in pages {
         let relative = normalize_page_path(path)?;
-        if relative_paths.contains(&relative) {
+        if !seen.insert(relative.clone()) {
             return Err(SsgError::DuplicatePagePath(path.clone()));
+        }
+        // 大文字小文字非区別の FS では書き込み順が結果を決めるため、逐次へ落とす。
+        if !seen_lower.insert(relative.to_ascii_lowercase()) {
+            case_collision = true;
         }
         relative_paths.push(relative);
     }
 
-    let mut written = Vec::with_capacity(pages.len());
-    for (relative, (_, node)) in relative_paths.iter().zip(pages.iter()) {
-        let body = format!("<!DOCTYPE html>\n{}", render(node));
-        written.push(write_file(out_dir, relative, &body)?);
+    let workers = if case_collision {
+        1
+    } else {
+        workers.min(pages.len() / MIN_PAGES_PER_WORKER).max(1)
+    };
+
+    if workers == 1 {
+        let (written, failure) = write_chunk(
+            &relative_paths,
+            pages,
+            0,
+            out_dir,
+            &AtomicUsize::new(usize::MAX),
+        );
+        return match failure {
+            Some((_, e)) => Err(e),
+            None => Ok(written),
+        };
     }
 
-    Ok(written)
+    let chunk_len = pages.len().div_ceil(workers);
+    let first_failed = AtomicUsize::new(usize::MAX);
+    let results: Vec<ChunkResult> = std::thread::scope(|s| {
+        let mut pending = Vec::new();
+        for (n, (rels, chunk)) in relative_paths
+            .chunks(chunk_len)
+            .zip(pages.chunks(chunk_len))
+            .enumerate()
+        {
+            let base = n * chunk_len;
+            let first_failed = &first_failed;
+            let spawned = std::thread::Builder::new().spawn_scoped(s, move || {
+                write_chunk(rels, chunk, base, out_dir, first_failed)
+            });
+            match spawned {
+                Ok(h) => pending.push(Ok(h)),
+                // スレッドを起動できないときは呼び出しスレッドで処理する（panic しない）。
+                Err(_) => pending.push(Err(write_chunk(rels, chunk, base, out_dir, first_failed))),
+            }
+        }
+        pending
+            .into_iter()
+            .map(|p| match p {
+                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Err(done) => done,
+            })
+            .collect()
+    });
+
+    let mut written = Vec::with_capacity(pages.len());
+    let mut first_error: Option<(usize, SsgError)> = None;
+    for (paths, failure) in results {
+        written.extend(paths);
+        if let Some((i, e)) = failure {
+            if first_error.as_ref().is_none_or(|(j, _)| i < *j) {
+                first_error = Some((i, e));
+            }
+        }
+    }
+    match first_error {
+        Some((_, e)) => Err(e),
+        None => Ok(written),
+    }
+}
+
+/// 担当範囲（全体でのインデックスは `base` 始まり）を入力順に描画・書き出しする。
+/// 自分より小さいインデックスで失敗が出ていれば着手しない。
+fn write_chunk(
+    relative_paths: &[String],
+    pages: &[(String, Node)],
+    base: usize,
+    out_dir: &Path,
+    first_failed: &AtomicUsize,
+) -> ChunkResult {
+    let mut written = Vec::with_capacity(pages.len());
+    for (offset, (relative, (_, node))) in relative_paths.iter().zip(pages.iter()).enumerate() {
+        let index = base + offset;
+        if index > first_failed.load(Ordering::Relaxed) {
+            break;
+        }
+        let body = format!("<!DOCTYPE html>\n{}", render(node));
+        match write_file(out_dir, relative, &body) {
+            Ok(p) => written.push(p),
+            Err(e) => {
+                first_failed.fetch_min(index, Ordering::Relaxed);
+                return (written, Some((index, e)));
+            }
+        }
+    }
+    (written, None)
 }
 
 /// アセットのファイル名（[`normalize_asset_path`] の最終セグメント）が
@@ -707,5 +817,109 @@ mod tests {
                 "expected UnsafePagePath for {input:?}"
             );
         }
+    }
+
+    fn par_page(label: &str) -> Node {
+        use fandhe_frontend_core::{el, text};
+        el(
+            "html",
+            vec![],
+            vec![el(
+                "body",
+                vec![],
+                vec![text(format!("<script>{label}&\"x\""))],
+            )],
+        )
+    }
+
+    fn par_pages(n: usize) -> Vec<(String, Node)> {
+        (0..n)
+            .map(|i| (format!("/s{}/p{i}/", i % 5), par_page(&format!("p{i}"))))
+            .collect()
+    }
+
+    fn read_tree(root: &Path) -> Vec<(String, String)> {
+        fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+            for e in fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    walk(&p, root, out);
+                } else {
+                    let rel = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                    out.push((rel, fs::read_to_string(&p).unwrap()));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(root, root, &mut out);
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn parallel_output_is_byte_identical_to_sequential_and_ordered() {
+        let pages = par_pages(100);
+        let seq = TempDir::new("par-seq");
+        let par = TempDir::new("par-par");
+        let w1 = generate_pages_with_workers(&pages, &seq.0, 1).unwrap();
+        let w6 = generate_pages_with_workers(&pages, &par.0, 6).unwrap();
+        assert_eq!(w1.len(), 100);
+        let rel = |v: &[PathBuf], root: &Path| -> Vec<PathBuf> {
+            v.iter()
+                .map(|p| p.strip_prefix(root).unwrap().to_path_buf())
+                .collect()
+        };
+        assert_eq!(rel(&w1, &seq.0), rel(&w6, &par.0));
+        let tree = read_tree(&par.0);
+        assert_eq!(tree, read_tree(&seq.0));
+        for (i, (path, node)) in pages.iter().enumerate() {
+            let expected = format!("<!DOCTYPE html>\n{}", render(node));
+            let body = fs::read_to_string(&w6[i]).unwrap();
+            assert_eq!(body, expected, "{path}");
+            assert!(body.contains("&lt;script&gt;"));
+        }
+    }
+
+    #[test]
+    fn parallel_validation_failures_write_nothing() {
+        for bad in ["/../x", "/s0/p0"] {
+            let dir = TempDir::new("par-failclosed");
+            let mut pages = par_pages(100);
+            pages.push((bad.to_string(), par_page("bad")));
+            let err = generate_pages_with_workers(&pages, &dir.0, 6).unwrap_err();
+            assert!(matches!(
+                err,
+                SsgError::UnsafePagePath(_) | SsgError::DuplicatePagePath(_)
+            ));
+            assert!(!dir.0.exists() || fs::read_dir(&dir.0).unwrap().next().is_none());
+        }
+    }
+
+    #[test]
+    fn parallel_io_error_is_lowest_index_and_deterministic() {
+        for _ in 0..5 {
+            let dir = TempDir::new("par-ioerr");
+            fs::create_dir_all(&dir.0).unwrap();
+            fs::write(dir.0.join("b10"), "f").unwrap();
+            fs::write(dir.0.join("b150"), "f").unwrap();
+            let mut pages = par_pages(200);
+            pages[10].0 = "/b10/x/".to_string();
+            pages[150].0 = "/b150/x/".to_string();
+            match generate_pages_with_workers(&pages, &dir.0, 8).unwrap_err() {
+                SsgError::CreateDir { path, .. } => assert_eq!(path, dir.0.join("b10").join("x")),
+                other => panic!("unexpected error: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn case_only_collision_falls_back_to_sequential_order() {
+        let dir = TempDir::new("par-case");
+        let mut pages = vec![("/A".to_string(), par_page("upper"))];
+        pages.extend((0..100).map(|i| (format!("/q{i}"), par_page("q"))));
+        pages.push(("/a".to_string(), par_page("lower")));
+        generate_pages_with_workers(&pages, &dir.0, 8).unwrap();
+        let body = fs::read_to_string(dir.0.join("a/index.html")).unwrap();
+        assert!(body.contains("lower"));
     }
 }
