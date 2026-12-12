@@ -21,6 +21,11 @@
 //! | 論理 URL のアセット | [`CACHE_REVALIDATE`] | [`CACHE_DEV_NO_STORE`]（REQ-10 即時反映） |
 //! | SSR ページ・404 | [`CACHE_REVALIDATE`] | [`CACHE_REVALIDATE`] |
 //!
+//! ETag: status 200 の応答はすべて本文由来の強い ETag（[`crate::etag`]）を持つ。埋め込みアセットは build 時に確定した値、
+//! それ以外（SSR ページ・開発モードのアセット・計測ルート）は最終本文から毎回計算する。ページはパスから決定的に生成され
+//! 本文が変われば値も変わるため、`no-cache` の再検証で転送量を省ける。描画後でないと値が定まらないので、304 でも描画時間は
+//! 減らない。404 などの非 200 には付けない。
+//!
 //! 論理 URL を残すのは、アセット内部の固定名参照（ESM import・wasm-bindgen glue の `_bg.wasm`）が解決できる必要があるため。
 //!
 //! 既定エスケープの引き継ぎ（REQ-1）: ページ本文は `ssr::respond` 経由で [`fandhe_frontend_app::list_page`] /
@@ -29,8 +34,10 @@
 //! （`coding-rust.md`「HTML 文字列の直接組み立て禁止」）。
 
 use crate::assets;
+use crate::etag::etag_for;
 use crate::mime::content_type_for_path;
 use fandhe_frontend_server::ssr::respond;
+use std::borrow::Cow;
 
 /// ハッシュ付きアセット用。URL が内容で変わるため再検証を要さない。
 pub const CACHE_IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -72,20 +79,32 @@ pub struct RouteResponse {
     /// 値は [`cache_policy`] が返す固定の `&'static str` のみで、リクエスト由来文字列をヘッダへ流さない
     /// （ヘッダインジェクション対策、`security.md`）。経路別の方針はモジュール doc の表を参照。
     pub cache_control: Option<&'static str>,
+    /// status 200 のとき `Some`。本文のハッシュと長さだけから作る強い ETag（引用符込み・文字種は `"` `0-9a-f` `-` のみ）で、
+    /// リクエスト由来文字列を含まない。
+    pub etag: Option<Cow<'static, str>>,
 }
 
 /// リクエストパス（クエリ文字列を含んでよい。`fandhe_frontend_server::ssr::respond` 内部
 /// の `Router::resolve` が `?` 以降を切り落とす）を解決し、[`RouteResponse`]
 /// を返す。`main.rs` の hyper サービス関数から 1 リクエストにつき 1 回呼ばれる。
 pub fn route_request(path: &str) -> RouteResponse {
+    let mut response = resolve(path);
+    if response.status == 200 && response.etag.is_none() {
+        response.etag = Some(Cow::Owned(etag_for(&response.body)));
+    }
+    response
+}
+
+fn resolve(path: &str) -> RouteResponse {
     #[cfg(feature = "bench-route")]
     if path == crate::bench_route::PATH {
         return crate::bench_route::response();
     }
     let mode = assets::active_mode();
     if let Some(asset_path) = path.split('?').next().filter(|p| p.starts_with("/static/")) {
-        if let Some(bytes) = assets::lookup_hashed(asset_path) {
+        if let Some((etag, bytes)) = assets::lookup_hashed_with_etag(asset_path) {
             return RouteResponse {
+                etag: Some(Cow::Borrowed(etag)),
                 status: 200,
                 content_type: content_type_for_path(asset_path),
                 body: bytes.to_vec(),
@@ -96,6 +115,13 @@ pub fn route_request(path: &str) -> RouteResponse {
         // `RouteResponse::body` は `Vec<u8>` 固定のため `into_owned()` で両モードを同一に扱う。
         return match assets::lookup(asset_path) {
             Some(bytes) => RouteResponse {
+                // 開発モードは最新バイト列から `route_request` が計算する（REQ-10）。
+                etag: match mode {
+                    assets::AssetMode::Embedded => {
+                        assets::embedded_etag(asset_path).map(Cow::Borrowed)
+                    }
+                    assets::AssetMode::DevFilesystem => None,
+                },
                 status: 200,
                 content_type: content_type_for_path(asset_path),
                 body: bytes.into_owned(),
@@ -123,6 +149,7 @@ pub fn route_request(path: &str) -> RouteResponse {
                 content_type: ssr_response.content_type,
                 body,
                 cache_control: Some(cache_policy(RouteKind::Page, mode)),
+                etag: None,
             }
         }
         None => not_found(),
@@ -137,6 +164,7 @@ fn not_found() -> RouteResponse {
         content_type: "text/plain; charset=utf-8",
         body: b"404 Not Found".to_vec(),
         cache_control: Some(cache_policy(RouteKind::NotFound, assets::active_mode())),
+        etag: None,
     }
 }
 
@@ -145,6 +173,7 @@ mod tests {
     use super::route_request;
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     use crate::assets;
+    use crate::etag::etag_for;
 
     fn body_as_string(bytes: &[u8]) -> String {
         String::from_utf8(bytes.to_vec()).expect("HTML body is UTF-8")
@@ -220,6 +249,30 @@ mod tests {
         for p in ["/", "/items/1", "/items/999", "/no-such-page"] {
             assert_eq!(route_request(p).cache_control, Some("no-cache"), "{p}");
         }
+    }
+
+    #[test]
+    fn ok_responses_have_content_etag_and_404_has_none() {
+        for p in ["/", "/items/1", "/static/view-transitions.js"] {
+            let r = route_request(p);
+            assert_eq!(r.etag.as_deref(), Some(etag_for(&r.body).as_str()), "{p}");
+            assert_eq!(route_request(p).etag, r.etag, "{p}");
+        }
+        assert_ne!(route_request("/").etag, route_request("/items/1").etag);
+        assert!(route_request("/no-such-page").etag.is_none());
+        assert!(route_request("/static/nope.js").etag.is_none());
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    #[test]
+    fn embedded_mode_logical_and_hashed_assets_share_etag() {
+        let logical = route_request("/static/view-transitions.js");
+        let hashed_url = assets::hashed_url("/static/view-transitions.js").expect("hashed alias");
+        assert_eq!(route_request(hashed_url).etag, logical.etag);
+        assert_eq!(
+            logical.etag.as_deref(),
+            Some(etag_for(&logical.body).as_str())
+        );
     }
 
     #[test]
@@ -303,5 +356,9 @@ mod tests {
         assert_eq!(html.matches("<tr").count(), 1000);
         assert!(!html.contains("<script>alert(1)</script>"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert_eq!(
+            response.etag.as_deref(),
+            Some(etag_for(&response.body).as_str())
+        );
     }
 }

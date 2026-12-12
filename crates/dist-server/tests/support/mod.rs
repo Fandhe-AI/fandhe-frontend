@@ -271,6 +271,37 @@ pub fn send_http_request(port: u16, method: &str, path: &str) -> String {
     send_http_request_to("127.0.0.1", port, method, path)
 }
 
+/// [`send_http_request`] に追加のリクエストヘッダを付けた版（`tests/conditional_get.rs` が使う）。
+/// ヘッダ名・値は呼び出し側のテスト定数で、改行を含めないこと。
+#[allow(dead_code)]
+pub fn send_http_request_with_headers(
+    port: u16,
+    method: &str,
+    path: &str,
+    extra: &[(&str, &str)],
+) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("must connect to dist-server");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("set_read_timeout must succeed");
+
+    let mut request =
+        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    for (name, value) in extra {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .expect("request must be written");
+
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .expect("response must be readable as UTF-8");
+    response
+}
+
 /// [`send_http_request`] の接続先ホストを可変化した版。`tests/bind_addr.rs`
 /// が `FANDHE_FRONTEND_BIND_ADDR=127.0.0.2:0` 等、ループバック /8 内の非既定アドレスへの
 /// 到達性を検証するために使う。

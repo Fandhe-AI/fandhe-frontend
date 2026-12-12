@@ -1424,7 +1424,9 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.48.4 から 0.48.5）。
 # イシュー #4232: 依存先 fandhe-frontend-app 0.3.0 への追随に伴うマイナーバンプ（0.48.7 から 0.49.0）。
 # イシュー #4198: 依存先 wasm-client 0.8.0（keyed 適用 API が所有渡し）へ追随（patch バンプ 0.49.0 から 0.49.1）。
-version = "0.49.2"
+# イシュー #4257: 種付けを所有の移動へ変更し wasm-client 0.8.1 へ追随（内部実装のみ、0.49.1 から 0.49.2）。
+# イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.49.2 から 0.49.3）。
+version = "0.49.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

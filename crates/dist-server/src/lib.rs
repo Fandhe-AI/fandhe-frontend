@@ -33,6 +33,9 @@ pub mod bench_route;
 /// `#[doc(hidden)]` とし、クレートの公開 API 面には含めない。
 #[doc(hidden)]
 pub mod bench_support;
+/// 強い ETag の生成と `If-None-Match` 判定（`build.rs` と `#[path]` で共有、`src/etag.rs` 冒頭参照）。
+#[doc(hidden)]
+pub mod etag;
 pub mod mime;
 pub mod routes;
 /// `build.rs` の `OUT_DIR` から `CARGO_TARGET_DIR` を逆算する純粋関数
