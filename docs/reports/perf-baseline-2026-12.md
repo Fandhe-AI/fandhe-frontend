@@ -1128,12 +1128,12 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 | H2: 書式化の二重処理 | `xw_reuse / xw_fmt` | 1.03 | 差は 3% で小さい。主因ではない |
 | H3: 行データの解放の位置 | `xw / xw_predata` | 2.02 | 判定不能。`xw_predata` は確保と書式化の両方を計測の外へ出すため、解放の位置だけを分離できていない |
 | H4: 容量（固定式か `new()` か） | `xw / xw_nocap` | 0.99 | 不支持。容量の差は出ない |
-| H5: codegen-units（xtask は既定、プロトタイプは 1） | diag を `codegen-units = 16` で再計測。`xw / xw_fmt` が 1.52 → 1.57、`with_tree / xw_fmt` が 1.58 → 1.64 | — | 不支持。比はほとんど動かない。xtask 自体を `codegen-units = 1` にしても `with_tree / writer_fmt` は 1.92 → 1.93 のまま |
+| H5: codegen-units（xtask は既定、プロトタイプは 1） | diag を `codegen-units = 16` で再計測。`xw / xw_fmt` が 1.52 → 1.57、`with_tree / xw_fmt` が 1.57 → 1.64 | — | 不支持。比はほとんど動かない。xtask 自体を `codegen-units = 1` にしても `with_tree / writer_fmt` は 1.92 → 1.93 のまま |
 | H6: ライターの実装差（プロトタイプの複製か製品か） | 診断は製品の `HtmlWriter` | — | 本計測では確認していない |
 
 - `xw_reuse` は書式化を行うが確保をしないため、H1 が差の主因と読める。ただし 3% の差は H2 が小さく残ることも示す
 - 同じ負荷下で xtask をそのまま実行した値は、`with_tree / writer` 1.17、`with_tree / writer_fmt` 1.92、`writer / writer_fmt` 1.62 だった（5 ラン、既定ビルド）。§3.15 の値（1.19・1.92）と一致する
-- 診断では `with_tree / xw` 1.03、`with_tree / xw_fmt` 1.58 で、xtask より小さい。差は `tree_only` の大きさにある。xtask の `with_tree`（0.268 ms）と `rows1k`（0.140 ms）から引いた木構築は約 0.128 ms で、診断の 0.0755 ms より大きい。ライターの側（`xw_fmt` は xtask 0.143、診断 0.126）はほぼ同じである
+- 診断では `with_tree / xw` 1.03、`with_tree / xw_fmt` 1.57 で、xtask より小さい。差は `tree_only` の大きさにある。xtask の `with_tree`（0.268 ms）と `rows1k`（0.140 ms）から引いた木構築は約 0.128 ms で、診断の 0.0755 ms より大きい。ライターの側（`xw_fmt` は xtask 0.143、診断 0.126）はほぼ同じである
 - xtask と診断で `page()` の複製が同じなのに木構築の時間が違う原因は、本計測では切り分けていない。`§3.13` のプロトタイプの比（1.33・1.52）と §3.15 の比（1.19・1.92）のずれも、この木構築の差で説明できる可能性があるが、確認はしていない
 - §6.12 の説明（要素検査とエスケープ走査が支配的）は、`writer_fmt` と `render_only` が同等という本節の結果と矛盾しない。ただし `writer` と `writer_fmt` の差は、検査・走査ではなく確保で説明できる
 
@@ -1151,7 +1151,7 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 - 案 A（主案）: ページ関数の writer 版と、SSR 応答の writer 化
   - 変更範囲: app の `list_page`/`detail_page` に writer 版（または Node 版と writer 版の両方）を足す。server の `respond_with_profile` を writer 版で書く。dist-server も合わせる
   - 範囲を決める要因は 2 つある。REQ-7 の静的検証（`no_branching_across_modes.rs` が `ssr.rs` からの `list_page` 参照を要求する。必要なら fandhe-frontend-spec 側の REQ-7 の解釈の変更が要る）と、`page_shell` の `hydrate.js` 自動判定（writer では木を走査できないため、`script_module` を明示するか、`HtmlWriter` が `data-*` 属性を書いたかを記録する仕組みが要る）
-  - 見込み: 本文の描画が `writer_fmt` 相当になる。診断では `xw_fmt` が `with_tree` の約 63%（`with_tree / xw_fmt` 1.58）、xtask では約 52%（1.92）で、本文の描画で 4〜5 割の短縮が見込める。ページ全体は本文以外の費用が加わるため、短縮率は下がる
+  - 見込み: 本文の描画が `writer_fmt` 相当になる。診断では `xw_fmt` が `with_tree` の約 63%（`with_tree / xw_fmt` 1.57）、xtask では約 52%（1.92）で、本文の描画で 4〜5 割の短縮が見込める。ページ全体は本文以外の費用が加わるため、短縮率は下がる
   - 計測: `bench-ssr-http` に writer 版のルートを足す（応答本文のバイト比較の契約の見直しが要る）
   - semver: app・server・dist-server（必要なら core）のバンプが要る
 - 案 B: Node 構築の小さな改善。`el` とタグヘルパへの `#[inline]` と、`estimated_html_len` の先行走査の扱い
