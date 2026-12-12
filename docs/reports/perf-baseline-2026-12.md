@@ -1065,18 +1065,37 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 - `quiet.log`・`events.log`・`env.txt` は添付しない。利用者名やプロセス名を含むためである
 - 添付後に、ユーザー名・計測機の接続名・ホームディレクトリの絶対パスを含む語が 0 件であることを grep で確かめた
 
-## 9. keyed update の全行照合の削減（#4278）
+## 9. #4277 CSR create の持ち越し検証の省略
+
+### 9.1 原因
+
+- clear の後の create は、空のキャッシュを持ち越して「未検証」のまま適用に入る。連続 Insert の区間は照合を呼ばないため、未検証が立ったまま `verify_final` に達し、挿入した 1,000 行を全件走査していた
+- この走査が §8.5 で増えた `getAttribute`（約 1,000 回）と `nextElementSibling`（約 1,000 回）に一致する。初回の create は未検証にならないので走査は起きない
+
+### 9.2 変更
+
+- `keyed_children_cache::adopt` が、持ち越しの生存エントリが 0 件で子要素も 0 個のとき、検証済みとして返す
+- 子要素が 1 個以上ある場合と、エントリが 1 件以上ある場合は従来どおりである。並べ替えの検出は弱めていない
+- native テストで、走査 0 回、子要素ありの破棄、tombstone のみの引き継ぎを固定した
+
+### 9.3 計測
+
+- 時間と DOM 回数の再計測は未検証である。計測時の負荷（1 分平均 load average 約 14）が基準の 3 を超え、`bench/csr` の依存も未導入だったため、受け入れ条件の create total < 8.1 ms は確認していない
+- 期待値は、create の read が 7,005 回から約 5,003 回に戻ること（`getAttribute` 約 1 回、`nextElementSibling` 0 回）である。静かな環境での `run_counters.mjs --stages` と PROTOCOL §7 の 5 ラン計測が必要である
+- 束縛点走査の接頭辞共有とキー複製の削減は、内訳の計測が無いため見送った
+
+## 10. keyed update の全行照合の削減（#4278）
 
 §8.5 で残った `verify_final` の読み出しを、`MutationObserver` による外部変更の監視で省いた（設計は `docs/design/keyed-item-minimal-update-design.md` §6.7）。
 
-### 9.1 計測条件
+### 10.1 計測条件
 
 - 前: main（`3910d922`）、後: 本変更。同じ機械・同じ Chrome 158 で、5 ラン交互に計測した。fandhe の配布 wasm は wasm-opt なし（`BENCH_SKIP_WASM_OPT=1`。環境の wasm-opt が 129 で、ハーネスの pin 116 と異なるため）。
   そのため絶対値は §8 と比較できず、前後の比較だけが有効である
 - 機械は Mac mini ではない。Mac mini での値は未計測である
 - bundle-size テスト（`bundle_size.rs`）はこの環境では main でも失敗したため、payload の前後は未検証である
 
-### 9.2 DOM 呼び出し数（fandhe、`run_counters.mjs`、5 反復で同値）
+### 10.2 DOM 呼び出し数（fandhe、`run_counters.mjs`、5 反復で同値）
 
 | 操作 | read（前→後） | write | 備考 |
 |------|---------------|-------|------|
@@ -1086,7 +1105,7 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 
 - 対象に `MutationObserver` の `takeRecords`（read）・`observe`/`disconnect`（write）を追加した。他のフレームワークは使わないため値は変わらない
 
-### 9.3 時間（ms、p50 の 5 ラン中央値、p95 の範囲）
+### 10.3 時間（ms、p50 の 5 ラン中央値、p95 の範囲）
 
 | 操作 | 前 | 後 |
 |------|----|----|
