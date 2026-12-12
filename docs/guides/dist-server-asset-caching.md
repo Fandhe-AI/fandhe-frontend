@@ -67,7 +67,7 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
 | アセット | 無圧縮 | gzip | br |
 |---|---:|---:|---:|
 | `/static/view-transitions.js` | 1,010 | 718 | 583 |
-| `/static/wasm-full-init.js` | 1,706 | 1,072 | 901 |
+| `/static/wasm-full-init.js` | 2,073 | 1,266 | 1,057 |
 | `/static/wasm/fandhe_frontend_wasm_full.js` | 43,745 | 8,550 | 7,133 |
 | `/static/wasm/fandhe_frontend_wasm_full_bg.wasm` | 270,414 | 120,707 | 100,085 |
 
@@ -80,6 +80,8 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
 - 0.7 からは `routes::route_request(path, accept)` が `encoding::AcceptEncoding` を取り（無圧縮のみなら `AcceptEncoding::IDENTITY`）、
   `routes::RouteResponse` が公開フィールド `content_encoding` と `vary` を持つ。`EMBEDDED_ASSETS` の要素は `assets::EmbeddedAsset`
   （`path` / `hashed` / `etag` / `bytes` / `br` / `gzip`）になり、`lookup_hashed_with_etag` は `lookup_hashed_entry` に置き換わった。直接参照している場合は追随する。
+- 0.8 からは `routes::route_request(path, accept, speculation)` が第 3 引数に `speculation::SpeculationMode` を取り（`SpeculationMode::Off` で従来どおり）、
+  `routes::RouteResponse` が公開フィールド `speculation_rules` を持つ。直接呼び出し・構造体リテラルで組み立てている場合は追随する。
 - CDN・リバースプロキシが `Accept-Encoding` を正規化・除去する場合は、`Vary: Accept-Encoding` を尊重する設定にする。
 - 開発モードの `no-store` は変わらない。ハッシュ付き URL は開発モードでは 404 になる。
 

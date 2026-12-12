@@ -28,7 +28,7 @@ use fandhe_frontend_dist_server::assets::{active_mode, AssetMode};
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::etag::if_none_match_matches;
 use fandhe_frontend_dist_server::routes::route_request;
-use fandhe_frontend_dist_server::speculation::SpeculationMode;
+use fandhe_frontend_dist_server::speculation::{SpeculationMode, SpeculationModeError};
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
@@ -336,7 +336,10 @@ async fn run() -> ExitCode {
 
     let speculation = match std::env::var_os("FANDHE_FRONTEND_SPECULATION_RULES") {
         None => Ok(SpeculationMode::Off),
-        Some(value) => SpeculationMode::from_env_value(value.to_str().or(Some("\u{0}"))),
+        Some(value) => match value.to_str() {
+            Some(text) => SpeculationMode::from_env_value(Some(text)),
+            None => Err(SpeculationModeError),
+        },
     };
     let speculation = match speculation {
         Ok(mode) => mode,

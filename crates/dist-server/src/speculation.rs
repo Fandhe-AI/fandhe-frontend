@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-/// ルール JSON の配信パス（完全一致のみ）。
+/// ルール JSON の配信パス（クエリ文字列を除いたパスの完全一致）。
 pub const RULES_PATH: &str = "/speculation-rules.json";
 /// ルール JSON の `Content-Type`。
 pub const RULES_CONTENT_TYPE: &str = "application/speculationrules+json";
