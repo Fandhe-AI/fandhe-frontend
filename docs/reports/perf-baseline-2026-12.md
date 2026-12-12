@@ -1172,3 +1172,22 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 - 生データは [`docs/reports/assets/perf-baseline-2026-12/`](assets/perf-baseline-2026-12/) に添付した（JSON の行のみ）
   - `ssr-path-4279-run1〜5.jsonl`、`ssr-path-4279-cgu16-run1〜5.jsonl`、`ssr-path-4279-xtask-default-run1〜5.jsonl`、`ssr-path-4279-xtask-cgu1-run1〜5.jsonl`
   - 添付前に、ユーザー名・ホームディレクトリの絶対パスを含む語が 0 件であることを grep で確かめた
+
+## 10. #4277 CSR create の持ち越し検証の省略
+
+### 10.1 原因
+
+- clear の後の create は、空のキャッシュを持ち越して「未検証」のまま適用に入る。連続 Insert の区間は照合を呼ばないため、未検証が立ったまま `verify_final` に達し、挿入した 1,000 行を全件走査していた
+- この走査が §8.5 で増えた `getAttribute`（約 1,000 回）と `nextElementSibling`（約 1,000 回）に一致する。初回の create は未検証にならないので走査は起きない
+
+### 10.2 変更
+
+- `keyed_children_cache::adopt` が、持ち越しの生存エントリが 0 件で子要素も 0 個のとき、検証済みとして返す
+- 子要素が 1 個以上ある場合と、エントリが 1 件以上ある場合は従来どおりである。並べ替えの検出は弱めていない
+- native テストで、走査 0 回、子要素ありの破棄、tombstone のみの引き継ぎを固定した
+
+### 10.3 計測
+
+- 時間と DOM 回数の再計測は未検証である。計測時の負荷（1 分平均 load average 約 14）が基準の 3 を超え、`bench/csr` の依存も未導入だったため、受け入れ条件の create total < 8.1 ms は確認していない
+- 期待値は、create の read が 7,005 回から約 5,003 回に戻ること（`getAttribute` 約 1 回、`nextElementSibling` 0 回）である。静かな環境での `run_counters.mjs --stages` と PROTOCOL §7 の 5 ラン計測が必要である
+- 束縛点走査の接頭辞共有とキー複製の削減は、内訳の計測が無いため見送った
