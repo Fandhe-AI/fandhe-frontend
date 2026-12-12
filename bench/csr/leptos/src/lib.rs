@@ -71,14 +71,22 @@ pub fn bench_init() -> Result<(), JsValue> {
 #[wasm_bindgen]
 pub async fn bench_create() -> Result<(), JsValue> {
     let rows = rows_signal()?;
-    rows.set(
-        (0..1000)
-            .map(|id| Row {
+    // keyed な `For` は同じ id の行を再利用して古い label signal を握り続けるため、
+    // 既存行の signal は作り直さず値を set で初期化して再利用する。
+    let old = rows.get_untracked();
+    let next: Vec<Row> = (0..1000)
+        .map(|id| match old.get(id as usize).filter(|row| row.id == id) {
+            Some(row) => {
+                row.label.set(build_label(id));
+                *row
+            }
+            None => Row {
                 id,
                 label: RwSignal::new(build_label(id)),
-            })
-            .collect(),
-    );
+            },
+        })
+        .collect();
+    rows.set(next);
     leptos::task::tick().await;
     Ok(())
 }
