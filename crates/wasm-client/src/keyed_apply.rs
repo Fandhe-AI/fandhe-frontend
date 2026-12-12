@@ -2607,6 +2607,56 @@ pub(crate) fn sanitize_node_in_place(node: &mut Node) {
     }
 }
 
+/// `view` から keyed list 部分木を所有で取り出し、sanitize 済みの `(field, Node)` 列
+/// （pre-order、外側が先）を返す。各要素は `collect_keyed_list_nodes` の複製を
+/// `sanitize_node_for_achieved` へ通した値と等しい。
+///
+/// 入れ子を含まない部分木は複製せず移動する。入れ子を含む外側は内側を含む必要が
+/// あるため、その外側だけ複製する。
+pub(crate) fn take_keyed_list_nodes_sanitized(mut view: Node) -> Vec<(String, Node)> {
+    let mut out = Vec::new();
+    take_lists_into(&mut view, &mut out);
+    for (_, node) in &mut out {
+        sanitize_node_in_place(node);
+    }
+    out
+}
+
+fn bind_list_field(node: &Node) -> Option<&String> {
+    let Node::Element { attrs, .. } = node else {
+        return None;
+    };
+    attrs
+        .iter()
+        .find(|(k, _)| k == fandhe_frontend_core::keyed::BIND_LIST_ATTR)
+        .map(|(_, v)| v)
+}
+
+fn has_nested_list(node: &Node) -> bool {
+    let Node::Element { children, .. } = node else {
+        return false;
+    };
+    children
+        .iter()
+        .any(|c| bind_list_field(c).is_some() || has_nested_list(c))
+}
+
+fn take_lists_into(node: &mut Node, out: &mut Vec<(String, Node)>) {
+    if let Some(field) = bind_list_field(node).cloned() {
+        if has_nested_list(node) {
+            out.push((field, node.clone()));
+        } else {
+            out.push((field, std::mem::replace(node, Node::Text(String::new()))));
+            return;
+        }
+    }
+    if let Node::Element { children, .. } = node {
+        for child in children {
+            take_lists_into(child, out);
+        }
+    }
+}
+
 /// `build_dom_node_with_namespace` の書き込み拒否判定と同一の述語
 /// （イベントハンドラ属性・危険 URL スキーム・不正 `srcset`）。
 /// `crate::keyed_dom::WebSysKeyedDom::sync_attrs` も同一の述語を使うが、
@@ -2692,6 +2742,111 @@ fn attrs_write_achieved(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 参照実装（複製 + `sanitize_node_for_achieved`）。
+    fn reference_seed(view: &Node) -> Vec<(String, Node)> {
+        fn walk(node: &Node, out: &mut Vec<(String, Node)>) {
+            let Node::Element {
+                attrs, children, ..
+            } = node
+            else {
+                return;
+            };
+            if let Some((_, f)) = attrs
+                .iter()
+                .find(|(k, _)| k == fandhe_frontend_core::keyed::BIND_LIST_ATTR)
+            {
+                out.push((f.clone(), sanitize_node_for_achieved(node)));
+            }
+            for c in children {
+                walk(c, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(view, &mut out);
+        out
+    }
+
+    fn seed_list(field: &'static str, rows: Vec<(String, Node)>) -> Node {
+        fandhe_frontend_core::keyed::keyed_list("ul", vec![("class", "l")], field, rows)
+            .expect("valid keyed list")
+    }
+
+    fn seed_row(key: &str, extra: Vec<Node>, attrs: Vec<(String, String)>) -> (String, Node) {
+        let mut children = vec![Node::Text(key.to_string())];
+        children.extend(extra);
+        (
+            key.to_string(),
+            Node::Element {
+                tag: "li",
+                attrs,
+                children,
+            },
+        )
+    }
+
+    fn seed_wrap(children: Vec<Node>) -> Node {
+        Node::Element {
+            tag: "div",
+            attrs: vec![],
+            children,
+        }
+    }
+
+    fn bad_attrs() -> Vec<(String, String)> {
+        vec![
+            ("onclick".to_string(), "x()".to_string()),
+            ("href".to_string(), "javascript:alert(1)".to_string()),
+            ("srcset".to_string(), "javascript:x 1x".to_string()),
+            ("class".to_string(), "ok".to_string()),
+        ]
+    }
+
+    #[test]
+    fn take_keyed_list_nodes_sanitized_matches_reference() {
+        let flat = seed_wrap(vec![seed_list(
+            "a",
+            vec![
+                seed_row("1", vec![], vec![]),
+                seed_row("2", vec![], bad_attrs()),
+            ],
+        )]);
+        let multi = seed_wrap(vec![
+            seed_list("a", vec![seed_row("1", vec![], bad_attrs())]),
+            Node::Text("t".into()),
+            Node::RawHtml("<b>".into()),
+            seed_list("b", vec![seed_row("x", vec![], vec![])]),
+        ]);
+        let inner2 = seed_list("c", vec![seed_row("z", vec![], bad_attrs())]);
+        let inner1 = seed_list("b", vec![seed_row("y", vec![inner2], bad_attrs())]);
+        let nested = seed_wrap(vec![seed_list(
+            "a",
+            vec![seed_row("1", vec![inner1], bad_attrs())],
+        )]);
+        let dup = seed_wrap(vec![
+            seed_list("a", vec![seed_row("1", vec![], vec![])]),
+            seed_list("a", vec![seed_row("2", vec![], bad_attrs())]),
+        ]);
+        let root_list = seed_list("r", vec![seed_row("1", vec![], bad_attrs())]);
+        let cases = vec![
+            flat,
+            multi,
+            nested,
+            dup,
+            root_list,
+            Node::Text("only".into()),
+            Node::RawHtml("<i>".into()),
+            seed_wrap(vec![]),
+        ];
+        for view in cases {
+            let expected = reference_seed(&view);
+            let got = take_keyed_list_nodes_sanitized(view.clone());
+            assert_eq!(got, expected, "view: {view:?}");
+            let to_map =
+                |v: Vec<(String, Node)>| v.into_iter().collect::<std::collections::HashMap<_, _>>();
+            assert_eq!(to_map(got), to_map(expected));
+        }
+    }
 
     /// 所有版 [`super::compose_achieved_children`] を借用入力で呼ぶテスト用アダプタ。
     fn compose_achieved_children(
