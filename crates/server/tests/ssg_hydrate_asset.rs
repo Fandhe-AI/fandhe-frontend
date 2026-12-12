@@ -2,7 +2,7 @@
 //! 静的ホスティングではファイルがあれば 200 で返る。
 
 use fandhe_frontend_app::HYDRATE_JS;
-use fandhe_frontend_server::ssg::generate;
+use fandhe_frontend_server::ssg::{generate, missing_hydrate_dependencies};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -50,4 +50,18 @@ fn every_referenced_script_exists_in_output() {
         }
     }
     assert!(seen > 0, "script を持つページが 1 件以上あること");
+}
+
+#[test]
+fn missing_hydrate_dependencies_reports_unplaced_wasm_assets() {
+    let dir = TempDir::new("ssg-hydrate-deps");
+    generate(&dir.0).expect("generate");
+    assert_eq!(missing_hydrate_dependencies(&dir.0).len(), 2);
+
+    for rel in fandhe_frontend_app::HYDRATE_DEPENDENCY_PATHS {
+        let path = dir.0.join(rel.trim_start_matches('/'));
+        fs::create_dir_all(path.parent().expect("親あり")).expect("mkdir");
+        fs::write(path, b"x").expect("write");
+    }
+    assert!(missing_hydrate_dependencies(&dir.0).is_empty());
 }

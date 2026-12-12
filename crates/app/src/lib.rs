@@ -194,6 +194,13 @@ pub const APP_ROOT_ID: &str = "app-root";
 /// [`page_shell`] が対話部品のあるページへ出す script の URL パス。
 pub const HYDRATE_JS_PATH: &str = "/static/hydrate.js";
 
+/// [`HYDRATE_JS`] が import する WASM 一式（wasm-bindgen glue と WASM 本体）の URL パス。
+/// dist-server は配信するが、SSG の出力には含まれない。静的ホスティングでは利用者がこの配置で用意する。
+pub const HYDRATE_DEPENDENCY_PATHS: [&str; 2] = [
+    "/static/wasm/fandhe_frontend_wasm_full.js",
+    "/static/wasm/fandhe_frontend_wasm_full_bg.wasm",
+];
+
 /// [`HYDRATE_JS_PATH`] の実体（wasm-full の `start_router` を起動する薄いグルー）。
 /// SSG（`generate` / `generate_with` / `generate_with_profile`）がこの内容を `static/hydrate.js` へ書き出す。
 /// dist-server はワークスペース直下の正本 `static/hydrate.js` を `build.rs` で埋め込む。正本とのバイト一致はテストで固定する。

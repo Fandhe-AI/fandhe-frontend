@@ -28,7 +28,7 @@ use std::fs;
 ///   `withViewTransition` ラッパー（REQ-8）
 /// - `static/wasm-full-init.js`: `wasm-full/src/entry.rs` の既定方式向け
 ///   アプリ側 JS グルー参照実装（REQ-11 受け入れ基準 3、イシュー #156）
-/// - `static/hydrate.js`: `page_shell` が参照する `start_router` 起動グルー（イシュー #4260）
+/// - `static/hydrate.js`: `page_shell` が参照する `wire_hydrate` 起動グルー（イシュー #4260）
 ///
 /// 将来的に他のグルー JS へ対象を広げる場合は、勝手に追加せず別イシューとして
 /// 提案すること（`out-of-scope-tracking.md`）。

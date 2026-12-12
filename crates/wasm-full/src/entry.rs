@@ -159,3 +159,21 @@ pub fn hydrate(root_id: &str) -> Result<(), JsValue> {
 pub fn start_router(root_id: &str) -> Result<(), JsValue> {
     crate::nav::start_router(root_id)
 }
+
+/// 初期表示の SSR 済み DOM にあるハイドレーション対象（`data-hydrate`）へイベントを配線する。
+///
+/// `/static/hydrate.js` が呼ぶ入口。描画・loader 実行・履歴操作は行わず、遷移は担わない
+/// （クライアント側ルーターは [`start_router`] を利用者が明示して起動する）。registry キーは
+/// `start_router` の遷移後再配線と同じ `root_id` で、遷移後に旧リスナーが置き換わる。
+///
+/// # Errors
+///
+/// `root_id` に対応する要素が存在しない場合、または配線に失敗した場合に `Err` を返す。
+#[wasm_bindgen]
+pub fn wire_hydrate(root_id: &str) -> Result<(), JsValue> {
+    let root = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(root_id))
+        .ok_or_else(|| JsValue::from_str("root element not found"))?;
+    fandhe_frontend_wasm_client::wire_hydrate_targets(root_id, &root)
+}

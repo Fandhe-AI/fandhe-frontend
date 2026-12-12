@@ -3,8 +3,9 @@
  * `<script type="module" src="/static/hydrate.js">` の実体（イシュー #4260）。
  *
  * `page_shell` のルートは `layout()` が出す `#app-root` で、wasm-full の
- * `entry::start_router("app-root")` が遷移と遷移後の再配線を担う。
- * `#app-root` が無いページでは WASM の取得・初期化も行わず何もしない。
+ * `entry::wire_hydrate("app-root")` が初期表示の SSR 済み DOM の対象（`data-hydrate`）を配線する。
+ * クライアント側ルーター（`start_router`）は既定のデモ loader 固定のため起動しない。
+ * 使う場合は利用者が自分の script で明示する。`#app-root` が無いページでは何もしない。
  *
  * import 元は dist-server が配信する同一オリジンパスに固定し、外部 CDN を参照しない。
  *
@@ -14,8 +15,8 @@
  * LOC ルーブリック: 実効行数 10 行以内（REQ-8 / REQ-11、`xtask check-loc`）。
  * `static/hydrate.js` と `crates/app/src/hydrate.js` はバイト一致させる（ドリフトテストが固定）。
  */
-import init, { start_router } from "/static/wasm/fandhe_frontend_wasm_full.js";
+import init, { wire_hydrate } from "/static/wasm/fandhe_frontend_wasm_full.js";
 if (document.getElementById("app-root")) {
   await init();
-  start_router("app-root");
+  wire_hydrate("app-root");
 }

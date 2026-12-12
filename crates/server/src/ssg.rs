@@ -19,7 +19,8 @@
 
 use crate::ssr::respond_with_profile;
 use fandhe_frontend_app::{
-    DemoItemDetailLoader, DemoItemsLoader, Item, Loader, HYDRATE_JS, HYDRATE_JS_PATH,
+    DemoItemDetailLoader, DemoItemsLoader, Item, Loader, HYDRATE_DEPENDENCY_PATHS, HYDRATE_JS,
+    HYDRATE_JS_PATH,
 };
 use fandhe_frontend_core::{estimated_html_len, render_with, EscapeProfile, HtmlWriter, Node};
 use std::collections::HashSet;
@@ -173,6 +174,8 @@ where
 /// 各ページは [`crate::ssr::respond_with_profile`] の本文をそのまま書くため、同じ `profile` の SSR と
 /// バイト単位で一致する。`Strict` は [`generate_with`] と同一。
 /// ページに加え、`page_shell` が参照する `/static/hydrate.js`（[`HYDRATE_JS`]）を末尾に書き出す。
+/// `hydrate.js` が import する WASM 一式（[`HYDRATE_DEPENDENCY_PATHS`]）は書き出さない。
+/// 静的ホスティングでは利用者が同じパスへ配置し、[`missing_hydrate_dependencies`] で欠落を検証する。
 pub fn generate_with_profile<L, D>(
     list_loader: &L,
     detail_loader: &D,
@@ -219,6 +222,19 @@ where
     written.push(write_file(out_dir, &hydrate_path, HYDRATE_JS)?);
 
     Ok(written)
+}
+
+/// `out_dir` に存在しない [`HYDRATE_DEPENDENCY_PATHS`] のファイルパスを返す（空なら配置済み）。
+///
+/// SSG は WASM 一式を生成しないため、`hydrate.js` が 404 の import で止まる配置を
+/// デプロイ前に検出するための確認用。ファイルシステムの存在のみを見る読み取り専用の関数。
+pub fn missing_hydrate_dependencies(out_dir: &Path) -> Vec<PathBuf> {
+    HYDRATE_DEPENDENCY_PATHS
+        .iter()
+        .filter_map(|p| normalize_asset_path(p).ok())
+        .map(|rel| out_dir.join(rel))
+        .filter(|path| !path.is_file())
+        .collect()
 }
 
 /// 1 ルート分を解決して `out_dir/relative_path` へ書き出す共通処理。

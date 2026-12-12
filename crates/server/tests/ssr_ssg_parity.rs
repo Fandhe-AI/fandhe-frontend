@@ -192,8 +192,7 @@ fn generate_is_deterministic_across_runs() {
 
     assert_eq!(written_a.len(), written_b.len());
 
-    for file_a in page_files(&written_a) {
-        let request_path = request_path_for(&dir_a.0, file_a);
+    for file_a in &written_a {
         let relative = file_a
             .strip_prefix(&dir_a.0)
             .expect("file_a should be under dir_a");
@@ -202,8 +201,10 @@ fn generate_is_deterministic_across_runs() {
         let bytes_a = fs::read(file_a).expect("file_a should be readable");
         let bytes_b = fs::read(&file_b).expect("file_b should be readable");
         assert_eq!(
-            bytes_a, bytes_b,
-            "path={request_path} で実行間の出力が不一致"
+            bytes_a,
+            bytes_b,
+            "path={} で実行間の出力が不一致",
+            relative.display()
         );
     }
 
@@ -240,7 +241,7 @@ fn generated_paths_stay_within_out_dir() {
         .canonicalize()
         .expect("out_dir should be canonicalizable after generate() creates it");
 
-    for file_path in page_files(&written) {
+    for file_path in &written {
         let canonical_file = file_path
             .canonicalize()
             .unwrap_or_else(|e| panic!("{file_path:?} should be canonicalizable: {e}"));

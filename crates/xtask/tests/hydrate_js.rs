@@ -15,32 +15,48 @@ fn read_source() -> String {
     std::fs::read_to_string(&path).expect("static/hydrate.js の読み取りに失敗した")
 }
 
-/// 冒頭の説明コメント（最後の `*/`）より後の実コード。
-fn code_only(source: &str) -> &str {
-    source.rsplit_once("*/").map(|(_, c)| c).unwrap_or(source)
+/// `/* */` と `//` のコメントをすべて除いた実コード（位置によらず禁止語検査を迂回させない）。
+fn code_only(source: &str) -> String {
+    let mut out = String::new();
+    let mut rest = source;
+    while !rest.is_empty() {
+        if let Some(r) = rest.strip_prefix("/*") {
+            rest = r.split_once("*/").map_or("", |(_, after)| after);
+        } else if let Some(r) = rest.strip_prefix("//") {
+            rest = r.split_once('\n').map_or("", |(_, after)| after);
+        } else {
+            let ch = rest.chars().next().unwrap_or_default();
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    out
 }
 
 #[test]
 fn imports_from_same_origin_only() {
     let source = read_source();
     assert!(source.contains("from \"/static/wasm/fandhe_frontend_wasm_full.js\""));
-    assert!(!code_only(&source).contains("http://") && !code_only(&source).contains("https://"));
+    let code = code_only(&source);
+    assert!(!code.contains("http://") && !code.contains("https://"));
 }
 
 #[test]
 fn starts_router_on_app_root_only_when_present() {
-    let code = read_source();
-    let code = code_only(&code);
-    assert!(code.contains("{ start_router }"));
+    let code = code_only(&read_source());
+    assert!(code.contains("{ wire_hydrate }"));
     assert!(code.contains("await init()"));
     assert!(code.contains("getElementById(\"app-root\")"));
-    assert!(code.contains("start_router(\"app-root\")"));
+    assert!(code.contains("wire_hydrate(\"app-root\")"));
+    assert!(
+        !code.contains("start_router("),
+        "ルーターは既定で起動しない"
+    );
 }
 
 #[test]
 fn does_not_build_html_or_eval() {
-    let source = read_source();
-    let code = code_only(&source);
+    let code = code_only(&read_source());
     for banned in [
         "innerHTML",
         "outerHTML",
@@ -51,4 +67,11 @@ fn does_not_build_html_or_eval() {
     ] {
         assert!(!code.contains(banned), "{banned} は禁止");
     }
+}
+
+#[test]
+fn code_only_strips_trailing_block_comments_and_line_comments() {
+    assert_eq!(code_only("a /* x */ b // y\nc"), "a  b c");
+    // 禁止語は実コードに残るのでコメント除去後も検出できる。
+    assert!(code_only("eval(1); /* tail */").contains("eval("));
 }
