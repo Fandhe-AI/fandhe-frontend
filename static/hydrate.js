@@ -4,7 +4,7 @@
  *
  * `page_shell` のルートは `layout()` が出す `#app-root` で、wasm-full の
  * `entry::start_router("app-root")` が遷移と遷移後の再配線を担う。
- * `#app-root` が無いページでは何もしない。
+ * `#app-root` が無いページでは WASM の取得・初期化も行わず何もしない。
  *
  * import 元は dist-server が配信する同一オリジンパスに固定し、外部 CDN を参照しない。
  *
@@ -15,5 +15,7 @@
  * `static/hydrate.js` と `crates/app/src/hydrate.js` はバイト一致させる（ドリフトテストが固定）。
  */
 import init, { start_router } from "/static/wasm/fandhe_frontend_wasm_full.js";
-await init();
-if (document.getElementById("app-root")) start_router("app-root");
+if (document.getElementById("app-root")) {
+  await init();
+  start_router("app-root");
+}

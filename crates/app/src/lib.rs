@@ -195,7 +195,8 @@ pub const APP_ROOT_ID: &str = "app-root";
 pub const HYDRATE_JS_PATH: &str = "/static/hydrate.js";
 
 /// [`HYDRATE_JS_PATH`] の実体（wasm-full の `start_router` を起動する薄いグルー）。
-/// dist-server と SSG がこの内容を配信する。正本 `static/hydrate.js` とのバイト一致はテストで固定する。
+/// SSG（`generate` / `generate_with` / `generate_with_profile`）がこの内容を `static/hydrate.js` へ書き出す。
+/// dist-server はワークスペース直下の正本 `static/hydrate.js` を `build.rs` で埋め込む。正本とのバイト一致はテストで固定する。
 pub const HYDRATE_JS: &str = include_str!("hydrate.js");
 
 /// 共通レイアウト（ヘッダー相当）。[`list_page`] / [`detail_page`] の両方から
@@ -285,7 +286,7 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 渡すため既定エスケープされる（PoC-3 の手動 `escape_html` 呼び出しより
 /// 安全な構造。`text()` を経由しない独自のエスケープ処理を持たない）。
 /// 実装は [`Document`] への委譲（`ViewTransitions::InlineStyle` + `/static/style.css`）。
-/// script の実体は [`HYDRATE_JS`]（dist-server・SSG が [`HYDRATE_JS_PATH`] で配信する）。
+/// script の実体は [`HYDRATE_JS`]（SSG の `generate*` が書き出し、dist-server は正本 `static/hydrate.js` を [`HYDRATE_JS_PATH`] で配信する）。
 /// `/static/hydrate.js` は本文にハイドレーション対象があるときだけ出す。対象は
 /// `data-*` 属性（ルート印 `data-fandhe-frontend` とテスト識別子 `data-testid` を除く。名前の ASCII 大文字小文字は区別しない）と
 /// [`fandhe_frontend_core::raw_html`] ノード（中身を解析せず対象ありとみなす）。`id` 単独は対象にしない。判定は本文の木だけに依存し、
