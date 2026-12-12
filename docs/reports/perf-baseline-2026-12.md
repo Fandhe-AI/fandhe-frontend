@@ -276,6 +276,17 @@ node bench/payload/measure.mjs --framework fandhe
 node bench/payload/measure.mjs --framework fandhe-thin
 ```
 
+##### demo feature 分離後の参考値（#4256）
+
+`demo` を既定 off の feature へ分離した（wasm-thin 0.3.0）。chromium・wasm-opt・esbuild を使う §3.7.2 の正式手順による再計測は未実施（未計測）。参考として `cargo build --release --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin` の cdylib を `gzip -9` した値のみ記す（手順が §3.7.2 と異なる）。
+
+| 構成 | gzip -9（B） |
+|---|---|
+| 既定（demo off、エクスポートなし） | 294 |
+| `--features demo` | 40,475 |
+
+既定構成の cdylib はエクスポートを持たないため、利用者アプリ側の glue・wasm には `demo` の 3 エクスポートが含まれない。
+
 ### 3.8 docs-site のビルド
 
 `FANDHE_DOCS_SITE_TIMINGS=1` で release ビルドの工程別時間を取った。出力は 622 ページ・リダイレクト 125 件・アセット 31 件。値は 5 ランの値の中央値と 4 番目の値で、単位は ms である。割合は `total_ms` の中央値に対する各工程の中央値である。

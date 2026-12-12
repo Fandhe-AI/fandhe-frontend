@@ -604,6 +604,10 @@ jobs:
         # changed-paths の skip・`if:`・`continue-on-error:` を付けない。
         run: cargo test -p fandhe-frontend-pre-styled-ui --features motion --locked
 
+      - name: "test: wasm-thin demo feature の全テスト（issue #4256）"
+        # 既定 off の `demo` feature 配下のテスト（demo_boundary.rs）は既定では実行されない。
+        run: cargo test -p fandhe-frontend-wasm-thin --features demo --locked
+
   # イシュー #2299: fandhe-frontend-docs-site 単独のテストを test ジョブから
   # 分離した専用ジョブ。docs-site テストが workspace テスト実行時間の大半を
   # 占めていたため、独立ジョブとして test ジョブと並列に走らせることで CI の
@@ -2783,6 +2787,9 @@ jobs:
         # 依存（既定 off）のため `--workspace` 系ジョブ・本コマンドの他 3 クレート
         # feature unification のいずれからも自動網羅されず、明示指定が必要。
         run: cargo clippy -p fandhe-frontend-wasm-full -p fandhe-frontend-wasm-client -p fandhe-frontend-wasm-thin -p fandhe-frontend-animation --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
+
+      - name: "cargo clippy (wasm32-unknown-unknown, wasm-thin demo feature, issue #4256)"
+        run: cargo clippy -p fandhe-frontend-wasm-thin --features demo --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 
       - name: "cargo clippy (wasm32-unknown-unknown, partial scope feature: tabs only, issue #2327)"
         # イシュー #2327 レビュー是正: `keynav.rs::wiring` の個別関数・

@@ -15,7 +15,8 @@
 //!   純粋 Rust。`fandhe_frontend_interactive::Component`/`Hydrate` の任意の実装を束縛して
 //!   使える汎用ランタイム。native の `cargo test` で検証できる
 //!   （`wasm-full` の `Runtime<C>` 設計、`docs/design/wasm-full-architecture.md` と対をなす）。
-//! - **境界層** [`demo`]: `#[wasm_bindgen]` エクスポートの参照実装。
+//! - **境界層** `demo`（`demo` feature、既定 off）: `#[wasm_bindgen]` エクスポートの参照実装。
+//!   利用するには `features = ["demo"]` を指定する（既定ビルドの wasm・glue には含まれない）。
 //!   `wasm_bindgen` はジェネリクスをエクスポートできないため、
 //!   `fandhe_frontend_interactive::AppState` に束縛した具象エクスポートを同梱する。
 //!   自クレートを持つアプリケーションは、自コンポーネントに対して同型の
@@ -48,7 +49,7 @@ use fandhe_frontend_interactive::{Component, Hydrate, HydrateError};
 /// 薄い JS グルー方式向けの汎用ランタイム。
 ///
 /// [`fandhe_frontend_interactive::Component`] を実装した任意のコンポーネント `C` を
-/// 束縛し、WASM 境界（[`demo`] モジュール、またはアプリ側が用意する
+/// 束縛し、WASM 境界（`demo` モジュール〔`demo` feature〕、またはアプリ側が用意する
 /// 同型のエクスポート）から呼び出される「文字列 in・文字列 out」の
 /// 純粋計算層を提供する。`wasm-bindgen`/web-sys のいずれにも依存しない
 /// ため、native の `cargo test` でそのまま検証できる。
@@ -108,7 +109,7 @@ impl<C: Component + Hydrate> ThinRuntime<C> {
     }
 }
 
-/// 境界層（`#[wasm_bindgen]` エクスポート）の参照実装。
+/// 境界層（`#[wasm_bindgen]` エクスポート）の参照実装（`demo` feature、既定 off）。
 ///
 /// `wasm_bindgen` はジェネリクスをエクスポートできないため、[`ThinRuntime`]
 /// を `fandhe_frontend_interactive::AppState` に束縛した具象エクスポートをここに用意する。
@@ -116,6 +117,7 @@ impl<C: Component + Hydrate> ThinRuntime<C> {
 /// （`innerHTML` への反映）は自身の責務として行う（クレートドキュメント
 /// 不変条件 2）。自コンポーネントを持つアプリケーションは、本モジュールと
 /// 同型のエクスポート関数を自身のクレートに実装する前提。
+#[cfg(feature = "demo")]
 pub mod demo {
     use super::ThinRuntime;
     use fandhe_frontend_interactive::AppState;

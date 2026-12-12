@@ -282,7 +282,7 @@ PoC-5（`docs/spec/03-poc/wasm-runtime-split/README.md` 178 行目）は、
 
 ```sh
 # 1. wasm32 ターゲットへネイティブビルド（release でなくても可）
-cargo build --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin
+cargo build --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin --features demo
 
 # 2. --target nodejs で CommonJS 形式のバインディングを生成
 #    出力先は target/ 配下（VCS 追跡外・本番埋め込み対象外）に限定する

@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-thin"
-version = "0.2.13"
+version = "0.3.0"
 dependencies = [
  "fandhe-frontend-core",
  "fandhe-frontend-interactive",
