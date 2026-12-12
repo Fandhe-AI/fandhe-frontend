@@ -49,7 +49,27 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
 - SSR ページにも付ける。本文がパスから決定的に生成され、`no-cache` の再検証で転送量を省けるため。ETag は描画後に決まるので、304 でも描画時間は減らない。
 - `If-None-Match` は複数ヘッダ行・カンマ区切り（引用符内のカンマは分割しない）を許し、`*` は一致、`W/` は外した弱比較。引用符のない要素や空要素は無視する。`If-Modified-Since` は扱わない。
 - 304 は `ETag` と `Cache-Control` を 200 と同じ値で返し、`Content-Type` と本文は付けない。
-- 圧縮した表現の ETag と `Vary` は事前圧縮（#4209）の範囲。
+
+## 事前圧縮（0.7 系、イシュー #4209）
+
+本番モード（release または `force-embed`）の埋め込みアセットは、build 時に brotli と gzip へ圧縮した表現を持つ。実行時に圧縮はしない。
+
+- 対象は拡張子が `js` / `mjs` / `css` / `html` / `svg` / `json` / `txt` / `wasm` のアセットで、元より小さくなった表現だけを持つ。画像などは対象外。
+- `Accept-Encoding` の q 値から表現を選ぶ。q が最大のものを採り、同点は br を gzip より優先する。ヘッダなし・どの圧縮も受理されない場合は無圧縮を返し、406 は返さない。`identity` が明示され最良の圧縮表現より q が高い場合も無圧縮。
+- 表現を持つアセットは、どの表現を返す場合も（無圧縮・304 を含む）`Vary: Accept-Encoding` を付ける。圧縮表現には `Content-Encoding` を付ける（304 には付けない）。`Content-Length` は選んだ表現の長さになる。
+- 表現ごとに別の強い ETag を持つ（圧縮後の本文から決まる）。`If-None-Match` は選んだ表現の ETag と比べるので、無圧縮の ETag を送っても br を要求すれば 200 で br が返る。
+- 論理 URL とハッシュ付き URL は同じ表現を持つ。`Cache-Control` は 0.4 系の方針のまま。
+- 開発モード・SSR ページ・404 は常に無圧縮で `Vary` も付けない。SSR ページの動的圧縮は対象外（実行時のエンコーダ依存が要るため）。
+- 圧縮は決定的（brotli quality 11・window 22、gzip level 9・mtime 0）。build 時に展開して元と一致しなければビルドが失敗する。結果は `OUT_DIR/precompressed/` に内容キーで保存して再利用する。
+
+圧縮前後のサイズ（release、WASM ステージ有効、`curl` の `size_download`、単位 B）:
+
+| アセット | 無圧縮 | gzip | br |
+|---|---:|---:|---:|
+| `/static/view-transitions.js` | 1,010 | 718 | 583 |
+| `/static/wasm-full-init.js` | 1,706 | 1,072 | 901 |
+| `/static/wasm/fandhe_frontend_wasm_full.js` | 43,745 | 8,550 | 7,133 |
+| `/static/wasm/fandhe_frontend_wasm_full_bg.wasm` | 270,414 | 120,707 | 100,085 |
 
 ## 0.3 系からの移行
 
@@ -57,6 +77,10 @@ status 200 の応答（ページ・論理 URL とハッシュ付きのアセッ�
 - CDN・リバースプロキシで `Cache-Control` を上書きしている場合、ハッシュ付き URL だけを長期キャッシュ対象にする。
 - `assets::EMBEDDED_ASSETS` の要素は `(論理 URL, Option<ハッシュ付き URL>, 内容)` の 3 要素になった。直接参照している場合は追随する。
 - 0.6 からは `EMBEDDED_ASSETS` が `(論理 URL, Option<ハッシュ付き URL>, ETag, 内容)` の 4 要素、`routes::RouteResponse` が公開フィールド `etag` を持つ。直接参照・構造体リテラルで組み立てている場合は追随する。
+- 0.7 からは `routes::route_request(path, accept)` が `encoding::AcceptEncoding` を取り（無圧縮のみなら `AcceptEncoding::IDENTITY`）、
+  `routes::RouteResponse` が公開フィールド `content_encoding` と `vary` を持つ。`EMBEDDED_ASSETS` の要素は `assets::EmbeddedAsset`
+  （`path` / `hashed` / `etag` / `bytes` / `br` / `gzip`）になり、`lookup_hashed_with_etag` は `lookup_hashed_entry` に置き換わった。直接参照している場合は追随する。
+- CDN・リバースプロキシが `Accept-Encoding` を正規化・除去する場合は、`Vary: Accept-Encoding` を尊重する設定にする。
 - 開発モードの `no-store` は変わらない。ハッシュ付き URL は開発モードでは 404 になる。
 
 ## 確認
@@ -66,4 +90,5 @@ curl -sI http://127.0.0.1:3100/static/view-transitions.<hash16>.js   # immutable
 curl -sI http://127.0.0.1:3100/                                      # no-cache
 curl -sI http://127.0.0.1:3100/static/view-transitions.js            # no-cache
 curl -sI -H 'If-None-Match: <ETag>' http://127.0.0.1:3100/        # 304（<ETag> は上の ETag ヘッダの値）
+curl -sI -H 'Accept-Encoding: br' http://127.0.0.1:3100/static/view-transitions.js  # content-encoding: br と vary（本番モードのみ）
 ```

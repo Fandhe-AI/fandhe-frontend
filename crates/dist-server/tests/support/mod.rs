@@ -393,6 +393,49 @@ pub fn send_http_request_bytes(port: u16, method: &str, path: &str) -> Vec<u8> {
     response
 }
 
+/// [`send_http_request_bytes`] に追加のリクエストヘッダを付けた版（`tests/precompressed.rs` が使う。圧縮本文は UTF-8 でない）。
+/// ヘッダ名・値は呼び出し側のテスト定数で、改行を含めないこと。
+#[allow(dead_code)]
+pub fn send_http_request_bytes_with_headers(
+    port: u16,
+    method: &str,
+    path: &str,
+    extra: &[(&str, &str)],
+) -> Vec<u8> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("must connect to dist-server");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("set_read_timeout must succeed");
+
+    let mut request =
+        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    for (name, value) in extra {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .expect("request must be written");
+
+    let mut response = Vec::new();
+    stream
+        .read_to_end(&mut response)
+        .expect("response must be readable");
+    response
+}
+
+/// バイト列レスポンスのヘッダ値（名前は大文字小文字を区別しない）。
+#[allow(dead_code)]
+pub fn header_value_bytes(response: &[u8], name: &str) -> Option<String> {
+    let head = std::str::from_utf8(&response[..find_header_end(response)?]).ok()?;
+    head.lines().skip(1).find_map(|line| {
+        let (k, v) = line.split_once(':')?;
+        k.trim()
+            .eq_ignore_ascii_case(name)
+            .then(|| v.trim().to_owned())
+    })
+}
+
 /// バイト列レスポンスの先頭ステータス行からステータスコードを取り出す
 /// （[`status_code`] のバイト列版）。ステータス行自体は常に ASCII のため
 /// `str::from_utf8` で先頭行だけを取り出せば十分。

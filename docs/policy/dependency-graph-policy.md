@@ -189,6 +189,11 @@ cargo run --locked -p xtask -- list-build-scripts --package <NAME> [--package <N
 `.github/workflows/deps-check.yml` は `check-deps` / `check-core-deps` の成否に関わらず（`if: always()`）
 本コマンドを実行し、Step Summary に出力します。
 
+`[build-dependencies]` は REQ-3 の計測（Normal 辺）の対象外で、本節の監査（`list-build-scripts` は Build 辺も辿る）で
+追加を確認する。事例: イシュー #4209 で `fandhe-frontend-dist-server` が事前圧縮用に `brotli` / `flate2` を build 時だけ追加し、
+`check-deps` は 23 件 / 深さ 6 のまま、`list-build-scripts` は 3 件から 4 件（`crc32fast`）になった
+（`docs/design/dist-server-design.md` §4.6）。
+
 実行例（第 4 節の計測対象パッケージに対する実測）:
 
 ```
