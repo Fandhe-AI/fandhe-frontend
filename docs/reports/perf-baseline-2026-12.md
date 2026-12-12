@@ -362,6 +362,35 @@ T1-5（高速版エスケープ、オプトイン）の実装前に、時間へ�
 - 絞り込み版の安全は次の前提の下でのみ成り立つ。属性値は常に二重引用符で囲む（core のレンダラが保証する）。`'` を残してよいのは本文と二重引用符の属性値だけである。単一引用符や引用符なしの属性値、`<script>`・`<style>` などの raw text 要素、JS・CSS の文脈では安全でない（後者は既定版でも対象外）。オプトイン API の設計では、この前提を型で守る必要がある
 - 生データは `assets/perf-baseline-2026-12/escape-narrow-4234-run1〜5.jsonl`。再現は §7 を参照
 
+### 3.11 release の lto と wasm の panic 戦略（#4204）
+
+- イシューの前提と異なり、ルート `Cargo.toml` には `[profile.release]` 表が無く、あったのは 6 クレートへの `codegen-units = 1`（`[profile.release.package.*]`）だけだった。LTO は未指定（rustc 既定の thin-local）である
+- 環境: rustc 1.100.1、macOS（aarch64）、wasm-bindgen-cli と wasm-opt 129 あり。計測中の load average は 8〜9 で静かではない。比率のみを参照する（§2.3 の基準は満たしていない）
+- 手順: `[profile.release] lto` を off（指定なし）・`"thin"`・`"fat"` に一時的に変えた 3 案の `xtask` を別 target-dir に作り、`xtask bench-ssr` を 5 ラン、ランごとに案の順序を回して測った。集計規則は §2.2 と同じ。全案・全ランで `escape_ok`・`row_count_ok` が真、`html_bytes_1k` は 118,931 B で一致した（添付 `ssr-lto-4204-run1〜5.jsonl`、各行の `lto` キーが案）
+
+| 系列 | off p50 (ms) | thin p50 | fat p50 | thin の差 | fat の差 |
+|------|------|------|------|------|------|
+| rows1k 描画のみ | 0.1097 | 0.1086 | 0.1092 | -1.0% | -0.5% |
+| rows10k 描画のみ | 1.0761 | 1.0107 | 1.0613 | -6.1% | -1.4% |
+| rows1k 木構築込み | 0.2163 | 0.2025 | 0.2029 | -6.4% | -6.2% |
+| rows10k 木構築込み | 2.0912 | 1.9811 | 1.9771 | -5.3% | -5.5% |
+
+- 判定規則（事前に固定）: REQ-10 の再ビルド中央値が 4.0 秒超なら不採用、REQ-11 が FAIL なら不採用、木構築込み rows1k の p50 が 3% 以上短く rows10k で悪化しない案を候補とし、候補が複数で差が 1 ポイント以内なら thin を選ぶ
+- REQ-10 / ビルド / サイズ（dist-server、`FANDHE_FRONTEND_WASM_BUILD` は既定のままネスト WASM ビルド込み）:
+
+| 項目 | off | thin | fat |
+|------|------|------|------|
+| `rebuild_latency` 中央値 (s、上限 5.0) | 0.727 | 2.160 | 4.562 |
+| dist-server のコールドビルド (s) | 18.5 | 19.7 | 22.2 |
+| strip 後バイナリ (B) | 1,450,984 | 1,402,504 | 1,148,520 |
+| `bundle_size` の `total_gzip_bytes` (上限 200,000) | 125,580 | 125,533 | 125,532 |
+
+- 採否: native は LTO を指定しない（thin・fat とも不採用）。thin は木構築込みを約 5〜6% 短くし閾値 3% を超えたが、PR の CI（#4251）で REQ-10 の再ビルド中央値が 5.2 秒（samples 5.197 / 5.201 / 5.200）となり上限 5.0 秒を超えた。ローカルの 2.16 秒は CI ランナーと乖離していた。fat はローカルでも 4.56 秒で余裕が無い。REQ-10 の上限は緩めない。REQ-10 を避けるための別プロファイル（例: `[profile.dist]`）は作らない（計測対象と配布物がずれるため）。効果の再評価は、CI の再ビルド時間に余裕ができたときに行う
+- native の `panic = "abort"` は入れない。dist-server では 1 ハンドラの panic がプロセス全体を落とし、可用性と DoS 耐性が下がる
+- wasm の panic: `rustc --print cfg --target wasm32-unknown-unknown` は `panic="abort"` を返す。配布構成（`WASM_DIST_FEATURES`）の `wasm-full` を、通常（`-C opt-level=s` のみ）と `-C panic=abort` 追加の 2 通りでビルドしたところ、生 `.wasm` は 1,434,169 B・sha256 `0419639391c8a96d853cb2dea0d603dc2d9430639226243685e04d7e4fa4bb07` で完全に一致した。よって `.cargo/config.toml`（sha256 固定）は変えない。`catch_unwind` と panic フックは wasm 側に無い
+- LTO は `[profile.release]` のため、ネスト WASM ビルドにも効く。上の `bundle_size` は不変（-47 B）で、WASM だけを分ける手段は無い
+- 不採用のため、LTO 導入時に検討した `crates/dist-server/build.rs` の `rerun-if-changed` 追加は行っていない
+
 ### 3.12 Node の属性・テキストを借用化した場合の木構築（#4235）
 
 木構築込み（0.1804 ms）と描画のみ（0.1076 ms）の差は約 0.07 ms で、主因は文字列の割り当てと推測されていた。Node の内部表現を `Cow` で借用できる形にした場合に、木構築の時間と割り当て数がどれだけ変わるかをプロトタイプで測った。プロトタイプは `bench/node-borrow/`（独立ワークスペース、`publish = false`、外部依存なし）にあり、製品コード（`crates/*`）と既定エスケープ（REQ-1）は変えていない。
@@ -445,7 +474,7 @@ native の計数アロケータ（feature `alloc-counter`、`System` へ委譲�
 | SSR 借用データ版 rows1k 構築 | `data_core` | 5,014 | 5 | 378 |
 | | `data_proto` | 3,010 | 3 | 320 |
 | 行データ生成 | `rowdata_only` | 2,002 | 2 | 152 |
-| SSR 規定 rows1k 描画 | `core` / `owned` / `proto` | 各 1（realloc 1） | 0 | 255（出力バイト） |
+| SSR 規定 rows1k 描画 | `core` / `owned` / `proto` | 各 1（realloc 1） | 0 | 255（累計確保バイト。alloc + realloc の new_size。出力 HTML は 118,931 B で約 119 B/行） |
 | CSR 形 create 構築 | `core` | 8,009 | 約 8 | |
 | | `owned` | 8,008 | 約 8 | |
 | | `proto_static` | 7,004 | 約 7 | |
@@ -474,6 +503,7 @@ CSR 形の update 構築は create と同数（`core` 8,009、`owned` 8,008、`p
 - `crates/core/tests/xss_escape.rs` 系のペイロード 12 件を本文と二重引用符の属性値に入れ、写しの描画が `core::render` と完全に一致することを `tests/xss_corpus.rs` で確認した。属性名・タグ名・URL・イベントハンドラ属性の除外も同様に一致する
 - `size_of`: core の `Node` は 64 B、`GNode<Cow<str>>` も 64 B、`GNode<String>` も 64 B で、`Cow` にしても型の大きさは変わらない（`Cow<str>` は `String` と同じ 24 B）
 - 生データは `assets/perf-baseline-2026-12/node-borrow-4235-run1〜5.jsonl`（時間）と `node-borrow-4235-allocs.jsonl`（割り当て）。再現は §7 を参照
+
 
 ## 4. 公平性の注記
 
@@ -550,6 +580,7 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 
 - 描画のみで fandhe は JS 勢の中で最速だが、sailfish・hypertext に約 13% 及ばない（0.1076 / 0.0954 ≒ 1.13）。maud とは仮置きの「同率」基準の範囲内である
 - 木構築込みでは、描画のみの約 1.68 倍の時間がかかり（0.1804 / 0.1076）、木構築がおよそ 4 割を占める（中央値同士の差から求めた近似）。ADR-1 の主指標である木構築込みを縮めるには、描画ホットパスだけでなく木構築のコストも対象になる
+- release の LTO は #4204 で評価し、REQ-10 の再ビルド上限を超えるため不採用とした（thin の木構築込み短縮は約 5〜6%、§3.11）
 - ADR-1 §3.3 #1 の撤退条件は、T0-2（#4201 配下）の描画ホットパス改善が合計 15% 未満なら、その施策は不採用とし描画モデルの判断へ移る。15% は上の値のうち 0.1076 ms を約 0.0915 ms にする改善に当たる
 
 ### 6.3 SSG（#4205）
@@ -582,7 +613,7 @@ T1-1 を前倒しするかは **要判断** である。
 - 採用する場合の API 設計（`'` を残してよい文脈の型による保証、REQ-1 を既定のまま保つこと）は、別のイシューの対象である。安全の前提は §3.10 に記した
 - 撤退基準の判定に、採用の可否は含まれない。採用するかは **要判断** である
 
-### 6.8 Node の借用化の撤退基準との照合（#4235）
+### 6.7 Node の借用化の撤退基準との照合（#4235）
 
 - 撤退基準は「木構築の時間が 30% 未満しか縮まなければ、本実装は見送る」である。判定には SSR 規定ワークロードの `tree_only` の短縮率 `1 − proto / owned_copy` を使う。§3.12 の値は rows1k で 6.7%（範囲 5.0〜7.9%）、rows10k で 5.9%（範囲 5.1〜6.4%）で、全ランが 30% を下回る。core 本体との比（`1 − proto / core`）でも 7.3%（rows1k）・6.8%（rows10k）である。**撤退基準に該当し、本実装は見送りとなる**
 - 理由は割り当て数で説明できる。SSR 規定ワークロードの 1 行あたりの割り当て 5 件は、動的文字列 2 件と children の `Vec` 3 件で、属性は空かつ静的リテラルが 1 組だけのため、`Cow` と容量指定では減らない（5,014 → 5,010）。ワークロードを変えて基準を満たすことはしない
@@ -601,5 +632,6 @@ T1-1 を前倒しするかは **要判断** である。
 - 今回の計測ドライバー（zsh）と集計スクリプトはリポジトリに入れていない。集計規則は §2.2 のとおりで、PROTOCOL §7 と同一である
 - 生データ（PROTOCOL §7 の「全ランの生 JSON 行」）は [`docs/reports/assets/perf-baseline-2026-12/`](assets/perf-baseline-2026-12/) に添付している（ssr-run1〜5.jsonl・csr-run1〜5.jsonl・docs-site-run1〜5.jsonl・payload.jsonl・counters.jsonl の 17 ファイル、計 92,914 バイト）。docs-site-run*.jsonl は元の出力のうち JSON の行だけを残した。除去したのは、csr-run*.jsonl と counters.jsonl の `notes` キーに含まれていた Chrome 実行ファイルの絶対パスで、`/Applications/Google Chrome.app/Contents/MacOS/` を空文字へ置き換えた（`jq` でキーを指定して置換し、他の値は変えていない）。ホスト名・ユーザー名・メールアドレスを含む値は元から無い。quiet.log・events.log・env.txt・実行ログは利用者名やプロセス名を含むため添付しない
 - #4234 の計測は `cargo run --release --locked --manifest-path bench/escape-narrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じである。XSS コーパスの判定表は `--xss-table` で出せる。添付は `escape-narrow-4234-run1〜5.jsonl` の 5 ファイルで、上の 17 ファイルとは別である。絶対パス・ホスト名・利用者名は含まない
+- #4204 の計測は §3.11 の手順で行い、`xtask bench-ssr` の JSON 1 行に案を示す `lto` キーを足して `ssr-lto-4204-run1〜5.jsonl` に保存した（他の添付とは別。絶対パス・ホスト名・利用者名は含まない）。wasm の比較は `CARGO_ENCODED_RUSTFLAGS` で `-Copt-level=s` と `-Cpanic=abort` を渡して行った
 - 添付データから集計値を再計算できる。fandhe の SSR rows1k の `p50_ms` は 5 ラン分が 0.1035・0.1031・0.1076・0.1460・0.1111 で、中央値は 0.1076、範囲は 0.1031〜0.1460 となり、§3.1 の表と一致する
 - #4235 の時間計測は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。割り当て数は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml --features alloc-counter --bin allocs`（時間は出さない、同一プロセスで 3 回繰り返し一致を `deterministic` に出す）である。添付は `node-borrow-4235-run1〜5.jsonl` と `node-borrow-4235-allocs.jsonl` の 6 ファイルで、絶対パス・ホスト名・利用者名は含まない
