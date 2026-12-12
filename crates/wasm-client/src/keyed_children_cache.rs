@@ -351,20 +351,46 @@ pub(crate) trait LiveChildren {
     fn scan(&self) -> Vec<(String, Self::Handle)>;
 }
 
+/// 前回の適用の終了時点から、コンテナの外部変更を観測した結果。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Watch {
+    /// 監視が無い（作れなかった・初回）。ヒットごとの照合と最後の全行照合で守る。
+    Absent,
+    /// 観測した変更が無い。持ち越しを検証済みとして扱える。
+    Clean,
+    /// 変更を観測した。`Absent` と同じ照合で守る。
+    Dirty,
+}
+
 /// 持ち越したキャッシュを引き継ぐ。子要素数が一致しなければ捨てる（外部の
 /// 挿入・削除・退場ゴーストの検知）。戻り値の `bool` は「未検証」で、立って
-/// いる間は [`find_verified`] がヒットごとに実 DOM と照合する。
+/// いる間は [`find_verified`] がヒットごとに実 DOM と照合する。`watch` が
+/// [`Watch::Clean`] なら検証済みとして引き継ぐ（走査で作ったキャッシュと同じ信頼度）。
 pub(crate) fn adopt<L: LiveChildren>(
     carried: Option<Carried<L::Handle>>,
     live: &L,
+    watch: Watch,
 ) -> (Option<KeyedChildrenCache<L::Handle>>, bool) {
     match carried {
         Some(c) if c.element_count == live.child_element_count() => {
             let mut cache = c.cache;
             cache.rewind();
-            (Some(cache), true)
+            (Some(cache), watch != Watch::Clean)
         }
         _ => (None, false),
+    }
+}
+
+/// 適用中に変更を観測したら、構築済みのキャッシュを未検証へ戻す。直後の
+/// [`verify_final`] が全行を照合する。自前の構造書き込みも観測されるため、
+/// 省略できるのは構造書き込みも外部変更も無かった適用だけ。
+pub(crate) fn reopen_if_changed<H>(
+    children: &Option<KeyedChildrenCache<H>>,
+    unverified: &mut bool,
+    changed: bool,
+) {
+    if changed && children.as_ref().is_some_and(|c| !c.diverged) {
+        *unverified = true;
     }
 }
 
@@ -485,8 +511,8 @@ pub(crate) fn finish<L: LiveChildren>(
 #[cfg(test)]
 mod carry_tests {
     use super::{
-        adopt, ensure_cache, find_verified, finish, get_verified, verify_final, Carried,
-        KeyedChildrenCache, LiveChildren,
+        adopt, ensure_cache, find_verified, finish, get_verified, reopen_if_changed, verify_final,
+        Carried, KeyedChildrenCache, LiveChildren, Watch,
     };
     use std::cell::{Cell, RefCell};
 
@@ -540,7 +566,7 @@ mod carry_tests {
         let fake = Fake::new(10);
         let carried = carried_from(&fake);
         let scans = fake.scans.get();
-        let (children, unverified) = adopt(Some(carried), &fake);
+        let (children, unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(children.is_some() && unverified);
         assert_eq!(fake.scans.get(), scans, "引き継ぎでは走査しない");
     }
@@ -550,7 +576,7 @@ mod carry_tests {
         let fake = Fake::new(10);
         let carried = carried_from(&fake);
         fake.rows.borrow_mut().push(("ghost".into(), 99));
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(children.is_none() && !unverified);
         let scans = fake.scans.get();
         assert_eq!(
@@ -610,7 +636,7 @@ mod carry_tests {
         // 外部で k3 を外し、別要素を足して件数だけ合わせる。
         fake.rows.borrow_mut().remove(3);
         fake.rows.borrow_mut().push(("k99".into(), 99));
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(unverified);
         let scans = fake.scans.get();
         assert_eq!(
@@ -626,7 +652,7 @@ mod carry_tests {
         let fake = Fake::new(5);
         let carried = carried_from(&fake);
         fake.rows.borrow_mut()[2].0 = "other".into();
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert_eq!(
             find_verified(&mut children, &mut unverified, &fake, "k2"),
             None
@@ -658,7 +684,7 @@ mod carry_tests {
         }
         fake.rows.borrow_mut().drain(0..10);
         carried.element_count = fake.rows.borrow().len() as u32;
-        let (children, _) = adopt(Some(carried), &fake);
+        let (children, _) = adopt(Some(carried), &fake, Watch::Absent);
         let mut cache = children.expect("引き継ぎ");
         let moved = cache.moved();
         let scanned = cache.scanned();
@@ -675,7 +701,7 @@ mod carry_tests {
         let carried = carried_from(&fake);
         // 件数を保ったまま外部で並べ替える（[k0,k1,k2] -> [k2,k1,k0]）。
         fake.rows.borrow_mut().reverse();
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(unverified);
         let scans = fake.scans.get();
         // 位置 1 の参照ノードは実 DOM の並びで解決される。
@@ -697,7 +723,7 @@ mod carry_tests {
         let fake = Fake::new(3);
         let carried = carried_from(&fake);
         fake.rows.borrow_mut().reverse();
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         // 参照ノード解決で作り直されて検証済みになっても、計画済みの op 列は
         // 外れる前の並びが前提のため達成と見なさない。
         assert_eq!(
@@ -714,7 +740,7 @@ mod carry_tests {
         let carried = carried_from(&fake);
         fake.rows.borrow_mut().remove(1);
         fake.rows.borrow_mut().push(("k99".into(), 99));
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         // 外れた k1 のハンドル（1）は返らない。
         assert_eq!(
             get_verified(&mut children, &mut unverified, &fake, 1),
@@ -726,7 +752,7 @@ mod carry_tests {
     fn child_at_past_the_end_does_not_scan() {
         let fake = Fake::new(3);
         let carried = carried_from(&fake);
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         let scans = fake.scans.get();
         assert_eq!(get_verified(&mut children, &mut unverified, &fake, 3), None);
         assert_eq!(fake.scans.get(), scans, "末尾追記は照合しない");
@@ -738,7 +764,7 @@ mod carry_tests {
         let fake = Fake::new(3);
         let carried = carried_from(&fake);
         fake.rows.borrow_mut().reverse();
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(unverified);
         assert!(!verify_final(&mut children, &mut unverified, &fake));
         assert!(!unverified);
@@ -748,11 +774,76 @@ mod carry_tests {
     fn verify_final_accepts_unchanged_order_and_skips_when_verified() {
         let fake = Fake::new(3);
         let carried = carried_from(&fake);
-        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Absent);
         assert!(verify_final(&mut children, &mut unverified, &fake));
         let scans = fake.scans.get();
         assert!(verify_final(&mut children, &mut unverified, &fake));
         assert_eq!(fake.scans.get(), scans, "検証済みは走査しない");
+    }
+
+    #[test]
+    fn clean_watch_adopts_as_verified_and_skips_checks_and_scan() {
+        let fake = Fake::new(10);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
+        assert!(children.is_some() && !unverified);
+        let (scans, checks) = (fake.scans.get(), fake.checks.get());
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "k4"),
+            Some((4, 4))
+        );
+        reopen_if_changed(&children, &mut unverified, false);
+        assert!(verify_final(&mut children, &mut unverified, &fake));
+        assert_eq!((fake.scans.get(), fake.checks.get()), (scans, checks));
+    }
+
+    #[test]
+    fn clean_watch_with_changes_at_end_scans_and_detects_reorder() {
+        let fake = Fake::new(4);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
+        // 適用中に件数を保つ並べ替えが起きた（観測された）場合。
+        fake.rows.borrow_mut().swap(0, 3);
+        let scans = fake.scans.get();
+        reopen_if_changed(&children, &mut unverified, true);
+        assert!(unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
+        assert_eq!(fake.scans.get(), scans + 1);
+    }
+
+    #[test]
+    fn clean_watch_with_changes_at_end_accepts_unchanged_order() {
+        let fake = Fake::new(4);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
+        reopen_if_changed(&children, &mut unverified, true);
+        assert!(verify_final(&mut children, &mut unverified, &fake));
+    }
+
+    #[test]
+    fn dirty_watch_behaves_like_absent() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().reverse();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Dirty);
+        assert!(unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
+    }
+
+    #[test]
+    fn reopen_does_not_revive_a_diverged_or_unbuilt_cache() {
+        let fake = Fake::new(3);
+        let mut unverified = false;
+        reopen_if_changed::<u32>(&None, &mut unverified, true);
+        assert!(!unverified);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().swap(0, 1);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
+        // 未検証でない状態でヒットが外れ、作り直した（diverged）ケースを模す。
+        children.as_mut().unwrap().diverged = true;
+        reopen_if_changed(&children, &mut unverified, true);
+        assert!(!unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
     }
 
     #[test]

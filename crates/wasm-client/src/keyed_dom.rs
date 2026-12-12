@@ -514,7 +514,7 @@ struct WebSysKeyedDom<'a> {
 /// `apply_keyed_list_core` へ渡す持ち越し状態。`carried` は入口で取り出した
 /// 前回分、`out` は `Achieved` のときだけ書き戻す先（それ以外は空のまま）。
 struct CarrySlot<'a> {
-    carried: Option<(Element, crate::keyed_children_cache::Carried<Element>)>,
+    carried: Option<crate::keyed_dom_state::CarriedState>,
     out: &'a mut crate::KeyedDomState,
 }
 
@@ -1506,11 +1506,18 @@ fn apply_keyed_list_core(
     let namespace = list_element.namespace_uri();
 
     // 同一コンテナの持ち越しだけを引き継ぐ。子要素数の不一致は破棄して遅延再走査。
-    let carried = carried
-        .filter(|(owner, _)| owner == list_element)
-        .map(|(_, c)| c);
+    let (carried, mut watch) = match carried.filter(|(owner, _, _)| owner == list_element) {
+        Some((_, c, w)) => (Some(c), w),
+        None => (None, None),
+    };
+    // 前回の適用の終了以降に変更が観測されなければ、持ち越しを検証済みとして引き継ぐ。
+    let adopt_watch = match &watch {
+        None => crate::keyed_children_cache::Watch::Absent,
+        Some(w) if w.take_changed() => crate::keyed_children_cache::Watch::Dirty,
+        Some(_) => crate::keyed_children_cache::Watch::Clean,
+    };
     let (children, children_unverified) =
-        crate::keyed_children_cache::adopt(carried, &LiveElement(list_element));
+        crate::keyed_children_cache::adopt(carried, &LiveElement(list_element), adopt_watch);
     let mut dom = WebSysKeyedDom {
         document,
         list_element,
@@ -1605,6 +1612,16 @@ fn apply_keyed_list_core(
         &new_parent_attrs,
     );
 
+    // 適用中の変更（自前の構造書き込みと外部変更）が観測されたら未検証へ戻す。
+    if let Some(w) = &watch {
+        let changed = w.take_changed();
+        crate::keyed_children_cache::reopen_if_changed(
+            &dom.children,
+            &mut dom.children_unverified,
+            changed,
+        );
+    }
+
     // 未検証のままの持ち越しキャッシュは、件数を保つ外部の並べ替えを見逃さない
     // よう `Achieved` の前に実 DOM の並びと照合する。外れていれば達成していない。
     if !crate::keyed_children_cache::verify_final(
@@ -1622,7 +1639,11 @@ fn apply_keyed_list_core(
     if let Some(c) =
         crate::keyed_children_cache::finish(dom.children.take(), &LiveElement(list_element))
     {
-        out.set(list_element.clone(), c);
+        // 監視は照合の後に始める。ここまでの変更は上の照合が見ている。
+        let watch = watch
+            .take()
+            .or_else(|| crate::child_list_watch::ChildListWatch::new(list_element));
+        out.set(list_element.clone(), c, watch);
     }
 
     // 親属性の同期（DOM 書き込み）は純粋な合成より先に行う。合成は
@@ -4273,6 +4294,129 @@ mod tests {
             assert_eq!(texts, ["a1", "c", "b"], "Achieved なら実 DOM は目標順");
         } else {
             assert!(is_empty_state(&state));
+        }
+    }
+
+    fn row_texts(list: &Element) -> Vec<String> {
+        (0..list.child_element_count())
+            .map(|i| list.children().item(i).unwrap().text_content().unwrap())
+            .collect()
+    }
+
+    /// コールバックが配送済み（`takeRecords` が空）でも、件数を保つ外部の並べ替えを
+    /// 見逃さない。
+    #[wasm_bindgen_test]
+    async fn external_reorder_delivered_before_apply_is_detected() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b"), ("c", "c")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        let a = list.children().item(0).unwrap();
+        let c = list.children().item(2).unwrap();
+        list.insert_before(&c, Some(a.as_ref())).unwrap();
+        list.append_child(&a).unwrap();
+        // microtask を回してコールバックへレコードを配送させる。
+        let _ = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(
+            &wasm_bindgen::JsValue::NULL,
+        ))
+        .await;
+
+        // 目標は持ち越し順と同じ（構造操作なし）。
+        let v2 = labeled(&[("a", "a2"), ("b", "b"), ("c", "c")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+            "{result:?}"
+        );
+        assert!(is_empty_state(&state));
+    }
+
+    /// 更新の対象外の行の `data-key` を外部で書き換えても、Update だけの適用が
+    /// 誤って Achieved にならない。
+    #[wasm_bindgen_test]
+    fn rewritten_data_key_of_untouched_row_is_detected_on_update_only_apply() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b"), ("c", "c")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        list.children()
+            .item(2)
+            .unwrap()
+            .set_attribute(KEY_ATTR, "zzz")
+            .unwrap();
+        let v2 = labeled(&[("a", "a2"), ("b", "b"), ("c", "c")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+            "{result:?}"
+        );
+        assert!(is_empty_state(&state));
+    }
+
+    /// 連続した Update のみの適用で状態が持ち越され、結果が正しい。
+    #[wasm_bindgen_test]
+    fn consecutive_update_only_applies_stay_correct_with_carried_state() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let first_row = list.first_element_child().unwrap();
+        let mut state = KeyedDomState::new();
+        let mut prev = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        for i in 1..=5 {
+            let next = labeled(&[("a", &format!("a{i}")), ("b", "b"), ("c", &format!("c{i}"))]);
+            prev = achieved_node(apply_keyed_list_with_previous(
+                &document,
+                &list,
+                prev,
+                next.clone(),
+                &mut state,
+            ));
+            assert_eq!(prev, next);
+            assert!(!is_empty_state(&state));
+            assert_eq!(
+                row_texts(&list),
+                [format!("a{i}"), "b".into(), format!("c{i}")]
+            );
+        }
+        assert!(first_row.is_same_node(list.first_element_child().as_deref()));
+    }
+
+    /// swap・insert・remove・clear を混ぜた連続適用でも、毎回実 DOM の並びが
+    /// Achieved のノードと一致する。
+    #[wasm_bindgen_test]
+    fn mixed_structural_applies_keep_dom_and_achieved_in_sync() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let mut prev = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let steps: [&[(&str, &str)]; 7] = [
+            &[("a", "a1"), ("b", "b"), ("c", "c")],
+            &[("c", "c"), ("b", "b"), ("a", "a1")],
+            &[("c", "c"), ("x", "x"), ("b", "b2"), ("a", "a1")],
+            &[("c", "c"), ("b", "b2")],
+            &[("c", "c3"), ("b", "b2")],
+            &[],
+            &[("p", "p"), ("q", "q")],
+        ];
+        for rows in steps {
+            let next = labeled(rows);
+            prev = achieved_node(apply_keyed_list_with_previous(
+                &document,
+                &list,
+                prev,
+                next.clone(),
+                &mut state,
+            ));
+            assert_eq!(prev, next);
+            let expected: Vec<String> = rows.iter().map(|(_, l)| l.to_string()).collect();
+            assert_eq!(row_texts(&list), expected);
         }
     }
 

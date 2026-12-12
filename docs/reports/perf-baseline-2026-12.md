@@ -1064,3 +1064,36 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 - `docs-site-run*.jsonl` は、元の出力のうち JSON の行だけを残した
 - `quiet.log`・`events.log`・`env.txt` は添付しない。利用者名やプロセス名を含むためである
 - 添付後に、ユーザー名・計測機の接続名・ホームディレクトリの絶対パスを含む語が 0 件であることを grep で確かめた
+
+## 9. keyed update の全行照合の削減（#4278）
+
+§8.5 で残った `verify_final` の読み出しを、`MutationObserver` による外部変更の監視で省いた（設計は `docs/design/keyed-item-minimal-update-design.md` §6.7）。
+
+### 9.1 計測条件
+
+- 前: main（`3910d922`）、後: 本変更。同じ機械・同じ Chrome 158 で、5 ラン交互に計測した。fandhe の配布 wasm は wasm-opt なし（`BENCH_SKIP_WASM_OPT=1`。環境の wasm-opt が 129 で、ハーネスの pin 116 と異なるため）。
+  そのため絶対値は §8 と比較できず、前後の比較だけが有効である
+- 機械は Mac mini ではない。Mac mini での値は未計測である
+- bundle-size テスト（`bundle_size.rs`）はこの環境では main でも失敗したため、payload の前後は未検証である
+
+### 9.2 DOM 呼び出し数（fandhe、`run_counters.mjs`、5 反復で同値）
+
+| 操作 | read（前→後） | write | 備考 |
+|------|---------------|-------|------|
+| create | 7,005 → 7,009 | 4,003 → 4,003 | `MutationObserver.takeRecords` 等が数回増えた |
+| update | 4,710 → 2,513 | 100 → 100 | 約 2,200 回減った |
+| clear | 10 → 14 | 1 → 1 | 同上 |
+
+- 対象に `MutationObserver` の `takeRecords`（read）・`observe`/`disconnect`（write）を追加した。他のフレームワークは使わないため値は変わらない
+
+### 9.3 時間（ms、p50 の 5 ラン中央値、p95 の範囲）
+
+| 操作 | 前 | 後 |
+|------|----|----|
+| create | 8.2 | 8.3 |
+| update | 2.8 | 2.5 |
+| clear | 0.7 | 0.8 |
+
+- update の p95 は前 3.1〜3.6、後 2.8〜3.2 である
+- update は約 0.3 ms（約 10%）短くなった。目標の 1.9 ms（react・preact 並み）には届いていない。create と clear は 0.1 ms 刻みの雑音の範囲である
+- 残りの update の読み出し（約 2,500 回）は、行ごとの `Update` の差分検証（`tagName`・`attributes`・`CharacterData.data` 等）で、本変更の対象外である

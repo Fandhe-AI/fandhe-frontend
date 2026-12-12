@@ -50,6 +50,8 @@ export const DOM_COUNTER_TARGETS = [
   ...t("NamedNodeMap", "get", "read", ["length"]),
   ...t("Attr", "get", "read", ["name", "value"]),
   ...t("HTMLTemplateElement", "get", "read", ["content"]),
+  ...t("MutationObserver", "method", "read", ["takeRecords"]),
+  ...t("MutationObserver", "method", "write", ["observe", "disconnect"]),
 ];
 
 export function counterKey(target) {
