@@ -250,10 +250,13 @@ fn main() {
 type Variant = (PathBuf, String);
 
 /// 事前圧縮を行うか。`assets::active_mode()` と同じ条件（debug かつ `force-embed` なしは開発モードで配信に使わない）。
-/// `CARGO_CFG_DEBUG_ASSERTIONS` が読めないときは安全側（圧縮する）に倒す。
+/// 環境変数が読めないときは圧縮しない側に倒す（`PROFILE` が `release` と確認できたときだけ圧縮）。
 fn precompression_enabled() -> bool {
-    env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_none()
-        || env::var_os("CARGO_FEATURE_FORCE_EMBED").is_some()
+    precompress_policy::precompression_decision(
+        env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some(),
+        env::var_os("CARGO_FEATURE_FORCE_EMBED").is_some(),
+        env::var("PROFILE").ok().as_deref(),
+    )
 }
 
 fn variant_literal(variant: Option<Variant>) -> String {

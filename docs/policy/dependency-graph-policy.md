@@ -200,7 +200,7 @@ cargo run --locked -p xtask -- list-build-scripts --package <NAME> [--package <N
 build-scripts: target=fandhe-frontend-core count=0
 build-scripts: target=xtask count=0
 build-scripts: target=fandhe-frontend-app count=0
-build-scripts: target=fandhe-frontend-dist-server count=3   (httparse, libc, fandhe-frontend-dist-server)
+build-scripts: target=fandhe-frontend-dist-server count=4   (httparse, libc, crc32fast, fandhe-frontend-dist-server)
 build-scripts: target=fandhe-frontend-server count=0
 build-scripts: target=fandhe-frontend-headless-ui count=0
 build-scripts: target=fandhe-frontend-pre-styled-ui count=0
