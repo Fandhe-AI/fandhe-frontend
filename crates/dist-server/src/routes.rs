@@ -6,13 +6,22 @@
 //!
 //! ルーティング方針:
 //!
-//! 1. `/static/` プレフィックスは [`assets::lookup`] へ委譲する（開発 / 本番モードで読み込み経路が変わる。いずれも
-//!    パストラバーサル不能、`assets.rs` 参照 — TASK-10.1a）。開発モード（`DevFilesystem`）の 200 応答は
-//!    [`RouteResponse::cache_control`] に `Some("no-store")` を設定し、ブラウザキャッシュが即時反映（REQ-10）を
-//!    妨げないようにする（TASK-10.1b）。
+//! 1. `/static/` プレフィックスは、まずハッシュ付き URL（[`assets::lookup_hashed`]）、次に論理 URL
+//!    （[`assets::lookup`]）の順で解決する。いずれもパストラバーサル不能（`assets.rs` 参照 — TASK-10.1a）。
 //! 2. それ以外は [`fandhe_frontend_server::ssr::respond`]（TASK-6.1c の SSR コア）へ委譲し、[`RouteResponse`] へ詰め替える。
 //!    `ssr` 内部の `Router` はワイルドカード（`*path`）に対応しないため、`/static/` は手動のプレフィックス判定で補う。
+//!    HTML 応答は [`assets::rewrite_asset_refs`] で `src`/`href` の論理 URL をハッシュ付き URL へ置き換える。
 //! 3. いずれにも一致しなければ 404（本文は固定文言のみで内部パス等を含めない、`security.md`）。
+//!
+//! キャッシュ方針（[`cache_policy`] が唯一の定義場所）:
+//!
+//! | 経路 | 本番（Embedded） | 開発（DevFilesystem） |
+//! |---|---|---|
+//! | ハッシュ付きアセット | [`CACHE_IMMUTABLE`] | 該当なし（404） |
+//! | 論理 URL のアセット | [`CACHE_REVALIDATE`] | [`CACHE_DEV_NO_STORE`]（REQ-10 即時反映） |
+//! | SSR ページ・404 | [`CACHE_REVALIDATE`] | [`CACHE_REVALIDATE`] |
+//!
+//! 論理 URL を残すのは、アセット内部の固定名参照（ESM import・wasm-bindgen glue の `_bg.wasm`）が解決できる必要があるため。
 //!
 //! 既定エスケープの引き継ぎ（REQ-1）: ページ本文は `ssr::respond` 経由で [`fandhe_frontend_app::list_page`] /
 //! [`fandhe_frontend_app::detail_page`] / [`fandhe_frontend_app::page_shell`]（`fandhe_frontend_core::text` で既定
@@ -22,6 +31,33 @@
 use crate::assets;
 use crate::mime::content_type_for_path;
 use fandhe_frontend_server::ssr::respond;
+
+/// ハッシュ付きアセット用。URL が内容で変わるため再検証を要さない。
+pub const CACHE_IMMUTABLE: &str = "public, max-age=31536000, immutable";
+/// ページ・論理 URL 用。毎回オリジンへ再検証させる（共有キャッシュへ `public` は付けない）。
+pub const CACHE_REVALIDATE: &str = "no-cache";
+/// 開発モードの論理 URL 用。即時反映（REQ-10）のため保存させない。
+pub const CACHE_DEV_NO_STORE: &str = "no-store";
+
+/// 応答の経路種別（キャッシュ方針の入力）。
+#[derive(Clone, Copy)]
+enum RouteKind {
+    HashedAsset,
+    Asset,
+    Page,
+    NotFound,
+}
+
+/// 経路種別とアセット配信モードから `Cache-Control` の固定文言を決める。
+fn cache_policy(kind: RouteKind, mode: assets::AssetMode) -> &'static str {
+    match (kind, mode) {
+        (RouteKind::HashedAsset, _) => CACHE_IMMUTABLE,
+        (RouteKind::Asset, assets::AssetMode::DevFilesystem) => CACHE_DEV_NO_STORE,
+        (RouteKind::Asset, assets::AssetMode::Embedded)
+        | (RouteKind::Page, _)
+        | (RouteKind::NotFound, _) => CACHE_REVALIDATE,
+    }
+}
 
 /// [`route_request`] の返り値。`main.rs` がこれを HTTP レスポンスへ変換する。
 pub struct RouteResponse {
@@ -33,14 +69,8 @@ pub struct RouteResponse {
     pub body: Vec<u8>,
     /// `Some` のとき `main.rs` が `Cache-Control` ヘッダとして付与する固定文言。
     ///
-    /// [`assets::AssetMode::DevFilesystem`] の静的アセット応答のみ
-    /// `Some("no-store")` を返し、ブラウザキャッシュにより「毎リクエストで
-    /// ディスクの最新内容を読む」（REQ-10 即時反映）が体感上無効化されるのを
-    /// 防ぐ（TASK-10.1b、イシュー #107）。ページ応答・404・
-    /// [`assets::AssetMode::Embedded`] の場合は `None` とし、本番のキャッシュ
-    /// 挙動を変更しない。値は必ず固定文言の `&'static str` のみとし、
-    /// リクエスト由来文字列をヘッダへ流さない（ヘッダインジェクション対策、
-    /// `security.md`）。
+    /// 値は [`cache_policy`] が返す固定の `&'static str` のみで、リクエスト由来文字列をヘッダへ流さない
+    /// （ヘッダインジェクション対策、`security.md`）。経路別の方針はモジュール doc の表を参照。
     pub cache_control: Option<&'static str>,
 }
 
@@ -52,22 +82,24 @@ pub fn route_request(path: &str) -> RouteResponse {
     if path == crate::bench_route::PATH {
         return crate::bench_route::response();
     }
+    let mode = assets::active_mode();
     if let Some(asset_path) = path.split('?').next().filter(|p| p.starts_with("/static/")) {
-        // `assets::lookup` は `Cow<'static, [u8]>` を返す（埋め込みモードは
-        // 借用、開発モードは所有バイト列。`assets.rs` の doc 参照）。
-        // `RouteResponse::body` は `Vec<u8>` 固定のため `into_owned()` で
-        // 両モードを同一に扱う。
+        if let Some(bytes) = assets::lookup_hashed(asset_path) {
+            return RouteResponse {
+                status: 200,
+                content_type: content_type_for_path(asset_path),
+                body: bytes.to_vec(),
+                cache_control: Some(cache_policy(RouteKind::HashedAsset, mode)),
+            };
+        }
+        // `assets::lookup` は `Cow<'static, [u8]>` を返す（埋め込みモードは借用、開発モードは所有）。
+        // `RouteResponse::body` は `Vec<u8>` 固定のため `into_owned()` で両モードを同一に扱う。
         return match assets::lookup(asset_path) {
             Some(bytes) => RouteResponse {
                 status: 200,
                 content_type: content_type_for_path(asset_path),
                 body: bytes.into_owned(),
-                // 開発モード（DevFilesystem）の応答のみ no-store を付与し、
-                // ブラウザキャッシュ越しに古いアセットが表示され続けるのを防ぐ
-                // （`RouteResponse::cache_control` の doc 参照）。本番
-                // （Embedded）は既存どおりキャッシュ制御ヘッダを付けない。
-                cache_control: matches!(assets::active_mode(), assets::AssetMode::DevFilesystem)
-                    .then_some("no-store"),
+                cache_control: Some(cache_policy(RouteKind::Asset, mode)),
             },
             None => not_found(),
         };
@@ -77,12 +109,22 @@ pub fn route_request(path: &str) -> RouteResponse {
     // に一本化されている。本モジュールは HTTP レスポンス表現への詰め替えのみ
     // 行い、`fandhe-frontend-app` のページ関数を直接呼ばない（重複実装の回避、REQ-6）。
     match respond(path) {
-        Some(ssr_response) => RouteResponse {
-            status: ssr_response.status,
-            content_type: ssr_response.content_type,
-            body: ssr_response.body.into_bytes(),
-            cache_control: None,
-        },
+        Some(ssr_response) => {
+            let body = if ssr_response.content_type.starts_with("text/html") {
+                match assets::rewrite_asset_refs(&ssr_response.body) {
+                    std::borrow::Cow::Borrowed(_) => ssr_response.body.into_bytes(),
+                    std::borrow::Cow::Owned(rewritten) => rewritten.into_bytes(),
+                }
+            } else {
+                ssr_response.body.into_bytes()
+            };
+            RouteResponse {
+                status: ssr_response.status,
+                content_type: ssr_response.content_type,
+                body,
+                cache_control: Some(cache_policy(RouteKind::Page, mode)),
+            }
+        }
         None => not_found(),
     }
 }
@@ -94,13 +136,15 @@ fn not_found() -> RouteResponse {
         status: 404,
         content_type: "text/plain; charset=utf-8",
         body: b"404 Not Found".to_vec(),
-        cache_control: None,
+        cache_control: Some(cache_policy(RouteKind::NotFound, assets::active_mode())),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::route_request;
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    use crate::assets;
 
     fn body_as_string(bytes: &[u8]) -> String {
         String::from_utf8(bytes.to_vec()).expect("HTML body is UTF-8")
@@ -172,19 +216,42 @@ mod tests {
     }
 
     #[test]
-    fn page_and_404_responses_never_set_cache_control() {
-        // ページ応答・404 応答は開発 / 本番モードによらず常に `None`
-        // （`Cache-Control` を付与するのは開発モードの静的アセット応答のみ、
-        // `RouteResponse::cache_control` の doc 参照）。
-        assert_eq!(route_request("/").cache_control, None);
-        assert_eq!(route_request("/items/1").cache_control, None);
-        assert_eq!(route_request("/items/999").cache_control, None);
-        assert_eq!(route_request("/no-such-page").cache_control, None);
+    fn page_and_404_responses_revalidate() {
+        for p in ["/", "/items/1", "/items/999", "/no-such-page"] {
+            assert_eq!(route_request(p).cache_control, Some("no-cache"), "{p}");
+        }
     }
 
-    // 静的アセット応答の `cache_control` はビルド構成（開発 / 本番モード）に
-    // よって固定値が変わるため、`assets.rs` の `active_mode_is_*` テストと
-    // 同じ cfg ゲートでモードごとに固定する（TASK-10.1b、イシュー #107）。
+    #[test]
+    fn page_bodies_match_ssr_respond_byte_for_byte() {
+        for p in ["/", "/items/1", "/items/999"] {
+            let expected = fandhe_frontend_server::ssr::respond(p)
+                .expect("page resolves")
+                .body
+                .into_bytes();
+            assert_eq!(route_request(p).body, expected, "{p}");
+        }
+    }
+
+    #[test]
+    fn cache_policy_table_is_fixed() {
+        use super::{cache_policy, RouteKind::*};
+        use crate::assets::AssetMode::{DevFilesystem, Embedded};
+        assert_eq!(cache_policy(HashedAsset, Embedded), super::CACHE_IMMUTABLE);
+        assert_eq!(cache_policy(Asset, Embedded), "no-cache");
+        assert_eq!(cache_policy(Asset, DevFilesystem), "no-store");
+        for mode in [Embedded, DevFilesystem] {
+            assert_eq!(cache_policy(Page, mode), "no-cache");
+            assert_eq!(cache_policy(NotFound, mode), "no-cache");
+        }
+        assert_eq!(
+            super::CACHE_IMMUTABLE,
+            "public, max-age=31536000, immutable"
+        );
+    }
+
+    // 静的アセット応答の `cache_control` はビルド構成（開発 / 本番モード）で変わるため、
+    // `assets.rs` の `active_mode_is_*` テストと同じ cfg ゲートでモードごとに固定する。
     #[cfg(all(debug_assertions, not(feature = "force-embed")))]
     #[test]
     fn static_asset_response_sets_no_store_cache_control_in_dev_filesystem_mode() {
@@ -195,10 +262,29 @@ mod tests {
 
     #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
     #[test]
-    fn static_asset_response_has_no_cache_control_in_embedded_mode() {
-        let response = route_request("/static/view-transitions.js");
-        assert_eq!(response.status, 200);
-        assert_eq!(response.cache_control, None);
+    fn embedded_mode_hashed_asset_is_immutable_and_logical_asset_revalidates() {
+        let logical = route_request("/static/view-transitions.js");
+        assert_eq!(logical.status, 200);
+        assert_eq!(logical.cache_control, Some("no-cache"));
+
+        let hashed_url = assets::hashed_url("/static/view-transitions.js").expect("hashed alias");
+        let hashed = route_request(hashed_url);
+        assert_eq!(hashed.status, 200);
+        assert_eq!(hashed.content_type, "text/javascript; charset=utf-8");
+        assert_eq!(hashed.body, logical.body);
+        assert_eq!(
+            hashed.cache_control,
+            Some("public, max-age=31536000, immutable")
+        );
+    }
+
+    #[cfg(all(debug_assertions, not(feature = "force-embed")))]
+    #[test]
+    fn dev_mode_hashed_urls_are_not_found() {
+        assert_eq!(
+            route_request("/static/view-transitions.0000000000000000.js").status,
+            404
+        );
     }
 
     #[cfg(not(feature = "bench-route"))]

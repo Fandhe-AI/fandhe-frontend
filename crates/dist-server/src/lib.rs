@@ -21,6 +21,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+#[doc(hidden)]
+pub mod asset_hash;
 pub mod assets;
 /// 計測専用ルート（feature `bench-route`、既定 off）。`src/bench_route.rs` 冒頭参照。
 #[cfg(feature = "bench-route")]

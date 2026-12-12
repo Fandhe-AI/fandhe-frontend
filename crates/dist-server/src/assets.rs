@@ -60,8 +60,84 @@ pub const fn active_mode() -> AssetMode {
 pub fn embedded_lookup(url_path: &str) -> Option<&'static [u8]> {
     EMBEDDED_ASSETS
         .iter()
-        .find(|(path, _)| *path == url_path)
-        .map(|(_, bytes)| *bytes)
+        .find(|(path, _, _)| *path == url_path)
+        .map(|(_, _, bytes)| *bytes)
+}
+
+/// 論理 URL に対応するハッシュ付き URL を返す（[`AssetMode::Embedded`] のみ）。
+///
+/// 開発モードのハッシュは build 時点の内容で、ディスクの最新内容を返す即時反映（REQ-10）と両立しないため
+/// 常に `None`。HTML を自前で組む利用者はこの値（なければ論理 URL）を `src`/`href` へ渡す。
+pub fn hashed_url(logical: &str) -> Option<&'static str> {
+    if matches!(active_mode(), AssetMode::DevFilesystem) {
+        return None;
+    }
+    EMBEDDED_ASSETS
+        .iter()
+        .find(|(path, _, _)| *path == logical)
+        .and_then(|(_, hashed, _)| *hashed)
+}
+
+/// ハッシュ付き URL の完全一致でバイト列を引く（[`AssetMode::Embedded`] のみ。開発モードは常に `None`）。
+/// 固定テーブルの完全一致のみで FS に触れず、トラバーサル形のパスはどのキーにも一致しない。
+pub fn lookup_hashed(url_path: &str) -> Option<&'static [u8]> {
+    if matches!(active_mode(), AssetMode::DevFilesystem) {
+        return None;
+    }
+    EMBEDDED_ASSETS
+        .iter()
+        .find(|(_, hashed, _)| *hashed == Some(url_path))
+        .map(|(_, _, bytes)| *bytes)
+}
+
+/// HTML 中の `src="…"` / `href="…"` のうち、値が論理 URL と完全一致するものをハッシュ付き URL へ置き換える
+/// （[`AssetMode::Embedded`] のみ。開発モードは恒等）。置換が無ければ `Cow::Borrowed`。
+///
+/// 安全性: `fandhe-frontend-core` の出力では生の `"` は属性値の区切りにしか現れず（テキスト・属性値は
+/// `&quot;` へエスケープ済み）、差し込む値は build 時定数で `asset_hash::is_rewritable_url_path` を満たす
+/// 文字のみ。リクエスト由来の文字列は使わない。新しいエスケープ迂回経路ではない。
+pub fn rewrite_asset_refs(html: &str) -> Cow<'_, str> {
+    if matches!(active_mode(), AssetMode::DevFilesystem) || !html.contains("/static/") {
+        return Cow::Borrowed(html);
+    }
+    let mut out: Option<String> = None;
+    let mut copied = 0;
+    let bytes = html.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &bytes[i..];
+        let attr_len = if rest.starts_with(b"src=\"") {
+            5
+        } else if rest.starts_with(b"href=\"") {
+            6
+        } else {
+            0
+        };
+        let at_boundary = i > 0 && bytes[i - 1].is_ascii_whitespace();
+        if attr_len == 0 || !at_boundary {
+            i += 1;
+            continue;
+        }
+        let value_start = i + attr_len;
+        let Some(len) = html[value_start..].find('"') else {
+            break;
+        };
+        let value_end = value_start + len;
+        if let Some(hashed) = hashed_url(&html[value_start..value_end]) {
+            let buf = out.get_or_insert_with(|| String::with_capacity(html.len() + 64));
+            buf.push_str(&html[copied..value_start]);
+            buf.push_str(hashed);
+            copied = value_end;
+        }
+        i = value_end;
+    }
+    match out {
+        Some(mut buf) => {
+            buf.push_str(&html[copied..]);
+            Cow::Owned(buf)
+        }
+        None => Cow::Borrowed(html),
+    }
 }
 
 /// WASM ビルド成果物の URL パスプレフィックス。`dist-server/build.rs` が
@@ -430,6 +506,73 @@ mod tests {
         assert!(embedded_lookup("/static/../Cargo.toml").is_none());
         assert!(embedded_lookup("/static/..%2FCargo.toml").is_none());
         assert!(embedded_lookup("/static/does-not-exist.js").is_none());
+    }
+
+    #[test]
+    fn traversal_shaped_hashed_paths_do_not_match() {
+        assert!(super::lookup_hashed("/static/../x.0000000000000000.js").is_none());
+        assert!(super::lookup_hashed("/static/view-transitions.js").is_none());
+    }
+
+    #[cfg(all(debug_assertions, not(feature = "force-embed")))]
+    #[test]
+    fn dev_mode_never_resolves_or_rewrites_hashed_urls() {
+        assert!(super::hashed_url("/static/view-transitions.js").is_none());
+        let html = r#"<script src="/static/view-transitions.js"></script>"#;
+        assert!(matches!(
+            super::rewrite_asset_refs(html),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let hashed = super::EMBEDDED_ASSETS
+            .iter()
+            .find_map(|(_, h, _)| *h)
+            .expect("at least one hashed asset");
+        assert!(super::lookup_hashed(hashed).is_none());
+    }
+
+    #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
+    mod embedded_hashing {
+        use super::super::{
+            embedded_lookup, hashed_url, lookup_hashed, rewrite_asset_refs, EMBEDDED_ASSETS,
+        };
+        use crate::asset_hash::hashed_url_path;
+        use crate::wasm_stage_cache::fnv1a_hash;
+        use std::borrow::Cow;
+
+        #[test]
+        fn hashed_urls_resolve_to_the_same_bytes_and_match_content_hash() {
+            let mut seen = 0;
+            for (logical, hashed, bytes) in EMBEDDED_ASSETS {
+                let Some(hashed) = hashed else { continue };
+                seen += 1;
+                assert_eq!(lookup_hashed(hashed), Some(*bytes));
+                assert_eq!(lookup_hashed(hashed), embedded_lookup(logical));
+                assert_eq!(*hashed, hashed_url_path(logical, fnv1a_hash(bytes)));
+            }
+            assert!(seen > 0);
+        }
+
+        #[test]
+        fn rewrites_exact_attribute_values_only() {
+            let hashed = hashed_url("/static/view-transitions.js").expect("hashed alias");
+            let html = r#"<script type="module" src="/static/view-transitions.js"></script><link href="/static/view-transitions.js">"#;
+            let out = rewrite_asset_refs(html);
+            assert_eq!(out.matches(hashed).count(), 2);
+            assert!(!out.contains("\"/static/view-transitions.js\""));
+
+            for untouched in [
+                r#"<a data-src="/static/view-transitions.js">"#,
+                r#"<script src="/static/view-transitions.js?v=1">"#,
+                r#"<script src="/static/view-transitions.js#x">"#,
+                r#"<p>&quot;/static/view-transitions.js&quot;</p>"#,
+                r#"<script src="/static/unknown.js">"#,
+            ] {
+                assert!(
+                    matches!(rewrite_asset_refs(untouched), Cow::Borrowed(_)),
+                    "{untouched}"
+                );
+            }
+        }
     }
 
     // `active_mode()` は cfg 条件どおりの値を返すことを両モードぶん固定する。

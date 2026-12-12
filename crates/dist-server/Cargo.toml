@@ -42,8 +42,9 @@ name = "fandhe-frontend-dist-server"
 # イシュー #3901: 依存先 app 0.2.9・server 0.2.9 へ version 要求を追随（実装変更なし、patch バンプ 0.3.7 から 0.3.8）。
 # イシュー #3976: fandhe-frontend-core 0.4.6（SeoHead の追加のみ・公開 API 互換）への依存要求追随に伴う patch バンプ（0.3.10 から 0.3.11）。
 # イシュー #4205: fandhe-frontend-server 0.2.13 への依存要求追随に伴う patch バンプ（0.3.11 から 0.3.12）。
-# イシュー #4228: 計測専用の既定 off feature `bench-route` を追加（配布物の挙動は不変、0.3.12 から 0.3.13）。
-version = "0.3.13"
+# イシュー #4207: `EMBEDDED_ASSETS` の要素型変更とキャッシュ応答ヘッダの既定変更（0.x の破壊的変更）によるマイナーバンプ（0.3.12 から 0.4.0）。
+# イシュー #4228: 計測専用の既定 off feature `bench-route` を追加（配布物の挙動は不変、0.4.0 から 0.4.1）。
+version = "0.4.1"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"
