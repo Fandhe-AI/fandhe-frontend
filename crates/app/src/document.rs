@@ -129,7 +129,7 @@ impl Document {
         }
     }
 
-    /// 本文なしの builder を作る。本文は [`Document::render_with`] で書く。
+    /// 本文なしの builder を作る。本文は [`Document::render_body`] で書く。
     pub fn shell(title: impl Into<String>) -> Self {
         Self::new(title, text(""))
     }
