@@ -631,7 +631,23 @@ T1-1（ノード木を作らず直接書き出す方式）で木構築込みが�
 - **受け入れ条件 (b)**: 全 5 ラン・両行数で `verify` が真だった。`writer`・`writer_fmt`・`writer_node` の出力は `fandhe_frontend_core::render(&page(rows))` とバイト単位で一致し（rows 0・1・2・1000・10000 は `tests/byte_identity.rs` でも固定）、独立に組み立てた固定リテラル `Row {i} &amp; &quot;quoted&quot; &#x27;single&#x27; &lt;script&gt;alert(1)&lt;/script&gt;` が全行にあり、生のラベルは無く、`<tr` の件数が行数と一致し、`html_bytes` は rows1k が 118,931 B、rows10k が 1,207,932 B だった
 - 生データは `assets/perf-baseline-2026-12/direct-writer-4233-run1〜5.jsonl`（各ラン 3 行）。再現は §7 を参照
 
-### 3.14 要素 API の適用（#4259）
+### 3.14 高速版エスケープの製品経路での計測（#4255）
+
+§3.10 の絞り込み版を `EscapeProfile::Minimal`（`render_with`）として製品に入れ、本物の関数で測り直した。`bench/escape-narrow/` に系列 `core_minimal`（`fandhe_frontend_core::render_with(node, EscapeProfile::Minimal)`）を足し、4 系列を同一プロセス・同一反復で巡回計測した（全順列 24 通り）。
+
+- 環境: macOS 27.2（arm64）、rustc 1.100.1。**他のワークフローと並列で実行した**（開始時の 1 分間 load average は 14.92）。比だけを正式な値とし、絶対値は参考にとどめる
+- 集計規則は §2.2 と同じ（比は 5 ランそれぞれの p50 比の中央値）
+
+| 比（p50） | rows1k 中央値 | rows1k 範囲 | rows10k 中央値 | rows10k 範囲 |
+|------|------|------|------|------|
+| `core_minimal / core_render` | 0.7647 | 0.7525〜0.7790 | 0.7618 | 0.7399〜0.8044 |
+
+- 短縮率 `1 − core_minimal / core_render` は rows1k で 23.5%、rows10k で 23.8%。全ランが 10% を上回る
+- 出力は rows1k で 118,931 B（`core_render`、変更前と同じ）、`core_minimal` は 98,931 B で §3.10 の `narrow` とバイト単位で一致する（verify の `minimal_eq_narrow`）
+- Strict の非退行: 同じラン内の `strict_copy / core_render` は 1.0484（§3.10 の 1.0491 と同水準）。`core_render` の出力は 118,931 B のまま
+- 生データは `assets/perf-baseline-2026-12/escape-profile-4255-run1〜5.jsonl`。再現は §7 を参照
+
+### 3.15 要素 API の適用（#4259）
 
 `HtmlWriter`（#4258）の要素 API を使う書き方を `bench-ssr`（workload_schema_version 3）の系列として足し、木構築込みと同じラン・同じ反復の中で測った。1 反復で 3 経路（木構築込み・`writer`・`writer_fmt`）を巡回順で実行する。`writer` は行ごとに `String`（番号とラベル）を割り当ててから `text` で書く。`writer_fmt` は `text_display` / `text_fmt` で割り当てなしに書く。容量は行数に比例した固定式（`rows * 128 + 256`）で渡した。
 
@@ -813,7 +829,13 @@ T1-1 を前倒しするかは **要判断** である。
 
 属性書き込み（`data-key`、+1,000）と複製（+999）は create の構造そのもの（複製して属性を付ける）に由来する。3 件の次点とし、1 と 2 の結果を見てから判断する。
 
-### 6.9 T1-1 の撤退基準との照合（#4259）
+### 6.11 高速版エスケープの撤退基準との照合（#4255）
+
+- 撤退基準は「製品の経路で描画時間の短縮が 10% 未満なら製品 API は入れない」である。§3.14 の短縮率は rows1k で 23.5%、rows10k で 23.8% で、撤退基準には該当しない。`EscapeProfile::Minimal` を製品に入れた（設計は `docs/design/escape-profile-opt-in.md`）
+- 既定は Strict のまま。CSR・dist-server・docs-site は Strict のままで、Minimal の採用は別の判断とする
+- 計測は並列ラン（load average 約 15）で行った。Mac mini での再計測は要対応とする
+
+### 6.12 T1-1 の撤退基準との照合（#4259）
 
 - 受け入れ基準「木構築込みに対して 1.25 倍以上」は、割り当てなしの `writer_fmt`（`text_display` / `text_fmt`）が rows1k・rows10k とも 1.9 倍前後で満たした。行ごとに `String` を割り当てる `writer` は 1.18〜1.19 倍で、1.25 倍に届かなかった（§3.13 の 1.27〜1.34 倍より低い。ライターが木と同じ要素検査を行うことと、ラベルのエスケープ走査が支配的であることによる）
 - 撤退基準に従い、効いた書き方である `text_display` / `text_fmt` を要素 API の推奨形とする。`list_page` / `detail_page` は REQ-7（CSR との関数共有）のため `Node` のままで、製品の既存経路で効くのは `Document::render` の本文複製と最終コピーの除去、SSG の `format!` コピーの除去（出力不変）である
@@ -832,3 +854,4 @@ T1-1 を前倒しするかは **要判断** である。
 - #4233 の計測は `cargo run --release --locked --manifest-path bench/direct-writer/Cargo.toml` を 5 回実行し、各ランで `bench-ssr-sailfish`・`bench-ssr-hypertext`（`bench/ssr-rust/`）も同じ形で実行した。ラン番号ごとに 3 者の順番を回転させ、標準出力の JSON 1 行を保存した。集計規則は §2.2 と同じで、sailfish・hypertext との比は同じラン内の p50 どうしで求める。添付は `direct-writer-4233-run1〜5.jsonl` の 5 ファイル（各 3 行）で、他の添付とは別である。絶対パス・ホスト名・利用者名を含む値が無いことを `grep` で確認した（除去・置換は無い）
 - 添付データから集計値を再計算できる。fandhe の SSR rows1k の `p50_ms` は 5 ラン分が 0.1035・0.1031・0.1076・0.1460・0.1111 で、中央値は 0.1076、範囲は 0.1031〜0.1460 となり、§3.1 の表と一致する
 - #4235 の時間計測は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を保存した。割り当て数は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml --features alloc-counter --bin allocs`（時間は出さない、同一プロセスで 3 回繰り返し一致を `deterministic` に出す）である。添付は `node-borrow-4235-run1〜5.jsonl` と `node-borrow-4235-allocs.jsonl` の 6 ファイルで、絶対パス・ホスト名・利用者名は含まない
+- #4255 の計測は `cargo run --release --locked --manifest-path bench/escape-narrow/Cargo.toml` を 5 回実行し、標準出力の JSON 1 行を `escape-profile-4255-run1〜5.jsonl` に保存した。`ratio_p50.core_minimal_over_core` が主結果で、絶対パス・ホスト名・利用者名は含まない

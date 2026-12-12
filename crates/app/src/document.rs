@@ -13,10 +13,13 @@
 //!   （許可リスト方式）で判定し、不合格なら **その要素ごと出力しない**（fail-closed）。
 //! - `<script>` 本文（inline script）を渡す経路はなく、`src` 参照のみ。既定で inline `<style>` も
 //!   出さないため厳格 CSP と両立する。
-//! - CSP meta の値も `el` の属性出力を通り、`"` `<` `>` `'` `&` は必ずエスケープされる。
+//! - CSP meta の値も `el` の属性出力を通る。既定の `render()` は `"` `<` `>` `'` `&` の 5 文字、
+//!   `render_with(EscapeProfile::Minimal)` は `'` を除く 4 文字をエスケープする。
 //! - 文字列でヘッドを差し込む API はなく、`Node` のみ受け付ける。
 
-use fandhe_frontend_core::{el, estimated_html_len, is_safe_url, text, HtmlWriter, Node};
+use fandhe_frontend_core::{
+    el, estimated_html_len, is_safe_url, render_with, text, EscapeProfile, HtmlWriter, Node,
+};
 
 /// `@view-transition { navigation: auto; }` の固定リテラル（`page_shell` と同値）。
 ///
@@ -300,12 +303,12 @@ impl Document {
     /// ```
     /// use fandhe_frontend_app::Document;
     ///
-    /// let html = Document::shell("T").render_with(32, |w| {
+    /// let html = Document::shell("T").render_body(32, |w| {
     ///     w.element("p", &[], |w| w.text_display(1));
     /// });
     /// assert!(html.ends_with("<body><p>1</p></body></html>"));
     /// ```
-    pub fn render_with(&self, capacity_hint: usize, body: impl FnOnce(&mut HtmlWriter)) -> String {
+    pub fn render_body(&self, capacity_hint: usize, body: impl FnOnce(&mut HtmlWriter)) -> String {
         self.write(capacity_hint.saturating_add(HEAD_CAPACITY_HINT), body)
     }
 
@@ -327,6 +330,19 @@ impl Document {
             });
         });
         w.finish()
+    }
+
+    /// [`Document::render`] のエスケープ範囲を [`EscapeProfile`] で指定する版。
+    ///
+    /// `Strict` は [`Document::render`] とバイト単位で同一。`Minimal` の前提は [`EscapeProfile`] を参照。
+    pub fn render_with(&self, profile: EscapeProfile) -> String {
+        if profile == EscapeProfile::Strict {
+            return self.render();
+        }
+        let html = self.to_node();
+        let mut out = String::from("<!DOCTYPE html>\n");
+        out.push_str(&render_with(&html, profile));
+        out
     }
 }
 
@@ -523,7 +539,7 @@ mod tests {
             vec![el("li", vec![], vec![text("<script>1</script>")])],
         );
         let via_node = cfg(Document::new("T<&", node_body)).render();
-        let via_writer = cfg(Document::shell("T<&")).render_with(64, |w| {
+        let via_writer = cfg(Document::shell("T<&")).render_body(64, |w| {
             w.element("ul", &[("class", "<x>")], |w| {
                 w.element("li", &[], |w| {
                     w.text_fmt(format_args!("<script>{}</script>", 1))

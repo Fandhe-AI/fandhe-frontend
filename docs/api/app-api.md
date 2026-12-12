@@ -72,6 +72,7 @@ PoC-3 実績シグネチャをそのまま標準 API として凍結する。TAS
 | `list_page` | `fn list_page() -> Node` | 画面 1: リスト。`data-nav` 属性付きリンクを生成 |
 | `detail_page` | `fn detail_page(id: &str) -> Node` | 画面 2: 詳細。存在しない ID は 404 相当ノード |
 | `page_shell` | `fn page_shell(title: &str, body: Node) -> String` | `<!DOCTYPE html>` を含む完全文書化。SSR・SSG 双方から呼ばれる |
+| `page_shell_with` | `fn page_shell_with(title: &str, body: Node, profile: EscapeProfile) -> String` | `page_shell` のエスケープ範囲を指定する版（`Document::render_with` も同様）。`Strict` は `page_shell` と同一（イシュー #4255） |
 | `LIKE_BUTTON_ID` | `const LIKE_BUTTON_ID: &str` | ハイドレーション対象 ID（TASK-6.2 との契約点） |
 
 ### 3.1 Loader trait（イシュー #347・トラッキング #337/#335）

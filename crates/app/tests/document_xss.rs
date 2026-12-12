@@ -98,3 +98,31 @@ fn view_transitions_stylesheet_breakout_and_scheme() {
         assert!(!s.contains("<link") && !s.contains(bad), "{s}");
     }
 }
+
+#[test]
+fn escape_minimal_profile_neutralizes_title_and_body_payloads() {
+    use fandhe_frontend_app::page_shell_with;
+    use fandhe_frontend_core::EscapeProfile;
+    for p in PAYLOADS {
+        let s = page_shell_with(
+            p,
+            el("p", vec![("title", *p)], vec![text(*p)]),
+            EscapeProfile::Minimal,
+        );
+        assert_no_raw(&s);
+        assert!(!s.contains("title=\"\"><script"), "{s}");
+    }
+}
+
+#[test]
+fn escape_strict_profile_matches_default_entry_points() {
+    use fandhe_frontend_app::{page_shell, page_shell_with};
+    use fandhe_frontend_core::EscapeProfile;
+    let body = || el("p", vec![("data-x", "a\"b'c")], vec![text("<&>'\"")]);
+    assert_eq!(
+        page_shell("T<'", body()),
+        page_shell_with("T<'", body(), EscapeProfile::Strict)
+    );
+    let d = || Document::new("T<'", body());
+    assert_eq!(d().render(), d().render_with(EscapeProfile::Strict));
+}

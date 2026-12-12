@@ -66,8 +66,6 @@ fn writer_raw_push_sites_are_exactly_the_reviewed_set() {
             "buf.push('>');",
             "buf.push(' ');",
             "buf.push_str(k);",
-            "buf.push_str(\"=\\\"\");",
-            "buf.push('\"');",
             "Node::RawHtml(s) => buf.push_str(s),",
             "buf.push('>');",
         ]
@@ -77,10 +75,15 @@ fn writer_raw_push_sites_are_exactly_the_reviewed_set() {
 #[test]
 fn writer_escape_calls_are_confined_to_two_helpers() {
     let lines = prod_lines(&read_src("writer.rs"));
-    let got = matching(&lines, |l| l.contains("escape_html_into("));
+    let got = matching(&lines, |l| {
+        l.contains("push_text::<") || l.contains("push_dq_attr_value::<")
+    });
     assert_eq!(
         got,
-        vec!["escape_html_into(s, buf);", "escape_html_into(v, buf);",]
+        vec![
+            "push_text::<P>(buf, s);",
+            "push_dq_attr_value::<P>(buf, v);"
+        ]
     );
 }
 

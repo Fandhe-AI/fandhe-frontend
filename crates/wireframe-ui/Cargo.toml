@@ -209,6 +209,6 @@ categories = ["web-programming", "gui"]
 # docs/design/wireframe-ui-architecture.md §1）。
 # 新規クレートを追加する場合は事前にユーザー承認を得ること。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.2" }
+fandhe-frontend-core = { path = "../core", version = "0.5.3" }
 
 [dev-dependencies]
