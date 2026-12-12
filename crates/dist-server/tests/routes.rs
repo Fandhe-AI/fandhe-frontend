@@ -61,10 +61,34 @@ fn dev_mode_static_asset_response_sets_no_store_cache_control() {
     assert_eq!(response.cache_control, Some("no-store"));
 }
 
+#[cfg(all(debug_assertions, not(feature = "force-embed")))]
+#[test]
+fn dev_mode_does_not_serve_hashed_urls() {
+    assert_eq!(
+        route_request("/static/view-transitions.0000000000000000.js").status,
+        404
+    );
+}
+
 #[cfg(not(all(debug_assertions, not(feature = "force-embed"))))]
 #[test]
-fn embedded_mode_static_asset_response_has_no_cache_control() {
-    let response = route_request("/static/view-transitions.js");
-    assert_eq!(response.status, 200);
-    assert_eq!(response.cache_control, None);
+fn embedded_mode_hashed_asset_is_immutable_and_logical_asset_revalidates() {
+    use fandhe_frontend_dist_server::assets::hashed_url;
+
+    let logical = route_request("/static/view-transitions.js");
+    assert_eq!(logical.status, 200);
+    assert_eq!(logical.cache_control, Some("no-cache"));
+
+    let hashed = route_request(hashed_url("/static/view-transitions.js").expect("hashed alias"));
+    assert_eq!(hashed.status, 200);
+    assert_eq!(hashed.content_type, "text/javascript; charset=utf-8");
+    assert_eq!(
+        hashed.cache_control,
+        Some("public, max-age=31536000, immutable")
+    );
+}
+
+#[test]
+fn pages_revalidate() {
+    assert_eq!(route_request("/").cache_control, Some("no-cache"));
 }
