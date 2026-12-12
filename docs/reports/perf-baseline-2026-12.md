@@ -728,6 +728,16 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
   手順は §7（`BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` → `node bench/csr/build.mjs` → `node bench/csr/run_counters.mjs --framework fandhe`〔`--stages` を併用〕と `node bench/csr/run_csr.mjs` の 5 ラン以上）
 - カウンタの対象に `Element.childElementCount:get` を追加したため、この呼び出しは従来の値には現れない（従来値との比較は 0 件として読む）
 
+#### 6.1.2 live 読み出しの省略とキー索引化（#4200）の見込みと計測状況
+
+- 見込み（計測値ではない）: ベンチの 1 行（`tr > td, td`）でラベルだけ変わる更新 1 回あたりの読み出しは、約 25 回から約 9 回に減る。
+  ネイティブのモックで読み出し回数（経路検証 4 + 変更テキスト 3）を固定したテストがある（`diff_children_reads_only_along_changed_path`）。
+  `verify_final` の全行走査（update で約 2,000 回の読み出し）は残り、100 行の update の読み出しは約 4,508 回から約 2,900 回程度と見込む
+- 計測: 作成環境に `bench/csr`・JFB の npm 依存と chromium が無く、境界呼び出し数・op 時間・順位の前後差は**未計測**（数値を推定しない）。
+  手順は §7 と `bench/PROTOCOL.md` §9（5 ラン以上の中央値と p95）
+- 残課題（要判断）: `verify_final` の全行走査の削減は、#4199 で再評価事項とした MutationObserver 等の設計変更を要する。
+  create の `write_template_text_paths` の走査共有（§6.9 案 2）と、`apply_keyed_list` の 2 重走査の統合は本変更では行っていない
+
 ### 6.2 SSR のホットパス（#4201〜#4204）
 
 - 描画のみで fandhe は JS 勢の中で最速だが、sailfish・hypertext に約 13% 及ばない（0.1076 / 0.0954 ≒ 1.13）。maud とは仮置きの「同率」基準の範囲内である

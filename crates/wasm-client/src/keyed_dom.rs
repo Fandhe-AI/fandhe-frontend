@@ -976,9 +976,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             // カテゴリは常に検証・書き込み経路を通し、安全な場合は毎 tick
             // 安全値を書き戻して即時修復する。同値スキップはそれ以外の属性
             // （`class` 等）にのみ適用される。
-            let is_security_sensitive = fandhe_frontend_core::is_event_handler_attr(name)
-                || fandhe_frontend_core::is_url_attr(name)
-                || name.eq_ignore_ascii_case("srcset");
+            let is_security_sensitive = crate::keyed_apply::is_security_sensitive_attr(name);
             if !is_security_sensitive
                 && crate::keyed_apply::attr_value_unchanged(old_attrs, name, value)
             {
@@ -1121,6 +1119,16 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             &mut self.children_unverified,
             &LiveElement(self.list_element),
             key,
+        )
+    }
+
+    fn find_by_key_from(&mut self, key: &str, from: usize) -> Option<(usize, Element)> {
+        crate::keyed_children_cache::find_verified_from(
+            &mut self.children,
+            &mut self.children_unverified,
+            &LiveElement(self.list_element),
+            key,
+            from,
         )
     }
 
@@ -3471,14 +3479,11 @@ mod tests {
         );
     }
 
-    /// 受け入れ条件 2 の関連確認（ground truth 契約の回帰固定）: `old_attrs`
-    /// との同値でスキップが発動しても、ライブ DOM が
-    /// `old_attrs`/`new_attrs` の値と異なる値へ外部からドリフトしていた
-    /// 場合は achieved にそのライブ実値が反映されること。スキップは
-    /// 「新しい書き込みを省略する」判定に過ぎず、読み戻し（決定的正規化）
-    /// は変更しないため、この自己修復性は同値スキップ導入後も崩れない。
+    /// 契約: アイテムルートの属性が新旧同値（セキュリティ属性なし）なら
+    /// `sync_attrs` 自体を呼ばない。ライブ値の外部ドリフトは書き戻さず
+    /// 読み戻しもしないため、achieved は前回の達成値（`old`）を引き継ぐ。
     #[wasm_bindgen_test]
-    fn sync_attrs_skip_does_not_break_live_drift_self_healing_via_readback() {
+    fn unchanged_root_attrs_skip_sync_and_keep_previous_achieved_value() {
         let document = doc();
         let list_element = make_list_element(&document, &["a"]);
         let item_element = list_element.first_element_child().unwrap();
@@ -3510,8 +3515,7 @@ mod tests {
         assert_eq!(
             item_element.get_attribute("class").as_deref(),
             Some("drifted"),
-            "old_attrs/new_attrs 同値によるスキップはライブ実値を書き換え \
-             ないため、外部ドリフト後の値がそのまま残るはず"
+            "同値ルート属性は sync_attrs を呼ばないため、ドリフト後の値が残るはず"
         );
         let KeyedListApplyResult::Achieved { node: achieved, .. } = result else {
             panic!("全操作成功時は Achieved が返るはず");
@@ -3533,13 +3537,10 @@ mod tests {
         assert_eq!(
             achieved_item_attrs,
             &vec![
-                ("class".to_string(), "drifted".to_string()),
+                ("class".to_string(), "old".to_string()),
                 ("data-key".to_string(), "a".to_string()),
             ],
-            "achieved は読み戻し（決定的正規化）によりライブ実値 \
-             \"drifted\" を反映するはず（ground truth 契約は同値スキップ \
-             導入後も不変。data-key は keyed list 項目要素の予約属性として \
-             compose_achieved_children が別途付与する）"
+            "読み戻しをしないため achieved は前回の達成値を引き継ぐ"
         );
     }
 
