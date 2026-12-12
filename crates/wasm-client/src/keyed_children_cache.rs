@@ -124,6 +124,21 @@ impl<H: Clone> KeyedChildrenCache<H> {
         self.cursor = 0;
     }
 
+    /// 生存エントリの並び（キーとハンドル）が `items` と完全に一致するか。
+    /// 持ち越したキャッシュの順序を実 DOM の走査結果と照合する用途。
+    pub(crate) fn matches(&mut self, items: &[(String, H)]) -> bool
+    where
+        H: PartialEq,
+    {
+        self.compact();
+        self.slots.len() == items.len()
+            && self
+                .slots
+                .iter()
+                .zip(items)
+                .all(|(slot, (k, h))| matches!(slot, Some((sk, sh)) if sk == k && sh == h))
+    }
+
     /// `index` 番目（生存順）のハンドルを返す（`child_at` 用）。
     pub(crate) fn get(&mut self, index: usize) -> Option<H> {
         self.compact();
@@ -298,7 +313,7 @@ pub(crate) struct Carried<H> {
 /// 実 DOM の問い合わせ口（`WebSysKeyedDom` が `Element` で実装し、native
 /// テストは偽実装で呼び出し回数を固定する）。
 pub(crate) trait LiveChildren {
-    type Handle: Clone;
+    type Handle: Clone + PartialEq;
     /// コンテナの子要素数（`data-key` の有無を問わない）。
     fn child_element_count(&self) -> u32;
     /// `handle` が現在もコンテナ直下にあり、`data-key` が `key` に一致するか。
@@ -358,6 +373,30 @@ pub(crate) fn find_verified<L: LiveChildren>(
     hit
 }
 
+/// `index` 番目のハンドルを引く（`child_at` 用）。未検証の間に既存要素を
+/// 参照ノードとして返す場合は、先に実 DOM を 1 回走査して並びと要素の同一性を
+/// 照合し、外れていればキャッシュを作り直す（fail-closed）。末尾追記
+/// （範囲外）は参照ノードを使わないため照合しない。照合後は検証済みになる。
+pub(crate) fn get_verified<L: LiveChildren>(
+    children: &mut Option<KeyedChildrenCache<L::Handle>>,
+    unverified: &mut bool,
+    live: &L,
+    index: usize,
+) -> Option<L::Handle> {
+    ensure_cache(children, unverified, live);
+    let cache = children.as_mut()?;
+    let hit = cache.get(index);
+    if *unverified && hit.is_some() {
+        let scanned = live.scan();
+        if !cache.matches(&scanned) {
+            *cache = KeyedChildrenCache::from_items(scanned);
+        }
+        *unverified = false;
+        return cache.get(index);
+    }
+    hit
+}
+
 /// 適用終了時の状態を持ち越し用へ変換する（未構築なら `None`）。
 pub(crate) fn finish<L: LiveChildren>(
     children: Option<KeyedChildrenCache<L::Handle>>,
@@ -372,7 +411,8 @@ pub(crate) fn finish<L: LiveChildren>(
 #[cfg(test)]
 mod carry_tests {
     use super::{
-        adopt, ensure_cache, find_verified, finish, Carried, KeyedChildrenCache, LiveChildren,
+        adopt, ensure_cache, find_verified, finish, get_verified, Carried, KeyedChildrenCache,
+        LiveChildren,
     };
     use std::cell::{Cell, RefCell};
 
@@ -510,6 +550,54 @@ mod carry_tests {
         }
         assert_eq!(cache.moved(), moved, "rewind 後の昇順削除は要素移動 0");
         assert!(cache.scanned() - scanned <= N as usize, "走査量は O(N)");
+    }
+
+    #[test]
+    fn reordered_dom_is_detected_before_child_at_returns_a_reference() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        // 件数を保ったまま外部で並べ替える（[k0,k1,k2] -> [k2,k1,k0]）。
+        fake.rows.borrow_mut().reverse();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        assert!(unverified);
+        let scans = fake.scans.get();
+        // 位置 1 の参照ノードは実 DOM の並びで解決される。
+        assert_eq!(
+            get_verified(&mut children, &mut unverified, &fake, 0),
+            Some(2)
+        );
+        assert_eq!(fake.scans.get(), scans + 1, "照合の走査は 1 回");
+        assert!(!unverified);
+        // 位置はキャッシュ作り直し後の実 DOM と一致する（Move の pos が古くならない）。
+        assert_eq!(
+            find_verified(&mut children, &mut unverified, &fake, "k2"),
+            Some((0, 2))
+        );
+    }
+
+    #[test]
+    fn child_at_rejects_a_detached_handle_when_count_is_unchanged() {
+        let fake = Fake::new(4);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().remove(1);
+        fake.rows.borrow_mut().push(("k99".into(), 99));
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        // 外れた k1 のハンドル（1）は返らない。
+        assert_eq!(
+            get_verified(&mut children, &mut unverified, &fake, 1),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn child_at_past_the_end_does_not_scan() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake);
+        let scans = fake.scans.get();
+        assert_eq!(get_verified(&mut children, &mut unverified, &fake, 3), None);
+        assert_eq!(fake.scans.get(), scans, "末尾追記は照合しない");
+        assert!(unverified);
     }
 
     #[test]

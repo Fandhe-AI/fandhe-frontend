@@ -495,7 +495,7 @@ struct WebSysKeyedDom<'a> {
     /// `Insert` は昇順 `index` で並ぶ、`keyed_diff` モジュール doc・
     /// `diff_keys` 実装参照）を順に適用する。`Remove` の対象解決も
     /// [`crate::keyed_apply::KeyedListDom::find_by_key`]
-    /// （`ensure_children_cache` を内部で呼ぶ）を経由するため、キャッシュの
+    /// （`ensure_cache` を内部で呼ぶ）を経由するため、キャッシュの
     /// 初回構築は「最初の `Remove`/`Move`/`Update` op の直前」（通常は先頭に
     /// まとまる `Remove` の 1 件目）になる。この時点はまだどの `Remove` も
     /// 実 DOM へ適用されていないため、sibling 走査して得る並びは「削除・
@@ -548,31 +548,6 @@ impl crate::keyed_children_cache::LiveChildren for LiveElement<'_> {
     }
 }
 
-impl WebSysKeyedDom<'_> {
-    /// `children` キャッシュが未構築なら、実 DOM を 1 度だけ sibling 走査
-    /// して埋める（[`crate::keyed_apply::KeyedListDom::child_at`] doc 参照）。
-    /// 構築済みなら no-op（実 DOM に一切触れない）。
-    ///
-    /// [`Self::child_at`]（`Insert`/`Move` の参照ノード決定）に加え、
-    /// [`crate::keyed_apply::KeyedListDom::find_by_key`]（`Update` 対象の
-    /// 既存要素解決、イシュー #1324）からも呼ばれる共有経路。後者を独自に
-    /// `first_element_child`/`next_element_sibling` の sibling 走査で実装
-    /// すると、`Update` 件数 × リスト長 に比例する実 DOM 呼び出し
-    /// （O(n²) 相当）へ退行し、#1318/#1319 が固定した O(n) 相当の契約を
-    /// `Update` 経路だけ破ってしまう。本メソッドを
-    /// 経由することで、`Update` のみが発生する構成（構造変化なしの純粋な
-    /// 内容変更、実運用上最も典型的な keyed list 更新パターン）でも実 DOM
-    /// 走査は初回 1 回に抑えられ、以降は `children` への添字/線形走査
-    /// （実 DOM 呼び出しを伴わない純粋なメモリ操作）のみで完結する。
-    fn ensure_children_cache(&mut self) {
-        crate::keyed_children_cache::ensure_cache(
-            &mut self.children,
-            &mut self.children_unverified,
-            &LiveElement(self.list_element),
-        );
-    }
-}
-
 impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     type Handle = Element;
     type NewNode = web_sys::Node;
@@ -597,8 +572,12 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// を子要素数分だけ行う真の O(n) であり、以降の `child_at` 呼び出しは
     /// 実 DOM に触れない）。
     fn child_at(&mut self, index: usize) -> Option<Element> {
-        self.ensure_children_cache();
-        self.children.as_mut()?.get(index)
+        crate::keyed_children_cache::get_verified(
+            &mut self.children,
+            &mut self.children_unverified,
+            &LiveElement(self.list_element),
+            index,
+        )
     }
 
     fn create_item(&mut self, key: &str) -> Option<web_sys::Node> {
@@ -1124,7 +1103,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         crate::keyed_apply::exchange_children(&mut exchange, &built)
     }
 
-    /// `children` キャッシュ（[`Self::ensure_children_cache`]、`child_at`
+    /// `children` キャッシュ（`ensure_cache`、`child_at`
     /// と共有）から `key` の既存要素の「現在位置とハンドル」を解決する
     /// （イシュー #1324/#1374、
     /// [`crate::keyed_apply::KeyedListDom::find_by_key`] doc 参照）。実体は
@@ -1703,6 +1682,12 @@ fn apply_keyed_list_core(
 /// 参照）の後にのみ到達するリカバリ経路であり、収束保証を最優先する
 /// トレードオフとしてこの一時状態の喪失を許容する。
 ///
+/// # `dom_state`（持ち越し状態）
+///
+/// 自己修復経路のため持ち越しを信用せず、入口で [`crate::KeyedDomState`] を空にして実 DOM から
+/// 読み直す。`Achieved` を含む全経路で戻り時点の状態は**必ず空**（書き戻さない。持ち越しは
+/// [`apply_keyed_list_with_previous`] の通常経路だけが再開する）。
+///
 /// # 親要素の属性は `new_list_node` が正（イシュー #3755）
 ///
 /// 本関数が呼ばれた回、`list_element` 自身の属性は `new_list_node` の
@@ -1727,8 +1712,10 @@ pub fn apply_keyed_list(
     new_list_node: Node,
     dom_state: &mut crate::KeyedDomState,
 ) -> KeyedListApplyResult {
-    // 自己修復経路は持ち越しを信用せず、常に実 DOM から読み直す。
+    // 自己修復経路は持ち越しを信用せず、常に実 DOM から読み直す。戻り時点で
+    // `dom_state` は必ず空（書き戻し先は捨てる使い捨ての状態）。
     drop(dom_state.take());
+    let mut discarded = crate::KeyedDomState::new();
     if !matches!(new_list_node, Node::Element { .. }) {
         return KeyedListApplyResult::ResyncRequired {
             invalidated_nested_fields: std::collections::HashSet::new(),
@@ -1754,7 +1741,7 @@ pub fn apply_keyed_list(
         new_list_node,
         CarrySlot {
             carried: None,
-            out: dom_state,
+            out: &mut discarded,
         },
     )
 }
@@ -1820,6 +1807,14 @@ pub fn apply_keyed_list(
 /// `find_list_element`（`data-bind-list` 属性値によるライブ DOM 再
 /// クエリ）で毎 tick 再解決するため、置換後の新コンテナは次回呼び出しで
 /// 自然に見つかる（wasm-full 側の変更は不要）。
+///
+/// # `dom_state`（持ち越し状態）
+///
+/// 前回の適用が `Achieved` で書き戻した [`crate::KeyedDomState`]。入口で必ず取り出して空にし、
+/// 同一コンテナ（`===`）かつ子要素数が一致するときだけ引き継ぐ（適用中は `data-key`・親・
+/// 並びを検証し、外れたら実 DOM から作り直す）。`Achieved` のときだけ書き戻し、
+/// `ResyncRequired`・親タグ置換では空のまま戻る。呼び出し元は field が消える・コンテナが
+/// 差し替わる・`ResyncRequired` を受けたときは状態を捨てる（`KeyedDomState::new()`）。
 ///
 /// 親要素の属性が `new_list_node` に同期され、外部付与属性が除去される
 /// 挙動と、項目数・キー長の上限の扱いは [`apply_keyed_list`] 節
@@ -4226,6 +4221,75 @@ mod tests {
         )
         .unwrap();
         let _ = apply_keyed_list_with_previous(&document, &list, n1, ol, &mut state);
+        assert!(is_empty_state(&state));
+    }
+    /// 件数を保った外部の並べ替えの後に Move を含む更新が来ても、誤った順序を
+    /// Achieved にしない（並べ替え後の実 DOM が目標順になるか再同期を要求する）。
+    #[wasm_bindgen_test]
+    fn external_reorder_with_same_count_never_yields_wrong_achieved_order() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b"), ("c", "c")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        // [a,b,c] -> [c,b,a]
+        let a = list.children().item(0).unwrap();
+        let c = list.children().item(2).unwrap();
+        list.insert_before(&c, Some(a.as_ref())).unwrap();
+        list.append_child(&a).unwrap();
+
+        let v2 = labeled(&[("a", "a1"), ("c", "c"), ("b", "b")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        if matches!(result, KeyedListApplyResult::Achieved { .. }) {
+            let texts: Vec<_> = (0..3)
+                .map(|i| list.children().item(i).unwrap().text_content().unwrap())
+                .collect();
+            assert_eq!(texts, ["a1", "c", "b"], "Achieved なら実 DOM は目標順");
+        } else {
+            assert!(is_empty_state(&state));
+        }
+    }
+
+    /// 外れた要素が参照ノードになる Insert でも、外れた要素へ書かず収束する。
+    #[wasm_bindgen_test]
+    fn insert_with_detached_reference_is_detected() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b", "c"]);
+        let mut state = KeyedDomState::new();
+        let v0 = labeled(&[("a", "a"), ("b", "b"), ("c", "c")]);
+        let v1 = labeled(&[("a", "a1"), ("b", "b"), ("c", "c")]);
+        let n1 = achieved_node(apply_keyed_list_with_previous(
+            &document, &list, v0, v1, &mut state,
+        ));
+        let removed = list.children().item(1).unwrap();
+        list.remove_child(&removed).unwrap();
+        let ghost = document.create_element("li").unwrap();
+        list.append_child(&ghost).unwrap();
+
+        let v2 = labeled(&[("a", "a1"), ("x", "x"), ("b", "b"), ("c", "c")]);
+        let result = apply_keyed_list_with_previous(&document, &list, n1, v2, &mut state);
+        if matches!(result, KeyedListApplyResult::Achieved { .. }) {
+            assert!(removed.parent_node().is_none(), "外れた要素は戻らない");
+        } else {
+            assert!(is_empty_state(&state));
+        }
+    }
+
+    /// cache-miss フォールバック（apply_keyed_list）は Achieved でも状態を空で返す。
+    #[wasm_bindgen_test]
+    fn apply_keyed_list_returns_state_empty_even_when_achieved() {
+        let document = doc();
+        let list = make_list_element(&document, &["a", "b"]);
+        let mut state = KeyedDomState::new();
+        let v = labeled(&[("a", "a1"), ("b", "b")]);
+        let result = apply_keyed_list(&document, &list, v, &mut state);
+        assert!(
+            matches!(result, KeyedListApplyResult::Achieved { .. }),
+            "{result:?}"
+        );
         assert!(is_empty_state(&state));
     }
 }
