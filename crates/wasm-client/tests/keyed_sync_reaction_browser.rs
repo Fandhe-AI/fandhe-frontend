@@ -289,6 +289,9 @@ fn escape_preserved_when_reaction_refires_during_resync() {
         KeyedListApplyResult::ResyncRequired { .. }
     ));
     let _ = settle(&ul, &v2, result);
-    assert!(sync_hook_fired() >= 2, "reaction must re-fire during resync");
+    assert!(
+        sync_hook_fired() >= 2,
+        "reaction must re-fire during resync"
+    );
     assert!(ul.query_selector("img").unwrap().is_none());
 }
