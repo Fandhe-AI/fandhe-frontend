@@ -47,7 +47,11 @@ impl ChildListWatch {
         let filter: Box<[JsValue]> =
             Box::new([JsValue::from_str(fandhe_frontend_core::keyed::KEY_ATTR)]);
         init.set_attribute_filter(&JsValue::from(filter));
-        keys.observe_with_options(list_element, &init).ok()?;
+        if keys.observe_with_options(list_element, &init).is_err() {
+            // `Self` 未構築で Drop が走らないため、先に始めた監視を自分で止める。
+            children.disconnect();
+            return None;
+        }
 
         Some(Self {
             children,
