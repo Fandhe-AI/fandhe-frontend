@@ -1469,3 +1469,27 @@ wasm は `apply_keyed_list_core` が正味で約 850 B（opt 前）増えたの�
   - `payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`
   - `payload-bisect.log`（§12.6.1 の commit 別の切り分け）
 - 置いたファイルについて、ユーザー名・計測機の接続名・ホームディレクトリの絶対パス（`/Users/` を含む語）を grep で確かめ、0 件だった
+
+## 13. CSR create の詰め直し（#4286）
+
+### 13.1 #4280 で create が動かなかった理由
+
+- ベンチの create は clear の直後に呼ばれる。clear は `Achieved` で終わり、空の children キャッシュと `ChildListWatch` を持ち越すため、create は #4280 が直した `adopt` の経路を通る。経路を通っていないという仮説は当たっていない
+- 効果を打ち消したのは #4283（`86ae6254`）で入った適用後の `take_changed` である。自分の 1,000 行の挿入（`DocumentFragment` の `insert_before` が親に積む childList レコード 1 件）を外部変更として拾い、`reopen_if_changed` が未検証へ戻す。その結果 `verify_final` の `scan()` が全行を照合する（`firstElementChild` 1 回、`getAttribute(data-key)` 1,000 回、`nextElementSibling` 1,000 回、行ごとの `String`）
+- #4280（`b78eede8`）には `reopen_if_changed` / `take_changed` が無く、計測した `86ae6254` には両方が入っていた。#4280 単独の効果は一度も観測されていない
+
+### 13.2 本変更
+
+- 束縛点の走査を省く（`keyed_dom.rs`）: 束縛点をプロトタイプ上で 1 回だけ解決して `CharacterData` のハンドルで保持する。値と `data-key` をプロトタイプへ書いてから `cloneNode(true)` で複製する。行ごとの `firstChild` / `nextSibling` の走査（999 行 × 5 回前後）が無くなり、書き込みは `set_data` / `set_attribute` のままで `innerHTML` は使わない
+- キー複製を減らす（`keyed_apply.rs`）: 挿入区間の `run_nodes` を `&str` の借用にし、`inserted_keys`（全キーの複製）はテンプレート経路では作らない。トレイトの `create_items_from_template` は `&[(&str, &Node)]` を受ける。1 行あたり `String` の割り当てが 2 回減る見込み
+- version: wasm-client 0.10.2 / wasm-full 0.49.12 / cli 0.5.21
+
+### 13.3 計測状況
+
+- native テスト（166 件）、clippy（native・wasm32）、`check-dep-versions`、`check-bench-locks.sh` は通過した
+- この環境では wasm-bindgen-cli が bench の lock（0.2.127）と一致せず（0.2.128）、chromedriver も無いため、`run_counters.mjs` による DOM 呼び出し数・割り当て数の前後計測と browser テストは未実施（未検証）。上記の減少量は計画時の算出であり実測値ではない
+- Mac mini（PROTOCOL §7）での create_op・total の時間比較は未実施（要対応・人手）
+
+### 13.4 見送り
+
+- 自前の childList レコード数を差し引いて create の最後の全行照合を省く案（読み出し約 2,000 回・割り当て約 1,000 回の削減見込み）は、browser テストで件数の仕様を確かめられない環境のため入れていない。適用中の同期的な外部変更の検知（#4287）と両立する設計が必要で、別途対応する

@@ -1351,6 +1351,13 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   （自前の挿入だけであることをレコードから安全に区別できないため）
 
 
+適用中の同期的な外部変更（カスタム要素の `attributeChangedCallback` / `connectedCallback` が行を並べ替える・`data-key` を書き換える等）:
+
+- `Clean` で引き継いだ適用は終了時の `take_changed` まで検知しないため、それまでの `Update` は取り違えた行へ書き込まれる。終了時に `ResyncRequired` を返し状態を捨てる
+- wasm-full は同じ更新サイクルで `apply_keyed_list` を呼び、保持する全行の子と属性（生きている DOM にだけある属性も削除）をモデルから書き直す。サイクル終了時にコンテナの中はモデルと一致する（`crates/wasm-client/tests/keyed_sync_reaction_browser.rs` が固定）。取り違えは同じタスクの中に限られ、描画は挟まらない
+- 残る制限: (a) 再同期と最初の適用は scan で作ったキャッシュで監視を持たず、再同期の途中で再発火する reaction は検知しない（外部の書き換えが止まった後の更新で直る）。(b) コンテナの外へ持ち出された行は再同期の対象外で、別の行向けの書き込みが残り得る。(c) reaction がコンテナへ足した `data-key` の無い要素は外部の DOM として消さない。(d) wasm-client を直接使う呼び出し元は `ResyncRequired` を受けたら `apply_keyed_list` を呼ぶ
+- 許容する理由: 同じページのスクリプトは DOM を自由に書き換えられる前提である。書き込まれるのはエスケープ済みテキストと検証済み属性だけで REQ-1 に影響しない。書き込みごとに `take_changed` を呼ぶと update の DOM 読み出し（2,513 回）が増える
+
 ## 7. テスト計画（#1381／#1382 受入基準へのマッピング）
 
 #1381・#1382 の実装時に満たすべき検証観点（本書は設計文書のため実装は
@@ -1659,6 +1666,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   §6.2 のとおり段 3（`resync_required`）へ進み、§6.1・§6.2 が定める
   即時再同期・（`dom_mutated` の OR に応じた）クリア終端の対象になる
   ことを確認する（14 巡目までの改訂との整合）。
+- **適用中の同期 reaction（#4287）**: `crates/wasm-client/tests/keyed_sync_reaction_browser.rs`（§6.7）。
 
 ## 8. 受け入れ基準対応表
 

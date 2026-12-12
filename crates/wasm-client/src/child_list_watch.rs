@@ -43,18 +43,21 @@ impl ChildListWatch {
         let delivered = Array::of1(&JsValue::NULL);
         // 配送は `fill(records, observer)` になり、`observer` は start へ渡る。オブジェクトの
         // `ToNumber` は NaN で start は 0 になるため、長さ 1 の全体を `records` で上書きする。
-        let fill: Function = Reflect::get(&delivered, &JsValue::from_str("fill"))
+        let fill = Reflect::get(&delivered, &JsValue::from_str("fill"))
             .ok()?
-            .unchecked_into();
+            .dyn_into::<Function>()
+            .ok()?;
         let function = fill.bind0(&delivered);
         let children = MutationObserver::new(&function).ok()?;
         let keys = MutationObserver::new(&function).ok()?;
 
-        let init = parse_init(CHILDREN_INIT)?;
-        children.observe_with_options(list_element, &init).ok()?;
+        let children_init = parse_init(CHILDREN_INIT)?;
+        let keys_init = parse_init(KEYS_INIT)?;
+        children
+            .observe_with_options(list_element, &children_init)
+            .ok()?;
 
-        let init = parse_init(KEYS_INIT)?;
-        if keys.observe_with_options(list_element, &init).is_err() {
+        if keys.observe_with_options(list_element, &keys_init).is_err() {
             // `Self` 未構築で Drop が走らないため、先に始めた監視を自分で止める。
             children.disconnect();
             return None;
