@@ -94,6 +94,8 @@ duck-typing extern バインディング、`wasm-full/src/nav.rs`「判断10」�
 適用範囲（ワークスペース）の外にある `bench/csr/fandhe`（`publish = false` の独立ワークスペース）は、
 feature `alloc-counter`（既定 off）有効時に限り `src/alloc_counter.rs` に `unsafe impl GlobalAlloc` を持つ
 （`System` へそのまま委譲して回数を数えるだけ、各 `unsafe` に `// SAFETY:` 付き、`bench/PROTOCOL.md` §9）。
+同様に `bench/node-borrow`（`publish = false` の独立ワークスペース）も、feature `alloc-counter`（既定 off）の bin `src/bin/allocs.rs` に限り
+`unsafe impl GlobalAlloc` を持つ（`System` へ委譲して回数を数えるだけ、各 `unsafe` に `// SAFETY:` 付き。lib と時間計測の bin は `forbid(unsafe_code)`）。
 製品クレート・既定ビルド・CI の走査範囲（`crates/`）のいずれにも含まれず、上記の 0 件の記述とは矛盾しない。
 
 ### 一覧テーブル雛形
