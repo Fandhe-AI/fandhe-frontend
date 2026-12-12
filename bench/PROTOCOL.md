@@ -184,8 +184,8 @@ wasm-bindgen glue JS（`fandhe_bench.js`）と `bootstrap.js` は
 **payload 専用の参考構成（`csr/fandhe-thin/`、#4231）**: wasm-thin 構成（文字列 in・文字列 out、
 DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時間の比較対象ではない。
 `CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
-入れない。`run_csr.mjs`（検証のみ）と `payload/measure.mjs` は `--framework fandhe-thin` の
-明示指定のときだけ受理する。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
+入れない。`run_csr.mjs`（検証のみ）は `--framework fandhe-thin` の明示指定のときだけ受理する。
+`payload/measure.mjs` は `PAYLOAD_FRAMEWORKS` に含まれ、既定実行の対象（dist 必須、§2.2）である。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
 結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
 
 **fandhe・leptos の wasm-opt 契約（fail-closed。以下は fandhe の記述。leptos も `csr/leptos/build.sh` と `meta.json` の検証が同じ契約に従う）**: fandhe の .wasm は
@@ -549,8 +549,8 @@ Rust テンプレート勢は木構築という独立工程を持たず、§6 �
   `" ' >` もエスケープする既定方針と、solid の `<tr >` 等の余分な空白の
   差し引きによる。`'` と `"` だけに帰属させない
 - バイト数が多いことは既定エスケープの保守性の対価である。SSR 時間の
-  比較では fandhe にとって不利な方向の差である（時間への寄与の大きさは
-  未計測）
+  比較では fandhe にとって不利な方向の差である（時間への寄与は
+  `docs/reports/perf-baseline-2026-12.md` §3.10 で測った）
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する

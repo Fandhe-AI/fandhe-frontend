@@ -164,7 +164,7 @@ function main() {
   if (!only && missing.length > 0) {
     console.error(
       `[payload] missing framework(s) under default full run (${measured.length}/${PAYLOAD_FRAMEWORKS.length} built): ` +
-        `${missing.join(", ")} — build them first (bench/csr/build.mjs, bench/csr/fandhe/build.sh, bench/csr/leptos/build.sh), ` +
+        `${missing.join(", ")} — build them first (bench/csr/build.mjs, bench/csr/fandhe/build.sh, bench/csr/fandhe-thin/build.sh, bench/csr/leptos/build.sh), ` +
         `or pass --framework <name> for an explicit partial run`,
     );
     process.exitCode = 1;
