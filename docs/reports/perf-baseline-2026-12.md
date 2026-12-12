@@ -1088,7 +1088,7 @@ gzip の値（B）である。前回と今回の値は同じ機種・同じ手�
 
 ### 9.2 #4267 が木構築込みに出ない理由
 
-- #4267 が core に入れた差分は、`estimated_html_len` を `pub` にしたことと doc だけである。`render()` は #4265 の時点で既に `HtmlWriter::node` に載っていたため、`with_tree` の経路のコードは #4267 の前後で同じである
+- #4267 が core に足したのは opt-in API（要素 API の `element_ext`・`text_display`・`text_fmt`、`write_bind_text`、keyed の writer 版）である。`render()` → `HtmlWriter::node` → `write_node` の経路は #4265 の時点で既に載っており、#4267 はこの経路を通らない `element_ext` 側に足したため、`with_tree` の経路は #4267 の前後で変わらない
 - #4267 の製品側の変更は、どちらも `with_tree` の外にある
   - opt-in の新 API: `Document::shell` + `Document::render_body`、`generate_pages_with_writer`、`write_bind_text`、keyed の writer 版
   - 既存経路の載せ替え: `Document::render` の本文の複製と最終コピーの除去、SSG の `format!` によるコピーの除去（出力は不変）
