@@ -490,7 +490,9 @@ pub(crate) trait KeyedListDom {
     fn find_by_key(&mut self, key: &str) -> Option<(usize, Self::Handle)>;
 
     /// [`Self::find_by_key`] の走査開始位置の手がかり付き版（`from` は直前に
-    /// 解決した位置の次）。結果は常に `find_by_key` と等価で、既定は委譲のみ。
+    /// 解決した位置の次）。キーが一意である前提で `find_by_key` と等価
+    /// （実 DOM 側に同じキーが重複している場合は `from` 以降の出現を返し
+    /// うる）。既定は委譲のみ。
     fn find_by_key_from(&mut self, key: &str, _from: usize) -> Option<(usize, Self::Handle)> {
         self.find_by_key(key)
     }
@@ -726,8 +728,9 @@ pub(crate) enum ChildDiffResult {
 ///    失敗したら narrow fallback へ委ねる。値が不一致なら検証後に
 ///    `set_text_data` を 1 回呼ぶ。
 /// 3. Element↔同タグ Element は `sync_attrs`（既存の属性検証規則を再利用、
-///    規則を複製しない。属性が同値で除外条件が無ければ省略）を呼んだうえで、同じ規則を子ノード列へ再帰
-///    適用する。`sync_attrs` の戻り値が「ポリシー拒否を除いた期待
+///    規則を複製しない）を呼んだうえで、同じ規則を子ノード列へ再帰
+///    適用する。属性が同値で除外条件が無ければ `sync_attrs` は省略する。
+///    `sync_attrs` の戻り値が「ポリシー拒否を除いた期待
 ///    achieved 集合」（[`attrs_write_achieved`]、設計書 §3.2「(B) 書き込み
 ///    失敗」）と一致しない場合、この Element 自身への narrow fallback は
 ///    試みず（Element 自身の子ノード列交換では属性に触れられないため）、
@@ -2182,10 +2185,11 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 }
             }
             KeyedOp::Update { key } => {
-                // `Remove`/`Move` と共通のハンドルキャッシュ経由
-                // `KeyedListDom::find_by_key` を使う（O(n²) 退行防止、
+                // `Remove`/`Move` と共通のハンドルキャッシュ経由で
+                // `KeyedListDom::find_by_key_from` を使う（O(n²) 退行防止、
                 // `find_by_key` doc・本モジュール doc「Update op の DOM
-                // 適用」参照）。現在位置は Update では未使用のため破棄する。
+                // 適用」参照）。解決位置 `pos` は次の `update_from` と
+                // `new_index` / `old_index` の手がかりに使う。
                 let Some((pos, existing)) = dom.find_by_key_from(&key, update_from) else {
                     // 保持キーのはずが実 DOM 上に見つからない（改ざん等の
                     // 異常系）。`Update` は構造（位置）を変えない op のため
