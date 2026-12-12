@@ -59,7 +59,7 @@ fn imports_from_same_origin_only() {
 }
 
 #[test]
-fn starts_router_on_app_root_only_when_present() {
+fn wires_hydrate_on_app_root_only_when_present() {
     let code = code_only(&read_source());
     assert!(code.contains("{ wire_hydrate }"));
     assert!(code.contains("await init()"));
