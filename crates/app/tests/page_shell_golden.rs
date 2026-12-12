@@ -3,7 +3,8 @@
 //! `page_shell` を `Document` 経由の実装へ置き換えた際に出力が 1 バイトも変わらないことの証人。
 //! 期待値は置き換え前の実装が返した文字列をそのままリテラル化したもので、`Document` 側の
 //! 変更に追随して書き換えてはならない（SSR / SSG / dist-server が同一出力を前提とする）。
-//! ハイドレーション対象の無い本文は `hydrate.js` の script を出さない契約（イシュー #4232）。
+//! 例外はイシュー #4232 の契約変更（ハイドレーション対象の無い本文は `hydrate.js` の script を出さない）で、
+//! 対象の無い本文の 2 件（`*_omits_hydrate_script`）だけが script 要素を除いた期待値へ改めてある。
 use fandhe_frontend_app::{demo_items, detail_page, list_page, page_shell};
 use fandhe_frontend_core::{p, text};
 
@@ -14,13 +15,13 @@ fn list_page_shell_is_byte_identical() {
 }
 
 #[test]
-fn detail_not_found_page_shell_is_byte_identical() {
+fn detail_not_found_page_shell_omits_hydrate_script() {
     let expected = "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>記事</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><div id=\"app-root\" data-fandhe-frontend=\"root\"><h1>見つかりません</h1><main><p>指定された記事は存在しません。</p></main></div></body></html>";
     assert_eq!(page_shell("記事", detail_page(None)), expected);
 }
 
 #[test]
-fn escaped_title_page_shell_is_byte_identical() {
+fn escaped_title_page_shell_omits_hydrate_script() {
     let expected = "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>a&lt;&gt;&amp;&#x27;&quot;日本</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><p>x&amp;y</p></body></html>";
     assert_eq!(
         page_shell("a<>&'\"日本", p(vec![], vec![text("x&y")])),

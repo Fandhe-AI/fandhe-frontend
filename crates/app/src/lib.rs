@@ -276,8 +276,8 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 安全な構造。`text()` を経由しない独自のエスケープ処理を持たない）。
 /// 実装は [`Document`] への委譲（`ViewTransitions::InlineStyle` + `/static/style.css`）。
 /// `/static/hydrate.js` は本文にハイドレーション対象があるときだけ出す。対象は
-/// `data-hydrate*`・`data-nav`・`data-action`・`data-bind-*` 属性（名前の ASCII 大文字小文字は区別しない）と
-/// [`fandhe_frontend_core::raw_html`] ノード（中身を解析せず対象ありとみなす）。判定は本文の木だけに依存し、
+/// `data-*` 属性（ルート印 `data-fandhe-frontend` とテスト識別子 `data-testid` を除く。名前の ASCII 大文字小文字は区別しない）と
+/// [`fandhe_frontend_core::raw_html`] ノード（中身を解析せず対象ありとみなす）。`id` 単独は対象にしない。判定は本文の木だけに依存し、
 /// モードには依存しない。対象のあるページの出力は `tests/page_shell_golden.rs` がバイト単位で固定する。
 /// `data-scope`/`data-part` 等の配線は本関数の script では起動しないため、必要なら [`Document`] に script を明示する。
 /// `<!DOCTYPE html>` の前置は [`Document::render`] 内の固定リテラルのみで、
@@ -302,20 +302,19 @@ pub fn page_shell(title: &str, body: Node) -> String {
     }
 }
 
-/// 完全一致でハイドレーション対象を示す属性名（小文字）。
-const HYDRATION_ATTR_EXACT: &[&str] = &["data-nav", "data-action"];
-/// 接頭辞一致でハイドレーション対象を示す属性名（小文字）。
-const HYDRATION_ATTR_PREFIXES: &[&str] = &["data-hydrate", "data-bind-"];
+/// ハイドレーション配線ではない `data-*` 属性名（小文字）。ルート印・テスト識別子のみ。
+const INERT_DATA_ATTRS: &[&str] = &["data-testid", "data-fandhe-frontend"];
 
-/// 属性名がハイドレーション対象を示すか。見落とし側（偽陰性）を避けるため大文字小文字を無視する。
+/// 属性名がハイドレーション対象を示すか。見落とし（偽陰性）は配線の黙った無効化になるため、
+/// 許可リストではなく「`data-*` のうち不活性と明示したもの以外はすべて対象」とする安全側の判定にする。
+/// 大文字小文字は無視する。`id` は全ページに現れるため単独では対象とみなさない
+/// （`id` を契約点にする部品は `data-hydrate` 等の `data-*` を併記する）。
 fn is_hydration_attr(name: &str) -> bool {
-    HYDRATION_ATTR_EXACT
-        .iter()
-        .any(|e| name.eq_ignore_ascii_case(e))
-        || HYDRATION_ATTR_PREFIXES.iter().any(|p| {
-            name.get(..p.len())
-                .is_some_and(|h| h.eq_ignore_ascii_case(p))
-        })
+    name.get(..5)
+        .is_some_and(|h| h.eq_ignore_ascii_case("data-"))
+        && !INERT_DATA_ATTRS
+            .iter()
+            .any(|i| name.eq_ignore_ascii_case(i))
 }
 
 /// 本文にハイドレーション対象（または中身を解析できない `RawHtml`）があるか。読み取り専用。
@@ -509,7 +508,6 @@ mod tests {
                 vec![("data-fandhe-frontend", "root")],
                 vec![p(vec![], vec![])],
             ),
-            div(vec![("data-hydr", "")], vec![]),
             detail_page(None),
         ] {
             assert!(!shell_has_script(body));
@@ -528,6 +526,19 @@ mod tests {
             "data-bind-class",
             "data-bind-list",
             "DATA-NAV",
+            // wasm-client / wasm-full が実際に読む配線属性。未掲載で script が黙って消える退行を防ぐ。
+            "data-scope",
+            "data-part",
+            "data-keydown-prevent-default",
+            "data-keydown-ignore-repeat",
+            "data-action-keydown",
+            "data-action-input",
+            "data-action-change",
+            "data-overlay-trigger",
+            "data-sidebar-trigger",
+            "data-command-item",
+            "data-fandhe-count-up",
+            "data-hydr",
             fandhe_frontend_core::BIND_TEXT_ATTR,
             fandhe_frontend_core::BIND_ATTR_ATTR,
             fandhe_frontend_core::BIND_CLASS_ATTR,
