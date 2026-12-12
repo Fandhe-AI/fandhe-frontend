@@ -125,11 +125,13 @@ async function runFramework(browser, name, chromiumNote, withStages) {
     const before = { create: "clear", update: "create", clear: "create" };
     if (withStages) {
       const stagesOut = {};
+      let unwrapped = [];
       for (const [opIndex, op] of OPS.entries()) {
         const reps = [];
         for (let i = 0; i < REPS; i += 1) {
           await settleOp(page, before[op]);
           const bulk = await measureWindow(page, op, isFandhe);
+          unwrapped = bulk.unwrapped;
           let stages = null;
           if (isFandhe) {
             await settleOp(page, before[op]);
@@ -151,10 +153,11 @@ async function runFramework(browser, name, chromiumNote, withStages) {
         framework: name,
         version: meta.version,
         mode: "csr-counters-stages",
-        stages_schema_version: 1,
+        stages_schema_version: 2,
         reps: REPS,
         ...stagesOut,
         stage_sum_matches: isFandhe ? OPS.every((op) => stagesOut[op].stage_sum_matches) : null,
+        unwrapped,
         rows_ok: rowsOk,
         escape_ok: escapeOk,
         notes: chromiumNote,

@@ -723,13 +723,14 @@ create・clear（update も同じ手順）の境界呼び出しと割り当て�
 ```bash
 BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
-node bench/csr/run_counters.mjs --stages [--framework <name>]   # mode:"csr-counters-stages"、stages_schema_version:1
+node bench/csr/run_counters.mjs --stages [--framework <name>]   # mode:"csr-counters-stages"、stages_schema_version:2
 node bench/csr/lib/stage-stats.test.mjs                         # 工程の分類・集計の自己テスト
 ```
 
 - 出力は 1 フレームワーク 1 行。`create` / `update` / `clear` が `bulk`（一括窓の `summarize`）と
   `bulk_classes`（DOM 呼び出しの工程分類、`{median, p95, min, max}`）を持つ。fandhe は加えて `stages`
-  （工程名 → `summarize`）を持ち、トップレベルに `stage_sum_matches` を出す。既定（`--stages` なし）の出力は変わらない
+  （工程名 → `summarize`）を持ち、トップレベルに `stage_sum_matches` を出す。トップレベルの `unwrapped` は §10.2 と同じく包めなかった対象の一覧で、
+  工程合計の一致だけでは見えない計測漏れを確かめるために出す（version 2 で追加。version 1 の出力には無い）。既定（`--stages` なし）の出力は変わらない
 - fandhe の工程は Rust 側が正で、既存入口（`bench_create` 等）と同じ操作・順序・drop 時点を 1 工程ずつ実行する。
   create は `rows`（行データ生成）→ `tree`（ノード木）→ `store_rows` → `lookup`（tbody 解決）→ `prev_take`
   （反映済み木を複製せず取り出す）→ `apply`（DOM 適用）→ `commit`（キャッシュ確定）→ `drop_temps`。update と clear は `store_rows` を持たない
