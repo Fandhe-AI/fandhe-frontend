@@ -15,6 +15,8 @@
 //! `crates/xtask/src/bench_ssr.rs` の写し。
 #![forbid(unsafe_code)]
 
+pub mod xpath;
+
 use fandhe_frontend_core::{
     el, escape_html_into, footer, h1, header, is_event_handler_attr, is_safe_srcset, is_safe_url,
     is_url_attr, p, table, tbody, td, text, tr, Node,
