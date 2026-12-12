@@ -7345,7 +7345,7 @@ mod tests {
         assert_eq!(dom.calls.replace_item_children, 1);
     }
 
-    /// 本番構成（`allow_skip = true`）でも同値テキストの実テキストを検証し、
+    /// 同値テキストでも `diff_children` は実テキストを検証し、
     /// 乖離を narrow fallback で修復する（自己修復を失わない）。
     #[test]
     fn diff_children_recovers_when_same_value_text_has_drifted_live_dom() {
