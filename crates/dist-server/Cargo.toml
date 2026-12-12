@@ -45,8 +45,7 @@ name = "fandhe-frontend-dist-server"
 # イシュー #4207: `EMBEDDED_ASSETS` の要素型変更とキャッシュ応答ヘッダの既定変更（0.x の破壊的変更）によるマイナーバンプ（0.3.12 から 0.4.0）。
 # イシュー #4228: 計測専用の既定 off feature `bench-route` を追加（配布物の挙動は不変、0.4.0 から 0.4.1）。
 # イシュー #4202: fandhe-frontend-core 0.4.7・app 0.2.13・server 0.2.14 への依存要求追随に伴う patch バンプ（#4228 後の 0.4.1 から 0.4.2）。
-# イシュー #4204: build.rs の再実行トリガーへルート Cargo.toml と .cargo/config.toml を追加（公開 API 不変、0.4.3 から 0.4.4）。
-version = "0.4.4"
+version = "0.4.3"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"

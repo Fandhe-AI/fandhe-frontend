@@ -212,15 +212,6 @@ fn main() {
         "cargo:rerun-if-changed={}",
         workspace_root.join("Cargo.lock").display()
     );
-    // プロファイル（`[profile.release]` 等）とターゲット別 rustflags の変更も埋め込み WASM に効く。
-    println!(
-        "cargo:rerun-if-changed={}",
-        workspace_root.join("Cargo.toml").display()
-    );
-    println!(
-        "cargo:rerun-if-changed={}",
-        workspace_root.join(".cargo/config.toml").display()
-    );
     println!("cargo:rerun-if-env-changed=FANDHE_FRONTEND_WASM_BUILD");
 }
 
