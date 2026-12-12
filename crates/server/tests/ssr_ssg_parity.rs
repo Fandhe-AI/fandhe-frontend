@@ -70,6 +70,13 @@ fn request_path_for(out_dir: &Path, file_path: &Path) -> String {
     }
 }
 
+/// `generate*` の戻り値のうち HTML ページだけ（配信アセット `static/hydrate.js` を除く）。
+fn page_files(written: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
+    written
+        .iter()
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("html"))
+}
+
 /// テスト観点 1: `generate()` の戻り値を起点に全ファイルを走査し、各ファイルの
 /// バイト列が対応する SSR レスポンスのバイト列と完全一致することを検証する。
 /// あわせて UTF-8 妥当性・`<!DOCTYPE html>` 開始を確認する。
@@ -82,7 +89,7 @@ fn all_generated_files_match_ssr_bytes_exhaustively() {
         "少なくとも 1 ファイルは書き出されるはず"
     );
 
-    for file_path in &written {
+    for file_path in page_files(&written) {
         let request_path = request_path_for(&dir.0, file_path);
         let ssr_body = respond(&request_path)
             .unwrap_or_else(|| panic!("SSR route not found for {request_path}"))
@@ -105,7 +112,7 @@ fn all_generated_files_match_ssr_bytes_exhaustively() {
 }
 
 /// テスト観点 2: 出力ディレクトリを再帰走査したファイル集合が、
-/// 「`index.html` + `demo_items()` 件数分の `items/{id}/index.html`」と
+/// 「`index.html` + `demo_items()` 件数分の `items/{id}/index.html` + `static/hydrate.js`」と
 /// 過不足なく一致すること（書き漏らし・余計な書き出しの回帰）。
 #[test]
 fn generated_file_set_is_exactly_the_route_table() {
@@ -114,6 +121,7 @@ fn generated_file_set_is_exactly_the_route_table() {
 
     let mut expected: BTreeSet<PathBuf> = BTreeSet::new();
     expected.insert(dir.0.join("index.html"));
+    expected.insert(dir.0.join("static").join("hydrate.js"));
     for item in demo_items() {
         expected.insert(dir.0.join("items").join(&item.id).join("index.html"));
     }
@@ -185,7 +193,6 @@ fn generate_is_deterministic_across_runs() {
     assert_eq!(written_a.len(), written_b.len());
 
     for file_a in &written_a {
-        let request_path = request_path_for(&dir_a.0, file_a);
         let relative = file_a
             .strip_prefix(&dir_a.0)
             .expect("file_a should be under dir_a");
@@ -194,8 +201,10 @@ fn generate_is_deterministic_across_runs() {
         let bytes_a = fs::read(file_a).expect("file_a should be readable");
         let bytes_b = fs::read(&file_b).expect("file_b should be readable");
         assert_eq!(
-            bytes_a, bytes_b,
-            "path={request_path} で実行間の出力が不一致"
+            bytes_a,
+            bytes_b,
+            "path={} で実行間の出力が不一致",
+            relative.display()
         );
     }
 
@@ -211,7 +220,7 @@ fn regenerate_into_same_dir_preserves_parity() {
     generate(&dir.0).expect("first generate should succeed");
     let written = generate(&dir.0).expect("regenerate into same dir should succeed");
 
-    for file_path in &written {
+    for file_path in page_files(&written) {
         let request_path = request_path_for(&dir.0, file_path);
         let ssr_body = respond(&request_path).unwrap().body;
         let ssg_bytes = fs::read(file_path).unwrap();
@@ -319,9 +328,9 @@ fn custom_loader_ssr_and_ssg_outputs_match_byte_for_byte() {
     let dir = TempDir::new("custom-loader-parity");
     let written = generate_with(&CustomListLoader, &CustomDetailLoader, &dir.0)
         .expect("custom loader generate_with should succeed");
-    assert_eq!(written.len(), 1 + custom_items().len());
+    assert_eq!(written.len(), 1 + custom_items().len() + 1);
 
-    for file_path in &written {
+    for file_path in page_files(&written) {
         let request_path = request_path_for(&dir.0, file_path);
         let ssr_body = respond_with(&CustomListLoader, &CustomDetailLoader, &request_path)
             .unwrap_or_else(|| panic!("SSR route not found for {request_path}"))

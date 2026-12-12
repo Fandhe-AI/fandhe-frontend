@@ -188,6 +188,24 @@ where
     Ok(detail_page(loader.load(input)?.as_ref()))
 }
 
+/// [`layout`] が出すルート要素の `id`。`hydrate.js` が `wire_hydrate` へ渡す値と一致させる。
+pub const APP_ROOT_ID: &str = "app-root";
+
+/// [`page_shell`] が対話部品のあるページへ出す script の URL パス。
+pub const HYDRATE_JS_PATH: &str = "/static/hydrate.js";
+
+/// [`HYDRATE_JS`] が import する WASM 一式（wasm-bindgen glue と WASM 本体）の URL パス。
+/// dist-server は配信するが、SSG の出力には含まれない。静的ホスティングでは利用者がこの配置で用意する。
+pub const HYDRATE_DEPENDENCY_PATHS: [&str; 2] = [
+    "/static/wasm/fandhe_frontend_wasm_full.js",
+    "/static/wasm/fandhe_frontend_wasm_full_bg.wasm",
+];
+
+/// [`HYDRATE_JS_PATH`] の実体（wasm-full の `wire_hydrate` で初期 DOM の配線のみを行う薄いグルー。ルーター（`start_router`）は起動しないため、遷移の配線が必要なら利用者が自分の script で明示的に起動する）。
+/// SSG（`generate` / `generate_with` / `generate_with_profile`）がこの内容を `static/hydrate.js` へ書き出す。
+/// dist-server はワークスペース直下の正本 `static/hydrate.js` を `build.rs` で埋め込む。正本とのバイト一致はテストで固定する。
+pub const HYDRATE_JS: &str = include_str!("hydrate.js");
+
 /// 共通レイアウト（ヘッダー相当）。[`list_page`] / [`detail_page`] の両方から
 /// 呼ばれる、モード非依存の骨格コンポーネント。
 ///
@@ -196,7 +214,7 @@ where
 pub fn layout(title: &str, body: Node) -> Node {
     el(
         "div",
-        vec![("id", "app-root"), ("data-fandhe-frontend", "root")],
+        vec![("id", APP_ROOT_ID), ("data-fandhe-frontend", "root")],
         vec![h1(vec![], vec![text(title)]), main_tag(vec![], vec![body])],
     )
 }
@@ -275,6 +293,7 @@ pub fn detail_page(item: Option<&Item>) -> Node {
 /// 渡すため既定エスケープされる（PoC-3 の手動 `escape_html` 呼び出しより
 /// 安全な構造。`text()` を経由しない独自のエスケープ処理を持たない）。
 /// 実装は [`Document`] への委譲（`ViewTransitions::InlineStyle` + `/static/style.css`）。
+/// script の実体は [`HYDRATE_JS`]（SSG の `generate*` が書き出し、dist-server は正本 `static/hydrate.js` を [`HYDRATE_JS_PATH`] で配信する）。
 /// `/static/hydrate.js` は本文にハイドレーション対象があるときだけ出す。対象は
 /// `data-*` 属性（ルート印 `data-fandhe-frontend` とテスト識別子 `data-testid` を除く。名前の ASCII 大文字小文字は区別しない）と
 /// [`fandhe_frontend_core::raw_html`] ノード（中身を解析せず対象ありとみなす）。`id` 単独は対象にしない。判定は本文の木だけに依存し、
@@ -303,7 +322,7 @@ pub fn page_shell_with(title: &str, body: Node, profile: EscapeProfile) -> Strin
         .view_transitions(ViewTransitions::InlineStyle)
         .stylesheet("/static/style.css");
     if hydrate {
-        doc.script_module("/static/hydrate.js").render_with(profile)
+        doc.script_module(HYDRATE_JS_PATH).render_with(profile)
     } else {
         doc.render_with(profile)
     }

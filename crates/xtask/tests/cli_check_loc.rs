@@ -94,7 +94,11 @@ fn check_loc_passes_for_fixtures_within_limit() {
     let body = effective_lines(10);
     let dir = make_fixture_dir(
         "within-limit",
-        &[("view-transitions.js", &body), ("wasm-full-init.js", &body)],
+        &[
+            ("view-transitions.js", &body),
+            ("wasm-full-init.js", &body),
+            ("hydrate.js", &body),
+        ],
     );
 
     let output = run_check_loc_in(&dir, &[]);
@@ -106,7 +110,7 @@ fn check_loc_passes_for_fixtures_within_limit() {
         "両ファイルとも 10 行以内は PASS のはず。stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    for file in ["view-transitions.js", "wasm-full-init.js"] {
+    for file in ["view-transitions.js", "wasm-full-init.js", "hydrate.js"] {
         assert!(
             stdout.lines().any(|line| {
                 line.starts_with("loc-check: ")
@@ -122,8 +126,8 @@ fn check_loc_passes_for_fixtures_within_limit() {
             .lines()
             .filter(|l| l.starts_with("loc-check: "))
             .count(),
-        2,
-        "対象ファイル 2 件分のサマリが出力されるはず: {stdout}"
+        3,
+        "対象ファイル 3 件分のサマリが出力されるはず: {stdout}"
     );
 
     let _ = fs::remove_dir_all(&dir);
@@ -139,6 +143,7 @@ fn check_loc_fails_when_view_transitions_over_limit() {
         &[
             ("view-transitions.js", &over),
             ("wasm-full-init.js", &within),
+            ("hydrate.js", &within),
         ],
     );
 
@@ -181,6 +186,7 @@ fn check_loc_fails_when_wasm_full_init_over_limit() {
         &[
             ("view-transitions.js", &within),
             ("wasm-full-init.js", &over),
+            ("hydrate.js", &within),
         ],
     );
 
@@ -200,6 +206,36 @@ fn check_loc_fails_when_wasm_full_init_over_limit() {
                 && line.contains("result=FAIL")
         }),
         "wasm-full-init.js の FAIL サマリが stdout に見つからない: {stdout}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn check_loc_fails_when_hydrate_over_limit() {
+    let over = effective_lines(11);
+    let within = effective_lines(10);
+    let dir = make_fixture_dir(
+        "over-limit-hydrate",
+        &[
+            ("view-transitions.js", &within),
+            ("wasm-full-init.js", &within),
+            ("hydrate.js", &over),
+        ],
+    );
+
+    let output = run_check_loc_in(&dir, &[]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stdout.lines().any(|line| {
+            line.starts_with("loc-check: ")
+                && line.contains("file=static/hydrate.js")
+                && line.contains("effective_loc=11/10")
+                && line.contains("result=FAIL")
+        }),
+        "hydrate.js の FAIL サマリが stdout に見つからない: {stdout}"
     );
 
     let _ = fs::remove_dir_all(&dir);
@@ -232,7 +268,7 @@ fn check_loc_fails_closed_when_only_one_target_file_is_missing() {
     let within = effective_lines(10);
     let dir = make_fixture_dir(
         "missing-wasm-full-init-only",
-        &[("view-transitions.js", &within)],
+        &[("view-transitions.js", &within), ("hydrate.js", &within)],
     );
 
     let output = run_check_loc_in(&dir, &[]);

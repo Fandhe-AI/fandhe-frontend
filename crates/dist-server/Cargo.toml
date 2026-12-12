@@ -50,8 +50,9 @@ name = "fandhe-frontend-dist-server"
 # イシュー #4255: エスケーププロファイル追加に伴う patch バンプ（main の 0.6.1 から 0.6.2）。
 # イシュー #4209: ビルド時に br / gzip で事前圧縮した表現を配信する。`route_request` のシグネチャ・`EMBEDDED_ASSETS` の要素型・`RouteResponse` の公開フィールドを変更（0.x の破壊的変更）によるマイナーバンプ（0.6.2 から 0.7.0）。
 # イシュー #4259: 依存先 core 0.5.3・app 0.3.3・server 0.3.3 へ追随（内部実装のみ）に伴う patch バンプ（main の 0.7.0 から 0.7.1）。
-# イシュー #4210: `route_request` のシグネチャと `RouteResponse` の公開フィールドを変更し、オプトインの Speculation Rules 配信を追加（0.x の破壊的変更）によるマイナーバンプ（0.7.1 から 0.8.0）。
-version = "0.8.0"
+# イシュー #4210: `route_request` のシグネチャと `RouteResponse` の公開フィールドを変更し、オプトインの Speculation Rules 配信を追加（0.x の破壊的変更）によるマイナーバンプ（main の 0.7.1 から 0.8.0）。
+# イシュー #4260: 依存先 server 0.4.0・app 0.3.4 への追随（/static/hydrate.js の実体配信）に伴うマイナーバンプ（main の 0.8.0 から 0.9.0）。
+version = "0.9.0"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"
@@ -98,8 +99,8 @@ categories = ["web-programming"]
 # （packages: 23 / max depth: 6）。`list-build-scripts` の件数は 3 から 4（`crc32fast`）。
 [dependencies]
 fandhe-frontend-core = { path = "../core", version = "0.5.3" }
-fandhe-frontend-app = { path = "../app", version = "0.3.3" }
-fandhe-frontend-server = { path = "../server", version = "0.3.3" }
+fandhe-frontend-app = { path = "../app", version = "0.3.4" }
+fandhe-frontend-server = { path = "../server", version = "0.4.0" }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["http1", "server", "tokio", "server-graceful"] }
 http-body-util = { version = "0.1", default-features = false }
