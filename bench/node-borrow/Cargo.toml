@@ -1,0 +1,30 @@
+[package]
+name = "bench-node-borrow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Node の属性・テキストを Cow 借用化した場合の木構築時間・割り当て数を測るプロトタイプ（イシュー #4235）。製品コードには組み込まない。"
+
+# 独立ワークスペース。root の依存グラフ（REQ-3）へ波及させない。
+[workspace]
+members = ["."]
+
+# 外部クレートは使わない。core の path 依存のみ。
+[dependencies]
+fandhe-frontend-core = { path = "../../crates/core" }
+
+[features]
+# 割り当て計数用の global allocator（unsafe はこの feature 限定の bin だけ）。
+alloc-counter = []
+
+[[bin]]
+name = "bench-node-borrow"
+path = "src/main.rs"
+
+[[bin]]
+name = "allocs"
+path = "src/bin/allocs.rs"
+required-features = ["alloc-counter"]
+
+[profile.release]
+codegen-units = 1
