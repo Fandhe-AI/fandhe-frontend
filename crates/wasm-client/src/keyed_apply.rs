@@ -788,9 +788,9 @@ pub(crate) enum ChildDiffResult {
 /// 基準がライブ DOM と乖離する。一方、上記いずれの signal も発生しない
 /// （内容が完全に同一かつライブ DOM も乖離していない）場合は per-child
 /// 規則がこのスコープ配下で 1 件も書き込みを行わない（設計書 §6.3.2
-/// 規則 2）ため追加しない（`sync_attrs` はこの Element 自身に差分が
-/// なくても常に呼ばれるため、`dom_mutated`〔下記〕の「試行基準」は
-/// この判定には使えない）。
+/// 規則 2）ため追加しない（`dom_mutated`〔下記〕は旧新が同一でも
+/// 再検証が要る属性〔イベントハンドラ・URL 等〕では `sync_attrs` の
+/// 試行で立つため、「内容が変わったか」の判定には使えない）。
 ///
 /// # `dom_mutated` への記録
 ///
@@ -841,9 +841,9 @@ pub(crate) fn diff_children<D: ChildNodeDom>(
 /// `narrow_fallback` は対象スコープの子ノード列を丸ごと破棄・再構築する
 /// ため、配下の別 field の `Runtime::keyed_list_cache` エントリは無効化が
 /// 必要なのに値比較だけでは検知できない。`dom_mutated` は使えない:
-/// `sync_attrs` は Element 自身に差分がなくても常に「試行」されるため、
-/// 子孫に Element が 1 つでもあればほぼ常に `true` になり、「内容が実際に
-/// 変わったか」を判別できない。narrow fallback は構造不一致・ライブ観測
+/// 旧新が同一でも再検証が要る属性（イベントハンドラ・URL 等）を持つ
+/// Element では `sync_attrs` が試行されて `true` になるため、「内容が
+/// 実際に変わったか」を判別できない。narrow fallback は構造不一致・ライブ観測
 /// 不一致でのみ発火する疎な signal であり、ゲート条件として安全に使える。
 #[allow(clippy::too_many_arguments)]
 fn diff_children_core<D: ChildNodeDom>(
@@ -1050,8 +1050,8 @@ fn diff_children_core<D: ChildNodeDom>(
                     // 規則 2（narrow fallback に至らなかった `set_text_data`／
                     // `sync_attrs` は既存 DOM ノードを再生成しない）の一般則を
                     // 適用する（`invalidated_nested_fields` へ何も追加しない）。
-                    // `sync_attrs` は差分がなくても常に呼ばれるため
-                    // `dom_mutated` では判別できない。
+                    // `dom_mutated` は再検証が要る属性で同値でも立つため、
+                    // 内容変化の判別には使えない。
                     // (2) `local_rebuilt`（上記）— `old_kids == new_kids`
                     // でもライブ DOM の乖離（`live_check_text`/
                     // `live_check_element` の不一致）で narrow fallback へ
@@ -2211,7 +2211,6 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // field しか捕捉できず、旧側だけに存在した field 名が漏れて
                 // `Runtime::keyed_list_cache` に破棄済み DOM を指す stale
                 // エントリが残置される）。
-                let old_node_for_invalidation = old_node;
                 let Node::Element {
                     tag: new_tag,
                     attrs: new_attrs,
@@ -2280,7 +2279,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         // 旧ルート要素の部分木も丸ごと破棄されたため、旧側
                         // にのみ存在した別 field の keyed list マーカーも
                         // 同様に invalidate する（上記コメント参照）。
-                        if let Some(old_node) = old_node_for_invalidation {
+                        if let Some(old_node) = old_node {
                             invalidated_nested_fields
                                 .extend(collect_nested_bind_list_fields(old_node));
                         }
@@ -2417,7 +2416,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                                 // ため、旧側にのみ存在した別 field の keyed
                                 // list マーカーも同様に invalidate する
                                 // （上記タグ不一致分岐のコメント参照）。
-                                if let Some(old_node) = old_node_for_invalidation {
+                                if let Some(old_node) = old_node {
                                     invalidated_nested_fields
                                         .extend(collect_nested_bind_list_fields(old_node));
                                 }
