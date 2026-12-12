@@ -458,7 +458,12 @@ pub fn write_keyed_list<T>(
 ) -> Result<(), KeyedListError> {
     reject_reserved_attr(attrs, BIND_LIST_ATTR)?;
     reject_reserved_attr(attrs, KEY_ATTR)?;
-    let total_key_bytes: usize = items.iter().map(|it| key(it).len()).sum();
+    // 借用キーは同一バッファを指せるため合計が usize を超えうる。件数を先に検証し、
+    // 総バイト数は飽和加算で集計して折り返しによる上限すり抜けを防ぐ。
+    enforce_key_limits(items.len(), 0)?;
+    let total_key_bytes = items
+        .iter()
+        .fold(0usize, |acc, it| acc.saturating_add(key(it).len()));
     enforce_key_limits(items.len(), total_key_bytes)?;
 
     let mark = w.mark();
@@ -1194,6 +1199,18 @@ mod tests {
             .map(|i| (format!("k{i}"), el("li", vec![], vec![])))
             .collect();
         assert!(keyed_list("ul", vec![], "items", items).is_ok());
+    }
+
+    /// 借用キーが同一の巨大バッファを共有しても、総バイト数の加算が折り返さず
+    /// KeyBytesExceeded で拒否される（wasm32 の usize 溢れ回帰、#4259）。
+    #[test]
+    fn write_keyed_list_borrowed_keys_total_does_not_wrap() {
+        let shared = "k".repeat(1 << 20);
+        let items: Vec<&str> = (0..MAX_KEYED_LIST_ITEMS).map(|_| shared.as_str()).collect();
+        let mut w = HtmlWriter::new();
+        let err =
+            write_keyed_list(&mut w, "ul", &[], "rows", &items, |k| *k, |_, _| {}).unwrap_err();
+        assert!(matches!(err, KeyedListError::KeyBytesExceeded { .. }));
     }
 
     /// 異常系（HashDoS 追加防御、イシュー #1375）: 項目数は少なくても
