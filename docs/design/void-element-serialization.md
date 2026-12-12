@@ -36,9 +36,9 @@ void 要素（HTML では終了タグを持たない要素）も `<br></br>` / `
 
 `area` / `base` / `br` / `col` / `embed` / `hr` / `img` / `input` / `link` /
 `meta` / `source` / `track` / `wbr`。`crates/core/src/lib.rs` の
-`const VOID_ELEMENTS: &[&str]` + 内部関数 `is_void_element(tag)`（完全一致・
-小文字。`is_valid_tag_name` が大文字タグを拒否済みのため小文字比較で十分）
-として実装し、公開 API は増やさない。
+内部関数 `classify_tag(tag)`（`Invalid` / `Void` / `Normal` の 1 回分類。
+13 要素への `match` による小文字の完全一致で、大文字混在の `BR` 等は有効な
+非 void として扱う）として実装し、公開 API は増やさない。
 
 ### 判断 3: void 要素の children は出力しない（ドロップ）
 
@@ -63,9 +63,9 @@ void 要素（HTML では終了タグを持たない要素）も `<br></br>` / `
 
 ## 3. 実装箇所
 
-- `crates/core/src/lib.rs`: `render_into` に `is_void_element(tag)` 判定を
+- `crates/core/src/lib.rs`: `render_into` に `classify_tag(tag)` の分類を
   追加し、void 要素は start tag 出力後に即座 return（children ループ・終了タグ
-  出力をスキップ）。`VOID_ELEMENTS` 定数・`is_void_element` を追加
+  出力をスキップ）。`TagClass` 列挙・`classify_tag` を追加
 - `crates/core/src/tags.rs`: `input`/`img`/`br`/`hr` ショートカットの rustdoc
   を更新。テストを新仕様の期待値へ書き換え
 - `crates/headless-ui/` / `crates/pre-styled-ui/`: 終了タグ付き void 出力を
