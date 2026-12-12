@@ -385,12 +385,11 @@ T1-5（高速版エスケープ、オプトイン）の実装前に、時間へ�
 | strip 後バイナリ (B) | 1,450,984 | 1,402,504 | 1,148,520 |
 | `bundle_size` の `total_gzip_bytes` (上限 200,000) | 125,580 | 125,533 | 125,532 |
 
-- 採否: native は `lto = "thin"` を採用する。fat は効果が thin と同等で、REQ-10 が 4.0 秒を超え余裕を失うため不採用。木構築込みの短縮は約 5〜6% で、閾値 3% を超える。ただし負荷のある環境の計測であり、固定機での再計測が望ましい。REQ-10 を避けるための別プロファイル（例: `[profile.dist]`）は作らない（計測対象と配布物がずれるため）
+- 採否: native は LTO を指定しない（thin・fat とも不採用）。thin は木構築込みを約 5〜6% 短くし閾値 3% を超えたが、PR の CI（#4251）で REQ-10 の再ビルド中央値が 5.2 秒（samples 5.197 / 5.201 / 5.200）となり上限 5.0 秒を超えた。ローカルの 2.16 秒は CI ランナーと乖離していた。fat はローカルでも 4.56 秒で余裕が無い。REQ-10 の上限は緩めない。REQ-10 を避けるための別プロファイル（例: `[profile.dist]`）は作らない（計測対象と配布物がずれるため）。効果の再評価は、CI の再ビルド時間に余裕ができたときに行う
 - native の `panic = "abort"` は入れない。dist-server では 1 ハンドラの panic がプロセス全体を落とし、可用性と DoS 耐性が下がる
 - wasm の panic: `rustc --print cfg --target wasm32-unknown-unknown` は `panic="abort"` を返す。配布構成（`WASM_DIST_FEATURES`）の `wasm-full` を、通常（`-C opt-level=s` のみ）と `-C panic=abort` 追加の 2 通りでビルドしたところ、生 `.wasm` は 1,434,169 B・sha256 `0419639391c8a96d853cb2dea0d603dc2d9430639226243685e04d7e4fa4bb07` で完全に一致した。よって `.cargo/config.toml`（sha256 固定）は変えない。`catch_unwind` と panic フックは wasm 側に無い
 - LTO は `[profile.release]` のため、ネスト WASM ビルドにも効く。上の `bundle_size` は不変（-47 B）で、WASM だけを分ける手段は無い
-- 併せて `crates/dist-server/build.rs` の `rerun-if-changed` に、ルート `Cargo.toml` と `.cargo/config.toml` を加えた（プロファイル変更で埋め込み WASM が古いまま残る経路の是正）
-- CI のビルド時間への影響は PR 本文に記録する
+- 不採用のため、LTO 導入時に検討した `crates/dist-server/build.rs` の `rerun-if-changed` 追加は行っていない
 
 ## 4. 公平性の注記
 
@@ -467,7 +466,7 @@ ADR-1 §1.1 が引く旧値（`docs/reports/perf-improvement-before-after-report
 
 - 描画のみで fandhe は JS 勢の中で最速だが、sailfish・hypertext に約 13% 及ばない（0.1076 / 0.0954 ≒ 1.13）。maud とは仮置きの「同率」基準の範囲内である
 - 木構築込みでは、描画のみの約 1.68 倍の時間がかかり（0.1804 / 0.1076）、木構築がおよそ 4 割を占める（中央値同士の差から求めた近似）。ADR-1 の主指標である木構築込みを縮めるには、描画ホットパスだけでなく木構築のコストも対象になる
-- release の LTO は #4204 で `thin` を採用した（木構築込みで約 5〜6% 短縮、§3.11）
+- release の LTO は #4204 で評価し、REQ-10 の再ビルド上限を超えるため不採用とした（thin の木構築込み短縮は約 5〜6%、§3.11）
 - ADR-1 §3.3 #1 の撤退条件は、T0-2（#4201 配下）の描画ホットパス改善が合計 15% 未満なら、その施策は不採用とし描画モデルの判断へ移る。15% は上の値のうち 0.1076 ms を約 0.0915 ms にする改善に当たる
 
 ### 6.3 SSG（#4205）
