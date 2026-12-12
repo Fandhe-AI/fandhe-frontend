@@ -197,6 +197,30 @@ impl<H: Clone> KeyedChildrenCache<H> {
             })
     }
 
+    /// キーが一意である前提で [`Self::find`] と同じ結果を返す（重複キーが
+    /// あると `from` 以降の出現を返しうる）。生存順位置 `from` 以降の手がかりから
+    /// 走査を始める。外れたときは [`Self::find`] へフォールバックする。
+    /// 昇順に並んだ `Update` の解決を全体 O(n) にするための入口で、
+    /// `cursor` は進めない。
+    pub(crate) fn find_from(&mut self, key: &str, from: usize) -> Option<(usize, H)> {
+        // tombstone はすべて `cursor` より前にあるため、`cursor` 以降では
+        // 生存順位置 `p` のスロットは `p + dead`。`from` をスロットへ換算する。
+        let mut i = self.cursor.max(from.saturating_add(self.dead));
+        while i < self.slots.len() {
+            #[cfg(test)]
+            {
+                self.scanned += 1;
+            }
+            if let Some(Some((k, h))) = self.slots.get(i) {
+                if k == key {
+                    return Some((i - self.dead, h.clone()));
+                }
+            }
+            i += 1;
+        }
+        self.find(key)
+    }
+
     /// `key` に一致するエントリを tombstone 化する（実 DOM 側の削除成功後に
     /// 呼ぶ契約。呼び出し元 `crate::keyed_dom::WebSysKeyedDom::remove_child`
     /// doc 参照）。見つからなければ何もせず `false` を返す。
@@ -364,8 +388,20 @@ pub(crate) fn find_verified<L: LiveChildren>(
     live: &L,
     key: &str,
 ) -> Option<(usize, L::Handle)> {
+    find_verified_from(children, unverified, live, key, 0)
+}
+
+/// [`find_verified`] の走査開始位置の手がかり付き版
+/// （[`KeyedChildrenCache::find_from`]）。
+pub(crate) fn find_verified_from<L: LiveChildren>(
+    children: &mut Option<KeyedChildrenCache<L::Handle>>,
+    unverified: &mut bool,
+    live: &L,
+    key: &str,
+    from: usize,
+) -> Option<(usize, L::Handle)> {
     ensure_cache(children, unverified, live);
-    let hit = children.as_mut()?.find(key);
+    let hit = children.as_mut()?.find_from(key, from);
     if *unverified {
         if let Some((_, handle)) = &hit {
             if !live.is_keyed_child(handle, key) {
@@ -522,6 +558,49 @@ mod carry_tests {
             Some((3, 3))
         );
         assert_eq!(fake.scans.get(), scans + 1);
+    }
+
+    fn cache_of(n: u32) -> KeyedChildrenCache<u32> {
+        KeyedChildrenCache::from_items((0..n).map(|i| (format!("k{i}"), i)).collect())
+    }
+
+    #[test]
+    fn find_from_ascending_updates_scan_linearly() {
+        let mut cache = cache_of(1000);
+        let mut from = 0;
+        for i in 0..1000u32 {
+            let (pos, h) = cache.find_from(&format!("k{i}"), from).unwrap();
+            assert_eq!((pos, h), (i as usize, i));
+            from = pos + 1;
+        }
+        assert!(cache.scanned <= 1100, "scanned = {}", cache.scanned);
+    }
+
+    #[test]
+    fn find_from_after_front_removals_scans_linearly() {
+        let mut cache = cache_of(1000);
+        for i in 0..500u32 {
+            assert!(cache.remove(&format!("k{i}")));
+        }
+        cache.scanned = 0;
+        let mut from = 0;
+        for i in 500..1000u32 {
+            let (pos, h) = cache.find_from(&format!("k{i}"), from).unwrap();
+            assert_eq!((pos, h), ((i - 500) as usize, i));
+            from = pos + 1;
+        }
+        assert!(cache.scanned <= 600, "scanned = {}", cache.scanned);
+    }
+
+    #[test]
+    fn find_from_handles_tombstones_wrong_hint_and_missing_key() {
+        let mut cache = cache_of(10);
+        assert!(cache.remove("k0"));
+        assert!(cache.remove("k1"));
+        // cursor より前・手がかりが先すぎる場合も find と同じ結果になる。
+        assert_eq!(cache.find_from("k5", 0), cache.find("k5"));
+        assert_eq!(cache.find_from("k3", 9), Some((1, 3)));
+        assert_eq!(cache.find_from("nope", 2), None);
     }
 
     #[test]
