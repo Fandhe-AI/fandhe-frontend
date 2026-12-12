@@ -23,7 +23,7 @@
 
 use fandhe_frontend_core::{keyed::keyed_list, td, text, tr, Node};
 use fandhe_frontend_wasm_client::{
-    apply_keyed_list, apply_keyed_list_with_previous, KeyedListApplyResult,
+    apply_keyed_list, apply_keyed_list_with_previous, KeyedDomState, KeyedListApplyResult,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::JsValue;
@@ -46,6 +46,8 @@ struct BenchState {
     /// 相当、単一 field 分）。`None` は「まだ 1 度も適用していない」
     /// （初期状態の空 tbody と一致する）ことを表す。
     previous: Option<Node>,
+    /// 適用間で持ち越す children ハンドルキャッシュ（`Achieved` のときだけ温まる）。
+    dom_state: KeyedDomState,
 }
 
 thread_local! {
@@ -53,6 +55,7 @@ thread_local! {
         std::cell::RefCell::new(BenchState {
             rows: Vec::new(),
             previous: None,
+            dom_state: KeyedDomState::new(),
         })
     };
 }
@@ -139,12 +142,19 @@ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
     STATE.with(|cell| {
         // 借用ガードを文末で捨てるため独立した let にする。
         let previous = cell.borrow_mut().previous.take();
+        let mut dom_state = std::mem::take(&mut cell.borrow_mut().dom_state);
         let result = match previous {
-            Some(previous_node) => {
-                apply_keyed_list_with_previous(&document, &element, previous_node, new_node)
-            }
-            None => apply_keyed_list(&document, &element, new_node),
+            Some(previous_node) => apply_keyed_list_with_previous(
+                &document,
+                &element,
+                previous_node,
+                new_node,
+                &mut dom_state,
+            ),
+            None => apply_keyed_list(&document, &element, new_node, &mut dom_state),
         };
+        // `Achieved` 以外では空のまま戻る。
+        cell.borrow_mut().dom_state = dom_state;
         if let KeyedListApplyResult::Achieved { node, .. } = result {
             cell.borrow_mut().previous = Some(node);
         }

@@ -578,3 +578,48 @@ fn resync_required_from_permanent_failure_does_not_wipe_healthy_sibling() {
          cache-miss フォールバックによる自己修復ループへ委ねられる）"
     );
 }
+
+/// 持ち越した children キャッシュがあっても、外部で行を外して子要素数だけ
+/// 合わせた場合に同一 tick の即時再同期で収束する（外部変更の自己修復）。
+#[wasm_bindgen_test]
+fn external_row_removal_after_warm_cache_converges_in_same_tick() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    let placeholder = create_placeholder(&document, "keyed-update-root-container-carry");
+    let _guard = RemoveOnDrop(placeholder.clone());
+
+    let state = ListState::new(&[(1, "one"), (2, "two"), (3, "three")]);
+    let runtime =
+        Runtime::mount("keyed-update-root-container-carry", state).expect("mount must succeed");
+    let root = runtime.root();
+
+    // 1 回目の更新で children キャッシュを持ち越し状態にする。
+    dispatch_rename(&document, root, 1, "one-1");
+
+    // 外部コードが行 2 を外し、同じ数の要素を足して子要素数を保つ。
+    let row2 = root
+        .query_selector("[data-key='2']")
+        .unwrap()
+        .expect("row 2 must exist");
+    let parent = row2.parent_element().expect("row has a parent");
+    row2.remove();
+    parent
+        .append_child(&document.create_element("li").unwrap())
+        .unwrap();
+
+    dispatch_rename(&document, root, 2, "two-2");
+
+    let healed = root
+        .query_selector("[data-key='2']")
+        .unwrap()
+        .expect("row 2 must be restored by the immediate resync");
+    assert_eq!(healed.text_content().as_deref(), Some("two-2"));
+    assert_eq!(
+        root.query_selector("[data-key='1']")
+            .unwrap()
+            .unwrap()
+            .text_content()
+            .as_deref(),
+        Some("one-1")
+    );
+    assert!(root.query_selector("script").unwrap().is_none());
+}
