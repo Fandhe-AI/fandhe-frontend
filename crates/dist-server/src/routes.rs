@@ -78,6 +78,10 @@ pub struct RouteResponse {
 /// の `Router::resolve` が `?` 以降を切り落とす）を解決し、[`RouteResponse`]
 /// を返す。`main.rs` の hyper サービス関数から 1 リクエストにつき 1 回呼ばれる。
 pub fn route_request(path: &str) -> RouteResponse {
+    #[cfg(feature = "bench-route")]
+    if path == crate::bench_route::PATH {
+        return crate::bench_route::response();
+    }
     let mode = assets::active_mode();
     if let Some(asset_path) = path.split('?').next().filter(|p| p.starts_with("/static/")) {
         if let Some(bytes) = assets::lookup_hashed(asset_path) {
@@ -281,5 +285,23 @@ mod tests {
             route_request("/static/view-transitions.0000000000000000.js").status,
             404
         );
+    }
+
+    #[cfg(not(feature = "bench-route"))]
+    #[test]
+    fn bench_route_is_absent_by_default() {
+        assert_eq!(route_request("/__bench/ssr-rows-1k").status, 404);
+    }
+
+    #[cfg(feature = "bench-route")]
+    #[test]
+    fn bench_route_serves_escaped_1k_rows_when_enabled() {
+        let response = route_request("/__bench/ssr-rows-1k");
+        assert_eq!(response.status, 200);
+        assert_eq!(response.content_type, "text/html; charset=utf-8");
+        let html = body_as_string(&response.body);
+        assert_eq!(html.matches("<tr").count(), 1000);
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     }
 }
