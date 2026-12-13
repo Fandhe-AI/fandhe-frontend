@@ -1,0 +1,3 @@
+# cargo build -v の rustc 行に現れた opt-level（出現順）。target rustflags は profile 由来より後ろに付く
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=s": s s s s
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=z": s s s z
