@@ -17,8 +17,8 @@ fn send_sigterm(pid: u32) {
     assert!(status.success(), "kill -s TERM must succeed");
 }
 
-/// reader を drop して stderr を閉じた後、起動ログ・connection エラー・shutdown ログの書き込みが
-/// すべて失敗しても panic せず、応答と exit code 0 が保たれる。
+/// reader を drop して stderr を閉じた後、閉じた後に書かれる connection エラー・shutdown ログの
+/// 書き込みが失敗しても panic せず、応答と exit code 0 が保たれる。
 #[test]
 fn server_keeps_serving_and_exits_cleanly_after_stderr_is_closed() {
     let binary = std::path::PathBuf::from(env!("CARGO_BIN_EXE_dist-server"));
