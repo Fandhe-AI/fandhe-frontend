@@ -5,6 +5,7 @@ name = "fandhe-frontend-core"
 # イシュー #4258: HtmlWriter を追加（追加のみ・公開 API 互換のため patch バンプ 0.5.0 から 0.5.1）。
 # イシュー #4259: HtmlWriter の要素 API を拡充（追加のみ・公開 API 互換）に伴う patch バンプ（0.5.2 から 0.5.3）。
 # イシュー #4298: KeyedOp をキーを借用する KeyedOp<'a> にし diff_keys / diff_keyed_items を総称化した破壊的変更（0.x のためマイナーバンプ 0.5.3 から 0.6.0）。
+# イシュー #4299: has_duplicate_keys のソートを集合による重複判定へ置き換えた（公開 API 不変、patch バンプ 0.5.3 から 0.5.4）。
 version = "0.6.0"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"

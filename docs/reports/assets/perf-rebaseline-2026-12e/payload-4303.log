@@ -1,0 +1,4 @@
+# bench/payload/measure.mjs --framework fandhe（wasm-bindgen 0.2.127 / wasm-opt 116、各 2 回で同一）
+before(main db73cfb0): wasm raw 105052 gzip 45544 / total raw 114562 gzip 48916
+after (#[inline(never)]): wasm raw 104392 gzip 45238 / total raw 113902 gzip 48610
+delta: wasm raw -660, wasm gzip -306, total gzip -306
