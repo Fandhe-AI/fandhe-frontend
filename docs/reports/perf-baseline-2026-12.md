@@ -1603,7 +1603,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 ### 15.1 計測条件
 
-- 計測コミット: `b7ae831f`（`crates/` は §14 の計測コミット `dd979a4b` 以降変わっていない）
+- 計測コミット: `b7ae831f`（CSR bench のビルド入力（`wasm-client`・`core` 等と `bench/`）は §14 の計測コミット `dd979a4b` 以降変わっていない）
 - 機種 `Mac16,6`、rustc 1.100.1、wasm-bindgen-cli 0.2.127（lock と一致）、wasm-opt 116（pin どおり）。ツールは一時ディレクトリへ `--locked` で導入し、リポジトリの依存・`~/.cargo/bin` は変えていない
 - 手順は `bench/csr/fandhe/build.sh` そのまま。payload は `node bench/payload/measure.mjs --framework fandhe`（zlib level 9）で測った
 - 基準は wasm raw 105,052 B・gzip 45,546 B・合計 gzip 48,918 B で、§14.5 の 45,441 B（wasm gzip）より +105 B 大きい。機種や rustc の差と推定する。以下の候補は同じ環境で取った基準との相対差だけを見る
@@ -1613,7 +1613,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 - `apply_keyed_list_core` は 1 関数で 24,044 B（解析用成果物の shallow size、親 issue #4301 の約 23.9 KB とほぼ同じ規模。親 issue は「全体の約 23%」とするが、本計測の 16.7 % は解析用成果物の全体〔function names 39 KB を含む〕を分母とするため、割合は一致しない）。最適化後に名前が残る関数はこの 1 つだけで、`apply_ops_with_items`・`sync_parent_attrs`・`compose_achieved_children`・`replace_list_element_for_tag_change`・`keyed_children_cache::{adopt, reopen_if_changed, verify_final, finish}` はすべてこの本体へ展開済みである
 - 呼び出し元は `apply_and_commit` の 1 経路だけで、`apply_keyed_list` と `apply_keyed_list_with_previous` の両方への重複展開は起きていない。`#[inline(never)]` を core に付けても結果は完全に同じだった（候補 E7）
-- 本体から外れて残る関連関数は `diff_children_core`（3,025 B）、`sync_attrs`（2,816 B）、`ItemIndex::get`（2,785 B）、`build_dom_node_with_namespace`（1,290 B）、`replace_item_children`（976 B）、`insert_before_batch`（671 B）、`narrow_fallback`（134 B）である。`narrow_fallback` は呼び出しが約 6 箇所あるが関数は 1 つで、重複していない
+- 本体から外れて残る関連関数は `diff_children_core`（3,025 B）、`sync_attrs`（2,816 B）、`ItemIndex::get`（2,785 B）、`build_dom_node_with_namespace`（1,290 B）、`replace_item_children`（976 B）、`insert_before_batch`（671 B）、`narrow_fallback`（134 B）である。`narrow_fallback` は呼び出しが 5 箇所あるが関数は 1 つで、重複していない
 - dominators では `apply_and_commit` が 74,349 B（51.7 %）、そのうち `apply_keyed_list_core` 配下が 69,950 B（48.6 %）を保持する
 - 単相化は製品の wasm では 1 つの `WebSysKeyedDom` だけで、型ごとの重複はない。`KeyedHashSet<String>`・`KeyedHashMap<String, Node>` の挿入・再ハッシュは小さな関数が数件ずつ残るだけである（`HashMap<String, (), …>` が 456 B など）
 
