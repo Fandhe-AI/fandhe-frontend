@@ -1728,3 +1728,10 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 | wasm（gzip） | 45,099 B | 44,339 B | −760 B |
 
 残る glue の `instanceof` と `warn` は wasm-bindgen の初期化関数の定型文である。import は `static_accessor_DOCUMENT` と `static_accessor_ARRAY_FILL` の 2 つの単純な参照だけが新たに入る。pin 環境での `measure.mjs` と `run_counters.mjs --stages` の値は、全件完了後の再計測で取る（未検証）。
+
+## #4316 create の data-key の書き込み方式（Attr.value 代入）
+
+- 変更: `create_items_from_template` が data-key の `Attr` を 1 回だけ取得し、行ごとに `Attr.value` へ代入する。`setAttribute` の属性名文字列を行ごとに JS へ渡さない。
+- 計測: 未検証（この実行環境では Mac mini での交互ラン 5 回以上を実施していない）。採否は「構造上、行ごとの文字列受け渡しが 1 本減り、悪化要因がない」ことによる暫定採用で、前後比較は Mac mini で別途行う。
+- counters の注記: `Attr.value:set` と `Element.getAttributeNode` は `bench/csr/lib/dom-counters.mjs` の計数対象外のため、見かけの write 減少は数えられない API への移動を含む。実質の書き込み回数は同じ。
+- 空の追加先への挿入方式（fragment と切り離しの比較）: 未検証。切り離し方式は counted read +2 / write +1、親の childList 変更、`OwnChildList` 件数の N 化と失敗時ロールバックが必要なため、fragment 方式を据え置いた。

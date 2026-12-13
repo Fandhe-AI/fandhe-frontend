@@ -780,9 +780,9 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    1 回だけ解決する（`resolve_child_path` + `unchecked_into::<CharacterData>`）。
     /// 3. `items[1..]` は行ごとに、各 `item` の束縛点の値を `write_row`
     ///    （`text_value_at`）でプロトタイプの束縛点へ直接 `set_data`、
-    ///    ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
-    ///    `set_attribute` で書いてから `Node::clone_node_with_deep(true)` で
-    ///    複製する。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
+    ///    ルート要素の [`KEY_ATTR`]（`data-key`）の `Attr` へそのキーを
+    ///    `Attr::set_value` で書いてから `Node::clone_node_with_deep(true)` で
+    ///    複製する（属性名は JS へ渡さない）。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
     ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
     ///    不変条件 1・2 の継承）。
     ///
@@ -825,14 +825,16 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             handles.push(target.unchecked_into::<web_sys::CharacterData>());
         }
 
+        // data-key の `Attr` は 1 回だけ取得し、行ごとの属性名受け渡しを省く。
+        // 取れなければ書き込み前に `None`（detached のため無害）。
+        let key_attr = proto_elem.get_attribute_node(KEY_ATTR)?;
+
         let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
         for (key, node) in items.iter().skip(1) {
             if !write_row(&handles, template.text_paths(), node) {
                 return None;
             }
-            if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
-                return None;
-            }
+            key_attr.set_value(key);
             let Ok(cloned) = proto.clone_node_with_deep(true) else {
                 return None;
             };
@@ -840,11 +842,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         }
 
         // プロトタイプ自身を先頭行へ戻す。
-        if !write_row(&handles, template.text_paths(), first_node)
-            || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
-        {
+        if !write_row(&handles, template.text_paths(), first_node) {
             return None;
         }
+        key_attr.set_value(first_key);
         built.insert(0, ((*first_key).to_string(), proto));
         Some(built)
     }
