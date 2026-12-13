@@ -2880,8 +2880,10 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
 - 手順とスクリプトは §29 と同じである。SSR・CSR・docs-site はラウンド 1〜5 の 5 ランで、全フレームワークをラン単位で交互に回し、Rust 勢はメンバー順を回転した。payload は 1 回、counters は `--stages` ありとなしを 1 回ずつ測った
 - 集計規則は §2.2 のとおり、5 ランの `p50_ms` の下側中央値を使い、範囲は 5 ランの `p50_ms` の最小〜最大、p95 は 5 ランの `p95_ms` の中央値、各ランの `mean_ms` の中央値を併記する。計測前に固定した判定条件は §29.3 と同じで、改善・悪化と読むのは 5 ランの範囲が前後で重ならず、かつ他 FW が同じ向きに動いていない場合だけとする
 - 計測は 2 組行い、2 組目を採用する
-  - 1 組目: ビルド前の確認で 360 秒、ビルド後の確認で 180 秒待ち、3 回連続で静かなことを確かめて始めた。しかしビルド直後の索引処理（`mds`・`mdworker_shared`・`mds_stores`）が計測と重なった。ラウンド 1 の Rust SSR のランの直前に `mdworker_shared` が 1 プロセス 40〜60% で複数、CSR のランの直前に `mds_stores` が 504% で出ていた。各ラン直前の 1 分 load average は 1.34〜2.99 で閾値 3 は超えていないが、§27・§29 の 1 組目と同じ状況のため不採用とした
+  - 1 組目: ビルド前の確認で 360 秒、ビルド後の確認で 180 秒待ち、3 回連続で静かなことを確かめて始めた。しかしビルド直後の索引処理（`mds`・`mdworker_shared`・`mds_stores`）が計測と重なった。ラウンド 1 の Rust SSR のランの直前に `mdworker_shared` が 1 プロセス 40〜63% で複数（dioxus・sailfish・maud）、`mds_stores` が 300〜497%（askama・hypertext・leptos）で出ており、CSR のランの直前には `mds_stores` が 504% で出ていた。各ラン直前の 1 分 load average は 1.34〜2.99 で閾値 3 は超えていないが、§27・§29 の 1 組目と同じ状況のため不採用とした
   - 2 組目: 1 組目と同じ成果物で、再ビルドせずに計測だけを回し直した。計測の前に 7 分置き、1 分 load average が 3 未満かつ CPU 10% 以上のプロセスが無いことを 30 秒おきに 3 回確かめてから始めた（待ち直しは 0 回）
+  - ただし 2 組目でも、SSR のランの直前の索引処理は 1 組目とほぼ同じだった（`quiet.log`）。ラウンド 1 の Rust 勢の直前は、dioxus で `mdworker_shared` が 49.7〜55.0% で 7 件、sailfish・maud・askama・hypertext・leptos で `mds_stores` が 336〜451% だった。fandhe の SSR（`xtask-bench-ssr`）の直前には、ラウンド 1 で `mdworker_shared` が 17〜22% で 7 件、ラウンド 2〜5 で `mds` が 46〜64% と `mdworker_shared` が 20〜31% で 5〜6 件出ていた。ラウンド 3 の Rust 勢の直前には `networkserviceproxy` が 30〜64% 出ていた。1 組目の不採用の理由のうち SSR の重なりは、2 組目にもそのまま当てはまる
+  - 2 組目を採用した理由は、CSR と load average の差に限られる。ラウンド 1 の CSR の直前の `mds_stores` は 504% → 175.8% に下がり、各ラン直前の 1 分 load average の最大は 2.99 → 2.04 に下がった。SSR については 2 組とも同じ条件で、2 組目が 1 組目より静かだったとは言えない。SSR のラウンド 1 の値の読み方は §32.6 に書く
   - 1 組目の fandhe の CSR は create 6.8、create_op 1.4、update 2.1、update_op 0.5、clear 0.7、clear_op 0.7 ms で、2 組目（§32.3）との差は 0.1 ms 以内で、update と update_op が 2 組目より 0.1 ms 小さく、他は同じだった。payload と counters は完全に一致した。1 組目の静かさの記録は `quiet-set1.log` に残し、計測値は `assets/` に入れていない
 - 採用した 2 組目で、各ラン直前の 1 分 load average は 1.44〜2.04（中央値 1.76）だった。計測を始める前の確認で待ち直しは 0 回で、計測中の待ち直しは 1 回（180 秒）である。ラウンド 3 の docs-site の直前が 4.02 で、直前の CSR のランの負荷と、`mds`（19.3%）・`fseventsd`（13.6%）・`mds_stores`（10.1%）が重なっていた。180 秒待って 1.48 に下がってから計測した。各ラン直後の最大は 4.02 で、これはそのラン自身の負荷を含む
 - ラウンドごとの load average（1 分平均）は次のとおりである
@@ -2894,7 +2896,7 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
   | 4 | 1.48 | 1.48〜1.60 | 1.60 |
   | 5 | 1.60 | 1.60〜1.63 | 1.62 |
 
-- 閾値以下でも、索引処理は完全には止まらなかった。CSR のランの直前に CPU 10% 以上で出たのは、ラウンド 1 の `mds_stores`（175.8%）だけである。ラウンド 1 の fandhe の CSR は create 6.8 ms で、他のラウンドと同じだった。docs-site のランの直前は、ラウンド 2・3・4・5 で `mds`・`fseventsd`・`mds_stores` が 10〜28%（ラウンド 5 は `spotlightknowledged.updater` 15.8% も）出ており、docs-site 自身が数百ファイルを書くことへの反応と考えられる（確かめていない）。他の利用者の重いプロセス（cargo・node・chromium 等）は、2 組とも見つからなかった。ただしビルド前の確認で、ビルドの開始前に `rustc`（55.7%）が 1 度見えた。計測側のプロセスではなく、出所は確認していない。その後の確認では消えた
+- 閾値以下でも、索引処理は完全には止まらなかった。SSR のランの直前は上記のとおりである。CSR のランの直前に CPU 10% 以上で出たのは、ラウンド 1 の `mds_stores`（175.8%）だけである。ラウンド 1 の fandhe の CSR は create 6.8 ms で、他のラウンドと同じだった。docs-site のランの直前は、ラウンド 2・3・4・5 で `mds`・`fseventsd`・`mds_stores` が 10〜28%（ラウンド 5 は `spotlightknowledged.updater` 15.8% も）出ており、docs-site 自身が数百ファイルを書くことへの反応と考えられる（確かめていない）。他の利用者の重いプロセス（cargo・node・chromium 等）は、2 組とも見つからなかった。ただしビルド前の確認で、ビルドの開始前に `rustc`（55.7%）が 1 度見えた。計測側のプロセスではなく、出所は確認していない。その後の確認では消えた
 - 出力の検査（`escape_ok`・`row_count_ok`・`rows_ok`・`writer_identical_ok`・`deterministic`・`stage_sum_matches`）は、すべて true だった。false は 0 件である。CSR の `escape_ok` が真のため、既定エスケープの回帰は無い
 - 生データは [`docs/reports/assets/perf-rebaseline-2026-12h/`](assets/perf-rebaseline-2026-12h/) に置いた（§32.10）。`csr-*`・`counters*` は、従来どおり `notes` から Chrome 実行ファイルの絶対パスを除いた
 - §29 との手順差は、ビルドの先頭に `npm ci --ignore-scripts` を足したことと、1 組目・2 組目とも静かさの閾値を CPU 10% 以上にそろえたこと（§29 の 1 組目は 20% 以上）である。ランの手順・反復回数・集計規則は同じである
@@ -2980,7 +2982,7 @@ gzip / Brotli の bytes である。合計は bootstrap を含む。
 
 ### 32.6 SSR と docs-site
 
-fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。
+fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。差は表示桁に丸める前の値（SSR は 4 桁、docs-site は生データの 3 桁）から出した。
 
 | 系列 | 前（§29.6） | 後 | 差 | 後の 5 ランの範囲 |
 |------|-------------|----|----|--------------------|
@@ -2993,14 +2995,14 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。
 | docs-site total | 392.3 ms | 395.3 ms | +0.8% | 393.6〜401.4 |
 | docs-site page_tree | 164.6 ms | 166.1 ms | +0.9% | 164.0〜168.0 |
 | docs-site generate_pages | 56.6 ms | 56.3 ms | −0.5% | 53.7〜58.2 |
-| docs-site search_index | 48.4 ms | 48.4 ms | ±0.0% | 47.5〜48.5 |
-| docs-site linkcheck | 47.8 ms | 49.9 ms | +4.4% | 48.7〜50.7 |
+| docs-site search_index | 48.4 ms | 48.4 ms | +0.1% | 47.5〜48.5 |
+| docs-site linkcheck | 47.8 ms | 49.9 ms | +4.3% | 48.7〜50.7 |
 
 - #4363 が変えた `has_duplicate_keys_with`・`FxStrSet`・`AchievedNodes`・`KeyFlagSet` が SSR の描画経路に効くかを確かめた。`crates/xtask/src/bench_ssr.rs` は `keyed` を参照せず、`has_duplicate_keys*` の呼び出し元は `crates/core/src/keyed.rs` の keyed 差分の経路（`diff` 系）に限られる。bench-ssr のワークロードは、この経路を通らない。したがって SSR の −2.7% 等は、変更の効果ではなく環境の揺れと読む（範囲も前後で重なる）。docs-site（`generate_pages` 等）がこの経路を通るかは、確かめていない（未検証）
 - 比較対象の SSR rows1k の変化は、JS 勢が +0.5〜+3.6%（lit +0.5、react +1.2、preact +1.3、svelte +1.6、vue +2.3、vanilla +2.3、solid +3.6）で、fandhe の −2.7% と逆向きである。ワークロードが変更箇所を通らない以上、fandhe の差は揺れの範囲と読む
-- Rust 勢は、ラウンド 1 と 5 で 2〜2.5 倍遅く出た（ラウンド 1 は leptos 0.342、askama 0.314、hypertext 0.241、maud 0.228、sailfish 0.195 ms。ラウンド 5 も同程度）。§12.8・§19.6・§27.6・§29.6 と同じ傾向である（fandhe も 0.105 ms と +10% 程度で出た）。5 ランの下側中央値は外れ値の影響を受け、leptos は 0.1777 → 0.1638 ms（−7.8%）、sailfish は 0.1010 → 0.0975 ms（−3.5%）、maud は 0.1073 → 0.1039 ms（−3.2%）などに動いた。外れ値の無いラウンド 2〜4 の範囲は、fandhe 0.0939〜0.0956、hypertext 0.0908〜0.0969、sailfish 0.0933〜0.0975、maud 0.1004〜0.1039、leptos 0.1456〜0.1638 ms である。Rust 勢どうしの順位は外れ値に左右されるため、SSR の順位は受入基準には使わない
+- Rust 勢は、ラウンド 1 と 5 で 2〜2.5 倍遅く出た（ラウンド 1 は leptos 0.342、askama 0.314、hypertext 0.241、maud 0.228、sailfish 0.195 ms。ラウンド 5 も同程度）。§12.8・§19.6・§27.6・§29.6 と同じ傾向である（fandhe も 0.105 ms と +10% 程度で出た）。ただしラウンド 1 は、Rust 勢の直前に `mds_stores` が 336〜451%、`mdworker_shared` が 50% 前後で出ていた時間と重なる（§32.1）。ラウンド 1 の外れは、索引処理の影響を含んでいる可能性があり、切り分けていない。ラウンド 5 の Rust 勢の直前には CPU 10% 以上のプロセスが記録されておらず、索引処理だけでは外れを説明できない。ラウンド 3 の `networkserviceproxy`（30〜64%）の重なりでは外れは出ていない。5 ランの下側中央値は外れ値の影響を受け、leptos は 0.1777 → 0.1638 ms（−7.8%）、sailfish は 0.1010 → 0.0975 ms（−3.5%）、maud は 0.1073 → 0.1039 ms（−3.2%）などに動いた。外れ値の無いラウンド 2〜4 の範囲は、fandhe 0.0939〜0.0956、hypertext 0.0908〜0.0969、sailfish 0.0933〜0.0975、maud 0.1004〜0.1039、leptos 0.1456〜0.1638 ms である。Rust 勢どうしの順位は外れ値に左右されるため、SSR の順位は受入基準には使わない
 - rows1k の描画のみの 5 ラン中央値は fandhe 0.0956、hypertext 0.0969、sailfish 0.0975 ms の順で、fandhe が先頭に見える。しかし差は 0.001 ms 台で、外れ値の無いラウンド 2〜4 では hypertext・sailfish の範囲が fandhe の範囲に重なり、下限は hypertext のほうが小さい。コードの改善ではなく、順位の変動と読む
-- docs-site total は 5 ランが 393.6〜401.4 ms にまとまった。前はラウンド 2 が 430.7 ms で外れていたが、今回は外れが出ていない。5 ランの範囲は前 390.1〜430.7 ms、後 393.6〜401.4 ms で重なる。linkcheck の +4.4% も範囲（前 47.6〜49.0、後 48.7〜50.7）が一部重なり、揺れとして読む
+- docs-site total は 5 ランが 393.6〜401.4 ms にまとまった。前はラウンド 2 が 430.7 ms で外れていたが、今回は外れが出ていない。5 ランの範囲は前 390.1〜430.7 ms、後 393.6〜401.4 ms で重なる。linkcheck の +4.3% も範囲（前 47.6〜49.0、後 48.7〜50.7）が一部重なり、揺れとして読む
 
 ### 32.7 受入基準に対する現状
 
