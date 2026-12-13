@@ -226,6 +226,68 @@ export async function validate(page) {
   return { rowsOk, escapeOk };
 }
 
+// 追加操作（swap / remove / select）の検証。3 つとも持つアプリだけが呼ぶ（#4367）。
+// 対象位置・結果は bench/owned-dom/README.md の定義に従う。escape 観点は validate() と同じ。
+export async function validateExtraOps(page) {
+  const count = () => page.evaluate(() => document.querySelectorAll("#bench-table tbody tr").length);
+  const idAt = (i) =>
+    page.evaluate(
+      (n) => document.querySelectorAll("#bench-table tbody tr")[n]?.children[0]?.textContent ?? null,
+      i,
+    );
+  const injected = () =>
+    page.evaluate(() => document.querySelector("#bench-table script, #bench-table img, #bench-table svg") !== null);
+
+  await callBench(page, "clear");
+  const scriptBaseline = await page.evaluate(() => document.scripts.length);
+  let rowsOk = true;
+  let escapeOk = true;
+  const checkEscape = async () => {
+    const label = await page.evaluate(
+      () => document.querySelectorAll("#bench-table tbody tr")[500]?.children[1]?.textContent ?? null,
+    );
+    const scripts = await page.evaluate(() => document.scripts.length);
+    if (
+      typeof label !== "string" ||
+      !label.includes("<script>alert(1)</script>") ||
+      scripts !== scriptBaseline ||
+      (await injected())
+    ) {
+      escapeOk = false;
+    }
+  };
+
+  await callBench(page, "create");
+  await callBench(page, "swap");
+  if (!((await count()) === 1000 && (await idAt(1)) === "998" && (await idAt(998)) === "1")) rowsOk = false;
+  await checkEscape();
+
+  await callBench(page, "clear");
+  await callBench(page, "create");
+  await callBench(page, "remove");
+  const ids = await page.evaluate(() =>
+    [...document.querySelectorAll("#bench-table tbody tr")].map((tr) => tr.children[0]?.textContent),
+  );
+  if (!(ids.length === 999 && ids[1] === "2" && !ids.includes("1"))) rowsOk = false;
+  await checkEscape();
+
+  await callBench(page, "clear");
+  await callBench(page, "create");
+  await callBench(page, "select");
+  const selected = await page.evaluate(() =>
+    [...document.querySelectorAll("#bench-table tbody tr.danger")].map((tr) => tr.children[0]?.textContent),
+  );
+  if (!(selected.length === 1 && selected[0] === "1")) rowsOk = false;
+  await checkEscape();
+  await callBench(page, "create");
+  const dangerAfterCreate = await page.evaluate(() => document.querySelectorAll("#bench-table tbody tr.danger").length);
+  if (dangerAfterCreate !== 0) rowsOk = false;
+
+  await callBench(page, "clear");
+  if ((await count()) !== 0) rowsOk = false;
+  return { rowsOk, escapeOk };
+}
+
 // meta.json を読む。不在・パース不能・version 欠落は fail-closed でエラーにする
 // （どのバージョンを測ったのか結果 JSON から復元できなくなるため）。
 // 割り当てカウンタ入りビルド（alloc_counter）は時間計測へ混ぜないため拒否する。

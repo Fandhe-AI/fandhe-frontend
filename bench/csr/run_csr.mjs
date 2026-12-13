@@ -3,6 +3,8 @@
 //
 // bench/csr/dist/<name>/ を 127.0.0.1 の使い捨て HTTP サーバーで配信し、playwright-core が
 // 起動するシステム chromium 上で create/update/clear の実行時間を計測する。
+// --extra-ops を指定すると swap/remove/select も計測する（対応していないアプリへの指定は fail-closed）。
+// それらを持つアプリには、指定の有無によらず計測前に追加の正当性検証（validateExtraOps）を走らせる。
 //
 // 計測境界（bench/PROTOCOL.md §2.2 参照）: 「__bench[op]() の完了（各アプリが flushSync/nextTick
 // 等で DOM 反映まで保証する）+ offsetHeight 読み出しによる強制 layout flush」まで（__benchMeasure 参照）。
@@ -22,7 +24,7 @@
 import { chromium } from "playwright-core";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ALL_FRAMEWORKS, PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
+import { ALL_FRAMEWORKS, EXPLICIT_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
 import {
   assertNoAllocCounter,
   callBench,
@@ -33,6 +35,7 @@ import {
   startStaticServer,
   statsFromDurations,
   validate,
+  validateExtraOps,
   warmup,
 } from "./lib/harness.mjs";
 
@@ -92,7 +95,10 @@ async function timedRuns(page, op, reps, before) {
 
 // --- フレームワーク 1 件分の実行 --------------------------------------------
 
-async function runFramework(browser, name, chromiumNote) {
+// 追加操作（swap / remove / select。#4367 のスパイクだけが持つ）。3 つ揃ったときだけ検証・計測する。
+const EXTRA_OPS = ["swap", "remove", "select"];
+
+async function runFramework(browser, name, chromiumNote, extraOps) {
   const distDir = frameworkDistDir(name);
   if (!existsSync(join(distDir, "index.html"))) {
     console.error(`[run] ${name}: skip (not built)`);
@@ -126,7 +132,25 @@ async function runFramework(browser, name, chromiumNote) {
     );
     await installMeasureHelper(page);
 
-    const { rowsOk, escapeOk } = await validate(page);
+    const present = await page.evaluate(
+      (ops) => ops.filter((o) => typeof window.__bench[o] === "function"),
+      EXTRA_OPS,
+    );
+    if (present.length !== 0 && present.length !== EXTRA_OPS.length) {
+      throw new Error(`window.__bench must define all of ${EXTRA_OPS.join("/")} or none (found: ${present.join(", ")})`);
+    }
+    const hasExtra = present.length === EXTRA_OPS.length;
+    if (extraOps && !hasExtra) {
+      throw new Error(`--extra-ops requires window.__bench.{${EXTRA_OPS.join(",")}} (${name} does not define them)`);
+    }
+
+    const base = await validate(page);
+    let { rowsOk, escapeOk } = base;
+    if (hasExtra) {
+      const extra = await validateExtraOps(page);
+      rowsOk = rowsOk && extra.rowsOk;
+      escapeOk = escapeOk && extra.escapeOk;
+    }
 
     await warmup(page, 5);
 
@@ -142,6 +166,16 @@ async function runFramework(browser, name, chromiumNote) {
     // 全フレームワークに一律で効く。
     const updateDurations = await timedRuns(page, "update", REPS, "create");
     const clearDurations = await timedRuns(page, "clear", REPS, "create");
+    // --extra-ops 指定時のみ。各操作は 1,000 行の create 直後から測る。
+    const extraStats = {};
+    if (extraOps) {
+      for (const op of EXTRA_OPS) {
+        const d = await timedRuns(page, op, REPS, "create");
+        extraStats[`${op}_ms`] = statsFromDurations(d.total);
+        extraStats[`${op}_op_ms`] = statsFromDurations(d.op);
+        extraStats[`${op}_layout_ms`] = statsFromDurations(d.layout);
+      }
+    }
 
     // 既存キー（create_ms/update_ms/clear_ms）は total 系列＝従来境界と
     // 同一定義のまま名前・形とも不変で、比較 KPI として維持する
@@ -161,6 +195,7 @@ async function runFramework(browser, name, chromiumNote) {
       update_layout_ms: statsFromDurations(updateDurations.layout),
       clear_op_ms: statsFromDurations(clearDurations.op),
       clear_layout_ms: statsFromDurations(clearDurations.layout),
+      ...extraStats,
       rows_ok: rowsOk,
       escape_ok: escapeOk,
       notes: chromiumNote,
@@ -176,9 +211,13 @@ async function main() {
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。配信 root のパス構築・
   // ブラウザ起動より前に不正値を拒否することがパストラバーサル遮断の
   // 主防御になる。
-  // payload 専用の leptos・fandhe-thin は --framework での明示指定（同一 UI の検証用）に限り受理し、
+  // payload 専用の leptos・fandhe-thin と、スパイクの owned-dom は --framework での明示指定（同一 UI の検証用）に限り受理し、
   // 既定実行の対象・欠落判定（ALL_FRAMEWORKS）には含めない。
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), PAYLOAD_FRAMEWORKS);
+  // `--extra-ops`: swap / remove / select も計測する（これらを持つスパイク構成のみ。持たない対象は fail-closed）。
+  // extraFlags は frameworks.mjs の parseFrameworkCliArgs が既に受理し、指定分を parsed.flags で返す。
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), EXPLICIT_FRAMEWORKS, {
+    extraFlags: ["--extra-ops"],
+  });
   if (parsed.error) {
     console.error(`[run] ${parsed.error}`);
     process.exitCode = 1;
@@ -213,7 +252,7 @@ async function main() {
     for (const name of targets) {
       let result;
       try {
-        result = await runFramework(browser, name, chromiumNote);
+        result = await runFramework(browser, name, chromiumNote, parsed.flags.has("--extra-ops"));
       } catch (err) {
         // 1 フレームワークの実行時エラー（壊れた dist・meta.json 契約違反・
         // ページ内例外等）で残りの計測結果まで失わないよう、該当
