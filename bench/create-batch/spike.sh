@@ -41,6 +41,8 @@ case "${cmd}" in
     mkdir -p "${tmp}/work"
     git -C "${repo}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
     ln -s "${repo}/bench/csr/node_modules" "${tmp}/work/bench/csr/node_modules"
+    # 展開先を独立した repo にする。親の作業ツリー配下だと git apply が対象外パスを黙って飛ばすため。
+    git -C "${tmp}/work" init -q
     tmp="${tmp}/work"
     mkdir -p "${store}"
     for variant in base batch; do
