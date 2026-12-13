@@ -2052,15 +2052,64 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - PATH へ wasm-bindgen-cli 0.2.127 と wasm-opt 116 を置き、`bash bench/glue-loader/spike.sh build` → `spike.sh use <A|B|C|C0|D>` → `node bench/payload/measure.mjs --framework fandhe`。初期化時間は `node bench/glue-loader/init_time.mjs --runs 7 --out <jsonl>`（`BENCH_CHROMIUM` で chrome を指定）。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
 - 生データ: `docs/reports/assets/glue-loader-spike-4323/`（`README.txt` に各ファイルの説明）
 
-## 24. wasm の取得を JS 評価と並行にする preload（#4322）
+## 24. wasm-bindgen 0.2.130（externref 固定スロット）の損益（#4324）
 
-### 24.1 変更
+- 結論: 見送り。pin は変えない。fandhe の payload が増え、境界呼び出しの減少は確認できない。時間は差が出ず、`crates/*` は変えていない
+
+### 24.1 比較条件
+
+- before は bench の lock 0.2.127（製品の root lock は 0.2.128）、after は 0.2.130（js-sys / web-sys 0.3.107、wasm-bindgen-futures 0.4.80）。差は 3 リリースにまたがる
+- 上流 0.2.130 は、reference types 有効時に `static_string` と予約値（`undefined` / `null` / `true` / `false`）を `externref` テーブルの固定スロットへ置く。before の glue も `__wbindgen_externrefs` を使っており、経路自体は既に externref である。after は固定スロットの初期化が足される
+- wasm-bindgen-cli は 0.2.127 と 0.2.130 を一時 root へ導入し、wasm-opt は 116（pin）を使った。`syn` は lock 上 2.0.119 から 3.0.10 へ動き、`once_cell` は外れる
+- 採用基準: payload が悪化せず、時間に範囲を超える悪化が無いこと。payload が増えるなら、境界呼び出しの減少で相殺できること
+
+### 24.2 payload（gzip、B）
+
+| 構成 | before | after | 差 |
+|------|--------|-------|----|
+| fandhe（glue 2,966 → 3,011 / wasm 43,357 → 43,682） | 46,527 | 46,897 | +370（+0.8%） |
+| fandhe-thin | 16,934 | 16,898 | -36 |
+| leptos（参考。bench lock は同時に 0.2.130 へ上げた） | 41,677 | 41,745 | +68 |
+
+- Brotli 合計は fandhe 38,171 → 38,441（+270）、fandhe-thin 14,321 → 14,306（-15）
+- `bundle_size`（wasm-full、REQ-11、上限 200,000 B）は 130,521 → 131,417 B（+896、+0.7%）。上限内。この行だけ root workspace のテストなので、before は root lock の 0.2.128、after は root を一時的に 0.2.130 へ上げた値で、上の表（bench lock 0.2.127 起点）とは起点の版が異なる
+
+### 24.3 境界呼び出し（`BENCH_ALLOC_COUNTER=1`、fandhe）
+
+- create 4,031 / update 2,313 / clear 15 の DOM 呼び出しと、割り当て回数・バイト数は before / after で完全に一致した。計数対象は DOM API であり、定数文字列と予約値の受け渡しが減っても、この指標には現れない
+
+### 24.4 時間（参考値）
+
+- fandhe を before / after 交互に 7 ラン（`run_csr.mjs`、各 25 iters）。p50 の中央値と範囲（ms）は次のとおりで、両版の範囲は重なる
+
+| 操作 | before | after |
+|------|--------|-------|
+| create | 7.20（7.00〜7.40） | 7.20（7.10〜7.40） |
+| update | 2.30（2.20〜2.60） | 2.40（2.20〜2.70） |
+| clear | 0.70（0.70〜0.70） | 0.70（0.60〜0.80） |
+
+- 計測機は Mac16,6 で PROTOCOL §7 の Mac mini ではなく、loadavg は 11〜18 だった（静かさ条件 < 3 を満たさない）。時間は未検証で、差が無いという読みも参考にとどまる
+
+### 24.5 判定
+
+- fandhe の payload が +0.8% 増え、境界呼び出しの減少も時間の改善も確認できない。効果を示せないため、版の一括更新は見送る。fandhe-thin の -36 B は決定的な実差で、無視できる大きさ
+- 再評価: 上流が固定スロットの対象を広げる、または Mac mini の静かな環境で時間の改善が立証できたとき
+
+### 24.6 再現・生データ
+
+- 基準の BASE は `1cd9df3c`（main）。計測用の変更はコミットへ含めず、一時的な作業コピーだけで行った
+- 再現: BASE の bench lock（0.2.127）で `bench/csr/fandhe` / `bench/csr/fandhe-thin` をビルドして `node bench/payload/measure.mjs` で before を取る。次に bench の lock を `cargo update -p wasm-bindgen --precise 0.2.130`（js-sys / web-sys / wasm-bindgen-futures も連動）で上げ、wasm-bindgen-cli 0.2.130 でビルドし直して after を取る
+- 生データ（`docs/reports/assets/` 配下）は置いていない。数値は本節の表が唯一の記録
+
+## 25. wasm の取得を JS 評価と並行にする preload（#4322）
+
+### 25.1 変更
 
 - `templates/embed/embed.html`・`templates/app/static/embed.html`（と cli 同梱コピー）・`bench/csr/fandhe/index.html` の `<head>` に、glue の `modulepreload` と wasm の `preload`（`as="fetch"` / `type="application/wasm"` / `crossorigin`）を追加した。`crossorigin` は glue の既定 `init()` が `fetch`（cors）で取得するのに合わせるための必須属性で、外すと要求が一致せず二重取得になる。
 - dist-server は HTML 本文を変えず、hydrate script を参照する 200 の HTML ページに `Link` 応答ヘッダを付ける。URL は論理パス（`/static/wasm/...`）のまま出す。ハッシュ付き URL に書き換わると glue 内の `_bg.wasm` の解決と一致せず二重取得になるため。wasm を出荷しないビルドでは出さない。`page_shell`（SSR と SSG 共通）は変えない。
 - 計測は `bench/csr/run_load.mjs`（PROTOCOL §2.4）。
 
-### 24.2 結果
+### 25.2 結果
 
 Google Chrome 158.0.8127.108（headless、`BENCH_CHROMIUM` で指定）で `bench/csr/run_load.mjs --framework fandhe --reps 10` を、`index.html` の preload あり・なしで交互に 3 ラン実行した（ビルドは `BENCH_SKIP_WASM_OPT=1`。取得順序の検証が目的で wasm-opt の有無に依存しないため。wasm-bindgen-cli は Cargo.lock の 0.2.127）。各値は 10 反復の p50 を 3 ランぶん並べたもの（ms）。
 
@@ -2085,9 +2134,8 @@ BENCH_CHROMIUM=<chrome のパス> node bench/csr/run_load.mjs --framework fandhe
 
 preload なしは `bench/csr/dist/fandhe/index.html` から 2 つの `<link>` を除いて同じコマンドを実行する。
 
-### 24.3 対象外
+### 25.3 対象外
 
 - `examples/interactive-view-transitions/static/embed.html`、`bench/csr/fandhe-thin/index.html`、`bench/jfb/fandhe` の HTML。
 - 103 Early Hints。
 - `run_load.mjs` の `make bench-cross` への組み込み。
-
