@@ -126,6 +126,48 @@ pub fn spawn_with_bind_addr_and_env(
     (guard, addr)
 }
 
+/// `127.0.0.1:0` で起動し、`listening on` 行まで読んだ時点のポートと stderr の読み取り側を返す。
+///
+/// 返した reader を drop するとパイプの読み取り側が閉じる（`tests/stderr_closed.rs` 用）。
+/// 5 秒以内に当該行が出なければ panic する。
+#[allow(dead_code)]
+pub fn spawn_and_take_stderr(
+    binary: &Path,
+) -> (ChildGuard, u16, BufReader<std::process::ChildStderr>) {
+    let mut command = Command::new(binary);
+    command
+        .env("FANDHE_FRONTEND_BIND_ADDR", "127.0.0.1:0")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = spawn_with_etxtbsy_retry(&mut command);
+    let stderr = child.stderr.take().expect("stderr must be piped");
+    let guard = ChildGuard(child);
+
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stderr);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {
+                    if let Some(addr) = parse_listening_addr(line.trim_end()) {
+                        let port = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok());
+                        let _ = tx.send((port, reader));
+                        return;
+                    }
+                }
+            }
+        }
+    });
+    let (port, reader) = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("dist-server did not print a \"listening on\" line within timeout");
+    let port = port.expect("listening address must end with a valid port");
+    (guard, port, reader)
+}
+
 /// `Command::spawn` を、`ETXTBSY`（"Text file busy"）に限り短い待機を挟んで
 /// リトライする。
 ///
@@ -172,9 +214,9 @@ fn spawn_with_etxtbsy_retry(command: &mut Command) -> Child {
 ///
 /// 読み取りスレッドは `tx.send` が失敗しても（受信側が return 済みでも）**`break` せず
 /// 読み取りを続ける**。ここで `break` して `reader`（`ChildStderr` の所有者）を drop すると、
-/// パイプの読み取り側 fd が閉じ、子プロセスが次の行を stderr へ書いた瞬間に `EPIPE` が起き、
-/// `eprintln!` の `unwrap` で子が panic（exit code 101）する。スレッドは EOF（子の終了）か
-/// 実際の読み取りエラーでのみ終了する（チャネルに溜まるのは子の生存期間中の行数だけで問題にならない）。
+/// パイプの読み取り側 fd が閉じ、子プロセスの次の stderr 書き込みが `EPIPE` で失敗する。製品側は
+/// この失敗を無視する（`stderr_closed.rs` が検証）が、他のテストは子の stderr を最後まで読む前提を
+/// 保つ。スレッドは EOF（子の終了）か実際の読み取りエラーでのみ終了する。
 fn read_listening_addr(reader: BufReader<std::process::ChildStderr>) -> String {
     let (tx, rx) = mpsc::channel::<String>();
 
