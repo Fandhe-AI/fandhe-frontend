@@ -1,0 +1,3 @@
+86ae6254 {"f":["bootstrap.js:204","fandhe_bench.js:3446","fandhe_bench_bg.wasm:45215"],"total_gzip":48865}
+17a4c798 {"f":["bootstrap.js:204","fandhe_bench.js:3446","fandhe_bench_bg.wasm:45529"],"total_gzip":49179}
+dd979a4b {"f":["bootstrap.js:204","fandhe_bench.js:3168","fandhe_bench_bg.wasm:45441"],"total_gzip":48813}
