@@ -7,4 +7,4 @@
 - wasm-sha256.txt: 構成ごとの wasm-bindgen 直後の wasm の sha256（全構成で一致）と、共用した wasm-opt 済み wasm の sha256
 - c-glue.diff: 構成 C が glue へ加える後加工
 - env.txt / env-chromium.jsonl: 計測環境
-再現: bash bench/glue-loader/spike.sh build（PATH に wasm-bindgen-cli 0.2.127・wasm-opt 116）→ node bench/glue-loader/init_time.mjs --out <path>。
+再現: bash bench/glue-loader/spike.sh build（PATH に wasm-bindgen-cli 0.2.127・wasm-opt 116）→ node bench/glue-loader/init_time.mjs --runs 7 --out <path>。

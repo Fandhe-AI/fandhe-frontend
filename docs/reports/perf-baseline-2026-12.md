@@ -1959,7 +1959,7 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - B は glue が 29 B 減る一方、bootstrap が 41 B 増え、合計では 12 B 増えた。flag で消える既定 URL の `if` は 1 つで、`__wbg_load` の ArrayBuffer 後戻りと `initSync` は残る
 - C0 の −197 B は bundle 化だけの効果（import・export の接続コードの除去）である
 - D − C0 は gzip −378 B、Brotli −305 B。これが ArrayBuffer 後戻りと `__wbg_init` の tree-shake の効果である
-- C − D は gzip −135 B。後加工で `initSync` の分も落とせるが、後加工が要る
+- C − D は gzip −136 B。後加工で `initSync` の分も落とせるが、後加工が要る
 
 ### 23.4 初期化までの時間
 
@@ -1973,7 +1973,7 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 | C0 | 12.2（11.8〜13.3） | 0.8 |
 | D | 11.9（11.4〜12.9） | 0.9 |
 
-範囲が重なり、構成間の差は 1 ms 前後で、悪化も改善も一貫していない。loadavg は 10〜15 で、PROTOCOL の閾値（3）を大きく超えた。絶対値は参考である。各構成で `create()` を 1 回呼び、1,000 行になることを確かめた。
+範囲は重なるが、bundle した構成（C・C0・D）は A より 0.5〜1 ms 程度低い傾向にある（D は 7 ラン中 7 ランで A より速い）。D と C0 の差、つまりローダー変更そのものの効果は一貫しない。悪化が一貫していないため §23.1 の不採用条件の判定は変わらない。loadavg は 10〜15 で、PROTOCOL の閾値（3）を大きく超えた。絶対値は参考である。各構成で `create()` を 1 回呼び、1,000 行になることを確かめた。
 
 ### 23.5 判定
 
@@ -1993,5 +1993,5 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 ### 23.7 再現手順・生データ
 
-- PATH へ wasm-bindgen-cli 0.2.127 と wasm-opt 116 を置き、`bash bench/glue-loader/spike.sh build` → `spike.sh use <A|B|C|C0|D>` → `node bench/payload/measure.mjs --framework fandhe`。初期化時間は `node bench/glue-loader/init_time.mjs --out <jsonl>`（`BENCH_CHROMIUM` で chrome を指定）。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
+- PATH へ wasm-bindgen-cli 0.2.127 と wasm-opt 116 を置き、`bash bench/glue-loader/spike.sh build` → `spike.sh use <A|B|C|C0|D>` → `node bench/payload/measure.mjs --framework fandhe`。初期化時間は `node bench/glue-loader/init_time.mjs --runs 7 --out <jsonl>`（`BENCH_CHROMIUM` で chrome を指定）。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
 - 生データ: `docs/reports/assets/glue-loader-spike-4323/`（`README.txt` に各ファイルの説明）

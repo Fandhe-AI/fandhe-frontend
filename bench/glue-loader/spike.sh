@@ -67,7 +67,6 @@ case "${cmd}" in
       work="${tmp}/work-${id}"
       mkdir -p "${work}"
       cp "${raw}/fandhe_bench.js" "${work}/fandhe_bench.js"
-      head_name="${id}"
       case "${id}" in
         A) cp "${a_dir}/bootstrap.js" "${out}/bootstrap.js"; cp "${a_dir}/fandhe_bench.js" "${out}/fandhe_bench.js"; continue ;;
         B) head_file="${script_dir}/head-b.js" ;;
