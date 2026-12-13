@@ -21,7 +21,7 @@ const DIST = join(ROOT, "..", "csr", "dist");
 
 // join(DIST, name) の第 2 層防御（許可リスト照合が主、これは多層防御）:
 // resolve 結果が DIST 配下でなければ即エラーにする。name は
-// parseFrameworkCliArgs で PAYLOAD_FRAMEWORKS と完全一致済みのため通常は
+// parseFrameworkCliArgs で EXPLICIT_FRAMEWORKS と完全一致済みのため通常は
 // 到達しないが、将来の呼び出し経路追加でパストラバーサルが再発しない
 // よう構築点でも遮断する（.claude/rules/security.md A01）。
 function frameworkDistDir(name) {
@@ -102,7 +102,7 @@ function measureFramework(name, dir) {
 }
 
 function main() {
-  // 引数検証は共通パーサへ委譲する（値必須・PAYLOAD_FRAMEWORKS との完全一致・
+  // 引数検証は共通パーサへ委譲する（値必須・EXPLICIT_FRAMEWORKS との完全一致・
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。パス構築より前に不正値を
   // 拒否することがパストラバーサル遮断の主防御になる。
   const parsed = parseFrameworkCliArgs(process.argv.slice(2), EXPLICIT_FRAMEWORKS);

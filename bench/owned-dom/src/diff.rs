@@ -2,17 +2,22 @@
 //!
 //! 前提: 各キー列の中でキーは一意。DOM を読み戻さず、移動の anchor は次行のハンドルで決める。
 //! キー → 旧位置の引き当ては整列済み `Vec` + 二分探索で行い、`HashMap` を payload へ入れない。
+//! 添字アクセスはすべて区間境界（`start..old_end` 等）の内側に閉じており、キー一意の前提を
+//! 破る入力でも panic しない（重複キーは後続側が新規作成になるだけ）。
 
 /// ホストが保持する行の指し先。`Old(j)` は前回の j 番目、`New(i)` は今回の i 番目に作った行。
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
 pub enum Ref {
+    /// 前回の列の位置。
     Old(usize),
+    /// 今回の列の位置（今回作った行）。
     New(usize),
 }
 
 /// DOM 操作の抽象。`create` は未接続の行を作るだけで、接続は `insert_before` が担う。
 pub trait Host {
+    /// DOM 操作の失敗。`reconcile` はそのまま呼び出し元へ返す。
     type Error;
     /// 全行を一括で取り除く。
     fn remove_all(&mut self) -> Result<(), Self::Error>;
@@ -43,15 +48,14 @@ pub fn reconcile<H: Host>(
         return Ok(vec![None; new.len()]);
     }
 
-    let mut start = 0;
-    while start < old.len() && start < new.len() && old[start] == new[start] {
-        start += 1;
-    }
-    let (mut old_end, mut new_end) = (old.len(), new.len());
-    while old_end > start && new_end > start && old[old_end - 1] == new[new_end - 1] {
-        old_end -= 1;
-        new_end -= 1;
-    }
+    let start = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let suffix = old[start..]
+        .iter()
+        .rev()
+        .zip(new[start..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (old_end, new_end) = (old.len() - suffix, new.len() - suffix);
 
     let mut mapping: Vec<Option<usize>> = vec![None; new.len()];
     for (i, slot) in mapping.iter_mut().enumerate().take(start) {
@@ -320,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn random_permutations_move_len_minus_lis() {
+    fn random_permutations_move_at_most_len_minus_lis_plus_one() {
         let mut state = 0x2545_f491_4f6c_dd1du64;
         let mut next = move || {
             state ^= state << 13;
@@ -349,7 +353,8 @@ mod tests {
                 .filter(|k| **k < 1000)
                 .map(|k| *k as usize)
                 .collect();
-            let general = m.moves <= existing.len() - lis_len(&existing).min(existing.len()) + 1;
+            // +1 は隣接 2 行の swap 高速経路が 2 回動かす分（LIS 経路なら 1 回）。
+            let general = m.moves <= existing.len() - lis_len(&existing) + 1;
             assert!(general, "case {case}: moves {} for {:?}", m.moves, new);
         }
     }

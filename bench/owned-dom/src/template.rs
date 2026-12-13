@@ -11,7 +11,9 @@ pub const ROW_TEMPLATE: &str = "<tr><td> </td><td> </td></tr>";
 
 /// ルート（`tr`）からの子インデックス列。空は `tr` 自身（class 属性の束縛点）。
 pub const PATH_CLASS: &[usize] = &[];
+/// 1 列目 `td` の id テキストノード。
 pub const PATH_ID_TEXT: &[usize] = &[0, 0];
+/// 2 列目 `td` の label テキストノード。
 pub const PATH_LABEL_TEXT: &[usize] = &[1, 0];
 
 /// 複製元。パースは `new` の 1 回だけ。
@@ -23,7 +25,9 @@ pub struct RowTemplate {
 pub struct Bindings {
     /// class 属性の束縛先（`tr`）。
     pub tr: Element,
+    /// id 表示のテキストノード（`nodeValue` で書く）。
     pub id_text: Node,
+    /// label 表示のテキストノード（`nodeValue` で書く）。
     pub label_text: Node,
 }
 
@@ -48,6 +52,7 @@ fn resolve(root: &Node, path: &[usize]) -> Result<Node, JsValue> {
 }
 
 impl RowTemplate {
+    /// `<template>` に `ROW_TEMPLATE` を 1 回だけパースして複製元を作る。
     pub fn new(document: &Document) -> Result<Self, JsValue> {
         let template = document
             .create_element("template")?

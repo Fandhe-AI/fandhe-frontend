@@ -3,6 +3,8 @@
 //
 // bench/csr/dist/<name>/ を 127.0.0.1 の使い捨て HTTP サーバーで配信し、playwright-core が
 // 起動するシステム chromium 上で create/update/clear の実行時間を計測する。
+// --extra-ops を指定すると swap/remove/select も計測する（対応していないアプリへの指定は fail-closed）。
+// それらを持つアプリには、指定の有無によらず計測前に追加の正当性検証（validateExtraOps）を走らせる。
 //
 // 計測境界（bench/PROTOCOL.md §2.2 参照）: 「__bench[op]() の完了（各アプリが flushSync/nextTick
 // 等で DOM 反映まで保証する）+ offsetHeight 読み出しによる強制 layout flush」まで（__benchMeasure 参照）。
