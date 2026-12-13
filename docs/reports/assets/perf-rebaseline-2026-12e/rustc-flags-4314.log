@@ -1,3 +1,3 @@
-# cargo build -v の rustc 行（クレートごとに 1 行、ビルド順）に現れた opt-level を左から並べたもの。最後の 1 語が glue 本体。target rustflags は profile 由来より後ろに付く
+# cargo build -v の各クレートの rustc 行に現れる opt-level を左から並べたもの（全クレートで同じ並び）。最後の 1 語が target rustflags 由来で、profile 由来より後ろに付く
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=s": s s s s
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=z": s s s z
