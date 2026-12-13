@@ -679,8 +679,8 @@ pub(crate) trait ChildNodeDom: KeyedListDom {
     /// `child_kind` が `Element` の場合のみ `Some` を返し、
     /// [`KeyedListDom::Handle`]（`sync_attrs`/`replace_item_children`/
     /// `tag_name`/[`Self::child_handles`] 自身への再入力）として使える
-    /// ハンドルへ変換する。web-sys 実装は型を再検査しないため、同じハンドルへ
-    /// `child_kind` を呼んだ直後にだけ使う（`set_text_data`/`text_data` も同様）。
+    /// ハンドルへ変換する。web-sys 実装は `nodeType` で型を再検査し、不一致なら
+    /// `None` を返す（`set_text_data` は `false`、`text_data` は空文字列）。
     fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle>;
 
     /// `child_kind` が `Text` の場合の `CharacterData.data` への代入
