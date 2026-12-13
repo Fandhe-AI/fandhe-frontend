@@ -347,8 +347,8 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   プリミティブ。Runtime 自体は JS から更新を駆動する公開 API を持たない
   ため直接呼ぶ。詳細は `csr/fandhe/src/lib.rs` のモジュールコメント）を使う
 - wasm 3 構成（fandhe・fandhe-thin・leptos）は custom section（name / producers）の扱いを
-  そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の gzip は
-  zlib level 9 のみで、Brotli 列は無い
+  そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の主指標は gzip で、
+  Brotli は併記する（§2.3）
 - 数値はハードウェア・OS・ブラウザバージョンに依存する。**異なる計測日の
   結果を比較する場合は同一環境・同一コミットで全フレームワークを
   再計測する**（一部だけの再計測値を旧結果の表へ混ぜない）。環境の記録項目
