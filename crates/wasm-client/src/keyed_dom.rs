@@ -161,17 +161,6 @@ pub fn find_list_element(
         .map_err(|_| wasm_bindgen::JsValue::from_str("query_selector failed for keyed list"))
 }
 
-/// keyed list 親要素（`Node::Element`）の直下の子から `(key, Node)` の
-/// **所有**列を取り出す（`data-key` 属性を持たない子・非 Element 子は
-/// fail-closed で skip する）。
-///
-/// `fandhe_frontend_core::Node` は `Clone` を実装するため、ここでクローン
-/// する（[`apply_keyed_list_with_previous`] が所有権を要求する）。
-/// [`fandhe_frontend_core::keyed::diff_keyed_items`] の呼び出しには所有
-/// `Node` の `&[(String, Node)]` が必要（内容比較付き diff・「達成 Node」
-/// 合成の双方が要求する）。構造変化のみを扱う [`apply_keyed_list`] にとっても
-/// コストは無視できる程度（アイテム部分木クローン、O(n) の追加作業で
-/// 計算量クラスは変わらない）。
 /// [`WebSysKeyedDom::replace_item_children`] のロールバック手順自体
 /// （`insert_before`/`remove_child`/`append_child` の逆操作）が失敗した
 /// 場合に出す固定英語文言の警告（設計書 §6 不変条件 6「残る有限の
@@ -785,9 +774,9 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    成果物として使う（clone 1 回を節約）。
     /// 2. 束縛点（`template.text_paths()`）のハンドルをプロトタイプ上で
     ///    1 回だけ解決する（`resolve_child_path` + `dyn_into::<CharacterData>`）。
-    /// 3. `items[1..]` は行ごとに、プロトタイプの束縛点へ
-    ///    `fandhe_frontend_core::keyed::template::text_values` の値を
-    ///    `set_data`、ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
+    /// 3. `items[1..]` は行ごとに、各 `item` の束縛点の値を `write_row`
+    ///    （`text_value_at`）でプロトタイプの束縛点へ直接 `set_data`、
+    ///    ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
     ///    `set_attribute` で書いてから `Node::clone_node_with_deep(true)` で
     ///    複製する。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
     ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
