@@ -813,8 +813,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             Vec::with_capacity(template.text_paths().len());
         for path in template.text_paths() {
             let target = resolve_child_path(&proto, path)?;
-            // `text_paths` は `Node::Text` の位置のみを指し、構築結果は Text ノード
-            // （core `keyed::template` の契約）。型判定は不要。
+            // `instanceof` を使わず `nodeType` で検査し、不一致は `None`（再同期）。
+            if !is_character_data(&target) {
+                return None;
+            }
             handles.push(target.unchecked_into::<web_sys::CharacterData>());
         }
 
@@ -1206,30 +1208,44 @@ impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
         }
     }
 
-    /// 呼び出し側が `child_kind` で `Element` と判定した直後のハンドルだけを渡す
-    /// 前提（型判定は `nodeType` に任せ、ここでは再判定しない）。
+    /// `nodeType` が Element のときだけ `Element` として返す（`instanceof` を使わず
+    /// glue の import を増やさない）。それ以外は `None`。
     fn as_element(&mut self, node: &web_sys::Node) -> Option<Element> {
-        Some(node.clone().unchecked_into::<Element>())
+        (node.node_type() == web_sys::Node::ELEMENT_NODE)
+            .then(|| node.clone().unchecked_into::<Element>())
     }
 
     /// `CharacterData.data` への文字列代入（`set_data`、REQ-1 既定
     /// エスケープの不変条件参照: HTML パースを一切経由しない代入であり
-    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。DOM 標準
-    /// 上この代入自体は失敗しないが、`node` が `CharacterData` へ変換
-    /// できるかは検査しない。`child_kind` が `Text` と判定した直後のハンドルだけが
-    /// 渡る前提。前提違反でも代入は HTML として解釈されない（Element なら
-    /// `data` が expando になるだけ、Comment 等の CharacterData なら `data` が
-    /// 上書きされる）。常に `true`。
+    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。`nodeType` が
+    /// `CharacterData` 系でなければ書き込まず `false`（呼び出し側は再同期へ倒す）。
     fn set_text_data(&mut self, node: &web_sys::Node, value: &str) -> bool {
+        if !is_character_data(node) {
+            return false;
+        }
         node.unchecked_ref::<web_sys::CharacterData>()
             .set_data(value);
         true
     }
 
-    /// 前提は [`Self::set_text_data`] と同じ（`child_kind` が `Text` の直後のみ）。
+    /// `CharacterData` 系でなければ空文字列（[`Self::set_text_data`] と同じ判定）。
     fn text_data(&mut self, node: &web_sys::Node) -> String {
+        if !is_character_data(node) {
+            return String::new();
+        }
         node.unchecked_ref::<web_sys::CharacterData>().data()
     }
+}
+
+/// `nodeType` による `CharacterData` 判定（`instanceof` を使わない）。
+fn is_character_data(node: &web_sys::Node) -> bool {
+    matches!(
+        node.node_type(),
+        web_sys::Node::TEXT_NODE
+            | web_sys::Node::CDATA_SECTION_NODE
+            | web_sys::Node::PROCESSING_INSTRUCTION_NODE
+            | web_sys::Node::COMMENT_NODE
+    )
 }
 
 impl WebSysKeyedDom<'_> {
@@ -4520,6 +4536,39 @@ mod tests {
         assert_eq!(dom.child_kind(&element), ChildNodeKind::Element);
         assert_eq!(dom.child_kind(&comment), ChildNodeKind::Other);
         assert_eq!(dom.child_kind(&pi), ChildNodeKind::Other);
+    }
+
+    /// 型違いのノードでは `as_element` が `None`、`set_text_data` が `false`、
+    /// `text_data` が空文字列になる（fail-closed）。
+    #[wasm_bindgen_test]
+    fn type_checks_fail_closed_on_mismatched_node_types() {
+        use crate::keyed_apply::ChildNodeDom;
+        let document = doc();
+        let list_element = make_list_element(&document, &[]);
+        let mut dom = WebSysKeyedDom {
+            document: &document,
+            list_element: &list_element,
+            new_items: &[],
+            namespace: None,
+            children: None,
+            children_unverified: false,
+        };
+        let text_node: web_sys::Node = document.create_text_node("t").into();
+        let comment: web_sys::Node = document.create_comment("c").into();
+        let element: web_sys::Node = document.create_element("b").unwrap().into();
+
+        assert!(dom.as_element(&element).is_some());
+        assert!(dom.as_element(&text_node).is_none());
+        assert!(dom.as_element(&comment).is_none());
+
+        assert!(!dom.set_text_data(&element, "x"));
+        assert_eq!(dom.text_data(&element), "");
+        assert_eq!(element.text_content().as_deref(), Some(""));
+
+        assert!(dom.set_text_data(&text_node, "new"));
+        assert_eq!(dom.text_data(&text_node), "new");
+        assert!(dom.set_text_data(&comment, "cc"));
+        assert_eq!(dom.text_data(&comment), "cc");
     }
 
     /// アイテム内の Text 子が外部コードで Comment / Element に差し替えられても、
