@@ -1217,8 +1217,9 @@ impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
     /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。DOM 標準
     /// 上この代入自体は失敗しないが、`node` が `CharacterData` へ変換
     /// できるかは検査しない。`child_kind` が `Text` と判定した直後のハンドルだけが
-    /// 渡る前提で、前提違反でも `data` への代入が expando になるだけで HTML は
-    /// 解釈されない。常に `true`。
+    /// 渡る前提。前提違反でも代入は HTML として解釈されない（Element なら
+    /// `data` が expando になるだけ、Comment 等の CharacterData なら `data` が
+    /// 上書きされる）。常に `true`。
     fn set_text_data(&mut self, node: &web_sys::Node, value: &str) -> bool {
         node.unchecked_ref::<web_sys::CharacterData>()
             .set_data(value);
@@ -4493,6 +4494,7 @@ mod tests {
         );
         assert!(is_empty_state(&state));
     }
+
     /// `child_kind` は Text/Element 以外（Comment・ProcessingInstruction）を `Other` に分類する。
     #[wasm_bindgen_test]
     fn child_kind_classifies_character_data_other_than_text_as_other() {
