@@ -1980,7 +1980,7 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 ## 24. wasm-bindgen 0.2.130（externref 固定スロット）の損益（#4324）
 
-- 結論: 見送り。pin は変えない。fandhe の payload が増え、相殺する境界呼び出しの減少が無い。時間は差が出ず、`crates/*` は変えていない
+- 結論: 見送り。pin は変えない。fandhe の payload が増え、境界呼び出しの減少は確認できない。時間は差が出ず、`crates/*` は変えていない
 
 ### 24.1 比較条件
 
