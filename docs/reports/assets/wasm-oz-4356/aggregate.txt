@@ -1,0 +1,15 @@
+version 0.11.3+spike-oz 0.11.3+spike-os
+create_ms     os  p50med=6.7 range=6.6-6.8 p95med=7.1 meanmed=6.732 d_p50=+0.0% d_mean=+0.0% runs=[6.7, 6.6, 6.6, 6.8, 6.7]
+create_ms     oz  p50med=6.6 range=6.6-6.7 p95med=7.6 meanmed=6.748 d_p50=-1.5% d_mean=+0.2% runs=[6.6, 6.6, 6.7, 6.6, 6.7]
+update_ms     os  p50med=2.1 range=2.1-2.2 p95med=2.4 meanmed=2.152 d_p50=+0.0% d_mean=+0.0% runs=[2.2, 2.2, 2.1, 2.1, 2.1]
+update_ms     oz  p50med=2.1 range=2-2.1 p95med=2.3 meanmed=2.108 d_p50=+0.0% d_mean=-2.0% runs=[2, 2.1, 2.1, 2.1, 2]
+clear_ms      os  p50med=0.7 range=0.7-0.8 p95med=0.8 meanmed=0.700 d_p50=+0.0% d_mean=+0.0% runs=[0.7, 0.7, 0.8, 0.7, 0.7]
+clear_ms      oz  p50med=0.7 range=0.7-0.7 p95med=0.8 meanmed=0.700 d_p50=+0.0% d_mean=+0.0% runs=[0.7, 0.7, 0.7, 0.7, 0.7]
+create_op_ms  os  p50med=1.4 range=1.3-1.4 p95med=1.6 meanmed=1.376 d_p50=+0.0% d_mean=+0.0% runs=[1.4, 1.4, 1.4, 1.3, 1.4]
+create_op_ms  oz  p50med=1.4 range=1.3-1.4 p95med=1.6 meanmed=1.380 d_p50=+0.0% d_mean=+0.3% runs=[1.4, 1.4, 1.3, 1.4, 1.4]
+update_op_ms  os  p50med=0.6 range=0.5-0.6 p95med=0.7 meanmed=0.572 d_p50=+0.0% d_mean=+0.0% runs=[0.6, 0.5, 0.6, 0.6, 0.6]
+update_op_ms  oz  p50med=0.5 range=0.5-0.6 p95med=0.7 meanmed=0.556 d_p50=-16.7% d_mean=-2.8% runs=[0.5, 0.6, 0.6, 0.5, 0.5]
+clear_op_ms   os  p50med=0.7 range=0.6-0.7 p95med=0.8 meanmed=0.696 d_p50=+0.0% d_mean=+0.0% runs=[0.7, 0.6, 0.7, 0.7, 0.7]
+clear_op_ms   oz  p50med=0.7 range=0.6-0.7 p95med=0.8 meanmed=0.680 d_p50=+0.0% d_mean=-2.3% runs=[0.7, 0.7, 0.7, 0.7, 0.6]
+os [('bootstrap.js', 204, 150), ('fandhe_bench.js', 2966, 2615), ('fandhe_bench_bg.wasm', 42899, 35042)] 46069 37807 108310
+oz [('bootstrap.js', 204, 150), ('fandhe_bench.js', 2966, 2615), ('fandhe_bench_bg.wasm', 42952, 35020)] 46122 37785 108060

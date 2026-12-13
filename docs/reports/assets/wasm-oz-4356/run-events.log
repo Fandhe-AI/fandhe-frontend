@@ -1,0 +1,36 @@
+2026-12-14 04:26:42 BUILD start
+2026-12-14 04:27:07 BUILD done
+6f54c8ae38377be63f0c5d23976c9c5f1e849a58c165e2ca6aabba64ce452c5c  os wasm
+202e5207539e20e84125324c50c54772a9f3bf9578ffc0e9bcfe300692c15bb1  os glue
+be57e3405bf1edbbfe6151fe0419ad71a1e9ffe49cb9f38890efe7a882c1cdbc  os bootstrap
+4b0f54ed7c28cc57094c2547460f6db68fc8a769f7b196c38ed2deb866d70a4a  oz wasm
+202e5207539e20e84125324c50c54772a9f3bf9578ffc0e9bcfe300692c15bb1  oz glue
+be57e3405bf1edbbfe6151fe0419ad71a1e9ffe49cb9f38890efe7a882c1cdbc  oz bootstrap
+2026-12-14 04:34:07 ROUND 1 start
+bench/csr/dist/fandhe -> os
+2026-12-14 04:35:09 run round=1 cfg=os ok attempt=1
+bench/csr/dist/fandhe -> oz
+2026-12-14 04:39:11 run round=1 cfg=oz ok attempt=1
+2026-12-14 04:43:11 ROUND 2 start
+bench/csr/dist/fandhe -> oz
+2026-12-14 04:44:13 run round=2 cfg=oz ok attempt=1
+bench/csr/dist/fandhe -> os
+2026-12-14 04:48:14 run round=2 cfg=os ok attempt=1
+2026-12-14 04:52:15 ROUND 3 start
+bench/csr/dist/fandhe -> os
+2026-12-14 04:53:16 run round=3 cfg=os ok attempt=1
+bench/csr/dist/fandhe -> oz
+2026-12-14 04:57:18 run round=3 cfg=oz ok attempt=1
+2026-12-14 05:01:18 ROUND 4 start
+bench/csr/dist/fandhe -> oz
+2026-12-14 05:02:20 run round=4 cfg=oz ok attempt=1
+bench/csr/dist/fandhe -> os
+2026-12-14 05:06:22 run round=4 cfg=os ok attempt=1
+2026-12-14 05:10:22 ROUND 5 start
+bench/csr/dist/fandhe -> os
+2026-12-14 05:11:24 run round=5 cfg=os ok attempt=1
+bench/csr/dist/fandhe -> oz
+2026-12-14 05:15:25 run round=5 cfg=oz ok attempt=1
+bench/csr/dist/fandhe -> os
+bench/csr/dist/fandhe -> oz
+2026-12-14 05:17:26 MEASURE_DONE
