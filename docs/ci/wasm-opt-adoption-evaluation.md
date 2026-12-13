@@ -1154,3 +1154,74 @@ wasm32-unknown-unknown は target の既定が `panic="abort"` で、ルート w
 sha256 とも一致した。このため `.cargo/config.toml` へは足していない。native への
 `panic = "abort"` は dist-server の可用性を損なうため入れない。詳細は
 `docs/reports/perf-baseline-2026-12.md` §3.11。
+
+## 再評価（イシュー #4314、2026-12）: 現行コードでの -Oz・opt-level z・--converge
+
+### 結論
+
+固定機（wasm-opt 116・静かな状態）で計測できなかったため、**製品・bench の既定は変えない**
+（暫定の不採用）。
+
+本節はイシュー #4314 の受け入れ条件 1（4 通りの payload と時間の表）を満たしていない。CSR の時間
+（create・update・clear）は 4 通りとも未計測で、per-package の `opt-level="z"`（イシューの組み合わせ 4）は payload も
+測っていない。この 2 点は #4314 を open のまま残して追跡する（本節を入れる PR は #4314 を close しない）。
+
+### 背景
+
+#1387 と #1408 は `opt-level="z"` と `wasm-opt -Oz` を同時に切り替えて測ったため、update_op の悪化
+（+12.3% / +10.0%）がどちらの段によるか分かっていない。その後 keyed 経路は大きく書き換わった
+（perf レポート §12〜§18）。
+
+### 計測条件と限界
+
+- 機種は開発機（固定機ではない）。wasm-opt は 129 で pin（116）と不一致、1 分 load average は約 7
+  （静かさの閾値 3 を超過）。wasm-bindgen CLI も Cargo.lock の版と異なるため、`build.sh` は通らず
+  wasm-bindgen 後処理なしの glue wasm（`bench/csr/fandhe`）を対象にした。
+- このため絶対値は参考にとどめ、変種間の比だけを見る。CSR の時間（create・update・clear）は未計測。
+  開発機で比だけの参考値を取ることも見送った。追記時点で 1 分 load average が 11 前後あり、#1408 が見た
+  update_op の差（約 10%）を揺れと区別できないためである。
+- 意味を変えるフラグは使っていない。使ったのは `-Os` / `-Oz` / `--converge` と `--strip-producers` のみ。
+- 生データ: `docs/reports/assets/perf-rebaseline-2026-12e/payload-4314.log`、`rustc-flags-4314.log`。
+  ユーザー名・接続名・ホームディレクトリの絶対パスを含まないことを grep で確認した。
+
+### 実現方法の注意（rustflags の優先順位）
+
+`.cargo/config.toml` の `[target.wasm32-unknown-unknown] rustflags` は profile の `opt-level` より後ろに付く
+（`cargo build -v` で確認）。bench の profile や per-package の `opt-level` を書き換えるだけでは何も変わらない。
+#1408 の手法（profile の書き換え）はそのまま流用できない。変種は
+`CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=z"` で作り、rustc 行の最後が `z` になること
+と sha256 が基準と異なることを確認した。per-package 変種（イシューの組み合わせ 4）は、ルート workspace では rustflags が全
+クレートを上書きするため製品へ採るには rustflags から profile 方式への組み替えが要る。fat LTO の下で
+効果が薄まることもあり、今回は測っていない。
+
+### payload（参考値、gzip -9、glue wasm のみ）
+
+| rustc | wasm-opt | raw (B) | gzip (B) | gzip 基準差 |
+|-------|----------|--------:|---------:|------------:|
+| s | `-Os`（基準） | 700,950 | 185,624 | - |
+| s | `-Oz` | 698,235 | 186,002 | +0.2% |
+| s | `-Os --converge` | 700,553 | 185,057 | -0.3% |
+| z | `-Os` | 682,542 | 183,314 | -1.2% |
+| z | `-Oz` | 680,120 | 183,663 | -1.1% |
+| z | `-Os --converge` | 682,423 | 183,243 | -1.3% |
+
+wasm-opt 前の生出力は s が 891,112 B、z が 897,932 B で、z のほうが大きい。減るのは wasm-opt 後だけである。
+
+### 判定
+
+- `-Oz` は gzip でも `-Os` より大きく（+0.2%）、採る理由がない。
+- `--converge` の効果は -0.3% で小さい。
+- `opt-level="z"` は gzip で約 1.2% 減る。ただし #1408 が悪化を観測した update_op が現行コードで
+  どうなるかが未測定で、採否の条件（6 系列のいずれも揺れの範囲を超えて悪化しない）を満たせるか不明。
+- したがって採否は保留し、既定は変えない。採用条件は計測前の規則として次に固定する。
+  create・update・clear の total と `*_op` の 6 系列で、(a) 変種の範囲が基準の範囲より全体で上、または
+  (b) 中央値の悪化が +5% 超かつ 0.1 ms 超のいずれかに当たる悪化がなく、payload が減ること。
+
+### 再評価トリガー
+
+- 固定機（wasm-opt 116・load average 3 未満）で N≥5 ラン、変種の順番を回転して再計測できるとき
+  （最優先。候補は `opt-level="z"` + `-Os`）
+- binaryen の pin 更新、LLVM のメジャー更新
+- update_op が 0.3 ms 未満になるなど keyed 経路がさらに縮んだとき
+- REQ-11 の余裕が 5% を切ったとき
+- #4321・#4324 のマージで payload の構成が大きく変わったとき

@@ -1,0 +1,6 @@
+# cargo build -v の各クレートの rustc 行に現れる -C opt-level を左から並べたもの（全クレートで同じ並び。rustc は最後の指定を使う）
+# 1 語目: [profile.release] opt-level（cargo が profile から付ける）
+# 2・3 語目: .cargo/config.toml の [target.wasm32-unknown-unknown] rustflags。計測した worktree がメインの checkout の内側にあり、cargo が両方の .cargo/config.toml を連結したため 2 つ並ぶ（通常の checkout では 1 つ）
+# 4 語目: 環境変数 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS（config の rustflags の後ろに付く）
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=s": s s s s
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=z": s s s z
