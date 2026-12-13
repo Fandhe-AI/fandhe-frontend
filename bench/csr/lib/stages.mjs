@@ -47,7 +47,7 @@ const REMOVE_ONE = new Set([
 function isRead(base) {
   return (
     base.endsWith(":get") ||
-    /^(Element\.(getAttribute|hasAttribute)|NodeList\.item|HTMLCollection\.item|NamedNodeMap\.item)$/.test(base)
+    /^(Element\.(getAttribute|hasAttributes?)|NodeList\.item|HTMLCollection\.item|NamedNodeMap\.item)$/.test(base)
   );
 }
 

@@ -680,6 +680,7 @@ node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テス�
   accessor を包んで数える。キーは `<iface>.<name>`、accessor は `:get` / `:set` 付き。対象一覧の正は
   `csr/lib/dom-counters.mjs` の `DOM_COUNTER_TARGETS`。`page.addInitScript` で全フレームワーク共通に
   アプリより前へ注入する。包めなかった対象は `unwrapped` に出力する
+  （`Element.hasAttributes` は属性列挙の省略を公正に比べるため対象に含める。対象キーの追加のみで schema version は据え置く）
 - 割り当て数（fandhe のみ。他は `alloc: null`、JS の GC 割り当ては対象外）: 数える global allocator
   （`csr/fandhe/src/alloc_counter.rs`）が `allocs`（alloc + alloc_zeroed）/ `deallocs` / `reallocs` /
   `bytes`（alloc の size + realloc の new_size の合計）を数える

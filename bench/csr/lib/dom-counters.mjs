@@ -27,7 +27,7 @@ export const DOM_COUNTER_TARGETS = [
     "setAttribute", "removeAttribute", "remove", "replaceWith", "before", "after", "append", "prepend",
     "replaceChildren",
   ]),
-  ...t("Element", "method", "read", ["getAttribute", "hasAttribute"]),
+  ...t("Element", "method", "read", ["getAttribute", "hasAttribute", "hasAttributes"]),
   ...t("Element", "get", "read", [
     "tagName", "attributes", "children", "firstElementChild", "nextElementSibling", "childElementCount",
     "innerHTML",
