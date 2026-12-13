@@ -1922,36 +1922,36 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - `bash bench/create-batch/spike.sh build` → `spike.sh use base|batch` → `node bench/csr/run_csr.mjs --framework fandhe` と `node bench/payload/measure.mjs --framework fandhe`。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
 - 生データ: `docs/reports/assets/create-batch-spike-4315/`（`csr-*.jsonl`・`payload-*.txt`・`quiet.log`）
 
-## 23. #4319 wasm-bindgen の文字列 intern の損益
+## 22. #4319 wasm-bindgen の文字列 intern の損益
 
 - 結論: 不採用。payload が採用基準（gzip 合計 +1% 以下）を超え、時間側で相殺できる受け渡しが CSR ベンチに無い。`crates/*` は変えていない。
 
-### 23.1 採用基準（計測前に固定）
+### 22.1 採用基準（計測前に固定）
 
 - 時間: `create_op` か `update_op` の p50 が 0.1 ms 以上改善し、両版の範囲が重ならない。ほかの系列は範囲を超えて悪化しない
 - payload: gzip 合計（glue + wasm + bootstrap）の増分が 1%（約 460 B）以下
 - 時間の差が揺れと区別できない、または静かさの条件（1 分 loadavg < 3）を満たせないときは不採用とする
 
-### 23.2 計測条件
+### 22.2 計測条件
 
 - BASE は `e9b27268`（#4325・#4327 を含む）。`bench/intern/spike.sh` が `git archive` の展開先へパッチを当ててビルドする。製品コードは不変
 - 版は 4 つ。`base`（パッチなし）、`feat`（`enable-interning` のみ）、`intern`（feat + `intern()` 呼び出し）、`intern-nofeat`（呼び出しのみ・feature なし）
 - `intern()` は名前だけに当てる（タグ名・名前空間 URI・属性名・`data-key`）。テキスト・属性値・キー値には当てない（キャッシュは無制限で解放されないため）
 - ツールは pin 版（wasm-bindgen-cli 0.2.127、wasm-opt 116）を一時 root へ導入した
 
-### 23.3 受け渡し回数（`BENCH_ALLOC_COUNTER=1`、base）
+### 22.3 受け渡し回数（`BENCH_ALLOC_COUNTER=1`、base）
 
 | 操作 | DOM 呼び出し合計 | 値の受け渡し（intern 不可） | 定数名の受け渡し（intern 可） |
 |------|-----------------|---------------------------|----------------------------|
 | create 1,000 行 | 4,031 | `CharacterData.data:set` 2,000 | `createElementNS` 3（名前空間とタグ名の 2 文字列で 6 回）、`setAttribute` 1（属性名）、`getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 9 回 |
 | update 100 行 | 2,313 | `CharacterData.data:set` 100 | `getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 2 回（`Attr.name:get` 101 と `data:get` 200 は JS→Rust で効果なし） |
-| clear | 15 | 0 | 0 |
+| clear | 15 | 0 | `getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 2 回 |
 
 - create で Rust→JS へ渡る定数名は 9 回前後で、DOM 呼び出し合計の 0.3% 未満である。update は 2 回で、0.1% 未満である
 - 一方 `enable-interning` を有効にすると、intern していない `&str` を含む JS へ渡す全文字列に HashMap 探索が付く。create では約 2,000 回の値に探索だけが増える
 - JFB（各要素が `class` を持つ）の `sync_attrs` は名前を渡すため効き得るが、本節では未計測である
 
-### 23.4 payload（gzip、B）
+### 22.4 payload（gzip、B）
 
 | 版 | glue | wasm | 合計 | base 比 |
 |----|------|------|------|---------|
@@ -1963,18 +1963,17 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - feature 無効時の `intern()` 呼び出しは no-op だが、wasm の sha256 は base と一致しない（コード配置の差）。gzip 差は +15 B で、実質ゼロコストと読める
 - `intern` 版は leptos との差（§19.7 の 4,633 B）を約 2.5 KB 広げる
 
-### 23.5 時間
+### 22.5 時間
 
 - 未検証。計測時の loadavg は 10〜14 で、PROTOCOL の静かさ条件（< 3）を満たせなかった。基準に従い、時間の改善は立証できないものとして扱う
-- 上記 23.3 のとおり、create・update で削れる定数名の受け渡しがほぼ無いため、改善が出る見込みも小さい
+- 上記 22.3 のとおり、create・update で削れる定数名の受け渡しがほぼ無いため、改善が出る見込みも小さい
 
-### 23.6 判定
+### 22.6 判定
 
 - payload 基準（+1% 以下）を `feat` で +3.1%、`intern` で +5.3% と超えた。時間側の改善は立証できず、受け渡しの構造上も見込めない。不採用
 
-### 23.7 制約・再現
+### 22.7 制約・再現
 
 - 計測機は PROTOCOL §7 の Mac mini ではない。counters と payload は決定的なので環境差の影響は小さいが、時間は未検証
 - 再現: `bash bench/intern/spike.sh build` → `spike.sh use <版>` → `node bench/payload/measure.mjs --framework fandhe`
 - 生データ: `docs/reports/assets/intern-spike-4319/`
-- 起票候補（未起票）: JFB の class 属性経路に限った名前の intern を、時間を静かな環境で測る

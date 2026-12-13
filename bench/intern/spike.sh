@@ -41,6 +41,10 @@ case "${1:-}" in
   build) for v in "${variants[@]}"; do build_variant "${v}"; done ;;
   use)
     v="${2:?variant required}"
+    case "${v}" in
+      base|feat|intern|intern-nofeat) ;;
+      *) echo "error: unknown variant: ${v}" >&2; exit 2 ;;
+    esac
     [ -d "${out_root}/${v}" ] || { echo "error: run build first (${out_root}/${v} missing)" >&2; exit 1; }
     rm -rf "${repo}/bench/csr/dist/fandhe"
     mkdir -p "${repo}/bench/csr/dist/fandhe"
