@@ -845,7 +845,8 @@ pub(crate) enum ChildDiffResult {
 /// ライブ DOM への書き込み操作（`set_text_data`/`sync_attrs`/
 /// `replace_item_children`）を**試行した時点**（成功不問）で `true` に
 /// する（`ApplyOutcome::dom_mutated` doc 参照。読み出し専用の
-/// `child_handles`/`child_kind`/`as_element`/`text_data`/`tag_name` は
+/// `child_list`/`child_list_len`/`child_list_item`/`child_kind`/`as_element`/
+/// `text_data`/`tag_name` は
 /// 含めない）。
 pub(crate) fn diff_children<D: ChildNodeDom>(
     dom: &mut D,

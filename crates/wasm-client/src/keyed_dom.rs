@@ -1188,10 +1188,12 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
 /// 再入力される（`ChildNodeDom: KeyedListDom` の supertrait 契約、トレイト
 /// doc 参照）。`children` キャッシュ（`KeyedListDom` の他メソッドが使う
 /// アイテムルート直下専用の索引）はここでは一切使わない
-/// （`child_handles` は毎回 `Node::childNodes` を直接問い合わせる。
+/// （`child_list` は毎回 `Node::childNodes` を直接問い合わせ、返す live
+/// `NodeList` を `child_list_len`/`child_list_item` が読むたびに引き直す。
 /// `diff_children` 自身が「書き込み単位ごとに再検証する」契約
-/// （設計書 §3.2a）を満たすためにこのメソッドを何度も呼び直すため、
-/// アイテムルート専用キャッシュを流用すると子孫スコープの解決と整合しない）。
+/// （設計書 §3.2a）を満たすため、スコープごとに 1 回取得した live 参照から
+/// 長さと要素を読み直す。アイテムルート専用キャッシュを流用すると子孫
+/// スコープの解決と整合しない）。
 impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
     type ChildHandle = web_sys::Node;
     type ChildList = web_sys::NodeList;
