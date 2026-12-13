@@ -665,32 +665,76 @@ pub(crate) trait ChildNodeDom: KeyedListDom {
     /// ハンドル型（`web-sys` 実装では `web_sys::Node`）。
     type ChildHandle: Clone;
 
+    /// 子ノード列への live な参照（`web-sys` 実装では `NodeList`）。
+    /// スナップショットではなく、読み出しのたびに現在の DOM を反映すること。
+    type ChildList;
+
     /// `parent`（アイテムルートでも、per-child diff で降りた任意深さの
     /// Element でも同じ [`KeyedListDom::Handle`] を再利用する）直下の
-    /// 子ノードを DOM 順で列挙する（`Node::childNodes` 相当）。
-    fn child_handles(&mut self, parent: &Self::Handle) -> Vec<Self::ChildHandle>;
+    /// 子ノード列への live 参照を得る（`Node::childNodes` 相当、1 スコープ 1 回）。
+    fn child_list(&mut self, parent: &Self::Handle) -> Self::ChildList;
 
-    /// `node` の種別を判定する（`Node::nodeType` 相当）。`Text`/`Element`
-    /// のいずれにも該当しないノードは `Other` を返すこと（誤分類・
-    /// `unreachable!()`/`panic!()` のいずれも禁止、[`ChildNodeKind`] doc
-    /// 参照）。
+    /// live 参照の現在の長さ（書き込み単位ごとに読み直す）。
+    fn child_list_len(&mut self, list: &Self::ChildList) -> usize;
+
+    /// live 参照の `index` 番目のノード（書き込み単位ごとに読み直す）。
+    fn child_list_item(
+        &mut self,
+        list: &Self::ChildList,
+        index: usize,
+    ) -> Option<Self::ChildHandle>;
+
+    /// `node` の種別を判定する（`Node::nodeType` 相当。[`check_child`] からのみ
+    /// 呼ぶ）。`Text`/`Element` のいずれにも該当しないノードは `Other` を返す
+    /// こと（誤分類・`unreachable!()`/`panic!()` のいずれも禁止、
+    /// [`ChildNodeKind`] doc 参照）。
     fn child_kind(&mut self, node: &Self::ChildHandle) -> ChildNodeKind;
 
-    /// `child_kind` が `Element` の場合のみ `Some` を返し、
+    /// `node.kind()` が `Element` の場合のみ `Some` を返し、
     /// [`KeyedListDom::Handle`]（`sync_attrs`/`replace_item_children`/
-    /// `tag_name`/[`Self::child_handles`] 自身への再入力）として使える
-    /// ハンドルへ変換する。web-sys 実装は `nodeType` で型を再検査し、不一致なら
-    /// `None` を返す（`set_text_data` は `false`、`text_data` は空文字列）。
-    fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle>;
+    /// `tag_name`/[`Self::child_list`] への再入力）として使えるハンドルへ
+    /// 変換する。種別は検証済みの値を使い、`nodeType` を読み直さない。
+    fn as_element(&mut self, node: &CheckedChild<Self::ChildHandle>) -> Option<Self::Handle>;
 
-    /// `child_kind` が `Text` の場合の `CharacterData.data` への代入
-    /// （`set_data` 本体）。失敗した場合 `false`。
-    fn set_text_data(&mut self, node: &Self::ChildHandle, value: &str) -> bool;
+    /// `node.kind()` が `Text` の場合の `CharacterData.data` への代入
+    /// （`set_data` 本体）。Text 以外、または失敗した場合は `false`。
+    fn set_text_data(&mut self, node: &CheckedChild<Self::ChildHandle>, value: &str) -> bool;
 
-    /// `child_kind` が `Text` の場合の `CharacterData.data` の読み取り
+    /// `node.kind()` が `Text` の場合の `CharacterData.data` の読み取り
     /// 専用参照（ライブ観測とキャッシュ前提の整合チェック専用、
     /// [`diff_children`] doc 参照。適用計画の分岐条件には使わない）。
-    fn text_data(&mut self, node: &Self::ChildHandle) -> String;
+    /// Text 以外は空文字列。
+    fn text_data(&mut self, node: &CheckedChild<Self::ChildHandle>) -> String;
+}
+
+/// [`check_child`] で種別を 1 回だけ読んだ子ハンドル。`nodeType` は生成後に
+/// 変わらないため、同じハンドルの種別はこの値を持ち回り読み直さない。
+/// 構築経路は [`check_child`] のみ。
+pub(crate) struct CheckedChild<H> {
+    handle: H,
+    kind: ChildNodeKind,
+}
+
+impl<H> CheckedChild<H> {
+    /// 検証済みのハンドル。
+    pub(crate) fn handle(&self) -> &H {
+        &self.handle
+    }
+
+    /// 検証済みの種別。
+    pub(crate) fn kind(&self) -> ChildNodeKind {
+        self.kind
+    }
+}
+
+/// `node` の種別を [`ChildNodeDom::child_kind`] で 1 回だけ読み、
+/// [`CheckedChild`] にして返す。
+pub(crate) fn check_child<D: ChildNodeDom>(
+    dom: &mut D,
+    node: D::ChildHandle,
+) -> CheckedChild<D::ChildHandle> {
+    let kind = dom.child_kind(&node);
+    CheckedChild { handle: node, kind }
 }
 
 /// [`diff_children`] の 1 スコープ（アイテムルートまたは子孫 Element）への
@@ -745,9 +789,10 @@ pub(crate) enum ChildDiffResult {
 /// # ライブ観測とキャッシュ前提の整合チェック（設計書 §3.2a）
 ///
 /// 各書き込み単位（`set_text_data`・`sync_attrs`）を実際に開始する
-/// **直前**に、[`ChildNodeDom::child_handles`] を呼び直し、対象スコープの
+/// **直前**に、live な子リスト（[`ChildNodeDom::child_list`]、スコープごと
+/// 1 回取得）の長さと対象位置を読み直し、対象スコープの
 /// 子数・対象位置の種別・タグ（Element）・Text 値がキャッシュ前提と一致
-/// することを検証する（stale ハンドル対策）。乖離があればこのスコープを
+/// することを検証する（stale ハンドル対策。種別はハンドルごとに 1 回だけ読む）。乖離があればこのスコープを
 /// narrow fallback へフォールバックする。同値の Text も実テキストまで検証する
 /// （Element は同値でも `sync_attrs` を通す、設計書 §6.6）。
 ///
@@ -800,7 +845,8 @@ pub(crate) enum ChildDiffResult {
 /// ライブ DOM への書き込み操作（`set_text_data`/`sync_attrs`/
 /// `replace_item_children`）を**試行した時点**（成功不問）で `true` に
 /// する（`ApplyOutcome::dom_mutated` doc 参照。読み出し専用の
-/// `child_handles`/`child_kind`/`as_element`/`text_data`/`tag_name` は
+/// `child_list`/`child_list_len`/`child_list_item`/`child_kind`/`as_element`/
+/// `text_data`/`tag_name` は
 /// 含めない）。
 pub(crate) fn diff_children<D: ChildNodeDom>(
     dom: &mut D,
@@ -868,6 +914,8 @@ fn diff_children_core<D: ChildNodeDom>(
     }
 
     let expected_len = old_children.len();
+    // 最初の書き込み単位で遅延取得し、以降は live 参照として使い回す。
+    let mut list: Option<D::ChildList> = None;
     let mut achieved = Vec::with_capacity(new_children.len());
     for (i, (old_child, new_child)) in old_children.iter().zip(new_children.iter()).enumerate() {
         match (old_child, new_child) {
@@ -876,7 +924,8 @@ fn diff_children_core<D: ChildNodeDom>(
                     // 同値でも `live_check_text` でライブ DOM（期待長・Text・
                     // 実テキストが `old_text` と一致）を検証し、乖離は
                     // narrow fallback で修復する。一致なら書き込みは不要。
-                    let Some(_handle) = live_check_text(dom, scope, expected_len, i, old_text)
+                    let Some(_handle) =
+                        live_check_text(dom, &mut list, scope, expected_len, i, old_text)
                     else {
                         return narrow_fallback(
                             dom,
@@ -891,7 +940,9 @@ fn diff_children_core<D: ChildNodeDom>(
                     achieved.push(Node::Text(new_text.clone()));
                     continue;
                 }
-                let Some(handle) = live_check_text(dom, scope, expected_len, i, old_text) else {
+                let Some(handle) =
+                    live_check_text(dom, &mut list, scope, expected_len, i, old_text)
+                else {
                     return narrow_fallback(
                         dom,
                         scope,
@@ -920,7 +971,8 @@ fn diff_children_core<D: ChildNodeDom>(
                     children: new_kids,
                 },
             ) => {
-                let Some(elem_handle) = live_check_element(dom, scope, expected_len, i, old_tag)
+                let Some(elem_handle) =
+                    live_check_element(dom, &mut list, scope, expected_len, i, old_tag)
                 else {
                     return narrow_fallback(
                         dom,
@@ -1096,49 +1148,59 @@ fn filter_out(attrs: &[(String, String)], name: &str) -> Vec<(String, String)> {
     attrs.iter().filter(|(n, _)| n != name).cloned().collect()
 }
 
+/// 書き込み単位の直前に、live な子リストから `index` 番目を読み直して
+/// 子数一致と種別検証済みハンドルを返す（設計書 §3.2a、stale ハンドル対策）。
+/// リストはスコープごとに 1 回だけ取得し、長さと要素は毎回読み直す。
+fn live_child<D: ChildNodeDom>(
+    dom: &mut D,
+    list: &mut Option<D::ChildList>,
+    scope: &D::Handle,
+    expected_len: usize,
+    index: usize,
+) -> Option<CheckedChild<D::ChildHandle>> {
+    let list = list.get_or_insert_with(|| dom.child_list(scope));
+    if dom.child_list_len(list) != expected_len {
+        return None;
+    }
+    let node = dom.child_list_item(list, index)?;
+    Some(check_child(dom, node))
+}
+
 /// 書き込み単位（Text の `set_text_data`）の直前に呼ぶライブ観測とキャッシュ
-/// 前提の整合チェック（設計書 §3.2a）。`child_handles(scope)` を毎回呼び
-/// 直し、スコープ開始時の古いスナップショットを使い回さない（stale
-/// ハンドル対策）。
+/// 前提の整合チェック（設計書 §3.2a）。検証済みの子ハンドルを返す。
 fn live_check_text<D: ChildNodeDom>(
     dom: &mut D,
+    list: &mut Option<D::ChildList>,
     scope: &D::Handle,
     expected_len: usize,
     index: usize,
     old_text: &str,
-) -> Option<D::ChildHandle> {
-    let handles = dom.child_handles(scope);
-    if handles.len() != expected_len {
+) -> Option<CheckedChild<D::ChildHandle>> {
+    let checked = live_child(dom, list, scope, expected_len, index)?;
+    if checked.kind() != ChildNodeKind::Text {
         return None;
     }
-    let handle = handles.get(index)?.clone();
-    if dom.child_kind(&handle) != ChildNodeKind::Text {
+    if dom.text_data(&checked) != old_text {
         return None;
     }
-    if dom.text_data(&handle) != old_text {
-        return None;
-    }
-    Some(handle)
+    Some(checked)
 }
 
 /// [`live_check_text`] の Element 版。`as_element` 変換とライブタグ名の
 /// 一致まで検証する（設計書 §3.2a 規則 3・4）。
 fn live_check_element<D: ChildNodeDom>(
     dom: &mut D,
+    list: &mut Option<D::ChildList>,
     scope: &D::Handle,
     expected_len: usize,
     index: usize,
     old_tag: &str,
 ) -> Option<D::Handle> {
-    let handles = dom.child_handles(scope);
-    if handles.len() != expected_len {
+    let checked = live_child(dom, list, scope, expected_len, index)?;
+    if checked.kind() != ChildNodeKind::Element {
         return None;
     }
-    let handle = handles.get(index)?.clone();
-    if dom.child_kind(&handle) != ChildNodeKind::Element {
-        return None;
-    }
-    let elem = dom.as_element(&handle)?;
+    let elem = dom.as_element(&checked)?;
     if !dom.tag_name(&elem).eq_ignore_ascii_case(old_tag) {
         return None;
     }
@@ -3423,9 +3485,9 @@ mod tests {
     ///
     /// 本モックは `self.children`（キーごとの子ノード内容の代理）を
     /// `web_sys::Node` 相当の個別ハンドルへ分解する手段を持たないため、
-    /// `child_handles` は常に空 `Vec` を返す**恒常フォールバック**実装
+    /// `child_list_len` は常に 0 を返す**恒常フォールバック**実装
     /// とする。これにより [`diff_children`] のライブ観測チェック
-    /// （`child_handles(scope).len() != expected_len`）が非空の子ノード列
+    /// （`child_list_len(list) != expected_len`）が非空の子ノード列
     /// を持つあらゆるスコープで即座に不一致となり、常に narrow fallback
     /// （[`KeyedListDom::replace_item_children`]）へ倒れる。この挙動は
     /// 本イシュー #1381 導入前の `apply_ops_with_items` が常に
@@ -3437,23 +3499,37 @@ mod tests {
     impl ChildNodeDom for CountingDom {
         type ChildHandle = String;
 
-        fn child_handles(&mut self, _parent: &Self::Handle) -> Vec<Self::ChildHandle> {
-            Vec::new()
+        type ChildList = String;
+
+        fn child_list(&mut self, parent: &Self::Handle) -> Self::ChildList {
+            parent.clone()
+        }
+
+        fn child_list_len(&mut self, _list: &Self::ChildList) -> usize {
+            0
+        }
+
+        fn child_list_item(
+            &mut self,
+            _list: &Self::ChildList,
+            _index: usize,
+        ) -> Option<Self::ChildHandle> {
+            None
         }
 
         fn child_kind(&mut self, _node: &Self::ChildHandle) -> ChildNodeKind {
             ChildNodeKind::Other
         }
 
-        fn as_element(&mut self, _node: &Self::ChildHandle) -> Option<Self::Handle> {
+        fn as_element(&mut self, _node: &CheckedChild<Self::ChildHandle>) -> Option<Self::Handle> {
             None
         }
 
-        fn set_text_data(&mut self, _node: &Self::ChildHandle, _value: &str) -> bool {
+        fn set_text_data(&mut self, _node: &CheckedChild<Self::ChildHandle>, _value: &str) -> bool {
             false
         }
 
-        fn text_data(&mut self, _node: &Self::ChildHandle) -> String {
+        fn text_data(&mut self, _node: &CheckedChild<Self::ChildHandle>) -> String {
             String::new()
         }
     }
@@ -3840,23 +3916,37 @@ mod tests {
     impl ChildNodeDom for PoisonedCreateDom {
         type ChildHandle = String;
 
-        fn child_handles(&mut self, parent: &Self::Handle) -> Vec<Self::ChildHandle> {
-            self.inner.child_handles(parent)
+        type ChildList = String;
+
+        fn child_list(&mut self, parent: &Self::Handle) -> Self::ChildList {
+            self.inner.child_list(parent)
+        }
+
+        fn child_list_len(&mut self, list: &Self::ChildList) -> usize {
+            self.inner.child_list_len(list)
+        }
+
+        fn child_list_item(
+            &mut self,
+            list: &Self::ChildList,
+            index: usize,
+        ) -> Option<Self::ChildHandle> {
+            self.inner.child_list_item(list, index)
         }
 
         fn child_kind(&mut self, node: &Self::ChildHandle) -> ChildNodeKind {
             self.inner.child_kind(node)
         }
 
-        fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle> {
+        fn as_element(&mut self, node: &CheckedChild<Self::ChildHandle>) -> Option<Self::Handle> {
             self.inner.as_element(node)
         }
 
-        fn set_text_data(&mut self, node: &Self::ChildHandle, value: &str) -> bool {
+        fn set_text_data(&mut self, node: &CheckedChild<Self::ChildHandle>, value: &str) -> bool {
             self.inner.set_text_data(node, value)
         }
 
-        fn text_data(&mut self, node: &Self::ChildHandle) -> String {
+        fn text_data(&mut self, node: &CheckedChild<Self::ChildHandle>) -> String {
             self.inner.text_data(node)
         }
     }
@@ -6934,12 +7024,19 @@ mod tests {
         set_text_data: usize,
         sync_attrs: usize,
         replace_item_children: usize,
-        /// 読み出し（`child_handles`・`child_kind`・`as_element`・`text_data`・
-        /// `tag_name`）の合計。
+        /// 読み出し（`child_list`・`child_list_len`・`child_list_item`・
+        /// `child_kind`・`as_element`・`text_data`・`tag_name`）の合計。
         reads: usize,
+        /// `child_kind`（`nodeType` 読み出し相当）の回数。
+        kind_reads: usize,
     }
 
     impl MockChildDom {
+        /// テスト用: テキストノード `id` の現在値（読み出しカウンタに影響しない）。
+        fn text_value(&self, id: &str) -> String {
+            self.texts.get(id).cloned().unwrap_or_default()
+        }
+
         fn fresh_id(&mut self) -> String {
             self.next_id += 1;
             format!("n{}", self.next_id)
@@ -7144,16 +7241,37 @@ mod tests {
     impl ChildNodeDom for MockChildDom {
         type ChildHandle = String;
 
-        fn child_handles(&mut self, parent: &Self::Handle) -> Vec<Self::ChildHandle> {
+        /// live の意味論を保つため親 id だけを持ち、読み出しのたびに
+        /// `elements` を引き直す（スナップショットにすると stale ハンドル系の
+        /// テストが素通りになる）。
+        type ChildList = String;
+
+        fn child_list(&mut self, parent: &Self::Handle) -> Self::ChildList {
+            self.calls.reads += 1;
+            parent.clone()
+        }
+
+        fn child_list_len(&mut self, list: &Self::ChildList) -> usize {
             self.calls.reads += 1;
             self.elements
-                .get(parent)
-                .map(|(_, _, children)| children.clone())
-                .unwrap_or_default()
+                .get(list)
+                .map_or(0, |(_, _, children)| children.len())
+        }
+
+        fn child_list_item(
+            &mut self,
+            list: &Self::ChildList,
+            index: usize,
+        ) -> Option<Self::ChildHandle> {
+            self.calls.reads += 1;
+            self.elements
+                .get(list)
+                .and_then(|(_, _, children)| children.get(index).cloned())
         }
 
         fn child_kind(&mut self, node: &Self::ChildHandle) -> ChildNodeKind {
             self.calls.reads += 1;
+            self.calls.kind_reads += 1;
             if self.elements.contains_key(node) {
                 ChildNodeKind::Element
             } else if self.texts.contains_key(node) {
@@ -7163,27 +7281,27 @@ mod tests {
             }
         }
 
-        fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle> {
+        fn as_element(&mut self, node: &CheckedChild<Self::ChildHandle>) -> Option<Self::Handle> {
             self.calls.reads += 1;
-            if self.elements.contains_key(node) {
-                Some(node.clone())
+            if self.elements.contains_key(node.handle()) {
+                Some(node.handle().clone())
             } else {
                 None
             }
         }
 
-        fn set_text_data(&mut self, node: &Self::ChildHandle, value: &str) -> bool {
+        fn set_text_data(&mut self, node: &CheckedChild<Self::ChildHandle>, value: &str) -> bool {
             self.calls.set_text_data += 1;
-            if self.fail_set_text_for.contains(node) {
+            if self.fail_set_text_for.contains(node.handle()) {
                 return false;
             }
-            self.texts.insert(node.clone(), value.to_string());
+            self.texts.insert(node.handle().clone(), value.to_string());
             true
         }
 
-        fn text_data(&mut self, node: &Self::ChildHandle) -> String {
+        fn text_data(&mut self, node: &CheckedChild<Self::ChildHandle>) -> String {
             self.calls.reads += 1;
-            self.texts.get(node).cloned().unwrap_or_default()
+            self.texts.get(node.handle()).cloned().unwrap_or_default()
         }
     }
 
@@ -7278,7 +7396,7 @@ mod tests {
             "テキストのみの変更で子ノード列の丸ごと再構築が発生してはならない"
         );
         assert!(dom_mutated, "set_text_data を試行したため true のはず");
-        assert_eq!(dom.text_data(&text_id), "new");
+        assert_eq!(dom.text_value(&text_id), "new");
     }
 
     /// 同値スキップ（イシュー #1381 §3.2 規則 2）: 旧新のテキスト値が同一
@@ -7405,7 +7523,11 @@ mod tests {
 
     /// ベンチ形状（`tr > td, td` の 2 つ目のテキストだけ変更）の読み出し
     /// 回数を固定する。Element は同値でも経路検証と `sync_attrs` を通す
-    /// （危険属性除去の維持）ため 14 回。同値 Text も実テキストまで検証する。
+    /// （危険属性除去の維持）ため読み出しが残る。同値 Text も実テキストまで検証する。
+    /// 内訳 21 回: tr スコープ = `child_list` 1 + td ごとに (len, item, kind,
+    /// as_element, tag_name) 5 × 2、td スコープ = `child_list` 1 + (len, item,
+    /// kind, text_data) 4 を 2 つ。種別（`nodeType` 相当）は td 2 + text 2 の
+    /// 1 ハンドル 1 回、計 4 回。
     #[test]
     fn diff_children_reads_only_along_changed_path() {
         let mut dom = MockChildDom::default();
@@ -7439,7 +7561,8 @@ mod tests {
             "属性が同値でも各 Element で sync_attrs を呼ぶ"
         );
         assert_eq!(dom.calls.set_text_data, 1);
-        assert_eq!(dom.calls.reads, 14);
+        assert_eq!(dom.calls.kind_reads, 4, "種別はハンドルごとに 1 回");
+        assert_eq!(dom.calls.reads, 21);
     }
 
     /// 変更のない子孫が URL 属性を持つ部分木はスキップせず、`sync_attrs`
@@ -7655,7 +7778,7 @@ mod tests {
             "内側のテキスト変更も適用されるはず"
         );
         assert_eq!(dom.calls.replace_item_children, 0);
-        assert_eq!(dom.text_data(&inner_text), "new-text");
+        assert_eq!(dom.text_value(&inner_text), "new-text");
     }
 
     /// 回帰固定: `data-bind-list` の値が
@@ -7901,7 +8024,7 @@ mod tests {
             "sync_attrs 呼び出し自体は試行しているため true のはず"
         );
         assert_eq!(
-            dom.text_data(&inner_text),
+            dom.text_value(&inner_text),
             "old-text",
             "子ノード列への再帰が行われないため内側のテキストは旧値の \
              まま残るはず"
@@ -7964,7 +8087,7 @@ mod tests {
              開始されないはず"
         );
         assert_eq!(
-            dom.text_data(&inner_text),
+            dom.text_value(&inner_text),
             "old-text",
             "子ノード列への再帰が行われないため内側のテキストは旧値の \
              まま残るはず"
@@ -8021,7 +8144,7 @@ mod tests {
             "属性が成功扱いのため子ノード列への再帰は継続し、内側の \
              テキスト変更も適用されるはず"
         );
-        assert_eq!(dom.text_data(&inner_text), "new-text");
+        assert_eq!(dom.text_value(&inner_text), "new-text");
         let ChildDiffResult::Ok(achieved) = result else {
             unreachable!()
         };
