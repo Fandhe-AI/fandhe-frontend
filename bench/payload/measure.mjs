@@ -2,12 +2,11 @@
 // フレームワーク横断 CSR ビルド成果物の payload サイズ計測。
 //
 // bench/csr/dist/<name>/ 配下の JS（+ wasm 系（fandhe・leptos）の .wasm も対象）について
-// raw バイト数と gzip（zlib, level 9）バイト数を計測する。index.html は
+// raw・gzip（zlib level 9）・Brotli（quality 11・lgwin 22）のバイト数を計測する。index.html は
 // 全フレームワーク共通の骨格（起動コードを持たないマークアップのみ）で
 // あり比較対象として無意味なため除外する。fandhe の起動コードは独立
 // ファイル bootstrap.js（.js のため自動的に計測対象）として dist に
 // 置かれる（bench/PROTOCOL.md §2.3）。
-import { gzipSync } from "node:zlib";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +14,7 @@ import { fileURLToPath } from "node:url";
 // import して使う。dist に現存するディレクトリを動的列挙する方式は、
 // 9 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
 import { PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
+import { measureBuffer, summarizeFiles } from "./lib/sizes.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DIST = join(ROOT, "..", "csr", "dist");
@@ -86,25 +86,15 @@ function readWasmOptState(name, dir) {
 
 function measureFramework(name, dir) {
   const files = collectTargetFiles(dir).sort();
-  const fileStats = files.map((filePath) => {
-    const buf = readFileSync(filePath);
-    const gz = gzipSync(buf, { level: 9 });
-    return {
-      file: relative(dir, filePath),
-      raw: buf.length,
-      gzip: gz.length,
-    };
-  });
-
-  const totalRaw = fileStats.reduce((sum, f) => sum + f.raw, 0);
-  const totalGzip = fileStats.reduce((sum, f) => sum + f.gzip, 0);
+  const fileStats = files.map((filePath) =>
+    measureBuffer(relative(dir, filePath), readFileSync(filePath)),
+  );
 
   return {
     framework: name,
     mode: "payload",
     files: fileStats,
-    total_raw: totalRaw,
-    total_gzip: totalGzip,
+    ...summarizeFiles(fileStats),
   };
 }
 

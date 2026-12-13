@@ -30,7 +30,7 @@ fandhe-frontend/
 │   ├── node-borrow/          # Node の属性・テキストを `Cow` 借用化した版の木構築時間・割り当て数を測るプロトタイプ（独立 workspace・外部依存なし・`publish = false`、製品コードは不変、#4235。入口は `cargo run --release --locked --manifest-path bench/node-borrow/Cargo.toml`、結果は `docs/reports/perf-baseline-2026-12.md` §3.12）
 │   ├── create-batch/         # create の行生成を 1 回の JS 呼び出しにまとめる案の計測専用スパイク（製品コード不変。`create-batch.patch` を固定 BASE のコピーへ当てて build する。入口は `bash bench/create-batch/spike.sh build`、結果は `docs/reports/perf-baseline-2026-12.md` §21、#4315）
 │   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存。csr/fandhe-thin/ は wasm-thin の payload 専用参考構成、#4231）
-│   ├── payload/              # 配布物 gzip サイズ計測（measure.mjs）
+│   ├── payload/              # 配布物 gzip / Brotli サイズ計測（measure.mjs）
 │   └── jfb/                  # js-framework-benchmark（JFB）keyed 移植（fandhe/ 実装・setup.sh・run.sh・aggregate.mjs。JFB 本体は固定コミットで `_/` へ取得、手順は PROTOCOL §9）
 ├── docs/
 │   ├── design/               # 設計文書（アーキテクチャ・参照方針・docs サイト設計・部品規約の決定記録）。参照方針の正は shadcn-reference-adoption-policy（chakra-ui / Radix Themes / shadcn-ui の 3 者を主基準、競合は部品ごと判断、golden 純追加、headless は ark-ui 維持）と motion-reference-adoption-policy。コンポーネント対応表の正は component-coverage-map.md（ark-ui / chakra-ui / Radix UI / shadcn/ui の 4 参照軸）。reference-screenshots/ の命名・再取得手順・出典管理は同ディレクトリの README.md を正とする
