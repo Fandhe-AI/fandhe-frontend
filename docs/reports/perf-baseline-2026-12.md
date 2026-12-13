@@ -1866,3 +1866,58 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 計測: 未検証（この実行環境では Mac mini での交互ラン 5 回以上を実施していない）。採否は「構造上、行ごとの文字列受け渡しが 1 本減り、悪化要因がない」ことによる暫定採用で、前後比較は Mac mini で別途行う。
 - counters の注記: `Attr.value:set` と `Element.getAttributeNode` は `bench/csr/lib/dom-counters.mjs` の計数対象外のため、見かけの write 減少は数えられない API への移動を含む。実質の書き込み回数は同じ。
 - 空の追加先への挿入方式（fragment と切り離しの比較）: 未検証。切り離し方式は counted read +2 / write +1、親の childList 変更、`OwnChildList` 件数の N 化と失敗時ロールバックが必要なため、fragment 方式を据え置いた。
+
+## 21. create の行生成を 1 回の JS 呼び出しにまとめる案のスパイク（#4315）
+
+製品コードは変えず、`create_items_from_template`（`keyed_dom.rs`）を `inline_js` の小さな JS 関数 1 回へ差し替えた版を作って、現行と比べた。本実装するかはユーザー判断である。
+
+### 21.1 変更内容
+
+- 束縛点パス・キー・各行の束縛点の値を、平坦化した `&[u32]` と 1 本の `&str`（行ごとに「キー → 値」、終端位置は UTF-16 単位の累積）で JS へ渡す。JS は束縛点を 1 回だけ辿り、行ごとに `.data =` と `setAttribute("data-key", …)` のあと `cloneNode(true)` する。戻り値は `Vec<JsValue>`。要素数が違う・例外・型違いは空配列を返し、Rust 側が `None`（個別生成へフォールバック）にする
+- DOM への書き込みは `.data =` と `setAttribute` だけ。`innerHTML`・`outerHTML`・`insertAdjacentHTML`・`document.write`・`createContextualFragment`・`DOMParser` は使わない（snippet を grep して 0 件）。属性名は JS 内の定数で、外部から受けない
+- `insert_before_batch`（fragment への 1 行ずつの追加）は変えていない。ここも JS へ移す案は本スパイクでは作っていない
+- 差し替えは `bench/create-batch/create-batch.patch`。`bench/create-batch/spike.sh build` が固定 BASE（`0e4eaba6`）を `git archive` で一時ディレクトリへ展開し、パッチなし（base）とパッチあり（batch）を同じパスで順にビルドする。製品クレート・`bench/csr`・lock は変えない
+
+### 21.2 計測条件
+
+- 機種 `Mac16,6`（M4 Max。PROTOCOL §7 の Mac mini ではない）、Chrome 158、wasm-bindgen-cli 0.2.127・wasm-opt 116（`cargo install --locked` で一時 root へ導入。グローバル環境と lock は不変）
+- base と batch を交互に 6 ラン。`rows_ok`・`escape_ok` は全ランで真
+- 各ランの直前の loadavg は 28 前後で、PROTOCOL の閾値 3 を大きく超えた（`quiet.log`）。他のエージェントが並列に走っていたため待っても下がらなかった。絶対値は参考にならず、同時刻に交互で測った差だけを見る
+- 集計: 6 ランの `p50` の下側中央値（範囲は最小〜最大）
+- payload の絶対値は一時パスでのビルドのため、通常の `build.sh` とわずかに異なり得る。差だけを読む
+
+### 21.3 時間
+
+| 系列 | base | batch | 差 | 比 |
+|------|------|-------|----|----|
+| create_op p50 | 1.60 ms（1.50〜1.60） | 1.10 ms（1.10〜1.30） | −0.50 ms | −31% |
+| create_op p95 | 1.80 ms | 1.20 ms | −0.60 ms | −33% |
+| create（total）p50 | 7.80 ms（7.60〜8.50） | 7.20 ms（7.10〜8.60） | −0.60 ms | −8% |
+| create（total）p95 | 8.90 ms | 8.30 ms | −0.60 ms | −7% |
+| update（total）p50 | 2.70 ms | 2.60 ms | −0.10 ms | 非退行 |
+| clear（total）p50 | 0.80 ms | 0.80 ms | 0 | 非退行 |
+
+total の差は create_op の差とほぼ同じで、layout flush（約 6 ms）は変わらない。total の範囲は重なるため、高負荷下の total の差は有意とまでは言えない。create_op の差は全ランで一貫していた。
+
+### 21.4 payload（gzip）
+
+| 項目 | base | batch | 差 |
+|------|------|-------|----|
+| glue（`fandhe_bench.js`） | 2,902 B | 3,103 B | +201 B |
+| wasm | 43,236 B | 43,307 B | +71 B |
+| snippet（`inline0.js`。minify 後 615 B） | なし | 383 B | +383 B |
+| 合計 | 46,342 B | 46,997 B | +655 B |
+
+JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip）、wasm は +71 B。
+
+### 21.5 未検証・制約
+
+- Mac mini（PROTOCOL §7）での交互 5 ランは未実施。人手の要対応
+- 非 ASCII の UTF-16 オフセットはベンチのラベルが ASCII のみのため検証していない。本実装するなら browser テストが要る
+- `run_counters.mjs --stages` は chromedriver の有無を確かめておらず未実施。JS 内の DOM 呼び出しも数えるため、境界回数の削減を示す指標にはならない
+- 兄弟 issue #4316（`data-key` の書き込み・挿入方式）が同じ関数を触るため、マージ順でパッチがずれ得る
+
+### 21.6 再現手順・生データ
+
+- `bash bench/create-batch/spike.sh build` → `spike.sh use base|batch` → `node bench/csr/run_csr.mjs --framework fandhe` と `node bench/payload/measure.mjs --framework fandhe`。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
+- 生データ: `docs/reports/assets/create-batch-spike-4315/`（`csr-*.jsonl`・`payload-*.txt`・`quiet.log`）

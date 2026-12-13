@@ -1,0 +1,162 @@
+diff --git a/crates/wasm-client/src/keyed_dom.rs b/crates/wasm-client/src/keyed_dom.rs
+index 07f3fc7e..186115ab 100644
+--- a/crates/wasm-client/src/keyed_dom.rs
++++ b/crates/wasm-client/src/keyed_dom.rs
+@@ -389,38 +389,49 @@ fn build_dom_node_with_namespace(
+     }
+ }
+ 
+-/// 行プロトタイプの束縛点ハンドル列へ、`item` の各束縛点の値を
+-/// [`web_sys::CharacterData::set_data`] で直接書き込む（`innerHTML` は使わない）。
+-/// 値を解決できない束縛点があれば `false`（呼び出し元が個別生成へフォールバックする。
+-/// ノードは detached のため書き込み済みの分も副作用は残らない）。
+-fn write_row(handles: &[web_sys::CharacterData], paths: &[Vec<usize>], item: &Node) -> bool {
+-    handles.len() == paths.len()
+-        && handles.iter().zip(paths).all(|(h, path)| {
+-            match fandhe_frontend_core::keyed::template::text_value_at(item, path) {
+-                Some(v) => {
+-                    h.set_data(v);
+-                    true
+-                }
+-                None => false,
+-            }
+-        })
+-}
+-
+-/// `node` から `path`（子インデックス列）を `first_child`/`next_sibling`
+-/// で辿って到達するノードを返す（[`WebSysKeyedDom::create_items_from_template`] 専用の
+-/// 走査ヘルパー）。`childNodes` の添字アクセス（ライブ collection の
+-/// `item(index)`）は使わない（`KeyedListDom::child_at` doc と同じ計算量
+-/// 契約の踏襲）。範囲外・未接続等で辿れない場合は `None`。
+-fn resolve_child_path(node: &web_sys::Node, path: &[usize]) -> Option<web_sys::Node> {
+-    let mut current = node.clone();
+-    for &idx in path {
+-        let mut child = current.first_child()?;
+-        for _ in 0..idx {
+-            child = child.next_sibling()?;
+-        }
+-        current = child;
++#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"export function fw_create_rows(proto, paths, buf, offs) {
++  try {
++    const hs = [];
++    let i = 1;
++    for (let p = paths[0]; p > 0; p--) {
++      let n = proto;
++      for (let l = paths[i++]; l > 0; l--) {
++        n = n.firstChild;
++        for (let k = paths[i++]; k > 0; k--) n = n.nextSibling;
++      }
++      const t = n.nodeType;
++      if (t !== 3 && t !== 4 && t !== 7 && t !== 8) return [];
++      hs.push(n);
++    }
++    const w = hs.length, rows = offs.length / (w + 1);
++    let pos = 0, q = 0;
++    const take = () => { const e = offs[q++]; const s = buf.slice(pos, e); pos = e; return s; };
++    const out = [proto];
++    const key0 = take();
++    const vals0 = [];
++    for (let j = 0; j < w; j++) vals0.push(take());
++    for (let r = 1; r < rows; r++) {
++      const key = take();
++      for (let j = 0; j < w; j++) hs[j].data = take();
++      proto.setAttribute("data-key", key);
++      out.push(proto.cloneNode(true));
+     }
+-    Some(current)
++    for (let j = 0; j < w; j++) hs[j].data = vals0[j];
++    proto.setAttribute("data-key", key0);
++    return out;
++  } catch (e) {
++    return [];
++  }
++}
++"#)]
++extern "C" {
++    #[wasm_bindgen::prelude::wasm_bindgen(js_name = fw_create_rows)]
++    fn create_rows_js(
++        proto: &web_sys::Node,
++        paths: &[u32],
++        buf: &str,
++        offs: &[u32],
++    ) -> Vec<wasm_bindgen::JsValue>;
+ }
+ 
+ /// [`crate::keyed_apply::KeyedListDom`] の `web-sys` 実装アダプタ
+@@ -806,47 +817,43 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+         template: &fandhe_frontend_core::keyed::template::ItemTemplate,
+         items: &[(&str, &Node)],
+     ) -> Option<Vec<(String, web_sys::Node)>> {
+-        let (first_key, first_node) = items.first()?;
++        let (_, first_node) = items.first()?;
+         let proto = build_dom_node_with_namespace(self.document, first_node, self.namespace)?;
+-        // ルートは常に Element（`derive_item_template` が非 Element ルートを
+-        // 事前に不成立とする契約、core `keyed::template` モジュール doc
+-        // 「クレート間契約」参照）。
+-        let proto_elem: Element = proto.clone().unchecked_into();
+-        // 束縛点はプロトタイプ上で 1 度だけ解決し、行ごとの走査を省く。
+-        // 1 つでも解決できなければ書き込み前に `None`（detached のため無害）。
+-        let mut handles: Vec<web_sys::CharacterData> =
+-            Vec::with_capacity(template.text_paths().len());
++        // 束縛点パスを [個数, 長さ, 添字…, …] へ平坦化する。
++        let mut paths: Vec<u32> = vec![u32::try_from(template.text_paths().len()).ok()?];
+         for path in template.text_paths() {
+-            let target = resolve_child_path(&proto, path)?;
+-            // `instanceof` を使わず `nodeType` で検査し、不一致は `None`（再同期）。
+-            if !is_character_data(&target) {
+-                return None;
++            paths.push(u32::try_from(path.len()).ok()?);
++            for &idx in path {
++                paths.push(u32::try_from(idx).ok()?);
+             }
+-            handles.push(target.unchecked_into::<web_sys::CharacterData>());
+         }
+-
+-        let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
+-        for (key, node) in items.iter().skip(1) {
+-            if !write_row(&handles, template.text_paths(), node) {
+-                return None;
+-            }
+-            if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
+-                return None;
+-            }
+-            let Ok(cloned) = proto.clone_node_with_deep(true) else {
+-                return None;
++        // 行ごとに「キー → 束縛点の値」の順で 1 本へ連結し、終端の UTF-16 位置を積む。
++        let mut buf = String::new();
++        let mut offs: Vec<u32> = Vec::new();
++        let mut utf16: usize = 0;
++        for (key, node) in items {
++            let mut push = |v: &str| -> Option<()> {
++                buf.push_str(v);
++                utf16 += if v.is_ascii() { v.len() } else { v.encode_utf16().count() };
++                offs.push(u32::try_from(utf16).ok()?);
++                Some(())
+             };
+-            built.push(((*key).to_string(), cloned));
++            push(key)?;
++            for path in template.text_paths() {
++                push(fandhe_frontend_core::keyed::template::text_value_at(node, path)?)?;
++            }
+         }
+-
+-        // プロトタイプ自身を先頭行へ戻す。
+-        if !write_row(&handles, template.text_paths(), first_node)
+-            || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
+-        {
++        let rows = create_rows_js(&proto, &paths, &buf, &offs);
++        if rows.len() != items.len() {
+             return None;
+         }
+-        built.insert(0, ((*first_key).to_string(), proto));
+-        Some(built)
++        Some(
++            items
++                .iter()
++                .zip(rows)
++                .map(|((key, _), v)| ((*key).to_string(), v.unchecked_into::<web_sys::Node>()))
++                .collect(),
++        )
+     }
+ 
+     /// `child` の属性を `old_attrs`（呼び出し元 `keyed_apply::apply_ops_with_items`
