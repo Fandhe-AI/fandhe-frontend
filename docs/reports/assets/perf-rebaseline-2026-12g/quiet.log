@@ -1,0 +1,275 @@
+# set2 (adopted) per-run quiet log
+=== 2026-12-14 03:25:36 series=docs-site-warmup run=0 load1=1.19
+=== 2026-12-14 03:25:36 series=xtask-bench-ssr run=1 load1=1.19
+  busy 16.2% mdworker_shared
+  busy 12.4% mdworker_shared
+  busy 12.4% mdworker_shared
+  busy 11.7% mdworker_shared
+--- after: 1 user, load averages: 1.19 1.37 1.39
+=== 2026-12-14 03:25:37 series=node-run_ssr run=1 load1=1.19
+  busy 53.6% mdworker_shared
+  busy 50.4% mds
+  busy 49.9% mdworker_shared
+  busy 49.9% mdworker_shared
+  busy 47.5% mdworker_shared
+  busy 47.5% mdworker_shared
+  busy 46.8% mdworker_shared
+--- after: 1 user, load averages: 3.90 1.92 1.59
+=== 2026-12-14 03:25:38 series=rust-dioxus run=1 load1=3.90
+  busy 104.0% mds_stores
+  busy 32.8% mdworker_shared
+  busy 32.0% mdworker_shared
+  busy 30.9% mdworker_shared
+  busy 30.8% mdworker_shared
+  busy 30.8% mdworker_shared
+  busy 30.0% mds
+=== 2026-12-14 03:28:38 series=rust-dioxus run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:38 series=rust-sailfish run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:39 series=rust-maud run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:39 series=rust-askama run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:39 series=rust-hypertext run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:40 series=rust-leptos run=1 load1=1.27
+--- after: 1 user, load averages: 1.27 1.62 1.52
+=== 2026-12-14 03:28:40 series=csr-run_csr run=1 load1=1.27
+  busy 14.9% WindowServer
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:16 series=docs-site run=1 load1=1.72
+  busy 25.7% fseventsd
+  busy 23.9% mds
+  busy 11.3% mdworker_shared
+  busy 11.0% mds_stores
+  busy 10.4% mdworker_shared
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:17 series=xtask-bench-ssr run=2 load1=1.72
+  busy 178.5% com.apple.StreamingUnzipService.privileged
+  busy 52.7% fseventsd
+  busy 43.4% mds
+  busy 32.2% mds_stores
+  busy 15.8% mdworker_shared
+  busy 14.9% Finder
+  busy 14.2% launchd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:17 series=node-run_ssr run=2 load1=1.72
+  busy 70.4% com.apple.StreamingUnzipService.privileged
+  busy 54.4% SUCoreHelperService
+  busy 21.9% fseventsd
+  busy 16.5% mds
+  busy 12.9% mds_stores
+  busy 10.4% Finder
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:18 series=rust-sailfish run=2 load1=1.72
+  busy 94.9% mobileassetd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:18 series=rust-maud run=2 load1=1.72
+  busy 96.7% mobileassetd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:19 series=rust-askama run=2 load1=1.72
+  busy 98.6% mobileassetd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:19 series=rust-hypertext run=2 load1=1.72
+  busy 98.5% mobileassetd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:19 series=rust-leptos run=2 load1=1.72
+  busy 99.1% mobileassetd
+  busy 11.8% syspolicyd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:19 series=rust-dioxus run=2 load1=1.72
+  busy 99.4% mobileassetd
+--- after: 1 user, load averages: 1.72 1.70 1.56
+=== 2026-12-14 03:29:19 series=csr-run_csr run=2 load1=1.72
+  busy 99.6% mobileassetd
+  busy 11.2% syspolicyd
+--- after: 1 user, load averages: 2.85 1.99 1.67
+=== 2026-12-14 03:29:55 series=docs-site run=2 load1=2.85
+  busy 13.5% mds
+--- after: 1 user, load averages: 5.02 2.46 1.83
+=== 2026-12-14 03:29:56 series=xtask-bench-ssr run=3 load1=5.02
+  busy 42.1% mds
+  busy 27.8% fseventsd
+  busy 22.8% mdworker_shared
+  busy 20.3% mdworker_shared
+  busy 19.7% mdworker_shared
+  busy 19.6% mdworker_shared
+  busy 19.6% mdworker_shared
+=== 2026-12-14 03:32:56 series=xtask-bench-ssr run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:56 series=node-run_ssr run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-maud run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-askama run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-hypertext run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-leptos run=3 load1=1.38
+--- after: 1 user, load averages: 1.38 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-dioxus run=3 load1=1.38
+--- after: 1 user, load averages: 1.43 1.91 1.72
+=== 2026-12-14 03:32:58 series=rust-sailfish run=3 load1=1.43
+--- after: 1 user, load averages: 1.43 1.91 1.72
+=== 2026-12-14 03:32:59 series=csr-run_csr run=3 load1=1.43
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:34 series=docs-site run=3 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:35 series=xtask-bench-ssr run=4 load1=1.36
+  busy 39.4% fseventsd
+  busy 34.3% mds
+  busy 15.6% mdworker_shared
+  busy 14.5% mds_stores
+  busy 12.9% Finder
+  busy 12.0% mdworker_shared
+  busy 11.5% mdworker_shared
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:35 series=node-run_ssr run=4 load1=1.36
+  busy 15.2% fseventsd
+  busy 13.0% mds
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:36 series=rust-askama run=4 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=rust-hypertext run=4 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=rust-leptos run=4 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=rust-dioxus run=4 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=rust-sailfish run=4 load1=1.36
+  busy 10.5% syspolicyd
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=rust-maud run=4 load1=1.36
+--- after: 1 user, load averages: 1.36 1.84 1.70
+=== 2026-12-14 03:33:37 series=csr-run_csr run=4 load1=1.36
+  busy 10.9% syspolicyd
+--- after: 1 user, load averages: 1.75 1.90 1.73
+=== 2026-12-14 03:34:13 series=docs-site run=4 load1=1.75
+  busy 27.5% fseventsd
+  busy 25.5% mds
+  busy 24.3% mds_stores
+--- after: 1 user, load averages: 3.78 2.32 1.88
+=== 2026-12-14 03:34:14 series=xtask-bench-ssr run=5 load1=3.78
+  busy 52.4% mds
+  busy 26.4% fseventsd
+  busy 26.0% mdworker_shared
+  busy 24.9% mdworker_shared
+  busy 24.0% mdworker_shared
+  busy 21.3% mdworker_shared
+  busy 20.6% mdworker_shared
+=== 2026-12-14 03:37:14 series=xtask-bench-ssr run=5 load1=1.33
+--- after: 1 user, load averages: 1.33 1.80 1.73
+=== 2026-12-14 03:37:14 series=node-run_ssr run=5 load1=1.33
+--- after: 1 user, load averages: 1.33 1.80 1.73
+=== 2026-12-14 03:37:15 series=rust-hypertext run=5 load1=1.33
+  busy 16.1% mdworker_shared
+  busy 14.5% mdworker_shared
+--- after: 1 user, load averages: 1.33 1.80 1.73
+=== 2026-12-14 03:37:16 series=rust-leptos run=5 load1=1.33
+--- after: 1 user, load averages: 1.33 1.80 1.73
+=== 2026-12-14 03:37:16 series=rust-dioxus run=5 load1=1.33
+--- after: 1 user, load averages: 1.30 1.78 1.73
+=== 2026-12-14 03:37:17 series=rust-sailfish run=5 load1=1.30
+--- after: 1 user, load averages: 1.30 1.78 1.73
+=== 2026-12-14 03:37:17 series=rust-maud run=5 load1=1.30
+  busy 51.7% launchd
+--- after: 1 user, load averages: 1.30 1.78 1.73
+=== 2026-12-14 03:37:17 series=rust-askama run=5 load1=1.30
+  busy 20.4% launchd
+--- after: 1 user, load averages: 1.30 1.78 1.73
+=== 2026-12-14 03:37:18 series=csr-run_csr run=5 load1=1.30
+--- after: 1 user, load averages: 1.56 1.79 1.73
+=== 2026-12-14 03:37:53 series=docs-site run=5 load1=1.56
+  busy 24.6% mds_stores
+  busy 24.0% mds
+  busy 23.8% fseventsd
+  busy 16.3% trustd
+--- after: 1 user, load averages: 1.56 1.79 1.73
+=== 2026-12-14 03:37:54 series=payload run=1 load1=1.56
+  busy 55.7% mds
+  busy 26.9% mdworker_shared
+  busy 26.6% mdworker_shared
+  busy 25.2% mdworker_shared
+  busy 24.8% fseventsd
+  busy 22.5% mdworker_shared
+  busy 18.1% mdworker_shared
+--- after: 1 user, load averages: 1.56 1.79 1.73
+=== 2026-12-14 03:37:55 series=counters run=1 load1=1.56
+  busy 20.5% mds
+  busy 16.2% mds_stores
+  busy 11.5% contextstored
+--- after: 1 user, load averages: 1.59 1.79 1.74
+=== 2026-12-14 03:38:00 series=counters-stages run=1 load1=1.59
+  busy 28.5% mds
+  busy 27.9% fseventsd
+  busy 21.8% mds_stores
+--- after: 1 user, load averages: 1.54 1.78 1.73
+# set2 gate log
+03:24:35 set2-pre-measure load1=1.48 busy=[]
+03:25:05 set2-pre-measure load1=1.24 busy=[]
+03:25:36 set2-pre-measure load1=1.19 busy=[]
+set2-pre-measure QUIET_OK tries=1 waited=0s max_load1=1.48
+# set2 events
+2026-12-14 03:25:36 ROUND 1 start
+2026-12-14 03:25:37 done series=xtask-bench-ssr run=1 rc=0
+2026-12-14 03:25:38 done series=node-run_ssr run=1 rc=0
+2026-12-14 03:25:38 RETRY series=rust-dioxus run=1 load1=3.90 retry=1 waited=0s (wait 180s)
+2026-12-14 03:28:38 done series=rust-dioxus run=1 rc=0
+2026-12-14 03:28:39 done series=rust-sailfish run=1 rc=0
+2026-12-14 03:28:39 done series=rust-maud run=1 rc=0
+2026-12-14 03:28:39 done series=rust-askama run=1 rc=0
+2026-12-14 03:28:40 done series=rust-hypertext run=1 rc=0
+2026-12-14 03:28:40 done series=rust-leptos run=1 rc=0
+2026-12-14 03:29:16 done series=csr-run_csr run=1 rc=0
+2026-12-14 03:29:17 done series=docs-site run=1 rc=0
+2026-12-14 03:29:17 ROUND 2 start
+2026-12-14 03:29:17 done series=xtask-bench-ssr run=2 rc=0
+2026-12-14 03:29:18 done series=node-run_ssr run=2 rc=0
+2026-12-14 03:29:18 done series=rust-sailfish run=2 rc=0
+2026-12-14 03:29:19 done series=rust-maud run=2 rc=0
+2026-12-14 03:29:19 done series=rust-askama run=2 rc=0
+2026-12-14 03:29:19 done series=rust-hypertext run=2 rc=0
+2026-12-14 03:29:19 done series=rust-leptos run=2 rc=0
+2026-12-14 03:29:19 done series=rust-dioxus run=2 rc=0
+2026-12-14 03:29:55 done series=csr-run_csr run=2 rc=0
+2026-12-14 03:29:56 done series=docs-site run=2 rc=0
+2026-12-14 03:29:56 ROUND 3 start
+2026-12-14 03:29:56 RETRY series=xtask-bench-ssr run=3 load1=5.02 retry=1 waited=180s (wait 180s)
+2026-12-14 03:32:56 done series=xtask-bench-ssr run=3 rc=0
+2026-12-14 03:32:58 done series=node-run_ssr run=3 rc=0
+2026-12-14 03:32:58 done series=rust-maud run=3 rc=0
+2026-12-14 03:32:58 done series=rust-askama run=3 rc=0
+2026-12-14 03:32:58 done series=rust-hypertext run=3 rc=0
+2026-12-14 03:32:58 done series=rust-leptos run=3 rc=0
+2026-12-14 03:32:58 done series=rust-dioxus run=3 rc=0
+2026-12-14 03:32:59 done series=rust-sailfish run=3 rc=0
+2026-12-14 03:33:34 done series=csr-run_csr run=3 rc=0
+2026-12-14 03:33:35 done series=docs-site run=3 rc=0
+2026-12-14 03:33:35 ROUND 4 start
+2026-12-14 03:33:35 done series=xtask-bench-ssr run=4 rc=0
+2026-12-14 03:33:36 done series=node-run_ssr run=4 rc=0
+2026-12-14 03:33:37 done series=rust-askama run=4 rc=0
+2026-12-14 03:33:37 done series=rust-hypertext run=4 rc=0
+2026-12-14 03:33:37 done series=rust-leptos run=4 rc=0
+2026-12-14 03:33:37 done series=rust-dioxus run=4 rc=0
+2026-12-14 03:33:37 done series=rust-sailfish run=4 rc=0
+2026-12-14 03:33:37 done series=rust-maud run=4 rc=0
+2026-12-14 03:34:13 done series=csr-run_csr run=4 rc=0
+2026-12-14 03:34:14 done series=docs-site run=4 rc=0
+2026-12-14 03:34:14 ROUND 5 start
+2026-12-14 03:34:14 RETRY series=xtask-bench-ssr run=5 load1=3.78 retry=2 waited=360s (wait 180s)
+2026-12-14 03:37:14 done series=xtask-bench-ssr run=5 rc=0
+2026-12-14 03:37:15 done series=node-run_ssr run=5 rc=0
+2026-12-14 03:37:16 done series=rust-hypertext run=5 rc=0
+2026-12-14 03:37:16 done series=rust-leptos run=5 rc=0
+2026-12-14 03:37:17 done series=rust-dioxus run=5 rc=0
+2026-12-14 03:37:17 done series=rust-sailfish run=5 rc=0
+2026-12-14 03:37:17 done series=rust-maud run=5 rc=0
+2026-12-14 03:37:18 done series=rust-askama run=5 rc=0
+2026-12-14 03:37:53 done series=csr-run_csr run=5 rc=0
+2026-12-14 03:37:54 done series=docs-site run=5 rc=0
+2026-12-14 03:37:55 done series=payload run=1 rc=0
+2026-12-14 03:38:00 done series=counters run=1 rc=0
+2026-12-14 03:38:05 done series=counters-stages run=1 rc=0
+MEASURE_DONE
