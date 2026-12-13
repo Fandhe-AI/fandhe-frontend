@@ -789,6 +789,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// # fail-safe（全ノードが detached のまま破棄可能）
     ///
     /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・
+    /// 束縛点の値を取得できない（`write_row` 失敗）・
     /// ルートから `data-key` の `Attr` を取得できない・複製失敗のいずれかで
     /// `None` を返す。構築した全ノード
     /// は `list_element` へ未接続のため実 DOM への副作用はなく、呼び出し元
