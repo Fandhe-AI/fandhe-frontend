@@ -1,8 +1,8 @@
 diff --git a/crates/wasm-client/src/keyed_dom.rs b/crates/wasm-client/src/keyed_dom.rs
-index 07f3fc7e..186115ab 100644
+index 0db7727..fc840fd 100644
 --- a/crates/wasm-client/src/keyed_dom.rs
 +++ b/crates/wasm-client/src/keyed_dom.rs
-@@ -389,38 +389,49 @@ fn build_dom_node_with_namespace(
+@@ -390,38 +390,51 @@ fn build_dom_node_with_namespace(
      }
  }
  
@@ -21,21 +21,6 @@ index 07f3fc7e..186115ab 100644
 -                None => false,
 -            }
 -        })
--}
--
--/// `node` から `path`（子インデックス列）を `first_child`/`next_sibling`
--/// で辿って到達するノードを返す（[`WebSysKeyedDom::create_items_from_template`] 専用の
--/// 走査ヘルパー）。`childNodes` の添字アクセス（ライブ collection の
--/// `item(index)`）は使わない（`KeyedListDom::child_at` doc と同じ計算量
--/// 契約の踏襲）。範囲外・未接続等で辿れない場合は `None`。
--fn resolve_child_path(node: &web_sys::Node, path: &[usize]) -> Option<web_sys::Node> {
--    let mut current = node.clone();
--    for &idx in path {
--        let mut child = current.first_child()?;
--        for _ in 0..idx {
--            child = child.next_sibling()?;
--        }
--        current = child;
 +#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"export function fw_create_rows(proto, paths, buf, offs) {
 +  try {
 +    const hs = [];
@@ -50,6 +35,8 @@ index 07f3fc7e..186115ab 100644
 +      if (t !== 3 && t !== 4 && t !== 7 && t !== 8) return [];
 +      hs.push(n);
 +    }
++    const ka = proto.getAttributeNode("data-key");
++    if (ka === null) return [];
 +    const w = hs.length, rows = offs.length / (w + 1);
 +    let pos = 0, q = 0;
 +    const take = () => { const e = offs[q++]; const s = buf.slice(pos, e); pos = e; return s; };
@@ -60,17 +47,32 @@ index 07f3fc7e..186115ab 100644
 +    for (let r = 1; r < rows; r++) {
 +      const key = take();
 +      for (let j = 0; j < w; j++) hs[j].data = take();
-+      proto.setAttribute("data-key", key);
++      ka.value = key;
 +      out.push(proto.cloneNode(true));
-     }
--    Some(current)
++    }
 +    for (let j = 0; j < w; j++) hs[j].data = vals0[j];
-+    proto.setAttribute("data-key", key0);
++    ka.value = key0;
 +    return out;
 +  } catch (e) {
 +    return [];
 +  }
-+}
+ }
+-
+-/// `node` から `path`（子インデックス列）を `first_child`/`next_sibling`
+-/// で辿って到達するノードを返す（[`WebSysKeyedDom::create_items_from_template`] 専用の
+-/// 走査ヘルパー）。`childNodes` の添字アクセス（ライブ collection の
+-/// `item(index)`）は使わない（`KeyedListDom::child_at` doc と同じ計算量
+-/// 契約の踏襲）。範囲外・未接続等で辿れない場合は `None`。
+-fn resolve_child_path(node: &web_sys::Node, path: &[usize]) -> Option<web_sys::Node> {
+-    let mut current = node.clone();
+-    for &idx in path {
+-        let mut child = current.first_child()?;
+-        for _ in 0..idx {
+-            child = child.next_sibling()?;
+-        }
+-        current = child;
+-    }
+-    Some(current)
 +"#)]
 +extern "C" {
 +    #[wasm_bindgen::prelude::wasm_bindgen(js_name = fw_create_rows)]
@@ -83,7 +85,7 @@ index 07f3fc7e..186115ab 100644
  }
  
  /// [`crate::keyed_apply::KeyedListDom`] の `web-sys` 実装アダプタ
-@@ -806,47 +817,43 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+@@ -809,48 +822,43 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
          template: &fandhe_frontend_core::keyed::template::ItemTemplate,
          items: &[(&str, &Node)],
      ) -> Option<Vec<(String, web_sys::Node)>> {
@@ -112,14 +114,16 @@ index 07f3fc7e..186115ab 100644
 -            handles.push(target.unchecked_into::<web_sys::CharacterData>());
          }
 -
+-        // data-key の `Attr` は 1 回だけ取得し、行ごとの属性名受け渡しを省く。
+-        // 取れなければ書き込み前に `None`（detached のため無害）。
+-        let key_attr = proto_elem.get_attribute_node(KEY_ATTR)?;
+-
 -        let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
 -        for (key, node) in items.iter().skip(1) {
 -            if !write_row(&handles, template.text_paths(), node) {
 -                return None;
 -            }
--            if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
--                return None;
--            }
+-            key_attr.set_value(key);
 -            let Ok(cloned) = proto.clone_node_with_deep(true) else {
 -                return None;
 +        // 行ごとに「キー → 束縛点の値」の順で 1 本へ連結し、終端の UTF-16 位置を積む。
@@ -141,13 +145,12 @@ index 07f3fc7e..186115ab 100644
          }
 -
 -        // プロトタイプ自身を先頭行へ戻す。
--        if !write_row(&handles, template.text_paths(), first_node)
--            || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
--        {
+-        if !write_row(&handles, template.text_paths(), first_node) {
 +        let rows = create_rows_js(&proto, &paths, &buf, &offs);
 +        if rows.len() != items.len() {
              return None;
          }
+-        key_attr.set_value(first_key);
 -        built.insert(0, ((*first_key).to_string(), proto));
 -        Some(built)
 +        Some(
@@ -160,3 +163,21 @@ index 07f3fc7e..186115ab 100644
      }
  
      /// `child` の属性を `old_attrs`（呼び出し元 `keyed_apply::apply_ops_with_items`
+@@ -1259,17 +1267,6 @@ impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
+     }
+ }
+ 
+-/// `nodeType` による `CharacterData` 判定（`instanceof` を使わない）。
+-fn is_character_data(node: &web_sys::Node) -> bool {
+-    matches!(
+-        node.node_type(),
+-        web_sys::Node::TEXT_NODE
+-            | web_sys::Node::CDATA_SECTION_NODE
+-            | web_sys::Node::PROCESSING_INSTRUCTION_NODE
+-            | web_sys::Node::COMMENT_NODE
+-    )
+-}
+-
+ impl WebSysKeyedDom<'_> {
+     /// [`crate::keyed_apply::KeyedListDom::insert_before_batch`] 実装が
+     /// 実 DOM へ適用した挿入結果を `children` キャッシュへ追随させる

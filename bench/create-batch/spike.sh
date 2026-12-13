@@ -5,10 +5,10 @@
 # - 使い方: spike.sh build / spike.sh use base|batch [fandhe|fandhe-counters]。成果物は bench/.tmp/create-batch/（追跡外）。
 # - use は指定した成果物（既定 fandhe）だけを差し替え、無ければエラー終了する。計測後は
 #   bench/csr/fandhe/build.sh で通常版へ戻す。
-# - 環境変数: BENCH_SKIP_WASM_OPT・BENCH_ALLOC_COUNTER は build.sh へそのまま渡る。
+# - 環境変数: SPIKE_TMPDIR は本スクリプトが展開先の固定に使う。BENCH_SKIP_WASM_OPT・BENCH_ALLOC_COUNTER は build.sh へそのまま渡る。
 set -euo pipefail
 
-BASE="0e4eaba6b26801e39ede064b669010e3e530e62d"
+BASE="c752fb5c20e23e502e245d4eeb9dc5503a6ffe38"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo="$(cd -- "${script_dir}/../.." && pwd)"
 store="${repo}/bench/.tmp/create-batch"
@@ -28,10 +28,22 @@ case "${cmd}" in
     else
       built_name="fandhe"
     fi
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "${tmp:?}"' EXIT
-    git -C "${repo}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}"
-    ln -s "${repo}/bench/csr/node_modules" "${tmp}/bench/csr/node_modules"
+    # talc-alloc/spike.sh と同じ配置（${tmp}/work）へ展開する。SPIKE_TMPDIR 指定時は work だけを作り直す。
+    if [ -n "${SPIKE_TMPDIR:-}" ]; then
+      tmp="${SPIKE_TMPDIR}"
+      mkdir -p "${tmp}"
+    else
+      tmp="$(mktemp -d)"
+      trap 'rm -rf "${root:?}"' EXIT
+    fi
+    root="${tmp}"
+    rm -rf "${tmp:?}/work"
+    mkdir -p "${tmp}/work"
+    git -C "${repo}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
+    ln -s "${repo}/bench/csr/node_modules" "${tmp}/work/bench/csr/node_modules"
+    # 展開先を独立した repo にする。親の作業ツリー配下だと git apply が対象外パスを黙って飛ばすため。
+    git -C "${tmp}/work" init -q
+    tmp="${tmp}/work"
     mkdir -p "${store}"
     for variant in base batch; do
       if [ "${variant}" = "batch" ]; then

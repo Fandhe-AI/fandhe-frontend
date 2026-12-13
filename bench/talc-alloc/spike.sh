@@ -3,6 +3,7 @@
 #
 # 役割: 固定 BASE の bench/csr/fandhe を一時ディレクトリへ展開し、dlmalloc 版（無改変）と talc 版
 # （talc.patch 等を適用）を同一の一時パスでビルドして bench/.tmp/talc-alloc/fandhe-<variant>/ へ置く。
+# SPIKE_TMPDIR を指定すると展開先をそのパスに固定する（配下の work だけを作り直す）。
 # 追跡ファイル・root の Cargo.lock・crates/ は一切変更しない（製品コード不変、依存は一時コピー上のみ）。
 #
 # 使い方:
@@ -17,7 +18,7 @@
 set -euo pipefail
 
 # 計測の起点コミット（実測はこの commit の bench/csr/fandhe に対して行う）。
-BASE="7ad47a4e56b524dfabbcd90b5b2040f086d58700"
+BASE="c752fb5c20e23e502e245d4eeb9dc5503a6ffe38"
 VARIANTS=(dlmalloc talc talc-claim)
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -48,9 +49,11 @@ build_one() {
   # 毎回同じパスへ展開し直す（ビルドパスの差が payload へ混ざるのを防ぐ）。
   rm -rf "${tmp:?}/work"
   mkdir -p "${tmp}/work"
-  git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh \
+  git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
   ln -s "${node_modules}" "${tmp}/work/bench/csr/node_modules"
+  # 展開先を独立した repo にする。親の作業ツリー配下だと git apply が対象外パスを黙って飛ばすため。
+  git -C "${tmp}/work" init -q
   case "${variant}" in
     dlmalloc) ;;
     talc)
@@ -59,8 +62,16 @@ build_one() {
     talc-claim)
       git -C "${tmp}/work" apply "${script_dir}/talc.patch"
       git -C "${tmp}/work" apply "${script_dir}/talc-claim.patch"
+      grep -q 'WasmGrowAndClaim' "${tmp}/work/bench/csr/fandhe/src/lib.rs" || {
+        echo "error: talc-claim.patch was not applied." >&2
+        exit 1
+      }
       ;;
   esac
+  if [ "${variant}" != dlmalloc ] && ! grep -q '^talc = ' "${tmp}/work/bench/csr/fandhe/Cargo.toml"; then
+    echo "error: talc.patch was not applied." >&2
+    exit 1
+  fi
   (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
   local out="${stash_dir}/fandhe-${variant}"
   rm -rf "${out:?}"
@@ -81,8 +92,14 @@ case "${1:-}" in
     fi
     # ln -s のリンク先は相対解決されるため絶対パスへ正規化する。
     node_modules="$(cd -- "${node_modules}" && pwd)"
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "${tmp:?}"' EXIT
+    if [ -n "${SPIKE_TMPDIR:-}" ]; then
+      # 指定ディレクトリ本体は消さず、配下の work だけを再作成する。
+      tmp="${SPIKE_TMPDIR}"
+      mkdir -p "${tmp}"
+    else
+      tmp="$(mktemp -d)"
+      trap 'rm -rf "${tmp:?}"' EXIT
+    fi
     mkdir -p "${stash_dir}"
     for v in "${VARIANTS[@]}"; do
       build_one "${v}" "${tmp}"
