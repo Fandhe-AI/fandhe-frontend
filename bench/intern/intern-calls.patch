@@ -1,0 +1,68 @@
+diff --git a/crates/wasm-client/src/keyed_dom.rs b/crates/wasm-client/src/keyed_dom.rs
+index 0db77273..2b3f8eff 100644
+--- a/crates/wasm-client/src/keyed_dom.rs
++++ b/crates/wasm-client/src/keyed_dom.rs
+@@ -320,8 +320,8 @@ fn build_dom_node_with_namespace(
+             // ロールバック対象は存在しない。失敗を `?` で即座に呼び出し元へ
+             // 伝播する（本関数「fail-closed」契約と同型）。
+             let element = match element_namespace {
+-                Some(ns) => document.create_element_ns(Some(ns), tag).ok()?,
+-                None => document.create_element(tag).ok()?,
++                Some(ns) => document.create_element_ns(Some(wasm_bindgen::intern(ns)), wasm_bindgen::intern(tag)).ok()?,
++                None => document.create_element(wasm_bindgen::intern(tag)).ok()?,
+             };
+             for (name, value) in attrs {
+                 if fandhe_frontend_core::is_event_handler_attr(name) {
+@@ -351,7 +351,7 @@ fn build_dom_node_with_namespace(
+                 // ノードのため、ここで `None` を返すだけで実 DOM への
+                 // 副作用は残らない（fail-closed、本関数の「部分木全体を
+                 // 構築失敗として伝播する」契約と同型）。
+-                element.set_attribute(name, value).ok()?;
++                element.set_attribute(wasm_bindgen::intern(name), value).ok()?;
+             }
+             // 子孫のいずれかが `RawHtml`（あるいは要素生成失敗）で `None` を
+             // 返した場合、その子だけを無言で読み飛ばさず部分木全体を
+@@ -959,7 +959,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+             }
+         }
+         for name in &removal_candidates {
+-            let _ = child.remove_attribute(name);
++            let _ = child.remove_attribute(wasm_bindgen::intern(name));
+         }
+ 
+         for (name, value) in new_attrs {
+@@ -999,7 +999,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+             if name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(value) {
+                 continue;
+             }
+-            let _ = child.set_attribute(name, value);
++            let _ = child.set_attribute(wasm_bindgen::intern(name), value);
+         }
+ 
+         // 決定的な正規化契約（上記 doc 参照）: `new_attrs` にある属性名だけ
+@@ -1009,7 +1009,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+             if name.eq_ignore_ascii_case(reserved_attr) {
+                 continue;
+             }
+-            if let Some(actual) = child.get_attribute(name) {
++            if let Some(actual) = child.get_attribute(wasm_bindgen::intern(name)) {
+                 achieved.push((
+                     name.clone(),
+                     if &actual == value {
+@@ -1036,7 +1036,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
+             }
+         }
+         for name in &residual_order {
+-            if let Some(actual) = child.get_attribute(name) {
++            if let Some(actual) = child.get_attribute(wasm_bindgen::intern(name)) {
+                 achieved.push((name.clone(), actual));
+             }
+         }
+@@ -1910,6 +1910,7 @@ pub fn apply_keyed_list_with_previous(
+     dom_state: &mut crate::KeyedDomState,
+ ) -> KeyedListApplyResult {
+     // 先に取り出して空にする。`Achieved` 以外の全経路で状態は空のまま戻る。
++    wasm_bindgen::intern(KEY_ATTR);
+     let carried = dom_state.take();
+     let Node::Element {
+         attrs: old_parent_attrs,

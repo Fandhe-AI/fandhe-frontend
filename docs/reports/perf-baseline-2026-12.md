@@ -1867,17 +1867,202 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - counters の注記: `Attr.value:set` と `Element.getAttributeNode` は `bench/csr/lib/dom-counters.mjs` の計数対象外のため、見かけの write 減少は数えられない API への移動を含む。実質の書き込み回数は同じ。
 - 空の追加先への挿入方式（fragment と切り離しの比較）: 未検証。切り離し方式は counted read +2 / write +1、親の childList 変更、`OwnChildList` 件数の N 化と失敗時ロールバックが必要なため、fragment 方式を据え置いた。
 
-## 21. fmt の呼び出し元の削減（#4317）
+## 21. create の行生成を 1 回の JS 呼び出しにまとめる案のスパイク（#4315）
+
+製品コードは変えず、`create_items_from_template`（`keyed_dom.rs`）を `inline_js` の小さな JS 関数 1 回へ差し替えた版を作って、現行と比べた。本実装するかはユーザー判断である。
+
+### 21.1 変更内容
+
+- 束縛点パス・キー・各行の束縛点の値を、平坦化した `&[u32]` と 1 本の `&str`（行ごとに「キー → 値」、終端位置は UTF-16 単位の累積）で JS へ渡す。JS は束縛点を 1 回だけ辿り、行ごとに `.data =` と `setAttribute("data-key", …)` のあと `cloneNode(true)` する。戻り値は `Vec<JsValue>`。要素数が違う・例外・型違いは空配列を返し、Rust 側が `None`（個別生成へフォールバック）にする
+- DOM への書き込みは `.data =` と `setAttribute` だけ。`innerHTML`・`outerHTML`・`insertAdjacentHTML`・`document.write`・`createContextualFragment`・`DOMParser` は使わない（snippet を grep して 0 件）。属性名は JS 内の定数で、外部から受けない
+- `insert_before_batch`（fragment への 1 行ずつの追加）は変えていない。ここも JS へ移す案は本スパイクでは作っていない
+- 差し替えは `bench/create-batch/create-batch.patch`。`bench/create-batch/spike.sh build` が固定 BASE（`0e4eaba6`）を `git archive` で一時ディレクトリへ展開し、パッチなし（base）とパッチあり（batch）を同じパスで順にビルドする。製品クレート・`bench/csr`・lock は変えない
+
+### 21.2 計測条件
+
+- 機種 `Mac16,6`（M4 Max。PROTOCOL §7 の Mac mini ではない）、Chrome 158、wasm-bindgen-cli 0.2.127・wasm-opt 116（`cargo install --locked` で一時 root へ導入。グローバル環境と lock は不変）
+- base と batch を交互に 6 ラン。`rows_ok`・`escape_ok` は全ランで真
+- 各ランの直前の loadavg は 28 前後で、PROTOCOL の閾値 3 を大きく超えた（`quiet.log`）。他のエージェントが並列に走っていたため待っても下がらなかった。絶対値は参考にならず、同時刻に交互で測った差だけを見る
+- 集計: 6 ランの `p50` の下側中央値（範囲は最小〜最大）
+- payload の絶対値は一時パスでのビルドのため、通常の `build.sh` とわずかに異なり得る。差だけを読む
+
+### 21.3 時間
+
+| 系列 | base | batch | 差 | 比 |
+|------|------|-------|----|----|
+| create_op p50 | 1.60 ms（1.50〜1.60） | 1.10 ms（1.10〜1.30） | −0.50 ms | −31% |
+| create_op p95 | 1.80 ms | 1.20 ms | −0.60 ms | −33% |
+| create（total）p50 | 7.80 ms（7.60〜8.50） | 7.20 ms（7.10〜8.60） | −0.60 ms | −8% |
+| create（total）p95 | 8.90 ms | 8.30 ms | −0.60 ms | −7% |
+| update（total）p50 | 2.70 ms | 2.60 ms | −0.10 ms | 非退行 |
+| clear（total）p50 | 0.80 ms | 0.80 ms | 0 | 非退行 |
+
+total の差は create_op の差とほぼ同じで、layout flush（約 6 ms）は変わらない。total の範囲は重なるため、高負荷下の total の差は有意とまでは言えない。create_op の差は全ランで一貫していた。
+
+### 21.4 payload（gzip）
+
+| 項目 | base | batch | 差 |
+|------|------|-------|----|
+| glue（`fandhe_bench.js`） | 2,902 B | 3,103 B | +201 B |
+| wasm | 43,236 B | 43,307 B | +71 B |
+| snippet（`inline0.js`。minify 後 615 B） | なし | 383 B | +383 B |
+| 合計 | 46,342 B | 46,997 B | +655 B |
+
+JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip）、wasm は +71 B。
+
+### 21.5 未検証・制約
+
+- Mac mini（PROTOCOL §7）での交互 5 ランは未実施。人手の要対応
+- 非 ASCII の UTF-16 オフセットはベンチのラベルが ASCII のみのため検証していない。本実装するなら browser テストが要る
+- `run_counters.mjs --stages` は chromedriver の有無を確かめておらず未実施。JS 内の DOM 呼び出しも数えるため、境界回数の削減を示す指標にはならない
+- 兄弟 issue #4316（`data-key` の書き込み・挿入方式）が同じ関数を触るため、マージ順でパッチがずれ得る
+
+### 21.6 再現手順・生データ
+
+- `bash bench/create-batch/spike.sh build` → `spike.sh use base|batch` → `node bench/csr/run_csr.mjs --framework fandhe` と `node bench/payload/measure.mjs --framework fandhe`。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
+- 生データ: `docs/reports/assets/create-batch-spike-4315/`（`csr-*.jsonl`・`payload-*.txt`・`quiet.log`）
+
+## 22. #4319 wasm-bindgen の文字列 intern の損益
+
+- 結論: 不採用。payload が採用基準（gzip 合計 +1% 以下）を超え、時間側で相殺できる受け渡しが CSR ベンチに無い。`crates/*` は変えていない。
+
+### 22.1 採用基準（計測前に固定）
+
+- 時間: `create_op` か `update_op` の p50 が 0.1 ms 以上改善し、両版の範囲が重ならない。ほかの系列は範囲を超えて悪化しない
+- payload: gzip 合計（glue + wasm + bootstrap）の増分が 1%（約 460 B）以下
+- 時間の差が揺れと区別できない、または静かさの条件（1 分 loadavg < 3）を満たせないときは不採用とする
+
+### 22.2 計測条件
+
+- BASE は `e9b27268`（#4325・#4327 を含む）。`bench/intern/spike.sh` が `git archive` の展開先へパッチを当ててビルドする。製品コードは不変
+- 版は 4 つ。`base`（パッチなし）、`feat`（`enable-interning` のみ）、`intern`（feat + `intern()` 呼び出し）、`intern-nofeat`（呼び出しのみ・feature なし）
+- `intern()` は名前だけに当てる（タグ名・名前空間 URI・属性名・`data-key`）。テキスト・属性値・キー値には当てない（キャッシュは無制限で解放されないため）
+- ツールは pin 版（wasm-bindgen-cli 0.2.127、wasm-opt 116）を一時 root へ導入した
+
+### 22.3 受け渡し回数（`BENCH_ALLOC_COUNTER=1`、base）
+
+| 操作 | DOM 呼び出し合計 | 値の受け渡し（intern 不可） | 定数名の受け渡し（intern 可） |
+|------|-----------------|---------------------------|----------------------------|
+| create 1,000 行 | 4,031 | `CharacterData.data:set` 2,000 | `createElementNS` 3（名前空間とタグ名の 2 文字列で 6 回）、`setAttribute` 1（属性名）、`getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 9 回 |
+| update 100 行 | 2,313 | `CharacterData.data:set` 100 | `getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 2 回（`Attr.name:get` 101 と `data:get` 200 は JS→Rust で効果なし） |
+| clear | 15 | 0 | `getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 2 回 |
+
+- create で Rust→JS へ渡る定数名は 9 回前後で、DOM 呼び出し合計の 0.3% 未満である。update は 2 回で、0.1% 未満である
+- 一方 `enable-interning` を有効にすると、intern していない `&str` を含む JS へ渡す全文字列に HashMap 探索が付く。create では約 2,000 回の値に探索だけが増える
+- JFB（各要素が `class` を持つ）の `sync_attrs` は名前を渡すため効き得るが、本節では未計測である
+
+### 22.4 payload（gzip、B）
+
+| 版 | glue | wasm | 合計 | base 比 |
+|----|------|------|------|---------|
+| base | 2,966 | 43,303 | 46,473 | - |
+| feat | 2,997 | 44,709 | 47,910 | +1,437（+3.1%） |
+| intern | 2,997 | 45,754 | 48,955 | +2,482（+5.3%） |
+| intern-nofeat | 2,966 | 43,318 | 46,488 | +15（+0.03%） |
+
+- feature 無効時の `intern()` 呼び出しは no-op だが、wasm の sha256 は base と一致しない（コード配置の差）。gzip 差は +15 B で、実質ゼロコストと読める
+- `intern` 版は leptos との差（§19.7 の 4,633 B）を約 2.5 KB 広げる
+
+### 22.5 時間
+
+- 未検証。計測時の loadavg は 10〜14 で、PROTOCOL の静かさ条件（< 3）を満たせなかった。基準に従い、時間の改善は立証できないものとして扱う
+- 上記 22.3 のとおり、create・update で削れる定数名の受け渡しがほぼ無いため、改善が出る見込みも小さい
+
+### 22.6 判定
+
+- payload 基準（+1% 以下）を `feat` で +3.1%、`intern` で +5.3% と超えた。時間側の改善は立証できず、受け渡しの構造上も見込めない。不採用
+
+### 22.7 制約・再現
+
+- 計測機は PROTOCOL §7 の Mac mini ではない。counters と payload は決定的なので環境差の影響は小さいが、時間は未検証
+- 再現: `bash bench/intern/spike.sh build` → `spike.sh use <版>` → `node bench/payload/measure.mjs --framework fandhe`
+- 生データ: `docs/reports/assets/intern-spike-4319/`
+
+## 23. glue の既定 URL 解決と ArrayBuffer 経由の読み込みを省く自前ローダーの計測（#4323）
+
+製品コードは変えず、`--omit-default-module-path` と自前ローダーが glue と payload をどれだけ減らすかを測った。結論は「採用しない」である。
+
+### 23.1 採用基準（計測前に固定）
+
+- 採用候補は B と D だけである。C は glue の後加工（生成物へ `export` を足す）が要るため、数値によらず採用しない。C は「後加工してでも削れる上限」を示す
+- B または D の合計 gzip の減少が A 比で 100 B 未満なら採用しない
+- D が 100 B 以上減っても、bundle 化の効果（C0 との差）を除いたローダー変更分が 100 B 未満なら採用しない。同期 instantiate の制約や、初期化時間の悪化が交互計測で一貫して見えた場合も採用しない
+
+### 23.2 構成
+
+| ID | 内容 |
+|----|------|
+| A | 現行。glue と bootstrap を個別に esbuild で minify |
+| B | A に `--omit-default-module-path` を付け、bootstrap から `init({ module_or_path: new URL("fandhe_bench_bg.wasm", import.meta.url) })` を呼ぶ |
+| C | glue へ `export { __wbg_get_imports, __wbg_finalize_init }` を追記し（`c-glue.diff`）、bootstrap で `instantiateStreaming(fetch(url), __wbg_get_imports())` を直接呼ぶ。bootstrap と glue を esbuild の `--bundle --minify` で 1 本にする |
+| C0 | C の対照。後加工なしで、A と同じ `init()` のまま bundle しただけ |
+| D | B の flag を付け、`initSync({ module: await WebAssembly.compileStreaming(fetch(url)) })` を呼ぶ。bundle して未使用の `__wbg_init`・`__wbg_load` を tree-shake させる |
+
+- wasm は全構成で同じ（A の wasm-opt 済み）。wasm-bindgen 直後の wasm の sha256 は全構成で一致した（`wasm-sha256.txt`）
+- minify 後の出力の grep（`checks.txt`）で、C・D は `arrayBuffer`・`expectedResponseType` が消え、D は `instantiateStreaming` も消えていた。B は glue から `import.meta.url` が消えて bootstrap 側へ移った。A・B・C0 は `arrayBuffer` が 1 件残る
+- DOM へ書き込む API は使っていない
+
+### 23.3 payload（gzip / Brotli、bytes）
+
+| 構成 | glue | bootstrap | wasm | 合計 gzip | 合計 Brotli | gzip 差 | Brotli 差 |
+|------|------|-----------|------|-----------|-------------|---------|-----------|
+| A | 2,966 / 2,615 | 204 / 150 | 43,285 / 35,369 | 46,455 | 38,134 | 基準 | 基準 |
+| B | 2,937 / 2,596 | 245 / 207 | 同上 | 46,467 | 38,172 | +12 | +38 |
+| C | なし（bundle） | 2,459 / 2,193 | 同上 | 45,744 | 37,562 | −711 | −572 |
+| C0 | なし（bundle） | 2,973 / 2,608 | 同上 | 46,258 | 37,977 | −197 | −157 |
+| D | なし（bundle） | 2,595 / 2,303 | 同上 | 45,880 | 37,672 | −575 | −462 |
+
+- B は glue が 29 B 減る一方、bootstrap が 41 B 増え、合計では 12 B 増えた。flag で消える既定 URL の `if` は 1 つで、`__wbg_load` の ArrayBuffer 後戻りと `initSync` は残る
+- C0 の −197 B は bundle 化だけの効果（import・export の接続コードの除去）である
+- D − C0 は gzip −378 B、Brotli −305 B。これが ArrayBuffer 後戻りと `__wbg_init` の tree-shake の効果である
+- C − D は gzip −136 B。後加工で `initSync` の分も落とせるが、後加工が要る
+
+### 23.4 初期化までの時間
+
+`window.__bench` が揃うまでのナビゲーション開始からの時間（ms）。新しい context で 1 ナビゲーションずつ、20 回の中央値を 1 ランとし、7 ランを構成ごとに交互に回した。
+
+| 構成 | ready 中央値（範囲） | instantiate 近似 中央値 |
+|------|---------------------|------------------------|
+| A | 12.9（12.8〜18.7） | 0.9 |
+| B | 13.5（12.1〜14.0） | 0.9 |
+| C | 12.4（12.1〜14.6） | 0.9 |
+| C0 | 12.2（11.8〜13.3） | 0.8 |
+| D | 11.9（11.4〜12.9） | 0.9 |
+
+範囲は重なるが、bundle した構成（C・C0・D）は A より 0.5〜1 ms 程度低い傾向にある（D は 7 ラン中 7 ランで A より速い）。D と C0 の差、つまりローダー変更そのものの効果は一貫しない。悪化が一貫していないため §23.1 の不採用条件の判定は変わらない。loadavg は 10〜15 で、PROTOCOL の閾値（3）を大きく超えた。絶対値は参考である。各構成で `create()` を 1 回呼び、1,000 行になることを確かめた。
+
+### 23.5 判定
+
+採用しない。
+
+- B は合計が 12 B 増え、基準（100 B 以上の減少）に届かない。公開の flag だけで済むが、効果はない
+- C は後加工（glue への export 追記）が要り、wasm-bindgen の版ごとに識別子の存在を確かめる追従が要る。上限値として −711 B（gzip）だけを残す
+- D は基準の数値は満たす（−575 B、C0 を除いても −378 B）が、削減の源泉は bundler による tree-shake である。製品の配布経路（`fw new` のテンプレート、dist-server の `build.rs`）は npm 非依存（REQ-12）で bundler を持たない。bundle なしの D は、B と同じく ArrayBuffer 後戻りのコードが glue に残るため、削減は B の程度にとどまる（この構成そのものは測っていない）。bench だけに効く最適化を製品へ持ち込む根拠にはならない
+- B の flag を付けると、引数なしの `init()` がすべて壊れる。テンプレート 4 組・examples・dist-server の `build.rs`・xtask の smoke に影響する。効果のない B のために入れない
+- 配信が `application/wasm` を返さないと、ArrayBuffer 後戻りのない構成（C・D）は初期化に失敗する（黙って遅い経路へ落ちない）。bench の harness と dist-server は `application/wasm` を返す
+
+### 23.6 未検証・制約
+
+- Mac mini（PROTOCOL §7）での計測は未実施。人手の要対応
+- bundle なしの D、`--target deno` の glue、`run_csr.mjs` による B・D の create/update/clear の非退行確認は未実施
+- 本計測の wasm は `bench/csr/fandhe/build.sh` を一時パスで実行したもので、通常のビルドと wasm の絶対サイズがわずかに異なり得る。差だけを読む
+
+### 23.7 再現手順・生データ
+
+- PATH へ wasm-bindgen-cli 0.2.127 と wasm-opt 116 を置き、`bash bench/glue-loader/spike.sh build` → `spike.sh use <A|B|C|C0|D>` → `node bench/payload/measure.mjs --framework fandhe`。初期化時間は `node bench/glue-loader/init_time.mjs --runs 7 --out <jsonl>`（`BENCH_CHROMIUM` で chrome を指定）。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
+- 生データ: `docs/reports/assets/glue-loader-spike-4323/`（`README.txt` に各ファイルの説明）
+
+## 24. fmt の呼び出し元の削減（#4317）
 
 親ツリー #4181 の Phase 7。fmt と hashbrown の単相化を減らす候補のうち、本節では fmt 側（ベンチアプリの id 文字列化と、製品の `format!`）を試験した。
 
-### 21.1 計測条件
+### 24.1 計測条件
 
 - base: origin/main `b4c62c55`。機種: Apple Silicon の macOS、Google Chrome（システム）、wasm-bindgen 0.2.127・wasm-opt 116（`--locked` で一時ディレクトリへ導入、pin どおり）
 - payload は `bash bench/csr/fandhe/build.sh` + `node bench/payload/measure.mjs --framework fandhe`。時間は `run_csr.mjs` 3 ラン（各 25 iteration）。counters は `run_counters.mjs --stages`
 - 生データは `assets/perf-rebaseline-2026-12e/` の `*-4317-*`・`payload-4317.log`
 
-### 21.2 候補ごとの結果
+### 24.2 候補ごとの結果
 
 | 候補 | 内容 | 合計 gzip | 差 | 採否 |
 |------|------|-----------|-----|------|
@@ -1888,12 +2073,12 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 製品側の差は 0 B、ベンチアプリ側の差は −231 B（wasm gzip 43,234 → 43,003 B）である。製品側の変更が無いため、クレートの version は変えていない（ベンチアプリは `publish = false`）
 - 出力はバイト一致を確認した（`u32::MAX` を含む 8 値で `to_string`・`format!` と比較。ベンチ crate は wasm 専用で native の `cargo test` が通らないため、同一コードを単体の rustc でも検証した）。`run_csr.mjs` の `rows_ok`・`escape_ok` は true
 
-### 21.3 時間と counters
+### 24.3 時間と counters
 
 - p50（create / update / clear）: base 7.5〜7.6 / 2.5〜2.7 / 0.7〜0.8 ms、採用後 7.5〜7.9 / 2.4〜2.5 / 0.7〜0.8 ms。揺れの範囲で、悪化はない
 - DOM 呼び出し数は前後で完全に一致した。割り当ては create の rows 段が 116,000 → 72,890 B に減り、他の項目は不変である。label は update の ` !!!` 追記で再確保しないよう 4 バイトの余白を持たせた
 
-### 21.4 試験していない候補（未検証）
+### 24.4 試験していない候補（未検証）
 
 - hashbrown の単相化（`HashMap<String, Node>`・`FxStrMap` の値型の統一など）は本節では試験していない。変更が大きく、既存の keyed_apply のテストへの影響が大きいため、別の変更として扱う
 - twiggy での呼び出し元の分類（`Formatter::pad` の出所を含む）は未実施である。製品側の `format!` が bench の wasm に入っていないことは、P1 の差が 0 B であることから確認した

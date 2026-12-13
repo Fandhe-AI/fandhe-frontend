@@ -1,0 +1,7 @@
+{"kind":"run","run":1,"id":"B","loadavg1":10.61,"ready_ms_median":14,"ready_ms_min":12.6,"inst_ms_median":0.9}
+{"kind":"run","run":2,"id":"B","loadavg1":14.56,"ready_ms_median":14,"ready_ms_min":12.6,"inst_ms_median":0.9}
+{"kind":"run","run":3,"id":"B","loadavg1":14.17,"ready_ms_median":12.4,"ready_ms_min":11,"inst_ms_median":0.8}
+{"kind":"run","run":4,"id":"B","loadavg1":14.7,"ready_ms_median":12.1,"ready_ms_min":11.4,"inst_ms_median":0.8}
+{"kind":"run","run":5,"id":"B","loadavg1":13.98,"ready_ms_median":13.5,"ready_ms_min":11.8,"inst_ms_median":0.9}
+{"kind":"run","run":6,"id":"B","loadavg1":13.12,"ready_ms_median":12.7,"ready_ms_min":11.6,"inst_ms_median":0.8}
+{"kind":"run","run":7,"id":"B","loadavg1":12.31,"ready_ms_median":13.6,"ready_ms_min":12.4,"inst_ms_median":0.9}

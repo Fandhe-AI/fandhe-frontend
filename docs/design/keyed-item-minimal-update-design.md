@@ -370,10 +370,15 @@ Text ノード・任意深さの Element ノードへ実際に**到達するた�
   - `type ChildHandle: Clone;` — DOM 上の子ノード 1 個（Text または
     Element のいずれか）を指す新しいハンドル型。web-sys 実装では
     `web_sys::Node`（`Element`/`Text` の共通スーパータイプ）を想定する。
-  - `fn child_handles(&mut self, parent: &Self::Handle) -> Vec<Self::ChildHandle>;`
+  - `type ChildList;` / `fn child_list(&mut self, parent: &Self::Handle) -> Self::ChildList;`
+    / `fn child_list_len(&mut self, list: &Self::ChildList) -> usize;`
+    / `fn child_list_item(&mut self, list: &Self::ChildList, index: usize) -> Option<Self::ChildHandle>;`
     — `parent`（既存 `KeyedListDom::Handle`。アイテムルートでも、per-child
     diff で降りた任意深さの Element でも同じ型を再利用する）直下の子
-    ノードを DOM 順で列挙する（`Node::childNodes` 相当）。この列挙結果への
+    ノード列への **live な参照**（web-sys 実装では `Node::childNodes` の
+    `NodeList`）をスコープごとに 1 回だけ取得し、長さと要素は書き込み単位
+    ごとに `child_list_len`/`child_list_item` で読み直す（スナップショットに
+    しない。`NodeList` の添字 getter は counters に現れない）。この
     **位置（インデックス）アクセスのみ**を per-child diff が使う（§3.2 の
     「位置対応のみ、探索は行わない」不変条件をハンドル取得層でも保つ。
     列挙自体はアイテム 1 件・部分木 1 件あたり高々 1 回の走査であり、
@@ -396,22 +401,22 @@ Text ノード・任意深さの Element ノードへ実際に**到達するた�
     含むスコープは自動的に (A) 前提不一致として narrow fallback へ
     倒れる（新しい判定ルールを追加する必要はなく、既存の種別不一致
     判定がそのまま `Other` を吸収する）。
-  - `fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle>;`
-    — `child_kind` が `Element` の場合のみ `Some` を返し、既存
+  - `fn as_element(&mut self, node: &CheckedChild<Self::ChildHandle>) -> Option<Self::Handle>;`
+    — 検証済みの種別（`CheckedChild::kind()`）が `Element` の場合のみ `Some` を返し、既存
     `KeyedListDom::Handle`（`sync_attrs`/`replace_item_children`/
-    `tag_name`/`child_handles` 自身への再入力）として使えるハンドルへ
+    `tag_name`/`child_list` への再入力）として使えるハンドルへ
     変換する。これにより「Element ↔ 同タグ Element」の子孫再帰
     （§3.2 規則 3）は、既存の `sync_attrs`/`replace_item_children` を
     アイテムルート以外の任意深さの Element へもそのまま適用できる
     （両メソッドのシグネチャ自体が元々アイテムルートに限定していない
     という事実は変わらないため、この 2 メソッドへの変更は不要）。
-  - `fn set_text_data(&mut self, node: &Self::ChildHandle, value: &str) -> bool;`
+  - `fn set_text_data(&mut self, node: &CheckedChild<Self::ChildHandle>, value: &str) -> bool;`
     — `child_kind` が `Text` の場合の `set_data`（`CharacterData.data`
     代入）本体。DOM 標準上この代入自体は失敗しないが、実装異常系に
     備え戻り値を持たせ、既存の「戻り値で成否を報告する」他メソッド群と
     様式を揃える。この戻り値が `false` の場合は §3.2 (B)「書き込み失敗」
     に該当し、§6 の段 2 へ進む。
-  - `fn text_data(&mut self, node: &Self::ChildHandle) -> String;`
+  - `fn text_data(&mut self, node: &CheckedChild<Self::ChildHandle>) -> String;`
     （新設、本改訂で追加、PR #1395 codex-review 指摘スレッド 2 対応）
     — `child_kind` が `Text` の場合の `CharacterData.data` の**読み取り**
     専用参照。書き込み（`set_text_data`）とは別メソッドとし、下記
@@ -419,6 +424,12 @@ Text ノード・任意深さの Element ノードへ実際に**到達するた�
     （per-child 規則そのものは新旧値の `PartialEq` のみで決まるという
     §3.2 規則 2・§4「決定性」の不変条件は変えない。ライブ値の読み取りは
     前提が成立しているかの検証にのみ用い、適用計画の分岐条件には使わない）。
+
+**種別の持ち回り**: `CheckedChild` は `check_child` が `child_kind`（`nodeType`）を
+1 回だけ読んで作る検証済みハンドルで、`as_element`/`set_text_data`/`text_data` は
+種別を読み直さない。DOM のノード種別は生成後に変わらないため、同じハンドルの
+種別を読み直す必要はない。毎回読み直すのは「index にどのノードがあるか」
+（live リストの長さと要素）だけである。
 
 **ライブ観測とキャッシュ前提の整合チェック（前提不一致 (A) の一種、
 本改訂で新設、PR #1395 codex-review 指摘スレッド 4 対応）**: §3.2 規則 1
@@ -429,9 +440,9 @@ per-child 書き込みを 1 件も開始せず、§3.2 の統一規則により*
 自体を** (A) 前提不一致としてフォールバックする（キャッシュ由来の前提が
 崩れているのと同じ扱いであり、フォールバック粒度の規則を新設しない）:
 
-1. `child_handles(parent)` の要素数が、達成 Node キャッシュ側の旧子ノード
+1. `child_list_len(list)` の要素数が、達成 Node キャッシュ側の旧子ノード
    列の要素数と一致すること。
-2. 各インデックス `i` について `child_kind(child_handles(parent)[i])` が、
+2. 各インデックス `i` について `child_kind(child_list_item(list, i))`（ハンドルごとに 1 回）が、
    達成 Node キャッシュの `i` 番目のノード種別（`Node::Text`/
    `Node::Element`）と一致すること。
 3. 種別が `Element` のインデックスでは `as_element` が `Some` を返す
@@ -498,8 +509,8 @@ stale ハンドルへの `set_text_data`/`sync_attrs` が（DOM 標準上・実�
 `sync_attrs`）の直前に、そのつどそのスコープの子数・対象位置の種別・
 タグ（`Element` の場合）・Text 値（`Text` の場合）を上記「ライブ観測と
 キャッシュ前提の整合チェック」規則 1〜5 と同一の基準で再検証する**
-（`child_handles(parent)` を毎回改めて呼び直し、スコープ開始時に取得
-した古いスナップショットを使い回さない）。1 点でも乖離が検出された
+（live な子リストの `child_list_len`/`child_list_item` を毎回読み直し、
+スコープ開始時に取得した古いスナップショットを使い回さない）。1 点でも乖離が検出された
 時点で、その単位への書き込みは行わず、上記 (A) 前提不一致と同じ扱いで
 このスコープを narrow fallback へフォールバックする（§3.2 の統一規則を
 そのまま適用し、新しいフォールバック粒度の規則を追加しない）。この
@@ -508,26 +519,22 @@ stale ハンドルへの `set_text_data`/`sync_attrs` が（DOM 標準上・実�
 直前に行う」へ改訂したものである。
 
 **検証コストの増分（§4 と対応させる正直な開示）**: この改訂により、
-1 つのスコープ（子数 `k`）に対する `child_handles` 呼び出し回数は
-「スコープ開始時に 1 回」から「書き込み単位ごとに 1 回（最大 `k` 回）」
-へ増える。`child_handles` の実装が親の子ノード列を毎回フルスキャンする
-場合、1 スコープあたりの検証コストは `O(k)` 回の呼び出し × 呼び出し
-あたり `O(k)` の走査で最悪 `O(k²)` となり、§3.2a が当初想定していた
-「アイテム 1 件・部分木 1 件あたり高々 1 回の走査」という前提から後退
-する。この後退を正直に認めたうえで、次の理由により許容する: (1) `k` は
+1 つのスコープ（子数 `k`）に対する子リストの読み直しは「スコープ開始時に
+1 回」から「書き込み単位ごとに 1 回」へ増える。`ChildList` は live な
+`NodeList` を指し、スコープごとに遅延取得で 1 回だけ取る。`child_list_len`
+と `child_list_item` は 1 回の読み出しが `O(1)` であり、書き込み単位ごとに
+読み直しても 1 スコープあたり `O(k)` で済む（子の全列挙は行わない）。`k` は
 **keyed list アイテム 1 件の子ノード数**（または子孫の部分木 1 件の
-子ノード数）に閉じたローカルな値であり、keyed list 全体の要素数（`n`）
-には依存しない。実測ワークロード（親 #1371 の `tr > td > text`）のように
-アイテム内の子ノード数が定数に近い構成では実質 `O(1)`（呼び出し回数も
-走査コストも定数）のままである。(2) この再検証はいずれも Rust 側の
-値比較のみで完結し（`child_kind`/`as_element`/`tag_name`/`text_data` は
-いずれも読み取り専用の観測であり web-sys 境界への書き込みを伴わない）、
-§3.2 が既に許容している「Rust 側の比較コストは安価」という前提の範囲内
-に収まる。(3) この再検証を経ずに stale ハンドルへの書き込みを許すことは
-§6.1 の収束契約そのものを破る安全性上の欠陥であり、性能とのトレード
-オフではなく必須の是正である。§4「コンテキスト消費」への影響はなし
-（新しいトレイト・メソッド・データ構造を追加せず、既存 `ChildNodeDom`
-の各メソッドを呼ぶ回数・タイミングを変えるのみ）。
+子ノード数）に閉じたローカルな値で、keyed list 全体の要素数（`n`）には
+依存しない。実測ワークロード（親 #1371 の `tr > td > text`）のように
+アイテム内の子ノード数が定数に近い構成では実質 `O(1)` である。再検証で
+読んだ種別は `CheckedChild` が持ち回り、同じハンドルの `nodeType` は読み
+直さない（型が合わないときは `as_element` が `None`、`set_text_data` が
+`false`、`text_data` が空文字列を返して再同期へ倒す）。この再検証を経ずに
+stale ハンドルへの書き込みを許すことは §6.1 の収束契約そのものを破る安全性上の
+欠陥であり、性能とのトレードオフではなく必須の是正である。§4「コンテキスト
+消費」への影響は、`ChildList`・`child_list_len`・`child_list_item`・
+`CheckedChild` の追加に限られる（いずれも `pub(crate)`）。
 
 - **native 単体テストでのモック方法**: 既存モック（`type Handle = String`、
   アイテムキーを表す文字列）と同型に、`type ChildHandle` もモックの
@@ -1395,7 +1402,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
 - **ライブ観測とキャッシュ前提の整合チェック（前提不一致 (A) の拡張、
   §3.2a finding 4 対応）**: 次の 5 ケースをそれぞれ個別に、書き込みを
   1 件も発生させずに該当スコープが即座に narrow fallback（段 1 (A)）へ
-  切り替わることとして固定する: (1) `child_handles` の長さがキャッシュの
+  切り替わることとして固定する: (1) `child_list_len` の長さがキャッシュの
   旧子ノード数と不一致、(2) ある位置の `child_kind` がキャッシュの想定
   種別と不一致、(3) 種別が `Element` の位置で `as_element` が `None` を
   返す、(4)（本改訂で追加、PR #1395 codex-review 指摘スレッド 1 対応）
@@ -1419,7 +1426,7 @@ field を再収集する**が、旧い `data-bind-list` 値（旧 field 名）�
   相当の同期的副作用を模して）親の子ノード列を書き換える（例: 単位 1
   以降のノードを削除する、または別のノードに置き換える）ケースを構成
   する。次を決定的に固定する: (1) 単位 1 への書き込み（`set_text_data`
-  または `sync_attrs`）を試みる前に `child_handles(parent)` が**再度**
+  または `sync_attrs`）を試みる前に `child_list_len`/`child_list_item` が**再度**
   呼ばれ、スコープ開始時の古いスナップショットがそのまま使い回されない
   こと。(2) 再検証が子数・種別・タグ・Text 値のいずれかの乖離を検出した
   場合、単位 1 への書き込みは 1 件も発生せず（モックの呼び出し回数で

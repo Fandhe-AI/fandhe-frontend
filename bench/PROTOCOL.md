@@ -170,7 +170,13 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
 ### 2.3 payload（`payload/measure.mjs`）
 
 `csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
-（zlib level 9）バイト数。index.html は全フレームワーク共通骨格（起動
+（zlib level 9）/ Brotli（Node 標準 zlib、quality 11・lgwin 22）バイト数。Brotli は
+dist-server の事前圧縮と同じパラメータだが、実装が異なる（Node は libbrotli、dist-server は
+Rust の brotli クレート）ためバイト数の一致は保証しない。**主指標は gzip のまま据え置き、
+Brotli は併記する**（過去の payload 記録・REQ-11 の gzip 200KB 上限との連続性のため。
+利用者に届くサイズの参考指標として使い、順位が gzip と Brotli で食い違うときは両方を報告する）。
+JFB 42（brotli）は JFB 側の圧縮で、payload の Brotli とは別系列である。
+index.html は全フレームワーク共通骨格（起動
 コードを持たないマークアップのみ）のため対象外。fandhe の起動コード
 （wasm 初期化 + `window.__bench` 束縛）は inline `<script>` ではなく独立
 ファイル `bootstrap.js` として dist へ配置し **payload 計測対象に含める**
@@ -205,6 +211,15 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `wasm_opt: "skipped"` を付与し stderr へ警告を出す（未最適化条件での
 計測であることを結果自体に明示し、最適化済みビルドとの直接比較への
 誤用を防ぐ）。
+**wasm の custom section（fandhe・fandhe-thin・leptos）**: 3 構成の `build.sh` は wasm-bindgen に
+`--no-typescript --remove-name-section --remove-producers-section`、wasm-opt に
+`-Os --strip-debug --strip-producers` を渡し、dist-server の配布条件（`WASM_BINDGEN_ARGS`）と
+そろえる。最後に `bench/wasm-sections.mjs --forbid name,producers` で最終 `_bg.wasm` を検査し、
+該当 section が残っていれば停止する（`BENCH_SKIP_WASM_OPT=1` の経路も同じ）。検査器の自己テストは
+`node bench/wasm-sections.test.mjs`。app テンプレート（`templates/app/tools/wasm/build.sh`）も同じ
+フラグだが、利用者環境に node を要求しないため検査は build.sh に持たず、
+`node bench/wasm-sections.mjs --forbid name,producers <static/wasm/*_bg.wasm>` を手動で当てる。
+
 `dist/fandhe-counters/`（§10 の割り当てカウンタ入りビルド）は `ALL_FRAMEWORKS` に含まれず、
 payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
 `payload/measure.mjs` と `csr/run_csr.mjs` がエラー終了で拒否する。
@@ -248,6 +263,8 @@ node bench/csr/run_csr.mjs                            # 7 種の JSON
 bash bench/csr/leptos/build.sh
 bash bench/csr/fandhe-thin/build.sh
 node bench/payload/measure.mjs
+node bench/payload/lib/sizes.test.mjs   # 計測関数の自己テスト
+# Brotli 順位: node bench/payload/measure.mjs | jq -s 'sort_by(.total_brotli) | .[] | [.framework, .total_gzip, .total_brotli]'
 
 # 4) 境界呼び出し数・割り当て数（診断用、§10）
 BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # dist/fandhe-counters/ へ出力
@@ -332,7 +349,10 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 - fandhe のベンチアプリは `core::fmt` を wasm へリンクさせないため、行 id の
   10 進文字列化を手書き変換（`csr/fandhe/src/lib.rs` の `decimal_digits`）で
   行う（出力は `u32::to_string` とバイト一致）。JS 勢は `String()` などの標準の
-  変換を使う。この差は payload を数百バイト動かす（`docs/reports/perf-baseline-2026-12.md` §21）
+  変換を使う。この差は payload を数百バイト動かす（`docs/reports/perf-baseline-2026-12.md` §24）
+- wasm 3 構成（fandhe・fandhe-thin・leptos）は custom section（name / producers）の扱いを
+  そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の主指標は gzip で、
+  Brotli は併記する（§2.3）
 - 数値はハードウェア・OS・ブラウザバージョンに依存する。**異なる計測日の
   結果を比較する場合は同一環境・同一コミットで全フレームワークを
   再計測する**（一部だけの再計測値を旧結果の表へ混ぜない）。環境の記録項目
@@ -406,7 +426,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
 | JFB CPU | JFB 01〜09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
 | JFB size | JFB 41（非圧縮）・42（brotli）。読み込んだ実装ファイルの合計（`/css` を除く） | `value_kb` | 主（WASM を送る構成と送らない構成を区別して読む） | 決定的なので 1 値 |
-| payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip | 主は gzip | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
+| payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）・Brotli（quality 11・lgwin 22）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip / brotli（合計は `total_*`） | 主は gzip、Brotli は併記（副） | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
 
 - SSG 時間とナビゲーション遅延（ADR §3.3 #3・#4）は本ハーネスの範囲外で
   ある（それぞれ #4192 と dist-server の example の担当）
@@ -684,6 +704,7 @@ node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テス�
   accessor を包んで数える。キーは `<iface>.<name>`、accessor は `:get` / `:set` 付き。対象一覧の正は
   `csr/lib/dom-counters.mjs` の `DOM_COUNTER_TARGETS`。`page.addInitScript` で全フレームワーク共通に
   アプリより前へ注入する。包めなかった対象は `unwrapped` に出力する
+  （`Element.hasAttributes` は属性列挙の省略を公正に比べるため対象に含める。対象キーの追加のみで schema version は据え置く）
 - 割り当て数（fandhe のみ。他は `alloc: null`、JS の GC 割り当ては対象外）: 数える global allocator
   （`csr/fandhe/src/alloc_counter.rs`）が `allocs`（alloc + alloc_zeroed）/ `deallocs` / `reallocs` /
   `bytes`（alloc の size + realloc の new_size の合計）を数える
