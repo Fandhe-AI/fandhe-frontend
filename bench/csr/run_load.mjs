@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_FRAMEWORKS, PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
 import {
+  assertNoAllocCounter,
   frameworkDistDir,
   readMeta,
   resolveChromiumPath,
@@ -127,6 +128,7 @@ async function main() {
         continue;
       }
       const meta = readMeta(distDir);
+      assertNoAllocCounter(meta, distDir);
       const server = await startStaticServer(distDir);
       const baseUrl = `http://127.0.0.1:${server.address().port}`;
       try {
