@@ -1,0 +1,7 @@
+dd979a4b {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3168:raw=9089","fandhe_bench_bg.wasm:45441:raw=104940"],"total_gzip":48813}
+57bca907 {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3168:raw=9089","fandhe_bench_bg.wasm:45566:raw=105162"],"total_gzip":48938}
+e4d131ee {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3168:raw=9089","fandhe_bench_bg.wasm:45197:raw=104510"],"total_gzip":48569}
+18f18196 {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3168:raw=9089","fandhe_bench_bg.wasm:43947:raw=102344"],"total_gzip":47319}
+b469aac3 {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3168:raw=9089","fandhe_bench_bg.wasm:43797:raw=101994"],"total_gzip":47169}
+0e4eaba6 {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:2902:raw=8096","fandhe_bench_bg.wasm:43138:raw=100173"],"total_gzip":46244}
+0e4eaba6+bench-src@b469aac3 {"f":["bootstrap.js:204:raw=421","fandhe_bench.js:3087:raw=8709","fandhe_bench_bg.wasm:43562:raw=101286"],"total_gzip":46853}
