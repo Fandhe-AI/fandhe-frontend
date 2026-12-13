@@ -677,11 +677,7 @@ fn mutation_with_changes_are_rejected() {
             "crates-io-owners: aLiz-Nancy",
             "crates-io-owners: someone-else",
         ),
-        (
-            "owner の削除",
-            "      crates-io-owners: aLiz-Nancy\n",
-            "",
-        ),
+        ("owner の削除", "      crates-io-owners: aLiz-Nancy\n", ""),
         (
             "with への入力の追加",
             "      environment: crates-io-release\n",
