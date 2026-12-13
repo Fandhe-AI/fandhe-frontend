@@ -388,15 +388,69 @@ pub(crate) fn adopt<L: LiveChildren>(
     }
 }
 
-/// 適用中に変更を観測したら、構築済みのキャッシュを未検証へ戻す。直後の
-/// [`verify_final`] が全行を照合する。自前の構造書き込みも観測されるため、
-/// 省略できるのは構造書き込みも外部変更も無かった適用だけ。
+/// 適用中の観測の内訳（`ChildListWatch::take`）。レコードそのものは読まない。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Observed {
+    /// 配送済みのレコードがある（件数を数えられない）。
+    pub(crate) delivered: bool,
+    /// コンテナ直下の `childList` レコード数。
+    pub(crate) child_list: u32,
+    /// `data-key` 属性のレコード数。
+    pub(crate) keys: u32,
+}
+
+impl Observed {
+    /// 何らかの変更を観測したか。
+    pub(crate) fn any(&self) -> bool {
+        self.delivered || self.child_list > 0 || self.keys > 0
+    }
+}
+
+/// 自前のコンテナ直下への書き込みが残す `childList` レコード数の見積もり。
+/// 成功した挿入 1 回はノード・fragment を問わずレコード 1 件。数えられない書き込み
+/// （移動・除去・clear・ルート置換・失敗）があれば `uncounted` で件数照合を使わない。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OwnChildList {
+    inserts: u32,
+    uncounted: bool,
+}
+
+impl OwnChildList {
+    /// 成功した挿入 1 回を数える。桁あふれは数えられない扱いへ倒す。
+    pub(crate) fn inserted(&mut self) {
+        match self.inserts.checked_add(1) {
+            Some(n) => self.inserts = n,
+            None => self.uncounted = true,
+        }
+    }
+
+    /// 件数を確定できない書き込みを記録する。
+    pub(crate) fn mark_uncounted(&mut self) {
+        self.uncounted = true;
+    }
+
+    /// 観測が自前の挿入だけで説明できるか（件数一致・他の観測なし）。
+    fn accounts_for(&self, observed: Observed) -> bool {
+        !self.uncounted
+            && !observed.delivered
+            && observed.keys == 0
+            && observed.child_list == self.inserts
+    }
+}
+
+/// 適用中に自前で説明できない変更を観測したら、構築済みのキャッシュを未検証へ
+/// 戻す。直後の [`verify_final`] が全行を照合する。観測が自前の挿入の件数と
+/// 一致するときだけ戻さない（未検証で始まったキャッシュはそのまま）。
 pub(crate) fn reopen_if_changed<H>(
     children: &Option<KeyedChildrenCache<H>>,
     unverified: &mut bool,
-    changed: bool,
+    observed: Observed,
+    own: OwnChildList,
 ) {
-    if changed && children.as_ref().is_some_and(|c| !c.diverged) {
+    if observed.any()
+        && !own.accounts_for(observed)
+        && children.as_ref().is_some_and(|c| !c.diverged)
+    {
         *unverified = true;
     }
 }
@@ -519,7 +573,7 @@ pub(crate) fn finish<L: LiveChildren>(
 mod carry_tests {
     use super::{
         adopt, ensure_cache, find_verified, finish, get_verified, reopen_if_changed, verify_final,
-        Carried, KeyedChildrenCache, LiveChildren, Watch,
+        Carried, KeyedChildrenCache, LiveChildren, Observed, OwnChildList, Watch,
     };
     use std::cell::{Cell, RefCell};
 
@@ -559,6 +613,103 @@ mod carry_tests {
             self.scans.set(self.scans.get() + 1);
             self.rows.borrow().clone()
         }
+    }
+
+    fn seen(child_list: u32) -> Observed {
+        Observed {
+            child_list,
+            ..Observed::default()
+        }
+    }
+
+    fn own(inserts: u32) -> OwnChildList {
+        let mut o = OwnChildList::default();
+        for _ in 0..inserts {
+            o.inserted();
+        }
+        o
+    }
+
+    /// 検証済みで引き継いだキャッシュに `observed`/`own` を適用し、`verify_final` の
+    /// 走査回数の増分と結果を返す。
+    fn final_scans(observed: Observed, own: OwnChildList, reorder: bool) -> (u32, bool) {
+        let fake = Fake::new(4);
+        let carried = carried_from(&fake);
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
+        if reorder {
+            fake.rows.borrow_mut().swap(0, 3);
+        }
+        let scans = fake.scans.get();
+        reopen_if_changed(&children, &mut unverified, observed, own);
+        let ok = verify_final(&mut children, &mut unverified, &fake);
+        (fake.scans.get() - scans, ok)
+    }
+
+    #[test]
+    fn matching_insert_count_skips_final_scan() {
+        assert_eq!(final_scans(seen(1), own(1), false), (0, true));
+        assert_eq!(final_scans(seen(3), own(3), false), (0, true));
+    }
+
+    #[test]
+    fn extra_foreign_record_forces_scan_and_detects_reorder() {
+        assert_eq!(final_scans(seen(2), own(1), true), (1, false));
+        assert_eq!(final_scans(seen(2), own(1), false), (1, true));
+    }
+
+    #[test]
+    fn missing_record_forces_scan() {
+        assert_eq!(final_scans(seen(1), own(2), true), (1, false));
+    }
+
+    #[test]
+    fn key_records_or_delivered_force_scan() {
+        let keys = Observed {
+            child_list: 1,
+            keys: 1,
+            delivered: false,
+        };
+        assert_eq!(final_scans(keys, own(1), true), (1, false));
+        let delivered = Observed {
+            child_list: 1,
+            keys: 0,
+            delivered: true,
+        };
+        assert_eq!(final_scans(delivered, own(1), true), (1, false));
+        let only_delivered = Observed {
+            delivered: true,
+            ..Observed::default()
+        };
+        assert_eq!(final_scans(only_delivered, own(0), true), (1, false));
+    }
+
+    #[test]
+    fn uncounted_writes_scan_only_when_records_exist() {
+        let mut o = own(1);
+        o.mark_uncounted();
+        assert_eq!(final_scans(seen(1), o, true), (1, false));
+        assert_eq!(final_scans(Observed::default(), o, false), (0, true));
+    }
+
+    #[test]
+    fn insert_counter_overflow_becomes_uncounted() {
+        let mut o = OwnChildList {
+            inserts: u32::MAX,
+            uncounted: false,
+        };
+        o.inserted();
+        assert_eq!(final_scans(seen(u32::MAX), o, true), (1, false));
+    }
+
+    #[test]
+    fn matching_count_keeps_an_already_unverified_cache_unverified() {
+        let fake = Fake::new(3);
+        let carried = carried_from(&fake);
+        fake.rows.borrow_mut().reverse();
+        let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Dirty);
+        reopen_if_changed(&children, &mut unverified, seen(1), own(1));
+        assert!(unverified);
+        assert!(!verify_final(&mut children, &mut unverified, &fake));
     }
 
     fn carried_from(fake: &Fake) -> Carried<u32> {
@@ -833,7 +984,12 @@ mod carry_tests {
             find_verified(&mut children, &mut unverified, &fake, "k4"),
             Some((4, 4))
         );
-        reopen_if_changed(&children, &mut unverified, false);
+        reopen_if_changed(
+            &children,
+            &mut unverified,
+            Observed::default(),
+            OwnChildList::default(),
+        );
         assert!(verify_final(&mut children, &mut unverified, &fake));
         assert_eq!((fake.scans.get(), fake.checks.get()), (scans, checks));
     }
@@ -846,7 +1002,7 @@ mod carry_tests {
         // 適用中に件数を保つ並べ替えが起きた（観測された）場合。
         fake.rows.borrow_mut().swap(0, 3);
         let scans = fake.scans.get();
-        reopen_if_changed(&children, &mut unverified, true);
+        reopen_if_changed(&children, &mut unverified, seen(1), OwnChildList::default());
         assert!(unverified);
         assert!(!verify_final(&mut children, &mut unverified, &fake));
         assert_eq!(fake.scans.get(), scans + 1);
@@ -857,7 +1013,7 @@ mod carry_tests {
         let fake = Fake::new(4);
         let carried = carried_from(&fake);
         let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
-        reopen_if_changed(&children, &mut unverified, true);
+        reopen_if_changed(&children, &mut unverified, seen(1), OwnChildList::default());
         assert!(verify_final(&mut children, &mut unverified, &fake));
     }
 
@@ -875,14 +1031,14 @@ mod carry_tests {
     fn reopen_does_not_revive_a_diverged_or_unbuilt_cache() {
         let fake = Fake::new(3);
         let mut unverified = false;
-        reopen_if_changed::<u32>(&None, &mut unverified, true);
+        reopen_if_changed::<u32>(&None, &mut unverified, seen(1), OwnChildList::default());
         assert!(!unverified);
         let carried = carried_from(&fake);
         fake.rows.borrow_mut().swap(0, 1);
         let (mut children, mut unverified) = adopt(Some(carried), &fake, Watch::Clean);
         // 未検証でない状態でヒットが外れ、作り直した（diverged）ケースを模す。
         children.as_mut().unwrap().diverged = true;
-        reopen_if_changed(&children, &mut unverified, true);
+        reopen_if_changed(&children, &mut unverified, seen(1), OwnChildList::default());
         assert!(!unverified);
         assert!(!verify_final(&mut children, &mut unverified, &fake));
     }

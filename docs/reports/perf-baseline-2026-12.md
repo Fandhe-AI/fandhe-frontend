@@ -1682,3 +1682,17 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 - 時間（`run_csr.mjs`、3 ラン各 25 iteration）は p50 が create 7.7 ms 前後、update 2.4〜2.6 ms、clear 0.7〜0.8 ms で、前後の差は run 間のばらつきの範囲に収まった（update の p50 が 0.1 ms 程度高く見えるが、p95 が重なり差として断定できない。PROTOCOL §7 の 5 ラン中央値ではなく 3 ラン）
 - 削減は wasm-opt の展開判断の変化による副作用で、rustc・wasm-opt の版や周辺コードの変更で符号が変わりうる。案 B は採らない（§15.4）
 - 生データは `assets/perf-rebaseline-2026-12e/` の `payload-4303.log`・`counters-stages-4303-{before,after}.jsonl`・`csr-4303-{before,after}.jsonl`
+
+## 16. create の最終全行照合の省略（#4297）
+
+### 16.1 変更
+
+- 原因: create は clear の後に呼ばれ、空キャッシュと監視を持ち越した `Clean` で始まる。自前の `DocumentFragment` 挿入が親に `childList` のレコードを 1 件残すため、適用後の判定が「変更あり」となり未検証へ戻って全行を照合していた（§13.1・§14.4 の約 2,000 回の DOM 読み出しと約 2,000 回の割り当て）
+- 対応: 自前の挿入回数（`OwnChildList`）と観測したレコード数（`Observed`）を比べ、一致して他の観測が無いときだけ未検証へ戻さない。判定式は `observed.any() && !(!own.uncounted && !observed.delivered && observed.keys == 0 && observed.child_list == own.inserts)` のとき戻す
+- 数えるのは `insert_before_batch` の成功だけ。`move_before`・`remove_child`・`clear_children`・`replace_root` と挿入の失敗は数えられない扱いにして従来どおり照合する。設計は設計書 §6.7 を参照
+- 版: wasm-client 0.10.4、wasm-full 0.49.14、cli 0.5.24
+
+### 16.2 計測
+
+- 未検証。この環境に chromedriver が無く、ブラウザテストと `bench/csr/run_counters.mjs --stages` を実行できなかった。create の `getAttribute` / `nextElementSibling` の 1 回以下への低下と apply 段の割り当ての約 4,000 回以下への低下は、CI のブラウザテストと再計測で確認する
+- native の単体テスト（件数一致・不一致・数えられない書き込み・桁あふれ・未検証キャッシュの保持）は通った

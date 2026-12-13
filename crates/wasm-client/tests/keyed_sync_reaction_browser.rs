@@ -43,6 +43,9 @@ export function define_sync_hook() {
       b.setAttribute('data-key', 'zzz');
     } else if (s.action === 'reorder' && b && c) {
       list.insertBefore(c, b);
+    } else if (s.action.startsWith('replace:')) {
+      const old = row(list, s.action.slice(8));
+      if (old) list.replaceChild(old.cloneNode(true), old);
     } else if (s.action === 'detach' && b) {
       document.body.appendChild(b);
       list.appendChild(document.createElement('li'));
@@ -58,11 +61,47 @@ export function arm_sync_hook(action, budget) {
   globalThis.__fwSyncHook = { budget, fired: 0, action };
 }
 export function sync_hook_fired() { return globalThis.__fwSyncHook.fired; }
+export function spy_start() {
+  const orig = Element.prototype.getAttribute;
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'nextElementSibling');
+  const s = { orig, desc, key_reads: 0, sibling_reads: 0 };
+  globalThis.__fwSpy = s;
+  Element.prototype.getAttribute = function (n) {
+    if (n === 'data-key') s.key_reads += 1;
+    return orig.call(this, n);
+  };
+  Object.defineProperty(Element.prototype, 'nextElementSibling', {
+    configurable: true,
+    get() { s.sibling_reads += 1; return desc.get.call(this); },
+  });
+}
+export function spy_stop() {
+  const s = globalThis.__fwSpy;
+  Element.prototype.getAttribute = s.orig;
+  Object.defineProperty(Element.prototype, 'nextElementSibling', s.desc);
+}
+export function spy_key_reads() { return globalThis.__fwSpy.key_reads; }
+export function spy_sibling_reads() { return globalThis.__fwSpy.sibling_reads; }
+export function records_after_fragment_insert(list, n) {
+  const obs = new MutationObserver(() => {});
+  obs.observe(list, { childList: true });
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < n; i++) frag.appendChild(document.createElement('li'));
+  list.insertBefore(frag, null);
+  const count = obs.takeRecords().length;
+  obs.disconnect();
+  return count;
+}
 "#)]
 extern "C" {
     fn define_sync_hook();
     fn arm_sync_hook(action: &str, budget: u32);
     fn sync_hook_fired() -> u32;
+    fn spy_start();
+    fn spy_stop();
+    fn spy_key_reads() -> u32;
+    fn spy_sibling_reads() -> u32;
+    fn records_after_fragment_insert(list: &Element, n: u32) -> u32;
 }
 
 type Model = Vec<(&'static str, &'static str)>;
@@ -294,4 +333,166 @@ fn escape_preserved_when_reaction_refires_during_resync() {
         "reaction must re-fire during resync"
     );
     assert!(ul.query_selector("img").unwrap().is_none());
+}
+
+// ---- create 経路（空の持ち越し + 自前の挿入だけの適用）----
+
+/// 行を作ってから clear し、空の持ち越しを残す。続く create が対象。
+fn cleared_state(ul: &Element) -> (KeyedDomState, Node) {
+    let mut state = KeyedDomState::new();
+    let filled = view(&base(), "zz", "0", false);
+    let node = node_of(apply_keyed_list_with_previous(
+        &doc(),
+        ul,
+        empty_view(),
+        filled,
+        &mut state,
+    ));
+    let empty = node_of(apply_keyed_list_with_previous(
+        &doc(),
+        ul,
+        node,
+        empty_view(),
+        &mut state,
+    ));
+    assert_eq!(ul.children().length(), 0);
+    (state, empty)
+}
+
+/// clear 後の create。挿入直後の reaction（`action`）を 1 回仕込む。
+fn create_with_reaction(ul: &Element, model: &Model, action: &str) -> (Node, KeyedListApplyResult) {
+    let (mut state, empty) = cleared_state(ul);
+    let v = view(model, "a", "0", true);
+    arm_sync_hook(action, 1);
+    let result = apply_keyed_list_with_previous(&doc(), ul, empty, v.clone(), &mut state);
+    assert_eq!(sync_hook_fired(), 1, "reaction must fire during create");
+    (v, result)
+}
+
+#[wasm_bindgen_test]
+fn fragment_insert_leaves_exactly_one_child_list_record() {
+    let ul = mount("sync-record-count");
+    assert_eq!(records_after_fragment_insert(&ul, 5), 1);
+    assert_eq!(records_after_fragment_insert(&ul, 1), 1);
+}
+
+#[wasm_bindgen_test]
+fn create_detects_same_key_replacement_with_matching_record_kind() {
+    let ul = mount("create-replace");
+    let (v, result) = create_with_reaction(&ul, &base(), "replace:b");
+    assert!(
+        matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+        "replacement must not be mistaken for own insert: {result:?}"
+    );
+    let _ = settle(&ul, &v, result);
+    assert_matches(&ul, &base());
+}
+
+#[wasm_bindgen_test]
+fn create_detects_reorder_right_after_insert() {
+    let ul = mount("create-reorder");
+    let (v, result) = create_with_reaction(&ul, &base(), "reorder");
+    let _ = settle(&ul, &v, result);
+    assert_matches(&ul, &base());
+}
+
+#[wasm_bindgen_test]
+fn single_row_create_detects_same_key_replacement() {
+    let ul = mount("create-single");
+    let one: Model = vec![("a", "A1")];
+    let (v, result) = create_with_reaction(&ul, &one, "replace:a");
+    assert!(
+        matches!(result, KeyedListApplyResult::ResyncRequired { .. }),
+        "single-row replacement must be detected: {result:?}"
+    );
+    let _ = settle(&ul, &v, result);
+    assert_matches(&ul, &one);
+}
+
+#[wasm_bindgen_test]
+fn create_keeps_escape_and_follow_up_update_converges() {
+    let ul = mount("create-escape");
+    let payload = "<img src=x onerror=alert(1)>";
+    let model: Model = vec![("a", payload), ("b", payload), ("c", "C1")];
+    let (mut state, empty) = cleared_state(&ul);
+    let v = view(&model, "a", "0", false);
+    let kept = node_of(apply_keyed_list_with_previous(
+        &doc(),
+        &ul,
+        empty,
+        v,
+        &mut state,
+    ));
+    assert_matches(&ul, &model);
+    assert!(ul.query_selector("img").unwrap().is_none());
+    let next = updated();
+    let v2 = view(&next, "a", "1", false);
+    node_of(apply_keyed_list_with_previous(
+        &doc(),
+        &ul,
+        kept,
+        v2,
+        &mut state,
+    ));
+    assert_matches(&ul, &next);
+}
+
+/// `n` 行（先頭 3 行は a/b/c、hook は a）。
+fn view_n(n: usize) -> Node {
+    let items = (0..n)
+        .map(|i| {
+            let key = match i {
+                0 => "a".to_string(),
+                1 => "b".to_string(),
+                2 => "c".to_string(),
+                _ => format!("k{i}"),
+            };
+            let mut children = vec![text(format!("row {i}"))];
+            if i == 0 {
+                children.insert(
+                    0,
+                    el(
+                        "fw-sync-hook",
+                        vec![("data-trigger", "0"), ("data-on-connect", "1")],
+                        vec![],
+                    ),
+                );
+            }
+            (key, el("li", vec![], children))
+        })
+        .collect();
+    keyed_list("ul", vec![], "items", items).expect("valid keyed list")
+}
+
+/// create 適用中の `data-key` 読み出しと `nextElementSibling` の回数。
+fn create_reads(ul: &Element, n: usize, action: &str) -> (u32, u32) {
+    let (mut state, empty) = cleared_state(ul);
+    let v = view_n(n);
+    arm_sync_hook(action, 1);
+    spy_start();
+    let _ = apply_keyed_list_with_previous(&doc(), ul, empty, v, &mut state);
+    spy_stop();
+    (spy_key_reads(), spy_sibling_reads())
+}
+
+#[wasm_bindgen_test]
+fn create_without_external_change_skips_the_final_full_scan() {
+    let ul = mount("create-spy-clean");
+    let n = 50;
+    let (keys, siblings) = create_reads(&ul, n, "none");
+    assert_eq!(ul.children().length() as usize, n);
+    assert!(keys < (n / 2) as u32, "data-key reads: {keys}");
+    assert!(
+        siblings < (n / 2) as u32,
+        "nextElementSibling reads: {siblings}"
+    );
+}
+
+#[wasm_bindgen_test]
+fn create_with_external_change_still_scans_every_row() {
+    let ul = mount("create-spy-dirty");
+    let n = 50;
+    let (keys, siblings) = create_reads(&ul, n, "replace:b");
+    assert!(keys >= n as u32, "data-key reads: {keys}");
+    assert!(siblings >= n as u32, "nextElementSibling reads: {siblings}");
 }
