@@ -1943,11 +1943,11 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 | 操作 | DOM 呼び出し合計 | 値の受け渡し（intern 不可） | 定数名の受け渡し（intern 可） |
 |------|-----------------|---------------------------|----------------------------|
-| create 1,000 行 | 4,031 | `CharacterData.data:set` 2,000 | `createElementNS` 3、`setAttribute` 1 |
-| update 100 行 | 2,313 | `CharacterData.data:set` 100 | 0（`Attr.name:get` 101 と `data:get` 200 は JS→Rust で効果なし） |
+| create 1,000 行 | 4,031 | `CharacterData.data:set` 2,000 | `createElementNS` 3（名前空間とタグ名の 2 文字列で 6 回）、`setAttribute` 1（属性名）、`getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 9 回 |
+| update 100 行 | 2,313 | `CharacterData.data:set` 100 | `getAttribute` 1（`KEY_ATTR`）、`getElementById` 1（`TBODY_ID`）で計 2 回（`Attr.name:get` 101 と `data:get` 200 は JS→Rust で効果なし） |
 | clear | 15 | 0 | 0 |
 
-- create で Rust→JS へ渡る定数名は約 4 回で、全体の 0.1% 未満である。update は 0 回である
+- create で Rust→JS へ渡る定数名は 9 回前後で、DOM 呼び出し合計の 0.3% 未満である。update は 2 回で、0.1% 未満である
 - 一方 `enable-interning` を有効にすると、intern していない `&str` を含む JS へ渡す全文字列に HashMap 探索が付く。create では約 2,000 回の値に探索だけが増える
 - JFB（各要素が `class` を持つ）の `sync_attrs` は名前を渡すため効き得るが、本節では未計測である
 
