@@ -679,7 +679,8 @@ pub(crate) trait ChildNodeDom: KeyedListDom {
     /// `child_kind` が `Element` の場合のみ `Some` を返し、
     /// [`KeyedListDom::Handle`]（`sync_attrs`/`replace_item_children`/
     /// `tag_name`/[`Self::child_handles`] 自身への再入力）として使える
-    /// ハンドルへ変換する。
+    /// ハンドルへ変換する。web-sys 実装は `nodeType` で型を再検査し、不一致なら
+    /// `None` を返す（`set_text_data` は `false`、`text_data` は空文字列）。
     fn as_element(&mut self, node: &Self::ChildHandle) -> Option<Self::Handle>;
 
     /// `child_kind` が `Text` の場合の `CharacterData.data` への代入
@@ -1228,7 +1229,7 @@ pub(crate) trait ChildExchangeDom {
     /// ロールバック手順自体（`remove_child`/`insert_before` の逆操作）が
     /// 失敗した場合に呼ばれる（設計書 §6 不変条件 6「残る有限のリスク」）。
     /// 既定は no-op（native モックはログ出力不要）。`web-sys` 実装は固定
-    /// 英語文言の警告ログ（不変条件 7）を出す。
+    /// 英語文言の警告ログ（不変条件 7）を debug ビルドでのみ出す。
     fn on_rollback_failed(&mut self) {}
 }
 
@@ -1316,7 +1317,7 @@ pub(crate) trait RootReplaceDom {
     /// ロールバック手順自体（挿入済み `new` の除去）が失敗した場合に
     /// 呼ばれる（設計書 §6 不変条件 6「残る有限のリスク」と同種）。既定は
     /// no-op（native モックはログ出力不要）。`web-sys` 実装は固定英語
-    /// 文言の警告ログ（不変条件 7）を出す。
+    /// 文言の警告ログ（不変条件 7）を debug ビルドでのみ出す。
     fn on_rollback_failed(&mut self) {}
 }
 

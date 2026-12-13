@@ -19,8 +19,8 @@
 //! `WebSysKeyedDom::move_before` が個別に `insert_before` するのみで
 //! fragment を一切使わない（フォーカス保持の不変条件、設計書 §5.3）。
 //!
-//! `fandhe_frontend_core::Node::RawHtml` を含む部分木は `web_sys::console` へ
-//! 英語固定文言の警告を出したうえで、その `RawHtml` ノードを含む部分木
+//! `fandhe_frontend_core::Node::RawHtml` を含む部分木は（debug ビルドのみ
+//! `web_sys::console` へ英語固定文言の警告を出したうえで）、その `RawHtml` ノードを含む部分木
 //! **全体**を構築失敗（`None`）として呼び出し元へ伝播する（本経路に
 //! エスケープ迂回を組み込まない、設計書 §9 不変条件 4）。祖先ノードの
 //! `build_dom_node_with_namespace` は子 1 件の `None` を無言で読み飛ばさず、
@@ -163,12 +163,13 @@ pub fn find_list_element(
 
 /// [`WebSysKeyedDom::replace_item_children`] のロールバック手順自体
 /// （`insert_before`/`remove_child`/`append_child` の逆操作）が失敗した
-/// 場合に出す固定英語文言の警告（設計書 §6 不変条件 6「残る有限の
+/// 場合に出す固定英語文言の警告（debug ビルドのみ。設計書 §6 不変条件 6「残る有限の
 /// リスク」・不変条件 7〔キー値・アイテム内容を含めない〕）。`unwrap()`/
 /// `panic!` は使わず、当該アイテム 1 件が不定状態になりうることを警告
 /// ログのみで示し処理を継続する。文言は rodata 削減のため短縮している
 /// （不変条件 6・7 は保ったまま、イシュー #1388）。
 fn warn_replace_item_children_rollback_failed() {
+    #[cfg(debug_assertions)]
     web_sys::console::warn_1(
         &"fandhe-frontend-wasm-client: child replacement rollback failed (item left in an inconsistent state)"
             .into(),
@@ -183,6 +184,7 @@ fn warn_replace_item_children_rollback_failed() {
 /// のみで示し処理を継続する。文言は rodata 削減のため短縮している
 /// （不変条件 6・7 は保ったまま、イシュー #1388）。
 fn warn_replace_root_rollback_failed() {
+    #[cfg(debug_assertions)]
     web_sys::console::warn_1(
         &"fandhe-frontend-wasm-client: root replacement rollback failed (item left in an inconsistent state)"
             .into(),
@@ -241,7 +243,7 @@ pub fn take_keyed_list_node(node: &mut Node, field: &str) -> Option<Node> {
 /// （`create_element`/`set_text_content`/`append_child` の再帰、
 /// `innerHTML`/`insert_adjacent_html` 不使用）。
 ///
-/// `Node::RawHtml` を含む部分木は `console` へ警告したうえで部分木全体を
+/// `Node::RawHtml` を含む部分木は（debug ビルドのみ `console` へ警告したうえで）部分木全体を
 /// 構築失敗として呼び出し元へ伝播する fail-closed（不変条件 4）。属性名・
 /// タグ名は `fandhe_frontend_interactive::AppState::view()` 等
 /// 呼び出し側の `&'static str`/コンパイル時に固定された文字列であることを
@@ -377,6 +379,8 @@ fn build_dom_node_with_namespace(
             // 構造的に持たない（設計書 §9 不変条件 4）。内容は含めない
             // 固定英語文言でログのみ残す（不変条件 6。文言は rodata 削減の
             // ため短縮している、イシュー #1388）。
+            // 診断は debug ビルドのみ。release では `None` の戻り値だけで伝える。
+            #[cfg(debug_assertions)]
             web_sys::console::warn_1(
                 &"fandhe-frontend-wasm-client: skipped an unsupported RawHtml node".into(),
             );
@@ -773,7 +777,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    不変条件のまま継承される）。プロトタイプ自身を `items[0]` の
     ///    成果物として使う（clone 1 回を節約）。
     /// 2. 束縛点（`template.text_paths()`）のハンドルをプロトタイプ上で
-    ///    1 回だけ解決する（`resolve_child_path` + `dyn_into::<CharacterData>`）。
+    ///    1 回だけ解決する（`resolve_child_path` + `unchecked_into::<CharacterData>`）。
     /// 3. `items[1..]` は行ごとに、各 `item` の束縛点の値を `write_row`
     ///    （`text_value_at`）でプロトタイプの束縛点へ直接 `set_data`、
     ///    ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
@@ -814,7 +818,11 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             Vec::with_capacity(template.text_paths().len());
         for path in template.text_paths() {
             let target = resolve_child_path(&proto, path)?;
-            handles.push(target.dyn_into::<web_sys::CharacterData>().ok()?);
+            // `instanceof` を使わず `nodeType` で検査し、不一致は `None`（再同期）。
+            if !is_character_data(&target) {
+                return None;
+            }
+            handles.push(target.unchecked_into::<web_sys::CharacterData>());
         }
 
         let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
@@ -1204,31 +1212,44 @@ impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
         }
     }
 
+    /// `nodeType` が Element のときだけ `Element` として返す（`instanceof` を使わず
+    /// glue の import を増やさない）。それ以外は `None`。
     fn as_element(&mut self, node: &web_sys::Node) -> Option<Element> {
-        node.clone().dyn_into::<Element>().ok()
+        (node.node_type() == web_sys::Node::ELEMENT_NODE)
+            .then(|| node.clone().unchecked_into::<Element>())
     }
 
     /// `CharacterData.data` への文字列代入（`set_data`、REQ-1 既定
     /// エスケープの不変条件参照: HTML パースを一切経由しない代入であり
-    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。DOM 標準
-    /// 上この代入自体は失敗しないが、`node` が `CharacterData` へ変換
-    /// できない（`child_kind` が `Text` を返したにもかかわらず実際には
-    /// 異なる、あり得ない乖離）場合のみ `false` を返す。
+    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。`nodeType` が
+    /// `CharacterData` 系でなければ書き込まず `false`（呼び出し側は再同期へ倒す）。
     fn set_text_data(&mut self, node: &web_sys::Node, value: &str) -> bool {
-        match node.dyn_ref::<web_sys::CharacterData>() {
-            Some(cd) => {
-                cd.set_data(value);
-                true
-            }
-            None => false,
+        if !is_character_data(node) {
+            return false;
         }
+        node.unchecked_ref::<web_sys::CharacterData>()
+            .set_data(value);
+        true
     }
 
+    /// `CharacterData` 系でなければ空文字列（[`Self::set_text_data`] と同じ判定）。
     fn text_data(&mut self, node: &web_sys::Node) -> String {
-        node.dyn_ref::<web_sys::CharacterData>()
-            .map(|cd| cd.data())
-            .unwrap_or_default()
+        if !is_character_data(node) {
+            return String::new();
+        }
+        node.unchecked_ref::<web_sys::CharacterData>().data()
     }
+}
+
+/// `nodeType` による `CharacterData` 判定（`instanceof` を使わない）。
+fn is_character_data(node: &web_sys::Node) -> bool {
+    matches!(
+        node.node_type(),
+        web_sys::Node::TEXT_NODE
+            | web_sys::Node::CDATA_SECTION_NODE
+            | web_sys::Node::PROCESSING_INSTRUCTION_NODE
+            | web_sys::Node::COMMENT_NODE
+    )
 }
 
 impl WebSysKeyedDom<'_> {
@@ -4504,5 +4525,130 @@ mod tests {
             "{result:?}"
         );
         assert!(is_empty_state(&state));
+    }
+
+    /// `child_kind` は Text/Element 以外（Comment・ProcessingInstruction）を `Other` に分類する。
+    #[wasm_bindgen_test]
+    fn child_kind_classifies_character_data_other_than_text_as_other() {
+        use crate::keyed_apply::{ChildNodeDom, ChildNodeKind};
+        let document = doc();
+        let list_element = make_list_element(&document, &[]);
+        let mut dom = WebSysKeyedDom {
+            document: &document,
+            list_element: &list_element,
+            new_items: &[],
+            namespace: None,
+            children: None,
+            children_unverified: false,
+            own_child_list: Default::default(),
+        };
+        let text_node: web_sys::Node = document.create_text_node("t").into();
+        let comment: web_sys::Node = document.create_comment("c").into();
+        let element: web_sys::Node = document.create_element("b").unwrap().into();
+        let pi: web_sys::Node = document
+            .create_processing_instruction("x", "y")
+            .unwrap()
+            .into();
+        assert_eq!(dom.child_kind(&text_node), ChildNodeKind::Text);
+        assert_eq!(dom.child_kind(&element), ChildNodeKind::Element);
+        assert_eq!(dom.child_kind(&comment), ChildNodeKind::Other);
+        assert_eq!(dom.child_kind(&pi), ChildNodeKind::Other);
+    }
+
+    /// 型違いのノードでは `as_element` が `None`、`set_text_data` が `false`、
+    /// `text_data` が空文字列になる（fail-closed）。
+    #[wasm_bindgen_test]
+    fn type_checks_fail_closed_on_mismatched_node_types() {
+        use crate::keyed_apply::ChildNodeDom;
+        let document = doc();
+        let list_element = make_list_element(&document, &[]);
+        let mut dom = WebSysKeyedDom {
+            document: &document,
+            list_element: &list_element,
+            new_items: &[],
+            namespace: None,
+            children: None,
+            children_unverified: false,
+            own_child_list: Default::default(),
+        };
+        let text_node: web_sys::Node = document.create_text_node("t").into();
+        let comment: web_sys::Node = document.create_comment("c").into();
+        let element: web_sys::Node = document.create_element("b").unwrap().into();
+
+        assert!(dom.as_element(&element).is_some());
+        assert!(dom.as_element(&text_node).is_none());
+        assert!(dom.as_element(&comment).is_none());
+
+        assert!(!dom.set_text_data(&element, "x"));
+        assert_eq!(dom.text_data(&element), "");
+        assert_eq!(element.text_content().as_deref(), Some(""));
+
+        assert!(dom.set_text_data(&text_node, "new"));
+        assert_eq!(dom.text_data(&text_node), "new");
+        assert!(dom.set_text_data(&comment, "cc"));
+        assert_eq!(dom.text_data(&comment), "cc");
+    }
+
+    /// アイテム内の Text 子が外部コードで Comment / Element に差し替えられても、
+    /// 差し替え先へ新しい値を書かず、収束後の DOM は期待どおりになる。
+    #[wasm_bindgen_test]
+    fn with_previous_does_not_write_into_swapped_child_of_other_kind() {
+        for swap in ["comment", "element"] {
+            let document = doc();
+            let list_element = make_list_element(&document, &["a"]);
+            let previous = keyed_items(&["a"]);
+            let li = list_element.first_element_child().unwrap();
+            let original = li.first_child().unwrap();
+            let replacement: web_sys::Node = if swap == "comment" {
+                document.create_comment("a").into()
+            } else {
+                let b = document.create_element("b").unwrap();
+                b.set_text_content(Some("a"));
+                b.into()
+            };
+            li.replace_child(&replacement, &original).unwrap();
+
+            let new_view = keyed_list(
+                "ul",
+                vec![],
+                "items",
+                vec![("a".to_string(), li_node("a-new"))],
+            )
+            .expect("valid keyed list");
+            let result = apply_keyed_list_with_previous(
+                &document,
+                &list_element,
+                previous,
+                new_view.clone(),
+                &mut KeyedDomState::new(),
+            );
+            if swap == "comment" {
+                let comment: web_sys::CharacterData = replacement.clone().unchecked_into();
+                assert_eq!(comment.data(), "a", "Comment へ新しい値を書いてはならない");
+            } else {
+                assert_eq!(
+                    replacement.text_content().as_deref(),
+                    Some("a"),
+                    "Element の内容を Text として書き換えてはならない"
+                );
+            }
+            if !matches!(result, KeyedListApplyResult::Achieved { .. }) {
+                apply_keyed_list(
+                    &document,
+                    &list_element,
+                    new_view,
+                    &mut KeyedDomState::new(),
+                );
+            }
+            assert_eq!(
+                list_element.text_content().as_deref(),
+                Some("a-new"),
+                "{swap}: 収束後の DOM は新しい view と一致する"
+            );
+        }
+    }
+
+    fn li_node(label: &str) -> Node {
+        li(vec![], vec![text(label)])
     }
 }

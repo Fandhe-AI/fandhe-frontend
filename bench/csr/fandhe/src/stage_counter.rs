@@ -111,11 +111,7 @@ pub fn bench_stage_run(op: u32, idx: u32) -> Result<(), JsValue> {
             }
             "lookup" => {
                 let element = tbody_element()?;
-                let window =
-                    web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
-                let document = window
-                    .document()
-                    .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
+                let document = crate::document()?;
                 p.target = Some((document, element));
             }
             "prev_take" => {

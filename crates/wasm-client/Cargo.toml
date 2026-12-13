@@ -39,7 +39,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4303: apply_ops_with_items を inline(never) にして payload を削る（内部実装のみ、main の 0.10.4 から 0.10.5）。
 # イシュー #4299: 依存先 core 0.5.4・app 0.3.5・interactive 0.2.15 へ追随（内部実装のみ、main の 0.10.5 から 0.10.6）。
 # イシュー #4298: keyed_diff 経由で公開する KeyedOp が借用キーになった破壊的変更に伴うマイナーバンプ（0.10.6 から 0.11.0）。
-version = "0.11.0"
+# イシュー #4300: glue の型判定 import と console.warn を除き payload を削る（内部実装のみ、main の 0.11.0 から 0.11.1）。
+version = "0.11.1"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -383,6 +384,8 @@ fandhe-frontend-server = { path = "../server" }
 version = "0.3"
 features = [
   "HtmlElement",
+  "Comment",
+  "ProcessingInstruction",
   "EventInit",
   "HtmlCollection",
   "MutationObserver",
