@@ -47,7 +47,7 @@ pub(crate) mod build_counter {
     }
 
     /// [`super::FxStrMap`]/[`super::FxStrSet`] の `with_capacity_and_hasher`
-    /// から呼ばれる、構築 1 回ぶんの計上。
+    /// から呼ばれる、構築 1 回ぶんの計上（重複検査ゲートの表は対象外）。
     pub(crate) fn increment() {
         COUNT.with(|c| c.set(c.get() + 1));
     }
@@ -225,6 +225,16 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
         }
     }
 
+    /// [`Self::with_capacity_and_hasher`] と同じ空マップを、`build_counter` の計上なしで作る。
+    /// 前段スキップのゲート（`keyed.rs` の重複検査）専用で、遅い経路の表の構築数を汚さない。
+    #[inline]
+    pub(crate) fn for_duplicate_check(capacity: usize, hasher: S) -> Self {
+        FxStrMap {
+            entries: map_with_capacity(capacity),
+            hasher,
+        }
+    }
+
     /// `key` の一次ハッシュ（`u64`）を計算する。
     #[inline]
     fn primary_hash(&self, key: &str) -> u64 {
@@ -310,8 +320,8 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
 /// `contains`/`insert` の呼び出し側可読性のため専用の型として提供する）。
 /// 設計・脅威モデルは [`FxStrMap`] の型 doc と完全に同一。
 pub(crate) struct FxStrSet<'a, S = FxBuildHasher> {
-    entries: FxHashMap<u64, &'a str>,
-    hasher: S,
+    // 値型 `usize` の `FxStrMap` へ載せ、内側ハッシュ表の単相化を共有する。
+    inner: FxStrMap<'a, usize, S>,
 }
 
 impl<'a> FxStrSet<'a, FxBuildHasher> {
@@ -327,46 +337,22 @@ impl<'a, S: std::hash::BuildHasher> FxStrSet<'a, S> {
     /// （テスト用の衝突ハッシャ注入経路、[`FxStrMap`] 型 doc 参照）。
     #[inline]
     pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: S) -> Self {
-        // テスト専用の構築回数カウンタ（`build_counter`
-        // doc 参照）。prod ビルドには一切残らない。
-        #[cfg(test)]
-        build_counter::increment();
         FxStrSet {
-            entries: map_with_capacity(capacity),
-            hasher,
+            inner: FxStrMap::with_capacity_and_hasher(capacity, hasher),
         }
     }
 
     /// `key` が集合に含まれるかを返す（[`FxStrMap::get`] と同じ衝突判定）。
     #[inline]
     pub(crate) fn contains(&self, key: &str) -> Result<bool, KeyHashCollisionError> {
-        match self.entries.get(&self.hasher.hash_one(key)) {
-            None => Ok(false),
-            Some(stored_key) if *stored_key == key => Ok(true),
-            Some(_) => Err(KeyHashCollisionError),
-        }
+        self.inner.get(key).map(|v| v.is_some())
     }
 
     /// `key` を集合へ追加する。新規追加なら `Ok(true)`、既に同一文字列の
-    /// キーが存在していたなら追加せず `Ok(false)`（`HashSet::insert` と
-    /// 同じ戻り値セマンティクス）。一次ハッシュが衝突した場合（格納済み
-    /// キーが `key` と不一致）は [`KeyHashCollisionError`]。
+    /// キーが存在していたなら `Ok(false)`、一次ハッシュ衝突は [`KeyHashCollisionError`]。
     #[inline]
     pub(crate) fn insert(&mut self, key: &'a str) -> Result<bool, KeyHashCollisionError> {
-        use std::collections::hash_map::Entry;
-        match self.entries.entry(self.hasher.hash_one(key)) {
-            Entry::Vacant(slot) => {
-                slot.insert(key);
-                Ok(true)
-            }
-            Entry::Occupied(slot) => {
-                if *slot.get() == key {
-                    Ok(false)
-                } else {
-                    Err(KeyHashCollisionError)
-                }
-            }
-        }
+        self.inner.insert(key, 0).map(|old| old.is_none())
     }
 }
 
