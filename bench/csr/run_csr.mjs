@@ -214,6 +214,7 @@ async function main() {
   // payload 専用の leptos・fandhe-thin と、スパイクの owned-dom は --framework での明示指定（同一 UI の検証用）に限り受理し、
   // 既定実行の対象・欠落判定（ALL_FRAMEWORKS）には含めない。
   // `--extra-ops`: swap / remove / select も計測する（これらを持つスパイク構成のみ。持たない対象は fail-closed）。
+  // extraFlags は frameworks.mjs の parseFrameworkCliArgs が既に受理し、指定分を parsed.flags で返す。
   const parsed = parseFrameworkCliArgs(process.argv.slice(2), EXPLICIT_FRAMEWORKS, {
     extraFlags: ["--extra-ops"],
   });
