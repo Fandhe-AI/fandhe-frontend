@@ -1860,18 +1860,25 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - payload は、panic=abort を §3.11 で確認しており、wasm の既定として既に効いている（`.cargo/config.toml` は変えていない）。追加の効果はなかった。-Oz は §18 で手元の wasm-opt（pin 116 ではない）により試したが、pin 環境では未検証である
 - 後続の候補（事実として列挙する。起票はまだしていない）: update の `nodeType` 再読み取り（+500 回）は、`child_kind` で読んだ結果を同じハンドルで再利用すれば、fail-closed を保ったまま消せる可能性がある。未検証である
 
-## 20. create の行生成を 1 回の JS 呼び出しにまとめる案のスパイク（#4315）
+## 20. #4316 create の data-key の書き込み方式（Attr.value 代入）
+
+- 変更: `create_items_from_template` が data-key の `Attr` を 1 回だけ取得し、行ごとに `Attr.value` へ代入する。`setAttribute` の属性名文字列を行ごとに JS へ渡さない。
+- 計測: 未検証（この実行環境では Mac mini での交互ラン 5 回以上を実施していない）。採否は「構造上、行ごとの文字列受け渡しが 1 本減り、悪化要因がない」ことによる暫定採用で、前後比較は Mac mini で別途行う。
+- counters の注記: `Attr.value:set` と `Element.getAttributeNode` は `bench/csr/lib/dom-counters.mjs` の計数対象外のため、見かけの write 減少は数えられない API への移動を含む。実質の書き込み回数は同じ。
+- 空の追加先への挿入方式（fragment と切り離しの比較）: 未検証。切り離し方式は counted read +2 / write +1、親の childList 変更、`OwnChildList` 件数の N 化と失敗時ロールバックが必要なため、fragment 方式を据え置いた。
+
+## 21. create の行生成を 1 回の JS 呼び出しにまとめる案のスパイク（#4315）
 
 製品コードは変えず、`create_items_from_template`（`keyed_dom.rs`）を `inline_js` の小さな JS 関数 1 回へ差し替えた版を作って、現行と比べた。本実装するかはユーザー判断である。
 
-### 20.1 変更内容
+### 21.1 変更内容
 
 - 束縛点パス・キー・各行の束縛点の値を、平坦化した `&[u32]` と 1 本の `&str`（行ごとに「キー → 値」、終端位置は UTF-16 単位の累積）で JS へ渡す。JS は束縛点を 1 回だけ辿り、行ごとに `.data =` と `setAttribute("data-key", …)` のあと `cloneNode(true)` する。戻り値は `Vec<JsValue>`。要素数が違う・例外・型違いは空配列を返し、Rust 側が `None`（個別生成へフォールバック）にする
 - DOM への書き込みは `.data =` と `setAttribute` だけ。`innerHTML`・`outerHTML`・`insertAdjacentHTML`・`document.write`・`createContextualFragment`・`DOMParser` は使わない（snippet を grep して 0 件）。属性名は JS 内の定数で、外部から受けない
 - `insert_before_batch`（fragment への 1 行ずつの追加）は変えていない。ここも JS へ移す案は本スパイクでは作っていない
 - 差し替えは `bench/create-batch/create-batch.patch`。`bench/create-batch/spike.sh build` が固定 BASE（`0e4eaba6`）を `git archive` で一時ディレクトリへ展開し、パッチなし（base）とパッチあり（batch）を同じパスで順にビルドする。製品クレート・`bench/csr`・lock は変えない
 
-### 20.2 計測条件
+### 21.2 計測条件
 
 - 機種 `Mac16,6`（M4 Max。PROTOCOL §7 の Mac mini ではない）、Chrome 158、wasm-bindgen-cli 0.2.127・wasm-opt 116（`cargo install --locked` で一時 root へ導入。グローバル環境と lock は不変）
 - base と batch を交互に 6 ラン。`rows_ok`・`escape_ok` は全ランで真
@@ -1879,7 +1886,7 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 集計: 6 ランの `p50` の下側中央値（範囲は最小〜最大）
 - payload の絶対値は一時パスでのビルドのため、通常の `build.sh` とわずかに異なり得る。差だけを読む
 
-### 20.3 時間
+### 21.3 時間
 
 | 系列 | base | batch | 差 | 比 |
 |------|------|-------|----|----|
@@ -1892,7 +1899,7 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 
 total の差は create_op の差とほぼ同じで、layout flush（約 6 ms）は変わらない。total の範囲は重なるため、高負荷下の total の差は有意とまでは言えない。create_op の差は全ランで一貫していた。
 
-### 20.4 payload（gzip）
+### 21.4 payload（gzip）
 
 | 項目 | base | batch | 差 |
 |------|------|-------|----|
@@ -1903,14 +1910,14 @@ total の差は create_op の差とほぼ同じで、layout flush（約 6 ms）�
 
 JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip）、wasm は +71 B。
 
-### 20.5 未検証・制約
+### 21.5 未検証・制約
 
 - Mac mini（PROTOCOL §7）での交互 5 ランは未実施。人手の要対応
 - 非 ASCII の UTF-16 オフセットはベンチのラベルが ASCII のみのため検証していない。本実装するなら browser テストが要る
 - `run_counters.mjs --stages` は chromedriver の有無を確かめておらず未実施。JS 内の DOM 呼び出しも数えるため、境界回数の削減を示す指標にはならない
 - 兄弟 issue #4316（`data-key` の書き込み・挿入方式）が同じ関数を触るため、マージ順でパッチがずれ得る
 
-### 20.6 再現手順・生データ
+### 21.6 再現手順・生データ
 
 - `bash bench/create-batch/spike.sh build` → `spike.sh use base|batch` → `node bench/csr/run_csr.mjs --framework fandhe` と `node bench/payload/measure.mjs --framework fandhe`。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
 - 生データ: `docs/reports/assets/create-batch-spike-4315/`（`csr-*.jsonl`・`payload-*.txt`・`quiet.log`）
