@@ -2772,3 +2772,90 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。コ
   - `twiggy-top-base.txt`・`twiggy-dominators-base.txt`・`twiggy-monos-base.txt`: twiggy の出力（上位のみ）
   - `csr-<base|m2|c2|all>.jsonl`: CSR の 3 ラン（`notes` を除去）、`quiet.log`: ラン前後の load average
   - `env-and-sha.txt`: 環境と wasm の sha256（2 回のビルドで一致）
+
+## 31. -Oz を pin の wasm-opt 116 で Mac mini 計測（#4356）
+
+§18 は pin ではない手元の wasm-opt で `-Oz` を試しただけで、pin（116）・標準計測機（Mac mini）では未検証だった（§19.8、§29.9）。本節は fandhe の CSR ベンチ wasm を、現行の `-Os` と `-Oz` の 2 構成で作り、payload と CSR 時間を比べた結果である。製品コード（`crates/*`）・`templates/` は変えていない。変えたのは `bench/wasm-oz/`（スパイク）だけである。§1〜§30 の数値は書き換えていない。
+
+### 31.1 計測条件
+
+- 計測コミット（BASE）は `a680713d`（`a680713d92adf61856f4895109602db5a5955e46`）。計測日は 2026-12-14 04:22〜05:17（+0900）
+- 計測機は Mac mini（§2 の条件）。M4・10 コア・16 GB、macOS 27.0.1、AC 電源、低電力モード無効、rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80（`assets/wasm-oz-4356/env.txt`）
+- 現行の最適化レベルは `-Os`。`bench/csr/fandhe/build.sh` は `wasm-opt -Os --strip-debug --strip-producers`、`templates/app/tools/wasm/build.sh` も `wasm-opt -Os`（soft-skip）で、どちらも `-Os` である
+- 構成は 2 つ。いずれも BASE を同じ展開パスでビルドした
+  - `os`: パッチなし（`-Os`）
+  - `oz`: `oz.patch`（`bench/csr/fandhe/build.sh` の `wasm-opt -Os` を `-Oz` にする 1 行。sha256 は `233b45be4d47710dba20be8e35d9e41c34ee33549482f96edbf7e30aee4de060`）
+- rustc 側の opt-level（`.cargo/config.toml` の `"s"`）は変えていない。変えたのは wasm-opt のレベルだけである。`docs/ci/wasm-opt-adoption-evaluation.md` の #1387・#1408 は rustc の `opt-level="z"` と `-Oz` を同時に変え、`mean_ms` で比べ、pin 以外の条件だった。本計測は wasm-opt のみ・pin 116・Mac mini・p50 の下側中央値・5 ラウンド交互で、条件が異なる
+- wasm の sha256 は `os` が `6f54c8ae…`、`oz` が `4b0f54ed…` で異なり、glue（`202e5207…`）と bootstrap（`be57e340…`）は一致した（`wasm-sha256.txt`）。wasm-opt が wasm だけを変えていることの確認になる
+- ラウンド k の構成順は (os, oz) を k−1 回転した並びで、奇数ラウンドが os→oz、偶数ラウンドが oz→os。1 ランは `run_csr.mjs --framework fandhe` の 1 プロセス（各系列 25 反復）。各ランで version が `+spike-<構成>` であること、`rows_ok`・`escape_ok` が真であることを確かめた。無効ランは 0 件、やり直しは発生していない（`run-events.log`）。`escape_ok` は `-Oz` でも真で、XSS 回帰検証は通る
+- payload（gzip・Brotli）は構成ごとに 1 回測った
+
+### 31.2 判定ルール（計測前に固定）
+
+- 集計: 5 ランの `p50_ms` の下側中央値（PROTOCOL §7）。範囲は 5 ランの `p50_ms` の最小〜最大、p95 は 5 ランの `p95_ms` の中央値。各ランの `mean_ms` の中央値を併記する。p50 は 0.1 ms 刻みのため、update_op のように 0.5 ms 前後の系列では 1 段が約 20% になる
+- `-Oz` は、(a) 合計 gzip が現行より小さく、かつ (b) create・update・clear の total と create_op・update_op・clear_op の 6 系列の p50 中央値がどれも現行比 +5% を超えないとき「基準を満たす」
+- `mean_ms` 中央値でも同じ判定を出し、p50 と食い違うときは両方を書く。採否は p50 で決める
+
+### 31.3 静かさ
+
+- 開始前・ビルド前・各ラウンドの前・各ランの前に、1 分 load average が 3 未満で CPU 20% 以上のプロセスが無い状態が 30 秒おきに 3 回続くまで待った。他の利用者の索引処理（`mds_stores`・`mds`・`fseventsd` 等）が断続的に動き、待ちは 12 回（各 180 秒）、累計 36 分だった。待ちの間の最大 load average は 6.61。他の利用者のプロセスには触れていない
+- 待ちを抜けた後の各ラン直前の 1 分 load average は 0.91〜1.79（10 ラン）。各ラン直後は 1.08〜5.51（ラウンド 1 の os の直後だけ 5.51、ほかは 1.82 以下）
+- 値は `quiet.log` を正とする。閾値を超えたプロセスのコマンド名と CPU% だけを残し、ユーザー名・PID・パスは記録していない
+
+### 31.4 CSR
+
+fandhe の CSR（ms）。p50 は 5 ランの中央値（範囲）、差は現行（`-Os`）比。
+
+| 系列 | 構成 | p50 中央値（範囲） | p95 中央値 | `mean_ms` 中央値 | p50 差 | `mean_ms` 差 |
+|------|------|--------------------|-----------|------------------|--------|--------------|
+| create | os | 6.7（6.6〜6.8） | 7.1 | 6.732 | — | — |
+| create | oz | 6.6（6.6〜6.7） | 7.6 | 6.748 | −1.5% | +0.2% |
+| update | os | 2.1（2.1〜2.2） | 2.4 | 2.152 | — | — |
+| update | oz | 2.1（2.0〜2.1） | 2.3 | 2.108 | ±0% | −2.0% |
+| clear | os | 0.7（0.7〜0.8） | 0.8 | 0.700 | — | — |
+| clear | oz | 0.7（0.7〜0.7） | 0.8 | 0.700 | ±0% | ±0% |
+| create_op | os | 1.4（1.3〜1.4） | 1.6 | 1.376 | — | — |
+| create_op | oz | 1.4（1.3〜1.4） | 1.6 | 1.380 | ±0% | +0.3% |
+| update_op | os | 0.6（0.5〜0.6） | 0.7 | 0.572 | — | — |
+| update_op | oz | 0.5（0.5〜0.6） | 0.7 | 0.556 | −16.7% | −2.8% |
+| clear_op | os | 0.7（0.6〜0.7） | 0.8 | 0.696 | — | — |
+| clear_op | oz | 0.7（0.6〜0.7） | 0.8 | 0.680 | ±0% | −2.3% |
+
+- 各ランの値は `assets/wasm-oz-4356/aggregate.txt` にある
+- update_op の p50 差 −16.7% は 0.6 → 0.5 ms の 1 段である。`mean_ms` では −2.8% にとどまる。差はどの系列も範囲の内側に収まり、`-Oz` が CSR 時間を変える証拠は 5 ランからは得られない
+
+### 31.5 payload
+
+gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含む。
+
+| 構成 | glue JS | wasm | 合計 gzip | 合計 Brotli | 合計 raw |
+|------|---------|------|-----------|-------------|----------|
+| os | 2,966 / 2,615 | 42,899 / 35,042 | 46,069 | 37,807 | 108,310 |
+| oz | 2,966 / 2,615 | 42,952 / 35,020 | 46,122 | 37,785 | 108,060 |
+| 差（oz − os） | ±0 | +53（+0.12%）/ −22（−0.06%） | +53（+0.12%） | −22（−0.06%） | −250（−0.23%） |
+
+`os` の wasm（gzip 42,899）は §27 の `99870b6e` の値と一致した。
+
+### 31.6 判定
+
+- 条件 (a): 合計 gzip は +53 B（+0.12%）で、現行より小さくない。**満たさない**。Brotli は −22 B（−0.06%）、raw は −250 B で、どちらも差は 0.3% 未満である
+- 条件 (b): p50 は 6 系列が −16.7〜±0% で、どれも +5% を超えない。**満たす**。`mean_ms` でも −2.8〜+0.3% で、p50 と結論は一致する
+- 結論は p50 で決める。(a) を満たさないため、次のとおりとする
+
+**-Oz: 基準を満たさない**
+
+後続の #4357 は、この行を読んで採否を反映する。
+
+### 31.7 未検証・制約
+
+- counters（DOM 呼び出し数・割り当て要求数）は測っていない。wasm-opt はこれらを変えない前提だが、未検証である
+- 初期化時間（`run_load.mjs`）・メモリ使用量は未計測
+- 通常の `bench/csr/fandhe/build.sh` の成果物との sha256 照合は行っていない。ただし `os` の wasm の gzip は §27 の値と一致した
+- 各構成 5 ランで、range は 0.1 ms 刻みの量子化に近い（update_op の 1 段が約 20%）
+- `-Oz` は rustc の opt-level を `"s"` のまま、wasm-opt だけを変えた構成である。`opt-level="z"` との組み合わせは測っていない
+
+### 31.8 再現手順・生データ
+
+- 生データは [`docs/reports/assets/wasm-oz-4356/`](assets/wasm-oz-4356/)（`csr-<os|oz>.jsonl`・`payload-<os|oz>.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`）。`csr-*` は従来どおり `notes` から Chrome 実行ファイルのパスを除いた
+- 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと、`SPIKE_TMPDIR=<専用ディレクトリ>` を指定して `bash bench/wasm-oz/spike.sh build`。構成の切り替えは `spike.sh use <os|oz>`、計測は `node bench/csr/run_csr.mjs --framework fandhe`・`node bench/payload/measure.mjs --framework fandhe`
+- 計測ドライバーと集計スクリプトは §2.4・§27 と同じくリポジトリへ入れていない

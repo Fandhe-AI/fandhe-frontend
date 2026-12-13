@@ -1,0 +1,13 @@
+diff --git a/bench/csr/fandhe/build.sh b/bench/csr/fandhe/build.sh
+index 78fe953..01821ac 100755
+--- a/bench/csr/fandhe/build.sh
++++ b/bench/csr/fandhe/build.sh
+@@ -175,7 +175,7 @@ else
+     exit 1
+   fi
+   opt_tmp="$(mktemp "${out_dir}/.fandhe_bench_bg.wasm-opt.XXXXXX")"
+-  if wasm-opt -Os --strip-debug --strip-producers "${bg_wasm}" -o "${opt_tmp}"; then
++  if wasm-opt -Oz --strip-debug --strip-producers "${bg_wasm}" -o "${opt_tmp}"; then
+     chmod 644 "${opt_tmp}"
+     mv "${opt_tmp}" "${bg_wasm}"
+   else

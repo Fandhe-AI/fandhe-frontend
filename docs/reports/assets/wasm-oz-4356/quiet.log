@@ -1,0 +1,99 @@
+2026-12-14 04:22:42 pre-build load=[6.61 2.57 1.72] BUSY mds_stores:231.1  waited=0s -> wait 180s
+2026-12-14 04:25:42 pre-build load=[1.31 1.92 1.61] check=1/3 ok
+2026-12-14 04:26:12 pre-build load=[1.24 1.84 1.59] check=2/3 ok
+2026-12-14 04:26:42 pre-build load=[1.15 1.76 1.57] check=3/3 ok
+2026-12-14 04:26:42 pre-build PASSED waited=180s
+2026-12-14 04:27:07 round1-before load=[6.32 2.93 2.00] BUSY mds_stores:359.6 mds:28.5 mediaanalysisd:24.6  waited=0s -> wait 180s
+2026-12-14 04:30:07 round1-before load=[1.77 2.33 1.92] BUSY PerfPowerServices:59.8 runningboardd:24.9  waited=180s -> wait 180s
+2026-12-14 04:33:07 round1-before load=[1.50 1.94 1.83] check=1/3 ok
+2026-12-14 04:33:37 round1-before load=[1.42 1.88 1.81] check=2/3 ok
+2026-12-14 04:34:07 round1-before load=[1.29 1.81 1.79] check=3/3 ok
+2026-12-14 04:34:07 round1-before PASSED waited=360s
+2026-12-14 04:34:07 round1-os-run-before load=[1.29 1.81 1.79] check=1/3 ok
+2026-12-14 04:34:37 round1-os-run-before load=[1.26 1.76 1.77] check=2/3 ok
+2026-12-14 04:35:07 round1-os-run-before load=[1.29 1.72 1.75] check=3/3 ok
+2026-12-14 04:35:07 round1-os-run-before PASSED waited=0s
+2026-12-14 04:35:09 round1-os-run after load=[5.51 2.59 2.06]
+2026-12-14 04:35:09 round1-oz-run-before load=[5.51 2.59 2.06] BUSY mds_stores:30.2 mds:23.6  waited=0s -> wait 180s
+2026-12-14 04:38:09 round1-oz-run-before load=[1.79 2.08 1.93] check=1/3 ok
+2026-12-14 04:38:39 round1-oz-run-before load=[1.79 2.05 1.93] check=2/3 ok
+2026-12-14 04:39:09 round1-oz-run-before load=[1.48 1.95 1.89] check=3/3 ok
+2026-12-14 04:39:09 round1-oz-run-before PASSED waited=180s
+2026-12-14 04:39:11 round1-oz-run after load=[1.48 1.95 1.89]
+2026-12-14 04:39:11 round1-after after load=[1.48 1.95 1.89]
+2026-12-14 04:39:11 round2-before load=[1.48 1.95 1.89] BUSY mds_stores:33.3 fseventsd:25.0 mds:24.6  waited=0s -> wait 180s
+2026-12-14 04:42:11 round2-before load=[1.32 1.70 1.80] check=1/3 ok
+2026-12-14 04:42:41 round2-before load=[1.37 1.66 1.78] check=2/3 ok
+2026-12-14 04:43:11 round2-before load=[1.37 1.63 1.76] check=3/3 ok
+2026-12-14 04:43:11 round2-before PASSED waited=180s
+2026-12-14 04:43:11 round2-oz-run-before load=[1.37 1.63 1.76] check=1/3 ok
+2026-12-14 04:43:41 round2-oz-run-before load=[1.28 1.59 1.74] check=2/3 ok
+2026-12-14 04:44:11 round2-oz-run-before load=[1.18 1.54 1.72] check=3/3 ok
+2026-12-14 04:44:11 round2-oz-run-before PASSED waited=0s
+2026-12-14 04:44:13 round2-oz-run after load=[1.24 1.54 1.72]
+2026-12-14 04:44:13 round2-os-run-before load=[1.24 1.54 1.72] BUSY mds_stores:32.8 mds:30.7 fseventsd:23.4  waited=0s -> wait 180s
+2026-12-14 04:47:13 round2-os-run-before load=[0.91 1.30 1.58] check=1/3 ok
+2026-12-14 04:47:43 round2-os-run-before load=[1.03 1.28 1.57] check=2/3 ok
+2026-12-14 04:48:13 round2-os-run-before load=[1.08 1.27 1.55] check=3/3 ok
+2026-12-14 04:48:13 round2-os-run-before PASSED waited=180s
+2026-12-14 04:48:14 round2-os-run after load=[1.08 1.27 1.55]
+2026-12-14 04:48:14 round2-after after load=[1.08 1.27 1.55]
+2026-12-14 04:48:14 round3-before load=[1.08 1.27 1.55] BUSY mds:21.3  waited=0s -> wait 180s
+2026-12-14 04:51:14 round3-before load=[1.17 1.24 1.48] check=1/3 ok
+2026-12-14 04:51:45 round3-before load=[1.37 1.27 1.48] check=2/3 ok
+2026-12-14 04:52:15 round3-before load=[1.37 1.28 1.48] check=3/3 ok
+2026-12-14 04:52:15 round3-before PASSED waited=180s
+2026-12-14 04:52:15 round3-os-run-before load=[1.37 1.28 1.48] check=1/3 ok
+2026-12-14 04:52:45 round3-os-run-before load=[1.33 1.28 1.47] check=2/3 ok
+2026-12-14 04:53:15 round3-os-run-before load=[1.34 1.28 1.46] check=3/3 ok
+2026-12-14 04:53:15 round3-os-run-before PASSED waited=0s
+2026-12-14 04:53:16 round3-os-run after load=[1.34 1.28 1.46]
+2026-12-14 04:53:16 round3-oz-run-before load=[1.34 1.28 1.46] BUSY mds_stores:35.6 mds:27.4  waited=0s -> wait 180s
+2026-12-14 04:56:16 round3-oz-run-before load=[1.21 1.21 1.39] check=1/3 ok
+2026-12-14 04:56:46 round3-oz-run-before load=[1.12 1.19 1.38] check=2/3 ok
+2026-12-14 04:57:17 round3-oz-run-before load=[1.14 1.18 1.37] check=3/3 ok
+2026-12-14 04:57:17 round3-oz-run-before PASSED waited=180s
+2026-12-14 04:57:18 round3-oz-run after load=[1.14 1.18 1.37]
+2026-12-14 04:57:18 round3-after after load=[1.14 1.18 1.37]
+2026-12-14 04:57:18 round4-before load=[1.14 1.18 1.37] BUSY mds:28.4 mds_stores:26.1  waited=0s -> wait 180s
+2026-12-14 05:00:18 round4-before load=[1.42 1.23 1.34] check=1/3 ok
+2026-12-14 05:00:48 round4-before load=[1.18 1.19 1.32] check=2/3 ok
+2026-12-14 05:01:18 round4-before load=[1.20 1.19 1.32] check=3/3 ok
+2026-12-14 05:01:18 round4-before PASSED waited=180s
+2026-12-14 05:01:18 round4-oz-run-before load=[1.20 1.19 1.32] check=1/3 ok
+2026-12-14 05:01:48 round4-oz-run-before load=[1.14 1.17 1.31] check=2/3 ok
+2026-12-14 05:02:18 round4-oz-run-before load=[1.08 1.15 1.29] check=3/3 ok
+2026-12-14 05:02:18 round4-oz-run-before PASSED waited=0s
+2026-12-14 05:02:20 round4-oz-run after load=[1.08 1.15 1.29]
+2026-12-14 05:02:20 round4-os-run-before load=[1.08 1.15 1.29] BUSY mds:25.1 mds_stores:20.3  waited=0s -> wait 180s
+2026-12-14 05:05:20 round4-os-run-before load=[1.25 1.17 1.27] check=1/3 ok
+2026-12-14 05:05:50 round4-os-run-before load=[1.17 1.17 1.26] check=2/3 ok
+2026-12-14 05:06:20 round4-os-run-before load=[1.20 1.17 1.26] check=3/3 ok
+2026-12-14 05:06:20 round4-os-run-before PASSED waited=180s
+2026-12-14 05:06:22 round4-os-run after load=[1.26 1.18 1.26]
+2026-12-14 05:06:22 round4-after after load=[1.26 1.18 1.26]
+2026-12-14 05:06:22 round5-before load=[1.26 1.18 1.26] BUSY mds_stores:34.7 mds:27.3 fseventsd:23.7  waited=0s -> wait 180s
+2026-12-14 05:09:22 round5-before load=[1.26 1.27 1.28] check=1/3 ok
+2026-12-14 05:09:52 round5-before load=[1.62 1.35 1.31] check=2/3 ok
+2026-12-14 05:10:22 round5-before load=[1.63 1.38 1.32] check=3/3 ok
+2026-12-14 05:10:22 round5-before PASSED waited=180s
+2026-12-14 05:10:22 round5-os-run-before load=[1.63 1.38 1.32] check=1/3 ok
+2026-12-14 05:10:52 round5-os-run-before load=[1.38 1.34 1.31] check=2/3 ok
+2026-12-14 05:11:22 round5-os-run-before load=[1.82 1.44 1.34] check=3/3 ok
+2026-12-14 05:11:22 round5-os-run-before PASSED waited=0s
+2026-12-14 05:11:24 round5-os-run after load=[1.82 1.44 1.34]
+2026-12-14 05:11:24 round5-oz-run-before load=[1.82 1.44 1.34] BUSY mds:22.6  waited=0s -> wait 180s
+2026-12-14 05:14:24 round5-oz-run-before load=[1.48 1.41 1.34] check=1/3 ok
+2026-12-14 05:14:54 round5-oz-run-before load=[1.48 1.42 1.34] check=2/3 ok
+2026-12-14 05:15:24 round5-oz-run-before load=[1.28 1.38 1.33] check=3/3 ok
+2026-12-14 05:15:24 round5-oz-run-before PASSED waited=180s
+2026-12-14 05:15:25 round5-oz-run after load=[1.50 1.42 1.35]
+2026-12-14 05:15:25 round5-after after load=[1.50 1.42 1.35]
+2026-12-14 05:15:25 payload-os load=[1.50 1.42 1.35] check=1/3 ok
+2026-12-14 05:15:55 payload-os load=[1.20 1.35 1.32] check=2/3 ok
+2026-12-14 05:16:26 payload-os load=[0.98 1.29 1.30] check=3/3 ok
+2026-12-14 05:16:26 payload-os PASSED waited=0s
+2026-12-14 05:16:26 payload-oz load=[0.98 1.29 1.30] check=1/3 ok
+2026-12-14 05:16:56 payload-oz load=[0.98 1.26 1.29] check=2/3 ok
+2026-12-14 05:17:26 payload-oz load=[1.18 1.28 1.29] check=3/3 ok
+2026-12-14 05:17:26 payload-oz PASSED waited=0s
