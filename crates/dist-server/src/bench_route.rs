@@ -55,6 +55,7 @@ pub fn response() -> RouteResponse {
         content_encoding: None,
         vary: None,
         speculation_rules: None,
+        link: None,
     }
 }
 

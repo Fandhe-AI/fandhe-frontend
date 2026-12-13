@@ -46,6 +46,7 @@ use crate::assets::{self, EmbeddedAsset};
 use crate::encoding::{AcceptEncoding, ContentCoding};
 use crate::etag::etag_for;
 use crate::mime::content_type_for_path;
+use crate::preload;
 use crate::speculation::{self, SpeculationMode};
 use fandhe_frontend_server::ssr::respond;
 use std::borrow::Cow;
@@ -102,6 +103,10 @@ pub struct RouteResponse {
     /// 値はコンパイル時固定の `&'static str` のみで、リクエスト・環境変数の文字列をヘッダへ流さない
     /// （ヘッダインジェクション対策、`security.md`）。
     pub speculation_rules: Option<&'static str>,
+    /// `Link` ヘッダ値。wasm を出荷し、hydrate script を参照する 200 の HTML ページにだけ `Some`（[`preload::LINK_HEADER_VALUE`] 固定）。
+    ///
+    /// 値はコンパイル時固定の `&'static str` のみで、リクエストの文字列をヘッダへ流さない（ヘッダインジェクション対策）。
+    pub link: Option<&'static str>,
 }
 
 /// `Vary` の固定値。
@@ -149,6 +154,7 @@ fn resolve(path: &str, accept: AcceptEncoding, speculation: SpeculationMode) -> 
                 content_encoding: None,
                 vary: None,
                 speculation_rules: None,
+                link: None,
             };
         }
     }
@@ -173,6 +179,7 @@ fn resolve(path: &str, accept: AcceptEncoding, speculation: SpeculationMode) -> 
                     content_encoding: None,
                     vary: None,
                     speculation_rules: None,
+                    link: None,
                 },
                 None => not_found(),
             },
@@ -184,7 +191,11 @@ fn resolve(path: &str, accept: AcceptEncoding, speculation: SpeculationMode) -> 
     // 行い、`fandhe-frontend-app` のページ関数を直接呼ばない（重複実装の回避、REQ-6）。
     match respond(path) {
         Some(ssr_response) => {
-            let body = if ssr_response.content_type.starts_with("text/html") {
+            let is_html = ssr_response.content_type.starts_with("text/html");
+            let link =
+                (is_html && ssr_response.status == 200 && preload::applies(&ssr_response.body))
+                    .then_some(preload::LINK_HEADER_VALUE);
+            let body = if is_html {
                 match assets::rewrite_asset_refs(&ssr_response.body) {
                     std::borrow::Cow::Borrowed(_) => ssr_response.body.into_bytes(),
                     std::borrow::Cow::Owned(rewritten) => rewritten.into_bytes(),
@@ -201,6 +212,7 @@ fn resolve(path: &str, accept: AcceptEncoding, speculation: SpeculationMode) -> 
                 content_encoding: None,
                 vary: None,
                 speculation_rules: None,
+                link,
             }
         }
         None => not_found(),
@@ -219,6 +231,7 @@ fn not_found() -> RouteResponse {
         content_encoding: None,
         vary: None,
         speculation_rules: None,
+        link: None,
     }
 }
 
@@ -247,6 +260,7 @@ fn embedded_asset_response(
         content_encoding,
         vary: (asset.br.is_some() || asset.gzip.is_some()).then_some(VARY_ACCEPT_ENCODING),
         speculation_rules: None,
+        link: None,
     }
 }
 

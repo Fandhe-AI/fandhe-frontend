@@ -62,3 +62,21 @@ fn pages_without_hydration_targets_emit_no_script() {
         assert!(!html.contains("<script"), "{page} に script が出ている");
     }
 }
+
+#[test]
+fn link_header_is_set_only_for_hydrating_pages_when_wasm_is_embedded() {
+    use fandhe_frontend_dist_server::preload::LINK_HEADER_VALUE;
+    let wasm_embedded = cfg!(wasm_assets_embedded);
+    let hydrating = get("/items/1");
+    let expected = wasm_embedded.then_some(LINK_HEADER_VALUE);
+    assert_eq!(hydrating.link, expected);
+    // 本文の script 参照は preload の有無に関わらず従来どおり。
+    assert!(html_of("/items/1").contains("<script"));
+    for page in [
+        "/items/__no_such_id__",
+        "/__no_such_route__",
+        HYDRATE_JS_PATH,
+    ] {
+        assert_eq!(get(page).link, None, "{page}");
+    }
+}

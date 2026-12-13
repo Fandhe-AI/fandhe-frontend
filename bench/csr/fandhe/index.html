@@ -16,6 +16,10 @@
   <head>
     <meta charset="utf-8" />
     <title>fandhe-frontend CSR bench</title>
+    <!-- glue と wasm の取得を script 評価と並行にする（製品テンプレートと同じ構成）。
+         crossorigin を外すと二重取得になる。href は bootstrap.js の import と揃える。 -->
+    <link rel="modulepreload" href="fandhe_bench.js" />
+    <link rel="preload" href="fandhe_bench_bg.wasm" as="fetch" type="application/wasm" crossorigin />
   </head>
   <body>
     <button id="create" type="button">Create 1,000 rows</button>
