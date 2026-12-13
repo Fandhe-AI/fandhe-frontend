@@ -1,6 +1,11 @@
 // sizes.mjs の自己テスト。実行: node bench/payload/lib/sizes.test.mjs
 import assert from "node:assert/strict";
-import { brotliDecompressSync, constants, gzipSync } from "node:zlib";
+import {
+  brotliCompressSync,
+  brotliDecompressSync,
+  constants,
+  gzipSync,
+} from "node:zlib";
 import { BROTLI_OPTIONS, measureBuffer, summarizeFiles } from "./sizes.mjs";
 
 const buf = Buffer.from("fandhe payload sample ".repeat(500));
@@ -12,14 +17,13 @@ assert.equal(measureBuffer("a.js", buf).gzip, gzipSync(buf, { level: 9 }).length
 assert.equal(BROTLI_OPTIONS.params[constants.BROTLI_PARAM_QUALITY], 11);
 assert.equal(BROTLI_OPTIONS.params[constants.BROTLI_PARAM_LGWIN], 22);
 
-// 決定的で、圧縮結果は元の入力へ復元できる。
+// 決定的である。
 const a = measureBuffer("a.js", buf);
 assert.equal(a.brotli, measureBuffer("a.js", buf).brotli);
 assert.ok(a.brotli > 0 && a.brotli < a.raw);
+// BROTLI_OPTIONS で圧縮した結果が元の入力へ復元できる（measureBuffer の出力ではなくオプションの妥当性の確認）。
 assert.deepEqual(
-  brotliDecompressSync(
-    (await import("node:zlib")).brotliCompressSync(buf, BROTLI_OPTIONS),
-  ),
+  brotliDecompressSync(brotliCompressSync(buf, BROTLI_OPTIONS)),
   buf,
 );
 
