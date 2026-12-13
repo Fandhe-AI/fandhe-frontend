@@ -1998,7 +1998,7 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 | leptos（参考。bench lock は同時に 0.2.130 へ上げた） | 41,677 | 41,745 | +68 |
 
 - Brotli 合計は fandhe 38,171 → 38,441（+270）、fandhe-thin 14,321 → 14,306（-15）
-- `bundle_size`（wasm-full、REQ-11、上限 200,000 B）は 130,521 → 131,417 B（+896、+0.7%）。上限内
+- `bundle_size`（wasm-full、REQ-11、上限 200,000 B）は 130,521 → 131,417 B（+896、+0.7%）。上限内。この行だけ root workspace のテストなので、before は root lock の 0.2.128、after は root を一時的に 0.2.130 へ上げた値で、上の表（bench lock 0.2.127 起点）とは起点の版が異なる
 
 ### 24.3 境界呼び出し（`BENCH_ALLOC_COUNTER=1`、fandhe）
 
@@ -2018,5 +2018,11 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 ### 24.5 判定
 
-- fandhe の payload が +0.8% 増え、境界呼び出しの減少も時間の改善も確認できない。効果を示せないため、版の一括更新は見送る。fandhe-thin の -36 B は揺れの範囲とみなす
+- fandhe の payload が +0.8% 増え、境界呼び出しの減少も時間の改善も確認できない。効果を示せないため、版の一括更新は見送る。fandhe-thin の -36 B は決定的な実差で、無視できる大きさ
 - 再評価: 上流が固定スロットの対象を広げる、または Mac mini の静かな環境で時間の改善が立証できたとき
+
+### 24.6 再現・生データ
+
+- 基準の BASE は `1cd9df3c`（main）。計測用の変更はコミットへ含めず、一時的な作業コピーだけで行った
+- 再現: BASE の bench lock（0.2.127）で `bench/csr/fandhe` / `bench/csr/fandhe-thin` をビルドして `node bench/payload/measure.mjs` で before を取る。次に bench の lock を `cargo update -p wasm-bindgen --precise 0.2.130`（js-sys / web-sys / wasm-bindgen-futures も連動）で上げ、wasm-bindgen-cli 0.2.130 でビルドし直して after を取る
+- 生データ（`docs/reports/assets/` 配下）は置いていない。数値は本節の表が唯一の記録
