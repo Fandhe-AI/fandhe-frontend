@@ -160,3 +160,36 @@ fn embedding_guide_references_embed_html_template() {
          いない（テンプレートとガイドの相互参照が担保されていない）"
     );
 }
+
+#[test]
+fn embed_html_preloads_glue_and_wasm_before_module_script() {
+    let contents = read_embed_html();
+    let line_of = |needle: &str| {
+        contents
+            .lines()
+            .find(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("{needle} を含む行が見つからない"))
+            .to_string()
+    };
+    let glue = line_of(r#"rel="modulepreload""#);
+    assert!(
+        glue.contains(r#"href="./wasm/fandhe_frontend_wasm_client.js""#),
+        "modulepreload の href が import のパスと一致していない: {glue}"
+    );
+    // crossorigin が欠けると glue の fetch と要求が一致せず二重取得になる。
+    let wasm = line_of(r#"rel="preload""#);
+    for attr in [
+        r#"href="./wasm/fandhe_frontend_wasm_client_bg.wasm""#,
+        r#"as="fetch""#,
+        r#"type="application/wasm""#,
+        "crossorigin",
+    ] {
+        assert!(wasm.contains(attr), "preload に {attr} がない: {wasm}");
+    }
+    let preload_pos = contents.find(r#"rel="preload""#).unwrap();
+    let script_pos = contents.find(r#"<script type="module">"#).unwrap();
+    assert!(
+        preload_pos < script_pos,
+        "preload が module script より後ろにある"
+    );
+}

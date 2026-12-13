@@ -28,6 +28,10 @@
       （.claude/rules/coding-rust.md「HTML 文字列の直接組み立て禁止」）。
   -->
   <title>既存ページへの部分埋め込みサンプル</title>
+  <!-- glue と wasm の取得を script 評価より先に始める。crossorigin を外すと
+       glue の fetch と要求が一致せず二重取得になる。href は下の import と揃える。 -->
+  <link rel="modulepreload" href="./wasm/fandhe_frontend_wasm_client.js">
+  <link rel="preload" href="./wasm/fandhe_frontend_wasm_client_bg.wasm" as="fetch" type="application/wasm" crossorigin>
   <!--
     TASK-8.1（#59）: SSR ページ遷移（クロスドキュメントナビゲーション）を
     JS 0 行で有効化する宣言的機構。`fandhe_frontend_app::page_shell()`（SSR/SSG 標準構成）が

@@ -44,6 +44,7 @@ pub mod mime;
 /// 事前圧縮の対象判定（`build.rs` と `#[path]` で共有、`src/precompress_policy.rs` 冒頭参照）。
 #[doc(hidden)]
 pub mod precompress_policy;
+pub mod preload;
 pub mod routes;
 /// Speculation Rules の配信設定（オプトイン、`src/speculation.rs` 冒頭参照、#4210）。
 pub mod speculation;

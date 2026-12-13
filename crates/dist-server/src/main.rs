@@ -563,6 +563,10 @@ fn response_for(
                 HeaderValue::from_static(rules),
             );
         }
+        // `Speculation-Rules` と同じく 200 と 304 で揃える。値は `preload::LINK_HEADER_VALUE` 固定。
+        if let Some(link) = route_response.link {
+            out.insert(hyper::header::LINK, HeaderValue::from_static(link));
+        }
         // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
         if let Some(cache_control) = route_response.cache_control {
             out.insert(
@@ -641,6 +645,32 @@ mod tests {
         let post = speculative(&Method::POST, "/", &HeaderMap::new());
         assert_eq!(post.status(), 405);
         assert!(post.headers().get(SPEC).is_none());
+    }
+
+    #[test]
+    fn link_header_is_set_on_200_and_304_only_for_html_when_wasm_embedded() {
+        let link = hyper::header::LINK;
+        let ok = response_for(&Method::GET, "/", &HeaderMap::new());
+        assert_eq!(
+            ok.headers().get(&link).is_some(),
+            cfg!(wasm_assets_embedded)
+        );
+        let etag = ok.headers().get(hyper::header::ETAG).unwrap().clone();
+        let mut h = HeaderMap::new();
+        h.insert(hyper::header::IF_NONE_MATCH, etag);
+        let nm = response_for(&Method::GET, "/", &h);
+        assert_eq!(nm.status(), 304);
+        assert_eq!(nm.headers().get(&link), ok.headers().get(&link));
+
+        let asset = response_for(
+            &Method::GET,
+            "/static/view-transitions.js",
+            &HeaderMap::new(),
+        );
+        assert!(asset.headers().get(&link).is_none());
+        let post = response_for(&Method::POST, "/", &HeaderMap::new());
+        assert_eq!(post.status(), 405);
+        assert!(post.headers().get(&link).is_none());
     }
 
     // `resolve_bind_addr` はプロセス環境変数を読まない純粋関数のため、以下は

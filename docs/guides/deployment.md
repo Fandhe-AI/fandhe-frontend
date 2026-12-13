@@ -13,6 +13,14 @@ fandhe-frontend の配布形態は主に 2 通りです。
 静的配置（SSG）と SSR（Vercel Container Images 経由）の 2 通りの方式が
 あります。
 
+## wasm の preload（dist-server、自動）
+
+`fandhe-frontend-dist-server` 0.10.0 以降は、wasm を出荷しているビルドで hydrate script を参照する 200 の HTML ページに `Link` ヘッダを付けます。glue JS の `modulepreload` と wasm の `preload`（`crossorigin` 付き）で、wasm の取得を JS の評価と並行に始めます。設定は不要で、本文は変わりません。
+
+- URL は `/static/wasm/...` の論理パスのままです（ハッシュ付き URL にすると glue の取得と一致せず二重取得になります）
+- 同一オリジンのみのため、`default-src 'self'` 等の CSP でも許可されます
+- wasm を出荷しないビルド（`FANDHE_FRONTEND_WASM_BUILD=0` 等）や hydrate script のないページには付きません
+
 ## Speculation Rules（dist-server、オプトイン）
 
 `fandhe-frontend-dist-server` 0.8.0 以降は、環境変数 `FANDHE_FRONTEND_SPECULATION_RULES` で投機的読み込みを有効にできます。

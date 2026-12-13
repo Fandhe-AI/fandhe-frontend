@@ -395,6 +395,7 @@ PoC-4 は `axum::Router` で `/`・`/items/:id`・`/static/*path` を直接ル�
   `PORT` の値を一切検証しない（優先順位 1 が常に勝つ）。`PORT` が不正値
   （非数値・`0`・65535 超・非 UTF-8）の場合は起動を失敗させ、`PORT` の実際の
   値を含まない固定の英語メッセージを stderr へ出力する。
+- **`Link` preload ヘッダ（イシュー #4322）**: wasm が埋め込み済みで、本文が `/static/hydrate.js` を参照する 200 の HTML ページに、glue の `rel=modulepreload` と wasm の `rel=preload; as=fetch; type="application/wasm"; crossorigin` を `Link` ヘッダで付ける（200 と 304 で同じ値）。HTML 本文は変えない（SSG と共通の `page_shell` を保つため）。URL はハッシュ付きではなく論理パスのまま出す。glue 内の `_bg.wasm` の解決も論理 URL で、書き換えると要求が一致せず二重取得になる。値はコンパイル時固定でリクエスト由来の文字列を流さない（`src/preload.rs`）。同一オリジンのみのため、利用者が `default-src 'self'` 等の CSP を設定しても許可される。
 - **Speculation Rules（イシュー #4210）**: 環境変数 `FANDHE_FRONTEND_SPECULATION_RULES`（`off` 既定・`prefetch`・`prerender`、
   空文字は未設定扱い）で有効化するオプトイン機能。有効時は 200 の HTML ページにだけ `Speculation-Rules: "/speculation-rules.json"` を付け、
   ルール JSON を `application/speculationrules+json` で配る（インライン `<script>` は使わず CSP と衝突しない）。ヘッダ値・JSON は
