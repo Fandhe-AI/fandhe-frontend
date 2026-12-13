@@ -1715,7 +1715,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 glue JS から型判定用の import と `console.warn` の import を除いた。変更は次のとおり。
 
-- `keyed_dom.rs` の `dyn_into` / `dyn_ref` を、`nodeType`（`child_kind`）または core の構造契約で型が決まる箇所に限り `unchecked_*` へ置き換えた。`nodeType` の再読み取りは足していないため、DOM 呼び出し数は増えない
+- `keyed_dom.rs` の `dyn_into` / `dyn_ref`（`instanceof` を使う）を、`nodeType` による型の再検査と `unchecked_*` の組み合わせへ置き換えた。型が合わなければ従来どおり `false`・`None`・空文字列を返して再同期へ倒す（fail-closed）。再検査のぶん `nodeType` の読み出しが増える
 - `console::warn_1` の 3 箇所を `debug_assertions` ビルドのみにした。失敗は戻り値（`None`・`Err`・`false`・`ResyncRequired`）で呼び出し元へ伝わっており、警告は診断にすぎない。文言は固定のまま
 - `child_list_watch.rs` の `Reflect::get(.., "fill")` を `Array.prototype.fill` の `extern static` に置き換えた（`Reflect.get` と `is_function` の import が消える）
 - ベンチアプリ（`bench/csr/fandhe`）の `web_sys::window()` を `document` の `extern static` に置き換えた。`static_accessor_{GLOBAL,GLOBAL_THIS,SELF,WINDOW}`・`instanceof_Window` が消える。製品のアプリが `window()` を使う場合には効かないため、wasm-client 側の削減とは分けて読む
