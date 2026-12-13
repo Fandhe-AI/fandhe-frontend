@@ -1597,3 +1597,16 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 残りの見送り事項は §13.4 のとおりである
 - 生データは [`docs/reports/assets/perf-rebaseline-2026-12d/`](assets/perf-rebaseline-2026-12d/) に置いた。`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log` の 20 ファイルである
 
+## 15. create の最終全行照合の省略（#4297）
+
+### 15.1 変更
+
+- 原因: create は clear の後に呼ばれ、空キャッシュと監視を持ち越した `Clean` で始まる。自前の `DocumentFragment` 挿入が親に `childList` のレコードを 1 件残すため、適用後の判定が「変更あり」となり未検証へ戻って全行を照合していた（§13.1・§14.4 の約 2,000 回の DOM 読み出しと約 2,000 回の割り当て）
+- 対応: 自前の挿入回数（`OwnChildList`）と観測したレコード数（`Observed`）を比べ、一致して他の観測が無いときだけ未検証へ戻さない。判定式は `observed.any() && !(!own.uncounted && !observed.delivered && observed.keys == 0 && observed.child_list == own.inserts)` のとき戻す
+- 数えるのは `insert_before_batch` の成功だけ。`move_before`・`remove_child`・`clear_children`・`replace_root` と挿入の失敗は数えられない扱いにして従来どおり照合する。設計は設計書 §6.7 を参照
+- 版: wasm-client 0.10.4、wasm-full 0.49.14、cli 0.5.24
+
+### 15.2 計測
+
+- 未検証。この環境に chromedriver が無く、ブラウザテストと `bench/csr/run_counters.mjs --stages` を実行できなかった。create の `getAttribute` / `nextElementSibling` の 1 回以下への低下と apply 段の割り当ての約 4,000 回以下への低下は、CI のブラウザテストと再計測で確認する
+- native の単体テスト（件数一致・不一致・数えられない書き込み・桁あふれ・未検証キャッシュの保持）は通った
