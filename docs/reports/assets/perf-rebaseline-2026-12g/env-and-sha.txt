@@ -1,0 +1,30 @@
+date: 2026-12-14 03:11:42 +0900
+model: Mac16,10  cpu: Apple M4  ncpu: 10  mem_bytes: 17179869184
+os: Darwin 27.0.0  macOS 27.0.1 (26A434)
+commit: 7444fb32faac387997f57b7fa0af54d768d367c7  (Mon Dec 14 02:54:53 2026 +0900)
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+node: v24.21.0  npm: 11.11.1
+wasm-bindgen-cli (PATH, used): wasm-bindgen 0.2.127  [<work>/tools/bin/wasm-bindgen]
+wasm-opt (PATH first, used): wasm-opt version 116 (version_116)  [<work>/binaryen-116/bin/wasm-opt]
+wasm-opt (homebrew, not used): wasm-opt version 133
+chrome: Google Chrome 155.0.8059.80 
+power: Now drawing from 'AC Power'
+ lowpowermode         0
+bash(mac default): GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)
+dist wasm sha256: 09d278e8703c81b124d8c155aaf4a50eb5728ed28d17525c763cd17922d41423  <work>/fandhe-frontend/bench/csr/dist/fandhe/fandhe_bench_bg.wasm
+---
+09d278e8703c81b124d8c155aaf4a50eb5728ed28d17525c763cd17922d41423  bench/csr/dist/fandhe/fandhe_bench_bg.wasm
+fdfb7813828c0624808edd9270421f3e2ce078bb0cde80a91ad8bac157a04323  bench/csr/dist/leptos/leptos_bench_bg.wasm
+20f4316811874a504a1e48e6f66d69ac9311ed2873abbefb014ce5e11d854295  bench/csr/dist/fandhe-thin/fandhe_thin_bench_bg.wasm
+--- after counters build
+09d278e8703c81b124d8c155aaf4a50eb5728ed28d17525c763cd17922d41423  bench/csr/dist/fandhe/fandhe_bench_bg.wasm
+fdfb7813828c0624808edd9270421f3e2ce078bb0cde80a91ad8bac157a04323  bench/csr/dist/leptos/leptos_bench_bg.wasm
+20f4316811874a504a1e48e6f66d69ac9311ed2873abbefb014ce5e11d854295  bench/csr/dist/fandhe-thin/fandhe_thin_bench_bg.wasm
+--- build meta
+fandhe: {"framework":"fandhe-frontend","version":"0.11.3","wasm_opt":"116"}
+fandhe-thin: {"framework":"fandhe-frontend","version":"0.4.0","wasm_opt":"116"}
+leptos: {"framework":"leptos","version":"0.8.23","wasm_opt":"116","profile":"opt-level=s,lto=true,codegen-units=1,panic=abort,strip=debuginfo"}
+fandhe-counters: {"framework":"fandhe-frontend","version":"0.11.3","wasm_opt":"116","alloc_counter":"enabled"}
+--- 12f dist wasm sha256 (section 27)
+dist wasm sha256: 09d278e8703c81b124d8c155aaf4a50eb5728ed28d17525c763cd17922d41423  <work>/fandhe-frontend/bench/csr/dist/fandhe/fandhe_bench_bg.wasm
