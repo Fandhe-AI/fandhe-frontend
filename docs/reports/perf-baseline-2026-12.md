@@ -1977,3 +1977,46 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - 計測機は PROTOCOL §7 の Mac mini ではない。counters と payload は決定的なので環境差の影響は小さいが、時間は未検証
 - 再現: `bash bench/intern/spike.sh build` → `spike.sh use <版>` → `node bench/payload/measure.mjs --framework fandhe`
 - 生データ: `docs/reports/assets/intern-spike-4319/`
+
+## 24. wasm-bindgen 0.2.130（externref 固定スロット）の損益（#4324）
+
+- 結論: 見送り。pin は変えない。fandhe の payload が増え、相殺する境界呼び出しの減少が無い。時間は差が出ず、`crates/*` は変えていない
+
+### 24.1 比較条件
+
+- before は bench の lock 0.2.127（製品の root lock は 0.2.128）、after は 0.2.130（js-sys / web-sys 0.3.107、wasm-bindgen-futures 0.4.80）。差は 3 リリースにまたがる
+- 上流 0.2.130 は、reference types 有効時に `static_string` と予約値（`undefined` / `null` / `true` / `false`）を `externref` テーブルの固定スロットへ置く。before の glue も `__wbindgen_externrefs` を使っており、経路自体は既に externref である。after は固定スロットの初期化が足される
+- wasm-bindgen-cli は 0.2.127 と 0.2.130 を一時 root へ導入し、wasm-opt は 116（pin）を使った。`syn` は lock 上 2.0.119 から 3.0.10 へ動き、`once_cell` は外れる
+- 採用基準: payload が悪化せず、時間に範囲を超える悪化が無いこと。payload が増えるなら、境界呼び出しの減少で相殺できること
+
+### 24.2 payload（gzip、B）
+
+| 構成 | before | after | 差 |
+|------|--------|-------|----|
+| fandhe（glue 2,966 → 3,011 / wasm 43,357 → 43,682） | 46,527 | 46,897 | +370（+0.8%） |
+| fandhe-thin | 16,934 | 16,898 | -36 |
+| leptos（参考。bench lock は同時に 0.2.130 へ上げた） | 41,677 | 41,745 | +68 |
+
+- Brotli 合計は fandhe 38,171 → 38,441（+270）、fandhe-thin 14,321 → 14,306（-15）
+- `bundle_size`（wasm-full、REQ-11、上限 200,000 B）は 130,521 → 131,417 B（+896、+0.7%）。上限内
+
+### 24.3 境界呼び出し（`BENCH_ALLOC_COUNTER=1`、fandhe）
+
+- create 4,031 / update 2,313 / clear 15 の DOM 呼び出しと、割り当て回数・バイト数は before / after で完全に一致した。計数対象は DOM API であり、定数文字列と予約値の受け渡しが減っても、この指標には現れない
+
+### 24.4 時間（参考値）
+
+- fandhe を before / after 交互に 7 ラン（`run_csr.mjs`、各 25 iters）。p50 の中央値と範囲（ms）は次のとおりで、両版の範囲は重なる
+
+| 操作 | before | after |
+|------|--------|-------|
+| create | 7.20（7.00〜7.40） | 7.20（7.10〜7.40） |
+| update | 2.30（2.20〜2.60） | 2.40（2.20〜2.70） |
+| clear | 0.70（0.70〜0.70） | 0.70（0.60〜0.80） |
+
+- 計測機は Mac16,6 で PROTOCOL §7 の Mac mini ではなく、loadavg は 11〜18 だった（静かさ条件 < 3 を満たさない）。時間は未検証で、差が無いという読みも参考にとどまる
+
+### 24.5 判定
+
+- fandhe の payload が +0.8% 増え、境界呼び出しの減少も時間の改善も確認できない。効果を示せないため、版の一括更新は見送る。fandhe-thin の -36 B は揺れの範囲とみなす
+- 再評価: 上流が固定スロットの対象を広げる、または Mac mini の静かな環境で時間の改善が立証できたとき
