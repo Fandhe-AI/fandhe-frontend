@@ -13,11 +13,12 @@ repo="$(cd -- "${here}/../.." && pwd)"
 out_root="${repo}/bench/.tmp/intern"
 variants=(base feat intern intern-nofeat)
 
-build_variant() {
+build_variant() (
+  # サブシェルで実行し、失敗時（errexit）も EXIT トラップで一時ディレクトリを消す
   local v="$1" work
   work="$(mktemp -d)"
   # shellcheck disable=SC2064
-  trap "rm -rf '${work:?}'" RETURN
+  trap "rm -rf '${work:?}'" EXIT
   git -C "${repo}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${work}"
   mkdir -p "${work}/bench/csr/dist"
   ln -s "${repo}/bench/csr/node_modules" "${work}/bench/csr/node_modules"
@@ -34,7 +35,7 @@ build_variant() {
   sed -i.bak "s/\"version\":\"\([^\"]*\)\"/\"version\":\"\1+spike-${v}\"/" "${out_root}/${v}/meta.json"
   rm -f "${out_root}/${v}/meta.json.bak"
   echo "wasm-sha256 ${v} $(shasum -a 256 "${out_root}/${v}/fandhe_bench_bg.wasm" | awk '{print $1}')"
-}
+)
 
 case "${1:-}" in
   build) for v in "${variants[@]}"; do build_variant "${v}"; done ;;
