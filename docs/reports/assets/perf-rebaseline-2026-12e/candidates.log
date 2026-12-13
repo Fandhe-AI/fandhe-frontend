@@ -1,0 +1,14 @@
+# 計測: wasm-bindgen 0.2.127 / wasm-opt 116 (pin) / main b7ae831f の crates/ に一時変更を当てて build.sh 相当を実行。gzip は measure.mjs (zlib level 9)。
+# label	wasm_raw	wasm_gzip	total_gzip
+base	105052	45546	48918
+E1 apply_ops_with_items に #[inline(never)]	104392	45241	48613
+E1 (再実行)	104392	45241	48613
+E2 タグ変更/Failed の置換ブロックを inline(never) helper 化	104838	45540	48912
+E1+E2	104170	45225	48597
+E2+E3 (E3: failed_inserts/stale 挿入を inline(never) helper 化)	104826	45533	48905
+E1+E2+E3	104168	45226	48598
+E4a replace_list_element_for_tag_change に inline(never)	105041	45557	48929
+E4b compose_achieved_children/sync_parent_attrs/synthesize_live_placeholder_items に inline(never)	104964	45578	48950
+E7 apply_keyed_list_core に inline(never)	105052	45546	48918
+D1 (診断) replace_list_element_for_tag_change を即 ResyncRequired に置換	104471	45299	48691
+D3 (診断) in-place 子置換の Update 経路を常に失敗扱い	104302	45438	48810
