@@ -12,7 +12,8 @@
 //!   `permissions: {}`）。`secrets:`（`inherit` を含む）は渡さない（認証は OIDC でトークンを持たない）。
 //!   呼ばれる側の publish ジョブは権限を宣言せずこの権限を引き継ぐため、ここが publish の権限の唯一の上限になる。
 //! - `with:` の受け渡し: `crates`・`version`・`mode`・`expected_sha` は dispatch 入力をそのまま渡す。
-//!   `auth: oidc`、`environment: crates-io-release`、設定 2 ファイルの sha256 を渡す。
+//!   `auth: oidc`、期待する crates.io の owner（`crates-io-owners: aLiz-Nancy`）、`environment: crates-io-release`、
+//!   設定 2 ファイルの sha256 を渡す。
 //!   sha256 は実ファイルの生バイトと一致していること（`.gitattributes` で LF に固定）。
 //!   2 ファイルは通常ファイル（リンク不可）で、レガシーの `.cargo/config`・`rust-toolchain` と
 //!   `crates/` 配下の `.cargo`・`rust-toolchain(.toml)` は無いこと（共通ワークフローのガードと同じ条件を早く止める）。
@@ -103,6 +104,7 @@ jobs:
       mode: ${{ inputs.mode }}
       expected_sha: ${{ inputs.expected_sha }}
       auth: oidc
+      crates-io-owners: aLiz-Nancy
       environment: crates-io-release
       cargo-config-sha256: {CARGO_CONFIG_SHA256}
       rust-toolchain-sha256: {RUST_TOOLCHAIN_SHA256}
@@ -379,7 +381,7 @@ fn check_no_secrets(body: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `with:` が期待どおり（入力の受け渡し・`auth: oidc`・environment 名・sha256）で、ファイルの末尾にあること。
+/// `with:` が期待どおり（入力の受け渡し・`auth: oidc`・`crates-io-owners`・environment 名・sha256）で、ファイルの末尾にあること。
 fn check_with(body: &str, cargo_sha: &str, toolchain_sha: &str) -> Result<(), String> {
     let want = format!(
         "    with:
@@ -388,6 +390,7 @@ fn check_with(body: &str, cargo_sha: &str, toolchain_sha: &str) -> Result<(), St
       mode: ${{{{ inputs.mode }}}}
       expected_sha: ${{{{ inputs.expected_sha }}}}
       auth: oidc
+      crates-io-owners: aLiz-Nancy
       environment: crates-io-release
       cargo-config-sha256: {cargo_sha}
       rust-toolchain-sha256: {toolchain_sha}
@@ -396,7 +399,7 @@ fn check_with(body: &str, cargo_sha: &str, toolchain_sha: &str) -> Result<(), St
     if !body.ends_with(&want) {
         return Err(format!(
             "{ERR_WITH} 期待と異なる（crates / version / mode / expected_sha の受け渡し・`auth: oidc`・\
-             `environment: crates-io-release`・sha256 の 2 件を、この順で `with:` の末尾に置く）"
+             `crates-io-owners: aLiz-Nancy`・`environment: crates-io-release`・sha256 の 2 件を、この順で `with:` の末尾に置く）"
         ));
     }
     Ok(())
@@ -667,6 +670,16 @@ fn mutation_with_changes_are_rejected() {
         (
             "version の受け渡しの削除",
             "      version: ${{ inputs.version }}\n",
+            "",
+        ),
+        (
+            "owner の変更",
+            "crates-io-owners: aLiz-Nancy",
+            "crates-io-owners: someone-else",
+        ),
+        (
+            "owner の削除",
+            "      crates-io-owners: aLiz-Nancy\n",
             "",
         ),
         (

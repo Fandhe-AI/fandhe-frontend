@@ -95,6 +95,8 @@ jobs:
       mode: ${{ inputs.mode }}
       expected_sha: ${{ inputs.expected_sha }}
       auth: oidc
+      # crates.io の owner を全員書く。owner を変えたらここも更新する。
+      crates-io-owners: aLiz-Nancy
       environment: crates-io-release
       # 設定 2 ファイルの sha256（生バイト。`.gitattributes` で LF 固定）。変更時は同じ PR で更新する。
       # 実ファイルとの一致は crates/xtask/tests/workflow_release_caller_contract.rs が固定する。
