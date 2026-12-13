@@ -483,6 +483,8 @@ struct WebSysKeyedDom<'a> {
     /// `children` が前回の適用から持ち越したもので、ヒットしたハンドルを
     /// 実 DOM と照合する必要があるか（[`crate::keyed_children_cache::find_verified`]）。
     children_unverified: bool,
+    /// 自前の直下 `childList` 書き込みの件数（適用後の件数照合に使う）。
+    own_child_list: crate::keyed_children_cache::OwnChildList,
 }
 
 /// `apply_keyed_list_core` へ渡す持ち越し状態。`carried` は入口で取り出した
@@ -609,8 +611,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
                 // 側の後始末は不要だが、`children` キャッシュは一切更新
                 // しない（トレイト契約「失敗時は DOM・内部キャッシュとも
                 // 無変更」）。
+                self.own_child_list.mark_uncounted();
                 return false;
             }
+            self.own_child_list.inserted();
             self.cache_inserted_nodes(start_index, vec![(key, node)]);
             return true;
         }
@@ -622,6 +626,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         let fragment = self.document.create_document_fragment();
         for (_, node) in &items {
             if fragment.append_child(node).is_err() {
+                self.own_child_list.mark_uncounted();
                 // fragment はまだ `list_element` に未接続（デタッチ状態）
                 // のため、ここで失敗しても実 DOM（list_element 配下）は
                 // 一切変更されていない。fragment ごと破棄して安全に
@@ -639,8 +644,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             // 失敗時は fragment・実 DOM のいずれにもノードが残らず消失
             // する（未挿入のまま破棄される点は単一要素パスと同じ）。
             // `children` キャッシュは一切更新しない。
+            self.own_child_list.mark_uncounted();
             return false;
         }
+        self.own_child_list.inserted();
         self.cache_inserted_nodes(start_index, items);
         true
     }
@@ -658,6 +665,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         let reference_web_node: Option<web_sys::Node> =
             reference.cloned().map(|el| el.unchecked_into());
         let existing_web_node: web_sys::Node = child.clone().unchecked_into();
+        self.own_child_list.mark_uncounted();
         if self
             .list_element
             .insert_before(&existing_web_node, reference_web_node.as_ref())
@@ -697,6 +705,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// （tombstone 化 + 遅延 compact、モジュール doc「計算量保証」参照）へ
     /// 委譲し、この経路の要素移動量を amortized O(N) に保つ。
     fn remove_child(&mut self, key: &str, child: &Element) -> bool {
+        self.own_child_list.mark_uncounted();
         if self.list_element.remove_child(child).is_err() {
             // 実 DOM への削除自体が失敗（`child` が既に `list_element` の
             // 子でない等）。DOM 標準上 `removeChild` 失敗時は no-op であり
@@ -736,6 +745,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// 等）が守る「キャッシュ更新は完全成功時のみ」契約と矛盾しない
     /// （本メソッドに失敗しうる分岐が存在しないため）。
     fn clear_children(&mut self) -> bool {
+        self.own_child_list.mark_uncounted();
         self.list_element.set_text_content(None);
         match self.children.as_mut() {
             Some(cache) => cache.clear(),
@@ -1141,6 +1151,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// 挿入成功後の削除失敗で同一キー要素が重複する、のいずれの部分適用でも
     /// 無条件に「達成」として `children` キャッシュを更新してしまう）。
     fn replace_root(&mut self, old: &Element, key: &str, new: web_sys::Node) -> bool {
+        self.own_child_list.mark_uncounted();
         let old_as_node: web_sys::Node = old.clone().unchecked_into();
         // コミット手順の走査本体（部分失敗時のロールバック含む）は
         // `crate::keyed_apply::replace_root_node` へ切り出し済み
@@ -1495,7 +1506,7 @@ fn apply_keyed_list_core(
     // 前回の適用の終了以降に変更が観測されなければ、持ち越しを検証済みとして引き継ぐ。
     let adopt_watch = match &watch {
         None => crate::keyed_children_cache::Watch::Absent,
-        Some(w) if w.take_changed() => crate::keyed_children_cache::Watch::Dirty,
+        Some(w) if w.take().any() => crate::keyed_children_cache::Watch::Dirty,
         Some(_) => crate::keyed_children_cache::Watch::Clean,
     };
     let (children, children_unverified) =
@@ -1507,6 +1518,7 @@ fn apply_keyed_list_core(
         namespace: namespace.as_deref(),
         children,
         children_unverified,
+        own_child_list: Default::default(),
     };
     let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_items, &new_items);
 
@@ -1594,13 +1606,13 @@ fn apply_keyed_list_core(
         &new_parent_attrs,
     );
 
-    // 適用中の変更（自前の構造書き込みと外部変更）が観測されたら未検証へ戻す。
+    // 観測が自前の挿入の件数だけで説明できなければ未検証へ戻す（一致なら照合を省く）。
     if let Some(w) = &watch {
-        let changed = w.take_changed();
         crate::keyed_children_cache::reopen_if_changed(
             &dom.children,
             &mut dom.children_unverified,
-            changed,
+            w.take(),
+            dom.own_child_list,
         );
     }
 
@@ -1756,6 +1768,7 @@ pub fn apply_keyed_list(
         namespace: namespace.as_deref(),
         children: None,
         children_unverified: false,
+        own_child_list: Default::default(),
     };
     let old_items = crate::keyed_apply::synthesize_live_placeholder_items(&mut probe);
     apply_keyed_list_core(

@@ -5,7 +5,8 @@
 //! - 各子の `data-key`: `attributes`（`subtree`、`attributeFilter = ["data-key"]`）
 //!
 //! subtree の `childList` と `characterData` は監視しない。行の中身だけを書き換える
-//! 自前の更新はレコードを残さず、全行照合を省ける。
+//! 自前の更新はレコードを残さず、全行照合を省ける。自前の挿入が残す `childList` の件数は
+//! 確定できるため、観測件数が一致すれば適用後の全行照合も省ける（`OwnChildList`）。
 //!
 //! 作成・`observe` が失敗したら `None`（呼び出し側は監視なしの照合経路へ戻る）。
 //! コールバックは `Array.prototype.fill` を長さ 1 の sink に束縛した関数で、配送のたびに
@@ -13,6 +14,7 @@
 //! 1 バッチで、適用の間に外部変更が続いても増えない）。options は定数 JSON から作る。
 //! drop で `disconnect` する（キューも空になる）。
 
+use crate::keyed_children_cache::Observed;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::js_sys::{Array, Function, Reflect, JSON};
 use web_sys::{Element, MutationObserver, MutationObserverInit};
@@ -70,14 +72,16 @@ impl ChildListWatch {
         })
     }
 
-    /// 前回の呼び出し以降に変更があったかを返し、記録を空にする。
-    /// 自前の書き込みも含む。両方のキューを必ず空にする。
-    pub(crate) fn take_changed(&self) -> bool {
+    /// 前回の呼び出し以降の観測を返し、記録を空にする（両方のキューと sink を必ず空にする）。
+    /// 自前の書き込みも含む。レコードは数えるだけで走査しない。
+    pub(crate) fn take(&self) -> Observed {
         let delivered = !self.delivered.get(0).is_null();
         self.delivered.fill(&JsValue::NULL, 0, 1);
-        let in_children = self.children.take_records().length() > 0;
-        let in_keys = self.keys.take_records().length() > 0;
-        delivered || in_children || in_keys
+        Observed {
+            delivered,
+            child_list: self.children.take_records().length(),
+            keys: self.keys.take_records().length(),
+        }
     }
 }
 
