@@ -54,12 +54,10 @@ build_one() {
   case "${variant}" in
     dlmalloc) ;;
     talc)
-      git -C "${tmp}/work" apply --check "${script_dir}/talc.patch"
       git -C "${tmp}/work" apply "${script_dir}/talc.patch"
       ;;
     talc-claim)
       git -C "${tmp}/work" apply "${script_dir}/talc.patch"
-      git -C "${tmp}/work" apply --check "${script_dir}/talc-claim.patch"
       git -C "${tmp}/work" apply "${script_dir}/talc-claim.patch"
       ;;
   esac
