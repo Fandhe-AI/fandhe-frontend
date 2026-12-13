@@ -30,6 +30,7 @@
 //! から見ると `KeyedOp::Insert` の対象アイテムが丸ごと未適用のまま残る
 //! （個別ノード単位ではなくアイテム単位の skip、イシュー #1121）。
 
+use crate::keyed_apply::{CheckedChild, ChildNodeKind};
 use crate::keyed_apply_result::KeyedListApplyResult;
 use crate::keyed_hash::NestedFieldSet;
 use fandhe_frontend_core::keyed::KEY_ATTR;
@@ -780,16 +781,18 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    1 回だけ解決する（`resolve_child_path` + `unchecked_into::<CharacterData>`）。
     /// 3. `items[1..]` は行ごとに、各 `item` の束縛点の値を `write_row`
     ///    （`text_value_at`）でプロトタイプの束縛点へ直接 `set_data`、
-    ///    ルート要素の [`KEY_ATTR`]（`data-key`）へそのキーを
-    ///    `set_attribute` で書いてから `Node::clone_node_with_deep(true)` で
-    ///    複製する。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
-    ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
-    ///    不変条件 1・2 の継承）。
+    ///    ルート要素の [`KEY_ATTR`]（`data-key`）の `Attr` へそのキーを
+    ///    `Attr::set_value` で書いてから `Node::clone_node_with_deep(true)` で
+    ///    複製する（属性名は JS へ渡さない）。最後に先頭行の値と
+    ///    `data-key` をプロトタイプへ書き戻す（`innerHTML`/`insertAdjacentHTML`
+    ///    は使わない、モジュール冒頭 doc 不変条件 1・2 の継承）。
     ///
     /// # fail-safe（全ノードが detached のまま破棄可能）
     ///
-    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・値/属性
-    /// の書き込み失敗・複製失敗のいずれかで `None` を返す。構築した全ノード
+    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・
+    /// 束縛点の値を取得できない（`write_row` 失敗）・
+    /// ルートから `data-key` の `Attr` を取得できない・複製失敗のいずれかで
+    /// `None` を返す。構築した全ノード
     /// は `list_element` へ未接続のため実 DOM への副作用はなく、呼び出し元
     /// [`crate::keyed_apply::apply_ops_with_items`] は区間全体を
     /// [`Self::create_item`] による個別生成へフォールバックする。
@@ -825,14 +828,16 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
             handles.push(target.unchecked_into::<web_sys::CharacterData>());
         }
 
+        // data-key の `Attr` は 1 回だけ取得し、行ごとの属性名受け渡しを省く。
+        // 取れなければ書き込み前に `None`（detached のため無害）。
+        let key_attr = proto_elem.get_attribute_node(KEY_ATTR)?;
+
         let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
         for (key, node) in items.iter().skip(1) {
             if !write_row(&handles, template.text_paths(), node) {
                 return None;
             }
-            if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
-                return None;
-            }
+            key_attr.set_value(key);
             let Ok(cloned) = proto.clone_node_with_deep(true) else {
                 return None;
             };
@@ -840,11 +845,10 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         }
 
         // プロトタイプ自身を先頭行へ戻す。
-        if !write_row(&handles, template.text_paths(), first_node)
-            || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
-        {
+        if !write_row(&handles, template.text_paths(), first_node) {
             return None;
         }
+        key_attr.set_value(first_key);
         built.insert(0, ((*first_key).to_string(), proto));
         Some(built)
     }
@@ -933,11 +937,17 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         // 削除判定: ライブ要素の実属性列挙から `reserved_attr`・
         // `new_attrs` 側の名前を除いたものを削除候補とする（`old_attrs` は
         // 削除判定に使わない、上記 doc「削除判定の基準」参照）。
-        let attributes = child.attributes();
-        let len = attributes.length();
+        // キャッシュ上も属性が無い要素は `hasAttributes()` 1 回で空を確認し、
+        // 列挙（`attributes`・`length`）を省く。ライブ側にだけ足された属性は
+        // `true` になり、従来どおり全列挙で除去する。
+        let maybe_attrless =
+            reserved_attr.is_empty() && old_attrs.is_empty() && new_attrs.is_empty();
+        let live_attrless = maybe_attrless && !child.has_attributes();
+        let attributes = (!live_attrless).then(|| child.attributes());
+        let len = attributes.as_ref().map_or(0, |a| a.length());
         let mut removal_candidates: Vec<String> = Vec::with_capacity(len as usize);
         for i in 0..len {
-            if let Some(attr) = attributes.item(i) {
+            if let Some(attr) = attributes.as_ref().and_then(|a| a.item(i)) {
                 let name = attr.name();
                 if name.eq_ignore_ascii_case(reserved_attr) {
                     continue;
@@ -1181,23 +1191,28 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
 /// 再入力される（`ChildNodeDom: KeyedListDom` の supertrait 契約、トレイト
 /// doc 参照）。`children` キャッシュ（`KeyedListDom` の他メソッドが使う
 /// アイテムルート直下専用の索引）はここでは一切使わない
-/// （`child_handles` は毎回 `Node::childNodes` を直接問い合わせる。
+/// （`child_list` は毎回 `Node::childNodes` を直接問い合わせ、返す live
+/// `NodeList` を `child_list_len`/`child_list_item` が読むたびに引き直す。
 /// `diff_children` 自身が「書き込み単位ごとに再検証する」契約
-/// （設計書 §3.2a）を満たすためにこのメソッドを何度も呼び直すため、
-/// アイテムルート専用キャッシュを流用すると子孫スコープの解決と整合しない）。
+/// （設計書 §3.2a）を満たすため、スコープごとに 1 回取得した live 参照から
+/// 長さと要素を読み直す。アイテムルート専用キャッシュを流用すると子孫
+/// スコープの解決と整合しない）。
 impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
     type ChildHandle = web_sys::Node;
+    type ChildList = web_sys::NodeList;
 
-    fn child_handles(&mut self, parent: &Element) -> Vec<web_sys::Node> {
-        let list = parent.child_nodes();
-        let len = list.length();
-        let mut out = Vec::with_capacity(len as usize);
-        for i in 0..len {
-            if let Some(node) = list.get(i) {
-                out.push(node);
-            }
-        }
-        out
+    /// live な `NodeList`（`Node::childNodes`、スコープごと 1 回）。
+    fn child_list(&mut self, parent: &Element) -> web_sys::NodeList {
+        parent.child_nodes()
+    }
+
+    fn child_list_len(&mut self, list: &web_sys::NodeList) -> usize {
+        list.length() as usize
+    }
+
+    /// 添字 getter（`NodeList.item` は counters に現れるため使わない）。
+    fn child_list_item(&mut self, list: &web_sys::NodeList, index: usize) -> Option<web_sys::Node> {
+        u32::try_from(index).ok().and_then(|i| list.get(i))
     }
 
     /// `Node::nodeType`（DOM 標準の数値定数、`web_sys::Node::TEXT_NODE`/
@@ -1212,32 +1227,35 @@ impl crate::keyed_apply::ChildNodeDom for WebSysKeyedDom<'_> {
         }
     }
 
-    /// `nodeType` が Element のときだけ `Element` として返す（`instanceof` を使わず
-    /// glue の import を増やさない）。それ以外は `None`。
-    fn as_element(&mut self, node: &web_sys::Node) -> Option<Element> {
-        (node.node_type() == web_sys::Node::ELEMENT_NODE)
-            .then(|| node.clone().unchecked_into::<Element>())
+    /// 検証済みの種別が Element のときだけ `Element` として返す（`instanceof` を
+    /// 使わず、`nodeType` も読み直さない）。それ以外は `None`。
+    fn as_element(&mut self, node: &CheckedChild<web_sys::Node>) -> Option<Element> {
+        (node.kind() == ChildNodeKind::Element)
+            .then(|| node.handle().clone().unchecked_into::<Element>())
     }
 
     /// `CharacterData.data` への文字列代入（`set_data`、REQ-1 既定
     /// エスケープの不変条件参照: HTML パースを一切経由しない代入であり
-    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。`nodeType` が
-    /// `CharacterData` 系でなければ書き込まず `false`（呼び出し側は再同期へ倒す）。
-    fn set_text_data(&mut self, node: &web_sys::Node, value: &str) -> bool {
-        if !is_character_data(node) {
+    /// `innerHTML`/`insertAdjacentHTML` の新設・使用は行わない）。検証済みの
+    /// 種別が Text でなければ書き込まず `false`（呼び出し側は再同期へ倒す）。
+    fn set_text_data(&mut self, node: &CheckedChild<web_sys::Node>, value: &str) -> bool {
+        if node.kind() != ChildNodeKind::Text {
             return false;
         }
-        node.unchecked_ref::<web_sys::CharacterData>()
+        node.handle()
+            .unchecked_ref::<web_sys::CharacterData>()
             .set_data(value);
         true
     }
 
-    /// `CharacterData` 系でなければ空文字列（[`Self::set_text_data`] と同じ判定）。
-    fn text_data(&mut self, node: &web_sys::Node) -> String {
-        if !is_character_data(node) {
+    /// Text でなければ空文字列（[`Self::set_text_data`] と同じ判定）。
+    fn text_data(&mut self, node: &CheckedChild<web_sys::Node>) -> String {
+        if node.kind() != ChildNodeKind::Text {
             return String::new();
         }
-        node.unchecked_ref::<web_sys::CharacterData>().data()
+        node.handle()
+            .unchecked_ref::<web_sys::CharacterData>()
+            .data()
     }
 }
 
@@ -4559,7 +4577,7 @@ mod tests {
     /// `text_data` が空文字列になる（fail-closed）。
     #[wasm_bindgen_test]
     fn type_checks_fail_closed_on_mismatched_node_types() {
-        use crate::keyed_apply::ChildNodeDom;
+        use crate::keyed_apply::{check_child, ChildNodeDom};
         let document = doc();
         let list_element = make_list_element(&document, &[]);
         let mut dom = WebSysKeyedDom {
@@ -4575,18 +4593,71 @@ mod tests {
         let comment: web_sys::Node = document.create_comment("c").into();
         let element: web_sys::Node = document.create_element("b").unwrap().into();
 
-        assert!(dom.as_element(&element).is_some());
-        assert!(dom.as_element(&text_node).is_none());
-        assert!(dom.as_element(&comment).is_none());
+        let c_element = check_child(&mut dom, element.clone());
+        let c_text = check_child(&mut dom, text_node.clone());
+        let c_comment = check_child(&mut dom, comment.clone());
 
-        assert!(!dom.set_text_data(&element, "x"));
-        assert_eq!(dom.text_data(&element), "");
+        assert!(dom.as_element(&c_element).is_some());
+        assert!(dom.as_element(&c_text).is_none());
+        assert!(dom.as_element(&c_comment).is_none());
+
+        assert!(!dom.set_text_data(&c_element, "x"));
+        assert_eq!(dom.text_data(&c_element), "");
         assert_eq!(element.text_content().as_deref(), Some(""));
 
-        assert!(dom.set_text_data(&text_node, "new"));
-        assert_eq!(dom.text_data(&text_node), "new");
-        assert!(dom.set_text_data(&comment, "cc"));
-        assert_eq!(dom.text_data(&comment), "cc");
+        assert!(dom.set_text_data(&c_text, "new"));
+        assert_eq!(dom.text_data(&c_text), "new");
+        // Comment は Text ではないため書き込みも読み取りも拒否する。
+        assert!(!dom.set_text_data(&c_comment, "cc"));
+        assert_eq!(dom.text_data(&c_comment), "");
+        assert_eq!(comment.node_value().as_deref(), Some("c"));
+    }
+
+    /// キャッシュ上は属性が空でも、ライブ側にだけ注入された危険属性は
+    /// `hasAttributes()` が真となり全列挙で除去される。
+    #[wasm_bindgen_test]
+    fn sync_attrs_removes_live_only_dangerous_attrs_on_cache_empty_element() {
+        use crate::keyed_apply::KeyedListDom;
+        let document = doc();
+        let list_element = make_list_element(&document, &[]);
+        let mut dom = WebSysKeyedDom {
+            document: &document,
+            list_element: &list_element,
+            new_items: &[],
+            namespace: None,
+            children: None,
+            children_unverified: false,
+            own_child_list: Default::default(),
+        };
+        let el = document.create_element("a").unwrap();
+        el.set_attribute("onclick", "alert(1)").unwrap();
+        el.set_attribute("href", "javascript:alert(1)").unwrap();
+        let achieved = dom.sync_attrs(&el, "", &[], &[]);
+        assert!(achieved.is_empty());
+        assert!(!el.has_attributes());
+        assert_eq!(el.get_attribute("onclick"), None);
+        assert_eq!(el.get_attribute("href"), None);
+    }
+
+    /// 属性の無い要素に空の属性集合を同期しても何も変わらない。
+    #[wasm_bindgen_test]
+    fn sync_attrs_on_attrless_element_is_noop() {
+        use crate::keyed_apply::KeyedListDom;
+        let document = doc();
+        let list_element = make_list_element(&document, &[]);
+        let mut dom = WebSysKeyedDom {
+            document: &document,
+            list_element: &list_element,
+            new_items: &[],
+            namespace: None,
+            children: None,
+            children_unverified: false,
+            own_child_list: Default::default(),
+        };
+        let el = document.create_element("td").unwrap();
+        let achieved = dom.sync_attrs(&el, "", &[], &[]);
+        assert!(achieved.is_empty());
+        assert!(!el.has_attributes());
     }
 
     /// アイテム内の Text 子が外部コードで Comment / Element に差し替えられても、

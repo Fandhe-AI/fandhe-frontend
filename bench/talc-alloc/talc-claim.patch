@@ -1,0 +1,11 @@
+diff --git a/bench/csr/fandhe/src/lib.rs b/bench/csr/fandhe/src/lib.rs
+index 4c27764..9b50759 100644
+--- a/bench/csr/fandhe/src/lib.rs
++++ b/bench/csr/fandhe/src/lib.rs
+@@ -232,4 +232,5 @@ mod stage_counter;
+ // 再評価用の global allocator（bench/talc-alloc/）。`alloc-counter` とは排他。
+ #[cfg(all(target_arch = "wasm32", not(feature = "alloc-counter")))]
+ #[global_allocator]
+-static ALLOC: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
++static ALLOC: talc::cell::TalcSyncCell<talc::wasm::WasmGrowAndClaim, talc::wasm::WasmBinning> =
++    talc::cell::TalcSyncCell::new_wasm(talc::wasm::WasmGrowAndClaim);
